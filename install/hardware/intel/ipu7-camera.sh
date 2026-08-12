@@ -1,6 +1,9 @@
 # Install MIPI camera support for Intel IPU7 hardware
 
-if grep -q "OVTI08F4" /sys/bus/acpi/devices/*/hid 2>/dev/null; then
+# Match on the sensor being fitted, not merely declared. A DSDT can carry an
+# OVTI08F4 node with _STA 0 for a camera the machine was never built with; the
+# HP EliteBook X G2i does, next to its real OV05C10.
+if omarchy-hw-acpi-present OVTI08F4; then
   _ipu7_sole_linux_omarchy() {
     local found=0 pkgbase
     omarchy-hw-x86 && omarchy-pkg-present linux-omarchy || return 1
