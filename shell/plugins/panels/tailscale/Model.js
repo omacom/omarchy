@@ -35,7 +35,6 @@ function translator(tr) {
 
 function displayHostName(hostName, dnsName, tr) {
   var host = String(hostName || "")
-  if (host !== "" && host.toLowerCase() !== "localhost") return host
   return shortDnsName(dnsName) || host || translator(tr)("tailscale.unknown", "Unknown")
 }
 
