@@ -3,15 +3,15 @@
 # omarchy:summary=Watch for process crashes and OOM kills and notify the user
 # omarchy:hidden=true
 
-# systemd-coredump journals every core dump under COREDUMP_MESSAGE_ID with
-# structured COREDUMP_* fields. systemd journals systemd-oomd kills under
-# OOMD_KILL_MESSAGE_ID and kernel cgroup OOM kills under OOM_KILL_MESSAGE_ID
-# with USER_UNIT.
+# systemd-coredump writes a core file for every crash it stores, so inotify on
+# its directory replaces following the journal for crashes. systemd journals
+# systemd-oomd kills under OOMD_KILL_MESSAGE_ID and kernel cgroup OOM kills
+# under OOM_KILL_MESSAGE_ID with USER_UNIT, and those still come from one
+# journal stream.
 
 set -uo pipefail
 
 # See systemd.journal-fields(7) and systemd/sd-messages.h.
-readonly COREDUMP_MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1
 readonly OOMD_KILL_MESSAGE_ID=d989611b15e44c9dbf31e3c81256e4ed
 readonly OOM_KILL_MESSAGE_ID=fe6faa94e7774663a0da52717891d8ef
 
@@ -30,6 +30,9 @@ readonly oom_grace_seconds=${OMARCHY_OOM_CRASH_GRACE_SECONDS:-15}
 
 # Extended regex of process names never worth announcing.
 readonly ignore_pattern=${OMARCHY_CRASH_IGNORE:-}
+
+# Where systemd-coredump stores cores with Storage=external (the default).
+readonly coredump_dir=/var/lib/systemd/coredump
 
 declare -A last_notified
 declare -A last_oom_notified
@@ -122,38 +125,37 @@ announce_oom() {
     "$body"
 }
 
-# -n 0 so a restart does not re-announce events already dealt with. Passing
-# multiple MESSAGE_ID= matches tells journalctl to OR them into one stream.
-journalctl -f -n 0 -o json \
-  "MESSAGE_ID=$COREDUMP_MESSAGE_ID" \
-  "MESSAGE_ID=$OOMD_KILL_MESSAGE_ID" \
-  "MESSAGE_ID=$OOM_KILL_MESSAGE_ID" 2>/dev/null |
-  while IFS= read -r entry; do
-    # A dash for a field that is empty, missing, or non-string (journalctl
-    # emits non-UTF-8 values as byte arrays): tab is IFS whitespace, so an
-    # empty field collapses into the next delimiter and shifts fields along.
-    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us < <(
-      jq -r 'def field:
-               if type == "string" and . != "" then
-                 gsub("[\t\r\n]"; "") | if . == "" then "-" else . end
-               else "-"
-               end;
-             [(.MESSAGE_ID | field),
-              (._UID | field),
-              (.COREDUMP_COMM | field),
-              (.COREDUMP_PID | field),
-              (.COREDUMP_EXE | field),
-              (.COREDUMP_SIGNAL_NAME | field),
-              (.USER_UNIT | field),
-              (.__REALTIME_TIMESTAMP | field),
-              (.COREDUMP_TIMESTAMP | field)] | join("\t")' <<<"$entry" 2>/dev/null
-    )
+# Two producers, one reader: a new core file means a crash and there is nothing
+# to watch while idle, while OOM kills still arrive on the journal stream (-n 0
+# so a restart does not re-announce events already dealt with). Sharing one
+# reader keeps the OOM grace window and the dedupe state in a single process.
+{
+  inotifywait -m -e create -e moved_to --format '%f' "$coredump_dir" 2>/dev/null |
+    while IFS= read -r filename; do printf 'crash\t%s\n' "$filename"; done
 
-    # Only this user's events; a daemon dying is a sysadmin's problem.
-    [[ $uid =~ ^[0-9]+$ ]] || continue
-    ((uid == UID)) || continue
+  journalctl -f -n 0 -o json \
+    "MESSAGE_ID=$OOMD_KILL_MESSAGE_ID" \
+    "MESSAGE_ID=$OOM_KILL_MESSAGE_ID" 2>/dev/null |
+    jq -r 'def field:
+             if type == "string" and . != "" then
+               gsub("[\t\r\n]"; "") | if . == "" then "-" else . end
+             else "-"
+             end;
+           ["oom",
+            (._UID | field),
+            (.USER_UNIT | field),
+            (.__REALTIME_TIMESTAMP | field)] | join("\t")'
+} | while IFS=$'\t' read -r kind payload; do
+  case $kind in
+    oom)
+      # A dash for a field that is empty, missing, or non-string (journalctl
+      # emits non-UTF-8 values as byte arrays).
+      IFS=$'\t' read -r uid user_unit rt_us <<<"$payload"
 
-    if [[ $msg_id == $OOMD_KILL_MESSAGE_ID || $msg_id == $OOM_KILL_MESSAGE_ID ]]; then
+      # Only this user's events; a daemon dying is a sysadmin's problem.
+      [[ $uid =~ ^[0-9]+$ ]] || continue
+      ((uid == UID)) || continue
+
       # Kernel OOM events can propagate to parent slices; notify only for the
       # killed unit itself.
       [[ $user_unit == *.slice ]] && continue
@@ -168,52 +170,83 @@ journalctl -f -n 0 -o json \
 
       (((now - ${last_oom_notified[$oom_key]:-0}) < dedupe_seconds)) && continue
       announce_oom "$oom_app" && last_oom_notified[$oom_key]=$now
-      continue
-    fi
+      ;;
+    crash)
+      # core.<comm>.<uid>.<boot-id>.<pid>.<timestamp>[.ext]. comm keeps its
+      # spaces, so each field is read from its own line.
+      filename=$payload
+      {
+        IFS= read -r comm
+        read -r uid
+        read -r boot_id
+        read -r pid
+      } < <(
+        [[ $filename =~ ^core\.(.+)\.([0-9]+)\.([0-9a-f]{32})\.([0-9]+)\.[0-9]+(\.[^.]+)?$ ]] &&
+          printf '%s\n%s\n%s\n%s\n' \
+            "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}"
+      )
 
-    [[ $pid =~ ^[0-9]+$ ]] || continue
+      [[ $uid =~ ^[0-9]+$ && $pid =~ ^[0-9]+$ ]] || continue
 
-    # The toast only offers a diagnosis, so it has nothing to offer until an
-    # agent is chosen. Checked per crash, not at startup, so picking one takes
-    # effect without restarting this service.
-    [[ -n $(omarchy-default-agent) ]] || continue
+      # The toast only offers a diagnosis, so it has nothing to offer until an
+      # agent is chosen. Checked per crash, not at startup, so picking one takes
+      # effect without restarting this service.
+      [[ -n $(omarchy-default-agent) ]] || continue
 
-    now=$EPOCHSECONDS
-    crash_at=$now
-    [[ $cd_us =~ ^[0-9]{7,}$ ]] && crash_at=$(( cd_us / 1000000 ))
-    recent_oom "$crash_at" && continue
+      # Only this user's crashes; a daemon dumping core is a sysadmin's problem.
+      ((uid == UID)) || continue
 
-    # comm is truncated to 15 characters, so prefer the executable's basename.
-    name=$comm
-    [[ $exe == /* ]] && name=${exe##*/}
+      # The filename carries the boot id, so the lookup matches the exact crash
+      # rather than whatever process later reused the pid. Tolerated failures
+      # still announce, just with the truncated comm and no signal. Runs before
+      # the name filters so they operate on the name that will be announced.
+      name=$comm
 
-    # A process can set its own comm to anything prctl takes, slashes included,
-    # and a crash with no recorded executable falls back to it. The mute below
-    # turns this name into a path, so keep it one component: a crash must not
-    # reach a flag outside crash-ignore/, nor have a diagnosis write one there.
-    name=${name##*/}
+      IFS=$'\t' read -r exe signal < <(
+        coredumpctl info "COREDUMP_PID=$pid" "_BOOT_ID=$boot_id" 2>/dev/null |
+          awk '/^ +Executable: /{sub(/^ +Executable: /, ""); exe=$0}
+               /^ +Signal: /{sub(/^ +Signal: [0-9]+ \(/, ""); sub(/\).*/, ""); sig=$0}
+               END{print exe "\t" sig}'
+      )
+      [[ $exe == /* ]] && name=${exe##*/}
+      [[ -n $exe ]] || exe=unknown
+      [[ -n $signal ]] || signal=unknown
 
-    # What that leaves is not always a name. "/" leaves nothing, which is no
-    # kind of array subscript and no kind of toast; a dot component names a
-    # directory rather than a flag, so a mute on it would touch that directory
-    # and then never match; and a dash is what the read above puts there when
-    # the crash recorded no name at all.
-    [[ -n $name && $name != "-" && $name != "." && $name != ".." ]] || name=unknown
+      # A process can set its own comm to anything prctl takes, slashes included,
+      # and a crash with no recorded executable falls back to it. The mute below
+      # turns this name into a path, so keep it one component: a crash must not
+      # reach a flag outside crash-ignore/, nor have a diagnosis write one there.
+      name=${name##*/}
 
-    [[ -n $ignore_pattern && $name =~ $ignore_pattern ]] && continue
+      # What that leaves is not always a name. "/" leaves nothing, which is no
+      # kind of array subscript and no kind of toast; a dot component names a
+      # directory rather than a flag, so a mute on it would touch that directory
+      # and then never match; and a dash is what the read above puts there when
+      # the crash recorded no name at all.
+      [[ -n $name && $name != "-" && $name != "." && $name != ".." ]] || name=unknown
 
-    # Never announce our own machinery, or it notifies about itself.
-    [[ $name == omarchy-crash-* || $name == omarchy-agent-* ]] && continue
+      [[ -n $ignore_pattern && $name =~ $ignore_pattern ]] && continue
 
-    # Muted at the end of a diagnosis, when the user was offered it and said
-    # yes. A flag per program rather than one list, so omarchy-crash-mute can
-    # lift one without reading, rewriting and re-parsing the rest.
-    omarchy-toggle-enabled "crash-ignore/$name" && continue
+      # Never announce our own machinery, or it notifies about itself.
+      [[ $name == omarchy-crash-* || $name == omarchy-agent-* ]] && continue
 
-    (((now - ${last_notified[$name]:-0}) < dedupe_seconds)) && continue
+      # Muted at the end of a diagnosis, when the user was offered it and said
+      # yes. A flag per program rather than one list, so omarchy-crash-mute can
+      # lift one without reading, rewriting and re-parsing the rest.
+      omarchy-toggle-enabled "crash-ignore/$name" && continue
 
-    # Only a delivered toast starts the dedupe window. A failed send that
-    # counted would suppress the rest of a crash loop for a minute, and
-    # `journalctl -n 0` never replays what was missed.
-    announce_crash "$name" "$pid" "$exe" "$signal" && last_notified[$name]=$now
-  done
+      # The core file is the first thing systemd-coredump writes, so its arrival
+      # is the crash time: a core landing right after an OOM kill is the
+      # secondary crash that kill caused.
+      now=$EPOCHSECONDS
+      recent_oom "$now" && continue
+
+      (((now - ${last_notified[$name]:-0}) < dedupe_seconds)) && continue
+
+      # Only a delivered toast starts the dedupe window. A failed send that
+      # counted would suppress the rest of a crash loop for a minute, and there
+      # is no replay of earlier cores to make up for a missed toast.
+      announce_crash "$name" "$pid" "$exe" "$signal" && last_notified[$name]=$now
+      ;;
+  esac
+done
