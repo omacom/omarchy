@@ -19,6 +19,14 @@ Item {
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
 
+  readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle ? shell.shellConfig.idle : ({})
+  // Seconds the unlock screen stays lit without input before the display
+  // blanks, validated the same way the idle service reads its timeouts.
+  readonly property int blankTimeoutSeconds: {
+    var seconds = Number(idleConfig.lockBlank)
+    return isFinite(seconds) && seconds >= 0 ? Math.floor(seconds) : 5
+  }
+
   property bool lockRequested: false
   property bool pendingSessionLock: false
   property bool authenticatingPassword: false
@@ -842,7 +850,7 @@ Item {
 
   Timer {
     id: idleBlankTimer
-    readonly property int idleMs: 5000
+    readonly property int idleMs: root.blankTimeoutSeconds * 1000
     // A resume reaches this as soon as the kernel thaws, seconds before the
     // panel lights (on NVIDIA it waits out a VT switch and a modeset), so the
     // idle run-up blanked the lock just as it appeared.
