@@ -73,6 +73,10 @@ Two ways to drive it:
   uses. Colors come from the central shell theme singleton; there is no
   per-call override surface.
 
+Set `showLabels` to `true` for title-case labels (`--show-labels`) or `"sentence"` for filename captions (`--sentence-labels`). Set `filterable` to `true` (`--filterable`) for case-insensitive substring matching. Escape clears an active filter before closing the picker.
+
+The `{"source":"backgrounds"}` summon opens cached wallpaper rows and enables filtering. It uses sentence-style captions only when `imagePicker.wallpaperCaptions` in `~/.config/omarchy/shell.json` is `true`. The CLI background switcher honors the same preference.
+
 The selection round-trip remains file-based: callers create a private
 temp directory (`mktemp -d`) for `selection_file` and `done_file`, pass
 the paths, and poll `done_file` for existence. The plugin writes the chosen path into

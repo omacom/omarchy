@@ -22,7 +22,16 @@ if [[ $print_rows == "true" ]]; then
     "$HOME/.local/state/omarchy/current/theme/backgrounds" \
     "$HOME/.config/omarchy/backgrounds/$theme_name"
 else
+  source omarchy-shell-config
+
+  caption_args=()
+  if jq -e '.imagePicker.wallpaperCaptions == true' "$(source_file)" >/dev/null 2>&1; then
+    caption_args+=(--sentence-labels)
+  fi
+
   omarchy-menu-images \
+    "${caption_args[@]}" \
+    --filterable \
     --selected "$current_background" \
     "$HOME/.local/state/omarchy/current/theme/backgrounds" \
     "$HOME/.config/omarchy/backgrounds/$theme_name"

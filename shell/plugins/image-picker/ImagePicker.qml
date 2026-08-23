@@ -14,6 +14,7 @@ Item {
 
   // Injected by omarchy-shell; defaults to the session OMARCHY_PATH.
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
+  property var shell
   property string stateHome: Quickshell.env("HOME") + "/.local/state"
   property string userThemesPath: Quickshell.env("HOME") + "/.config/omarchy/themes"
   property string imageDirs: Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIRS") || Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIR") || Quickshell.env("OMARCHY_STOCK_BACKGROUNDS_DIR") || (stateHome + "/omarchy/current/theme/backgrounds")
@@ -25,6 +26,7 @@ Item {
   property bool imagesLoaded: false
   property bool opened: false
   property bool showLabels: false
+  property bool sentenceLabels: false
   property bool filterable: false
   property bool layoutSettled: false
   property bool neighborImagesEnabled: false
@@ -149,7 +151,7 @@ Item {
   }
 
   function labelForPath(path) {
-    return ImagePickerModel.labelForPath(path)
+    return ImagePickerModel.labelForPath(path, sentenceLabels)
   }
 
   function currentLabel() {
@@ -344,7 +346,8 @@ Item {
     selectionFile = nextSelectionFile
     doneFile = nextDoneFile
     requestActive = !!doneFile
-    showLabels = nextShowLabels === true || nextShowLabels === "true"
+    showLabels = nextShowLabels === true || nextShowLabels === "true" || nextShowLabels === "sentence"
+    sentenceLabels = nextShowLabels === "sentence"
     filterable = nextFilterable === true || nextFilterable === "true"
     filterText = ""
     layoutSettled = false
@@ -461,7 +464,9 @@ Item {
   }
 
   function openBackgroundRows() {
-    openSelector("", backgroundRows, currentBackgroundPath, "", "", false, false)
+    var config = shell && shell.shellConfig && shell.shellConfig.imagePicker
+    var labels = config && config.wallpaperCaptions === true ? "sentence" : false
+    openSelector("", backgroundRows, currentBackgroundPath, "", "", labels, true)
     backgroundMode = true
     initialBackgroundSelection = currentPath()
   }
@@ -758,9 +763,7 @@ Item {
     var sel = String(args.selectedImage || selectedImage)
     var selFile = String(args.selectionFile || "")
     var doneF = String(args.doneFile || "")
-    var labels = args.showLabels === true || args.showLabels === "true"
-    var filter = args.filterable === true || args.filterable === "true"
-    openSelector(dirs, rows, sel, selFile, doneF, labels, filter)
+    openSelector(dirs, rows, sel, selFile, doneF, args.showLabels, args.filterable)
   }
 
   function close() {
@@ -777,7 +780,8 @@ Item {
     requestSerial += 1
     imageRows = nextImageRows
     selectedImage = nextSelectedImage
-    showLabels = nextShowLabels === true || nextShowLabels === "true"
+    showLabels = nextShowLabels === true || nextShowLabels === "true" || nextShowLabels === "sentence"
+    sentenceLabels = nextShowLabels === "sentence"
     filterable = nextFilterable === true || nextFilterable === "true"
     filterText = ""
     layoutSettled = false
