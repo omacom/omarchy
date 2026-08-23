@@ -12,10 +12,21 @@ function isGroup(path) {
   return String(path || "").indexOf("group:") === 0
 }
 
-// \b and \w only know ASCII, so "forêt" has a word break after its "ê".
-function labelForPath(path) {
+function labelForPath(path, sentenceCase) {
   if (isGroup(path)) return path.slice(6)
-  return nameForPath(path).replace(/[-_]+/g, " ").replace(/(^|[\s(])((?:os|xp)(?![^\s)])|[^\s(])/g, function(match) { return match.toUpperCase() })
+  var label = nameForPath(path).replace(/[-_]+/g, " ")
+  // \b and \w only know ASCII, so "forêt" has a word break after its "ê".
+  if (!sentenceCase) return label.replace(/(^|[\s(])((?:os|xp)(?![^\s)])|[^\s(])/g, function(match) { return match.toUpperCase() })
+
+  // QML lacks Unicode property escapes; case comparison skips numbers and punctuation.
+  var characters = label.match(/[\s\S]/gu) || []
+  for (var i = 0; i < characters.length; i++) {
+    if (characters[i].toUpperCase() !== characters[i].toLowerCase()) {
+      characters[i] = characters[i].toUpperCase()
+      break
+    }
+  }
+  return characters.join("")
 }
 
 // Extra (user-installed) theme names, one per line, as listed from the user
@@ -110,7 +121,7 @@ function itemMatches(images, index, filterText, group) {
 
   var path = String(images[index].filePath || "")
   return isMore(path)
-      || !isGroup(path) && nameForPath(path).toLowerCase().indexOf(needle) !== -1
+      || !isGroup(path) && path.slice(path.lastIndexOf("/") + 1).toLowerCase().indexOf(needle) !== -1
       || labelForPath(path).toLowerCase().indexOf(needle) !== -1
 }
 
