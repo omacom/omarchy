@@ -28,9 +28,19 @@ omarchy plugin disable omarchy.weather
 
 The bar itself is a plugin with no off state. There's always exactly one bar, so you replace it by enabling another one. Where widgets sit on the bar is covered in [the top bar](09-the-top-bar.md).
 
+## Finding community plugins
+
+Browse the community marketplace from Omarchy:
+
+```
+omarchy plugin browse
+```
+
+The native picker marks plugins you already have. Selecting an installable plugin opens the normal add flow, including the trust warning and confirmation; listings that need manual setup open their marketplace page instead. The full catalog is also available at [plugins.omarchy.org](https://plugins.omarchy.org).
+
 ## Adding a plugin someone else made
 
-Start at [plugins.omarchy.org](https://plugins.omarchy.org), the marketplace for Omarchy shell plugins. A third-party plugin is just a git repo with a `manifest.json` at its root, so you add one with its URL, from _Setup > Plugins > Add Plugin_ or the terminal:
+A third-party plugin is just a git repo with a `manifest.json` at its root, so you add one with its URL from _Setup > Plugins > Add Plugin_ or the terminal:
 
 ```
 omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
