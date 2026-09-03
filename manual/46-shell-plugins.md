@@ -30,6 +30,16 @@ The bar itself is a plugin with no off state. There's always exactly one bar, so
 
 Omarchy's desktop authorization prompts (Polkit) need the lock screen to confirm that you're unlocked. If you disable `omarchy.lock` without a working replacement, the desktop rejects requests without showing a prompt, even while you're using the desktop. Run `omarchy plugin enable omarchy.lock` and retry the action. This doesn't change how `sudo` works in a terminal.
 
+## Finding community plugins
+
+Browse the community marketplace from Omarchy:
+
+```
+omarchy plugin browse
+```
+
+The native picker marks plugins you already have. Selecting an installable plugin opens the normal add flow, including the trust warning and confirmation; listings that need manual setup open their marketplace page instead.
+
 ## Adding a plugin someone else made
 
 Start at [plugins.omarchy.org](https://plugins.omarchy.org), the marketplace for Omarchy shell plugins. A third-party plugin is just a git repo with a `manifest.json` at its root, so you add one with its URL, from _Setup > Plugins > Add_ or the terminal:
