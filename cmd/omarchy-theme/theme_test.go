@@ -2106,3 +2106,164 @@ func TestApplyThemeTomlGoesOverTheTemplates(t *testing.T) {
 		}
 	}
 }
+
+func TestThemeRefreshHealsBrokenBackgroundLink(t *testing.T) {
+	tmp := t.TempDir()
+	home := filepath.Join(tmp, "home")
+	omarchy := filepath.Join(tmp, "omarchy")
+	packaged := filepath.Join(tmp, "packaged")
+	stubBin := filepath.Join(tmp, "bin")
+	shellLog := filepath.Join(tmp, "shell.log")
+	notifyLog := filepath.Join(tmp, "notify.log")
+
+	themeName := "refresh-test"
+	themeDir := filepath.Join(omarchy, "themes", themeName)
+	os.MkdirAll(filepath.Join(themeDir, "backgrounds"), 0o755)
+	os.MkdirAll(filepath.Join(omarchy, "default/themed"), 0o755)
+	os.MkdirAll(packaged, 0o755)
+	os.MkdirAll(stubBin, 0o755)
+
+	os.WriteFile(filepath.Join(themeDir, "colors.toml"), []byte("mode = \"dark\"\nbackground = \"#1a1b26\"\nforeground = \"#a9b1d6\"\naccent = \"#7aa2f7\"\n"), 0o644)
+	os.WriteFile(filepath.Join(themeDir, "backgrounds/0-intro.jpg"), []byte("jpg 0\n"), 0o644)
+	os.WriteFile(filepath.Join(themeDir, "backgrounds/1-cosmic.jpg"), []byte("jpg 1\n"), 0o644)
+	os.WriteFile(filepath.Join(themeDir, "backgrounds/2-meadow.jpg"), []byte("jpg 2\n"), 0o644)
+
+	writeStub(t, stubBin, "omarchy-shell", fmt.Sprintf("printf '%%s\\n' \"$*\" >> %q\nexit 0", shellLog))
+	writeStub(t, stubBin, "omarchy-notification-send", fmt.Sprintf("printf '%%s\\n' \"$*\" >> %q\nexit 0", notifyLog))
+	for _, cmd := range append(slices.Clone(visibleThemeCommands), otherThemeCommands...) {
+		writeStub(t, stubBin, cmd, "exit 0")
+	}
+	for _, cmd := range []string{"omarchy-restart-hyprctl", "omarchy-hook", "omarchy-theme-bg-cache", "omarchy-theme-bg-generate", "omarchy-theme-set-herdr-machines", "omarchy-theme-set-cursors"} {
+		writeStub(t, stubBin, cmd, "exit 0")
+	}
+
+	t.Setenv("HOME", home)
+	t.Setenv("OMARCHY_PATH", omarchy)
+	t.Setenv("OMARCHY_PACKAGED_THEMES_PATH", packaged)
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(tmp, "run"))
+	t.Setenv("OMARCHY_THEME_KEEP_BACKGROUND", "")
+	t.Setenv("OMARCHY_THEME_WAIT", "1")
+	t.Setenv("PATH", stubBin)
+
+	stateDir := filepath.Join(home, ".local/state/omarchy/current")
+	bgLink := filepath.Join(stateDir, "background")
+	bgDir := filepath.Join(stateDir, "theme/backgrounds")
+
+	runSet := func(headless, skipBG bool) {
+		t.Helper()
+		if headless {
+			t.Setenv("OMARCHY_THEME_HEADLESS", "1")
+		} else {
+			t.Setenv("OMARCHY_THEME_HEADLESS", "0")
+		}
+		if skipBG {
+			t.Setenv("OMARCHY_THEME_SKIP_BACKGROUND", "1")
+		} else {
+			t.Setenv("OMARCHY_THEME_SKIP_BACKGROUND", "0")
+		}
+		var stderr bytes.Buffer
+		if err := cmdSet([]string{themeName}, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &stderr}); err != nil {
+			t.Fatalf("cmdSet(headless=%v, skipBG=%v): %v (stderr=%q)", headless, skipBG, err, stderr.String())
+		}
+	}
+
+	// 1. Initial headless set establishes the background symlink.
+	runSet(true, false)
+	initialTarget, err := os.Readlink(bgLink)
+	if err != nil || initialTarget != filepath.Join(bgDir, "0-intro.jpg") {
+		t.Fatalf("initial link = (%q, %v), want 0-intro.jpg", initialTarget, err)
+	}
+
+	// 2. Refresh preserves active background when still present.
+	runSet(true, true)
+	if got, _ := os.Readlink(bgLink); got != initialTarget {
+		t.Fatalf("headless refresh cycled valid link: got %q, want %q", got, initialTarget)
+	}
+
+	// 3. Convert 1-cosmic.jpg -> 1-cosmic.webp and refresh non-headless: heals by stem.
+	os.Remove(bgLink)
+	os.Symlink(filepath.Join(bgDir, "1-cosmic.jpg"), bgLink)
+	os.Remove(filepath.Join(themeDir, "backgrounds/1-cosmic.jpg"))
+	os.WriteFile(filepath.Join(themeDir, "backgrounds/1-cosmic.webp"), []byte("webp 1\n"), 0o644)
+
+	os.Remove(shellLog)
+	runSet(false, true)
+	wantCosmicWebp := filepath.Join(bgDir, "1-cosmic.webp")
+	if got, err := os.Readlink(bgLink); err != nil || got != wantCosmicWebp || !fileExists(bgLink) {
+		t.Fatalf("stem-healed link = (%q, exists=%v, err=%v), want %q", got, fileExists(bgLink), err, wantCosmicWebp)
+	}
+	if logData := readTrimmed(shellLog); !strings.Contains(logData, "background themeTransition ") {
+		t.Errorf("expected background themeTransition on heal, got shell log: %q", logData)
+	}
+
+	// 4. Non-headless refresh with valid background keeps it and only sends applyTheme.
+	os.Remove(shellLog)
+	runSet(false, true)
+	if got, _ := os.Readlink(bgLink); got != wantCosmicWebp {
+		t.Fatalf("valid non-headless refresh changed link: got %q, want %q", got, wantCosmicWebp)
+	}
+	if logData := readTrimmed(shellLog); !strings.Contains(logData, "shell applyTheme ") || strings.Contains(logData, "background themeTransition") {
+		t.Errorf("expected only shell applyTheme for valid link, got shell log: %q", logData)
+	}
+
+	// 5. Non-headless refresh when active background is deleted with no stem match falls back.
+	os.Remove(bgLink)
+	os.Symlink(filepath.Join(bgDir, "deleted-art.png"), bgLink)
+	runSet(false, true)
+	wantFirst := filepath.Join(bgDir, "0-intro.jpg")
+	if got, err := os.Readlink(bgLink); err != nil || got != wantFirst || !fileExists(bgLink) {
+		t.Fatalf("fallback link = (%q, exists=%v, err=%v), want %q", got, fileExists(bgLink), err, wantFirst)
+	}
+
+	// 6. Non-headless refresh when background symlink is missing altogether heals it.
+	os.Remove(bgLink)
+	runSet(false, true)
+	if got, err := os.Readlink(bgLink); err != nil || got != wantFirst || !fileExists(bgLink) {
+		t.Fatalf("missing link heal = (%q, exists=%v, err=%v), want %q", got, fileExists(bgLink), err, wantFirst)
+	}
+
+	// 7. Headless refresh heals both dangling and missing symlinks.
+	os.Remove(bgLink)
+	os.Symlink(filepath.Join(bgDir, "1-cosmic.jpg"), bgLink)
+	runSet(true, true)
+	if got, err := os.Readlink(bgLink); err != nil || got != wantCosmicWebp || !fileExists(bgLink) {
+		t.Fatalf("headless stem heal = (%q, exists=%v, err=%v), want %q", got, fileExists(bgLink), err, wantCosmicWebp)
+	}
+	os.Remove(bgLink)
+	os.Symlink(filepath.Join(bgDir, "vanished.png"), bgLink)
+	runSet(true, true)
+	if got, err := os.Readlink(bgLink); err != nil || got != wantFirst || !fileExists(bgLink) {
+		t.Fatalf("headless fallback heal = (%q, exists=%v, err=%v), want %q", got, fileExists(bgLink), err, wantFirst)
+	}
+	os.Remove(bgLink)
+	runSet(true, true)
+	if got, err := os.Readlink(bgLink); err != nil || got != wantFirst || !fileExists(bgLink) {
+		t.Fatalf("headless missing heal = (%q, exists=%v, err=%v), want %q", got, fileExists(bgLink), err, wantFirst)
+	}
+
+	// 8. Remembered background for another theme also heals across extension changes by stem.
+	bgState := filepath.Join(home, ".local/state/omarchy/theme-backgrounds")
+	os.MkdirAll(bgState, 0o755)
+	os.WriteFile(filepath.Join(bgState, themeName), []byte(filepath.Join(bgDir, "1-cosmic.jpg")+"\n"), 0o644)
+	t.Setenv("OMARCHY_THEME_SKIP_BACKGROUND", "0")
+	chosen, ok := chooseThemeBackground(themeName, "other-theme", filepath.Join(stateDir, "theme"), filepath.Join(stateDir, "theme"), bgLink, bgState)
+	if !ok || chosen != wantCosmicWebp {
+		t.Fatalf("remembered stem heal = (%q, %v), want (%q, true)", chosen, ok, wantCosmicWebp)
+	}
+
+	// 9. Refresh of a theme with no backgrounds stays quiet (applies palette without notification).
+	for _, name := range []string{"0-intro.jpg", "1-cosmic.webp", "2-meadow.jpg"} {
+		os.Remove(filepath.Join(themeDir, "backgrounds", name))
+	}
+	os.Remove(bgLink)
+	os.Symlink(filepath.Join(bgDir, "1-cosmic.webp"), bgLink)
+	os.Remove(shellLog)
+	os.Remove(notifyLog)
+	runSet(false, true)
+	if got := readTrimmed(notifyLog); got != "" {
+		t.Errorf("no-background refresh sent unexpected notification: %q", got)
+	}
+	if logData := readTrimmed(shellLog); !strings.Contains(logData, "shell applyTheme ") || strings.Contains(logData, "background themeTransition") {
+		t.Errorf("expected quiet shell applyTheme when no backgrounds exist, got shell log: %q", logData)
+	}
+}

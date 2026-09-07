@@ -260,7 +260,7 @@ func cmdSet(args []string, cio cmdIO) error {
 
 	var themeIntroToken string
 	if headless {
-		if !skipBG {
+		if !skipBG || !fileExists(currentBGLink) {
 			if chosen, ok := chooseThemeBackground(themeName, previousTheme, currentTheme, currentTheme, currentBGLink, bgStatePath); ok {
 				if err := atomicSymlink(chosen, currentBGLink); err != nil {
 					fmt.Fprintf(cio.stderr, "omarchy-theme-set: failed updating background link: %v\n", err)
@@ -270,7 +270,17 @@ func cmdSet(args []string, cio cmdIO) error {
 		_ = runOrSelf("omarchy-theme-set-icons", nil, cmdSetIcons, cio)
 		_ = exec.Command("omarchy-theme-set-cursors").Run()
 	} else if skipBG {
-		shellIPC("shell", "applyTheme", bg.colorsPayload, bg.shellPayload)
+		// A refresh keeps the wallpaper, unless its file is gone and the theme has another to offer.
+		if !fileExists(currentBGLink) {
+			if chosen, ok := chooseThemeBackground(themeName, previousTheme, currentTheme, currentTheme, currentBGLink, bgStatePath); ok {
+				bg.chosenBG = chosen
+				themeIntroToken = setThemeBackground(bg, cio)
+			} else {
+				shellIPC("shell", "applyTheme", bg.colorsPayload, bg.shellPayload)
+			}
+		} else {
+			shellIPC("shell", "applyTheme", bg.colorsPayload, bg.shellPayload)
+		}
 	} else {
 		themeIntroToken = setThemeBackground(bg, cio)
 	}
@@ -723,12 +733,31 @@ func listBackgrounds(themeName, themePath string) []string {
 	return out
 }
 
+func pathWithoutExt(path string) string {
+	return strings.TrimSuffix(path, filepath.Ext(path))
+}
+
+func findBackgroundByStem(backgrounds []string, target string) int {
+	if target == "" {
+		return -1
+	}
+	stem := pathWithoutExt(target)
+	for i, bg := range backgrounds {
+		if pathWithoutExt(bg) == stem {
+			return i
+		}
+	}
+	return -1
+}
+
 func chooseThemeBackground(themeName, prevTheme, themePath, currentThemePath, currentBGLink, bgStatePath string) (string, bool) {
 	backgrounds := listBackgrounds(themeName, themePath)
 	if len(backgrounds) == 0 {
 		return "", false
 	}
 	currentThemeBGs := filepath.Join(currentThemePath, "backgrounds")
+	keepBG := os.Getenv("OMARCHY_THEME_KEEP_BACKGROUND") == "1"
+	skipBG := os.Getenv("OMARCHY_THEME_SKIP_BACKGROUND") == "1"
 
 	if prevTheme == themeName {
 		cur, _ := os.Readlink(currentBGLink)
@@ -737,13 +766,20 @@ func chooseThemeBackground(themeName, prevTheme, themePath, currentThemePath, cu
 		}
 		// Setting the same theme moves on to its next wallpaper. A switch between
 		// light and dark keeps the one on screen, if the other mode has it.
-		if os.Getenv("OMARCHY_THEME_KEEP_BACKGROUND") == "1" && isRegularFile(cur) {
+		if keepBG && isRegularFile(cur) {
 			return cur, true
 		}
-		if idx := slices.Index(backgrounds, cur); idx >= 0 {
-			return backgrounds[(idx+1)%len(backgrounds)], true
+		idx := slices.Index(backgrounds, cur)
+		if idx < 0 {
+			idx = findBackgroundByStem(backgrounds, cur)
 		}
-		return backgrounds[0], true
+		if idx < 0 {
+			return backgrounds[0], true
+		}
+		if skipBG || keepBG {
+			return backgrounds[idx], true
+		}
+		return backgrounds[(idx+1)%len(backgrounds)], true
 	}
 
 	if stateFile, ok := themeBackgroundStateFile(bgStatePath, themeName); ok {
@@ -754,6 +790,9 @@ func chooseThemeBackground(themeName, prevTheme, themePath, currentThemePath, cu
 			}
 			if isRegularFile(rem) {
 				return rem, true
+			}
+			if idx := findBackgroundByStem(backgrounds, rem); idx >= 0 {
+				return backgrounds[idx], true
 			}
 		}
 	}
