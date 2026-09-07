@@ -57,6 +57,10 @@ JS
   printf '#!/bin/bash\nexit 0\n' >"$stage/bin/noop"
   chmod +x "$stage/bin/noop"
   stub_login_shell "$stage/bin"
+  # The cellular probe shells out to mmcli/nmcli; a host modem would leak
+  # GSM profiles into the fixture and flip the panel's kind to wwan.
+  ln -sf noop "$stage/bin/mmcli"
+  ln -sf noop "$stage/bin/nmcli"
   for command in omarchy-dns omarchy-network-band; do
     ln -s noop "$stage/bin/$command"
   done
