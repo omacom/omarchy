@@ -5,6 +5,11 @@
 
 update_log="/tmp/omarchy-update.log"
 
+if [[ ! -f $update_log ]]; then
+  echo "No update log found; nothing to analyze."
+  exit 0
+fi
+
 # Read only what the update logged, from the offset it passes: a channel switch
 # logs its own package transactions ahead of the update's.
 log_start=${1:-0}
