@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Install Omarchy's bundled extensions in a Chromium-based browser, or check they are current
-# omarchy:args=[--check] <chromium|chrome|brave|brave-origin|edge>
+# omarchy:args=[--check] <chromium|chrome|brave|brave-origin|edge|vivaldi>
 # omarchy:examples=omarchy install browser extensions chromium | omarchy install browser extensions --check chrome
 # omarchy:requires-sudo=true
 # omarchy:hidden=true
@@ -30,8 +30,9 @@ chromium) profile=chromium; flags=chromium-flags.conf ;;
 brave) profile=BraveSoftware/Brave-Browser; flags=brave-flags.conf ;;
 brave-origin) profile=BraveSoftware/Brave-Origin; flags=brave-origin-flags.conf ;;
 edge) profile=microsoft-edge; flags=microsoft-edge-stable-flags.conf ;;
+vivaldi) profile=vivaldi; flags=vivaldi-stable.conf ;;
 *)
-  echo "Usage: omarchy-install-browser-extensions [--check] <chromium|chrome|brave|brave-origin|edge>" >&2
+  echo "Usage: omarchy-install-browser-extensions [--check] <chromium|chrome|brave|brave-origin|edge|vivaldi>" >&2
   exit 1
   ;;
 esac
