@@ -118,8 +118,9 @@ options_json=$(jq -nc '$ARGS.positional' --args -- "${options[@]}")
 
 # Bound the exact encoded options JSON before building the shell/IPC payload.
 # Lister path-byte budgets cannot see escapes / invalid-UTF-8 expansion here.
+# ${#var} is characters under UTF-8 LC_CTYPE; count bytes in C locale.
 MAX_MENU_OPTIONS_JSON_BYTES=120000
-options_json_bytes=${#options_json}
+options_json_bytes=$(LC_ALL=C; printf '%s' "${#options_json}")
 if (( options_json_bytes > MAX_MENU_OPTIONS_JSON_BYTES )); then
   echo "omarchy-menu-select: options payload too large (${options_json_bytes} bytes; max ${MAX_MENU_OPTIONS_JSON_BYTES})" >&2
   exit 1
