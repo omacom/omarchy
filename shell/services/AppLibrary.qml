@@ -285,6 +285,8 @@ Item {
     root.launchActiveToplevel = ToplevelManager.activeToplevel
     root.launchOsdMessage = name ? I18n.t("appLibrary.launching").arg(String(name)) : I18n.t("appLibrary.launchingApp")
     launchDelay.restart()
+    // A retriggered launch must not push the safety-net back out; the toast
+    // should still resolve inside the original 15s window.
     if (!launchTimeout.running) launchTimeout.start()
   }
 
