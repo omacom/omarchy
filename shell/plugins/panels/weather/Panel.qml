@@ -560,6 +560,7 @@ Panel {
 
   KeyboardPanel {
     id: panel
+    accessibleName: "Weather"
     anchorItem: root.anchorItem
     owner: root.barIdentity
     bar: root.bar
