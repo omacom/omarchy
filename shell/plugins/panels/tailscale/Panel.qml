@@ -1272,10 +1272,16 @@ Panel {
   component AuthRow: CursorSurface {
     id: authRow
 
+    accessibleName: "Authorize Tailscale operator"
+    Accessible.onPressAction: authRow.activate()
     hasCursor: root.cursorActive && root.focusSection === "auth"
     foreground: root.foreground
 
     implicitHeight: row.implicitHeight + Style.spacing.rowPaddingX
+
+    function activate() {
+      if (!tailscale.busy) tailscale.authorizeTailscaleOperator()
+    }
 
     MouseArea {
       anchors.fill: parent
@@ -1283,7 +1289,7 @@ Panel {
       cursorShape: tailscale.busy ? Qt.ArrowCursor : Qt.PointingHandCursor
       enabled: !tailscale.busy
       onEntered: root.setAuthCursor()
-      onClicked: tailscale.authorizeTailscaleOperator()
+      onClicked: authRow.activate()
     }
 
     RowLayout {
@@ -1353,6 +1359,8 @@ Panel {
     // The cursor is somewhere on this line; the row itself is lit only when
     // it's on the row rather than one of its buttons.
     readonly property bool cursorHere: root.cursorActive && root.focusSection === "accounts" && root.accountIndex === rowIndex
+    accessibleName: account ? accountText : ""
+    Accessible.onPressAction: accountRow.activate()
     hasCursor: root.hasStop("accounts", rowIndex, "row")
     current: selectedAccount
     foreground: root.foreground
@@ -1360,6 +1368,10 @@ Panel {
     currentFill: root.selectedFill
 
     implicitHeight: accountInner.implicitHeight + Style.spacing.xl
+
+    function activate() {
+      if (account && !bridgeOnly && !renaming && tailscale.switchingAccountId === "" && tailscale.renamingAccountId === "") tailscale.switchAccount(account.id)
+    }
 
     // Enter renames, Escape or clicking away leaves the name as it was —
     // the same contract as the agent panel's account rename.
@@ -1405,7 +1417,7 @@ Panel {
       hoverEnabled: true
       cursorShape: accountRow.bridgeOnly ? Qt.ArrowCursor : Qt.PointingHandCursor
       onEntered: root.setAccountCursor(accountRow.rowIndex, accountRow.bridgeOnly ? "bridge" : "row")
-      onClicked: if (accountRow.account && !accountRow.bridgeOnly && !accountRow.renaming && tailscale.switchingAccountId === "" && tailscale.renamingAccountId === "") tailscale.switchAccount(accountRow.account.id)
+      onClicked: accountRow.activate()
     }
 
     RowLayout {
@@ -1649,9 +1661,12 @@ Panel {
     property string label: ""
     property bool selected: false
 
+    accessibleName: label
+    Accessible.onPressAction: copyChoice.chosen()
     visible: enabled
     foreground: root.foreground
     hasCursor: selected
+    current: selected
     implicitHeight: Style.space(48)
     radius: 0
 
@@ -1699,6 +1714,8 @@ Panel {
     readonly property string peerName: peer ? String(peer.DisplayName || peer.HostName || Commons.I18n.t("tailscale.unknown")) : Commons.I18n.t("tailscale.unknown")
     readonly property string actionTooltip: addMullvad ? "" : (activeExitNode ? Commons.I18n.t("tailscale.disconnect") : Commons.I18n.t("tailscale.connect"))
 
+    accessibleName: peer ? peerName : ""
+    Accessible.onPressAction: exitNodeRow.activate()
     hasCursor: root.cursorActive && root.focusSection === "exitNodes" && root.exitNodeIndex === rowIndex
     current: activeExitNode || settingExitNode || (addMullvad && root.mullvadPickerOpen)
     foreground: root.foreground
@@ -1706,6 +1723,10 @@ Panel {
     currentFill: root.selectedFill
 
     implicitHeight: exitNodeInner.implicitHeight + Style.spacing.xl
+
+    function activate() {
+      if (peer) root.chooseExitNode(peer)
+    }
 
     Row {
       id: exitNodeInner
@@ -1757,7 +1778,7 @@ Panel {
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       onEntered: root.setExitNodeCursor(exitNodeRow.rowIndex)
-      onClicked: root.chooseExitNode(exitNodeRow.peer)
+      onClicked: exitNodeRow.activate()
     }
 
     PanelToolTip {
@@ -1779,11 +1800,17 @@ Panel {
     readonly property bool selectedRegion: root.mullvadPickerOpen && root.mullvadRegionIndex === rowIndex
     readonly property string actionTooltip: activeExitNode ? Commons.I18n.t("tailscale.disconnect") : Commons.I18n.t("tailscale.connect")
 
+    accessibleName: peer ? regionName : ""
+    Accessible.onPressAction: regionRow.activate()
     foreground: root.foreground
     fill: root.hoverFill
     currentFill: root.selectedFill
     current: activeExitNode || settingExitNode || selectedRegion
     implicitHeight: row.implicitHeight + Style.spacing.lg
+
+    function activate() {
+      if (peer) root.chooseExitNode(peer)
+    }
 
     Row {
       id: row
@@ -1839,7 +1866,7 @@ Panel {
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       onEntered: root.mullvadRegionIndex = regionRow.rowIndex
-      onClicked: root.chooseExitNode(regionRow.peer)
+      onClicked: regionRow.activate()
     }
 
     PanelToolTip {

@@ -920,6 +920,8 @@ Panel {
     readonly property bool forgetAvailable: (sectionName === "known" || sectionName === "connected") && !isDiscovered
     readonly property bool showForgetButton: forgetAvailable && (rowMouse.containsMouse || rowSelected)
 
+    accessibleName: dev ? (root.deviceLabel(dev) || "Device") : ""
+    Accessible.onPressAction: row.activate()
     hasCursor: rowSelected && !root.actionFocused
     current: isConnected
     foreground: root.bar.foreground
@@ -948,6 +950,13 @@ Panel {
 
     implicitHeight: rowContent.implicitHeight + Style.spacing.rowPaddingX
 
+    function activate() {
+      var currentDevice = root.deviceFor(row)
+      if (!currentDevice) return
+      if (isConnected) root.disconnectDevice(currentDevice)
+      else root.connectDevice(currentDevice)
+    }
+
     MouseArea {
       id: rowMouse
       anchors.fill: parent
@@ -973,8 +982,7 @@ Panel {
           else if (!row.isDiscovered) root.forgetDevice(dev)
           return
         }
-        if (row.isConnected) root.disconnectDevice(dev)
-        else root.connectDevice(dev)
+        row.activate()
       }
     }
 
