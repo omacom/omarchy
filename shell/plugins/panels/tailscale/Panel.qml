@@ -1568,6 +1568,7 @@ Panel {
     }
     readonly property string peerDns: peer ? String(peer.DNSName || "") : ""
     // Only the machine's buttons are stops, so the row itself is never lit.
+    accessibleName: peer ? peerName : ""
     hasCursor: false
     foreground: root.foreground
 
