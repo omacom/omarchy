@@ -43,3 +43,7 @@ rc=0
 OMARCHY_TEST_HYPRCTL_FAIL=1 external_active '' || rc=$?
 (( rc == 2 )) || fail "unreachable hyprctl exits 2" "got=$rc"
 pass "active external monitor helper exits 2 on unanswered or malformed queries"
+
+grep -F 'omarchy-brightness-display --force on' "$ROOT/bin/omarchy-system-wake" >/dev/null ||
+  fail "system wake forces DPMS enable after resume"
+pass "system wake forces DPMS enable after resume"
