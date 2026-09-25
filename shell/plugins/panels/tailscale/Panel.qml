@@ -899,7 +899,7 @@ Panel {
               // answered; before that the panel is simply still loading.
               visible: tailscale.installed && tailscale.active && tailscale.peersLoaded && tailscale.peers.length === 0
               width: parent.width
-              text: Commons.I18n.t("tailscale.noMachines")
+              text: tailscale.showOfflinePeers ? Commons.I18n.t("tailscale.noMachines") : Commons.I18n.t("tailscale.noOnlineMachines")
               textFormat: Text.PlainText
               color: root.dim
               font.family: root.fontFamily

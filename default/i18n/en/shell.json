@@ -683,6 +683,7 @@
   "tailscale.machinesFiltered": "MACHINES · %1 OF %2",
   "tailscale.noMachines": "No machines found on this tailnet.",
   "tailscale.noMatchingMachines": "No machines match.",
+  "tailscale.noOnlineMachines": "No online machines found on this tailnet.",
   "tailscale.noRegions": "No Mullvad regions found.",
   "tailscale.notInstalled": "Tailscale CLI is not installed or not on PATH.",
   "tailscale.offline": "Offline",
