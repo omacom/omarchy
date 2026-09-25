@@ -54,6 +54,7 @@ Item {
   // (the rest of launchTimeout) dismisses it if a show lands after that close.
   property bool launchOsdOpen: false
   property string launchOsdMessage: ""
+  property string launchName: ""
 
   // Emitted whenever the visible application set may have changed: desktop
   // entries appeared or vanished, or the hidden-entry filters reloaded.
@@ -280,14 +281,16 @@ Item {
   }
 
   function beginLaunchFeedback(name) {
+    var sameApp = String(name || "") === root.launchName
+    root.launchName = String(name || "")
     root.launchSerial++
     root.launchToplevelCount = root.toplevelCount()
     root.launchActiveToplevel = ToplevelManager.activeToplevel
     root.launchOsdMessage = name ? I18n.t("appLibrary.launching").arg(String(name)) : I18n.t("appLibrary.launchingApp")
     launchDelay.restart()
-    // A retriggered launch must not push the safety-net back out; the toast
-    // should still resolve inside the original 15s window.
-    if (!launchTimeout.running) launchTimeout.start()
+    // A retriggered launch of the same app keeps the original safety-net
+    // window; a different app gets a fresh 15s one.
+    if (!launchTimeout.running || !sameApp) launchTimeout.restart()
   }
 
   function closeLaunchFeedback(serial) {
