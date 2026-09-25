@@ -951,7 +951,11 @@ Panel {
     implicitHeight: rowContent.implicitHeight + Style.spacing.rowPaddingX
 
     function activate() {
-      var currentDevice = root.deviceFor(row)
+      if (row.dev && row.dev.groupKey) {
+        root.toggleDiscoveryGroup(row.dev)
+        return
+      }
+      var currentDevice = root.deviceFor(row.dev)
       if (!currentDevice) return
       if (isConnected) root.disconnectDevice(currentDevice)
       else root.connectDevice(currentDevice)
