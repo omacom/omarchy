@@ -705,6 +705,8 @@
   "tailscale.statusParseFailed": "Failed to parse tailscale status",
   "tailscale.renameConnection": "Rename connection",
   "tailscale.renameFailed": "Could not rename Tailscale connection",
+  "tailscale.showOfflinePeers": "Show offline peers",
+  "tailscale.showOfflinePeersShortcut": "Show offline peers (o)",
   "tailscale.switchFailed": "Account switch failed",
   "tailscale.turnOff": "Turn Tailscale off",
   "tailscale.turnOn": "Turn Tailscale on",
