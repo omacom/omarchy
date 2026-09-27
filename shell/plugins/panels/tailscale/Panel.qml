@@ -883,6 +883,7 @@ Panel {
                 Accessible.name: Commons.I18n.t("tailscale.showOfflinePeers")
                 Accessible.checked: checked
                 Accessible.onPressAction: root.toggleOfflinePeers()
+                Accessible.onToggleAction: root.toggleOfflinePeers()
                 onToggled: root.toggleOfflinePeers()
 
                 PanelToolTip {
