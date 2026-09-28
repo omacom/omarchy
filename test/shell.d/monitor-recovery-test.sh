@@ -45,5 +45,5 @@ OMARCHY_TEST_HYPRCTL_FAIL=1 external_active '' || rc=$?
 pass "active external monitor helper exits 2 on unanswered or malformed queries"
 
 grep -F 'omarchy-brightness-display --force on' "$ROOT/bin/omarchy-system-wake" >/dev/null ||
-  fail "system wake forces DPMS enable after resume"
-pass "system wake forces DPMS enable after resume"
+  fail "system wake forces DPMS enable (lock/auth/idle wake path)"
+pass "system wake forces DPMS enable (lock/auth/idle wake path)"
