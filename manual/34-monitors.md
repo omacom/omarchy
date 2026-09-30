@@ -87,6 +87,10 @@ On Intel machines, connect to Apple displays using a regular Thunderbolt cable. 
 
 If you're using an Apple 6K XDR display, you may see a phantom screen in your `hyprctl monitors` listing. You can turn this off with something like `hl.monitor({ output = "DP-2", disabled = true })` in `~/.config/hypr/monitors.lua`.
 
+### LG UltraFine displays
+
+LG UltraFine displays don't speak DDC/CI. Their brightness is set over the display's USB connection instead, and the regular keyboard brightness keys do that automatically when you're focused on the UltraFine. This needs the display's USB hub to be connected, which it is over Thunderbolt or USB-C. So far only the UltraFine 5K is recognized; other models need their USB product ID added to `/etc/udev/rules.d/70-omarchy-lg-ultrafine.rules`.
+
 ### Which monitor to buy
 
 Omarchy is at its best on a 2x-capable retina-class display. This is what you need to get those nice, crisp programmer fonts, and it's what almost all new premium laptops with high-resolution screens are optimized for. On the desktop, that means a 27" 5K [Apple Studio Display](https://www.apple.com/studio-display/)/[ProArt PA27JCV](https://www.asus.com/us/displays-desktops/monitors/proart/proart-display-5k-pa27jcv/)/[Samsung S9](https://www.samsung.com/us/computing/monitors/5k/27-viewfinity-s9-5k-monitor-with-thunderbolt-4-matte-display-and-smart-features-ls27c900panxza/)/[Kuycon G27P](https://kuycon.us/monitors/G27P/) or a 32" 6K [Apple XDR](https://www.apple.com/pro-display-xdr/)/[ProArt PA32QCV](https://www.asus.com/displays-desktops/monitors/proart/proart-display-6k-pa32qcv/)/[Kuycon G32P](https://kuycon.us/monitors/G32P/).
