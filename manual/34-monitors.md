@@ -89,7 +89,7 @@ If you're using an Apple 6K XDR display, you may see a phantom screen in your `h
 
 ### LG UltraFine displays
 
-LG UltraFine displays don't speak DDC/CI. Their brightness is set over the display's USB connection instead, and the regular keyboard brightness keys do that automatically when you're focused on the UltraFine. This needs the display's USB hub to be connected, which it is over Thunderbolt or USB-C. So far only the UltraFine 5K is recognized; other models need their USB product ID added to `/etc/udev/rules.d/70-omarchy-lg-ultrafine.rules`.
+LG UltraFine displays don't speak DDC/CI. Their brightness is set over the display's USB connection instead, and the regular keyboard brightness keys do that automatically when you're focused on the UltraFine. This needs the display's USB hub to be connected, which it is over Thunderbolt or USB-C. With more than one UltraFine attached the keys do nothing, because the USB controls can't be matched to a particular screen. So far only the UltraFine 5K is recognized; other models need their USB product ID added to `/etc/udev/rules.d/70-omarchy-lg-ultrafine.rules`.
 
 ### Which monitor to buy
 
