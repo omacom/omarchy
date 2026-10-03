@@ -297,3 +297,11 @@ LC_ALL='' PROMPT_LOG="$rtmp/prompt" SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup ||
 [[ $(<"$rtmp/prompt") == "confirm Use 31Gi on boot drive to make hibernation available?" ]] ||
   fail "hibernation setup reads memory size independently of the user's locale"
 pass "hibernation setup reads memory size independently of the user's locale"
+
+# s2idle systems defer ACPI RTC alarm policy to the kernel's use_acpi_alarm_quirks().
+machine
+printf '[s2idle] deep\n' >"$rtmp/sys/mem_sleep"
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild || fail "setup on s2idle system" "$(<"$rtmp/out")"
+[[ ! -e $rtmp/limine-entry-tool.d/rtc-alarm.conf && ! -e $rtmp/cmdline.d/rtc-alarm.conf ]] ||
+  fail "hibernation setup does not force rtc_cmos.use_acpi_alarm on s2idle systems"
+pass "hibernation setup defers ACPI RTC alarm policy to the kernel on s2idle systems"

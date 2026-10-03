@@ -61,11 +61,6 @@ if [[ -n $(omarchy-boot-cmdline get resume) || -f $RESUME_REBUILD_PENDING ]]; th
   rebuild_initramfs=true
 fi
 
-if [[ -n $(omarchy-boot-cmdline get rtc-alarm) ]]; then
-  sudo omarchy-boot-cmdline unset rtc-alarm || exit 1
-  rebuild_initramfs=true
-fi
-
 if $rebuild_initramfs; then
   echo "Regenerating initramfs..."
   sudo omarchy-boot-rebuild
