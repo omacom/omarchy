@@ -8,6 +8,10 @@
 
 set -e
 
+# pkexec strips the login environment before this entry point runs. A dev
+# checkout already exports its own root; packaged installs use this path.
+export OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
+
 update_stay_awake_stopped=0
 sudo_keepalive_pid=""
 sudo_keepalive_dir=""
