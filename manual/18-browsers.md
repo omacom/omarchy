@@ -42,6 +42,8 @@ Vivaldi ignores the Chromium theme policy the rest of them are colored with, so 
 
 A Vivaldi update replaces the files the live theme sync hooks into; the next `omarchy update` re-applies it automatically.
 
+Vivaldi's theme sync is separate for each Linux user. Another user's theme changes or Omarchy updates won't replace your browser colors or appearance. After an update changes the live sync code, restart Vivaldi to load it.
+
 ## Firefox and Zen
 
 Firefox and Zen are a different family, so they get different treatment: Omarchy sets them up with sensible defaults and switches them into native Wayland mode (Wayland is the display system Omarchy runs on), which you want for fractional scaling and smooth trackpad scrolling.
@@ -51,7 +53,6 @@ They don't get the Chromium extensions above, and they're not themed by Omarchy,
 ## Ladybird
 
 Ladybird is a browser written from scratch, with its own engine rather than Chromium's or Firefox's. It's still in alpha, so expect sites that don't work yet, and Omarchy installs it as it comes: no extensions, no theme, no policies. It has no private window either, so `Super + Shift + Alt + B` opens it with a temporary profile that's deleted when you close it. [Web apps](19-web-apps.md) keep running in Chrome or Chromium.
-
 
 ## Removing one again
 
