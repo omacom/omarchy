@@ -47,19 +47,48 @@ pass "crash capture toggle re-enables the watcher"
 
 require_command jq
 
-# The per-program mute, driven through the real watcher with a stubbed journal:
+# The per-program mute, driven through the real watcher with stubbed events:
 # these prove what a person sees -- a toast arriving or not -- where asserting
 # that a flag file was read would prove only that a flag file was read.
 watch_bin="$TMPDIR/watch-bin"
 watch_home="$TMPDIR/watch-home"
 NOTIFY_LOG="$TMPDIR/notify-log"
 JOURNAL_ENTRIES="$TMPDIR/journal-entries"
+OOM_ENTRIES="$TMPDIR/oom-entries"
+OOM_SERVED="$TMPDIR/oom-served"
+: >"$JOURNAL_ENTRIES"
+: >"$OOM_ENTRIES"
 
 mkdir -p "$watch_bin" "$watch_home"
 
 cat >"$watch_bin/journalctl" <<'SH'
 #!/bin/bash
-cat "$JOURNAL_ENTRIES"
+for arg in "$@"; do
+  case $arg in
+    -f|--follow) follow=1 ;;
+    _SYSTEMD_INVOCATION_ID=*) invocation=${arg#*=} ;;
+  esac
+done
+if [[ -n ${follow:-} ]]; then
+  cat "$OOM_ENTRIES"
+  touch "$OOM_SERVED"
+  exit 0
+fi
+[[ -n ${invocation:-} ]] || exit 1
+jq -c --arg invocation "$invocation" \
+  'select(._SYSTEMD_INVOCATION_ID == $invocation)' "$JOURNAL_ENTRIES"
+SH
+
+# A coredump completion marker only ever follows the OOM entry that killed its
+# scope, so the events wait for the journal stream to be served first. Without
+# that order the grace window below would race and the test would flake.
+cat >"$watch_bin/inotifywait" <<'SH'
+#!/bin/bash
+for _ in {1..500}; do
+  [[ -e $OOM_SERVED ]] && break
+  sleep 0.01
+done
+jq -r '._SYSTEMD_INVOCATION_ID' "$JOURNAL_ENTRIES"
 SH
 
 cat >"$watch_bin/omarchy-default-agent" <<'SH'
@@ -78,24 +107,28 @@ cat >"$watch_bin/omarchy-notification-send" <<'SH'
 printf '%s\n' "$*" >>"$NOTIFY_LOG"
 SH
 
-chmod +x "$watch_bin/journalctl" "$watch_bin/omarchy-default-agent" \
+chmod +x "$watch_bin/journalctl" "$watch_bin/inotifywait" "$watch_bin/omarchy-default-agent" \
   "$watch_bin/omarchy-notification-wait" "$watch_bin/omarchy-notification-send"
 
 reset_entries() {
   : >"$JOURNAL_ENTRIES"
+  : >"$OOM_ENTRIES"
 }
 
 # One core dump as systemd-coredump journals it. The UID must be this user's, or
 # the watcher discards it as somebody else's crash before anything under test.
 crash_entry() {
-  local comm="$1" exe="$2"
+  local comm="$1" exe="$2" invocation
+  printf -v invocation '%032x' "$(( $(wc -l <"$JOURNAL_ENTRIES") + 1 ))"
 
   jq -cn --arg uid "$UID" --arg comm "$comm" --arg exe "$exe" \
-    '{_UID: $uid, COREDUMP_COMM: $comm, COREDUMP_PID: "4242",
+    --arg invocation "$invocation" \
+    '{_SYSTEMD_INVOCATION_ID: $invocation, COREDUMP_UID: $uid,
+      COREDUMP_COMM: $comm, COREDUMP_PID: "4242",
       COREDUMP_EXE: $exe, COREDUMP_SIGNAL_NAME: "SIGSEGV"}' >>"$JOURNAL_ENTRIES"
 }
 
-# The stubbed journalctl ends after the entries, so the watcher's loop ends too.
+# The stubbed inotifywait ends after the events, so the watcher's loop ends too.
 # Its exit status is asserted rather than discarded: a watcher that dies on a
 # muted crash notifies about nothing afterwards, which every assertion below
 # that expects silence would otherwise read as success.
@@ -103,13 +136,16 @@ run_watch() {
   local status=0
 
   : >"$NOTIFY_LOG"
+  rm -f "$OOM_SERVED"
 
   OMARCHY_PATH="$ROOT" \
   PATH="$watch_bin:$ROOT/bin:$PATH" \
   JOURNAL_ENTRIES="$JOURNAL_ENTRIES" \
+  OOM_ENTRIES="$OOM_ENTRIES" \
+  OOM_SERVED="$OOM_SERVED" \
   NOTIFY_LOG="$NOTIFY_LOG" \
   HOME="$watch_home" \
-    "$ROOT/bin/omarchy-crash-watch" || status=$?
+    timeout 5 "$ROOT/bin/omarchy-crash-watch" || status=$?
 
   (( status == 0 )) ||
     fail "the watcher exited $status rather than carrying on, so a mute takes the service down with it"
@@ -173,14 +209,14 @@ run_watch
 pass "muting the announced name silences a program whose COMM was truncated"
 
 # A muted crash must not end the watcher. Restart=always would paper over it
-# with a five-second gap, and the watcher restarts on `journalctl -n 0`, which
-# never replays the crashes it missed while it was away.
+# with a five-second gap, and inotify never replays the crashes it missed while
+# it was away.
 reset_entries
 crash_entry chromium-browse /usr/lib/chromium/chromium-browser
 crash_entry nautilus /usr/bin/nautilus
 run_watch
 announced nautilus ||
-  fail "a muted crash stops the watcher reading the journal, losing every crash after it"
+  fail "a muted crash stops the watcher reading events, losing every crash after it"
 pass "a muted crash does not stop the watcher reading the next one"
 
 # A process can set its own comm to anything prctl takes, slashes included, and
@@ -221,7 +257,7 @@ run_watch
 announced unknown ||
   fail "a crash whose comm is empty is dropped instead of announced, because the empty field shifted every field after it"
 announced nautilus ||
-  fail "an empty comm derails the rest of the journal entry"
+  fail "an empty comm derails the next crash event"
 pass "an empty comm is announced rather than parsed into the next field"
 
 # Only "." and ".." are special. A leading dot is an ordinary filename, and
@@ -234,6 +270,16 @@ for dotted_comm in .hidden ...; do
     fail "'$dotted_comm' is an ordinary name, but it lands in the fallback, so muting it would silence unrelated crashes"
 done
 pass "a leading dot is an ordinary name rather than a special component"
+
+reset_entries
+crash_entry "foo bar" -
+run_watch
+announced "foo bar" || fail "a space in the original comm splits the name"
+mute "foo bar" on
+run_watch
+! announced "foo bar" || fail "a space-containing name cannot be muted"
+mute "foo bar" off
+pass "a space-containing comm is announced and muted under its original name"
 
 # And the name it settles on is mutable like any other.
 mute unknown on
@@ -374,7 +420,20 @@ oom_entry() {
 
   jq -cn --arg id "$msg_id" --arg uid "$UID" --arg unit "$unit" --arg ts "$ts" \
     '{MESSAGE_ID: $id, _UID: $uid, USER_UNIT: $unit}
-     + (if $ts != "" then {__REALTIME_TIMESTAMP: $ts} else {} end)' >>"$JOURNAL_ENTRIES"
+     + (if $ts != "" then {__REALTIME_TIMESTAMP: $ts} else {} end)' >>"$OOM_ENTRIES"
+}
+
+# A crash whose coredump time the OOM grace window has to judge: its own pid,
+# signal and COREDUMP_TIMESTAMP, delivered as a completion marker like any other.
+grace_crash() { # comm pid exe signal coredump-timestamp
+  local invocation
+  printf -v invocation '%032x' "$(( $(wc -l <"$JOURNAL_ENTRIES") + 1 ))"
+
+  jq -cn --arg uid "$UID" --arg invocation "$invocation" --arg comm "$1" \
+    --arg pid "$2" --arg exe "$3" --arg signal "$4" --arg ts "$5" \
+    '{_SYSTEMD_INVOCATION_ID: $invocation, COREDUMP_UID: $uid,
+      COREDUMP_COMM: $comm, COREDUMP_PID: $pid, COREDUMP_EXE: $exe,
+      COREDUMP_SIGNAL_NAME: $signal, COREDUMP_TIMESTAMP: $ts}' >>"$JOURNAL_ENTRIES"
 }
 
 fake_data_home="$TMPDIR/data-home"
@@ -393,14 +452,8 @@ oom_entry 'app-Hyprland-google\x2dchrome\x2dstable-5ab4d154.scope' d989611b15e44
 # Secondary coredump during the OOM grace window (including whole-second
 # truncated COREDUMP_TIMESTAMP) is suppressed; a crash after the window still
 # announces normally.
-jq -cn --arg uid "$UID" \
-  '{_UID: $uid, COREDUMP_COMM: "chrome", COREDUMP_PID: "11052",
-    COREDUMP_EXE: "/opt/google/chrome/chrome", COREDUMP_SIGNAL_NAME: "SIGTRAP",
-    COREDUMP_TIMESTAMP: "1795796598000000"}' >>"$JOURNAL_ENTRIES"
-jq -cn --arg uid "$UID" \
-  '{_UID: $uid, COREDUMP_COMM: "nautilus", COREDUMP_PID: "4243",
-    COREDUMP_EXE: "/usr/bin/nautilus", COREDUMP_SIGNAL_NAME: "SIGSEGV",
-    COREDUMP_TIMESTAMP: "1795796630000000"}' >>"$JOURNAL_ENTRIES"
+grace_crash chrome 11052 /opt/google/chrome/chrome SIGTRAP 1795796598000000
+grace_crash nautilus 4243 /usr/bin/nautilus SIGSEGV 1795796630000000
 XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
 grep -Fq "Out of memory" "$NOTIFY_LOG" ||
   fail "an OOM kill announces an Out of memory notification" "$(cat "$NOTIFY_LOG")"

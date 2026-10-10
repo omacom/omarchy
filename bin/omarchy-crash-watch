@@ -3,17 +3,23 @@
 # omarchy:summary=Watch for process crashes and OOM kills and notify the user
 # omarchy:hidden=true
 
-# systemd-coredump writes a core file for every crash it stores, so inotify on
-# its directory replaces following the journal for crashes. systemd journals
-# systemd-oomd kills under OOMD_KILL_MESSAGE_ID and kernel cgroup OOM kills
-# under OOM_KILL_MESSAGE_ID with USER_UNIT, and those still come from one
-# journal stream.
+# systemd-coredump's ExecStopPost emits its InvocationID, even when no core
+# file is saved, so crashes arrive as markers in /run/omarchy-crash-events and
+# cost one short-lived journal lookup each. systemd journals systemd-oomd kills
+# under OOMD_KILL_MESSAGE_ID and kernel cgroup OOM kills under
+# OOM_KILL_MESSAGE_ID with USER_UNIT, and those still come from one journal
+# stream.
 
 set -uo pipefail
 
 # See systemd.journal-fields(7) and systemd/sd-messages.h.
+readonly COREDUMP_MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1
 readonly OOMD_KILL_MESSAGE_ID=d989611b15e44c9dbf31e3c81256e4ed
 readonly OOM_KILL_MESSAGE_ID=fe6faa94e7774663a0da52717891d8ef
+
+# The crash-events drop-in writes one ephemeral, root-owned marker here per
+# finished coredump, named after its InvocationID.
+readonly crash_event_dir=/run/omarchy-crash-events
 
 # nf-md-robot_dead and nf-md-memory, escaped so this file reads without a Nerd Font.
 readonly CRASH_GLYPH=$'\U000f16a1'
@@ -30,9 +36,6 @@ readonly oom_grace_seconds=${OMARCHY_OOM_CRASH_GRACE_SECONDS:-15}
 
 # Extended regex of process names never worth announcing.
 readonly ignore_pattern=${OMARCHY_CRASH_IGNORE:-}
-
-# Where systemd-coredump stores cores with Storage=external (the default).
-readonly coredump_dir=/var/lib/systemd/coredump
 
 declare -A last_notified
 declare -A last_oom_notified
@@ -125,14 +128,11 @@ announce_oom() {
     "$body"
 }
 
-# Two producers, one reader: a new core file means a crash and there is nothing
-# to watch while idle, while OOM kills still arrive on the journal stream (-n 0
-# so a restart does not re-announce events already dealt with). Sharing one
-# reader keeps the OOM grace window and the dedupe state in a single process.
+# Two producers, one reader: a coredump completion marker means a crash, while
+# OOM kills still arrive on the journal stream (-n 0 so a restart does not
+# re-announce events already dealt with). Both run at once and share one reader,
+# so the OOM grace window and the dedupe state stay in a single process.
 {
-  inotifywait -m -e create -e moved_to --format '%f' "$coredump_dir" 2>/dev/null |
-    while IFS= read -r filename; do printf 'crash\t%s\n' "$filename"; done
-
   journalctl -f -n 0 -o json \
     "MESSAGE_ID=$OOMD_KILL_MESSAGE_ID" \
     "MESSAGE_ID=$OOM_KILL_MESSAGE_ID" 2>/dev/null |
@@ -144,7 +144,19 @@ announce_oom() {
            ["oom",
             (._UID | field),
             (.USER_UNIT | field),
-            (.__REALTIME_TIMESTAMP | field)] | join("\t")'
+            (.__REALTIME_TIMESTAMP | field)] | join("\t")' &
+
+  # inotify queues a marker's name even if it is removed before we read it, and
+  # a restart does not replay events that arrived while the watcher was down.
+  # A missing event directory makes inotifywait exit at once, so retry: the
+  # directory only appears when tmpfiles or the drop-in first runs, and losing
+  # every later crash for the rest of the session would be worse than a wait.
+  until inotifywait -m -e create --format '%f' "$crash_event_dir" 2>/dev/null |
+    while IFS= read -r invocation_id; do printf 'crash\t%s\n' "$invocation_id"; done; do
+    sleep 5
+  done &
+
+  wait
 } | while IFS=$'\t' read -r kind payload; do
   case $kind in
     oom)
@@ -172,54 +184,58 @@ announce_oom() {
       announce_oom "$oom_app" && last_oom_notified[$oom_key]=$now
       ;;
     crash)
-      # core.<comm>.<uid>.<boot-id>.<pid>.<timestamp>[.ext]. comm keeps its
-      # spaces, so each field is read from its own line.
-      filename=$payload
-      {
-        IFS= read -r comm
-        read -r uid
-        read -r boot_id
-        read -r pid
-      } < <(
-        [[ $filename =~ ^core\.(.*)\.([0-9]+)\.([0-9a-f]{32})\.([0-9]+)\.[0-9]+(\.[^.]+)?$ ]] &&
-          printf '%s\n%s\n%s\n%s\n' \
-            "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}"
-      )
+      invocation_id=$payload
 
-      [[ $uid =~ ^[0-9]+$ && $pid =~ ^[0-9]+$ ]] || continue
+      # The event directory is world-readable, so a marker name that is not an
+      # InvocationID is not one of ours and is not a journal lookup.
+      [[ $invocation_id =~ ^[0-9a-f]{32}$ ]] || continue
 
       # The toast only offers a diagnosis, so it has nothing to offer until an
       # agent is chosen. Checked per crash, not at startup, so picking one takes
       # effect without restarting this service.
       [[ -n $(omarchy-default-agent) ]] || continue
 
+      # journald may still be accepting the entry when ExecStopPost runs. Match
+      # the handler's invocation, not a PID that can be reused within one boot.
+      # JSON preserves the original name and SIG-prefixed signal without parsing
+      # coredumpctl's human-readable output or systemd's escaped core filenames.
+      attempts=0
+      while (( attempts < 20 )); do
+        entry=$(journalctl --no-pager -n 1 -o json \
+          --output-fields=COREDUMP_UID,COREDUMP_COMM,COREDUMP_PID,COREDUMP_EXE,COREDUMP_SIGNAL_NAME,COREDUMP_TIMESTAMP \
+          "MESSAGE_ID=$COREDUMP_MESSAGE_ID" "_SYSTEMD_INVOCATION_ID=$invocation_id" 2>/dev/null
+        )
+        [[ -n $entry ]] && break
+        ((attempts++))
+        (( attempts < 20 )) && sleep 0.1
+      done
+      if [[ -z $entry ]]; then
+        echo "No crash details for coredump invocation $invocation_id" >&2
+        continue
+      fi
+
+      # NUL separates even empty fields and names containing tabs or newlines.
+      mapfile -d '' -t fields < <(
+        jq -j '[(.COREDUMP_UID // ""), (.COREDUMP_COMM // ""), (.COREDUMP_PID // ""),
+                (.COREDUMP_EXE // "unknown"), (.COREDUMP_SIGNAL_NAME // "unknown"),
+                (.COREDUMP_TIMESTAMP // "")]
+               | .[] | ., "\u0000"' <<<"$entry" 2>/dev/null
+      )
+      (( ${#fields[@]} == 6 )) || continue
+      uid=${fields[0]} comm=${fields[1]} pid=${fields[2]} exe=${fields[3]} signal=${fields[4]} cd_us=${fields[5]}
+      [[ $uid =~ ^[0-9]+$ && $pid =~ ^[0-9]+$ ]] || continue
+
       # Only this user's crashes; a daemon dumping core is a sysadmin's problem.
       ((uid == UID)) || continue
 
-      # The filename carries the boot id, so the lookup matches the exact crash
-      # rather than whatever process later reused the pid. systemd-coredump
-      # writes the core file before it journals the entry, so give the entry a
-      # beat to land before falling back to less detail. Runs before the name
-      # filters so they operate on the name that will be announced.
-      name=$comm
+      # A core dump right after an OOM kill is usually a process that kill took
+      # down, and the OOM toast already told the story.
+      now=$EPOCHSECONDS
+      crash_at=$now
+      [[ $cd_us =~ ^[0-9]{7,}$ ]] && crash_at=$(( cd_us / 1000000 ))
+      recent_oom "$crash_at" && continue
 
-      attempts=0
-      while (( attempts < 20 )); do
-        # One field per line: a missing executable must stay empty rather than
-        # shift the signal into its place when the two share a separator.
-        {
-          IFS= read -r exe
-          IFS= read -r signal
-        } < <(
-          coredumpctl info "COREDUMP_PID=$pid" "_BOOT_ID=$boot_id" 2>/dev/null |
-            awk '/^ +Executable: /{sub(/^ +Executable: /, ""); exe=$0}
-                 /^ +Signal: /{sub(/^ +Signal: [0-9]+ \(/, ""); sub(/\).*/, ""); sig=$0}
-                 END{print exe; print sig}'
-        )
-        [[ -n $exe || -n $signal ]] && break
-        sleep 0.1
-        ((attempts++))
-      done
+      name=$comm
       [[ $exe == /* ]] && name=${exe##*/}
       [[ -n $exe ]] || exe=unknown
       [[ -n $signal ]] || signal=unknown
@@ -233,8 +249,7 @@ announce_oom() {
       # What that leaves is not always a name. "/" leaves nothing, which is no
       # kind of array subscript and no kind of toast; a dot component names a
       # directory rather than a flag, so a mute on it would touch that directory
-      # and then never match; and a dash is what the read above puts there when
-      # the crash recorded no name at all.
+      # and then never match. Treat a dash placeholder as unknown too.
       [[ -n $name && $name != "-" && $name != "." && $name != ".." ]] || name=unknown
 
       [[ -n $ignore_pattern && $name =~ $ignore_pattern ]] && continue
@@ -247,17 +262,11 @@ announce_oom() {
       # lift one without reading, rewriting and re-parsing the rest.
       omarchy-toggle-enabled "crash-ignore/$name" && continue
 
-      # The core file is the first thing systemd-coredump writes, so its arrival
-      # is the crash time: a core landing right after an OOM kill is the
-      # secondary crash that kill caused.
-      now=$EPOCHSECONDS
-      recent_oom "$now" && continue
-
       (((now - ${last_notified[$name]:-0}) < dedupe_seconds)) && continue
 
       # Only a delivered toast starts the dedupe window. A failed send that
       # counted would suppress the rest of a crash loop for a minute, and there
-      # is no replay of earlier cores to make up for a missed toast.
+      # is no replay of earlier events to make up for a missed toast.
       announce_crash "$name" "$pid" "$exe" "$signal" && last_notified[$name]=$now
       ;;
   esac
