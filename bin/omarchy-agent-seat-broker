@@ -85,6 +85,12 @@ MAX_TYPE_EVENTS = 65536  # characters in one type command; their events, copied 
 LISTENER_PAUSE_SECONDS = 1  # how long to stop accepting when out of descriptors
 PAUSE_READING_BYTES = 256 << 10  # stop reading one side while this much waits for the other
 MAX_UNSENT_BYTES = 16 << 20  # and drop the app if its queue grows past this anyway
+# Descriptors waiting in a queue (a keymap per keyboard, say) hold the broker's
+# own descriptors until sent, and a few small messages never reach the byte
+# limits above, so they are capped too: per side of a connection, and across
+# the seat, under the same 1024 descriptor limit.
+MAX_UNSENT_FDS = 4 * MAX_FDS_PER_MESSAGE
+MAX_SEAT_UNSENT_FDS = 256
 AGENT_INPUT_BYTES = MAX_UNSENT_BYTES // 2  # agent input stops at this much unsent, leaving room for one more command
 SEND_BYTES = 64 << 10  # most one send takes from a queue, so each costs what it sends
 FLUSH_BYTES = 256 << 10  # a flush stops once it has sent this much, so the loop serves the other apps
@@ -281,6 +287,7 @@ class Channel:
     self.infds = []
     self.out = collections.deque()  # [message bytes, fds] waiting to be sent
     self.pending = 0  # bytes in out
+    self.pending_fds = 0  # descriptors in out
     self.events = 0  # what the broker's selector waits for on this socket
 
   def receive(self):
@@ -313,6 +320,7 @@ class Channel:
   def queue(self, data, fds=()):
     self.out.append([bytearray(data), list(fds)])
     self.pending += len(data)
+    self.pending_fds += len(fds)
 
   def flush(self):
     """Send what is queued, stopping once FLUSH_BYTES have gone: the
@@ -340,6 +348,7 @@ class Channel:
       budget -= sent
       for fd in fds:
         os.close(fd)
+      self.pending_fds -= len(fds)
       for item in batch:
         item[1] = []
       while sent:
@@ -353,7 +362,7 @@ class Channel:
   def close(self):
     for fd in self.infds + [fd for _, fds in self.out for fd in fds]:
       os.close(fd)
-    self.infds, self.out, self.pending = [], collections.deque(), 0
+    self.infds, self.out, self.pending, self.pending_fds = [], collections.deque(), 0, 0
     self.sock.close()
 
 
@@ -964,7 +973,13 @@ class Client:
     # can grow a queue this far.
     if max(self.up.pending, self.down.pending) > MAX_UNSENT_BYTES:
       raise ConnectionError("not reading its messages")
+    if max(self.up.pending_fds, self.down.pending_fds) > MAX_UNSENT_FDS:
+      raise ConnectionError("not reading its messages, with too many descriptors unsent")
+    self.broker.shed_unsent_fds(self)
     self.broker.watch(self)
+
+  def unsent_fds(self):
+    return self.up.pending_fds + self.down.pending_fds
 
   def encode_event(self, object_id, name, *args):
     interface = self.objects[object_id][0]
@@ -2236,6 +2251,17 @@ class Broker:
       except Exception as error:
         log(f"dropping client: {error}")
         self.drop(client)
+
+  def shed_unsent_fds(self, flushing):
+    """Past MAX_SEAT_UNSENT_FDS across the seat, drop the apps holding the
+    most until under it, so an app with a descriptor or two in flight is not
+    the one to go. The flushing app goes by its own error, the loop's drop."""
+    while sum(client.unsent_fds() for client in self.clients) > MAX_SEAT_UNSENT_FDS:
+      hoarder = max(self.clients, key=lambda client: client.unsent_fds())
+      if hoarder is flushing:
+        raise ConnectionError("holding the most descriptors unsent across the seat")
+      log(f"dropping client: holding {hoarder.unsent_fds()} descriptors unsent across the seat")
+      self.drop(hoarder)
 
   def drop(self, client):
     if client not in self.clients:

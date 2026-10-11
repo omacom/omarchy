@@ -15,6 +15,7 @@ bluez-utils
 bolt
 brightnessctl
 btop
+bubblewrap
 cliamp
 cmake
 crun
@@ -176,6 +177,7 @@ unzip
 usage
 uv
 vi
+wayland-protocols
 whois
 wireless-regdb
 wireplumber
