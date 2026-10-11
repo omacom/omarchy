@@ -168,7 +168,7 @@
   "trigger.share": {"icon":"","label":"Share","aliases":["share"]},
   "trigger.hardware": {"icon":"","label":"Hardware","aliases":["hardware","hw"]},
   "trigger.tests": {"icon":"󰓅","label":"Speed Test"},
-  "trigger.agent-seat": {"icon":"󱚤","label":"Agent Seat","when":"omarchy-agent-seat-status >/dev/null","action":"omarchy-agent-seat-show"},
+  "trigger.agent-seat": {"icon":"󱚤","label":"Agent Seat","action":"omarchy-agent-seat-show --start"},
   "trigger.agent-seat-stop": {"icon":"󱚤","label":"Stop Agent Seat","when":"omarchy-agent-seat-status >/dev/null","action":"omarchy-agent-seat-stop"},
   "trigger.hardware.laptop-display-on": {"icon":"󰛧","label":"Laptop Display On","when":"omarchy-hw-laptop && omarchy-hyprland-toggle-enabled internal-monitor-disable","action":"omarchy-hyprland-monitor-internal toggle"},
   "trigger.hardware.laptop-display-off": {"icon":"󰛧","label":"Laptop Display Off","when":"omarchy-hw-laptop && ! omarchy-hyprland-toggle-enabled internal-monitor-disable","action":"omarchy-hyprland-monitor-internal toggle"},
