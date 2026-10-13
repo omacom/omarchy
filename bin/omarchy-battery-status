@@ -42,18 +42,35 @@ format_duration() {
 # UPower names the device after the sysfs entry, and only some kernels call
 # that BAT*: Apple Silicon reports battery_macsmc_battery. Match on the class,
 # then take the first one that powers the machine: a wireless mouse or keyboard
-# is a battery_ device too, and UPower marks it "power supply: no".
-battery=""
-battery_info=""
+# is a battery_ device too, and UPower marks it "power supply: no". Keep
+# looking past the first, because a laptop can have several packs. A pack is
+# a fitted battery with capacity to hold charge; an empty bay is listed as a
+# battery too, one that is not present or reports no capacity.
+pack_paths=()
+pack_infos=()
+bay_path=""
+bay_info=""
 while read -r candidate; do
   [[ -n $candidate ]] || continue
-  candidate_info=$(upower -i "$candidate" 2>/dev/null) || continue
-  if grep -qE '^\s*power supply:\s+yes' <<<"$candidate_info"; then
-    battery=$candidate
-    battery_info=$candidate_info
-    break
+  candidate_info=$(LC_ALL=C upower -i "$candidate" 2>/dev/null) || continue
+  grep -qE '^\s*power supply:\s+yes' <<<"$candidate_info" || continue
+  if awk '
+    /^[[:space:]]*present:/ && $2 == "no" { absent = 1 }
+    /energy-full:/ && $2 + 0 > 0 { fitted = 1 }
+    END { exit absent || !fitted }
+  ' <<<"$candidate_info"; then
+    pack_paths+=("$candidate")
+    pack_infos+=("$candidate_info")
+  elif [[ -z $bay_path ]]; then
+    bay_path=$candidate
+    bay_info=$candidate_info
   fi
 done < <(upower -e 2>/dev/null | grep '/battery_')
+
+# An empty bay can come first, so the headline follows the first pack, and the
+# bay stands in only when there is none.
+battery=${pack_paths[0]:-$bay_path}
+battery_info=${pack_infos[0]:-$bay_info}
 [[ -z $battery ]] && exit 0
 
 percentage=$(awk '/percentage/ { print int($2); exit }' <<<"$battery_info")
@@ -154,6 +171,17 @@ minutes_remaining=$(awk \
 }')
 time_remaining=$(format_duration "$minutes_remaining")
 
+# A USB or wireless supply counts as external power only while the machine is
+# not discharging. With several packs one can sit idle while another drains, so
+# UPower's display device answers for them together.
+display_info=""
+supply_state=$state
+if (( ${#pack_infos[@]} > 1 )); then
+  display_info=$(LC_ALL=C upower -i /org/freedesktop/UPower/devices/DisplayDevice 2>/dev/null)
+  display_state=$(awk '/state/ { print $2; exit }' <<<"$display_info")
+  supply_state=${display_state:-$state}
+fi
+
 ac_online=false
 for supply in "$power_supply_path"/*; do
   [[ -r $supply/type && -r $supply/online ]] || continue
@@ -167,13 +195,13 @@ for supply in "$power_supply_path"/*; do
       fi
       ;;
     USB | USB_*)
-      if [[ ( $supply_online == "1" || $supply_online == "2" ) && $state != "discharging" ]] && [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
+      if [[ ( $supply_online == "1" || $supply_online == "2" ) && $supply_state != "discharging" ]] && [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
         ac_online=true
         break
       fi
       ;;
     Wireless)
-      if [[ $supply_online == "1" && $state != "discharging" ]] && [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
+      if [[ $supply_online == "1" && $supply_state != "discharging" ]] && [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
         ac_online=true
         break
       fi
@@ -195,6 +223,228 @@ if [[ $ac_online == "true" && -n $threshold_end ]]; then
   elif [[ $state == "charging" && $charge_idle == "true" ]] && (( threshold_end < 99 && percentage >= threshold_end )); then
     charge_holding=true
   fi
+fi
+
+# With several packs, describe them together and list each one. UPower's
+# display device already sums them, but it keeps counting a dead pack's
+# capacity, so when only one pack still holds charge, describe that one. The
+# power panel shows these verdicts rather than working them out again.
+pack_lines=""
+headline=""
+# The charge limit control describes the first pack's own threshold; the one
+# reported beside the state is the limit the held packs share.
+limit_threshold_end=$threshold_end
+if (( ${#pack_infos[@]} > 1 )); then
+  combined=$(
+    {
+      printf '@display\n%s\n' "$display_info"
+      printf '@pack\n%s\n' "${pack_infos[@]}"
+    } | awk -v supply_path="$power_supply_path" -v ac_online="$ac_online" '
+      function measure(value, parts) {
+        split(value, parts, /[ %]/)
+        return parts[1] ~ /^-?[0-9]+([.][0-9]+)?$/ ? parts[1] + 0 : ""
+      }
+
+      function read_value(path, value, result) {
+        result = (getline value < path)
+        close(path)
+        return result > 0 ? value : ""
+      }
+
+      function kernel_rate(path, power, current, voltage) {
+        power = read_value(path "power_now")
+        if (power ~ /^-?[0-9]+$/) return (power < 0 ? -power : power) / 1000000
+        current = read_value(path "current_now")
+        voltage = read_value(path "voltage_now")
+        if (current ~ /^-?[0-9]+$/ && voltage ~ /^[0-9]+$/) return (current < 0 ? -current : current) * voltage / 1000000000000
+        return ""
+      }
+
+      function upower_hours(value, parts) {
+        split(value, parts, " ")
+        if (parts[2] ~ /^minute/) return parts[1] / 60
+        if (parts[2] ~ /^hour/) return parts[1] + 0
+        return ""
+      }
+
+      # Full against design capacity, as compute_health works it out.
+      function health_of(full, design, capacity, pct) {
+        pct = full > 0 && design > 0 ? full / design * 100 : capacity + 0
+        if (pct <= 0) return ""
+        return int((pct > 100 ? 100 : pct) + 0.5)
+      }
+
+      # A pack that stores no energy and moves none is dead or disconnected,
+      # unless it still shows a cell voltage: then it is only drained.
+      function holds_charge(i) {
+        if (voltage[i] != "" && voltage[i] > 1) return 1
+        return !(energy[i] != "" && energy[i] <= 0 && !(rate[i] > 0))
+      }
+
+      # Firmware will not charge a pack sitting at or above its start
+      # threshold, and often stops a percent short of an end-only one. Some
+      # keeps reporting charging at a trickle once it reaches the end.
+      function at_limit(i, charging) {
+        charging = state[i] == "charging"
+        if (!charging && state[i] != "pending-charge" && state[i] != "fully-charged") return 0
+        if (rate[i] > 0.2 || end[i] == "") return 0
+        if (state[i] == "fully-charged" && percentage[i] >= 99) return 0
+        if (charging) return percentage[i] >= end[i]
+        return percentage[i] >= (start[i] != "" ? start[i] : end[i] - 1)
+      }
+
+      /^@display$/ { section = "display"; next }
+      /^@pack$/ { section = ++count; next }
+      match($0, /^[[:space:]]*[a-z -]+:/) {
+        key = substr($0, RSTART, RLENGTH - 1)
+        sub(/^[[:space:]]+/, "", key)
+        value = substr($0, RSTART + RLENGTH)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+        data[section, key] = value
+      }
+
+      END {
+        for (i = 1; i <= count; i++) {
+          name[i] = data[i, "native-path"]
+          sub(/^.*\//, "", name[i])
+          path = supply_path "/" name[i] "/"
+          state[i] = data[i, "state"]
+          percentage[i] = measure(data[i, "percentage"])
+          energy[i] = measure(data[i, "energy"])
+          full[i] = measure(data[i, "energy-full"])
+          design[i] = measure(data[i, "energy-full-design"])
+          rate[i] = measure(data[i, "energy-rate"])
+          kernel[i] = kernel_rate(path)
+          voltage[i] = read_value(path "voltage_now")
+          voltage[i] = voltage[i] ~ /^[0-9]+$/ ? sprintf("%.2f", voltage[i] / 1000000) + 0 : ""
+          cycles[i] = read_value(path "cycle_count")
+          # The kernel holds the limit in force. UPower prints its preset even
+          # with the limit off, so its values stand in only where the kernel
+          # has no threshold file and UPower does not report the limit off.
+          start[i] = read_value(path "charge_control_start_threshold")
+          end[i] = read_value(path "charge_control_end_threshold")
+          if (end[i] !~ /^[0-9]+$/) {
+            start[i] = end[i] = ""
+            if (tolower(data[i, "charge-threshold-enabled"]) != "no") {
+              start[i] = measure(data[i, "charge-start-threshold"])
+              end[i] = measure(data[i, "charge-end-threshold"])
+            }
+          }
+          if (!(end[i] > 0 && end[i] < 100)) start[i] = end[i] = ""
+          else if (!(start[i] > 0 && start[i] < end[i])) start[i] = ""
+          if (holds_charge(i)) live[++live_count] = i
+        }
+
+        source = live_count == 1 ? live[1] : "display"
+        pct = measure(data[source, "percentage"])
+        size = measure(data[source, "energy-full"])
+        upower_rate = measure(data[source, "energy-rate"])
+        now = data[source, "state"]
+        if (live_count == 1) headline[headline_count = 1] = live[1]
+        else for (n = 1; n <= count; n++) headline[++headline_count] = n
+
+        # UPower lags the kernel by tens of seconds, so use the kernel readings
+        # when every pack has one.
+        watts = 0
+        for (n = 1; n <= headline_count; n++) {
+          if (kernel[headline[n]] == "") break
+          watts += kernel[headline[n]]
+        }
+        if (n <= headline_count) watts = upower_rate
+
+        # As with one pack, time left is the energy left over the draw shown
+        # beside it; charging counts each pack up to its own limit, and a pack
+        # already held at its limit takes no more. The UPower estimate stands in
+        # when a reading is missing or the draw is negligible.
+        left = 0
+        for (n = 1; n <= headline_count; n++) {
+          i = headline[n]
+          if (energy[i] == "" || full[i] == "") break
+          if (now != "charging") gap = energy[i]
+          else if (at_limit(i)) gap = 0
+          else gap = full[i] * (end[i] != "" ? end[i] : 100) / 100 - energy[i]
+          left += gap > 0 ? gap : 0
+        }
+        if (n > headline_count && watts > 0.2) hours = left / watts
+        else hours = upower_hours(data[source, now == "charging" ? "time to full" : "time to empty"])
+
+        # One pack still filling means the machine is charging, not holding.
+        # Packs held at different limits share none worth naming; each pack
+        # line carries its own.
+        holding = "false"
+        shared = 1
+        if (ac_online == "true") {
+          for (n = 1; n <= live_count; n++) {
+            i = live[n]
+            if (at_limit(i)) {
+              if (holding == "false") limit = i
+              else if (start[i] != start[limit] || end[i] != end[limit]) shared = 0
+              holding = "true"
+            } else if (state[i] != "fully-charged") {
+              holding = "false"
+              break
+            }
+          }
+        }
+
+        # Health and the standby estimate work from what the headline packs
+        # hold between them; health needs a design capacity from each.
+        for (n = 1; n <= headline_count; n++) {
+          i = headline[n]
+          energy_sum += energy[i]
+          full_sum += full[i]
+          if (design[i] > 0) design_sum += design[i]
+          else design_missing = 1
+        }
+
+        rounded = sprintf("%.1f", watts)
+        sub(/\.0$/, "", rounded)
+        printf "percentage\t%s\n", pct != "" ? int(pct) : ""
+        printf "capacity\t%d\n", size
+        printf "energy\t%s\n", energy_sum
+        printf "energy_full\t%s\n", full_sum
+        printf "energy_full_design\t%s\n", design_missing ? "" : design_sum
+        printf "minutes_remaining\t%s\n", (hours == "" || hours <= 0) ? "" : int(hours * 60 + 0.5)
+        printf "power_rate\t%s\n", rounded
+        printf "charge_idle\t%s\n", watts <= 0.2 ? "true" : "false"
+        printf "state\t%s\n", now
+        printf "charge_holding\t%s\n", holding
+        printf "threshold_start\t%s\n", holding == "true" && shared ? start[limit] : ""
+        printf "threshold_end\t%s\n", holding == "true" && shared ? end[limit] : ""
+        printf "headline\t%s\n", live_count == 1 ? name[live[1]] : ""
+        for (i = 1; i <= count; i++) {
+          health = health_of(full[i], design[i], measure(data[i, "capacity"]))
+          printf "pack.%d.path\t%s\n", i - 1, name[i]
+          printf "pack.%d.health\t%s\n", i - 1, health != "" ? health "%" : ""
+          printf "pack.%d.cycles\t%s\n", i - 1, cycles[i]
+          printf "pack.%d.thresholdStart\t%s\n", i - 1, start[i]
+          printf "pack.%d.thresholdEnd\t%s\n", i - 1, end[i]
+          printf "pack.%d.holdsCharge\t%s\n", i - 1, holds_charge(i) ? "true" : "false"
+          printf "pack.%d.atLimit\t%s\n", i - 1, ac_online == "true" && at_limit(i) ? "true" : "false"
+        }
+      }
+    '
+  )
+
+  upower_capacity=""
+  while IFS=$'\t' read -r key value; do
+    case $key in
+      percentage) percentage=$value ;;
+      capacity) capacity=$value ;;
+      energy) energy=$value ;;
+      energy_full) energy_full=$value ;;
+      energy_full_design) energy_full_design=$value ;;
+      minutes_remaining) time_remaining=$(format_duration "$value") ;;
+      power_rate) power_rate=$value ;;
+      charge_idle) charge_idle=$value ;;
+      state) state=$value ;;
+      charge_holding) charge_holding=$value ;;
+      threshold_start) threshold_start=$value ;;
+      threshold_end) threshold_end=$value ;;
+      headline) headline=$value ;;
+      pack.*) pack_lines+="$key"$'\t'"$value"$'\n' ;;
+    esac
+  done <<<"$combined"
 fi
 
 # Battery health percentage (full vs design capacity, clamped to 1..100%).
@@ -225,7 +475,7 @@ if [[ $shell_output == "true" ]]; then
   printf 'time\t%s\n' "$time_remaining"
 
   health=$(compute_health "$energy_full" "$energy_full_design" "$upower_capacity")
-  if [[ -z $health ]]; then
+  if [[ -z $health && -z $pack_lines ]]; then
     sysfs_full=$(read_sysfs_number "$battery_path/energy_full" || read_sysfs_number "$battery_path/charge_full" || true)
     sysfs_design=$(read_sysfs_number "$battery_path/energy_full_design" || read_sysfs_number "$battery_path/charge_full_design" || true)
     health=$(compute_health "$sysfs_full" "$sysfs_design" "")
@@ -242,6 +492,8 @@ if [[ $shell_output == "true" ]]; then
     [[ -z $surface_cycles ]] || cycles=$surface_cycles
   fi
 
+  # With several packs each pack line carries its own count.
+  [[ -n $pack_lines ]] && cycles=""
   [[ -n $cycles ]] && printf 'cycles\t%s\n' "$cycles"
 
   if [[ -n $threshold_end ]]; then
@@ -268,7 +520,7 @@ if [[ $shell_output == "true" ]]; then
     limit_state="off"
     # UPower's flag only counts without a sysfs threshold: it stays "yes" when
     # the driver refused the values UPower wrote and sysfs is still at 100%.
-    if [[ -z $sysfs_threshold_end && $upower_threshold_enabled == "yes" ]] || { [[ -n $threshold_end ]] && (( threshold_end < 100 )); }; then
+    if [[ -z $sysfs_threshold_end && $upower_threshold_enabled == "yes" ]] || { [[ -n $limit_threshold_end ]] && (( limit_threshold_end < 100 )); }; then
       limit_state="on"
     elif [[ $limit_mode == "firmware" ]] && command -v busctl >/dev/null 2>&1; then
       if [[ $(busctl get-property org.freedesktop.UPower "$battery" org.freedesktop.UPower.Device ChargeThresholdEnabled 2>/dev/null || true) == "b true" ]]; then
@@ -281,7 +533,7 @@ if [[ $shell_output == "true" ]]; then
     fi
 
     limit_end=$upower_threshold_end
-    [[ -n $limit_end ]] || limit_end=$threshold_end
+    [[ -n $limit_end ]] || limit_end=$limit_threshold_end
     if [[ -z $limit_end && $limit_mode == "threshold" ]]; then
       limit_end=80
     fi
@@ -389,6 +641,9 @@ if [[ $shell_output == "true" ]]; then
     fi
   fi
 
+  [[ -n $headline ]] && printf 'headline\t%s\n' "$headline"
+  printf '%s' "$pack_lines"
+
   exit 0
 fi
 
@@ -407,13 +662,19 @@ fi
 parts=("$(omarchy-i18n battery.statusLabel "$percentage")")
 
 if [[ $charge_holding == "true" ]]; then
-  if [[ -n $threshold_start && $threshold_start != $threshold_end ]]; then
-    threshold_label="$(omarchy-i18n --number "$threshold_start")-$(omarchy-i18n --number "$threshold_end")%"
+  # Packs held at different limits share none to name.
+  if [[ -z $threshold_end ]]; then
+    holding_label=$(omarchy-i18n battery.holding)
   else
-    threshold_label="$(omarchy-i18n --number "$threshold_end")%"
+    if [[ -n $threshold_start && $threshold_start != $threshold_end ]]; then
+      threshold_label="$(omarchy-i18n --number "$threshold_start")-$(omarchy-i18n --number "$threshold_end")%"
+    else
+      threshold_label="$(omarchy-i18n --number "$threshold_end")%"
+    fi
+    holding_label=$(omarchy-i18n battery.holdingAt "$threshold_label")
   fi
 
-  parts+=("$(omarchy-i18n battery.holdingAt "$threshold_label")")
+  parts+=("$holding_label")
 elif [[ $battery_full == "true" ]]; then
   parts+=("$(omarchy-i18n battery.fullyCharged)")
 elif [[ -n $time_remaining && $state == "charging" ]]; then
