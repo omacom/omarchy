@@ -16,6 +16,7 @@ From the terminal, the same switches are `omarchy toggle <thing>`. Run `omarchy 
 | Silence notifications | `Super + Ctrl + Alt + ,` | `omarchy toggle notification silencing` |
 | Stay awake (no idle lock) | `Super + Ctrl + I` | `omarchy toggle idle` |
 | Crash capture | — | `omarchy toggle crash-capture` |
+| Memory watchdog | — | `omarchy toggle memory-watch` |
 | Screensaver | — | `omarchy toggle screensaver` |
 | [Herdr](https://herdr.dev) theme sync | — | `omarchy toggle theme sync` |
 | Top bar | `Super + Shift + Space` | `omarchy toggle bar` |
@@ -62,6 +63,20 @@ Then start hyprsunset at login by adding `o.launch_on_start("hyprsunset")` to `~
 ### Do not disturb
 
 `Super + Ctrl + Alt + ,` silences notifications, and the crossed-out bell indicator sits in the top bar while it's on. Nothing is lost: silenced notifications are held back, and `Super + Shift + Alt + ,` puts the last few back on screen. See [silencing notifications](12-notices.md#silencing-notifications) for what still gets through.
+
+### Memory watchdog
+
+When memory runs out, systemd-oomd kills an app to save the session. It picks only among the apps you launched, never the compositor or the desktop itself, and always takes the whole app: a terminal goes with every shell and build running in it. It does that once RAM and swap are both more than 90% full, or once your apps have spent 60% of their time waiting on memory for 10 seconds, and nothing on the desktop says it is coming.
+
+The memory watchdog says so. It is off by default; turn it on under _Trigger > Toggle > Memory Watch On_ (or with `omarchy toggle memory-watch`, which also takes `on` or `off`). Once any of these holds, you get a critical notification naming the largest process, while there is still time to close something:
+
+- Swap is half full while RAM is 80% full.
+- RAM is 90% full and your apps are stalling on it.
+- Your apps are stalling on memory a quarter of the time, however full RAM is (oomd's stall line has no RAM condition either).
+
+It waits for two readings in a row, two seconds apart, so a passing spike says nothing, and it says it at most once every five minutes. If oomd does kill an app, another notification names it and says why.
+
+`omarchy memory top` shows what is using memory, by process group, with the systemd unit each one runs in. The thresholds are environment variables (`OMARCHY_MEMORY_WARN_SWAP_PCT`, `OMARCHY_MEMORY_WARN_SWAP_MEM_PCT`, `OMARCHY_MEMORY_WARN_MEM_PCT`, `OMARCHY_MEMORY_WARN_PSI`, `OMARCHY_MEMORY_WARN_STALL_PSI`, `OMARCHY_MEMORY_WARN_GAP`); set them with `systemctl --user edit omarchy-memory-watch`. The toggle copies the watchdog's unit into `~/.config/systemd/user` when it turns it on, so after an Omarchy update changes that unit, turn the watchdog off and on again to pick it up. Its log is `~/.local/state/omarchy/memory-watch/watch.log`.
 
 ### Idle
 
