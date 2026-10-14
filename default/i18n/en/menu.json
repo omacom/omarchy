@@ -767,7 +767,7 @@
     "label": "Theme"
   },
   "install.style.theme-url": {
-    "label": "Theme From URL"
+    "label": "Theme From Repo"
   },
   "install.style.background": {
     "label": "Background"

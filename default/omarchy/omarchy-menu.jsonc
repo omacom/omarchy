@@ -284,7 +284,7 @@
   "install.editor": {"icon":"","label":"Editor"},
   "install.style": {"icon":"","label":"Style"},
   "install.style.theme": {"icon":"󰸌","label":"Theme","action":"omarchy-theme-browse"},
-  "install.style.theme-url": {"icon":"󰸌","label":"Theme From URL","action":"omarchy-launch-floating-terminal-with-presentation omarchy-theme-install"},
+  "install.style.theme-url": {"icon":"󰸌","label":"Theme From Repo","action":"omarchy-launch-floating-terminal-with-presentation omarchy-theme-install"},
   "install.style.background": {"icon":"","label":"Background","action":"omarchy-theme-bg-install"},
   "install.style.icons": {"icon":"󰠱","label":"Icons","action":"omarchy-launch-floating-terminal-with-presentation omarchy-icons-install"},
   "install.style.font": {"icon":"","label":"Font"},
