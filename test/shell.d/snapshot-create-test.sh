@@ -119,8 +119,8 @@ fi
 [[ ! -e $test_tmp/restored ]] || fail "a failed backend probe must never turn cancellation into a Limine restore"
 pass "snapshot cancellation stops on a boot detection error"
 
-# Snapper being deliberately absent is the one skip that stays quiet, and the
-# update has to keep treating it as such.
+# Snapper being deliberately absent has its own exit status, which the update
+# lets pass quietly (update-sequence-test.sh holds it to that).
 cat >"$fake_bin/omarchy-cmd-missing" <<'STUB'
 #!/bin/bash
 exit 0
@@ -134,8 +134,6 @@ status=$?
 set -e
 
 (( status == 127 )) || fail "snapshot create exits 127 without snapper" "got $status"
-grep -qF 'omarchy-snapshot create || (($? == 127))' "$ROOT/bin/omarchy-update" ||
-  fail "update ignores only the missing-snapper exit code"
 pass "snapshot create keeps the quiet 127 path for systems without snapper"
 
 # The quattro upgrade runs under set -e, so a failed snapshot has to be warned
