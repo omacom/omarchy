@@ -15,6 +15,7 @@ cat >"$stub_bin/omarchy-pkg-add" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$CALL_LOG"
 SH
+# vulkan.sh asks the platform too; answer for the fixture, not the host.
 cat >"$stub_bin/omarchy-hw-aarch64-qualcomm" <<'SH'
 #!/bin/bash
 exit 1
@@ -56,7 +57,6 @@ pass "virtio 3D controller installs vulkan-virtio"
 intel="$test_tmp/intel"
 add_pci "$intel" 0000:00:02.0 0x8086 0x46a6 0x030000 i915
 got=$(run_vulkan "$intel")
-
 [[ $got == vulkan-intel ]] || fail "Intel GPU still installs vulkan-intel, got: $got"
 pass "Intel GPU still installs vulkan-intel"
 
