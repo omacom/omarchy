@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Remove a supported browser and clean up Omarchy browser defaults
-# omarchy:args=<chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird>
-# omarchy:examples=omarchy remove browser firefox | omarchy remove browser brave
+# omarchy:args=<chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird|helium>
+# omarchy:examples=omarchy remove browser firefox | omarchy remove browser brave | omarchy remove browser helium
 # omarchy:requires-sudo=true
 
 set_fallback_default_browser() {
@@ -78,8 +78,13 @@ ladybird)
   set_fallback_default_browser org.ladybird.Ladybird.desktop
   omarchy-pkg-drop ladybird-bin
   ;;
+helium)
+  echo "Removing Helium..."
+  set_fallback_default_browser helium.desktop
+  omarchy-pkg-drop helium-browser-bin
+  ;;
 *)
-  echo "Usage: omarchy-remove-browser <chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird>"
+  echo "Usage: omarchy-remove-browser <chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird|helium>"
   exit 1
   ;;
 esac
