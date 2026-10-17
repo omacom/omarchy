@@ -52,6 +52,7 @@ printf '#!/bin/bash\nexit 0\n' >"$mock_bin/1password"
 chmod +x "$mock_bin/pgrep" "$mock_bin/omarchy-cmd-present" "$mock_bin/1password"
 # Keep the real 1Password settings out of it: with no settings file, it locks.
 export HOME="$tmpdir/home"
+unset XDG_CONFIG_HOME
 
 fifo_runtime="$tmpdir/fifo-runtime"
 mkdir -m 700 "$fifo_runtime"
@@ -99,7 +100,7 @@ mkdir -p "$(dirname "$settings")"
 locks_1password() {
   : >"$call_log"
   # The 1Password lock runs in the background; capturing stdout waits for it.
-  : "$(XDG_RUNTIME_DIR="$tmpdir" PATH="$mock_bin:$PATH" CALL_LOG="$call_log" "$ROOT/bin/omarchy-system-lock")"
+  : "$(env "$@" XDG_RUNTIME_DIR="$tmpdir" PATH="$mock_bin:$PATH" CALL_LOG="$call_log" "$ROOT/bin/omarchy-system-lock")"
   rg -q '^timeout .* 1password --lock$' "$call_log"
 }
 
@@ -111,4 +112,8 @@ locks_1password || fail "system lock locks 1Password when lock on device lock is
 
 printf '{"security.autolock.onDeviceLock": false}\n' >"$settings"
 ! locks_1password || fail "system lock leaves 1Password unlocked when lock on device lock is off"
+
+mkdir -p "$tmpdir/xdg/1Password/settings"
+mv "$settings" "$tmpdir/xdg/1Password/settings/settings.json"
+! locks_1password XDG_CONFIG_HOME="$tmpdir/xdg" || fail "system lock reads 1Password's settings from XDG_CONFIG_HOME"
 pass "system lock respects 1Password's lock on device lock setting"
