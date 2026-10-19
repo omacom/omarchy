@@ -143,6 +143,8 @@ You don't have to open a config file to move things. You do it with the mouse:
 - **Change its background.** Double-left-click that same empty space to cycle the bar background from clear to glassy to opaque.
 - **Move a widget.** Drag any widget to reorder it or throw it into another section. The other widgets slide apart to make room where it will land.
 
+If you'd rather the click cycles were out of the way, `omarchy bar clicks` prints whether each one is on, and turns either off: `omarchy bar clicks background off`, `omarchy bar clicks layout off`, or `omarchy bar clicks off` for both (and `on` to bring them back).
+
 The middle of the bar is a box: whatever is in it stays centered as one group, and the widgets either side of it hang off its edges. While you drag a widget the box shows as an outline, or a line across the bar when it's empty, and you can drop into it or beside it. When a drop would land in the box, the box grows to take the widget in.
 
 A widget you want around but not always in view can go in the tray's drawer: drag it onto the tray, and the drawer opens to take it. It sits there after the app icons, shows up whenever the drawer does, and keeps its drawer open while its panel is up. Drag it back out onto the bar to put it back.
@@ -154,6 +156,7 @@ The same things have commands, which is what you want for a [dotfiles](44-dotfil
 ```bash
 omarchy bar position bottom
 omarchy bar background glassy  # opaque, glassy, none, or cycle
+omarchy bar clicks background off  # stop double-click from cycling the background
 omarchy bar move omarchy.weather --section centerBegin --index 0
 omarchy bar move omarchy.bluetooth --section tray  # into the tray's drawer
 omarchy bar set omarchy.clock format "HH:mm"
