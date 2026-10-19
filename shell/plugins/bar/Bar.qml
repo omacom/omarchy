@@ -72,6 +72,11 @@ Item {
   property string glassSyncedLook: ""
   property int barConfigSerial: 0
   property string position: "top"
+  // The bar's two click cycles, off through the user's bar.clicks: the
+  // empty-space double-click steps the background, and a press on the active
+  // workspace number cycles that workspace's layout.
+  property bool cycleBackgroundOnClick: true
+  property bool cycleLayoutOnClick: true
   // Resolves through fontconfig at paint time (Style.font.family defaults
   // to "monospace"), so changing the system font (via `omarchy-font-set`)
   // updates the bar without a reload.
@@ -852,6 +857,11 @@ Item {
     // moves and whatever its settings, so a config write builds just the
     // widgets it adds (layoutWidgets).
     layoutConfig = normalizeLayout(config.layout)
+    // Only an explicit false turns a click cycle off; a config from before
+    // the clicks key keeps both.
+    var clicks = Util.isPlainObject(config.clicks) ? config.clicks : ({})
+    cycleBackgroundOnClick = clicks.background !== false
+    cycleLayoutOnClick = clicks.layout !== false
     barConfigSerial++
   }
 
@@ -2871,7 +2881,7 @@ Item {
         suppressClick = false
         return
       }
-      if (mouse.button === Qt.LeftButton) {
+      if (mouse.button === Qt.LeftButton && root.cycleBackgroundOnClick) {
         root.cycleBackground()
         mouse.accepted = true
       }
