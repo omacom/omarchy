@@ -144,9 +144,15 @@ Item {
       Util.execArgv(["omarchy-launch-tui"].concat(command))
       return
     }
-    // GTK resolves desktop IDs with spaces. Keep the .desktop suffix for IDs
-    // like org.telegram.desktop.
-    Util.execArgv(["omarchy-launch-app", "--", "gtk-launch", "--", id + ".desktop"])
+    // omarchy-launch-desktop-entry resolves IDs with spaces. Keep the .desktop
+    // suffix for IDs like org.telegram.desktop.
+    //
+    // The activation token ties the launch to this click, so an app that is
+    // already running can raise its window; Hyprland refuses a request without one.
+    var argv = ["omarchy-launch-app", "--", "omarchy-launch-desktop-entry", id + ".desktop"]
+    var token = Quickshell.activationToken ? Quickshell.activationToken() : ""
+    if (token) argv = ["env", "XDG_ACTIVATION_TOKEN=" + token].concat(argv)
+    Util.execArgv(argv)
   }
 
   // The command a terminal entry runs, without the field codes it leaves for a
