@@ -76,6 +76,14 @@ printf '%s\n' \
   fail "process-wide GPU/Wayland flags still use the singleton handoff"
 pass "process-wide startup flags in the flags file keep the singleton handoff working"
 
+(cd "$test_tmp" && XDG_ACTIVATION_TOKEN=token-from-click "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" "https://example.test/c") ||
+  fail "the running browser acknowledges a handoff with an activation token"
+
+expected=$(printf 'START\0%s\0browser\0--xdg-activation-token=token-from-click\0https://example.test/c' "$test_tmp" | od -c)
+[[ $(od -c <"$received") == "$expected" ]] ||
+  fail "the handoff passes the activation token the way a browser process does" "$(od -c <"$received")"
+pass "the handoff passes the activation token to the running browser"
+
 ! "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" --user-data-dir=/elsewhere https://example.test ||
   fail "another data directory is left to a browser of its own"
 mkdir -p "$test_tmp/wrapper"
