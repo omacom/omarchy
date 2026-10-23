@@ -57,6 +57,15 @@ local function set_on_floating_workspace(window, on)
   hl.dispatch(hl.dsp.window.tag({ tag = (on and "+" or "-") .. WORKSPACE_TAG, window = window }))
 end
 
+local function has_tag(window, tag)
+  for _, candidate in ipairs(window.tags or {}) do
+    if candidate == tag or candidate == tag .. "*" then
+      return true
+    end
+  end
+  return false
+end
+
 local function claimed()
   local addresses = {}
 
@@ -191,9 +200,13 @@ local function float_for_mode(windows)
     set_on_floating_workspace(window, true)
 
     if not window.floating and (window.fullscreen or 0) == 0 then
-      set_claimed(window, true)
+      local first_time = not has_tag(window, FLOATED_TAG)
+      if first_time then
+        set_claimed(window, true)
+      end
       table.insert(claiming, {
         window = window,
+        first_time = first_time,
         spot = { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y },
       })
     end
@@ -201,7 +214,9 @@ local function float_for_mode(windows)
 
   for _, claim in ipairs(claiming) do
     set_floating(claim.window, true)
-    place(claim.window, claim.spot)
+    if claim.first_time then
+      place(claim.window, claim.spot)
+    end
   end
 end
 
