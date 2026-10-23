@@ -25,6 +25,13 @@ else
   exit 0
 fi
 
+# Flags in the system flags file, which a test can't swap out, may send every
+# launch to the launcher instead.
+if [[ -e /etc/chromium-flags.conf ]]; then
+  skip "browser handoff needs no /etc/chromium-flags.conf"
+  exit 0
+fi
+
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
@@ -88,7 +95,11 @@ expected=$(printf 'START\0%s\0browser\0--xdg-activation-token=token-from-click\0
   fail "the handoff passes the activation token the way a browser process does" "$(od -c <"$received")"
 pass "the handoff passes the activation token to the running browser"
 
-if [[ $(type -P microsoft-edge-stable) == "/usr/bin/microsoft-edge-stable" ]]; then
+if [[ $(type -P microsoft-edge-stable) != "/usr/bin/microsoft-edge-stable" ]]; then
+  skip "Edge handoff needs /usr/bin/microsoft-edge-stable"
+elif [[ -e /etc/microsoft-edge-stable-flags.conf ]]; then
+  skip "Edge handoff needs no /etc/microsoft-edge-stable-flags.conf"
+else
   mkdir -p "$XDG_CONFIG_HOME/microsoft-edge"
   ln -s "$socket" "$XDG_CONFIG_HOME/microsoft-edge/SingletonSocket"
   (cd "$test_tmp" && "$ROOT/bin/omarchy-cmd-browser-handoff" microsoft-edge-stable --app=https://example.test/d --ignore-certificate-errors) ||
@@ -97,8 +108,6 @@ if [[ $(type -P microsoft-edge-stable) == "/usr/bin/microsoft-edge-stable" ]]; t
   [[ $(tr '\0' '\n' <"$received") =~ ^START$'\n'"$test_tmp"$'\n'[0-9]{17}$'\n'0$'\n'browser$'\n'--app=https://example.test/d$'\n'--ignore-certificate-errors$ ]] ||
     fail "the handoff sends Edge the two fields its own handoff adds after the directory" "$(od -c <"$received")"
   pass "Edge is handed the fields that keep it from dropping two arguments"
-else
-  skip "Edge handoff needs /usr/bin/microsoft-edge-stable"
 fi
 
 ! "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" --user-data-dir=/elsewhere https://example.test ||
