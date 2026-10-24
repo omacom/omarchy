@@ -111,8 +111,17 @@ Item {
   readonly property int cardHeight: panel.height > 0 ? Math.min(fieldHeight + contentMargin * 2, panel.height - Style.gapsOut * 2) : fieldHeight + contentMargin * 2
   // Password mode is a wide field; fingerprint mode collapses to a square that
   // just frames the centered sensor icon; the security key prompt widens to
-  // fit its instruction.
-  readonly property int cardWidth: fingerprintMode ? cardHeight : Math.min(Style.space(securityKeyMode ? 400 : 312), Math.max(Style.space(260), panel.width - Style.gapsOut * 2))
+  // fit its instruction, which is longer in some languages ("Toque na sua
+  // chave de segurança"), up to the screen's width.
+  readonly property int securityKeyCardWidth: Math.ceil(touchMetrics.advanceWidth + Style.space(40) + card.contentLeftInset + card.contentRightInset)
+  readonly property int cardWidth: fingerprintMode ? cardHeight : Math.min(securityKeyMode ? Math.max(Style.space(400), securityKeyCardWidth) : Style.space(312), Math.max(Style.space(260), panel.width - Style.gapsOut * 2))
+
+  TextMetrics {
+    id: touchMetrics
+    font.family: root.fontFamily
+    font.pixelSize: Style.font.iconLarge
+    text: I18n.t("polkit.touchSecurityKey")
+  }
 
   // A pkexec prompt always shows what it runs on a dimmer second line under
   // either the caller's reason or the default authorization heading.
