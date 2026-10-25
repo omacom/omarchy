@@ -16,7 +16,7 @@ Item {
   property bool fingerprintUnavailable: false
   property bool authenticatingPassword: false
   property string failureMessage: ""
-  property int failedAttempts: 0
+  property int failureCount: 0
   property bool inputEnabled: true
   property bool loadBackground: true
   property string passwordText: ""
@@ -82,10 +82,11 @@ Item {
   }
 
   onPasswordTextChanged: syncPasswordText()
-  // Shake on a wrong password, not on initial construction or reset to 0.
-  onFailedAttemptsChanged: {
+  // Shake on every failed attempt, password or fingerprint, not on initial
+  // construction or reset to 0.
+  onFailureCountChanged: {
     if (!viewReady) return
-    if (failedAttempts > 0 && !Style.reduceMotion) {
+    if (failureCount > 0 && !Style.reduceMotion) {
       shakeAnimation.restart()
     } else {
       shakeAnimation.stop()
@@ -267,7 +268,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         visible: root.fingerprintConfigured
         text: root.fingerprintUnavailable ? "󰺱" : "󰈷"
-        color: root.fingerprintUnavailable ? Commons.Color.lock.textError : Commons.Color.lock.placeholder
+        color: root.fingerprintUnavailable || root.errorState ? Commons.Color.lock.textError : Commons.Color.lock.placeholder
         font.family: Style.font.family
         font.pixelSize: Math.round(root.fieldFontSize * 1.1)
         horizontalAlignment: Text.AlignHCenter
