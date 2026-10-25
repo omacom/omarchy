@@ -132,7 +132,7 @@ hl.config({
     disable_scale_notification = true,
     focus_on_activate = true,
     anr_missed_pings = 3,
-    on_focus_under_fullscreen = 2,
+    on_focus_under_fullscreen = 1,
     initial_workspace_tracking = 0,
     -- Keep VRR off: fullscreen VRR blanked some Intel and AMD displays on every
     -- fullscreen toggle and bounced fullscreen video back out.
