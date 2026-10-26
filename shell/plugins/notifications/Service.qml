@@ -164,8 +164,10 @@ Item {
   readonly property int normalDuration: 8000
   readonly property int maxDuration: 30000
 
-  // Critical waits for you. Everything else gets at least its urgency's
-  // minimum, stretched up to 30s when the sender asks for longer.
+  // Critical waits for you — but a browser's counts as normal
+  // (Delivery.expiryUrgency), since it only vouches for a web push. Everything
+  // else gets at least its urgency's minimum, stretched up to 30s when the
+  // sender asks for longer.
   function durationFor(urgency, requested) {
     if (urgency === NotificationUrgency.Critical) return 0
     var base = urgency === NotificationUrgency.Low ? lowDuration : normalDuration
@@ -672,7 +674,7 @@ Item {
     // Otherwise the object is destroyed when this handler returns.
     notification.tracked = true
 
-    row.duration = row.sticky ? 0 : durationFor(notification.urgency, row.expireTimeout)
+    row.duration = row.sticky ? 0 : durationFor(Delivery.expiryUrgency(row, notification.urgency), row.expireTimeout)
 
     var previous = refs[key]
     refs[key] = notification
