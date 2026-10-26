@@ -3,6 +3,7 @@ import QtQuick.Controls
 import Quickshell
 import Quickshell.Bluetooth
 import Quickshell.Services.Pipewire
+import Quickshell.Services.UPower
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
@@ -30,6 +31,18 @@ Panel {
   // never this panel's to stop.
   property bool owesDiscoveryStop: false
   readonly property var devices: Bluetooth.devices ? Bluetooth.devices.values : []
+  // UPower already has the batteries BlueZ's Battery1 interface often lacks:
+  // a keyboard on a cable (HID), and a Bluetooth device whose level never
+  // reaches BlueZ unless bluetoothd was started with Experimental. Battery1
+  // remains the fallback inside batteryReadouts for anything UPower misses.
+  readonly property var upowerDevices: UPower.devices ? UPower.devices.values : []
+  readonly property var batteryEntries: Model.batteryReadouts(devices, upowerDevices)
+  readonly property var unmatchedBatteries: Model.unmatchedBatteries(batteryEntries)
+  readonly property string batteryLabel: {
+    var headline = Model.headlineBattery(batteryEntries)
+    return headline ? Commons.I18n.formatNumber(headline.percentage) + "%" : ""
+  }
+  readonly property string batteryTooltip: Model.formatBatteryTooltip(batteryEntries, Commons.I18n.t, Commons.I18n.formatNumber)
   readonly property var pipewireNodes: Pipewire.nodes ? Pipewire.nodes.values : []
   property var pendingAudioOutputDevice: null
   property int pendingAudioOutputAttempts: 0
@@ -61,6 +74,11 @@ Panel {
     if (connectedDevices.length > 0) return "󰂱"
     return "󰂯"
   }
+
+  // The percentage widens the button the same way the power widget does, so
+  // the open-panel mark stays the glyph's width instead of a fraction of the
+  // wider slot.
+  readonly property real openPanelIndicatorWidth: batteryLabel !== "" && !(bar && bar.vertical) ? button.glyphPaintedWidth : 0
 
   property int phraseIndex: 0
   readonly property var activePhrases: [
@@ -141,8 +159,11 @@ Panel {
   // projection so those delegates never hold Device QObject wrappers either.
   readonly property var connectedRows: {
     var rows = []
-    for (var i = 0; i < connectedDevices.length; i++)
-      rows.push(Model.deviceRow(connectedDevices[i]))
+    var entries = batteryEntries
+    for (var i = 0; i < connectedDevices.length; i++) {
+      var device = connectedDevices[i]
+      rows.push(Model.deviceRow(device, Model.batteryForAddress(entries, device && device.address)))
+    }
     return rows
   }
 
@@ -642,6 +663,9 @@ Panel {
     anchors.fill: parent
     bar: root.bar
     text: root.icon
+    labelText: root.bar && root.bar.vertical ? "" : root.batteryLabel
+    slotSize: Style.bar.iconSlot * (labelText !== "" ? 2 : 1)
+    tooltipText: root.batteryTooltip
     onPressed: function(b) {
       if (b === Qt.RightButton) root.toggleBluetooth()
       else root.toggle()
@@ -759,9 +783,37 @@ Panel {
           }
         }
 
-        // Scrollable device list — capped so a noisy neighborhood doesn't
-        // grow the popup past the screen.
         PanelSeparator {
+          foreground: root.bar.foreground
+        }
+
+        // A keyboard on a cable never appears in the BlueZ device list, but
+        // UPower still has its battery. These rows are read-only: there is
+        // nothing to connect or forget.
+        Column {
+          id: batteryList
+          visible: root.unmatchedBatteries.length > 0
+          width: parent.width
+          spacing: Style.space(10)
+
+          PanelSectionHeader {
+            text: Commons.I18n.t("bluetooth.batteries")
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+          }
+
+          Repeater {
+            model: root.unmatchedBatteries
+            BatteryLine {
+              required property var modelData
+              width: batteryList.width
+              entry: modelData
+            }
+          }
+        }
+
+        PanelSeparator {
+          visible: root.unmatchedBatteries.length > 0 && (root.connectedDevices.length > 0 || root.scrollRows.length > 0)
           foreground: root.bar.foreground
         }
 
@@ -881,7 +933,7 @@ Panel {
 
         Text {
           textFormat: Text.PlainText
-          visible: root.connectedDevices.length === 0 && root.scrollRows.length === 0
+          visible: root.connectedDevices.length === 0 && root.scrollRows.length === 0 && root.unmatchedBatteries.length === 0
           text: !root.adapter ? Commons.I18n.t("bluetooth.noBluetoothAdapter")
               : !root.adapter.enabled ? Commons.I18n.t("bluetooth.turnOnToScan")
               : Commons.I18n.t("bluetooth.scanning")
@@ -892,6 +944,41 @@ Panel {
           width: parent.width
         }
       }
+    }
+  }
+
+  // Read-only battery for a peripheral UPower sees and BlueZ does not, such
+  // as a keyboard plugged in over USB.
+  component BatteryLine: Item {
+    id: line
+    required property var entry
+    implicitHeight: Math.max(nameText.implicitHeight, statusText.implicitHeight)
+
+    Text {
+      id: nameText
+      textFormat: Text.PlainText
+      anchors.left: parent.left
+      anchors.leftMargin: Style.space(10)
+      anchors.right: statusText.left
+      anchors.rightMargin: Style.space(8)
+      anchors.verticalCenter: parent.verticalCenter
+      text: root.deviceLabel(line.entry) || Commons.I18n.t("bluetooth.device")
+      color: root.bar.foreground
+      font.family: root.bar.fontFamily
+      font.pixelSize: Style.font.body
+      elide: Text.ElideRight
+    }
+
+    Text {
+      id: statusText
+      textFormat: Text.PlainText
+      anchors.right: parent.right
+      anchors.rightMargin: Style.space(10)
+      anchors.verticalCenter: parent.verticalCenter
+      text: Model.formatBatteryStatus(line.entry, Commons.I18n.t, Commons.I18n.formatNumber)
+      color: root.bar.foreground
+      font.family: root.bar.fontFamily
+      font.pixelSize: Style.font.caption
     }
   }
 
@@ -930,7 +1017,8 @@ Panel {
       if (action === "forgetting") return Commons.I18n.t("bluetooth.forgetting")
       if (action === "disconnecting" || devState === 2) return Commons.I18n.t("bluetooth.disconnecting")
       if (isConnected) {
-        if (dev.batteryAvailable) return Commons.I18n.formatNumber(Math.round(dev.battery * 100)) + "%"
+        if (dev.percentage !== null && dev.percentage !== undefined)
+          return Model.formatBatteryStatus(dev, Commons.I18n.t, Commons.I18n.formatNumber)
         return sectionName === "connected" ? "" : Commons.I18n.t("bluetooth.connectedStatus")
       }
       if (action === "connecting" || devState === 3 || dev.pairing === true) return Commons.I18n.t("bluetooth.connecting")
