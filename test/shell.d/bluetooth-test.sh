@@ -86,6 +86,9 @@ assertEqual(
 
 assertEqual(bluetooth.upowerAddress('/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF'), 'aabbccddeeff', 'bluetooth reads a BlueZ path as a battery address')
 assertEqual(bluetooth.upowerAddress('hid-aa:bb:cc:dd:ee:ff-battery'), 'aabbccddeeff', 'bluetooth reads a colon address out of a HID supply')
+assertEqual(bluetooth.upowerAddress('hid-04_4b_ed_eb_f5_10-battery-144'), '044bedebf510', 'bluetooth reads an underscore address out of a HID supply')
+assertEqual(bluetooth.upowerAddress('/org/freedesktop/UPower/devices/touchpad_hid_04o4boedoebof5o10_battery_144'), '044bedebf510', 'bluetooth reads the colon-as-o address in a UPower object path')
+assertEqual(bluetooth.upowerAddress('hid-F0T5474067XG9KPAV-battery-144'), '', 'bluetooth leaves a serial HID supply with no address unmatched')
 assertEqual(bluetooth.upowerAddress('hidpp_battery_0'), '', 'bluetooth leaves a HID++ supply with no address unmatched')
 
 // James's pair: the trackpad is connected over Bluetooth and UPower knows the
@@ -169,9 +172,67 @@ assertEqual(
 )
 assertEqual(
   bluetooth.formatBatteryTooltip(readouts, (key, english) => english, (n) => String(n)),
-  'Magic Keyboard 22% · Charging\nMagic Trackpad 39% · Discharging\nWH-1000XM5 80%',
-  'bluetooth tooltip names every peripheral battery'
+  'Magic Keyboard 22% · Charging\nMagic Trackpad 39%\nWH-1000XM5 80%',
+  'bluetooth tooltip names every peripheral battery and only marks charging'
 )
+assertEqual(
+  bluetooth.formatBatteryStatus({ percentage: 39, charge: 'discharging' }, (key, english) => english, (n) => String(n)),
+  '39%',
+  'bluetooth hides a discharging state'
+)
+assertEqual(
+  bluetooth.formatBatteryStatus({ percentage: 100, charge: 'full' }, (key, english) => english, (n) => String(n)),
+  '100%',
+  'bluetooth hides a full state'
+)
+
+// James's trackpad, from the live machine. UPower's native path is the kernel
+// HID supply (lowercase address, report id 144). BlueZ spells the same address
+// in uppercase and the alias uses a curly apostrophe, so it is not the UPower
+// model name. The keyboard's native path is a serial, not an address, and it
+// stays its own row. The icon already showed 39%; the trackpad row has to as well.
+const jamesTrackpad = {
+  name: 'James Caudill\u2019s Trackpad',
+  address: '04:4B:ED:EB:F5:10',
+  connected: true,
+  batteryAvailable: false
+}
+const jamesUpower = [
+  { type: 14, model: 'Apple Inc. Magic Trackpad', percentage: 0.39, state: 2, nativePath: 'hid-04:4b:ed:eb:f5:10-battery-144', powerSupply: false },
+  { type: 6, model: 'Apple Inc. Magic Keyboard', percentage: 0.49, state: 1, nativePath: 'hid-F0T5474067XG9KPAV-battery-144', powerSupply: false }
+]
+const james = bluetooth.batteryReadouts([jamesTrackpad], jamesUpower)
+assertDeepEqual(james.map((entry) => [entry.name, entry.percentage, entry.charge, entry.matched]), [
+  ['James Caudill\u2019s Trackpad', 39, 'discharging', true],
+  ['Apple Inc. Magic Keyboard', 49, 'charging', false]
+], 'bluetooth attaches the hid- trackpad supply to the uppercase BlueZ address')
+assertEqual(
+  bluetooth.formatBatteryStatus(bluetooth.deviceRow(jamesTrackpad, bluetooth.batteryForAddress(james, jamesTrackpad.address)), (key, english) => english, (n) => String(n)),
+  '39%',
+  'bluetooth shows the trackpad percentage on its own row without a discharging label'
+)
+assertEqual(
+  bluetooth.formatBatteryTooltip(james, (key, english) => english, (n) => String(n)),
+  'James Caudill\u2019s Trackpad 39%\nApple Inc. Magic Keyboard 49% · Charging',
+  'bluetooth hover names the trackpad from BlueZ and only marks the keyboard charging'
+)
+const jamesObjectPath = bluetooth.batteryReadouts([jamesTrackpad], [
+  { type: 14, model: 'Apple Inc. Magic Trackpad', percentage: 0.39, state: 2, nativePath: '/org/freedesktop/UPower/devices/touchpad_hid_04o4boedoebof5o10_battery_144', powerSupply: false },
+  jamesUpower[1]
+])
+assertEqual(jamesObjectPath[0].matched, true, 'bluetooth still attaches the trackpad when UPower encoded the colons as o')
+assertEqual(jamesObjectPath[0].name, 'James Caudill\u2019s Trackpad', 'bluetooth keeps the BlueZ alias on the object-path match')
+assertEqual(jamesObjectPath[1].matched, false, 'bluetooth does not treat the keyboard serial as the trackpad address')
+
+// The BlueZ device name is often the short product name, while UPower's model
+// keeps the vendor. That still attaches when the supply has no address in it.
+const productName = bluetooth.batteryReadouts(
+  [{ name: 'James Caudill\u2019s Trackpad', deviceName: 'Magic Trackpad', address: '11:22:33:44:55:66', connected: true, batteryAvailable: false }],
+  [{ type: 14, model: 'Apple Inc. Magic Trackpad', percentage: 0.39, state: 2, nativePath: 'hidpp_battery_9', powerSupply: false }]
+)
+assertDeepEqual(productName.map((entry) => [entry.name, entry.percentage, entry.matched]), [
+  ['Magic Trackpad', 39, true]
+], 'bluetooth matches a vendor-prefixed UPower model to the BlueZ product name')
 
 assertDeepEqual(
   bluetooth.withPendingAction({ a: 'connecting' }, 'b', 'forgetting'),
