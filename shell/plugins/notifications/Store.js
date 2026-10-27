@@ -4,6 +4,7 @@
 .import "Security.js" as Security
 .import "Markup.js" as Markup
 .import "Detect.js" as Detect
+.import "Delivery.js" as Delivery
 
 var QSIMAGE = /^image:\/\/qsimage\/[0-9]+\/[0-9]+$/
 var ICON_NAME = /^[a-zA-Z0-9_.-]{1,256}$/
@@ -102,7 +103,9 @@ function isDuplicate(row, shown) {
 }
 
 // A restored row has no live sender, and its original timeout has long run
-// out. It gets a short grace instead; critical still waits for you.
+// out. It gets a short grace instead; critical still waits for you — but a
+// browser's counts as normal (Delivery.expiryUrgency), since it only
+// vouches for a web push.
 var RESTORE_GRACE = 20000
 
 // Every field a row can have, with its default. A ListModel fixes its roles
@@ -155,8 +158,9 @@ function restored(entry) {
   var found = Detect.scan(row.summary, row.body)
   row.link = found.link
   row = normalise(row)
-  // A critical card, or a sticky one, still waits for whoever comes back.
-  row.duration = row.urgency === 2 || row.sticky ? 0 : RESTORE_GRACE
+  // A sender's own critical, or a sticky card, still waits. A browser's
+  // web-push critical expires on the same grace as a normal card.
+  row.duration = row.sticky || Delivery.expiryUrgency(row, row.urgency) === 2 ? 0 : RESTORE_GRACE
   row.restored = true
   return row
 }
