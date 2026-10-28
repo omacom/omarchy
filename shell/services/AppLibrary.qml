@@ -56,6 +56,7 @@ Item {
   property bool launchOsdOpen: false
   property bool launchOsdShowPending: false
   property bool launchOsdCloseQueued: false
+  property int launchCloseSerial: 0
   property string launchOsdMessage: ""
   property string launchName: ""
 
@@ -299,7 +300,7 @@ Item {
   function showLaunchOsd() {
     root.launchOsdOpen = true
     root.launchOsdShowPending = true
-    launchOsdShow.command = ["omarchy-shell", "osd", "show", JSON.stringify({ icon: "󱓞", message: root.launchOsdMessage, duration: launchTimeout.interval - launchDelay.interval })]
+    launchOsdShow.command = ["omarchy-shell", "osd", "show", JSON.stringify({ icon: "󱓞", message: root.launchOsdMessage, duration: launchTimeout.interval - launchDelay.interval, launch: root.launchSerial })]
     launchOsdShow.running = true
   }
 
@@ -308,8 +309,12 @@ Item {
     launchDelay.stop()
     launchTimeout.stop()
     if (root.launchOsdOpen) {
+      // The show rides its own process. A close that waits for it, and a
+      // serial on the show, both have to land or a late show opens with no
+      // hide. closeLaunch drops a show for a launch that already closed.
+      root.launchCloseSerial = serial
       if (root.launchOsdShowPending) root.launchOsdCloseQueued = true
-      else Quickshell.execDetached(["omarchy-shell", "osd", "close"])
+      else Quickshell.execDetached(["omarchy-shell", "osd", "closeLaunch", String(serial)])
       root.launchOsdOpen = false
     }
   }
@@ -459,7 +464,7 @@ Item {
       root.launchOsdShowPending = false
       if (!root.launchOsdCloseQueued) return
       root.launchOsdCloseQueued = false
-      Quickshell.execDetached(["omarchy-shell", "osd", "close"])
+      Quickshell.execDetached(["omarchy-shell", "osd", "closeLaunch", String(root.launchCloseSerial)])
     }
   }
 
