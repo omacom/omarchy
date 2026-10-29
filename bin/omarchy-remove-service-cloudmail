@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# omarchy:summary=Remove Cloudmail, leaving your mail on its Cloudflare worker.
+# omarchy:requires-sudo=true
+
+set -e
+
+omarchy-pkg-drop cloudmail
+
+echo ""
+echo "Cloudmail has been removed."
+echo "Your mail stays on your Cloudmail worker in Cloudflare, and your keyring keeps Cloudmail's token."
