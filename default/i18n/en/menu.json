@@ -1019,6 +1019,9 @@
   "install.service.bitwarden": {
     "label": "Bitwarden"
   },
+  "install.service.cloudmail": {
+    "label": "Cloudmail"
+  },
   "install.service.google": {
     "label": "Google"
   },
@@ -1397,6 +1400,9 @@
   },
   "remove.service.tailscale": {
     "label": "Tailscale"
+  },
+  "remove.service.cloudmail": {
+    "label": "Cloudmail"
   },
   "remove.service.google": {
     "label": "Google"

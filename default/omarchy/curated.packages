@@ -20,6 +20,7 @@ clang
 claude-code
 claude-desktop
 cloudflare-cli
+cloudmail
 crush-bin
 cursor-bin
 cursor-cli
@@ -107,9 +108,10 @@ zen-browser-bin
 
 # Installed beside an app
 
-# 1Password, Bitwarden, Dropbox, Zed, Voxtype
+# 1Password, Bitwarden, Cloudmail, Dropbox, Zed, Voxtype
 1password-cli
 bitwarden-cli
+npm
 dropbox-cli
 libappindicator
 python-gpgme

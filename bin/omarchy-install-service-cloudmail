@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# omarchy:summary=Install Cloudmail and open it.
+
+set -e
+
+echo "Installing Cloudmail..."
+# npm runs Cloudflare's cf CLI, which `cloudmail setup` uses to sign in and deploy the mail worker.
+omarchy-pkg-add-curated cloudmail npm
+
+echo "Opening Cloudmail..."
+setsid omarchy-launch-app -- cloudmail open >/dev/null 2>&1 &
+
+omarchy-install-note "Run 'cloudmail setup you@yourdomain.com' to set up your domain, or 'cloudmail connect <invite link>' to join one."
