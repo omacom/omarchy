@@ -84,8 +84,16 @@ function barThickness(bar, screenName, defaultBarSize) {
   return Math.max(0, size)
 }
 
-// The deck hangs from the top-right corner, so it clears the bar only on the
-// two edges it touches.
+// Follow the bar when the theme does not pick a corner: top-right for top,
+// bottom-left for left, bottom-right otherwise.
+function defaultCorner(barPosition) {
+  var position = String(barPosition || "top")
+  if (position === "top") return "top-right"
+  if (position === "left") return "bottom-left"
+  return "bottom-right"
+}
+
+// Reserve the bar's thickness on whichever edge it occupies.
 function deckMargins(barPosition, thickness, gap) {
   var position = String(barPosition || "top")
   var edge = Number(gap)
@@ -98,4 +106,16 @@ function deckMargins(barPosition, thickness, gap) {
     bottom: (position === "bottom" ? bar : 0) + edge,
     left: (position === "left" ? bar : 0) + edge
   }
+}
+
+// Flush cards to the anchored side of the deck when a narrower card shares the
+// deck with a wider one: left edge on the left side, right edge otherwise.
+function cardX(width, deckWidth, onLeft) {
+  return onLeft ? 0 : deckWidth - width
+}
+
+// Scene coordinates always measure inward from the anchored edge. Mirror only
+// the drawing, so snapshots and interrupted animations keep the same clock.
+function cardY(offset, height, deckHeight, atBottom) {
+  return atBottom ? deckHeight - offset - height : offset
 }
