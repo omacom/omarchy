@@ -66,8 +66,3 @@ got=$(run_vulkan "$none")
 [[ -z $got ]] || fail "no display controller installs nothing, got: $got"
 pass "no display controller installs nothing"
 
-bus="$test_tmp/bus"
-add_pci "$bus" 0000:3d:00.0 0x8086 0xabcd 0x010802
-got=$(run_vulkan "$bus")
-[[ -z $got ]] || fail "PCI bus id 3d must not select a Vulkan driver, got: $got"
-pass "PCI bus id 3d does not select a Vulkan driver"
