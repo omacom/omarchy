@@ -1,0 +1,58 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+
+stub_bin="$test_tmp/bin"
+test_home="$test_tmp/home"
+mkdir -p "$stub_bin" "$test_home"
+
+cat >"$stub_bin/omarchy-install-gaming-gpu-lib32" <<'SH'
+#!/bin/bash
+printf 'drivers\n' >>"$OMARCHY_TEST_CALLS"
+exit "${OMARCHY_TEST_DRIVER_STATUS:-0}"
+SH
+
+# Answers pacman -Q from the packages the test says are installed.
+cat >"$stub_bin/pacman" <<'SH'
+#!/bin/bash
+[[ $1 == -Q && " ${OMARCHY_TEST_INSTALLED:-} " == *" ${!#} "* ]]
+SH
+
+cat >"$stub_bin/omarchy-pkg-add" <<'SH'
+#!/bin/bash
+printf 'packages %s\n' "$*" >>"$OMARCHY_TEST_CALLS"
+SH
+
+# Never change system files, launch a game, or update the host's desktop cache.
+for command in sudo setsid update-desktop-database; do
+  printf '#!/bin/bash\nexit 0\n' >"$stub_bin/$command"
+done
+# Unexpected download or prefix-recovery paths must not reach the host.
+for command in curl pkill umu-run; do
+  printf '#!/bin/bash\nexit 99\n' >"$stub_bin/$command"
+done
+chmod +x "$stub_bin"/*
+
+run_installer() {
+  local installer="$1" driver_status="$2" installed="${3:-}"
+
+  : >"$test_tmp/calls"
+  HOME="$test_home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$PATH" \
+    OMARCHY_TEST_CALLS="$test_tmp/calls" OMARCHY_TEST_DRIVER_STATUS="$driver_status" \
+    OMARCHY_TEST_INSTALLED="$installed" \
+    bash "$ROOT/bin/$installer" >"$test_tmp/output" 2>&1
+}
+
+for case in ":wine-staging" "wine:wine" "wine-staging:wine-staging"; do
+  installed=${case%%:*} expected=${case##*:}
+  run_installer omarchy-install-gaming-lutris 0 "$installed" ||
+    fail "Lutris installs with '$installed' present" "$(<"$test_tmp/output")"
+  packages=" $(sed -n 's/^packages //p' "$test_tmp/calls") "
+  [[ $packages == *" $expected "* ]] || fail "Lutris requests $expected with '$installed' present" "$packages"
+  pass "Lutris requests $expected with '$installed' present"
+done
