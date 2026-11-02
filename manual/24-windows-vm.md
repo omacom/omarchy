@@ -24,6 +24,8 @@ Once it's installed, launch _Windows_ from the Omarchy menu (`Super + Space`). T
 
 The session carries sound, your microphone, and a shared clipboard, so copying text between Linux and Windows just works. The resolution follows your window, and Omarchy passes your display scaling through, so it's not a blurry mess on a HiDPI screen.
 
+Omarchy's own shortcuts still work while the VM has focus, so `Alt + Tab` and `Super` combos switch Omarchy windows instead of reaching Windows. Press `Super + Ctrl + Escape` to turn on keyboard passthrough: every key then goes to Windows, until you press `Super + Ctrl + Escape` again. A notification marks each change. Passthrough works the same with any other VM or remote desktop window.
+
 When you close the window, the VM shuts down automatically. If you'd rather leave it running, say you've got something working away in there, launch it with `omarchy windows vm launch --keep-alive` instead.
 
 The rest of the controls are on the same command:
