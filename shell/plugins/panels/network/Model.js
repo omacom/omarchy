@@ -74,6 +74,9 @@ function connectionIcon(kind, signalStrength, connectivity) {
   var restricted = connectivity === "portal" || connectivity === "limited"
   if (kind === "wifi") return restricted ? "󰤩" : wifiIconFor(signalStrength)
   if (kind === "ethernet") return restricted ? "󰈂" : "󰈀"
+  // A hotspot is the machine serving clients, not joining a network, so the
+  // signal bars say nothing; the access-point glyph does.
+  if (kind === "hotspot") return "󰀃"
   // Cellular has no separate blocked glyph yet; the signal bars stand in
   // either way, and the hero meta carries the restriction state.
   if (kind === "wwan") return wwanIconFor(signalStrength)
@@ -527,6 +530,48 @@ var wwanStatusScript =
   "printf 'wwan\\t\\t\\t\\t\\t%s\\t%s\\t%s\\n' \"$radio\" \"$dev\" \"$netif\"; fi; " +
   "nmcli -t -f NAME,UUID,ACTIVE,TYPE connection show 2>/dev/null | awk '$0 ~ /:gsm$/ { line=$0; sub(/:gsm$/, \"\", line); active=line; sub(/^.*:/, \"\", active); sub(/:[^:]*$/, \"\", line); uuid=line; sub(/^.*:/, \"\", uuid); sub(/:[^:]*$/, \"\", line); name=line; gsub(/\\\\:/, \":\", name); printf \"profile\\t%s\\t%s\\t%s\\n\", name, uuid, active }'"
 
+// One-shot hotspot probe (omarchy-network-hotspot status): plain key/value
+// lines naming the AP interface, whether that interface can host an AP, the
+// live address/SSID/client count, and whether ufw forwards for it. The script
+// prints nothing if nmcli is missing, which parses as simply unavailable.
+function parseHotspotStatus(raw) {
+  var values = parseKeyValue(raw)
+  var clients = parseInt(values.clients, 10)
+  return {
+    available: values.iface !== undefined,
+    active: values.state === "yes",
+    iface: values.iface || "",
+    address: values.address || "",
+    ssid: values.ssid || "",
+    // ap=no means the radio cannot host an AP at all, not that it is off.
+    apCapable: values.ap === "yes",
+    // ufw drops forwarded packets by default; a hotspot that hands out leases
+    // but cannot forward is a dead end and has to say so.
+    forward: values.forward === "yes",
+    clients: isNaN(clients) ? 0 : clients
+  }
+}
+
+// What the hotspot is actually sharing. The point of the feature is the
+// cellular link over the tunnel, so the panel states that rather than
+// implying the hotspot rebroadcasts whatever Wi-Fi the machine was on.
+function hotspotEgress(wwan) {
+  if (wwan && wwan.available && wwan.state === "connected") {
+    // The access technology is what fits on the hero meta line beside the
+    // switches; the carrier name is spelled out in the body's Sharing row.
+    return accessTechLabel(wwan.tech) || wwan.operator || "Cellular"
+  }
+  if (wwan && wwan.available) return "Cellular"
+  return ""
+}
+
+// The carrier as the body's Sharing row states it, independent of what the
+// hero meta abbreviates to.
+function hotspotCarrier(wwan) {
+  if (!wwan || !wwan.available) return ""
+  return wwan.operator || "Cellular"
+}
+
 function networkFailureReason(reason, needsCredentials, reasons, tr) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var r = reasons || {}
@@ -588,6 +633,9 @@ if (typeof module !== "undefined") {
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,
     networkFailureReason: networkFailureReason,
-    shouldRepromptPassphrase: shouldRepromptPassphrase
+    shouldRepromptPassphrase: shouldRepromptPassphrase,
+    parseHotspotStatus: parseHotspotStatus,
+    hotspotEgress: hotspotEgress,
+    hotspotCarrier: hotspotCarrier
   }
 }

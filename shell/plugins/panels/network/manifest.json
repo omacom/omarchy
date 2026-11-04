@@ -13,7 +13,7 @@
   },
   "barWidget": {
     "displayName": "Network",
-    "description": "Wi-Fi, cellular (WWAN/LTE), and connection state",
+    "description": "Wi-Fi, cellular (LTE/5G), hotspot sharing, and connection state",
     "category": "Network",
     "allowMultiple": false
   }

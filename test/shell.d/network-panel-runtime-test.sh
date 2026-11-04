@@ -61,6 +61,9 @@ JS
   # GSM profiles into the fixture and flip the panel's kind to wwan.
   ln -sf noop "$stage/bin/mmcli"
   ln -sf noop "$stage/bin/nmcli"
+  # The hotspot script ships beside the panel, which the stage does not copy.
+  mkdir -p "$stage/network/bin"
+  ln -sf noop "$stage/network/bin/omarchy-network-hotspot"
   for command in omarchy-dns omarchy-network-band; do
     ln -s noop "$stage/bin/$command"
   done
