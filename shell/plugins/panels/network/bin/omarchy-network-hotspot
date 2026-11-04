@@ -156,9 +156,24 @@ wait_for_station() {
   return 1
 }
 
-# A client's packets have to be forwarded by the kernel, and ufw's default
-# forward policy is DROP. The rule the installer adds lives in the generated
-# user.rules, which is world-readable, so this needs no privileges.
+# What a client needs allowed through ufw: FORWARD for its traffic, plus INPUT
+# for the DHCP and DNS it sends to this machine. ufw's default policies are
+# DROP for all three, and only installing the forward rule leaves a client
+# stuck on a 169.254.x.x self-assigned address with no DNS -- which reads as
+# "connected, no internet".
+#
+# The checks read /etc/ufw/user.rules, which is world-readable, so the panel
+# can report the state without privileges.
+input_rule_present() {
+  local iface=$1 port=$2 line
+  [[ -r $UFW_RULES ]] || return 1
+  while IFS= read -r line; do
+    [[ $line == -A\ ufw-user-input* ]] || continue
+    [[ $line == *"-i $iface"* && $line == *"--dport $port"* ]] && return 0
+  done <"$UFW_RULES"
+  return 1
+}
+
 forward_state() {
   [[ -r $UFW_CONF && -r $UFW_RULES ]] || { printf 'off'; return 0; }
   grep -Eq '^[[:space:]]*ENABLED=yes' "$UFW_CONF" || { printf 'off'; return 0; }
@@ -182,6 +197,10 @@ print_status() {
   printf 'iface\t%s\n' "${iface:-}"
   printf 'ap\t%s\n' "$ap"
   printf 'forward\t%s\n' "$(forward_state "${iface:-}")"
+  # A client needs three separate ufw openings; report them apart so the panel
+  # names the one that is actually missing instead of a vague "no internet".
+  if [[ -n $iface ]] && input_rule_present "$iface" 67; then printf 'dhcp\tyes\n'; else printf 'dhcp\tno\n'; fi
+  if [[ -n $iface ]] && input_rule_present "$iface" 53; then printf 'dns\tyes\n'; else printf 'dns\tno\n'; fi
 
   [[ $active == yes ]] || return 0
 
@@ -310,9 +329,24 @@ enable_forward() {
   iface=$(wifi_device)
   [[ -n $iface ]] || { echo "No Wi-Fi device to allow forwarding on" >&2; return 1; }
   [[ $(id -u) -eq 0 ]] || { echo "Run this through sudo: sudo omarchy-network-hotspot forward" >&2; return 2; }
-  forward_state "$iface" | grep -qx yes && { echo "Forwarding is already allowed on $iface"; return 0; }
-  ufw route allow in on "$iface" || return 1
-  forward_state "$iface"
+
+  # FORWARD for the client traffic itself.
+  if [[ $(forward_state "$iface") != yes ]]; then
+    ufw route allow in on "$iface" || return 1
+  fi
+
+  # INPUT for DHCP. The DISCOVER that starts every lease arrives with source
+  # 0.0.0.0, so the rule cannot be scoped to the AP subnet -- it would never
+  # match and the client would sit on a self-assigned address forever. Port 67
+  # bound to this interface is the narrowest honest expression of it.
+  input_rule_present "$iface" 67 ||
+    ufw allow in on "$iface" proto udp to any port 67 comment 'omarchy hotspot dhcp' || return 1
+
+  # INPUT for DNS, scoped to the subnet dnsmasq actually hands out.
+  input_rule_present "$iface" 53 ||
+    ufw allow in on "$iface" from 10.42.0.0/24 to any port 53 comment 'omarchy hotspot dns' || return 1
+
+  printf 'forward\t%s\n' "$(forward_state "$iface")"
 }
 
 command=${1:-status}

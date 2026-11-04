@@ -52,6 +52,19 @@ case "$out" in
   *) fail "qr refuses while the hotspot is off" "$out" ;;
 esac
 
+# The DHCP rule must not be scoped to the AP subnet: the DISCOVER that starts
+# every lease arrives from 0.0.0.0, so a `from 10.42.0.0/24` rule never matches
+# and the client sits on a 169.254.x.x self-assigned address forever. This bit
+# the first real client on this machine.
+if ! grep -q 'ufw allow in on "$iface" proto udp to any port 67' "$SCRIPT"; then
+  fail "the DHCP rule allows the 0.0.0.0 DISCOVER that starts every lease"
+fi
+pass "the DHCP rule allows the 0.0.0.0 DISCOVER that starts every lease"
+if grep -qE 'to any port 67 .*from|from 10\.42\.0\.0/24 to any port 67' "$SCRIPT"; then
+  fail "the DHCP rule is not scoped to the AP subnet"
+fi
+pass "the DHCP rule is not scoped to the AP subnet"
+
 # `forward` must refuse without root rather than silently doing nothing: it is
 # the fix for a firewall state that otherwise looks like a broken hotspot.
 if [[ $(id -u) -ne 0 ]]; then
@@ -71,7 +84,7 @@ const network = requireFromRoot('shell/plugins/panels/network/Model.js')
 const panelSource = fs.readFileSync(root + '/shell/plugins/panels/network/Panel.qml', 'utf8')
 
 const active = network.parseHotspotStatus(
-  'state\tyes\niface\twlp195s0\nap\tyes\nforward\tno\n' +
+  'state\tyes\niface\twlp195s0\nap\tyes\nforward\tno\ndhcp\tyes\ndns\tyes\n' +
   'address\t10.42.0.1\nssid\tHost-hotspot\nclients\t2\n')
 assertEqual(active.available, true, 'a probe naming the interface makes the hotspot available')
 assertEqual(active.active, true, 'state=yes reads as active')
@@ -81,6 +94,24 @@ assertEqual(active.ssid, 'Host-hotspot', 'the hotspot SSID parses')
 assertEqual(active.clients, 2, 'the client count parses as a number')
 assertEqual(active.apCapable, true, 'ap=yes reads as AP capable')
 assertEqual(active.forward, false, 'forward=no reads as blocked forwarding')
+assertEqual(active.dhcp, true, 'dhcp=yes reads as the DHCP opening being present')
+assertEqual(active.dns, true, 'dns=yes reads as the DNS opening being present')
+
+// A client needs three separate ufw openings. Missing any one of them is the
+// same symptom on the client -- "connected, no internet" -- so the blocked
+// state has to name which, and in the order the client hits them.
+const blocked = (fields) => network.hotspotBlocked(network.parseHotspotStatus(
+  'state\tyes\niface\twlp195s0\nap\tyes\n' + fields))
+assertEqual(blocked('forward\tyes\ndhcp\tyes\ndns\tyes\n'), '',
+  'a client with every gate open is not blocked')
+assertEqual(blocked('forward\tyes\ndhcp\tno\ndns\tyes\n'), 'DHCP',
+  'a DHCP-only block is named on its own')
+assertEqual(blocked('forward\tyes\ndhcp\tyes\ndns\tno\n'), 'DNS',
+  'a DNS-only block is named on its own')
+assertEqual(blocked('forward\tno\ndhcp\tno\ndns\tno\n'), 'DHCP, DNS, forwarding',
+  'every missing gate is named in the order the client hits them')
+assertEqual(network.hotspotBlocked(network.parseHotspotStatus('state\tno\niface\tw\nap\tyes\n')),
+  '', 'an inactive hotspot is not a blocked client')
 
 // An AP-incapable radio still reports itself, so the panel can hide the switch
 // rather than offer one that can only fail.

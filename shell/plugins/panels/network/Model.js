@@ -545,11 +545,29 @@ function parseHotspotStatus(raw) {
     ssid: values.ssid || "",
     // ap=no means the radio cannot host an AP at all, not that it is off.
     apCapable: values.ap === "yes",
-    // ufw drops forwarded packets by default; a hotspot that hands out leases
-    // but cannot forward is a dead end and has to say so.
+    // ufw drops forwarded packets and inbound DHCP/DNS by default. A client
+    // needs all three openings: without forwarding it has an address and no
+    // route out, and without DHCP it never gets an address at all, so each is
+    // reported separately rather than collapsed into one "blocked" bit.
     forward: values.forward === "yes",
+    dhcp: values.dhcp === "yes",
+    dns: values.dns === "yes",
     clients: isNaN(clients) ? 0 : clients
   }
+}
+
+// True when a client would be stranded: the hotspot is up but one of the
+// firewall openings a client needs is missing. The value names them in the
+// order they are hit, so the panel can say what to fix rather than just that
+// something is wrong.
+function hotspotBlocked(status) {
+  var value = status || {}
+  if (!value.active) return ""
+  var missing = []
+  if (!value.dhcp) missing.push("DHCP")
+  if (!value.dns) missing.push("DNS")
+  if (!value.forward) missing.push("forwarding")
+  return missing.join(", ")
 }
 
 // What the hotspot is actually sharing. The point of the feature is the
@@ -636,6 +654,7 @@ if (typeof module !== "undefined") {
     shouldRepromptPassphrase: shouldRepromptPassphrase,
     parseHotspotStatus: parseHotspotStatus,
     hotspotEgress: hotspotEgress,
-    hotspotCarrier: hotspotCarrier
+    hotspotCarrier: hotspotCarrier,
+    hotspotBlocked: hotspotBlocked
   }
 }

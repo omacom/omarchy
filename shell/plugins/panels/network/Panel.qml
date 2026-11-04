@@ -364,6 +364,12 @@ Panel {
     return Model.hotspotCarrier(wwan)
   }
 
+  // Names the ufw openings a client is missing, or "" when it can reach the
+  // internet.
+  function hotspotBlocked() {
+    return Model.hotspotBlocked(hotspot)
+  }
+
   // The QR has to describe the hotspot, not whatever the station is joined
   // to, and the helper resolves the AP interface itself.
   function showHotspotQr() {
@@ -1459,7 +1465,7 @@ Panel {
     interval: 1500
     repeat: true
     onTriggered: {
-      if (root.hotspot.forward) {
+      if (root.hotspotBlocked() === "") {
         root.forwardAction = ""
         forwardPoll.stop()
       } else if (--forwardPollAttempts <= 0) {
@@ -2297,15 +2303,15 @@ Panel {
           DetailValue { text: root.hotspotCarrier() || "--" }
         }
 
-        // Forwarding is invisible until it is missing: with it off the AP
-        // hands out leases and the clients get nothing, which reads as "the
-        // hotspot is broken". ufw's default forward policy is DROP, so a
-        // default install lands here on the first use.
+        // These openings are invisible until one is missing, and each failure
+        // looks identical from the client: "connected, no internet". ufw's
+        // default policies are DROP, so a default install lands here on first
+        // use. Name the missing one instead of gesturing at the firewall.
         Text {
           width: parent.width
-          visible: root.hotspotActive && !root.hotspot.forward
+          visible: root.hotspotBlocked() !== ""
           textFormat: Text.PlainText
-          text: "Clients cannot reach the internet: the firewall drops forwarded packets."
+          text: "Clients cannot reach the internet: the firewall blocks " + root.hotspotBlocked() + "."
           wrapMode: Text.WordWrap
           color: root.bar.urgent
           font.family: root.bar.fontFamily
@@ -2315,7 +2321,7 @@ Panel {
         // The fix is a one-off root change, so it asks through polkit rather
         // than assuming the shell can prompt in a terminal.
         Button {
-          visible: root.hotspotActive && !root.hotspot.forward
+          visible: root.hotspotBlocked() !== ""
           width: parent.width
           text: root.forwardAction === "" ? "Allow client traffic" : "Allowing…"
           iconText: "󰈀"
