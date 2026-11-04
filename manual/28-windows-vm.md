@@ -1,8 +1,8 @@
 # Windows VM
 
-Omarchy offers an easy way to run Windows through a Docker VM on x86_64 machines. You can install it using _Install > Windows_ from the Omarchy menu (`Super + Space`).
+Use _Install > Windows_ from the Omarchy menu (`Super + Space`) to install a Windows 11 VM. Omarchy installs Windows 11 on Arm on aarch64 machines, including Apple Silicon Macs running Omarchy.
 
-Your machine needs KVM virtualization for this, which most do — but it's sometimes switched off in the BIOS, and the installer will tell you if that's the case. You'll also want the disk space: whatever you give Windows, plus about 10GB for the image itself.
+The VM needs KVM virtualization on both x86_64 and aarch64. On x86_64, you may need to enable virtualization in the BIOS. On aarch64, Linux must boot with access to hypervisor mode (EL2). You'll also need the disk space you give Windows plus about 10GB for the image itself.
 
 The installer asks how much RAM, how many CPU cores, and how much disk to hand over (64GB or more is the sensible floor), then for a Windows username and password. Leave those blank and you get `docker` / `admin`. The download takes a while — 10-15 minutes is normal — and you can follow the progress in the browser at `http://127.0.0.1:8006`. The browser prompts for the same username and password before opening the console.
 
