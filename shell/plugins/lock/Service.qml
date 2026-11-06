@@ -1076,6 +1076,7 @@ Item {
       var screens = root.realScreenCount()
       if (screens > root.knownScreenCount) {
         root.resumeFingerprint()
+        root.resumeFido2()
         if (root.lockRequested) root.armBlankTimer()
       }
       root.knownScreenCount = screens
