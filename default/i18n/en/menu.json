@@ -320,6 +320,9 @@
   "appearance.workspace-layout.default.scrolling": {
     "label": "Scrolling"
   },
+  "appearance.workspace-layout.default.master": {
+    "label": "Master"
+  },
   "appearance.workspace-layout.enabled": {
     "label": "Enabled Layouts"
   },
