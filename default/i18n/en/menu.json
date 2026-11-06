@@ -323,6 +323,9 @@
   "appearance.workspace-layout.default.master": {
     "label": "Master"
   },
+  "appearance.workspace-layout.default.monocle": {
+    "label": "Monocle"
+  },
   "appearance.workspace-layout.enabled": {
     "label": "Enabled Layouts"
   },
