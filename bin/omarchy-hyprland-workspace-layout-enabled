@@ -1,13 +1,13 @@
 #!/bin/bash
 
 # omarchy:summary=Show or choose the layouts a workspace cycles through with Super + L
-# omarchy:args=[pick | <dwindle|floating|scrolling>...]
-# omarchy:examples=omarchy hyprland workspace layout enabled | omarchy hyprland workspace layout enabled pick | omarchy hyprland workspace layout enabled dwindle scrolling
+# omarchy:args=[pick | <dwindle|floating|scrolling|master>...]
+# omarchy:examples=omarchy hyprland workspace layout enabled | omarchy hyprland workspace layout enabled pick | omarchy hyprland workspace layout enabled dwindle master
 
 set -euo pipefail
 
 # Also the order they cycle in.
-LAYOUTS=(dwindle floating scrolling)
+LAYOUTS=(dwindle floating scrolling master)
 DEFAULT_ENABLED=(dwindle floating scrolling)
 
 ENABLED_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts/enabled"
@@ -18,6 +18,7 @@ label_for() {
     dwindle) omarchy-i18n layout.nameTiling ;;
     floating) omarchy-i18n layout.nameFloating ;;
     scrolling) omarchy-i18n layout.nameScrolling ;;
+    master) omarchy-i18n layout.nameMaster ;;
   esac
 }
 
@@ -93,7 +94,7 @@ case ${1:-} in
   *)
     for layout in "$@"; do
       if ! printf '%s\n' "${LAYOUTS[@]}" | grep -qx -- "$layout"; then
-        echo "Usage: omarchy-hyprland-workspace-layout-enabled [pick | <dwindle|floating|scrolling>...]" >&2
+        echo "Usage: omarchy-hyprland-workspace-layout-enabled [pick | <dwindle|floating|scrolling|master>...]" >&2
         exit 1
       fi
     done
