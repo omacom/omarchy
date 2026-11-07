@@ -367,6 +367,7 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   assert.equal(Delivery.barThickness(bar, 'plain', 26), 26)
   assert.equal(Delivery.barThickness({ barHidden: true }, 'plain', 26), 0)
   assert.equal(Delivery.barThickness(null, 'plain', 28), 28)
+  assert.equal(Delivery.barThickness({ barHidden: false, barSize: 26, barSizeFor: () => 0 }, 'bare', 26), 0)
   for (const position of ['top', 'right', 'bottom', 'left'])
     assert.deepEqual({ ...Delivery.deckMargins(position, 26, 10) }, { top: 10, right: 10, bottom: 10, left: 10, [position]: 36 }, position)
 }
