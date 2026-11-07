@@ -14,7 +14,7 @@ Every gaming installer lives under _Install > Gaming_ in the Omarchy menu (`Supe
 | [RetroArch](#retroarch) | Emulation of the classic systems | All |
 | [Minecraft](#minecraft) | Minecraft | x86 only |
 | [Xbox Cloud Gaming](#xbox-cloud-gaming) | Cloud streaming from Microsoft | All |
-| [NVIDIA GeForce NOW](#nvidia-geforce-now) | Cloud streaming from NVIDIA | x86 only |
+| [NVIDIA GeForce NOW](#nvidia-geforce-now) | Cloud streaming from NVIDIA | All |
 | [Moonlight](#moonlight-game-streaming-from-a-pc) | Streaming from your own gaming PC | All |
 | [Xbox Controllers](#xbox-controllers) | A fix for wireless controllers that won't pair | All |
 
@@ -94,7 +94,7 @@ Where the service is available, Fortnite streams for free with a Microsoft accou
 
 ## NVIDIA GeForce NOW
 
-Install the cloud-gaming service [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) with _Install > Gaming > NVIDIA GeForce NOW_. Another great way to play titles that aren't available natively on Linux.
+Install the cloud-gaming service [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) with _Install > Gaming > NVIDIA GeForce NOW_. Another great way to play titles that aren't available natively on Linux. On ARM, where NVIDIA has no Linux client, it installs as a web app.
 
 ![The NVIDIA GeForce NOW game library](images/gaming-geforce-now.webp)
 
