@@ -6,17 +6,27 @@
 
 set -e
 
-echo "Installing GeForce NOW..."
-omarchy-pkg-add flatpak
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+if omarchy-hw-x86; then
+  echo "Installing GeForce NOW..."
+  omarchy-pkg-add flatpak
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
 
-# Download and run GeForce NOW
-installer="$work/GeForceNOWSetup.bin"
-curl -fsSL --retry 3 https://international.download.nvidia.com/GFNLinux/GeForceNOWSetup.bin -o "$installer"
-chmod +x "$installer"
-"$installer"
+  # Download and run GeForce NOW
+  installer="$work/GeForceNOWSetup.bin"
+  curl -fsSL --retry 3 https://international.download.nvidia.com/GFNLinux/GeForceNOWSetup.bin -o "$installer"
+  chmod +x "$installer"
+  "$installer"
 
-# Ensure a separate browser process not started by GFN is available.
-# If not, it seems like GFN has a tendency to hang on login.
-setsid omarchy-launch-browser
+  # Ensure a separate browser process not started by GFN is available.
+  # If not, it seems like GFN has a tendency to hang on login.
+  setsid omarchy-launch-browser
+else
+  # NVIDIA builds its Linux client for x86_64 only, so ARM gets the web client,
+  # which NVIDIA supports in Chromium.
+  echo "Installing GeForce NOW as a web app..."
+  omarchy-webapp-install "GeForce NOW" "https://play.geforcenow.com/" "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/nvidia.png"
+
+  echo "Opening GeForce NOW..."
+  setsid omarchy-launch-webapp "https://play.geforcenow.com/" >/dev/null 2>&1 &
+fi
