@@ -8,7 +8,7 @@ The top bar is part of the Omarchy shell, the single program that also draws the
 
 The top bar has three sections:
 
-- **Left:** the Omarchy logo (which opens the Omarchy menu) and the workspace indicators.
+- **Left:** the Omarchy logo (which opens the Omarchy menu), the workspace indicators, and the focused application name or window title.
 - **Center:** the status [indicators](#indicators), the clock, Elsewhen (a world clock), the weather, and an Omarchy update badge.
 - **Right:** the system tray (icons from running apps), the keyboard layout, agents, bluetooth, audio, network, display, and power.
 
@@ -182,7 +182,7 @@ All of it is stored in `~/.config/omarchy/shell.json`, under the `bar` key. Here
     "position": "top",
     "background": "none",
     "layout": {
-      "left": [{ "id": "omarchy.menu" }, { "id": "omarchy.workspaces" }],
+      "left": [{ "id": "omarchy.menu" }, { "id": "omarchy.workspaces" }, { "id": "omarchy.active-window" }],
       "centerBegin": [{ "id": "omarchy.indicators" }],
       "center": [{ "id": "omarchy.clock", "format": "HH:mm" }],
       "centerEnd": [{ "id": "omarchy.weather" }],
