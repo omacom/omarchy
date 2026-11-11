@@ -53,6 +53,7 @@ Item {
   // it: closeLaunchFeedback() normally takes it down, and its own duration
   // (the rest of launchTimeout) dismisses it if a show lands after that close.
   property bool launchOsdOpen: false
+  property bool launchOsdCloseQueued: false
   property string launchOsdMessage: ""
   property string launchName: ""
 
@@ -298,7 +299,8 @@ Item {
     launchDelay.stop()
     launchTimeout.stop()
     if (root.launchOsdOpen) {
-      if (root.shell) root.shell.hide("omarchy.osd")
+      if (launchOsdShow.running) root.launchOsdCloseQueued = true
+      else Quickshell.execDetached(["omarchy-shell", "osd", "close"])
       root.launchOsdOpen = false
     }
   }
@@ -431,7 +433,8 @@ Item {
       if (root.toplevelCount() > root.launchToplevelCount || ToplevelManager.activeToplevel !== root.launchActiveToplevel) return
       if (!root.shell) return
       root.launchOsdOpen = true
-      root.shell.summon("omarchy.osd", JSON.stringify({ icon: "󱓞", message: root.launchOsdMessage, duration: launchTimeout.interval - launchDelay.interval }))
+      launchOsdShow.command = ["omarchy-shell", "osd", "show", JSON.stringify({ icon: "󱓞", message: root.launchOsdMessage, duration: launchTimeout.interval - launchDelay.interval })]
+      launchOsdShow.running = true
     }
   }
 
@@ -439,6 +442,17 @@ Item {
     id: launchTimeout
     interval: 15000
     onTriggered: root.closeLaunchFeedback(root.launchSerial)
+  }
+
+  // Show and close are separate omarchy-shell calls. Close waits for show to
+  // finish, so a close cannot reach the OSD first and leave it open forever.
+  Process {
+    id: launchOsdShow
+    onExited: {
+      if (!root.launchOsdCloseQueued) return
+      root.launchOsdCloseQueued = false
+      Quickshell.execDetached(["omarchy-shell", "osd", "close"])
+    }
   }
 
   Connections {
