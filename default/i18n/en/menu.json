@@ -1400,6 +1400,9 @@
   "update.omarchy": {
     "label": "Omarchy"
   },
+  "update.whats-new": {
+    "label": "What's New"
+  },
   "update.changelog": {
     "label": "Changelog"
   },
