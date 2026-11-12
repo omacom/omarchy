@@ -50,8 +50,9 @@ Item {
   property int launchToplevelCount: 0
   property var launchActiveToplevel: null
   // True while the launch OSD is on screen. It outlives the launch that opened
-  // it: closeLaunchFeedback() normally takes it down, and its own duration
-  // (the rest of launchTimeout) dismisses it if a show lands after that close.
+  // it. closeLaunchFeedback() waits if the show call is still in flight, and
+  // the toast's own duration is the rest of the launch timeout, so a show
+  // that lands after that close still expires instead of sticking.
   property bool launchOsdOpen: false
   property bool launchOsdShowPending: false
   property bool launchOsdCloseQueued: false
