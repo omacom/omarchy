@@ -6,6 +6,10 @@ When a new release is out, a circle arrow icon appears to the right of your cloc
 
 ![The update icon next to the clock in the top bar](images/update-available.webp)
 
+### What's new
+
+After an update into a new release, that icon turns into a sparkle. Click it for a short tour of what changed: one page per new feature, with its hotkey and a button to try it, ending on a link to the full release post. Arrow keys move through it, Enter tries the feature, and Esc closes the tour. Once you've closed it or reached the end, the sparkle goes away, and the tour stays under _Update > What's New_ in the Omarchy menu (or `omarchy update whats new` in the terminal).
+
 ### Changelog
 
 _Update > Changelog_ opens the release notes for every Omarchy version, fetched from the [Omarchy releases](https://github.com/omacom/omarchy/releases) page when you open it.
