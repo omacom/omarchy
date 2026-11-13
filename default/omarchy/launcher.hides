@@ -3,6 +3,7 @@ bssh
 btop
 bvnc
 cmake-gui
+com.nousresearch.hermes:hermes-desktop
 cups
 dropbox
 electron34

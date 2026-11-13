@@ -76,7 +76,9 @@ Item {
 
   function isHiddenEntry(entry) {
     var id = String((entry && entry.id) || "")
-    return root.configuredHiddenEntryIds[id] === true || root.desktopHiddenEntryIds[id] === true
+    var values = DesktopEntries.applications.values || []
+    return root.desktopHiddenEntryIds[id] === true ||
+      AppSearch.isConfiguredHidden(entry, root.configuredHiddenEntryIds, values, root.desktopHiddenEntryIds)
   }
 
   function sortedEntries(query) {
@@ -184,13 +186,7 @@ Item {
   }
 
   function loadConfiguredHides(rawText) {
-    var next = ({})
-    var lines = String(rawText || "").split(/\n/)
-    for (var i = 0; i < lines.length; i++) {
-      var id = root.normalizeDesktopId(lines[i])
-      if (id.length > 0) next[id] = true
-    }
-    root.configuredHiddenEntryIds = next
+    root.configuredHiddenEntryIds = AppSearch.parseConfiguredHides(rawText)
     root.appsChanged()
   }
 

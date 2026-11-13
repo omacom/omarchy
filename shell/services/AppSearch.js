@@ -1,3 +1,45 @@
+function normalizeDesktopId(raw) {
+  var value = String(raw || "").trim()
+  if (!value) return ""
+  if (value.indexOf("/") >= 0) value = value.slice(value.lastIndexOf("/") + 1)
+  return value.replace(/\.desktop$/i, "")
+}
+
+function parseConfiguredHides(rawText) {
+  var rules = {}
+  var lines = String(rawText || "").split(/\n/)
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i].trim()
+    if (!line || line.charAt(0) === "#") continue
+    var sep = line.indexOf(":")
+    if (sep >= 0) {
+      var id = normalizeDesktopId(line.slice(0, sep))
+      var replacement = normalizeDesktopId(line.slice(sep + 1))
+      if (id.length > 0 && replacement.length > 0) rules[id] = replacement
+    } else {
+      var plainId = normalizeDesktopId(line)
+      if (plainId.length > 0) rules[plainId] = true
+    }
+  }
+  return rules
+}
+
+function isConfiguredHidden(entry, hideRules, values, desktopHiddenMap) {
+  var id = normalizeDesktopId(entry && entry.id)
+  if (!id || !hideRules) return false
+  var rule = hideRules[id]
+  if (rule === true) return true
+  if (typeof rule !== "string" || !rule) return false
+  var list = values || []
+  for (var i = 0; i < list.length; i++) {
+    var other = list[i]
+    if (!other || other.noDisplay) continue
+    var otherId = normalizeDesktopId(other.id)
+    if (otherId === rule && !(desktopHiddenMap && desktopHiddenMap[otherId] === true)) return true
+  }
+  return false
+}
+
 function entryName(entry) {
   return String((entry && entry.name) || (entry && entry.id) || "")
 }
@@ -123,6 +165,9 @@ function sortedEntries(values, query, hiddenCallback) {
 
 if (typeof module !== "undefined") {
   module.exports = {
+    normalizeDesktopId: normalizeDesktopId,
+    parseConfiguredHides: parseConfiguredHides,
+    isConfiguredHidden: isConfiguredHidden,
     entryName: entryName,
     entrySubtext: entrySubtext,
     entrySortKey: entrySortKey,
