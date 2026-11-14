@@ -71,6 +71,11 @@
         {
           "id": "omarchy.power"
         }
+      ],
+      "tray": [
+        {
+          "id": "omarchy.printer"
+        }
       ]
     }
   },

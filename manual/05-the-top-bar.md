@@ -74,6 +74,12 @@ The **Dropbox** panel handles login, shows how much storage you've used, and lis
 
 Removing either service takes its widget back off the bar.
 
+### Printer
+
+The **Printer** widget lives in the tray's drawer, behind the chevron, and shows there only while a printer is set up; without one there's nothing to see and nothing running. Its icon turns red when a printer needs you (a paper jam, an open cover, jobs waiting for a printer that's switched off) and carries the number of jobs while anything prints or waits. Drag it out of the drawer if you'd rather have it on the bar all the time.
+
+The panel shows a printer's supply levels as horizontal bars (click a bar to search the web for a replacement), and its queue once there are jobs, where you can cancel your own. With several printers, press the printer's name at the top to switch between them; the panel opens on the one you picked last time unless another has a problem or is busy. Below the details sit buttons to print a test page, make the printer your default, and resume it if CUPS paused it after a failed job.
+
 ## Indicators
 
 The little cluster in the center is the indicators widget. These are status glyphs for modes you've turned on: do not disturb, night light, a queued [reminder](09-reminders.md), an active screen recording, and stay awake, plus red warnings while passwordless sudo or [passwordless login](48-security.md#passwordless-login) is on. They light up when the mode is active and otherwise stay out of the way — hover just beside them, where the inactive ones would sit, to peek at those. Clicking an indicator toggles that mode. One more is status only: a remote session lights up red while someone is connected to this machine through gliff.
