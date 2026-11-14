@@ -92,6 +92,12 @@ The **Dropbox** panel handles login, shows how much storage you've used, and lis
 
 Removing either service takes its widget back off the top bar.
 
+### Printer
+
+The **Printer** widget lives in the tray's drawer, behind the chevron, and shows there only while a printer is set up; without one there's nothing to see and nothing running. Its icon turns red when a printer needs you (a paper jam, an open cover, jobs waiting for a printer that's switched off) and carries the number of jobs while anything prints or waits. Drag it out of the drawer if you'd rather have it on the top bar all the time.
+
+The panel shows a printer's supply levels as horizontal bars (click a bar to search the web for a replacement), and its queue once there are jobs, where you can cancel your own. With several printers, press the printer's name at the top to switch between them; the panel opens on the one you picked last time unless another has a problem or is busy. Below the details sit buttons to print a test page, make the printer your default, and resume it if CUPS paused it after a failed job.
+
 ## Sound and Bluetooth
 
 Two panels cover everything about what you hear and what hears you: Audio on `Super + Ctrl + A` and Bluetooth on `Super + Ctrl + B`. Both also open from their icons in the top bar.
