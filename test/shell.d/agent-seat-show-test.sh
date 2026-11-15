@@ -110,7 +110,8 @@ fi
 ((SECONDS - started < 20)) || fail "show gives up on a broker that does not answer within seconds" "took $((SECONDS - started))s"
 [[ $(<"$test_tmp/show.err") == *"did not answer within 10 seconds"*"omarchy agent seat stop"* ]] ||
   fail "show says the broker did not answer and how to end it" "$(<"$test_tmp/show.err")"
-[[ $(<"$OMARCHY_TEST_LOG.notice") == *"did not answer"* ]] ||
+broker_hung=$(jq -r '."agentSeat.brokerHung"' "$ROOT/default/i18n/en/cli.json")
+[[ $(<"$OMARCHY_TEST_LOG.notice") == *"${broker_hung//%1/10}"* ]] ||
   fail "show tells the user through a notification when the broker does not answer"
 [[ ! -e $OMARCHY_TEST_LOG.run && ! -e $OMARCHY_TEST_LOG.hyprctl ]] ||
   fail "show opens and focuses nothing while the broker does not answer"
