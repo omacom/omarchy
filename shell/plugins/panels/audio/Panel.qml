@@ -469,10 +469,7 @@ Panel {
     var v = volume === undefined ? outputVolume : volume
     var port = PulseAudio.portFor(volumeSink)
     if (v > 0 && Model.isHeadphones(volumeSink, port)) return Model.headphonesGlyph(port)
-    if (v >= 0.67) return ""
-    if (v >= 0.34) return ""
-    if (v > 0) return ""
-    return ""
+    return Model.speakerVolumeGlyph(v)
   }
 
   function inputIcon() {
