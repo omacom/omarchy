@@ -38,7 +38,7 @@ if [[ $TARGET == "next" || $TARGET == "back" ]]; then
   # last going back.
   INDEX=-1
   for i in "${!ENABLED[@]}"; do
-    [[ ${ENABLED[i]} == "$CURRENT_MODE" ]] && INDEX=$i
+    [[ ${ENABLED[i]} == $CURRENT_MODE ]] && INDEX=$i
   done
 
   if [[ $TARGET == "back" ]]; then
