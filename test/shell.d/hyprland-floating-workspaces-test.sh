@@ -770,6 +770,7 @@ pass "titlebars follow the theme when XDG_STATE_HOME points elsewhere"
 OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "a floating window dropped under the top bar keeps its titlebar in reach"
 local handlers, binds, timers, dispatched = {}, {}, {}, {}
 local active, cursor = nil, { x = 0, y = 0 }
+local opened = {}
 
 -- Two screens stacked: the top bar reserves 26 at the top of each.
 local upper = { x = 0, y = 0, width = 1920, height = 1080, scale = 1, transform = 0, reserved = { top = 26 } }
@@ -781,6 +782,7 @@ hl = {
   bind = function(keys, callback) table.insert(binds, callback) end,
   timer = function(callback) table.insert(timers, callback) end,
   get_active_window = function() return active end,
+  get_window = function(query) return opened[(query:gsub("^address:", ""))] end,
   get_cursor_pos = function() return cursor end,
   get_monitors = function() return { upper, lower } end,
   get_config = function(key) return config[key] end,
@@ -788,9 +790,11 @@ hl = {
   dispatch = function(dispatcher)
     table.insert(dispatched, dispatcher)
     if dispatcher.kind == "move" then dispatcher.window.at = { x = dispatcher.x, y = dispatcher.y } end
+    if dispatcher.kind == "resize" then dispatcher.window.size = { x = dispatcher.x, y = dispatcher.y } end
   end,
   dsp = { window = {
     move = function(args) args.kind = "move"; return args end,
+    resize = function(args) args.kind = "resize"; return args end,
     fullscreen = function(args) args.kind = "fullscreen"; return args end,
   } },
 }
@@ -879,6 +883,48 @@ handlers["window.active"](); for _, run in ipairs(timers) do run() end; timers =
 assert(#dispatched == 0, "a resize from the top edge is not taken for a drop")
 
 assert(#drop(window(300), 40, { x = 50, y = 900 }) == 0, "a window moved while the pointer is elsewhere is not taken for a drop")
+
+-- A window opening taller than the screen, centered with its titlebar above
+-- the top bar, comes down below it and loses the height it would run past the
+-- bottom; one that grows a moment later is brought back in reach too.
+local function open(w)
+  opened[w.address] = w
+  dispatched = {}
+  handlers["window.open"](w)
+end
+local function run_timers()
+  local queued = timers
+  timers = {}
+  for _, run in ipairs(queued) do run() end
+end
+local tall = window(-20, { address = "0xtall" })
+tall.size = { x = 1600, y = 1120 }
+open(tall)
+run_timers()
+assert(tall.at.y == 26 + 30 + 2, "a window opening with its titlebar out of reach comes down below the top bar")
+assert(tall.size.y == 1080 - 2 - (26 + 30 + 2), "and loses the height that would run past the bottom of the screen")
+assert(tall.size.x == 1600, "keeping its width")
+
+local late = window(300, { address = "0xlate" })
+open(late)
+run_timers()
+assert(late.at.y == 300, "a window opening in reach is left where it is")
+late.at = { x = 400, y = 10 }; late.size = { x = 900, y = 1000 }
+run_timers()
+assert(late.at.y == 26 + 30 + 2, "one that moves itself out of reach a moment after it opens is brought back")
+for _ = 1, 30 do run_timers() end
+assert(#timers == 0, "and is left alone after a few seconds")
+
+local tiled = window(-20, { address = "0xtiled", tags = {} })
+open(tiled)
+run_timers()
+assert(tiled.at.y == -20, "a window opening on a tiled workspace is left to the layout")
+
+bounds.keep_title_bar = false
+local off = window(-20, { address = "0xoff" })
+open(off)
+run_timers()
+assert(off.at.y == -20, "nothing moves with the toggle off")
 
 LUA
 pass "a floating window dropped under the top bar keeps its titlebar in reach"

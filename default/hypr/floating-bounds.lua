@@ -11,7 +11,8 @@
 -- window active again as they start and as they end. So the focused window is
 -- checked then, and on each left click: one that moved since the last check,
 -- at the same size and with the pointer still on it, was just dropped there.
--- Keyboard moves, resizes and windows that place themselves do not count.
+-- Keyboard moves and resizes do not count. A newly opened window is checked
+-- on its own, as it settles.
 
 local M = { keep_title_bar = false }
 
@@ -155,6 +156,62 @@ local function check_soon()
 end
 
 hl.on("window.active", check_soon)
+
+-- A window opening on a floating workspace is placed by the app or centered by
+-- Hyprland, and one taller than the screen then opens with its titlebar under
+-- the top bar or above the screen. It is brought into reach the same way, and
+-- one that would then run past the bottom of the screen loses that much
+-- height. Apps such as Steam settle on their size a moment after they open,
+-- so a new window is read again for a few seconds.
+local OPEN_EVERY = 250
+local OPEN_TICKS = 20
+
+local function fit_opened(window)
+  local y = keep_title_bar_visible(window)
+  local monitor = window.monitor
+  if not monitor or not monitor.scale or monitor.scale <= 0 then
+    return y
+  end
+
+  local _, my, _, height = logical_box(monitor)
+  local border = hl.get_config("general.border_size") or 0
+  local room = math.floor(my + height - ((monitor.reserved or {}).bottom or 0) - border - (y or window.at.y))
+  if window.size.y > room and room > 0 then
+    hl.dispatch(hl.dsp.window.resize({ x = math.floor(window.size.x), y = room, relative = false, window = window }))
+  end
+
+  return y
+end
+
+local function watch_opened(address, ticks)
+  local window = hl.get_window("address:" .. address)
+  if not (M.keep_title_bar and managed(window)) then
+    return
+  end
+
+  local y = fit_opened(window)
+  -- So the next check does not take the correction for a drop.
+  if y and last and last.address == address then
+    last.y = y
+  end
+
+  if ticks > 1 then
+    hl.timer(function()
+      watch_opened(address, ticks - 1)
+    end, { timeout = OPEN_EVERY, type = "oneshot" })
+  end
+end
+
+hl.on("window.open", function(window)
+  if not (M.keep_title_bar and window and window.address) then
+    return
+  end
+
+  -- Read once the workspace mode has tagged and placed it.
+  hl.timer(function()
+    watch_opened(window.address, OPEN_TICKS)
+  end, { timeout = 1, type = "oneshot" })
+end)
 
 -- Transparent and non-consuming, so the click still reaches the window.
 local passthrough = { transparent = true, non_consuming = true, ignore_mods = true }
