@@ -9,10 +9,17 @@ omarchy-toggle crash-capture-off
 
 # The unit checks the same flag with ConditionPathExists, so stopping and
 # starting only settles this session; the next login reads the flag itself.
+# The background diagnosis service consumes the same crash stream, and its
+# unit checks the same flag with ConditionPathExists; but conditions are only
+# re-read when a unit starts, so stopping both here is what makes the switch
+# take effect before the next login. The service is optional - installed
+# user-level by omarchy-crash-diagnose-service - so a missing unit is fine.
 if omarchy-toggle-enabled crash-capture-off; then
   systemctl --user stop omarchy-crash-watch.service
+  systemctl --user stop omarchy-crash-diagnose.service 2>/dev/null || true
   omarchy-notification-send -g "$CRASH_GLYPH" "Crash capture disabled"
 else
   systemctl --user start omarchy-crash-watch.service
+  systemctl --user start omarchy-crash-diagnose.service 2>/dev/null || true
   omarchy-notification-send -g "$CRASH_GLYPH" "Crash capture enabled"
 fi

@@ -1,0 +1,150 @@
+#!/bin/bash
+
+# omarchy:summary=Install, remove or inspect the user-level background crash diagnosis service
+# omarchy:args=install|remove|status
+# omarchy:hidden=true
+
+# Everything about the background crash diagnosis workflow is user-level and
+# reversible: this script only ever touches ~/.config/systemd/user/ and
+# ~/.local/bin, never /usr. `remove` deactivates the service and its symlinks
+# but keeps the incident state, so nothing is lost by removing the service
+# and nothing survives it that the user did not ask to keep.
+
+set -euo pipefail
+
+readonly name=omarchy-crash-diagnose
+readonly review_name=omarchy-crash-review
+readonly service_name=omarchy-crash-diagnose-service
+readonly unit=$name.service
+readonly self_path=$(readlink -f -- "$0")
+readonly self_dir=${self_path%/*}
+readonly unit_dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+readonly bin_dir=$HOME/.local/bin
+readonly daemon=$self_dir/$name
+readonly review=$self_dir/$review_name
+readonly service_cmd=$self_dir/$service_name
+readonly state_dir=${OMARCHY_CRASH_DIAGNOSE_STATE:-$HOME/.local/state/omarchy/crash-diagnose}
+
+usage() {
+  cat <<'EOF'
+Usage: omarchy-crash-diagnose-service install|remove|status
+
+  install  Symlink the three scripts into ~/.local/bin, write
+           ~/.config/systemd/user/omarchy-crash-diagnose.service, and
+           enable + start it for the current user. Stops and masks
+           omarchy-crash-watch so this service is the single crash
+           notifier and no obsolete click-to-diagnose toast appears.
+  remove   Disable + stop the service, delete the unit and the symlinks,
+           and unmask omarchy-crash-watch so it announces crashes again.
+           Incident state under ~/.local/state/omarchy/crash-diagnose/
+           is kept; delete that directory yourself to erase it.
+  status   Show unit state, the ExecStart target, script hashes, the
+           notification owner and the incident count.
+EOF
+}
+
+install_service() {
+  [[ -x $daemon ]] || { echo "missing $daemon" >&2; exit 1; }
+  [[ -x $review ]] || { echo "missing $review" >&2; exit 1; }
+
+  mkdir -p "$unit_dir" "$bin_dir"
+  ln -sfn "$daemon" "$bin_dir/$name"
+  ln -sfn "$review" "$bin_dir/$review_name"
+  ln -sfn "$service_cmd" "$bin_dir/$service_name"
+
+  cat >"$unit_dir/$unit" <<EOF
+[Unit]
+Description=Diagnose process crashes in the background (OpenCode, read-only)
+After=graphical-session.target
+PartOf=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+# Same master switch as the notification watcher: turning crash capture off
+# turns background diagnosis off too.
+ConditionPathExists=!%h/.local/state/omarchy/toggles/crash-capture-off
+
+[Service]
+Type=simple
+ExecStart=$daemon
+Restart=always
+RestartSec=5
+# Model, dedupe window and sandbox timeout are configurable inside
+# bin/omarchy-crash-diagnose; override the unit environment with:
+#   systemctl --user edit $unit
+
+[Install]
+WantedBy=graphical-session.target
+EOF
+
+  systemctl --user daemon-reload
+  systemctl --user enable --now "$unit"
+
+  # Targeted, reversible cutover: while this service is the crash notifier,
+  # the interactive watcher must not offer a click-to-diagnose prompt for
+  # crashes already handled automatically - two producers would double-notify
+  # every crash. Both steps are user-level (the mask is a symlink to
+  # /dev/null in ~/.config/systemd/user); `remove` lifts them again.
+  systemctl --user stop omarchy-crash-watch.service 2>/dev/null || true
+  systemctl --user mask omarchy-crash-watch.service >/dev/null 2>&1 || true
+
+  printf 'Installed and started %s\n' "$unit"
+  printf '  ExecStart: %s\n' "$daemon"
+  printf '  Logs:      journalctl --user -u %s -f\n' "$unit"
+  printf '  Incidents: %s\n' "$state_dir/incidents"
+  printf '  Notifier:  crash diagnosis owns crash notifications; omarchy-crash-watch is stopped and masked\n'
+  printf '  Remove:    %s remove\n' "$service_cmd"
+}
+
+remove_service() {
+  systemctl --user disable --now "$unit" 2>/dev/null || true
+  rm -f -- "$unit_dir/$unit"
+  systemctl --user daemon-reload
+  local bin target
+  for bin in "$name" "$review_name" "$service_name"; do
+    target=$(readlink -f -- "$bin_dir/$bin" 2>/dev/null || true)
+    if [[ -n $target && $target == "$self_dir/$bin" ]]; then
+      rm -f -- "$bin_dir/$bin"
+    fi
+  done
+  printf 'Removed %s and the ~/.local/bin symlinks.\n' "$unit"
+  printf 'Incident state kept at %s (rm -rf to erase).\n' "$state_dir"
+  # Lift the cutover so the interactive watcher announces crashes again.
+  systemctl --user unmask omarchy-crash-watch.service >/dev/null 2>&1 || true
+  systemctl --user start omarchy-crash-watch.service 2>/dev/null || true
+  printf 'omarchy-crash-watch unmasked; it announces crashes again.\n'
+}
+
+status_service() {
+  printf 'Unit file: %s\n' "$unit_dir/$unit"
+  if [[ -f $unit_dir/$unit ]]; then
+    printf 'Enabled:   %s\n' "$(systemctl --user is-enabled "$unit" 2>/dev/null || echo no)"
+    printf 'Active:    %s\n' "$(systemctl --user is-active "$unit" 2>/dev/null || echo no)"
+    printf 'ExecStart: %s\n' "$(systemctl --user show -p ExecStart --value "$unit" 2>/dev/null || echo unknown)"
+  else
+    echo 'Unit file: not installed'
+  fi
+  printf 'Scripts:\n'
+  sha256sum "$daemon" "$review" 2>/dev/null | sed 's/^/  /' || true
+  printf 'Symlinks:\n'
+  for bin in "$name" "$review_name" "$service_name"; do
+    printf '  %s -> %s\n' "$bin_dir/$bin" "$(readlink -f -- "$bin_dir/$bin" 2>/dev/null || echo 'missing')"
+  done
+  printf 'Notifier:  %s\n' "$(systemctl --user is-active "$unit" 2>/dev/null | grep -qx active \
+    && echo 'this service owns crash notifications; omarchy-crash-watch is masked and silent' \
+    || echo 'inactive; omarchy-crash-watch announces crashes')"
+  printf 'Watcher:   omarchy-crash-watch active=%s enabled=%s (install masks it; remove restores)\n' \
+    "$(systemctl --user is-active omarchy-crash-watch.service 2>/dev/null || true)" \
+    "$(systemctl --user is-enabled omarchy-crash-watch.service 2>/dev/null || true)"
+  if [[ -d $state_dir/incidents ]]; then
+    printf 'Incidents: %s file(s) in %s\n' "$(find "$state_dir/incidents" -name '*.json' | wc -l)" "$state_dir/incidents"
+  else
+    printf 'Incidents: none recorded yet (%s)\n' "$state_dir/incidents"
+  fi
+}
+
+case ${1:-status} in
+  install) install_service ;;
+  remove) remove_service ;;
+  status) status_service ;;
+  --help | -h) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

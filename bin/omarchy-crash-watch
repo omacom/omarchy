@@ -99,6 +99,15 @@ journalctl -f -n 0 -o json "MESSAGE_ID=$COREDUMP_MESSAGE_ID" 2>/dev/null |
     # lift one without reading, rewriting and re-parsing the rest.
     omarchy-toggle-enabled "crash-ignore/$name" && continue
 
+    # When the background diagnosis service (omarchy-crash-diagnose.service)
+    # is active it is the single crash notifier: it announces the finished
+    # diagnosis - ready or failed - whose click opens omarchy-crash-review.
+    # Announcing here too would double-notify every crash, and its
+    # click-to-diagnose prompt is obsolete once intake is automatic. Defer
+    # while the service runs, and resume this interactive toast if it is
+    # stopped or removed with omarchy-crash-diagnose-service.
+    systemctl --user is-active --quiet omarchy-crash-diagnose.service && continue
+
     now=$EPOCHSECONDS
     (((now - ${last_notified[$name]:-0}) < dedupe_seconds)) && continue
 

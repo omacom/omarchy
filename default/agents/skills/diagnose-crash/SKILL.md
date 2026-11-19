@@ -85,6 +85,18 @@ signal handler, a main loop, or a worker thread.
 Be straight about the limits of the evidence. If the cause is genuinely
 ambiguous, say so rather than assembling confidence out of guesswork.
 
+Four evidence limits, all mandatory, because ignoring them produces confident but wrong reports:
+
+1. **Frames prove the code path, not the culprit.** Unresolved library+offset frames do not reveal the faulting pointer or the faulty component. Naming an invalid object ("an invalid `wl_display`/`wl_surface`") or declaring some component's defect as established fact is overclaiming until symbolization or upstream reports support it — label it as an inference.
+2. **`ngl` is still GPU.** `GSK_RENDERER=ngl` selects the OpenGL/GPU renderer; only `cairo` is software rendering. Never count `ngl` as "GPU acceleration lost", and note that Wayland defaults to Vulkan on GTK 4.16+.
+3. **One clean run is not proof.** A crash that does not reappear in a single trial only shifts confidence in the suspected cause; say that, and suggest observing over more trials, instead of declaring the cause found.
+4. **Withheld is not missing.** When the sandbox withholds an artifact by design (raw cores are masked), describe it as withheld, not as the artifact being missing. The host normally still has the core; say where it is if you know.
+
+Say whether external sources were consulted. The background diagnosis sandbox
+has no web access, so its reports must state plainly that no wiki, issue tracker
+or forum was consulted and that the assessment rests on local evidence only. An
+interactive diagnosis may look sources up; name the ones it used.
+
 **Leave the system as you found it.** Diagnosis reads; it does not fix, tidy, or
 reconfigure. The one thing to clean up is your own: delete the core you extracted
 above, which is a copy of the crashed process's memory. The single change a

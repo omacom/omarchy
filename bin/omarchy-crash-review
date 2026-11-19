@@ -1,0 +1,291 @@
+#!/bin/bash
+
+# omarchy:summary=Review, approve, reject or retry background crash diagnoses
+# omarchy:args=[list|show <id>|approve <id>|reject <id>|retry <id>] [--note <text>] [--mute]
+# omarchy:examples=omarchy-crash-review list
+# omarchy:hidden=true
+
+# The human half of omarchy-crash-diagnose: reads the incidents that the
+# background workflow filed and records an explicit approve or reject on the
+# proposed fix. Approval is consent, not action — nothing here edits files,
+# restarts programs or reports anywhere; a fix still goes through a normal
+# agent session afterwards. The notification click opens
+# `omarchy-crash-review show <fingerprint>` in a terminal.
+
+set -uo pipefail
+shopt -s nullglob
+
+readonly state_dir=${OMARCHY_CRASH_DIAGNOSE_STATE:-$HOME/.local/state/omarchy/crash-diagnose}
+readonly incidents_dir=$state_dir/incidents
+readonly self_path=$(readlink -f -- "$0")
+readonly self_dir=${self_path%/*}
+
+usage() {
+  cat <<'EOF'
+Usage: omarchy-crash-review [list] [--json]
+       omarchy-crash-review show <id>
+       omarchy-crash-review approve <id> [--note <text>]
+       omarchy-crash-review reject <id> [--note <text>] [--mute]
+       omarchy-crash-review retry <id>
+
+<id> is an incident fingerprint (full or unique prefix) or a program name
+when only one incident exists for it. With no arguments, lists incidents.
+EOF
+}
+
+resolve_omarchy_tool() {
+  local name=$1 candidate
+  candidate=$(command -v "$name" 2>/dev/null) && { printf '%s' "$candidate"; return 0; }
+  for candidate in "/usr/share/omarchy/bin/$name" "$HOME/.local/bin/$name"; do
+    [[ -x $candidate ]] && { printf '%s' "$candidate"; return 0; }
+  done
+  return 1
+}
+
+# incident_update <fingerprint> <jq-filter> [jq args...]
+incident_update() {
+  local fp=$1 filter=$2 tmp file
+  shift 2
+  file=$incidents_dir/$fp.json
+  [[ -f $file ]] || return 1
+  tmp=$(mktemp -p "$incidents_dir" .incident.XXXXXX) || return 1
+  if jq "$@" "$filter" "$file" >"$tmp"; then
+    mv -T -- "$tmp" "$file"
+  else
+    rm -f -- "$tmp"
+    return 1
+  fi
+}
+
+list_incidents() {
+  local f rows=()
+  for f in "$incidents_dir"/*.json; do
+    rows+=("$(jq -r '[.last_seen // "-", .fingerprint, .program, .status, (.approval.state // "pending"), (.origin // "auto"), ((.seen_count // 1) | tostring)] | @tsv' "$f")")
+  done
+  if ((${#rows[@]} == 0)); then
+    echo "No crash incidents recorded yet."
+    return 0
+  fi
+  printf '%-12s %-20s %-24s %-10s %-17s %4s  %s\n' \
+    FINGERPRINT PROGRAM STATUS APPROVAL ORIGIN SEEN 'LAST SEEN'
+  printf '%s\n' "${rows[@]}" | sort -r |
+    while IFS=$'\t' read -r last fp program status approval origin seen; do
+      printf '%-12s %-20s %-24s %-10s %-17s %4s  %s\n' \
+        "$fp" "$program" "$status" "$approval" "$origin" "$seen" "$last"
+    done
+}
+
+list_json() {
+  local files=() f
+  for f in "$incidents_dir"/*.json; do
+    files+=("$f")
+  done
+  if ((${#files[@]} == 0)); then
+    echo '[]'
+  else
+    jq -s '.' "${files[@]}"
+  fi
+}
+
+# Exact fingerprint, then unique prefix, then exact program name.
+resolve_incident() {
+  local sel=${1-} f fp matches=() candidate
+  [[ -n $sel ]] || { echo "omarchy-crash-review: missing incident id" >&2; return 1; }
+  [[ -f $incidents_dir/$sel.json ]] && { printf '%s' "$sel"; return 0; }
+  for f in "$incidents_dir"/*.json; do
+    fp=${f##*/}
+    fp=${fp%.json}
+    [[ $fp == "$sel"* ]] && matches+=("$fp")
+  done
+  if ((${#matches[@]} == 0)); then
+    for f in "$incidents_dir"/*.json; do
+      [[ $(jq -r '.program' "$f") == "$sel" ]] && matches+=("${f##*/}")
+    done
+    for f in "${!matches[@]}"; do
+      matches[$f]=${matches[$f]%.json}
+    done
+  fi
+  case ${#matches[@]} in
+    0)
+      echo "omarchy-crash-review: no incident matches '$sel'" >&2
+      return 1
+      ;;
+    1)
+      printf '%s' "${matches[0]}"
+      return 0
+      ;;
+    *)
+      printf 'omarchy-crash-review: ambiguous, matches: %s\n' "${matches[*]}" >&2
+      return 1
+      ;;
+  esac
+}
+
+show_incident() {
+  local fp=$1 file=$incidents_dir/$fp.json
+  local evidence diagnosis
+  printf 'Incident %s\n' "$fp"
+  jq -r '
+    "Program:    \(.program)   Signal: \(.signal // "-")",
+    "Status:     \(.status)   Approval: \(.approval.state // "pending")",
+    "Executable: \(.exe // "-")",
+    "Seen:       \(.seen_count // 1) time(s); first \(.first_seen // "-"); last \(.last_seen // "-")",
+    "Attempts:   \(.attempts // 0)",
+    "Origin:     \(.origin // "auto")   Labels: \(((.labels // []) | join(", ")))"
+  ' "$file"
+
+  evidence=$(jq -r '.diagnosis_run.evidence // empty' "$file")
+  if [[ -n $evidence && -f $state_dir/$evidence ]]; then
+    printf '\n--- evidence (%s) ---\n' "$evidence"
+    jq -r '
+      "package: \(.package)   kernel: \(.kernel)   core: \(.core.file) \(.core.size)",
+      "crash:   \(.crash.program) [\(.crash.signal)] pid \(.crash.pid) at \(.crash.when)",
+      "cmdline: \(.command_line // "-")"
+    ' "$state_dir/$evidence"
+    jq -r '.systemd_coredump_info // ""' "$state_dir/$evidence" | sed 's/^/    /'
+  else
+    printf '\n(no evidence file on disk; last recorded crash: %s)\n' \
+      "$(jq -r '.last_crash | "pid \(.pid) at \(.when_us) -- \(.cmdline // "-")"' "$file")"
+  fi
+
+  printf '\n--- diagnosis ---\n'
+  diagnosis=$(jq -r '.diagnosis.file // empty' "$file")
+  if [[ -n $diagnosis && -f $state_dir/$diagnosis ]]; then
+    cat "$state_dir/$diagnosis"
+  else
+    jq -r 'if .failure then "failed: \(.failure.reason) at \(.failure.at)\nstderr: \(.failure.stderr // "")" else "(no diagnosis yet)" end' "$file"
+  fi
+
+  printf '\n--- approval ---\n'
+  jq -r '"state: \(.approval.state // "pending"); at: \(.approval.at // "-"); note: \(.approval.note // "-")"' "$file"
+  printf 'Consent only: approval never applies a fix; implementing one is a separate agent session.\n'
+
+  printf '\nNext:\n  omarchy-crash-review approve %s [--note "..."]\n  omarchy-crash-review reject %s [--note "..."] [--mute]\n  omarchy-crash-review retry %s\n' \
+    "$fp" "$fp" "$fp"
+}
+
+approve_incident() {
+  local fp=$1 file=$incidents_dir/$fp.json status program
+  status=$(jq -r '.status' "$file")
+  program=$(jq -r '.program' "$file")
+  if [[ $status != diagnosed ]]; then
+    echo "omarchy-crash-review: cannot approve $fp while status is '$status' (a completed diagnosis is needed)." >&2
+    return 3
+  fi
+  incident_update "$fp" '
+    .approval = { state: "approved", at: $iso, note: $note }
+    | .history = ((.history + [{ at: $iso, event: "approved" }]) | .[-50:])
+  ' --arg iso "$(date '+%Y-%m-%dT%H:%M:%S%z')" --arg note "$note" || {
+    echo "omarchy-crash-review: could not record approval for $fp" >&2
+    return 1
+  }
+  printf 'Approved %s (%s).\n' "$fp" "$program"
+  printf 'No fix, edit, restart or report was applied: approval only records consent.\n'
+  printf 'Next step: implement the fix in a normal agent session; this workflow never writes to the system.\n'
+}
+
+reject_incident() {
+  local fp=$1 file=$incidents_dir/$fp.json status program mute_cmd
+  status=$(jq -r '.status' "$file")
+  program=$(jq -r '.program' "$file")
+  case $status in
+    diagnosed | recurred-after-approval) ;;
+    *)
+      echo "omarchy-crash-review: nothing to reject for $fp (status '$status')." >&2
+      return 3
+      ;;
+  esac
+  incident_update "$fp" '
+    .approval = { state: "rejected", at: $iso, note: $note }
+    | .history = ((.history + [{ at: $iso, event: "rejected" }]) | .[-50:])
+  ' --arg iso "$(date '+%Y-%m-%dT%H:%M:%S%z')" --arg note "$note" || {
+    echo "omarchy-crash-review: could not record rejection for $fp" >&2
+    return 1
+  }
+  printf 'Rejected %s (%s). Nothing was changed and nothing will be; recurrences keep counting without new notifications.\n' \
+    "$fp" "$program"
+  if ((mute)); then
+    if mute_cmd=$(resolve_omarchy_tool omarchy-crash-mute); then
+      "$mute_cmd" "$program" on && printf 'Muted %s: undo with `omarchy crash mute %s off`.\n' "$program" "$program"
+    else
+      printf 'omarchy-crash-mute unavailable; mute manually if wanted.\n'
+    fi
+  else
+    printf 'Tip: silence this program with `omarchy crash mute %s`.\n' "$program"
+  fi
+}
+
+retry_incident() {
+  local fp=$1
+  nohup "$self_dir/omarchy-crash-diagnose" --once "$fp" >/dev/null 2>&1 &
+  printf 'Diagnosis re-run started in the background for %s; a notification arrives when it finishes.\n' "$fp"
+}
+
+main() {
+  command -v jq >/dev/null || { echo "omarchy-crash-review: jq is required" >&2; exit 2; }
+
+  local cmd=${1:-list} json=0 note="" mute=0 fp
+  shift || true
+  local -a args=()
+  while (($#)); do
+    case $1 in
+      --note)
+        note=${2-}
+        shift 2
+        ;;
+      --note=*)
+        note=${1#*=}
+        shift
+        ;;
+      --mute)
+        mute=1
+        shift
+        ;;
+      --json)
+        json=1
+        shift
+        ;;
+      --)
+        shift
+        while (($#)); do
+          args+=("$1")
+          shift
+        done
+        ;;
+      *)
+        args+=("$1")
+        shift
+        ;;
+    esac
+  done
+
+  case $cmd in
+    list)
+      if ((json)); then list_json; else list_incidents; fi
+      ;;
+    show | approve | reject | retry)
+      fp=$(resolve_incident "${args[0]:-}") || exit 3
+      case $cmd in
+        show)
+          if [[ -t 1 ]] && command -v less >/dev/null; then
+            show_incident "$fp" | less -R -F
+          else
+            show_incident "$fp"
+          fi
+          ;;
+        approve) approve_incident "$fp" ;;
+        reject) reject_incident "$fp" ;;
+        retry) retry_incident "$fp" ;;
+      esac
+      ;;
+    --help | -h)
+      usage
+      ;;
+    *)
+      usage >&2
+      exit 2
+      ;;
+  esac
+}
+
+main "$@"

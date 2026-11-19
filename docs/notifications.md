@@ -167,12 +167,17 @@ Everything goes through the same sender contract, so the pieces are small:
 
 - **Low battery** — `omarchy-battery-low` sends a critical toast and runs the
   `battery-low` hook.
-- **Crash capture** — `omarchy-crash-watch` follows the systemd-coredump
-  journal stream and announces each crashed program (deduped per minute) as a
-  critical toast whose click runs `omarchy-agent-crash` (via `--exec`, so a
-  hostile process name stays a discrete argument). It waits for the
-  server first: a shell crash takes the notification server down with it, and
-  that crash is the one most worth reporting.
+- **Crash capture** — `omarchy-crash-diagnose` (user service `omarchy-crash-diagnose.service`, installed by `omarchy-crash-diagnose-service install`) is the automatic background workflow: it follows the systemd-coredump journal stream, diagnoses new crashes in a read-only sandbox, records them under `~/.local/state/omarchy/crash-diagnose/`, and owns crash notifications.
+  It sends nothing when a brand-new crash first appears; the first visible signal is the finished state — a transient normal-urgency "Crash diagnosis ready: <program>" toast whose click runs `omarchy-crash-review show <fingerprint>`, or "Crash diagnosis failed: <program>".
+  A crash that recurs after an approval immediately produces the "Crash recurred after approval: <program>" regression toast instead.
+  `omarchy-crash-watch` keeps the legacy crash-time "Process crashed: <program>" critical toast (deduped per minute; click runs `omarchy-agent-crash` via `--exec`, so a hostile process name stays a discrete argument) and defers while the diagnose service is active; `install` also stops and masks the watch service so the runtime package copy cannot double-own a crash, and `omarchy-crash-diagnose-service remove` unmasks it and hands crash notifications back.
+  Both paths wait for the notification server first: a shell crash takes the notification server down with it, and that crash is the one most worth reporting.
+  Both honor the same ignore/mute list and the user-UID filter, and `omarchy-toggle-crash-capture` stops and starts both services; the diagnose daemon also re-checks the toggle for every crash event, so turning capture off silences both paths at runtime.
+  Diagnoses are advisory — `omarchy-crash-review approve` records consent only and never applies, executes, or verifies a fix, and the review surface says so; a recurrence after an approval produces the regression toast, which repeats that this workflow never applies fixes.
+  The diagnosis runs without network and must state that no external sources were consulted; matching upstream reports is a separate, clearly labeled research step appended to the diagnosis afterwards. The automatic Notion reporter is a separate post-diagnosis step, outside the sandbox.
+  Tests and one-off runs isolate themselves with `OMARCHY_CRASH_DIAGNOSE_STATE` (separate incident store) and `OMARCHY_CRASH_DIAGNOSE_QUIET=1` (never notify; reporting still follows `OMARCHY_CRASH_REPORT`).
+  Automatic Notion reporting is blocked and disabled by default (`OMARCHY_CRASH_REPORT=off`). The experimental reporter successfully posted one explicitly labeled TEST comment to task card 11 (`3fb4b6f58b3b81e4bd6bcd7969cb0fd5`), but its model permissions do not enforce that destination. Crash-derived text must not reach an agent with unrestricted Notion comment permissions.
+  Re-enabling reporting requires a deterministic transport that enforces the fixed task ID and bounded payload before any authenticated write. The existing client did not expose a verified suitable transport, and both OpenCode sessions reached the free model's rate limit during investigation. Do not enable `auto` or `force` before that boundary is implemented and independently verified. Automatic local incident records and read-only diagnosis remain active; existing Notion checkpoint updates are manual.
 - **Pending migrations** — `omarchy-migrate-notify` (from its user service
   after `graphical-session.target`) waits for the server, then sends a
   critical toast whose click opens a terminal running `omarchy-migrate`,

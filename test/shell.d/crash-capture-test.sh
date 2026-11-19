@@ -36,6 +36,8 @@ toggle_crash_capture
 [[ -f $flag ]] || fail "crash capture toggle disables the watcher"
 grep -Fqx -- "--user stop omarchy-crash-watch.service" "$SYSTEMCTL_LOG" ||
   fail "crash capture toggle stops the running watcher, so disabling takes effect before the next login"
+grep -Fqx -- "--user stop omarchy-crash-diagnose.service" "$SYSTEMCTL_LOG" ||
+  fail "crash capture toggle leaves the background diagnosis service running, so disabling crash capture does not stop the automatic handling"
 pass "crash capture toggle disables the watcher"
 
 : >"$SYSTEMCTL_LOG"
@@ -43,6 +45,8 @@ toggle_crash_capture
 [[ ! -f $flag ]] || fail "crash capture toggle re-enables the watcher"
 grep -Fqx -- "--user start omarchy-crash-watch.service" "$SYSTEMCTL_LOG" ||
   fail "crash capture toggle starts the watcher, so enabling takes effect before the next login"
+grep -Fqx -- "--user start omarchy-crash-diagnose.service" "$SYSTEMCTL_LOG" ||
+  fail "crash capture toggle does not restart the background diagnosis service, so enabling takes effect only after the next login"
 pass "crash capture toggle re-enables the watcher"
 
 service="$ROOT/default/systemd/user/omarchy-crash-watch.service"
@@ -63,6 +67,7 @@ watch_bin="$TMPDIR/watch-bin"
 watch_home="$TMPDIR/watch-home"
 NOTIFY_LOG="$TMPDIR/notify-log"
 JOURNAL_ENTRIES="$TMPDIR/journal-entries"
+SYSTEMCTL_STATE_FILE="$TMPDIR/diagnose-active"
 
 mkdir -p "$watch_bin" "$watch_home"
 
@@ -86,8 +91,21 @@ cat >"$watch_bin/omarchy-notification-send" <<'SH'
 printf '%s\n' "$*" >>"$NOTIFY_LOG"
 SH
 
+cat >"$watch_bin/systemctl" <<'SH'
+#!/bin/bash
+# The watcher defers crash toasts to omarchy-crash-diagnose.service while it
+# is active; the test drives that state through a sentinel file instead of
+# consulting the machine's real user manager.
+if [[ -f ${SYSTEMCTL_STATE_FILE:-} ]]; then
+  exit 0
+else
+  exit 3
+fi
+SH
+
 chmod +x "$watch_bin/journalctl" "$watch_bin/omarchy-default-agent" \
-  "$watch_bin/omarchy-notification-wait" "$watch_bin/omarchy-notification-send"
+  "$watch_bin/omarchy-notification-wait" "$watch_bin/omarchy-notification-send" \
+  "$watch_bin/systemctl"
 
 reset_entries() {
   : >"$JOURNAL_ENTRIES"
@@ -115,6 +133,7 @@ run_watch() {
   PATH="$watch_bin:$ROOT/bin:$PATH" \
   JOURNAL_ENTRIES="$JOURNAL_ENTRIES" \
   NOTIFY_LOG="$NOTIFY_LOG" \
+  SYSTEMCTL_STATE_FILE="$SYSTEMCTL_STATE_FILE" \
   HOME="$watch_home" \
     "$ROOT/bin/omarchy-crash-watch" || status=$?
 
@@ -140,6 +159,26 @@ run_watch
 announced hyprland ||
   fail "a crash nobody muted still announces itself"
 pass "a crash nobody muted still announces itself"
+
+# While the background diagnosis service is active it is the single crash
+# notifier: it toasts the finished diagnosis (ready or failed). The watcher
+# must defer rather than double-notify with a click-to-start prompt that is
+# obsolete once intake is automatic; when the service stops or is removed the
+# interactive toast comes back, which is asserted right after.
+reset_entries
+crash_entry hyprland /usr/bin/hyprland
+touch "$SYSTEMCTL_STATE_FILE"
+run_watch
+! announced hyprland ||
+  fail "the watcher announces a crash the background diagnosis service is already handling, so every crash double-notifies"
+pass "the watcher defers to the background diagnosis service while it is active"
+rm -f "$SYSTEMCTL_STATE_FILE"
+reset_entries
+crash_entry hyprland /usr/bin/hyprland
+run_watch
+announced hyprland ||
+  fail "the interactive toast does not come back when the diagnosis service is not running"
+pass "the interactive toast returns when the background service is not running"
 
 mute hyprland on
 run_watch
