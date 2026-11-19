@@ -139,7 +139,8 @@ for policy in '    Options: !authenticate' '    Options: authenticate'; do
   expected=1
   [[ $policy != *'!authenticate'* ]] || expected=0
   TEST_POLICY="$policy" assert_status "$expected" run_public --active
-  [[ $(wc -l <"$test_tmp/commands") == 1 ]]
+  # A filtered listing without the tags is followed by the full one (sudo-rs).
+  ! grep -qv '^sudo -n -l -l' "$test_tmp/commands" || fail "menu probe ran more than a policy listing"
   grep -q '^sudo -n -l -l -- .* __status ' "$test_tmp/commands"
 done
 pass "menu probe reads policy tags without executing a privileged action"
