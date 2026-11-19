@@ -144,6 +144,15 @@ for policy in '    Options: !authenticate' '    Options: authenticate'; do
 done
 pass "menu probe reads policy tags without executing a privileged action"
 
+# sudo-rs prints the matched entry's tags only on an unfiltered listing.
+rs_entry=$'Sudoers entry:\n    RunAsUsers: ALL\n    RunAsGroups: ALL\n    Commands:\n\tALL'
+rs_grant=$'\nSudoers entry:\n    RunAsUsers: ALL\n    Options: !authenticate\n    Commands:\n\tALL'
+TEST_POLICY=/usr/bin/omarchy-sudo-passwordless TEST_UNFILTERED_POLICY="$rs_entry$rs_grant" \
+  run_public --active || fail "sudo-rs grant not detected as active"
+TEST_POLICY=/usr/bin/omarchy-sudo-passwordless TEST_UNFILTERED_POLICY="$rs_entry" \
+  assert_status 1 run_public --active
+pass "active detection reads a sudo-rs grant from the unfiltered listing"
+
 # listpw=always can require a password to list policy.
 export TEST_POLICY_FAILURE=1
 TEST_STATUS=0 run_public --disable
