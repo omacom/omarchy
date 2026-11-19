@@ -237,3 +237,14 @@ HOME="$restart_home" \
 grep -q "update.hyprlandReboot" "$test_tmp/restart-prompts" ||
   fail "omarchy-update-restart offers a reboot when a later Hyprland PID runs a deleted binary" "$(cat "$test_tmp/restart-prompts")"
 pass "omarchy-update-restart checks every Hyprland PID for a deleted executable"
+
+# A shell that never loaded the session environment has no OMARCHY_PATH, which
+# the update's security entrypoints refuse. The update refuses it first, before
+# it prunes the package cache or takes a snapshot, not partway through.
+if (unset OMARCHY_PATH; run_update -y); then
+  fail "an update without OMARCHY_PATH passes for a whole one"
+fi
+[[ ! -s $test_tmp/steps ]] || fail "an update without OMARCHY_PATH runs steps first" "$(steps_run)"
+grep -q "OMARCHY_PATH does not match this Omarchy command." "$test_tmp/err" ||
+  fail "an update without OMARCHY_PATH does not say why it stopped" "$(cat "$test_tmp/err")"
+pass "an update without OMARCHY_PATH stops before its first step"
