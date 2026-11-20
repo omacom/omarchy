@@ -80,6 +80,7 @@ chrome)
   rm -f ~/.config/chrome-flags.conf
   ;;
 chromium)
+  close_browser Chromium chromium
   echo "Removing Chromium..."
   "${OMARCHY_SUDO:-sudo}" bash -ec "omarchy-pkg-drop chromium
     rm -f /etc/chromium/policies/managed/color.json /etc/chromium/policies/managed/omarchy.json /etc/chromium/policies/recommended/omarchy.json" || exit
