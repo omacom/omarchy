@@ -277,11 +277,12 @@ KERNEL_MODULES="" KERNEL_BUILTINS=thunderbolt assert_composed "a kernel with thu
 # Apple Silicon's boot package ships mkinitcpio drop-ins 90- to 94- that sort
 # after the HOOKS baseline and add the Asahi firmware and systemd unlock hooks
 # to it. The fixtures match omarchy-mac-boot/files/etc/mkinitcpio.conf.d in
-# omacom/omarchy-mac-pkgs (MIT): 91- to 94- from 4399105 and 90-omarchy-mac.conf
-# from 072fae3. The encryption drop-in leaves a line carrying busybox encrypt
-# alone, since that is a Mac unlocked through cryptdevice=, so the baseline must
-# give a Mac the systemd line. No kernel modules here: the HID drop-in adds
-# only what modinfo finds.
+# omacom/omarchy-mac-pkgs (MIT): 91- to 94- from 4399105, 90-omarchy-mac.conf
+# from 072fae3 and 92-omarchy-mac-display-gate.conf from a1470eb. The encryption
+# drop-in leaves a line carrying busybox encrypt alone, since that is a Mac
+# unlocked through cryptdevice=, so the baseline must give a Mac the systemd
+# line. No kernel modules here: the HID and display-gate drop-ins add only what
+# modinfo finds.
 mac_plymouth_hook="$test_tmp/plymouth-hook"
 touch "$mac_plymouth_hook"
 
