@@ -72,8 +72,11 @@ apply_step() {
   # so a raise cannot round down a louder level set elsewhere.
   if ((step < 0 || peak < volume_norm)); then
     next=$((percent + step))
-    ((next <= 100)) || next=100
-    ((next >= 0)) || next=0
+    if ((step > 0)); then
+      ((next <= 100)) || next=100
+    else
+      ((next >= 0)) || next=0
+    fi
 
     if ((peak == 0 || ${#channel_volumes[@]} > 31)); then
       # A silent sink has no channel ratio to scale, and pactl takes at most 31 separate values.
