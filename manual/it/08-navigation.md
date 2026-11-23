@@ -120,8 +120,6 @@ A meno che tu non imposti uno sfondo, le icone stanno da sole su uno spazio di l
 
 Per spegnere il dock, usa _Aspetto > Dock > Visibilità del dock > Disattiva dock_ o `omarchy dock visibility off`.
 
-Apri _Aspetto > Layout workspace > Layout abilitati_ per scegliere una combinazione di Affiancamento, Scorrimento e Flottanti. Le scorciatoie passano tra i layout abilitati. Gli spazi di lavoro il cui layout è disabilitato usano il layout predefinito abilitato finché non lo riabiliti. Se disabiliti il predefinito, Omarchy usa il primo layout abilitato in quest’ordine. Da terminale, usa `omarchy hyprland workspace layout cycle scrolling floating` per abilitare Scorrimento e Flottanti.
-
 ### Raggruppare le finestre
 
 Un gruppo è composto da più finestre che condividono una singola tessera, come schede. Raggruppi le finestre usando `Super + G`. Una volta che sei in un gruppo, ogni finestra che avvii mentre è attivo apparterrà al gruppo. Puoi spostarti tra queste finestre raggruppate usando `Super + Ctrl + Arrow Left/Right` o `Super + Alt + 1/2/3/4` per andare direttamente alle finestre raggruppate in ordine.
