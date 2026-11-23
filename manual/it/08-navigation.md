@@ -16,7 +16,7 @@ Puoi poi premere `Super + J` per impilarli uno sopra l'altro invece che affianca
 
 Premi di nuovo `Super + J` per riportarli nelle loro posizioni affiancate. Poi prova `Super + Shift + Arrow Right` mentre sei nel browser per scambiare le finestre.
 
-Ora prova `Super + Shift + T` per avviare il Monitor attività. Apparirà come una finestra mobile, con una barra del titolo da trascinare e pulsanti per ridurla a icona, ingrandirla, affiancarla e chiuderla. Ogni finestra mobile ne ha una, ovunque si trovi. Puoi affiancarla usando il suo pulsante di affiancamento o `Super + T` (e premilo di nuovo per renderla di nuovo mobile, visto che una finestra affiancata non ha barra del titolo). Ora premi `Super + Shift + F` per aprire il file manager. Avrai una bella configurazione a quattro:
+Ora premi `Super + Shift + T` per affiancare il Monitor attività alle altre finestre. Poi premi `Super + Shift + F` per aprire il file manager e creare una disposizione a quattro.
 
 ![Quattro finestre affiancate: browser, terminale, monitor attività e file manager](images/navigation-fourway-tiling.webp)
 
@@ -128,7 +128,7 @@ Puoi spostare una finestra fuori dal raggruppamento con `Super + Alt + G` o smon
 
 ### Estrarre le finestre
 
-Puoi estrarre una finestra dalla sua assegnazione allo spazio di lavoro con `Super + O`. Questo la fisserà come una finestra mobile che ti segue su qualsiasi spazio di lavoro tu vada. Ottimo per i lettori video e simili.
+In modalità Mobile, premi `Super + O` per fissare una finestra, così ti segue tra gli spazi di lavoro mobili. Premilo di nuovo per sbloccarla. Se passi a uno spazio di lavoro Affiancato o a Scorrimento, la finestra entra nel layout di quello spazio.
 
 ![Il monitor attività estratto e mobile sopra due finestre affiancate](images/navigation-popped-window.webp)
 
