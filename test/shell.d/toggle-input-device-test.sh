@@ -136,6 +136,8 @@ hl = {
   -- settings, which listen for monitors arriving, and asks for the titlebar
   -- plugin, which every config load does.
   get_windows = function() return {} end,
+  get_config = function() return 1 end,
+  get_active_workspace = function() return nil end,
   on = function() end,
   plugin = { load = function() end },
 }
@@ -170,6 +172,8 @@ hl = {
     table.insert(seen, opts)
   end,
   get_windows = function() return {} end,
+  get_config = function() return 1 end,
+  get_active_workspace = function() return nil end,
   on = function() end,
   plugin = { load = function() end },
 }
@@ -252,6 +256,8 @@ local disabled = {}
 hl = {
   device = function(opts) table.insert(disabled, opts) end,
   get_windows = function() return {} end,
+  get_config = function() return 1 end,
+  get_active_workspace = function() return nil end,
   on = function() end,
   plugin = { load = function() end },
 }
