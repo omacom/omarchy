@@ -134,7 +134,11 @@
   "appearance.workspace-layout": {"icon":"󱂬","label":"Workspace Layout","title":"Default Workspace Layout"},
   "appearance.workspace-layout.dwindle": {"icon":"󱓻","label":"Tiling","checked":"[[ $(omarchy-hyprland-workspace-layout-default) == \"dwindle\" ]]","action":"omarchy-hyprland-workspace-layout-default dwindle"},
   "appearance.workspace-layout.floating": {"icon":"󰔶","label":"Floating","checked":"[[ $(omarchy-hyprland-workspace-layout-default) == \"floating\" ]]","action":"omarchy-hyprland-workspace-layout-default floating"},
+<<<<<<< HEAD
   "appearance.workspace-layout.scrolling": {"icon":"󰝥","label":"Scrolling","checked":"[[ $(omarchy-hyprland-workspace-layout-default) == \"scrolling\" ]]","action":"omarchy-hyprland-workspace-layout-default scrolling"},
+=======
+  "appearance.workspace-layout.cycle": {"icon":"󰑖","label":"Layouts in Cycle","action":"omarchy-hyprland-workspace-layout-cycle choose"},
+>>>>>>> d83fd5254 (Let users choose which workspace layouts to cycle through)
   "appearance.animations-on": {"icon":"󰗘","label":"Animations On","when":"omarchy-hyprland-animations-off","action":"omarchy-toggle-animations"},
   "appearance.animations-off": {"icon":"󰗘","label":"Animations Off","when":"! omarchy-hyprland-animations-off","action":"omarchy-toggle-animations"},
 
