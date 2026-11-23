@@ -154,6 +154,10 @@ TEST_POLICY=/usr/bin/omarchy-sudo-passwordless TEST_UNFILTERED_POLICY="$rs_entry
   assert_status 1 run_public --active
 pass "active detection reads a sudo-rs grant from the unfiltered listing"
 
+TEST_POLICY=$'Sudoers entry:\n    RunAsUsers: ALL\n    Commands:\n\tALL' \
+  TEST_UNFILTERED_POLICY="$rs_entry$rs_grant" assert_status 1 run_public --active
+pass "classic sudo's filtered answer cannot be overridden by an unfiltered grant"
+
 # listpw=always can require a password to list policy.
 export TEST_POLICY_FAILURE=1
 TEST_STATUS=0 run_public --disable
