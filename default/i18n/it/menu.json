@@ -231,6 +231,9 @@
     "label": "Layout workspace",
     "title": "Layout workspace predefinito"
   },
+  "appearance.workspace-layout.cycle": {
+    "label": "Layout nel ciclo"
+  },
   "appearance.workspace-layout.dwindle": {
     "label": "Affiancamento"
   },
