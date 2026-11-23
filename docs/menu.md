@@ -51,6 +51,8 @@ alternate names users already type (`power-menu`, `settings`), kept for
 compatibility — see `AGENTS.md`. Search does not need them: labels, the last
 id segment, and descriptions are all searchable.
 
+A search that finds nothing runs a second pass forgiving typos in name words: NFD diacritic and Hangul Jamo folding, a doubled-letter fast path (so `ffiles` finds Files), and Damerau-Levenshtein prefix matching (one typo from four codepoints, two from eight, with a swapped pair counting as one; edit distance is skipped for CJK ideograph/kana terms). A search that finds any exact match never shows typo results.
+
 ## Alt variants
 
 An action row can name another entry with `alt:` to stand in for it while Alt is held, and with `ctrl:` while Ctrl is held: System > Reboot carries `"alt":"system.firmware"` and `"ctrl":"system.tiny"`, so holding Alt turns it into Reboot to BIOS and holding Ctrl into Reboot into Tiny, and Enter or a click with the modifier runs that instead. Alt wins when both are held. The stand-in is an ordinary entry with its own label, icon, guards, and translation, so it stays searchable and routable (`omarchy menu summon system.firmware`); it is only left out of its submenu's list, where it would duplicate the row it replaces. When its `when:` fails or its `disabled:` succeeds, the row stays as it is, and a reference to a submenu or a missing id is ignored rather than hiding anything. `altVariant` and `altVariantIds` in `MenuModel.js` hold the logic; `Menu.qml` tracks Alt and Ctrl from the key events it already receives, so a modifier held down before the menu opened only counts once another key or a click reports it.
