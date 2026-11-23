@@ -60,7 +60,7 @@ Ma puoi anche scegliere di trasformare uno spazio di lavoro nel layout a scorrim
 
 ![Il layout a scorrimento con due finestre a tutta altezza e un avviso che il layout dello spazio di lavoro è impostato su scorrimento](images/navigation-scrolling-layout.webp)
 
-Premendo `Super + L` rendi mobile un singolo spazio di lavoro, premendolo di nuovo lo rendi a scorrimento, e una terza pressione lo riporta a dwindle. `Super + Alt + L` li scorre nell'altro verso.
+Il ciclo dei layout abilitati determina il layout successivo; `Super + Alt + L` percorre il ciclo al contrario. Tornando ad Affiancamento o Scorrimento, tutte le finestre gestite dello spazio di lavoro vengono disposte nel layout, comprese quelle di dialogo e quelle fissate.
 
 La barra superiore contrassegna lo spazio di lavoro su cui ti trovi con il suo layout: un quadrato per dwindle, un triangolo per mobile e un cerchio per scorrimento. Anche fare clic su quel contrassegno scorre il layout, e lo stesso fa il tasto display sui laptop che ne hanno uno.
 

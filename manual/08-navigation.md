@@ -60,7 +60,7 @@ But you can also choose to turn a workspace into the scrolling layout where wind
 
 ![The scrolling layout with two full-height windows and a notice that the workspace layout is set to scrolling](images/navigation-scrolling-layout.webp)
 
-Pressing `Super + L` turns a single workspace floating, pressing it again turns it scrolling, and a third press returns it to dwindle. `Super + Alt + L` goes through them the other way.
+The enabled layout cycle determines what `Super + L` selects next; `Super + Alt + L` cycles in reverse. Returning to Tiling or Scrolling arranges every managed window on the workspace, including dialogs and pinned windows.
 
 The top bar marks the workspace you're on with its layout: a square for dwindle, a triangle for floating, and a circle for scrolling. Clicking that mark cycles the layout too, and so does the display key on laptops that have one.
 
