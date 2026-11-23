@@ -5,18 +5,9 @@
 -- layout name in silence, falling back to dwindle. So floating is applied to the
 -- windows themselves.
 --
--- Ending the mode has to tile the windows the mode floated and only those, so
--- each one is tagged. The tag lives on the window: it dies with it, follows it
--- between workspaces, and survives the config reload that a monitor being
--- plugged in performs, none of which a table on this side would do.
---
--- Every window on a floating workspace also carries a second tag, whether the
--- mode floated it or it was floating already. Shadows and full opacity follow
--- that tag, so a window carried out to a tiled workspace loses them.
---
--- Titlebars are not tied to the mode: every floating window gets one, on any
--- workspace, so a dialog or a window floated with Super + T can be dragged by
--- it too.
+-- Every window on a floating workspace carries a tag for its titlebar, shadow,
+-- and opacity. Dwindle and scrolling tile every managed window on regular
+-- numbered workspaces, including dialogs and pinned windows.
 
 require("default.hypr.helpers")
 local paths = require("default.hypr.paths")
@@ -55,16 +46,6 @@ end
 
 local function set_on_floating_workspace(window, on)
   hl.dispatch(hl.dsp.window.tag({ tag = (on and "+" or "-") .. WORKSPACE_TAG, window = window }))
-end
-
-local function claimed()
-  local addresses = {}
-
-  for _, window in ipairs(hl.get_windows({ tag = FLOATED_TAG })) do
-    addresses[window.address] = true
-  end
-
-  return addresses
 end
 
 -- Special workspaces, such as the scratchpad, and named ones, which report a
@@ -175,15 +156,8 @@ local function place(window, spot)
   cascade = (cascade + 1) % CASCADE_SLOTS
 end
 
--- A window already floating on its own account -- an app with a float rule of
--- its own, a dialog, one popped out with SUPER + T -- is left unclaimed, so it
--- is still floating when the mode ends. A fullscreen window is left as it is.
---
--- Every tiled window is claimed before any of them is floated: floating one
--- member of a group floats the rest, and a single pass would then find those
--- already floating and leave them to be stranded when the mode ends. Each
--- one's tiled spot is read then too, as the rest of the workspace is laid out
--- again each time a window leaves it.
+-- Claim tiled windows before floating them. Floating one member of a group can
+-- float the rest, so collect every tiled window and its original position first.
 local function float_for_mode(windows)
   local claiming = {}
 
@@ -205,16 +179,18 @@ local function float_for_mode(windows)
   end
 end
 
--- A pinned window is one the user asked to keep above everything, and tiling it
--- would unpin it as well, so the mode leaves it be.
-local function tile_for_mode(window, mine)
+local function tile_for_mode(window)
   set_on_floating_workspace(window, false)
 
-  if not mine[window.address] or window.pinned then
+  if not window.floating then
+    set_claimed(window, false)
     return
   end
 
   set_claimed(window, false)
+  if window.pinned then
+    hl.dispatch(hl.dsp.window.pin({ action = "off", window = window }))
+  end
   set_floating(window, false)
 end
 
@@ -325,16 +301,16 @@ end
 -- exclusions current before their first window opens, including tag rules.
 o.floating_apps_changed = sync_open_rules
 
--- A rule's tag leaves with the rule, so a window the open rule floated is
--- claimed for good as it opens, and the mode tiles it again when it ends. A
--- rule's tags are listed with a trailing "*", and a strict tag query passes
--- them over, so the window's own list is read.
+-- Rule tags include a trailing "*" in window metadata. Newly opened windows
+-- are claimed so their floating state is restored when they leave this mode.
 local function claim_opened(window)
-  if o.has_tag(window, OPENED_TAG) then
-    set_claimed(window, true)
-    -- The next window the rule opens steps on from this one.
-    cascade = (cascade + 1) % CASCADE_SLOTS
-    sync_open_rules()
+  for _, tag in ipairs(window.tags or {}) do
+    if tag == OPENED_TAG or tag == OPENED_TAG .. "*" then
+      set_claimed(window, true)
+      cascade = (cascade + 1) % CASCADE_SLOTS
+      sync_open_rules()
+      return
+    end
   end
 end
 
@@ -356,7 +332,6 @@ end
 -- The workspace is passed in when a window is still on its way to it.
 local function arrange(windows, workspace)
   local floating = {}
-  local mine = claimed()
 
   for _, window in ipairs(windows) do
     local id = tonumber(workspace and workspace.id or (window.workspace and window.workspace.id))
@@ -365,7 +340,7 @@ local function arrange(windows, workspace)
       if floating_workspace(id) then
         table.insert(floating, window)
       else
-        tile_for_mode(window, mine)
+        tile_for_mode(window)
       end
     end
   end
@@ -373,15 +348,52 @@ local function arrange(windows, workspace)
   float_for_mode(floating)
 end
 
--- Windows arrive by opening and by being carried in, and a window rule only ever
--- fires for the first. One carried back out gives up the floating the mode gave
--- it rather than staying floating somewhere that tiles.
+-- Overlapping windows are placed with the pointer, so a floating workspace
+-- focuses on click rather than on hover. Every other workspace keeps the user's
+-- own setting.
+local input = {}
+
+local function update_input()
+  local workspace = hl.get_active_workspace()
+  local active = workspace ~= nil and floating_workspace(workspace.id)
+
+  if active == input.floating then
+    return
+  end
+
+  input.floating = active
+
+  hl.config({ input = { follow_mouse = active and 0 or input.follow_mouse } })
+end
+
+local function is_tiled_workspace(window)
+  local id = window and window.workspace and window.workspace.id
+  return id ~= nil and id >= 1 and not floating_workspace(id)
+end
+
+-- The shell relays changefloatingmode from Hyprland versions without a Lua
+-- float event, including changes from personal keybindings and hyprctl.
+function o.enforce_tiled_window(address)
+  local window = hl.get_window(address)
+  if is_tiled_workspace(window) and window.floating then
+    tile_for_mode(window)
+  end
+end
+
+function o.toggle_window_float()
+  local window = hl.get_active_window()
+  if window and not is_tiled_workspace(window) then
+    hl.dispatch(hl.dsp.window.float({ action = "toggle", window = window }))
+  end
+end
+
 local function watch()
   if watching then
     return
   end
 
   watching = true
+  input.follow_mouse = hl.get_config("input.follow_mouse")
 
   hl.on("window.open", function(window)
     claim_opened(window)
@@ -404,6 +416,9 @@ local function watch()
       arrange({ window })
     end, { type = "oneshot", timeout = 1 })
   end)
+
+  hl.on("workspace.active", update_input)
+  hl.on("monitor.focused", update_input)
 end
 
 function o.workspace_mode(spec)
@@ -574,8 +589,6 @@ end
 -- now stand: moving the default away from floating has to give back what it
 -- floated, even though nothing names those workspaces any more.
 function M.apply()
-  -- A default that no longer floats can leave no saved mode at all to start the
-  -- watchers, while the windows it floated still carry its tags.
   local leftovers = #hl.get_windows({ tag = FLOATED_TAG }) > 0 or #hl.get_windows({ tag = WORKSPACE_TAG }) > 0
 
   if anything_floats() or leftovers then
@@ -584,6 +597,7 @@ function M.apply()
 
   if watching then
     arrange(hl.get_windows())
+    update_input()
   end
 
   if anything_floats() then
