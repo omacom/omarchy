@@ -222,6 +222,95 @@ diff <(expected_steps | sed '/^omarchy-migrate$/q') <(steps_run | sed '/^omarchy
   fail "a failed migration changed the steps before it" "$(cat "$test_tmp/order")"
 pass "repository priority is applied before the package upgrade even when a migration fails"
 
+# A boot tool built above the host ISA cannot run on this CPU: the update must
+# stop before packages when the PostTransaction rebuild keeps that failing tool,
+# and name the fix. The tool path has a test override so the guard can be driven
+# without touching /usr/lib/limine.
+cat >"$test_tmp/limine-tool-fail" <<'SH'
+#!/bin/bash
+exit 1
+SH
+cat >"$test_tmp/limine-tool-ok" <<'SH'
+#!/bin/bash
+exit 0
+SH
+chmod +x "$test_tmp/limine-tool-fail" "$test_tmp/limine-tool-ok"
+
+# The host's architecture and package databases must not decide the test. The
+# pacman stand-in answers only the guard's queries and hands anything else back
+# to the boundary fixture's step recorder.
+printf '#!/bin/bash\nexit 0\n' >"$stub_bin/omarchy-hw-x86"
+chmod +x "$stub_bin/omarchy-hw-x86"
+rm "$stub_bin/pacman"
+cat >"$stub_bin/pacman" <<'SH'
+#!/bin/bash
+case ${1:-} in
+  -Qqo) printf '%s\n' "${LIMINE_OWNER:-limine-mkinitcpio-hook}" ;;
+  -Qu) [[ ${LIMINE_PENDING:-1} == 1 ]] && printf '%s 1.38.0-1.1 -> 1.41.0-2\n' "${LIMINE_OWNER:-limine-mkinitcpio-hook}" ;;
+  *) exec "$(dirname -- "$0")/test-step" "$@" ;;
+esac
+SH
+chmod +x "$stub_bin/pacman"
+cat >"$stub_bin/pacman-conf" <<'SH'
+#!/bin/bash
+[[ ${1:-} == IgnorePkg && -n ${LIMINE_HELD:-} ]] && printf '%s\n' "${LIMINE_HELD// /$'\n'}"
+exit 0
+SH
+chmod +x "$stub_bin/pacman-conf"
+
+if LIMINE_HELD=limine-mkinitcpio-hook OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-fail" run_update -y; then
+  fail "a held owner with a boot tool that cannot run stops the update"
+fi
+grep -q '^omarchy-update-system-pkgs ' "$test_tmp/steps" &&
+  fail "a held owner whose boot tool cannot run still reaches packages" "$(<"$test_tmp/steps")"
+grep -q "limine-entry-tool cannot run on this CPU" "$test_tmp/err" ||
+  fail "the boot blocker names the tool and why" "$(<"$test_tmp/err")"
+grep -q "sudo pacman -S limine-mkinitcpio-hook" "$test_tmp/err" ||
+  fail "the boot blocker names the held package" "$(<"$test_tmp/err")"
+pass "a held owner with a boot tool that cannot run stops the update before packages"
+
+LIMINE_HELD='limine-*' OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-fail" run_update -y &&
+  fail "an IgnorePkg glob match must hold the owner"
+pass "an IgnorePkg glob holds the owner"
+
+LIMINE_HELD='linux*' OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-fail" run_update -y ||
+  fail "a hook with an upgrade pending lets the update replace the boot tool"
+grep -q '^omarchy-update-system-pkgs ' "$test_tmp/steps" ||
+  fail "the update reaches packages when the pending upgrade replaces the tool" "$(<"$test_tmp/steps")"
+pass "an unheld owner with an upgrade pending lets the update continue despite a failing tool"
+
+LIMINE_PENDING=0 OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-fail" run_update -y &&
+  fail "an owner with no upgrade pending leaves the failing tool in place"
+grep -q '^omarchy-update-system-pkgs ' "$test_tmp/steps" &&
+  fail "an owner with no upgrade pending still reached packages" "$(<"$test_tmp/steps")"
+pass "an owner with no upgrade pending stops the update before packages"
+
+LIMINE_OWNER=limine-mkinitcpio-hook-git LIMINE_HELD=limine-mkinitcpio-hook-git OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-fail" run_update -y &&
+  fail "a held git owner stops the update"
+grep -q "sudo pacman -S limine-mkinitcpio-hook-git" "$test_tmp/err" ||
+  fail "the boot blocker names the installed owner" "$(<"$test_tmp/err")"
+pass "a held git owner stops the update and is named in the guidance"
+
+LIMINE_HELD=limine-mkinitcpio-hook OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-ok" run_update -y ||
+  fail "a working boot tool lets the update continue"
+grep -q '^omarchy-update-system-pkgs ' "$test_tmp/steps" ||
+  fail "the update reaches packages with a working boot tool" "$(<"$test_tmp/steps")"
+pass "a working boot tool lets the update continue"
+
+LIMINE_HELD=limine-mkinitcpio-hook OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/absent-tool" run_update -y ||
+  fail "a missing boot tool lets the update continue"
+pass "a missing boot tool lets the update continue"
+
+# Non-x86: the guard never fires, so even an unrunnable tool is skipped. Put
+# the x86 answer back before the tests after this one.
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/omarchy-hw-x86"
+chmod +x "$stub_bin/omarchy-hw-x86"
+LIMINE_HELD=limine-mkinitcpio-hook OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-fail" run_update -y ||
+  fail "a non-x86 host continues past the boot tool guard"
+printf '#!/bin/bash\nexit 0\n' >"$stub_bin/omarchy-hw-x86"
+chmod +x "$stub_bin/omarchy-hw-x86"
+pass "a non-x86 host continues past the boot tool guard"
+
 # Optional tools may fail after system packages have already changed. Finish
 # AUR work, verify boot files and release Stay Awake before offering a reboot.
 FAILING_STEP=omarchy-update-mise run_update -y || fail "a failed mise update prevents system update completion"
