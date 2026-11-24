@@ -534,6 +534,8 @@ local function titlebars()
   })
 
   hl.window_rule({ match = { class = ".*" }, tag = "+" .. TITLEBAR_TAG })
+  -- Firefox keeps a client-side header on floating workspaces.
+  hl.window_rule({ match = { class = o.firefox_browsers }, ["hyprbars:no_bar"] = true })
 
   -- A titlebar over an app's own frame would be a second header, and overlays
   -- meant to sit on top of everything else stay bare. A Chromium browser drops
