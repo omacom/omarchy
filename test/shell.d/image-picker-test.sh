@@ -341,6 +341,11 @@ updateCtx.themeRows = 'new-rows'
 updateCtx.loaded = null
 updateCtx.updateThemeRows('new-rows')
 assertEqual(updateCtx.selectedImage, '/p/alpha.png', 'an unchanged refresh leaves the selection alone')
+updateCtx.awaitingDeleteRefresh = true
+updateCtx.updateThemeRows('')
+assert(!updateCtx.opened && !updateCtx.themeMode && !updateCtx.awaitingDeleteRefresh,
+  'hiding the last theme closes the picker and releases keyboard focus')
+
 
 deletion = deleteContext('/cache/previews/nord.png', ['nord', 'fjord'], true)
 deletion.stockThemeNames = []
@@ -395,6 +400,8 @@ assertEqual(shown('c64', '')[0], 'C64', 'typing finds a theme inside a group')
 assertEqual(grouped[picker.nextSelectedIndexForFilter(grouped, 4, '', '')].filePath, 'group:Vintage Machines', 'a theme in use inside a group selects the card of the group')
 
 updateCtx.awaitingDeleteRefresh = true
+updateCtx.themeMode = true
+updateCtx.opened = true
 updateCtx.deleteSelectionPath = '/p/alpha.png'
 updateCtx.themeRows = 'new-rows'
 updateCtx.updateThemeRows('after-delete-rows')
