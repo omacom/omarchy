@@ -48,6 +48,44 @@ grep -q avx2 /proc/cpuinfo && echo "AVX2 present" || echo "no AVX2"
 grep -q avx512f /proc/cpuinfo && echo "AVX-512 present" || echo "no AVX-512"
 ```
 
-`lscpu` shows the same in the Flags row. Match the reported flags to what the package needs: `avx2` is the flag a v3 build needs, and a v4 build needs the whole v4 set (`avx512f` plus `avx512dq`, `avx512cd`, `avx512bw`, `avx512vl`), so `avx512f` alone does not mean a v4 build will run. On real CPUs `avx2` implies the rest of the v3 set. A package built above your CPU's level faults with an illegal instruction (SIGILL) the first time it runs an instruction your CPU does not have.
+`lscpu` shows the same in the Flags row. Match the reported flags to the actual build requirements. A build targeting x86-64-v3 needs the full v2 set plus AVX, AVX2, BMI1, BMI2, F16C, FMA, LZCNT and MOVBE, with AVX state enabled by the operating system. A v4 build additionally needs `avx512f`, `avx512dq`, `avx512cd`, `avx512bw` and `avx512vl`. The two commands above report individual extensions, not a complete ISA level; virtual machines can expose AVX2 while masking another required feature. A package built above your CPU's level faults with an illegal instruction (SIGILL) the first time it runs an instruction your CPU does not have.
 
-Third-party builds that assume AVX2 break the floor. `dettivo-linux` compiles its ggml speech and model engines for a fixed AVX2 and BMI2 baseline (`.cargo/config.toml` sets `GGML_AVX2=ON` and `GGML_BMI2=ON`), so its engine process dies with SIGILL on a v2 CPU such as an AMD FX-8350. 1password has been reported to fault with SIGILL on CPUs without AVX-512 (#10158); that report is open and the maintainer's analysis attributes the crash to a different, already-fixed shutdown abort, so treat it as unconfirmed. Bun needs only SSE4.2, so it runs on a v2 machine, though its runtime selects AVX2 and AVX-512 paths when present; agents below SSE4.2 are not supported (#7881).
+Third-party builds that assume AVX2 break the floor. `dettivo-linux` compiles its ggml speech and model engines for a fixed AVX2 and BMI2 baseline (`.cargo/config.toml` sets `GGML_AVX2=ON` and `GGML_BMI2=ON`), so its engine process dies with SIGILL on a v2 CPU such as an AMD FX-8350. 1password has been reported to fault with SIGILL on CPUs without AVX-512 (#10158); that report remains unconfirmed. The investigation by omarchybot did not establish that an AVX-512 instruction executed and identified a previously fixed shutdown abort as a plausible alternative, pending the reporter's crash details. Bun needs only SSE4.2, so it runs on a v2 machine, though its runtime selects AVX2 and AVX-512 paths when present; agents below SSE4.2 are not supported (#7881).
+
+### Use a wired or 2.4ghz keyboard!
+
+The full-disk encryption won't allow you to enter the password from a Bluetooth keyboard at startup, just like you can't use a Bluetooth keyboard to enter the BIOS on a PC. You'll need a keyboard that either uses a 2.4ghz dongle or a cable (which is much nicer for latency anyway!). I personally love the [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+
+### Installing for another owner
+
+If you're setting up a machine for someone else (a family member, a new employee, a buyer), you shouldn't be answering the personal questions on their behalf. Hit `Ctrl + C` on the very first screen of the installer (the keyboard selection), and Omarchy will offer to prepare the machine for another owner instead.
+
+The system installs right away, but all the personal setup (keyboard layout, username, password) is deferred until the machine boots for the first time. The drive is still encrypted, and the password the new owner picks on that first boot becomes the encryption password too.
+
+A machine you've already been using can be handed over without a reinstall too. See [resetting the computer](49-security.md).
+
+### Unattended installs
+
+The ISO can also install completely on its own, with no keyboard and no wizard, when it's handed its configuration on a second drive. That's the way to treat Omarchy as a base image for VMs and fleet machines. See [unattended installs](06-unattended-installs.md).
+
+### Encryption
+
+There's no option to install without encryption. It's the safe, responsible choice for any computer that can possibly be lost or stolen. You don't want anyone with access to your hardware to be able to get your data!
+
+For a machine that has to boot with nobody there to type the disk password, like a remote machine or one you've handed to an agent, turn on [Passwordless login](49-security.md#passwordless-login) instead.
+
+### Language
+
+Omarchy speaks 50 languages, the same set as omarchy.org, and English is the default. To switch, open the Omarchy menu and go to _Setup > Region > Language_, or run `omarchy language <code>` in a terminal (`omarchy language list` shows the codes). The menu, desktop, and Omarchy's own notifications change language immediately, and every app you open afterwards follows too. Apps that were already open switch once you restart them.
+
+![The Omarchy menu switching between English, Catalan, Greek, Polish, and Sinhala](images/language-menu.webp)
+
+To keep the language but write dates, times, numbers, money, units and paper sizes the way another region does (English with European dates and a 24-hour clock, say), pick a region under _Setup > Region > Formats_, where each choice shows a sample, or run `omarchy region formats <code>` (`omarchy region formats list` shows the codes). _Same as language_ goes back to the language's own formats. Like a language switch, it reaches the apps you open afterwards.
+
+Omarchy comes in two editions. The China edition has Omarchy's China mirrors (the servers updates download from), and apps that work in mainland China in place of blocked ones, with their hotkeys. The global edition is everything else. The installer picks the China edition from a mainland China timezone.
+
+To switch, pick _China_ or _Global_ under _Setup > Region > Edition_, or run `omarchy region set cn` or `omarchy region set global`. It adds the edition's apps and hotkeys and updates the system from its mirrors straight away; developer tools such as npm, pip and Go follow after your next restart.
+
+### Help if you're stuck
+
+If you get stuck, you can usually find someone willing to help in the _#omarchy-help_ channel on [the community Discord](https://omarchy.org/discord).
