@@ -16,7 +16,9 @@ themes=$({
       echo "${theme##*/}"
     fi
   done
-} | sort -u)
+} | sort -u | while IFS= read -r name; do
+  [[ -f $HOME/.config/omarchy/hidden-themes/$name ]] || printf '%s\n' "$name"
+done)
 
 if [[ ${1:-} == "--folders" ]]; then
   echo "$themes"

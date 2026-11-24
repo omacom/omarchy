@@ -13,6 +13,7 @@ fi
 
 USER_THEMES_PATH="$HOME/.config/omarchy/themes"
 OMARCHY_THEMES_PATH="$OMARCHY_PATH/themes"
+HIDDEN_THEMES_PATH="$HOME/.config/omarchy/hidden-themes"
 CACHE_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/theme-selector"
 preview_dir="$CACHE_PATH/previews"
 fast_signature_file="$CACHE_PATH/fast-signature"
@@ -76,7 +77,10 @@ for theme_dir in "$USER_THEMES_PATH" "$OMARCHY_THEMES_PATH"; do
   fi
 done
 
-fast_signature="v2"$'\n'
+fast_signature="v3"$'\n'
+for marker in "$HIDDEN_THEMES_PATH"/*; do
+  [[ -f $marker ]] && fast_signature+="hidden:${marker##*/}"$'\n'
+done
 if (( ${#sig_dirs[@]} > 0 )); then
   fast_signature+="$(stat -Lc '%n:%Y' "${sig_dirs[@]}" 2>/dev/null)"$'\n'
 fi
