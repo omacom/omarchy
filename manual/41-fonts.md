@@ -12,6 +12,8 @@ Install other popular programming fonts via _Install > Style > Font_: Cascadia M
 
 Persian text uses [Vazirmatn](https://github.com/rastikerdar/vazirmatn), a free and open source Persian typeface. Omarchy uses its Non-Latin version, so English letters and Western digits stay in your own fonts. It also covers Arabic-script text when an app doesn't say which language it is. Text marked as Arabic or Urdu keeps its existing fonts.
 
+Many apps can't tell Persian from Arabic on an English desktop, because the two share a script. Folio, the top bar and other apps then show Persian in the Arabic font. Picking Persian under _Setup > Region > Language_, or adding the Persian keyboard layout, makes Vazirmatn your font for all Arabic-script text, Persian and Arabic alike. Run `omarchy font persian on` to set it yourself, or `omarchy font persian default` to go back. Urdu keeps its own font either way.
+
 ## Chinese, Japanese, and Korean
 
 Chinese, Japanese, and Korean share many characters but draw some of them differently, so the same character looks right to one reader and foreign to another. Picking one of these languages under _Setup > Region > Language_, or its input method, sets the matching forms for you.
