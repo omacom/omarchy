@@ -14,10 +14,13 @@ Item {
   // 20 is UPower's own PercentageLow, so a pack that cuts out above 10% still gets a warning.
   readonly property var batteryThresholds: [20, 10]
   readonly property int lowBatteryWarningRecoveryThreshold: 20
+  property bool notifiedLowBattery: false
   property string pendingPowerSource: ""
   // A warning that came due while the last one's hooks were still running.
   property int pendingWarningLevel: -1
   property bool warningDismissRearmRequested: false
+  // Not persisted: a shell restart while the battery is still low warns again.
+  property int lowBatteryWarnedAt: 0
   // Follows power-profiles-daemon's change signals, so nothing polls it.
   // Quickshell never attaches that listener if the daemon failed when the
   // shell started, so a one-off read on startup, on a power source change and
@@ -41,7 +44,6 @@ Item {
   PersistentProperties {
     id: persisted
     reloadableId: "omarchy-battery"
-    property int lowBatteryWarnedAt: 0
     property bool lowBatteryWarningVisible: false
   }
 
@@ -94,8 +96,8 @@ Item {
   }
 
   function checkBattery() {
-    var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThresholds, persisted.lowBatteryWarnedAt)
-    persisted.lowBatteryWarnedAt = state.warnedAt
+    var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThresholds, lowBatteryWarnedAt)
+    lowBatteryWarnedAt = state.warnedAt
     if (state.notify) sendLowBatteryWarning(state.level)
     var shouldDismissWarning = BatteryModel.shouldDismissLowBatteryWarning(UPower.displayDevice, UPowerDeviceState.Discharging, persisted.lowBatteryWarningVisible, lowBatteryWarningRecoveryThreshold)
     if (shouldDismissWarning && !warningDismissProcess.running) {
@@ -198,7 +200,7 @@ Item {
       if (exitCode === 0) {
         persisted.lowBatteryWarningVisible = false
         if (root.warningDismissRearmRequested) {
-          persisted.notifiedLowBattery = false
+          root.lowBatteryWarnedAt = 0
           root.warningDismissRearmRequested = false
           Qt.callLater(root.checkBattery)
         }
