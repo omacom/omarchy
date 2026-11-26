@@ -17,6 +17,7 @@ Item {
   property string pendingPowerSource: ""
   // A warning that came due while the last one's hooks were still running.
   property int pendingWarningLevel: -1
+  property bool warningDismissRearmRequested: false
   // Follows power-profiles-daemon's change signals, so nothing polls it.
   // Quickshell never attaches that listener if the daemon failed when the
   // shell started, so a one-off read on startup, on a power source change and
@@ -96,7 +97,9 @@ Item {
     var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThresholds, persisted.lowBatteryWarnedAt)
     persisted.lowBatteryWarnedAt = state.warnedAt
     if (state.notify) sendLowBatteryWarning(state.level)
-    if (BatteryModel.shouldDismissLowBatteryWarning(UPower.displayDevice, UPowerDeviceState.Discharging, persisted.lowBatteryWarningVisible, lowBatteryWarningRecoveryThreshold) && !warningDismissProcess.running) {
+    var shouldDismissWarning = BatteryModel.shouldDismissLowBatteryWarning(UPower.displayDevice, UPowerDeviceState.Discharging, persisted.lowBatteryWarningVisible, lowBatteryWarningRecoveryThreshold)
+    if (shouldDismissWarning && !warningDismissProcess.running) {
+      warningDismissRearmRequested = warningDismissRearmRequested || BatteryModel.shouldRearmLowBatteryWarning(UPower.displayDevice, UPowerDeviceState.Discharging)
       warningDismissProcess.running = true
     }
   }
@@ -192,7 +195,14 @@ Item {
     id: warningDismissProcess
     command: ["omarchy-battery-low-dismiss"]
     onExited: function(exitCode, exitStatus) {
-      if (exitCode === 0) persisted.lowBatteryWarningVisible = false
+      if (exitCode === 0) {
+        persisted.lowBatteryWarningVisible = false
+        if (root.warningDismissRearmRequested) {
+          persisted.notifiedLowBattery = false
+          root.warningDismissRearmRequested = false
+          Qt.callLater(root.checkBattery)
+        }
+      }
     }
   }
 
