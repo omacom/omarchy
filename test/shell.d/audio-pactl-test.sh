@@ -184,6 +184,13 @@ grep -q 'pactl set-sink-volume alsa_output.speakers 50%$' "$CALLS" ||
   fail 'audio-output-volume sets one level on a 32-channel sink' "$(calls)"
 pass 'audio-output-volume still adjusts a 32-channel sink'
 
+DEFAULT_SINK=bluez_output.00_11_22_33_44_55.1 omarchy-audio-output-volume lower
+DEFAULT_SINK=bluez_output.00_11_22_33_44_55.1 omarchy-audio-output-volume mute-toggle
+grep -q 'pactl set-sink-volume bluez_output.00_11_22_33_44_55.1 45%' "$CALLS" &&
+  grep -q 'pactl set-sink-mute bluez_output.00_11_22_33_44_55.1 toggle' "$CALLS" ||
+  fail 'direct Bluetooth volume and mute commands still reach the selected sink' "$(calls)"
+pass 'direct Bluetooth volume and mute commands reach the selected sink'
+
 : >"$CALLS"
 (
   eval "$(sed -n '/^app_streams() {/,/^}/p' "$ROOT/bin/omarchy-audio-tuning")"
