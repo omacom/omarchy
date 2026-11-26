@@ -13,6 +13,7 @@ Item {
 
   // 20 is UPower's own PercentageLow, so a pack that cuts out above 10% still gets a warning.
   readonly property var batteryThresholds: [20, 10]
+  readonly property int lowBatteryWarningRecoveryThreshold: 20
   property string pendingPowerSource: ""
   // A warning that came due while the last one's hooks were still running.
   property int pendingWarningLevel: -1
@@ -40,6 +41,7 @@ Item {
     id: persisted
     reloadableId: "omarchy-battery"
     property int lowBatteryWarnedAt: 0
+    property bool lowBatteryWarningVisible: false
   }
 
   WatchedFile {
@@ -94,6 +96,9 @@ Item {
     var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThresholds, persisted.lowBatteryWarnedAt)
     persisted.lowBatteryWarnedAt = state.warnedAt
     if (state.notify) sendLowBatteryWarning(state.level)
+    if (BatteryModel.shouldDismissLowBatteryWarning(UPower.displayDevice, UPowerDeviceState.Discharging, persisted.lowBatteryWarningVisible, lowBatteryWarningRecoveryThreshold) && !warningDismissProcess.running) {
+      warningDismissProcess.running = true
+    }
   }
 
   function sendLowBatteryWarning(level) {
@@ -105,6 +110,7 @@ Item {
       "omarchy-battery-low",
       String(level)
     ]
+    persisted.lowBatteryWarningVisible = true
     warningProcess.running = true
   }
 
@@ -179,6 +185,14 @@ Item {
     interval: 2000
     onTriggered: {
       if (root.topUpOnce && UPower.onBattery) root.rearmChargeLimit()
+    }
+  }
+
+  Process {
+    id: warningDismissProcess
+    command: ["omarchy-battery-low-dismiss"]
+    onExited: function(exitCode, exitStatus) {
+      if (exitCode === 0) persisted.lowBatteryWarningVisible = false
     }
   }
 
