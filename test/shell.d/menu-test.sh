@@ -503,12 +503,17 @@ const searchOrder = Object.keys(searchItems)
 function makeMenu(whenResults, activeMenu = 'root') {
   const scope = {
     activeMenu,
+    whenResults,
+    itemOrder: searchOrder,
+    providersLoaded: {},
     item: id => menuModel.item(searchItems, id),
-    isVisible: e => menuModel.isVisible(searchItems, searchOrder, whenResults, e),
+    isDescendantOf: (id, ancestor) => menuModel.isDescendantOf(searchItems, id, ancestor),
+    isVisible: e => menuModel.isVisible(searchItems, searchOrder, scope.whenResults, e),
     isDisabled: e => menuModel.isDisabled({}, e)
   }
   scope.isReachable = new Function('root', 'MenuModel', 'return (' + isReachableText + ')')(scope, menuModel)
   scope.matchesQuery = new Function('root', 'MenuModel', 'return (' + matchesQueryText + ')')(scope, menuModel)
+  scope.loadProvidersForSearch = new Function('root', 'return (' + extractFunction('loadProvidersForSearch') + ')')(scope)
   return scope
 }
 
@@ -527,6 +532,27 @@ cyclic.item = id => {
   return menuModel.item(searchItems, id)
 }
 assert(!cyclic.matchesQuery(searchItems.personal, 'personal'), 'menu search excludes a cyclic extension')
+
+const providerSearch = makeMenu({ 'update': false })
+const loaded = []
+providerSearch.loadProviderForMenu = id => loaded.push(id)
+providerSearch.loadProvidersForSearch()
+assertDeepEqual(loaded, [], 'search skips a provider beneath a hidden ancestor')
+providerSearch.activeMenu = 'update.kernel'
+providerSearch.loadProvidersForSearch()
+assertDeepEqual(loaded, ['update.kernel'], 'direct submenu search still loads its provider')
+loaded.length = 0
+providerSearch.activeMenu = 'root'
+providerSearch.opened = true
+providerSearch.filterText = 'linux'
+providerSearch.rebuildDisplay = () => {}
+const guardStart = qml.indexOf('onExited: function(', qml.indexOf('id: guardProc'))
+const guardEnd = qml.indexOf('\n    }', guardStart)
+const guardHandler = qml.slice(guardStart + 'onExited: '.length, guardEnd + 6)
+new Function('root', 'guardProc', 'return (' + guardHandler + ')')(
+  providerSearch, { collected: 'update:w:1\nupdate.kernel:w:1' }
+)(0, 0)
+assertDeepEqual(loaded, ['update.kernel'], 'a fresh guard answer starts providers skipped during the same search')
 JS
 
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully

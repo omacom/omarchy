@@ -557,8 +557,8 @@ Item {
       var entry = root.item(root.itemOrder[i])
       if (!entry || !entry.provider || root.providersLoaded[entry.id]) continue
       if (active !== "root" && entry.id !== active && !root.isDescendantOf(entry.id, active)) continue
-      // A submenu its guard hides has no rows to search.
-      if (!root.isVisible(entry)) continue
+      // Providers below a hidden ancestor have no rows to search.
+      if (!root.isReachable(entry)) continue
 
       root.loadProviderForMenu(entry.id)
     }
@@ -1472,7 +1472,10 @@ Item {
       root.whenResults = nextWhen
       root.checkedResults = nextChecked
       root.disabledResults = nextDisabled
-      if (root.opened) root.rebuildDisplay()
+      if (root.opened) {
+        root.rebuildDisplay()
+        if (!root.dmenuActive && root.filterText.trim()) root.loadProvidersForSearch()
+      }
       // Run the evaluation that had to stand aside. Deferred by a turn so the
       // process is settled before its command is set again.
       if (root.guardsPending) Qt.callLater(function() { root.evaluateGuards() })
