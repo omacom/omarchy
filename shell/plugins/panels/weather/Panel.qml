@@ -141,8 +141,9 @@ Panel {
   // and geo.omarchy.org both carry, so a wttr.in failure cannot flip a foreign
   // location to US units. wttr.in's report answers next, then the locale.
   readonly property string unitCountry: String(locationState.country || "") || reportCountry
+  readonly property string unitLocale: Model.measurementLocale(Quickshell.env("LC_ALL"), Quickshell.env("LC_MEASUREMENT"), Qt.locale().name)
 
-  readonly property bool useImperial: Model.shouldUseImperial(setting("unit", ""), Qt.locale().name, unitCountry)
+  readonly property bool useImperial: Model.shouldUseImperial(setting("unit", ""), unitLocale, unitCountry)
 
   // Auto-refresh interval in minutes; clamped to a sane minimum.
   readonly property int refreshMinutes: Math.max(1, parseInt(setting("refreshMinutes", 15), 10) || 15)
