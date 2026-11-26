@@ -17,6 +17,7 @@ continue_last=false
 account_home_override=""
 account_home_overridden=false
 app_id="org.omarchy.agent"
+prompt_via_approval_clipboard=false
 launch_args=("$@")
 
 # Flags only. A bare prompt would shadow the subcommands under this group, so
@@ -199,6 +200,7 @@ crush)
   elif [[ -n ${prompt:-} ]]; then
     command=(crush)
     prompt_via_clipboard="Crush"
+    prompt_via_approval_clipboard=true
   else
     command=(crush)
     [[ $ask_for_approval == "true" ]] || command+=(--yolo)
@@ -229,6 +231,7 @@ openclaw)
   command=(omarchy-launch-openclaw --tui)
   if [[ -n ${prompt:-} && $ask_for_approval == "true" ]]; then
     prompt_via_clipboard="OpenClaw"
+    prompt_via_approval_clipboard=true
   else
     [[ -n ${prompt:-} ]] && command+=(--message "$prompt")
   fi
@@ -290,13 +293,19 @@ pi)
   elif [[ $continue_last == "true" ]]; then
     command+=(--continue)
   fi
-  [[ -n ${prompt:-} ]] && command+=("$prompt")
+  if [[ -n ${prompt:-} && $ask_for_approval == "true" ]]; then
+    prompt_via_clipboard="Pi"
+    prompt_via_approval_clipboard=true
+  elif [[ -n ${prompt:-} ]]; then
+    command+=("$prompt")
+  fi
   ;;
 kimi)
   # --prompt is non-interactive print mode only; it cannot combine with --yolo.
   if [[ -n ${prompt:-} && $ask_for_approval == "true" ]]; then
     command=(kimi)
     prompt_via_clipboard="Kimi Code"
+    prompt_via_approval_clipboard=true
   elif [[ -n ${prompt:-} ]]; then
     command=(kimi --prompt "$prompt")
   else
@@ -316,6 +325,7 @@ dsh)
   # prompt goes to the clipboard below instead.
   if [[ $ask_for_approval == "true" ]]; then
     command=(dsh web)
+    prompt_via_approval_clipboard=true
   else
     command=(env DSH_PERMISSION_MODE=danger-full-access dsh web)
   fi
@@ -451,12 +461,16 @@ if [[ -n $provider ]]; then
   fi
 fi
 
-# An agent with no way to take a starting prompt still opens, with the prompt
-# on the clipboard to paste as its first message, so a prompted launch from the
-# agents panel or a crash report is not lost.
+# If an agent cannot take a starting prompt, or approval mode withholds it, the
+# interactive session still opens with the task on the clipboard for the user.
 if [[ -n ${prompt:-} && -n ${prompt_via_clipboard:-} ]]; then
   printf '%s' "$prompt" | wl-copy
-  omarchy-notification-send -g 󰅇 "$(omarchy-i18n agents.promptOnClipboard "$prompt_via_clipboard")" \
+  if [[ $prompt_via_approval_clipboard == "true" ]]; then
+    title=$(omarchy-i18n agents.promptApprovalOnClipboard "$prompt_via_clipboard")
+  else
+    title=$(omarchy-i18n agents.promptOnClipboard "$prompt_via_clipboard")
+  fi
+  omarchy-notification-send -g 󰅇 "$title" \
     "$(omarchy-i18n agents.promptOnClipboardBody)"
 fi
 
