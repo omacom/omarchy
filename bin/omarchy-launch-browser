@@ -39,8 +39,16 @@ fi
 # Only a private launch needs the browser's flag, and probing a Firefox-family
 # browser's --help starts the whole binary, so ordinary launches skip it and
 # leave their arguments as they are.
+has_private=false
+for argument in "$@"; do
+  if [[ $argument == "--private" ]]; then
+    has_private=true
+    break
+  fi
+done
+
 private_flag="--private"
-if [[ " $* " == *" --private "* ]]; then
+if [[ $has_private == "true" ]]; then
   if $browser_exec --help 2>/dev/null | grep -q MOZ_LOG; then
     private_flag="--private-window"
   elif [[ $browser_exec =~ edge ]]; then
@@ -50,13 +58,22 @@ if [[ " $* " == *" --private "* ]]; then
   fi
 fi
 
+launch_args=()
+for argument in "$@"; do
+  if [[ $argument == "--private" ]]; then
+    launch_args+=("$private_flag")
+  else
+    launch_args+=("$argument")
+  fi
+done
+
 # The handoff sees the entry's variables too, so it leaves a browser pointed at
 # another profile to the launch instead of giving the URL to the running one,
 # and checks the executable the entry's PATH selects, so a wrapper there runs.
-if ! env "${handoff_env[@]}" omarchy-cmd-browser-handoff "$handoff_browser" "${@/--private/$private_flag}"; then
+if ! env "${handoff_env[@]}" omarchy-cmd-browser-handoff "$handoff_browser" "${launch_args[@]}"; then
   systemd-run --user --quiet --collect --unit="omarchy-browser-$(date +%s%N)" \
     --property=StandardOutput=null --property=StandardError=null \
-    uwsm-app -- "${browser_command[@]}" "${@/--private/$private_flag}"
+    uwsm-app -- "${browser_command[@]}" "${launch_args[@]}"
 fi
 
 url=""
