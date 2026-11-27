@@ -233,7 +233,8 @@ Panel {
     if (!device || !device.address) return
     var mode = audioMode(device)
     if (!canSwitchAudioMode(device, mode)) return
-    Quickshell.execDetached(deviceCommand(mode === "headset" ? "music" : "headset", device.address))
+    // omarchy-bluetooth has no mode actions; they live in omarchy-bluetooth-device.
+    Quickshell.execDetached(["omarchy-bluetooth-device", mode === "headset" ? "music" : "headset", device.address])
   }
 
   function setDefaultAudioSink(sink) {
