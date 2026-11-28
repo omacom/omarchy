@@ -33,6 +33,11 @@ browser_dirs=(
 )
 
 running=()
+declare -A switched=()
+
+browser_running() {
+  [[ -L $1/SingletonLock || -e $1/SingletonLock || -S $1/SingletonSocket ]]
+}
 
 for dir in "${browser_dirs[@]}"; do
   for preferences in "$dir"/*/Preferences; do
@@ -42,7 +47,7 @@ for dir in "${browser_dirs[@]}"; do
 
     # A browser attached to a profile directory holds a SingletonLock in it,
     # which can be a dangling symlink, and a socket beside it.
-    if [[ -L $dir/SingletonLock || -e $dir/SingletonLock || -S $dir/SingletonSocket ]]; then
+    if browser_running "$dir"; then
       running+=("$dir")
       break
     fi
@@ -51,7 +56,18 @@ for dir in "${browser_dirs[@]}"; do
     jq -c '.browser.custom_chrome_frame = false' "$preferences" >"$updated"
     chmod --reference="$preferences" "$updated"
     mv "$updated" "$preferences"
+    switched[$dir]=1
   done
+done
+
+# A browser started with the session can open between the check and the write
+# and read the Preferences from before it, to write them back when it exits. It
+# counts as running, so the caller tries again and the next run switches what
+# it wrote back.
+for dir in "${!switched[@]}"; do
+  if browser_running "$dir"; then
+    running+=("$dir")
+  fi
 done
 
 if (( ${#running[@]} )); then

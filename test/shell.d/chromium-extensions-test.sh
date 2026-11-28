@@ -239,3 +239,17 @@ set_title_bar >/dev/null || fail "with every browser closed nothing is left to r
 jq -e '.browser.custom_chrome_frame == false' "$brave/Default/Preferences" >/dev/null ||
   fail "the browser is switched once it is closed" "$(cat "$brave/Default/Preferences")"
 pass "existing Chromium profiles that never chose a frame get the system title bar"
+
+# A browser started with the session can open between the check and the write.
+# It may have read the old Preferences, so it counts as running and the caller
+# tries again.
+printf '{"browser":{}}\n' >"$brave/Default/Preferences"
+mkdir -p "$test_tmp/racing-bin"
+printf '#!/bin/bash\n[[ $* == *"= false"* ]] && ln -sfn host-1 "%s/SingletonLock"\nexec %q "$@"\n' "$brave" "$(command -v jq)" >"$test_tmp/racing-bin/jq"
+chmod +x "$test_tmp/racing-bin/jq"
+status=0
+running=$(PATH="$test_tmp/racing-bin:$PATH" set_title_bar) || status=$?
+(( status != 0 )) && [[ $running == "$brave" ]] ||
+  fail "a browser that opens during the switch counts as running" "status=$status running=$running"
+rm "$brave/SingletonLock"
+pass "a browser that opens during the switch is tried again"
