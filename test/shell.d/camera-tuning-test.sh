@@ -289,3 +289,70 @@ run_tuning off >/dev/null
 [[ ! -e $work/config/systemd/user/omarchy-camera-guard.service ]] || fail "off removes guard unit"
 
 echo "ok - omarchy-camera-tuning userland relay, overrides, IPA precedence, and lifecycle"
+
+# An ordinary webcam has no relay env. Preview must still select an actual
+# capture device, prefer MJPEG over a slow raw mode, and leave raw-only devices
+# to negotiate their own format and rate.
+cat >"$work/bin/omarchy-capture-webcam-list" <<'SH'
+#!/bin/bash
+[[ ${MOCK_NO_CAMERA:-0} == "1" ]] && exit 0
+printf '%s\n' '/dev/video42  Integrated Camera' '/dev/video7  External Camera'
+SH
+cat >"$work/bin/v4l2-ctl" <<'SH'
+#!/bin/bash
+printf '%s\n' "[0]: 'YUYV' (YUYV 4:2:2)"
+[[ ${MOCK_RAW_ONLY:-0} == "1" ]] || printf '%s\n' "[1]: 'MJPG' (Motion-JPEG, compressed)"
+exit 0
+SH
+cat >"$work/bin/omarchy-i18n" <<'SH'
+#!/bin/bash
+printf '%s\n' 'Camera preview'
+SH
+cat >"$work/bin/ffplay" <<'SH'
+#!/bin/bash
+printf '%s\0' "$@" >"$PREVIEW_ARGS"
+SH
+chmod +x "$work/bin/"*
+export PREVIEW_ARGS="$work/preview-args"
+run_camera preview
+python3 - "$PREVIEW_ARGS" <<'PY'
+import sys
+args = open(sys.argv[1], 'rb').read().decode().rstrip('\0').split('\0')
+assert args[args.index('-i') + 1] == '/dev/video42'
+assert args[args.index('-input_format') + 1] == 'mjpeg'
+assert '-an' in args
+assert '-framerate' not in args and '-video_size' not in args
+PY
+pass "preview works without tuning and prefers a camera's MJPEG stream"
+
+MOCK_RAW_ONLY=1 run_camera preview /dev/video7
+python3 - "$PREVIEW_ARGS" <<'PY'
+import sys
+args = open(sys.argv[1], 'rb').read().decode().rstrip('\0').split('\0')
+assert args[args.index('-i') + 1] == '/dev/video7'
+assert '-input_format' not in args
+PY
+pass "preview accepts an explicit capture device and negotiates raw-only cameras"
+
+rm "$PREVIEW_ARGS"
+! run_camera preview /dev/video1 >/dev/null 2>&1 || fail "preview rejects non-capture devices"
+! MOCK_NO_CAMERA=1 run_camera preview >/dev/null 2>&1 || fail "preview fails without a camera"
+[[ ! -e $PREVIEW_ARGS ]] || fail "a rejected device must not launch the preview"
+pass "preview does not launch a player for missing or non-capture devices"
+
+run_node_test <<'JS'
+const Model = requireFromRoot('shell/plugins/panels/camera/Model.js')
+const camera = (device) => ({ 'media.class': 'Video/Source', 'device.api': 'v4l2', 'api.v4l2.path': device })
+assertEqual(Model.previewDevice([
+  { 'media.class': 'Video/Source', 'device.api': 'xdpw' },
+  { 'media.class': 'Stream/Input/Video' },
+  { 'media.class': 'Video/Source', 'device.api': 'libcamera' },
+  camera('/dev/video10'), camera('/dev/video2')
+]), '/dev/video2', 'preview chooses a V4L2 source in device order, not a screen share')
+assertEqual(Model.previewDevice([
+  {}, { 'media.class': 'Video/Source' },
+  { 'media.class': 'Metadata/Source', 'device.api': 'v4l2', 'api.v4l2.path': '/dev/video0' },
+  camera('/tmp/video0'), camera('/dev/video0;command')
+]), '', 'non-camera and malformed paths do not create a preview button')
+assertEqual(Model.previewDevice([]), '', 'removing the camera removes its preview device')
+JS

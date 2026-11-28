@@ -2,9 +2,11 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.Pipewire
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "Model.js" as Model
 
 BarWidget {
   id: root
@@ -21,7 +23,15 @@ BarWidget {
 
   property bool tuningInstalled: false
   property bool cameraActive: false
-  property bool opened: false
+  property bool tuningOpen: false
+  readonly property bool opened: tuningOpen || previewProc.running
+  property bool stoppingPreview: false
+  readonly property var cameraNodes: Pipewire.nodes.values.filter(function(node) {
+    return node.type === PwNodeType.VideoSource
+  })
+  readonly property string previewDevice: Model.previewDevice(cameraNodes.filter(function(node) {
+    return node.ready
+  }).map(function(node) { return node.properties }))
   property bool saving: false
   property bool pendingSave: false
   property bool pendingReset: false
@@ -73,9 +83,9 @@ BarWidget {
     || Math.abs(savedWarmth - defaultWarmth) > 0.005
     || Math.abs(savedTint - defaultTint) > 0.005
 
-  // Visible only while the camera is actively streaming (or while the user
-  // still has this popup open), plus in `omarchy agent look plugin` preview.
-  visible: previewMode || (tuningInstalled && (cameraActive || opened))
+  // Keep the relay's live tuning behavior; ordinary V4L2 cameras instead get
+  // an idle preview button. Binding nodes reads metadata without opening a stream.
+  visible: previewMode || opened || (tuningInstalled ? cameraActive : previewDevice !== "")
   implicitWidth: visible ? button.implicitWidth : 0
   implicitHeight: visible ? button.implicitHeight : 0
 
@@ -139,11 +149,19 @@ BarWidget {
   }
 
   function open() {
-    if (root.tuningInstalled || root.previewMode) root.opened = true
+    if (root.tuningInstalled || root.previewMode) {
+      root.tuningOpen = true
+    } else if (root.previewDevice !== "" && !previewProc.running) {
+      root.stoppingPreview = false
+      previewProc.command = ["omarchy-camera", "preview", root.previewDevice]
+      previewProc.running = true
+    }
   }
 
   function close() {
-    root.opened = false
+    root.tuningOpen = false
+    root.stoppingPreview = true
+    previewProc.running = false
   }
 
   function toggle() {
@@ -323,8 +341,21 @@ BarWidget {
     root.flushPersist()
   }
 
-  // Gate all CLI invocations on camera-relay.env existing so machines without
-  // camera tuning spawn zero processes.
+  PwObjectTracker { objects: root.previewMode ? [] : root.cameraNodes }
+
+  Process {
+    id: previewProc
+    onExited: function(code, status) {
+      if (!root.stoppingPreview && (code !== 0 || status !== 0)) {
+        Quickshell.execDetached(["omarchy-notification-send", "-u", "normal",
+          Commons.I18n.t("camera.previewFailed")])
+      }
+      root.stoppingPreview = false
+    }
+  }
+
+  // Gate tuning CLI invocations on camera-relay.env. Untuned cameras spawn
+  // no processes until the user opens a preview.
   FileView {
     id: envFile
     path: root.envFilePath
@@ -438,8 +469,8 @@ BarWidget {
     target: root.bar
     ignoreUnknownSignals: true
     function onActivePopoutChanged() {
-      if (root.opened && root.bar && root.bar.activePopout !== root) {
-        root.opened = false
+      if (root.tuningOpen && root.bar && root.bar.activePopout !== root) {
+        root.tuningOpen = false
       }
     }
   }
@@ -449,7 +480,9 @@ BarWidget {
     anchors.fill: parent
     bar: root.bar
     text: "󰄀"
-    tooltipText: Commons.I18n.t("camera.tooltipActive")
+    active: previewProc.running
+    tooltipText: root.tuningInstalled || root.previewMode ? Commons.I18n.t("camera.tooltipActive")
+      : (previewProc.running ? Commons.I18n.t("camera.previewClose") : Commons.I18n.t("camera.previewOpen"))
     onPressed: function(btn) {
       if (btn === Qt.LeftButton) {
         root.toggle()
@@ -462,7 +495,7 @@ BarWidget {
     anchorItem: button
     bar: root.bar
     owner: root
-    open: root.opened
+    open: root.tuningOpen
     contentWidth: card.fittedContentWidth(Style.space(320))
     contentHeight: card.fittedContentHeight(contentColumn.implicitHeight)
 

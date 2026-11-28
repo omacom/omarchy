@@ -1,8 +1,9 @@
 #!/usr/bin/python3
 
-# omarchy:summary=Control the tuned webcam's live image settings
+# omarchy:summary=Preview a webcam or control its tuned image settings
 # omarchy:group=camera
 # omarchy:subcommand=status [--json] — Show current camera image settings
+# omarchy:subcommand=preview [device] — Open a live camera preview without recording
 # omarchy:subcommand=brightness [-1.0..1.0] — Show or set camera brightness
 # omarchy:subcommand=gamma [0.5..3.0] — Show or set camera gamma
 # omarchy:subcommand=contrast [0.0..2.0] — Show or set camera contrast
@@ -21,6 +22,7 @@ import fcntl
 import json
 import math
 import os
+import re
 import select
 import shlex
 import signal
@@ -54,6 +56,7 @@ USAGE = """\
 Usage: omarchy camera [--json] <command> [args...]
 
   status [--json]                   Show current camera image settings
+  preview [device]                 Preview a capture device without recording
   brightness [--live] [-1.0..1.0]   Show or set camera brightness
   gamma [--live] [0.5..3.0]         Show or set camera gamma
   contrast [--live] [0.0..2.0]      Show or set camera contrast
@@ -431,6 +434,30 @@ def cmd_watch() -> int:
         os.close(fd)
 
 
+def cmd_preview(device: str | None) -> None:
+    cameras = subprocess.check_output(["omarchy-capture-webcam-list"], text=True, timeout=5)
+    devices = [line.split()[0] for line in cameras.splitlines() if line.strip()]
+    if device is None:
+        device = devices[0] if devices else None
+    if not device or not re.fullmatch(r"/dev/video[0-9]+", device) or device not in devices:
+        raise RuntimeError("no matching video capture device is available")
+
+    formats = subprocess.check_output(
+        ["v4l2-ctl", "--device", device, "--list-formats"], text=True, timeout=5
+    )
+    # UVC cameras often expose a low-frame-rate raw format first. Prefer their
+    # compressed stream without imposing a resolution or rate they may not support.
+    capture_options = ["-input_format", "mjpeg"] if "'MJPG'" in formats else []
+    title = subprocess.check_output("omarchy-i18n camera.previewTitle".split(), text=True).strip()
+    # Replace this process so closing the bar's Process also releases the camera.
+    os.execvp("ffplay", [
+        "ffplay", "-f", "v4l2", *capture_options, "-i", device,
+        "-window_title", title, "-x", "960", "-y", "540",
+        "-fflags", "nobuffer", "-flags", "low_delay", "-framedrop", "-sync", "ext",
+        "-an", "-loglevel", "error",
+    ])
+
+
 def parse_args(argv: list[str]) -> tuple[bool, bool, list[str]]:
     as_json = False
     live_only = False
@@ -458,6 +485,12 @@ def main(argv: list[str]) -> int:
     as_json, live_only, args = parse_args(argv)
     cmd = args[0] if args else "status"
     rest = args[1:]
+
+    if cmd == "preview":
+        if len(rest) > 1 or as_json or live_only:
+            raise UsageError("Usage: omarchy camera preview [device]")
+        cmd_preview(rest[0] if rest else None)
+        return 0
 
     if cmd == "watch":
         return cmd_watch()
@@ -550,6 +583,6 @@ if __name__ == "__main__":
     except UsageError as exc:
         sys.stderr.write(f"omarchy-camera: {exc}\n")
         raise SystemExit(2)
-    except RuntimeError as exc:
+    except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
         sys.stderr.write(f"omarchy-camera: {exc}\n")
         raise SystemExit(1)
