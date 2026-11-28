@@ -220,3 +220,102 @@ for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
 done
 rm -f "$platform_root/displays.conf"
 pass "every external monitor is probed without the directive"
+
+# Software screen_shader fallback when no kernel backlight exists on the sole
+# active internal panel.
+soft_bin="$test_tmp/soft-bin"
+soft_state="$test_tmp/state"
+soft_log="$test_tmp/soft-calls"
+mkdir -p "$soft_bin" "$soft_state"
+
+cat >"$soft_bin/omarchy-hw-display" <<'SH'
+#!/bin/bash
+exit 1
+SH
+
+cat >"$soft_bin/omarchy-osd" <<'SH'
+#!/bin/bash
+printf 'omarchy-osd %s\n' "$*" >>"$SOFT_LOG"
+SH
+
+cat >"$soft_bin/hyprctl" <<'SH'
+#!/bin/bash
+printf 'hyprctl %s\n' "$*" >>"$SOFT_LOG"
+case "${1:-}" in
+  monitors)
+    if [[ ${SOFT_MULTI_MONITOR:-0} == "1" ]]; then
+      printf '%s\n' '[{"name":"eDP-1","focused":true,"disabled":false},{"name":"DP-1","focused":false,"disabled":false}]'
+    else
+      printf '%s\n' '[{"name":"eDP-1","focused":true,"disabled":false}]'
+    fi
+    ;;
+  getoption)
+    printf 'str: %s\nset: true\n' "${SOFT_ACTIVE_SHADER:-[[EMPTY]]}"
+    ;;
+  eval)
+    printf 'ok\n'
+    ;;
+esac
+SH
+
+chmod +x "$soft_bin"/*
+
+run_soft_brightness() {
+  SOFT_LOG="$soft_log" CALL_LOG="$call_log" \
+    XDG_RUNTIME_DIR="$runtime_dir" XDG_STATE_HOME="$soft_state" \
+    PATH="$soft_bin:$mock_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
+}
+
+brightness=$(run_soft_brightness --monitor eDP-1)
+[[ $brightness == "100" ]] || fail "software fallback defaults to 100%" "actual: $brightness"
+pass "software fallback defaults to 100%"
+
+: >"$soft_log"
+run_soft_brightness --monitor eDP-1 5%-
+brightness=$(run_soft_brightness --monitor eDP-1)
+[[ $brightness == "95" ]] || fail "software fallback steps down by 5%" "actual: $brightness"
+shader_a="$soft_state/omarchy/shaders/software-brightness-a.frag"
+toggle_lua="$soft_state/omarchy/toggles/hypr/software-brightness.lua"
+[[ -f $shader_a ]] || fail "software fallback writes GLES3 shader file"
+grep -qF '#version 300 es' "$shader_a" || fail "software fallback shader uses GLSL ES 3.00"
+grep -qF '0.950' "$shader_a" || fail "software fallback shader applies 95% multiplier"
+[[ -f $toggle_lua ]] || fail "software fallback persists state toggle"
+grep -qF "screen_shader = \"$shader_a\"" "$toggle_lua" || fail "state toggle points to active shader"
+grep -qF 'hyprctl eval hl.config({ decoration = { screen_shader =' "$soft_log" || fail "software fallback applies shader via hyprctl eval"
+if grep -qF 'hyprctl reload' "$soft_log"; then
+  fail "software fallback does not call hyprctl reload"
+fi
+grep -qF 'omarchy-osd -i brightness -p 95' "$soft_log" || fail "software fallback shows OSD with new brightness"
+pass "software fallback dims via GLES3 shader and state toggle without reload"
+
+SOFT_ACTIVE_SHADER="$shader_a" run_soft_brightness --no-osd --monitor eDP-1 5%-
+shader_b="$soft_state/omarchy/shaders/software-brightness-b.frag"
+[[ -f $shader_b ]] || fail "subsequent step alternates shader filename"
+grep -qF '0.900' "$shader_b" || fail "second step updates shader multiplier to 90%"
+pass "software fallback alternates shader filename across steps"
+
+SOFT_ACTIVE_SHADER="$shader_b" run_soft_brightness --no-osd --monitor eDP-1 1%
+brightness=$(SOFT_ACTIVE_SHADER="$shader_a" run_soft_brightness --monitor eDP-1)
+[[ $brightness == "15" ]] || fail "software fallback clamps minimum brightness to 15%" "actual: $brightness"
+pass "software fallback clamps minimum brightness to 15%"
+
+: >"$soft_log"
+SOFT_ACTIVE_SHADER="$shader_a" run_soft_brightness --no-osd --monitor eDP-1 100%
+[[ ! -e $toggle_lua && ! -e $shader_a && ! -e $shader_b ]] || fail "100% removes toggle and shader files"
+grep -qF 'hyprctl eval hl.config({ decoration = { screen_shader = "" } })' "$soft_log" || fail "100% clears decoration.screen_shader"
+pass "100% clears screen shader and removes state toggle"
+
+if SOFT_MULTI_MONITOR=1 run_soft_brightness --no-osd --monitor eDP-1 5%- >/dev/null 2>&1; then
+  fail "software fallback refuses to run when another monitor is enabled"
+fi
+pass "software fallback skips when multiple monitors are active"
+
+if SOFT_ACTIVE_SHADER="/tmp/custom-crt.frag" run_soft_brightness --no-osd --monitor eDP-1 5%- >/dev/null 2>&1; then
+  fail "software fallback refuses to overwrite a custom screen shader"
+fi
+pass "software fallback preserves unrelated custom screen shaders"
+
+if run_soft_brightness --no-osd --monitor eDP-1 bogus >/dev/null 2>&1; then
+  fail "software fallback rejects invalid step syntax"
+fi
+pass "software fallback rejects invalid step syntax"
