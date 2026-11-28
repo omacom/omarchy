@@ -175,6 +175,74 @@ function o.region()
   return region
 end
 
+-- X11 keycodes are evdev codes plus 8. Only the rows Omarchy binds by code
+-- need naming so a personal keysym bind replaces the matching default keycode.
+local keycode_keysyms = {
+  [10] = "1", [11] = "2", [12] = "3", [13] = "4", [14] = "5",
+  [15] = "6", [16] = "7", [17] = "8", [18] = "9", [19] = "0",
+  [20] = "MINUS", [21] = "EQUAL",
+  [34] = "BRACKETLEFT", [35] = "BRACKETRIGHT",
+  [47] = "SEMICOLON", [48] = "APOSTROPHE", [49] = "GRAVE", [51] = "BACKSLASH",
+  [59] = "COMMA", [60] = "PERIOD", [61] = "SLASH",
+}
+
+local function binding_signature(keys)
+  local parts = {}
+  for raw in (keys .. "+"):gmatch("([^+]*)%+") do
+    local part = raw:match("^%s*(.-)%s*$")
+    if part ~= "" then
+      table.insert(parts, part)
+    end
+  end
+
+  local key = table.remove(parts) or ""
+  local code = tonumber(key:match("^[Cc][Oo][Dd][Ee]:(%d+)$") or "")
+  if code and keycode_keysyms[code] then
+    key = keycode_keysyms[code]
+  end
+
+  for index, modifier in ipairs(parts) do
+    parts[index] = modifier:upper()
+  end
+  table.sort(parts)
+  table.insert(parts, key:upper())
+
+  return table.concat(parts, "+")
+end
+
+-- Chords bound while loading Omarchy's defaults. The first personal o.bind on
+-- the same chord unbinds the default so a new Omarchy default never stacks
+-- under a user's existing binding, while personal binds can still stack.
+local default_bindings = {}
+local recording_defaults = false
+
+function o.with_default_bindings(fn)
+  local previous = recording_defaults
+  recording_defaults = true
+  local ok, err = pcall(fn)
+  recording_defaults = previous
+  if not ok then
+    error(err, 0)
+  end
+end
+
+local function clear_default_binding(keys)
+  local signature = binding_signature(keys)
+  local defaults = default_bindings[signature]
+  if not defaults then
+    return nil
+  end
+
+  default_bindings[signature] = nil
+  if hl.unbind then
+    for default_keys in pairs(defaults) do
+      hl.unbind(default_keys)
+    end
+  end
+
+  return defaults
+end
+
 function o.bind(keys, description, dispatcher, options)
   local opts = options or {}
 
@@ -188,11 +256,22 @@ function o.bind(keys, description, dispatcher, options)
     dispatcher = hl.dsp.exec_cmd(dispatcher)
   end
 
+  if recording_defaults then
+    local signature = binding_signature(keys)
+    default_bindings[signature] = default_bindings[signature] or {}
+    default_bindings[signature][keys] = true
+  else
+    clear_default_binding(keys)
+  end
+
   hl.bind(keys, dispatcher, opts)
 end
 
 function o.rebind(keys, description, dispatcher, options)
-  hl.unbind(keys)
+  local unbound = clear_default_binding(keys)
+  if not unbound or not unbound[keys] then
+    hl.unbind(keys)
+  end
   o.bind(keys, description, dispatcher, options)
 end
 
