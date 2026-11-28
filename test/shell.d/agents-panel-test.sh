@@ -656,17 +656,25 @@ const safeDeviceIdSrc = source.match(/function safeDeviceId\([^]*?\n  \}/)[0]
 const start = source.indexOf('function numberValue')
 const end = source.indexOf('function providerSnapshot')
 assert(start > 0 && end > start, 'agents Main.qml exposes its sync aggregation helpers')
+const RealDate = Date
+const fixedNow = new RealDate(2026, 10, 28, 12, 0, 0)
+class FixedDate extends RealDate {
+  constructor(...args) {
+    super(...(args.length === 0 ? [fixedNow.getTime()] : args))
+  }
+  static now() { return fixedNow.getTime() }
+}
 const agg = new Function(
-  'Quickshell', 'root',
+  'Quickshell', 'root', 'Date',
   safeDeviceIdSrc + '\n' + source.slice(start, end) + '\nreturn { recentDateStrings, aggregateSnapshots }'
-)({ env: () => '' }, { detectedHostname: '' })
+)({ env: () => '' }, { detectedHostname: '' }, FixedDate)
 
 const dates = agg.recentDateStrings()
 const today = dates[dates.length - 1]
 const yesterday = dates[dates.length - 2]
 const [yYear, yMonth, yDay] = yesterday.split('-').map(Number)
-const yesterdayIso = new Date(yYear, yMonth - 1, yDay, 12, 0, 0).toISOString()
-const todayIso = new Date().toISOString()
+const yesterdayIso = new RealDate(yYear, yMonth - 1, yDay, 12, 0, 0).toISOString()
+const todayIso = fixedNow.toISOString()
 const bucket = (inputTokens, outputTokens) => ({ inputTokens, outputTokens, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 })
 
 const merged = agg.aggregateSnapshots([
