@@ -334,19 +334,33 @@ Panel {
 
     scannerDevice = nextDevice
 
-    if (scannerDevice)
+    if (scannerDevice && scannerDevice.scannerEnabled !== enabled)
       scannerDevice.scannerEnabled = enabled
   }
 
+  function otherPanelOpen() {
+    if (!bar || typeof bar.moduleWidgets !== "function") return false
+    var peers = bar.moduleWidgets(moduleName)
+    for (var i = 0; i < peers.length; i++)
+      if (peers[i] && peers[i] !== root && peers[i].opened === true) return true
+    return false
+  }
+
+  function releaseScanner() {
+    if (!scannerDevice) return
+    if (otherPanelOpen()) scannerDevice = null
+    else setScannerEnabled(false)
+  }
+
   Component.onDestruction: {
-    if (scannerDevice) scannerDevice.scannerEnabled = false
+    if (scannerDevice && !otherPanelOpen()) scannerDevice.scannerEnabled = false
   }
 
   // KeyboardPanel primes layer-shell focus whenever the panel opens. That's
   // what makes the SUPER+CTRL+W keybind land here with navigation ready.
   onOpenedChanged: {
     if (opened) {
-      refresh(true)
+      refresh(!(wifiDevice && wifiDevice.scannerEnabled))
       selectedIndex = wifiNetworks.length > 0 ? 0 : -1
       wifiActionFocused = false
       focusSection = hasCaptivePortal ? "portal" : (wifiNetworks.length > 0 ? "wifi" : "dns")
@@ -370,7 +384,11 @@ Panel {
       routerPingLatency = -1
       internetPingLatency = -1
       internetPingPacketLoss = 0
-      setScannerEnabled(false)
+      // Quickshell's WifiDevice.scannerEnabled write is synchronous on D-Bus
+      // (~80-100ms), so wait for KeyboardPanel's close fade to finish
+      // (panel.onVisibleChanged) before releasing it; release now only if the
+      // panel is already hidden.
+      if (!panel.visible) releaseScanner()
     }
   }
 
@@ -1296,6 +1314,7 @@ Panel {
     owner: root
     bar: root.bar
     open: root.opened
+    onVisibleChanged: if (!visible && !root.opened) root.releaseScanner()
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
@@ -1490,7 +1509,7 @@ Panel {
         Column {
           id: heroLabels
           anchors.left: heroIcon.right
-          anchors.leftMargin: Style.space(14)
+          anchors.leftMargin: Style.heroTitleInset(heroIcon.width)
           anchors.right: parent.right
           anchors.rightMargin: heroActions.width > 0 ? heroActions.width + Style.space(12) : 0
           anchors.verticalCenter: parent.verticalCenter
@@ -1821,7 +1840,7 @@ Panel {
         id: networkList
         visible: root.wifiStationAvailable
         width: parent.width
-        height: Math.min(contentHeight, Style.space(240))
+        height: Math.min(contentHeight, Style.space(252))
         spacing: Style.space(4)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -1854,6 +1873,9 @@ Panel {
             id: delegateColumn
             width: parent.width
             spacing: Style.space(4)
+            // A header that follows rows needs air above it, or it reads as
+            // a caption for the row it sits under.
+            topPadding: index > 0 && sectionTitle !== "" ? Style.space(8) : 0
 
             PanelSectionHeader {
               visible: sectionTitle !== ""
@@ -1905,6 +1927,7 @@ Panel {
       if (!isHovered) return
       root.cursorActive = true
       root.focusSection = "band"
+      root.bandAutoFocused = false
       root.bandIndex = pill.slot
     }
   }
@@ -2025,7 +2048,7 @@ Panel {
       height: rowBody.implicitHeight
       hoverEnabled: true
       acceptedButtons: Qt.LeftButton
-      cursorShape: Qt.PointingHandCursor
+      cursorShape: row.isPasswordOpen ? Qt.ArrowCursor : Qt.PointingHandCursor
       enabled: !root.busy
 
       // Move the cursor here when the mouse enters; mouse leaving doesn't
@@ -2041,6 +2064,7 @@ Panel {
         root.focusSection = "wifi"
         root.selectedIndex = row.index
         root.wifiActionFocused = false
+        if (row.isPasswordOpen) return
         if (row.isConnected) {
           root.disconnectRow(row.net.ssid)
           return
@@ -2203,7 +2227,7 @@ Panel {
         id: idField
         visible: row.isEnterprise && !row.isBusy && !row.isFailed
         anchors.left: parent.left
-        anchors.right: connectPwBtn.left
+        anchors.right: pwActions.left
         anchors.top: parent.top
         anchors.rightMargin: Style.space(6)
         placeholderText: Commons.I18n.t("network.identity")
@@ -2227,7 +2251,7 @@ Panel {
         id: pwField
         visible: !row.isBusy && !row.isFailed
         anchors.left: parent.left
-        anchors.right: connectPwBtn.left
+        anchors.right: pwActions.left
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Style.spacing.rowGap / 2
         anchors.rightMargin: Style.space(6)
@@ -2273,34 +2297,39 @@ Panel {
         }
       }
 
-      // Esc closes the prompt (handled by pwField.Keys.onEscapePressed)
-      // so there's no separate cancel button.
-      PanelActionButton {
-        id: connectPwBtn
+      // Not focus targets, so typing carries on in pwField after a click.
+      Row {
+        id: pwActions
         visible: !row.isBusy && !row.isFailed
-        anchors.right: revealPwBtn.left
-        anchors.rightMargin: Style.space(2)
-        anchors.verticalCenter: parent.verticalCenter
-        enabled: row.net && pwField.text.length > 0 && (!row.isEnterprise || idField.text.length > 0)
-        iconText: "󰄬"
-        tooltipText: Commons.I18n.t("network.connect")
-        foreground: root.bar.foreground
-        fontFamily: root.bar.fontFamily
-        onClicked: row.submitCredentials()
-      }
-
-      // 22×22 right-anchored to line up with lockIndicator above. Not a
-      // focus target, so typing carries on in pwField after a click.
-      PanelActionButton {
-        id: revealPwBtn
-        visible: connectPwBtn.visible
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        iconText: passwordPanel.revealed ? "󰈉" : "󰈈"
-        tooltipText: passwordPanel.revealed ? Commons.I18n.t("network.hidePassword") : Commons.I18n.t("network.showPassword")
-        foreground: root.bar.foreground
-        fontFamily: root.bar.fontFamily
-        onClicked: passwordPanel.revealed = !passwordPanel.revealed
+        spacing: Style.space(2)
+
+        PanelActionButton {
+          iconText: passwordPanel.revealed ? "󰈉" : "󰈈"
+          tooltipText: passwordPanel.revealed ? Commons.I18n.t("network.hidePassword") : Commons.I18n.t("network.showPassword")
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          onClicked: passwordPanel.revealed = !passwordPanel.revealed
+        }
+
+        PanelActionButton {
+          enabled: row.net && pwField.text.length > 0 && (!row.isEnterprise || idField.text.length > 0)
+          iconText: "󰄬"
+          tooltipText: Commons.I18n.t("network.connect")
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          onClicked: row.submitCredentials()
+        }
+
+        PanelActionButton {
+          iconText: "✕"
+          fontSize: Style.font.bodySmall
+          tooltipText: Commons.I18n.t("common.cancel")
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          onClicked: root.cancelPasswordPrompt()
+        }
       }
     }
   }
