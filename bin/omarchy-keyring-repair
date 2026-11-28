@@ -1,6 +1,8 @@
-#!/usr/bin/python3
+#!/bin/bash
 # omarchy:summary=Repair corrupted multiline secrets in Omarchy cleartext default keyring
 # omarchy:hidden=true
+
+exec /usr/bin/python3 -I - "$@" <<'PY'
 """Normalizes corrupted cleartext GNOME Keyring files without data loss.
 
 In gnome-keyring up through 1:51.1-1, generate_item() in
@@ -364,3 +366,4 @@ if __name__ == "__main__":
     except Exception as exc:  # noqa: BLE001
         sys.stderr.write(f"omarchy-keyring-repair: unexpected error: {exc}\n")
         sys.exit(1)
+PY
