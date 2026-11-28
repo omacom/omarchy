@@ -34,7 +34,7 @@ secret=another_token
 EOF
 
 cp -a "$OMARCHY_KEYRING_DIR/Default_keyring.keyring" "$tmpdir/before.keyring"
-python3 "$repair"
+"$repair"
 cmp -s "$tmpdir/before.keyring" "$OMARCHY_KEYRING_DIR/Default_keyring.keyring" ||
   fail "valid cleartext keyring was altered"
 pass "valid cleartext keyring is unmodified"
@@ -66,7 +66,7 @@ cat "$tmpdir/valid_item_1.snippet" >>"$OMARCHY_KEYRING_DIR/Default_keyring.keyri
 printf '\n[2]\nitem-type=0\ndisplay-name=Complex Multiline Secret\nsecret=line1_val\r\nline2_with_equals=abc==\r\nline3_with_backslash\\slash\twith\ttab\nmtime=fake_metadata_payload\n\n# interior comment in secret\nline4_end\n#note at end of secret\n\nctime=1700000000\nmtime=1700000000\n\n[2:attribute0]\nname=service\ntype=string\nvalue=roundtrip_test\n\n' >>"$OMARCHY_KEYRING_DIR/Default_keyring.keyring"
 cat "$tmpdir/valid_item_3.snippet" >>"$OMARCHY_KEYRING_DIR/Default_keyring.keyring"
 
-python3 "$repair"
+"$repair"
 
 # Assert valid items and their surrounding comments were preserved byte-for-byte
 grep -Fqz "$(cat "$tmpdir/valid_item_1.snippet")" "$OMARCHY_KEYRING_DIR/Default_keyring.keyring" ||
@@ -140,7 +140,7 @@ ctime=1700000000
 unresolvable_dangling_bare_line
 EOF
 cp -a "$ambig_file" "$tmpdir/ambig_before.keyring"
-! python3 "$repair" 2>/dev/null || fail "repair should return nonzero on ambiguous corruption"
+! "$repair" 2>/dev/null || fail "repair should return nonzero on ambiguous corruption"
 cmp -s "$tmpdir/ambig_before.keyring" "$ambig_file" || fail "ambiguous file should not be modified"
 rm -f "$ambig_file"
 pass "ambiguous corruption halts safely without replacing file"
@@ -159,7 +159,7 @@ second
 display-name=value
 EOF
 cp -a "$ambig_section_file" "$tmpdir/ambig_sec_before.keyring"
-! python3 "$repair" 2>/dev/null || fail "repair should reject ambiguous section boundary"
+! "$repair" 2>/dev/null || fail "repair should reject ambiguous section boundary"
 cmp -s "$tmpdir/ambig_sec_before.keyring" "$ambig_section_file" || fail "ambiguous section file should not be modified"
 rm -f "$ambig_section_file"
 pass "ambiguous section boundaries rejected without shortening secrets"
@@ -167,14 +167,14 @@ pass "ambiguous section boundaries rejected without shortening secrets"
 # 6. Encrypted binary keyrings are left untouched (#14913 compatibility)
 printf 'GnomeKeyring\n\r\0\0encrypted_binary_payload' >"$OMARCHY_KEYRING_DIR/login.keyring"
 cp -a "$OMARCHY_KEYRING_DIR/login.keyring" "$tmpdir/login.before"
-python3 "$repair"
+"$repair"
 cmp -s "$tmpdir/login.before" "$OMARCHY_KEYRING_DIR/login.keyring" ||
   fail "encrypted binary keyring was altered by repair script"
 pass "encrypted keyrings remain untouched"
 
 # 7. Missing directory or empty directory exits 0 cleanly
 export OMARCHY_KEYRING_DIR="$tmpdir/nonexistent"
-python3 "$repair" || fail "repair script failed on missing directory"
+"$repair" || fail "repair script failed on missing directory"
 pass "missing keyring directory handled cleanly"
 
 # 8. Read-only directory causes failed repair to return exit code 1 (skipped for root)
@@ -191,7 +191,7 @@ val2
 EOF
   chmod 0555 "$ro_dir"
   export OMARCHY_KEYRING_DIR="$ro_dir"
-  ! python3 "$repair" 2>/dev/null || fail "repair script should exit nonzero when commit fails"
+  ! "$repair" 2>/dev/null || fail "repair script should exit nonzero when commit fails"
   chmod 0755 "$ro_dir"
   pass "failed repair returns nonzero exit code"
 else
@@ -206,7 +206,7 @@ rm -f "$OMARCHY_KEYRING_DIR"/*.keyring
 crlf_file="$OMARCHY_KEYRING_DIR/crlf.keyring"
 printf '[keyring]\r\ndisplay-name=CRLF Keyring\r\n\r\n[1]\r\nitem-type=0\r\ndisplay-name=CRLF Secret\r\nsecret=crlf_line1\r\ncrlf_line2\r\ncrlf_line3\r\nctime=1700000000\r\nmtime=1700000000\r\n' >"$crlf_file"
 
-python3 "$repair"
+"$repair"
 
 grep -Fq $'\r\n' "$crlf_file" || fail "CRLF keyring line endings were not preserved"
 grep -Fq 'secret=crlf_line1\ncrlf_line2\ncrlf_line3' "$crlf_file" || fail "secret line contains extraneous carriage returns"
@@ -244,7 +244,7 @@ ctime=1700000000
 mtime=1700000000
 EOF
 
-python3 "$repair"
+"$repair"
 
 (( $(grep -c '^ctime=1700000000$' "$embed_file") == 1 )) || fail "missing or duplicate section ctime"
 (( $(grep -c '^mtime=1700000000$' "$embed_file") == 1 )) || fail "missing or duplicate section mtime"
@@ -282,7 +282,7 @@ mtime=1700000000
 EOF
 
 cp -a "$ambig_bracket_file" "$tmpdir/ambig_bracket_before.keyring"
-! python3 "$repair" 2>/dev/null || fail "repair should return nonzero on ambiguous bracket header"
+! "$repair" 2>/dev/null || fail "repair should return nonzero on ambiguous bracket header"
 cmp -s "$tmpdir/ambig_bracket_before.keyring" "$ambig_bracket_file" || fail "ambiguous bracket file was modified"
 rm -f "$ambig_bracket_file" "$tmpdir/ambig_bracket_before.keyring"
 pass "ambiguous bracket boundary halts safely without modifying file"
@@ -311,7 +311,7 @@ value=Code
 EOF
 
 cp -a "$valid_prov_file" "$tmpdir/valid_prov_before.keyring"
-python3 "$repair"
+"$repair"
 cmp -s "$tmpdir/valid_prov_before.keyring" "$valid_prov_file" || fail "valid provisioned keyring was modified"
 rm -f "$valid_prov_file" "$tmpdir/valid_prov_before.keyring"
 pass "valid provisioned keyring with lock-on-idle is untouched"
@@ -331,7 +331,7 @@ ctime=1700000000
 mtime=1700000000
 EOF
 
-python3 "$repair"
+"$repair"
 
 python3 - << 'PY'
 import os
@@ -364,7 +364,7 @@ ctime=1700000000
 mtime=1700000000
 EOF
 
-python3 "$repair"
+"$repair"
 
 python3 - << 'PY'
 import os
@@ -403,7 +403,7 @@ mtime=1700000000
 ctime=1700000000
 KEYRING
 
-python3 "$repair" || fail "repair refused a keyring carrying lock-timeout"
+"$repair" || fail "repair refused a keyring carrying lock-timeout"
 grep -Fqx 'secret=first\nsecond' "$lock_timeout_file" || fail "lock-timeout keyring was not repaired"
 rm -f "$lock_timeout_file"
 pass "keyring with lock-timeout is repaired"
@@ -433,7 +433,7 @@ value=real
 KEYRING
 
 cp -a "$forged_file" "$tmpdir/forged_before.keyring"
-! python3 "$repair" 2>/dev/null || fail "repair should refuse an item forged inside a secret"
+! "$repair" 2>/dev/null || fail "repair should refuse an item forged inside a secret"
 cmp -s "$tmpdir/forged_before.keyring" "$forged_file" || fail "forged item file was modified"
 rm -f "$forged_file" "$tmpdir/forged_before.keyring"
 pass "item forged inside a secret is refused without modifying file"
@@ -454,7 +454,7 @@ ctime=1700000000
 mtime=1700000000
 KEYRING
 
-python3 "$repair" || fail "repair failed on secret containing lock property strings"
+"$repair" || fail "repair failed on secret containing lock property strings"
 
 python3 - << 'PY'
 import os
@@ -488,7 +488,7 @@ mtime=1700000000
 KEYRING
 
 cp -a "$empty_bracket_file" "$tmpdir/empty_bracket_before.keyring"
-! python3 "$repair" 2>/dev/null || fail "repair should reject empty bracket continuation line"
+! "$repair" 2>/dev/null || fail "repair should reject empty bracket continuation line"
 cmp -s "$tmpdir/empty_bracket_before.keyring" "$empty_bracket_file" || fail "empty bracket file was modified"
 rm -f "$empty_bracket_file" "$tmpdir/empty_bracket_before.keyring"
 pass "empty bracket continuation line is refused without modifying file"
@@ -524,7 +524,7 @@ mtime=1700000000
 KEYRING
 
 cp -a "$legacy_acl_file" "$tmpdir/legacy_acl_before.keyring"
-! python3 "$repair" 2>/dev/null || fail "repair should return nonzero when a legacy ACL keyring is present"
+! "$repair" 2>/dev/null || fail "repair should return nonzero when a legacy ACL keyring is present"
 cmp -s "$tmpdir/legacy_acl_before.keyring" "$legacy_acl_file" || fail "legacy ACL keyring was modified"
 grep -Fqx 'secret=line1\nline2' "$sibling_corrupt" || fail "repairable sibling keyring was not recovered"
 rm -f "$legacy_acl_file" "$tmpdir/legacy_acl_before.keyring" "$sibling_corrupt"
@@ -539,7 +539,7 @@ line2
 KEYRING
 
 cp -a "$foreign_file" "$tmpdir/foreign_before.keyring"
-python3 "$repair" || fail "foreign keyfile should exit 0 untouched"
+"$repair" || fail "foreign keyfile should exit 0 untouched"
 cmp -s "$tmpdir/foreign_before.keyring" "$foreign_file" || fail "foreign keyfile was modified"
 rm -f "$foreign_file" "$tmpdir/foreign_before.keyring"
 pass "foreign keyfile without [keyring] first header is untouched"
