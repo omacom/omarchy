@@ -6,19 +6,22 @@
 
 # Runs once, early on the first boot after omarchy-system-factory-reset, via
 # omarchy-system-factory-reset-finish.service (armed by /var/lib/omarchy/provisioning/wipe-pending).
-# Ordered before home.mount/var-log.mount so @home and @log can be dropped and
-# recreated as empty subvolumes instead of rm -rf'd file by file.
+# Ordered before home.mount/var-log.mount/var-cache-pacman-pkg.mount so @home,
+# @log, and @pkg can be dropped and recreated as empty subvolumes instead of
+# rm -rf'd file by file.
 #
 # The root is already a fresh clone of @factory (staged by
 # omarchy-system-factory-reset); this deletes the previous root (@omarchy-old-*),
-# recreates @home/@log, and repairs /.snapshots. A reset staged by an older
-# Omarchy on a machine without @factory (wipe-degraded) kept its root instead,
-# and is scrubbed in place here.
+# recreates @home/@log/@pkg, removes any extra top-level subvolumes outside the
+# factory layout, and repairs /.snapshots. A reset staged by an older Omarchy on
+# a machine without @factory (wipe-degraded) kept its root instead, and is
+# scrubbed in place here.
 
 set -uo pipefail
 
 PROVISIONING_DIR=/var/lib/omarchy/provisioning
 TOP_MNT=/run/omarchy-system-factory-reset-finish-top
+FSTAB_PATH="${FSTAB_PATH:-/etc/fstab}"
 
 [[ -f $PROVISIONING_DIR/wipe-pending ]] || exit 0
 
@@ -54,8 +57,10 @@ delete_subvolume() {
   [[ -d $path ]] || return 0
 
   if ! btrfs subvolume delete --recursive "$path" 2>/dev/null; then
-    # Older btrfs-progs without --recursive: delete nested subvolumes deepest
-    # first, then the subvolume itself.
+    # Older btrfs-progs without --recursive, or a read-only parent containing
+    # nested subvolumes: clear ro, delete nested subvolumes deepest first, then
+    # the subvolume itself.
+    btrfs property set -ts "$path" ro false 2>/dev/null || true
     local nested
     nested=$(btrfs subvolume list -o "$path" 2>/dev/null | awk '{print $NF}')
     if [[ -n $nested ]]; then
@@ -70,8 +75,53 @@ delete_subvolume() {
 
 recreate_subvolume() {
   local name="$1"
-  delete_subvolume "$TOP_MNT/$name"
+  delete_subvolume "$TOP_MNT/$name" || return 1
   btrfs subvolume create "$TOP_MNT/$name"
+}
+
+fstab_top_subvolumes() {
+  [[ -r $FSTAB_PATH ]] || return 0
+  awk '
+    /^[[:space:]]*#/ || NF < 4 { next }
+    $3 == "btrfs" {
+      n = split($4, opts, ",")
+      for (i = 1; i <= n; i++) {
+        if (opts[i] ~ /^subvol=/) {
+          sub(/^subvol=\/?/, "", opts[i])
+          sub(/\/.*$/, "", opts[i])
+          if (opts[i] != "") print opts[i]
+        }
+      }
+    }
+  ' "$FSTAB_PATH"
+}
+
+delete_extra_subvolumes() {
+  local preserved entry name
+  preserved=$(printf '%s\n' @ @factory @home @log @pkg; fstab_top_subvolumes)
+
+  local old_nullglob old_dotglob
+  old_nullglob=$(shopt -p nullglob || true)
+  old_dotglob=$(shopt -p dotglob || true)
+  shopt -s nullglob dotglob
+
+  for entry in "$TOP_MNT"/*; do
+    [[ -d $entry ]] || continue
+    name=$(basename "$entry")
+    if grep -qxF -- "$name" <<<"$preserved"; then
+      continue
+    fi
+    btrfs subvolume show "$entry" >/dev/null 2>&1 || continue
+    log "deleting extra top-level subvolume $name"
+    if ! delete_subvolume "$entry"; then
+      eval "$old_nullglob"
+      eval "$old_dotglob"
+      abort "could not delete extra subvolume $name"
+    fi
+  done
+
+  eval "$old_nullglob"
+  eval "$old_dotglob"
 }
 
 # Only for a reset staged by an Omarchy that still had the degraded path: the
@@ -152,6 +202,13 @@ main() {
   log "recreating @home and @log"
   recreate_subvolume @home || abort "could not recreate @home"
   recreate_subvolume @log || abort "could not recreate @log"
+
+  if [[ -d $TOP_MNT/@pkg ]] || fstab_top_subvolumes | grep -qxF "@pkg"; then
+    log "recreating @pkg"
+    recreate_subvolume @pkg || abort "could not recreate @pkg"
+  fi
+
+  delete_extra_subvolumes
 
   repair_snapshots_dir
 

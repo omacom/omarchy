@@ -191,3 +191,24 @@ unshare -Ur env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" OMARCHY_BOOT_STORE=
 grep -Fq -- "Usage: reset-main" "$tmp/errors" || fail "factory reset prints usage on stderr for --yes without Secure Boot" "$(cat "$tmp/errors")"
 [[ ! -e $tmp/reset.log && ! -e $tmp/top ]] || fail "--yes rejection without Secure Boot comes before logging or mounting"
 pass "factory reset preserves Secure Boot refusal for --yes and rejects unknown arguments with usage on stderr"
+
+# Extra top-level Btrfs subvolumes outside the factory layout are called out in
+# the confirmation prompt so the seller knows they will be erased too.
+mkdir -p "$tmp/top/@" "$tmp/top/@factory/etc" "$tmp/top/@home" "$tmp/top/@log" \
+  "$tmp/top/@pkg" "$tmp/top/@omarchy-boot" "$tmp/top/@projects" "$tmp/top/plain-dir"
+cat >"$tmp/bin/btrfs" <<'SH'
+#!/bin/bash
+[[ $1 == "subvolume" && $2 == "show" && $(basename "$3") != "plain-dir" ]]
+SH
+chmod +x "$tmp/bin/btrfs"
+: >"$tmp/screen"
+status=0
+unshare -Ur env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" \
+  OMARCHY_LANGUAGE_FILE="$OMARCHY_LANGUAGE_FILE" SCREEN="$tmp/screen" \
+  "$tmp/reset" >/dev/null 2>"$tmp/errors" || status=$?
+(( status == 0 )) || fail "factory reset accepts confirmation when extra subvolumes exist" "$(cat "$tmp/errors")"
+grep -Fq "@projects" "$tmp/screen" ||
+  fail "factory reset lists extra top-level subvolumes in its confirmation prompt" "$(cat "$tmp/screen")"
+! grep -Eq 'Extra.*(@factory|@home|@log|@pkg|@omarchy-boot|plain-dir)' "$tmp/screen" ||
+  fail "factory reset lists only extra top-level subvolumes" "$(cat "$tmp/screen")"
+pass "factory reset lists extra top-level subvolumes in its confirmation prompt"
