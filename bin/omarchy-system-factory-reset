@@ -36,6 +36,7 @@ set -euo pipefail
 
 PROVISIONING_DIR=/var/lib/omarchy/provisioning
 PACKAGED_PATH=/usr/bin/omarchy-system-factory-reset
+PACKAGED_FINISH_PATH=/usr/bin/omarchy-system-factory-reset-finish
 # sudo drops OMARCHY_PATH from the environment, and omarchy-i18n, which
 # supplies every line of the prompts below, needs it there.
 export OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
@@ -392,6 +393,55 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Top-level Btrfs subvolumes outside the factory layout and reset/boot
+# bookkeeping. Shown in the confirmation prompt and removed on the next boot by
+# omarchy-system-factory-reset-finish.
+extra_top_level_subvolumes() {
+  local top="${1:-$TOP_MNT}"
+  [[ -d $top ]] || return 0
+
+  local preserved entry name
+  preserved=$(
+    printf '%s\n' @ @factory @home @log @pkg @omarchy-boot @omarchy-boot-next @omarchy-reset-next
+    if [[ -r $top/@factory/etc/fstab ]]; then
+      awk '
+        /^[[:space:]]*#/ || NF < 4 { next }
+        $3 == "btrfs" {
+          n = split($4, opts, ",")
+          for (i = 1; i <= n; i++) {
+            if (opts[i] ~ /^subvol=/) {
+              sub(/^subvol=\/?/, "", opts[i])
+              sub(/\/.*$/, "", opts[i])
+              if (opts[i] != "") print opts[i]
+            }
+          }
+        }
+      ' "$top/@factory/etc/fstab"
+    fi
+  )
+
+  local old_nullglob old_dotglob
+  old_nullglob=$(shopt -p nullglob || true)
+  old_dotglob=$(shopt -p dotglob || true)
+  shopt -s nullglob dotglob
+
+  for entry in "$top"/*; do
+    [[ -d $entry ]] || continue
+    name=$(basename "$entry")
+    case $name in
+      @omarchy-old-* | @omarchy-boot-retired-* | @backup-* | @restore-*) continue ;;
+    esac
+    if grep -qxF -- "$name" <<<"$preserved"; then
+      continue
+    fi
+    btrfs subvolume show "$entry" >/dev/null 2>&1 || continue
+    printf '%s\n' "$name"
+  done
+
+  eval "$old_nullglob"
+  eval "$old_dotglob"
+}
+
 confirm_reset() {
   echo
   gum style --bold --foreground 1 "$(omarchy-i18n reset.question)"
@@ -400,6 +450,13 @@ confirm_reset() {
   gum style "  • $(omarchy-i18n reset.eraseAccounts)"
   gum style "  • $(omarchy-i18n reset.erasePackages)"
   gum style "  • $(omarchy-i18n reset.eraseIdentity)"
+  local -a extra_subvols=()
+  mapfile -t extra_subvols < <(extra_top_level_subvolumes "$TOP_MNT")
+  if (( ${#extra_subvols[@]} > 0 )); then
+    local joined
+    joined=$(printf '%s, ' "${extra_subvols[@]}")
+    gum style "  • $(omarchy-i18n reset.eraseSubvolumes "${joined%, }")"
+  fi
   echo
   gum style "$(omarchy-i18n reset.nextBoot)"
   gum style --foreground 8 "$(omarchy-i18n reset.notSecureErase)"
@@ -511,10 +568,21 @@ stage_luks_rekey() {
 
 install_provisioning_units() {
   local next="$1" unit_src="$2"
+  local finish_unit="$unit_src/omarchy-system-factory-reset-finish.service"
+
+  if [[ -n ${OMARCHY_PATH:-} && -f $OMARCHY_PATH/install/provisioning/omarchy-system-factory-reset-finish.service ]]; then
+    finish_unit="$OMARCHY_PATH/install/provisioning/omarchy-system-factory-reset-finish.service"
+  fi
+
+  # @factory predates any fixes shipped since installation, so stage the
+  # running package's wipe finisher into the reset root instead of leaving
+  # the snapshot's older copy to run on first boot.
+  [[ -x $PACKAGED_FINISH_PATH ]] || fail "missing factory reset finish worker at $PACKAGED_FINISH_PATH"
+  install -Dm755 "$PACKAGED_FINISH_PATH" "$next/usr/bin/omarchy-system-factory-reset-finish"
 
   install -Dm644 "$unit_src/omarchy-provision-owner.service" \
     "$next/etc/systemd/system/omarchy-provision-owner.service"
-  install -Dm644 "$unit_src/omarchy-system-factory-reset-finish.service" \
+  install -Dm644 "$finish_unit" \
     "$next/etc/systemd/system/omarchy-system-factory-reset-finish.service"
 
   install -d "$next/etc/systemd/system/multi-user.target.wants" \
