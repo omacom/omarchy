@@ -87,18 +87,103 @@ def run_cmd(
     return proc
 
 
+def iwd_security_suffix(key_mgmt: str | None) -> str:
+    """iwd known-network type for an NM wifi-sec.key-mgmt value. SAE is psk."""
+    km = (key_mgmt or "").strip().lower()
+    if km in ("wpa-eap", "ieee8021x", "wpa-eap-suite-b-192"):
+        return "8021x"
+    if km in ("", "none", "owe"):
+        return "open"
+    return "psk"
+
+
+def iwd_known_network_path(ssid: str, key_mgmt: str | None) -> str:
+    return f"/net/connman/iwd/{ssid.encode().hex()}_{iwd_security_suffix(key_mgmt)}"
+
+
+def _busctl(args: list[str]) -> subprocess.CompletedProcess[str] | None:
+    try:
+        return run_cmd(["busctl", *args], timeout=3)
+    except Exception:
+        return None
+
+
+def forget_iwd_known_network(ssid: str | None, key_mgmt: str | None) -> None:
+    """Drop one iwd known network. No-op when iwd is not the wifi backend."""
+    if not ssid:
+        return
+    _busctl(
+        [
+            "call",
+            "net.connman.iwd",
+            iwd_known_network_path(ssid, key_mgmt),
+            "net.connman.iwd.KnownNetwork",
+            "Forget",
+        ]
+    )
+
+
+def disconnect_stuck_iwd_stations() -> None:
+    """Disconnect stations iwd left in autoconnect. Leave connected ones up.
+
+    autoconnect_quick is reported as State "connecting". Forget already asks
+    iwd to disconnect stations that were using the forgotten network; this
+    catches a station that stayed in "connecting" after the profile file
+    disappeared. A connected or roaming station is some other network.
+    """
+    tree = _busctl(["tree", "--list", "net.connman.iwd"])
+    if tree is None or tree.returncode != 0:
+        return
+    for line in tree.stdout.splitlines():
+        path = line.strip()
+        parts = path.split("/")
+        if len(parts) != 6 or not parts[4].isdigit() or not parts[5].isdigit():
+            continue
+        state = _busctl(
+            [
+                "get-property",
+                "net.connman.iwd",
+                path,
+                "net.connman.iwd.Station",
+                "State",
+            ]
+        )
+        if state is None or state.returncode != 0:
+            continue
+        if state.stdout.strip() != 's "connecting"':
+            continue
+        _busctl(
+            [
+                "call",
+                "net.connman.iwd",
+                path,
+                "net.connman.iwd.Station",
+                "Disconnect",
+            ]
+        )
+
+
 def cleanup_cancelled_connection(
     con_uuid: str,
     *,
     delete_profile: bool = False,
     restore_key_mgmt: str | None = None,
+    ssid: str | None = None,
+    key_mgmt: str | None = None,
 ) -> None:
     """Cancel an in-progress activation and roll back profile changes without interruption."""
     prev_handler = signal.signal(signal.SIGTERM, signal.SIG_IGN)
     try:
         run_cmd(["nmcli", "connection", "down", "uuid", con_uuid], timeout=3)
         if delete_profile:
+            # Forget before delete. Removing the NM profile deletes
+            # /var/lib/iwd/<ssid>.<type> while iwd is already autoconnecting,
+            # and the next passphrase then stays in "connecting" until reboot.
+            if ssid:
+                forget_iwd_known_network(ssid, key_mgmt)
             run_cmd(["nmcli", "connection", "delete", "uuid", con_uuid], timeout=3)
+            if ssid:
+                disconnect_stuck_iwd_stations()
         elif restore_key_mgmt:
             run_cmd(
                 ["nmcli", "connection", "modify", "uuid", con_uuid, "wifi-sec.key-mgmt", restore_key_mgmt],
@@ -694,7 +779,7 @@ def connect_enterprise(
         )
         run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
-        cleanup_cancelled_connection(con_uuid, delete_profile=True)
+        cleanup_cancelled_connection(con_uuid, delete_profile=True, ssid=ssid, key_mgmt="wpa-eap")
         raise
 
 
@@ -710,6 +795,7 @@ def connect_psk_via_profile(
     matches = matching_wifi_profiles(ssid, target_iface)
     created = False
     prev_km: str | None = None
+    key_mgmt: str | None = None
     reused: tuple[str, str, str] | None = None
     for p in matches:
         meta_lines = run_cmd(
@@ -778,7 +864,13 @@ def connect_psk_via_profile(
         if created:
             run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
-        cleanup_cancelled_connection(con_uuid, delete_profile=created, restore_key_mgmt=prev_km)
+        cleanup_cancelled_connection(
+            con_uuid,
+            delete_profile=created,
+            restore_key_mgmt=prev_km,
+            ssid=ssid if created else None,
+            key_mgmt=key_mgmt if created else None,
+        )
         raise
 
 
@@ -818,7 +910,12 @@ def connect_open_via_profile(
         )
         run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
-        cleanup_cancelled_connection(con_uuid, delete_profile=True)
+        cleanup_cancelled_connection(
+            con_uuid,
+            delete_profile=True,
+            ssid=ssid,
+            key_mgmt="owe" if owe else "none",
+        )
         raise
 
 

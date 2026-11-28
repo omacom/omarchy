@@ -665,7 +665,44 @@ if [[ $1 == "-j" && $2 == "route" && $3 == "get" ]]; then
 fi
 SH
 
-chmod +x "$cli_tmp/bin/nmcli" "$cli_tmp/bin/iw" "$cli_tmp/bin/ip"
+# Records iwd calls. /0/2 stays "connecting" (the stuck autoconnect);
+# /0/3 is already connected and must be left alone. Lines are also copied
+# into nmcli.log so a test can check they happen around the profile delete.
+cat >"$cli_tmp/bin/busctl" <<'PY'
+#!/usr/bin/python3
+import os
+import sys
+
+state = os.environ["TEST_STATE_DIR"]
+args = sys.argv[1:]
+line = " ".join(args)
+with open(os.path.join(state, "busctl.log"), "a", encoding="utf-8") as log:
+    log.write(line + "\n")
+with open(os.path.join(state, "nmcli.log"), "a", encoding="utf-8") as log:
+    log.write("busctl " + line + "\n")
+
+if args[:1] == ["tree"]:
+    print("/net/connman/iwd")
+    print("/net/connman/iwd/0")
+    print("/net/connman/iwd/0/2")
+    print("/net/connman/iwd/0/3")
+    print("/net/connman/iwd/0/2/5369784f6e6c79_psk")
+    print("/net/connman/iwd/5369784f6e6c79_psk")
+    raise SystemExit(0)
+
+if args[:1] == ["get-property"] and len(args) >= 5 and args[4] == "State":
+    if args[2].endswith("/3"):
+        print('s "connected"')
+    elif args[2].endswith("/2"):
+        print('s "connecting"')
+    else:
+        print('s "disconnected"')
+    raise SystemExit(0)
+
+raise SystemExit(0)
+PY
+
+chmod +x "$cli_tmp/bin/nmcli" "$cli_tmp/bin/iw" "$cli_tmp/bin/ip" "$cli_tmp/bin/busctl"
 
 wifi_cli() {
   PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" "$ROOT/bin/omarchy-network-wifi" "$@"
@@ -766,6 +803,37 @@ printf 'wrong-psk-value\n' | TEST_SAVED_SIXONLY=1 TEST_FAIL_UP=1 wifi_cli connec
 grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.key-mgmt wpa-psk" "$NET_STATE_DIR/nmcli.log" ||
   fail "failed saved-profile security change should roll back key-mgmt" "$(cat "$NET_STATE_DIR/nmcli.log")"
 pass "wifi CLI connect keeps PSK off argv, respects pinned band security, and rolls back failed upgrades"
+
+# Deleting a brand-new profile removes iwd's file while autoconnect is loading
+# it, and the next correct passphrase then stays "connecting" until reboot.
+# Forget that network before the delete, then disconnect a station still
+# connecting. A station that is already connected is left alone.
+: >"$NET_STATE_DIR/nmcli.log"
+: >"$NET_STATE_DIR/busctl.log"
+status=0
+printf 'wrong-psk-value\n' | TEST_FAIL_UP=1 wifi_cli connect SixOnly --password-stdin >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "failed new PSK connect should exit 1" "got $status"
+python3 - "$NET_STATE_DIR/nmcli.log" <<'PY'
+import sys
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+
+def first(pred):
+    for i, line in enumerate(lines):
+        if pred(line):
+            return i
+    return None
+
+forget = first(lambda line: line == "busctl call net.connman.iwd /net/connman/iwd/5369784f6e6c79_psk net.connman.iwd.KnownNetwork Forget")
+delete = first(lambda line: line.startswith("connection delete uuid "))
+disconnect = first(lambda line: line == "busctl call net.connman.iwd /net/connman/iwd/0/2 net.connman.iwd.Station Disconnect")
+spared = first(lambda line: "/net/connman/iwd/0/3" in line and line.endswith("Disconnect"))
+assert forget is not None, lines
+assert delete is not None, lines
+assert disconnect is not None, lines
+assert spared is None, lines
+assert forget < delete < disconnect, (forget, delete, disconnect, lines)
+PY
+pass "failed new Wi-Fi profile releases iwd before the profile is deleted"
 
 : >"$NET_STATE_DIR/nmcli.log"
 printf 'dash-secret\n' | wifi_cli connect --password-stdin -- -dash-net >/dev/null
