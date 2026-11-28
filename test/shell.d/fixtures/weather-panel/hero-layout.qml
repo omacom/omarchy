@@ -6,8 +6,6 @@ import "weather" as Weather
 ShellRoot {
   id: test
   property Item content
-  property int iconAtDefault
-  property int tempAtDefault
   property bool failed: false
 
   function check(ok, message) {
@@ -66,12 +64,10 @@ ShellRoot {
         }
       }
       test.content = weather.testOpen()
-      Qt.callLater(() => {
-        test.iconAtDefault = test.content.testIcon.font.pixelSize
-        test.tempAtDefault = test.content.testTemperature.font.pixelSize
-        Style.fontBaseSize = 9
-        capped.start()
-      })
+      check(content.testIcon.font.pixelSize === 64, "default hero icon size")
+      check(content.testTemperature.font.pixelSize === 56, "default temperature size")
+      Style.fontBaseSize = 9
+      capped.start()
     }
   }
 
@@ -79,23 +75,36 @@ ShellRoot {
     id: capped
     interval: 100
     onTriggered: {
-      check(content.testIcon.font.pixelSize < iconAtDefault, "hero icon follows text size")
-      check(content.testTemperature.font.pixelSize < tempAtDefault, "temperature follows text size")
+      check(content.testIcon.font.pixelSize < 64, "hero icon follows text size")
+      check(content.testTemperature.font.pixelSize < 56, "temperature follows text size")
 
       Style.fontBaseSize = 12
       weather.testLimitWidth(310)
-      Qt.callLater(() => {
-        const left = bounds(content.testLeft)
-        const right = bounds(content.testRight)
-        const forecast = bounds(content.testForecast)
-        const width = content.testColumn.width
-        check(left.x + left.width < right.x, "the hero halves keep a positive gap")
-        check(left.x >= -0.5 && right.x + right.width <= width + 0.5, "hero fits the popup")
-        check(content.testForecast.visible && content.testForecast.children.length > 1, "forecast is populated")
-        check(forecast.x >= -0.5 && forecast.x + forecast.width <= width + 0.5, "forecast fits the popup")
-        if (!test.failed) console.log("RESULT pass")
-        Qt.quit()
-      })
+      checkLayout.start()
+    }
+  }
+
+  Timer {
+    id: checkLayout
+    interval: 100
+    onTriggered: {
+      const left = bounds(content.testLeft)
+      const right = bounds(content.testRight)
+      const forecast = bounds(content.testForecast)
+      const width = content.testColumn.width
+      const heroHeight = Math.max(left.y + left.height, right.y + right.height) - Math.min(left.y, right.y)
+      check(left.width > 0 && right.width > 0, "the hero is populated")
+      check(content.testLeft.parent.scale < 1, "the capped width scales the hero")
+      check(left.x + left.width < right.x, "the hero halves keep a positive gap")
+      check(left.x >= -0.5 && right.x + right.width <= width + 0.5, "hero fits the popup")
+      check(Math.abs(content.testLeft.parent.height - heroHeight) < 1, "hero reserves only its painted height")
+      check(content.testForecast.visible && content.testForecast.children.length > 1 && forecast.width > 0,
+        "forecast is populated")
+      check(content.testForecast.scale < 1, "the capped width scales the forecast")
+      check(forecast.x >= -0.5 && forecast.x + forecast.width <= width + 0.5, "forecast fits the popup")
+      check(Math.abs(content.testForecast.parent.height - forecast.height) < 1, "forecast reserves only its painted height")
+      if (!test.failed) console.log("RESULT pass")
+      Qt.quit()
     }
   }
 }

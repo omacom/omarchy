@@ -6,6 +6,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_compositor "weather panel runtime test"
 require_command quickshell
+require_command node
+require_command rg
 
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
