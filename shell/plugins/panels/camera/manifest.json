@@ -7,10 +7,12 @@
   "license": "MIT",
   "description": "Preview V4L2 webcams and adjust live image controls on cameras with Omarchy tuning.",
   "kinds": [
-    "bar-widget"
+    "bar-widget",
+    "service"
   ],
   "entryPoints": {
-    "barWidget": "Panel.qml"
+    "barWidget": "Panel.qml",
+    "service": "Service.qml"
   },
   "barWidget": {
     "displayName": "Camera",

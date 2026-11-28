@@ -356,3 +356,18 @@ assertEqual(Model.previewDevice([
 ]), '', 'non-camera and malformed paths do not create a preview button')
 assertEqual(Model.previewDevice([]), '', 'removing the camera removes its preview device')
 JS
+
+# Each monitor has a widget, but all must control the same player process.
+require_quickshell "camera preview across bar instances"
+qml_fixture_scratch
+trap 'qml_fixture_cleanup; rm -rf "$work"' EXIT
+export OMARCHY_CAMERA_TEST_CALLS="$work/preview-calls"
+cat >"$QML_FIXTURE_TMP/bin/omarchy-camera" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_CAMERA_TEST_CALLS"
+exec sleep 30
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/omarchy-camera"
+run_qml_fixture camera-preview "camera preview is shared across bar instances" Ui Commons
+[[ $(wc -l <"$OMARCHY_CAMERA_TEST_CALLS") == 2 ]] || fail "repeated opens must not start a second player"
+pass "only one player is launched per preview session"

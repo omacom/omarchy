@@ -2,11 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
-import Quickshell.Services.Pipewire
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
-import "Model.js" as Model
 
 BarWidget {
   id: root
@@ -24,14 +22,10 @@ BarWidget {
   property bool tuningInstalled: false
   property bool cameraActive: false
   property bool tuningOpen: false
-  readonly property bool opened: tuningOpen || previewProc.running
-  property bool stoppingPreview: false
-  readonly property var cameraNodes: Pipewire.nodes.values.filter(function(node) {
-    return node.type === PwNodeType.VideoSource
-  })
-  readonly property string previewDevice: Model.previewDevice(cameraNodes.filter(function(node) {
-    return node.ready
-  }).map(function(node) { return node.properties }))
+  readonly property var previewService: bar?.shell?.serviceFor(moduleName)
+  readonly property bool previewRunning: !!previewService && previewService.running
+  readonly property string previewDevice: previewService ? previewService.device : ""
+  readonly property bool opened: tuningOpen || previewRunning
   property bool saving: false
   property bool pendingSave: false
   property bool pendingReset: false
@@ -151,17 +145,14 @@ BarWidget {
   function open() {
     if (root.tuningInstalled || root.previewMode) {
       root.tuningOpen = true
-    } else if (root.previewDevice !== "" && !previewProc.running) {
-      root.stoppingPreview = false
-      previewProc.command = ["omarchy-camera", "preview", root.previewDevice]
-      previewProc.running = true
+    } else if (root.previewService) {
+      root.previewService.open(root.previewDevice)
     }
   }
 
   function close() {
     root.tuningOpen = false
-    root.stoppingPreview = true
-    previewProc.running = false
+    if (root.previewService) root.previewService.close()
   }
 
   function toggle() {
@@ -341,19 +332,6 @@ BarWidget {
     root.flushPersist()
   }
 
-  PwObjectTracker { objects: root.previewMode ? [] : root.cameraNodes }
-
-  Process {
-    id: previewProc
-    onExited: function(code, status) {
-      if (!root.stoppingPreview && (code !== 0 || status !== 0)) {
-        Quickshell.execDetached(["omarchy-notification-send", "-u", "normal",
-          Commons.I18n.t("camera.previewFailed")])
-      }
-      root.stoppingPreview = false
-    }
-  }
-
   // Gate tuning CLI invocations on camera-relay.env. Untuned cameras spawn
   // no processes until the user opens a preview.
   FileView {
@@ -480,9 +458,9 @@ BarWidget {
     anchors.fill: parent
     bar: root.bar
     text: "󰄀"
-    active: previewProc.running
+    active: root.previewRunning
     tooltipText: root.tuningInstalled || root.previewMode ? Commons.I18n.t("camera.tooltipActive")
-      : (previewProc.running ? Commons.I18n.t("camera.previewClose") : Commons.I18n.t("camera.previewOpen"))
+      : (root.previewRunning ? Commons.I18n.t("camera.previewClose") : Commons.I18n.t("camera.previewOpen"))
     onPressed: function(btn) {
       if (btn === Qt.LeftButton) {
         root.toggle()
