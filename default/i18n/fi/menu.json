@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "Telakka"
   },
-  "appearance.dock.autohide": {
-    "label": "Piilota Dock automaattisesti"
-  },
-  "appearance.dock.always-on": {
-    "label": "Dock aina näkyvissä"
-  },
   "appearance.dock.position": {
     "label": "Dockin sijainti"
   },
@@ -245,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Kelluva"
-  },
-  "appearance.unlock": {
-    "label": "Avaa lukitus"
   },
   "trigger.toggle": {
     "label": "Kytke"
@@ -994,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1444,5 +1432,40 @@
   },
   "setup.security.passwordless-login": {
     "label": "Salasanaton kirjautuminen"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.tiling": {
+    "label": "Dock laatoituksessa"
+  },
+  "appearance.dock.floating-only": {
+    "label": "Dock vain kelluvassa"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dockin näkyvyys"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Aina näkyvissä"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ensimmäinen sovellus piilottaa"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Aina piilotettu"
+  },
+  "install.gaming.tools": {
+    "label": "Pelityökalut",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Pelityökalut",
+    "description": "MangoHud, Gamescope, GameMode"
   }
 }

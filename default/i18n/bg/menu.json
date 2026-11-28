@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "Док"
   },
-  "appearance.dock.autohide": {
-    "label": "Скривай дока"
-  },
-  "appearance.dock.always-on": {
-    "label": "Винаги видим док"
-  },
   "appearance.dock.position": {
     "label": "Позиция на дока"
   },
@@ -245,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Плаващо"
-  },
-  "appearance.unlock": {
-    "label": "Отключи"
   },
   "trigger.toggle": {
     "label": "Превключи"
@@ -994,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1444,5 +1432,40 @@
   },
   "setup.security.passwordless-login": {
     "label": "Вход без парола"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.tiling": {
+    "label": "Док при мозаечна подредба"
+  },
+  "appearance.dock.floating-only": {
+    "label": "Док само при плаваща подредба"
+  },
+  "appearance.dock.visibility": {
+    "label": "Видимост на дока"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Винаги видима"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Първото приложение скрива"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Винаги скрита"
+  },
+  "install.gaming.tools": {
+    "label": "Игрови инструменти",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Игрови инструменти",
+    "description": "MangoHud, Gamescope, GameMode"
   }
 }
