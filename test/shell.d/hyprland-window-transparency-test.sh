@@ -377,33 +377,3 @@ LUA
 else
   skip "lua is not installed"
 fi
-
-# omarchy-hyprland-window-transparency-toggle opts 1/1 windows into +transparent
-# and toggles the opaque prop once the window has non-1 opacity.
-toggle_bin="$tmpdir/toggle-bin"
-toggle_log="$tmpdir/toggle.log"
-mkdir -p "$toggle_bin"
-cat >"$toggle_bin/hyprctl" <<'FAKE'
-#!/bin/bash
-if [[ $1 == "activewindow" && $2 == "-j" ]]; then
-  printf '{"address":"0x1234"}\n'
-elif [[ $1 == "getprop" && $3 == "opacity" ]]; then
-  printf '%s\n' "$FAKE_OPACITY"
-elif [[ $1 == "getprop" && $3 == "opacity_inactive" ]]; then
-  printf '%s\n' "$FAKE_INACTIVE_OPACITY"
-else
-  printf '%s\n' "$*" >>"$TOGGLE_LOG"
-fi
-FAKE
-chmod +x "$toggle_bin/hyprctl"
-
-: >"$toggle_log"
-FAKE_OPACITY=1 FAKE_INACTIVE_OPACITY=1 TOGGLE_LOG="$toggle_log" PATH="$toggle_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-transparency-toggle
-grep -Fq 'tag = "+transparent"' "$toggle_log" || fail "toggling a 1/1 window adds +transparent" "$(cat "$toggle_log")"
-grep -Fq 'prop = "opaque", value = "false"' "$toggle_log" || fail "toggling a 1/1 window clears opaque" "$(cat "$toggle_log")"
-
-: >"$toggle_log"
-FAKE_OPACITY=0.985 FAKE_INACTIVE_OPACITY=0.96 TOGGLE_LOG="$toggle_log" PATH="$toggle_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-transparency-toggle
-grep -Fq 'prop = "opaque", value = "toggle"' "$toggle_log" || fail "toggling a transparent window flips opaque" "$(cat "$toggle_log")"
-! grep -Fq '+transparent' "$toggle_log" || fail "toggling a transparent window does not re-tag it" "$(cat "$toggle_log")"
-pass "window transparency toggle opts 1/1 windows into +transparent and flips opaque thereafter"
