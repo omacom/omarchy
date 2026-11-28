@@ -679,6 +679,10 @@ if command -v magick >/dev/null 2>&1; then
   magick \( -size 184x108 xc:'#101315' \) \( -size 8x108 xc:'#e8e2d5' \) +append "$color_tmp/sliver.png"
   magick -size 4x4 xc:'#101315' -fill '#e8e2d5' -draw 'rectangle 0,0 1,1 rectangle 2,2 3,3' "$color_tmp/tile.png"
   magick -size 1440x900 tile:"$color_tmp/tile.png" "$color_tmp/stipple.png"
+  magick -size 2x2 xc:'#101315' -fill '#e8e2d5' -draw 'line 1,0 1,1' "$color_tmp/vstripe-tile.png"
+  magick -size 1920x1080 tile:"$color_tmp/vstripe-tile.png" "$color_tmp/vstripes.png"
+  magick -size 2x2 xc:'#101315' -fill '#e8e2d5' -draw 'line 0,1 1,1' "$color_tmp/hstripe-tile.png"
+  magick -size 1920x1080 tile:"$color_tmp/hstripe-tile.png" "$color_tmp/hstripes.png"
 
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/dark.png" --screen 1920x1080)
   [[ $got == "#cacccc" ]] || fail "dark strip picks light foreground" "$got"
@@ -703,4 +707,12 @@ if command -v magick >/dev/null 2>&1; then
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/stipple.png" --screen 1440x900)
   [[ $got == "mist" ]] || fail "high-frequency dark/light stipple falls back to mist" "$got"
   pass "bar-text-color falls back to mist on high-frequency stipple"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/vstripes.png" --screen 1920x1080)
+  [[ $got == "mist" ]] || fail "1px alternating vertical stripes fall back to mist" "$got"
+  pass "bar-text-color falls back to mist on 1px vertical stripes"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 28 '#cacccc' '#101315' --background "$color_tmp/hstripes.png" --screen 1920x1080)
+  [[ $got == "mist" ]] || fail "1px alternating horizontal stripes fall back to mist" "$got"
+  pass "bar-text-color falls back to mist on 1px horizontal stripes"
 fi

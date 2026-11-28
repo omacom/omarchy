@@ -73,26 +73,53 @@ if ((screen_width > 1920)); then
   screen_width=1920
 fi
 
+# Choose prime sample counts coprime to the strip dimensions so periodic fine
+# stripes (such as 1px or 2px alternating columns/rows on 1920x1080) cannot
+# alias onto a single stripe phase.
+coprime_major() {
+  local length=$1
+  if ((length <= 239)); then
+    echo "$length"
+  elif ((length % 239 != 0)); then
+    echo 239
+  else
+    echo 241
+  fi
+}
+
+coprime_minor() {
+  local length=$1
+  if ((length <= 7)); then
+    echo "$length"
+  elif ((length % 7 != 0)); then
+    echo 7
+  elif ((length % 11 != 0)); then
+    echo 11
+  else
+    echo 5
+  fi
+}
+
 case "$position" in
 top)
   crop="${screen_width}x${bar_size}+0+0"
-  sample_geometry="240x6!"
+  sample_geometry="$(coprime_major "$screen_width")x$(coprime_minor "$bar_size")!"
   ;;
 bottom)
   crop_y=$((screen_height - bar_size))
   ((crop_y >= 0)) || fallback
   crop="${screen_width}x${bar_size}+0+${crop_y}"
-  sample_geometry="240x6!"
+  sample_geometry="$(coprime_major "$screen_width")x$(coprime_minor "$bar_size")!"
   ;;
 left)
   crop="${bar_size}x${screen_height}+0+0"
-  sample_geometry="6x240!"
+  sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$screen_height")!"
   ;;
 right)
   crop_x=$((screen_width - bar_size))
   ((crop_x >= 0)) || fallback
   crop="${bar_size}x${screen_height}+${crop_x}+0"
-  sample_geometry="6x240!"
+  sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$screen_height")!"
   ;;
 esac
 
@@ -104,10 +131,11 @@ esac
 # cache into a memory map or /tmp (a tmpfs on Omarchy); fall back to the
 # configured text color when the bounded sample cannot finish cheaply.
 #
-# Point-sample a 240x6 grid across the bar strip rather than averaging it into
-# coarse tiles: averaging smears high-frequency stippling and crosshatching
+# Point-sample a prime grid coprime to the strip dimensions rather than averaging
+# it into coarse tiles: averaging smears high-frequency stippling and crosshatching
 # (dark ink beside bright paper) into a false mid-tone that looks readable on
-# paper but buries glyphs in the live bar. Lay a soft mist behind the strip if
+# paper but buries glyphs in the live bar, while coprime dimensions keep fine
+# stripes from aliasing onto one phase. Lay a soft mist behind the strip if
 # neither theme colour can hold 2.2:1 across 90% of the strip (severe glare or
 # stipple), or if the strip is broadly low-contrast (under 3.2:1 on the worst
 # 10% and under WCAG AA 4.5:1 across half the bar).
