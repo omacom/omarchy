@@ -366,3 +366,93 @@ env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" toggle
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" off
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit disables charge limit"
 pass "omarchy-battery-limit handles status, on, off, once, and toggle"
+
+# Comma-decimal locales (de_DE, fr_FR, etc.) make upower print commas unless
+# invoked under LC_ALL=C; awk must still receive dot-decimal numbers.
+locale_dir="$tmp_dir/locale"
+mkdir -p "$locale_dir/bin" "$locale_dir/power/BAT0"
+cat >"$locale_dir/bin/upower" <<'STUB'
+#!/bin/bash
+
+if [[ $1 == "-e" ]]; then
+  echo "/org/freedesktop/UPower/devices/battery_BAT0"
+  exit 0
+fi
+
+if [[ $1 == "-i" ]]; then
+  locale=${LC_ALL:-${LC_NUMERIC:-}}
+  if [[ $locale == "C" || $locale == C.* || $locale == "POSIX" ]]; then
+    sep="."
+  else
+    sep=","
+  fi
+  cat <<INFO
+  native-path:          BAT0
+  power supply:         yes
+  state:                discharging
+  energy:               27${sep}8 Wh
+  energy-full:          55${sep}9 Wh
+  energy-full-design:   56${sep}1 Wh
+  energy-rate:          ${OMARCHY_TEST_RATE_INT:-13}${sep}9 W
+  time to empty:        2${sep}0 hours
+  percentage:           50%
+INFO
+  exit 0
+fi
+
+exit 1
+STUB
+chmod +x "$locale_dir/bin/upower"
+
+locale_out=$(env -u LC_ALL -u LC_NUMERIC OMARCHY_POWER_SUPPLY_PATH="$locale_dir/power" PATH="$locale_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'rate\t13.9W' <<<"$locale_out" >/dev/null || fail "comma-decimal locale does not truncate power rate" "$locale_out"
+grep -Fx $'health\t100%' <<<"$locale_out" >/dev/null || fail "comma-decimal locale does not truncate battery health" "$locale_out"
+grep -Fx $'time\t2h' <<<"$locale_out" >/dev/null || fail "comma-decimal locale does not skew time remaining" "$locale_out"
+
+subwatt_out=$(env -u LC_ALL -u LC_NUMERIC OMARCHY_TEST_RATE_INT=0 OMARCHY_POWER_SUPPLY_PATH="$locale_dir/power" PATH="$locale_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'rate\t0.9W' <<<"$subwatt_out" >/dev/null || fail "comma-decimal locale does not truncate sub-1W rate to 0W" "$subwatt_out"
+subwatt_line=$(env -u LC_ALL -u LC_NUMERIC OMARCHY_TEST_RATE_INT=0 OMARCHY_POWER_SUPPLY_PATH="$locale_dir/power" PATH="$locale_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status")
+[[ $subwatt_line == *$' '"0.9W"* ]] || fail "sub-1W rate is not treated as charge_idle under comma-decimal locale" "$subwatt_line"
+pass "battery status pins UPower locale so comma-decimal readings are not truncated"
+
+# UPower emits seconds, minutes, hours, or days for time-to-full/empty;
+# sub-minute durations must not be interpreted as hours.
+units_dir="$tmp_dir/units"
+mkdir -p "$units_dir/bin" "$units_dir/power/BAT0"
+cat >"$units_dir/bin/upower" <<'STUB'
+#!/bin/bash
+
+if [[ $1 == "-e" ]]; then
+  echo "/org/freedesktop/UPower/devices/battery_BAT0"
+  exit 0
+fi
+
+if [[ $1 == "-i" ]]; then
+  cat <<INFO
+  native-path:          BAT0
+  power supply:         yes
+  state:                charging
+  energy-full:          55.0 Wh
+  energy-rate:          0.1 W
+  time to full:         ${OMARCHY_TEST_TIME}
+  percentage:           99%
+INFO
+  exit 0
+fi
+
+exit 1
+STUB
+chmod +x "$units_dir/bin/upower"
+
+seconds_out=$(OMARCHY_TEST_TIME="45 seconds" OMARCHY_POWER_SUPPLY_PATH="$units_dir/power" PATH="$units_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'time\t1m' <<<"$seconds_out" >/dev/null || fail "UPower seconds duration converts to minutes instead of hours" "$seconds_out"
+
+minutes_out=$(OMARCHY_TEST_TIME="15.5 minutes" OMARCHY_POWER_SUPPLY_PATH="$units_dir/power" PATH="$units_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'time\t16m' <<<"$minutes_out" >/dev/null || fail "UPower minutes duration converts accurately" "$minutes_out"
+
+hours_out=$(OMARCHY_TEST_TIME="2.5 hours" OMARCHY_POWER_SUPPLY_PATH="$units_dir/power" PATH="$units_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'time\t2h 30m' <<<"$hours_out" >/dev/null || fail "UPower hours duration converts accurately" "$hours_out"
+
+days_out=$(OMARCHY_TEST_TIME="1.5 days" OMARCHY_POWER_SUPPLY_PATH="$units_dir/power" PATH="$units_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'time\t36h' <<<"$days_out" >/dev/null || fail "UPower days duration converts to hours" "$days_out"
+pass "battery status parses UPower seconds, minutes, hours, and days"
