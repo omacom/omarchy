@@ -12,8 +12,9 @@ conversation transcripts under ~/.gemini/antigravity-cli/, and from the
 Antigravity answers pi, omp, OpenClaw, and opencode's Antigravity plugin
 recorded; no other collector counts those. The plan and
 limits come from the Google Cloud Code API (v1internal:loadCodeAssist,
-v1internal:retrieveUserQuotaSummary, and v1internal:retrieveUserQuota when the
-summary omits Gemini), asked with the sign-in agy keeps in the
+v1internal:retrieveUserQuotaSummary, and, when the summary omits Gemini,
+agy's own read-only `agy -p /usage` or else v1internal:retrieveUserQuota),
+asked with the sign-in agy keeps in the
 Secret Service keyring (or its antigravity-oauth-token file), or with the
 Antigravity sign-in omp, pi, or opencode's Antigravity plugin keeps; a lapsed
 omp sign-in is asked through `omp usage`, which renews it. Those stores are
@@ -463,16 +464,20 @@ def collect_limits(entries, force):
       if limits is None:
         raise HttpError()
       if not any(limit.get("title") in ("Session", "Weekly") for limit in limits):
-        try:
-          fallback = extract_model_limits(post("retrieveUserQuota", entry["accessToken"], body))
-        except HttpError as error:
-          if error.status in (400, 404):
-            fallback = []
-          else:
-            raise
-        if fallback is None:
-          raise HttpError()
-        limits = fallback + limits
+        own = extract_limits(agy_usage()) if entry["source"] == "agy" else None
+        if own and any(limit.get("title") == "Weekly" for limit in own):
+          limits = own
+        else:
+          try:
+            fallback = extract_model_limits(post("retrieveUserQuota", entry["accessToken"], body))
+          except HttpError as error:
+            if error.status in (400, 404):
+              fallback = []
+            else:
+              raise
+          if fallback is None:
+            raise HttpError()
+          limits = fallback + limits
     except HttpError as error:
       # A refused sign-in gives way to the next one; any other status is
       # Google answering for every sign-in alike.
@@ -513,6 +518,47 @@ def collect_limits(entries, force):
   # while a refresh token stands behind it.
   result.update(usageStatusText="Limits paused" if lead["refresh"] else "Sign-in expired", authHelpText=lapsed_help(lead, result["limits"]))
   return result
+
+
+# The quota summary Google gives other clients can leave Gemini out (Pro and
+# Ultra both), and retrieveUserQuota has only each model's 5-hour bucket, but
+# agy's own `/usage` still lists the Gemini group with its weekly window. In
+# print mode it answers without starting a turn or spending quota. Its answer
+# is folded back into the shape Google's quota summary has; a 3P bucket's
+# Unix-epoch reset marks one never touched, not a dated window.
+def agy_usage():
+  agy = shutil.which("agy")
+  if not agy:
+    return None
+  try:
+    output = subprocess.run(
+      [agy, "-p", "/usage", "--output-format", "json"],
+      stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20, check=True,
+    ).stdout
+    groups = json.loads(output)["command"]["data"]["groups"]
+  except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+    return None
+  if not isinstance(groups, list):
+    return None
+  epoch = datetime.fromtimestamp(0, timezone.utc)
+  folded = []
+  for group in groups:
+    if not isinstance(group, dict) or not isinstance(group.get("buckets"), list):
+      continue
+    buckets = []
+    for bucket in group["buckets"]:
+      if not isinstance(bucket, dict):
+        continue
+      reset = bucket.get("reset_time")
+      buckets.append({
+        "bucketId": str(bucket.get("id") or ""),
+        "displayName": str(bucket.get("name") or ""),
+        "window": bucket.get("window"),
+        "remainingFraction": bucket.get("remaining_fraction"),
+        "resetTime": None if parse_time(reset) == epoch else reset,
+      })
+    folded.append({"displayName": str(group.get("name") or ""), "buckets": buckets})
+  return {"groups": folded}
 
 
 # omp refreshes its own Antigravity sign-in when asked for usage, so its

@@ -1,7 +1,8 @@
 #!/bin/bash
 
-# Antigravity collector fallback to retrieveUserQuota when
-# retrieveUserQuotaSummary omits the Gemini group (as Google AI Ultra does).
+# Antigravity collector fallbacks when retrieveUserQuotaSummary omits the
+# Gemini group (as Google AI Pro and Ultra do): agy's own `/usage`, else
+# retrieveUserQuota.
 
 set -euo pipefail
 
@@ -26,6 +27,10 @@ def machine():
   stub.parent.mkdir(parents=True, exist_ok=True)
   stub.write_text('#!/bin/bash\ncat "$HOME/keyring.json" 2>/dev/null\n')
   stub.chmod(0o755)
+  # agy answers `/usage` only when a test gives it an answer.
+  fake_agy = stub.parent / "agy"
+  fake_agy.write_text('#!/bin/bash\n[[ -f $HOME/agy-usage.json ]] || exit 1\ncat "$HOME/agy-usage.json"\n')
+  fake_agy.chmod(0o755)
   os.environ["PATH"] = f"{stub.parent}:{REAL_PATH}"
   os.environ["AGY_DIR"] = str(home() / "agy")
   write_json(home() / "keyring.json", {
@@ -110,4 +115,27 @@ record, _ = agy({
 expect("404 on retrieveUserQuota degrades cleanly to summary limits",
        [record["tierLabel"], record["limits"], record["usageStatusText"]],
        ["Ultra", [], ""], record)
+
+# agy's own `/usage` still lists the Gemini group the summary leaves out, with
+# its weekly window, so it wins over retrieveUserQuota's 5-hour-only answer; a
+# 3P bucket's Unix-epoch reset is no reset.
+machine()
+reset_week = iso_in(5 * 24 * 3600)
+write_json(home() / "agy-usage.json", {"command": {"name": "usage", "data": {"groups": [
+  {"name": "Gemini Models", "buckets": [
+    {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.83, "reset_time": reset_week},
+    {"id": "gemini-5h", "window": "5h", "remaining_fraction": 0.99, "reset_time": reset_early},
+  ]},
+  {"name": "Claude and GPT models", "buckets": [
+    {"id": "3p-weekly", "window": "weekly", "remaining_fraction": 0.9, "reset_time": "1970-01-01T00:00:00Z"},
+  ]},
+]}}})
+record, http = agy({
+  TIER: {"paidTier": {"id": "g1-pro-tier", "name": "Google AI Pro"}},
+  SUMMARY: {"groups": [{"displayName": "Claude and GPT models", "buckets": [{"window": "5h", "remainingFraction": 1.0}]}]},
+  QUOTA: {"buckets": [{"modelId": "gemini-3-flash", "remainingFraction": 0.5, "resetTime": reset_early}]},
+})
+expect("agy /usage supplies the Gemini weekly window the summary omits",
+       ([(w["title"], round(w["percent"], 2), w["resetsAt"]) for w in record["limits"]], [r["url"] for r in http.requests if r["url"].endswith(QUOTA)]),
+       ([("Session", 0.01, reset_early), ("Weekly", 0.17, reset_week), ("Claude/GPT Weekly", 0.1, "")], []), record)
 PY
