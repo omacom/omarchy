@@ -242,10 +242,12 @@ refresh_wayland() {
     PATH="$refresh_bin:$PATH" \
     OMARCHY_PATH="$ROOT" \
     OMARCHY_REGION_FILE="$test_tmp/region" \
-    "$ROOT/bin/omarchy-refresh-applications"
+    "$ROOT/bin/omarchy-refresh-applications" "$@"
 }
 
-refresh_wayland
+refresh_wayland --wayland-overrides
+[[ ! -e "$wayland_apps/Bilibili.desktop" ]] ||
+  fail "--wayland-overrides refreshes GTK overrides without re-copying regional launchers"
 
 : >"$open_log"
 env \
@@ -283,16 +285,26 @@ grep -qxF "Exec=env GDK_BACKEND=wayland nautilus --new-window" "$wayland_apps/or
 pass "GTK MIME handlers launch on Wayland even when caller leaks GDK_BACKEND=x11"
 
 # Removing the system package cleans up Omarchy's generated override, while a
-# user-authored override is never overwritten or deleted.
+# user-authored override or dangling symlink is never overwritten or deleted.
 rm -f "$system_apps/org.gnome.Nautilus.desktop"
 printf '[Desktop Entry]\nName=Custom Papers\nExec=papers %%U\n' >"$wayland_apps/org.gnome.Papers.desktop"
-refresh_wayland
+refresh_wayland --wayland-overrides
 [[ ! -e "$wayland_apps/org.gnome.Nautilus.desktop" ]] ||
   fail "refresh removes generated Wayland override when system desktop file disappears"
 grep -qxF "Name=Custom Papers" "$wayland_apps/org.gnome.Papers.desktop" ||
   fail "refresh leaves user-authored desktop overrides untouched"
 rm -f "$system_apps/org.gnome.Papers.desktop"
-refresh_wayland
+refresh_wayland --wayland-overrides
 [[ -f "$wayland_apps/org.gnome.Papers.desktop" ]] ||
   fail "refresh does not delete a user-authored override when system desktop file disappears"
-pass "generated Wayland overrides clean up on removal without touching user overrides"
+cat >"$system_apps/org.gnome.Nautilus.desktop" <<'EOF'
+[Desktop Entry]
+Name=Files
+Exec=nautilus --new-window %U
+Type=Application
+EOF
+ln -s "$test_tmp/missing-dotfiles-target.desktop" "$wayland_apps/org.gnome.Nautilus.desktop"
+refresh_wayland --wayland-overrides
+[[ -L "$wayland_apps/org.gnome.Nautilus.desktop" && $(readlink "$wayland_apps/org.gnome.Nautilus.desktop") == "$test_tmp/missing-dotfiles-target.desktop" ]] ||
+  fail "refresh leaves a dangling user symlink untouched"
+pass "generated Wayland overrides clean up on removal without touching user overrides or symlinks"

@@ -1,3 +1,3 @@
 echo "Pin GTK MIME handler desktop entries to Wayland"
 
-omarchy-refresh-applications
+omarchy-refresh-applications --wayland-overrides
