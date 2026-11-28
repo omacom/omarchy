@@ -803,6 +803,42 @@ assert(bar and bar.bar_color == "rgb(223344)", "titlebars missed the theme with 
 fi
 pass "titlebars follow the theme when XDG_STATE_HOME points elsewhere"
 
+# Turned off, the plugin still loads, so nothing has to bring it in later, but
+# it is never given its options: no bar, no buttons, no tag.
+mkdir -p "$state_home/omarchy/toggles/hypr"
+printf -- '-- Titlebars are off.\n' >"$state_home/omarchy/toggles/hypr/window-no-titlebars.lua"
+if ! run_lua '
+window("0x1", 1, { floating = true })
+require("default.hypr.workspace-layouts")
+local s = state()
+assert(s.plugin_loads == 1, "the titlebar plugin was not loaded with titlebars turned off")
+assert(s.titlebar_config == nil, "the titlebars were configured with titlebars turned off")
+assert(#s.buttons == 0, "titlebar buttons were added with titlebars turned off")
+for _, rule in ipairs(s.rules) do
+  assert(rule.tag ~= "+omarchy-titlebar", "a window was tagged for a titlebar with titlebars turned off")
+end
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "turning the titlebars off leaves every floating window bare"
+fi
+pass "turning the titlebars off leaves every floating window bare"
+
+# With no bar drawn, a window floated with its workspace keeps its whole tiled
+# height: the space a titlebar would have taken is not left empty.
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+local left = window("0x1", 1, { at = { x = 10, y = 40 }, size = { x = 1265, y = 1390 } })
+local right = window("0x2", 1, { at = { x = 1285, y = 40 }, size = { x = 1265, y = 1390 } })
+o.workspace_mode({ workspace = "1", mode = "floating" })
+
+assert(left.floating and right.floating, "the tiled windows were not floated")
+assert(left.at.y == 50, "a window floated with no titlebars was moved down for one: " .. left.at.y)
+assert(left.size.y == 1370, "a window floated with no titlebars was shortened for one: " .. left.size.y)
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "titlebars turned off leave a floated window its whole height"
+fi
+pass "titlebars turned off leave a floated window its whole height"
+rm -f "$state_home/omarchy/toggles/hypr/window-no-titlebars.lua"
+
 run_node_test <<'JS'
 const source = require('fs').readFileSync(path.join(root, 'shell/plugins/bar/widgets/Workspaces.qml'), 'utf8')
 
