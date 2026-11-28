@@ -180,9 +180,12 @@ if command -v script >/dev/null; then
     : >"$tmpdir/pgrep.log"
     HOME="$foot_home" PATH="$tmpdir/foot-bin:$ROOT/bin:$PATH" omarchy-theme-set-foot
     sleep 0.3
-    # A kernel without CONFIG_PROC_CHILDREN needs a second scan for the shells.
+    # Reading tty-index from foot's own fdinfo needs only the initial pgrep;
+    # a kernel without tty-index or CONFIG_PROC_CHILDREN needs a second scan.
     scans=1
-    [[ -e /proc/$script_pid/task/$script_pid/children ]] || scans=2
+    if ! grep -q '^tty-index:' "/proc/$script_pid/fdinfo"/* 2>/dev/null && [[ ! -e /proc/$script_pid/task/$script_pid/children ]]; then
+      scans=2
+    fi
     (( $(wc -l <"$tmpdir/pgrep.log") == scans )) || fail "a foot retint scans the processes once" "$(cat "$tmpdir/pgrep.log")"
   }
 
@@ -193,11 +196,26 @@ if command -v script >/dev/null; then
   grep -qF $'\e]11;[65]#102030' "$tmpdir/typescript" || fail "running foot terminals turn glassy"
   pass "running foot terminals take the theme's background alpha, found in one process scan"
 
+  # A direct child launched with foot -e (like agy) may redirect stdout and
+  # stderr to a log file while keeping the PTY on stdin. Both foot's fdinfo
+  # path and the child-fd fallback must still reach its PTY.
+  script -qfc "exec >$tmpdir/child.log 2>&1; sleep 30" "$tmpdir/typescript-redirected" >/dev/null 2>&1 &
+  redir_pid=$!
+  for _ in {1..50}; do [[ -e $tmpdir/child.log ]] && pgrep -P "$redir_pid" >/dev/null && break; sleep 0.1; done
+  mkdir -p "$tmpdir/redir-bin"
+  printf '#!/bin/bash\nif [[ $1 == "-x" && $2 == "foot" ]]; then echo %s; else exec %q "$@"; fi\n' \
+    "$redir_pid" "$real_pgrep" >"$tmpdir/redir-bin/pgrep"
+  chmod +x "$tmpdir/redir-bin/pgrep"
+  printf 'background = "#304050"\nforeground = "#ffffff"\n' >"$foot_theme/colors.toml"
+  HOME="$foot_home" PATH="$tmpdir/redir-bin:$ROOT/bin:$PATH" omarchy-theme-set-foot
+  sleep 0.3
+  grep -qF '#304050' "$tmpdir/typescript-redirected" || fail "foot terminals retint when the child redirects stdout/stderr"
+
   # A kernel without CONFIG_PROC_CHILDREN has no children list. A foot pid with
   # no /proc entry stands in for that, and its shell is then found by pgrep -P.
   missing_pid=4194303
   if [[ ! -e /proc/$missing_pid ]]; then
-    shell_pid=$(pgrep -P "$script_pid" | head -1)
+    shell_pid=$(pgrep -P "$redir_pid" | head -1)
     mkdir -p "$tmpdir/no-children-bin"
     printf '#!/bin/bash\nif [[ $1 == "-x" && $2 == "foot" ]]; then echo %s; elif [[ $1 == "-P" && $2 == %s ]]; then echo %s; else exit 1; fi\n' \
       "$missing_pid" "$missing_pid" "$shell_pid" >"$tmpdir/no-children-bin/pgrep"
@@ -205,12 +223,12 @@ if command -v script >/dev/null; then
     printf 'background = "#203040"\nforeground = "#ffffff"\n' >"$foot_theme/colors.toml"
     HOME="$foot_home" PATH="$tmpdir/no-children-bin:$ROOT/bin:$PATH" omarchy-theme-set-foot
     sleep 0.3
-    grep -qF '#203040' "$tmpdir/typescript" || fail "foot terminals retint without the kernel's children list"
-    pass "foot terminals retint without the kernel's children list"
+    grep -qF '#203040' "$tmpdir/typescript-redirected" || fail "foot terminals retint without the kernel's children list"
+    pass "foot terminals retint with redirected stdout/stderr and without /proc fdinfo"
   else
     skip "foot terminals retint without the kernel's children list: pid $missing_pid exists"
   fi
-  kill "$script_pid" 2>/dev/null || true
+  kill "$script_pid" "$redir_pid" 2>/dev/null || true
 else
   skip "script is not installed"
 fi
