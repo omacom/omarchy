@@ -14,13 +14,13 @@ DESKTOP_DIR="$HOME/.local/share/applications"
 prune_mimeapps() {
   local config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
   local data_apps_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-  local id targets="" lists=() list updated
+  local id ids=() lists=() list updated
 
   for id in "$@"; do
     [[ -n $id && $id != ".desktop" ]] || continue
-    targets+="${targets:+$'\n'}$id"
+    ids+=("$id")
   done
-  [[ -n $targets ]] || return 0
+  (( ${#ids[@]} > 0 )) || return 0
 
   lists=("$config_dir/mimeapps.list" "$data_apps_dir/mimeapps.list")
   shopt -s nullglob
@@ -29,13 +29,14 @@ prune_mimeapps() {
 
   for list in "${lists[@]}"; do
     [[ -f $list && -w $list ]] || continue
-    if updated=$(OMARCHY_PRUNE_IDS="$targets" awk '
+    if updated=$(awk -- '
       function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
       BEGIN {
-        n = split(ENVIRON["OMARCHY_PRUNE_IDS"], ids, "\n")
-        for (i = 1; i <= n; i++) {
-          if (ids[i] != "") remove_ids[ids[i]] = 1
+        for (i = 2; i < ARGC; i++) {
+          if (ARGV[i] != "") remove_ids[ARGV[i]] = 1
+          delete ARGV[i]
         }
+        ARGC = 2
       }
       {
         raw = $0
@@ -76,7 +77,7 @@ prune_mimeapps() {
         }
       }
       END { exit (changed ? 0 : 1) }
-    ' "$list"); then
+    ' "$list" "${ids[@]}"); then
       # Write through so symlinked dotfiles stay symlinks.
       if [[ -n $updated ]]; then
         printf '%s\n' "$updated" >"$list"
@@ -90,19 +91,16 @@ prune_mimeapps() {
 # Compute the XDG desktop ID from a launcher path relative to $DESKTOP_DIR
 # (subdirectories join with '-', e.g. foo/Bar.desktop -> foo-Bar.desktop).
 desktop_id_for_path() {
-  local path="$1" rel
+  local path="$1" apps_dir="${2:-$DESKTOP_DIR}" rel
+  apps_dir="${apps_dir%/}"
   [[ $(basename "$path") != ".desktop" ]] || return 0
-  rel="${path#"$DESKTOP_DIR/"}"
+  rel="${path#"$apps_dir/"}"
   if [[ $rel != "$path" ]]; then
     printf '%s\n' "${rel//\//-}"
   fi
 }
 
-if [[ ${1:-} == "--prune-mimeapps" ]]; then
-  shift
-  prune_mimeapps "$@"
-  exit 0
-fi
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
 
 # Always index the launchers, so removal deletes the file that was found rather
 # than a path rebuilt from the displayed name. Installs predating the name

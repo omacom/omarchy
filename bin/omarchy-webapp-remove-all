@@ -22,6 +22,8 @@ if (( ${#webapp_desktop_files[@]} == 0 )); then
   exit 0
 fi
 
+source "$(command -v omarchy-webapp-remove)"
+
 app_dir_clean="${APP_DIR%/}"
 removed_ids=()
 for file in "${webapp_desktop_files[@]}"; do
@@ -30,16 +32,12 @@ for file in "${webapp_desktop_files[@]}"; do
   echo "Removing web app: $app_name"
   rm -f "$file"
   rm -f "$ICON_DIR/$icon_name.png" "$ICON_DIR/$app_name.png" "$OLD_ICON_DIR/$app_name.png"
-  if [[ $(basename "$file") != ".desktop" ]]; then
-    rel="${file#"$app_dir_clean/"}"
-    if [[ $rel != "$file" ]]; then
-      removed_ids+=("${rel//\//-}")
-    fi
-  fi
+  desktop_id=$(desktop_id_for_path "$file" "$app_dir_clean")
+  [[ -n $desktop_id ]] && removed_ids+=("$desktop_id")
 done
 
 if (( ${#removed_ids[@]} > 0 )) && [[ $# == 0 || $app_dir_clean == "${XDG_DATA_HOME:-$HOME/.local/share}/applications" || $app_dir_clean == "$HOME/.local/share/applications" ]]; then
-  omarchy-webapp-remove --prune-mimeapps "${removed_ids[@]}"
+  prune_mimeapps "${removed_ids[@]}"
 fi
 
 if omarchy-cmd-present update-desktop-database; then

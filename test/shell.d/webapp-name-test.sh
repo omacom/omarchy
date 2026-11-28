@@ -335,4 +335,21 @@ HOME="$tmp_dir/home" XDG_CONFIG_HOME="$config_dir" XDG_DATA_HOME="$tmp_dir/home/
   fail "webapp remove-all prunes both root and nested MIME defaults" "$(cat "$config_dir/mimeapps.list")"
 grep -qxF 'x-scheme-handler/http=google-chrome.desktop' "$config_dir/mimeapps.list" ||
   fail "webapp remove-all keeps unrelated MIME defaults" "$(cat "$config_dir/mimeapps.list")"
+
+# A newline in an app name must not split into extra desktop IDs to prune, and
+# flag-like names (such as --prune-mimeapps) remain literal app names.
+newline_name=$(printf 'Notes\nHEY')
+run_install "$newline_name" "https://notes.example" hey >/dev/null
+run_install "--prune-mimeapps" "https://flag.example" hey >/dev/null
+printf '[Default Applications]\nx-scheme-handler/mailto=HEY.desktop\n' >"$tmp_dir/dotfiles/mimeapps.list"
+
+XDG_CONFIG_HOME="$config_dir" XDG_DATA_HOME="$tmp_dir/home/.local/share" \
+  run_remove "$newline_name" >/dev/null
+grep -qxF 'x-scheme-handler/mailto=HEY.desktop' "$config_dir/mimeapps.list" ||
+  fail "webapp remove does not split newline-containing app names when pruning mimeapps" "$(cat "$config_dir/mimeapps.list")"
+
+XDG_CONFIG_HOME="$config_dir" XDG_DATA_HOME="$tmp_dir/home/.local/share" \
+  run_remove "--prune-mimeapps" >/dev/null
+[[ ! -e "$apps_dir/--prune-mimeapps.desktop" ]] ||
+  fail "webapp remove removes an app literally named --prune-mimeapps"
 pass "webapp remove prunes stale MIME associations across user mimeapps.list files"
