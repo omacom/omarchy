@@ -18,9 +18,9 @@
 -- Scale every monitor without a choice of its own (Omarchy picks "auto").
 -- hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1.6 })
 
--- GTK and XWayland scale, a whole number (Omarchy sets 2 until a scale is
+-- GTK and XWayland scale, a whole number (Omarchy sets 1 until a scale is
 -- chosen in the panel, then follows the lowest monitor scale).
--- hl.env("GDK_SCALE", "1")
+-- hl.env("GDK_SCALE", "2")
 
 -- Keep a monitor off, such as the phantom output an Apple 6K XDR can show.
 -- hl.monitor({ output = "DP-3", disabled = true })

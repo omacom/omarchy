@@ -6,6 +6,7 @@ hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" 
 
 -- GDK_SCALE is the factor GTK draws its own UI at, which sizes X11/XWayland
 -- windows: Omarchy leaves those unscaled by the compositor so they stay crisp.
--- 2 suits the high-density displays Omarchy assumes; a scale chosen in the
--- display panel replaces it with one following the lowest monitor scale.
-hl.env("GDK_SCALE", "2")
+-- 1 keeps them usable on 1080p and 1440p screens, where 2 would double them;
+-- a scale chosen in the display panel replaces it with one following the
+-- lowest monitor scale.
+hl.env("GDK_SCALE", "1")
