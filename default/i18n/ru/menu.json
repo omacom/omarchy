@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "Док"
   },
-  "appearance.dock.autohide": {
-    "label": "Автоскрытие дока"
-  },
-  "appearance.dock.always-on": {
-    "label": "Док всегда виден"
-  },
   "appearance.dock.position": {
     "label": "Положение дока"
   },
@@ -245,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Плавающий"
-  },
-  "appearance.unlock": {
-    "label": "Разблокировать"
   },
   "trigger.toggle": {
     "label": "Переключить"
@@ -994,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1444,5 +1432,40 @@
   },
   "setup.security.passwordless-login": {
     "label": "Беспарольный вход"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.tiling": {
+    "label": "Dock в мозаичном режиме"
+  },
+  "appearance.dock.floating-only": {
+    "label": "Dock только в плавающем режиме"
+  },
+  "appearance.dock.visibility": {
+    "label": "Видимость Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Всегда видна"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Скрывается при первом приложении"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Всегда скрыта"
+  },
+  "install.gaming.tools": {
+    "label": "Игровые инструменты",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Игровые инструменты",
+    "description": "MangoHud, Gamescope, GameMode"
   }
 }
