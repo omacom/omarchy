@@ -24,10 +24,22 @@ function delayAfterFirstIdle(timeoutSeconds, firstIdleSeconds) {
   return delay > 0 ? delay : 0
 }
 
+function parseGamepadActive(raw) {
+  var text = String(raw || "").trim()
+  if (!text) return false
+  try {
+    var parsed = JSON.parse(text)
+    return !!(parsed && parsed.active === true)
+  } catch (e) {
+    return false
+  }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     secondsFromConfig: secondsFromConfig,
     firstIdleTimeout: firstIdleTimeout,
-    delayAfterFirstIdle: delayAfterFirstIdle
+    delayAfterFirstIdle: delayAfterFirstIdle,
+    parseGamepadActive: parseGamepadActive
   }
 }

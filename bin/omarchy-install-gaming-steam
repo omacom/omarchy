@@ -14,8 +14,11 @@ echo "Installing Steam..."
 # ahead of the drivers pulls the NVIDIA stack onto machines that have no NVIDIA
 # GPU.
 omarchy-install-gaming-gpu-lib32
-omarchy-pkg-add steam
+omarchy-pkg-add steam omarchy-gamepad
 omarchy-lifecycle-dispatch post-install steam
+
+systemctl --user daemon-reload 2>/dev/null || true
+systemctl --user enable --now omarchy-gamepad.service 2>/dev/null || true
 
 echo ""
 echo "Steam will start automatically now. This might take a while..."

@@ -12,8 +12,10 @@ Item {
   property var shell: null
 
   readonly property string home: Quickshell.env("HOME")
+  readonly property string runtimeDir: Quickshell.env("XDG_RUNTIME_DIR") || ""
   readonly property string stayAwakeStateDir: home + "/.local/state/omarchy/indicators"
   readonly property string stayAwakeStatePath: stayAwakeStateDir + "/stay-awake"
+  readonly property string gamepadStatePath: runtimeDir ? runtimeDir + "/omarchy-gamepad.json" : ""
   readonly property int defaultScreensaverSeconds: 150
   readonly property int defaultLockSeconds: 300
   readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle
@@ -26,7 +28,8 @@ Item {
   readonly property int firstIdleTimeoutSeconds: IdleModel.firstIdleTimeout(screensaverTimeoutSeconds, lockTimeoutSeconds)
   readonly property int screensaverDelaySeconds: IdleModel.delayAfterFirstIdle(screensaverTimeoutSeconds, firstIdleTimeoutSeconds)
   readonly property int lockDelaySeconds: IdleModel.delayAfterFirstIdle(lockTimeoutSeconds, firstIdleTimeoutSeconds)
-  readonly property bool idleEnabled: stayAwakeStateLoaded && !stayAwake && !appInhibited
+  readonly property bool gamepadActive: IdleModel.parseGamepadActive(gamepadStateFile.text)
+  readonly property bool idleEnabled: stayAwakeStateLoaded && !stayAwake && !appInhibited && !gamepadActive
 
   // A retimed IdleMonitor can reuse its notification's address and never rebind isIdle; pulsing it off sends the pointer through null.
   // While idle that pulse would read as the user coming back, so retiming waits until they have.
@@ -180,6 +183,7 @@ Item {
       stayAwakeStateLoaded: root.stayAwakeStateLoaded,
       stayAwakeStatePath: root.stayAwakeStatePath,
       appInhibitors: root.appInhibitors,
+      gamepadActive: root.gamepadActive,
       idle: idleMonitor.isIdle,
       inIdleCycle: root.idledThisCycle,
       screensaverStarted: root.screensaverStartedThisCycle,
@@ -265,6 +269,22 @@ Item {
     } else {
       Qt.callLater(root.handleIdleChanged)
     }
+  }
+
+  onGamepadActiveChanged: {
+    logEvent("gamepad-activity", gamepadActive ? "active" : "idle")
+    if (gamepadActive) {
+      if (screensaverProcess.running) screensaverProcess.running = false
+      if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
+      cancelIdleCycle("gamepad-active")
+    } else {
+      Qt.callLater(root.handleIdleChanged)
+    }
+  }
+
+  WatchedFile {
+    id: gamepadStateFile
+    path: root.gamepadStatePath
   }
 
   // With both timeouts at 0 the monitor stops reporting, so nothing else would end a running cycle.

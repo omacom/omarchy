@@ -54,6 +54,9 @@
           "id": "omarchy.agents"
         },
         {
+          "id": "omarchy.gamepad"
+        },
+        {
           "id": "omarchy.bluetooth"
         },
         {

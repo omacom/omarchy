@@ -22,6 +22,10 @@ else
   omarchy-pkg-add xpadneo-dkms
 fi
 
+omarchy-pkg-add omarchy-gamepad
+systemctl --user daemon-reload 2>/dev/null || true
+systemctl --user enable --now omarchy-gamepad.service 2>/dev/null || true
+
 # Load xpadneo for Bluetooth controllers while keeping xpad available for USB controllers
 echo hid_xpadneo | sudo tee /etc/modules-load.d/xpadneo.conf >/dev/null
 

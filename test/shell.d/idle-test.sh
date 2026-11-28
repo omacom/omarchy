@@ -18,6 +18,10 @@ assertEqual(idle.firstIdleTimeout(0, 0), 0, 'idle has no first-idle timeout when
 assertEqual(idle.delayAfterFirstIdle(300, 150), 150, 'idle delays lock until its own timeout')
 assertEqual(idle.delayAfterFirstIdle(150, 150), 0, 'idle fires an action immediately when it is the first timeout')
 assertEqual(idle.delayAfterFirstIdle(0, 150), 0, 'idle does not schedule a disabled action')
+assertEqual(idle.parseGamepadActive(''), false, 'idle treats missing gamepad state as inactive')
+assertEqual(idle.parseGamepadActive('{invalid'), false, 'idle ignores malformed gamepad state')
+assertEqual(idle.parseGamepadActive('{"active":false,"controllers":[]}'), false, 'idle reads inactive gamepad state')
+assertEqual(idle.parseGamepadActive('{"active":true,"controllers":[{"id":"event1"}]}'), true, 'idle reads active gamepad state')
 JS
 
 test_tmp=$(mktemp -d)
