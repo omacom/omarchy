@@ -219,7 +219,7 @@ printf '{"browser":{"custom_chrome_frame":true}}\n' >"$chrome/Profile 1/Preferen
 printf '{"extensions":{}}\n' >"$chrome/Profile 2/Preferences"
 printf '{"browser":{}}\n' >"$brave/Default/Preferences"
 ln -s "host-12345" "$brave/SingletonLock"
-set_title_bar() { env -u XDG_CONFIG_HOME HOME="$title_bar_home" "$ROOT/bin/omarchy-install-chromium-system-title-bar"; }
+set_title_bar() { env -u XDG_CONFIG_HOME HOME="$title_bar_home" "$ROOT/bin/omarchy-install-chromium-system-title-bar" "$@"; }
 
 status=0
 running=$(set_title_bar) || status=$?
@@ -239,3 +239,21 @@ set_title_bar >/dev/null || fail "with every browser closed nothing is left to r
 jq -e '.browser.custom_chrome_frame == false' "$brave/Default/Preferences" >/dev/null ||
   fail "the browser is switched once it is closed" "$(cat "$brave/Default/Preferences")"
 pass "existing Chromium profiles that never chose a frame get the system title bar"
+
+# At login, --pending switches only what an update left flagged, and keeps the
+# flag while a browser started with the session is still open.
+pending_flag="$title_bar_home/.local/state/omarchy/chromium-system-title-bar-pending"
+printf '{"browser":{}}\n' >"$brave/Default/Preferences"
+set_title_bar --pending >/dev/null || fail "--pending without the flag does nothing"
+jq -e '.browser | has("custom_chrome_frame") | not' "$brave/Default/Preferences" >/dev/null ||
+  fail "--pending without the flag leaves profiles alone" "$(cat "$brave/Default/Preferences")"
+mkdir -p "${pending_flag%/*}" && touch "$pending_flag"
+ln -s "host-12345" "$brave/SingletonLock"
+set_title_bar --pending >/dev/null && fail "--pending with a running browser fails"
+[[ -f $pending_flag ]] || fail "the flag stays while a browser is running"
+rm "$brave/SingletonLock"
+set_title_bar --pending >/dev/null || fail "--pending switches once the browser is closed"
+jq -e '.browser.custom_chrome_frame == false' "$brave/Default/Preferences" >/dev/null ||
+  fail "--pending switches the flagged profiles" "$(cat "$brave/Default/Preferences")"
+[[ ! -e $pending_flag ]] || fail "the flag is cleared once every browser is switched"
+pass "a title bar switch left pending finishes at login"

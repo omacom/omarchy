@@ -7,6 +7,9 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("omarchy-provision-first-run")
   hl.exec_cmd("omarchy-powerprofiles-init")
   hl.exec_cmd("omarchy-hyprland-software-rendering")
+  -- Finishes a title bar switch an update left for after the reboot, while no
+  -- browser is open to write its own Preferences back over it.
+  hl.exec_cmd("omarchy-install-chromium-system-title-bar --pending")
   hl.exec_cmd(o.launch("omarchy-hyprland-monitor-watch"))
 
   -- Defer background daemons that aren't needed for the first frame so

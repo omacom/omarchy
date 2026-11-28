@@ -1,6 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Set Chromium browser profiles that never chose a frame to use the system title bar
+# omarchy:args=[--pending]
 # omarchy:hidden=true
 
 set -euo pipefail
@@ -14,6 +15,18 @@ set -euo pipefail
 # it exits, which would undo the change. So a browser that is running is
 # skipped: its profile directory is printed and the command fails, for the
 # caller to ask for it to be closed and run this again.
+#
+# The migration that brings existing profiles along doesn't ask anyone to close
+# their browser. It leaves a pending flag and asks for a reboot instead, and
+# Hyprland's start runs this with --pending, before a browser is open again.
+# That run does nothing without the flag and clears it once every browser is
+# switched; a browser started with the session keeps it for the next login.
+
+pending_flag="$HOME/.local/state/omarchy/chromium-system-title-bar-pending"
+
+if [[ ${1:-} == "--pending" && ! -f $pending_flag ]]; then
+  exit 0
+fi
 
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 
@@ -57,4 +70,6 @@ done
 if (( ${#running[@]} )); then
   printf '%s\n' "${running[@]}"
   exit 1
+else
+  rm -f "$pending_flag"
 fi
