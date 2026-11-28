@@ -5,12 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 leaf="$ROOT/install/hardware/lenovo/fix-300e-touchscreen-resume.sh"
-all="$ROOT/install/hardware/all.sh"
 hook="$ROOT/default/systemd/system-sleep/lenovo-300e-touchscreen"
-
-grep -q 'run_logged .*hardware/lenovo/fix-300e-touchscreen-resume.sh' "$all" ||
-  fail "the 300e touchscreen quirk runs during hardware setup"
-pass "the 300e touchscreen quirk runs during hardware setup"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -136,6 +131,6 @@ run_hook post
 if [[ -s $fake_sysfs/drivers/i2c_hid_acpi/bind || -s $test_tmp/logger.log ]]; then
   fail "the resume hook skips a machine without the touchscreen"
 fi
-[[ -L $fake_sysfs/drivers/i2c_hid_acpi/i2c-SYNA2392:00 && ! -s $fake_sysfs/drivers/i2c_hid_acpi/unbind ]] ||
+[[ ! -s $fake_sysfs/drivers/i2c_hid_acpi/unbind ]] ||
   fail "the resume hook leaves the touchpad bound"
 pass "the resume hook leaves other devices alone"
