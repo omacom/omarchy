@@ -101,6 +101,9 @@ done
 if [[ -n ${follow:-} ]]; then
   cat "$OOM_ENTRIES"
   touch "$OOM_SERVED"
+  # A test that needs the stream to stay open blocks it here until it has seen
+  # what it came for: the real `journalctl -f` never exits.
+  [[ -n ${OOM_RELEASE:-} ]] && read -r _ <"$OOM_RELEASE"
   exit 0
 fi
 printf '%s\n' "$*" >>"$QUERY_LOG"
@@ -549,6 +552,43 @@ announced nautilus ||
   "$NOTIFY_LOG" >/dev/null ||
   fail "an OOM notification does not offer AI crash diagnosis" "$(cat "$NOTIFY_LOG")"
 pass "OOM kills show a clear Out of memory toast and suppress follow-up crash toasts"
+
+# The real service follows the journal forever, so an OOM entry has to reach the
+# reader while the stream is still open. A jq that buffers its output holds the
+# toast until its buffer fills or the stream dies, which for a single kill means
+# never: this keeps the stream open until the toast has been seen.
+reset_entries
+: >"$NOTIFY_LOG"
+rm -f "$OOM_SERVED"
+oom_release="$TMPDIR/oom-release"
+rm -f "$oom_release"
+mkfifo "$oom_release"
+oom_entry 'app-Hyprland-google\x2dchrome\x2dstable-5ab4d154.scope' d989611b15e44c9dbf31e3c81256e4ed 1795796598246644
+(
+  export PATH="$watch_bin:$ROOT/bin:$PATH"
+  export WATCH_ITEMS="" NOTIFY_LOG="$NOTIFY_LOG" QUERY_LOG="$QUERY_LOG"
+  export JOURNAL_ENTRIES="$JOURNAL_ENTRIES" OOM_ENTRIES="$OOM_ENTRIES"
+  export OOM_SERVED="$OOM_SERVED" FAIL_COUNT="$FAIL_COUNT" HOME="$watch_home"
+  export OOM_RELEASE="$oom_release"
+  export XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home"
+  exec "$ROOT/bin/omarchy-crash-watch"
+) &
+open_watch_pid=$!
+# Wall-clock bound, so a fast or coarse sleep cannot shorten it.
+open_deadline=$(( SECONDS + 5 ))
+while (( SECONDS < open_deadline )); do
+  (( $(notify_count) > 0 )) && break
+  sleep 0.05
+done
+early_toasts=$(notify_count)
+printf 'release\n' >"$oom_release"
+wait "$open_watch_pid" ||
+  fail "the watcher exits cleanly once the journal stream closes"
+(( early_toasts > 0 )) ||
+  fail "an OOM toast arrives while the journal stream stays open" "$(cat "$NOTIFY_LOG")"
+grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "the toast held back by the open stream is the OOM one" "$(cat "$NOTIFY_LOG")"
+pass "an OOM toast arrives while the journal stream stays open"
 
 # Kernel cgroup OOM kills (SD_MESSAGE_UNIT_OUT_OF_MEMORY) work the same way,
 # ignore parent slice propagation, and do not require an AI agent.

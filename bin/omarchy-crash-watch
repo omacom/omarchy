@@ -136,7 +136,7 @@ announce_oom() {
   journalctl -f -n 0 -o json \
     "MESSAGE_ID=$OOMD_KILL_MESSAGE_ID" \
     "MESSAGE_ID=$OOM_KILL_MESSAGE_ID" 2>/dev/null |
-    jq -r 'def field:
+    jq --unbuffered -r 'def field:
              if type == "string" and . != "" then
                gsub("[\t\r\n]"; "") | if . == "" then "-" else . end
              else "-"
