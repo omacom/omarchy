@@ -217,6 +217,6 @@ status=0
 wait "$asking" || status=$?
 kill "$session" 2>/dev/null || true
 wait "$session" 2>/dev/null || true
-[[ $status == 0 && ! -e $standin_run/request ]] ||
+[[ $status == 0 && ! -e $standin_run/request && $(<"$standin_run/unlocked") == $(<"$standin_run/last-request") ]] ||
   fail "the splash stops asking for a volume another agent opened" "status: $status"
 pass "the splash stops asking for a volume another agent opened"

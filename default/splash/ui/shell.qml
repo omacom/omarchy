@@ -86,6 +86,16 @@ ShellRoot {
     Qt.quit()
   }
 
+  // Another unlock agent opened the volume of request id (see plymouth), which
+  // needs no password now: the bar runs on as after an unlock here.
+  function unlockedElsewhere(id) {
+    if (id !== requestId || phase !== "password") return
+    submittedId = id
+    password.take()
+    phase = "progress"
+    settle()
+  }
+
   function readRequest() {
     const fields = {}
     for (const line of requestFile.text().split("\n")) {
@@ -122,6 +132,14 @@ ShellRoot {
     printErrors: false
     onFileChanged: reload()
     onLoaded: root.readRequest()
+  }
+
+  FileView {
+    path: root.run + "/unlocked"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.unlockedElsewhere(parseInt(text(), 10))
   }
 
   FileView {

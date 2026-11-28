@@ -55,6 +55,13 @@ unlocked() {
   return 1
 }
 
+# Tells the splash that request $1, which it may still show, needs no password
+# now (see unlocked): it moves on as after an unlock of its own (shell.qml).
+unlocked_elsewhere() {
+  [ -n "$1" ] || return 0
+  printf '%s\n' "$1" >"$run/unlocked.new" && mv "$run/unlocked.new" "$run/unlocked"
+}
+
 # Waits for the splash to show a window. It may first wait up to 8 seconds
 # for a display, then needs a moment to start sway and Quickshell. There is no
 # file watcher in the initramfs, so it looks every tenth of a second.
@@ -90,7 +97,7 @@ console() {
 }
 
 ask_for_password() {
-  local command="" tries=0 id status reply answer
+  local command="" tries=0 id="" status reply answer
 
   while [ $# -gt 0 ]; do
     case $1 in
@@ -119,6 +126,7 @@ ask_for_password() {
 
   while :; do
     if unlocked "$command"; then
+      unlocked_elsewhere "$id"
       status=0
       break
     fi
@@ -139,6 +147,7 @@ ask_for_password() {
       if read -r -t 1 -u 3 reply answer; then
         [ "$reply" = "$id" ] && status=$answer
       elif ! answering "$id" && unlocked "$command"; then
+        unlocked_elsewhere "$id"
         status=0
       elif ! alive "$run/session.pid" && ! answering "$id"; then
         exec 3>&-
