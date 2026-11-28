@@ -5,11 +5,9 @@ hl.on("hyprland.start", function()
 
   hl.exec_cmd("omarchy-launch-shell")
   hl.exec_cmd("omarchy-provision-first-run")
+  hl.exec_cmd("omarchy-provision-next-boot")
   hl.exec_cmd("omarchy-powerprofiles-init")
   hl.exec_cmd("omarchy-hyprland-software-rendering")
-  -- Finishes what an update left for after the reboot, before any app the
-  -- user opens can write its own state back over it.
-  hl.exec_cmd("omarchy-provision-next-boot")
   hl.exec_cmd(o.launch("omarchy-hyprland-monitor-watch"))
 
   -- Defer background daemons that aren't needed for the first frame so
