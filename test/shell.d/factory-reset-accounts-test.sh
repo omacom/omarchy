@@ -236,6 +236,7 @@ run_finish() {
           [[ -d $target && $(basename "$target") != "plain-dir" ]]
           ;;
         "subvolume list")
+          [[ ${3:-} == "-o" ]] && return 0
           cat <<EOF
 ID 256 gen 10 top level 5 path @
 ID 265 gen 12 top level 5 path @by-id
@@ -259,7 +260,7 @@ finish_systemd="$test_tmp/finish-systemd"
 mkdir -p "$finish_top/@" "$finish_top/@factory" "$finish_top/@home/seller" \
   "$finish_top/@log/old" "$finish_top/@pkg" "$finish_top/@projects" \
   "$finish_top/@omarchy-boot" "$finish_top/@omarchy-old-1234" "$finish_top/plain-dir" \
-  "$finish_top/@my data" "$finish_top/@by-id" \
+  "$finish_top/@my data" "$finish_top/@by-id" "$finish_top/@by-dev-uuid" \
   "$finish_prov" "$finish_systemd/sysinit.target.wants"
 printf 'seller-home\n' >"$finish_top/@home/seller/notes.txt"
 printf 'old-log\n' >"$finish_top/@log/old/journal"
@@ -268,18 +269,20 @@ printf 'previous-owner-notes\n' >"$finish_top/@projects/notes.txt"
 printf 'boot-store\n' >"$finish_top/@omarchy-boot/state"
 printf 'spaced-data\n' >"$finish_top/@my data/keep"
 printf 'by-id-data\n' >"$finish_top/@by-id/keep"
+printf 'by-dev-uuid-data\n' >"$finish_top/@by-dev-uuid/keep"
 printf 'plain\n' >"$finish_top/plain-dir/keep"
 touch "$finish_prov/wipe-pending" \
   "$finish_systemd/omarchy-system-factory-reset-finish.service" \
   "$finish_systemd/sysinit.target.wants/omarchy-system-factory-reset-finish.service"
 cat >"$finish_fstab" <<'EOF'
-UUID=1111 / btrfs rw,subvol=/@ 0 0
-UUID=1111 /home btrfs rw,subvol=/@home 0 0
-UUID=1111 /var/log btrfs rw,subvol=/@log 0 0
-UUID=1111 /var/cache/pacman/pkg btrfs rw,subvol=/@pkg 0 0
-UUID=1111 /var/lib/omarchy/boot btrfs rw,subvol=/@omarchy-boot 0 0
-UUID=1111 /srv/spaced btrfs rw,subvol=/@my\040data 0 0
-UUID=1111 /srv/by-id btrfs rw,subvolid=265 0 0
+UUID=1111-2222 / btrfs rw,subvol=/@ 0 0
+UUID=1111-2222 /home btrfs rw,subvol=/@home 0 0
+UUID=1111-2222 /var/log btrfs rw,subvol=/@log 0 0
+UUID=1111-2222 /var/cache/pacman/pkg btrfs rw,subvol=/@pkg 0 0
+UUID=1111-2222 /var/lib/omarchy/boot btrfs rw,subvol=/@omarchy-boot 0 0
+UUID=1111-2222 /srv/spaced btrfs rw,subvol=/@my\040data 0 0
+UUID=1111-2222 /srv/by-id btrfs rw,subvolid=265 0 0
+/dev/disk/by-uuid/1111-2222 /srv/by-dev-uuid btrfs rw,subvol=/@by-dev-uuid 0 0
 UUID=other-disk /mnt/external btrfs rw,subvolid=270 0 0
 EOF
 
@@ -297,6 +300,8 @@ run_finish "$finish_top" "$finish_prov" "$finish_fstab" "$finish_systemd" >/dev/
   fail "factory wipe preserves fstab subvolumes with octal-escaped spaces"
 [[ -f "$finish_top/@by-id/keep" ]] ||
   fail "factory wipe preserves fstab subvolumes mounted by subvolid"
+[[ -f "$finish_top/@by-dev-uuid/keep" ]] ||
+  fail "factory wipe preserves fstab subvolumes referenced via /dev/disk/by-uuid"
 [[ -f $finish_top/plain-dir/keep ]] ||
   fail "factory wipe does not delete non-subvolume directories"
 [[ ! -e $finish_prov/wipe-pending ]] ||
@@ -314,9 +319,12 @@ mkdir -p "$finish_fail_top/@" "$finish_fail_top/@factory" "$finish_fail_top/@hom
   "$finish_fail_top/@log" "$finish_fail_top/@pkg" "$finish_fail_top/@projects" \
   "$finish_fail_prov" "$finish_fail_systemd"
 touch "$finish_fail_prov/wipe-pending"
-if FAIL_DELETE=@projects run_finish "$finish_fail_top" "$finish_fail_prov" "$finish_fstab" "$finish_fail_systemd" >/dev/null; then
-  fail "factory wipe must abort when an extra top-level subvolume cannot be deleted"
-fi
+status=0
+FAIL_DELETE=@projects run_finish "$finish_fail_top" "$finish_fail_prov" "$finish_fstab" "$finish_fail_systemd" >/dev/null || status=$?
+(( status == 1 )) ||
+  fail "factory wipe must abort cleanly (exit 1, got $status) when an extra top-level subvolume cannot be deleted"
+[[ -d $finish_fail_top/@ ]] ||
+  fail "failed extra subvolume deletion must not touch @"
 [[ -f $finish_fail_prov/wipe-pending ]] ||
   fail "failed extra subvolume deletion keeps wipe-pending armed for retry"
 pass "failed extra subvolume deletion aborts and keeps wipe-pending armed"

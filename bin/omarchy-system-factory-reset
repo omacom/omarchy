@@ -393,25 +393,48 @@ cleanup() {
 }
 trap cleanup EXIT
 
+canonical_fstab_source() {
+  local src="$1" val uuid resolved
+  case $src in
+    UUID=*) val=${src#UUID=}; printf 'uuid:%s\n' "${val,,}"; return 0 ;;
+    /dev/disk/by-uuid/*) val=${src#/dev/disk/by-uuid/}; printf 'uuid:%s\n' "${val,,}"; return 0 ;;
+    PARTUUID=*) val=${src#PARTUUID=}; printf 'partuuid:%s\n' "${val,,}"; return 0 ;;
+    /dev/disk/by-partuuid/*) val=${src#/dev/disk/by-partuuid/}; printf 'partuuid:%s\n' "${val,,}"; return 0 ;;
+    LABEL=*) printf 'label:%s\n' "${src#LABEL=}"; return 0 ;;
+    /dev/disk/by-label/*) printf 'label:%s\n' "${src#/dev/disk/by-label/}"; return 0 ;;
+    PARTLABEL=*) printf 'partlabel:%s\n' "${src#PARTLABEL=}"; return 0 ;;
+    /dev/disk/by-partlabel/*) printf 'partlabel:%s\n' "${src#/dev/disk/by-partlabel/}"; return 0 ;;
+  esac
+
+  if [[ $src == /dev/* && -e $src ]]; then
+    uuid=$(blkid -o value -s UUID "$src" 2>/dev/null || true)
+    if [[ -n $uuid ]]; then
+      printf 'uuid:%s\n' "${uuid,,}"
+      return 0
+    fi
+    resolved=$(readlink -f "$src" 2>/dev/null || true)
+    if [[ -n $resolved ]]; then
+      printf '%s\n' "$resolved"
+      return 0
+    fi
+  fi
+
+  printf '%s\n' "$src"
+}
+
 # Top-level Btrfs subvolumes referenced by an fstab, decoding fstab octal
 # escapes (such as \040 for space) and resolving subvolid= entries via btrfs.
 fstab_top_subvolumes() {
   local fstab="$1" top="$2"
   [[ -r $fstab ]] || return 0
 
-  local -a subvol_ids=()
-  local kind val
-  while IFS=$'\t' read -r kind val; do
-    if [[ $kind == "name" ]]; then
-      printf '%s\n' "$val"
-    elif [[ $kind == "id" && $val != "0" && $val != "5" ]]; then
-      subvol_ids+=("$val")
-    fi
-  done < <(awk '
-    function norm_src(s) {
-      if (s ~ /^(UUID|PARTUUID)=/) return tolower(s)
-      return s
-    }
+  local top_uuid=""
+  top_uuid=$(findmnt -M "$top" -no UUID 2>/dev/null || true)
+  [[ -z $top_uuid ]] || top_uuid="uuid:${top_uuid,,}"
+
+  local -a entries=() subvol_ids=()
+  local root_id="" line src mnt kind val canon_src
+  mapfile -t entries < <(awk '
     function unescape(s,    out, i, c, oct) {
       out = ""
       for (i = 1; i <= length(s); i++) {
@@ -428,30 +451,41 @@ fstab_top_subvolumes() {
     }
     /^[[:space:]]*#/ || NF < 4 { next }
     $3 == "btrfs" {
-      src = norm_src($1)
-      if ($2 == "/") root_src = src
-      count++
-      srcs[count] = src
-      opts_list[count] = $4
-    }
-    END {
-      if (root_src == "") exit
-      for (k = 1; k <= count; k++) {
-        if (srcs[k] != root_src) continue
-        n = split(opts_list[k], opts, ",")
-        for (i = 1; i <= n; i++) {
-          if (opts[i] ~ /^subvol=/) {
-            val = unescape(substr(opts[i], 8))
-            sub(/^\//, "", val)
-            sub(/\/.*$/, "", val)
-            if (val != "") printf "name\t%s\n", val
-          } else if (opts[i] ~ /^subvolid=[0-9]+$/) {
-            printf "id\t%s\n", substr(opts[i], 10)
-          }
+      if ($2 == "/") printf "%s\t/\troot\t\n", $1
+      n = split($4, opts, ",")
+      for (i = 1; i <= n; i++) {
+        if (opts[i] ~ /^subvol=/) {
+          val = unescape(substr(opts[i], 8))
+          sub(/^\//, "", val)
+          sub(/\/.*$/, "", val)
+          if (val != "") printf "%s\t%s\tname\t%s\n", $1, $2, val
+        } else if (opts[i] ~ /^subvolid=[0-9]+$/) {
+          printf "%s\t%s\tid\t%s\n", $1, $2, substr(opts[i], 10)
         }
       }
     }
   ' "$fstab")
+
+  for line in "${entries[@]}"; do
+    IFS=$'\t' read -r src mnt kind val <<<"$line"
+    if [[ $kind == "root" ]]; then
+      root_id=$(canonical_fstab_source "$src")
+    fi
+  done
+  [[ -n $root_id || -n $top_uuid ]] || return 0
+
+  for line in "${entries[@]}"; do
+    IFS=$'\t' read -r src mnt kind val <<<"$line"
+    [[ $kind == "root" ]] && continue
+    canon_src=$(canonical_fstab_source "$src")
+    if [[ -n $root_id && $canon_src == "$root_id" ]] || [[ -n $top_uuid && $canon_src == "$top_uuid" ]]; then
+      if [[ $kind == "name" ]]; then
+        printf '%s\n' "$val"
+      elif [[ $kind == "id" && $val != "0" && $val != "5" ]]; then
+        subvol_ids+=("$val")
+      fi
+    fi
+  done
 
   if (( ${#subvol_ids[@]} > 0 )); then
     local list id_regex
