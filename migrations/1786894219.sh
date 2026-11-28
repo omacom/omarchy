@@ -1,8 +1,18 @@
 echo "Enable coredump completion events and restart the crash watcher"
 
-# Package-owned drop-ins are already installed. Create the event directory
-# without waiting for reboot and load ExecStopPost for future coredumps.
-sudo systemd-tmpfiles --create /etc/tmpfiles.d/omarchy-crash-events.conf
+# Both files are package-owned, and a dev-linked checkout can run this before
+# its packages are rebuilt. Wait for them instead of failing the update:
+# omarchy-migrate keeps the migration pending and the next update applies it.
+tmpfiles_rule=/etc/tmpfiles.d/omarchy-crash-events.conf
+coredump_dropin=/etc/systemd/system/systemd-coredump@.service.d/10-omarchy-crash-events.conf
+if [[ ! -f $tmpfiles_rule || ! -f $coredump_dropin ]]; then
+  echo "Waiting for $tmpfiles_rule and $coredump_dropin to be installed" >&2
+  exit 75
+fi
+
+# Create the event directory without waiting for reboot, and load ExecStopPost
+# for future coredumps.
+sudo systemd-tmpfiles --create "$tmpfiles_rule"
 sudo systemctl daemon-reload
 
 # The unit's ConditionPathExists re-checks the same toggle flag at every
