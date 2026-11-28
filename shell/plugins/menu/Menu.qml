@@ -1460,7 +1460,7 @@ Item {
   }
   OverlayWindow {
     id: panel
-    shown: root.opened && root.rowsLoaded
+    shown: root.opened
     WlrLayershell.namespace: "omarchy-menu"
 
     // The card opens centered exactly as always. The first search keystroke
@@ -1474,7 +1474,12 @@ Item {
     readonly property int centeredTop: Math.max(Style.gapsOut, Math.round((height - root.cardHeight) / 2))
     readonly property int effectiveCardTop: cardTop >= 0 ? cardTop : centeredTop
     function freezeCardTop() {
+      if (!root.rowsLoaded) return
       if (root.mode === "keybindings" && !root.keybindingsLoaded) return
+      // A key can land before the rows load or before a parked surface is
+      // resized from 1x1; a search typed then leaves a filtered list.
+      if (root.filterText) return
+      if (!targetScreen || height !== targetScreen.height) return
       if (shown && cardTop < 0) {
         cardTop = effectiveCardTop
         maxRowsHeight = root.visibleRowsHeight
@@ -1907,7 +1912,7 @@ Item {
           Column {
             anchors.centerIn: parent
             spacing: Style.space(8)
-            visible: displayModel.count === 0 && root.mode !== "input" && !(root.mode === "keybindings" && keybindingsProc.running && !root.keybindingsLoaded)
+            visible: displayModel.count === 0 && root.mode !== "input" && !(root.mode === "menu" && !root.rowsLoaded) && !(root.mode === "keybindings" && keybindingsProc.running && !root.keybindingsLoaded)
 
             Text {
               text: "󰈉"
