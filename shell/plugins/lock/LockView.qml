@@ -7,6 +7,10 @@ import qs.Ui
 Item {
   id: root
 
+  // Right-to-left languages read the lock screen mirrored.
+  LayoutMirroring.enabled: Commons.I18n.rightToLeft
+  LayoutMirroring.childrenInherit: true
+
   property string backgroundPath: ""
   property string videoPosterPath: ""
   property int backgroundVersion: 0
