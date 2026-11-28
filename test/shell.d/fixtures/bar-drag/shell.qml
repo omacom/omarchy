@@ -257,7 +257,12 @@ ShellRoot {
         tc.wait(40)
         root.check(host.config.bar.position === "top", "touch swipe on empty bar leaves the bar on top: " + host.config.bar.position)
 
+        // Physical mouse press-and-hold on empty bar still starts moving the bar
+        // (Qt 6.12 synthesizes pressAndHold with MouseEventSynthesizedByQt even
+        // for a real mouse, so the guard must latch touchPress on onPressed).
         tc.mousePress(barItem, emptyX, emptyY)
+        tc.wait(260)
+        root.check(root.bar.barMoveActive, "mouse press-and-hold on empty bar still starts moving the bar")
         tc.mouseMove(barItem, rightEdgeX, rightEdgeY, -1, Qt.LeftButton)
         root.check(root.bar.barMoveActive && root.bar.barMoveCandidate === "right", "mouse drag on empty bar still previews moving to another edge: " + root.bar.barMoveActive + " " + root.bar.barMoveCandidate)
         tc.mouseMove(barItem, emptyX, emptyY, -1, Qt.LeftButton)

@@ -2565,7 +2565,9 @@ Item {
     onPressAndHold: function(mouse) {
       // A widget above us propagates its composed press-and-hold down here without
       // ever handing over the grab, so we'd get no release or cancel to end the move.
-      if (!gestureArea.pressed || touchPress || root.isTouchMouseEvent(mouse)) return
+      // Rely only on touchPress from onPressed: Qt 6.12 marks timer-fired pressAndHold
+      // events as MouseEventSynthesizedByQt even for a physical mouse.
+      if (!gestureArea.pressed || touchPress) return
       startDrag(mouse.x, mouse.y)
     }
 
