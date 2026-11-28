@@ -11,6 +11,11 @@ Item {
 
   property bool showTouchKeyboard: false
 
+  // Right-to-left languages read the lock screen mirrored. This is the view,
+  // not the session-lock surface: mirroring that surface breaks the lock.
+  LayoutMirroring.enabled: Commons.I18n.rightToLeft
+  LayoutMirroring.childrenInherit: true
+
   FileView {
     id: touchKeyboardOption
     path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/omarchy/lock-touch-keyboard"
