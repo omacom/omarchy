@@ -115,50 +115,108 @@ unit_stopped() {
   [[ $state == "inactive" || $state == "failed" ]]
 }
 
-# The executable an ExecStart= runs: the first token of the last non-empty
-# assignment — an empty assignment resets what ran before it, and a service
-# keeps exactly one command — with systemd's prefix characters (- @ : | + !,
-# in any combination) and the quotes around the token removed, and a leading
-# ~, $HOME, ${HOME} or %h expanded to the real home. Read without eval, so a
-# unit file cannot make this run anything. Empty when the unit runs nothing,
-# and also when its token still carries a variable or specifier: whatever such
-# a line starts cannot be resolved from the unit file alone, and a unit that
-# cannot be classified is nobody's to remove.
-execstart_executable() {
-  local line token value=""
-  while IFS= read -r line || [[ -n $line ]]; do
-    [[ $line == 'ExecStart='* ]] || continue
-    value=${line#ExecStart=}
-    [[ -n ${value//[[:space:]]/} ]] || value=""
-  done <"$1"
-  [[ -n $value ]] || return 0
-  token=${value#"${value%%[![:space:]]*}"}
-  while [[ $token == [-@:+!]* ]]; do
-    token=${token#?}
-  done
-  token=${token#"${token%%[![:space:]]*}"}
-  if [[ $token == \"* ]]; then
-    token=${token#\"}
-    token=${token%%\"*}
-  elif [[ $token == \'* ]]; then
-    token=${token#\'}
-    token=${token%%\'*}
-  else
-    token=${token%%[[:space:]]*}
+# The command line the unit's last non-empty ExecStart= names, read the way
+# systemd loads it: from [Service] of the unit file and then of each *.conf in
+# the unit's drop-in directory in name order, an assignment replacing what
+# came before it and an empty one clearing it, and a line ending in a
+# backslash running on into the next. Prints nothing when the unit has no
+# command.
+unit_execstart() {
+  local file line next section="" value="" key
+  local -a dropins=()
+  if [[ -d $1.d ]]; then
+    mapfile -t dropins < <(printf '%s\n' "$1.d"/*.conf | LC_ALL=C sort)
   fi
-  case $token in
-    '~') token=$HOME ;;
-    '~/'*) token=$HOME/${token#'~/'} ;;
-    '$HOME') token=$HOME ;;
-    '$HOME/'*) token=$HOME/${token#'$HOME/'} ;;
-    '${HOME}') token=$HOME ;;
-    '${HOME}/'*) token=$HOME/${token#'${HOME}/'} ;;
-    '%h') token=$HOME ;;
-    '%h/'*) token=$HOME/${token#'%h/'} ;;
-  esac
-  [[ $token != *'$'* && $token != *'%'* ]] || return 0
-  printf '%s\n' "$token"
+  for file in "$1" "${dropins[@]}"; do
+    [[ -f $file ]] || continue
+    while IFS= read -r line || [[ -n $line ]]; do
+      line=${line%"${line##*[![:space:]]}"}
+      while [[ $line == *\\ ]]; do
+        line=${line%\\}
+        IFS= read -r next || { line+=$next; break; }
+        next=${next%"${next##*[![:space:]]}"}
+        line+=$next
+      done
+      line=${line#"${line%%[![:space:]]*}"}
+      [[ $line != '#'* && $line != ';'* ]] || continue
+      if [[ $line == \[* ]]; then
+        section=${line#[}
+        section=${section%%]*}
+      elif [[ $line == *=* ]]; then
+        key=${line%%=*}
+        key=${key%"${key##*[![:space:]]}"}
+        if [[ $section == "Service" && $key == "ExecStart" ]]; then
+          value=${line#*=}
+          value=${value#"${value%%[![:space:]]*}"}
+          [[ -n ${value//[[:space:]]/} ]] || value=""
+        fi
+      fi
+    done <"$file"
+  done
+  printf '%s\n' "$value"
 }
+
+# Says why a unit was left in place. The unit that stays may be restarting on
+# a deleted path, so the user is told which one to look at.
+leave_unit() { # $1 = unit file, $2 = why its command line could not be read
+  echo "Leaving ${1##*/} in place: $2, so whether it runs the Hermes that mise built is not for this to say. Check it by hand if it will not start." >&2
+}
+
+# The executable that command line starts: its first word, read as systemd
+# reads one -- unquoted whitespace ends it, quotes run inside it and vanish,
+# so a path may hold spaces or quote marks and still be the one word -- with
+# the prefix characters (- @ : | + !, in any combination) dropped from its
+# start, and a leading ~, $HOME, ${HOME} or %h expanded to the real home.
+# Read without eval, so a unit file cannot make this run anything. Prints
+# nothing when the unit runs nothing, and also when the word is written in a
+# form this does not read -- a backslash escape, a quote left open, a
+# variable or specifier left inside -- after saying why: such a unit cannot
+# be classified, and is nobody's to remove.
+execstart_executable() {
+  local value word char quote=""
+  value=$(unit_execstart "$1")
+  [[ -n $value ]] || return 0
+  word=""
+  while (( ${#value} )); do
+    char=${value:0:1}
+    value=${value#?}
+    if [[ -n $quote ]]; then
+      if [[ $char == "$quote" ]]; then quote=""; else word+=$char; fi
+    elif [[ $char == \" || $char == \' ]]; then
+      quote=$char
+    elif [[ $char == "\\" ]]; then
+      leave_unit "$1" "its ExecStart is written with a backslash escape"
+      return 0
+    elif [[ $char == [[:space:]] ]]; then
+      break
+    else
+      word+=$char
+    fi
+  done
+  if [[ -n $quote ]]; then
+    leave_unit "$1" "its ExecStart leaves a quote open"
+    return 0
+  fi
+  while [[ $word == [-@:+!\|]* ]]; do
+    word=${word#?}
+  done
+  case $word in
+    '~') word=$HOME ;;
+    '~/'*) word=$HOME/${word#'~/'} ;;
+    '$HOME') word=$HOME ;;
+    '$HOME/'*) word=$HOME/${word#'$HOME/'} ;;
+    '${HOME}') word=$HOME ;;
+    '${HOME}/'*) word=$HOME/${word#'${HOME}/'} ;;
+    '%h') word=$HOME ;;
+    '%h/'*) word=$HOME/${word#'%h/'} ;;
+  esac
+  if [[ $word == *'$'* || $word == *'%'* ]]; then
+    leave_unit "$1" "its ExecStart names a variable or specifier that only systemd can resolve"
+    return 0
+  fi
+  printf '%s\n' "$word"
+}
+
 
 # A gateway unit is the retired environment's own when the executable its
 # ExecStart runs is inside the tool's mise installs directory, matched on that
