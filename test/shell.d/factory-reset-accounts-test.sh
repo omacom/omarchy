@@ -207,13 +207,14 @@ awk '
 ' "$ROOT/bin/omarchy-system-factory-reset-finish" >"$test_tmp/finish-functions"
 
 run_finish() {
-  local top="$1" prov="$2" fstab="$3"
+  local top="$1" prov="$2" fstab="$3" systemd_dir="$4"
   bash -c '
     set -uo pipefail
     source "$1/finish-functions"
     PROVISIONING_DIR="$3"
     TOP_MNT="$2"
     FSTAB_PATH="$4"
+    SYSTEMD_UNIT_DIR="$5"
     root_device() { echo /dev/mock; }
     mount() { return 0; }
     umount() { return 0; }
@@ -234,6 +235,12 @@ run_finish() {
           local target="${@: -1}"
           [[ -d $target && $(basename "$target") != "plain-dir" ]]
           ;;
+        "subvolume list")
+          cat <<EOF
+ID 256 gen 10 top level 5 path @
+ID 265 gen 12 top level 5 path @by-id
+EOF
+          ;;
         "property set")
           return 0
           ;;
@@ -241,32 +248,40 @@ run_finish() {
       esac
     }
     main
-  ' _ "$test_tmp" "$top" "$prov" "$fstab"
+  ' _ "$test_tmp" "$top" "$prov" "$fstab" "$systemd_dir"
 }
 
 finish_top="$test_tmp/finish-top"
 finish_prov="$test_tmp/finish-prov"
 finish_fstab="$test_tmp/finish-fstab"
+finish_systemd="$test_tmp/finish-systemd"
 mkdir -p "$finish_top/@" "$finish_top/@factory" "$finish_top/@home/seller" \
   "$finish_top/@log/old" "$finish_top/@pkg" "$finish_top/@projects" \
   "$finish_top/@omarchy-boot" "$finish_top/@omarchy-old-1234" "$finish_top/plain-dir" \
-  "$finish_prov"
+  "$finish_top/@my data" "$finish_top/@by-id" \
+  "$finish_prov" "$finish_systemd/sysinit.target.wants"
 printf 'seller-home\n' >"$finish_top/@home/seller/notes.txt"
 printf 'old-log\n' >"$finish_top/@log/old/journal"
 printf 'cowsay\n' >"$finish_top/@pkg/cowsay-3.8.4-1-any.pkg.tar.zst"
 printf 'previous-owner-notes\n' >"$finish_top/@projects/notes.txt"
 printf 'boot-store\n' >"$finish_top/@omarchy-boot/state"
+printf 'spaced-data\n' >"$finish_top/@my data/keep"
+printf 'by-id-data\n' >"$finish_top/@by-id/keep"
 printf 'plain\n' >"$finish_top/plain-dir/keep"
-touch "$finish_prov/wipe-pending"
+touch "$finish_prov/wipe-pending" \
+  "$finish_systemd/omarchy-system-factory-reset-finish.service" \
+  "$finish_systemd/sysinit.target.wants/omarchy-system-factory-reset-finish.service"
 cat >"$finish_fstab" <<'EOF'
 UUID=1111 / btrfs rw,subvol=/@ 0 0
 UUID=1111 /home btrfs rw,subvol=/@home 0 0
 UUID=1111 /var/log btrfs rw,subvol=/@log 0 0
 UUID=1111 /var/cache/pacman/pkg btrfs rw,subvol=/@pkg 0 0
 UUID=1111 /var/lib/omarchy/boot btrfs rw,subvol=/@omarchy-boot 0 0
+UUID=1111 /srv/spaced btrfs rw,subvol=/@my\040data 0 0
+UUID=1111 /srv/by-id btrfs rw,subvolid=265 0 0
 EOF
 
-run_finish "$finish_top" "$finish_prov" "$finish_fstab" >/dev/null ||
+run_finish "$finish_top" "$finish_prov" "$finish_fstab" "$finish_systemd" >/dev/null ||
   fail "factory wipe finisher completes on a layout with @pkg and extra subvolumes"
 [[ -d $finish_top/@ && -d $finish_top/@factory && -d $finish_top/@home && -d $finish_top/@log && -d $finish_top/@pkg ]] ||
   fail "factory wipe preserves core subvolumes and recreates @home, @log, and @pkg"
@@ -276,20 +291,28 @@ run_finish "$finish_top" "$finish_prov" "$finish_fstab" >/dev/null ||
   fail "factory wipe deletes extra top-level subvolumes"
 [[ -f $finish_top/@omarchy-boot/state ]] ||
   fail "factory wipe preserves a boot store mounted by the factory fstab"
+[[ -f "$finish_top/@my data/keep" ]] ||
+  fail "factory wipe preserves fstab subvolumes with octal-escaped spaces"
+[[ -f "$finish_top/@by-id/keep" ]] ||
+  fail "factory wipe preserves fstab subvolumes mounted by subvolid"
 [[ -f $finish_top/plain-dir/keep ]] ||
   fail "factory wipe does not delete non-subvolume directories"
 [[ ! -e $finish_prov/wipe-pending ]] ||
   fail "factory wipe clears wipe-pending after completing"
+[[ ! -e $finish_systemd/omarchy-system-factory-reset-finish.service && ! -e $finish_systemd/sysinit.target.wants/omarchy-system-factory-reset-finish.service ]] ||
+  fail "factory wipe removes its own systemd unit from SYSTEMD_UNIT_DIR"
 pass "factory wipe recreates @pkg, removes extra top-level subvolumes, and preserves factory subvolumes"
 
 # Failing to delete an extra top-level subvolume aborts with wipe-pending intact
 # so the wipe retries instead of handing over the previous owner's files.
 finish_fail_top="$test_tmp/finish-fail-top"
 finish_fail_prov="$test_tmp/finish-fail-prov"
+finish_fail_systemd="$test_tmp/finish-fail-systemd"
 mkdir -p "$finish_fail_top/@" "$finish_fail_top/@factory" "$finish_fail_top/@home" \
-  "$finish_fail_top/@log" "$finish_fail_top/@pkg" "$finish_fail_top/@projects" "$finish_fail_prov"
+  "$finish_fail_top/@log" "$finish_fail_top/@pkg" "$finish_fail_top/@projects" \
+  "$finish_fail_prov" "$finish_fail_systemd"
 touch "$finish_fail_prov/wipe-pending"
-if FAIL_DELETE=@projects run_finish "$finish_fail_top" "$finish_fail_prov" "$finish_fstab" >/dev/null; then
+if FAIL_DELETE=@projects run_finish "$finish_fail_top" "$finish_fail_prov" "$finish_fstab" "$finish_fail_systemd" >/dev/null; then
   fail "factory wipe must abort when an extra top-level subvolume cannot be deleted"
 fi
 [[ -f $finish_fail_prov/wipe-pending ]] ||
