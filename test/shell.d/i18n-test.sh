@@ -776,7 +776,7 @@ if command -v fc-match >/dev/null && [[ $(fc-list : file) == *NotoSansCJK-*.ttc*
   assert_bash_equal "$(fc_query C.UTF-8 ':charset=0627')" "Noto Naskh Arabic" "Arabic glyph fallback keeps Noto Naskh Arabic"
   assert_bash_equal "$(fc_query C.UTF-8 'sans-serif:lang=ur:charset=067e')" "Noto Nastaliq Urdu" "Urdu glyph fallback keeps Noto Nastaliq Urdu"
 
-  if locale -a | grep -Eqi '^zh_CN\.(utf-?8)$'; then
+  if [[ -x /usr/bin/locale ]] && /usr/bin/locale -a | grep -Eqi '^zh_CN\.(utf-?8)$'; then
     assert_bash_equal "$(fc_query zh_CN.UTF-8 ':lang=zh-cn')" "Noto Sans CJK SC" "zh_CN locale :lang=zh-cn resolves to Noto Sans CJK SC"
     assert_bash_equal "$(fc_query zh_CN.UTF-8 'sans-serif')" "Liberation Sans" "zh_CN locale sans-serif keeps Liberation Sans"
     assert_bash_equal "$(fc_query zh_CN.UTF-8 'sans-serif:charset=9aa8')" "Noto Sans CJK SC" "zh_CN locale sans-serif Han glyph resolves to Noto Sans CJK SC"
