@@ -204,14 +204,14 @@ OMARCHY_TEST_BROWSER_RUNNING=1 run_backup brave "$conf"
 grep -q "brave is running" <<<"$STDERR" || fail "stderr mentions brave is running" "$STDERR"
 grep -q "Quit brave" <<<"$STDERR" || fail "stderr instructs to quit brave" "$STDERR"
 [[ ! -e "$home/.local/state/omarchy/migration-backups" ]] || fail "no backup created while browser is running"
-grep -qFx "pgrep -x brave" "$pgrep_log" || fail "pgrep invoked with exact process name 'brave'" "$(cat "$pgrep_log")"
+grep -qFx "pgrep -u $(id -u) -x brave" "$pgrep_log" || fail "pgrep scoped to the current user's uid with exact name 'brave'" "$(cat "$pgrep_log")"
 
 # Repeat for microsoft-edge-stable and assert pgrep log line is msedge.
 edge_conf="$home/.config/microsoft-edge-flags.conf"
 printf '%s\n' '--enable-features=WaylandWindowDecorations' >"$edge_conf"
 OMARCHY_TEST_BROWSER_RUNNING=1 run_backup microsoft-edge-stable "$edge_conf"
 (( STATUS != 0 )) || fail "running edge check exits non-zero" "$output"
-grep -qFx "pgrep -x msedge" "$pgrep_log" || fail "pgrep invoked with exact process name 'msedge'" "$(cat "$pgrep_log")"
+grep -qFx "pgrep -u $(id -u) -x msedge" "$pgrep_log" || fail "pgrep scoped to the current user's uid with exact name 'msedge'" "$(cat "$pgrep_log")"
 pass "running browser defers backup and maps microsoft-edge-stable to msedge"
 
 # 7. Copy failure: cp stub exits 1, brave with data.
