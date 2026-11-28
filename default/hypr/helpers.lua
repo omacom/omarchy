@@ -176,7 +176,10 @@ function o.region()
 end
 
 -- X11 keycodes are evdev codes plus 8. Only the rows Omarchy binds by code
--- need naming so a personal keysym bind replaces the matching default keycode.
+-- need naming so a personal keysym bind on a plain US layout replaces the
+-- matching default keycode. Non-US layouts put different symbols on those
+-- physical keys (e.g. German puts minus on code:61, not code:20), so keycode
+-- aliases only apply when plain US leads.
 local keycode_keysyms = {
   [10] = "1", [11] = "2", [12] = "3", [13] = "4", [14] = "5",
   [15] = "6", [16] = "7", [17] = "8", [18] = "9", [19] = "0",
@@ -186,7 +189,7 @@ local keycode_keysyms = {
   [59] = "COMMA", [60] = "PERIOD", [61] = "SLASH",
 }
 
-local function binding_signature(keys)
+local function binding_signature(keys, resolve_us_keycodes)
   local parts = {}
   for raw in (keys .. "+"):gmatch("([^+]*)%+") do
     local part = raw:match("^%s*(.-)%s*$")
@@ -196,9 +199,11 @@ local function binding_signature(keys)
   end
 
   local key = table.remove(parts) or ""
-  local code = tonumber(key:match("^[Cc][Oo][Dd][Ee]:(%d+)$") or "")
-  if code and keycode_keysyms[code] then
-    key = keycode_keysyms[code]
+  if resolve_us_keycodes then
+    local code = tonumber(key:match("^[Cc][Oo][Dd][Ee]:(%d+)$") or "")
+    if code and keycode_keysyms[code] then
+      key = keycode_keysyms[code]
+    end
   end
 
   for index, modifier in ipairs(parts) do
@@ -210,10 +215,26 @@ local function binding_signature(keys)
   return table.concat(parts, "+")
 end
 
+local function is_plain_us_layout()
+  local layout = hl.get_config and hl.get_config("input.kb_layout")
+  local variant = hl.get_config and hl.get_config("input.kb_variant")
+
+  if type(layout) ~= "string" or layout == "" then
+    local selected = require("default.hypr.keyboard").selected()
+    layout = selected.XKBLAYOUT or "us"
+    variant = selected.XKBVARIANT or ""
+  end
+
+  local first_layout = layout:match("^%s*([^,%s]*)") or "us"
+  local first_variant = (type(variant) == "string" and variant or ""):match("^%s*([^,%s]*)") or ""
+  return (first_layout == "" or first_layout == "us") and first_variant == ""
+end
+
 -- Chords bound while loading Omarchy's defaults. The first personal o.bind on
 -- the same chord unbinds the default so a new Omarchy default never stacks
 -- under a user's existing binding, while personal binds can still stack.
 local default_bindings = {}
+local default_keycode_bindings = {}
 local recording_defaults = false
 
 function o.with_default_bindings(fn)
@@ -226,21 +247,49 @@ function o.with_default_bindings(fn)
   end
 end
 
+local function remove_default_key(table_by_sig, signature, default_keys)
+  local entries = table_by_sig[signature]
+  if not entries then
+    return
+  end
+
+  entries[default_keys] = nil
+  if next(entries) == nil then
+    table_by_sig[signature] = nil
+  end
+end
+
 local function clear_default_binding(keys)
-  local signature = binding_signature(keys)
-  local defaults = default_bindings[signature]
-  if not defaults then
+  local exact_sig = binding_signature(keys, false)
+  local matched = {}
+
+  local function collect(entries)
+    if not entries then
+      return
+    end
+    for default_keys in pairs(entries) do
+      matched[default_keys] = true
+    end
+  end
+
+  collect(default_bindings[exact_sig])
+  if is_plain_us_layout() then
+    collect(default_keycode_bindings[binding_signature(keys, true)])
+  end
+
+  if next(matched) == nil then
     return nil
   end
 
-  default_bindings[signature] = nil
-  if hl.unbind then
-    for default_keys in pairs(defaults) do
+  for default_keys in pairs(matched) do
+    remove_default_key(default_bindings, binding_signature(default_keys, false), default_keys)
+    remove_default_key(default_keycode_bindings, binding_signature(default_keys, true), default_keys)
+    if hl.unbind then
       hl.unbind(default_keys)
     end
   end
 
-  return defaults
+  return matched
 end
 
 function o.bind(keys, description, dispatcher, options)
@@ -257,9 +306,15 @@ function o.bind(keys, description, dispatcher, options)
   end
 
   if recording_defaults then
-    local signature = binding_signature(keys)
-    default_bindings[signature] = default_bindings[signature] or {}
-    default_bindings[signature][keys] = true
+    local exact_sig = binding_signature(keys, false)
+    default_bindings[exact_sig] = default_bindings[exact_sig] or {}
+    default_bindings[exact_sig][keys] = true
+
+    local us_sig = binding_signature(keys, true)
+    if us_sig ~= exact_sig then
+      default_keycode_bindings[us_sig] = default_keycode_bindings[us_sig] or {}
+      default_keycode_bindings[us_sig][keys] = true
+    end
   else
     clear_default_binding(keys)
   end
