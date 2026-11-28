@@ -36,5 +36,8 @@ if omarchy-hw-x86 && omarchy-hw-match "OmniBook X Flip Laptop 16-cc0"; then
         fi
       fi
     done
+  elif [[ ! -e $fw_dir/8EA2-0-0x9.bin && ! -e $fw_dir/8EA2-0-0x9.bin.zst ]] ||
+       [[ ! -e $fw_dir/8EA2-0-0xC.bin && ! -e $fw_dir/8EA2-0-0xC.bin.zst ]]; then
+    echo "fix-hp-omnibook-x-flip-audio: unable to read HPSpeakerID from $spkid_var" >&2
   fi
 fi
