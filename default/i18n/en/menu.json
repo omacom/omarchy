@@ -195,6 +195,12 @@
   "appearance.windows.dim-borders-off": {
     "label": "Dim Borders Off"
   },
+  "appearance.windows.titlebars-on": {
+    "label": "Floating Titlebars On"
+  },
+  "appearance.windows.titlebars-off": {
+    "label": "Floating Titlebars Off"
+  },
   "appearance.windows.corners": {
     "label": "Window Corners"
   },
