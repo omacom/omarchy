@@ -103,8 +103,9 @@ Item {
   onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
   property int selectedIndex: 0
   property bool cursorActive: false
-  // Rows with a `alt:` stand-in show and run it while this holds.
+  // Rows with an `alt:` or `ctrl:` stand-in show and run it while these hold.
   property bool altHeld: false
+  property bool ctrlHeld: false
   property int requestSerial: 0
   property int applySerial: 0
   property var items: ({})
@@ -789,7 +790,7 @@ Item {
       }
       rows = currentRows.concat(drilldownRows)
     } else {
-      // A Alt stand-in shows in place of its row, never beside it.
+      // An Alt or Ctrl stand-in shows in place of its row, never beside it.
       var altVariants = MenuModel.altVariantIds(root.items, root.itemOrder)
       for (var j = 0; j < root.itemOrder.length; j++) {
         var child = root.item(root.itemOrder[j])
@@ -955,14 +956,17 @@ Item {
       filterText = ""
       if (root.appLibrary) root.appLibrary.launch(appId, label)
     } else {
-      var variant = root.altHeld ? root.altVariantFor(row.itemId) : null
+      var variant = root.heldVariantFor(row.itemId)
       if (variant) root.applySelected(variant.id, variant.action)
       else root.applySelected(row.itemId, row.action)
     }
   }
 
-  function altVariantFor(id) {
-    return MenuModel.altVariant(root.items, root.whenResults, root.disabledResults, root.item(id))
+  // The stand-in for a row under the modifier held now: Alt first, then Ctrl.
+  function heldVariantFor(id) {
+    if (root.altHeld) return MenuModel.altVariant(root.items, root.whenResults, root.disabledResults, root.item(id), "alt")
+    if (root.ctrlHeld) return MenuModel.altVariant(root.items, root.whenResults, root.disabledResults, root.item(id), "ctrl")
+    return null
   }
 
   function requestDeleteSelected() {
@@ -1016,10 +1020,12 @@ Item {
     opened = false
     filterText = ""
     altHeld = false
+    ctrlHeld = false
   }
 
   function openExistingMenu(initialMenu) {
     altHeld = false
+    ctrlHeld = false
     requestSerial += 1
     mode = "menu"
     requestActive = false
@@ -1091,6 +1097,7 @@ Item {
 
   function openKeybindings() {
     altHeld = false
+    ctrlHeld = false
     requestSerial += 1
     mode = "keybindings"
     dmenuPrompt = root.keybindingsTitle()
@@ -1522,10 +1529,12 @@ Item {
         // Focus is on filterInput, which forwards every key here first.
         Keys.onReleased: function(event) {
           if (event.key === Qt.Key_Alt) root.altHeld = false
+          if (event.key === Qt.Key_Control) root.ctrlHeld = false
         }
 
         Keys.onPressed: function(event) {
           root.altHeld = event.key === Qt.Key_Alt || (event.modifiers & Qt.AltModifier) !== 0
+          root.ctrlHeld = event.key === Qt.Key_Control || (event.modifiers & Qt.ControlModifier) !== 0
 
           if (root.deleteConfirmOpen) {
             // Swallow the rest too, or it would type into the search line behind the dialog.
@@ -1712,8 +1721,8 @@ Item {
               // Faded: the row is here to say the software is already
               // installed, not to be picked.
               opacity: row.disabled ? 0.4 : 1
-              // The entry standing in for this row while Alt is held.
-              readonly property var altVariant: root.altHeld && row.kind === "action" ? root.altVariantFor(row.itemId) : null
+              // The entry standing in for this row while Alt or Ctrl is held.
+              readonly property var altVariant: (root.altHeld || root.ctrlHeld) && row.kind === "action" ? root.heldVariantFor(row.itemId) : null
               radius: root.cornerRadius
               color: row.hasCursor ? root.selectedBackground : "transparent"
               borderSpec: row.hasCursor ? root.selectedBorderSpec : Border.none()
@@ -1846,6 +1855,7 @@ Item {
                 onClicked: function(mouse) {
                   if (row.disabled) return
                   root.altHeld = (mouse.modifiers & Qt.AltModifier) !== 0
+                  root.ctrlHeld = (mouse.modifiers & Qt.ControlModifier) !== 0
                   root.cursorActive = true
                   root.selectedIndex = row.index
                   root.activateIndex(row.index, mouseArea.mapToItem(null, mouse.x, mouse.y))
