@@ -76,6 +76,26 @@ if notifications_ready; then
   notifications_were_running=1
 fi
 
+# Hold an advisory lock across the stop/launch window so notification callers
+# that hit ServiceUnknown during the gap can wait for the new shell instead of
+# failing immediately.
+restart_lock_fd=""
+release_restart_lock() {
+  if [[ -n $restart_lock_fd ]]; then
+    flock -u "$restart_lock_fd" 2>/dev/null || true
+    exec {restart_lock_fd}>&-
+    restart_lock_fd=""
+  fi
+}
+trap release_restart_lock EXIT
+
+restart_runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$UID}
+if [[ -d $restart_runtime_dir && -w $restart_runtime_dir ]]; then
+  if exec {restart_lock_fd}>"$restart_runtime_dir/omarchy-restart-shell.lock"; then
+    flock -x "$restart_lock_fd" 2>/dev/null || true
+  fi
+fi
+
 # Each kill stops the oldest matching instance and only returns once it has
 # fully exited. A large bar can take longer than a few seconds to tear down,
 # so the client gets time to see that through, and the wait below covers a
@@ -151,6 +171,8 @@ if (( notifications_were_running )); then
     exit 1
   fi
 fi
+
+release_restart_lock
 
 # Invitation toasts (like Voxtype/fingerprint setup) die with the old
 # shell, and their notify-send waiters hang forever: the dying server

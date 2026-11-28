@@ -210,6 +210,7 @@ grep -F 'hl.dsp.exec_cmd("omarchy-launch-shell")' "$dispatch_log" >/dev/null || 
 grep -F "ipc -n -p $restart_root/shell call -- shell ping" "$ipc_log" >/dev/null || fail "restart checks readiness in the session checkout"
 pass "restart replaces duplicate shell instances from the session checkout"
 [[ $(<"$test_tmp/notification-checks") == 4 ]] || fail "restart waits for the existing notification service after core IPC is ready"
+flock -n "$runtime_dir/omarchy-restart-shell.lock" true || fail "restart releases its advisory lock when finished"
 pass "restart waits for notification readiness before one-time update hooks"
 
 : >"$restart_log"
