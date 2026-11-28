@@ -21,6 +21,7 @@ Item {
   property bool loadBackground: true
   property string passwordText: ""
   property bool syncingPasswordText: false
+  property int shakeOffset: 0
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: 381
@@ -81,6 +82,9 @@ Item {
   }
 
   onPasswordTextChanged: syncPasswordText()
+  // A wrong password shakes the field. The count drops back to 0 when a lock
+  // starts, which must not shake.
+  onFailedAttemptsChanged: if (failedAttempts > 0) shakeAnimation.restart()
   onInputEnabledChanged: {
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
   }
@@ -102,6 +106,16 @@ Item {
     font.pixelSize: root.passwordDotFontSize
     font.letterSpacing: root.passwordDotLetterSpacing
     text: "●".repeat(passwordInput.text.length)
+  }
+
+  // A head shaking no: four swings that die down, 250ms in all.
+  SequentialAnimation {
+    id: shakeAnimation
+    NumberAnimation { target: root; property: "shakeOffset"; to: -14; duration: Style.duration(45); easing.type: Easing.OutQuad }
+    NumberAnimation { target: root; property: "shakeOffset"; to: 12; duration: Style.duration(65); easing.type: Easing.InOutSine }
+    NumberAnimation { target: root; property: "shakeOffset"; to: -8; duration: Style.duration(55); easing.type: Easing.InOutSine }
+    NumberAnimation { target: root; property: "shakeOffset"; to: 4; duration: Style.duration(45); easing.type: Easing.InOutSine }
+    NumberAnimation { target: root; property: "shakeOffset"; to: 0; duration: Style.duration(40); easing.type: Easing.OutQuad }
   }
 
   Rectangle {
@@ -149,6 +163,7 @@ Item {
       width: root.fieldWidth
       height: root.fieldHeight
       anchors.centerIn: parent
+      anchors.horizontalCenterOffset: root.shakeOffset
       color: Commons.Color.lock.background
       borderSpec: root.inputBorderSpec
       radius: Style.cornerRadius
