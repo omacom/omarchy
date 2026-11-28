@@ -246,6 +246,12 @@ cat >"$apps_dir/mimeapps.list" <<'MIME'
 x-scheme-handler/mailto=HEY.desktop
 MIME
 
+cat >"$apps_dir/hyprland-mimeapps.list" <<'MIME'
+[Default Applications]
+x-scheme-handler/mailto=HEY.desktop
+x-scheme-handler/http=omarchy-browser.desktop
+MIME
+
 XDG_CONFIG_HOME="$config_dir" XDG_DATA_HOME="$tmp_dir/home/.local/share" \
   run_remove "HEY" >/dev/null
 
@@ -269,12 +275,64 @@ grep -qxF 'x-scheme-handler/http=omarchy-browser.desktop' "$config_dir/hyprland-
   fail "webapp remove keeps unrelated desktop-specific mimeapps.list entries" "$(cat "$config_dir/hyprland-mimeapps.list")"
 ! grep -q 'HEY\.desktop' "$apps_dir/mimeapps.list" ||
   fail "webapp remove prunes legacy applications/mimeapps.list" "$(cat "$apps_dir/mimeapps.list")"
+! grep -q 'HEY\.desktop' "$apps_dir/hyprland-mimeapps.list" ||
+  fail "webapp remove prunes desktop-specific applications/hyprland-mimeapps.list" "$(cat "$apps_dir/hyprland-mimeapps.list")"
+grep -qxF 'x-scheme-handler/http=omarchy-browser.desktop' "$apps_dir/hyprland-mimeapps.list" ||
+  fail "webapp remove keeps unrelated applications/hyprland-mimeapps.list entries" "$(cat "$apps_dir/hyprland-mimeapps.list")"
 
-# Removing all web apps also prunes stale MIME defaults.
-cp "$ROOT/applications/HEY.desktop" "$apps_dir/HEY.desktop"
-printf '[Default Applications]\nx-scheme-handler/mailto=HEY.desktop\n' >"$tmp_dir/dotfiles/mimeapps.list"
+# Nested legacy launchers have XDG desktop IDs with '/' replaced by '-'
+# (foo/Bar.desktop -> foo-Bar.desktop); pruning must target foo-Bar.desktop
+# without erasing an unrelated root Bar.desktop entry.
+mkdir -p "$apps_dir/foo"
+cat >"$apps_dir/foo/Bar.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Bar
+Exec=omarchy-launch-webapp https://bar.example
+Type=Application
+DESKTOP
+cat >"$tmp_dir/dotfiles/mimeapps.list" <<'MIME'
+[Default Applications]
+x-scheme-handler/nested=foo-Bar.desktop
+x-scheme-handler/root=Bar.desktop
+MIME
+
+XDG_CONFIG_HOME="$config_dir" XDG_DATA_HOME="$tmp_dir/home/.local/share" \
+  run_remove "Bar" >/dev/null
+[[ ! -e "$apps_dir/foo/Bar.desktop" ]] ||
+  fail "webapp remove deletes nested foo/Bar.desktop"
+! grep -q 'foo-Bar\.desktop' "$config_dir/mimeapps.list" ||
+  fail "webapp remove prunes nested XDG desktop ID foo-Bar.desktop" "$(cat "$config_dir/mimeapps.list")"
+grep -qxF 'x-scheme-handler/root=Bar.desktop' "$config_dir/mimeapps.list" ||
+  fail "webapp remove preserves unrelated root Bar.desktop when removing foo/Bar.desktop" "$(cat "$config_dir/mimeapps.list")"
+
+# Removing all web apps deletes both root and nested launchers with the same
+# basename and prunes all of their stale MIME defaults in one pass.
+mkdir -p "$apps_dir/old"
+cat >"$apps_dir/Foo.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Foo
+Exec=omarchy-launch-webapp https://foo.example
+Type=Application
+DESKTOP
+cat >"$apps_dir/old/Foo.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Foo
+Exec=omarchy-launch-webapp https://old.foo.example
+Type=Application
+DESKTOP
+cat >"$tmp_dir/dotfiles/mimeapps.list" <<'MIME'
+[Default Applications]
+x-scheme-handler/root-foo=Foo.desktop
+x-scheme-handler/nested-foo=old-Foo.desktop
+x-scheme-handler/http=google-chrome.desktop
+MIME
+
 HOME="$tmp_dir/home" XDG_CONFIG_HOME="$config_dir" XDG_DATA_HOME="$tmp_dir/home/.local/share" \
   PATH="$tmp_dir/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-webapp-remove-all" >/dev/null
-! grep -q 'HEY\.desktop' "$config_dir/mimeapps.list" ||
-  fail "webapp remove-all prunes stale MIME defaults" "$(cat "$config_dir/mimeapps.list")"
+[[ ! -e "$apps_dir/Foo.desktop" && ! -e "$apps_dir/old/Foo.desktop" ]] ||
+  fail "webapp remove-all deletes both root and nested launchers with the same basename"
+! grep -q 'Foo\.desktop' "$config_dir/mimeapps.list" ||
+  fail "webapp remove-all prunes both root and nested MIME defaults" "$(cat "$config_dir/mimeapps.list")"
+grep -qxF 'x-scheme-handler/http=google-chrome.desktop' "$config_dir/mimeapps.list" ||
+  fail "webapp remove-all keeps unrelated MIME defaults" "$(cat "$config_dir/mimeapps.list")"
 pass "webapp remove prunes stale MIME associations across user mimeapps.list files"
