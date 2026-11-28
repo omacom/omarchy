@@ -1069,3 +1069,44 @@ if output=$("$ROOT/bin/omarchy" '*' 2>&1); then
   fail "wildcard input must not match prefix help"
 fi
 assert_output_contains "wildcard input reports unknown command" "$output" "Unknown Omarchy command"
+
+# A failed Chrome switch has already closed the offer's card and finished the
+# migration that sent it, so it must offer the switch again and leave Chromium
+# and the dock alone. The switch needs a terminal, so run it on a pty.
+make_tmpdir CHROME_SWITCH_TMPDIR
+CHROME_SWITCH_BIN="$CHROME_SWITCH_TMPDIR/bin"
+mkdir -p "$CHROME_SWITCH_BIN"
+for stub in omarchy-notification-wait omarchy-launch-browser omarchy-dock pkill; do
+  printf '#!/bin/bash\necho "%s $*" >>"$CHROME_SWITCH_LOG"\n' "$stub" >"$CHROME_SWITCH_BIN/$stub"
+done
+printf '#!/bin/bash\necho "$1"\n' >"$CHROME_SWITCH_BIN/omarchy-i18n"
+printf '#!/bin/bash\nexit "${CHROME_INSTALL_STATUS:-0}"\n' >"$CHROME_SWITCH_BIN/omarchy-default-browser"
+printf '#!/bin/bash\nprintf "offer:%%s\\n" "$*" >>"$CHROME_SWITCH_LOG"\n' >"$CHROME_SWITCH_BIN/omarchy-notification-send"
+chmod +x "$CHROME_SWITCH_BIN"/*
+
+run_chrome_switch() {
+  CHROME_INSTALL_STATUS="$1" CHROME_SWITCH_LOG="$CHROME_SWITCH_TMPDIR/log" XDG_RUNTIME_DIR="$CHROME_SWITCH_TMPDIR" \
+    PATH="$CHROME_SWITCH_BIN:$ROOT/bin:$PATH" python3 - "$ROOT/bin/omarchy-default-browser-switch-to-chrome" <<'PY'
+import os, pty, sys
+
+status = pty.spawn([sys.argv[1]])
+sys.exit(os.waitstatus_to_exitcode(status))
+PY
+}
+
+: >"$CHROME_SWITCH_TMPDIR/log"
+if run_chrome_switch 1 >/dev/null; then
+  fail "a failed Chrome install fails the switch"
+fi
+assert_output_contains "a failed Chrome install offers the switch again" "$(<"$CHROME_SWITCH_TMPDIR/log")" "offer:--sticky"
+if grep -Eq '^(pkill|omarchy-dock|omarchy-launch-browser)' "$CHROME_SWITCH_TMPDIR/log"; then
+  fail "a failed Chrome install leaves Chromium and the dock alone"
+fi
+pass "a failed Chrome install leaves Chromium and the dock alone"
+
+: >"$CHROME_SWITCH_TMPDIR/log"
+run_chrome_switch 0 >/dev/null || fail "a Chrome install that succeeds completes the switch"
+if grep -q '^offer:' "$CHROME_SWITCH_TMPDIR/log"; then
+  fail "a switch that succeeds offers nothing again"
+fi
+assert_output_contains "a switch that succeeds closes Chromium and opens Chrome" "$(<"$CHROME_SWITCH_TMPDIR/log")" "omarchy-launch-browser"
