@@ -16,6 +16,14 @@ require_all.files(toggles_dir, nil, {
   },
 })
 
+-- Keep the per-window transparency hotkey working in Opaque mode, including
+-- on windows that carry +transparent-window by default (such as terminals).
+local opaque = io.open(toggles_dir .. "/window-opaque.lua", "r")
+if opaque then
+  opaque:close()
+  o.window({ tag = "transparent" }, { opacity = o.transparent_opacity })
+end
+
 local disabled_input_device = require("default.hypr.disabled-input-device")
 disabled_input_device("touchpad")
 disabled_input_device("touchscreen")
