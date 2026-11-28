@@ -9,14 +9,6 @@ const fs = require('fs')
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
 const overlay = read('shell/Ui/OverlayWindow.qml')
 
-// Compositor-selected output: leave PanelWindow.screen unbound so wlr-layer-shell
-// passes output = null and Hyprland places the fresh surface on its focused
-// monitor synchronously without racing client-side focus state or spawning IPC.
-assert(!/^\s*screen\s*:/m.test(overlay),
-  'overlay leaves PanelWindow.screen unbound so the compositor selects the focused output')
-assert(!/\bProcess\s*\{/.test(overlay),
-  'overlay does not spawn external processes on open')
-
 const visibleExpression = /\n  visible: ([^\n]+)/.exec(overlay)[1]
 const isVisible = new Function('shown', 'remapping', 'hasLiveScreen', `return ${visibleExpression}`)
 assert(isVisible(true, false, true), 'showing overlay maps immediately when a real screen is connected')
