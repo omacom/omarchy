@@ -366,4 +366,23 @@ assertEqual(s.requestScreensaver(), 'already-locked', 'a screensaver request lea
 s = session()
 s.beginLock = () => false
 assert(s.requestScreensaver() === 'failed' && !s.showingScreensaver, 'the screensaver never shows without the session lock')
+
+// The idle monitor blanks a lock whose input stays quiet with no countdown
+// running. Run its enabled binding and idle handler against the same session.
+const monitorAt = serviceQml.lastIndexOf('IdleMonitor {', serviceQml.indexOf('id: lockIdleMonitor'))
+const monitorEnabled = block(monitorAt).match(/^\s*enabled: (.*)$/m)[1]
+const monitorIdle = block(serviceQml.indexOf('onIsIdleChanged: {', monitorAt))
+function goIdle(state) {
+  const ctx = vm.createContext(state)
+  if (vm.runInContext('(' + monitorEnabled + ')', ctx)) vm.runInContext('(function (isIdle) {' + monitorIdle + '})', ctx)(true)
+}
+
+s = session()
+s.requestScreensaver()
+goIdle(s)
+assert(!s.blanked, 'quiet input never blanks the displays behind the screensaver')
+s.lock()
+s.idleBlankTimer.stop()
+goIdle(s)
+assert(s.blanked, 'quiet input still blanks a normal lock')
 JS
