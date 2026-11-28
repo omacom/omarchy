@@ -107,6 +107,7 @@ PanelWindow {
       if (window.contentReady) {
         window.contentRevealed = true
         window.hasRevealed = true
+        window.closeRecoveryAttempted = false
       }
     })
   }

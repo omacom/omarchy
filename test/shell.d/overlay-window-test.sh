@@ -180,11 +180,13 @@ const revealBody = /onContentReadyChanged: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const reveal = new Function('window', 'Qt', `with (window) { ${revealBody} }`)
 const reveals = []
 const revealQt = { callLater(callback) { reveals.push(callback) } }
-const content = { contentReady: true, contentRevealed: false, hasRevealed: false }
+const content = { contentReady: true, contentRevealed: false, hasRevealed: false, closeRecoveryAttempted: true }
 reveal(content, revealQt)
-assert(!content.contentRevealed, 'scale and resize notifications finish before content reveals')
+assert(!content.contentRevealed && content.closeRecoveryAttempted,
+  'scale and resize notifications finish before content reveals or clears close recovery')
 reveals.shift()()
-assert(content.contentRevealed && content.hasRevealed, 'settled content reveals and latches hasRevealed on the next event-loop turn')
+assert(content.contentRevealed && content.hasRevealed && !content.closeRecoveryAttempted,
+  'settled content reveals, latches hasRevealed, and clears closeRecoveryAttempted on the next event-loop turn')
 content.contentReady = false
 reveal(content, revealQt)
 assert(!content.contentRevealed && content.hasRevealed, 'losing readiness hides content while remembering this mapping already revealed')
@@ -261,9 +263,22 @@ assertEqual(pending.length, 1, 'duplicate compositor close does not loop remaps'
 pending.shift()()
 assert(!win.remapping, 'deferred remap restores mapping on the next turn')
 
-// Repeated close without a screen change stays bounded.
+// Repeated close before reveal stays bounded without a screen change.
 runClosed(win)
-assertEqual(pending.length, 0, 'repeated close without a screen change stays bounded')
+assertEqual(pending.length, 0, 'repeated close before reveal without a screen change stays bounded')
+
+// Once the remapped surface reveals, a later compositor close without a screen
+// change can recover again.
+win.contentReady = true
+win.contentRevealed = false
+reveal(win, revealQt)
+reveals.shift()()
+assert(!win.closeRecoveryAttempted, 'revealing a recovered mapping re-arms close recovery')
+runClosed(win)
+assert(win.remapping && win.closeRecoveryAttempted && pending.length === 1,
+  'a subsequent compositor close after reveal recovers without requiring screensChanged')
+pending.shift()()
+assert(!win.remapping, 'second close recovery restores mapping on the next turn')
 
 // A subsequent screensChanged resets the guard and recovers a stranded overlay.
 win.visible = false
