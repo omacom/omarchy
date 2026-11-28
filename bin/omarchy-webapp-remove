@@ -56,12 +56,85 @@ if [[ -z $desktop_file && ( $APP_NAME == */* || $APP_NAME == "." || $APP_NAME ==
   exit 1
 fi
 
+# Remove stale references to the deleted launcher from user mimeapps.list files
+# so scheme handlers (such as mailto:) do not stay pinned to a removed web app.
+prune_mimeapps() {
+  local desktop_id="$1"
+  local config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
+  local data_apps_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  local lists=() list updated
+
+  [[ -n $desktop_id && $desktop_id != ".desktop" ]] || return 0
+
+  lists=("$config_dir/mimeapps.list")
+  shopt -s nullglob
+  lists+=("$config_dir"/*-mimeapps.list)
+  shopt -u nullglob
+  lists+=("$data_apps_dir/mimeapps.list")
+
+  for list in "${lists[@]}"; do
+    [[ -f $list && -w $list ]] || continue
+    if updated=$(OMARCHY_PRUNE_ID="$desktop_id" awk '
+      function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+      BEGIN { target = ENVIRON["OMARCHY_PRUNE_ID"] }
+      {
+        raw = $0
+        sub(/\r$/, "", raw)
+        hdr = trim(raw)
+        if (hdr ~ /^\[/) {
+          section = hdr
+          print $0
+          next
+        }
+        if ((section != "[Default Applications]" && section != "[Added Associations]") || raw !~ /=/) {
+          print $0
+          next
+        }
+        eq = index(raw, "=")
+        key = trim(substr(raw, 1, eq - 1))
+        val = substr(raw, eq + 1)
+        trailing_semi = (val ~ /;[ \t]*$/)
+        count = split(val, items, ";")
+        kept = ""
+        removed = 0
+        for (i = 1; i <= count; i++) {
+          item = trim(items[i])
+          if (item == "") continue
+          if (item == target) {
+            removed = 1
+          } else {
+            kept = (kept == "" ? item : kept ";" item)
+          }
+        }
+        if (!removed) {
+          print $0
+        } else {
+          changed = 1
+          if (kept != "") {
+            print key "=" kept (trailing_semi ? ";" : "")
+          }
+        }
+      }
+      END { exit (changed ? 0 : 1) }
+    ' "$list"); then
+      # Write through so symlinked dotfiles stay symlinks.
+      if [[ -n $updated ]]; then
+        printf '%s\n' "$updated" >"$list"
+      else
+        : >"$list"
+      fi
+    fi
+  done
+}
+
 icon_name=$(printf '%s\n' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
-rm -f "${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
+target_desktop="${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
+rm -f "$target_desktop"
 [[ -n $icon_name ]] && rm -f "$ICON_DIR/$icon_name.png"
 if [[ $APP_NAME != */* && $APP_NAME != "." && $APP_NAME != ".." ]]; then
   rm -f "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
 fi
+prune_mimeapps "$(basename "$target_desktop")"
 
 if [[ ${OMARCHY_REMOVE_NOTIFY:-true} != "false" ]]; then
   omarchy-notification-send -g  "$(omarchy-i18n webapp.removed)" "$APP_NAME"
