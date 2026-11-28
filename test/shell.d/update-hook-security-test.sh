@@ -98,8 +98,16 @@ if [[ \${SUDO_TEST_DROP_CACHE:-0} == "1" ]]; then
   if [[ \${SUDO_TEST_FAIL_REAUTH:-0} == "1" ]]; then
     : >"$boundary_tmp/fail-next-auth"
   fi
-  if [[ -n \${SUDO_TEST_DROP_WAIT:-} ]]; then
-    /usr/bin/sleep "\$SUDO_TEST_DROP_WAIT"
+  if [[ \${SUDO_TEST_WAIT_NOTIFY:-0} == "1" ]]; then
+    waited=0
+    while [[ ! -s "$notify_log" ]]; do
+      (( waited < 60 )) || {
+        echo "timed out waiting for background keepalive notification" >&2
+        exit 1
+      }
+      /usr/bin/sleep 0.05
+      waited=\$((waited + 1))
+    done
   fi
 fi
 STUB
@@ -127,7 +135,7 @@ chmod +x "$SUDO_TEST_ROOT/bin/sleep"
 reset_boundary
 : >"$notify_log"
 rm -f "$boundary_tmp/fail-next-auth"
-SUDO_TEST_DROP_CACHE=1 SUDO_TEST_DROP_WAIT=0.2 run_update -y || fail "update with recoverable keepalive loss failed" "$(<"$boundary_tmp/output")"
+SUDO_TEST_DROP_CACHE=1 SUDO_TEST_WAIT_NOTIFY=1 run_update -y || fail "update with recoverable keepalive loss failed" "$(<"$boundary_tmp/output")"
 grep -q "Sudo authorization expired" "$boundary_tmp/output" || fail "keepalive loss did not warn on stderr" "$(<"$boundary_tmp/output")"
 grep -q "Update needs your password" "$notify_log" || fail "keepalive loss did not send a desktop notification" "$(<"$notify_log")"
 python3 - "$SUDO_TEST_LOG" <<'PY'
@@ -146,7 +154,7 @@ pass "keepalive loss notifies and re-authenticates cleanly before migrations"
 reset_boundary
 : >"$notify_log"
 rm -f "$boundary_tmp/fail-next-auth"
-if SUDO_TEST_DROP_CACHE=1 SUDO_TEST_DROP_WAIT=0.2 SUDO_TEST_FAIL_REAUTH=1 run_update -y; then
+if SUDO_TEST_DROP_CACHE=1 SUDO_TEST_WAIT_NOTIFY=1 SUDO_TEST_FAIL_REAUTH=1 run_update -y; then
   fail "update must fail when re-authentication fails after keepalive loss"
 fi
 grep -q "Update needs your password" "$notify_log" || fail "failed re-auth did not send a desktop notification" "$(<"$notify_log")"
@@ -177,3 +185,41 @@ assert 'sudo -n true' in between, between
 assert 'sudo true' in between, between
 PY
 pass "sudo expiration between keepalive ticks is caught and re-authenticated at the next boundary"
+
+# 4. When a platform registers a boot verifier (for example Apple Silicon),
+# between-tick expiration during AUR still notifies and re-authenticates before
+# omarchy-update-boot runs sudo.
+rm "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" <<STUB
+#!/bin/bash
+set -euo pipefail
+printf 'step:omarchy-update-aur-pkgs %s\n' "\$*" >>"\$SUDO_TEST_LOG"
+if [[ \${SUDO_TEST_DROP_CACHE_AUR:-0} == "1" ]]; then
+  /usr/bin/rm -f "\$SUDO_TEST_CACHE"
+fi
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
+
+cat >"$SUDO_TEST_ROOT/bin/omarchy-lifecycle-dispatch" <<'STUB'
+#!/bin/bash
+if [[ ${1:-} == "--resolve" && ${2:-} == "update-verify" ]]; then
+  echo "/usr/lib/omarchy/boot-verify"
+fi
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-lifecycle-dispatch"
+
+reset_boundary
+: >"$notify_log"
+SUDO_TEST_DROP_CACHE_AUR=1 run_update -y || fail "update with between-tick sudo loss before boot verify failed" "$(<"$boundary_tmp/output")"
+grep -q "Sudo authorization expired" "$boundary_tmp/output" || fail "boot boundary loss did not warn on stderr" "$(<"$boundary_tmp/output")"
+grep -q "Update needs your password" "$notify_log" || fail "boot boundary loss did not send a desktop notification" "$(<"$notify_log")"
+python3 - "$SUDO_TEST_LOG" <<'PY'
+import sys
+s = open(sys.argv[1]).read().splitlines()
+aur = s.index('step:omarchy-update-aur-pkgs ')
+boot = s.index('step:omarchy-update-boot ')
+between = s[aur + 1:boot]
+assert 'sudo -n true' in between, between
+assert 'sudo true' in between, between
+PY
+pass "boot verifier path catches between-tick sudo loss before omarchy-update-boot"

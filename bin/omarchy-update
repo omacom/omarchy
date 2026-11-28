@@ -13,10 +13,10 @@ sudo_keepalive_pid=""
 sudo_keepalive_dir=""
 
 notify_authorization_lost() {
-  echo -e "\e[33m\nSudo authorization expired during the update; re-authentication is required to continue.\e[0m" >&2
+  echo -e "\e[33m\n$(omarchy-i18n update.authExpired)\e[0m" >&2
   omarchy-notification-send -u critical --sticky \
-    "Update needs your password" \
-    "Sudo authorization expired during the update. Return to the update terminal to continue." \
+    "$(omarchy-i18n update.authExpiredTitle)" \
+    "$(omarchy-i18n update.authExpiredBody)" \
     >/dev/null 2>&1 || true
 }
 
@@ -185,6 +185,8 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # system. Until it passes, the update neither finishes nor offers a reboot.
   if [[ -n $sudo_keepalive_dir && -e $sudo_keepalive_dir/lost ]]; then
     authorize_update
+  elif [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) ]]; then
+    ensure_update_authorization
   fi
   boot_verified=1
   omarchy-update-boot || boot_verified=0
