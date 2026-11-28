@@ -1679,7 +1679,7 @@ ShellRoot {
       shell.pluginReloadPending = true
       return
     }
-    shell.pluginRegistry.rescan(true)
+    shell.pluginRegistry.rescanForReload()
   }
 
   Connections {

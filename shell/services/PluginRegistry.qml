@@ -25,7 +25,6 @@ QtObject {
   property int registryRevision: 0
   property bool scanning: false
   property bool rescanQueued: false
-  property bool rescanReloadQueued: false
   property bool destroying: false
   property string lastEnableError: ""
 
@@ -37,6 +36,7 @@ QtObject {
   property int reloadGeneration: 0
   property string reloadAliasDir: ""
   property string _pendingReloadAliasDir: ""
+  property bool _bumpReloadAlias: false
 
   signal pluginsChanged()
   signal scanFinished()
@@ -713,10 +713,8 @@ QtObject {
       var output = scanStdout.text || ""
       registry.parseScanOutput(output)
       if (registry.rescanQueued && !registry.destroying) {
-        var bumpReloadAlias = registry.rescanReloadQueued
         registry.rescanQueued = false
-        registry.rescanReloadQueued = false
-        registry.rescan(bumpReloadAlias)
+        registry.rescan()
       }
     }
     stdout: StdioCollector {
@@ -801,24 +799,28 @@ QtObject {
     onTriggered: localPluginWatcher.running = true
   }
 
-  function rescan(bumpReloadAlias) {
+  function rescanForReload() {
+    registry._bumpReloadAlias = true
+    rescan()
+  }
+
+  function rescan() {
     if (scanning) {
       registry.rescanQueued = true
-      if (bumpReloadAlias) registry.rescanReloadQueued = true
       return
     }
     scanning = true
     registry.rescanQueued = false
-    registry.rescanReloadQueued = false
     var aliasLink = ""
-    if (bumpReloadAlias) {
-      var aliasRoot = reloadAliasRoot()
+    if (registry._bumpReloadAlias) {
+      registry._bumpReloadAlias = false
+      var aliasRoot = registry.reloadAliasRoot()
       if (aliasRoot) {
-        reloadGeneration++
-        aliasLink = aliasRoot + "/r" + reloadGeneration
+        registry.reloadGeneration++
+        aliasLink = aliasRoot + "/r" + registry.reloadGeneration
       }
     }
-    _pendingReloadAliasDir = aliasLink
+    registry._pendingReloadAliasDir = aliasLink
     // $0 = first-party dir, $1 = third-party dir, $2 = optional reload symlink.
     // First-party plugins may be grouped one level deeper, e.g. panels/audio
     // or services/battery.
