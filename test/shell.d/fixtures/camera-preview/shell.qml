@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "services"
 
 ShellRoot {
   id: root
@@ -27,9 +28,21 @@ ShellRoot {
     path: Quickshell.env("OMARCHY_QML_TEST_RESULT")
   }
 
-  QtObject {
+  PluginShellApi {
     id: hostShell
-    function serviceFor(id) { return id === "omarchy.camera" ? root.preview : null }
+    pluginId: "example.bar"
+    // A cloned bar cannot look up the camera's raw service.
+    _firstPartyServiceLookup: function(id) { return id === "omarchy.camera" ? previewApi : null }
+  }
+
+  PluginFirstPartyServiceApi {
+    id: previewApi
+    ownerPluginId: "example.bar"
+    serviceId: "omarchy.camera"
+    running: !!root.preview && root.preview.running
+    device: "/dev/video42"
+    _openPreview: function() { root.preview.open(device) }
+    _closePreview: function() { root.preview.close() }
   }
 
   QtObject {
@@ -62,15 +75,17 @@ ShellRoot {
           stop()
           return
         }
+        root.check(hostShell.serviceFor("omarchy.camera") === null, "the cloned bar has no raw camera service access")
+        root.check(root.first.previewDevice === "/dev/video42", "camera discovery reaches the cloned bar through its proxy")
         root.check(!root.first.opened && !root.second.opened, "both buttons start idle")
-        root.preview.open("/dev/video42")
-        root.preview.open("/dev/video42")
+        root.first.open()
+        root.second.open()
       } else if (root.stage === 1) {
         root.check(root.first.opened && root.second.opened, "both buttons see the same running preview")
         root.second.toggle()
       } else if (root.stage === 2) {
         root.check(!root.preview.running && !root.first.opened && !root.second.opened, "the other button closes the shared preview")
-        root.preview.open("/dev/video42")
+        root.second.open()
       } else if (root.stage === 3) {
         root.first.destroy()
       } else if (root.stage === 4) {

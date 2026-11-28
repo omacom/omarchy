@@ -368,6 +368,6 @@ printf '%s\n' "$*" >>"$OMARCHY_CAMERA_TEST_CALLS"
 exec sleep 30
 SH
 chmod +x "$QML_FIXTURE_TMP/bin/omarchy-camera"
-run_qml_fixture camera-preview "camera preview is shared across bar instances" Ui Commons
+run_qml_fixture camera-preview "camera preview is shared across bar instances and scoped bar APIs" Ui Commons services
 [[ $(wc -l <"$OMARCHY_CAMERA_TEST_CALLS") == 2 ]] || fail "repeated opens must not start a second player"
 pass "only one player is launched per preview session"

@@ -492,7 +492,7 @@ ShellRoot {
 
   function pluginFirstPartyServiceFor(cacheKey, pluginId, requestedId) {
     var id = String(requestedId || "")
-    var allowed = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"]
+    var allowed = ["omarchy.camera", "omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"]
     if (allowed.indexOf(id) === -1) return null
     var proxyKey = cacheKey + "::" + id
     if (_pluginFirstPartyServiceApis[proxyKey]) return _pluginFirstPartyServiceApis[proxyKey]
@@ -530,6 +530,14 @@ ShellRoot {
       _refresh: function() {
         var target = service()
         if (target && typeof target.refresh === "function") target.refresh()
+      },
+      _openPreview: function() {
+        var target = service()
+        if (id === "omarchy.camera" && target) target.open(target.device)
+      },
+      _closePreview: function() {
+        var target = service()
+        if (id === "omarchy.camera" && target) target.close()
       }
     })
     if (!api) return null
@@ -560,6 +568,14 @@ ShellRoot {
     api.peers = Qt.binding(function() {
       var target = service()
       return target && Array.isArray(target.peers) ? target.peers : []
+    })
+    api.running = Qt.binding(function() {
+      var target = service()
+      return id === "omarchy.camera" && target ? target.running === true : false
+    })
+    api.device = Qt.binding(function() {
+      var target = service()
+      return id === "omarchy.camera" && target ? String(target.device || "") : ""
     })
     var next = ({})
     for (var existing in _pluginFirstPartyServiceApis) next[existing] = _pluginFirstPartyServiceApis[existing]
@@ -636,7 +652,7 @@ ShellRoot {
     // property, even though the resulting proxy is otherwise acyclic.
     var firstPartyServices = ({})
     if (barCapabilities) {
-      var serviceIds = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"]
+      var serviceIds = ["omarchy.camera", "omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"]
       for (var i = 0; i < serviceIds.length; i++) {
         var serviceId = serviceIds[i]
         firstPartyServices[serviceId] = shell.pluginFirstPartyServiceFor(cacheKey, key, serviceId)

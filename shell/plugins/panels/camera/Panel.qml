@@ -22,7 +22,7 @@ BarWidget {
   property bool tuningInstalled: false
   property bool cameraActive: false
   property bool tuningOpen: false
-  readonly property var previewService: bar?.shell?.serviceFor(moduleName)
+  readonly property var previewService: bar?.shell?.firstPartyServiceFor("omarchy.camera")
   readonly property bool previewRunning: !!previewService && previewService.running
   readonly property string previewDevice: previewService ? previewService.device : ""
   readonly property bool opened: tuningOpen || previewRunning
