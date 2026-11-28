@@ -78,10 +78,12 @@ use_backlight_display() {
 }
 
 # Hyprland's decoration.screen_shader is global across outputs, so only fall
-# back to software dimming when the built-in panel is the sole enabled monitor.
+# back to software dimming when the targeted internal panel is the sole enabled monitor.
 use_soft_display() {
   monitor_is_internal &&
-    hyprctl monitors -j 2>/dev/null | jq -e '[.[] | select(.disabled != true)] | length == 1' >/dev/null 2>&1
+    hyprctl monitors -j 2>/dev/null | jq -e --arg monitor "$monitor" '
+      [.[] | select(.disabled != true)] | length == 1 and .[0].name == $monitor
+    ' >/dev/null 2>&1
 }
 
 if (( $# == 0 )); then

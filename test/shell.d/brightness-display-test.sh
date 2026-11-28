@@ -243,7 +243,9 @@ cat >"$soft_bin/hyprctl" <<'SH'
 printf 'hyprctl %s\n' "$*" >>"$SOFT_LOG"
 case "${1:-}" in
   monitors)
-    if [[ ${SOFT_MULTI_MONITOR:-0} == "1" ]]; then
+    if [[ ${SOFT_CLAMSHELL_EXTERNAL:-0} == "1" ]]; then
+      printf '%s\n' '[{"name":"eDP-1","focused":false,"disabled":true},{"name":"DP-1","focused":true,"disabled":false}]'
+    elif [[ ${SOFT_MULTI_MONITOR:-0} == "1" ]]; then
       printf '%s\n' '[{"name":"eDP-1","focused":true,"disabled":false},{"name":"DP-1","focused":false,"disabled":false}]'
     else
       printf '%s\n' '[{"name":"eDP-1","focused":true,"disabled":false}]'
@@ -309,6 +311,51 @@ if SOFT_MULTI_MONITOR=1 run_soft_brightness --no-osd --monitor eDP-1 5%- >/dev/n
   fail "software fallback refuses to run when another monitor is enabled"
 fi
 pass "software fallback skips when multiple monitors are active"
+
+if SOFT_CLAMSHELL_EXTERNAL=1 run_soft_brightness --no-osd --monitor eDP-1 50% >/dev/null 2>&1; then
+  fail "software fallback refuses to run when the sole enabled monitor is not the requested internal panel"
+fi
+pass "software fallback verifies the sole enabled monitor matches the target"
+
+# Zero-padded percentages are parsed in base 10, never octal.
+run_soft_brightness --no-osd --monitor eDP-1 050%
+brightness=$(SOFT_ACTIVE_SHADER="$shader_a" run_soft_brightness --monitor eDP-1)
+[[ $brightness == "50" ]] || fail "zero-padded 050% is stored as decimal 50" "actual: $brightness"
+SOFT_ACTIVE_SHADER="$shader_a" run_soft_brightness --no-osd --monitor eDP-1 5%-
+brightness=$(SOFT_ACTIVE_SHADER="$shader_b" run_soft_brightness --monitor eDP-1)
+[[ $brightness == "45" ]] || fail "stepping down from 050% lands on 45%" "actual: $brightness"
+SOFT_ACTIVE_SHADER="$shader_b" run_soft_brightness --no-osd --monitor eDP-1 08%
+brightness=$(SOFT_ACTIVE_SHADER="$shader_a" run_soft_brightness --monitor eDP-1)
+[[ $brightness == "15" ]] || fail "zero-padded 08% parses in base 10 and clamps to 15%" "actual: $brightness"
+pass "software fallback parses zero-padded percentages in base 10"
+
+# reconcile suspends the owned shader when an external monitor becomes active
+# and restores it once the internal panel is alone again.
+run_soft_reconcile() {
+  SOFT_LOG="$soft_log" XDG_RUNTIME_DIR="$runtime_dir" XDG_STATE_HOME="$soft_state" \
+    PATH="$soft_bin:$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-brightness-display-soft" reconcile
+}
+
+: >"$soft_log"
+SOFT_MULTI_MONITOR=1 SOFT_ACTIVE_SHADER="$shader_a" run_soft_reconcile
+grep -qF 'hyprctl eval hl.config({ decoration = { screen_shader = "" } })' "$soft_log" || \
+  fail "reconcile suspends owned shader when a second monitor connects"
+[[ -f $toggle_lua ]] || fail "reconcile keeps toggle saved while external monitor is connected"
+pass "reconcile suspends owned shader when an external monitor connects"
+
+: >"$soft_log"
+SOFT_ACTIVE_SHADER="[[EMPTY]]" run_soft_reconcile
+grep -qF "hyprctl eval hl.config({ decoration = { screen_shader = \"$shader_a\" } })" "$soft_log" || \
+  fail "reconcile restores saved shader when back to solo internal panel"
+pass "reconcile restores saved shader when internal panel is alone again"
+
+: >"$soft_log"
+SOFT_LOG="$soft_log" XDG_RUNTIME_DIR="$runtime_dir" XDG_STATE_HOME="$soft_state" \
+  SOFT_ACTIVE_SHADER="$shader_a" PATH="$mock_bin:$soft_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-brightness-display-soft" reconcile
+[[ ! -e $toggle_lua && ! -e $shader_a && ! -e $shader_b ]] || \
+  fail "reconcile cleans up software brightness files once a hardware backlight exists"
+pass "reconcile cleans up once a hardware backlight is available"
 
 if SOFT_ACTIVE_SHADER="/tmp/custom-crt.frag" run_soft_brightness --no-osd --monitor eDP-1 5%- >/dev/null 2>&1; then
   fail "software fallback refuses to overwrite a custom screen shader"

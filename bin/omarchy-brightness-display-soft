@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Show or adjust software display brightness via Hyprland screen shader.
-# omarchy:args=[+N%|N%-|N%]
-# omarchy:examples=omarchy-brightness-display-soft | omarchy-brightness-display-soft +5% | omarchy-brightness-display-soft 70%
+# omarchy:args=[+N%|N%-|N%|reconcile]
+# omarchy:examples=omarchy-brightness-display-soft | omarchy-brightness-display-soft +5% | omarchy-brightness-display-soft 70% | omarchy-brightness-display-soft reconcile
 # omarchy:hidden=true
 
 step="${1:-}"
@@ -26,25 +26,82 @@ current_shader() {
   '
 }
 
+is_owned_shader() {
+  [[ $1 == "$shader_dir/software-brightness-"*.frag ]]
+}
+
 has_foreign_shader() {
   local active
   active="$(current_shader)"
   [[ -z $active || $active == "[[EMPTY]]" ]] && return 1
-  [[ $active == "$shader_dir/software-brightness-"*.frag ]] && return 1
+  is_owned_shader "$active" && return 1
   return 0
 }
 
+solo_internal_monitor() {
+  hyprctl monitors -j 2>/dev/null | jq -e '
+    [.[] | select(.disabled != true)] | length == 1 and (.[0].name | test("^(eDP|LVDS|DSI)-"))
+  ' >/dev/null 2>&1
+}
+
+escape_lua_string() {
+  local value="$1"
+  value="${value//\\/\\\\}"
+  value="${value//\"/\\\"}"
+  printf '%s\n' "$value"
+}
+
+active_shader_path() {
+  local slot="a"
+  if [[ -r $slot_file ]]; then
+    read -r slot <"$slot_file" || true
+  fi
+  [[ $slot == "b" ]] || slot="a"
+  printf '%s/software-brightness-%s.frag\n' "$shader_dir" "$slot"
+}
+
+cleanup_state() {
+  rm -f "$toggle_file" "$shader_dir/software-brightness-a.frag" "$shader_dir/software-brightness-b.frag" "$level_file" "$slot_file"
+}
+
 read_level() {
-  local value=""
+  local raw="" value=0
   if [[ -r $level_file ]]; then
-    read -r value <"$level_file" || true
-    if [[ $value =~ ^[0-9]+$ ]] && (( value >= min_percent && value <= max_percent )); then
-      printf '%s\n' "$value"
-      return 0
+    read -r raw <"$level_file" || true
+    if [[ $raw =~ ^[0-9]+$ ]]; then
+      (( value = 10#$raw ))
+      if (( value >= min_percent && value <= max_percent )); then
+        printf '%s\n' "$value"
+        return 0
+      fi
     fi
   fi
   printf '%s\n' "$max_percent"
 }
+
+if [[ $step == "reconcile" ]]; then
+  active="$(current_shader)"
+  [[ -f $toggle_file ]] || is_owned_shader "$active" || exit 0
+  has_foreign_shader && exit 0
+
+  if omarchy-hw-display >/dev/null 2>&1; then
+    if is_owned_shader "$active"; then
+      hyprctl eval 'hl.config({ decoration = { screen_shader = "" } })' >/dev/null 2>&1 || true
+    fi
+    cleanup_state
+  elif solo_internal_monitor; then
+    shader_file="$(active_shader_path)"
+    if [[ -f $shader_file ]] && ! is_owned_shader "$active"; then
+      escaped_path="$(escape_lua_string "$shader_file")"
+      hyprctl eval "hl.config({ decoration = { screen_shader = \"$escaped_path\" } })" >/dev/null 2>&1 || true
+    fi
+  else
+    if is_owned_shader "$active"; then
+      hyprctl eval 'hl.config({ decoration = { screen_shader = "" } })' >/dev/null 2>&1 || true
+    fi
+  fi
+  exit 0
+fi
 
 has_foreign_shader && exit 1
 
@@ -56,12 +113,12 @@ fi
 current="$(read_level)"
 
 if [[ $step =~ ^([0-9]+)%$ ]]; then
-  target="${BASH_REMATCH[1]}"
+  (( target = 10#${BASH_REMATCH[1]} ))
 elif [[ $step =~ ^\+([0-9]+)%$ ]]; then
-  amount="${BASH_REMATCH[1]}"
+  (( amount = 10#${BASH_REMATCH[1]} ))
   (( target = current + amount ))
 elif [[ $step =~ ^([0-9]+)%-$ ]]; then
-  amount="${BASH_REMATCH[1]}"
+  (( amount = 10#${BASH_REMATCH[1]} ))
   (( target = current - amount ))
 else
   exit 1
@@ -72,7 +129,7 @@ fi
 
 if (( target >= max_percent )); then
   hyprctl eval 'hl.config({ decoration = { screen_shader = "" } })' >/dev/null 2>&1 || exit 1
-  rm -f "$toggle_file" "$shader_dir/software-brightness-a.frag" "$shader_dir/software-brightness-b.frag" "$level_file" "$slot_file"
+  cleanup_state
 else
   mkdir -p "$shader_dir" "${toggle_file%/*}" || exit 1
 
@@ -100,12 +157,23 @@ void main() {
 }
 EOF
 
-  # Escape backslashes and double quotes for Lua string literals.
-  escaped_path="${shader_file//\\/\\\\}"
-  escaped_path="${escaped_path//\"/\\\"}"
+  escaped_path="$(escape_lua_string "$shader_file")"
 
   hyprctl eval "hl.config({ decoration = { screen_shader = \"$escaped_path\" } })" >/dev/null 2>&1 || exit 1
-  printf 'hl.config({ decoration = { screen_shader = "%s" } })\n' "$escaped_path" >"$toggle_file"
+  cat >"$toggle_file" <<EOF
+local active = {}
+for _, monitor in ipairs(hl.get_monitors()) do
+  if not monitor.disabled then
+    active[#active + 1] = monitor
+  end
+end
+if #active == 1 then
+  local name = active[1].name or ""
+  if name:match("^eDP%-") or name:match("^LVDS%-") or name:match("^DSI%-") then
+    hl.config({ decoration = { screen_shader = "$escaped_path" } })
+  end
+end
+EOF
   printf '%s\n' "$slot" >"$slot_file"
   printf '%s\n' "$target" >"$level_file"
 fi
