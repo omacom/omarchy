@@ -98,13 +98,18 @@ mkdir -p "$tmp/top/@" "$tmp/top/@factory/etc" "$tmp/top/@home" "$tmp/top/@log" \
   "$tmp/top/@pkg" "$tmp/top/@omarchy-boot" "$tmp/top/@projects" "$tmp/top/plain-dir" \
   "$tmp/top/@my data" "$tmp/top/@by-id"
 cat >"$tmp/top/@factory/etc/fstab" <<'EOF'
+UUID=1111 / btrfs rw,subvol=/@ 0 0
 UUID=1111 /srv/spaced btrfs rw,subvol=/@my\040data 0 0
 UUID=1111 /srv/by-id btrfs rw,subvolid=265 0 0
+UUID=other-disk /mnt/external btrfs rw,subvolid=270 0 0
 EOF
 cat >"$tmp/bin/btrfs" <<'SH'
 #!/bin/bash
 if [[ $1 == "subvolume" && $2 == "list" ]]; then
-  echo "ID 265 gen 12 top level 5 path @by-id"
+  cat <<'EOF'
+ID 265 gen 12 top level 5 path @by-id
+ID 270 gen 14 top level 5 path @projects
+EOF
   exit 0
 fi
 [[ $1 == "subvolume" && $2 == "show" && $(basename "$3") != "plain-dir" ]]

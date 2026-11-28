@@ -239,6 +239,7 @@ run_finish() {
           cat <<EOF
 ID 256 gen 10 top level 5 path @
 ID 265 gen 12 top level 5 path @by-id
+ID 270 gen 14 top level 5 path @projects
 EOF
           ;;
         "property set")
@@ -279,6 +280,7 @@ UUID=1111 /var/cache/pacman/pkg btrfs rw,subvol=/@pkg 0 0
 UUID=1111 /var/lib/omarchy/boot btrfs rw,subvol=/@omarchy-boot 0 0
 UUID=1111 /srv/spaced btrfs rw,subvol=/@my\040data 0 0
 UUID=1111 /srv/by-id btrfs rw,subvolid=265 0 0
+UUID=other-disk /mnt/external btrfs rw,subvolid=270 0 0
 EOF
 
 run_finish "$finish_top" "$finish_prov" "$finish_fstab" "$finish_systemd" >/dev/null ||

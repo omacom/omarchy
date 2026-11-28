@@ -408,6 +408,10 @@ fstab_top_subvolumes() {
       subvol_ids+=("$val")
     fi
   done < <(awk '
+    function norm_src(s) {
+      if (s ~ /^(UUID|PARTUUID)=/) return tolower(s)
+      return s
+    }
     function unescape(s,    out, i, c, oct) {
       out = ""
       for (i = 1; i <= length(s); i++) {
@@ -424,15 +428,26 @@ fstab_top_subvolumes() {
     }
     /^[[:space:]]*#/ || NF < 4 { next }
     $3 == "btrfs" {
-      n = split($4, opts, ",")
-      for (i = 1; i <= n; i++) {
-        if (opts[i] ~ /^subvol=/) {
-          val = unescape(substr(opts[i], 8))
-          sub(/^\//, "", val)
-          sub(/\/.*$/, "", val)
-          if (val != "") printf "name\t%s\n", val
-        } else if (opts[i] ~ /^subvolid=[0-9]+$/) {
-          printf "id\t%s\n", substr(opts[i], 10)
+      src = norm_src($1)
+      if ($2 == "/") root_src = src
+      count++
+      srcs[count] = src
+      opts_list[count] = $4
+    }
+    END {
+      if (root_src == "") exit
+      for (k = 1; k <= count; k++) {
+        if (srcs[k] != root_src) continue
+        n = split(opts_list[k], opts, ",")
+        for (i = 1; i <= n; i++) {
+          if (opts[i] ~ /^subvol=/) {
+            val = unescape(substr(opts[i], 8))
+            sub(/^\//, "", val)
+            sub(/\/.*$/, "", val)
+            if (val != "") printf "name\t%s\n", val
+          } else if (opts[i] ~ /^subvolid=[0-9]+$/) {
+            printf "id\t%s\n", substr(opts[i], 10)
+          }
         }
       }
     }
