@@ -47,7 +47,11 @@ nvidia_hybrid_power() {
 
   for device in "$pci_devices_path"/*; do
     [[ -r $device/vendor && -r $device/class ]] || continue
-    [[ $(<"$device/vendor") == "0x10de" && $(<"$device/class") == "0x030000" ]] || continue
+    [[ $(<"$device/vendor") == "0x10de" ]] || continue
+    case $(<"$device/class") in
+    0x030000 | 0x030200) ;;
+    *) continue ;;
+    esac
     [[ -s $device/resource0 ]] || realloc=yes
   done
 
@@ -63,8 +67,10 @@ nvidia_hybrid_power() {
 # leaves this PCI function at power/control=on, "never power down", which keeps
 # the dGPU awake at ~10 W with no workload; see
 # install/hardware/nvidia/hybrid-power.sh. Matched on vendor and class rather
-# than a PCI address, which firmware is free to renumber.
+# than a PCI address, which firmware is free to renumber. A laptop dGPU is a VGA
+# controller (0x030000) or a 3D controller (0x030200), depending on the firmware.
 ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x030000", ATTR{power/control}="auto"
+ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x030200", ATTR{power/control}="auto"
 RULES
 
   if omarchy-cmd-present udevadm; then
@@ -75,7 +81,11 @@ RULES
   # now instead of at the next reboot.
   for device in "$pci_devices_path"/*; do
     [[ -r $device/vendor && -r $device/class && -w $device/power/control ]] || continue
-    [[ $(<"$device/vendor") == "0x10de" && $(<"$device/class") == "0x030000" ]] || continue
+    [[ $(<"$device/vendor") == "0x10de" ]] || continue
+    case $(<"$device/class") in
+    0x030000 | 0x030200) ;;
+    *) continue ;;
+    esac
     if [[ $(<"$device/power/control") != "auto" ]]; then
       printf 'auto\n' >"$device/power/control"
     fi
