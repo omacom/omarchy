@@ -38,6 +38,7 @@ ShellRoot {
 
   property int requestId: 0
   property int submittedId: 0
+  property int unlockedId: 0
   property var requestCommand: []
   property real progress: 0
   // A boot hook's message, such as a snapshot restore's (see plymouth).
@@ -87,9 +88,13 @@ ShellRoot {
   }
 
   // Another unlock agent opened the volume of request id (see plymouth), which
-  // needs no password now: the bar runs on as after an unlock here.
+  // needs no password now: the bar runs on as after an unlock here. An attempt
+  // of this splash's own still running for it fails on the open volume, and
+  // its exit settles the bar instead.
   function unlockedElsewhere(id) {
-    if (id !== requestId || phase !== "password") return
+    if (id !== requestId) return
+    unlockedId = id
+    if (unlock.running) return
     submittedId = id
     password.take()
     phase = "progress"
@@ -189,7 +194,7 @@ ShellRoot {
     }
     onExited: exitCode => {
       stdinEnabled = true
-      if (exitCode === 0 && root.requestId === root.submittedId) {
+      if ((exitCode === 0 || root.unlockedId === root.requestId) && root.requestId === root.submittedId) {
         root.settle()
         return
       }
