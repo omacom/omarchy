@@ -23,6 +23,38 @@ answering() {
   [ "$request" = "$1" ] && kill -0 "$pid" 2>/dev/null
 }
 
+# Whether the volume the command opens is open already. Another unlock agent,
+# such as a remote SSH unlock or a key file helper, may open it while the
+# prompt waits, and every attempt then fails with "Device already exists".
+# The name is the argument after the device in `cryptsetup open [options]
+# <device> <name>`, as the encrypt hook writes the command; another command
+# names no volume, and is never taken as unlocked.
+unlocked() {
+  local open="" skip="" count=0 argument
+
+  # Unquoted on purpose: Plymouth splits the command on spaces.
+  for argument in $1; do
+    if [ -n "$skip" ]; then
+      skip=""
+    elif [ -z "$open" ]; then
+      case $argument in open | luksOpen) open=1 ;; esac
+    else
+      case $argument in
+        --type | -M) skip=1 ;;
+        -*) ;;
+        *)
+          count=$((count + 1))
+          if [ "$count" = 2 ]; then
+            [ -e "/dev/mapper/$argument" ]
+            return
+          fi
+          ;;
+      esac
+    fi
+  done
+  return 1
+}
+
 # Waits for the splash to show a window. It may first wait up to 8 seconds
 # for a display, then needs a moment to start sway and Quickshell. There is no
 # file watcher in the initramfs, so it looks every tenth of a second.
@@ -43,6 +75,7 @@ console() {
 
   /usr/lib/omarchy-splash/stop
   while :; do
+    unlocked "$command" && return 0
     # Unquoted on purpose: Plymouth splits the command on spaces.
     if $command; then
       return 0
@@ -85,6 +118,11 @@ ask_for_password() {
   exec 3<>"$run/result"
 
   while :; do
+    if unlocked "$command"; then
+      status=0
+      break
+    fi
+
     # Request ids only grow, so the splash can tell a new request from the
     # one it last answered, across every ask-for-password this boot.
     id=$(( $(cat "$run/last-request" 2>/dev/null || echo 0) + 1 ))
@@ -100,6 +138,8 @@ ask_for_password() {
     while [ -z "$status" ]; do
       if read -r -t 1 -u 3 reply answer; then
         [ "$reply" = "$id" ] && status=$answer
+      elif ! answering "$id" && unlocked "$command"; then
+        status=0
       elif ! alive "$run/session.pid" && ! answering "$id"; then
         exec 3>&-
         rm -f "$run/request" "$run/result" "$run/answering"
