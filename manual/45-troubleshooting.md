@@ -4,9 +4,9 @@
 
 First try to [rollback your system](47-system-snapshots.md) the version before your recent update. If that doesn't work, use `omarchy-debug` to share with your problem on #omarchy-help in the Discord. And if all that fails, you can reinstall the defaults configs and packages using `omarchy-reinstall`.
 
-### Why are some apps so large on my display?
+### Why are some apps too large or too small on my display?
 
-Omarchy assumes a 2x high-resolution display, so it sets `GDK_SCALE` to 2 until you choose a scale in the monitor panel. If you're on a 1x display and GTK or X11 apps come out oversized, pick 1x for it in the monitor panel, or add `hl.env("GDK_SCALE", "1")` to `~/.config/hypr/monitors.lua` (and then restart any app that's oversized). See [the manual on monitors](33-monitors.md).
+GTK and X11 apps are sized by `GDK_SCALE`, which Omarchy sets to 1 until you choose a scale in the monitor panel. On a 2x high-resolution display, those apps can come out small: pick the scale you want in the monitor panel, or add `hl.env("GDK_SCALE", "2")` to `~/.config/hypr/monitors.lua`. If they come out oversized, check that `~/.config/hypr/monitors.lua` doesn't set `GDK_SCALE` higher than your monitor scale. Either way, restart any app that's the wrong size afterwards. See [the manual on monitors](33-monitors.md).
 
 For Spotify, you can use `Ctrl + Minus` to shrink the UI (and `Ctrl + Plus` to make it bigger).
 
