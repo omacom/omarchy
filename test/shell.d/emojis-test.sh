@@ -161,18 +161,29 @@ function extractMethod(name) {
   throw new Error(`unterminated function ${name}`)
 }
 
-const methodNames = ['loadFavorites', 'handleFavoritesLoadFailed', 'saveFavorites', 'recordFavorite', 'removeFavoriteAt', 'ensureSelectionVisible', 'rebuildDisplay']
+const methodNames = ['open', 'finishDismiss', 'dismiss', 'loadFavorites', 'handleFavoritesLoadFailed', 'saveFavorites', 'recordFavorite', 'removeFavoriteAt', 'ensureSelectionVisible', 'rebuildDisplay']
 const harnessCode = methodNames
   .map((m) => extractMethod(m).replace(/^  function /, 'root.').replace(/\(/, ' = function('))
   .join('\n')
 
 function makeHarness() {
   const writes = []
+  const hides = []
+  const grid = {
+    contentY: 0,
+    originY: 0,
+    height: 400,
+    contentHeight: 800,
+    headerItem: { favoritesGridY: 24 },
+    positionViewAtIndex: () => {}
+  }
   const rootObj = {
     opened: true,
     filterText: '',
     selectedIndex: 0,
     cursorActive: true,
+    columns: 8,
+    cellHeight: 44,
     emojis: catalog,
     emojisLoaded: true,
     filteredEmojis: catalog,
@@ -180,8 +191,12 @@ function makeHarness() {
     favoriteEmojis: [],
     favoritesLoaded: false,
     favoritesWritable: false,
+    savingFavorites: false,
+    pendingDismiss: false,
     pendingFavorites: [],
     favoritesLimit: 16,
+    manifest: { id: 'omarchy.emojis' },
+    shell: { hide: (id) => hides.push(id) },
     get showFavorites() { return this.filterText.trim().length === 0 && this.favoriteEmojis.length > 0 },
     get favoriteCount() { return this.showFavorites ? this.favoriteEmojis.length : 0 },
     get totalCount() { return this.favoriteCount + this.filteredEmojis.length }
@@ -192,14 +207,20 @@ function makeHarness() {
     FileViewError: { FileNotFound: 2, PermissionDenied: 3 },
     GridView: { Contain: 0 },
     favoritesFile: { setText: (text) => writes.push(text) },
+    keyCatcher: { forceActiveFocus: () => {} },
     pointerGate: { reset: () => {} },
-    resultGrid: { contentY: 0, originY: 0, positionViewAtIndex: () => {} },
-    Util: { clampContentY: () => {} },
+    resultGrid: grid,
+    Util: {
+      clampContentY: (flick, y) => {
+        const bottom = flick.originY + Math.max(0, flick.contentHeight - flick.height)
+        flick.contentY = Math.max(flick.originY, Math.min(bottom, y))
+      }
+    },
     Qt: { callLater: (fn) => fn() },
     console: { warn: () => {} }
   }
   vm.runInNewContext(harnessCode, ctx)
-  return { root: rootObj, writes }
+  return { root: rootObj, grid, writes, hides }
 }
 
 // Picking an emoji before the initial read lands must merge with disk favorites
@@ -267,6 +288,56 @@ function makeHarness() {
   h.root.removeFavoriteAt(0)
   assertDeepEqual(h.root.favorites, [], 'removing every favorite leaves an empty list')
   assertEqual(h.root.selectedIndex, 0, 'removing the final favorite resets selection to the first catalog emoji')
+}
+
+// Early pick + dismiss keeps the overlay alive until load and save complete,
+// while hiding the visual overlay immediately.
+{
+  const h = makeHarness()
+  h.root.recordFavorite('🚀')
+  h.root.dismiss()
+  assertEqual(h.root.opened, false, 'dismiss closes the visible overlay immediately')
+  assertEqual(h.hides.length, 0, 'host unload waits while an early pick is queued')
+
+  h.root.loadFavorites(JSON.stringify(['🔥', '👍']))
+  assertEqual(h.writes.length, 1, 'queued pick flushes to disk once favorites load')
+  assertEqual(h.hides.length, 0, 'host unload waits until the async FileView save finishes')
+
+  h.root.savingFavorites = false
+  h.root.finishDismiss()
+  assertDeepEqual(h.hides, ['omarchy.emojis'], 'host unloads the overlay after the save finishes')
+}
+
+// Re-opening while a save is in flight cancels the pending unload.
+{
+  const h = makeHarness()
+  h.root.loadFavorites(JSON.stringify(['🔥']))
+  h.root.recordFavorite('🚀')
+  h.root.dismiss()
+  assertEqual(h.hides.length, 0, 'host unload waits during save')
+  h.root.open('{}')
+  h.root.savingFavorites = false
+  h.root.finishDismiss()
+  assertEqual(h.hides.length, 0, 're-opening cancels a pending unload')
+}
+
+// Lower favorite rows scroll into view on short/scaled viewports instead of staying pinned at originY.
+{
+  const h = makeHarness()
+  h.root.columns = 2
+  h.root.cellHeight = 44
+  h.grid.originY = -180
+  h.grid.contentY = -180
+  h.grid.height = 90
+  h.grid.contentHeight = 500
+  h.root.loadFavorites(JSON.stringify(['😀', '🔥', '👍', '🎉', '🚀', '😎']))
+  h.root.selectedIndex = 4
+  h.root.ensureSelectionVisible()
+  assertEqual(h.grid.contentY, -114, 'selecting a lower favorite row scrolls it into view')
+
+  h.root.selectedIndex = 0
+  h.root.ensureSelectionVisible()
+  assertEqual(h.grid.contentY, -180, 'selecting the top favorite row reveals the Favorites heading')
 }
 JS
 

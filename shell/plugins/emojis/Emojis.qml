@@ -25,6 +25,8 @@ Item {
   property var favoriteEmojis: []
   property bool favoritesLoaded: false
   property bool favoritesWritable: false
+  property bool savingFavorites: false
+  property bool pendingDismiss: false
   property var pendingFavorites: []
   property int favoritesLimit: 16
   property string favoritesPath: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy/emoji-favorites.json"
@@ -56,6 +58,7 @@ Item {
   property int columns: Math.max(1, Math.floor((cardWidth - card.contentLeftInset - card.contentRightInset) / cellWidth))
 
   function open(payloadJson) {
+    root.pendingDismiss = false
     root.opened = true
     root.filterText = ""
     root.selectedIndex = 0
@@ -68,8 +71,21 @@ Item {
     root.opened = false
   }
 
+  function finishDismiss() {
+    if (!root.pendingDismiss || root.opened) return
+    if (root.pendingFavorites.length > 0 || root.savingFavorites) return
+    root.pendingDismiss = false
+    if (root.shell && typeof root.shell.hide === "function")
+      root.shell.hide((root.manifest && root.manifest.id) || "omarchy.emojis")
+  }
+
   function dismiss() {
     root.opened = false
+    if (root.pendingFavorites.length > 0 || root.savingFavorites) {
+      root.pendingDismiss = true
+      return
+    }
+    root.pendingDismiss = false
     if (root.shell && typeof root.shell.hide === "function")
       root.shell.hide((root.manifest && root.manifest.id) || "omarchy.emojis")
   }
@@ -104,6 +120,7 @@ Item {
     if (pending.length > 0) root.saveFavorites()
     if (root.opened) root.rebuildDisplay()
     else root.favoriteEmojis = EmojiSearch.resolveFavorites(root.emojis, root.favorites)
+    root.finishDismiss()
   }
 
   function handleFavoritesLoadFailed(error) {
@@ -126,10 +143,15 @@ Item {
       if (root.opened) root.rebuildDisplay()
       else root.favoriteEmojis = EmojiSearch.resolveFavorites(root.emojis, root.favorites)
     }
+    root.finishDismiss()
   }
 
   function saveFavorites() {
-    if (!root.favoritesLoaded || !root.favoritesWritable) return
+    if (!root.favoritesLoaded || !root.favoritesWritable) {
+      root.finishDismiss()
+      return
+    }
+    root.savingFavorites = true
     favoritesFile.setText(JSON.stringify(root.favorites.slice(0, root.favoritesLimit)) + "\n")
   }
 
@@ -184,7 +206,19 @@ Item {
   function ensureSelectionVisible() {
     if (root.totalCount === 0) return
     if (root.selectedIndex < root.favoriteCount) {
-      resultGrid.contentY = resultGrid.originY
+      var row = Math.floor(root.selectedIndex / root.columns)
+      if (row === 0 || !resultGrid.headerItem) {
+        resultGrid.contentY = resultGrid.originY
+        return
+      }
+      var headerGridY = resultGrid.headerItem.favoritesGridY || 0
+      var rowTop = resultGrid.originY + headerGridY + row * root.cellHeight
+      var rowBottom = rowTop + root.cellHeight
+      if (rowTop < resultGrid.contentY) {
+        Util.clampContentY(resultGrid, rowTop)
+      } else if (rowBottom > resultGrid.contentY + resultGrid.height) {
+        Util.clampContentY(resultGrid, rowBottom - resultGrid.height)
+      }
     } else {
       resultGrid.positionViewAtIndex(root.selectedIndex - root.favoriteCount, GridView.Contain)
     }
@@ -293,7 +327,15 @@ Item {
     printErrors: false
     onLoaded: root.loadFavorites(text())
     onLoadFailed: function(error) { root.handleFavoritesLoadFailed(error) }
-    onSaveFailed: function(error) { console.warn("emoji-favorites.json save failed:", error) }
+    onSaved: {
+      root.savingFavorites = false
+      root.finishDismiss()
+    }
+    onSaveFailed: function(error) {
+      root.savingFavorites = false
+      console.warn("emoji-favorites.json save failed:", error)
+      root.finishDismiss()
+    }
   }
   OverlayWindow {
     id: panel
@@ -405,6 +447,7 @@ Item {
             id: favoritesHeaderComponent
 
             Column {
+              property int favoritesGridY: favGrid.y
               width: resultGrid.width
               spacing: Style.spacing.sm
               bottomPadding: Style.spacing.xs
@@ -417,6 +460,7 @@ Item {
               }
 
               Grid {
+                id: favGrid
                 width: parent.width
                 columns: root.columns
                 spacing: 0
@@ -530,7 +574,7 @@ Item {
             cellHeight: root.cellHeight
             boundsBehavior: Flickable.StopAtBounds
             header: root.showFavorites ? favoritesHeaderComponent : null
-            onOriginYChanged: if (root.opened && root.selectedIndex < root.favoriteCount) resultGrid.contentY = resultGrid.originY
+            onOriginYChanged: if (root.opened && root.selectedIndex < root.favoriteCount) root.ensureSelectionVisible()
 
             WheelHandler {
               acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad

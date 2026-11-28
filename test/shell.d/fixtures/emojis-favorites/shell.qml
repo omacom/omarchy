@@ -10,6 +10,12 @@ ShellRoot {
   property var picker: null
   property int tries: 0
   property int phase: 0
+  property var hiddenIds: []
+
+  QtObject {
+    id: mockShell
+    function hide(id) { root.hiddenIds = root.hiddenIds.concat([id]) }
+  }
 
   function check(cond, msg) { if (!cond) failures.push(String(msg)) }
 
@@ -45,6 +51,7 @@ ShellRoot {
         } catch (e) {
           root.check(false, "saved favorites JSON valid: " + e)
         }
+        root.check(JSON.stringify(root.hiddenIds) === JSON.stringify(["omarchy.emojis"]), "deferred dismiss calls shell.hide after FileView.onSaved: " + JSON.stringify(root.hiddenIds))
         root.finish()
       }
     }
@@ -60,7 +67,7 @@ ShellRoot {
     var path = Quickshell.env("OMARCHY_PATH")
     var comp = Qt.createComponent("file://" + path + "/shell/plugins/emojis/Emojis.qml")
     if (comp.status !== Component.Ready) { check(false, "Emojis.qml loads: " + comp.errorString()); finish(); return }
-    picker = comp.createObject(root, { omarchyPath: path })
+    picker = comp.createObject(root, { omarchyPath: path, shell: mockShell, manifest: { id: "omarchy.emojis" } })
     picker.open("{}")
     poll.start()
   }
@@ -103,11 +110,18 @@ ShellRoot {
         root.picker.removeFavoriteAt(1)
         root.check(root.picker.favoriteCount === 2, "removing favorite drops count to 2: " + root.picker.favoriteCount)
         root.check(root.picker.selectedIndex === 1, "removing middle favorite keeps cursor on next favorite: " + root.picker.selectedIndex)
+        root.picker.dismiss()
+        root.check(root.picker.opened === false, "dismiss hides overlay while save is in flight")
+        root.check(root.hiddenIds.length === 0, "shell.hide waits for FileView.onSaved before unloading overlay")
         root.phase = 3
         return
       }
 
       if (root.phase === 3) {
+        if (root.hiddenIds.length === 0) {
+          if (++root.tries >= 30) { root.check(false, "FileView.onSaved triggers deferred shell.hide"); root.finish() }
+          return
+        }
         root.phase = 4
         savedFavorites.reload()
       }
