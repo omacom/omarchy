@@ -43,6 +43,17 @@ const mergedWithDaemon = Model.mergeControllers([
 assertEqual(mergedWithDaemon.length, 1, 'merges matching UPower battery onto daemon entry')
 assertEqual(mergedWithDaemon[0].battery, 74, 'fills missing daemon battery from UPower')
 
+const ambiguousMerge = Model.mergeControllers([
+  { id: 'event7', name: 'Steam Controller', transport: 'usb', battery: null, batteryStatus: '' },
+  { id: 'event8', name: 'Steam Controller', transport: 'usb', battery: null, batteryStatus: '' }
+], [
+  { id: 'upower:0', name: 'Steam Controller', transport: 'other', battery: 80, batteryStatus: 'Discharging' },
+  { id: 'upower:1', name: 'Steam Controller', transport: 'other', battery: 10, batteryStatus: 'Discharging' }
+])
+assertEqual(ambiguousMerge.length, 2, 'keeps both identical-model controllers')
+assertEqual(ambiguousMerge[0].battery, null, 'skips ambiguous UPower merge for first identical-model controller')
+assertEqual(ambiguousMerge[1].battery, null, 'skips ambiguous UPower merge for second identical-model controller')
+
 const fallbackOnly = Model.mergeControllers([], upower)
 assertEqual(fallbackOnly.length, 1, 'falls back to UPower GamingInput when daemon state is absent')
 

@@ -63,7 +63,9 @@ function upowerGamingControllers(devices, gamingInputType, chargingState) {
 
 function mergeControllers(daemonList, upowerList) {
   var merged = []
-  var byName = {}
+  var daemonCounts = {}
+  var daemonByName = {}
+  var upowerCounts = {}
   var daemon = Array.isArray(daemonList) ? daemonList : []
   var upower = Array.isArray(upowerList) ? upowerList : []
 
@@ -76,20 +78,21 @@ function mergeControllers(daemonList, upowerList) {
       battery: c.battery,
       batteryStatus: c.batteryStatus
     }
+    var dKey = copy.name.toLowerCase()
     merged.push(copy)
-    byName[copy.name.toLowerCase()] = copy
+    daemonCounts[dKey] = (daemonCounts[dKey] || 0) + 1
+    daemonByName[dKey] = copy
+  }
+
+  for (var k = 0; k < upower.length; k++) {
+    var uKey = String(upower[k].name || "").toLowerCase()
+    upowerCounts[uKey] = (upowerCounts[uKey] || 0) + 1
   }
 
   for (var j = 0; j < upower.length; j++) {
     var u = upower[j]
     var key = String(u.name || "").toLowerCase()
-    var existing = byName[key]
-    if (existing) {
-      if (existing.battery === null && u.battery !== null) {
-        existing.battery = u.battery
-        existing.batteryStatus = u.batteryStatus
-      }
-    } else if (daemon.length === 0) {
+    if (daemon.length === 0) {
       // Fall back to UPower GamingInput devices when omarchy-gamepadd is not running.
       merged.push({
         id: u.id,
@@ -98,6 +101,14 @@ function mergeControllers(daemonList, upowerList) {
         battery: u.battery,
         batteryStatus: u.batteryStatus
       })
+    } else if (daemonCounts[key] === 1 && upowerCounts[key] === 1) {
+      // Only merge UPower battery by name when the name is unambiguous on both
+      // sides so two identical-model controllers never swap battery readings.
+      var existing = daemonByName[key]
+      if (existing && existing.battery === null && u.battery !== null) {
+        existing.battery = u.battery
+        existing.batteryStatus = u.batteryStatus
+      }
     }
   }
   return merged

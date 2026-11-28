@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import Quickshell
 import Quickshell.Services.UPower
 import qs.Commons
@@ -149,77 +150,89 @@ BarWidget {
     contentWidth: card.fittedContentWidth(Style.space(280))
     contentHeight: card.fittedContentHeight(contentColumn.implicitHeight)
 
-    Column {
-      id: contentColumn
-      width: parent.width
-      spacing: Style.space(10)
+    Flickable {
+      id: contentFlick
+      anchors.fill: parent
+      contentWidth: width
+      contentHeight: contentColumn.implicitHeight
+      clip: true
+      boundsBehavior: Flickable.StopAtBounds
+      flickableDirection: Flickable.VerticalFlick
+      interactive: contentHeight > height
+      ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-      PanelHero {
-        width: parent.width
-        title: Commons.I18n.t("gamepad.title")
-        meta: Commons.I18n.tn("gamepad.connectedCount", root.controllers.length)
-          .arg(Commons.I18n.formatNumber(root.controllers.length))
-        foreground: root.foreground
-        fontFamily: root.fontFamily
+      Column {
+        id: contentColumn
+        width: contentFlick.width
+        spacing: Style.space(10)
 
-        iconComponent: Component {
-          Text {
-            textFormat: Text.PlainText
-            text: "󰊗"
-            color: root.lowBattery ? root.urgent : root.foreground
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.display
+        PanelHero {
+          width: parent.width
+          title: Commons.I18n.t("gamepad.title")
+          meta: Commons.I18n.tn("gamepad.connectedCount", root.controllers.length)
+            .arg(Commons.I18n.formatNumber(root.controllers.length))
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+
+          iconComponent: Component {
+            Text {
+              textFormat: Text.PlainText
+              text: "󰊗"
+              color: root.lowBattery ? root.urgent : root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.display
+            }
           }
         }
-      }
 
-      PanelSeparator {
-        foreground: root.foreground
-      }
+        PanelSeparator {
+          foreground: root.foreground
+        }
 
-      Repeater {
-        model: root.controllers
+        Repeater {
+          model: root.controllers
 
-        delegate: Column {
-          required property var modelData
-          width: contentColumn.width
-          spacing: Style.space(2)
+          delegate: Column {
+            required property var modelData
+            width: contentColumn.width
+            spacing: Style.space(2)
 
-          Text {
-            width: parent.width
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            text: modelData.name
-            color: root.foreground
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.body
-            font.bold: true
-          }
+            Text {
+              width: parent.width
+              textFormat: Text.PlainText
+              elide: Text.ElideRight
+              text: modelData.name
+              color: root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.body
+              font.bold: true
+            }
 
-          Text {
-            width: parent.width
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            text: root.batteryMeta(modelData)
-            color: (modelData.battery !== null && modelData.battery !== undefined && modelData.battery <= 15 && String(modelData.batteryStatus || "").toLowerCase() !== "charging")
-              ? root.urgent
-              : root.dim
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.caption
+            Text {
+              width: parent.width
+              textFormat: Text.PlainText
+              elide: Text.ElideRight
+              text: root.batteryMeta(modelData)
+              color: (modelData.battery !== null && modelData.battery !== undefined && modelData.battery <= 15 && String(modelData.batteryStatus || "").toLowerCase() !== "charging")
+                ? root.urgent
+                : root.dim
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.caption
+            }
           }
         }
-      }
 
-      PanelSeparator {
-        foreground: root.foreground
-      }
+        PanelSeparator {
+          foreground: root.foreground
+        }
 
-      WidgetButton {
-        width: parent.width
-        bar: root.bar
-        text: Commons.I18n.t("gamepad.launchBigPicture")
-        onPressed: function(btn) {
-          if (btn === Qt.LeftButton) root.launchBigPicture()
+        WidgetButton {
+          width: parent.width
+          bar: root.bar
+          text: Commons.I18n.t("gamepad.launchBigPicture")
+          onPressed: function(btn) {
+            if (btn === Qt.LeftButton) root.launchBigPicture()
+          }
         }
       }
     }
