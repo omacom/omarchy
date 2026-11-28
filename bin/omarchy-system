@@ -1,11 +1,11 @@
 #!/bin/bash
 
-# omarchy:summary=Log out, reboot, reboot to the BIOS, or shut down after closing applications
-# omarchy:args=<logout|reboot|firmware|shutdown>
-# omarchy:examples=omarchy system logout | omarchy system reboot | omarchy system firmware | omarchy system shutdown
+# omarchy:summary=Log out, reboot, reboot to the BIOS or into monk mode, or shut down after closing applications
+# omarchy:args=<logout|reboot|firmware|monk-mode|shutdown>
+# omarchy:examples=omarchy system logout | omarchy system reboot | omarchy system firmware | omarchy system monk-mode | omarchy system shutdown
 # omarchy:aliases=omarchy logout | omarchy reboot | omarchy shutdown
 
-usage="Usage: omarchy-system <logout|reboot|firmware|shutdown>"
+usage="Usage: omarchy-system <logout|reboot|firmware|monk-mode|shutdown>"
 for arg in "$@"; do
   case $arg in
     -h | --help) echo "$usage"; exit 0 ;;
@@ -17,10 +17,12 @@ if (( $# > 2 )); then
 fi
 
 action=${1:-}
+icon=$action
 case $action in
   logout) command=(uwsm stop) ;;
   reboot) command=(systemctl reboot --no-wall) ;;
-  firmware) command=(systemctl reboot --firmware-setup --no-wall) ;;
+  firmware) command=(systemctl reboot --firmware-setup --no-wall) icon=reboot ;;
+  monk-mode) command=(systemctl reboot --no-wall) icon=reboot ;;
   shutdown) command=(systemctl poweroff --no-wall) ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
@@ -34,6 +36,7 @@ exit_message() {
     logout) omarchy-i18n system.loggingOut ;;
     reboot) omarchy-i18n system.rebooting ;;
     firmware) omarchy-i18n system.rebootingToFirmware ;;
+    monk-mode) omarchy-i18n system.rebootingToMonkMode ;;
     shutdown) omarchy-i18n system.shuttingDown ;;
   esac
 }
@@ -45,7 +48,7 @@ notify_failure() {
       title=$(omarchy-i18n system.logoutFailed)
       body=$(omarchy-i18n system.logoutRetry)
       ;;
-    reboot)
+    reboot | monk-mode)
       title=$(omarchy-i18n system.rebootFailed)
       body=$(omarchy-i18n system.rebootRetry)
       ;;
@@ -89,7 +92,7 @@ exit_session() {
   # Only show the OSD when no shutdown cover is up (otherwise it stacks over the
   # logo), and only once the exit has taken 2 seconds so a quick one doesn't flash it.
   if (( !cover_shown )); then
-    { sleep 2; omarchy-osd -i "${action/firmware/reboot}" -m "$(exit_message)" -d 0; } &
+    { sleep 2; omarchy-osd -i "$icon" -m "$(exit_message)" -d 0; } &
     osd_pid=$!
   fi
 
@@ -134,6 +137,11 @@ elif [[ ${2:-} == "--execute" ]]; then
     exit "$status"
   fi
 elif [[ -z ${2:-} ]]; then
+  # Monk mode is armed for the next login before anything closes, so a
+  # failure to arm is seen where it was asked for.
+  if [[ $action == "monk-mode" ]]; then
+    omarchy-monk-mode arm || exit 1
+  fi
   # Survive closing the terminal that requested the session exit.
   systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s \
     --setenv=PATH --setenv=HYPRLAND_INSTANCE_SIGNATURE --setenv=OMARCHY_PATH \

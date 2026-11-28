@@ -2,6 +2,10 @@ hl.on("hyprland.start", function()
   -- Slow app launch fix -- set systemd and D-Bus activation vars before
   -- starting session services.
   hl.exec_cmd("dbus-update-activation-environment --systemd --all")
+  if o.monk_mode() then
+    hl.exec_cmd(o.launch("omarchy-monk-mode background"))
+    return
+  end
 
   hl.exec_cmd("omarchy-launch-shell")
   hl.exec_cmd("omarchy-provision-first-run")

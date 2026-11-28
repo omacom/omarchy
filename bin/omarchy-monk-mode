@@ -1,0 +1,128 @@
+#!/bin/bash
+
+# omarchy:summary=Arm or leave monk mode: Hyprland alone, leaving the memory to what the machine runs
+# omarchy:subcommand=arm [--stay] — Make the next login monk mode; --stay keeps it until off
+# omarchy:subcommand=off — Stop a --stay monk mode from coming back
+# omarchy:subcommand=status — Say whether this session is monk mode, and whether the next one will be
+# omarchy:examples=omarchy system monk-mode | omarchy monk mode arm --stay | omarchy monk mode off
+
+# Monk mode is Hyprland alone, for a machine that does one job and wants its
+# memory for it: a local model (and the agents using it), a build or render
+# box driven over SSH, a kiosk. Hyprland keeps hyprctl, keybindings, real
+# windows and screenshots; the shell, autostarts, Xwayland and animations stay
+# off, and a tiny background shows the logo and MONK. `omarchy system monk-mode`
+# arms it and reboots; it lasts for that boot, and the next reboot is the
+# usual desktop again, unless it was armed with --stay.
+#
+# At login, default/uwsm/default runs `take`, which turns the armed marker
+# into this boot's runtime marker and exports OMARCHY_MONK_MODE=1; the
+# Hyprland config reads only that (default/hypr/monk-mode.lua), so checking
+# a config with Hyprland --verify-config never uses the marker up.
+
+state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
+armed=$state/monk-mode
+runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/omarchy-monk-mode
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/monk-mode
+source_dir=$OMARCHY_PATH/default/monk-mode
+
+usage() {
+  echo "Usage: omarchy-monk-mode <arm [--stay]|off|status>" >&2
+  exit 2
+}
+
+# The background program is built from its source on first use, and again when
+# the source changes, so nothing needs packaging: gcc and wayland-scanner come
+# with Omarchy's base packages.
+build_background() {
+  local stamp
+  stamp=$(cat "$source_dir/background.c" "$source_dir/protocols/"*.xml | sha256sum | cut -c1-16)
+  if [[ -x $cache/background && $(cat "$cache/background.stamp" 2>/dev/null) == "$stamp" ]]; then
+    return 0
+  fi
+
+  local work protocol name
+  work=$(mktemp -d)
+  for protocol in "$source_dir/protocols/wlr-layer-shell-unstable-v1.xml" \
+    /usr/share/wayland-protocols/stable/viewporter/viewporter.xml \
+    /usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml; do
+    name=$(basename "$protocol" .xml)
+    wayland-scanner client-header "$protocol" "$work/$name-client-protocol.h" &&
+      wayland-scanner private-code "$protocol" "$work/$name-protocol.c" || { rm -rf "$work"; return 1; }
+  done
+  mkdir -p "$cache"
+  # shellcheck disable=SC2046 # pkg-config's flags are separate words
+  if cc -Os -s -I"$work" -o "$cache/background" "$source_dir/background.c" "$work"/*-protocol.c $(pkg-config --cflags --libs wayland-client); then
+    echo "$stamp" >"$cache/background.stamp"
+  fi
+  rm -rf "$work"
+  [[ -x $cache/background ]]
+}
+
+# The logo and MONK in the theme's foreground on its background, drawn
+# at twice the size it shows at, as raw pixels the background program shows as is.
+render_image() {
+  local background foreground font
+  background=$(omarchy-theme-color background '#000000')
+  foreground=$(omarchy-theme-color foreground '#ffffff')
+  font=$(fc-match -f '%{file}' "$(omarchy-font-current)")
+  mkdir -p "$cache"
+  magick -background "$background" -fill "$foreground" \
+    \( -font "$OMARCHY_PATH/default/fonts/omarchy/omarchy.ttf" -pointsize 300 label:$'' \) \
+    \( -size 1x36 xc:"$background" \) \
+    \( +size -font "$font" -pointsize 30 -kerning 8 label:"MONK" \) \
+    -gravity center -append -bordercolor "$background" -border 60 "$cache/image.png" || return 1
+  magick "$cache/image.png" -depth 8 "BGRA:$cache/image.bgra" || return 1
+  printf '%s %s %s\n' "${background#\#}" "$(magick identify -format '%w %h' "$cache/image.png")" >"$cache/image.args"
+}
+
+case ${1:-} in
+arm)
+  stay=""
+  case ${2:-} in
+  --stay) stay=stay ;;
+  "") ;;
+  *) usage ;;
+  esac
+  # The background is made now, while the desktop's tools are at hand; without
+  # it, monk mode still works, on a plain background.
+  build_background || echo "Couldn't build the monk mode background; it will be plain" >&2
+  render_image || echo "Couldn't draw the monk mode background image" >&2
+  mkdir -p "$state"
+  echo "${stay:-once}" >"$armed"
+  ;;
+off)
+  rm -f "$armed"
+  ;;
+status)
+  if [[ -f $runtime ]]; then
+    echo "This session is monk mode"
+  else
+    echo "This session is the desktop"
+  fi
+  case $(cat "$armed" 2>/dev/null) in
+  stay) echo "Every login is monk mode until: omarchy monk mode off" ;;
+  once) echo "The next login is monk mode" ;;
+  esac
+  ;;
+take)
+  # From default/uwsm/default at login: succeeds when this session is monk mode.
+  if [[ -f $armed && ! -f $runtime ]]; then
+    cp "$armed" "$runtime"
+    [[ $(cat "$armed") == "stay" ]] || rm -f "$armed"
+    # Apps that start themselves at login (1Password, Dropbox) and the input
+    # method stay off for this boot; the runtime masks go with the reboot.
+    systemctl --user mask --runtime --quiet xdg-desktop-autostart.target omarchy-fcitx5.service 2>/dev/null
+  fi
+  [[ -f $runtime ]]
+  ;;
+background)
+  # From default/hypr/autostart.lua in monk mode.
+  if [[ -x $cache/background && -f $cache/image.args ]]; then
+    read -r color width height <"$cache/image.args"
+    exec "$cache/background" "$color" "$cache/image.bgra" "$width" "$height"
+  fi
+  ;;
+*)
+  usage
+  ;;
+esac
