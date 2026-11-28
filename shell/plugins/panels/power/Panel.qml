@@ -887,6 +887,7 @@ Panel {
 
               ToggleSwitch {
                 id: limitSwitch
+                accessibleName: root.chargeLimitLabel
                 checked: root.chargeLimitEnabled
                 busy: limitProc.running
                 trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
@@ -942,6 +943,7 @@ Panel {
 
                 ToggleSwitch {
                   id: topUpSwitch
+                  accessibleName: Commons.I18n.t("power.topUpOnce")
                   checked: root.toppingUpOnce
                   busy: limitProc.running
                   interactive: false
