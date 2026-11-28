@@ -1,82 +1,70 @@
 #!/bin/bash
 
-# omarchy:summary=Watch Hyprland monitor events and recover monitor toggles when a monitor is removed
+# omarchy:summary=Watch Hyprland monitor events and reconcile clamshell display state
+# omarchy:hidden=true
+
+is_pgid_leader() {
+  local stat="" pgrp=""
+  read -r stat 2>/dev/null </proc/$$/stat || return 1
+  stat=${stat##*) }
+  read -r _ _ pgrp _ <<<"$stat"
+  [[ $pgrp == "$$" ]]
+}
+
+# Lead our own process group in-place (preserving PID and cgroup) so shutdown
+# stops every worker and stuck helper atomically with `kill -- -$$`, even when
+# launched in a shared process group (uwsm-app).
+if ! is_pgid_leader && [[ -z ${OMARCHY_MONITOR_WATCH_PGID:-} ]] && command -v setsid >/dev/null 2>&1; then
+  exec env OMARCHY_MONITOR_WATCH_PGID=1 setsid "$0" "$@"
+fi
+unset OMARCHY_MONITOR_WATCH_PGID
 
 SOCKET="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock"
 LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-monitor-clamshell.lock"
 MODELESS_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-monitor-modeless.lock"
-WATCH_PID="$$"
+BACKSTOP_SECONDS="${OMARCHY_CLAMSHELL_BACKSTOP_SECONDS:-60}"
+[[ $BACKSTOP_SECONDS =~ ^[1-9][0-9]*$ ]] || BACKSTOP_SECONDS=60
+socket_fd=""
 
-# Reject both reaped PIDs and unreaped zombies (state Z/X), which `kill -0`
-# still reports as present.
-watcher_alive() {
-  local stat=""
-  read -r stat 2>/dev/null </proc/"$WATCH_PID"/stat || return 1
-  stat=${stat##*) }
-  [[ $stat != Z* && $stat != X* ]]
+close_fds() {
+  if [[ -n ${logind_fd:-} ]]; then
+    { exec {logind_fd}<&-; } 2>/dev/null || true
+    logind_fd=""
+  fi
+  if [[ -n ${socket_fd:-} ]]; then
+    { exec {socket_fd}<&-; } 2>/dev/null || true
+    socket_fd=""
+  fi
 }
 
-# Exits 0 if the lock was acquired and both helpers succeeded, 1 if the lock
-# was busy, and 2 if either helper failed.
+# Retry wait when interrupted by a trapped signal (rc > 128), e.g. the
+# self-delivered SIGTERM from `kill -- -$pgid` during group cleanup.
+reap_children() {
+  local wrc
+  while true; do
+    wrc=0
+    wait 2>/dev/null || wrc=$?
+    (( wrc > 128 )) || break
+  done
+}
+
 sync_clamshell() {
   (
-    flock -n 9 || exit 1
-    local rc=0
-    watcher_alive || exit 0
-    omarchy-hyprland-monitor-clamshell || rc=2
-    watcher_alive || exit 0
-    omarchy-system-lid-inhibit || rc=2
-    exit "$rc"
+    flock -n 9 || exit 0
+    omarchy-hyprland-monitor-clamshell 9>&-
+    omarchy-system-lid-inhibit 9>&-
   ) 9>"$LOCK"
 }
 
-# Run clamshell reconciliation asynchronously so a slow D-Bus/IPC call never
-# stalls monitor event dispatch, TERM handling, or stop_logind_watch on undock.
-trigger_clamshell_sync() {
-  (
-    { [[ -n ${logind_fd:-} ]] && exec {logind_fd}<&-; } 2>/dev/null || true
-    sync_clamshell
-  ) &
-}
-
 retry_clamshell_sync() {
-  local monitor_change="${1:-0}"
-
+  local immediate="${1:-0}"
   (
-    { [[ -n ${logind_fd:-} ]] && exec {logind_fd}<&-; } 2>/dev/null || true
-    trap 'trap "" TERM INT; exit 0' TERM INT
-    trap 'trap "" TERM INT; pkill -P "$BASHPID" 2>/dev/null || true' EXIT
-    local ran=0 delay rc
-
-    if (( monitor_change )); then
-      rc=0
-      sync_clamshell || rc=$?
-      (( rc != 1 )) && ran=1
-    fi
-
+    close_fds
+    (( immediate )) && sync_clamshell
     for delay in 1 3 7; do
-      sleep "$delay" &
-      wait "$!" || exit 0
-      watcher_alive || exit 0
-      rc=0
-      sync_clamshell || rc=$?
-      (( rc != 1 )) && ran=1
+      sleep "$delay"
+      sync_clamshell
     done
-
-    # If every retry saw the lock busy (e.g. a stalled in-flight watcher sync
-    # on undock), coalesce onto one interruptible waiter so recovery is never
-    # dropped and the waiter still exits promptly if the main watcher stops.
-    if (( monitor_change && ! ran )); then
-      exec 8>"$LOCK.wait" 9>"$LOCK"
-      flock -n 8 || exit 0
-      flock 9 &
-      wait "$!" || exit 0
-      exec 8>&-
-      watcher_alive || exit 0
-      omarchy-hyprland-monitor-clamshell
-      watcher_alive || exit 0
-      omarchy-system-lid-inhibit
-    fi
   ) &
 }
 
@@ -91,14 +79,13 @@ sync_clamshell_after_monitor_change() {
 # in the moment one is exiting, which would otherwise be the last one to come.
 recover_modeless() {
   (
-    trap 'trap "" TERM INT; exit 0' TERM INT
-    trap 'trap "" TERM INT; pkill -P "$BASHPID" 2>/dev/null || true' EXIT
+    close_fds
     flock -w 1 9 || exit 0
 
     local delay=3 state reloaded unanswered=0
 
     while true; do
-      omarchy-hyprland-monitor-modeless
+      omarchy-hyprland-monitor-modeless 9>&-
       state=$?
 
       # A monitor reporting a mode is recovered. One the compositor cannot speak
@@ -111,42 +98,36 @@ recover_modeless() {
 
       reloaded=0
       # Reloading into half-replaced package config is what the guard prevents.
-      if (( state == 0 )) && ! omarchy-hyprland-reload-guard paused; then
-        omarchy-restart-hyprctl
+      if (( state == 0 )) && ! omarchy-hyprland-reload-guard paused 9>&-; then
+        omarchy-restart-hyprctl 9>&-
         reloaded=1
       fi
 
-      sleep "$delay" 9>&- &
-      wait "$!" || break
+      sleep "$delay" 9>&-
       (( reloaded )) && (( delay = delay * 2 > 60 ? 60 : delay * 2 ))
     done
   ) 9>"$MODELESS_LOCK" &
 }
 
-# Zero-fork monotonic integer seconds from /proc/uptime so wall-clock steps
-# (NTP, dual-boot RTC) cannot stall or stretch the 60s backstop deadline.
 read_monotonic_seconds() {
   local up=""
   read -r up _ </proc/uptime
   now=${up%%.*}
 }
 
-# Watch systemd-logind for lid transitions (ACPI, Apple SMC, ChromeOS EC),
-# suspend resume, and logind restarts. Lid/resume/owner events schedule only
-# delayed retries so they do not race Hyprland's immediate lid-switch bind.
-# A monotonic 60s builtin read timeout provides a low-cost backstop for in-place
-# `systemctl reload systemd-logind` (HandleLidSwitchDocked) and ACPI firmware
-# that updates _LID without firing SW_LID, and reconnects with capped backoff
-# if gdbus exits.
+# Watch systemd-logind for lid transitions, suspend resume, and logind restarts
+# instead of polling every 2s. Runs in its own process group (via `set -m`) so
+# undock and shutdown stop gdbus and any in-flight retry workers atomically.
 watch_logind_events() {
+  set +m
+  close_fds
   local line owner="" new_owner gdbus_pid="" logind_fd="" backoff=1 reconnecting=0
-  local now next_sync remaining rc state
+  local now next_sync remaining rc
 
-  trap 'trap "" TERM INT; exit 0' TERM INT
-  trap 'trap "" TERM INT; [[ -n $gdbus_pid ]] && kill "$gdbus_pid" 2>/dev/null || true; pkill -P "$BASHPID" 2>/dev/null || true; [[ -n $gdbus_pid ]] && wait "$gdbus_pid" 2>/dev/null || true' EXIT
+  trap 'trap : TERM INT; kill -- -"$BASHPID" 2>/dev/null || true; reap_children; exit 0' TERM INT
 
   read_monotonic_seconds
-  next_sync=$(( now + 60 ))
+  next_sync=$(( now + BACKSTOP_SECONDS ))
 
   while true; do
     owner=""
@@ -154,62 +135,18 @@ watch_logind_events() {
     gdbus_pid=$!
 
     if (( reconnecting )); then
-      trigger_clamshell_sync
+      ( close_fds; sync_clamshell ) &
       read_monotonic_seconds
-      next_sync=$(( now + 60 ))
+      next_sync=$(( now + BACKSTOP_SECONDS ))
     fi
 
     while true; do
       read_monotonic_seconds
       remaining=$(( next_sync - now ))
       if (( remaining <= 0 )); then
-        # Probe external-active interruptibly so TERM/stop_logind_watch never
-        # waits on a slow Hyprland query.
-        state=0
-        (
-          { [[ -n ${logind_fd:-} ]] && exec {logind_fd}<&-; } 2>/dev/null || true
-          trap 'trap "" TERM INT; exit 0' TERM INT
-          trap 'trap "" TERM INT; pkill -P "$BASHPID" 2>/dev/null || true' EXIT
-          omarchy-hyprland-monitor-external-active &
-          wait "$!"
-        ) &
-        wait "$!" || state=$?
-        # /proc/uptime includes suspended time; if the deadline is overdue by
-        # more than a few seconds (wake from suspend), defer to delayed retries
-        # rather than racing Hyprland's immediate lid-open bind.
-        if (( remaining < -5 )); then
-          retry_clamshell_sync
-        elif (( state == 1 )); then
-          # Reconcile before self-exiting, and only exit once sync_clamshell
-          # succeeds (rc == 0) and systemd explicitly reports the lid inhibitor
-          # unit inactive/failed (failing closed if the user bus is unreachable,
-          # and running interruptibly so stop_logind_watch never stalls).
-          (
-            { [[ -n ${logind_fd:-} ]] && exec {logind_fd}<&-; } 2>/dev/null || true
-            trap 'trap "" TERM INT; exit 0' TERM INT
-            trap 'trap "" TERM INT; pkill -P "$BASHPID" 2>/dev/null || true' EXIT
-            sync_clamshell || exit 1
-            exec {sc_fd}< <(
-              trap 'trap "" TERM INT; exit 0' TERM INT
-              trap 'trap "" TERM INT; pkill -P "$BASHPID" 2>/dev/null || true' EXIT
-              systemctl --user is-active omarchy-lid-inhibit.service 2>/dev/null &
-              wait "$!"
-            )
-            sc_pid=$!
-            unit_state=""
-            IFS= read -r -u "$sc_fd" unit_state || true
-            wait "$sc_pid" 2>/dev/null || true
-            exec {sc_fd}<&-
-            [[ $unit_state == "inactive" || $unit_state == "failed" ]]
-          ) &
-          if wait "$!"; then
-            exit 0
-          fi
-        else
-          trigger_clamshell_sync
-        fi
-        next_sync=$(( now + 60 ))
-        remaining=60
+        ( close_fds; sync_clamshell ) &
+        next_sync=$(( now + BACKSTOP_SECONDS ))
+        remaining=$BACKSTOP_SECONDS
       fi
 
       rc=0
@@ -221,7 +158,7 @@ watch_logind_events() {
           *"org.freedesktop.login1.Manager.PrepareForSleep (false,"*)
             backoff=1
             read_monotonic_seconds
-            next_sync=$(( now + 60 ))
+            next_sync=$(( now + BACKSTOP_SECONDS ))
             retry_clamshell_sync
             ;;
           "The name org.freedesktop.login1 is owned by "*)
@@ -230,7 +167,7 @@ watch_logind_events() {
             if (( reconnecting )) || [[ -n $owner && $new_owner != "$owner" ]]; then
               reconnecting=0
               read_monotonic_seconds
-              next_sync=$(( now + 60 ))
+              next_sync=$(( now + BACKSTOP_SECONDS ))
               retry_clamshell_sync
             fi
             owner=$new_owner
@@ -243,13 +180,11 @@ watch_logind_events() {
 
     kill "$gdbus_pid" 2>/dev/null || true
     wait "$gdbus_pid" 2>/dev/null || true
-    gdbus_pid=""
     { exec {logind_fd}<&-; } 2>/dev/null || true
     logind_fd=""
     reconnecting=1
 
-    sleep "$backoff" &
-    wait "$!" || true
+    sleep "$backoff"
     (( backoff = backoff * 2 > 60 ? 60 : backoff * 2 ))
   done
 }
@@ -258,31 +193,38 @@ watch_logind_events() {
 # with an external monitor active), so only watch logind while an external
 # display is active, stop it when Hyprland confirms none is active (exit 1),
 # and never run it on a machine without a lid. When Hyprland cannot answer
-# (exit 2, e.g. mid-reload), keep an existing watcher running and fall back to
-# physical DRM connectors if none is running yet, and recheck on configreloaded
-# (while watch_logind_events also self-exits on its 60s backstop if inactive).
+# (exit 2, e.g. mid-reload), keep an existing watcher running, fall back to
+# physical DRM connectors if none is running yet, and recheck on configreloaded.
 logind_watch_pid=""
 logind_watch_recheck=0
+logind_recheck_at=0
+
 logind_watch_running() {
   [[ -n $logind_watch_pid ]] || return 1
   local stat="" st="" ppid=""
   read -r stat 2>/dev/null </proc/"$logind_watch_pid"/stat || return 1
   stat=${stat##*) }
   read -r st ppid _ <<<"$stat"
-  [[ $st != Z && $st != X && $ppid == "$BASHPID" ]]
+  [[ $st != Z && $st != X && $ppid == "$$" ]]
 }
 
 start_logind_watch() {
   if ! logind_watch_running; then
     [[ -n $logind_watch_pid ]] && wait "$logind_watch_pid" 2>/dev/null || true
-    watch_logind_events &
+    local term_pending=0
+    trap 'term_pending=1' TERM INT
+    set -m
+    watch_logind_events </dev/null &
     logind_watch_pid=$!
+    set +m
+    trap 'cleanup_main; exit 0' TERM INT
+    (( term_pending )) && { cleanup_main; exit 0; }
   fi
 }
 
 stop_logind_watch() {
   if [[ -n $logind_watch_pid ]]; then
-    logind_watch_running && kill "$logind_watch_pid" 2>/dev/null || true
+    logind_watch_running && kill -- -"$logind_watch_pid" 2>/dev/null || true
     wait "$logind_watch_pid" 2>/dev/null || true
     logind_watch_pid=""
   fi
@@ -302,36 +244,81 @@ sync_logind_watch() {
     0)
       local rechecked=$logind_watch_recheck
       logind_watch_recheck=0
-      stop_logind_watch
       start_logind_watch
       if (( rechecked )); then retry_clamshell_sync; fi
       ;;
     1)
+      local rechecked=$logind_watch_recheck
       logind_watch_recheck=0
       stop_logind_watch
+      if (( rechecked )); then sync_clamshell_after_monitor_change; fi
       ;;
     *)
+      if (( ! logind_watch_recheck )); then
+        local now
+        read_monotonic_seconds
+        logind_recheck_at=$(( now + BACKSTOP_SECONDS ))
+      fi
       logind_watch_recheck=1
       omarchy-hw-external-monitors && start_logind_watch
       ;;
   esac
 }
 
-trap 'trap "" TERM INT; exit 0' TERM INT
-trap 'trap "" TERM INT; stop_logind_watch; pkill -P "$$" 2>/dev/null || true' EXIT
+main_exiting=0
+cleanup_main() {
+  trap : TERM INT
+  (( main_exiting )) && return 0
+  main_exiting=1
+  stop_logind_watch
+  if is_pgid_leader; then
+    kill -- -"$$" 2>/dev/null || true
+  else
+    pkill -P "$$" 2>/dev/null || true
+  fi
+  reap_children
+}
+
+trap 'cleanup_main; exit 0' TERM INT
+trap 'cleanup_main' EXIT
+
+exec {socket_fd}< <(exec socat -U - "UNIX-CONNECT:$SOCKET")
 
 sync_clamshell_after_monitor_change
-recover_modeless
 sync_logind_watch
+recover_modeless
 
-# Process substitution (not a pipe) keeps this loop in the main shell, so
-# sync_logind_watch can start and stop the logind monitor as displays change.
-while read -r event; do
+while true; do
+  rc=0
+  if (( logind_watch_recheck )); then
+    read_monotonic_seconds
+    remaining=$(( logind_recheck_at - now ))
+    if (( remaining <= 0 )); then
+      logind_recheck_at=$(( now + BACKSTOP_SECONDS ))
+      sync_logind_watch
+      continue
+    fi
+    read -t "$remaining" -r -u "$socket_fd" event || rc=$?
+  else
+    read -r -u "$socket_fd" event || rc=$?
+  fi
+
+  if (( rc > 128 )); then
+    if (( logind_watch_recheck )); then
+      read_monotonic_seconds
+      logind_recheck_at=$(( now + BACKSTOP_SECONDS ))
+      sync_logind_watch
+    fi
+    continue
+  elif (( rc != 0 )); then
+    break
+  fi
+
   case "$event" in
     monitoradded\>\>*|monitoraddedv2\>\>*|monitorremoved\>\>*|monitorremovedv2\>\>*)
       sync_clamshell_after_monitor_change
-      recover_modeless
       sync_logind_watch
+      recover_modeless
       ;;
     # A reload while the monitor is unpowered leaves it at 0x0 with no hotplug
     # to notice, same as at boot. Our own recovery reload lands here too, and is
@@ -341,4 +328,4 @@ while read -r event; do
       (( logind_watch_recheck )) && sync_logind_watch
       ;;
   esac
-done < <(exec socat -U - "UNIX-CONNECT:$SOCKET")
+done

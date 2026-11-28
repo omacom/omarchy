@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Returns true when Hyprland has an active external monitor
+# omarchy:summary=Check whether an external monitor is active in Hyprland
 # omarchy:hidden=true
 
 # Hyprland stands in a FALLBACK output when no real monitor is enabled. It is
@@ -8,21 +8,7 @@
 # after the last external monitor is unplugged.
 #
 # Exits 0 active, 1 not, 2 when the compositor cannot say.
-hypr_pid=""
-trap 'trap "" TERM INT; [[ -n $hypr_pid ]] && kill "$hypr_pid" 2>/dev/null || true; exit 2' TERM INT
-
-exec {hypr_fd}< <(
-  trap 'trap "" TERM INT; exit 0' TERM INT
-  trap 'trap "" TERM INT; pkill -P "$BASHPID" 2>/dev/null || true' EXIT
-  hyprctl monitors all -j 2>/dev/null &
-  wait "$!"
-)
-hypr_pid=$!
-
-monitors=""
-IFS= read -r -d '' -u "$hypr_fd" monitors || true
-wait "$hypr_pid" || exit 2
-exec {hypr_fd}<&-
+monitors=$(hyprctl monitors all -j 2>/dev/null) || exit 2
 
 state=$(jq 'if type != "array" then error("expected array") elif any(.[]; (.name | test("^(eDP|LVDS|DSI)-") | not) and .name != "FALLBACK" and .disabled == false) then 0 else 1 end' \
   <<<"$monitors" 2>/dev/null) || exit 2

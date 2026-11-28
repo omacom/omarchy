@@ -19,15 +19,16 @@ hold_fd=""
 # them syncing against a deleted test tree.
 stop_watcher() {
   if [[ -n $watch_pid ]]; then
-    # The watcher leads its own process group, and everything it forks stays
-    # in it however deep or late, so one kill reaches all of it at once. A
-    # snapshot of its children would miss one forked after it was taken.
-    kill -KILL -- "-$watch_pid" 2>/dev/null || true
+    # The watcher leads its own session (setsid), and its logind listener runs
+    # in a dedicated process group inside that session, so signaling by session
+    # reaches every worker and grandchild regardless of process group.
+    pkill -KILL -s "$watch_pid" 2>/dev/null || true
+    kill -KILL "$watch_pid" 2>/dev/null || true
     wait "$watch_pid" 2>/dev/null || true
     # A killed process can still finish the write it was in, into a log the
-    # next scenario reuses; let the whole group go before moving on.
+    # next scenario reuses; let the whole session go before moving on.
     for _ in {1..100}; do
-      pgrep -g "$watch_pid" -r R,S,D,T,t >/dev/null || break
+      pgrep -s "$watch_pid" -r R,S,D,T,t >/dev/null || break
       sleep 0.02
     done
     watch_pid=""
@@ -360,6 +361,11 @@ SH
 cat >"$fake_bin/omarchy-hyprland-monitor-clamshell" <<'SH'
 #!/bin/bash
 
+if [[ -e ${OMARCHY_TEST_CLAMSHELL_HOLD:-} ]]; then
+  /usr/bin/sleep infinity &
+  printf '%s\n' "$!" >"$OMARCHY_TEST_CLAMSHELL_HOLD"
+  wait "$!"
+fi
 exit 0
 SH
 
@@ -392,7 +398,7 @@ sync_log="$test_tmp/syncs"
 : >"$sync_log"
 
 start_watcher() {
-  rm -f "$events" "$logind_events" "$gdbus_pid_file" "$test_tmp/sleep-hold"
+  rm -f "$events" "$logind_events" "$gdbus_pid_file" "$test_tmp/sleep-hold" "$test_tmp/clamshell-hold"
   mkfifo "$events" "$logind_events"
 
   PATH="$fake_bin:$PATH" \
@@ -403,6 +409,7 @@ start_watcher() {
   OMARCHY_TEST_GDBUS_PID="$gdbus_pid_file" \
   OMARCHY_TEST_EXTERNAL_ACTIVE="$external_active" \
   OMARCHY_TEST_SLEEP_HOLD="$test_tmp/sleep-hold" \
+  OMARCHY_TEST_CLAMSHELL_HOLD="$test_tmp/clamshell-hold" \
   OMARCHY_TEST_SYNC_LOG="$sync_log" \
   OMARCHY_TEST_LID_INHIBIT="$lid_inhibit" \
     setsid "$ROOT/bin/omarchy-hyprland-monitor-watch" &
@@ -435,6 +442,12 @@ syncs_since() {
 
 lock_free() {
   flock -n "$test_tmp/omarchy-monitor-clamshell.lock" true
+}
+
+watcher_procs_at_most() {
+  local count
+  count=$(pgrep -s "$watch_pid" -f 'omarchy-hyprland-monitor-watch' | wc -l)
+  (( count <= $1 ))
 }
 
 reset_unit
@@ -499,6 +512,19 @@ synced=$(grep -c '^sync$' "$sync_log" || true)
 (( $(grep -c '^sync$' "$sync_log" || true) == synced )) ||
   fail "the docked watcher runs no syncs while idle or on unrelated logind signals" "before=$synced after=$(grep -c '^sync$' "$sync_log" || true)"
 pass "the docked watcher stays silent while idle and ignores unrelated logind signals"
+
+# Docked monitor events (such as eDP-1 re-enabling on lid open) must keep the
+# running gdbus listener alive rather than restarting it or killing its workers.
+await lock_free || fail "lock is free before docked monitor event test"
+synced=$(grep -c '^sync$' "$sync_log" || true)
+printf 'monitoradded>>eDP-1\nmonitoraddedv2>>2,eDP-1,Panel\n' >&"$events_fd"
+await syncs_since "$synced" 1 || fail "docked monitor events run clamshell sync" "$(<"$sync_log")"
+await watcher_procs_at_most 2 || fail "docked monitor retries finish cleanly"
+await lock_free || fail "docked monitor sync releases the clamshell lock"
+if [[ $(<"$gdbus_pid_file") != "$gdbus_pid" ]] || ! kill -0 "$gdbus_pid" 2>/dev/null; then
+  fail "docked monitor events keep the logind monitor alive without restarting gdbus" "old=$gdbus_pid cur=$(<"$gdbus_pid_file")"
+fi
+pass "docked monitor events keep the logind monitor alive without restarting gdbus"
 
 # A lid state change schedules delayed retries (leaving t=0 to the Hyprland lid bind).
 await lock_free || fail "lock is free before LidClosed"
@@ -576,6 +602,7 @@ await gdbus_gone || fail "configreloaded rechecks and stops a fallback watcher o
 pass "configreloaded rechecks and stops a fallback watcher once Hyprland confirms inactive"
 
 # Re-attach the USB-C display so the inhibitor is held before testing contended undock.
+await watcher_procs_at_most 1 || fail "prior retries finish before re-attaching display for contended undock"
 await lock_free || fail "lock is free before re-attaching display for contended undock"
 synced=$(grep -c '^sync$' "$sync_log" || true)
 rm -f "$gdbus_pid_file"
@@ -590,27 +617,20 @@ await syncs_since "$synced" 4 || fail "re-attach retries finish before testing c
 await lock_free || fail "lock is free before contended undock"
 held || fail "the inhibitor is still held right before contended undock"
 
-# Undocking while the clamshell lock is held still stops gdbus promptly, queues
-# the coalesced waiter past the 1/3/7s retry window, and releases the inhibitor
-# once the lock is freed.
-rm -f "$test_tmp/omarchy-monitor-clamshell.lock.wait"
+# Undocking while the clamshell lock is busy must still stop gdbus promptly
+# rather than blocking the event loop on the lock, and retries release the
+# inhibitor once the lock clears.
 exec {hold_fd}>"$test_tmp/omarchy-monitor-clamshell.lock"
 flock "$hold_fd"
-synced=$(grep -c '^sync$' "$sync_log" || true)
 write_connectors card2-eDP-1 connected card2-USB-2 disconnected
 write_monitors '[{"name":"eDP-1","disabled":false}]'
 rm -f "$external_active"
 printf 'monitorremovedv2>>2,USB-2,Display\n' >&"$events_fd"
 await gdbus_gone || fail "undocking stops the logind monitor promptly even while the clamshell lock is busy" "pid=$gdbus_pid"
-pass "undocking stops the logind monitor cleanly without stalling on the clamshell lock"
-
-await test -e "$test_tmp/omarchy-monitor-clamshell.lock.wait" ||
-  fail "contended undock reaches the coalesced lock waiter"
 exec {hold_fd}>&-
 hold_fd=""
-await syncs_since "$synced" 1 || fail "undock recovery still runs once a contended clamshell lock is released" "$(<"$sync_log")"
-await released || fail "contended undock releases the lid inhibitor once the lock is freed"
-pass "undock recovery still runs once a contended clamshell lock is released"
+await released || fail "undock retries release the lid inhibitor once the clamshell lock clears"
+pass "undocking stops the logind monitor promptly without stalling on the clamshell lock"
 
 # Re-dock with retry sleep held open so SIGTERM deterministically proves the
 # EXIT trap cleans up gdbus, socat, and active retry workers without leaving
@@ -624,15 +644,137 @@ rm -f "$gdbus_pid_file"
 printf 'monitoraddedv2>>2,USB-2,Display\n' >&"$events_fd"
 await test -s "$gdbus_pid_file" || fail "re-docking restarts the logind monitor before SIGTERM test"
 gdbus_pid=$(<"$gdbus_pid_file")
-sleeper_held() { pgrep -g "$watch_pid" -f '^/usr/bin/sleep infinity' >/dev/null 2>&1; }
+sleeper_held() { pgrep -s "$watch_pid" -f '^/usr/bin/sleep infinity' >/dev/null 2>&1; }
 await sleeper_held || fail "a retry worker is sleeping before SIGTERM"
 term_pgid=$watch_pid
 kill -TERM "$term_pgid" 2>/dev/null || true
 wait "$term_pgid" 2>/dev/null || true
-group_empty() { ! pgrep -g "$term_pgid" -r R,S,D,T,t >/dev/null 2>&1; }
+watch_pid=""
+group_empty() { ! pgrep -s "$term_pgid" -r R,S,D,T,t >/dev/null 2>&1; }
 await gdbus_gone || fail "SIGTERM to the watcher cleans up gdbus via the EXIT trap" "pid=$gdbus_pid"
-await group_empty || fail "SIGTERM leaves no live or stopped workers in the watcher process group" "$(ps -o pid=,ppid=,stat=,cmd= -g "$term_pgid" 2>/dev/null || true)"
+await group_empty || fail "SIGTERM leaves no live or stopped workers in the watcher process group" "$(ps -o pid=,ppid=,pgid=,stat=,cmd= -s "$term_pgid" 2>/dev/null || true)"
 rm -f "$test_tmp/sleep-hold"
 pass "SIGTERM to the watcher cleans up gdbus and workers via the EXIT trap"
+
+# If a clamshell helper is stuck holding $LOCK when SIGTERM arrives, the watcher
+# must stop and reap the helper tree and release $LOCK promptly.
+stop_watcher
+: >"$sync_log"
+write_connectors card2-eDP-1 connected card2-USB-2 connected
+write_monitors "$clamshell"
+printf '0\n' >"$external_active"
+start_watcher
+await syncs_since 0 4 || fail "watcher finishes startup before stuck-helper SIGTERM test" "$(<"$sync_log")"
+await lock_free || fail "lock is free before stuck-helper SIGTERM test"
+: >"$test_tmp/clamshell-hold"
+printf 'monitoraddedv2>>2,USB-2,Display\n' >&"$events_fd"
+await test -s "$test_tmp/clamshell-hold" || fail "clamshell helper enters its stuck state holding the lock"
+! lock_free || fail "clamshell lock is held while the helper is stuck"
+stuck_pgid=$watch_pid
+kill -TERM "$stuck_pgid" 2>/dev/null || true
+stuck_leader_gone() { ! pgrep -s "$stuck_pgid" -r R,S,D,T,t >/dev/null 2>&1; }
+await stuck_leader_gone || fail "SIGTERM stops and reaps a stuck clamshell helper tree" "$(ps -o pid=,ppid=,pgid=,stat=,cmd= -s "$stuck_pgid" 2>/dev/null || true)"
+wait "$stuck_pgid" 2>/dev/null || true
+watch_pid=""
+await lock_free || fail "SIGTERM releases the clamshell lock held by a stuck helper"
+rm -f "$test_tmp/clamshell-hold"
+pass "SIGTERM stops a stuck clamshell helper tree and releases the lock"
+
+# Verify the monotonic backstop timeout fires a reconciliation while docked and idle.
+stop_watcher
+: >"$sync_log"
+write_connectors card2-eDP-1 connected card2-USB-2 connected
+write_monitors "$clamshell"
+printf '0\n' >"$external_active"
+OMARCHY_CLAMSHELL_BACKSTOP_SECONDS=1 start_watcher
+await syncs_since 0 4 || fail "backstop test finishes startup retries" "$(<"$sync_log")"
+await watcher_procs_at_most 2 || fail "startup retries finish before backstop fires"
+await lock_free || fail "lock is free before backstop fires"
+synced=$(grep -c '^sync$' "$sync_log" || true)
+await syncs_since "$synced" 1 || fail "monotonic backstop triggers a reconciliation when idle" "$(<"$sync_log")"
+pass "monotonic backstop triggers a reconciliation when idle"
+
+# If an undock event hit an IPC miss (exit 2) and no configreloaded followed,
+# the backstop stops gdbus once Hyprland confirms inactive, and re-docking
+# restarts it cleanly.
+gdbus_pid=$(<"$gdbus_pid_file")
+synced=$(grep -c '^sync$' "$sync_log" || true)
+printf '2\n' >"$external_active"
+printf 'monitorremovedv2>>2,USB-2,Display\n' >&"$events_fd"
+await syncs_since "$synced" 1 || fail "missed undock completes its initial sync" "$(<"$sync_log")"
+kill -0 "$gdbus_pid" 2>/dev/null || fail "gdbus stays alive after an exit-2 IPC miss" "pid=$gdbus_pid"
+rm -f "$external_active"
+await gdbus_gone || fail "backstop stops the logind monitor once Hyprland confirms inactive after an IPC miss" "pid=$gdbus_pid"
+rm -f "$gdbus_pid_file"
+printf '0\n' >"$external_active"
+printf 'monitoraddedv2>>2,USB-2,Display\n' >&"$events_fd"
+await test -s "$gdbus_pid_file" || fail "re-docking restarts the logind monitor after a backstop self-exit"
+await watcher_procs_at_most 2 || fail "re-dock retries finish before stuck-logind-helper test"
+pass "backstop stops gdbus after a missed undock and re-docking restarts it cleanly"
+
+# Undocking must atomically stop watch_logind_events AND any stuck helper tree
+# spawned inside its dedicated process group.
+await lock_free || fail "lock is free before undock stuck-logind-helper test"
+: >"$test_tmp/clamshell-hold"
+printf "/org/freedesktop/login1: org.freedesktop.DBus.Properties.PropertiesChanged ('org.freedesktop.login1.Manager', {'LidClosed': <true>}, @as [])\n" >&"$logind_fd"
+await test -s "$test_tmp/clamshell-hold" || fail "logind worker enters stuck clamshell helper before undock"
+undock_grandchild=$(<"$test_tmp/clamshell-hold")
+rm -f "$test_tmp/clamshell-hold"
+write_connectors card2-eDP-1 connected card2-USB-2 disconnected
+write_monitors '[{"name":"eDP-1","disabled":false}]'
+rm -f "$external_active"
+printf 'monitorremovedv2>>2,USB-2,Display\n' >&"$events_fd"
+undock_grandchild_gone() {
+  local stat=""
+  read -r stat 2>/dev/null </proc/"$undock_grandchild"/stat || return 0
+  stat=${stat##*) }
+  [[ $stat == Z* || $stat == X* ]]
+}
+await undock_grandchild_gone || fail "undocking stops a stuck grandchild inside the logind watcher group" "pid=$undock_grandchild"
+await lock_free || fail "undocking frees the clamshell lock after stopping the logind watcher group"
+pass "undocking atomically stops a stuck helper tree inside the logind watcher"
+
+# Non-leader launch (no setsid, matching uwsm-app production where the parent
+# shares a PGID): the watcher self-promotes in-place to its own PGID/SID so
+# SIGTERM still tears down the entire helper tree atomically and reaps it.
+stop_watcher
+: >"$sync_log"
+rm -f "$events" "$logind_events" "$gdbus_pid_file" "$test_tmp/clamshell-hold"
+mkfifo "$events" "$logind_events"
+write_connectors card2-eDP-1 connected card2-USB-2 connected
+write_monitors "$clamshell"
+printf '0\n' >"$external_active"
+PATH="$fake_bin:$PATH" \
+XDG_RUNTIME_DIR="$test_tmp" \
+HYPRLAND_INSTANCE_SIGNATURE=test \
+OMARCHY_TEST_EVENTS="$events" \
+OMARCHY_TEST_LOGIND_EVENTS="$logind_events" \
+OMARCHY_TEST_GDBUS_PID="$gdbus_pid_file" \
+OMARCHY_TEST_EXTERNAL_ACTIVE="$external_active" \
+OMARCHY_TEST_SLEEP_HOLD="$test_tmp/sleep-hold" \
+OMARCHY_TEST_CLAMSHELL_HOLD="$test_tmp/clamshell-hold" \
+OMARCHY_TEST_SYNC_LOG="$sync_log" \
+OMARCHY_TEST_LID_INHIBIT="$lid_inhibit" \
+  "$ROOT/bin/omarchy-hyprland-monitor-watch" &
+watch_pid=$!
+exec {events_fd}<>"$events"
+exec {logind_fd}<>"$logind_events"
+await syncs_since 0 4 || fail "non-leader watcher finishes startup" "$(<"$sync_log")"
+await test -s "$gdbus_pid_file" || fail "non-leader watcher starts gdbus"
+[[ $(ps -o pgid= -p "$watch_pid" | tr -d ' ') == "$watch_pid" ]] ||
+  fail "non-leader watcher self-promotes to its own process group" "$(ps -o pid=,pgid=,sid= -p "$watch_pid")"
+await lock_free || fail "lock is free before non-leader stuck-helper SIGTERM test"
+: >"$test_tmp/clamshell-hold"
+printf 'monitoraddedv2>>2,USB-2,Display\n' >&"$events_fd"
+await test -s "$test_tmp/clamshell-hold" || fail "non-leader watcher enters stuck clamshell helper"
+nonleader_sid=$watch_pid
+kill -TERM "$nonleader_sid" 2>/dev/null || true
+nonleader_session_empty() { ! pgrep -s "$nonleader_sid" -r R,S,D,T,t >/dev/null 2>&1; }
+await nonleader_session_empty || fail "non-leader SIGTERM stops and reaps the entire watcher tree" "$(ps -o pid=,ppid=,pgid=,stat=,cmd= -s "$nonleader_sid" 2>/dev/null || true)"
+wait "$nonleader_sid" 2>/dev/null || true
+watch_pid=""
+await lock_free || fail "non-leader SIGTERM releases the clamshell lock"
+rm -f "$test_tmp/clamshell-hold"
+pass "non-leader watcher self-promotes and atomically stops its helper tree on SIGTERM"
 
 stop_watcher
