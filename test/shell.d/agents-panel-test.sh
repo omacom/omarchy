@@ -645,4 +645,50 @@ for (const [text, expected] of [['   ', ['focusKeys']], [' Personal ', ['focusKe
   assertDeepEqual(renameEvents, expected, 'finishRename(true) with ' + JSON.stringify(text) + ' restores focus and saves only trimmed changes')
 }
 assertEqual(secB.renamedTo, 'Side', 'saving a changed rename updates renamedTo')
+
+// resetKeys must not arm a deferred focus timer while the panel is closed, and
+// must cancel any pending focus timer before restarting or closing.
+const resetKeysSrc = ['focusFirstChoice', 'resetKeys']
+  .map(n => source.match(new RegExp('  function ' + n + '\\([^]*?\\n  \\}'))[0])
+  .join('\n') + '\nreturn { focusFirstChoice, resetKeys }'
+const keyCalls = []
+const timerEvents = []
+const keyState = {
+  opened: false, picking: true, cursorActive: true, pointerActive: true, keyRow: 3, keyColumn: 2,
+  addGroup(kind) { return kind === 'subscription' ? [{ providerId: 'claude' }] : [] },
+  pointAt(kind, id) { keyCalls.push([kind, id]) },
+  focusChoiceTimer: {
+    running: false,
+    stop() { this.running = false; timerEvents.push('stop') },
+    restart() { this.running = true; timerEvents.push('restart') }
+  }
+}
+keyState.root = keyState
+Object.assign(keyState, new Function('with (this) { ' + resetKeysSrc + ' }').call(keyState))
+
+keyState.resetKeys()
+assert(!keyState.cursorActive && !keyState.pointerActive && keyState.keyRow === 0 && keyState.keyColumn === 0,
+  'resetKeys clears cursor state while closed')
+assertEqual(keyState.focusChoiceTimer.running, false, 'resetKeys skips deferred focus while the panel is closed')
+
+timerEvents.length = 0
+keyState.opened = true
+keyState.resetKeys()
+assertDeepEqual(timerEvents, ['stop', 'restart'], 'resetKeys arms focusChoiceTimer while open and picking')
+keyState.focusFirstChoice()
+assertDeepEqual(keyCalls, [['choice', 'claude']], 'focusFirstChoice points the cursor at the first available choice')
+
+keyCalls.length = 0
+keyState.opened = false
+keyState.focusFirstChoice()
+assertDeepEqual(keyCalls, [], 'focusFirstChoice skips pointing if the panel closed before the timer fired')
 JS
+
+if compositor_reachable && command -v quickshell >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+  run_qml_fixture agents-panel-teardown "tearing down the agents panel completes cleanly" Ui Commons
+  if grep -qE 'QQmlVMEMetaObject: Internal error|exception occurred during delayed function evaluation' "$QML_FIXTURE_LOG"; then
+    sed -n '1,220p' "$QML_FIXTURE_LOG" >&2
+    fail "tearing down the agents panel leaves no delayed QML exception"
+  fi
+  pass "tearing down the agents panel leaves no delayed QML exception"
+fi

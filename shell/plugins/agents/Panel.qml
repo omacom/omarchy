@@ -1978,16 +1978,27 @@ Panel {
 
   // Picking an agent to add starts on the first one, ready for Enter. The
   // rows follow the same stage change, so the cursor waits a tick for them.
+  // A child Timer (rather than Qt.callLater) is stopped on teardown so the
+  // deferred callback cannot fire after the QML context is invalidated.
+  Timer {
+    id: focusChoiceTimer
+    interval: 0
+    onTriggered: root.focusFirstChoice()
+  }
+
+  function focusFirstChoice() {
+    if (!opened || !picking) return
+    var first = addGroup("subscription")[0] || addGroup("provider")[0]
+    if (first) pointAt("choice", first.providerId)
+  }
+
   function resetKeys() {
+    focusChoiceTimer.stop()
     cursorActive = false
     pointerActive = false
     keyRow = 0
     keyColumn = 0
-    Qt.callLater(function() {
-      if (!picking) return
-      var first = addGroup("subscription")[0] || addGroup("provider")[0]
-      if (first) pointAt("choice", first.providerId)
-    })
+    if (opened && picking) focusChoiceTimer.restart()
   }
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
@@ -1999,6 +2010,7 @@ Panel {
   property Item pasteFieldItem: null
   readonly property Item openFocusItem: addStage === "running" && addNeedsPaste && pasteFieldItem ? pasteFieldItem : panel.loadedContent
   onOpenedChanged: if (!opened) {
+    focusChoiceTimer.stop()
     openRefresh.stop()
     resetProviderDrag()
     makesOpenIndex = -1
