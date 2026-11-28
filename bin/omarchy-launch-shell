@@ -22,13 +22,24 @@
 #
 # Quickshell links libjemalloc.so.2, whose default 4*ncpu arenas, 10s decay,
 # and THP-backed 4 MiB extents hold ~110 MiB of fragmented/idle heap on a
-# 16 GiB laptop. Constraining arenas, decay, and THP keeps idle RSS tight;
-# Util.execDetached/execArgv scrub MALLOC_CONF so launched apps don't inherit it.
+# 16 GiB laptop. Constraining arenas, decay, and THP keeps idle RSS tight.
+#
+# Qt Quick gives every window a 24-bit depth and 8-bit stencil buffer beside
+# its swapchain, full-screen for the wallpaper and full-height for the
+# notification column, held for the life of the shell. The shell draws in item
+# order and clips to rectangles (scissor), so it needs neither. QtWayland also
+# opens a second GL context per window for client-side decorations, which layer
+# surfaces never draw. Without them the idle shell holds 20-30 MiB less GPU
+# memory (system RAM on integrated GPUs) and two threads fewer per window.
+#
+# All of these are for the shell's own process: Util.execDetached/execArgv
+# scrub them, so launched apps keep their defaults.
 run_shell() {
   local startup_background
   startup_background=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null)
   OMARCHY_STARTUP_BACKGROUND="$startup_background" \
     MALLOC_CONF="${MALLOC_CONF:-narenas:2,tcache_max:4096,background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never}" \
+    QSG_NO_DEPTH_BUFFER=1 QSG_NO_STENCIL_BUFFER=1 QT_WAYLAND_DISABLE_WINDOWDECORATION=1 \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
     systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &
   shell_pid=$!
