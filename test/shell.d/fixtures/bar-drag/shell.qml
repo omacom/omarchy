@@ -225,6 +225,21 @@ ShellRoot {
         touch.release(0, a, 17, 14).commit()
         tc.wait(50)
         root.check(root.taps === 1, "a drifting touch tap activates its widget once: " + root.taps)
+
+        var barItem = root.surface.contentItem
+        var emptyX = Math.round(barItem.width / 4)
+        var emptyY = Math.round(barItem.height / 2)
+        var rightX = barItem.width - 10
+        var rightY = Math.round(root.surface.screen.height / 2)
+        tc.mousePress(barItem, emptyX, emptyY)
+        tc.mouseMove(barItem, emptyX + 6, emptyY, -1, Qt.LeftButton)
+        root.check(!root.bar.barMoveActive, "six pixels of mouse motion in empty bar space do not start a move")
+        tc.mouseMove(barItem, rightX, rightY, -1, Qt.LeftButton)
+        root.check(root.bar.barMoveActive && root.bar.barMoveCandidate === "right", "a deliberate mouse drag previews moving the bar to the right edge")
+        tc.mouseMove(barItem, emptyX, emptyY, -1, Qt.LeftButton)
+        tc.mouseRelease(barItem, emptyX, emptyY)
+        root.check(!root.bar.barMoveActive && host.config.bar.position === "top", "releasing on the original edge ends the drag and keeps the bar on top")
+
         var twins = root.slotsOf("test.twin")
         root.check(twins.length === 2, "the bar shows both twins")
         if (twins.length !== 2) return
