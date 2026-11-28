@@ -40,6 +40,48 @@ Item {
 }
 QML
 
+# Editing a loaded local bar widget's QML or JS must reload fresh code without
+# restarting the shell.
+reload_widget_id="acme.reload-widget"
+reload_widget_dir="$SCRATCH_HOME/.config/omarchy/plugins/$reload_widget_id"
+mkdir -p "$reload_widget_dir"
+cat >"$reload_widget_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$reload_widget_id",
+  "name": "Reload Widget",
+  "version": "1.0.0",
+  "kinds": ["bar-widget"],
+  "entryPoints": {"barWidget": "BarWidget.qml"},
+  "barWidget": {"displayName": "Reload Widget", "defaultSection": "right"}
+}
+JSON
+cat >"$reload_widget_dir/Model.js" <<'JS'
+var helper = "js-v1"
+JS
+cat >"$reload_widget_dir/BarWidget.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+import qs.Commons
+import qs.Ui
+import "Model.js" as Model
+
+BarWidget {
+  id: root
+  moduleName: "acme.reload-widget"
+  implicitWidth: 20
+  implicitHeight: 20
+
+  IpcHandler {
+    target: "acme-reload-widget"
+
+    function version(): string {
+      return "qml-v1|" + Model.helper
+    }
+  }
+}
+QML
+
 # A keepLoaded service must keep its instance (and in-memory state) across a
 # plugin rescan. The marker below can only survive if the object does.
 keep_service_id="acme.keep-service"
@@ -441,6 +483,32 @@ pass "installed plugin changes reload without an explicit rescan"
 scratch_ipc_quiet shell hide omarchy.emojis >/dev/null
 scratch_ipc_quiet shell setPluginEnabled "$hot_reload_id" false >/dev/null
 pass "shell IPC routes built-in ids to enabled clones"
+
+[[ $(scratch_ipc shell setPluginEnabled "$reload_widget_id" true) == "ok" ]] ||
+  fail_with_log "reload fixture bar widget could not be enabled"
+reload_widget_v1=""
+for _ in {1..80}; do
+  reload_widget_v1=$(scratch_ipc acme-reload-widget version 2>/dev/null || true)
+  [[ $reload_widget_v1 == "qml-v1|js-v1" ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while loading reload fixture widget"
+  sleep 0.1
+done
+[[ $reload_widget_v1 == "qml-v1|js-v1" ]] ||
+  fail_with_log "reload fixture bar widget answered initial version ($reload_widget_v1)"
+
+sed -i 's/qml-v1/qml-v2/g' "$reload_widget_dir/BarWidget.qml"
+sed -i 's/js-v1/js-v2/g' "$reload_widget_dir/Model.js"
+reload_widget_v2=""
+for _ in {1..80}; do
+  reload_widget_v2=$(scratch_ipc acme-reload-widget version 2>/dev/null || true)
+  [[ $reload_widget_v2 == "qml-v2|js-v2" ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while live-reloading edited bar widget"
+  sleep 0.1
+done
+[[ $reload_widget_v2 == "qml-v2|js-v2" ]] ||
+  fail_with_log "edited local bar widget live-reloads fresh QML and JS (got '$reload_widget_v2')"
+scratch_ipc_quiet shell setPluginEnabled "$reload_widget_id" false >/dev/null
+pass "edited local bar widget live-reloads fresh QML and JS"
 
 shell_config=$(scratch_ipc shell listShellConfig)
 jq -e '

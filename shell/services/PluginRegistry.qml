@@ -25,8 +25,18 @@ QtObject {
   property int registryRevision: 0
   property bool scanning: false
   property bool rescanQueued: false
+  property bool rescanReloadQueued: false
   property bool destroying: false
   property string lastEnableError: ""
+
+  // Qt's QML runtime has no Qt.clearComponentCache(), so reloading an edited
+  // local plugin under the same file:// URL replays the compiled component and
+  // its relative QML/JS imports from cache. Each reload points a fresh symlink
+  // in XDG_RUNTIME_DIR at pluginsDir so entryPointUrl() hands Qt a distinct
+  // base path for the whole plugin tree.
+  property int reloadGeneration: 0
+  property string reloadAliasDir: ""
+  property string _pendingReloadAliasDir: ""
 
   signal pluginsChanged()
   signal scanFinished()
@@ -119,6 +129,13 @@ QtObject {
     }
   }
 
+  function reloadAliasRoot() {
+    var base = Quickshell.env("XDG_RUNTIME_DIR") || Quickshell.cacheDir || ""
+    base = String(base).replace(/\/+$/, "")
+    if (!base || !Quickshell.processId) return ""
+    return base + "/omarchy-plugin-reload-" + Quickshell.processId
+  }
+
   function entryPointUrl(manifest, kind) {
     if (!Util.isPlainObject(manifest)) return ""
     var ep = manifest.entryPoints ? manifest.entryPoints[kind] : null
@@ -127,11 +144,16 @@ QtObject {
     if (!dir) return ""
     // Defense in depth: even after validateManifest, confirm the resolved
     // path stays inside the plugin's sourceDir.
-    var resolved = dir.replace(/\/$/, "") + "/" + String(ep)
-    var expectedPrefix = dir.replace(/\/$/, "") + "/"
+    var base = dir.replace(/\/$/, "")
+    var resolved = base + "/" + String(ep)
+    var expectedPrefix = base + "/"
     if (resolved.indexOf(expectedPrefix) !== 0) {
       console.warn("PluginRegistry: entry point escapes sourceDir: " + resolved)
       return ""
+    }
+    if (!manifest.__isFirstParty && reloadAliasDir && isWithinDir(base, pluginsDir)) {
+      var pluginsBase = String(pluginsDir || "").replace(/\/+$/, "")
+      resolved = reloadAliasDir + resolved.slice(pluginsBase.length)
     }
     return Util.fileUrl(resolved)
   }
@@ -621,8 +643,14 @@ QtObject {
     var lines = String(text || "").split("\n")
     var firstParty = {}
     var thirdParty = {}
+    var pendingAlias = _pendingReloadAliasDir
+    _pendingReloadAliasDir = ""
 
     for (var i = 0; i < lines.length; i++) {
+      if (pendingAlias && lines[i] === "===reload-alias::" + pendingAlias + "===") {
+        reloadAliasDir = pendingAlias
+        continue
+      }
       var startMatch = lines[i].match(/^===(firstparty|thirdparty)::(\d+)::(.+)===$/)
       if (!startMatch) continue
       var kind = startMatch[1]
@@ -685,8 +713,10 @@ QtObject {
       var output = scanStdout.text || ""
       registry.parseScanOutput(output)
       if (registry.rescanQueued && !registry.destroying) {
+        var bumpReloadAlias = registry.rescanReloadQueued
         registry.rescanQueued = false
-        registry.rescan()
+        registry.rescanReloadQueued = false
+        registry.rescan(bumpReloadAlias)
       }
     }
     stdout: StdioCollector {
@@ -733,6 +763,14 @@ QtObject {
     destroying = true
     localPluginWatcherRestart.stop()
     localPluginWatcher.running = false
+    var aliasRoot = reloadAliasRoot()
+    if (aliasRoot && reloadGeneration > 0) {
+      Quickshell.execDetached([
+        "bash", "-c",
+        "find \"$1\" -maxdepth 1 -type l -delete 2>/dev/null; rmdir \"$1\" 2>/dev/null || true",
+        "_", aliasRoot
+      ])
+    }
   }
 
   property Process localPluginWatcher: Process {
@@ -763,14 +801,25 @@ QtObject {
     onTriggered: localPluginWatcher.running = true
   }
 
-  function rescan() {
+  function rescan(bumpReloadAlias) {
     if (scanning) {
       registry.rescanQueued = true
+      if (bumpReloadAlias) registry.rescanReloadQueued = true
       return
     }
     scanning = true
     registry.rescanQueued = false
-    // $0 = first-party dir, $1 = third-party dir. Some bash versions need the explicit -- separator.
+    registry.rescanReloadQueued = false
+    var aliasLink = ""
+    if (bumpReloadAlias) {
+      var aliasRoot = reloadAliasRoot()
+      if (aliasRoot) {
+        reloadGeneration++
+        aliasLink = aliasRoot + "/r" + reloadGeneration
+      }
+    }
+    _pendingReloadAliasDir = aliasLink
+    // $0 = first-party dir, $1 = third-party dir, $2 = optional reload symlink.
     // First-party plugins may be grouped one level deeper, e.g. panels/audio
     // or services/battery.
     // First-party bar widgets can also carry sibling manifests such as
@@ -802,9 +851,22 @@ QtObject {
       + "    emit_manifest thirdparty \"${sub}manifest.json\"; "
       + "  done; "
       + "}; "
+      + "if [[ -n ${2:-} ]]; then "
+      + "  alias_root=\"${2%/*}\"; alias_parent=\"${alias_root%/*}\"; "
+      + "  for stale in \"$alias_parent\"/omarchy-plugin-reload-*; do "
+      + "    [[ -d $stale && $stale != \"$alias_root\" ]] || continue; "
+      + "    stale_pid=\"${stale##*-}\"; "
+      + "    [[ $stale_pid =~ ^[0-9]+$ ]] && ! kill -0 \"$stale_pid\" 2>/dev/null || continue; "
+      + "    find \"$stale\" -maxdepth 1 -type l -delete 2>/dev/null || true; "
+      + "    rmdir \"$stale\" 2>/dev/null || true; "
+      + "  done; "
+      + "  if mkdir -p -m 700 \"$alias_root\" && ln -sfn \"$1\" \"$2\"; then "
+      + "    printf '===reload-alias::%s===\\n' \"$2\"; "
+      + "  fi; "
+      + "fi; "
       + "scan_firstparty \"$0\"; "
       + "scan_thirdparty \"$1\""
-    scanProcess.command = ["bash", "-c", script, registry.firstPartyDir, registry.pluginsDir]
+    scanProcess.command = ["bash", "-c", script, registry.firstPartyDir, registry.pluginsDir, aliasLink]
     scanProcess.running = true
   }
 
