@@ -9,465 +9,316 @@ const fs = require('fs')
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
 const overlay = read('shell/Ui/OverlayWindow.qml')
 
-const liveExpression = /readonly property var liveTargetScreen: ([^\n]+)/.exec(overlay)[1]
-const liveTarget = new Function('targetScreen', 'Quickshell', `return ${liveExpression}`)
-const expectedScaleExpression = /readonly property real expectedScale: ([^\n]+)/.exec(overlay)[1]
-const expectedScaleFn = new Function('queriedScale', 'targetMonitor', `return ${expectedScaleExpression}`)
-const visibleExpression = /visible: ([^\n]+)/.exec(overlay)[1]
-const visibleFn = new Function('shown', 'liveTargetScreen', `return ${visibleExpression}`)
-const readyExpression = /readonly property bool contentReady: ([^\n]*(?:\n    [^\n]*)*)/.exec(overlay)[1]
-const ready = new Function('shown', 'backingWindowVisible', 'width', 'height', 'liveTargetScreen', 'expectedScale', 'devicePixelRatio', 'scaleFallbackReady', `return ${readyExpression}`)
+// Compositor-selected output: leave PanelWindow.screen unbound so wlr-layer-shell
+// passes output = null and Hyprland places the fresh surface on its focused
+// monitor synchronously without racing client-side focus state or spawning IPC.
+assert(!/^\s*screen\s*:/m.test(overlay),
+  'overlay leaves PanelWindow.screen unbound so the compositor selects the focused output')
+assert(!/\bProcess\s*\{/.test(overlay),
+  'overlay does not spawn external processes on open')
 
+const visibleExpression = /\n  visible: ([^\n]+)/.exec(overlay)[1]
+const isVisible = new Function('shown', 'remapping', 'hasLiveScreen', `return ${visibleExpression}`)
+assert(isVisible(true, false, true), 'showing overlay maps immediately when a real screen is connected')
+assert(!isVisible(true, true, true), 'remapping temporarily unmaps the overlay')
+assert(!isVisible(true, false, false), 'zero connected outputs keeps the overlay unmapped')
+assert(!isVisible(false, false, true), 'hidden overlay stays unmapped')
+
+const isRealScreenBody = /function isRealScreen\(candidate\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const isRealScreen = new Function('candidate', isRealScreenBody)
 const screen = { name: 'eDP-1', width: 1200, height: 750 }
-const external = { name: 'DP-1', width: 1920, height: 1080 }
-const third = { name: 'HDMI-2', width: 1920, height: 1080 }
+const placeholder = { name: '', width: 0, height: 0 }
+const fallbackOutput = { name: 'FALLBACK', width: 1920, height: 1080 }
+assert(isRealScreen(screen), 'real output screen is accepted')
+assert(!isRealScreen(placeholder) && !isRealScreen(null), 'placeholder and null screens are ignored')
+assert(!isRealScreen(fallbackOutput), 'synthetic FALLBACK output is ignored')
+
+const targetScreenBody = /readonly property var targetScreen: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const computeTargetScreen = new Function('shown', 'remapping', 'screen', 'Quickshell', 'isRealScreen', targetScreenBody)
+let danglingReads = 0
+const danglingScreen = {
+  get name() { danglingReads++; return 'DP-1' },
+  get width() { danglingReads++; return 1920 },
+  get height() { danglingReads++; return 1080 },
+}
+assertEqual(computeTargetScreen(true, false, danglingScreen, { screens: [screen] }, isRealScreen), null,
+  'removed screen is rejected before touching its properties')
+assertEqual(danglingReads, 0, 'dangling screen properties are never dereferenced')
+assertEqual(computeTargetScreen(true, false, screen, { screens: [screen] }, isRealScreen), screen,
+  'live compositor screen is exposed as targetScreen')
+assertEqual(computeTargetScreen(false, false, screen, { screens: [screen] }, isRealScreen), null,
+  'closing clears targetScreen')
+assertEqual(computeTargetScreen(true, true, screen, { screens: [screen] }, isRealScreen), null,
+  'remapping clears targetScreen so callers reset screen-dependent layout')
+
+const hasLiveScreenBody = /readonly property bool hasLiveScreen: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const computeHasLiveScreen = new Function('Quickshell', 'isRealScreen', hasLiveScreenBody)
+assert(computeHasLiveScreen({ screens: [placeholder, fallbackOutput, screen] }, isRealScreen),
+  'hasLiveScreen ignores placeholder and FALLBACK screens when a real screen exists')
+assert(!computeHasLiveScreen({ screens: [placeholder, fallbackOutput] }, isRealScreen),
+  'hasLiveScreen is false when only placeholder or FALLBACK screens exist')
+assert(!computeHasLiveScreen({ screens: [] }, isRealScreen),
+  'hasLiveScreen is false when no screens exist')
+
+const surfaceExpression = /readonly property bool surfaceReady: ([^\n]*(?:\n    &&[^\n]*)*)/.exec(overlay)[1]
+const geometryExpression = /readonly property bool geometryReady: ([^\n]*(?:\n    &&[^\n]*)*)/.exec(overlay)[1]
+const scaleExpression = /readonly property bool scaleReady: ([^\n]*(?:\n    &&[^\n]*)*)/.exec(overlay)[1]
+const strictExpression = /readonly property bool strictReady: ([^\n]+)/.exec(overlay)[1]
+const readyExpression = /readonly property bool contentReady: ([^\n]+)/.exec(overlay)[1]
+const surfaceReadyFn = new Function('shown', 'remapping', 'backingWindowVisible', 'width', 'height', `return ${surfaceExpression}`)
+const geometryReadyFn = new Function('backingWindowVisible', 'targetScreen', 'width', 'height', `return ${geometryExpression}`)
+const scaleReadyFn = new Function('targetMonitor', 'focusConfirmed', 'Hyprland', 'devicePixelRatio', `return ${scaleExpression}`)
+const strictReadyFn = new Function('geometryReady', 'scaleReady', `return ${strictExpression}`)
+const readyFn = new Function('strictReady', 'surfaceReady', 'revealFallbackReady', `return ${readyExpression}`)
+const ready = (shown, backingWindowVisible, width, height, targetScreen, targetMonitor, devicePixelRatio, opts = {}) => {
+  const remapping = opts.remapping ?? false
+  const revealFallbackReady = opts.revealFallbackReady ?? false
+  const focusConfirmed = opts.focusConfirmed ?? false
+  const focusedMonitor = 'focusedMonitor' in opts ? opts.focusedMonitor : targetMonitor
+  const activeScreen = shown && !remapping ? targetScreen : null
+  const geom = geometryReadyFn(backingWindowVisible, activeScreen, width, height)
+  const scale = scaleReadyFn(targetMonitor, focusConfirmed, { focusedMonitor }, devicePixelRatio)
+  return readyFn(
+    strictReadyFn(geom, scale),
+    surfaceReadyFn(shown, remapping, backingWindowVisible, width, height),
+    revealFallbackReady
+  )
+}
+
 const monitor = { name: 'eDP-1', scale: 1.6 }
-
-assertEqual(liveTarget(screen, { screens: [screen] }), screen,
-  'a connected target screen remains live')
-assertEqual(liveTarget(screen, { screens: [] }), null,
-  'a removed target screen drops immediately instead of passing a dangling screen object')
-
 for (const scale of [2, 1, 1.6]) {
-  assertEqual(ready(true, true, 1200, 750, screen, expectedScaleFn(0, monitor), scale, false), scale === 1.6,
+  assertEqual(ready(true, true, 1200, 750, screen, monitor, scale), scale === 1.6,
     `opening frames at ${scale}x wait for the monitor's 1.6x scale`)
 }
 for (const scale of [1, 1.25, 1.5, 2]) {
-  assert(ready(true, true, 1200, 750, screen, expectedScaleFn(0, { scale }), scale, false),
+  const scaled = { name: 'eDP-1', scale }
+  assert(ready(true, true, 1200, 750, screen, scaled, scale),
     `overlay reveals at the correct ${scale}x scale`)
 }
-assert(ready(true, true, 1200, 750, screen, expectedScaleFn(0, { scale: 1.333333 }), 160 / 120, false),
+assert(ready(true, true, 1200, 750, screen, { name: 'eDP-1', scale: 1.333333 }, 160 / 120),
   'scale comparison tolerates compositor floating point rounding')
-assert(!ready(true, true, 500, 500, screen, expectedScaleFn(0, monitor), 1.6, false),
+assert(!ready(true, true, 500, 500, screen, monitor, 1.6),
   'initial window geometry never stretches content across the screen')
-assert(!ready(true, false, 1200, 750, screen, expectedScaleFn(0, monitor), 1.6, false),
+assert(!ready(true, false, 1200, 750, screen, monitor, 1.6),
   'content waits for a mapped backing window')
-assert(!ready(false, true, 1200, 750, screen, expectedScaleFn(0, monitor), 1.6, false),
+assert(!ready(false, true, 1200, 750, screen, monitor, 1.6),
   'closed content stays transparent even at the correct scale')
-assert(!ready(true, true, 1200, 750, null, expectedScaleFn(0, monitor), 1.6, false) &&
-  !ready(true, true, 1200, 750, screen, expectedScaleFn(0, null), 1.6, false),
+assert(!ready(true, true, 1200, 750, screen, monitor, 1.6, { remapping: true }),
+  'remapping keeps content transparent until the new surface settles')
+assert(!ready(true, true, 1200, 750, null, monitor, 1.6) &&
+  !ready(true, true, 1200, 750, screen, null, 1.6),
   'content waits for a connected screen and its monitor information')
-assert(visibleFn(true, external) &&
-  ready(true, true, 1920, 1080, external, expectedScaleFn(1.5, null), 1.5, false),
-  'queried monitor scale maps and reveals even if Hyprland.monitors temporarily lacks the output')
-assert(visibleFn(true, screen) &&
-  ready(true, true, 1200, 750, screen, expectedScaleFn(0, { scale: 1 }), 2, true) &&
-  !ready(true, true, 500, 500, screen, expectedScaleFn(0, { scale: 1 }), 2, true),
-  'scale fallback reveals after timeout while preserving the geometry guard')
+
+// Equal-logical-size, mixed-scale outputs (e.g. 1080p@1 primary + 4K@2 focused):
+// hold initial reveal while Qt still reports the primary screen before
+// wl_surface.enter, then latch focusConfirmed once strictReady is true so
+// moving focus elsewhere does not blank an already-visible overlay.
+const primary1080 = { name: 'eDP-1', width: 1920, height: 1080 }
+const primaryMon = { name: 'eDP-1', scale: 1 }
+const focused4k = { name: 'DP-1', scale: 2 }
+assert(!ready(true, true, 1920, 1080, primary1080, primaryMon, 1, { focusedMonitor: focused4k }),
+  'same-logical-size mixed-scale open waits for wl_surface.enter before revealing')
+assert(ready(true, true, 1920, 1080, { name: 'DP-1', width: 1920, height: 1080 }, focused4k, 2, { focusedMonitor: focused4k }),
+  'same-logical-size mixed-scale open reveals once entered at the focused scale')
+assert(ready(true, true, 1920, 1080, primary1080, primaryMon, 1, { focusedMonitor: focused4k, focusConfirmed: true }),
+  'moving focus to another monitor after initial reveal does not blank a showing overlay')
+
+// Bounded fallback reveals a configured surface even if monitor scale is missing
+// or wl_surface.enter was missed, but never reveals an unconfigured 1x1 surface.
+assert(ready(true, true, 1200, 750, screen, null, 1.6, { revealFallbackReady: true }),
+  'bounded fallback reveals a fullscreen surface when monitor scale is unavailable')
+assert(ready(true, true, 1920, 3200, screen, monitor, 1, { revealFallbackReady: true }),
+  'bounded fallback reveals a configured surface if wl_surface.enter was missed')
+assert(!ready(true, true, 1, 1, screen, null, 1, { revealFallbackReady: true }),
+  'bounded fallback never reveals an unconfigured 1x1 surface')
+
+const syncFallbackBody = /function syncRevealFallback\(\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const geomChangedBody = /onGeometryReadyChanged: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const strictChangedBody = /onStrictReadyChanged: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const syncFallback = new Function('window', `with (window) { ${syncFallbackBody} }`)
+const runGeomChanged = new Function('window', `with (window) { ${geomChangedBody} }`)
+const runStrictChanged = new Function('window', `with (window) { ${strictChangedBody} }`)
+let timerStarts = 0
+let timerStops = 0
+const fallbackState = {
+  surfaceReady: false,
+  geometryReady: false,
+  strictReady: false,
+  focusConfirmed: false,
+  revealFallbackReady: false,
+  revealFallbackTimer: {
+    running: false,
+    start() { this.running = true; timerStarts++ },
+    stop() { this.running = false; timerStops++ },
+  },
+  syncRevealFallback() { syncFallback(fallbackState) },
+}
+syncFallback(fallbackState)
+assertEqual(timerStarts, 0, 'reveal fallback timer stays idle before surface is configured')
+fallbackState.surfaceReady = true
+syncFallback(fallbackState)
+assertEqual(timerStarts, 1, 'reveal fallback timer starts once surface is configured without full readiness')
+// Before geometryReady is true, strictReady stays false so focusConfirmed never
+// latches on an unconfigured surface, and readiness wobbles do not extend the deadline.
+runStrictChanged(fallbackState)
+assert(!fallbackState.focusConfirmed, 'focusConfirmed does not latch before fullscreen geometry and scale match')
+assertEqual(timerStarts, 1, 'readiness changes do not restart an already-running fallback timer')
+fallbackState.geometryReady = true
+fallbackState.revealFallbackReady = true
+fallbackState.revealFallbackTimer.running = false
+const stopsBeforeGeometryLoss = timerStops
+fallbackState.geometryReady = false
+runGeomChanged(fallbackState)
+assertEqual(fallbackState.revealFallbackReady, false, 'losing fullscreen geometry resets the reveal fallback latch')
+assertEqual(timerStarts, 2, 'losing fullscreen geometry starts a fresh reveal fallback wait')
+fallbackState.geometryReady = true
+fallbackState.strictReady = true
+runStrictChanged(fallbackState)
+assert(fallbackState.focusConfirmed, 'reaching strictReady latches focusConfirmed for this mapping')
+assert(timerStops > stopsBeforeGeometryLoss, 'matching geometry and scale stops the reveal fallback timer')
+assertEqual(timerStarts, 2, 'matching geometry and scale does not start the reveal fallback timer')
+const stopsBeforeHide = timerStops
+fallbackState.surfaceReady = false
+fallbackState.revealFallbackReady = true
+syncFallback(fallbackState)
+assertEqual(fallbackState.revealFallbackReady, false, 'hiding or remapping clears the reveal fallback latch')
+assert(timerStops > stopsBeforeHide, 'hiding or remapping stops the reveal fallback timer')
 
 const revealBody = /onContentReadyChanged: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
-const reveal = new Function('window', 'Qt', 'scaleFallbackTimer', `with (window) { ${revealBody} }`)
+const reveal = new Function('window', 'Qt', `with (window) { ${revealBody} }`)
 const reveals = []
 const revealQt = { callLater(callback) { reveals.push(callback) } }
-let revealTimerStops = 0
-const revealTimer = { stop() { revealTimerStops++ } }
-const content = { contentReady: true, contentRevealed: false }
-reveal(content, revealQt, revealTimer)
+const content = { contentReady: true, contentRevealed: false, hasRevealed: false }
+reveal(content, revealQt)
 assert(!content.contentRevealed, 'scale and resize notifications finish before content reveals')
-assertEqual(revealTimerStops, 1, 'ready content stops the scale fallback timer')
 reveals.shift()()
-assert(content.contentRevealed, 'settled content reveals on the next event-loop turn')
+assert(content.contentRevealed && content.hasRevealed, 'settled content reveals and latches hasRevealed on the next event-loop turn')
 content.contentReady = false
-reveal(content, revealQt, revealTimer)
-assert(!content.contentRevealed, 'losing readiness immediately hides content')
+reveal(content, revealQt)
+assert(!content.contentRevealed && content.hasRevealed, 'losing readiness hides content while remembering this mapping already revealed')
 content.contentReady = true
-reveal(content, revealQt, revealTimer)
+reveal(content, revealQt)
 content.contentReady = false
-reveal(content, revealQt, revealTimer)
+reveal(content, revealQt)
 reveals.shift()()
 assert(!content.contentRevealed, 'a close or screen loss cancels a pending reveal')
 
-const extractFn = (sig) => {
-  const escaped = sig.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const re = new RegExp(`function ${escaped} \\{([\\s\\S]*?)\\n  \\}`)
-  const match = re.exec(overlay)
-  assert(match, `extracted ${sig}`)
-  return match[1]
-}
-const extractProcFn = (sig) => {
-  const escaped = sig.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const re = new RegExp(`function ${escaped} \\{([\\s\\S]*?)\\n      \\}`)
-  const match = re.exec(overlay)
-  assert(match, `extracted Process.${sig}`)
-  return match[1]
-}
-const screenByNameBody = extractFn('screenByName(name)')
-const focusedScreenBody = extractFn('focusedScreen()')
-const stopActiveBody = extractFn('stopActiveQuery()')
-const applyResolvedBody = extractFn('applyResolvedScreen(serial, screen, scale, missingName)')
-const applyFallbackBody = extractFn('applyFallbackScreen(serial, preferredName)')
-const resolveQueryBody = extractFn('resolveMonitorQuery(serial, exitCode, output)')
-const startQueryBody = extractFn('startMonitorQuery(serial)')
-const runSelectionBody = extractFn('runScreenSelection(serial)')
-const beginSelectionBody = extractFn('beginScreenSelection(defer)')
-const maybeFinishBody = extractProcFn('maybeFinish()')
-const revealedHandler = /onContentRevealedChanged: ([^\n]+)/.exec(overlay)[1]
-const dprHandler = /onDevicePixelRatioChanged: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
-const visibleChangedHandler = /onVisibleChanged: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const shownHandler = /onShownChanged: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const scaleHandler = /onDevicePixelRatioChanged: ([^\n]+)/.exec(overlay)[1]
+const remapBody = /function remap\(\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const closedBody = /onClosed: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const screensChangedBody = /function onScreensChanged\(\) \{([\s\S]*?)\n    \}/.exec(overlay)[1]
-const queryTimerBody = /id: monitorQueryTimer[\s\S]*?onTriggered: \{([\s\S]*?)\n    \}/.exec(overlay)[1]
-const scaleTimerBody = /id: scaleFallbackTimer[\s\S]*?onTriggered: \{([\s\S]*?)\n    \}/.exec(overlay)[1]
 
-function createHarness(initialScreens, initialFocused) {
-  const Quickshell = { screens: initialScreens.slice() }
-  const Hyprland = {
-    focusedMonitor: initialFocused,
-    refreshes: 0,
-    refreshMonitors() { this.refreshes++ },
-  }
-  const pending = []
-  const Qt = { callLater(cb) { pending.push(cb) } }
-  const monitorQueryTimer = {
-    running: false,
-    restarts: 0,
-    restart() { this.running = true; this.restarts++ },
-    stop() { this.running = false },
-  }
-  const scaleFallbackTimer = {
-    running: false,
-    restart() { this.running = true },
-    stop() { this.running = false },
-  }
-  const spawned = []
-  const runScreenByName = new Function('name', 'Quickshell', screenByNameBody)
-  const runFocusedScreen = new Function('Hyprland', 'Quickshell', 'screenByName', focusedScreenBody)
-  const runStopActive = new Function('window', 'monitorQueryTimer', `with (window) { ${stopActiveBody} }`)
-  const runApplyResolved = new Function('window', 'serial', 'screen', 'scale', 'missingName', 'monitorQueryTimer', 'scaleFallbackTimer', `with (window) { ${applyResolvedBody} }`)
-  const runApplyFallback = new Function('window', 'serial', 'preferredName', 'Hyprland', `with (window) { ${applyFallbackBody} }`)
-  const runResolveQuery = new Function('window', 'serial', 'exitCode', 'output', `with (window) { ${resolveQueryBody} }`)
-  const runStartQuery = new Function('window', 'serial', 'monitorQueryComponent', 'monitorQueryTimer', `with (window) { ${startQueryBody} }`)
-  const runSelection = new Function('window', 'serial', 'Quickshell', 'Hyprland', `with (window) { ${runSelectionBody} }`)
-  const runBeginSelection = new Function('window', 'defer', 'Qt', 'scaleFallbackTimer', `with (window) { ${beginSelectionBody} }`)
-  const runMaybeFinish = new Function('proc', 'window', 'monitorQueryTimer', `with (proc) { ${maybeFinishBody} }`)
-  const runRevealedChanged = new Function('window', `with (window) { ${revealedHandler} }`)
-  const runDprChanged = new Function('window', 'Hyprland', 'scaleFallbackTimer', `with (window) { ${dprHandler} }`)
-  const runVisibleChanged = new Function('window', `with (window) { ${visibleChangedHandler} }`)
-  const runScreensChanged = new Function('window', 'Quickshell', screensChangedBody)
-  const runQueryTimeout = new Function('window', queryTimerBody)
-  const runScaleTimeout = new Function('window', scaleTimerBody)
+let refreshed = 0
+const Hyprland = { refreshMonitors() { refreshed++ } }
+const pending = []
+const Qt = { callLater(callback) { pending.push(callback) } }
+const runShown = new Function('window', 'Hyprland', `with (window) { ${shownHandler} }`)
+const runScale = new Function('shown', 'Hyprland', scaleHandler)
+const runRemap = new Function('window', 'Qt', `with (window) { ${remapBody} }`)
+const runClosed = new Function('window', `with (window) { ${closedBody} }`)
+const runScreensChanged = new Function('window', screensChangedBody)
 
-  const monitorQueryComponent = {
-    createObject(_parent, props) {
-      const proc = {
-        serial: props.serial,
-        running: false,
-        destroyed: false,
-        collected: '',
-        streamDone: false,
-        processExited: false,
-        lastExitCode: -1,
-        finished: false,
-        destroy() { this.destroyed = true },
-        finish(exitCode, stdoutText, stdoutFirst = true) {
-          this.running = false
-          const runStdout = () => {
-            this.collected = stdoutText
-            this.streamDone = true
-            runMaybeFinish(this, window, monitorQueryTimer)
-          }
-          const runExit = () => {
-            this.lastExitCode = exitCode
-            this.processExited = true
-            runMaybeFinish(this, window, monitorQueryTimer)
-          }
-          if (stdoutFirst) {
-            runStdout()
-            runExit()
-          } else {
-            runExit()
-            runStdout()
-          }
-        },
-      }
-      spawned.push(proc)
-      return proc
-    },
-  }
-
-  let forcedVisible = null
-  const window = {
-    shown: false,
-    targetScreen: null,
-    targetMonitor: null,
-    queriedScale: 0,
-    scaleFallbackReady: false,
-    selectionRevealed: false,
-    selectionSerial: 0,
-    selectionPending: false,
-    pendingMonitorName: '',
-    preferredMonitorName: '',
-    activeMonitorQuery: null,
-    backingWindowVisible: false,
-    width: 0,
-    height: 0,
-    devicePixelRatio: 1,
-    contentRevealed: false,
-    get liveTargetScreen() { return liveTarget(this.targetScreen, Quickshell) },
-    get expectedScale() { return expectedScaleFn(this.queriedScale, this.targetMonitor) },
-    get visible() { return forcedVisible !== null ? forcedVisible : visibleFn(this.shown, this.liveTargetScreen) },
-    get contentReady() {
-      return ready(this.shown, this.backingWindowVisible, this.width, this.height,
-        this.liveTargetScreen, this.expectedScale, this.devicePixelRatio, this.scaleFallbackReady)
-    },
-    screenByName(name) { return runScreenByName(name, Quickshell) },
-    focusedScreen() { return runFocusedScreen(Hyprland, Quickshell, (n) => this.screenByName(n)) },
-    stopActiveQuery() { runStopActive(this, monitorQueryTimer) },
-    applyResolvedScreen(serial, s, scale, missing) {
-      forcedVisible = null
-      runApplyResolved(this, serial, s, scale, missing, monitorQueryTimer, scaleFallbackTimer)
-    },
-    applyFallbackScreen(serial, pref) { runApplyFallback(this, serial, pref, Hyprland) },
-    resolveMonitorQuery(serial, code, out) { runResolveQuery(this, serial, code, out) },
-    startMonitorQuery(serial) { runStartQuery(this, serial, monitorQueryComponent, monitorQueryTimer) },
-    runScreenSelection(serial) { runSelection(this, serial, Quickshell, Hyprland) },
-    beginScreenSelection(defer) {
-      forcedVisible = null
-      runBeginSelection(this, defer, Qt, scaleFallbackTimer)
-    },
-    setShown(val) {
-      this.shown = val
-      this.beginScreenSelection(false)
-    },
-    setContentRevealed(val) {
-      this.contentRevealed = val
-      runRevealedChanged(this)
-    },
-    simulateCompositorClose() {
-      forcedVisible = false
-      runVisibleChanged(this)
-    },
-    changeDpr() { runDprChanged(this, Hyprland, scaleFallbackTimer) },
-    fireScreensChanged() { runScreensChanged(this, Quickshell) },
-    fireQueryTimeout() { runQueryTimeout(this) },
-    fireScaleTimeout() { runScaleTimeout(this) },
-    flushLater() {
-      while (pending.length > 0) pending.shift()()
-    },
-  }
-  return { window, Quickshell, Hyprland, spawned, monitorQueryTimer, scaleFallbackTimer, pending }
+const win = {
+  shown: false,
+  visible: false,
+  remapping: false,
+  closeRecoveryAttempted: false,
+  focusConfirmed: true,
+  hasLiveScreen: true,
+  surfaceReady: false,
+  geometryReady: false,
+  hasRevealed: true,
+  remap() { runRemap(win, Qt) },
 }
 
-// 1. focusedScreen selection & fallback.
-{
-  const h = createHarness([screen, external], { name: 'DP-1' })
-  assertEqual(h.window.focusedScreen(), external, 'overlay selects the focused output')
-  h.Quickshell.screens = [screen]
-  assertEqual(h.window.focusedScreen(), screen, 'disconnecting the focused output falls back to a connected screen')
-  h.Quickshell.screens = []
-  h.Hyprland.focusedMonitor = null
-  assertEqual(h.window.focusedScreen(), null, 'no outputs leaves the overlay unmapped')
-}
+runShown(win, Hyprland)
+assertEqual(refreshed, 0, 'closing does not refresh monitor data')
+assert(!win.focusConfirmed && !win.hasRevealed, 'closing clears focusConfirmed and hasRevealed for the next open')
+win.shown = true
+win.focusConfirmed = true
+runShown(win, Hyprland)
+assertEqual(refreshed, 1, 'opening refreshes monitor scales after a live change while closed')
+assert(win.focusConfirmed, 'opening preserves focusConfirmed if bindings already confirmed it')
+runScale(false, Hyprland)
+assertEqual(refreshed, 1, 'scale changes on hidden windows do not refresh monitor data')
+const changedScreen = { name: 'eDP-1', width: 960, height: 600 }
+assert(!ready(true, true, 960, 600, changedScreen, monitor, 2),
+  'a stale monitor scale keeps content transparent after a live scale change')
+Hyprland.refreshMonitors = () => { refreshed++; monitor.scale = 2 }
+runScale(true, Hyprland)
+assertEqual(refreshed, 2, 'a showing window refreshes monitor scales when Qt receives a live change')
+assert(ready(true, true, 960, 600, changedScreen, monitor, 2),
+  'content reveals once the refreshed monitor scale matches Qt')
 
-// 2. Single-output open/close, opening DPR vs post-reveal resize-before-DPR, and missing wl_output tracking.
-{
-  const h = createHarness([screen], { name: 'eDP-1' })
-  h.window.targetScreen = external
-  h.window.setShown(false)
-  assertEqual(h.window.targetScreen, null, 'closing drops the previous screen reference')
-  assertEqual(h.Hyprland.refreshes, 0, 'closing does not refresh monitor data')
-  h.window.changeDpr()
-  assertEqual(h.Hyprland.refreshes, 0, 'scale changes on hidden windows do not refresh monitor data')
+// Compositor layer-surface closure (monitor disconnect) remaps once onto a live
+// output, resets focusConfirmed, cancels cleanly if hidden before the deferred
+// turn, and resets its one-shot guard on screensChanged.
+win.shown = true
+win.visible = false
+win.remapping = false
+win.closeRecoveryAttempted = false
+win.focusConfirmed = true
+win.hasRevealed = true
+runClosed(win)
+assert(win.remapping && win.closeRecoveryAttempted && !win.focusConfirmed && !win.hasRevealed,
+  'compositor close triggers a deferred remap and resets focusConfirmed while showing')
+assertEqual(pending.length, 1, 'compositor close schedules one deferred remap')
+runClosed(win)
+assertEqual(pending.length, 1, 'duplicate compositor close does not loop remaps')
+pending.shift()()
+assert(!win.remapping, 'deferred remap restores mapping on the next turn')
 
-  h.window.setShown(true)
-  assertEqual(h.window.targetScreen, screen, 'single-output open selects the screen immediately')
-  assertEqual(h.spawned.length, 0, 'single-output open does not spawn hyprctl')
-  assertEqual(h.Hyprland.refreshes, 1, 'opening refreshes monitor scales after a live change while closed')
+// Repeated close without a screen change stays bounded.
+runClosed(win)
+assertEqual(pending.length, 0, 'repeated close without a screen change stays bounded')
 
-  // Opening DPR change before initial reveal preserves visibility and queriedScale.
-  h.window.targetMonitor = null
-  h.window.queriedScale = 1.6
-  h.window.backingWindowVisible = true
-  h.window.width = 1200
-  h.window.height = 750
-  h.window.devicePixelRatio = 1.6
-  h.window.setContentRevealed(false)
-  h.window.changeDpr()
-  assert(h.window.visible && h.window.queriedScale === 1.6 && h.window.contentReady,
-    'opening DPR notification keeps visibility and queriedScale intact before initial reveal')
-  assertEqual(h.Hyprland.refreshes, 2, 'opening DPR change still refreshes Hyprland monitor scales')
+// A subsequent screensChanged resets the guard and recovers a stranded overlay.
+win.visible = false
+win.hasLiveScreen = true
+runScreensChanged(win)
+assert(!win.closeRecoveryAttempted, 'screensChanged resets close recovery guard')
+assert(win.remapping && pending.length === 1,
+  'screensChanged recovers a showing overlay whose surface was closed while a screen is live')
+win.shown = false
+runShown(win, Hyprland)
+assert(!win.remapping, 'closing immediately clears remapping')
+pending.shift()()
+assert(!win.shown && !win.remapping, 'closing before deferred remap does not reopen a hidden overlay')
 
-  // Post-reveal resize-before-DPR: contentRevealed drops first on geometry mismatch,
-  // but selectionRevealed stays true so the following DPR clears queriedScale immediately.
-  h.window.setContentRevealed(true)
-  h.window.setContentRevealed(false)
-  h.window.targetMonitor = { name: 'eDP-1', scale: 2 }
-  h.window.devicePixelRatio = 2
-  h.window.changeDpr()
-  assertEqual(h.window.queriedScale, 0, 'post-reveal resize-before-DPR still clears stale queriedScale')
-  assert(h.window.visible && h.window.contentReady,
-    'post-reveal scale change reveals immediately once geometry, DPR, and refreshed monitor scale match')
-  assertEqual(h.Hyprland.refreshes, 3, 'a showing window refreshes monitor scales when Qt receives a live change')
+// Late wl_output bind before reveal: if the surface was configured for a newly
+// plugged output before Qt bound it (different size OR equal logical size with
+// unconfirmed focus), screensChanged remaps so Qt enters the real output.
+win.shown = true
+win.visible = true
+win.remapping = false
+win.surfaceReady = true
+win.hasRevealed = false
+win.geometryReady = false
+win.focusConfirmed = false
+runScreensChanged(win)
+assert(win.remapping && pending.length === 1,
+  'screensChanged remaps an unrevealed overlay whose configured size did not match its screen')
+pending.shift()()
+assert(!win.remapping, 'late-bind size-mismatch remap completes on the next turn')
 
-  const hLag = createHarness([screen], { name: 'DP-1' })
-  hLag.window.setShown(true)
-  assertEqual(hLag.window.targetScreen, screen, 'single-output open maps onto connected screen while new wl_output lags')
-  assertEqual(hLag.window.pendingMonitorName, 'DP-1', 'single-output open retains missing focused monitor name')
-}
+win.geometryReady = true
+win.focusConfirmed = false
+win.hasRevealed = false
+runScreensChanged(win)
+assert(win.remapping && pending.length === 1,
+  'screensChanged remaps an unrevealed equal-logical-size overlay whose screen association was unconfirmed')
+pending.shift()()
+assert(!win.remapping, 'late-bind equal-size remap completes on the next turn')
 
-// 3. Multi-output open ignores stale cached Hyprland.focusedMonitor and maps onto queried focused output.
-{
-  const h = createHarness([screen, external], { name: 'eDP-1' })
-  h.window.setShown(true)
-  assertEqual(h.window.targetScreen, null, 'multi-output open waits for its own hyprctl query before mapping')
-  assertEqual(h.spawned.length, 1, 'multi-output open spawns one per-request hyprctl process')
-  assert(h.spawned[0].running && h.monitorQueryTimer.running, 'multi-output open arms bounded query timer')
-  h.spawned[0].finish(0, JSON.stringify([
-    { name: 'eDP-1', focused: false, scale: 1.6 },
-    { name: 'DP-1', focused: true, scale: 1.25 },
-  ]), false)
-  assertEqual(h.window.targetScreen, external, 'multi-output open maps directly onto queried focused output despite stale cache')
-  assertEqual(h.window.queriedScale, 1.25, 'multi-output open records queried output scale')
-  assert(!h.monitorQueryTimer.running && h.spawned[0].destroyed, 'completed query stops timer and destroys its process')
-}
-
-// 4. Busy reopen when older child stalls: superseded child is destroyed, new child gets its own watchdog and timeout fallback.
-{
-  const h = createHarness([screen, external], { name: 'DP-1' })
-  h.window.setShown(true)
-  const first = h.spawned[0]
-  h.window.setShown(false)
-  assert(first.destroyed && !first.running && !h.monitorQueryTimer.running,
-    'closing destroys any in-flight monitor query and stops its timer')
-  h.window.setShown(true)
-  assertEqual(h.spawned.length, 2, 'reopening starts an independent monitor query')
-  const second = h.spawned[1]
-  assert(second.running && h.monitorQueryTimer.running, 'reopened query arms a fresh watchdog timer')
-  first.finish(0, JSON.stringify([{ name: 'eDP-1', focused: true, scale: 1 }]))
-  assertEqual(h.window.targetScreen, null, 'late reply from superseded query is ignored')
-  assert(h.monitorQueryTimer.running, 'late reply from superseded query does not stop the current watchdog')
-  h.window.fireQueryTimeout()
-  assertEqual(h.window.targetScreen, external, 'stalled reopened query falls back via watchdog instead of stranding')
-  assert(second.destroyed && !second.running, 'watchdog destroys stalled query process')
-}
-
-// 5. Query failure and timeout retain known focused output when its wl_output is delayed; scale fallback unlocks reveal.
-{
-  for (const [label, resolve] of [
-    ['failed monitor query', (h) => h.spawned[0].finish(1, '')],
-    ['timed-out monitor query', (h) => h.window.fireQueryTimeout()],
-  ]) {
-    const h = createHarness([screen, external], { name: 'HDMI-2' })
-    h.window.setShown(true)
-    resolve(h)
-    assertEqual(h.window.targetScreen, screen, `${label} falls back to a connected screen`)
-    assertEqual(h.window.pendingMonitorName, 'HDMI-2', `${label} retains known focused output awaiting wl_output`)
-    h.Quickshell.screens = [screen, external, third]
-    h.window.fireScreensChanged()
-    h.window.flushLater()
-    assertEqual(h.spawned.length, 2, `${label} re-selects once delayed focused wl_output arrives`)
-    h.spawned[1].finish(0, JSON.stringify([{ name: 'HDMI-2', focused: true, scale: 1 }]))
-    assertEqual(h.window.targetScreen, third, `${label} lands on delayed focused output`)
-  }
-  const hScale = createHarness([screen], { name: 'eDP-1' })
-  hScale.window.setShown(true)
-  hScale.window.fireScaleTimeout()
-  assert(hScale.window.scaleFallbackReady, 'scale fallback timer unlocks reveal if scale never settles')
-}
-
-// 6. Focused output appears in Quickshell.screens AFTER hyprctl reports it focused.
-{
-  const h = createHarness([screen, third], { name: 'eDP-1' })
-  h.window.setShown(true)
-  h.spawned[0].finish(0, JSON.stringify([
-    { name: 'eDP-1', focused: false, scale: 1 },
-    { name: 'DP-1', focused: true, scale: 1 },
-  ]))
-  assertEqual(h.window.targetScreen, screen, 'missing wl_output falls back immediately so overlay is not stranded')
-  assertEqual(h.window.pendingMonitorName, 'DP-1', 'remembers focused output awaiting wl_output arrival')
-  h.Quickshell.screens = [screen, third, external]
-  h.window.fireScreensChanged()
-  h.window.flushLater()
-  assertEqual(h.spawned.length, 2, 'arriving focused wl_output triggers re-selection onto the focused output')
-  h.spawned[1].finish(0, JSON.stringify([{ name: 'DP-1', focused: true, scale: 1 }]))
-  assertEqual(h.window.targetScreen, external, 'overlay lands on the newly arrived focused screen')
-
-  // If the follow-up query fails or times out after the delayed output arrives while Hyprland.focusedMonitor is still stale,
-  // the preserved preferredMonitorName still lands the overlay on the now-live focused output.
-  for (const [label, failRetry] of [
-    ['failed retry query', (hr) => hr.spawned[1].finish(1, '')],
-    ['timed-out retry query', (hr) => hr.window.fireQueryTimeout()],
-  ]) {
-    const hr = createHarness([screen, third], { name: 'eDP-1' })
-    hr.window.setShown(true)
-    hr.spawned[0].finish(0, JSON.stringify([
-      { name: 'eDP-1', focused: false, scale: 1 },
-      { name: 'DP-1', focused: true, scale: 1 },
-    ]))
-    hr.Quickshell.screens = [screen, third, external]
-    hr.window.fireScreensChanged()
-    hr.window.flushLater()
-    failRetry(hr)
-    assertEqual(hr.window.targetScreen, external, `${label} still maps onto the newly arrived preferred output`)
-    assertEqual(hr.window.preferredMonitorName, '', `${label} clears preferredMonitorName once resolved`)
-  }
-}
-
-// 7. Unplug recovery, unplug during active query, compositor close recovery, unplug -> close -> reopen, and settled invariance.
-{
-  const h = createHarness([screen, external], { name: 'eDP-1' })
-  h.window.shown = true
-  h.window.targetScreen = external
-  h.Quickshell.screens = [screen]
-  h.window.fireScreensChanged()
-  assertEqual(h.window.targetScreen, null, 'screen removal unmaps before Qt finishes destroying the old window')
-  h.window.flushLater()
-  assertEqual(h.window.targetScreen, screen, 'a showing overlay moves off a disconnected screen')
-
-  // Compositor layer-surface close while shown and liveTargetScreen is still set recovers onto a fresh surface.
-  h.window.simulateCompositorClose()
-  assertEqual(h.window.targetScreen, null, 'compositor layer close triggers clean remap')
-  h.window.flushLater()
-  assertEqual(h.window.targetScreen, screen, 'compositor layer close remaps onto a live screen')
-  assert(h.window.visible, 'remapped overlay is visible again after compositor layer close')
-
-  h.Quickshell.screens = [screen, external]
-  h.Hyprland.focusedMonitor = { name: 'DP-1' }
-  h.window.fireScreensChanged()
-  assertEqual(h.window.targetScreen, screen, 'connecting another screen does not move a settled showing overlay')
-
-  h.window.setShown(false)
-  h.window.fireScreensChanged()
-  assertEqual(h.window.targetScreen, null, 'screen changes leave a closed overlay unmapped')
-
-  h.window.targetScreen = external
-  h.Quickshell.screens = [screen]
-  h.window.fireScreensChanged()
-  assertEqual(h.window.targetScreen, null, 'removing a screen clears any stale reference even while closed')
-
-  // Unplug during an active query followed by a replacement output before the deferred turn:
-  // routing through beginScreenSelection(true) observes the live 2-output count and queries hyprctl.
-  const hActiveUnplug = createHarness([screen, external], { name: 'eDP-1' })
-  hActiveUnplug.window.setShown(true)
-  assertEqual(hActiveUnplug.spawned.length, 1, 'initial multi-output open starts query')
-  hActiveUnplug.Quickshell.screens = [screen]
-  hActiveUnplug.window.fireScreensChanged()
-  hActiveUnplug.Quickshell.screens = [screen, third]
-  hActiveUnplug.window.fireScreensChanged()
-  hActiveUnplug.window.flushLater()
-  assertEqual(hActiveUnplug.spawned.length, 2, 'unplug during active query followed by replacement starts fresh query')
-  hActiveUnplug.spawned[1].finish(0, JSON.stringify([
-    { name: 'eDP-1', focused: false, scale: 1 },
-    { name: 'HDMI-2', focused: true, scale: 1 },
-  ]))
-  assertEqual(hActiveUnplug.window.targetScreen, third, 'replacement output receives the overlay')
-
-  // Unplug -> queue remap -> close -> reopen before deferred remap callback runs.
-  const hRace = createHarness([screen, external, third], { name: 'eDP-1' })
-  hRace.window.shown = true
-  hRace.window.targetScreen = external
-  hRace.Quickshell.screens = [screen, third]
-  hRace.window.fireScreensChanged()
-  hRace.window.setShown(false)
-  hRace.window.setShown(true)
-  hRace.pending.shift()()
-  assertEqual(hRace.window.targetScreen, null, 'stale unplug remap callback does not bypass a newer open')
-  assertEqual(hRace.spawned.length, 1, 'stale unplug remap callback does not spawn a duplicate query')
-  hRace.spawned[0].finish(0, JSON.stringify([
-    { name: 'eDP-1', focused: false, scale: 1 },
-    { name: 'HDMI-2', focused: true, scale: 1 },
-  ]))
-  assertEqual(hRace.window.targetScreen, third, 'newer open resolves cleanly to the focused output')
-}
+// An already-revealed overlay (even if temporarily hidden during a live
+// geometry change or revealed via fallback) is not moved by unrelated screens.
+win.hasRevealed = true
+win.geometryReady = false
+win.focusConfirmed = false
+runScreensChanged(win)
+assert(!win.remapping && pending.length === 0,
+  'connecting another screen does not move an overlay that already revealed')
 
 // Moving an open menu to another output drops the old output's layout.
 const menuQml = read('shell/plugins/menu/Menu.qml')
