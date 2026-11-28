@@ -274,7 +274,9 @@ local function clear_default_binding(keys)
 
   collect(default_bindings[exact_sig])
   if is_plain_us_layout() then
-    collect(default_keycode_bindings[binding_signature(keys, true)])
+    local us_sig = binding_signature(keys, true)
+    collect(default_bindings[us_sig])
+    collect(default_keycode_bindings[us_sig])
   end
 
   if next(matched) == nil then

@@ -232,6 +232,12 @@ personal=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
   awk -F'\t' '$1 == "SUPER+1"')
 [[ $personal == $'SUPER+1\tSUPER + 1\tCustom workspace' ]] ||
   fail "personal o.bind replaces a default bound by matching keycode" "$personal"
+
+personal=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
+  'o.bind("SUPER + SHIFT + code:61", "Custom slash", "true")' | \
+  awk -F'\t' '$1 == "SHIFT+SUPER+SLASH"')
+[[ $personal == $'SHIFT+SUPER+SLASH\tSUPER + SHIFT + code:61\tCustom slash' ]] ||
+  fail "personal o.bind by keycode replaces a default bound by matching US keysym" "$personal"
 pass "personal o.bind replaces matching default bindings instead of stacking"
 
 stacked=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
