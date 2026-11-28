@@ -147,6 +147,7 @@ trap 'rm -rf "$tmpdir"' EXIT
 home="$tmpdir/home"
 stub_bin="$tmpdir/bin"
 mkdir -p "$home/.config/omarchy/defaults" "$stub_bin"
+printf 'XKBLAYOUT=us\nXKBVARIANT=\n' > "$home/.config/omarchy/keyboard-layouts"
 printf 'voxtype\n' > "$home/.config/omarchy/defaults/dictation"
 # The dictation keys are bound only once the selected backend is installed.
 printf '#!/bin/bash\nexit 0\n' > "$stub_bin/voxtype"
@@ -245,3 +246,18 @@ held=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
 [[ $held == $'SHIFT+SUPER+T\tSUPER + SHIFT + T\tStart\nSHIFT+SUPER+T (release)\tSUPER + SHIFT + T\tStop' ]] ||
   fail "personal o.bind_hold replaces a default and keeps both press and release" "$held"
 pass "personal bindings still stack with each other after replacing a default"
+
+# On non-US layouts, physical keycodes produce different symbols (on German,
+# minus is on code:61 while code:20 is ssharp), so a personal keysym bind must
+# not unbind an unrelated default keycode.
+de_home="$tmpdir/de-home"
+mkdir -p "$de_home/.config/omarchy"
+printf 'XKBLAYOUT=de\nXKBVARIANT=\n' > "$de_home/.config/omarchy/keyboard-layouts"
+de_minus=$(PATH="$stub_bin:$PATH" list_bindings "$de_home" \
+  'o.bind("SUPER + minus", "Custom minus", "true")' | \
+  awk -F'\t' '$2 == "SUPER + code:20" || $2 == "SUPER + minus"')
+grep -Fq $'\tSUPER + code:20\t' <<<"$de_minus" ||
+  fail "on a German layout, personal SUPER + minus keeps the default SUPER + code:20 bind" "$de_minus"
+grep -Fq $'\tSUPER + minus\tCustom minus' <<<"$de_minus" ||
+  fail "on a German layout, personal SUPER + minus is registered" "$de_minus"
+pass "non-US layouts do not mis-map physical keycodes as US symbols"
