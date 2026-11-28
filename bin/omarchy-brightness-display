@@ -125,6 +125,7 @@ fi
 # Hardware key repeat present on some devices can otherwise glitch OSD rendering.
 exec {lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
 flock -n "$lock_fd" || exit 0
+export OMARCHY_BRIGHTNESS_DISPLAY_LOCKED=1
 
 if use_apple_display; then
   if (( no_osd )); then

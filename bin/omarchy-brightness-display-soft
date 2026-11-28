@@ -79,7 +79,14 @@ read_level() {
   printf '%s\n' "$max_percent"
 }
 
+acquire_brightness_lock() {
+  [[ ${OMARCHY_BRIGHTNESS_DISPLAY_LOCKED:-0} == "1" ]] && return 0
+  exec {soft_lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
+  flock -w 5 "$soft_lock_fd"
+}
+
 if [[ $step == "reconcile" ]]; then
+  acquire_brightness_lock || exit 0
   active="$(current_shader)"
   [[ -f $toggle_file ]] || is_owned_shader "$active" || exit 0
   has_foreign_shader && exit 0
@@ -103,12 +110,14 @@ if [[ $step == "reconcile" ]]; then
   exit 0
 fi
 
-has_foreign_shader && exit 1
-
 if [[ -z $step ]]; then
+  has_foreign_shader && exit 1
   read_level
   exit 0
 fi
+
+acquire_brightness_lock || exit 0
+has_foreign_shader && exit 1
 
 current="$(read_level)"
 

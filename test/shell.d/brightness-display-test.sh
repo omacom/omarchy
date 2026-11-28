@@ -349,6 +349,23 @@ grep -qF "hyprctl eval hl.config({ decoration = { screen_shader = \"$shader_a\" 
   fail "reconcile restores saved shader when back to solo internal panel"
 pass "reconcile restores saved shader when internal panel is alone again"
 
+# reconcile waits on the shared brightness lock so it reads state written by an
+# in-flight keypress rather than applying a stale shader path.
+: >"$soft_log"
+(
+  exec {hold_fd}>"$runtime_dir/omarchy-brightness-display.lock"
+  flock "$hold_fd"
+  SOFT_ACTIVE_SHADER="[[EMPTY]]" run_soft_reconcile &
+  rec_pid=$!
+  sleep 0.15
+  printf 'b\n' >"$soft_state/omarchy/shaders/software-brightness.slot"
+  flock -u "$hold_fd"
+  wait "$rec_pid"
+)
+grep -qF "hyprctl eval hl.config({ decoration = { screen_shader = \"$shader_b\" } })" "$soft_log" || \
+  fail "reconcile waits for the shared brightness lock before reading saved shader state"
+pass "reconcile shares the brightness lock with keypresses"
+
 : >"$soft_log"
 SOFT_LOG="$soft_log" XDG_RUNTIME_DIR="$runtime_dir" XDG_STATE_HOME="$soft_state" \
   SOFT_ACTIVE_SHADER="$shader_a" PATH="$mock_bin:$soft_bin:$ROOT/bin:$PATH" \
