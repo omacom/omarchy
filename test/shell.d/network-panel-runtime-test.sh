@@ -33,11 +33,13 @@ source = source.replace('import Quickshell.Networking', 'import Quickshell.Netwo
 source = source.replace(/\bNetworking\./g, 'NetworkMock.')
 // The panel's content is built lazily, so its private IDs are exposed from
 // the content root and mirrored on the panel once the test builds it.
+source = source.replace('        GridLayout {\n', '        GridLayout {\n          id: detailsGrid\n')
 source = source.replace('      id: keyCatcher\n', `      id: keyCatcher
       property alias testButton: portalAction
       property alias testTitle: heroSsid
       property alias testBandRow: bandRow
       property alias testNetworkList: networkList
+      property alias testDetailsGrid: detailsGrid
 `)
 source = source.replace('  id: root', `  id: root
   function testEnsureContent() { return panel.ensureContent() }
@@ -45,6 +47,7 @@ source = source.replace('  id: root', `  id: root
   readonly property Item testButton: panel.loadedContent ? panel.loadedContent.testButton : null
   readonly property Item testBandRow: panel.loadedContent ? panel.loadedContent.testBandRow : null
   readonly property Item testNetworkList: panel.loadedContent ? panel.loadedContent.testNetworkList : null
+  readonly property Item testDetailsGrid: panel.loadedContent ? panel.loadedContent.testDetailsGrid : null
   readonly property Item testKeys: panel.loadedContent
   readonly property Item testMeta: panel.loadedContent ? panel.loadedContent.heroMeta : null
   readonly property Item testTitle: panel.loadedContent ? panel.loadedContent.testTitle : null
@@ -119,3 +122,7 @@ grep -qx "connect --interface test-wifi -- Cafe" "$stage/wifi.log" ||
 grep -q "Home" "$stage/wifi.log" &&
   fail "network panel does not spawn omarchy-network-wifi for an already-connected SSID" "$(cat "$stage/wifi.log")"
 pass "network rows follow connects, drops, saves and forgets made outside the panel, with the cursor on its network"
+
+stage_panel details-layout
+run_panel "network details layout"
+pass "network details grid keeps labels and values separated and renders IP/Gateway in full"

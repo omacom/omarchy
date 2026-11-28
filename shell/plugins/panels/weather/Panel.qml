@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Networking
@@ -542,8 +543,11 @@ Panel {
     // popup follows wherever the widget is placed.
     centerOnBar: false
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth((panel.loadedContent ? Math.ceil(panel.loadedContent.implicitWidth) : 0)
-      + 2 * panel.padding + Border.left(panel.borderSpec) + Border.right(panel.borderSpec))
+    contentWidth: panel.fittedContentWidth(Math.max(
+      Style.space(480),
+      (panel.loadedContent ? Math.ceil(panel.loadedContent.implicitWidth) : 0)
+        + 2 * panel.padding + Border.left(panel.borderSpec) + Border.right(panel.borderSpec)
+    ))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
     content: PanelKeyCatcher {
@@ -598,13 +602,13 @@ Panel {
             id: heroIcon
             textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: 5
+            anchors.verticalCenterOffset: Style.space(5)
             text: root.label || "—"
             color: root.bar.foreground
             font.family: root.bar.fontFamily
             // Decorative condition emoji; intentionally larger than the
-            // Style.font.* scale's displayLarge (28).
-            font.pixelSize: 64
+            // Style.font.* scale's displayLarge (28), scaled with fontBaseSize.
+            font.pixelSize: Style.fontPx(64 / 12)
           }
 
           Row {
@@ -621,9 +625,9 @@ Panel {
               text: root.reportTempNum || "—"
               color: root.bar.foreground
               font.family: root.bar.fontFamily
-              // Hero temperature read-out; deliberately oversized, outside
-              // the Style.font.* scale.
-              font.pixelSize: 56
+              // Hero temperature read-out; deliberately oversized, scaled with
+              // fontBaseSize so it never crowds the stats as the card shrinks.
+              font.pixelSize: Style.fontPx(56 / 12)
               font.bold: true
             }
             Text {
@@ -762,7 +766,7 @@ Panel {
             id: weatherStats
             visible: !!root.current
             width: parent.width
-            spacing: Style.space(28)
+            spacing: Style.space(24)
             readonly property real naturalWidth: feelsStat.implicitWidth + windStat.implicitWidth
                                                 + humidityStat.implicitWidth + 2 * spacing
 
