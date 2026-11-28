@@ -187,13 +187,13 @@ pass "press and release bindings on one key do not read as a conflict"
 # Guard the guard: a keysym that lands on an already bound keycode has to be
 # caught, or the check above passes by simply not looking.
 probe=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
-  'o.bind("SUPER + 1", "Conflict probe", "true")' | duplicate_signatures)
+  'o.with_default_bindings(function() o.bind("SUPER + 1", "Conflict probe", "true") end)' | duplicate_signatures)
 grep -Fqx "SUPER+1" <<<"$probe" ||
   fail "the conflict check catches a keysym colliding with a bound keycode"
 
 # Modifier order is cosmetic; Hyprland binds the same chord either way.
 probe=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
-  'o.bind("SUPER + ALT + SHIFT + RIGHT", "Conflict probe", "true")' | duplicate_signatures)
+  'o.with_default_bindings(function() o.bind("SUPER + ALT + SHIFT + RIGHT", "Conflict probe", "true") end)' | duplicate_signatures)
 grep -Fqx "ALT+SHIFT+SUPER+RIGHT" <<<"$probe" ||
   fail "the conflict check ignores modifier order"
 pass "the conflict check catches collisions across keycodes and modifier order"
@@ -211,3 +211,37 @@ rebound=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
 [[ $rebound == $'ALT+SPACE (release)\tALT + SPACE\tDictation on release' ]] ||
   fail "rebinding replaces all bindings for a key and preserves binding options" "$rebound"
 pass "rebinding replaces all bindings for a key and preserves binding options"
+
+# A personal o.bind after Omarchy's defaults replaces a default on the same
+# chord instead of stacking under it, so new defaults never hijack user keys.
+personal=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
+  'o.bind("SUPER + SHIFT + T", "Teams", { launch = "teams-for-linux" })' | \
+  awk -F'\t' '$1 == "SHIFT+SUPER+T"')
+[[ $personal == $'SHIFT+SUPER+T\tSUPER + SHIFT + T\tTeams' ]] ||
+  fail "personal o.bind replaces a default binding on the same chord" "$personal"
+
+personal=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
+  'o.bind("SHIFT + SUPER + t", "Teams", { launch = "teams-for-linux" })' | \
+  awk -F'\t' '$1 == "SHIFT+SUPER+T"')
+[[ $personal == $'SHIFT+SUPER+T\tSHIFT + SUPER + t\tTeams' ]] ||
+  fail "personal o.bind replaces a default regardless of modifier order or case" "$personal"
+
+personal=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
+  'o.bind("SUPER + 1", "Custom workspace", "true")' | \
+  awk -F'\t' '$1 == "SUPER+1"')
+[[ $personal == $'SUPER+1\tSUPER + 1\tCustom workspace' ]] ||
+  fail "personal o.bind replaces a default bound by matching keycode" "$personal"
+pass "personal o.bind replaces matching default bindings instead of stacking"
+
+stacked=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
+  'o.bind("SUPER + SHIFT + T", "First", "true"); o.bind("SUPER + SHIFT + T", "Second", "true")' | \
+  awk -F'\t' '$1 == "SHIFT+SUPER+T"')
+[[ $stacked == $'SHIFT+SUPER+T\tSUPER + SHIFT + T\tFirst\nSHIFT+SUPER+T\tSUPER + SHIFT + T\tSecond' ]] ||
+  fail "multiple personal o.bind calls on a formerly default chord still stack" "$stacked"
+
+held=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
+  'o.bind_hold("SUPER + SHIFT + T", "Start", "true", "Stop", "true")' | \
+  awk -F'\t' '$1 == "SHIFT+SUPER+T" || $1 == "SHIFT+SUPER+T (release)"')
+[[ $held == $'SHIFT+SUPER+T\tSUPER + SHIFT + T\tStart\nSHIFT+SUPER+T (release)\tSUPER + SHIFT + T\tStop' ]] ||
+  fail "personal o.bind_hold replaces a default and keeps both press and release" "$held"
+pass "personal bindings still stack with each other after replacing a default"
