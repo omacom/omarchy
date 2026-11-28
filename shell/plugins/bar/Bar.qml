@@ -574,7 +574,6 @@ Item {
     pendingTooltipTarget = null
     pendingTooltipText = ""
     tooltipTarget = null
-    tooltipText = ""
     tooltipShown = false
   }
 
@@ -1924,10 +1923,28 @@ Item {
     PopupWindow {
       id: tooltipWindow
 
-      visible: root.tooltipShown && root.tooltipTarget !== null && root.tooltipText !== "" && root.targetBelongsToWindow(root.tooltipTarget, barWindow)
+      readonly property bool active: root.tooltipShown && root.tooltipText !== "" && root.targetBelongsToWindow(root.tooltipTarget, barWindow)
       color: "transparent"
+      mask: Region {}
       implicitWidth: Math.ceil(tooltipBubble.implicitWidth)
       implicitHeight: Math.ceil(tooltipBubble.implicitHeight)
+
+      onActiveChanged: {
+        if (active) {
+          tooltipUnmapTimer.stop()
+          anchor.updateAnchor() // qmllint disable unresolved-type
+          visible = true
+        } else if (visible) {
+          tooltipUnmapTimer.restart()
+        }
+      }
+
+      // Keep the surface mapped while hover is warm so Hyprland never fades out a stale label.
+      Timer {
+        id: tooltipUnmapTimer
+        interval: tooltipWarmTimer.interval
+        onTriggered: tooltipWindow.visible = false
+      }
 
       // Each show maps a fresh surface at a whole-number scale before Qt receives
       // the output's fractional one. Keep the bubble transparent until it matches the bar.
@@ -1977,7 +1994,7 @@ Item {
 
       BorderSurface {
         id: tooltipBubble
-        opacity: tooltipWindow.revealed ? 1 : 0
+        opacity: tooltipWindow.active && tooltipWindow.revealed ? 1 : 0
         implicitWidth: tooltipLabel.implicitWidth + 20
         implicitHeight: tooltipLabel.implicitHeight + 14
         color: Commons.Color.tooltip.background
