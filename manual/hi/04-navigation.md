@@ -1,46 +1,48 @@
 # नेविगेशन
 
-Omarchy में सब कुछ keyboard के जरिए होता है — _सब कुछ!_ जब system पहली बार शुरू होता है, तो सचमुच आप अकेले mouse से कुछ भी नहीं कर सकते। लेकिन आप `Super + Space` दबाकर Omarchy Menu खोल सकते हैं और यहाँ से आप लगभग सब कुछ कर सकते हैं।
+Omarchy में सब कुछ कीबोर्ड के ज़रिए होता है — _सब कुछ!_ जब सिस्टम पहली बार शुरू होता है, तो आप सचमुच अकेले माउस से कुछ भी नहीं कर सकते। लेकिन आप `Super + Space` दबाकर Omarchy Menu सामने ला सकते हैं और यहाँ से आप लगभग सब कुछ कर सकते हैं।
 
-लेकिन Omarchy menu का इरादा ज्यादातर समय system चलाने का मुख्य तरीका बनने का भी नहीं है। हम इससे तेज हो सकते हैं! सभी सबसे महत्वपूर्ण applications सीधे अलग-अलग hotkeys से जुड़े हैं। आप terminal `Super + Return` से और browser `Super + Shift + Return` से शुरू करते हैं। एक के बाद एक करके देखें, और आप Hyprland की tiling का जादू काम करते हुए देखेंगे:
+लेकिन Omarchy menu ज़्यादातर समय सिस्टम चलाने का मुख्य तरीका बनने के लिए भी नहीं बना है। हम इससे भी तेज़ हो सकते हैं! सभी सबसे महत्वपूर्ण applications सीधे अलग-अलग hotkeys से बंधे हैं। आप `Super + Return` से terminal शुरू करते हैं और `Super + Shift + Return` से browser। एक के बाद एक करके देखिए, और आपको Hyprland की tiling का जादू काम करता दिखेगा:
 
  ![navigation-browser-terminal](images/navigation-browser-terminal.webp)
 
-फिर आप `Super + J` दबाकर उन्हें बगल-बगल के बजाय एक के ऊपर एक रख सकते हैं:
+फिर आप उन्हें एक-दूसरे के बगल में रखने के बजाय एक के ऊपर एक रखने के लिए `Super + J` दबा सकते हैं:
 
  ![navigation-stacked](images/navigation-stacked.webp)
 
-`Super + J` फिर से दबाकर उन्हें उनकी बगल-बगल वाली स्थितियों में वापस लौटाएँ। फिर browser पर होते हुए windows की अदला-बदली के लिए `Super + Shift + Arrow Right` आज़माएँ।
+उन्हें वापस बगल-बगल की स्थिति में लाने के लिए फिर से `Super + J` दबाइए। फिर browser में रहते हुए windows को आपस में बदलने के लिए `Super + Shift + Arrow Right` दबाकर देखिए।
 
-अब Activity monitor शुरू करने के लिए `Super + Ctrl + T` आज़माएँ। वह floating window के रूप में आएगा। आप `Super + T` से उसे tile कर सकते हैं (और उसे फिर से दबाकर उसे दोबारा floating बना सकते हैं)। अब files manager खोलने के लिए `Super + Shift + F` दबाएँ। आपके पास एक साफ-सुथरा चार-तरफ़ा setup होगा:
+अब Activity monitor शुरू करने के लिए `Super + Shift + T` दबाकर देखिए। वह एक floating window के रूप में दिखाई देगा, जिसमें उसे खींचने के लिए एक titlebar और उसे minimize, maximize और close करने के buttons होंगे। हर floating window को एक ऐसा titlebar मिलता है, वह जहाँ भी हो। आप `Super + T` का उपयोग करके उसे tile कर सकते हैं (और उसे फिर से floating बनाने के लिए वही फिर दबाइए)। अब file manager खोलने के लिए `Super + Shift + F` दबाइए। आपके पास एक साफ़-सुथरा चार-तरफ़ा setup होगा:
 
  ![navigation-fourway-tiling](images/navigation-fourway-tiling.webp)
 
-आप `Super + Arrow` से उस window के बीच नेविगेट करते हैं जिसे आप active करना चाहते हैं। इससे focus बदलेगा और cursor नए application के केंद्र में चला जाएगा।
+आप `Super + Arrow` से उस window पर जाते हैं जिसे आप active बनाना चाहते हैं। इससे focus बदल जाएगा और cursor नए application के केंद्र में चला जाएगा। screen के किनारे पर, यह उसी तरफ़ वाले monitor पर जारी रहता है।
 
-यदि आप `Super + Shift + 2` दबाते हैं, तो आप वर्तमान focused application को दूसरे workspace पर ले जाएँगे। `Super + Shift + 1` उसे वापस ले जाता है। (और `Super + Shift + Alt + 2` वर्तमान focused application को दूसरे workspace पर ले जाएगा, उस पर जाए बिना)।
+यदि आप `Super + Shift + 2` दबाते हैं, तो आप वर्तमान focused application को दूसरे workspace पर ले जाएँगे। `Super + Shift + 1` उसे वापस ले आता है। (और `Super + Shift + Alt + 2` वर्तमान focused application को दूसरे workspace पर ले जाएगा, बिना उस पर switch किए)।
 
-यदि आप `Super` दबाए रखकर mouse से किसी window पर click करते हैं, तो आप उसे जहाँ रखा है वहाँ फिर से व्यवस्थित कर पाएँगे। यदि आप `Super` दबाए रखकर mouse के right button का उपयोग करते हैं, तो आप window का आकार स्वतंत्र रूप से बदल सकते हैं।
+एक से अधिक monitor होने पर, हर monitor के अपने workspace 1 से 10 तक होते हैं। `Super + 2` आपको जिस monitor पर हैं उसके दूसरे workspace पर ले जाता है, और हर monitor की top bar उसके अपने workspaces और वह workspace दिखाती है जो वह दिखा रहा है। `Super + Tab` जिस monitor पर आप हैं उसके workspaces के बीच cycle करता है। `Super + Shift + Ctrl + Arrows` जिस window पर आप हैं उसे उस दिशा वाले monitor पर, उसके दिखाए जा रहे workspace पर ले जाता है, और `Super + Shift + Alt + Arrows` जिस workspace पर आप हैं उसे उस दिशा वाले monitor पर ले जाता है, जहाँ यदि वह खाली हो तो वह वही number ले लेता है। जब आप किसी monitor को unplug करते हैं तो वह अपने workspaces बनाए रखता है: वे किसी दूसरी screen के workspaces से जुड़ जाते हैं, उसके पहले से मौजूद workspaces के बाद की संख्या के साथ, और जब monitor वापस आता है तो वे अपने पुराने numbers के तहत वापस चले जाते हैं।
 
-आप किसी window को `Super + W` या `Super + Q` पर बंद करते हैं (और सभी windows को `Ctrl + Alt + Delete` पर बंद करते हैं)।
+यदि आप `Super` दबाकर रखते हैं और mouse से किसी window पर click करते हैं, तो आप उसे जहाँ वह बैठा है वहाँ पुनर्व्यवस्थित कर पाएँगे। यदि आप `Super` दबाकर रखते हैं और mouse के right button का उपयोग करते हैं, तो आप window का आकार स्वतंत्र रूप से बदल सकते हैं।
 
-आप `Super + F` से full screen भी जा सकते हैं या `Super + Alt + F` से केवल full-width (top bar को बनाए रखते हुए) या `Super + Ctrl + F` से window के भीतर full-screen भी जा सकते हैं (YouTube के लिए बढ़िया है!)।
+आप किसी window को `Super + W` या `Super + Q` से बंद करते हैं (और सभी windows को `Ctrl + Alt + Delete` से बंद करते हैं)।
+
+आप `Super + F` से full screen पर भी जा सकते हैं या `Super + Alt + F` से केवल full-width (top bar बनाए रखते हुए) या `Super + Ctrl + F` से किसी window के भीतर full-screen पर जा सकते हैं (YouTube के लिए अच्छा है!)।
 
 ### Dwindle बनाम scrolling layout
 
-Omarchy के default layout को dwindle कहा जाता है। यह किसी एक workspace पर आपकी खोली गई सभी windows को हर समय दिखाई देता रखता है, भले ही उसे उन्हें छोटा करना पड़े।
+Omarchy के default layout को dwindle कहा जाता है। यह आपके द्वारा एक ही workspace पर खोले गए सभी windows को हर समय दृश्यमान रखता है, भले ही उसे उन्हें छोटा करना पड़े।
 
  ![navigation-dwindle-layout](images/navigation-dwindle-layout.webp)
 
-लेकिन आप किसी workspace को scrolling layout में बदलने का विकल्प भी चुन सकते हैं जहाँ windows display के दिखाई देने वाले किनारे से परे, बगल-बगल में एक कतार में लगी होती हैं। आप `Super + L` के जरिए किसी एक workspace को इस layout में बदलते हैं।
+लेकिन आप किसी workspace को scrolling layout में बदलना भी चुन सकते हैं जहाँ windows display के दृश्यमान किनारे से परे, बगल-बगल में पंक्तिबद्ध होते हैं। आप `Super + L` के ज़रिए किसी एक workspace को इस layout में बदलते हैं।
 
-`Super + L` फिर से दबाने से workspace floating हो जाता है, जहाँ windows स्वतंत्र रूप से overlap होती हैं और आप उन्हें खुद रखते हैं, और तीसरी बार दबाने से वह dwindle पर लौट आता है। `Super + Alt + L` उन्हें दूसरी दिशा में ले जाता है। कोई window जो वैसे भी float करती है — जिसे आपने `Super + T` से बाहर निकाला है, या कोई app जो हमेशा floating खुलती है — workspace के tiling पर वापस जाने पर भी floating ही रहती है। Top bar जिस workspace पर आप हैं उसे उसके layout के साथ चिह्नित करता है: dwindle के लिए एक वर्ग, scrolling के लिए एक वृत्त, और floating के लिए एक त्रिभुज। उस चिह्न पर click करने से भी layout बदलता रहता है।
+`Super + L` फिर दबाने से workspace floating हो जाता है, जहाँ windows स्वतंत्र रूप से overlap होते हैं और आप उन्हें खुद रखते हैं, और तीसरी बार दबाने से वह dwindle पर वापस आ जाता है। `Super + Alt + L` इनमें से उल्टी दिशा में जाता है। कोई window जो वैसे भी float करता है — जिसे आपने `Super + T` से बाहर निकाला है, या कोई app जो हमेशा floating खुलता है — workspace के tiling पर वापस जाने पर भी floating बना रहता है। top bar जिस workspace पर आप हैं उसे उसके layout के साथ चिह्नित करती है: dwindle के लिए एक वर्ग, scrolling के लिए एक वृत्त, और floating के लिए एक त्रिभुज। उस चिह्न पर click करने से भी layout cycle होता है, और उन laptops पर जिनमें display key है, वह भी यही करता है।
 
  ![navigation-scrolling-layout](images/navigation-scrolling-layout.webp)
 
-यह चुनाव प्रति workspace होता है, और यह बना रहता है। इसलिए आप workspace 1 को browsing के लिए dwindle पर और workspace 2 को code के लिए scrolling पर रख सकते हैं, और restart के बाद वे उसी तरह वापस आएँगे।
+यह चुनाव प्रति workspace है, और यह बना रहता है। इसलिए आप browsing के लिए workspace 1 को dwindle पर और code के लिए workspace 2 को scrolling पर रख सकते हैं, और restart के बाद वे उसी तरह वापस आएँगे।
 
-यदि आप scrolling layout को default के रूप में उपयोग करना चाहते हैं, तो आप वह `~/.config/hypr/looknfeel.lua` में set कर सकते हैं:
+यदि आप scrolling layout को default के रूप में उपयोग करना चाहते हैं, तो आप उसे `~/.config/hypr/looknfeel.lua` में set कर सकते हैं:
 
 ```lua
 hl.config({
@@ -52,32 +54,38 @@ hl.config({
 
 ### Floating workspaces
 
-Floating workspace पारंपरिक desktop की तरह काम करता है: windows overlap होती हैं, और आप उन्हें खुद हटाते और उनका आकार तय करते हैं। प्रत्येक window को आपकी theme के रंगों में एक titlebar मिलता है, जिसमें minimize, maximize, और close करने के buttons होते हैं। `Super + M` focused window को भी minimize कर देता है। Minimize की गई window dock में प्रतीक्षा करती है; उसे वापस लाने के लिए उसकी app पर click करें। किसी window को आगे लाने के लिए उस पर click करें। उसे किसी भी किनारे या कोने से resize करें। Window को maximize करते हुए top bar को दिखाई देता रखने के लिए titlebar पर double-click करें, और उसका पुराना आकार वापस पाने के लिए फिर से double-click करें।
+एक floating workspace पारंपरिक desktop की तरह काम करता है: windows overlap होते हैं, और आप उन्हें खुद ले जाते हैं और उनका आकार खुद तय करते हैं। हर window को आपके theme के रंगों में एक titlebar मिलता है, जिसमें minimize, maximize और close करने के buttons होते हैं। `Super + M` focused window को भी minimize कर देता है। एक minimized window dock में प्रतीक्षा करता है; उसे वापस लाने के लिए उसके app पर click कीजिए। किसी window को आगे लाने के लिए उस पर click कीजिए। उसे किसी भी किनारे या कोने से resize कीजिए। top bar को दृश्य में रखते हुए window को maximize करने के लिए titlebar पर double-click कीजिए, और उसका पुराना आकार वापस पाने के लिए फिर से double-click कीजिए। Chrome और अन्य Chromium-आधारित browsers, Disks और Document Viewer titlebar को छोड़ देते हैं और इसके बजाय अपने स्वयं के header का उपयोग करते हैं; `Super + Alt + F` उन्हें maximize करता है, और `Super + M` उन्हें minimize करता है।
 
-Floating workspace एक dock भी दिखाता है, जिसमें आपकी pinned apps, जो कुछ भी चल रहा है वह सब, और apps button के पीछे हर app का grid होता है, जिसे `Super + Alt + Space` और Omarchy menu में _Apps_ भी खोलते हैं। किसी app को uninstall करने के लिए grid पर उस पर right-click करें, या `Delete` दबाएँ। किसी app को खोलने के लिए, या उसकी window को आगे लाने के लिए उस पर click करें; उसकी windows में चक्र लगाने के लिए फिर से click करें। Middle-click से नई window खुलती है। किसी icon को हटाने के लिए उसे dock के साथ-साथ drag करें; चल रही app को दूसरों के बीच drag करने से वह वहीं बनी रहती है। किसी app को dock में रखने, उसे बाहर निकालने, या उसे quit करने के लिए right-click करें। Dock fullscreen window के रास्ते से हट जाता है। Dock को किसी दूसरे किनारे पर ले जाने के लिए या pointer के उसके किनारे तक पहुँचने तक उसे छिपाए रखने के लिए apps button पर right-click करें। यह स्थिति _Trigger > Appearance > Dock > Dock Position_ के अंतर्गत भी है, और `omarchy dock position left` और `omarchy dock autohide on` दोनों को terminal से set करते हैं। Dock में आप जिन apps को रखते हैं वे तब फीके होते हैं जब वे नहीं चल रहे होते हैं।
+हर workspace में एक dock होता है, जिसमें आपके pinned apps, जो कुछ भी चल रहा है वह सब, और apps button के पीछे हर app की एक grid होती है, जिसे `Super + Alt + Space` और Omarchy menu में _Apps_ भी खोलते हैं। किसी app को uninstall करने के लिए grid पर उस पर right-click कीजिए, या `Delete` दबाइए। किसी app को खोलने के लिए, या उसकी window को आगे लाने के लिए उस पर click कीजिए; उसकी windows के बीच cycle करने के लिए फिर से click कीजिए। Files केवल उसी workspace से एक window वापस लाता है जिस पर आप हैं और अन्यथा एक नई window खोलता है, और Terminal और Agent हमेशा एक और शुरू करते हैं, हालाँकि minimized window पहले वापस आता है। Middle-click एक नई window खोलता है। किसी icon को dock के साथ खींचकर उसे ले जाइए; किसी चल रहे app को अन्य apps के बीच खींचने से वह वहाँ बना रहता है। किसी app को dock में रखने, उसे बाहर निकालने, या उसे quit करने के लिए right-click कीजिए। जब workspace खाली होता है तो dock बाहर रहता है, और एक बार workspace में कोई window आ जाने पर यह तब तक छिपा रहता है जब तक pointer उसके किनारे तक न पहुँचे। एक fullscreen window उसे पूरी तरह छिपा देता है। dock को वहाँ ले जाने के लिए apps button को screen के किसी अन्य किनारे की ओर खींचिए। किसी किनारे को चुनने के लिए उस पर right-click करके _Position_, default layout को उसी तरह set करने के लिए _Layout_ जैसा _Appearance > Workspace Layout_ करता है, और dock को हमेशा चालू रखने, पहले app से उसे छिपाने, या उसे हमेशा छिपा रखने के लिए _Visibility_ चुनिए। `omarchy dock visibility always` terminal से उसे set करता है। position _Appearance > Dock > Dock Position_ के तहत भी है, और `omarchy dock position left` terminal से उसे set करता है। आप dock में जो apps रखते हैं वे तब फीके रहते हैं जब वे चल नहीं रहे होते। dock को floating workspaces तक सीमित रखने के लिए, _Appearance > Dock > Dock Only on Floating_ या `omarchy dock tiling off` का उपयोग कीजिए।
 
-नए workspaces, और जिन्हें भी आपने `Super + L` से अपना खुद का layout नहीं दिया है, वे default layout का उपयोग करते हैं। Default बदलने से बिना windows वाला हर workspace उस पर reset हो जाता है, जबकि जिस पर windows हैं वह अपना मौजूदा layout बनाए रखता है। Dock में minimize की गई window अभी भी उस workspace पर एक window मानी जाती है जिसे उसने छोड़ा था। उसे _Trigger > Appearance > Workspace Layout_ के अंतर्गत चुनें: Tiling, Scrolling, या Floating। `omarchy-hyprland-workspace-layout-default scrolling` उसे terminal से set करता है।
+नए workspaces, और कोई भी workspace जिसे आपने `Super + L` से उसका अपना layout नहीं दिया है, default layout का उपयोग करते हैं। default बदलने से बिना windows वाले हर workspace उसी पर reset हो जाते हैं, जबकि जिस पर windows हैं वह जो layout उसके पास है उसे बनाए रखता है। dock में minimized की गई window अभी भी उस workspace पर एक window के रूप में गिनी जाती है जिसे उसने छोड़ा था। उसे _Appearance > Workspace Layout_ के तहत चुनिए: Tiling, Scrolling, या Floating। `omarchy hyprland workspace layout default scrolling` terminal से उसे set करता है।
 
-### Windows को group करना
+### Windows को समूहबद्ध करना
 
-Windows को `Super + G` का उपयोग करके group किया जा सकता है। एक बार जब आप किसी group में होते हैं, तो उसके active रहते हुए आप जो हर window शुरू करेंगे वह group से संबंधित होगी। आप `Super + Ctrl + Arrow Left/Right` का उपयोग करके या क्रम में सीधे grouped window पर जाने के लिए `Super + Alt + 1/2/3/4` का उपयोग करके इन grouped windows के बीच जा सकते हैं।
+Windows को `Super + G` का उपयोग करके समूहबद्ध किया जा सकता है। एक बार जब आप किसी group में होते हैं, तो जब वह active होता है तब आप जो भी window शुरू करेंगे वह group से संबंधित होगा। आप इन समूहबद्ध windows के बीच `Super + Ctrl + Arrow Left/Right` का उपयोग करके या क्रम में सीधे समूहबद्ध windows पर जाने के लिए `Super + Alt + 1/2/3/4` का उपयोग करके जा सकते हैं।
 
-आप `Super + Alt + G` से किसी window को grouping से बाहर ले जा सकते हैं या `Super + G` फिर से दबाकर पूरे group को खत्म कर सकते हैं। अंत में, आप `Super + Alt + Arrows` से group के बाहर की windows को उसके भीतर ले जा सकते हैं।
+आप किसी window को `Super + Alt + G` से grouping से बाहर ले जा सकते हैं या फिर से `Super + G` दबाकर पूरे group को समाप्त कर सकते हैं। अंत में, आप group के बाहर की windows को `Super + Alt + Arrows` से उसके अंदर ले जा सकते हैं।
 
-### Windows को pop करना
+### Windows को बाहर निकालना
 
-आप `Super + O` से किसी window को उसके workspace आवंटन से बाहर pop कर सकते हैं। वह उसे एक floating window के रूप में pin कर देगा जो आप जिस भी workspace पर जाते हैं वहाँ आपका पीछा करेगी। Video players और ऐसी ही चीज़ों के लिए बढ़िया है।
+आप किसी window को `Super + O` से उसके workspace आवंटन से बाहर निकाल सकते हैं। वह उसे एक floating window के रूप में pin कर देगा जो आप जिस भी workspace पर जाते हैं वहाँ आपका पीछा करता है। video players और ऐसी ही चीज़ों के लिए बढ़िया।
 
  ![navigation-popped-window](images/navigation-popped-window.webp)
 
 ### Scratchpad workspace
 
-अंत में, एक विशेष scratchpad workspace है जो आप वर्तमान में जिस भी workspace पर हैं उसके ऊपर नीचे आता है, काफी हद तक Quake console की तरह। उसे `Super + Grave` या `Super + S` से toggle करें, और वहाँ कोई window `Super + Shift + Grave` या `Super + Alt + S` का उपयोग करके रखें।
+एक विशेष full-size scratchpad workspace है जो आप वर्तमान में जिस भी workspace पर हैं उसके ऊपर overlay होता है। आप उस पर मौजूद चीज़ों तक `Super + S` से पहुँचते हैं, और आप वहाँ windows को `Super + Alt + S` का उपयोग करके रखते हैं।
 
-यह विशेष रूप से agent चला रहे terminal के लिए, या उन controls के लिए अच्छी तरह काम करता है जिनके साथ आप वर्तमान workspace को छोड़े बिना जल्दी से interact करना चाहते हैं। किसी window को scratchpad से हटाने के लिए, उसे `Super + Shift + 1` जैसी किसी चीज़ से सीधे दूसरे workspace पर भेजें।
+यह controls या किसी terminal के लिए अच्छी तरह काम करता है जिसके साथ आप वर्तमान workspace को छोड़े बिना जल्दी से interact करना चाहते हैं।
 
-जबकि scratchpad में एक ही window होती है, यह screen पर फैलने के बजाय केंद्र में स्थित panel के रूप में नीचे आता है। उस पर दूसरी app रखें और यह पूरी width पर वापस चला जाता है, ताकि दोनों को बगल-बगल में बैठने के लिए जगह मिले।
+### Quake console
 
-### इसकी आदत पड़ने में थोड़ा समय लगता है!
+अंत में, एक आधा-ऊँचाई वाला Quake console है जो आप वर्तमान में जिस भी workspace पर हैं उसके ऊपर नीचे आता है। उसे `Super + the key above Tab` (US layouts पर grave) से toggle कीजिए, और वहाँ एक window रखने के लिए `Super + Shift + the key above Tab` का उपयोग कीजिए।
 
-अपने desktop को इस तरह नेविगेट करने की आदत पड़ने में थोड़ा समय लगता है, लेकिन एक बार जब आपको इसकी आदत पड़ जाती है, तो पारंपरिक mouse-चालित desktop अनुभव पर वापस जाना मुश्किल होगा!
+पहली बार जब यह खुलता है, तो यह आपके default agent को शुरू करता है, या यदि आपने अभी तक एक नहीं चुना है तो आपको एक चुनने के लिए कहता है। जब console में एक ही window होता है, तो यह screen पर फैलने के बजाय एक केंद्रित panel के रूप में नीचे आता है। उस पर दूसरा app रखिए और यह full width पर वापस चला जाता है, ताकि दोनों को बगल-बगल बैठने के लिए जगह मिल सके।
+
+किसी window को scratchpad या console दोनों में से किसी से भी हटाने के लिए, उसे `Super + Shift + 1` जैसी किसी चीज़ से सीधे किसी अन्य workspace पर भेज दीजिए।
+
+### इसकी आदत पड़ने में कुछ समय लगता है!
+
+अपने desktop को इस तरह navigate करने की आदत पड़ने में थोड़ा समय लगता है, लेकिन एक बार जब आपको इसकी आदत पड़ जाएगी, तो पारंपरिक mouse-संचालित desktop अनुभव पर वापस जाना कठिन होगा!

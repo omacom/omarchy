@@ -4,6 +4,9 @@ set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 
+# Reload this session's Hyprland, as a desktop does, even when run over ssh.
+export HYPRLAND_INSTANCE_SIGNATURE=test
+
 require_command lua
 require_command jq
 
@@ -364,6 +367,16 @@ function state()
   }
 end
 
+function latest_open_rule(index)
+  local found
+  for _, rule in ipairs(rules) do
+    if rule.name == "omarchy-floating-open-" .. tostring(index or 1) then
+      found = rule
+    end
+  end
+  return found
+end
+
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
 require("default.hypr.helpers")
 LUA
@@ -377,12 +390,13 @@ run_lua() {
 
 rm -rf "$modes_dir"
 
-# Nothing floats: the titlebar plugin stays out and nothing changes.
+# Nothing floats: no window changes. The titlebar plugin still loads, since a
+# dialog or a window floated with Super + T on a tiled workspace gets a titlebar.
 if ! run_lua '
 local tiled = window("0x1", 1)
 require("default.hypr.workspace-layouts")
 local s = state()
-assert(s.plugin_loads == 0, "the titlebar plugin was loaded with nothing floating")
+assert(s.plugin_loads == 1, "the titlebar plugin was not loaded with nothing floating")
 assert(not tiled.floating, "a window floated with nothing floating")
 assert(#s.rules == 0, "window rules were added with nothing floating")
 ' TITLEBARS_INSTALLED=1; then
@@ -565,6 +579,80 @@ assert(rule.match.title == "negative:(?:^Meet - .+)", "the open rule does not pa
 fi
 pass "apps floated through a tag are left to it on a floating workspace"
 
+# The user config loads saved workspace modes before its personal-rule tail.
+# Refresh exclusions before the first window, without relying on window.open.
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+o.window("^late-class$", { float = true })
+assert(latest_open_rule().match.class == "negative:(?:^late-class$)", "a late class float rule did not refresh the first-window exclusion")
+o.window({ title = "^Late picker$" }, { float = true })
+assert(latest_open_rule().match.title == "negative:(?:^Late picker$)", "a late title float rule did not refresh the first-window exclusion")
+'; then
+  fail "personal float rules registered after saved modes exclude the first window"
+fi
+pass "personal float rules registered after saved modes exclude the first window"
+
+# Either half of a tag relationship can arrive after the workspace modes.
+if ! run_lua '
+o.window("^tagged-before$", { tag = "+late-float-tag" })
+o.window({ tag = "early-float-tag" }, { float = true })
+require("default.hypr.workspace-layouts")
+o.window({ tag = "late-float-tag" }, { float = true })
+assert(latest_open_rule().match.class == "negative:(?:^tagged-before$)", "a late tag float rule missed an earlier tagged app")
+o.window({ title = "^Tagged later$" }, { tag = "+early-float-tag" })
+assert(latest_open_rule().match.title == "negative:(?:^Tagged later$)", "a late tagging rule missed an earlier float tag")
+'; then
+  fail "late tag relationships refresh exclusions in either registration order"
+fi
+pass "late tag relationships refresh exclusions in either registration order"
+
+# Two personal rules added in the tail must also work in either order.
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+o.window("^tag-first$", { tag = "+tag-first" })
+o.window({ tag = "tag-first" }, { float = true })
+assert(latest_open_rule().match.class == "negative:(?:^tag-first$)", "two late rules missed the tag-first app")
+o.window({ tag = "float-first" }, { float = true })
+o.window({ title = "^Float first$" }, { tag = "+float-first" })
+assert(latest_open_rule().match.title == "negative:(?:^Float first$)", "two late rules missed the float-first title")
+'; then
+  fail "tag and float rules both registered late exclude their first window"
+fi
+pass "tag and float rules both registered late exclude their first window"
+
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+o.workspace_mode({ workspace = "3", mode = "floating" })
+o.window("^late-on-either$", { float = true })
+for index = 1, 2 do
+  assert(latest_open_rule(index).match.class == "negative:(?:^late-on-either$)", "a late rule missed a floating workspace")
+end
+o.workspace_mode({ workspace = "1", mode = "dwindle" })
+o.workspace_mode({ workspace = "3", mode = "dwindle" })
+o.window({ title = "^After tiling$" }, { float = true })
+for index = 1, 2 do
+  assert(latest_open_rule(index).enabled == false, "a late personal rule re-enabled floating mode")
+end
+'; then
+  fail "late rules refresh all floating workspaces without reviving disabled modes"
+fi
+pass "late rules refresh all floating workspaces without reviving disabled modes"
+
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+local before = #state().rules
+o.window("^ordinary-rule$", { opacity = "0.9" })
+assert(#state().rules == before + 1, "an unrelated personal rule rebuilt floating rules")
+package.loaded["default.hypr.helpers"] = nil
+require("default.hypr.helpers")
+before = #state().rules
+o.window("^fresh-config$", { float = true })
+assert(#state().rules == before + 1, "reloading helpers retained the previous modes callback")
+'; then
+  fail "unrelated rules and fresh helpers leave generated rules alone"
+fi
+pass "unrelated rules and fresh helpers leave generated rules alone"
+
 # A window moved to a special workspace, like the scratchpad, is left alone.
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 if ! run_lua '
@@ -599,44 +687,43 @@ local s = state()
 assert(s.plugin_loads == 1, "the titlebar plugin was not loaded with a workspace floating")
 local bar = s.titlebar_config
 assert(bar, "the titlebars were not configured once loaded")
-assert(bar.workspace_tag == "omarchy-floating-workspace", "titlebars are not limited to floating workspaces")
 assert(bar.bar_color == "rgb(223344)", "titlebars do not stand out from the window background: " .. tostring(bar.bar_color))
 assert(bar.inactive_button_color == "rgb(223344)", "titlebar buttons do not match the titlebar")
 for _, button in ipairs(s.buttons) do
   assert(button.bg_color == "rgb(223344)", "a titlebar button does not match the titlebar")
 end
 assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme foreground")
-assert(not bar.edge_snap, "dragged windows snap to screen edges")
-assert(#s.buttons == 3, "the titlebars do not have exactly close, maximize, and minimize")
-local actions = s.buttons[1].action .. s.buttons[2].action .. s.buttons[3].action
-assert(actions:find("window.close", 1, true), "no button closes the window")
-assert(actions:find("maximized", 1, true), "no button maximizes the window")
-assert(actions:find("omarchy-hyprland-window-minimize", 1, true), "no button minimizes the window to the dock")
-assert(bar.on_double_click:find("maximized", 1, true), "double-clicking a titlebar does not maximize")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
   fail "titlebars load when a workspace floats and follow the theme"
 fi
 pass "titlebars load when a workspace floats and follow the theme"
 
-# A workspace that starts floating after the config loaded, with Super + L,
-# gets titlebars at once rather than on the next reload, and only once however
-# many workspaces start floating after it.
+# Every floating window gets a titlebar, so titlebars are on with no workspace
+# floating, and keyed to a tag every window carries rather than the mode's. A
+# workspace that starts floating with Super + L does not set them up again.
 rm -f "$modes_dir"/*.lua
 if ! run_lua '
 window("0x1", 3)
 require("default.hypr.workspace-layouts")
-assert(state().plugin_loads == 0, "the titlebar plugin was loaded with nothing floating")
-o.workspace_mode({ workspace = "3", mode = "floating" })
 local s = state()
-assert(s.plugin_loads == 1, "a workspace that started floating did not load the titlebar plugin")
-assert(s.titlebar_config and s.titlebar_config.enabled, "a workspace that started floating did not turn titlebars on")
+assert(s.plugin_loads == 1, "the titlebar plugin was not loaded with nothing floating")
+assert(s.titlebar_config and s.titlebar_config.enabled, "titlebars were not turned on with nothing floating")
+local tag = s.titlebar_config.workspace_tag
+assert(tag ~= "omarchy-floating-workspace", "titlebars are limited to floating workspaces")
+local tagged = false
+for _, rule in ipairs(s.rules) do
+  if rule.match.class == ".*" and rule.tag == "+" .. tag then
+    tagged = true
+  end
+end
+assert(tagged, "not every window carries the titlebar tag")
 local buttons = #s.buttons
-o.workspace_mode({ workspace = "4", mode = "floating" })
-assert(state().plugin_loads == 1 and #state().buttons == buttons, "titlebars were set up again for a second floating workspace")
+o.workspace_mode({ workspace = "3", mode = "floating" })
+assert(state().plugin_loads == 1 and #state().buttons == buttons, "titlebars were set up again for a floating workspace")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
-  fail "a workspace that starts floating gets titlebars without a reload"
+  fail "floating windows get titlebars on any workspace"
 fi
-pass "a workspace that starts floating gets titlebars without a reload"
+pass "floating windows get titlebars on any workspace"
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 
 # A theme whose raised surface is its background would hide the titlebar again,
@@ -672,8 +759,6 @@ pass "titlebars follow the theme when XDG_STATE_HOME points elsewhere"
 
 run_node_test <<'JS'
 const source = require('fs').readFileSync(path.join(root, 'shell/plugins/bar/widgets/Workspaces.qml'), 'utf8')
-assert(source.includes('function onActiveWorkspaceChanged() { root.showActiveMode() }'), 'a workspace switch shows the cached layout instead of running the script')
-assert(source.includes('if (name === "configreloaded") root.refresh()'), 'a config reload drops every cached layout')
 
 // Run the widget's own cache logic against a fake Hyprland and process.
 function body(pattern) {

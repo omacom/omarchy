@@ -38,32 +38,44 @@ fallback() {
   exit 0
 }
 
-contrast() {
-  local color="$1"
-  local sample="$2"
-
-  awk -v fg="$color" -v bg="$sample" '
+# The more legible of the theme's two colors over the sampled wallpaper, lifted
+# toward white or black until it reaches the contrast themes are asked for
+# between text and background. A theme's text is tuned to its own background,
+# so over a wallpaper it can win the pick and still read dim.
+legible() {
+  awk -v text="$text_color" -v background="$background_color" -v sample="$1" '
     function channel(hex, start) {
       return strtonum("0x" substr(hex, start, 2)) / 255
     }
     function linear(c) {
       return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ^ 2.4
     }
-    function luminance(hex, r, g, b) {
-      r = linear(channel(hex, 2))
-      g = linear(channel(hex, 4))
-      b = linear(channel(hex, 6))
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    function luminance(r, g, b) {
+      return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+    function hex_luminance(hex) {
+      return luminance(channel(hex, 2), channel(hex, 4), channel(hex, 6))
+    }
+    function contrast(l1, l2) {
+      return l1 > l2 ? (l1 + 0.05) / (l2 + 0.05) : (l2 + 0.05) / (l1 + 0.05)
     }
     BEGIN {
-      l1 = luminance(fg)
-      l2 = luminance(bg)
-      if (l1 < l2) {
-        t = l1
-        l1 = l2
-        l2 = t
+      target = 7
+      under = hex_luminance(sample)
+      pick = contrast(hex_luminance(background), under) > contrast(hex_luminance(text), under) ? background : text
+      r = channel(pick, 2)
+      g = channel(pick, 4)
+      b = channel(pick, 6)
+      toward = luminance(r, g, b) > under ? 1 : 0
+
+      for (step = 0; step < 20 && contrast(luminance(r, g, b), under) < target; step++) {
+        mix = 1 / (20 - step)
+        r += (toward - r) * mix
+        g += (toward - g) * mix
+        b += (toward - b) * mix
       }
-      printf "%.6f\n", (l1 + 0.05) / (l2 + 0.05)
+
+      printf "#%02x%02x%02x\n", int(r * 255 + 0.5), int(g * 255 + 0.5), int(b * 255 + 0.5)
     }
   '
 }
@@ -90,6 +102,14 @@ screen_width=${BASH_REMATCH[1]}
 screen_height=${BASH_REMATCH[2]}
 ((screen_width > 0 && screen_height > 0 && bar_size > 0)) || fallback
 
+# Only the bar strip's mean colour is needed, so sample on a canvas no wider than
+# 1920 px; a 6K or 8K screen would otherwise add a full-size intermediate image.
+if ((screen_width > 1920)); then
+  screen_height=$(((screen_height * 1920 + screen_width - 1) / screen_width))
+  bar_size=$(((bar_size * 1920 + screen_width - 1) / screen_width))
+  screen_width=1920
+fi
+
 case "$position" in
 top)
   crop="${screen_width}x${bar_size}+0+0"
@@ -111,18 +131,24 @@ esac
 
 # Sample the first frame only. Without the selector a video background makes
 # ImageMagick decode the whole file and emit one value per frame, and the match
-# below then fails into the fallback colour.
-pixel=$(magick "$background_path[0]" -auto-orient \
-  -resize "${screen_width}x${screen_height}^" \
+# below then fails into the fallback colour. Let JPEG decode at about canvas size
+# and box-scale to the canvas, so a 6K or 8K photo fits the limit without a
+# second full-size resize buffer. Box scaling still averages every source pixel;
+# point sampling would alias on fine stripes and pick the wrong text color. Do
+# not let an oversized image spill its pixel cache into a memory map or /tmp (a
+# tmpfs on Omarchy); fall back to the configured text color when the bounded
+# sample cannot finish cheaply.
+pixel=$(MAGICK_MEMORY_LIMIT=512MiB \
+  MAGICK_MAP_LIMIT=0 \
+  MAGICK_DISK_LIMIT=0 \
+  MAGICK_TIME_LIMIT=5 \
+  MAGICK_THREAD_LIMIT=2 \
+  timeout --kill-after=1s 5s magick -define jpeg:size="${screen_width}x${screen_height}" "$background_path[0]" -auto-orient \
+  -scale "${screen_width}x${screen_height}^" \
   -gravity center -extent "${screen_width}x${screen_height}" \
   -gravity NorthWest -crop "$crop" +repage \
   -resize '1x1!' -format '%[fx:int(255*r)],%[fx:int(255*g)],%[fx:int(255*b)]' info:- 2>/dev/null || true)
 [[ $pixel =~ ^([0-9]+),([0-9]+),([0-9]+)$ ]] || fallback
 
 sample=$(printf '#%02x%02x%02x' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}")
-text_contrast=$(contrast "$text_color" "$sample")
-background_contrast=$(contrast "$background_color" "$sample")
-
-awk -v text="$text_contrast" -v background="$background_contrast" 'BEGIN { exit !(background > text) }' \
-  && printf '%s\n' "$background_color" \
-  || printf '%s\n' "$text_color"
+legible "$sample"

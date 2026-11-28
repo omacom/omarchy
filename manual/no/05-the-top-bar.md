@@ -1,138 +1,144 @@
-# Menylinjen
+# Toppfeltet
 
-Stripa langs toppen av skjermen er Omarchy-linjen. Den er ikke en påskrudd statuslinje, men en del av Omarchy-skallet, den ene langtidskjørende Quickshell-prosessen som også tegner menyen, varslene, OSD-sprettoppvinduene og låseskjermen. Derfor tematiseres den perfekt med alt annet, og derfor åpner et panel øyeblikkelig i stedet for å starte en ny app.
+Stripen langs toppen av skjermen din er Omarchy-feltet. Det er ikke et påskrudd statusfelt, men en del av Omarchy-skallet, den ene Quickshell-prosessen som kjører lenge og også tegner menyen, varslene, OSD-popupene og låseskjermen. Derfor matcher det temaet perfekt med alt annet, og derfor åpnes et panel øyeblikkelig i stedet for å starte en ny app.
 
-Den er også den ene delen av skrivebordet som alltid er på skjermen, så det er verdt å vite hva alle de små tegnene gjør.
+Det er også den eneste delen av skrivebordet som alltid er på skjermen, så det er verdt å vite hva alle de små glyfene gjør.
 
-## Hva som er på den som standard
+## Hva som er på det som standard
 
-Linjen har tre seksjoner. Til venstre sitter Omarchy-logoen (menystarteren) og arbeidsområdeindikatorene. I midten får du statusindikatorene, klokken, Elsewhen (en verdensk klokke), været og et merke for Omarchy-oppdatering. Til høyre: tastaturoppsettet (når mer enn ett er konfigurert), systemstatusfeltet, agenter, bluetooth, nettverk, lyd, skjerm og strøm.
+Feltet har tre seksjoner. Til venstre sitter Omarchy-logoen (menystarteren) og arbeidsområdeindikatorene. I midten får du statusindikatorene, klokken, Elsewhen (en verdensklokke), været og et merke for Omarchy-oppdatering. Til høyre: systemstatusfeltet, tastaturoppsettet (når mer enn ett oppsett eller én inndatametode er konfigurert), agenter, bluetooth, nettverk, lyd, skjerm og strøm.
 
-Noen av disse vises bare når de har noe å si. Tastaturoppsettet vises bare hvis du har konfigurert mer enn ett oppsett. Oppdateringsmerket vises bare når det venter en Omarchy-oppdatering. Og agentikonet vises første gang Omarchy finner AI-kodingsbruk på maskinen (se [AI](17-ai.md)).
+Noen av disse dukker bare opp når de har noe å si. Tastaturoppsettet vises bare hvis du har konfigurert mer enn ett oppsett eller én inndatametode. Oppdateringsmerket vises bare når det venter en Omarchy-oppdatering.
 
 ## Å klikke rundt
 
-Nesten hver widget gjør noe ved venstre-, høyre- og midtklikk, og flere svarer på rulling. Dette er delen folk går glipp av — høyre- og midtknappene er der mye av det gode skjuler seg.
+Nesten hver widget gjør noe ved venstre-, høyre- og midtklikk, og flere reagerer på rulling. Dette er delen folk går glipp av — det er på høyre- og midtknappen mye av det gode skjuler seg.
 
-| Widget | Venstre | Høyre | Midt / rulling |
+| Widget | Venstre | Høyre | Midt / rull |
 | --- | --- | --- | --- |
-| Meny | Omarchy-menyen | Ny terminal | — |
-| Arbeidsområder | Fokuser det arbeidsområdet | — | Rulling: neste/forrige arbeidsområde |
-| Klokke | Kalender-sprettoppvindu | Bla gjennom etikettformatet | Midt: tidssonevelger |
-| Vær | Prognose-sprettoppvindu | Fullt vær som et varsel | Midt: oppdater |
-| Lyd | Lydpanel | Demp | Midt: panel · rulling: volum |
-| Mikrofon | Demp mikrofonen | — | Midt: lydpanel · rulling: inndatavolum |
+| Meny | Omarchy-meny | Ny terminal | — |
+| Arbeidsområder | Fokuser det arbeidsområdet på denne skjermen | — | Rull: neste/forrige arbeidsområde |
+| Klokke | Kalender-popup | Veksle etikettformatet | Midt: tidssonevelger |
+| Verdensklokke | Verdensklokkepanel | Oppdater | Midt: oppdater |
+| Vær | Værmelding-popup | Full værmelding som et varsel | Midt: oppdater |
+| Lyd | Lydpanel | Demp | Midt: panel · rull: volum |
+| Mikrofon | Demp mikrofonen | — | Midt: lydpanel · rull: inngangsvolum |
 | Nettverk | Nettverkspanel | — | — |
-| Bluetooth | Bluetooth-panel | Veksle radioen | — |
-| Skjerm | Skjermpanel | — | Rulling: lysstyrke |
+| Bluetooth | Bluetooth-panel | Slå radioen av/på | — |
+| Skjerm | Skjermpanel | — | Rull: lysstyrke |
 | Strøm | Strømpanel | Veksle batteriprosenten | — |
-| Media | Spill av / pause | Cover-art-sprettoppvindu | Midt: neste · rulling: forrige/neste |
-| Agenter | Agentpanel | Start agenten din | Midt: neste abonnement |
-| Statusfelt | Hold over for å vise skuffen | Høyreklikk på vinkeltegnet for å administrere | — |
+| Media | Spill av / pause | Popup for coverbilde | Midt: neste · rull: forrige/neste |
+| Agenter | Agentpanel | Start agenten din | Midt: oppdater bruk |
+| Skuff | Svev for å vise skuffen | Høyreklikk på chevronen for å administrere | — |
 | Omarchy-oppdatering | Kjør oppdateringen | — | — |
 
-Ikke alt i den tabellen er på linjen din rett fra boksen. Mediewidgeten (MPRIS nå-spilles, med et rullende spor og artist) og mikrofonwidgeten er begge innebygd, men av som standard — legg dem til hvis du vil ha dem, som beskrevet nedenfor.
+Ikke alt i den tabellen er på feltet ditt rett ut av boksen. Media-widgeten (MPRIS nå spilles, med et rullende spor og artist) og mikrofon-widgeten er begge innebygd, men av som standard — legg dem til hvis du vil ha dem, som beskrevet nedenfor.
 
 ## Panelene
 
-Å klikke et linjeikon åpner et panel, som er et ordentlig sprettoppvindu med glidere, lister og tastaturnavigering snarere enn et verktøytips. Hvert av dem har også en snarvei, så du aldri trenger å sikte på et tegn på 16 piksler:
+Å klikke på et feltikon åpner et panel, som er en ordentlig popup med glidebrytere, lister og tastaturnavigasjon i stedet for et verktøytips. Hvert av dem har også en hurtigtast, så du aldri trenger å sikte på en glyf på 16 piksler:
 
-| Snarvei | Panel |
+| Hurtigtast | Panel |
 | --- | --- |
-| `Super + Ctrl + A` | Lyd |
-| `Super + Ctrl + W` | Nettverk |
+| `Super + Ctrl + A` | Audio |
+| `Super + Ctrl + N` | Network |
 | `Super + Ctrl + B` | Bluetooth |
-| `Super + Ctrl + D` | Skjerm |
-| `Super + Ctrl + P` | Strøm |
-| `Super + Ctrl + Alt + D` | Kalender |
-| `Super + Ctrl + Alt + E` | Verdensk klokke |
-| `Super + Ctrl + 1-9` | Veksle det n-te panelet i høyre seksjon |
+| `Super + Ctrl + D` | Display |
+| `Super + Ctrl + P` | Power |
+| `Super + Ctrl + Alt + D` | Calendar |
+| `Super + Ctrl + Alt + E` | World clock |
+| `Super + Ctrl + X` | Agents |
+| `Super + Ctrl + 1-9` | Toggle the nth panel in the right section |
 
-Panelene er ikke avlesninger. De er der du faktisk gjør tingen:
+Panelene er ikke avlesninger. Det er der du faktisk gjør tingen:
 
-- **Lyd** har en hovedvolumglider, en velger for utdataenhet og en mikser per app, slik at du kan skru ned den ene nettleserfanen uten å røre alt annet.
-- **Nettverk** skanner etter Wi-Fi, viser signalstyrke, kobler til og lar deg velge en DNS-leverandør.
+- **Audio** har en glidebryter for hovedvolum, en velger for utgangsenhet og en mikser per app, så du kan skru ned den ene nettleserfanen uten å røre alt annet.
+- **Network** søker etter Wi-Fi, viser signalstyrke, kobler til og lar deg velge en DNS-leverandør.
 - **Bluetooth** lister enhetene dine med tilkobling/frakobling og batterinivåer.
-- **Strøm** viser batteristatistikk, bytter strømprofiler (den husker et eget valg for batteri og vekselstrøm) og skriver ut litt systeminfo.
-- **Skjerm** har en lysstyrkeglider, tekststørrelse, forhåndsinnstillinger for skjermskalering og — når du har mer enn én skjerm — kontroller per skjerm. Se [skjermer](33-monitors.md) for den dypere historien.
-- **Klokke** åpner et månedsrutenett med ISO-ukenumre og månedsstepping.
+- **Power** viser batteristatistikk, bytter strømprofiler (den husker et eget valg for batteri og AC), og skriver ut litt systeminfo.
+- **Display** har en glidebryter for lysstyrke, tekststørrelse, forhåndsinnstillinger for skjermskalering og — når du har mer enn én skjerm — kontroller per skjerm. Se [skjermer](33-monitors.md) for den dypere historien.
+- **Clock** åpner et månedsrutenett med ISO-ukenumre og månedsbytte.
+- **World clock** holder en rad per by, med været der og hvordan dagen dens går. Søk finner byer så vel som tidssoner, så Fort Lauderdale er Fort Lauderdale og ikke New York. Hvis linjen øverst navngir feil by, klikk på den og si hvor du er; velg et sted i en annen tidssone, så flytter systemklokken dit også, noe som er hendig når du reiser. Hold musepekeren over en by og klikk på personknappen for å si hvem som bor der — vanlige navn, eller `@` GitHub-brukernavn for å ta med ansiktene deres.
 
-Hvert panel tar tastaturet i tillegg til musen: piltastene flytter, Return aktiverer, Tab går til nabopanelet, og Escape lukker.
+Hvert panel tar tastaturet så vel som musen: piler flytter, Return aktiverer, Tab går til nabopanelet, og Escape lukker.
 
-`Super + Ctrl + 1-9` teller paneler fra venstre til høyre i høyre seksjon, og hopper over statusfeltet siden det ikke har noe eget panel. Så tallet matcher ikonet du ville pekt på.
+`Super + Ctrl + 1-9` teller paneler fra venstre til høyre i høyre seksjon, og hopper over skuffen siden den ikke har noe eget panel. Så tallet samsvarer med ikonet du ville pekt på.
 
 ### Tailscale og Dropbox
 
-To widgeter til vises på linjen bare når du installerer den matchende tjenesten fra **Installer → Tjeneste**, og begge er verdt å kjenne til fordi de gjør mer enn å rapportere status.
+To widgeter til dukker bare opp på feltet når du installerer den tilsvarende tjenesten fra **Install → Service**, og begge er verdt å kjenne til fordi de gjør mer enn å rapportere status.
 
-**Tailscale**-panelet kobler til og fra tailnet-et, bytter mellom kontoer og velger en utgangsnod (både dine egne maskiner og Mullvad-regioner vises i den listen). Det blar også gjennom maskinene dine — og med én valgt, sender `s` filer til den over Taildrop, som er den raskeste måten å flytte en fil til telefonen eller en annen bærbar på. `c` kopierer maskinens IP, `n` navnet dens, og `d` det fulle DNS-navnet dens. Det finnes en sendeknapp på hver maskinrad også, hvis du heller vil klikke. Det samme fra terminalen er `omarchy tailscale send <machine> [file...]`.
+**Tailscale**-panelet kobler til og fra tailnet-et, bytter mellom kontoer og velger en exit node (både dine egne maskiner og Mullvad-regioner dukker opp i den listen). Det blar også gjennom maskinene dine — og med én valgt sender `s` filer til den over Taildrop, som er den raskeste måten å flytte en fil til telefonen din eller en annen bærbar på. `c` kopierer maskinens IP, `n` navnet dens, og `d` det fulle DNS-navnet dens. Det er en sendeknapp på hver maskinrad også, hvis du heller vil klikke. Det samme fra terminalen er `omarchy tailscale send <machine> [file...]`.
 
-**Dropbox**-panelet håndterer innlogging, viser hvor mye lagringsplass du har brukt, og lister nylig synkroniserte filer.
+**Dropbox**-panelet håndterer innlogging, viser hvor mye lagring du har brukt, og lister nylig synkroniserte filer.
 
-Å fjerne en av tjenestene tar widgeten dens tilbake av linjen.
+Å fjerne en av tjenestene tar widgeten dens tilbake av feltet.
 
 ## Indikatorer
 
-Den lille klyngen i midten er indikatorwidgeten. Dette er statustegn for moduser du har slått på: ikke forstyrr, nattlys, en køet [påminnelse](09-reminders.md), et aktivt skjermopptak, hold våken og [diktering](11-text-extraction-dictation.md). De lyser opp når modusen er aktiv og holder seg ellers av veien — hold til venstre for klokken (over den på en vertikal linje) for å kikke på de inaktive. Å klikke en indikator veksler den modusen. Én til er bare status: en ekstern økt lyser rødt mens noen er koblet til denne maskinen gjennom gliff.
+Den lille klyngen i midten er indikator-widgeten. Disse er statusglyfer for moduser du har slått på: ikke forstyrr, nattlys, en køet [påminnelse](09-reminders.md), et aktivt skjermopptak og hold deg våken, pluss advarsler mens passordløs sudo er på eller noen er koblet til en ekstern økt. De lyser opp når modusen er aktiv og holder seg ellers unna — hold musepekeren rett ved siden av dem, der de inaktive ville sittet, for å kikke på dem. Å klikke på en indikator veksler den modusen. Én til er kun status: en ekstern økt lyser rødt mens noen er koblet til denne maskinen gjennom gliff.
 
-Hvis du heller vil at de alltid skal være synlige, setter du `alwaysShow` til `true` på widgeten. Og hvis du bare bryr deg om noen av dem, lister du dem du vil ha i `items`: `["Dnd", "Reminder", "NightLight"]`. Du kan ha mer enn én indikatorwidget, slik at ulike seksjoner kan vise ulike delmengder.
+Hvis du heller vil at de alltid skal være synlige, sett `alwaysShow` til `true` på widgeten. Og hvis du bare bryr deg om noen av dem, list opp dem du vil ha i `items`: `["Dnd", "Reminder", "NightLight"]`. Du kan ha mer enn én indikator-widget, så forskjellige seksjoner kan vise forskjellige delmengder.
 
-## Omorganisere linjen
+## Å omorganisere feltet
 
-Linjen konfigurerer seg selv. Du trenger ikke åpne en konfigurasjonsfil for å flytte ting.
+Feltet konfigurerer seg selv. Du trenger ikke åpne en konfigurasjonsfil for å flytte ting.
 
-Ta tak i en tom flekk av linjen rundt midten og dra den mot en annen skjermkant, så flytter linjen dit — venstre, høyre, øverst eller nederst fungerer alle, og hver widget tilpasser seg (vertikale linjer går tilbake til kompakte former med bare ikoner). Et klikk-og-hold starter samme dra. Dobbeltvenstreklikk den samme tomme plassen for å bla gjennom linjebakgrunnen fra klar til glass til ugjennomsiktig. Og dra en hvilken som helst widget for å omorganisere den eller kaste den inn i en annen seksjon.
+Ta tak i et tomt område på feltet rundt midten og dra det mot en annen skjermkant, så flytter feltet dit — venstre, høyre, topp eller bunn fungerer alle, og hver widget tilpasser seg (vertikale felt faller tilbake til kompakte former med kun ikoner). Et klikk-og-hold starter samme draing. Dobbelt-venstreklikk på samme tomme plass for å veksle feltbakgrunnen fra gjennomsiktig til glassaktig til ugjennomsiktig. Og dra en hvilken som helst widget for å omorganisere den eller kaste den inn i en annen seksjon; de andre widgetene glir fra hverandre for å gi plass der den skal lande.
 
-En widget du vil ha i nærheten, men ikke alltid foran øynene, kan legges i statusfeltets skuff: dra den bort på statusfeltet, så åpner skuffen seg for å ta imot den. Den sitter der etter appikonene, dukker opp hver gang skuffen gjør det, og holder skuffen åpen mens panelet dens er oppe. Dra den tilbake ut på linjen for å legge den tilbake.
+Midten av feltet er en boks: det som er i den, holder seg sentrert som én gruppe, og widgetene på hver side av den henger på kantene dens. Mens du drar en widget, vises boksen som et omriss, eller en linje over feltet når den er tom, og du kan slippe inn i den eller ved siden av den. Når et slipp ville landet i boksen, vokser boksen for å ta widgeten inn.
 
-Hvis du heller vil velge fra en meny, har **Utløs → Utseende → Menylinje** posisjonen, og **Linjebakgrunn** velger hvordan linjen tegnes: **Ugjennomsiktig linje**, **Glasslinje** (gjennomskinnelig, med det bak den uskarpt) eller **Klar linje**.
+En widget du vil ha rundt, men ikke alltid i syne, kan gå i skuffens skuff: dra den på skuffen, og skuffen åpnes for å ta den. Den sitter der etter appikonene, dukker opp når skuffen gjør det, og holder skuffen sin åpen mens panelet dens er oppe. Dra den tilbake ut på feltet for å sette den tilbake.
 
-De samme tingene har kommandoer, som er det du vil ha for et [dotfil](31-dotfiles.md)-oppsett:
+Hvis du heller vil velge fra en meny, har **Appearance → Menu Bar** posisjonen, og **Bar Background** velger hvordan feltet tegnes: **Opaque Bar**, **Glassy Bar** (gjennomsiktig, med det som er bak, uskarpt), eller **Clear Bar**.
+
+De samme tingene har kommandoer, noe som er det du vil ha for et [dotfiles](31-dotfiles.md)-oppsett:
 
 ```bash
 omarchy bar position bottom
 omarchy bar background glassy  # opaque, glassy, none, or cycle
-omarchy bar move omarchy.clock --section center --index 0
+omarchy bar move omarchy.weather --section centerBegin --index 0
 omarchy bar move omarchy.bluetooth --section tray  # into the tray's drawer
 omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
-For å legge til eller fjerne en widget helt, bruker du plugin-kommandoene. `omarchy plugin list` skriver ut hver widget skallet kjenner til med ID-en dens, og deretter:
+Å legge til eller fjerne en widget helt, bruk plugin-kommandoene. `omarchy plugin list` skriver ut hver widget skallet kjenner til med id-en dens, og deretter:
 
 ```bash
-omarchy plugin enable omarchy.media --section center
+omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
-## Skjule linjen
+## Å skjule feltet
 
-`Super + Shift + Space` veksler linjen av og på igjen uten å drepe skallet — paneler og snarveier fortsetter å fungere, du får bare pikslene tilbake. Den er også i menyen under **Utløs → Utseende → Menylinje → Skjul linje**.
+`Super + Shift + Space` veksler feltet av og på igjen uten å drepe skallet — paneler og hurtigtaster fortsetter å fungere, du får bare pikslene tilbake. Det er også i menyen under **Appearance → Menu Bar → Hide Bar**.
 
 ## Konfigurasjonsfilen
 
-Alt lagres i `~/.config/omarchy/shell.json`, under nøkkelen `bar`. Her er en beskåret versjon:
+Alt sammen lagres i `~/.config/omarchy/shell.json`, under `bar`-nøkkelen. Her er en trimmet versjon:
 
 ```json
 {
   "version": 1,
   "bar": {
     "position": "top",
-    "background": "opaque",
-    "centerAnchor": "omarchy.clock",
+    "background": "none",
     "layout": {
       "left": [{ "id": "omarchy.menu" }, { "id": "omarchy.workspaces" }],
+      "centerBegin": [{ "id": "omarchy.indicators" }],
       "center": [{ "id": "omarchy.clock", "format": "HH:mm" }],
+      "centerEnd": [{ "id": "omarchy.weather" }],
       "right": [{ "id": "omarchy.audio" }, { "id": "omarchy.power" }]
     }
   }
 }
 ```
 
-Hver widget er én oppføring i én av de tre layoutmatrisene, og innstillingene dens sitter innebygd på den oppføringen — det finnes ingen egen innstillingsfil og ingen `config`-underobjekt. Klokkens `format`, `formatAlt` (det høyreklikk blar til) og `verticalFormat` bor alle rett der på `{ "id": "omarchy.clock" }`.
+Hver widget er én oppføring i ett av de fem layout-arrayene, og innstillingene dens sitter innebygd på den oppføringen — det er ingen separat innstillingsfil og ingen `config`-underobjekt. Klokkens `format`, `formatAlt` (det høyreklikk veksler til), og `verticalFormat` bor alle rett der på `{ "id": "omarchy.clock" }`.
 
-`centerAnchor` navngir den ene senterwidgeten som festes til skjermens eksakte sentrum, med de andre flankert rundt den. Det er slik klokken forblir midt i sentrum selv når været og oppdateringsmerket kommer og går. Sett den til en tom streng, og senterlisten sentreres bare som en gruppe i stedet.
+`center` er boksen midt på feltet: alt i den sentreres på skjermen som én gruppe. `centerBegin` og `centerEnd` henger på hver side av boksen, noe som er hvordan klokken forblir død sentrert selv om været og oppdateringsmerket kommer og går. Sett mer enn én widget i `center` og de sentreres sammen; la den være tom og `centerBegin` og `centerEnd` møtes midt på feltet.
 
-Én regel verdt å internalisere: **når du først har din egen `shell.json`, er den kanonisk**. Til du tilpasser noe som helst, leser skallet Omarchys standardfil. I øyeblikket du drar en widget, kjører `omarchy bar`, eller redigerer filen selv, eier du den — det finnes ingen dyp sammenslåing, så nye standardwidgeter i fremtidige Omarchy-utgivelser dukker ikke opp på linjen din automatisk. `omarchy bar defaults` legger den leverte layouten tilbake når du vil ha en ren tavle.
+Én regel verdt å internalisere: **når du først har din egen `shell.json`, er den kanonisk**. Inntil du tilpasser noe, leser skallet Omarchys standardfil. I det øyeblikket du drar en widget, kjører `omarchy bar`, eller redigerer filen selv, eier du den — det er ingen dyp fletting, så nye standardwidgeter i fremtidige Omarchy-utgivelser dukker ikke opp på feltet ditt automatisk. `omarchy bar defaults` setter det leverte oppsettet tilbake når du vil ha et rent ark.
 
-Den samme filen holder også inaktivitetstimingene dine på øverste nivå, utenfor nøkkelen `bar`: `idle.screensaver` og `idle.lock`, begge i sekunder siden du ble inaktiv. Så standard skjermsparer slår inn ved 150 sekunder og låsen ved 300.
+Samme fil holder også inaktivitetstidene dine på toppnivå, utenfor `bar`-nøkkelen: `idle.screensaver` og `idle.lock`, begge i sekunder siden du ble inaktiv. Så standard skjermsparer slår inn ved 150 sekunder og låsen ved 300.

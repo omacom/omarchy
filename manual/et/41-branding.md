@@ -1,55 +1,43 @@
 # Bränding
 
-Omarchy võimaldab sul seada oma ettevõtte logo või isikliku pildi nii alglaadimise avamise, ekraanisäästja kui ka teabekuva jaoks.
-
-### Alglaadimise avamine
-
-Sa saad käsuga `omarchy plymouth preview` vaadata, milline sinu kohandatud logo ja värvid välja näeksid. See võtab taustavärvi, tekstivärvi, logo png-faili ja eelvaate pildi tee:
-
-```
-omarchy plymouth preview '#1d2021' '#ebdbb2' logo.png preview.png
-```
-
-Seejärel rakenda seadistus käsuga `omarchy plymouth set '#1d2021' '#ebdbb2' logo.png`, mis annab ka SDDM sisselogimiskraanile samad värvid ja logo. Kui tahad taastada, saad kasutada käsku `omarchy plymouth reset`.
-
- ![branding-plymouth-shopify](images/branding-plymouth-shopify.webp)
+Omarchy võimaldab sul määrata oma ettevõtte logo või isikliku pildi nii ekraanisäästja kui ka teaveekraani jaoks.
 
 ### Ekraanisäästja
 
-Ekraanisäästja logo saad muuta jaotises _Stiil > Ekraanisäästja_. See on ASCII logo, nii et saad teksti otse muuta, aga võid sellele anda ka png- või svg-pildi ja me teisendame selle ASCII-ks. See näeb üsna lahe välja.
+Ekraanisäästja logo saad muuta jaotises _Välimus > Bränding > Ekraanisäästja_. See on ASCII logo, nii et saad teksti otse muuta, aga võid anda sellele ka png- või svg-pildi ja me teisendame selle ASCII-ks. See näeb päris lahe välja.
 
  ![branding-screensaver](images/branding-screensaver.webp)
 
 Selles menüüs on kolm kirjet:
 
-- **Muuda teksti** avab faili `~/.config/omarchy/branding/screensaver.txt` sinu redaktoris. Kirjuta või kleebi mida tahad — ASCII kunst, oma nimi, roppus. Salvesta ja välju ning ekraanisäästja käivitub kohe, nii et saad seda näha.
-- **Sea pildist** avab failivalija png- või svg-faili jaoks, teisendab selle ASCII-ks ja näitab sulle tulemust. Selge siluetiga logod töötavad palju paremini kui fotod.
-- **Taasta vaikimisi** paneb Omarchy logo tagasi.
+- **Muuda teksti** avab `~/.config/omarchy/branding/screensaver.txt` sinu redaktoris. Kirjuta või kleebi mida iganes soovid — ASCII kunsti, oma nimi, mõni ropp sõna. Salvesta ja välju ning ekraanisäästja käivitub kohe, et saaksid seda näha.
+- **Määra pildist** avab failivalija png- või svg-faili jaoks, teisendab selle ASCII-ks ja näitab sulle tulemust. Selge siluetiga logod töötavad palju paremini kui fotod.
+- **Taasta vaikeväärtus** paneb Omarchy logo tagasi.
 
-### Teabekuva
+### Teaveekraan
 
-Samad kolm valikut on jaotises _Stiil > Teave_ Omarchy menüüst avatava _Teave_ kuva jaoks ja need töötavad identselt — fail on `~/.config/omarchy/branding/about.txt` ja Teave aken ilmub pärast iga muudatust. Teave kunst teisendatakse väiksemaks kui ekraanisäästja oma, sest see peab mahtuma aknasse, mitte täitma kogu ekraani.
+Samad kolm valikut asuvad jaotises _Välimus > Bränding > Teave_ Omarchy menüüst avatava _Teave_ ekraani jaoks ja need töötavad identselt — fail on `~/.config/omarchy/branding/about.txt` ja Teave aken ilmub pärast iga muudatust. Teave ekraani pilt teisendatakse väiksemaks kui ekraanisäästja oma, kuna see peab mahtuma aknasse, mitte täitma kogu sinu ekraani.
 
-Kuni aken on avatud, libiseb iga paari sekundi tagant üle kunsti roheline helk ja jätab selle seejärel jälle liikumatuks. Sinu oma kunst saab selle samuti, kui iga märk selles on ühe tulba laiune — kõik, mida _Sea pildist_ toodab, on. Emoji-dest või kahelaiustest märkidest üles ehitatud kunst jääb selle asemel liikumatuks ja sama kehtib kuva kohta, kui hoiad enda fastfetch seadistust: liikumatuks jäänud logo tähendab neil juhtudel seda, et animatsioon hoiab eemale, mitte et see ebaõnnestuks, sest helgi üle nende libistamine paneks ülejäänud rea valesse kohta.
+Kuni aken on avatud, kaldub iga paari sekundi järel üle pildi ere valge valgusriba ja jätab selle seejärel jälle paigale. Ka sinu enda pilt saab selle, kui iga märk selles on ühe veeru laiune — kõik _Määra pildist_ loodud pildid on. Emoji'dest või topeltlaiusega märkidest koostatud pilt jääb selle asemel paigale, nagu ka ekraan, kui sul on oma fastfetch konfiguratsioon: nendel juhtudel tähendab liikumatu logo seda, et animatsioon hoiab eemale, mitte ei ebaõnnestu, sest helgi libistamine üle nende paigutaks rea ülejäänud osa valesse kohta.
 
  ![branding-about](images/branding-about.webp)
 
-### Piltide teisendamine ise
+### Piltide ise teisendamine
 
-Mõlemad valikud _Sea pildist_ kutsuvad lihtsalt välja käsu `omarchy transcode ascii`, mida saad otse käivitada, kui tahad teisendust kontrollida:
+Mõlemad _Määra pildist_ valikud kutsuvad lihtsalt välja `omarchy transcode ascii`, mille saad teisendamise üle kontrolli saamiseks ka otse käivitada:
 
 ```
 omarchy transcode ascii ~/logo.svg ~/.config/omarchy/branding/screensaver.txt --width 100
 ```
 
-See võtab `--width` ja `--height` terminali tulpades ja ridades, `--mode` valikuks kas `braille` (vaikimisi ja palju peenem) või `block`, `--threshold` protsendi otsustamiseks, millised pikslid logo osaks loetakse, ja `--invert` juhuks, kui sinu logo on heledal tume taust. Kui teisendus tuleb välja plönnina, on lävi tavaliselt see nupp, mida keerata.
+See võtab `--width` ja `--height` terminali veergudes ja ridades, `--mode` väärtuseks kas `braille` (vaikeväärtus ja palju peenem) või `block`, `--threshold` protsendi otsustamaks, millised pikslid loetakse logo osaks, ja `--invert` juhuks, kui sinu logo on hele tumedal taustal. Kui teisendus tuleb välja nagu tomp, on lävi tavaliselt see nupp, mida keerata.
 
 ### Sõnad logo asemel
 
-`omarchy ascii` joonistab teksti Delta Corps Priest 1 kirjatüübis, FIGlet kirjatüübis, milles on joonistatud ka Omarchy sõnamärk ise, nii et ekraanisäästja saab midagi ütelda, mitte pilti näidata:
+`omarchy ascii` joonistab teksti Delta Corps Priest 1 fondiga — FIGlet fondiga, millega on joonistatud ka Omarchy sõnamärk ise — nii et ekraanisäästja saab midagi öelda, mitte pilti näidata:
 
 ```
 omarchy ascii "Back in five" > ~/.config/omarchy/branding/screensaver.txt
 ```
 
-See võtab teksti argumentidena või loeb selle torust, kui argumente pole antud. Kirjatüüp sisaldab ainult tähti ja tühikuid — see joonistati ilma numbrite ja kirjavahemärkideta — nii et kõik muu jäetakse välja ja nimetatakse stderr-is, mitte ei neelata vaikselt alla.
+See võtab teksti argumentidena või loeb selle torust, kui ühtegi argumenti pole antud. Font sisaldab ainult tähti ja tühikuid — see joonistati ilma numbrite ja kirjavahemärkideta — nii et kõik muu jäetakse välja ja nimetatakse stderr-is, selle asemel et see vaikselt alla neelata.
