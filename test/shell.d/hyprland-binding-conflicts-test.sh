@@ -253,17 +253,20 @@ held=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
   fail "personal o.bind_hold replaces a default and keeps both press and release" "$held"
 pass "personal bindings still stack with each other after replacing a default"
 
-# On non-US layouts, physical keycodes produce different symbols (on German,
-# minus is on code:61 while code:20 is ssharp), so a personal keysym bind must
-# not unbind an unrelated default keycode.
+# On non-US layouts, physical keycodes resolve against the active layout: on
+# German, minus is on code:61 (scaling) while code:20 is ssharp (resize), so a
+# personal SUPER + minus replaces code:61 and leaves code:20 intact.
 de_home="$tmpdir/de-home"
 mkdir -p "$de_home/.config/omarchy"
 printf 'XKBLAYOUT=de\nXKBVARIANT=\n' > "$de_home/.config/omarchy/keyboard-layouts"
 de_minus=$(PATH="$stub_bin:$PATH" list_bindings "$de_home" \
   'o.bind("SUPER + minus", "Custom minus", "true")' | \
-  awk -F'\t' '$2 == "SUPER + code:20" || $2 == "SUPER + minus"')
+  awk -F'\t' '$2 == "SUPER + code:20" || $2 == "SUPER + code:61" || $2 == "SUPER + minus"')
 grep -Fq $'\tSUPER + code:20\t' <<<"$de_minus" ||
   fail "on a German layout, personal SUPER + minus keeps the default SUPER + code:20 bind" "$de_minus"
+if grep -Fq $'\tSUPER + code:61\t' <<<"$de_minus"; then
+  fail "on a German layout, personal SUPER + minus replaces the default SUPER + code:61 bind" "$de_minus"
+fi
 grep -Fq $'\tSUPER + minus\tCustom minus' <<<"$de_minus" ||
   fail "on a German layout, personal SUPER + minus is registered" "$de_minus"
-pass "non-US layouts do not mis-map physical keycodes as US symbols"
+pass "non-US layouts resolve physical keycodes against the active keyboard layout"
