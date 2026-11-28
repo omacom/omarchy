@@ -36,7 +36,7 @@ usage() {
 build_background() {
   local stamp
   stamp=$(cat "$source_dir/background.c" "$source_dir/protocols/"*.xml | sha256sum | cut -c1-16)
-  if [[ -x $cache/background && $(cat "$cache/background.stamp" 2>/dev/null) == "$stamp" ]]; then
+  if [[ -x $cache/background && $(cat "$cache/background.stamp" 2>/dev/null) == $stamp ]]; then
     return 0
   fi
 
