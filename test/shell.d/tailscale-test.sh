@@ -139,6 +139,35 @@ assertDeepEqual(
 assertEqual(mullvadRegions[0].DNSName, 'au-adl-wg-301.mullvad.ts.net', 'tailscale uses a concrete city endpoint for grouped regions')
 assertEqual(mullvadRegions[2].DNSName, 'dk-cph-wg-001.mullvad.ts.net', 'tailscale preserves first available city endpoint')
 
+const mullvadStatusNodes = tailscale.parseExitNodeList(`
+ IP                  HOSTNAME                         COUNTRY            CITY                   STATUS
+ 100.66.11.120       dk-cph-wg-002.mullvad.ts.net     Denmark            Copenhagen             offline
+ 100.101.10.10       us-chi-wg-001.mullvad.ts.net     United States      Chicago                offline
+ 100.101.10.11       us-chi-wg-002.mullvad.ts.net     United States      Chicago                -
+ 100.102.10.10       us-nyc-wg-001.mullvad.ts.net     United States      New York               -
+ 100.102.10.11       us-nyc-wg-002.mullvad.ts.net     United States      New York               selected
+ 100.103.10.10       us-sjc-wg-001.mullvad.ts.net     United States      San Jose               -
+ 100.103.10.11       us-sjc-wg-002.mullvad.ts.net     United States      San Jose               selected, offline
+`)
+const byHost = Object.fromEntries(mullvadStatusNodes.map(node => [node.DNSName, node]))
+assert(byHost['dk-cph-wg-002.mullvad.ts.net'].Online === false && byHost['dk-cph-wg-002.mullvad.ts.net'].ExitNode === false, 'tailscale parses offline Mullvad nodes as offline and unselected')
+assert(byHost['us-nyc-wg-002.mullvad.ts.net'].Online === true && byHost['us-nyc-wg-002.mullvad.ts.net'].ExitNode === true, 'tailscale parses selected Mullvad nodes as online and active')
+assert(byHost['us-sjc-wg-002.mullvad.ts.net'].Online === false && byHost['us-sjc-wg-002.mullvad.ts.net'].ExitNode === true, 'tailscale parses selected offline Mullvad nodes as offline and active')
+
+const mullvadStatusRegions = tailscale.mullvadRegionOptions(mullvadStatusNodes)
+assertDeepEqual(
+  mullvadStatusRegions.map(node => node.City),
+  ['Chicago', 'New York', 'San Jose'],
+  'tailscale excludes Mullvad cities whose servers are all offline and unselected'
+)
+const byCity = Object.fromEntries(mullvadStatusRegions.map(node => [node.City, node]))
+assertEqual(byCity.Chicago.DNSName, 'us-chi-wg-002.mullvad.ts.net', 'tailscale picks an online server when an earlier city server is offline')
+assert(byCity.Chicago.Online === true && byCity.Chicago.ExitNode === false, 'tailscale keeps online fallback city unselected')
+assertEqual(byCity['New York'].DNSName, 'us-nyc-wg-002.mullvad.ts.net', 'tailscale prefers the selected server over an earlier server in the same city')
+assert(byCity['New York'].ExitNode === true, 'tailscale marks a multi-server city active when a non-first server is selected')
+assertEqual(byCity['San Jose'].DNSName, 'us-sjc-wg-002.mullvad.ts.net', 'tailscale keeps a selected offline server over an online server in the same city')
+assert(byCity['San Jose'].Online === false && byCity['San Jose'].ExitNode === true, 'tailscale preserves active state on selected offline Mullvad city so user can disconnect')
+
 const stopped = tailscale.parseStatus(JSON.stringify({
   BackendState: 'Stopped',
   Peer: {
