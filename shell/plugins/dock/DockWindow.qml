@@ -665,7 +665,7 @@ PanelWindow {
     // Where the pointer is on the screen, which the dock's edge is chosen by.
     function screenPoint(event) {
       var at = window.origin()
-      var point = appsSlot.mapToItem(window.contentItem, event.x, event.y)
+      var point = appsSlot.mouse.mapToItem(window.contentItem, event.x, event.y)
       return Qt.point(at.x + point.x, at.y + point.y)
     }
 
