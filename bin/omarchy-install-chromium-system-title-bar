@@ -58,8 +58,12 @@ for dir in "${browser_dirs[@]}"; do
       continue
     fi
 
+    # Without --no-first-run in its flags, as on an install from before they
+    # had it, the browser's first-run setup would copy its system defaults over
+    # this file. The marker tells it that setup is done.
     mkdir -p "$dir/Default"
     printf '{"browser":{"custom_chrome_frame":false}}\n' >"$dir/Default/Preferences"
+    : >"$dir/First Run"
   fi
 
   for preferences in "$dir"/*/Preferences; do
