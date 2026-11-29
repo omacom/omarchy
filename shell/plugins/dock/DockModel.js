@@ -8,10 +8,10 @@ function normalizePosition(value) {
   return POSITIONS.indexOf(position) >= 0 ? position : "bottom"
 }
 
-// When the dock is out: always, until the workspace has a window, or only
-// while the pointer is at its edge. A config from before this setting said
+// When the dock is out: always, until the workspace has a window, only while
+// the pointer is at its edge, or never. A config from before this setting said
 // autohide instead, which hid it always.
-var VISIBILITIES = ["always", "first-app", "hidden"]
+var VISIBILITIES = ["always", "first-app", "hidden", "off"]
 
 function normalizeVisibility(value, autohide) {
   var visibility = String(value || "").trim().toLowerCase()
