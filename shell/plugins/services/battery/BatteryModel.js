@@ -99,6 +99,17 @@ function recordUsage(hours, held, now, maxGap) {
   return next
 }
 
+// Line power just arrived. Ignore a flap shorter than this: USB-C PD
+// renegotiation and the first UPower reading at startup both look like a
+// plug-in if the machine was only "on battery" for a moment.
+var chargerAnnounceMinMs = 2000
+
+function shouldAnnounceChargerConnected(wasOnBattery, onBattery, batteryPresent, onBatteryForMs) {
+  if (!batteryPresent) return false
+  if (wasOnBattery !== true || onBattery !== false) return false
+  return onBatteryForMs >= chargerAnnounceMinMs
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     batteryPercentage: batteryPercentage,
@@ -108,6 +119,8 @@ if (typeof module !== "undefined") {
     profileAfterRead: profileAfterRead,
     shouldRearmChargeLimit: shouldRearmChargeLimit,
     parseUsage: parseUsage,
-    recordUsage: recordUsage
+    recordUsage: recordUsage,
+    chargerAnnounceMinMs: chargerAnnounceMinMs,
+    shouldAnnounceChargerConnected: shouldAnnounceChargerConnected
   }
 }
