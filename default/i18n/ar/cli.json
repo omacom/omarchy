@@ -196,6 +196,8 @@
   "gitSetup.emailPrompt": "عنوان البريد الإلكتروني> ",
   "gitSetup.ghSignIn": "تسجيل الدخول إلى GitHub؟",
   "gitSetup.ghSignedIn": "مسجّل الدخول إلى GitHub بالفعل.",
+  "gitSetup.ghTokenIntro": "أنشئ الرمز المميز في صفحة GitHub التي تُفتح في متصفحك، ثم الصقه هنا.",
+  "gitSetup.ghTokenPrompt": "الرمز المميز> ",
   "gitSetup.intro": "عيّن الاسم والبريد الإلكتروني المستخدَمين في إيداعات git الخاصة بك.",
   "gitSetup.namePlaceholder": "اسمك الكامل",
   "gitSetup.namePrompt": "الاسم الكامل> ",

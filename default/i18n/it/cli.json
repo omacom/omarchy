@@ -193,6 +193,8 @@
   "gitSetup.emailPrompt": "Indirizzo email> ",
   "gitSetup.ghSignIn": "Accedere a GitHub?",
   "gitSetup.ghSignedIn": "Accesso a GitHub già effettuato.",
+  "gitSetup.ghTokenIntro": "Genera il token nella pagina GitHub che si sta aprendo nel browser, poi incollalo qui.",
+  "gitSetup.ghTokenPrompt": "Token> ",
   "gitSetup.intro": "Imposta il nome e l'email usati per i commit git.",
   "gitSetup.namePlaceholder": "Il tuo nome completo",
   "gitSetup.namePrompt": "Nome completo> ",

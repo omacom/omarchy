@@ -193,6 +193,8 @@
   "gitSetup.emailPrompt": "E-mailová adresa> ",
   "gitSetup.ghSignIn": "Prihlásiť sa do GitHubu?",
   "gitSetup.ghSignedIn": "Už ste prihlásení do GitHubu.",
+  "gitSetup.ghTokenIntro": "Vygenerujte token na stránke GitHubu, ktorá sa otvára vo vašom prehliadači, a potom ho sem vložte.",
+  "gitSetup.ghTokenPrompt": "Token> ",
   "gitSetup.intro": "Nastavte meno a e-mail používané pre vaše git commity.",
   "gitSetup.namePlaceholder": "Vaše celé meno",
   "gitSetup.namePrompt": "Celé meno> ",

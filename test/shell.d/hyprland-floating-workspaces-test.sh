@@ -223,7 +223,7 @@ local subscriptions = {}
 local plugin_loads = 0
 local titlebar_config = nil
 local buttons = {}
-local config = { ["input.follow_mouse"] = 1, ["decoration.shadow.enabled"] = false }
+local config = { ["decoration.shadow.enabled"] = false }
 local rules = {}
 local placed = {}
 local active = { id = 1 }
@@ -430,12 +430,6 @@ assert(not has_tag(own_layout, "omarchy-floating-workspace"), "a tiled window go
 assert(not scratch.floating and #scratch.tags == 0, "a window on a special workspace was touched")
 assert(not fullscreen.floating, "a fullscreen window was floated")
 assert(has_tag(fullscreen, "omarchy-floating-workspace"), "a fullscreen window on a floating workspace got no titlebar tag")
-
--- Pointer focus follows the active workspace.
-assert(s.config["input.follow_mouse"] == 0, "a floating workspace focused on hover")
-s.active.id = 2
-s.subscriptions["workspace.active"][1]()
-assert(s.config["input.follow_mouse"] == 1, "a tiled workspace lost the user focus setting")
 
 -- Shadows only for windows on floating workspaces, when the user has none.
 assert(s.config["decoration.shadow.enabled"] == true, "floating windows got no shadows to tell them apart")

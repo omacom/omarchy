@@ -97,7 +97,7 @@ run_resume run
 [[ ! -e $state_file && ! -e $unit_file ]] || fail "state and unit files are removed after run"
 tui_out=$(cat "$tui_log")
 [[ $tui_out == *"PWD=$work_dir"* ]] || fail "run switches to saved working directory" "$tui_out"
-[[ $tui_out == *"ARGS=--app-id=org.omarchy.agent agy --dangerously-skip-permissions --conversation conv-123 --prompt-interactive Check\\ boot\\ logs "* ]] ||
+[[ $tui_out == *"ARGS=--app-id=org.omarchy.agent --title=◆\\ Antigravity agy --dangerously-skip-permissions --conversation conv-123 --prompt-interactive Check\\ boot\\ logs "* ]] ||
   fail "run launches agy with exact conversation ID and prompt" "$tui_out"
 pass "agy resume launches through omarchy-agent in saved dir and auto-disarms"
 
