@@ -1245,7 +1245,7 @@ Item {
     var sourceWindow = slotWindow(sourceSlot) || barDragWindow
     for (var i = 0; i < dragSpacers.length; i++) {
       var spacer = dragSpacers[i]
-      if (spacer && spacer.region === room.region && spacer.place === room.index && sameWindow(spacer.window, sourceWindow)) return spacer
+      if (spacer && spacer.region === room.region && spacer.place === room.index && sameWindow(spacer.window, sourceWindow)) return spacer.widgetRoom
     }
     return null
   }
@@ -2632,6 +2632,26 @@ Item {
 
   // The outline of a dragged widget's room, inset from its edges: on the
   // ghost, on the room it leaves, and on the room it would land in.
+  // Drawn by the first slot of a pill, or the room a drag opens there, across
+  // the members after it. Members sit at the start of their section across
+  // the bar, so the pill measures from the section: a first widget shorter
+  // than the rest would otherwise pull the whole pill off the bar's middle.
+  component PillShape: Rectangle {
+    required property Item member
+    readonly property int inset: root.pillInset
+    readonly property real across: member.parent ? (root.vertical ? member.parent.width : member.parent.height) : (root.vertical ? member.width : member.height)
+
+    visible: member.pillSpan > 0
+    x: root.vertical ? inset - member.x : member.pillGapLead
+    y: root.vertical ? member.pillGapLead : Math.round((across - height) / 2) - member.y
+    width: root.vertical ? across - inset * 2 : member.pillSpan - member.pillGapLead - member.pillGapTrail
+    height: root.vertical ? member.pillSpan - member.pillGapLead - member.pillGapTrail : root.barSize - inset * 2
+    radius: Math.min(Style.bar.pillRadius, Math.min(width, height) / 2)
+    color: root.pillFill
+    border.width: Commons.Color.bar.pillBorder.a > 0 ? 1 : 0
+    border.color: Commons.Color.bar.pillBorder
+  }
+
   component RoomOutline: BorderSurface {
     anchors.fill: parent
     anchors.margins: Style.space(1)
@@ -2660,37 +2680,68 @@ Item {
   // A section's share of the room a drag has opened at one place, with a
   // faint copy of the dragged widget in it. It lives in the section's model
   // only while the room covers its place, and its length follows the room.
+  // In its list's pills it stands for the dragged widget, with the pill
+  // padding the widget keeps once it lands there (ModuleSlot).
   component DragSpacer: Item {
     id: spacer
 
     required property var modelData
     property string region: ""
     property var window: null
+    property var pillRun: null
+    property int pillIndex: -1
     readonly property int place: modelData.place
     readonly property var dragged: root.barDragSource
     // How much of the room is open here, along the bar.
     readonly property real length: dragged ? (root.barDragLengths[region + ":" + place] || 0) : 0
 
-    clip: true
-    implicitWidth: root.vertical ? (dragged ? dragged.widgetWidth : 0) : length
-    implicitHeight: root.vertical ? length : (dragged ? dragged.widgetHeight : 0)
+    readonly property var pillState: dragged ? BarModel.pillState(dragged.entry, length > 0) : null
+    readonly property string pillRole: pillRun && pillIndex >= 0 && pillRun.roles[pillIndex] ? pillRun.roles[pillIndex] : "none"
+    readonly property int pillGapLead: BarModel.pillGapLead(Style.bar.pillGap)
+    readonly property int pillGapTrail: Style.bar.pillGap - pillGapLead
+    readonly property int pillLead: BarModel.pillStartsRound(pillRole) ? Style.bar.pillPadding + pillGapLead : 0
+    readonly property int pillTrail: BarModel.pillEndsRound(pillRole) ? Style.bar.pillPadding + pillGapTrail : 0
+    readonly property real pillSpan: pillRun && pillIndex >= 0 && pillRun.spans[pillIndex] ? pillRun.spans[pillIndex] : 0
+    // Where a widget dropped here lands: past the pill padding.
+    readonly property Item widgetRoom: room
+
+    implicitWidth: root.vertical ? (dragged ? dragged.widgetWidth : 0) : length + pillLead + pillTrail
+    implicitHeight: root.vertical ? length + pillLead + pillTrail : (dragged ? dragged.widgetHeight : 0)
     Layout.preferredWidth: implicitWidth
     Layout.preferredHeight: implicitHeight
     Layout.alignment: Qt.AlignLeft | Qt.AlignTop
 
-    Component.onCompleted: root.registerDragSpacer(spacer)
-    Component.onDestruction: root.unregisterDragSpacer(spacer)
+    Component.onCompleted: {
+      root.registerDragSpacer(spacer)
+      if (pillRun) pillRun.register(spacer)
+    }
+    Component.onDestruction: {
+      root.unregisterDragSpacer(spacer)
+      if (pillRun) pillRun.unregister(spacer)
+    }
 
-    RoomOutline {}
+    PillShape { member: spacer }
 
-    Image {
-      anchors.centerIn: parent
-      width: spacer.dragged ? spacer.dragged.widgetWidth : 0
-      height: spacer.dragged ? spacer.dragged.widgetHeight : 0
-      source: root.barDragImageUrl
-      fillMode: Image.Stretch
-      smooth: true
-      opacity: 0.22
+    Item {
+      id: room
+
+      x: root.vertical ? 0 : spacer.pillLead
+      y: root.vertical ? spacer.pillLead : 0
+      width: root.vertical ? (spacer.dragged ? spacer.dragged.widgetWidth : 0) : spacer.length
+      height: root.vertical ? spacer.length : (spacer.dragged ? spacer.dragged.widgetHeight : 0)
+      clip: true
+
+      RoomOutline {}
+
+      Image {
+        anchors.centerIn: parent
+        width: spacer.dragged ? spacer.dragged.widgetWidth : 0
+        height: spacer.dragged ? spacer.dragged.widgetHeight : 0
+        source: root.barDragImageUrl
+        fillMode: Image.Stretch
+        smooth: true
+        opacity: 0.22
+      }
     }
   }
 
@@ -2780,17 +2831,23 @@ Item {
   // slots' own visibility, so a widget that hides drops out of its pill
   // without a layout rebuild. The center's three sections and the tray's
   // drawer are lists of their own, so each draws its own pills, and the
-  // drawer, inside the tray's pill, draws none.
+  // drawer, inside the tray's pill, draws none. The room a drag opens
+  // (DragSpacer) registers too and takes part as the dragged widget, so a
+  // widget dropped there lands with the pill padding it keeps.
   component PillRun: QtObject {
-    property var keys: []
+    // The list's rows in order, widgets and rooms (BarModel.sectionRows).
+    property var rows: []
     property bool active: true
     property var slots: []
-    readonly property var entries: keys.map(function(key) { return root.layoutWidgets.entries[key] || null })
+    readonly property var entries: rows.map(function(row) {
+      if (row.kind === "spacer") return root.barDragSource ? root.barDragSource.entry : null
+      return root.layoutWidgets.entries[row.key] || null
+    })
     readonly property var states: {
       var result = []
       for (var i = 0; i < slots.length; i++) {
         var slot = slots[i]
-        if (slot && slot.sectionIndex >= 0) result[slot.sectionIndex] = slot.pillState
+        if (slot && slot.pillIndex >= 0) result[slot.pillIndex] = slot.pillState
       }
       return result
     }
@@ -2810,7 +2867,7 @@ Item {
       if (roles.length === 0) return result
       var ordered = []
       for (var i = 0; i < slots.length; i++) {
-        if (slots[i] && slots[i].sectionIndex >= 0) ordered[slots[i].sectionIndex] = slots[i]
+        if (slots[i] && slots[i].pillIndex >= 0) ordered[slots[i].pillIndex] = slots[i]
       }
       for (var start = 0; start < roles.length; start++) {
         if (!BarModel.pillStartsRound(roles[start]) || !ordered[start]) continue
@@ -2856,13 +2913,15 @@ Item {
     readonly property var pillRun: listPills
     PillRun {
       id: listPills
-      keys: moduleListRoot.keys
+      rows: moduleListRoot.listRows
       active: moduleListRoot.region !== "tray"
     }
     // Kept between updates, so a row stays the same object for as long as it
     // is shown (BarModel.sectionRows).
     property var rowMemo: ({})
     readonly property var listRows: BarModel.sectionRows(keys, root.sectionSpacers(region, window), rowMemo)
+    // Each row's place in the list, for its pill (PillRun).
+    readonly property var rowKeys: listRows.map(function(row) { return row.key })
 
     visible: listRows.length > 0
     flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
@@ -2889,6 +2948,8 @@ Item {
           DragSpacer {
             region: moduleListRoot.region
             window: moduleListRoot.window
+            pillRun: moduleListRoot.pillRun
+            pillIndex: moduleListRoot.rowKeys.indexOf(modelData.key)
           }
         }
 
@@ -2898,7 +2959,7 @@ Item {
             widgetKey: modelData.key
             region: moduleListRoot.region
             pillRun: moduleListRoot.pillRun
-            sectionIndex: moduleListRoot.keys.indexOf(modelData.key)
+            pillIndex: moduleListRoot.rowKeys.indexOf(modelData.key)
             fixedEdge: BarModel.slotEdge(moduleListRoot.keys.length, moduleListRoot.keys.indexOf(modelData.key), moduleListRoot.fixedEdge, moduleListRoot.firstEdge, moduleListRoot.lastEdge)
             pool: moduleListRoot.pool
             window: moduleListRoot.window
@@ -3141,9 +3202,9 @@ Item {
     property string widgetKey: ""
     property string region: ""
     property string fixedEdge: "center"
-    // Its list's pills, and its place in that list.
+    // Its list's pills, and its row in that list.
     property var pillRun: null
-    property int sectionIndex: -1
+    property int pillIndex: -1
     property var pool: null
     // The bar surface its section is drawn on.
     property var window: null
@@ -3230,14 +3291,14 @@ Item {
     // no empty pill stays behind once the room has moved on.
     readonly property bool contentDrawn: !removalPending && (dragSource ? alongLength > 0 : widgetWidth > 0 && widgetHeight > 0)
     readonly property var pillState: BarModel.pillState(entry, contentDrawn)
-    readonly property string pillRole: pillRun && sectionIndex >= 0 && pillRun.roles[sectionIndex] ? pillRun.roles[sectionIndex] : "none"
+    readonly property string pillRole: pillRun && pillIndex >= 0 && pillRun.roles[pillIndex] ? pillRun.roles[pillIndex] : "none"
     // Half the pill gap on each side of a pill; the halves of two neighbours
     // add up to pill-gap exactly, odd values included.
     readonly property int pillGapLead: BarModel.pillGapLead(Style.bar.pillGap)
     readonly property int pillGapTrail: Style.bar.pillGap - pillGapLead
     readonly property int pillLead: BarModel.pillStartsRound(pillRole) ? Style.bar.pillPadding + pillGapLead : 0
     readonly property int pillTrail: BarModel.pillEndsRound(pillRole) ? Style.bar.pillPadding + pillGapTrail : 0
-    readonly property real pillSpan: pillRun && sectionIndex >= 0 && pillRun.spans[sectionIndex] ? pillRun.spans[sectionIndex] : 0
+    readonly property real pillSpan: pillRun && pillIndex >= 0 && pillRun.spans[pillIndex] ? pillRun.spans[pillIndex] : 0
 
     // Where the dragged widget lands when it goes back where it was.
     readonly property Item widgetRoom: widgetArea
@@ -3273,24 +3334,7 @@ Item {
 
     HoverHandler { id: moduleHover }
 
-    // Drawn by the first slot of a pill, across the slots after it. Slots sit
-    // at the start of their section across the bar, so the pill measures from
-    // the section: a first widget shorter than the rest would otherwise pull
-    // the whole pill off the bar's middle.
-    Rectangle {
-      readonly property int inset: root.pillInset
-      readonly property real across: slot.parent ? (root.vertical ? slot.parent.width : slot.parent.height) : (root.vertical ? slot.width : slot.height)
-
-      visible: slot.pillSpan > 0
-      x: root.vertical ? inset - slot.x : slot.pillGapLead
-      y: root.vertical ? slot.pillGapLead : Math.round((across - height) / 2) - slot.y
-      width: root.vertical ? across - inset * 2 : slot.pillSpan - slot.pillGapLead - slot.pillGapTrail
-      height: root.vertical ? slot.pillSpan - slot.pillGapLead - slot.pillGapTrail : root.barSize - inset * 2
-      radius: Math.min(Style.bar.pillRadius, Math.min(width, height) / 2)
-      color: root.pillFill
-      border.width: Commons.Color.bar.pillBorder.a > 0 ? 1 : 0
-      border.color: Commons.Color.bar.pillBorder
-    }
+    PillShape { member: slot }
 
     // The widget at its own size. Lifted out by a drag, it folds away with
     // its room.
