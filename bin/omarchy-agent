@@ -20,6 +20,7 @@ launch_args=("$@")
 
 # Flags only. A bare prompt would shadow the subcommands under this group, so
 # prompts go through omarchy-agent-prompt, which passes one here as --prompt.
+skills=""
 while (($#)); do
   case "$1" in
     --inline)
@@ -65,6 +66,10 @@ while (($#)); do
     --app-id=*)
       app_id=${1#--app-id=}
       shift
+      ;;
+    --skills)
+      skills=${2:?--skills needs a value}
+      shift 2
       ;;
     --prompt)
       prompt=${2:?--prompt needs a value}
@@ -236,7 +241,9 @@ cursor-agent)
   ;;
 hermes)
   if [[ -n ${prompt:-} ]]; then
-    command=(env -u HERMES_SESSION_SOURCE hermes chat --yolo --tui "--query=$prompt")
+    command=(env -u HERMES_SESSION_SOURCE hermes chat --yolo --tui)
+    [[ -n ${skills:-} ]] && command+=(-s "$skills")
+    command+=("--query=$prompt")
   else
     command=(hermes --yolo)
   fi
