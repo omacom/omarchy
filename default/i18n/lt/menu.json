@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Dokas"
   },
-  "appearance.dock.autohide": {
-    "label": "Slėpti Dock automatiškai"
-  },
-  "appearance.dock.always-on": {
-    "label": "Visada rodyti Dock"
-  },
   "appearance.dock.position": {
     "label": "Dock padėtis"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Plūduriuojantys"
-  },
-  "appearance.unlock": {
-    "label": "Atrakinti"
   },
   "trigger.toggle": {
     "label": "Perjungti"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1103,16 +1079,18 @@
     "label": "Išjungti nešiojamojo ekraną"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Įjungti ekrano dubliavimą"
+    "label": "Ekrano atspindėjimas įjungtas"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Išjungti ekrano dubliavimą"
+    "label": "Ekrano atspindėjimas išjungtas"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Perjungti į hibridinę GPU"
+    "label": "Perjungti į dGPU",
+    "description": "Įjungti hibridinį dedikuotą GPU"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Perjungti į integruotą GPU"
+    "label": "Perjungti į iGPU",
+    "description": "Naudoti tik integruotą GPU"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Įjungti jutiklinį kilimėlį"
@@ -1445,5 +1423,49 @@
   },
   "remove.ai.desktop.t3-code": {
     "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "Momentinės kopijos"
+  },
+  "system.snapshots.restore": {
+    "label": "Atkurti šią kopiją"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Prisijungimas be slaptažodžio"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.tiling": {
+    "label": "Dock plyteliniame"
+  },
+  "appearance.dock.floating-only": {
+    "label": "Dock tik plaukiojančiame"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock matomumas"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Visada matomas"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Pirmoji programa slepia"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Visada paslėptas"
+  },
+  "install.gaming.tools": {
+    "label": "Žaidimų įrankiai",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Žaidimų įrankiai",
+    "description": "MangoHud, Gamescope, GameMode"
   }
 }
