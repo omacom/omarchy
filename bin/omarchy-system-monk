@@ -28,26 +28,10 @@
 state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
 armed=$state/monk-mode
 runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/omarchy-monk-mode
-cache=${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/monk-mode
 
 usage() {
   echo "Usage: omarchy-system-monk [--stay | off | status]" >&2
   exit 2
-}
-
-# The logo with MONK beneath it, white on black, as the PAM image
-# omarchy-tiny-background shows (default/hypr/monk-mode.lua). It depends on
-# nothing that changes, so it's drawn once and kept.
-render_image() {
-  if [[ -f $cache/background.pam ]]; then
-    return
-  fi
-  mkdir -p "$cache"
-  magick -background black -fill white \
-    \( -font "$OMARCHY_PATH/default/fonts/omarchy/omarchy.ttf" -pointsize 300 label:$'\ue900' \) \
-    \( -size 1x36 xc:black \) \
-    \( +size -font "$(fc-match -f '%{file}' 'JetBrainsMono Nerd Font')" -pointsize 30 -kerning 8 label:"MONK" \) \
-    -gravity center -append -bordercolor black -border 60 -depth 8 -type TrueColorAlpha "PAM:$cache/background.pam"
 }
 
 # The session's start jobs are already queued when this runs at login, so the
@@ -67,10 +51,7 @@ skip_services() {
 
 case ${1:-} in
 "" | --stay)
-  # Armed before anything closes, then the usual covered reboot. The image is
-  # drawn the first time, while the desktop's tools are at hand; without it,
-  # monk mode still works, on a plain background.
-  render_image || echo "Couldn't draw the monk mode background image" >&2
+  # Armed before anything closes, then the usual covered reboot.
   if [[ ${1:-} == "--stay" ]]; then
     lasts=stay
   else
