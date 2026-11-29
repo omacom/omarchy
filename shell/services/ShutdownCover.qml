@@ -5,20 +5,23 @@ import Quickshell.Wayland
 import qs.Commons
 
 // Fullscreen shutdown/reboot cover: fades straight from the desktop into the
-// exact Omarchy logo screen Plymouth renders (default/plymouth/shutdown.png),
-// matching Plymouth's device-scale and integer-scale geometry so the handoff
-// from Hyprland to Plymouth has no black gap or icon jump.
+// exact Omarchy logo screen Plymouth renders (/var/lib/omarchy/login/shutdown.png,
+// falling back to default/plymouth/shutdown.png), matching Plymouth's
+// device-scale and integer-scale geometry so the handoff from Hyprland to
+// Plymouth has no black gap or icon jump.
 Item {
   id: root
 
-  readonly property size imageSize: Qt.size(3840, 2160)
-  readonly property string imageUrl: {
+  readonly property size referenceCanvasSize: Qt.size(3840, 2160)
+  readonly property string themedImageUrl: Util.fileUrl("/var/lib/omarchy/login/shutdown.png")
+  readonly property string fallbackImageUrl: {
     var path = Quickshell.env("OMARCHY_PATH")
     return path ? Util.fileUrl(path + "/default/plymouth/shutdown.png") : ""
   }
 
   property bool active: false
   property bool fadeStarted: false
+  property bool useFallback: false
   property real coverOpacity: 0
 
   // Mirror plymouth 26.134's ply_guess_device_scale / get_device_scale (libply
@@ -45,7 +48,8 @@ Item {
   }
 
   // Mirror default/plymouth/omarchy.script: native size unless the window is
-  // larger than shutdown.png, in which case scale up by the smallest whole factor.
+  // larger than the 4K reference canvas, in which case scale up by the smallest
+  // whole factor.
   function imageUnitFor(monitor, screen) {
     var info = monitor ? monitor.lastIpcObject : null
     var dpr = screen && screen.devicePixelRatio > 0 ? screen.devicePixelRatio : 1
@@ -53,7 +57,7 @@ Item {
     var physH = info && info.height > 0 ? info.height : Math.round((screen ? screen.height : 0) * dpr)
     var hyprScale = monitor && monitor.scale > 0 ? monitor.scale : dpr
     var plyScale = plymouthDeviceScale(physW, physH, info ? (info.physicalWidth || 0) : 0, info ? (info.physicalHeight || 0) : 0)
-    var scale = Math.max((physW / plyScale) / imageSize.width, (physH / plyScale) / imageSize.height)
+    var scale = Math.max((physW / plyScale) / referenceCanvasSize.width, (physH / plyScale) / referenceCanvasSize.height)
     var imgScale = scale <= 1 ? 1 : Math.ceil(scale)
     return (imgScale * plyScale) / hyprScale
   }
@@ -64,6 +68,7 @@ Item {
       fadeIn.stop()
       coverOpacity = 0
       fadeStarted = false
+      useFallback = false
       active = true
       safetyTimer.restart()
       Qt.callLater(startFadeIfReady)
@@ -78,6 +83,7 @@ Item {
     fadeIn.stop()
     active = false
     fadeStarted = false
+    useFallback = false
     coverOpacity = 0
   }
 
@@ -119,9 +125,8 @@ Item {
       id: panel
       required property var modelData
       readonly property real imageUnit: root.imageUnitFor(Hyprland.monitorFor(modelData), modelData)
-      readonly property bool imageReady: !root.imageUrl ||
-        shutdownImage.status === Image.Ready ||
-        shutdownImage.status === Image.Error
+      readonly property bool imageReady: shutdownImage.status === Image.Ready ||
+        (shutdownImage.status === Image.Error && (root.useFallback || !root.fallbackImageUrl))
 
       screen: modelData
       // Keep the window surface transparent and animate opacity on the inner
@@ -155,11 +160,17 @@ Item {
         Image {
           id: shutdownImage
           anchors.centerIn: parent
-          width: root.imageSize.width * panel.imageUnit
-          height: root.imageSize.height * panel.imageUnit
-          source: root.imageUrl
+          width: implicitWidth * panel.imageUnit
+          height: implicitHeight * panel.imageUnit
+          source: root.useFallback ? root.fallbackImageUrl : root.themedImageUrl
+          cache: false
           smooth: false
           asynchronous: true
+          onStatusChanged: {
+            if (status === Image.Error && !root.useFallback && root.fallbackImageUrl) {
+              root.useFallback = true
+            }
+          }
         }
       }
     }

@@ -117,7 +117,7 @@ TestCase {
     compare(String(Commons.Color.splashBackground), "#1a1b26")
     compare(String(Commons.Color.splashAccent), "#a8cd76")
 
-    // Longer hex values are rejected so startup cover matches omarchy-theme-set-login.
+    // Longer hex values are rejected so startup cover matches omarchy-theme-set-splash.
     Commons.Color.loadColors(
       'foreground = "#a9b1d6"\n' +
       'background = "#1a1b26"\n' +
