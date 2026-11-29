@@ -360,6 +360,7 @@ vm.runInContext([
   extractFn('startNextBrightnessWrite'),
   extractFn('setDisplayBrightness'),
   extractFn('stepDisplayBrightness'),
+  extractFn('applyBrightnessProbe'),
   extractFn('setBrightness'),
   extractFn('updateDisplays'),
   `function onBrightnessExited(exitCode) { ${brightnessExitedMatch[1]} }`,
@@ -446,6 +447,47 @@ assertDeepEqual(
   ['omarchy-brightness-display', '--no-osd', '--monitor', 'eDP-1', '67%'],
   'a step with no write in flight uses the live level'
 )
+
+// A live reading is proof of the level, so a failed write restores that
+// reading rather than an older confirmed one.
+brightness.setBrightnessProc.running = false
+brightness.brightnessWriteMonitor = ''
+brightness.queuedBrightness = []
+brightness.brightnessLevels = { 'eDP-1': 50 }
+brightness.brightnessConfirmed = {}
+brightness.readInternalBrightness = () => 62
+brightness.stepDisplayBrightness('eDP-1', 5, false)
+assertEqual(brightness.brightnessConfirmed['eDP-1'], 62, 'a live reading is confirmed before its write')
+brightness.onBrightnessExited(1)
+assertEqual(brightness.brightnessLevels['eDP-1'], 62, 'a failed step restores the live reading')
+
+// The same for an external display whose live level comes from the probe.
+brightness.setBrightnessProc.running = false
+brightness.brightnessWriteMonitor = ''
+brightness.queuedBrightness = []
+brightness.brightnessLevels = { 'DP-1': 50 }
+brightness.brightnessConfirmed = {}
+brightness.brightnessProbeRunning = true
+brightness.brightnessProbeMonitor = 'DP-1'
+brightness.brightnessProbeDelta = 5
+brightness.brightnessProbeShowOsd = false
+brightness.applyBrightnessProbe('62\n')
+assertEqual(brightness.brightnessConfirmed['DP-1'], 62, 'a live external reading is confirmed before its write')
+brightness.onBrightnessExited(1)
+assertEqual(brightness.brightnessLevels['DP-1'], 62, 'a failed external step restores the live reading')
+
+// A write the helper skipped because another invocation holds its lock (75)
+// did not land, so the panel must not keep the target as confirmed.
+brightness.setBrightnessProc.running = false
+brightness.queuedBrightness = []
+brightness.brightnessLevels = { 'eDP-1': 67 }
+brightness.brightnessConfirmed = { 'eDP-1': 62 }
+brightness.brightnessWriteMonitor = 'eDP-1'
+brightness.brightnessWritePercent = 67
+brightness.brightnessAvailable = true
+brightness.onBrightnessExited(75)
+assertEqual(brightness.brightnessLevels['eDP-1'], 62, 'a write skipped by the lock keeps the last confirmed level')
+assertEqual(brightness.brightnessAvailable, true, 'a skipped write leaves the display controllable')
 
 // The IPC absolute set is refused for a display with no brightness control,
 // and the refusal re-reads state so a stale cached level heals.

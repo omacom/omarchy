@@ -569,6 +569,9 @@ Panel {
 
     var live = readInternalBrightness(monitor)
     if (live >= 0) {
+      // The live read is proof of the level. If the write below fails, put
+      // this back rather than an older confirmed one.
+      root.rememberBrightness(monitor, live)
       var stepped = Model.brightnessStep(false, null, live, -1, delta)
       if (stepped.target < 0) return
       setDisplayBrightness(monitor, stepped.target)
@@ -662,6 +665,9 @@ Panel {
     var delta = brightnessProbeDelta
     var showOsd = brightnessProbeShowOsd
     var live = Model.parseBrightnessReading(text)
+    // A valid live reading is proof of the level. If the write below fails,
+    // put this back rather than an older confirmed one.
+    if (live >= 0) root.rememberBrightness(monitor, live)
     var stepped = Model.brightnessStep(false, null, live, brightnessOf(monitor), delta)
     if (stepped.target < 0) return
     setDisplayBrightness(monitor, stepped.target)
@@ -1031,6 +1037,9 @@ Panel {
         if (exitCode === 0) {
           root.rememberBrightness(monitor, root.brightnessWritePercent)
         } else if (Model.pendingBrightnessTarget("", -1, root.queuedBrightness, monitor) < 0) {
+          // Any other result, including 75 when another invocation holds the
+          // helper's lock and skips this write, means the target was not
+          // written. Put back the level that was last proved.
           root.restoreBrightness(monitor)
         }
       }

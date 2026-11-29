@@ -165,6 +165,23 @@ grep -F 'ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 5' "$call_log" >
   fail "external low brightness writes the one-percent target"
 pass "external low brightness uses a one-percent step"
 
+# A second invocation that finds the lock held was skipped, not applied. It
+# must say so, so the monitor panel does not record a level the display never
+# reached.
+exec {lock_fd}>"$runtime_dir/omarchy-brightness-display.lock"
+flock -n "$lock_fd" || fail "the test can hold the brightness lock"
+: >"$call_log"
+if run_brightness --no-osd --monitor DP-1 25% >/dev/null 2>&1; then
+  fail "a write skipped by the lock reports success"
+else
+  status=$?
+fi
+(( status == 75 )) || fail "a write skipped by the lock reports EX_TEMPFAIL" "actual: $status"
+[[ ! -s $call_log ]] || fail "a write skipped by the lock writes nothing" "$(<"$call_log")"
+flock -u "$lock_fd"
+exec {lock_fd}>&-
+pass "a write skipped by the lock reports EX_TEMPFAIL"
+
 cat >"$mock_bin/hyprctl" <<'SH'
 #!/bin/bash
 printf '%s\n' '[
