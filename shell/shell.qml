@@ -1270,6 +1270,18 @@ ShellRoot {
     return true
   }
 
+  // The dock's app grid is a service surface, not a panel, so it is not
+  // tracked in openPanelIds. It still must not stack under a summoned panel.
+  function dockAppsOpen() {
+    var dock = shell.serviceFor("omarchy.dock")
+    return dock && typeof dock.isAppsOpen === "function" ? dock.isAppsOpen() === true : false
+  }
+
+  function closeDockApps() {
+    var dock = shell.serviceFor("omarchy.dock")
+    if (dock && typeof dock.closeApps === "function") dock.closeApps()
+  }
+
   function summon(pluginId, payloadJson) {
     var id = shell.pluginRegistry.resolveEnabledId(pluginId)
     if (!id) return false
@@ -1285,6 +1297,7 @@ ShellRoot {
       console.warn("summon: plugin not enabled, not summoning:", id)
       return false
     }
+    if (shell.dockAppsOpen()) shell.closeDockApps()
     // Bar widgets take no payload; payloadJson is dropped on this path.
     if (shell.isBarWidgetPanelPlugin(id)) {
       var summoned = shell.bar && typeof shell.bar.summonBarWidget === "function"
@@ -1342,6 +1355,20 @@ ShellRoot {
 
   function toggle(pluginId, payloadJson) {
     var id = shell.pluginRegistry.resolveEnabledId(pluginId)
+    // The root menu and the dock's app grid answer to the same launcher
+    // toggle: toggling the root menu while the grid is open dismisses the
+    // grid rather than stacking the menu over it. Any other menu route
+    // replaces the grid and opens, leaving a single overlay.
+    if (id === "omarchy.menu" && shell.dockAppsOpen()) {
+      shell.closeDockApps()
+      var route = "root"
+      try {
+        var payload = JSON.parse(payloadJson || "{}")
+        if (payload && payload.menu) route = String(payload.menu)
+        else if (payload && payload.initialMenu) route = String(payload.initialMenu)
+      } catch (e) { }
+      if (route === "root") return true
+    }
     return isPluginOpen(id) ? hide(id) : summon(id, payloadJson)
   }
 
