@@ -8,10 +8,13 @@ import "network" as Network
 
 // Exercises the network panel's public IP and country probe lifecycle:
 // 1. Opening starts a probe only after fresh details arrive.
-// 2. Unchanged details polls do not launch duplicate probes.
-// 3. A route/IP change while a slow probe is in flight clears stale values,
+// 2. Unchanged details polls within TTL do not launch duplicate probes.
+// 3. Once the open-panel TTL expires, an unchanged details poll refreshes the
+//    exit IP/country (catching VPN exit or proxy changes on the same iface/ip).
+// 4. A route/IP change while a slow probe is in flight clears stale values,
 //    discards the stale result, and automatically re-probes.
-// 4. Probe failure clears values; closing and reopening offline fires no probe.
+// 5. A transient probe failure automatically retries and recovers; repeated
+//    failures stop after publicIpMaxRetries; reopening offline fires no probe.
 ShellRoot {
   id: test
   property bool failed: false
@@ -34,6 +37,8 @@ ShellRoot {
   Item {
     Network.Panel {
       id: panel
+      publicIpRefreshIntervalMs: 60000
+      publicIpRetryBaseMs: 120
       bar: QtObject {
         property color foreground: Commons.Color.foreground
         property color barForeground: Commons.Color.foreground
@@ -66,20 +71,45 @@ ShellRoot {
     }
   }
 
-  // Step 2: Verify probe #1 populated values, then send an unchanged details
-  // update and verify no duplicate probe runs.
+  // Step 2: Verify probe #1 populated values, verify unchanged details poll
+  // within TTL is deduplicated, then expire TTL and verify probe #2 updates
+  // exit IP/country even though iface/ip stayed identical.
   Timer {
     id: step1Check
     interval: 450
     onTriggered: {
       test.check(panel.publicIp === "198.51.100.1", "initial open populates public IP")
       test.check(panel.publicCountryDisplay === "🇺🇸 United States (US)", "initial open populates formatted country")
-      // Unchanged details poll must be deduplicated.
       panel.updateDetails("type\twifi\niface\ttest-wifi\nssid\tHome\nip\t192.0.2.10\ngateway\t192.0.2.1\n")
-      test.check(!panel.publicIpLoading, "unchanged details poll does not launch a duplicate probe")
+      test.check(!panel.publicIpLoading, "unchanged details poll within TTL does not launch a duplicate probe")
 
-      // Trigger probe #2 (slow, 0.4s) via manual refresh, then switch route
-      // mid-flight so probe #2 is discarded and probe #3 runs for vpn0.
+      // Simulate open-panel TTL expiry without iface/ip change (e.g. VPN exit switch).
+      panel.publicIpRefreshIntervalMs = 1
+      ttlExpireTick.start()
+    }
+  }
+
+  Timer {
+    id: ttlExpireTick
+    interval: 30
+    onTriggered: {
+      panel.updateDetails("type\twifi\niface\ttest-wifi\nssid\tHome\nip\t192.0.2.10\ngateway\t192.0.2.1\n")
+      test.check(panel.publicIpLoading, "expired open-panel cache triggers a fresh exit lookup")
+      panel.publicIpRefreshIntervalMs = 60000
+      step2Check.start()
+    }
+  }
+
+  // Step 3: Verify probe #2 updated to new exit IP/country, then trigger slow
+  // probe #3 via manual refresh and switch route mid-flight so probe #3 is
+  // discarded and probe #4 runs for vpn0.
+  Timer {
+    id: step2Check
+    interval: 450
+    onTriggered: {
+      test.check(panel.publicIp === "203.0.113.77", "TTL refresh updates exit IP on unchanged iface/ip")
+      test.check(panel.publicCountryDisplay === "🇳🇱 Netherlands (NL)", "TTL refresh updates exit country on unchanged iface/ip")
+
       panel.refresh()
       midFlightSwitch.start()
     }
@@ -97,7 +127,8 @@ ShellRoot {
     }
   }
 
-  // Step 3: After slow probe #2 finishes and is discarded, probe #3 succeeds.
+  // Step 4: Verify probe #4 won after discarding slow probe #3, then trigger
+  // probe #5 which fails transiently and must auto-retry (probe #6) and recover.
   Timer {
     id: step3Check
     interval: 900
@@ -105,7 +136,6 @@ ShellRoot {
       test.check(panel.publicIp === "203.0.113.42", "mid-flight route change discards stale probe and applies fresh IP")
       test.check(panel.publicCountryDisplay === "🇩🇪 Germany (DE)", "mid-flight route change applies fresh country")
 
-      // Step 4: Trigger probe #4 which exits 1 (failure) and must clear values.
       panel.refresh()
       step4Check.start()
     }
@@ -113,11 +143,11 @@ ShellRoot {
 
   Timer {
     id: step4Check
-    interval: 450
+    interval: 650
     onTriggered: {
-      test.check(panel.publicIp === "", "failed probe clears public IP")
-      test.check(panel.publicCountryDisplay === "", "failed probe clears country")
-      test.check(!panel.publicIpLoading, "failed probe clears loading state")
+      test.check(panel.publicIp === "198.51.100.88", "transient failure retries automatically and recovers")
+      test.check(panel.publicCountryDisplay === "🇯🇵 Japan (JP)", "auto-retry populates recovered country")
+      test.check(panel.publicIpRetryCount === 0, "successful recovery resets retry counter")
 
       // Step 5: Close panel, switch to offline, reopen — must fire zero probes.
       panel.close()

@@ -147,11 +147,20 @@ case $count in
     printf 'ip\t198.51.100.1\ncountry_code\tUS\ncountry\tUnited States\n'
     ;;
   2)
+    printf 'ip\t203.0.113.77\ncountry_code\tNL\ncountry\tNetherlands\n'
+    ;;
+  3)
     sleep 0.4
     printf 'ip\t198.51.100.99\ncountry_code\tXX\ncountry\tStaleLand\n'
     ;;
-  3)
+  4)
     printf 'ip\t203.0.113.42\ncountry_code\tDE\ncountry\tGermany\n'
+    ;;
+  5)
+    exit 1
+    ;;
+  6)
+    printf 'ip\t198.51.100.88\ncountry_code\tJP\ncountry\tJapan\n'
     ;;
   *)
     exit 1
@@ -161,6 +170,6 @@ SH
 chmod +x "$stage/bin/omarchy-network-status" "$stage/bin/omarchy-network-public-ip"
 NETWORK_TEST_ROUTE_MODE="$stage/route-mode" NETWORK_TEST_PUBIP_LOG="$stage/pubip.log" \
   run_panel "network public IP"
-(( $(wc -l < "$stage/pubip.log") == 4 )) ||
-  fail "network public IP ran exactly 4 probes without duplicate polling" "$(cat "$stage/pubip.log")"
-pass "network panel fetches public IP and country on demand, deduplicates unchanged routes, discards stale probes, and clears offline state"
+(( $(wc -l < "$stage/pubip.log") == 6 )) ||
+  fail "network public IP ran exactly 6 probes without duplicate polling" "$(cat "$stage/pubip.log")"
+pass "network panel fetches public IP and country on demand, refreshes after TTL expiry, retries transient failures, discards stale probes, and clears offline state"

@@ -44,6 +44,11 @@ Panel {
   property string publicIpLookupKey: ""
   property int publicIpGeneration: 0
   property int publicIpRequestGeneration: -1
+  property real publicIpFetchedAt: 0
+  property int publicIpRefreshIntervalMs: 30000
+  property int publicIpRetryCount: 0
+  property int publicIpRetryBaseMs: 3000
+  readonly property int publicIpMaxRetries: 3
   readonly property string publicCountryDisplay: Model.formatCountryDisplay(publicCountry, publicCountryCode)
 
   // Throughput tracking. Rates are computed as deltas between successive
@@ -615,9 +620,12 @@ Panel {
   }
 
   function clearPublicIp() {
+    publicIpRetryTimer.stop()
     publicIpGeneration++
     publicIpForceRefresh = false
     publicIpLookupKey = ""
+    publicIpFetchedAt = 0
+    publicIpRetryCount = 0
     publicIp = ""
     publicCountry = ""
     publicCountryCode = ""
@@ -630,6 +638,7 @@ Panel {
   }
 
   function startPublicIpLookup() {
+    publicIpRetryTimer.stop()
     publicIpGeneration++
     publicIpLoading = true
     if (publicIpProc.running) return
@@ -638,17 +647,30 @@ Panel {
     publicIpProc.running = true
   }
 
+  function schedulePublicIpRetry() {
+    if (!opened || restricted || !info.iface) return
+    if (publicIpRetryCount >= publicIpMaxRetries) return
+    publicIpRetryTimer.interval = publicIpRetryBaseMs * Math.pow(2, publicIpRetryCount)
+    publicIpRetryCount++
+    publicIpRetryTimer.restart()
+  }
+
   function syncPublicIp(details) {
     if (!opened || restricted || !details || !details.iface) {
       clearPublicIp()
       return
     }
     var key = publicIpKeyFor(details)
-    if (!publicIpForceRefresh && key === publicIpLookupKey) return
     var routeChanged = key !== publicIpLookupKey
+    var expired = !publicIpLoading && publicIpFetchedAt > 0
+      && (Date.now() - publicIpFetchedAt) >= publicIpRefreshIntervalMs
+    if (!publicIpForceRefresh && !routeChanged && !expired) return
     publicIpLookupKey = key
     publicIpForceRefresh = false
     if (routeChanged) {
+      publicIpRetryTimer.stop()
+      publicIpFetchedAt = 0
+      publicIpRetryCount = 0
       publicIp = ""
       publicCountry = ""
       publicCountryCode = ""
@@ -662,6 +684,13 @@ Panel {
     publicIp = parsed.ip
     publicCountry = parsed.country
     publicCountryCode = parsed.countryCode
+    if (parsed.ip !== "") {
+      publicIpFetchedAt = Date.now()
+      publicIpRetryCount = 0
+      publicIpRetryTimer.stop()
+    } else {
+      publicIpFetchedAt = 0
+    }
     publicIpLoading = false
   }
 
@@ -708,7 +737,11 @@ Panel {
   function refresh(scanWifi) {
     checkConnectivity()
     if (scanWifi === undefined) scanWifi = false
-    if (opened) publicIpForceRefresh = true
+    if (opened) {
+      publicIpRetryTimer.stop()
+      publicIpRetryCount = 0
+      publicIpForceRefresh = true
+    }
     if (!detailsProc.running) detailsProc.running = true
     if (!dnsProc.running) {
       dnsProc.command = ["bash", "-c", root.dnsCommand("") + "; omarchy-region"]
@@ -1207,8 +1240,24 @@ Panel {
         root.publicIp = ""
         root.publicCountry = ""
         root.publicCountryCode = ""
+        root.publicIpFetchedAt = 0
+        root.publicIpLoading = false
+        root.schedulePublicIpRetry()
+        return
       }
       root.publicIpLoading = false
+    }
+  }
+
+  // Bounded backoff retry when a transient network or proxy startup failure
+  // interrupts the public IP lookup while the panel remains open.
+  Timer {
+    id: publicIpRetryTimer
+    repeat: false
+    onTriggered: {
+      if (root.opened && !root.restricted && root.info.iface && !publicIpProc.running) {
+        root.startPublicIpLookup()
+      }
     }
   }
 
