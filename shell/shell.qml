@@ -1273,13 +1273,50 @@ ShellRoot {
   // The dock's app grid is a service surface, not a panel, so it is not
   // tracked in openPanelIds. It still must not stack under a summoned panel.
   function dockAppsOpen() {
-    var dock = shell.serviceFor("omarchy.dock")
+    var dock = shell.firstPartyServiceFor("omarchy.dock")
     return dock && typeof dock.isAppsOpen === "function" ? dock.isAppsOpen() === true : false
   }
 
   function closeDockApps() {
-    var dock = shell.serviceFor("omarchy.dock")
+    var dock = shell.firstPartyServiceFor("omarchy.dock")
     if (dock && typeof dock.closeApps === "function") dock.closeApps()
+  }
+
+  // Non-interactive status displays (the OSD or its clone) may appear over
+  // the app grid without closing it, e.g. volume/brightness keys while
+  // searching. Interactive panels, overlays, menus, and bar popups replace it.
+  function isStatusDisplayPlugin(pluginId) {
+    var id = String(pluginId || "")
+    if (!id) return false
+    if (id === "omarchy.osd" || id === shell.pluginRegistry.resolveEnabledId("omarchy.osd")) return true
+    var m = shell.pluginRegistry.installedPlugins[id]
+    var metadata = m && Util.isPlainObject(m.omarchy) ? m.omarchy : null
+    return !!metadata && String(metadata.clonedFrom || "") === "omarchy.osd"
+  }
+
+  function dismissesDockApps(pluginId) {
+    var id = String(pluginId || "")
+    if (!id || shell.isStatusDisplayPlugin(id)) return false
+    var m = shell.pluginRegistry.installedPlugins[id]
+    if (!m || !Array.isArray(m.kinds)) return false
+    var interactiveKinds = ["panel", "overlay", "menu"]
+    for (var i = 0; i < interactiveKinds.length; i++) {
+      if (m.kinds.indexOf(interactiveKinds[i]) !== -1) return true
+    }
+    return false
+  }
+
+  // Matches Menu.qml's open(): only a default/menu-mode payload targeting the
+  // root menu is a root-menu toggle; keybindings/select/input modes and named
+  // submenus replace the grid and open instead of only dismissing it.
+  function isRootMenuPayload(payloadJson) {
+    var payload = null
+    try { payload = JSON.parse(payloadJson || "{}") } catch (e) { payload = null }
+    if (!payload || typeof payload !== "object") return true
+    var mode = payload.mode ? String(payload.mode) : ""
+    if (mode && mode !== "menu") return false
+    var route = String(payload.initialMenu || payload.menu || "root").toLowerCase().replace(/_/g, "-")
+    return !route || route === "root" || route === "go" || route === "menu"
   }
 
   function summon(pluginId, payloadJson) {
@@ -1297,14 +1334,15 @@ ShellRoot {
       console.warn("summon: plugin not enabled, not summoning:", id)
       return false
     }
-    if (shell.dockAppsOpen()) shell.closeDockApps()
     // Bar widgets take no payload; payloadJson is dropped on this path.
     if (shell.isBarWidgetPanelPlugin(id)) {
       var summoned = shell.bar && typeof shell.bar.summonBarWidget === "function"
         && shell.bar.summonBarWidget(id)
       if (!summoned) console.warn("summon: no live bar widget for:", id)
+      else if (shell.dockAppsOpen()) shell.closeDockApps()
       return summoned === true
     }
+    if (shell.dismissesDockApps(id) && shell.dockAppsOpen()) shell.closeDockApps()
     var next = ({})
     for (var k in openPanelIds) next[k] = openPanelIds[k]
     next[id] = true
@@ -1357,17 +1395,13 @@ ShellRoot {
     var id = shell.pluginRegistry.resolveEnabledId(pluginId)
     // The root menu and the dock's app grid answer to the same launcher
     // toggle: toggling the root menu while the grid is open dismisses the
-    // grid rather than stacking the menu over it. Any other menu route
-    // replaces the grid and opens, leaving a single overlay.
-    if (id === "omarchy.menu" && shell.dockAppsOpen()) {
-      shell.closeDockApps()
-      var route = "root"
-      try {
-        var payload = JSON.parse(payloadJson || "{}")
-        if (payload && payload.menu) route = String(payload.menu)
-        else if (payload && payload.initialMenu) route = String(payload.initialMenu)
-      } catch (e) { }
-      if (route === "root") return true
+    // grid rather than stacking the menu over it. Any other menu mode or
+    // submenu route replaces the grid and opens, leaving a single overlay.
+    if (id && id === shell.pluginRegistry.resolveEnabledId("omarchy.menu") && shell.dockAppsOpen()) {
+      if (shell.isRootMenuPayload(payloadJson)) {
+        shell.closeDockApps()
+        return true
+      }
     }
     return isPluginOpen(id) ? hide(id) : summon(id, payloadJson)
   }
