@@ -100,7 +100,7 @@ end
 function workspace_object(workspace)
   if not workspace then return nil end
   return setmetatable({}, { __index = function(_, key)
-    if key == "id" then return workspace.id end
+    if key == "id" and not workspace.named then return workspace.id end
     if key == "name" then return tostring(workspace.id) end
     if key == "special" then return false end
     if key == "windows" then return windows_on(workspace.id) end
@@ -359,6 +359,20 @@ check(o.bind_expressions[m.move_window(3, false)] == "o.workspaces.move_window(3
 check(o.bind_expressions[m.focus(2, "DP-1")] == "o.workspaces.focus(2, \"DP-1\")", "the bar names its monitor")
 ' || fail "Super + N acts on the focused monitor's own workspaces"
 pass "Super + N acts on the focused monitor's own workspaces"
+
+run_lua named-view '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "External", 11)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+for _, workspace in ipairs(world.workspaces) do
+  if workspace.id == 11 then workspace.named = true end
+end
+hl.dispatch(m.focus(2))
+check(shows("eDP-1") == 2 and shows("DP-1") == 11, "a named view must not block switching slots on the other monitor")
+' || fail "Super + N works with a named workspace on the other monitor"
+pass "Super + N works with a named workspace on the other monitor"
 
 for action in focus follow silent; do
   run_lua "rule-$action" '

@@ -297,7 +297,7 @@ local function owner(id, monitors, by_connector)
 end
 
 local function regular(workspace)
-  return workspace and not workspace.special and workspace.id > 0
+  return workspace and not workspace.special and workspace.id and workspace.id > 0
 end
 
 -- The workspace id of a slot on a monitor.
