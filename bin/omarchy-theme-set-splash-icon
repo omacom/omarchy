@@ -1,0 +1,110 @@
+#!/usr/bin/python3 -I
+
+# omarchy:summary=Render the themed Omarchy shutdown icon PNG
+# omarchy:args=<accent> <output>
+# omarchy:hidden=true
+
+import colorsys
+import re
+import struct
+import sys
+import zlib
+
+MASK = (
+    "###############",
+    "#......#......#",
+    "#.######...##.#",
+    "#.#.........#.#",
+    "#.#.........#.#",
+    "#.#.........#.#",
+    "#.#.........#.#",
+    "###.........#.#",
+    "#.#.........#.#",
+    "#.#.........#.#",
+    "#.#.........#.#",
+    "#.#.........#.#",
+    "#.###########.#",
+    "#......#......#",
+    "########.######",
+)
+BAND_FOR_ROW = (0, 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 4)
+BLOCK_SIZE = 12
+
+
+def shade_bands(accent_hex: str) -> list[bytes]:
+  r = int(accent_hex[0:2], 16) / 255.0
+  g = int(accent_hex[2:4], 16) / 255.0
+  b = int(accent_hex[4:6], 16) / 255.0
+  h, l, s = colorsys.rgb_to_hls(r, g, b)
+
+  # Clamp the midpoint lightness and floor the shadow bands so very dark or very
+  # light accents keep all five steps crisp and legible against black.
+  mid = max(0.45, min(0.72, l))
+  lightnesses = (
+      min(0.92, mid + (1.0 - mid) * 0.62),
+      min(0.84, mid + (1.0 - mid) * 0.30),
+      mid,
+      max(0.28, mid * 0.66),
+      max(0.18, mid * 0.38),
+  )
+  saturations = (s, s, s, s * 0.65, s * 0.50)
+
+  bands = []
+  for li, si in zip(lightnesses, saturations):
+    rr, gg, bb = colorsys.hls_to_rgb(h, li, si)
+    bands.append(bytes((round(rr * 255), round(gg * 255), round(bb * 255))))
+  return bands
+
+
+def png_chunk(tag: bytes, data: bytes) -> bytes:
+  return (
+      struct.pack(">I", len(data))
+      + tag
+      + data
+      + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+  )
+
+
+def render_png(accent_hex: str) -> bytes:
+  bands = shade_bands(accent_hex)
+  size = len(MASK) * BLOCK_SIZE
+  black = b"\x00\x00\x00"
+  rows = []
+  for row_index, pattern in enumerate(MASK):
+    color = bands[BAND_FOR_ROW[row_index]]
+    scanline = b"\x00" + b"".join(
+        (color if ch == "#" else black) * BLOCK_SIZE for ch in pattern
+    )
+    rows.extend([scanline] * BLOCK_SIZE)
+
+  ihdr = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+  return (
+      b"\x89PNG\r\n\x1a\n"
+      + png_chunk(b"IHDR", ihdr)
+      + png_chunk(b"IDAT", zlib.compress(b"".join(rows), 9))
+      + png_chunk(b"IEND", b"")
+  )
+
+
+def main() -> int:
+  if len(sys.argv) != 3:
+    print("Usage: omarchy-theme-set-splash-icon <accent> <output>", file=sys.stderr)
+    return 1
+
+  accent_hex = sys.argv[1].lstrip("#").lower()
+  output_path = sys.argv[2]
+
+  if not re.fullmatch(r"[0-9a-f]{6}", accent_hex):
+    print(
+        f"omarchy-theme-set-splash-icon: expected six hex digits, got '{sys.argv[1]}'",
+        file=sys.stderr,
+    )
+    return 1
+
+  with open(output_path, "wb") as fh:
+    fh.write(render_png(accent_hex))
+  return 0
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())
