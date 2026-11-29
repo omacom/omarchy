@@ -591,9 +591,6 @@ tmin_move = restore_events.index(('window.move', {'window': 'address:0xtmin', 'w
 tmin_unfloat = restore_events.index(('float', '0xtmin', False))
 check(tmin_unfloat > tmin_move, 'minimized tiled windows have tiling restored after moving to special:minimized')
 check(('float', '0xfmin', False) not in restore_events, 'minimized floating windows remain floating when parked')
-
-widget_source = (Path(os.environ['ROOT']) / 'shell/plugins/saved-workspaces/Widget.qml').read_text()
-check('Hyprland.monitorFor(screen)' in widget_source and 'root.QsWindow.window' in widget_source, 'Scenes bar widget resolves its own screen monitor instead of always using focusedMonitor')
 PY
 
 qml_test_runner=""
@@ -817,3 +814,49 @@ PY
 QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_QUICK_BACKEND=software \
   "$qml_test_runner" -input "$TEST_TMP/tst_editor_scroll.qml" -o -,txt
 pass "save and rename scroll the scene editor into view when saved scenes fill the dropdown"
+
+ROOT="$ROOT" run_node_test <<'JS'
+const fs = require('fs')
+const widget = fs.readFileSync(process.env.ROOT + '/shell/plugins/saved-workspaces/Widget.qml', 'utf8')
+const monitorBody = widget.match(/readonly property var monitor: \{([\s\S]*?)\n  \}/)[1]
+const workspaceExpr = widget.match(/readonly property int currentWorkspace: ([^\n]+)/)[1]
+const activeBody = widget.match(/readonly property string activeId: \{([\s\S]*?)\n  \}/)[1]
+
+const evalMonitor = new Function('root', 'Hyprland', monitorBody)
+const evalWorkspace = new Function('monitor', 'return ' + workspaceExpr)
+const evalActiveId = new Function('saved', 'currentWorkspace', 'Hyprland', 'Quickshell', activeBody)
+
+const Hyprland = {
+  focusedMonitor: { activeWorkspace: { id: 1 } },
+  monitorFor(screen) {
+    if (screen === 'DP-1') return { activeWorkspace: { id: 1 } }
+    if (screen === 'HDMI-A-1') return { activeWorkspace: { id: 11 } }
+    return null
+  },
+  toplevels: {
+    values: [
+      { address: '0x11', workspace: { id: 1 } },
+      { address: '0x22', workspace: { id: 11 } }
+    ]
+  }
+}
+const Quickshell = { env: name => name === 'HYPRLAND_INSTANCE_SIGNATURE' ? 'sig-1' : '' }
+const saved = {
+  items: [{ id: 'scene-a', name: 'Work' }, { id: 'scene-b', name: 'Calls' }],
+  active: { id: 'scene-a', workspace: 1 },
+  opened: {
+    '1': { id: 'scene-a', session: 'sig-1', windows: ['0x11'] },
+    '11': { id: 'scene-b', session: 'sig-1', windows: ['0x22'] }
+  }
+}
+
+function sceneForScreen(window) {
+  const monitor = evalMonitor({ QsWindow: { window } }, Hyprland)
+  const currentWorkspace = evalWorkspace(monitor)
+  return { currentWorkspace, activeId: evalActiveId(saved, currentWorkspace, Hyprland, Quickshell) }
+}
+
+assertDeepEqual(sceneForScreen({ screen: 'DP-1' }), { currentWorkspace: 1, activeId: 'scene-a' }, 'primary screen highlights its own active scene')
+assertDeepEqual(sceneForScreen({ screen: 'HDMI-A-1' }), { currentWorkspace: 11, activeId: 'scene-b' }, 'secondary screen highlights its own workspace scene even while another monitor is focused')
+assertDeepEqual(sceneForScreen(null), { currentWorkspace: 1, activeId: 'scene-a' }, 'widget falls back to the focused monitor when not attached to a screen window')
+JS
