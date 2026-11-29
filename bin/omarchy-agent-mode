@@ -18,8 +18,14 @@
 # on every boot, for agents here or on the tailnet.
 #
 # Encrypted installs sign in by themselves once the disk is unlocked at boot,
-# so after an update or power cut the agent is back as soon as someone enters
-# the disk password, or by itself where the disk unlocks itself.
+# so agent mode also turns on passwordless login (Setup > Security), which
+# unlocks the disk at boot with a key in the boot image: after an update or
+# power cut the agent is back with nobody there. It warns and asks for the
+# disk password itself, so only someone at a terminal can turn it on; an
+# agent arming agent mode leaves it as it is, and boots then wait for the
+# password. While it's on, the disk's encryption doesn't protect against
+# someone taking the machine; off turns it off again if agent mode turned it
+# on.
 #
 # The shell is also the lock screen, the idle timer, the notification server
 # and the polkit agent, so agent mode never locks or blanks the screen, shows
@@ -36,6 +42,7 @@ state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
 armed=$state/agent-mode
 saved_profile=$state/agent-mode-power-profile
 added_sudo=$state/agent-mode-sudo
+added_unlock=$state/agent-mode-unlock
 served_model=$state/agent-mode-model
 resume_state=$state/agent-resume.json
 runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
@@ -87,6 +94,14 @@ restore_power_profile() {
   fi
 }
 
+# Whether / sits on an encrypted disk. btrfs names the subvolume after the
+# device: /dev/mapper/root[/@].
+root_encrypted() {
+  local device
+  device=$(findmnt -no SOURCE /) || return 1
+  lsblk -no TYPE -s "${device%%[*}" 2>/dev/null | grep -qx crypt
+}
+
 # The local model to have running before the agent resumes: the one --model
 # serves, else the one the resumed thread runs on. A model on a paired machine
 # is that machine's to start.
@@ -115,10 +130,18 @@ off)
       rm -f "$added_sudo"
     fi
   fi
+  if [[ -f $added_unlock ]]; then
+    if omarchy-setup-security-passwordless-login --disable; then
+      rm -f "$added_unlock"
+    fi
+  fi
   omarchy-agent-resume off >/dev/null
   rm -f "$armed" "$served_model" "$runtime"
   if [[ -f $added_sudo ]]; then
     echo "Agent mode is off, but passwordless sudo is still on: omarchy-sudo-passwordless --disable" >&2
+  fi
+  if [[ -f $added_unlock ]]; then
+    echo "Agent mode is off, but boot still unlocks the disk by itself: omarchy-setup-security-passwordless-login --disable" >&2
   fi
   # Run in agent mode, it reboots into the desktop; from the desktop it only
   # takes back an agent mode that hasn't started yet.
@@ -140,6 +163,9 @@ status)
     fi
     if [[ -f $added_sudo ]]; then
       echo "The agent has sudo without a password"
+    fi
+    if root_encrypted && ! omarchy-setup-security-passwordless-login --active; then
+      echo "Every boot waits for the disk password"
     fi
     omarchy-agent-resume status
   fi
@@ -233,7 +259,11 @@ serve)
 
   # Someone at the keyboard says yes first; an agent handing itself the machine
   # was asked to by whoever runs it.
-  if [[ -t 0 && -z ${OMARCHY_AGENT:-} ]] && ! gum confirm "Give this machine to the agent until \`omarchy agent mode off\`, and reboot now?"; then
+  at_terminal=false
+  if [[ -t 0 && -z ${OMARCHY_AGENT:-} ]]; then
+    at_terminal=true
+  fi
+  if [[ $at_terminal == "true" ]] && ! gum confirm "Give this machine to the agent until \`omarchy agent mode off\`, booting without the disk password, and reboot now?"; then
     exit 130
   fi
 
@@ -252,6 +282,10 @@ serve)
       omarchy-sudo-passwordless --disable >/dev/null
       rm -f "$added_sudo"
     fi
+    if [[ " ${added_now[*]} " == *" unlock "* ]]; then
+      omarchy-setup-security-passwordless-login --disable >/dev/null
+      rm -f "$added_unlock"
+    fi
   }
 
   if ! omarchy-agent-resume set "${resume_args[@]}" --every-login >/dev/null; then
@@ -267,6 +301,20 @@ serve)
     mkdir -p "$state"
     touch "$added_sudo"
     added_now+=(sudo)
+  fi
+  # Declining the disk's own warning still gives the machine to the agent;
+  # boots then wait for the password, and status says so.
+  if root_encrypted && ! omarchy-setup-security-passwordless-login --active; then
+    if [[ $at_terminal == "true" ]]; then
+      omarchy-setup-security-passwordless-login always
+    fi
+    if omarchy-setup-security-passwordless-login --active; then
+      mkdir -p "$state"
+      touch "$added_unlock"
+      added_now+=(unlock)
+    else
+      echo "Boot will wait for the disk password: from a terminal at this machine, omarchy agent mode turns that off"
+    fi
   fi
   if ! { mkdir -p "$state" && touch "$armed"; }; then
     echo "Couldn't turn agent mode on, so not rebooting" >&2

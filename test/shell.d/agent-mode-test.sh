@@ -26,6 +26,18 @@ permanent) [[ ${SUDO_FAILS:-} != "1" ]] && touch "$LOG.sudo" ;;
 --disable) rm -f "$LOG.sudo" ;;
 esac
 SH
+# An encrypted root, and passwordless login as a stand-in.
+printf '#!/bin/bash\necho /dev/mapper/root[/@]\n' >"$mock_bin/findmnt"
+printf '#!/bin/bash\nprintf "crypt\\ndisk\\n"\n' >"$mock_bin/lsblk"
+cat >"$mock_bin/omarchy-setup-security-passwordless-login" <<'SH'
+#!/bin/bash
+echo "omarchy-setup-security-passwordless-login $*" >>"$LOG"
+case $1 in
+--active) [[ -f $LOG.unlock ]] ;;
+always) touch "$LOG.unlock" ;;
+--disable) rm -f "$LOG.unlock" ;;
+esac
+SH
 cat >"$mock_bin/omarchy-models" <<'SH'
 #!/bin/bash
 echo "omarchy-models $*" >>"$LOG"
@@ -71,6 +83,8 @@ grep -q "^omarchy-agent-resume set --agent claude --prompt --sudo --continue --e
 [[ -f $state/agent-mode ]] || fail "arming turns agent mode on"
 grep -q "^omarchy-system reboot" "$log" || fail "arming reboots"
 ! grep -q "omarchy-sudo-passwordless" "$log" || fail "a --sudo that is a prompt's value grants nothing"
+! grep -q "passwordless-login always" "$log" || fail "an arming with no one at a terminal leaves the disk password on"
+[[ ! -f $state/agent-mode-unlock ]] || fail "an arming that didn't turn on passwordless login doesn't claim it"
 pass "arming resumes the latest thread and reboots"
 
 # Run by an agent on a local model, that agent comes back on that model;
@@ -116,11 +130,13 @@ touch "$state/agent-mode" "$test_tmp/run/omarchy-agent-mode"
 : >"$log"
 agent_mode off >/dev/null
 ! grep -q "omarchy-sudo-passwordless" "$log" || fail "off leaves sudo agent mode didn't turn on"
+! grep -q "passwordless-login --disable" "$log" || fail "off leaves passwordless login agent mode didn't turn on"
 grep -q "^omarchy-agent-resume off" "$log" || fail "off stops the resume"
 grep -q "^omarchy-system reboot" "$log" || fail "off reboots out of agent mode"
-touch "$state/agent-mode" "$state/agent-mode-sudo"
+touch "$state/agent-mode" "$state/agent-mode-sudo" "$state/agent-mode-unlock"
 : >"$log"
 agent_mode off >/dev/null
+grep -qx "omarchy-setup-security-passwordless-login --disable" "$log" || fail "off turns off the passwordless login agent mode added"
 grep -qx "omarchy-sudo-passwordless --disable" "$log" || fail "off turns off the sudo agent mode added"
 ! grep -q "^omarchy-system reboot" "$log" || fail "off from the desktop doesn't reboot"
 pass "off undoes what agent mode added and reboots only out of it"
