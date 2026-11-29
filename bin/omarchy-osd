@@ -25,6 +25,20 @@ while (($#)); do
 done
 
 if [[ -n $progress ]]; then
+  if [[ ! $progress =~ ^[0-9]+$ ]] || (( ${#progress} > 3 || 10#$progress > 100 )); then
+    echo "Invalid --progress value: $progress (expected a number from 0 to 100)" >&2
+    echo "Usage: omarchy osd [-i|--icon <icon>] [-m|--message <text>] [-p|--progress <0-100>] [-d|--duration <ms>]" >&2
+    exit 1
+  fi
+fi
+
+if [[ -n $duration && ! $duration =~ ^[0-9]+$ ]]; then
+  echo "Invalid --duration value: $duration (expected a non-negative number of milliseconds)" >&2
+  echo "Usage: omarchy osd [-i|--icon <icon>] [-m|--message <text>] [-p|--progress <0-100>] [-d|--duration <ms>]" >&2
+  exit 1
+fi
+
+if [[ -n $progress ]]; then
   # Shown as given, so the number takes the language's digits here.
   progress_text="$(omarchy-i18n --number "$progress" 2>/dev/null || printf '%s' "$progress")%"
 fi
