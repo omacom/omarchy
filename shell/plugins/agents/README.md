@@ -21,7 +21,9 @@ per local coding model added.
   or accounts to show gets one; local history alone only feeds the hero's
   line. Its mark, name, and plan (the account name or email on hover when known), then a compact line
   per limit window: its meter and the time until it resets (the exact percentage
-  on hover). A model-scoped allowance on the same clock (Claude's Fable weekly
+  on hover). A tick on the meter marks an even burn of that window; past it,
+  this pace uses the allowance up before the reset, and the tooltip gives the
+  coefficient (1 is even). A model-scoped allowance on the same clock (Claude's Fable weekly
   limit) is a tick on that window's meter rather than a line of its own; the
   row's tooltip names it. A lapsed or missing sign-in of an agent the panel
   can add (see Adding a subscription; all but Copilot, whose limits are asked

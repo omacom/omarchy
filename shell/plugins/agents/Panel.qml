@@ -1590,14 +1590,73 @@ Panel {
   // and that beats reading it back out of the label: a model-scoped limit is
   // titled after its model, and a name like "Opus 5 (1M context)" would parse
   // as a one-minute window.
-  function limitWindow(label, percent, resetAt, title) {
+  function limitWindow(label, percent, resetAt, title, spanMs) {
     var reset = new Date(String(resetAt || "")).getTime()
     var expired = isFinite(reset) && reset <= root.nowMs
     return {
       title: String(title || "") !== "" ? String(title) : windowTitle(label),
       percent: expired ? 0 : Number(percent),
-      resetAt: expired ? "" : String(resetAt || "")
+      resetAt: expired ? "" : String(resetAt || ""),
+      spanMs: spanMs > 0 ? spanMs : 0
     }
+  }
+
+  // A collector that states the window length is taken at its word. A label
+  // like "Opus 5 (1M context)" is not a duration.
+  function explicitSpanMs(entry) {
+    var e = entry || {}
+    var minutes = Number(e.windowMinutes !== undefined ? e.windowMinutes : e.window_minutes)
+    if (minutes > 0) return minutes * 60000
+    var seconds = Number(e.limitWindowSeconds !== undefined ? e.limitWindowSeconds
+      : (e.limit_window_seconds !== undefined ? e.limit_window_seconds
+      : (e.windowSeconds !== undefined ? e.windowSeconds : e.window_seconds)))
+    return seconds > 0 ? seconds * 1000 : 0
+  }
+
+  // Cycle length for the pace mark: the stated duration, else the label, else
+  // the calendar month ending at reset for a monthly allowance.
+  function paceSpanMs(entry) {
+    var e = entry || {}
+    var stated = explicitSpanMs(e)
+    if (stated > 0) return stated
+    var text = (String(e.label || "") + " " + String(e.title || "")).toLowerCase()
+    if (text.indexOf("month") >= 0 || text.indexOf("billing") >= 0 || text.indexOf("30-day") >= 0) {
+      var end = new Date(String(e.resetsAt || ""))
+      if (isFinite(end.getTime())) {
+        var start = new Date(end.getTime())
+        var day = start.getUTCDate()
+        start.setUTCDate(1)
+        start.setUTCMonth(start.getUTCMonth() - 1)
+        var lastDay = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate()
+        start.setUTCDate(Math.min(day, lastDay))
+        var span = end.getTime() - start.getTime()
+        if (span > 0) return span
+      }
+      return 30 * 24 * 3600 * 1000
+    }
+    if (text.indexOf("daily") >= 0 || text.indexOf("24h") >= 0 || text.indexOf("24-hour") >= 0) return 24 * 3600 * 1000
+    var fromLabel = windowSpanMs(e.label)
+    if (fromLabel > 0) return fromLabel
+    if (text.indexOf("session") >= 0) return 5 * 3600 * 1000
+    return windowSpanMs(e.title)
+  }
+
+  // Where an even burn of this window would be, and whether the measured
+  // share is past it. coefficient is the share of the allowance this pace
+  // reaches at reset: 1 is even, above is ahead, below is behind. A few
+  // percent either side of 1 is noise, not a change of pace.
+  function paceOf(percent, spanMs, remainingMs) {
+    if (!(percent >= 0) || !(spanMs > 0) || !(remainingMs > 0)) return null
+    var elapsed = spanMs - remainingMs
+    if (!(elapsed > 0)) return null
+    var expected = elapsed / spanMs
+    if (!(expected > 0) || expected >= 1 || !isFinite(expected)) return null
+    var coefficient = percent / expected
+    if (!isFinite(coefficient)) return null
+    var band = "even"
+    if (coefficient > 1.05) band = "ahead"
+    else if (coefficient < 0.95) band = "behind"
+    return { expected: expected, coefficient: coefficient, band: band }
   }
 
   function limitWindows(p) {
@@ -1607,7 +1666,7 @@ Panel {
     for (var i = 0; i < list.length; i++) {
       var entry = list[i] || {}
       var percent = Number(entry.percent)
-      if (percent >= 0) out.push(limitWindow(entry.label, percent, entry.resetsAt, entry.title))
+      if (percent >= 0) out.push(limitWindow(entry.label, percent, entry.resetsAt, entry.title, paceSpanMs(entry)))
     }
     return out
   }
@@ -3952,6 +4011,8 @@ Panel {
     readonly property var scoped: window && window.scoped ? window.scoped : []
     readonly property bool alarming: window && window.percent >= 0.9
     readonly property real resetMs: root.resetMsFor(window)
+    // Even-burn mark: where this window's allowance should be by now.
+    readonly property var pace: window ? root.paceOf(window.percent, window.spanMs, resetMs) : null
     implicitHeight: Math.max(compactTitle.implicitHeight, compactValue.implicitHeight)
 
     HoverHandler { id: compactHover }
@@ -3973,6 +4034,12 @@ Panel {
             : compact.fetchedAt > 0 ? Commons.I18n.t("agents.lastUpdatedJustNow") : Commons.I18n.t("agents.lastUpdatedUnknown"))
         for (var i = 0; i < compact.scoped.length; i++)
           lines.push(root.scopedAllowanceText(compact.scoped[i], compact.window ? compact.window.title : ""))
+        if (compact.pace) {
+          var coeff = Commons.I18n.formatNumber(Math.round(compact.pace.coefficient * 10) / 10, 1)
+          if (compact.pace.band === "ahead") lines.push(Commons.I18n.t("agents.paceAhead").arg(coeff))
+          else if (compact.pace.band === "behind") lines.push(Commons.I18n.t("agents.paceBehind").arg(coeff))
+          else lines.push(Commons.I18n.t("agents.paceEven").arg(coeff))
+        }
         return lines.join("\n")
       }
     }
@@ -3997,6 +4064,7 @@ Panel {
       value: compact.window ? compact.window.percent : -1
       alarming: compact.alarming
       markers: compact.scoped
+      pace: compact.pace
     }
 
     // Sized to the widest time left ("19h 40m"), so every meter ends in the
@@ -4040,6 +4108,9 @@ Panel {
 
     // Other allowances on the same clock, drawn as ticks across the track.
     property var markers: []
+    // Even-burn mark: { expected, coefficient, band }. Null when the pace
+    // cannot be known. The tick sits where an even burn would be now.
+    property var pace: null
 
     implicitHeight: thickness
 
@@ -4078,6 +4149,25 @@ Panel {
         x: LayoutMirroring.enabled ? meterTrack.width - width - along : along
         color: meter.alarming ? root.urgent : root.foreground
       }
+    }
+
+    // Taller than the track so it still reads when the fill covers it.
+    // Ahead is urgent, behind is the accent, even is dim.
+    Rectangle {
+      id: paceMark
+      visible: !!meter.pace && meter.pace.expected > 0 && meter.pace.expected < 1
+      width: Math.max(2, Math.round(meter.thickness * 0.45))
+      height: meter.thickness * 2.2
+      radius: width / 2
+      anchors.verticalCenter: meterTrack.verticalCenter
+      readonly property real along: meter.pace
+        ? root.clamp(meterTrack.width * root.clamp(Number(meter.pace.expected), 0, 1) - width / 2, 0, Math.max(0, meterTrack.width - width))
+        : 0
+      x: LayoutMirroring.enabled ? meterTrack.width - width - along : along
+      color: !meter.pace ? root.dim
+        : meter.pace.band === "ahead" ? root.urgent
+        : meter.pace.band === "behind" ? Commons.Color.accent
+        : root.dim
     }
   }
 
