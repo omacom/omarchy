@@ -194,6 +194,8 @@
   "gitSetup.emailPrompt": "E-poštni naslov> ",
   "gitSetup.ghSignIn": "Prijava v GitHub?",
   "gitSetup.ghSignedIn": "Že ste prijavljeni v GitHub.",
+  "gitSetup.ghTokenIntro": "Ustvarite žeton na strani GitHub, ki se odpre v vašem brskalniku, nato ga prilepite sem.",
+  "gitSetup.ghTokenPrompt": "Žeton> ",
   "gitSetup.intro": "Nastavite ime in e-poštni naslov za vaše git commite.",
   "gitSetup.namePlaceholder": "Vaše polno ime",
   "gitSetup.namePrompt": "Polno ime> ",

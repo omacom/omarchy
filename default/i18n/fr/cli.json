@@ -193,6 +193,8 @@
   "gitSetup.emailPrompt": "Adresse e-mail> ",
   "gitSetup.ghSignIn": "Se connecter à GitHub ?",
   "gitSetup.ghSignedIn": "Déjà connecté à GitHub.",
+  "gitSetup.ghTokenIntro": "Générez le jeton sur la page GitHub qui s’ouvre dans votre navigateur, puis collez-le ici.",
+  "gitSetup.ghTokenPrompt": "Jeton> ",
   "gitSetup.intro": "Définissez le nom et l’e-mail utilisés pour vos commits git.",
   "gitSetup.namePlaceholder": "Votre nom complet",
   "gitSetup.namePrompt": "Nom complet> ",

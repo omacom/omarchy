@@ -192,6 +192,8 @@
   "gitSetup.emailPrompt": "نشانی ایمیل> ",
   "gitSetup.ghSignIn": "وارد GitHub شوید؟",
   "gitSetup.ghSignedIn": "قبلاً وارد GitHub شده‌اید.",
+  "gitSetup.ghTokenIntro": "توکن را در صفحه GitHub که در مرورگرتان باز می‌شود بسازید، سپس آن را اینجا بچسبانید.",
+  "gitSetup.ghTokenPrompt": "توکن> ",
   "gitSetup.intro": "نام و ایمیل مورد استفاده برای کامیت‌های git را تنظیم کنید.",
   "gitSetup.namePlaceholder": "نام کامل شما",
   "gitSetup.namePrompt": "نام کامل> ",
