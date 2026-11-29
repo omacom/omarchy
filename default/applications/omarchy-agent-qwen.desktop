@@ -4,6 +4,7 @@ Name=Qwen Code
 Comment=Start Qwen Code in a terminal
 Exec=omarchy-agent --agent qwen --app-id=org.omarchy.qwen
 Icon=omarchy-agent-qwen
+X-Omarchy-Titlebar-Icon=omarchy-agent-qwen-logo
 StartupWMClass=org.omarchy.qwen
 Terminal=false
 Type=Application
