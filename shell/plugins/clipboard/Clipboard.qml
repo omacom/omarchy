@@ -189,7 +189,7 @@ Item {
         "mime=$1; path=$2\n" +
         "[[ -r $path ]] || exit 2\n" +
         "timeout 1s wl-paste --list-types >/dev/null 2>&1\n" +
-        "[[ $? -eq 1 ]] || exit 2\n" +
+        "(( $? == 1 )) || exit 2\n" +
         "wl-copy --type \"$mime\" <\"$path\" >/dev/null 2>&1\n",
         "omarchy-clipboard-persist",
         entry.mime,
@@ -208,7 +208,7 @@ Item {
         "trap 'rm -f -- \"$tmp\"' EXIT INT TERM\n" +
         "jq -rj '.' >\"$tmp\" || exit 2\n" +
         "timeout 1s wl-paste --list-types >/dev/null 2>&1\n" +
-        "[[ $? -eq 1 ]] || exit 2\n" +
+        "(( $? == 1 )) || exit 2\n" +
         "wl-copy <\"$tmp\" >/dev/null 2>&1\n",
         "omarchy-clipboard-persist"
       ]
