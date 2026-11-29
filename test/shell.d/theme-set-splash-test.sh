@@ -188,7 +188,7 @@ if "$ROOT/bin/omarchy-theme-set-splash-icon" not-hex "$test_tmp/bad.png" 2>/dev/
 fi
 pass "omarchy-theme-set-splash-icon rejects invalid hex input"
 
-python3 - "$icon_amber" "$icon_blue" <<'PY' || fail "omarchy-theme-set-splash-icon output check failed"
+amber_bands=$(python3 - "$icon_amber" "$icon_blue" <<'PY'
 import struct, sys, zlib
 
 def decode_rgb(path):
@@ -222,8 +222,71 @@ blue = decode_rgb(sys.argv[2])
 assert amber != blue
 r, g, b = pixel(blue, 6, 138)
 assert b > r and b >= 50, f"dark accent bottom band too dim: {(r, g, b)}"
+
+print(" ".join(f"#{r:02x}{g:02x}{b:02x}" for r, g, b in bands))
 PY
+) || fail "omarchy-theme-set-splash-icon output check failed"
 pass "omarchy-theme-set-splash-icon renders a crisp 180x180 five-band PNG and keeps dark accents legible"
+
+# Logo.qml shades the login/boot wordmark into the same five bands as the
+# shutdown icon, and handles achromatic accents (where hslHue is -1).
+if [[ -n $qml_test_runner ]]; then
+  cp "$ROOT/default/splash/ui/Logo.qml" "$qml_fixture/"
+  cat >"$qml_fixture/tst_splash_logo.qml" <<EOF
+import QtQuick
+import QtTest
+
+Item {
+  width: 810
+  height: 190
+
+  Rectangle {
+    id: canvas
+    anchors.fill: parent
+    color: "#1a1b26"
+
+    Logo {
+      id: logo
+      anchors.fill: parent
+      color: "#e68e0d"
+    }
+  }
+
+  TestCase {
+    name: "SplashLogoBands"
+    when: windowShown
+
+    function sampleBands() {
+      waitForRendering(canvas)
+      const img = grabImage(canvas)
+      // Left vertical stem of 'O' (x=15) across the five band rows.
+      return [25, 55, 85, 125, 155].map(y => String(img.pixel(15, y)).toLowerCase())
+    }
+
+    function test_matches_shutdown_icon_bands() {
+      logo.color = "#e68e0d"
+      compare(sampleBands().join(" "), "${amber_bands}")
+    }
+
+    function test_achromatic_accent_shades_monotonically() {
+      logo.color = "#6e6e6e"
+      const bands = sampleBands()
+      for (let i = 0; i < bands.length; i++) {
+        const c = Qt.color(bands[i])
+        verify(Math.abs(c.r - c.g) < 0.02 && Math.abs(c.g - c.b) < 0.02, "expected neutral gray, got " + bands[i])
+        if (i > 0) verify(Qt.color(bands[i - 1]).r > c.r, "expected monotonic bands: " + bands.join(" "))
+      }
+    }
+  }
+}
+EOF
+  qml_out=$(QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_QUICK_BACKEND=software \
+    "$qml_test_runner" -import "$qml_fixture" -input "$qml_fixture/tst_splash_logo.qml" -o -,txt 2>&1) ||
+    fail "Logo.qml renders the same five bands as omarchy-theme-set-splash-icon" "$qml_out"
+  pass "Logo.qml renders the same five bands as omarchy-theme-set-splash-icon"
+else
+  skip "Qt6 qmltestrunner not found; skipping Logo.qml five-band check"
+fi
 
 # Exercise the real omarchy-theme-set-splash-colors in an isolated mount
 # namespace so we verify shutdown.png publishing, permissions, and atomic
