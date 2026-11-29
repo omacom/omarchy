@@ -1467,5 +1467,8 @@
   "remove.gaming.tools": {
     "label": "Játékeszközök",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dokkoló"
   }
 }
