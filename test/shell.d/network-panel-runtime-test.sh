@@ -51,7 +51,8 @@ source = source.replace('  id: root', `  id: root
   property alias testPoll: connectivityPoll
   property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
-  property alias testBarButton: button`)
+  property alias testBarButton: button
+  property alias testActionTimeout: actionTimeout`)
 fs.writeFileSync(`${stage}/network/Panel.qml`, source)
 JS
   printf '#!/bin/bash\nexit 0\n' >"$stage/bin/noop"
@@ -126,3 +127,16 @@ grep -qx "connect --interface test-wifi -- Cafe" "$stage/wifi.log" ||
 grep -q "Home" "$stage/wifi.log" &&
   fail "network panel does not spawn omarchy-network-wifi for an already-connected SSID" "$(cat "$stage/wifi.log")"
 pass "network rows follow connects, drops, saves and forgets made outside the panel, with the cursor on its network"
+
+stage_panel password-scan
+: >"$stage/wifi.log"
+cat >"$stage/bin/omarchy-network-wifi" <<'SH'
+#!/bin/bash
+[[ $* == "connect --password-stdin --interface test-wifi -- Cafe" ]] || exit 1
+IFS= read -r password && [[ $password == hunter ]] || exit 1
+trap 'sleep 0.4; exit 0' TERM
+echo ready >"$NETWORK_TEST_WIFI_LOG"
+sleep 1
+SH
+run_panel "network password scan"
+pass "network scans keep live held ordering and release credential entry when its network or device disappears"
