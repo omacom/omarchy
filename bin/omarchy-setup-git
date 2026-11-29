@@ -89,10 +89,11 @@ fi
 
 # Signing in to GitHub brings the GitHub CLI, which isn't installed until then.
 # GitHub's new-token page opens with this computer's name and the scopes gh and
-# everyday work need already filled in, so signing in is generating the token
-# and pasting it here instead of answering gh's own run of questions.
+# everyday work need already filled in, and no expiration so the sign-in lasts,
+# so signing in is generating the token and pasting it here instead of
+# answering gh's own run of questions.
 github_sign_in() {
-  local url="https://github.com/settings/tokens/new?description=$(uname -n)&scopes=repo,workflow,write:packages,read:org"
+  local url="https://github.com/settings/tokens/new?description=$(uname -n)&scopes=repo,workflow,write:packages,read:org&default_expires_at=none"
   local token
 
   omarchy-pkg-add-curated github-cli
