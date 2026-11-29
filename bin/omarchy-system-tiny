@@ -22,8 +22,9 @@
 # sudo where a graphical password prompt would appear.
 #
 # A boot with omarchy.tiny on its kernel command line is Tiny for that boot
-# alone, which makes Tiny a recovery mode: add it at the boot menu (e, on the
-# entry) when the desktop won't come up.
+# alone, which makes Tiny a recovery mode: Tiny Omarchy in systemd-boot's menu
+# (hold Space at boot), or add it to the entry at Limine's (e) when the desktop
+# won't come up.
 #
 # At login, default/uwsm/default runs `take`, which marks this boot as Tiny
 # and exports OMARCHY_TINY=1. The Hyprland config (default/hypr/tiny.lua)

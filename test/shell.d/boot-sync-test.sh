@@ -15,7 +15,10 @@ mkdir -p "$test_tmp/bin"
 cat >"$test_tmp/bin/ukify" <<'SH'
 #!/bin/bash
 for arg; do
-  case $arg in --output=*) out=${arg#--output=} ;; esac
+  case $arg in
+  --output=*) out=${arg#--output=} ;;
+  --cmdline=@*) { cat "${arg#--cmdline=@}"; echo; } >>"$UKIFY_LOG.cmdlines" ;;
+  esac
 done
 [[ " $* " != *" --linux="* ]] || echo "$*" >>"$UKIFY_LOG"
 printf 'uki\n' >"$out"
@@ -47,7 +50,7 @@ add_snapshot() {
 }
 
 new_machine() {
-  rm -rf "$test_tmp/store" "$test_tmp/top" "$test_tmp/esp" "$test_tmp/next" "$test_tmp/ukify.log"
+  rm -rf "$test_tmp/store" "$test_tmp/top" "$test_tmp/esp" "$test_tmp/next" "$test_tmp/ukify.log" "$test_tmp/ukify.log.cmdlines"
   mkdir -p "$test_tmp/store/current" "$test_tmp/esp"
   echo "${ns}89abcdef0123456789abcdef" >"$test_tmp/machine-id"
   : >"$test_tmp/store/state"
@@ -80,6 +83,18 @@ sync_boot
   fail "loader.conf points at a published image of an installed kernel" "$(cat "$test_tmp/esp/loader/loader.conf"; ls "$test_tmp/esp/EFI/Linux")"
 [[ ! -d $test_tmp/store/images/lts ]] || fail "the removed kernel's unpinned image goes"
 pass "a kernel that is no longer installed leaves the default and the store"
+
+# The live system comes with Tiny Omarchy: the same image and command line
+# with omarchy.tiny, after the system and before its snapshots.
+new_machine
+add_snapshot "$test_tmp/top/@" 12 live
+sync_boot
+order=$(cut -f3 "$test_tmp/store/entries" | cut -c1-12 | tr '\n' '|')
+[[ $order == "Omarchy|Tiny Omarchy|Snapshot 12 |" ]] ||
+  fail "Tiny Omarchy follows the live system and comes before its snapshots" "$(cat "$test_tmp/store/entries")"
+grep -qx "root=UUID=1 rootflags=subvol=@ rw omarchy.tiny" "$test_tmp/ukify.log.cmdlines" ||
+  fail "Tiny Omarchy boots the live command line with omarchy.tiny" "$(cat "$test_tmp/ukify.log.cmdlines")"
+pass "the live system comes with a Tiny Omarchy entry"
 
 # A root that shows no kernels is a mount gone wrong: nothing is dropped.
 new_machine
