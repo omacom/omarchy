@@ -315,7 +315,10 @@ serve)
     printf '%s\n' "[Service]" "ExecStartPre=-/bin/bash -c 'exec \"\$OMARCHY_PATH/bin/omarchy-agent-mode\" serve'" >"$resume_dropin" &&
     systemctl --user daemon-reload; }; then
     echo "Couldn't turn agent mode on, so not rebooting" >&2
-    rm -f "$armed" "$resume_dropin"
+    # An agent mode that was already on stays as it was, marker and all.
+    if [[ $was_armed == "false" ]]; then
+      rm -f "$armed" "$resume_dropin"
+    fi
     undo
     exit 1
   fi
