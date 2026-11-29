@@ -550,6 +550,8 @@
   "window.savedWidth": "Gemt bredde for %1 på arbejdsområde %2",
   "window.squareOff": "Deaktiver kvadratisk format til enkelt vindue",
   "window.squareOn": "Aktiver kvadratisk format til enkelt vindue",
+  "window.tiled": "Vindue i fliselayout",
+  "window.tiledHint": "Gør det flydende igen med Super + T.",
   "windowsVm.configuration": "Konfiguration af Windows VM",
   "windowsVm.confirmRemove": "Fjern Windows VM og slet alle tilhørende data?",
   "windowsVm.coresHeader": "Hvor mange CPU-kerner vil du tildele Windows VM?",

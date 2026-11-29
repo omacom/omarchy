@@ -550,6 +550,8 @@
   "window.savedWidth": "Запазена ширина за %1 на работно пространство %2",
   "window.squareOff": "Изключи квадратното съотношение за един прозорец",
   "window.squareOn": "Включи квадратното съотношение за един прозорец",
+  "window.tiled": "Прозорецът е подреден",
+  "window.tiledHint": "Направи го плаващ отново със Super + T.",
   "windowsVm.configuration": "Конфигурация на Windows VM",
   "windowsVm.confirmRemove": "Да се премахне ли Windows VM и да се изтрият всички свързани данни?",
   "windowsVm.coresHeader": "Колко CPU ядра искаш да заделиш за Windows VM?",

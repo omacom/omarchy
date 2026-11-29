@@ -541,6 +541,8 @@
   "window.savedWidth": "已保存 %1 在工作区 %2 上的宽度",
   "window.squareOff": "禁用单窗口方形宽高比",
   "window.squareOn": "启用单窗口方形宽高比",
+  "window.tiled": "窗口已平铺",
+  "window.tiledHint": "用 Super + T 使其重新浮动。",
   "windowsVm.configuration": "Windows VM 配置",
   "windowsVm.confirmRemove": "移除 Windows VM 并删除所有关联数据？",
   "windowsVm.coresHeader": "要为 Windows VM 分配多少 CPU 核心？",
