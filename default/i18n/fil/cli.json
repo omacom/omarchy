@@ -550,6 +550,8 @@
   "window.savedWidth": "Na-save ang lapad para sa %1 sa workspace %2",
   "window.squareOff": "I-disable ang parisukat na aspect ratio ng iisang window",
   "window.squareOn": "I-enable ang parisukat na aspect ratio ng iisang window",
+  "window.tiled": "Naka-tile ang window",
+  "window.tiledHint": "I-float ulit gamit ang Super + T.",
   "windowsVm.configuration": "Konfigurasyon ng Windows VM",
   "windowsVm.confirmRemove": "Alisin ang Windows VM at burahin ang lahat ng kaugnay na data?",
   "windowsVm.coresHeader": "Ilang CPU core ang gusto mong ilaan sa Windows VM?",

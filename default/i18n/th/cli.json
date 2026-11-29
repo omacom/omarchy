@@ -541,6 +541,8 @@
   "window.savedWidth": "บันทึกความกว้างสำหรับ %1 บนพื้นที่งาน %2 แล้ว",
   "window.squareOff": "ปิดอัตราส่วนสี่เหลี่ยมจัตุรัสสำหรับหน้าต่างเดียว",
   "window.squareOn": "เปิดอัตราส่วนสี่เหลี่ยมจัตุรัสสำหรับหน้าต่างเดียว",
+  "window.tiled": "หน้าต่างถูกจัดเรียงแล้ว",
+  "window.tiledHint": "ทำให้ลอยอีกครั้งด้วย Super + T",
   "windowsVm.configuration": "การตั้งค่า Windows VM",
   "windowsVm.confirmRemove": "นำ Windows VM ออกและลบข้อมูลที่เกี่ยวข้องทั้งหมดหรือไม่?",
   "windowsVm.coresHeader": "ต้องการจัดสรร CPU ให้ Windows VM กี่คอร์?",
