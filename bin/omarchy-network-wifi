@@ -108,6 +108,16 @@ def _busctl(args: list[str]) -> subprocess.CompletedProcess[str] | None:
         return None
 
 
+def _dbus_string(proc: subprocess.CompletedProcess[str] | None) -> str | None:
+    """Value of a busctl string property (`s "wlan0"`), or None."""
+    if proc is None or proc.returncode != 0:
+        return None
+    text = proc.stdout.strip()
+    if len(text) < 4 or not text.startswith('s "') or not text.endswith('"'):
+        return None
+    return text[3:-1]
+
+
 def forget_iwd_known_network(ssid: str | None, key_mgmt: str | None) -> None:
     """Drop one iwd known network. No-op when iwd is not the wifi backend."""
     if not ssid:
@@ -123,14 +133,71 @@ def forget_iwd_known_network(ssid: str | None, key_mgmt: str | None) -> None:
     )
 
 
-def disconnect_stuck_iwd_stations() -> None:
-    """Disconnect stations iwd left in autoconnect. Leave connected ones up.
+def profile_iwd_security(profile_uuid: str) -> str | None:
+    """iwd security of a saved NM profile, or None when NM does not mirror it.
 
-    autoconnect_quick is reported as State "connecting". Forget already asks
-    iwd to disconnect stations that were using the forgotten network; this
-    catches a station that stayed in "connecting" after the profile file
-    disappeared. A connected or roaming station is some other network.
+    Same mapping as nm_wifi_connection_get_iwd_ssid_and_security: a missing
+    wifi-sec setting and owe are open, wpa-psk and sae are one psk network,
+    and wpa-eap is 8021x. Stored "none" and "ieee8021x" are WEP, which iwd
+    does not keep as an open or 8021x known network.
     """
+    proc = run_cmd(
+        [
+            "nmcli",
+            "-e",
+            "no",
+            "-g",
+            "802-11-wireless-security.key-mgmt",
+            "connection",
+            "show",
+            "uuid",
+            profile_uuid,
+        ]
+    )
+    if proc.returncode != 0:
+        return None
+    km = proc.stdout.strip().lower()
+    if km in ("", "--", "owe"):
+        return "open"
+    if km in ("wpa-psk", "sae"):
+        return "psk"
+    if km == "wpa-eap":
+        return "8021x"
+    return None
+
+
+def iwd_network_still_used(ssid: str, key_mgmt: str | None, except_uuid: str) -> bool:
+    """True when another saved profile maps to this same iwd known network.
+
+    NetworkManager's connection_removed calls KnownNetwork.Forget only when
+    mirror_connection finds no other connection with this SSID and iwd
+    security. The profile about to be deleted is still in the list.
+    """
+    wanted = iwd_security_suffix(key_mgmt)
+    try:
+        profiles = saved_wifi_profiles()
+        for profile in profiles:
+            if profile["uuid"] == except_uuid or profile["ssid"] != ssid:
+                continue
+            if profile_iwd_security(profile["uuid"]) == wanted:
+                return True
+    except Exception:
+        return False
+    return False
+
+
+def disconnect_stuck_iwd_stations(target_iface: str | None) -> None:
+    """Release the adapter the failed attempt used if iwd is still holding it.
+
+    iwd 3.12 reports autoconnect_quick as State "disconnected"
+    (station_property_get_state). A join that has not finished is
+    "connecting". Forget already asks iwd to drop stations on the forgotten
+    network; this catches the one adapter that stayed in either state.
+    Connected and roaming stations are a live network. Other adapters are
+    left alone, including one that is connecting on its own.
+    """
+    if not target_iface:
+        return
     tree = _busctl(["tree", "--list", "net.connman.iwd"])
     if tree is None or tree.returncode != 0:
         return
@@ -139,18 +206,31 @@ def disconnect_stuck_iwd_stations() -> None:
         parts = path.split("/")
         if len(parts) != 6 or not parts[4].isdigit() or not parts[5].isdigit():
             continue
-        state = _busctl(
-            [
-                "get-property",
-                "net.connman.iwd",
-                path,
-                "net.connman.iwd.Station",
-                "State",
-            ]
+        name = _dbus_string(
+            _busctl(
+                [
+                    "get-property",
+                    "net.connman.iwd",
+                    path,
+                    "net.connman.iwd.Device",
+                    "Name",
+                ]
+            )
         )
-        if state is None or state.returncode != 0:
+        if name != target_iface:
             continue
-        if state.stdout.strip() != 's "connecting"':
+        state = _dbus_string(
+            _busctl(
+                [
+                    "get-property",
+                    "net.connman.iwd",
+                    path,
+                    "net.connman.iwd.Station",
+                    "State",
+                ]
+            )
+        )
+        if state not in ("connecting", "disconnected"):
             continue
         _busctl(
             [
@@ -170,20 +250,23 @@ def cleanup_cancelled_connection(
     restore_key_mgmt: str | None = None,
     ssid: str | None = None,
     key_mgmt: str | None = None,
+    target_iface: str | None = None,
 ) -> None:
     """Cancel an in-progress activation and roll back profile changes without interruption."""
     prev_handler = signal.signal(signal.SIGTERM, signal.SIG_IGN)
     try:
         run_cmd(["nmcli", "connection", "down", "uuid", con_uuid], timeout=3)
         if delete_profile:
-            # Forget before delete. Removing the NM profile deletes
-            # /var/lib/iwd/<ssid>.<type> while iwd is already autoconnecting,
-            # and the next passphrase then stays in "connecting" until reboot.
-            if ssid:
+            # Forget before delete, unless another saved profile still maps to
+            # this iwd network. NetworkManager's own removal does that check
+            # and keeps the iwd file while the other profile exists. When
+            # nothing else uses it, Forget drops the in-memory network before
+            # the file disappears out from under autoconnect.
+            if ssid and not iwd_network_still_used(ssid, key_mgmt, con_uuid):
                 forget_iwd_known_network(ssid, key_mgmt)
             run_cmd(["nmcli", "connection", "delete", "uuid", con_uuid], timeout=3)
             if ssid:
-                disconnect_stuck_iwd_stations()
+                disconnect_stuck_iwd_stations(target_iface)
         elif restore_key_mgmt:
             run_cmd(
                 ["nmcli", "connection", "modify", "uuid", con_uuid, "wifi-sec.key-mgmt", restore_key_mgmt],
@@ -779,7 +862,13 @@ def connect_enterprise(
         )
         run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
-        cleanup_cancelled_connection(con_uuid, delete_profile=True, ssid=ssid, key_mgmt="wpa-eap")
+        cleanup_cancelled_connection(
+            con_uuid,
+            delete_profile=True,
+            ssid=ssid,
+            key_mgmt="wpa-eap",
+            target_iface=target_iface,
+        )
         raise
 
 
@@ -870,6 +959,7 @@ def connect_psk_via_profile(
             restore_key_mgmt=prev_km,
             ssid=ssid if created else None,
             key_mgmt=key_mgmt if created else None,
+            target_iface=target_iface if created else None,
         )
         raise
 
@@ -915,6 +1005,7 @@ def connect_open_via_profile(
             delete_profile=True,
             ssid=ssid,
             key_mgmt="owe" if owe else "none",
+            target_iface=target_iface,
         )
         raise
 
