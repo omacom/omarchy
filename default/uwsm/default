@@ -29,8 +29,8 @@ fi
 # Use a custom directory for screenrecordings (remember to make the directory!)
 # export OMARCHY_SCREENRECORD_DIR="$HOME/Videos/Screencasts"
 
-# Monk mode, armed by `omarchy system monk-mode` for the next boot:
-# Hyprland without the shell, autostarts or Xwayland (omarchy-monk-mode).
-if omarchy-monk-mode take; then
+# Monk mode, armed by `omarchy system monk` for the next boot:
+# Hyprland without the shell, autostarts or Xwayland (omarchy-system-monk).
+if omarchy-system-monk take; then
   export OMARCHY_MONK_MODE=1
 fi

@@ -3,7 +3,7 @@ hl.on("hyprland.start", function()
   -- starting session services.
   hl.exec_cmd("dbus-update-activation-environment --systemd --all")
   if o.monk_mode() then
-    hl.exec_cmd(o.launch("omarchy-monk-mode background"))
+    hl.exec_cmd(o.launch("omarchy-system-monk background"))
     return
   end
 

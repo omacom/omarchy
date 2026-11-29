@@ -1,4 +1,4 @@
--- Monk mode (omarchy-monk-mode): Hyprland alone, for a machine that gives
+-- Monk mode (omarchy-system-monk): Hyprland alone, for a machine that gives
 -- its memory to one job, such as a local model and the agents using it.
 -- Hyprland stays whole (hyprctl, keybindings, real windows, screenshots), but
 -- without animations, blur or shadows, and without Xwayland: browsers,

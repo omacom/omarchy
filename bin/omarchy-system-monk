@@ -1,18 +1,16 @@
 #!/bin/bash
 
-# omarchy:summary=Arm or leave monk mode: Hyprland alone, leaving the memory to what the machine runs
-# omarchy:subcommand=arm [--stay] — Make the next login monk mode; --stay keeps it until off
-# omarchy:subcommand=off — Stop a --stay monk mode from coming back
-# omarchy:subcommand=status — Say whether this session is monk mode, and whether the next one will be
-# omarchy:examples=omarchy system monk-mode | omarchy monk mode arm --stay | omarchy monk mode off
+# omarchy:summary=Reboot into monk mode: Hyprland alone, leaving the memory to what the machine runs
+# omarchy:args=[--stay | off | status]
+# omarchy:examples=omarchy system monk | omarchy system monk --stay | omarchy system monk off | omarchy system monk status
 
 # Monk mode is Hyprland alone, for a machine that does one job and wants its
 # memory for it: a local model (and the agents using it), a build or render
 # box driven over SSH, a kiosk. Hyprland keeps hyprctl, keybindings, real
 # windows and screenshots; the shell, autostarts, Xwayland and animations stay
-# off, and a tiny background shows the logo and MONK. `omarchy system monk-mode`
+# off, and a tiny background shows the logo and MONK. `omarchy system monk`
 # arms it and reboots; it lasts for that boot, and the next reboot is the
-# usual desktop again, unless it was armed with --stay.
+# usual desktop again, unless it was armed with --stay (until `off`).
 #
 # At login, default/uwsm/default runs `take`, which turns the armed marker
 # into this boot's runtime marker and exports OMARCHY_MONK_MODE=1; the
@@ -26,7 +24,7 @@ cache=${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/monk-mode
 source_dir=$OMARCHY_PATH/default/monk-mode
 
 usage() {
-  echo "Usage: omarchy-monk-mode <arm [--stay]|off|status>" >&2
+  echo "Usage: omarchy-system-monk [--stay | off | status]" >&2
   exit 2
 }
 
@@ -76,6 +74,12 @@ render_image() {
 }
 
 case ${1:-} in
+"" | --stay)
+  # Armed before anything closes, so a failure shows where it was asked
+  # for; omarchy-system then reboots through its covered exit.
+  "$0" arm ${1:+"$1"} || exit 1
+  exec omarchy-system monk
+  ;;
 arm)
   stay=""
   case ${2:-} in
@@ -100,7 +104,7 @@ status)
     echo "This session is the desktop"
   fi
   case $(cat "$armed" 2>/dev/null) in
-  stay) echo "Every login is monk mode until: omarchy monk mode off" ;;
+  stay) echo "Every login is monk mode until: omarchy system monk off" ;;
   once) echo "The next login is monk mode" ;;
   esac
   ;;

@@ -226,7 +226,7 @@ function o.launch_terminal()
   return launch
 end
 
--- Whether this session is monk mode: OMARCHY_MONK_MODE, which omarchy-monk-mode
+-- Whether this session is monk mode: OMARCHY_MONK_MODE, which omarchy-system-monk
 -- exports at login (default/uwsm/default) for the boot it was armed for.
 function o.monk_mode()
   return os.getenv("OMARCHY_MONK_MODE") == "1"

@@ -1,10 +1,10 @@
 // The monk mode background: the theme's background color over every output,
 // with one small image (the Omarchy logo and "MONK") in the middle.
 //
-// Usage: omarchy-monk-mode-background <rrggbb> <image.bgra> <width> <height>
+// Usage: background <rrggbb> <image.bgra> <width> <height>
 //
 // The image is raw, opaque BGRA pixels already drawn on the background color
-// (omarchy-monk-mode renders it with ImageMagick), at twice the size it shows
+// (omarchy-system-monk renders it with ImageMagick), at twice the size it shows
 // at, so it stays sharp on a 2x display. Nothing here decodes images or draws
 // text, and the color fill is a single pixel the compositor stretches to the
 // output (wp_viewporter), so the whole thing costs a few hundred kilobytes

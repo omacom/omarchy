@@ -54,7 +54,7 @@
     "label": "Reboot to BIOS",
     "description": "Restart into the UEFI firmware setup"
   },
-  "system.monk-mode": {
+  "system.monk": {
     "label": "Reboot as Monk",
     "description": "Hyprland alone, leaving the memory to what this machine runs"
   },
