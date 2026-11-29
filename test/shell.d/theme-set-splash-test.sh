@@ -347,3 +347,34 @@ if (( EUID == 0 )) || unshare --user --map-root-user --mount true 2>/dev/null; t
 else
   skip "unshare mount namespace unavailable; skipping real shutdown.png publishing test"
 fi
+
+# omarchy-theme-set-splash-colors resolves the ESP on both Limine and
+# systemd-boot, including free-space /efi mounts and varied ESP_PATH syntax.
+awk '
+  /^resolve_esp\(\) \{/ { copying = 1 }
+  copying { print }
+  /^}/ { copying = 0 }
+' "$ROOT/bin/omarchy-theme-set-splash-colors" >"$test_tmp/resolve_esp.sh"
+
+resolve_esp_case() {
+  bash -c '
+    set -euo pipefail
+    source "$1"
+    fstype=$2
+    findmnt() { echo "$fstype"; }
+    resolve_esp "$3" "$4"
+  ' _ "$test_tmp/resolve_esp.sh" "$1" "$2" "$3"
+}
+
+printf 'ESP_PATH="/efi"\n' >"$test_tmp/limine-quoted.conf"
+printf "ESP_PATH='/boot/efi' # comment\n" >"$test_tmp/limine-single.conf"
+printf 'ESP_PATH=/first\nESP_PATH=/second\n' >"$test_tmp/limine-dup.conf"
+
+[[ $(resolve_esp_case "" systemd-boot "$test_tmp/missing") == /boot ]] || fail "systemd-boot defaults ESP to /boot"
+[[ $(resolve_esp_case vfat systemd-boot "$test_tmp/missing") == /efi ]] || fail "systemd-boot picks /efi when vfat is mounted there"
+[[ $(resolve_esp_case "" limine "$test_tmp/limine-quoted.conf") == /efi ]] || fail "limine honors double-quoted ESP_PATH"
+[[ $(resolve_esp_case "" limine "$test_tmp/limine-single.conf") == /boot/efi ]] || fail "limine honors single-quoted ESP_PATH with trailing comment"
+[[ $(resolve_esp_case "" limine "$test_tmp/limine-dup.conf") == /second ]] || fail "limine uses the last ESP_PATH entry"
+[[ $(resolve_esp_case vfat limine "$test_tmp/missing") == /boot ]] || fail "limine without config defaults ESP to /boot"
+[[ $(resolve_esp_case vfat none "$test_tmp/missing") == /boot ]] || fail "backend none without config defaults ESP to /boot"
+pass "omarchy-theme-set-splash-colors resolves the ESP on both Limine and systemd-boot"
