@@ -43,8 +43,14 @@ ShellRoot {
     return null
   }
 
+  // loadHistory only runs once per instance; reset the guard to seed again.
+  function seedHistory(target, raw) {
+    target.historyLoaded = false
+    target.loadHistory(raw)
+  }
+
   function showSamples() {
-    clipboard.loadHistory(JSON.stringify([
+    seedHistory(clipboard, JSON.stringify([
       { type: "text", text: "A recently copied item" },
       { type: "text", text: "npm run dev", pinned: true },
       { type: "text", text: "A useful note\nSaved across restarts", pinned: true },
@@ -81,8 +87,8 @@ ShellRoot {
           test.clipboard = component.createObject(host)
           check(test.clipboard !== null, component.errorString())
         } else if (test.step === 1) {
-          check(clipboard.historyReady, "history loads before pinning")
-          clipboard.loadHistory('[{"type":"text","text":"other"},{"type":"text","text":"old"}]')
+          check(clipboard.historyLoaded, "history loads before pinning")
+          seedHistory(clipboard, '[{"type":"text","text":"other"},{"type":"text","text":"old"}]')
           clipboard.open("{}")
         } else if (test.step === 2) {
           test.input = inputComponent.createObject(findItem(clipboard, "clipboardCard"))
@@ -152,18 +158,18 @@ ShellRoot {
             historyPath: Quickshell.env("CLIPBOARD_PIN_BLOCKED_HISTORY")
           })
         } else if (test.step === 12) {
-          check(failedClipboard.historyReady, "blocked history path finishes loading")
-          failedClipboard.loadHistory('[{"type":"text","text":"old"}]')
+          check(failedClipboard.historyLoaded, "blocked history path finishes loading")
+          seedHistory(failedClipboard, '[{"type":"text","text":"old"}]')
           var requestPath = Quickshell.env("CLIPBOARD_PIN_REQUEST")
           check(failedClipboard.pinClipboardFile(requestPath) === "save-failed", "a real filesystem write failure is reported")
           check(failedClipboard.pinCount === 0 && failedClipboard.history.length === 1 && failedClipboard.history[0].text === "old", "failed saves leave pins and history unchanged")
           check(findItem(failedClipboard, "clipboardFooterMessage").text.indexOf("Could not save") >= 0, "the panel explains the save failure")
           check(failedClipboard.pinClipboardFile(requestPath) === "save-failed", "retrying a failed save does not claim already-pinned")
-          failedClipboard.loadHistory('[{"type":"text","text":"Pinned from a private request","pinned":true}]')
+          seedHistory(failedClipboard, '[{"type":"text","text":"Pinned from a private request","pinned":true}]')
           check(failedClipboard.pinClipboardFile(requestPath) === "save-failed", "already-pinned also requires a successful save")
           failedClipboard.historyPath = Quickshell.env("CLIPBOARD_PIN_RETRY_HISTORY")
         } else if (test.step === 13) {
-          failedClipboard.loadHistory('[{"type":"text","text":"old"}]')
+          seedHistory(failedClipboard, '[{"type":"text","text":"old"}]')
           check(failedClipboard.pinClipboardFile(Quickshell.env("CLIPBOARD_PIN_REQUEST")) === "pinned", "retry succeeds when history is writable")
           check(failedClipboard.pinCount === 1 && failedClipboard.statusMessageKey === "", "a successful retry publishes the pin and clears the error")
         } else if (test.step === 14) {
@@ -178,7 +184,7 @@ ShellRoot {
           var saturated = []
           for (var n = 0; n < 500; n++) saturated.push({type: "text", text: "newer copy " + n})
           saturated.push({type: "text", text: "old pinned entry", pinned: true})
-          clipboard.loadHistory(JSON.stringify(saturated))
+          seedHistory(clipboard, JSON.stringify(saturated))
           clipboard.open("{}")
         } else if (test.step === 17) {
           clickPin(0)
@@ -188,19 +194,19 @@ ShellRoot {
           clipboard.destroy()
           test.clipboard = Qt.createComponent("Clipboard.qml").createObject(host)
         } else if (test.step === 18) {
-          check(clipboard.historyReady && clipboard.history.length === 500, "unpinning at capacity saves history across restart")
+          check(clipboard.historyLoaded && clipboard.history.length === 500, "unpinning at capacity saves history across restart")
           check(clipboard.history[0].text === "old pinned entry" && !clipboard.history[0].pinned, "the released entry survives restart without a pin")
         } else if (test.step === 19) {
           clipboard.statusMessageKey = "limit"
           check(findItem(clipboard, "clipboardFooterMessage").text.indexOf("Unpin") >= 0, "pin limit starts in English")
-          Commons.I18n.languageFile.setText("fr")
+          Commons.I18n.languageFile.reader.setText("fr")
         } else if (test.step === 20) {
           check(findItem(clipboard, "clipboardFooterMessage").text === "Limite 10", "pin limit updates when the language changes")
           clipboard.statusMessageKey = "saveFailed"
           check(findItem(clipboard, "clipboardFooterMessage").text === "Erreur", "save error uses the selected language")
           clipboard.statusMessageKey = "saveFailedRetry"
           check(findItem(clipboard, "clipboardFooterMessage").text === "Erreur, réessayez", "retry error uses the selected language")
-          Commons.I18n.languageFile.setText("en")
+          Commons.I18n.languageFile.reader.setText("en")
         } else if (test.step === 21) {
           check(findItem(clipboard, "clipboardFooterMessage").text.indexOf("Could not save") >= 0, "save error updates when the language changes")
         } else {

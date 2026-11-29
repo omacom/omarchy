@@ -23,6 +23,10 @@ function normalizeEntry(value) {
     }
     if (value.capturedAt !== undefined && value.capturedAt !== null)
       entry.capturedAt = String(value.capturedAt)
+    if (value.inode !== undefined && value.inode !== null && /^\d+$/.test(String(value.inode)))
+      entry.inode = String(value.inode)
+    if (value.gen !== undefined && value.gen !== null && /^\d+$/.test(String(value.gen)))
+      entry.gen = Number(value.gen)
     if (value.pinned === true) entry.pinned = true
     return entry
   }
@@ -64,6 +68,10 @@ function addEntry(history, entry, limit) {
     if (!existing) continue
     if (entryKey(existing) === key) {
       if (existing.pinned) normalized.pinned = true
+      if (normalized.type === "image" && existing.gen && (!normalized.gen || existing.gen > normalized.gen)) {
+        normalized.gen = existing.gen
+        if (existing.inode) normalized.inode = existing.inode
+      }
     } else {
       next.push(existing)
     }
@@ -137,6 +145,35 @@ function removeEntryAt(history, index) {
 
 function clearHistory() {
   return []
+}
+
+function removedImageEntries(previousHistory, nextHistory, imageDir) {
+  var dir = String(imageDir || "").replace(/\/+$/, "")
+  if (!dir) return []
+
+  var prefix = dir + "/"
+  var kept = {}
+  var next = Array.isArray(nextHistory) ? nextHistory : []
+  for (var i = 0; i < next.length; i++) {
+    var entry = next[i]
+    if (entry && entry.type === "image" && entry.path) kept[String(entry.path)] = true
+  }
+
+  var removed = []
+  var seen = {}
+  var prev = Array.isArray(previousHistory) ? previousHistory : []
+  for (var j = 0; j < prev.length; j++) {
+    var oldEntry = prev[j]
+    if (!oldEntry || oldEntry.type !== "image" || !oldEntry.path || !oldEntry.inode) continue
+    var path = String(oldEntry.path)
+    if (kept[path] || seen[path] || path.indexOf(prefix) !== 0) continue
+    var name = path.substring(prefix.length)
+    if (!name || name === "." || name === ".." || name.indexOf("/") >= 0) continue
+    seen[path] = true
+    removed.push({ path: path, inode: String(oldEntry.inode) })
+  }
+
+  return removed
 }
 
 function parseEntryJson(line) {
@@ -296,6 +333,7 @@ if (typeof module !== "undefined") {
     togglePinnedAt: togglePinnedAt,
     removeEntryAt: removeEntryAt,
     clearHistory: clearHistory,
+    removedImageEntries: removedImageEntries,
     parseEntryJson: parseEntryJson,
     searchableText: searchableText,
     previewText: previewText,
