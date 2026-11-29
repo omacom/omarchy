@@ -492,19 +492,22 @@ local function titlebars()
   hl.window_rule({ match = { class = "^WebcamOverlay-(small|medium|large)$" }, ["hyprbars:no_bar"] = true })
   hl.window_rule({ match = { class = "^Hermes$", title = "^Hermes HUD$" }, ["hyprbars:no_bar"] = true })
 
+  -- The titlebars draw each shape themselves, in one frame with one stroke. The
+  -- icon is the text a plugin from before the shapes shows in its place.
   for _, button in ipairs({
-    { icon = "×", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
+    { icon = "×", shape = "close", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
     -- Tiling takes the titlebar away, so Super + T is the way back.
-    { icon = "󰝘", action = "omarchy-hyprland-window-tile %WINDOW%" },
-    { icon = "□", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
+    { icon = "◫", shape = "tile", action = "omarchy-hyprland-window-tile %WINDOW%" },
+    { icon = "□", shape = "maximize", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
     -- Minimized windows wait in the dock, which brings them back.
-    { icon = "−", action = "omarchy-hyprland-window-minimize %WINDOW%" },
+    { icon = "−", shape = "minimize", action = "omarchy-hyprland-window-minimize %WINDOW%" },
   }) do
     hl.plugin.hyprbars.add_button({
       bg_color = colors.titlebar,
       fg_color = colors.foreground,
       size = 20,
       icon = button.icon,
+      shape = button.shape,
       action = button.action,
     })
   end
