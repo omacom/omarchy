@@ -152,7 +152,7 @@ for module in "$@"; do
     ln -sfn "$sys/bus/pci/drivers/brcmfmac" "$sys/class/net/wlp115s0f0/device/driver"
   fi
   if [[ $module == brcmfmac && ${RECOVER_AFTER_RESCAN:-0} == 1 ]]; then
-    if [[ -s $sys/devices/pci0000:00/0000:00:1c.0/rescan ]]; then
+    if [[ -s $sys/devices/pci0000:00/0000:00:1c.0/pci_bus/0000:73/rescan ]]; then
       mkdir -p "$sys/class/net/wlp115s0f0/device"
       ln -sfn "$sys/bus/pci/drivers/brcmfmac" "$sys/class/net/wlp115s0f0/device/driver"
     fi
@@ -318,17 +318,20 @@ pass "unrelated hardware is left alone"
 setup_sysfs() {
   rm -rf "$sys" "$run" "$rfkill_dir"
   mkdir -p \
+    "$sys/devices/pci0000:00/0000:00:1c.0/pci_bus/0000:73" \
     "$sys/devices/pci0000:00/0000:00:1c.0/0000:73:00.0/ieee80211/phy0/rfkill1" \
     "$sys/devices/pci0000:00/0000:00:1c.0/0000:73:00.1/bluetooth/hci1/rfkill0" \
     "$sys/bus/pci/devices" \
     "$sys/bus/pci/drivers/hci_bcm4377" \
     "$sys/bus/pci/drivers/brcmfmac" \
+    "$sys/class/pci_bus" \
     "$sys/module/brcmfmac" \
     "$sys/module/brcmfmac_wcc" \
     "$sys/module/hci_bcm4377" \
     "$sys/class/net/wlp115s0f0/device" \
     "$run" \
     "$rfkill_dir"
+  ln -sfn "$sys/devices/pci0000:00/0000:00:1c.0/pci_bus/0000:73" "$sys/class/pci_bus/0000:73"
   ln -sfn "$sys/devices/pci0000:00/0000:00:1c.0/0000:73:00.0" "$sys/bus/pci/devices/0000:73:00.0"
   ln -sfn "$sys/devices/pci0000:00/0000:00:1c.0/0000:73:00.1" "$sys/bus/pci/devices/0000:73:00.1"
   ln -sfn "$sys/bus/pci/drivers/brcmfmac" "$sys/class/net/wlp115s0f0/device/driver"
@@ -347,6 +350,7 @@ setup_sysfs() {
   printf '0\n' >"$sys/bus/pci/devices/0000:73:00.1/bluetooth/hci1/rfkill0/soft"
   printf '0\n' >"$sys/bus/pci/devices/0000:73:00.1/bluetooth/hci1/rfkill0/hard"
   printf '0\n' >"$rfkill_dir/pci-0000:73:00.1:bluetooth"
+  : >"$sys/devices/pci0000:00/0000:00:1c.0/pci_bus/0000:73/rescan"
   : >"$sys/devices/pci0000:00/0000:00:1c.0/rescan"
   : >"$sys/bus/pci/rescan"
   : >"$sys/bus/pci/drivers/hci_bcm4377/unbind"
@@ -587,8 +591,10 @@ grep -Fq $'rfkill\tunblock' "$calls" &&
   fail "resume leaves the BCM4377 killswitch unblocked"
 [[ ! -s $sys/bus/pci/devices/0000:73:00.0/remove ]] ||
   fail "healthy resume does not hot-remove the Wi-Fi PCI function"
+[[ ! -s $sys/devices/pci0000:00/0000:00:1c.0/pci_bus/0000:73/rescan ]] ||
+  fail "healthy resume does not rescan the downstream PCI bus"
 [[ ! -s $sys/devices/pci0000:00/0000:00:1c.0/rescan ]] ||
-  fail "healthy resume does not rescan the PCI bridge"
+  fail "healthy resume does not rescan the parent bridge device"
 pass "resume loads brcmfmac as soon as the Wi-Fi function is in D0"
 
 setup_sysfs
@@ -873,7 +879,7 @@ grep -qx '0000:73:00.1' "$sys/bus/pci/drivers/hci_bcm4377/unbind" ||
 pass "a controller that stays at class 0 fails the rebind"
 
 # Battery S3 dead chip: Wi-Fi bringup fails with neither PCI function bound.
-# Fallback hot-removes both functions and rescans only the parent PCI bridge.
+# Fallback hot-removes both functions and rescans only the downstream PCI bus.
 setup_sysfs
 rm -rf "$sys/module/brcmfmac" "$sys/module/hci_bcm4377" "$sys/class/net/wlp115s0f0"
 rm -f "$sys/bus/pci/devices/0000:73:00.1/driver"
@@ -886,11 +892,15 @@ grep -qx '1' "$sys/bus/pci/devices/0000:73:00.0/remove" ||
   fail "fallback removes the BCM4377 Wi-Fi PCI function"
 grep -qx '1' "$sys/bus/pci/devices/0000:73:00.1/remove" ||
   fail "fallback removes the BCM4377 Bluetooth PCI function"
-grep -qx '1' "$sys/devices/pci0000:00/0000:00:1c.0/rescan" ||
-  fail "fallback rescans the parent PCI bridge"
+grep -qx '1' "$sys/devices/pci0000:00/0000:00:1c.0/pci_bus/0000:73/rescan" ||
+  fail "fallback rescans the BCM4377 downstream PCI bus"
+[[ ! -s $sys/devices/pci0000:00/0000:00:1c.0/rescan ]] ||
+  fail "fallback does not rescan the parent bridge device (which includes sibling buses)"
 [[ ! -s $sys/bus/pci/rescan ]] ||
-  fail "fallback does not rescan the global PCI bus when the parent bridge rescan exists"
-pass "unresponsive chip on resume recovers via parent PCI bridge re-enumeration"
+  fail "fallback does not rescan the global PCI bus"
+grep -Fq $'systemctl\tstop\tomarchy-t2-bcm4377-rebind.service' "$calls" ||
+  fail "fallback stops any running Bluetooth rebind before PCI recovery" "$(cat "$calls")"
+pass "unresponsive chip on resume recovers via scoped downstream PCI bus re-enumeration"
 
 # Retry / recover after a prior failed attempt left hci_bcm4377 loaded in memory
 # without binding the dead PCI function: still unloads it and re-enumerates.
@@ -904,8 +914,8 @@ set -e
 assert_status 0 "$status" "retry recovers when hci_bcm4377 is loaded but unbound"
 log_before $'modprobe\t-r\thci_bcm4377' $'modprobe\thci_bcm4377' ||
   fail "fallback unloads unbound hci_bcm4377 before rescanning and reloads it after" "$(cat "$calls")"
-grep -qx '1' "$sys/devices/pci0000:00/0000:00:1c.0/rescan" ||
-  fail "retry rescans the parent PCI bridge after unloading unbound hci_bcm4377"
+grep -qx '1' "$sys/devices/pci0000:00/0000:00:1c.0/pci_bus/0000:73/rescan" ||
+  fail "retry rescans the downstream PCI bus after unloading unbound hci_bcm4377"
 pass "retry with loaded-but-unbound hci_bcm4377 still unloads and re-enumerates"
 
 # Aborted-sleep safety: never hot-remove when either PCI function is bound.
@@ -918,9 +928,86 @@ set -e
 assert_status 1 "$status" "resume refuses to hot-remove while Bluetooth function is bound"
 [[ ! -s $sys/bus/pci/devices/0000:73:00.0/remove ]] ||
   fail "bound PCI function prevents Wi-Fi hot-remove"
-[[ ! -s $sys/devices/pci0000:00/0000:00:1c.0/rescan ]] ||
-  fail "bound PCI function prevents PCI bridge rescan"
+[[ ! -s $sys/devices/pci0000:00/0000:00:1c.0/pci_bus/0000:73/rescan ]] ||
+  fail "bound PCI function prevents downstream PCI bus rescan"
 pass "resume never hot-removes PCI functions while one is still bound"
+
+# Scoped rescan required: if the downstream PCI bus rescan endpoint is missing,
+# refuse to hot-remove rather than falling back to bridge or global rescan.
+setup_sysfs
+rm -rf "$sys/module/brcmfmac" "$sys/module/hci_bcm4377" "$sys/class/net/wlp115s0f0"
+rm -f "$sys/bus/pci/devices/0000:73:00.1/driver"
+rm -rf "$sys/class/pci_bus/0000:73" "$sys/devices/pci0000:00/0000:00:1c.0/pci_bus/0000:73"
+set +e
+RECOVER_AFTER_RESCAN=1 run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 1 "$status" "resume refuses to hot-remove without a scoped downstream bus rescan endpoint"
+[[ ! -s $sys/bus/pci/devices/0000:73:00.0/remove ]] ||
+  fail "missing downstream rescan prevents Wi-Fi hot-remove"
+[[ ! -s $sys/bus/pci/devices/0000:73:00.1/remove ]] ||
+  fail "missing downstream rescan prevents Bluetooth hot-remove"
+[[ ! -s $sys/devices/pci0000:00/0000:00:1c.0/rescan ]] ||
+  fail "missing downstream rescan does not fall back to parent bridge rescan"
+[[ ! -s $sys/bus/pci/rescan ]] ||
+  fail "missing downstream rescan does not fall back to global PCI rescan"
+pass "fallback refuses hot-removal when no scoped downstream PCI bus rescan exists"
+
+# Unwritable recovery stamp: even with errexit disabled inside `if reenumerate_bcm4377`,
+# a failed stamp write must abort before removing either PCI function.
+setup_sysfs
+rm -rf "$sys/module/brcmfmac" "$sys/module/hci_bcm4377" "$sys/class/net/wlp115s0f0"
+rm -f "$sys/bus/pci/devices/0000:73:00.1/driver"
+mkdir -p "$run/omarchy-t2-bcm4377-rescan"
+set +e
+RECOVER_AFTER_RESCAN=1 run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 1 "$status" "resume aborts before removal when the recovery stamp cannot be written"
+[[ ! -s $sys/bus/pci/devices/0000:73:00.0/remove ]] ||
+  fail "failed stamp write prevents Wi-Fi hot-remove"
+[[ ! -s $sys/bus/pci/devices/0000:73:00.1/remove ]] ||
+  fail "failed stamp write prevents Bluetooth hot-remove"
+pass "fallback aborts before hot-removal if writing the recovery stamp fails"
+
+# Failed Bluetooth removal: Bluetooth never left and cannot count as reset.
+# Wi-Fi still recovers immediately, Bluetooth stays un-rebound with
+# bt_remove_pending=1 in the stamp, and the next retry finishes BT recovery.
+setup_sysfs
+rm -rf "$sys/module/brcmfmac" "$sys/module/hci_bcm4377" "$sys/class/net/wlp115s0f0"
+rm -f "$sys/bus/pci/devices/0000:73:00.1/driver"
+rm -f "$sys/bus/pci/devices/0000:73:00.1/remove"
+mkdir -p "$sys/bus/pci/devices/0000:73:00.1/remove"
+set +e
+RECOVER_AFTER_RESCAN=1 run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 1 "$status" "failed Bluetooth removal does not count as a full reset"
+[[ -d $sys/class/net/wlp115s0f0 ]] ||
+  fail "Wi-Fi still comes back up after rescan when Bluetooth removal failed"
+[[ -f $run/omarchy-t2-bcm4377-rescan ]] ||
+  fail "failed Bluetooth removal preserves the recovery stamp"
+[[ $(sed -n '3p' "$run/omarchy-t2-bcm4377-rescan") == 1 ]] ||
+  fail "failed Bluetooth removal marks bt_remove_pending=1 in the stamp"
+[[ ! -d $sys/module/hci_bcm4377 ]] ||
+  fail "failed Bluetooth removal does not load hci_bcm4377 before BT is reset"
+grep -Fq $'systemctl\tstart\t--no-block\tomarchy-t2-bcm4377-rebind.service' "$calls" &&
+  fail "failed Bluetooth removal does not start async rebind before retry" "$(cat "$calls")"
+# Now let Bluetooth removal succeed on the retry.
+rmdir "$sys/bus/pci/devices/0000:73:00.1/remove"
+: >"$sys/bus/pci/devices/0000:73:00.1/remove"
+set +e
+run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 0 "$status" "retry completes the pending Bluetooth removal and succeeds"
+grep -qx '1' "$sys/bus/pci/devices/0000:73:00.1/remove" ||
+  fail "retry removes the Bluetooth PCI function"
+[[ ! -e $run/omarchy-t2-bcm4377-rescan ]] ||
+  fail "successful retry clears the recovery stamp"
+[[ -d $sys/module/hci_bcm4377 ]] ||
+  fail "successful retry restores Bluetooth"
+pass "a failed Bluetooth removal never counts as reset and is retried cleanly"
 
 # Quick Bluetooth-off right before suspend (systemd-rfkill has not flushed yet):
 # live soft=1 overrides stale persisted 0 and stays blocked after resume.
@@ -981,24 +1068,59 @@ pass "Bluetooth toggled on shortly before suspend stays on after resume"
 setup_sysfs
 rm -f "$sys/bus/pci/devices/0000:73:00.0" "$sys/bus/pci/devices/0000:73:00.1"
 rm -rf "$sys/module/brcmfmac" "$sys/module/hci_bcm4377" "$sys/class/net/wlp115s0f0"
-printf '%s\n' "$sys/devices/pci0000:00/0000:00:1c.0/rescan" >"$run/omarchy-t2-bcm4377-rescan"
+printf '%s\n1\n0\n' "$sys/class/pci_bus/0000:73/rescan" >"$run/omarchy-t2-bcm4377-rescan"
 set +e
 D0_TRIES=2 D0_SLEEP=0 run_helper "$suspend" resume
 status=$?
 set -e
 assert_status 1 "$status" "resume fails when a pending rescan does not restore the PCI functions"
-grep -qx '1' "$sys/devices/pci0000:00/0000:00:1c.0/rescan" ||
-  fail "resume retries the saved parent PCI bridge rescan even when both functions are absent"
+grep -qx '1' "$sys/devices/pci0000:00/0000:00:1c.0/pci_bus/0000:73/rescan" ||
+  fail "resume retries the saved downstream PCI bus rescan even when both functions are absent"
 [[ -f $run/omarchy-t2-bcm4377-rescan ]] ||
   fail "pending rescan stamp stays in place when functions have not reappeared"
 pass "resume retries a pending rescan and fails instead of exiting 0 when both functions are absent"
+
+# Partial pending rescan: when Bluetooth was expected (expect_bt=1) and only
+# Wi-Fi has returned so far, resume brings Wi-Fi up immediately while keeping
+# the pending stamp and failing so retry/recover can keep waiting for Bluetooth.
+setup_sysfs
+rm -f "$sys/bus/pci/devices/0000:73:00.1"
+rm -rf "$sys/module/brcmfmac" "$sys/module/hci_bcm4377" "$sys/class/net/wlp115s0f0"
+printf '%s\n1\n0\n' "$sys/class/pci_bus/0000:73/rescan" >"$run/omarchy-t2-bcm4377-rescan"
+set +e
+D0_TRIES=2 D0_SLEEP=0 RECOVER_IFACE=1 run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 1 "$status" "partial recovery keeps retrying while expected Bluetooth is still absent"
+[[ -d $sys/class/net/wlp115s0f0 ]] ||
+  fail "partial recovery still brings Wi-Fi up when only Wi-Fi returned"
+[[ -f $run/omarchy-t2-bcm4377-rescan ]] ||
+  fail "partial recovery keeps the pending rescan stamp for missing Bluetooth"
+pass "partial pending rescan recovers Wi-Fi while continuing to retry missing Bluetooth"
+
+# Wi-Fi-only pending rescan (expect_bt=0): when Bluetooth was absent before
+# removal, Wi-Fi returning alone completes recovery and clears the stamp.
+setup_sysfs
+rm -f "$sys/bus/pci/devices/0000:73:00.1"
+rm -rf "$sys/module/brcmfmac" "$sys/module/hci_bcm4377" "$sys/class/net/wlp115s0f0"
+printf '%s\n0\n0\n' "$sys/class/pci_bus/0000:73/rescan" >"$run/omarchy-t2-bcm4377-rescan"
+set +e
+D0_TRIES=2 D0_SLEEP=0 RECOVER_IFACE=1 run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 0 "$status" "Wi-Fi-only pending rescan succeeds without waiting for absent Bluetooth"
+[[ ! -e $run/omarchy-t2-bcm4377-rescan ]] ||
+  fail "Wi-Fi-only pending rescan clears the stamp once Wi-Fi is present"
+[[ -d $sys/class/net/wlp115s0f0 ]] ||
+  fail "Wi-Fi-only pending rescan brings Wi-Fi up"
+pass "pending rescan with expect_bt=0 succeeds when Wi-Fi returns"
 
 # Pending PCI rescan recovery: once rescan brings both PCI functions back,
 # recover clears the pending stamp and brings both radios up.
 setup_sysfs
 rm -f "$sys/bus/pci/devices/0000:73:00.0" "$sys/bus/pci/devices/0000:73:00.1"
 rm -rf "$sys/module/brcmfmac" "$sys/module/hci_bcm4377" "$sys/class/net/wlp115s0f0"
-printf '%s\n' "$sys/devices/pci0000:00/0000:00:1c.0/rescan" >"$run/omarchy-t2-bcm4377-rescan"
+printf '%s\n1\n0\n' "$sys/class/pci_bus/0000:73/rescan" >"$run/omarchy-t2-bcm4377-rescan"
 (
   sleep 0.1
   ln -sfn "$sys/devices/pci0000:00/0000:00:1c.0/0000:73:00.0" "$sys/bus/pci/devices/0000:73:00.0"
@@ -1010,13 +1132,29 @@ status=$?
 set -e
 wait
 assert_status 0 "$status" "recover completes a pending rescan when functions reappear"
-grep -qx '1' "$sys/devices/pci0000:00/0000:00:1c.0/rescan" ||
-  fail "recover writes to the saved parent PCI bridge rescan"
+grep -qx '1' "$sys/devices/pci0000:00/0000:00:1c.0/pci_bus/0000:73/rescan" ||
+  fail "recover writes to the saved downstream PCI bus rescan"
 [[ ! -e $run/omarchy-t2-bcm4377-rescan ]] ||
   fail "recover clears the pending rescan stamp once both functions reappear"
 [[ -d $sys/module/brcmfmac && -d $sys/module/hci_bcm4377 ]] ||
   fail "recover brings both drivers back after completing a pending rescan"
 pass "recover finishes a pending rescan and restores both radios"
+
+# Rebind serialization: omarchy-t2-bcm4377-rebind must defer instead of
+# binding or unbinding while a PCI recovery stamp is pending.
+setup_sysfs
+rm -rf "$sys/module/hci_bcm4377"
+printf '%s\n1\n0\n' "$sys/class/pci_bus/0000:73/rescan" >"$run/omarchy-t2-bcm4377-rescan"
+set +e
+BCM_CLASS='u 0' MAX_TRIES=1 run_helper "$rebind"
+status=$?
+set -e
+assert_status 0 "$status" "rebind defers cleanly while PCI recovery is pending"
+grep -Fq $'modprobe\thci_bcm4377' "$calls" &&
+  fail "rebind does not load hci_bcm4377 while PCI recovery is pending" "$(cat "$calls")"
+[[ ! -s $sys/bus/pci/drivers/hci_bcm4377/unbind && ! -s $sys/bus/pci/drivers/hci_bcm4377/bind ]] ||
+  fail "rebind does not touch PCI driver bind/unbind while PCI recovery is pending"
+pass "Bluetooth rebind defers while PCI recovery is pending"
 
 # Bluetooth snapshot consumption: if attempt 1 restores Bluetooth while Wi-Fi
 # still fails, a user turning Bluetooth off during the retry window is not undone.

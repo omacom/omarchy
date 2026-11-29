@@ -52,6 +52,7 @@ stamp=$run_root/omarchy-t2-bcm4377-unloaded
 wlan_off_stamp=$run_root/omarchy-t2-bcm4377-wlan-off
 bt_switch_stamp=$run_root/omarchy-t2-bcm4377-bt-rfkill
 rescan_stamp=$run_root/omarchy-t2-bcm4377-rescan
+pci_lock=$run_root/omarchy-t2-bcm4377.lock
 released_stamp=$run_root/omarchy-t2-bcm4377-wifi-released
 connected_dir=$run_root/omarchy-t2-bcm4377-wifi-connected
 
@@ -392,7 +393,7 @@ restore_bluetooth() {
     fi
   fi
   systemctl start bluetooth.service >/dev/null 2>&1 || true
-  if ((freshly_loaded)); then
+  if ((freshly_loaded)) && [[ ! -f $rescan_stamp ]]; then
     systemctl start --no-block omarchy-t2-bcm4377-rebind.service >/dev/null 2>&1 || true
   fi
 }
@@ -470,104 +471,207 @@ load_wifi() {
   return 1
 }
 
-# Complete a PCI rescan left pending after hot-removing both BCM4377 functions
-# (e.g. if a prior reload was cancelled mid-rescan or the functions took longer
-# to reappear). Clears rescan_stamp only once both functions are back.
-complete_pending_rescan() {
-  local rescan_path i
-  [[ -r $rescan_stamp ]] || return 0
-  rescan_path=$(<"$rescan_stamp")
-  if [[ -z $rescan_path || ! -w $rescan_path ]]; then
-    if [[ -w $sys_root/bus/pci/rescan ]]; then
-      rescan_path=$sys_root/bus/pci/rescan
-    else
-      return 1
-    fi
-  fi
+stop_rebind() {
+  timeout 20 systemctl stop \
+    omarchy-t2-bcm4377-rebind.service \
+    bt-bcm4377-rebind.service \
+    >/dev/null 2>&1 || true
+}
 
-  if ! wifi_bdf >/dev/null || ! bt_bdf >/dev/null; then
-    echo "completing pending BCM4377 PCI rescan ($rescan_path)"
-    printf '1\n' >"$rescan_path" || return 1
-    for i in $(seq 1 "$d0_tries"); do
-      if wifi_bdf >/dev/null && bt_bdf >/dev/null; then
-        break
-      fi
-      sleep "$d0_sleep"
-    done
-  fi
-
-  if wifi_bdf >/dev/null && bt_bdf >/dev/null; then
-    rm -f "$rescan_stamp"
+# Scoped rescan endpoint for the BCM4377's own downstream PCI bus (not the
+# parent bridge device's rescan, which scans the parent bus and siblings,
+# and never the global /sys/bus/pci/rescan).
+bcm4377_bus_rescan_path() {
+  local bdf=$1 bus dev real_dev
+  bus=${bdf%:*}
+  [[ -n $bus && $bus != "$bdf" ]] || return 1
+  if [[ -w $sys_root/class/pci_bus/$bus/rescan ]]; then
+    printf '%s\n' "$sys_root/class/pci_bus/$bus/rescan"
     return 0
   fi
-  echo "warning: BCM4377 PCI functions still missing after pending rescan" >&2
+  dev=$sys_root/bus/pci/devices/$bdf
+  real_dev=$(readlink -f "$dev" 2>/dev/null || true)
+  if [[ -n $real_dev && -w $(dirname "$real_dev")/pci_bus/$bus/rescan ]]; then
+    printf '%s\n' "$(dirname "$real_dev")/pci_bus/$bus/rescan"
+    return 0
+  fi
   return 1
+}
+
+# Store the downstream bus rescan path, whether Bluetooth was present before
+# removal, and whether Bluetooth removal failed and still needs to be retried.
+write_rescan_stamp() {
+  local rescan_path=$1 expect_bt=$2 bt_remove_pending=$3
+  mkdir -p "${rescan_stamp%/*}" || return 1
+  printf '%s\n%s\n%s\n' "$rescan_path" "$expect_bt" "$bt_remove_pending" >"$rescan_stamp" || return 1
+}
+
+bt_remove_is_pending() {
+  local _path="" _expect_bt=0 pending=0
+  [[ -r $rescan_stamp ]] || return 1
+  {
+    IFS= read -r _path || true
+    IFS= read -r _expect_bt || true
+    IFS= read -r pending || true
+  } <"$rescan_stamp"
+  [[ $pending == 1 ]]
+}
+
+# Complete a PCI rescan or failed Bluetooth removal left pending from an
+# earlier recovery attempt. Serializes with omarchy-t2-bcm4377-rebind via
+# stop_rebind and flock, and clears rescan_stamp only once all expected
+# functions are back and reset.
+complete_pending_rescan() {
+  [[ -r $rescan_stamp ]] || return 0
+  stop_rebind
+  mkdir -p "${pci_lock%/*}" || return 1
+  (
+    flock 9 || exit 1
+    [[ -r $rescan_stamp ]] || exit 0
+    local rescan_path="" expect_bt=0 bt_remove_pending=0 bbdf="" i
+    {
+      IFS= read -r rescan_path || true
+      IFS= read -r expect_bt || true
+      IFS= read -r bt_remove_pending || true
+    } <"$rescan_stamp"
+    [[ -n $expect_bt ]] || expect_bt=0
+    [[ -n $bt_remove_pending ]] || bt_remove_pending=0
+    [[ -n $rescan_path && -w $rescan_path ]] || exit 1
+
+    if ((bt_remove_pending == 1)); then
+      bbdf=$(bt_bdf || true)
+      if [[ -n $bbdf ]]; then
+        if pci_func_bound "$bbdf"; then
+          echo "warning: BCM4377 Bluetooth function ($bbdf) is bound; cannot retry removal" >&2
+          exit 1
+        fi
+        if loaded hci_bcm4377; then
+          unload_bluetooth || exit 1
+        fi
+        if pci_func_bound "$bbdf" || [[ ! -w $sys_root/bus/pci/devices/$bbdf/remove ]]; then
+          exit 1
+        fi
+        echo "retrying removal of BCM4377 Bluetooth PCI function ($bbdf)"
+        if ! printf '1\n' >"$sys_root/bus/pci/devices/$bbdf/remove"; then
+          echo "warning: retry failed to remove BCM4377 Bluetooth PCI function ($bbdf)" >&2
+          exit 1
+        fi
+        bt_remove_pending=0
+        write_rescan_stamp "$rescan_path" "$expect_bt" 0 || exit 1
+        sleep "$pci_rescan_sleep"
+        printf '1\n' >"$rescan_path" || exit 1
+      else
+        bt_remove_pending=0
+        write_rescan_stamp "$rescan_path" "$expect_bt" 0 || exit 1
+      fi
+    fi
+
+    if ! wifi_bdf >/dev/null || { ((expect_bt == 1)) && ! bt_bdf >/dev/null; }; then
+      echo "completing pending BCM4377 PCI rescan ($rescan_path)"
+      printf '1\n' >"$rescan_path" || exit 1
+      for i in $(seq 1 "$d0_tries"); do
+        if wifi_bdf >/dev/null && { ((expect_bt == 0)) || bt_bdf >/dev/null; }; then
+          break
+        fi
+        sleep "$d0_sleep"
+      done
+    fi
+
+    if wifi_bdf >/dev/null && { ((expect_bt == 0)) || bt_bdf >/dev/null; }; then
+      rm -f "$rescan_stamp"
+      exit 0
+    fi
+    echo "warning: BCM4377 PCI functions still incomplete after pending rescan" >&2
+    exit 1
+  ) 9>"$pci_lock"
 }
 
 # On battery S3, the BCM4377 combo chip can wake in PCI D0 with dead MMIO
 # (brcmfmac reads 0xffffffff, hci_bcm4377 OTP fails with -2). Hot-removing
-# both unbound functions and rescanning their parent PCI bridge resets the
-# chip. Never runs while either function is bound or a Wi-Fi iface exists.
+# both unbound functions and rescanning only the downstream PCI bus resets
+# the chip. Never runs while either function is bound, a Wi-Fi iface exists,
+# or the scoped downstream bus rescan endpoint is unavailable.
 reenumerate_bcm4377() {
-  local wbdf bbdf dev real_dev rescan_path i
-  wbdf=$(wifi_bdf) || return 1
-  bbdf=$(bt_bdf || true)
-
-  if [[ -n $(wifi_ifaces) ]] || pci_func_bound "$wbdf" || pci_func_bound "$bbdf"; then
-    return 1
-  fi
-
-  # A prior failed attempt may have left a driver module loaded without
-  # binding the dead function. Unload unbound modules before removing PCI
-  # devices so rescan starts clean.
-  if loaded brcmfmac; then
-    unload_wifi || return 1
-  fi
-  if loaded hci_bcm4377; then
-    unload_bluetooth || return 1
-  fi
-
-  if [[ -n $(wifi_ifaces) ]] || pci_func_bound "$wbdf" || pci_func_bound "$bbdf"; then
-    return 1
-  fi
-
-  dev=$sys_root/bus/pci/devices/$wbdf
-  real_dev=$(readlink -f "$dev" 2>/dev/null || true)
-  if [[ -n $real_dev && -w $(dirname "$real_dev")/rescan ]]; then
-    rescan_path=$(dirname "$real_dev")/rescan
-  elif [[ -w $sys_root/bus/pci/rescan ]]; then
-    rescan_path=$sys_root/bus/pci/rescan
-  else
-    return 1
-  fi
-
-  [[ -w $dev/remove ]] || return 1
-  if [[ -n $bbdf && ! -w $sys_root/bus/pci/devices/$bbdf/remove ]]; then
-    return 1
-  fi
-
-  # Persist the rescan target before removing the functions so retries and
-  # recover can finish the rescan even if neither function is visible yet.
-  mkdir -p "${rescan_stamp%/*}"
-  printf '%s\n' "$rescan_path" >"$rescan_stamp"
-
-  echo "re-enumerating unresponsive BCM4377 PCI functions ($wbdf${bbdf:+, $bbdf})"
-  printf '1\n' >"$dev/remove" || return 1
-  if [[ -n $bbdf ]]; then
-    printf '1\n' >"$sys_root/bus/pci/devices/$bbdf/remove" || true
-  fi
-  sleep "$pci_rescan_sleep"
-  printf '1\n' >"$rescan_path" || return 1
-
-  for i in $(seq 1 "$d0_tries"); do
-    if wifi_bdf >/dev/null && { [[ -z $bbdf ]] || bt_bdf >/dev/null; }; then
-      rm -f "$rescan_stamp"
-      return 0
+  stop_rebind
+  mkdir -p "${pci_lock%/*}" || return 1
+  (
+    flock 9 || exit 1
+    local wbdf bbdf dev rescan_path expect_bt=0 bt_remove_failed=0 i
+    wbdf=$(wifi_bdf) || exit 1
+    bbdf=$(bt_bdf || true)
+    if [[ -n $bbdf ]]; then
+      [[ ${bbdf%:*} == "${wbdf%:*}" ]] || exit 1
+      expect_bt=1
     fi
-    sleep "$d0_sleep"
-  done
-  echo "warning: BCM4377 PCI functions did not reappear after rescan" >&2
-  return 1
+
+    if [[ -n $(wifi_ifaces) ]] || pci_func_bound "$wbdf" || pci_func_bound "$bbdf"; then
+      exit 1
+    fi
+
+    # A prior failed attempt may have left a driver module loaded without
+    # binding the dead function. Unload unbound modules before removing PCI
+    # devices so rescan starts clean.
+    if loaded brcmfmac; then
+      unload_wifi || exit 1
+    fi
+    if loaded hci_bcm4377; then
+      unload_bluetooth || exit 1
+    fi
+
+    if [[ -n $(wifi_ifaces) ]] || pci_func_bound "$wbdf" || pci_func_bound "$bbdf"; then
+      exit 1
+    fi
+
+    dev=$sys_root/bus/pci/devices/$wbdf
+    rescan_path=$(bcm4377_bus_rescan_path "$wbdf") || exit 1
+
+    [[ -w $dev/remove ]] || exit 1
+    if [[ -n $bbdf && ! -w $sys_root/bus/pci/devices/$bbdf/remove ]]; then
+      exit 1
+    fi
+
+    # Persist the scoped rescan target before removing either function so
+    # retries and recover can finish the rescan even if both functions vanish.
+    write_rescan_stamp "$rescan_path" "$expect_bt" 0 || exit 1
+
+    echo "re-enumerating unresponsive BCM4377 PCI functions ($wbdf${bbdf:+, $bbdf})"
+    if ! printf '1\n' >"$dev/remove"; then
+      if wifi_bdf >/dev/null; then
+        rm -f "$rescan_stamp"
+      fi
+      exit 1
+    fi
+    if [[ -n $bbdf ]]; then
+      if ! printf '1\n' >"$sys_root/bus/pci/devices/$bbdf/remove"; then
+        echo "warning: failed to remove BCM4377 Bluetooth PCI function ($bbdf)" >&2
+        bt_remove_failed=1
+        write_rescan_stamp "$rescan_path" "$expect_bt" 1 || true
+      fi
+    fi
+    sleep "$pci_rescan_sleep"
+    if ! printf '1\n' >"$rescan_path"; then
+      exit 1
+    fi
+
+    for i in $(seq 1 "$d0_tries"); do
+      if wifi_bdf >/dev/null && { ((expect_bt == 0)) || bt_bdf >/dev/null; }; then
+        break
+      fi
+      sleep "$d0_sleep"
+    done
+
+    if ((bt_remove_failed == 1)); then
+      # Bluetooth never left and cannot count as reset; keep the pending
+      # stamp with bt_remove_pending=1 for retry/recover.
+      exit 1
+    fi
+    if wifi_bdf >/dev/null && { ((expect_bt == 0)) || bt_bdf >/dev/null; }; then
+      rm -f "$rescan_stamp"
+      exit 0
+    fi
+    echo "warning: BCM4377 PCI functions did not reappear after rescan" >&2
+    exit 1
+  ) 9>"$pci_lock"
 }
 
 # systemd-rfkill restores the saved switch onto the new killswitch. The last
@@ -642,10 +746,7 @@ post() {
 
   # A rebind that survived pre (or was started at boot and is still in its
   # sysfs write) must not race the reload that is about to own the chip.
-  timeout 20 systemctl stop \
-    omarchy-t2-bcm4377-rebind.service \
-    bt-bcm4377-rebind.service \
-    >/dev/null 2>&1 || true
+  stop_rebind
   systemctl reset-failed omarchy-t2-bcm4377-reload.service >/dev/null 2>&1 || true
   systemctl restart --no-block omarchy-t2-bcm4377-reload.service
   rm -f "$stamp"
@@ -653,28 +754,47 @@ post() {
 }
 
 resume() {
+  local rescan_pending=0 wifi_status=0
   if [[ -f $rescan_stamp ]]; then
-    complete_pending_rescan || return 1
+    if ! complete_pending_rescan; then
+      rescan_pending=1
+    fi
   fi
-  has_bcm4377 || exit 0
+  if ! has_bcm4377; then
+    ((rescan_pending == 0)) && exit 0
+    return 1
+  fi
 
-  local wifi_status=0
-  if ! wait_for_pci_wifi_d0; then
+  if ! wifi_bdf >/dev/null; then
+    wifi_status=1
+  elif ! wait_for_pci_wifi_d0; then
     echo "BCM4377 Wi-Fi function is not in D0; refusing to probe brcmfmac" >&2
     wifi_status=1
   elif ! bring_wifi_up; then
-    if reenumerate_bcm4377 && wait_for_pci_wifi_d0 && bring_wifi_up; then
-      echo "recovered BCM4377 via PCI re-enumeration"
+    if reenumerate_bcm4377; then
+      if wait_for_pci_wifi_d0 && bring_wifi_up; then
+        echo "recovered BCM4377 via PCI re-enumeration"
+      else
+        wifi_status=1
+      fi
     else
+      rescan_pending=1
+      if [[ -f $rescan_stamp ]] && wifi_bdf >/dev/null && wait_for_pci_wifi_d0; then
+        bring_wifi_up || true
+      fi
       wifi_status=1
     fi
   fi
 
-  restore_bluetooth
-  systemctl start --no-block omarchy-t2-bcm4377-rebind.service >/dev/null 2>&1 || true
+  if ! bt_remove_is_pending; then
+    restore_bluetooth
+    if [[ ! -f $rescan_stamp ]]; then
+      systemctl start --no-block omarchy-t2-bcm4377-rebind.service >/dev/null 2>&1 || true
+    fi
+  fi
 
-  if ((wifi_status != 0)); then
-    return "$wifi_status"
+  if ((wifi_status != 0 || rescan_pending != 0)); then
+    return 1
   fi
   echo "reloaded brcmfmac after resume"
 }
@@ -697,7 +817,9 @@ recover() {
     rm -f "$stamp" "$released_stamp"
     rm -rf "$connected_dir"
     resume || true
-    restore_bluetooth
+    if ! bt_remove_is_pending; then
+      restore_bluetooth
+    fi
     return
   fi
 

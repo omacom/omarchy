@@ -19,7 +19,10 @@ set -euo pipefail
 
 MAX_TRIES=${MAX_TRIES:-5}
 sys_root=${OMARCHY_T2_BCM4377_SYS:-/sys}
+run_root=${OMARCHY_T2_BCM4377_RUN:-/run}
 rfkill_state=${OMARCHY_T2_BCM4377_RFKILL_STATE:-/var/lib/systemd/rfkill}
+rescan_stamp=$run_root/omarchy-t2-bcm4377-rescan
+pci_lock=$run_root/omarchy-t2-bcm4377.lock
 unbind_sleep=${OMARCHY_T2_BCM4377_UNBIND_SLEEP:-2}
 bind_sleep=${OMARCHY_T2_BCM4377_BIND_SLEEP:-3}
 bluez_sleep=${OMARCHY_T2_BCM4377_BLUEZ_SLEEP:-3}
@@ -210,9 +213,37 @@ settle_controller() {
   return "$status"
 }
 
+run_with_pci_lock() {
+  mkdir -p "${pci_lock%/*}"
+  (
+    flock 9
+    if [[ -f $rescan_stamp ]]; then
+      exit 75
+    fi
+    "$@"
+  ) 9>"$pci_lock"
+}
+
+rebind_pci_function() {
+  if [[ -L $sys_root/bus/pci/devices/$DEV/driver ]]; then
+    echo "$DEV" >"$drv/unbind" 2>/dev/null || true
+    sleep "$unbind_sleep"
+  fi
+  echo "$DEV" >"$drv/bind" 2>/dev/null || true
+}
+
 # Load the driver even when Bluetooth is off. After a suspend nothing else
 # brings it back, and rfkill unblock cannot turn on a controller that is gone.
-modprobe hci_bcm4377 2>/dev/null || true
+if [[ -f $rescan_stamp ]]; then
+  echo "omarchy-t2-bcm4377-rebind: PCI recovery pending, deferring"
+  exit 0
+fi
+lock_rc=0
+run_with_pci_lock modprobe hci_bcm4377 2>/dev/null || lock_rc=$?
+if ((lock_rc == 75)); then
+  echo "omarchy-t2-bcm4377-rebind: PCI recovery pending, deferring"
+  exit 0
+fi
 
 if adapter_rfkill_blocked || persisted_bluetooth_blocked; then
   echo "omarchy-t2-bcm4377-rebind: $DEV Bluetooth is rfkill-blocked, leaving it off"
@@ -228,11 +259,12 @@ echo "omarchy-t2-bcm4377-rebind: $DEV still not usable, rebinding"
 
 for i in $(seq 1 "$MAX_TRIES"); do
   echo "omarchy-t2-bcm4377-rebind: attempt $i/$MAX_TRIES on $DEV"
-  if [[ -L $sys_root/bus/pci/devices/$DEV/driver ]]; then
-    echo "$DEV" >"$drv/unbind" 2>/dev/null || true
-    sleep "$unbind_sleep"
+  lock_rc=0
+  run_with_pci_lock rebind_pci_function || lock_rc=$?
+  if ((lock_rc == 75)); then
+    echo "omarchy-t2-bcm4377-rebind: PCI recovery pending, deferring"
+    exit 0
   fi
-  echo "$DEV" >"$drv/bind" 2>/dev/null || true
   sleep "$bind_sleep"
   systemctl restart bluetooth.service || true
   sleep "$bluez_sleep"
