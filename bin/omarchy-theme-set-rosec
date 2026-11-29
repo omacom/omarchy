@@ -1,0 +1,103 @@
+#!/bin/bash
+set -euo pipefail
+
+colors_file="$HOME/.local/state/omarchy/current/theme/colors.toml"
+[[ -r $colors_file ]] || exit 0
+
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/rosec"
+config_file="$config_dir/config.toml"
+theme_file="$config_dir/omarchy-theme.toml"
+mkdir -p "$config_dir"
+
+# Keep a dedicated include so RoSec's config editor and other user preferences
+# remain authoritative. The include list is top-level TOML and can be multiline.
+python - "$config_file" <<'PY'
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+path = Path(sys.argv[1]).resolve()
+text = path.read_text() if path.exists() else ""
+pattern = re.compile(r"(?ms)^include\s*=\s*\[(.*?)\]")
+match = pattern.search(text)
+if match:
+    if '"omarchy-theme.toml"' not in match.group(1):
+        body = match.group(1).rstrip()
+        separator = "," if body.strip() and not body.rstrip().endswith(",") else ""
+        updated = body + separator + '\n  "omarchy-theme.toml",\n'
+        text = text[:match.start(1)] + updated + text[match.end(1):]
+elif text:
+    text = 'include = ["omarchy-theme.toml"]\n' + text
+else:
+    text = 'include = ["omarchy-theme.toml"]\n'
+
+fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".config.toml.")
+try:
+    with os.fdopen(fd, "w") as stream:
+        stream.write(text)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+finally:
+    if os.path.exists(tmp):
+        os.unlink(tmp)
+PY
+
+colors=()
+while IFS=$'\t' read -r key value; do
+  colors+=("$key=$value")
+done < <(omarchy-theme-color --file "$colors_file" --all)
+
+font_family=$(omarchy font current)
+OMARCHY_ROSEC_FONT="$font_family" python - "$theme_file" "${colors[@]}" <<'PY'
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+path = Path(sys.argv[1]).resolve()
+colors = dict(item.split("=", 1) for item in sys.argv[2:])
+def color(name, fallback):
+    value = colors.get(name, fallback)
+    return value if re.fullmatch(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?", value) else fallback
+background = color("background", "#1e1e2e")
+foreground = color("foreground", "#cdd6f4")
+accent = color("accent", "#7aa2f7")
+selection = color("selection", "#313244")
+light_background = color("lighter_background", "#f0f0f0")
+dark_background = color("dark_background", "#181825")
+label = color("light_foreground", "#a6adc8")
+mode = colors.get("mode", colors.get("theme_type", "dark"))
+input_background = light_background if mode == "light" else dark_background
+button_text = background if mode == "light" else dark_background
+selection_foreground = color("selection_foreground", foreground)
+values = {
+    "background": background,
+    "foreground": foreground,
+    "label_color": label,
+    "accent_color": accent,
+    "input_background": input_background,
+    "input_text": foreground,
+    "border_color": accent,
+    "font_family": os.environ.get("OMARCHY_ROSEC_FONT", "monospace"),
+    "font_size": 15,
+    "border_width": 2,
+    "confirm_background": accent,
+    "confirm_text": button_text,
+    "cancel_background": selection,
+    "cancel_text": selection_foreground,
+}
+import json
+text = "[prompt.theme]\n" + "".join(f'{key} = {json.dumps(value) if isinstance(value, str) else value}\n' for key, value in values.items())
+fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".omarchy-theme.")
+try:
+    with os.fdopen(fd, "w") as stream:
+        stream.write(text)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+finally:
+    if os.path.exists(tmp):
+        os.unlink(tmp)
+PY

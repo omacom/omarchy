@@ -565,6 +565,7 @@ visible_theme_commands=(
 # backlight. Nothing on screen waits for these.
 other_theme_commands=(
   omarchy-theme-set-gnome
+  omarchy-theme-set-rosec
   omarchy-theme-set-qt
   omarchy-theme-set-pi
   omarchy-theme-set-claude

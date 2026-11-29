@@ -53,7 +53,8 @@ fzf
 ghostscript
 git
 gliff
-gnome-keyring
+rosec-bin
+rosec-provider-gnome-keyring-bin
 gnome-themes-extra
 google-chrome
 greetd
