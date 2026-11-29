@@ -11,4 +11,5 @@ if [[ -d $HOME/.local/share/keyrings ]] && compgen -G "$HOME/.local/share/keyrin
   fi
 fi
 
+omarchy-theme-set-rosec
 rosec enable

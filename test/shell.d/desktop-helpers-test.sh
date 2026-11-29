@@ -18,6 +18,10 @@ SH
 for cmd in pkill omarchy-restart-shell pgrep omarchy-hook omarchy-notification-send; do
   printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/$cmd"
 done
+cat >"$tmp/bin/omarchy-theme-set-rosec" <<'SH'
+#!/bin/bash
+echo sync >>"$TEST_ROSEC_SYNC_LOG"
+SH
 chmod +x "$tmp/bin/"*
 
 printf 'family = "Old"\nsize = 9\n' >"$tmp/dots/alacritty.toml"
@@ -30,7 +34,8 @@ ln -s "$tmp/dots/foot.ini" "$tmp/home/.config/foot/foot.ini"
 ln -s "$tmp/dots/shell.toml" "$tmp/home/.config/omarchy/shell.toml"
 
 font_name='B&H <Mono> "Pro" / 1'\''s'
-HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "$font_name"
+HOME="$tmp/home" TEST_ROSEC_SYNC_LOG="$tmp/rosec-sync.log" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-font-set" "$font_name"
 
 [[ -L "$tmp/home/.config/alacritty/alacritty.toml" && -L "$tmp/home/.config/ghostty/config" && -L "$tmp/home/.config/foot/foot.ini" ]] ||
   fail "omarchy-font-set preserves symlinked terminal configs"
@@ -43,6 +48,50 @@ grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=11' "$tmp/dots/foot.ini" ||
 grep -Fq '<string>B&amp;H &lt;Mono&gt; &quot;Pro&quot; / 1&apos;s</string>' "$tmp/home/.config/fontconfig/fonts.conf" ||
   fail "omarchy-font-set XML-escapes fontconfig family names" "$(<"$tmp/home/.config/fontconfig/fonts.conf")"
 pass "omarchy-font-set escapes special characters and preserves symlinked configs"
+[[ $(<"$tmp/rosec-sync.log") == "sync" ]] || fail "omarchy-font-set refreshes the RoSec prompt font"
+pass "omarchy-font-set refreshes the RoSec prompt font"
+
+# RoSec's generated include must preserve comments and strings that contain a
+# closing bracket, including a last value with no trailing comma.
+mkdir -p "$tmp/home/.local/state/omarchy/current/theme" "$tmp/home/.config/rosec"
+cp "$ROOT/themes/tokyo-night/colors.toml" "$tmp/home/.local/state/omarchy/current/theme/colors.toml"
+cat >"$tmp/home/.config/rosec/config.toml" <<'TOML'
+# Keep this user comment.
+include = [
+  "provider]settings.toml" # Keep this trailing comment.
+]
+user_value = "preserved"
+TOML
+cat >"$tmp/bin/omarchy" <<'SH'
+#!/bin/bash
+[[ $1 == "font" && $2 == "current" ]] || exit 1
+printf 'Fixture Font\n'
+SH
+cat >"$tmp/bin/hyprctl" <<'SH'
+#!/bin/bash
+printf '{"int":12,"set":true}\n'
+SH
+chmod +x "$tmp/bin/omarchy" "$tmp/bin/hyprctl"
+HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-theme-set-rosec"
+HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-theme-set-rosec"
+python - "$tmp/home/.config/rosec/config.toml" "$tmp/home/.config/rosec/omarchy-theme.toml" <<'PY'
+import sys
+import tomllib
+from pathlib import Path
+
+config = tomllib.loads(Path(sys.argv[1]).read_text())
+theme = tomllib.loads(Path(sys.argv[2]).read_text())
+assert config["include"] == ["omarchy-theme.toml", "provider]settings.toml"]
+assert config["user_value"] == "preserved"
+assert theme["prompt"]["theme"]["font_family"] == "Fixture Font"
+assert theme["prompt"]["theme"]["corner_radius"] == 12
+assert config["include"].count("omarchy-theme.toml") == 1
+assert "# Keep this user comment." in Path(sys.argv[1]).read_text()
+assert "# Keep this trailing comment." in Path(sys.argv[1]).read_text()
+PY
+pass "RoSec theme sync preserves valid TOML includes and current desktop settings"
 
 # Headless, as install sets a language's font, it writes the configs and signals,
 # restarts and notifies nothing.

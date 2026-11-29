@@ -119,4 +119,5 @@ if ! $headless; then
   fi
 
   omarchy-hook font-set "$font_name"
+  omarchy-theme-set-rosec
 fi

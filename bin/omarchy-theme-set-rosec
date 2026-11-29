@@ -20,32 +20,54 @@ import os
 import re
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 path = Path(sys.argv[1]).resolve()
 text = path.read_text() if path.exists() else ""
-pattern = re.compile(r"(?ms)^include\s*=\s*\[(.*?)\]")
-match = pattern.search(text)
-if match:
-    if '"omarchy-theme.toml"' not in match.group(1):
-        body = match.group(1).rstrip()
-        separator = "," if body.strip() and not body.rstrip().endswith(",") else ""
-        updated = body + separator + '\n  "omarchy-theme.toml",\n'
-        text = text[:match.start(1)] + updated + text[match.end(1):]
-elif text:
+config = tomllib.loads(text)
+includes = config.get("include", [])
+if not isinstance(includes, list) or not all(isinstance(item, str) for item in includes):
+  raise SystemExit("RoSec config include must be a list of strings")
+
+if "omarchy-theme.toml" not in includes:
+  include_opening = None
+  offset = 0
+  in_table = False
+  for line in text.splitlines(keepends=True):
+    stripped = line.lstrip()
+    if not in_table and stripped.startswith("["):
+      in_table = True
+    if not in_table:
+      match = re.match(r'''[ \t]*(?:include|"include"|'include')[ \t]*=''', line)
+      if match:
+        value_start = offset + match.end()
+        while value_start < len(text) and text[value_start] in " \t":
+          value_start += 1
+        if value_start < len(text) and text[value_start] == "[":
+          include_opening = value_start
+          break
+        raise SystemExit("RoSec config include must be an array")
+    offset += len(line)
+
+  if include_opening is not None:
+    text = text[:include_opening + 1] + '\n  "omarchy-theme.toml",' + text[include_opening + 1:]
+  elif "include" not in config:
     text = 'include = ["omarchy-theme.toml"]\n' + text
-else:
-    text = 'include = ["omarchy-theme.toml"]\n'
+  else:
+    raise SystemExit("Could not locate the top-level RoSec include array")
+
+tomllib.loads(text)
 
 fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".config.toml.")
 try:
-    with os.fdopen(fd, "w") as stream:
-        stream.write(text)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+  with os.fdopen(fd, "w") as stream:
+    stream.write(text)
+  os.chmod(tmp, 0o600)
+  os.replace(tmp, path)
 finally:
-    if os.path.exists(tmp):
-        os.unlink(tmp)
+  if os.path.exists(tmp):
+    os.unlink(tmp)
 PY
 
 colors=()
@@ -75,8 +97,8 @@ from pathlib import Path
 path = Path(sys.argv[1]).resolve()
 colors = dict(item.split("=", 1) for item in sys.argv[2:])
 def color(name, fallback):
-    value = colors.get(name, fallback)
-    return value if re.fullmatch(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?", value) else fallback
+  value = colors.get(name, fallback)
+  return value if re.fullmatch(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?", value) else fallback
 background = color("background", "#1e1e2e")
 foreground = color("foreground", "#cdd6f4")
 accent = color("accent", "#7aa2f7")
@@ -89,31 +111,31 @@ input_background = light_background if mode == "light" else dark_background
 button_text = background if mode == "light" else dark_background
 selection_foreground = color("selection_foreground", foreground)
 values = {
-    "background": background,
-    "foreground": foreground,
-    "label_color": label,
-    "accent_color": accent,
-    "input_background": input_background,
-    "input_text": foreground,
-    "border_color": accent,
-    "font_family": os.environ.get("OMARCHY_ROSEC_FONT", "monospace"),
-    "font_size": 15,
-    "border_width": 2,
-    "corner_radius": int(os.environ.get("OMARCHY_ROSEC_CORNER_RADIUS", "0")),
-    "confirm_background": accent,
-    "confirm_text": button_text,
-    "cancel_background": selection,
-    "cancel_text": selection_foreground,
+  "background": background,
+  "foreground": foreground,
+  "label_color": label,
+  "accent_color": accent,
+  "input_background": input_background,
+  "input_text": foreground,
+  "border_color": accent,
+  "font_family": os.environ.get("OMARCHY_ROSEC_FONT", "monospace"),
+  "font_size": 15,
+  "border_width": 2,
+  "corner_radius": int(os.environ.get("OMARCHY_ROSEC_CORNER_RADIUS", "0")),
+  "confirm_background": accent,
+  "confirm_text": button_text,
+  "cancel_background": selection,
+  "cancel_text": selection_foreground,
 }
 import json
 text = "[prompt.theme]\n" + "".join(f'{key} = {json.dumps(value) if isinstance(value, str) else value}\n' for key, value in values.items())
 fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".omarchy-theme.")
 try:
-    with os.fdopen(fd, "w") as stream:
-        stream.write(text)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+  with os.fdopen(fd, "w") as stream:
+    stream.write(text)
+  os.chmod(tmp, 0o600)
+  os.replace(tmp, path)
 finally:
-    if os.path.exists(tmp):
-        os.unlink(tmp)
+  if os.path.exists(tmp):
+    os.unlink(tmp)
 PY
