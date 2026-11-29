@@ -23,6 +23,9 @@ Item {
   property int powerProfileReadSignals: 0
   property int chargeLimitSignals: 0
   property bool lastOnBattery: UPower.onBattery
+  property bool chargerAnnounceOnBattery: UPower.onBattery
+  property double chargerOnBatterySinceMs: -1
+  property bool chargerAnnouncePending: false
 
   readonly property string topUpOncePath: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
@@ -115,7 +118,55 @@ Item {
     }
   }
 
+  function applyChargerAnnounce(nowMs) {
+    var present = !!(UPower.displayDevice && UPower.displayDevice.isPresent)
+    var next = BatteryModel.stepChargerAnnounce({
+      onBattery: root.chargerAnnounceOnBattery,
+      sinceMs: root.chargerOnBatterySinceMs,
+      pending: root.chargerAnnouncePending
+    }, UPower.onBattery, present, nowMs)
+    root.chargerAnnounceOnBattery = next.onBattery
+    root.chargerOnBatterySinceMs = next.sinceMs
+    root.chargerAnnouncePending = next.pending
+    if (next.announce) chargerAnnounceDebounce.restart()
+    else if (UPower.onBattery) chargerAnnounceDebounce.stop()
+    if (next.pending && UPower.onBattery) chargerAnnounceExpire.restart()
+    else chargerAnnounceExpire.stop()
+  }
+
+  function sendChargerConnected() {
+    root.chargerAnnouncePending = false
+    if (chargerAnnounceProcess.running) return
+    chargerAnnounceProcess.command = ["omarchy-battery-plugged"]
+    chargerAnnounceProcess.running = true
+  }
+
   Process { id: warningProcess }
+
+  Process { id: chargerAnnounceProcess }
+
+  // Confirm the plug survived a moment, so a double signal does not toast twice.
+  // A blip back to battery during this wait must not drop the confirmation:
+  // applyChargerAnnounce keeps it pending and restarts this timer if AC returns.
+  Timer {
+    id: chargerAnnounceDebounce
+    interval: 500
+    onTriggered: {
+      if (UPower.onBattery) return
+      if (!UPower.displayDevice || !UPower.displayDevice.isPresent) return
+      root.sendChargerConnected()
+    }
+  }
+
+  // A pending confirmation dies only if the machine stays on battery this long.
+  Timer {
+    id: chargerAnnounceExpire
+    interval: BatteryModel.chargerAnnounceMinMs
+    onTriggered: {
+      if (!UPower.onBattery) return
+      root.applyChargerAnnounce(Date.now())
+    }
+  }
 
   Process {
     id: chargeLimitProcess
@@ -196,6 +247,7 @@ Item {
           root.checkTopUpOnceRearm()
         }
       }
+      root.applyChargerAnnounce(Date.now())
     }
   }
 
@@ -206,6 +258,7 @@ Item {
   }
 
   Component.onCompleted: {
+    if (UPower.onBattery) root.chargerOnBatterySinceMs = Date.now()
     root.refreshPowerProfile()
     root.checkTopUpOnceRearm()
   }

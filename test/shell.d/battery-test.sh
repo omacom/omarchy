@@ -97,4 +97,42 @@ assert(
   !battery.shouldRearmChargeLimit(false, { isPresent: true, percentage: 1.0, state: fullyCharged }, false, false, fullyCharged),
   'battery does not re-arm charge limit when one-time top-up is not active'
 )
+
+assert(
+  battery.shouldAnnounceChargerConnected(true, false, true, battery.chargerAnnounceMinMs),
+  'battery announces a charger connected after time on battery'
+)
+assert(
+  !battery.shouldAnnounceChargerConnected(true, false, true, battery.chargerAnnounceMinMs - 1),
+  'battery ignores a power-source flap shorter than the announce window'
+)
+assert(
+  !battery.shouldAnnounceChargerConnected(true, false, false, 5000),
+  'battery does not announce a charger when no battery is present'
+)
+assert(
+  !battery.shouldAnnounceChargerConnected(false, false, true, 5000),
+  'battery does not announce when already on external power'
+)
+assert(
+  !battery.shouldAnnounceChargerConnected(true, true, true, 5000),
+  'battery does not announce while still on battery'
+)
+assert(
+  !battery.shouldAnnounceChargerConnected(false, true, true, 5000),
+  'battery does not announce when the charger is removed'
+)
+
+const minMs = battery.chargerAnnounceMinMs
+let plugged = battery.stepChargerAnnounce({ onBattery: true, sinceMs: 0, pending: false }, false, true, minMs)
+assert(plugged.announce && plugged.pending, 'a long battery stretch qualifies the charger toast')
+let blip = battery.stepChargerAnnounce(plugged, true, true, minMs + 200)
+assert(!blip.announce && blip.pending, 'a power blip keeps the charger confirmation pending')
+let back = battery.stepChargerAnnounce(blip, false, true, minMs + 400)
+assert(back.announce, 'reconnecting inside the window still announces the charger')
+let stayed = battery.stepChargerAnnounce(blip, true, true, minMs + 200 + minMs)
+assert(!stayed.pending && !stayed.announce, 'staying on battery through the window drops the confirmation')
+let flap = battery.stepChargerAnnounce({ onBattery: false, sinceMs: -1, pending: false }, true, true, 0)
+flap = battery.stepChargerAnnounce(flap, false, true, minMs - 1)
+assert(!flap.announce, 'a flap that never qualified does not announce a charger')
 JS

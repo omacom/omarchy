@@ -45,6 +45,48 @@ function shouldRearmChargeLimit(topUpOnce, device, onBattery, wasOnBattery, full
   return device.state === fullyChargedState || batteryPercentage(device) >= 100
 }
 
+// Line power just arrived. Ignore a flap shorter than this: USB-C PD
+// renegotiation and the first UPower reading at startup both look like a
+// plug-in if the machine was only "on battery" for a moment.
+var chargerAnnounceMinMs = 2000
+
+function shouldAnnounceChargerConnected(wasOnBattery, onBattery, batteryPresent, onBatteryForMs) {
+  if (!batteryPresent) return false
+  if (wasOnBattery !== true || onBattery !== false) return false
+  return onBatteryForMs >= chargerAnnounceMinMs
+}
+
+// A qualified plug stays pending across a power blip shorter than
+// chargerAnnounceMinMs. Returning to AC while it is still pending announces
+// again. Staying on battery through that window drops it: the charger is out.
+function stepChargerAnnounce(state, onBattery, batteryPresent, nowMs) {
+  var sinceMs = state && state.sinceMs != null ? state.sinceMs : -1
+  var pending = !!(state && state.pending)
+  var wasOnBattery = !!(state && state.onBattery)
+  var announce = false
+
+  if (!batteryPresent) {
+    return { onBattery: !!onBattery, sinceMs: -1, pending: false, announce: false }
+  }
+
+  if (wasOnBattery && !onBattery) {
+    var elapsed = sinceMs < 0 ? -1 : nowMs - sinceMs
+    if (pending || elapsed >= chargerAnnounceMinMs) {
+      pending = true
+      announce = true
+    }
+    sinceMs = -1
+  } else if (!wasOnBattery && onBattery) {
+    if (sinceMs < 0) sinceMs = nowMs
+  } else if (onBattery && pending && sinceMs >= 0 && nowMs - sinceMs >= chargerAnnounceMinMs) {
+    pending = false
+  } else if (onBattery && sinceMs < 0) {
+    sinceMs = nowMs
+  }
+
+  return { onBattery: !!onBattery, sinceMs: sinceMs, pending: pending, announce: announce }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     batteryPercentage: batteryPercentage,
@@ -52,6 +94,9 @@ if (typeof module !== "undefined") {
     shouldWarnLowBattery: shouldWarnLowBattery,
     parseActiveProfile: parseActiveProfile,
     profileAfterRead: profileAfterRead,
-    shouldRearmChargeLimit: shouldRearmChargeLimit
+    shouldRearmChargeLimit: shouldRearmChargeLimit,
+    chargerAnnounceMinMs: chargerAnnounceMinMs,
+    shouldAnnounceChargerConnected: shouldAnnounceChargerConnected,
+    stepChargerAnnounce: stepChargerAnnounce
   }
 }
