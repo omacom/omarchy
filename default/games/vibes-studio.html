@@ -1111,9 +1111,9 @@
   async function dispatchPrompt(targetGame, { text, agent, model }) {
     const chat = chatOf(targetGame);
     const isNew = targetGame === '__new__';
+    if (isNew) chipMusic.unlock();
     chat.running = true;
     if (targetGame === activeGame) updateStudioChrome();
-    if (isNew) chipMusic.unlock();
     try {
       await api('POST', '/api/vibe', { game: targetGame, prompt: text, newGame: isNew, agent, model });
     } catch (err) {
@@ -1935,6 +1935,7 @@
 
     function pump() {
       if (!playing || !ctx || ctx.state !== 'running') return;
+      if (nextTime < ctx.currentTime) nextTime = ctx.currentTime + 0.02;
       while (nextTime < ctx.currentTime + 0.14) {
         scheduleStep(step, nextTime);
         step = (step + 1) % 128;
@@ -1956,13 +1957,20 @@
         return;
       }
       if (!ensureAudio()) { playing = false; return; }
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const begin = () => {
+        if (!playing || !ctx) return;
+        nextTime = ctx.currentTime + 0.05;
+        const now = ctx.currentTime;
+        master.gain.cancelScheduledValues(now);
+        master.gain.setTargetAtTime(muted ? 0 : 0.18, now, 0.08);
+        pump();
+      };
       step = 0;
-      nextTime = ctx.currentTime + 0.05;
-      const now = ctx.currentTime;
-      master.gain.cancelScheduledValues(now);
-      master.gain.setTargetAtTime(muted ? 0 : 0.18, now, 0.08);
-      pump();
+      if (ctx.state === 'suspended') {
+        ctx.resume().then(begin).catch(() => {});
+      } else {
+        begin();
+      }
       timer = setInterval(pump, 40);
     }
 
