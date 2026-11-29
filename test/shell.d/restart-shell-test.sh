@@ -58,6 +58,11 @@ SH
 cat >"$restart_bin/quickshell" <<'SH'
 #!/bin/bash
 
+# The startup cover, which the launcher starts beside a session's first shell,
+# and the restart cover, which a restart holds over the desktop: this fake
+# ignores both.
+[[ $* == *"/startup-cover.qml" || $* == *"/restart-cover.qml"* ]] && exit 0
+
 printf '%s\n' "$*" >>"$OMARCHY_TEST_QS_LOG"
 
 # Other configs' instances, one "<config dir> <pid>" per line.
