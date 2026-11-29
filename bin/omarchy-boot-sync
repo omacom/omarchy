@@ -478,10 +478,12 @@ cmd_sync() {
 
   # Tiny Omarchy: the preferred kernel's live system as Tiny, for that boot
   # alone (omarchy-system-tiny reads omarchy.tiny), a way back in when the
-  # desktop won't start. After the kernels, before the snapshots.
+  # desktop won't start. Never resuming a hibernated desktop, as a snapshot
+  # doesn't. After the kernels, before the snapshots.
   image=$(current_image "$preferred")
   if [[ -n $image ]]; then
-    profiles[$image]+=$(printf 'omarchy-tiny\x1fTiny Omarchy\x1f\x1f500000\x1f%s' "$(image_get "$image" CMDLINE) omarchy.tiny")$'\n'
+    profiles[$image]+=$(printf 'omarchy-tiny\x1fTiny Omarchy\x1f\x1f500000\x1f%s' \
+      "$(cmdline_without "$(image_get "$image" CMDLINE)" resume) noresume omarchy.tiny")$'\n'
   fi
 
   # A pending restore adds the maintenance boot that swaps the roots and the

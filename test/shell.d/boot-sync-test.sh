@@ -85,14 +85,16 @@ sync_boot
 pass "a kernel that is no longer installed leaves the default and the store"
 
 # The live system comes with Tiny Omarchy: the same image and command line
-# with omarchy.tiny, after the system and before its snapshots.
+# with omarchy.tiny, never resuming a hibernated desktop, after the system and
+# before its snapshots.
 new_machine
+sed -i 's/^CMDLINE=.*/& resume=UUID=2 resume_offset=9/' "$test_tmp/store/images/live/manifest"
 add_snapshot "$test_tmp/top/@" 12 live
 sync_boot
 order=$(cut -f3 "$test_tmp/store/entries" | cut -c1-12 | tr '\n' '|')
 [[ $order == "Omarchy|Tiny Omarchy|Snapshot 12 |" ]] ||
   fail "Tiny Omarchy follows the live system and comes before its snapshots" "$(cat "$test_tmp/store/entries")"
-grep -qx "root=UUID=1 rootflags=subvol=@ rw omarchy.tiny" "$test_tmp/ukify.log.cmdlines" ||
+grep -qx "root=UUID=1 rootflags=subvol=@ rw resume_offset=9 noresume omarchy.tiny" "$test_tmp/ukify.log.cmdlines" ||
   fail "Tiny Omarchy boots the live command line with omarchy.tiny" "$(cat "$test_tmp/ukify.log.cmdlines")"
 pass "the live system comes with a Tiny Omarchy entry"
 

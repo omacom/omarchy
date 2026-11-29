@@ -24,7 +24,7 @@ On systemd-boot, every kernel build is a boot image.
 - **Profiles.** The live system and every snapshot pinned to that image are profiles inside it. systemd-boot lists each profile as its own entry. A snapshot profile's command line points `rootflags=subvol=` at `@/.snapshots/N/snapshot` and adds `noresume`.
 - **Entry IDs.** Profile 0 is named after the file. The others are `<file>@<profile ID>`.
 - **Titles and order.** Each profile's `.osrel` carries the menu title (`PRETTY_NAME="Snapshot 12"`, `TITLE=<description> · <date>`) and its order (`IMAGE_VERSION`: the live system on top, then snapshots newest first).
-- **Tiny Omarchy.** The preferred kernel's live image carries one more profile, "Tiny Omarchy": the same command line with `omarchy.tiny`, which makes that boot Tiny (`omarchy-system-tiny`), a way back in when the desktop won't start. It comes after the kernels and before the snapshots (`IMAGE_VERSION` 500000).
+- **Tiny Omarchy.** The preferred kernel's live image carries one more profile, "Tiny Omarchy": the same command line with `omarchy.tiny` and, as a snapshot's, `noresume`, which makes that boot Tiny (`omarchy-system-tiny`), a way back in when the desktop won't start. It comes after the kernels and before the snapshots (`IMAGE_VERSION` 500000).
 - **Published state.** `$STORE/entries` maps profile IDs to entry IDs. The sync sets `loader.conf`'s `default` to the preferred kernel's live entry (`omarchy-boot-sync prefer PKGBASE`, used by `omarchy-kernel set`).
 - **Writing and cleanup.** Images are written beside the old file and renamed over it, after checking ESP space. The sync deletes only its own namespace's files, and never the image a pending one-shot boot points at.
 
