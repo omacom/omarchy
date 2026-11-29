@@ -23,6 +23,7 @@ hide_panels() {
 
 restore_weather() {
   hide_panels
+  close_windows "omarchy-panel-outside-click-test"
 
   if ((weather_existed)); then
     mkdir -p "$(dirname "$WEATHER_FILE")"
@@ -32,6 +33,10 @@ restore_weather() {
   fi
 
   rm -f "$weather_backup"
+}
+
+active_window_is() {
+  hyprctl -j activewindow | jq -e --arg class "$1" '.class == $class' >/dev/null
 }
 
 trap restore_weather EXIT
@@ -85,6 +90,31 @@ if upower -e | grep '/battery_' >/dev/null; then
 else
   pass "power panel is hidden without battery hardware"
   screenshot "success-panel-power-unavailable"
+fi
+
+# Outside clicks on a panel should reach another application without closing
+# the panel. ydotool is optional in the acceptance image; when present, click
+# the center of a terminal window that was opened before the panel.
+if command -v ydotool >/dev/null 2>&1 && command -v foot >/dev/null 2>&1; then
+  launch_app 'foot --app-id omarchy-panel-outside-click-test'
+  wait_until "outside-click test terminal opens" 15 window_present "omarchy-panel-outside-click-test"
+  omarchy-shell shell summon omarchy.bluetooth >/dev/null
+  wait_until "Bluetooth panel opens for outside-click test" 15 layer_present "omarchy-keyboard-panel"
+
+  read -r click_x click_y < <(hyprctl -j clients | jq -r '
+    [.[] | select(.class == "omarchy-panel-outside-click-test")][0]
+    | [(.at[0] + (.size[0] / 2) | floor), (.at[1] + (.size[1] / 2) | floor)]
+    | @tsv')
+  ydotool mousemove --absolute -x "$click_x" -y "$click_y"
+  ydotool click 0xC0
+  wait_until "outside click reaches the terminal" 10 active_window_is "omarchy-panel-outside-click-test"
+  wait_until "Bluetooth panel stays open after outside click" 10 layer_present "omarchy-keyboard-panel"
+  screenshot "success-panel-stays-open-outside-click"
+  omarchy-shell shell hide omarchy.bluetooth >/dev/null
+  wait_until "Bluetooth panel closes after outside-click test" 10 layer_absent "omarchy-keyboard-panel"
+  close_windows "omarchy-panel-outside-click-test"
+else
+  pass "outside-click panel behavior is not exercised (ydotool or foot unavailable)"
 fi
 
 # The common panel keyboard contract uses Tab to move to the next bar panel.
