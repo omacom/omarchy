@@ -15,6 +15,10 @@ WidgetButton {
   property bool debugOpticalBounds: Quickshell.env("OMARCHY_DEBUG_BAR_ICONS") === "1"
   // Whole pixels, so the slot's neighbours stay on the pixel grid.
   readonly property real labelExtent: label.visible ? Math.round(label.implicitWidth + Style.space(6)) : 0
+  // The empty canvas either side of a narrow icon (the battery).
+  readonly property real iconInset: (canvasSize - (glyph.visible ? glyph.paintedWidth : customIcon.paintedWidth)) / 2
+  // From the label's left edge to the icon's right, for marks that span both.
+  readonly property real paintedContentWidth: content.width - iconInset * 2
   // A label shifts the icon within the centered group.
   readonly property real opticalCenterErrorX:
     content.x + opticalCanvas.x + (glyph.visible ? glyph.paintedCenterX : customIcon.width / 2 + customIcon.centerErrorX) - root.width / 2
@@ -55,9 +59,9 @@ WidgetButton {
       font.family: root.fontFamily
       font.pixelSize: root.fontSize
       color: root.active && root.useActiveColor ? root.activeColor : root.foreground
-      // Up against the icon's ink rather than the canvas a narrow icon (the
-      // battery) only partly fills, which also leaves the pair centered.
-      x: (root.canvasSize - (glyph.visible ? glyph.paintedWidth : customIcon.paintedWidth)) / 2
+      // Up against the icon's ink rather than its canvas, which also leaves
+      // the pair centered.
+      x: root.iconInset
       // The figures center on the icon, measured as OpticalGlyph measures.
       y: parent.height / 2 - (baselineOffset + (figureMetrics.tightBoundingRect.y + figureMetrics.tightBoundingRect.height / 2) / 100)
       renderType: Text.NativeRendering
