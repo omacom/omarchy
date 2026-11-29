@@ -11,9 +11,9 @@ if [[ $offered != "$installed" ]] || ! pacman -Si openrazer-driver &>/dev/null; 
   exit 75
 fi
 
-# --ask 4 lets pacman replace a hand-installed openrazer-driver-dkms, which conflicts.
-sudo pacman -S --noconfirm --needed --ask 4 linux-omarchy-openrazer openrazer-driver
-sudo usermod -aG openrazer "$USER"
+sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" OMARCHY_INSTALL_USER="$USER" bash -euo pipefail -c '
+  source "$OMARCHY_PATH/install/hardware/razer.sh"
+'
 
 # Only lands now if this session already holds the group; otherwise at the first theme change after a reboot.
 omarchy-theme-set-keyboard-razer

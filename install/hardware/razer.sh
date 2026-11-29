@@ -1,7 +1,10 @@
 # Install OpenRazer on Razer laptops so the keyboard lighting follows the theme.
 
 if omarchy-hw-razer; then
-  omarchy-pkg-add linux-omarchy-openrazer openrazer-driver
+  # --ask 4 lets pacman replace a hand-installed openrazer-driver-dkms, which conflicts.
+  if omarchy-pkg-missing linux-omarchy-openrazer openrazer-driver; then
+    pacman -S --noconfirm --needed --ask 4 linux-omarchy-openrazer openrazer-driver
+  fi
 
   # Only the openrazer group may write the lighting controls.
   if [[ -n ${OMARCHY_INSTALL_USER:-} ]]; then
