@@ -42,18 +42,28 @@ Item {
   // killing the entire shell. Hidden panels stay mapped but park off-screen
   // without an exclusion zone; updated by the FileView watcher further down.
   property bool barHidden: false
+  readonly property bool sessionLocked: !!(root.shell && root.shell.sessionLocked)
   property string home: Quickshell.env("HOME")
   property string stateHome: home + "/.local/state"
   property string omarchyConfigDir: home + "/.config/omarchy"
   property var fallbackBarConfig: ({
     position: "top",
-    background: "opaque",
+    background: "none",
     layout: { left: [], centerBegin: [], center: [], centerEnd: [], right: [] }
   })
   property var layoutConfig: fallbackBarConfig.layout
   property bool requestedTransparent: false
   property bool useTransparentForeground: false
   property bool transparent: false
+  // A soft edge gradient behind a clear bar when the wallpaper strip cannot
+  // hold readable contrast on its own, matching the dock's mist.
+  property bool barMist: false
+  // The shell has just started. A bar going clear at runtime keeps its
+  // background until its text color is known, but at startup there is no bar
+  // on screen to keep: holding the background there shows a solid bar for the
+  // second the color takes, then drops it. So a starting bar goes clear at
+  // once, in the theme's text color until its own arrives.
+  property bool starting: true
   // A see-through bar that Hyprland blurs behind (the bar-glassy toggle), so
   // its theme background stays faintly. A transparent bar wins over it.
   property bool glassy: false
@@ -226,6 +236,8 @@ Item {
     api.fontFamily = Qt.binding(function() { return root.fontFamily })
     api.position = Qt.binding(function() { return root.position })
     api.vertical = Qt.binding(function() { return root.vertical })
+    api.barHidden = Qt.binding(function() { return root.barHidden })
+    api.sessionLocked = Qt.binding(function() { return root.sessionLocked })
     api.barSize = Qt.binding(function() { return root.barSize })
     api.transparent = Qt.binding(function() { return root.transparent })
     api.foregroundAnimationEnabled = Qt.binding(function() { return root.foregroundAnimationEnabled })
@@ -780,7 +792,7 @@ Item {
     position = normalizePosition(config.position)
     // opaque, glassy or none; a config from before background says
     // transparent instead.
-    var look = config.background || (config.transparent === true ? "none" : "opaque")
+    var look = config.background || (config.transparent === false ? "opaque" : "none")
     setRequestedTransparency(look === "none")
     // A bar going clear waits for its text color before dropping its
     // background, so a glassy one stays glassy until then rather than
@@ -1440,11 +1452,13 @@ Item {
     if (!nextTransparent) {
       foregroundAnimationEnabled = false
       useTransparentForeground = false
+      barMist = false
       transparent = false
       transparentForeground = themeForeground
       restoreForegroundAnimation()
       return
     }
+    if (starting) transparent = true
     scheduleTransparentForegroundRefresh()
   }
 
@@ -1462,8 +1476,15 @@ Item {
     transparentForegroundTimer.restart()
   }
 
+  property bool transparentForegroundRefreshPending: false
+
   function refreshTransparentForeground() {
-    if (!requestedTransparent || transparentForegroundProc.running) return
+    if (!requestedTransparent) return
+    if (transparentForegroundProc.running) {
+      transparentForegroundRefreshPending = true
+      return
+    }
+    transparentForegroundRefreshPending = false
 
     transparentForegroundProc.command = [
       "omarchy-bar-text-color",
@@ -1480,9 +1501,17 @@ Item {
   onThemeForegroundChanged: scheduleTransparentForegroundRefresh()
   onThemeContrastForegroundChanged: scheduleTransparentForegroundRefresh()
 
+  // The saved config lands a moment after the built-in one, and the text
+  // color a second later; past that, the bar is one the user has seen.
+  Timer {
+    interval: 3000
+    running: true
+    onTriggered: root.starting = false
+  }
+
   Timer {
     id: transparentForegroundTimer
-    interval: 120
+    interval: 50
     repeat: false
     onTriggered: root.refreshTransparentForeground()
   }
@@ -1492,15 +1521,39 @@ Item {
     stdout: SplitParser {
       onRead: function(line) {
         var value = String(line || "").trim()
-        if (!/^#[0-9A-Fa-f]{6}$/.test(value)) return
+        var useMist = value === "mist"
+        if (!useMist && !/^#[0-9A-Fa-f]{6}$/.test(value)) return
 
-        root.foregroundAnimationEnabled = false
-        root.transparentForeground = value
-        if (root.requestedTransparent) {
-          root.useTransparentForeground = true
-          root.transparent = true
+        // Jump when entering clear mode from opaque/glassy or at startup, but
+        // cross-fade when switching wallpapers on an already-clear bar so the
+        // text color glides with the mist fade.
+        var animateForeground = root.transparent && !root.starting
+        root.starting = false
+        if (!animateForeground) root.foregroundAnimationEnabled = false
+        if (useMist) {
+          root.transparentForeground = root.themeForeground
+          if (root.requestedTransparent) {
+            root.glassy = false
+            root.barMist = true
+            root.useTransparentForeground = false
+            root.transparent = true
+          }
+        } else {
+          root.transparentForeground = value
+          if (root.requestedTransparent) {
+            root.glassy = false
+            root.barMist = false
+            root.useTransparentForeground = true
+            root.transparent = true
+          }
         }
-        root.restoreForegroundAnimation()
+        if (!animateForeground) root.restoreForegroundAnimation()
+      }
+    }
+    onExited: {
+      if (root.transparentForegroundRefreshPending) {
+        root.transparentForegroundRefreshPending = false
+        root.scheduleTransparentForegroundRefresh()
       }
     }
   }
@@ -1632,6 +1685,18 @@ Item {
     model: Quickshell.screens
 
     delegate: Component {
+      BarMistPanel {
+        required property var modelData
+
+        screen: modelData
+      }
+    }
+  }
+
+  Variants {
+    model: Quickshell.screens
+
+    delegate: Component {
       BarPanel {
         required property var modelData
 
@@ -1666,6 +1731,63 @@ Item {
     }
   }
 
+  // Soft background-tinted mist behind a clear bar when the wallpaper strip
+  // cannot hold readable contrast on its own. Lives on the bottom layer so it
+  // softens only the wallpaper and never clouds tiled or floating windows.
+  // Stays mapped (empty) while in clear mode so fading in never loses its
+  // opening frames to a ~150ms Wayland layer-surface remap.
+  component BarMistPanel: PanelWindow {
+    id: mistWindow
+
+    readonly property int depth: Math.round(root.thicknessFor(screen) * 1.5)
+    readonly property bool shown: root.barMist && !root.barHidden
+    property real mistOpacity: shown ? 1 : 0
+    Behavior on mistOpacity {
+      NumberAnimation {
+        duration: Style.duration(mistWindow.shown ? 180 : 156)
+        easing.type: Easing.OutCubic
+      }
+    }
+
+    visible: root.requestedTransparent && !root.barHidden
+    color: "transparent"
+    surfaceFormat.opaque: false
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.namespace: "omarchy-bar-mist"
+    WlrLayershell.layer: WlrLayer.Bottom
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    mask: Region {}
+
+    anchors {
+      top: root.position === "top" || root.vertical
+      bottom: root.position === "bottom" || root.vertical
+      left: root.position === "left" || !root.vertical
+      right: root.position === "right" || !root.vertical
+    }
+
+    implicitWidth: root.vertical ? depth : 0
+    implicitHeight: root.vertical ? 0 : depth
+
+    Rectangle {
+      id: mistFill
+      visible: mistWindow.mistOpacity > 0
+      anchors.fill: parent
+      opacity: mistWindow.mistOpacity
+      readonly property bool near: root.position === "top" || root.position === "left"
+      gradient: Gradient {
+        orientation: root.vertical ? Gradient.Horizontal : Gradient.Vertical
+        GradientStop { position: 0.00; color: Util.alpha(root.background, mistFill.near ? 0.62 : 0.00) }
+        GradientStop { position: 0.14; color: Util.alpha(root.background, mistFill.near ? 0.61 : 0.02) }
+        GradientStop { position: 0.28; color: Util.alpha(root.background, mistFill.near ? 0.54 : 0.10) }
+        GradientStop { position: 0.42; color: Util.alpha(root.background, mistFill.near ? 0.40 : 0.24) }
+        GradientStop { position: 0.58; color: Util.alpha(root.background, mistFill.near ? 0.24 : 0.40) }
+        GradientStop { position: 0.72; color: Util.alpha(root.background, mistFill.near ? 0.10 : 0.54) }
+        GradientStop { position: 0.86; color: Util.alpha(root.background, mistFill.near ? 0.02 : 0.61) }
+        GradientStop { position: 1.00; color: Util.alpha(root.background, mistFill.near ? 0.00 : 0.62) }
+      }
+    }
+  }
+
   component BarPanel: PanelWindow {
     id: barWindow
 
@@ -1692,12 +1814,14 @@ Item {
 
     // Parked by its whole thickness, so none of it stays on screen however
     // thick a notch floor makes it.
+    // qmllint disable unresolved-type
     margins {
       top: root.barHidden && barWindow.surfaceEdge === "top" ? -barWindow.surfaceThickness : 0
       bottom: root.barHidden && barWindow.surfaceEdge === "bottom" ? -barWindow.surfaceThickness : 0
       left: root.barHidden && barWindow.surfaceEdge === "left" ? -barWindow.surfaceThickness : 0
       right: root.barHidden && barWindow.surfaceEdge === "right" ? -barWindow.surfaceThickness : 0
     }
+    // qmllint enable unresolved-type
 
     anchors {
       top: barWindow.surfaceEdge === "top" || barWindow.surfaceVertical
@@ -1920,7 +2044,6 @@ Item {
       })
 
       anchor {
-        id: tooltipAnchor
         window: barWindow
         adjustment: PopupAdjustment.Slide
         edges: Edges.Top | Edges.Left
@@ -1948,8 +2071,10 @@ Item {
           }
 
           var point = barWindow.contentItem.mapFromItem(target, localX, localY)
-          tooltipAnchor.rect.x = Math.round(point.x)
-          tooltipAnchor.rect.y = Math.round(point.y)
+          // qmllint disable unresolved-type
+          tooltipWindow.anchor.rect.x = Math.round(point.x)
+          tooltipWindow.anchor.rect.y = Math.round(point.y)
+          // qmllint enable unresolved-type
         }
       }
 
@@ -2751,6 +2876,8 @@ Item {
     property string fixedEdge: "center"
     // Whether that slot is in the tray's drawer.
     property bool inTraySection: false
+    // Whether a fullscreen window covers this widget's bar surface.
+    readonly property bool underFullscreen: !!owner && !!owner.window && !!owner.window.underFullscreen
     readonly property string moduleName: root.entryId(entry)
     readonly property var moduleSettings: root.entrySettings(entry)
     readonly property string customType: root.customModuleType(entry)
@@ -2858,6 +2985,7 @@ Item {
     onModuleSettingsChanged: injectProps()
     onFixedEdgeChanged: injectProps()
     onInTraySectionChanged: injectProps()
+    onUnderFullscreenChanged: injectProps()
 
     function injectProps() {
       var target = activeItem
@@ -2870,6 +2998,8 @@ Item {
         ? root : root.pluginBarApiFor(pluginApiId, moduleName, registered)
       if ("moduleName" in target) target.moduleName = moduleName
       if ("settings" in target) target.settings = moduleSettings
+      if ("underFullscreen" in target && ((registered && firstParty) || target.acceptsUnderFullscreen === true))
+        target.underFullscreen = underFullscreen
     }
 
     Component {
@@ -3112,7 +3242,7 @@ Item {
       propagateComposedEvents: true
       // Only the hovered slot needs the hit test; without the guard every
       // slot on every monitor re-ran it on each click target change.
-      cursorShape: moduleHover.hovered && root.moduleClickTargetAt(slot, mouseX, mouseY) ? Qt.PointingHandCursor : Qt.ArrowCursor
+      cursorShape: moduleHover.hovered && root.moduleClickTargetAt(slot, moduleHover.point.position.x, moduleHover.point.position.y) ? Qt.PointingHandCursor : Qt.ArrowCursor
       // Do not assign drag.target here: the section's layout places
       // ModuleSlot, and moving slot.x/slot.y by hand fights it. The ghost
       // follows the pointer instead.
