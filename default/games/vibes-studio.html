@@ -355,6 +355,7 @@
   .side-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin-left: auto; }
   .chip-btn { padding: 3px 9px; font-size: 11px; white-space: nowrap; }
   .chip-btn.undo:not(:disabled) { color: var(--warn); }
+  .chip-btn.stop { --k: var(--red); color: var(--bad); }
 
   #chat-log {
     flex: 1; min-height: 0; overflow-y: auto; padding: 14px;
@@ -441,7 +442,23 @@
     padding: 5px 14px; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase;
     flex-shrink: 0; white-space: nowrap;
   }
-  #send-btn.stop { --k: var(--red); }
+  #queue-list { display: flex; flex-direction: column; gap: 6px; }
+  .queue-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 5px 8px; background: var(--surface-hi);
+    border-left: 3px solid var(--yellow); box-shadow: 2px 2px 0 var(--shadow);
+    font-size: 11.5px; color: var(--foreground);
+  }
+  .queue-item .tag {
+    color: var(--yellow); font-weight: 800; font-size: 10px;
+    letter-spacing: 0.12em; text-transform: uppercase; flex-shrink: 0;
+  }
+  .queue-item .text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .queue-item .rm {
+    background: transparent; border: 0; color: var(--dim); cursor: pointer;
+    padding: 0 3px; font-size: 13px; line-height: 1; flex-shrink: 0;
+  }
+  .queue-item .rm:hover { color: var(--bad); }
   .composer-foot {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     font-size: 11px; color: var(--dim);
@@ -572,12 +589,14 @@
           <span id="no-agent-badge" class="no-agent-badge hidden">No agent set up</span>
         </div>
         <div class="side-actions">
+          <button class="chip-btn key stop hidden" id="btn-stop" title="Stop current agent turn">■ Stop</button>
           <button class="chip-btn key undo" id="btn-undo" disabled title="Restore game before last vibe">↶ Undo</button>
           <button class="chip-btn key" id="btn-reset-chat" title="Start a fresh agent conversation">New chat</button>
         </div>
       </div>
       <div id="chat-log"></div>
       <div id="composer">
+        <div id="queue-list" class="hidden"></div>
         <div class="composer-box">
           <textarea id="prompt-input" rows="1" placeholder="Change rules, speed, visuals, sound…"></textarea>
           <button id="send-btn" class="key candy">Vibe ↵</button>
@@ -739,10 +758,10 @@
   let lastError = null;
   let toastTimer = null;
 
-  // Per-game chat state: key -> { messages: [], running: false, currentTurn: null }
+  // Per-game chat state: key -> { messages: [], queue: [], running: false, currentTurn: null }
   const chats = new Map();
   const chatOf = key => {
-    if (!chats.has(key)) chats.set(key, { messages: [], running: false, currentTurn: null });
+    if (!chats.has(key)) chats.set(key, { messages: [], queue: [], running: false, currentTurn: null });
     return chats.get(key);
   };
 
@@ -916,6 +935,7 @@
     if (hasAgent) $('agent-select').value = selectedAgent;
     const cachedEntry = modelsByAgent.get(selectedAgent);
     $('model-select').disabled = !hasAgent || !(cachedEntry?.models?.length) || Boolean(chat?.running);
+    $('btn-stop').classList.toggle('hidden', !chat?.running);
     $('btn-undo').disabled = !hasAgent || isNew || !game?.canUndo || Boolean(chat?.running);
     $('btn-reset-chat').disabled = !hasAgent || Boolean(chat?.running);
     $('composer-path').textContent = isNew
@@ -924,19 +944,15 @@
     $('prompt-input').disabled = !hasAgent;
     $('prompt-input').placeholder = !hasAgent
       ? 'Set up a coding agent to start vibing…'
-      : (isNew ? 'Describe the game you want to build…' : 'Change rules, speed, visuals, sound…');
+      : (chat?.running
+        ? 'Queue another prompt while the agent works…'
+        : (isNew ? 'Describe the game you want to build…' : 'Change rules, speed, visuals, sound…'));
     for (const chip of document.querySelectorAll('.idea-chip')) chip.disabled = !hasAgent;
 
     const sendBtn = $('send-btn');
-    if (chat?.running) {
-      sendBtn.disabled = false;
-      sendBtn.textContent = '■ Stop';
-      sendBtn.classList.add('stop');
-    } else {
-      sendBtn.disabled = !hasAgent;
-      sendBtn.textContent = isNew ? 'Create ↵' : 'Vibe ↵';
-      sendBtn.classList.remove('stop');
-    }
+    sendBtn.disabled = !hasAgent;
+    sendBtn.textContent = chat?.running ? 'Queue ↵' : (isNew ? 'Create ↵' : 'Vibe ↵');
+    renderQueue();
   }
 
   function openGame(slug, { openVibe = false } = {}) {
@@ -1070,13 +1086,50 @@
     log.scrollTop = log.scrollHeight;
   }
 
+  function renderQueue() {
+    const el = $('queue-list');
+    if (!el) return;
+    const queue = activeGame ? chatOf(activeGame).queue : [];
+    el.classList.toggle('hidden', !queue.length);
+    el.innerHTML = queue.map((item, i) =>
+      `<div class="queue-item"><span class="tag">Queued</span><span class="text">${esc(item.text)}</span><button class="rm" data-unqueue="${i}" title="Remove queued prompt">×</button></div>`
+    ).join('');
+  }
+
+  function restoreQueueToInput(chat) {
+    if (!chat?.queue?.length) return;
+    const input = $('prompt-input');
+    if (input && !input.value.trim()) {
+      input.value = chat.queue.map(q => q.text).join('\n');
+      input.style.height = 'auto';
+      input.style.height = Math.min(140, input.scrollHeight) + 'px';
+    }
+    chat.queue = [];
+    renderQueue();
+  }
+
+  async function dispatchPrompt(targetGame, { text, agent, model }) {
+    const chat = chatOf(targetGame);
+    const isNew = targetGame === '__new__';
+    chat.running = true;
+    if (targetGame === activeGame) updateStudioChrome();
+    if (isNew) chipMusic.unlock();
+    try {
+      await api('POST', '/api/vibe', { game: targetGame, prompt: text, newGame: isNew, agent, model });
+    } catch (err) {
+      chat.running = false;
+      chat.messages.push({ role: 'user', text });
+      chat.messages.push({ role: 'assistant', error: err.message });
+      if (targetGame === activeGame) {
+        restoreQueueToInput(chat);
+        updateStudioChrome();
+        renderChat();
+      }
+    }
+  }
+
   async function sendPrompt(explicitText) {
     if (!activeGame || !AGENTS.length) return;
-    const chat = chatOf(activeGame);
-    if (chat.running && !explicitText) {
-      await api('POST', '/api/vibe/stop', { game: activeGame, newGame: activeGame === '__new__' }).catch(() => {});
-      return;
-    }
     const input = $('prompt-input');
     const text = (explicitText ?? input.value).trim();
     if (!text) return;
@@ -1084,15 +1137,19 @@
       input.value = '';
       input.style.height = 'auto';
     }
-    const isNew = activeGame === '__new__';
-    if (isNew) chipMusic.unlock();
-    try {
-      await api('POST', '/api/vibe', { game: activeGame, prompt: text, newGame: isNew, agent: selectedAgent, model: selectedModel });
-    } catch (err) {
-      chat.messages.push({ role: 'user', text });
-      chat.messages.push({ role: 'assistant', error: err.message });
-      renderChat();
+    const chat = chatOf(activeGame);
+    const entry = { text, agent: selectedAgent, model: selectedModel };
+    if (chat.running) {
+      chat.queue.push(entry);
+      renderQueue();
+      return;
     }
+    await dispatchPrompt(activeGame, entry);
+  }
+
+  async function stopAgent() {
+    if (!activeGame) return;
+    await api('POST', '/api/vibe/stop', { game: activeGame, newGame: activeGame === '__new__' }).catch(() => {});
   }
 
   // ---- SSE Event Handling -------------------------------------------------
@@ -1176,6 +1233,8 @@
         chat.messages.push({ role: 'assistant', error: ev.message });
       }
       chat.currentTurn = null;
+      if (ev.game === activeGame) restoreQueueToInput(chat);
+      else chat.queue = [];
       if (ev.game === activeGame) { updateStudioChrome(); renderChat(); }
       return;
     }
@@ -1189,6 +1248,15 @@
       chat.currentTurn = null;
       const g = findGame(ev.game);
       if (g) g.canUndo = Boolean(ev.canUndo);
+      if (ev.stopped) {
+        if (ev.game === activeGame) restoreQueueToInput(chat);
+        else chat.queue = [];
+      } else if (chat.queue.length) {
+        const next = chat.queue.shift();
+        if (ev.game === activeGame) { updateStudioChrome(); renderChat(); }
+        dispatchPrompt(ev.game, next);
+        return;
+      }
       if (ev.game === activeGame) { updateStudioChrome(); renderChat(); }
     }
   }
@@ -1245,11 +1313,19 @@
       showToast(err.message);
     }
   });
+  $('btn-stop').addEventListener('click', stopAgent);
   $('btn-reset-chat').addEventListener('click', async () => {
     if (!activeGame) return;
     await api('POST', '/api/vibe/reset', { game: activeGame, newGame: activeGame === '__new__' }).catch(() => {});
-    chats.set(activeGame, { messages: [], running: false, currentTurn: null });
+    chats.set(activeGame, { messages: [], queue: [], running: false, currentTurn: null });
     renderChat();
+    renderQueue();
+  });
+  $('queue-list').addEventListener('click', e => {
+    const rm = e.target.closest('[data-unqueue]');
+    if (!rm || !activeGame) return;
+    chatOf(activeGame).queue.splice(Number(rm.dataset.unqueue), 1);
+    renderQueue();
   });
 
   $('chat-log').addEventListener('click', e => {
@@ -1992,16 +2068,12 @@
         const cam = t * 0.6, first = Math.floor(cam - cx / tile) - 1;
         for (let i = first, x; (x = cx + (i - cam) * tile) < MW; i++) { m.fillStyle = (i + row) & 1 ? a : b; m.fillRect(Math.round(x), y, Math.ceil(tile) + 1, 1); }
       }
-      m.fillStyle = wheel(t * 26); m.fillRect(0, horizon - 1, cv.width, 1);
 
-      // Elapsed timer badge, centred vertically in the stage
-      const badge = `TIME ${clock} · MAKING`, timeSize = Math.max(9, Math.min(18, Math.round(MW / 19)));
-      const bw = badge.length * pitch(timeSize) + 12, bh = Math.round(timeSize * 1.35) + 4;
-      const logoEnd = 8 + amp * 2 + logoH, bx = Math.round(cx - bw / 2), by = Math.round(Math.max(logoEnd + 4, (MH - bh) * 0.46));
-      m.fillStyle = DARK; m.fillRect(bx + 1, by + 1, bw + 2, bh + 2);
-      m.fillStyle = wheel(t * 26); m.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
-      m.fillStyle = PLATE; m.fillRect(bx, by, bw, bh);
-      mono(badge, timeSize, INK, cx, by + 2);
+      // Elapsed timer, centred cleanly in the starfield
+      const timeSize = Math.max(18, Math.min(44, Math.round(MW / 7.5), Math.round(MH / 5.5)));
+      const timeH = Math.round(timeSize * 1.35), logoEnd = 8 + amp * 2 + logoH;
+      const ty = Math.round(Math.max(logoEnd + 4, (MH - timeH) * 0.45));
+      mono(clock, timeSize, INK, cx, ty, LIGHT ? null : DARK);
 
       const fat = MH < 200 ? 14 : 20;
       if (REDUCED) {
