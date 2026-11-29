@@ -2,63 +2,38 @@
 
 ## محررات بديلة
 
-يأتي Omarchy مع [Neovim](https://neovim.io/) افتراضيًا، لكن إذا أردت شيئًا أكثر انتشارًا وألفة، يمكنك تشغيل قائمة Omarchy (`Super + Space`) ورؤية الخيارات ضمن _Install > Editor_. ستجد هناك VSCode وCursor وZed وSublime Text وHelix وVim وEmacs مدرجة. وإذا لم تجد ما تبحث عنه، فاطّلع على _Install > Package_ لترى إن كان موجودًا في إحدى حزم Arch (وإن لم يكن، فجرّب _Install > AUR_ للتحقق من AUR).
+تأتي Omarchy مع Plain كمحرر افتراضي في عمليات التثبيت الجديدة و[Neovim](https://neovim.io/) مثبتًا مسبقًا، ولكن إذا كنت تريد شيئًا أكثر انتشارًا وألفة، فيمكنك تشغيل قائمة Omarchy (`Super + Space`) والاطلاع على الخيارات ضمن _Install > Editor_. ستجد هناك VSCode وCursor وZed وSublime Text وHelix وVim وEmacs مدرجة. إذا لم تجد ما تبحث عنه، فتحقق من _Install > Package_، وانظر ما إذا كان موجودًا في إحدى حزم Arch (وإذا لم يكن كذلك، فجرّب _Install > AUR_ للتحقق من AUR).
 
-المحرر الأصلي `vi` متاح أيضًا من الأساس. شغّل `vi filename` لتحرير ملف في الطرفية.
+المحرر الأصلي `vi` متاح أيضًا مباشرة. شغّل `vi filename` لتحرير ملف في الطرفية.
 
-تُتاح مطابقة السمات لـ `VSCode` و`Cursor` و`VSCodium` و`Helix`.
+تُتاح مطابقة السمة لـ `VSCode` و`Cursor` و`VSCodium` و`Helix`.
 
 يمكنك تعيين المحرر الافتراضي على مستوى النظام ضمن `Setup > Defaults > Editor`.
 
 ## البيئة
 
-يدعم Omarchy إعداد مجموعة كبيرة كاملة من بيئات التطوير من خلال قسم _Install > Development_ في قائمة Omarchy (`Super + Space`). ستجد بالطبع _Ruby on Rails_، وأيضًا بيئات التشغيل الرئيسية الثلاث كلها لـ JavaScript ‏(Node.js وBun وDeno)، بالإضافة إلى أطر PHP الشائعة مثل Laravel وSymfony. آه، وهناك أيضًا Go وRust وPython وJava وElixir (مع Phoenix) و.NET وOCaml وZig وClojure وScala. إنها مجموعة واسعة جدًا!
+تدعم Omarchy إعداد مجموعة كبيرة كاملة من بيئات التطوير من خلال قسم _Install > Development_ في قائمة Omarchy (`Super + Space`). ستجد بالطبع _Ruby on Rails_، ولكن أيضًا بيئات التشغيل الرئيسية الثلاث كلها لـ JavaScript (Node.js وBun وDeno)، بالإضافة إلى أطر عمل PHP الشهيرة مثل Laravel وSymfony. أوه، وهناك أيضًا Go وRust وPython وJava وElixir (مع Phoenix) و.NET وOCaml وZig وClojure وScala. إنه اختيار واسع جدًا!
 
-تُدار غالبية هذه البيئات بواسطة [Mise](https://mise.jdx.dev/). إنها أداة تتيح لك تثبيت إصدارات متعددة من لغة برمجة وتشغيلها على الجهاز نفسه. إنها مثل rbenv أو rvm لـ Ruby أو virtualenv لـ Python، لكنها تعمل مع مجموعة كبيرة من البيئات المختلفة.
+تُدار غالبية هذه البيئات بواسطة [Mise](https://mise.jdx.dev/). إنها أداة تتيح لك تثبيت وتشغيل إصدارات متعددة من لغة برمجة على الجهاز نفسه. إنها مثل rbenv أو rvm لـ Ruby أو virtualenv لـ Python، ولكنها تعمل مع مجموعة من البيئات المختلفة.
 
-لتثبيت Ruby مثلًا، شغّل `mise use -g ruby`، وسيؤدي ذلك إلى تثبيت Ruby وتعيينه كالافتراضي العام في الوقت نفسه. أو، إذا كان مشروعك يحتوي على ملف .ruby-version، فيمكنك ببساطة تشغيل `mise i` في جذر ذلك المشروع.
+لتثبيت Ruby، على سبيل المثال، عليك تشغيل `mise use -g ruby`، وهو ما سيثبّت Ruby ويعيّنه كافتراضي عام في الوقت نفسه. أو، إذا كان مشروعك يحتوي على ملف .ruby-version، فيمكنك ببساطة تشغيل `mise i` في جذر ذلك المشروع.
 
-## أدوات سطر الأوامر المثبتة مسبقًا
+## أدوات CLI المثبتة مسبقًا
 
-يتيح Omarchy أدوات مثل `gh` و`uv` ومعظم [وكلاء البرمجة](17-ai.md) من خلال [التثبيت الكسول في mise](https://mise.jdx.dev/dev-tools/shims.html#lazy-tools). في أول مرة تشغّل فيها إحداها، يثبّتها mise. وتعيد عمليات التشغيل اللاحقة استخدام الإصدار المثبت؛ فهي لا تتحقق من وجود تحديث في كل تشغيل.
+تأتي `uv` وNode.js و`playwright-cli` (ليقود الوكلاء متصفحًا، باستخدام Chrome المثبت) مثبتة كحزم، ويبقيها `omarchy update` محدثة مع بقية النظام. و[Hunk](https://github.com/modem-dev/hunk) وأدوات CLI الخاصة بـ GitHub وBasecamp وCloudflare وHEY على بعد اختيار واحد ضمن _Install > CLI_، و[وكلاء البرمجة](17-ai.md) ضمن _Install > AI > CLI_.
 
-يمكنك أيضًا فحص الإعدادات الافتراضية أو تثبيتها مسبقًا:
-
-```bash
-mise ls --current              # List the tools configured for this directory
-mise install gh               # Install one tool now
-mise install --include-lazy    # Install all configured tools, including lazy tools
-```
-
-شغّل `omarchy update` لتحديث الأدوات المثبتة مع بقية Omarchy. ويحدّث الاسم المستعار `mup` الأدوات التي يديرها mise فقط. لإضافة أداة أخرى إلى إعداداتك الخاصة، استخدم `mise use -g <tool>`.
-
-يُثبّت إعداد Python أيضًا `uv` من خلال mise. وتترك إزالة بيئة تطوير Python أداة `uv` متاحة كأداة مستقلة.
-
-### استخدام التثبيت الخاص بك
-
-تأتي أوامر mise قبل `~/.local/bin` في `PATH`، لذا فإن الأداة التي ثبّتها بنفسك، على سبيل المثال باستخدام مثبّت Claude Code أو Cursor الخاص، ستظل تشغّل نسخة mise. كما تجد التطبيقات التي تُشغَّل من سطح المكتب أوامر mise قبل حزم النظام، لذا فإن التطبيق الذي يشغّل `gh` يحصل على نسخة mise حتى لو ثبّت `github-cli` باستخدام pacman، ويثبّت mise تلك النسخة في أول مرة. لاستخدام نسختك بدلًا من ذلك، عطّل نسخة mise في `~/.config/mise/config.toml`. على سبيل المثال، إذا ثبّت Cursor CLI بنفسك:
-
-```toml
-[settings]
-disable_tools = ["cursor-agent"]
-```
-
-إذا كان لديك جدول `[settings]` بالفعل، فأضف الإدخال هناك؛ ووسّع قائمة `disable_tools` موجودة بدلًا من استبدالها. تأكد من أن التثبيت الخاص بك موجود في `PATH`. استخدم اسم أداة mise، الذي قد يختلف عن أمرها: فأداة `oh-my-pi` توفّر `omp`، على سبيل المثال. كما يفضّل مشغّل الوكيل الافتراضي أيضًا Cursor أو Muse المثبّت من قبل المستخدم في `~/.local/bin`.
-
-### إزالة الإعدادات الافتراضية واستعادتها
-
-يجعل خيار _Remove Preinstalls_ أداة mise تتخطى إعلانات أدوات Omarchy الخاصة بمستخدمك، وذلك بإضافتها إلى `ignored_config_paths` في `~/.config/mise/miserc.toml`. ويزيل خيار _Restore Preinstalls_ ذلك السطر مرة أخرى. وتظل الأدوات التي تعلنها بنفسك، في إعداداتك الخاصة أو في ملف `mise.toml` الخاص بمشروع، تعمل في كلتا الحالتين. وإذا اخترت وكيلًا افتراضيًا أو أعددت Python بعد إزالة التثبيتات المسبقة، فستُضاف تلك الأداة إلى إعداداتك الخاصة. وينطبق كلا الخيارين على مستخدمك فقط؛ ويحتفظ المستخدمون الآخرون على الجهاز بخيارهم الخاص.
+يدير mise فقط بيئات التشغيل التي تعدّها من _Install > Development_؛ ولا تثبّت Omarchy أي شيء من خلاله من تلقاء نفسها. شغّل `omarchy update` لتحديثها مع بقية Omarchy؛ ويحدّث الاسم المستعار `mup` الأدوات التي يديرها mise فقط. لإضافة أداة أخرى إلى إعداداتك الخاصة، استخدم `mise use -g <tool>`.
 
 ## Docker
 
-يكاد [Docker](https://www.docker.com/) لا يحتاج إلى أي تعريف. فهو يتيح لك تشغيل حاويات معزولة، ويثبّت Omarchy كل ما يلزم لتشغيله بشكل جيد، بما في ذلك Docker نفسه و[Docker Compose](https://docs.docker.com/compose/).
+يكاد [Docker](https://www.docker.com/) لا يحتاج إلى أي تعريف. فهو يتيح لك تشغيل حاويات معزولة، وتثبّت Omarchy كل ما يلزم لتشغيله بشكل جيد، بما في ذلك Docker نفسه و[Docker Compose](https://docs.docker.com/compose/).
 
-افتراضيًا، مستخدمك *ليس* في مجموعة `docker`. فتلك المجموعة تعادل فعليًا صلاحيات root من دون كلمة مرور — يمكن لأي شيء فيها تشغيل `docker run -v /:/host` والسيطرة على الجهاز — لذا فإن نصًا برمجيًا مارقًا واحدًا أو تبعية واحدة تعمل باسمك ستكون بخلاف ذلك على بُعد أمر واحد من root. لذلك، في سطر الأوامر، تشغّل Docker باستخدام `sudo` ‏(`sudo docker ps` و`sudo docker compose up`)، وتطلب الأدوات الرسومية التي تتحدث إلى الخدمة — آلة Windows الافتراضية VM — الإذن عندما تحتاج إليه. وإذا أردت استعادة راحة الإعداد من دون مجموعة وفهمت المقايضة، ففعّلها من **Setup > Security > Sudoless Docker** (أو شغّل `omarchy-setup-security-sudoless-docker`)، وهو ما يضيفك إلى مجموعة `docker` بعد تحذير؛ وبعد ذلك يعمل `docker` العادي والاسم المستعار `d` من دون `sudo` مرة أخرى.
+افتراضيًا، *لا* ينتمي المستخدم الخاص بك إلى مجموعة `docker`. فتلك المجموعة هي فعليًا صلاحية root دون كلمة مرور — يمكن لأي شيء فيها تشغيل `docker run -v /:/host` والاستيلاء على الجهاز — لذا فإن أي سكربت أو تبعية مارقة تعمل باسمك ستكون بخلاف ذلك على بعد أمر واحد من root. لذلك على سطر الأوامر تشغّل Docker باستخدام `sudo` (`sudo docker ps`، `sudo docker compose up`)، وتطلب الأدوات الرسومية التي تتحدث إلى الخدمة الخلفية — جهاز Windows VM — التفويض عندما تحتاج إليه. إذا كنت تريد استعادة راحة إعداد بلا مجموعة وتفهم المقايضة، ففعّلها من **Setup > Security > Sudoless Docker** (أو شغّل `omarchy-setup-security-sudoless-docker`)، وهو ما يضيفك إلى مجموعة `docker` بعد تحذير؛ عندها ستعمل `docker` العادية والاسم المستعار `d` دون `sudo` مرة أخرى.
 
 يمكنك إعداد قواعد البيانات الشائعة للتطوير المحلي في Docker باستخدام _Install > Development > Docker DB_ في قائمة Omarchy.
 
 ## GitHub CLI
 
-[GitHub CLI](https://cli.github.com/) متاح باسم `gh` للعمل مع المستودعات والقضايا وطلبات السحب من الطرفية. شغّل `gh auth login` لتثبيته عند أول استخدام والمصادقة، ثم `gh repo clone org/repo` لاستنساخ مستودع. شغّل `gh --help` لاستكشاف أوامره.
+[GitHub CLI](https://cli.github.com/) هو `gh`، للعمل مع المستودعات والمشكلات وطلبات السحب من الطرفية. يثبّته _Setup > Git_ عندما تختار تسجيل الدخول إلى GitHub هناك: فهو يفتح صفحة الرمز المميز الجديدة في GitHub مع تعبئة اسم جهاز الكمبيوتر الخاص بك والنطاقات الصحيحة، لذا لن تحتاج إلا إلى إنشاء الرمز المميز ولصقه مرة أخرى. أو ثبّته منفردًا من _Install > CLI > GitHub_. بعد ذلك يستنسخ `gh repo clone org/repo` مستودعًا؛ شغّل `gh --help` لاستكشاف أوامره.
 
-للحصول على واجهة طرفية لطلبات السحب، شغّل `ghui`؛ ويثبّته mise أيضًا عند أول استخدام. و[Lazygit](https://github.com/jesseduffield/lazygit) مثبّت مسبقًا للعمل مع Git نفسه.
+[Lazygit](https://github.com/jesseduffield/lazygit) مثبت مسبقًا للعمل مع Git نفسه.
