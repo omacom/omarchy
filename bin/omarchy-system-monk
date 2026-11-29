@@ -43,26 +43,26 @@ render_image() {
     -gravity center -append -bordercolor "$background" -border 60 -depth 8 "PAM:$cache/background.pam"
 }
 
+# Makes the next login monk mode: for that boot, or with "stay" until off.
+# The image the background shows is drawn now, while the desktop's tools are
+# at hand (the program, omarchy-tiny-background, is a base package); without
+# it, monk mode still works, on a plain background.
+arm() {
+  render_image || echo "Couldn't draw the monk mode background image" >&2
+  mkdir -p "$state"
+  echo "$1" >"$armed"
+}
+
 case ${1:-} in
 "" | --stay)
   # Armed before anything closes, so a failure shows where it was asked
   # for; omarchy-system then reboots through its covered exit.
-  "$0" arm ${1:+"$1"} || exit 1
+  if [[ ${1:-} == "--stay" ]]; then
+    arm stay || exit 1
+  else
+    arm once || exit 1
+  fi
   exec omarchy-system monk
-  ;;
-arm)
-  stay=""
-  case ${2:-} in
-  --stay) stay=stay ;;
-  "") ;;
-  *) usage ;;
-  esac
-  # The image the background shows is drawn now, while the desktop's tools are
-  # at hand (the program itself, omarchy-tiny-background, is a base package).
-  # Without it, monk mode still works, on a plain background.
-  render_image || echo "Couldn't draw the monk mode background image" >&2
-  mkdir -p "$state"
-  echo "${stay:-once}" >"$armed"
   ;;
 off)
   rm -f "$armed"
