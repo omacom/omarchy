@@ -328,7 +328,7 @@ mkdir -p "$foreign_dispatchers" "$isolated_home/.codex"
 printf '#!/bin/bash\necho dispatcher-recursion\n' >"$foreign_dispatchers/codex"
 chmod +x "$foreign_dispatchers/codex"
 [[ $(HOME="$isolated_home" CODEX_HOME="$isolated_home/.codex" \
-  PATH="$foreign_dispatchers:$mock_bin:$ROOT/bin:/usr/bin" \
+  PATH="$foreign_dispatchers:$foreign_dispatchers/:$foreign_dispatchers//:$mock_bin:$ROOT/bin:/usr/bin" \
   omarchy-agent-account-exec codex --version) == "codex home=$isolated_home/.codex args=--version" ]] ||
   fail "isolated CODEX_HOME finds the packaged codex past foreign dispatchers"
 # A dispatcher exists only while its CLI is installed: no claude command before
