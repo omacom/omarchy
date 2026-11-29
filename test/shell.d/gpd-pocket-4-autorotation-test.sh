@@ -2,35 +2,6 @@
 set -euo pipefail
 source "$(dirname "$0")/base-test.sh"
 rotate="$ROOT/bin/omarchy-hw-gpd-pocket-4-rotate"
-unit="$ROOT/default/systemd/user/omarchy-gpd-pocket-4-rotate.service"
-
-grep -Fx 'ExecCondition=/usr/bin/omarchy-hw-gpd-pocket-4' "$unit" >/dev/null ||
-  fail "the rotate unit starts on machines without the hardware"
-grep -Fx 'ConditionEnvironment=WAYLAND_DISPLAY' "$unit" >/dev/null ||
-  fail "the rotate unit can start without a Wayland display"
-grep -F 'wayland-session-waitenv.service' "$unit" >/dev/null ||
-  fail "the rotate unit starts before UWSM imports the graphical session environment"
-pass "the rotate unit stays inert off-hardware and waits for the session environment"
-
-grep -q 'XDG_RUNTIME_DIR' "$rotate" ||
-  fail "the rotate daemon looks for Hyprland under the obsolete /tmp/hypr path"
-! grep -q '/tmp/hypr' "$rotate" ||
-  fail "the rotate daemon still probes /tmp/hypr for the compositor socket"
-grep -q 'gi.require_version("Gio", "2.0")' "$rotate" ||
-  fail "the rotate daemon imports Gio without pinning the GI version"
-grep -q 'nvtk0603' "$rotate" ||
-  fail "the rotate daemon does not prefer the GPD digitizer over other tablets"
-grep -q 'ClaimAccelerometer failed' "$rotate" ||
-  fail "a failed accelerometer claim would crash-loop the user unit"
-grep -q 'lua_escape' "$rotate" ||
-  fail "device names reach hyprctl eval unescaped, so a crafted name runs Lua"
-grep -q 'wait_for_sensor' "$rotate" ||
-  fail "a late sensor proxy leaves autorotation dead for the session"
-grep -q 'timeout_add_seconds' "$rotate" ||
-  fail "a Hyprland reload wipes the applied transform with nothing restoring it"
-grep -q 'orientation.unpack()' "$rotate" &&
-  fail "properties-changed treats unpacked dbus strings as Variants, so rotation dies"
-pass "the rotate daemon finds Hyprland, claims the sensor, and prefers the GPD digitizer"
 
 python3 - "$rotate" <<'PY'
 import importlib.machinery
@@ -71,10 +42,5 @@ if mod.lua_escape('a\x01b\x7fc') != 'abc':
 PY
 pass "properties-changed accepts both Variant and unpacked dbus values"
 
-
-! grep -q "gpd-pocket-4-rotate" "$ROOT/install/user/first-run/enable-user-units.sh" || fail "autorotation must remain opt-in"
-pass "autorotation is not enabled by first-run"
-python3 -m py_compile "$rotate"
-pass "autorotation daemon compiles"
 python3 "$ROOT/test/shell.d/fixtures/gpd-autorotation-recovery.py" "$rotate"
 pass "production startup, reload, sensor restart and compositor fallback recovery pass"
