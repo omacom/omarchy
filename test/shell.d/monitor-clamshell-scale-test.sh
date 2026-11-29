@@ -274,7 +274,7 @@ OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=HEADLESS-1 \
 # off has no mode to keep and comes back at "preferred".
 OMARCHY_TEST_INTERNAL_MODE='"width":1344,"height":2992,"refreshRate":60.00000' \
   expect_sync "clamshell scale re-sync keeps the panel's current mode" 3.2 - \
-  'mode = "1344x2992@60", position = "0x0", scale = 1.25' <<<"$internal_config"
+  'mode = "1344x2992@60.00000", position = "0x0", scale = 1.25' <<<"$internal_config"
 OMARCHY_TEST_INTERNAL_MODE='"width":1344,"height":2992,"refreshRate":60.00000' \
   expect_sync "clamshell recovery of a panel that is off still uses the preferred mode" off - \
   'mode = "preferred", position = "0x0", scale = 1.25' <<<"$internal_config"
