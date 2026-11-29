@@ -127,31 +127,49 @@ ladybird) browser="ladybird"; command="ladybird"; desktop_id="org.ladybird.Ladyb
 
   IFS=: read -ra data_dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 
+  resolve_effective_entry() {
+    local id="$1" d
+    for d in "${data_dirs[@]}"; do
+      if [[ -f $d/applications/$id ]]; then
+        echo "$d/applications/$id"
+        return 0
+      fi
+    done
+    return 1
+  }
+
   if [[ -f $target ]]; then
-    desktop_file="$target"
-    desktop_id=$(basename "$target")
+    cand_id=$(basename "$target")
+    if effective=$(resolve_effective_entry "$cand_id"); then
+      desktop_id="$cand_id"
+      desktop_file="$effective"
+    else
+      echo "omarchy-default-browser: '$target' is not in an XDG applications directory" >&2
+      exit 1
+    fi
   else
     target_id="$target"
     [[ $target_id != *.desktop ]] && target_id="$target_id.desktop"
-    for data_dir in "${data_dirs[@]}"; do
-      if [[ -f $data_dir/applications/$target_id ]]; then
-        desktop_file="$data_dir/applications/$target_id"
-        desktop_id="$target_id"
-        break
-      fi
-    done
+    if effective=$(resolve_effective_entry "$target_id"); then
+      desktop_id="$target_id"
+      desktop_file="$effective"
+    fi
   fi
 
   if [[ -z $desktop_file ]]; then
+    declare -A seen_lookup
     target_lower=$(tr '[:upper:]' '[:lower:]' <<<"$target")
     for data_dir in "${data_dirs[@]}"; do
       [[ -d $data_dir/applications ]] || continue
       shopt -s nullglob
       for file in "$data_dir/applications/"*.desktop; do
         fid=$(basename "$file")
+        [[ -n ${seen_lookup[$fid]:-} ]] && continue
+        seen_lookup[$fid]=1
+
         fid_base=${fid%.desktop}
         fid_lower=$(tr '[:upper:]' '[:lower:]' <<<"$fid_base")
-        if [[ $fid_lower == "$target_lower" ]]; then
+        if [[ $fid_lower == $target_lower ]]; then
           desktop_file="$file"
           desktop_id="$fid"
           break 2
@@ -167,7 +185,7 @@ ladybird) browser="ladybird"; command="ladybird"; desktop_id="org.ladybird.Ladyb
         done <"$file"
 
         dname_lower=$(tr '[:upper:]' '[:lower:]' <<<"$dname")
-        if [[ -n $dname && $dname_lower == "$target_lower" ]]; then
+        if [[ -n $dname && $dname_lower == $target_lower ]]; then
           desktop_file="$file"
           desktop_id="$fid"
           name="$dname"
@@ -245,7 +263,7 @@ if omarchy-cmd-missing "$command"; then
     exit 1
     ;;
   esac
-elif [[ $browser != "firefox" && $browser != "zen" && $browser != "ladybird" && $browser != "$desktop_id" ]] && ! omarchy-install-browser-extensions --check "$browser"; then
+elif [[ $browser != "firefox" && $browser != "zen" && $browser != "ladybird" && $browser != $desktop_id ]] && ! omarchy-install-browser-extensions --check "$browser"; then
   # The bundled extensions reach each browser through copies taken at setup,
   # which go stale when an extension or its id changes. Chrome's copy is a
   # root-owned policy, so repair it where a sudo prompt can be answered.
