@@ -443,7 +443,7 @@ PanelWindow {
     id: edgeWindow
     readonly property int depth: 1
     screen: window.screen
-    visible: true
+    visible: window.shown
     color: "transparent"
     WlrLayershell.namespace: "omarchy-dock-edge"
     WlrLayershell.layer: WlrLayer.Overlay
