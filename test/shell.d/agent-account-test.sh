@@ -679,6 +679,40 @@ omarchy-agent-account-remove gemini </dev/null >/dev/null
   fail "removing Gemini clears agy's keyring entry and token file"
 pass "removing a sign-in without accounts forgets it where its CLI keeps it"
 
+no_cli_bin="$test_tmp/no-cli-bin"
+mkdir -p "$no_cli_bin" "$test_tmp/config/cursor"
+ln -s "$(type -P rm)" "$no_cli_bin/rm"
+for helper in omarchy-default-agent omarchy-shell omarchy-agent-usage-update; do
+  ln -s "$mock_bin/$helper" "$no_cli_bin/$helper"
+done
+echo '{"accessToken":"tok"}' >"$test_tmp/config/cursor/auth.json"
+echo '{"providers":{"meta":{"access_token":"tok"}}}' >"$HOME/muse-auth.json"
+: >"$OMARCHY_TEST_BAR_LOG"
+XDG_CONFIG_HOME="$test_tmp/config" CURSOR_AUTH_PATH="" PATH="$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent cursor </dev/null >"$test_tmp/cursor-removed" 2>&1 ||
+  fail "removing Cursor works without cursor-agent installed" "$(cat "$test_tmp/cursor-removed")"
+[[ ! -e $test_tmp/config/cursor/auth.json ]] && grep -qx 'omarchy.agents showAgent cursor false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "removing Cursor without cursor-agent deletes auth.json and hides it" "$(cat "$OMARCHY_TEST_BAR_LOG")"
+MUSE_AUTH_PATH="~/muse-auth.json" PATH="$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent muse </dev/null >"$test_tmp/muse-removed" 2>&1 ||
+  fail "removing Muse works without muse installed" "$(cat "$test_tmp/muse-removed")"
+[[ ! -e $HOME/muse-auth.json ]] && grep -qx 'omarchy.agents showAgent muse false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "removing Muse without muse deletes its auth file and hides it" "$(cat "$OMARCHY_TEST_BAR_LOG")"
+PATH="$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent copilot </dev/null >"$test_tmp/copilot-removed" 2>&1 ||
+  fail "removing Copilot works without copilot installed" "$(cat "$test_tmp/copilot-removed")"
+grep -qx 'omarchy.agents showAgent copilot false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "removing Copilot without copilot hides it" "$(cat "$OMARCHY_TEST_BAR_LOG")"
+: >"$OMARCHY_TEST_BAR_LOG"
+printf '#!/bin/bash\nexit 0\n' >"$no_cli_bin/copilot"
+chmod +x "$no_cli_bin/copilot"
+if PATH="$no_cli_bin:$ROOT/bin" omarchy-agent-account-remove --yes --agent copilot </dev/null >/dev/null 2>"$test_tmp/copilot-tty" ||
+  ! grep -q "in a terminal" "$test_tmp/copilot-tty" ||
+  grep -qx 'omarchy.agents showAgent copilot false' "$OMARCHY_TEST_BAR_LOG"; then
+  fail "removing Copilot with copilot installed still requires a terminal" "$(cat "$test_tmp/copilot-tty")"
+fi
+pass "removing Cursor, Muse, or Copilot without its CLI still forgets and hides it"
+
 : >"$notifications"
 OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
   omarchy-agent-account-add --events claude Events </dev/null >"$test_tmp/events-output"
