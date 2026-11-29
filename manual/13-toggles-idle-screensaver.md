@@ -99,6 +99,10 @@ You can start it on demand from _System > Screensaver_ (`Super + Esc`), which fo
 
 The logo it draws is yours to change, under _Appearance > Branding > Screensaver_. Upload a png or svg and Omarchy converts it to ASCII. See [branding](41-branding.md).
 
+That one is called Terminal Effects, and it's the default, but it isn't the only one. _Appearance > Screensaver_ lists the others Omarchy ships — Plasma, Paper Planes and Copper, an old-school demo with your logo in it — and picking one shows it straight away. They follow your theme's colors, and the GPU draws them, so they cost next to nothing to leave running.
+
+You can install more from a git repository under _Install > Style > Screensaver_ (`omarchy screensaver install <url>`), remove them under _Remove > Screensaver_, and have your agent make one from scratch: ask it for flying toasters, a starfield, or whatever you remember fondly, and the omarchy-make-screensaver skill takes it from there. A screensaver someone else made runs in a sandbox with no network, none of your files and no programs to start, so trying one asks a lot less trust than installing a plugin. On a machine with no GPU to draw with, like most virtual machines, Omarchy shows Terminal Effects whatever you picked.
+
 ### The lock screen
 
 `Super + Ctrl + L` locks the machine. That runs the lock screen from the Omarchy shell, blanks the display, resets your keyboard layout to the first one so you're not typing your password in the wrong alphabet, and — if you have it running — locks 1Password on the way out.

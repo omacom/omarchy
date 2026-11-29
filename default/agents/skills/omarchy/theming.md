@@ -80,3 +80,16 @@ The boot splash, its disk-unlock prompt and the login screen follow the theme's 
 omarchy branding about <image|text|reset> # The logo shown by About (omarchy launch about)
 omarchy branding screensaver <image|text|reset>
 ```
+
+## Screensaver
+
+Terminal Effects, which animates the branding text, is the screensaver until another is picked. Omarchy ships a few more, and others install from git repositories into `~/.config/omarchy/screensavers/`. Making a new one follows the `omarchy-make-screensaver` skill. Turning the idle screensaver off is `omarchy toggle screensaver`, and its timing is `idle.screensaver` in `shell.md`.
+
+```bash
+omarchy screensaver list
+omarchy screensaver current
+omarchy screensaver set <name>                # Pick it and show it; terminal-effects is the default
+omarchy screensaver install <git-repo-url>
+omarchy screensaver remove <name>
+omarchy screensaver update
+```
