@@ -82,7 +82,7 @@ stage() {
 
   # Staging holds the lock, so a stage folder already here was left by a run
   # that was killed.
-  find "$cache" -mindepth 1 -maxdepth 1 -name '.stage.*' -exec rm -rf {} +
+  find "$cache" -mindepth 1 -maxdepth 1 -type d -name '.stage.*' -exec rm -rf {} +
   fresh=$(mktemp -d "$cache/.stage.XXXXXX")
   cp -r "$source/." "$fresh" || return 1
 
@@ -107,8 +107,8 @@ stage() {
     fi
   done < <(find "$fresh" \( -name '*.frag' -o -name '*.vert' \) -print0)
 
-  # Earlier copies go once no screensaver is up to be showing one.
-  if ! pgrep -f "quickshell -p $host" >/dev/null; then
+  # Earlier copies go once no other run is showing one or about to.
+  if ! pgrep --ignore-ancestors -f "[/]${host#/}" >/dev/null; then
     for earlier in "$cache/$name".*; do
       [[ -d $earlier ]] && find "$earlier" -delete
     done
@@ -118,7 +118,7 @@ stage() {
 }
 
 exec 8>"$cache/.stage.lock"
-flock 8
+flock 8 || exit 1
 if [[ ! -d $scene ]]; then
   stage || exit 1
 fi
