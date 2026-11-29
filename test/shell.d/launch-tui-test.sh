@@ -49,6 +49,19 @@ mapfile -d '' -t window_args <"$test_tmp/window-argv"
   fail "omarchy-launch-tui skips env wrappers when deriving the title"
 pass "omarchy-launch-tui sets OSC 2 titles for direct and env-wrapped commands"
 
+# --title names the window in place of the program, in either order with --app-id.
+for flags in "--app-id=org.omarchy.agent|--title=My Agent" "--title=My Agent|--app-id=org.omarchy.agent"; do
+  IFS='|' read -r first second <<<"$flags"
+  rm -f "$test_tmp/window-argv"
+  OMARCHY_PATH="$test_tmp/omarchy" bash "$ROOT/bin/omarchy-launch-tui" "$first" "$second" btop --utf-force
+  mapfile -d '' -t window_args <"$test_tmp/window-argv"
+  [[ ${window_args[*]:0:3} == *"--app-id=org.omarchy.agent"* ]] ||
+    fail "omarchy-launch-tui keeps the app-id alongside --title ($flags)" "${window_args[*]}"
+  [[ $(PATH="$test_tmp/bin:$PATH" "${window_args[@]:3}") == $'\033]2;My Agent\007|--utf-force' ]] ||
+    fail "omarchy-launch-tui titles the window from --title ($flags)"
+done
+pass "omarchy-launch-tui takes an explicit --title"
+
 [[ $(launch NO_COLOR=1 PAGER=less) == "NO_COLOR=1 PAGER=less GIT_PAGER=unset" ]] ||
   fail "NO_COLOR the user set for themselves stays" "$(cat "$test_tmp/window-env")"
 [[ $(launch PAGER=cat GIT_PAGER=delta) == "NO_COLOR=unset PAGER=cat GIT_PAGER=delta" ]] ||
