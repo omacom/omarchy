@@ -11,6 +11,29 @@ _herdr_split() {
     jq -r '.result.pane.pane_id'
 }
 
+# Name the herdr tab after the working directory, at startup and whenever it changes.
+# A tab the user named is left alone: only herdr's default number, or the name
+# recorded here from the last automatic rename, is replaced.
+if [[ -n $HERDR_TAB_ID ]]; then
+  _herdr_tab_name() {
+    if [[ $PWD != "${_herdr_tab_dir:-}" ]]; then
+      _herdr_tab_dir=$PWD
+
+      local name=${PWD##*/}
+      local state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/herdr/tabs/$HERDR_TAB_ID"
+      local label=$(herdr tab get "$HERDR_TAB_ID" | jq -r '.result.tab.label')
+
+      if [[ $label =~ ^[0-9]+$ || $label == "$(cat "$state" 2>/dev/null)" ]]; then
+        mkdir -p "${state%/*}"
+        echo "${name:-/}" >"$state"
+        herdr tab rename "$HERDR_TAB_ID" "${name:-/}" >/dev/null
+      fi
+    fi
+  }
+
+  PROMPT_COMMAND="_herdr_tab_name${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+fi
+
 # Create a Herdr Dev Layout with editor, ai, and terminal
 # Usage: hdl <c|cx|codex|other_ai> [<second_ai>]
 hdl() {
