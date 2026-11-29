@@ -135,3 +135,51 @@ for virt in vm none; do
   fi
 done
 pass "a VM install starts without animations and with opaque windows"
+
+# Argument-less toggle commands show usage on -h/--help and reject any other
+# argument before touching toggle flags, systemd, the shell, or notifications.
+guard_home="$TMPDIR/guard-home"
+guard_bin="$TMPDIR/guard-bin"
+side_effects="$TMPDIR/guard-side-effects"
+mkdir -p "$guard_home" "$guard_bin"
+: >"$side_effects"
+
+for helper in systemctl omarchy-shell omarchy-notification-send; do
+  cat >"$guard_bin/$helper" <<'SH'
+#!/bin/bash
+printf '%s %s\n' "$(basename -- "$0")" "$*" >>"$GUARD_SIDE_EFFECTS"
+SH
+  chmod +x "$guard_bin/$helper"
+done
+
+for cmd in \
+  omarchy-toggle-crash-capture \
+  omarchy-toggle-notification-silencing \
+  omarchy-toggle-screensaver \
+  omarchy-toggle-suspend \
+  omarchy-toggle-theme-sync; do
+  for help_arg in -h --help; do
+    status=0
+    HOME="$guard_home" OMARCHY_SLEEP_CONFIG_DIR="$TMPDIR/no-sleep-config" \
+      GUARD_SIDE_EFFECTS="$side_effects" PATH="$guard_bin:$ROOT/bin:$PATH" \
+      "$ROOT/bin/$cmd" "$help_arg" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+    (( status == 0 )) || fail "$cmd $help_arg exits 0" "exit $status"
+    [[ $(<"$TMPDIR/out") == "Usage: $cmd" ]] ||
+      fail "$cmd $help_arg prints usage to stdout" "$(<"$TMPDIR/out")"
+    [[ ! -s $TMPDIR/err ]] || fail "$cmd $help_arg writes nothing to stderr" "$(<"$TMPDIR/err")"
+    [[ ! -e $guard_home/.local/state/omarchy/toggles && ! -s $side_effects ]] ||
+      fail "$cmd $help_arg leaves state unchanged"
+  done
+
+  status=0
+  HOME="$guard_home" OMARCHY_SLEEP_CONFIG_DIR="$TMPDIR/no-sleep-config" \
+    GUARD_SIDE_EFFECTS="$side_effects" PATH="$guard_bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/$cmd" bogus >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  (( status == 1 )) || fail "$cmd bogus exits 1" "exit $status"
+  [[ ! -s $TMPDIR/out ]] || fail "$cmd bogus writes nothing to stdout" "$(<"$TMPDIR/out")"
+  [[ $(<"$TMPDIR/err") == "Usage: $cmd" ]] ||
+    fail "$cmd bogus prints usage to stderr" "$(<"$TMPDIR/err")"
+  [[ ! -e $guard_home/.local/state/omarchy/toggles && ! -s $side_effects ]] ||
+    fail "$cmd bogus leaves state unchanged"
+done
+pass "argument-less toggle commands handle help and reject bogus arguments without changing state"
