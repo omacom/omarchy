@@ -1,0 +1,126 @@
+#!/bin/bash
+
+# omarchy:summary=Run one screensaver in its sandbox, on every display or in a window to look at
+# omarchy:args=<screensaver> [--look <dir> [seconds]]
+# omarchy:hidden=true
+
+# A screensaver is a folder with a Screensaver.qml, in ~/.config/omarchy/screensavers
+# or among the ones Omarchy ships. It runs in a sandbox that reaches the display
+# and the GPU: no network, no sound, none of the home directory, and no program
+# to start but the one that shows it, so one someone shared has nowhere to send
+# anything and nothing to run. It is also held to a fifth of one CPU core once
+# it has started, so a badly written one stutters instead of heating the
+# machine. --look runs it in a window for a few seconds and leaves early.png,
+# late.png and cpu in the directory given.
+
+set -uo pipefail
+
+name=${1:-}
+look=""
+seconds=8
+if [[ ${2:-} == "--look" ]]; then
+  look=$(realpath "${3:?--look needs a directory}")
+  seconds=${4:-8}
+fi
+
+# One made here goes ahead of the shipped screensaver of its name.
+if [[ ! $name =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+  echo "Usage: omarchy-screensaver-run <screensaver> [--look <dir> [seconds]]" >&2
+  exit 1
+elif [[ -f $HOME/.config/omarchy/screensavers/$name/Screensaver.qml ]]; then
+  source="$HOME/.config/omarchy/screensavers/$name"
+elif [[ -f $OMARCHY_PATH/default/screensavers/$name/Screensaver.qml ]]; then
+  source="$OMARCHY_PATH/default/screensavers/$name"
+else
+  echo "No screensaver called $name" >&2
+  exit 1
+fi
+
+# The screensaver runs from a copy, so its shaders can be compiled beside it
+# whether or not its own folder can be written to, and so the sandbox sees no
+# symlinks pointing out of it. The copy is made again when any file changes.
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/screensavers"
+scene="$cache/$name"
+stamp=$(cd "$source" && find . -name .git -prune -o -type f -printf '%p %s %T@\n' | sort | sha256sum | cut -d' ' -f1)
+
+if [[ $(cat "$scene.stamp" 2>/dev/null) != "$stamp" ]]; then
+  rm -rf "$scene" "$scene.stamp"
+  mkdir -p "$cache"
+  cp -r "$source" "$scene"
+  rm -rf "$scene/.git"
+  find "$scene" -type l -delete
+
+  # Qt draws with whichever graphics API the machine has, so a shader is
+  # written once, in Vulkan-style GLSL, and compiled for all of them.
+  while IFS= read -r -d '' shader; do
+    if ! /usr/lib/qt6/bin/qsb --qt6 -o "$shader.qsb" "$shader"; then
+      echo "Error: ${shader#"$scene/"} does not compile." >&2
+      rm -rf "$scene"
+      exit 1
+    fi
+  done < <(find "$scene" \( -name '*.frag' -o -name '*.vert' \) -print0)
+
+  printf '%s\n' "$stamp" >"$scene.stamp"
+fi
+
+palette=$(omarchy-theme-color --all | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}')
+branding=$(cat ~/.config/omarchy/branding/screensaver.txt 2>/dev/null || cat "$OMARCHY_PATH/logo.txt")
+
+sandbox=(
+  bwrap --unshare-all --die-with-parent --new-session --clearenv
+  --ro-bind /usr/lib /usr/lib --ro-bind /usr/share /usr/share --ro-bind /usr/bin/quickshell /usr/bin/quickshell
+  --symlink usr/lib /lib --symlink usr/lib /lib64
+  --ro-bind /etc/fonts /etc/fonts --ro-bind-try "$HOME/.local/share/fonts" /usr/local/share/fonts
+  --proc /proc --dev /dev --dev-bind /dev/dri /dev/dri --ro-bind /sys/dev/char /sys/dev/char --ro-bind /sys/devices /sys/devices
+  --tmpfs /tmp --ro-bind-try "$HOME/.config/fontconfig" /tmp/.config/fontconfig --dir /run/user --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "/run/user/$WAYLAND_DISPLAY"
+  --ro-bind "$OMARCHY_PATH/default/screensavers.qml" /run/omarchy-screensaver/shell.qml
+  --ro-bind "$scene" /run/omarchy-screensaver/scene
+  --setenv HOME /tmp --setenv XDG_RUNTIME_DIR /run/user --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY"
+  --setenv QT_QPA_PLATFORM wayland --setenv LANG "${LANG:-C.UTF-8}"
+  --setenv OMARCHY_SCREENSAVER_SCENE /run/omarchy-screensaver/scene
+  --setenv OMARCHY_SCREENSAVER_PALETTE "$palette" --setenv OMARCHY_SCREENSAVER_BRANDING "$branding"
+)
+
+# The proprietary NVIDIA driver draws through device nodes of its own.
+for device in /dev/nvidia*; do
+  [[ -e $device ]] && sandbox+=(--dev-bind "$device" "$device")
+done
+
+if [[ -n $look ]]; then
+  sandbox+=(--bind "$look" /run/omarchy-screensaver/look --setenv OMARCHY_SCREENSAVER_LOOK /run/omarchy-screensaver/look --setenv OMARCHY_SCREENSAVER_SECONDS "$seconds")
+fi
+
+unit="omarchy-screensaver-$$"
+systemd-run --user --scope --quiet --collect --unit "$unit" -- "${sandbox[@]}" quickshell -p /run/omarchy-screensaver/shell.qml --no-color &>"$scene.log" &
+runner=$!
+
+usage() {
+  awk '/^usage_usec/ { print $2 }' "/sys/fs/cgroup$(systemctl --user show -P ControlGroup "$unit.scope")/cpu.stat" 2>/dev/null
+}
+
+# Loading the screensaver is the one burst of work it gets. After that, the
+# CPU it uses is what --look reports, as a percentage of one core, and what
+# the limit holds.
+if [[ -n $look ]]; then
+  sleep 3
+  before=$(usage)
+  sleep $((seconds - 3))
+  after=$(usage)
+  [[ -n $before && -n $after ]] && echo $(((after - before) / (seconds - 3) / 10000)) >"$look/cpu"
+else
+  (sleep 2 && systemctl --user set-property --runtime "$unit.scope" CPUQuota=20% 2>/dev/null) &
+  limiter=$!
+fi
+
+wait "$runner"
+status=$?
+[[ -z ${limiter:-} ]] || kill "$limiter" 2>/dev/null
+
+# What the screensaver logged, for whoever is writing it.
+grep -E "WARN|ERROR|SCREENSAVER_FPS" "$scene.log" | grep -v "qt.qpa.services" >&2
+
+if grep -q "SCREENSAVER_ERROR" "$scene.log"; then
+  exit 1
+else
+  exit $status
+fi

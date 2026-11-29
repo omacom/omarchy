@@ -1,0 +1,106 @@
+#!/bin/bash
+
+set -euo pipefail
+
+# The screensaver commands take a pasted URL to git and a name derived from it
+# to rm, as omarchy-games-vibes-install does, and decide which screensaver is
+# shown. Git is stubbed, so a guard that stopped working shows up as a clone
+# that should never have been reached.
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+
+mock_bin="$test_tmp/bin"
+mkdir -p "$mock_bin"
+
+cat >"$mock_bin/git" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_GIT_CALLS"
+[[ $* == *"config --get remote.origin.url" ]] && { cat "$2/.git/origin" 2>/dev/null; exit 0; }
+if [[ $1 == "clone" ]]; then
+  mkdir -p "${*: -1}/.git"
+  printf '%s' "${*: -2:1}" >"${*: -1}/.git/origin"
+  [[ -n ${OMARCHY_TEST_GIT_EMPTY:-} ]] || printf 'cloned\n' >"${*: -1}/Screensaver.qml"
+fi
+exit 0
+SH
+
+for command in gum omarchy-launch-screensaver omarchy-notification-send; do
+  printf '#!/bin/bash\nexit 0\n' >"$mock_bin/$command"
+done
+chmod +x "$mock_bin"/*
+
+home="$test_tmp/home"
+screensavers="$home/.config/omarchy/screensavers"
+git_calls="$test_tmp/git-calls"
+
+run() {
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_GIT_CALLS="$git_calls" "$@" 2>&1
+}
+
+install_screensaver() {
+  : >"$git_calls"
+  run bash "$ROOT/bin/omarchy-screensaver-install" "$1" >"$test_tmp/out" || return $?
+}
+
+# The derived name is joined into the path that is replaced, and Terminal
+# Effects always means the screensaver Omarchy draws itself.
+for url in \
+  "--upload-pack=touch /tmp/pwned" \
+  "ext::sh -c id" \
+  "https://example.com/..git" \
+  'https://example.com/a$(id).git' \
+  "https://example.com/-a.git" \
+  "https://example.com/omarchy-terminal-effects-screensaver.git"; do
+  if install_screensaver "$url"; then
+    fail "omarchy-screensaver-install refuses '$url'"
+  fi
+
+  [[ ! -s $git_calls ]] || fail "omarchy-screensaver-install refuses '$url' before running git" "$(cat "$git_calls")"
+done
+
+pass "a URL that names a git option, a transport helper or an unusable name never reaches git"
+
+if OMARCHY_TEST_GIT_EMPTY=1 install_screensaver "https://example.com/omarchy-empty-screensaver.git"; then
+  fail "omarchy-screensaver-install refuses a repository with no Screensaver.qml"
+fi
+[[ ! -e $screensavers/empty ]] || fail "a repository with no Screensaver.qml is not installed"
+pass "a repository with no Screensaver.qml is not installed"
+
+install_screensaver "https://example.com/Omarchy-Night_Drive-screensaver.git" ||
+  fail "omarchy-screensaver-install installs a screensaver" "$(cat "$test_tmp/out")"
+[[ -f $screensavers/night-drive/Screensaver.qml ]] ||
+  fail "a screensaver is named after its repository, without the omarchy- prefix and -screensaver suffix"
+[[ $(run omarchy-screensaver-current) == "night-drive" ]] ||
+  fail "an installed screensaver becomes the one shown" "$(run omarchy-screensaver-current)"
+pass "a screensaver installs under its repository's name and is picked"
+
+if install_screensaver "https://elsewhere.example/omarchy-night-drive-screensaver.git"; then
+  fail "omarchy-screensaver-install refuses to replace a screensaver from another repository"
+fi
+mkdir -p "$screensavers/mine"
+printf 'mine\n' >"$screensavers/mine/Screensaver.qml"
+if install_screensaver "https://example.com/omarchy-mine-screensaver.git"; then
+  fail "omarchy-screensaver-install refuses to replace a screensaver made here"
+fi
+[[ $(<"$screensavers/mine/Screensaver.qml") == "mine" ]] || fail "a screensaver made here is left as it was"
+pass "a screensaver made here, or installed from elsewhere, is never written over"
+
+[[ $(run omarchy-screensaver-list | head -1) == "terminal-effects" ]] ||
+  fail "Terminal Effects is listed first" "$(run omarchy-screensaver-list)"
+
+for name in plasma terminal-effects ../mine; do
+  if run omarchy-screensaver-remove "$name" >/dev/null; then
+    fail "omarchy-screensaver-remove refuses '$name'"
+  fi
+done
+[[ -d $ROOT/default/screensavers/plasma && -d $screensavers/mine ]] ||
+  fail "a refused removal removes nothing"
+pass "a screensaver Omarchy ships, and a name that climbs out of the folder, cannot be removed"
+
+run omarchy-screensaver-remove night-drive >/dev/null || fail "omarchy-screensaver-remove removes an installed screensaver"
+[[ $(run omarchy-screensaver-current) == "terminal-effects" ]] ||
+  fail "Terminal Effects is shown again once the picked screensaver is removed" "$(run omarchy-screensaver-current)"
+pass "removing the picked screensaver brings back Terminal Effects"

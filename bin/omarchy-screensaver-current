@@ -1,0 +1,13 @@
+#!/bin/bash
+
+# omarchy:summary=Show current screensaver
+
+# Terminal Effects is in use until another is picked, and again once the one
+# picked is gone. Names are printed as their folders are named.
+name=$(cat ~/.local/state/omarchy/current/screensaver.name 2>/dev/null)
+
+if [[ -n $name ]] && omarchy-screensaver-list | grep -qxF -- "$name"; then
+  echo "$name"
+else
+  echo terminal-effects
+fi

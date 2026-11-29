@@ -1,0 +1,60 @@
+#!/bin/bash
+
+# omarchy:summary=Run a screensaver in a window and report its pictures, frame rate, CPU use and QML errors
+# omarchy:args=<screensaver> [--seconds n]
+# omarchy:examples=omarchy agent look screensaver aurora | omarchy agent look screensaver aurora --seconds 20
+
+# Runs the screensaver for a few seconds in a window that floats without taking
+# the focus, as omarchy-screensaver-run would run it on every display: in its
+# sandbox, in the current theme. Prints an early and a late picture, so an
+# agent sees that it draws and that it moves, the frames it drew a second, the
+# share of one CPU core it used, and what it logged. Fails when it used more
+# CPU than a screensaver may, which is what tells drawing on the GPU from
+# drawing on the CPU.
+
+set -uo pipefail
+
+usage="Usage: omarchy agent look screensaver <screensaver> [--seconds n]"
+name=${1:-}
+seconds=8
+if [[ ${2:-} == "--seconds" ]]; then
+  seconds=${3:-}
+fi
+if [[ ! $name =~ ^[a-z0-9][a-z0-9-]*$ || ! $seconds =~ ^[0-9]+$ ]] || (( seconds < 5 )); then
+  echo "$usage, with at least 5 seconds" >&2
+  exit 2
+fi
+
+# A percentage of one core. Drawn by the GPU, a screensaver uses a point or two.
+budget=10
+look=$(mktemp -d -p "${TMPDIR:-/tmp}" look-XXXXXX)
+
+# Hyprland starts the window with the session's environment, so pass on the
+# caller's: an agent working in another home sees its own screensaver and theme.
+command="export HOME=${HOME@Q} OMARCHY_PATH=${OMARCHY_PATH@Q} PATH=${PATH@Q}; omarchy-screensaver-run ${name@Q} --look ${look@Q} $seconds >${look@Q}/log 2>&1; touch ${look@Q}/done"
+hyprctl dispatch "hl.dsp.exec_cmd($(jq -Rn --arg c "bash -c ${command@Q}" '$c'), { float = true, no_initial_focus = true })" >/dev/null
+
+for (( i = 0; i < (seconds + 15) * 2; i++ )); do
+  [[ -f $look/done ]] && break
+  sleep 0.5
+done
+
+grep -vE "SCREENSAVER_(FPS|ERROR)" "$look/log" 2>/dev/null
+
+if [[ ! -f $look/late.png ]]; then
+  echo "The screensaver did not run. While the display is off, nothing draws: try again once it is on." >&2
+  exit 1
+fi
+
+fps=$(sed -n 's/.*SCREENSAVER_FPS //p' "$look/log")
+cpu=$(cat "$look/cpu" 2>/dev/null)
+echo "early: $look/early.png"
+echo "late: $look/late.png"
+echo "${fps:-?} frames a second, ${cpu:-?}% of one CPU core"
+
+if omarchy-hw-software-rendering; then
+  echo "This machine has no GPU to draw with, so everything is drawn on the CPU and its use says nothing here. Omarchy shows Terminal Effects in place of this screensaver on such a machine."
+elif [[ -n $cpu ]] && (( cpu > budget )); then
+  echo "Over budget: a screensaver may use $budget% of one core, and is held to 20% when it runs. Something is being drawn or computed on the CPU every frame." >&2
+  exit 1
+fi

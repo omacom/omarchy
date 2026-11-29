@@ -424,6 +424,7 @@
   "menu.powerProfileBalanced": "balanced",
   "menu.powerProfilePerformance": "performance",
   "menu.powerProfilePowerSaver": "power-saver",
+  "menu.screensaverTerminalEffects": "Terminal Effects",
   "menu.selectPrompt": "Select",
   "menu.selectedCount": {
     "one": "%1 selected",
