@@ -1974,9 +1974,6 @@
         m.drawImage(source, 0, y, mask.width, 1, lx + off + Math.round(Math.sin(t * 2.4 + y * 0.13) * 2), logoY + y + off, mask.width, 1);
       }
 
-      const subSize = Math.max(7, Math.min(13, Math.round(MW / 23))), subY = 8 + amp * 2 + logoH;
-      write('VIBES CREW PROUDLY PRESENTS', subSize, INK, cx, subY, LIGHT ? null : DARK, 800, m);
-
       // Twin VU meters either side: an idle pulse, kicked higher by every agent event
       const ease = REDUCED ? 1 : 1 - Math.exp(-dt * 14), wide = Math.max(4, Math.round(MW * 0.022));
       const rungs = Math.max(4, Math.floor((horizon - 13) / 4));
@@ -2001,10 +1998,10 @@
       }
       m.fillStyle = wheel(t * 26); m.fillRect(0, horizon - 1, cv.width, 1);
 
-      // Elapsed timer badge, centred between the subtitle and the floor
+      // Elapsed timer badge, centred vertically in the stage
       const badge = `TIME ${clock} · MAKING`, timeSize = Math.max(9, Math.min(18, Math.round(MW / 19)));
       const bw = badge.length * pitch(timeSize) + 12, bh = Math.round(timeSize * 1.35) + 4;
-      const subEnd = subY + Math.round(subSize * 1.35), bx = Math.round(cx - bw / 2), by = Math.round(Math.max(subEnd + 2, (subEnd + horizon - bh) / 2));
+      const logoEnd = 8 + amp * 2 + logoH, bx = Math.round(cx - bw / 2), by = Math.round(Math.max(logoEnd + 4, (MH - bh) * 0.46));
       m.fillStyle = DARK; m.fillRect(bx + 1, by + 1, bw + 2, bh + 2);
       m.fillStyle = wheel(t * 26); m.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
       m.fillStyle = PLATE; m.fillRect(bx, by, bw, bh);
