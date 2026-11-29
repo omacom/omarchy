@@ -444,6 +444,31 @@ check(shows("DP-1") == 2 or shows("DP-1") == 3, "the monitor shows one of them, 
 ' || fail "Hyprland's stand-in output gets no block, and the monitor wakes back on its windows"
 pass "Hyprland's stand-in output gets no block, and the monitor wakes back on its windows"
 
+run_lua fallback-free-higher '
+plug("DP-1", 0, "Dell", 1)
+world.focused = "DP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+window("0xb", 2)
+
+plug("FALLBACK", 1, "", 1)
+unplug("DP-1")
+world.handlers["monitor.added"]({ name = "FALLBACK" })
+world.handlers["monitor.removed"]({ name = "DP-1" })
+fire_timers()
+
+-- It returns on 3, above both workspaces it had before the disconnect.
+plug("DP-1", 2, "Dell", 3)
+unplug("FALLBACK")
+world.handlers["monitor.added"]({ name = "DP-1" })
+world.handlers["monitor.removed"]({ name = "FALLBACK" })
+fire_timers()
+check(world.windows["0xa"].workspace == 1 and world.windows["0xb"].workspace == 2, "the workspaces keep their numbers")
+check(shows("DP-1") == 1, "the monitor returns to occupied 1, got " .. shows("DP-1"))
+' || fail "a monitor that wakes on a free higher number shows its windows"
+pass "a monitor that wakes on a free higher number shows its windows"
+
 run_lua fallback-start '
 -- The session starts with the monitor off: only FALLBACK exists.
 plug("FALLBACK", 9, "", 1)
