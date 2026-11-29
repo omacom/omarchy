@@ -29,7 +29,7 @@ usage() {
 
 # The logo and MONK in the theme's foreground on its background, drawn at
 # twice the size it shows at, as the PAM image omarchy-tiny-background shows
-# (default/hypr/autostart.lua); it fills the rest with the image's background.
+# (default/hypr/monk-mode.lua); it fills the rest with the image's background.
 render_image() {
   local background foreground font
   background=$(omarchy-theme-color background '#000000')
@@ -43,26 +43,19 @@ render_image() {
     -gravity center -append -bordercolor "$background" -border 60 -depth 8 "PAM:$cache/background.pam"
 }
 
-# Makes the next login monk mode: for that boot, or with "stay" until off.
-# The image the background shows is drawn now, while the desktop's tools are
-# at hand (the program, omarchy-tiny-background, is a base package); without
-# it, monk mode still works, on a plain background.
-arm() {
-  render_image || echo "Couldn't draw the monk mode background image" >&2
-  mkdir -p "$state"
-  echo "$1" >"$armed"
-}
-
 case ${1:-} in
 "" | --stay)
-  # Armed before anything closes, so a failure shows where it was asked
-  # for; omarchy-system then reboots through its covered exit.
+  # Armed before anything closes, then the usual covered reboot. The image is
+  # drawn now, while the desktop's tools are at hand; without it, monk mode
+  # still works, on a plain background.
+  render_image || echo "Couldn't draw the monk mode background image" >&2
+  mkdir -p "$state"
   if [[ ${1:-} == "--stay" ]]; then
-    arm stay || exit 1
+    echo stay >"$armed"
   else
-    arm once || exit 1
+    echo once >"$armed"
   fi
-  exec omarchy-system monk
+  exec omarchy-system reboot
   ;;
 off)
   rm -f "$armed"

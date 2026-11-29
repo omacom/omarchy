@@ -17,13 +17,10 @@ if (( $# > 2 )); then
 fi
 
 action=${1:-}
-icon=$action
 case $action in
   logout) command=(uwsm stop) ;;
   reboot) command=(systemctl reboot --no-wall) ;;
-  firmware) command=(systemctl reboot --firmware-setup --no-wall) icon=reboot ;;
-  # omarchy-system-monk arms monk mode, then reboots through here.
-  monk) command=(systemctl reboot --no-wall) icon=reboot ;;
+  firmware) command=(systemctl reboot --firmware-setup --no-wall) ;;
   shutdown) command=(systemctl poweroff --no-wall) ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
@@ -37,7 +34,6 @@ exit_message() {
     logout) omarchy-i18n system.loggingOut ;;
     reboot) omarchy-i18n system.rebooting ;;
     firmware) omarchy-i18n system.rebootingToFirmware ;;
-    monk) omarchy-i18n system.rebootingToMonkMode ;;
     shutdown) omarchy-i18n system.shuttingDown ;;
   esac
 }
@@ -49,7 +45,7 @@ notify_failure() {
       title=$(omarchy-i18n system.logoutFailed)
       body=$(omarchy-i18n system.logoutRetry)
       ;;
-    reboot | monk)
+    reboot)
       title=$(omarchy-i18n system.rebootFailed)
       body=$(omarchy-i18n system.rebootRetry)
       ;;
@@ -93,7 +89,7 @@ exit_session() {
   # Only show the OSD when no shutdown cover is up (otherwise it stacks over the
   # logo), and only once the exit has taken 2 seconds so a quick one doesn't flash it.
   if (( !cover_shown )); then
-    { sleep 2; omarchy-osd -i "$icon" -m "$(exit_message)" -d 0; } &
+    { sleep 2; omarchy-osd -i "${action/firmware/reboot}" -m "$(exit_message)" -d 0; } &
     osd_pid=$!
   fi
 

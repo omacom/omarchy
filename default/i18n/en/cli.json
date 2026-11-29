@@ -399,7 +399,6 @@
   "system.rebootRetry": "Could not complete reboot. Please try again.",
   "system.rebooting": "Rebooting",
   "system.rebootingToFirmware": "Rebooting to BIOS",
-  "system.rebootingToMonkMode": "Rebooting into monk mode",
   "system.shutdownFailed": "Shutdown failed",
   "system.shutdownRetry": "Could not complete shutdown. Please try again.",
   "system.shuttingDown": "Shutting down",
