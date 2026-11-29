@@ -17,8 +17,11 @@ if ! omarchy-screensaver-list | grep -qxF -- "$name"; then
   exit 1
 fi
 
+# Through a file of this run's own, so the name is never read half written.
 mkdir -p ~/.local/state/omarchy/current
-echo "$name" >~/.local/state/omarchy/current/screensaver.name
+next=$(mktemp ~/.local/state/omarchy/current/.screensaver.name.XXXXXX)
+echo "$name" >"$next"
+mv -f "$next" ~/.local/state/omarchy/current/screensaver.name
 
 # Shown at once, and left running: it stays up until it is dismissed.
 setsid omarchy-launch-screensaver force >/dev/null 2>&1 &

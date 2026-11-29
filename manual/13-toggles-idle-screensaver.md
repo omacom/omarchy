@@ -101,7 +101,7 @@ The logo it draws is yours to change, under _Appearance > Branding > Screensaver
 
 That one is called Terminal Effects, and it's the default, but it isn't the only one. _Appearance > Screensaver_ lists the others Omarchy ships — Plasma, Paper Planes and Copper, an old-school demo with your logo in it — and picking one shows it straight away. They follow your theme's colors, and the GPU draws them, so they cost next to nothing to leave running.
 
-You can install more from a git repository under _Install > Style > Screensaver_ (`omarchy screensaver install <url>`), remove them under _Remove > Screensaver_, and have your agent make one from scratch: ask it for flying toasters, a starfield, or whatever you remember fondly, and the omarchy-make-screensaver skill takes it from there. A screensaver someone else made runs in a sandbox with no network, none of your files and no programs to start, so trying one asks a lot less trust than installing a plugin. On a machine with no GPU to draw with, like most virtual machines, Omarchy shows Terminal Effects whatever you picked.
+You can install more from a git repository under _Install > Style > Screensaver_ (`omarchy screensaver install <url>`), remove them under _Remove > Screensaver_, and have your agent make one from scratch: ask it for flying toasters, a starfield, or whatever you remember fondly, and the omarchy-make-screensaver skill takes it from there. A screensaver someone else made runs in a sandbox with no network and none of your files, which limits what it can get up to, but it's still someone's code on your machine, so install from people you trust. On a machine with no GPU to draw with, like most virtual machines, Omarchy shows Terminal Effects whatever you picked.
 
 ### The lock screen
 

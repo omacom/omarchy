@@ -10,6 +10,8 @@ for screensaver in ~/.config/omarchy/screensavers/*; do
   [[ ! -L $screensaver && -d $screensaver/.git ]] || continue
   echo "Updating: $(basename "$screensaver")"
   git -C "$screensaver" pull || status=1
+  # Even a pull that fails can bring in the repository's symlinks.
+  find "$screensaver" -type l -delete
 done
 
 exit $status

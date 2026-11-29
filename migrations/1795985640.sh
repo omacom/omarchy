@@ -1,3 +1,3 @@
-echo "Install the shader compiler screensavers are built with"
+echo "Install the shader compiler and sandbox screensavers run with"
 
-omarchy-pkg-add qt6-shadertools
+omarchy-pkg-add qt6-shadertools bubblewrap

@@ -17,7 +17,7 @@ ShellRoot {
   readonly property int lookSeconds: parseInt(Quickshell.env("OMARCHY_SCREENSAVER_SECONDS") || "8")
 
   // Made at its screen's size once that has settled, and again if it changes,
-  // since an animator takes its ends when it starts. Disabled, so it gets no input.
+  // since an animator takes its ends when it starts.
   component Scene: Item {
     id: scene
 
@@ -31,21 +31,20 @@ ShellRoot {
       onTriggered: loader.setSource(root.scene, { width: scene.width, height: scene.height })
     }
 
+    // Disabled so a screensaver gets no input by accident. One that sets out
+    // to keep it is what the guard outside the sandbox is for.
     Loader {
       id: loader
 
       enabled: false
+      // Quickshell has no exit status to give, so the log says a screensaver
+      // loaded, and omarchy-screensaver-run takes one that never did as failed.
       onLoaded: {
         if ("colors" in item) item.colors = root.colors
         if ("branding" in item) item.branding = root.branding
+        console.log("SCREENSAVER_SHOWN")
       }
-      // Quickshell has no exit status to give, so the log carries the failure.
-      onStatusChanged: {
-        if (status === Loader.Error) {
-          console.log("SCREENSAVER_ERROR")
-          Qt.quit()
-        }
-      }
+      onStatusChanged: if (status === Loader.Error) Qt.quit()
     }
   }
 

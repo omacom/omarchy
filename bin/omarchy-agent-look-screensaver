@@ -37,7 +37,7 @@ if ! hyprctl monitors -j | jq -e 'any(.[]; .dpmsStatus)' >/dev/null; then
 fi
 
 timeout $((seconds + 15)) omarchy-screensaver-run "$name" --look "$look" "$seconds" 2>"$look/log"
-grep -v "SCREENSAVER_" "$look/log" >&2
+grep -v "SCREENSAVER_FPS" "$look/log" >&2
 
 if [[ ! -f $look/late.png ]]; then
   echo "The screensaver did not run." >&2
@@ -52,7 +52,10 @@ echo "${fps:-?} frames a second, ${cpu:-?}% of one CPU core"
 
 if omarchy-hw-software-rendering; then
   echo "This machine has no GPU to draw with, so everything is drawn on the CPU and its use says nothing here. Omarchy shows Terminal Effects in place of this screensaver on such a machine."
-elif [[ -n $cpu ]] && (( cpu > budget )); then
+elif [[ -z $cpu ]]; then
+  echo "The CPU it used could not be measured, so it cannot be passed." >&2
+  exit 1
+elif (( cpu > budget )); then
   echo "Over budget: a screensaver may use $budget% of one core, and is held to 20% when it runs. Something is being drawn or computed on the CPU every frame." >&2
   exit 1
 fi

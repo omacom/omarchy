@@ -8,7 +8,7 @@ description: >
 
 A screensaver is a folder, `~/.config/omarchy/screensavers/<name>/`, holding a `Screensaver.qml` and whatever it draws with: fragment shaders (`*.frag`), images, nothing else. Omarchy makes one of it for each display, at that display's size, and shows it until the first key, click, scroll or mouse movement. It's picked under Appearance > Screensaver, beside Terminal Effects, the screensaver Omarchy starts with.
 
-It runs in a sandbox: no network, no sound, no input, no files outside its own folder, no other program to start. So it needs none of the care a shell plugin does, and it can't do what one can. Write plain Qt Quick (`import QtQuick`, and `QtQuick.Shapes` or `QtQuick.Particles` when needed), never `Quickshell` or `qs.*` imports.
+It runs in a sandbox with no network, no sound and none of the user's files, only the QML, shaders, images and fonts in its own folder, and it gets no input. So it can't do what a shell plugin can. Write plain Qt Quick (`import QtQuick`, and `QtQuick.Shapes` or `QtQuick.Particles` when needed), never `Quickshell` or `qs.*` imports.
 
 ## The rule: nothing runs per frame
 
@@ -65,6 +65,7 @@ XAnimator { target: plane; from: -plane.width; to: root.width; duration: 20000; 
 
 - An animator animates only what it is named for (`x`, `y`, `scale`, `rotation`, `opacity`, and a shader's uniforms). Anything else, a color or a width, is a `NumberAnimation` or `ColorAnimation`: fine for a few items that change slowly, and to be measured for many.
 - While an animator runs, the property it moves isn't updated in QML, so nothing may bind to it. Don't hang one item's position off another's animated `x`.
+- Keep animators in groups of their own. A `NumberAnimation` or `ScriptAction` in the same `SequentialAnimation` or `ParallelAnimation` takes the whole group off the render thread.
 - Start things partway through, as `paper-planes` does with a first short crossing before the endless one, so the screen is full from its first frame and nothing moves in step.
 - A wave, a wobble or a bounce is two animators in a `SequentialAnimation` with `easing.type: Easing.InOutSine`, and many things out of step are the same animation behind a `PauseAnimation` of a different length each, as the letters in `copper` are.
 - Scatter things with a formula of their `index`, as `paper-planes` does, or with `Math.random()` once as each is made. Never per frame.
@@ -101,7 +102,7 @@ void main() {
 
 - The uniform block starts with `qt_Matrix` and `qt_Opacity`, always. After them, each uniform is a property of the `ShaderEffect` with the same name: a `color` is a `vec4`, a `real` a `float`, a `point` or `size` a `vec2`. Put the `vec4`s before the `float`s. A uniform with no property of its name is zero, which is the first thing to check when a shader draws black.
 - `qt_TexCoord0` runs from 0 to 1 both ways, so multiply `x` by the aspect ratio (a `property real aspect: width / height`) to keep circles round.
-- Time counts in seconds through a `UniformAnimator`, over an hour so the loop is never seen. Never a property a `Timer` or `FrameAnimation` advances.
+- Time counts in seconds through a `UniformAnimator`, over an hour, so it jumps back to the start once an hour and not more. Never a property a `Timer` or `FrameAnimation` advances.
 - A picture comes in as `property variant source: Image { source: "stars.png"; visible: false }` and `layout(binding = 1) uniform sampler2D source;`.
 - A shader that doesn't compile stops the screensaver from running, and `omarchy agent look screensaver` prints the compiler's error with its line.
 
@@ -124,7 +125,7 @@ ShaderEffect {
 omarchy agent look screensaver <name>
 ```
 
-This runs the screensaver for eight seconds in a window that doesn't take the focus, in its sandbox and the current theme, and prints two pictures (one early, one late), the frames it drew a second, the share of one CPU core it used, and everything QML logged. `--seconds 20` runs it longer, for something slow. Fix every warning first: a QML warning is nearly always something not showing.
+This runs the screensaver for eight seconds in a window that doesn't take the focus, in its sandbox and the current theme, and prints two pictures (one early, one late), the frames it drew a second, the share of one CPU core it used, and what QML logged: every warning, and every `console.log`. `--seconds 20` runs it longer, for something slow. Fix every warning first: a QML warning is nearly always something not showing.
 
 Open both pictures with your tool for viewing images; reading the path is not looking. For each, answer these, fix every no, and look again:
 
@@ -154,4 +155,4 @@ A screensaver is shared as a git repository with its `Screensaver.qml` at the ro
 omarchy screensaver install <git-repo-url>
 ```
 
-Installing one someone else made asks far less trust than a plugin does: it runs in the same sandbox, with no network to send anything over, none of the user's files, and no program to start.
+One someone else made runs in the same sandbox, cut off from the network and the user's files. That limits it; it does not make a stranger's code safe, so install only from an author the user trusts, as with a plugin.
