@@ -54,6 +54,7 @@ omarchy dock visibility [always|first-app|hidden]
 omarchy dock tiling [on|off|toggle]
 omarchy dock pin folio
 omarchy dock unpin folio
+omarchy refresh dock                 # back to the default settings and pinned apps
 ```
 
 ## Customizing Built-In Plugins and Widgets

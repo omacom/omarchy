@@ -276,6 +276,15 @@ omarchy_dock pinned signal chromium.desktop signal >/dev/null
   fail "dock pin order is set in one go" "$(cat "$home/.config/omarchy/shell.json")"
 pass "dock pin order is set through omarchy-dock pinned"
 
+omarchy_dock tiling off >/dev/null
+HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" omarchy-refresh-dock >/dev/null
+jq -e --slurpfile defaults "$ROOT/config/omarchy/shell.json" '.dock == $defaults[0].dock' "$home/.config/omarchy/shell.json" >/dev/null ||
+  fail "dock refresh restores the default dock" "$(cat "$home/.config/omarchy/shell.json")"
+[[ $(omarchy_dock position) == "bottom" && $(omarchy_dock tiling) == "on" && $(omarchy_dock pinned | paste -sd " ") == "$default_pins" ]] ||
+  fail "dock refresh restores position, tiling, and pins"
+compgen -G "$home/.config/omarchy/shell.json.bak.*" >/dev/null || fail "dock refresh backs up the previous shell.json"
+pass "dock settings and pins are restored through omarchy-refresh-dock"
+
 # Minimizing moves a window to the dock's hidden workspace without following
 # it, then focuses the workspace it left, so the next window opens there and
 # not beside the minimized one.

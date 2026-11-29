@@ -8,6 +8,7 @@
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
 # omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
+# omarchy:subcommand=defaults — Restore the default dock settings and pinned apps
 # omarchy:examples=omarchy dock position left | omarchy dock visibility always | omarchy dock pin folio
 
 set -euo pipefail
@@ -30,6 +31,8 @@ Usage: omarchy dock <command> [args...]
                                        them one per line when given none
   pin <desktop-id>                     Keep an app in the dock
   unpin <desktop-id>                   Remove an app from the dock
+  defaults                             Restore the default dock settings and
+                                       pinned apps
 USAGE
 }
 
@@ -128,6 +131,12 @@ cmd_unpin() {
   echo "Unpinned $id from the dock"
 }
 
+cmd_defaults() {
+  (( $# == 0 )) || fail "defaults does not take arguments"
+  commit "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
+  echo "Dock restored to defaults"
+}
+
 command="${1:-}"
 (( $# > 0 )) && shift
 
@@ -138,6 +147,7 @@ case "$command" in
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;
   unpin) cmd_unpin "$@" ;;
+  defaults) cmd_defaults "$@" ;;
   -h | --help | help) usage ;;
   *)
     usage >&2
