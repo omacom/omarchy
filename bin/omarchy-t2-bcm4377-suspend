@@ -44,11 +44,13 @@ rfkill_state=${OMARCHY_T2_BCM4377_RFKILL_STATE:-/var/lib/systemd/rfkill}
 wifi_retry_sleep=${OMARCHY_T2_BCM4377_WIFI_RETRY_SLEEP:-0.4}
 d0_sleep=${OMARCHY_T2_BCM4377_D0_SLEEP:-0.1}
 d0_tries=${OMARCHY_T2_BCM4377_D0_TRIES:-50}
+pci_rescan_sleep=${OMARCHY_T2_BCM4377_RESCAN_SLEEP:-0.5}
 # brcmfmac creates the netdev after an async firmware load and allows that
 # firmware 5s to come up, so a shorter wait tears down a load that worked.
 iface_tries=${OMARCHY_T2_BCM4377_IFACE_TRIES:-100}
 stamp=$run_root/omarchy-t2-bcm4377-unloaded
 wlan_off_stamp=$run_root/omarchy-t2-bcm4377-wlan-off
+bt_switch_stamp=$run_root/omarchy-t2-bcm4377-bt-rfkill
 released_stamp=$run_root/omarchy-t2-bcm4377-wifi-released
 connected_dir=$run_root/omarchy-t2-bcm4377-wifi-connected
 
@@ -89,6 +91,98 @@ wifi_bdf() {
     fi
   done
   return 1
+}
+
+bt_bdf() {
+  local dev
+  for dev in "$sys_root"/bus/pci/devices/*; do
+    [[ -r $dev/vendor && -r $dev/device ]] || continue
+    if [[ $(<"$dev/vendor") == "0x14e4" && $(<"$dev/device") == "0x5fa0" ]]; then
+      basename "$dev"
+      return 0
+    fi
+  done
+  return 1
+}
+
+pci_func_bound() {
+  local bdf=$1
+  [[ -n $bdf && -L $sys_root/bus/pci/devices/$bdf/driver ]]
+}
+
+# Live switch on the Bluetooth rfkill node under the BCM4377 function.
+# Prints 0 or 1 and returns 0 if a live node exists; returns 1 otherwise.
+live_bt_rfkill() {
+  local bdf node soft hard found=0 blocked=0
+  bdf=$(bt_bdf) || return 1
+  shopt -s nullglob
+  for node in "$sys_root/bus/pci/devices/$bdf/bluetooth"/hci*/rfkill*/soft; do
+    [[ -r $node ]] || continue
+    found=1
+    soft=$(<"$node")
+    hard=$(<"${node%/soft}/hard")
+    if [[ $soft == 1 || $hard == 1 ]]; then
+      blocked=1
+    fi
+  done
+  shopt -u nullglob
+  ((found)) || return 1
+  printf '%s\n' "$blocked"
+}
+
+persisted_bt_blocked() {
+  local bdf state
+  bdf=$(bt_bdf) || return 1
+  shopt -s nullglob
+  for state in "$rfkill_state"/*"$bdf"*:bluetooth; do
+    if [[ $(<"$state") == 1 ]]; then
+      shopt -u nullglob
+      return 0
+    fi
+  done
+  shopt -u nullglob
+  return 1
+}
+
+persist_bt() {
+  local value=$1 bdf state found=0
+  bdf=$(bt_bdf) || return 0
+  [[ -d $rfkill_state ]] || return 0
+  shopt -s nullglob
+  for state in "$rfkill_state"/*"$bdf"*:bluetooth; do
+    printf '%s\n' "$value" >"$state" || true
+    found=1
+  done
+  shopt -u nullglob
+  if ((found == 0)); then
+    printf '%s\n' "$value" >"$rfkill_state/pci-$bdf:bluetooth" || true
+  fi
+}
+
+set_bcm_bt_soft() {
+  local value=$1 bdf node
+  bdf=$(bt_bdf) || return 0
+  shopt -s nullglob
+  for node in "$sys_root/bus/pci/devices/$bdf/bluetooth"/hci*/rfkill*/soft; do
+    printf '%s\n' "$value" >"$node" || true
+  done
+  shopt -u nullglob
+}
+
+# Snapshot before unload_bluetooth. systemd-rfkill only flushes its saved state
+# file when it exits (~5s after a toggle), so turning Bluetooth off right before
+# sleep would otherwise be lost when hci_bcm4377 unloads.
+remember_bt_switch() {
+  local value=0 live
+  rm -f "$bt_switch_stamp"
+  if live=$(live_bt_rfkill); then
+    value=$live
+  elif persisted_bt_blocked; then
+    value=1
+  fi
+  mkdir -p "${bt_switch_stamp%/*}"
+  printf '%s\n' "$value" >"$bt_switch_stamp"
+  persist_bt "$value"
 }
 
 # Live switch on the rfkill node under the Wi-Fi function. A USB adapter's
@@ -271,12 +365,27 @@ unload_wifi() {
 
 # Freshly loaded hci_bcm4377 often probes hung, so a restore that had to
 # modprobe it asks the rebind unit to finish the job. A module that never
-# unloaded is left on its own: rebind would cycle a chip that is merely busy.
+# unloaded and is still bound is left on its own: rebind would cycle a chip
+# that is merely busy.
 restore_bluetooth() {
-  local freshly_loaded=0
+  local freshly_loaded=0 bt_val=""
+  if [[ -r $bt_switch_stamp ]]; then
+    bt_val=$(<"$bt_switch_stamp")
+  fi
+  if [[ -n $bt_val ]]; then
+    persist_bt "$bt_val"
+    systemctl stop systemd-rfkill.service >/dev/null 2>&1 || true
+    persist_bt "$bt_val"
+  fi
   if ! loaded hci_bcm4377; then
     modprobe hci_bcm4377 2>/dev/null || true
     freshly_loaded=1
+  elif ! pci_func_bound "$(bt_bdf || true)"; then
+    freshly_loaded=1
+  fi
+  if [[ -n $bt_val ]]; then
+    set_bcm_bt_soft "$bt_val"
+    persist_bt "$bt_val"
   fi
   systemctl start bluetooth.service >/dev/null 2>&1 || true
   if ((freshly_loaded)); then
@@ -340,6 +449,10 @@ wait_for_pci_wifi_d0() {
 load_wifi() {
   local attempt
   if loaded brcmfmac && [[ -z $(wifi_ifaces) ]]; then
+    if pci_func_bound "$(wifi_bdf || true)" && wait_for_wifi_iface; then
+      modprobe brcmfmac_wcc 2>/dev/null || true
+      return 0
+    fi
     unload_wifi || true
   fi
   for attempt in 1 2 3; do
@@ -350,6 +463,66 @@ load_wifi() {
     sleep "$wifi_retry_sleep"
   done
   echo "failed to load brcmfmac" >&2
+  return 1
+}
+
+# On battery S3, the BCM4377 combo chip can wake in PCI D0 with dead MMIO
+# (brcmfmac reads 0xffffffff, hci_bcm4377 OTP fails with -2). Hot-removing
+# both unbound functions and rescanning their parent PCI bridge resets the
+# chip. Never runs while either function is bound or a Wi-Fi iface exists.
+reenumerate_bcm4377() {
+  local wbdf bbdf dev real_dev rescan_path i
+  wbdf=$(wifi_bdf) || return 1
+  bbdf=$(bt_bdf || true)
+
+  if [[ -n $(wifi_ifaces) ]] || pci_func_bound "$wbdf" || pci_func_bound "$bbdf"; then
+    return 1
+  fi
+
+  # A prior failed attempt may have left a driver module loaded without
+  # binding the dead function. Unload unbound modules before removing PCI
+  # devices so rescan starts clean.
+  if loaded brcmfmac; then
+    unload_wifi || return 1
+  fi
+  if loaded hci_bcm4377; then
+    unload_bluetooth || return 1
+  fi
+
+  if [[ -n $(wifi_ifaces) ]] || pci_func_bound "$wbdf" || pci_func_bound "$bbdf"; then
+    return 1
+  fi
+
+  dev=$sys_root/bus/pci/devices/$wbdf
+  real_dev=$(readlink -f "$dev" 2>/dev/null || true)
+  if [[ -n $real_dev && -w $(dirname "$real_dev")/rescan ]]; then
+    rescan_path=$(dirname "$real_dev")/rescan
+  elif [[ -w $sys_root/bus/pci/rescan ]]; then
+    rescan_path=$sys_root/bus/pci/rescan
+  else
+    return 1
+  fi
+
+  [[ -w $dev/remove ]] || return 1
+  if [[ -n $bbdf && ! -w $sys_root/bus/pci/devices/$bbdf/remove ]]; then
+    return 1
+  fi
+
+  echo "re-enumerating unresponsive BCM4377 PCI functions ($wbdf${bbdf:+, $bbdf})"
+  printf '1\n' >"$dev/remove" || return 1
+  if [[ -n $bbdf ]]; then
+    printf '1\n' >"$sys_root/bus/pci/devices/$bbdf/remove" || true
+  fi
+  sleep "$pci_rescan_sleep"
+  printf '1\n' >"$rescan_path" || return 1
+
+  for i in $(seq 1 "$d0_tries"); do
+    if wifi_bdf >/dev/null && { [[ -z $bbdf ]] || bt_bdf >/dev/null; }; then
+      return 0
+    fi
+    sleep "$d0_sleep"
+  done
+  echo "warning: BCM4377 PCI functions did not reappear after rescan" >&2
   return 1
 }
 
@@ -386,6 +559,7 @@ pre() {
   # A stamp left from an earlier cycle must not look like this attempt finished.
   rm -f "$stamp"
   remember_wifi_switch
+  remember_bt_switch
   cancel_inflight
 
   if ! unload_bluetooth; then
@@ -434,7 +608,11 @@ resume() {
     echo "BCM4377 Wi-Fi function is not in D0; refusing to probe brcmfmac" >&2
     wifi_status=1
   elif ! bring_wifi_up; then
-    wifi_status=1
+    if reenumerate_bcm4377 && wait_for_pci_wifi_d0 && bring_wifi_up; then
+      echo "recovered BCM4377 via PCI re-enumeration"
+    else
+      wifi_status=1
+    fi
   fi
 
   restore_bluetooth

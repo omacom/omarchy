@@ -151,6 +151,12 @@ for module in "$@"; do
     mkdir -p "$sys/class/net/wlp115s0f0/device"
     ln -sfn "$sys/bus/pci/drivers/brcmfmac" "$sys/class/net/wlp115s0f0/device/driver"
   fi
+  if [[ $module == brcmfmac && ${RECOVER_AFTER_RESCAN:-0} == 1 ]]; then
+    if [[ -s $sys/devices/pci0000:00/0000:00:1c.0/rescan ]]; then
+      mkdir -p "$sys/class/net/wlp115s0f0/device"
+      ln -sfn "$sys/bus/pci/drivers/brcmfmac" "$sys/class/net/wlp115s0f0/device/driver"
+    fi
+  fi
 done
 exit 0
 SH
@@ -312,8 +318,9 @@ pass "unrelated hardware is left alone"
 setup_sysfs() {
   rm -rf "$sys" "$run" "$rfkill_dir"
   mkdir -p \
-    "$sys/bus/pci/devices/0000:73:00.0/ieee80211/phy0/rfkill1" \
-    "$sys/bus/pci/devices/0000:73:00.1/bluetooth/hci1/rfkill0" \
+    "$sys/devices/pci0000:00/0000:00:1c.0/0000:73:00.0/ieee80211/phy0/rfkill1" \
+    "$sys/devices/pci0000:00/0000:00:1c.0/0000:73:00.1/bluetooth/hci1/rfkill0" \
+    "$sys/bus/pci/devices" \
     "$sys/bus/pci/drivers/hci_bcm4377" \
     "$sys/bus/pci/drivers/brcmfmac" \
     "$sys/module/brcmfmac" \
@@ -322,10 +329,13 @@ setup_sysfs() {
     "$sys/class/net/wlp115s0f0/device" \
     "$run" \
     "$rfkill_dir"
+  ln -sfn "$sys/devices/pci0000:00/0000:00:1c.0/0000:73:00.0" "$sys/bus/pci/devices/0000:73:00.0"
+  ln -sfn "$sys/devices/pci0000:00/0000:00:1c.0/0000:73:00.1" "$sys/bus/pci/devices/0000:73:00.1"
   ln -sfn "$sys/bus/pci/drivers/brcmfmac" "$sys/class/net/wlp115s0f0/device/driver"
   printf '0x14e4\n' >"$sys/bus/pci/devices/0000:73:00.0/vendor"
   printf '0x4488\n' >"$sys/bus/pci/devices/0000:73:00.0/device"
   printf 'D0\n' >"$sys/bus/pci/devices/0000:73:00.0/power_state"
+  : >"$sys/bus/pci/devices/0000:73:00.0/remove"
   printf '0\n' >"$sys/bus/pci/devices/0000:73:00.0/ieee80211/phy0/rfkill1/soft"
   printf '0\n' >"$sys/bus/pci/devices/0000:73:00.0/ieee80211/phy0/rfkill1/hard"
   printf '0\n' >"$rfkill_dir/pci-0000:73:00.0:wlan"
@@ -333,9 +343,12 @@ setup_sysfs() {
   printf '0x1003\n' >"$sys/class/net/wlp115s0f0/flags"
   printf '0x14e4\n' >"$sys/bus/pci/devices/0000:73:00.1/vendor"
   printf '0x5fa0\n' >"$sys/bus/pci/devices/0000:73:00.1/device"
+  : >"$sys/bus/pci/devices/0000:73:00.1/remove"
   printf '0\n' >"$sys/bus/pci/devices/0000:73:00.1/bluetooth/hci1/rfkill0/soft"
   printf '0\n' >"$sys/bus/pci/devices/0000:73:00.1/bluetooth/hci1/rfkill0/hard"
   printf '0\n' >"$rfkill_dir/pci-0000:73:00.1:bluetooth"
+  : >"$sys/devices/pci0000:00/0000:00:1c.0/rescan"
+  : >"$sys/bus/pci/rescan"
   : >"$sys/bus/pci/drivers/hci_bcm4377/unbind"
   : >"$sys/bus/pci/drivers/hci_bcm4377/bind"
   ln -sfn driver "$sys/bus/pci/devices/0000:73:00.1/driver"
@@ -354,6 +367,7 @@ run_helper() {
     export OMARCHY_T2_BCM4377_WIFI_RETRY_SLEEP=0
     export OMARCHY_T2_BCM4377_D0_SLEEP="${D0_SLEEP:-0}"
     export OMARCHY_T2_BCM4377_D0_TRIES="${D0_TRIES:-5}"
+    export OMARCHY_T2_BCM4377_RESCAN_SLEEP=0
     export OMARCHY_T2_BCM4377_IFACE_TRIES=1
     export OMARCHY_T2_BCM4377_UNBIND_SLEEP=0
     export OMARCHY_T2_BCM4377_BIND_SLEEP=0
@@ -372,6 +386,7 @@ run_helper() {
     export FAIL_WIFI="${FAIL_WIFI:-0}"
     export FAIL_LOAD="${FAIL_LOAD:-0}"
     export RECOVER_IFACE="${RECOVER_IFACE:-0}"
+    export RECOVER_AFTER_RESCAN="${RECOVER_AFTER_RESCAN:-0}"
     export NM_WIFI_RADIO="${NM_WIFI_RADIO:-enabled}"
     export NM_DEVICE_STATE="${NM_DEVICE_STATE:-100 (connected)}"
     export RELOAD_ACTIVE="${RELOAD_ACTIVE:-0}"
@@ -570,6 +585,10 @@ grep -Fq $'rfkill\tunblock' "$calls" &&
   fail "resume leaves another adapter's saved wlan switch alone"
 [[ $(<"$sys/bus/pci/devices/0000:73:00.0/ieee80211/phy0/rfkill1/soft") == 0 ]] ||
   fail "resume leaves the BCM4377 killswitch unblocked"
+[[ ! -s $sys/bus/pci/devices/0000:73:00.0/remove ]] ||
+  fail "healthy resume does not hot-remove the Wi-Fi PCI function"
+[[ ! -s $sys/devices/pci0000:00/0000:00:1c.0/rescan ]] ||
+  fail "healthy resume does not rescan the PCI bridge"
 pass "resume loads brcmfmac as soon as the Wi-Fi function is in D0"
 
 setup_sysfs
@@ -852,3 +871,107 @@ assert_status 1 "$status" "a controller that stays at class 0 fails the rebind"
 grep -qx '0000:73:00.1' "$sys/bus/pci/drivers/hci_bcm4377/unbind" ||
   fail "the failing rebind still targeted the BCM4377 function"
 pass "a controller that stays at class 0 fails the rebind"
+
+# Battery S3 dead chip: Wi-Fi bringup fails with neither PCI function bound.
+# Fallback hot-removes both functions and rescans only the parent PCI bridge.
+setup_sysfs
+rm -rf "$sys/module/brcmfmac" "$sys/module/hci_bcm4377" "$sys/class/net/wlp115s0f0"
+rm -f "$sys/bus/pci/devices/0000:73:00.1/driver"
+set +e
+RECOVER_AFTER_RESCAN=1 run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 0 "$status" "resume recovers an unresponsive chip via PCI re-enumeration"
+grep -qx '1' "$sys/bus/pci/devices/0000:73:00.0/remove" ||
+  fail "fallback removes the BCM4377 Wi-Fi PCI function"
+grep -qx '1' "$sys/bus/pci/devices/0000:73:00.1/remove" ||
+  fail "fallback removes the BCM4377 Bluetooth PCI function"
+grep -qx '1' "$sys/devices/pci0000:00/0000:00:1c.0/rescan" ||
+  fail "fallback rescans the parent PCI bridge"
+[[ ! -s $sys/bus/pci/rescan ]] ||
+  fail "fallback does not rescan the global PCI bus when the parent bridge rescan exists"
+pass "unresponsive chip on resume recovers via parent PCI bridge re-enumeration"
+
+# Retry / recover after a prior failed attempt left hci_bcm4377 loaded in memory
+# without binding the dead PCI function: still unloads it and re-enumerates.
+setup_sysfs
+rm -rf "$sys/module/brcmfmac" "$sys/class/net/wlp115s0f0"
+rm -f "$sys/bus/pci/devices/0000:73:00.1/driver"
+set +e
+RECOVER_AFTER_RESCAN=1 run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 0 "$status" "retry recovers when hci_bcm4377 is loaded but unbound"
+log_before $'modprobe\t-r\thci_bcm4377' $'modprobe\thci_bcm4377' ||
+  fail "fallback unloads unbound hci_bcm4377 before rescanning and reloads it after" "$(cat "$calls")"
+grep -qx '1' "$sys/devices/pci0000:00/0000:00:1c.0/rescan" ||
+  fail "retry rescans the parent PCI bridge after unloading unbound hci_bcm4377"
+pass "retry with loaded-but-unbound hci_bcm4377 still unloads and re-enumerates"
+
+# Aborted-sleep safety: never hot-remove when either PCI function is bound.
+setup_sysfs
+rm -rf "$sys/module/brcmfmac" "$sys/class/net/wlp115s0f0"
+set +e
+RECOVER_AFTER_RESCAN=1 run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 1 "$status" "resume refuses to hot-remove while Bluetooth function is bound"
+[[ ! -s $sys/bus/pci/devices/0000:73:00.0/remove ]] ||
+  fail "bound PCI function prevents Wi-Fi hot-remove"
+[[ ! -s $sys/devices/pci0000:00/0000:00:1c.0/rescan ]] ||
+  fail "bound PCI function prevents PCI bridge rescan"
+pass "resume never hot-removes PCI functions while one is still bound"
+
+# Quick Bluetooth-off right before suspend (systemd-rfkill has not flushed yet):
+# live soft=1 overrides stale persisted 0 and stays blocked after resume.
+setup_sysfs
+printf '1\n' >"$sys/bus/pci/devices/0000:73:00.1/bluetooth/hci1/rfkill0/soft"
+printf '0\n' >"$rfkill_dir/pci-0000:73:00.1:bluetooth"
+set +e
+run_helper "$suspend" pre
+status=$?
+set -e
+assert_status 0 "$status" "pre snapshots live Bluetooth soft block before unload"
+[[ $(<"$run/omarchy-t2-bcm4377-bt-rfkill") == 1 ]] ||
+  fail "pre records live Bluetooth soft block in stamp"
+[[ $(<"$rfkill_dir/pci-0000:73:00.1:bluetooth") == 1 ]] ||
+  fail "pre flushes live Bluetooth soft block to systemd-rfkill state"
+# Simulate systemd-rfkill overwriting state back to 0 and fresh unblocked probe.
+printf '0\n' >"$rfkill_dir/pci-0000:73:00.1:bluetooth"
+printf '0\n' >"$sys/bus/pci/devices/0000:73:00.1/bluetooth/hci1/rfkill0/soft"
+rm -rf "$sys/module/brcmfmac" "$sys/module/hci_bcm4377"
+set +e
+run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 0 "$status" "resume restores quick Bluetooth-off state"
+[[ $(<"$rfkill_dir/pci-0000:73:00.1:bluetooth") == 1 ]] ||
+  fail "resume keeps quick Bluetooth-off persisted as blocked"
+[[ $(<"$sys/bus/pci/devices/0000:73:00.1/bluetooth/hci1/rfkill0/soft") == 1 ]] ||
+  fail "resume applies quick Bluetooth-off to the live killswitch"
+pass "Bluetooth toggled off shortly before suspend stays off after resume"
+
+# Quick Bluetooth-on right before suspend: live soft=0 overrides stale persisted 1.
+setup_sysfs
+printf '0\n' >"$sys/bus/pci/devices/0000:73:00.1/bluetooth/hci1/rfkill0/soft"
+printf '1\n' >"$rfkill_dir/pci-0000:73:00.1:bluetooth"
+set +e
+run_helper "$suspend" pre
+status=$?
+set -e
+assert_status 0 "$status" "pre snapshots live Bluetooth unblock before unload"
+[[ $(<"$run/omarchy-t2-bcm4377-bt-rfkill") == 0 ]] ||
+  fail "pre records live Bluetooth unblock in stamp"
+printf '1\n' >"$rfkill_dir/pci-0000:73:00.1:bluetooth"
+printf '1\n' >"$sys/bus/pci/devices/0000:73:00.1/bluetooth/hci1/rfkill0/soft"
+rm -rf "$sys/module/brcmfmac" "$sys/module/hci_bcm4377"
+set +e
+run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 0 "$status" "resume restores quick Bluetooth-on state"
+[[ $(<"$rfkill_dir/pci-0000:73:00.1:bluetooth") == 0 ]] ||
+  fail "resume keeps quick Bluetooth-on persisted as unblocked"
+[[ $(<"$sys/bus/pci/devices/0000:73:00.1/bluetooth/hci1/rfkill0/soft") == 0 ]] ||
+  fail "resume applies quick Bluetooth-on to the live killswitch"
+pass "Bluetooth toggled on shortly before suspend stays on after resume"
