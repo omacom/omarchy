@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Док"
   },
-  "appearance.dock.autohide": {
-    "label": "Аутоматски сакриј Dock"
-  },
-  "appearance.dock.always-on": {
-    "label": "Увек видљив Dock"
-  },
   "appearance.dock.position": {
     "label": "Положај Dock-а"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Плутајући"
-  },
-  "appearance.unlock": {
-    "label": "Откључај"
   },
   "trigger.toggle": {
     "label": "Укључи/искључи"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1094,16 +1070,18 @@
     "label": "Искључи екран лаптопа"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Укључи пресликавање екрана"
+    "label": "Пресликавање укључено"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Искључи пресликавање екрана"
+    "label": "Пресликавање искључено"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Пребаци на хибридни GPU"
+    "label": "Пребаци на dGPU",
+    "description": "Омогући хибридну наменску GPU"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Пребаци на интегрисани GPU"
+    "label": "Пребаци на iGPU",
+    "description": "Користи само интегрисану GPU"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Укључи тачпед"
@@ -1451,5 +1429,43 @@
   },
   "system.snapshots.restore": {
     "label": "Врати овај снимак"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Пријава без лозинке"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.tiling": {
+    "label": "Док у поплочаном"
+  },
+  "appearance.dock.floating-only": {
+    "label": "Док само у плутајућем"
+  },
+  "appearance.dock.visibility": {
+    "label": "Видљивост дока"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Увек видљив"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Прва апликација сакрива"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Увек сакривен"
+  },
+  "install.gaming.tools": {
+    "label": "Алати за игре",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Алати за игре",
+    "description": "MangoHud, Gamescope, GameMode"
   }
 }
