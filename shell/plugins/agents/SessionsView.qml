@@ -147,6 +147,7 @@ Item {
           view.nowMs = Date.now()
           view.failedSources = result.errors
           view.sessions = result.sessions
+          view.message = ""
         } catch (error) {
           view.message = Commons.I18n.t("agents.sessionsUnavailable")
         }
