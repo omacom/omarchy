@@ -1,34 +1,34 @@
 # Spartieji klavišai
 
-Visus pagrindinius klavišų derinius galite pamatyti su `Super + K` (Tmux derinius su `Super + Alt + K` ir Herdr derinius su `Super + Ctrl + K`).
+Visus pagrindinius klavišų susiejimus galite pamatyti paspaudę `Super + K` (Tmux susiejimus su `Super + Alt + K` ir Herdr susiejimus su `Super + Ctrl + K`).
 
 ## Kaip išdėstyti spartieji klavišai
 
-Kiekvienas spartusis klavišas yra vienoje plokštumoje, kurią nustato jo modifikatoriai, ir kiekviena plokštuma turi vieną paskirtį. Būtent dėl to spartieji klavišai nesusilieja, ir paprastai galite atspėti, kur kas yra.
+Kiekvienas spartusis klavišas yra tam tikroje plokštumoje, kurią nustato jo modifikatoriai, ir kiekviena plokštuma turi vieną paskirtį. Dėl to spartieji klavišai nesusilieja, o jūs paprastai galite atspėti, kur kas yra.
 
 | Plokštuma | Kas joje yra | Pavyzdžiai |
 | --- | --- | --- |
-| `Super + key` | Sistema: langai, darbo sritys, išdėstymai ir pagrindiniai meniu | `Super + Space` Omarchy meniu, `Super + W` uždaryti langą, `Super + F` visas ekranas |
+| `Super + key` | Sistema: langai, darbo erdvės, išdėstymai ir pagrindiniai meniu | `Super + Space` Omarchy meniu, `Super + W` uždaryti langą, `Super + F` per visą ekraną |
 | `Super + Shift + key` | Programos | `Super + Shift + B` naršyklė, `Super + Shift + E` el. paštas, `Super + Shift + N` redaktorius |
 | `Super + Ctrl + key` | Skydeliai ir sistemos meniu | `Super + Ctrl + A` garsas, `Super + Ctrl + N` tinklas, `Super + Ctrl + C` fiksavimo meniu |
-| `Super + Ctrl + Alt + key` | Greiti veiksmai ir pranešimai | `Super + Ctrl + Alt + T` rodyti laiką, `Super + Ctrl + Alt + B` akumuliatorius, `Super + Ctrl + Alt + C` ekrano kopija |
+| `Super + Ctrl + Alt + key` | Greiti veiksmai ir pranešimai | `Super + Ctrl + Alt + T` rodyti laiką, `Super + Ctrl + Alt + B` baterija, `Super + Ctrl + Alt + C` ekrano kopija |
 
-Pridėjus `Alt` prie sparčiojo klavišo, gaunamas to paties dalyko variantas, niekada kažkas nesusijusio:
+Pridėjus `Alt` prie sparčiojo klavišo gaunate to paties dalyko variantą, niekada nieko nesusijusio:
 
 - `Super + Shift + B` atidaro naršyklę; `Super + Shift + Alt + B` atidaro privatų langą
 - `Super + Shift + E` atidaro el. paštą; `Super + Shift + Alt + E` pradeda naują laišką
 - `Super + F` įjungia visą ekraną; `Super + Alt + F` įjungia visą plotį
 - `Super + Ctrl + C` atidaro fiksavimo meniu; `Super + Ctrl + Alt + C` praleidžia meniu ir padaro ekrano kopiją
 
-Pridedant spartųjį klavišą:
+Kai pridedate spartųjį klavišą:
 
 1. Pasirinkite plokštumą pagal tai, ką jis daro, tada pasirinkite klavišą.
-2. Neperkelkite esamo sparčiojo klavišo, kad atlaisvintumėte vietos. Raskite laisvą klavišą tinkamoje plokštumoje.
+2. Neperkeldinėkite esamo sparčiojo klavišo, kad atlaisvintumėte vietą. Raskite laisvą klavišą tinkamoje plokštumoje.
 3. `Alt` naudokite tik sparčiojo klavišo be jo variantui.
 
-Keli spartieji klavišai pažeidžia šias taisykles, nes taip patogiau. `Shift` su rodykle arba `Tab` perkelia arba apgręžia, o ne atidaro programą, o `Print`, medijos klavišai, `Alt + Tab` ir `Ctrl + Alt + Del` veikia taip, kaip ir visur kitur. Tai išimtys, o ne pavyzdžiai, kuriuos reikėtų kopijuoti.
+Keletas sparčiųjų klavišų pažeidžia šias taisykles, nes taip patogu. `Shift` su rodykle arba `Tab` perkelia arba apgręžia, o ne atidaro programą, o `Print`, medijos klavišai, `Alt + Tab` ir `Ctrl + Alt + Del` veikia taip pat, kaip visur kitur. Tai išimtys, o ne pavyzdžiai, kuriuos reikia kopijuoti.
 
-Jei numatytasis derinys jums netinka (tarkime, norite `Super + Shift + S` ekrano kopijoms kaip Windows), perriškite jį faile `~/.config/hypr/bindings.lua`.
+Jei numatytasis susiejimas jums netinka (tarkime, norite `Super + Shift + S` ekrano kopijoms, kaip Windows), pakeiskite jį faile `~/.config/hypr/bindings.lua`.
 
 ## Naršymas
 
@@ -36,40 +36,39 @@ Jei numatytasis derinys jums netinka (tarkime, norite `Super + Shift + S` ekrano
 | ----------------------- | --------------------- |
 | `Super + Space` | Omarchy meniu (programos ir visa kita) |
 | `Super + Alt + Space` | Programų tinklelis |
-| `Super + Escape` | Sistemos meniu (pristabdyti, paleisti iš naujo ir kt.) |
+| `Super + Escape` | Sistemos meniu (pristabdymas, paleidimas iš naujo ir kt.) |
 | `Super + Ctrl + L` | Užrakinti kompiuterį |
-| `Super + W` arba `Super + Q` | Uždaryti langą |
+| `Super + W` or `Super + Q` | Uždaryti langą |
 | `Ctrl + Alt + Del` | Uždaryti visus langus |
 | `Super + K` | Rodyti visus sparčiuosius klavišus |
 | `Super + Alt + K` | Rodyti tmux sparčiuosius klavišus |
 | `Super + Ctrl + K` | Rodyti herdr sparčiuosius klavišus |
 | `Super + M` | Sumažinti langą į doką |
-| `Super + T` | Perjungti langą tarp plytelių / slankiojo režimo |
+| `Super + T` | Perjungti lango dėliojimo / slankųjį režimą |
 | `Super + J` | Perjungti lango padėtį (horizontali / vertikali) |
-| `Super + O` | Perjungti lango iškėlimą į lipnų ir slankųjį režimą |
-| `Super + L` | Perjungti dwindle, slankųjį ir slinkties išdėstymus iš eilės |
-| `Super + Alt + L` | Perjungti išdėstymus atvirkštine tvarka iš eilės |
-| `Super + P` | Perjungti pseudo lango stilių (natūralus ir ištemptas) |
-| `Super + F` | Visas ekranas |
-| `Super + Alt + F` | Visas plotis |
-| `Super + Ctrl + F` | Visas ekranas lango viduje |
-| `Super + 1…9/0` | Pereiti į konkrečią darbo sritį (0 yra 10) sufokusuotame monitoriuje |
-| `Super + Tab` | Pereiti į kitą darbo sritį sufokusuotame monitoriuje |
-| `Super + Shift + Tab` | Pereiti į ankstesnę darbo sritį sufokusuotame monitoriuje |
-| `Super + Ctrl + Tab` | Pereiti į buvusią darbo sritį sufokusuotame monitoriuje |
-| `Super + Shift + 1…9/0` | Perkelti langą į darbo sritį sufokusuotame monitoriuje |
-| `Super + Shift + Alt + 1…9/0` | Perkelti langą į darbo sritį sufokusuotame monitoriuje nesekant paskui |
-| `Super + S` | Perjungti visą scratchpad sritį |
-| `Super + Alt + S` | Perkelti langą į visą scratchpad sritį |
-| `Super + the key above Tab` (grave on US layouts) | Perjungti Quake konsolę |
-| `Super + Shift + the key above Tab` (grave on US layouts) | Perkelti langą į Quake konsolę |
+| `Super + O` | Perjungti lango pavertimą prilipusiu ir slankiuoju |
+| `Super + L` | Cikliškai pereiti dwindle, slankųjį ir slenkantį išdėstymus |
+| `Super + Alt + L` | Cikliškai pereiti išdėstymus atvirkštine tvarka |
+| `Super + F` | Per visą ekraną |
+| `Super + Alt + F` | Per visą plotį |
+| `Super + Ctrl + F` | Per visą ekraną lango viduje |
+| `Super + 1…9/0` | Pereiti į konkrečią darbo erdvę (0 yra 10) sutelktame monitoriuje |
+| `Super + Tab` | Pereiti į kitą darbo erdvę sutelktame monitoriuje |
+| `Super + Shift + Tab` | Pereiti į ankstesnę darbo erdvę sutelktame monitoriuje |
+| `Super + Ctrl + Tab` | Pereiti į buvusią darbo erdvę sutelktame monitoriuje |
+| `Super + Shift + 1…9/0` | Perkelti langą į darbo erdvę sutelktame monitoriuje |
+| `Super + Shift + Alt + 1…9/0` | Perkelti langą į darbo erdvę sutelktame monitoriuje, bet nesekti paskui jį |
+| `Super + S` | Perjungti visą scratchpad |
+| `Super + Alt + S` | Perkelti langą į visą scratchpad |
+| `Super + the key above Tab` (grave JAV išdėstymuose) | Perjungti Quake konsolę |
+| `Super + Shift + the key above Tab` (grave JAV išdėstymuose) | Perkelti langą į Quake konsolę |
 | `Super + Shift + Ctrl + Arrows` | Perkelti langą į monitorių ta kryptimi |
-| `Super + Shift + Alt + Arrows` | Perkelti darbo sritį į monitorių ta kryptimi |
-| `Super + Arrow` | Perkelti fokusą į langą rodyklės kryptimi, ekrano krašte pereinant į tos pusės monitorių |
-| `Super + Shift + Arrow` | Sukeisti langą su kitu rodyklės kryptimi, įskaitant langą tos pusės monitoriuje |
+| `Super + Shift + Alt + Arrows` | Perkelti darbo erdvę į monitorių ta kryptimi |
+| `Super + Arrow` | Perkelti židinį į langą rodyklės kryptimi, ekrano krašte pereinant į toje pusėje esantį monitorių |
+| `Super + Shift + Arrow` | Sukeisti langą su kitu rodyklės kryptimi, įskaitant esantį toje pusėje esančiame monitoriuje |
 | `Super + Minus` | Išplėsti langą į kairę |
-| `Super + Equal` | Suspausti langą į kairę |
-| `Super + Shift + Minus` | Suspausti langą į viršų |
+| `Super + Equal` | Sutraukti langą iš kairės |
+| `Super + Shift + Minus` | Sutraukti langą iš viršaus |
 | `Super + Shift + Equal` | Išplėsti langą žemyn |
 | `Super + Alt + Minus/Equal` | Tas pats dydžio keitimas mažesniais žingsniais |
 | `Super + Ctrl + Minus/Equal` | Tas pats dydžio keitimas didesniais žingsniais |
@@ -77,29 +76,29 @@ Jei numatytasis derinys jums netinka (tarkime, norite `Super + Shift + S` ekrano
 | `Super + Home` | Atkurti išsaugotą lango plotį |
 | `Super + Left Mouse` | Vilkti langą |
 | `Super + Right Mouse` | Keisti lango dydį |
-| `Super + Scroll Wheel` | Slinkti per darbo sritis sufokusuotame monitoriuje |
+| `Super + Scroll Wheel` | Slinkti per darbo erdves sutelktame monitoriuje |
 | `Super + G` | Perjungti langų grupavimą |
 | `Super + Alt + G` | Iškelti langą iš grupės |
-| `Super + Alt + Tab` | Perjungti langus grupėje iš eilės |
-| `Super + Alt + Shift + Tab` | Perjungti langus grupėje atvirkštine tvarka iš eilės |
-| `Super + Alt + Scroll Wheel` | Perjungti langus grupėje iš eilės |
+| `Super + Alt + Tab` | Cikliškai pereiti langus grupėje |
+| `Super + Alt + Shift + Tab` | Cikliškai pereiti langus grupėje atgaline tvarka |
+| `Super + Alt + Scroll Wheel` | Cikliškai pereiti langus grupėje |
 | `Super + Alt + 1/2/3/4/5` | Pereiti į konkretų langą grupėje |
-| `Super + Alt + Arrow` | Perkelti langą į grupę rodyklės kryptimi, įskaitant langą tos pusės monitoriuje |
-| `Super + Ctrl + Left/Right` | Judėti tarp langų plytelių grupėje |
-| `Super + Ctrl + Z` | Priartinti ekraną (kartokite, kad priartintumėte dar labiau) |
+| `Super + Alt + Arrow` | Perkelti langą į grupę rodyklės kryptimi, įskaitant esantį toje pusėje esančiame monitoriuje |
+| `Super + Ctrl + Left/Right` | Pereiti tarp langų dėliojimo grupės viduje |
+| `Super + Ctrl + Z` | Priartinti ekraną (kartokite, kad priartintumėte daugiau) |
 | `Super + Ctrl + Alt + Z` | Visiškai atitolinti ekraną |
 | `Super + /` | Pereiti į priekį per monitoriaus mastelio parinktis |
 | `Super + Alt + /` | Pereiti atgal per monitoriaus mastelio parinktis |
-| `Alt + Tab` | Perjungti langus aktyvioje darbo srityje į priekį iš eilės |
-| `Alt + Shift + Tab` | Perjungti langus aktyvioje darbo srityje atgal iš eilės |
-| `Ctrl + Alt + Tab` | Perjungti fokusą per monitorius į priekį iš eilės |
-| `Ctrl + Alt + Shift + Tab` | Perjungti fokusą per monitorius atgal iš eilės |
+| `Alt + Tab` | Cikliškai pereiti langus aktyvioje darbo erdvėje į priekį |
+| `Alt + Shift + Tab` | Cikliškai pereiti langus aktyvioje darbo erdvėje atgal |
+| `Ctrl + Alt + Tab` | Cikliškai perkelti židinį per monitorius į priekį |
+| `Ctrl + Alt + Shift + Tab` | Cikliškai perkelti židinį per monitorius atgal |
 | `Super + I` | Perjungti įvesties kalbą (kai yra daugiau nei vienas išdėstymas arba įvesties metodas) |
 | `Super + Shift + I` | Perjungti įvesties kalbą atgal |
 
-Jutikliniame kilimėlyje trijų ir keturių pirštų braukimai perjungia darbo sritis, perkelia langus ir atidaro meniu bei Quake konsolę; gestus žr. [klaviatūra, pelė ir jutiklinis kilimėlis](34-keyboard-mouse-trackpad.md).
+Jutikliniame kilimėlyje perbraukimai trimis ir keturiais pirštais perjungia darbo erdves, perkelia langus ir atidaro meniu bei Quake konsolę; gestus žr. [klaviatūra, pelė ir jutiklinis kilimėlis](34-keyboard-mouse-trackpad.md).
 
-Dydis keičiamas dviem klavišais dešinėje nuo 0, kad ir kas ant jų būtų atspausdinta jūsų klaviatūroje: `-` ir `=` JAV klaviatūrose, `+` ir `´` daniškose ir švediškose, `+` ir `\` norvegiškose, `ß` ir `´` vokiškose, `'` ir `¡` ispaniškose, o `-` ir `^` japoniškose (JIS). `Super + K` juos išvardija taip, kaip atspausdinta jūsų klaviatūroje. JIS klaviatūroje `Super + ^` yra `Super + Equal`, o `Super + Shift + -` (kuriuo įvedama `=`) yra `Super + Shift + Minus`. Monitoriaus masteliui ir slaptažodžių tvarkytuvei naudojamas `/`; išdėstymuose, kuriuose `/` įvedamas tik su Shift, kaip daugumoje europietiškų, vietoj jo naudojamas klavišas kairėje nuo dešiniojo Shift (`-` daniškame ir vokiškame).
+Dydis keičiamas dviem klavišais dešinėje nuo 0, kad ir kas ant jų būtų atspausdinta jūsų klaviatūroje: `-` ir `=` JAV klaviatūrose, `+` ir `´` daniškose ir švediškose, `+` ir `\` norvegiškose, `ß` ir `´` vokiškose, `'` ir `¡` ispaniškose ir `-` ir `^` japoniškose (JIS). `Super + K` juos išvardija taip, kaip atspausdinta jūsų klaviatūroje. JIS išdėstyme `Super + ^` yra `Super + Equal`, o `Super + Shift + -` (kuriuo įvedama `=`) yra `Super + Shift + Minus`. Monitoriaus mastelis ir slaptažodžių tvarkyklė naudoja `/`; išdėstymuose, kuriuose `/` įvedamas tik su Shift, kaip daugumoje europietiškų, jie naudoja klavišą kairėje nuo dešiniojo Shift (`-` daniškame ir vokiškame).
 
 ## Sistemos valdikliai
 
@@ -107,7 +106,7 @@ Dydis keičiamas dviem klavišais dešinėje nuo 0, kad ir kas ant jų būtų at
 | ----------------------- | --------------------- |
 | `Super + Ctrl + A` | Garso skydelis |
 | `Super + Ctrl + B` | Bluetooth skydelis |
-| `Super + Ctrl + N` | Wi-Fi / tinklo skydelis |
+| `Super + Ctrl + N` | Wifi / tinklo skydelis |
 | `Super + Ctrl + D` | Ekrano skydelis |
 | `Super + Ctrl + P` | Maitinimo skydelis |
 | `Super + Ctrl + X` | Agentų skydelis |
@@ -115,14 +114,14 @@ Dydis keičiamas dviem klavišais dešinėje nuo 0, kad ir kas ant jų būtų at
 | `Super + Ctrl + Alt + E` | Pasaulio laikrodžio skydelis |
 | `Super + Ctrl + 1-9` | Perjungti juostos skydelį pagal padėtį |
 | `Super + Ctrl + S` | Bendrinimo meniu (per LocalSend) |
-| `Super + Ctrl + C` | Fiksavimo valdikliai (ekrano kopija / įrašymas / rinkiklis) |
-| `Super + Ctrl + O` | Perjungimo meniu |
-| `Super + Ctrl + H` | Aparatinės įrangos meniu |
-| `Super + Ctrl + E` | Jaustukų rinkiklis |
-| `Super + Ctrl + .` | Transkoduoti mediją |
+| `Super + Ctrl + C` | Fiksavimo valdikliai (ekrano kopija / įrašymas / parinkiklis) |
+| `Super + Ctrl + O` | Perjungti meniu |
+| `Super + Ctrl + H` | Aparatūros meniu |
+| `Super + Ctrl + E` | Jaustukų parinkiklis |
+| `Super + Ctrl + .` | Perkoduoti mediją |
 | `Super + Shift + Ctrl + A` | Paleisti numatytąjį agentą |
-| `Power` klavišas | Sistemos meniu |
-| `Super + Shift + Copilot` klavišas | Omarchy meniu |
+| `Power` key | Sistemos meniu |
+| `Super + Shift + Copilot` key | Omarchy meniu |
 
 ## Koregavimai
 
@@ -130,15 +129,15 @@ Dydis keičiamas dviem klavišais dešinėje nuo 0, kad ir kas ant jų būtų at
 | ----------------------- | --------------------- |
 | `Shift + Brightness Up` | Didžiausias ekrano ryškumas |
 | `Shift + Brightness Down` | Mažiausias ekrano ryškumas |
-| `Alt + Brightness Up/Down` | Tikslūs 1 % ryškumo pakeitimai |
-| `Alt + Volume Up/Down` | Tikslūs 1 % garsumo pakeitimai |
-| `Keyboard Brightness Up/Down` | Šviesesnis / tamsesnis klaviatūros apšvietimas |
-| `Keyboard Backlight` | Perjungti klaviatūros apšvietimo lygius iš eilės |
-| `Ctrl + Brightness Up/Down` | Šviesesnis / tamsesnis klaviatūros apšvietimas klaviatūrose be savų klavišų |
+| `Alt + Brightness Up/Down` | Tikslūs 1% ryškumo pakeitimai |
+| `Alt + Volume Up/Down` | Tikslūs 1% garsumo pakeitimai |
+| `Keyboard Brightness Up/Down` | Klaviatūros apšvietimas ryškesnis / blankesnis |
+| `Keyboard Backlight` | Cikliškai pereiti klaviatūros apšvietimo lygius |
+| `Ctrl + Brightness Up/Down` | Klaviatūros apšvietimas ryškesnis / blankesnis klaviatūrose, kurios neturi tam skirtų klavišų |
 | `Mic Mute` | Nutildyti mikrofoną |
 | `Shift + Mute` | Perjungti garso išvestį |
 | `Touchpad Toggle` | Įjungti arba išjungti jutiklinį kilimėlį |
-| `Display` klavišas | Perjungti darbo srities išdėstymą iš eilės |
+| `Display` key | Cikliškai keisti darbo erdvės išdėstymą |
 | `Alt + Play` | Kitas takelis |
 | `Alt + Shift + Play` | Ankstesnis takelis |
 
@@ -148,16 +147,16 @@ Dydis keičiamas dviem klavišais dešinėje nuo 0, kad ir kas ant jų būtų at
 | ----------------------- | --------------------- |
 | `Super + Return` | Terminalas |
 | `Super + Alt + Return` | Tmux terminalas |
-| `Super + Ctrl + Return` | Herdr (agentų tvarkytuvė) |
-| `Super + Shift + Return` arba `Super + Shift + B` | Naršyklė |
+| `Super + Ctrl + Return` | Herdr (agentų tvarkyklė) |
+| `Super + Shift + Return` or `Super + Shift + B` | Naršyklė |
 | `Super + Shift + Alt + B` | Naršyklė (privatus / inkognito režimas) |
-| `Super + Shift + F` | Failų tvarkytuvė |
-| `Super + Shift + Alt + F` | Failų tvarkytuvė terminalo cwd kataloge |
+| `Super + Shift + F` | Failų tvarkyklė |
+| `Super + Shift + Alt + F` | Failų tvarkyklė terminalo cwd kataloge |
 | `Super + Shift + M` | Muzika (Spotify) |
 | `Super + Shift + Alt + M` | Muzika (cliamp) |
-| `Super + Shift + /` | Slaptažodžių tvarkytuvė (1password) |
-| `Super + Shift + Q` arba `Calculator` klavišas | Skaičiuotuvas (Omacalc) |
-| `Super + Shift + D` | Docker (lazydocker, kai įdiegta) |
+| `Super + Shift + /` | Slaptažodžių tvarkyklė (1password) |
+| `Super + Shift + Q` or `Calculator` key | Skaičiuotuvas (Omacalc) |
+| `Super + Shift + D` | Docker (lazydocker, kai įdiegtas) |
 | `Super + Shift + T` | Veikla (btop) |
 | `Super + Shift + N` | Redaktorius (Plain arba jūsų pasirinktas numatytasis) |
 | `Super + Shift + C` | Kalendorius ([HEY](https://hey.com/)) |
@@ -176,7 +175,7 @@ Dydis keičiamas dviem klavišais dešinėje nuo 0, kad ir kas ant jų būtų at
 | `Super + Shift + Alt + X` | X (naujas įrašas) |
 | `Super + Shift + Y` | YouTube |
 
-Keiskite / pridėkite derinius faile `~/.config/hypr/bindings.lua`.
+Keiskite / pridėkite susiejimus faile `~/.config/hypr/bindings.lua`.
 
 ## Universali iškarpinė
 
@@ -186,9 +185,9 @@ Keiskite / pridėkite derinius faile `~/.config/hypr/bindings.lua`.
 | `Super + C` | Kopijuoti |
 | `Super + X` | Iškirpti (ne terminale) |
 | `Super + V` | Įklijuoti |
-| `Super + Ctrl + V` | Iškarpinės tvarkytuvė |
+| `Super + Ctrl + V` | Iškarpinės tvarkyklė |
 
-Paprastai Linux sistemoje terminale kopijuoti ir įklijuoti reikia `Ctrl + Shift + C/V`, o visur kitur – `Ctrl + C/V`. Šie suvienodinti Omarchy iškarpinės spartieji klavišai veikia visur.
+Paprastai Linux sistemoje terminale kopijuoti ir įklijuoti reikia `Ctrl + Shift + C/V`, o visur kitur – `Ctrl + C/V`. Šie Omarchy suvienodinti iškarpinės spartieji klavišai veikia visur.
 
 ## Fiksavimas
 
@@ -199,16 +198,16 @@ Paprastai Linux sistemoje terminale kopijuoti ir įklijuoti reikia `Ctrl + Shift
 | `Super + Ctrl + C` | Fiksavimo meniu |
 | `Alt + Print Screen` | Ekrano įrašymas |
 | `Super + Shift + Ctrl + Alt + C` | Ekrano įrašymas be garso, praleidžiant meniu (paspauskite dar kartą, kad sustabdytumėte) |
-| `Super + Print Screen` | Spalvų rinkiklis |
-| `Super + Ctrl + Print Screen` | Teksto išgavimas į iškarpinę |
-| `Super + Alt + [` | Sumažinti internetinės kameros perdangą įrašant |
-| `Super + Alt + ]` | Padidinti internetinės kameros perdangą įrašant |
+| `Super + Print Screen` | Spalvų parinkiklis |
+| `Super + Ctrl + Print Screen` | Teksto išskyrimas į iškarpinę |
+| `Super + Alt + [` | Sumažinti internetinės kameros perdangą įrašymo metu |
+| `Super + Alt + ]` | Padidinti internetinės kameros perdangą įrašymo metu |
 | `Alt + Shift + L` | Kopijuoti dabartinį URL iš žiniatinklio programos arba naršyklės |
 | `Alt + Shift + D` | Atsisiųsti dabartinio puslapio vaizdo įrašą į `~/Videos` |
 | `Alt + Space` | Pradėti / sustabdyti diktavimą (reikia _Setup > Defaults > Dictation_) |
-| `Right Alt` | Laikykite, kad diktuotumėte (reikia _Setup > Defaults > Dictation_) |
+| `Right Alt` | Laikyti nuspaudus, kad diktuotumėte (reikia _Setup > Defaults > Dictation_) |
 
-Su ekrano įrašymais spartusis klavišas pirmiausia paklausia, kokio garso norite, tada pradeda įrašyti. Paspauskite jį dar kartą, kad sustabdytumėte. Išsamesnės informacijos žr. [ekrano kopijos ir įrašymas](12-screenshots-recording.md).
+Įrašant ekraną, spartusis klavišas pirmiausia paklausia, kokio garso norite, tada pradeda įrašyti. Paspauskite jį dar kartą, kad sustabdytumėte. Išsamesnės informacijos žr. [ekrano kopijos ir įrašymas](12-screenshots-recording.md).
 
 Visos fiksavimo parinktys taip pat pasiekiamos Omarchy meniu (`Super + Space`) skiltyje _Trigger > Capture_.
 
@@ -216,7 +215,7 @@ Visos fiksavimo parinktys taip pat pasiekiamos Omarchy meniu (`Super + Space`) s
 
 | Spartusis klavišas | Funkcija |
 | ----------------------- | --------------------- |
-| `Super + ,` | Veikti su naujausiu pranešimu: atidaryti jį arba paspausti vienintelį jo mygtuką, pasirinkti iš jo variantų arba atmesti jį, kai variantų nėra |
+| `Super + ,` | Veikti su naujausiu pranešimu: atidaryti jį arba paspausti vienintelį jo mygtuką, pasirinkti iš jo parinkčių arba atmesti jį, kai jis jų neturi |
 | `Super + Shift + ,` | Atmesti visus pranešimus |
 | `Super + Ctrl + ,` | Valdyti pranešimus klaviatūra |
 | `Super + Alt + ,` | Atmesti naujausią pranešimą |
@@ -232,15 +231,15 @@ Visos fiksavimo parinktys taip pat pasiekiamos Omarchy meniu (`Super + Space`) s
 | `Super + Backspace` | Perjungti lango skaidrumą |
 | `Super + Ctrl + Backspace` | Perjungti vieno lango kvadrato kraštinių santykį |
 
-Papildomi fono vaizdai yra `~/.config/omarchy/backgrounds/<theme name>`. Taip pat pasiekiama Omarchy meniu skiltyje _Install > Style > Background_.
+Papildomi fono paveikslėliai yra `~/.config/omarchy/backgrounds/<theme name>`. Taip pat pasiekiama Omarchy meniu per _Install > Style > Background_.
 
 Visos stiliaus parinktys taip pat pasiekiamos Omarchy meniu (`Super + Space`) skiltyje _Appearance_.
 
-## Perjungimai
+## Perjungikliai
 
 | Spartusis klavišas | Funkcija |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + I` | Perjungti užrakinimą esant neveiklumui |
+| `Super + Ctrl + I` | Perjungti užrakinimą esant neaktyvumui |
 | `Super + Ctrl + Delete` | Įjungti / išjungti nešiojamojo kompiuterio ekraną |
 | `Super + Ctrl + Alt + Delete` | Perjungti nešiojamojo kompiuterio ekrano veidrodinį atspindėjimą |
 | `Super + Shift + Space` | Perjungti viršutinę juostą |
@@ -257,30 +256,30 @@ Visos stiliaus parinktys taip pat pasiekiamos Omarchy meniu (`Super + Space`) sk
 | `Super + Ctrl + Alt + R` | Žiūrėti visus priminimus |
 | `Super + Ctrl + Shift + R` | Išvalyti visus priminimus |
 
-## Informaciniai pranešimai
+## Žinutės
 
 | Spartusis klavišas | Funkcija |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + Alt + T` | Rodyti laiką kaip pranešimą |
-| `Super + Ctrl + Alt + B` | Rodyti akumuliatorių kaip pranešimą |
-| `Super + Ctrl + Alt + W` | Perjungti orus kaip pranešimą |
+| `Super + Ctrl + Alt + B` | Rodyti bateriją kaip pranešimą |
+| `Super + Ctrl + Alt + W` | Perjungti orų rodymą kaip pranešimą |
 
 ## Tmux
 
-Priešdėlio klavišas yra `Ctrl + Space` (taip pat veikia `Ctrl + B`). Šiuos derinius galite keisti faile `~/.config/tmux/tmux.conf`.
+Priešdėlio klavišas yra `Ctrl + Space` (`Ctrl + B` taip pat veikia). Šiuos susiejimus galite keisti faile `~/.config/tmux/tmux.conf`.
 
-### Polangiai
+### Sritys
 
 | Spartusis klavišas | Funkcija |
 | ----------------------- | --------------------- |
 | `Prefix + v` | Padalyti sritį šalia (vertikaliai) |
-| `Prefix + h` | Padalyti sritį žemiau (horizontaliai) |
-| `Prefix + x` | Uždaryti sritį |
-| `Prefix + z` | Perjungti srities priartinimą (visas ekranas) |
-| `Alt + Enter` | Padalyti sritį žemiau (be priešdėlio) |
+| `Prefix + h` | Padalyti sritį apačioje (horizontaliai) |
+| `Prefix + x` | Užmušti sritį |
+| `Prefix + z` | Perjungti srities priartinimą (per visą ekraną) |
+| `Alt + Enter` | Padalyti sritį apačioje (be priešdėlio) |
 | `Alt + Shift + Enter` | Padalyti sritį šalia (be priešdėlio) |
-| `Alt + Escape` | Uždaryti sritį (be priešdėlio) |
-| `Ctrl + Alt + Arrows` | Judėti tarp sričių |
+| `Alt + Escape` | Užmušti sritį (be priešdėlio) |
+| `Ctrl + Alt + Arrows` | Pereiti tarp sričių |
 | `Ctrl + Alt + Shift + Arrows` | Keisti sričių dydį |
 
 ### Langai
@@ -288,10 +287,10 @@ Priešdėlio klavišas yra `Ctrl + Space` (taip pat veikia `Ctrl + B`). Šiuos d
 | Spartusis klavišas | Funkcija |
 | ----------------------- | --------------------- |
 | `Prefix + c` | Naujas langas |
-| `Prefix + k` | Uždaryti langą |
+| `Prefix + k` | Užmušti langą |
 | `Prefix + r` | Pervadinti langą |
-| `Alt + 1-9` | Pereiti į konkretų langą |
-| `Alt + Arrow Left/Right` | Judėti tarp langų |
+| `Alt + 1-9` | Eiti į konkretų langą |
+| `Alt + Arrow Left/Right` | Pereiti tarp langų |
 | `Alt + Shift + Arrow Left/Right` | Perkelti langą į kairę / dešinę |
 
 ### Seansai
@@ -299,12 +298,12 @@ Priešdėlio klavišas yra `Ctrl + Space` (taip pat veikia `Ctrl + B`). Šiuos d
 | Spartusis klavišas | Funkcija |
 | ----------------------- | --------------------- |
 | `Prefix + C` | Naujas seansas |
-| `Prefix + K` | Uždaryti seansą |
+| `Prefix + K` | Užmušti seansą |
 | `Prefix + R` | Pervadinti seansą |
 | `Prefix + N` | Kitas seansas |
 | `Prefix + P` | Ankstesnis seansas |
-| `Alt + Arrow Up/Down` | Judėti tarp seansų |
-| `Prefix + s` | Išvardinti seansus |
+| `Alt + Arrow Up/Down` | Pereiti tarp seansų |
+| `Prefix + s` | Išvardyti seansus |
 | `Prefix + d` | Atsijungti nuo seanso |
 
 ### Kopijavimo režimas (vi stiliaus)
@@ -319,13 +318,13 @@ Priešdėlio klavišas yra `Ctrl + Space` (taip pat veikia `Ctrl + B`). Šiuos d
 
 | Spartusis klavišas | Funkcija |
 | ----------------------- | --------------------- |
-| `Prefix + q` | Įkelti konfigūraciją iš naujo |
-| `Prefix + ?` | Rodyti Tmux klavišų derinius |
-| `Prefix + :` | Komandų raginimas |
+| `Prefix + q` | Iš naujo įkelti konfigūraciją |
+| `Prefix + ?` | Rodyti Tmux klavišų susiejimus |
+| `Prefix + :` | Komandų eilutė |
 
 ### Tmux išdėstymo funkcijos
 
-Šios funkcijos turi būti vykdomos Tmux seanso viduje.
+Šias funkcijas reikia vykdyti Tmux seanso viduje.
 
 | Komanda | Funkcija |
 | ------- | -------- |
@@ -333,29 +332,29 @@ Priešdėlio klavišas yra `Ctrl + Space` (taip pat veikia `Ctrl + B`). Šiuos d
 | `tdlm <ai> [<second_ai>]` | Sukurti kūrimo išdėstymą kiekvienam pakatalogiui |
 | `tsl <count> <command>` | Sukurti kelių sričių spiečiaus išdėstymą |
 
-## Ghostty terminalas
+## Ghostty Terminal
 
-Ghostty terminalas įdiegiamas Omarchy meniu skiltyje _Install > Terminal_.
+Ghostty terminalas įdiegiamas Omarchy meniu per _Install > Terminal_.
 
 | Spartusis klavišas | Funkcija |
 | ----------------------- | --------------------- |
-| `Ctrl + Shift + E` | Naujas padalijimas žemiau |
+| `Ctrl + Shift + E` | Naujas padalijimas apačioje |
 | `Ctrl + Shift + O` | Naujas padalijimas šalia |
-| `Ctrl + Alt + Arrows` | Judėti tarp padalijimų |
+| `Ctrl + Alt + Arrows` | Pereiti tarp padalijimų |
 | `Super + Ctrl + Shift + Arrows` | Keisti padalijimo dydį 10 eilučių |
 | `Super + Ctrl + Shift + Alt + Arrows` | Keisti padalijimo dydį 100 eilučių |
 | `Ctrl + Shift + T` | Naujas skirtukas |
-| `Ctrl + Shift + Arrows` | Judėti tarp skirtukų |
-| `Alt + Numbers` | Pereiti į konkretų skirtuką |
+| `Ctrl + Shift + Arrows` | Pereiti tarp skirtukų |
+| `Alt + Numbers` | Eiti į konkretų skirtuką |
 | `Shift + Pg Up/Down` | Slinkti istoriją |
 | `Ctrl + Left mouse` | Atidaryti nuorodą naršyklėje |
 
-## Failų tvarkytuvė
+## File Manager
 
 | Spartusis klavišas | Funkcija |
 | ------------------- | ------------------------------ |
 | `Ctrl + L` | Eiti į kelią |
-| `Space` | Peržiūrėti failą (naršoma rodyklėmis) |
+| `Space` | Peržiūrėti failą (rodyklėmis naršoma) |
 | `Alt + Up` | Eiti į tėvinį aplanką |
 
 ## Neovim (su lazyvim)
@@ -365,14 +364,14 @@ Ghostty terminalas įdiegiamas Omarchy meniu skiltyje _Install > Terminal_.
 | Spartusis klavišas | Funkcija |
 | ------------------------ | ------------------------------- |
 | `Space` | Rodyti komandų parinktis |
-| `Space Space` | Atidaryti failą naudojant neaiškiąją paiešką |
+| `Space Space` | Atidaryti failą naudojant apytikslę paiešką |
 | `Space E` | Perjungti šoninę juostą |
 | `Space G G` | Rodyti git valdiklius |
-| `Space S G` | Ieškoti failo turinio |
-| `Ctrl + W W` | Šokinėti tarp šoninės juostos ir redaktoriaus |
+| `Space S G` | Ieškoti failo turinyje |
+| `Ctrl + W W` | Pereiti tarp šoninės juostos ir redaktoriaus |
 | `Ctrl + Left/right arrow` | Keisti šoninės juostos dydį |
-| `Shift + H` | Eiti į kairį failo skirtuką |
-| `Shift + L` | Eiti į dešinį failo skirtuką |
+| `Shift + H` | Eiti į kairįjį failo skirtuką |
+| `Shift + L` | Eiti į dešinįjį failo skirtuką |
 | `Space B D` | Uždaryti failo skirtuką |
 
 ### Esant šoninėje juostoje
@@ -386,11 +385,11 @@ Ghostty terminalas įdiegiamas Omarchy meniu skiltyje _Install > Terminal_.
 | `R` | Pervadinti pažymėtą failą / katalogą |
 | `?` | Rodyti visų komandų pagalbą |
 
-[Žiūrėti visus Neovim sparčiuosius klavišus, sukonfigūruotus LazyVim](https://www.lazyvim.org/keymaps).
+[Žr. visus Neovim sparčiuosius klavišus, kuriuos sukonfigūravo LazyVim](https://www.lazyvim.org/keymaps).
 
-## Greiti jaustukai
+## Greitieji jaustukai
 
-Galite naudoti `Super + Ctrl + E`, kad būtų parodytas visas jaustukų rinkiklis, kuris įdės pasirinkimą į iškarpinę, arba galite naudoti šias greitos prieigos parinktis.
+Galite naudoti `Super + Ctrl + E`, kad būtų parodytas visas jaustukų parinkiklis, kuris įdės pasirinkimą į iškarpinę, arba galite naudoti šias greitosios prieigos parinktis.
 
 | Spartusis klavišas | EM | Užuomina |
 | ------------ | -- | ---------- |
@@ -410,7 +409,7 @@ Galite naudoti `Super + Ctrl + E`, kad būtų parodytas visas jaustukų rinkikli
 | `Shift + CapsLock M P` | 🙏 | malda |
 | `Shift + CapsLock M D` | 🤤 | seilėtekis |
 | `Shift + CapsLock M M` | 💰 | pinigai |
-| `Shift + CapsLock M X` | 🎉 | xellebrate |
+| `Shift + CapsLock M X` | 🎉 | šventė |
 | `Shift + CapsLock M 1` | 💯 | 100% |
 | `Shift + CapsLock M T` | 🥂 | tostas |
 | `Shift + CapsLock M O` |👌 | gerai |
@@ -418,12 +417,12 @@ Galite naudoti `Super + Ctrl + E`, kad būtų parodytas visas jaustukų rinkikli
 | `Shift + CapsLock M A` |💪 | ranka |
 | `Shift + CapsLock M B` |🤯 | sprogimas |
 
-## Greiti užbaigimai
+## Greitieji užbaigimai
 
 | Spartusis klavišas | Užbaigimas |
 | ------------ |  ---------- |
-| `Shift + CapsLock Space Space` | — (ilgas brūkšnys) |
+| `Shift + CapsLock Space Space` | — (mdash) |
 | `Shift + CapsLock Space N` | Jūsų vardas (kaip įvesta sąrankos metu) |
 | `Shift + CapsLock Space E` | Jūsų el. paštas (kaip įvesta sąrankos metu) |
 
-Galite pridėti daugiau savų, redaguodami `~/.XCompose`, tada terminale paleisdami `omarchy restart xcompose`, kad pakeitimai būtų pritaikyti.
+Galite pridėti daugiau savų redaguodami `~/.XCompose`, tada terminale paleiskite `omarchy restart xcompose`, kad pakeitimai būtų pritaikyti.
