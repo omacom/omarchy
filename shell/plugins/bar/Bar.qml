@@ -1698,7 +1698,7 @@ Item {
   // restart's cover asks before it fades.
   function drawn() {
     return panels.instances.every(panel => panel.presented) &&
-      (Object.keys(layoutWidgets.entries).length === 0 ||
+      (layoutWidgets.keys.length === 0 ||
         moduleSlots.some(slot => slot && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0))
   }
 
