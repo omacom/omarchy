@@ -14,7 +14,6 @@ fi
 sysctl_needs_apply=0
 for pair in \
   "/proc/sys/kernel/split_lock_mitigate=0" \
-  "/proc/sys/vm/compaction_proactiveness=0" \
   "/proc/sys/vm/stat_interval=10" \
   "/proc/sys/net/ipv4/tcp_slow_start_after_idle=0" \
   "/proc/sys/net/ipv4/tcp_notsent_lowat=131072" \
@@ -42,7 +41,6 @@ fi
 if (( sysctl_needs_apply == 1 )); then
   sudo /usr/lib/systemd/systemd-sysctl \
     --prefix=kernel.split_lock_mitigate \
-    --prefix=vm.compaction_proactiveness \
     --prefix=vm.stat_interval \
     --prefix=net.ipv4.tcp_slow_start_after_idle \
     --prefix=net.ipv4.tcp_notsent_lowat \
