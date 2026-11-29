@@ -30,7 +30,7 @@ local TITLEBARS = "/usr/lib/omarchy-hyprland-titlebars/titlebars.so"
 local TITLEBAR_TAG = "omarchy-titlebar"
 local TITLEBAR_HEIGHT = 30
 local CASCADE_STEP = 36
-local CASCADE_SLOTS = 7
+local CASCADE_SLOTS = 4
 local IN_PLACE_INSET = 10
 local LONE_SHARE = 0.8
 
@@ -100,9 +100,10 @@ end
 
 -- How far a cascaded window sits from the centre of its monitor, each one a
 -- step down and to the right of the last. A step clears the titlebar of the
--- window beneath.
+-- window beneath. The cascade starts at the centre and only goes down: a step
+-- up would lift the titlebar under the bar on a short screen.
 local function cascade_offset()
-  return (cascade - math.floor(CASCADE_SLOTS / 2)) * CASCADE_STEP
+  return cascade * CASCADE_STEP
 end
 
 -- The part of a monitor windows have to themselves, in the layout's own
