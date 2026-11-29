@@ -27,12 +27,12 @@ Panel {
   readonly property color surface: Commons.Color.popups.background
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property string assetsDir: Quickshell.env("OMARCHY_PATH") + "/shell/plugins/agents/assets/"
-  readonly property string fallbackAgentGlyph: "\u{f16a3}"
-  // State glyphs distinct from the Agents panel robot on the right:
-  // blocked -> progress_alert (!), working -> progress_star, done -> progress_check, idle -> sleep (zzz).
-  readonly property string stateGlyph: blockedCount > 0 ? "\u{f0cbc}"
-    : (workingCount > 0 ? "\u{f1788}"
-    : (doneCount > 0 ? "\u{f0995}" : "\u{f04b2}"))
+  readonly property string fallbackAgentGlyph: "\u{f06a9}"
+  // Robot face variations distinct from the Agents panel's robot_excited (^ ^):
+  // blocked -> robot_confused (!?), working -> robot (awake), done -> robot_happy, idle -> robot_outline (resting).
+  readonly property string stateGlyph: blockedCount > 0 ? "\u{f169f}"
+    : (workingCount > 0 ? "\u{f06a9}"
+    : (doneCount > 0 ? "\u{f1719}" : "\u{f167a}"))
   // How far a lit row reaches past its text, so text stays in line with the hero.
   readonly property real rowBleed: Style.space(8)
 
