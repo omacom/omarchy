@@ -1,138 +1,144 @@
-# Horní panel
+# Horní lišta
 
-Pruh podél horní části obrazovky je panel Omarchy. Není to přišroubovaná stavová lišta, ale součást shellu Omarchy, jediného dlouhodobě běžícího procesu Quickshell, který kreslí také nabídku, oznámení, vyskakovací okna OSD a zamykací obrazovku. Proto se dokonale stylizuje se vším ostatním a proto se panel otevře okamžitě, místo aby spouštěl novou aplikaci.
+Pruh podél horního okraje obrazovky je lišta Omarchy. Není to přišroubovaná stavová lišta, ale součást shellu Omarchy, jediného dlouho běžícího procesu Quickshell, který kreslí také nabídku, oznámení, vyskakovací okna OSD a zamykací obrazovku. Proto dokonale ladí se vším ostatním a proto se panel otevře okamžitě, místo aby spouštěl novou aplikaci.
 
-Je to také jediný kus plochy, který je vždy na obrazovce, takže stojí za to vědět, co všechny ty malé glyfy dělají.
+Je to také jediná část plochy, která je neustále na obrazovce, takže stojí za to vědět, co všechny ty malé glyfy dělají.
 
-## Co je na něm ve výchozím nastavení
+## Co na ní je ve výchozím nastavení
 
-Panel má tři sekce. Vlevo sedí logo Omarchy (spouštěč nabídky) a ukazatele pracovních ploch. Uprostřed máte stavové ukazatele, hodiny, Elsewhen (světové hodiny), počasí a odznak aktualizace Omarchy. Vpravo: rozložení klávesnice (když je nakonfigurováno více než jedno), systémová lišta, agenti, bluetooth, síť, zvuk, displej a napájení.
+Lišta má tři sekce. Vlevo sedí logo Omarchy (spouštěč nabídky) a indikátory pracovních ploch. Uprostřed máte stavové indikátory, hodiny, Elsewhen (světové hodiny), počasí a odznak aktualizace Omarchy. Vpravo: systémovou lištu, rozložení klávesnice (když je nakonfigurováno více než jedno rozložení nebo metoda vstupu), agenty, bluetooth, síť, zvuk, displej a napájení.
 
-Několik z nich se objeví, jen když mají co říct. Rozložení klávesnice se objeví, jen pokud jste nakonfigurovali více než jedno rozložení. Odznak aktualizace se objeví, jen když čeká aktualizace Omarchy. A ikona agentů se objeví, když Omarchy poprvé najde na počítači používání AI pro kódování (viz [AI](17-ai.md)).
+Některé z nich se ukážou, jen když mají co říct. Rozložení klávesnice se objeví, jen pokud jste nakonfigurovali více než jedno rozložení nebo metodu vstupu. Odznak aktualizace se objeví, jen když čeká aktualizace Omarchy.
 
-## Klikání kolem
+## Klikání
 
-Téměř každý widget dělá něco při levém, pravém a prostředním kliknutí a několik jich reaguje na posouvání. To je část, kterou lidé přehlížejí — pravé a prostřední tlačítko je místo, kde se skrývá spousta dobrých věcí.
+Téměř každý widget něco dělá na levé, pravé a prostřední kliknutí a několik jich reaguje na rolování. Tohle je část, která lidem uniká — pod pravým a prostředním tlačítkem se skrývá spousta dobrých věcí.
 
-| Widget | Vlevo | Vpravo | Prostřední / posouvání |
+| Widget | Levé | Pravé | Prostřední / rolování |
 | --- | --- | --- | --- |
 | Nabídka | Nabídka Omarchy | Nový terminál | — |
-| Pracovní plochy | Zaměřit danou pracovní plochu | — | Posouvání: další/předchozí pracovní plocha |
+| Pracovní plochy | Přepnout na danou pracovní plochu na tomto monitoru | — | Rolování: další/předchozí pracovní plocha |
 | Hodiny | Vyskakovací kalendář | Přepnout formát popisku | Prostřední: výběr časového pásma |
+| Světové hodiny | Panel světových hodin | Obnovit | Prostřední: obnovit |
 | Počasí | Vyskakovací předpověď | Úplné počasí jako oznámení | Prostřední: obnovit |
-| Zvuk | Panel zvuku | Ztlumit | Prostřední: panel · posouvání: hlasitost |
-| Mikrofon | Ztlumit mikrofon | — | Prostřední: panel zvuku · posouvání: vstupní hlasitost |
+| Zvuk | Panel zvuku | Ztlumit | Prostřední: panel · rolování: hlasitost |
+| Mikrofon | Ztlumit mikrofon | — | Prostřední: panel zvuku · rolování: vstupní hlasitost |
 | Síť | Panel sítě | — | — |
-| Bluetooth | Panel Bluetooth | Přepnout rádio | — |
-| Displej | Panel displeje | — | Posouvání: jas |
+| Bluetooth | Panel Bluetooth | Přepnout bezdrátový modul | — |
+| Displej | Panel displeje | — | Rolování: jas |
 | Napájení | Panel napájení | Přepnout procenta baterie | — |
-| Média | Přehrát/pozastavit | Vyskakovací obal alba | Prostřední: další · posouvání: předchozí/další |
-| Agenti | Panel agentů | Spustit vašeho agenta | Prostřední: další předplatné |
-| Lišta | Najeďte pro odhalení zásuvky | Pravé kliknutí na šipku pro správu | — |
+| Média | Přehrát/pozastavit | Vyskakovací okno s obrázkem alba | Prostřední: další · rolování: předchozí/další |
+| Agenti | Panel agentů | Spustit vašeho agenta | Prostřední: obnovit využití |
+| Systémová lišta | Najetím myší zobrazit zásuvku | Pravým tlačítkem na šipku spravovat | — |
 | Aktualizace Omarchy | Spustit aktualizaci | — | — |
 
-Ne všechno v této tabulce je na vašem panelu hned po vybalení. Widget médií (nyní přehrávané MPRIS s posouvající se skladbou a interpretem) i widget mikrofonu jsou zabudované, ale ve výchozím nastavení vypnuté — přidejte je, pokud je chcete, jak je popsáno níže.
+Ne všechno v té tabulce máte na liště hned po instalaci. Widget médií (právě hrající MPRIS s rolujícím názvem skladby a interpretem) i widget mikrofonu jsou vestavěné, ale ve výchozím nastavení vypnuté — přidejte si je, pokud je chcete, jak je popsáno níže.
 
 ## Panely
 
-Kliknutím na ikonu panelu se otevře panel, což je řádné vyskakovací okno s posuvníky, seznamy a navigací z klávesnice, nikoli popisek. Každý má také klávesovou zkratku, takže nikdy nemusíte mířit na 16pixelový glyf:
+Kliknutí na ikonu na liště otevře panel, což je pořádné vyskakovací okno s posuvníky, seznamy a ovládáním klávesnicí, ne jen popisek. Každý má také klávesovou zkratku, takže nikdy nemusíte mířit na 16pixelový glyf:
 
 | Klávesová zkratka | Panel |
 | --- | --- |
 | `Super + Ctrl + A` | Zvuk |
-| `Super + Ctrl + W` | Síť |
+| `Super + Ctrl + N` | Síť |
 | `Super + Ctrl + B` | Bluetooth |
 | `Super + Ctrl + D` | Displej |
 | `Super + Ctrl + P` | Napájení |
 | `Super + Ctrl + Alt + D` | Kalendář |
 | `Super + Ctrl + Alt + E` | Světové hodiny |
+| `Super + Ctrl + X` | Agenti |
 | `Super + Ctrl + 1-9` | Přepnout n-tý panel v pravé sekci |
 
-Panely nejsou jen výpisy. Jsou místem, kde danou věc skutečně uděláte:
+Panely nejsou jen údaje ke čtení. Právě v nich se daná věc skutečně dělá:
 
-- **Zvuk** má hlavní posuvník hlasitosti, výběr výstupního zařízení a mixér pro jednotlivé aplikace, takže můžete ztlumit tu jednu záložku prohlížeče, aniž byste se dotkli všeho ostatního.
-- **Síť** vyhledává Wi-Fi, zobrazuje sílu signálu, připojuje se a umožňuje vám vybrat poskytovatele DNS.
+- **Zvuk** má hlavní posuvník hlasitosti, výběr výstupního zařízení a mixér pro jednotlivé aplikace, takže můžete ztlumit tu jednu kartu prohlížeče, aniž byste sahali na všechno ostatní.
+- **Síť** vyhledává Wi-Fi, ukazuje sílu signálu, připojuje a umožňuje vybrat poskytovatele DNS.
 - **Bluetooth** uvádí vaše zařízení s připojením/odpojením a úrovněmi baterie.
-- **Napájení** zobrazuje statistiky baterie, přepíná profily napájení (pamatuje si samostatnou volbu pro baterii a AC) a vypisuje některé informace o systému.
-- **Displej** obsahuje posuvník jasu, velikost textu, předvolby škálování monitoru a — když máte více než jednu obrazovku — ovládací prvky pro jednotlivé monitory. Podrobnější příběh viz [monitory](33-monitors.md).
-- **Hodiny** otevírají mřížku měsíce s čísly týdnů ISO a krokováním po měsících.
+- **Napájení** ukazuje statistiky baterie, přepíná profily napájení (pamatuje si zvláštní volbu pro baterii a pro AC) a vypisuje některé informace o systému.
+- **Displej** nese posuvník jasu, velikost textu, předvolby škálování monitoru a — když máte více než jednu obrazovku — ovládací prvky pro jednotlivé monitory. Hlubší příběh najdete v části [monitory](33-monitors.md).
+- **Hodiny** otevírají měsíční mřížku s čísly týdnů ISO a krokováním po měsících.
+- **Světové hodiny** drží řádek pro každé město, s jeho počasím a s tím, jak se mu v jeho dni daří. Vyhledávání nachází města stejně jako časová pásma, takže Fort Lauderdale je Fort Lauderdale, a ne New York. Pokud řádek nahoře jmenuje špatné město, klikněte na něj a řekněte, kde jste; vyberte místo v jiném časovém pásmu a systémové hodiny se tam přesunou také, což se hodí na cestách. Najeďte na město a klikněte na tlačítko osoby, abyste řekli, kdo tam žije — prostá jména, nebo uživatelská jména GitHub s `@`, která s sebou přinesou i jejich tváře.
 
-Každý panel přijímá klávesnici stejně jako myš: šipky se pohybují, Return aktivuje, Tab přejde na sousední panel a Escape zavře.
+Každý panel přijímá klávesnici stejně jako myš: šipky se pohybují, Return aktivuje, Tab přejde na sousední panel a Escape zavírá.
 
-`Super + Ctrl + 1-9` počítá panely zleva doprava v pravé sekci, přičemž přeskakuje lištu, protože nemá vlastní panel. Číslo tedy odpovídá ikoně, na kterou byste ukázali.
+`Super + Ctrl + 1-9` počítá panely zleva doprava v pravé sekci a přeskakuje systémovou lištu, protože ta nemá vlastní panel. Číslo tedy odpovídá ikoně, na kterou byste ukázali.
 
 ### Tailscale a Dropbox
 
-Další dva widgety se na panelu objeví, až když nainstalujete odpovídající službu z **Instalovat → Služba**, a oba stojí za to znát, protože dělají víc než jen hlásí stav.
+Další dva widgety se na liště objeví, teprve až nainstalujete odpovídající službu z **Instalace → Služba**, a oba stojí za pozornost, protože dělají víc než jen hlásí stav.
 
-Panel **Tailscale** připojuje a odpojuje tailnet, přepíná mezi účty a vybírá výstupní uzel (v seznamu se objevují vaše vlastní počítače i regiony Mullvadu). Prochází také vaše počítače — a když je jeden vybrán, `s` mu pošle soubory přes Taildrop, což je nejrychlejší způsob, jak přesunout soubor do telefonu nebo jiného notebooku. `c` zkopíruje IP počítače, `n` jeho název a `d` jeho úplné jméno DNS. Na každém řádku počítače je také tlačítko pro odeslání, pokud raději klikáte. Totéž z terminálu je `omarchy tailscale send <machine> [file...]`.
+Panel **Tailscale** připojuje a odpojuje tailnet, přepíná mezi účty a vybírá výstupní uzel (v tom seznamu se objeví vaše vlastní stroje i regiony Mullvad). Také prochází vaše stroje — a když je jeden vybraný, `s` mu pošle soubory přes Taildrop, což je nejrychlejší způsob, jak přesunout soubor do telefonu nebo jiného laptopu. `c` kopíruje IP stroje, `n` jeho jméno a `d` jeho úplný název DNS. Na každém řádku stroje je také tlačítko pro odeslání, pokud raději klikáte. Totéž z terminálu je `omarchy tailscale send <machine> [file...]`.
 
-Panel **Dropbox** zajišťuje přihlášení, zobrazuje, kolik úložiště jste využili, a uvádí nedávno synchronizované soubory.
+Panel **Dropbox** řeší přihlášení, ukazuje, kolik úložiště jste využili, a uvádí nedávno synchronizované soubory.
 
-Odebráním kterékoli služby se její widget z panelu opět odstraní.
+Odebrání kterékoli služby stáhne její widget z lišty zpět.
 
-## Ukazatele
+## Indikátory
 
-Malý shluk uprostřed je widget ukazatelů. Jsou to stavové glyfy pro režimy, které jste zapnuli: nerušit, noční světlo, zařazená [připomínka](09-reminders.md), aktivní nahrávání obrazovky, zůstat vzhůru a [diktování](11-text-extraction-dictation.md). Rozsvítí se, když je režim aktivní, a jinak zůstávají stranou — najeďte nalevo od hodin (nad nimi na svislém panelu) a nahlédněte na neaktivní. Kliknutím na ukazatel daný režim přepnete. Ještě jeden je pouze stavový: vzdálená relace svítí červeně, zatímco je někdo připojen k tomuto počítači přes gliff.
+Malý shluk uprostřed je widget indikátorů. Jsou to stavové glyfy pro režimy, které jste zapnuli: nerušit, noční světlo, zařazenou [připomínku](09-reminders.md), aktivní nahrávání obrazovky a zůstat vzhůru, plus varování, když je zapnuté sudo bez hesla nebo je někdo připojený ke vzdálené relaci. Rozsvítí se, když je režim aktivní, a jinak zůstávají stranou — najeďte těsně vedle nich, tam, kde by seděly ty neaktivní, abyste na ně nahlédli. Kliknutí na indikátor daný režim přepne. Ještě jeden je pouze stavový: vzdálená relace svítí červeně, když je někdo připojený k tomuto stroji přes gliff.
 
-Pokud byste je raději měli vždy viditelné, nastavte na widgetu `alwaysShow` na `true`. A pokud vám záleží jen na některých, uveďte ty, které chcete, v `items`: `["Dnd", "Reminder", "NightLight"]`. Můžete mít více než jeden widget ukazatelů, takže různé sekce mohou zobrazovat různé podmnožiny.
+Pokud chcete, aby byly viditelné pořád, nastavte na widgetu `alwaysShow` na `true`. A pokud vám záleží jen na některých z nich, uveďte ty požadované v `items`: `["Dnd", "Reminder", "NightLight"]`. Widgetů indikátorů můžete mít více než jeden, takže různé sekce mohou zobrazovat různé podmnožiny.
 
-## Přeskupení panelu
+## Přeskládání lišty
 
-Panel se konfiguruje sám. Pro přesouvání věcí nemusíte otevírat konfigurační soubor.
+Lišta se konfiguruje sama. Nemusíte kvůli přesouvání věcí otevírat konfigurační soubor.
 
-Uchopte prázdný kus panelu kolem středu a přetáhněte ho směrem k jinému okraji obrazovky a panel se tam přesune — vlevo, vpravo, nahoře i dole funguje a každý widget se přizpůsobí (svislé panely se vracejí ke kompaktním formám pouze s ikonami). Kliknutí a podržení zahájí stejné přetažení. Dvojitým levým kliknutím na totéž prázdné místo přepnete pozadí panelu z průhledného na skleněné a neprůhledné. A přetáhněte jakýkoli widget, chcete-li změnit jeho pořadí, nebo ho hoďte do jiné sekce.
+Chyťte prázdné místo na liště kolem středu a táhněte je k jinému okraji obrazovky a lišta se tam přesune — funguje levá, pravá, horní i dolní strana a každý widget se přizpůsobí (svislé lišty přejdou do kompaktních forem jen s ikonami). Stejné tažení zahájí kliknutí a podržení. Dvojité kliknutí levým tlačítkem na totéž prázdné místo přepíná pozadí lišty z průhledného přes skleněné až po neprůhledné. A kterýkoli widget přetáhněte, chcete-li změnit jeho pořadí nebo ho hodit do jiné sekce; ostatní widgety se roztáhnou, aby uvolnily místo tam, kam dopadne.
 
-Widget, který chcete mít po ruce, ale ne stále na očích, může jít do zásuvky systémové lišty: přetáhněte ho na lištu a zásuvka se otevře, aby ho přijala. Sedí tam za ikonami aplikací, objeví se pokaždé, když se objeví zásuvka, a zásuvku drží otevřenou, dokud je otevřený jeho panel. Přetáhněte ho zpět ven na panel a vrátí se zpět.
+Střed lišty je box: cokoli je v něm, zůstává vycentrované jako jedna skupina a widgety po jeho stranách visí na jeho okrajích. Když widget táhnete, box se ukáže jako obrys, nebo jako čára přes lištu, když je prázdný, a můžete pustit do něj nebo vedle něj. Když by puštění dopadlo do boxu, box se zvětší, aby widget přijal.
 
-Pokud si raději vybíráte z nabídky, **Akce → Vzhled → Panel** má polohu a **Pozadí panelu** vybírá, jak je panel vykreslen: **Neprůhledný panel**, **Skleněný panel** (průhledný, s rozmazáním toho, co je za ním), nebo **Průhledný panel**.
+Widget, který chcete mít po ruce, ale ne pořád na očích, může jít do zásuvky systémové lišty: přetáhněte ho na systémovou lištu a zásuvka se otevře, aby ho přijala. Sedí tam za ikonami aplikací, ukazuje se, kdykoli se ukáže zásuvka, a nechává svou zásuvku otevřenou, když je jeho panel nahoře. Přetáhněte ho zpět na lištu, abyste ho vrátili.
 
-Tytéž věci mají příkazy, což je to, co chcete pro nastavení [dotfiles](31-dotfiles.md):
+Pokud raději vybíráte z nabídky, **Vzhled → Lišta nabídek** má pozici a **Pozadí lišty** vybírá, jak se lišta kreslí: **Neprůhledná lišta**, **Skleněná lišta** (průhledná, s rozmazaným pozadím za ní) nebo **Průhledná lišta**.
+
+Tytéž věci mají příkazy, což je to, co chcete pro sestavu [dotfiles](31-dotfiles.md):
 
 ```bash
 omarchy bar position bottom
 omarchy bar background glassy  # opaque, glassy, none, or cycle
-omarchy bar move omarchy.clock --section center --index 0
+omarchy bar move omarchy.weather --section centerBegin --index 0
 omarchy bar move omarchy.bluetooth --section tray  # into the tray's drawer
 omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
-Chcete-li widget zcela přidat nebo odebrat, použijte příkazy pluginů. `omarchy plugin list` vypíše každý widget, který shell zná, s jeho id, a pak:
+Chcete-li widget přidat nebo odebrat úplně, použijte příkazy pluginů. `omarchy plugin list` vypíše každý widget, který shell zná, s jeho id, a potom:
 
 ```bash
-omarchy plugin enable omarchy.media --section center
+omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
-## Skrývání panelu
+## Skrytí lišty
 
-`Super + Shift + Space` přepne panel vypnuto a zase zapnuto, aniž by zabilo shell — panely a klávesové zkratky dál fungují, jen získáte pixely zpět. Je to také v nabídce pod **Akce → Vzhled → Panel → Skrýt panel**.
+`Super + Shift + Space` lištu vypne a zase zapne, aniž by zabil shell — panely a klávesové zkratky dál fungují, jen dostanete zpět pixely. Je to také v nabídce pod **Vzhled → Lišta nabídek → Skrýt lištu**.
 
 ## Konfigurační soubor
 
-Vše je uloženo v `~/.config/omarchy/shell.json` pod klíčem `bar`. Tady je zkrácená verze:
+Všechno je uloženo v `~/.config/omarchy/shell.json` pod klíčem `bar`. Tady je ořezaná verze:
 
 ```json
 {
   "version": 1,
   "bar": {
     "position": "top",
-    "background": "opaque",
-    "centerAnchor": "omarchy.clock",
+    "background": "none",
     "layout": {
       "left": [{ "id": "omarchy.menu" }, { "id": "omarchy.workspaces" }],
+      "centerBegin": [{ "id": "omarchy.indicators" }],
       "center": [{ "id": "omarchy.clock", "format": "HH:mm" }],
+      "centerEnd": [{ "id": "omarchy.weather" }],
       "right": [{ "id": "omarchy.audio" }, { "id": "omarchy.power" }]
     }
   }
 }
 ```
 
-Každý widget je jedna položka v jednom ze tří polí rozložení a jeho nastavení sedí přímo na této položce — neexistuje žádný samostatný soubor nastavení ani žádný podobjekt `config`. `format` hodin, `formatAlt` (to, na co přepne pravé kliknutí) a `verticalFormat` všechny žijí právě tam na `{ "id": "omarchy.clock" }`.
+Každý widget je jedna položka v jednom z pěti polí layoutu a jeho nastavení sedí přímo na té položce — není žádný samostatný soubor nastavení a žádný podobjekt `config`. `format`, `formatAlt` (to, na co přepíná pravé kliknutí) a `verticalFormat` hodin žijí přímo tam na `{ "id": "omarchy.clock" }`.
 
-`centerAnchor` pojmenovává jeden středový widget, který se připne přesně do středu obrazovky a ostatní ho lemují. Tak zůstávají hodiny přesně uprostřed, i když počasí a odznak aktualizace přicházejí a odcházejí. Nastavte ho na prázdný řetězec a středový seznam se místo toho vycentruje jako skupina.
+`center` je box uprostřed lišty: všechno v něm je vycentrované na obrazovce jako jedna skupina. `centerBegin` a `centerEnd` visí po obou stranách boxu, a právě tak zůstávají hodiny přesně uprostřed, i když počasí a odznak aktualizace přicházejí a odcházejí. Dejte do `center` více než jeden widget a budou vycentrované společně; nechte ho prázdné a `centerBegin` a `centerEnd` se potkají uprostřed lišty.
 
-Jedno pravidlo, které stojí za to si osvojit: **jakmile máte vlastní `shell.json`, je kanonický**. Dokud nic nepřizpůsobíte, shell čte výchozí soubor Omarchy. V okamžiku, kdy přetáhnete widget, spustíte `omarchy bar` nebo sami upravíte soubor, vlastníte ho — nedochází k žádnému hlubokému slučování, takže nové výchozí widgety v budoucích verzích Omarchy se na vašem panelu neobjeví automaticky. `omarchy bar defaults` vrátí dodávané rozložení, kdykoli budete chtít čistý štít.
+Jedno pravidlo, které stojí za to si osvojit: **jakmile máte vlastní `shell.json`, je kanonický**. Dokud si nic nepřizpůsobíte, shell čte výchozí soubor Omarchy. V okamžiku, kdy přetáhnete widget, spustíte `omarchy bar` nebo soubor sami upravíte, vlastníte ho — nedochází k žádnému hlubokému slučování, takže nové výchozí widgety v budoucích vydáních Omarchy se na vaší liště neobjeví automaticky. `omarchy bar defaults` vrátí dodávaný layout zpět, kdykoli chcete čistý štít.
 
-Tentýž soubor obsahuje také vaše časování nečinnosti na nejvyšší úrovni, mimo klíč `bar`: `idle.screensaver` a `idle.lock`, obojí v sekundách od chvíle, kdy jste se stali nečinnými. Takže výchozí spořič obrazovky naskočí po 150 sekundách a zámek po 300.
+Tentýž soubor drží také vaše časování nečinnosti na nejvyšší úrovni, mimo klíč `bar`: `idle.screensaver` a `idle.lock`, obojí v sekundách od chvíle, kdy jste přešli do nečinnosti. Výchozí spořič obrazovky se tedy spustí po 150 sekundách a zámek po 300.

@@ -1,12 +1,12 @@
 # Tema
 
-Omarchy datang dengan dua puluh dua tema yang cantik. Anda boleh memilih antaranya melalui _Gaya > Tema_ dalam Menu Omarchy (`Super + Space`) atau melompat terus ke pemilih tema menggunakan `Super + Ctrl + Shift + Space`.
+Omarchy didatangkan dengan dua puluh tiga tema yang cantik. Anda boleh memilih antaranya melalui _Penampilan > Tema_ dalam Menu Omarchy (`Super + Space`) atau terus lompat ke pemilih tema menggunakan `Super + Ctrl + T`.
 
-Setiap tema menggayakan desktop, terminal, neovim, skrin aktiviti (btop), Chromium, dan keseluruhan shell Omarchy: bar atas, menu, pemberitahuan, OSD, dan skrin kunci. (Untuk Obsidian, anda mesti memilih tema Omarchy secara manual melalui _Penampilan > Tema_ di dalam aplikasi).
+Setiap tema menggayakan desktop, terminal, neovim, skrin aktiviti (btop), pelayar anda (Chrome, Chromium, Edge atau Brave), dan keseluruhan shell Omarchy: bar atas, menu, pemberitahuan, OSD, dan skrin kunci. (Untuk Obsidian, anda mesti memilih tema Omarchy secara manual melalui _Penampilan > Tema_ di dalam aplikasi tersebut).
 
-Tema mempunyai set imej latar belakang yang anda boleh pilih antaranya menggunakan `Super + Ctrl + Space`.
+Tema mempunyai satu set imej latar belakang yang boleh anda pilih antaranya menggunakan `Super + Ctrl + W`.
 
-Anda boleh menemui lebih banyak tema pada [halaman tema tambahan](https://omarchy.org/themes/) atau malah [membuat tema anda sendiri](43-making-your-own-theme.md).
+Anda boleh menemui lebih banyak tema di [halaman tema tambahan](https://omarchy.org/themes/) atau [buat tema anda sendiri](43-making-your-own-theme.md).
 
  ![tokyo-night](../themes/tokyo-night/preview.png)
 _Tokyo Night_
@@ -32,8 +32,8 @@ _Miasma_
  ![hackerman](../themes/hackerman/preview.png)
 _Hackerman_
 
- ![osaka-jade](../themes/osaka-jade/preview.png)
-_Osaka Jade_
+ ![jade-horse](../themes/jade-horse/preview.png)
+_Jade Horse_
 
  ![kanagawa](../themes/kanagawa/preview.png)
 _Kanagawa_
@@ -65,63 +65,30 @@ _Catppuccin Latte_
  ![white](../themes/white/preview.png)
 _White_
 
-### Buka Kunci
+ ![last-horizon](../themes/last-horizon/preview.png)
+_Last Horizon_
 
-Tema juga boleh mempunyai reka bentuk buka kunci tersuai, yang digunakan untuk proses penyahsulitan but. Anda boleh memilih salah satu daripadanya di bawah _Gaya > Buka Kunci_. Ia kelihatan seperti ini:
+ ![lupine](../themes/lupine/preview.png)
+_Lupine_
 
- ![catppuccin](../themes/catppuccin/preview-unlock.png)
-_Catppuccin_
+ ![solitude](../themes/solitude/preview.png)
+_Solitude_
 
- ![catppuccin-latte](../themes/catppuccin-latte/preview-unlock.png)
-_Catppuccin Latte_
+ ![starship](../themes/starship/preview.png)
+_Starship_
 
- ![ethereal](../themes/ethereal/preview-unlock.png)
-_Ethereal_
+### Ikon aplikasi
 
- ![everforest](../themes/everforest/preview-unlock.png)
-_Everforest_
+Ikon dalam pelancar aplikasi dan dock dilukis dalam warna tema anda, jadi ia berubah mengikut tema. Ia datang daripada satu set ikon, yang anda pilih secara berasingan daripada tema di bawah _Penampilan > Ikon_, daripada pratonton setiap set, dengan cara yang sama seperti anda memilih tema:
 
- ![flexoki-light](../themes/flexoki-light/preview-unlock.png)
-_Flexoki Light_
+- _Papercraft_ ialah lalai: semua yang datang terpasang, dilukis dalam satu gaya. Aplikasi yang dikenali melalui logonya, seperti Chrome, HEY, atau YouTube, mengekalkan bentuknya dan mengambil warna tema.
+- _Arcade_ melukis aplikasi yang sama sebagai seni piksel 8-bit, seperti yang akan dilakukan oleh konsol permainan lama.
+- _Original_ menunjukkan setiap aplikasi dengan ikon yang diberikan oleh pembuatnya.
 
- ![gruvbox](../themes/gruvbox/preview-unlock.png)
-_Gruvbox_
+Anda boleh memasang set ikon yang dibuat oleh orang lain dengan _Pasang > Gaya > Ikon_ (atau `omarchy icons install <git url>`), dan membuangnya semula di bawah _Buang > Ikon_. _Kemas Kini > Ikon Tambahan_ mengambil versi terkini bagi set yang telah anda pasang.
 
- ![hackerman](../themes/hackerman/preview-unlock.png)
-_Hackerman_
+Untuk membuat set anda sendiri, letakkan ikon anda di `~/.config/omarchy/icons/<name>/`, satu fail untuk setiap aplikasi, dinamakan sempena baris `Icon=` dalam fail `.desktop` aplikasi tersebut. Fail yang berakhir dengan `.svg` ditunjukkan seperti sedia ada. Fail yang berakhir dengan `.svg.tpl` dilukis dalam warna tema: tulis `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}` atau `{{ icon_shadow }}` di tempat warna sepatutnya diletakkan. Set lalai di `/usr/share/omarchy/icons/papercraft/` ialah tempat yang baik untuk bermula. Tambah `preview.png` untuk menunjukkan set anda dalam pemilih; tanpanya, Omarchy melukis pratonton daripada ikon anda. Untuk menukar satu ikon tunggal daripada set lalai, letakkan versi anda di `~/.config/omarchy/icons/papercraft/`.
 
- ![kanagawa](../themes/kanagawa/preview-unlock.png)
-_Kanagawa_
+### But dan log masuk
 
- ![lumon](../themes/lumon/preview-unlock.png)
-_Lumon_
-
- ![matte-black](../themes/matte-black/preview-unlock.png)
-_Matte Black_
-
-![miasma](../themes/miasma/preview-unlock.png)
-_Miasma_
-
- ![nord](../themes/nord/preview-unlock.png)
-_Nord_
-
- ![osaka-jade](../themes/osaka-jade/preview-unlock.png)
-_Osaka Jade_
-
- ![retro-82](../themes/retro-82/preview-unlock.png)
-_Retro 82_
-
- ![ristretto](../themes/ristretto/preview-unlock.png)
-_Ristretto_
-
-![rose-pine](../themes/rose-pine/preview-unlock.png)
-_Rose Pine_
-
- ![tokyo-night](../themes/tokyo-night/preview-unlock.png)
-_Tokyo Night_
-
- ![vantablack](../themes/vantablack/preview-unlock.png)
-_Vantablack_
-
- ![white](../themes/white/preview-unlock.png)
-_White_
+Skrin yang meminta kata laluan pemacu anda apabila komputer dimulakan, dan skrin log masuk, turut mengikut tema. Setiap kali anda menukar tema, ia mengambil latar belakang, teks, warna aksen, dan warna merahnya, jadi tiada reka bentuk buka kunci berasingan untuk dipilih. Pada Mac Apple Silicon, skrin kata laluan pemacu mengekalkan rupa lalai Omarchy walau apa pun temanya.

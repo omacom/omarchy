@@ -1,46 +1,48 @@
 # Navigacija
 
-Viskas Omarchy vyksta klaviatūra — _VISKAS!_ Kai sistema paleidžiama pirmą kartą, vien pele tiesiogine prasme nieko negalite nuveikti. Tačiau galite paspausti `Super + Space`, kad atskleistumėte Omarchy meniu, o iš čia galite daryti beveik viską.
+Viskas Omarchy sistemoje vyksta klaviatūra — _VISKAS!_ Kai sistema paleidžiama pirmą kartą, vien pele tiesiog nieko negali padaryti. Bet gali paspausti `Super + Space`, kad atvertum Omarchy meniu, o iš čia gali padaryti beveik viską.
 
-Tačiau Omarchy meniu net nėra skirtas būti pagrindiniu būdu valdyti sistemą didžiąją laiko dalį. Galime dar greičiau! Visos svarbiausios programos tiesiogiai susietos su atskirais sparčiaisiais klavišais. Terminalą paleidžiate paspaudę `Super + Return`, o naršyklę — `Super + Shift + Return`. Pabandykite tai padaryti vieną po kito ir pamatysite veikiantį Hyprland langų išdėstymo plytelėmis stebuklą:
+Bet Omarchy meniu net nėra skirtas būti pagrindiniu sistemos valdymo būdu daugumą laiko. Galime greičiau! Visos svarbiausios programos tiesiogiai pririštos prie atskirų sparčiųjų klavišų. Terminalą paleidi su `Super + Return`, o naršyklę — su `Super + Shift + Return`. Pabandyk vieną po kito ir pamatysi Hyprland išklotinės magiją veikiant:
 
  ![navigation-browser-terminal](images/navigation-browser-terminal.webp)
 
-Tuomet galite paspausti `Super + J`, kad sukrautumėte juos vieną ant kito, o ne šalia vienas kito:
+Tada gali paspausti `Super + J`, kad sudėtum juos vieną ant kito, o ne vieną šalia kito:
 
  ![navigation-stacked](images/navigation-stacked.webp)
 
-Paspauskite `Super + J` dar kartą, kad grąžintumėte juos į padėtį šalia vienas kito. Tada, būdami naršyklėje, pabandykite `Super + Shift + Arrow Right`, kad sukeistumėte langus vietomis.
+Paspausk `Super + J` dar kartą, kad grąžintum juos į padėtis vieną šalia kito. Tada, būdamas naršyklėje, pabandyk `Super + Shift + Arrow Right`, kad sukeistum langus vietomis.
 
-Dabar pabandykite `Super + Ctrl + T`, kad paleistumėte Activity monitorių. Jis pasirodys kaip slankusis langas. Galite jį įdėti į plytelių išdėstymą paspaudę `Super + T` (ir paspausti tai dar kartą, kad vėl taptų slankusis). Dabar paspauskite `Super + Shift + F`, kad atvertumėte failų tvarkytuvę. Turėsite tvarkingą keturių dalių išdėstymą:
+Dabar pabandyk `Super + Shift + T`, kad paleistum veiklos stebėjimo programą. Ji pasirodys kaip plaukiojantis langas su antraštės juosta, už kurios gali jį vilkti, ir mygtukais jam sumažinti, padidinti, iškloti ir uždaryti. Tokią gauna kiekvienas plaukiojantis langas, kad ir kur jis būtų. Gali jį iškloti jo išklojimo mygtuku arba `Super + T` (ir paspausti tai dar kartą, kad vėl padarytum jį plaukiojantį, nes išklotas langas antraštės juostos neturi). Dabar paspausk `Super + Shift + F`, kad atvertum failų tvarkytuvę. Turėsi tvarkingą keturių dalių išdėstymą:
 
  ![navigation-fourway-tiling](images/navigation-fourway-tiling.webp)
 
-Tarp langų, kad pasirinktumėte, kuris turi būti aktyvus, naviguojate paspaudę `Super + Arrow`. Tai perjungs fokusą ir perkels žymeklį į naujos programos centrą.
+Tarp langų, iš kurių nori, kad vienas būtų aktyvus, naršai su `Super + Arrow`. Tai perjungs židinį ir perkels žymeklį į naujos programos centrą. Ekrano krašte jis tęsiasi į monitorių toje pusėje.
 
-Jei paspausite `Super + Shift + 2`, perkelsite šiuo metu fokusuotą programą į antrąją darbo sritį. `Super + Shift + 1` perkelia ją atgal. (O `Super + Shift + Alt + 2` perkels šiuo metu fokusuotą programą į antrąją darbo sritį neperjungdamas į ją).
+Jei paspausi `Super + Shift + 2`, perkelsi šiuo metu sufokusuotą programą į antrą darbo sritį. `Super + Shift + 1` perkelia ją atgal. (O `Super + Shift + Alt + 2` perkels šiuo metu sufokusuotą programą į antrą darbo sritį neperjungdamas į ją).
 
-Jei laikysite nuspaudę `Super` ir pele spustelėsite langą, galėsite pertvarkyti, kur jis yra. Jei laikysite `Super` ir naudosite dešinįjį pelės mygtuką, galėsite laisvai keisti lango dydį.
+Kai monitorių daugiau nei vienas, kiekvienas monitorius turi savo darbo sritis nuo 1 iki 10. `Super + 2` nueina į antrą monitoriaus, kuriame esi, darbo sritį, o kiekvieno monitoriaus viršutinė juosta rodo jo paties darbo sritis ir tą, kurią jis rodo. `Super + Tab` ciklu pereina per monitoriaus, kuriame esi, darbo sritis. `Super + Shift + Ctrl + Arrows` perkelia langą, kuriame esi, į monitorių ta kryptimi, į darbo sritį, kurią jis rodo, o `Super + Shift + Alt + Arrows` perkelia darbo sritį, kurioje esi, į monitorių ta kryptimi, kur ji gauna tą patį numerį, jei jis laisvas. Monitorius savo darbo sritis išlaiko, kai jį atjungi: jos prisijungia prie kito ekrano, sunumeruotos po tų, kurias jis jau turi, ir grįžta su senais numeriais, kai monitorius sugrįžta.
 
-Langą uždarote paspaudę `Super + W` arba `Super + Q` (o visus langus uždarote paspaudę `Ctrl + Alt + Delete`).
+Jei laikysi nuspaudęs `Super` ir pele spustelėsi langą, galėsi pertvarkyti, kur jis yra. Jei laikysi `Super` ir naudosiesi dešiniuoju pelės mygtuku, galėsi laisvai keisti lango dydį.
 
-Taip pat galite įjungti viso ekrano režimą paspaudę `Super + F` arba net tiesiog viso pločio režimą (paliekant viršutinę juostą) paspaudę `Super + Alt + F`, arba viso ekrano režimą lange paspaudę `Super + Ctrl + F` (puiku YouTube!).
+Langą uždarai su `Super + W` arba `Super + Q` (o visus langus uždarai su `Ctrl + Alt + Delete`).
 
-### Dwindle prieš slenkantį išdėstymą
+Taip pat gali pereiti į visą ekraną su `Super + F` arba net tiesiog į visą plotį (išlaikydamas viršutinę juostą) su `Super + Alt + F`, arba į visą ekraną lango viduje su `Super + Ctrl + F` (gerai tinka YouTube!).
 
-Numatytasis Omarchy išdėstymas vadinamas dwindle. Jis visada laiko visus vienoje darbo srityje atvertus langus matomus, net jei tenka juos sumažinti.
+### Dwindle ir slenkantis išdėstymas
+
+Numatytasis Omarchy išdėstymas vadinamas dwindle. Jis visus langus, kuriuos atveri vienoje darbo srityje, visą laiką laiko matomus, net jei tenka juos sumažinti.
 
  ![navigation-dwindle-layout](images/navigation-dwindle-layout.webp)
 
-Tačiau taip pat galite pasirinkti darbo sritį paversti slenkančiu išdėstymu, kuriame langai išrikiuojami šalia vienas kito, už matomo ekrano krašto ribų. Vieną darbo sritį į šį išdėstymą perjungiate paspaudę `Super + L`.
+Bet taip pat gali pasirinkti darbo sritį paversti slenkančiu išdėstymu, kur langai išrikiuoti vienas šalia kito už matomo ekrano krašto. Arba gali padaryti ją plaukiojančią, kur langai laisvai persidengia ir juos dėlioji pats.
 
-Dar kartą paspaudus `Super + L`, darbo sritis tampa slankioji, kurioje langai laisvai persidengia ir juos išdėstote patys, o trečiasis paspaudimas grąžina ją į dwindle. `Super + Alt + L` pereina juos priešinga kryptimi. Langas, kuris ir taip yra slankusis — toks, kurį iškėlėte paspaudę `Super + T`, arba programa, kuri visada atveriama kaip slankioji — lieka slankusis, kai darbo sritis grįžta į plytelių išdėstymą. Viršutinėje juostoje darbo sritis, kurioje esate, pažymėta jos išdėstymu: kvadratu — dwindle, apskritimu — slenkančiam, o trikampiu — slankiajam. Spustelėjus tą žymę, išdėstymas taip pat keičiamas ciklu.
+Paspaudus `Super + L` viena darbo sritis tampa plaukiojanti, paspaudus dar kartą ji tampa slenkanti, o trečias paspaudimas grąžina ją į dwindle. `Super + Alt + L` pereina juos priešinga kryptimi. Langas, kuris plaukioja bet kuriuo atveju — tas, kurį iškėlei su `Super + T`, arba programa, kuri visada atsidaro plaukiojanti — lieka plaukiojantis, kai darbo sritis grįžta į išklojimą. Viršutinė juosta pažymi darbo sritį, kurioje esi, jos išdėstymu: kvadratu dwindle, trikampiu plaukiojančiam ir apskritimu slenkančiam. Spustelėjus tą žymą, išdėstymas taip pat keičiasi ciklu, kaip ir ekrano klavišu nešiojamuosiuose kompiuteriuose, kurie jį turi.
 
  ![navigation-scrolling-layout](images/navigation-scrolling-layout.webp)
 
-Pasirinkimas yra atskirai kiekvienai darbo sričiai ir jis išlieka. Taigi 1 darbo srityje galite palikti dwindle naršymui, o 2 darbo srityje — slenkantį išdėstymą kodui, ir po paleidimo iš naujo jos grįš būtent tokios.
+Pasirinkimas yra kiekvienai darbo sričiai atskirai ir jis išlieka. Taigi darbo sritį 1 gali laikyti dwindle režime naršymui, o darbo sritį 2 — slenkančiame kodui, ir jos tokios sugrįš po paleidimo iš naujo.
 
-Jei norite naudoti slenkantį išdėstymą kaip numatytąjį, galite tai nustatyti faile `~/.config/hypr/looknfeel.lua`:
+Jei nori slenkantį išdėstymą naudoti kaip numatytąjį, gali tai nustatyti `~/.config/hypr/looknfeel.lua`:
 
 ```lua
 hl.config({
@@ -50,34 +52,40 @@ hl.config({
 })
 ```
 
-### Slankiosios darbo sritys
+### Plaukiojančios darbo sritys
 
-Slankioji darbo sritis veikia kaip tradicinis darbalaukis: langai persidengia, o jūs patys juos perkeliate ir keičiate jų dydį. Kiekvienas langas gauna jūsų temos spalvų antraštės juostą su mygtukais sumažinti, padidinti ir uždaryti. `Super + M` taip pat sumažina fokusuotą langą. Sumažintas langas laukia doke; spustelėkite jo programą, kad jį grąžintumėte. Spustelėkite langą, kad iškeltumėte jį į priekį. Keiskite jo dydį iš bet kurio krašto arba kampo. Dukart spustelėkite antraštės juostą, kad padidintumėte langą paliekant viršutinę juostą matomą, ir dar kartą, kad grąžintumėte ankstesnį jo dydį.
+Plaukiojanti darbo sritis veikia kaip tradicinis darbalaukis: langai persidengia, o tu juos pats judi ir keiti jų dydį. Kiekvienas langas gauna antraštės juostą tavo temos spalvomis, su mygtukais sumažinti, padidinti, iškloti ir uždaryti. `Super + M` taip pat sumažina sufokusuotą langą. Sumažintas langas laukia doke; spustelėk jo programą, kad jį sugrąžintum. Spustelėk langą, kad iškeltum jį į priekį. Keisk jo dydį nuo bet kurio krašto ar kampo. Dukart spustelėk antraštės juostą, kad padidintum langą, išlaikydamas viršutinę juostą matomą, ir dar kartą, kad atgautum seną jo dydį. Chrome ir kitos Chromium pagrindu veikiančios naršyklės, Disks ir Document Viewer antraštės juostą praleidžia ir vietoj jos naudoja savo pačių antraštę; `Super + Alt + F` jas padidina, o `Super + M` jas sumažina.
 
-Slankioji darbo sritis taip pat rodo doką su jūsų prisegtomis programomis, viskuo, kas šiuo metu veikia, ir kiekvienos programos tinkleliu už programų mygtuko, kurį taip pat atveria `Super + Alt + Space` ir _Apps_ Omarchy meniu. Dešiniuoju pelės mygtuku spustelėkite programą tinklelyje arba paspauskite `Delete`, kad ją pašalintumėte. Spustelėkite programą, kad ją atvertumėte arba iškeltumėte jos langą į priekį; spustelėkite dar kartą, kad pereitumėte per jos langus ciklu. Vidurinysis spustelėjimas atveria naują langą. Vilkite piktogramą išilgai doko, kad ją perkeltumėte; nutempus veikiančią programą tarp kitų, ji ten ir lieka. Dešiniuoju pelės mygtuku spustelėkite, kad programą išlaikytumėte doke, išimtumėte ją iš jo arba ją uždarytumėte. Dokas pasitraukia iš kelio viso ekrano langui. Dešiniuoju pelės mygtuku spustelėkite programų mygtuką, kad perkeltumėte doką prie kito krašto arba kad jis slėptųsi, kol žymeklis pasieks jo kraštą. Padėtis taip pat yra skiltyje _Trigger > Appearance > Dock > Dock Position_, o `omarchy dock position left` ir `omarchy dock autohide on` nustato abu iš terminalo. Programos, kurias laikote doke, yra išblukusios, kol jos neveikia.
+Kiekviena darbo sritis turi doką su tavo prisegtomis programomis, viskuo, kas veikia, ir visų programų tinkleliu už programų mygtuko, kurį taip pat atveria `Super + Alt + Space` ir _Apps_ Omarchy meniu. Dešiniuoju pelės mygtuku spustelėk programą tinklelyje arba paspausk `Delete`, kad ją pašalintum. Spustelėk programą, kad ją atvertum arba iškeltum jos langą į priekį; spustelėk dar kartą, kad ciklu pereitum per jos langus. Files sugrąžina tik langą iš darbo srities, kurioje esi, o kitais atvejais atveria naują, o Terminal ir Agent visada paleidžia dar vieną, nors sumažintas langas sugrįžta pirmas. Vidurinis spustelėjimas atveria naują langą. Vilk piktogramą išilgai doko, kad ją perkeltum; įvilkus veikiančią programą tarp kitų, ji ten pasilieka. Dešiniuoju pelės mygtuku spustelėk, kad programą doke išlaikytum, iš jo išimtum arba ją uždarytum. Dokas lieka iškeltas, kol darbo sritis tuščia, o kai darbo sritis turi langą, jis slepiasi, kol rodyklė pasiekia jo kraštą. Viso ekrano langas jį paslepia visiškai. Vilk programų mygtuką kito ekrano krašto link, kad ten perkeltum doką. Dešiniuoju pelės mygtuku jį spustelėk dėl _Position_, kad pasirinktum kraštą, _Layout_, kad nustatytum numatytąjį išdėstymą, kaip tai daro _Appearance > Workspace Layout_, ir _Visibility_, kad doką laikytum visada įjungtą, kad pirmoji programa jį paslėptų arba kad jis visada būtų paslėptas. `omarchy dock visibility always` tai nustato iš terminalo. Padėtis taip pat yra _Appearance > Dock > Dock Position_, o `omarchy dock position left` ją nustato iš terminalo. Programos, kurias laikai doke, yra blankios, kol neveikia. Kad doką išjungtum, naudok _Appearance > Dock > Dock Visibility > Disable Dock_ arba `omarchy dock visibility off`.
 
-Naujos darbo sritys ir bet kurios, kurioms neskyrėte atskiro išdėstymo paspaudę `Super + L`, naudoja numatytąjį išdėstymą. Pakeitus numatytąjį išdėstymą, kiekviena darbo sritis be langų nustatoma į jį iš naujo, o sritis su langais išlaiko turimą išdėstymą. Į doką sumažintas langas vis tiek skaičiuojamas kaip langas darbo srityje, kurią jis paliko. Pasirinkite jį skiltyje _Trigger > Appearance > Workspace Layout_: Tiling, Scrolling arba Floating. `omarchy-hyprland-workspace-layout-default scrolling` nustato jį iš terminalo.
+Naujos darbo sritys ir bet kuri, kuriai savo išdėstymo nesuteikei su `Super + L`, naudoja numatytąjį išdėstymą. Pakeitus numatytąjį, kiekviena darbo sritis be langų nustatoma į jį, o ta, kuri turi langų, išlaiko išdėstymą, kurį turi. Į doką sumažintas langas vis tiek laikomas langu darbo srityje, kurią jis paliko. Pasirink jį _Appearance > Workspace Layout_: Tiling, Floating arba Scrolling. `omarchy hyprland workspace layout default scrolling` tai nustato iš terminalo.
 
 ### Langų grupavimas
 
-Langus galima grupuoti paspaudus `Super + G`. Kai būsite grupėje, kiekvienas langas, kurį paleisite jai esant aktyviai, priklausys grupei. Tarp šių sugrupuotų langų galite judėti paspaudę `Super + Ctrl + Arrow Left/Right` arba `Super + Alt + 1/2/3/4`, kad iš eilės eitumėte tiesiai prie sugrupuoto lango.
+Langus galima grupuoti naudojant `Super + G`. Kai esi grupėje, kiekvienas langas, kurį paleidi, kol ji aktyvi, priklausys grupei. Tarp šių sugrupuotų langų gali judėti naudodamas `Super + Ctrl + Arrow Left/Right` arba `Super + Alt + 1/2/3/4`, kad eitum tiesiai prie sugrupuotų langų eilės tvarka.
 
-Langą iš grupavimo galite išimti paspaudę `Super + Alt + G` arba išardyti visą grupę dar kartą paspaudę `Super + G`. Galiausiai langus, esančius už grupės ribų, į ją galite perkelti paspaudę `Super + Alt + Arrows`.
+Langą iš grupavimo gali iškelti su `Super + Alt + G` arba išardyti visą grupę dar kartą paspausdamas `Super + G`. Galiausiai langus, esančius už grupės ribų, į ją gali perkelti su `Super + Alt + Arrows`.
 
 ### Langų iškėlimas
 
-Langą iš jo darbo srities paskyrimo galite iškelti paspaudę `Super + O`. Tai prisegs jį kaip slankųjį langą, kuris seka paskui jus į bet kurią darbo sritį, į kurią einate. Puiku vaizdo grotuvams ir panašiems dalykams.
+Langą iš jo darbo srities paskyrimo gali iškelti su `Super + O`. Tai prisegs jį kaip plaukiojantį langą, kuris seka tave, į kurią darbo sritį benueitum. Puikiai tinka vaizdo leistuvams ir panašiems dalykams.
 
  ![navigation-popped-window](images/navigation-popped-window.webp)
 
-### Scratchpad darbo sritis
+### „Scratchpad“ darbo sritis
 
-Galiausiai yra speciali scratchpad darbo sritis, kuri nusileidžia ant darbo srities, kurioje šiuo metu esate, labai panašiai kaip Quake konsolė. Ją perjungite paspaudę `Super + Grave` arba `Super + S`, o langą ten padėkite paspaudę `Super + Shift + Grave` arba `Super + Alt + S`.
+Yra speciali viso dydžio „scratchpad“ darbo sritis, kuri uždengia bet kurią darbo sritį, kurioje šiuo metu esi. Tai, kas joje yra, pasieki naudodamas `Super + S`, o langus ten dedi naudodamas `Super + Alt + S`.
 
-Ji ypač gerai tinka terminalui, kuriame veikia agentas, arba valdikliams, su kuriais norite greitai sąveikauti nepalikdami dabartinės darbo srities. Norėdami perkelti langą iš scratchpad, nusiųskite jį tiesiai į kitą darbo sritį, pavyzdžiui, paspaudę `Super + Shift + 1`.
+Ji gerai tinka valdikliams arba terminalui, su kuriuo nori greitai sąveikauti nepalikdamas dabartinės darbo srities.
 
-Kol scratchpad laikomas vienas langas, ji nusileidžia kaip centruotas skydelis, o ne užima visą ekraną. Padėkite ant jos antrą programą ir ji grįš į visą plotį, kad abi turėtų vietos būti šalia viena kitos.
+### „Quake“ konsolė
 
-### Prie to reikia priprasti!
+Galiausiai yra pusės aukščio „Quake“ konsolė, kuri nusileidžia ant bet kurios darbo srities, kurioje šiuo metu esi. Ją perjungi su `Super + the key above Tab` (JAV išdėstymuose — kapo ženklas), o langą ten dedi naudodamas `Super + Shift + the key above Tab`.
 
-Priprasti taip naviguoti darbalaukyje užtrunka šiek tiek laiko, bet kai priprasite, bus sunku grįžti prie tradicinio pele valdomo darbalaukio!
+Pirmą kartą atsidariusi ji paleidžia tavo numatytąjį agentą arba paprašo pasirinkti, jei dar nepasirinkai. Kol konsolėje yra vienas langas, ji nusileidžia kaip centre esantis skydelis, o ne apimanti visą ekraną. Įdėk į ją antrą programą ir ji grįš į visą plotį, kad abi turėtų vietos būti viena šalia kitos.
+
+Kad langą perkeltum iš „scratchpad“ ar konsolės, nusiųsk jį tiesiai į kitą darbo sritį kuo nors panašiu į `Super + Shift + 1`.
+
+### Prie to reikia šiek tiek priprasti!
+
+Reikia šiek tiek laiko priprasti taip naršyti darbalaukyje, bet kai priprasi, bus sunku grįžti prie tradicinės pele valdomos darbalaukio patirties!

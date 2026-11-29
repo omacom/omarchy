@@ -1,138 +1,144 @@
 # Upau wa Juu
 
-Ukanda wa juu wa skrini yako ndio upau wa Omarchy. Si upau wa hali uliobanwa bali ni sehemu ya shell ya Omarchy, mchakato mmoja wa muda mrefu wa Quickshell unaochora pia menyu, arifa, ibukia za OSD, na skrini ya kufunga. Ndiyo sababu huweka mandhari kikamilifu na kila kitu kingine na kwa nini paneli hufunguka mara moja badala ya kuzaa programu mpya.
+Ukanda ulio juu ya skrini yako ni upau wa Omarchy. Sio upau wa hali uliobandikwa tu, bali ni sehemu ya shell ya Omarchy, mchakato mmoja wa Quickshell unaoendelea kwa muda mrefu ambao pia huchora menyu, arifa, madirisha ibukizi ya OSD, na skrini ya kufunga. Ndiyo sababu unaendana kikamilifu na kila kitu kingine na ndiyo sababu paneli hufunguka mara moja badala ya kuanzisha programu mpya.
 
-Pia ndicho kipande kimoja cha eneo-kazi kinachokuwa kwenye skrini daima, kwa hiyo inafaa kujua glifu hizo ndogo zote hufanya nini.
+Pia ni sehemu moja ya eneo-kazi ambayo iko kwenye skrini kila wakati, kwa hivyo inafaa kujua alama hizo ndogo zote zinafanya nini.
 
-## Kilichopo kwa chaguomsingi
+## Ni nini kilicho juu yake kwa chaguo-msingi
 
-Upau una sehemu tatu. Kushoto hukaa nembo ya Omarchy (kizinduzi cha menyu) na viashiria vya nafasi ya kazi. Katikati unapata viashiria vya hali, saa, Elsewhen (saa ya dunia), hali ya hewa, na beji ya sasisho la Omarchy. Kulia: umbo la kibodi (zaidi ya moja ikisanidiwa), trei ya mfumo, maajenti, bluetooth, mtandao, sauti, skrini, na nguvu.
+Upau una sehemu tatu. Upande wa kushoto kuna nembo ya Omarchy (kizindua menyu) na viashirio vya maeneo ya kazi. Katikati unapata viashirio vya hali, saa, Elsewhen (saa ya dunia), hali ya hewa, na beji ya sasisho la Omarchy. Upande wa kulia: trei ya mfumo, mpangilio wa kibodi (wakati mpangilio zaidi ya mmoja au mbinu ya uingizaji imesanidiwa), mawakala, Bluetooth, mtandao, sauti, onyesho, na nishati.
 
-Baadhi ya hizo huonekana tu zinapokuwa na cha kusema. Umbo la kibodi huonekana tu ikiwa umesanidi zaidi ya umbo moja. Beji ya sasisho huonekana tu kuna sasisho la Omarchy linalongoja. Na aikoni ya maajenti huonekana mara ya kwanza Omarchy inapopata matumizi ya usimbaji wa AI kwenye mashine (tazama [AI](17-ai.md)).
+Baadhi ya hizo huonekana tu wakati zina jambo la kusema. Mpangilio wa kibodi huonekana tu ikiwa umesanidi mpangilio zaidi ya mmoja au mbinu ya uingizaji. Beji ya sasisho huonekana tu wakati kuna sasisho la Omarchy linalosubiri.
 
 ## Kubofya huku na huko
 
-Karibu kila wijeti hufanya kitu kwa kubofya kushoto, kulia, na katikati, na kadhaa hujibu kusogeza. Hii ndiyo sehemu ambayo watu hupita — vitufe vya kulia na katikati ndiko mambo mazuri mengi hujificha.
+Karibu kila kijisehemu hufanya jambo unapobofya kushoto, kulia, na katikati, na kadhaa huitikia kusogeza. Hii ndiyo sehemu ambayo watu huikosa — vitufe vya kulia na katikati ndipo mengi ya mambo mazuri yamefichika.
 
-| Wijeti | Kushoto | Kulia | Katikati / kusogeza |
+| Kijisehemu | Kushoto | Kulia | Katikati / kusogeza |
 | --- | --- | --- | --- |
-| Menyu | Menyu ya Omarchy | Terminali mpya | — |
-| Nafasi za kazi | Zingatia nafasi hiyo ya kazi | — | Kusogeza: nafasi ya kazi inayofuata/ilitangulia |
-| Saa | Kalenda ibukia | Badilisha umbizo la lebo | Katikati: kichaguzi cha eneo la saa |
-| Hali ya hewa | Utabiri ibukia | Hali ya hewa kamili kama arifa | Katikati: onyesha upya |
-| Sauti | Paneli ya sauti | Nyamazisha | Katikati: paneli · kusogeza: sauti |
-| Maikrofoni | Nyamazisha maikrofoni | — | Katikati: paneli ya sauti · kusogeza: sauti ya ingizo |
+| Menyu | Menyu ya Omarchy | Kituo kipya | — |
+| Maeneo ya kazi | Lenga eneo hilo la kazi kwenye monita hii | — | Sogeza: eneo la kazi linalofuata/lililotangulia |
+| Saa | Dirisha ibukizi la kalenda | Badilisha muundo wa lebo kwa mzunguko | Katikati: kichagua saa za eneo |
+| Saa ya dunia | Paneli ya saa ya dunia | Onyesha upya | Katikati: onyesha upya |
+| Hali ya hewa | Dirisha ibukizi la utabiri | Hali ya hewa kamili kama arifa | Katikati: onyesha upya |
+| Sauti | Paneli ya sauti | Nyamazisha | Katikati: paneli · sogeza: kiwango cha sauti |
+| Kipaza sauti | Nyamazisha kipaza sauti | — | Katikati: paneli ya sauti · sogeza: kiwango cha sauti ya uingizaji |
 | Mtandao | Paneli ya mtandao | — | — |
-| Bluetooth | Paneli ya Bluetooth | Badilisha redio | — |
-| Skrini | Paneli ya skrini | — | Kusogeza: mwangaza |
-| Nguvu | Paneli ya nguvu | Badilisha asilimia ya betri | — |
-| Vyombo | Cheza/sitisha | Picha ya jalada ibukia | Katikati: inayofuata · kusogeza: ilitangulia/inayofuata |
-| Maajenti | Paneli ya maajenti | Zindua ajenti wako | Katikati: usajili unaofuata |
-| Trei | Elea kufungua droo | Kulia kwenye chevron kudhibiti | — |
+| Bluetooth | Paneli ya Bluetooth | Washa/zima redio | — |
+| Onyesho | Paneli ya onyesho | — | Sogeza: mwangaza |
+| Nishati | Paneli ya nishati | Washa/zima asilimia ya betri | — |
+| Vyombo vya habari | Cheza/sitisha | Dirisha ibukizi la picha ya jalada | Katikati: kinachofuata · sogeza: kilichotangulia/kinachofuata |
+| Mawakala | Paneli ya mawakala | Zindua wakala wako | Katikati: onyesha upya matumizi |
+| Trei | Elea ili kufichua droo | Bofya kulia kwenye alama ya kishale ili kudhibiti | — |
 | Sasisho la Omarchy | Endesha sasisho | — | — |
 
-Si kila kitu katika jedwali hilo kiko kwenye upau wako mara moja. Wijeti ya vyombo (MPRIS inayocheza sasa, na wimbo na msanii vinavyosogeza) na wijeti ya maikrofoni zote mbili zimejengwa ndani lakini zimezimwa kwa chaguomsingi — ziongeze ukizitaka, kama ilivyoelezwa hapa chini.
+Sio kila kitu katika jedwali hilo kiko kwenye upau wako moja kwa moja. Kijisehemu cha vyombo vya habari (MPRIS kinachocheza sasa, chenye wimbo na msanii vinavyosogeza) na kijisehemu cha kipaza sauti vyote vimejengwa ndani lakini vimezimwa kwa chaguo-msingi — viongeze ukivitaka, kama ilivyoelezwa hapa chini.
 
 ## Paneli
 
-Kubofya aikoni ya upau hufungua paneli, ambayo ni ibukia sahihi yenye vitelezi, orodha, na urambazaji wa kibodi badala ya kidokezo. Kila moja pia ina mkato wa kitufe, kwa hiyo huna kamwe kulenga glifu ya pikseli 16:
+Kubofya aikoni ya upau hufungua paneli, ambayo ni dirisha ibukizi halisi lenye vitelezi, orodha, na urambazaji wa kibodi badala ya kidokezo. Kila moja pia ina kitufe cha mkato, kwa hivyo sio lazima kamwe ulenge glifu ya pikseli 16:
 
-| Mkato wa kitufe | Paneli |
+| Kitufe cha mkato | Paneli |
 | --- | --- |
 | `Super + Ctrl + A` | Sauti |
-| `Super + Ctrl + W` | Mtandao |
+| `Super + Ctrl + N` | Mtandao |
 | `Super + Ctrl + B` | Bluetooth |
-| `Super + Ctrl + D` | Skrini |
-| `Super + Ctrl + P` | Nguvu |
+| `Super + Ctrl + D` | Onyesho |
+| `Super + Ctrl + P` | Nishati |
 | `Super + Ctrl + Alt + D` | Kalenda |
 | `Super + Ctrl + Alt + E` | Saa ya dunia |
-| `Super + Ctrl + 1-9` | Badilisha paneli ya nth katika sehemu ya kulia |
+| `Super + Ctrl + X` | Mawakala |
+| `Super + Ctrl + 1-9` | Washa/zima paneli ya nth katika sehemu ya kulia |
 
-Paneli si visomo. Ndipo unapofanya jambo kweli:
+Paneli sio visomaji tu. Ndipo unapofanya jambo hilo kweli:
 
-- **Sauti** ina kitelezi kikuu cha sauti, kichaguzi cha kifaa cha kutoa, na kichanganya kwa kila programu, ili uweze kupunguza kichupo hicho kimoja cha kivinjari bila kugusa kila kitu kingine.
-- **Mtandao** hutafuta Wi-Fi, huonyesha nguvu ya ishara, huunganisha, na hukuruhusu kuchagua mtoa huduma wa DNS.
-- **Bluetooth** huorodhesha vifaa vyako na kuunganisha/kutenganisha na viwango vya betri.
-- **Nguvu** huonyesha takwimu za betri, hubadilisha wasifu wa nguvu (hukumbuka chaguo tofauti kwa betri na AC), na huchapisha taarifa fulani za mfumo.
-- **Skrini** hubeba kitelezi cha mwangaza, ukubwa wa maandishi, mapreseti ya upanuzi wa skrini, na — ukiwa na zaidi ya skrini moja — vidhibiti kwa kila skrini. Tazama [skrini](33-monitors.md) kwa hadithi yenye kina zaidi.
-- **Saa** hufungua gridi ya mwezi yenye nambari za wiki za ISO na hatua za mwezi.
+- **Sauti** ina kitelezi kikuu cha kiwango cha sauti, kichagua kifaa cha kutoa sauti, na kichanganyaji cha kila programu, kwa hivyo unaweza kupunguza ule kichupo kimoja cha kivinjari bila kugusa kila kitu kingine.
+- **Mtandao** hutafuta Wi-Fi, huonyesha nguvu ya ishara, huunganisha, na hukuacha uchague mtoa huduma wa DNS.
+- **Bluetooth** huorodhesha vifaa vyako pamoja na kuunganisha/kutenganisha na viwango vya betri.
+- **Nishati** huonyesha takwimu za betri, hubadilisha profaili za nishati (hukumbuka chaguo tofauti kwa betri na AC), na huchapisha maelezo fulani ya mfumo.
+- **Onyesho** lina kitelezi cha mwangaza, ukubwa wa maandishi, mipangilio tayari ya ukuzaji wa monita, na — wakati una skrini zaidi ya moja — vidhibiti vya kila monita. Tazama [monita](33-monitors.md) kwa hadithi ya kina zaidi.
+- **Saa** hufungua gridi ya mwezi yenye namba za wiki za ISO na kubadilisha mwezi.
+- **Saa ya dunia** huweka safu moja kwa kila jiji, pamoja na hali yake ya hewa na jinsi siku yake inavyokwenda. Utafutaji hupata miji pamoja na saa za maeneo, kwa hivyo Fort Lauderdale ni Fort Lauderdale wala sio New York. Ikiwa mstari ulio juu unataja jiji lisilo sahihi, ubofye na useme uko wapi; chagua mahali kwenye saa nyingine ya eneo na saa ya mfumo huhamia huko pia, jambo ambalo ni muhimu unaposafiri. Elea juu ya jiji na ubofye kitufe cha mtu ili kusema ni nani anayeishi huko — majina ya kawaida, au vitambulisho vya GitHub vya `@` ili kuleta nyuso zao pamoja.
 
-Kila paneli huchukua kibodi pamoja na kipanya: mishale husogeza, Return huamsha, Tab hupitia paneli ya jirani, na Escape hufunga.
+Kila paneli hutumia kibodi pamoja na kipanya: mishale husogeza, Return huwasha, Tab husogea kwenye paneli ya jirani, na Escape hufunga.
 
-`Super + Ctrl + 1-9` huhesabu paneli kushoto hadi kulia katika sehemu ya kulia, ikiruka trei kwa kuwa haina paneli yake mwenyewe. Kwa hiyo nambari inalingana na aikoni ambayo ungeielekezea.
+`Super + Ctrl + 1-9` huhesabu paneli kutoka kushoto kwenda kulia katika sehemu ya kulia, ikiruka trei kwa kuwa haina paneli yake yenyewe. Kwa hivyo namba inalingana na aikoni ambayo ungeielekezea.
 
 ### Tailscale na Dropbox
 
-Wijeti mbili zaidi huonekana kwenye upau mara tu unaposakinisha huduma inayolingana kutoka **Sakinisha → Huduma**, na zote mbili zinafaa kujulikana kwa sababu hufanya zaidi ya kuripoti hali.
+Vijisehemu viwili zaidi huonekana kwenye upau tu mara unaposakinisha huduma inayolingana kutoka **Sakinisha → Huduma**, na vyote viwili vinafaa kujulikana kwa kuwa vinafanya zaidi ya kuripoti hali.
 
-Paneli ya **Tailscale** huunganisha na kutenganisha tailnet, hubadilisha kati ya akaunti, na huchagua nodi ya kutoka (mashine zako mwenyewe na maeneo ya Mullvad yote huonekana katika orodha hiyo). Pia huvinjari mashine zako — na moja ikichaguliwa, `s` hutuma faili kwake kupitia Taildrop, ambayo ndiyo njia ya haraka zaidi ya kusogeza faili kwenda simu yako au kompyuta mpakato nyingine. `c` hunakili IP ya mashine, `n` jina lake, na `d` jina lake kamili la DNS. Kuna kitufe cha kutuma kwenye kila safu ya mashine pia, ikiwa unapendelea kubofya. Jambo hilo hilo kutoka terminali ni `omarchy tailscale send <machine> [file...]`.
+Paneli ya **Tailscale** huunganisha na kutenganisha tailnet, hubadilisha kati ya akaunti, na huchagua nodi ya kutoka (mashine zako mwenyewe na maeneo ya Mullvad vyote huonekana katika orodha hiyo). Pia huvinjari mashine zako — na ukiwa umechagua moja, `s` hutuma faili kwake kupitia Taildrop, ambayo ndiyo njia ya haraka zaidi ya kusogeza faili kwenye simu yako au kompyuta nyingine ndogo. `c` hunakili IP ya mashine, `n` jina lake, na `d` jina lake kamili la DNS. Pia kuna kitufe cha kutuma kwenye kila safu ya mashine, ikiwa ungependa kubofya badala yake. Jambo hilo hilo kutoka kwenye kituo ni `omarchy tailscale send <machine> [file...]`.
 
-Paneli ya **Dropbox** hushughulikia kuingia, huonyesha hifadhi kiasi gani umetumia, na huorodhesha faili zilizosawazishwa hivi karibuni.
+Paneli ya **Dropbox** hushughulikia kuingia, huonyesha ni kiasi gani cha hifadhi umetumia, na huorodhesha faili zilizosawazishwa hivi karibuni.
 
-Kuondoa huduma yoyote hurejesha wijeti yake kutoka kwenye upau.
+Kuondoa huduma yoyote kati ya hizo huondoa kijisehemu chake kutoka kwenye upau tena.
 
-## Viashiria
+## Viashirio
 
-Kundi ndogo katikati ndilo wijeti ya viashiria. Hizi ni glifu za hali kwa namna ulizowasha: usinisumbue, taa ya usiku, [kikumbusho](09-reminders.md) kilichowekwa foleni, kurekodi skrini kunakotumika, usilale, na [imla](11-text-extraction-dictation.md). Huanga wakati hali inatumika na vinginevyo hubaki mbali — elea kushoto kwa saa (juu yake kwenye upau wima) kuchungulia visivyotumika. Kubofya kiashiria hubadilisha hali hiyo. Moja zaidi ni hali tu: kipindi cha mbali huanga nyekundu wakati mtu ameunganishwa kwenye mashine hii kupitia gliff.
+Kundi dogo lililo katikati ni kijisehemu cha viashirio. Hizi ni glifu za hali kwa modi ulizowasha: usinisumbue, mwanga wa usiku, [kikumbusho](09-reminders.md) kilicho kwenye foleni, kurekodi skrini kunakoendelea, na kukaa macho, pamoja na maonyo wakati sudo isiyo na nenosiri imewashwa au mtu ameunganishwa kwenye kipindi cha mbali. Huwaka wakati modi inatumika na vinginevyo hukaa mbali na njia — elea karibu tu nazo, mahali ambapo zile zisizotumika zingekaa, ili kuzichungulia hizo. Kubofya kiashirio huwasha au kuzima modi hiyo. Kingine kimoja ni cha hali tu: kipindi cha mbali huwaka nyekundu wakati mtu ameunganishwa kwenye mashine hii kupitia gliff.
 
-Ikiwa unapendelea vionekane daima, weka `alwaysShow` kuwa `true` kwenye wijeti. Na ikiwa unajali baadhi tu, orodhesha unazotaka katika `items`: `["Dnd", "Reminder", "NightLight"]`. Unaweza kuwa na zaidi ya wijeti moja ya viashiria, hivyo sehemu tofauti zinaweza kuonyesha sehemu ndogo tofauti.
+Ikiwa ungependa ziwe zinaonekana kila wakati, weka `alwaysShow` kuwa `true` kwenye kijisehemu. Na kama unajali baadhi tu kati yazo, orodhesha unazotaka katika `items`: `["Dnd", "Reminder", "NightLight"]`. Unaweza kuwa na kijisehemu cha viashirio zaidi ya kimoja, kwa hivyo sehemu tofauti zinaweza kuonyesha vikundi vidogo tofauti.
 
 ## Kupanga upya upau
 
-Upau hujisanidi wenyewe. Huhitaji kufungua faili ya usanidi kusogeza vitu.
+Upau hujisanidi wenyewe. Sio lazima ufungue faili ya usanidi ili kusogeza vitu.
 
-Shika kipande tupu cha upau karibu na katikati na kuiburuta kuelekea ukingo mwingine wa skrini, na upau huenda huko — kushoto, kulia, juu, au chini yote hufanya kazi, na kila wijeti hujibadilisha (mipau wima hurudi kwenye umbo finyu la aikoni tu). Kubofya-na-kushikilia huanzisha uburutaji huo huo. Bofya mara mbili kushoto nafasi hiyo hiyo tupu kubadilisha mandhari ya upau kutoka wazi kwenda kioo kwenda isiyoangavu. Na buruta wijeti yoyote kuipanga upya au kuitupa katika sehemu nyingine.
+Shika eneo tupu la upau karibu na katikati na uliburute kuelekea ukingo mwingine wa skrini, na upau huhamia huko — kushoto, kulia, juu, au chini vyote hufanya kazi, na kila kijisehemu hubadilika (mipau wima hurudi kwenye maumbo fumbifu ya aikoni pekee). Kubofya na kushikilia huanzisha uburuzaji huo huo. Bofya mara mbili kwa kushoto kwenye eneo hilo hilo tupu ili kuzungusha usuli wa upau kutoka wazi hadi wa kioo hadi usiopenyeza mwanga. Na buruta kijisehemu chochote ili kukipanga upya au kukitupa katika sehemu nyingine; vijisehemu vingine hujitenga ili kutoa nafasi mahali kitakapokaa.
 
-Wijeti unayoitaka iwepo karibu lakini isiwe inaonekana kila wakati inaweza kwenda katika droo ya trei: iburute juu ya trei, na droo itafunguka kuipokea. Hukaa hapo baada ya aikoni za programu, huonekana kila droo inapoonekana, na huifanya droo ibaki wazi wakati paneli yake imefunguliwa. Iburute nje tena kuirudisha kwenye upau.
+Katikati ya upau ni kisanduku: chochote kilicho ndani yake hubaki kikiwa katikati kama kikundi kimoja, na vijisehemu vilivyo upande wowote wake hutegemea kingo zake. Unapoburuta kijisehemu kisanduku huonekana kama muhtasari, au mstari unaovuka upau wakati kiko tupu, na unaweza kukidondosha ndani yake au karibu nacho. Wakati udondoshaji ungekaa katika kisanduku, kisanduku hukua ili kukichukua kijisehemu ndani.
 
-Ikiwa unapendelea kuchagua kutoka menyu, **Anzisha → Muonekano → Upau wa menyu** ina nafasi, na **Mandhari ya Upau** huchagua jinsi upau unavyochorwa: **Upau Usioangavu**, **Upau wa Kioo** (unaona nyuma, na kilicho nyuma kimefumbwa), au **Upau Wazi**.
+Kijisehemu unachotaka kiwe karibu lakini sio kila wakati kinachoonekana kinaweza kwenda katika droo ya trei: kiburute kwenye trei, na droo hufunguka ili kukichukua. Hukaa huko baada ya aikoni za programu, huonekana wakati wowote droo inapoonekana, na huweka droo yake wazi wakati paneli yake iko juu. Kiburute kurudi kwenye upau ili kukirudisha.
 
-Mambo hayo hayo yana amri, ambayo ndiyo unayoitaka kwa usanidi wa [dotfiles](31-dotfiles.md):
+Ikiwa ungependa kuchagua kutoka kwenye menyu, **Muonekano → Upau wa Menyu** ina nafasi, na **Usuli wa Upau** huchagua jinsi upau unavyochorwa: **Upau Usiopenyeza Mwanga**, **Upau wa Kioo** (unaopenyeza kuona, ukiwa na kilicho nyuma yake kimefifishwa), au **Upau Wazi**.
+
+Mambo hayo hayo yana amri, ndizo unazotaka kwa usanidi wa [dotfiles](31-dotfiles.md):
 
 ```bash
 omarchy bar position bottom
 omarchy bar background glassy  # opaque, glassy, none, or cycle
-omarchy bar move omarchy.clock --section center --index 0
+omarchy bar move omarchy.weather --section centerBegin --index 0
 omarchy bar move omarchy.bluetooth --section tray  # into the tray's drawer
 omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
-Kuongeza au kuondoa wijeti kabisa, tumia amri za programu-jalizi. `omarchy plugin list` huchapisha kila wijeti ambayo shell inajua na kitambulisho chake, na kisha:
+Kuongeza au kuondoa kijisehemu kabisa, tumia amri za programu-jalizi. `omarchy plugin list` huchapisha kila kijisehemu ambacho shell inakijua pamoja na kitambulisho chake, na kisha:
 
 ```bash
-omarchy plugin enable omarchy.media --section center
+omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
 ## Kuficha upau
 
-`Super + Shift + Space` hubadilisha upau kuzimwa na kuwashwa tena bila kuua shell — paneli na mikato ya vitufe huendelea kufanya kazi, unarudishiwa tu pikseli. Iko pia katika menyu chini ya **Anzisha → Muonekano → Upau wa menyu → Ficha upau**.
+`Super + Shift + Space` huwasha na kuzima upau bila kuua shell — paneli na vitufe vya mkato vinaendelea kufanya kazi, unapata tu pikseli zako tena. Pia iko katika menyu chini ya **Muonekano → Upau wa Menyu → Ficha Upau**.
 
 ## Faili ya usanidi
 
-Yote huhifadhiwa katika `~/.config/omarchy/shell.json`, chini ya ufunguo `bar`. Hapa kuna toleo lililopunguzwa:
+Yote huhifadhiwa katika `~/.config/omarchy/shell.json`, chini ya ufunguo wa `bar`. Hapa kuna toleo lililopunguzwa:
 
 ```json
 {
   "version": 1,
   "bar": {
     "position": "top",
-    "background": "opaque",
-    "centerAnchor": "omarchy.clock",
+    "background": "none",
     "layout": {
       "left": [{ "id": "omarchy.menu" }, { "id": "omarchy.workspaces" }],
+      "centerBegin": [{ "id": "omarchy.indicators" }],
       "center": [{ "id": "omarchy.clock", "format": "HH:mm" }],
+      "centerEnd": [{ "id": "omarchy.weather" }],
       "right": [{ "id": "omarchy.audio" }, { "id": "omarchy.power" }]
     }
   }
 }
 ```
 
-Kila wijeti ni ingizo moja katika moja ya safu tatu za mpangilio, na mipangilio yake hukaa ndani ya mstari kwenye ingizo hilo — hakuna faili tofauti ya mipangilio na hakuna kitu kidogo cha `config`. `format` ya saa, `formatAlt` (kile ambacho kubofya kulia hubadilisha kwenda), na `verticalFormat` yote huishi pale pale kwenye `{ "id": "omarchy.clock" }`.
+Kila kijisehemu ni ingizo moja katika mojawapo ya safu tano za mpangilio, na mipangilio yake hukaa ndani ya ingizo hilo — hakuna faili tofauti ya mipangilio na hakuna kitu kidogo cha `config`. `format` ya saa, `formatAlt` (ambayo kubofya kulia huzungusha kwenda), na `verticalFormat` vyote hukaa pale pale kwenye `{ "id": "omarchy.clock" }`.
 
-`centerAnchor` hutaja wijeti moja ya katikati inayobanwa kwenye katikati kamili ya skrini, na nyingine kuizunguka. Hivyo ndivyo saa inavyobaki katikati kabisa hata hali ya hewa na beji ya sasisho vinapokuja na kuondoka. Iweke kuwa mfuatano tupu na orodha ya katikati huwekwa katikati tu kama kundi badala yake.
+`center` ni kisanduku kilicho katikati ya upau: kila kitu kilicho ndani yake kimewekwa katikati ya skrini kama kikundi kimoja. `centerBegin` na `centerEnd` hutegemea upande wowote wa kisanduku, ndiyo jinsi saa inavyobaki katikati kabisa hata wakati hali ya hewa na beji ya sasisho vinavyokuja na kuondoka. Weka kijisehemu zaidi ya kimoja katika `center` na huwekwa katikati pamoja; kiache tupu na `centerBegin` na `centerEnd` hukutana katikati ya upau.
 
-Kanuni moja inayofaa kuingiza ndani: **ukishakuwa na `shell.json` yako mwenyewe, ni rasmi**. Hadi ubinafsishe chochote, shell husoma faili chaguomsingi ya Omarchy. Wakati unapoburuta wijeti, kuendesha `omarchy bar`, au kuhariri faili mwenyewe, unakuwa mmiliki wake — hakuna uunganishaji wa kina, hivyo wijeti mpya chaguomsingi katika matoleo ya baadaye ya Omarchy hazitaonekana kwenye upau wako kiotomatiki. `omarchy bar defaults` hurejesha mpangilio uliotumwa wakati wowote unapotaka ukurasa safi.
+Kanuni moja inayofaa kuijua kwa moyo: **mara tu unapokuwa na `shell.json` yako mwenyewe, ndiyo inayohesabika**. Mpaka utakapobinafsisha chochote, shell husoma faili ya chaguo-msingi ya Omarchy. Wakati tu unapoburuta kijisehemu, kuendesha `omarchy bar`, au kuhariri faili mwenyewe, unakuwa mmiliki wake — hakuna uchanganyaji wa kina, kwa hivyo vijisehemu vipya vya chaguo-msingi katika matoleo yajayo ya Omarchy havitaonekana kwenye upau wako kiotomatiki. `omarchy bar defaults` hurudisha mpangilio uliotolewa wakati wowote unapotaka kuanza upya kabisa.
 
-Faili hiyo hiyo pia huhifadhi nyakati zako za uvivu katika kiwango cha juu, nje ya ufunguo `bar`: `idle.screensaver` na `idle.lock`, zote katika sekunde tangu ulipokuwa mvivu. Kwa hiyo kiokozi cha skrini chaguomsingi huanza katika sekunde 150 na kufunga katika 300.
+Faili hiyo hiyo pia huhifadhi muda wako wa kutotenda katika kiwango cha juu, nje ya ufunguo wa `bar`: `idle.screensaver` na `idle.lock`, vyote katika sekunde tangu ulipokuwa hutendi kitu. Kwa hivyo kiokoa skrini cha chaguo-msingi huanza baada ya sekunde 150 na kufuli baada ya 300.

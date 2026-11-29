@@ -2,34 +2,38 @@
 
 ## Alternatiivsed redaktorid
 
-Omarchy tuleb vaikimisi koos [Neovimiga](https://neovim.io/), kuid kui soovid midagi peavoolule lähedasemat ja tuttavamat, saad avada Omarchy menüü (`Super + Space`) ja vaadata valikuid jaotises _Paigalda > Editor_. Seal on loetletud VSCode, Cursor, Zed, Sublime Text, Helix, Vim ja Emacs. Kui sa ei leia otsitavat, vaata jaotisesse _Paigalda > Package_ ja kontrolli, kas see pole mõnes Archi paketis (ja kui ei ole, proovi _Paigalda > AUR_, et kontrollida AUR-i).
+Omarchy tuleb uutel installidel vaikimisi redaktorina Plainiga ja [Neovim](https://neovim.io/) on eelinstallitud, kuid kui tahad midagi veidi tavapärasemat ja tuttavamat, võid käivitada Omarchy Menu (`Super + Space`) ja vaadata valikuid jaotises _Install > Editor_. Meil on seal loetletud VSCode, Cursor, Zed, Sublime Text, Helix, Vim ja Emacs. Kui sa ei leia, mida otsid, vaata jaotist _Install > Package_ ja kontrolli, kas see pole mõnes Archi paketis (ja kui ei ole, proovi jaotist _Install > AUR_, et kontrollida AURi).
 
-Algupärane `vi` redaktor on samuti kohe olemas. Käivita faili redigeerimiseks terminalis `vi filename`.
+Algne `vi` redaktor on samuti kohe kasutusvalmis. Faili terminalis muutmiseks käivita `vi filename`.
 
-Teemaga sobitamist pakutakse redaktoritele `VSCode`, `Cursor`, `VSCodium` ja `Helix`.
+Teemade sobitamist pakutakse redaktoritele `VSCode`, `Cursor`, `VSCodium` ja `Helix`.
 
-Süsteemiülese vaikeredaktori saad määrata jaotises `Seaded > Defaults > Editor`.
+Süsteemiülese vaikimisi redaktori saad määrata jaotises `Setup > Defaults > Editor`.
 
 ## Keskkond
 
-Omarchy toetab suure hulga arenduskeskkondade seadistamist Omarchy menüü (`Super + Space`) jaotise _Paigalda > Development_ kaudu. Sealt leiad muidugi _Ruby on Railsi_, aga ka kõik kolm peamist JavaScripti käituskeskkonda (Node.js, Bun, Deno) ning populaarsed PHP raamistikud nagu Laravel ja Symfony. Ah, ja seal on ka Go, Rust, Python, Java, Elixir (koos Phoenixiga), .NET, OCaml, Zig, Clojure ja Scala. Valik on väga lai!
+Omarchy toetab terve hulga arenduskeskkondade seadistamist Omarchy Menu (`Super + Space`) jaotise _Install > Development_ kaudu. Leiad sealt muidugi _Ruby on Rails_i, aga ka kõik kolm peamist JavaScripti käituskeskkonda (Node.js, Bun, Deno), samuti populaarsed PHP raamistikud nagu Laravel ja Symfony. Oh, ja seal on ka Go, Rust, Python, Java, Elixir (koos Phoenixiga), .NET, OCaml, Zig, Clojure ja Scala. See on väga lai valik!
 
-Enamikku neist keskkondadest haldab [Mise](https://mise.jdx.dev/). See on tööriist, mis võimaldab paigaldada ja käitada samas masinas mitut programmeerimiskeele versiooni. See on nagu rbenv või rvm Ruby jaoks või virtualenv Pythoni jaoks, kuid see töötab paljude erinevate keskkondade puhul.
+Enamikku neist keskkondadest haldab [Mise](https://mise.jdx.dev/). See on tööriist, mis võimaldab sul installida ja käitada samal masinal programmeerimiskeele mitut versiooni. See on nagu rbenv või rvm Ruby jaoks või virtualenv Pythoni jaoks, kuid see töötab paljude erinevate keskkondadega.
 
-Näiteks Ruby paigaldamiseks käivita `mise use -g ruby`, mis nii paigaldab Ruby kui ka määrab selle globaalseks vaikeversiooniks. Või kui sinu projektil on .ruby-version fail, saad lihtsalt käivitada selle projekti juurkaustas `mise i`.
+Näiteks Ruby installimiseks käivitaksid `mise use -g ruby`, mis nii installib Ruby kui ka määrab selle globaalseks vaikeseadeks. Või kui sinu projektil on .ruby-version fail, võid lihtsalt käivitada selle projekti juurkaustas käsu `mise i`.
+
+## Eelinstallitud CLI tööriistad
+
+`uv`, Node.js ja `playwright-cli` (et agendid saaksid brauserit juhtida, kasutades installitud Chrome'i) tulevad installitud pakettidena ja `omarchy update` hoiab neid koos ülejäänud süsteemiga ajakohasena. [Hunk](https://github.com/modem-dev/hunk) ning GitHubi, Basecampi, Cloudflare'i ja HEY CLI-d on ühe valiku kaugusel jaotises _Install > CLI_ ning [kodeerimisagendid](17-ai.md) jaotises _Install > AI > CLI_.
+
+mise haldab ainult neid käituskeskkondi, mille seadistad jaotisest _Install > Development_; Omarchy ei installi selle kaudu omal käel midagi. Nende värskendamiseks koos ülejäänud Omarchyga käivita `omarchy update`; alias `mup` värskendab ainult mise hallatavaid tööriistu. Teise tööriista lisamiseks oma konfiguratsiooni kasuta käsku `mise use -g <tool>`.
 
 ## Docker
 
-[Docker](https://www.docker.com/) ei vaja peaaegu tutvustamist. See võimaldab käitada isoleeritud konteinereid ja Omarchy paigaldab kõik, mis on selle heaks kasutamiseks vajalik, sealhulgas Dockeri enda ja [Docker Compose'i](https://docs.docker.com/compose/).
+[Docker](https://www.docker.com/) ei vaja peaaegu mingit tutvustust. See võimaldab sul käitada isoleeritud konteinereid ja Omarchy installib kõik, mis on vajalik selle heaks toimimiseks, sealhulgas Dockeri enda ja [Docker Compose'i](https://docs.docker.com/compose/).
 
-Vaikimisi *ei kuulu* sinu kasutaja gruppi `docker`. See grupp on sisuliselt paroolita root — kõik selle liikmed saavad käivitada `docker run -v /:/host` ja masina üle võtta —, nii et üksainus sinu nimel käiv pettunud skript või sõltuvus oleks muidu rootist ühe käsu kaugusel. Nii et käsureal käitad Dockerit `sudo` abil (`sudo docker ps`, `sudo docker compose up`) ja graafilised tööriistad, mis deemoniga suhtlevad — Windowsi virtuaalmasin — küsivad vajadusel autoriseerimist. Kui soovid grupivaba seadistuse mugavust tagasi ja mõistad kompromissi, luba see jaotises **Seaded > Security > Sudoless Docker** (või käivita `omarchy-setup-security-sudoless-docker`), mis lisab sind pärast hoiatust gruppi `docker`; seejärel töötavad tavaline `docker` ja alias `d` jälle ilma `sudo`-ta.
+Vaikimisi ei kuulu sinu kasutaja `docker` rühma. See rühm on sisuliselt paroolita root — igaüks selles saab käivitada `docker run -v /:/host` ja masina üle võtta — nii et üksainus sinu nimel töötav petturlik skript või sõltuvus oleks muidu ühe käsu kaugusel rootist. Nii et käsureal käitad Dockerit koos `sudo`ga (`sudo docker ps`, `sudo docker compose up`) ja graafilised tööriistad, mis deemoniga suhtlevad — Windows VM —, küsivad vajadusel autoriseerimist. Kui tahad rühmadeta seadistuse mugavust tagasi ja mõistad kompromissi, luba see jaotisest **Setup > Security > Sudoless Docker** (või käivita `omarchy-setup-security-sudoless-docker`), mis lisab sind pärast hoiatust `docker` rühma; siis töötavad tavaline `docker` ja alias `d` taas ilma `sudo`ta.
 
-Tavalisi andmebaase kohalikuks arenduseks Dockeris saad seadistada Omarchy menüü jaotises _Paigalda > Development > Docker DB_.
+Kohaliku arenduse jaoks levinud andmebaasid saad Dockeris seadistada Omarchy menüü jaotise _Install > Development > Docker DB_ abil.
 
 ## GitHub CLI
 
-[GitHub CLI](https://cli.github.com/) võimaldab sul autentida oma GitHubi kontoga ja kloonida selle abil privaatreposid. See on ühendatud ühe laisalt laadiva mise tüvikuna, nii et esimesel korral, kui käivitad `gh`, paigaldab see end ise. Autentimiseks käivita `gh auth login`. Seejärel saad privaatreposid alla laadida käsuga `gh repo clone org/repo`.
+[GitHub CLI](https://cli.github.com/) on `gh`, et töötada terminalist repositooriumide, issue'de ja pull request'idega. _Setup > Git_ installib selle, kui valid seal GitHubi sisse logida: see avab GitHubi uue tokeni lehe, kus on sinu arvuti nimi ja õiged load juba täidetud, nii et sul jääb vaid token genereerida ja tagasi kleepida. Või installi see eraldi jaotisest _Install > CLI > GitHub_. Seejärel kloonib `gh repo clone org/repo` repositooriumi; selle käskude uurimiseks käivita `gh --help`.
 
-Selle käsuga saad teha ka palju teisi GitHubi toiminguid. Kõikide võimaluste nägemiseks käivita lihtsalt `gh`.
-
-Samuti on olemas laisalt paigaldav tüvik `ghui` jaoks, et hallata oma pull requeste TUI-s. Ja [lazygit](https://github.com/jesseduffield/lazygit) on eelpaigaldatud, kui soovid ka giti ennast TUI-st juhtida.
+[Lazygit](https://github.com/jesseduffield/lazygit) on eelinstallitud, et töötada Giti endaga.

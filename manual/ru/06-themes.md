@@ -1,12 +1,12 @@
 # Темы
 
-Omarchy поставляется с двадцатью двумя красивыми темами. Выбирать между ними можно через _Стиль > Тема_ в меню Omarchy (`Super + Space`) или перейти напрямую к выбору темы через `Super + Ctrl + Shift + Space`.
+В Omarchy входят двадцать три красивые темы. Выбрать одну из них можно через _Внешний вид > Тема_ в меню Omarchy (`Super + Space`) или сразу перейти к выбору темы с помощью `Super + Ctrl + T`.
 
-Каждая тема оформляет рабочий стол, терминал, neovim, экран активности (btop), Chromium и всю оболочку Omarchy: верхнюю панель, меню, уведомления, OSD и экран блокировки. (Для Obsidian нужно вручную выбрать тему Omarchy через _Appearance > Themes_ внутри приложения.)
+Каждая тема оформляет рабочий стол, терминал, neovim, экран активности (btop), ваш браузер (Chrome, Chromium, Edge или Brave) и всю оболочку Omarchy: верхнюю панель, меню, уведомления, OSD и экран блокировки. (Для Obsidian тему Omarchy нужно вручную выбрать через _Внешний вид > Темы_ внутри приложения).
 
-У тем есть набор фоновых изображений, между которыми можно выбирать через `Super + Ctrl + Space`.
+У тем есть набор фоновых изображений, между которыми можно переключаться с помощью `Super + Ctrl + W`.
 
-Ещё больше тем можно найти на [странице дополнительных тем](https://omarchy.org/themes/) или даже [создать собственную тему](43-making-your-own-theme.md).
+Ещё больше тем можно найти на [странице дополнительных тем](https://omarchy.org/themes/) или даже [сделать свою собственную тему](43-making-your-own-theme.md).
 
  ![tokyo-night](../themes/tokyo-night/preview.png)
 _Tokyo Night_
@@ -32,8 +32,8 @@ _Miasma_
  ![hackerman](../themes/hackerman/preview.png)
 _Hackerman_
 
- ![osaka-jade](../themes/osaka-jade/preview.png)
-_Osaka Jade_
+ ![jade-horse](../themes/jade-horse/preview.png)
+_Jade Horse_
 
  ![kanagawa](../themes/kanagawa/preview.png)
 _Kanagawa_
@@ -65,63 +65,30 @@ _Catppuccin Latte_
  ![white](../themes/white/preview.png)
 _White_
 
-### Разблокировки
+ ![last-horizon](../themes/last-horizon/preview.png)
+_Last Horizon_
 
-Темы также могут иметь собственный дизайн разблокировки, который используется для процесса расшифровки при загрузке. Выбрать один из них можно в _Стиль > Разблокировать_. Они выглядят так:
+ ![lupine](../themes/lupine/preview.png)
+_Lupine_
 
- ![catppuccin](../themes/catppuccin/preview-unlock.png)
-_Catppuccin_
+ ![solitude](../themes/solitude/preview.png)
+_Solitude_
 
- ![catppuccin-latte](../themes/catppuccin-latte/preview-unlock.png)
-_Catppuccin Latte_
+ ![starship](../themes/starship/preview.png)
+_Starship_
 
- ![ethereal](../themes/ethereal/preview-unlock.png)
-_Ethereal_
+### Значки приложений
 
- ![everforest](../themes/everforest/preview-unlock.png)
-_Everforest_
+Значки в панели запуска приложений и в доке рисуются в цветах вашей темы, поэтому меняются вместе с ней. Они берутся из набора значков, который выбирается отдельно от темы в разделе _Внешний вид > Значки_ по предпросмотру каждого набора — точно так же, как выбирается тема:
 
- ![flexoki-light](../themes/flexoki-light/preview-unlock.png)
-_Flexoki Light_
+- _Papercraft_ — набор по умолчанию: всё, что установлено, нарисовано в одном стиле. Приложения, узнаваемые по своему логотипу, например Chrome, HEY или YouTube, сохраняют свою форму и принимают цвета темы.
+- _Arcade_ рисует те же приложения в виде 8-битного пиксель-арта, как на старой игровой консоли.
+- _Original_ показывает каждое приложение со значком, который дал ему его создатель.
 
- ![gruvbox](../themes/gruvbox/preview-unlock.png)
-_Gruvbox_
+Набор значков, сделанный кем-то другим, можно установить через _Установка > Стиль > Значки_ (или командой `omarchy icons install <git url>`), а удалить — через _Удаление > Значки_. Пункт _Обновление > Дополнительные значки_ загружает последнюю версию установленных у вас наборов.
 
- ![hackerman](../themes/hackerman/preview-unlock.png)
-_Hackerman_
+Чтобы сделать собственный набор, поместите значки в `~/.config/omarchy/icons/<name>/` — по одному файлу на приложение, с именем по строке `Icon=` из `.desktop`-файла приложения. Файл с окончанием `.svg` показывается как есть. Файл с окончанием `.svg.tpl` рисуется в цветах темы: укажите `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}` или `{{ icon_shadow }}` там, где должен быть цвет. Набор по умолчанию в `/usr/share/omarchy/icons/papercraft/` — хорошая отправная точка. Добавьте `preview.png`, чтобы ваш набор показывался в окне выбора; без него Omarchy составит предпросмотр из ваших значков. Чтобы изменить один значок из набора по умолчанию, поместите свою версию в `~/.config/omarchy/icons/papercraft/`.
 
- ![kanagawa](../themes/kanagawa/preview-unlock.png)
-_Kanagawa_
+### Загрузка и вход
 
- ![lumon](../themes/lumon/preview-unlock.png)
-_Lumon_
-
- ![matte-black](../themes/matte-black/preview-unlock.png)
-_Matte Black_
-
-![miasma](../themes/miasma/preview-unlock.png)
-_Miasma_
-
- ![nord](../themes/nord/preview-unlock.png)
-_Nord_
-
- ![osaka-jade](../themes/osaka-jade/preview-unlock.png)
-_Osaka Jade_
-
- ![retro-82](../themes/retro-82/preview-unlock.png)
-_Retro 82_
-
- ![ristretto](../themes/ristretto/preview-unlock.png)
-_Ristretto_
-
-![rose-pine](../themes/rose-pine/preview-unlock.png)
-_Rose Pine_
-
- ![tokyo-night](../themes/tokyo-night/preview-unlock.png)
-_Tokyo Night_
-
- ![vantablack](../themes/vantablack/preview-unlock.png)
-_Vantablack_
-
- ![white](../themes/white/preview-unlock.png)
-_White_
+Экран, который запрашивает пароль от диска при запуске компьютера, и экран входа тоже следуют теме. Каждый раз при смене темы они принимают её цвета фона, текста, акцента и красный цвет, поэтому отдельного оформления разблокировки выбирать не нужно. На компьютерах Mac с Apple Silicon экран пароля от диска сохраняет стандартное оформление Omarchy при любой теме.

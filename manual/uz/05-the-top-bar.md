@@ -1,138 +1,144 @@
 # Yuqori panel
 
-Ekraningiz tepasidagi chiziq — Omarchy paneli. Bu mahkamlangan holat paneli emas, menyu, bildirishnomalar, OSD oynalari va qulf ekranni ham chizadigan yagona uzoq ishlaydigan Quickshell jarayoni — Omarchy shellining bir qismi. Shuning uchun u boshqa hamma narsa bilan mukammal mavzulashadi va panel yangi ilova ochmasdan bir zumda ochiladi.
+Ekranningizning yuqori qismidagi tasma — Omarchy paneli. Bu shunchaki biriktirib qoʻyilgan holat paneli emas, balki Omarchy qobigʻining bir qismi — menyuni, bildirishnomalarni, OSD qalqib chiquvchi oynalarini va qulflash ekranini ham chizadigan yagona, uzoq ishlaydigan Quickshell jarayoni. Shuning uchun u qolgan hamma narsa bilan mukammal uygʻunlashadi va panel yangi ilovani ishga tushirmasdan, bir zumda ochiladi.
 
-Bu shuningdek har doim ekranda boʻladigan ish stolining yagona qismi, shuning uchun oʻsha kichik gliflarning hammasi nima qilishini bilishga arziydi.
+Bu, shuningdek, doimo ekranda turadigan yagona ish stoli qismi, shuning uchun oʻsha kichik belgilarning har biri nima qilishini bilib qoʻyish foydalidir.
 
-## Standartda unda nimalar bor
+## Odatiy holatda unda nimalar bor
 
-Panel uchta boʻlimga ega. Chapda Omarchy logotipi (menyu ishga tushirgichi) va ish maydoni koʻrsatkichlari oʻtiradi. Markazda holat koʻrsatkichlari, soat, Elsewhen (dunyo soati), ob-havo va Omarchy yangilanish belgisi. Oʻngda: klaviatura tartibi (bittadan koʻproq sozlangan boʻlsa), tizim laganda, agentlar, bluetooth, tarmoq, ovoz, displey va quvvat.
+Panel uchta qismdan iborat. Chap tomonda Omarchy logotipi (menyu ishga tushirgichi) va ish joylari koʻrsatkichlari joylashgan. Markazda holat koʻrsatkichlari, soat, Elsewhen (dunyo soati), ob-havo va Omarchy yangilanish belgisi bor. Oʻng tomonda: tizim treyi, klaviatura tartibi (bir nechta tartib yoki kiritish usuli sozlangan boʻlsa), agentlar, bluetooth, tarmoq, audio, displey va quvvat.
 
-Ulardan bir nechtasi faqat aytadigan narsasi boʻlganda paydo boʻladi. Klaviatura tartibi faqat bittadan koʻproq tartib sozlagan boʻlsangiz paydo boʻladi. Yangilanish belgisi faqat Omarchy yangilanishi kutayotgan boʻlsa paydo boʻladi. Va agentlar ikonkasi Omarchy mashinada AI kodlash ishlatilishini birinchi topganda paydo boʻladi ([AI](17-ai.md) ga qarang).
+Ulardan bir qanchasi faqat aytadigan gapi boʻlgandagina koʻrinadi. Klaviatura tartibi faqat bir nechta tartib yoki kiritish usulini sozlagan boʻlsangizgina paydo boʻladi. Yangilanish belgisi faqat Omarchy yangilanishi kutayotgan boʻlsa paydo boʻladi.
 
-## Atrofni bosish
+## Bosib koʻrish
 
-Deyarli har bir vidjet chap, oʻng va oʻrta bosishda nimadir qiladi va bir nechtasi aylantirishga javob beradi. Bu odamlar oʻtkazib yuboradigan qismi — oʻng va oʻrta tugmalar yaxshi narsalarning koʻpi yashirinadigan joydir.
+Deyarli har bir vidjet chap, oʻng va oʻrta tugmani bosganda biror ish qiladi, bir qanchasi esa aylantirishga ham javob beradi. Odamlar aynan shu qismni oʻtkazib yuborishadi — yaxshi narsalarning koʻpi oʻng va oʻrta tugmalarda yashiringan.
 
 | Vidjet | Chap | Oʻng | Oʻrta / aylantirish |
 | --- | --- | --- | --- |
 | Menyu | Omarchy menyusi | Yangi terminal | — |
-| Ish maydonlari | Oʻsha ish maydoniga fokus | — | Aylantirish: keyingi/oldingi ish maydoni |
-| Soat | Kalendar oynasi | Yorliq formatini aylantirish | Oʻrta: vaqt zonasi tanlogichi |
-| Ob-havo | Prognoz oynasi | Toʻliq ob-havo bildirishnoma sifatida | Oʻrta: yangilash |
-| Ovoz | Ovoz paneli | Ovozsiz | Oʻrta: panel · aylantirish: hajm |
-| Mikrofon | Mikrofonni ovozsiz qilish | — | Oʻrta: ovoz paneli · aylantirish: kiritish hajmi |
+| Ish joylari | Oʻsha ish joyini shu monitorda fokuslash | — | Aylantirish: keyingi/oldingi ish joyi |
+| Soat | Kalendar qalqib chiquvchi oynasi | Yorliq formatini almashtirib oʻtish | Oʻrta: vaqt mintaqasini tanlash |
+| Dunyo soati | Dunyo soati paneli | Yangilash | Oʻrta: yangilash |
+| Ob-havo | Prognoz qalqib chiquvchi oynasi | Toʻliq ob-havoni bildirishnoma sifatida koʻrsatish | Oʻrta: yangilash |
+| Audio | Audio paneli | Ovozni oʻchirish | Oʻrta: panel · aylantirish: ovoz balandligi |
+| Mikrofon | Mikrofonni oʻchirish | — | Oʻrta: audio paneli · aylantirish: kirish ovoz balandligi |
 | Tarmoq | Tarmoq paneli | — | — |
-| Bluetooth | Bluetooth paneli | Radioni almashtirish | — |
+| Bluetooth | Bluetooth paneli | Radioni yoqish/oʻchirish | — |
 | Displey | Displey paneli | — | Aylantirish: yorqinlik |
-| Quvvat | Quvvat paneli | Batareya foizini almashtirish | — |
-| Media | Oʻynatish/pauza | Albom muqovasi oynasi | Oʻrta: keyingi · aylantirish: oldingi/keyingi |
-| Agentlar | Agentlar paneli | Agentingizni ishga tushirish | Oʻrta: keyingi obuna |
-| Laganda | Tortmani ochish uchun ustiga olib borish | Boshqarish uchun shevronni oʻng bosish | — |
-| Omarchy yangilanish | Yangilanishni ishga tushirish | — | — |
+| Quvvat | Quvvat paneli | Batareya foizi koʻrinishini almashtirish | — |
+| Media | Ijro/pauza | Muqova rasmi qalqib chiquvchi oynasi | Oʻrta: keyingi · aylantirish: oldingi/keyingi |
+| Agentlar | Agentlar paneli | Agentingizni ishga tushirish | Oʻrta: foydalanish maʼlumotini yangilash |
+| Trey | Tortmani ochish uchun kursorni ustiga olib borish | Boshqarish uchun chevron ustida oʻng tugmani bosish | — |
+| Omarchy yangilanishi | Yangilanishni ishga tushirish | — | — |
 
-Oʻsha jadvaldagi hamma narsa qutidan chiqiboq panelingizda emas. Media vidjeti (aylanadigan trek va artist bilan MPRIS hozir oʻynalmoqda) va mikrofon vidjeti ikkalasi ham ichki, lekin standartda oʻchiq — xohlasangiz, quyida tasvirlanganidek, ularni qoʻshing.
+Oʻsha jadvaldagi hamma narsa ham panelingizda dastlabki holatda boʻlmaydi. Media vidjeti (MPRIS hozir ijro etilayotgani, aylanib turadigan trek va ijrochi bilan) va mikrofon vidjeti — ikkalasi ham ichki vidjetlar, lekin odatiy holatda oʻchirilgan — istasangiz, quyida tasvirlanganidek ularni qoʻshing.
 
 ## Panellar
 
-Panel ikonkasanini bosish panelni ochadi, u asbob uchi emas, slayderlar, roʻyxatlar va klaviatura navigatsiyasiga ega toʻgʻri oynadir. Har birida hotkey ham bor, shuning uchun siz hech qachon 16 pikselli glifga nishan olishingizga toʻgʻri kelmaydi:
+Panel belgisini bosish panelni ochadi; bu maslahat oynasi emas, balki slayderlari, roʻyxatlari va klaviatura navigatsiyasi bor toʻlaqonli qalqib chiquvchi oyna. Har birining tezkor tugmasi ham bor, shuning uchun 16 pikselli belgini nishonga olishga hech qachon majbur boʻlmaysiz:
 
 | Hotkey | Panel |
 | --- | --- |
-| `Super + Ctrl + A` | Ovoz |
-| `Super + Ctrl + W` | Tarmoq |
+| `Super + Ctrl + A` | Audio |
+| `Super + Ctrl + N` | Network |
 | `Super + Ctrl + B` | Bluetooth |
-| `Super + Ctrl + D` | Displey |
-| `Super + Ctrl + P` | Quvvat |
-| `Super + Ctrl + Alt + D` | Kalendar |
-| `Super + Ctrl + Alt + E` | Dunyo soati |
-| `Super + Ctrl + 1-9` | Oʻng boʻlimdagi n-chi panelni almashtirish |
+| `Super + Ctrl + D` | Display |
+| `Super + Ctrl + P` | Power |
+| `Super + Ctrl + Alt + D` | Calendar |
+| `Super + Ctrl + Alt + E` | World clock |
+| `Super + Ctrl + X` | Agents |
+| `Super + Ctrl + 1-9` | Toggle the nth panel in the right section |
 
-Panellar oʻqib beradigan narsa emas. Ular siz haqiqatan ishni bajaradigan joydir:
+Panellar shunchaki maʼlumot koʻrsatadigan joy emas. Ular ishni haqiqatan bajaradigan joy:
 
-- **Ovoz**da asosiy hajm slayderi, chiqish qurilmasi tanlogichi va ilova boʻyicha mikser bor, shuning uchun boshqa hamma narsaga tegmasdan oʻsha bitta brauzer tabini pasaytirishingiz mumkin.
-- **Tarmoq** Wi-Fi ni skanerlaydi, signal kuchini koʻrsatadi, ulanadi va DNS provayderni tanlash imkonini beradi.
-- **Bluetooth** qurilmalaringizni ulanish/uzish va batareya darajasi bilan roʻyxatlaydi.
-- **Quvvat** batareya statistikasini koʻrsatadi, quvvat rejimlarini almashtiradi (batareya va AC uchun alohida tanlovni eslab qoladi) va tizim maʼlumotlarini chop etadi.
-- **Displey** yorqinlik slayderi, matn oʻlchami, monitor masshtablash oldindan sozlamalari va — bittadan koʻproq ekraningiz boʻlganda — monitor boʻyicha boshqaruvlarni tashiydi. Chuqurroq hikoya uchun [monitorlar](33-monitors.md) ga qarang.
-- **Soat** oy qadamlari va ISO hafta raqamlari bilan oy panjarasini ochadi.
+- **Audio** da asosiy ovoz balandligi slayderi, chiqish qurilmasini tanlash vositasi va har bir ilova uchun alohida mikser bor, shuning uchun qolgan hamma narsaga tegmasdan oʻsha bitta brauzer yorligʻining ovozini pasaytirishingiz mumkin.
+- **Network** Wi-Fi tarmoqlarini qidiradi, signal kuchini koʻrsatadi, ulanadi va DNS provayderini tanlash imkonini beradi.
+- **Bluetooth** qurilmalaringizni ulanish/uzish tugmalari va batareya darajalari bilan roʻyxatlaydi.
+- **Power** batareya statistikasini koʻrsatadi, quvvat profillarini almashtiradi (batareya va AC uchun alohida tanlovni eslab qoladi) va tizim haqida baʼzi maʼlumotlarni chiqaradi.
+- **Display** da yorqinlik slayderi, matn oʻlchami, monitor masshtablash oldindan sozlamalari va — bir nechta ekraningiz boʻlsa — har bir monitor uchun alohida boshqaruv elementlari bor. Chuqurroq maʼlumot uchun [monitorlar](33-monitors.md) ga qarang.
+- **Clock** ISO hafta raqamlari va oylar boʻylab oʻtish imkoniyati bilan oylik panjarani ochadi.
+- **World clock** har bir shahar uchun alohida qator saqlaydi, uning ob-havosi va kuni qanday oʻtayotgani bilan birga. Qidiruv vaqt mintaqalari kabi shaharchalarni ham topadi, shuning uchun Fort Lauderdale — Fort Lauderdale, New York emas. Agar yuqori qismidagi qator notoʻgʻri shaharni nomlasa, uni bosib, qayerda ekaningizni ayting; boshqa vaqt mintaqasidagi joyni tanlasangiz, tizim soati ham oʻsha yerga koʻchadi, bu sayohatda juda qoʻl keladi. Shahar ustiga kursorni olib borib, odam tugmasini bosib, u yerda kim yashashini ayting — oddiy ismlar yoki ularning yuzlarini ham olib kelish uchun `@` GitHub belgilarini yozing.
 
-Har bir panel sichqoncha bilan birga klaviaturani ham oladi: oʻqlar harakatlanadi, Return faollashtiradi, Tab qoʻshni panelga qadam tashlaydi va Escape yopadi.
+Har bir panel sichqoncha kabi klaviaturani ham qabul qiladi: oʻqlar harakatlanadi, Return faollashtiradi, Tab qoʻshni panelga oʻtkazadi va Escape yopadi.
 
-`Super + Ctrl + 1-9` oʻng boʻlimda panellarni chapdan oʻngga sanaydi, lagandani oʻtkazib yuboradi, chunki uning oʻz paneli yoʻq. Demak raqam siz koʻrsatadigan ikonkaga mos keladi.
+`Super + Ctrl + 1-9` oʻng qismdagi panellarni chapdan oʻngga sanagan, treyni oʻtkazib yuboradi, chunki uning oʻz paneli yoʻq. Shunday qilib, raqam siz koʻrsatmoqchi boʻlgan belgiga mos keladi.
 
-### Tailscale va Dropbox
+### Tailscale and Dropbox
 
-Yana ikkita vidjet panelda faqat mos xizmatni **Oʻrnatish → Xizmat** dan oʻrnatganingizdan keyin paydo boʻladi va ikkalasi ham bilishga arziydi, chunki ular holat xabar qilishdan koʻproq qiladi.
+Yana ikkita vidjet mos keluvchi xizmatni **Install → Service** dan oʻrnatganingizdagina panelda paydo boʻladi va ikkalasi ham holatni xabar qilishdan koʻproq ish qilgani uchun ularni bilib qoʻyishga arziydi.
 
-**Tailscale** paneli tailnetni ulaydi va uzadi, hisoblar orasida almashadi va chiqish tugunini tanlaydi (oʻz mashinalaringiz va Mullvad mintaqalari ikkalasi ham oʻsha roʻyxatda paydo boʻladi). U mashinalaringizni ham koʻrib chiqadi — va bittasi tanlangan holda, `s` unga Taildrop orqali fayllar yuboradi, bu faylni telefoningizga yoki boshqa noutbukga koʻchirishning eng tezkor yoʻlidir. `c` mashinaning IP sini, `n` uning nomini va `d` uning toʻliq DNS nomini nusxalaydi. Agar bosishni afzal koʻrsangiz, har bir mashina qatorida yuborish tugmasi ham bor. Terminaldan xuddi shuni `omarchy tailscale send <machine> [file...]` qiladi.
+**Tailscale** paneli tailnet ga ulanadi va undan uziladi, hisoblar oʻrtasida almashadi va chiqish tugunini tanlaydi (oʻz mashinalaringiz ham, Mullvad mintaqalari ham oʻsha roʻyxatda koʻrinadi). U mashinalaringizni ham koʻrib chiqadi — va biri tanlangan boʻlsa, `s` unga Taildrop orqali fayllar yuboradi, bu faylni telefoningizga yoki boshqa noutbukka koʻchirishning eng tezkor usuli. `c` mashinaning IP manzilini, `n` uning nomini va `d` uning toʻliq DNS nomini nusxalaydi. Har bir mashina qatorida yuborish tugmasi ham bor, agar bosishni afzal koʻrsangiz. Terminaldan xuddi shu ish — `omarchy tailscale send <machine> [file...]`.
 
-**Dropbox** paneli kirishni boshqaradi, qancha xotira ishlatganingizni koʻrsatadi va yaqinda sinxronlangan fayllarni roʻyxatlaydi.
+**Dropbox** paneli tizimga kirishni boshqaradi, qancha saqlash joyidan foydalanganingizni koʻrsatadi va yaqinda sinxronlangan fayllarni roʻyxatlaydi.
 
-Har ikkala xizmatni olib tashlash uning vidjetini paneldan olib tashlaydi.
+Ikkala xizmatdan birini olib tashlash uning vidjetini ham paneldan qaytarib oladi.
 
 ## Koʻrsatkichlar
 
-Markazdagi kichik klaster — koʻrsatkichlar vidjeti. Bular siz yoqqan rejimlar uchun holat gliflari: bezovta qilmang, tungi yorugʻlik, navbatga qoʻyilgan [eslatma](09-reminders.md), faol ekran yozuvi, uygʻoq qolish va [diktovka](11-text-extraction-dictation.md). Ular rejim faol boʻlganda yonadi va aks holda yoʻldan chetda qoladi — faol boʻlmaganlarni koʻrib chiqish uchun soatning chap tomoniga (vertikal panelda uning ustiga) olib boring. Koʻrsatkichni bosish oʻsha rejimni almashtiradi. Yana bittasi faqat holat: masofaviy sessiya birov gliff orqali ushbu mashinaga ulangan paytda qizil yonadi.
+Markazdagi kichik toʻplam — koʻrsatkichlar vidjeti. Bular yoqib qoʻygan rejimlaringiz uchun holat belgilaridir: bezovta qilmaslik, tungi yorugʻlik, navbatga qoʻyilgan [eslatma](09-reminders.md), faol ekran yozuvi va uygʻoq turish, shuningdek, parolsiz sudo yoqilgan yoki kimdir masofaviy seansga ulangan paytdagi ogohlantirishlar. Ular rejim faol boʻlganda yonadi, aks holda yoʻldan chetda turadi — faolsizlari oʻtiradigan joy yoniga kursorni olib borib, ularga koʻz tashlang. Koʻrsatkichni bosish oʻsha rejimni yoqadi/oʻchiradi. Yana biri faqat holat uchun: masofaviy seans kimdir shu mashinaga gliff orqali ulangan paytda qizil yonadi.
 
-Agar ularning har doim koʻrinishini afzal koʻrsangiz, vidjetda `alwaysShow` ni `true` ga oʻrnating. Va agar ularning faqat baʼzilariga qiziqsangiz, xohlaganlaringizni `items` da roʻyxatlang: `["Dnd", "Reminder", "NightLight"]`. Sizda bittadan koʻproq koʻrsatkichlar vidjeti boʻlishi mumkin, shuning uchun turli boʻlimlar turli qism toʻplamlarni koʻrsatishi mumkin.
+Agar ularning doimo koʻrinib turishini istasangiz, vidjetda `alwaysShow` ni `true` qilib qoʻying. Va agar ulardan faqat baʼzilari sizga muhim boʻlsa, istaganlaringizni `items` da sanang: `["Dnd", "Reminder", "NightLight"]`. Koʻrsatkichlar vidjetidan bir nechta boʻlishi mumkin, shuning uchun turli qismlar turli toʻplamlarni koʻrsatishi mumkin.
 
-## Panelni qayta tartibga solish
+## Panelni qayta tartiblash
 
-Panel oʻzini sozlaydi. Narsalarni koʻchirish uchun konfiguratsiya faylini ochishingiz shart emas.
+Panel oʻzini oʻzi sozlaydi. Narsalarni koʻchirish uchun konfiguratsiya faylini ochishingiz shart emas.
 
-Markaz atrofidagi panelning boʻsh joyini ushlang va uni boshqa ekran chetiga sudrab boring va panel u yerga koʻchadi — chap, oʻng, yuqori yoki past hammasi ishlaydi va har bir vidjet moslashadi (vertikal panellar ixcham faqat ikonka shakllariga qaytadi). Bosib ushlab turish xuddi shu sudrashni boshlaydi. Panel fonini shaffofdan shishasimondan shaffofmasga aylantirish uchun oʻsha boʻsh joyni ikki marta chap bosing. Va istalgan vidjetni qayta tartibga solish yoki boshqa boʻlimga tashlash uchun sudrab boring.
+Panelning markaz atrofidagi boʻsh joyidan ushlab, uni ekranning boshqa chekkasi tomon sudrab boring, shunda panel oʻsha yerga koʻchadi — chap, oʻng, yuqori yoki pastki, hammasi ishlaydi va har bir vidjet moslashadi (vertikal panellar ixcham, faqat belgilardan iborat shakllarga qaytadi). Bosib ushlab turish ham xuddi shu sudrashni boshlaydi. Xuddi shu boʻsh joyni ikki marta chap tugma bilan bosib, panel fonini shaffofdan shishasimonga, undan xirasiga almashtirib oʻting. Va istalgan vidjetni sudrab, tartibini oʻzgartiring yoki boshqa qismga tashlang; qolgan vidjetlar u tushadigan joyda oʻrin boʻshatish uchun ajraladi.
 
-Qoʻl ostingizda boʻlishini, lekin har doim koʻzga tashlanishini xohlamagan vidjet lagandaning tortmasida turishi mumkin: uni lagandaga sudrab boring, tortma uni qabul qilish uchun ochiladi. U u yerda ilova ikonkalaridan keyin joylashadi, tortma qachon ochilsa paydo boʻladi va paneli ochiq boʻlganda tortmani ochiq ushlab turadi. Uni joyiga qaytarish uchun yana panelga sudrab olib chiqing.
+Panelning oʻrtasi — bir quti: undagi hamma narsa bitta guruh sifatida markazda qoladi va uning ikki tomonidagi vidjetlar uning chekkalariga osilib turadi. Vidjetni sudrayotganingizda quti kontur sifatida, boʻsh boʻlsa panel boʻylab chiziq sifatida koʻrinadi va siz uning ichiga yoki yoniga tashlashingiz mumkin. Tashlash qutiga tushadigan boʻlsa, quti vidjetni sigʻdirish uchun oʻsadi.
 
-Agar menyudan tanlashni afzal koʻrsangiz, **Ishga tushirish → Koʻrinish → Menyu paneli** da joylashuv bor va **Panel foni** panel qanday chizilishini tanlaydi: **Shaffofmas panel**, **Shishasimon panel** (orqasidagi narsa xeralangan holda koʻrinadigan) yoki **Shaffof panel**.
+Doimo atrofda boʻlishini, lekin doimo koʻzga tashlanishini istamagan vidjetingiz treyning tortmasiga kirishi mumkin: uni trey ustiga sudrab boring, shunda tortma uni qabul qilish uchun ochiladi. U u yerda ilova belgilaridan keyin oʻtiradi, tortma koʻringanda har safar paydo boʻladi va paneli ochiq turgan paytda tortmasini ochiq saqlaydi. Uni panelga qaytarish uchun tortmadan panel ustiga sudrab chiqaring.
 
-Bir xil narsalarning buyruqlari bor, bu [dotfiles](31-dotfiles.md) sozlamasi uchun siz xohlagan narsadir:
+Agar menyudan tanlashni afzal koʻrsangiz, **Appearance → Menu Bar** da joylashuv bor va **Bar Background** panel qanday chizilishini tanlaydi: **Opaque Bar**, **Glassy Bar** (shaffof, orqasidagi narsa xiralashtirilgan) yoki **Clear Bar**.
+
+Xuddi shu narsalarning buyruqlari ham bor, bu [dotfiles](31-dotfiles.md) sozlamasi uchun aynan kerakli narsa:
 
 ```bash
 omarchy bar position bottom
 omarchy bar background glassy  # opaque, glassy, none, or cycle
-omarchy bar move omarchy.clock --section center --index 0
+omarchy bar move omarchy.weather --section centerBegin --index 0
 omarchy bar move omarchy.bluetooth --section tray  # into the tray's drawer
 omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
-Vidjetni butunlay qoʻshish yoki olib tashlash uchun plagin buyruqlaridan foydalaning. `omarchy plugin list` shell biladigan har bir vidjetni uning id si bilan chop etadi va keyin:
+Vidjetni butunlay qoʻshish yoki olib tashlash uchun plagin buyruqlaridan foydalaning. `omarchy plugin list` qobiq biladigan har bir vidjetni uning id si bilan chiqaradi, soʻngra:
 
 ```bash
-omarchy plugin enable omarchy.media --section center
+omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
 ## Panelni yashirish
 
-`Super + Shift + Space` shellni oʻldirmasdan panelni oʻchiradi va yoqadi — panellar va hotkeylar ishlashda davom etadi, siz shunchaki piksellarni qaytarib olasiz. Bu menyuda **Ishga tushirish → Koʻrinish → Menyu paneli → Panelni yashirish** ostida ham bor.
+`Super + Shift + Space` qobiqni oʻldirmasdan panelni oʻchiradi va qayta yoqadi — panellar va tezkor tugmalar ishlashda davom etadi, siz esa piksellarni qaytarib olasiz. U menyuda **Appearance → Menu Bar → Hide Bar** ostida ham bor.
 
 ## Konfiguratsiya fayli
 
-Bularning hammasi `bar` tugmasi ostida `~/.config/omarchy/shell.json` da saqlanadi. Mana qisqartirilgan versiya:
+Bularning barchasi `~/.config/omarchy/shell.json` da, `bar` kaliti ostida saqlanadi. Mana qisqartirilgan versiyasi:
 
 ```json
 {
   "version": 1,
   "bar": {
     "position": "top",
-    "background": "opaque",
-    "centerAnchor": "omarchy.clock",
+    "background": "none",
     "layout": {
       "left": [{ "id": "omarchy.menu" }, { "id": "omarchy.workspaces" }],
+      "centerBegin": [{ "id": "omarchy.indicators" }],
       "center": [{ "id": "omarchy.clock", "format": "HH:mm" }],
+      "centerEnd": [{ "id": "omarchy.weather" }],
       "right": [{ "id": "omarchy.audio" }, { "id": "omarchy.power" }]
     }
   }
 }
 ```
 
-Har bir vidjet uchta tartib massivlaridan birida bitta yozuvdir va uning sozlamalari oʻsha yozuvda ichki oʻtiradi — alohida sozlamalar fayli va `config` sub-obyekti yoʻq. Soatning `format`, `formatAlt` (oʻng bosish nimaga aylantiradi) va `verticalFormat` hammasi toʻgʻridan-toʻgʻri `{ "id": "omarchy.clock" }` da yashaydi.
+Har bir vidjet — beshta tartib massividan biridagi bitta yozuv va uning sozlamalari oʻsha yozuvning ichida joylashgan — alohida sozlamalar fayli ham, `config` sub-obyekti ham yoʻq. Soatning `format`, `formatAlt` (oʻng tugma bosilganda nimaga almashtirib oʻtilishi) va `verticalFormat` — barchasi aynan `{ "id": "omarchy.clock" }` ustida joylashgan.
 
-`centerAnchor` ekranning aniq markaziga mahkamlanadigan bitta markaz vidjetini nomlaydi, boshqalar uni yonlaydi. Shunday qilib ob-havo va yangilanish belgisi kelib-ketib turganda ham soat aynan markazda qoladi. Uni boʻsh satrga oʻrnatsangiz, markaz roʻyxati oʻrniga guruh sifatida shunchaki markazlashtiriladi.
+`center` — panel oʻrtasidagi quti: undagi hamma narsa bitta guruh sifatida ekranda markazlanadi. `centerBegin` va `centerEnd` qutining ikki tomoniga osilib turadi, soat ob-havo va yangilanish belgisi kelib-ketib turganda ham aynan markazda qolishi shunday taʼminlanadi. `center` ga bir nechta vidjet qoʻysangiz, ular birgalikda markazlanadi; uni boʻsh qoldirsangiz, `centerBegin` va `centerEnd` panel oʻrtasida uchrashadi.
 
-Ichki qabul qilishga arziydigan bitta qoida: **oʻz `shell.json` ingiz boʻlgandan keyin, u kanonikdir**. Hech narsani moslaganingizcha, shell Omarchyning standart faylini oʻqiydi. Vidjetni sudragan, `omarchy bar` ni ishga tushirgan yoki faylni oʻzingiz tahrirlagan paytingizda, siz uning egasisiz — chuqur birlashma yoʻq, shuning uchun kelajakdagi Omarchy relizlardagi yangi standart vidjetlar panelingizda avtomatik paydo boʻlmaydi. `omarchy bar defaults` toza taxta xohlaganingizda joʻnatilgan tartibni qaytaradi.
+Ichga singdirib olishga arziydigan bitta qoida: **oʻzingizning `shell.json` ingiz boʻlgach, u kanonik hisoblanadi**. Biror narsani moslashtirmaguningizcha qobiq Omarchy ning odatiy faylini oʻqiydi. Vidjetni sudragan, `omarchy bar` ni ishga tushirgan yoki faylni oʻzingiz tahrirlagan zahotingiz, u sizniki boʻladi — chuqur birlashtirish yoʻq, shuning uchun kelajakdagi Omarchy nashrlaridagi yangi odatiy vidjetlar panelingizda avtomatik paydo boʻlmaydi. Toza holatdan boshlashni istagan paytingizda `omarchy bar defaults` yetkazib berilgan tartibni qaytaradi.
 
-Xuddi shu fayl yuqori darajada, `bar` tugmasidan tashqarida boʻsh vaqtlaringizni ham saqlaydi: `idle.screensaver` va `idle.lock`, ikkalasi ham boʻsh qolganingizdan beri soniyalarda. Demak standart ekran saqlagich 150 soniyada va qulf 300 soniyada ishga tushadi.
+Xuddi shu fayl yuqori darajada, `bar` kalitidan tashqarida, sizning boʻsh turish vaqtlaringizni ham saqlaydi: `idle.screensaver` va `idle.lock`, ikkalasi ham boʻsh turganingizdan beri oʻtgan soniyalarda. Shunday qilib, odatiy ekran saqlovchi 150 soniyada, qulflash esa 300 soniyada ishga tushadi.
