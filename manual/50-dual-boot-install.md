@@ -28,7 +28,7 @@ The install process for Omarchy is effectively the same as normal. After you sel
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Confirm that everything looks good and wait for the install to finish like normal. This is also where you could elect to install unencrypted (not recommended) just like on a full-drive install.
+Confirm that everything looks good and wait for the install to finish like normal.
  ![dual-boot-6](images/dual-boot-6.webp)
 
 ## Adding Other Installs to the Bootloader

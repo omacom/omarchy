@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "داک"
   },
-  "appearance.dock.autohide": {
-    "label": "پنهان‌شدن خودکار داک"
-  },
-  "appearance.dock.always-on": {
-    "label": "داک همیشه روشن"
-  },
   "appearance.dock.position": {
     "label": "موقعیت داک"
   },
@@ -245,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "شناور"
-  },
-  "appearance.unlock": {
-    "label": "باز کردن قفل"
   },
   "trigger.toggle": {
     "label": "روشن/خاموش"
@@ -994,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1444,5 +1432,40 @@
   },
   "setup.security.passwordless-login": {
     "label": "ورود بدون رمز"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.tiling": {
+    "label": "Dock در کاشی‌کاری"
+  },
+  "appearance.dock.floating-only": {
+    "label": "Dock فقط در شناور"
+  },
+  "appearance.dock.visibility": {
+    "label": "نمایش Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "همیشه نمایان"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "پنهان با اولین برنامه"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "همیشه پنهان"
+  },
+  "install.gaming.tools": {
+    "label": "ابزارهای بازی",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "ابزارهای بازی",
+    "description": "MangoHud, Gamescope, GameMode"
   }
 }

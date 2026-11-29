@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "ซ่อน Dock อัตโนมัติ"
-  },
-  "appearance.dock.always-on": {
-    "label": "แสดง Dock เสมอ"
-  },
   "appearance.dock.position": {
     "label": "ตำแหน่ง Dock"
   },
@@ -245,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "ลอย"
-  },
-  "appearance.unlock": {
-    "label": "ปลดล็อก"
   },
   "trigger.toggle": {
     "label": "สลับ"
@@ -994,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1444,5 +1432,40 @@
   },
   "setup.security.passwordless-login": {
     "label": "เข้าสู่ระบบแบบไร้รหัสผ่าน"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.tiling": {
+    "label": "Dock ในโหมดเรียงไทล์"
+  },
+  "appearance.dock.floating-only": {
+    "label": "Dock เฉพาะโหมดลอยตัว"
+  },
+  "appearance.dock.visibility": {
+    "label": "การแสดงผล Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "แสดงตลอด"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "ซ่อนเมื่อเปิดแอปแรก"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "ซ่อนตลอด"
+  },
+  "install.gaming.tools": {
+    "label": "เครื่องมือเกม",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "เครื่องมือเกม",
+    "description": "MangoHud, Gamescope, GameMode"
   }
 }
