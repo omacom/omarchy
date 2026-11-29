@@ -17,7 +17,7 @@ per local coding model added.
   token counts add up to across every agent: tokens this week and today, the
   most used model, the busiest day, and today's prompts and sessions. Its
   corner has + to add a subscription and >_ to start the default agent.
-- **One line per subscription** — an agent with limits, a balance, a plan,
+- **One line per subscription** — an agent with limits, a balance, spending, a plan,
   or accounts to show gets one; local history alone only feeds the hero's
   line. Its mark, name, and plan (the account name or email on hover when known), then a compact line
   per limit window: its meter and the time until it resets (the exact percentage
@@ -147,9 +147,7 @@ per local coding model added.
 The icon is always in the bar. On a machine with no agent yet, the panel is
 the blank slate for setting one up: it opens on the same choice of agents,
 and the first one signed in that has a harness of its own becomes the default agent if
-none was picked. An agent appears once it is enabled in settings and has
-recorded usage, on this machine or a synced one; a CLI installed
-mid-session shows up at the next refresh. Drop the widget with
+none was picked. Usage recorded by an enabled agent on this machine or a synced one counts toward the rotating summary. For example, OpenCode on the free Zen tier can contribute tokens there without a subscription line of its own. Drop the widget with
 `omarchy plugin disable omarchy.agents`.
 
 ## Data
