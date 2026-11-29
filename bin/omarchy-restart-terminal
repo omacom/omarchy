@@ -6,15 +6,16 @@ if [[ -f ~/.config/alacritty/alacritty.toml ]]; then
   touch ~/.config/alacritty/alacritty.toml
 fi
 
-theme_conf=~/.local/state/omarchy/current/theme/kitty.conf
+kitty_conf=~/.config/kitty/kitty.conf
 declare -A recolored
 
 # Repaint colors over kitty's remote-control sockets where possible: unlike a
 # SIGUSR1 full-config reload, set-colors leaves runtime state such as the
-# interactive font-size zoom intact.
-if [[ -f $theme_conf ]]; then
+# interactive font-size zoom intact. Reading the user's own kitty.conf follows
+# its includes, so a removed theme include or personal colors are respected.
+if [[ -f $kitty_conf ]]; then
   for sock in "$XDG_RUNTIME_DIR"/omarchy-kitty-*; do
-    if [[ -S $sock ]] && kitten @ --to "unix:$sock" set-colors --all --configured "$theme_conf" 2>/dev/null; then
+    if [[ -S $sock ]] && kitten @ --to "unix:$sock" set-colors --all --configured "$kitty_conf" 2>/dev/null; then
       recolored[${sock##*-}]=1
     fi
   done
