@@ -130,7 +130,7 @@ pass "middle-click is opt-in and overview preserves tiled workspace input"
 mkdir -p "$HOME/.local/state/omarchy/toggles"
 touch "$HOME/.local/state/omarchy/toggles/window-overview-middle-click"
 ROOT="$ROOT" lua <<'LUA'
-local floating, binds, enabled = false, 0, nil
+local floating, binds, enabled, expired = false, 0, nil, false
 local callback, up, fourUp, dispatched
 local events, timers = {}, {}
 local function flush()
@@ -148,7 +148,15 @@ hl = {
   timer = function(fn) table.insert(timers, fn) end,
   bind = function()
     binds = binds + 1
-    return { set_enabled = function(_, value) enabled = value end, unbind = function() error("must not unbind user shortcuts") end }
+    return setmetatable({
+      set_enabled = function(_, value)
+        assert(not expired, "must not call set_enabled on an expired keybind handle")
+        enabled = value
+      end,
+      unbind = function() error("must not unbind user shortcuts") end,
+    }, {
+      __tostring = function() return expired and "HL.Keybind(expired)" or "HL.Keybind(mouse:274)" end,
+    })
   end,
   gesture = function(spec)
     if spec.fingers == 3 and spec.direction == "up" then up = spec end
@@ -171,6 +179,11 @@ assert(binds == 1 and enabled == true, "entering floating reuses the existing ha
 events["monitor.focused"](); events["workspace.active"]()
 floating = false; flush()
 assert(enabled == false, "entering tiled disables using destination state")
+-- User override/unbind expires the handle; later updates must skip it without rebinding.
+expired = true; floating = true
+events["workspace.active"](); events["monitor.focused"](); callback(); flush()
+assert(binds == 1 and enabled == false, "expired handle is skipped without calling set_enabled or rebinding")
+floating = false
 dofile(os.getenv("ROOT") .. "/default/hypr/gestures.lua")
 assert(up.action == "special" and up.workspace_name == "qconsole", "three-finger up preserves the console")
 assert(fourUp and type(fourUp.action) == "function", "four-finger up is available without a toggle")

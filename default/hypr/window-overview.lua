@@ -6,13 +6,17 @@ local enabled = io.open(paths.home .. "/.local/state/omarchy/toggles/window-over
 if not enabled then return end
 enabled:close()
 
-local binding = nil
+-- Any unbind or override of mouse:274 expires this handle, and Hyprland 0.56
+-- dereferences an expired handle in every method but tostring().
+local function bind_alive(keybind)
+  return keybind ~= nil and tostring(keybind) ~= "HL.Keybind(expired)"
+end
+
+local binding = hl.bind("mouse:274", hl.dsp.exec_cmd("omarchy-hyprland-window-overview"))
 local function update()
+  if not bind_alive(binding) then return end
   local workspace = hl.get_active_workspace()
   local floating = workspace and modes.is_floating(workspace.id)
-  if not binding then
-    binding = hl.bind("mouse:274", hl.dsp.exec_cmd("omarchy-hyprland-window-overview"))
-  end
   binding:set_enabled(floating == true)
 end
 
