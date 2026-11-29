@@ -1855,10 +1855,21 @@ Panel {
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
         model: root.wifiStationAvailable ? root.wifiNetworks : []
-        currentIndex: root.selectedIndex
-        onCurrentIndexChanged: if (currentIndex >= 0) {
+        onModelChanged: Qt.callLater(syncSelection)
+
+        Connections {
+          target: root
+          function onSelectedIndexChanged() { Qt.callLater(networkList.syncSelection) }
+        }
+
+        // Replacing the Wi-Fi model resets the view's current index.
+        function syncSelection() {
+          currentIndex = root.selectedIndex
+          if (currentIndex < 0) return
+
           positionViewAtIndex(currentIndex, ListView.Contain)
-          Qt.callLater(function() { panel.ensureItemVisible(networkList.currentItem) })
+          if (root.cursorActive && root.focusSection === "wifi" && currentItem)
+            panel.ensureItemVisible(currentItem)
         }
 
         // Wrapper takes the required props from ListView's delegate context

@@ -41,6 +41,7 @@ source = source.replace('      id: keyCatcher\n', `      id: keyCatcher
 `)
 source = source.replace('  id: root', `  id: root
   function testEnsureContent() { return panel.ensureContent() }
+  property alias testPopup: panel
   readonly property Item testContent: panel.loadedContent
   readonly property Item testButton: panel.loadedContent ? panel.loadedContent.testButton : null
   readonly property Item testBandRow: panel.loadedContent ? panel.loadedContent.testBandRow : null
