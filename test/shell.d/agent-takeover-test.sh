@@ -165,6 +165,9 @@ touch "$state/agent-takeover" "$state/agent-takeover-sudo" "$state/agent-takeove
 agent_takeover off >/dev/null
 grep -qx "omarchy-sudo-passwordless --disable" "$log" || fail "off turns off the sudo agent takeover added"
 grep -qx "omarchy-setup-security-passwordless-login --disable" "$log" || fail "off turns off the passwordless login agent takeover added"
+unlock_line=$(grep -nx "omarchy-setup-security-passwordless-login --disable" "$log" | cut -d: -f1)
+sudo_line=$(grep -nx "omarchy-sudo-passwordless --disable" "$log" | cut -d: -f1)
+(( unlock_line < sudo_line )) || fail "off disables passwordless login before revoking passwordless sudo" "$(cat "$log")"
 grep -q "^omarchy-agent-resume off" "$log" || fail "off stops the resume"
 [[ ! -e $dropin ]] || fail "off removes the resume's model start"
 grep -qx "omarchy-system-tiny off" "$log" || fail "off turns off the Tiny agent takeover added"

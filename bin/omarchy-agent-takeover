@@ -97,12 +97,13 @@ model_to_serve() {
 case ${1:-} in
 off)
   # Everything agent takeover added is taken back even if one part fails, and
-  # anything still on is said out loud.
-  if [[ -f $added_sudo ]] && omarchy-sudo-passwordless --disable; then
-    rm -f "$added_sudo"
-  fi
+  # anything still on is said out loud. Disable passwordless login before
+  # revoking passwordless sudo so it can still use that grant.
   if [[ -f $added_unlock ]] && omarchy-setup-security-passwordless-login --disable; then
     rm -f "$added_unlock"
+  fi
+  if [[ -f $added_sudo ]] && omarchy-sudo-passwordless --disable; then
+    rm -f "$added_sudo"
   fi
   # Only the takeover's own resume: run when there's no takeover, this leaves
   # a one-shot resume of the user's alone.
@@ -166,7 +167,7 @@ serve)
   fi
   ;;
 *)
-  sudo_wanted=false serve="" resume_args=() agent=false runs_on=false thread=false prompt=false
+  sudo_wanted=false serve="" resume_args=() check_args=() agent=false runs_on=false thread=false prompt=false dir_arg="" prompt_file_arg=""
   while (( $# > 0 )); do
     case $1 in
     -h | --help) usage ;;
@@ -178,10 +179,21 @@ serve)
     --agent | --local-model | --provider | --session | --dir | --prompt | --prompt-file)
       resume_args+=("$1" "${2:?$1 needs a value}")
       case $1 in
-      --agent) agent=true ;;
-      --local-model | --provider) runs_on=true ;;
+      --agent)
+        agent=true
+        check_args+=("$1" "$2")
+        ;;
+      --local-model | --provider)
+        runs_on=true
+        check_args+=("$1" "$2")
+        ;;
       --session) thread=true ;;
-      --prompt | --prompt-file) prompt=true ;;
+      --dir) dir_arg=$2 ;;
+      --prompt) prompt=true ;;
+      --prompt-file)
+        prompt=true
+        prompt_file_arg=$2
+        ;;
       esac
       shift
       ;;
@@ -199,35 +211,43 @@ serve)
   # outright picks its own agent (omarchy-agent-resume).
   if [[ $agent == "false" && $runs_on == "false" && -n ${OMARCHY_AGENT:-} ]]; then
     resume_args+=(--agent "$OMARCHY_AGENT")
+    check_args+=(--agent "$OMARCHY_AGENT")
     if [[ -n ${OMARCHY_AGENT_LOCAL_MODEL:-} ]]; then
       resume_args+=(--local-model "$OMARCHY_AGENT_LOCAL_MODEL")
+      check_args+=(--local-model "$OMARCHY_AGENT_LOCAL_MODEL")
     elif [[ -n ${OMARCHY_AGENT_PROVIDER:-} ]]; then
       resume_args+=(--provider "$OMARCHY_AGENT_PROVIDER")
+      check_args+=(--provider "$OMARCHY_AGENT_PROVIDER")
     fi
+  fi
+  if ! autologin_on; then
+    echo "Boot doesn't sign $(id -un) in by itself, so the agent would wait at the login screen: sudo omarchy-system-login $(id -un) --autologin, then omarchy agent takeover" >&2
+    exit 1
+  fi
+  if [[ -n $dir_arg && ! -d $dir_arg ]]; then
+    echo "Directory does not exist: $dir_arg" >&2
+    exit 1
+  fi
+  if [[ -n $prompt_file_arg && ! -r $prompt_file_arg ]]; then
+    echo "Prompt file is not readable: $prompt_file_arg" >&2
+    exit 1
+  fi
+  if [[ -n $serve ]] && ! omarchy-models status --json 2>/dev/null | jq -e --arg recipe "$serve" '.models[$recipe]' >/dev/null; then
+    echo "No local model $serve is set up on this machine: omarchy models list" >&2
+    exit 1
+  fi
+  if ! omarchy-agent --check "${check_args[@]}"; then
+    exit 1
   fi
   # The latest thread here, for an agent that can pick one up; one that can't
   # starts afresh with the prompt.
   if [[ $thread == "false" ]]; then
-    check_args=()
-    for ((i = 0; i < ${#resume_args[@]}; i++)); do
-      case ${resume_args[i]} in
-      --agent | --local-model | --provider) check_args+=("${resume_args[i]}" "${resume_args[i + 1]}") ;;
-      esac
-    done
     if omarchy-agent --check "${check_args[@]}" --continue >/dev/null 2>&1; then
       resume_args+=(--continue)
     fi
   fi
   if [[ $prompt == "false" ]]; then
     resume_args+=(--prompt "This machine rebooted and is yours: Omarchy's agent takeover, until \`omarchy agent takeover off\`. It's Tiny: no shell, notifications or lock screen, only Hyprland and terminals. Carry on where you left off.")
-  fi
-  if ! autologin_on; then
-    echo "Boot doesn't sign $(id -un) in by itself, so the agent would wait at the login screen: sudo omarchy-system-login $(id -un) --autologin, then omarchy agent takeover" >&2
-    exit 1
-  fi
-  if [[ -n $serve ]] && ! omarchy-models status --json 2>/dev/null | jq -e --arg recipe "$serve" '.models[$recipe]' >/dev/null; then
-    echo "No local model $serve is set up on this machine: omarchy models list" >&2
-    exit 1
   fi
 
   # Someone at the keyboard says yes first; an agent handing itself the machine
@@ -275,6 +295,7 @@ serve)
   }
 
   if ! omarchy-agent-resume set "${resume_args[@]}" --every-login >/dev/null; then
+    rm -f "$previous_resume"
     exit 1
   fi
   if [[ $sudo_wanted == "true" && ! -f $added_sudo ]]; then
