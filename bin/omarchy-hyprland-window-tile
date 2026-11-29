@@ -4,11 +4,11 @@
 # omarchy:args=[window-address]
 
 # The active window when given no address. This is what the titlebar's tile
-# button runs.
+# button runs. A dispatch that fails tiled nothing, so it says nothing either.
 if [[ -n ${1:-} ]]; then
-  hyprctl dispatch "hl.dsp.window.float({ action = \"off\", window = \"address:$1\" })" >/dev/null
+  hyprctl dispatch "hl.dsp.window.float({ action = \"off\", window = \"address:$1\" })" >/dev/null || exit 1
 else
-  hyprctl dispatch 'hl.dsp.window.float({ action = "off" })' >/dev/null
+  hyprctl dispatch 'hl.dsp.window.float({ action = "off" })' >/dev/null || exit 1
 fi
 
 # A tiled window has no titlebar, so no button to float it again with. The
