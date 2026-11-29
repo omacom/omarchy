@@ -37,18 +37,25 @@ try {
   if (fs.existsSync(srcThree) && !fs.existsSync(dstThree)) fs.copyFileSync(srcThree, dstThree);
 } catch {}
 
-// Parse CLI flags: --open <game> --print-ready --ready-file <path> --no-idle-exit
+// Parse CLI flags: --open <game> --new --agent <id> --model <id> --print-ready --ready-file <path> --no-idle-exit
 let initialGame = '';
+let initialNew = false;
+let initialAgent = '';
+let initialModel = '';
 let printReady = false;
 let readyFile = '';
 let noIdleExit = false;
 for (let i = 2; i < process.argv.length; i++) {
   if (process.argv[i] === '--open' && process.argv[i + 1]) initialGame = process.argv[++i];
+  else if (process.argv[i] === '--new') initialNew = true;
+  else if (process.argv[i] === '--agent' && process.argv[i + 1]) initialAgent = process.argv[++i];
+  else if (process.argv[i] === '--model' && process.argv[i + 1]) initialModel = process.argv[++i];
   else if (process.argv[i] === '--ready-file' && process.argv[i + 1]) readyFile = process.argv[++i];
   else if (process.argv[i] === '--print-ready') printReady = true;
   else if (process.argv[i] === '--no-idle-exit') noIdleExit = true;
 }
 if (initialGame && !SLUG_RE.test(initialGame)) initialGame = '';
+if (initialModel && !MODEL_RE.test(initialModel)) initialModel = '';
 
 // Cryptographic per-launch secrets (never exposed to the games origin).
 let bootNonce = crypto.randomBytes(32).toString('hex');
@@ -200,11 +207,11 @@ function hasLocalModel() {
   }
 }
 
-function listAvailableAgents() {
+function listAvailableAgents(includeAgent = '') {
   const list = SUPPORTED_AGENTS
     .filter(a => commandExists(a.bin))
     .map(({ id, label }) => ({ id, label }));
-  if (commandExists('pi') && hasLocalModel()) {
+  if (commandExists('pi') && (includeAgent === 'local' || hasLocalModel())) {
     list.push({ id: 'local', label: 'Local Model' });
   }
   return list;
@@ -495,32 +502,91 @@ function watchGameDir(slug) {
   } catch {}
 }
 
-// Watch ~/Games/vibes for newly created or removed games.
-function watchVibesRoot() {
-  const scanUserSlugs = () => {
-    const set = new Set();
-    try {
-      for (const entry of fs.readdirSync(VIBES_DIR, { withFileTypes: true })) {
-        if (entry.isDirectory() && SLUG_RE.test(entry.name) && fs.existsSync(path.join(VIBES_DIR, entry.name, 'index.html'))) {
-          set.add(entry.name);
-        }
+// Watch ~/Games/vibes for newly created or removed games, including nested
+// index.html writes inside freshly created subfolders.
+const pendingDirWatchers = new Map(); // slug -> FSWatcher
+
+function scanUserSlugs() {
+  const ready = new Set();
+  const pending = [];
+  try {
+    for (const entry of fs.readdirSync(VIBES_DIR, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !SLUG_RE.test(entry.name)) continue;
+      if (fs.existsSync(path.join(VIBES_DIR, entry.name, 'index.html'))) {
+        ready.add(entry.name);
+      } else {
+        pending.push(entry.name);
       }
+    }
+  } catch {}
+  return { ready, pending };
+}
+
+function adoptNewGameTurn(createdSlug) {
+  const turn = activeTurns.get('__new__');
+  if (turn) {
+    activeTurns.delete('__new__');
+    turn.game = createdSlug;
+    activeTurns.set(createdSlug, turn);
+  }
+  const sess = sessions.get('__new__');
+  if (sess) {
+    sessions.delete('__new__');
+    sessions.set(createdSlug, sess);
+  }
+  watchGameDir(createdSlug);
+}
+
+function syncUserGames() {
+  const { ready, pending } = scanUserSlugs();
+  const added = [...ready].filter(name => !knownUserGames.has(name));
+  knownUserGames = ready;
+
+  // Watch newly created folders that don't have index.html yet so delayed writes still open live.
+  for (const slug of pending) {
+    if (pendingDirWatchers.has(slug)) continue;
+    const dir = path.join(VIBES_DIR, slug);
+    try {
+      const w = fs.watch(dir, { persistent: false }, () => {
+        if (fs.existsSync(path.join(dir, 'index.html'))) {
+          try { w.close(); } catch {}
+          pendingDirWatchers.delete(slug);
+          const added = syncUserGames();
+          if (added.length) broadcast({ type: 'games', games: listGames(), added });
+        }
+      });
+      w.on('error', () => {
+        try { w.close(); } catch {}
+        pendingDirWatchers.delete(slug);
+      });
+      pendingDirWatchers.set(slug, w);
     } catch {}
-    return set;
-  };
-  knownUserGames = scanUserSlugs();
+  }
+  for (const [slug, w] of pendingDirWatchers) {
+    if (ready.has(slug) || !fs.existsSync(path.join(VIBES_DIR, slug))) {
+      try { w.close(); } catch {}
+      pendingDirWatchers.delete(slug);
+    }
+  }
+
+  if (added.length && (activeTurns.has('__new__') || sessions.has('__new__'))) {
+    adoptNewGameTurn(added[0]);
+  }
+  return added;
+}
+
+function watchVibesRoot() {
+  knownUserGames = scanUserSlugs().ready;
 
   let debounce = null;
   try {
     const watcher = fs.watch(VIBES_DIR, { persistent: false }, () => {
       clearTimeout(debounce);
       debounce = setTimeout(() => {
-        const next = scanUserSlugs();
-        const added = [...next].filter(name => !knownUserGames.has(name));
-        knownUserGames = next;
+        const added = syncUserGames();
         broadcast({ type: 'games', games: listGames(), added });
         if (activeGameWatch.game && !activeGameWatch.watcher) watchGameDir(activeGameWatch.game);
-      }, 250);
+      }, 200);
     });
     watcher.on('error', () => {});
   } catch {}
@@ -724,11 +790,11 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
   }
 
   const startedAt = Date.now();
-  const proc = spawn(spec.cmd, spec.args, { cwd, env: spec.env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = spawn(spec.cmd, spec.args, { cwd, env: spec.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   const turn = { proc, game: targetKey, stopped: false };
   activeTurns.set(targetKey, turn);
 
-  broadcast({ type: 'agent:start', game: targetKey, agent, copied, prompt: promptText });
+  broadcast({ type: 'agent:start', game: turn.game, agent, copied, prompt: promptText });
   if (copied) broadcast({ type: 'games', games: listGames() });
 
   let buf = '';
@@ -738,12 +804,12 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
     sawDelta: false,
     setSession(id) {
       sess.sessionId = id;
-      sessions.set(targetKey, sess);
+      sessions.set(turn.game, sess);
     },
     emitDelta(text) {
       ctx.sawDelta = true;
       responseText += text;
-      broadcast({ type: 'agent:delta', game: targetKey, text });
+      broadcast({ type: 'agent:delta', game: turn.game, text });
     },
   };
 
@@ -763,40 +829,54 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
   });
 
   proc.on('error', err => {
-    activeTurns.delete(targetKey);
-    broadcast({ type: 'agent:error', game: targetKey, message: `Failed to start ${spec.cmd}: ${err.message}` });
+    activeTurns.delete(turn.game);
+    broadcast({ type: 'agent:error', game: turn.game, message: `Failed to start ${spec.cmd}: ${err.message}` });
   });
 
   proc.on('close', code => {
     if (buf.trim()) parseAgentLine(spec.format, buf.trim(), ctx);
-    activeTurns.delete(targetKey);
+
+    // Re-scan before finishing so a newly created game is adopted and opened
+    // even if a nested index.html write missed the root watcher.
+    const added = syncUserGames();
+    const finalKey = turn.game;
+    activeTurns.delete(finalKey);
     sess.turns += 1;
-    sessions.set(targetKey, sess);
+    sessions.set(finalKey, sess);
 
     const games = listGames();
-    broadcast({ type: 'games', games });
+    broadcast({ type: 'games', games, added });
 
     if (turn.stopped) {
-      broadcast({ type: 'agent:done', game: targetKey, stopped: true, canUndo: snapshots.has(targetKey), durationMs: Date.now() - startedAt });
+      broadcast({ type: 'agent:done', game: finalKey, stopped: true, canUndo: snapshots.has(finalKey), durationMs: Date.now() - startedAt });
     } else if (code !== 0 && !responseText.trim()) {
       const msg = errBuf.trim().split('\n').slice(-4).join('\n') || `${spec.cmd} exited with code ${code}`;
-      broadcast({ type: 'agent:error', game: targetKey, message: msg });
+      broadcast({ type: 'agent:error', game: finalKey, message: msg });
     } else {
-      broadcast({ type: 'agent:done', game: targetKey, stopped: false, canUndo: snapshots.has(targetKey), durationMs: Date.now() - startedAt });
+      broadcast({ type: 'agent:done', game: finalKey, stopped: false, canUndo: snapshots.has(finalKey), durationMs: Date.now() - startedAt });
     }
   });
 
   return { ok: true, agent, copied };
 }
 
+function signalProcessGroup(proc, signal) {
+  if (!proc?.pid) return;
+  try {
+    process.kill(-proc.pid, signal);
+  } catch {
+    try { proc.kill(signal); } catch {}
+  }
+}
+
 function stopVibeTurn(targetKey) {
   const turn = activeTurns.get(targetKey);
   if (!turn) return false;
   turn.stopped = true;
-  try { turn.proc.kill('SIGTERM'); } catch {}
+  signalProcessGroup(turn.proc, 'SIGTERM');
   setTimeout(() => {
-    try { turn.proc.kill('SIGKILL'); } catch {}
-  }, 2000).unref();
+    if (activeTurns.get(turn.game) === turn) signalProcessGroup(turn.proc, 'SIGKILL');
+  }, 1500).unref();
   return true;
 }
 
@@ -855,13 +935,35 @@ function shutdown(closeWindow = false) {
   if (shuttingDown) return;
   shuttingDown = true;
   clearTimeout(idleTimer);
-  for (const key of [...activeTurns.keys()]) stopVibeTurn(key);
   try { activeGameWatch.watcher?.close(); } catch {}
+  for (const w of pendingDirWatchers.values()) { try { w.close(); } catch {} }
+  pendingDirWatchers.clear();
   cleanupRuntimeFile();
+
+  // Stop all running agent process groups cleanly before exiting.
+  const running = [...activeTurns.values()];
+  const stopAll = running.length === 0
+    ? Promise.resolve()
+    : new Promise(resolve => {
+        let remaining = running.length;
+        const done = () => { if (--remaining <= 0) resolve(); };
+        for (const turn of running) {
+          turn.stopped = true;
+          turn.proc.once('close', done);
+          signalProcessGroup(turn.proc, 'SIGTERM');
+        }
+        setTimeout(() => {
+          for (const turn of running) signalProcessGroup(turn.proc, 'SIGKILL');
+          setTimeout(resolve, 100);
+        }, 1500).unref();
+      });
+
   const finish = () => {
-    try { shellServer.close(); } catch {}
-    try { gamesServer.close(); } catch {}
-    process.exit(0);
+    stopAll.then(() => {
+      try { shellServer.close(); } catch {}
+      try { gamesServer.close(); } catch {}
+      process.exit(0);
+    });
   };
   if (closeWindow) {
     closeGameVibesWindow(() => setTimeout(finish, 80));
@@ -910,12 +1012,21 @@ const shellServer = http.createServer(async (req, res) => {
     if (!safeEqual(typeof tok === 'string' ? tok : '', ipcToken)) {
       return sendJson(res, 403, { error: 'Forbidden' });
     }
+    // Reject handoff if no Studio page is connected (e.g. during post-close grace period)
+    // so the launcher starts a fresh window instead of dropping the request.
+    if (shuttingDown || sseClients.size === 0) {
+      return sendJson(res, 409, { error: 'No active Studio window' });
+    }
     try {
       const body = await readJsonBody(req);
+      const validAgents = new Set([...SUPPORTED_AGENTS.map(a => a.id), 'local']);
       const game = typeof body.game === 'string' && SLUG_RE.test(body.game) ? body.game : '';
+      const newGame = Boolean(body.newGame);
+      const agent = typeof body.agent === 'string' && validAgents.has(body.agent) ? body.agent : '';
+      const model = typeof body.model === 'string' && MODEL_RE.test(body.model) ? body.model : '';
       const keepMode = Boolean(body.keepMode);
       if (game) watchGameDir(game);
-      broadcast({ type: 'open', game, keepMode, games: listGames() });
+      broadcast({ type: 'open', game, newGame, agent, model, keepMode, games: listGames(), agents: listAvailableAgents(agent) });
       focusGameVibesWindow();
       return sendJson(res, 200, { ok: true });
     } catch (err) {
@@ -949,12 +1060,17 @@ const shellServer = http.createServer(async (req, res) => {
       bootNonce = '';  // single-use
       headers['Set-Cookie'] = `vibes_session=${sessionCookie}; HttpOnly; SameSite=Strict; Path=/`;
     }
+    const validAgents = new Set([...SUPPORTED_AGENTS.map(a => a.id), 'local']);
+    const safeInitialAgent = validAgents.has(initialAgent) ? initialAgent : '';
     const bootstrap = {
       token: apiToken,
       gamesOrigin,
       initialGame,
+      initialNew,
+      initialAgent: safeInitialAgent,
+      initialModel,
       agent: getDefaultAgent(),
-      agents: listAvailableAgents(),
+      agents: listAvailableAgents(safeInitialAgent),
       palette: readPalette(),
       games: listGames(),
     };
@@ -1246,9 +1362,25 @@ const gamesServer = http.createServer((req, res) => {
   fs.createReadStream(target).pipe(res);
 });
 
-// Start both loopback servers on ephemeral ports.
+// Start shellServer on a fresh ephemeral port, and prefer a deterministic loopback
+// port (47322) for the static games origin so per-game localStorage saves persist
+// across restarts while staying strictly cross-origin from the shell API.
+const PREFERRED_GAMES_PORT = 47322;
 await new Promise(resolve => shellServer.listen(0, '127.0.0.1', resolve));
-await new Promise(resolve => gamesServer.listen(0, '127.0.0.1', resolve));
+await new Promise((resolve, reject) => {
+  const onErr = err => {
+    if (err.code === 'EADDRINUSE') {
+      gamesServer.listen(0, '127.0.0.1', resolve);
+    } else {
+      reject(err);
+    }
+  };
+  gamesServer.once('error', onErr);
+  gamesServer.listen(PREFERRED_GAMES_PORT, '127.0.0.1', () => {
+    gamesServer.off('error', onErr);
+    resolve();
+  });
+});
 
 shellPort = shellServer.address().port;
 gamesPort = gamesServer.address().port;

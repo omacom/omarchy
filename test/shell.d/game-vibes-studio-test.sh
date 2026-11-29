@@ -164,9 +164,39 @@ try {
   });
   assert.match(reloadedEvent, /"game":"demo-test"/);
 
-  // Runtime IPC file is strictly owner-only (0600).
-  const mode = fs.statSync(path.join(tmpRuntime, 'omarchy-game-vibes.json')).mode & 0o777;
+  // Runtime IPC file is strictly owner-only (0600), and /ipc/open rejects when no SSE client is connected.
+  const runtimePath = path.join(tmpRuntime, 'omarchy-game-vibes.json');
+  const mode = fs.statSync(runtimePath).mode & 0o777;
   assert.equal(mode, 0o600);
+  const { ipcToken } = JSON.parse(fs.readFileSync(runtimePath, 'utf8'));
+  r = await req(shellUrl.port, 'POST', '/ipc/open', {
+    Host: shellUrl.host, 'X-Vibes-IPC': ipcToken, 'Content-Type': 'application/json',
+  }, JSON.stringify({ newGame: true }));
+  assert.equal(r.status, 409, '/ipc/open must reject when no Studio SSE client is connected');
+
+  // Delayed index.html creation inside a new game folder still emits added over SSE.
+  const delayedAdded = await new Promise((resolve, reject) => {
+    const sseReq = http.request({
+      hostname: '127.0.0.1', port: shellUrl.port, method: 'GET', path: '/api/events',
+      headers: { Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token, 'Sec-Fetch-Site': 'same-origin' },
+    }, res => {
+      let buf = '';
+      res.on('data', chunk => {
+        buf += chunk.toString();
+        if (buf.includes('"added":["delayed-game"]')) {
+          sseReq.destroy();
+          resolve(buf);
+        }
+      });
+      const delayedDir = path.join(tmpHome, 'Games', 'vibes', 'delayed-game');
+      setTimeout(() => fs.mkdirSync(delayedDir, { recursive: true }), 100);
+      setTimeout(() => fs.writeFileSync(path.join(delayedDir, 'index.html'), '<!doctype html><title>Delayed</title>'), 550);
+    });
+    sseReq.on('error', () => {});
+    sseReq.end();
+    setTimeout(() => reject(new Error('Timed out waiting for delayed game added SSE')), 3000);
+  });
+  assert.match(delayedAdded, /"delayed-game"/);
 } finally {
   server.kill('SIGTERM');
   fs.rmSync(tmpHome, { recursive: true, force: true });
@@ -175,3 +205,35 @@ try {
 NODE
 
 pass "Game Vibes Studio enforces cross-origin isolation, auth guards, and live hot-reload"
+
+# Verify omarchy-agent-make game routes straight to Game Vibes Studio --new
+# with the requested agent/local model pre-selected.
+make_tmp=$(mktemp -d)
+trap 'rm -rf "$make_tmp"' EXIT
+mkdir -p "$make_tmp/bin"
+cat >"$make_tmp/bin/omarchy-games-vibes-launch" <<'SH'
+#!/bin/bash
+printf 'launch:%s\n' "$*"
+SH
+cat >"$make_tmp/bin/omarchy-agent" <<'SH'
+#!/bin/bash
+printf 'agent:%s\n' "$*"
+SH
+chmod +x "$make_tmp/bin/omarchy-games-vibes-launch" "$make_tmp/bin/omarchy-agent"
+
+out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" game)
+[[ $out == "launch:--new" ]] || fail "omarchy-agent-make game: got '$out'"
+pass "omarchy-agent-make game opens New Game Studio"
+
+out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --agent claude game)
+[[ $out == "launch:--new --agent claude" ]] || fail "omarchy-agent-make --agent claude game: got '$out'"
+pass "omarchy-agent-make --agent claude game pre-selects claude"
+
+out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --local-model qwen3.8-27b-gufo game)
+[[ $out == "launch:--new --agent local --model qwen3.8-27b-gufo" ]] || fail "omarchy-agent-make --local-model game: got '$out'"
+pass "omarchy-agent-make --local-model game pre-selects local model"
+
+out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --provider fireworks game)
+[[ $out == *"agent:--provider fireworks"* ]] || fail "omarchy-agent-make --provider fireworks game: got '$out'"
+pass "unsupported provider still falls back to omarchy-agent"
+

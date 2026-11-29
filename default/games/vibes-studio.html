@@ -593,6 +593,7 @@
   };
   let AGENTS = Array.isArray(BOOT.agents) ? BOOT.agents : [];
   let selectedAgent = (() => {
+    if (BOOT.initialAgent && AGENTS.some(a => a.id === BOOT.initialAgent)) return BOOT.initialAgent;
     try {
       const saved = sessionStorage.getItem('vibes-agent');
       if (saved && AGENTS.some(a => a.id === saved)) return saved;
@@ -603,6 +604,7 @@
 
   const modelsByAgent = new Map();
   let selectedModel = '';
+  let preferredModel = BOOT.initialModel || '';
 
   function savedModelFor(agent) {
     try { return sessionStorage.getItem(`vibes-model:${agent}`) || ''; } catch { return ''; }
@@ -615,7 +617,12 @@
       sel.disabled = true;
       return;
     }
-    const models = entry?.models || [];
+    const models = [...(entry?.models || [])];
+    const override = preferredModel;
+    preferredModel = '';
+    if (override && !models.some(m => m.id === override)) {
+      models.unshift({ id: override, label: override });
+    }
     const def = entry?.defaultModel || models[0]?.id || '';
     if (!models.length) {
       sel.innerHTML = `<option value="">—</option>`;
@@ -624,9 +631,12 @@
       return;
     }
     sel.innerHTML = models.map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
-    const want = savedModelFor(agent);
+    const want = override || savedModelFor(agent);
     selectedModel = models.some(m => m.id === want) ? want : def;
     sel.value = selectedModel;
+    if (override) {
+      try { sessionStorage.setItem(`vibes-model:${agent}`, selectedModel); } catch {}
+    }
     const chat = activeGame ? chatOf(activeGame) : null;
     sel.disabled = !AGENTS.length || Boolean(chat?.running);
   }
@@ -649,6 +659,17 @@
       if (selectedAgent === agent) renderModelSelect(agent, entry);
     } catch {
       if (selectedAgent === agent) renderModelSelect(agent, null);
+    }
+  }
+
+  function applyRequestedTarget(agent, model) {
+    if (model) preferredModel = model;
+    if (agent && AGENTS.some(a => a.id === agent)) {
+      selectedAgent = agent;
+      try { sessionStorage.setItem('vibes-agent', selectedAgent); } catch {}
+      populateAgentSelect();
+    } else if (model && selectedAgent) {
+      loadModelsForAgent(selectedAgent);
     }
   }
 
@@ -1081,7 +1102,11 @@
     }
     if (ev.type === 'open') {
       if (Array.isArray(ev.games)) { GAMES = ev.games; rebuildIcons(); }
-      if (ev.game) {
+      if (Array.isArray(ev.agents)) AGENTS = ev.agents;
+      if (ev.agent || ev.model) applyRequestedTarget(ev.agent, ev.model);
+      if (ev.newGame) {
+        openNewGame();
+      } else if (ev.game) {
         if (mode === 'studio' && activeGame === ev.game) {
           loadGameFrame(ev.game);
         } else {
@@ -1243,6 +1268,7 @@
       sendPrompt();
     } else if (e.key === 'Escape') {
       e.preventDefault();
+      e.stopPropagation();
       promptInput.blur();
       try { $('game-frame').contentWindow?.focus(); } catch {}
     }
@@ -1282,6 +1308,7 @@
 
   // Global keyboard shortcuts when shell itself has focus
   window.addEventListener('keydown', e => {
+    if (e.defaultPrevented) return;
     const inInput = document.activeElement === promptInput;
     if (mode === 'studio') {
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyV') { e.preventDefault(); setVibeOpen(!vibeOpen); return; }
@@ -1658,7 +1685,9 @@
   populateAgentSelect();
   applyPalette(BOOT.palette);
   connectEvents();
-  if (BOOT.initialGame && findGame(BOOT.initialGame)) {
+  if (BOOT.initialNew) {
+    openNewGame();
+  } else if (BOOT.initialGame && findGame(BOOT.initialGame)) {
     openGame(BOOT.initialGame, { openVibe: false });
   }
   requestAnimationFrame(frame);

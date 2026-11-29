@@ -8,10 +8,14 @@
 # tiles and the make icons on each of its lines. The task goes to the default agent, or to the agent, provider, or
 # local model named first.
 
+target_flag=""
+target_value=""
 target=()
 case "${1:-}" in
 --agent | --provider | --local-model)
-  target=("$1" "${2:?$1 needs a value}")
+  target_flag="$1"
+  target_value="${2:?$1 needs a value}"
+  target=("$target_flag" "$target_value")
   shift 2
   ;;
 esac
@@ -20,7 +24,22 @@ case "${1:-}" in
 theme) prompt="Make me a new Omarchy theme. Ask me what look or inspiration I have in mind, then build it following the omarchy-make-theme skill and switch to it." ;;
 plugin) prompt="Make me a new Omarchy shell plugin. Ask me what I'd like it to do, then build it following the omarchy-make-plugin skill and enable it." ;;
 app) prompt="Make me a new app for my Omarchy desktop. Ask me what it should do, then build it following the omarchy-make-app skill and install it so it shows up in the app launcher." ;;
-game) prompt="Make me a new game for my Omarchy desktop. Ask me what kind of game I'd like, or which game in Game Vibes to keep working on, then build it following the omarchy-make-game skill and open it in Game Vibes." ;;
+game)
+  # Launch straight into Game Vibes Studio's New Game deck for agents Studio
+  # streams directly, with the requested agent and model pre-selected.
+  if [[ -z $target_flag ]]; then
+    exec omarchy-games-vibes-launch --new
+  elif [[ $target_flag == "--local-model" ]]; then
+    exec omarchy-games-vibes-launch --new --agent local --model "$target_value"
+  elif [[ $target_flag == "--agent" ]]; then
+    case "$target_value" in
+    agy | claude | codex | opencode | pi | local)
+      exec omarchy-games-vibes-launch --new --agent "$target_value"
+      ;;
+    esac
+  fi
+  prompt="Make me a new game for my Omarchy desktop. Ask me what kind of game I'd like, or which game in Game Vibes to keep working on, then build it following the omarchy-make-game skill and open it in Game Vibes."
+  ;;
 *)
   echo "Usage: omarchy-agent-make [--agent <id> | --provider <id> | --local-model <model>] <theme|plugin|app|game>" >&2
   exit 1

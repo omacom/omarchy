@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Open Game Vibes Studio, Omarchy's games and the ones made in ~/Games/vibes, in the current theme
-# omarchy:args=[--url] [game]
-# omarchy:examples=omarchy games vibes launch | omarchy games vibes launch snake | omarchy games vibes launch --url snake
+# omarchy:args=[--url] [--new] [--agent <id>] [--model <id>] [game]
+# omarchy:examples=omarchy games vibes launch | omarchy games vibes launch snake | omarchy games vibes launch --new --agent claude
 
 # Game Vibes Studio runs a local server behind Chrome --app so the app can
 # live-reload edits, stream changes through the default coding agent, toggle
@@ -12,10 +12,40 @@
 set -euo pipefail
 
 print_url=""
-if [[ ${1:-} == "--url" ]]; then
-  print_url=1
-  shift
-fi
+new_game=false
+agent=""
+model=""
+while (( $# > 0 )); do
+  case "$1" in
+  --url)
+    print_url=1
+    shift
+    ;;
+  --new)
+    new_game=true
+    shift
+    ;;
+  --agent)
+    agent=${2:?--agent needs a value}
+    shift 2
+    ;;
+  --model)
+    model=${2:?--model needs a value}
+    shift 2
+    ;;
+  --)
+    shift
+    break
+    ;;
+  -*)
+    echo "Unknown option: $1" >&2
+    exit 1
+    ;;
+  *)
+    break
+    ;;
+  esac
+done
 
 vibes="$HOME/Games/vibes"
 mkdir -p "$vibes"
@@ -71,7 +101,13 @@ else
     if [[ -n $pid && -n $port && -n $ipc_token ]] && kill -0 "$pid" 2>/dev/null; then
       keep_mode=false
       [[ ${OMARCHY_GAME_VIBES_STUDIO:-} == "1" ]] && keep_mode=true
-      payload=$(jq -nc --arg game "$game" --argjson keepMode "$keep_mode" '{game: $game, keepMode: $keepMode}')
+      payload=$(jq -nc \
+        --arg game "$game" \
+        --argjson newGame "$new_game" \
+        --arg agent "$agent" \
+        --arg model "$model" \
+        --argjson keepMode "$keep_mode" \
+        '{game: $game, newGame: $newGame, agent: $agent, model: $model, keepMode: $keepMode}')
       if curl -fsS -m 2 -X POST "http://127.0.0.1:$port/ipc/open" \
         -H "Content-Type: application/json" \
         -H "X-Vibes-IPC: $ipc_token" \
@@ -90,6 +126,9 @@ else
 
   server_args=(--ready-file "$ready_fifo")
   [[ -n $game ]] && server_args+=(--open "$game")
+  [[ $new_game == "true" ]] && server_args+=(--new)
+  [[ -n $agent ]] && server_args+=(--agent "$agent")
+  [[ -n $model ]] && server_args+=(--model "$model")
 
   setsid /usr/bin/node "$OMARCHY_PATH/default/games/vibes-server.mjs" "${server_args[@]}" </dev/null >/dev/null 2>&1 &
   ready_json=$(timeout 5 cat "$ready_fifo" || true)
