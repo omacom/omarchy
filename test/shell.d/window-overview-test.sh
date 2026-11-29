@@ -550,6 +550,11 @@ viewport_props = re.search(r"            readonly property real vPad:[\s\S]*?\n 
 row_props = re.search(r"              spacing: layout\.snap\(Style\.space\(12\)\)[\s\S]*?\n              readonly property real totalWidth:[^\n]+", source)[0]
 reconcile = re.search(r"  function reconcilePendingMoves\(\) \{[\s\S]*?\n  \}", source)[0]
 events = re.search(r"    function onFocusedMonitorChanged\(\) \{[\s\S]*?\n    function onRawEvent\(event\) \{[\s\S]*?\n    \}", source)[0]
+open_state = re.search(r"  property bool shown: false[\s\S]*?\n  readonly property bool opened:[^\n]+", source)[0]
+open_fn = re.search(r"  function open\(payloadJson\) \{[\s\S]*?\n  \}", source)[0]
+close_fn = re.search(r"  function close\(\) \{[\s\S]*?\n  \}", source)[0]
+reset_fn = re.search(r"  function resetInteractionState\(\) \{[\s\S]*?\n  \}", source)[0]
+mode_finished = re.search(r"      onStreamFinished: \{([\s\S]*?)\n      \}", source)[1]
 
 qml = """import QtQuick
 import QtTest
@@ -561,14 +566,16 @@ Item {
   height: 160
   property var windows: []
   property int selectedIndex: -1
-  property bool opened: true
-  property bool requested: true
+OPEN_STATE
   property string monitorName: "one"
   property int workspaceId: 2
   property int viewedWorkspaceId: 2
   property var monitorBlocks: ({"one": 0})
   property var pendingMoves: ({})
   property bool dragActive: false
+  property var draggedWindow: null
+  property string dragAddress: ""
+  property int dragSourceWorkspaceId: -1
   property int hoveredDropWorkspaceId: -1
   property bool wsDragActive: false
   property var draggedWorkspaceEntry: null
@@ -628,14 +635,22 @@ Item {
   QtObject { id: monitorModel; property var values: [{name: "one", activeWorkspace: workspace2}] }
   QtObject { id: windowRefresh; property int count: 0; function restart() { count++ } }
   QtObject { id: moveSettleTimer; property int count: 0; function restart() { count++ } }
-  function close() {
-    requested = false
-    opened = false
-    pendingMoves = ({})
-    optimisticActiveWorkspaceId = -1
-    ignoreWorkspaceEventsUntil = 0
-    windows = []
+  QtObject {
+    id: modeRead
+    property var command: []
+    property bool running: false
+    function finish(text) {
+      running = false
+MODE_FINISHED
+    }
   }
+  function shellToggle() {
+    if (root.opened) root.close()
+    else root.open()
+  }
+RESET_FN
+OPEN_FN
+CLOSE_FN
 ACTIVE_PROP
 ACTIVE_EFFECTIVE
 WS_ENTRIES
@@ -742,10 +757,45 @@ EVENTS
       root.displayModelChanges = 0
       windowRefresh.count = 0
       moveSettleTimer.count = 0
+      modeRead.running = false
+      modeRead.command = []
       root.requested = true
-      root.opened = true
+      root.shown = true
       root.refresh()
       workspaceRow.forceLayout()
+    }
+    function test_second_toggle_cancels_pending_open() {
+      root.close()
+      fixtures.focusedMonitor = {name: "one", activeWorkspace: workspace2}
+      verify(!root.opened && !root.shown)
+
+      // First toggle starts layout check: counts as opened for toggle, stays hidden.
+      root.shellToggle()
+      verify(root.opened && root.requested)
+      verify(!root.shown)
+      verify(modeRead.running)
+
+      // Second toggle while modeRead is running cancels the pending open.
+      root.shellToggle()
+      verify(!root.opened && !root.requested && !root.shown)
+
+      // Late reply from the cancelled check must not show the overview.
+      modeRead.finish("floating\n")
+      verify(!root.opened && !root.requested && !root.shown)
+
+      // Non-floating reply clears requested/opened so future toggles still work.
+      root.shellToggle()
+      verify(root.opened && !root.shown)
+      modeRead.finish("dwindle\n")
+      verify(!root.opened && !root.requested && !root.shown)
+
+      // Normal floating open shows the overview, and a later toggle closes it.
+      root.shellToggle()
+      verify(root.opened && !root.shown)
+      modeRead.finish("floating\n")
+      verify(root.opened && root.shown)
+      root.shellToggle()
+      verify(!root.opened && !root.shown)
     }
     function test_move_and_close() {
       compare(root.windows.length, 2)
@@ -997,6 +1047,11 @@ for token, snippet in [
   ("WS_MOUSE", re.sub(r"\bStyle\b", "styleStub", ws_mouse)),
   ("RECONCILE", reconcile),
   ("EVENTS", events),
+  ("OPEN_STATE", open_state),
+  ("RESET_FN", reset_fn),
+  ("OPEN_FN", open_fn),
+  ("CLOSE_FN", close_fn),
+  ("MODE_FINISHED", mode_finished),
 ]:
   qml = qml.replace(token, re.sub(r"\bHyprland\b", "fixtures", snippet))
 (tmp / "tst_overview_refresh.qml").write_text(qml)

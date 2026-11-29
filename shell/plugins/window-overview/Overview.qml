@@ -12,8 +12,11 @@ Item {
   id: root
   property var shell: null
   property var manifest: null
-  property bool opened: false
+  property bool shown: false
   property bool requested: false
+  // Count a pending layout check as open so a second toggle cancels it while
+  // keeping the overlay hidden until modeRead confirms a floating workspace.
+  readonly property bool opened: requested || shown
   property string monitorName: ""
   property int workspaceId: -1
   property int viewedWorkspaceId: -1
@@ -92,7 +95,7 @@ Item {
   // Keep the filter bound to each window's workspace while the overview is requested.
   readonly property var matchingWindows: requested
     ? OverviewModel.windowsOnWorkspace(Hyprland.toplevels.values, viewedWorkspaceId, pendingMoves) : []
-  onMatchingWindowsChanged: if (opened) refresh()
+  onMatchingWindowsChanged: if (shown) refresh()
 
   function workspaceEntryById(id) {
     var list = displayWorkspaceEntries
@@ -134,8 +137,8 @@ Item {
     syncDisplayWorkspaceEntries()
   }
 
-  onOpenedChanged: if (opened) Qt.callLater(function() { revealWorkspaceCard(viewedWorkspaceId) })
-  onViewedWorkspaceIdChanged: if (opened) Qt.callLater(function() { revealWorkspaceCard(viewedWorkspaceId) })
+  onShownChanged: if (shown) Qt.callLater(function() { revealWorkspaceCard(viewedWorkspaceId) })
+  onViewedWorkspaceIdChanged: if (shown) Qt.callLater(function() { revealWorkspaceCard(viewedWorkspaceId) })
 
   function scrollStripTo(nextX) {
     workspaceStripViewport.contentX = Math.max(0, Math.min(workspaceStripViewport.maxContentX, nextX))
@@ -203,7 +206,7 @@ Item {
   }
   function close() {
     requested = false
-    opened = false
+    shown = false
     resetInteractionState()
     pendingMoves = ({})
     optimisticActiveWorkspaceId = -1
@@ -299,7 +302,7 @@ Item {
     dragSourceWorkspaceId = -1
     hoveredDropWorkspaceId = -1
     stripAutoScrollDir = 0
-    if (pendingRefresh && opened) {
+    if (pendingRefresh && shown) {
       pendingRefresh = false
       refresh()
     }
@@ -369,7 +372,7 @@ Item {
     wsDragTargetId = -1
     stripAutoScrollDir = 0
     syncDisplayWorkspaceEntries()
-    if (pendingRefresh && opened) {
+    if (pendingRefresh && shown) {
       pendingRefresh = false
       refresh()
     }
@@ -583,7 +586,7 @@ Item {
     id: stripAutoScrollTimer
     interval: 16
     repeat: true
-    running: root.opened && workspaceStripShell.overflows && (root.dragActive || root.wsDragActive) && root.stripAutoScrollDir !== 0
+    running: root.shown && workspaceStripShell.overflows && (root.dragActive || root.wsDragActive) && root.stripAutoScrollDir !== 0
     onTriggered: {
       var step = Math.max(4, Math.round(Style.space(10)))
       root.scrollStripBy(root.stripAutoScrollDir * step)
@@ -600,9 +603,12 @@ Item {
         var monitor = Hyprland.focusedMonitor
         if (!root.requested || text.trim() !== "floating" || !monitor
             || monitor.name !== root.monitorName || !monitor.activeWorkspace
-            || Number(monitor.activeWorkspace.id) !== root.workspaceId) return
+            || Number(monitor.activeWorkspace.id) !== root.workspaceId) {
+          if (!root.shown) root.requested = false
+          return
+        }
         root.refresh()
-        root.opened = true
+        root.shown = true
         Qt.callLater(function() { keyCatcher.forceActiveFocus() })
       }
     }
@@ -613,7 +619,7 @@ Item {
       if (Hyprland.focusedMonitor && Hyprland.focusedMonitor.name !== root.monitorName) root.close()
     }
     function onRawEvent(event) {
-      if (!root.opened && !root.requested) return
+      if (!root.opened) return
       var name = event ? String(event.name) : ""
       if ((name === "workspace" || name === "workspacev2") && Date.now() < root.ignoreWorkspaceEventsUntil) {
         windowRefresh.restart()
@@ -629,7 +635,7 @@ Item {
 
   OverlayWindow {
     id: panel
-    shown: root.opened
+    shown: root.shown
     WlrLayershell.namespace: "omarchy-window-overview"
     Rectangle {
       anchors.fill: parent
@@ -780,7 +786,7 @@ Item {
                         root.wsDragFromIndex,
                         root.wsDragTargetIndex >= 0 ? root.wsDragTargetIndex : root.wsDragFromIndex)
                     : 0
-                  readonly property var wsWindows: root.opened
+                  readonly property var wsWindows: root.shown
                     ? OverviewModel.windowsOnWorkspace(Hyprland.toplevels.values, workspaceId, root.pendingMoves) : []
                   readonly property var miniRects: OverviewModel.miniWindowRects(wsWindows, root.monitorBounds)
 
@@ -1060,7 +1066,7 @@ Item {
             WindowCardContent {
               anchors.fill: parent
               windowData: tile.modelData
-              liveCapture: root.opened
+              liveCapture: root.shown
             }
             MouseArea {
               anchors.fill: parent
