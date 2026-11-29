@@ -11,8 +11,8 @@
 # build box, a kiosk). Hyprland keeps hyprctl, keybindings, real windows and
 # screenshots; the shell, autostarts, Xwayland and animations stay off, a
 # tiny background shows the logo and TINY, and a terminal opens at login.
-# It lasts until `omarchy system tiny off`. Agent mode (omarchy agent mode)
-# is Tiny with the machine handed to an agent.
+# It lasts until `omarchy system tiny off`. An agent takeover (omarchy agent
+# takeover) is Tiny with the machine handed to an agent.
 #
 # The shell is also the lock screen, the idle timer, the notification server,
 # the polkit agent and the panels (Wi-Fi, Bluetooth, the theme picker). So in
@@ -69,9 +69,9 @@ case ${1:-} in
   exec omarchy-system reboot
   ;;
 off)
-  # Agent mode turned Tiny on along with the rest, and takes it all back.
-  if [[ -f $state/agent-mode ]]; then
-    echo "Agent mode is on, which is Tiny and more: omarchy agent mode off" >&2
+  # Agent takeover turned Tiny on along with the rest, and takes it all back.
+  if [[ -f $state/agent-takeover ]]; then
+    echo "Agent takeover is on, which is Tiny and more: omarchy agent takeover off" >&2
     exit 1
   fi
   rm -f "$armed"
@@ -88,8 +88,8 @@ status)
   else
     echo "This session is the desktop"
   fi
-  if [[ -f $state/agent-mode ]]; then
-    echo "Every login is Tiny until: omarchy agent mode off"
+  if [[ -f $state/agent-takeover ]]; then
+    echo "Every login is Tiny until: omarchy agent takeover off"
   elif [[ -f $armed ]]; then
     echo "Every login is Tiny until: omarchy system tiny off"
   fi

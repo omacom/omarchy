@@ -192,7 +192,7 @@ cmd_set() {
     return 2
   fi
 
-  # A resume armed for every login (agent mode's) stays so when it's armed
+  # A resume armed for every login (agent takeover's) stays so when it's armed
   # again, as an agent does before a reboot, until `off`.
   if [[ $every_login == "false" ]] && jq -e '.every_login == true' "$state_file" >/dev/null 2>&1; then
     every_login=true

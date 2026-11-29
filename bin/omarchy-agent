@@ -453,7 +453,7 @@ if [[ -n $home_env ]]; then
 fi
 
 # The agent learns what it was launched as, so a command it runs, such as
-# `omarchy agent mode`, can bring back the same agent on the same local model
+# `omarchy agent takeover`, can bring back the same agent on the same local model
 # or provider. A local model left to the default is named, since the default
 # can change.
 launched_model=""

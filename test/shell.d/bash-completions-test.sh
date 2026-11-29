@@ -22,7 +22,7 @@ _omarchy_complete
 ! shopt -q nullglob || fail "_omarchy_complete keeps disabled nullglob unset"
 pass "_omarchy_complete keeps disabled nullglob unset"
 
-for command in "system tiny" "agent mode"; do
+for command in "system tiny" "agent takeover"; do
   COMP_WORDS=(omarchy $command "")
   COMP_CWORD=3
   _omarchy_complete
