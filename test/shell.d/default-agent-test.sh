@@ -502,7 +502,8 @@ assert_launched() {
   shift 2
   # Every agent window launches under the same app-id, whichever agent is
   # default, so window rules and themes see one class for all of them.
-  local expected=(--app-id=org.omarchy.agent "$@")
+  # It also tells the agent what it was launched as.
+  local expected=(--app-id=org.omarchy.agent env "OMARCHY_AGENT=$agent" OMARCHY_AGENT_LOCAL_MODEL= OMARCHY_AGENT_PROVIDER= "$@")
 
   mapfile -d '' -t actual <"$launch_log"
 
@@ -615,7 +616,7 @@ pass "agent launcher skips permission prompts for every supported agent"
 printf '%s\n' "opencode" >"$agent_file"
 omarchy-agent
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == "--app-id=org.omarchy.agent opencode --auto" ]] ||
+[[ ${launch_args[*]} == "--app-id=org.omarchy.agent env OMARCHY_AGENT=opencode OMARCHY_AGENT_LOCAL_MODEL= OMARCHY_AGENT_PROVIDER= opencode --auto" ]] ||
   fail "agent launcher starts the selected agent without an initial prompt"
 pass "agent launcher starts the selected agent without an initial prompt"
 
@@ -639,7 +640,7 @@ pass "inline agent launcher runs in the current terminal"
 : >"$launch_log"
 omarchy agent
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == "--app-id=org.omarchy.agent opencode --auto" ]] ||
+[[ ${launch_args[*]} == "--app-id=org.omarchy.agent env OMARCHY_AGENT=opencode OMARCHY_AGENT_LOCAL_MODEL= OMARCHY_AGENT_PROVIDER= opencode --auto" ]] ||
   fail "omarchy agent routes to the launcher"
 
 # With an agent chosen there is nothing to pick, so the keybinding launches.
@@ -647,7 +648,7 @@ mapfile -d '' -t launch_args <"$launch_log"
 : >"$menu_log"
 omarchy-agent --pick
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == "--app-id=org.omarchy.agent opencode --auto" ]] ||
+[[ ${launch_args[*]} == "--app-id=org.omarchy.agent env OMARCHY_AGENT=opencode OMARCHY_AGENT_LOCAL_MODEL= OMARCHY_AGENT_PROVIDER= opencode --auto" ]] ||
   fail "--pick launches once an agent is chosen"
 [[ ! -s $menu_log ]] || fail "--pick opens no menu once an agent is chosen"
 pass "--pick launches once an agent is chosen"
@@ -672,6 +673,8 @@ OMARCHY_TEST_LOCAL_STATUS='{"last":"big","models":{"big":{"unit":"active","sub_s
 mapfile -d '' -t launch_args <"$launch_log"
 [[ ${launch_args[*]} == *"pi --extension /overlays/pi-last.config --provider omarchy-local --model last" ]] ||
   fail "a default of local opens the last local model in pi: ${launch_args[*]}"
+[[ " ${launch_args[*]} " == *" OMARCHY_AGENT_LOCAL_MODEL=big "* ]] ||
+  fail "a local model left to the default is named to the agent: ${launch_args[*]}"
 
 # A pinned model is the one it opens, while this machine still has it.
 running='{"last":"small","models":{"big":{"unit":"active","sub_state":"running"},"small":{"unit":"active","sub_state":"running"}}}'
@@ -681,6 +684,8 @@ omarchy-default-agent --select local big
 OMARCHY_TEST_LOCAL_STATUS=$running omarchy-agent --pick
 mapfile -d '' -t launch_args <"$launch_log"
 [[ ${launch_args[*]} == *"--model big" ]] || fail "a default of local opens the pinned model: ${launch_args[*]}"
+[[ " ${launch_args[*]} " == *" OMARCHY_AGENT=pi OMARCHY_AGENT_LOCAL_MODEL=big "* ]] ||
+  fail "the agent learns it's pi on the pinned model: ${launch_args[*]}"
 : >"$launch_log"
 OMARCHY_TEST_LOCAL_STATUS='{"last":"small","models":{"small":{"unit":"active","sub_state":"running"}}}' omarchy-agent --pick
 mapfile -d '' -t launch_args <"$launch_log"
@@ -738,7 +743,7 @@ rm "$mock_bin/omarchy-models"
 : >"$launch_log"
 omarchy agent prompt "Review this project"
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == "--app-id=org.omarchy.agent opencode --auto --prompt Review this project" ]] ||
+[[ ${launch_args[*]} == "--app-id=org.omarchy.agent env OMARCHY_AGENT=opencode OMARCHY_AGENT_LOCAL_MODEL= OMARCHY_AGENT_PROVIDER= opencode --auto --prompt Review this project" ]] ||
   fail "omarchy agent prompt routes the prompt to the launcher"
 
 : >"$launch_log"
@@ -793,7 +798,7 @@ OMARCHY_TEST_OPENCLAW_INSTALLED=true omarchy-default-agent openclaw
 read -r chosen <"$agent_file"
 [[ $chosen == openclaw ]] || fail "choosing OpenClaw records it as the default agent"
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == "--app-id=org.omarchy.agent omarchy-launch-openclaw --tui" ]] ||
+[[ ${launch_args[*]} == "--app-id=org.omarchy.agent env OMARCHY_AGENT=openclaw OMARCHY_AGENT_LOCAL_MODEL= OMARCHY_AGENT_PROVIDER= omarchy-launch-openclaw --tui" ]] ||
   fail "choosing OpenClaw launches its terminal UI"
 [[ ! -s $terminal_log ]] || fail "an installed OpenClaw needs no install terminal"
 [[ ! -s $install_history ]] || fail "OpenClaw never installs as a package"
@@ -821,12 +826,14 @@ omarchy agent prompt "Review this project"
 mapfile -d '' -t launch_args <"$launch_log"
 # Element-wise: the prompt must travel as one argv entry, which a space-joined
 # comparison could not tell apart from a prompt split into words.
-[[ ${#launch_args[@]} == 5 &&
+[[ ${#launch_args[@]} == 9 &&
   ${launch_args[0]} == "--app-id=org.omarchy.agent" &&
-  ${launch_args[1]} == "omarchy-launch-openclaw" &&
-  ${launch_args[2]} == "--tui" &&
-  ${launch_args[3]} == "--message" &&
-  ${launch_args[4]} == "Review this project" ]] ||
+  ${launch_args[1]} == "env" &&
+  ${launch_args[2]} == "OMARCHY_AGENT=openclaw" &&
+  ${launch_args[5]} == "omarchy-launch-openclaw" &&
+  ${launch_args[6]} == "--tui" &&
+  ${launch_args[7]} == "--message" &&
+  ${launch_args[8]} == "Review this project" ]] ||
   fail "OpenClaw receives prompts through --message" "argv: ${launch_args[*]}"
 pass "OpenClaw receives prompts through --message"
 
@@ -841,7 +848,7 @@ chmod +x "$mock_bin/omarchy-pkg-present"
 OMARCHY_TEST_MISSING_COMMAND=openclaw OMARCHY_TEST_PACKAGES=openclaw omarchy-agent >/dev/null 2>&1 ||
   fail "OpenClaw's agent launches with the package and no command yet"
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == "--app-id=org.omarchy.agent omarchy-launch-openclaw --tui" ]] ||
+[[ ${launch_args[*]} == "--app-id=org.omarchy.agent env OMARCHY_AGENT=openclaw OMARCHY_AGENT_LOCAL_MODEL= OMARCHY_AGENT_PROVIDER= omarchy-launch-openclaw --tui" ]] ||
   fail "OpenClaw's agent hands a missing command to its launcher when the package is there" "argv: ${launch_args[*]}"
 : >"$launch_log"
 if OMARCHY_TEST_MISSING_COMMAND=openclaw OMARCHY_TEST_PACKAGES= omarchy-agent >/dev/null 2>&1; then

@@ -452,6 +452,16 @@ if [[ -n $home_env ]]; then
   fi
 fi
 
+# The agent learns what it was launched as, so a command it runs, such as
+# `omarchy agent mode`, can bring back the same agent on the same local model
+# or provider. A local model left to the default is named, since the default
+# can change.
+launched_model=""
+if [[ $use_local == "true" ]]; then
+  launched_model=${local_model:-$(omarchy-models status --json 2>/dev/null | jq -r '.last // empty')}
+fi
+command=(env "OMARCHY_AGENT=$agent" "OMARCHY_AGENT_LOCAL_MODEL=$launched_model" "OMARCHY_AGENT_PROVIDER=$provider" "${command[@]}")
+
 if [[ $inline == "true" ]]; then
   exec "${command[@]}"
 else

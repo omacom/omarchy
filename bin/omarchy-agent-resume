@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Resume agent on the next login, or on every login
-# omarchy:subcommand=set [--agent <name>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] [--app-id=<id>] [--every-login] — Arm a resume on the next login, or on every login until off
+# omarchy:subcommand=set [--agent <name>] [--local-model <recipe>|--provider <id>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] [--app-id=<id>] [--every-login] — Arm a resume on the next login, or on every login until off
 # omarchy:subcommand=status [--json] — Show the armed resume state
 # omarchy:subcommand=off — Disarm resume on next login and remove its user service
 # omarchy:subcommand=--active — Exit 0 when a resume is armed
@@ -26,6 +26,8 @@ Usage:
 
 Options for `set`:
   --agent <name>         Agent to resume (defaults to omarchy-default-agent)
+  --local-model <recipe> Resume it on this local model (pi), started if it isn't running
+  --provider <id>        Resume it on this pay-as-you-go provider (OpenCode)
   --session <id>         Conversation or session ID to resume
   --continue             Continue the most recent session in the working directory
   --dir <path>           Working directory (defaults to current directory)
@@ -122,13 +124,21 @@ consume_state_locked() {
 }
 
 cmd_set() {
-  local agent="" session="" continue_last=false dir=""
+  local agent="" local_model="" provider="" session="" continue_last=false dir=""
   local prompt="" prompt_set=false prompt_file="" app_id="org.omarchy.agent" every_login=false
 
   while (( $# > 0 )); do
     case "$1" in
       --agent)
         agent=${2:?--agent needs a value}
+        shift 2
+        ;;
+      --local-model)
+        local_model=${2:?--local-model needs a recipe}
+        shift 2
+        ;;
+      --provider)
+        provider=${2:?--provider needs a provider id}
         shift 2
         ;;
       --session)
@@ -190,6 +200,11 @@ cmd_set() {
     prompt=$(<"$prompt_file")
   fi
 
+  if [[ -n $local_model && -n $provider ]]; then
+    echo "Use either --local-model or --provider, not both." >&2
+    return 2
+  fi
+
   if [[ -z $agent ]]; then
     agent=$(omarchy-default-agent)
   fi
@@ -199,6 +214,11 @@ cmd_set() {
   fi
 
   local check_args=(--check --agent "$agent")
+  if [[ -n $local_model ]]; then
+    check_args+=(--local-model "$local_model")
+  elif [[ -n $provider ]]; then
+    check_args+=(--provider "$provider")
+  fi
   if [[ -n $session ]]; then
     check_args+=(--session "$session")
   elif [[ $continue_last == "true" ]]; then
@@ -234,6 +254,8 @@ cmd_set() {
 
   state_json=$(jq -n \
     --arg agent "$agent" \
+    --arg local_model "$local_model" \
+    --arg provider "$provider" \
     --arg session "$session" \
     --argjson continue_last "$continue_last" \
     --arg dir "$dir" \
@@ -245,6 +267,8 @@ cmd_set() {
     --argjson every_login "$every_login" \
     '{
       agent: $agent,
+      local_model: $local_model,
+      provider: $provider,
       session: $session,
       continue_last: $continue_last,
       dir: $dir,
@@ -306,6 +330,11 @@ cmd_status() {
   fi
 
   printf '  agent:    %s\n' "$agent"
+  local local_model provider
+  local_model=$(jq -r '.local_model // ""' "$state_file")
+  provider=$(jq -r '.provider // ""' "$state_file")
+  [[ -n $local_model ]] && printf '  model:    %s (local)\n' "$local_model"
+  [[ -n $provider ]] && printf '  provider: %s\n' "$provider"
   printf '  session:  %s\n' "$session_label"
   printf '  dir:      %s\n' "$dir"
   [[ -n $armed_at ]] && printf '  armed_at: %s\n' "$armed_at"
@@ -342,9 +371,11 @@ cmd_run() {
     return 0
   fi
 
-  local agent session continue_last dir prompt app_id
+  local agent local_model provider session continue_last dir prompt app_id
   local account_env_name account_env_value
   agent=$(jq -r '.agent' <<<"$state_json")
+  local_model=$(jq -r '.local_model // ""' <<<"$state_json")
+  provider=$(jq -r '.provider // ""' <<<"$state_json")
   session=$(jq -r '.session // ""' <<<"$state_json")
   continue_last=$(jq -r '.continue_last // false' <<<"$state_json")
   dir=$(jq -r '.dir // ""' <<<"$state_json")
@@ -367,6 +398,11 @@ cmd_run() {
   fi
 
   local agent_args=(--agent "$agent" --app-id="$app_id")
+  if [[ -n $local_model ]]; then
+    agent_args+=(--local-model "$local_model")
+  elif [[ -n $provider ]]; then
+    agent_args+=(--provider "$provider")
+  fi
   if [[ -n $session ]]; then
     agent_args+=(--session "$session")
   elif [[ $continue_last == "true" ]]; then
