@@ -90,7 +90,8 @@ assert config["include"] == ["omarchy-theme.toml", "provider]settings.toml"]
 assert config["user_value"] == "preserved"
 assert config["values"] == [["nested]value"]]
 assert theme["prompt"]["theme"]["font_family"] == "Fixture Font"
-assert theme["prompt"]["theme"]["corner_radius"] == 12
+assert theme["prompt"]["theme"]["window_radius"] == 12
+assert theme["prompt"]["theme"]["control_radius"] == 12
 assert config["include"].count("omarchy-theme.toml") == 1
 assert "# Keep this user comment." in Path(sys.argv[1]).read_text()
 assert "# Keep this trailing comment." in Path(sys.argv[1]).read_text()
