@@ -21,3 +21,12 @@ _omarchy_complete
 (( ${#COMPREPLY[@]} > 0 )) || fail "_omarchy_complete exercised completion candidates"
 ! shopt -q nullglob || fail "_omarchy_complete keeps disabled nullglob unset"
 pass "_omarchy_complete keeps disabled nullglob unset"
+
+for command in "system tiny" "agent mode"; do
+  COMP_WORDS=(omarchy $command "")
+  COMP_CWORD=3
+  _omarchy_complete
+  [[ " ${COMPREPLY[*]} " == *" off "* && " ${COMPREPLY[*]} " == *" status "* ]] ||
+    fail "omarchy $command completes off and status" "${COMPREPLY[*]}"
+done
+pass "an optional choice of subcommands completes without its brackets"

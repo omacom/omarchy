@@ -140,16 +140,24 @@ grep "^omarchy-agent-resume set --local-model big " "$log" | grep -qv -- "--agen
 pass "a named local model picks its own agent"
 
 # A re-arming that fails leaves the earlier agent mode as it was, resume and all.
-earlier=$(<"$state/agent-resume.json")
+cp "$state/agent-resume.json" "$test_tmp/earlier"
 rm -rf "$test_tmp/config"
 touch "$test_tmp/config"
 : >"$log"
 ! agent_mode --agent pi >/dev/null 2>&1 || fail "arming fails when its drop-in can't be written"
 grep -q "^omarchy-agent-resume set --agent pi " "$log" || fail "the failed re-arming got as far as the resume" "$(cat "$log")"
-[[ -f $state/agent-mode && $(<"$state/agent-resume.json") == "$earlier" ]] ||
+[[ -f $state/agent-mode ]] && cmp -s "$state/agent-resume.json" "$test_tmp/earlier" ||
   fail "a failed re-arming keeps the earlier agent mode and its resume" "$(cat "$state/agent-resume.json")"
 rm -f "$test_tmp/config" "$state"/agent-*
 pass "a failed re-arming leaves the earlier agent mode whole"
+
+# Bare, it arms through the router too, rather than asking for arguments.
+: >"$log"
+LOG=$log XDG_STATE_HOME=$test_tmp/state XDG_CONFIG_HOME=$test_tmp/config OMARCHY_AGENT_MODE_GREETD_CONFIG=$greetd \
+  PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy" agent mode >/dev/null </dev/null || true
+grep -qx "omarchy-system-tiny" "$log" || fail "omarchy agent mode runs with no arguments" "$(cat "$log")"
+rm -f "$state"/agent-*
+pass "omarchy agent mode needs no arguments"
 
 # off undoes only what agent mode added, Tiny included, which reboots out.
 touch "$state/agent-mode" "$state/agent-mode-sudo" "$state/agent-mode-unlock" "$state/agent-mode-tiny"

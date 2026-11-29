@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Give this machine to an agent: Tiny, unlocking by itself, resuming the agent on every boot
-# omarchy:args=[--sudo] [--model <recipe>] [--agent <name>] [--local-model <recipe>|--provider <id>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] | off | status
+# omarchy:args=[[--sudo] [--model <recipe>] [--agent <name>] [--local-model <recipe>|--provider <id>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] | off | status]
 # omarchy:subcommand=[--sudo] [--model <recipe>] [--agent <name>] [--local-model <recipe>|--provider <id>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] — Reboot into agent mode, resuming the agent on every boot until off
 # omarchy:subcommand=off — Take the machine back: undo agent mode and reboot into the desktop
 # omarchy:subcommand=status — Say whether agent mode is on, and what it has turned on
