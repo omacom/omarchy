@@ -42,3 +42,7 @@
 #   Desktop VM and networking defaults shared across platforms; uses a leading
 #   "-" on kernel.split_lock_mitigate so systemd-sysctl ignores it cleanly on
 #   aarch64 and x86 CPUs without split-lock detection.
+# etc/udev/rules.d/60-omarchy-nvme-tuning.rules
+#   Matches APST-capable NVMe controllers only (SUBSYSTEM=="nvme",
+#   KERNEL=="nvme[0-9]*", TEST=="power/pm_qos_latency_tolerance_us"); inert on
+#   machines without APST-capable NVMe storage.
