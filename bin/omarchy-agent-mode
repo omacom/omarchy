@@ -163,9 +163,6 @@ serve)
     exit 1
   fi
   ;;
--h | --help)
-  usage
-  ;;
 *)
   sudo_wanted=false serve="" resume_args=() agent=false runs_on=false thread=false prompt=false
   while (( $# > 0 )); do
@@ -176,7 +173,6 @@ serve)
       serve=${2:?--model needs a recipe}
       shift
       ;;
-    --model=*) serve=${1#--model=} ;;
     --agent | --local-model | --provider | --session | --dir | --prompt | --prompt-file)
       resume_args+=("$1" "${2:?$1 needs a value}")
       case $1 in
@@ -257,12 +253,12 @@ serve)
   added_now=()
   # A one-shot resume the user had armed comes back if this arming fails.
   rm -f "$previous_resume"
-  if [[ $was_armed == "false" && -f $state/agent-resume.json ]]; then
-    cp "$state/agent-resume.json" "$previous_resume"
+  if [[ $was_armed == "false" && -f $resume_state ]]; then
+    cp "$resume_state" "$previous_resume"
   fi
   undo() {
     if [[ -f $previous_resume ]]; then
-      mv -f "$previous_resume" "$state/agent-resume.json"
+      mv -f "$previous_resume" "$resume_state"
     elif [[ $was_armed == "false" ]]; then
       omarchy-agent-resume off >/dev/null
     fi
