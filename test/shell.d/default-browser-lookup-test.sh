@@ -301,3 +301,19 @@ omarchy-default-browser "User Effective Browser" || fail "omarchy-default-browse
 [[ $(<"$OMARCHY_TEST_XDG_SETTINGS_LOG") == "shadowed.desktop" ]] ||
   fail "omarchy-default-browser sets effective shadowed desktop id"
 pass "omarchy-default-browser prioritizes effective user entries over system entries"
+
+# Browser names with brackets or pattern characters match literally
+cat >"$XDG_DATA_HOME/applications/bracketed.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Navigator [Work]
+Exec=work-browser %U
+Categories=Network;WebBrowser;
+EOF
+printf '#!/bin/bash\n' >"$mock_bin/work-browser"
+chmod +x "$mock_bin/work-browser"
+
+omarchy-default-browser "Navigator [Work]" || fail "omarchy-default-browser matches names containing brackets"
+[[ $(<"$OMARCHY_TEST_XDG_SETTINGS_LOG") == "bracketed.desktop" ]] ||
+  fail "omarchy-default-browser sets bracketed desktop id"
+pass "omarchy-default-browser matches names containing pattern characters literally"
