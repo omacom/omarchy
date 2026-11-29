@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Name=Hoocode
+Comment=Start Hoocode in a terminal
+Exec=omarchy-agent --agent hoocode --app-id=org.omarchy.hoocode
+Icon=omarchy-agent-hoocode
+X-Omarchy-Titlebar-Icon=omarchy-agent-hoocode-logo
+StartupWMClass=org.omarchy.hoocode
+Terminal=false
+Type=Application
+Categories=Development;
+X-Omarchy-Dock-Click=new

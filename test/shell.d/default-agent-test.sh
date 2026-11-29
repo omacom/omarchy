@@ -275,6 +275,7 @@ declare -A expected_agents=(
   [minimax-code]="mcode"
   [minimax]="mcode"
   [freebuff]="freebuff"
+  [hoocode]="hoocode"
   [kilo]="kilo"
   [kilocode]="kilo"
   [kilo-code]="kilo"
@@ -567,6 +568,7 @@ mapfile -d '' -t notification_args <"$notification_history"
 assert_launch mcode mcode -- "Review this project"
 : >"$notification_history"
 assert_launch freebuff freebuff
+assert_launch hoocode hoocode --skip-permissions "Review this project"
 assert_launch kilo kilo --auto "--prompt=Review this project"
 assert_launch devin devin --permission-mode dangerous --respect-workspace-trust false -- "Review this project"
 assert_launch amp bash -c 'printf "%s\n" "$1" | exec "$0" --dangerously-allow-all' amp "Review this project"
@@ -608,6 +610,7 @@ assert_bypass mcode mcode
 : >"$clipboard_log"
 : >"$notification_history"
 assert_bypass freebuff freebuff
+assert_bypass hoocode hoocode --skip-permissions
 assert_bypass kilo kilo --auto
 assert_bypass devin devin --permission-mode dangerous --respect-workspace-trust false
 assert_bypass amp amp --dangerously-allow-all
