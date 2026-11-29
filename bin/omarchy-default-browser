@@ -83,7 +83,7 @@ if [[ ${1:-} == "list" || ${1:-} == "--list" ]]; then
         cmd=${exec_val%% *}
       fi
 
-      [[ -n $cmd ]] && command -v "$cmd" >/dev/null 2>&1 || continue
+      [[ -n $cmd ]] && omarchy-cmd-present "$cmd" || continue
 
       printf '%s\t%s\n' "$name" "$id"
     done

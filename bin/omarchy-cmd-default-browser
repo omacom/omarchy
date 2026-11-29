@@ -37,7 +37,7 @@ installed() {
         break
       fi
     done <"$data_dir/applications/$1"
-    [[ -n $command ]] && command -v "$command" >/dev/null
+    [[ -n $command ]] && omarchy-cmd-present "$command"
     return
   done
 
