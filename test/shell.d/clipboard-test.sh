@@ -879,8 +879,15 @@ pass "copy and pin rejects empty stdin"
 
 )
 
-# Clipboard pin checks run in a subshell to isolate their fixtures and cleanup.
+# Clipboard pin UI checks run in a subshell to isolate their fixtures and
+# cleanup. They render offscreen, so they need quickshell but no compositor;
+# without it only this block is skipped.
 (
+if ! command -v quickshell >/dev/null 2>&1; then
+  skip "quickshell not installed; skipping isolated clipboard pin UI"
+  exit 0
+fi
+
 preview_display=${WAYLAND_DISPLAY:-}
 if [[ -n $preview_display && $preview_display != /* ]]; then
   preview_display="${XDG_RUNTIME_DIR:-/run/user/$UID}/$preview_display"
