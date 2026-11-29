@@ -664,7 +664,8 @@ PanelWindow {
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
 
       Grid {
-        readonly property int square: Math.round(window.iconSize * 0.22)
+        // Snapped to device pixels, so a scaled display can use its half steps.
+        readonly property real square: Math.round(window.iconSize * 0.185 * Screen.devicePixelRatio) / Screen.devicePixelRatio
         // A theme change fades it with the bar's palette.
         property color tint: Commons.Color.bar.text
 
@@ -672,7 +673,7 @@ PanelWindow {
 
         anchors.centerIn: parent
         columns: 3
-        spacing: Math.round(window.iconSize * 0.1)
+        spacing: Math.round(window.iconSize * 0.09)
 
         Repeater {
           model: 9
