@@ -138,3 +138,42 @@ grep -Fq 'must be http or https' "$tmpdir/err" ||
   fail "interactive webapp install refuses before fetching the URL" "$(cat "$tmpdir/curl-log")"
 [[ ! -e $(desktop_for Evil) ]] || fail "interactive webapp install writes no desktop file"
 pass "interactive webapp install refuses a bad URL before fetching it"
+
+# Reinstalling a web app clears stale user icons when switching to a bundled
+# icon or another extension, keeps the newly installed icon, and preserves
+# shared icons still referenced by another launcher.
+icons_dir="$home/.local/share/icons/hicolor/256x256/apps"
+svg_icon="$tmpdir/icon.svg"
+png_icon="$tmpdir/icon.png"
+printf '<svg xmlns="http://www.w3.org/2000/svg"/>\n' >"$svg_icon"
+printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d >"$png_icon"
+
+install_webapp "Icon App" "https://example.com" "$svg_icon" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp install copies a local non-PNG user icon" "$(cat "$tmpdir/err")"
+[[ -f "$icons_dir/icon-app.svg" ]] ||
+  fail "webapp install stores the local SVG user icon"
+
+install_webapp "Icon App" "https://example.com" "$png_icon" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp reinstall copies a replacement local PNG icon" "$(cat "$tmpdir/err")"
+[[ -f "$icons_dir/icon-app.png" && ! -e "$icons_dir/icon-app.svg" ]] ||
+  fail "webapp reinstall keeps the newly installed icon and removes the stale extension"
+
+install_webapp "Icon App" "https://example.com" "$svg_icon" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp reinstall restores a local non-PNG icon" "$(cat "$tmpdir/err")"
+install_webapp "Icon App" "https://example.com" "basecamp" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp reinstall accepts a bundled icon" "$(cat "$tmpdir/err")"
+[[ ! -e "$icons_dir/icon-app.svg" && ! -e "$icons_dir/icon-app.png" ]] ||
+  fail "webapp reinstall with a bundled icon removes stale local non-PNG icons"
+grep -Fxq 'Icon=basecamp' "$(desktop_for "Icon App")" ||
+  fail "webapp reinstall writes the bundled icon name" "$(cat "$(desktop_for "Icon App")")"
+
+install_webapp "Foo Bar" "https://example.com" "$png_icon" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp install stores a local icon for Foo Bar" "$(cat "$tmpdir/err")"
+install_webapp "Foo-Bar" "https://example.org" "basecamp" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp install installs Foo-Bar with a bundled icon" "$(cat "$tmpdir/err")"
+[[ -f "$icons_dir/foo-bar.png" ]] ||
+  fail "webapp install preserves an icon still referenced by another launcher"
+grep -Fxq 'Icon=foo-bar' "$(desktop_for "Foo Bar")" &&
+  grep -Fxq 'Icon=basecamp' "$(desktop_for "Foo-Bar")" ||
+  fail "webapp install keeps each launcher's own Icon entry"
+pass "webapp install removes stale user icons without breaking other launchers"

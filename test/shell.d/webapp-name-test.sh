@@ -180,6 +180,44 @@ HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
   fail "tui remove deletes both launcher and fallback icon for punctuation-only names"
 pass "tui install and remove guard against path traversal, key injection, and icon clobbering"
 
+# Reinstalling a TUI app clears stale user icons when switching to a bundled
+# icon or another extension, keeps the newly installed icon, and preserves
+# shared icons still referenced by another launcher.
+tui_svg="$tmp_dir/tui-icon.svg"
+tui_png="$tmp_dir/tui-icon.png"
+printf '<svg xmlns="http://www.w3.org/2000/svg"/>\n' >"$tui_svg"
+printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d >"$tui_png"
+
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "Tui App" "btop" tile "$tui_svg" >/dev/null
+[[ -f "$icons_dir/tui-app.svg" ]] ||
+  fail "tui install copies a local non-PNG user icon"
+
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "Tui App" "btop" tile "$tui_png" >/dev/null
+[[ -f "$icons_dir/tui-app.png" && ! -e "$icons_dir/tui-app.svg" ]] ||
+  fail "tui reinstall keeps the newly installed icon and removes the stale extension"
+
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "Tui App" "btop" tile "$tui_svg" >/dev/null
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "Tui App" "btop" tile "basecamp" >/dev/null
+[[ ! -e "$icons_dir/tui-app.svg" && ! -e "$icons_dir/tui-app.png" ]] ||
+  fail "tui reinstall with a bundled icon removes stale local non-PNG icons"
+grep -Fxq 'Icon=basecamp' "$apps_dir/Tui App.desktop" ||
+  fail "tui reinstall writes the bundled icon name" "$(cat "$apps_dir/Tui App.desktop")"
+
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "Foo Bar" "btop" tile "$tui_png" >/dev/null
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "Foo-Bar" "btop" tile "basecamp" >/dev/null
+[[ -f "$icons_dir/foo-bar.png" ]] ||
+  fail "tui install preserves an icon still referenced by another launcher"
+grep -Fxq 'Icon=foo-bar' "$apps_dir/Foo Bar.desktop" &&
+  grep -Fxq 'Icon=basecamp' "$apps_dir/Foo-Bar.desktop" ||
+  fail "tui install keeps each launcher's own Icon entry"
+pass "tui install removes stale user icons without breaking other launchers"
+
 # RetroArch launcher escapes special characters in ROM paths and resolves relative paths.
 rom_dir="$tmp_dir/roms"
 mkdir -p "$rom_dir"

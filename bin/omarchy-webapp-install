@@ -6,6 +6,7 @@
 set -e
 
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
+DESKTOP_DIR="$HOME/.local/share/applications"
 
 safe_icon_name() {
   printf '%s\n' "$1" \
@@ -49,9 +50,33 @@ install_user_icon() {
   printf '%s\n' "$name"
 }
 
+icon_referenced_by_other_launcher() {
+  local icon_name="$1"
+  local icon_file="$2"
+  local current_desktop="$3"
+  local icon_base="${icon_file##*/}"
+  local desktop line icon_val
+
+  for desktop in "$DESKTOP_DIR"/*.desktop; do
+    [[ -f $desktop && -r $desktop ]] || continue
+    [[ $desktop == "$current_desktop" ]] && continue
+    while IFS= read -r line || [[ -n $line ]]; do
+      line=${line%$'\r'}
+      [[ $line == Icon=* ]] || continue
+      icon_val="${line#Icon=}"
+      if [[ $icon_val == "$icon_name" || $icon_val == "$icon_file" || $icon_val == "$icon_base" ]]; then
+        return 0
+      fi
+    done <"$desktop"
+  done
+
+  return 1
+}
+
 remove_stale_user_icons() {
   local name="$1"
   local keep="${2:-}"
+  local current_desktop="${3:-}"
   local file
   local removed=false
 
@@ -59,10 +84,13 @@ remove_stale_user_icons() {
   for file in "$ICON_DIR/$name".*; do
     [[ -e $file ]] || continue
     [[ -n $keep && $file == "$ICON_DIR/$keep" ]] && continue
+    if icon_referenced_by_other_launcher "$name" "$file" "$current_desktop"; then
+      continue
+    fi
     rm -f "$file"
     removed=true
   done
-  if [[ $removed == true ]]; then
+  if [[ $removed == "true" ]]; then
     gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
   fi
 }
@@ -225,8 +253,6 @@ else
   ICON_VALUE=$(icon_name_from_ref "$ICON_REF")
 fi
 
-remove_stale_user_icons "$(safe_icon_name "$APP_NAME")" "$USER_ICON_FILE"
-
 # Default Exec quotes the URL as one Exec-spec argument; the whole line then gets
 # the file-syntax escaping below (unescaped first at read time per spec, so the
 # layers compose). $CUSTOM_EXEC is a full command line, so it gets file-syntax only.
@@ -237,7 +263,6 @@ else
 fi
 
 # Create application .desktop file
-DESKTOP_DIR="$HOME/.local/share/applications"
 DESKTOP_FILE="$DESKTOP_DIR/$APP_NAME.desktop"
 mkdir -p "$DESKTOP_DIR"
 
@@ -270,6 +295,7 @@ if [[ -n $APP_URL ]]; then
 fi
 
 chmod +x "$DESKTOP_FILE"
+remove_stale_user_icons "$(safe_icon_name "$APP_NAME")" "$USER_ICON_FILE" "$DESKTOP_FILE"
 
 if [[ $INTERACTIVE_MODE == "true" ]]; then
   echo -e "You can now find $APP_NAME using the app launcher (SUPER + SPACE)\n"
