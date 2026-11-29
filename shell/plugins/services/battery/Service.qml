@@ -23,8 +23,9 @@ Item {
   property int powerProfileReadSignals: 0
   property int chargeLimitSignals: 0
   property bool lastOnBattery: UPower.onBattery
-  // When line power last dropped. -1 while on AC, or before the first on-battery reading.
-  property double onBatterySinceMs: -1
+  property bool chargerAnnounceOnBattery: UPower.onBattery
+  property double chargerOnBatterySinceMs: -1
+  property bool chargerAnnouncePending: false
 
   readonly property string topUpOncePath: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
@@ -117,23 +118,24 @@ Item {
     }
   }
 
-  function noteOnBatteryClock() {
-    if (UPower.onBattery && root.onBatterySinceMs < 0)
-      root.onBatterySinceMs = Date.now()
-  }
-
-  function considerChargerConnected(wasOnBattery) {
-    var elapsed = root.onBatterySinceMs < 0 ? -1 : Date.now() - root.onBatterySinceMs
+  function applyChargerAnnounce(nowMs) {
     var present = !!(UPower.displayDevice && UPower.displayDevice.isPresent)
-    if (BatteryModel.shouldAnnounceChargerConnected(wasOnBattery, UPower.onBattery, present, elapsed))
-      chargerAnnounceDebounce.restart()
-    else if (UPower.onBattery)
-      chargerAnnounceDebounce.stop()
-    if (UPower.onBattery) root.noteOnBatteryClock()
-    else root.onBatterySinceMs = -1
+    var next = BatteryModel.stepChargerAnnounce({
+      onBattery: root.chargerAnnounceOnBattery,
+      sinceMs: root.chargerOnBatterySinceMs,
+      pending: root.chargerAnnouncePending
+    }, UPower.onBattery, present, nowMs)
+    root.chargerAnnounceOnBattery = next.onBattery
+    root.chargerOnBatterySinceMs = next.sinceMs
+    root.chargerAnnouncePending = next.pending
+    if (next.announce) chargerAnnounceDebounce.restart()
+    else if (UPower.onBattery) chargerAnnounceDebounce.stop()
+    if (next.pending && UPower.onBattery) chargerAnnounceExpire.restart()
+    else chargerAnnounceExpire.stop()
   }
 
   function sendChargerConnected() {
+    root.chargerAnnouncePending = false
     if (chargerAnnounceProcess.running) return
     chargerAnnounceProcess.command = ["omarchy-battery-plugged"]
     chargerAnnounceProcess.running = true
@@ -144,6 +146,8 @@ Item {
   Process { id: chargerAnnounceProcess }
 
   // Confirm the plug survived a moment, so a double signal does not toast twice.
+  // A blip back to battery during this wait must not drop the confirmation:
+  // applyChargerAnnounce keeps it pending and restarts this timer if AC returns.
   Timer {
     id: chargerAnnounceDebounce
     interval: 500
@@ -151,6 +155,16 @@ Item {
       if (UPower.onBattery) return
       if (!UPower.displayDevice || !UPower.displayDevice.isPresent) return
       root.sendChargerConnected()
+    }
+  }
+
+  // A pending confirmation dies only if the machine stays on battery this long.
+  Timer {
+    id: chargerAnnounceExpire
+    interval: BatteryModel.chargerAnnounceMinMs
+    onTriggered: {
+      if (!UPower.onBattery) return
+      root.applyChargerAnnounce(Date.now())
     }
   }
 
@@ -233,7 +247,7 @@ Item {
           root.checkTopUpOnceRearm()
         }
       }
-      root.considerChargerConnected(wasOnBattery)
+      root.applyChargerAnnounce(Date.now())
     }
   }
 
@@ -244,7 +258,7 @@ Item {
   }
 
   Component.onCompleted: {
-    root.noteOnBatteryClock()
+    if (UPower.onBattery) root.chargerOnBatterySinceMs = Date.now()
     root.refreshPowerProfile()
     root.checkTopUpOnceRearm()
   }

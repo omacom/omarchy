@@ -122,4 +122,17 @@ assert(
   !battery.shouldAnnounceChargerConnected(false, true, true, 5000),
   'battery does not announce when the charger is removed'
 )
+
+const minMs = battery.chargerAnnounceMinMs
+let plugged = battery.stepChargerAnnounce({ onBattery: true, sinceMs: 0, pending: false }, false, true, minMs)
+assert(plugged.announce && plugged.pending, 'a long battery stretch qualifies the charger toast')
+let blip = battery.stepChargerAnnounce(plugged, true, true, minMs + 200)
+assert(!blip.announce && blip.pending, 'a power blip keeps the charger confirmation pending')
+let back = battery.stepChargerAnnounce(blip, false, true, minMs + 400)
+assert(back.announce, 'reconnecting inside the window still announces the charger')
+let stayed = battery.stepChargerAnnounce(blip, true, true, minMs + 200 + minMs)
+assert(!stayed.pending && !stayed.announce, 'staying on battery through the window drops the confirmation')
+let flap = battery.stepChargerAnnounce({ onBattery: false, sinceMs: -1, pending: false }, true, true, 0)
+flap = battery.stepChargerAnnounce(flap, false, true, minMs - 1)
+assert(!flap.announce, 'a flap that never qualified does not announce a charger')
 JS
