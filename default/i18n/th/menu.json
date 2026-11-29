@@ -1467,5 +1467,8 @@
   "remove.gaming.tools": {
     "label": "เครื่องมือเกม",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
   }
 }

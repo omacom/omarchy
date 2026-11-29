@@ -355,7 +355,8 @@ and/or a working user systemd instance:
   now with the session up (a no-op where the platform registers none; see
   [lifecycle-dispatch.md](lifecycle-dispatch.md)).
 - `install/user/first-run/gnome-theme.sh`,
-  `install/user/first-run/gtk-primary-paste.sh` — GNOME/GTK settings that
+  `install/user/first-run/gtk-primary-paste.sh`,
+  `install/user/first-run/gtk-window-buttons.sh` — GNOME/GTK settings that
   need the dconf daemon.
 - `install/user/first-run/audio-tuning.sh` — apply speaker tuning.
 - `install/user/first-run/welcome.sh` — keybindings toast that greets the

@@ -201,6 +201,18 @@ function orderItems(items, order) {
   return result
 }
 
+// Whether the session order still shows the pins in the order they are saved
+// in. Pins set from outside the dock, such as a reset to the defaults, can
+// disagree with it.
+function orderKeepsPins(order, pins) {
+  var items = (pins || []).map(function(key) { return { key: key } })
+  var shown = orderItems(items, order)
+  for (var i = 0; i < shown.length; i++) {
+    if (shown[i].key !== pins[i]) return false
+  }
+  return true
+}
+
 // The order with key moved to index, counted once key has left its old slot.
 function orderWithKeyAt(order, key, index) {
   var keys = (order || []).filter(function(other) { return other !== key })
@@ -285,6 +297,7 @@ if (typeof module !== "undefined") {
     standInKey: standInKey,
     buildItems: buildItems,
     orderItems: orderItems,
+    orderKeepsPins: orderKeepsPins,
     orderWithKeyAt: orderWithKeyAt,
     dropIndex: dropIndex,
     pinsInOrder: pinsInOrder,
