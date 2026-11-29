@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# omarchy:summary=Install Themify and enable its theme-switch icon workshop
+
+set -e
+
+omarchy-pkg-add-curated themify
+
+hook="$HOME/.config/omarchy/hooks/theme-set.d/80-themify"
+if [[ ! -e $hook && ! -L $hook ]]; then
+  omarchy-hook-install theme-set /usr/share/themify/hooks/80-themify
+fi
+
+echo "Themify is installed. Open it from the app launcher."
