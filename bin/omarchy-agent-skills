@@ -188,7 +188,7 @@ def claude_events(item):
           events.append(("stop",))
         # Only what a person typed: other agents and notices arrive as "user" too,
         # and say so. Older records say nothing, which the session reader accepts.
-        elif (record.get("origin") or {}).get("kind") in (None, "human") and record.get("promptSource") != "system":
+        elif (record.get("origin") or {}).get("kind") in (None, "human") and record.get("promptSource") not in ("system", "task-notification", "peer"):
           typed = SESSIONS["prompt_text"](record)
           if typed:
             events.append(("prompt", typed))
