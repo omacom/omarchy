@@ -391,6 +391,11 @@ Item {
       onHeightChanged: measure()
       onDevicePixelRatioChanged: measure()
 
+      Connections {
+        target: panel.modelData
+        function onGeometryChanged() { panel.measure() }
+      }
+
       Rectangle {
         anchors.fill: parent
         visible: root.cover
