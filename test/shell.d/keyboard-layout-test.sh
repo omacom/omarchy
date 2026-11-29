@@ -26,6 +26,10 @@ assertEqual(model.showIndicator('EN', false, true), true, 'Latin with another in
 assertEqual(model.showIndicator('EN', true, false), true, 'multiple keyboard layouts stay available')
 assertEqual(model.showIndicator('FR', true, false), true, 'French and English layouts stay available')
 assertEqual(model.inputTooltip({ methods: ['keyboard-fr'] }, 'French', true), 'French · Super + I', 'multiple layouts advertise their switching shortcut')
+assertEqual(model.announcedLayout('English (US)', 'Hebrew', true), 'Hebrew', 'a switch announces the layout it moved to')
+assertEqual(model.announcedLayout('', 'English (US)', true), '', 'the first reading stays quiet')
+assertEqual(model.announcedLayout('English (US)', 'English (US)', true), '', 'a switch that left the label alone stays quiet')
+assertEqual(model.announcedLayout('English (US)', 'Hebrew', false), '', 'a reading with no switch behind it stays quiet')
 
 // Trimmed from xkbcli list, keeping the format of every section it prints,
 // including the options nested under an option group: those quote their

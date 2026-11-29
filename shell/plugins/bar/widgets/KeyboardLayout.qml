@@ -54,6 +54,13 @@ BarWidget {
   // rather than dropping it; nothing else would correct the label afterwards.
   property bool refreshPending: false
 
+  // A switch raises activelayout, and the reading it asks for is the one that
+  // gets to announce the new layout on the OSD. The flag is handed to a query as
+  // it starts, so a query already in flight from before the switch can't spend
+  // it on the layout the switch replaced.
+  property bool layoutSwitched: false
+  property bool queryAnnounces: false
+
   function refresh() {
     if (queryProc.running) {
       refreshPending = true
@@ -61,7 +68,14 @@ BarWidget {
     }
 
     refreshPending = false
+    queryAnnounces = layoutSwitched
+    layoutSwitched = false
     queryProc.running = true
+  }
+
+  function showLayoutOsd(layout) {
+    if (!root.bar || !root.bar.shell) return
+    root.bar.shell.summon("omarchy.osd", JSON.stringify({ icon: "keyboard", message: layout }))
   }
 
   // Keyboards someone can actually type on, which is not everything Hyprland
@@ -120,6 +134,7 @@ BarWidget {
       if (name === "activelayout") {
         const named = KeyboardLayoutModel.eventKeyboardName(event)
         if (named) root.typedKeyboardName = named
+        root.layoutSwitched = true
       }
 
       // A reload that adds a layout to kb_layout decides whether the widget
@@ -192,7 +207,10 @@ BarWidget {
         root.syncNames = listed.filter(k => String(k.layout) === String(kb.layout))
                                .map(k => String(k.name || ""))
                                .filter(name => name !== "")
+        const announced = KeyboardLayoutModel.announcedLayout(root.layoutFull, kb.active_keymap,
+                                                              root.queryAnnounces && root.multipleLayouts)
         root.layoutFull = kb.active_keymap
+        if (announced) root.showLayoutOsd(announced)
       }
     }
   }
