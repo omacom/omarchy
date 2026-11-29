@@ -261,3 +261,55 @@ send "Timed" -t 3000 >/dev/null
 load
 [[ ${args[12]} == "" && ${args[-1]} == "3000" ]] || fail "notification wrapper still parses a flag after the headline" "body=${args[12]} timeout=${args[-1]}"
 pass "notification wrapper still treats a known flag after the headline as an option"
+
+# ---------------------------------------------------------------- session bus recovery
+# Callers from SSH/TTY/sudo lack DBUS_SESSION_BUS_ADDRESS even when the user's
+# runtime bus socket exists. Both omarchy-notification-send and
+# omarchy-notification-wait must recover unix:path=$XDG_RUNTIME_DIR/bus.
+bus_dir="$tmpdir/bus-run"
+mkdir -p "$bus_dir"
+python3 -c 'import socket, sys; s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.bind(sys.argv[1])' "$bus_dir/bus"
+
+bus_env_file="$tmpdir/bus-env"
+cat >"$tmpdir/busctl-env" <<'SH'
+#!/bin/bash
+printf '%s\n' "${DBUS_SESSION_BUS_ADDRESS:-unset}" >"$OMARCHY_TEST_BUS_ENV"
+echo "u 99"
+SH
+chmod +x "$tmpdir/busctl-env"
+cp "$tmpdir/busctl" "$tmpdir/busctl.orig"
+mv "$tmpdir/busctl-env" "$tmpdir/busctl"
+
+env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$bus_dir" \
+  OMARCHY_TEST_BUS_ENV="$bus_env_file" OMARCHY_TEST_NOTIFY_TRIPWIRE="$tripwire" \
+  PATH="$tmpdir:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-notification-send" "Recovered" "via runtime socket" >/dev/null
+[[ $(<"$bus_env_file") == "unix:path=$bus_dir/bus" ]] ||
+  fail "notification-send recovers DBUS_SESSION_BUS_ADDRESS from runtime bus socket" "$(<"$bus_env_file")"
+pass "notification-send recovers DBUS_SESSION_BUS_ADDRESS from runtime bus socket"
+
+# Non-socket runtime dir leaves DBUS_SESSION_BUS_ADDRESS untouched.
+empty_dir="$tmpdir/empty-run"
+mkdir -p "$empty_dir"
+: >"$bus_env_file"
+env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$empty_dir" \
+  OMARCHY_TEST_BUS_ENV="$bus_env_file" OMARCHY_TEST_NOTIFY_TRIPWIRE="$tripwire" \
+  PATH="$tmpdir:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-notification-send" "No socket" >/dev/null
+[[ $(<"$bus_env_file") == "unset" ]] ||
+  fail "notification-send leaves DBUS_SESSION_BUS_ADDRESS unset without bus socket" "$(<"$bus_env_file")"
+pass "notification-send leaves DBUS_SESSION_BUS_ADDRESS unset without bus socket"
+
+# omarchy-notification-wait recovers DBUS_SESSION_BUS_ADDRESS too.
+printf '#!/bin/bash\nexit 0\n' >"$tmpdir/omarchy-shell"
+chmod +x "$tmpdir/omarchy-shell"
+: >"$bus_env_file"
+env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$bus_dir" \
+  OMARCHY_TEST_BUS_ENV="$bus_env_file" \
+  PATH="$tmpdir:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-notification-wait" 1
+[[ $(<"$bus_env_file") == "unix:path=$bus_dir/bus" ]] ||
+  fail "notification-wait recovers DBUS_SESSION_BUS_ADDRESS from runtime bus socket" "$(<"$bus_env_file")"
+pass "notification-wait recovers DBUS_SESSION_BUS_ADDRESS from runtime bus socket"
+
+mv "$tmpdir/busctl.orig" "$tmpdir/busctl"
