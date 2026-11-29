@@ -3,7 +3,7 @@
 # omarchy:summary=Reboot into monk mode: Hyprland alone, leaving the memory to what the machine runs
 # omarchy:args=[--stay | off | status]
 # omarchy:subcommand=[--stay] — Reboot into monk mode, for the next boot or (--stay) until off
-# omarchy:subcommand=off — Back to the desktop at the next login
+# omarchy:subcommand=off — Reboot out of monk mode into the desktop, or cancel it if it's only armed
 # omarchy:subcommand=status — Say whether this session is monk mode, and whether the next one will be
 
 # Monk mode is Hyprland alone, for a machine that does one job and wants its
@@ -53,8 +53,7 @@ render_image() {
 # The session's start jobs are already queued when this runs at login, so the
 # services that stay off get a condition, checked as each job runs, rather than
 # a mask. The drop-ins live in the runtime unit directory and go with the
-# reboot; logging back in after `off` doesn't set OMARCHY_MONK_MODE, so they
-# start again. Off: apps that start themselves at login (1Password, Dropbox),
+# reboot. Off: apps that start themselves at login (1Password, Dropbox),
 # the input method, owe's theme intro and Superwhisper.
 skip_services() {
   local unit dir
@@ -84,13 +83,18 @@ case ${1:-} in
   exec omarchy-system reboot
   ;;
 off)
-  # Also this boot's marker, so logging out and in again is the desktop.
-  rm -f "$armed" "$runtime"
+  # Disarmed first, so the reboot comes back as the desktop. From the desktop
+  # this only cancels a monk mode armed for the next login.
+  if ! rm -f "$armed"; then
+    echo "Couldn't turn monk mode off, so not rebooting" >&2
+    exit 1
+  fi
+  if [[ -f $runtime ]]; then
+    exec omarchy-system reboot
+  fi
   ;;
 status)
-  # off clears this boot's marker, but a session already in monk mode stays so
-  # until logout, as its environment says.
-  if [[ ${OMARCHY_MONK_MODE:-} == "1" || -f $runtime ]]; then
+  if [[ -f $runtime ]]; then
     echo "This session is monk mode"
   else
     echo "This session is the desktop"
