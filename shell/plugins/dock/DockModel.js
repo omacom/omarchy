@@ -95,6 +95,43 @@ function claimingEntryId(appId, entries) {
   return ""
 }
 
+// A web app's window is named after the address it opened at, and its launcher
+// names only the window the app starts at. One opened further into the app,
+// such as HEY's compose window from an email link or a Zoom meeting, is no
+// entry's class, so the entry whose own window is on the same host claims it.
+// Entries are { id, startupClass }.
+function webAppEntryId(appId, entries) {
+  var id = String(appId || "")
+  var end = id.indexOf("__")
+  if (id.indexOf("chrome-") !== 0 || end <= "chrome-".length) return ""
+  var host = id.slice(0, end + 2)
+  var list = entries || []
+  for (var i = 0; i < list.length; i++) {
+    if (String(list[i].startupClass || "").indexOf(host) === 0) return list[i].id
+  }
+  return ""
+}
+
+// Icon names to try for a dock slot in order, matching the titlebars plugin:
+// the claiming entry's icon if it has one, else the window's app id, and for
+// unclaimed Omarchy windows (org.omarchy.<name> or Omarchy) the suffix and
+// then Omarchy's own icon.
+function iconCandidates(entryIcon, key) {
+  var icon = String(entryIcon || "").trim()
+  if (icon) return [icon]
+  var id = String(key || "").trim()
+  if (!id) return []
+  var names = [id]
+  if (id.indexOf("org.omarchy.") === 0) {
+    var suffix = id.slice("org.omarchy.".length)
+    if (suffix && suffix !== "omarchy") names.push(suffix)
+    names.push("omarchy")
+  } else if (id.toLowerCase() === "omarchy" && id !== "omarchy") {
+    names.push("omarchy")
+  }
+  return names
+}
+
 // The launcher's Terminal and Browser open the default terminal and browser,
 // whose windows carry that app's own id. A pinned Terminal or Browser claims
 // the windows of any app in its category, unless that app is pinned itself.
@@ -243,6 +280,8 @@ if (typeof module !== "undefined") {
     isDockWindow: isDockWindow,
     isMinimizedWorkspace: isMinimizedWorkspace,
     claimingEntryId: claimingEntryId,
+    webAppEntryId: webAppEntryId,
+    iconCandidates: iconCandidates,
     standInKey: standInKey,
     buildItems: buildItems,
     orderItems: orderItems,

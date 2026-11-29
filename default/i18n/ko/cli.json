@@ -191,6 +191,8 @@
   "gitSetup.emailPrompt": "이메일 주소> ",
   "gitSetup.ghSignIn": "GitHub에 로그인하시겠습니까?",
   "gitSetup.ghSignedIn": "이미 GitHub에 로그인되어 있습니다.",
+  "gitSetup.ghTokenIntro": "브라우저에서 열리는 GitHub 페이지에서 토큰을 생성한 뒤 여기에 붙여넣으세요.",
+  "gitSetup.ghTokenPrompt": "토큰> ",
   "gitSetup.intro": "Git 커밋에 사용할 이름과 이메일을 설정하세요.",
   "gitSetup.namePlaceholder": "전체 이름",
   "gitSetup.namePrompt": "전체 이름> ",
