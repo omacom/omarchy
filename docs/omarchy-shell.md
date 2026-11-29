@@ -6,6 +6,9 @@ services all run inside as plugins. Hyprland autostart launches the
 shell via `omarchy-launch-shell`; restart it with `omarchy-restart-shell`.
 On a new login the launcher also starts the startup cover, a short-lived
 instance of its own (`shell/startup-cover.qml`).
+
+A restart has a cover too (`shell/restart-cover.qml`): a still of each screen that `omarchy-restart-shell` holds over the desktop while the shell is swapped underneath, and fades out once the fresh shell reports `desktopReady`, so the bar and wallpaper never visibly leave and windows do not resize around a missing bar. The cover takes no input and lets go after four seconds whatever the restart is doing.
+
 IPC is the canonical way for CLIs to talk to a running shell —
 `omarchy-shell` forwards a call and fails when the shell is not running
 (`-q` makes it quiet best-effort; `OMARCHY_SHELL_IPC_TIMEOUT` bounds the
@@ -122,6 +125,7 @@ or `omarchy.power`. There is no `bar` target.
 | Method                                | Effect                          |
 |---------------------------------------|---------------------------------|
 | `ping`                                | health check                    |
+| `desktopReady`                       | whether the bar and wallpaper are up |
 | `summon <id> <payloadJson>`           | load + open a plugin            |
 | `hide <id>`                           | close a previously-summoned     |
 | `toggle <id> <payloadJson>`           | summon if closed, hide if open  |

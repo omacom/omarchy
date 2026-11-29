@@ -21,6 +21,7 @@ assertEqual(dock.normalizePosition(undefined), 'bottom', 'dock sits at the botto
 assert(dock.isVertical('right') && !dock.isVertical('top'), 'dock runs vertically on the left and right')
 assertEqual(dock.normalizeVisibility(undefined), 'first-app', 'dock hides once its workspace has a window by default')
 assertEqual(dock.normalizeVisibility('always'), 'always', 'dock accepts a valid visibility')
+assertEqual(dock.normalizeVisibility('off'), 'off', 'dock can be turned off')
 assertEqual(dock.normalizeVisibility('sometimes'), 'first-app', 'dock falls back from an unknown visibility')
 assertEqual(dock.normalizeVisibility(undefined, true), 'hidden', 'a config that auto-hid the dock keeps it hidden')
 assertEqual(dock.normalizeVisibility('always', true), 'always', 'a visibility wins over the old auto-hide')
@@ -132,6 +133,11 @@ assertDeepEqual(
   ['slack', 'chromium', 'signal', 'foot'],
   'dock keeps its own order, with apps that join going at the end'
 )
+
+assert(dock.orderKeepsPins(['slack', 'foot', 'chromium'], ['slack', 'chromium', 'signal']), 'dock order holds while the saved pins follow it')
+assert(dock.orderKeepsPins([], ['slack', 'chromium']), 'dock without an order of its own follows the saved pins')
+assert(!dock.orderKeepsPins(['slack', 'chromium'], ['chromium', 'slack']), 'dock order gives way to pins saved in another order')
+assert(!dock.orderKeepsPins(['slack', 'chromium'], ['signal', 'slack', 'chromium']), 'dock order gives way to a pin saved ahead of it')
 const foot = [
   { workspaceId: 2, minimized: false, activated: false },
   { workspaceId: -99, minimized: true, activated: false },
@@ -266,7 +272,7 @@ jq -e '.dock.visibility == "always"' "$home/.config/omarchy/shell.json" >/dev/nu
   fail "dock visibility is saved" "$(cat "$home/.config/omarchy/shell.json")"
 [[ $(omarchy_dock visibility) == "always" ]] || fail "dock visibility reads back"
 if omarchy_dock visibility sometimes 2>/dev/null; then
-  fail "dock visibility rejects anything but always, first-app, and hidden"
+  fail "dock visibility rejects anything but always, first-app, hidden, and off"
 fi
 omarchy_dock visibility first-app >/dev/null
 pass "dock visibility is set and read through omarchy-dock"
@@ -297,6 +303,15 @@ omarchy_dock collapse-pinned off >/dev/null
 if omarchy_dock collapse-pinned invalid 2>/dev/null; then fail "invalid collapse value accepted"; fi
 if omarchy_dock collapse-pinned on off 2>/dev/null; then fail "extra collapse argument accepted"; fi
 pass "pin collapse validates and persists independently"
+
+omarchy_dock visibility always >/dev/null
+HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" omarchy-refresh-dock >/dev/null
+jq -e --slurpfile defaults "$ROOT/config/omarchy/shell.json" '.dock == $defaults[0].dock' "$home/.config/omarchy/shell.json" >/dev/null ||
+  fail "dock refresh restores the default dock" "$(cat "$home/.config/omarchy/shell.json")"
+[[ $(omarchy_dock position) == "bottom" && $(omarchy_dock visibility) == "first-app" && $(omarchy_dock pinned | paste -sd " ") == "$default_pins" ]] ||
+  fail "dock refresh restores position, visibility, and pins"
+compgen -G "$home/.config/omarchy/shell.json.bak.*" >/dev/null || fail "dock refresh backs up the previous shell.json"
+pass "dock settings and pins are restored through omarchy-refresh-dock"
 # Minimizing moves a window to the dock's hidden workspace without following
 # it, then focuses the workspace it left, so the next window opens there and
 # not beside the minimized one.
@@ -309,8 +324,6 @@ case "\$1" in
 esac
 STUB
 chmod +x "$mock_bin/hyprctl"
-printf '#!/bin/bash\n[[ $1 == 9 ]] && echo dwindle || echo floating\n' >"$mock_bin/omarchy-hyprland-workspace-layout-current"
-chmod +x "$mock_bin/omarchy-hyprland-workspace-layout-current"
 minimize() { HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-minimize "$@"; }
 
 minimize 0xabc
@@ -342,8 +355,8 @@ grep -qxF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-7", window = "addr
   fail "minimize remembers the workspace it leaves this time" "$(cat "$TMPDIR/hyprctl.log")"
 pass "minimize remembers only the workspace the window is leaving"
 
-# A tiled workspace has an auto-hidden dock unless it is turned off, and with
-# it off there is nowhere to bring a window back from, so nothing is minimized.
+# With the dock off there is nowhere to bring a window back from, so nothing is
+# minimized.
 cat >"$mock_bin/hyprctl" <<STUB
 #!/bin/bash
 case "\$1" in
@@ -354,13 +367,27 @@ STUB
 : >"$TMPDIR/hyprctl.log"
 minimize
 grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0x999" })' "$TMPDIR/hyprctl.log" ||
-  fail "minimize sends a window on a tiled workspace to its dock" "$(cat "$TMPDIR/hyprctl.log")"
-omarchy_dock tiling off >/dev/null
+  fail "minimize sends a window to the dock while it is on" "$(cat "$TMPDIR/hyprctl.log")"
+omarchy_dock visibility off >/dev/null
 : >"$TMPDIR/hyprctl.log"
 minimize
-[[ ! -s $TMPDIR/hyprctl.log ]] || fail "minimize leaves windows alone on a tiled workspace without a dock" "$(cat "$TMPDIR/hyprctl.log")"
-omarchy_dock tiling on >/dev/null
-pass "minimize works on a tiled workspace only while it has a dock"
+[[ ! -s $TMPDIR/hyprctl.log ]] || fail "minimize leaves windows alone while the dock is off" "$(cat "$TMPDIR/hyprctl.log")"
+omarchy_dock visibility first-app >/dev/null
+pass "minimize works only while the dock is on"
+
+cat >"$mock_bin/hyprctl" <<STUB
+#!/bin/bash
+case "\$1" in
+  clients) printf '[{"address":"0xabc","workspace":{"name":"special:minimized"},"tags":["omarchy-minimized-from-3"]},{"address":"0xdef","workspace":{"name":"2"},"tags":[]}]\n' ;;
+  dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
+esac
+STUB
+: >"$TMPDIR/hyprctl.log"
+omarchy_dock visibility off >/dev/null
+[[ $(cat "$TMPDIR/hyprctl.log") == 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xabc" })' ]] ||
+  fail "turning the dock off returns minimized windows to their workspaces" "$(cat "$TMPDIR/hyprctl.log")"
+omarchy_dock visibility first-app >/dev/null
+pass "turning the dock off brings minimized windows back"
 
 external_drag_runner=/usr/lib/qt6/bin/qmltestrunner
 [[ -x $external_drag_runner ]] || external_drag_runner=/usr/lib/qt6/qmltestrunner

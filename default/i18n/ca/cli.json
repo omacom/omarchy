@@ -559,6 +559,8 @@
   "window.savedWidth": "Amplada desada per a %1 a l'espai de treball %2",
   "window.squareOff": "Desactiva la relació d'aspecte quadrada d'una sola finestra",
   "window.squareOn": "Activa la relació d'aspecte quadrada d'una sola finestra",
+  "window.tiled": "Finestra en mosaic",
+  "window.tiledHint": "Fes-la flotar de nou amb Super + T.",
   "windowsVm.configuration": "Configuració de la VM de Windows",
   "windowsVm.confirmRemove": "Eliminar la VM de Windows i esborrar totes les dades associades?",
   "windowsVm.coresHeader": "Quants nuclis de CPU vols assignar a la VM de Windows?",

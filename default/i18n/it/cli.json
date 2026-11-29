@@ -559,6 +559,8 @@
   "window.savedWidth": "Larghezza salvata per %1 sul workspace %2",
   "window.squareOff": "Disattiva rapporto quadrato a finestra singola",
   "window.squareOn": "Attiva rapporto quadrato a finestra singola",
+  "window.tiled": "Finestra affiancata",
+  "window.tiledHint": "Riportala fluttuante con Super + T.",
   "windowsVm.configuration": "Configurazione VM Windows",
   "windowsVm.confirmRemove": "Rimuovere la VM Windows ed eliminare tutti i dati associati?",
   "windowsVm.coresHeader": "Quanti core CPU assegnare alla VM Windows?",

@@ -559,6 +559,8 @@
   "window.savedWidth": "Largeur sauvegardée pour %1 sur l'espace de travail %2",
   "window.squareOff": "Désactiver le format carré en fenêtre unique",
   "window.squareOn": "Activer le format carré en fenêtre unique",
+  "window.tiled": "Fenêtre en mode tuile",
+  "window.tiledHint": "La repasser en mode flottant avec Super + T.",
   "windowsVm.configuration": "Configuration de la VM Windows",
   "windowsVm.confirmRemove": "Supprimer la VM Windows et toutes les données associées ?",
   "windowsVm.coresHeader": "Combien de cœurs CPU allouer à la VM Windows ?",
