@@ -309,12 +309,7 @@ assert(#check({ class = "google-chrome", pid = game_pid, floating = false, fulls
 assert(#check({ class = "foot", pid = game_pid, floating = false, fullscreen = 0, tags = { "terminal*" } }) == 0, "terminal launched from a game should be ignored")
 assert(#check({ class = "steam", pid = game_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "steam client should be ignored")
 assert(#check({ class = "steam_app_battlenet", pid = game_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "battle.net should be ignored")
-
--- Proton games are known by class, so they need no SteamGameId (plain_pid has none).
-local proton = check({ class = "steam_app_1003590", pid = plain_pid, floating = false, fullscreen = 0, tags = {} })
-assert(#proton == 1 and proton[1].kind == "fullscreen" and proton[1].action == "set", "proton game not fullscreened")
-assert(#check({ class = "steam_app_1003590", pid = plain_pid, floating = true, fullscreen = 0, tags = {} }) == 0, "proton game windowed at a fixed size should stay floating")
-assert(#check({ class = "steam_app_1003590", pid = plain_pid, floating = false, fullscreen = 2, tags = {} }) == 0, "proton game already fullscreen should be left alone")
+assert(#check({ class = "steam_app_1003590", pid = game_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "proton game should not be forced fullscreen")
 assert(#check({ class = "foot", pid = plain_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "non-Steam window should be ignored")
 LUA
 pass "native Linux Steam games fullscreen on open without affecting dialogs or other apps"

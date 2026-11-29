@@ -5,15 +5,19 @@ o.window("steam", { float = true, idle_inhibit = "fullscreen" })
 o.window({ class = "steam", title = "^Steam$" }, { tile = true })
 o.window({ class = "steam", title = "Friends List" }, { size = { 460, 800 } })
 
--- Steam games start fullscreen rather than tiled beside other windows, and
--- inhibit idle while fullscreen. Games under Proton get class
--- steam_app_<appid>. Battle.net's launcher (steam_app_battlenet) keeps its
+-- Games running under Proton get class steam_app_<appid>. Float them at
+-- the size they ask for rather than tiling them beside other windows: a
+-- game that goes fullscreen on its own still does, while one running
+-- windowed can't follow a forced resize and would keep drawing at its own
+-- size in one corner. Battle.net's launcher (steam_app_battlenet) keeps its
 -- own float rules.
---
--- Native Linux games keep their own window class instead, but Steam exports
--- SteamGameId to every game it launches (never to the Steam client itself),
--- so those are detected from the environment and tagged.
-o.window("^steam_app_\\d+$", { idle_inhibit = "fullscreen" })
+o.window("^steam_app_\\d+$", { float = true, idle_inhibit = "fullscreen" })
+
+-- Native Linux Steam games keep their own window class rather than
+-- steam_app_<appid>, so they would open tiled beside other windows.
+-- Steam exports SteamGameId to every game it launches (never to the Steam
+-- client itself), so fullscreen non-floating game windows as they open and
+-- tag them to inhibit idle like Proton games do.
 o.window({ tag = "steam-game" }, { idle_inhibit = "fullscreen" })
 
 local function steam_game_id(pid)
@@ -29,9 +33,8 @@ end
 
 hl.on("window.open", function(window)
   local class = window.class or ""
-  local proton = class:match("^steam_app_%d+$") ~= nil
-  -- Skip the client and Battle.net without a /proc read.
-  if class == "steam" or (class:match("^steam_app_") and not proton) then
+  -- steam_app_* has its own rules above; skip the client without a /proc read.
+  if class == "steam" or class:match("^steam_app_") then
     return
   end
 
@@ -41,20 +44,16 @@ hl.on("window.open", function(window)
   end
 
   -- Leave dialogs and windows that floated on their own alone, while still
-  -- catching normal windows that a floating workspace rule floated. A game
-  -- running windowed at a fixed size floats too, and forcing it fullscreen
-  -- leaves it drawing at that size in one corner of the screen.
+  -- catching normal windows that a floating workspace rule floated.
   if window.floating and not o.has_tag(window, "omarchy-mode-opened") then
     return
   end
 
-  if not proton and not steam_game_id(window.pid) then
+  if not steam_game_id(window.pid) then
     return
   end
 
-  if not proton then
-    hl.dispatch(hl.dsp.window.tag({ tag = "+steam-game", window = window }))
-  end
+  hl.dispatch(hl.dsp.window.tag({ tag = "+steam-game", window = window }))
   if (window.fullscreen or 0) == 0 then
     hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set", window = window }))
   end
