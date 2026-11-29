@@ -159,6 +159,10 @@ ladybird) browser="ladybird"; command="ladybird"; desktop_id="org.ladybird.Ladyb
   if [[ -z $desktop_file ]]; then
     declare -A seen_lookup
     target_lower=$(tr '[:upper:]' '[:lower:]' <<<"$target")
+    target_pattern=${target_lower//'['/'\['}
+    target_pattern=${target_pattern//']'/'\]'}
+    target_pattern=${target_pattern//'*'/'\*'}
+    target_pattern=${target_pattern//'?'/'\?'}
     for data_dir in "${data_dirs[@]}"; do
       [[ -d $data_dir/applications ]] || continue
       shopt -s nullglob
@@ -169,7 +173,7 @@ ladybird) browser="ladybird"; command="ladybird"; desktop_id="org.ladybird.Ladyb
 
         fid_base=${fid%.desktop}
         fid_lower=$(tr '[:upper:]' '[:lower:]' <<<"$fid_base")
-        if [[ $fid_lower == $target_lower ]]; then
+        if [[ $fid_lower == $target_pattern ]]; then
           desktop_file="$file"
           desktop_id="$fid"
           break 2
@@ -185,7 +189,7 @@ ladybird) browser="ladybird"; command="ladybird"; desktop_id="org.ladybird.Ladyb
         done <"$file"
 
         dname_lower=$(tr '[:upper:]' '[:lower:]' <<<"$dname")
-        if [[ -n $dname && $dname_lower == $target_lower ]]; then
+        if [[ -n $dname && $dname_lower == $target_pattern ]]; then
           desktop_file="$file"
           desktop_id="$fid"
           name="$dname"
