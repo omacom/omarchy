@@ -537,7 +537,12 @@ function adoptNewGameTurn(createdSlug) {
   watchGameDir(createdSlug);
 }
 
-function syncUserGames() {
+function syncUserGames({ adoptNew = false } = {}) {
+  // While a New Game turn is still running, don't auto-open newly created folders
+  // mid-build (agents copy template.html / Dodge first before editing it into the
+  // real game). Defer adoption until the turn finishes or an explicit open arrives.
+  if (!adoptNew && activeTurns.has('__new__')) return [];
+
   const { ready, pending } = scanUserSlugs();
   const added = [...ready].filter(name => !knownUserGames.has(name));
   knownUserGames = ready;
@@ -551,8 +556,8 @@ function syncUserGames() {
         if (fs.existsSync(path.join(dir, 'index.html'))) {
           try { w.close(); } catch {}
           pendingDirWatchers.delete(slug);
-          const added = syncUserGames();
-          if (added.length) broadcast({ type: 'games', games: listGames(), added });
+          const newlyAdded = syncUserGames();
+          if (newlyAdded.length) broadcast({ type: 'games', games: listGames(), added: newlyAdded });
         }
       });
       w.on('error', () => {
@@ -837,8 +842,8 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
     if (buf.trim()) parseAgentLine(spec.format, buf.trim(), ctx);
 
     // Re-scan before finishing so a newly created game is adopted and opened
-    // even if a nested index.html write missed the root watcher.
-    const added = syncUserGames();
+    // once the agent finishes building it (never prematurely on template copy).
+    const added = syncUserGames({ adoptNew: true });
     const finalKey = turn.game;
     activeTurns.delete(finalKey);
     sess.turns += 1;
@@ -1025,7 +1030,14 @@ const shellServer = http.createServer(async (req, res) => {
       const agent = typeof body.agent === 'string' && validAgents.has(body.agent) ? body.agent : '';
       const model = typeof body.model === 'string' && MODEL_RE.test(body.model) ? body.model : '';
       const keepMode = Boolean(body.keepMode);
-      if (game) watchGameDir(game);
+      if (game) {
+        if (activeTurns.has('__new__') || sessions.has('__new__')) {
+          adoptNewGameTurn(game);
+          knownUserGames.add(game);
+        } else {
+          watchGameDir(game);
+        }
+      }
       broadcast({ type: 'open', game, newGame, agent, model, keepMode, games: listGames(), agents: listAvailableAgents(agent) });
       focusGameVibesWindow();
       return sendJson(res, 200, { ok: true });

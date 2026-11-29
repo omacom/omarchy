@@ -216,6 +216,13 @@
       var(--background);
     animation: grid-roll 2.4s linear infinite;
   }
+  /* While the agent builds, the card gives way to the Greetz Cracktro canvas */
+  #making-screen { display: none; position: absolute; left: 0; top: 0; image-rendering: pixelated; animation: making-in 280ms steps(7); }
+  #new-game-stage.making { padding: 0; overflow: hidden; background: var(--background); animation: none; }
+  #new-game-stage.making .new-card { display: none; }
+  #new-game-stage.making #making-screen { display: block; }
+  #new-game-stage.making::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--scanlines); }
+  @keyframes making-in { from { opacity: 0; } }
   .new-card {
     width: min(520px, 100%); padding: 22px 26px 26px;
     background: var(--surface); border: 2px solid var(--accent);
@@ -523,6 +530,7 @@
       </div>
       <iframe id="game-frame" allow="autoplay; gamepad"></iframe>
       <div id="new-game-stage" class="hidden">
+        <canvas id="making-screen" aria-label="Making game"></canvas>
         <div class="new-card">
           <h2>NEW GAME</h2>
           <div class="insert">Insert idea · press start</div>
@@ -891,6 +899,7 @@
     $('sidebar').classList.toggle('hidden', !vibeOpen);
     $('splitter').classList.toggle('hidden', !vibeOpen);
     $('new-game-stage').classList.toggle('hidden', !isNew);
+    making.sync();
     $('game-frame').classList.toggle('hidden', isNew);
     $('btn-reload').disabled = isNew;
 
@@ -968,6 +977,7 @@
     frame.src = 'about:blank';
     $('studio-view').classList.add('hidden');
     $('launcher-view').classList.remove('hidden');
+    making.sync();
     held.clear();
     focusLauncher();
     setTimeout(focusLauncher, 40);
@@ -1135,6 +1145,8 @@
     if (ev.type === 'agent:start') {
       const chat = chatOf(ev.game);
       chat.running = true;
+      chat.startedAt = Date.now();
+      making.bump(1);
       chat.messages.push({ role: 'user', text: ev.prompt });
       const turn = { role: 'assistant', text: '', running: true, reloaded: '', error: '' };
       chat.messages.push(turn);
@@ -1145,6 +1157,7 @@
     if (ev.type === 'agent:delta') {
       const chat = chatOf(ev.game);
       if (chat.currentTurn) chat.currentTurn.text += ev.text;
+      making.bump(0.45);
       if (ev.game === activeGame) renderChat();
       return;
     }
@@ -1375,10 +1388,10 @@
     drawnText.set(key, made);
     return made;
   }
-  function write(text, size, color, x, y, shadow, weight) {
+  function write(text, size, color, x, y, shadow, weight, to = c) {
     const made = glyphs(text, size, color, weight), left = Math.round(x - made.width / 2);
-    if (shadow) c.drawImage(glyphs(text, size, shadow, weight), left + Math.max(1, Math.round(size / 11)), Math.round(y) + Math.max(1, Math.round(size / 11)));
-    c.drawImage(made, left, Math.round(y));
+    if (shadow) to.drawImage(glyphs(text, size, shadow, weight), left + Math.max(1, Math.round(size / 11)), Math.round(y) + Math.max(1, Math.round(size / 11)));
+    to.drawImage(made, left, Math.round(y));
     return made.width;
   }
 
@@ -1680,6 +1693,151 @@
     drawDeck(now, t);
     if (kick > 0.02 && !REDUCED) { c.globalAlpha = kick * 0.25; c.fillStyle = INK; c.fillRect(0, 0, canvas.width, canvas.height); c.globalAlpha = 1; }
   }
+
+  // ---- Making-game stage: the Greetz Cracktro shown while a new game is built ----
+  const making = (() => {
+    const stage = $('stage'), host = $('new-game-stage'), cv = $('making-screen'), m = cv.getContext('2d');
+    const banner = document.createElement('canvas'), bn = banner.getContext('2d');
+    const sky = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), depth: Math.random() }));
+    const meters = [0, 1, 2, 3].map(() => ({ level: 0, peak: 0 }));
+    const cancel = REDUCED ? clearTimeout : cancelAnimationFrame;
+    let S = 2, MW = 0, MH = 0, handle = 0, last = 0, t = 0, energy = 0, active = false;
+
+    // The canvas always covers #stage exactly, in fat pixels
+    function fit() {
+      const w = stage.clientWidth, h = stage.clientHeight;
+      if (!w || !h) return;
+      S = Math.max(1, Math.min(4, Math.floor(Math.min(w / 250, h / 165) * 2) / 2));
+      MW = w / S; MH = h / S;
+      cv.width = Math.ceil(MW); cv.height = Math.ceil(MH);
+      cv.style.width = cv.width * S + 'px'; cv.style.height = cv.height * S + 'px';
+    }
+
+    // Fixed-pitch text drawn a glyph at a time, so a ticking clock never grows the glyph cache
+    const pitch = size => glyphs('0', size, INK).width - 2;
+    function mono(text, size, color, cx, y, shadow) {
+      const step = pitch(size);
+      let x = cx - (text.length - 1) * step / 2;
+      for (const ch of text) { if (ch !== ' ') write(ch, size, color, x, y, shadow, 800, m); x += step; }
+    }
+
+    function draw(dt) {
+      if (!MW) return;
+      const chat = chats.get('__new__');
+      const secs = Math.max(0, Math.floor((Date.now() - (chat?.startedAt ?? Date.now())) / 1000));
+      const clock = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+      const prompt = (chat?.messages.findLast(msg => msg.role === 'user')?.text || 'A BRAND NEW GAME').toUpperCase().replace(/\s+/g, ' ').trim().slice(0, 240);
+      const cx = MW / 2, horizon = Math.round(MH - Math.max(24, MH * 0.2));
+      const size = Math.round(Math.min(40, MW / 9.5, MH / 5.5)), amp = Math.round(MH * 0.04);
+      const logoY = 6 + Math.round((1 - Math.abs(Math.sin(t * 2.6))) * amp * 2);
+      m.imageSmoothingEnabled = false; m.globalAlpha = 1;
+      m.fillStyle = BG; m.fillRect(0, 0, cv.width, cv.height);
+
+      for (const s of sky) {
+        const x = ((s.x * MW - t * (8 + s.depth * 55)) % MW + MW) % MW, dot = s.depth > 0.8 ? 2 : 1;
+        m.fillStyle = mix(BG, INK, 0.25 + s.depth * 0.75); m.fillRect(Math.floor(x), Math.floor(s.y * (horizon - 4)), dot, dot);
+      }
+
+      // Copper bars weave behind the logo; light themes get pastel bands instead of neon on white
+      const logoH = Math.round(size * 1.35), barsMid = 6 + amp + logoH / 2, thick = MH < 200 ? 4 : 6;
+      const bars = [0, 1, 2, 3, 4].map(k => ({ k, y: barsMid + Math.sin(t * 1.5 + k * 0.62) * (logoH * 0.6), z: Math.cos(t * 1.5 + k * 0.62) })).sort((a, b) => a.z - b.z);
+      for (const bar of bars) for (let r = -thick; r <= thick; r++) {
+        const hue = [P.red, P.yellow, P.green, P.cyan, P.magenta][bar.k], core = LIGHT ? mix(hue, P.background, 0.45) : hue;
+        m.fillStyle = r === 0 ? (LIGHT ? mix(hue, P.background, 0.2) : tint(hue, 0.45)) : mix(core, BG, Math.abs(r) / (thick + 1) * 0.9);
+        m.fillRect(0, Math.round(bar.y) + r, cv.width, 1);
+      }
+
+      const mask = glyphs('MAKING GAME', size, P.foreground), shadowed = glyphs('MAKING GAME', size, DARK);
+      if (banner.width !== mask.width || banner.height !== mask.height) { banner.width = mask.width; banner.height = mask.height; }
+      bn.globalCompositeOperation = 'source-over';
+      for (let y = 0; y < banner.height; y++) { bn.fillStyle = LIGHT ? shade(wheel(y * 1.3 + t * 30), 0.12) : tint(wheel(y * 1.3 + t * 30), 0.25); bn.fillRect(0, y, banner.width, 1); }
+      bn.globalCompositeOperation = 'destination-in'; bn.drawImage(mask, 0, 0);
+      const lx = Math.round(cx - mask.width / 2), drop = Math.max(2, Math.round(size / 14));
+      for (const [source, off] of [[shadowed, drop], [banner, 0]]) for (let y = 0; y < mask.height; y++) {
+        m.drawImage(source, 0, y, mask.width, 1, lx + off + Math.round(Math.sin(t * 2.4 + y * 0.13) * 2), logoY + y + off, mask.width, 1);
+      }
+
+      const subSize = Math.max(7, Math.min(13, Math.round(MW / 23))), subY = 8 + amp * 2 + logoH;
+      write('VIBES CREW PROUDLY PRESENTS', subSize, INK, cx, subY, LIGHT ? null : DARK, 800, m);
+
+      // Twin VU meters either side: an idle pulse, kicked higher by every agent event
+      const ease = REDUCED ? 1 : 1 - Math.exp(-dt * 14), wide = Math.max(4, Math.round(MW * 0.022));
+      const rungs = Math.max(4, Math.floor((horizon - 13) / 4));
+      meters.forEach((meter, j) => {
+        const idle = 0.24 + 0.14 * Math.sin(t * (3.1 + j * 0.83) + j * 2.1) + 0.07 * Math.sin(t * 7.3 + j);
+        meter.level += (Math.min(1, idle + energy * (0.55 + 0.1 * Math.sin(t * 11 + j * 3))) - meter.level) * ease;
+        meter.peak = Math.max(meter.level, meter.peak - dt * 0.35);
+        const x = j < 2 ? 6 + j * (wide + 2) : Math.round(MW) - 6 - (4 - j) * (wide + 2) + 2;
+        for (let i = 0; i < rungs; i++) {
+          const f = i / rungs, hue = f < 0.5 ? P.green : f < 0.72 ? P.yellow : f < 0.88 ? P.orange : P.red;
+          const lit = (i + 0.5) / rungs < meter.level, cap = i === Math.min(rungs - 1, Math.floor(meter.peak * rungs));
+          m.fillStyle = cap ? INK : lit ? (LIGHT ? shade(hue, 0.12) : tint(hue, 0.15)) : mix(hue, BG, 0.84);
+          m.fillRect(x, horizon - 5 - i * 4 - 3, wide, 3);
+        }
+      });
+
+      for (let y = horizon; y < MH; y++) {
+        const d = y - horizon + 1, tile = d * 2.1, near = Math.min(1, d / 34), row = Math.floor(70 / d + t * 2.2) & 1;
+        const a = mix(BG, LIGHT ? mix(P.accent, P.background, 0.35) : mix(P.accent, P.background, 0.45), near), b = mix(BG, LIGHT ? mix(P.muted, P.background, 0.6) : shade(P.background, 0.2), near);
+        const cam = t * 0.6, first = Math.floor(cam - cx / tile) - 1;
+        for (let i = first, x; (x = cx + (i - cam) * tile) < MW; i++) { m.fillStyle = (i + row) & 1 ? a : b; m.fillRect(Math.round(x), y, Math.ceil(tile) + 1, 1); }
+      }
+      m.fillStyle = wheel(t * 26); m.fillRect(0, horizon - 1, cv.width, 1);
+
+      // Elapsed timer badge, centred between the subtitle and the floor
+      const badge = `TIME ${clock} · MAKING`, timeSize = Math.max(9, Math.min(18, Math.round(MW / 19)));
+      const bw = badge.length * pitch(timeSize) + 12, bh = Math.round(timeSize * 1.35) + 4;
+      const subEnd = subY + Math.round(subSize * 1.35), bx = Math.round(cx - bw / 2), by = Math.round(Math.max(subEnd + 2, (subEnd + horizon - bh) / 2));
+      m.fillStyle = DARK; m.fillRect(bx + 1, by + 1, bw + 2, bh + 2);
+      m.fillStyle = wheel(t * 26); m.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+      m.fillStyle = PLATE; m.fillRect(bx, by, bw, bh);
+      mono(badge, timeSize, INK, cx, by + 2);
+
+      const fat = MH < 200 ? 14 : 20;
+      if (REDUCED) {
+        // Calm, centred prompt on up to two lines: nothing moves but the clock
+        const small = Math.max(8, Math.min(13, Math.round(MW / 24))), room = Math.max(8, Math.floor((MW - 12) / pitch(small))), lines = [''];
+        for (const word of prompt.split(' ')) {
+          if (lines.at(-1) && lines.length < 2 && lines.at(-1).length + word.length >= room) lines.push(word);
+          else lines.push(`${lines.pop()} ${word}`.trim());
+        }
+        const tall = Math.round(small * 1.35), top = Math.round(Math.max(horizon + 1, (horizon + MH - lines.length * tall) / 2));
+        m.fillStyle = PLATE; m.fillRect(0, top - 2, cv.width, lines.length * tall + 4);
+        lines.forEach((line, n) => write(line.length > room ? line.slice(0, room - 3) + '...' : line, small, INK, cx, top + n * tall, null, 800, m));
+      } else {
+        const scroll = `   ... VIBES CREW PROUDLY PRESENTS ... ${prompt} ... CODED IN ${clock} AND COUNTING ... GREETZ TO ALL OMARCHY SCENERS ...   `;
+        const step = Math.round(fat * 0.65), slide = (t * 62) % (scroll.length * step);
+        for (let x = -step - (slide % step), k = Math.floor(slide / step); x < MW + step; x += step, k++) {
+          const ch = scroll[k % scroll.length];
+          if (ch === ' ') continue;
+          const y = horizon + 3 + Math.sin(t * 3.4 + x * 0.03) * fat * 0.4;
+          write(ch, fat, LIGHT ? shade(wheel(k * 2 + t * 12), 0.15) : tint(wheel(k * 2 + t * 12), 0.3), x + step / 2, y, DARK, 800, m);
+        }
+      }
+    }
+
+    function tick(now = performance.now()) {
+      // Reduced motion redraws once a second for the clock; otherwise a normal frame loop
+      handle = REDUCED ? setTimeout(tick, 1000) : requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (!REDUCED) { t += dt; energy *= Math.exp(-dt * 3); }
+      draw(dt);
+    }
+
+    // Runs only while a new game is being made and the stage is on screen: no loop, no CPU otherwise
+    function sync() {
+      const on = mode === 'studio' && activeGame === '__new__' && Boolean(chats.get('__new__')?.running);
+      host.classList.toggle('making', on);
+      const run = on && !document.hidden;
+      if (run === active) return;
+      active = run; cancel(handle);
+      if (run) { last = performance.now(); fit(); tick(last); }
+    }
+
+    new ResizeObserver(() => { if (active) { fit(); draw(0); } }).observe(stage);
+    document.addEventListener('visibilitychange', sync);
+    return { sync, bump: n => { if (!REDUCED) energy = Math.min(1, energy + n); } };
+  })();
 
   // ---- Init ---------------------------------------------------------------
   populateAgentSelect();

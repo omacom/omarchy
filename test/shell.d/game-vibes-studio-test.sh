@@ -197,6 +197,77 @@ try {
     setTimeout(() => reject(new Error('Timed out waiting for delayed game added SSE')), 3000);
   });
   assert.match(delayedAdded, /"delayed-game"/);
+
+  // Premature Dodge boot guard: while a __new__ agent turn is running, copying
+  // template.html into a new game folder must NOT emit `added` mid-turn; it must
+  // emit `added` only once the agent turn finishes.
+  const mockBin = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-mock-agent-'));
+  const fakeAgy = path.join(mockBin, 'agy');
+  fs.writeFileSync(fakeAgy, `#!/bin/bash
+mkdir -p "$HOME/Games/vibes/premature-test"
+printf '<!doctype html><title>Dodge</title>' > "$HOME/Games/vibes/premature-test/index.html"
+sleep 0.6
+printf '<!doctype html><title>Malibu Arkanoid</title>' > "$HOME/Games/vibes/premature-test/index.html"
+printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu Arkanoid."}}\\n'
+`, { mode: 0o755 });
+  const srv2 = spawn(
+    '/usr/bin/node',
+    [path.join(root, 'default/games/vibes-server.mjs'), '--print-ready', '--no-idle-exit'],
+    {
+      env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_RUNTIME_DIR: tmpRuntime, PATH: `${mockBin}:${process.env.PATH}` },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
+  let r2Line = '';
+  await new Promise((resolve, reject) => {
+    srv2.stdout.on('data', d => { r2Line += d; if (r2Line.includes('\n')) resolve(); });
+    srv2.on('exit', c => reject(new Error(`srv2 exited: ${c}`)));
+  });
+  try {
+    const r2 = JSON.parse(r2Line.trim());
+    const u2 = new URL(r2.shellOrigin);
+    const bp2 = new URL(r2.bootUrl).pathname + new URL(r2.bootUrl).search;
+    const boot2 = await req(u2.port, 'GET', bp2, { Host: u2.host });
+    const c2 = String(boot2.headers['set-cookie'] || '').split(';')[0];
+    const t2 = boot2.body.match(/"token":"([0-9a-f]{64})"/)[1];
+    const events = [];
+    await new Promise((resolve, reject) => {
+      const sse2 = http.request({
+        hostname: '127.0.0.1', port: u2.port, method: 'GET', path: '/api/events',
+        headers: { Host: u2.host, Cookie: c2, 'X-Vibes-Token': t2, 'Sec-Fetch-Site': 'same-origin' },
+      }, res => {
+        let b = '';
+        res.on('data', chunk => {
+          b += chunk.toString();
+          let idx;
+          while ((idx = b.indexOf('\n\n')) !== -1) {
+            const blk = b.slice(0, idx); b = b.slice(idx + 2);
+            for (const l of blk.split('\n')) if (l.startsWith('data: ')) {
+              const ev = JSON.parse(l.slice(6));
+              events.push(ev);
+              if (ev.type === 'agent:done') { sse2.destroy(); resolve(); }
+            }
+          }
+        });
+        setTimeout(() => {
+          req(u2.port, 'POST', '/api/vibe', {
+            Host: u2.host, Cookie: c2, 'X-Vibes-Token': t2,
+            Origin: r2.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+          }, JSON.stringify({ newGame: true, prompt: 'malibu arkanoid', agent: 'agy' }));
+        }, 100);
+      });
+      sse2.on('error', () => {});
+      sse2.end();
+      setTimeout(() => reject(new Error('Timed out waiting for __new__ turn')), 5000);
+    });
+    const addedEvents = events.filter(e => e.type === 'games' && Array.isArray(e.added) && e.added.includes('premature-test'));
+    assert.equal(addedEvents.length, 1, 'premature-test should be added exactly once');
+    const addedGame = addedEvents[0].games.find(g => g.name === 'premature-test');
+    assert.equal(addedGame?.title, 'Malibu Arkanoid', 'must open finished game, not premature Dodge template');
+  } finally {
+    srv2.kill('SIGTERM');
+    fs.rmSync(mockBin, { recursive: true, force: true });
+  }
 } finally {
   server.kill('SIGTERM');
   fs.rmSync(tmpHome, { recursive: true, force: true });
