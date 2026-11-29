@@ -8,9 +8,10 @@ import qs.Commons
 // omarchy-restart-shell swaps the shell underneath. Without it a restart shows
 // the bar vanish, the wallpaper cut to black, and every window grow into the
 // bar's space and shrink back. omarchy-restart-shell starts this small
-// instance, waits for `ready`, and calls `reveal` once the fresh shell answers;
-// the still then fades into the new desktop and this quits. The windows take no
-// input, so typing and clicks reach the desktop underneath all along.
+// instance, waits for the socket below, which is there once every screen has
+// its still, and writes to it once the fresh shell's desktop is up; the still
+// then fades into the new desktop and this quits. The windows take no input,
+// so typing and clicks reach the desktop underneath all along.
 ShellRoot {
   id: root
 
@@ -55,15 +56,13 @@ ShellRoot {
     }
   }
 
-  IpcHandler {
-    target: "cover"
-
-    function ready(): bool {
-      return covers.instances.length > 0 && covers.instances.every(cover => cover.captured)
-    }
-
-    function reveal(): void {
-      reveal.start()
+  SocketServer {
+    active: covers.instances.length > 0 && covers.instances.every(cover => cover.captured)
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/hypr/" + Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") + "/restart-cover.sock"
+    handler: Socket {
+      parser: SplitParser {
+        onRead: reveal.start()
+      }
     }
   }
 

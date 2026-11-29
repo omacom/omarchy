@@ -81,18 +81,17 @@ fi
 # each screen over all that and fades into the fresh shell on the way out
 # (shell/restart-cover.qml). It quits at once where it has no display to cover,
 # and a session stuck behind the lock failsafe has no desktop to hold.
-cover="$CONFIG_DIR/restart-cover.qml"
-cover_call() {
-  timeout 1 quickshell ipc -p "$cover" call cover "$1" 2>/dev/null
-}
+# Its socket appears once it has every still, and a line written there reveals.
+cover_socket="${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-}/restart-cover.sock"
 
 if (( relock == 0 )); then
-  quickshell -n -p "$cover" >/dev/null 2>&1 &
+  rm -f "$cover_socket"
+  quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 &
   cover_pid=$!
-  trap 'cover_call reveal >/dev/null' EXIT
+  trap 'echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null' EXIT
 
   deadline=$((SECONDS + 2))
-  while (( SECONDS < deadline )) && kill -0 "$cover_pid" 2>/dev/null && [[ $(cover_call ready) != "true" ]]; do
+  while (( SECONDS < deadline )) && kill -0 "$cover_pid" 2>/dev/null && [[ ! -S $cover_socket ]]; do
     sleep 0.05
   done
 fi
