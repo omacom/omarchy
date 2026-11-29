@@ -32,8 +32,6 @@ local TITLEBAR_HEIGHT = 30
 local CASCADE_STEP = 36
 local CASCADE_SLOTS = 7
 local IN_PLACE_INSET = 10
-local IN_PLACE_MIN_WIDTH = 240
-local IN_PLACE_MIN_HEIGHT = 160
 local LONE_SHARE = 0.8
 
 local M = {}
@@ -100,21 +98,16 @@ local function anything_floats()
   return false
 end
 
--- How far a cascaded window sits from the centre of its monitor: the first in
--- the middle, each one after it a step down and to the right, then round to
--- the far side of the middle. A step clears the titlebar of the window beneath.
+-- How far a cascaded window sits from the centre of its monitor, each one a
+-- step down and to the right of the last. A step clears the titlebar of the
+-- window beneath.
 local function cascade_offset()
-  local reach = math.floor(CASCADE_SLOTS / 2)
-  return ((cascade + reach) % CASCADE_SLOTS - reach) * CASCADE_STEP
+  return (cascade - math.floor(CASCADE_SLOTS / 2)) * CASCADE_STEP
 end
 
 -- The part of a monitor windows have to themselves, in the layout's own
 -- coordinates.
 local function usable_area(monitor)
-  if not monitor or not monitor.width then
-    return nil
-  end
-
   local width = math.floor(monitor.width / monitor.scale)
   local height = math.floor(monitor.height / monitor.scale)
 
@@ -131,63 +124,40 @@ local function usable_area(monitor)
   }
 end
 
--- Where a window sat while it was tiled. Read before anything floats, as the
--- rest of the workspace is laid out again each time one window leaves it.
-local function tiled_spot(window)
-  if not window.at or not window.size then
-    return nil
-  end
-
-  return { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y }
-end
-
--- A workspace floated all at once keeps its arrangement: each window comes
--- loose where it was tiled, drawn in a little and lowered to make room for its
--- titlebar, so nothing lands on top of anything else. That only holds for a
--- window sharing the screen. One that had nearly all of it, alone or as a
--- full column, and one scrolled out of view have no spot worth keeping.
-local function in_place(spot, area)
-  if not spot or not area then
-    return nil
-  end
-
-  local middle_x, middle_y = spot.x + spot.width / 2, spot.y + spot.height / 2
-  local in_view = middle_x >= area.x and middle_x <= area.x + area.width
-    and middle_y >= area.y and middle_y <= area.y + area.height
-  local fills = spot.width > area.width * LONE_SHARE and spot.height > area.height * LONE_SHARE
-
-  if not in_view or fills then
-    return nil
-  end
-
-  local titlebar = hl.plugin and hl.plugin.hyprbars and TITLEBAR_HEIGHT or 0
-  local width = math.min(spot.width - IN_PLACE_INSET * 2, area.width)
-  local height = math.min(spot.height - IN_PLACE_INSET * 2 - titlebar, area.height - titlebar)
-
-  if width < IN_PLACE_MIN_WIDTH or height < IN_PLACE_MIN_HEIGHT then
-    return nil
-  end
-
-  -- A column only partly scrolled into view is brought the rest of the way in.
-  local x = math.max(area.x, math.min(spot.x + IN_PLACE_INSET, area.x + area.width - width))
-  local y = math.max(area.y + titlebar, math.min(spot.y + IN_PLACE_INSET + titlebar, area.y + area.height - height))
-
-  return { x = math.floor(x), y = math.floor(y), width = math.floor(width), height = math.floor(height) }
-end
-
--- A window the mode floats on its own -- one carried in, or with no tiled spot
--- to keep -- takes a comfortable size in the middle of its monitor, stepped from
--- the last so they do not stack exactly on each other.
+-- A workspace floated with windows on it keeps its arrangement: each window
+-- comes loose where it was tiled, drawn in a little and lowered to make room
+-- for its titlebar, so nothing lands on top of anything else.
+--
+-- That only holds for a window sharing the screen. One that had nearly all of
+-- it -- alone, as a full column, or just carried in to a workspace where
+-- nothing else is tiled -- and one not wholly in view take a comfortable size
+-- in the middle instead, stepped from the last so they do not stack exactly on
+-- each other.
 local function place(window, spot)
-  local area = usable_area(window.monitor)
-  if not area then
+  local monitor = window.monitor
+  if not monitor or not monitor.width then
     return
   end
 
-  local kept = in_place(spot, area)
-  if kept then
-    hl.dispatch(hl.dsp.window.resize({ x = kept.width, y = kept.height, relative = false, window = window }))
-    hl.dispatch(hl.dsp.window.move({ x = kept.x, y = kept.y, relative = false, window = window }))
+  local area = usable_area(monitor)
+  local in_view = spot.x >= area.x and spot.x + spot.width <= area.x + area.width
+    and spot.y >= area.y and spot.y + spot.height <= area.y + area.height
+  local fills = spot.width > area.width * LONE_SHARE and spot.height > area.height * LONE_SHARE
+
+  if in_view and not fills then
+    local titlebar = hl.plugin and hl.plugin.hyprbars and TITLEBAR_HEIGHT or 0
+    hl.dispatch(hl.dsp.window.resize({
+      x = spot.width - IN_PLACE_INSET * 2,
+      y = spot.height - IN_PLACE_INSET * 2 - titlebar,
+      relative = false,
+      window = window,
+    }))
+    hl.dispatch(hl.dsp.window.move({
+      x = spot.x + IN_PLACE_INSET,
+      y = spot.y + IN_PLACE_INSET + titlebar,
+      relative = false,
+      window = window,
+    }))
     return
   end
 
@@ -210,11 +180,10 @@ end
 --
 -- Every tiled window is claimed before any of them is floated: floating one
 -- member of a group floats the rest, and a single pass would then find those
--- already floating and leave them to be stranded when the mode ends.
---
--- Only a workspace changing mode keeps its windows in place. A window arriving
--- on its own was tiled somewhere else, if at all.
-local function float_for_mode(windows, keep_in_place)
+-- already floating and leave them to be stranded when the mode ends. Each
+-- one's tiled spot is read then too, as the rest of the workspace is laid out
+-- again each time a window leaves it.
+local function float_for_mode(windows)
   local claiming = {}
 
   for _, window in ipairs(windows) do
@@ -222,7 +191,10 @@ local function float_for_mode(windows, keep_in_place)
 
     if not window.floating and (window.fullscreen or 0) == 0 then
       set_claimed(window, true)
-      table.insert(claiming, { window = window, spot = keep_in_place and tiled_spot(window) or nil })
+      table.insert(claiming, {
+        window = window,
+        spot = { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y },
+      })
     end
   end
 
@@ -381,7 +353,7 @@ local function unmaximize_others(window)
 end
 
 -- The workspace is passed in when a window is still on its way to it.
-local function arrange(windows, workspace, keep_in_place)
+local function arrange(windows, workspace)
   local floating = {}
   local mine = claimed()
 
@@ -397,7 +369,7 @@ local function arrange(windows, workspace, keep_in_place)
     end
   end
 
-  float_for_mode(floating, keep_in_place)
+  float_for_mode(floating)
 end
 
 -- Windows arrive by opening and by being carried in, and a window rule only ever
@@ -465,7 +437,7 @@ function o.workspace_mode(spec)
     set_up_floating()
   end
 
-  arrange(hl.get_workspace_windows(workspace), nil, true)
+  arrange(hl.get_workspace_windows(workspace))
   sync_open_rules()
 end
 
@@ -606,7 +578,7 @@ function M.apply()
   end
 
   if watching then
-    arrange(hl.get_windows(), nil, true)
+    arrange(hl.get_windows())
   end
 
   if anything_floats() then

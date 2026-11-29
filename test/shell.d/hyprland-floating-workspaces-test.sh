@@ -241,8 +241,8 @@ function window(address, workspace, options)
     tags = options.tags or {},
     workspace = { id = workspace },
     monitor = monitor,
-    at = options.at,
-    size = options.size,
+    at = options.at or { x = 0, y = 30 },
+    size = options.size or { x = 2560, y = 1410 },
   }
   table.insert(all, created)
   return created
