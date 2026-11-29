@@ -57,6 +57,9 @@ mkdir -p "$tmp/home/.local/state/omarchy/current/theme" "$tmp/home/.config/rosec
 cp "$ROOT/themes/tokyo-night/colors.toml" "$tmp/home/.local/state/omarchy/current/theme/colors.toml"
 cat >"$tmp/home/.config/rosec/config.toml" <<'TOML'
 # Keep this user comment.
+values = [
+  ["nested]value"]
+]
 include = [
   "provider]settings.toml" # Keep this trailing comment.
 ]
@@ -85,6 +88,7 @@ config = tomllib.loads(Path(sys.argv[1]).read_text())
 theme = tomllib.loads(Path(sys.argv[2]).read_text())
 assert config["include"] == ["omarchy-theme.toml", "provider]settings.toml"]
 assert config["user_value"] == "preserved"
+assert config["values"] == [["nested]value"]]
 assert theme["prompt"]["theme"]["font_family"] == "Fixture Font"
 assert theme["prompt"]["theme"]["corner_radius"] == 12
 assert config["include"].count("omarchy-theme.toml") == 1

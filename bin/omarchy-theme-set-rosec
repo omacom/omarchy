@@ -34,11 +34,16 @@ if "omarchy-theme.toml" not in includes:
   include_opening = None
   offset = 0
   in_table = False
+  array_depth = 0
+  quote = None
+  escaped = False
   for line in text.splitlines(keepends=True):
     stripped = line.lstrip()
-    if not in_table and stripped.startswith("["):
+    if not in_table and array_depth == 0 and quote is None and stripped.startswith("["):
       in_table = True
-    if not in_table:
+      offset += len(line)
+      continue
+    if not in_table and array_depth == 0 and quote is None:
       match = re.match(r'''[ \t]*(?:include|"include"|'include')[ \t]*=''', line)
       if match:
         value_start = offset + match.end()
@@ -48,6 +53,39 @@ if "omarchy-theme.toml" not in includes:
           include_opening = value_start
           break
         raise SystemExit("RoSec config include must be an array")
+    index = 0
+    while index < len(line):
+      char = line[index]
+      if quote is not None:
+        if escaped:
+          escaped = False
+        elif quote in ('"""', "'''"):
+          if quote == '"""' and char == "\\":
+            escaped = True
+          elif line.startswith(quote, index):
+            quote = None
+            index += 3
+            continue
+        elif quote == '"':
+          if char == "\\":
+            escaped = True
+          elif char == '"':
+            quote = None
+        elif char == "'":
+          quote = None
+      elif char == "#":
+        break
+      elif char in ('"', "'"):
+        if line.startswith(char * 3, index):
+          quote = char * 3
+          index += 3
+          continue
+        quote = char
+      elif char == "[":
+        array_depth += 1
+      elif char == "]":
+        array_depth = max(0, array_depth - 1)
+      index += 1
     offset += len(line)
 
   if include_opening is not None:
