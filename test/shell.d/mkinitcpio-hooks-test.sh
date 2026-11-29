@@ -9,7 +9,7 @@ require_platform_fixtures "the composed mkinitcpio HOOKS"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
-for platform in aarch64-apple aarch64-qualcomm aarch64 x86; do
+for platform in aarch64-apple aarch64-googlebook aarch64-qualcomm aarch64 x86; do
   fake_platform "$test_tmp/platforms/$platform" "$platform"
 done
 # omarchy-settings without the runtime package: no detector on PATH.
@@ -23,6 +23,7 @@ devices="$test_tmp/devices"
 
 omarchy_hooks="base udev omarchy-splash keyboard autodetect microcode modconf kms keymap consolefont block encrypt filesystems fsck omarchy-snapshot-overlay omarchy-restore"
 omarchy_hooks_without_kms=${omarchy_hooks/ kms / }
+googlebook_hooks=${omarchy_hooks/omarchy-splash/plymouth}
 apple_hooks="base systemd plymouth autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck"
 nvidia_modules="nvidia nvidia_modeset nvidia_uvm nvidia_drm"
 
@@ -138,6 +139,7 @@ assert_hooks() {
 new_etc
 assert_hooks "Apple Silicon starts from the systemd baseline" aarch64-apple "$apple_hooks"
 assert_hooks "plain aarch64 starts from the Omarchy baseline" aarch64 "$omarchy_hooks"
+assert_hooks "a Googlebook starts from the Omarchy baseline with Plymouth, which fits its boot partition" aarch64-googlebook "$googlebook_hooks"
 assert_hooks "x86 starts from the Omarchy baseline" x86 "$omarchy_hooks"
 assert_hooks "without the detector the Omarchy baseline stays" no-detector "$omarchy_hooks"
 rm "$test_tmp/platforms/x86/bin/seatd-launch"

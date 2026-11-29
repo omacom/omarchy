@@ -90,6 +90,36 @@ for bad in "" linux-omarchy "=$test_tmp/prebuilt.img" "linux-omarchy="; do
 done
 pass "--initramfs needs PKGBASE=FILE"
 
+# A Googlebook boots neither loader: mkinitcpio rebuilds linux-omarchy's preset,
+# whose post hook writes the boot partitions, and nothing else is built.
+googlebook_bin="$test_tmp/googlebook-bin"
+mkdir -p "$googlebook_bin"
+cat >"$googlebook_bin/mkinitcpio" <<'SH'
+#!/bin/bash
+echo "mkinitcpio $*" >>"$CALLS"
+SH
+printf '#!/bin/bash\necho none\n' >"$googlebook_bin/omarchy-boot-backend"
+printf '#!/bin/bash\nexit 0\n' >"$googlebook_bin/omarchy-hw-aarch64-googlebook"
+chmod +x "$googlebook_bin/"*
+rebuild_googlebook() {
+  : >"$test_tmp/calls"
+  env PATH="$googlebook_bin:$test_tmp/bin:$PATH" CALLS="$test_tmp/calls" OMARCHY_BOOT_MODULES="$test_tmp/modules" \
+    OMARCHY_BOOT_MKINITCPIO="$googlebook_bin/mkinitcpio" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
+    bash "$ROOT/bin/omarchy-boot-rebuild" "$@" >"$test_tmp/out" 2>&1
+}
+rebuild_googlebook || fail "a Googlebook rebuild runs" "$(cat "$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == "mkinitcpio -p linux-omarchy" ]] || fail "a Googlebook rebuilds linux-omarchy's preset only" "$(cat "$test_tmp/calls")"
+rebuild_googlebook linux-lts || fail "a Googlebook rebuild of another kernel runs" "$(cat "$test_tmp/out")"
+[[ ! -s $test_tmp/calls ]] || fail "a Googlebook builds nothing for a kernel its firmware doesn't boot" "$(cat "$test_tmp/calls")"
+printf '#!/bin/bash\necho "mkinitcpio $*" >>"$CALLS"\nexit 1\n' >"$googlebook_bin/mkinitcpio"
+if rebuild_googlebook; then
+  fail "a failed Googlebook rebuild fails" "$(cat "$test_tmp/out")"
+fi
+printf '#!/bin/bash\nexit 1\n' >"$googlebook_bin/omarchy-hw-aarch64-googlebook"
+rebuild_googlebook || fail "a machine with no loader that isn't a Googlebook runs" "$(cat "$test_tmp/out")"
+[[ ! -s $test_tmp/calls ]] || fail "a machine with no loader that isn't a Googlebook builds nothing" "$(cat "$test_tmp/calls")"
+pass "a Googlebook rebuilds linux-omarchy's preset, whose post hook writes its boot partitions"
+
 # omarchy-boot-switch install hands its --initramfs options to the rebuild.
 awk '
   /^[a-z_]+\(\) \{/ { copying = 1 }

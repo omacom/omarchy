@@ -9,6 +9,8 @@ New UEFI x86 installs boot systemd-boot; older x86 installs boot Limine until `o
 - `omarchy-boot-cmdline set NAME PARAMS...` / `unset NAME` / `get NAME`. On Limine this writes `/etc/limine-entry-tool.d/NAME.conf` as `KERNEL_CMDLINE[default]+=" PARAMS"`. On systemd-boot it writes `/etc/cmdline.d/NAME.conf` with the plain parameters. Before any loader tooling is installed, which is early in an install, it writes the Limine format.
 - `omarchy-boot-rebuild [PKGBASE...]` rebuilds the boot images and exits non-zero on any failure. That includes `limine-mkinitcpio` reporting a kernel it couldn't build while still exiting 0.
 
+A Googlebook boots neither loader, so its backend is `none`. Both commands still work there: the command line goes to the Limine drop-ins, which `omarchy-googlebook-boot` reads, and the rebuild runs `linux-omarchy`'s mkinitcpio preset, whose post hook packs the boot images and writes the partitions its firmware reads.
+
 Call those, never `limine-mkinitcpio`, `limine-update` or `mkinitcpio -P` directly.
 
 ## Boot images

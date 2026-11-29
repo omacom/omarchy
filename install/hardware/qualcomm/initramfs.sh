@@ -3,7 +3,7 @@
 mkinitcpio_dir=${OMARCHY_QUALCOMM_MKINITCPIO_DIR:-/etc/mkinitcpio.conf.d}
 initcpio_install_dir=${OMARCHY_QUALCOMM_INITCPIO_INSTALL_DIR:-/etc/initcpio/install}
 
-if omarchy-hw-aarch64-qualcomm; then
+if omarchy-hw-aarch64-qualcomm || omarchy-hw-aarch64-googlebook; then
   # Snapdragon firmware reaches its EFI variables through the QSEECOM driver,
   # which loads from the real root, so the initramfs's efivarfs mount fails and
   # prints "fsopen() failed: Operation not supported" on every boot. The real

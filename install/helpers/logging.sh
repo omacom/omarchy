@@ -86,8 +86,19 @@ omarchy_leaf_platform() {
       _platform_out=aarch64
       return 0
       ;;
+    # A Googlebook is a Snapdragon machine with Google's boot firmware, so the
+    # family-wide Snapdragon steps run on it too. Each one asks the detector
+    # again, and the Limine and UKI ones leave a Googlebook alone.
     hardware/qualcomm/* | \
-      hardware/anduril/* | \
+      user/hardware/qualcomm/video-decode.sh)
+      _platform_out="aarch64-qualcomm aarch64-googlebook"
+      return 0
+      ;;
+    hardware/dell/xps-13-googlebook.sh)
+      _platform_out=aarch64-googlebook
+      return 0
+      ;;
+    hardware/anduril/* | \
       hardware/acer/fix-acer-aspire-16-ai-speakers.sh | \
       hardware/acer/fix-acer-aspire-16-ai-boot.sh | \
       hardware/asus/fix-asus-zenbook-a16-speakers.sh | \
@@ -110,8 +121,7 @@ omarchy_leaf_platform() {
       hardware/microsoft/surface-pro-11.sh | \
       hardware/microsoft/surface-laptop-7.sh | \
       hardware/microsoft/surface-laptop8.sh | \
-      hardware/samsung/galaxy-book4-edge-14.sh | \
-      user/hardware/qualcomm/video-decode.sh)
+      hardware/samsung/galaxy-book4-edge-14.sh)
       _platform_out=aarch64-qualcomm
       return 0
       ;;
@@ -137,7 +147,8 @@ omarchy_skip_leaf() {
     fi
   fi
 
-  [[ $_omarchy_hw_platform != "$required" ]]
+  # A leaf may name several platforms, separated by spaces.
+  [[ " $required " != *" $_omarchy_hw_platform "* ]]
 }
 
 run_logged() {

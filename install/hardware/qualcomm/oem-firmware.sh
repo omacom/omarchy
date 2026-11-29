@@ -11,7 +11,7 @@
 # brought in. This runs before qualcomm/firmware.sh, which copies from Windows
 # only what is still missing.
 
-if omarchy-hw-aarch64-qualcomm; then
+if omarchy-hw-aarch64-qualcomm || omarchy-hw-aarch64-googlebook; then
   manifest=${OMARCHY_QCOM_FIRMWARE_MANIFEST:-/var/lib/omarchy/qcom-firmware/manifest}
   while IFS= read -r folder; do
     name="qcom-firmware-${folder#qcom/}"

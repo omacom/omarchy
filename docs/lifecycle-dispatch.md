@@ -57,11 +57,15 @@ Registration is code in `bin/omarchy-lifecycle-dispatch`, not configuration. No 
 | --- | --- | --- | --- |
 | `aarch64-apple` | `/usr/lib/omarchy/mac-boot` | `omarchy-mac-boot` | all its operations |
 | `aarch64-apple`: `setup-system`, `setup-user`, `post-install`, `pre-remove`, `enable-fingerprint`, `disable-fingerprint` | `/usr/lib/omarchy/mac` | `omarchy-mac` | none |
+| `aarch64-googlebook` | `/usr/lib/omarchy/googlebook-boot` | `omarchy-googlebook-boot` | all its operations |
+| `aarch64-googlebook`: `setup-system`, `setup-user`, `post-install`, `pre-remove`, `enable-fingerprint`, `disable-fingerprint` | none | none | none: a no-op, as on a Snapdragon laptop |
 | `x86`, `aarch64`, `aarch64-qualcomm`, `aarch64-n1x`, `aarch64-gb10` | none | none | none: every operation is a no-op, and callers keep their generic path |
 
 The entrypoint for an operation is `<implementation directory>/<operation>`. A registered platform's required operations must be shipped. Its optional operations may be left out, and then they are no-ops.
 
 On a Mac, owner provisioning and factory reset have no other path, so their operations are required: a Mac without `omarchy-mac-boot`'s entrypoints stops before the owner form or before the reset is confirmed, with the dispatcher's error naming the package, where the generic Limine path would leave the boot-partition key behind or rebuild a UKI the Mac does not boot. `luks-slots` is required because the Mac's boot checks prove the disk's key slots. `update-verify` is required because nothing else checks what an update left in a Mac's boot chain. `update-takeover` is required because a Mac's boot chain and image write files no package owns, so a Mac whose boot package can't vouch for a takeover keeps its files and the update stops at the conflict. `setup-boot` is required because the Mac's boot setup has no other path in hardware setup: a Mac whose `omarchy-mac-boot` lacks it stops the hardware leaf, asking for the update, where an optional operation would skip the Limine activation. System and user setup and the app-install hooks belong to the Mac's runtime package, `omarchy-mac`, not its boot package, and are optional: a Mac without `omarchy-mac` gets Omarchy's generic setup and installs.
+
+A Googlebook (a Snapdragon machine shipped with ChromeOS firmware, such as the Dell XPS 13 Googlebook) boots through coreboot and Depthcharge, which load Android-style `boot`, `init_boot`, `vendor_boot` and `dtbo` images from fixed GPT partitions. There is no EFI, Limine or UKI, so every generic boot step would build files the machine never reads. Its operations are required for the same reasons as a Mac's: `omarchy-googlebook-boot` owns the staged unlock inside the initramfs image, writes the rebuilt images to their partitions, and is the only thing that can tell whether an update left a bootable kernel behind. It has no runtime package: system and user setup and the app-install hooks are no-ops, as on a Snapdragon laptop, and a model's own fixes come from its hardware step and support package.
 
 ## Trust rules
 

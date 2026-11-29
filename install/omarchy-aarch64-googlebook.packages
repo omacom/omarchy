@@ -1,0 +1,24 @@
+# Snapdragon Googlebook additions, composed after omarchy-base.packages and
+# omarchy-aarch64.packages (omarchy-pkg-defaults aarch64-googlebook). What a
+# Snapdragon laptop runs, less the UKI tools: Google's firmware boots Android
+# boot images, which omarchy-googlebook-boot builds from the kernel, the device
+# trees and a mkinitcpio initramfs.
+
+# Builds and writes the boot images (omacom/omarchy-pkgs). A model's own
+# package comes from its step in install/hardware/, such as
+# dell/xps-13-googlebook.sh.
+omarchy-googlebook-boot
+
+# Omarchy's kernel and the device trees it boots with.
+linux-omarchy
+linux-omarchy-dtbs
+
+linux-firmware-qcom
+# Copies the board-signed DSP firmware from the Googlebook's own factory
+# partitions, as it copies a Windows laptop's from Windows.
+qcom-firmware-extract
+# Adreno GPUs.
+vulkan-freedreno
+# The cameras run through libcamera, and apps reach them through this PipeWire
+# backend.
+pipewire-libcamera

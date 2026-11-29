@@ -14,7 +14,7 @@ if omarchy-hw-pci --class 03 106b:*; then
 fi
 
 # Adreno GPUs are platform devices, so lspci never sees them.
-if omarchy-hw-aarch64-qualcomm; then
+if omarchy-hw-aarch64-qualcomm || omarchy-hw-aarch64-googlebook; then
   PACKAGES+=(vulkan-freedreno)
 fi
 
