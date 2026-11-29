@@ -21,6 +21,8 @@ const VIBES_DIR = path.join(HOME, 'Games', 'vibes');
 const SHIPPED_DIR = path.join(OMARCHY_PATH, 'default', 'games', 'vibes');
 const STUDIO_HTML_PATH = path.join(OMARCHY_PATH, 'default', 'games', 'vibes-studio.html');
 const THEME_CURRENT_DIR = path.join(HOME, '.local', 'state', 'omarchy', 'current');
+const STATE_DIR = process.env.XDG_STATE_HOME || path.join(HOME, '.local', 'state');
+const PREFS_FILE = path.join(STATE_DIR, 'omarchy', 'game-vibes.json');
 const RUNTIME_DIR = process.env.XDG_RUNTIME_DIR || '/tmp';
 const RUNTIME_FILE = path.join(RUNTIME_DIR, 'omarchy-game-vibes.json');
 const WINDOW_CLASS = 'chrome-127.0.0.1__game-vibes-Default';
@@ -522,7 +524,27 @@ function scanUserSlugs() {
   return { ready, pending };
 }
 
+function readPrefs() {
+  try {
+    const data = JSON.parse(fs.readFileSync(PREFS_FILE, 'utf8'));
+    return { musicMuted: Boolean(data?.musicMuted) };
+  } catch {
+    return { musicMuted: false };
+  }
+}
+
+function writePrefs(patch) {
+  const next = { ...readPrefs() };
+  if (typeof patch?.musicMuted === 'boolean') next.musicMuted = patch.musicMuted;
+  try {
+    fs.mkdirSync(path.dirname(PREFS_FILE), { recursive: true });
+    fs.writeFileSync(PREFS_FILE, JSON.stringify(next) + '\n', { mode: 0o600 });
+  } catch {}
+  return next;
+}
+
 function adoptNewGameTurn(createdSlug) {
+  if (!createdSlug || activeTurns.has(createdSlug)) return;
   const turn = activeTurns.get('__new__');
   if (turn) {
     activeTurns.delete('__new__');
@@ -530,7 +552,7 @@ function adoptNewGameTurn(createdSlug) {
     activeTurns.set(createdSlug, turn);
   }
   const sess = sessions.get('__new__');
-  if (sess) {
+  if (sess && !sessions.has(createdSlug)) {
     sessions.delete('__new__');
     sessions.set(createdSlug, sess);
   }
@@ -757,6 +779,30 @@ function parseAgentLine(format, line, ctx) {
   }
 }
 
+function getLocalModelWarmupRecipe(requestedModel) {
+  const safeModel = (typeof requestedModel === 'string' && MODEL_RE.test(requestedModel)) ? requestedModel : '';
+  let recipe = safeModel;
+  if (!recipe) {
+    try {
+      recipe = fs.readFileSync(path.join(HOME, '.config', 'omarchy', 'defaults', 'local-model'), 'utf8').trim();
+    } catch {}
+  }
+  if (recipe.includes('/')) return null; // paired machines start their own models
+  try {
+    const status = JSON.parse(execFileSync(path.join(OMARCHY_PATH, 'bin', 'omarchy-models'), ['status', '--json'], {
+      encoding: 'utf8',
+      timeout: 2000,
+    }));
+    const target = recipe || status?.last || '';
+    const info = target ? status?.models?.[target] : null;
+    if (!info) return null;
+    const state = `${info.unit || ''}/${info.sub_state || ''}`;
+    return state === 'active/running' ? null : target;
+  } catch {
+    return null;
+  }
+}
+
 function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, requestedModel) {
   if (activeTurns.has(targetKey)) return { error: 'Agent is already running for this game' };
 
@@ -789,78 +835,131 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
     sessions.set(targetKey, sess);
   }
   const fullPrompt = buildGamePrompt(targetKey, promptText, sess.turns === 0, isNewGame);
-  const spec = buildAgentCommand(agent, fullPrompt, sess.sessionId, requestedModel);
-  if (!spec) {
+  const warmupRecipe = agent === 'local' ? getLocalModelWarmupRecipe(requestedModel) : null;
+  const initialSpec = warmupRecipe ? null : buildAgentCommand(agent, fullPrompt, sess.sessionId, requestedModel);
+  if (!warmupRecipe && !initialSpec) {
     return { error: `Agent "${agent}" does not support streaming mode yet. Pick Antigravity, Claude Code, Codex, OpenCode, or Pi.` };
   }
 
   const startedAt = Date.now();
-  const proc = spawn(spec.cmd, spec.args, { cwd, env: spec.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-  const turn = { proc, game: targetKey, stopped: false };
+  const turn = { proc: null, game: targetKey, stopped: false };
   activeTurns.set(targetKey, turn);
 
   broadcast({ type: 'agent:start', game: turn.game, agent, copied, prompt: promptText });
   if (copied) broadcast({ type: 'games', games: listGames() });
 
-  let buf = '';
-  let errBuf = '';
-  let responseText = '';
-  const ctx = {
-    sawDelta: false,
-    setSession(id) {
-      sess.sessionId = id;
-      sessions.set(turn.game, sess);
-    },
-    emitDelta(text) {
-      ctx.sawDelta = true;
-      responseText += text;
-      broadcast({ type: 'agent:delta', game: turn.game, text });
-    },
+  const launchAgentProc = spec => {
+    const proc = spawn(spec.cmd, spec.args, { cwd, env: spec.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    turn.proc = proc;
+
+    let buf = '';
+    let errBuf = '';
+    let responseText = '';
+    const ctx = {
+      sawDelta: false,
+      setSession(id) {
+        sess.sessionId = id;
+        sessions.set(turn.game, sess);
+      },
+      emitDelta(text) {
+        ctx.sawDelta = true;
+        responseText += text;
+        broadcast({ type: 'agent:delta', game: turn.game, text });
+      },
+    };
+
+    proc.stdout.on('data', chunk => {
+      buf += chunk.toString('utf8');
+      let nl;
+      while ((nl = buf.indexOf('\n')) !== -1) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (line) parseAgentLine(spec.format, line, ctx);
+      }
+    });
+
+    proc.stderr.on('data', chunk => {
+      errBuf += chunk.toString('utf8');
+      if (errBuf.length > 8192) errBuf = errBuf.slice(-8192);
+    });
+
+    proc.on('error', err => {
+      activeTurns.delete(turn.game);
+      broadcast({ type: 'agent:error', game: turn.game, message: `Failed to start ${spec.cmd}: ${err.message}` });
+    });
+
+    proc.on('close', code => {
+      if (buf.trim()) parseAgentLine(spec.format, buf.trim(), ctx);
+
+      // Re-scan before finishing so a newly created game is adopted and opened
+      // once the agent finishes building it (never prematurely on template copy).
+      const added = syncUserGames({ adoptNew: true });
+      const finalKey = turn.game;
+      activeTurns.delete(finalKey);
+      sess.turns += 1;
+      sessions.set(finalKey, sess);
+
+      const games = listGames();
+      broadcast({ type: 'games', games, added });
+
+      if (turn.stopped) {
+        broadcast({ type: 'agent:done', game: finalKey, stopped: true, canUndo: snapshots.has(finalKey), durationMs: Date.now() - startedAt });
+      } else if (code !== 0 && !responseText.trim()) {
+        const msg = errBuf.trim().split('\n').slice(-4).join('\n') || `${spec.cmd} exited with code ${code}`;
+        broadcast({ type: 'agent:error', game: finalKey, message: msg });
+      } else {
+        broadcast({ type: 'agent:done', game: finalKey, stopped: false, canUndo: snapshots.has(finalKey), durationMs: Date.now() - startedAt });
+      }
+    });
   };
 
-  proc.stdout.on('data', chunk => {
-    buf += chunk.toString('utf8');
-    let nl;
-    while ((nl = buf.indexOf('\n')) !== -1) {
-      const line = buf.slice(0, nl).trim();
-      buf = buf.slice(nl + 1);
-      if (line) parseAgentLine(spec.format, line, ctx);
-    }
-  });
-
-  proc.stderr.on('data', chunk => {
-    errBuf += chunk.toString('utf8');
-    if (errBuf.length > 8192) errBuf = errBuf.slice(-8192);
-  });
-
-  proc.on('error', err => {
-    activeTurns.delete(turn.game);
-    broadcast({ type: 'agent:error', game: turn.game, message: `Failed to start ${spec.cmd}: ${err.message}` });
-  });
-
-  proc.on('close', code => {
-    if (buf.trim()) parseAgentLine(spec.format, buf.trim(), ctx);
-
-    // Re-scan before finishing so a newly created game is adopted and opened
-    // once the agent finishes building it (never prematurely on template copy).
-    const added = syncUserGames({ adoptNew: true });
-    const finalKey = turn.game;
-    activeTurns.delete(finalKey);
-    sess.turns += 1;
-    sessions.set(finalKey, sess);
-
-    const games = listGames();
-    broadcast({ type: 'games', games, added });
-
-    if (turn.stopped) {
-      broadcast({ type: 'agent:done', game: finalKey, stopped: true, canUndo: snapshots.has(finalKey), durationMs: Date.now() - startedAt });
-    } else if (code !== 0 && !responseText.trim()) {
-      const msg = errBuf.trim().split('\n').slice(-4).join('\n') || `${spec.cmd} exited with code ${code}`;
-      broadcast({ type: 'agent:error', game: finalKey, message: msg });
-    } else {
-      broadcast({ type: 'agent:done', game: finalKey, stopped: false, canUndo: snapshots.has(finalKey), durationMs: Date.now() - startedAt });
-    }
-  });
+  if (warmupRecipe) {
+    const omarchyBin = path.join(OMARCHY_PATH, 'bin');
+    const warmupEnv = {
+      ...process.env,
+      OMARCHY_PATH,
+      PATH: `${omarchyBin}${path.delimiter}${process.env.PATH || ''}`,
+    };
+    broadcast({ type: 'agent:delta', game: turn.game, text: `Starting local model ${warmupRecipe}...\n` });
+    const warmup = spawn(path.join(omarchyBin, 'omarchy-models-warmup'), [warmupRecipe], {
+      cwd,
+      env: warmupEnv,
+      detached: true,
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    turn.proc = warmup;
+    let warmErr = '';
+    warmup.stderr.on('data', chunk => {
+      warmErr += chunk.toString('utf8');
+      if (warmErr.length > 4096) warmErr = warmErr.slice(-4096);
+    });
+    warmup.on('error', err => {
+      activeTurns.delete(turn.game);
+      broadcast({ type: 'agent:error', game: turn.game, message: `Failed to start local model ${warmupRecipe}: ${err.message}` });
+    });
+    warmup.on('close', code => {
+      if (turn.stopped) {
+        activeTurns.delete(turn.game);
+        broadcast({ type: 'agent:done', game: turn.game, stopped: true, canUndo: snapshots.has(turn.game), durationMs: Date.now() - startedAt });
+        return;
+      }
+      if (code !== 0) {
+        activeTurns.delete(turn.game);
+        const msg = warmErr.trim().split('\n').slice(-4).join('\n') || `Local model ${warmupRecipe} failed to start (exit ${code})`;
+        broadcast({ type: 'agent:error', game: turn.game, message: msg });
+        return;
+      }
+      const spec = buildAgentCommand(agent, fullPrompt, sess.sessionId, requestedModel);
+      if (!spec) {
+        activeTurns.delete(turn.game);
+        broadcast({ type: 'agent:error', game: turn.game, message: `Failed to configure local model ${warmupRecipe}` });
+        return;
+      }
+      launchAgentProc(spec);
+    });
+  } else {
+    launchAgentProc(initialSpec);
+  }
 
   return { ok: true, agent, copied };
 }
@@ -1030,14 +1129,7 @@ const shellServer = http.createServer(async (req, res) => {
       const agent = typeof body.agent === 'string' && validAgents.has(body.agent) ? body.agent : '';
       const model = typeof body.model === 'string' && MODEL_RE.test(body.model) ? body.model : '';
       const keepMode = Boolean(body.keepMode);
-      if (game) {
-        if (activeTurns.has('__new__') || sessions.has('__new__')) {
-          adoptNewGameTurn(game);
-          knownUserGames.add(game);
-        } else {
-          watchGameDir(game);
-        }
-      }
+      if (game) watchGameDir(game);
       broadcast({ type: 'open', game, newGame, agent, model, keepMode, games: listGames(), agents: listAvailableAgents(agent) });
       focusGameVibesWindow();
       return sendJson(res, 200, { ok: true });
@@ -1085,6 +1177,7 @@ const shellServer = http.createServer(async (req, res) => {
       agents: listAvailableAgents(safeInitialAgent),
       palette: readPalette(),
       games: listGames(),
+      prefs: readPrefs(),
     };
     const html = fs.readFileSync(STUDIO_HTML_PATH, 'utf8')
       .replace('/*BOOTSTRAP*/null', JSON.stringify(bootstrap).replace(/</g, '\\u003c'));
@@ -1156,6 +1249,13 @@ const shellServer = http.createServer(async (req, res) => {
     const models = await fetchModelsForAgent(agent);
     const defaultModel = readDefaultModelForAgent(agent, models);
     return sendJson(res, 200, { agent, models, defaultModel });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/prefs') {
+    const err = verifyShellSecurity(req, { requireToken: true, requireOrigin: true });
+    if (err) return sendJson(res, 403, { error: err });
+    const body = await readJsonBody(req).catch(() => ({}));
+    return sendJson(res, 200, { ok: true, prefs: writePrefs(body) });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/watch') {

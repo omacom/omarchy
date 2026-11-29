@@ -1129,10 +1129,6 @@
         if (mode === 'studio' && activeGame === ev.game) {
           loadGameFrame(ev.game);
         } else {
-          if (activeGame === '__new__' && chats.has('__new__')) {
-            chats.set(ev.game, chats.get('__new__'));
-            chats.delete('__new__');
-          }
           openGame(ev.game, { openVibe: Boolean(ev.keepMode && vibeOpen) });
         }
       } else if (!ev.keepMode) {
@@ -1738,7 +1734,7 @@
 
     let ctx = null, master = null, noiseBuf = null;
     let playing = false, timer = 0, step = 0, nextTime = 0;
-    let muted = (() => { try { return localStorage.getItem('vibes-making-muted') === '1'; } catch { return false; } })();
+    let muted = Boolean(BOOT.prefs?.musicMuted);
 
     function updateMuteBtn() {
       const btn = $('btn-making-mute');
@@ -1896,7 +1892,7 @@
 
     function toggleMute() {
       muted = !muted;
-      try { localStorage.setItem('vibes-making-muted', muted ? '1' : '0'); } catch {}
+      api('POST', '/api/prefs', { musicMuted: muted }).catch(() => {});
       updateMuteBtn();
       if (ctx && master && playing) {
         if (!muted && ctx.state === 'suspended') ctx.resume().catch(() => {});

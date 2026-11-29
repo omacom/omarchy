@@ -17,6 +17,7 @@ import { spawn } from 'node:child_process';
 
 const root = process.argv[2];
 const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-test-home-'));
+const tmpState = path.join(tmpHome, '.local', 'state');
 const tmpRuntime = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-test-run-'));
 const demoDir = path.join(tmpHome, 'Games', 'vibes', 'demo-test');
 fs.mkdirSync(demoDir, { recursive: true });
@@ -29,7 +30,7 @@ const server = spawn(
   '/usr/bin/node',
   [path.join(root, 'default/games/vibes-server.mjs'), '--print-ready', '--no-idle-exit'],
   {
-    env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_RUNTIME_DIR: tmpRuntime },
+    env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime },
     stdio: ['ignore', 'pipe', 'pipe'],
   }
 );
@@ -198,9 +199,15 @@ try {
   });
   assert.match(delayedAdded, /"delayed-game"/);
 
-  // Premature Dodge boot guard: while a __new__ agent turn is running, copying
-  // template.html into a new game folder must NOT emit `added` mid-turn; it must
-  // emit `added` only once the agent turn finishes.
+  // Music mute preference persists server-side across restarts (different shell ports).
+  r = await req(shellUrl.port, 'POST', '/api/prefs', {
+    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
+    Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+  }, JSON.stringify({ musicMuted: true }));
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(r.body).prefs.musicMuted, true);
+
+  // Premature Dodge boot guard, /ipc/open non-clobbering, and persisted prefs on a fresh server.
   const mockBin = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-mock-agent-'));
   const fakeAgy = path.join(mockBin, 'agy');
   fs.writeFileSync(fakeAgy, `#!/bin/bash
@@ -214,7 +221,7 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
     '/usr/bin/node',
     [path.join(root, 'default/games/vibes-server.mjs'), '--print-ready', '--no-idle-exit'],
     {
-      env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_RUNTIME_DIR: tmpRuntime, PATH: `${mockBin}:${process.env.PATH}` },
+      env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, PATH: `${mockBin}:${process.env.PATH}` },
       stdio: ['ignore', 'pipe', 'pipe'],
     }
   );
@@ -228,9 +235,12 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
     const u2 = new URL(r2.shellOrigin);
     const bp2 = new URL(r2.bootUrl).pathname + new URL(r2.bootUrl).search;
     const boot2 = await req(u2.port, 'GET', bp2, { Host: u2.host });
+    assert.match(boot2.body, /"prefs":\{"musicMuted":true\}/, 'musicMuted preference must survive shell port change');
     const c2 = String(boot2.headers['set-cookie'] || '').split(';')[0];
     const t2 = boot2.body.match(/"token":"([0-9a-f]{64})"/)[1];
+    const { ipcToken: ipc2 } = JSON.parse(fs.readFileSync(runtimePath, 'utf8'));
     const events = [];
+    let stopOtherResult = null;
     await new Promise((resolve, reject) => {
       const sse2 = http.request({
         hostname: '127.0.0.1', port: u2.port, method: 'GET', path: '/api/events',
@@ -255,11 +265,23 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
             Origin: r2.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
           }, JSON.stringify({ newGame: true, prompt: 'malibu arkanoid', agent: 'agy' }));
         }, 100);
+        // Opening another game via /ipc/open mid-build must NOT adopt/steal the __new__ turn.
+        setTimeout(async () => {
+          await req(u2.port, 'POST', '/ipc/open', {
+            Host: u2.host, 'X-Vibes-IPC': ipc2, 'Content-Type': 'application/json',
+          }, JSON.stringify({ game: 'demo-test' }));
+          const stopRes = await req(u2.port, 'POST', '/api/vibe/stop', {
+            Host: u2.host, Cookie: c2, 'X-Vibes-Token': t2,
+            Origin: r2.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+          }, JSON.stringify({ game: 'demo-test' }));
+          stopOtherResult = JSON.parse(stopRes.body);
+        }, 250);
       });
       sse2.on('error', () => {});
       sse2.end();
       setTimeout(() => reject(new Error('Timed out waiting for __new__ turn')), 5000);
     });
+    assert.equal(stopOtherResult?.stopped, false, '/ipc/open must not transfer __new__ turn onto an opened game');
     const addedEvents = events.filter(e => e.type === 'games' && Array.isArray(e.added) && e.added.includes('premature-test'));
     assert.equal(addedEvents.length, 1, 'premature-test should be added exactly once');
     const addedGame = addedEvents[0].games.find(g => g.name === 'premature-test');
@@ -267,6 +289,75 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
   } finally {
     srv2.kill('SIGTERM');
     fs.rmSync(mockBin, { recursive: true, force: true });
+  }
+
+  // Stopped local models must be started via omarchy-models-warmup before launching pi.
+  const localRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-local-root-'));
+  const localBin = path.join(localRoot, 'bin');
+  const warmupLog = path.join(localRoot, 'order.log');
+  fs.mkdirSync(localBin, { recursive: true });
+  fs.symlinkSync(path.join(root, 'default'), path.join(localRoot, 'default'));
+  fs.writeFileSync(path.join(localBin, 'omarchy-models'), `#!/bin/bash
+if [[ "$1" == "status" ]]; then
+  printf '{"last":"stopped-demo","models":{"stopped-demo":{"recipe":"stopped-demo","unit":"inactive","sub_state":"dead"}}}\\n'
+elif [[ "$1" == "overlay" ]]; then
+  printf '/tmp/ext.ts\\nomarchy-local\\nstopped-demo\\n'
+fi
+`, { mode: 0o755 });
+  fs.writeFileSync(path.join(localBin, 'omarchy-models-warmup'), `#!/bin/bash
+printf 'warmup:%s\\n' "$1" >> "${warmupLog}"
+`, { mode: 0o755 });
+  fs.writeFileSync(path.join(localBin, 'pi'), `#!/bin/bash
+printf 'pi:%s\\n' "$*" >> "${warmupLog}"
+printf '{"text":"Built with local model."}\\n'
+`, { mode: 0o755 });
+  const srv3 = spawn(
+    '/usr/bin/node',
+    [path.join(localRoot, 'default/games/vibes-server.mjs'), '--print-ready', '--no-idle-exit'],
+    {
+      env: { ...process.env, OMARCHY_PATH: localRoot, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, PATH: `${localBin}:${process.env.PATH}` },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
+  let r3Line = '';
+  await new Promise((resolve, reject) => {
+    srv3.stdout.on('data', d => { r3Line += d; if (r3Line.includes('\n')) resolve(); });
+    srv3.on('exit', c => reject(new Error(`srv3 exited: ${c}`)));
+  });
+  try {
+    const r3 = JSON.parse(r3Line.trim());
+    const u3 = new URL(r3.shellOrigin);
+    const bp3 = new URL(r3.bootUrl).pathname + new URL(r3.bootUrl).search;
+    const boot3 = await req(u3.port, 'GET', bp3, { Host: u3.host });
+    const c3 = String(boot3.headers['set-cookie'] || '').split(';')[0];
+    const t3 = boot3.body.match(/"token":"([0-9a-f]{64})"/)[1];
+    await new Promise((resolve, reject) => {
+      const sse3 = http.request({
+        hostname: '127.0.0.1', port: u3.port, method: 'GET', path: '/api/events',
+        headers: { Host: u3.host, Cookie: c3, 'X-Vibes-Token': t3, 'Sec-Fetch-Site': 'same-origin' },
+      }, res => {
+        let b = '';
+        res.on('data', chunk => {
+          b += chunk.toString();
+          if (b.includes('"type":"agent:done"')) { sse3.destroy(); resolve(); }
+        });
+        setTimeout(() => {
+          req(u3.port, 'POST', '/api/vibe', {
+            Host: u3.host, Cookie: c3, 'X-Vibes-Token': t3,
+            Origin: r3.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+          }, JSON.stringify({ newGame: true, prompt: 'pong', agent: 'local', model: 'stopped-demo' }));
+        }, 100);
+      });
+      sse3.on('error', () => {});
+      sse3.end();
+      setTimeout(() => reject(new Error('Timed out waiting for local warmup + pi turn')), 5000);
+    });
+    const lines = fs.readFileSync(warmupLog, 'utf8').trim().split('\n');
+    assert.equal(lines[0], 'warmup:stopped-demo', 'stopped local model must be warmed up first');
+    assert.match(lines[1] || '', /^pi:.*--model stopped-demo/, 'pi must run after warmup with the model overlay');
+  } finally {
+    srv3.kill('SIGTERM');
+    fs.rmSync(localRoot, { recursive: true, force: true });
   }
 } finally {
   server.kill('SIGTERM');
