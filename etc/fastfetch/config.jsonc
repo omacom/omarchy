@@ -76,56 +76,56 @@
     },
     {
       "type": "command",
-      "key": "│ ├󰘬",
+      "key": "│ ├󰘬 Branch",
       "keyColor": "blue",
       "text": "omarchy-version-branch"
     },
     {
       "type": "command",
-      "key": "│ ├󰔫",
+      "key": "│ ├󰔫 Channel",
       "keyColor": "blue",
       "text": "channel=$(omarchy-version-channel); echo \"$channel\""
     },
     {
       "type": "title",
-      "key": "│ ├󰟀",
+      "key": "│ ├󰟀 Hostname",
       "keyColor": "blue",
       "format": "{host-name}"
     },
     {
       "type": "kernel",
-      "key": "│ ├",
+      "key": "│ ├ Kernel",
       "keyColor": "blue"
     },
     {
       "type": "wm",
-      "key": "│ ├",
+      "key": "│ ├ Window Manager",
       "keyColor": "blue"
     },
     {
       "type": "de",
-      "key": " DE",
+      "key": " Desktop Environment",
       "keyColor": "blue"
     },
     {
       "type": "packages",
-      "key": "│ ├󰏖",
+      "key": "│ ├󰏖 Packages",
       "keyColor": "blue"
     },
     {
       "type": "wmtheme",
-      "key": "│ ├󰉼",
+      "key": "│ ├󰉼 Window Theme",
       "keyColor": "blue"
     },
     {
       "type": "command",
-      "key": "│ ├󰸌",
+      "key": "│ ├󰸌 Omarchy Theme",
       "keyColor": "blue",
       "text": "theme=$(omarchy-theme-current); echo -e \"$theme \\e[38m●\\e[37m●\\e[36m●\\e[35m●\\e[34m●\\e[33m●\\e[32m●\\e[31m●\""
     },
     {
       "type": "terminalfont",
-      "key": "└ └",
+      "key": "└ └ Terminal Font",
       "keyColor": "blue"
     },
     {
