@@ -20,6 +20,10 @@ Item {
   property bool historyReady: false
   property bool historyLoaded: false
   property var pendingEntries: []
+  property var persistableEntry: null
+  property string expectingPersistedKey: ""
+  property bool textWatcherEmpty: false
+  property bool imageWatcherEmpty: false
 
   property string historyPath: Quickshell.env("HOME") + "/.local/state/omarchy/clipboard-history.json"
   readonly property string imageDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy/clipboard-images"
@@ -145,8 +149,106 @@ Item {
     if (root.opened) root.rebuildDisplay()
   }
 
+  function resetEmptyWatchers() {
+    root.textWatcherEmpty = false
+    root.imageWatcherEmpty = false
+  }
+
+  function disarmPersist() {
+    root.persistableEntry = null
+    root.expectingPersistedKey = ""
+    root.resetEmptyWatchers()
+    if (typeof persistTextProc !== "undefined") persistTextProc.queuedPayload = ""
+  }
+
+  function persistEntry(entry) {
+    if (!entry) return
+
+    if (entry.type === "image") {
+      if (!entry.path || !entry.mime) return
+      Quickshell.execDetached([
+        "bash", "-c",
+        "mime=$1; path=$2\n" +
+        "[[ -r $path ]] || exit 0\n" +
+        "timeout 1s wl-paste --list-types >/dev/null 2>&1\n" +
+        "[[ $? -eq 1 ]] || exit 0\n" +
+        "wl-copy --type \"$mime\" <\"$path\" >/dev/null 2>&1\n",
+        "omarchy-clipboard-persist",
+        entry.mime,
+        entry.path
+      ])
+    } else if (entry.type === "text" && entry.text) {
+      var payload = JSON.stringify(entry.text)
+      if (persistTextProc.running) {
+        persistTextProc.queuedPayload = payload
+      } else {
+        persistTextProc.payload = payload
+        persistTextProc.stdinEnabled = true
+        persistTextProc.running = true
+      }
+    }
+  }
+
+  function handleWatcherEmpty(source) {
+    if (source === "text") root.textWatcherEmpty = true
+    else if (source === "image") root.imageWatcherEmpty = true
+    else return
+
+    if ((textWatchProc.running && !root.textWatcherEmpty) ||
+        (imageWatchProc.running && !root.imageWatcherEmpty)) {
+      return
+    }
+
+    root.resetEmptyWatchers()
+    if (!root.persistableEntry) return
+
+    var entry = root.persistableEntry
+    root.persistableEntry = null
+    root.expectingPersistedKey = ClipboardHistory.entryKey(entry)
+    root.persistEntry(entry)
+  }
+
   function addClipboardJson(line) {
-    root.addClipboardEntry(ClipboardHistory.parseEntryJson(line))
+    var raw = String(line || "").trim()
+    if (!raw) return
+
+    var parsed
+    try { parsed = JSON.parse(raw) } catch (e) { return }
+    if (!parsed || typeof parsed !== "object") return
+
+    if (parsed.type === "sensitive" || parsed.type === "clear") {
+      root.disarmPersist()
+      return
+    }
+
+    if (parsed.type === "empty") {
+      root.handleWatcherEmpty(parsed.source)
+      return
+    }
+
+    var normalized = ClipboardHistory.normalizeEntry(parsed)
+    if (!normalized) {
+      root.disarmPersist()
+      return
+    }
+
+    var key = ClipboardHistory.entryKey(normalized)
+    if (normalized.type === "text") root.textWatcherEmpty = false
+    else if (normalized.type === "image") root.imageWatcherEmpty = false
+    if (typeof persistTextProc !== "undefined") persistTextProc.queuedPayload = ""
+
+    var isPersistedEcho = root.expectingPersistedKey !== "" && key === root.expectingPersistedKey
+    root.expectingPersistedKey = ""
+
+    if (isPersistedEcho) {
+      if (normalized.type === "text" && root.history.length > 0 && ClipboardHistory.entryKey(root.history[0]) === key) {
+        return
+      }
+    } else {
+      root.persistableEntry = normalized
+    }
+
+    root.addClipboardEntry(normalized)
   }
 
   function requestClearHistory() {
@@ -164,6 +266,7 @@ Item {
   function confirmClearHistory() {
     var previous = root.history
     root.history = ClipboardHistory.clearHistory()
+    root.disarmPersist()
     root.pruneRemovedImages(previous, root.history)
     root.saveHistory()
     root.selectedIndex = 0
@@ -179,6 +282,10 @@ Item {
 
     var row = displayModel.get(index)
     var previous = root.history
+    var removed = previous[row.historyIndex]
+    if (root.persistableEntry && removed && ClipboardHistory.entryKey(root.persistableEntry) === ClipboardHistory.entryKey(removed)) {
+      root.disarmPersist()
+    }
     root.history = ClipboardHistory.removeEntryAt(previous, row.historyIndex)
     root.pruneRemovedImages(previous, root.history)
     root.saveHistory()
@@ -377,7 +484,10 @@ Item {
   Process {
     id: textWatchProc
     command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "text", "--watch", root.captureScript, "text"]
-    onExited: watchRestartTimer.restart()
+    onExited: {
+      root.textWatcherEmpty = false
+      watchRestartTimer.restart()
+    }
     stdout: SplitParser {
       onRead: function(data) { root.addClipboardJson(data) }
     }
@@ -386,9 +496,41 @@ Item {
   Process {
     id: imageWatchProc
     command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "image/png", "--watch", root.captureScript, "image/png"]
-    onExited: watchRestartTimer.restart()
+    onExited: {
+      root.imageWatcherEmpty = false
+      watchRestartTimer.restart()
+    }
     stdout: SplitParser {
       onRead: function(data) { root.addClipboardJson(data) }
+    }
+  }
+
+  // Re-offers text over stdin (never argv) after the source app exits, only
+  // when the live Wayland clipboard is still empty so a newer copy is never
+  // clobbered. JSON-encoding preserves embedded NUL bytes through Process.write.
+  Process {
+    id: persistTextProc
+    property string payload: ""
+    property string queuedPayload: ""
+    command: [
+      "bash", "-c",
+      "timeout 1s wl-paste --list-types >/dev/null 2>&1\n" +
+      "[[ $? -eq 1 ]] || exit 0\n" +
+      "jq -rj '.' | wl-copy >/dev/null 2>&1\n",
+      "omarchy-clipboard-persist"
+    ]
+    onStarted: {
+      write(payload)
+      payload = ""
+      stdinEnabled = false
+    }
+    onExited: {
+      if (queuedPayload !== "") {
+        payload = queuedPayload
+        queuedPayload = ""
+        stdinEnabled = true
+        running = true
+      }
     }
   }
 
