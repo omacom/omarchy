@@ -22,7 +22,7 @@ link="$pi_dir/extensions/omarchy"
 if [[ -L $link && $(readlink "$link") == */default/agents/pi ]]; then
   rm "$link"
 fi
-if [[ -d $package && ! -e $link && ! -L $link ]]; then
+if [[ ! -e ~/.local/state/omarchy/pi-extensions-disabled && -d $package && ! -e $link && ! -L $link ]]; then
   mkdir -p "${link%/*}"
   ln -s "$package" "$link"
 fi

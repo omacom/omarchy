@@ -93,6 +93,20 @@ pass "omarchy-agent-pi-defaults links Omarchy's Pi package to the tree in use an
   fail "a user's own changelog choice and other Pi settings stay, and the startup default still fills in" "$(cat "$test_tmp/pi-theirs/.pi/agent/settings.json")"
 pass "omarchy-agent-pi-defaults fills in Pi's changelog and startup defaults the user hasn't chosen"
 
+# Updates and dev link/unlink run the same defaults helper.
+for home in pi-moved pi-theirs; do
+  HOME="$test_tmp/$home" "$ROOT/bin/omarchy-state" set pi-extensions-disabled
+  HOME="$test_tmp/$home" "$ROOT/bin/omarchy-agent-pi-defaults" "$ROOT"
+done
+[[ ! -L $test_tmp/pi-moved/.pi/agent/extensions/omarchy ]] || fail "opting out removes the managed Pi extension link"
+HOME="$test_tmp/pi-moved" "$ROOT/bin/omarchy-agent-pi-defaults" "$ROOT"
+[[ ! -L $test_tmp/pi-moved/.pi/agent/extensions/omarchy ]] || fail "running setup again respects the Pi extension opt-out"
+[[ $(readlink "$test_tmp/pi-theirs/.pi/agent/extensions/omarchy") == "/opt/elsewhere/pi-package" ]] || fail "opting out preserves a user's own Pi extension link"
+HOME="$test_tmp/pi-moved" "$ROOT/bin/omarchy-state" clear pi-extensions-disabled
+HOME="$test_tmp/pi-moved" "$ROOT/bin/omarchy-agent-pi-defaults" "$ROOT"
+[[ $(readlink "$test_tmp/pi-moved/.pi/agent/extensions/omarchy") == "$ROOT/default/agents/pi" ]] || fail "opting back in restores the managed Pi extension link"
+pass "Pi extension setup respects the user's persistent opt-out"
+
 # The Agent Skills spec caps a description at 1024 characters, and harnesses
 # such as pi flag a longer one. Descriptions are folded YAML, so the lines
 # join with single spaces.
