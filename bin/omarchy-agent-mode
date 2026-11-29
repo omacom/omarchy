@@ -187,20 +187,19 @@ serve)
       resume_args+=("$1")
       thread=true
       ;;
-    *)
-      resume_args+=("$1")
-      ;;
+    *) usage ;;
     esac
     shift
   done
   # Run by an agent, it's that agent that comes back, on the local model or
   # provider it runs on (omarchy-agent tells it), in its latest thread in this
-  # directory: the very thread, told where it is now.
-  if [[ $agent == "false" && -n ${OMARCHY_AGENT:-} ]]; then
+  # directory: the very thread, told where it is now. A model or provider named
+  # outright picks its own agent (omarchy-agent-resume).
+  if [[ $agent == "false" && $runs_on == "false" && -n ${OMARCHY_AGENT:-} ]]; then
     resume_args+=(--agent "$OMARCHY_AGENT")
-    if [[ $runs_on == "false" && -n ${OMARCHY_AGENT_LOCAL_MODEL:-} ]]; then
+    if [[ -n ${OMARCHY_AGENT_LOCAL_MODEL:-} ]]; then
       resume_args+=(--local-model "$OMARCHY_AGENT_LOCAL_MODEL")
-    elif [[ $runs_on == "false" && -n ${OMARCHY_AGENT_PROVIDER:-} ]]; then
+    elif [[ -n ${OMARCHY_AGENT_PROVIDER:-} ]]; then
       resume_args+=(--provider "$OMARCHY_AGENT_PROVIDER")
     fi
   fi
@@ -251,15 +250,16 @@ serve)
     was_armed=true
   fi
   added_now=()
-  # A one-shot resume the user had armed comes back if this arming fails.
+  # The resume armed before, the user's one-shot or an earlier agent mode's,
+  # comes back if this arming fails.
   rm -f "$previous_resume"
-  if [[ $was_armed == "false" && -f $resume_state ]]; then
+  if [[ -f $resume_state ]]; then
     cp "$resume_state" "$previous_resume"
   fi
   undo() {
     if [[ -f $previous_resume ]]; then
       mv -f "$previous_resume" "$resume_state"
-    elif [[ $was_armed == "false" ]]; then
+    else
       omarchy-agent-resume off >/dev/null
     fi
     if [[ " ${added_now[*]} " == *" sudo "* ]]; then
@@ -275,7 +275,6 @@ serve)
   if ! omarchy-agent-resume set "${resume_args[@]}" --every-login >/dev/null; then
     exit 1
   fi
-  mkdir -p "$state"
   if [[ $sudo_wanted == "true" && ! -f $added_sudo ]]; then
     # Even with a timed grant on, the agent needs one that lasts. A grant that
     # was on before is the user's: off leaves it, as it can't tell a timed one
