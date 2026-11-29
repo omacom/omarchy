@@ -960,8 +960,9 @@ source "$ROOT/install/provisioning/kmscon.sh"
 [[ $(omarchy_keymap_xkb ge) == "us,ge pc105 - terminate:ctrl_alt_bksp,grp:shifts_toggle" &&
   $(omarchy_keymap_xkb il) == "us,il pc105 - terminate:ctrl_alt_bksp,grp:shifts_toggle" ]] ||
   fail "a non-Latin layout without US or a toggle gains both" "$(omarchy_keymap_xkb ge) / $(omarchy_keymap_xkb il)"
-[[ $(omarchy_keymap_xkb sr-latin) == "us,rs pc105 ,latin terminate:ctrl_alt_bksp,grp:shifts_toggle" ]] ||
-  fail "Serbian Latin starts in US, as every prompt after kmscon does" "$(omarchy_keymap_xkb sr-latin)"
+[[ $(omarchy_keymap_xkb sr-latin) == "rs pc105 latin terminate:ctrl_alt_bksp" &&
+  $(omarchy_keymap_xkb sr-cy) == "us,rs pc105 - terminate:ctrl_alt_bksp,grp:shifts_toggle" ]] ||
+  fail "Serbian Latin stays native while Serbian Cyrillic starts in US" "$(omarchy_keymap_xkb sr-latin) / $(omarchy_keymap_xkb sr-cy)"
 [[ $(bash -c 'source "$1" && omarchy_keymap_xkb de_CH-latin1' bash "$ROOT/install/provisioning/kmscon.sh") == "ch - - -" ]] ||
   fail "kmscon.sh resolves extra keymaps when sourced on its own"
 [[ $(omarchy_keymap_xkb no-such-keymap) == "us - - -" ]] || fail "an unknown keymap types US" "$(omarchy_keymap_xkb no-such-keymap)"

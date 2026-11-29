@@ -45,8 +45,10 @@ omarchy_keymap_xkb() {
   fi
   layout=${layout:-us}
 
-  # omarchy_hooks.conf's list, Serbian's Latin variants included, as at every
-  # prompt after kmscon.
+  # omarchy_hooks.conf's list. Serbian Latin (rs with a latin variant) types
+  # Latin letters, so kmscon keeps it native.
+  local first_variant=${variant%%,*}
+  [[ ${layout%%,*} == "rs" && $first_variant == latin* && $first_variant != latinunicode* ]] ||
   case ${layout%%,*} in
     af | am | ara | bd | bg | by | et | ge | gr | il | in | iq | ir | kg | kh | kz | la | lk | mk | mm | mn | mv | np | rs | ru | sy | th | tj | ua)
       IFS=, read -ra layouts <<<"$layout"
