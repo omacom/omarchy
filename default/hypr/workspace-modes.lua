@@ -318,24 +318,6 @@ local function arrange(windows, workspace)
   float_for_mode(floating)
 end
 
--- Overlapping windows are placed with the pointer, so a floating workspace
--- focuses on click rather than on hover. Every other workspace keeps the user's
--- own setting.
-local input = {}
-
-local function update_input()
-  local workspace = hl.get_active_workspace()
-  local active = workspace ~= nil and floating_workspace(workspace.id)
-
-  if active == input.floating then
-    return
-  end
-
-  input.floating = active
-
-  hl.config({ input = { follow_mouse = active and 0 or input.follow_mouse } })
-end
-
 -- Windows arrive by opening and by being carried in, and a window rule only ever
 -- fires for the first. One carried back out gives up the floating the mode gave
 -- it rather than staying floating somewhere that tiles.
@@ -345,8 +327,6 @@ local function watch()
   end
 
   watching = true
-
-  input.follow_mouse = hl.get_config("input.follow_mouse")
 
   hl.on("window.open", function(window)
     claim_opened(window)
@@ -369,9 +349,6 @@ local function watch()
       arrange({ window })
     end, { type = "oneshot", timeout = 1 })
   end)
-
-  hl.on("workspace.active", update_input)
-  hl.on("monitor.focused", update_input)
 end
 
 function o.workspace_mode(spec)
@@ -408,7 +385,6 @@ function o.workspace_mode(spec)
 
   arrange(hl.get_workspace_windows(workspace))
   sync_open_rules()
-  update_input()
 end
 
 local function theme_colors()
@@ -547,7 +523,6 @@ function M.apply()
 
   if watching then
     arrange(hl.get_windows())
-    update_input()
   end
 
   if anything_floats() then
