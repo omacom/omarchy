@@ -37,6 +37,11 @@ o.window("folio-chooser", { tag = "+floating-window" })
 
 o.window("omacalc", { float = true })
 
+-- A screensaver being looked at (omarchy agent look screensaver) stays out of
+-- the way of whoever is working.
+o.window("org.omarchy.screensaver-look", { float = true })
+o.window("org.omarchy.screensaver-look", { no_initial_focus = true })
+
 -- Omaview sizes its window to the picture or video it opens, so it floats and
 -- centers without the standard float's fixed size.
 o.window("omaview", { float = true })

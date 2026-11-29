@@ -1,3 +1,5 @@
+//@ pragma AppId org.omarchy.screensaver-look
+
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -98,6 +100,7 @@ ShellRoot {
 
   // omarchy agent look screensaver: a window instead of the overlay, which
   // counts its frames, saves an early and a late picture, and closes itself.
+  // The app id above is this window's, and what its window rule matches.
   LazyLoader {
     active: root.look !== ""
 

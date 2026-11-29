@@ -29,20 +29,18 @@ fi
 budget=10
 look=$(mktemp -d -p "${TMPDIR:-/tmp}" look-XXXXXX)
 
-# Hyprland starts the window with the session's environment, so pass on the
-# caller's: an agent working in another home sees its own screensaver and theme.
-command="export HOME=${HOME@Q} OMARCHY_PATH=${OMARCHY_PATH@Q} PATH=${PATH@Q}; omarchy-screensaver-run ${name@Q} --look ${look@Q} $seconds >${look@Q}/log 2>&1; touch ${look@Q}/done"
-hyprctl dispatch "hl.dsp.exec_cmd($(jq -Rn --arg c "bash -c ${command@Q}" '$c'), { float = true, no_initial_focus = true })" >/dev/null
+# While the display is off nothing on screen draws, and the pictures would
+# never come.
+if ! hyprctl monitors -j | jq -e 'any(.[]; .dpmsStatus)' >/dev/null; then
+  echo "The display is off, so nothing draws. Try again once it is on." >&2
+  exit 1
+fi
 
-for (( i = 0; i < (seconds + 15) * 2; i++ )); do
-  [[ -f $look/done ]] && break
-  sleep 0.5
-done
-
-grep -vE "SCREENSAVER_(FPS|ERROR)" "$look/log" 2>/dev/null
+timeout $((seconds + 15)) omarchy-screensaver-run "$name" --look "$look" "$seconds" 2>"$look/log"
+grep -v "SCREENSAVER_" "$look/log" >&2
 
 if [[ ! -f $look/late.png ]]; then
-  echo "The screensaver did not run. While the display is off, nothing draws: try again once it is on." >&2
+  echo "The screensaver did not run." >&2
   exit 1
 fi
 
