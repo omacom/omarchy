@@ -6,7 +6,7 @@
   },
   "bar": {
     "position": "top",
-    "background": "opaque",
+    "background": "none",
     "layout": {
       "left": [
         {
@@ -80,11 +80,13 @@
       "folio",
       "omarchy-browser",
       "omarchy-terminal",
+      "omarchy-agent",
       "omacalc",
       "omawrite",
       "hype",
-      "monologue",
-      "cliamp"
+      "cliamp",
+      "Game Vibes",
+      "monologue"
     ]
   },
   "plugins": []

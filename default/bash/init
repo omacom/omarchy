@@ -186,4 +186,15 @@ if command -v fzf &> /dev/null; then
   fi
 fi
 
+_omarchy_set_title() {
+  local cmd=${ HISTTIMEFORMAT= history 1; }
+  cmd=${cmd#*[0-9]? }
+  cmd=${cmd%%[[:space:]]*}
+  REPLY=${cmd:+$'\033]2;'"${cmd##*/}"$'\007'}
+}
+
+if [[ $- == *i* && ${TERM:-} != "dumb" && ${TERM:-} != "linux" && ${PS0-} != *"_omarchy_set_title"* ]]; then
+  PS0+='${| _omarchy_set_title; }'
+fi
+
 source "$OMARCHY_PATH/default/bash/completions"

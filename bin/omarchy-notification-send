@@ -271,6 +271,13 @@ fi
 
 hint_count=$((${#hints[@]} / 3))
 
+# Restore the desktop user's runtime directory for callers outside the session.
+# busctl uses that directory to locate the socket and escape its address.
+if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} && -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/bus ]]; then
+  unset DBUS_SESSION_BUS_ADDRESS
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID}"
+fi
+
 # Call org.freedesktop.Notifications.Notify directly — never notify-send. Its
 # argv parsing is the surface that reinterprets a relayed headline like
 # `--hint=…` or `-rf` as options or hints; busctl takes each value as one typed
