@@ -50,6 +50,7 @@ pci_rescan_sleep=${OMARCHY_T2_BCM4377_RESCAN_SLEEP:-0.5}
 iface_tries=${OMARCHY_T2_BCM4377_IFACE_TRIES:-100}
 stamp=$run_root/omarchy-t2-bcm4377-unloaded
 wlan_off_stamp=$run_root/omarchy-t2-bcm4377-wlan-off
+wifi_restored_stamp=$run_root/omarchy-t2-bcm4377-wifi-restored
 bt_switch_stamp=$run_root/omarchy-t2-bcm4377-bt-rfkill
 rescan_stamp=$run_root/omarchy-t2-bcm4377-rescan
 pci_lock=$run_root/omarchy-t2-bcm4377.lock
@@ -693,12 +694,15 @@ bring_wifi_up() {
     return 1
   fi
   set_bcm_wlan_soft "$value"
+  mkdir -p "${wifi_restored_stamp%/*}"
   if [[ $value == 1 ]]; then
     persist_wlan 1
+    : >"$wifi_restored_stamp"
     return 0
   fi
   nmcli radio wifi on >/dev/null 2>&1 || true
   persist_wlan 0
+  : >"$wifi_restored_stamp"
 }
 
 pre() {
@@ -707,7 +711,7 @@ pre() {
   fi
 
   # A stamp left from an earlier cycle must not look like this attempt finished.
-  rm -f "$stamp"
+  rm -f "$stamp" "$wifi_restored_stamp"
   cancel_inflight
   if [[ -f $rescan_stamp ]]; then
     complete_pending_rescan || true
@@ -765,7 +769,9 @@ resume() {
     return 1
   fi
 
-  if ! wifi_bdf >/dev/null; then
+  if [[ -f $wifi_restored_stamp ]] && loaded brcmfmac && [[ -n $(wifi_ifaces) ]]; then
+    :
+  elif ! wifi_bdf >/dev/null; then
     wifi_status=1
   elif ! wait_for_pci_wifi_d0; then
     echo "BCM4377 Wi-Fi function is not in D0; refusing to probe brcmfmac" >&2

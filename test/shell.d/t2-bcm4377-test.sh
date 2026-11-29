@@ -1185,3 +1185,39 @@ assert_status 0 "$status" "attempt 2 recovers Wi-Fi without reversing Bluetooth"
 [[ $(<"$rfkill_dir/pci-0000:73:00.1:bluetooth") == 1 ]] ||
   fail "attempt 2 does not overwrite persisted Bluetooth block from retry window"
 pass "a user Bluetooth toggle during Wi-Fi reload retries is preserved"
+
+# Wi-Fi snapshot preservation across partial-rescan retries: if attempt 1
+# brings Wi-Fi up while Bluetooth is still missing, a user turning Wi-Fi off
+# before attempt 2 must not have Wi-Fi turned back on.
+setup_sysfs
+set +e
+run_helper "$suspend" pre
+status=$?
+set -e
+assert_status 0 "$status" "pre snapshots Wi-Fi on before suspend"
+rm -f "$sys/bus/pci/devices/0000:73:00.1"
+rm -rf "$sys/module/brcmfmac" "$sys/module/hci_bcm4377" "$sys/class/net/wlp115s0f0"
+printf '%s\n1\n0\n' "$sys/class/pci_bus/0000:73/rescan" >"$run/omarchy-t2-bcm4377-rescan"
+set +e
+D0_TRIES=2 D0_SLEEP=0 RECOVER_IFACE=1 run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 1 "$status" "attempt 1 brings Wi-Fi up while continuing to retry missing Bluetooth"
+[[ -d $sys/class/net/wlp115s0f0 ]] ||
+  fail "attempt 1 restored the Wi-Fi interface"
+# User turns Wi-Fi off before attempt 2, and Bluetooth returns.
+printf '1\n' >"$sys/bus/pci/devices/0000:73:00.0/ieee80211/phy0/rfkill1/soft"
+printf '1\n' >"$rfkill_dir/pci-0000:73:00.0:wlan"
+ln -sfn "$sys/devices/pci0000:00/0000:00:1c.0/0000:73:00.1" "$sys/bus/pci/devices/0000:73:00.1"
+set +e
+D0_TRIES=2 D0_SLEEP=0 run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 0 "$status" "attempt 2 finishes Bluetooth recovery without reversing Wi-Fi"
+grep -Fq $'nmcli\tradio\twifi\ton' "$calls" &&
+  fail "attempt 2 does not turn Wi-Fi back on after the user turned it off" "$(cat "$calls")"
+[[ $(<"$sys/bus/pci/devices/0000:73:00.0/ieee80211/phy0/rfkill1/soft") == 1 ]] ||
+  fail "attempt 2 preserves the user's Wi-Fi soft block"
+[[ $(<"$rfkill_dir/pci-0000:73:00.0:wlan") == 1 ]] ||
+  fail "attempt 2 preserves the persisted Wi-Fi soft block"
+pass "a user Wi-Fi toggle during partial-rescan retries is preserved"
