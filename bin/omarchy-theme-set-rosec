@@ -1,4 +1,8 @@
 #!/bin/bash
+
+# omarchy:summary=Sync the RoSec prompt theme with Omarchy
+# omarchy:hidden=true
+
 set -euo pipefail
 
 colors_file="$HOME/.local/state/omarchy/current/theme/colors.toml"
