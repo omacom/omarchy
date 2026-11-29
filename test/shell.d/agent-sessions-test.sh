@@ -73,3 +73,37 @@ done
 [[ $(cat "$tmp/launches" 2>/dev/null) == "$home --agent claude --session athome" ]] ||
   fail "a session resumes in its own folder" "$(cat "$tmp/launches" 2>/dev/null)"
 pass "a session resumes in its own folder"
+
+rm "$tmp/launches"
+[[ $(sessions open codex shown 2>/dev/null) == "launched" ]] || fail "a Codex session resumes"
+for _ in {1..50}; do
+  [[ -s $tmp/launches ]] && break
+  sleep 0.1
+done
+[[ $(cat "$tmp/launches" 2>/dev/null) == "$project --agent codex --session shown --account-home=" ]] ||
+  fail "a Codex session resumes in the home it was read from" "$(cat "$tmp/launches" 2>/dev/null)"
+pass "a Codex session resumes in the home it was read from"
+
+# A title that has scrolled out of what is read stays known.
+file="$home/.claude/projects/p/typed.jsonl"
+echo '{"type": "custom-title", "customTitle": "Named by hand"}' >>"$file"
+sessions list >/dev/null 2>&1
+python3 -c 'import json, sys; open(sys.argv[1], "a").write((json.dumps({"type": "progress", "pad": "x" * 1000}) + "\n") * 400)' "$file"
+sed -i '/Named by hand/d' "$file"
+[[ $(sessions list 2>/dev/null | jq -r '.sessions[] | select(.id == "typed") | .title') == "Named by hand" ]] ||
+  fail "a saved title survives the transcript growing"
+pass "a saved title survives the transcript growing"
+
+python3 - "$tmp/other.db" "$project" <<'PY'
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+db.execute("create table session_v2 (id, title, directory, time_updated, parent_id, time_archived)")
+db.execute("insert into session_v2 values ('elsewhere', 't', ?, 1, null, null)", (sys.argv[2],))
+db.commit()
+PY
+rm -rf "$home/.cache"
+echo "not a folder" >"$home/.cache"
+listed=$(OPENCODE_DB="$tmp/other.db" sessions list 2>/dev/null | jq -r '[.sessions[] | "\(.agent)/\(.id)"] | join(" ")')
+[[ " $listed " == *" opencode/elsewhere "* ]] || fail "OPENCODE_DB points at the database listed" "$listed"
+[[ " $listed " == *" claude/typed "* ]] || fail "Claude sessions are listed when the cache can't be saved" "$listed"
+pass "another OpenCode database is read, and an unwritable cache hides nothing"

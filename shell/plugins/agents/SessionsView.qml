@@ -103,14 +103,17 @@ Item {
     else message = Commons.I18n.t("agents.sessionFailed")
   }
 
+  // A number written the way the language writes it.
+  function number(value) { return Commons.I18n.formatNumber(value, 0) }
+
   function age(updated) {
     var minutes = Math.floor((nowMs - updated) / 60000)
     if (!updated) return ""
     if (minutes < 1) return Commons.I18n.t("agents.durationNow")
-    if (minutes < 60) return Commons.I18n.t("agents.durationMinutes").arg(minutes)
+    if (minutes < 60) return Commons.I18n.t("agents.durationMinutes").arg(number(minutes))
     var hours = Math.floor(minutes / 60)
-    if (hours < 24) return Commons.I18n.t("agents.durationHoursMinutes").arg(hours).arg(minutes % 60)
-    return Commons.I18n.t("agents.durationDaysHours").arg(Math.floor(hours / 24)).arg(hours % 24)
+    if (hours < 24) return Commons.I18n.t("agents.durationHoursMinutes").arg(number(hours)).arg(number(minutes % 60))
+    return Commons.I18n.t("agents.durationDaysHours").arg(number(Math.floor(hours / 24))).arg(number(hours % 24))
   }
 
   function handleKey(event) {
@@ -175,7 +178,8 @@ Item {
     HeroButton {
       id: backButton
       fontFamily: view.fontFamily
-      glyph: "󰁍"
+      // Back points against the reading direction.
+      glyph: Commons.I18n.rightToLeft ? "󰁔" : "󰁍"
       tooltip: Commons.I18n.t("agents.backToLimits")
       onClicked: view.back()
     }

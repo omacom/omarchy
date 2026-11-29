@@ -132,11 +132,14 @@ Item {
     return names[kind] || kind
   }
 
+  // A number written the way the language writes it.
+  function number(value) { return Commons.I18n.formatNumber(value || 0, 0) }
+
   function progressTitle() {
     if (starting || progress.phase === "checking" && learning) return Commons.I18n.t("agents.skillsChecking")
     if (progress.state === "running" && progress.phase === "grouping") return Commons.I18n.t("agents.skillsGrouping")
-    if (progress.state === "running") return Commons.I18n.t("agents.skillsReading").arg(progress.done + 1).arg(progress.total)
-    if (progress.state === "done") return Commons.I18n.t("agents.skillsDone").arg(progress.found || 0).arg(progress.done || 0).arg(progress.proposals || 0)
+    if (progress.state === "running") return Commons.I18n.t("agents.skillsReading").arg(number(progress.done + 1)).arg(number(progress.total))
+    if (progress.state === "done") return Commons.I18n.t("agents.skillsDone").arg(number(progress.found)).arg(number(progress.done)).arg(number(progress.proposals))
     if (progress.state === "error") return Commons.I18n.t("agents.skillsError").arg(progress.message)
     if (progress.state === "stopped") return Commons.I18n.t("agents.skillsStopped")
     return ""
@@ -289,7 +292,8 @@ Item {
     HeroButton {
       id: backButton
       fontFamily: view.fontFamily
-      glyph: "󰁍"
+      // Back points against the reading direction.
+      glyph: Commons.I18n.rightToLeft ? "󰁔" : "󰁍"
       tooltip: Commons.I18n.t("agents.backToLimits")
       onClicked: view.openId !== "" ? view.close() : view.back()
     }
@@ -443,7 +447,7 @@ Item {
             visible: !!entry.modelData.heading
             topPadding: Style.space(8)
             text: entry.modelData.heading === "agents.skillsPending" ? Commons.I18n.t("agents.skillsPending")
-              : entry.modelData.heading === "agents.skillsWaiting" ? Commons.I18n.t("agents.skillsWaiting").arg(view.library.waiting.length)
+              : entry.modelData.heading === "agents.skillsWaiting" ? Commons.I18n.t("agents.skillsWaiting").arg(view.number(view.library.waiting.length))
               : entry.modelData.heading === "agents.skillsInstalled" ? Commons.I18n.t("agents.skillsInstalled")
               : entry.modelData.heading ? Commons.I18n.t("agents.skillsLessons") : ""
             foreground: view.foreground
@@ -458,7 +462,7 @@ Item {
             fontFamily: view.fontFamily
             text: entry.modelData.kind === "allow" ? Commons.I18n.t("agents.skillsAllow")
               : view.learning ? Commons.I18n.t("agents.skillsLearning")
-              : view.library && view.library.waiting.length > 0 ? Commons.I18n.t("agents.skillsLearn").arg(view.library.waiting.length)
+              : view.library && view.library.waiting.length > 0 ? Commons.I18n.t("agents.skillsLearn").arg(view.number(view.library.waiting.length))
               : Commons.I18n.t("agents.skillsNothingNew")
             onClicked: view.activate(entry.index)
           }
@@ -519,8 +523,8 @@ Item {
                   if (!row.item) return ""
                   if (row.kind === "proposal")
                     return [row.item.new ? Commons.I18n.t("agents.skillNew") : Commons.I18n.t("agents.skillUpdate"),
-                            Commons.I18n.t("agents.skillRules").arg(row.item.rules.length)].join(" · ")
-                  return [Commons.I18n.t("agents.skillRules").arg(row.item.rules),
+                            Commons.I18n.t("agents.skillRules").arg(view.number(row.item.rules.length))].join(" · ")
+                  return [Commons.I18n.t("agents.skillRules").arg(view.number(row.item.rules)),
                           row.item.disabled ? Commons.I18n.t("agents.skillDisabled") : "",
                           row.item.edited ? Commons.I18n.t("agents.skillEdited") : ""].filter(function(part) { return part !== "" }).join(" · ")
                 }
@@ -603,8 +607,8 @@ Item {
               width: parent.width - Style.space(70)
               textFormat: Text.PlainText
               text: score.modelData.enough
-                ? Commons.I18n.t("agents.scoreRate").arg(score.modelData.rate).arg(score.modelData.passed).arg(score.modelData.total).arg(score.modelData.range[0]).arg(score.modelData.range[1])
-                : Commons.I18n.t("agents.scoreFew").arg(score.modelData.passed).arg(score.modelData.total)
+                ? Commons.I18n.t("agents.scoreRate").arg(view.number(score.modelData.rate)).arg(view.number(score.modelData.passed)).arg(view.number(score.modelData.total)).arg(view.number(score.modelData.range[0])).arg(view.number(score.modelData.range[1]))
+                : Commons.I18n.t("agents.scoreFew").arg(view.number(score.modelData.passed)).arg(view.number(score.modelData.total))
               color: score.modelData.enough ? view.foreground : view.dim
               wrapMode: Text.WordWrap
               font.family: view.fontFamily
@@ -688,7 +692,7 @@ Item {
           Text {
             width: parent.width
             textFormat: Text.PlainText
-            text: [Commons.I18n.t("agents.skillEvidence").arg(rule.modelData.evidence.length)].concat(
+            text: [Commons.I18n.t("agents.skillEvidence").arg(view.number(rule.modelData.evidence.length))].concat(
               rule.modelData.evidence.map(function(proof) { return "• " + proof.agent + " · " + proof.project + ": " + proof.lesson })).join("\n")
             color: view.dim
             wrapMode: Text.WordWrap

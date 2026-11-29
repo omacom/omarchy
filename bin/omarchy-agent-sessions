@@ -16,9 +16,13 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote
 
+BIN = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(BIN.parent / "shell/plugins/agents"))
+from collectors import opencode_db  # noqa: E402
+
 HOME = Path(os.environ["HOME"])
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache") / "omarchy/agent-sessions.json"
-DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
 PEEK_BYTES = 16 * 1024
 HEAD_BYTES = 256 * 1024
 TAIL_BYTES = 64 * 1024
@@ -124,7 +128,13 @@ def claude():
       stat = os.stat(path)
       key = [stat.st_mtime_ns, stat.st_size]
       known = cache.get(path)
-      record = known[1] if known and known[0] == key else read_claude_transcript(path, stat.st_size)
+      if known and known[0] == key:
+        record = known[1]
+      else:
+        record = read_claude_transcript(path, stat.st_size)
+        # A title written once can drift out of both windows as the file grows.
+        if record and known and known[1]:
+          record.update({name: known[1][name] for name in ("custom", "title") if not record[name] and known[1].get(name)})
     except OSError:
       continue
     fresh[path] = [key, record]
@@ -145,13 +155,24 @@ def claude():
     found.append(item)
 
   if fresh != cache:
+    save_cache(fresh)
+  return found
+
+
+def save_cache(records):
+  temporary = None
+  try:
     CACHE.parent.mkdir(parents=True, exist_ok=True)
     # mkstemp creates the file private to the user: it holds prompt text.
     handle, temporary = tempfile.mkstemp(dir=CACHE.parent)
     with os.fdopen(handle, "w", encoding="utf-8") as file:
-      json.dump(fresh, file)
+      json.dump(records, file)
     os.replace(temporary, CACHE)
-  return found
+  except OSError as error:
+    # The cache only saves time: without it the list is slower, not empty.
+    print(f"claude cache: {error}", file=sys.stderr)
+    if temporary and os.path.exists(temporary):
+      os.unlink(temporary)
 
 
 def codex():
@@ -167,7 +188,7 @@ def codex():
 
 
 def opencode():
-  rows = query(DATA / "opencode/opencode.db",
+  rows = query(opencode_db(),
                "select id, title, directory, time_updated from session_v2 where parent_id is null and time_archived is null")
   return [session("opencode", row["id"], row["title"], row["directory"], row["time_updated"]) for row in rows]
 
@@ -371,6 +392,10 @@ def open_session(agent, id, force):
     detach(["omarchy-launch-tui", "--app-id=org.omarchy.agent", "vibe", "--resume", id, "--workdir", item["cwd"]], item["cwd"])
   else:
     command = ["omarchy-agent", "--agent", agent, "--session", id]
+    # Codex sessions are read from the primary home, so they resume there
+    # whichever account new sessions use. Claude's accounts share theirs.
+    if agent == "codex":
+      command.append("--account-home=")
     if subprocess.run(command + ["--check"], cwd=item["cwd"], capture_output=True).returncode != 0:
       return "failed"
     detach(command, item["cwd"])
