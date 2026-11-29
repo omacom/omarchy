@@ -130,7 +130,7 @@ else
   [[ -n $agent ]] && server_args+=(--agent "$agent")
   [[ -n $model ]] && server_args+=(--model "$model")
 
-  setsid /usr/bin/node "$OMARCHY_PATH/default/games/vibes-server.mjs" "${server_args[@]}" </dev/null >/dev/null 2>&1 &
+  setsid node "$OMARCHY_PATH/default/games/vibes-server.mjs" "${server_args[@]}" </dev/null >/dev/null 2>&1 &
   ready_json=$(timeout 5 cat "$ready_fifo" || true)
   rm -f "$ready_fifo"
   trap - EXIT

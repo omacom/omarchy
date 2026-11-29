@@ -4,10 +4,12 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+require_command node
+
 # Verify Game Vibes Studio's security isolation (one-time boot nonce, HttpOnly
 # cookie, Host/Origin/Sec-Fetch-Site checks, cross-origin games port, path
 # traversal guard, mode-0600 runtime IPC descriptor) and live SSE hot-reload.
-/usr/bin/node - "$ROOT" <<'NODE'
+node --input-type=module - "$ROOT" <<'NODE'
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,7 +29,7 @@ fs.writeFileSync(
 );
 
 const server = spawn(
-  '/usr/bin/node',
+  process.execPath,
   [path.join(root, 'default/games/vibes-server.mjs'), '--print-ready', '--no-idle-exit'],
   {
     env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime },
@@ -218,7 +220,7 @@ printf '<!doctype html><title>Malibu Arkanoid</title>' > "$HOME/Games/vibes/prem
 printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu Arkanoid."}}\\n'
 `, { mode: 0o755 });
   const srv2 = spawn(
-    '/usr/bin/node',
+    process.execPath,
     [path.join(root, 'default/games/vibes-server.mjs'), '--print-ready', '--no-idle-exit'],
     {
       env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, PATH: `${mockBin}:${process.env.PATH}` },
@@ -312,7 +314,7 @@ printf 'pi:%s\\n' "$*" >> "${warmupLog}"
 printf '{"text":"Built with local model."}\\n'
 `, { mode: 0o755 });
   const srv3 = spawn(
-    '/usr/bin/node',
+    process.execPath,
     [path.join(localRoot, 'default/games/vibes-server.mjs'), '--print-ready', '--no-idle-exit'],
     {
       env: { ...process.env, OMARCHY_PATH: localRoot, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, PATH: `${localBin}:${process.env.PATH}` },
