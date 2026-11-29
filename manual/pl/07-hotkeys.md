@@ -1,34 +1,34 @@
 # Skróty klawiszowe
 
-Wszystkie główne powiązania klawiszy możesz zobaczyć za pomocą `Super + K` (powiązania Tmux za pomocą `Super + Alt + K`, a powiązania Herdr za pomocą `Super + Ctrl + K`).
+Możesz zobaczyć wszystkie główne skróty klawiszowe za pomocą `Super + K` (skróty Tmux za pomocą `Super + Alt + K`, a skróty Herdr za pomocą `Super + Ctrl + K`).
 
 ## Jak ułożone są skróty klawiszowe
 
-Każdy skrót klawiszowy znajduje się na płaszczyźnie wyznaczonej przez jego modyfikatory, a każda płaszczyzna ma jedno zadanie. To właśnie sprawia, że skróty nie zlewają się ze sobą, i oznacza, że zazwyczaj możesz zgadnąć, gdzie coś się znajduje.
+Każdy skrót klawiszowy znajduje się na płaszczyźnie wyznaczonej przez jego modyfikatory, a każda płaszczyzna ma jedno zadanie. To właśnie sprawia, że skróty nie zlewają się ze sobą, i oznacza, że zwykle możesz zgadnąć, gdzie coś się znajduje.
 
-| Płaszczyzna | Co się tam znajduje | Przykłady |
+| Płaszczyzna | Co na niej jest | Przykłady |
 | --- | --- | --- |
-| `Super + key` | System: okna, obszary robocze, układy i główne menu | `Super + Space` menu Omarchy, `Super + W` zamknij okno, `Super + F` pełny ekran |
+| `Super + key` | System: okna, przestrzenie robocze, układy i główne menu | `Super + Space` menu Omarchy, `Super + W` zamknij okno, `Super + F` pełny ekran |
 | `Super + Shift + key` | Aplikacje | `Super + Shift + B` przeglądarka, `Super + Shift + E` e-mail, `Super + Shift + N` edytor |
 | `Super + Ctrl + key` | Panele i menu systemowe | `Super + Ctrl + A` audio, `Super + Ctrl + N` sieć, `Super + Ctrl + C` menu przechwytywania |
 | `Super + Ctrl + Alt + key` | Szybkie akcje i komunikaty | `Super + Ctrl + Alt + T` pokaż czas, `Super + Ctrl + Alt + B` bateria, `Super + Ctrl + Alt + C` zrzut ekranu |
 
-Dodanie `Alt` do skrótu daje wariant tego samego, nigdy coś niepowiązanego:
+Dodanie `Alt` do skrótu daje wariant tej samej rzeczy, nigdy coś niezwiązanego:
 
 - `Super + Shift + B` otwiera przeglądarkę; `Super + Shift + Alt + B` otwiera okno prywatne
 - `Super + Shift + E` otwiera e-mail; `Super + Shift + Alt + E` rozpoczyna nowy
 - `Super + F` przechodzi na pełny ekran; `Super + Alt + F` przechodzi na pełną szerokość
 - `Super + Ctrl + C` otwiera menu przechwytywania; `Super + Ctrl + Alt + C` pomija menu i robi zrzut ekranu
 
-Podczas dodawania skrótu:
+Gdy dodajesz skrót:
 
-1. Najpierw wybierz płaszczyznę na podstawie tego, co robi, potem wybierz klawisz.
-2. Nie przesuwaj istniejącego skrótu, żeby zrobić miejsce. Znajdź wolny klawisz na właściwej płaszczyźnie.
-3. Używaj `Alt` tylko dla wariantu skrótu bez niego.
+1. Wybierz płaszczyznę na podstawie tego, co robi, a potem wybierz klawisz.
+2. Nie przenoś istniejącego skrótu, żeby zrobić miejsce. Znajdź wolny klawisz na właściwej płaszczyźnie.
+3. Używaj `Alt` tylko do wariantu skrótu bez niego.
 
-Kilka skrótów łamie te zasady, bo tak jest wygodniej. `Shift` ze strzałką lub `Tab` przesuwa lub odwraca kierunek zamiast otwierać aplikację, a `Print`, klawisze multimedialne, `Alt + Tab` i `Ctrl + Alt + Del` działają tak, jak wszędzie indziej. To wyjątki, a nie wzorce do naśladowania.
+Kilka skrótów łamie te zasady, bo tak jest wygodniej. `Shift` ze strzałką lub `Tab` przenosi lub odwraca zamiast otwierać aplikację, a `Print`, klawisze multimedialne, `Alt + Tab` i `Ctrl + Alt + Del` działają tak, jak wszędzie indziej. To wyjątki, nie wzorce do kopiowania.
 
-Jeśli domyślny układ ci nie odpowiada (powiedzmy, że chcesz `Super + Shift + S` do zrzutów ekranu, jak w Windows), zmień go w `~/.config/hypr/bindings.lua`.
+Jeśli domyślny Ci nie pasuje (powiedzmy, że chcesz `Super + Shift + S` do zrzutów ekranu jak w Windows), przypisz go na nowo w `~/.config/hypr/bindings.lua`.
 
 ## Nawigacja
 
@@ -38,62 +38,70 @@ Jeśli domyślny układ ci nie odpowiada (powiedzmy, że chcesz `Super + Shift +
 | `Super + Alt + Space` | Siatka aplikacji |
 | `Super + Escape` | Menu systemowe (uśpij, uruchom ponownie itd.)  |
 | `Super + Ctrl + L` | Zablokuj komputer |
-| `Super + W` lub `Super + Q` | Zamknij okno             |
+| `Super + W` or `Super + Q` | Zamknij okno             |
 | `Ctrl + Alt + Del` | Zamknij wszystkie okna |
+| `Super + K` | Pokaż wszystkie skróty klawiszowe |
+| `Super + Alt + K` | Pokaż skróty klawiszowe tmux |
+| `Super + Ctrl + K` | Pokaż skróty klawiszowe herdr |
+| `Super + M` | Zminimalizuj okno do docka |
 | `Super + T`               | Przełącz okno między trybem kafelkowym a pływającym             |
 | `Super + J` | Przełącz pozycję okna (poziomo/pionowo) |
 | `Super + O`               | Przełącz okno w tryb sticky'n'floating |
-| `Super + L`               | Przełączaj cyklicznie układy dwindle, scrolling i floating |
-| `Super + Alt + L`         | Przełączaj cyklicznie układy w odwrotnej kolejności |
+| `Super + L`               | Przełączaj między układami dwindle, scrolling i floating |
+| `Super + Alt + L`         | Przełączaj układy w odwrotnej kolejności |
 | `Super + P`               | Przełącz styl pseudo okna (naturalny kontra rozciągnięty) |
 | `Super + F`                 | Przejdź na pełny ekran              |
 | `Super + Alt + F`                 | Przejdź na pełną szerokość              |
 | `Super + Ctrl + F`                 | Przejdź na pełny ekran wewnątrz okna              |
-| `Super + 1/2/3/4`         | Przejdź do określonego obszaru roboczego na monitorze z fokusem |
-| `Super + Tab` | Przejdź do następnego obszaru roboczego na monitorze z fokusem |
-| `Super + Shift + Tab` | Przejdź do poprzedniego obszaru roboczego na monitorze z fokusem |
-| `Super + Ctrl + Tab` | Przejdź do wcześniejszego obszaru roboczego na monitorze z fokusem |
-| `Super + Shift + 1/2/3/4` | Przenieś okno do obszaru roboczego na monitorze z fokusem |
-| `Super + Shift + Alt + 1/2/3/4` | Przenieś okno do obszaru roboczego na monitorze z fokusem bez podążania za nim |
+| `Super + 1…9/0`         | Przejdź do konkretnej przestrzeni roboczej (0 to 10) na aktywnym monitorze |
+| `Super + Tab` | Przejdź do następnej przestrzeni roboczej na aktywnym monitorze |
+| `Super + Shift + Tab` | Przejdź do poprzedniej przestrzeni roboczej na aktywnym monitorze |
+| `Super + Ctrl + Tab` | Przejdź do wcześniejszej przestrzeni roboczej na aktywnym monitorze |
+| `Super + Shift + 1…9/0` | Przenieś okno do przestrzeni roboczej na aktywnym monitorze |
+| `Super + Shift + Alt + 1…9/0` | Przenieś okno do przestrzeni roboczej na aktywnym monitorze bez podążania za nim |
 | `Super + S` | Przełącz pełny scratchpad |
 | `Super + Alt + S` | Przenieś okno do pełnego scratchpada |
-| `Super + Grave` | Przełącz konsolę Quake |
-| `Super + Shift + Grave` | Przenieś okno do konsoli Quake |
+| `Super + the key above Tab` (grave w układach amerykańskich) | Przełącz konsolę Quake |
+| `Super + Shift + the key above Tab` (grave w układach amerykańskich) | Przenieś okno do konsoli Quake |
 | `Super + Shift + Ctrl + Arrows` | Przenieś okno na monitor w tym kierunku |
-| `Super + Shift + Alt + Arrows` | Przenieś obszar roboczy na monitor w tym kierunku |
-| `Super + Arrow`  | Przenieś fokus na okno w kierunku strzałki, przechodząc na monitor po tej stronie przy krawędzi ekranu |
+| `Super + Shift + Alt + Arrows` | Przenieś przestrzeń roboczą na monitor w tym kierunku |
+| `Super + Arrow`  | Przenieś fokus na okno w kierunku strzałki, przechodząc na monitor po tej stronie na krawędzi ekranu |
 | `Super + Shift + Arrow`  | Zamień okno z innym w kierunku strzałki, w tym z oknem na monitorze po tej stronie |
 | `Super + Minus` | Powiększ okno w lewo |
-| `Super + Equal` | Zmniejsz okno w lewo |
-| `Super + Shift + Minus` | Zmniejsz okno w górę |
+| `Super + Equal` | Pomniejsz okno w lewo |
+| `Super + Shift + Minus` | Pomniejsz okno w górę |
 | `Super + Shift + Equal` | Powiększ okno w dół |
 | `Super + Alt + Minus/Equal` | To samo zmienianie rozmiaru w mniejszych krokach |
 | `Super + Ctrl + Minus/Equal` | To samo zmienianie rozmiaru w większych krokach |
 | `Super + Alt + Home` | Zapisz szerokość okna |
 | `Super + Home` | Przywróć zapisaną szerokość okna |
-| `Super + Left Mouse` | Przeciągnij okno |
+| `Super + Left Mouse` | Przeciągaj okno |
 | `Super + Right Mouse` | Zmień rozmiar okna |
-| `Super + Scroll Wheel` | Przewijaj obszary robocze na monitorze z fokusem |
+| `Super + Scroll Wheel` | Przewijaj przestrzenie robocze na aktywnym monitorze |
 | `Super + G`               | Przełącz grupowanie okien      |
-| `Super + Alt + G`               | Wyjmij okno z grupy      |
-| `Super + Alt + Tab`               | Przełączaj cyklicznie okna w grupie      |
-| `Super + Alt + Shift + Tab`               | Przełączaj cyklicznie wstecz okna w grupie      |
-| `Super + Alt + Scroll Wheel` | Przełączaj cyklicznie okna w grupie |
-| `Super + Alt + 1/2/3/4/5`               | Przejdź do określonego okna w grupie      |
+| `Super + Alt + G`               | Wyprowadź okno z grupy      |
+| `Super + Alt + Tab`               | Przełączaj między oknami w grupie      |
+| `Super + Alt + Shift + Tab`               | Przełączaj wstecz między oknami w grupie      |
+| `Super + Alt + Scroll Wheel` | Przełączaj między oknami w grupie |
+| `Super + Alt + 1/2/3/4/5`               | Przejdź do konkretnego okna w grupie      |
 | `Super + Alt + Arrow`  | Przenieś okno do grupy w kierunku strzałki, w tym okno na monitorze po tej stronie |
-| `Super + Ctrl + Left/Right`  | Przemieszczaj się między oknami wewnątrz grupy kafelkowej |
-| `Super + Ctrl + Z` | Przybliż ekran (powtórz, aby przybliżyć bardziej) |
-| `Super + Ctrl + Alt + Z` | Oddal ekran całkowicie |
+| `Super + Ctrl + Left/Right`  | Przechodź między oknami wewnątrz grupy kafelkowej |
+| `Super + Ctrl + Z` | Powiększ ekran (powtórz, aby powiększyć bardziej) |
+| `Super + Ctrl + Alt + Z` | Całkowicie pomniejsz ekran |
 | `Super + /` | Przechodź do przodu przez opcje skalowania monitora |
-| `Super + Alt + /` | Przechodź do tyłu przez opcje skalowania monitora |
-| `Alt + Tab` | Przełączaj cyklicznie do przodu okna w aktywnym obszarze roboczym |
-| `Alt + Shift + Tab` | Przełączaj cyklicznie wstecz okna w aktywnym obszarze roboczym |
-| `Ctrl + Alt + Tab`| Przełączaj cyklicznie fokus do przodu między monitorami |
-| `Ctrl + Alt + Shift + Tab`| Przełączaj cyklicznie fokus wstecz między monitorami |
+| `Super + Alt + /` | Przechodź wstecz przez opcje skalowania monitora |
+| `Alt + Tab` | Przełączaj do przodu między oknami w aktywnej przestrzeni roboczej |
+| `Alt + Shift + Tab` | Przełączaj wstecz między oknami w aktywnej przestrzeni roboczej |
+| `Ctrl + Alt + Tab`| Przełączaj fokus do przodu między monitorami |
+| `Ctrl + Alt + Shift + Tab`| Przełączaj fokus wstecz między monitorami |
+| `Super + I` | Przełącz język wprowadzania (przy więcej niż jednym układzie lub metodzie wprowadzania) |
+| `Super + Shift + I` | Przełącz język wprowadzania z powrotem |
 
-Skróty do zmiany rozmiaru używają fizycznych klawiszy `code:20` i `code:21` (XKB `<AE11>` i `<AE12>`), niezależnie od znaków nadrukowanych na klawiaturze. Na klawiaturach amerykańskich te klawisze to `-` i `=`; na klawiaturach japońskich (JIS) to `-` i `^`; na klawiaturach hiszpańskich to `'` i `¡`. W JIS `Super + ^` to `Super + Equal`, a `Super + Shift + -` (który wpisuje `=`) to `Super + Shift + Minus`.
+Na touchpadzie przeciągnięcia trzema i czterema palcami przełączają przestrzenie robocze, przenoszą okna oraz otwierają menu i konsolę Quake; zobacz [klawiatura, mysz i touchpad](34-keyboard-mouse-trackpad.md), aby poznać gesty.
 
-## Kontrola systemu
+Zmiana rozmiaru używa dwóch klawiszy na prawo od 0, cokolwiek Twoja klawiatura na nich drukuje: `-` i `=` na klawiaturach amerykańskich, `+` i `´` na duńskich i szwedzkich, `+` i `\` na norweskiej, `ß` i `´` na niemieckiej, `'` i `¡` na hiszpańskiej oraz `-` i `^` na japońskiej (JIS). `Super + K` wyświetla je tak, jak drukuje je Twoja klawiatura. Na JIS `Super + ^` to `Super + Equal`, natomiast `Super + Shift + -` (który wpisuje `=`) to `Super + Shift + Minus`. Skalowanie monitora i menedżer haseł używają `/`; w układach, które wpisują `/` tylko z Shift, jak większość europejskich, używają zamiast tego klawisza na lewo od prawego Shift (`-` na duńskim i niemieckim).
+
+## Sterowanie systemowe
 
 | Skrót                  | Funkcja              |
 | ----------------------- | --------------------- |
@@ -107,12 +115,14 @@ Skróty do zmiany rozmiaru używają fizycznych klawiszy `code:20` i `code:21` (
 | `Super + Ctrl + Alt + E`           | Panel zegara światowego    |
 | `Super + Ctrl + 1-9`           | Przełącz panel paska według pozycji    |
 | `Super + Ctrl + S` | Menu udostępniania (przez LocalSend) |
-| `Super + Ctrl + C` | Kontrola przechwytywania (zrzut ekranu/nagrywanie/wybierak) |
+| `Super + Ctrl + C` | Sterowanie przechwytywaniem (zrzut ekranu/nagrywanie/wybierak) |
 | `Super + Ctrl + O` | Przełącz menu |
 | `Super + Ctrl + H` | Menu sprzętu |
 | `Super + Ctrl + E` | Wybierak emoji |
 | `Super + Ctrl + .` | Transkoduj multimedia |
-| `Super + Shift + Ctrl + A` | Wybierz agenta AI |
+| `Super + Shift + Ctrl + A` | Uruchom domyślnego agenta |
+| `Power` klawisz | Menu systemowe |
+| `Super + Shift + Copilot` klawisz | Menu Omarchy |
 
 ## Regulacje
 
@@ -122,8 +132,13 @@ Skróty do zmiany rozmiaru używają fizycznych klawiszy `code:20` i `code:21` (
 | `Shift + Brightness Down` | Minimalna jasność ekranu |
 | `Alt + Brightness Up/Down` | Precyzyjne zmiany jasności co 1% |
 | `Alt + Volume Up/Down` | Precyzyjne zmiany głośności co 1% |
-| `Keyboard Brightness Up/Down` | Podświetlenie klawiatury jaśniej/ciemniej |
-| `Keyboard Backlight` | Przełączaj cyklicznie poziomy podświetlenia klawiatury |
+| `Keyboard Brightness Up/Down` | Podświetlenie klawiatury jaśniejsze/słabsze |
+| `Keyboard Backlight` | Przełączaj poziomy podświetlenia klawiatury |
+| `Ctrl + Brightness Up/Down` | Podświetlenie klawiatury jaśniejsze/słabsze, na klawiaturach bez własnych klawiszy |
+| `Mic Mute` | Wycisz mikrofon |
+| `Shift + Mute` | Przełącz wyjście audio |
+| `Touchpad Toggle` | Włącz lub wyłącz touchpad |
+| `Display` klawisz | Przełączaj układ przestrzeni roboczej |
 | `Alt + Play` | Następny utwór |
 | `Alt + Shift + Play` | Poprzedni utwór |
 
@@ -134,16 +149,17 @@ Skróty do zmiany rozmiaru używają fizycznych klawiszy `code:20` i `code:21` (
 | `Super + Return`           | Terminal    |
 | `Super + Alt + Return` | Terminal Tmux |
 | `Super + Ctrl + Return` | Herdr (menedżer agentów) |
-| `Super + Shift + Return`           | Przeglądarka    |
+| `Super + Shift + Return` or `Super + Shift + B`  | Przeglądarka    |
 | `Super + Shift + Alt + B`           | Przeglądarka (prywatna/incognito)    |
 | `Super + Shift + F`           | Menedżer plików    |
 | `Super + Shift + Alt + F`           | Menedżer plików w cwd terminala    |
 | `Super + Shift + M`           | Muzyka (Spotify)    |
 | `Super + Shift + Alt + M`           | Muzyka (cliamp)    |
 | `Super + Shift + /`           | Menedżer haseł (1password)    |
-| `Super + Shift + Q`           | Kalkulator (Omacalc)    |
+| `Super + Shift + Q` or `Calculator` klawisz  | Kalkulator (Omacalc)    |
+| `Super + Shift + D`           | Docker (lazydocker, po zainstalowaniu)    |
 | `Super + Shift + T`           | Aktywność (btop)    |
-| `Super + Shift + N`           | Edytor (Neovim)  |
+| `Super + Shift + N`           | Edytor (Plain lub wybrany przez Ciebie domyślny)  |
 | `Super + Shift + C`           | Kalendarz ([HEY](https://hey.com/))  |
 | `Super + Shift + E`           | E-mail ([HEY](https://hey.com/))  |
 | `Super + Shift + Alt + E`           | Nowy e-mail ([HEY](https://hey.com/))  |
@@ -157,22 +173,22 @@ Skróty do zmiany rozmiaru używają fizycznych klawiszy `code:20` i `code:21` (
 | `Super + Shift + O`           | Obsidian  |
 | `Super + Shift + W`           | Pisanie (Omawrite)  |
 | `Super + Shift + X`           | X |
-| `Super + Shift + Alt + X`           | X Compose |
+| `Super + Shift + Alt + X`           | X (nowy post) |
 | `Super + Shift + Y`           | YouTube |
 
-Zmień/dodaj powiązania w `~/.config/hypr/bindings.lua`.
+Zmień/dodaj przypisania w `~/.config/hypr/bindings.lua`.
 
 ## Uniwersalny schowek
 
 | Skrót                  | Funkcja              |
 | ----------------------- | --------------------- |
-| `Super + A`           | Zaznacz wszystko w aplikacjach, które obsługują `Ctrl + A`    |
+| `Super + A`           | Zaznacz wszystko w aplikacjach obsługujących `Ctrl + A`    |
 | `Super + C`           | Kopiuj    |
 | `Super + X`           | Wytnij (nie w terminalu)    |
 | `Super + V`           | Wklej    |
 | `Super + Ctrl + V`           | Menedżer schowka    |
 
-Zazwyczaj w systemie Linux potrzebujesz `Ctrl + Shift + C/V`, aby kopiować i wklejać w terminalu, oraz `Ctrl + C/V`, aby robić to wszędzie indziej. Te ujednolicone skróty schowka Omarchy działają wszędzie.
+Zwykle w systemie Linux potrzebujesz `Ctrl + Shift + C/V`, aby kopiować i wklejać w terminalu, oraz `Ctrl + C/V`, aby robić to wszędzie indziej. Te ujednolicone skróty schowka Omarchy działają wszędzie.
 
 ## Przechwytywanie
 
@@ -182,24 +198,25 @@ Zazwyczaj w systemie Linux potrzebujesz `Ctrl + Shift + C/V`, aby kopiować i wk
 | `Super + Ctrl + Alt + C`            | Zrzut ekranu (ten sam zrzut, dla klawiatur bez klawisza Print Screen) |
 | `Super + Ctrl + C` | Menu przechwytywania |
 | `Alt + Print Screen`            | Nagrywanie ekranu                     |
-| `Super + Print Screen` | Wybierak kolorów |
+| `Super + Shift + Ctrl + Alt + C` | Nagrywanie ekranu bez dźwięku, z pominięciem menu (naciśnij ponownie, aby zatrzymać) |
+| `Super + Print Screen` | Wybierak koloru |
 | `Super + Ctrl + Print Screen` | Wyodrębnianie tekstu do schowka |
 | `Super + Alt + [` | Zmniejsz nakładkę kamery internetowej podczas nagrywania |
 | `Super + Alt + ]` | Powiększ nakładkę kamery internetowej podczas nagrywania |
-| `Alt + Shift + L` | Kopiuj bieżący URL z aplikacji internetowej lub Chromium |
+| `Alt + Shift + L` | Kopiuj bieżący URL z aplikacji webowej lub przeglądarki |
 | `Alt + Shift + D` | Pobierz wideo z bieżącej strony do `~/Videos` |
-| `Alt + Space` | Rozpocznij/zatrzymaj dyktowanie (wymaga _Konfiguracja > Domyślne > Dyktowanie_) |
-| `Right Alt` | Przytrzymaj, aby dyktować (wymaga _Konfiguracja > Domyślne > Dyktowanie_) |
+| `Alt + Space` | Start/stop dyktowania (wymaga _Setup > Defaults > Dictation_) |
+| `Right Alt` | Przytrzymaj, aby dyktować (wymaga _Setup > Defaults > Dictation_) |
 
-W przypadku nagrywania ekranu skrót najpierw pyta, które audio chcesz, a potem rozpoczyna nagrywanie. Naciśnij go ponownie, aby zatrzymać. Szczegóły znajdziesz w [zrzuty ekranu i nagrywanie](12-screenshots-recording.md).
+Przy nagrywaniu ekranu skrót najpierw pyta, jakiego dźwięku chcesz, a potem zaczyna nagrywać. Naciśnij go ponownie, aby zatrzymać. Zobacz [zrzuty ekranu i nagrywanie](12-screenshots-recording.md), aby poznać szczegóły.
 
-Wszystkie opcje przechwytywania są też dostępne w _Wyzwalacz > Przechwytywanie_ w menu Omarchy (`Super + Space`).
+Wszystkie opcje przechwytywania są też dostępne w _Trigger > Capture_ w menu Omarchy (`Super + Space`).
 
 ## Powiadomienia
 
 | Skrót                  | Funkcja              |
 | ----------------------- | --------------------- |
-| `Super + ,` | Działaj na najnowszym powiadomieniu: otwórz je lub naciśnij jego jedyny przycisk, wybierz jedną z jego opcji albo odrzuć je, gdy nie ma żadnej  |
+| `Super + ,` | Działaj na najnowszym powiadomieniu: otwórz je lub naciśnij jego jedyny przycisk, wybierz spośród jego opcji albo odrzuć je, gdy nie ma żadnej  |
 | `Super + Shift + ,` | Odrzuć wszystkie powiadomienia |
 | `Super + Ctrl + ,` | Steruj powiadomieniami za pomocą klawiatury  |
 | `Super + Alt + ,` | Odrzuć najnowsze powiadomienie  |
@@ -210,21 +227,21 @@ Wszystkie opcje przechwytywania są też dostępne w _Wyzwalacz > Przechwytywani
 
 | Skrót                  | Funkcja              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + T` | Wybierz nowy motyw (również `Super + Ctrl + Shift + Space`) |
-| `Super + Ctrl + W` | Wybierz tło motywu (również `Super + Ctrl + Space`) |
+| `Super + Ctrl + T` | Wybierz nowy motyw (także `Super + Ctrl + Shift + Space`) |
+| `Super + Ctrl + W` | Wybierz tło motywu (także `Super + Ctrl + Space`) |
 | `Super + Backspace` | Przełącz przezroczystość okna |
 | `Super + Ctrl + Backspace` | Przełącz kwadratowe proporcje pojedynczego okna |
 
-Dodatkowe obrazy tła znajdują się w `~/.config/omarchy/backgrounds/<theme name>`. Dostępne też przez _Instaluj > Styl > Tło_ w menu Omarchy.
+Dodatkowe obrazy tła znajdują się w `~/.config/omarchy/backgrounds/<theme name>`. Dostępne także przez _Install > Style > Background_ w menu Omarchy.
 
-Wszystkie opcje stylu są też dostępne w _Styl_ w menu Omarchy (`Super + Space`).
+Wszystkie opcje stylu są też dostępne w _Appearance_ w menu Omarchy (`Super + Space`).
 
 ## Przełączniki
 
 | Skrót                  | Funkcja              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + I` | Przełącz blokowanie przy bezczynności |
-| `Super + Ctrl + Delete` | Przełącz wyświetlacz laptopa włączony/wyłączony |
+| `Super + Ctrl + Delete` | Przełącz wyświetlacz laptopa wł./wył. |
 | `Super + Ctrl + Alt + Delete` | Przełącz dublowanie wyświetlacza laptopa |
 | `Super + Shift + Space` | Przełącz górny pasek  |
 | `Shift + Mute` | Przełącz na następne wyjście audio |
@@ -250,7 +267,7 @@ Wszystkie opcje stylu są też dostępne w _Styl_ w menu Omarchy (`Super + Space
 
 ## Tmux
 
-Klawisz prefiksu to `Ctrl + Space` (działa też `Ctrl + B`). Te powiązania możesz zmienić w `~/.config/tmux/tmux.conf`.
+Klawisz prefix to `Ctrl + Space` (`Ctrl + B` też działa). Możesz zmienić te przypisania w `~/.config/tmux/tmux.conf`.
 
 ### Panele
 
@@ -258,12 +275,12 @@ Klawisz prefiksu to `Ctrl + Space` (działa też `Ctrl + B`). Te powiązania mo�
 | ----------------------- | --------------------- |
 | `Prefix + v` | Podziel panel obok (pionowo) |
 | `Prefix + h` | Podziel panel poniżej (poziomo) |
-| `Prefix + x` | Zabij panel |
+| `Prefix + x` | Zamknij panel |
 | `Prefix + z` | Przełącz powiększenie panelu (pełny ekran) |
 | `Alt + Enter` | Podziel panel poniżej (bez prefiksu) |
 | `Alt + Shift + Enter` | Podziel panel obok (bez prefiksu) |
-| `Alt + Escape` | Zabij panel (bez prefiksu) |
-| `Ctrl + Alt + Arrows` | Przemieszczaj się między panelami |
+| `Alt + Escape` | Zamknij panel (bez prefiksu) |
+| `Ctrl + Alt + Arrows` | Przechodź między panelami |
 | `Ctrl + Alt + Shift + Arrows` | Zmień rozmiar paneli |
 
 ### Okna
@@ -271,10 +288,10 @@ Klawisz prefiksu to `Ctrl + Space` (działa też `Ctrl + B`). Te powiązania mo�
 | Skrót                  | Funkcja              |
 | ----------------------- | --------------------- |
 | `Prefix + c` | Nowe okno |
-| `Prefix + k` | Zabij okno |
+| `Prefix + k` | Zamknij okno |
 | `Prefix + r` | Zmień nazwę okna |
-| `Alt + 1-9` | Przejdź do określonego okna |
-| `Alt + Arrow Left/Right` | Przemieszczaj się między oknami |
+| `Alt + 1-9` | Przejdź do konkretnego okna |
+| `Alt + Arrow Left/Right` | Przechodź między oknami |
 | `Alt + Shift + Arrow Left/Right` | Przenieś okno w lewo/w prawo |
 
 ### Sesje
@@ -282,13 +299,13 @@ Klawisz prefiksu to `Ctrl + Space` (działa też `Ctrl + B`). Te powiązania mo�
 | Skrót                  | Funkcja              |
 | ----------------------- | --------------------- |
 | `Prefix + C` | Nowa sesja |
-| `Prefix + K` | Zabij sesję |
+| `Prefix + K` | Zamknij sesję |
 | `Prefix + R` | Zmień nazwę sesji |
 | `Prefix + N` | Następna sesja |
 | `Prefix + P` | Poprzednia sesja |
-| `Alt + Arrow Up/Down` | Przemieszczaj się między sesjami |
+| `Alt + Arrow Up/Down` | Przechodź między sesjami |
 | `Prefix + s` | Wyświetl listę sesji |
-| `Prefix + d` | Odłącz się od sesji |
+| `Prefix + d` | Odłącz od sesji |
 
 ### Tryb kopiowania (w stylu vi)
 
@@ -302,7 +319,7 @@ Klawisz prefiksu to `Ctrl + Space` (działa też `Ctrl + B`). Te powiązania mo�
 
 | Skrót                  | Funkcja              |
 | ----------------------- | --------------------- |
-| `Prefix + q` | Załaduj ponownie konfigurację |
+| `Prefix + q` | Przeładuj konfigurację |
 | `Prefix + ?` | Pokaż skróty klawiszowe Tmux |
 | `Prefix + :` | Wiersz poleceń |
 
@@ -318,18 +335,18 @@ Te funkcje muszą być uruchamiane wewnątrz sesji Tmux.
 
 ## Terminal Ghostty
 
-Terminal Ghostty instaluje się przez _Instaluj > Terminal_ w menu Omarchy.
+Terminal Ghostty instaluje się za pomocą _Install > Terminal_ w menu Omarchy.
 
 | Skrót                  | Funkcja              |
 | ----------------------- | --------------------- |
 | `Ctrl + Shift + E` | Nowy podział poniżej |
 | `Ctrl + Shift + O` | Nowy podział obok |
-| `Ctrl + Alt + Arrows` | Przemieszczaj się między podziałami |
+| `Ctrl + Alt + Arrows` | Przechodź między podziałami |
 | `Super + Ctrl + Shift + Arrows` | Zmień rozmiar podziału o 10 wierszy |
 | `Super + Ctrl + Shift + Alt + Arrows` | Zmień rozmiar podziału o 100 wierszy |
 | `Ctrl + Shift + T` | Nowa karta  |
-| `Ctrl + Shift + Arrows` | Przemieszczaj się między kartami |
-| `Alt + Numbers` | Przejdź do określonej karty |
+| `Ctrl + Shift + Arrows` | Przechodź między kartami |
+| `Alt + Numbers` | Przejdź do konkretnej karty |
 | `Shift + Pg Up/Down` | Przewijaj historię |
 | `Ctrl + Left mouse` | Otwórz link w przeglądarce |
 
@@ -350,8 +367,8 @@ Terminal Ghostty instaluje się przez _Instaluj > Terminal_ w menu Omarchy.
 | `Space`                    | Pokaż opcje poleceń            |
 | `Space Space`              | Otwórz plik przez wyszukiwanie rozmyte      |
 | `Space E`                  | Przełącz pasek boczny                  |
-| `Space G G`                | Pokaż elementy sterujące git               |
-| `Space S G`                | Przeszukaj zawartość pliku             |
+| `Space G G`                | Pokaż sterowanie git               |
+| `Space S G`                | Szukaj w treści pliku             |
 | `Ctrl + W W`               | Przeskakuj między paskiem bocznym a edytorem |
 | `Ctrl + Left/right arrow`  | Zmień rozmiar paska bocznego          |
 | `Shift + H`                      | Przejdź do lewej karty pliku             |
@@ -399,14 +416,14 @@ Możesz użyć `Super + Ctrl + E`, aby pokazać kompletny wybierak emoji, który
 | `Shift + CapsLock M O` |👌 | ok |
 | `Shift + CapsLock M G` |👋 | powitanie |
 | `Shift + CapsLock M A` |💪 | ramię |
-| `Shift + CapsLock M B` |🤯 | wybuch głowy |
+| `Shift + CapsLock M B` |🤯 | wybuch |
 
 ## Szybkie uzupełnienia
 
 | Skrót       | Uzupełnienie       |
 | ------------ |  ---------- |
-| `Shift + CapsLock Space Space` | — (pauza)   |
+| `Shift + CapsLock Space Space` | — (mdash)   |
 | `Shift + CapsLock Space N` | Twoje imię (jak podano podczas konfiguracji)  |
 | `Shift + CapsLock Space E` | Twój e-mail (jak podano podczas konfiguracji)  |
 
-Możesz dodać więcej własnych, edytując `~/.XCompose`, a potem uruchamiając `omarchy-restart-xcompose` w terminalu, aby zmiany zostały wczytane.
+Możesz dodać więcej własnych, edytując `~/.XCompose`, a następnie uruchamiając `omarchy restart xcompose` w terminalu, aby zmiany zostały wczytane.
