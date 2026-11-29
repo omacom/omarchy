@@ -92,7 +92,7 @@
   "appearance.dock": {"icon":"󱂩","label":"Dock"},
   "appearance.dock.visibility": {"icon":"󰈈","label":"Dock Visibility"},
   "appearance.dock.visibility.always": {"icon":"󰈈","label":"Show Dock","checked":"[[ $(omarchy-dock visibility) == \"always\" ]]","action":"omarchy-dock visibility always"},
-  "appearance.dock.visibility.first-app": {"icon":"󰖯","label":"Hide Dock on First App","checked":"[[ $(omarchy-dock visibility) == \"first-app\" ]]","action":"omarchy-dock visibility first-app"},
+  "appearance.dock.visibility.first-app": {"icon":"󰖯","label":"Hide Dock on App","checked":"[[ $(omarchy-dock visibility) == \"first-app\" ]]","action":"omarchy-dock visibility first-app"},
   "appearance.dock.visibility.hidden": {"icon":"󰈉","label":"Hide Dock","checked":"[[ $(omarchy-dock visibility) == \"hidden\" ]]","action":"omarchy-dock visibility hidden"},
   "appearance.dock.visibility.off": {"icon":"󰅖","label":"Disable Dock","checked":"[[ $(omarchy-dock visibility) == \"off\" ]]","action":"omarchy-dock visibility off"},
   "appearance.dock.position": {"icon":"","label":"Dock Position"},

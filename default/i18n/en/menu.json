@@ -271,7 +271,7 @@
     "label": "Show Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Hide Dock on First App"
+    "label": "Hide Dock on App"
   },
   "appearance.dock.visibility.hidden": {
     "label": "Hide Dock"
