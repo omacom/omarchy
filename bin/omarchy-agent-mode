@@ -1,11 +1,11 @@
 #!/bin/bash
 
 # omarchy:summary=Give this machine to an agent: reboot into a lean session that resumes it on every boot
-# omarchy:args=[--sudo] [--agent <name>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] | off | status
-# omarchy:subcommand=[--sudo] [--agent <name>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] — Reboot into agent mode, resuming the agent on every boot until off
+# omarchy:args=[--sudo] [--model <recipe>] [--agent <name>] [--local-model <recipe>|--provider <id>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] | off | status
+# omarchy:subcommand=[--sudo] [--model <recipe>] [--agent <name>] [--local-model <recipe>|--provider <id>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] — Reboot into agent mode, resuming the agent on every boot until off
 # omarchy:subcommand=off — Take the machine back: undo agent mode and reboot into the desktop
 # omarchy:subcommand=status — Say whether this session is agent mode, and what it has turned on
-# omarchy:examples=omarchy agent mode | omarchy agent mode --sudo | omarchy agent mode --agent claude --dir ~/Work/project | omarchy agent mode off
+# omarchy:examples=omarchy agent mode | omarchy agent mode --sudo | omarchy agent mode --model deepseek-v4.1-flash-tensorfold-pair | omarchy agent mode --agent claude --dir ~/Work/project | omarchy agent mode off
 
 # Agent mode turns the machine over to an agent until `omarchy agent mode off`.
 # Every boot logs in by itself and starts Hyprland alone, at full speed: no
@@ -13,13 +13,15 @@
 # such as a local model. Hyprland keeps hyprctl, keybindings, real windows and
 # screenshots, a tiny background shows the logo and AGENT, and the agent's
 # thread resumes in a terminal (omarchy-agent-resume --every-login). Run from
-# an agent's thread, that is the same thread, picked up where it left off.
+# an agent's thread, that is the same thread, on the same local model or
+# provider, picked up where it left off. --model keeps a local model served
+# on every boot, for agents here or on the tailnet.
 #
 # The shell is also the lock screen, the idle timer, the notification server
 # and the polkit agent, so agent mode never locks or blanks the screen, shows
-# no notifications and can't ask for a password graphically. With --sudo the
-# user also gets sudo and polkit without a password, so the agent can run
-# anything as root; off takes that away again.
+# no notifications and can't ask for a password graphically. --sudo turns on
+# passwordless sudo (omarchy-sudo-passwordless permanent, which warns and asks
+# first), so the agent can run anything as root; off takes that away again.
 #
 # At login, default/uwsm/default runs `take`, which marks this boot as agent
 # mode and exports OMARCHY_AGENT_MODE=1. The Hyprland config
@@ -30,15 +32,15 @@ state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
 armed=$state/agent-mode
 added_autologin=$state/agent-mode-autologin
 saved_profile=$state/agent-mode-power-profile
+added_sudo=$state/agent-mode-sudo
+served_model=$state/agent-mode-model
 runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/omarchy-agent-mode
 greetd_config=/etc/greetd/config.toml
-sudoers=/etc/sudoers.d/omarchy-agent-mode
-polkit_rule=/etc/polkit-1/rules.d/49-omarchy-agent-mode.rules
 power_profile=(org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile)
 user=$(id -un)
 
 usage() {
-  echo "Usage: omarchy-agent-mode [--sudo] [resume options] | off | status" >&2
+  echo "Usage: omarchy-agent-mode [--sudo] [--model <recipe>] [resume options] | off | status" >&2
   exit 2
 }
 
@@ -87,41 +89,33 @@ restore_power_profile() {
   fi
 }
 
-grant_sudo() {
-  local tmp
-  tmp=$(mktemp -d)
-  printf '# Written by omarchy agent mode --sudo; removed by omarchy agent mode off.\n%s ALL=(ALL:ALL) NOPASSWD: ALL\n' "$user" >"$tmp/sudoers"
-  cat >"$tmp/rule" <<RULE
-// Written by omarchy agent mode --sudo; removed by omarchy agent mode off.
-polkit.addRule(function (action, subject) {
-  if (subject.user == "$user") return polkit.Result.YES;
-});
-RULE
-  sudo visudo -cqf "$tmp/sudoers" &&
-    sudo install -m 0440 -o root -g root "$tmp/sudoers" "$sudoers" &&
-    sudo install -m 0644 -o root -g root "$tmp/rule" "$polkit_rule"
-  local status=$?
-  rm -rf "$tmp"
-  return $status
+# A failed arming takes back what it had done so far, so it never leaves the
+# resume or passwordless sudo on without agent mode.
+undo_arming() {
+  omarchy-agent-resume off >/dev/null
+  if [[ -f $added_sudo && ! -f $armed ]]; then
+    omarchy-sudo-passwordless --disable >/dev/null
+    rm -f "$added_sudo"
+  fi
 }
 
 case ${1:-} in
 off)
   # Root's part first, so a sudo that fails leaves agent mode whole.
-  if [[ -f $added_autologin || -f $sudoers ]]; then
-    if ! sudo -v; then
+  if [[ -f $added_autologin ]]; then
+    if ! sudo omarchy-system-login --no-autologin; then
       echo "Agent mode stays on: taking it back needs sudo" >&2
       exit 1
     fi
-    if [[ -f $added_autologin ]]; then
-      sudo omarchy-system-login --no-autologin || exit 1
-      rm -f "$added_autologin"
-    fi
-    sudo rm -f "$sudoers" "$polkit_rule" || exit 1
+    rm -f "$added_autologin"
+  fi
+  if [[ -f $added_sudo ]]; then
+    omarchy-sudo-passwordless --disable || exit 1
+    rm -f "$added_sudo"
   fi
   if [[ -f $armed ]]; then
     omarchy-agent-resume off >/dev/null
-    rm -f "$armed"
+    rm -f "$armed" "$served_model"
   fi
   # Run in agent mode, it reboots into the desktop; from the desktop it only
   # takes back an agent mode that hasn't started yet.
@@ -138,7 +132,10 @@ status)
   fi
   if [[ -f $armed ]]; then
     echo "Every boot is agent mode until: omarchy agent mode off"
-    if [[ -f $sudoers ]]; then
+    if [[ -f $served_model ]]; then
+      echo "Every boot serves the local model $(<"$served_model")"
+    fi
+    if [[ -f $added_sudo ]]; then
       echo "The agent has sudo without a password"
     fi
     omarchy-agent-resume status
@@ -156,25 +153,58 @@ take)
     exit 1
   fi
   ;;
+serve)
+  # From default/hypr/agent-mode.lua at start: the local model agent mode
+  # serves, for agents on this machine or ones using it over the tailnet. A
+  # pair's other machine may still be booting, so a start that fails is tried
+  # again for a quarter of an hour. A thread on a local model starts its own.
+  if [[ -f $served_model ]]; then
+    model=$(<"$served_model")
+    for attempt in {1..30}; do
+      if omarchy-models start "$model"; then
+        exit 0
+      fi
+      sleep 30
+    done
+    echo "Couldn't start the local model $model" >&2
+    exit 1
+  fi
+  ;;
 -h | --help)
   usage
   ;;
 *)
-  sudo_wanted=false resume_args=() thread=false prompt=false
-  for arg in "$@"; do
-    case $arg in
+  sudo_wanted=false serve="" resume_args=() agent=false runs_on=false thread=false prompt=false
+  while (( $# > 0 )); do
+    case $1 in
     --sudo) sudo_wanted=true ;;
+    --model)
+      serve=${2:?--model needs a recipe}
+      shift
+      ;;
     *)
-      resume_args+=("$arg")
-      case $arg in
+      resume_args+=("$1")
+      case $1 in
+      --agent) agent=true ;;
+      --local-model | --provider) runs_on=true ;;
       --session | --continue) thread=true ;;
       --prompt | --prompt-file) prompt=true ;;
       esac
       ;;
     esac
+    shift
   done
-  # The thread to pick up: by default the latest in this directory, which is
-  # the very thread when an agent runs this, told where it is now.
+  # Run by an agent, it's that agent that comes back, on the local model or
+  # provider it runs on (omarchy-agent tells it), in its latest thread in this
+  # directory: the very thread, told where it is now.
+  if ! $agent && [[ -n ${OMARCHY_AGENT:-} ]]; then
+    resume_args+=(--agent "$OMARCHY_AGENT")
+    if ! $runs_on && [[ -n ${OMARCHY_AGENT_LOCAL_MODEL:-} ]]; then
+      resume_args+=(--local-model "$OMARCHY_AGENT_LOCAL_MODEL")
+    elif ! $runs_on && [[ -n ${OMARCHY_AGENT_PROVIDER:-} ]]; then
+      resume_args+=(--provider "$OMARCHY_AGENT_PROVIDER")
+    fi
+  fi
   if ! $thread; then
     resume_args+=(--continue)
   fi
@@ -185,31 +215,32 @@ take)
   # Everything that can fail goes before the reboot, the resume first since it
   # checks the agent.
   omarchy-agent-resume set "${resume_args[@]}" --every-login >/dev/null || exit 1
-  needs_root=false
-  if ! autologin_on || $sudo_wanted; then
-    needs_root=true
-  fi
-  if $needs_root && ! sudo -v; then
-    echo "Agent mode needs sudo to sign in by itself at boot, or to give the agent sudo" >&2
-    omarchy-agent-resume off >/dev/null
-    exit 1
+  if $sudo_wanted && ! omarchy-sudo-passwordless --active; then
+    if ! omarchy-sudo-passwordless permanent || ! omarchy-sudo-passwordless --active; then
+      echo "The agent didn't get sudo, so not rebooting" >&2
+      undo_arming
+      exit 1
+    fi
+    mkdir -p "$state"
+    touch "$added_sudo"
   fi
   if ! autologin_on; then
     if [[ ! -f $greetd_config ]] || ! sudo omarchy-system-login "$user" --autologin; then
       echo "Couldn't make boot sign $user in by itself, so not rebooting" >&2
-      omarchy-agent-resume off >/dev/null
+      undo_arming
       exit 1
     fi
     mkdir -p "$state"
     touch "$added_autologin"
   fi
-  if $sudo_wanted && ! grant_sudo; then
-    echo "Couldn't give the agent sudo, so not rebooting" >&2
-    exit 1
-  fi
   if ! { mkdir -p "$state" && touch "$armed"; }; then
     echo "Couldn't turn agent mode on, so not rebooting" >&2
     exit 1
+  fi
+  if [[ -n $serve ]]; then
+    echo "$serve" >"$served_model"
+  else
+    rm -f "$served_model"
   fi
   echo "Giving this machine to the agent, resumed on every boot:"
   omarchy-agent-resume status
