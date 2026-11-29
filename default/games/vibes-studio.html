@@ -154,7 +154,7 @@
     animation: copper-x 9s linear infinite;
   }
   #topbar::after { left: 0; right: 0; bottom: 0; height: 2px; }
-  #studio-view:has(#bar-dot.busy) #topbar::after { height: 3px; animation-duration: 2.2s; }
+  #studio-view.busy #topbar::after { height: 3px; animation-duration: 2.2s; }
 
   .bar-group { display: flex; align-items: center; gap: 8px; }
   .bar-left { flex: 1 1 0; min-width: 0; }
@@ -179,12 +179,6 @@
     text-shadow: 2px 2px 0 var(--title-shadow);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 2px;
   }
-  .live-pill {
-    font-size: 10.5px; color: var(--phosphor); letter-spacing: 0.08em; text-transform: uppercase;
-    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0;
-  }
-  .live-pill.shipped { color: var(--dim); }
-  .live-pill.shipped .dot { background: var(--dim); }
   .dot { width: 7px; height: 7px; background: var(--green); display: inline-block; flex-shrink: 0; }
   .dot.pulse { box-shadow: 0 0 8px var(--green); }
   .dot.busy { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); animation: blink 1s steps(2, jump-none) infinite; }
@@ -322,7 +316,7 @@
     background: var(--ink); box-shadow: 0 -8px 0 var(--ink), 0 8px 0 var(--ink), 0 0 0 2px var(--plate), 0 -8px 0 2px var(--plate), 0 8px 0 2px var(--plate);
   }
   #splitter:hover::before, #splitter.dragging::before,
-  #studio-view:has(#bar-dot.busy) #splitter::before { left: 3px; width: 3px; opacity: 1; }
+  #studio-view.busy #splitter::before { left: 3px; width: 3px; opacity: 1; }
 
   /* ---- Vibe deck -------------------------------------------------------- */
   #sidebar {
@@ -428,7 +422,7 @@
     background: linear-gradient(var(--background), var(--background)) padding-box, var(--accent) border-box;
     box-shadow: 3px 3px 0 var(--title-shadow);
   }
-  #studio-view:has(#bar-dot.busy) .composer-box {
+  #studio-view.busy .composer-box {
     background: linear-gradient(var(--background), var(--background)) padding-box, linear-gradient(90deg, var(--rainbow)) 0 0 / 50% 100% repeat border-box;
     animation: copper-x 2.2s linear infinite;
   }
@@ -470,7 +464,7 @@
   /* Medium: one line, so secondary labels and the status text give way first */
   @media (max-width: 1279px) {
     #topbar { gap: 10px; }
-    #bar-status-text, .bar-right .lbl-2 { display: none; }
+    .bar-right .lbl-2 { display: none; }
   }
   @media (max-width: 1099px) {
     .bar-group { gap: 6px; }
@@ -485,7 +479,7 @@
     #sidebar { width: auto; min-width: 0; max-width: none; height: var(--sidebar-h); min-height: 190px; max-height: 72%; }
     #splitter { width: auto; height: 9px; cursor: row-resize; box-shadow: inset 0 1px 0 var(--shadow), inset 0 -1px 0 var(--shadow); }
     #splitter::before, #splitter:hover::before, #splitter.dragging::before,
-    #studio-view:has(#bar-dot.busy) #splitter::before {
+    #studio-view.busy #splitter::before {
       inset: 3px 0 auto 0; width: auto; height: 2px; opacity: 1;
       background: linear-gradient(90deg, var(--rainbow)) 0 0 / 50% 100% repeat;
       animation-name: copper-x;
@@ -500,7 +494,7 @@
     #chat-log { padding: 10px 12px; }
   }
   @media (max-width: 679px) {
-    .bar-mid > .kbd, .bar-btn .kbd, .live-pill, .composer-foot .hint { display: none; }
+    .bar-mid > .kbd, .bar-btn .kbd, .composer-foot .hint { display: none; }
   }
   @media (max-height: 620px) {
     .composer-foot { display: none; }
@@ -525,7 +519,6 @@
       <div class="game-id">
         <img id="bar-icon" alt="">
         <span class="title" id="bar-title">GAME</span>
-        <span class="live-pill" id="bar-status"><span class="dot pulse" id="bar-dot"></span><span id="bar-status-text">Live reload</span></span>
       </div>
     </div>
     <div class="bar-group bar-mid">
@@ -899,24 +892,7 @@
       $('bar-icon').src = game.icon ? `/icons/${game.name}.svg?v=${reloadSeq}` : invader(game, hueOf(idx)).toDataURL();
     }
 
-    const dot = $('bar-dot');
-    const stText = $('bar-status-text');
-    const pill = $('bar-status');
-    dot.className = 'dot';
-    pill.classList.remove('shipped');
-    if (chat?.running) {
-      dot.classList.add('busy');
-      stText.textContent = 'Agent editing…';
-    } else if (isNew) {
-      dot.classList.add('pulse');
-      stText.textContent = 'Watching ~/Games/vibes';
-    } else if (game?.shipped) {
-      pill.classList.add('shipped');
-      stText.textContent = 'Shipped · copies on edit';
-    } else {
-      dot.classList.add('pulse');
-      stText.textContent = 'Live reload';
-    }
+    $('studio-view').classList.toggle('busy', Boolean(chat?.running));
 
     $('topbar').classList.toggle('hidden', !vibeOpen);
     $('play-hover-zone').classList.toggle('hidden', vibeOpen);
