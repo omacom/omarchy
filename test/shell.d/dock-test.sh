@@ -158,6 +158,167 @@ dockCtx.bringForward({ address: '0xabcd', minimized: true, toplevel: { activate(
 assertEqual(dispatches.length, 4, 'dock bringForward restores minimized windows and brings them forward in-process')
 assertDeepEqual(unsets, ['0xabcd'], 'dock bringForward schedules no_anim unset after restoring a minimized window')
 
+const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const shellFn = name => {
+  const match = shellQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))
+  assert(match, `shell.qml defines ${name}()`)
+  return match[0]
+}
+const shellFns = [
+  'isBarWidgetPanelPlugin',
+  'dockAppsOpen',
+  'closeDockApps',
+  'isStatusDisplayPlugin',
+  'dismissesDockApps',
+  'isRootMenuPayload',
+  'summon',
+  'hide',
+  'isPluginOpen',
+  'toggle'
+].map(shellFn).join('\n')
+
+function makeShellHarness(opts) {
+  const clones = (opts && opts.clones) || {}
+  const installedPlugins = Object.assign({
+    'omarchy.menu': { id: 'omarchy.menu', kinds: ['menu', 'bar-widget'] },
+    'omarchy.osd': { id: 'omarchy.osd', kinds: ['panel'] },
+    'omarchy.clipboard': { id: 'omarchy.clipboard', kinds: ['overlay'] },
+    'omarchy.audio': { id: 'omarchy.audio', kinds: ['bar-widget'] },
+    'omarchy.workspaces': { id: 'omarchy.workspaces', kinds: ['bar-widget'] },
+    'omarchy.dock': { id: 'omarchy.dock', kinds: ['service'] }
+  }, (opts && opts.extraPlugins) || {})
+
+  let appsOpen = true
+  const delivered = []
+  const closedPanels = []
+  const barSummoned = []
+  const dockService = {
+    isAppsOpen() { return appsOpen },
+    closeApps() { appsOpen = false }
+  }
+
+  const ctx = {
+    console: { warn() {} },
+    Util: { isPlainObject(v) { return !!v && typeof v === 'object' && !Array.isArray(v) } },
+    openPanelIds: {},
+    pendingPayloads: {},
+    panelLoaders: {},
+    deliverIfLoaded(id) {
+      const queue = ctx.pendingPayloads[id]
+      if (!Array.isArray(queue) || queue.length === 0) return
+      delivered.push({ id, payloads: Array.from(queue) })
+      const next = {}
+      for (const k in ctx.pendingPayloads) if (k !== id) next[k] = ctx.pendingPayloads[k]
+      ctx.pendingPayloads = next
+    },
+    invokeIfLoaded(id, method) {
+      if (method === 'close') closedPanels.push(id)
+    }
+  }
+  ctx.shell = ctx
+  ctx.pluginRegistry = {
+    installedPlugins,
+    resolveEnabledId(id) { return clones[id] || id },
+    isEnabled(id) { return !!installedPlugins[id] }
+  }
+  ctx.firstPartyServiceFor = id => (ctx.pluginRegistry.resolveEnabledId(id) === 'omarchy.dock' ? dockService : null)
+  ctx.bar = {
+    summonBarWidget(id) {
+      if (id === 'omarchy.workspaces') return false
+      barSummoned.push(id)
+      return true
+    },
+    hideBarWidget() { return true },
+    isBarWidgetOpen() { return false }
+  }
+
+  vm.runInNewContext(shellFns, ctx)
+  return {
+    ctx,
+    get appsOpen() { return appsOpen },
+    set appsOpen(v) { appsOpen = v },
+    delivered,
+    closedPanels,
+    barSummoned
+  }
+}
+
+// Volume/brightness OSD (and clones of it) must not close the open app grid.
+{
+  const h = makeShellHarness()
+  assertEqual(h.ctx.summon('omarchy.osd', '{"icon":"volume","value":50}'), true, 'summoning omarchy.osd succeeds')
+  assertEqual(h.appsOpen, true, 'summoning omarchy.osd leaves the app grid open')
+  assertEqual(h.delivered.length, 1, 'summoning omarchy.osd still delivers the OSD payload')
+}
+{
+  const h = makeShellHarness({
+    clones: { 'omarchy.osd': 'tester.osd' },
+    extraPlugins: { 'tester.osd': { id: 'tester.osd', kinds: ['panel'], omarchy: { clonedFrom: 'omarchy.osd' } } }
+  })
+  assertEqual(h.ctx.summon('omarchy.osd', '{"icon":"brightness","value":70}'), true, 'summoning a cloned OSD succeeds')
+  assertEqual(h.appsOpen, true, 'summoning a cloned OSD leaves the app grid open')
+}
+
+// Interactive overlays and bar-widget popups close the app grid; non-popup widgets do not.
+{
+  const h = makeShellHarness()
+  assertEqual(h.ctx.summon('omarchy.workspaces', '{}'), false, 'bar widget without a live popup returns false')
+  assertEqual(h.appsOpen, true, 'failed bar-widget summon leaves the app grid open')
+  assertEqual(h.ctx.summon('omarchy.audio', '{}'), true, 'bar widget with a live popup succeeds')
+  assertEqual(h.appsOpen, false, 'interactive bar-widget popup closes the app grid')
+}
+{
+  const h = makeShellHarness()
+  assertEqual(h.ctx.summon('omarchy.clipboard', '{}'), true, 'interactive overlay summons cleanly')
+  assertEqual(h.appsOpen, false, 'interactive overlay closes the app grid')
+}
+
+// Toggling the root menu dismisses the app grid without opening the menu,
+// while non-root modes (keybindings/select/input) and submenus replace it and open.
+{
+  const h = makeShellHarness()
+  assertEqual(h.ctx.toggle('omarchy.menu', '{"menu":"root"}'), true, 'root-menu toggle dismisses open app grid')
+  assertEqual(h.appsOpen, false, 'root-menu toggle closes the app grid')
+  assertEqual(h.delivered.length, 0, 'root-menu toggle does not stack the menu over the dismissed grid')
+}
+{
+  const h = makeShellHarness()
+  assertEqual(h.ctx.toggle('omarchy.menu', '{"mode":"keybindings"}'), true, 'keybindings toggle opens when app grid is open')
+  assertEqual(h.appsOpen, false, 'keybindings toggle closes the app grid')
+  assertDeepEqual(h.delivered, [{ id: 'omarchy.menu', payloads: ['{"mode":"keybindings"}'] }], 'keybindings mode delivers to omarchy.menu')
+}
+{
+  const h = makeShellHarness()
+  assertEqual(h.ctx.toggle('omarchy.menu', '{"mode":"select","options":["a"]}'), true, 'select mode opens when app grid is open')
+  assertEqual(h.appsOpen, false, 'select mode closes the app grid')
+  assertDeepEqual(h.delivered, [{ id: 'omarchy.menu', payloads: ['{"mode":"select","options":["a"]}'] }], 'select mode delivers to omarchy.menu')
+}
+{
+  const h = makeShellHarness()
+  assertEqual(h.ctx.toggle('omarchy.menu', '{"menu":"system"}'), true, 'submenu toggle opens when app grid is open')
+  assertEqual(h.appsOpen, false, 'submenu toggle closes the app grid')
+  assertDeepEqual(h.delivered, [{ id: 'omarchy.menu', payloads: ['{"menu":"system"}'] }], 'submenu route delivers to omarchy.menu')
+}
+
+// Cloned menus get the same root-menu dismissal and keybindings/hide behavior.
+{
+  const h = makeShellHarness({
+    clones: { 'omarchy.menu': 'tester.menu' },
+    extraPlugins: { 'tester.menu': { id: 'tester.menu', kinds: ['menu', 'bar-widget'], omarchy: { clonedFrom: 'omarchy.menu' } } }
+  })
+  assertEqual(h.ctx.toggle('omarchy.menu', '{"menu":"root"}'), true, 'root-menu toggle with cloned menu dismisses open app grid')
+  assertEqual(h.appsOpen, false, 'root-menu toggle with cloned menu closes the app grid')
+  assertEqual(h.delivered.length, 0, 'root-menu toggle does not open the cloned menu over the dismissed grid')
+
+  h.appsOpen = true
+  assertEqual(h.ctx.toggle('omarchy.menu', '{"mode":"keybindings"}'), true, 'keybindings toggle opens the cloned menu')
+  assertEqual(h.appsOpen, false, 'keybindings toggle with cloned menu closes the app grid')
+  assertDeepEqual(h.delivered, [{ id: 'tester.menu', payloads: ['{"mode":"keybindings"}'] }], 'keybindings mode delivers to the cloned menu')
+
+  assertEqual(h.ctx.hide('omarchy.menu'), true, 'hiding omarchy.menu hides the enabled menu clone')
+  assertDeepEqual(h.closedPanels, ['tester.menu'], 'shell.hide resolves omarchy.menu to the enabled clone')
+}
+
 JS
 
 home="$TMPDIR/home"
