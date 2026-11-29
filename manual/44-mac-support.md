@@ -54,7 +54,7 @@ The Apple T1 chip was introduced in late 2016 and used exclusively in the first-
 
 #### Known Issues
 
-- Touch Bar is dark out of the box. Omarchy's built-in Touch Bar support is T2-only. These machines have no physical Esc/F-row, so brightness, volume, and function keys only exist once the T1 bar is driven. Working Touch Bar and webcam support has been reported on MacBookPro13,2 (2016 13-inch with Touch Bar) using [t1bridge](https://github.com/standardagents/t1bridge). The T1 needs usable `EFI/APPLE/EMBEDDEDOS` boot files before these functions can work. Touch ID also requires importing this Mac's `FDRData` and completing the upstream fingerprint setup.
+- Touch Bar is dark out of the box. Omarchy's built-in Touch Bar support is T2-only. On T1 MacBook Pros with a Touch Bar, Esc and the function row are on the Touch Bar. Working Touch Bar and webcam support has been reported on MacBookPro13,2 (2016 13-inch with Touch Bar) using [t1bridge](https://github.com/standardagents/t1bridge). The T1 needs usable `EFI/APPLE/EMBEDDEDOS` boot files before these functions can work. Touch ID also requires importing this Mac's `FDRData` and completing the upstream fingerprint setup.
 
   USB `05ac:1281` (Apple Mobile Device Recovery Mode) or a missing `/boot/EFI/APPLE/EMBEDDEDOS` directory does not prove that this Mac's Apple EFI data has been erased. Check the available Apple EFI partitions and verified backups from this Mac first. Restoring the complete EFI boot tree from a verified same-Mac backup is separate from [T1Bridge's Touch ID importer](https://github.com/standardagents/t1bridge/blob/main/docs/setup.md#import-this-machines-apple-data), which does not restore boot files. If no usable backup remains, see the macOS recovery guidance above.
 
