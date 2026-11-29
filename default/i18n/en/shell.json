@@ -1,13 +1,18 @@
 {
+  "activeAgents.awake": "Awake",
+  "activeAgents.awakeNote": "Sleep is on hold while an agent is working",
   "activeAgents.empty": "No active agents",
-  "activeAgents.keepingAwake": "Keeping awake",
-  "activeAgents.sessions": {
-    "one": "%1 open session",
-    "other": "%1 open sessions"
+  "activeAgents.hours": "%1h %2m",
+  "activeAgents.idle": {
+    "one": "%1 idle",
+    "other": "%1 idle"
   },
-  "activeAgents.stateIdle": "Idle",
-  "activeAgents.stateWaiting": "Waiting",
-  "activeAgents.stateWorking": "Working",
+  "activeAgents.keepingAwake": "Keeping awake",
+  "activeAgents.minutes": "%1m",
+  "activeAgents.seconds": "%1s",
+  "activeAgents.sectionIdle": "IDLE",
+  "activeAgents.sectionWaiting": "NEEDS YOU",
+  "activeAgents.sectionWorking": "WORKING",
   "activeAgents.title": "Active Agents",
   "activeAgents.waiting": {
     "one": "%1 waiting",

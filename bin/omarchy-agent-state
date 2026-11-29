@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -179,12 +180,16 @@ def infer_agent_pid() -> int:
   return fallback
 
 
+def hyprctl_base() -> list[str]:
+  if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+    return ["hyprctl"]
+  return ["hyprctl", "--instance", "0"]
+
+
 def hyprland_clients() -> list[dict[str, Any]]:
-  if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
-    return []
   try:
     proc = subprocess.run(
-      ["hyprctl", "-j", "clients"],
+      hyprctl_base() + ["-j", "clients"],
       capture_output=True,
       text=True,
       timeout=1.5,
@@ -199,6 +204,21 @@ def hyprland_clients() -> list[dict[str, Any]]:
   except json.JSONDecodeError:
     return []
   return parsed if isinstance(parsed, list) else []
+
+
+def clean_window_title(raw: str, agent: str) -> str:
+  text = (raw or "").strip()
+  if not text:
+    return ""
+  # Strip leading Claude/spinner glyphs (✳, Braille spinners, bullets).
+  text = re.sub(r"^[\u2800-\u28ff✳✦•·●○◉▸▹▹\s]+", "", text).strip()
+  lower = text.lower()
+  if lower in ("foot", "ghostty", "kitty", "alacritty", "bash", "zsh", "fish", "tmux", "herdr", agent, "claude", "codex", "agy", "pi", "opencode"):
+    return ""
+  if "@" in text and ":" in text and "~" in text:
+    # Default shell prompt title like `user@host:~/project` adds no information past cwd.
+    return ""
+  return text
 
 
 def resolve_hyprland_window(pid: int) -> dict[str, Any] | None:
@@ -218,6 +238,7 @@ def resolve_hyprland_window(pid: int) -> dict[str, Any] | None:
         "kind": "hyprland",
         "window": client["address"],
         "windowClass": client.get("class") or "",
+        "windowTitle": client.get("title") or "",
       }
   return None
 
@@ -254,7 +275,10 @@ def resolve_target(pid: int, existing: dict[str, Any] | None = None) -> dict[str
     return target
 
   if existing and isinstance(existing.get("target"), dict) and existing["target"].get("window"):
-    return existing["target"]
+    if existing.get("title"):
+      return existing["target"]
+    refreshed = resolve_hyprland_window(pid)
+    return refreshed or existing["target"]
 
   return resolve_hyprland_window(pid)
 
@@ -404,7 +428,9 @@ def cmd_report(args: argparse.Namespace) -> int:
     or (existing.get("cwd") if existing else "")
     or os.getcwd()
   )
-  title = (args.title or "").strip() or (existing.get("title") if existing else "") or ""
+  target = resolve_target(pid, existing)
+  window_title = clean_window_title(str((target or {}).get("windowTitle") or ""), agent)
+  title = (args.title or "").strip() or window_title or (existing.get("title") if existing else "") or ""
   message = (args.message or "").strip() or first_str(payload, "message")
   if state != "blocked":
     message = ""
@@ -428,7 +454,7 @@ def cmd_report(args: argparse.Namespace) -> int:
     "project": Path(cwd).name if cwd else "",
     "title": title,
     "message": message,
-    "target": resolve_target(pid, existing),
+    "target": target,
     "startedAt": started_at,
     "stateChangedAt": state_changed_at,
     "updatedAt": now,
@@ -500,25 +526,48 @@ def load_live_sessions(prune: bool = True) -> list[dict[str, Any]]:
 
 
 def focus_hyprland_window(address: str) -> bool:
-  if not address or not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+  if not address:
     return False
-  proc = subprocess.run(
-    ["hyprctl", "dispatch", "focuswindow", f"address:{address}"],
-    stdout=subprocess.DEVNULL,
-    stderr=subprocess.DEVNULL,
-    check=False,
-  )
-  return proc.returncode == 0
+  escaped = address.replace("\\", "\\\\").replace('"', '\\"')
+  lua_cmd = f'hl.dsp.focus({{ window = "address:{escaped}" }})'
+  base = hyprctl_base()
+  try:
+    proc = subprocess.run(
+      base + ["dispatch", lua_cmd],
+      capture_output=True,
+      text=True,
+      timeout=2.0,
+      check=False,
+    )
+  except (OSError, subprocess.SubprocessError):
+    return False
+  output = (proc.stdout + proc.stderr).strip().lower()
+  if proc.returncode == 0 and "invalid" not in output and "error" not in output:
+    return True
+  try:
+    fallback = subprocess.run(
+      base + ["dispatch", "focuswindow", f"address:{address}"],
+      stdout=subprocess.DEVNULL,
+      stderr=subprocess.DEVNULL,
+      timeout=2.0,
+      check=False,
+    )
+  except (OSError, subprocess.SubprocessError):
+    return False
+  return fallback.returncode == 0
 
 
 def focus_hyprland_class(*classes: str) -> bool:
   clients = hyprland_clients()
   wanted = {c.lower() for c in classes if c}
-  for client in clients:
-    cls = str(client.get("class") or "").lower()
-    if cls in wanted and client.get("address"):
-      return focus_hyprland_window(client["address"])
-  return False
+  matches = [
+    c for c in clients
+    if str(c.get("class") or "").lower() in wanted and c.get("address")
+  ]
+  if not matches:
+    return False
+  matches.sort(key=lambda c: int(c.get("focusHistoryID", 999999)))
+  return focus_hyprland_window(str(matches[0]["address"]))
 
 
 def focus_tmux_target(target: dict[str, Any]) -> bool:
@@ -527,10 +576,7 @@ def focus_tmux_target(target: dict[str, Any]) -> bool:
   if not pane:
     return False
   base = ["tmux"] + (["-S", sock] if sock else [])
-  subprocess.run(base + ["select-window", "-t", pane], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-  subprocess.run(base + ["select-pane", "-t", pane], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
-  # Find the tmux client attached to this pane's session and focus its Hyprland window.
   session_proc = subprocess.run(
     base + ["display-message", "-p", "-t", pane, "#{session_name}"],
     capture_output=True,
@@ -538,46 +584,151 @@ def focus_tmux_target(target: dict[str, Any]) -> bool:
     check=False,
   )
   session_name = session_proc.stdout.strip()
+
   clients_proc = subprocess.run(
-    base + ["list-clients", "-F", "#{client_pid}\t#{session_name}"],
+    base + ["list-clients", "-F", "#{client_pid}\t#{session_name}\t#{client_tty}\t#{client_activity}"],
     capture_output=True,
     text=True,
     check=False,
   )
+
+  candidates: list[tuple[int, int, int, str]] = []
   for line in clients_proc.stdout.splitlines():
-    parts = line.split("\t", 1)
-    if len(parts) == 2 and (not session_name or parts[1] == session_name):
-      try:
-        cpid = int(parts[0])
-      except ValueError:
-        continue
-      win = resolve_hyprland_window(cpid)
-      if win and win.get("window"):
-        return focus_hyprland_window(win["window"])
+    parts = line.split("\t")
+    if len(parts) < 4:
+      continue
+    try:
+      cpid = int(parts[0])
+      activity = int(parts[3]) if parts[3].isdigit() else 0
+    except ValueError:
+      continue
+    same_session = 1 if (session_name and parts[1] == session_name) else 0
+    candidates.append((same_session, activity, cpid, parts[2]))
+
+  candidates.sort(reverse=True)
+  chosen_pid = candidates[0][2] if candidates else 0
+  chosen_tty = candidates[0][3] if candidates else ""
+
+  if chosen_tty:
+    subprocess.run(
+      base + ["switch-client", "-c", chosen_tty, "-t", pane],
+      stdout=subprocess.DEVNULL,
+      stderr=subprocess.DEVNULL,
+      check=False,
+    )
+  subprocess.run(base + ["select-window", "-t", pane], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+  subprocess.run(base + ["select-pane", "-t", pane], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+  if chosen_pid > 1:
+    win = resolve_hyprland_window(chosen_pid)
+    if win and win.get("window"):
+      return focus_hyprland_window(str(win["window"]))
 
   if target.get("window"):
     return focus_hyprland_window(str(target["window"]))
   return True
 
 
+def herdr_socket_call(socket_path: str, method: str, params: dict[str, Any]) -> bool:
+  if not socket_path or not os.path.exists(socket_path):
+    return False
+  req = json.dumps({"id": f"omarchy-focus:{time.time_ns()}", "method": method, "params": params}) + "\n"
+  try:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+      sock.settimeout(0.5)
+      sock.connect(socket_path)
+      sock.sendall(req.encode("utf-8"))
+      raw = sock.recv(4096).decode("utf-8", errors="ignore").strip()
+    if raw:
+      parsed = json.loads(raw.splitlines()[0])
+      if isinstance(parsed, dict) and parsed.get("error"):
+        return False
+    return True
+  except (OSError, json.JSONDecodeError):
+    return False
+
+
+def find_herdr_client_window() -> str:
+  """Find the Hyprland window hosting an attached Herdr client (even inside a plain terminal)."""
+  clients = hyprland_clients()
+  if not clients:
+    return ""
+  by_pid: dict[int, dict[str, Any]] = {}
+  for client in clients:
+    cpid = client.get("pid")
+    addr = client.get("address")
+    if isinstance(cpid, int) and isinstance(addr, str) and addr:
+      by_pid[cpid] = client
+
+  uid = os.getuid()
+  matched_clients: list[dict[str, Any]] = []
+  seen_addresses: set[str] = set()
+  for entry in Path("/proc").iterdir():
+    if not entry.name.isdigit():
+      continue
+    pid = int(entry.name)
+    try:
+      if entry.stat().st_uid != uid:
+        continue
+    except OSError:
+      continue
+    info = proc_parent_and_comm(pid)
+    if not info:
+      continue
+    _, comm = info
+    if comm not in ("herdr", "herdr-app"):
+      continue
+    cmdline = proc_cmdline(pid)
+    if comm == "herdr" and (" server" in cmdline or "remote-client-bridge" in cmdline or " agent " in cmdline):
+      continue
+    for anc in ancestor_pids(pid):
+      client = by_pid.get(anc)
+      if client and client["address"] not in seen_addresses:
+        seen_addresses.add(client["address"])
+        matched_clients.append(client)
+        break
+
+  if matched_clients:
+    matched_clients.sort(key=lambda c: int(c.get("focusHistoryID", 999999)))
+    return str(matched_clients[0]["address"])
+  return ""
+
+
 def focus_herdr_target(target: dict[str, Any]) -> bool:
   pane_id = str(target.get("paneId") or "").strip()
   if not pane_id:
     return False
-  env = os.environ.copy()
   sock = str(target.get("socket") or "").strip()
-  if sock:
-    env["HERDR_SOCKET_PATH"] = sock
-  subprocess.run(
-    ["herdr", "agent", "focus", pane_id],
-    env=env,
-    stdout=subprocess.DEVNULL,
-    stderr=subprocess.DEVNULL,
-    check=False,
-  )
-  if focus_hyprland_class("org.omarchy.herdr", "herdr", "herdr-app", "dev.herdr.app"):
-    return True
-  return True
+  if not sock:
+    cfg = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    sock = str(Path(cfg) / "herdr" / "herdr.sock")
+
+  ws_id = str(target.get("workspaceId") or "").strip()
+  tab_id = str(target.get("tabId") or "").strip()
+  focused_pane = False
+  if os.path.exists(sock):
+    if ws_id:
+      herdr_socket_call(sock, "workspace.focus", {"workspace_id": ws_id})
+    if tab_id:
+      herdr_socket_call(sock, "tab.focus", {"tab_id": tab_id})
+    focused_pane = herdr_socket_call(sock, "pane.focus", {"pane_id": pane_id})
+
+  if not focused_pane:
+    env = os.environ.copy()
+    if sock:
+      env["HERDR_SOCKET_PATH"] = sock
+    subprocess.run(
+      ["herdr", "agent", "focus", pane_id],
+      env=env,
+      stdout=subprocess.DEVNULL,
+      stderr=subprocess.DEVNULL,
+      check=False,
+    )
+
+  addr = find_herdr_client_window()
+  if addr:
+    return focus_hyprland_window(addr)
+  return focus_hyprland_class("org.omarchy.herdr", "herdr", "herdr-app", "dev.herdr.app")
 
 
 def cmd_focus(args: argparse.Namespace) -> int:

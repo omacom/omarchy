@@ -250,6 +250,7 @@ class AgentActivityWatcher:
       state = str(rec.get("state") or "idle")
       if state not in STATE_ORDER:
         state = "idle"
+      target = rec.get("target") if isinstance(rec.get("target"), dict) else {}
       sessions.append(
         {
           "id": str(rec.get("id") or path.stem),
@@ -261,8 +262,9 @@ class AgentActivityWatcher:
           "project": str(rec.get("project") or ""),
           "title": str(rec.get("title") or ""),
           "message": str(rec.get("message") or ""),
+          "targetKind": str(target.get("kind") or ""),
+          "window": str(target.get("window") or ""),
           "stateChangedAt": float(rec.get("stateChangedAt") or rec.get("updatedAt") or 0),
-          "updatedAt": float(rec.get("updatedAt") or 0),
         }
       )
 
