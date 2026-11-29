@@ -27,14 +27,30 @@ output_caps="video/x-raw,format=$FORMAT,width=$WIDTH,height=$HEIGHT,framerate=$F
 frame_bytes=$(( WIDTH * HEIGHT * 3 / 2 ))
 
 for mode in "YUY2,width=1920,height=1080,framerate=50/1" "NV12,width=3840,height=2160,framerate=25/1"; do
-  camera="videotestsrc num-buffers=10 ! video/x-raw,format=$mode"
+  # Live, like the Cam Link, so the pipeline reports its latency.
+  camera="videotestsrc is-live=true num-buffers=10 ! video/x-raw,format=$mode"
   source=${VIDEOSRC/v4l2src device=\/dev\/camlink4k/$camera}
   [[ $source != "$VIDEOSRC" ]] || fail "VIDEOSRC starts from the Cam Link device" "$VIDEOSRC"
 
+  # The source is a pipeline of its own; the sink goes inside it, where the
+  # relay links its appsink, and syncs to the clock as that appsink does.
+  [[ $source == *" )" ]] || fail "VIDEOSRC is a pipeline that the relay links its appsink into" "$VIDEOSRC"
+  source="${source% )} ! capsfilter caps=$output_caps ! fakesink sync=true silent=false )"
+
   # shellcheck disable=SC2086 # the pipeline description is word-split by design
-  if ! output=$(timeout 60 gst-launch-1.0 -v $source ! capsfilter caps="$output_caps" ! fakesink sync=false silent=false 2>&1); then
+  if ! output=$(GST_DEBUG=pipeline:4 GST_DEBUG_NO_COLOR=1 timeout 60 gst-launch-1.0 -v $source 2>&1); then
     fail "Cam Link at $mode reaches $output_caps" "$output"
   fi
+
+  # The relay's appsink syncs to the clock, so whatever latency the source
+  # reports (a frame for v4l2src, a frame for videorate, 20 ms of processing
+  # deadline) holds every frame back by that much behind the Cam Link's own
+  # audio, which apps read straight from the device. The last latency the
+  # pipeline configures is the one it plays with.
+  latency=$(grep -o "configured latency of [0-9:.]*" <<<"$output" | tail -n1)
+  [[ $latency == "configured latency of 0:00:00.000000000" ]] ||
+    fail "Cam Link at $mode reaches the virtual camera without added latency" "${latency:-no latency configured}"
+  pass "Cam Link at $mode reaches the virtual camera without added latency"
 
   frames=$(grep -c "chain .*($frame_bytes bytes" <<<"$output" || true)
   (( frames > 0 )) || fail "Cam Link at $mode delivers ${WIDTH}x$HEIGHT frames" "$output"
