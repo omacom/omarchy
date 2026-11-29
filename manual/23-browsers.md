@@ -4,6 +4,8 @@ Omarchy ships with [Google Chrome](https://www.google.com/chrome/) as the defaul
 
 If Chrome isn't your taste, you're not stuck with it. Under _Install > Browser_ in the Omarchy menu you'll find [Chromium](https://www.chromium.org/) (the plain open-source build Chrome is made from), Edge, Brave, Brave Origin, Firefox, [Zen](https://zen-browser.app/), and [Ladybird](https://ladybird.org/) (Edge on x86 machines only). Pick one and Omarchy installs it, sets up its policy directory, and applies your current theme to it.
 
+Brave keeps its new-tab background separate from the toolbar color. On a theme change, Omarchy sets that solid color to the theme's background. A custom image or gradient chosen in Brave stays as it is, and a Brave window that is already open uses the new color the next time it starts.
+
 ## Making one the default
 
 Installing a browser doesn't promote it. To switch, go to _Setup > Defaults > Browser_ and pick one. The current default is marked with a check, and picking a browser you don't have yet installs it first.

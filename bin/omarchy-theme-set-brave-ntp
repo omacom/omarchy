@@ -1,0 +1,344 @@
+#!/bin/bash
+
+# omarchy:summary=Match Brave's new tab solid color to the current theme background
+# omarchy:hidden=true
+
+# Brave stores the new-tab solid color in the profile, under
+# brave.new_tab_page.background, separate from the BrowserThemeColor policy
+# that paints the toolbar. A running Brave holds that file in memory and
+# writes it back on exit, so an open profile is updated only after the
+# process has gone, by a detached waiter. The edit replaces just that one
+# value: rewriting the whole Preferences file can change the bytes of
+# MAC-protected settings and make Brave discard them.
+
+set -euo pipefail
+
+STATE_DIR="$HOME/.local/state/omarchy"
+COLOR_FILE="$STATE_DIR/brave-ntp-color"
+WAITER_DIR="$STATE_DIR/brave-ntp-waiters"
+
+profile_open() {
+  local root=$1
+  local target pid cmd
+
+  [[ -L $root/SingletonLock ]] || return 1
+  target=$(readlink -- "$root/SingletonLock") || return 1
+  pid=${target##*-}
+  [[ $pid =~ ^[0-9]+$ ]] || return 1
+  [[ -r /proc/$pid/cmdline ]] || return 1
+  cmd=$(tr '\0' ' ' <"/proc/$pid/cmdline")
+  [[ $cmd == *brave* ]]
+}
+
+apply_profile_root() {
+  local root=$1
+  local color=$2
+  local preferences name
+
+  [[ -d $root && ! -L $root ]] || return 0
+
+  shopt -s nullglob
+  for preferences in "$root"/*/Preferences; do
+    [[ -f $preferences && ! -L $preferences ]] || continue
+    name=$(basename -- "$(dirname -- "$preferences")")
+    [[ $name == "System Profile" || $name == "Guest Profile" ]] && continue
+
+    python3 - "$preferences" "$color" <<'PY'
+import json
+import os
+import sys
+
+path, color = sys.argv[1], sys.argv[2]
+
+def skip_ws(text, index):
+    size = len(text)
+    while index < size and text[index] in " \t\r\n":
+        index += 1
+    return index
+
+def parse_string(text, index):
+    if text[index] != '"':
+        raise ValueError("expected string")
+    index += 1
+    size = len(text)
+    chars = []
+    while index < size:
+        char = text[index]
+        if char == "\\":
+            index += 1
+            if index >= size:
+                break
+            escaped = text[index]
+            if escaped == "u":
+                chars.append(chr(int(text[index + 1:index + 5], 16)))
+                index += 5
+                continue
+            chars.append({
+                '"': '"',
+                "\\": "\\",
+                "/": "/",
+                "b": "\b",
+                "f": "\f",
+                "n": "\n",
+                "r": "\r",
+                "t": "\t",
+            }.get(escaped, escaped))
+            index += 1
+            continue
+        if char == '"':
+            return "".join(chars), index + 1
+        chars.append(char)
+        index += 1
+    raise ValueError("unterminated string")
+
+def parse_object_end(text, index):
+    if text[index] != "{":
+        raise ValueError("expected object")
+    index += 1
+    index = skip_ws(text, index)
+    if index < len(text) and text[index] == "}":
+        return index + 1
+    while True:
+        index = skip_ws(text, index)
+        _, index = parse_string(text, index)
+        index = skip_ws(text, index)
+        if text[index] != ":":
+            raise ValueError("expected colon")
+        index = parse_value_end(text, index + 1)
+        index = skip_ws(text, index)
+        if text[index] == "}":
+            return index + 1
+        if text[index] != ",":
+            raise ValueError("expected comma")
+        index += 1
+
+def parse_array_end(text, index):
+    if text[index] != "[":
+        raise ValueError("expected array")
+    index += 1
+    index = skip_ws(text, index)
+    if index < len(text) and text[index] == "]":
+        return index + 1
+    while True:
+        index = parse_value_end(text, index)
+        index = skip_ws(text, index)
+        if text[index] == "]":
+            return index + 1
+        if text[index] != ",":
+            raise ValueError("expected comma")
+        index += 1
+
+def parse_value_end(text, index):
+    index = skip_ws(text, index)
+    if index >= len(text):
+        raise ValueError("unexpected end")
+    char = text[index]
+    if char == '"':
+        _, end = parse_string(text, index)
+        return end
+    if char == "{":
+        return parse_object_end(text, index)
+    if char == "[":
+        return parse_array_end(text, index)
+    end = index
+    while end < len(text) and text[end] not in ",}] \t\r\n":
+        end += 1
+    if end == index:
+        raise ValueError("expected value")
+    return end
+
+def find_key_value(text, object_start, key):
+    index = skip_ws(text, object_start + 1)
+    if index < len(text) and text[index] == "}":
+        return None
+    while True:
+        index = skip_ws(text, index)
+        found, index = parse_string(text, index)
+        index = skip_ws(text, index)
+        if text[index] != ":":
+            raise ValueError("expected colon")
+        value_start = skip_ws(text, index + 1)
+        value_end = parse_value_end(text, value_start)
+        if found == key:
+            return value_start, value_end
+        index = skip_ws(text, value_end)
+        if text[index] == "}":
+            return None
+        if text[index] != ",":
+            raise ValueError("expected comma")
+        index += 1
+
+def descend(text, keys):
+    index = skip_ws(text, 0)
+    if index >= len(text) or text[index] != "{":
+        raise ValueError("expected root object")
+    obj = index
+    for position, key in enumerate(keys):
+        found = find_key_value(text, obj, key)
+        if found is None:
+            return ("missing", obj, position)
+        value_start, value_end = found
+        if position == len(keys) - 1:
+            return ("found", value_start, value_end)
+        if text[value_start] != "{":
+            raise ValueError("expected object")
+        obj = value_start
+    raise ValueError("empty path")
+
+def background_json(existing):
+    ordered = {
+        "random": False,
+        "selected_value": color,
+        "type": "color",
+    }
+    if isinstance(existing, dict):
+        for key, value in existing.items():
+            if key not in ordered:
+                ordered[key] = value
+    return json.dumps(ordered, separators=(",", ":"), ensure_ascii=False)
+
+def insert_property(text, object_start, raw):
+    index = skip_ws(text, object_start + 1)
+    if index < len(text) and text[index] == "}":
+        return text[: object_start + 1] + raw + text[index:]
+    return text[: object_start + 1] + raw + "," + text[object_start + 1 :]
+
+try:
+    with open(path, encoding="utf-8") as handle:
+        original = handle.read()
+    data = json.loads(original)
+except (OSError, json.JSONDecodeError, UnicodeError):
+    sys.exit(0)
+
+brave = data.get("brave")
+ntp = brave.get("new_tab_page") if isinstance(brave, dict) else None
+if isinstance(ntp, dict) and ntp.get("show_background_image") is False:
+    sys.exit(0)
+
+background = ntp.get("background") if isinstance(ntp, dict) else None
+if isinstance(background, dict):
+    kind = background.get("type")
+    selected = background.get("selected_value") or ""
+    if kind == "custom_image":
+        sys.exit(0)
+    if kind == "color" and selected and not (
+        len(selected) == 7 and selected[0] == "#" and all(c in "0123456789abcdefABCDEF" for c in selected[1:])
+    ):
+        sys.exit(0)
+    if (
+        background.get("random") is False
+        and kind == "color"
+        and background.get("selected_value") == color
+    ):
+        sys.exit(0)
+
+raw_background = background_json(background if isinstance(background, dict) else None)
+try:
+    state, start, end = descend(original, ("brave", "new_tab_page", "background"))
+    if state == "found":
+        updated = original[:start] + raw_background + original[end:]
+    else:
+        key = ("brave", "new_tab_page", "background")[end]
+        if end == 2:
+            raw = f'"background": {raw_background}'
+        elif end == 1:
+            raw = f'"new_tab_page": {{"background": {raw_background}}}'
+        else:
+            raw = f'"brave": {{"new_tab_page": {{"background": {raw_background}}}}}'
+        updated = insert_property(original, start, raw)
+    parsed = json.loads(updated)
+except (ValueError, json.JSONDecodeError, IndexError):
+    sys.exit(0)
+
+got = parsed.get("brave", {}).get("new_tab_page", {}).get("background", {})
+if got.get("selected_value") != color or got.get("type") != "color":
+    sys.exit(0)
+
+tmp = f"{path}.omarchy-ntp.{os.getpid()}"
+try:
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(updated)
+    os.chmod(tmp, os.stat(path).st_mode & 0o777)
+    os.replace(tmp, path)
+except OSError:
+    if os.path.exists(tmp):
+        os.unlink(tmp)
+    sys.exit(0)
+PY
+  done
+  shopt -u nullglob
+}
+
+wait_for_profile() {
+  local root=$1
+  local id color
+
+  mkdir -p "$WAITER_DIR"
+  id=$(printf '%s' "$root" | sha256sum | cut -d' ' -f1)
+  exec 8>"$WAITER_DIR/$id.lock"
+  flock -n 8 || exit 0
+
+  while true; do
+    while profile_open "$root"; do
+      sleep 0.5
+    done
+    # The process removes its lock and then finishes exiting. Give that
+    # flush a moment, and if Brave is back already, keep waiting so this
+    # write cannot land under a new process that still has the old color.
+    sleep 0.3
+    if profile_open "$root"; then
+      continue
+    fi
+    [[ -f $COLOR_FILE ]] || exit 0
+    color=$(<"$COLOR_FILE")
+    [[ $color =~ ^#[0-9A-Fa-f]{6}$ ]] || exit 0
+    apply_profile_root "$root" "$color"
+    if profile_open "$root"; then
+      continue
+    fi
+    break
+  done
+}
+
+if [[ -n ${OMARCHY_BRAVE_NTP_WAIT_ROOT:-} ]]; then
+  wait_for_profile "$OMARCHY_BRAVE_NTP_WAIT_ROOT"
+  exit 0
+fi
+
+color=$(omarchy-theme-color background 2>/dev/null || true)
+color=${color//[[:space:]]/}
+[[ $color =~ ^#[0-9A-Fa-f]{6}$ ]] || exit 0
+color="#${color:1:6}"
+color="${color^^}"
+
+mkdir -p "$STATE_DIR"
+printf '%s\n' "$color" >"$COLOR_FILE"
+
+roots=()
+if [[ -n ${OMARCHY_BRAVE_NTP_ROOTS:-} ]]; then
+  while IFS= read -r root; do
+    [[ -n $root ]] && roots+=("$root")
+  done <<< "$OMARCHY_BRAVE_NTP_ROOTS"
+else
+  shopt -s nullglob
+  for root in "$HOME/.config/BraveSoftware"/*; do
+    [[ -d $root && ! -L $root ]] && roots+=("$root")
+  done
+  shopt -u nullglob
+fi
+
+for root in "${roots[@]}"; do
+  if profile_open "$root"; then
+    if [[ ${OMARCHY_BRAVE_NTP_SKIP_WAITER:-} == "1" ]]; then
+      continue
+    fi
+    id=$(printf '%s' "$root" | sha256sum | cut -d' ' -f1)
+    mkdir -p "$WAITER_DIR"
+    if flock -n "$WAITER_DIR/$id.lock" true; then
+      OMARCHY_BRAVE_NTP_WAIT_ROOT="$root" setsid "$0" >/dev/null 2>&1 <&- &
+    fi
+    continue
+  fi
+  apply_profile_root "$root" "$color"
+done
