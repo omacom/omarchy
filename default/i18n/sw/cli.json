@@ -550,6 +550,8 @@
   "window.savedWidth": "Upana umehifadhiwa kwa %1 kwenye nafasi ya kazi %2",
   "window.squareOff": "Zima uwiano wa mraba wa dirisha moja",
   "window.squareOn": "Washa uwiano wa mraba wa dirisha moja",
+  "window.tiled": "Dirisha limepangwa vigae",
+  "window.tiledHint": "Lieleveshe tena ukitumia Super + T.",
   "windowsVm.configuration": "Usanidi wa Windows VM",
   "windowsVm.confirmRemove": "Ondoa Windows VM na ufute data yote inayohusiana?",
   "windowsVm.coresHeader": "Ni core ngapi za CPU unazotaka kutenga kwa Windows VM?",

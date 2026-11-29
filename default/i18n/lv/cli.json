@@ -559,6 +559,8 @@
   "window.savedWidth": "Saglabāts platums %1 darbvietā %2",
   "window.squareOff": "Izslēgt viena loga kvadrātisko attiecību",
   "window.squareOn": "Ieslēgt viena loga kvadrātisko attiecību",
+  "window.tiled": "Logs izkārtots mozaīkā",
+  "window.tiledHint": "Atkal padari peldošu ar Super + T.",
   "windowsVm.configuration": "Windows VM konfigurācija",
   "windowsVm.confirmRemove": "Noņemt Windows VM un dzēst visus saistītos datus?",
   "windowsVm.coresHeader": "Cik CPU kodolus piešķirt Windows VM?",

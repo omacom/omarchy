@@ -550,6 +550,8 @@
   "window.savedWidth": "Mentett szélesség ehhez: %1 ezen a munkaterületen: %2",
   "window.squareOff": "Egyablakos négyzetes képarány kikapcsolása",
   "window.squareOn": "Egyablakos négyzetes képarány bekapcsolása",
+  "window.tiled": "Ablak csempézve",
+  "window.tiledHint": "Újbóli lebegtetés: Super + T.",
   "windowsVm.configuration": "Windows VM beállításai",
   "windowsVm.confirmRemove": "Eltávolítod a Windows VM-et és törlöd az összes kapcsolódó adatot?",
   "windowsVm.coresHeader": "Hány CPU-magot szeretnél a Windows VM-hez rendelni?",

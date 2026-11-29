@@ -586,6 +586,8 @@
   "window.savedWidth": "حُفظ العرض لـ %1 في مساحة العمل %2",
   "window.squareOff": "تعطيل نسبة المربع للنافذة الواحدة",
   "window.squareOn": "تفعيل نسبة المربع للنافذة الواحدة",
+  "window.tiled": "النافذة مُبلّطة",
+  "window.tiledHint": "أعد تعويمها باستخدام Super + T.",
   "windowsVm.configuration": "تهيئة Windows VM",
   "windowsVm.confirmRemove": "إزالة Windows VM وحذف جميع بياناتها؟",
   "windowsVm.coresHeader": "كم نواة CPU تريد تخصيصها لـ Windows VM؟",

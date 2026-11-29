@@ -550,6 +550,8 @@
   "window.savedWidth": "Salvestatud laius %1 jaoks tööalal %2",
   "window.squareOff": "Keela üksiku akna ruudusuhe",
   "window.squareOn": "Luba üksiku akna ruudusuhe",
+  "window.tiled": "Aken paanitud",
+  "window.tiledHint": "Muuda uuesti hõljuvaks Super + T abil.",
   "windowsVm.configuration": "Windows VM seadistus",
   "windowsVm.confirmRemove": "Eemaldada Windows VM ja kustutada kõik seotud andmed?",
   "windowsVm.coresHeader": "Mitu CPU tuuma soovid Windows VM-ile eraldada?",

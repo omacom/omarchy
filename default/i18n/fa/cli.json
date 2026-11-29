@@ -550,6 +550,8 @@
   "window.savedWidth": "عرض %1 در فضای کاری %2 ذخیره شد",
   "window.squareOff": "نسبت مربعی تک‌پنجره غیرفعال شود",
   "window.squareOn": "نسبت مربعی تک‌پنجره فعال شود",
+  "window.tiled": "پنجره کاشی شد",
+  "window.tiledHint": "برای شناور کردن دوباره از Super + T استفاده کنید.",
   "windowsVm.configuration": "پیکربندی Windows VM",
   "windowsVm.confirmRemove": "Windows VM حذف و همه داده‌های مرتبط پاک شود؟",
   "windowsVm.coresHeader": "چند هسته CPU به Windows VM اختصاص یابد؟",
