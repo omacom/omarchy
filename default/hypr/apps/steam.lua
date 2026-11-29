@@ -5,12 +5,9 @@ o.window("steam", { float = true, idle_inhibit = "fullscreen" })
 o.window({ class = "steam", title = "^Steam$" }, { tile = true })
 o.window({ class = "steam", title = "Friends List" }, { size = { 460, 800 } })
 
--- Games running under Proton get class steam_app_<appid>. Float them at
--- the size they ask for rather than tiling them beside other windows: a
--- game that goes fullscreen on its own still does, while one running
--- windowed can't follow a forced resize and would keep drawing at its own
--- size in one corner. Battle.net's launcher (steam_app_battlenet) keeps its
--- own float rules.
+-- Games running under Proton get class steam_app_<appid>. Float them
+-- rather than tiling them beside other windows. Battle.net's launcher
+-- (steam_app_battlenet) keeps its own float rules.
 o.window("^steam_app_\\d+$", { float = true, idle_inhibit = "fullscreen" })
 
 -- Native Linux Steam games keep their own window class rather than
