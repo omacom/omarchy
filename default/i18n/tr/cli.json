@@ -192,6 +192,8 @@
   "gitSetup.emailPrompt": "E-posta adresi> ",
   "gitSetup.ghSignIn": "GitHub'da oturum açılsın mı?",
   "gitSetup.ghSignedIn": "GitHub'da zaten oturum açılmış.",
+  "gitSetup.ghTokenIntro": "Tarayıcınızda açılan GitHub sayfasında token'ı oluşturun, ardından buraya yapıştırın.",
+  "gitSetup.ghTokenPrompt": "Token> ",
   "gitSetup.intro": "Git commit'lerinizde kullanılacak adı ve e-postayı ayarlayın.",
   "gitSetup.namePlaceholder": "Tam adınız",
   "gitSetup.namePrompt": "Tam ad> ",

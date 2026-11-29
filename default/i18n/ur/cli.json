@@ -192,6 +192,8 @@
   "gitSetup.emailPrompt": "ای میل ایڈریس> ",
   "gitSetup.ghSignIn": "GitHub میں سائن ان کریں؟",
   "gitSetup.ghSignedIn": "پہلے ہی GitHub میں سائن ان ہیں۔",
+  "gitSetup.ghTokenIntro": "اپنے براؤزر میں کھلنے والے GitHub صفحے پر ٹوکن بنائیں، پھر اسے یہاں چسپاں کریں۔",
+  "gitSetup.ghTokenPrompt": "ٹوکن> ",
   "gitSetup.intro": "اپنے git کمٹس کے لیے استعمال ہونے والا نام اور ای میل سیٹ کریں۔",
   "gitSetup.namePlaceholder": "آپ کا پورا نام",
   "gitSetup.namePrompt": "پورا نام> ",
