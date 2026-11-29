@@ -21,7 +21,6 @@ Item {
   readonly property var defaultDockConfig: shell && shell.defaultsConfig && shell.defaultsConfig.dock ? shell.defaultsConfig.dock : ({})
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
-  readonly property bool tiling: dockConfig.tiling !== false
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
 
   // A dock being dragged by its apps button: the screen it is on, the edge it
@@ -38,8 +37,13 @@ Item {
   property var order: []
 
   // A reorder shows at once rather than when the saved config comes back.
+  // Pins saved from outside the dock in another order, such as a reset to the
+  // defaults, take over from the session's order.
   property var pendingPins: null
-  onDockConfigChanged: pendingPins = null
+  onDockConfigChanged: {
+    if (!pendingPins && !DockModel.orderKeepsPins(order, DockModel.pinnedIds(dockConfig, defaultDockConfig))) order = []
+    pendingPins = null
+  }
 
   // Entries that can claim a terminal app's window: those run in a terminal,
   // and those that hand the terminal an app id of their own.
