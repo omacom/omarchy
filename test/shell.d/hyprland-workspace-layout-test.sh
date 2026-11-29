@@ -265,7 +265,7 @@ local subscriptions = {}
 local queried = {}
 local all = {}
 local placed = {}
-local config = { ["input.follow_mouse"] = 1, ["general.resize_on_border"] = false, ["decoration.shadow.enabled"] = true }
+local config = { ["general.resize_on_border"] = false, ["decoration.shadow.enabled"] = true }
 
 local function window(address, options)
   options = options or {}
