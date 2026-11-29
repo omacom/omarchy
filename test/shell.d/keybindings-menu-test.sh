@@ -628,3 +628,52 @@ output=$(lua_scan) || fail "Lua bind scan ends an indexed walk over a stub colle
 [[ $output != *"lua bind scan failed"* ]] || fail "Lua bind scan does not abort on an indexed walk over a stub collection ($output)"
 grep -qF $'64\tKeybindings menu\tK\texec\tomarchy-menu keybindings' <<<"$output" || fail "Lua bind scan reports binds declared after an indexed walk (got: $output)"
 pass "Lua bind scan ends an indexed walk over a stub collection and keeps the binds after it"
+
+# Herdr entries are actionable: the menu dispatches the selected configured
+# chord, including the user's prefix, to the most recently focused Herdr window.
+herdr_stub_bin="$tmpdir/herdr-bin"
+mkdir -p "$herdr_stub_bin"
+cat >"$herdr_stub_bin/herdr" <<'HERDR'
+#!/bin/bash
+cat <<'CONFIG'
+# [keys]
+# prefix = "ctrl+b"
+# split_vertical = "prefix+v"
+# new_tab = "prefix+c"
+# navigate_pane_up = "k"
+CONFIG
+HERDR
+cat >"$herdr_stub_bin/hyprctl" <<'HYPRCTL'
+#!/bin/bash
+case "$1 $2" in
+  "monitors ") printf 'Monitor eDP-1\n  1920x1080@60\n  focused: yes\n' ;;
+  "-j clients") printf '[{"class":"org.omarchy.herdr","address":"0x123","focusHistoryID":1}]\n' ;;
+  "dispatch "*) printf '%s\n' "$*" >>"$HYPRCTL_LOG"; echo ok ;;
+esac
+HYPRCTL
+cat >"$herdr_stub_bin/omarchy-menu-select" <<'SELECT'
+#!/bin/bash
+cat >"$MENU_OPTIONS_FILE"
+printf '%s\n' "$SELECTED_OPTION"
+SELECT
+chmod +x "$herdr_stub_bin/herdr" "$herdr_stub_bin/hyprctl" "$herdr_stub_bin/omarchy-menu-select"
+herdr_config="$tmpdir/herdr-config.toml"
+cat >"$herdr_config" <<'CONFIG'
+[keys]
+prefix = "ctrl+space"
+CONFIG
+herdr_records=$(PATH="$herdr_stub_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --records --config "$herdr_config")
+[[ $herdr_records == *$'prefix+v\tctrl+space'* ]] || fail "Herdr records retain the configured prefix for dispatch" "$herdr_records"
+[[ $herdr_records != *navigate* ]] || fail "Herdr menu excludes navigation-only bindings" "$herdr_records"
+herdr_selection=$(awk -F '\t' '$1 ~ /Split vertical$/ { print $1; exit }' <<<"$herdr_records")
+[[ -n $herdr_selection ]] || fail "Herdr menu exposes the split action as a selectable record" "$herdr_records"
+pass "Herdr menu records preserve configured chords and omit navigation-only actions"
+
+export HYPRCTL_LOG="$tmpdir/herdr-hyprctl.log"
+export MENU_OPTIONS_FILE="$tmpdir/herdr-menu-options"
+export SELECTED_OPTION="$herdr_selection"
+PATH="$herdr_stub_bin:$ROOT/bin:$PATH" HERDR_CONFIG_PATH="$herdr_config" \
+  "$ROOT/bin/omarchy-menu-herdr-keybindings" >/dev/null || fail "selecting a Herdr binding dispatches it"
+grep -q 'mods = "CTRL", key = "SPACE", state = "down", window = "address:0x123"' "$HYPRCTL_LOG" || fail "Herdr dispatch sends the configured prefix to the Herdr window" "$(cat "$HYPRCTL_LOG")"
+grep -q 'mods = "", key = "V", state = "down", window = "address:0x123"' "$HYPRCTL_LOG" || fail "Herdr dispatch sends the selected action to the Herdr window" "$(cat "$HYPRCTL_LOG")"
+pass "Herdr menu selection sends its prefix and action to the focused Herdr window"
