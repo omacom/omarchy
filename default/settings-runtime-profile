@@ -42,6 +42,3 @@
 #   Desktop VM and networking defaults shared across platforms; uses a leading
 #   "-" on kernel.split_lock_mitigate so systemd-sysctl ignores it cleanly on
 #   aarch64 and x86 CPUs without split-lock detection.
-# etc/tmpfiles.d/omarchy-mglru.conf
-#   Writes only when /sys/kernel/mm/lru_gen/min_ttl_ms exists; systemd-tmpfiles
-#   ignores it cleanly on kernels built without CONFIG_LRU_GEN.

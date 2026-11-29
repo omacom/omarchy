@@ -1,14 +1,13 @@
-echo "Tune kernel VM, split-lock, THP, MGLRU, and network defaults for desktop responsiveness"
+echo "Tune kernel VM, split-lock, THP, and network defaults for desktop responsiveness"
 
 sysctl_dropin=/etc/sysctl.d/99-omarchy-desktop.conf
 thp_dropin=/etc/tmpfiles.d/omarchy-thp.conf
-mglru_dropin=/etc/tmpfiles.d/omarchy-mglru.conf
 
-# A dev checkout can run ahead of omarchy-settings: stay pending until all
+# A dev checkout can run ahead of omarchy-settings: stay pending until both
 # drop-ins land so the settings persist across reboots too.
-if [[ ! -r $sysctl_dropin || ! -r $thp_dropin || ! -r $mglru_dropin ]] ||
+if [[ ! -r $sysctl_dropin || ! -r $thp_dropin ]] ||
   ! grep -Fq 'w! /sys/kernel/mm/transparent_hugepage/khugepaged/defrag' "$thp_dropin"; then
-  echo "Waiting for omarchy-settings to ship desktop sysctl, THP, and MGLRU drop-ins"
+  echo "Waiting for omarchy-settings to ship desktop sysctl and THP drop-ins"
   exit 75
 fi
 
@@ -37,24 +36,24 @@ if (( sysctl_needs_apply == 0 )) && [[ -r /proc/sys/net/ipv4/tcp_wmem ]]; then
   fi
 fi
 
+# Apply through the full sysctl.d precedence chain scoped to these keys so
+# later administrator overrides (e.g. /etc/sysctl.d/zz-local.conf) still win
+# and unrelated live settings remain untouched.
 if (( sysctl_needs_apply == 1 )); then
-  sudo /usr/lib/systemd/systemd-sysctl "$sysctl_dropin"
+  sudo /usr/lib/systemd/systemd-sysctl \
+    --prefix=kernel.split_lock_mitigate \
+    --prefix=vm.compaction_proactiveness \
+    --prefix=vm.stat_interval \
+    --prefix=net.ipv4.tcp_slow_start_after_idle \
+    --prefix=net.ipv4.tcp_notsent_lowat \
+    --prefix=net.core.rmem_max \
+    --prefix=net.core.wmem_max \
+    --prefix=net.ipv4.tcp_wmem
 fi
-
-tmpfiles_to_apply=()
 
 thp_enabled=/sys/kernel/mm/transparent_hugepage/enabled
 thp_defrag=/sys/kernel/mm/transparent_hugepage/khugepaged/defrag
-if { [[ -r $thp_enabled && $(<"$thp_enabled") != *"[madvise]"* ]]; } ||
-  { [[ -r $thp_defrag && $(<"$thp_defrag") != "0" ]]; }; then
-  tmpfiles_to_apply+=("$thp_dropin")
-fi
-
-mglru_ttl=/sys/kernel/mm/lru_gen/min_ttl_ms
-if [[ -r $mglru_ttl && $(<"$mglru_ttl") != "1000" ]]; then
-  tmpfiles_to_apply+=("$mglru_dropin")
-fi
-
-if (( ${#tmpfiles_to_apply[@]} > 0 )); then
-  sudo /usr/bin/systemd-tmpfiles --create --boot "${tmpfiles_to_apply[@]}"
+if [[ -r $thp_enabled && $(<"$thp_enabled") != *"[madvise]"* ]] ||
+  [[ -r $thp_defrag && $(<"$thp_defrag") != "0" ]]; then
+  sudo /usr/bin/systemd-tmpfiles --create --boot "$thp_dropin"
 fi
