@@ -541,6 +541,8 @@
   "window.savedWidth": "Đã lưu bề rộng cho %1 trên không gian làm việc %2",
   "window.squareOff": "Tắt tỷ lệ vuông cho một cửa sổ",
   "window.squareOn": "Bật tỷ lệ vuông cho một cửa sổ",
+  "window.tiled": "Cửa sổ đã xếp kề",
+  "window.tiledHint": "Thả nổi lại bằng Super + T.",
   "windowsVm.configuration": "Cấu hình Windows VM",
   "windowsVm.confirmRemove": "Xóa Windows VM và toàn bộ dữ liệu liên quan?",
   "windowsVm.coresHeader": "Bạn muốn cấp bao nhiêu lõi CPU cho Windows VM?",

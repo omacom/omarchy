@@ -559,6 +559,8 @@
   "window.savedWidth": "Lățime salvată pentru %1 pe spațiul %2",
   "window.squareOff": "Dezactivează formatul pătrat pentru o fereastră",
   "window.squareOn": "Activează formatul pătrat pentru o fereastră",
+  "window.tiled": "Fereastră mozaicată",
+  "window.tiledHint": "Fă-o plutitoare din nou cu Super + T.",
   "windowsVm.configuration": "Configurare Windows VM",
   "windowsVm.confirmRemove": "Elimini Windows VM și ștergi toate datele asociate?",
   "windowsVm.coresHeader": "Câte nuclee CPU vrei să aloci pentru Windows VM?",

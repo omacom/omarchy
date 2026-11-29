@@ -559,6 +559,8 @@
   "window.savedWidth": "Сачувана ширина за %1 на радном простору %2",
   "window.squareOff": "Онемогући квадратни однос за један прозор",
   "window.squareOn": "Омогући квадратни однос за један прозор",
+  "window.tiled": "Прозор је поплочан",
+  "window.tiledHint": "Вратите га у плутајући режим са Super + T.",
   "windowsVm.configuration": "Конфигурација Windows VM",
   "windowsVm.confirmRemove": "Уклонити Windows VM и обрисати све повезане податке?",
   "windowsVm.coresHeader": "Колико CPU језгара желите да доделите за Windows VM?",

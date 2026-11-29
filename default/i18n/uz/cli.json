@@ -550,6 +550,8 @@
   "window.savedWidth": "%1 uchun %2 ish maydonida kenglik saqlandi",
   "window.squareOff": "Yagona oyna kvadrat nisbatini oʻchirish",
   "window.squareOn": "Yagona oyna kvadrat nisbatini yoqish",
+  "window.tiled": "Oyna plitkalandi",
+  "window.tiledHint": "Super + T bilan yana suzuvchi qiling.",
   "windowsVm.configuration": "Windows VM konfiguratsiyasi",
   "windowsVm.confirmRemove": "Windows VM olib tashlanib, barcha bogʻliq maʼlumotlar oʻchirilsinmi?",
   "windowsVm.coresHeader": "Windows VM ga nechta CPU yadrosi ajratmoqchisiz?",

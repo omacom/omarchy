@@ -559,6 +559,8 @@
   "window.savedWidth": "Spremljena širina za %1 na radnom prostoru %2",
   "window.squareOff": "Onemogući kvadratni omjer jednog prozora",
   "window.squareOn": "Omogući kvadratni omjer jednog prozora",
+  "window.tiled": "Prozor je popločen",
+  "window.tiledHint": "Ponovno ga učinite plutajućim pomoću Super + T.",
   "windowsVm.configuration": "Konfiguracija Windows VM-a",
   "windowsVm.confirmRemove": "Ukloniti Windows VM i izbrisati sve povezane podatke?",
   "windowsVm.coresHeader": "Koliko CPU jezgri želite dodijeliti Windows VM-u?",

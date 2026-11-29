@@ -541,6 +541,8 @@
   "window.savedWidth": "%1의 너비를 워크스페이스 %2에 저장했습니다",
   "window.squareOff": "단일 창 정사각형 비율 비활성화",
   "window.squareOn": "단일 창 정사각형 비율 활성화",
+  "window.tiled": "창 타일링됨",
+  "window.tiledHint": "Super + T로 다시 플로팅하세요.",
   "windowsVm.configuration": "Windows VM 구성",
   "windowsVm.confirmRemove": "Windows VM을 제거하고 모든 관련 데이터를 삭제할까요?",
   "windowsVm.coresHeader": "Windows VM에 CPU 코어를 몇 개 할당할까요?",
