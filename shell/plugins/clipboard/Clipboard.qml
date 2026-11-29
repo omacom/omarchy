@@ -180,15 +180,16 @@ Item {
 
     if (entry.type === "image") {
       if (!entry.path || !entry.mime) return
+      persistProc.activeKey = ClipboardHistory.entryKey(entry)
       persistProc.payload = ""
       persistProc.sendStdin = false
       persistProc.stdinEnabled = false
       persistProc.command = [
         "bash", "-c",
         "mime=$1; path=$2\n" +
-        "[[ -r $path ]] || exit 0\n" +
+        "[[ -r $path ]] || exit 2\n" +
         "timeout 1s wl-paste --list-types >/dev/null 2>&1\n" +
-        "[[ $? -eq 1 ]] || exit 0\n" +
+        "[[ $? -eq 1 ]] || exit 2\n" +
         "wl-copy --type \"$mime\" <\"$path\" >/dev/null 2>&1\n",
         "omarchy-clipboard-persist",
         entry.mime,
@@ -196,21 +197,29 @@ Item {
       ]
       persistProc.running = true
     } else if (entry.type === "text" && entry.text) {
+      persistProc.activeKey = ClipboardHistory.entryKey(entry)
       persistProc.payload = JSON.stringify(entry.text)
       persistProc.sendStdin = true
       persistProc.stdinEnabled = true
       persistProc.command = [
         "bash", "-c",
         "umask 077\n" +
-        "tmp=$(mktemp) || exit 0\n" +
+        "tmp=$(mktemp) || exit 2\n" +
         "trap 'rm -f -- \"$tmp\"' EXIT INT TERM\n" +
-        "jq -rj '.' >\"$tmp\" || exit 0\n" +
+        "jq -rj '.' >\"$tmp\" || exit 2\n" +
         "timeout 1s wl-paste --list-types >/dev/null 2>&1\n" +
-        "[[ $? -eq 1 ]] || exit 0\n" +
+        "[[ $? -eq 1 ]] || exit 2\n" +
         "wl-copy <\"$tmp\" >/dev/null 2>&1\n",
         "omarchy-clipboard-persist"
       ]
       persistProc.running = true
+    }
+  }
+
+  function finishPersist(key, exitCode) {
+    if (exitCode !== 0 && key !== "") {
+      if (root.expectingPersistedKey === key) root.expectingPersistedKey = ""
+      if (root.suppressedPersistedKey === key) root.clearSuppressedPersist()
     }
   }
 
@@ -546,6 +555,7 @@ Item {
   // deletion or a newer copy cancel an in-flight restore.
   Process {
     id: persistProc
+    property string activeKey: ""
     property string payload: ""
     property bool sendStdin: false
     onStarted: {
@@ -556,11 +566,16 @@ Item {
         stdinEnabled = false
       }
     }
+    onExited: function(exitCode) {
+      var key = activeKey
+      activeKey = ""
+      root.finishPersist(key, exitCode)
+    }
   }
 
   Timer {
     id: suppressPersistTimer
-    interval: 2000
+    interval: 500
     repeat: false
     onTriggered: root.suppressedPersistedKey = ""
   }

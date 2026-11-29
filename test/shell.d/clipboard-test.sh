@@ -192,6 +192,7 @@ const qmlFns = [
   clipboardQml.match(/function clearSuppressedPersist\(\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function cancelPersist\(suppressPending\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function persistEntry\(entry\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function finishPersist\(key, exitCode\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function handleWatcherEmpty\(source\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function addClipboardJson\(line\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function confirmClearHistory\(\) \{[\s\S]*?\n  \}/)[0]
@@ -224,6 +225,7 @@ const ctx = {
   imageWatchProc: { running: true },
   persistProc: {
     _running: false,
+    activeKey: '',
     command: [],
     payload: '',
     sendStdin: false,
@@ -392,7 +394,28 @@ ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'to-be-cleared' }))
 assertEqual(ctx.history.length, 0, 'clearing history drops a late echo from a cancelled restore')
 assert(!suppressTimerActive, 'late echo consumes and stops echo suppression timer')
 
-// 8. A newer copy arriving while a restore is in flight cancels persistProc.
+// 8. When a cancelled or skipped restore exits non-zero (never ran wl-copy),
+// suppression and expected-echo state clear immediately so a fresh copy of the
+// same text is recorded and armed normally.
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'recopied-after-cancel' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+const cancelledKey = ctx.persistProc.activeKey
+ctx.confirmClearHistory()
+ctx.finishPersist(cancelledKey, 143)
+assert(!suppressTimerActive && ctx.suppressedPersistedKey === '', 'cancelled restore exiting non-zero clears echo suppression immediately')
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'recopied-after-cancel' }))
+assertEqual(ctx.history.length, 1, 'fresh matching copy after a cancelled restore is recorded in history')
+assertEqual(ctx.persistableEntry && ctx.persistableEntry.text, 'recopied-after-cancel', 'fresh matching copy after a cancelled restore is armed for persistence')
+
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+const skippedKey = ctx.persistProc.activeKey
+ctx.persistProc._running = false
+ctx.finishPersist(skippedKey, 2)
+assertEqual(ctx.expectingPersistedKey, '', 'skipped restore clears expectingPersistedKey when clipboard was not empty')
+
+// 9. A newer copy arriving while a restore is in flight cancels persistProc.
 ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'older-inflight' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
@@ -400,11 +423,11 @@ const cancelsBeforeNewCopy = persistCancelCount
 ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'newer-copy' }))
 assertEqual(persistCancelCount, cancelsBeforeNewCopy + 1, 'a newer copy cancels an in-flight restore process')
 
-// 9. Single running watcher still persists when the other watcher is down.
+// 10. Single running watcher still persists when the other watcher is down.
 ctx.imageWatchProc.running = false
 ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'solo-watcher' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
-assertEqual(persistRuns.length, 6, 'clipboard persists when all currently running watchers report empty')
+assertEqual(persistRuns.length, 8, 'clipboard persists when all currently running watchers report empty')
 ctx.persistProc._running = false
 ctx.imageWatchProc.running = true
 ctx.cancelPersist(false)
