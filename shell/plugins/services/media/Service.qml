@@ -121,7 +121,7 @@ Item {
       }
     }
 
-    if (preferredPlayerKey && !alive[preferredPlayerKey]) preferredPlayerKey = ""
+    if (preferredPlayerKey && (!alive[preferredPlayerKey] || MediaModel.startedOtherPlayer(players, preferredPlayerKey, playerStartedAt))) preferredPlayerKey = ""
 
     playSerial = serial
     playerStartedAt = next

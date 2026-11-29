@@ -22,8 +22,10 @@ function prefersShown(current, candidate) {
   return !current || (!hasShownTrack(current) && hasShownTrack(candidate))
 }
 
-// The player to show when nothing is playing. One the bar would hide, like an idle browser holding
-// art-only metadata, loses to one it would show, unless it is the player the user last chose.
+// The player to show when nothing is playing. The player the user last chose comes first, even one
+// the bar would hide: a paused player's stream can linger (Chromium and Spotify keep theirs), so
+// holding one says nothing about which player was used last. Otherwise one the bar would hide, like
+// an idle browser holding art-only metadata, loses to one it would show.
 function idlePlayer(players, preferred, hasPlaybackStream) {
   var slots = {}
   for (var i = 0; i < players.length; i++) {
@@ -41,8 +43,7 @@ function idlePlayer(players, preferred, hasPlaybackStream) {
     if (prefersShown(slots[slot], p)) slots[slot] = p
   }
 
-  var streamPreferred = preferred && hasPlaybackStream(preferred) ? preferred : null
-  var candidates = [streamPreferred, slots.streamPlayer, slots.streamProxy, preferred, slots.trackPlayer, slots.trackProxy, slots.controllablePlayer, slots.controllableProxy, slots.identityPlayer, slots.identityProxy]
+  var candidates = [preferred, slots.streamPlayer, slots.streamProxy, slots.trackPlayer, slots.trackProxy, slots.controllablePlayer, slots.controllableProxy, slots.identityPlayer, slots.identityProxy]
   var fallback = null
   for (var j = 0; j < candidates.length; j++) {
     var candidate = candidates[j]
@@ -51,6 +52,20 @@ function idlePlayer(players, preferred, hasPlaybackStream) {
     if (!fallback) fallback = candidate
   }
   return fallback
+}
+
+// Whether a player other than the preferred one has started playing since the last sync, which
+// makes the preference stale: the player played since is the one used last, not the preferred one.
+// `wasPlaying` maps the keys that were playing at that sync. The playerctld proxy mirrors whichever
+// player plays, so it never makes the preference stale.
+function startedOtherPlayer(players, preferredKey, wasPlaying) {
+  for (var i = 0; i < players.length; i++) {
+    var p = players[i]
+    var key = playerKey(p)
+    if (!key || key === preferredKey || !p.isPlaying || isProxyPlayer(p)) continue
+    if (wasPlaying[key] === undefined) return true
+  }
+  return false
 }
 
 function playerCanControl(player) {
@@ -181,6 +196,7 @@ if (typeof module !== "undefined") {
     hasTrackMetadata: hasTrackMetadata,
     hasShownTrack: hasShownTrack,
     idlePlayer: idlePlayer,
+    startedOtherPlayer: startedOtherPlayer,
     playerCanControl: playerCanControl,
     canHandleAction: canHandleAction,
     canCycleSource: canCycleSource,
