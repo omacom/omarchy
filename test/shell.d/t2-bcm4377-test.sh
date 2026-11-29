@@ -975,3 +975,75 @@ assert_status 0 "$status" "resume restores quick Bluetooth-on state"
 [[ $(<"$sys/bus/pci/devices/0000:73:00.1/bluetooth/hci1/rfkill0/soft") == 0 ]] ||
   fail "resume applies quick Bluetooth-on to the live killswitch"
 pass "Bluetooth toggled on shortly before suspend stays on after resume"
+
+# Pending PCI rescan: if both functions are absent after a cancelled/failed
+# re-enumeration, resume must retry the saved rescan instead of exiting 0.
+setup_sysfs
+rm -f "$sys/bus/pci/devices/0000:73:00.0" "$sys/bus/pci/devices/0000:73:00.1"
+rm -rf "$sys/module/brcmfmac" "$sys/module/hci_bcm4377" "$sys/class/net/wlp115s0f0"
+printf '%s\n' "$sys/devices/pci0000:00/0000:00:1c.0/rescan" >"$run/omarchy-t2-bcm4377-rescan"
+set +e
+D0_TRIES=2 D0_SLEEP=0 run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 1 "$status" "resume fails when a pending rescan does not restore the PCI functions"
+grep -qx '1' "$sys/devices/pci0000:00/0000:00:1c.0/rescan" ||
+  fail "resume retries the saved parent PCI bridge rescan even when both functions are absent"
+[[ -f $run/omarchy-t2-bcm4377-rescan ]] ||
+  fail "pending rescan stamp stays in place when functions have not reappeared"
+pass "resume retries a pending rescan and fails instead of exiting 0 when both functions are absent"
+
+# Pending PCI rescan recovery: once rescan brings both PCI functions back,
+# recover clears the pending stamp and brings both radios up.
+setup_sysfs
+rm -f "$sys/bus/pci/devices/0000:73:00.0" "$sys/bus/pci/devices/0000:73:00.1"
+rm -rf "$sys/module/brcmfmac" "$sys/module/hci_bcm4377" "$sys/class/net/wlp115s0f0"
+printf '%s\n' "$sys/devices/pci0000:00/0000:00:1c.0/rescan" >"$run/omarchy-t2-bcm4377-rescan"
+(
+  sleep 0.1
+  ln -sfn "$sys/devices/pci0000:00/0000:00:1c.0/0000:73:00.0" "$sys/bus/pci/devices/0000:73:00.0"
+  ln -sfn "$sys/devices/pci0000:00/0000:00:1c.0/0000:73:00.1" "$sys/bus/pci/devices/0000:73:00.1"
+) &
+set +e
+D0_SLEEP=0.05 D0_TRIES=40 RECOVER_IFACE=1 run_helper "$suspend" recover
+status=$?
+set -e
+wait
+assert_status 0 "$status" "recover completes a pending rescan when functions reappear"
+grep -qx '1' "$sys/devices/pci0000:00/0000:00:1c.0/rescan" ||
+  fail "recover writes to the saved parent PCI bridge rescan"
+[[ ! -e $run/omarchy-t2-bcm4377-rescan ]] ||
+  fail "recover clears the pending rescan stamp once both functions reappear"
+[[ -d $sys/module/brcmfmac && -d $sys/module/hci_bcm4377 ]] ||
+  fail "recover brings both drivers back after completing a pending rescan"
+pass "recover finishes a pending rescan and restores both radios"
+
+# Bluetooth snapshot consumption: if attempt 1 restores Bluetooth while Wi-Fi
+# still fails, a user turning Bluetooth off during the retry window is not undone.
+setup_sysfs
+set +e
+run_helper "$suspend" pre
+status=$?
+set -e
+assert_status 0 "$status" "pre snapshots Bluetooth on before suspend"
+rm -rf "$sys/module/brcmfmac" "$sys/module/hci_bcm4377" "$sys/class/net/wlp115s0f0"
+set +e
+run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 1 "$status" "attempt 1 fails on missing Wi-Fi while restoring Bluetooth"
+[[ ! -e $run/omarchy-t2-bcm4377-bt-rfkill ]] ||
+  fail "Bluetooth snapshot is consumed once hci_bcm4377 is loaded and bound"
+# User turns Bluetooth off during the retry window.
+printf '1\n' >"$sys/bus/pci/devices/0000:73:00.1/bluetooth/hci1/rfkill0/soft"
+printf '1\n' >"$rfkill_dir/pci-0000:73:00.1:bluetooth"
+set +e
+RECOVER_IFACE=1 run_helper "$suspend" resume
+status=$?
+set -e
+assert_status 0 "$status" "attempt 2 recovers Wi-Fi without reversing Bluetooth"
+[[ $(<"$sys/bus/pci/devices/0000:73:00.1/bluetooth/hci1/rfkill0/soft") == 1 ]] ||
+  fail "attempt 2 does not unblock Bluetooth the user turned off during retry"
+[[ $(<"$rfkill_dir/pci-0000:73:00.1:bluetooth") == 1 ]] ||
+  fail "attempt 2 does not overwrite persisted Bluetooth block from retry window"
+pass "a user Bluetooth toggle during Wi-Fi reload retries is preserved"

@@ -51,6 +51,7 @@ iface_tries=${OMARCHY_T2_BCM4377_IFACE_TRIES:-100}
 stamp=$run_root/omarchy-t2-bcm4377-unloaded
 wlan_off_stamp=$run_root/omarchy-t2-bcm4377-wlan-off
 bt_switch_stamp=$run_root/omarchy-t2-bcm4377-bt-rfkill
+rescan_stamp=$run_root/omarchy-t2-bcm4377-rescan
 released_stamp=$run_root/omarchy-t2-bcm4377-wifi-released
 connected_dir=$run_root/omarchy-t2-bcm4377-wifi-connected
 
@@ -386,6 +387,9 @@ restore_bluetooth() {
   if [[ -n $bt_val ]]; then
     set_bcm_bt_soft "$bt_val"
     persist_bt "$bt_val"
+    if loaded hci_bcm4377 && pci_func_bound "$(bt_bdf || true)"; then
+      rm -f "$bt_switch_stamp"
+    fi
   fi
   systemctl start bluetooth.service >/dev/null 2>&1 || true
   if ((freshly_loaded)); then
@@ -466,6 +470,40 @@ load_wifi() {
   return 1
 }
 
+# Complete a PCI rescan left pending after hot-removing both BCM4377 functions
+# (e.g. if a prior reload was cancelled mid-rescan or the functions took longer
+# to reappear). Clears rescan_stamp only once both functions are back.
+complete_pending_rescan() {
+  local rescan_path i
+  [[ -r $rescan_stamp ]] || return 0
+  rescan_path=$(<"$rescan_stamp")
+  if [[ -z $rescan_path || ! -w $rescan_path ]]; then
+    if [[ -w $sys_root/bus/pci/rescan ]]; then
+      rescan_path=$sys_root/bus/pci/rescan
+    else
+      return 1
+    fi
+  fi
+
+  if ! wifi_bdf >/dev/null || ! bt_bdf >/dev/null; then
+    echo "completing pending BCM4377 PCI rescan ($rescan_path)"
+    printf '1\n' >"$rescan_path" || return 1
+    for i in $(seq 1 "$d0_tries"); do
+      if wifi_bdf >/dev/null && bt_bdf >/dev/null; then
+        break
+      fi
+      sleep "$d0_sleep"
+    done
+  fi
+
+  if wifi_bdf >/dev/null && bt_bdf >/dev/null; then
+    rm -f "$rescan_stamp"
+    return 0
+  fi
+  echo "warning: BCM4377 PCI functions still missing after pending rescan" >&2
+  return 1
+}
+
 # On battery S3, the BCM4377 combo chip can wake in PCI D0 with dead MMIO
 # (brcmfmac reads 0xffffffff, hci_bcm4377 OTP fails with -2). Hot-removing
 # both unbound functions and rescanning their parent PCI bridge resets the
@@ -508,6 +546,11 @@ reenumerate_bcm4377() {
     return 1
   fi
 
+  # Persist the rescan target before removing the functions so retries and
+  # recover can finish the rescan even if neither function is visible yet.
+  mkdir -p "${rescan_stamp%/*}"
+  printf '%s\n' "$rescan_path" >"$rescan_stamp"
+
   echo "re-enumerating unresponsive BCM4377 PCI functions ($wbdf${bbdf:+, $bbdf})"
   printf '1\n' >"$dev/remove" || return 1
   if [[ -n $bbdf ]]; then
@@ -518,6 +561,7 @@ reenumerate_bcm4377() {
 
   for i in $(seq 1 "$d0_tries"); do
     if wifi_bdf >/dev/null && { [[ -z $bbdf ]] || bt_bdf >/dev/null; }; then
+      rm -f "$rescan_stamp"
       return 0
     fi
     sleep "$d0_sleep"
@@ -554,13 +598,19 @@ bring_wifi_up() {
 }
 
 pre() {
-  has_bcm4377 || exit 0
+  if ! has_bcm4377 && [[ ! -f $rescan_stamp ]]; then
+    exit 0
+  fi
 
   # A stamp left from an earlier cycle must not look like this attempt finished.
   rm -f "$stamp"
+  cancel_inflight
+  if [[ -f $rescan_stamp ]]; then
+    complete_pending_rescan || true
+  fi
+  has_bcm4377 || exit 0
   remember_wifi_switch
   remember_bt_switch
-  cancel_inflight
 
   if ! unload_bluetooth; then
     restore_bluetooth
@@ -586,7 +636,9 @@ pre() {
 }
 
 post() {
-  has_bcm4377 || exit 0
+  if ! has_bcm4377 && [[ ! -f $rescan_stamp ]]; then
+    exit 0
+  fi
 
   # A rebind that survived pre (or was started at boot and is still in its
   # sysfs write) must not race the reload that is about to own the chip.
@@ -601,6 +653,9 @@ post() {
 }
 
 resume() {
+  if [[ -f $rescan_stamp ]]; then
+    complete_pending_rescan || return 1
+  fi
   has_bcm4377 || exit 0
 
   local wifi_status=0
@@ -630,13 +685,15 @@ resume() {
 # the link pre dropped, and Bluetooth may already be unloaded: pre does
 # Bluetooth first.
 recover() {
-  has_bcm4377 || exit 0
+  if ! has_bcm4377 && [[ ! -f $rescan_stamp ]]; then
+    exit 0
+  fi
 
   if systemctl is-active --quiet omarchy-t2-bcm4377-reload.service; then
     exit 0
   fi
 
-  if [[ -f $stamp ]] || ! loaded brcmfmac || [[ -z $(wifi_ifaces) ]]; then
+  if [[ -f $rescan_stamp || -f $stamp ]] || ! loaded brcmfmac || [[ -z $(wifi_ifaces) ]]; then
     rm -f "$stamp" "$released_stamp"
     rm -rf "$connected_dir"
     resume || true
