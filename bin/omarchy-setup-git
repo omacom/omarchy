@@ -101,8 +101,6 @@ github_sign_in() {
   echo
   omarchy-i18n gitSetup.ghTokenIntro
   echo
-  # Shown as well as opened, for a session with no browser to open it in.
-  echo "$url"
   echo
   omarchy-launch-browser "$url" >/dev/null 2>&1 || true
 
