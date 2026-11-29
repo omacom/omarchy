@@ -8,6 +8,30 @@ function normalizePosition(value) {
   return POSITIONS.indexOf(position) >= 0 ? position : "bottom"
 }
 
+// When the dock is out: always, until the workspace has a window, or only
+// while the pointer is at its edge. A config from before this setting said
+// autohide instead, which hid it always.
+var VISIBILITIES = ["always", "first-app", "hidden"]
+
+function normalizeVisibility(value, autohide) {
+  var visibility = String(value || "").trim().toLowerCase()
+  if (VISIBILITIES.indexOf(visibility) >= 0) return visibility
+  return autohide === true ? "hidden" : "first-app"
+}
+
+// The screen edge a point is closest to, for the dock dragged by its apps
+// button. The bar's edge is left out: the dock would sit on top of the bar.
+function nearestEdge(x, y, width, height, excluded) {
+  var distances = { left: x, right: width - x, top: y, bottom: height - y }
+  var best = ""
+  for (var i = 0; i < POSITIONS.length; i++) {
+    var edge = POSITIONS[i]
+    if (edge === excluded) continue
+    if (!best || distances[edge] < distances[best]) best = edge
+  }
+  return best
+}
+
 function isVertical(position) {
   var normalized = normalizePosition(position)
   return normalized === "left" || normalized === "right"
@@ -69,6 +93,26 @@ function claimingEntryId(appId, entries) {
     if (list[j].runInTerminal && program.slice(program.lastIndexOf("/") + 1) === command) return list[j].id
   }
   return ""
+}
+
+// Icon names to try for a dock slot in order, matching the titlebars plugin:
+// the claiming entry's icon if it has one, else the window's app id, and for
+// unclaimed Omarchy windows (org.omarchy.<name> or Omarchy) the suffix and
+// then Omarchy's own icon.
+function iconCandidates(entryIcon, key) {
+  var icon = String(entryIcon || "").trim()
+  if (icon) return [icon]
+  var id = String(key || "").trim()
+  if (!id) return []
+  var names = [id]
+  if (id.indexOf("org.omarchy.") === 0) {
+    var suffix = id.slice("org.omarchy.".length)
+    if (suffix && suffix !== "omarchy") names.push(suffix)
+    names.push("omarchy")
+  } else if (id.toLowerCase() === "omarchy" && id !== "omarchy") {
+    names.push("omarchy")
+  }
+  return names
 }
 
 // The launcher's Terminal and Browser open the default terminal and browser,
@@ -211,12 +255,15 @@ function pickClickWindow(mode, windows, workspaceId) {
 if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
+    normalizeVisibility: normalizeVisibility,
     isVertical: isVertical,
+    nearestEdge: nearestEdge,
     normalizeId: normalizeId,
     pinnedIds: pinnedIds,
     isDockWindow: isDockWindow,
     isMinimizedWorkspace: isMinimizedWorkspace,
     claimingEntryId: claimingEntryId,
+    iconCandidates: iconCandidates,
     standInKey: standInKey,
     buildItems: buildItems,
     orderItems: orderItems,

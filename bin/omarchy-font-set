@@ -197,7 +197,7 @@ try:
     </prefer>
   </alias>
 </fontconfig>
-''' % escape(font_name)
+''' % escape(font_name, {'"': '&quot;', "'": '&apos;'})
   # Never retire the old rule unless its replacement is safely on disk.
   atomic_write(dropin, xml.encode('utf-8'))
   if remaining != original:

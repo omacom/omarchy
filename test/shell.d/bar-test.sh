@@ -28,11 +28,23 @@ assertEqual(bar.pickDrawnSlot(null), null, 'bar tolerates a missing slot list')
 
 // The bar drops its input under a real fullscreen window on its workspace, so
 // the window gets the clicks along the edge; a maximized one keeps the bar.
-const toplevel = (id, fullscreen) => ({ workspace: { id }, lastIpcObject: { fullscreen } })
-assertEqual(bar.fullscreenOn([toplevel(4, 0), toplevel(4, 2)], 4), true, 'a fullscreen window takes the bar edge')
-assertEqual(bar.fullscreenOn([toplevel(4, 1)], 4), false, 'a maximized window leaves the bar clickable')
-assertEqual(bar.fullscreenOn([toplevel(9, 2)], 4), false, 'fullscreen on another workspace leaves the bar clickable')
-assertEqual(bar.fullscreenOn([{ workspace: null, lastIpcObject: null }], 4), false, 'a toplevel without a workspace is ignored')
+const output = { x: 0, y: 0, width: 1280, height: 800 }
+const toplevel = (id, fullscreen, name = String(id), x = 0) => ({ workspace: { id, name }, lastIpcObject: { fullscreen, at: [x, 0], size: [1280, 800] } })
+const fullscreenOn = (windows, hasFullscreen = true, special = '') => bar.fullscreenOn(windows, 4, hasFullscreen, special, output)
+assertEqual(fullscreenOn([toplevel(4, 0), toplevel(4, 2)]), true, 'a fullscreen window takes the bar edge')
+assertEqual(fullscreenOn([toplevel(4, 1)]), false, 'a maximized window leaves the bar clickable')
+assertEqual(fullscreenOn([toplevel(9, 2)]), false, 'fullscreen on another workspace leaves the bar clickable')
+assertEqual(fullscreenOn([{ workspace: null, lastIpcObject: null }]), false, 'a toplevel without a workspace is ignored')
+assertEqual(fullscreenOn([toplevel(4, 2)], false), false, 'a fullscreen column out of view leaves the bar clickable')
+assertEqual(fullscreenOn([toplevel(4, 2), toplevel(4, 1)], true, 'special:qconsole'), false, 'a nonfullscreen special workspace over fullscreen leaves the bar clickable')
+assertEqual(fullscreenOn([toplevel(4, 2), toplevel(-1, 2, 'special:qconsole')], false, 'special:qconsole'), true, 'fullscreen in the visible special workspace takes the bar edge')
+assertEqual(fullscreenOn([toplevel(-1, 2, 'special:other')], true, 'special:qconsole'), false, 'another special workspace with the same synthetic id is ignored')
+assertEqual(fullscreenOn([toplevel(4, 2, '4', -1887), toplevel(4, 1)]), false, 'a maximized column does not revive an offscreen fullscreen column')
+assertEqual(fullscreenOn([toplevel(4, 2)]), true, 'closing the special workspace restores fullscreen click-through')
+assertEqual(bar.fullscreenOn([toplevel(4, 2, '4', -1280)], 4, true, '', { x: -1280, y: 0, width: 1280, height: 800 }), true, 'fullscreen on a monitor left of the origin takes its own bar edge')
+const roundedFullscreen = toplevel(4, 2)
+roundedFullscreen.lastIpcObject.size = [1279, 799]
+assertEqual(fullscreenOn([roundedFullscreen]), true, 'rounded fullscreen geometry still covers the output')
 
 // A bar surface is built per monitor, so a panel hotkey has one live copy of
 // the widget per screen to choose between.
@@ -653,3 +665,54 @@ put_output=$(PATH="$put_tmp/bin:$ROOT/bin:$PATH" \
   fail "put places a widget through a ready shell" "$put_output"
 [[ $put_output == "omarchy.keyboard-layout is on the bar" ]] || fail "put reports the placed widget" "$put_output"
 pass "put places a widget through a ready shell"
+
+# Bar text color samples across the full bar strip and falls back to an opaque
+# bar when neither theme color can hold readable contrast across the strip.
+if command -v magick >/dev/null 2>&1; then
+  color_tmp=$(mktemp -d)
+  trap 'rm -rf "$put_tmp" "$color_tmp"' EXIT
+
+  magick -size 192x108 xc:'#101315' "$color_tmp/dark.png"
+  magick -size 192x108 xc:'#e8e2d5' "$color_tmp/light.png"
+  magick \( -size 96x108 xc:'#101315' \) \( -size 96x108 xc:'#e8e2d5' \) +append "$color_tmp/split-h.png"
+  magick \( -size 192x54 xc:'#101315' \) \( -size 192x54 xc:'#e8e2d5' \) -append "$color_tmp/split-v.png"
+  magick \( -size 184x108 xc:'#101315' \) \( -size 8x108 xc:'#e8e2d5' \) +append "$color_tmp/sliver.png"
+  magick -size 4x4 xc:'#101315' -fill '#e8e2d5' -draw 'rectangle 0,0 1,1 rectangle 2,2 3,3' "$color_tmp/tile.png"
+  magick -size 1440x900 tile:"$color_tmp/tile.png" "$color_tmp/stipple.png"
+  magick -size 2x2 xc:'#101315' -fill '#e8e2d5' -draw 'line 1,0 1,1' "$color_tmp/vstripe-tile.png"
+  magick -size 1920x1080 tile:"$color_tmp/vstripe-tile.png" "$color_tmp/vstripes.png"
+  magick -size 2x2 xc:'#101315' -fill '#e8e2d5' -draw 'line 0,1 1,1' "$color_tmp/hstripe-tile.png"
+  magick -size 1920x1080 tile:"$color_tmp/hstripe-tile.png" "$color_tmp/hstripes.png"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/dark.png" --screen 1920x1080)
+  [[ $got == "#cacccc" ]] || fail "dark strip picks light foreground" "$got"
+  pass "bar-text-color picks light foreground on dark strip"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/light.png" --screen 1920x1080)
+  [[ $got == "#101315" ]] || fail "light strip picks dark foreground" "$got"
+  pass "bar-text-color picks dark foreground on light strip"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/split-h.png" --screen 1920x1080)
+  [[ $got == "mist" ]] || fail "split light/dark horizontal strip falls back to mist" "$got"
+  pass "bar-text-color falls back to mist on split horizontal strip"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" left 26 '#cacccc' '#101315' --background "$color_tmp/split-v.png" --screen 1920x1080)
+  [[ $got == "mist" ]] || fail "split light/dark vertical strip falls back to mist" "$got"
+  pass "bar-text-color falls back to mist on split vertical strip"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/sliver.png" --screen 1920x1080)
+  [[ $got == "#cacccc" ]] || fail "tiny bright sliver leaves dark strip transparent" "$got"
+  pass "bar-text-color ignores tiny bright highlight under 10% of strip"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/stipple.png" --screen 1440x900)
+  [[ $got == "mist" ]] || fail "high-frequency dark/light stipple falls back to mist" "$got"
+  pass "bar-text-color falls back to mist on high-frequency stipple"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/vstripes.png" --screen 1920x1080)
+  [[ $got == "mist" ]] || fail "1px alternating vertical stripes fall back to mist" "$got"
+  pass "bar-text-color falls back to mist on 1px vertical stripes"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 28 '#cacccc' '#101315' --background "$color_tmp/hstripes.png" --screen 1920x1080)
+  [[ $got == "mist" ]] || fail "1px alternating horizontal stripes fall back to mist" "$got"
+  pass "bar-text-color falls back to mist on 1px horizontal stripes"
+fi

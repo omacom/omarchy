@@ -109,4 +109,3 @@ sed 's#</fontconfig>#<alias binding="strong"><family>Omarchy Fixed Pitch</family
 set_font || fail "font set migrates the legacy file"
 cmp -s "$test_dir/custom.conf" "$test_dir/home/.config/fontconfig/fonts.conf" || fail "choosing a font retires the prerequisite alias without changing custom rules"
 pass "choosing a font retires the prerequisite alias without changing custom rules"
-
