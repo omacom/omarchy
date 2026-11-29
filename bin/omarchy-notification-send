@@ -271,16 +271,11 @@ fi
 
 hint_count=$((${#hints[@]} / 3))
 
-# A caller from SSH, a TTY, or sudo (such as an unattended update running
-# omarchy-migrate) has no session bus env even while the user's desktop session
-# is active; recover it from the user runtime socket the same way omarchy-shell
-# recovers WAYLAND_DISPLAY.
-if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} ]]; then
-  runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$UID}"
-  if [[ -S $runtime_dir/bus ]]; then
-    export XDG_RUNTIME_DIR="$runtime_dir"
-    export DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime_dir/bus"
-  fi
+# Restore the desktop user's runtime directory for callers outside the session.
+# busctl uses that directory to locate the socket and escape its address.
+if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} && -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/bus ]]; then
+  unset DBUS_SESSION_BUS_ADDRESS
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID}"
 fi
 
 # Call org.freedesktop.Notifications.Notify directly — never notify-send. Its
