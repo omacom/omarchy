@@ -218,9 +218,16 @@
   }
   /* While the agent builds, the card gives way to the Greetz Cracktro canvas */
   #making-screen { display: none; position: absolute; left: 0; top: 0; image-rendering: pixelated; animation: making-in 280ms steps(7); }
+  #btn-making-mute {
+    display: none; position: absolute; left: 50%; bottom: calc(20% + 14px); transform: translateX(-50%); z-index: 3;
+    align-items: center; gap: 6px; padding: 4px 10px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  #btn-making-mute:hover:not(:disabled) { transform: translate(-50%, 1px); }
+  #btn-making-mute:active:not(:disabled) { transform: translate(-50%, 2px); }
   #new-game-stage.making { padding: 0; overflow: hidden; background: var(--background); animation: none; }
   #new-game-stage.making .new-card { display: none; }
   #new-game-stage.making #making-screen { display: block; }
+  #new-game-stage.making #btn-making-mute { display: inline-flex; }
   #new-game-stage.making::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--scanlines); }
   @keyframes making-in { from { opacity: 0; } }
   .new-card {
@@ -531,6 +538,7 @@
       <iframe id="game-frame" allow="autoplay; gamepad"></iframe>
       <div id="new-game-stage" class="hidden">
         <canvas id="making-screen" aria-label="Making game"></canvas>
+        <button class="key" id="btn-making-mute" title="Toggle cracktro music (M)">♪ Music <span class="kbd k-magenta">M</span></button>
         <div class="new-card">
           <h2>NEW GAME</h2>
           <div class="insert">Insert idea · press start</div>
@@ -1077,6 +1085,7 @@
       input.style.height = 'auto';
     }
     const isNew = activeGame === '__new__';
+    if (isNew) chipMusic.unlock();
     try {
       await api('POST', '/api/vibe', { game: activeGame, prompt: text, newGame: isNew, agent: selectedAgent, model: selectedModel });
     } catch (err) {
@@ -1328,6 +1337,7 @@
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); return; }
       if (inInput || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === 'KeyV') { e.preventDefault(); setVibeOpen(!vibeOpen); }
+      else if (e.code === 'KeyM' && activeGame === '__new__' && chats.get('__new__')?.running) { e.preventDefault(); chipMusic.toggleMute(); }
       else if (e.code === 'KeyR' && activeGame && activeGame !== '__new__') { e.preventDefault(); loadGameFrame(activeGame); }
       else if (e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); }
       else if (e.code === 'KeyQ') { e.preventDefault(); quitApp(); }
@@ -1694,6 +1704,213 @@
     if (kick > 0.02 && !REDUCED) { c.globalAlpha = kick * 0.25; c.fillStyle = INK; c.fillRect(0, 0, canvas.width, canvas.height); c.globalAlpha = 1; }
   }
 
+  // ---- 4-channel Web Audio cracktro chiptune synth (plays while making a game) ----
+  const chipMusic = (() => {
+    const BPM = 136;
+    const STEP_SEC = 60 / BPM / 4; // 16th note (~110ms)
+    const midiHz = n => 440 * Math.pow(2, (n - 69) / 12);
+
+    // 8-bar (128-step) demo-scene tracker loop in A minor: Am -> F -> C -> G -> Dm -> Am -> F -> E7
+    const CHORDS = [
+      [57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62],
+      [50, 53, 57], [57, 60, 64], [53, 57, 60], [52, 56, 59, 62],
+    ];
+    const BASS = [45, 41, 48, 43, 38, 45, 41, 40];
+    // Lead melody per bar (16 steps, 0 = rest, MIDI note otherwise)
+    const LEAD = [
+      // Bar 0 (Am)
+      69, 0, 72, 0, 76, 0, 72, 76, 79, 0, 76, 0, 72, 0, 69, 0,
+      // Bar 1 (F)
+      65, 0, 69, 0, 72, 0, 69, 72, 77, 0, 76, 0, 72, 0, 69, 0,
+      // Bar 2 (C)
+      72, 0, 76, 0, 79, 0, 76, 79, 84, 0, 79, 0, 76, 0, 72, 0,
+      // Bar 3 (G)
+      71, 0, 74, 0, 79, 0, 74, 71, 74, 0, 76, 0, 74, 0, 71, 0,
+      // Bar 4 (Dm)
+      74, 0, 77, 0, 81, 0, 77, 74, 77, 0, 76, 0, 74, 0, 72, 0,
+      // Bar 5 (Am)
+      72, 0, 76, 0, 81, 0, 76, 72, 76, 0, 72, 0, 69, 0, 72, 0,
+      // Bar 6 (F)
+      69, 0, 72, 0, 77, 0, 76, 72, 74, 0, 72, 0, 69, 0, 65, 0,
+      // Bar 7 (E7 turnaround)
+      68, 0, 71, 0, 76, 0, 79, 0, 80, 0, 76, 0, 74, 71, 68, 0,
+    ];
+
+    let ctx = null, master = null, noiseBuf = null;
+    let playing = false, timer = 0, step = 0, nextTime = 0;
+    let muted = (() => { try { return localStorage.getItem('vibes-making-muted') === '1'; } catch { return false; } })();
+
+    function updateMuteBtn() {
+      const btn = $('btn-making-mute');
+      if (!btn) return;
+      btn.innerHTML = muted
+        ? `✕ Muted <span class="kbd k-magenta">M</span>`
+        : `♪ Music <span class="kbd k-magenta">M</span>`;
+    }
+
+    function ensureAudio() {
+      if (ctx) return true;
+      try {
+        ctx = new AudioContext();
+        master = ctx.createGain();
+        master.gain.value = 0;
+        const polish = ctx.createBiquadFilter();
+        polish.type = 'lowpass';
+        polish.frequency.value = 5400;
+        master.connect(polish).connect(ctx.destination);
+
+        const len = Math.floor(ctx.sampleRate * 0.25);
+        noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function unlock() {
+      if (!ensureAudio()) return;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    }
+
+    function playTone(freq, at, dur, type, vol, cutoff = 0) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, at);
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.linearRampToValueAtTime(vol, at + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      if (cutoff > 0) {
+        const filt = ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(cutoff, at);
+        osc.connect(filt).connect(gain).connect(master);
+      } else {
+        osc.connect(gain).connect(master);
+      }
+      osc.start(at);
+      osc.stop(at + dur + 0.01);
+    }
+
+    function playKick(at) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(145, at);
+      osc.frequency.exponentialRampToValueAtTime(42, at + 0.09);
+      gain.gain.setValueAtTime(0.42, at);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.11);
+      osc.connect(gain).connect(master);
+      osc.start(at);
+      osc.stop(at + 0.12);
+    }
+
+    function playNoise(at, dur, vol, hpFreq) {
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'highpass';
+      filt.frequency.setValueAtTime(hpFreq, at);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(vol, at);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      src.connect(filt).connect(gain).connect(master);
+      src.start(at);
+      src.stop(at + dur + 0.01);
+    }
+
+    function scheduleStep(s, at) {
+      const bar = Math.floor(s / 16) % 8;
+      const inBar = s % 16;
+      const chord = CHORDS[bar];
+
+      // 1. Lead hook
+      const leadNote = LEAD[s % LEAD.length];
+      if (leadNote) {
+        playTone(midiHz(leadNote), at, STEP_SEC * 1.65, 'square', 0.14, 2800);
+      }
+
+      // 2. Classic rapid SID chord arpeggio
+      const arpNote = chord[inBar % chord.length] + (inBar % 4 === 3 ? 12 : 0);
+      playTone(midiHz(arpNote), at, STEP_SEC * 0.85, 'triangle', 0.12);
+
+      // 3. Driving octave synth bass on every 8th note
+      if (inBar % 2 === 0) {
+        const bassNote = BASS[bar] + (inBar % 4 === 2 ? 12 : 0);
+        playTone(midiHz(bassNote), at, STEP_SEC * 1.7, 'sawtooth', 0.22, 520);
+      }
+
+      // 4. Crisp 8-bit drums + subtle VU meter kick in sync with the beat
+      let beatKick = 0;
+      if (inBar === 0 || inBar === 6 || inBar === 8 || inBar === 10) {
+        playKick(at);
+        beatKick += 0.24;
+      }
+      if (inBar === 4 || inBar === 12) {
+        playNoise(at, 0.09, 0.18, 1200);
+        beatKick += 0.28;
+      }
+      if (inBar % 2 === 1 || (bar === 7 && inBar >= 12)) {
+        playNoise(at, 0.03, 0.06, 5500);
+      }
+      if (beatKick > 0 && !muted) {
+        const delayMs = Math.max(0, (at - ctx.currentTime) * 1000);
+        setTimeout(() => { if (playing && !muted) making.bump(beatKick); }, delayMs);
+      }
+    }
+
+    function pump() {
+      if (!playing || !ctx || ctx.state !== 'running') return;
+      while (nextTime < ctx.currentTime + 0.14) {
+        scheduleStep(step, nextTime);
+        step = (step + 1) % 128;
+        nextTime += STEP_SEC;
+      }
+    }
+
+    function setPlaying(shouldPlay) {
+      updateMuteBtn();
+      if (shouldPlay === playing) return;
+      playing = shouldPlay;
+      clearInterval(timer);
+      if (!playing) {
+        if (ctx && master) {
+          const now = ctx.currentTime;
+          master.gain.cancelScheduledValues(now);
+          master.gain.setTargetAtTime(0, now, 0.07);
+        }
+        return;
+      }
+      if (!ensureAudio()) { playing = false; return; }
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      step = 0;
+      nextTime = ctx.currentTime + 0.05;
+      const now = ctx.currentTime;
+      master.gain.cancelScheduledValues(now);
+      master.gain.setTargetAtTime(muted ? 0 : 0.18, now, 0.08);
+      pump();
+      timer = setInterval(pump, 40);
+    }
+
+    function toggleMute() {
+      muted = !muted;
+      try { localStorage.setItem('vibes-making-muted', muted ? '1' : '0'); } catch {}
+      updateMuteBtn();
+      if (ctx && master && playing) {
+        if (!muted && ctx.state === 'suspended') ctx.resume().catch(() => {});
+        const now = ctx.currentTime;
+        master.gain.cancelScheduledValues(now);
+        master.gain.setTargetAtTime(muted ? 0 : 0.18, now, 0.05);
+      }
+    }
+
+    $('btn-making-mute')?.addEventListener('click', toggleMute);
+    updateMuteBtn();
+    return { unlock, setPlaying, toggleMute };
+  })();
+
   // ---- Making-game stage: the Greetz Cracktro shown while a new game is built ----
   const making = (() => {
     const stage = $('stage'), host = $('new-game-stage'), cv = $('making-screen'), m = cv.getContext('2d');
@@ -1829,6 +2046,7 @@
       const on = mode === 'studio' && activeGame === '__new__' && Boolean(chats.get('__new__')?.running);
       host.classList.toggle('making', on);
       const run = on && !document.hidden;
+      chipMusic.setPlaying(run);
       if (run === active) return;
       active = run; cancel(handle);
       if (run) { last = performance.now(); fit(); tick(last); }
