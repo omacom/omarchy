@@ -8,7 +8,7 @@ is_pgid_leader() {
   read -r stat 2>/dev/null </proc/$$/stat || return 1
   stat=${stat##*) }
   read -r _ _ pgrp _ <<<"$stat"
-  [[ $pgrp == "$$" ]]
+  [[ $pgrp =~ ^[0-9]+$ ]] && (( pgrp == $$ ))
 }
 
 # Lead our own process group in-place (preserving PID and cgroup) so shutdown
@@ -50,9 +50,10 @@ reap_children() {
 
 sync_clamshell() {
   (
-    flock -n 9 || exit 0
+    flock -n 9 || exit 1
     omarchy-hyprland-monitor-clamshell 9>&-
     omarchy-system-lid-inhibit 9>&-
+    exit 0
   ) 9>"$LOCK"
 }
 
@@ -60,11 +61,23 @@ retry_clamshell_sync() {
   local immediate="${1:-0}"
   (
     close_fds
-    (( immediate )) && sync_clamshell
+    local ran=0
+    (( immediate )) && sync_clamshell && ran=1
     for delay in 1 3 7; do
       sleep "$delay"
-      sync_clamshell
+      sync_clamshell && ran=1
     done
+    # If $LOCK stayed busy through every hotplug retry, keep one coalesced
+    # waiter so undock recovery and inhibitor release cannot be dropped.
+    if (( immediate && ! ran )); then
+      (
+        flock -n 8 || exit 0
+        flock 9
+        exec 8>&-
+        omarchy-hyprland-monitor-clamshell 9>&-
+        omarchy-system-lid-inhibit 9>&-
+      ) 8>"$LOCK.wait" 9>"$LOCK"
+    fi
   ) &
 }
 
@@ -164,7 +177,7 @@ watch_logind_events() {
           "The name org.freedesktop.login1 is owned by "*)
             backoff=1
             new_owner=${line##* }
-            if (( reconnecting )) || [[ -n $owner && $new_owner != "$owner" ]]; then
+            if (( reconnecting )) || [[ -n $owner && $new_owner != $owner ]]; then
               reconnecting=0
               read_monotonic_seconds
               next_sync=$(( now + BACKSTOP_SECONDS ))
@@ -205,7 +218,7 @@ logind_watch_running() {
   read -r stat 2>/dev/null </proc/"$logind_watch_pid"/stat || return 1
   stat=${stat##*) }
   read -r st ppid _ <<<"$stat"
-  [[ $st != Z && $st != X && $ppid == "$$" ]]
+  [[ $st != "Z" && $st != "X" && $ppid =~ ^[0-9]+$ ]] && (( ppid == $$ ))
 }
 
 start_logind_watch() {

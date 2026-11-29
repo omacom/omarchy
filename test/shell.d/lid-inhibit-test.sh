@@ -521,7 +521,7 @@ printf 'monitoradded>>eDP-1\nmonitoraddedv2>>2,eDP-1,Panel\n' >&"$events_fd"
 await syncs_since "$synced" 1 || fail "docked monitor events run clamshell sync" "$(<"$sync_log")"
 await watcher_procs_at_most 2 || fail "docked monitor retries finish cleanly"
 await lock_free || fail "docked monitor sync releases the clamshell lock"
-if [[ $(<"$gdbus_pid_file") != "$gdbus_pid" ]] || ! kill -0 "$gdbus_pid" 2>/dev/null; then
+if (( $(<"$gdbus_pid_file") != gdbus_pid )) || ! kill -0 "$gdbus_pid" 2>/dev/null; then
   fail "docked monitor events keep the logind monitor alive without restarting gdbus" "old=$gdbus_pid cur=$(<"$gdbus_pid_file")"
 fi
 pass "docked monitor events keep the logind monitor alive without restarting gdbus"
@@ -552,7 +552,7 @@ pass "a logind owner change triggers delayed clamshell sync retries"
 await lock_free || fail "lock is free before gdbus disconnect"
 synced=$(grep -c '^sync$' "$sync_log" || true)
 kill "$gdbus_pid" 2>/dev/null || true
-gdbus_restarted() { [[ -s $gdbus_pid_file && $(<"$gdbus_pid_file") != "$gdbus_pid" ]]; }
+gdbus_restarted() { [[ -s $gdbus_pid_file ]] && (( $(<"$gdbus_pid_file") != gdbus_pid )); }
 await gdbus_restarted || fail "the docked watcher respawns gdbus after an unexpected exit" "old=$gdbus_pid cur=$(<"$gdbus_pid_file")"
 gdbus_pid=$(<"$gdbus_pid_file")
 await syncs_since "$synced" 1 || fail "reconnecting the logind monitor runs an initial reconcile" "$(<"$sync_log")"
@@ -617,9 +617,10 @@ await syncs_since "$synced" 4 || fail "re-attach retries finish before testing c
 await lock_free || fail "lock is free before contended undock"
 held || fail "the inhibitor is still held right before contended undock"
 
-# Undocking while the clamshell lock is busy must still stop gdbus promptly
-# rather than blocking the event loop on the lock, and retries release the
-# inhibitor once the lock clears.
+# Undocking while the clamshell lock stays busy past the entire 1/3/7s retry
+# window must still stop gdbus promptly, keep one coalesced waiter beyond the
+# retry window, and release the inhibitor as soon as the lock clears.
+rm -f "$test_tmp/omarchy-monitor-clamshell.lock.wait"
 exec {hold_fd}>"$test_tmp/omarchy-monitor-clamshell.lock"
 flock "$hold_fd"
 write_connectors card2-eDP-1 connected card2-USB-2 disconnected
@@ -627,10 +628,12 @@ write_monitors '[{"name":"eDP-1","disabled":false}]'
 rm -f "$external_active"
 printf 'monitorremovedv2>>2,USB-2,Display\n' >&"$events_fd"
 await gdbus_gone || fail "undocking stops the logind monitor promptly even while the clamshell lock is busy" "pid=$gdbus_pid"
+await test -e "$test_tmp/omarchy-monitor-clamshell.lock.wait" ||
+  fail "contended undock queues one coalesced waiter beyond the retry window"
 exec {hold_fd}>&-
 hold_fd=""
-await released || fail "undock retries release the lid inhibitor once the clamshell lock clears"
-pass "undocking stops the logind monitor promptly without stalling on the clamshell lock"
+await released || fail "coalesced undock waiter releases the lid inhibitor once the clamshell lock clears"
+pass "undocking stops gdbus promptly and keeps one coalesced waiter past the retry window"
 
 # Re-dock with retry sleep held open so SIGTERM deterministically proves the
 # EXIT trap cleans up gdbus, socat, and active retry workers without leaving
@@ -761,7 +764,7 @@ exec {events_fd}<>"$events"
 exec {logind_fd}<>"$logind_events"
 await syncs_since 0 4 || fail "non-leader watcher finishes startup" "$(<"$sync_log")"
 await test -s "$gdbus_pid_file" || fail "non-leader watcher starts gdbus"
-[[ $(ps -o pgid= -p "$watch_pid" | tr -d ' ') == "$watch_pid" ]] ||
+(( $(ps -o pgid= -p "$watch_pid") == watch_pid )) ||
   fail "non-leader watcher self-promotes to its own process group" "$(ps -o pid=,pgid=,sid= -p "$watch_pid")"
 await lock_free || fail "lock is free before non-leader stuck-helper SIGTERM test"
 : >"$test_tmp/clamshell-hold"
