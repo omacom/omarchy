@@ -473,6 +473,7 @@ local function titlebars()
 
   local colors = theme_colors()
   local window = [[window = "address:%WINDOW%"]]
+  local has_app_icon = hl.get_config("plugin.hyprbars.bar_app_icon") ~= nil
 
   hl.config({
     plugin = {
@@ -486,8 +487,9 @@ local function titlebars()
         bar_text_size = 12,
         bar_text_weight = "normal",
         bar_text_align = "left",
+        bar_title_enabled = not has_app_icon,
         -- During an upgrade the loaded plugin can predate this option.
-        bar_app_icon = hl.get_config("plugin.hyprbars.bar_app_icon") ~= nil or nil,
+        bar_app_icon = has_app_icon or nil,
         bar_buttons_alignment = "right",
         bar_part_of_window = true,
         bar_precedence_over_border = true,
