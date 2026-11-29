@@ -21,6 +21,8 @@ ShellRoot {
   component Scene: Item {
     id: scene
 
+    property bool shown: false
+
     anchors.fill: parent
     onWidthChanged: settle.restart()
     onHeightChanged: settle.restart()
@@ -37,14 +39,20 @@ ShellRoot {
       id: loader
 
       enabled: false
-      // Quickshell has no exit status to give, so the log says a screensaver
-      // loaded, and omarchy-screensaver-run takes one that never did as failed.
+      // Quickshell has no exit status to give, so the log says how it went,
+      // for omarchy-screensaver-run to read.
       onLoaded: {
         if ("colors" in item) item.colors = root.colors
         if ("branding" in item) item.branding = root.branding
+        scene.shown = true
         console.log("SCREENSAVER_SHOWN")
       }
-      onStatusChanged: if (status === Loader.Error) Qt.quit()
+      onStatusChanged: {
+        if (status === Loader.Error) {
+          console.log("SCREENSAVER_FAILED")
+          Qt.quit()
+        }
+      }
     }
   }
 
@@ -117,11 +125,11 @@ ShellRoot {
         onTriggered: lookWindow.frames++
       }
 
-      // The early picture is taken before omarchy-screensaver-run starts
-      // measuring, so what it measures is the screensaver alone.
+      // Both pictures are timed from the screensaver loading, as the
+      // measuring between them in omarchy-screensaver-run is.
       Timer {
         interval: 1000
-        running: true
+        running: lookScene.shown
         onTriggered: lookScene.grabToImage(function(result) {
           result.saveToFile(root.look + "/early.png")
           lookWindow.frames = 0
@@ -130,7 +138,7 @@ ShellRoot {
 
       Timer {
         interval: root.lookSeconds * 1000
-        running: true
+        running: lookScene.shown
         onTriggered: lookScene.grabToImage(function(result) {
           result.saveToFile(root.look + "/late.png")
           console.log("SCREENSAVER_FPS " + Math.round(lookWindow.frames / (root.lookSeconds - 1)))

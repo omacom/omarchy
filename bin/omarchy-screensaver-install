@@ -64,10 +64,6 @@ if ! git clone --depth 1 -- "$REPO_URL" "$FRESH/screensaver"; then
   exit 1
 fi
 
-# A repository holds whatever its author pushed, so its symlinks, which point
-# wherever they chose, are left out.
-find "$FRESH/screensaver" -type l -delete
-
 if [[ ! -f $FRESH/screensaver/Screensaver.qml ]]; then
   echo "Error: '$REPO_URL' has no Screensaver.qml at its root, so it isn't an Omarchy screensaver."
   exit 1
