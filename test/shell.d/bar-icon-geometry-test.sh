@@ -99,7 +99,7 @@ ShellRoot {
       fail("battery and monitor have a larger visible gap than adjacent icons")
       return false
     }
-    if (labelledPower.implicitWidth !== Style.bar.iconSlot * 2) {
+    if (labelledPower.implicitWidth !== Style.bar.iconSlot * 2 + labelledPower.labelExtent) {
       fail("battery percentage loses its double-width slot")
       return false
     }

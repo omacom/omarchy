@@ -261,3 +261,54 @@ send "Timed" -t 3000 >/dev/null
 load
 [[ ${args[12]} == "" && ${args[-1]} == "3000" ]] || fail "notification wrapper still parses a flag after the headline" "body=${args[12]} timeout=${args[-1]}"
 pass "notification wrapper still treats a known flag after the headline as an option"
+
+# An empty D-Bus address overrides busctl's runtime-directory lookup. Both helpers
+# clear it when a runtime bus exists, so busctl can construct the escaped address.
+bus_dir="$tmpdir/bus,run"
+mkdir -p "$bus_dir"
+python3 -c 'import socket, sys; s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.bind(sys.argv[1])' "$bus_dir/bus"
+
+printf '#!/bin/bash\nexit 0\n' >"$tmpdir/omarchy-shell"
+cat >"$tmpdir/busctl" <<'SH'
+#!/bin/bash
+printf '%s\n' "${DBUS_SESSION_BUS_ADDRESS-unset}" >"$OMARCHY_TEST_BUS_ENV"
+printf '%s\n' "${XDG_RUNTIME_DIR-unset}" >"$OMARCHY_TEST_BUS_ENV.runtime"
+echo "u 99"
+SH
+chmod +x "$tmpdir/omarchy-shell"
+
+bus_env_file="$tmpdir/bus-env"
+for helper in omarchy-notification-send omarchy-notification-wait; do
+  if [[ $helper == "omarchy-notification-send" ]]; then
+    args=("Recovered")
+  else
+    args=(1)
+  fi
+  if [[ -S /run/user/$UID/bus ]]; then
+    env -u DBUS_SESSION_BUS_ADDRESS -u XDG_RUNTIME_DIR \
+      OMARCHY_TEST_BUS_ENV="$bus_env_file" PATH="$tmpdir:$ROOT/bin:$PATH" \
+      "$ROOT/bin/$helper" "${args[@]}" >/dev/null
+    [[ $(<"$bus_env_file.runtime") == "/run/user/$UID" ]] || fail "$helper recovers the runtime directory" "$(<"$bus_env_file.runtime")"
+    pass "$helper recovers the runtime directory"
+  else
+    skip "$helper recovers the runtime directory" "no user bus socket"
+  fi
+
+  DBUS_SESSION_BUS_ADDRESS= XDG_RUNTIME_DIR="$bus_dir" \
+    OMARCHY_TEST_BUS_ENV="$bus_env_file" PATH="$tmpdir:$ROOT/bin:$PATH" \
+    "$ROOT/bin/$helper" "${args[@]}" >/dev/null
+  [[ $(<"$bus_env_file") == "unset" ]] || fail "$helper lets busctl resolve the runtime bus address" "$(<"$bus_env_file")"
+  pass "$helper lets busctl resolve the runtime bus address"
+
+  DBUS_SESSION_BUS_ADDRESS="unix:path=/other/bus" XDG_RUNTIME_DIR="$bus_dir" \
+    OMARCHY_TEST_BUS_ENV="$bus_env_file" PATH="$tmpdir:$ROOT/bin:$PATH" \
+    "$ROOT/bin/$helper" "${args[@]}" >/dev/null
+  [[ $(<"$bus_env_file") == "unix:path=/other/bus" ]] || fail "$helper preserves an explicit bus address" "$(<"$bus_env_file")"
+  pass "$helper preserves an explicit bus address"
+
+  DBUS_SESSION_BUS_ADDRESS= XDG_RUNTIME_DIR="$tmpdir" \
+    OMARCHY_TEST_BUS_ENV="$bus_env_file" PATH="$tmpdir:$ROOT/bin:$PATH" \
+    "$ROOT/bin/$helper" "${args[@]}" >/dev/null
+  [[ -z $(<"$bus_env_file") ]] || fail "$helper leaves the address alone without a runtime socket" "$(<"$bus_env_file")"
+  pass "$helper leaves the address alone without a runtime socket"
+done
