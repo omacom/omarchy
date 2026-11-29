@@ -36,7 +36,7 @@ dispatchers="$HOME/.local/share/omarchy/agent-accounts/bin"
 cli_path=""
 IFS=: read -r -a dirs <<<"$PATH"
 for dir in "${dirs[@]}"; do
-  [[ $dir == *"/.local/share/omarchy/agent-accounts/bin" ]] && continue
+  [[ $dir == *"/.local/share/omarchy/agent-accounts/bin"*(/) ]] && continue
   cli_path+="${cli_path:+:}$dir"
 done
 if ! agent_binary=$(PATH=$cli_path type -P "$provider"); then
