@@ -192,6 +192,8 @@
   "gitSetup.emailPrompt": "Netfang> ",
   "gitSetup.ghSignIn": "Skrá inn á GitHub?",
   "gitSetup.ghSignedIn": "Þegar skráð inn á GitHub.",
+  "gitSetup.ghTokenIntro": "Búðu til táknið á GitHub-síðunni sem opnast í vafranum þínum og límdu það inn hér.",
+  "gitSetup.ghTokenPrompt": "Tákn> ",
   "gitSetup.intro": "Settu nafn og netfang sem notuð verða fyrir git-commit þín.",
   "gitSetup.namePlaceholder": "Fullt nafn þitt",
   "gitSetup.namePrompt": "Fullt nafn> ",

@@ -192,6 +192,8 @@
   "gitSetup.emailPrompt": "Διεύθυνση email> ",
   "gitSetup.ghSignIn": "Σύνδεση στο GitHub;",
   "gitSetup.ghSignedIn": "Έχεις ήδη συνδεθεί στο GitHub.",
+  "gitSetup.ghTokenIntro": "Δημιούργησε το token στη σελίδα του GitHub που ανοίγει στον browser σου, μετά επικόλλησέ το εδώ.",
+  "gitSetup.ghTokenPrompt": "Token> ",
   "gitSetup.intro": "Όρισε το όνομα και το email που χρησιμοποιούνται για τα git commits σου.",
   "gitSetup.namePlaceholder": "Το πλήρες όνομά σου",
   "gitSetup.namePrompt": "Πλήρες όνομα> ",

@@ -193,6 +193,8 @@
   "gitSetup.emailPrompt": "כתובת דוא\"ל> ",
   "gitSetup.ghSignIn": "להתחבר ל-GitHub?",
   "gitSetup.ghSignedIn": "כבר מחוברים ל-GitHub.",
+  "gitSetup.ghTokenIntro": "צרו את האסימון בדף GitHub שנפתח בדפדפן שלכם, ואז הדביקו אותו כאן.",
+  "gitSetup.ghTokenPrompt": "אסימון> ",
   "gitSetup.intro": "הגדירו את השם וכתובת הדוא\"ל שישמשו לקומיטים שלכם ב-git.",
   "gitSetup.namePlaceholder": "השם המלא שלך",
   "gitSetup.namePrompt": "שם מלא> ",

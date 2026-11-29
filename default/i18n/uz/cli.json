@@ -192,6 +192,8 @@
   "gitSetup.emailPrompt": "Elektron pochta manzili> ",
   "gitSetup.ghSignIn": "GitHubga kirasizmi?",
   "gitSetup.ghSignedIn": "GitHubga allaqachon kirgansiz.",
+  "gitSetup.ghTokenIntro": "Brauzeringizda ochiladigan GitHub sahifasida token yarating, keyin uni bu yerga qoʻying.",
+  "gitSetup.ghTokenPrompt": "Token> ",
   "gitSetup.intro": "Git commitlaringiz uchun ishlatiladigan ism va elektron pochtani belgilang.",
   "gitSetup.namePlaceholder": "Toʻliq ismingiz",
   "gitSetup.namePrompt": "Toʻliq ism> ",

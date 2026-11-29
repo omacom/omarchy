@@ -192,6 +192,8 @@
   "gitSetup.emailPrompt": "E-posti aadress> ",
   "gitSetup.ghSignIn": "Logida GitHubisse sisse?",
   "gitSetup.ghSignedIn": "Juba GitHubisse sisse logitud.",
+  "gitSetup.ghTokenIntro": "Genereeri token brauseris avaneval GitHubi lehel ja kleebi see siia.",
+  "gitSetup.ghTokenPrompt": "Token> ",
   "gitSetup.intro": "Määra nimi ja e-posti aadress, mida kasutatakse sinu git-commit'ides.",
   "gitSetup.namePlaceholder": "Sinu täisnimi",
   "gitSetup.namePrompt": "Täisnimi> ",

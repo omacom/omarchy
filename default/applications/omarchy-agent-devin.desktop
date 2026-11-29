@@ -4,6 +4,7 @@ Name=Devin CLI
 Comment=Start Devin CLI in a terminal
 Exec=omarchy-agent --agent devin --app-id=org.omarchy.devin
 Icon=omarchy-agent-devin
+X-Omarchy-Titlebar-Icon=omarchy-agent-devin-logo
 StartupWMClass=org.omarchy.devin
 Terminal=false
 Type=Application

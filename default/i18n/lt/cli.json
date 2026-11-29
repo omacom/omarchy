@@ -193,6 +193,8 @@
   "gitSetup.emailPrompt": "El. pašto adresas> ",
   "gitSetup.ghSignIn": "Prisijungti prie GitHub?",
   "gitSetup.ghSignedIn": "Jau prisijungta prie GitHub.",
+  "gitSetup.ghTokenIntro": "Sukurkite prieigos raktą naršyklėje atsidarančiame GitHub puslapyje, tada įklijuokite jį čia.",
+  "gitSetup.ghTokenPrompt": "Prieigos raktas> ",
   "gitSetup.intro": "Nustatykite vardą ir el. pašto adresą, naudojamus jūsų git įrašams.",
   "gitSetup.namePlaceholder": "Jūsų vardas ir pavardė",
   "gitSetup.namePrompt": "Vardas ir pavardė> ",
