@@ -97,4 +97,29 @@ assert(
   !battery.shouldRearmChargeLimit(false, { isPresent: true, percentage: 1.0, state: fullyCharged }, false, false, fullyCharged),
   'battery does not re-arm charge limit when one-time top-up is not active'
 )
+
+assert(
+  battery.shouldAnnounceChargerConnected(true, false, true, battery.chargerAnnounceMinMs),
+  'battery announces a charger connected after time on battery'
+)
+assert(
+  !battery.shouldAnnounceChargerConnected(true, false, true, battery.chargerAnnounceMinMs - 1),
+  'battery ignores a power-source flap shorter than the announce window'
+)
+assert(
+  !battery.shouldAnnounceChargerConnected(true, false, false, 5000),
+  'battery does not announce a charger when no battery is present'
+)
+assert(
+  !battery.shouldAnnounceChargerConnected(false, false, true, 5000),
+  'battery does not announce when already on external power'
+)
+assert(
+  !battery.shouldAnnounceChargerConnected(true, true, true, 5000),
+  'battery does not announce while still on battery'
+)
+assert(
+  !battery.shouldAnnounceChargerConnected(false, true, true, 5000),
+  'battery does not announce when the charger is removed'
+)
 JS

@@ -45,6 +45,17 @@ function shouldRearmChargeLimit(topUpOnce, device, onBattery, wasOnBattery, full
   return device.state === fullyChargedState || batteryPercentage(device) >= 100
 }
 
+// Line power just arrived. Ignore a flap shorter than this: USB-C PD
+// renegotiation and the first UPower reading at startup both look like a
+// plug-in if the machine was only "on battery" for a moment.
+var chargerAnnounceMinMs = 2000
+
+function shouldAnnounceChargerConnected(wasOnBattery, onBattery, batteryPresent, onBatteryForMs) {
+  if (!batteryPresent) return false
+  if (wasOnBattery !== true || onBattery !== false) return false
+  return onBatteryForMs >= chargerAnnounceMinMs
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     batteryPercentage: batteryPercentage,
@@ -52,6 +63,8 @@ if (typeof module !== "undefined") {
     shouldWarnLowBattery: shouldWarnLowBattery,
     parseActiveProfile: parseActiveProfile,
     profileAfterRead: profileAfterRead,
-    shouldRearmChargeLimit: shouldRearmChargeLimit
+    shouldRearmChargeLimit: shouldRearmChargeLimit,
+    chargerAnnounceMinMs: chargerAnnounceMinMs,
+    shouldAnnounceChargerConnected: shouldAnnounceChargerConnected
   }
 }
