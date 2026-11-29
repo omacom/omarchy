@@ -36,5 +36,5 @@ require_optional.module("omarchy.current.theme.hyprland")
 -- Lighter defaults for a session that renders on the CPU, over the theme's.
 require("default.hypr.software-rendering")
 
--- Agent mode's lean session, over the theme's.
-require("default.hypr.agent-mode")
+-- Tiny's lean session, over the theme's.
+require("default.hypr.tiny")

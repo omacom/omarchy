@@ -95,9 +95,9 @@ end
 -- keypress spawns nothing. Anything else runs the command as before.
 local function shell_dispatcher(kind, target, command)
   local name = kind .. "." .. target
-  -- Agent mode has no shell to take the shortcut, so the command does the work
+  -- Tiny has no shell to take the shortcut, so the command does the work
   -- (volume and brightness keys still work, without the OSD).
-  if shell_shortcut_registered(name) and not o.agent_mode() then
+  if shell_shortcut_registered(name) and not o.tiny() then
     return hl.dsp.global("omarchy:" .. name)
   end
 
@@ -226,16 +226,16 @@ function o.launch_terminal()
   return launch
 end
 
--- Whether this session is agent mode: OMARCHY_AGENT_MODE, which omarchy-agent-mode
--- exports at login (default/uwsm/default) for the boot it was armed for.
-function o.agent_mode()
-  return os.getenv("OMARCHY_AGENT_MODE") == "1"
+-- Whether this session is Tiny: OMARCHY_TINY, which omarchy-system-tiny
+-- exports at login (default/uwsm/default) while Tiny is on.
+function o.tiny()
+  return os.getenv("OMARCHY_TINY") == "1"
 end
 
--- Agent mode starts nothing at login but its background, the user's own
--- start-ups included.
+-- Tiny starts nothing at login but its background and a terminal, the user's
+-- own start-ups included.
 function o.exec_on_start(command)
-  if o.agent_mode() then
+  if o.tiny() then
     return
   end
   hl.on("hyprland.start", function()

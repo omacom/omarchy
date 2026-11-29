@@ -2,8 +2,8 @@ hl.on("hyprland.start", function()
   -- Slow app launch fix -- set systemd and D-Bus activation vars before
   -- starting session services.
   hl.exec_cmd("dbus-update-activation-environment --systemd --all")
-  -- Agent mode starts only its background (default/hypr/agent-mode.lua).
-  if o.agent_mode() then
+  -- Tiny starts only its background and a terminal (default/hypr/tiny.lua).
+  if o.tiny() then
     return
   end
 

@@ -54,9 +54,9 @@
     "label": "Reboot to BIOS",
     "description": "Restart into the UEFI firmware setup"
   },
-  "system.agentMode": {
-    "label": "Give Machine to Agent",
-    "description": "Reboot into agent mode: Hyprland alone, the agent resumed on every boot until agent mode is off"
+  "system.tiny": {
+    "label": "Reboot into Tiny",
+    "description": "Hyprland alone with a terminal, for little memory or as a way back in, until omarchy system tiny off"
   },
   "system.shutdown": {
     "label": "Shutdown"

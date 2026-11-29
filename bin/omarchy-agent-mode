@@ -1,97 +1,47 @@
 #!/bin/bash
 
-# omarchy:summary=Give this machine to an agent: reboot into a lean session that resumes it on every boot
+# omarchy:summary=Give this machine to an agent: Tiny, unlocking by itself, resuming the agent on every boot
 # omarchy:args=[--sudo] [--model <recipe>] [--agent <name>] [--local-model <recipe>|--provider <id>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] | off | status
 # omarchy:subcommand=[--sudo] [--model <recipe>] [--agent <name>] [--local-model <recipe>|--provider <id>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] — Reboot into agent mode, resuming the agent on every boot until off
 # omarchy:subcommand=off — Take the machine back: undo agent mode and reboot into the desktop
-# omarchy:subcommand=status — Say whether this session is agent mode, and what it has turned on
+# omarchy:subcommand=status — Say whether agent mode is on, and what it has turned on
 # omarchy:examples=omarchy agent mode | omarchy agent mode --sudo | omarchy agent mode --model deepseek-v4.1-flash-tensorfold-pair | omarchy agent mode --agent claude --dir ~/Work/project | omarchy agent mode off
 
-# Agent mode turns the machine over to an agent until `omarchy agent mode off`.
-# Every login starts Hyprland alone, at full speed: no
-# shell, autostarts, Xwayland or animations, so the memory goes to the work,
-# such as a local model. Hyprland keeps hyprctl, keybindings, real windows and
-# screenshots, a tiny background shows the logo and AGENT, and the agent's
-# thread resumes in a terminal (omarchy-agent-resume --every-login). Run from
-# an agent's thread, that is the same thread, on the same local model or
-# provider, picked up where it left off. --model keeps a local model served
-# on every boot, for agents here or on the tailnet.
+# Agent mode turns the machine over to an agent until `omarchy agent mode off`:
 #
-# Encrypted installs sign in by themselves once the disk is unlocked at boot,
-# so agent mode also turns on passwordless login (Setup > Security), which
-# unlocks the disk at boot with a key in the boot image: after an update or
-# power cut the agent is back with nobody there. It warns and asks for the
-# disk password itself, so only someone at a terminal can turn it on; an
-# agent arming agent mode leaves it as it is, and boots then wait for the
-# password. While it's on, the disk's encryption doesn't protect against
-# someone taking the machine; off turns it off again if agent mode turned it
-# on.
+# - Tiny (omarchy system tiny): Hyprland alone, so the memory goes to the
+#   work, such as a local model.
+# - Passwordless Login (Setup > Security): the disk unlocks at boot with a key
+#   in the boot image, so after an update or power cut the agent is back with
+#   nobody there. It warns and asks for the disk password itself, so only
+#   someone at a terminal turns it on; an agent arming agent mode leaves it as
+#   it is, and boots then wait for the password. While it's on, the disk's
+#   encryption doesn't protect against someone taking the machine.
+# - The agent resumed on every login (omarchy agent resume --every-login). Run
+#   from an agent's thread, that is the same thread, on the same local model
+#   or provider (omarchy-agent tells it), picked up where it left off.
+# - The performance power profile.
 #
-# The shell is also the lock screen, the idle timer, the notification server
-# and the polkit agent, so agent mode never locks or blanks the screen, shows
-# no notifications and can't ask for a password graphically. --sudo turns on
-# passwordless sudo (omarchy-sudo-passwordless permanent, which warns and asks
-# first), so the agent can run anything as root; off takes that away again.
-#
-# At login, default/uwsm/default runs `take`, which marks this boot as agent
-# mode and exports OMARCHY_AGENT_MODE=1. The Hyprland config
-# (default/hypr/agent-mode.lua) reads only that, so checking a config with
-# Hyprland --verify-config never changes anything.
+# --model keeps a local model served on every boot, for agents here or on the
+# tailnet, and --sudo turns on passwordless sudo (omarchy-sudo-passwordless
+# permanent, which warns and asks first). off takes back only what agent mode
+# turned on: a Tiny, Passwordless Login or sudo that was on before stays on.
 
 state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
 armed=$state/agent-mode
-saved_profile=$state/agent-mode-power-profile
-added_sudo=$state/agent-mode-sudo
+added_tiny=$state/agent-mode-tiny
 added_unlock=$state/agent-mode-unlock
+added_sudo=$state/agent-mode-sudo
+saved_profile=$state/agent-mode-power-profile
 served_model=$state/agent-mode-model
 resume_state=$state/agent-resume.json
-runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
-runtime=$runtime_dir/omarchy-agent-mode
+# The resume starts the local model it needs before the agent comes back.
+resume_dropin=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/omarchy-agent-resume.service.d/omarchy-agent-mode.conf
 power_profile=(org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile)
 
 usage() {
   echo "Usage: omarchy-agent-mode [--sudo] [--model <recipe>] [resume options] | off | status" >&2
   exit 2
-}
-
-# The session's start jobs are already queued when `take` runs at login, so
-# the services that stay off get a condition, checked as each job runs, rather
-# than a mask: this boot's agent mode marker. Off: apps that start themselves
-# at login (1Password, Dropbox), the input method, owe's theme intro and
-# Superwhisper. The resume, already queued too, first starts the local model
-# its thread runs on, or the one --model serves. The drop-ins live in the
-# runtime unit directory and go with the reboot.
-prepare_services() {
-  local unit dir
-  for unit in app-@autostart.service omarchy-fcitx5.service owed.service superwhisper.service; do
-    dir=$runtime_dir/systemd/user/$unit.d
-    mkdir -p "$dir"
-    printf '[Unit]\nConditionPathExists=!%%t/omarchy-agent-mode\n' >"$dir/omarchy-agent-mode.conf"
-  done
-  dir=$runtime_dir/systemd/user/omarchy-agent-resume.service.d
-  mkdir -p "$dir"
-  printf '%s\n' "[Service]" \
-    "ExecStartPre=-/bin/bash -c 'exec \"\$OMARCHY_PATH/bin/omarchy-agent-mode\" serve'" \
-    "TimeoutStartSec=infinity" >"$dir/omarchy-agent-mode.conf"
-  systemctl --user daemon-reload
-}
-
-# Agent mode runs at full speed. The shell, which otherwise picks the power
-# profile, isn't there, and power-profiles-daemon remembers a profile across
-# reboots, so the one it replaces is kept and put back at the next desktop
-# login.
-use_performance() {
-  local type profile
-  if [[ ! -f $saved_profile ]] && read -r type profile < <(busctl get-property "${power_profile[@]}") && [[ -n $profile ]]; then
-    printf '%s\n' "${profile//\"/}" >"$saved_profile"
-  fi
-  busctl set-property "${power_profile[@]}" s performance
-}
-
-restore_power_profile() {
-  if [[ -f $saved_profile ]] && busctl set-property "${power_profile[@]}" s "$(<"$saved_profile")"; then
-    rm -f "$saved_profile"
-  fi
 }
 
 # Whether / sits on an encrypted disk. btrfs names the subvolume after the
@@ -100,6 +50,25 @@ root_encrypted() {
   local device
   device=$(findmnt -no SOURCE /) || return 1
   lsblk -no TYPE -s "${device%%[*}" 2>/dev/null | grep -qx crypt
+}
+
+# The shell, which otherwise picks the power profile, isn't there in Tiny, and
+# power-profiles-daemon remembers a profile across reboots: setting it once is
+# enough, and off puts back the one it replaced.
+use_performance() {
+  local type profile
+  if [[ ! -f $saved_profile ]] && read -r type profile < <(busctl get-property "${power_profile[@]}" 2>/dev/null) && [[ -n $profile ]]; then
+    printf '%s\n' "${profile//\"/}" >"$saved_profile"
+  fi
+  if ! busctl set-property "${power_profile[@]}" s performance 2>/dev/null; then
+    echo "Couldn't switch to the performance power profile: omarchy-powerprofiles-set ac performance" >&2
+  fi
+}
+
+restore_power_profile() {
+  if [[ -f $saved_profile ]] && busctl set-property "${power_profile[@]}" s "$(<"$saved_profile")"; then
+    rm -f "$saved_profile"
+  fi
 }
 
 # The local model to have running before the agent resumes: the one --model
@@ -121,43 +90,35 @@ case ${1:-} in
 off)
   # Everything agent mode added is taken back even if one part fails, and
   # anything still on is said out loud.
-  in_agent_mode=false
-  if [[ -f $runtime ]]; then
-    in_agent_mode=true
+  if [[ -f $added_sudo ]] && omarchy-sudo-passwordless --disable; then
+    rm -f "$added_sudo"
   fi
-  if [[ -f $added_sudo ]]; then
-    if omarchy-sudo-passwordless --disable; then
-      rm -f "$added_sudo"
-    fi
+  if [[ -f $added_unlock ]] && omarchy-setup-security-passwordless-login --disable; then
+    rm -f "$added_unlock"
   fi
-  if [[ -f $added_unlock ]]; then
-    if omarchy-setup-security-passwordless-login --disable; then
-      rm -f "$added_unlock"
-    fi
-  fi
+  restore_power_profile
   omarchy-agent-resume off >/dev/null
-  rm -f "$armed" "$served_model" "$runtime"
+  if [[ -f $resume_dropin ]]; then
+    rm -f "$resume_dropin"
+    systemctl --user daemon-reload
+  fi
+  rm -f "$armed" "$served_model"
   if [[ -f $added_sudo ]]; then
     echo "Agent mode is off, but passwordless sudo is still on: omarchy-sudo-passwordless --disable" >&2
   fi
   if [[ -f $added_unlock ]]; then
     echo "Agent mode is off, but boot still unlocks the disk by itself: omarchy-setup-security-passwordless-login --disable" >&2
   fi
-  # Run in agent mode, it reboots into the desktop; from the desktop it only
-  # takes back an agent mode that hasn't started yet.
-  if [[ $in_agent_mode == "true" ]]; then
-    exec omarchy-system reboot
-  fi
   echo "Agent mode is off"
+  # Tiny goes too if agent mode turned it on, which reboots out of it.
+  if [[ -f $added_tiny ]]; then
+    rm -f "$added_tiny"
+    exec omarchy-system-tiny off
+  fi
   ;;
 status)
-  if [[ -f $runtime ]]; then
-    echo "This session is agent mode"
-  else
-    echo "This session is the desktop"
-  fi
   if [[ -f $armed ]]; then
-    echo "Every boot is agent mode until: omarchy agent mode off"
+    echo "Agent mode is on until: omarchy agent mode off"
     if [[ -f $served_model ]]; then
       echo "Every boot serves the local model $(<"$served_model")"
     fi
@@ -168,20 +129,10 @@ status)
       echo "Every boot waits for the disk password"
     fi
     omarchy-agent-resume status
-  fi
-  ;;
-take)
-  # From default/uwsm/default at login: succeeds when this session is agent mode.
-  if [[ -f $armed ]]; then
-    if [[ ! -f $runtime ]]; then
-      touch "$runtime"
-      prepare_services
-      use_performance
-    fi
   else
-    restore_power_profile
-    exit 1
+    echo "Agent mode is off"
   fi
+  omarchy-system-tiny status
   ;;
 serve)
   # Before the agent resumes (the resume's ExecStartPre): the local model it
@@ -250,7 +201,7 @@ serve)
     resume_args+=(--continue)
   fi
   if [[ $prompt == "false" ]]; then
-    resume_args+=(--prompt "This machine rebooted into Omarchy's agent mode: it's yours until \`omarchy agent mode off\`. There's no shell, notifications or lock screen, only Hyprland and this terminal. Carry on where you left off.")
+    resume_args+=(--prompt "This machine rebooted into Omarchy's agent mode: it's yours until \`omarchy agent mode off\`. It's Tiny: no shell, notifications or lock screen, only Hyprland and terminals. Carry on where you left off.")
   fi
   if [[ -n $serve ]] && ! omarchy-models status --json 2>/dev/null | jq -e --arg recipe "$serve" '.models[$recipe]' >/dev/null; then
     echo "No local model $serve is set up on this machine: omarchy models list" >&2
@@ -263,7 +214,7 @@ serve)
   if [[ -t 0 && -z ${OMARCHY_AGENT:-} ]]; then
     at_terminal=true
   fi
-  if [[ $at_terminal == "true" ]] && ! gum confirm "Give this machine to the agent until \`omarchy agent mode off\`, booting without the disk password, and reboot now?"; then
+  if [[ $at_terminal == "true" ]] && ! gum confirm "Give this machine to the agent until \`omarchy agent mode off\`, booting into Tiny without the disk password, and reboot now?"; then
     exit 130
   fi
 
@@ -291,6 +242,7 @@ serve)
   if ! omarchy-agent-resume set "${resume_args[@]}" --every-login >/dev/null; then
     exit 1
   fi
+  mkdir -p "$state"
   if [[ $sudo_wanted == "true" && ! -f $added_sudo ]]; then
     # Even with a timed grant on, the agent needs one that lasts.
     if ! omarchy-sudo-passwordless permanent || ! omarchy-sudo-passwordless --active; then
@@ -298,7 +250,6 @@ serve)
       undo
       exit 1
     fi
-    mkdir -p "$state"
     touch "$added_sudo"
     added_now+=(sudo)
   fi
@@ -309,26 +260,36 @@ serve)
       omarchy-setup-security-passwordless-login always
     fi
     if omarchy-setup-security-passwordless-login --active; then
-      mkdir -p "$state"
       touch "$added_unlock"
       added_now+=(unlock)
     else
       echo "Boot will wait for the disk password: from a terminal at this machine, omarchy agent mode turns that off"
     fi
   fi
-  if ! { mkdir -p "$state" && touch "$armed"; }; then
+  if ! touch "$armed"; then
     echo "Couldn't turn agent mode on, so not rebooting" >&2
     undo
     exit 1
   fi
+  mkdir -p "${resume_dropin%/*}"
+  printf '%s\n' "[Service]" \
+    "ExecStartPre=-/bin/bash -c 'exec \"\$OMARCHY_PATH/bin/omarchy-agent-mode\" serve'" \
+    "TimeoutStartSec=infinity" >"$resume_dropin"
+  systemctl --user daemon-reload
   if [[ -n $serve ]]; then
     printf '%s\n' "$serve" >"$served_model"
   else
     rm -f "$served_model"
   fi
+  use_performance
 
   echo "Giving this machine to the agent, resumed on every boot:"
   omarchy-agent-resume status
-  exec omarchy-system reboot
+  # Tiny reboots into the agent's machine; if it wasn't on already, off takes
+  # it back too.
+  if [[ ! -f $state/tiny ]]; then
+    touch "$added_tiny"
+  fi
+  exec omarchy-system-tiny
   ;;
 esac
