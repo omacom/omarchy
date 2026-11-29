@@ -27,7 +27,7 @@
     },
     {
       "type": "command",
-      "key": "│ ├",
+      "key": "│ ├ CPU",
       "keyColor": "green",
       "text": "omarchy-branding-about-cpu name"
     },
@@ -39,24 +39,24 @@
     },
     {
       "type": "gpu",
-      "key": "│ ├",
+      "key": "│ ├ GPU",
       "detectionMethod": "pci",
       "format": "{name}",
       "keyColor": "green"
     },
     {
       "type": "display",
-      "key": "│ ├󱄄",
+      "key": "│ ├󱄄 Display",
       "keyColor": "green"
     },
     {
       "type": "disk",
-      "key": "│ ├󰋊",
+      "key": "│ ├󰋊 Storage",
       "keyColor": "green"
     },
     {
       "type": "memory",
-      "key": "└ └",
+      "key": "└ └ RAM",
       "keyColor": "green"
     },
     {
