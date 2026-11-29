@@ -213,7 +213,7 @@
 }
 
 :root body .module-message__reactions__reaction--is-me {
-  background: var(--axo-color-fill-accent-tint);
+  background: color-mix(in srgb, {{ accent }} 24%, {{ background }});
 }
 
 :root body .module-message__reactions__reaction__count {
