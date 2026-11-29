@@ -50,8 +50,14 @@ browser_running() {
 for dir in "${browser_dirs[@]}"; do
   # Registering the native messaging hosts makes each browser's directory, so
   # one without a profile is a browser that has yet to run, or to be installed.
-  # It keeps a Preferences file that is there before its first launch.
-  if [[ -d $dir && ! -e $dir/Default/Preferences ]] && ! browser_running "$dir"; then
+  # It keeps a Preferences file that is there before its first launch, and one
+  # on that launch right now is about to write its own.
+  if [[ -d $dir && ! -e $dir/Default/Preferences ]]; then
+    if browser_running "$dir"; then
+      running+=("$dir")
+      continue
+    fi
+
     mkdir -p "$dir/Default"
     printf '{"browser":{"custom_chrome_frame":false}}\n' >"$dir/Default/Preferences"
   fi
