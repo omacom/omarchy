@@ -29,6 +29,7 @@ Item {
     return isFinite(seconds) && seconds >= 0 ? Math.floor(seconds) : defaultBlankSeconds
   }
   readonly property bool blankEnabled: blankTimeoutSeconds > 0
+  onBlankEnabledChanged: if (!blankEnabled) idleBlankTimer.stop()
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
