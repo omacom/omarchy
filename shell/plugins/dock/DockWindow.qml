@@ -64,7 +64,7 @@ PanelWindow {
   // and so does a maximized window. A floating workspace's windows go where
   // they are put, mostly clear of it.
   readonly property bool overWindows: fullscreenMode === 1 || (!floating && occupied)
-  readonly property bool present: !!dock && (floating || (dock.tiling && !!workspace))
+  readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
   readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
   // stays while the pointer, a menu, or a drag still needs it. As it comes, the
