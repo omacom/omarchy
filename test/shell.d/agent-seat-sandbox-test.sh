@@ -77,36 +77,36 @@ cat >"$test_dir/compositor.py" <<'EOF'
 import socket, struct, sys, threading
 
 def string(text):
-    data = text.encode() + b"\0"
-    return struct.pack("<I", len(data)) + data + b"\0" * (-len(data) % 4)
+  data = text.encode() + b"\0"
+  return struct.pack("<I", len(data)) + data + b"\0" * (-len(data) % 4)
 
 def message(object_id, opcode, body=b""):
-    return struct.pack("<II", object_id, (8 + len(body)) << 16 | opcode) + body
+  return struct.pack("<II", object_id, (8 + len(body)) << 16 | opcode) + body
 
 def serve(sock):
-    buffer = b""
-    try:
-        while data := sock.recv(65536):
-            buffer += data
-            while len(buffer) >= 8 and len(buffer) >= struct.unpack_from("<II", buffer)[1] >> 16:
-                object_id, word = struct.unpack_from("<II", buffer)
-                body, buffer = buffer[8 : word >> 16], buffer[word >> 16 :]
-                if object_id == 1 and word & 0xFFFF == 1:
-                    registry = struct.unpack("<I", body)[0]
-                    for name, interface, version in ((1, "wl_compositor", 4), (2, "xdg_wm_base", 2)):
-                        sock.sendall(message(registry, 0, struct.pack("<I", name) + string(interface) + struct.pack("<I", version)))
-                elif object_id == 1 and word & 0xFFFF == 0:
-                    callback = struct.unpack("<I", body)[0]
-                    sock.sendall(message(callback, 0, struct.pack("<I", 0)) + message(1, 1, struct.pack("<I", callback)))
-    except OSError:
-        pass  # the broker dropped this app
-    sock.close()
+  buffer = b""
+  try:
+    while data := sock.recv(65536):
+      buffer += data
+      while len(buffer) >= 8 and len(buffer) >= struct.unpack_from("<II", buffer)[1] >> 16:
+        object_id, word = struct.unpack_from("<II", buffer)
+        body, buffer = buffer[8 : word >> 16], buffer[word >> 16 :]
+        if object_id == 1 and word & 0xFFFF == 1:
+          registry = struct.unpack("<I", body)[0]
+          for name, interface, version in ((1, "wl_compositor", 4), (2, "xdg_wm_base", 2)):
+            sock.sendall(message(registry, 0, struct.pack("<I", name) + string(interface) + struct.pack("<I", version)))
+        elif object_id == 1 and word & 0xFFFF == 0:
+          callback = struct.unpack("<I", body)[0]
+          sock.sendall(message(callback, 0, struct.pack("<I", 0)) + message(1, 1, struct.pack("<I", callback)))
+  except OSError:
+    pass  # the broker dropped this app
+  sock.close()
 
 server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 server.bind(sys.argv[1])
 server.listen(16)
 while True:
-    threading.Thread(target=serve, args=(server.accept()[0],), daemon=True).start()
+  threading.Thread(target=serve, args=(server.accept()[0],), daemon=True).start()
 EOF
 python3 "$test_dir/compositor.py" "$runtime/compositor" 2>"$test_dir/compositor.log" &
 compositor_pid=$!
@@ -773,3 +773,30 @@ kill "$silent_pid" 2>/dev/null || true
 wait "$silent_pid" 2>/dev/null || true
 silent_pid=
 pass "a launch on a broker that never answers fails, names stop and starts no second broker"
+
+# Concurrent --cdp launches of the same browser must not share a profile
+# directory: the first claims the default profile and a second running beside
+# it claims a separate numbered slot.
+mkdir -p "$test_dir/cdp-out"
+cat >"$test_dir/bin/fake-browser" <<'EOF'
+#!/bin/bash
+out=$1
+shift
+printf '%s\n' "$@" >"$out"
+sleep 30
+EOF
+chmod +x "$test_dir/bin/fake-browser"
+"${on_seat[@]}" omarchy-agent-seat-run --cdp --no-wait --share-ro "$test_dir/bin" --share "$test_dir/cdp-out" "$test_dir/bin/fake-browser" "$test_dir/cdp-out/first" >/dev/null ||
+  fail "first concurrent --cdp launch succeeds"
+for _ in {1..50}; do [[ -s $test_dir/cdp-out/first ]] && break; sleep 0.1; done
+"${on_seat[@]}" omarchy-agent-seat-run --cdp --no-wait --share-ro "$test_dir/bin" --share "$test_dir/cdp-out" "$test_dir/bin/fake-browser" "$test_dir/cdp-out/second" >/dev/null ||
+  fail "second concurrent --cdp launch succeeds"
+for _ in {1..50}; do [[ -s $test_dir/cdp-out/second ]] && break; sleep 0.1; done
+first_profile=$(grep '^--user-data-dir=' "$test_dir/cdp-out/first")
+second_profile=$(grep '^--user-data-dir=' "$test_dir/cdp-out/second")
+[[ $first_profile == */omarchy-seat-browser/fake-browser ]] ||
+  fail "first --cdp launch uses the default browser profile" "$first_profile"
+[[ $second_profile == */omarchy-seat-browser/fake-browser-2 ]] ||
+  fail "second concurrent --cdp launch claims a separate numbered profile" "$second_profile"
+"${on_seat[@]}" omarchy-agent-seat-stop >/dev/null || fail "stop cleans up concurrent --cdp launches"
+pass "concurrent --cdp launches claim separate browser profiles"
