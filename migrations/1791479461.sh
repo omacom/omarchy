@@ -123,6 +123,10 @@ try:
     sys.exit(0)
   if recognized is None:
     sys.exit(0)
+  settings = Path('/usr/share/fontconfig/conf.avail/50-omarchy.conf')
+  if not settings.is_file() or b'<string>Omarchy Fixed Pitch</string>' not in settings.read_bytes():
+    print('Waiting for updated omarchy-settings before converting the monospace override', file=sys.stderr)
+    sys.exit(75)
   # Preserve comments and other surrounding bytes, and follow dotfile symlinks.
   target = path.resolve(strict=True)
   fd, temporary = tempfile.mkstemp(prefix='.' + target.name + '.', dir=target.parent)

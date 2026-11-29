@@ -26,6 +26,29 @@ if ! fc-list | grep -Fqi -- "$font_name"; then
   exit 1
 fi
 
+# The override below only takes effect once the installed default puts the
+# "Omarchy Fixed Pitch" placeholder in the monospace chain. A checkout running
+# ahead of omarchy-settings would otherwise replace a working choice with one
+# nothing reads, so stop before touching any terminal or font configuration.
+settings=$(fc-conflist 2>/dev/null | sed -nE 's#^\+ (.*/50-omarchy\.conf):.*#\1#p' | head -n1)
+if [[ -z $settings ]] || ! grep -Fq "<string>Omarchy Fixed Pitch</string>" "$settings"; then
+  echo "Update omarchy-settings before setting a font: the installed fontconfig defaults predate this command." >&2
+  exit 1
+fi
+
+sed_escape() {
+  local value="$1"
+  value=${value//\\/\\\\}
+  value=${value//&/\\\&}
+  value=${value//\//\\/}
+  printf '%s' "$value"
+}
+
+sed_font_name=$(sed_escape "$font_name")
+quoted_font_name=${font_name//\\/\\\\}
+quoted_font_name=${quoted_font_name//\"/\\\"}
+quoted_sed_font_name=$(sed_escape "$quoted_font_name")
+
 # Commit fontconfig first: failed writes must leave the previous selection intact.
 python3 - "$font_name" <<'PYTHON' || exit 1
 import os
@@ -190,14 +213,13 @@ except (OSError, ValueError, ET.ParseError, expat.ExpatError) as error:
 PYTHON
 
 if [[ -f ~/.config/alacritty/alacritty.toml ]]; then
-  sed -i "s/family = \".*\"/family = \"$font_name\"/g" ~/.config/alacritty/alacritty.toml
+  sed --follow-symlinks -i "s/family = \".*\"/family = \"$quoted_sed_font_name\"/g" ~/.config/alacritty/alacritty.toml
 fi
 
 if [[ -f ~/.config/kitty/kitty.conf ]] || omarchy-cmd-present kitty; then
   mkdir -p ~/.config/kitty
   if grep -qE '^[[:space:]]*font_family[[:space:]]+' ~/.config/kitty/kitty.conf 2>/dev/null; then
-    kitty_font_name=$(printf '%s' "$font_name" | sed 's/[\\&/]/\\&/g')
-    sed --follow-symlinks -i -E "s/^[[:space:]]*font_family[[:space:]]+.*/font_family $kitty_font_name/" ~/.config/kitty/kitty.conf
+    sed --follow-symlinks -i -E "s/^[[:space:]]*font_family[[:space:]]+.*/font_family $sed_font_name/" ~/.config/kitty/kitty.conf
   else
     printf '\nfont_family %s\n' "$font_name" >>~/.config/kitty/kitty.conf
   fi
@@ -205,7 +227,7 @@ if [[ -f ~/.config/kitty/kitty.conf ]] || omarchy-cmd-present kitty; then
 fi
 
 if [[ -f ~/.config/ghostty/config ]]; then
-  sed -i "s/font-family = \".*\"/font-family = \"$font_name\"/g" ~/.config/ghostty/config
+  sed --follow-symlinks -i "s/font-family = \".*\"/font-family = \"$quoted_sed_font_name\"/g" ~/.config/ghostty/config
   pkill -SIGUSR2 ghostty
 fi
 
@@ -215,7 +237,7 @@ if [[ -f ~/.config/foot/foot.ini ]]; then
   if [[ -z $foot_size ]]; then
     foot_size=9
   fi
-  sed -i "s/^font=.*/font=$font_name:size=$foot_size/g" ~/.config/foot/foot.ini
+  sed --follow-symlinks -i "s/^font=.*/font=$sed_font_name:size=$foot_size/g" ~/.config/foot/foot.ini
 fi
 
 omarchy-restart-shell
