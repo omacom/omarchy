@@ -380,6 +380,31 @@ def write_s(name, value):
     with open(os.path.join(state, name), "w", encoding="utf-8") as fh:
         fh.write(value + "\n")
 
+def load_added():
+    path = os.path.join(state, "added_wifi.tsv")
+    rows = []
+    try:
+        lines = open(path, encoding="utf-8").read().splitlines()
+    except OSError:
+        return rows
+    for line in lines:
+        ssid, uid, km = (line.split("\t") + ["", "", ""])[:3]
+        if uid:
+            rows.append((ssid, uid, km))
+    return rows
+
+def save_added(rows):
+    path = os.path.join(state, "added_wifi.tsv")
+    with open(path, "w", encoding="utf-8") as fh:
+        for ssid, uid, km in rows:
+            fh.write(f"{ssid}\t{uid}\t{km}\n")
+
+def added_by_uuid(uid):
+    for ssid, row_uid, km in load_added():
+        if row_uid == uid:
+            return ssid, km
+    return None
+
 escape_off = False
 stripped = []
 i = 0
@@ -536,7 +561,14 @@ if stripped[:2] == ["connection", "show"]:
                 "77777777-7777-7777-7777-777777777777": ("MixedPin", ""),
                 "88888888-8888-8888-8888-888888888888": ("Quattro", "wlan1"),
                 "99999999-9999-9999-9999-999999999999": ("Office-5G", ""),
+                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa": ("SixOnly", "wlan1"),
+                "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb": ("SixOnly", "wlan1"),
             }
+            added = added_by_uuid(uid)
+            if added is not None:
+                print(added[0])
+                print("")
+                raise SystemExit(0)
             ssid_val, iface_val = mapping.get(uid, ("", ""))
             print(ssid_val)
             print(iface_val)
@@ -546,6 +578,13 @@ if stripped[:2] == ["connection", "show"]:
             print("a" if uid == "77777777-7777-7777-7777-777777777777" else "")
             raise SystemExit(0)
         if field == "802-11-wireless-security.key-mgmt":
+            if uid == "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb":
+                print("wpa-eap")
+                raise SystemExit(0)
+            added = added_by_uuid(uid)
+            if added is not None:
+                print(added[1])
+                raise SystemExit(0)
             print("wpa-psk")
             raise SystemExit(0)
         if field == "802-11-wireless.band":
@@ -577,6 +616,12 @@ if stripped[:2] == ["connection", "show"]:
         print("Quattro-wlan1:88888888-8888-8888-8888-888888888888:802-11-wireless:--:yes")
     if os.environ.get("TEST_OFFICE_CONFLICT") == "1":
         print("Office:99999999-9999-9999-9999-999999999999:802-11-wireless:--:yes")
+    if os.environ.get("TEST_SHARED_IWD_PSK") == "1":
+        print("SixOnly:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:802-11-wireless:wlan1:yes")
+    if os.environ.get("TEST_SHARED_IWD_EAP") == "1":
+        print("SixOnly:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb:802-11-wireless:wlan1:no")
+    for added_ssid, added_uid, _added_km in load_added():
+        print(f"{added_ssid}:{added_uid}:802-11-wireless:--:no")
     print("Wired Office:22222222-2222-2222-2222-222222222222:802-3-ethernet:eth0:yes")
     print("Quattro:44444444-4444-4444-4444-444444444444:802-3-ethernet:--:no")
     raise SystemExit(0)
@@ -598,6 +643,16 @@ if stripped[:2] == ["connection", "edit"]:
     raise SystemExit(0)
 
 if stripped[:2] == ["connection", "add"]:
+    def flag(name):
+        if name in args:
+            idx = args.index(name)
+            if idx + 1 < len(args):
+                return args[idx + 1]
+        return ""
+
+    added_uuid = flag("connection.uuid")
+    if added_uuid:
+        save_added(load_added() + [(flag("ssid"), added_uuid, flag("wifi-sec.key-mgmt"))])
     raise SystemExit(0)
 
 if stripped[:2] == ["connection", "modify"]:
@@ -621,8 +676,23 @@ if stripped[:2] == ["connection", "up"]:
     if os.environ.get("TEST_SLEEP_UP"):
         import time
         time.sleep(float(os.environ["TEST_SLEEP_UP"]))
+    ifname = args[args.index("ifname") + 1] if "ifname" in args else ""
+    # A failed attempt leaves iwd in autoconnect_quick. iwd 3.12 reports that
+    # as Station State "disconnected", and the next activation gets no
+    # authentication result until Station.Disconnect clears it.
+    if os.environ.get("TEST_IWD_STICKY") == "1" and os.environ.get("TEST_FAIL_UP") == "1":
+        write_s("iwd_stuck", "1")
+        write_s("iwd_stuck_iface", ifname)
     if os.environ.get("TEST_FAIL_UP") == "1":
         sys.stderr.write("Error: Connection activation failed: Secrets were required\n")
+        raise SystemExit(4)
+    if (
+        os.environ.get("TEST_IWD_STICKY") == "1"
+        and read_s("iwd_stuck") == "1"
+        and read_s("iwd_released") != "1"
+        and ifname == read_s("iwd_stuck_iface")
+    ):
+        sys.stderr.write("Error: Connection activation failed: iwd stuck in autoconnect_quick\n")
         raise SystemExit(4)
     raise SystemExit(0)
 
@@ -630,6 +700,9 @@ if stripped[:2] == ["connection", "down"]:
     raise SystemExit(0)
 
 if stripped[:2] == ["connection", "delete"]:
+    if len(stripped) >= 4 and stripped[2] == "uuid":
+        deleted = stripped[3]
+        save_added([row for row in load_added() if row[1] != deleted])
     raise SystemExit(0)
 
 raise SystemExit(0)
@@ -665,9 +738,12 @@ if [[ $1 == "-j" && $2 == "route" && $3 == "get" ]]; then
 fi
 SH
 
-# Records iwd calls. /0/2 stays "connecting" (the stuck autoconnect);
-# /0/3 is already connected and must be left alone. Lines are also copied
-# into nmcli.log so a test can check they happen around the profile delete.
+# Records iwd calls. Paths are not interface names: /3/9 is wlan0 (the
+# attempt), /0/2 is wlan1 (another adapter, mid-join), /0/3 is already
+# connected. iwd 3.12 reports autoconnect_quick on wlan0 as "disconnected"
+# unless TEST_IWD_WLAN0_STATE overrides it. Disconnect on wlan0 clears the
+# sticky flag the nmcli stub uses for the next passphrase. Lines are also
+# copied into nmcli.log so a test can check they happen around the delete.
 cat >"$cli_tmp/bin/busctl" <<'PY'
 #!/usr/bin/python3
 import os
@@ -681,23 +757,45 @@ with open(os.path.join(state, "busctl.log"), "a", encoding="utf-8") as log:
 with open(os.path.join(state, "nmcli.log"), "a", encoding="utf-8") as log:
     log.write("busctl " + line + "\n")
 
+# path -> (interface, D-Bus State). wlan0's disconnected is autoconnect_quick.
+STATIONS = {
+    "/net/connman/iwd/3/9": ("wlan0", "disconnected"),
+    "/net/connman/iwd/0/2": ("wlan1", "connecting"),
+    "/net/connman/iwd/0/3": ("wlan2", "connected"),
+}
+WLAN0 = "/net/connman/iwd/3/9"
+
+def write_s(name, value):
+    with open(os.path.join(state, name), "w", encoding="utf-8") as fh:
+        fh.write(value + "\n")
+
 if args[:1] == ["tree"]:
     print("/net/connman/iwd")
     print("/net/connman/iwd/0")
     print("/net/connman/iwd/0/2")
     print("/net/connman/iwd/0/3")
+    print("/net/connman/iwd/3")
+    print("/net/connman/iwd/3/9")
     print("/net/connman/iwd/0/2/5369784f6e6c79_psk")
     print("/net/connman/iwd/5369784f6e6c79_psk")
     raise SystemExit(0)
 
-if args[:1] == ["get-property"] and len(args) >= 5 and args[4] == "State":
-    if args[2].endswith("/3"):
-        print('s "connected"')
-    elif args[2].endswith("/2"):
-        print('s "connecting"')
-    else:
-        print('s "disconnected"')
-    raise SystemExit(0)
+if args[:1] == ["get-property"] and len(args) >= 5:
+    path, interface, prop = args[2], args[3], args[4]
+    station = STATIONS.get(path)
+    if prop == "Name" and interface == "net.connman.iwd.Device" and station:
+        print(f's "{station[0]}"')
+        raise SystemExit(0)
+    if prop == "State" and interface == "net.connman.iwd.Station" and station:
+        reported = station[1]
+        if path == WLAN0 and os.environ.get("TEST_IWD_WLAN0_STATE"):
+            reported = os.environ["TEST_IWD_WLAN0_STATE"]
+        print(f's "{reported}"')
+        raise SystemExit(0)
+    raise SystemExit(1)
+
+if args[:1] == ["call"] and len(args) >= 5 and args[4] == "Disconnect" and args[2] == WLAN0:
+    write_s("iwd_released", "1")
 
 raise SystemExit(0)
 PY
@@ -804,18 +902,30 @@ grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.ke
   fail "failed saved-profile security change should roll back key-mgmt" "$(cat "$NET_STATE_DIR/nmcli.log")"
 pass "wifi CLI connect keeps PSK off argv, respects pinned band security, and rolls back failed upgrades"
 
-# Deleting a brand-new profile removes iwd's file while autoconnect is loading
-# it, and the next correct passphrase then stays "connecting" until reboot.
-# Forget that network before the delete, then disconnect a station still
-# connecting. A station that is already connected is left alone.
-: >"$NET_STATE_DIR/nmcli.log"
-: >"$NET_STATE_DIR/busctl.log"
-status=0
-printf 'wrong-psk-value\n' | TEST_FAIL_UP=1 wifi_cli connect SixOnly --password-stdin >/dev/null 2>&1 || status=$?
-(( status == 1 )) || fail "failed new PSK connect should exit 1" "got $status"
-python3 - "$NET_STATE_DIR/nmcli.log" <<'PY'
+# A wrong passphrase deletes the new profile while iwd is in autoconnect_quick.
+# iwd 3.12 reports that State as "disconnected". The correct passphrase connects
+# only after Disconnect on the adapter that failed (/3/9, wlan0). wlan1 is
+# another adapter still connecting, and wlan2 is already connected; neither is
+# disconnected. The profile just created is still saved until the delete, so
+# it must not count as another user of the iwd network.
+reset_iwd_case() {
+  : >"$NET_STATE_DIR/nmcli.log"
+  : >"$NET_STATE_DIR/busctl.log"
+  rm -f "$NET_STATE_DIR/added_wifi.tsv" "$NET_STATE_DIR/iwd_stuck" \
+    "$NET_STATE_DIR/iwd_stuck_iface" "$NET_STATE_DIR/iwd_released"
+}
+
+# $1 is "forget" when this attempt owns the iwd network, or "keep" when another
+# saved profile still maps to it.
+assert_iwd_cleanup() {
+  python3 - "$NET_STATE_DIR/nmcli.log" "$1" <<'PY' || fail "iwd cleanup did not match the adapter and network checks"
 import sys
 lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+expect_forget = sys.argv[2] == "forget"
+wlan0 = "busctl call net.connman.iwd /net/connman/iwd/3/9 net.connman.iwd.Station Disconnect"
+wlan1 = "busctl call net.connman.iwd /net/connman/iwd/0/2 net.connman.iwd.Station Disconnect"
+wlan2 = "busctl call net.connman.iwd /net/connman/iwd/0/3 net.connman.iwd.Station Disconnect"
+forget_line = "busctl call net.connman.iwd /net/connman/iwd/5369784f6e6c79_psk net.connman.iwd.KnownNetwork Forget"
 
 def first(pred):
     for i, line in enumerate(lines):
@@ -823,17 +933,61 @@ def first(pred):
             return i
     return None
 
-forget = first(lambda line: line == "busctl call net.connman.iwd /net/connman/iwd/5369784f6e6c79_psk net.connman.iwd.KnownNetwork Forget")
+forget = first(lambda line: line == forget_line)
 delete = first(lambda line: line.startswith("connection delete uuid "))
-disconnect = first(lambda line: line == "busctl call net.connman.iwd /net/connman/iwd/0/2 net.connman.iwd.Station Disconnect")
-spared = first(lambda line: "/net/connman/iwd/0/3" in line and line.endswith("Disconnect"))
-assert forget is not None, lines
+disconnect = first(lambda line: line == wlan0)
+other = first(lambda line: line in (wlan1, wlan2))
+ups = [i for i, line in enumerate(lines) if line.startswith("connection up uuid ")]
 assert delete is not None, lines
 assert disconnect is not None, lines
-assert spared is None, lines
-assert forget < delete < disconnect, (forget, delete, disconnect, lines)
+assert other is None, lines
+if expect_forget:
+    assert forget is not None, lines
+    assert forget < delete < disconnect, (forget, delete, disconnect, lines)
+else:
+    assert forget is None, lines
+    assert delete < disconnect, (delete, disconnect, lines)
+if len(ups) >= 2:
+    assert disconnect < ups[1], (disconnect, ups, lines)
 PY
-pass "failed new Wi-Fi profile releases iwd before the profile is deleted"
+}
+
+reset_iwd_case
+status=0
+printf 'wrong-psk-value\n' | TEST_FAIL_UP=1 TEST_IWD_STICKY=1 wifi_cli connect SixOnly --password-stdin >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "failed new PSK connect should exit 1" "got $status"
+status=0
+printf 'right-psk-value\n' | TEST_IWD_STICKY=1 wifi_cli connect SixOnly --password-stdin >/dev/null 2>&1 || status=$?
+(( status == 0 )) || fail "correct passphrase should connect after the disconnected autoconnect station is released" "got $status"
+assert_iwd_cleanup forget
+pass "wrong passphrase then the correct one connects after iwd 3.12 reports autoconnect as disconnected"
+
+reset_iwd_case
+status=0
+printf 'wrong-psk-value\n' | TEST_FAIL_UP=1 TEST_IWD_WLAN0_STATE=connecting wifi_cli connect SixOnly --password-stdin >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "failed connect while the station is still connecting should exit 1" "got $status"
+assert_iwd_cleanup forget
+pass "a station still connecting on the failed adapter is released and other adapters are not"
+
+reset_iwd_case
+status=0
+printf 'wrong-psk-value\n' | TEST_FAIL_UP=1 TEST_IWD_STICKY=1 TEST_SHARED_IWD_PSK=1 wifi_cli connect SixOnly --password-stdin >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "failed connect beside a shared iwd network should exit 1" "got $status"
+grep -q "connection up uuid aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" "$NET_STATE_DIR/nmcli.log" &&
+  fail "the other adapter's saved profile must not be reused for this attempt"
+grep -q "connection add" "$NET_STATE_DIR/nmcli.log" || fail "a new profile is still created when the saved one is bound to another adapter"
+status=0
+printf 'right-psk-value\n' | TEST_IWD_STICKY=1 TEST_SHARED_IWD_PSK=1 wifi_cli connect SixOnly --password-stdin >/dev/null 2>&1 || status=$?
+(( status == 0 )) || fail "correct passphrase should connect without forgetting an iwd network another profile uses" "got $status"
+assert_iwd_cleanup keep
+pass "a failed attempt does not forget an iwd network another saved profile still uses"
+
+reset_iwd_case
+status=0
+printf 'wrong-psk-value\n' | TEST_FAIL_UP=1 TEST_SHARED_IWD_EAP=1 wifi_cli connect SixOnly --password-stdin >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "failed PSK connect beside an enterprise profile should exit 1" "got $status"
+assert_iwd_cleanup forget
+pass "a same-SSID enterprise profile does not keep the psk iwd network"
 
 : >"$NET_STATE_DIR/nmcli.log"
 printf 'dash-secret\n' | wifi_cli connect --password-stdin -- -dash-net >/dev/null
