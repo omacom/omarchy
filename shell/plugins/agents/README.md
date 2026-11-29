@@ -156,6 +156,12 @@ mid-session shows up at the next refresh. Drop the widget with
 
 The clock button in the header lists the sessions Claude Code, Codex, OpenCode, Antigravity CLI, Copilot, and Mistral Vibe have saved, newest first, and filters them by title, folder, first prompt, and agent. The row under the search keeps one agent's sessions; Left and Right step through it. Click one or press Return: a running session's window is focused when it can be told apart, a Claude desktop session opens in the app, a Codex desktop one brings its app up, and any other resumes in a terminal in its own folder. A running session is never resumed a second time. Only Claude Code records which sessions are running; for the others, an agent working in the same folder asks for a second press. `omarchy-agent-sessions` does the listing, only when the view opens or on Ctrl+R.
 
+## Learned skills
+
+The button beside the session history opens skills learned from past Claude Code and Codex sessions. Learn now reads sessions where something proved itself (a check failed, was fixed, and passed; a correction was followed by a passing check or commit; a commit followed a passing check), sends their prompts, failed commands with the end of their errors, and file names to Anthropic through Claude Code with secrets filtered out by pattern, and proposes rules seen in at least two sessions. A lesson seen once stays listed, and clicking it puts it up for approval by hand. It asks for consent first and lets you leave folders out; `omarchy-agent-skills scan --dry-run` prints what would be sent. A proposal applies only when you approve its diff, and is then linked into `~/.agents/skills`, `~/.claude/skills`, and `~/.gemini/config/skills` without replacing anything of yours. A learned skill you edit stops updating. The data lives in `~/.local/share/omarchy/agent-skills/`.
+
+The Skills tab lists the sessions waiting to be learned from and, during a run, which one it is reading and what it has learned. The Scorecard tab shows, per kind of work and per agent, how often a session's last check passed, with the likely range, and no rate under ten sessions. Opening the page reads what changed since last time with `omarchy-agent-skills check`, which sends nothing anywhere.
+
 ## Data
 
 Each agent is one JSON record in `~/.local/state/omarchy/agents/usage/`,

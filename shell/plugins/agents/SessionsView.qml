@@ -17,7 +17,7 @@ Item {
   readonly property color dim: Qt.darker(foreground, 1.5)
   readonly property string helper: Quickshell.env("OMARCHY_PATH") + "/bin/omarchy-agent-sessions"
 
-  readonly property alias searchField: search
+  readonly property alias focusItem: search
 
   signal back()
   signal opened()
