@@ -244,7 +244,7 @@ local function wins_on(id)
   return list
 end
 local function make_win(address, ws_id, floating, tags)
-  local w = { address = address, workspace_id = ws_id, floating = floating or false, fullscreen = 0, pinned = false, tags = tags or {} }
+  local w = { address = address, workspace_id = ws_id, floating = floating or false, fullscreen = 0, pinned = false, tags = tags or {}, at = { x = 0, y = 0 }, size = { x = 800, y = 600 } }
   w.workspace = setmetatable({}, { __index = function(_, k) if k == "id" then return w.workspace_id end end })
   return w
 end
