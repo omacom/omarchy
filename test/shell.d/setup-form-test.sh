@@ -37,11 +37,6 @@ printf '%s\n' "${@: -1}" >>"$GUM_DIR/curl-urls"
 printf '{"name":"","latitude":null,"longitude":null,"country":"","timezone":"%s"}\n' "$TZ_GUESS"
 EOF
 
-cat >"$tmp_dir/timedatectl" <<'EOF'
-#!/bin/bash
-printf '%s\n' UTC Europe/Copenhagen America/Chicago Asia/Shanghai Europe/Warsaw
-EOF
-
 # Calls one prompt bare under `set -euo pipefail` — the shape that makes the
 # status capture load-bearing. A cancelled prompt is a failing assignment, so a
 # regression to a plain `status=$?` kills the shell before the function can
@@ -85,7 +80,7 @@ printf 'hostname=%s\n' "${hostname:-}"
 printf 'timezone=%s\n' "${timezone:-}"
 EOF
 
-chmod +x "$tmp_dir/gum" "$tmp_dir/curl" "$tmp_dir/timedatectl" "$tmp_dir/driver"
+chmod +x "$tmp_dir/gum" "$tmp_dir/curl" "$tmp_dir/driver"
 export PATH="$tmp_dir:$PATH"
 export GUM_DIR="$tmp_dir" GUM_SCRIPT="$tmp_dir/script" GUM_ARGS="$tmp_dir/args" GUM_COUNT="$tmp_dir/count"
 export NOTICES="$tmp_dir/notices" MARKER="$tmp_dir/marker"
@@ -171,8 +166,8 @@ pass "install media can preselect the keyboard, which stays a choice"
 printf 'KEYBOARD=Chinese (Simplified, Pinyin)\nTIMEZONE=Asia/Shanghai\nOTHER=$(touch %s/NEVER)\n' "$tmp_dir" >"$tmp_dir/form-defaults"
 OMARCHY_FORM_DEFAULTS="$tmp_dir/form-defaults" run_prompt omarchy_prompt_keyboard "0:Chinese (Simplified, Pinyin)"
 grep -qF -- '--selected Chinese (Simplified\, Pinyin)' "$GUM_ARGS" || fail "a first-boot owner setup takes the media's keyboard default" "$(cat "$GUM_ARGS")"
-OMARCHY_FORM_DEFAULTS="$tmp_dir/form-defaults" TZ_GUESS=Europe/Copenhagen run_prompt omarchy_prompt_timezone "0:Asia/Shanghai"
-[[ $(head -n 1 "$tmp_dir/stdin.1") == "Asia/Shanghai" ]] || fail "a first-boot owner setup takes the media's timezone default" "$(cat "$tmp_dir/stdin.1")"
+OMARCHY_FORM_DEFAULTS="$tmp_dir/form-defaults" TZ_GUESS=Europe/Copenhagen run_prompt omarchy_prompt_timezone "0:Shanghai, China"
+[[ $(head -n 1 "$tmp_dir/stdin.1") == "Shanghai, China" ]] || fail "a first-boot owner setup takes the media's timezone default" "$(cat "$tmp_dir/stdin.1")"
 [[ ! -e $tmp_dir/NEVER ]] || fail "form defaults are read as data"
 OMARCHY_FORM_DEFAULTS="$tmp_dir/form-defaults" OMARCHY_FORM_KEYBOARD_DEFAULT=Japanese run_prompt omarchy_prompt_keyboard "0:Japanese"
 grep -qF -- '--selected Japanese' "$GUM_ARGS" || fail "the live installer's environment wins over the file"
@@ -308,60 +303,75 @@ pass "the form's text comes from Omarchy's catalogs in the caller's language, En
 
 # Timezone
 
-TZ_GUESS=Europe/Copenhagen run_prompt omarchy_prompt_timezone "0:Europe/Copenhagen"
+TZ_GUESS=Europe/Copenhagen run_prompt omarchy_prompt_timezone "0:Copenhagen, Denmark"
 assert_status 0 "timezone prompt accepts the geo guess"
 [[ $(field timezone) == "Europe/Copenhagen" ]] || fail "timezone prompt keeps the chosen timezone"
 [[ $(head -n 1 "$GUM_ARGS") == filter* ]] || fail "timezone prompt can be searched with a guess" "$(cat "$GUM_ARGS")"
-[[ $(head -n 1 "$tmp_dir/stdin.1") == "Europe/Copenhagen" ]] || fail "timezone prompt lists the geo guess first" "$(cat "$tmp_dir/stdin.1")"
-[[ $(grep -cxF Europe/Copenhagen "$tmp_dir/stdin.1") == 1 ]] || fail "timezone prompt lists the geo guess once" "$(cat "$tmp_dir/stdin.1")"
+[[ $(head -n 1 "$tmp_dir/stdin.1") == "Copenhagen, Denmark" ]] || fail "timezone prompt lists the geo guess first" "$(cat "$tmp_dir/stdin.1")"
+[[ $(grep -cxF "Copenhagen, Denmark" "$tmp_dir/stdin.1") == 1 ]] || fail "timezone prompt lists the geo guess once" "$(cat "$tmp_dir/stdin.1")"
 # Typing must start a new search: --value would put the guess in front of
 # what the user types, and --selected would return the guess after a search.
 if grep -qE -- '--(value|selected)' "$GUM_ARGS"; then
   fail "timezone prompt leaves the search empty and the pick to the user" "$(cat "$GUM_ARGS")"
 fi
 grep -qF UTC "$tmp_dir/stdin.1" || fail "timezone prompt offers the system timezone list"
+grep -qFx "Ashgabat, Turkmenistan" "$tmp_dir/stdin.1" || fail "timezone prompt offers the canonical zone"
+! grep -q Ashkhabad "$tmp_dir/stdin.1" || fail "timezone prompt drops tzdata backward-compatibility aliases"
+grep -qFx Etc/GMT+5 "$tmp_dir/stdin.1" || fail "timezone prompt offers the fixed-offset zones"
 [[ $(sort -u "$tmp_dir/curl-urls") == "https://geo.omarchy.org/" ]] || fail "timezone prompt asks only geo.omarchy.org" "$(cat "$tmp_dir/curl-urls")"
 pass "timezone prompt offers geo.omarchy.org's timezone first when it answers"
 
+TZ_GUESS=Asia/Calcutta run_prompt omarchy_prompt_timezone "0:Kolkata, India"
+assert_status 0 "timezone prompt accepts an aliased geo guess"
+[[ $(head -n 1 "$tmp_dir/stdin.1") == "Kolkata, India" ]] || fail "the zone an aliased geo guess links to leads the list" "$(head "$tmp_dir/stdin.1")"
+! grep -q Calcutta "$tmp_dir/stdin.1" || fail "timezone prompt never offers the alias itself"
+pass "timezone prompt resolves an aliased geo guess to a listed zone"
+
+# The search reads what is shown, so the zone's everyday names have to be there.
+[[ $(grep Pacific "$tmp_dir/stdin.1") == $'Los Angeles, United States (Pacific)\nVancouver, Canada (Pacific)' ]] ||
+  fail "Pacific finds the West Coast and not the Pacific islands" "$(grep Pacific "$tmp_dir/stdin.1")"
+for label in "Center, North Dakota, United States" "Buenos Aires, Argentina" "Hong Kong" "UTC"; do
+  grep -qFx "$label" "$tmp_dir/stdin.1" || fail "timezone prompt shows $label"
+done
+[[ -z $(sort "$tmp_dir/stdin.1" | uniq -d) ]] || fail "every timezone has a label of its own" "$(sort "$tmp_dir/stdin.1" | uniq -d)"
+pass "timezones are shown and searched by city, country and everyday name"
+
 # An unnetworked first boot has no guess, and the fallback has to survive `set -e`
-run_prompt omarchy_prompt_timezone "0:America/Chicago"
+run_prompt omarchy_prompt_timezone "0:Chicago, United States (Central)"
 assert_status 0 "timezone prompt survives a failed geo guess"
 [[ $(field timezone) == "America/Chicago" ]] || fail "timezone prompt keeps the filtered timezone"
 [[ $(head -n 1 "$GUM_ARGS") == filter* ]] || fail "timezone prompt filters when there is no geo guess"
-[[ $(head -n 1 "$tmp_dir/stdin.1") == "UTC" ]] || fail "timezone prompt keeps the system order without a guess" "$(cat "$tmp_dir/stdin.1")"
+[[ $(head -n 1 "$tmp_dir/stdin.1") == "UTC" ]] || fail "timezone prompt leads with UTC without a guess" "$(cat "$tmp_dir/stdin.1")"
 pass "timezone prompt falls back to filtering when the geo guess fails"
 
-OMARCHY_FORM_TIMEZONE_DEFAULT=Asia/Shanghai TZ_GUESS=Europe/Copenhagen run_prompt omarchy_prompt_timezone "0:Asia/Shanghai"
+OMARCHY_FORM_TIMEZONE_DEFAULT=Asia/Shanghai TZ_GUESS=Europe/Copenhagen run_prompt omarchy_prompt_timezone "0:Shanghai, China"
 assert_status 0 "a preset timezone prompt succeeds"
-[[ $(head -n 1 "$tmp_dir/stdin.1") == "Asia/Shanghai" ]] || fail "install media can preset the timezone over the geo guess" "$(cat "$tmp_dir/stdin.1")"
+[[ $(head -n 1 "$tmp_dir/stdin.1") == "Shanghai, China" ]] || fail "install media can preset the timezone over the geo guess" "$(cat "$tmp_dir/stdin.1")"
 pass "install media can put its timezone first, which stays a choice"
 
 TZ_GUESS=Mars/Olympus run_prompt omarchy_prompt_timezone "0:UTC"
 assert_status 0 "a timezone prompt with an unknown guess succeeds"
-[[ $(head -n 1 "$tmp_dir/stdin.1") == "UTC" ]] || fail "timezone prompt keeps the system order for an unknown guess" "$(cat "$tmp_dir/stdin.1")"
+[[ $(head -n 1 "$tmp_dir/stdin.1") == "UTC" ]] || fail "timezone prompt leads with UTC for an unknown guess" "$(cat "$tmp_dir/stdin.1")"
 ! grep -qxF Mars/Olympus "$tmp_dir/stdin.1" || fail "timezone prompt never offers a guess that is not a timezone" "$(cat "$tmp_dir/stdin.1")"
 OMARCHY_FORM_TIMEZONE_DEFAULT=$'Mars/Olympus\nUTC' run_prompt omarchy_prompt_timezone "0:UTC"
 ! grep -qxF Mars/Olympus "$tmp_dir/stdin.1" || fail "timezone prompt matches the guess as one whole timezone" "$(cat "$tmp_dir/stdin.1")"
 OMARCHY_FORM_TIMEZONE_DEFAULT=$'Europe/Copenhagen\nAmerica/Chicago' run_prompt omarchy_prompt_timezone "0:UTC"
 assert_status 0 "a multiline timezone guess does not stop setup"
 [[ $(head -n 1 "$tmp_dir/stdin.1") == "UTC" ]] || fail "timezone prompt does not promote several zones as one guess" "$(cat "$tmp_dir/stdin.1")"
-OMARCHY_FORM_TIMEZONE_DEFAULT=$'UTC\nEurope/Copenhagen\nAmerica/Chicago\nAsia/Shanghai\nEurope/Warsaw' run_prompt omarchy_prompt_timezone "0:UTC"
-assert_status 0 "a guess containing the whole list does not stop setup"
-assert_returned "timezone prompt survives a guess containing the whole list under set -e"
 pass "timezone prompt offers only real timezones"
 
-OMARCHY_FORM_TIMEZONE_FALLBACK=Europe/Warsaw run_prompt omarchy_prompt_timezone "0:Europe/Warsaw"
+OMARCHY_FORM_TIMEZONE_FALLBACK=Europe/Warsaw run_prompt omarchy_prompt_timezone "0:Warsaw, Poland"
 assert_status 0 "a timezone fallback prompt succeeds"
 [[ $(head -n 1 "$GUM_ARGS") == filter* ]] || fail "timezone prompt can be searched with the caller's fallback" "$(cat "$GUM_ARGS")"
-[[ $(head -n 1 "$tmp_dir/stdin.1") == "Europe/Warsaw" ]] || fail "the caller's fallback comes first when the geo guess fails" "$(cat "$tmp_dir/stdin.1")"
-OMARCHY_FORM_TIMEZONE_FALLBACK=Europe/Warsaw TZ_GUESS=Europe/Copenhagen run_prompt omarchy_prompt_timezone "0:Europe/Copenhagen"
-[[ $(head -n 1 "$tmp_dir/stdin.1") == "Europe/Copenhagen" ]] || fail "the geo guess beats the caller's fallback" "$(cat "$tmp_dir/stdin.1")"
+[[ $(head -n 1 "$tmp_dir/stdin.1") == "Warsaw, Poland" ]] || fail "the caller's fallback comes first when the geo guess fails" "$(cat "$tmp_dir/stdin.1")"
+OMARCHY_FORM_TIMEZONE_FALLBACK=Europe/Warsaw TZ_GUESS=Europe/Copenhagen run_prompt omarchy_prompt_timezone "0:Copenhagen, Denmark"
+[[ $(head -n 1 "$tmp_dir/stdin.1") == "Copenhagen, Denmark" ]] || fail "the geo guess beats the caller's fallback" "$(cat "$tmp_dir/stdin.1")"
 pass "a caller's timezone fallback stands in only when the geo guess fails"
 
-run_prompt omarchy_prompt_timezone "0:"
-assert_status 0 "timezone prompt accepts an empty selection"
-[[ $(field timezone) == "UTC" ]] || fail "timezone prompt falls back to UTC"
-pass "timezone prompt falls back to UTC when nothing is selected"
+run_prompt omarchy_prompt_timezone "0:" "0:Chicago, United States (Central)"
+assert_status 0 "timezone prompt accepts a pick after an empty one"
+[[ $(field timezone) == "America/Chicago" ]] || fail "timezone prompt keeps the zone picked the second time"
+pass "timezone prompt asks again when a search finds nothing"
 
 run_prompt omarchy_prompt_timezone "1:"
 assert_status "$OMARCHY_FORM_BACK" "timezone prompt reports Esc as back"

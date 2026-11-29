@@ -217,9 +217,7 @@ omarchy_form_language_label() {
 # What follows from the language: the form's own text, the layout preselected
 # in the keyboard step and, for when the network cannot guess one, its
 # country's timezone. A layout the install media preset wins. A language with
-# no single country (English, Arabic, Swahili, Tamil) falls back to UTC: with
-# no fallback the timezone step opens on a search, where Enter takes the first
-# zone, Africa/Abidjan.
+# no single country (English, Arabic, Swahili, Tamil) falls back to UTC.
 omarchy_form_use_language() {
   local defaults=$omarchy_form_language_defaults keyboard_default="" timezone_default=""
   language=$1
@@ -400,16 +398,54 @@ omarchy_generate_hostname() {
   [[ $hostname =~ $OMARCHY_HOSTNAME_PATTERN ]] || hostname=$OMARCHY_HOSTNAME_DEFAULT
 }
 
+# Every timezone as "<label><TAB><zone>". The label is what the picker shows and
+# searches: the zone's city and country with its US or Canadian name, such as "Los
+# Angeles, United States (Pacific)". Zone names alone answer "Pacific" with the
+# Pacific islands and "Los Angeles" with nothing.
+#
+# zone.tab is one row per country per zone, without the backward-compatible
+# names tzdata.zi carries. UTC and the fixed Etc/GMT offsets are not in it.
+omarchy_timezones() {
+  (
+    cd /usr/share/zoneinfo
+    awk -F '\t' -v OFS='\t' '
+      BEGIN { print "UTC", "UTC" }
+      /^#/ { next }
+      FILENAME == "iso3166.tab" { country[$1] = $2; next }
+      FILENAME == "tzdata.zi" {
+        split($0, field, " ")
+        if (field[1] == "Z" && field[2] ~ /^Etc\/GMT[+-]/) print field[2], field[2]
+        if (field[1] == "L" && field[3] ~ /^(US|Canada)\//) {
+          name = field[3]
+          sub(/^[^\/]*\//, "", name)
+          names[field[2]] = names[field[2]] (names[field[2]] ? ", " : "") name
+        }
+        next
+      }
+      {
+        zone = $3
+        gsub("_", " ", $3)
+        depth = split($3, part, "/")
+        label = part[depth]
+        if (depth == 3 && part[2] != country[$1]) label = label ", " part[2]
+        if (label != country[$1]) label = label ", " country[$1]
+        if (zone in names) label = label " (" names[zone] ")"
+        print label, zone
+      }
+    ' iso3166.tab tzdata.zi zone.tab
+  ) | LC_ALL=C sort
+}
+
 # A fresh machine often hasn't joined a network yet, so the geo guess fails
 # often; guard it or a `set -e` caller dies before the picker opens.
 #
 # The picker is always gum filter, so a city can be typed. The guess leads the
 # list with the search left empty: Enter takes it, and the first key typed
 # searches every zone. Neither --value nor --selected does this. --value puts
-# the guess in the search, so typing "london" searches "Europe/Amsterdamlondon".
+# the guess in the search, so typing "london" searches "Amsterdam, Netherlandslondon".
 # At limit 1, --selected prints that entry even after another one was picked.
 omarchy_prompt_timezone() {
-  local guess status zones
+  local guess lead="" target label status rows
   # A preset install media names its timezone; otherwise ask geo.omarchy.org,
   # Omarchy's own lookup of where this network is, and failing that take the
   # caller's fallback, like the language's capital.
@@ -417,16 +453,28 @@ omarchy_prompt_timezone() {
   [[ -n $guess ]] || guess=$(curl -fsS --max-time 5 https://geo.omarchy.org/ 2>/dev/null | jq -r '.timezone // empty' 2>/dev/null) || guess=""
   [[ -n $guess ]] || guess=${OMARCHY_FORM_TIMEZONE_FALLBACK:-}
 
-  zones=$(timedatectl list-timezones)
-  if [[ -n $guess && $guess != *$'\n'* && $'\n'$zones$'\n' == *$'\n'"$guess"$'\n'* ]]; then
-    zones=$(printf '%s\n' "$guess"; grep -vxF -- "$guess" <<<"$zones")
+  timezone=""
+  rows=$(omarchy_timezones)
+  if [[ $guess != *$'\n'* ]]; then
+    # geo.omarchy.org and install media can name a backward-compatible zone like
+    # Asia/Calcutta, which leads the list as the zone it links to.
+    target=$(awk -v tz="$guess" '$1 == "L" && $3 == tz { print $2; exit }' /usr/share/zoneinfo/tzdata.zi)
+    lead=$(awk -F '\t' -v tz="$guess" -v target="$target" '$2 == tz { exact = $0 } $2 == target { linked = $0 } END { print exact ? exact : linked }' <<<"$rows")
   fi
+  # With no guess the list has, Enter takes UTC and not its first city.
+  lead=${lead:-UTC$'\t'UTC}
+  rows=$(printf '%s\n' "$lead"; grep -vxF -- "$lead" <<<"$rows")
 
-  timezone=$(gum filter --height 10 --header "$(omarchy_form_text setupForm.timezoneHeader)" \
-    --placeholder "$(omarchy_form_text setupForm.timezonePlaceholder)" <<<"$zones") && status=0 || status=$?
-  ((status == 0)) || return $status
+  # Fuzzy matching ranks "Eastern" as Toronto, Western Sahara, New York. Exact
+  # matching keeps the list's order. A search that finds nothing returns nothing,
+  # so ask again.
+  while [[ -z $timezone ]]; do
+    label=$(gum filter --no-fuzzy --height 10 --header "$(omarchy_form_text setupForm.timezoneHeader)" \
+      --placeholder "$(omarchy_form_text setupForm.timezonePlaceholder)" <<<"$(cut -f 1 <<<"$rows")") && status=0 || status=$?
+    ((status == 0)) || return $status
 
-  [[ -n $timezone ]] || timezone="UTC"
+    timezone=$(awk -F '\t' -v label="$label" '$1 == label { print $2; exit }' <<<"$rows")
+  done
 }
 
 # The answers in one table, and the question that ends the form: 0 they are

@@ -158,7 +158,7 @@ for profile in sorted((Path(os.environ["ROOT"]) / "default/regions").iterdir()):
         if zoneinfo.is_dir():
             assert (zoneinfo / zone).is_file(), f"{profile.name} lists unknown timezone {zone}"
 
-# The installer offers tzdata's backward-compatible names too, so China
+# An unattended install can name tzdata's backward-compatible zones, so China
 # covers every name that links to its two zones and nothing else.
 # Without tzdata.zi (minimal containers) only the canonical zones can be
 # checked, so completeness is enforced where the host has the link table.
