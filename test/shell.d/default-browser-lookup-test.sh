@@ -134,15 +134,90 @@ pass "default browser resolves quoted Exec paths in desktop entries"
 
 cat >"$mock_bin/omarchy-cmd-browser-handoff" <<SH
 #!/bin/bash
-echo "\$1" >"$test_tmp/browser-launch-exec"
+printf '%s\n' "\$@" >"$test_tmp/browser-launch-exec"
 exit 0
 SH
 chmod +x "$mock_bin/omarchy-cmd-browser-handoff"
 
 omarchy-launch-browser "https://example.com"
-[[ $(<"$test_tmp/browser-launch-exec") == "$mock_bin/quoted-browser" ]] ||
-  fail "omarchy-launch-browser parses quoted Exec path without quotes" "$(<"$test_tmp/browser-launch-exec")"
+mapfile -t quoted_lines <"$test_tmp/browser-launch-exec"
+[[ ${quoted_lines[0]} == "$mock_bin/quoted-browser" ]] ||
+  fail "omarchy-launch-browser parses quoted Exec path without quotes" "${quoted_lines[*]}"
 pass "omarchy-launch-browser launches quoted Exec path without quotes"
+
+# Wrapper-style custom browser preserves required Exec arguments
+cat >"$XDG_DATA_HOME/applications/wrapper.desktop" <<SH
+[Desktop Entry]
+Type=Application
+Name=Wrapper Browser
+Exec=$mock_bin/flatpak run org.mozilla.firefox %u
+Categories=Network;WebBrowser;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
+SH
+printf '#!/bin/bash\n' >"$mock_bin/flatpak"
+chmod +x "$mock_bin/flatpak"
+cat >"$mock_bin/xdg-settings" <<'SH'
+#!/bin/bash
+echo wrapper.desktop
+SH
+
+omarchy-launch-browser "https://example.com"
+mapfile -t launch_lines <"$test_tmp/browser-launch-exec"
+[[ ${launch_lines[0]} == "$mock_bin/flatpak" && ${launch_lines[1]} == "run" && ${launch_lines[2]} == "org.mozilla.firefox" && ${launch_lines[3]} == "https://example.com" ]] ||
+  fail "omarchy-launch-browser preserves required Exec wrapper arguments" "${launch_lines[*]}"
+pass "omarchy-launch-browser preserves wrapper arguments from Exec"
+
+# Private launch from path with spaces uses correct private flag
+mkdir -p "$mock_bin/My Browser"
+cat >"$mock_bin/My Browser/firefox" <<'SH'
+#!/bin/bash
+if [[ $1 == "--help" ]]; then
+  echo "MOZ_LOG=1"
+  exit 0
+fi
+exit 0
+SH
+chmod +x "$mock_bin/My Browser/firefox"
+cat >"$XDG_DATA_HOME/applications/spaced.desktop" <<SH
+[Desktop Entry]
+Type=Application
+Name=Spaced Browser
+Exec="$mock_bin/My Browser/firefox" %u
+Categories=Network;WebBrowser;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
+SH
+cat >"$mock_bin/xdg-settings" <<'SH'
+#!/bin/bash
+echo spaced.desktop
+SH
+
+omarchy-launch-browser --private "https://example.com"
+mapfile -t private_lines <"$test_tmp/browser-launch-exec"
+[[ ${private_lines[0]} == "$mock_bin/My Browser/firefox" && ${private_lines[1]} == "--private-window" ]] ||
+  fail "omarchy-launch-browser handles private launch from path with spaces" "${private_lines[*]}"
+pass "omarchy-launch-browser handles private launches for paths containing spaces"
+
+# Web-app launch handles quoted executable paths
+cat >"$XDG_DATA_HOME/applications/vivaldi-stable.desktop" <<SH
+[Desktop Entry]
+Type=Application
+Name=Vivaldi
+Exec="$mock_bin/vivaldi" %U
+Categories=Network;WebBrowser;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
+SH
+printf '#!/bin/bash\n' >"$mock_bin/vivaldi"
+chmod +x "$mock_bin/vivaldi"
+cat >"$mock_bin/xdg-settings" <<'SH'
+#!/bin/bash
+echo vivaldi-stable.desktop
+SH
+
+omarchy-launch-webapp "https://app.example.com" "Example App"
+mapfile -t webapp_lines <"$test_tmp/browser-launch-exec"
+[[ ${webapp_lines[0]} == "$mock_bin/vivaldi" && ${webapp_lines[1]} == "--app=https://app.example.com" ]] ||
+  fail "omarchy-launch-webapp launches quoted browser without quotes" "${webapp_lines[*]}"
+pass "omarchy-launch-webapp launches web apps with quoted browser executables"
 
 # Custom browser listing and setting
 cat >"$XDG_DATA_HOME/applications/custom-nav.desktop" <<'EOF'
