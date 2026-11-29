@@ -14,16 +14,17 @@ o.shell_quote = shell_quote
 -- (chrome-<host>_<path>-<profile>) aren't included.
 o.chromium_browsers = "((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]icrosoft-edge|Vivaldi-stable|helium)"
 
--- Apps that draw their own header with a close button: those browsers and GNOME
--- apps with a header bar. Floating workspaces give them no titlebar, except a
--- browser set to use the system title bar, which then has no frame of its own.
--- Web apps keep theirs, having no tab strip to drag the window by.
+-- Apps that draw their own header with a close button: those browsers.
+-- Floating workspaces give them no titlebar, except a browser set to use the
+-- system title bar, which then has no frame of its own. Web apps keep theirs,
+-- having no tab strip to drag the window by. GTK apps with a header bar are not
+-- here: Omarchy's empty GTK button layout leaves them no close button, so they
+-- take the titlebar like any other window.
 --
--- Their maximize button stays off (GNOME's default button layout) and their
--- maximize requests stay suppressed: Hyprland reports every app as maximized and
--- takes any maximize request as a toggle, so Chrome's request to return to
--- "maximized" after leaving fullscreen would maximize a normal window.
-o.self_framed_apps = "(" .. o.chromium_browsers .. "|org\\.gnome\\.(DiskUtility|Papers))"
+-- Their maximize requests stay suppressed: Hyprland reports every app as
+-- maximized and takes any maximize request as a toggle, so Chrome's request to
+-- return to "maximized" after leaving fullscreen would maximize a normal window.
+o.self_framed_apps = o.chromium_browsers
 
 local function file_exists(path)
   local file = io.open(path, "r")
