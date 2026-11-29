@@ -10,23 +10,13 @@ trap 'rm -rf "$test_tmp"' EXIT
 mock_bin=$test_tmp/bin
 log=$test_tmp/log
 state=$test_tmp/state/omarchy
-greetd=$test_tmp/greetd.toml
 mkdir -p "$mock_bin" "$state" "$test_tmp/run"
 
-# Every outside effect is logged: the reboot, root's commands, the resume, the
-# models, the power profile. sudo logs its command and runs only these
-# stand-ins, unless the test makes it fail.
-for cmd in omarchy-system omarchy-system-login omarchy-agent-resume systemctl; do
+# Every outside effect is logged: the reboot, the resume, passwordless sudo,
+# the models, the power profile.
+for cmd in omarchy-system omarchy-agent-resume systemctl; do
   printf '#!/bin/bash\necho "%s $*" >>"$LOG"\n' "$cmd" >"$mock_bin/$cmd"
 done
-cat >"$mock_bin/sudo" <<'SH'
-#!/bin/bash
-[[ ${SUDO_FAILS:-} != "1" ]] || exit 1
-echo "sudo $*" >>"$LOG"
-if [[ -x $(dirname "$0")/$1 ]]; then
-  "$@"
-fi
-SH
 cat >"$mock_bin/omarchy-sudo-passwordless" <<'SH'
 #!/bin/bash
 echo "omarchy-sudo-passwordless $*" >>"$LOG"
@@ -55,12 +45,8 @@ chmod +x "$mock_bin"/*
 
 agent_mode() {
   LOG=$log XDG_STATE_HOME=$test_tmp/state XDG_RUNTIME_DIR=$test_tmp/run \
-    OMARCHY_AGENT_MODE_GREETD_CONFIG=$greetd OMARCHY_AGENT_MODE_SDDM_AUTOLOGIN=$test_tmp/none \
     PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-agent-mode" "$@" </dev/null
 }
-
-# greetd without autologin, so arming turns it on.
-printf '[default_session]\ncommand = "greeter"\n' >"$greetd"
 
 # Help after another option is help, never an arming.
 : >"$log"
@@ -76,17 +62,16 @@ grep -q "^omarchy-agent-resume off" "$log" || fail "a failed arming takes back t
 [[ ! -e $state/agent-mode ]] || fail "a failed arming leaves agent mode off"
 pass "an arming that fails takes back what it did and doesn't reboot"
 
-# By default the agent resumes the latest thread here, on every login; arming
-# turns on autologin, and remembers it did. An option's value is the option's.
+# By default the agent resumes the latest thread here, on every login. An
+# option's value is the option's.
 : >"$log"
 agent_mode --agent claude --prompt --sudo >/dev/null
 grep -q "^omarchy-agent-resume set --agent claude --prompt --sudo --continue --every-login$" "$log" ||
   fail "arming resumes the latest thread on every login, passing option values through" "$(cat "$log")"
-grep -q "^omarchy-system-login $(id -un) --autologin" "$log" || fail "arming turns on autologin"
-[[ -f $state/agent-mode && -f $state/agent-mode-autologin ]] || fail "arming remembers the autologin it added"
+[[ -f $state/agent-mode ]] || fail "arming turns agent mode on"
 grep -q "^omarchy-system reboot" "$log" || fail "arming reboots"
 ! grep -q "omarchy-sudo-passwordless" "$log" || fail "a --sudo that is a prompt's value grants nothing"
-pass "arming resumes the latest thread, turns on autologin and reboots"
+pass "arming resumes the latest thread and reboots"
 
 # Run by an agent on a local model, that agent comes back on that model;
 # --model must be set up here, and is kept for every boot.
@@ -128,16 +113,14 @@ pass "take runs agent mode at performance and the desktop gets its profile back"
 
 # off undoes only what agent mode added, and reboots only out of agent mode.
 touch "$state/agent-mode" "$test_tmp/run/omarchy-agent-mode"
-rm -f "$state/agent-mode-autologin"
 : >"$log"
 agent_mode off >/dev/null
-! grep -q "omarchy-system-login" "$log" || fail "off leaves an autologin agent mode didn't add"
+! grep -q "omarchy-sudo-passwordless" "$log" || fail "off leaves sudo agent mode didn't turn on"
 grep -q "^omarchy-agent-resume off" "$log" || fail "off stops the resume"
 grep -q "^omarchy-system reboot" "$log" || fail "off reboots out of agent mode"
-touch "$state/agent-mode" "$state/agent-mode-autologin" "$state/agent-mode-sudo"
+touch "$state/agent-mode" "$state/agent-mode-sudo"
 : >"$log"
 agent_mode off >/dev/null
-grep -q "^omarchy-system-login --no-autologin" "$log" || fail "off turns off the autologin agent mode added"
 grep -qx "omarchy-sudo-passwordless --disable" "$log" || fail "off turns off the sudo agent mode added"
 ! grep -q "^omarchy-system reboot" "$log" || fail "off from the desktop doesn't reboot"
 pass "off undoes what agent mode added and reboots only out of it"

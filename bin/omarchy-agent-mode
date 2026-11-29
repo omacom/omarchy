@@ -8,7 +8,7 @@
 # omarchy:examples=omarchy agent mode | omarchy agent mode --sudo | omarchy agent mode --model deepseek-v4.1-flash-tensorfold-pair | omarchy agent mode --agent claude --dir ~/Work/project | omarchy agent mode off
 
 # Agent mode turns the machine over to an agent until `omarchy agent mode off`.
-# Every boot logs in by itself and starts Hyprland alone, at full speed: no
+# Every login starts Hyprland alone, at full speed: no
 # shell, autostarts, Xwayland or animations, so the memory goes to the work,
 # such as a local model. Hyprland keeps hyprctl, keybindings, real windows and
 # screenshots, a tiny background shows the logo and AGENT, and the agent's
@@ -16,6 +16,10 @@
 # an agent's thread, that is the same thread, on the same local model or
 # provider, picked up where it left off. --model keeps a local model served
 # on every boot, for agents here or on the tailnet.
+#
+# Encrypted installs sign in by themselves once the disk is unlocked at boot,
+# so after an update or power cut the agent is back as soon as someone enters
+# the disk password, or by itself where the disk unlocks itself.
 #
 # The shell is also the lock screen, the idle timer, the notification server
 # and the polkit agent, so agent mode never locks or blanks the screen, shows
@@ -30,32 +34,17 @@
 
 state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
 armed=$state/agent-mode
-added_autologin=$state/agent-mode-autologin
 saved_profile=$state/agent-mode-power-profile
 added_sudo=$state/agent-mode-sudo
 served_model=$state/agent-mode-model
 resume_state=$state/agent-resume.json
 runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 runtime=$runtime_dir/omarchy-agent-mode
-# Tests point these at files of their own.
-greetd_config=${OMARCHY_AGENT_MODE_GREETD_CONFIG:-/etc/greetd/config.toml}
-sddm_autologin=${OMARCHY_AGENT_MODE_SDDM_AUTOLOGIN:-/etc/sddm.conf.d/autologin.conf}
 power_profile=(org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile)
-user=$(id -un)
 
 usage() {
   echo "Usage: omarchy-agent-mode [--sudo] [--model <recipe>] [resume options] | off | status" >&2
   exit 2
-}
-
-# Whether boot already signs this user in by itself: greetd's initial session,
-# or SDDM's autologin on machines that still use it.
-autologin_on() {
-  if [[ -f $greetd_config ]]; then
-    sed -n '/^\[initial_session\]/,/^\[/p' "$greetd_config" | grep -Fqx "user = \"$user\""
-  else
-    grep -Fqsx "User=$user" "$sddm_autologin"
-  fi
 }
 
 # The session's start jobs are already queued when `take` runs at login, so
@@ -126,18 +115,10 @@ off)
       rm -f "$added_sudo"
     fi
   fi
-  if [[ -f $added_autologin ]]; then
-    if sudo omarchy-system-login --no-autologin; then
-      rm -f "$added_autologin"
-    fi
-  fi
   omarchy-agent-resume off >/dev/null
   rm -f "$armed" "$served_model" "$runtime"
   if [[ -f $added_sudo ]]; then
     echo "Agent mode is off, but passwordless sudo is still on: omarchy-sudo-passwordless --disable" >&2
-  fi
-  if [[ -f $added_autologin ]]; then
-    echo "Agent mode is off, but boot still signs $user in by itself: sudo omarchy-system-login --no-autologin" >&2
   fi
   # Run in agent mode, it reboots into the desktop; from the desktop it only
   # takes back an agent mode that hasn't started yet.
@@ -271,10 +252,6 @@ serve)
       omarchy-sudo-passwordless --disable >/dev/null
       rm -f "$added_sudo"
     fi
-    if [[ " ${added_now[*]} " == *" autologin "* ]]; then
-      sudo omarchy-system-login --no-autologin >/dev/null
-      rm -f "$added_autologin"
-    fi
   }
 
   if ! omarchy-agent-resume set "${resume_args[@]}" --every-login >/dev/null; then
@@ -291,21 +268,6 @@ serve)
     touch "$added_sudo"
     added_now+=(sudo)
   fi
-  if ! autologin_on; then
-    if [[ ! -f $greetd_config ]]; then
-      echo "This machine's login screen isn't greetd, so agent mode can't sign $user in by itself: turn on autologin first" >&2
-      undo
-      exit 1
-    fi
-    if ! sudo omarchy-system-login "$user" --autologin; then
-      echo "Couldn't make boot sign $user in by itself, so not rebooting" >&2
-      undo
-      exit 1
-    fi
-    mkdir -p "$state"
-    touch "$added_autologin"
-    added_now+=(autologin)
-  fi
   if ! { mkdir -p "$state" && touch "$armed"; }; then
     echo "Couldn't turn agent mode on, so not rebooting" >&2
     undo
@@ -319,11 +281,6 @@ serve)
 
   echo "Giving this machine to the agent, resumed on every boot:"
   omarchy-agent-resume status
-  root_device=$(findmnt -no SOURCE /)
-  # btrfs names the subvolume after the device: /dev/mapper/root[/@].
-  if lsblk -no TYPE -s "${root_device%%[*}" 2>/dev/null | grep -qx crypt; then
-    echo "This disk is encrypted: unless it unlocks by itself, every boot waits for its password at the keyboard."
-  fi
   exec omarchy-system reboot
   ;;
 esac
