@@ -329,7 +329,15 @@ function stripMetrics(count, options) {
     step = Math.max(minStep, (o.maxWidth - expanded) / others)
     slice = step + overlap
     // Past the narrowest slices the selected one gives way too.
-    if (expanded + others * step > o.maxWidth) expanded = Math.max(slice, o.maxWidth - others * step)
+    if (expanded + others * step > o.maxWidth) {
+      expanded = Math.min(o.maxWidth, Math.max(slice, o.maxWidth - others * step))
+      // With more windows than even the narrowest slices fit, every slice
+      // narrows further, so each stays on the surface and within reach.
+      if (expanded + others * step > o.maxWidth) {
+        step = Math.max(0, (o.maxWidth - expanded) / others)
+        slice = step + overlap
+      }
+    }
   }
   return { expanded: expanded, slice: slice, step: step, width: expanded + others * step }
 }

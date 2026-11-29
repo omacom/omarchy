@@ -248,6 +248,18 @@ const narrowed = dock.stripLayout(12, 4, Object.assign({}, strip, { maxWidth: 40
 assert(Math.abs(narrowed.width - 400) < 1e-9 && narrowed.step < 30 && narrowed.step >= 8, 'dock narrows the slices of a strip that would not fit')
 const squeezed = dock.stripLayout(30, 0, Object.assign({}, strip, { maxWidth: 400 }))
 assert(squeezed.width <= 400 + 1e-9 && squeezed.cards[0].width >= squeezed.slice, 'dock gives up width on the selected slice only after the narrow ones are as narrow as they go')
+const crowded = Object.assign({}, strip, { maxWidth: 400 })
+let crowdFits = true
+let crowdReachable = true
+for (const selected of [0, 30, 59]) {
+  const layout = dock.stripLayout(60, selected, crowded)
+  if (layout.width > 400 + 1e-9 || layout.cards.some(card => card.x < -1e-9 || card.x + card.width > 400 + 1e-9)) crowdFits = false
+}
+const reached = new Set()
+for (let x = 0; x <= 400; x += 0.25) reached.add(dock.stripIndexAt(60, 0, x, crowded))
+for (let i = 0; i < 60; i++) if (!reached.has(i)) crowdReachable = false
+assert(crowdFits, 'dock keeps every slice of a crowded strip within its width')
+assert(crowdReachable, 'dock leaves every window of a crowded strip within reach')
 assertEqual(dock.stripIndexAt(3, 1, 100, strip), 1, 'dock picks the selected slice where the pointer is over it')
 assertEqual(dock.stripIndexAt(3, 1, 5, strip), 0, 'dock picks a narrow slice before the selected one')
 assertEqual(dock.stripIndexAt(3, 1, 345, strip), 2, 'dock picks a narrow slice after the selected one')
