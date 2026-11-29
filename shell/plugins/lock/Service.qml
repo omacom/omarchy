@@ -22,11 +22,13 @@ Item {
   readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle ? shell.shellConfig.idle : ({})
   readonly property int defaultBlankSeconds: 5
   // Seconds the unlock screen stays lit without input before the display
-  // blanks, validated the same way the idle service reads its timeouts.
+  // blanks, validated the same way the idle service reads its timeouts. Like
+  // idle.screensaver and idle.lock, 0 turns it off: the lock stays lit.
   readonly property int blankTimeoutSeconds: {
     var seconds = Number(idleConfig.lockBlank)
     return isFinite(seconds) && seconds >= 0 ? Math.floor(seconds) : defaultBlankSeconds
   }
+  readonly property bool blankEnabled: blankTimeoutSeconds > 0
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
@@ -267,6 +269,10 @@ Item {
   }
 
   function armBlankTimer(delayMs) {
+    if (!blankEnabled) {
+      idleBlankTimer.stop()
+      return
+    }
     idleBlankTimer.interval = delayMs || idleBlankTimer.idleMs
     idleBlankTimer.armedAt = Date.now()
     idleBlankTimer.restart()
@@ -880,8 +886,8 @@ Item {
   // pending, so the resume run-up is left alone.
   IdleMonitor {
     id: lockIdleMonitor
-    enabled: root.lockRequested
-    timeout: idleBlankTimer.idleMs / 1000
+    enabled: root.lockRequested && root.blankEnabled
+    timeout: Math.max(1, root.blankTimeoutSeconds)
     respectInhibitors: false
     onIsIdleChanged: {
       if (isIdle && root.lockRequested && !root.authenticatingPassword && !idleBlankTimer.running) root.runBlank()
