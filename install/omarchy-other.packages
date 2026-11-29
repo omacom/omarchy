@@ -61,7 +61,6 @@ qmk-hid
 # Razer
 linux-omarchy-openrazer
 openrazer-driver
-openrazer-driver-dkms
 
 # Microsoft Surface
 linux-firmware-marvell
