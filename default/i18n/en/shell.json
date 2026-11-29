@@ -1,4 +1,22 @@
 {
+  "activeAgents.empty": "No active agents",
+  "activeAgents.keepingAwake": "Keeping awake",
+  "activeAgents.sessions": {
+    "one": "%1 open session",
+    "other": "%1 open sessions"
+  },
+  "activeAgents.stateIdle": "Idle",
+  "activeAgents.stateWaiting": "Waiting",
+  "activeAgents.stateWorking": "Working",
+  "activeAgents.title": "Active Agents",
+  "activeAgents.waiting": {
+    "one": "%1 waiting",
+    "other": "%1 waiting"
+  },
+  "activeAgents.working": {
+    "one": "%1 working",
+    "other": "%1 working"
+  },
   "agents.addKinds": "Subscription, per use, or local",
   "agents.addTitle": "Add an agent",
   "agents.blockNetworkModel": "USE A NETWORK MODEL",

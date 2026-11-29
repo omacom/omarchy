@@ -1,0 +1,561 @@
+#!/usr/bin/python3
+# omarchy:summary=Install Omarchy live-activity hooks for coding agents
+# omarchy:args=[--installed | <agent...>]
+# omarchy:hidden=true
+"""Install Omarchy's live-activity callbacks into supported coding agents.
+
+Each hook or plugin reports `idle`, `working`, `blocked`, or session exit to
+`omarchy-agent-state`. Hooks live beside Herdr's and user hooks without
+overwriting them, so live status, the Agents panel Active list, and the logind
+sleep inhibitor work identically in plain terminals, tmux, and Herdr.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+MARKER = "omarchy-agent-state"
+
+ALL_AGENTS = (
+  "claude",
+  "codex",
+  "agy",
+  "opencode",
+  "kilo",
+  "omp",
+  "cursor-agent",
+  "copilot",
+  "grok",
+  "devin",
+  "kimi",
+  "qwen",
+  "hermes",
+)
+
+# Command name -> config directory used to detect already-used agents under --installed.
+AGENT_CONFIG_DIRS = {
+  "claude": lambda h, c: Path(os.environ.get("CLAUDE_CONFIG_DIR") or h / ".claude"),
+  "codex": lambda h, c: Path(os.environ.get("CODEX_HOME") or h / ".codex"),
+  "agy": lambda h, c: h / ".gemini" / "config",
+  "opencode": lambda h, c: c / "opencode",
+  "kilo": lambda h, c: c / "kilo",
+  "omp": lambda h, c: h / ".omp" / "agent",
+  "cursor-agent": lambda h, c: h / ".cursor",
+  "copilot": lambda h, c: h / ".copilot",
+  "grok": lambda h, c: Path(os.environ.get("GROK_HOME") or h / ".grok"),
+  "devin": lambda h, c: c / "devin",
+  "kimi": lambda h, c: h / ".kimi-code",
+  "qwen": lambda h, c: h / ".qwen",
+  "hermes": lambda h, c: h / ".hermes",
+}
+
+
+def atomic_write(path: Path, content: str, mode: int = 0o644) -> None:
+  path.parent.mkdir(parents=True, exist_ok=True)
+  fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+  try:
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+      handle.write(content)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+  except BaseException:
+    try:
+      os.unlink(tmp)
+    except OSError:
+      pass
+    raise
+
+
+def load_json_dict(path: Path) -> dict[str, Any]:
+  if not path.is_file():
+    return {}
+  try:
+    data = json.loads(path.read_text(encoding="utf-8"))
+  except (OSError, json.JSONDecodeError):
+    return {}
+  return data if isinstance(data, dict) else {}
+
+
+def save_json_dict(path: Path, data: dict[str, Any]) -> None:
+  atomic_write(path, json.dumps(data, indent=2) + "\n")
+
+
+def contains_marker(entry: Any) -> bool:
+  if isinstance(entry, dict):
+    for key in ("command", "bash"):
+      val = entry.get(key)
+      if isinstance(val, str) and MARKER in val:
+        return True
+    hooks = entry.get("hooks")
+    if isinstance(hooks, list):
+      return any(contains_marker(h) for h in hooks)
+  return False
+
+
+def merge_grouped_hooks(
+  hooks_map: dict[str, Any],
+  event: str,
+  command: str,
+  matcher: str | None = None,
+  timeout: int = 10,
+) -> None:
+  entries = hooks_map.get(event)
+  if not isinstance(entries, list):
+    entries = []
+  entries = [e for e in entries if not contains_marker(e)]
+  hook_obj: dict[str, Any] = {
+    "type": "command",
+    "command": command,
+    "timeout": timeout,
+  }
+  wrapper: dict[str, Any] = {"hooks": [hook_obj]}
+  if matcher is not None:
+    wrapper["matcher"] = matcher
+  entries.append(wrapper)
+  hooks_map[event] = entries
+
+
+def install_claude(cfg: Path) -> None:
+  settings_path = cfg / "settings.json"
+  data = load_json_dict(settings_path)
+  hooks = data.get("hooks")
+  if not isinstance(hooks, dict):
+    hooks = {}
+
+  merge_grouped_hooks(hooks, "SessionStart", "omarchy-agent-state report --agent claude --state idle --read-stdin", matcher="^(startup|resume|clear|compact|fork)$")
+  merge_grouped_hooks(hooks, "UserPromptSubmit", "omarchy-agent-state report --agent claude --state working --read-stdin")
+  merge_grouped_hooks(hooks, "PreToolUse", "omarchy-agent-state report --agent claude --state working --read-stdin", matcher="*")
+  merge_grouped_hooks(hooks, "Notification", "omarchy-agent-state report --agent claude --state notification --stdin-format claude --read-stdin")
+  merge_grouped_hooks(hooks, "Stop", "omarchy-agent-state report --agent claude --state idle --read-stdin")
+  merge_grouped_hooks(hooks, "SessionEnd", "omarchy-agent-state clear --agent claude --read-stdin")
+
+  data["hooks"] = hooks
+  save_json_dict(settings_path, data)
+
+
+def ensure_codex_hooks_enabled(config_toml: Path) -> None:
+  text = config_toml.read_text(encoding="utf-8") if config_toml.is_file() else ""
+  if re.search(r"(?m)^\s*hooks\s*=\s*true\b", text):
+    return
+  if re.search(r"(?m)^\s*\[features\]\s*$", text):
+    updated = re.sub(r"(?m)^(\s*\[features\]\s*)$", r"\1\nhooks = true", text, count=1)
+  else:
+    prefix = text.rstrip("\n")
+    updated = (prefix + "\n\n" if prefix else "") + "[features]\nhooks = true\n"
+  atomic_write(config_toml, updated)
+
+
+def install_codex(cfg: Path) -> None:
+  ensure_codex_hooks_enabled(cfg / "config.toml")
+  hooks_path = cfg / "hooks.json"
+  data = load_json_dict(hooks_path)
+  hooks = data.get("hooks")
+  if not isinstance(hooks, dict):
+    hooks = {}
+
+  merge_grouped_hooks(hooks, "SessionStart", "omarchy-agent-state report --agent codex --state idle --read-stdin")
+  merge_grouped_hooks(hooks, "UserPromptSubmit", "omarchy-agent-state report --agent codex --state working --read-stdin")
+  merge_grouped_hooks(hooks, "PreToolUse", "omarchy-agent-state report --agent codex --state working --read-stdin")
+  merge_grouped_hooks(hooks, "Stop", "omarchy-agent-state report --agent codex --state idle --read-stdin")
+
+  data["hooks"] = hooks
+  save_json_dict(hooks_path, data)
+
+
+def install_agy(cfg: Path) -> None:
+  hooks_path = cfg / "hooks.json"
+  data = load_json_dict(hooks_path)
+  # Antigravity CLI expects every command hook to emit `{}` on stdout.
+  data["omarchy"] = {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "omarchy-agent-state report --agent agy --state idle --read-stdin --emit-empty-json",
+        "timeout": 10,
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "omarchy-agent-state report --agent agy --state working --read-stdin --emit-empty-json",
+        "timeout": 10,
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "omarchy-agent-state report --agent agy --state idle --read-stdin --emit-empty-json",
+        "timeout": 10,
+      }
+    ],
+  }
+  save_json_dict(hooks_path, data)
+
+
+OPENCODE_PLUGIN_TEMPLATE = """// Installed by Omarchy to report live agent state to omarchy-agent-state.
+import { spawn } from "node:child_process";
+
+const AGENT = "__AGENT__";
+const WORKING = new Set(["active", "busy", "pending", "retry", "running", "streaming", "working"]);
+
+function report(state, sessionID) {
+  try {
+    const args = ["report", "--agent", AGENT, "--state", state, "--pid", String(process.pid), "--cwd", process.cwd()];
+    if (sessionID) args.push("--id", String(sessionID));
+    const child = spawn("omarchy-agent-state", args, { stdio: "ignore" });
+    child.on("error", () => {});
+  } catch {}
+}
+
+export const OmarchyAgentStatePlugin = async () => {
+  report("idle", "");
+  return {
+    event: async ({ event }) => {
+      if (!event || typeof event !== "object") return;
+      const type = String(event.type || "");
+      const props = event.properties || {};
+      const sid = props.sessionID || props.sessionId || props.info?.id || "";
+      if (type === "permission.asked" || type === "question.asked") {
+        report("blocked", sid);
+      } else if (type === "permission.replied" || type === "question.replied" || type === "question.rejected") {
+        report("working", sid);
+      } else if (type === "session.idle") {
+        report("idle", sid);
+      } else if (type === "session.status") {
+        const status = String(props.status?.type || props.status || "").toLowerCase();
+        if (status === "idle") report("idle", sid);
+        else if (WORKING.has(status)) report("working", sid);
+      }
+    },
+  };
+};
+"""
+
+
+def install_opencode_like(plugin_path: Path, agent: str) -> None:
+  atomic_write(plugin_path, OPENCODE_PLUGIN_TEMPLATE.replace("__AGENT__", agent))
+
+
+OMP_EXTENSION_SOURCE = """// Installed by Omarchy to report Oh My Pi live state to omarchy-agent-state.
+// @ts-nocheck
+import { spawn } from "node:child_process";
+
+function run(args) {
+  try {
+    const child = spawn("omarchy-agent-state", args, { stdio: "ignore" });
+    child.on("error", () => {});
+  } catch {}
+}
+
+export default function (pi) {
+  let rootSession = false;
+  let sessionId = "";
+  let cwd = process.cwd();
+
+  function refresh(ctx) {
+    try {
+      const id = ctx?.sessionManager?.getSessionId?.();
+      if (typeof id === "string" && id.length > 0) sessionId = id;
+    } catch {}
+    try {
+      if (typeof ctx?.cwd === "string" && ctx.cwd.length > 0) cwd = ctx.cwd;
+    } catch {}
+  }
+
+  function report(state) {
+    if (!rootSession) return;
+    const args = ["report", "--agent", "omp", "--state", state, "--pid", String(process.pid), "--cwd", cwd];
+    if (sessionId) args.push("--id", sessionId);
+    run(args);
+  }
+
+  pi.on("session_start", (_event, ctx) => {
+    if (ctx?.mode && ctx.mode !== "tui") return;
+    rootSession = true;
+    refresh(ctx);
+    report(ctx?.isIdle?.() === false ? "working" : "idle");
+  });
+
+  pi.on("agent_start", (_event, ctx) => {
+    if (!rootSession) return;
+    refresh(ctx);
+    report("working");
+  });
+
+  pi.on("agent_settled", (_event, ctx) => {
+    if (!rootSession || ctx?.isIdle?.() === false) return;
+    refresh(ctx);
+    report("idle");
+  });
+
+  pi.on("agent_end", (_event, ctx) => {
+    if (!rootSession || ctx?.isIdle?.() === false) return;
+    refresh(ctx);
+    report("idle");
+  });
+
+  pi.on("session_shutdown", () => {
+    if (!rootSession) return;
+    const args = ["clear", "--agent", "omp", "--pid", String(process.pid)];
+    if (sessionId) args.push("--id", sessionId);
+    run(args);
+  });
+}
+"""
+
+
+def install_omp(cfg: Path) -> None:
+  atomic_write(cfg / "extensions" / "omarchy-agent-state.ts", OMP_EXTENSION_SOURCE)
+
+
+def install_cursor(cfg: Path) -> None:
+  hooks_path = cfg / "hooks.json"
+  data = load_json_dict(hooks_path)
+  if "version" not in data:
+    data["version"] = 1
+  hooks = data.get("hooks")
+  if not isinstance(hooks, dict):
+    hooks = {}
+
+  for event, cmd in (
+    ("sessionStart", "omarchy-agent-state report --agent cursor --state idle --read-stdin"),
+    ("beforeSubmitPrompt", "omarchy-agent-state report --agent cursor --state working --read-stdin"),
+    ("stop", "omarchy-agent-state report --agent cursor --state idle --read-stdin"),
+    ("sessionEnd", "omarchy-agent-state clear --agent cursor --read-stdin"),
+  ):
+    entries = hooks.get(event)
+    if not isinstance(entries, list):
+      entries = []
+    entries = [e for e in entries if not contains_marker(e)]
+    entries.append({"command": cmd})
+    hooks[event] = entries
+
+  data["hooks"] = hooks
+  save_json_dict(hooks_path, data)
+
+
+def install_copilot(cfg: Path) -> None:
+  settings_path = cfg / "settings.json"
+  data = load_json_dict(settings_path)
+  hooks = data.get("hooks")
+  if not isinstance(hooks, dict):
+    hooks = {}
+
+  for event, cmd in (
+    ("SessionStart", "omarchy-agent-state report --agent copilot --state idle --read-stdin"),
+    ("UserPromptSubmit", "omarchy-agent-state report --agent copilot --state working --read-stdin"),
+    ("PreToolUse", "omarchy-agent-state report --agent copilot --state working --read-stdin"),
+    ("Stop", "omarchy-agent-state report --agent copilot --state idle --read-stdin"),
+  ):
+    existing = hooks.get(event)
+    if isinstance(existing, dict):
+      existing = [existing]
+    elif not isinstance(existing, list):
+      existing = []
+    existing = [e for e in existing if not contains_marker(e)]
+    existing.append({"type": "command", "bash": cmd, "timeoutSec": 10})
+    hooks[event] = existing
+
+  data["hooks"] = hooks
+  save_json_dict(settings_path, data)
+
+
+def install_grok(cfg: Path) -> None:
+  dropin = cfg / "hooks" / "omarchy.json"
+  data = {
+    "hooks": {
+      "SessionStart": [{"hooks": [{"type": "command", "command": "omarchy-agent-state report --agent grok --state idle --read-stdin", "timeout": 10}]}],
+      "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "omarchy-agent-state report --agent grok --state working --read-stdin", "timeout": 10}]}],
+      "PreToolUse": [{"hooks": [{"type": "command", "command": "omarchy-agent-state report --agent grok --state working --read-stdin", "timeout": 10}]}],
+      "Stop": [{"hooks": [{"type": "command", "command": "omarchy-agent-state report --agent grok --state idle --read-stdin", "timeout": 10}]}],
+    }
+  }
+  save_json_dict(dropin, data)
+
+
+def install_devin(cfg: Path) -> None:
+  config_path = cfg / "config.json"
+  data = load_json_dict(config_path)
+  hooks = data.get("hooks")
+  if not isinstance(hooks, dict):
+    hooks = {}
+
+  merge_grouped_hooks(hooks, "UserPromptSubmit", "omarchy-agent-state report --agent devin --state working --read-stdin")
+  merge_grouped_hooks(hooks, "PreToolUse", "omarchy-agent-state report --agent devin --state working --read-stdin")
+  merge_grouped_hooks(hooks, "Stop", "omarchy-agent-state report --agent devin --state idle --read-stdin")
+
+  data["hooks"] = hooks
+  save_json_dict(config_path, data)
+
+
+KIMI_BLOCK_START = "# >>> omarchy-agent-state >>>"
+KIMI_BLOCK_END = "# <<< omarchy-agent-state <<<"
+KIMI_BLOCK = f"""{KIMI_BLOCK_START}
+[[hooks]]
+event = "UserPromptSubmit"
+command = "omarchy-agent-state report --agent kimi --state working --read-stdin"
+
+[[hooks]]
+event = "PreToolUse"
+command = "omarchy-agent-state report --agent kimi --state working --read-stdin"
+
+[[hooks]]
+event = "Stop"
+command = "omarchy-agent-state report --agent kimi --state idle --read-stdin"
+{KIMI_BLOCK_END}
+"""
+
+
+def install_kimi(cfg: Path) -> None:
+  config_path = cfg / "config.toml"
+  text = config_path.read_text(encoding="utf-8") if config_path.is_file() else ""
+  pattern = re.compile(re.escape(KIMI_BLOCK_START) + r".*?" + re.escape(KIMI_BLOCK_END) + r"\n?", re.DOTALL)
+  text = pattern.sub("", text).rstrip("\n")
+  updated = (text + "\n\n" if text else "") + KIMI_BLOCK
+  atomic_write(config_path, updated)
+
+
+def install_qwen(cfg: Path) -> None:
+  settings_path = cfg / "settings.json"
+  data = load_json_dict(settings_path)
+  hooks = data.get("hooks")
+  if not isinstance(hooks, dict):
+    hooks = {}
+
+  merge_grouped_hooks(hooks, "SessionStart", "omarchy-agent-state report --agent qwen --state idle --read-stdin", matcher="*", timeout=10000)
+  merge_grouped_hooks(hooks, "BeforeAgent", "omarchy-agent-state report --agent qwen --state working --read-stdin", matcher="*", timeout=10000)
+  merge_grouped_hooks(hooks, "AfterAgent", "omarchy-agent-state report --agent qwen --state idle --read-stdin", matcher="*", timeout=10000)
+  merge_grouped_hooks(hooks, "Notification", "omarchy-agent-state report --agent qwen --state notification --stdin-format qwen --read-stdin", matcher="*", timeout=10000)
+  merge_grouped_hooks(hooks, "SessionEnd", "omarchy-agent-state clear --agent qwen --read-stdin", matcher="*", timeout=10000)
+
+  data["hooks"] = hooks
+  save_json_dict(settings_path, data)
+
+
+HERMES_PLUGIN_YAML = """name: omarchy-agent-state
+version: "1"
+description: Report Hermes live agent state to Omarchy
+"""
+
+HERMES_PLUGIN_PY = """\"\"\"Hermes plugin installed by Omarchy to report live agent state.\"\"\"
+
+from __future__ import annotations
+
+import os
+import subprocess
+
+
+def _report(state: str, session_id: str = "") -> None:
+  cmd = ["omarchy-agent-state", "report", "--agent", "hermes", "--state", state, "--pid", str(os.getpid()), "--cwd", os.getcwd()]
+  if session_id:
+    cmd.extend(["--id", session_id])
+  try:
+    subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+  except OSError:
+    pass
+
+
+def register(ctx) -> None:
+  _report("idle")
+
+  def on_start(session_id: str = "", **_kwargs):
+    _report("working", str(session_id or ""))
+
+  def on_end(session_id: str = "", **_kwargs):
+    _report("idle", str(session_id or ""))
+
+  for event in ("on_session_start", "session_start"):
+    try:
+      ctx.register_hook(event, lambda session_id="", **kw: _report("idle", str(session_id or "")))
+    except Exception:
+      pass
+  for event in ("pre_llm_call", "on_turn_start", "pre_tool_call"):
+    try:
+      ctx.register_hook(event, on_start)
+    except Exception:
+      pass
+  for event in ("on_turn_end", "post_turn"):
+    try:
+      ctx.register_hook(event, on_end)
+    except Exception:
+      pass
+"""
+
+
+def install_hermes(cfg: Path) -> None:
+  plugin_dir = cfg / "plugins" / "omarchy-agent-state"
+  atomic_write(plugin_dir / "plugin.yaml", HERMES_PLUGIN_YAML)
+  atomic_write(plugin_dir / "__init__.py", HERMES_PLUGIN_PY)
+
+
+def install_for(agent: str, home: Path, xdg_config: Path) -> None:
+  resolver = AGENT_CONFIG_DIRS.get(agent)
+  if not resolver:
+    return
+  cfg = resolver(home, xdg_config)
+  if agent == "claude":
+    install_claude(cfg)
+  elif agent == "codex":
+    install_codex(cfg)
+  elif agent == "agy":
+    install_agy(cfg)
+  elif agent == "opencode":
+    install_opencode_like(cfg / "plugins" / "omarchy-agent-state.js", "opencode")
+  elif agent == "kilo":
+    install_opencode_like(cfg / "plugin" / "omarchy-agent-state.js", "kilo")
+  elif agent == "omp":
+    install_omp(cfg)
+  elif agent == "cursor-agent":
+    install_cursor(cfg)
+  elif agent == "copilot":
+    install_copilot(cfg)
+  elif agent == "grok":
+    install_grok(cfg)
+  elif agent == "devin":
+    install_devin(cfg)
+  elif agent == "kimi":
+    install_kimi(cfg)
+  elif agent == "qwen":
+    install_qwen(cfg)
+  elif agent == "hermes":
+    install_hermes(cfg)
+
+
+def installed_agents(home: Path, xdg_config: Path) -> list[str]:
+  found: list[str] = []
+  for agent in ALL_AGENTS:
+    cfg = AGENT_CONFIG_DIRS[agent](home, xdg_config)
+    if shutil.which(agent) or cfg.is_dir():
+      found.append(agent)
+  return found
+
+
+def main(argv: list[str]) -> int:
+  home = Path(os.environ.get("HOME") or str(Path.home()))
+  xdg_config = Path(os.environ.get("XDG_CONFIG_HOME") or (home / ".config"))
+
+  if not argv or argv == ["--installed"]:
+    targets = installed_agents(home, xdg_config)
+  else:
+    targets = argv
+
+  for agent in targets:
+    if agent == "pi":
+      # Pi loads default/agents/pi/extensions/activity.ts through its symlinked omarchy extension pack.
+      continue
+    try:
+      install_for(agent, home, xdg_config)
+    except OSError as exc:
+      print(f"Could not install Omarchy state hook for {agent}: {exc}", file=sys.stderr)
+  return 0
+
+
+if __name__ == "__main__":
+  sys.exit(main(sys.argv[1:]))
