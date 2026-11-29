@@ -119,3 +119,83 @@ chmod +x "$mock_bin/xdg-settings" "$mock_bin/xdg-mime"
   fail "default browser skips an xdg-settings answer that is not installed" "$(omarchy-cmd-default-browser)"
 
 pass "default browser checks that fallback answers are installed"
+
+# Quoted Exec paths should resolve correctly
+echo "Exec=\"$mock_bin/quoted-browser\" %U" >"$XDG_DATA_HOME/applications/quoted.desktop"
+printf '#!/bin/bash\n' >"$mock_bin/quoted-browser"
+chmod +x "$mock_bin/quoted-browser"
+cat >"$mock_bin/xdg-settings" <<'SH'
+#!/bin/bash
+echo quoted.desktop
+SH
+[[ $(omarchy-cmd-default-browser) == "quoted.desktop" ]] ||
+  fail "default browser resolves quoted Exec path" "$(omarchy-cmd-default-browser)"
+pass "default browser resolves quoted Exec paths in desktop entries"
+
+cat >"$mock_bin/omarchy-cmd-browser-handoff" <<SH
+#!/bin/bash
+echo "\$1" >"$test_tmp/browser-launch-exec"
+exit 0
+SH
+chmod +x "$mock_bin/omarchy-cmd-browser-handoff"
+
+omarchy-launch-browser "https://example.com"
+[[ $(<"$test_tmp/browser-launch-exec") == "$mock_bin/quoted-browser" ]] ||
+  fail "omarchy-launch-browser parses quoted Exec path without quotes" "$(<"$test_tmp/browser-launch-exec")"
+pass "omarchy-launch-browser launches quoted Exec path without quotes"
+
+# Custom browser listing and setting
+cat >"$XDG_DATA_HOME/applications/custom-nav.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Custom Navigator
+Exec=custom-nav %U
+Categories=Network;WebBrowser;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
+EOF
+printf '#!/bin/bash\n' >"$mock_bin/custom-nav"
+chmod +x "$mock_bin/custom-nav"
+
+list_output=$(omarchy-default-browser list)
+[[ $list_output == *"Custom Navigator"* && $list_output == *"custom-nav.desktop"* ]] ||
+  fail "omarchy-default-browser list includes installed custom browsers" "$list_output"
+[[ $list_output != *"firefox.desktop"* && $list_output != *"chromium.desktop"* ]] ||
+  fail "omarchy-default-browser list excludes built-in browsers" "$list_output"
+pass "omarchy-default-browser list discovers custom browsers and excludes built-in ones"
+
+cat >"$mock_bin/xdg-settings" <<'SH'
+#!/bin/bash
+if [[ $1 == "set" && $2 == "default-web-browser" ]]; then
+  echo "$3" >"$OMARCHY_TEST_XDG_SETTINGS_LOG"
+  exit 0
+fi
+SH
+cat >"$mock_bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+exit 0
+SH
+chmod +x "$mock_bin/omarchy-notification-send"
+
+omarchy-default-browser custom-nav.desktop || fail "omarchy-default-browser sets custom browser by desktop id"
+[[ $(<"$OMARCHY_TEST_XDG_SETTINGS_LOG") == "custom-nav.desktop" ]] ||
+  fail "omarchy-default-browser passes desktop id to xdg-settings"
+
+omarchy-default-browser "Custom Navigator" || fail "omarchy-default-browser sets custom browser by Name"
+[[ $(<"$OMARCHY_TEST_XDG_SETTINGS_LOG") == "custom-nav.desktop" ]] ||
+  fail "omarchy-default-browser resolves custom browser by Name"
+pass "omarchy-default-browser sets custom browsers by id and by name"
+
+cat >"$XDG_DATA_HOME/applications/not-a-browser.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Not A Browser
+Exec=not-a-browser %U
+Categories=Utility;
+EOF
+printf '#!/bin/bash\n' >"$mock_bin/not-a-browser"
+chmod +x "$mock_bin/not-a-browser"
+
+if omarchy-default-browser not-a-browser.desktop >/dev/null 2>&1; then
+  fail "omarchy-default-browser rejects non-browser desktop entries"
+fi
+pass "omarchy-default-browser rejects non-browser desktop entries"
