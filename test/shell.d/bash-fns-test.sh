@@ -97,3 +97,27 @@ lsw_out=$(lsw)
 grep -Fq "$watch_pid: $work/my src dir -> host:/tmp/my dest dir" <<<"$lsw_out" ||
   fail "lsw parses paths with spaces accurately" "$lsw_out"
 pass "lsw parses paths with spaces accurately"
+
+# 6. rsw rejects missing and non-directory sources without starting a watcher
+rsw_log="$work/rsw.log"
+: >"$work/not-a-dir"
+(
+  export XDG_RUNTIME_DIR="$work/runtime"
+  : >"$rsw_log"
+  setsid() { printf 'setsid %s\n' "$*" >>"$rsw_log"; }
+  rsync() { printf 'rsync %s\n' "$*" >>"$rsw_log"; }
+  inotifywait() { printf 'inotifywait %s\n' "$*" >>"$rsw_log"; }
+
+  for src in "$work/missing" "$work/missing/" "$work/not-a-dir"; do
+    out=""
+    if out=$(rsw "$src" "host:/tmp/dest" 2>&1); then
+      exit 1
+    fi
+    expected="${src%/}"
+    [[ $out == "Error: $expected is not a directory." ]] || exit 1
+  done
+
+  [[ ! -s $rsw_log ]] || exit 1
+  [[ ! -e $work/runtime ]] || exit 1
+) || fail "rsw rejects missing and non-directory sources without starting a watcher"
+pass "rsw rejects missing and non-directory sources without starting a watcher"
