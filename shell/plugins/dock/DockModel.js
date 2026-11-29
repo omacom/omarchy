@@ -8,6 +8,30 @@ function normalizePosition(value) {
   return POSITIONS.indexOf(position) >= 0 ? position : "bottom"
 }
 
+// When the dock is out: always, until the workspace has a window, only while
+// the pointer is at its edge, or never. A config from before this setting said
+// autohide instead, which hid it always.
+var VISIBILITIES = ["always", "first-app", "hidden", "off"]
+
+function normalizeVisibility(value, autohide) {
+  var visibility = String(value || "").trim().toLowerCase()
+  if (VISIBILITIES.indexOf(visibility) >= 0) return visibility
+  return autohide === true ? "hidden" : "first-app"
+}
+
+// The screen edge a point is closest to, for the dock dragged by its apps
+// button. The bar's edge is left out: the dock would sit on top of the bar.
+function nearestEdge(x, y, width, height, excluded) {
+  var distances = { left: x, right: width - x, top: y, bottom: height - y }
+  var best = ""
+  for (var i = 0; i < POSITIONS.length; i++) {
+    var edge = POSITIONS[i]
+    if (edge === excluded) continue
+    if (!best || distances[edge] < distances[best]) best = edge
+  }
+  return best
+}
+
 function isVertical(position) {
   var normalized = normalizePosition(position)
   return normalized === "left" || normalized === "right"
@@ -69,6 +93,43 @@ function claimingEntryId(appId, entries) {
     if (list[j].runInTerminal && program.slice(program.lastIndexOf("/") + 1) === command) return list[j].id
   }
   return ""
+}
+
+// A web app's window is named after the address it opened at, and its launcher
+// names only the window the app starts at. One opened further into the app,
+// such as HEY's compose window from an email link or a Zoom meeting, is no
+// entry's class, so the entry whose own window is on the same host claims it.
+// Entries are { id, startupClass }.
+function webAppEntryId(appId, entries) {
+  var id = String(appId || "")
+  var end = id.indexOf("__")
+  if (id.indexOf("chrome-") !== 0 || end <= "chrome-".length) return ""
+  var host = id.slice(0, end + 2)
+  var list = entries || []
+  for (var i = 0; i < list.length; i++) {
+    if (String(list[i].startupClass || "").indexOf(host) === 0) return list[i].id
+  }
+  return ""
+}
+
+// Icon names to try for a dock slot in order, matching the titlebars plugin:
+// the claiming entry's icon if it has one, else the window's app id, and for
+// unclaimed Omarchy windows (org.omarchy.<name> or Omarchy) the suffix and
+// then Omarchy's own icon.
+function iconCandidates(entryIcon, key) {
+  var icon = String(entryIcon || "").trim()
+  if (icon) return [icon]
+  var id = String(key || "").trim()
+  if (!id) return []
+  var names = [id]
+  if (id.indexOf("org.omarchy.") === 0) {
+    var suffix = id.slice("org.omarchy.".length)
+    if (suffix && suffix !== "omarchy") names.push(suffix)
+    names.push("omarchy")
+  } else if (id.toLowerCase() === "omarchy" && id !== "omarchy") {
+    names.push("omarchy")
+  }
+  return names
 }
 
 // The launcher's Terminal and Browser open the default terminal and browser,
@@ -140,6 +201,18 @@ function orderItems(items, order) {
   return result
 }
 
+// Whether the session order still shows the pins in the order they are saved
+// in. Pins set from outside the dock, such as a reset to the defaults, can
+// disagree with it.
+function orderKeepsPins(order, pins) {
+  var items = (pins || []).map(function(key) { return { key: key } })
+  var shown = orderItems(items, order)
+  for (var i = 0; i < shown.length; i++) {
+    if (shown[i].key !== pins[i]) return false
+  }
+  return true
+}
+
 // The order with key moved to index, counted once key has left its old slot.
 function orderWithKeyAt(order, key, index) {
   var keys = (order || []).filter(function(other) { return other !== key })
@@ -190,21 +263,45 @@ function pickWindow(windows, workspaceId) {
 }
 
 
+// The window a click on the app brings forward, or -1 to launch it instead.
+// The mode is the app's X-Omarchy-Dock-Click: "new" launches, since each
+// window is wanted fresh, and "workspace" brings back a window only from the
+// workspace in front of the user, since one elsewhere was opened for other
+// work. Either way a minimized window comes back first, since the dock is
+// the only way back to it. Any other mode picks among all the app's windows.
+function pickClickWindow(mode, windows, workspaceId) {
+  var list = windows || []
+  if (mode !== "new" && mode !== "workspace") return pickWindow(list, workspaceId)
+
+  var candidates = []
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].minimized || (mode === "workspace" && list[i].workspaceId === workspaceId)) candidates.push(i)
+  }
+  var picked = pickWindow(candidates.map(function(index) { return list[index] }), workspaceId)
+  return picked < 0 ? -1 : candidates[picked]
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
+    normalizeVisibility: normalizeVisibility,
     isVertical: isVertical,
+    nearestEdge: nearestEdge,
     normalizeId: normalizeId,
     pinnedIds: pinnedIds,
     isDockWindow: isDockWindow,
     isMinimizedWorkspace: isMinimizedWorkspace,
     claimingEntryId: claimingEntryId,
+    webAppEntryId: webAppEntryId,
+    iconCandidates: iconCandidates,
     standInKey: standInKey,
     buildItems: buildItems,
     orderItems: orderItems,
+    orderKeepsPins: orderKeepsPins,
     orderWithKeyAt: orderWithKeyAt,
     dropIndex: dropIndex,
     pinsInOrder: pinsInOrder,
-    pickWindow: pickWindow
+    pickWindow: pickWindow,
+    pickClickWindow: pickClickWindow
   }
 }
