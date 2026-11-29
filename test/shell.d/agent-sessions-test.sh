@@ -47,7 +47,7 @@ EOF2
 chmod +x "$tmp/bin/"*
 
 sessions() {
-  env -u XDG_CACHE_HOME -u XDG_DATA_HOME HOME="$home" LAUNCHES="$tmp/launches" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-sessions" "$@"
+  env -u XDG_CACHE_HOME -u XDG_DATA_HOME HOME="$home" OMARCHY_PATH="$ROOT" LAUNCHES="$tmp/launches" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-sessions" "$@"
 }
 
 sessions list >"$tmp/list.json" 2>/dev/null

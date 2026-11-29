@@ -16,9 +16,9 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote
 
-BIN = Path(__file__).resolve().parent
+ROOT = Path(os.environ["OMARCHY_PATH"])
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(BIN.parent / "shell/plugins/agents"))
+sys.path.insert(0, str(ROOT / "shell/plugins/agents"))
 from collectors import opencode_db  # noqa: E402
 
 HOME = Path(os.environ["HOME"])

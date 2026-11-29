@@ -20,12 +20,12 @@ import time
 import unicodedata
 from pathlib import Path
 
-BIN = Path(__file__).resolve().parent
+ROOT = Path(os.environ["OMARCHY_PATH"])
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(BIN.parent / "shell/plugins/agents"))
+sys.path.insert(0, str(ROOT / "shell/plugins/agents"))
 from collectors import find_command, read_json, write_json  # noqa: E402
 
-SESSIONS = runpy.run_path(str(BIN / "omarchy-agent-sessions"))
+SESSIONS = runpy.run_path(str(ROOT / "bin/omarchy-agent-sessions"))
 
 HOME = Path(os.environ["HOME"])
 DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share") / "omarchy/agent-skills"
@@ -35,7 +35,7 @@ STATUS = DATA / "status.json"
 # What each session showed, so it is only read again once it has changed.
 CHECKED = DATA / "checked.json"
 # Raise when what is read from a session changes, so old answers are redone.
-CHECK_VERSION = 1
+CHECK_VERSION = 2
 # Below this many checked sessions a success rate says nothing, so none is shown.
 SCORE_MINIMUM = 10
 KINDS = (
@@ -150,6 +150,16 @@ def claude_events(item):
       message = record.get("message")
       content = message.get("content") if isinstance(message, dict) else None
       parts = [part for part in content if isinstance(part, dict)] if isinstance(content, list) else []
+      # A prompt typed while the agent was working waits in a queue first.
+      attached = record.get("attachment")
+      if record.get("type") == "attachment" and isinstance(attached, dict) and attached.get("type") == "queued_command":
+        if attached.get("commandMode") == "prompt" and (attached.get("origin") or {}).get("kind") == "human":
+          queued = attached.get("prompt")
+          if isinstance(queued, list):
+            queued = " ".join(str(p.get("text", "")) for p in queued if isinstance(p, dict) and p.get("type") == "text")
+          if isinstance(queued, str) and queued and not queued.lstrip().startswith("<"):
+            events.append(("prompt", queued))
+        continue
       if record.get("type") == "assistant":
         for part in parts:
           if part.get("type") != "tool_use":
@@ -176,10 +186,12 @@ def claude_events(item):
         text = content if isinstance(content, str) else " ".join(str(p.get("text", "")) for p in parts)
         if text.startswith("[Request interrupted"):
           events.append(("stop",))
-        # Only what a person typed: agents, notices, and injected context also arrive as "user".
-        elif (record.get("origin") or {}).get("kind") == "human" or record.get("promptSource") == "typed":
-          if not text.lstrip().startswith("<"):
-            events.append(("prompt", text))
+        # Only what a person typed: other agents and notices arrive as "user" too,
+        # and say so. Older records say nothing, which the session reader accepts.
+        elif (record.get("origin") or {}).get("kind") in (None, "human") and record.get("promptSource") != "system":
+          typed = SESSIONS["prompt_text"](record)
+          if typed:
+            events.append(("prompt", typed))
   return events
 
 
@@ -233,6 +245,9 @@ def trustworthy(command):
 def verdict(command, passed, output):
   """True or False when a run shows how the check went, None when it can't say."""
   if COMMIT.search(command):
+    # A commit a hook refused, or with nothing to commit, did not work.
+    if not passed:
+      return False
     return True if COMMITTED.search(output) else None
   if not passed:
     return False
@@ -662,6 +677,18 @@ def next_sessions(state, config, checked):
       yield key, entry, found
 
 
+def grouping_request(state):
+  """What the second step sends: the stored lessons and the rules in use, filtered
+  again here, since a skill file can change after it was written."""
+  lessons = [{"id": lesson["id"], "session": lesson["session"], "category": lesson["category"],
+              "project": clip(lesson["project"], 80), "lesson": clip(lesson["lesson"], RULE_CHARS)}
+             for lesson in state.get("lessons", [])[-300:]]
+  # A skill edited by hand takes no new rules, so there is nothing to send of it.
+  rules = {name: [clip(rule, RULE_CHARS + 100) for rule in bullets(read_text(skill_file(name)))]
+           for name in state.get("installed", {}) if not user_edited(state, name)}
+  return {"lessons": lessons, "current_rules": rules}
+
+
 def scan(dry_run):
   state, config = read_json(STATE), read_json(CONFIG)
   if dry_run:
@@ -669,6 +696,7 @@ def scan(dry_run):
     for key, item, found in next_sessions(state, config, check()):
       count += 1
       print(f"===== {key}\n{payload(item, found)}\n")
+    print(f"===== grouping, sent after the sessions together with any new lessons\n{json.dumps(grouping_request(state), indent=1)}\n")
     print(f"{count} session(s) would be sent to Anthropic. Nothing was sent.")
     return 0
   if not config.get("consent"):
@@ -692,14 +720,15 @@ def scan(dry_run):
                         "category": lesson["category"], "lesson": text})
         learned.append(text)
     done[key] = item["updated"]
+    # Owed until grouping succeeds, so a failed run can finish it later.
+    state["regroup"] = bool(learned) or state.get("regroup", False)
     # Saved after each session, so a failed run never pays for the same one twice.
     write_json(STATE, state)
   made = 0
-  if batch and len({lesson["session"] for lesson in lessons}) >= SESSIONS_PER_RULE:
+  if (batch or state.get("regroup")) and len({lesson["session"] for lesson in lessons}) >= SESSIONS_PER_RULE:
     status("running", phase="grouping", done=len(batch), total=len(batch), found=len(learned), recent=learned[-3:])
-    request = {"lessons": [{key: lesson[key] for key in ("id", "session", "project", "category", "lesson")} for lesson in lessons[-300:]],
-               "current_rules": {name: read_text(skill_file(name)) for name in state.get("installed", {})}}
-    made = propose(state, generate("sonnet", GROUP, json.dumps(request), SKILLS).get("skills", []))
+    made = propose(state, generate("sonnet", GROUP, json.dumps(grouping_request(state)), SKILLS).get("skills", []))
+    state["regroup"] = False
     write_json(STATE, state)
   status("done", done=len(batch), found=len(learned), proposals=made, recent=learned[-5:])
   notify("omarchy-i18n agents.skillsScanned", f"omarchy-i18n --count {made} agents.skillsProposed {made}")
@@ -743,6 +772,7 @@ def listing():
           "projects": sorted({item["cwd"] for item in sessions if item["cwd"]} | set(config.get("excluded", []))),
           "proposals": proposals, "skills": skills, "lessons": unused_lessons(state),
           "checked": bool(checked), "scores": scorecard(checked, config),
+          "regroup": bool(state.get("regroup")) and len({lesson["session"] for lesson in state.get("lessons", [])}) >= SESSIONS_PER_RULE,
           "waiting": [{key: entry[key] for key in ("agent", "title", "signals", "category", "updated")}
                       | {"project": Path(entry["cwd"]).name} for _, entry in waiting(checked, state, config)]}
 

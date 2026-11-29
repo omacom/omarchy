@@ -25,7 +25,7 @@ Item {
   // The proposal being reviewed, "" for the list.
   property string openId: ""
   readonly property var proposal: library ? (library.proposals.filter(function(p) { return p.id === openId })[0] || null) : null
-  // "learn" or "score".
+  // "learn", "score", or "folders".
   property string tab: "learn"
   // The scan's own account of where it is, read from its file as it changes.
   property var progress: ({})
@@ -44,10 +44,11 @@ Item {
 
   function buildRows() {
     if (!library) return []
-    if (openId !== "" || tab !== "learn") return []
+    if (openId !== "" || tab === "score") return []
     var list = []
-    if (!library.consent) {
-      list.push({ kind: "allow" })
+    // Folders can be left out before allowing anything, and changed any time after.
+    if (tab === "folders" || !library.consent) {
+      if (!library.consent && tab === "learn") list.push({ kind: "allow" })
       for (var f = 0; f < library.projects.length; f++) list.push({ kind: "project", folder: library.projects[f] })
       return list
     }
@@ -91,7 +92,7 @@ Item {
   }
 
   function learn() {
-    if (learning || !library || library.waiting.length === 0) return
+    if (learning || !library || library.waiting.length === 0 && !library.regroup) return
     message = ""
     startedAt = Date.now()
     Quickshell.execDetached([helper, "scan"])
@@ -173,6 +174,7 @@ Item {
     if (event.key === Qt.Key_Escape) openId !== "" ? close() : view.back()
     else if (openId === "" && tab === "score") {
       if (Util.readingKey(event) === Qt.Key_Left) showTab("learn")
+      else if (Util.readingKey(event) === Qt.Key_Right) showTab("folders")
       else if (event.key === Qt.Key_Up) scroll(-1)
       else if (event.key === Qt.Key_Down) scroll(1)
       else return
@@ -189,7 +191,8 @@ Item {
       else if (event.key === Qt.Key_Down) move(1)
       else if (Util.readingKey(event) === Qt.Key_Left && actions.length > 0) choice = 0
       else if (Util.readingKey(event) === Qt.Key_Right && actions.length > 0) choice = actions.length - 1
-      else if (Util.readingKey(event) === Qt.Key_Right) showTab("score")
+      else if (Util.readingKey(event) === Qt.Key_Right) showTab(tab === "learn" ? "score" : "folders")
+      else if (Util.readingKey(event) === Qt.Key_Left && tab === "folders") showTab("score")
       else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) activate(cursor, actions[choice])
       else return
     }
@@ -319,7 +322,7 @@ Item {
     spacing: Style.space(6)
 
     Repeater {
-      model: ["learn", "score"]
+      model: ["learn", "score", "folders"]
 
       Button {
         required property string modelData
@@ -328,7 +331,8 @@ Item {
         foreground: view.foreground
         fontFamily: view.fontFamily
         fontSize: Style.font.bodySmall
-        text: modelData === "learn" ? Commons.I18n.t("agents.tabLearn") : Commons.I18n.t("agents.tabScore")
+        text: modelData === "learn" ? Commons.I18n.t("agents.tabLearn")
+          : modelData === "score" ? Commons.I18n.t("agents.tabScore") : Commons.I18n.t("agents.tabFolders")
         onClicked: view.showTab(modelData)
       }
     }
@@ -353,9 +357,10 @@ Item {
 
       Text {
         width: parent.width
-        visible: !!view.library && !view.library.consent && view.tab === "learn"
+        visible: !!view.library && (view.tab === "folders" || !view.library.consent && view.tab === "learn")
         textFormat: Text.PlainText
-        text: Commons.I18n.t("agents.skillsConsent") + "\n\n" + Commons.I18n.t("agents.skillsProjects")
+        text: view.tab === "folders" ? Commons.I18n.t("agents.skillsProjects")
+          : Commons.I18n.t("agents.skillsConsent") + "\n\n" + Commons.I18n.t("agents.skillsProjects")
         color: view.foreground
         wrapMode: Text.WordWrap
         font.family: view.fontFamily
@@ -396,11 +401,13 @@ Item {
           color: Util.alpha(view.foreground, 0.14)
 
           Rectangle {
+            // Fills from the side reading starts at.
+            x: Commons.I18n.rightToLeft ? parent.width - width : 0
             width: parent.width * view.progressShare()
             height: parent.height
             radius: height / 2
             color: Commons.Color.accent
-            Behavior on width { NumberAnimation { duration: Style.duration(220) } }
+            Behavior on width { NumberAnimation { duration: Style.duration(220); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
           }
         }
 
@@ -463,6 +470,7 @@ Item {
             text: entry.modelData.kind === "allow" ? Commons.I18n.t("agents.skillsAllow")
               : view.learning ? Commons.I18n.t("agents.skillsLearning")
               : view.library && view.library.waiting.length > 0 ? Commons.I18n.t("agents.skillsLearn").arg(view.number(view.library.waiting.length))
+              : view.library && view.library.regroup ? Commons.I18n.t("agents.skillsRegroup")
               : Commons.I18n.t("agents.skillsNothingNew")
             onClicked: view.activate(entry.index)
           }
@@ -625,7 +633,8 @@ Item {
             color: Util.alpha(view.foreground, 0.12)
 
             Rectangle {
-              x: parent.width * score.modelData.range[0] / 100
+              x: Commons.I18n.rightToLeft ? parent.width - width - offset : offset
+              readonly property real offset: parent.width * score.modelData.range[0] / 100
               width: parent.width * (score.modelData.range[1] - score.modelData.range[0]) / 100
               height: parent.height
               radius: height / 2
@@ -633,7 +642,8 @@ Item {
             }
 
             Rectangle {
-              x: Math.min(parent.width - width, parent.width * score.modelData.rate / 100)
+              x: Commons.I18n.rightToLeft ? parent.width - width - offset : offset
+              readonly property real offset: Math.min(parent.width - width, parent.width * score.modelData.rate / 100)
               width: Style.space(3)
               height: parent.height
               color: Commons.Color.accent
