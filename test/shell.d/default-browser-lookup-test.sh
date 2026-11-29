@@ -274,3 +274,30 @@ if omarchy-default-browser not-a-browser.desktop >/dev/null 2>&1; then
   fail "omarchy-default-browser rejects non-browser desktop entries"
 fi
 pass "omarchy-default-browser rejects non-browser desktop entries"
+
+# User override desktop entry takes precedence over system copy
+cat >"$XDG_DATA_DIRS/applications/shadowed.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=System Shadowed Browser
+Exec=system-shadowed %U
+Categories=Network;WebBrowser;
+EOF
+cat >"$XDG_DATA_HOME/applications/shadowed.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=User Effective Browser
+Exec=user-effective %U
+Categories=Network;WebBrowser;
+EOF
+printf '#!/bin/bash\n' >"$mock_bin/system-shadowed"
+printf '#!/bin/bash\n' >"$mock_bin/user-effective"
+chmod +x "$mock_bin/system-shadowed" "$mock_bin/user-effective"
+
+if omarchy-default-browser "System Shadowed Browser" >/dev/null 2>&1; then
+  fail "omarchy-default-browser must not resolve by shadowed system entry name"
+fi
+omarchy-default-browser "User Effective Browser" || fail "omarchy-default-browser resolves by effective user entry name"
+[[ $(<"$OMARCHY_TEST_XDG_SETTINGS_LOG") == "shadowed.desktop" ]] ||
+  fail "omarchy-default-browser sets effective shadowed desktop id"
+pass "omarchy-default-browser prioritizes effective user entries over system entries"
