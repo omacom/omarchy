@@ -45,7 +45,7 @@
   "system.reboot": {"icon":"󰜉","label":"Reboot","alt":"system.firmware","shiftAlt":"system.tiny","action":"omarchy-system reboot"},
   // Stand in for Reboot while Alt, or Shift+Alt, is held.
   "system.firmware": {"icon":"󰘚","label":"Reboot to BIOS","description":"Restart into the UEFI firmware setup","when":"[[ -d /sys/firmware/efi ]]","action":"omarchy-system firmware"},
-  "system.tiny": {"icon":"󰍛","label":"Reboot into Tiny","description":"Hyprland alone with a terminal, for little memory or as a way back in, until omarchy system tiny off","action":"omarchy-system-tiny"},
+  "system.tiny": {"icon":"󰍛","label":"Reboot into Tiny","description":"Hyprland alone with a terminal, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system tiny off","action":"omarchy-system-tiny"},
   "system.shutdown": {"icon":"󰐥","label":"Shutdown","action":"omarchy-system shutdown"},
 
   // Learn

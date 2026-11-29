@@ -176,6 +176,9 @@ run_resume run
 [[ -f $tui_log ]] || fail "an every-login resume launches"
 run_resume --active || fail "an every-login resume stays armed after it runs"
 [[ -e $unit_file ]] || fail "an every-login resume keeps its unit"
+run_resume set --agent agy --continue --dir "$work_dir" >/dev/null
+run_resume run
+run_resume --active || fail "arming an every-login resume again keeps it on every login"
 run_resume off >/dev/null
 ! run_resume --active || fail "off disarms an every-login resume"
 pass "every-login resume stays armed until off"

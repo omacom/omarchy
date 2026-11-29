@@ -69,6 +69,11 @@ case ${1:-} in
   exec omarchy-system reboot
   ;;
 off)
+  # Agent mode turned Tiny on along with the rest, and takes it all back.
+  if [[ -f $state/agent-mode ]]; then
+    echo "Agent mode is on, which is Tiny and more: omarchy agent mode off" >&2
+    exit 1
+  fi
   rm -f "$armed"
   # Run in Tiny, it reboots into the desktop; from the desktop it only takes
   # back a Tiny that hasn't started yet.
@@ -83,13 +88,15 @@ status)
   else
     echo "This session is the desktop"
   fi
-  if [[ -f $armed ]]; then
+  if [[ -f $state/agent-mode ]]; then
+    echo "Every login is Tiny until: omarchy agent mode off"
+  elif [[ -f $armed ]]; then
     echo "Every login is Tiny until: omarchy system tiny off"
   fi
   ;;
 take)
   # From default/uwsm/default at login: succeeds when this session is Tiny.
-  if [[ ! -f $armed ]] && ! grep -qw 'omarchy\.tiny' "$cmdline" 2>/dev/null; then
+  if [[ ! -f $armed && " $(cat "$cmdline" 2>/dev/null) " != *" omarchy.tiny "* ]]; then
     exit 1
   fi
   if [[ ! -f $runtime ]]; then

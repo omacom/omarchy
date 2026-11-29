@@ -32,7 +32,7 @@ armed=$state/agent-mode
 added_tiny=$state/agent-mode-tiny
 added_unlock=$state/agent-mode-unlock
 added_sudo=$state/agent-mode-sudo
-saved_profile=$state/agent-mode-power-profile
+previous_resume=$state/agent-mode-previous-resume.json
 served_model=$state/agent-mode-model
 resume_state=$state/agent-resume.json
 # The resume starts the local model it needs before the agent comes back.
@@ -40,7 +40,6 @@ resume_dropin=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/omarchy-agent-resum
 # Tests point these at files of their own.
 greetd_config=${OMARCHY_AGENT_MODE_GREETD_CONFIG:-/etc/greetd/config.toml}
 sddm_autologin=${OMARCHY_AGENT_MODE_SDDM_AUTOLOGIN:-/etc/sddm.conf.d/autologin.conf}
-power_profile=(org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile)
 
 usage() {
   echo "Usage: omarchy-agent-mode [--sudo] [--model <recipe>] [resume options] | off | status" >&2
@@ -70,21 +69,11 @@ root_encrypted() {
 }
 
 # The shell, which otherwise picks the power profile, isn't there in Tiny, and
-# power-profiles-daemon remembers a profile across reboots: setting it once is
-# enough, and off puts back the one it replaced.
+# power-profiles-daemon remembers a profile across reboots, so setting it once
+# is enough. A desktop login sets it back (omarchy-powerprofiles-init).
 use_performance() {
-  local type profile
-  if [[ ! -f $saved_profile ]] && read -r type profile < <(busctl get-property "${power_profile[@]}" 2>/dev/null) && [[ -n $profile ]]; then
-    printf '%s\n' "${profile//\"/}" >"$saved_profile"
-  fi
-  if ! busctl set-property "${power_profile[@]}" s performance 2>/dev/null; then
-    echo "Couldn't switch to the performance power profile: omarchy-powerprofiles-set ac performance" >&2
-  fi
-}
-
-restore_power_profile() {
-  if [[ -f $saved_profile ]] && busctl set-property "${power_profile[@]}" s "$(<"$saved_profile")"; then
-    rm -f "$saved_profile"
+  if ! powerprofilesctl set performance 2>/dev/null; then
+    echo "Couldn't switch to the performance power profile: powerprofilesctl set performance" >&2
   fi
 }
 
@@ -113,8 +102,11 @@ off)
   if [[ -f $added_unlock ]] && omarchy-setup-security-passwordless-login --disable; then
     rm -f "$added_unlock"
   fi
-  restore_power_profile
-  omarchy-agent-resume off >/dev/null
+  # Only agent mode's own resume: run when agent mode is off, this leaves a
+  # one-shot resume of the user's alone.
+  if [[ -f $armed ]]; then
+    omarchy-agent-resume off >/dev/null
+  fi
   if [[ -f $resume_dropin ]]; then
     rm -f "$resume_dropin"
     systemctl --user daemon-reload
@@ -127,11 +119,13 @@ off)
     echo "Agent mode is off, but boot still unlocks the disk by itself: omarchy-setup-security-passwordless-login --disable" >&2
   fi
   echo "Agent mode is off"
-  # Tiny goes too if agent mode turned it on, which reboots out of it.
+  # Tiny goes too if agent mode turned it on, which reboots out of it into a
+  # desktop that sets the power profile back. A Tiny that stays gets it now.
   if [[ -f $added_tiny ]]; then
     rm -f "$added_tiny"
     exec omarchy-system-tiny off
   fi
+  omarchy-powerprofiles-init
   ;;
 status)
   if [[ -f $armed ]]; then
@@ -214,8 +208,18 @@ serve)
       resume_args+=(--provider "$OMARCHY_AGENT_PROVIDER")
     fi
   fi
+  # The latest thread here, for an agent that can pick one up; one that can't
+  # starts afresh with the prompt.
   if [[ $thread == "false" ]]; then
-    resume_args+=(--continue)
+    check_args=()
+    for ((i = 0; i < ${#resume_args[@]}; i++)); do
+      case ${resume_args[i]} in
+      --agent | --local-model | --provider) check_args+=("${resume_args[i]}" "${resume_args[i + 1]}") ;;
+      esac
+    done
+    if omarchy-agent --check "${check_args[@]}" --continue >/dev/null 2>&1; then
+      resume_args+=(--continue)
+    fi
   fi
   if [[ $prompt == "false" ]]; then
     resume_args+=(--prompt "This machine rebooted into Omarchy's agent mode: it's yours until \`omarchy agent mode off\`. It's Tiny: no shell, notifications or lock screen, only Hyprland and terminals. Carry on where you left off.")
@@ -235,6 +239,11 @@ serve)
   if [[ -t 0 && -z ${OMARCHY_AGENT:-} ]]; then
     at_terminal=true
   fi
+  # --sudo asks before granting, so it needs someone at a terminal to answer.
+  if [[ $sudo_wanted == "true" && $at_terminal == "false" && ! -f $added_sudo ]]; then
+    echo "--sudo asks for confirmation, so run it from a terminal at this machine" >&2
+    exit 1
+  fi
   if [[ $at_terminal == "true" ]] && ! gum confirm "Give this machine to the agent until \`omarchy agent mode off\`, booting into Tiny without the disk password, and reboot now?"; then
     exit 130
   fi
@@ -246,8 +255,15 @@ serve)
     was_armed=true
   fi
   added_now=()
+  # A one-shot resume the user had armed comes back if this arming fails.
+  rm -f "$previous_resume"
+  if [[ $was_armed == "false" && -f $state/agent-resume.json ]]; then
+    cp "$state/agent-resume.json" "$previous_resume"
+  fi
   undo() {
-    if [[ $was_armed == "false" ]]; then
+    if [[ -f $previous_resume ]]; then
+      mv -f "$previous_resume" "$state/agent-resume.json"
+    elif [[ $was_armed == "false" ]]; then
       omarchy-agent-resume off >/dev/null
     fi
     if [[ " ${added_now[*]} " == *" sudo "* ]]; then
@@ -295,16 +311,15 @@ serve)
       echo "Boot will wait for the disk password: from a terminal at this machine, omarchy agent mode turns that off"
     fi
   fi
-  if ! touch "$armed"; then
+  if ! { touch "$armed" && mkdir -p "${resume_dropin%/*}" &&
+    printf '%s\n' "[Service]" "ExecStartPre=-/bin/bash -c 'exec \"\$OMARCHY_PATH/bin/omarchy-agent-mode\" serve'" >"$resume_dropin" &&
+    systemctl --user daemon-reload; }; then
     echo "Couldn't turn agent mode on, so not rebooting" >&2
+    rm -f "$armed" "$resume_dropin"
     undo
     exit 1
   fi
-  mkdir -p "${resume_dropin%/*}"
-  printf '%s\n' "[Service]" \
-    "ExecStartPre=-/bin/bash -c 'exec \"\$OMARCHY_PATH/bin/omarchy-agent-mode\" serve'" \
-    "TimeoutStartSec=infinity" >"$resume_dropin"
-  systemctl --user daemon-reload
+  rm -f "$previous_resume"
   if [[ -n $serve ]]; then
     printf '%s\n' "$serve" >"$served_model"
   else

@@ -14,7 +14,7 @@ mkdir -p "$mock_bin" "$state"
 
 # Every outside effect is logged: Tiny, the resume, passwordless sudo and
 # login, the models, the power profile.
-for cmd in omarchy-system-tiny omarchy-agent-resume systemctl; do
+for cmd in omarchy-system-tiny omarchy-agent-resume omarchy-powerprofiles-init powerprofilesctl systemctl; do
   printf '#!/bin/bash\necho "%s${*:+ $*}" >>"$LOG"\n' "$cmd" >"$mock_bin/$cmd"
 done
 cat >"$mock_bin/omarchy-sudo-passwordless" <<'SH'
@@ -45,13 +45,10 @@ if [[ $1 == "status" ]]; then
   echo '{"models":{"big":{}}}'
 fi
 SH
-cat >"$mock_bin/busctl" <<'SH'
+# Agents that can pick up their latest thread, and one that can't.
+cat >"$mock_bin/omarchy-agent" <<'SH'
 #!/bin/bash
-if [[ $1 == "get-property" ]]; then
-  echo 's "balanced"'
-else
-  echo "busctl set ${*: -1}" >>"$LOG"
-fi
+[[ " $* " != *" --continue "* || " $* " == *" --agent claude "* || " $* " == *" --agent pi "* ]]
 SH
 chmod +x "$mock_bin"/*
 
@@ -79,13 +76,12 @@ printf '[default_session]\ncommand = "greeter"\n' >"$greetd"
 printf '[initial_session]\ncommand = "login-session"\nuser = "%s"\n' "$(id -un)" >"$greetd"
 pass "agent mode refuses where boot doesn't sign in by itself"
 
-# When --sudo is turned down, nothing this run did stays.
+# --sudo asks before granting, so with nobody at a terminal it's refused
+# before anything changes.
 : >"$log"
-! SUDO_FAILS=1 agent_mode --sudo >/dev/null 2>&1 || fail "arming without sudo fails"
-grep -q "^omarchy-agent-resume off" "$log" || fail "a failed arming takes back the resume" "$(cat "$log")"
-! grep -q "^omarchy-system-tiny" "$log" || fail "a failed arming doesn't reboot into Tiny"
-[[ ! -e $state/agent-mode ]] || fail "a failed arming leaves agent mode off"
-pass "an arming that fails takes back what it did and doesn't reboot"
+! agent_mode --sudo >/dev/null 2>&1 || fail "--sudo with no one at a terminal is refused"
+[[ ! -s $log && ! -e $state/agent-mode ]] || fail "a refused --sudo changes nothing" "$(cat "$log")"
+pass "--sudo needs someone at a terminal"
 
 # By default the agent resumes the latest thread here, on every login, starting
 # its model first; agent mode turns on performance and hands over to Tiny,
@@ -96,12 +92,20 @@ agent_mode --agent claude --prompt --sudo >/dev/null
 grep -q "^omarchy-agent-resume set --agent claude --prompt --sudo --continue --every-login$" "$log" ||
   fail "arming resumes the latest thread on every login, passing option values through" "$(cat "$log")"
 grep -q 'omarchy-agent-mode" serve' "$dropin" || fail "the resume starts its model first"
-grep -qx "busctl set performance" "$log" || fail "arming switches to performance"
+grep -qx "powerprofilesctl set performance" "$log" || fail "arming switches to performance"
 grep -qx "omarchy-system-tiny" "$log" || fail "arming hands over to Tiny, which reboots"
 [[ -f $state/agent-mode && -f $state/agent-mode-tiny ]] || fail "arming remembers it turned Tiny on"
 ! grep -q "omarchy-sudo-passwordless" "$log" || fail "a --sudo that is a prompt's value grants nothing"
 ! grep -q "passwordless-login always" "$log" || fail "an arming with no one at a terminal leaves the disk password on"
 pass "arming resumes the latest thread, at performance, in Tiny"
+
+# An agent that can't pick up a thread starts afresh with the prompt.
+rm -f "$state"/agent-mode*
+: >"$log"
+agent_mode --agent grok >/dev/null
+grep -q "^omarchy-agent-resume set --agent grok --prompt .* --every-login$" "$log" ||
+  fail "an agent that can't continue starts afresh" "$(cat "$log")"
+pass "agents that can't pick up a thread still get agent mode"
 
 # Run by an agent on a local model, that agent comes back on that model;
 # --model must be set up here, and is served before the agent resumes.
@@ -126,12 +130,10 @@ pass "an agent comes back on its own local model, started before it resumes"
 
 # off undoes only what agent mode added, Tiny included, which reboots out.
 touch "$state/agent-mode" "$state/agent-mode-sudo" "$state/agent-mode-unlock" "$state/agent-mode-tiny"
-echo balanced >"$state/agent-mode-power-profile"
 : >"$log"
 agent_mode off >/dev/null
 grep -qx "omarchy-sudo-passwordless --disable" "$log" || fail "off turns off the sudo agent mode added"
 grep -qx "omarchy-setup-security-passwordless-login --disable" "$log" || fail "off turns off the passwordless login agent mode added"
-grep -qx "busctl set balanced" "$log" || fail "off puts back the power profile"
 grep -q "^omarchy-agent-resume off" "$log" || fail "off stops the resume"
 [[ ! -e $dropin ]] || fail "off removes the resume's model start"
 grep -qx "omarchy-system-tiny off" "$log" || fail "off turns off the Tiny agent mode added"
@@ -139,4 +141,8 @@ touch "$state/agent-mode"
 : >"$log"
 agent_mode off >/dev/null
 ! grep -q "passwordless\|omarchy-system-tiny" "$log" || fail "off leaves what agent mode didn't turn on" "$(cat "$log")"
+grep -qx "omarchy-powerprofiles-init" "$log" || fail "off in a Tiny that stays sets the power profile back"
+: >"$log"
+agent_mode off >/dev/null
+! grep -q "omarchy-agent-resume off" "$log" || fail "off when agent mode is off leaves a resume of the user's"
 pass "off undoes only what agent mode added"

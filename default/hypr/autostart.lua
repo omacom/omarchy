@@ -2,8 +2,12 @@ hl.on("hyprland.start", function()
   -- Slow app launch fix -- set systemd and D-Bus activation vars before
   -- starting session services.
   hl.exec_cmd("dbus-update-activation-environment --systemd --all")
-  -- Tiny starts only its background and a terminal (default/hypr/tiny.lua).
+  -- Tiny starts its background and a terminal (default/hypr/tiny.lua), and
+  -- besides only what keeps the machine whole: queued next-boot work, and
+  -- drives that unlock with their keyfile.
   if o.tiny() then
+    hl.exec_cmd("omarchy-provision-next-boot")
+    hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
     return
   end
 

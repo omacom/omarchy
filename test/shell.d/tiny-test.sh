@@ -51,11 +51,20 @@ tiny off
 ! grep -q "reboot" "$log" || fail "off from the desktop doesn't reboot"
 pass "off reboots out of Tiny, and only out of it"
 
+# Agent mode is Tiny and more, so Tiny's own off points at agent mode's.
+tiny >/dev/null
+touch "$state/agent-mode"
+! tiny off 2>/dev/null || fail "off refuses while agent mode is on"
+[[ -f $state/tiny ]] || fail "a refused off leaves Tiny on"
+[[ $(tiny status) == *"omarchy agent mode off"* ]] || fail "status points at agent mode's off"
+rm -f "$state/agent-mode" "$state/tiny" "$test_tmp/run/omarchy-tiny"
+pass "Tiny under agent mode is turned off with agent mode"
+
 # omarchy.tiny on the kernel command line makes that boot Tiny alone.
 echo "root=/dev/mapper/root quiet omarchy.tiny" >"$test_tmp/cmdline"
 tiny take || fail "a boot with omarchy.tiny is Tiny"
 [[ ! -e $state/tiny ]] || fail "omarchy.tiny doesn't turn Tiny on for later boots"
-echo "root=/dev/mapper/root omarchy.tinyfoo" >"$test_tmp/cmdline"
+echo "root=/dev/mapper/root omarchy.tinyfoo x=omarchy.tiny" >"$test_tmp/cmdline"
 rm -f "$test_tmp/run/omarchy-tiny"
 ! tiny take || fail "only omarchy.tiny itself counts"
 pass "omarchy.tiny at the boot menu makes one boot Tiny"
