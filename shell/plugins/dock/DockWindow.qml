@@ -433,7 +433,10 @@ PanelWindow {
     width: window.vertical ? depth : body.width + reach * 2
     height: window.vertical ? body.height + reach * 2 : depth
 
-    renderStrategy: Canvas.Cooperative
+    // Painted before the frame that shows it: a dock arriving with a switch
+    // of workspace is out at once, and a mist painted a frame behind would
+    // flash the one for the workspace just left.
+    renderStrategy: Canvas.Immediate
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
     onTintChanged: requestPaint()
@@ -500,7 +503,8 @@ PanelWindow {
     LayoutMirroring.enabled: false
     LayoutMirroring.childrenInherit: true
 
-    property real panelPadding: window.dock && window.dock.shelf ? Style.space(12) : 0
+    readonly property real targetPadding: window.dock && window.dock.shelf ? Style.space(12) : 0
+    property real panelPadding: targetPadding
     Behavior on panelPadding {
       enabled: window.shown
       NumberAnimation { duration: Style.duration(240); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
@@ -508,21 +512,51 @@ PanelWindow {
     width: slots.implicitWidth + panelPadding * 2
     height: slots.implicitHeight + panelPadding * 2
     // How far the dock is tucked past its edge. Auto-hide slides it, but only
-    // while the dock is on screen: a dock that was not shown appears where it
-    // belongs at once. Between a tiled workspace and a floating one with the
-    // dock always out, it is on screen throughout, so it slides.
-    property real tuck: window.tucked ? window.slotSize + panelPadding * 2 + window.gap : 0
+    // on the workspace it was already out on: a dock that was not shown, or
+    // one arriving with a switch of workspace, is where it belongs at once.
+    // Switching happens all day, and a dock sliding off as the windows come
+    // in says nothing about where either went.
+    readonly property real tuckTarget: window.tucked ? window.slotSize + targetPadding * 2 + window.gap : 0
+    property real tuck: 0
+    // The workspace the dock has been placed on. It follows a switch only
+    // once everything the switch changes has settled, so whatever comes of
+    // the switch finds the two apart, in whichever order the bindings update.
+    property int tuckWorkspace: -1
+
+    function placeTuck() {
+      tuckMotion.stop()
+      if (window.shown && tuckWorkspace === window.workspaceId) {
+        tuckMotion.to = tuckTarget
+        tuckMotion.start()
+      } else {
+        tuck = tuckTarget
+      }
+    }
+
+    function settleWorkspace() {
+      tuckWorkspace = window.workspaceId
+    }
+
+    onTuckTargetChanged: placeTuck()
+    Component.onCompleted: {
+      settleWorkspace()
+      tuck = tuckTarget
+    }
+
+    Connections {
+      target: window
+      function onWorkspaceIdChanged() { Qt.callLater(body.settleWorkspace) }
+    }
 
     // Tucking away is quicker than coming back, though not so quick that the
     // dock seems to vanish rather than slide off. A gentler curve than
     // Style.easeOut, which crosses the short slide in a frame or two.
-    Behavior on tuck {
+    NumberAnimation {
       id: tuckMotion
-      enabled: window.shown
-      NumberAnimation {
-        duration: Style.duration(tuckMotion.targetValue > 0 ? 156 : 180)
-        easing.type: Easing.OutCubic
-      }
+      target: body
+      property: "tuck"
+      duration: Style.duration(tuckMotion.to > 0 ? 156 : 180)
+      easing.type: Easing.OutCubic
     }
 
     x: window.position === "left" ? window.gap - tuck
@@ -685,7 +719,8 @@ PanelWindow {
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
 
       Grid {
-        readonly property int square: Math.round(window.iconSize * 0.22)
+        // Snapped to device pixels, so a scaled display can use its half steps.
+        readonly property real square: Math.round(window.iconSize * 0.185 * Screen.devicePixelRatio) / Screen.devicePixelRatio
         // A theme change fades it with the bar's palette.
         property color tint: Commons.Color.bar.text
 
@@ -693,7 +728,7 @@ PanelWindow {
 
         anchors.centerIn: parent
         columns: 3
-        spacing: Math.round(window.iconSize * 0.1)
+        spacing: Math.round(window.iconSize * 0.09)
 
         Repeater {
           model: 9
@@ -1023,7 +1058,7 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["dwindle", Commons.I18n.t("dock.layoutTiling")], ["scrolling", Commons.I18n.t("dock.layoutScrolling")], ["floating", Commons.I18n.t("dock.layoutFloating")]]
+        model: [["dwindle", Commons.I18n.t("dock.layoutTiling")], ["floating", Commons.I18n.t("dock.layoutFloating")], ["scrolling", Commons.I18n.t("dock.layoutScrolling")]]
 
         delegate: PopupMenuRow {
           required property var modelData

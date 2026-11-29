@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Print the layout of a workspace: dwindle, scrolling, or floating
+# omarchy:summary=Print the layout of a workspace: dwindle, floating, or scrolling
 # omarchy:args=[workspace-id]
 
 if [[ -n $1 ]]; then

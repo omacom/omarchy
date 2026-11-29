@@ -56,10 +56,23 @@ Item {
     return out
   }
 
+  // Entries that name a web app's window, which can claim that app's other
+  // windows.
+  readonly property var webAppEntries: {
+    var values = DesktopEntries.applications.values
+    var out = []
+    for (var i = 0; i < values.length; i++) {
+      var entry = values[i]
+      if (String(entry.startupClass || "").indexOf("chrome-") === 0)
+        out.push({ id: entry.id, startupClass: entry.startupClass })
+    }
+    return out
+  }
+
   function entryForAppId(appId) {
     var entry = DesktopEntries.heuristicLookup(appId)
     if (entry) return entry
-    var id = DockModel.claimingEntryId(appId, root.terminalEntries)
+    var id = DockModel.claimingEntryId(appId, root.terminalEntries) || DockModel.webAppEntryId(appId, root.webAppEntries)
     return id ? DesktopEntries.byId(id) : null
   }
 
@@ -169,8 +182,13 @@ Item {
 
   function iconFor(item) {
     var entry = entryFor(item)
-    var icon = entry && entry.icon ? entry.icon : (item ? item.key : "")
-    return root.appLibrary ? root.appLibrary.iconSource(icon) : Quickshell.iconPath(icon, true)
+    var candidates = DockModel.iconCandidates(entry ? entry.icon : "", item ? item.key : "")
+    if (root.appLibrary) return root.appLibrary.iconSource(candidates)
+    for (var i = 0; i < candidates.length; i++) {
+      var themed = Quickshell.iconPath(candidates[i], true)
+      if (themed.length > 0) return themed
+    }
+    return Quickshell.iconPath("application-x-executable", true)
   }
 
   function launch(item) {

@@ -48,13 +48,16 @@ Item {
   property string omarchyConfigDir: home + "/.config/omarchy"
   property var fallbackBarConfig: ({
     position: "top",
-    background: "opaque",
+    background: "none",
     layout: { left: [], centerBegin: [], center: [], centerEnd: [], right: [] }
   })
   property var layoutConfig: fallbackBarConfig.layout
   property bool requestedTransparent: false
   property bool useTransparentForeground: false
   property bool transparent: false
+  // A soft edge gradient behind a clear bar when the wallpaper strip cannot
+  // hold readable contrast on its own, matching the dock's mist.
+  property bool barMist: false
   // The shell has just started. A bar going clear at runtime keeps its
   // background until its text color is known, but at startup there is no bar
   // on screen to keep: holding the background there shows a solid bar for the
@@ -789,7 +792,7 @@ Item {
     position = normalizePosition(config.position)
     // opaque, glassy or none; a config from before background says
     // transparent instead.
-    var look = config.background || (config.transparent === true ? "none" : "opaque")
+    var look = config.background || (config.transparent === false ? "opaque" : "none")
     setRequestedTransparency(look === "none")
     // A bar going clear waits for its text color before dropping its
     // background, so a glassy one stays glassy until then rather than
@@ -1449,6 +1452,7 @@ Item {
     if (!nextTransparent) {
       foregroundAnimationEnabled = false
       useTransparentForeground = false
+      barMist = false
       transparent = false
       transparentForeground = themeForeground
       restoreForegroundAnimation()
@@ -1472,8 +1476,15 @@ Item {
     transparentForegroundTimer.restart()
   }
 
+  property bool transparentForegroundRefreshPending: false
+
   function refreshTransparentForeground() {
-    if (!requestedTransparent || transparentForegroundProc.running) return
+    if (!requestedTransparent) return
+    if (transparentForegroundProc.running) {
+      transparentForegroundRefreshPending = true
+      return
+    }
+    transparentForegroundRefreshPending = false
 
     transparentForegroundProc.command = [
       "omarchy-bar-text-color",
@@ -1500,7 +1511,7 @@ Item {
 
   Timer {
     id: transparentForegroundTimer
-    interval: 120
+    interval: 50
     repeat: false
     onTriggered: root.refreshTransparentForeground()
   }
@@ -1510,16 +1521,39 @@ Item {
     stdout: SplitParser {
       onRead: function(line) {
         var value = String(line || "").trim()
-        if (!/^#[0-9A-Fa-f]{6}$/.test(value)) return
+        var useMist = value === "mist"
+        if (!useMist && !/^#[0-9A-Fa-f]{6}$/.test(value)) return
 
+        // Jump when entering clear mode from opaque/glassy or at startup, but
+        // cross-fade when switching wallpapers on an already-clear bar so the
+        // text color glides with the mist fade.
+        var animateForeground = root.transparent && !root.starting
         root.starting = false
-        root.foregroundAnimationEnabled = false
-        root.transparentForeground = value
-        if (root.requestedTransparent) {
-          root.useTransparentForeground = true
-          root.transparent = true
+        if (!animateForeground) root.foregroundAnimationEnabled = false
+        if (useMist) {
+          root.transparentForeground = root.themeForeground
+          if (root.requestedTransparent) {
+            root.glassy = false
+            root.barMist = true
+            root.useTransparentForeground = false
+            root.transparent = true
+          }
+        } else {
+          root.transparentForeground = value
+          if (root.requestedTransparent) {
+            root.glassy = false
+            root.barMist = false
+            root.useTransparentForeground = true
+            root.transparent = true
+          }
         }
-        root.restoreForegroundAnimation()
+        if (!animateForeground) root.restoreForegroundAnimation()
+      }
+    }
+    onExited: {
+      if (root.transparentForegroundRefreshPending) {
+        root.transparentForegroundRefreshPending = false
+        root.scheduleTransparentForegroundRefresh()
       }
     }
   }
@@ -1651,6 +1685,18 @@ Item {
     model: Quickshell.screens
 
     delegate: Component {
+      BarMistPanel {
+        required property var modelData
+
+        screen: modelData
+      }
+    }
+  }
+
+  Variants {
+    model: Quickshell.screens
+
+    delegate: Component {
       BarPanel {
         required property var modelData
 
@@ -1681,6 +1727,63 @@ Item {
 
         screen: modelData
         ghostScreen: modelData
+      }
+    }
+  }
+
+  // Soft background-tinted mist behind a clear bar when the wallpaper strip
+  // cannot hold readable contrast on its own. Lives on the bottom layer so it
+  // softens only the wallpaper and never clouds tiled or floating windows.
+  // Stays mapped (empty) while in clear mode so fading in never loses its
+  // opening frames to a ~150ms Wayland layer-surface remap.
+  component BarMistPanel: PanelWindow {
+    id: mistWindow
+
+    readonly property int depth: Math.round(root.thicknessFor(screen) * 1.5)
+    readonly property bool shown: root.barMist && !root.barHidden
+    property real mistOpacity: shown ? 1 : 0
+    Behavior on mistOpacity {
+      NumberAnimation {
+        duration: Style.duration(mistWindow.shown ? 180 : 156)
+        easing.type: Easing.OutCubic
+      }
+    }
+
+    visible: root.requestedTransparent && !root.barHidden
+    color: "transparent"
+    surfaceFormat.opaque: false
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.namespace: "omarchy-bar-mist"
+    WlrLayershell.layer: WlrLayer.Bottom
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    mask: Region {}
+
+    anchors {
+      top: root.position === "top" || root.vertical
+      bottom: root.position === "bottom" || root.vertical
+      left: root.position === "left" || !root.vertical
+      right: root.position === "right" || !root.vertical
+    }
+
+    implicitWidth: root.vertical ? depth : 0
+    implicitHeight: root.vertical ? 0 : depth
+
+    Rectangle {
+      id: mistFill
+      visible: mistWindow.mistOpacity > 0
+      anchors.fill: parent
+      opacity: mistWindow.mistOpacity
+      readonly property bool near: root.position === "top" || root.position === "left"
+      gradient: Gradient {
+        orientation: root.vertical ? Gradient.Horizontal : Gradient.Vertical
+        GradientStop { position: 0.00; color: Util.alpha(root.background, mistFill.near ? 0.62 : 0.00) }
+        GradientStop { position: 0.14; color: Util.alpha(root.background, mistFill.near ? 0.61 : 0.02) }
+        GradientStop { position: 0.28; color: Util.alpha(root.background, mistFill.near ? 0.54 : 0.10) }
+        GradientStop { position: 0.42; color: Util.alpha(root.background, mistFill.near ? 0.40 : 0.24) }
+        GradientStop { position: 0.58; color: Util.alpha(root.background, mistFill.near ? 0.24 : 0.40) }
+        GradientStop { position: 0.72; color: Util.alpha(root.background, mistFill.near ? 0.10 : 0.54) }
+        GradientStop { position: 0.86; color: Util.alpha(root.background, mistFill.near ? 0.02 : 0.61) }
+        GradientStop { position: 1.00; color: Util.alpha(root.background, mistFill.near ? 0.00 : 0.62) }
       }
     }
   }

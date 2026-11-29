@@ -192,6 +192,8 @@
   "gitSetup.emailPrompt": "E-mailadresse> ",
   "gitSetup.ghSignIn": "Log ind på GitHub?",
   "gitSetup.ghSignedIn": "Allerede logget ind på GitHub.",
+  "gitSetup.ghTokenIntro": "Generer tokenet på GitHub-siden, der åbner i din browser, og indsæt det her.",
+  "gitSetup.ghTokenPrompt": "Token> ",
   "gitSetup.intro": "Angiv det navn og den e-mail, der bruges til dine git-commits.",
   "gitSetup.namePlaceholder": "Dit fulde navn",
   "gitSetup.namePrompt": "Fulde navn> ",

@@ -191,6 +191,8 @@
   "gitSetup.emailPrompt": "Địa chỉ email> ",
   "gitSetup.ghSignIn": "Đăng nhập GitHub?",
   "gitSetup.ghSignedIn": "Đã đăng nhập GitHub.",
+  "gitSetup.ghTokenIntro": "Tạo token trên trang GitHub đang mở trong trình duyệt của bạn, rồi dán vào đây.",
+  "gitSetup.ghTokenPrompt": "Token> ",
   "gitSetup.intro": "Đặt tên và email dùng cho các commit git của bạn.",
   "gitSetup.namePlaceholder": "Họ và tên đầy đủ",
   "gitSetup.namePrompt": "Họ tên> ",

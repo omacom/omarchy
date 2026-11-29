@@ -194,6 +194,8 @@
   "gitSetup.emailPrompt": "Адрес электронной почты> ",
   "gitSetup.ghSignIn": "Войти в GitHub?",
   "gitSetup.ghSignedIn": "Вы уже вошли в GitHub.",
+  "gitSetup.ghTokenIntro": "Создайте токен на странице GitHub, открывающейся в вашем браузере, затем вставьте его сюда.",
+  "gitSetup.ghTokenPrompt": "Токен> ",
   "gitSetup.intro": "Укажите имя и адрес электронной почты для ваших коммитов git.",
   "gitSetup.namePlaceholder": "Ваше полное имя",
   "gitSetup.namePrompt": "Полное имя> ",
