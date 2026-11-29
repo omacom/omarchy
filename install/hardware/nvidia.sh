@@ -29,18 +29,10 @@ elif omarchy-hw-nvidia; then
 
   # Per-session Hyprland NVIDIA env vars are handled by default/hypr/nvidia.lua.
 
-  # Configure modprobe for early KMS and framebuffer handoff.
-  # Suspend/resume VRAM preservation is owned by the driver packages:
-  # nvidia-utils ships NVreg_UseKernelSuspendNotifiers=1 and
-  # NVreg_TemporaryFilePath=/var/tmp (disabling the legacy systemd sleep
-  # units on 595+ open modules), while nvidia-580xx-utils ships
-  # NVreg_PreserveVideoMemoryAllocations=1, NVreg_TemporaryFilePath=/var/tmp,
-  # and enables nvidia-{suspend,resume,hibernate}.service in post_install.
-  # NVreg_UsePageAttributeTable was removed in NVIDIA 610+ and already
-  # defaults on in 580xx.
+  # Configure modprobe for early KMS
   mkdir -p /etc/modprobe.d
   cat > /etc/modprobe.d/nvidia.conf <<'EOF'
-options nvidia_drm modeset=1 fbdev=1
+options nvidia_drm modeset=1
 EOF
 
   # Configure mkinitcpio for early loading

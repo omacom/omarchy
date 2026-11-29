@@ -16,14 +16,6 @@ if o.shell_succeeds(o.shell_quote(nvidia)) then
   -- GSK_RENDERER with hl.env in your Hyprland config, which loads after this.
   hl.env("GSK_RENDERER", "gl")
 
-  -- Raise NVIDIA's OpenGL/Vulkan shader disk cache cap from its 1 GiB default
-  -- to avoid shader eviction and recompile stutters across browsers, games,
-  -- and desktop apps. Respects overrides from uwsm/env.d or Hyprland config.
-  local shader_cache_size = os.getenv("__GL_SHADER_DISK_CACHE_SIZE")
-  if not shader_cache_size or shader_cache_size == "" then
-    hl.env("__GL_SHADER_DISK_CACHE_SIZE", "4294967296")
-  end
-
   -- On hybrid laptops the display is wired to the iGPU, so forcing NVIDIA's
   -- VA-API/GLX drivers globally breaks Chromium-based browsers (black video).
   -- Only apply those when NVIDIA actually drives the display.
