@@ -16,11 +16,8 @@ ShellRoot {
   readonly property string look: Quickshell.env("OMARCHY_SCREENSAVER_LOOK") || ""
   readonly property int lookSeconds: parseInt(Quickshell.env("OMARCHY_SCREENSAVER_SECONDS") || "8")
 
-  // A screensaver is made at the size of its screen, once that has settled, and
-  // made again if it ever changes: an animator takes its start and end when it
-  // starts, so a screensaver has to know its size from its first line. One that
-  // declares colors or branding gets the theme's colors and the branding text.
-  // It is disabled, so it can never keep the input that dismisses it.
+  // Made at its screen's size once that has settled, and again if it changes,
+  // since an animator takes its ends when it starts. Disabled, so it gets no input.
   component Scene: Item {
     id: scene
 
