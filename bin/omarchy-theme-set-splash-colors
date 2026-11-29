@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Write the boot splash and login screen colors
+# omarchy:summary=Write the boot splash, login screen, and shutdown colors
 # omarchy:args=<background> <foreground> <accent> <error>
 # omarchy:hidden=true
 
@@ -13,9 +13,9 @@ if (( EUID == 0 )); then
   export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
 fi
 
-# The path etc/sudoers.d/omarchy-theme-login names. The privileged half always
+# The path etc/sudoers.d/omarchy-theme-splash names. The privileged half always
 # runs from there, so the rule matches even where $OMARCHY_PATH is a checkout.
-PACKAGED_PATH=/usr/bin/omarchy-theme-set-login-colors
+PACKAGED_PATH=/usr/bin/omarchy-theme-set-splash-colors
 
 # The login screen's copy, which the greeter user reads, and the boot splash's
 # on the ESP, which systemd-stub hands the initramfs as a credential. Both
@@ -24,7 +24,7 @@ SYSTEM_DIR=/var/lib/omarchy/login
 CREDENTIAL=loader/credentials/omarchy-splash.cred
 
 usage() {
-  echo "Usage: omarchy-theme-set-login-colors <background> <foreground> <accent> <error>" >&2
+  echo "Usage: omarchy-theme-set-splash-colors <background> <foreground> <accent> <error>" >&2
 }
 
 if (( $# != 4 )); then
@@ -37,14 +37,14 @@ fi
 # there).
 for color in "$@"; do
   if [[ ! $color =~ ^[0-9a-f]{6}$ ]]; then
-    echo "omarchy-theme-set-login-colors: expected six lowercase hex digits, got '$color'" >&2
+    echo "omarchy-theme-set-splash-colors: expected six lowercase hex digits, got '$color'" >&2
     exit 1
   fi
 done
 
 # True when sudo would run this exact command without stopping for a password:
 # the long listing prints the matched entry's tags, so !authenticate is the
-# grant in etc/sudoers.d/omarchy-theme-login and not the blanket %wheel rule.
+# grant in etc/sudoers.d/omarchy-theme-splash and not the blanket %wheel rule.
 sudo_grants_passwordless() {
   sudo -n -l -l "$PACKAGED_PATH" "$@" 2>/dev/null | grep -q '!authenticate'
 }
@@ -64,12 +64,13 @@ require_root "$@"
 colors=$(printf 'background=#%s\nforeground=#%s\naccent=#%s\nerror=#%s\n' "$@")
 
 staged=""
-cleanup() {
+discard_staged() {
   if [[ -n $staged ]]; then
     rm -f "$staged"
+    staged=""
   fi
 }
-trap cleanup EXIT
+trap discard_staged EXIT
 
 # Writes $colors to $1 through a file beside it, so a reader never sees half of
 # it, replacing whatever was there (a symlink included) rather than writing
@@ -77,10 +78,22 @@ trap cleanup EXIT
 publish() {
   local dest=$1
   staged=$(mktemp "${dest%/*}/.${dest##*/}.XXXXXXXX") || return 1
-  printf '%s\n' "$colors" >"$staged" || return 1
+  printf '%s\n' "$colors" >"$staged" || { discard_staged; return 1; }
   # The ESP's FAT has no modes to set; the login screen's copy needs this one.
-  chmod 0644 "$staged" 2>/dev/null || [[ $dest != "$SYSTEM_DIR"/* ]] || return 1
-  mv -fT -- "$staged" "$dest" || return 1
+  chmod 0644 "$staged" 2>/dev/null || [[ $dest != "$SYSTEM_DIR"/* ]] || { discard_staged; return 1; }
+  mv -fT -- "$staged" "$dest" || { discard_staged; return 1; }
+  staged=""
+}
+
+# Renders the 180x180 Omarchy shutdown icon via omarchy-theme-set-splash-icon
+# and publishes it atomically beside the login colors so both Plymouth and
+# ShutdownCover.qml display the exact same file.
+publish_shutdown_icon() {
+  local accent=$1 dest=$2
+  staged=$(mktemp "${dest%/*}/.${dest##*/}.XXXXXXXX") || return 1
+  omarchy-theme-set-splash-icon "$accent" "$staged" || { discard_staged; return 1; }
+  chmod 0644 "$staged" || { discard_staged; return 1; }
+  mv -fT -- "$staged" "$dest" || { discard_staged; return 1; }
   staged=""
 }
 
@@ -98,22 +111,28 @@ if mountpoint -q "$esp"; then
   if mkdir -p "$esp/${CREDENTIAL%/*}" && publish "$esp/$CREDENTIAL"; then
     :
   else
-    echo "omarchy-theme-set-login-colors: cannot write $esp/$CREDENTIAL" >&2
+    echo "omarchy-theme-set-splash-colors: cannot write $esp/$CREDENTIAL" >&2
     failed=1
   fi
 elif [[ -f /etc/default/limine ]]; then
-  echo "omarchy-theme-set-login-colors: the ESP at $esp is not mounted" >&2
+  echo "omarchy-theme-set-splash-colors: the ESP at $esp is not mounted" >&2
   failed=1
 fi
 
-# The login screen's copy goes last. omarchy-theme-set-login skips this command
-# while that copy holds the theme's colors, so it says when the boot splash's
-# copy did not take them, and the next theme change writes both again.
-if (( failed )); then
-  colors+=$'\n'"# The boot splash's copy on the ESP did not take these colors."
+install -d -m 0755 -o root -g root "$SYSTEM_DIR"
+if ! publish_shutdown_icon "$3" "$SYSTEM_DIR/shutdown.png"; then
+  echo "omarchy-theme-set-splash-colors: cannot write $SYSTEM_DIR/shutdown.png" >&2
+  failed=1
 fi
 
-install -d -m 0755 -o root -g root "$SYSTEM_DIR"
+# The login screen's copy goes last. omarchy-theme-set-splash skips this command
+# while that copy holds the theme's colors and the shutdown icon exists, so it
+# says when the boot splash's copy or the shutdown icon did not take them, and
+# the next theme change writes everything again.
+if (( failed )); then
+  colors+=$'\n'"# The boot splash or shutdown copy did not take these colors."
+fi
+
 publish "$SYSTEM_DIR/colors" || failed=1
 
 exit "$failed"
