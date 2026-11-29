@@ -135,6 +135,9 @@ if [[ ${1:-} == -r ]]; then
       exit 1
     fi
     rm -rf "$sys/module/$module"
+    if [[ $module == hci_bcm4377 ]]; then
+      rm -f "$sys/bus/pci/devices/0000:73:00.1/driver"
+    fi
   done
   exit 0
 fi
@@ -147,6 +150,9 @@ for module in "$@"; do
     printf 'power_state=%s\n' "$(<"$sys/bus/pci/devices/0000:73:00.0/power_state")" >>"$TEST_LOG"
   fi
   mkdir -p "$sys/module/$module"
+  if [[ $module == hci_bcm4377 && -d $sys/bus/pci/devices/0000:73:00.1 ]]; then
+    ln -sfn driver "$sys/bus/pci/devices/0000:73:00.1/driver"
+  fi
   if [[ $module == brcmfmac && ${RECOVER_IFACE:-0} == 1 ]]; then
     mkdir -p "$sys/class/net/wlp115s0f0/device"
     ln -sfn "$sys/bus/pci/drivers/brcmfmac" "$sys/class/net/wlp115s0f0/device/driver"
@@ -1221,3 +1227,32 @@ grep -Fq $'nmcli\tradio\twifi\ton' "$calls" &&
 [[ $(<"$rfkill_dir/pci-0000:73:00.0:wlan") == 1 ]] ||
   fail "attempt 2 preserves the persisted Wi-Fi soft block"
 pass "a user Wi-Fi toggle during partial-rescan retries is preserved"
+
+# Retry after reload was cancelled between Wi-Fi removal and Bluetooth removal,
+# and Bluetooth already rebound before the retry ran: retry must unload
+# hci_bcm4377 first, remove the unreset Bluetooth function, rescan both back,
+# and clear the stamp.
+setup_sysfs
+rm -f "$sys/bus/pci/devices/0000:73:00.0"
+rm -rf "$sys/module/brcmfmac" "$sys/class/net/wlp115s0f0"
+# hci_bcm4377 is loaded and bound to 0000:73:00.1; stamp recorded bt_remove_pending=1 upfront.
+printf '%s\n1\n1\n' "$sys/class/pci_bus/0000:73/rescan" >"$run/omarchy-t2-bcm4377-rescan"
+(
+  sleep 0.1
+  ln -sfn "$sys/devices/pci0000:00/0000:00:1c.0/0000:73:00.0" "$sys/bus/pci/devices/0000:73:00.0"
+) &
+set +e
+D0_SLEEP=0.05 D0_TRIES=40 RECOVER_IFACE=1 run_helper "$suspend" resume
+status=$?
+set -e
+wait
+assert_status 0 "$status" "retry unloads rebound hci_bcm4377 before retrying Bluetooth removal"
+log_before $'modprobe\t-r\thci_bcm4377' $'modprobe\thci_bcm4377' ||
+  fail "retry unloads hci_bcm4377 before removing BT and reloads it after rescan" "$(cat "$calls")"
+grep -qx '1' "$sys/bus/pci/devices/0000:73:00.1/remove" ||
+  fail "retry removes the unreset Bluetooth PCI function after unloading hci_bcm4377"
+grep -qx '1' "$sys/devices/pci0000:00/0000:00:1c.0/pci_bus/0000:73/rescan" ||
+  fail "retry rescans the downstream PCI bus"
+[[ ! -e $run/omarchy-t2-bcm4377-rescan ]] ||
+  fail "retry clears the recovery stamp once both functions are reset and present"
+pass "retry unloads rebound hci_bcm4377 and resets Bluetooth after a mid-removal cancel"

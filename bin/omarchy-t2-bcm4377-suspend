@@ -500,11 +500,20 @@ bcm4377_bus_rescan_path() {
 }
 
 # Store the downstream bus rescan path, whether Bluetooth was present before
-# removal, and whether Bluetooth removal failed and still needs to be retried.
+# removal, and whether Bluetooth removal still needs to happen. Written
+# atomically via rename so an interruption never leaves a truncated stamp.
 write_rescan_stamp() {
-  local rescan_path=$1 expect_bt=$2 bt_remove_pending=$3
+  local rescan_path=$1 expect_bt=$2 bt_remove_pending=$3 tmp
   mkdir -p "${rescan_stamp%/*}" || return 1
-  printf '%s\n%s\n%s\n' "$rescan_path" "$expect_bt" "$bt_remove_pending" >"$rescan_stamp" || return 1
+  tmp="$rescan_stamp.tmp.$$"
+  if ! printf '%s\n%s\n%s\n' "$rescan_path" "$expect_bt" "$bt_remove_pending" >"$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  if ! mv -Tf "$tmp" "$rescan_stamp"; then
+    rm -f "$tmp"
+    return 1
+  fi
 }
 
 bt_remove_is_pending() {
@@ -542,14 +551,14 @@ complete_pending_rescan() {
     if ((bt_remove_pending == 1)); then
       bbdf=$(bt_bdf || true)
       if [[ -n $bbdf ]]; then
-        if pci_func_bound "$bbdf"; then
-          echo "warning: BCM4377 Bluetooth function ($bbdf) is bound; cannot retry removal" >&2
-          exit 1
-        fi
         if loaded hci_bcm4377; then
           unload_bluetooth || exit 1
         fi
-        if pci_func_bound "$bbdf" || [[ ! -w $sys_root/bus/pci/devices/$bbdf/remove ]]; then
+        if pci_func_bound "$bbdf"; then
+          echo "warning: BCM4377 Bluetooth function ($bbdf) is still bound; cannot retry removal" >&2
+          exit 1
+        fi
+        if [[ ! -w $sys_root/bus/pci/devices/$bbdf/remove ]]; then
           exit 1
         fi
         echo "retrying removal of BCM4377 Bluetooth PCI function ($bbdf)"
@@ -631,9 +640,10 @@ reenumerate_bcm4377() {
       exit 1
     fi
 
-    # Persist the scoped rescan target before removing either function so
-    # retries and recover can finish the rescan even if both functions vanish.
-    write_rescan_stamp "$rescan_path" "$expect_bt" 0 || exit 1
+    # Persist the scoped rescan target and pending Bluetooth removal before
+    # touching sysfs so cancellation between Wi-Fi and Bluetooth removal
+    # still knows Bluetooth has not been reset yet.
+    write_rescan_stamp "$rescan_path" "$expect_bt" "$expect_bt" || exit 1
 
     echo "re-enumerating unresponsive BCM4377 PCI functions ($wbdf${bbdf:+, $bbdf})"
     if ! printf '1\n' >"$dev/remove"; then
@@ -643,10 +653,11 @@ reenumerate_bcm4377() {
       exit 1
     fi
     if [[ -n $bbdf ]]; then
-      if ! printf '1\n' >"$sys_root/bus/pci/devices/$bbdf/remove"; then
+      if printf '1\n' >"$sys_root/bus/pci/devices/$bbdf/remove"; then
+        write_rescan_stamp "$rescan_path" "$expect_bt" 0 || bt_remove_failed=1
+      else
         echo "warning: failed to remove BCM4377 Bluetooth PCI function ($bbdf)" >&2
         bt_remove_failed=1
-        write_rescan_stamp "$rescan_path" "$expect_bt" 1 || true
       fi
     fi
     sleep "$pci_rescan_sleep"
