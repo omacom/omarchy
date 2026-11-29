@@ -205,6 +205,13 @@ cmd_set() {
     return 2
   fi
 
+  # A local model opens in pi, and a provider in OpenCode, whatever the
+  # default agent is (omarchy-agent), so they need no default.
+  if [[ -z $agent && -n $local_model ]]; then
+    agent=pi
+  elif [[ -z $agent && -n $provider ]]; then
+    agent=opencode
+  fi
   if [[ -z $agent ]]; then
     agent=$(omarchy-default-agent)
   fi

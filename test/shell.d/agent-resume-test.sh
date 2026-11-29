@@ -158,6 +158,9 @@ esac
 SH
 chmod +x "$mock_bin/omarchy-models"
 rm -f "$tui_log"
+OMARCHY_TEST_DEFAULT_AGENT="" run_resume set --local-model big --continue --dir "$work_dir" >/dev/null ||
+  fail "a local model needs no default agent"
+[[ $(run_resume status) == *"agent:    pi"* ]] || fail "a local model resumes in pi"
 run_resume set --agent pi --local-model big --continue --dir "$work_dir" >/dev/null
 [[ $(run_resume status) == *"model:    big (local)"* ]] || fail "status shows the local model"
 run_resume run

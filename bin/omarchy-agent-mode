@@ -37,11 +37,28 @@ served_model=$state/agent-mode-model
 resume_state=$state/agent-resume.json
 # The resume starts the local model it needs before the agent comes back.
 resume_dropin=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/omarchy-agent-resume.service.d/omarchy-agent-mode.conf
+# Tests point these at files of their own.
+greetd_config=${OMARCHY_AGENT_MODE_GREETD_CONFIG:-/etc/greetd/config.toml}
+sddm_autologin=${OMARCHY_AGENT_MODE_SDDM_AUTOLOGIN:-/etc/sddm.conf.d/autologin.conf}
 power_profile=(org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile)
 
 usage() {
   echo "Usage: omarchy-agent-mode [--sudo] [--model <recipe>] [resume options] | off | status" >&2
   exit 2
+}
+
+# Whether boot signs this user in by itself, as encrypted installs do once
+# the disk is unlocked: greetd's initial session, or SDDM's autologin on
+# machines that still use it. Without it, the agent would wait at the login
+# screen.
+autologin_on() {
+  local user
+  user=$(id -un)
+  if [[ -f $greetd_config ]]; then
+    sed -n '/^\[initial_session\]/,/^\[/p' "$greetd_config" | grep -Fqx "user = \"$user\""
+  else
+    grep -Fqsx "User=$user" "$sddm_autologin"
+  fi
 }
 
 # Whether / sits on an encrypted disk. btrfs names the subvolume after the
@@ -203,6 +220,10 @@ serve)
   if [[ $prompt == "false" ]]; then
     resume_args+=(--prompt "This machine rebooted into Omarchy's agent mode: it's yours until \`omarchy agent mode off\`. It's Tiny: no shell, notifications or lock screen, only Hyprland and terminals. Carry on where you left off.")
   fi
+  if ! autologin_on; then
+    echo "Boot doesn't sign $(id -un) in by itself, so the agent would wait at the login screen: sudo omarchy-system-login $(id -un) --autologin, then omarchy agent mode" >&2
+    exit 1
+  fi
   if [[ -n $serve ]] && ! omarchy-models status --json 2>/dev/null | jq -e --arg recipe "$serve" '.models[$recipe]' >/dev/null; then
     echo "No local model $serve is set up on this machine: omarchy models list" >&2
     exit 1
@@ -244,14 +265,22 @@ serve)
   fi
   mkdir -p "$state"
   if [[ $sudo_wanted == "true" && ! -f $added_sudo ]]; then
-    # Even with a timed grant on, the agent needs one that lasts.
+    # Even with a timed grant on, the agent needs one that lasts. A grant that
+    # was on before is the user's: off leaves it, as it can't tell a timed one
+    # from a permanent one.
+    had_sudo=false
+    if omarchy-sudo-passwordless --active; then
+      had_sudo=true
+    fi
     if ! omarchy-sudo-passwordless permanent || ! omarchy-sudo-passwordless --active; then
       echo "The agent didn't get sudo, so not rebooting" >&2
       undo
       exit 1
     fi
-    touch "$added_sudo"
-    added_now+=(sudo)
+    if [[ $had_sudo == "false" ]]; then
+      touch "$added_sudo"
+      added_now+=(sudo)
+    fi
   fi
   # Declining the disk's own warning still gives the machine to the agent;
   # boots then wait for the password, and status says so.

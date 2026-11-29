@@ -55,8 +55,11 @@ fi
 SH
 chmod +x "$mock_bin"/*
 
+greetd=$test_tmp/greetd.toml
+printf '[initial_session]\ncommand = "login-session"\nuser = "%s"\n' "$(id -un)" >"$greetd"
 agent_mode() {
   LOG=$log XDG_STATE_HOME=$test_tmp/state XDG_CONFIG_HOME=$test_tmp/config \
+    OMARCHY_AGENT_MODE_GREETD_CONFIG=$greetd OMARCHY_AGENT_MODE_SDDM_AUTOLOGIN=$test_tmp/none \
     PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-agent-mode" "$@" </dev/null
 }
 dropin=$test_tmp/config/systemd/user/omarchy-agent-resume.service.d/omarchy-agent-mode.conf
@@ -66,6 +69,15 @@ dropin=$test_tmp/config/systemd/user/omarchy-agent-resume.service.d/omarchy-agen
 ! agent_mode --sudo --help 2>/dev/null || fail "--help after an option exits non-zero"
 [[ ! -s $log ]] || fail "--help after an option arms nothing" "$(cat "$log")"
 pass "help is help wherever it appears"
+
+# A boot that doesn't sign in by itself would leave the agent at the login
+# screen, so agent mode refuses before anything changes.
+printf '[default_session]\ncommand = "greeter"\n' >"$greetd"
+: >"$log"
+! agent_mode >/dev/null 2>&1 || fail "agent mode refuses without autologin"
+[[ ! -s $log ]] || fail "a refusal changes nothing" "$(cat "$log")"
+printf '[initial_session]\ncommand = "login-session"\nuser = "%s"\n' "$(id -un)" >"$greetd"
+pass "agent mode refuses where boot doesn't sign in by itself"
 
 # When --sudo is turned down, nothing this run did stays.
 : >"$log"
