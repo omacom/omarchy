@@ -627,7 +627,58 @@ status_line=$(grep -n "^@@omarchy status " "$test_tmp/fireworks-output" | cut -d
   fail "a Fireworks key is only checked, not read for its usage" "$(cat "$test_tmp/fireworks-check-args")"
 grep -q "Fireworks is ready" "$notifications" && ! grep -q "OpenCode is ready" "$notifications" ||
   fail "a key's sign-in says the provider is ready, not OpenCode" "$(cat "$notifications")"
+[[ ! -e $HOME/.dsh ]] ||
+  fail "only DeepSeek's sign-in hands a key to dsh" "$(ls -A "$HOME/.dsh" 2>/dev/null)"
 pass "a Fireworks key is saved in OpenCode"
+
+# The DeepSeek row launches dsh, which reads the key from its own home rather
+# than OpenCode's: the sign-in plants it in dsh's .env too, where dsh resolves
+# DEEPSEEK_API_KEY below anything it stored itself.
+deepseek_bin="$test_tmp/deepseek-bin"
+mkdir -p "$deepseek_bin"
+cat >"$deepseek_bin/omarchy-agent-usage-deepseek" <<'SH'
+#!/bin/bash
+case $DEEPSEEK_API_KEY in
+ds_good | ds_newer) echo '{"usageStatusText":""}' ;;
+*) echo '{"usageStatusText":"Sign-in expired"}' ;;
+esac
+SH
+cat >"$deepseek_bin/mise" <<'SH'
+#!/bin/bash
+[[ $* == "where opencode" ]]
+SH
+cat >"$deepseek_bin/opencode" <<SH
+#!/bin/bash
+echo "\$* \$([[ \$2 == "import" ]] && jq -r '.[0].value.key')" >>"$test_tmp/deepseek-opencode"
+SH
+chmod +x "$deepseek_bin"/*
+
+: >"$notifications"
+PATH="$deepseek_bin:$PATH" omarchy-agent-account-add --events deepseek <<<"ds_good" >"$test_tmp/deepseek-output"
+grep -q "^auth import ds_good$" "$test_tmp/deepseek-opencode" ||
+  fail "a DeepSeek key is made opencode's active one" "$(cat "$test_tmp/deepseek-opencode")"
+[[ $(cat "$HOME/.dsh/.env") == "DEEPSEEK_API_KEY=ds_good" ]] ||
+  fail "a DeepSeek key sign-in hands dsh the key as the one env line" "$(cat "$HOME/.dsh/.env" 2>/dev/null)"
+[[ $(stat -c %a "$HOME/.dsh/.env") == 600 ]] ||
+  fail "dsh's key file stays owner-only" "$(stat -c %a "$HOME/.dsh/.env")"
+grep -qx "@@omarchy done Signed in to DeepSeek." "$test_tmp/deepseek-output" ||
+  fail "the panel is told the DeepSeek sign-in finished" "$(cat "$test_tmp/deepseek-output")"
+grep -q "DeepSeek is ready" "$notifications" ||
+  fail "the DeepSeek sign-in says DeepSeek is ready, not OpenCode" "$(cat "$notifications")"
+pass "a DeepSeek key sign-in hands the key to dsh"
+
+# Signing in again replaces dsh's key without doubling the line or losing the
+# file's other content, which dsh never writes and its reader expects whole.
+printf 'OTHER_TOOL=1\n# a hand-written line' >"$HOME/.dsh/.env"
+chmod 644 "$HOME/.dsh/.env"
+PATH="$deepseek_bin:$PATH" omarchy-agent-account-add --events deepseek <<<"ds_newer" >/dev/null 2>&1
+[[ $(cat "$HOME/.dsh/.env") == $'OTHER_TOOL=1\n# a hand-written line\nDEEPSEEK_API_KEY=ds_newer' ]] ||
+  fail "signing in again replaces dsh's key, keeping the file's other content" "$(cat "$HOME/.dsh/.env")"
+[[ $(stat -c %a "$HOME/.dsh/.env") == 600 ]] ||
+  fail "an existing dsh key file is tightened, not loosened" "$(stat -c %a "$HOME/.dsh/.env")"
+grep -q "^auth import ds_newer$" "$test_tmp/deepseek-opencode" ||
+  fail "the newer DeepSeek key reaches OpenCode too" "$(cat "$test_tmp/deepseek-opencode")"
+pass "signing in again replaces dsh's key without touching the file's other content"
 
 # Removing a key's sign-in logs out each of the provider's OpenCode
 # credentials, and only those.
@@ -636,7 +687,7 @@ mkdir -p "$remove_bin"
 cat >"$remove_bin/opencode" <<SH
 #!/bin/bash
 case "\$1 \$2" in
-"auth export") echo '[{"id":"omarchy-1","integrationID":"fireworks-ai","value":{"type":"key","key":"fw_secret"}},{"id":"or-1","integrationID":"openrouter","value":{"type":"key","key":"or_secret"}},{"id":"mm-cn","integrationID":"minimax-cn","value":{"type":"key","key":"mm_secret"}}]' ;;
+"auth export") echo '[{"id":"omarchy-1","integrationID":"fireworks-ai","value":{"type":"key","key":"fw_secret"}},{"id":"or-1","integrationID":"openrouter","value":{"type":"key","key":"or_secret"}},{"id":"mm-cn","integrationID":"minimax-cn","value":{"type":"key","key":"mm_secret"}},{"id":"ds-1","integrationID":"deepseek","value":{"type":"key","key":"ds_secret"}}]' ;;
 "auth logout") echo "\$*" >>"$test_tmp/opencode-logout" ;;
 esac
 SH
@@ -650,6 +701,19 @@ PATH="$remove_bin:$PATH" omarchy-agent-account-remove fireworks </dev/null >"$te
 PATH="$remove_bin:$PATH" omarchy-agent-account-remove minimax </dev/null >/dev/null
 [[ $(cat "$test_tmp/opencode-logout") == "auth logout minimax-cn mm-cn" ]] ||
   fail "removing MiniMax logs out a key under any id its usage is read from" "$(cat "$test_tmp/opencode-logout")"
+# DeepSeek's key also sits in dsh's .env; forgetting the sign-in takes it
+# back out of there, leaving the file's other content alone.
+: >"$test_tmp/opencode-logout"
+PATH="$remove_bin:$PATH" omarchy-agent-account-remove deepseek </dev/null >"$test_tmp/deepseek-removed" 2>&1 ||
+  fail "removing DeepSeek works" "$(cat "$test_tmp/deepseek-removed")"
+[[ $(cat "$test_tmp/opencode-logout") == "auth logout deepseek ds-1" ]] ||
+  fail "removing DeepSeek logs out its OpenCode key" "$(cat "$test_tmp/opencode-logout")"
+if grep -q '^DEEPSEEK_API_KEY=' "$HOME/.dsh/.env"; then
+  fail "removing DeepSeek takes the key back out of dsh's .env" "$(cat "$HOME/.dsh/.env")"
+fi
+grep -qx 'OTHER_TOOL=1' "$HOME/.dsh/.env" && ! grep -q secret "$test_tmp/deepseek-removed" ||
+  fail "dsh's .env keeps its other content, and no key is printed" "$(cat "$HOME/.dsh/.env" "$test_tmp/deepseek-removed")"
+pass "removing DeepSeek takes the key back from dsh"
 
 grep -qx 'omarchy.agents showAgent fireworks false' "$OMARCHY_TEST_BAR_LOG" ||
   fail "removing Fireworks hides it, so a key read elsewhere doesn't bring it back" "$(cat "$OMARCHY_TEST_BAR_LOG")"
