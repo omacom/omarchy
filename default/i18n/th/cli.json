@@ -191,6 +191,8 @@
   "gitSetup.emailPrompt": "ที่อยู่อีเมล> ",
   "gitSetup.ghSignIn": "ลงชื่อเข้าใช้ GitHub?",
   "gitSetup.ghSignedIn": "ลงชื่อเข้าใช้ GitHub แล้ว",
+  "gitSetup.ghTokenIntro": "สร้างโทเคนบนหน้า GitHub ที่เปิดในเบราว์เซอร์ของคุณ แล้ววางที่นี่",
+  "gitSetup.ghTokenPrompt": "โทเคน> ",
   "gitSetup.intro": "ตั้งชื่อและอีเมลที่ใช้สำหรับคอมมิต git ของคุณ",
   "gitSetup.namePlaceholder": "ชื่อเต็มของคุณ",
   "gitSetup.namePrompt": "ชื่อเต็ม> ",

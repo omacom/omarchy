@@ -192,6 +192,8 @@
   "gitSetup.emailPrompt": "Sähköpostiosoite> ",
   "gitSetup.ghSignIn": "Kirjaudutaanko GitHubiin?",
   "gitSetup.ghSignedIn": "Olet jo kirjautunut GitHubiin.",
+  "gitSetup.ghTokenIntro": "Luo token selaimessasi avautuvalla GitHub-sivulla ja liitä se tähän.",
+  "gitSetup.ghTokenPrompt": "Token> ",
   "gitSetup.intro": "Määritä git-commiteissa käytettävä nimesi ja sähköpostisi.",
   "gitSetup.namePlaceholder": "Koko nimesi",
   "gitSetup.namePrompt": "Koko nimi> ",
