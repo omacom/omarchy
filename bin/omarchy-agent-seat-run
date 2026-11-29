@@ -490,8 +490,30 @@ if [[ $cdp == "true" ]]; then
   done
   # A path inside the sandbox, where the seat's home is $HOME; the app makes
   # the directory, so nothing here writes through a link an app planted.
+  # Concurrent launches of the same browser cannot share a Chromium profile
+  # lock: reuse the base profile when idle, otherwise claim the lowest free
+  # numbered slot while launch.lock is held.
   if [[ $own_profile == "false" ]]; then
-    set -- "$@" "--user-data-dir=$HOME/.config/omarchy-seat-browser/$command_name" --no-first-run --no-default-browser-check
+    declare -A claimed_profiles=()
+    for other_dir in "$runtime"/sandboxes/*.d; do
+      [[ -f $other_dir/cdp-profile ]] || continue
+      other_marker=${other_dir##*/}
+      other_marker=${other_marker%.d}
+      other_record="$runtime/sandboxes/sandbox.$other_marker"
+      [[ -f $other_record ]] || continue
+      read -r other_sup _ <"$other_record" 2>/dev/null || continue
+      [[ $other_sup =~ ^[0-9]+$ ]] && kill -0 "$other_sup" 2>/dev/null || continue
+      read -r other_prof <"$other_dir/cdp-profile" 2>/dev/null || continue
+      [[ -n $other_prof ]] && claimed_profiles[$other_prof]=1
+    done
+    cdp_profile=$command_name
+    slot=2
+    while [[ -n ${claimed_profiles[$cdp_profile]:-} ]]; do
+      cdp_profile="$command_name-$slot"
+      ((slot++))
+    done
+    printf '%s\n' "$cdp_profile" >"$session/cdp-profile"
+    set -- "$@" "--user-data-dir=$HOME/.config/omarchy-seat-browser/$cdp_profile" --no-first-run --no-default-browser-check
   fi
 fi
 # The supervisor passes the pinned files on to bwrap, which mounts them and
