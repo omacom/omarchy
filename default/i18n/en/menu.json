@@ -72,18 +72,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -276,12 +264,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Auto-hide Dock"
-  },
-  "appearance.dock.always-on": {
-    "label": "Always-on Dock"
-  },
   "appearance.dock.position": {
     "label": "Dock Position"
   },
@@ -297,6 +279,21 @@
   "appearance.dock.position.right": {
     "label": "Right Dock"
   },
+  "appearance.dock.visibility": {
+    "label": "Dock Visibility"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Show Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Hide Dock on App"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Hide Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Disable Dock"
+  },
   "appearance.workspace-layout": {
     "label": "Workspace Layout",
     "title": "Default Workspace Layout"
@@ -304,20 +301,17 @@
   "appearance.workspace-layout.dwindle": {
     "label": "Tiling"
   },
-  "appearance.workspace-layout.scrolling": {
-    "label": "Scrolling"
-  },
   "appearance.workspace-layout.floating": {
     "label": "Floating"
+  },
+  "appearance.workspace-layout.scrolling": {
+    "label": "Scrolling"
   },
   "appearance.animations-on": {
     "label": "Animations On"
   },
   "appearance.animations-off": {
     "label": "Animations Off"
-  },
-  "appearance.unlock": {
-    "label": "Unlock"
   },
   "trigger.toggle": {
     "label": "Toggle"
@@ -413,16 +407,18 @@
     "label": "Laptop Display Off"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Display Mirroring On"
+    "label": "Mirror Display On"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Display Mirroring Off"
+    "label": "Mirror Display Off"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Switch to Hybrid GPU"
+    "label": "Switch to dGPU",
+    "description": "Enable hybrid dedicated GPU"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Switch to Integrated GPU"
+    "label": "Switch to iGPU",
+    "description": "Use integrated GPU only"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Enable Touchpad"
@@ -558,6 +554,9 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
   "setup.default.dictation": {
     "label": "Dictation",
     "title": "Default Dictation"
@@ -659,6 +658,9 @@
   },
   "setup.security.passwordless-sudo": {
     "label": "Passwordless Sudo"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Passwordless Login"
   },
   "setup.git": {
     "label": "Git"
@@ -776,6 +778,9 @@
   },
   "install.browser.zen": {
     "label": "Zen"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
   },
   "install.service.1password": {
     "label": "1Password"
@@ -993,6 +998,10 @@
   "install.gaming.retro-launcher": {
     "label": "RetroArch Game Launcher"
   },
+  "install.gaming.tools": {
+    "label": "Gaming Tools",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
   "install.development.rails": {
     "label": "Ruby on Rails"
   },
@@ -1154,6 +1163,9 @@
   },
   "remove.browser.zen": {
     "label": "Zen"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
   },
   "remove.service.1password": {
     "label": "1Password"
@@ -1317,6 +1329,10 @@
   "remove.gaming.vibes": {
     "label": "Game Vibes Game"
   },
+  "remove.gaming.tools": {
+    "label": "Gaming Tools",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
   "remove.development.rails": {
     "label": "Ruby on Rails"
   },
@@ -1446,14 +1462,14 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
   "update.config.shell": {
     "label": "Shell"
+  },
+  "update.config.dock": {
+    "label": "Dock"
   },
   "update.hardware.audio": {
     "label": "Audio"
