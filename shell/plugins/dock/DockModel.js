@@ -95,6 +95,26 @@ function claimingEntryId(appId, entries) {
   return ""
 }
 
+// Icon names to try for a dock slot in order, matching the titlebars plugin:
+// the claiming entry's icon if it has one, else the window's app id, and for
+// unclaimed Omarchy windows (org.omarchy.<name> or Omarchy) the suffix and
+// then Omarchy's own icon.
+function iconCandidates(entryIcon, key) {
+  var icon = String(entryIcon || "").trim()
+  if (icon) return [icon]
+  var id = String(key || "").trim()
+  if (!id) return []
+  var names = [id]
+  if (id.indexOf("org.omarchy.") === 0) {
+    var suffix = id.slice("org.omarchy.".length)
+    if (suffix && suffix !== "omarchy") names.push(suffix)
+    names.push("omarchy")
+  } else if (id.toLowerCase() === "omarchy" && id !== "omarchy") {
+    names.push("omarchy")
+  }
+  return names
+}
+
 // The launcher's Terminal and Browser open the default terminal and browser,
 // whose windows carry that app's own id. A pinned Terminal or Browser claims
 // the windows of any app in its category, unless that app is pinned itself.
@@ -243,6 +263,7 @@ if (typeof module !== "undefined") {
     isDockWindow: isDockWindow,
     isMinimizedWorkspace: isMinimizedWorkspace,
     claimingEntryId: claimingEntryId,
+    iconCandidates: iconCandidates,
     standInKey: standInKey,
     buildItems: buildItems,
     orderItems: orderItems,

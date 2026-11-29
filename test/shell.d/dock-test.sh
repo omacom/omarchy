@@ -109,6 +109,13 @@ assertEqual(dock.claimingEntryId('org.omarchy.hey', terminalEntries), 'HEY TUI',
 assertEqual(dock.claimingEntryId('org.omarchy.agent', terminalEntries), '', 'dock leaves an app id no entry claims unclaimed')
 assertEqual(dock.claimingEntryId('Alacritty', terminalEntries), '', 'dock leaves a terminal of its own to its own entry')
 
+assertDeepEqual(dock.iconCandidates('omarchy-agent', 'omarchy-agent'), ['omarchy-agent'], 'dock uses the claiming entry icon when it has one')
+assertDeepEqual(dock.iconCandidates('', 'org.omarchy.terminal'), ['org.omarchy.terminal', 'terminal', 'omarchy'], 'dock tries the suffix then Omarchy icon for unclaimed org.omarchy windows')
+assertDeepEqual(dock.iconCandidates('', 'org.omarchy.omarchy'), ['org.omarchy.omarchy', 'omarchy'], 'dock does not repeat omarchy when the suffix is omarchy')
+assertDeepEqual(dock.iconCandidates('', 'Omarchy'), ['Omarchy', 'omarchy'], 'dock falls back to the omarchy icon for Omarchy windows')
+assertDeepEqual(dock.iconCandidates('', 'xeyes'), ['xeyes'], 'dock leaves other unclaimed windows with their app id')
+assertDeepEqual(dock.iconCandidates('', ''), [], 'dock yields no candidates for an empty key')
+
 assertDeepEqual(
   dock.orderItems([{ key: 'chromium' }, { key: 'signal' }, { key: 'slack' }, { key: 'foot' }], ['slack', 'gone', 'chromium']).map(item => item.key),
   ['slack', 'chromium', 'signal', 'foot'],
@@ -157,6 +164,58 @@ dispatches.length = 0
 dockCtx.bringForward({ address: '0xabcd', minimized: true, toplevel: { activate() {} } })
 assertEqual(dispatches.length, 4, 'dock bringForward restores minimized windows and brings them forward in-process')
 assertDeepEqual(unsets, ['0xabcd'], 'dock bringForward schedules no_anim unset after restoring a minimized window')
+
+const appLibraryQml = fs.readFileSync(path.join(root, 'shell/services/AppLibrary.qml'), 'utf8')
+const iconSourceFn = appLibraryQml.match(/function iconSource\(icon\) \{[\s\S]*?\n  \}/)[0]
+const iconForFn = dockQml.match(/function iconFor\(item\) \{[\s\S]*?\n  \}/)[0]
+const libState = {
+  iconIndex: {
+    omarchy: '/user/icons/hicolor/scalable/apps/omarchy.svg',
+    cliamp: '/user/icons/hicolor/scalable/apps/cliamp.svg',
+    'application-x-executable': '/user/icons/hicolor/scalable/apps/application-x-executable.svg'
+  },
+  themeRevision: 3,
+  userIconsPath: '/user/icons/'
+}
+const libCtx = {
+  root: libState,
+  Util: { fileUrl: p => 'file://' + p },
+  Quickshell: { iconPath: name => name === 'application-x-executable' ? 'image://icon/' + name : '' }
+}
+vm.runInNewContext(iconSourceFn, libCtx)
+const iconDockCtx = {
+  DockModel: dock,
+  root: { appLibrary: { iconSource: libCtx.iconSource } },
+  entryFor: item => item && item.key === 'omarchy-agent' ? { icon: 'omarchy-agent' } : null,
+  Quickshell: libCtx.Quickshell
+}
+vm.runInNewContext(iconForFn, iconDockCtx)
+assertEqual(
+  iconDockCtx.iconFor({ key: 'org.omarchy.terminal' }),
+  'file:///user/icons/hicolor/scalable/apps/omarchy.svg?theme=3',
+  'dock gives an unclaimed org.omarchy.terminal window the themed omarchy icon'
+)
+assertEqual(
+  iconDockCtx.iconFor({ key: 'org.omarchy.cliamp' }),
+  'file:///user/icons/hicolor/scalable/apps/cliamp.svg?theme=3',
+  'dock prefers a matching suffix icon for an unclaimed org.omarchy TUI window'
+)
+assertEqual(
+  iconDockCtx.iconFor({ key: 'Omarchy' }),
+  'file:///user/icons/hicolor/scalable/apps/omarchy.svg?theme=3',
+  'dock gives an unclaimed Omarchy window the themed omarchy icon'
+)
+assertEqual(
+  iconDockCtx.iconFor({ key: 'xeyes' }),
+  'file:///user/icons/hicolor/scalable/apps/application-x-executable.svg?theme=3',
+  'dock falls back to the indexed application-x-executable icon for unknown apps'
+)
+delete libState.iconIndex['application-x-executable']
+assertEqual(
+  iconDockCtx.iconFor({ key: 'xeyes' }),
+  'image://icon/application-x-executable',
+  'dock falls back to Quickshell.iconPath when application-x-executable is not indexed yet'
+)
 
 JS
 
