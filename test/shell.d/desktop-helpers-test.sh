@@ -68,6 +68,28 @@ HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/b
   fail "omarchy-display-text-size reset clears base-size in symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
 pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
 
+# omarchy-terminal-font-size sets the terminals alone, leaving GTK and the shell.
+printf '#!/bin/bash\necho "$*" >>"%s"\n' "$tmp/gsettings.log" >"$tmp/bin/gsettings"
+cp "$tmp/dots/shell.toml" "$tmp/shell.toml.before"
+terminal_font_size() {
+  HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-terminal-font-size" "$@"
+}
+terminal_font_size 14
+grep -Fxq 'size = 14' "$tmp/dots/alacritty.toml" && grep -Fxq 'font-size = 14' "$tmp/dots/ghostty.conf" &&
+  grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=14' "$tmp/dots/foot.ini" ||
+  fail "omarchy-terminal-font-size sets every terminal" "$(cat "$tmp/dots/alacritty.toml" "$tmp/dots/ghostty.conf" "$tmp/dots/foot.ini")"
+[[ -L "$tmp/home/.config/alacritty/alacritty.toml" && -L "$tmp/home/.config/ghostty/config" && -L "$tmp/home/.config/foot/foot.ini" ]] ||
+  fail "omarchy-terminal-font-size preserves symlinked terminal configs"
+[[ ! -e $tmp/gsettings.log ]] && cmp -s "$tmp/shell.toml.before" "$tmp/dots/shell.toml" ||
+  fail "omarchy-terminal-font-size leaves GTK and the shell alone"
+[[ $(terminal_font_size) == 14 ]] || fail "omarchy-terminal-font-size reports the current size" "$(terminal_font_size)"
+for bad in 5 25 abc 1.5; do
+  ! terminal_font_size "$bad" 2>/dev/null || fail "omarchy-terminal-font-size rejects $bad"
+done
+terminal_font_size reset
+[[ $(terminal_font_size) == 9 ]] || fail "omarchy-terminal-font-size reset returns to 9pt" "$(terminal_font_size)"
+pass "omarchy-terminal-font-size sets only the terminals"
+
 # Clipboard helpers fail cleanly on missing --history-index value instead of looping.
 for helper in omarchy-clipboard-open omarchy-clipboard-paste-text; do
   if timeout 2s "$ROOT/bin/$helper" --history-index >/dev/null 2>&1; then
