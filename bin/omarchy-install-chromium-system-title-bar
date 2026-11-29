@@ -6,32 +6,30 @@
 set -euo pipefail
 
 # A Chromium browser on the system title bar drops its own frame and gets
-# Omarchy's titlebar when it floats, in place of only the empty end of its tab
-# strip to drag it by. An installed browser with no profile yet is given one
+# Omarchy's titlebar when it floats. A browser with no profile yet is given one
 # that starts that way, and a profile that already exists and never chose is
 # switched. One that chose, either way, is left alone.
 #
 # A running browser holds its Preferences in memory and writes them back when
 # it exits, which would undo the change. So a browser that is running is
 # skipped: its profile directory is printed and the command fails, for the
-# caller to run this again once it is closed.
+# caller to ask for it to be closed and run this again.
 
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 
-# Each profile directory, then the commands its browser installs as.
-browsers=(
-  "chromium:chromium"
-  "google-chrome:google-chrome-stable google-chrome"
-  "google-chrome-beta:google-chrome-beta"
-  "google-chrome-unstable:google-chrome-unstable"
-  "BraveSoftware/Brave-Browser:brave"
-  "BraveSoftware/Brave-Browser-Beta:brave-beta"
-  "BraveSoftware/Brave-Browser-Nightly:brave-nightly"
-  "BraveSoftware/Brave-Origin:brave-origin"
-  "BraveSoftware/Brave-Origin-Beta:brave-origin-beta"
-  "BraveSoftware/Brave-Origin-Nightly:brave-origin-nightly"
-  "microsoft-edge:microsoft-edge-stable"
-  "microsoft-edge-dev:microsoft-edge-dev"
+browser_dirs=(
+  "$config_home/chromium"
+  "$config_home/google-chrome"
+  "$config_home/google-chrome-beta"
+  "$config_home/google-chrome-unstable"
+  "$config_home/BraveSoftware/Brave-Browser"
+  "$config_home/BraveSoftware/Brave-Browser-Beta"
+  "$config_home/BraveSoftware/Brave-Browser-Nightly"
+  "$config_home/BraveSoftware/Brave-Origin"
+  "$config_home/BraveSoftware/Brave-Origin-Beta"
+  "$config_home/BraveSoftware/Brave-Origin-Nightly"
+  "$config_home/microsoft-edge"
+  "$config_home/microsoft-edge-dev"
 )
 
 running=()
@@ -49,35 +47,18 @@ browser_running() {
   fi
 }
 
-browser_installed() {
-  local command
-  for command in $1; do
-    if omarchy-cmd-present "$command"; then
-      return 0
-    fi
-  done
-  return 1
-}
-
-for browser in "${browsers[@]}"; do
-  dir="$config_home/${browser%%:*}"
-
-  # The browser keeps a Preferences file that is there before its first launch.
-  # One on that launch right now has yet to write its own, and is as undecided
-  # as one that has.
-  if [[ ! -e $dir/Default/Preferences ]] && browser_installed "${browser#*:}"; then
-    if browser_running "$dir"; then
-      running+=("$dir")
-      continue
-    fi
-
+for dir in "${browser_dirs[@]}"; do
+  # Registering the native messaging hosts makes each browser's directory, so
+  # one without a profile is a browser that has yet to run, or to be installed.
+  # It keeps a Preferences file that is there before its first launch.
+  if [[ -d $dir && ! -e $dir/Default/Preferences ]] && ! browser_running "$dir"; then
     mkdir -p "$dir/Default"
     printf '{"browser":{"custom_chrome_frame":false}}\n' >"$dir/Default/Preferences"
   fi
 
   for preferences in "$dir"/*/Preferences; do
     # A profile that chose, a file that is not valid JSON, and the unmatched
-    # glob of a browser that has no profile all fail this and are passed over.
+    # glob of a browser that is not installed all fail this and are passed over.
     jq -e '(.browser // {}) | has("custom_chrome_frame") | not' "$preferences" >/dev/null 2>&1 || continue
 
     if browser_running "$dir"; then

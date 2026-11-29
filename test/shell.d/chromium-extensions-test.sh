@@ -139,6 +139,12 @@ for template in "$ROOT"/default/chromium/native-messaging-hosts/*.json; do
 done
 pass "a fresh install registers every native messaging host for Chromium and Brave Origin"
 
+# Chrome has no profile on a fresh install, and would make its first on a frame
+# of its own, so the user install gives it one on the system title bar.
+jq -e '.browser.custom_chrome_frame == false' "$home/.config/google-chrome/Default/Preferences" >/dev/null ||
+  fail "a fresh install starts Chrome on the system title bar"
+pass "a fresh install starts a browser that has no profile yet on the system title bar"
+
 # Switching to a browser repairs its copies of the bundled extensions: the
 # flags file gains the extensions it lacks without losing the user's own flags
 # and extensions, and its native hosts admit the current ids.
@@ -219,7 +225,7 @@ printf '{"browser":{"custom_chrome_frame":true}}\n' >"$chrome/Profile 1/Preferen
 printf '{"extensions":{}}\n' >"$chrome/Profile 2/Preferences"
 printf '{"browser":{}}\n' >"$brave/Default/Preferences"
 ln -s "host-12345" "$brave/SingletonLock"
-set_title_bar() { env -u XDG_CONFIG_HOME HOME="$title_bar_home" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-install-chromium-system-title-bar"; }
+set_title_bar() { env -u XDG_CONFIG_HOME HOME="$title_bar_home" "$ROOT/bin/omarchy-install-chromium-system-title-bar"; }
 
 status=0
 running=$(set_title_bar) || status=$?
@@ -248,27 +254,3 @@ set_title_bar >/dev/null || fail "with every browser closed nothing is left to r
 jq -e '.browser.custom_chrome_frame == false' "$brave/Default/Preferences" >/dev/null ||
   fail "the browser is switched once it is closed" "$(cat "$brave/Default/Preferences")"
 pass "existing Chromium profiles that never chose a frame get the system title bar"
-
-# --- System title bar for a browser that has no profile yet ---
-
-# An installed browser that was never opened has no profile to switch, and
-# would make its first on a frame of its own, so it is given one. A browser
-# that is not installed gets nothing, and one on its first launch is left to
-# write its own Preferences.
-title_bar_bin="$test_tmp/title-bar-bin"
-brave_beta="$title_bar_home/.config/BraveSoftware/Brave-Browser-Beta"
-brave_nightly="$title_bar_home/.config/BraveSoftware/Brave-Browser-Nightly"
-mkdir -p "$title_bar_bin" "$brave_nightly"
-ln -s /usr/bin/true "$title_bar_bin/brave-beta"
-ln -s /usr/bin/true "$title_bar_bin/brave-nightly"
-ln -s "$HOSTNAME-$$" "$brave_nightly/SingletonLock"
-
-status=0
-running=$(PATH="$title_bar_bin:$PATH" set_title_bar) || status=$?
-jq -e '.browser.custom_chrome_frame == false' "$brave_beta/Default/Preferences" >/dev/null ||
-  fail "an installed browser with no profile starts on the system title bar"
-[[ $status != 0 && $running == "$brave_nightly" && ! -e $brave_nightly/Default ]] ||
-  fail "a browser on its first launch is named and left alone" "$running"
-[[ ! -e $title_bar_home/.config/BraveSoftware/Brave-Origin-Nightly ]] ||
-  fail "a browser that is not installed is given no profile"
-pass "installed Chromium browsers with no profile yet start on the system title bar"
