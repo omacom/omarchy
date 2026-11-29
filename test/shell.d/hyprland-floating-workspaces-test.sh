@@ -241,6 +241,8 @@ function window(address, workspace, options)
     tags = options.tags or {},
     workspace = { id = workspace },
     monitor = monitor,
+    at = options.at or { x = 0, y = 30 },
+    size = options.size or { x = 2560, y = 1410 },
   }
   table.insert(all, created)
   return created
@@ -288,6 +290,9 @@ hl = {
     local target = action.window
     if action.kind == "place" then
       placed[target.address] = true
+      if action.relative == false then
+        target[action.geometry] = { x = action.x, y = action.y }
+      end
     elseif action.kind == "fullscreen" then
       if action.mode == "maximized" then
         target.fullscreen = action.action == "unset" and 0 or 1
@@ -314,9 +319,9 @@ hl = {
     window = {
       float = function(spec) return spec end,
       tag = function(spec) return spec end,
-      resize = function(spec) spec.kind = "place" return spec end,
+      resize = function(spec) spec.kind = "place" spec.geometry = "size" return spec end,
       center = function(spec) spec.kind = "place" return spec end,
-      move = function(spec) spec.kind = "place" return spec end,
+      move = function(spec) spec.kind = "place" spec.geometry = "at" return spec end,
       fullscreen = function(spec) spec.kind = "fullscreen" return spec end,
     },
   },
@@ -513,6 +518,31 @@ assert(open_rule().enabled == false, "the open rule still applies after the work
   fail "windows the open rule floats tile again when the workspace stops floating"
 fi
 pass "windows the open rule floats tile again when the workspace stops floating"
+
+# A workspace floated with windows on it keeps them where they were tiled, so
+# none lands on another. A window that had the workspace to itself, and one
+# scrolled out of view, have no spot to keep and take the mode's own size.
+rm -f "$modes_dir"/*.lua
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+local left = window("0x1", 1, { at = { x = 10, y = 40 }, size = { x = 1265, y = 1390 } })
+local right = window("0x2", 1, { at = { x = 1285, y = 40 }, size = { x = 1265, y = 1390 } })
+local scrolled_away = window("0x3", 1, { at = { x = 2570, y = 40 }, size = { x = 1265, y = 1390 } })
+local alone = window("0x4", 2, { at = { x = 10, y = 40 }, size = { x = 2540, y = 1390 } })
+o.workspace_mode({ workspace = "1", mode = "floating" })
+o.workspace_mode({ workspace = "2", mode = "floating" })
+
+assert(left.floating and right.floating, "the tiled windows were not floated")
+assert(left.at.x >= 10 and left.at.y >= 40 and left.size.y <= 1390, "a floated window left its tiled spot")
+assert(left.size.x > 1200, "a floated window was resized instead of keeping its tiled width")
+assert(left.at.x + left.size.x <= right.at.x, "windows tiled side by side overlap once floated")
+assert(right.at.x + right.size.x <= 2560, "a floated window runs off its monitor")
+assert(scrolled_away.size.x == 1100, "a window scrolled out of view kept a spot nobody can see")
+assert(alone.size.x == 1100, "a window alone on its workspace floated at the size of the whole screen")
+'; then
+  fail "a workspace floated all at once keeps its windows where they were tiled"
+fi
+pass "a workspace floated all at once keeps its windows where they were tiled"
 
 # A maximized window on a floating workspace comes back to its own size when
 # another window opens there, and one on a tiled workspace is left maximized.
