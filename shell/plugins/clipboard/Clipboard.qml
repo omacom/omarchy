@@ -22,6 +22,7 @@ Item {
   property var pendingEntries: []
   property var persistableEntry: null
   property string expectingPersistedKey: ""
+  property string suppressedPersistedKey: ""
   property bool textWatcherEmpty: false
   property bool imageWatcherEmpty: false
 
@@ -154,19 +155,35 @@ Item {
     root.imageWatcherEmpty = false
   }
 
-  function disarmPersist() {
+  function clearSuppressedPersist() {
+    root.suppressedPersistedKey = ""
+    if (typeof suppressPersistTimer !== "undefined") suppressPersistTimer.stop()
+  }
+
+  function cancelPersist(suppressPending) {
+    if (suppressPending && root.expectingPersistedKey !== "") {
+      root.suppressedPersistedKey = root.expectingPersistedKey
+      if (typeof suppressPersistTimer !== "undefined") suppressPersistTimer.restart()
+    } else if (!suppressPending) {
+      root.clearSuppressedPersist()
+    }
     root.persistableEntry = null
     root.expectingPersistedKey = ""
     root.resetEmptyWatchers()
-    if (typeof persistTextProc !== "undefined") persistTextProc.queuedPayload = ""
+    if (typeof persistProc !== "undefined" && persistProc.running) persistProc.running = false
   }
 
   function persistEntry(entry) {
     if (!entry) return
 
+    if (persistProc.running) persistProc.running = false
+
     if (entry.type === "image") {
       if (!entry.path || !entry.mime) return
-      Quickshell.execDetached([
+      persistProc.payload = ""
+      persistProc.sendStdin = false
+      persistProc.stdinEnabled = false
+      persistProc.command = [
         "bash", "-c",
         "mime=$1; path=$2\n" +
         "[[ -r $path ]] || exit 0\n" +
@@ -176,16 +193,24 @@ Item {
         "omarchy-clipboard-persist",
         entry.mime,
         entry.path
-      ])
+      ]
+      persistProc.running = true
     } else if (entry.type === "text" && entry.text) {
-      var payload = JSON.stringify(entry.text)
-      if (persistTextProc.running) {
-        persistTextProc.queuedPayload = payload
-      } else {
-        persistTextProc.payload = payload
-        persistTextProc.stdinEnabled = true
-        persistTextProc.running = true
-      }
+      persistProc.payload = JSON.stringify(entry.text)
+      persistProc.sendStdin = true
+      persistProc.stdinEnabled = true
+      persistProc.command = [
+        "bash", "-c",
+        "umask 077\n" +
+        "tmp=$(mktemp) || exit 0\n" +
+        "trap 'rm -f -- \"$tmp\"' EXIT INT TERM\n" +
+        "jq -rj '.' >\"$tmp\" || exit 0\n" +
+        "timeout 1s wl-paste --list-types >/dev/null 2>&1\n" +
+        "[[ $? -eq 1 ]] || exit 0\n" +
+        "wl-copy <\"$tmp\" >/dev/null 2>&1\n",
+        "omarchy-clipboard-persist"
+      ]
+      persistProc.running = true
     }
   }
 
@@ -217,7 +242,7 @@ Item {
     if (!parsed || typeof parsed !== "object") return
 
     if (parsed.type === "sensitive" || parsed.type === "clear") {
-      root.disarmPersist()
+      root.cancelPersist(true)
       return
     }
 
@@ -228,14 +253,20 @@ Item {
 
     var normalized = ClipboardHistory.normalizeEntry(parsed)
     if (!normalized) {
-      root.disarmPersist()
+      root.cancelPersist(true)
       return
     }
 
     var key = ClipboardHistory.entryKey(normalized)
     if (normalized.type === "text") root.textWatcherEmpty = false
     else if (normalized.type === "image") root.imageWatcherEmpty = false
-    if (typeof persistTextProc !== "undefined") persistTextProc.queuedPayload = ""
+
+    if (root.suppressedPersistedKey !== "" && key === root.suppressedPersistedKey) {
+      root.clearSuppressedPersist()
+      if (normalized.type === "image") root.pruneRemovedImages([normalized], root.history)
+      return
+    }
+    root.clearSuppressedPersist()
 
     var isPersistedEcho = root.expectingPersistedKey !== "" && key === root.expectingPersistedKey
     root.expectingPersistedKey = ""
@@ -245,6 +276,7 @@ Item {
         return
       }
     } else {
+      if (typeof persistProc !== "undefined" && persistProc.running) persistProc.running = false
       root.persistableEntry = normalized
     }
 
@@ -266,7 +298,7 @@ Item {
   function confirmClearHistory() {
     var previous = root.history
     root.history = ClipboardHistory.clearHistory()
-    root.disarmPersist()
+    root.cancelPersist(true)
     root.pruneRemovedImages(previous, root.history)
     root.saveHistory()
     root.selectedIndex = 0
@@ -283,8 +315,10 @@ Item {
     var row = displayModel.get(index)
     var previous = root.history
     var removed = previous[row.historyIndex]
-    if (root.persistableEntry && removed && ClipboardHistory.entryKey(root.persistableEntry) === ClipboardHistory.entryKey(removed)) {
-      root.disarmPersist()
+    var removedKey = removed ? ClipboardHistory.entryKey(removed) : ""
+    if (removedKey && ((root.persistableEntry && ClipboardHistory.entryKey(root.persistableEntry) === removedKey) ||
+                       root.expectingPersistedKey === removedKey)) {
+      root.cancelPersist(root.expectingPersistedKey === removedKey)
     }
     root.history = ClipboardHistory.removeEntryAt(previous, row.historyIndex)
     root.pruneRemovedImages(previous, root.history)
@@ -505,33 +539,30 @@ Item {
     }
   }
 
-  // Re-offers text over stdin (never argv) after the source app exits, only
-  // when the live Wayland clipboard is still empty so a newer copy is never
-  // clobbered. JSON-encoding preserves embedded NUL bytes through Process.write.
+  // Re-offers the dropped selection after the source app exits, only when the
+  // live Wayland clipboard is still empty. Decoding text into a private temp
+  // file before checking --list-types minimizes the window before wl-copy
+  // claims the selection, and managing both text and image restores here lets
+  // deletion or a newer copy cancel an in-flight restore.
   Process {
-    id: persistTextProc
+    id: persistProc
     property string payload: ""
-    property string queuedPayload: ""
-    command: [
-      "bash", "-c",
-      "timeout 1s wl-paste --list-types >/dev/null 2>&1\n" +
-      "[[ $? -eq 1 ]] || exit 0\n" +
-      "jq -rj '.' | wl-copy >/dev/null 2>&1\n",
-      "omarchy-clipboard-persist"
-    ]
+    property bool sendStdin: false
     onStarted: {
-      write(payload)
-      payload = ""
-      stdinEnabled = false
-    }
-    onExited: {
-      if (queuedPayload !== "") {
-        payload = queuedPayload
-        queuedPayload = ""
-        stdinEnabled = true
-        running = true
+      if (sendStdin) {
+        write(payload)
+        payload = ""
+        sendStdin = false
+        stdinEnabled = false
       }
     }
+  }
+
+  Timer {
+    id: suppressPersistTimer
+    interval: 2000
+    repeat: false
+    onTriggered: root.suppressedPersistedKey = ""
   }
 
   // A watcher that dies takes clipboard history with it, silently: copying still
