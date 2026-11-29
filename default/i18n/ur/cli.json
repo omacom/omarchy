@@ -550,6 +550,8 @@
   "window.savedWidth": "%1 کی چوڑائی ورک اسپیس %2 پر محفوظ ہو گئی",
   "window.squareOff": "واحد ونڈو مربع تناسب بند کریں",
   "window.squareOn": "واحد ونڈو مربع تناسب آن کریں",
+  "window.tiled": "ونڈو ٹائل ہو گئی",
+  "window.tiledHint": "Super + T سے اسے دوبارہ فلوٹ کریں۔",
   "windowsVm.configuration": "Windows VM کی ترتیب",
   "windowsVm.confirmRemove": "Windows VM ہٹا کر تمام متعلقہ ڈیٹا حذف کر دیں؟",
   "windowsVm.coresHeader": "Windows VM کے لیے کتنے CPU کورز مختص کرنا چاہیں گے؟",

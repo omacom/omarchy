@@ -550,6 +550,8 @@
   "window.savedWidth": "Tallennettu leveys kohteelle %1 työtilassa %2",
   "window.squareOff": "Poista käytöstä yhden ikkunan neliösuhde",
   "window.squareOn": "Ota käyttöön yhden ikkunan neliösuhde",
+  "window.tiled": "Ikkuna laatoitettu",
+  "window.tiledHint": "Kelluta ikkuna uudelleen näppäimillä Super + T.",
   "windowsVm.configuration": "Windows VM:n asetukset",
   "windowsVm.confirmRemove": "Poistetaanko Windows VM ja kaikki siihen liittyvät tiedot?",
   "windowsVm.coresHeader": "Kuinka monta CPU-ydintä haluat varata Windows VM:lle?",

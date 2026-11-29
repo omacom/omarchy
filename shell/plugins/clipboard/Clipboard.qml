@@ -20,10 +20,16 @@ Item {
   property bool historyReady: false
   property bool historyLoaded: false
   property var pendingEntries: []
+  property var persistableEntry: null
+  property string expectingPersistedKey: ""
+  property string suppressedPersistedKey: ""
+  property bool textWatcherEmpty: false
+  property bool imageWatcherEmpty: false
 
   property string historyPath: Quickshell.env("HOME") + "/.local/state/omarchy/clipboard-history.json"
   readonly property string imageDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy/clipboard-images"
   property string captureScript: root.omarchyPath + "/shell/plugins/clipboard/capture.sh"
+  property string persistScript: root.omarchyPath + "/shell/plugins/clipboard/persist.sh"
   property string sweepScript: root.omarchyPath + "/shell/plugins/clipboard/sweep.sh"
   // Shares the [menu] surface tokens — themes that style the menu also
   // style the clipboard. Selected-row colors composed in the
@@ -145,8 +151,126 @@ Item {
     if (root.opened) root.rebuildDisplay()
   }
 
+  function resetEmptyWatchers() {
+    root.textWatcherEmpty = false
+    root.imageWatcherEmpty = false
+  }
+
+  function clearSuppressedPersist() {
+    root.suppressedPersistedKey = ""
+    suppressPersistTimer.stop()
+  }
+
+  function cancelPersist(suppressPending) {
+    if (suppressPending && root.expectingPersistedKey !== "") {
+      root.suppressedPersistedKey = root.expectingPersistedKey
+      suppressPersistTimer.restart()
+    } else if (!suppressPending) {
+      root.clearSuppressedPersist()
+    }
+    root.persistableEntry = null
+    root.expectingPersistedKey = ""
+    root.resetEmptyWatchers()
+    if (persistProc.running) persistProc.running = false
+  }
+
+  function persistEntry(entry) {
+    if (!entry) return
+
+    if (persistProc.running) persistProc.running = false
+
+    if (entry.type === "image") {
+      if (!entry.path || !entry.mime) return
+      persistProc.activeKey = ClipboardHistory.entryKey(entry)
+      persistProc.payload = ""
+      persistProc.sendStdin = false
+      persistProc.stdinEnabled = false
+      persistProc.command = [root.persistScript, "image", entry.mime, entry.path]
+      persistProc.running = true
+    } else if (entry.type === "text" && entry.text) {
+      persistProc.activeKey = ClipboardHistory.entryKey(entry)
+      persistProc.payload = JSON.stringify(entry.text)
+      persistProc.sendStdin = true
+      persistProc.stdinEnabled = true
+      persistProc.command = [root.persistScript, "text"]
+      persistProc.running = true
+    }
+  }
+
+  function finishPersist(key, exitCode) {
+    if (exitCode !== 0 && key !== "") {
+      if (root.expectingPersistedKey === key) root.expectingPersistedKey = ""
+      if (root.suppressedPersistedKey === key) root.clearSuppressedPersist()
+    }
+  }
+
+  function handleWatcherEmpty(source) {
+    if (source === "text") root.textWatcherEmpty = true
+    else if (source === "image") root.imageWatcherEmpty = true
+    else return
+
+    if ((textWatchProc.running && !root.textWatcherEmpty) ||
+        (imageWatchProc.running && !root.imageWatcherEmpty)) {
+      return
+    }
+
+    root.resetEmptyWatchers()
+    if (!root.persistableEntry) return
+
+    var entry = root.persistableEntry
+    root.persistableEntry = null
+    root.expectingPersistedKey = ClipboardHistory.entryKey(entry)
+    root.persistEntry(entry)
+  }
+
   function addClipboardJson(line) {
-    root.addClipboardEntry(ClipboardHistory.parseEntryJson(line))
+    var raw = String(line || "").trim()
+    if (!raw) return
+
+    var parsed
+    try { parsed = JSON.parse(raw) } catch (e) { return }
+    if (!parsed || typeof parsed !== "object") return
+
+    if (parsed.type === "sensitive" || parsed.type === "clear" || parsed.type === "disarm") {
+      root.cancelPersist(true)
+      return
+    }
+
+    if (parsed.type === "empty") {
+      root.handleWatcherEmpty(parsed.source)
+      return
+    }
+
+    var normalized = ClipboardHistory.normalizeEntry(parsed)
+    if (!normalized) {
+      root.cancelPersist(true)
+      return
+    }
+
+    var key = ClipboardHistory.entryKey(normalized)
+    if (normalized.type === "text") root.textWatcherEmpty = false
+    else if (normalized.type === "image") root.imageWatcherEmpty = false
+
+    if (root.suppressedPersistedKey !== "" && key === root.suppressedPersistedKey) {
+      root.clearSuppressedPersist()
+      if (normalized.type === "image") root.pruneRemovedImages([normalized], root.history)
+      return
+    }
+    root.clearSuppressedPersist()
+
+    var isPersistedEcho = root.expectingPersistedKey !== "" && key === root.expectingPersistedKey
+    root.expectingPersistedKey = ""
+
+    if (isPersistedEcho) {
+      if (normalized.type === "text" && root.history.length > 0 && ClipboardHistory.entryKey(root.history[0]) === key) {
+        return
+      }
+    } else {
+      if (persistProc.running) persistProc.running = false
+      root.persistableEntry = normalized
+    }
+
+    root.addClipboardEntry(normalized)
   }
 
   function requestClearHistory() {
@@ -164,6 +288,7 @@ Item {
   function confirmClearHistory() {
     var previous = root.history
     root.history = ClipboardHistory.clearHistory()
+    root.cancelPersist(true)
     root.pruneRemovedImages(previous, root.history)
     root.saveHistory()
     root.selectedIndex = 0
@@ -179,6 +304,12 @@ Item {
 
     var row = displayModel.get(index)
     var previous = root.history
+    var removed = previous[row.historyIndex]
+    var removedKey = removed ? ClipboardHistory.entryKey(removed) : ""
+    if (removedKey && ((root.persistableEntry && ClipboardHistory.entryKey(root.persistableEntry) === removedKey) ||
+                       root.expectingPersistedKey === removedKey)) {
+      root.cancelPersist(root.expectingPersistedKey === removedKey)
+    }
     root.history = ClipboardHistory.removeEntryAt(previous, row.historyIndex)
     root.pruneRemovedImages(previous, root.history)
     root.saveHistory()
@@ -377,7 +508,10 @@ Item {
   Process {
     id: textWatchProc
     command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "text", "--watch", root.captureScript, "text"]
-    onExited: watchRestartTimer.restart()
+    onExited: {
+      root.textWatcherEmpty = false
+      watchRestartTimer.restart()
+    }
     stdout: SplitParser {
       onRead: function(data) { root.addClipboardJson(data) }
     }
@@ -386,10 +520,44 @@ Item {
   Process {
     id: imageWatchProc
     command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "image/png", "--watch", root.captureScript, "image/png"]
-    onExited: watchRestartTimer.restart()
+    onExited: {
+      root.imageWatcherEmpty = false
+      watchRestartTimer.restart()
+    }
     stdout: SplitParser {
       onRead: function(data) { root.addClipboardJson(data) }
     }
+  }
+
+  // Re-offers the dropped selection via persist.sh after the source app exits,
+  // only when the live Wayland clipboard is still empty. Managing both text
+  // and image restores here lets deletion or a newer copy cancel an in-flight
+  // restore.
+  Process {
+    id: persistProc
+    property string activeKey: ""
+    property string payload: ""
+    property bool sendStdin: false
+    onStarted: {
+      if (sendStdin) {
+        write(payload)
+        payload = ""
+        sendStdin = false
+        stdinEnabled = false
+      }
+    }
+    onExited: function(exitCode) {
+      var key = activeKey
+      activeKey = ""
+      root.finishPersist(key, exitCode)
+    }
+  }
+
+  Timer {
+    id: suppressPersistTimer
+    interval: 500
+    repeat: false
+    onTriggered: root.suppressedPersistedKey = ""
   }
 
   // A watcher that dies takes clipboard history with it, silently: copying still

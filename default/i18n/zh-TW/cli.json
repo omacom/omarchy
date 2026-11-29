@@ -541,6 +541,8 @@
   "window.savedWidth": "已儲存 %1 在工作區 %2 的寬度",
   "window.squareOff": "停用單視窗正方形比例",
   "window.squareOn": "啟用單視窗正方形比例",
+  "window.tiled": "視窗已平鋪",
+  "window.tiledHint": "用 Super + T 讓它再次浮動。",
   "windowsVm.configuration": "Windows VM 設定",
   "windowsVm.confirmRemove": "移除 Windows VM 並刪除所有相關資料？",
   "windowsVm.coresHeader": "要為 Windows VM 分配多少 CPU 核心？",
