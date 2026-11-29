@@ -1986,6 +1986,13 @@ ShellRoot {
       return "ok"
     }
 
+    // ping answers while the bar and wallpaper are still loading; a restart
+    // keeps its cover up until they are there to fade into. A bar plugin that
+    // doesn't say whether it has drawn counts as drawn.
+    function desktopReady(): bool {
+      return shell.bootIntro.desktopReady && !shell.bootIntro.cover && (typeof shell.bar.drawn !== "function" || shell.bar.drawn())
+    }
+
     function applyTheme(colorsB64: string, shellB64: string): string {
       if (shell.bootIntro) shell.bootIntro.cancelTheme()
       var background = shell.firstPartyServiceFor("omarchy.background")

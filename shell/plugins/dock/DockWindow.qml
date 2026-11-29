@@ -10,10 +10,13 @@ import "DockModel.js" as DockModel
 
 // One screen's dock. Mapped only while this screen is on a workspace that has
 // one, so a session with the tiled dock turned off holds no live layer surface
-// and dmabuf swapchain on its tiled workspaces.
+// and dmabuf swapchain on its tiled workspaces. Under a fullscreen window it
+// stays mapped and as it was, since the compositor keeps it out of sight:
+// mapping it again would bring the dock in several frames late on the way
+// back to a workspace that shows it.
 PanelWindow {
   id: window
-  visible: window.shown
+  visible: window.present
   // Right-to-left languages read this window mirrored.
   Binding { target: window.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
   Binding { target: window.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
@@ -28,7 +31,9 @@ PanelWindow {
   readonly property int workspaceId: dock ? dock.workspaceNumber(workspace) : -1
   // The most fullscreen window on the workspace, as Hyprland counts it: 1 is
   // maximized, and 2 or 3 fullscreen.
-  readonly property int fullscreenMode: {
+  readonly property int fullscreenMode: currentFullscreenMode()
+
+  function currentFullscreenMode() {
     var mode = 0
     var toplevels = Hyprland.toplevels.values
     for (var i = 0; i < toplevels.length; i++) {
@@ -38,6 +43,13 @@ PanelWindow {
       mode = Math.max(mode, ipc && ipc.fullscreen ? ipc.fullscreen : 0)
     }
     return mode
+  }
+
+  // Whether a fullscreen window is over the dock, worked out afresh: asked in
+  // the middle of a switch of workspace, the properties above may not have
+  // caught up with it yet.
+  function covered() {
+    return currentFullscreenMode() >= 2
   }
   readonly property bool floating: !!dock && dock.isFloating(workspaceId)
   // Whether the workspace has a window on it. One minimized to the dock waits
@@ -53,7 +65,8 @@ PanelWindow {
   // and so does a maximized window. A floating workspace's windows go where
   // they are put, mostly clear of it.
   readonly property bool overWindows: fullscreenMode === 1 || (!floating && occupied)
-  readonly property bool shown: !!dock && (floating || (dock.tiling && !!workspace)) && fullscreenMode < 2
+  readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
+  readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
   // stays while the pointer, a menu, or a drag still needs it. As it comes, the
   // dock stays out on an empty workspace, where it is the way to start
@@ -449,10 +462,15 @@ PanelWindow {
     readonly property real depth: window.gap + window.slotSize * 1.9
     // The share of the depth, from the screen edge, the icons stand in.
     readonly property real ground: (window.gap + window.slotSize * 0.8) / depth
-    readonly property bool dense: window.overWindows
+    // Held as it was under a fullscreen window, like the dock's place.
+    property bool dense: false
+    function placeDense() {
+      if (!window.covered()) dense = window.overWindows
+    }
+    Component.onCompleted: placeDense()
     property color tint: Commons.Color.background
 
-    visible: window.shown && opacity > 0
+    visible: window.present && opacity > 0
     opacity: 1 - body.tuck / (window.slotSize + window.gap)
     x: window.vertical ? (window.position === "left" ? 0 : window.width - width) : body.x - reach
     y: window.vertical ? body.y - reach : (window.position === "top" ? 0 : window.height - height)
@@ -471,6 +489,8 @@ PanelWindow {
     Connections {
       target: window
       function onPositionChanged() { mist.requestPaint() }
+      function onOverWindowsChanged() { mist.placeDense() }
+      function onShownChanged() { mist.placeDense() }
     }
 
     // One gradient across the depth, then both ends dissolved out of it, each
@@ -544,14 +564,26 @@ PanelWindow {
     // the switch finds the two apart, in whichever order the bindings update.
     property int tuckWorkspace: -1
 
+    // Under a fullscreen window the dock is out of sight and stays where it
+    // was on the workspace before. The compositor brings a layer it hid back
+    // as last drawn, some frames before the shell can draw it again, and the
+    // workspace gone back to is most often the one just left: tucked here, the
+    // wallpaper would stand without its dock for those frames.
     function placeTuck() {
+      if (window.covered()) return
       tuckMotion.stop()
-      if (window.shown && tuckWorkspace === window.workspaceId) {
+      if (window.present && tuckWorkspace === window.workspaceId) {
         tuckMotion.to = tuckTarget
         tuckMotion.start()
       } else {
         tuck = tuckTarget
       }
+    }
+
+    function catchUpTuck() {
+      if (window.covered()) return
+      tuckMotion.stop()
+      tuck = tuckTarget
     }
 
     function settleWorkspace() {
@@ -567,6 +599,7 @@ PanelWindow {
     Connections {
       target: window
       function onWorkspaceIdChanged() { Qt.callLater(body.settleWorkspace) }
+      function onShownChanged() { body.catchUpTuck() }
     }
 
     // Tucking away is quicker than coming back, though not so quick that the

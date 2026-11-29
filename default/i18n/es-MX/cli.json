@@ -559,6 +559,8 @@
   "window.savedWidth": "Ancho guardado para %1 en el espacio de trabajo %2",
   "window.squareOff": "Desactivar la proporción cuadrada de una sola ventana",
   "window.squareOn": "Activar la proporción cuadrada de una sola ventana",
+  "window.tiled": "Ventana en mosaico",
+  "window.tiledHint": "Vuelve a hacerla flotante con Super + T.",
   "windowsVm.configuration": "Configuración de la VM de Windows",
   "windowsVm.confirmRemove": "¿Eliminar la VM de Windows y borrar todos los datos asociados?",
   "windowsVm.coresHeader": "¿Cuántos núcleos de CPU quieres asignar a la VM de Windows?",
