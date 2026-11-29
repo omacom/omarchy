@@ -433,6 +433,52 @@ check(shows("eDP-1") >= 1 and shows("eDP-1") <= 10, "the laptop is back on its o
 ' || fail "an unplugged monitor's workspaces come back with it, whatever the connector"
 pass "an unplugged monitor's workspaces come back with it, whatever the connector"
 
+run_lua kvm '
+plug("DP-1", 0, "Dell", 1)
+world.focused = "DP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+window("0xb", 2)
+world.active_window = "0xa"
+
+-- A KVM switch to another computer leaves no monitor, so Hyprland adds its
+-- headless FALLBACK output and moves the workspaces onto it.
+plug("FALLBACK", 1, "", 1)
+unplug("DP-1")
+world.handlers["monitor.added"]({ name = "FALLBACK" })
+world.handlers["monitor.removed"]({ name = "DP-1" })
+fire_timers()
+check(world.windows["0xa"].workspace == 1 and world.windows["0xb"].workspace == 2, "the workspaces keep their numbers on FALLBACK, not " .. world.windows["0xa"].workspace .. " and " .. world.windows["0xb"].workspace)
+check(not state_file():find("FALLBACK"), "FALLBACK was given a block of its own")
+
+-- Switching back, the monitor arrives on the lowest free number and Hyprland
+-- hands it the workspaces FALLBACK held.
+plug("DP-1", 2, "Dell", 3)
+unplug("FALLBACK")
+world.handlers["monitor.added"]({ name = "DP-1" })
+world.handlers["monitor.removed"]({ name = "FALLBACK" })
+fire_timers()
+check(world.windows["0xa"].workspace == 1 and world.windows["0xb"].workspace == 2, "the windows came back shifted, on " .. world.windows["0xa"].workspace .. " and " .. world.windows["0xb"].workspace)
+check(shows("DP-1") == 1, "the monitor shows its first workspace again, not " .. shows("DP-1"))
+' || fail "a KVM switch away and back keeps every window on its workspace"
+pass "a KVM switch away and back keeps every window on its workspace"
+
+run_lua kvm-stale '
+os.execute("mkdir -p " .. os.getenv("XDG_STATE_HOME") .. "/omarchy/monitors")
+local file = io.open(os.getenv("XDG_STATE_HOME") .. "/omarchy/monitors/workspaces", "w")
+file:write("0\t\tDell\n1\tFALLBACK\tFALLBACK\n")
+file:close()
+plug("DP-1", 0, "Dell", 1)
+plug("DP-2", 1, "LG", 2)
+world.focused = "DP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+check(m.workspace_id(hl.get_monitor("DP-2"), 1) == 11, "a new monitor got " .. m.workspace_id(hl.get_monitor("DP-2"), 1) .. " instead of the block FALLBACK held")
+check(not state_file():find("FALLBACK"), "the FALLBACK block was kept: " .. state_file())
+' || fail "a block saved for FALLBACK is freed for a real monitor"
+pass "a block saved for FALLBACK is freed for a real monitor"
+
 run_lua removed-deferred '
 plug("eDP-1", 0, "Panel", 1)
 plug("DP-1", 1, "LG", 11)

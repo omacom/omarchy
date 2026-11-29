@@ -47,7 +47,9 @@ local function load_blocks()
 
   for line in file:lines() do
     local block, connector, identity = line:match("^(%d+)\t([^\t]*)\t(.+)$")
-    if block then
+    -- Earlier versions gave Hyprland's FALLBACK output a block. Drop it, so the
+    -- block is free for a real monitor again.
+    if block and identity ~= "FALLBACK" then
       blocks[identity] = tonumber(block)
       if connector ~= "" then
         current[connector] = identity
@@ -153,8 +155,12 @@ end
 local function connected(gone)
   local monitors = {}
 
+  -- Hyprland's FALLBACK output only holds the workspaces while no real
+  -- monitor is plugged in, as when a KVM switch is on another computer. It
+  -- gets no block of its own, so they keep their numbers and the monitor
+  -- that returns finds them where it left them.
   for _, monitor in ipairs(hl.get_monitors()) do
-    if not monitor.is_mirror and monitor.name ~= gone then
+    if not monitor.is_mirror and monitor.name ~= gone and monitor.name ~= "FALLBACK" then
       monitors[#monitors + 1] = monitor
     end
   end
@@ -549,6 +555,12 @@ function M.reconcile(added, gone)
       local block = by_connector[monitor.name]
       local active = monitor.active_workspace
       local own = regular(active) and block_of_id(active.id) == block
+
+      -- A monitor that has just arrived is parked on an empty number. When its
+      -- block already has workspaces on it, as after a KVM switch, show those.
+      if own and monitor.name == added and (active.windows or 0) == 0 and home(monitor, block) ~= active.id then
+        own = false
+      end
 
       -- A workspace whose monitor is unplugged stays in view where it was put,
       -- unless this monitor has only just arrived on it. An empty one is only
