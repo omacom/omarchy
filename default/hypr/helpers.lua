@@ -91,13 +91,13 @@ local function shell_shortcut_registered(name)
   return shell_shortcuts[name] == true
 end
 
+o.shell_shortcuts = true
+
 -- Reach the shell through its global shortcut when it registers one, so the
 -- keypress spawns nothing. Anything else runs the command as before.
 local function shell_dispatcher(kind, target, command)
   local name = kind .. "." .. target
-  -- Tiny has no shell to take the shortcut, so the command does the work
-  -- (volume and brightness keys still work, without the OSD).
-  if shell_shortcut_registered(name) and not o.tiny() then
+  if o.shell_shortcuts and shell_shortcut_registered(name) then
     return hl.dsp.global("omarchy:" .. name)
   end
 
@@ -226,18 +226,7 @@ function o.launch_terminal()
   return launch
 end
 
--- Whether this session is Tiny: OMARCHY_TINY, which omarchy-system-tiny
--- exports at login (default/uwsm/default) while Tiny is on.
-function o.tiny()
-  return os.getenv("OMARCHY_TINY") == "1"
-end
-
--- Tiny starts nothing at login but its background and a terminal, the user's
--- own start-ups included.
 function o.exec_on_start(command)
-  if o.tiny() then
-    return
-  end
   hl.on("hyprland.start", function()
     hl.exec_cmd(command)
   end)

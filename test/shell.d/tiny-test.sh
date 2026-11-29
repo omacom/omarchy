@@ -74,3 +74,53 @@ pass "omarchy.tiny at the boot menu makes one boot Tiny"
 LOG=$log OMARCHY_TINY=1 PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-lock"
 grep -qx "omarchy-system logout" "$log" || fail "locking in Tiny signs out" "$(cat "$log")"
 pass "locking in Tiny signs out to the login screen"
+
+# Tiny's Hyprland config disables animations, Xwayland, startup_hold_layer,
+# shell shortcuts and user start-ups, and starts only Tiny's own commands.
+require_command lua
+OMARCHY_TINY=1 OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local configs, start_fns, ran, binds = {}, {}, {}, {}
+local function proxy()
+  return setmetatable({}, {
+    __index = function(self, k) local v = proxy(); rawset(self, k, v); return v end,
+    __call = function() return {} end,
+  })
+end
+local dsp = proxy()
+rawset(dsp, "global", function(n) return { global = n } end)
+rawset(dsp, "exec_cmd", function(c) return { exec = c } end)
+hl = setmetatable({
+  dsp = dsp,
+  config = function(t) table.insert(configs, t) end,
+  on = function(ev, fn) if ev == "hyprland.start" then table.insert(start_fns, fn) end end,
+  exec_cmd = function(c) ran[c] = true end,
+  bind = function(k, d) table.insert(binds, { k = k, d = d }) end,
+  get_config = function(k) if k == "misc.startup_hold_layer" then return "" end end,
+  get_active_window = function() return nil end,
+}, { __index = function() return function() return {} end end })
+
+require("default.hypr.omarchy")
+o.exec_on_start("user-startup")
+for _, fn in ipairs(start_fns) do fn() end
+
+assert(not ran["omarchy-launch-shell"], "Tiny does not launch the shell")
+assert(not ran["user-startup"], "Tiny skips user start-ups")
+assert(ran["omarchy-launch-terminal"], "Tiny launches a terminal")
+assert(ran["omarchy-provision-next-boot"], "Tiny runs queued next-boot work")
+
+local anim, xwayland, hold
+for _, cfg in ipairs(configs) do
+  if cfg.animations and cfg.animations.enabled ~= nil then anim = cfg.animations.enabled end
+  if cfg.xwayland and cfg.xwayland.enabled ~= nil then xwayland = cfg.xwayland.enabled end
+  if cfg.misc and cfg.misc.startup_hold_layer ~= nil then hold = cfg.misc.startup_hold_layer end
+end
+assert(anim == false, "Tiny disables animations after looknfeel")
+assert(xwayland == false, "Tiny disables Xwayland")
+assert(hold == "", "Tiny clears startup_hold_layer")
+
+for _, b in ipairs(binds) do
+  assert(not (type(b.d) == "table" and b.d.global), "Tiny binds no shell global shortcuts")
+end
+LUA
+pass "Tiny's Hyprland config disables shell shortcuts, animations, Xwayland, and startup hold"
