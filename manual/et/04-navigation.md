@@ -1,48 +1,48 @@
 # Navigeerimine
 
-Kõik Omarchys toimub klaviatuuri kaudu — _KÕIK!_ Kui süsteem esimest korda käivitub, ei saa sa sõna otseses mõttes pelgalt hiirega mitte midagi teha. Kuid võid vajutada `Super + Space`, et Omarchy menüü esile tuua, ja siit saad teha peaaegu kõike.
+Kõik Omarchy's toimub klaviatuuri kaudu — _KÕIK!_ Kui süsteem esimest korda käivitub, ei saa sa sõna otseses mõttes hiirega üksi mitte midagi teha. Aga sa võid vajutada `Super + Space`, et avada Omarchy menüü, ja siit saad teha peaaegu kõike.
 
-Kuid Omarchy menüü ei ole isegi mõeldud olema enamasti peamine viis süsteemi kasutada. Me saame sellest kiiremini! Kõik kõige olulisemad rakendused on seotud otse üksikute kiirklahvidega. Terminali käivitad klahvikombinatsiooniga `Super + Return` ja brauseri klahvikombinatsiooniga `Super + Shift + Return`. Proovi teha üht teise järel ja näed Hyprlandi plaatimise võlu tegevuses:
+Aga Omarchy menüü ei ole isegi mõeldud olema enamasti peamine viis süsteemi kasutada. Me saame sellest kiiremaks! Kõik kõige olulisemad rakendused on seotud otse üksikute kiirklahvidega. Terminali käivitad klahvidega `Super + Return` ja brauseri klahvidega `Super + Shift + Return`. Proovi teha üht teisele järgi ja näed Hyprlandi paanimise võlu tegevuses:
 
  ![navigation-browser-terminal](images/navigation-browser-terminal.webp)
 
-Seejärel võid vajutada `Super + J`, et need üksteise peale kuhjata, selle asemel et nad oleksid kõrvuti:
+Seejärel võid vajutada `Super + J`, et laduda need üksteise peale, mitte kõrvuti:
 
  ![navigation-stacked](images/navigation-stacked.webp)
 
-Vajuta uuesti `Super + J`, et need kõrvuti asenditesse tagasi viia. Seejärel proovi brauseris olles klahvikombinatsiooni `Super + Shift + Arrow Right`, et aknad omavahel vahetada.
+Vajuta uuesti `Super + J`, et viia need tagasi kõrvuti asenditesse. Seejärel proovi brauseris olles `Super + Shift + Arrow Right`, et aknad omavahel vahetada.
 
-Nüüd proovi klahvikombinatsiooni `Super + Shift + T`, et käivitada tegevusmonitor. See ilmub ujuva aknana, millel on tiitliriba, millest seda lohistada, ning nupud selle minimeerimiseks, maksimeerimiseks ja sulgemiseks. Iga ujuv aken saab ühe, kus iganes see asub. Saad selle plaadituks muuta klahvikombinatsiooniga `Super + T` (ja vajutada seda uuesti, et see taas ujuvaks muuta). Nüüd vajuta `Super + Shift + F`, et failihaldur avada. Sul on korralik neljaosaline paigutus:
+Nüüd proovi `Super + Shift + T`, et käivitada Activity monitor. See ilmub ujuva aknana, millel on tiitliriba, millest seda lohistada, ning nupud selle minimeerimiseks, maksimeerimiseks, paanimiseks ja sulgemiseks. Iga ujuv aken saab sellise, kus iganes see ka ei asuks. Saad selle paanida, kasutades selle paanimisnuppu või klahve `Super + T` (ja vajuta seda uuesti, et muuta see jälle ujuvaks, sest paanitud aknal tiitliriba ei ole). Nüüd vajuta `Super + Shift + F`, et avada failihaldur. Sul on korralik neljaosaline paigutus:
 
  ![navigation-fourway-tiling](images/navigation-fourway-tiling.webp)
 
-Akende vahel, mida soovid aktiivseks muuta, navigeerid klahvikombinatsiooniga `Super + Arrow`. See vahetab fookust ja viib kursori uue rakenduse keskele. Ekraani serval liigub see edasi sellel poolel olevale monitorile.
+Sa liigud akende vahel, mida soovid aktiivseks muuta, klahvidega `Super + Arrow`. See vahetab fookust ja liigutab kursori uue rakenduse keskele. Ekraani serval liigub see edasi sellel küljel asuvale monitorile.
 
-Kui vajutad `Super + Shift + 2`, viid parajasti fookuses oleva rakenduse teisele tööruumile. `Super + Shift + 1` viib selle tagasi. (Ja `Super + Shift + Alt + 2` viib parajasti fookuses oleva rakenduse teisele tööruumile ilma sellele lülitumata).
+Kui vajutad `Super + Shift + 2`, liigutad parasjagu fookuses oleva rakenduse teisele tööalale. `Super + Shift + 1` liigutab selle tagasi. (Ja `Super + Shift + Alt + 2` liigutab parasjagu fookuses oleva rakenduse teisele tööalale, ilma sellele lülitumata).
 
-Rohkem kui ühe monitori korral on igal monitoril omad tööruumid 1 kuni 10. `Super + 2` läheb selle monitori teisele tööruumile, millel parajasti oled, ja iga monitori ülariba näitab selle oma tööruume ja seda, mida see parajasti näitab. `Super + Tab` käib läbi selle monitori tööruumid, millel parajasti oled. `Super + Shift + Ctrl + Arrows` viib akna, millel oled, selles suunas olevale monitorile, selle näidatavale tööruumile, ja `Super + Shift + Alt + Arrows` viib tööruuma, millel oled, selles suunas olevale monitorile, kus see võtab sama numbri, kui see on vaba. Monitor säilitab oma tööruumid, kui selle lahti ühendad: need ühinevad teise ekraani omadega, nummerdatuna pärast neid, mis sellel juba on, ja lähevad oma vanade numbrite alla tagasi, kui monitor naaseb.
+Rohkem kui ühe monitori korral on igal monitoril omad tööalad 1 kuni 10. `Super + 2` läheb selle monitori teisele tööalale, millel parasjagu oled, ja iga monitori ülemine riba näitab selle enda tööalasid ja seda, mida see parasjagu kuvab. `Super + Tab` liigub ringiga läbi selle monitori tööalade, millel parasjagu oled. `Super + Shift + Ctrl + Arrows` liigutab akna, millel oled, selles suunas asuvale monitorile, selle tööalale, mida see parasjagu kuvab, ja `Super + Shift + Alt + Arrows` liigutab tööala, millel oled, selles suunas asuvale monitorile, kus see võtab sama numbri, kui see on vaba. Monitor säilitab oma tööalad, kui selle lahti ühendad: need liituvad teise ekraani omadega, nummerdatuna pärast sellel juba olevaid, ja lähevad oma vanade numbrite alla tagasi, kui monitor naaseb.
 
-Kui hoiad `Super` all ja kasutad hiirt aknas klõpsamiseks, saad selle asukohta ümber korraldada. Kui hoiad `Super` all ja kasutad hiire paremat nuppu, saad akna suurust vabalt muuta.
+Kui hoiad `Super` all ja klõpsad hiirega aknal, saad selle asukohta ümber korraldada. Kui hoiad `Super` all ja kasutad hiire paremat nuppu, saad akna suurust vabalt muuta.
 
-Akna sulged klahvikombinatsiooniga `Super + W` või `Super + Q` (ja kõik aknad sulged klahvikombinatsiooniga `Ctrl + Alt + Delete`).
+Akna sulged klahvidega `Super + W` või `Super + Q` (ja kõik aknad sulged klahvidega `Ctrl + Alt + Delete`).
 
-Saad minna ka täisekraanile klahvikombinatsiooniga `Super + F` või isegi lihtsalt täislaiusesse (ülariba säilitades) klahvikombinatsiooniga `Super + Alt + F` või akna sees täisekraanile klahvikombinatsiooniga `Super + Ctrl + F` (hea YouTube'i jaoks!).
+Saad minna ka täisekraanile klahvidega `Super + F` või isegi lihtsalt täislaiusesse (ülemist riba säilitades) klahvidega `Super + Alt + F` või akna sees täisekraanile klahvidega `Super + Ctrl + F` (hea YouTube'i jaoks!).
 
 ### Dwindle vs keriv paigutus
 
-Omarchy vaikepaigutust nimetatakse dwindle'iks. See hoiab kõik aknad, mille ühel tööruumal avad, kogu aeg nähtaval, isegi kui see peab neid selleks väiksemaks kahandama.
+Omarchy vaikepaigutust nimetatakse dwindle'iks. See hoiab kõiki aknaid, mille ühel tööalal avad, kogu aeg nähtaval, isegi kui peab neid selleks väiksemaks kahandama.
 
  ![navigation-dwindle-layout](images/navigation-dwindle-layout.webp)
 
-Kuid võid valida ka tööruuma muutmise kerivaks paigutuseks, kus aknad on kõrvuti reastatud, kuva nähtavast servast kaugemale. Ühe tööruuma muudad sellesse paigutusse klahvikombinatsiooniga `Super + L`.
+Aga sa võid valida ka tööala muutmise kerivaks paigutuseks, kus aknad on rivistatud kõrvuti, väljaspool ekraani nähtavat serva. Või võid muuta selle ujuvaks, kus aknad kattuvad vabalt ja paigutad need ise.
 
-`Super + L` uuesti vajutamine muudab tööruuma ujuvaks, kus aknad kattuvad vabalt ja sa asetad need ise, ning kolmas vajutus viib selle tagasi dwindle'i. `Super + Alt + L` käib need läbi teistpidi. Aken, mis hõljub niikuinii — selline, mille sa `Super + T` abil välja poputasid, või rakendus, mis avaneb alati ujuvana — jääb ujuvaks, kui tööruum läheb tagasi plaatimisse. Ülariba tähistab tööruuma, millel oled, selle paigutusega: ruut dwindle'i, ring keriva ja kolmnurk ujuva jaoks. Selle märgi klõpsamine vahetab paigutust samuti, nagu ka kuvaklahv sülearvutitel, millel see on.
+`Super + L` vajutamine muudab üksiku tööala ujuvaks, uuesti vajutamine muudab selle kerivaks ja kolmas vajutus viib selle tagasi dwindle'isse. `Super + Alt + L` läbib need teises suunas. Aken, mis ujub niikuinii — mille hüpisid välja klahvidega `Super + T` või rakendus, mis avaneb alati ujuvana — jääb ujuma, kui tööala läheb paanimise juurde tagasi. Ülemine riba tähistab tööala, millel oled, selle paigutusega: ruut tähistab dwindle'it, kolmnurk ujuvat ja ring kerivat. Selle tähise klõpsamine vahetab ka paigutust ringiga, nagu teeb ka ekraaniklahv sülearvutitel, millel selline on.
 
  ![navigation-scrolling-layout](images/navigation-scrolling-layout.webp)
 
-Valik kehtib tööruumi kohta eraldi ja see jääb püsima. Nii saad hoida tööruuma 1 brausimiseks dwindle'il ja tööruuma 2 koodi jaoks kerival ning need tulevad pärast taaskäivitust samamoodi tagasi.
+Valik on tööala kaupa ja see jääb püsima. Nii saad hoida tööala 1 dwindle'il sirvimiseks ja tööala 2 kerival koodi jaoks ning need tulevad pärast taaskäivitust samamoodi tagasi.
 
-Kui soovid kerivat paigutust vaikepaigutusena kasutada, saad selle määrata failis `~/.config/hypr/looknfeel.lua`:
+Kui soovid kasutada kerivat paigutust vaikepaigutusena, saad selle määrata failis `~/.config/hypr/looknfeel.lua`:
 
 ```lua
 hl.config({
@@ -52,40 +52,40 @@ hl.config({
 })
 ```
 
-### Ujuvad tööruumid
+### Ujuvad tööalad
 
-Ujuv tööruum töötab nagu traditsiooniline töölaud: aknad kattuvad ning sa liigutad ja muudad nende suurust ise. Iga aken saab sinu teema värvides tiitliriba nuppudega minimeerimiseks, maksimeerimiseks ja sulgemiseks. `Super + M` minimeerib ka fookuses oleva akna. Minimeeritud aken ootab dokis; klõpsa selle rakendusel, et see tagasi tuua. Klõpsa aknal, et see ettepoole tuua. Muuda selle suurust mis tahes servast või nurgast. Topeltklõpsa tiitliribal, et aken maksimeerida, jättes ülariba nähtavale, ja uuesti, et selle vana suurus tagasi saada. Chrome ja teised Chromiumil põhinevad brauserid, Disks ja Document Viewer jätavad tiitliriba vahele ja kasutavad selle asemel oma päist; `Super + Alt + F` maksimeerib need ja `Super + M` minimeerib need.
+Ujuv tööala töötab nagu traditsiooniline töölaud: aknad kattuvad ning sa liigutad ja muudad nende suurust ise. Iga aken saab tiitliriba sinu teema värvides, nuppudega minimeerimiseks, maksimeerimiseks, paanimiseks ja sulgemiseks. `Super + M` minimeerib ka fookuses oleva akna. Minimeeritud aken ootab dokis; klõpsa selle rakendust, et see tagasi tuua. Klõpsa akent, et tuua see ettepoole. Muuda selle suurust mis tahes servast või nurgast. Topeltklõpsa tiitliribal, et maksimeerida aken, säilitades samal ajal ülemise riba nähtavana, ja uuesti, et saada selle vana suurus tagasi. Chrome ja teised Chromiumil põhinevad brauserid, Disks ja Document Viewer jätavad tiitliriba vahele ja kasutavad selle asemel oma päist; `Super + Alt + F` maksimeerib need ja `Super + M` minimeerib need.
 
-Igal tööruumal on dokk sinu kinnitatud rakendustega, kõigega, mis parajasti töötab, ja iga rakenduse ruudustikuga rakenduste nupu taga, mille avavad ka `Super + Alt + Space` ja Omarchy menüüs _Apps_. Rakenduse desinstallimiseks tee ruudustikus rakendusel paremklõps või vajuta `Delete`. Klõpsa rakendusel, et see avada või selle aken ettepoole tuua; klõpsa uuesti, et selle aknaid järjest läbi käia. Files toob tagasi ainult selle tööruuma akna, millel parajasti oled, ja avab muidu uue, ning Terminal ja Agent käivitavad alati uue, kuigi minimeeritud aken tuleb enne tagasi. Keskmine klõps avab uue akna. Lohista ikooni mööda dokki, et seda liigutada; töötava rakenduse teiste sekka lohistamine jätab selle sinna. Tee paremklõps, et rakendus dokki jätta, see sealt eemaldada või see sulgeda. Dokk püsib väljas, kuni tööruum on tühi, ja kui tööruumal on aken, peidab see end seni, kuni kursor jõuab selle servani. Täisekraanaken peidab selle täielikult. Lohista rakenduste nupp ekraani teise serva poole, et dokk sinna viia. Tee sellel paremklõps valiku _Position_ jaoks, et serv valida, valiku _Layout_ jaoks, et vaikepaigutus määrata nii, nagu seda teeb _Appearance > Workspace Layout_, ja valiku _Visibility_ jaoks, et dokk alati peal hoida, lasta esimesel rakendusel see peita või hoida see alati peidetuna. `omarchy dock visibility always` määrab selle terminalist. Asukoht on ka valiku _Appearance > Dock > Dock Position_ all ja `omarchy dock position left` määrab selle terminalist. Rakendused, mida dokis hoiad, on tuhmid ajal, mil nad ei tööta. Doki ainult ujuvatel tööruumidel hoidmiseks kasuta valikut _Appearance > Dock > Dock Only on Floating_ või käsku `omarchy dock tiling off`.
+Igal tööalal on dokk, kus on sinu kinnitatud rakendused, kõik, mis töötab, ja rakenduste nupu taga iga rakenduse ruudustik, mille avavad ka `Super + Alt + Space` ja _Apps_ Omarchy menüüs. Rakenduse desinstallimiseks tee ruudustikul rakendusel paremklõps või vajuta `Delete`. Klõpsa rakendust, et see avada või tuua selle aken ettepoole; klõpsa uuesti, et liikuda ringiga läbi selle akende. Files toob tagasi ainult akna tööalalt, millel parasjagu oled, ja avab muidu uue, ning Terminal ja Agent käivitavad alati uue, kuigi minimeeritud aken tuleb esimesena tagasi. Keskmine klõps avab uue akna. Lohista ikooni piki dokki, et seda liigutada; töötava rakenduse lohistamine teiste sekka jätab selle sinna. Tee paremklõps, et hoida rakendust dokis, võtta see sealt välja või see lõpetada. Dokk püsib väljas, kuni tööala on tühi, ja kui tööalal on aken, peidab see end, kuni osuti jõuab selle servani. Täisekraaniaken peidab selle täielikult. Lohista rakenduste nupp ekraani teise serva suunas, et liigutada dokk sinna. Tee sellel paremklõps _Position_ jaoks, et valida serv, _Layout_ jaoks, et määrata vaikepaigutus, nagu teeb _Appearance > Workspace Layout_, ja _Visibility_ jaoks, et hoida dokki alati sees, lasta esimesel rakendusel see peita või hoida see alati peidetuna. `omarchy dock visibility always` määrab selle terminalist. Asukoht on ka _Appearance > Dock > Dock Position_ all ja `omarchy dock position left` määrab selle terminalist. Rakendused, mida hoiad dokis, on tuhmid, kui need ei tööta. Doki väljalülitamiseks kasuta _Appearance > Dock > Dock Visibility > Disable Dock_ või `omarchy dock visibility off`.
 
-Uued tööruumid ja kõik, millele sa pole `Super + L` abil oma paigutust andnud, kasutavad vaikepaigutust. Vaikepaigutuse muutmine lähtestab sellele iga akendeta tööruuma, akendega tööruum säilitab aga paigutuse, mis sellel on. Dokki minimeeritud aken loeb endiselt aknaks tööruumal, kust see lahkus. Vali see valiku _Appearance > Workspace Layout_ alt: Tiling, Scrolling või Floating. `omarchy hyprland workspace layout default scrolling` määrab selle terminalist.
+Uued tööalad ja kõik, millele sa pole `Super + L` abil oma paigutust andnud, kasutavad vaikepaigutust. Vaikepaigutuse muutmine lähtestab iga akendeta tööala sellele, samas kui akendega tööala säilitab paigutuse, mis sellel on. Dokki minimeeritud aken loetakse endiselt aknaks tööalal, millelt see lahkus. Vali see _Appearance > Workspace Layout_ alt: Tiling, Floating või Scrolling. `omarchy hyprland workspace layout default scrolling` määrab selle terminalist.
 
 ### Akende rühmitamine
 
-Aknaid saab rühmitada klahvikombinatsiooniga `Super + G`. Kui oled rühmas, kuulub iga aken, mille selle aktiivsuse ajal käivitad, rühma. Nende rühmitatud akende vahel saad liikuda klahvikombinatsiooniga `Super + Ctrl + Arrow Left/Right` või `Super + Alt + 1/2/3/4`, et minna otse rühmitatud akende juurde järjekorras.
+Aknaid saab rühmitada, kasutades klahve `Super + G`. Kui oled rühmas, kuulub iga aken, mille selle aktiivsena käivitad, rühma. Nende rühmitatud akende vahel saad liikuda, kasutades klahve `Super + Ctrl + Arrow Left/Right` või `Super + Alt + 1/2/3/4`, et minna otse rühmitatud akende juurde järjekorras.
 
-Akna saad rühmitusest välja viia klahvikombinatsiooniga `Super + Alt + G` või kogu rühma lahti võtta, vajutades uuesti `Super + G`. Lõpuks saad rühmast väljaspool olevaid aknaid sinna sisse viia klahvikombinatsiooniga `Super + Alt + Arrows`.
+Saad akna rühmitamisest välja liigutada klahvidega `Super + Alt + G` või kogu rühma lahti võtta, vajutades uuesti `Super + G`. Lõpuks saad liigutada rühmast väljaspool olevaid aknaid selle sisse klahvidega `Super + Alt + Arrows`.
 
-### Akende välja poputamine
+### Akende välja hüpitamine
 
-Akna saad selle tööruumi jaotusest välja poputada klahvikombinatsiooniga `Super + O`. See kinnitab selle ujuva aknana, mis järgneb sulle, ükskõik millisele tööruumile sa lähed. Suurepärane videopleierite ja muu sarnase jaoks.
+Saad akna selle tööala jaotusest välja hüpitada klahvidega `Super + O`. See kinnitab selle ujuva aknana, mis järgneb sulle, ükskõik millisele tööalale sa lähed. Suurepärane videopleierite ja muu taolise jaoks.
 
  ![navigation-popped-window](images/navigation-popped-window.webp)
 
-### Scratchpad-tööruum
+### Scratchpad-tööala
 
-On olemas eriline täissuuruses scratchpad-tööruum, mis asetub selle tööruuma peale, millel parajasti oled. Sellel olevale pääsed ligi klahvikombinatsiooniga `Super + S` ja aknaid asetad sinna klahvikombinatsiooniga `Super + Alt + S`.
+On olemas spetsiaalne täissuuruses Scratchpad-tööala, mis katab tööala, millel parasjagu oled. Sellel olevale pääsed ligi, kasutades klahve `Super + S`, ja paned aknad sinna, kasutades klahve `Super + Alt + S`.
 
-See sobib hästi juhtelementide või terminali jaoks, millega soovid kiiresti suhelda ilma praeguselt tööruumalt lahkumata.
+See töötab hästi juhtelementide või terminali jaoks, millega soovid kiiresti suhelda, lahkumata parasjagu kasutatavalt tööalalt.
 
-### Quake'i konsool
+### Quake-konsool
 
-Lõpuks on olemas poole kõrgusega Quake'i konsool, mis langeb alla selle tööruuma peale, millel parajasti oled. Lülita seda klahvikombinatsiooniga `Super + the key above Tab` (US paigutustel grave) ja aseta sinna aken klahvikombinatsiooniga `Super + Shift + the key above Tab`.
+Lõpuks on olemas poolkõrge Quake-konsool, mis langeb alla üle tööala, millel parasjagu oled. Lülita seda klahvidega `Super + the key above Tab` (US paigutustel grave) ja pane aken sinna, kasutades klahve `Super + Shift + the key above Tab`.
 
-Esimesel avamisel käivitab see sinu vaikeagendi või palub sul ühe valida, kui sa pole seda veel teinud. Kui konsool hoiab ühte akent, langeb see alla keskele paigutatud paneelina, selle asemel et üle ekraani ulatuda. Aseta sinna teine rakendus ja see läheb tagasi täislaiusesse, nii et neil kahel on ruumi kõrvuti istuda.
+Esimesel avamisel käivitab see sinu vaikeagendi või palub sul ühe valida, kui sa pole veel ühte valinud. Kui konsool hoiab ühte akent, langeb see alla tsentreeritud paneelina, mitte ei ulatu üle ekraani. Pane sellele teine rakendus ja see läheb tagasi täislaiusesse, nii et neil kahel on ruumi kõrvuti istuda.
 
-Akna kas scratchpadilt või konsoolilt ära viimiseks saada see otse teisele tööruumile millegagi nagu `Super + Shift + 1`.
+Akna liigutamiseks kas Scratchpadilt või konsoolilt ära saada see otse teisele tööalale millegagi nagu `Super + Shift + 1`.
 
-### Sellega harjumine võtab veidi aega!
+### Sellega tuleb harjuda!
 
-Sellisel viisil töölaual navigeerimisega harjumine võtab veidi aega, kuid kui sellega ära harjud, on raske traditsioonilise hiirega juhitava töölauakogemuse juurde tagasi minna!
+Võtab natuke aega, et harjuda oma töölaual niimoodi navigeerima, aga kui oled harjunud, on raske minna tagasi traditsioonilise hiirega juhitava töölauakogemuse juurde!
