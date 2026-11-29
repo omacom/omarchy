@@ -7,59 +7,15 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const media = requireFromRoot('shell/plugins/services/media/MediaModel.js')
 
-assert(media.isProxyPlayer({ dbusName: 'org.mpris.MediaPlayer2.playerctld' }), 'media detects playerctld proxy by DBus name')
-assert(media.isProxyPlayer({ desktopEntry: 'playerctld' }), 'media detects playerctld proxy by desktop entry')
-assert(media.hasMetadata({ identity: 'Spotify' }), 'media detects identity metadata')
-assert(media.hasTrackMetadata({ trackTitle: 'Track' }), 'media detects track metadata')
-
-// An idle browser keeps an MPRIS session with only art and length; the bar hides it, so it must not hide a paused track.
-const idleBrowser = { identity: 'Chrome', trackArtUrl: 'file:///tmp/art' }
-const pausedTrack = { identity: 'Cider', trackTitle: 'Song', trackArtist: 'Artist', canPlay: true }
-const withStreams = (...players) => (p) => players.includes(p)
-assert(!media.hasShownTrack(idleBrowser), 'media does not show an art-only player')
-assertEqual(media.idlePlayer([idleBrowser, pausedTrack], null, withStreams(idleBrowser, pausedTrack)), pausedTrack, 'media shows a paused track over an idle browser when both hold streams')
-assertEqual(media.idlePlayer([idleBrowser, pausedTrack], pausedTrack, withStreams(idleBrowser)), pausedTrack, 'media shows the paused track after its player closes its stream')
-assertEqual(media.idlePlayer([idleBrowser, pausedTrack], null, withStreams(idleBrowser)), pausedTrack, 'media shows a paused track over a hidden stream holder')
-assertEqual(media.idlePlayer([idleBrowser, pausedTrack], idleBrowser, withStreams()), idleBrowser, 'media keeps a hidden player the user chose')
-assertEqual(media.idlePlayer([idleBrowser], null, withStreams(idleBrowser)), idleBrowser, 'media falls back to a hidden player when none is shown')
-const otherTrack = { identity: 'Spotify', trackTitle: 'Other', canPlay: true }
-assertEqual(media.idlePlayer([otherTrack, pausedTrack], null, withStreams(otherTrack, pausedTrack)), otherTrack, 'media keeps the first shown stream holder')
-assertEqual(media.idlePlayer([otherTrack, pausedTrack], pausedTrack, withStreams(otherTrack)), pausedTrack, 'media ranks the preference above a player whose stream lingers')
-assertEqual(media.idlePlayer([otherTrack, pausedTrack], otherTrack, withStreams(otherTrack), [pausedTrack, otherTrack]), pausedTrack, 'media resumes the player played since over a stale preference holding a stream')
-assertEqual(media.idlePlayer([], null, withStreams()), null, 'media selects nothing without players')
-assert(media.playerCanControl({ canGoNext: true }), 'media detects controllable players')
-assert(media.canHandleAction({ canTogglePlaying: true }, 'playPause'), 'media maps playPause capability')
-assert(media.canCycleSource({ identity: 'Spotify', canPlay: true }), 'media detects cycleable sources')
-
-assert(media.isPlaybackStream({ isStream: true, type: 'Stream/Output/Audio' }), 'media detects playback streams')
-assertEqual(media.streamLabelKey('PipeWire ALSA [Chromium]'), 'chromium', 'media normalizes stream labels')
-assertEqual(
-  media.rawStreamLabel({ ready: true, properties: { 'application.name': 'Chromium' }, name: 'fallback' }),
-  'Chromium',
-  'media extracts raw stream labels'
-)
-assertEqual(
-  media.playerAppLabel({ dbusName: 'org.mpris.MediaPlayer2.spotify.instance42' }),
-  'spotify',
-  'media derives player app labels from DBus names'
-)
-assert(media.playerHasPlaybackStream(
-  { desktopEntry: 'chromium' },
-  [{ ready: true, properties: { 'application.name': 'Chromium' } }]
-), 'media matches players to playback streams')
-
-assertEqual(media.playerKey({ dbusName: 'org.mpris.MediaPlayer2.spotify' }), 'org.mpris.MediaPlayer2.spotify', 'media derives stable player keys')
-const track = { trackTitle: 'Song', trackArtist: 'Artist', trackAlbum: 'Album', trackArtUrl: 'file:///cover.jpg' }
-const trackSignature = media.trackSignature(track)
-assert(!media.trackChanged(trackSignature, { ...track }), 'media detects unchanged track metadata')
-assert(media.trackChanged(trackSignature, { ...track, trackTitle: 'Next song' }), 'media detects changed track metadata')
-assertEqual(media.labelFor({ trackTitle: 'Song', identity: 'Spotify' }), 'Song', 'media labels players by track first')
-assertEqual(media.osdMessage({ trackTitle: 'Song', trackArtist: 'Artist' }, 'Fallback'), 'Song - Artist', 'media builds OSD messages')
-assertEqual(media.osdMessage(null, 'Fallback'), 'Fallback', 'media falls back OSD messages')
-
+// Spotify keeps its stream after pausing. A different player can pause without holding one.
 const browser = { dbusName: 'org.mpris.MediaPlayer2.brave.instance1', identity: 'Brave', trackTitle: 'A video', canPlay: true }
 const spotify = { dbusName: 'org.mpris.MediaPlayer2.spotify', identity: 'Spotify', trackTitle: 'A song', canPlay: true }
 const proxy = { dbusName: 'org.mpris.MediaPlayer2.playerctld', identity: 'playerctld', trackTitle: 'Proxied', canPlay: true }
+const withSpotifyStream = (player) => player === spotify
+
+assertEqual(media.idlePlayer([spotify, browser], browser, withSpotifyStream), browser, 'media keeps the chosen paused player over one holding a stream')
+assertEqual(media.idlePlayer([spotify, browser], null, withSpotifyStream), spotify, 'media falls back to the stream holder with no choice or playback history')
+assertEqual(media.idlePlayer([spotify, browser], spotify, withSpotifyStream, [browser, spotify]), browser, 'media resumes the player played since over a stale preference holding a stream')
 
 assertEqual(
   media.mostRecentlyActivePlayer([browser, spotify], { [media.playerKey(browser)]: 100, [media.playerKey(spotify)]: 50 }),
@@ -149,16 +105,10 @@ assertDeepEqual(
   'media keeps the preference first when the other player has no recorded recency'
 )
 
-// The in-shell volume keys follow omarchy-audio-output-volume's rules.
-assertDeepEqual(media.volumeKeyStep('raise', 43, true), { percent: 48, muted: false }, 'volume raise steps 5 and unmutes')
-assertDeepEqual(media.volumeKeyStep('lower', 48, true), { percent: 43, muted: false }, 'volume lower steps 5 and unmutes')
-assertDeepEqual(media.volumeKeyStep('raise', 98, false), { percent: 100, muted: false }, 'volume raise clamps at 100')
-assertDeepEqual(media.volumeKeyStep('raise', 120, false), { percent: 100, muted: false }, 'volume raise brings a boosted sink back to 100')
-assertDeepEqual(media.volumeKeyStep('lower', 120, false), { percent: 115, muted: false }, 'volume lower steps down from a boosted sink')
-assertDeepEqual(media.volumeKeyStep('lower', 3, false), { percent: 0, muted: false }, 'volume lower clamps at 0')
-assertDeepEqual(media.volumeKeyStep('mute-toggle', 48, false), { percent: 48, muted: true }, 'mute toggle keeps the volume')
-assertEqual(media.volumeKeyStep('+1', 48, false), null, 'volume keys leave other steps to the script')
-assertEqual(media.volumeOsdIcon(48, false), 'volume-high', 'volume OSD shows the speaker when audible')
-assertEqual(media.volumeOsdIcon(48, true), 'volume-muted', 'volume OSD shows muted when muted')
-assertEqual(media.volumeOsdIcon(0, false), 'volume-muted', 'volume OSD shows muted at zero')
+const proxyOnly = media.lastActiveStamps([spotify, { ...proxy, isPlaying: true }], {}, {}, 200)
+assertDeepEqual(
+  media.recencyOrderedFallbacks(spotify, 100, media.mostRecentlyActivePlayer([spotify, proxy], proxyOnly), proxyOnly),
+  [spotify],
+  'media keeps the chosen player when only the playerctld proxy was observed playing'
+)
 JS

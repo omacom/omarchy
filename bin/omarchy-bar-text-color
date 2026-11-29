@@ -38,36 +38,6 @@ fallback() {
   exit 0
 }
 
-contrast() {
-  local color="$1"
-  local sample="$2"
-
-  awk -v fg="$color" -v bg="$sample" '
-    function channel(hex, start) {
-      return strtonum("0x" substr(hex, start, 2)) / 255
-    }
-    function linear(c) {
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ^ 2.4
-    }
-    function luminance(hex, r, g, b) {
-      r = linear(channel(hex, 2))
-      g = linear(channel(hex, 4))
-      b = linear(channel(hex, 6))
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b
-    }
-    BEGIN {
-      l1 = luminance(fg)
-      l2 = luminance(bg)
-      if (l1 < l2) {
-        t = l1
-        l1 = l2
-        l2 = t
-      }
-      printf "%.6f\n", (l1 + 0.05) / (l2 + 0.05)
-    }
-  '
-}
-
 valid_hex "$text_color" || fallback
 valid_hex "$background_color" || fallback
 [[ $position =~ ^(top|bottom|left|right)$ ]] || fallback
@@ -81,7 +51,12 @@ fi
 
 if [[ -z $screen_size ]]; then
   if omarchy-cmd-present hyprctl && omarchy-cmd-present jq; then
-    screen_size=$(hyprctl monitors -j 2>/dev/null | jq -r '.[0] | "\(.width)x\(.height)"' 2>/dev/null || true)
+    screen_size=$(hyprctl monitors -j 2>/dev/null | jq -r '
+      .[0]
+      | (if ((.transform // 0) % 2) == 1 then [.height, .width] else [.width, .height] end) as $dims
+      | (.scale // 1) as $scale
+      | "\(($dims[0] / $scale) | round)x\(($dims[1] / $scale) | round)"
+    ' 2>/dev/null || true)
   fi
 fi
 [[ $screen_size =~ ^([0-9]+)x([0-9]+)$ ]] || fallback
@@ -90,30 +65,61 @@ screen_width=${BASH_REMATCH[1]}
 screen_height=${BASH_REMATCH[2]}
 ((screen_width > 0 && screen_height > 0 && bar_size > 0)) || fallback
 
-# Only the bar strip's mean colour is needed, so sample on a canvas no wider than
-# 1920 px; a 6K or 8K screen would otherwise add a full-size intermediate image.
+# Sample on a canvas no wider than 1920 px; a 6K or 8K screen would otherwise
+# add a full-size intermediate image.
 if ((screen_width > 1920)); then
   screen_height=$(((screen_height * 1920 + screen_width - 1) / screen_width))
   bar_size=$(((bar_size * 1920 + screen_width - 1) / screen_width))
   screen_width=1920
 fi
 
+# Choose prime sample counts coprime to the strip dimensions so periodic fine
+# stripes (such as 1px or 2px alternating columns/rows on 1920x1080) cannot
+# alias onto a single stripe phase.
+coprime_major() {
+  local length=$1
+  if ((length <= 239)); then
+    echo "$length"
+  elif ((length % 239 != 0)); then
+    echo 239
+  else
+    echo 241
+  fi
+}
+
+coprime_minor() {
+  local length=$1
+  if ((length <= 7)); then
+    echo "$length"
+  elif ((length % 7 != 0)); then
+    echo 7
+  elif ((length % 11 != 0)); then
+    echo 11
+  else
+    echo 5
+  fi
+}
+
 case "$position" in
 top)
   crop="${screen_width}x${bar_size}+0+0"
+  sample_geometry="$(coprime_major "$screen_width")x$(coprime_minor "$bar_size")!"
   ;;
 bottom)
   crop_y=$((screen_height - bar_size))
   ((crop_y >= 0)) || fallback
   crop="${screen_width}x${bar_size}+0+${crop_y}"
+  sample_geometry="$(coprime_major "$screen_width")x$(coprime_minor "$bar_size")!"
   ;;
 left)
   crop="${bar_size}x${screen_height}+0+0"
+  sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$screen_height")!"
   ;;
 right)
   crop_x=$((screen_width - bar_size))
   ((crop_x >= 0)) || fallback
   crop="${bar_size}x${screen_height}+${crop_x}+0"
+  sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$screen_height")!"
   ;;
 esac
 
@@ -121,12 +127,19 @@ esac
 # ImageMagick decode the whole file and emit one value per frame, and the match
 # below then fails into the fallback colour. Let JPEG decode at about canvas size
 # and box-scale to the canvas, so a 6K or 8K photo fits the limit without a
-# second full-size resize buffer. Box scaling still averages every source pixel;
-# point sampling would alias on fine stripes and pick the wrong text color. Do
-# not let an oversized image spill its pixel cache into a memory map or /tmp (a
-# tmpfs on Omarchy); fall back to the configured text color when the bounded
-# sample cannot finish cheaply.
-pixel=$(MAGICK_MEMORY_LIMIT=512MiB \
+# second full-size resize buffer. Do not let an oversized image spill its pixel
+# cache into a memory map or /tmp (a tmpfs on Omarchy); fall back to the
+# configured text color when the bounded sample cannot finish cheaply.
+#
+# Point-sample a prime grid coprime to the strip dimensions rather than averaging
+# it into coarse tiles: averaging smears high-frequency stippling and crosshatching
+# (dark ink beside bright paper) into a false mid-tone that looks readable on
+# paper but buries glyphs in the live bar, while coprime dimensions keep fine
+# stripes from aliasing onto one phase. Lay a soft mist behind the strip if
+# neither theme colour can hold 2.2:1 across 90% of the strip (severe glare or
+# stipple), or if the strip is broadly low-contrast (under 3.2:1 on the worst
+# 10% and under WCAG AA 4.5:1 across half the bar).
+samples=$(MAGICK_MEMORY_LIMIT=512MiB \
   MAGICK_MAP_LIMIT=0 \
   MAGICK_DISK_LIMIT=0 \
   MAGICK_TIME_LIMIT=5 \
@@ -135,13 +148,89 @@ pixel=$(MAGICK_MEMORY_LIMIT=512MiB \
   -scale "${screen_width}x${screen_height}^" \
   -gravity center -extent "${screen_width}x${screen_height}" \
   -gravity NorthWest -crop "$crop" +repage \
-  -resize '1x1!' -format '%[fx:int(255*r)],%[fx:int(255*g)],%[fx:int(255*b)]' info:- 2>/dev/null || true)
-[[ $pixel =~ ^([0-9]+),([0-9]+),([0-9]+)$ ]] || fallback
+  -alpha off -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null || true)
+[[ -n $samples ]] || fallback
 
-sample=$(printf '#%02x%02x%02x' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}")
-text_contrast=$(contrast "$text_color" "$sample")
-background_contrast=$(contrast "$background_color" "$sample")
+result=$(awk -v fg="$text_color" -v bg="$background_color" '
+  function channel(hex, start) {
+    return strtonum("0x" substr(hex, start, 2)) / 255
+  }
+  function linear(c) {
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ^ 2.4
+  }
+  function hex_luminance(hex, r, g, b) {
+    r = linear(channel(hex, 2))
+    g = linear(channel(hex, 4))
+    b = linear(channel(hex, 6))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  function rgb_luminance(r, g, b) {
+    return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+  }
+  function ratio(l1, l2, t) {
+    if (l1 < l2) {
+      t = l1
+      l1 = l2
+      l2 = t
+    }
+    return (l1 + 0.05) / (l2 + 0.05)
+  }
+  {
+    sub(/#.*/, "")
+    for (i = 1; i <= NF; i++) {
+      tokens[++tok_count] = $i
+    }
+  }
+  END {
+    if (tok_count < 7 || tokens[1] != "P3") exit 1
+    w = tokens[2] + 0
+    h = tokens[3] + 0
+    maxval = tokens[4] + 0
+    n = w * h
+    if (n <= 0 || maxval <= 0 || tok_count < 4 + n * 3) exit 1
 
-awk -v text="$text_contrast" -v background="$background_contrast" 'BEGIN { exit !(background > text) }' \
-  && printf '%s\n' "$background_color" \
-  || printf '%s\n' "$text_color"
+    fg_lum = hex_luminance(fg)
+    bg_lum = hex_luminance(bg)
+    fg_sum = 0
+    bg_sum = 0
+
+    for (i = 1; i <= n; i++) {
+      idx = 4 + (i - 1) * 3
+      l = rgb_luminance(tokens[idx + 1] / maxval, tokens[idx + 2] / maxval, tokens[idx + 3] / maxval)
+      fg_cr[i] = ratio(fg_lum, l)
+      bg_cr[i] = ratio(bg_lum, l)
+      fg_sum += fg_cr[i]
+      bg_sum += bg_cr[i]
+    }
+
+    asort(fg_cr)
+    asort(bg_cr)
+
+    p10 = int(n * 0.10) + 1
+    p50 = int(n * 0.50) + 1
+    fg_p10 = fg_cr[p10]
+    bg_p10 = bg_cr[p10]
+
+    if (bg_p10 > fg_p10 || (bg_p10 == fg_p10 && bg_sum > fg_sum)) {
+      best_p10 = bg_p10
+      best_p50 = bg_cr[p50]
+      best_color = bg
+    } else {
+      best_p10 = fg_p10
+      best_p50 = fg_cr[p50]
+      best_color = fg
+    }
+
+    if (best_p10 < 2.2 || (best_p10 < 3.2 && best_p50 < 4.5)) {
+      print "mist"
+    } else {
+      print best_color
+    }
+  }
+' <<<"$samples" 2>/dev/null || true)
+
+if [[ $result == "mist" ]] || valid_hex "$result"; then
+  printf '%s\n' "$result"
+else
+  fallback
+fi

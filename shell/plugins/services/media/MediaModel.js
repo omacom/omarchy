@@ -166,9 +166,8 @@ function osdMessage(player, fallback) {
 // the caller each time a player is observed playing (see Service.qml's
 // syncPlayingOrder). This is used as a recency-based tiebreaker so a player
 // that merely happens to be open (e.g. Spotify sitting idle) doesn't win a
-// play/pause command over whatever was actually paused, once any explicit
-// preferred-player tracking has been lost (e.g. its playback stream or MPRIS
-// instance went away while paused).
+// play/pause command over whatever was actually paused. Recency is retained
+// only while that player's MPRIS instance is registered.
 function mostRecentlyActivePlayer(players, lastActiveAt) {
   // Mpris.players.values is a Qt sequence, not a JS array, so Array.isArray is false for it.
   var list = players || []

@@ -2,6 +2,34 @@
 
 Barcha asosiy klaviatura bog‘lanishlarini `Super + K` bilan ko‘rishingiz mumkin (Tmux bog‘lanishlari `Super + Alt + K` bilan va Herdr bog‘lanishlari `Super + Ctrl + K` bilan).
 
+## Tezkor tugmalar qanday joylashtirilgan
+
+Har bir tezkor tugma o‘z modifikatorlari bilan belgilanadigan tekislikda joylashgan va har bir tekislikning bitta vazifasi bor. Tezkor tugmalar aynan shu sababli bir-biriga aralashib ketmaydi va odatda biror narsaning qayerda ekanini taxmin qila olasiz.
+
+| Tekislik | U yerda nimalar joylashgan | Misollar |
+| --- | --- | --- |
+| `Super + key` | Tizim: oynalar, ish maydonlari, joylashuvlar va asosiy menyular | `Super + Space` Omarchy menyusi, `Super + W` oynani yopish, `Super + F` to‘liq ekran |
+| `Super + Shift + key` | Ilovalar | `Super + Shift + B` brauzer, `Super + Shift + E` elektron pochta, `Super + Shift + N` muharrir |
+| `Super + Ctrl + key` | Panellar va tizim menyulari | `Super + Ctrl + A` audio, `Super + Ctrl + N` tarmoq, `Super + Ctrl + C` tasvirga olish menyusi |
+| `Super + Ctrl + Alt + key` | Tezkor amallar va xabarnomalar | `Super + Ctrl + Alt + T` vaqtni ko‘rsatish, `Super + Ctrl + Alt + B` batareya, `Super + Ctrl + Alt + C` skrinshot |
+
+Tezkor tugmaga `Alt` qo‘shish sizga o‘sha narsaning variantini beradi, hech qachon aloqasiz narsani emas:
+
+- `Super + Shift + B` brauzerni ochadi; `Super + Shift + Alt + B` maxfiy oynani ochadi
+- `Super + Shift + E` elektron pochtani ochadi; `Super + Shift + Alt + E` yangisini boshlaydi
+- `Super + F` to‘liq ekranga o‘tadi; `Super + Alt + F` to‘liq kenglikka o‘tadi
+- `Super + Ctrl + C` tasvirga olish menyusini ochadi; `Super + Ctrl + Alt + C` menyuni o‘tkazib yuboradi va skrinshot oladi
+
+Tezkor tugma qo‘shayotganda:
+
+1. U nima qilishiga qarab tekislikni tanlang, keyin tugmani tanlang.
+2. Joy bo‘shatish uchun mavjud tezkor tugmani ko‘chirmang. To‘g‘ri tekislikda bo‘sh tugmani toping.
+3. `Alt` dan faqat usiz tezkor tugmaning varianti uchun foydalaning.
+
+Bir nechta tezkor tugmalar qulay bo‘lgani uchun ushbu qoidalarni buzadi. Strelka yoki `Tab` bilan `Shift` ilovani ochish o‘rniga ko‘chiradi yoki teskari qiladi, `Print`, media tugmalari, `Alt + Tab` va `Ctrl + Alt + Del` esa hamma joydagidek ishlaydi. Ular istisnolar, ko‘chirish uchun andozalar emas.
+
+Agar standart variant sizga mos kelmasa (aytaylik, Windows dagi kabi skrinshotlar uchun `Super + Shift + S` ni xohlasangiz), uni `~/.config/hypr/bindings.lua` da qayta bog‘lang.
+
 ## Navigatsiya
 
 | Tezkor tugma                  | Funksiya              |
@@ -12,78 +40,88 @@ Barcha asosiy klaviatura bog‘lanishlarini `Super + K` bilan ko‘rishingiz mum
 | `Super + Ctrl + L` | Kompyuterni qulflash |
 | `Super + W` or `Super + Q` | Oynani yopish             |
 | `Ctrl + Alt + Del` | Barcha oynalarni yopish |
-| `Super + T`               | Oynani plitka/suzuvchi rejim o‘rtasida almashtirish             |
-| `Super + J` | Oyna pozitsiyasini almashtirish (gorizontal/vertikal) |
-| `Super + O`               | Oynani sticky'n'floating holatiga chiqarishni almashtirish |
-| `Super + L`               | dwindle, scrolling va floating tartiblari o‘rtasida aylanish |
-| `Super + Alt + L`         | Tartiblarni teskari tartibda aylanish |
-| `Super + P`               | Pseudo oyna uslubini almashtirish (tabiiy va cho‘zilgan) |
+| `Super + K` | Barcha tezkor tugmalarni ko‘rsatish |
+| `Super + Alt + K` | tmux tezkor tugmalarini ko‘rsatish |
+| `Super + Ctrl + K` | herdr tezkor tugmalarini ko‘rsatish |
+| `Super + M` | Oynani dokka kichraytirish |
+| `Super + T`               | Oynani kafel/suzuvchi rejimlar orasida almashtirish             |
+| `Super + J` | Oyna holatini almashtirish (gorizontal/vertikal) |
+| `Super + O`               | Oynani sticky'n'floating rejimiga o‘tkazishni almashtirish |
+| `Super + L`               | dwindle, floating va scrolling joylashuvlari orasida aylanish |
+| `Super + Alt + L`         | Joylashuvlar orasida teskari tartibda aylanish |
 | `Super + F`                 | To‘liq ekranga o‘tish              |
 | `Super + Alt + F`                 | To‘liq kenglikka o‘tish              |
 | `Super + Ctrl + F`                 | Oyna ichida to‘liq ekranga o‘tish              |
-| `Super + 1/2/3/4`         | Fokusdagi monitordagi muayyan ish maydoniga o‘tish |
-| `Super + Tab` | Fokusdagi monitordagi keyingi ish maydoniga o‘tish |
-| `Super + Shift + Tab` | Fokusdagi monitordagi oldingi ish maydoniga o‘tish |
-| `Super + Ctrl + Tab` | Fokusdagi monitordagi avvalgi ish maydoniga o‘tish |
-| `Super + Shift + 1/2/3/4` | Oynani fokusdagi monitordagi ish maydoniga ko‘chirish |
-| `Super + Shift + Alt + 1/2/3/4` | Oynani fokusdagi monitordagi ish maydoniga kuzatmasdan ko‘chirish |
+| `Super + 1…9/0`         | Fokusdagi monitorda muayyan ish maydoniga o‘tish (0 — bu 10) |
+| `Super + Tab` | Fokusdagi monitorda keyingi ish maydoniga o‘tish |
+| `Super + Shift + Tab` | Fokusdagi monitorda oldingi ish maydoniga o‘tish |
+| `Super + Ctrl + Tab` | Fokusdagi monitorda avvalgi ish maydoniga o‘tish |
+| `Super + Shift + 1…9/0` | Oynani fokusdagi monitordagi ish maydoniga ko‘chirish |
+| `Super + Shift + Alt + 1…9/0` | Oynani fokusdagi monitordagi ish maydoniga unga ergashmasdan ko‘chirish |
 | `Super + S` | To‘liq scratchpad ni almashtirish |
 | `Super + Alt + S` | Oynani to‘liq scratchpad ga ko‘chirish |
-| `Super + Grave` | Quake konsolini almashtirish |
-| `Super + Shift + Grave` | Oynani Quake konsoliga ko‘chirish |
-| `Super + Shift + Ctrl + Arrows` | Oynani o‘sha yo‘nalishdagi monitorga ko‘chirish |
-| `Super + Shift + Alt + Arrows` | Ish maydonini o‘sha yo‘nalishdagi monitorga ko‘chirish |
-| `Super + Arrow`  | Fokusni strelka yo‘nalishidagi oynaga ko‘chirish, ekranning chetida o‘sha tomondagi monitorga o‘tib |
-| `Super + Shift + Arrow`  | Oynani strelka yo‘nalishidagi boshqa oyna bilan almashtirish, shu jumladan o‘sha tomondagi monitordagisi bilan |
+| `Super + the key above Tab` (grave on US layouts) | Quake konsolini almashtirish |
+| `Super + Shift + the key above Tab` (grave on US layouts) | Oynani Quake konsoliga ko‘chirish |
+| `Super + Shift + Ctrl + Arrows` | Oynani shu yo‘nalishdagi monitor ga ko‘chirish |
+| `Super + Shift + Alt + Arrows` | Ish maydonini shu yo‘nalishdagi monitor ga ko‘chirish |
+| `Super + Arrow`  | Fokusni strelka yo‘nalishidagi oynaga o‘tkazish, ekran chetida shu tomondagi monitor ga o‘tish |
+| `Super + Shift + Arrow`  | Oynani strelka yo‘nalishidagi boshqa oyna bilan almashtirish, shu tomondagi monitordagi oynani ham qo‘shib |
 | `Super + Minus` | Oynani chapga kengaytirish |
-| `Super + Equal` | Oynani chapga qisqartirish |
-| `Super + Shift + Minus` | Oynani yuqoriga qisqartirish |
+| `Super + Equal` | Oynani chapdan qisqartirish |
+| `Super + Shift + Minus` | Oynani yuqoridan qisqartirish |
 | `Super + Shift + Equal` | Oynani pastga kengaytirish |
 | `Super + Alt + Minus/Equal` | Xuddi shu o‘lcham o‘zgartirish kichikroq qadamlar bilan |
 | `Super + Ctrl + Minus/Equal` | Xuddi shu o‘lcham o‘zgartirish kattaroq qadamlar bilan |
 | `Super + Alt + Home` | Oyna kengligini saqlash |
 | `Super + Home` | Saqlangan oyna kengligini tiklash |
-| `Super + Left Mouse` | Oynani sudrab yurish |
+| `Super + Left Mouse` | Oynani sudrab harakatlantirish |
 | `Super + Right Mouse` | Oyna o‘lchamini o‘zgartirish |
-| `Super + Scroll Wheel` | Fokusdagi monitordagi ish maydonlari bo‘ylab aylanish |
+| `Super + Scroll Wheel` | Fokusdagi monitorda ish maydonlari bo‘ylab aylanish |
 | `Super + G`               | Oynalarni guruhlashni almashtirish      |
 | `Super + Alt + G`               | Oynani guruhdan chiqarish      |
-| `Super + Alt + Tab`               | Guruhdagi oynalar o‘rtasida aylanish      |
-| `Super + Alt + Shift + Tab`               | Guruhdagi oynalar o‘rtasida orqaga aylanish      |
-| `Super + Alt + Scroll Wheel` | Guruhdagi oynalar o‘rtasida aylanish |
+| `Super + Alt + Tab`               | Guruhdagi oynalar orasida aylanish      |
+| `Super + Alt + Shift + Tab`               | Guruhdagi oynalar orasida orqaga aylanish      |
+| `Super + Alt + Scroll Wheel` | Guruhdagi oynalar orasida aylanish |
 | `Super + Alt + 1/2/3/4/5`               | Guruhdagi muayyan oynaga o‘tish      |
-| `Super + Alt + Arrow`  | Oynani strelka yo‘nalishi bo‘yicha guruhga ko‘chirish, shu jumladan o‘sha tomondagi monitordagisini |
-| `Super + Ctrl + Left/Right`  | Plitka guruhi ichidagi oynalar o‘rtasida harakatlanish |
-| `Super + Ctrl + Z` | Ekranni kattalashtirish (ko‘proq kattalashtirish uchun takrorlang) |
-| `Super + Ctrl + Alt + Z` | Ekrandan to‘liq kichraytirish |
-| `Super + /` | Monitor masshtablash variantlari bo‘ylab oldinga qadam tashlash |
-| `Super + Alt + /` | Monitor masshtablash variantlari bo‘ylab orqaga qadam tashlash |
+| `Super + Alt + Arrow`  | Oynani strelka yo‘nalishi bo‘yicha guruhga ko‘chirish, shu tomondagi monitordagi oynani ham qo‘shib |
+| `Super + Ctrl + Left/Right`  | Kafel guruhi ichidagi oynalar orasida harakatlanish |
+| `Super + Ctrl + Z` | Ekranni yaqinlashtirish (ko‘proq yaqinlashtirish uchun takrorlang) |
+| `Super + Ctrl + Alt + Z` | Ekranni to‘liq uzoqlashtirish |
+| `Super + /` | Monitor masshtabi variantlari bo‘ylab oldinga qadam tashlash |
+| `Super + Alt + /` | Monitor masshtabi variantlari bo‘ylab orqaga qadam tashlash |
 | `Alt + Tab` | Faol ish maydonidagi oynalar bo‘ylab oldinga aylanish |
 | `Alt + Shift + Tab` | Faol ish maydonidagi oynalar bo‘ylab orqaga aylanish |
-| `Ctrl + Alt + Tab`| Fokusni monitorlar bo‘ylab oldinga aylantirish |
-| `Ctrl + Alt + Shift + Tab`| Fokusni monitorlar bo‘ylab orqaga aylantirish |
+| `Ctrl + Alt + Tab`| Monitorlar bo‘ylab fokusni oldinga aylantirish |
+| `Ctrl + Alt + Shift + Tab`| Monitorlar bo‘ylab fokusni orqaga aylantirish |
+| `Super + I` | Kiritish tilini almashtirish (bir nechta joylashuv yoki kiritish usuli bo‘lganda) |
+| `Super + Shift + I` | Kiritish tilini orqaga almashtirish |
 
-O‘lcham o‘zgartirish tezkor tugmalari fizik `code:20` va `code:21` tugmalaridan (XKB `<AE11>` va `<AE12>`) foydalanadi, klaviaturada bosilgan belgilardan qat’i nazar. AQSh klaviaturalarida bu tugmalar `-` va `=`; yapon (JIS) klaviaturalarida ular `-` va `^`; ispan klaviaturalarida ular `'` va `¡`. JIS da, `Super + ^` bu `Super + Equal`, `Super + Shift + -` (u `=` ni yozadi) esa `Super + Shift + Minus` dir.
+Trekpadda uch va to‘rt barmoqli surishlar ish maydonlarini almashtiradi, oynalarni ko‘chiradi hamda menyu va Quake konsolini ochadi; imo-ishoralar uchun [klaviatura, sichqoncha va trekpad](34-keyboard-mouse-trackpad.md) ga qarang.
 
-## Tizim boshqaruvi
+O‘lcham o‘zgartirishda 0 ning o‘ng tomonidagi ikkita tugma ishlatiladi, klaviaturangizda ularga nima yozilganidan qat’i nazar: AQSh klaviaturalarida `-` va `=`, Daniya va Shvetsiya klaviaturalarida `+` va `´`, Norvegiya klaviaturasida `+` va `\`, Nemis klaviaturasida `ß` va `´`, Ispan klaviaturasida `'` va `¡`, Yapon (JIS) klaviaturasida esa `-` va `^`. `Super + K` ularni klaviaturangizda yozilganidek ko‘rsatadi. JIS da `Super + ^` — bu `Super + Equal`, `Super + Shift + -` esa (u `=` ni yozadi) `Super + Shift + Minus` dir. Monitor masshtabi va parol menejeri `/` dan foydalanadi; `/` ni faqat Shift bilan yozadigan joylashuvlarda, aksariyat Yevropa joylashuvlaridagi kabi, ular o‘rniga o‘ng Shift ning chap tomonidagi tugma ishlatiladi (Daniya va Nemis tillarida `-`).
+
+## Tizim boshqaruvlari
 
 | Tezkor tugma                  | Funksiya              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + A`           | Audio paneli    |
 | `Super + Ctrl + B`           | Bluetooth paneli    |
-| `Super + Ctrl + N`           | Wifi/tarmoq paneli    |
+| `Super + Ctrl + N`           | Wi-Fi/tarmoq paneli    |
 | `Super + Ctrl + D`           | Displey paneli    |
 | `Super + Ctrl + P`           | Quvvat paneli    |
+| `Super + Ctrl + X`           | Agentlar paneli    |
 | `Super + Ctrl + Alt + D`           | Kalendar paneli    |
 | `Super + Ctrl + Alt + E`           | Jahon soati paneli    |
-| `Super + Ctrl + 1-9`           | Panel panelini pozitsiyasi bo‘yicha almashtirish    |
+| `Super + Ctrl + 1-9`           | Bar panelini o‘rni bo‘yicha almashtirish    |
 | `Super + Ctrl + S` | Ulashish menyusi (LocalSend orqali) |
-| `Super + Ctrl + C` | Tasvirga olish boshqaruvi (skrinshot/yozib olish/tanlagich) |
+| `Super + Ctrl + C` | Tasvirga olish boshqaruvlari (skrinshot/yozib olish/tanlagich) |
 | `Super + Ctrl + O` | Menyuni almashtirish |
 | `Super + Ctrl + H` | Uskuna menyusi |
 | `Super + Ctrl + E` | Emoji tanlagich |
 | `Super + Ctrl + .` | Mediani transkodlash |
-| `Super + Shift + Ctrl + A` | AI agentni tanlash |
+| `Super + Shift + Ctrl + A` | Standart agentingizni ishga tushirish |
+| `Power` key | Tizim menyusi |
+| `Super + Shift + Copilot` key | Omarchy menyusi |
 
 ## Sozlashlar
 
@@ -91,10 +129,15 @@ O‘lcham o‘zgartirish tezkor tugmalari fizik `code:20` va `code:21` tugmalari
 | ----------------------- | --------------------- |
 | `Shift + Brightness Up` | Ekran yorqinligini maksimal qilish |
 | `Shift + Brightness Down` | Ekran yorqinligini minimal qilish |
-| `Alt + Brightness Up/Down` | Aniq 1% yorqinlik o‘zgarishlari |
-| `Alt + Volume Up/Down` | Aniq 1% ovoz balandligi o‘zgarishlari |
+| `Alt + Brightness Up/Down` | Yorqinlikni aniq 1% ga o‘zgartirish |
+| `Alt + Volume Up/Down` | Ovoz balandligini aniq 1% ga o‘zgartirish |
 | `Keyboard Brightness Up/Down` | Klaviatura yoritgichini yorqinroq/xiraroq qilish |
-| `Keyboard Backlight` | Klaviatura yoritgichi darajalarini aylanish |
+| `Keyboard Backlight` | Klaviatura yoritgichi darajalari orasida aylanish |
+| `Ctrl + Brightness Up/Down` | O‘z tugmalari bo‘lmagan klaviaturalarda klaviatura yoritgichini yorqinroq/xiraroq qilish |
+| `Mic Mute` | Mikrofonni o‘chirish |
+| `Shift + Mute` | Audio chiqishini almashtirish |
+| `Touchpad Toggle` | Trekpadni yoqish yoki o‘chirish |
+| `Display` key | Ish maydoni joylashuvini aylantirish |
 | `Alt + Play` | Keyingi trek |
 | `Alt + Shift + Play` | Oldingi trek |
 
@@ -104,17 +147,18 @@ O‘lcham o‘zgartirish tezkor tugmalari fizik `code:20` va `code:21` tugmalari
 | ----------------------- | --------------------- |
 | `Super + Return`           | Terminal    |
 | `Super + Alt + Return` | Tmux terminali |
-| `Super + Ctrl + Return` | Herdr (agent boshqaruvchisi) |
-| `Super + Shift + Return`           | Brauzer    |
-| `Super + Shift + Alt + B`           | Brauzer (maxfiy/incognito)    |
-| `Super + Shift + F`           | Fayl boshqaruvchisi    |
-| `Super + Shift + Alt + F`           | Terminalning cwd dagi fayl boshqaruvchisi    |
+| `Super + Ctrl + Return` | Herdr (agent menejeri) |
+| `Super + Shift + Return` or `Super + Shift + B`  | Brauzer    |
+| `Super + Shift + Alt + B`           | Brauzer (maxfiy/inkognito)    |
+| `Super + Shift + F`           | Fayl menejeri    |
+| `Super + Shift + Alt + F`           | Terminalning cwd sidagi fayl menejeri    |
 | `Super + Shift + M`           | Musiqa (Spotify)    |
 | `Super + Shift + Alt + M`           | Musiqa (cliamp)    |
-| `Super + Shift + /`           | Parol boshqaruvchisi (1password)    |
-| `Super + Shift + Q`           | Kalkulyator (Omacalc)    |
+| `Super + Shift + /`           | Parol menejeri (1password)    |
+| `Super + Shift + Q` or `Calculator` key  | Kalkulyator (Omacalc)    |
+| `Super + Shift + D`           | Docker (lazydocker, o‘rnatilgandan keyin)    |
 | `Super + Shift + T`           | Faollik (btop)    |
-| `Super + Shift + N`           | Muharrir (Neovim)  |
+| `Super + Shift + N`           | Muharrir (Plain yoki siz tanlagan standart)  |
 | `Super + Shift + C`           | Kalendar ([HEY](https://hey.com/))  |
 | `Super + Shift + E`           | Elektron pochta ([HEY](https://hey.com/))  |
 | `Super + Shift + Alt + E`           | Yangi elektron pochta ([HEY](https://hey.com/))  |
@@ -128,7 +172,7 @@ O‘lcham o‘zgartirish tezkor tugmalari fizik `code:20` va `code:21` tugmalari
 | `Super + Shift + O`           | Obsidian  |
 | `Super + Shift + W`           | Yozish (Omawrite)  |
 | `Super + Shift + X`           | X |
-| `Super + Shift + Alt + X`           | X Compose |
+| `Super + Shift + Alt + X`           | X (yangi post) |
 | `Super + Shift + Y`           | YouTube |
 
 Bog‘lanishlarni `~/.config/hypr/bindings.lua` da o‘zgartiring/qo‘shing.
@@ -140,42 +184,43 @@ Bog‘lanishlarni `~/.config/hypr/bindings.lua` da o‘zgartiring/qo‘shing.
 | `Super + A`           | `Ctrl + A` ni qo‘llab-quvvatlaydigan ilovalarda hammasini tanlash    |
 | `Super + C`           | Nusxalash    |
 | `Super + X`           | Qirqish (terminalda emas)    |
-| `Super + V`           | Qo‘yish    |
-| `Super + Ctrl + V`           | Almashuv buferi boshqaruvchisi    |
+| `Super + V`           | Joylashtirish    |
+| `Super + Ctrl + V`           | Almashuv buferi menejeri    |
 
-Odatda Linux da, terminalda nusxalash va qo‘yish uchun `Ctrl + Shift + C/V` kerak bo‘ladi, boshqa hamma joyda esa `Ctrl + C/V` kerak bo‘ladi. Bu Omarchy universal almashuv buferi tezkor tugmalari hamma joyda ishlaydi.
+Odatda Linux da terminalda nusxalab joylashtirish uchun `Ctrl + Shift + C/V`, qolgan hamma joyda esa `Ctrl + C/V` kerak bo‘ladi. Ushbu Omarchy ning birlashtirilgan almashuv buferi tezkor tugmalari hamma joyda ishlaydi.
 
 ## Tasvirga olish
 
 | Tezkor tugma              | Funksiya                       |
 | ------------------- | ------------------------------ |
 | `Print Screen`            | Skrinshot                      |
-| `Super + Ctrl + Alt + C`            | Skrinshot (xuddi shu surat, Print Screen tugmasi yo‘q klaviaturalar uchun) |
+| `Super + Ctrl + Alt + C`            | Skrinshot (o‘sha surat, Print Screen tugmasi yo‘q klaviaturalar uchun) |
 | `Super + Ctrl + C` | Tasvirga olish menyusi |
 | `Alt + Print Screen`            | Ekranni yozib olish                     |
+| `Super + Shift + Ctrl + Alt + C` | Audiosiz ekranni yozib olish, menyuni o‘tkazib yuborib (to‘xtatish uchun yana bosing) |
 | `Super + Print Screen` | Rang tanlagich |
-| `Super + Ctrl + Print Screen` | Matnni almashuv buferiga chiqarish |
+| `Super + Ctrl + Print Screen` | Matnni almashuv buferiga ajratib olish |
 | `Super + Alt + [` | Yozib olish paytida veb-kamera qoplamasini kichraytirish |
 | `Super + Alt + ]` | Yozib olish paytida veb-kamera qoplamasini kattalashtirish |
-| `Alt + Shift + L` | Veb-ilova yoki Chromium dan joriy URL ni nusxalash |
+| `Alt + Shift + L` | Veb-ilova yoki brauzerdan joriy URL ni nusxalash |
 | `Alt + Shift + D` | Joriy sahifadagi videoni `~/Videos` ga yuklab olish |
-| `Alt + Space` | Diktovkani boshlash/to‘xtatish (_Setup > Defaults > Dictation_ talab qilinadi) |
-| `Right Alt` | Diktovka qilish uchun ushlab turing (_Setup > Defaults > Dictation_ talab qilinadi) |
+| `Alt + Space` | Diktovkani boshlash/to‘xtatish (_Sozlash > Standartlar > Diktovka_ talab qilinadi) |
+| `Right Alt` | Diktovka qilish uchun bosib turing (_Sozlash > Standartlar > Diktovka_ talab qilinadi) |
 
-Ekran yozuvlari bilan, tezkor tugma avval qaysi audioni xohlashingizni so‘raydi, keyin yozishni boshlaydi. To‘xtatish uchun yana bosing. Batafsil ma’lumot uchun [skrinshotlar va yozib olish](12-screenshots-recording.md) ga qarang.
+Ekran yozuvlari bilan tezkor tugma avval qaysi audioni xohlashingizni so‘raydi, keyin yozishni boshlaydi. To‘xtatish uchun yana bosing. Tafsilotlar uchun [skrinshotlar va yozib olish](12-screenshots-recording.md) ga qarang.
 
-Barcha tasvirga olish variantlari Omarchy menyusida (`Super + Space`) _Trigger > Capture_ ostida ham mavjud.
+Tasvirga olishning barcha variantlari Omarchy menyusidagi (`Super + Space`) _Ishga tushirish > Tasvirga olish_ ostida ham mavjud.
 
 ## Bildirishnomalar
 
 | Tezkor tugma                  | Funksiya              |
 | ----------------------- | --------------------- |
-| `Super + ,` | Eng so‘nggi bildirishnoma ustida amal bajarish: uni ochish yoki uning yagona tugmasini bosish, variantlaridan tanlash, yoki varianti bo‘lmasa uni rad etish  |
-| `Super + Shift + ,` | Barcha bildirishnomalarni rad etish |
+| `Super + ,` | Eng so‘nggi bildirishnoma ustida amal bajarish: uni ochish yoki uning yagona tugmasini bosish, variantlaridan tanlash, yoki varianti bo‘lmasa uni bekor qilish  |
+| `Super + Shift + ,` | Barcha bildirishnomalarni bekor qilish |
 | `Super + Ctrl + ,` | Bildirishnomalarni klaviatura bilan boshqarish  |
-| `Super + Alt + ,` | Eng so‘nggi bildirishnomani rad etish  |
+| `Super + Alt + ,` | Eng so‘nggi bildirishnomani bekor qilish  |
 | `Super + Shift + Alt + ,` | Bildirishnomalar tarixini ochish  |
-| `Super + Ctrl + Alt + ,` | Bildirishnomalarni ovozsizlantirishni almashtirish  |
+| `Super + Ctrl + Alt + ,` | Bildirishnomalarni ovozsiz qilishni almashtirish  |
 
 ## Uslub
 
@@ -183,19 +228,19 @@ Barcha tasvirga olish variantlari Omarchy menyusida (`Super + Space`) _Trigger >
 | ----------------------- | --------------------- |
 | `Super + Ctrl + T` | Yangi mavzuni tanlash (shuningdek `Super + Ctrl + Shift + Space`) |
 | `Super + Ctrl + W` | Mavzu fonini tanlash (shuningdek `Super + Ctrl + Space`) |
-| `Super + Backspace` | Oynadagi shaffoflikni almashtirish |
+| `Super + Backspace` | Oynada shaffoflikni almashtirish |
 | `Super + Ctrl + Backspace` | Bitta oynaning kvadrat nisbatini almashtirish |
 
-Qo‘shimcha fon rasmlari `~/.config/omarchy/backgrounds/<theme name>` da joylashgan. Omarchy menyusida _Install > Style > Background_ orqali ham mavjud.
+Qo‘shimcha fon rasmlari `~/.config/omarchy/backgrounds/<theme name>` da joylashgan. Shuningdek Omarchy menyusidagi _O‘rnatish > Uslub > Fon_ orqali ham mavjud.
 
-Barcha uslub variantlari Omarchy menyusida (`Super + Space`) _Style_ ostida ham mavjud.
+Uslubning barcha variantlari Omarchy menyusidagi (`Super + Space`) _Tashqi ko‘rinish_ ostida ham mavjud.
 
-## Almashtirgichlar
+## Almashtirishlar
 
 | Tezkor tugma                  | Funksiya              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + I` | Bo‘sh turganda qulflashni almashtirish |
-| `Super + Ctrl + Delete` | Noutbuk displeyini yoqish/o‘chirishni almashtirish |
+| `Super + Ctrl + I` | Harakatsizlikda qulflashni almashtirish |
+| `Super + Ctrl + Delete` | Noutbuk displeyini yoqib-o‘chirish |
 | `Super + Ctrl + Alt + Delete` | Noutbuk displeyini aks ettirishni almashtirish |
 | `Super + Shift + Space` | Yuqori panelni almashtirish  |
 | `Shift + Mute` | Keyingi audio chiqishiga o‘tish |
@@ -221,20 +266,20 @@ Barcha uslub variantlari Omarchy menyusida (`Super + Space`) _Style_ ostida ham 
 
 ## Tmux
 
-Prefiks tugmasi `Ctrl + Space` (`Ctrl + B` ham ishlaydi). Bu bog‘lanishlarni `~/.config/tmux/tmux.conf` da o‘zgartirishingiz mumkin.
+Prefiks tugmasi `Ctrl + Space` (`Ctrl + B` ham ishlaydi). Ushbu bog‘lanishlarni `~/.config/tmux/tmux.conf` da o‘zgartirishingiz mumkin.
 
 ### Panellar
 
 | Tezkor tugma                  | Funksiya              |
 | ----------------------- | --------------------- |
 | `Prefix + v` | Panelni yoniga bo‘lish (vertikal) |
-| `Prefix + h` | Panelni pastga bo‘lish (gorizontal) |
+| `Prefix + h` | Panelni ostiga bo‘lish (gorizontal) |
 | `Prefix + x` | Panelni yopish |
-| `Prefix + z` | Panelni kattalashtirishni almashtirish (to‘liq ekran) |
-| `Alt + Enter` | Panelni pastga bo‘lish (prefikssiz) |
+| `Prefix + z` | Panel masshtabini almashtirish (to‘liq ekran) |
+| `Alt + Enter` | Panelni ostiga bo‘lish (prefikssiz) |
 | `Alt + Shift + Enter` | Panelni yoniga bo‘lish (prefikssiz) |
 | `Alt + Escape` | Panelni yopish (prefikssiz) |
-| `Ctrl + Alt + Arrows` | Panellar o‘rtasida harakatlanish |
+| `Ctrl + Alt + Arrows` | Panellar orasida harakatlanish |
 | `Ctrl + Alt + Shift + Arrows` | Panellar o‘lchamini o‘zgartirish |
 
 ### Oynalar
@@ -243,23 +288,23 @@ Prefiks tugmasi `Ctrl + Space` (`Ctrl + B` ham ishlaydi). Bu bog‘lanishlarni `
 | ----------------------- | --------------------- |
 | `Prefix + c` | Yangi oyna |
 | `Prefix + k` | Oynani yopish |
-| `Prefix + r` | Oynani qayta nomlash |
+| `Prefix + r` | Oyna nomini o‘zgartirish |
 | `Alt + 1-9` | Muayyan oynaga o‘tish |
-| `Alt + Arrow Left/Right` | Oynalar o‘rtasida harakatlanish |
+| `Alt + Arrow Left/Right` | Oynalar orasida harakatlanish |
 | `Alt + Shift + Arrow Left/Right` | Oynani chapga/o‘ngga ko‘chirish |
 
-### Seanslar
+### Sessiyalar
 
 | Tezkor tugma                  | Funksiya              |
 | ----------------------- | --------------------- |
-| `Prefix + C` | Yangi seans |
-| `Prefix + K` | Seansni yopish |
-| `Prefix + R` | Seansni qayta nomlash |
-| `Prefix + N` | Keyingi seans |
-| `Prefix + P` | Oldingi seans |
-| `Alt + Arrow Up/Down` | Seanslar o‘rtasida harakatlanish |
-| `Prefix + s` | Seanslarni ro‘yxatlash |
-| `Prefix + d` | Seansdan uzilish |
+| `Prefix + C` | Yangi sessiya |
+| `Prefix + K` | Sessiyani yopish |
+| `Prefix + R` | Sessiya nomini o‘zgartirish |
+| `Prefix + N` | Keyingi sessiya |
+| `Prefix + P` | Oldingi sessiya |
+| `Alt + Arrow Up/Down` | Sessiyalar orasida harakatlanish |
+| `Prefix + s` | Sessiyalarni ro‘yxatlash |
+| `Prefix + d` | Sessiyadan uzilish |
 
 ### Nusxalash rejimi (vi uslubida)
 
@@ -277,53 +322,53 @@ Prefiks tugmasi `Ctrl + Space` (`Ctrl + B` ham ishlaydi). Bu bog‘lanishlarni `
 | `Prefix + ?` | Tmux tugma bog‘lanishlarini ko‘rsatish |
 | `Prefix + :` | Buyruq satri |
 
-### Tmux tartib funksiyalari
+### Tmux joylashuv funksiyalari
 
-Bu funksiyalarni Tmux seansi ichida ishga tushirish kerak.
+Ushbu funksiyalar Tmux sessiyasi ichida ishga tushirilishi kerak.
 
 | Buyruq | Funksiya |
 | ------- | -------- |
-| `tdl <ai> [<second_ai>]` | Muharrir, AI va terminal bilan dasturchi tartibini yaratish |
-| `tdlm <ai> [<second_ai>]` | Har bir pastki katalog uchun dasturchi tartibini yaratish |
-| `tsl <count> <command>` | Ko‘p panelli swarm tartibini yaratish |
+| `tdl <ai> [<second_ai>]` | Muharrir, AI va terminal bilan ishlab chiqish joylashuvini yaratish |
+| `tdlm <ai> [<second_ai>]` | Har bir pastki katalog uchun ishlab chiqish joylashuvini yaratish |
+| `tsl <count> <command>` | Ko‘p panelli swarm joylashuvini yaratish |
 
 ## Ghostty Terminal
 
-Ghostty terminali Omarchy menyusi orqali _Install > Terminal_ yordamida o‘rnatiladi.
+Ghostty terminali Omarchy menyusi orqali _O‘rnatish > Terminal_ yordamida o‘rnatiladi.
 
 | Tezkor tugma                  | Funksiya              |
 | ----------------------- | --------------------- |
-| `Ctrl + Shift + E` | Pastga yangi bo‘linish |
-| `Ctrl + Shift + O` | Yoniga yangi bo‘linish |
-| `Ctrl + Alt + Arrows` | Bo‘linishlar o‘rtasida harakatlanish |
-| `Super + Ctrl + Shift + Arrows` | Bo‘linishni 10 qatarga o‘zgartirish |
-| `Super + Ctrl + Shift + Alt + Arrows` | Bo‘linishni 100 qatarga o‘zgartirish |
+| `Ctrl + Shift + E` | Ostiga yangi bo‘linma |
+| `Ctrl + Shift + O` | Yoniga yangi bo‘linma |
+| `Ctrl + Alt + Arrows` | Bo‘linmalar orasida harakatlanish |
+| `Super + Ctrl + Shift + Arrows` | Bo‘linma o‘lchamini 10 qatorga o‘zgartirish |
+| `Super + Ctrl + Shift + Alt + Arrows` | Bo‘linma o‘lchamini 100 qatorga o‘zgartirish |
 | `Ctrl + Shift + T` | Yangi yorliq  |
-| `Ctrl + Shift + Arrows` | Yorliqlar o‘rtasida harakatlanish |
+| `Ctrl + Shift + Arrows` | Yorliqlar orasida harakatlanish |
 | `Alt + Numbers` | Muayyan yorliqqa o‘tish |
-| `Shift + Pg Up/Down` | Tarixni aylanish |
+| `Shift + Pg Up/Down` | Tarixni aylantirish |
 | `Ctrl + Left mouse` | Havolani brauzerda ochish |
 
-## Fayl boshqaruvchisi
+## Fayl menejeri
 
 | Tezkor tugma              | Funksiya                       |
 | ------------------- | ------------------------------ |
 | `Ctrl + L`            | Yo‘lga o‘tish                     |
-| `Space`               | Faylni oldindan ko‘rish (strelkalar navigatsiya qiladi) |
+| `Space`               | Faylni oldindan ko‘rish (strelkalar bilan navigatsiya) |
 | `Alt + Up`       | Ota katalogga chiqish        |
 
-## Neovim (lazyvim bilan)
+## Neovim (w/ lazyvim)
 
 ### Navigatsiya
 
 | Tezkor tugma                   | Funksiya                        |
 | ------------------------ | ------------------------------- |
 | `Space`                    | Buyruq variantlarini ko‘rsatish            |
-| `Space Space`              | Noaniq qidiruv orqali faylni ochish      |
+| `Space Space`              | Faylni noaniq qidiruv orqali ochish      |
 | `Space E`                  | Yon panelni almashtirish                  |
-| `Space G G`                | git boshqaruvini ko‘rsatish               |
+| `Space G G`                | git boshqaruvlarini ko‘rsatish               |
 | `Space S G`                | Fayl mazmunini qidirish             |
-| `Ctrl + W W`               | Yon panel va muharrir o‘rtasida o‘tish |
+| `Ctrl + W W`               | Yon panel va muharrir orasida sakrash |
 | `Ctrl + Left/right arrow`  | Yon panel o‘lchamini o‘zgartirish          |
 | `Shift + H`                      | Chap fayl yorlig‘iga o‘tish             |
 | `Shift + L`                      | O‘ng fayl yorlig‘iga o‘tish            |
@@ -337,19 +382,19 @@ Ghostty terminali Omarchy menyusi orqali _Install > Terminal_ yordamida o‘rnat
 | `Shift + A`                | Ota katalogda yangi pastki katalog qo‘shish    |
 | `D`                        | Belgilangan fayl/katalogni o‘chirish     |
 | `M`                        | Belgilangan fayl/katalogni ko‘chirish       |
-| `R`                        | Belgilangan fayl/katalogni qayta nomlash     |
+| `R`                        | Belgilangan fayl/katalog nomini o‘zgartirish     |
 | `?`                        | Barcha buyruqlar uchun yordamni ko‘rsatish      |
 
 [LazyVim tomonidan sozlangan barcha Neovim tezkor tugmalarini ko‘ring](https://www.lazyvim.org/keymaps).
 
 ## Tezkor emojilar
 
-Tanlanganini almashuv buferiga qo‘yadigan to‘liq emoji tanlagichni ko‘rsatish uchun `Super + Ctrl + E` dan foydalanishingiz mumkin yoki ushbu tezkor kirish variantlaridan foydalanishingiz mumkin.
+To‘liq emoji tanlagichni ko‘rsatish uchun `Super + Ctrl + E` dan foydalanishingiz mumkin, u tanlanganini almashuv buferiga joylashtiradi, yoki ushbu tezkor kirish variantlaridan foydalanishingiz mumkin.
 
 | Tezkor tugma       | EM | Ishora       |
 | ------------ | -- | ---------- |
 | `Shift + CapsLock M S` | 😄 | tabassum      |
-| `Shift + CapsLock M C` | 😂 | yig‘lash        |
+| `Shift + CapsLock M C` | 😂 | yig‘i        |
 | `Shift + CapsLock M L` | 😍 | sevgi       |
 | `Shift + CapsLock M V` | ✌️ | g‘alaba    |
 | `Shift + CapsLock M H` | ❤️ | yurak      |
@@ -358,10 +403,10 @@ Tanlanganini almashuv buferiga qo‘yadigan to‘liq emoji tanlagichni ko‘rsat
 | `Shift + CapsLock M F` | 🖕 | fuck       |
 | `Shift + CapsLock M W` | 🤞 | tilak       |
 | `Shift + CapsLock M R` | 🤘 | rok       |
-| `Shift + CapsLock M K` | 😘 | o‘pish       |
+| `Shift + CapsLock M K` | 😘 | o‘pich       |
 | `Shift + CapsLock M E` | 🙄 | ko‘z aylantirish    |
 | `Shift + CapsLock M I` | 😉 | ko‘z qisish       |
-| `Shift + CapsLock M P` | 🙏 | ibodat |
+| `Shift + CapsLock M P` | 🙏 | duo |
 | `Shift + CapsLock M D` | 🤤 | so‘lak oqishi      |
 | `Shift + CapsLock M M` | 💰 | pul      |
 | `Shift + CapsLock M X` | 🎉 | xellebrate |
@@ -380,4 +425,4 @@ Tanlanganini almashuv buferiga qo‘yadigan to‘liq emoji tanlagichni ko‘rsat
 | `Shift + CapsLock Space N` | Ismingiz (sozlashda kiritilganidek)  |
 | `Shift + CapsLock Space E` | Elektron pochtangiz (sozlashda kiritilganidek)  |
 
-`~/.XCompose` ni tahrirlash orqali o‘zingiznikidan ko‘proq qo‘shishingiz mumkin, keyin o‘zgarishlar qo‘llanilishi uchun terminalda `omarchy-restart-xcompose` ni ishga tushiring.
+`~/.XCompose` ni tahrirlash orqali o‘zingiznikidan ko‘proq qo‘shishingiz mumkin, keyin o‘zgarishlar qabul qilinishi uchun terminalda `omarchy restart xcompose` ni ishga tushiring.
