@@ -318,6 +318,19 @@ pass "use moves the chosen login into ~/.claude, so running sessions follow"
 [[ $(omarchy-agent-account-exec claude --version) == "claude home=default args=--version" ]] || fail "claude at a prompt starts in ~/.claude"
 [[ $(CLAUDE_CONFIG_DIR=/elsewhere omarchy-agent-account-exec claude) == "claude home=/elsewhere args=" ]] || fail "an explicit CLAUDE_CONFIG_DIR wins over the active account"
 [[ $(omarchy-agent-account-exec codex) == "codex home=default args=" ]] || fail "codex stays on its primary until switched"
+# An isolated HOME with another home's dispatchers still first on PATH must find
+# the real CLI past every dispatcher directory, not recurse through the foreign
+# one.
+foreign_home="$test_tmp/foreign-dispatch-home"
+isolated_home="$test_tmp/isolated-codex-home"
+foreign_dispatchers="$foreign_home/.local/share/omarchy/agent-accounts/bin"
+mkdir -p "$foreign_dispatchers" "$isolated_home/.codex"
+printf '#!/bin/bash\necho dispatcher-recursion\n' >"$foreign_dispatchers/codex"
+chmod +x "$foreign_dispatchers/codex"
+[[ $(HOME="$isolated_home" CODEX_HOME="$isolated_home/.codex" \
+  PATH="$foreign_dispatchers:$mock_bin:$ROOT/bin:/usr/bin" \
+  omarchy-agent-account-exec codex --version) == "codex home=$isolated_home/.codex args=--version" ]] ||
+  fail "isolated CODEX_HOME finds the packaged codex past foreign dispatchers"
 # A dispatcher exists only while its CLI is installed: no claude command before
 # Claude Code is.
 dispatchers="$HOME/.local/share/omarchy/agent-accounts/bin"
