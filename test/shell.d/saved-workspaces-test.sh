@@ -516,6 +516,84 @@ with tempfile.TemporaryDirectory() as directory, patch.object(m, 'STATE', Path(d
     m.main(['list'])
     m.main(['delete', kept['id']])
   check(not m.database()['items'], 'the preserved scene can still be deleted after a rejected write')
+
+# Fullscreen tiled windows leave fullscreen briefly so split_tree reads tiled bounds and restores fullscreen afterward.
+fs_dispatches = []
+fs_clients = [
+  {'address': '0xfs', 'pid': 101, 'class': 'Alacritty', 'title': 'Full', 'workspace': {'id': 2, 'name': '2'}, 'at': [0, 0], 'size': [1000, 800], 'floating': False, 'fullscreen': 2, 'fullscreenClient': 2, 'mapped': True, 'tags': []},
+  {'address': '0xside', 'pid': 102, 'class': 'Alacritty', 'title': 'Side', 'workspace': {'id': 2, 'name': '2'}, 'at': [500, 0], 'size': [500, 800], 'floating': False, 'fullscreen': 0, 'mapped': True, 'tags': []},
+]
+unfs_clients = [
+  {**fs_clients[0], 'at': [0, 0], 'size': [500, 800], 'fullscreen': 0, 'fullscreenClient': 0},
+  fs_clients[1],
+]
+client_queries = [fs_clients, unfs_clients]
+def fs_query(req):
+  if req == 'activeworkspace':
+    return {'id': 2, 'monitorID': 1, 'lastwindow': '0xfs'}
+  if req == 'monitors':
+    return [{'id': 1, 'name': 'DP-1', 'x': 0, 'y': 0, 'width': 1000, 'height': 800, 'scale': 1, 'transform': 0, 'reserved': [0, 0, 0, 0]}]
+  if req == 'clients':
+    return client_queries.pop(0)
+  raise AssertionError('unexpected query: ' + req)
+def fs_run(*argv, **kwargs):
+  if argv[0] == 'omarchy-hyprland-workspace-layout-current':
+    return 'dwindle'
+  if argv[:2] == ('hyprctl', 'getoption'):
+    return json.dumps({'str': 'right'})
+  raise AssertionError('unexpected run: ' + str(argv))
+with patch.object(m, 'query', side_effect=fs_query), \
+     patch.object(m, 'run', side_effect=fs_run), \
+     patch.object(m, 'dispatch', side_effect=lambda k, v: fs_dispatches.append((k, v))), \
+     patch.object(m, 'layout_metadata', return_value={}), \
+     patch.object(m, 'process_info', return_value={'argv': ['alacritty'], 'cwd': '/tmp', 'birth': '1'}), \
+     patch.object(m, 'capture_app_state', return_value=None):
+  captured = m.capture()
+check(captured['tree'] is not None and captured['tree']['axis'] == 0, 'capture builds split_tree from underlying tiled sizes when a window is fullscreen')
+check(next(w for w in captured['windows'] if w['address'] == '0xfs')['fullscreen'] == 2, 'capture preserves the saved fullscreen state')
+check(fs_dispatches == [
+  ('window.fullscreen_state', {'window': 'address:0xfs', 'internal': 0, 'client': 0}),
+  ('window.fullscreen_state', {'window': 'address:0xfs', 'internal': 2, 'client': 2}),
+], 'capture leaves fullscreen only to read tiled geometry and restores it afterward')
+
+# Restoring minimized tiled windows returns them to tiled mode after parking in special:minimized.
+restore_events = []
+min_profile = {
+  'id': 'min-id', 'name': 'Min Test', 'workspace': 2, 'mode': 'dwindle', 'direction': 'right',
+  'monitor': 'DP-1', 'area': [0, 0, 1000, 800], 'focused': 'k-vis',
+  'tree': {'leaf': 'k-vis'},
+  'windows': [
+    {'key': 'k-vis', 'class': 'Alacritty', 'argv': ['alacritty'], 'cwd': '/tmp', 'at': [0, 0], 'size': [1000, 800], 'floating': False, 'minimized': False, 'fullscreen': 0, 'layout': {}},
+    {'key': 'k-tiled-min', 'class': 'Alacritty', 'argv': ['alacritty'], 'cwd': '/tmp', 'at': [0, 0], 'size': [500, 800], 'floating': False, 'minimized': True, 'fullscreen': 0, 'layout': {}},
+    {'key': 'k-float-min', 'class': 'Alacritty', 'argv': ['alacritty'], 'cwd': '/tmp', 'at': [100, 100], 'size': [400, 300], 'floating': True, 'minimized': True, 'fullscreen': 0, 'layout': {}},
+  ],
+}
+launched = iter([{'address': '0xvis'}, {'address': '0xtmin'}, {'address': '0xfmin'}])
+def min_query(req):
+  if req == 'activeworkspace':
+    return {'id': 2, 'monitorID': 1}
+  if req == 'monitors':
+    return [{'id': 1, 'name': 'DP-1', 'x': 0, 'y': 0, 'width': 1000, 'height': 800, 'scale': 1, 'transform': 0, 'reserved': [0, 0, 0, 0]}]
+  if req == 'clients':
+    return []
+  raise AssertionError('unexpected query: ' + req)
+with patch.object(m, 'query', side_effect=min_query), \
+     patch.object(m, 'monitor_block', return_value=0), \
+     patch.object(m, 'set_mode'), \
+     patch.object(m, 'launch_window', side_effect=lambda *a, **k: next(launched)), \
+     patch.object(m, 'boolean_option', return_value=False), \
+     patch.object(m, 'execute'), \
+     patch.object(m, 'focus'), \
+     patch.object(m, 'dispatch', side_effect=lambda k, v: restore_events.append((k, v))), \
+     patch.object(m, 'float_window', side_effect=lambda addr, en: restore_events.append(('float', addr, en))):
+  m.restore(min_profile, {'items': [min_profile], 'opened': {}, 'active': {}})
+tmin_move = restore_events.index(('window.move', {'window': 'address:0xtmin', 'workspace': 'special:minimized', 'follow': False}))
+tmin_unfloat = restore_events.index(('float', '0xtmin', False))
+check(tmin_unfloat > tmin_move, 'minimized tiled windows have tiling restored after moving to special:minimized')
+check(('float', '0xfmin', False) not in restore_events, 'minimized floating windows remain floating when parked')
+
+widget_source = (Path(os.environ['ROOT']) / 'shell/plugins/saved-workspaces/Widget.qml').read_text()
+check('Hyprland.monitorFor(screen)' in widget_source and 'root.QsWindow.window' in widget_source, 'Scenes bar widget resolves its own screen monitor instead of always using focusedMonitor')
 PY
 
 qml_test_runner=""

@@ -14,7 +14,12 @@ Panel {
 
   property var saved: ({ items: [], active: ({}) })
   readonly property var entries: saved.items || []
-  readonly property int currentWorkspace: Hyprland.focusedMonitor && Hyprland.focusedMonitor.activeWorkspace ? Number(Hyprland.focusedMonitor.activeWorkspace.id) : -1
+  readonly property var monitor: {
+    var window = root.QsWindow.window
+    var screen = window ? window.screen : null
+    return screen ? Hyprland.monitorFor(screen) : Hyprland.focusedMonitor
+  }
+  readonly property int currentWorkspace: monitor && monitor.activeWorkspace ? Number(monitor.activeWorkspace.id) : -1
   readonly property string activeId: {
     var entry = saved.opened ? saved.opened[String(currentWorkspace)] : null
     if (!entry) return saved.active && Number(saved.active.workspace) === currentWorkspace ? String(saved.active.id || "") : ""

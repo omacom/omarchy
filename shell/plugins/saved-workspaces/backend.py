@@ -839,6 +839,25 @@ def capture():
         (w["workspace"].get("name", "").startswith("special:minimized") and origin_tag in w.get("tags", [])))]
   if len(clients) > MAX_WINDOWS:
     raise WorkspaceError("You can save up to 100 windows in one workspace.")
+  tiled_clients = [w for w in clients if not w["floating"] and w["workspace"]["id"] == workspace["id"]]
+  fullscreen_tiled = [
+    (w["address"], w.get("fullscreen", 0), w.get("fullscreenClient", w.get("fullscreen", 0)))
+    for w in tiled_clients
+    if mode == "dwindle" and len(tiled_clients) > 1 and w.get("fullscreen", 0)
+  ]
+  if fullscreen_tiled:
+    try:
+      for address, _, _ in fullscreen_tiled:
+        dispatch("window.fullscreen_state", {"window": "address:" + address, "internal": 0, "client": 0})
+      refreshed = {w["address"]: w for w in query("clients")}
+      for w in clients:
+        updated = refreshed.get(w["address"])
+        if updated:
+          w["at"] = updated["at"]
+          w["size"] = updated["size"]
+    finally:
+      for address, internal, client_state in fullscreen_tiled:
+        dispatch("window.fullscreen_state", {"window": "address:" + address, "internal": internal, "client": client_state})
   metadata = layout_metadata()
   windows = []
   state_cache = {}
@@ -1162,6 +1181,8 @@ def restore(profile, data):
       address = addresses[saved["key"]]
       dispatch("window.tag", {"window": "address:" + address, "tag": "+omarchy-minimized-from-" + str(target)})
       dispatch("window.move", {"window": "address:" + address, "workspace": "special:minimized", "follow": False})
+      if not saved["floating"] and profile["mode"] != "floating":
+        float_window(address, False)
   if selected and profile["mode"] != "scrolling":
     focus(selected)
   record_opened(data, profile["id"], target, addresses.values())
