@@ -25,7 +25,9 @@ if [[ $1 == "monitors" && $2 == "all" && $3 == "-j" ]]; then
   if [[ ${OMARCHY_TEST_INTERNAL_DISABLED:-false} == "true" ]]; then
     printf '[{"name":"eDP-1","disabled":true,"scale":null}%s]' "$other"
   else
-    printf '[{"name":"eDP-1","disabled":false,"scale":%s}%s]' "${OMARCHY_TEST_INTERNAL_SCALE:-2}" "$other"
+    mode=""
+    [[ -n ${OMARCHY_TEST_INTERNAL_MODE:-} ]] && mode=",$OMARCHY_TEST_INTERNAL_MODE"
+    printf '[{"name":"eDP-1","disabled":false,"scale":%s%s}%s]' "${OMARCHY_TEST_INTERNAL_SCALE:-2}" "$mode" "$other"
   fi
 elif [[ $1 == "eval" ]]; then
   printf '%s\n' "$2" >>"$OMARCHY_TEST_HYPRCTL_EVAL_LOG"
@@ -85,6 +87,7 @@ run_clamshell() {
     OMARCHY_TEST_CLAMSHELL="${OMARCHY_TEST_CLAMSHELL:-false}" \
     OMARCHY_TEST_EXTERNAL_CONNECTED="${OMARCHY_TEST_EXTERNAL_CONNECTED:-false}" \
     OMARCHY_TEST_OTHER_OUTPUT="${OMARCHY_TEST_OTHER_OUTPUT:-}" \
+    OMARCHY_TEST_INTERNAL_MODE="${OMARCHY_TEST_INTERNAL_MODE:-}" \
     "$ROOT/bin/omarchy-hyprland-monitor-clamshell"
 }
 
@@ -265,6 +268,16 @@ OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_T
 OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=HEADLESS-1 \
   expect_sync "clamshell recovery leaves a panel-disabled display off while a headless output is enabled" off - \
   'scale = 1.25' '!disabled = false' <<<"$internal_config"
+
+# A scale re-sync on a panel that is on keeps the mode it runs at, so a refresh
+# rate picked below the preferred one isn't reset on every wake. A panel that is
+# off has no mode to keep and comes back at "preferred".
+OMARCHY_TEST_INTERNAL_MODE='"width":1344,"height":2992,"refreshRate":60.00000' \
+  expect_sync "clamshell scale re-sync keeps the panel's current mode" 3.2 - \
+  'mode = "1344x2992@60", position = "0x0", scale = 1.25' <<<"$internal_config"
+OMARCHY_TEST_INTERNAL_MODE='"width":1344,"height":2992,"refreshRate":60.00000' \
+  expect_sync "clamshell recovery of a panel that is off still uses the preferred mode" off - \
+  'mode = "preferred", position = "0x0", scale = 1.25' <<<"$internal_config"
 
 # The display panel's choices for the panel win over monitors.lua, as
 # default/hypr/monitor-settings.lua applies them over it, so a scale chosen

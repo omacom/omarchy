@@ -168,6 +168,13 @@ current_internal_scale() {
   hyprctl monitors all -j | jq -r --arg internal "$INTERNAL" '.[] | select(.name == $internal and .disabled != true) | .scale' | head -1
 }
 
+# The mode the enabled panel runs now, as WxH@Hz. Empty when the panel is off or
+# Hyprland doesn't report one.
+current_internal_mode() {
+  [[ -n $INTERNAL ]] || return 0
+  hyprctl monitors all -j | jq -r --arg internal "$INTERNAL" '.[] | select(.name == $internal and .disabled != true and .width > 0 and .height > 0 and .refreshRate > 0) | "\(.width)x\(.height)@\(.refreshRate)"' 2>/dev/null | head -1
+}
+
 # Hyprland's FALLBACK stands in once nothing is left, so it is not somewhere to
 # run; a headless output is, and is invisible to the DRM check.
 other_output_enabled() {
@@ -236,6 +243,12 @@ enable_internal_output() {
   [[ -n $scale ]] || scale=$(read_monitor_scale)
   position=$(read_monitor_position)
   mode=$(saved_internal_monitor_value mode)
+  # A scale re-sync on a panel that is already on keeps the mode it runs at.
+  # "preferred" there resets a refresh rate the user picked: a phone panel
+  # whose preferred mode is 120 Hz jumped back from 60 Hz on every wake, as
+  # Hyprland adjusts a scale like 3 to 3.2 and the scales then never match.
+  # Only a panel that is off, or whose mode can't be read, takes "preferred".
+  [[ $mode =~ ^[0-9]+x[0-9]+(@[0-9.]+)?$ ]] || mode=$(current_internal_mode)
   [[ $mode =~ ^[0-9]+x[0-9]+(@[0-9.]+)?$ ]] || mode="preferred"
   # A panel turned off from the Display panel is a runtime rule carrying
   # disabled = true and no flag, and an update of its mode, position and scale
