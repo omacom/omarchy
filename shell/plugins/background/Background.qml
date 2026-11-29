@@ -69,14 +69,6 @@ Item {
     return Util.fileUrl(path)
   }
 
-  function versionedImageUrl(path, version) {
-    return path ? Util.fileUrl(path) + (version ? "?v=" + version : "") : ""
-  }
-
-  function isTransitionSnapshot(path) {
-    return !path || path.indexOf("/background-transitions/") !== -1
-  }
-
   function consumePendingReload(path) {
     if (!path || !pendingReloadPaths[path]) return
     delete pendingReloadPaths[path]
@@ -147,7 +139,9 @@ Item {
 
   function recoverBackground(failedPath) {
     if (!failedPath || failedPath !== displayedBackground) return
-    if (incomingBackground !== "" || finishingTransition) return
+    // During a reveal base still holds the outgoing path, which the reveal is
+    // about to replace. Once it ends, a failure is the new background's.
+    if (incomingBackground !== "" && !finishingTransition) return
     failedBackground = failedPath
     if (recoverProc.running) return
     recoverVersion = backgroundVersion
@@ -190,6 +184,8 @@ Item {
     backgroundVersion += 1
     failedBackground = ""
     revealStartedVersion = -1
+    // A newer choice replaces one still waiting on base.
+    queuedTransition = null
 
     // OWE draws a video background and fades the last still into it. That
     // still stays on screen until OWE has the first frame and suspends this
@@ -197,16 +193,19 @@ Item {
     // running reveal finishes on its incoming still, which OWE fades from.
     if (!instant && !root.suspended && displayedBackground && isVideo(path) && !isVideo(displayedBackground)) return
 
-    // If a previous reveal already finished and incomingLayer is still covering
-    // base while base decodes displayedBackground, interrupting now would clear
-    // incomingLayer before base or oldFrame is ready, leaving all layers empty.
-    // Let base finish handing off first, then run this switch immediately.
-    if (!instant && finishingTransition && !ready && displayedBackground && !isVideo(path) && !isVideo(displayedBackground)) {
-      queuedTransition = { fromPath: fromPath, path: path, finalPath: finalPath, instant: false, force: true }
-      return
+    // After a reveal the incoming frame covers base until base has drawn the
+    // new still. Another reveal now would empty every layer, so it waits.
+    if (finishingTransition && !ready && !isVideo(path)) {
+      if (anyBackgroundFailed()) {
+        replaceFailedBase(finalPath)
+        return
+      }
+      if (!instant) {
+        queuedTransition = { fromPath: fromPath, path: path, finalPath: finalPath }
+        return
+      }
     }
 
-    queuedTransition = null
     revealAnimation.stop()
     revealGraceTimer.stop()
     finishingTransition = false
@@ -214,10 +213,6 @@ Item {
     // Video frames are not fed through the image-only reveal stack. Switching
     // instantly also avoids decoding two full videos during a transition.
     if (instant || !displayedBackground || isVideo(path) || isVideo(displayedBackground)) {
-      for (var resetPanel of backgrounds.instances) {
-        resetPanel.maskReady = false
-        resetPanel.layerWarmed = false
-      }
       oldBackground = ""
       incomingBackground = ""
       preparedBackground = ""
@@ -236,7 +231,6 @@ Item {
     revealProgress = 0
     oldBackground = fromPath || displayedBackground
     incomingBackground = path
-    for (var readyPanel of backgrounds.instances) readyPanel.maybeStartReveal()
   }
 
   function setPendingTheme(colorsB64, shellB64) {
@@ -308,17 +302,30 @@ Item {
   // background on every screen. Ending it when the first screen is ready
   // left a larger screen, still decoding, black for a moment.
   function maybeFinishTransition() {
-    if (!finishingTransition || (!ready && !(queuedTransition && anyBackgroundFailed()))) return
+    if (!finishingTransition || !ready) return
     incomingBackground = ""
     oldBackground = ""
     preparedBackground = ""
     finishingTransition = false
     pruneNativeSizes()
-    if (queuedTransition) {
-      var next = queuedTransition
-      queuedTransition = null
-      transitionBackground(next.fromPath, next.path, next.finalPath, next.instant, next.force)
-    }
+    var next = queuedTransition
+    queuedTransition = null
+    if (next) transitionBackground(next.fromPath, next.path, next.finalPath, false, true)
+  }
+
+  // A base that cannot load the still its reveal ended on takes the next one
+  // under the incoming frame, which stays as the cover until base has drawn.
+  function replaceFailedBase(path) {
+    if (path === displayedBackground) reloadVersion += 1
+    else consumePendingReload(path)
+    displayedBackground = path
+  }
+
+  function baseFailed(path) {
+    var next = queuedTransition
+    queuedTransition = null
+    if (next) replaceFailedBase(next.finalPath)
+    else recoverBackground(path)
   }
 
   onReadyChanged: maybeFinishTransition()
@@ -505,6 +512,9 @@ Item {
         // stays until OWE takes the background.
         var nextDisplayed = root.currentBackground && !root.isVideo(root.currentBackground)
           ? root.currentBackground : root.incomingBackground
+        // Dropped first, so the hidden outgoing frame does not decode again
+        // once it stops sharing base's cache entry.
+        root.oldBackground = ""
         root.consumePendingReload(nextDisplayed)
         root.displayedBackground = nextDisplayed
         root.finishingTransition = true
@@ -609,12 +619,7 @@ Item {
         cached: true
         constrainDecode: true
         decodeSize: panel.decodeSize(root.displayedBackground)
-        onFailedChanged: {
-          if (failed) {
-            if (root.finishingTransition && root.queuedTransition) root.maybeFinishTransition()
-            else root.recoverBackground(path)
-          }
-        }
+        onFailedChanged: if (failed) root.baseFailed(path)
         onReadyChanged: panel.readyFrames = 0
         onPathChanged: panel.readyFrames = 0
         onVersionChanged: panel.readyFrames = 0
@@ -623,9 +628,11 @@ Item {
       Image {
         id: oldFrame
         anchors.fill: parent
-        readonly property bool shareBaseCache: root.oldBackground !== "" && root.oldBackground === root.displayedBackground && !root.isTransitionSnapshot(root.oldBackground)
+        // The outgoing still is usually the one base already decoded, so it
+        // takes base's cache entry rather than decoding the file again.
+        readonly property bool shareBaseCache: root.oldBackground !== "" && root.oldBackground === root.displayedBackground
         readonly property size decode: panel.decodeSize(root.oldBackground)
-        source: decode.width > 0 ? root.versionedImageUrl(root.oldBackground, shareBaseCache ? root.reloadVersion : 0) : ""
+        source: decode.width > 0 ? root.imageUrl(root.oldBackground) + (shareBaseCache && root.reloadVersion ? "?v=" + root.reloadVersion : "") : ""
         sourceSize.width: decode.width
         sourceSize.height: decode.height
         fillMode: Image.PreserveAspectCrop
