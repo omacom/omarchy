@@ -35,7 +35,7 @@ PanelWindow {
   readonly property real positionSlideY: positionSlide * (position === "top" ? -positionTravel : position === "bottom" ? positionTravel : 0)
   onRequestedPositionChanged: {
     if (!positionReady) { position = requestedPosition; return }
-    if (!shown) {
+    if (!shown || (!positionChanging && tucked)) {
       positionMove.stop(); positionChanging = false; positionSlide = 0
       position = requestedPosition
       return
@@ -539,7 +539,7 @@ PanelWindow {
     property color tint: Commons.Color.background
 
     visible: window.present && opacity > 0
-    opacity: 1 - body.tuck / (window.slotSize + window.gap)
+    opacity: (1 - body.tuck / (window.slotSize + window.gap)) * (1 - window.positionSlide)
     x: window.vertical ? (window.position === "left" ? 0 : window.width - width) : body.x - reach
     y: window.vertical ? body.y - reach : (window.position === "top" ? 0 : window.height - height)
     width: window.vertical ? depth : body.width + reach * 2
