@@ -60,6 +60,12 @@ BarWidget {
   // it on the layout the switch replaced.
   property bool layoutSwitched: false
   property bool queryAnnounces: false
+  // What a switch is measured against: the label as the switch was raised,
+  // handed to its query along with the flag. A query started before the switch
+  // can still read the new layout and move the label onto it, and measured from
+  // the label the switch's own reading would then find nothing changed.
+  property string switchedFrom: ""
+  property string queryFrom: ""
 
   function refresh() {
     if (queryProc.running) {
@@ -69,6 +75,7 @@ BarWidget {
 
     refreshPending = false
     queryAnnounces = layoutSwitched
+    queryFrom = switchedFrom
     layoutSwitched = false
     queryProc.running = true
   }
@@ -134,6 +141,7 @@ BarWidget {
       if (name === "activelayout") {
         const named = KeyboardLayoutModel.eventKeyboardName(event)
         if (named) root.typedKeyboardName = named
+        if (!root.layoutSwitched) root.switchedFrom = root.layoutFull
         root.layoutSwitched = true
       }
 
@@ -207,9 +215,13 @@ BarWidget {
         root.syncNames = listed.filter(k => String(k.layout) === String(kb.layout))
                                .map(k => String(k.name || ""))
                                .filter(name => name !== "")
-        const announced = KeyboardLayoutModel.announcedLayout(root.layoutFull, kb.active_keymap,
-                                                              root.queryAnnounces && root.multipleLayouts)
+        const announced = KeyboardLayoutModel.announcedLayout(root.queryAnnounces ? root.queryFrom : root.layoutFull,
+                                                              kb.active_keymap, root.queryAnnounces && root.multipleLayouts)
         root.layoutFull = kb.active_keymap
+        // A switch raised while this one's reading was in flight starts from
+        // what it read, so a reading that already caught both doesn't announce
+        // the same layout twice.
+        if (root.queryAnnounces && root.layoutSwitched) root.switchedFrom = kb.active_keymap
         if (announced) root.showLayoutOsd(announced)
       }
     }

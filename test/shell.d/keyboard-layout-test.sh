@@ -198,5 +198,44 @@ assertEqual(model.eventKeyboardName(rawEvent('asus-wireless-radio-control,Englis
   const several = widgetState('us,dk')
   assert(needs(several.layoutsRead, several.multipleLayouts, false), 'a first reading of several layouts needs the table')
   assert(!needs(false, true, true), 'nothing is needed before the first reading')
+
+  // A switch that lands while another query is in flight, as when it overlaps a
+  // device refresh: that query can read the new layout first, and the switch's
+  // own reading still has to announce it.
+  const refresh = new Function('root', widget.match(/function refresh\(\) \{([\s\S]*?)\n  \}/)[1]
+    .replace(/\b(queryProc|refreshPending|queryAnnounces|queryFrom|switchedFrom|layoutSwitched)\b/g, 'root.$1'))
+  const rawEvent = new Function('root', 'KeyboardLayoutModel', 'Hyprland', 'event',
+    widget.match(/function onRawEvent\(event\) \{([\s\S]*?)\n    \}/)[1])
+  const seatOn = keymap => JSON.stringify({ keyboards: [{ name: 'at-translated-set-2-keyboard', layout: 'us,il,fr', active_keymap: keymap, active_layout_index: 0 }] })
+  const overlapped = () => {
+    const w = { typedKeyboardName: '', multipleLayouts: true, layoutFull: '', queryProc: { running: false }, shown: [] }
+    w.typedKeyboards = keyboards => keyboards.filter(k => model.isTypedKeyboard(k.name))
+    w.selectKeyboard = typed => model.selectKeyboard(typed, w.typedKeyboardName)
+    w.showLayoutOsd = layout => w.shown.push(layout)
+    w.refresh = () => refresh(w)
+    w.land = keymap => {
+      reading(w, model, seatOn(keymap))
+      w.queryProc.running = false
+      if (w.refreshPending) w.refresh()
+    }
+    w.switchTo = keymap => rawEvent(w, model, {}, { name: 'activelayout', data: 'at-translated-set-2-keyboard,' + keymap })
+    w.refresh()
+    w.land('English (US)')
+    return w
+  }
+
+  const refreshed = overlapped()
+  refreshed.refresh()
+  refreshed.switchTo('Hebrew')
+  refreshed.land('Hebrew')
+  refreshed.land('Hebrew')
+  assertEqual(refreshed.shown.join(), 'Hebrew', 'a switch overlapping an earlier query still announces its layout')
+
+  const twice = overlapped()
+  twice.switchTo('Hebrew')
+  twice.switchTo('French')
+  twice.land('French')
+  twice.land('French')
+  assertEqual(twice.shown.join(), 'French', 'a reading that caught two switches announces once')
 }
 JS
