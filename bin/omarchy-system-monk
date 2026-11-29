@@ -6,9 +6,9 @@
 # omarchy:subcommand=off — Reboot out of monk mode into the desktop, or cancel it if it's only armed
 # omarchy:subcommand=status — Say whether this session is monk mode, and whether the next one will be
 
-# Monk mode is Hyprland alone, for a machine that does one job and wants its
-# memory for it: a local model (and the agents using it), a build or render
-# box driven over SSH, a kiosk. Hyprland keeps hyprctl, keybindings, real
+# Monk mode is Hyprland alone, at full speed, for a machine that does one job
+# and wants its memory for it: a local model (and the agents using it), a
+# build or render box driven over SSH, a kiosk. Hyprland keeps hyprctl, keybindings, real
 # windows and screenshots; the shell, autostarts, Xwayland and animations stay
 # off, and a tiny background shows the logo and MONK. `omarchy system monk`
 # arms it and reboots; it lasts for that boot, and the next reboot is the
@@ -28,6 +28,8 @@
 state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
 armed=$state/monk-mode
 runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/omarchy-monk-mode
+saved_profile=$state/monk-mode-power-profile
+power_profile=(org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile)
 
 usage() {
   echo "Usage: omarchy-system-monk [--stay | off | status]" >&2
@@ -47,6 +49,26 @@ skip_services() {
     printf '[Unit]\nConditionEnvironment=!OMARCHY_MONK_MODE=1\n' >"$dir/omarchy-monk-mode.conf"
   done
   systemctl --user daemon-reload
+}
+
+# Monk mode runs at full speed. The shell, which otherwise picks the power
+# profile, isn't there, and power-profiles-daemon remembers a profile across
+# reboots, so the one it replaces is kept and put back at the next desktop
+# login. Across --stay boots, the first one's is kept.
+use_performance() {
+  local type profile
+  if [[ ! -f $saved_profile ]]; then
+    read -r type profile < <(busctl get-property "${power_profile[@]}")
+    echo "${profile//\"/}" >"$saved_profile"
+  fi
+  busctl set-property "${power_profile[@]}" s performance
+}
+
+restore_power_profile() {
+  if [[ -f $saved_profile ]]; then
+    busctl set-property "${power_profile[@]}" s "$(<"$saved_profile")"
+    rm -f "$saved_profile"
+  fi
 }
 
 case ${1:-} in
@@ -93,8 +115,12 @@ take)
       rm -f "$armed"
     fi
     skip_services
+    use_performance
   fi
-  [[ -f $runtime ]]
+  if [[ ! -f $runtime ]]; then
+    restore_power_profile
+    exit 1
+  fi
   ;;
 *)
   usage
