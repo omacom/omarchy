@@ -161,6 +161,16 @@ rm -f "$tui_log"
 OMARCHY_TEST_DEFAULT_AGENT="" run_resume set --local-model big --continue --dir "$work_dir" >/dev/null ||
   fail "a local model needs no default agent"
 [[ $(run_resume status) == *"agent:    pi"* ]] || fail "a local model resumes in pi"
+OMARCHY_TEST_DEFAULT_AGENT="local" run_resume set --continue --dir "$work_dir" >/dev/null ||
+  fail "default agent local resolves its model"
+[[ $(run_resume status) == *"agent:    pi"* && $(run_resume status) == *"model:    small (local)"* ]] ||
+  fail "default agent local records pi and the last local model" "$(run_resume status)"
+mkdir -p "$test_home/.config/omarchy/defaults"
+echo "big" >"$test_home/.config/omarchy/defaults/local-model"
+OMARCHY_TEST_DEFAULT_AGENT="local" run_resume set --continue --dir "$work_dir" >/dev/null
+[[ $(run_resume status) == *"model:    big (local)"* ]] ||
+  fail "default agent local prefers the pinned local model" "$(run_resume status)"
+rm -f "$test_home/.config/omarchy/defaults/local-model"
 run_resume set --agent pi --local-model big --continue --dir "$work_dir" >/dev/null
 [[ $(run_resume status) == *"model:    big (local)"* ]] || fail "status shows the local model"
 run_resume run

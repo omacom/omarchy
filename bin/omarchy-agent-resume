@@ -226,6 +226,23 @@ cmd_set() {
     return 1
   fi
 
+  # A default of "local" resolves to pi on the pinned (or last-used) local
+  # model, so status names it and agent takeover's serve starts it before login.
+  if [[ $agent == "local" ]]; then
+    if [[ -z $local_model ]]; then
+      local pinned=""
+      pinned=$(cat "$HOME/.config/omarchy/defaults/local-model" 2>/dev/null || true)
+      if [[ -n $pinned ]] && { [[ $pinned == */* ]] || omarchy-models status --json 2>/dev/null | jq -e --arg recipe "$pinned" '.models[$recipe]' >/dev/null; }; then
+        local_model=$pinned
+      else
+        local_model=$(omarchy-models status --json 2>/dev/null | jq -r '.last // empty' || true)
+      fi
+    fi
+    if [[ -n $local_model ]]; then
+      agent=pi
+    fi
+  fi
+
   local check_args=(--check --agent "$agent")
   if [[ -n $local_model ]]; then
     check_args+=(--local-model "$local_model")
