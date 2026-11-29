@@ -21,39 +21,10 @@ state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
 armed=$state/monk-mode
 runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/omarchy-monk-mode
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/monk-mode
-source_dir=$OMARCHY_PATH/default/monk-mode
 
 usage() {
   echo "Usage: omarchy-system-monk [--stay | off | status]" >&2
   exit 2
-}
-
-# The background program is built from its source on first use, and again when
-# the source changes, so nothing needs packaging: gcc and wayland-scanner come
-# with Omarchy's base packages.
-build_background() {
-  local stamp
-  stamp=$(cat "$source_dir/background.c" "$source_dir/protocols/"*.xml | sha256sum | cut -c1-16)
-  if [[ -x $cache/background && $(cat "$cache/background.stamp" 2>/dev/null) == $stamp ]]; then
-    return 0
-  fi
-
-  local work protocol name
-  work=$(mktemp -d)
-  for protocol in "$source_dir/protocols/wlr-layer-shell-unstable-v1.xml" \
-    /usr/share/wayland-protocols/stable/viewporter/viewporter.xml \
-    /usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml; do
-    name=$(basename "$protocol" .xml)
-    wayland-scanner client-header "$protocol" "$work/$name-client-protocol.h" &&
-      wayland-scanner private-code "$protocol" "$work/$name-protocol.c" || { rm -rf "$work"; return 1; }
-  done
-  mkdir -p "$cache"
-  # shellcheck disable=SC2046 # pkg-config's flags are separate words
-  if cc -Os -s -I"$work" -o "$cache/background" "$source_dir/background.c" "$work"/*-protocol.c $(pkg-config --cflags --libs wayland-client); then
-    echo "$stamp" >"$cache/background.stamp"
-  fi
-  rm -rf "$work"
-  [[ -x $cache/background ]]
 }
 
 # The logo and MONK in the theme's foreground on its background, drawn
@@ -87,9 +58,10 @@ arm)
   "") ;;
   *) usage ;;
   esac
-  # The background is made now, while the desktop's tools are at hand; without
-  # it, monk mode still works, on a plain background.
-  build_background || echo "Couldn't build the monk mode background; it will be plain" >&2
+  # The background is set up now, while the desktop and its password prompt
+  # are at hand: its tiny program (omacom/omarchy-tiny-background) and the
+  # image it shows. Without them, monk mode still works, on a plain background.
+  omarchy-pkg-add omarchy-tiny-background || echo "Couldn't install omarchy-tiny-background; the background will be plain" >&2
   render_image || echo "Couldn't draw the monk mode background image" >&2
   mkdir -p "$state"
   echo "${stay:-once}" >"$armed"
@@ -121,9 +93,9 @@ take)
   ;;
 background)
   # From default/hypr/autostart.lua in monk mode.
-  if [[ -x $cache/background && -f $cache/image.args ]]; then
+  if omarchy-cmd-present omarchy-tiny-background && [[ -f $cache/image.args ]]; then
     read -r color width height <"$cache/image.args"
-    exec "$cache/background" "$color" "$cache/image.bgra" "$width" "$height"
+    exec omarchy-tiny-background "$color" "$cache/image.bgra" "$width" "$height"
   fi
   ;;
 *)
