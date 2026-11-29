@@ -750,6 +750,45 @@ assert(last.workspace.id == -98, "the window Hyprland focused on its way was bro
 fi
 pass "a minimized window that gets focus comes back instead of showing the store"
 
+# A window minimized maximized waits in the store at its own size and is
+# maximized again when it leaves. Hyprland draws the windows of a hidden store
+# that holds a maximized one over the screen.
+if ! run_lua '
+local store = { id = -98, name = "special:minimized" }
+hl.dsp.window.fullscreen_state = function(spec) spec.kind = "fullscreen_state" return spec end
+local dispatch = hl.dispatch
+hl.dispatch = function(action)
+  if action.kind == "fullscreen_state" then
+    action.window.fullscreen, action.window.fullscreen_client = action.internal, action.client
+  else
+    dispatch(action)
+  end
+end
+local function minimized(address)
+  local created = window(address, store.id, { fullscreen = 1 })
+  created.workspace.name = store.name
+  created.mapped = true
+  return created
+end
+
+local earlier = minimized("0x1")
+require("default.hypr.minimized-windows")
+assert(earlier.fullscreen == 0, "a window minimized maximized before the store was loaded stayed maximized there")
+local moved = state().subscriptions["window.move_to_workspace"][1]
+
+local maximized = minimized("0x2")
+moved(maximized)
+assert(maximized.fullscreen == 0, "a window minimized maximized stayed maximized in the store")
+
+maximized.workspace = { id = 2, name = "2" }
+moved(maximized)
+assert(maximized.fullscreen == 1, "a window minimized maximized came back at its own size")
+assert(#maximized.tags == 0, "the store left its tag on a window brought back")
+'; then
+  fail "a minimized window waits in the store at its own size and comes back maximized"
+fi
+pass "a minimized window waits in the store at its own size and comes back maximized"
+
 # Titlebars: asked for only when installed, and themed once loaded.
 if ! run_lua '
 window("0x1", 1)

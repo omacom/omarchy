@@ -73,4 +73,64 @@ hl.on("window.active", function(window)
   end, { type = "oneshot", timeout = 1 })
 end)
 
+-- Hyprland draws a special workspace on every frame until it has faded out,
+-- and the store, never shown, never fades out. Hidden, it shows nothing, unless
+-- it holds a maximized or fullscreen window: then every window Hyprland lets
+-- over that one is drawn over the screen, above everything, while it waits in
+-- the store. So a window waits there at its own size. Its fullscreen state is
+-- kept on a tag and given back when it leaves, whichever way it leaves.
+local FULLSCREEN_TAG = "omarchy-minimized-fullscreen-"
+local FULLSCREEN_TAG_PATTERN = "^omarchy%-minimized%-fullscreen%-(%d+)%-(%d+)$"
+
+local function tag(window, change)
+  hl.dispatch(hl.dsp.window.tag({ tag = change, window = window }))
+end
+
+local function set_fullscreen(window, internal, client)
+  hl.dispatch(hl.dsp.window.fullscreen_state({ internal = internal, client = client, action = "set", window = window }))
+end
+
+local function put_away_fullscreen(window)
+  local internal, client = window.fullscreen or 0, window.fullscreen_client or 0
+  if internal == 0 then
+    return
+  end
+
+  tag(window, "+" .. FULLSCREEN_TAG .. internal .. "-" .. client)
+  set_fullscreen(window, 0, 0)
+end
+
+local function give_back_fullscreen(window)
+  for _, name in ipairs(window.tags or {}) do
+    local internal, client = name:match(FULLSCREEN_TAG_PATTERN)
+    if internal then
+      tag(window, "-" .. name)
+      set_fullscreen(window, tonumber(internal), tonumber(client))
+      return
+    end
+  end
+end
+
+-- A move is still being committed when this fires. Let it land first.
+hl.on("window.move_to_workspace", function(window)
+  hl.timer(function()
+    if not window.mapped then
+      return
+    end
+
+    if in_store(window) then
+      put_away_fullscreen(window)
+    else
+      give_back_fullscreen(window)
+    end
+  end, { type = "oneshot", timeout = 1 })
+end)
+
+-- Windows minimized before this was loaded.
+for _, window in ipairs(hl.get_windows()) do
+  if in_store(window) then
+    put_away_fullscreen(window)
+  end
+end
+
 return M
