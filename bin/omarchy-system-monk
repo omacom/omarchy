@@ -1,6 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Reboot into monk mode: Hyprland alone, leaving the memory to what the machine runs
+# omarchy:args=[--stay | off | status]
 # omarchy:subcommand=[--stay] — Reboot into monk mode, for the next boot or (--stay) until off
 # omarchy:subcommand=off — Back to the desktop at the next login
 # omarchy:subcommand=status — Say whether this session is monk mode, and whether the next one will be
@@ -71,11 +72,14 @@ case ${1:-} in
   # drawn the first time, while the desktop's tools are at hand; without it,
   # monk mode still works, on a plain background.
   render_image || echo "Couldn't draw the monk mode background image" >&2
-  mkdir -p "$state"
   if [[ ${1:-} == "--stay" ]]; then
-    echo stay >"$armed"
+    lasts=stay
   else
-    echo once >"$armed"
+    lasts=once
+  fi
+  if ! { mkdir -p "$state" && echo "$lasts" >"$armed"; }; then
+    echo "Couldn't arm monk mode, so not rebooting" >&2
+    exit 1
   fi
   exec omarchy-system reboot
   ;;
@@ -84,7 +88,9 @@ off)
   rm -f "$armed" "$runtime"
   ;;
 status)
-  if [[ -f $runtime ]]; then
+  # off clears this boot's marker, but a session already in monk mode stays so
+  # until logout, as its environment says.
+  if [[ ${OMARCHY_MONK_MODE:-} == "1" || -f $runtime ]]; then
     echo "This session is monk mode"
   else
     echo "This session is the desktop"
