@@ -537,11 +537,9 @@ for candidate in /usr/lib/qt6/bin/qmltestrunner /usr/lib/qt6/qmltestrunner; do
 done
 
 if [[ -z $qml_test_runner ]]; then
-  skip "qt6 qmltestrunner not found; skipping dock release geometry test"
-  exit 0
-fi
-
-ROOT="$ROOT" TEST_TMP="$TMPDIR" python - <<'PY'
+  skip "qt6 qmltestrunner not found; skipping dock release and workspace badge tests"
+else
+  ROOT="$ROOT" TEST_TMP="$TMPDIR" python - <<'PY'
 from pathlib import Path
 import os,re
 root=Path(os.environ['ROOT']);dest=Path(os.environ['TEST_TMP'])
@@ -623,10 +621,10 @@ Item {
 qml=qml.replace('METHODS',method(window,'settleShifts')+'\n'+method(window,'endDrag')).replace('HANDLER',release).replace('SYNC',method(dock,'syncItemModel'))
 (dest/'tst_dock_release.qml').write_text(qml)
 PY
-QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$qml_test_runner" -input "$TMPDIR/tst_dock_release.qml"
-pass "manual dock release commits grid positions before deferred motion resumes"
+  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$qml_test_runner" -input "$TMPDIR/tst_dock_release.qml"
+  pass "manual dock release commits grid positions before deferred motion resumes"
 
-ROOT="$ROOT" TEST_TMP="$TMPDIR" python - <<'PY'
+  ROOT="$ROOT" TEST_TMP="$TMPDIR" python - <<'PY'
 from pathlib import Path
 import os, re
 root = Path(os.environ['ROOT'])
@@ -743,8 +741,9 @@ Item {{
 '''
 (dest / 'tst_dock_badge.qml').write_text(qml)
 PY
-QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$qml_test_runner" -input "$TMPDIR/tst_dock_badge.qml"
-pass "crowded dock workspace badges scale within icon bounds and hide when cramped"
+  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$qml_test_runner" -input "$TMPDIR/tst_dock_badge.qml"
+  pass "crowded dock workspace badges scale within icon bounds and hide when cramped"
+fi
 
 require_quickshell "app grid context menu test"
 qml_fixture_scratch
