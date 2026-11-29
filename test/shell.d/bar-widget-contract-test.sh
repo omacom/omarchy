@@ -34,3 +34,5 @@ PY
 
 OMARCHY_QML_BAR_WIDGETS="$bar_widgets" \
   run_qml_fixture bar-widget-contract "bar widget contracts pass" Ui Commons
+
+run_qml_fixture bar-label-centering "bar labels center their figures on the bar" Ui Commons
