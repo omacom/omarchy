@@ -47,7 +47,7 @@ for mode in "YUY2,width=1920,height=1080,framerate=50/1" "NV12,width=3840,height
   # deadline) holds every frame back by that much behind the Cam Link's own
   # audio, which apps read straight from the device. The last latency the
   # pipeline configures is the one it plays with.
-  latency=$(grep -o "configured latency of [0-9:.]*" <<<"$output" | tail -n1)
+  latency=$(grep -o "configured latency of [0-9:.]*" <<<"$output" | tail -n1 || true)
   [[ $latency == "configured latency of 0:00:00.000000000" ]] ||
     fail "Cam Link at $mode reaches the virtual camera without added latency" "${latency:-no latency configured}"
   pass "Cam Link at $mode reaches the virtual camera without added latency"
