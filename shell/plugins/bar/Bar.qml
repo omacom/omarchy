@@ -1693,12 +1693,13 @@ Item {
     }
   }
 
-  // Whether every screen's bar is on screen with widgets in it. A bar maps
-  // empty and fills as its widgets load, so a restart's cover asks before it
-  // fades.
+  // Whether every screen's bar is on screen with widgets in it, where its
+  // layout has any. A bar maps empty and fills as its widgets load, so a
+  // restart's cover asks before it fades.
   function drawn() {
     return panels.instances.every(panel => panel.presented) &&
-      moduleSlots.some(slot => slot && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0)
+      (Object.keys(layoutWidgets.entries).length === 0 ||
+        moduleSlots.some(slot => slot && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0))
   }
 
   Variants {
