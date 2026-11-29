@@ -559,6 +559,8 @@
   "window.savedWidth": "Largura salva para %1 na área de trabalho %2",
   "window.squareOff": "Desativar proporção quadrada de janela única",
   "window.squareOn": "Ativar proporção quadrada de janela única",
+  "window.tiled": "Janela em mosaico",
+  "window.tiledHint": "Torne-a flutuante novamente com Super + T.",
   "windowsVm.configuration": "Configuração da VM do Windows",
   "windowsVm.confirmRemove": "Remover a VM do Windows e excluir todos os dados associados?",
   "windowsVm.coresHeader": "Quantos núcleos de CPU você quer alocar para a VM do Windows?",

@@ -577,6 +577,8 @@
   "window.savedWidth": "Leithead sábháilte do %1 ar spás oibre %2",
   "window.squareOff": "Díchumasaigh cóimheas cearnógach aonfhuinneoige",
   "window.squareOn": "Cumasaigh cóimheas cearnógach aonfhuinneoige",
+  "window.tiled": "Fuinneog tílithe",
+  "window.tiledHint": "Cuir ar snámh arís í le Super + T.",
   "windowsVm.configuration": "Cumraíocht Windows VM",
   "windowsVm.confirmRemove": "Bain Windows VM agus scrios gach sonraí gaolmhar?",
   "windowsVm.coresHeader": "Cé mhéad croíleacán CPU ba mhaith leat a thabhairt do Windows VM?",

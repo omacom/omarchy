@@ -550,6 +550,8 @@
   "window.savedWidth": "%1 க்கு பணியிடம் %2 இல் அகலம் சேமிக்கப்பட்டது",
   "window.squareOff": "ஒற்றைச் சாளர சதுர விகிதத்தை முடக்கு",
   "window.squareOn": "ஒற்றைச் சாளர சதுர விகிதத்தை இயக்கு",
+  "window.tiled": "சாளரம் அடுக்கப்பட்டது",
+  "window.tiledHint": "Super + T உடன் மீண்டும் மிதக்க வைக்கவும்.",
   "windowsVm.configuration": "Windows VM உள்ளமைவு",
   "windowsVm.confirmRemove": "Windows VM ஐ நீக்கி தொடர்புடைய எல்லா தரவையும் அழிக்கவா?",
   "windowsVm.coresHeader": "Windows VM க்கு எத்தனை CPU கோர்களை ஒதுக்க விரும்புகிறீர்கள்?",

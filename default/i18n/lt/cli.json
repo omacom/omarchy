@@ -559,6 +559,8 @@
   "window.savedWidth": "Įrašytas plotis %1 darbo srityje %2",
   "window.squareOff": "Išjungti vieno lango kvadratinį santykį",
   "window.squareOn": "Įjungti vieno lango kvadratinį santykį",
+  "window.tiled": "Langas išdėstytas plytelėmis",
+  "window.tiledHint": "Vėl padarykite jį plaukiojantį su Super + T.",
   "windowsVm.configuration": "Windows VM konfigūracija",
   "windowsVm.confirmRemove": "Pašalinti Windows VM ir ištrinti visus susijusius duomenis?",
   "windowsVm.coresHeader": "Kiek CPU branduolių skirti Windows VM?",

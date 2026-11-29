@@ -559,6 +559,8 @@
   "window.savedWidth": "Uložená šírka pre %1 na pracovnej ploche %2",
   "window.squareOff": "Vypnúť štvorcový pomer strán pre jedno okno",
   "window.squareOn": "Zapnúť štvorcový pomer strán pre jedno okno",
+  "window.tiled": "Okno vydláždené",
+  "window.tiledHint": "Pomocou Super + T ho znova urobíte plávajúcim.",
   "windowsVm.configuration": "Konfigurácia Windows VM",
   "windowsVm.confirmRemove": "Odstrániť Windows VM a vymazať všetky súvisiace dáta?",
   "windowsVm.coresHeader": "Koľko jadier CPU chcete prideliť Windows VM?",

@@ -494,6 +494,8 @@ local function titlebars()
 
   for _, button in ipairs({
     { icon = "×", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
+    -- Tiling takes the titlebar away, so Super + T is the way back.
+    { icon = "󰝘", action = "omarchy-hyprland-window-tile %WINDOW%" },
     { icon = "□", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
     -- Minimized windows wait in the dock, which brings them back.
     { icon = "−", action = "omarchy-hyprland-window-minimize %WINDOW%" },

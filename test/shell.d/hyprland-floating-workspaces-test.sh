@@ -718,6 +718,23 @@ assert(state().plugin_loads == 1 and #state().buttons == buttons, "titlebars wer
   fail "floating windows get titlebars on any workspace"
 fi
 pass "floating windows get titlebars on any workspace"
+
+# A tiled window has no titlebar to float it again from, so the tile button
+# says which key does, the first time only.
+reset_logs
+mkdir -p "$tmpdir/down"
+printf '#!/bin/bash\nexit 1\n' >"$tmpdir/down/hyprctl"
+chmod +x "$tmpdir/down/hyprctl"
+run env PATH="$tmpdir/down:$stub_dir:$ROOT/bin:$PATH" omarchy-hyprland-window-tile 0xabc || true
+[[ ! -s $fake/commands.log ]] ||
+  fail "a tile that failed keeps the hint for one that works" "$(cat "$fake/commands.log")"
+run omarchy-hyprland-window-tile 0xabc
+run omarchy-hyprland-window-tile 0xabc
+[[ $(grep -cF 'dispatch hl.dsp.window.float({ action = "off", window = "address:0xabc" })' "$fake/hyprctl.log") == 2 ]] ||
+  fail "the tile button tiles its window" "$(cat "$fake/hyprctl.log")"
+[[ $(grep -c "omarchy-notification-send" "$fake/commands.log") == 1 ]] ||
+  fail "the tile button's hint shows once" "$(cat "$fake/commands.log")"
+pass "the tile button tiles its window and explains the way back once"
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 
 # A theme whose raised surface is its background would hide the titlebar again,

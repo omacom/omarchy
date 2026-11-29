@@ -550,6 +550,8 @@
   "window.savedWidth": "%1 සඳහා වැඩබිම %2 හි පළල සුරැකුවා",
   "window.squareOff": "තනි කවුළු චතුරස්‍ර අනුපාතය අක්‍රිය කරන්න",
   "window.squareOn": "තනි කවුළු චතුරස්‍ර අනුපාතය සක්‍රිය කරන්න",
+  "window.tiled": "කවුළුව ටයිල් කළා",
+  "window.tiledHint": "Super + T භාවිතයෙන් එය නැවත පාවෙන්න සලස්වන්න.",
   "windowsVm.configuration": "Windows VM වින්‍යාසය",
   "windowsVm.confirmRemove": "Windows VM ඉවත් කර අදාළ සියලු දත්ත මකමුද?",
   "windowsVm.coresHeader": "Windows VM සඳහා CPU කෝර් කීයක් වෙන් කරමුද?",
