@@ -64,6 +64,7 @@ assertEqual(audio.streamDetail(tab, 'Zen'), 'Lo-fi beats - YouTube', 'audio show
 assertEqual(audio.streamDetail({ ready: true, properties: { 'application.name': 'Zen', 'media.title': 'Track', 'media.name': 'Page' } }, 'Zen'), 'Track', 'audio prefers media.title over media.name')
 assertEqual(audio.streamDetail({ ready: true, properties: { 'application.name': 'mpv', 'media.name': 'mpv' } }, 'mpv'), '', 'audio drops a media name that repeats the label')
 assertEqual(audio.streamDetail({ ready: true, properties: { 'application.name': 'Game', 'media.name': 'Playback' } }, 'Game'), '', 'audio drops a stock media name')
+assertEqual(audio.streamDetail({ ready: true, properties: { 'application.name': 'Zen', 'media.name': 'Constructor' } }, 'Zen'), 'Constructor', 'audio keeps a title that matches an object property')
 
 // A virtual source is untyped in Quickshell (no audio); PulseAudio's source
 // listing is what names it a source.

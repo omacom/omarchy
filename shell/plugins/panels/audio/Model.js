@@ -269,7 +269,7 @@ function streamDetail(node, label) {
   var p = nodeProps(node)
   var detail = String(p["media.title"] || p["media.name"] || "").trim()
   var key = streamLabelKey(detail)
-  if (!key || genericMediaNames[key]) return ""
+  if (!key || Object.prototype.hasOwnProperty.call(genericMediaNames, key)) return ""
   if (key === streamLabelKey(label) || key === streamLabelKey(rawStreamLabel(node))) return ""
   return detail
 }
