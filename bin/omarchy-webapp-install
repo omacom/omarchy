@@ -49,6 +49,24 @@ install_user_icon() {
   printf '%s\n' "$name"
 }
 
+remove_stale_user_icons() {
+  local name="$1"
+  local keep="${2:-}"
+  local file
+  local removed=false
+
+  [[ -n $name ]] || return 0
+  for file in "$ICON_DIR/$name".*; do
+    [[ -e $file ]] || continue
+    [[ -n $keep && $file == "$ICON_DIR/$keep" ]] && continue
+    rm -f "$file"
+    removed=true
+  done
+  if [[ $removed == true ]]; then
+    gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
+  fi
+}
+
 download_icon() {
   curl -fsSL --max-time 10 -o "$2" "$1" 2>/dev/null &&
     [[ -s $2 && $(file -b --mime-type "$2") == image/* ]]
@@ -136,6 +154,8 @@ desktop_exec_arg() {
   printf '"%s"' "$escaped"
 }
 
+USER_ICON_FILE=""
+
 if (( $# < 3 )); then
   echo -e "\e[32m$(omarchy-i18n webapp.intro)\n\e[0m"
   APP_NAME=$(gum input --prompt "$(omarchy-i18n tui.namePrompt)" --placeholder "$(omarchy-i18n webapp.namePlaceholder)")
@@ -149,6 +169,7 @@ if (( $# < 3 )); then
   ICON_VALUE=$(safe_icon_name "$APP_NAME")
   if fetch_site_icon "$APP_URL" "$ICON_DIR/$ICON_VALUE.png"; then
     gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
+    USER_ICON_FILE="$ICON_VALUE.png"
     ICON_REF="$ICON_VALUE"
   else
     ICON_REF=$(gum input --prompt "$(omarchy-i18n tui.iconPrompt)" --placeholder "$(omarchy-i18n webapp.iconPlaceholder)")
@@ -182,6 +203,7 @@ if [[ -z $ICON_REF ]]; then
     echo "Error: Failed to download icon."
     exit 1
   fi
+  USER_ICON_FILE="$ICON_VALUE.png"
   gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
 elif [[ $ICON_REF =~ ^https?:// ]]; then
   ICON_VALUE=$(safe_icon_name "$APP_NAME")
@@ -190,14 +212,20 @@ elif [[ $ICON_REF =~ ^https?:// ]]; then
     echo "Error: Failed to download icon."
     exit 1
   fi
+  USER_ICON_FILE="$ICON_VALUE.png"
   gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
 elif [[ -f $ICON_REF ]]; then
   ICON_VALUE=$(install_user_icon "$ICON_REF" "$(safe_icon_name "$APP_NAME")")
+  ext="${ICON_REF##*.}"
+  [[ $ext == "$ICON_REF" ]] && ext="png"
+  USER_ICON_FILE="$ICON_VALUE.$ext"
 else
   # Bundled Omarchy icons are package-owned under /usr/share/icons/hicolor.
   # Accept either "HEY" or the historical "HEY.png" argument form.
   ICON_VALUE=$(icon_name_from_ref "$ICON_REF")
 fi
+
+remove_stale_user_icons "$(safe_icon_name "$APP_NAME")" "$USER_ICON_FILE"
 
 # Default Exec quotes the URL as one Exec-spec argument; the whole line then gets
 # the file-syntax escaping below (unescaped first at read time per spec, so the

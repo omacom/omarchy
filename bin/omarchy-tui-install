@@ -62,6 +62,24 @@ install_user_icon() {
   printf '%s\n' "$name"
 }
 
+remove_stale_user_icons() {
+  local name="$1"
+  local keep="${2:-}"
+  local file
+  local removed=false
+
+  [[ -n $name ]] || return 0
+  for file in "$ICON_DIR/$name".*; do
+    [[ -e $file ]] || continue
+    [[ -n $keep && $file == "$ICON_DIR/$keep" ]] && continue
+    rm -f "$file"
+    removed=true
+  done
+  if [[ $removed == true ]]; then
+    gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
+  fi
+}
+
 download_icon() {
   local tmp
   tmp=$(mktemp "$(dirname "$2")/.icon.XXXXXX") || return 1
@@ -100,6 +118,8 @@ require_plain_name "$APP_NAME"
 DESKTOP_FILE="$HOME/.local/share/applications/$APP_NAME.desktop"
 mkdir -p "$(dirname "$DESKTOP_FILE")"
 
+USER_ICON_FILE=""
+
 if [[ $ICON_REF =~ ^https?:// ]]; then
   ICON_VALUE=$(safe_icon_name "$APP_NAME")
   mkdir -p "$ICON_DIR"
@@ -107,13 +127,19 @@ if [[ $ICON_REF =~ ^https?:// ]]; then
     echo "Error: Failed to download icon."
     exit 1
   fi
+  USER_ICON_FILE="$ICON_VALUE.png"
   gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
 elif [[ -f $ICON_REF ]]; then
   ICON_VALUE=$(install_user_icon "$ICON_REF" "$(safe_icon_name "$APP_NAME")")
+  ext="${ICON_REF##*.}"
+  [[ $ext == "$ICON_REF" ]] && ext="png"
+  USER_ICON_FILE="$ICON_VALUE.$ext"
 else
   # Bundled Omarchy icons are package-owned under /usr/share/icons/hicolor.
   ICON_VALUE=$(icon_name_from_ref "$ICON_REF")
 fi
+
+remove_stale_user_icons "$(safe_icon_name "$APP_NAME")" "$USER_ICON_FILE"
 
 if [[ $WINDOW_STYLE == "float" ]]; then
   APP_CLASS="TUI.float"
