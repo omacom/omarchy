@@ -101,8 +101,11 @@ github_sign_in() {
   echo
   omarchy-i18n gitSetup.ghTokenIntro
   echo
+  # Only shown when there's no browser to open it in, as over SSH.
+  if [[ -z ${WAYLAND_DISPLAY:-} ]] || ! omarchy-launch-browser "$url" >/dev/null 2>&1; then
+    echo "$url"
+  fi
   echo
-  omarchy-launch-browser "$url" >/dev/null 2>&1 || true
 
   token=$(gum input --no-show-help --password --placeholder "ghp_..." --prompt "$(omarchy-i18n gitSetup.ghTokenPrompt)" || true)
   token=${token//[[:space:]]/}
