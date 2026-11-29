@@ -1,0 +1,16 @@
+#!/bin/bash
+
+# omarchy:summary=Announce that the charger was just connected.
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# Nerd Font power plug. The icon theme is tried first; this is the fallback.
+glyph=$'\U000f06a5'
+status=$(omarchy-battery-status || true)
+
+if [[ -n $status ]]; then
+  omarchy-notification-send -g "$glyph" -u normal "$(omarchy-i18n battery.chargerConnectedTitle)" "$status" -i ac-adapter --transient
+else
+  omarchy-notification-send -g "$glyph" -u normal "$(omarchy-i18n battery.chargerConnectedTitle)" "$(omarchy-i18n battery.chargerConnectedBody)" -i ac-adapter --transient
+fi

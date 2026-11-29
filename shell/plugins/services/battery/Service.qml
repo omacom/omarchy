@@ -31,6 +31,8 @@ Item {
   property int powerProfileReadSignals: 0
   property int chargeLimitSignals: 0
   property bool lastOnBattery: UPower.onBattery
+  // When line power last dropped. -1 while on AC, or before the first on-battery reading.
+  property double onBatterySinceMs: -1
 
   readonly property string stateDir: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
@@ -169,6 +171,28 @@ Item {
     }
   }
 
+  function noteOnBatteryClock() {
+    if (UPower.onBattery && root.onBatterySinceMs < 0)
+      root.onBatterySinceMs = Date.now()
+  }
+
+  function considerChargerConnected(wasOnBattery) {
+    var elapsed = root.onBatterySinceMs < 0 ? -1 : Date.now() - root.onBatterySinceMs
+    var present = !!(UPower.displayDevice && UPower.displayDevice.isPresent)
+    if (BatteryModel.shouldAnnounceChargerConnected(wasOnBattery, UPower.onBattery, present, elapsed))
+      chargerAnnounceDebounce.restart()
+    else if (UPower.onBattery)
+      chargerAnnounceDebounce.stop()
+    if (UPower.onBattery) root.noteOnBatteryClock()
+    else root.onBatterySinceMs = -1
+  }
+
+  function sendChargerConnected() {
+    if (chargerAnnounceProcess.running) return
+    chargerAnnounceProcess.command = ["omarchy-battery-plugged"]
+    chargerAnnounceProcess.running = true
+  }
+
   Process {
     id: warningProcess
     onExited: {
@@ -176,6 +200,19 @@ Item {
       var level = root.pendingWarningLevel
       root.pendingWarningLevel = -1
       root.sendLowBatteryWarning(level)
+    }
+  }
+
+  Process { id: chargerAnnounceProcess }
+
+  // Confirm the plug survived a moment, so a double signal does not toast twice.
+  Timer {
+    id: chargerAnnounceDebounce
+    interval: 500
+    onTriggered: {
+      if (UPower.onBattery) return
+      if (!UPower.displayDevice || !UPower.displayDevice.isPresent) return
+      root.sendChargerConnected()
     }
   }
 
@@ -278,6 +315,7 @@ Item {
           root.checkTopUpOnceRearm()
         }
       }
+      root.considerChargerConnected(wasOnBattery)
     }
   }
 
@@ -291,6 +329,7 @@ Item {
   }
 
   Component.onCompleted: {
+    root.noteOnBatteryClock()
     root.refreshPowerProfile()
     root.checkTopUpOnceRearm()
   }

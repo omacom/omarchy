@@ -177,6 +177,30 @@ assertDeepEqual(Object.keys(aged), [String(at(30, 0))], 'usage drops hours older
 assertEqual(battery.recordUsage(usage, { at: at(1, 30), plugged: false, screenOn: false, level: 79 }, { at: at(60, 0), plugged: false, screenOn: false, level: 20 }, 90)[at(60, 0)].used, 0, 'usage leaves out a drop that spans more than the day it keeps')
 assertDeepEqual(battery.parseUsage('not json'), {}, 'usage reads a broken file as empty')
 
+assert(
+  battery.shouldAnnounceChargerConnected(true, false, true, battery.chargerAnnounceMinMs),
+  'battery announces a charger connected after time on battery'
+)
+assert(
+  !battery.shouldAnnounceChargerConnected(true, false, true, battery.chargerAnnounceMinMs - 1),
+  'battery ignores a power-source flap shorter than the announce window'
+)
+assert(
+  !battery.shouldAnnounceChargerConnected(true, false, false, 5000),
+  'battery does not announce a charger when no battery is present'
+)
+assert(
+  !battery.shouldAnnounceChargerConnected(false, false, true, 5000),
+  'battery does not announce when already on external power'
+)
+assert(
+  !battery.shouldAnnounceChargerConnected(true, true, true, 5000),
+  'battery does not announce while still on battery'
+)
+assert(
+  !battery.shouldAnnounceChargerConnected(false, true, true, 5000),
+  'battery does not announce when the charger is removed'
+)
 JS
 
 # The low-battery command must stay critical in-session, avoid restoring stale
