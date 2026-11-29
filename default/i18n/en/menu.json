@@ -1456,6 +1456,9 @@
   "update.config.shell": {
     "label": "Shell"
   },
+  "update.config.dock": {
+    "label": "Dock"
+  },
   "update.hardware.audio": {
     "label": "Audio"
   },
