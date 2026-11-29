@@ -289,11 +289,11 @@
   "appearance.workspace-layout.dwindle": {
     "label": "Tiling"
   },
-  "appearance.workspace-layout.scrolling": {
-    "label": "Scrolling"
-  },
   "appearance.workspace-layout.floating": {
     "label": "Floating"
+  },
+  "appearance.workspace-layout.scrolling": {
+    "label": "Scrolling"
   },
   "appearance.animations-on": {
     "label": "Animations On"

@@ -191,6 +191,8 @@
   "gitSetup.emailPrompt": "メールアドレス> ",
   "gitSetup.ghSignIn": "GitHub にサインインしますか？",
   "gitSetup.ghSignedIn": "すでに GitHub にサインインしています。",
+  "gitSetup.ghTokenIntro": "ブラウザで開く GitHub ページでトークンを生成し、ここに貼り付けてください。",
+  "gitSetup.ghTokenPrompt": "トークン> ",
   "gitSetup.intro": "git コミットに使用する名前とメールアドレスを設定します。",
   "gitSetup.namePlaceholder": "フルネーム",
   "gitSetup.namePrompt": "フルネーム> ",

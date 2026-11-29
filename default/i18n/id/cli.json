@@ -191,6 +191,8 @@
   "gitSetup.emailPrompt": "Alamat email> ",
   "gitSetup.ghSignIn": "Masuk ke GitHub?",
   "gitSetup.ghSignedIn": "Sudah masuk ke GitHub.",
+  "gitSetup.ghTokenIntro": "Buat token di halaman GitHub yang terbuka di browser Anda, lalu tempel di sini.",
+  "gitSetup.ghTokenPrompt": "Token> ",
   "gitSetup.intro": "Tetapkan nama dan email yang digunakan untuk commit git Anda.",
   "gitSetup.namePlaceholder": "Nama lengkap Anda",
   "gitSetup.namePrompt": "Nama lengkap> ",
