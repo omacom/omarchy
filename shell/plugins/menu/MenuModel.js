@@ -41,7 +41,7 @@ function normalizeItem(id, raw) {
     checked: value.checked || "",
     disabled: value.disabled || "",
     alt: value.alt || "",
-    ctrl: value.ctrl || ""
+    shiftAlt: value.shiftAlt || ""
   }
 }
 
@@ -112,7 +112,7 @@ function mergeMenuSources(defaultItems, userItems, rootLabel) {
   }
 
   if (!nextItems.root) {
-    nextItems.root = { id: "root", parent: "", kind: "menu", icon: "", iconFont: "", label: (typeof rootLabel === "string" && rootLabel) ? rootLabel : "Go", title: "", target: "", description: "", aliases: [], searchTerms: [], when: "", checked: "", disabled: "", action: "", provider: "", alt: "", ctrl: "" }
+    nextItems.root = { id: "root", parent: "", kind: "menu", icon: "", iconFont: "", label: (typeof rootLabel === "string" && rootLabel) ? rootLabel : "Go", title: "", target: "", description: "", aliases: [], searchTerms: [], when: "", checked: "", disabled: "", action: "", provider: "", alt: "", shiftAlt: "" }
     nextOrder.unshift("root")
   }
   for (var k3 = 0; k3 < nextOrder.length; k3++) nextItems[nextOrder[k3]].order = k3
@@ -280,13 +280,13 @@ function childCount(items, itemOrder, id) {
   return count
 }
 
-// `alt:` and `ctrl:` name another action entry that stands in for this row
-// while Alt or Ctrl is held: Reboot becomes Reboot to BIOS with Alt, and
-// Reboot into Monk Mode with Ctrl. The stand-in is an ordinary entry, so it
+// `alt:` and `shiftAlt:` name another action entry that stands in for this
+// row while Alt, or Shift+Alt, is held: Reboot becomes Reboot to BIOS with
+// Alt, and Reboot as Monk with Shift+Alt. The stand-in is an ordinary entry, so it
 // translates, searches, and routes like any other; it is only kept out of its
 // submenu's list, where it would duplicate the row it replaces. A stand-in
 // whose `when:` fails, or whose `disabled:` succeeds, leaves the row as it is.
-// `modifier` is "alt" (the default) or "ctrl".
+// `modifier` is "alt" (the default) or "shiftAlt".
 function altVariant(items, whenResults, disabledResults, entry, modifier) {
   var ref = entry ? entry[modifier || "alt"] : ""
   if (!ref) return null
@@ -305,7 +305,7 @@ function altVariantIds(items, itemOrder) {
   for (var i = 0; i < order.length; i++) {
     var entry = item(items, order[i])
     if (!entry) continue
-    var refs = [entry.alt, entry.ctrl]
+    var refs = [entry.alt, entry.shiftAlt]
     for (var r = 0; r < refs.length; r++) {
       var variant = refs[r] ? item(items, refs[r]) : null
       if (variant && variant.kind === "action") ids[variant.id] = true

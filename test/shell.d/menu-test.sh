@@ -60,7 +60,7 @@ assertDeepEqual(
     checked: '',
     disabled: '',
     alt: '',
-    ctrl: ''
+    shiftAlt: ''
   },
   'menu normalizes parsed items'
 )
@@ -122,7 +122,7 @@ assert(!menu.isDisabled({ 'install.browser.zen': true }, visibilityItems.laptop)
 // `alt:` swaps a row for another entry while Alt is held, unless that
 // entry's own guards rule it out on this machine.
 const altItems = {
-  'system.reboot': menu.normalizeItem('system.reboot', { label: 'Reboot', alt: 'system.firmware', ctrl: 'system.monk-mode', action: 'reboot' }),
+  'system.reboot': menu.normalizeItem('system.reboot', { label: 'Reboot', alt: 'system.firmware', shiftAlt: 'system.monk-mode', action: 'reboot' }),
   'system.monk-mode': menu.normalizeItem('system.monk-mode', { label: 'Reboot as Monk', action: 'monk' }),
   'system.firmware': menu.normalizeItem('system.firmware', { label: 'Reboot to BIOS', when: 'uefi', disabled: 'busy', action: 'firmware' }),
   'system.lock': menu.normalizeItem('system.lock', { label: 'Lock', alt: 'system', action: 'lock' }),
@@ -132,7 +132,7 @@ assertEqual(menu.altVariant(altItems, { 'system.firmware': true }, {}, altItems[
 assertEqual(menu.altVariant(altItems, { 'system.firmware': false }, {}, altItems['system.reboot']), null, 'menu keeps the row when the stand-in is guarded out')
 assertEqual(menu.altVariant(altItems, { 'system.firmware': true }, { 'system.firmware': true }, altItems['system.reboot']), null, 'menu keeps the row when the stand-in is disabled')
 assertEqual(menu.altVariant(altItems, {}, {}, altItems['system.lock']), null, 'menu only swaps a row for an action')
-assertEqual(menu.altVariant(altItems, {}, {}, altItems['system.reboot'], 'ctrl').id, 'system.monk-mode', 'menu swaps a row for its ctrl stand-in')
+assertEqual(menu.altVariant(altItems, {}, {}, altItems['system.reboot'], 'shiftAlt').id, 'system.monk-mode', 'menu swaps a row for its Shift+Alt stand-in')
 assertDeepEqual(menu.altVariantIds(altItems, Object.keys(altItems)), { 'system.firmware': true, 'system.monk-mode': true }, 'menu hides only entries that can stand in for another row')
 assert(
   menu.displayRow({ 'install.browser.zen': installed }, ['install.browser.zen'], {}, { 'install.browser.zen': true }, installed, '', 0).disabled,
