@@ -19,6 +19,7 @@ cat >"$mock_bin/git" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_GIT_CALLS"
 [[ $* == *"config --get remote.origin.url" ]] && { cat "$2/.git/origin" 2>/dev/null; exit 0; }
+[[ $* == *" status --porcelain" ]] && { printf '%s' "${OMARCHY_TEST_GIT_STATUS:-}"; exit 0; }
 if [[ $1 == "clone" ]]; then
   mkdir -p "${*: -1}/.git"
   printf '%s' "${*: -2:1}" >"${*: -1}/.git/origin"
@@ -37,7 +38,8 @@ screensavers="$home/.config/omarchy/screensavers"
 git_calls="$test_tmp/git-calls"
 
 run() {
-  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_GIT_CALLS="$git_calls" "$@" 2>&1
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_GIT_CALLS="$git_calls" \
+    OMARCHY_TEST_GIT_STATUS="${OMARCHY_TEST_GIT_STATUS:-}" "$@" 2>&1
 }
 
 install_screensaver() {
@@ -80,13 +82,18 @@ pass "a screensaver installs under its repository's name and is picked"
 if install_screensaver "https://elsewhere.example/omarchy-night-drive-screensaver.git"; then
   fail "omarchy-screensaver-install refuses to replace a screensaver from another repository"
 fi
+if OMARCHY_TEST_GIT_STATUS=" M Screensaver.qml" install_screensaver "https://example.com/Omarchy-Night_Drive-screensaver.git"; then
+  fail "omarchy-screensaver-install refuses to replace a clone with local changes"
+fi
+install_screensaver "https://example.com/Omarchy-Night_Drive-screensaver.git" ||
+  fail "omarchy-screensaver-install replaces an unchanged clone from the same repository" "$(cat "$test_tmp/out")"
 mkdir -p "$screensavers/mine"
 printf 'mine\n' >"$screensavers/mine/Screensaver.qml"
 if install_screensaver "https://example.com/omarchy-mine-screensaver.git"; then
   fail "omarchy-screensaver-install refuses to replace a screensaver made here"
 fi
 [[ $(<"$screensavers/mine/Screensaver.qml") == "mine" ]] || fail "a screensaver made here is left as it was"
-pass "a screensaver made here, or installed from elsewhere, is never written over"
+pass "a screensaver made here, installed from elsewhere, or changed since it was cloned is never written over"
 
 [[ $(run omarchy-screensaver-list | head -1) == "terminal-effects" ]] ||
   fail "Terminal Effects is listed first" "$(run omarchy-screensaver-list)"
