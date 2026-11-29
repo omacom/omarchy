@@ -364,4 +364,15 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">lmstudio-bin</annotate>
   </action>
+  <action id="org.omarchy.pkg-add-curated.omarchy_tiny_background">
+    <description>Install the monk mode background</description>
+    <message>Authorize to install the monk mode background</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">omarchy-tiny-background</annotate>
+  </action>
 </policyconfig>

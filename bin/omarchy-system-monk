@@ -58,10 +58,13 @@ arm)
   "") ;;
   *) usage ;;
   esac
-  # The background is set up now, while the desktop and its password prompt
-  # are at hand: its tiny program (omacom/omarchy-tiny-background) and the
-  # image it shows. Without them, monk mode still works, on a plain background.
-  omarchy-pkg-add omarchy-tiny-background || echo "Couldn't install omarchy-tiny-background; the background will be plain" >&2
+  # The background is set up now, while the desktop is at hand: its tiny
+  # program (omacom/omarchy-tiny-background), a curated package the menu can
+  # install without a terminal, and the image it shows. Without them, monk
+  # mode still works, on a plain background.
+  if omarchy-pkg-missing omarchy-tiny-background; then
+    omarchy-pkg-add-curated omarchy-tiny-background || echo "Couldn't install omarchy-tiny-background; the background will be plain" >&2
+  fi
   render_image || echo "Couldn't draw the monk mode background image" >&2
   mkdir -p "$state"
   echo "${stay:-once}" >"$armed"
