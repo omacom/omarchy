@@ -15,9 +15,10 @@ Item {
   property var sessions: []
   property int workingCount: 0
   property int blockedCount: 0
+  property int doneCount: 0
   property int activeCount: 0
   property bool inhibitingSleep: false
-  readonly property bool active: workingCount > 0 || blockedCount > 0
+  readonly property bool active: workingCount > 0 || blockedCount > 0 || doneCount > 0
 
   function applySnapshot(line) {
     var parsed
@@ -30,6 +31,7 @@ Item {
     root.sessions = Array.isArray(parsed.sessions) ? parsed.sessions : []
     root.workingCount = Math.max(0, Number(parsed.workingCount) || 0)
     root.blockedCount = Math.max(0, Number(parsed.blockedCount) || 0)
+    root.doneCount = Math.max(0, Number(parsed.doneCount) || 0)
     root.activeCount = Math.max(0, Number(parsed.activeCount) || (root.workingCount + root.blockedCount))
     root.inhibitingSleep = parsed.inhibitingSleep === true
   }
@@ -38,6 +40,7 @@ Item {
     root.sessions = []
     root.workingCount = 0
     root.blockedCount = 0
+    root.doneCount = 0
     root.activeCount = 0
     root.inhibitingSleep = false
   }

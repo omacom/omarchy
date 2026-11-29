@@ -27,32 +27,40 @@ Panel {
   readonly property color surface: Commons.Color.popups.background
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property string assetsDir: Quickshell.env("OMARCHY_PATH") + "/shell/plugins/agents/assets/"
-  readonly property string glyph: "\u{f16a3}"
+  readonly property string fallbackAgentGlyph: "\u{f16a3}"
+  // State glyphs distinct from the Agents panel robot on the right:
+  // blocked -> progress_alert (!), working -> progress_star, done -> progress_check, idle -> sleep (zzz).
+  readonly property string stateGlyph: blockedCount > 0 ? "\u{f0cbc}"
+    : (workingCount > 0 ? "\u{f1788}"
+    : (doneCount > 0 ? "\u{f0995}" : "\u{f04b2}"))
   // How far a lit row reaches past its text, so text stays in line with the hero.
   readonly property real rowBleed: Style.space(8)
 
-  // The page reads top down by who needs you: waiting, working, then idle.
+  // The page reads top down by who needs you: waiting, working, done, then idle.
   readonly property var byState: {
-    var out = { blocked: [], working: [], idle: [] }
+    var out = { blocked: [], working: [], done: [], idle: [] }
     for (var i = 0; i < sessions.length; i++) {
       var state = String(sessions[i].state || "")
-      out[state === "blocked" || state === "working" ? state : "idle"].push(sessions[i])
+      out[state === "blocked" || state === "working" || state === "done" ? state : "idle"].push(sessions[i])
     }
     return out
   }
   readonly property var groups: [
     { state: "blocked", title: Commons.I18n.t("activeAgents.sectionWaiting"), sessions: byState.blocked },
     { state: "working", title: Commons.I18n.t("activeAgents.sectionWorking"), sessions: byState.working },
+    { state: "done", title: Commons.I18n.t("activeAgents.sectionDone"), sessions: byState.done },
     { state: "idle", title: Commons.I18n.t("activeAgents.sectionIdle"), sessions: byState.idle }
   ].filter(function(group) { return group.sessions.length > 0 })
-  readonly property var ordered: byState.blocked.concat(byState.working, byState.idle)
+  readonly property var ordered: byState.blocked.concat(byState.working, byState.done, byState.idle)
   readonly property int blockedCount: byState.blocked.length
   readonly property int workingCount: byState.working.length
+  readonly property int doneCount: byState.done.length
 
   readonly property string statusSummary: {
     var parts = []
     if (blockedCount > 0) parts.push(Commons.I18n.tn("activeAgents.waiting", blockedCount).arg(Commons.I18n.formatNumber(blockedCount)))
     if (workingCount > 0) parts.push(Commons.I18n.tn("activeAgents.working", workingCount).arg(Commons.I18n.formatNumber(workingCount)))
+    if (doneCount > 0) parts.push(Commons.I18n.tn("activeAgents.done", doneCount).arg(Commons.I18n.formatNumber(doneCount)))
     if (byState.idle.length > 0) parts.push(Commons.I18n.tn("activeAgents.idle", byState.idle.length).arg(Commons.I18n.formatNumber(byState.idle.length)))
     return parts.length > 0 ? parts.join(" · ") : Commons.I18n.t("activeAgents.empty")
   }
@@ -100,7 +108,10 @@ Panel {
   }
 
   function stateColor(state) {
-    return state === "blocked" ? urgent : (state === "working" ? Commons.Color.accent : dim)
+    if (state === "blocked") return urgent
+    if (state === "working") return Commons.Color.accent
+    if (state === "done") return foreground
+    return dim
   }
 
   function agentName(session) {
@@ -225,14 +236,11 @@ Panel {
 
   BarIconButton {
     id: button
-    readonly property bool counts: root.sessions.length > 1 && !vertical
     anchors.fill: parent
     bar: root.bar
-    text: root.glyph
-    labelText: counts ? Commons.I18n.formatNumber(root.sessions.length) : ""
-    slotSize: Style.bar.iconSlot * (counts ? (root.sessions.length >= 10 ? 1.8 : 1.5) : 1)
-    // Idle agents step back; one that works or waits takes its colour.
-    foreground: Qt.darker(root.barForeground, 1.55)
+    text: root.stateGlyph
+    // Sleeping agents step back; done returns to full foreground; working or waiting takes accent/urgent.
+    foreground: root.doneCount > 0 ? root.barForeground : Qt.darker(root.barForeground, 1.55)
     active: root.blockedCount > 0 || root.workingCount > 0
     activeColor: root.blockedCount > 0 ? root.urgent : Commons.Color.accent
     tooltipText: root.inhibitingSleep ? root.statusSummary + " · " + Commons.I18n.t("activeAgents.keepingAwake") : root.statusSummary
@@ -303,8 +311,10 @@ Panel {
             iconComponent: Component {
               Text {
                 textFormat: Text.PlainText
-                text: root.glyph
-                color: root.blockedCount > 0 ? root.urgent : (root.workingCount > 0 ? Commons.Color.accent : root.foreground)
+                text: root.stateGlyph
+                color: root.blockedCount > 0 ? root.urgent
+                  : (root.workingCount > 0 ? Commons.Color.accent
+                  : (root.doneCount > 0 ? root.foreground : root.dim))
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.display
               }
@@ -406,7 +416,7 @@ Panel {
       anchors.centerIn: parent
       visible: markImage.status !== Image.Ready
       textFormat: Text.PlainText
-      text: root.glyph
+      text: root.fallbackAgentGlyph
       color: root.foreground
       font.family: root.fontFamily
       font.pixelSize: mark.size

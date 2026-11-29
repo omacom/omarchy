@@ -16,6 +16,7 @@ QtObject {
   property var sessions: []
   property int workingCount: 0
   property int blockedCount: 0
+  property int doneCount: 0
   property int activeCount: 0
   property bool inhibitingSleep: false
 

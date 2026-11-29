@@ -30,7 +30,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-VALID_STATES = ("idle", "working", "blocked")
+VALID_STATES = ("idle", "working", "blocked", "done")
 SHELL_WRAPPER_NAMES = {"sh", "dash", "bash", "zsh", "fish", "env", "python3", "python"}
 AGENT_LABELS = {
   "agy": "Antigravity",
@@ -184,6 +184,26 @@ def hyprctl_base() -> list[str]:
   if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
     return ["hyprctl"]
   return ["hyprctl", "--instance", "0"]
+
+
+def hyprland_active_window() -> str:
+  try:
+    proc = subprocess.run(
+      hyprctl_base() + ["-j", "activewindow"],
+      capture_output=True,
+      text=True,
+      timeout=1.0,
+      check=False,
+    )
+  except (OSError, subprocess.SubprocessError):
+    return ""
+  if proc.returncode != 0 or not proc.stdout.strip():
+    return ""
+  try:
+    parsed = json.loads(proc.stdout)
+  except json.JSONDecodeError:
+    return ""
+  return str(parsed.get("address") or "") if isinstance(parsed, dict) else ""
 
 
 def hyprland_clients() -> list[dict[str, Any]]:
@@ -429,6 +449,18 @@ def cmd_report(args: argparse.Namespace) -> int:
     or os.getcwd()
   )
   target = resolve_target(pid, existing)
+  # Finishing a working/blocked turn becomes `done` unless you're already
+  # focused on that standalone terminal window, so background completions stand
+  # out until you jump to them or start the next prompt.
+  if state == "idle" and existing and existing.get("state") in ("working", "blocked"):
+    already_focused = False
+    if isinstance(target, dict) and target.get("kind") == "hyprland" and target.get("window"):
+      active_addr = hyprland_active_window().lower().removeprefix("0x")
+      target_addr = str(target["window"]).lower().removeprefix("0x")
+      already_focused = bool(active_addr and active_addr == target_addr)
+    if not already_focused:
+      state = "done"
+
   window_title = clean_window_title(str((target or {}).get("windowTitle") or ""), agent)
   title = (args.title or "").strip() or window_title or (existing.get("title") if existing else "") or ""
   message = (args.message or "").strip() or first_str(payload, "message")
@@ -515,10 +547,10 @@ def load_live_sessions(prune: bool = True) -> list[dict[str, Any]]:
       continue
     sessions.append(rec)
 
-  order = {"blocked": 0, "working": 1, "idle": 2}
+  order = {"blocked": 0, "working": 1, "done": 2, "idle": 3}
   sessions.sort(
     key=lambda item: (
-      order.get(str(item.get("state", "idle")), 3),
+      order.get(str(item.get("state", "idle")), 4),
       -(float(item.get("stateChangedAt") or item.get("updatedAt") or 0)),
     )
   )
@@ -731,12 +763,31 @@ def focus_herdr_target(target: dict[str, Any]) -> bool:
   return focus_hyprland_class("org.omarchy.herdr", "herdr", "herdr-app", "dev.herdr.app")
 
 
+def acknowledge_done(match: dict[str, Any]) -> None:
+  if match.get("state") != "done":
+    return
+  stem = str(match.get("id") or "").strip()
+  if not stem:
+    return
+  now = time.time()
+  updated = dict(match)
+  updated["state"] = "idle"
+  updated["stateChangedAt"] = now
+  updated["updatedAt"] = now
+  try:
+    write_record_atomic(state_dir(), stem, updated)
+  except OSError:
+    pass
+
+
 def cmd_focus(args: argparse.Namespace) -> int:
   target_id = args.id.strip()
   sessions = load_live_sessions(prune=False)
   match = next((s for s in sessions if s.get("id") == target_id), None)
   if not match:
     return 1
+
+  acknowledge_done(match)
 
   target = match.get("target")
   if isinstance(target, dict):
@@ -764,12 +815,14 @@ def cmd_list(args: argparse.Namespace) -> int:
   if args.json:
     working = sum(1 for s in sessions if s.get("state") == "working")
     blocked = sum(1 for s in sessions if s.get("state") == "blocked")
+    done = sum(1 for s in sessions if s.get("state") == "done")
     print(
       json.dumps(
         {
           "sessions": sessions,
           "workingCount": working,
           "blockedCount": blocked,
+          "doneCount": done,
         }
       )
     )

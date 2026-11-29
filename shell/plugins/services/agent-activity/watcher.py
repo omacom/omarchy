@@ -26,7 +26,7 @@ gi.require_version("GLib", "2.0")
 gi.require_version("GLibUnix", "2.0")
 from gi.repository import Gio, GLib, GLibUnix  # noqa: E402
 
-STATE_ORDER = {"blocked": 0, "working": 1, "idle": 2}
+STATE_ORDER = {"blocked": 0, "working": 1, "done": 2, "idle": 3}
 LOGIND_BUS = "org.freedesktop.login1"
 LOGIND_PATH = "/org/freedesktop/login1"
 LOGIND_IFACE = "org.freedesktop.login1.Manager"
@@ -282,12 +282,14 @@ class AgentActivityWatcher:
 
     working_count = sum(1 for s in sessions if s["state"] == "working")
     blocked_count = sum(1 for s in sessions if s["state"] == "blocked")
+    done_count = sum(1 for s in sessions if s["state"] == "done")
     inhibiting_sleep = self._sync_sleep_inhibit(working_count > 0, working_count)
 
     payload = {
       "sessions": sessions,
       "workingCount": working_count,
       "blockedCount": blocked_count,
+      "doneCount": done_count,
       "activeCount": working_count + blocked_count,
       "inhibitingSleep": inhibiting_sleep,
     }

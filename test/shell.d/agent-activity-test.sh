@@ -41,6 +41,13 @@ list_json=$(OMARCHY_AGENT_STATE_DIR="$state_dir" "$OMARCHY_ROOT/bin/omarchy-agen
 assert_eq "blocked" "$(jq -r '.sessions[0].state' <<<"$list_json")" "permission prompt marks session blocked"
 assert_eq "1" "$(jq -r '.blockedCount' <<<"$list_json")" "blocked session counted"
 
+# Finishing a working/blocked session transitions to done until focused.
+printf '{"session_id":"s1","hook_event_name":"Stop"}' |
+  OMARCHY_AGENT_STATE_DIR="$state_dir" "$OMARCHY_ROOT/bin/omarchy-agent-state" report --agent claude --state idle --pid "$live_pid" --read-stdin
+list_json=$(OMARCHY_AGENT_STATE_DIR="$state_dir" "$OMARCHY_ROOT/bin/omarchy-agent-state" list --json)
+assert_eq "done" "$(jq -r '.sessions[0].state' <<<"$list_json")" "stopping an unfocused working/blocked session marks it done"
+assert_eq "1" "$(jq -r '.doneCount' <<<"$list_json")" "done session counted"
+
 # Antigravity hook contract requires `{}` on stdout.
 agy_out=$(printf '{"conversationId":"conv-1","cwd":"/tmp/agy"}' |
   OMARCHY_AGENT_STATE_DIR="$state_dir" "$OMARCHY_ROOT/bin/omarchy-agent-state" report --agent agy --state working --pid "$live_pid" --read-stdin --emit-empty-json)
@@ -197,12 +204,13 @@ env["OMARCHY_AGENT_STATE_DIR"] = state_dir
 env["PATH"] = f"{stub_bin}:{env.get('PATH', '')}"
 env["HYPRLAND_INSTANCE_SIGNATURE"] = "test-sig"
 
-# Standalone Hyprland window target
+# Standalone Hyprland window target (done clears to idle on focus)
 with open(os.path.join(state_dir, "win1.json"), "w", encoding="utf-8") as handle:
-  json.dump({"id": "win1", "agent": "claude", "state": "working", "pid": os.getpid(), "target": {"kind": "hyprland", "window": "0xabc"}}, handle)
+  json.dump({"id": "win1", "agent": "claude", "state": "done", "pid": os.getpid(), "target": {"kind": "hyprland", "window": "0xabc"}}, handle)
 subprocess.run([f"{root}/bin/omarchy-agent-state", "focus", "win1"], env=env, check=True)
 hypr_calls = open(hypr_log, encoding="utf-8").read()
 assert 'hl.dsp.focus({ window = "address:0xabc" })' in hypr_calls, hypr_calls
+assert json.load(open(os.path.join(state_dir, "win1.json"), encoding="utf-8"))["state"] == "idle"
 
 # Herdr socket target
 sock_path = os.path.join(tmp_dir, "herdr.sock")

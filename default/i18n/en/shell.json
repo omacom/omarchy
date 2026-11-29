@@ -1,6 +1,10 @@
 {
   "activeAgents.awake": "Awake",
   "activeAgents.awakeNote": "Sleep is on hold while an agent is working",
+  "activeAgents.done": {
+    "one": "%1 done",
+    "other": "%1 done"
+  },
   "activeAgents.empty": "No active agents",
   "activeAgents.hours": "%1h %2m",
   "activeAgents.idle": {
@@ -10,6 +14,7 @@
   "activeAgents.keepingAwake": "Keeping awake",
   "activeAgents.minutes": "%1m",
   "activeAgents.seconds": "%1s",
+  "activeAgents.sectionDone": "DONE",
   "activeAgents.sectionIdle": "IDLE",
   "activeAgents.sectionWaiting": "NEEDS YOU",
   "activeAgents.sectionWorking": "WORKING",

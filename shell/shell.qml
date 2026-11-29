@@ -577,6 +577,10 @@ ShellRoot {
       var target = service()
       return target ? Math.max(0, Number(target.blockedCount) || 0) : 0
     })
+    api.doneCount = Qt.binding(function() {
+      var target = service()
+      return target ? Math.max(0, Number(target.doneCount) || 0) : 0
+    })
     api.activeCount = Qt.binding(function() {
       var target = service()
       return target ? Math.max(0, Number(target.activeCount) || 0) : 0
