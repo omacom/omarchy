@@ -282,7 +282,7 @@ omarchy_dock pinned signal chromium.desktop signal >/dev/null
   fail "dock pin order is set in one go" "$(cat "$home/.config/omarchy/shell.json")"
 pass "dock pin order is set through omarchy-dock pinned"
 
-omarchy_dock visibility off >/dev/null
+omarchy_dock visibility always >/dev/null
 HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" omarchy-refresh-dock >/dev/null
 jq -e --slurpfile defaults "$ROOT/config/omarchy/shell.json" '.dock == $defaults[0].dock' "$home/.config/omarchy/shell.json" >/dev/null ||
   fail "dock refresh restores the default dock" "$(cat "$home/.config/omarchy/shell.json")"
@@ -303,8 +303,6 @@ case "\$1" in
 esac
 STUB
 chmod +x "$mock_bin/hyprctl"
-printf '#!/bin/bash\n[[ $1 == 9 ]] && echo dwindle || echo floating\n' >"$mock_bin/omarchy-hyprland-workspace-layout-current"
-chmod +x "$mock_bin/omarchy-hyprland-workspace-layout-current"
 minimize() { HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-minimize "$@"; }
 
 minimize 0xabc
