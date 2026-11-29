@@ -693,7 +693,7 @@ XDG_CONFIG_HOME="$test_tmp/config" CURSOR_AUTH_PATH="" PATH="$no_cli_bin:$ROOT/b
   fail "removing Cursor works without cursor-agent installed" "$(cat "$test_tmp/cursor-removed")"
 [[ ! -e $test_tmp/config/cursor/auth.json ]] && grep -qx 'omarchy.agents showAgent cursor false' "$OMARCHY_TEST_BAR_LOG" ||
   fail "removing Cursor without cursor-agent deletes auth.json and hides it" "$(cat "$OMARCHY_TEST_BAR_LOG")"
-MUSE_AUTH_PATH="~/muse-auth.json" PATH="$no_cli_bin:$ROOT/bin" \
+MUSE_AUTH_FILE="muse-auth.json" MUSE_AUTH_PATH='~/$MUSE_AUTH_FILE' PATH="$no_cli_bin:$ROOT/bin" \
   omarchy-agent-account-remove --yes --agent muse </dev/null >"$test_tmp/muse-removed" 2>&1 ||
   fail "removing Muse works without muse installed" "$(cat "$test_tmp/muse-removed")"
 [[ ! -e $HOME/muse-auth.json ]] && grep -qx 'omarchy.agents showAgent muse false' "$OMARCHY_TEST_BAR_LOG" ||

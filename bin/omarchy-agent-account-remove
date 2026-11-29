@@ -91,9 +91,13 @@ gemini_in_keyring() {
 }
 
 remove_auth_file() {
-  local path=${1:-}
-  [[ -n ${path//[[:space:]]/} ]] || path=$2
-  [[ $path == "~/"* ]] && path="$HOME/${path#\~/}"
+  local path=${1:-} default=$2 expand_vars=${3:-false}
+  if [[ -n ${path//[[:space:]]/} ]]; then
+    path=$(/usr/bin/python3 -c 'import os, sys; p = os.path.expanduser(sys.argv[1].strip()); print(os.path.expandvars(p) if sys.argv[2] == "true" else p)' "$path" "$expand_vars") || return 1
+  else
+    path=$default
+  fi
+  [[ -n $path ]] || return 0
   rm -f -- "$path"
 }
 
@@ -127,7 +131,7 @@ muse)
   if omarchy-cmd-present muse; then
     muse logout >/dev/null || exit 1
   else
-    remove_auth_file "${MUSE_AUTH_PATH:-}" "${XDG_CONFIG_HOME:-$HOME/.config}/muse/auth.json" || exit 1
+    remove_auth_file "${MUSE_AUTH_PATH:-}" "${XDG_CONFIG_HOME:-$HOME/.config}/muse/auth.json" true || exit 1
   fi
   ;;
 cursor)
