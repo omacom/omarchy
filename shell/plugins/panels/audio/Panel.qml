@@ -631,6 +631,10 @@ Panel {
     return Model.streamLabel(node, mprisPlayers, audioStreams, Commons.I18n.t)
   }
 
+  function streamDetail(node) {
+    return Model.streamDetail(node, streamLabel(node))
+  }
+
   function streamRepresentsPlayer(node, player) {
     return Model.streamRepresentsPlayer(node, player, mprisPlayers, audioStreams)
   }
@@ -1284,16 +1288,35 @@ Panel {
           }
         }
 
-        Text {
-          textFormat: Text.PlainText
-          text: root.streamLabel(streamRow.node)
-          color: root.bar.foreground
-          font.family: root.bar.fontFamily
-          font.pixelSize: Style.font.body
-          font.bold: streamRow.isActive
-          elide: Text.ElideRight
+        // The name keeps its room. The tab or track title, dimmed, takes what is left.
+        Row {
           width: parent.width - streamMuteIcon.width - streamPct.width - Style.space(16)
           anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(6)
+
+          Text {
+            id: streamName
+            textFormat: Text.PlainText
+            text: root.streamLabel(streamRow.node)
+            color: root.bar.foreground
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.body
+            font.bold: streamRow.isActive
+            elide: Text.ElideRight
+            width: Math.min(implicitWidth, parent.width)
+          }
+
+          Text {
+            readonly property string detail: root.streamDetail(streamRow.node)
+            textFormat: Text.PlainText
+            text: "· " + detail
+            color: Qt.darker(root.bar.foreground, 1.5)
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.body
+            elide: Text.ElideRight
+            width: parent.width - streamName.width - parent.spacing
+            visible: detail !== "" && width > Style.space(24)
+          }
         }
 
         Text {
