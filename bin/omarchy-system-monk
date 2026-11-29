@@ -27,8 +27,9 @@ usage() {
   exit 2
 }
 
-# The logo and MONK in the theme's foreground on its background, drawn
-# at twice the size it shows at, as raw pixels the background program shows as is.
+# The logo and MONK in the theme's foreground on its background, drawn at
+# twice the size it shows at, as the PAM image omarchy-tiny-background shows
+# (default/hypr/autostart.lua); it fills the rest with the image's background.
 render_image() {
   local background foreground font
   background=$(omarchy-theme-color background '#000000')
@@ -39,9 +40,7 @@ render_image() {
     \( -font "$OMARCHY_PATH/default/fonts/omarchy/omarchy.ttf" -pointsize 300 label:$'' \) \
     \( -size 1x36 xc:"$background" \) \
     \( +size -font "$font" -pointsize 30 -kerning 8 label:"MONK" \) \
-    -gravity center -append -bordercolor "$background" -border 60 "$cache/image.png" || return 1
-  magick "$cache/image.png" -depth 8 "BGRA:$cache/image.bgra" || return 1
-  printf '%s %s %s\n' "${background#\#}" "$(magick identify -format '%w %h' "$cache/image.png")" >"$cache/image.args"
+    -gravity center -append -bordercolor "$background" -border 60 -depth 8 "PAM:$cache/background.pam"
 }
 
 case ${1:-} in
@@ -89,13 +88,6 @@ take)
     systemctl --user mask --runtime --quiet xdg-desktop-autostart.target omarchy-fcitx5.service 2>/dev/null
   fi
   [[ -f $runtime ]]
-  ;;
-background)
-  # From default/hypr/autostart.lua in monk mode.
-  if [[ -f $cache/image.args ]]; then
-    read -r color width height <"$cache/image.args"
-    exec omarchy-tiny-background "$color" "$cache/image.bgra" "$width" "$height"
-  fi
   ;;
 *)
   usage

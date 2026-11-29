@@ -3,7 +3,9 @@ hl.on("hyprland.start", function()
   -- starting session services.
   hl.exec_cmd("dbus-update-activation-environment --systemd --all")
   if o.monk_mode() then
-    hl.exec_cmd(o.launch("omarchy-system-monk background"))
+    -- The logo and MONK that omarchy-system-monk drew when monk mode was armed.
+    local cache = os.getenv("XDG_CACHE_HOME") or (os.getenv("HOME") .. "/.cache")
+    hl.exec_cmd(o.launch("omarchy-tiny-background " .. o.shell_quote(cache .. "/omarchy/monk-mode/background.pam")))
     return
   end
 
