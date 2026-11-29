@@ -29,6 +29,7 @@ Item {
   property string historyPath: Quickshell.env("HOME") + "/.local/state/omarchy/clipboard-history.json"
   readonly property string imageDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy/clipboard-images"
   property string captureScript: root.omarchyPath + "/shell/plugins/clipboard/capture.sh"
+  property string persistScript: root.omarchyPath + "/shell/plugins/clipboard/persist.sh"
   property string sweepScript: root.omarchyPath + "/shell/plugins/clipboard/sweep.sh"
   // Shares the [menu] surface tokens — themes that style the menu also
   // style the clipboard. Selected-row colors composed in the
@@ -157,20 +158,20 @@ Item {
 
   function clearSuppressedPersist() {
     root.suppressedPersistedKey = ""
-    if (typeof suppressPersistTimer !== "undefined") suppressPersistTimer.stop()
+    suppressPersistTimer.stop()
   }
 
   function cancelPersist(suppressPending) {
     if (suppressPending && root.expectingPersistedKey !== "") {
       root.suppressedPersistedKey = root.expectingPersistedKey
-      if (typeof suppressPersistTimer !== "undefined") suppressPersistTimer.restart()
+      suppressPersistTimer.restart()
     } else if (!suppressPending) {
       root.clearSuppressedPersist()
     }
     root.persistableEntry = null
     root.expectingPersistedKey = ""
     root.resetEmptyWatchers()
-    if (typeof persistProc !== "undefined" && persistProc.running) persistProc.running = false
+    if (persistProc.running) persistProc.running = false
   }
 
   function persistEntry(entry) {
@@ -184,34 +185,14 @@ Item {
       persistProc.payload = ""
       persistProc.sendStdin = false
       persistProc.stdinEnabled = false
-      persistProc.command = [
-        "bash", "-c",
-        "mime=$1; path=$2\n" +
-        "[[ -r $path ]] || exit 2\n" +
-        "timeout 1s wl-paste --list-types >/dev/null 2>&1\n" +
-        "(( $? == 1 )) || exit 2\n" +
-        "wl-copy --type \"$mime\" <\"$path\" >/dev/null 2>&1\n",
-        "omarchy-clipboard-persist",
-        entry.mime,
-        entry.path
-      ]
+      persistProc.command = [root.persistScript, "image", entry.mime, entry.path]
       persistProc.running = true
     } else if (entry.type === "text" && entry.text) {
       persistProc.activeKey = ClipboardHistory.entryKey(entry)
       persistProc.payload = JSON.stringify(entry.text)
       persistProc.sendStdin = true
       persistProc.stdinEnabled = true
-      persistProc.command = [
-        "bash", "-c",
-        "umask 077\n" +
-        "tmp=$(mktemp) || exit 2\n" +
-        "trap 'rm -f -- \"$tmp\"' EXIT INT TERM\n" +
-        "jq -rj '.' >\"$tmp\" || exit 2\n" +
-        "timeout 1s wl-paste --list-types >/dev/null 2>&1\n" +
-        "(( $? == 1 )) || exit 2\n" +
-        "wl-copy <\"$tmp\" >/dev/null 2>&1\n",
-        "omarchy-clipboard-persist"
-      ]
+      persistProc.command = [root.persistScript, "text"]
       persistProc.running = true
     }
   }
@@ -250,7 +231,7 @@ Item {
     try { parsed = JSON.parse(raw) } catch (e) { return }
     if (!parsed || typeof parsed !== "object") return
 
-    if (parsed.type === "sensitive" || parsed.type === "clear") {
+    if (parsed.type === "sensitive" || parsed.type === "clear" || parsed.type === "disarm") {
       root.cancelPersist(true)
       return
     }
@@ -285,7 +266,7 @@ Item {
         return
       }
     } else {
-      if (typeof persistProc !== "undefined" && persistProc.running) persistProc.running = false
+      if (persistProc.running) persistProc.running = false
       root.persistableEntry = normalized
     }
 
@@ -548,11 +529,10 @@ Item {
     }
   }
 
-  // Re-offers the dropped selection after the source app exits, only when the
-  // live Wayland clipboard is still empty. Decoding text into a private temp
-  // file before checking --list-types minimizes the window before wl-copy
-  // claims the selection, and managing both text and image restores here lets
-  // deletion or a newer copy cancel an in-flight restore.
+  // Re-offers the dropped selection via persist.sh after the source app exits,
+  // only when the live Wayland clipboard is still empty. Managing both text
+  // and image restores here lets deletion or a newer copy cancel an in-flight
+  // restore.
   Process {
     id: persistProc
     property string activeKey: ""

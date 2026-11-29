@@ -128,8 +128,8 @@ emit_text() {
 }
 
 case "${1:-}" in
-text) emit_text cat; exit 0 ;;
-image/*) emit_image "$1" cat; exit 0 ;;
+text) emit_text cat || printf '{"type":"disarm"}\n'; exit 0 ;;
+image/*) emit_image "$1" cat || printf '{"type":"disarm"}\n'; exit 0 ;;
 esac
 
 for mime in image/png image/jpeg image/webp image/gif image/bmp image/tiff; do
