@@ -452,10 +452,18 @@ if [[ -n $home_env ]]; then
   fi
 fi
 
+# Agents that never set a window title of their own get a proper name instead
+# of their binary's ("agy").
+case "$agent" in
+agy) title="◆ Antigravity" ;;
+*) title="" ;;
+esac
+
 if [[ $inline == "true" ]]; then
+  [[ -n $title ]] && printf '\e]2;%s\a' "$title"
   exec "${command[@]}"
 else
   # A fixed app-id rather than the default org.omarchy.<binary>, so every agent
   # window shares one class for window rules and themes to single out.
-  exec omarchy-launch-tui --app-id="$app_id" "${command[@]}"
+  exec omarchy-launch-tui --app-id="$app_id" ${title:+"--title=$title"} "${command[@]}"
 fi
