@@ -13,7 +13,7 @@
   },
   "barWidget": {
     "displayName": "Agents",
-    "description": "A rotating usage summary across enabled agents, with separate rows for subscriptions, pay-as-you-go providers, and configured local models.",
+    "description": "A rotating usage summary across enabled agents, with rows for providers that report limits, balances, spending, plans, or accounts, and for configured local models.",
     "category": "AI",
     "aliases": ["agents", "model-usage"],
     "allowMultiple": false,
