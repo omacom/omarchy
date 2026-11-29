@@ -4,6 +4,7 @@ Name=Agent
 Comment=Start a coding agent in a terminal
 Exec=omarchy-agent --pick
 Icon=omarchy-agent
+X-Omarchy-Titlebar-Icon=omarchy-agent-logo
 StartupWMClass=org.omarchy.agent
 Terminal=false
 Type=Application
