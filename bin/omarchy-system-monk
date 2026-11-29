@@ -1,8 +1,9 @@
 #!/bin/bash
 
 # omarchy:summary=Reboot into monk mode: Hyprland alone, leaving the memory to what the machine runs
-# omarchy:args=[--stay | off | status]
-# omarchy:examples=omarchy system monk | omarchy system monk --stay | omarchy system monk off | omarchy system monk status
+# omarchy:subcommand=[--stay] — Reboot into monk mode, for the next boot or (--stay) until off
+# omarchy:subcommand=off — Back to the desktop at the next login
+# omarchy:subcommand=status — Say whether this session is monk mode, and whether the next one will be
 
 # Monk mode is Hyprland alone, for a machine that does one job and wants its
 # memory for it: a local model (and the agents using it), a build or render
@@ -12,10 +13,16 @@
 # arms it and reboots; it lasts for that boot, and the next reboot is the
 # usual desktop again, unless it was armed with --stay (until `off`).
 #
+# The shell is also the lock screen, the idle timer, the notification server
+# and the polkit agent, so monk mode never locks or blanks the screen, shows no
+# notifications and can't ask for a password graphically: it is for a machine
+# doing one job, not one people sit at.
+#
 # At login, default/uwsm/default runs `take`, which turns the armed marker
-# into this boot's runtime marker and exports OMARCHY_MONK_MODE=1; the
-# Hyprland config reads only that (default/hypr/monk-mode.lua), so checking
-# a config with Hyprland --verify-config never uses the marker up.
+# into this boot's runtime marker and exports OMARCHY_MONK_MODE=1. The
+# Hyprland config (default/hypr/monk-mode.lua) and the user services that stay
+# off read only that, so checking a config with Hyprland --verify-config never
+# uses the marker up.
 
 state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
 armed=$state/monk-mode
@@ -27,27 +34,42 @@ usage() {
   exit 2
 }
 
-# The logo and MONK in the theme's foreground on its background, drawn at
-# twice the size it shows at, as the PAM image omarchy-tiny-background shows
-# (default/hypr/monk-mode.lua); it fills the rest with the image's background.
+# The logo with MONK beneath it, white on black, as the PAM image
+# omarchy-tiny-background shows (default/hypr/monk-mode.lua). It depends on
+# nothing that changes, so it's drawn once and kept.
 render_image() {
-  local background foreground font
-  background=$(omarchy-theme-color background '#000000')
-  foreground=$(omarchy-theme-color foreground '#ffffff')
-  font=$(fc-match -f '%{file}' "$(omarchy-font-current)")
+  if [[ -f $cache/background.pam ]]; then
+    return
+  fi
   mkdir -p "$cache"
-  magick -background "$background" -fill "$foreground" \
-    \( -font "$OMARCHY_PATH/default/fonts/omarchy/omarchy.ttf" -pointsize 300 label:$'' \) \
-    \( -size 1x36 xc:"$background" \) \
-    \( +size -font "$font" -pointsize 30 -kerning 8 label:"MONK" \) \
-    -gravity center -append -bordercolor "$background" -border 60 -depth 8 "PAM:$cache/background.pam"
+  magick -background black -fill white \
+    \( -font "$OMARCHY_PATH/default/fonts/omarchy/omarchy.ttf" -pointsize 300 label:$'\ue900' \) \
+    \( -size 1x36 xc:black \) \
+    \( +size -font "$(fc-match -f '%{file}' 'JetBrainsMono Nerd Font')" -pointsize 30 -kerning 8 label:"MONK" \) \
+    -gravity center -append -bordercolor black -border 60 -depth 8 -type TrueColorAlpha "PAM:$cache/background.pam"
+}
+
+# The session's start jobs are already queued when this runs at login, so the
+# services that stay off get a condition, checked as each job runs, rather than
+# a mask. The drop-ins live in the runtime unit directory and go with the
+# reboot; logging back in after `off` doesn't set OMARCHY_MONK_MODE, so they
+# start again. Off: apps that start themselves at login (1Password, Dropbox),
+# the input method, owe's theme intro and Superwhisper.
+skip_services() {
+  local unit dir
+  for unit in app-@autostart.service omarchy-fcitx5.service owed.service superwhisper.service; do
+    dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/systemd/user/$unit.d
+    mkdir -p "$dir"
+    printf '[Unit]\nConditionEnvironment=!OMARCHY_MONK_MODE=1\n' >"$dir/omarchy-monk-mode.conf"
+  done
+  systemctl --user daemon-reload
 }
 
 case ${1:-} in
 "" | --stay)
   # Armed before anything closes, then the usual covered reboot. The image is
-  # drawn now, while the desktop's tools are at hand; without it, monk mode
-  # still works, on a plain background.
+  # drawn the first time, while the desktop's tools are at hand; without it,
+  # monk mode still works, on a plain background.
   render_image || echo "Couldn't draw the monk mode background image" >&2
   mkdir -p "$state"
   if [[ ${1:-} == "--stay" ]]; then
@@ -58,7 +80,8 @@ case ${1:-} in
   exec omarchy-system reboot
   ;;
 off)
-  rm -f "$armed"
+  # Also this boot's marker, so logging out and in again is the desktop.
+  rm -f "$armed" "$runtime"
   ;;
 status)
   if [[ -f $runtime ]]; then
@@ -75,10 +98,10 @@ take)
   # From default/uwsm/default at login: succeeds when this session is monk mode.
   if [[ -f $armed && ! -f $runtime ]]; then
     cp "$armed" "$runtime"
-    [[ $(cat "$armed") == "stay" ]] || rm -f "$armed"
-    # Apps that start themselves at login (1Password, Dropbox) and the input
-    # method stay off for this boot; the runtime masks go with the reboot.
-    systemctl --user mask --runtime --quiet xdg-desktop-autostart.target omarchy-fcitx5.service 2>/dev/null
+    if [[ $(cat "$armed") != "stay" ]]; then
+      rm -f "$armed"
+    fi
+    skip_services
   fi
   [[ -f $runtime ]]
   ;;
