@@ -68,12 +68,20 @@ fi
 # EPOCHREALTIME uses the locale's decimal separator, a comma in many.
 export OMARCHY_AGENT_USAGE_REFRESH_AT=${EPOCHREALTIME/,/.}
 
+# Every collector re-scans local session stores, and all of them at once pin
+# every core for the whole scan, so they take turns, two at a time.
+max_jobs=2
+
 pids=()
 for collector in "$OMARCHY_PATH"/bin/omarchy-agent-usage-*; do
   [[ -x $collector ]] || continue
   agent="${collector##*/omarchy-agent-usage-}"
   [[ $agent == "update" ]] && continue
   wanted "$agent" || continue
+  # wait -n only frees a slot; each status is read from its own pid below.
+  while (( $(jobs -pr | wc -l) >= max_jobs )); do
+    wait -n
+  done
   collect "$collector" "$agent" &
   pids+=($!)
 done
