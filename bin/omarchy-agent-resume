@@ -1,10 +1,10 @@
 #!/bin/bash
 
-# omarchy:summary=Resume a coding agent session once on the next login
-# omarchy:subcommand=set [--agent <name>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] [--app-id=<id>] — Arm a one-shot resume on the next login
+# omarchy:summary=Resume agent on the next login, or on every login
+# omarchy:subcommand=set [--agent <name>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] [--app-id=<id>] [--every-login] — Arm a resume on the next login, or on every login until off
 # omarchy:subcommand=status [--json] — Show the armed resume state
 # omarchy:subcommand=off — Disarm resume on next login and remove its user service
-# omarchy:subcommand=--active — Exit 0 when a one-shot resume is armed
+# omarchy:subcommand=--active — Exit 0 when a resume is armed
 # omarchy:examples=omarchy agent resume set --prompt "Check kernel logs after reboot" | omarchy agent resume status | omarchy agent resume off
 
 set -euo pipefail
@@ -25,13 +25,14 @@ Usage:
   omarchy agent resume --active
 
 Options for `set`:
-  --agent <name>         Coding agent to resume (defaults to omarchy-default-agent)
+  --agent <name>         Agent to resume (defaults to omarchy-default-agent)
   --session <id>         Conversation or session ID to resume
   --continue             Continue the most recent session in the working directory
   --dir <path>           Working directory (defaults to current directory)
   --prompt <text>        Prompt to send when the session reopens
   --prompt-file <path>   Read the prompt from a file
   --app-id=<id>          Terminal app-id (default: org.omarchy.agent)
+  --every-login          Resume on every login until `off`, not just the next one
 USAGE
 }
 
@@ -74,7 +75,7 @@ install_and_enable_unit() {
   mkdir -p "$unit_dir"
   cat >"$unit_file" <<'UNIT'
 [Unit]
-Description=Resume coding agent session once after login
+Description=Resume agent after login
 After=graphical-session.target wayland-session-waitenv.service
 ConditionEnvironment=OMARCHY_PATH
 ConditionEnvironment=WAYLAND_DISPLAY
@@ -114,12 +115,15 @@ consume_state_locked() {
   fi
 
   cat "$state_file"
-  remove_unit_and_state
+  # An --every-login resume stays armed until `off`.
+  if ! jq -e '.every_login == true' "$state_file" >/dev/null; then
+    remove_unit_and_state
+  fi
 }
 
 cmd_set() {
   local agent="" session="" continue_last=false dir=""
-  local prompt="" prompt_set=false prompt_file="" app_id="org.omarchy.agent"
+  local prompt="" prompt_set=false prompt_file="" app_id="org.omarchy.agent" every_login=false
 
   while (( $# > 0 )); do
     case "$1" in
@@ -150,6 +154,10 @@ cmd_set() {
         ;;
       --app-id=*)
         app_id=${1#--app-id=}
+        shift
+        ;;
+      --every-login)
+        every_login=true
         shift
         ;;
       -h|--help)
@@ -234,6 +242,7 @@ cmd_set() {
     --arg account_env_name "$home_env" \
     --arg account_env_value "$account_env_value" \
     --arg armed_at "$armed_at" \
+    --argjson every_login "$every_login" \
     '{
       agent: $agent,
       session: $session,
@@ -243,12 +252,17 @@ cmd_set() {
       app_id: $app_id,
       account_env_name: $account_env_name,
       account_env_value: $account_env_value,
-      armed_at: $armed_at
+      armed_at: $armed_at,
+      every_login: $every_login
     }')
 
   with_lock arm_locked "$state_json"
 
-  echo "Armed for next login:"
+  if [[ $every_login == "true" ]]; then
+    echo "Armed for every login:"
+  else
+    echo "Armed for next login:"
+  fi
   cmd_status
 }
 
@@ -295,6 +309,9 @@ cmd_status() {
   printf '  session:  %s\n' "$session_label"
   printf '  dir:      %s\n' "$dir"
   [[ -n $armed_at ]] && printf '  armed_at: %s\n' "$armed_at"
+  if [[ $(jq -r '.every_login // false' "$state_file") == "true" ]]; then
+    printf '  when:     every login\n'
+  fi
   if [[ -n $prompt ]]; then
     local indented_prompt=${prompt//$'\n'/$'\n            '}
     printf '  prompt:   %s\n' "$indented_prompt"

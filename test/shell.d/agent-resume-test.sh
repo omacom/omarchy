@@ -148,6 +148,17 @@ run_resume off >/dev/null
 [[ ! -e $state_file && ! -e $unit_file ]] || fail "off removes state and unit"
 run_resume off >/dev/null
 
+# --every-login stays armed after it runs, until off
+rm -f "$tui_log"
+run_resume set --agent agy --continue --dir "$work_dir" --every-login >/dev/null
+run_resume run
+[[ -f $tui_log ]] || fail "an every-login resume launches"
+run_resume --active || fail "an every-login resume stays armed after it runs"
+[[ -e $unit_file ]] || fail "an every-login resume keeps its unit"
+run_resume off >/dev/null
+! run_resume --active || fail "off disarms an every-login resume"
+pass "every-login resume stays armed until off"
+
 rm -f "$tui_log"
 run_resume set --agent codex --continue --dir "$work_dir" --prompt-file "$prompt_file" >/dev/null
 run_resume run
