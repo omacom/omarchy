@@ -70,8 +70,9 @@ ShellRoot {
     var list = findItem(clipboard, "clipboardResults")
     var button = findItem(list.itemAtIndex(index), "clipboardPinButton")
     check(button !== null, "the visible row has a pin control")
-    // Send the click through the window so overlapping mouse targets count.
-    check(input.mouseClick(button, button.width / 2, button.height / 2, Qt.LeftButton, Qt.NoModifier, 0), "pin button receives a mouse event")
+    // Send the click through the window so overlapping mouse targets count,
+    // near the left edge where the row's paste area once overlapped the button.
+    check(input.mouseClick(button, 4, button.height / 2, Qt.LeftButton, Qt.NoModifier, 0), "pin button receives a mouse event")
     check(clipboard.opened, "pin control does not activate or paste the row")
   }
 

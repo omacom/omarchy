@@ -702,6 +702,23 @@ Item {
 
                   HoverHandler { id: rowHover }
 
+                  // Declared below the pin control so the pin button sits on
+                  // top: its clicks never fall through to paste the entry.
+                  MouseArea {
+                    anchors.fill: parent
+                    anchors.rightMargin: Style.space(66)
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onPositionChanged: function(mouse) {
+                      root.selectFromPointer(row.index, row, mouse)
+                    }
+                    onClicked: {
+                      root.cursorActive = true
+                      root.selectedIndex = row.index
+                      root.activateIndex(row.index)
+                    }
+                  }
+
                   Row {
                     anchors.fill: parent
                     anchors.leftMargin: Style.space(12)
@@ -755,21 +772,6 @@ Item {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.togglePinDisplayIndex(row.index)
                       }
-                    }
-                  }
-
-                  MouseArea {
-                    anchors.fill: parent
-                    anchors.rightMargin: Style.space(66)
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onPositionChanged: function(mouse) {
-                      root.selectFromPointer(row.index, row, mouse)
-                    }
-                    onClicked: {
-                      root.cursorActive = true
-                      root.selectedIndex = row.index
-                      root.activateIndex(row.index)
                     }
                   }
 
