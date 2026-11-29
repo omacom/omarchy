@@ -12,7 +12,7 @@
 #
 #   omarchy_keymap_xkb <keymap>      XKB "layout model variant options" for a
 #                                    console keymap, us for one nobody knows,
-#                                    and US first for one with no Latin letters
+#                                    and US first for one in the US-prompt list
 #   omarchy_kmscon_face <lang>       the font family Han characters are drawn in
 #   omarchy_kmscon <log> <keymap> <lang> <#rrggbb or ""> <command...>
 #       run command in kmscon on this VT; returns when kmscon ends
@@ -30,11 +30,11 @@ fi
 # keys alike. From systemd's table, the one localectl and the installed system
 # use.
 #
-# A layout that types no Latin letters goes after US, a Shift+Shift away. The
-# LUKS prompt keeps such a layout out of the initramfs (omarchy_hooks.conf), so
-# it types US, and the login screen and the desktop start in US too. A password
-# typed as kmscon starts then types at each of them. Started in the layout
-# itself, a Cyrillic or Greek passphrase could never be typed at the prompt.
+# Layouts in omarchy_hooks.conf's US-prompt list (non-Latin layouts and all rs
+# variants) go after US, a Shift+Shift away. omarchy_hooks.conf keeps
+# vconsole.conf out of the initramfs for them, so the LUKS prompt types US,
+# and the login screen and desktop start in US too. Starting kmscon in US
+# keeps the passphrase typeable at every prompt.
 omarchy_keymap_xkb() {
   local keymap=${1:-us} layout="" model=- variant=- options=-
   local i moved=0 us_variant="" others="" other_variants=""
@@ -45,11 +45,8 @@ omarchy_keymap_xkb() {
   fi
   layout=${layout:-us}
 
-  # omarchy_hooks.conf's list. Serbian Latin (rs with a latin variant) types
-  # Latin letters, and the ISO puts it in the prebuilt UKI's unlock prompt
-  # (uki_vconsole.py), so kmscon keeps it as it is.
-  local first_variant=${variant%%,*}
-  [[ ${layout%%,*} == rs && $first_variant == latin* ]] ||
+  # omarchy_hooks.conf's list, Serbian's Latin variants included, as at every
+  # prompt after kmscon.
   case ${layout%%,*} in
     af | am | ara | bd | bg | by | et | ge | gr | il | in | iq | ir | kg | kh | kz | la | lk | mk | mm | mn | mv | np | rs | ru | sy | th | tj | ua)
       IFS=, read -ra layouts <<<"$layout"

@@ -939,8 +939,8 @@ pass "console font rejects non-VT paths"
 # takes its keyboard layout and font once, at its start. The password is typed
 # at boot in the layout of the console keymap, so kmscon must type that layout,
 # and setup must have kmscon started again when the keyboard step changes it.
-# A layout with no Latin letters is typed at boot in US, where the console's
-# keymap starts, so kmscon starts there too.
+# A layout in omarchy_hooks.conf's US-prompt list, Serbian Latin included, is
+# typed at boot in US, so kmscon starts there too.
 
 kms=$tmp/kmscon
 mkdir -p "$kms/bin"
@@ -960,8 +960,8 @@ source "$ROOT/install/provisioning/kmscon.sh"
 [[ $(omarchy_keymap_xkb ge) == "us,ge pc105 - terminate:ctrl_alt_bksp,grp:shifts_toggle" &&
   $(omarchy_keymap_xkb il) == "us,il pc105 - terminate:ctrl_alt_bksp,grp:shifts_toggle" ]] ||
   fail "a non-Latin layout without US or a toggle gains both" "$(omarchy_keymap_xkb ge) / $(omarchy_keymap_xkb il)"
-[[ $(omarchy_keymap_xkb sr-latin) == "rs pc105 latin terminate:ctrl_alt_bksp" ]] ||
-  fail "Serbian Latin types as itself, as the ISO's unlock prompt does" "$(omarchy_keymap_xkb sr-latin)"
+[[ $(omarchy_keymap_xkb sr-latin) == "us,rs pc105 ,latin terminate:ctrl_alt_bksp,grp:shifts_toggle" ]] ||
+  fail "Serbian Latin starts in US, matching omarchy_hooks.conf" "$(omarchy_keymap_xkb sr-latin)"
 [[ $(bash -c 'source "$1" && omarchy_keymap_xkb de_CH-latin1' bash "$ROOT/install/provisioning/kmscon.sh") == "ch - - -" ]] ||
   fail "kmscon.sh resolves extra keymaps when sourced on its own"
 [[ $(omarchy_keymap_xkb no-such-keymap) == "us - - -" ]] || fail "an unknown keymap types US" "$(omarchy_keymap_xkb no-such-keymap)"
