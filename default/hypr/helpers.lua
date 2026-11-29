@@ -95,9 +95,9 @@ end
 -- keypress spawns nothing. Anything else runs the command as before.
 local function shell_dispatcher(kind, target, command)
   local name = kind .. "." .. target
-  -- Monk mode has no shell to take the shortcut, so the command does the work
+  -- Agent mode has no shell to take the shortcut, so the command does the work
   -- (volume and brightness keys still work, without the OSD).
-  if shell_shortcut_registered(name) and not o.monk_mode() then
+  if shell_shortcut_registered(name) and not o.agent_mode() then
     return hl.dsp.global("omarchy:" .. name)
   end
 
@@ -226,16 +226,16 @@ function o.launch_terminal()
   return launch
 end
 
--- Whether this session is monk mode: OMARCHY_MONK_MODE, which omarchy-system-monk
+-- Whether this session is agent mode: OMARCHY_AGENT_MODE, which omarchy-agent-mode
 -- exports at login (default/uwsm/default) for the boot it was armed for.
-function o.monk_mode()
-  return os.getenv("OMARCHY_MONK_MODE") == "1"
+function o.agent_mode()
+  return os.getenv("OMARCHY_AGENT_MODE") == "1"
 end
 
--- Monk mode starts nothing at login but its background, the user's own
+-- Agent mode starts nothing at login but its background, the user's own
 -- start-ups included.
 function o.exec_on_start(command)
-  if o.monk_mode() then
+  if o.agent_mode() then
     return
   end
   hl.on("hyprland.start", function()

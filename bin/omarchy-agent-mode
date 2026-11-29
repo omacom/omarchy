@@ -1,60 +1,76 @@
 #!/bin/bash
 
-# omarchy:summary=Reboot into monk mode: Hyprland alone, leaving the memory to what the machine runs
-# omarchy:args=[--stay | off | status]
-# omarchy:subcommand=[--stay] — Reboot into monk mode, for the next boot or (--stay) until off
-# omarchy:subcommand=off — Reboot out of monk mode into the desktop, or cancel it if it's only armed
-# omarchy:subcommand=status — Say whether this session is monk mode, and whether the next one will be
+# omarchy:summary=Give this machine to an agent: reboot into a lean session that resumes it on every boot
+# omarchy:args=[--sudo] [--agent <name>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] | off | status
+# omarchy:subcommand=[--sudo] [--agent <name>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] — Reboot into agent mode, resuming the agent on every boot until off
+# omarchy:subcommand=off — Take the machine back: undo agent mode and reboot into the desktop
+# omarchy:subcommand=status — Say whether this session is agent mode, and what it has turned on
+# omarchy:examples=omarchy agent mode | omarchy agent mode --sudo | omarchy agent mode --agent claude --dir ~/Work/project | omarchy agent mode off
 
-# Monk mode is Hyprland alone, at full speed, for a machine that does one job
-# and wants its memory for it: a local model (and the agents using it), a
-# build or render box driven over SSH, a kiosk. Hyprland keeps hyprctl, keybindings, real
-# windows and screenshots; the shell, autostarts, Xwayland and animations stay
-# off, and a tiny background shows the logo and MONK. `omarchy system monk`
-# arms it and reboots; it lasts for that boot, and the next reboot is the
-# usual desktop again, unless it was armed with --stay (until `off`).
+# Agent mode turns the machine over to an agent until `omarchy agent mode off`.
+# Every boot logs in by itself and starts Hyprland alone, at full speed: no
+# shell, autostarts, Xwayland or animations, so the memory goes to the work,
+# such as a local model. Hyprland keeps hyprctl, keybindings, real windows and
+# screenshots, a tiny background shows the logo and AGENT, and the agent's
+# thread resumes in a terminal (omarchy-agent-resume --every-login). Run from
+# an agent's thread, that is the same thread, picked up where it left off.
 #
 # The shell is also the lock screen, the idle timer, the notification server
-# and the polkit agent, so monk mode never locks or blanks the screen, shows no
-# notifications and can't ask for a password graphically: it is for a machine
-# doing one job, not one people sit at.
+# and the polkit agent, so agent mode never locks or blanks the screen, shows
+# no notifications and can't ask for a password graphically. With --sudo the
+# user also gets sudo and polkit without a password, so the agent can run
+# anything as root; off takes that away again.
 #
-# At login, default/uwsm/default runs `take`, which turns the armed marker
-# into this boot's runtime marker and exports OMARCHY_MONK_MODE=1. The
-# Hyprland config (default/hypr/monk-mode.lua) and the user services that stay
-# off read only that, so checking a config with Hyprland --verify-config never
-# uses the marker up.
+# At login, default/uwsm/default runs `take`, which marks this boot as agent
+# mode and exports OMARCHY_AGENT_MODE=1. The Hyprland config
+# (default/hypr/agent-mode.lua) and the user services that stay off read only
+# that, so checking a config with Hyprland --verify-config never changes it.
 
 state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
-armed=$state/monk-mode
-runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/omarchy-monk-mode
-saved_profile=$state/monk-mode-power-profile
+armed=$state/agent-mode
+added_autologin=$state/agent-mode-autologin
+saved_profile=$state/agent-mode-power-profile
+runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/omarchy-agent-mode
+greetd_config=/etc/greetd/config.toml
+sudoers=/etc/sudoers.d/omarchy-agent-mode
+polkit_rule=/etc/polkit-1/rules.d/49-omarchy-agent-mode.rules
 power_profile=(org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile)
+user=$(id -un)
 
 usage() {
-  echo "Usage: omarchy-system-monk [--stay | off | status]" >&2
+  echo "Usage: omarchy-agent-mode [--sudo] [resume options] | off | status" >&2
   exit 2
 }
 
-# The session's start jobs are already queued when this runs at login, so the
-# services that stay off get a condition, checked as each job runs, rather than
-# a mask. The drop-ins live in the runtime unit directory and go with the
-# reboot. Off: apps that start themselves at login (1Password, Dropbox),
-# the input method, owe's theme intro and Superwhisper.
+# Whether boot already signs this user in by itself: greetd's initial session,
+# or SDDM's autologin on machines that still use it.
+autologin_on() {
+  if [[ -f $greetd_config ]]; then
+    sed -n '/^\[initial_session\]/,/^\[/p' "$greetd_config" | grep -qx "user = \"$user\""
+  else
+    grep -qsx "User=$user" /etc/sddm.conf.d/autologin.conf
+  fi
+}
+
+# The session's start jobs are already queued when `take` runs at login, so
+# the services that stay off get a condition, checked as each job runs, rather
+# than a mask. The drop-ins live in the runtime unit directory and go with the
+# reboot. Off: apps that start themselves at login (1Password, Dropbox), the
+# input method, owe's theme intro and Superwhisper.
 skip_services() {
   local unit dir
   for unit in app-@autostart.service omarchy-fcitx5.service owed.service superwhisper.service; do
     dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/systemd/user/$unit.d
     mkdir -p "$dir"
-    printf '[Unit]\nConditionEnvironment=!OMARCHY_MONK_MODE=1\n' >"$dir/omarchy-monk-mode.conf"
+    printf '[Unit]\nConditionEnvironment=!OMARCHY_AGENT_MODE=1\n' >"$dir/omarchy-agent-mode.conf"
   done
   systemctl --user daemon-reload
 }
 
-# Monk mode runs at full speed. The shell, which otherwise picks the power
+# Agent mode runs at full speed. The shell, which otherwise picks the power
 # profile, isn't there, and power-profiles-daemon remembers a profile across
 # reboots, so the one it replaces is kept and put back at the next desktop
-# login. Across --stay boots, the first one's is kept.
+# login.
 use_performance() {
   local type profile
   if [[ ! -f $saved_profile ]]; then
@@ -71,49 +87,67 @@ restore_power_profile() {
   fi
 }
 
+grant_sudo() {
+  local tmp
+  tmp=$(mktemp -d)
+  printf '# Written by omarchy agent mode --sudo; removed by omarchy agent mode off.\n%s ALL=(ALL:ALL) NOPASSWD: ALL\n' "$user" >"$tmp/sudoers"
+  cat >"$tmp/rule" <<RULE
+// Written by omarchy agent mode --sudo; removed by omarchy agent mode off.
+polkit.addRule(function (action, subject) {
+  if (subject.user == "$user") return polkit.Result.YES;
+});
+RULE
+  sudo visudo -cqf "$tmp/sudoers" &&
+    sudo install -m 0440 -o root -g root "$tmp/sudoers" "$sudoers" &&
+    sudo install -m 0644 -o root -g root "$tmp/rule" "$polkit_rule"
+  local status=$?
+  rm -rf "$tmp"
+  return $status
+}
+
 case ${1:-} in
-"" | --stay)
-  # Armed before anything closes, then the usual covered reboot.
-  if [[ ${1:-} == "--stay" ]]; then
-    lasts=stay
-  else
-    lasts=once
-  fi
-  if ! { mkdir -p "$state" && echo "$lasts" >"$armed"; }; then
-    echo "Couldn't arm monk mode, so not rebooting" >&2
-    exit 1
-  fi
-  exec omarchy-system reboot
-  ;;
 off)
-  # Disarmed first, so the reboot comes back as the desktop. From the desktop
-  # this only cancels a monk mode armed for the next login.
-  if ! rm -f "$armed"; then
-    echo "Couldn't turn monk mode off, so not rebooting" >&2
-    exit 1
+  # Root's part first, so a sudo that fails leaves agent mode whole.
+  if [[ -f $added_autologin || -f $sudoers ]]; then
+    if ! sudo -v; then
+      echo "Agent mode stays on: taking it back needs sudo" >&2
+      exit 1
+    fi
+    if [[ -f $added_autologin ]]; then
+      sudo omarchy-system-login --no-autologin || exit 1
+      rm -f "$added_autologin"
+    fi
+    sudo rm -f "$sudoers" "$polkit_rule" || exit 1
   fi
+  if [[ -f $armed ]]; then
+    omarchy-agent-resume off >/dev/null
+    rm -f "$armed"
+  fi
+  # Run in agent mode, it reboots into the desktop; from the desktop it only
+  # takes back an agent mode that hasn't started yet.
   if [[ -f $runtime ]]; then
     exec omarchy-system reboot
   fi
+  echo "Agent mode is off"
   ;;
 status)
   if [[ -f $runtime ]]; then
-    echo "This session is monk mode"
+    echo "This session is agent mode"
   else
     echo "This session is the desktop"
   fi
-  case $(cat "$armed" 2>/dev/null) in
-  stay) echo "Every login is monk mode until: omarchy system monk off" ;;
-  once) echo "The next login is monk mode" ;;
-  esac
+  if [[ -f $armed ]]; then
+    echo "Every boot is agent mode until: omarchy agent mode off"
+    if [[ -f $sudoers ]]; then
+      echo "The agent has sudo without a password"
+    fi
+    omarchy-agent-resume status
+  fi
   ;;
 take)
-  # From default/uwsm/default at login: succeeds when this session is monk mode.
+  # From default/uwsm/default at login: succeeds when this session is agent mode.
   if [[ -f $armed && ! -f $runtime ]]; then
-    cp "$armed" "$runtime"
-    if [[ $(cat "$armed") != "stay" ]]; then
-      rm -f "$armed"
-    fi
+    touch "$runtime"
     skip_services
     use_performance
   fi
@@ -122,7 +156,63 @@ take)
     exit 1
   fi
   ;;
-*)
+-h | --help)
   usage
+  ;;
+*)
+  sudo_wanted=false resume_args=() thread=false prompt=false
+  for arg in "$@"; do
+    case $arg in
+    --sudo) sudo_wanted=true ;;
+    *)
+      resume_args+=("$arg")
+      case $arg in
+      --session | --continue) thread=true ;;
+      --prompt | --prompt-file) prompt=true ;;
+      esac
+      ;;
+    esac
+  done
+  # The thread to pick up: by default the latest in this directory, which is
+  # the very thread when an agent runs this, told where it is now.
+  if ! $thread; then
+    resume_args+=(--continue)
+  fi
+  if ! $prompt; then
+    resume_args+=(--prompt "This machine rebooted into Omarchy's agent mode: it's yours until \`omarchy agent mode off\`. There's no shell, notifications or lock screen, only Hyprland and this terminal. Carry on where you left off.")
+  fi
+
+  # Everything that can fail goes before the reboot, the resume first since it
+  # checks the agent.
+  omarchy-agent-resume set "${resume_args[@]}" --every-login >/dev/null || exit 1
+  needs_root=false
+  if ! autologin_on || $sudo_wanted; then
+    needs_root=true
+  fi
+  if $needs_root && ! sudo -v; then
+    echo "Agent mode needs sudo to sign in by itself at boot, or to give the agent sudo" >&2
+    omarchy-agent-resume off >/dev/null
+    exit 1
+  fi
+  if ! autologin_on; then
+    if [[ ! -f $greetd_config ]] || ! sudo omarchy-system-login "$user" --autologin; then
+      echo "Couldn't make boot sign $user in by itself, so not rebooting" >&2
+      omarchy-agent-resume off >/dev/null
+      exit 1
+    fi
+    mkdir -p "$state"
+    touch "$added_autologin"
+  fi
+  if $sudo_wanted && ! grant_sudo; then
+    echo "Couldn't give the agent sudo, so not rebooting" >&2
+    exit 1
+  fi
+  if ! { mkdir -p "$state" && touch "$armed"; }; then
+    echo "Couldn't turn agent mode on, so not rebooting" >&2
+    exit 1
+  fi
+  echo "Giving this machine to the agent, resumed on every boot:"
+  omarchy-agent-resume status
+  exec omarchy-system reboot
   ;;
 esac

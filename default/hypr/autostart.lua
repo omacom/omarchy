@@ -2,8 +2,8 @@ hl.on("hyprland.start", function()
   -- Slow app launch fix -- set systemd and D-Bus activation vars before
   -- starting session services.
   hl.exec_cmd("dbus-update-activation-environment --systemd --all")
-  -- Monk mode starts only its background (default/hypr/monk-mode.lua).
-  if o.monk_mode() then
+  -- Agent mode starts only its background (default/hypr/agent-mode.lua).
+  if o.agent_mode() then
     return
   end
 

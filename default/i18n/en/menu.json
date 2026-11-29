@@ -54,9 +54,9 @@
     "label": "Reboot to BIOS",
     "description": "Restart into the UEFI firmware setup"
   },
-  "system.monk": {
-    "label": "Reboot as Monk",
-    "description": "Hyprland alone, leaving the memory to what this machine runs"
+  "system.agentMode": {
+    "label": "Give Machine to Agent",
+    "description": "Reboot into agent mode: Hyprland alone, the agent resumed on every boot until agent mode is off"
   },
   "system.shutdown": {
     "label": "Shutdown"
