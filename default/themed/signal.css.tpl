@@ -5,6 +5,11 @@
 .dark-theme {
   color-scheme: {{ mode }};
 
+  /* Auto-contrast foregrounds (white on dark fills, black on light fills) */
+  --omarchy-on-accent: oklch(from {{ accent }} clamp(0, (0.58 - l) * 1000, 1) 0 0);
+  --omarchy-on-destructive: oklch(from {{ red }} clamp(0, (0.58 - l) * 1000, 1) 0 0);
+  --omarchy-on-affirmative: oklch(from {{ green }} clamp(0, (0.58 - l) * 1000, 1) 0 0);
+
   /* Surfaces */
   --axo-color-surface-primary: {{ background }};
   --axo-color-surface-secondary: color-mix(in srgb, {{ background }} 94%, {{ foreground }});
@@ -102,32 +107,44 @@
   background-image: none;
 }
 
-/* Guarantee contrast on Omarchy accent-filled controls & default outgoing bubbles */
+/* Guarantee WCAG contrast on accent-filled controls & default outgoing bubbles */
 :root body .module-message__container--outgoing:not([class*="--outgoing-"]),
 :root body .module-message__container--outgoing-ultramarine,
 :root body .module-Button--primary,
-:root body .module-Button--destructive,
-:root body .module-Button--calling,
 :root body .axo-button-strong-primary,
 :root body .bg-accent,
 :root body .module-conversation-list__item--contact-or-conversation__unread-indicator,
-:root body .NavTabs__ItemUnreadBadge,
 :root body .CallsList__ToggleFilterByMissed--pressed {
-  --axo-color-label-primary-oncolor: {{ background }};
-  --axo-color-label-secondary-oncolor: color-mix(in srgb, {{ background }} 78%, transparent);
-  --axo-color-label-placeholder-oncolor: color-mix(in srgb, {{ background }} 58%, transparent);
-  --axo-color-label-disabled-oncolor: color-mix(in srgb, {{ background }} 46%, transparent);
-  --axo-color-fill-onmessage-outgoing-primary: color-mix(in srgb, {{ background }} 18%, transparent);
-  --axo-color-fill-onmessage-outgoing-primary-pressed: color-mix(in srgb, {{ background }} 26%, transparent);
-  --axo-color-fill-onmessage-outgoing-secondary: color-mix(in srgb, {{ background }} 48%, transparent);
-  color: {{ background }};
+  --axo-color-label-primary-oncolor: var(--omarchy-on-accent);
+  --axo-color-label-secondary-oncolor: color-mix(in srgb, var(--omarchy-on-accent) 78%, transparent);
+  --axo-color-label-placeholder-oncolor: color-mix(in srgb, var(--omarchy-on-accent) 58%, transparent);
+  --axo-color-label-disabled-oncolor: color-mix(in srgb, var(--omarchy-on-accent) 46%, transparent);
+  --axo-color-fill-onmessage-outgoing-primary: color-mix(in srgb, var(--omarchy-on-accent) 16%, transparent);
+  --axo-color-fill-onmessage-outgoing-primary-pressed: color-mix(in srgb, var(--omarchy-on-accent) 24%, transparent);
+  --axo-color-fill-onmessage-outgoing-secondary: color-mix(in srgb, var(--omarchy-on-accent) 48%, transparent);
+  color: var(--omarchy-on-accent);
+}
+
+:root body .module-Button--destructive,
+:root body .NavTabs__ItemUnreadBadge {
+  --axo-color-label-primary-oncolor: var(--omarchy-on-destructive);
+  --axo-color-label-secondary-oncolor: color-mix(in srgb, var(--omarchy-on-destructive) 78%, transparent);
+  --axo-color-label-disabled-oncolor: color-mix(in srgb, var(--omarchy-on-destructive) 46%, transparent);
+  color: var(--omarchy-on-destructive);
+}
+
+:root body .module-Button--calling {
+  --axo-color-label-primary-oncolor: var(--omarchy-on-affirmative);
+  --axo-color-label-secondary-oncolor: color-mix(in srgb, var(--omarchy-on-affirmative) 78%, transparent);
+  --axo-color-label-disabled-oncolor: color-mix(in srgb, var(--omarchy-on-affirmative) 46%, transparent);
+  color: var(--omarchy-on-affirmative);
 }
 
 :root body .module-message__container--outgoing:not([class*="--outgoing-"]) .module-message__text,
 :root body .module-message__container--outgoing:not([class*="--outgoing-"]) .module-message__text a,
 :root body .module-message__container--outgoing-ultramarine .module-message__text,
 :root body .module-message__container--outgoing-ultramarine .module-message__text a {
-  color: {{ background }};
+  color: var(--omarchy-on-accent);
 }
 
 /* Incoming message text & links */
@@ -138,14 +155,14 @@
 
 /* Default ultramarine reply quotes */
 :root body .module-quote--outgoing-ultramarine {
-  background-color: color-mix(in srgb, {{ background }} 16%, transparent);
+  background-color: color-mix(in srgb, var(--omarchy-on-accent) 14%, transparent);
   background-image: none;
-  color: {{ background }};
+  color: var(--omarchy-on-accent);
 }
 
 :root body .module-quote--outgoing-ultramarine .module-quote__primary,
 :root body .module-quote--outgoing-ultramarine.module-quote__reference-warning {
-  border-inline-start-color: {{ background }};
+  border-inline-start-color: var(--omarchy-on-accent);
 }
 
 :root body .module-quote--incoming-ultramarine,
