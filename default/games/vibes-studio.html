@@ -436,9 +436,13 @@
     padding: 5px 14px; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase;
     flex-shrink: 0; white-space: nowrap;
   }
-  #queue-list { display: flex; flex-direction: column; gap: 6px; }
+  #queue-list {
+    display: flex; flex-direction: column; gap: 6px;
+    max-height: 112px; overflow-y: auto;
+    scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
+  }
   .queue-item {
-    display: flex; align-items: center; gap: 8px;
+    display: flex; align-items: center; gap: 8px; flex-shrink: 0;
     padding: 5px 8px; background: var(--surface-hi);
     border-left: 3px solid var(--yellow); box-shadow: 2px 2px 0 var(--shadow);
     font-size: 11.5px; color: var(--foreground);
@@ -448,10 +452,11 @@
     letter-spacing: 0.12em; text-transform: uppercase; flex-shrink: 0;
   }
   .queue-item .text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .queue-item .rm {
+  .queue-item .run, .queue-item .rm {
     background: transparent; border: 0; color: var(--dim); cursor: pointer;
-    padding: 0 3px; font-size: 13px; line-height: 1; flex-shrink: 0;
+    padding: 0 3px; font-size: 12px; line-height: 1; flex-shrink: 0;
   }
+  .queue-item .run:hover { color: var(--phosphor); }
   .queue-item .rm:hover { color: var(--bad); }
   .composer-foot {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -1065,23 +1070,13 @@
   function renderQueue() {
     const el = $('queue-list');
     if (!el) return;
-    const queue = activeGame ? chatOf(activeGame).queue : [];
+    const chat = activeGame ? chatOf(activeGame) : null;
+    const queue = chat?.queue || [];
     el.classList.toggle('hidden', !queue.length);
-    el.innerHTML = queue.map((item, i) =>
-      `<div class="queue-item"><span class="tag">Queued</span><span class="text">${esc(item.text)}</span><button class="rm" data-unqueue="${i}" title="Remove queued prompt">×</button></div>`
-    ).join('');
-  }
-
-  function restoreQueueToInput(chat) {
-    if (!chat?.queue?.length) return;
-    const input = $('prompt-input');
-    if (input && !input.value.trim()) {
-      input.value = chat.queue.map(q => q.text).join('\n');
-      input.style.height = 'auto';
-      input.style.height = Math.min(140, input.scrollHeight) + 'px';
-    }
-    chat.queue = [];
-    renderQueue();
+    el.innerHTML = queue.map((item, i) => {
+      const runBtn = !chat.running ? `<button class="run" data-run-queue="${i}" title="Send queued prompt">▶</button>` : '';
+      return `<div class="queue-item"><span class="tag">Queued</span><span class="text">${esc(item.text)}</span>${runBtn}<button class="rm" data-unqueue="${i}" title="Remove queued prompt">×</button></div>`;
+    }).join('');
   }
 
   async function dispatchPrompt(targetGame, { text, agent, model }) {
@@ -1097,7 +1092,6 @@
       chat.messages.push({ role: 'user', text });
       chat.messages.push({ role: 'assistant', error: err.message });
       if (targetGame === activeGame) {
-        restoreQueueToInput(chat);
         updateStudioChrome();
         renderChat();
       }
@@ -1209,8 +1203,6 @@
         chat.messages.push({ role: 'assistant', error: ev.message });
       }
       chat.currentTurn = null;
-      if (ev.game === activeGame) restoreQueueToInput(chat);
-      else chat.queue = [];
       if (ev.game === activeGame) { updateStudioChrome(); renderChat(); }
       return;
     }
@@ -1224,10 +1216,7 @@
       chat.currentTurn = null;
       const g = findGame(ev.game);
       if (g) g.canUndo = Boolean(ev.canUndo);
-      if (ev.stopped) {
-        if (ev.game === activeGame) restoreQueueToInput(chat);
-        else chat.queue = [];
-      } else if (chat.queue.length) {
+      if (!ev.stopped && chat.queue.length) {
         const next = chat.queue.shift();
         if (ev.game === activeGame) { updateStudioChrome(); renderChat(); }
         dispatchPrompt(ev.game, next);
@@ -1298,8 +1287,18 @@
     renderQueue();
   });
   $('queue-list').addEventListener('click', e => {
+    if (!activeGame) return;
+    const run = e.target.closest('[data-run-queue]');
+    if (run) {
+      const chat = chatOf(activeGame);
+      if (chat.running) return;
+      const [entry] = chat.queue.splice(Number(run.dataset.runQueue), 1);
+      renderQueue();
+      if (entry) dispatchPrompt(activeGame, entry);
+      return;
+    }
     const rm = e.target.closest('[data-unqueue]');
-    if (!rm || !activeGame) return;
+    if (!rm) return;
     chatOf(activeGame).queue.splice(Number(rm.dataset.unqueue), 1);
     renderQueue();
   });
