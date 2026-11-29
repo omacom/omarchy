@@ -167,9 +167,15 @@ void main() {
 EOF
 
   escaped_path="$(escape_lua_string "$shader_file")"
+  escaped_a="$(escape_lua_string "$shader_dir/software-brightness-a.frag")"
+  escaped_b="$(escape_lua_string "$shader_dir/software-brightness-b.frag")"
 
   hyprctl eval "hl.config({ decoration = { screen_shader = \"$escaped_path\" } })" >/dev/null 2>&1 || exit 1
   cat >"$toggle_file" <<EOF
+local current = hl.get_config("decoration.screen_shader") or ""
+if current ~= "" and current ~= "[[EMPTY]]" and current ~= "$escaped_a" and current ~= "$escaped_b" then
+  return
+end
 local active = {}
 for _, monitor in ipairs(hl.get_monitors()) do
   if not monitor.disabled then

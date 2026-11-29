@@ -290,6 +290,37 @@ fi
 grep -qF 'omarchy-osd -i brightness -p 95' "$soft_log" || fail "software fallback shows OSD with new brightness"
 pass "software fallback dims via GLES3 shader and state toggle without reload"
 
+if command -v lua >/dev/null; then
+  TOGGLE_LUA="$toggle_lua" SHADER_A="$shader_a" lua - <<'LUA' || fail "saved Lua toggle guards custom shaders and multi-monitor setups"
+local toggle = os.getenv("TOGGLE_LUA")
+local shader_a = os.getenv("SHADER_A")
+
+local function run_toggle(existing_shader, monitors)
+  local applied = nil
+  _G.hl = {
+    get_config = function(key)
+      assert(key == "decoration.screen_shader")
+      return existing_shader
+    end,
+    get_monitors = function()
+      return monitors
+    end,
+    config = function(tbl)
+      applied = tbl.decoration and tbl.decoration.screen_shader
+    end,
+  }
+  dofile(toggle)
+  return applied
+end
+
+assert(run_toggle("", { { name = "eDP-1", disabled = false } }) == shader_a, "restores on solo internal panel")
+assert(run_toggle("[[EMPTY]]", { { name = "eDP-1", disabled = false } }) == shader_a, "restores when shader is [[EMPTY]]")
+assert(run_toggle("/tmp/custom-crt.frag", { { name = "eDP-1", disabled = false } }) == nil, "preserves custom shader from looknfeel.lua")
+assert(run_toggle("", { { name = "eDP-1", disabled = false }, { name = "DP-1", disabled = false } }) == nil, "skips restore when multiple monitors are active")
+LUA
+  pass "saved Lua toggle preserves custom shaders and skips multi-monitor setups"
+fi
+
 SOFT_ACTIVE_SHADER="$shader_a" run_soft_brightness --no-osd --monitor eDP-1 5%-
 shader_b="$soft_state/omarchy/shaders/software-brightness-b.frag"
 [[ -f $shader_b ]] || fail "subsequent step alternates shader filename"
