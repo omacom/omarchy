@@ -33,7 +33,10 @@ Item {
   property var registeredBar: null
   // Set by the bar while its own press handler, laid over the widget for
   // dragging, holds this button down; mouseArea never sees that press.
-  property bool held: false
+  property int heldButtons: Qt.NoButton
+  // The mouse buttons the mark gives under; none for a label that is read
+  // rather than pressed, like the clock.
+  property int pressFeedbackButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
 
   signal pressed(int button)
   signal wheelMoved(int delta)
@@ -58,7 +61,11 @@ Item {
   onInteractiveChanged: if (!interactive) hideOwnTooltip()
   onConcealedChanged: if (concealed) hideOwnTooltip()
   Component.onCompleted: syncClickRegistration()
-  Component.onDestruction: if (registeredBar && registeredBar.unregisterClickTarget) registeredBar.unregisterClickTarget(root)
+  Component.onDestruction: {
+    if (root.maintainIndicatorReveal && root.revealHost && root.revealHost.setIndicatorItemHovered)
+      root.revealHost.setIndicatorItemHovered(false, root)
+    if (registeredBar && registeredBar.unregisterClickTarget) registeredBar.unregisterClickTarget(root)
+  }
 
   readonly property bool vertical: bar ? bar.vertical : false
   readonly property int barSize: bar ? bar.barSize : Style.bar.sizeHorizontal
@@ -102,7 +109,7 @@ Item {
   // Only the label and glyph shrink, never the button, so the hit area and
   // the bar's layout hold still. A bar glyph is small, so it gives more than
   // a panel button's 0.97, or nothing would show.
-  property real pressScale: root.pressable && (mouseArea.pressed || root.held) ? 0.9 : 1
+  property real pressScale: root.pressable && ((mouseArea.pressedButtons | root.heldButtons) & root.pressFeedbackButtons) ? 0.9 : 1
   Behavior on pressScale {
     NumberAnimation {
       duration: Style.duration(160)
@@ -175,14 +182,14 @@ Item {
         root.bar.showTooltip(root, root.tooltipText)
       }
       if (root.maintainIndicatorReveal && root.revealHost && root.revealHost.setIndicatorItemHovered)
-        root.revealHost.setIndicatorItemHovered(true)
+        root.revealHost.setIndicatorItemHovered(true, root)
     }
     onExited: {
       if (root.bar) {
         root.bar.hideTooltip(root)
       }
       if (root.maintainIndicatorReveal && root.revealHost && root.revealHost.setIndicatorItemHovered)
-        root.revealHost.setIndicatorItemHovered(false)
+        root.revealHost.setIndicatorItemHovered(false, root)
     }
     onClicked: function(mouse) { if (root.pressable) root.triggerPress(mouse.button) }
     onWheel: function(wheel) { root.wheelMoved(wheel.angleDelta.y) }

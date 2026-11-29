@@ -1,0 +1,11 @@
+# Cap NVMe APST autonomous exit latency at 15ms (matching Linux's own primary
+# idle tier boundary, apst_primary_latency_tol_us) instead of the 100ms kernel
+# default. Allows PS3 (~25-50mW, ~1.5-15ms exit) so laptops stay cool and
+# efficient at idle, while blocking PS4's 50-100ms wake stalls after 2s of disk
+# idle (~20-45mW tradeoff while awake). Does not affect s2idle/S0ix sleep power:
+# nvme_suspend() explicitly enters the deepest power state or PCI D3 regardless
+# of the APST latency tolerance. Only lowers the 100000us kernel default so a
+# user-set nvme_core.default_ps_max_latency_us (including 0 to disable APST) is
+# left alone. Applied at runtime via PM QoS so it takes effect without a reboot
+# and stays open to per-profile AC/battery tuning later.
+ACTION=="add|change", SUBSYSTEM=="nvme", KERNEL=="nvme[0-9]*", TEST=="power/pm_qos_latency_tolerance_us", ATTR{power/pm_qos_latency_tolerance_us}=="100000", ATTR{power/pm_qos_latency_tolerance_us}="15000"
