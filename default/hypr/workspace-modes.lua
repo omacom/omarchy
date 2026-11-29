@@ -28,6 +28,13 @@ local OPEN_RULE = "omarchy-floating-open-"
 local LAST_WORKSPACE = 2147483647
 local TITLEBARS = "/usr/lib/omarchy-hyprland-titlebars/titlebars.so"
 local TITLEBAR_TAG = "omarchy-titlebar"
+local TITLEBAR_HEIGHT = 30
+local CASCADE_STEP = 36
+local CASCADE_SLOTS = 7
+local IN_PLACE_INSET = 10
+local IN_PLACE_MIN_WIDTH = 240
+local IN_PLACE_MIN_HEIGHT = 160
+local LONE_SHARE = 0.8
 
 local M = {}
 
@@ -93,13 +100,19 @@ local function anything_floats()
   return false
 end
 
--- A window the mode floats opens at a comfortable size in the middle of its
--- monitor, each one stepped from the last so a workspace floated all at once does
--- not leave every window stacked exactly on the one beneath it.
-local function place(window)
-  local monitor = window.monitor
+-- How far a cascaded window sits from the centre of its monitor: the first in
+-- the middle, each one after it a step down and to the right, then round to
+-- the far side of the middle. A step clears the titlebar of the window beneath.
+local function cascade_offset()
+  local reach = math.floor(CASCADE_SLOTS / 2)
+  return ((cascade + reach) % CASCADE_SLOTS - reach) * CASCADE_STEP
+end
+
+-- The part of a monitor windows have to themselves, in the layout's own
+-- coordinates.
+local function usable_area(monitor)
   if not monitor or not monitor.width then
-    return
+    return nil
   end
 
   local width = math.floor(monitor.width / monitor.scale)
@@ -110,19 +123,85 @@ local function place(window)
   end
 
   local reserved = monitor.reserved or {}
-  width = width - (reserved.left or 0) - (reserved.right or 0)
-  height = height - (reserved.top or 0) - (reserved.bottom or 0)
+  return {
+    x = (monitor.x or 0) + (reserved.left or 0),
+    y = (monitor.y or 0) + (reserved.top or 0),
+    width = width - (reserved.left or 0) - (reserved.right or 0),
+    height = height - (reserved.top or 0) - (reserved.bottom or 0),
+  }
+end
+
+-- Where a window sat while it was tiled. Read before anything floats, as the
+-- rest of the workspace is laid out again each time one window leaves it.
+local function tiled_spot(window)
+  if not window.at or not window.size then
+    return nil
+  end
+
+  return { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y }
+end
+
+-- A workspace floated all at once keeps its arrangement: each window comes
+-- loose where it was tiled, drawn in a little and lowered to make room for its
+-- titlebar, so nothing lands on top of anything else. That only holds for a
+-- window sharing the screen. One that had nearly all of it, alone or as a
+-- full column, and one scrolled out of view have no spot worth keeping.
+local function in_place(spot, area)
+  if not spot or not area then
+    return nil
+  end
+
+  local middle_x, middle_y = spot.x + spot.width / 2, spot.y + spot.height / 2
+  local in_view = middle_x >= area.x and middle_x <= area.x + area.width
+    and middle_y >= area.y and middle_y <= area.y + area.height
+  local fills = spot.width > area.width * LONE_SHARE and spot.height > area.height * LONE_SHARE
+
+  if not in_view or fills then
+    return nil
+  end
+
+  local titlebar = hl.plugin and hl.plugin.hyprbars and TITLEBAR_HEIGHT or 0
+  local width = math.min(spot.width - IN_PLACE_INSET * 2, area.width)
+  local height = math.min(spot.height - IN_PLACE_INSET * 2 - titlebar, area.height - titlebar)
+
+  if width < IN_PLACE_MIN_WIDTH or height < IN_PLACE_MIN_HEIGHT then
+    return nil
+  end
+
+  -- A column only partly scrolled into view is brought the rest of the way in.
+  local x = math.max(area.x, math.min(spot.x + IN_PLACE_INSET, area.x + area.width - width))
+  local y = math.max(area.y + titlebar, math.min(spot.y + IN_PLACE_INSET + titlebar, area.y + area.height - height))
+
+  return { x = math.floor(x), y = math.floor(y), width = math.floor(width), height = math.floor(height) }
+end
+
+-- A window the mode floats on its own -- one carried in, or with no tiled spot
+-- to keep -- takes a comfortable size in the middle of its monitor, stepped from
+-- the last so they do not stack exactly on each other.
+local function place(window, spot)
+  local area = usable_area(window.monitor)
+  if not area then
+    return
+  end
+
+  local kept = in_place(spot, area)
+  if kept then
+    hl.dispatch(hl.dsp.window.resize({ x = kept.width, y = kept.height, relative = false, window = window }))
+    hl.dispatch(hl.dsp.window.move({ x = kept.x, y = kept.y, relative = false, window = window }))
+    return
+  end
 
   hl.dispatch(hl.dsp.window.resize({
-    x = math.min(1100, math.floor(width * 0.64)),
-    y = math.min(760, math.floor(height * 0.68)),
+    x = math.min(1100, math.floor(area.width * 0.64)),
+    y = math.min(760, math.floor(area.height * 0.68)),
     relative = false,
     window = window,
   }))
   hl.dispatch(hl.dsp.window.center({ window = window }))
 
-  cascade = (cascade + 1) % 5
-  hl.dispatch(hl.dsp.window.move({ x = cascade * 24 - 48, y = cascade * 24 - 48, relative = true, window = window }))
+  local step = cascade_offset()
+  hl.dispatch(hl.dsp.window.move({ x = step, y = step, relative = true, window = window }))
+  cascade = (cascade + 1) % CASCADE_SLOTS
 end
 
 -- A window already floating on its own account -- an app with a float rule of
@@ -132,7 +211,10 @@ end
 -- Every tiled window is claimed before any of them is floated: floating one
 -- member of a group floats the rest, and a single pass would then find those
 -- already floating and leave them to be stranded when the mode ends.
-local function float_for_mode(windows)
+--
+-- Only a workspace changing mode keeps its windows in place. A window arriving
+-- on its own was tiled somewhere else, if at all.
+local function float_for_mode(windows, keep_in_place)
   local claiming = {}
 
   for _, window in ipairs(windows) do
@@ -140,13 +222,13 @@ local function float_for_mode(windows)
 
     if not window.floating and (window.fullscreen or 0) == 0 then
       set_claimed(window, true)
-      table.insert(claiming, window)
+      table.insert(claiming, { window = window, spot = keep_in_place and tiled_spot(window) or nil })
     end
   end
 
-  for _, window in ipairs(claiming) do
-    set_floating(window, true)
-    place(window)
+  for _, claim in ipairs(claiming) do
+    set_floating(claim.window, true)
+    place(claim.window, claim.spot)
   end
 end
 
@@ -206,7 +288,7 @@ local OPEN_WIDTH = "min(1100,monitor_w*0.64)"
 local OPEN_HEIGHT = "min(760,monitor_h*0.68)"
 
 local function open_position()
-  local step = cascade * 24 - 48
+  local step = cascade_offset()
   return string.format("(monitor_w-%s)/2+(%d) (monitor_h-%s)/2+(%d)", OPEN_WIDTH, step, OPEN_HEIGHT, step)
 end
 
@@ -278,7 +360,7 @@ local function claim_opened(window)
   if o.has_tag(window, OPENED_TAG) then
     set_claimed(window, true)
     -- The next window the rule opens steps on from this one.
-    cascade = (cascade + 1) % 5
+    cascade = (cascade + 1) % CASCADE_SLOTS
     sync_open_rules()
   end
 end
@@ -299,7 +381,7 @@ local function unmaximize_others(window)
 end
 
 -- The workspace is passed in when a window is still on its way to it.
-local function arrange(windows, workspace)
+local function arrange(windows, workspace, keep_in_place)
   local floating = {}
   local mine = claimed()
 
@@ -315,7 +397,7 @@ local function arrange(windows, workspace)
     end
   end
 
-  float_for_mode(floating)
+  float_for_mode(floating, keep_in_place)
 end
 
 -- Windows arrive by opening and by being carried in, and a window rule only ever
@@ -383,7 +465,7 @@ function o.workspace_mode(spec)
     set_up_floating()
   end
 
-  arrange(hl.get_workspace_windows(workspace))
+  arrange(hl.get_workspace_windows(workspace), nil, true)
   sync_open_rules()
 end
 
@@ -456,7 +538,7 @@ local function titlebars()
       hyprbars = {
         enabled = true,
         workspace_tag = TITLEBAR_TAG,
-        bar_height = 30,
+        bar_height = TITLEBAR_HEIGHT,
         bar_color = colors.titlebar,
         col = { text = colors.foreground },
         bar_text_font = "monospace",
@@ -524,7 +606,7 @@ function M.apply()
   end
 
   if watching then
-    arrange(hl.get_windows())
+    arrange(hl.get_windows(), nil, true)
   end
 
   if anything_floats() then
