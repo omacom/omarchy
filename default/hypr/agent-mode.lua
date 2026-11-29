@@ -19,7 +19,5 @@ if o.agent_mode() then
   local image = require("default.hypr.paths").omarchy_path .. "/default/hypr/agent-mode.pam"
   hl.on("hyprland.start", function()
     hl.exec_cmd(o.launch("omarchy-tiny-background " .. o.shell_quote(image)))
-    -- The local model agent mode keeps served, if it was given one.
-    hl.exec_cmd(o.launch("omarchy-agent-mode serve"))
   end)
 end

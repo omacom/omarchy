@@ -1529,13 +1529,15 @@ Item {
         z: root.deleteConfirmOpen ? 20 : 0
 
         // Focus is on filterInput, which forwards every key here first.
+        // With Shift held, XKB layouts commonly turn Alt into Meta (Super is
+        // Qt.Key_Super_L), so Meta counts as Alt.
         Keys.onReleased: function(event) {
-          if (event.key === Qt.Key_Alt) root.altHeld = false
+          if (event.key === Qt.Key_Alt || event.key === Qt.Key_Meta) root.altHeld = false
           if (event.key === Qt.Key_Shift) root.shiftHeld = false
         }
 
         Keys.onPressed: function(event) {
-          root.altHeld = event.key === Qt.Key_Alt || (event.modifiers & Qt.AltModifier) !== 0
+          root.altHeld = event.key === Qt.Key_Alt || event.key === Qt.Key_Meta || (event.modifiers & Qt.AltModifier) !== 0
           root.shiftHeld = event.key === Qt.Key_Shift || (event.modifiers & Qt.ShiftModifier) !== 0
 
           if (root.deleteConfirmOpen) {

@@ -25,8 +25,8 @@
 #
 # At login, default/uwsm/default runs `take`, which marks this boot as agent
 # mode and exports OMARCHY_AGENT_MODE=1. The Hyprland config
-# (default/hypr/agent-mode.lua) and the user services that stay off read only
-# that, so checking a config with Hyprland --verify-config never changes it.
+# (default/hypr/agent-mode.lua) reads only that, so checking a config with
+# Hyprland --verify-config never changes anything.
 
 state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
 armed=$state/agent-mode
@@ -34,8 +34,12 @@ added_autologin=$state/agent-mode-autologin
 saved_profile=$state/agent-mode-power-profile
 added_sudo=$state/agent-mode-sudo
 served_model=$state/agent-mode-model
-runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/omarchy-agent-mode
-greetd_config=/etc/greetd/config.toml
+resume_state=$state/agent-resume.json
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+runtime=$runtime_dir/omarchy-agent-mode
+# Tests point these at files of their own.
+greetd_config=${OMARCHY_AGENT_MODE_GREETD_CONFIG:-/etc/greetd/config.toml}
+sddm_autologin=${OMARCHY_AGENT_MODE_SDDM_AUTOLOGIN:-/etc/sddm.conf.d/autologin.conf}
 power_profile=(org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile)
 user=$(id -un)
 
@@ -48,24 +52,31 @@ usage() {
 # or SDDM's autologin on machines that still use it.
 autologin_on() {
   if [[ -f $greetd_config ]]; then
-    sed -n '/^\[initial_session\]/,/^\[/p' "$greetd_config" | grep -qx "user = \"$user\""
+    sed -n '/^\[initial_session\]/,/^\[/p' "$greetd_config" | grep -Fqx "user = \"$user\""
   else
-    grep -qsx "User=$user" /etc/sddm.conf.d/autologin.conf
+    grep -Fqsx "User=$user" "$sddm_autologin"
   fi
 }
 
 # The session's start jobs are already queued when `take` runs at login, so
 # the services that stay off get a condition, checked as each job runs, rather
-# than a mask. The drop-ins live in the runtime unit directory and go with the
-# reboot. Off: apps that start themselves at login (1Password, Dropbox), the
-# input method, owe's theme intro and Superwhisper.
-skip_services() {
+# than a mask: this boot's agent mode marker. Off: apps that start themselves
+# at login (1Password, Dropbox), the input method, owe's theme intro and
+# Superwhisper. The resume, already queued too, first starts the local model
+# its thread runs on, or the one --model serves. The drop-ins live in the
+# runtime unit directory and go with the reboot.
+prepare_services() {
   local unit dir
   for unit in app-@autostart.service omarchy-fcitx5.service owed.service superwhisper.service; do
-    dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/systemd/user/$unit.d
+    dir=$runtime_dir/systemd/user/$unit.d
     mkdir -p "$dir"
-    printf '[Unit]\nConditionEnvironment=!OMARCHY_AGENT_MODE=1\n' >"$dir/omarchy-agent-mode.conf"
+    printf '[Unit]\nConditionPathExists=!%%t/omarchy-agent-mode\n' >"$dir/omarchy-agent-mode.conf"
   done
+  dir=$runtime_dir/systemd/user/omarchy-agent-resume.service.d
+  mkdir -p "$dir"
+  printf '%s\n' "[Service]" \
+    "ExecStartPre=-/bin/bash -c 'exec \"\$OMARCHY_PATH/bin/omarchy-agent-mode\" serve'" \
+    "TimeoutStartSec=infinity" >"$dir/omarchy-agent-mode.conf"
   systemctl --user daemon-reload
 }
 
@@ -75,51 +86,62 @@ skip_services() {
 # login.
 use_performance() {
   local type profile
-  if [[ ! -f $saved_profile ]]; then
-    read -r type profile < <(busctl get-property "${power_profile[@]}")
-    echo "${profile//\"/}" >"$saved_profile"
+  if [[ ! -f $saved_profile ]] && read -r type profile < <(busctl get-property "${power_profile[@]}") && [[ -n $profile ]]; then
+    printf '%s\n' "${profile//\"/}" >"$saved_profile"
   fi
   busctl set-property "${power_profile[@]}" s performance
 }
 
 restore_power_profile() {
-  if [[ -f $saved_profile ]]; then
-    busctl set-property "${power_profile[@]}" s "$(<"$saved_profile")"
+  if [[ -f $saved_profile ]] && busctl set-property "${power_profile[@]}" s "$(<"$saved_profile")"; then
     rm -f "$saved_profile"
   fi
 }
 
-# A failed arming takes back what it had done so far, so it never leaves the
-# resume or passwordless sudo on without agent mode.
-undo_arming() {
-  omarchy-agent-resume off >/dev/null
-  if [[ -f $added_sudo && ! -f $armed ]]; then
-    omarchy-sudo-passwordless --disable >/dev/null
-    rm -f "$added_sudo"
+# The local model to have running before the agent resumes: the one --model
+# serves, else the one the resumed thread runs on. A model on a paired machine
+# is that machine's to start.
+model_to_serve() {
+  local model=""
+  if [[ -f $served_model ]]; then
+    model=$(<"$served_model")
+  elif [[ -f $resume_state ]]; then
+    model=$(jq -r '.local_model // empty' "$resume_state" 2>/dev/null)
+  fi
+  if [[ $model != */* ]]; then
+    printf '%s\n' "$model"
   fi
 }
 
 case ${1:-} in
 off)
-  # Root's part first, so a sudo that fails leaves agent mode whole.
-  if [[ -f $added_autologin ]]; then
-    if ! sudo omarchy-system-login --no-autologin; then
-      echo "Agent mode stays on: taking it back needs sudo" >&2
-      exit 1
-    fi
-    rm -f "$added_autologin"
+  # Everything agent mode added is taken back even if one part fails, and
+  # anything still on is said out loud.
+  in_agent_mode=false
+  if [[ -f $runtime ]]; then
+    in_agent_mode=true
   fi
   if [[ -f $added_sudo ]]; then
-    omarchy-sudo-passwordless --disable || exit 1
-    rm -f "$added_sudo"
+    if omarchy-sudo-passwordless --disable; then
+      rm -f "$added_sudo"
+    fi
   fi
-  if [[ -f $armed ]]; then
-    omarchy-agent-resume off >/dev/null
-    rm -f "$armed" "$served_model"
+  if [[ -f $added_autologin ]]; then
+    if sudo omarchy-system-login --no-autologin; then
+      rm -f "$added_autologin"
+    fi
+  fi
+  omarchy-agent-resume off >/dev/null
+  rm -f "$armed" "$served_model" "$runtime"
+  if [[ -f $added_sudo ]]; then
+    echo "Agent mode is off, but passwordless sudo is still on: omarchy-sudo-passwordless --disable" >&2
+  fi
+  if [[ -f $added_autologin ]]; then
+    echo "Agent mode is off, but boot still signs $user in by itself: sudo omarchy-system-login --no-autologin" >&2
   fi
   # Run in agent mode, it reboots into the desktop; from the desktop it only
   # takes back an agent mode that hasn't started yet.
-  if [[ -f $runtime ]]; then
+  if [[ $in_agent_mode == "true" ]]; then
     exec omarchy-system reboot
   fi
   echo "Agent mode is off"
@@ -143,28 +165,30 @@ status)
   ;;
 take)
   # From default/uwsm/default at login: succeeds when this session is agent mode.
-  if [[ -f $armed && ! -f $runtime ]]; then
-    touch "$runtime"
-    skip_services
-    use_performance
-  fi
-  if [[ ! -f $runtime ]]; then
+  if [[ -f $armed ]]; then
+    if [[ ! -f $runtime ]]; then
+      touch "$runtime"
+      prepare_services
+      use_performance
+    fi
+  else
     restore_power_profile
     exit 1
   fi
   ;;
 serve)
-  # From default/hypr/agent-mode.lua at start: the local model agent mode
-  # serves, for agents on this machine or ones using it over the tailnet. A
-  # pair's other machine may still be booting, so a start that fails is tried
-  # again for a quarter of an hour. A thread on a local model starts its own.
-  if [[ -f $served_model ]]; then
-    model=$(<"$served_model")
+  # Before the agent resumes (the resume's ExecStartPre): the local model it
+  # needs. A pair's other machine may still be booting, so a start that fails
+  # is tried again for a quarter of an hour; the agent resumes either way.
+  model=$(model_to_serve)
+  if [[ -n $model ]]; then
     for attempt in {1..30}; do
       if omarchy-models start "$model"; then
         exit 0
       fi
-      sleep 30
+      if (( attempt < 30 )); then
+        sleep 30
+      fi
     done
     echo "Couldn't start the local model $model" >&2
     exit 1
@@ -177,19 +201,29 @@ serve)
   sudo_wanted=false serve="" resume_args=() agent=false runs_on=false thread=false prompt=false
   while (( $# > 0 )); do
     case $1 in
+    -h | --help) usage ;;
     --sudo) sudo_wanted=true ;;
     --model)
       serve=${2:?--model needs a recipe}
       shift
       ;;
-    *)
-      resume_args+=("$1")
+    --model=*) serve=${1#--model=} ;;
+    --agent | --local-model | --provider | --session | --dir | --prompt | --prompt-file)
+      resume_args+=("$1" "${2:?$1 needs a value}")
       case $1 in
       --agent) agent=true ;;
       --local-model | --provider) runs_on=true ;;
-      --session | --continue) thread=true ;;
+      --session) thread=true ;;
       --prompt | --prompt-file) prompt=true ;;
       esac
+      shift
+      ;;
+    --continue)
+      resume_args+=("$1")
+      thread=true
+      ;;
+    *)
+      resume_args+=("$1")
       ;;
     esac
     shift
@@ -197,53 +231,99 @@ serve)
   # Run by an agent, it's that agent that comes back, on the local model or
   # provider it runs on (omarchy-agent tells it), in its latest thread in this
   # directory: the very thread, told where it is now.
-  if ! $agent && [[ -n ${OMARCHY_AGENT:-} ]]; then
+  if [[ $agent == "false" && -n ${OMARCHY_AGENT:-} ]]; then
     resume_args+=(--agent "$OMARCHY_AGENT")
-    if ! $runs_on && [[ -n ${OMARCHY_AGENT_LOCAL_MODEL:-} ]]; then
+    if [[ $runs_on == "false" && -n ${OMARCHY_AGENT_LOCAL_MODEL:-} ]]; then
       resume_args+=(--local-model "$OMARCHY_AGENT_LOCAL_MODEL")
-    elif ! $runs_on && [[ -n ${OMARCHY_AGENT_PROVIDER:-} ]]; then
+    elif [[ $runs_on == "false" && -n ${OMARCHY_AGENT_PROVIDER:-} ]]; then
       resume_args+=(--provider "$OMARCHY_AGENT_PROVIDER")
     fi
   fi
-  if ! $thread; then
+  if [[ $thread == "false" ]]; then
     resume_args+=(--continue)
   fi
-  if ! $prompt; then
+  if [[ $prompt == "false" ]]; then
     resume_args+=(--prompt "This machine rebooted into Omarchy's agent mode: it's yours until \`omarchy agent mode off\`. There's no shell, notifications or lock screen, only Hyprland and this terminal. Carry on where you left off.")
   fi
+  if [[ -n $serve ]] && ! omarchy-models status --json 2>/dev/null | jq -e --arg recipe "$serve" '.models[$recipe]' >/dev/null; then
+    echo "No local model $serve is set up on this machine: omarchy models list" >&2
+    exit 1
+  fi
 
-  # Everything that can fail goes before the reboot, the resume first since it
-  # checks the agent.
-  omarchy-agent-resume set "${resume_args[@]}" --every-login >/dev/null || exit 1
-  if $sudo_wanted && ! omarchy-sudo-passwordless --active; then
+  # Someone at the keyboard says yes first; an agent handing itself the machine
+  # was asked to by whoever runs it.
+  if [[ -t 0 && -z ${OMARCHY_AGENT:-} ]] && ! gum confirm "Give this machine to the agent until \`omarchy agent mode off\`, and reboot now?"; then
+    exit 130
+  fi
+
+  # Everything that can fail goes before the reboot, and a failure takes back
+  # what this run did, leaving an earlier agent mode as it was.
+  was_armed=false
+  if [[ -f $armed ]]; then
+    was_armed=true
+  fi
+  added_now=()
+  undo() {
+    if [[ $was_armed == "false" ]]; then
+      omarchy-agent-resume off >/dev/null
+    fi
+    if [[ " ${added_now[*]} " == *" sudo "* ]]; then
+      omarchy-sudo-passwordless --disable >/dev/null
+      rm -f "$added_sudo"
+    fi
+    if [[ " ${added_now[*]} " == *" autologin "* ]]; then
+      sudo omarchy-system-login --no-autologin >/dev/null
+      rm -f "$added_autologin"
+    fi
+  }
+
+  if ! omarchy-agent-resume set "${resume_args[@]}" --every-login >/dev/null; then
+    exit 1
+  fi
+  if [[ $sudo_wanted == "true" && ! -f $added_sudo ]]; then
+    # Even with a timed grant on, the agent needs one that lasts.
     if ! omarchy-sudo-passwordless permanent || ! omarchy-sudo-passwordless --active; then
       echo "The agent didn't get sudo, so not rebooting" >&2
-      undo_arming
+      undo
       exit 1
     fi
     mkdir -p "$state"
     touch "$added_sudo"
+    added_now+=(sudo)
   fi
   if ! autologin_on; then
-    if [[ ! -f $greetd_config ]] || ! sudo omarchy-system-login "$user" --autologin; then
+    if [[ ! -f $greetd_config ]]; then
+      echo "This machine's login screen isn't greetd, so agent mode can't sign $user in by itself: turn on autologin first" >&2
+      undo
+      exit 1
+    fi
+    if ! sudo omarchy-system-login "$user" --autologin; then
       echo "Couldn't make boot sign $user in by itself, so not rebooting" >&2
-      undo_arming
+      undo
       exit 1
     fi
     mkdir -p "$state"
     touch "$added_autologin"
+    added_now+=(autologin)
   fi
   if ! { mkdir -p "$state" && touch "$armed"; }; then
     echo "Couldn't turn agent mode on, so not rebooting" >&2
+    undo
     exit 1
   fi
   if [[ -n $serve ]]; then
-    echo "$serve" >"$served_model"
+    printf '%s\n' "$serve" >"$served_model"
   else
     rm -f "$served_model"
   fi
+
   echo "Giving this machine to the agent, resumed on every boot:"
   omarchy-agent-resume status
+  root_device=$(findmnt -no SOURCE /)
+  # btrfs names the subvolume after the device: /dev/mapper/root[/@].
+  if lsblk -no TYPE -s "${root_device%%[*}" 2>/dev/null | grep -qx crypt; then
+    echo "This disk is encrypted: unless it unlocks by itself, every boot waits for its password at the keyboard."
+  fi
   exec omarchy-system reboot
   ;;
 esac

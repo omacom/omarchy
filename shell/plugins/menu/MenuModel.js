@@ -282,10 +282,11 @@ function childCount(items, itemOrder, id) {
 
 // `alt:` and `shiftAlt:` name another action entry that stands in for this
 // row while Alt, or Shift+Alt, is held: Reboot becomes Reboot to BIOS with
-// Alt, and Reboot as Monk with Shift+Alt. The stand-in is an ordinary entry, so it
-// translates, searches, and routes like any other; it is only kept out of its
-// submenu's list, where it would duplicate the row it replaces. A stand-in
-// whose `when:` fails, or whose `disabled:` succeeds, leaves the row as it is.
+// Alt, and Give Machine to Agent with Shift+Alt. The stand-in is an ordinary
+// entry, so it translates, searches, and routes like any other; it is only
+// kept out of its submenu's list, where it would duplicate the row it
+// replaces. A stand-in whose `when:` fails, or whose `disabled:` succeeds,
+// leaves the row as it is.
 // `modifier` is "alt" (the default) or "shiftAlt".
 function altVariant(items, whenResults, disabledResults, entry, modifier) {
   var ref = entry ? entry[modifier || "alt"] : ""
