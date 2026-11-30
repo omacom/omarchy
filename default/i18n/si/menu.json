@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "බ්‍රවුසරය"
+  },
+  "setup.region.edition": {
+    "label": "සංස්කරණය",
+    "description": "චීන හෝ ගෝලීය යෙදුම්, කෙටිමං යතුරු සහ දර්පණ"
+  },
+  "setup.region.edition.global": {
+    "label": "ගෝලීය"
+  },
+  "setup.region.edition.cn": {
+    "label": "චීනය"
   }
 }

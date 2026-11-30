@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "Webbläsare"
+  },
+  "setup.region.edition": {
+    "label": "Utgåva",
+    "description": "Kina- eller globala appar, kortkommandon och speglar"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kina"
   }
 }

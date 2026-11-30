@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "உலாவி"
+  },
+  "setup.region.edition": {
+    "label": "பதிப்பு",
+    "description": "சீனா அல்லது உலகளாவிய செயலிகள், விரைவு விசைகள், மிர்ரர்கள்"
+  },
+  "setup.region.edition.global": {
+    "label": "உலகளாவிய"
+  },
+  "setup.region.edition.cn": {
+    "label": "சீனா"
   }
 }

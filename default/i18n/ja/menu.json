@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "ブラウザ"
+  },
+  "setup.region.edition": {
+    "label": "エディション",
+    "description": "中国またはグローバル向けのアプリ、ホットキー、ミラー"
+  },
+  "setup.region.edition.global": {
+    "label": "グローバル"
+  },
+  "setup.region.edition.cn": {
+    "label": "中国"
   }
 }

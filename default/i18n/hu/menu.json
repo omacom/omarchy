@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "Böngésző"
+  },
+  "setup.region.edition": {
+    "label": "Kiadás",
+    "description": "Kínai vagy globális alkalmazások, gyorsbillentyűk és tükrök"
+  },
+  "setup.region.edition.global": {
+    "label": "Globális"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kína"
   }
 }

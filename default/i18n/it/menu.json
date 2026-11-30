@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Edizione",
+    "description": "App, scorciatoie e mirror Cina o globali"
+  },
+  "setup.region.edition.global": {
+    "label": "Globale"
+  },
+  "setup.region.edition.cn": {
+    "label": "Cina"
   }
 }

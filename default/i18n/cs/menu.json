@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "Prohlížeč"
+  },
+  "setup.region.edition": {
+    "label": "Edice",
+    "description": "Čínské nebo globální aplikace, klávesové zkratky a zrcadla"
+  },
+  "setup.region.edition.global": {
+    "label": "Globální"
+  },
+  "setup.region.edition.cn": {
+    "label": "Čína"
   }
 }
