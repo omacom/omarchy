@@ -31,6 +31,10 @@ MODE_FILE="$MODES_DIR/$ACTIVE_WORKSPACE.lua"
 CURRENT_MODE=$(omarchy-hyprland-workspace-layout-current)
 
 if [[ $TARGET == "dwindle" || $TARGET == "floating" || $TARGET == "scrolling" ]]; then
+  if ! omarchy-hyprland-workspace-layout-cycle --allows "$TARGET"; then
+    omarchy-notification-send "$(omarchy-i18n layout.disabled)"
+    exit 1
+  fi
   NEW_MODE=$TARGET
 else
   mapfile -t CYCLE < <(omarchy-hyprland-workspace-layout-cycle)
