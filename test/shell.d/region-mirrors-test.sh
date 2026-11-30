@@ -26,6 +26,7 @@ export PATH="$scratch/bin:$ROOT/bin:$PATH"
 export HOME="$scratch/home"
 export OMARCHY_REGION_FILE="$scratch/region"
 export OMARCHY_MIRRORS_FILE="$scratch/etc/omarchy/mirrors"
+unset OMARCHY_UPDATE_LOGGED
 mirrors() { "$ROOT/bin/omarchy-region-mirrors" "$@"; }
 
 [[ $(mirrors) == "global" ]] || fail "a machine without a region uses the global mirrors"
@@ -52,7 +53,7 @@ pass "only cn and global are accepted, and only where the profile exists"
 mirrors cn > /dev/null
 [[ $(<"$log") == "script 1 -qefc "*"omarchy-region-mirrors cn ; exit \$? /tmp/omarchy-update.log" ]] ||
   fail "choosing mirrors starts the update's log before anything else" "$(<"$log")"
-[[ ! -e $OMARCHY_MIRRORS_FILE ]] || fail "nothing changes before the log starts"
+[[ ! -e $OMARCHY_MIRRORS_FILE && ! -e $HOME/.gemrc ]] || fail "nothing changes before the log starts"
 pass "choosing mirrors reruns itself under the update's log first"
 export OMARCHY_UPDATE_LOGGED=1
 
