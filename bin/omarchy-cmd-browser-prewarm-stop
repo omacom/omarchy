@@ -27,8 +27,8 @@ if left_unit "$main"; then
   # with it.
   browsers=("$main")
 else
-  # A vendor wrapper (brave, google-chrome, microsoft-edge) runs the browser as
-  # its child and doesn't pass signals on.
+  # A vendor wrapper, like the one brave-origin ships, runs the browser as its
+  # child and doesn't pass signals on.
   for pid in $(pgrep -P "$main"); do
     if left_unit "$pid"; then
       browsers+=("$pid")
