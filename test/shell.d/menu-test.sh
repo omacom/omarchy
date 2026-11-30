@@ -531,3 +531,27 @@ rows=$(BOOT_BACKEND=limine CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/
 rows=$(BOOT_BACKEND=systemd-boot CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
 [[ $rows == $'Snapshot 12 (update)\t12\t' ]] || fail "on systemd-boot the Snapshots provider lists the entries" "$rows"
 pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Limine"
+
+# The fingers provider lists every finger and marks the ones fprintd already
+# holds. A third field equal to the id is the check; a list that fails marks
+# nothing, and the setup command asks again before it replaces one.
+fingers_script=$(node -e '
+  const src = require("fs").readFileSync(process.argv[1], "utf8")
+  process.stdout.write(JSON.parse(src.match(/"fingers": \{\s*script: ("(?:[^"\\]|\\.)*")/)[1]))
+' "$ROOT/shell/plugins/menu/Menu.qml")
+mkdir -p "$select_tmp/fingers"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$CALLS"\ncat "$LIST"\n' >"$select_tmp/fingers/fprintd-list"
+chmod +x "$select_tmp/fingers/fprintd-list"
+printf '%s\n' 'User test has no fingers enrolled' >"$select_tmp/fingers/empty"
+rows=$(CALLS="$select_tmp/finger-calls" LIST="$select_tmp/fingers/empty" PATH="$select_tmp/fingers:$PATH" bash -c "$fingers_script")
+[[ $rows == $'right-index-finger\tright-index-finger\t\nleft-index-finger\tleft-index-finger\t\nright-thumb\tright-thumb\t\nleft-thumb\tleft-thumb\t\nright-middle-finger\tright-middle-finger\t\nleft-middle-finger\tleft-middle-finger\t\nright-ring-finger\tright-ring-finger\t\nleft-ring-finger\tleft-ring-finger\t\nright-little-finger\tright-little-finger\t\nleft-little-finger\tleft-little-finger\t' ]] ||
+  fail "the fingers provider lists every finger unmarked when none are enrolled" "$rows"
+printf '%s\n' ' - #0: right-index-finger' ' - #1: left-thumb' >"$select_tmp/fingers/two"
+rows=$(CALLS="$select_tmp/finger-calls" LIST="$select_tmp/fingers/two" PATH="$select_tmp/fingers:$PATH" bash -c "$fingers_script")
+[[ $rows == $'right-index-finger\tright-index-finger\tright-index-finger\nleft-index-finger\tleft-index-finger\t\nright-thumb\tright-thumb\t\nleft-thumb\tleft-thumb\tleft-thumb\nright-middle-finger\tright-middle-finger\t\nleft-middle-finger\tleft-middle-finger\t\nright-ring-finger\tright-ring-finger\t\nleft-ring-finger\tleft-ring-finger\t\nright-little-finger\tright-little-finger\t\nleft-little-finger\tleft-little-finger\t' ]] ||
+  fail "the fingers provider checks each enrolled finger" "$rows"
+printf '#!/bin/bash\nexit 1\n' >"$select_tmp/fingers/fprintd-list"
+rows=$(PATH="$select_tmp/fingers:$PATH" bash -c "$fingers_script")
+[[ $rows == $'right-index-finger\tright-index-finger\t\nleft-index-finger\tleft-index-finger\t\nright-thumb\tright-thumb\t\nleft-thumb\tleft-thumb\t\nright-middle-finger\tright-middle-finger\t\nleft-middle-finger\tleft-middle-finger\t\nright-ring-finger\tright-ring-finger\t\nleft-ring-finger\tleft-ring-finger\t\nright-little-finger\tright-little-finger\t\nleft-little-finger\tleft-little-finger\t' ]] ||
+  fail "a fingerprint list that fails still lists every finger, unmarked" "$rows"
+pass "the fingers provider lists every finger and checks the ones enrolled"

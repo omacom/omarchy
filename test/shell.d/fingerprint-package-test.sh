@@ -408,3 +408,130 @@ OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1 < /dev/null ||
 [[ $(<"$CALL_LOG") == $'shell shell summon omarchy.fingerprint\nterminal omarchy-setup-security-fingerprint --terminal' ]] ||
   fail "setup without the panel or a terminal opens the terminal setup and nothing else" "$(cat "$CALL_LOG")"
 pass "setup opens a floating terminal when it has neither the panel nor a terminal"
+
+# --finger names the finger. A free one goes straight to the panel. One already
+# enrolled is not started until the owner agrees, because fprintd deletes it
+# as soon as enrollment starts. These stubs answer the list; the host's own
+# fprintd is never asked.
+stub_fprintd_list() {
+  cat >"$scratch/bin/fprintd-list" <<STUB
+#!/bin/bash
+$1
+STUB
+  chmod +x "$scratch/bin/fprintd-list"
+}
+stub_fprintd_list 'echo "User $1 has no fingers enrolled"'
+: >"$CALL_LOG"
+SHELL_ANSWER=ok OMARCHY_PATH="$scratch" "$setup_script" --finger left-thumb >"$scratch/output" 2>&1 < /dev/null ||
+  fail "a free finger summons the panel" "$(cat "$scratch/output")"
+[[ $(<"$CALL_LOG") == 'shell shell summon omarchy.fingerprint {"finger":"left-thumb"}' ]] ||
+  fail "a free finger summons the panel for that finger" "$(cat "$CALL_LOG")"
+: >"$CALL_LOG"
+OMARCHY_PATH="$scratch" "$setup_script" --finger left-thumb >"$scratch/output" 2>&1 < /dev/null ||
+  fail "a free finger with no panel opens the terminal setup" "$(cat "$scratch/output")"
+[[ $(<"$CALL_LOG") == $'shell shell summon omarchy.fingerprint {"finger":"left-thumb"}\nterminal omarchy-setup-security-fingerprint --finger left-thumb --terminal' ]] ||
+  fail "a free finger with no panel opens the terminal setup for that finger" "$(cat "$CALL_LOG")"
+pass "a free finger is summoned on its own, and opens a terminal setup when the panel is away"
+
+stub_fprintd_list 'printf "%s\n" " - #0: right-index-finger"'
+: >"$CALL_LOG"
+OMARCHY_PATH="$scratch" SHELL_ANSWER=ok "$setup_script" --finger right-index-finger >"$scratch/output" 2>&1 < /dev/null ||
+  fail "an enrolled finger with no terminal opens one to ask" "$(cat "$scratch/output")"
+[[ $(<"$CALL_LOG") == "terminal omarchy-setup-security-fingerprint --finger right-index-finger" ]] ||
+  fail "an enrolled finger is not summoned until the owner is asked" "$(cat "$CALL_LOG")"
+: >"$CALL_LOG"
+OMARCHY_PATH="$scratch" "$setup_script" --finger right-index-finger --terminal >"$scratch/output" 2>&1 < /dev/null ||
+  fail "an enrolled finger on the terminal path asks before enrolling" "$(cat "$scratch/output")"
+[[ $(<"$CALL_LOG") == "terminal omarchy-setup-security-fingerprint --finger right-index-finger --terminal" ]] ||
+  fail "an enrolled finger is not enrolled until the owner is asked" "$(cat "$CALL_LOG")"
+! grep -q enroll "$CALL_LOG" || fail "asking does not enroll" "$(cat "$CALL_LOG")"
+pass "an enrolled finger is not started until the owner is asked"
+
+# A list that can't be read is treated as enrolled: setup must not delete a
+# print it failed to see.
+stub_fprintd_list 'exit 1'
+: >"$CALL_LOG"
+OMARCHY_PATH="$scratch" SHELL_ANSWER=ok "$setup_script" --finger left-thumb >"$scratch/output" 2>&1 < /dev/null ||
+  fail "an unreadable fingerprint list asks before setup" "$(cat "$scratch/output")"
+[[ $(<"$CALL_LOG") == "terminal omarchy-setup-security-fingerprint --finger left-thumb" ]] ||
+  fail "an unreadable fingerprint list does not summon the panel" "$(cat "$CALL_LOG")"
+pass "an unreadable fingerprint list asks before setup"
+
+# No fprintd yet means nothing is enrolled. Hide the system one: the stub dir
+# and Omarchy's own bins are the whole PATH.
+rm -f "$scratch/bin/fprintd-list"
+: >"$CALL_LOG"
+PATH="$scratch/bin:$ROOT/bin" OMARCHY_PATH="$scratch" SHELL_ANSWER=ok \
+  "$setup_script" --finger left-thumb >"$scratch/output" 2>&1 < /dev/null ||
+  fail "setup before fprintd is installed summons the panel" "$(cat "$scratch/output")"
+[[ $(<"$CALL_LOG") == 'shell shell summon omarchy.fingerprint {"finger":"left-thumb"}' ]] ||
+  fail "setup before fprintd is installed summons the named finger" "$(cat "$CALL_LOG")"
+pass "setup before fprintd is installed summons the named finger"
+
+: >"$CALL_LOG"
+if OMARCHY_PATH="$scratch" "$setup_script" --finger nose >"$scratch/output" 2>&1 < /dev/null; then
+  fail "an unknown finger is refused"
+fi
+[[ ! -s $CALL_LOG ]] && grep -q 'Usage:' "$scratch/output" ||
+  fail "an unknown finger summons nothing and says how to call setup" "$(cat "$CALL_LOG"; cat "$scratch/output")"
+pass "an unknown finger is refused"
+
+# On a terminal, declining leaves the print alone and agreeing summons the panel.
+answer_finger() {
+  : >"$CALL_LOG"
+  OMARCHY_PATH="$scratch" SHELL_ANSWER=ok FINGER_ANSWER="$1" python3 - <<'PY'
+import os, pty, select, subprocess, sys
+script = os.environ["SETUP_SCRIPT"]
+finger = os.environ["FINGER_NAME"]
+answer = os.environ["FINGER_ANSWER"].encode() + b"\n"
+master, slave = pty.openpty()
+proc = subprocess.Popen([script, "--finger", finger], stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+os.close(slave)
+buf = b""
+while proc.poll() is None and b"Continue?" not in buf:
+    ready, _, _ = select.select([master, proc.stdout], [], [], 5)
+    if not ready:
+        break
+    for fd in ready:
+        if fd is master:
+            try:
+                buf += os.read(master, 1024)
+            except OSError:
+                pass
+        else:
+            chunk = proc.stdout.read1(1024)
+            if chunk:
+                buf += chunk
+os.write(master, answer)
+out, _ = proc.communicate(timeout=5)
+sys.stdout.buffer.write(buf + out)
+sys.exit(proc.returncode)
+PY
+}
+
+stub_fprintd_list 'printf "%s\n" " - #0: right-index-finger"'
+export SETUP_SCRIPT="$setup_script" FINGER_NAME=right-index-finger
+answer_finger n >"$scratch/output" || fail "declining an enrolled finger exits quietly" "$(cat "$scratch/output")"
+[[ ! -s $CALL_LOG ]] && grep -q 'already enrolled' "$scratch/output" && grep -q 'deletes it from the system' "$scratch/output" ||
+  fail "declining an enrolled finger enrolls nothing and says it would be deleted" "$(cat "$CALL_LOG"; cat "$scratch/output")"
+answer_finger y >"$scratch/output" || fail "agreeing to replace an enrolled finger summons the panel" "$(cat "$scratch/output")"
+[[ $(<"$CALL_LOG") == 'shell shell summon omarchy.fingerprint {"finger":"right-index-finger"}' ]] ||
+  fail "agreeing summons the panel for that finger and does not enroll in the terminal" "$(cat "$CALL_LOG")"
+pass "replacing an enrolled finger asks, and only agreement reaches the panel"
+
+# The terminal fallback enrolls the named finger, not the default right index.
+cat >"$scratch/bin/fprintd-enroll" <<'STUB'
+#!/bin/bash
+printf 'enroll %s\n' "$*" >>"$CALL_LOG"
+exit "${ENROLL_STATUS:-1}"
+STUB
+chmod +x "$scratch/bin/fprintd-enroll"
+stub_fprintd_list 'echo "User $1 has no fingers enrolled"'
+: >"$CALL_LOG"
+INSTALLED=$'libfprint-git\nfprintd\nusbutils' ENROLL_STATUS=1 \
+  OMARCHY_PATH="$scratch" "$setup_script" --finger left-thumb --terminal >"$scratch/output" 2>&1 < /dev/null || true
+grep -qx "enroll -f left-thumb $USER" "$CALL_LOG" ||
+  fail "the terminal setup enrolls the named finger" "$(cat "$CALL_LOG"; cat "$scratch/output")"
+grep -q "Let's set up your left thumb." "$scratch/output" ||
+  fail "the terminal setup names the finger" "$(cat "$scratch/output")"
+pass "the terminal setup enrolls the named finger"
