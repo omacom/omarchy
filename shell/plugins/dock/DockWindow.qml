@@ -390,16 +390,22 @@ PanelWindow {
     }
   }
 
-  // The strip along the screen edge that brings an auto-hidden dock back.
+  // The zone that brings an auto-hidden dock back and keeps it out. Tucked, it
+  // is a strip along the screen edge, running past both ends of the dock so a
+  // pointer aimed at the last icon still lands in it. Out, it reaches around
+  // the dock by half its depth, so a pointer straying just off the icons does
+  // not send the dock away.
   Item {
     id: edgeTrigger
 
-    readonly property int depth: window.gap + Style.spacing.xxs
+    readonly property int margin: Math.round((window.slotSize + window.gap) / 2)
+    readonly property int depth: window.tucked ? (window.gap + Style.spacing.xxs) * 2 : window.gap + window.slotSize + margin
+    readonly property int length: (window.vertical ? body.height : body.width) + margin * 2
 
-    x: window.position === "left" ? 0 : window.position === "right" ? window.width - depth : body.x
-    y: window.position === "top" ? 0 : window.position === "bottom" ? window.height - depth : body.y
-    width: window.vertical ? depth : body.width
-    height: window.vertical ? body.height : depth
+    x: window.position === "left" ? 0 : window.position === "right" ? window.width - depth : body.x - margin
+    y: window.position === "top" ? 0 : window.position === "bottom" ? window.height - depth : body.y - margin
+    width: window.vertical ? depth : length
+    height: window.vertical ? length : depth
 
     HoverHandler {
       id: edgeHover
