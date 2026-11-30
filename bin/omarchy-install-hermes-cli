@@ -219,12 +219,13 @@ execstart_executable() {
 
 
 # A gateway unit is the retired environment's own when the executable its
-# ExecStart runs is inside the tool's mise installs directory, matched on that
-# one token and with its trailing slash: a path merely named in an argument, or
-# a tool whose name merely starts the same way, is not it, and neither is a
-# unit whose ExecStart cannot be resolved to an executable at all. A plain
-# string, so the installs directory is found wherever MISE_DATA_DIR or
-# XDG_DATA_HOME put it.
+# ExecStart runs is inside the tool's directory under a mise installs
+# directory: the one mise is configured with now, which is the one `mise
+# uninstall` empties, or the default, where the retired wrapper built it. A
+# path merely named in an argument, a tool whose name merely starts the same
+# way, or a directory elsewhere that merely holds the same names is not it,
+# and neither is a unit whose ExecStart cannot be resolved to an executable
+# at all.
 #
 # Called as "owned" by a caller that has proved the environment Omarchy's to
 # remove: those units go while their executable still runs, with a clean stop
@@ -232,12 +233,13 @@ execstart_executable() {
 # restarting into. Called as "repair" on a machine whose proof is gone: only a
 # unit whose executable is already missing goes, and one still running a
 # Hermes the user manages themselves is not even asked of systemd.
+mise_installs=${MISE_INSTALLS_DIR:-${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/installs}
 retire_mise_gateway_units() { # $1 = "owned" or "repair"
   local unit_file unit executable
   for unit_file in "$unit_dir"/hermes-gateway*.service; do
     [[ -f $unit_file ]] || continue
     executable=$(execstart_executable "$unit_file")
-    [[ $executable == *'mise/installs/pipx-hermes-agent/'* ]] || continue
+    [[ $executable == "${mise_installs%/}"/pipx-hermes-agent/* || $executable == "$HOME/.local/share/mise/installs/pipx-hermes-agent/"* ]] || continue
     # Only a caller with no claim on the environment spares a unit whose
     # executable still exists: it is the user's own running gateway.
     if [[ $1 == "repair" && -f $executable ]]; then
