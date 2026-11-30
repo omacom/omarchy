@@ -38,7 +38,7 @@ if ! command -v dbus-run-session >/dev/null; then
   skip "screensaver helper honors inhibits on a private bus"
 else
   if ! output=$(timeout 20 dbus-run-session -- /usr/bin/python3 - "$ROOT/shell/plugins/services/idle/screensaver.py" 2>&1 <<'PY'
-import json, select, subprocess, sys, time
+import json, os, select, subprocess, sys, tempfile, time
 from gi.repository import Gio, GLib
 
 helper = subprocess.Popen(["/usr/bin/python3", sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -62,14 +62,16 @@ def has_owner(connection, name):
     GLib.Variant("(s)", (name,)), None, 0, 5000, None,
   ).unpack()[0]
 
+def wait_for_screensaver(connection):
+  for _ in range(50):
+    if has_owner(connection, "org.freedesktop.ScreenSaver"):
+      return
+    time.sleep(0.1)
+  sys.exit("ScreenSaver name is not owned")
+
 assert apps() == []
 player, other = client(), client()
-for _ in range(50):
-  if has_owner(player, "org.freedesktop.ScreenSaver"):
-    break
-  time.sleep(0.1)
-
-assert has_owner(player, "org.freedesktop.ScreenSaver"), "ScreenSaver name is owned"
+wait_for_screensaver(player)
 assert not has_owner(player, "org.freedesktop.PowerManagement"), "PowerManagement stays unowned"
 
 (cookie,) = call(player, "/org/freedesktop/ScreenSaver", "Inhibit", GLib.Variant("(ss)", ("chromium", "Video Wake Lock"))).unpack()
@@ -97,8 +99,12 @@ call(player, "/org/freedesktop/ScreenSaver", "UnInhibit", GLib.Variant("(u)", (c
 assert apps() == ["firefox"], "owner releases only its own cookie and MPRIS drop keeps inhibits"
 
 # Client leaving the bus releases remaining inhibits.
+other_cookie, = call(other, "/ScreenSaver", "Inhibit", GLib.Variant("(ss)", ("steam", "Playing game"))).unpack()
+assert apps() == ["firefox", "steam"], "clients can hold inhibits independently"
 player.close_sync(None)
-assert apps() == [], "disconnect releases remaining inhibits"
+assert apps() == ["steam"], "disconnect releases only the disconnected client's inhibits"
+call(other, "/ScreenSaver", "UnInhibit", GLib.Variant("(u)", (other_cookie,)))
+assert apps() == [], "releasing the last inhibit clears the list"
 
 # Closing stdin exits helper promptly.
 helper.stdin.close()
@@ -109,10 +115,7 @@ broken = subprocess.Popen(["/usr/bin/python3", sys.argv[1]], stdin=subprocess.PI
 assert select.select([broken.stdout], [], [], 5)[0]
 assert json.loads(broken.stdout.readline()) == {"inhibitors": []}
 watcher = client()
-for _ in range(50):
-  if has_owner(watcher, "org.freedesktop.ScreenSaver"):
-    break
-  time.sleep(0.1)
+wait_for_screensaver(watcher)
 broken.stdout.close()
 try:
   call(watcher, "/org/freedesktop/ScreenSaver", "Inhibit", GLib.Variant("(ss)", ("chromium", "Video Wake Lock")))
@@ -122,6 +125,27 @@ except GLib.Error as err:
 assert broken.wait(5) == 0, "helper exits cleanly on broken stdout pipe"
 broken.stdin.close()
 watcher.close_sync(None)
+
+# Observe the real helper's incoming D-Bus messages. A non-inhibiting client
+# joining or leaving the bus must not wake it, even while an inhibit is held.
+with tempfile.TemporaryFile(mode="w+") as trace:
+  with subprocess.Popen(
+    ["/usr/bin/python3", sys.argv[1]], stdin=subprocess.PIPE, stdout=trace,
+    env={**os.environ, "G_DBUS_DEBUG": "message"},
+  ) as traced:
+    wait_for_screensaver(other)
+    cookie, = call(other, "/ScreenSaver", "Inhibit", GLib.Variant("(ss)", ("player", "video"))).unpack()
+    bystander = client()
+    name = bystander.get_unique_name()
+    bystander.close_sync(None)
+    call(other, "/ScreenSaver", "UnInhibit", GLib.Variant("(u)", (cookie,)))
+    traced.stdin.close()
+    assert traced.wait(5) == 0
+  trace.seek(0)
+  messages = trace.read()
+  assert "member -> 'Inhibit'" in messages, "helper D-Bus trace is active"
+  assert f"Body: ('{name}', '', '{name}')" not in messages, "unrelated client arrival reaches helper"
+  assert f"Body: ('{name}', '{name}', '')" not in messages, "unrelated client departure reaches helper"
 PY
   ); then
     fail "screensaver helper honors inhibits on a private bus" "$output"
