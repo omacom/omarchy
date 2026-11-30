@@ -12,26 +12,15 @@ require_command systemd-run
 
 test_tmp=$(mktemp -d)
 unit="omarchy-test-hyprland-shutdown-$$.service"
-trap 'systemctl --user stop "$unit" >/dev/null 2>&1; rm -rf "$test_tmp"' EXIT
+trap 'systemctl --user stop "$unit" >/dev/null 2>&1; [[ -n ${shell_pid:-} ]] && kill "$shell_pid" 2>/dev/null; rm -rf "$test_tmp"' EXIT
 
 cat >"$test_tmp/compositor.py" <<'PY'
-import os
 import pathlib
 import signal
 import sys
 import time
 
 state = pathlib.Path(sys.argv[1])
-child = os.fork()
-if child == 0:
-    def stop_shell(signum, frame):
-        (state / "shell-stopped").touch()
-        sys.exit(0)
-
-    signal.signal(signal.SIGTERM, stop_shell)
-    (state / "shell-ready").touch()
-    while True:
-        signal.pause()
 
 def stop_compositor(signum, frame):
     # Give an early shell SIGTERM time to remove the wallpaper.
@@ -41,9 +30,26 @@ def stop_compositor(signum, frame):
     sys.exit(0)
 
 signal.signal(signal.SIGTERM, stop_compositor)
-while not (state / "shell-ready").exists():
-    time.sleep(0.01)
 (state / "ready").touch()
+while True:
+    signal.pause()
+PY
+
+# The shell runs in a scope of its own, bound to the compositor's unit the way
+# omarchy-launch-shell binds it.
+cat >"$test_tmp/shell.py" <<'PY'
+import pathlib
+import signal
+import sys
+
+state = pathlib.Path(sys.argv[1])
+
+def stop_shell(signum, frame):
+    (state / "shell-stopped").touch()
+    sys.exit(0)
+
+signal.signal(signal.SIGTERM, stop_shell)
+(state / "shell-ready").touch()
 while True:
     signal.pause()
 PY
@@ -58,7 +64,17 @@ for (( attempt = 0; attempt < 100; attempt++ )); do
   [[ -f $test_tmp/ready ]] && break
   sleep 0.02
 done
-[[ -f $test_tmp/ready ]] || fail "isolated compositor and shell are ready"
+[[ -f $test_tmp/ready ]] || fail "isolated compositor is ready"
+
+systemd-run --user --scope --quiet --collect --slice=session.slice \
+  --property="BindsTo=$unit" --property="Before=$unit" \
+  python3 "$test_tmp/shell.py" "$test_tmp" &
+shell_pid=$!
+for (( attempt = 0; attempt < 100; attempt++ )); do
+  [[ -f $test_tmp/shell-ready ]] && break
+  sleep 0.02
+done
+[[ -f $test_tmp/shell-ready ]] || fail "isolated shell is ready"
 
 systemctl --user stop "$unit" || fail "isolated compositor stops"
 [[ -f $test_tmp/wallpaper-retained ]] || fail "wallpaper survives compositor teardown"
@@ -68,3 +84,11 @@ if systemctl --user is-active --quiet "$unit"; then
   fail "compositor shutdown leaves no running service"
 fi
 pass "compositor shutdown leaves no running service"
+
+for (( attempt = 0; attempt < 100; attempt++ )); do
+  kill -0 "$shell_pid" 2>/dev/null || break
+  sleep 0.02
+done
+kill -0 "$shell_pid" 2>/dev/null && fail "the shell's scope stops with the compositor"
+[[ -f $test_tmp/shell-stopped ]] || fail "the shell is stopped, not left running"
+pass "the shell's scope stops right after the compositor"

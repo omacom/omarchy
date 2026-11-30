@@ -8,7 +8,8 @@
 # across sessions, bounded and timestamped, under the omarchy-shell tag.
 #
 # Backgrounded because bash defers a trap until a foreground command returns but
-# interrupts wait. systemd-cat execs, so the job is Quickshell itself.
+# interrupts wait. systemd-run --scope and systemd-cat exec, so the job is
+# Quickshell itself.
 #
 # Quickshell's own reloading is off; Omarchy restarts the shell deliberately.
 # A package upgrade rewriting $OMARCHY_PATH/shell would otherwise reload it
@@ -24,14 +25,53 @@
 # and THP-backed 4 MiB extents hold ~110 MiB of fragmented/idle heap on a
 # 16 GiB laptop. Constraining arenas, decay, and THP keeps idle RSS tight;
 # Util.execDetached/execArgv scrub MALLOC_CONF so launched apps don't inherit it.
+# Its own scope, so a kernel OOM kill ends only the shell (in the compositor's
+# unit it ends the session); bound to that unit, it still stops right after it.
+shell_scope() {
+  local cgroup="" unit
+
+  [[ -S ${XDG_RUNTIME_DIR:-}/bus ]] || return 0
+  printf '%s\0' systemd-run --user --scope --quiet --collect --slice=session.slice --property=OOMPolicy=continue
+  read -r cgroup 2>/dev/null <"${OMARCHY_CGROUP_PATH:-/proc/self/cgroup}"
+  unit=${cgroup##*/}
+  if [[ $cgroup == */user@*.service/* && $unit == wayland-wm@*.service ]]; then
+    unit=${unit//\\/\\\\}
+    printf '%s\0' "--property=BindsTo=$unit" "--property=Before=$unit"
+  fi
+  printf '%s\0' --
+}
+
+# Set once systemd-run refuses the scope, so the shell launches without one.
+scope_failed=0
+
 run_shell() {
-  local startup_background
+  local startup_background scope=() marker="" waited
   startup_background=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null)
+  (( scope_failed )) || mapfile -d '' -t scope < <(shell_scope)
+  if (( ${#scope[@]} )); then
+    marker=$XDG_RUNTIME_DIR/omarchy-shell-scoped.$$
+    rm -f "$marker"
+    scope+=(sh -c ': >"$1"; shift; exec "$@"' sh "$marker")
+  fi
   OMARCHY_STARTUP_BACKGROUND="$startup_background" \
     MALLOC_CONF="${MALLOC_CONF:-narenas:2,tcache_max:4096,background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never}" \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
-    systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &
+    "${scope[@]}" systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &
   shell_pid=$!
+  (( terminating )) && kill -TERM "$shell_pid" 2>/dev/null
+
+  # The marker appears once systemd-run hands over, and is cleared once seen.
+  if [[ -n $marker ]]; then
+    for (( waited = 0; waited < 100; waited++ )); do
+      [[ -e $marker ]] && break
+      kill -0 "$shell_pid" 2>/dev/null || break
+      sleep 0.05
+    done
+    if [[ -e $marker ]]; then
+      rm -f "$marker"
+      marker=""
+    fi
+  fi
 
   local status
   while true; do
@@ -43,6 +83,18 @@ run_shell() {
   done
 
   shell_pid=""
+
+  # Gone without handing over, the scope was refused, which is no crash: say so
+  # and launch directly, without spending a relaunch.
+  if [[ -n $marker ]]; then
+    if [[ ! -e $marker ]] && (( ! terminating )); then
+      scope_failed=1
+      logger -t omarchy-shell "No scope of its own; launching the Omarchy shell in the compositor's unit."
+      run_shell
+      return
+    fi
+    rm -f "$marker"
+  fi
   return $status
 }
 
@@ -58,6 +110,14 @@ compositor_alive() {
 
   return 1
 }
+
+# The shell is the largest thing here that cannot swap, so the kernel's OOM killer
+# would take it first; drop to the floor and let what it launches go back up.
+OMARCHY_APP_OOM_SCORE_ADJ=$(</proc/self/oom_score_adj)
+export OMARCHY_APP_OOM_SCORE_ADJ
+if (( OMARCHY_APP_OOM_SCORE_ADJ > 100 )); then
+  echo 100 >/proc/self/oom_score_adj 2>/dev/null || true
+fi
 
 # With its crash handler off, a shell that dies of a signal stays dead, and Qt
 # leaves through _exit() when the Wayland connection fails, raising no signal at

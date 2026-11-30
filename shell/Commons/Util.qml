@@ -87,8 +87,12 @@ QtObject {
     return "'" + String(value || "").replace(/'/g, "'\\''") + "'"
   }
 
+  // omarchy-launch-shell lowers the shell's OOM score so the kernel takes an app
+  // first; what the shell launches gets the score it had back.
+  readonly property string restoreAppOomScore: '[[ -n ${OMARCHY_APP_OOM_SCORE_ADJ-} ]] && echo "$OMARCHY_APP_OOM_SCORE_ADJ" >/proc/self/oom_score_adj 2>/dev/null; '
+
   function execDetached(command) {
-    Quickshell.execDetached(["env", "-u", "MALLOC_CONF", "bash", "-lc", command])
+    Quickshell.execDetached(["env", "-u", "MALLOC_CONF", "bash", "-lc", restoreAppOomScore + command])
   }
 
   // Run an argv vector without a shell interpreting it: the constant `exec "$@"`
@@ -99,7 +103,7 @@ QtObject {
   // does not propagate into launched apps. Prefer this over execDetached for
   // anything built from input.
   function execArgv(argv) {
-    Quickshell.execDetached(["env", "-u", "MALLOC_CONF", "bash", "-lc", 'exec "$@"', "bash"].concat(argv))
+    Quickshell.execDetached(["env", "-u", "MALLOC_CONF", "bash", "-lc", restoreAppOomScore + 'exec "$@"', "bash"].concat(argv))
   }
 
   function isPlainObject(value) {
