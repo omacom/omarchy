@@ -108,6 +108,7 @@ if command -v ydotool >/dev/null 2>&1 && command -v foot >/dev/null 2>&1; then
   ydotool mousemove --absolute -x "$click_x" -y "$click_y"
   ydotool click 0xC0
   wait_until "outside click reaches the terminal" 10 active_window_is "omarchy-panel-outside-click-test"
+  sleep 1
   wait_until "Bluetooth panel stays open after outside click" 10 layer_present "omarchy-keyboard-panel"
   screenshot "success-panel-stays-open-outside-click"
   omarchy-shell shell hide omarchy.bluetooth >/dev/null
