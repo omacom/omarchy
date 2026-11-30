@@ -15,18 +15,31 @@ if [[ ${1:-} == "--offer" ]]; then
     --action "$(omarchy-i18n default.chromeOfferDismiss)" true
 fi
 
-# Wait before opening a terminal, so it cannot cover an update prompt that
-# must be answered before the lock is released.
 lock="${XDG_RUNTIME_DIR:-/tmp/omarchy-$EUID}/omarchy-update.lock"
-if [[ -f $lock ]] && ! flock -n "$lock" true; then
-  echo "Waiting for the update to finish..."
-  flock "$lock" true
-fi
+
+update_running() {
+  [[ -f $lock ]] && ! flock -n "$lock" true
+}
 
 # Installs from before Chrome became the default rarely have it, and installing
 # it needs a password, so the whole switch runs where one can be entered.
 if [[ ! -t 0 ]]; then
-  exec omarchy-launch-floating-terminal-with-presentation omarchy-default-browser-switch-to-chrome
+  # The offer arrives during the update that brings it, and a terminal opened
+  # now would cover the reboot prompt the update ends on. Put the offer back
+  # instead: it is sticky, so it is still there after that reboot.
+  if update_running; then
+    omarchy-notification-send --transient -g 󰊯 "$(omarchy-i18n update.alreadyRunning)"
+    exec "$0" --offer
+  else
+    exec omarchy-launch-floating-terminal-with-presentation omarchy-default-browser-switch-to-chrome
+  fi
+fi
+
+# Run from a terminal, wait for the update before installing anything or
+# closing Chromium.
+if update_running; then
+  echo "Waiting for the update to finish..."
+  flock "$lock" true
 fi
 
 # Chrome is installed and the default before Chromium closes, so a failed

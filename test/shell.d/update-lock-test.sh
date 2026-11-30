@@ -430,9 +430,13 @@ if XDG_RUNTIME_DIR="$linked_runtime" "$stub_bin/omarchy-update-lock" run true >/
 fi
 pass "update lock requires a private non-symlink runtime directory"
 
-# A notification action has no terminal. Waiting must leave the updater's
-# interactive prompt visible until it releases the lock.
+# A notification action has no terminal. During an update, a terminal opened
+# for the switch would cover the updater's reboot prompt, so the offer goes back
+# up instead, and the terminal opens only once no update holds the lock.
 write_stub omarchy-launch-floating-terminal-with-presentation 'touch "$CHROME_SWITCH_LAUNCHED"'
+write_stub omarchy-notification-wait 'exit 0'
+write_stub omarchy-notification-send 'printf "%s\n" "$*" >>"$CHROME_SWITCH_NOTIFIED"'
+write_stub omarchy-i18n 'printf "%s\n" "$1"'
 PATH="$stub_bin:$PATH" ROOT="$ROOT" python3 - "$test_tmp" <<'PY'
 import fcntl
 import os
@@ -444,29 +448,31 @@ scratch = Path(sys.argv[1])
 runtime = scratch / 'chrome-runtime'
 runtime.mkdir(mode=0o700)
 launched = scratch / 'chrome-terminal'
-env = dict(os.environ, XDG_RUNTIME_DIR=str(runtime), CHROME_SWITCH_LAUNCHED=str(launched))
+notified = scratch / 'chrome-notified'
+env = dict(os.environ, XDG_RUNTIME_DIR=str(runtime), CHROME_SWITCH_LAUNCHED=str(launched), CHROME_SWITCH_NOTIFIED=str(notified))
+
+def switch():
+    return subprocess.run(
+        [os.environ['ROOT'] + '/bin/omarchy-default-browser-switch-to-chrome'],
+        stdin=subprocess.DEVNULL, capture_output=True, env=env, timeout=5,
+    )
+
 with (runtime / 'omarchy-update.lock').open('w') as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
-    switch = subprocess.Popen(
-        [os.environ['ROOT'] + '/bin/omarchy-default-browser-switch-to-chrome'],
-        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
-        start_new_session=True,
-    )
-    try:
-        try:
-            switch.communicate(timeout=1)
-            raise AssertionError('Chrome switch launched a terminal while the update lock was held')
-        except subprocess.TimeoutExpired:
-            pass
-        assert not launched.exists(), 'Chrome switch covered the updater before the lock was released'
-        fcntl.flock(lock, fcntl.LOCK_UN)
-        output, errors = switch.communicate(timeout=5)
-        assert switch.returncode == 0, errors.decode()
-        assert b'Waiting for the update to finish...' in output, 'Chrome switch never observed the held lock'
-        assert launched.exists(), 'Chrome switch did not launch after the update lock was released'
-    finally:
-        if switch.poll() is None:
-            os.killpg(switch.pid, 9)
-        switch.wait()
+    held = switch()
+    assert held.returncode == 0, held.stderr.decode()
+    assert not launched.exists(), 'Chrome switch opened a terminal over the running update'
+    sent = notified.read_text().splitlines() if notified.exists() else []
+    assert len(sent) == 2, f'expected the running-update notice and the offer, got {sent}'
+    assert 'update.alreadyRunning' in sent[0] and '--transient' in sent[0], 'the running-update notice must not come back after the reboot'
+    assert '--sticky' in sent[1] and 'default.chromeOffer' in sent[1], 'the offer did not go back up as a sticky card'
+    assert 'omarchy-default-browser-switch-to-chrome' in sent[1], 'the restored offer cannot start the switch'
+    fcntl.flock(lock, fcntl.LOCK_UN)
+
+notified.unlink()
+free = switch()
+assert free.returncode == 0, free.stderr.decode()
+assert launched.exists(), 'Chrome switch did not open its terminal with no update running'
+assert not notified.exists(), 'Chrome switch re-offered with no update running'
 PY
-pass "Chrome notification action waits for the update before opening its terminal"
+pass "Chrome notification action re-offers during an update instead of covering it"
