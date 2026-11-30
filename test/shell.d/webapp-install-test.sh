@@ -138,3 +138,42 @@ grep -Fq 'must be http or https' "$tmpdir/err" ||
   fail "interactive webapp install refuses before fetching the URL" "$(cat "$tmpdir/curl-log")"
 [[ ! -e $(desktop_for Evil) ]] || fail "interactive webapp install writes no desktop file"
 pass "interactive webapp install refuses a bad URL before fetching it"
+
+# -h and --help print usage and exit cleanly without starting the gum wizard
+# or creating a launcher when extra arguments follow.
+help_home="$tmpdir/help-home"
+help_stubs="$tmpdir/help-stubs"
+mkdir -p "$help_home/.local/share/applications" "$help_stubs"
+
+cat >"$help_stubs/gum" <<'GUM'
+#!/bin/bash
+printf '%s\n' "$*" >>"$GUM_LOG"
+exit 1
+GUM
+chmod +x "$help_stubs/gum"
+
+check_help() {
+  local label="$1"
+  shift
+  : >"$tmpdir/help-gum-log"
+  if GUM_LOG="$tmpdir/help-gum-log" PATH="$help_stubs:$ROOT/bin:$PATH" HOME="$help_home" \
+    "$ROOT/bin/omarchy-webapp-install" "$@" >"$tmpdir/out" 2>"$tmpdir/err"; then
+    :
+  else
+    fail "webapp install $label exits 0" "$(cat "$tmpdir/err")"
+  fi
+  grep -Fq 'Usage: omarchy-webapp-install' "$tmpdir/out" ||
+    fail "webapp install $label prints usage on stdout" "$(cat "$tmpdir/out")"
+  [[ ! -s $tmpdir/help-gum-log ]] ||
+    fail "webapp install $label does not invoke gum" "$(cat "$tmpdir/help-gum-log")"
+  if compgen -G "$help_home/.local/share/applications/*.desktop" >/dev/null; then
+    fail "webapp install $label does not create a desktop launcher" \
+      "$(ls -A "$help_home/.local/share/applications")"
+  fi
+}
+
+check_help "with -h" -h
+check_help "with --help" --help
+check_help "with -h and extra arguments" -h "https://example.com" "webapp"
+check_help "with --help and extra arguments" --help "https://example.com" "webapp"
+pass "webapp install prints usage for -h and --help without running gum or creating a launcher"
