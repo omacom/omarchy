@@ -1424,20 +1424,14 @@
   "remove.ai.desktop.t3-code": {
     "label": "T3 Code"
   },
-  "appearance.dock.floating-only": {
-    "label": "Док эркин иш мейкиндигинде гана"
-  },
-  "appearance.dock.tiling": {
-    "label": "Док тизүү иш мейкиндигинде"
-  },
   "appearance.dock.visibility.always": {
-    "label": "Дайыма көрүнөт"
+    "label": "Докту көрсөтүү"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Биринчи тиркеме жашырат"
+    "label": "Тиркеме ачылганда докту жашыруу"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Дайыма жашыруун"
+    "label": "Докту жашыруу"
   },
   "appearance.dock.visibility": {
     "label": "Доктун көрүнүшү"
@@ -1467,5 +1461,11 @@
   },
   "system.snapshots.restore": {
     "label": "Бул көчүрмөнү калыбына келтирүү"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Докту өчүрүү"
+  },
+  "update.config.dock": {
+    "label": "Док"
   }
 }
