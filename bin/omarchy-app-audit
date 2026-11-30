@@ -138,9 +138,11 @@ def add_warning(code: str, message: str, file: str | None = None, line: int | No
 def safe_git_cmd(repo_dir: str, *args: str) -> list[str]:
   return [
     "git",
+    "--no-lazy-fetch",
     "-c", "core.hooksPath=/dev/null",
     "-c", "core.fsmonitor=false",
     "-c", "core.symlinks=false",
+    "-c", "core.sshCommand=/bin/false",
     "-c", "submodule.recurse=false",
     "-c", "core.useReplaceRefs=false",
     "-C", repo_dir,
@@ -418,11 +420,16 @@ def parse_cmake_commands(text: str) -> list[tuple[str, int, list[str]]]:
           close_tok = f"]{b_match.group(1)}]"
           end_idx = text.find(close_tok, i + open_len)
           if end_idx == -1:
-            args.append(text[i + open_len:])
+            raw_bracket = text[i + open_len:]
             advance(n - i)
           else:
-            args.append(text[i + open_len:end_idx])
+            raw_bracket = text[i + open_len:end_idx]
             advance(end_idx + len(close_tok) - i)
+          if raw_bracket.startswith("\r\n"):
+            raw_bracket = raw_bracket[2:]
+          elif raw_bracket.startswith("\n"):
+            raw_bracket = raw_bracket[1:]
+          args.append(raw_bracket)
         else:
           start = i
           while i < n and text[i] not in " \t\r\n()#\"":
@@ -430,7 +437,10 @@ def parse_cmake_commands(text: str) -> list[tuple[str, int, list[str]]]:
               advance(2)
             else:
               advance(1)
-          args.append(text[start:i])
+          raw_unquoted = text[start:i]
+          for part in raw_unquoted.split(";"):
+            if part:
+              args.append(part)
 
     commands.append((cmd_name, cmd_line, args))
 
@@ -512,7 +522,7 @@ def audit_svg(path: str, rel: str) -> None:
     add_error("svg_unsafe", f"SVG contains NUL bytes: {rel}", file=rel)
     return
   try:
-    text = raw.decode("utf-8")
+    text = raw.decode("utf-8").removeprefix("\ufeff")
   except UnicodeDecodeError as exc:
     add_error("svg_unsafe", f"SVG is not valid UTF-8: {exc}", file=rel)
     return
@@ -543,7 +553,7 @@ def audit_svg(path: str, rel: str) -> None:
     add_error("svg_unsafe", "SVG root element must be <svg>", file=rel)
     return
 
-  forbidden_tags = {"script", "foreignobject", "iframe", "object", "embed", "applet", "handler", "set"}
+  forbidden_tags = {"script", "foreignobject", "iframe", "object", "embed", "applet", "handler", "set", "image"}
   url_attrs = {"href", "src", "action", "formaction", "poster", "data"}
   external_scheme_re = re.compile(
     r"\b(?:https?|file|ftp)://|\b(?:javascript|vbscript):|\bdata:\s*(?:text/html|image/svg)",
@@ -686,6 +696,22 @@ def run_diff_check(repo_dir: str, range_spec: str, git_ok: bool) -> tuple[dict |
     )
     return None, False, (old_sha, new_sha)
 
+  status_proc = subprocess.run(
+    safe_git_cmd(repo_dir, "status", "--porcelain", "--untracked-files=all"),
+    capture_output=True,
+    text=True,
+    check=False,
+  )
+  if status_proc.returncode != 0:
+    add_error("diff_dirty_worktree", f"git status failed during --diff check: {status_proc.stderr.strip()}")
+    return None, False, (old_sha, new_sha)
+  if status_proc.stdout.strip():
+    add_error(
+      "diff_dirty_worktree",
+      "working tree has uncommitted or untracked changes that diverge from --diff target commit",
+    )
+    return None, False, (old_sha, new_sha)
+
   def load_manifest_at(sha: str, label: str) -> dict | None:
     tree_proc = subprocess.run(
       safe_git_cmd(repo_dir, "ls-tree", "-z", sha, "--", "omarchy-app.toml"),
@@ -804,16 +830,35 @@ def collect_ai_bundle(repo_dir: str, resolved_diff: tuple[str, str] | None, max_
 
   if resolved_diff is not None:
     old_sha, new_sha = resolved_diff
-    proc = subprocess.run(
-      safe_git_cmd(repo_dir, "diff", "--no-ext-diff", "--no-textconv", f"{old_sha}..{new_sha}"),
-      capture_output=True,
-      text=True,
-      errors="replace",
-      check=False,
-    )
-    if proc.returncode == 0 and proc.stdout:
-      append_section(f"git diff {old_sha[:12]}..{new_sha[:12]}", proc.stdout)
-      return "".join(chunks)
+    remaining_budget = max_bytes - used
+    if remaining_budget > 0:
+      proc = subprocess.Popen(
+        safe_git_cmd(repo_dir, "diff", "--no-ext-diff", "--no-textconv", f"{old_sha}..{new_sha}"),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+      )
+      diff_bytes = b""
+      try:
+        assert proc.stdout is not None
+        diff_bytes = proc.stdout.read(remaining_budget + 1)
+      finally:
+        if proc.stdout is not None:
+          proc.stdout.close()
+        if proc.poll() is None:
+          proc.terminate()
+          try:
+            proc.wait(timeout=5)
+          except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        else:
+          proc.wait()
+      if diff_bytes:
+        append_section(
+          f"git diff {old_sha[:12]}..{new_sha[:12]}",
+          diff_bytes.decode("utf-8", errors="replace"),
+        )
+    return "".join(chunks)
 
   candidates: list[str] = []
   for root, dirs, files in os.walk(repo_dir, followlinks=False):

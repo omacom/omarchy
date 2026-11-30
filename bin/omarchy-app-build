@@ -80,7 +80,7 @@ fi
 manifest_path="$source_abs/omarchy-app.toml"
 
 # Validate the app manifest, paths, and source entrypoint strictly before touching Podman.
-app_name=$(python3 -I - "$source_abs" "$output_dir" <<'PY'
+validated_out=$(python3 -I - "$source_abs" "$output_dir" <<'PY'
 import os
 import re
 import sys
@@ -98,17 +98,21 @@ def die(msg: str) -> None:
   sys.exit(1)
 
 def check_no_symlink_components(raw_path: str, label: str) -> str:
-  abs_path = os.path.abspath(raw_path)
-  if abs_path == "/":
+  if not raw_path or "\n" in raw_path or "\r" in raw_path or "\x00" in raw_path:
+    die(f"invalid {label}")
+  if any(part == ".." for part in raw_path.split("/")):
+    die(f"{label} must not contain '..' path segments")
+  base_path = raw_path if os.path.isabs(raw_path) else os.path.join(os.getcwd(), raw_path)
+  if os.path.normpath(base_path) == "/":
     die(f"{label} must not be '/'")
-  # Check every path prefix from root to target for symlinks.
+  # Check every path prefix from root to target for symlinks before any normalization.
   cur = "/"
-  parts = [p for p in abs_path.split("/") if p]
+  parts = [p for p in base_path.split("/") if p and p != "."]
   for part in parts:
     cur = os.path.join(cur, part)
     if os.path.islink(cur):
       die(f"{label} contains symlink component: {cur}")
-  real_path = os.path.realpath(abs_path)
+  real_path = os.path.realpath(cur)
   if real_path == "/":
     die(f"{label} must not resolve to '/'")
   return real_path
@@ -192,8 +196,17 @@ if "permissions" in data:
     seen.add(perm)
 
 print(name)
+print(output_real)
 PY
 )
+
+mapfile -t validated_meta <<<"$validated_out"
+if (( ${#validated_meta[@]} != 2 )); then
+  fail "manifest and path validation failed"
+fi
+
+app_name="${validated_meta[0]}"
+output_real="${validated_meta[1]}"
 
 sdk_image="${OMARCHY_APP_SDK_IMAGE:-omarchy-app-sdk:latest}"
 if [[ -z $sdk_image || $sdk_image == -* || $sdk_image =~ [[:space:]] ]]; then
@@ -205,8 +218,8 @@ sdk_containerfile="$sdk_dir/Containerfile"
 
 if ! podman image exists "$sdk_image" >/dev/null 2>&1; then
   if [[ $ensure_sdk == "true" ]]; then
-    if [[ -z ${OMARCHY_APP_SDK_IMAGE:-} ]] && omarchy-hw-aarch64; then
-      fail "default SDK Containerfile uses x86_64 archlinux:base-devel; set OMARCHY_APP_SDK_IMAGE to an aarch64 SDK image"
+    if omarchy-hw-aarch64; then
+      fail "bundled SDK Containerfile uses x86_64 archlinux:base-devel; pre-build an aarch64 image and set OMARCHY_APP_SDK_IMAGE"
     fi
     if [[ ! -f $sdk_containerfile ]]; then
       fail "SDK Containerfile not found: $sdk_containerfile"
@@ -407,13 +420,13 @@ if interp_match:
   if not valid_interp_re.match(interp_path):
     die(f"binary requests unsupported ELF program interpreter: {interp_path}")
 
-elf_dynamic = run_readelf(["-d", "--wide"])
+elf_dynamic = run_readelf(["-d", "--use-dynamic", "--wide"])
 forbidden_dyn_re = re.compile(r"\((RPATH|RUNPATH|AUDIT|DEPAUDIT)\)")
 dyn_match = forbidden_dyn_re.search(elf_dynamic)
 if dyn_match:
   die(f"binary contains forbidden dynamic loader directive ({dyn_match.group(1)})")
 
-needed_re = re.compile(r"\(NEEDED\)\s+Shared library:\s+\[([^\]]+)\]")
+needed_re = re.compile(r"\(NEEDED\)\s+Shared library:\s+\[(.*)\]\s*$", re.MULTILINE)
 soname_re = re.compile(r"\A[A-Za-z0-9._+-]+\Z")
 raw_needed = needed_re.findall(elf_dynamic)
 needed_libs = sorted(set(raw_needed))
@@ -450,7 +463,7 @@ def validate_svg(path: str) -> None:
   if b"\x00" in raw:
     die("SVG icon contains NUL bytes")
   try:
-    text = raw.decode("utf-8")
+    text = raw.decode("utf-8").removeprefix("\ufeff")
   except UnicodeDecodeError as exc:
     die(f"SVG icon is not valid UTF-8: {exc}")
 
@@ -476,7 +489,7 @@ def validate_svg(path: str) -> None:
   if localname(root.tag) != "svg":
     die("SVG icon root element must be <svg>")
 
-  forbidden_tags = {"script", "foreignobject", "iframe", "object", "embed", "applet", "handler", "set"}
+  forbidden_tags = {"script", "foreignobject", "iframe", "object", "embed", "applet", "handler", "set", "image"}
   url_attrs = {"href", "src", "action", "formaction", "poster", "data"}
   external_scheme_re = re.compile(
     r"\b(?:https?|file|ftp)://|\b(?:javascript|vbscript):|\bdata:\s*(?:text/html|image/svg)",
@@ -650,23 +663,23 @@ with open(abi_dst, "w", encoding="utf-8") as fh:
 os.chmod(abi_dst, 0o644)
 PY
 
-# Publish verified artifacts into output_dir only after every check succeeded.
-for subdir in "$output_dir" "$output_dir/bin" "$output_dir/share"; do
+# Publish verified artifacts into the validated canonical output_real only after every check succeeded.
+for subdir in "$output_real" "$output_real/bin" "$output_real/share"; do
   if [[ -L $subdir ]]; then
     fail "output path must not be a symlink: $subdir"
   fi
 done
 
-mkdir -p -- "$output_dir/bin" "$output_dir/share"
+mkdir -p -- "$output_real/bin" "$output_real/share"
 rm -f -- \
-  "$output_dir/bin/$app_name" \
-  "$output_dir/share/$app_name.svg" \
-  "$output_dir/share/$app_name.desktop" \
-  "$output_dir/omarchy-app.toml" \
-  "$output_dir/abi.json"
+  "$output_real/bin/$app_name" \
+  "$output_real/share/$app_name.svg" \
+  "$output_real/share/$app_name.desktop" \
+  "$output_real/omarchy-app.toml" \
+  "$output_real/abi.json"
 
-install -m 0755 -- "$verified_out/bin/$app_name" "$output_dir/bin/$app_name"
-install -m 0644 -- "$verified_out/share/$app_name.svg" "$output_dir/share/$app_name.svg"
-install -m 0644 -- "$verified_out/share/$app_name.desktop" "$output_dir/share/$app_name.desktop"
-install -m 0644 -- "$verified_out/omarchy-app.toml" "$output_dir/omarchy-app.toml"
-install -m 0644 -- "$verified_out/abi.json" "$output_dir/abi.json"
+install -m 0755 -- "$verified_out/bin/$app_name" "$output_real/bin/$app_name"
+install -m 0644 -- "$verified_out/share/$app_name.svg" "$output_real/share/$app_name.svg"
+install -m 0644 -- "$verified_out/share/$app_name.desktop" "$output_real/share/$app_name.desktop"
+install -m 0644 -- "$verified_out/omarchy-app.toml" "$output_real/omarchy-app.toml"
+install -m 0644 -- "$verified_out/abi.json" "$output_real/abi.json"
