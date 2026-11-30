@@ -14,4 +14,4 @@ Chinese, Japanese, and Korean share many characters but draw some of them differ
 
 For a terminal that shows Chinese, Maple Mono CN draws Han characters itself, each exactly two cells wide, in the same style as its Latin letters and icons. Omarchy installed in Simplified Chinese starts with it; switching language later doesn't change the font. Because it draws Han itself, in mainland China's forms, the forms setting above, and the language a page or document tags its text with, reach only the fallback fonts: wherever Maple Mono is the monospace font, Han in monospace text is drawn its way.
 
-For Korean, D2Coding, Naver's coding font in its Nerd Font build, draws Hangul two cells wide in the same style as its Latin letters and icons. Omarchy installed in Korean starts with it.
+For Korean, D2Coding, Naver's coding font, in its Nerd Font build, draws Hangul two cells wide in the same style as its Latin letters, with the Nerd Font icons the bar and terminal use. Omarchy installed in Korean starts with it.
