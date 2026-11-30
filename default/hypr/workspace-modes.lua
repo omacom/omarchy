@@ -437,6 +437,7 @@ function o.workspace_mode(spec)
     if anything_floats() then
       set_up_floating()
     end
+    update_input()
     return
   end
 
@@ -456,6 +457,7 @@ function o.workspace_mode(spec)
 
   arrange(hl.get_workspace_windows(workspace))
   sync_open_rules()
+  update_input()
 end
 
 local function theme_colors()
@@ -590,16 +592,9 @@ end
 -- now stand: moving the default away from floating has to give back what it
 -- floated, even though nothing names those workspaces any more.
 function M.apply()
-  local leftovers = #hl.get_windows({ tag = FLOATED_TAG }) > 0 or #hl.get_windows({ tag = WORKSPACE_TAG }) > 0
-
-  if anything_floats() or leftovers then
-    watch()
-  end
-
-  if watching then
-    arrange(hl.get_windows())
-    update_input()
-  end
+  watch()
+  arrange(hl.get_windows())
+  update_input()
 
   if anything_floats() then
     set_up_floating()
