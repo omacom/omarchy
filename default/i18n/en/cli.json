@@ -157,6 +157,8 @@
   "firstRun.fingerprintTitle": "Setup Fingerprint Reader",
   "firstRun.keybindingsBody": "Super + K for cheatsheet.\nSuper + Space for Omarchy Menu.",
   "firstRun.keybindingsTitle": "Learn Keybindings",
+  "firstRun.themeBody": "Change it any time with Super + Ctrl + T",
+  "firstRun.themeTitle": "Try a different theme",
   "firstRun.wifiBody": "Click to configure the wireless network.",
   "firstRun.wifiTitle": "Setup Wi-Fi",
   "font.cjkChanged": "Chinese, Japanese, and Korean glyph forms changed",
