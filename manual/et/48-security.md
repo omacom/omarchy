@@ -1,35 +1,41 @@
 # Turvalisus
 
-Omarchy võtab turvalisust äärmiselt tõsiselt. See on mõeldud operatsioonisüsteemina, mida saad kasutada _Päris Töö_ tegemiseks _Päris Maailmas_. Kus sülearvuti kaotamine ei saa viia turvaintsidendini. Nii et siin on, mida me teeme:
+Omarchy suhtub turvalisusse äärmiselt tõsiselt. See on mõeldud operatsioonisüsteemina, mida saad kasutada _Päris Töö_ tegemiseks _Päris Maailmas_. Kus sülearvuti kaotamine ei saa viia turvalisuse hädaolukorrani. Nii et siin on, mida me teeme:
 
-1. *Täisketta krüpteerimine on kohustuslik*: see on kõige olulisem samm sinu andmete füüsilise kaitse tagamiseks. Kui sinu arvuti kaob või varastatakse, on andmed täielikult krüpteeritud tavalist LUKS-i (Linux Unified Key Setup) kasutades.
-2. *Tulemüür on vaikimisi lubatud*: kogu sissetulev liiklus on vaikimisi blokeeritud, välja arvatud port 53317 [LocalSendi](https://localsend.org/) jaoks. Isegi ssh on välja lülitatud, kuni lülitad selle sisse jaotise _Seaded > Turvalisus > SSHD_ kaudu, mis avab seadistuse osana pordi 22 (jõuvõtte vastu kiiruspiiranguga). Me lukustame isegi Dockeri juurdepääsu, kasutades [ufw-docker](https://github.com/chaifeng/ufw-docker) seadistust, et vältida sinu konteinerite kogemata maailmale paljastamist.
-3. *Archil on alati uusimad värskendused*: Arch, aluseks olev distributsioon, millele Omarchy on ehitatud, on veerev distributsioon. See tähendab, et iga turvanõrkus, mis mis tahes paketis avastatakse ja paigatakse, on käsu `omarchy-update` abil kiiresti paigaldamiseks saadaval. Nii käivitad alati kõige uuemaid ja turvalisemaid versioone kõigest.
-4. *Omarchy hooldab oma pakette ja peeglit*: Omarchy tugineb vaikimisi ainult Archi enda core/extra/multilib repositooriumide ja oma Omarchy pakettide repositooriumi pakettidele. Saad tarkvara paigaldada otse AUR-ist, aga baaspaigaldus seda ei tee — AUR-ist tõmbavad ainult mõned valikulised paigaldused, nagu kolmandate osapoolte brauserid.
-5. *Cloudflare kaitseb meid DDoS-i eest*: kogu Omarchy levitamise taristu — ISO-d, Omarchy paketid, Archi peegel — on kaitstud Cloudflare'i tohutu DDoS-kilbi taga ja majutatud nende CDN-il. See tagab suurepärase kättesaadavuse.
+1. *Kogu ketta krüpteerimine on alati sees*: See on kõige olulisem samm sinu andmete füüsiliseks kaitsmiseks. Kui sinu arvuti läheb kaduma või varastatakse, on andmed täielikult krüpteeritud standardse LUKS-iga (Linux Unified Key Setup).
+2. *Tulemüür on vaikimisi lubatud*: Kogu sissetulev liiklus on vaikimisi blokeeritud, mõne erandiga: port 53317 [LocalSend](https://localsend.org/) jaoks; DNS-päringud arvuti enda resolverile Docker bridge'i aadressil (172.17.0.1), mida võetakse vastu privaatsetest aadressivahemikest, mille Docker oma konteineritele annab; ja multicast DNS (port 5353), mis laseb printeritel ja muudel sinu võrgus olevatel seadmetel üksteist leida ja teatab seal ka sinu arvuti nime. Lisaks neile säilitab tulemüür UFW standardsed load pingi jaoks, aadressi saamiseks sinu ruuterilt (DHCP) ja UPnP avastamiseks. Isegi ssh on välja lülitatud, kuni lülitad selle sisse valiku _Seadistus > Turvalisus > SSHD_ kaudu, mis autoriseerib sinu SSH-võtme, lülitab välja parooliga sisselogimised ja alles seejärel avab pordi 22 (kiirusepiiranguga brute force'i vastu). Me isegi lukustame Docker juurdepääsu [ufw-docker](https://github.com/chaifeng/ufw-docker) seadistuse abil, et vältida sinu konteinerite kogemata maailmale paljastamist.
+3. *Archil on alati uusimad värskendused*: Arch, alusdistro, millele Omarchy on ehitatud, on pidevalt uuenev distributsioon. See tähendab, et iga turvanõrkus, mis avastatakse ja mis tahes paketis parandatakse, on kiiresti installimiseks saadaval `omarchy-update` abil. Nii kasutad alati kõige uuemaid ja turvalisemaid versioone kõigest.
+4. *Omarchy hooldab oma pakette ja peeglit*: Omarchy tugineb vaikimisi ainult Arch'i enda core/extra/multilib repositooriumide pakettidele (ARM-masinatel Arch Linux ARM-i omadele, lisaks Apple Siliconil Asahi ALARM) ja oma Omarchy Package Repository-le. Saad tarkvara installida otse AUR-ist, kuid baasinstall seda ei tee — ainult mõned valikulised installid, näiteks kolmandate osapoolte brauserid, võtavad AUR-ist.
+5. *Cloudflare kaitseb meid DDoS-i eest*: Omarchy levitamise taristu — ISO-d, Omarchy paketid, Arch peegel — on kaitstud Cloudflare'i hirmuäratava DDoS-kilbi taga ja majutatud nende CDN-is. See pakub suurepärast kättesaadavust.
 
 ## Paroolide muutmine
 
-Krüpteeritud paigaldusel on sul kaks parooli: üks, mis avab ketta alglaadimisel, ja üks, millega sisse logid ja `sudo`'t kasutad. Seadistus teeb need samaks. Mõlemat saab muuta Omarchy menüüs jaotise _Uuenda > Parool_ all — _Ketta krüpteerimine_ esimese ja _Kasutaja_ teise jaoks. Ketta parooli muutmine küsib esmalt praegust, nii et hoia see käepärast. Kui muutmine katkestatakse, käivita _Ketta krüpteerimine_ uuesti: see küsib parooli, mis ketta praegu avab, ja viib muudatuse lõpule.
+Krüpteeritud installil on sul kaks parooli: üks, mis avab ketta alglaadimisel, ja üks, millega logid sisse ja kasutad `sudo`-t. Seadistus teeb need samaks. Omarchy menüüs olev _Värskenda > Parool_ muudab mõlemat korraga, nii et need jäävad samaks: see küsib praegust kettaparooli, seejärel uut, muudab ketta parooli ja seab seejärel sinu sisselogimisparooli sellega vastavusse. Ilma ketta krüpteerimiseta muudab see ainult sinu sisselogimisparooli. Kui muutmine katkeb, käivita uuesti _Värskenda > Parool_: see küsib parooli, mis ketta nüüd avab, viib muudatuse lõpule ja seab sinu sisselogimisparooli selleks. Teise krüpteeritud ketta parooli muutmiseks käivita terminalis `omarchy-drive-password`.
 
-## Kasutatud masina edasiandmine
+## Juba kasutatud masina edasiandmine
 
-Kui annad oma masina kellelegi teisele üle, ei pea sa seda uuesti paigaldama. Käivita Omarchy menüüs _Seaded > Lähtesta arvuti_, kirjuta kinnituseks `reset` ja taaskäivita. See pühib iga kasutajakonto ja kõik kaustas `/home`, viskab minema kõik paketid ja süsteemimuudatused, mille alates paigaldamisest tegid, ja kustutab masina identiteedi — võrguühendused, hostivõtmed ja kõik. See, mis üles tuleb, on esimese alglaadimise seadistusviisard, valmis uuele omanikule oma nime, parooli ja krüpteerimisparooli sisestamiseks.
+Kui annad oma masina kellelegi teisele üle, ei pea sa seda uuesti installima. Käivita Omarchy menüüs _Eemalda > Tehase lähtestamine_, kirjuta kinnitamiseks `reset`, sisesta küsimisel oma ketta krüpteerimisparool ja taaskäivita. See pühib iga kasutajakonto ja kõik, mis on kaustas `/home`, viskab minema kõik paketid ja süsteemimuudatused, mille oled pärast installimist teinud, ning kustutab masina identiteedi — võrguühendused, host keys ja kõik. Mis uuesti käivitub, on esimeselt käivituselt tuttav seadistusviisard, valmis selleks, et selle uus omanik sisestaks oma nime, parooli ja krüpteerimisparooli.
 
-See töötab paigaldaja tehtud baashetktõmmise taastamisega, nii et see on saadaval ainult masinatel, mis on paigaldatud Omarchy ISO-lt. Ja krüpteerimata kettal on lähtestamine kustutamine, mitte turvaline pühkimine, nii et kui andmed olid tundlikud, tee selle asemel värske paigaldus.
+See toimib, taastades baasmomendipildi, mille installer teeb, nii et see on saadaval ainult masinatel, mis on installitud Omarchy ISO-st. Ja krüpteerimiseta installitud kettal, nagu vanemad installerid lubasid, on lähtestamine kustutamine, mitte turvaline ülekirjutamine, nii et kui andmed olid tundlikud, tee selle asemel värske install.
 
 ## Paroolita sudo
 
-Vahel tahad, et `sudo` lõpetaks küsimise, kõige sagedamini siis, kui tehisintellekti agent teeb sinu eest pika jada süsteemitööd. _Seaded > Turvalisus > Paroolita Sudo_ küsib, kui kauaks juurdepääsu lubada: **15 minutit**, **1 tund**, **1 päev** või **Alaliselt**. Punane hoiatusikoon ilmub teiste menüüriba näidikute kõrvale, kuni juurdepääs on aktiivne. Klõpsa sellel või käivita käsk uuesti, et juurdepääs välja lülitada. Saad anda ka oma minutite arvu (1 kuni 1440) käsuga `omarchy-sudo-passwordless 30` või kasutada käsku `omarchy-sudo-passwordless permanent`.
+Mõnikord soovid, et `sudo` lõpetaks küsimise, kõige sagedamini siis, kui AI agent teeb sinu eest pikka süsteemitööd. _Seadistus > Turvalisus > Paroolita sudo_ küsib, kui kauaks juurdepääsu lubada: **15 minutit**, **1 tund**, **1 päev** või **Püsivalt**. Juurdepääsu aktiivsuse ajal ilmub teiste menüüriba indikaatorite kõrvale punane hoiatusikoon. Klõpsa sellel või käivita käsk uuesti, et juurdepääs välja lülitada. Võid anda ka oma minutite arvu (1 kuni 1440) käsuga `omarchy-sudo-passwordless 30` või kasutada käsku `omarchy-sudo-passwordless permanent`.
 
-Ajastatud juurdepääs aegub automaatselt, sealhulgas kohe pärast tähtaja ületanud uinakust jätkamist. Arvuti taaskäivitamine lõpetab selle varakult. Alaline juurdepääs elab taaskäivitused üle ja jääb lubatuks, kuni selle keeled.
+Ajastatud juurdepääs aegub automaatselt, sealhulgas kohe pärast jätkamist peatamisest, mis ületas tähtaja. Arvuti taaskäivitamine lõpetab selle varakult. Püsiv juurdepääs säilib taaskäivituste korral ja jääb lubatuks, kuni selle keelad.
 
-Omarchy seadistuste paketi värskendamine või eemaldamine lõpetab iga ajutise loa enne selle aegumistoetuse muutumist. Kui käsk teatab autoriseerimis- või puhastusveast, lahenda see enne teise loa lubamist; viga ei tähenda, et paroolita juurdepääs oleks mitteaktiivne.
+Omarchy seadistuspaketi värskendamine või eemaldamine lõpetab iga ajutise loa, enne kui selle aegumistoes midagi muutub. Kui käsk annab autoriseerimis- või puhastusvea, lahenda see enne, kui proovid uut luba lubada; viga ei tähenda, et paroolita juurdepääs on mitteaktiivne.
 
-Ole selle suhtes selge pilguga: kuni see on sees, saab kõik, mis sinu kasutajana töötab, teha root'ina mida tahes ilma küsimata. See ongi kogu mõte ja see on ka kogu risk.
+Ole selle osas selge pilguga: kui see on sees, saab kõik, mis töötab sinu kasutajana, teha kõike root'ina, ilma et küsitaks. See on kogu mõte ja see on ka kogu risk.
 
-## Allkirjavõtmed
+## Paroolita sisselogimine
 
-Kõikide ISO allkirjade ja Omarchy repositooriumi pakettide avalik võti on `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([kinnita saidil openpgp.org](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). Pakett `omarchy/omarchy-keyring` sisaldab seda samuti ja seda kasutatakse võimalike värskenduste sujuvaks juurutamiseks.
+Mõned masinad peavad käivituma nii, et keegi pole kohal kettaparooli kirjutamas: kaugmasin, koduserver või üks, mille oled agendile andnud. _Seadistus > Turvalisus > Paroolita sisselogimine_ paneb ketta avava võtme alglaadimispilti, nii et masin käivitub otse sinu töölauale, **Järgmiseks käivituseks**, **Järgmiseks 3 käivituseks** või **Alati**. Unest ärkamine lõpetab ka sinu parooli küsimise. Käivita see uuesti, et see välja lülitada, mis eemaldab võtme kettalt.
 
-Iga ISO väljalaske allkirja leiad, lisades URL-ile .sig. Nagu https://iso.omarchy.org/omarchy-x.x.x.iso.sig.
+Kui see on sees, ei kaitse krüpteerimine enam masinat selle vastu, kes selle võtab: võti rändab sellega kaasa. Lülita see sisse ainult nii kauaks, kui sul seda vaja on.
+
+## Allkirjastamisvõtmed
+
+Kõigi ISO allkirjade ja Omarchy repo paketi avalik võti on `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([kontrolli openpgp.org-s](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). Pakett `omarchy/omarchy-keyring` sisaldab seda samuti ja seda kasutatakse võimalike värskenduste sujuvaks levitamiseks.
+
+Iga ISO väljalaske allkirja leiad, lisades selle URL-ile `.sig`, näiteks `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` või `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`.

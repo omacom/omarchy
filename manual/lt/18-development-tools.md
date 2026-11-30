@@ -2,34 +2,38 @@
 
 ## Alternatyvūs redaktoriai
 
-Pagal nutylėjimą Omarchy pristatoma kartu su [Neovim](https://neovim.io/), bet jei norėtumei kažko šiek tiek labiau įprasto ir pažįstamo, gali paleisti Omarchy meniu (`Super + Space`) ir peržiūrėti parinktis skiltyje _Įdiegti > Editor_. Ten išvardyti VSCode, Cursor, Zed, Sublime Text, Helix, Vim ir Emacs. Jei nerandi to, ko ieškai, užsuk į _Įdiegti > Package_ ir pažiūrėk, ar nėra Arch paketo (o jei nėra, bandyk _Įdiegti > AUR_ ir patikrink AUR).
+Omarchy naujuose įdiegimuose pagal numatytuosius nustatymus pateikiama su Plain kaip numatytuoju redaktoriumi ir iš anksto įdiegtu [Neovim](https://neovim.io/), bet jei norite kažko šiek tiek labiau įprasto ir pažįstamo, galite paleisti Omarchy Menu (`Super + Space`) ir peržiūrėti parinktis skiltyje _Install > Editor_. Ten išvardyti VSCode, Cursor, Zed, Sublime Text, Helix, Vim ir Emacs. Jei nerasite to, ko ieškote, apsilankykite _Install > Package_ ir pažiūrėkite, ar tai nėra Arch pakete (o jei ne, pabandykite _Install > AUR_ ir patikrinkite AUR).
 
-Originalusis `vi` redaktorius taip pat prieinamas iš karto. Paleisk `vi filename`, kad redaguotum failą terminale.
+Originalus `vi` redaktorius taip pat pasiekiamas iš karto. Paleiskite `vi filename`, kad redaguotumėte failą terminale.
 
-Temų atitikmenys siūlomi programoms `VSCode`, `Cursor`, `VSCodium` ir `Helix`.
+Temų derinimas siūlomas `VSCode`, `Cursor`, `VSCodium` ir `Helix`.
 
-Visos sistemos numatytąjį redaktorių gali nustatyti skiltyje `Nuostatos > Defaults > Editor`.
+Visos sistemos numatytąjį redaktorių galite nustatyti skiltyje `Setup > Defaults > Editor`.
 
 ## Aplinka
 
-Omarchy palaiko daugybės kūrimo aplinkų paruošimą per Omarchy meniu skiltį _Įdiegti > Development_ (`Super + Space`). Žinoma, ten rasi _Ruby on Rails_, bet ir visus tris pagrindinius JavaScript vykdymo aplinkos variklius (Node.js, Bun, Deno), taip pat populiarius PHP karkasus, tokius kaip Laravel ir Symfony. O dar yra Go, Rust, Python, Java, Elixir (su Phoenix), .NET, OCaml, Zig, Clojure ir Scala. Pasirinkimas tikrai platus!
+Omarchy palaiko daugybės kūrimo aplinkų nustatymą per Omarchy Menu (`Super + Space`) skiltį _Install > Development_. Žinoma, rasite _Ruby on Rails_, bet ir visus tris pagrindinius JavaScript vykdymo laikus (Node.js, Bun, Deno), taip pat populiarius PHP karkasus, tokius kaip Laravel ir Symfony. O, ir dar yra Go, Rust, Python, Java, Elixir (su Phoenix), .NET, OCaml, Zig, Clojure ir Scala. Tai labai platus pasirinkimas!
 
-Dauguma šių aplinkų valdoma naudojant [Mise](https://mise.jdx.dev/). Tai įrankis, leidžiantis diegti ir paleisti kelias programavimo kalbos versijas tame pačiame kompiuteryje. Tai tarsi rbenv ar rvm skirtas Ruby arba virtualenv skirtas Python, bet veikiantis su daugybe skirtingų aplinkų.
+Daugumą šių aplinkų tvarko [Mise](https://mise.jdx.dev/). Tai įrankis, leidžiantis įdiegti ir paleisti kelias programavimo kalbos versijas tame pačiame kompiuteryje. Tai panašu į rbenv ar rvm, skirtus Ruby, ar virtualenv, skirtą Python, bet veikia su daugybe skirtingų aplinkų.
 
-Kad įdiegtum, pavyzdžiui, Ruby, turėtum paleisti `mise use -g ruby`, kuris ir įdiegs Ruby, ir nustatys ją kaip visuotinę numatytąją. Arba, jei tavo projektas turi .ruby-version failą, gali tiesiog paleisti `mise i` to projekto šaknyje.
+Pavyzdžiui, norėdami įdiegti Ruby, paleistumėte `mise use -g ruby` – tai ir įdiegs Ruby, ir nustatys jį kaip visuotinį numatytąjį. Arba, jei jūsų projektas turi .ruby-version failą, galite tiesiog paleisti `mise i` to projekto šaknyje.
+
+## Iš anksto įdiegti CLI įrankiai
+
+`uv`, Node.js ir `playwright-cli` (kad agentai galėtų valdyti naršyklę naudodami įdiegtą Chrome) pateikiami įdiegti kaip paketai, o `omarchy update` palaiko juos atnaujintus kartu su likusia sistema. [Hunk](https://github.com/modem-dev/hunk) ir GitHub, Basecamp, Cloudflare bei HEY CLI pasiekiami vienu pasirinkimu skiltyje _Install > CLI_, o [kodavimo agentai](17-ai.md) – skiltyje _Install > AI > CLI_.
+
+mise tvarko tik tas vykdymo aplinkas, kurias nustatėte iš _Install > Development_; Omarchy per jį pati nieko neįdiegia. Paleiskite `omarchy update`, kad atnaujintumėte jas kartu su likusia Omarchy dalimi; `mup` slapyvardis atnaujina tik mise tvarkomus įrankius. Norėdami pridėti kitą įrankį į savo konfigūraciją, naudokite `mise use -g <tool>`.
 
 ## Docker
 
-[Docker](https://www.docker.com/) sunkiai reikia pristatinėti. Jis leidžia paleisti izoliuotus konteinerius, o Omarchy įdiegia viską, ko reikia, kad jis gerai veiktų, įskaitant patį Docker ir [Docker Compose](https://docs.docker.com/compose/).
+[Docker](https://www.docker.com/) vargu ar reikia pristatyti. Jis leidžia paleisti izoliuotus konteinerius, o Omarchy įdiegia viską, ko reikia, kad jis gerai veiktų, įskaitant patį Docker ir [Docker Compose](https://docs.docker.com/compose/).
 
-Pagal nutylėjimą tavo naudotojas *nėra* grupėje `docker`. Ta grupė iš esmės yra root be slaptažodžio — bet kas joje gali atlikti `docker run -v /:/host` ir perimti kompiuterį — tad vienas vienintelis nepageidaujamas scenarijus ar priklausomybė, veikianti tavo vardu, kitu atveju būtų vos per vieną komandą nuo root. Tad komandinėje eilutėje Docker paleidžiama su `sudo` (`sudo docker ps`, `sudo docker compose up`), o grafiniai įrankiai, kalbantys su tarnyba — Windows VM — paprašo leidimo, kai jo prireikia. Jei nori susigrąžinti patogumą be grupės ir supranti kompromisą, įjunk jį iš **Nuostatos > Security > Sudoless Docker** (arba paleisk `omarchy-setup-security-sudoless-docker`), kuris po įspėjimo įtraukia tave į grupę `docker`; tada paprastas `docker` ir alias `d` vėl veikia be `sudo`.
+Pagal numatytuosius nustatymus jūsų naudotojas *nėra* `docker` grupėje. Ta grupė iš esmės yra root be slaptažodžio – bet kas, kas joje yra, gali paleisti `docker run -v /:/host` ir perimti kompiuterį – todėl vienas nesąžiningas scenarijus ar priklausomybė, veikianti jūsų vardu, priešingu atveju būtų per vieną komandą nuo root. Taigi komandinėje eilutėje Docker paleidžiate su `sudo` (`sudo docker ps`, `sudo docker compose up`), o grafiniai įrankiai, kurie bendrauja su demonu – Windows VM – paprašo autorizacijos, kai jos reikia. Jei norite susigrąžinti patogumą, kai grupės nereikia, ir suprantate kompromisą, įjunkite tai skiltyje **Setup > Security > Sudoless Docker** (arba paleiskite `omarchy-setup-security-sudoless-docker`), kuri po įspėjimo pridės jus prie `docker` grupės; tada paprastas `docker` ir `d` slapyvardis vėl veiks be `sudo`.
 
-Įprastas duomenų bazes vietiniam kūrimui Docker'yje gali paruošti naudodamas _Įdiegti > Development > Docker DB_ Omarchy meniu.
+Įprastas duomenų bazes vietiniam kūrimui Docker galite nustatyti naudodami _Install > Development > Docker DB_ Omarchy meniu.
 
 ## GitHub CLI
 
-[GitHub CLI](https://cli.github.com/) leidžia autentifikuotis su savo GitHub paskyra ir naudojantis ja klonuoti privačias saugyklas. Jis prijungtas kaip vienas iš tingiai įsikraunančių mise trumpinių, tad pirmą kartą paleidus `gh`, jis pats įsidiegia. Kad autentifikuotumeisi, paleisk `gh auth login`. Tada gali iškviesti privačias saugyklas naudodamas `gh repo clone org/repo`.
+[GitHub CLI](https://cli.github.com/) yra `gh`, skirtas darbui su saugyklomis, problemomis ir pull request'ais iš terminalo. _Setup > Git_ įdiegia jį, kai ten pasirenkate prisijungti prie GitHub: atidaromas GitHub naujo žetono puslapis, kuriame jau užpildytas jūsų kompiuterio pavadinimas ir tinkamos apimtys, todėl jums tereikia sugeneruoti žetoną ir įklijuoti jį atgal. Arba įdiekite jį atskirai iš _Install > CLI > GitHub_. Tada `gh repo clone org/repo` nuklonuoja saugyklą; paleiskite `gh --help`, kad susipažintumėte su jo komandomis.
 
-Naudodamas šią komandą taip pat gali atlikti daugybę kitų GitHub operacijų. Tiesiog paleisk `gh`, kad pamatytum viską, kas įmanoma.
-
-Yra ir tingiai įsidiegiantis trumpinys `ghui`, skirtas pull request'ams valdyti TUI sąsajoje. O [lazygit](https://github.com/jesseduffield/lazygit) yra iš anksto įdiegtas, jei norėtum ir pačią git valdyti iš TUI.
+[Lazygit](https://github.com/jesseduffield/lazygit) yra iš anksto įdiegtas darbui su pačiu Git.

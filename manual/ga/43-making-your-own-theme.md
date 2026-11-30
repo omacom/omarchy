@@ -1,45 +1,41 @@
-# Do théama féin a dhéanamh
+# Ag déanamh do théama féin
 
-Is féidir leat do théamaí féin a chur le `~/.config/omarchy/themes`. Ní gá duit ach ceann de na cinn atá ann cheana a chóipeáil mar bhunús (féach in `/usr/share/omarchy/themes`), ansin athraigh é go do dhíchealltaitneamh. Chomh fada is atá do théama taobh istigh den fhillteán sin, beidh sé san áireamh sa roghchlár roghnaithe téama.
+Is féidir leat do théamaí féin a chur le `~/.config/omarchy/themes`. Níl ort ach ceann de na cinn atá ann cheana a chóipeáil mar bhunús (féach in `/usr/share/omarchy/themes`), ansin é a athrú mar is mian leat. Chomh fada is atá do théama taobh istigh den fhillteán sin, beidh sé san áireamh sa roghchlár roghnaithe téamaí.
 
-Is é `colors.toml` an príomhchomhad a chaithfidh tú a athrú. Sainmhíníonn sé sin an tacar dathanna a úsáidtear ansin chun cumraíochtaí a ghiniúint don teirminéal (Foot/Alacritty/Ghostty/Kitty), btop, Chromium, Hyprland, Neovim, Helix, VSCode, Obsidian, agus blaosc iomlán Omarchy (barra barr, roghchlár, fógraí, OSD, agus scáileán glais).
+Is é `colors.toml` an príomhchomhad a chaithfidh tú a athrú. Sainmhíníonn sé sin an tacar dathanna a úsáidtear ansin chun cumraíochtaí a ghiniúint don teirminéal (Foot/Alacritty/Ghostty/Kitty), do btop, Chromium, Hyprland, Neovim, Helix, VSCode, Obsidian, aipeanna Qt, do sholas cúlra an mhéarchláir, don mhodh ionchuir, don roghnóir comhroinnte scáileáin, d'íocóin na n-aipeanna, do roinnt uirlisí AI (Claude, Pi, Hermes, T3 Code, Herdr), agus do bhlaosc iomlán Omarchy (an barra barr, an roghchlár, fógraí, OSD, agus an scáileán glais).
 
-Is féidir leat an feidhmchlár Aether atá san áireamh a úsáid freisin chun téama nua a chruthú ag baint úsáide as comhéadan GUI álainn chun súgradh le dathanna agus cúlraí a chuardach. Ní gá duit ach é a thosú ón eangach feidhmchlár ar `Super + Alt + Space`.
+Is féidir leat an feidhmchlár Aether atá san áireamh a úsáid freisin chun téama nua a chruthú ag baint úsáide as comhéadan álainn GUI chun triail a bhaint as dathanna agus cúlraí a chuardach. Níl ort ach é a thosú ón eangach aipeanna ar `Super + Alt + Space`.
 
 ### Cad is féidir a bheith i dtéama suiteáilte
 
-Is féidir le téama a scríobhann tú féin i `~/.config/omarchy/themes` cibé rud is mian leat a bheith ann — is do mheaisín é agus do chomhad é, agus cuireann Omarchy é go léir i bhfeidhm.
+I dtéama a scríobhann tú féin in `~/.config/omarchy/themes` is féidir pé rud is maith leat a bheith — is é do mheaisín é agus is é do chomhad é, agus cuireann Omarchy é ar fad i bhfeidhm.
 
-Coinníonn téama a shuiteálann tú ó repo duine éigin eile le `omarchy theme install` gach rud atá ina dhath, agus cailleann sé an dornán comhad a rithfeadh cód ar do mheaisín: aon chomhad `.lua`, na cumraíochtaí teirminéil (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`), agus `vscode.json`. Is Lua é `hyprland.lua` téama a ritheann do chumadóir ag am logála isteach, ainmníonn cumraíocht teirminéil an clár a thosaíonn do theirminéal, agus ainmníonn `vscode.json` síneadh VSCode le suiteáil. Ba chóir go n-athródh téama duine éigin a shuiteáil cuma do dheisce, riamh a ritheann sé.
+Coinníonn téama a shuiteálann tú ó repo duine eile le `omarchy theme install` gach rud a bhaineann le dath, agus cailleann sé an dornán comhad a rithfeadh cód ar do mheaisín: aon chomhad `.lua`, cumraíochtaí an teirminéil (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`), agus `vscode.json`. Is Lua é `hyprland.lua` téama a ritheann do chumadóir ag logáil isteach, ainmníonn cumraíocht teirminéil an clár a thosaíonn do theirminéal, agus ainmníonn `vscode.json` síneadh VSCode atá le suiteáil. Ba chóir go n-athródh suiteáil téama duine éigin an chuma atá ar do dheasc, ní an rud a ritheann sí choíche.
 
-Oibríonn gach rud eile go díreach fós mar a scríobh údar an téama é — coinnítear `btop.theme`, `chromium.theme`, `helix.toml`, `icons.theme`, `shell.toml`, na cúlraí agus na réamhamhairc go léir. Ní athghintear ach an méid a scaoileadh ó `colors.toml` ar do mheaisín.
+Oibríonn gach rud eile fós díreach mar a scríobh údar an téama é — coimeádtar `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, na cúlraí agus na réamhamhairc ar fad. Ní athghintear ó `colors.toml` ar do mheaisín ach an méid a cuireadh ar leataobh.
 
-Insíonn Omarchy an difríocht eatarthu de réir an bhfuil a repo git féin ag an téama istigh ann, is é sin an méid a fhágann `omarchy theme install` ina dhiaidh nuair a chlónálann sé. Mar sin fanann téama a scríobh tú leat féin, agus fanann ceann a tharraing tú den idirlíon ina dhathanna.
+Déanann Omarchy idirdhealú idir an dá cheann de réir an bhfuil a repo git féin taobh istigh den téama, agus sin a fhágann `omarchy theme install` ina dhiaidh nuair a chlónálann sé. Mar sin fanann téama a scríobh tú leatsa, agus fanann ceann a tharraing tú ón idirlíon ina dhathanna.
 
-### Mód solais
+### Mód éadrom
 
-Má tá téama móid solais á dhéanamh agat, socraigh `mode = "light"` ag barr do `colors.toml`. Ansin péireálfar go huathoibríoch é le mód solais do na feidhmchláir go léir. (Oibríonn an seanbhealach chun comhad folamh ar a dtugtar `light.mode` a chur uaigneas i bhfréamh do théama fós freisin.)
+Más téama móid éadroim atá á dhéanamh agat, socraigh `mode = "light"` ag barr do `colors.toml`. Ansin péireálfar go huathoibríoch é le mód éadrom do na haipeanna ar fad. (Oibríonn an seanbhealach fós freisin, comhad folamh darb ainm `light.mode` a fhágáil i bhfréamh do théama.)
 
-### Dathanna deilbhíní
+### Scáileáin tosaithe agus logála isteach
 
-Más mian leat deilbhíní an bhainisteora comhad a mheaitseáil le dath do théama, cuir comhad ar a dtugtar `icons.theme` leis le hainm an tacair deilbhíní is mian leat a úsáid. De réir réamhshocraithe, is iad na roghanna: `Yaru Yaru-blue Yaru-dark Yaru-magenta Yaru-olive Yaru-prussiangreen Yaru-purple Yaru-red Yaru-sage Yaru-wartybrown Yaru-yellow`.
+Tarraingíonn an scáileán a iarrann pasfhocal an tiomántáin ag an tosú, agus an scáileán logála isteach, lógó Omarchy i ndath `accent` do théama ar a `background`, leis an réimse pasfhocail ina `foreground` agus `red` le haghaidh pasfhocal mícheart. Níl aon rud breise le cur ar fáil dóibh: ní úsáideann Omarchy `unlock.png` nó `preview-unlock.png` téama a thuilleadh. Ar Mhacanna Apple Silicon, coinníonn scáileán pasfhocail an tiomántáin cuma réamhshocraithe Omarchy is cuma cén téama atá ann.
 
-### Íomhá díghlasála
+### Téamaí a chur ar aipeanna nach gclúdaíonn Omarchy
 
-Liostófar téamaí a sholáthraítear le híomhánna `unlock.png` agus `preview-unlock.png` faoi _Stíl > Díghlasáil_. B'fhearr gur png trédhearcach a bheadh i do `unlock.png`. Agus is féidir leat an íomhá réamhamhairc a chruthú ag baint úsáide as `omarchy plymouth preview`.
+Má úsáideann tú aip nach bhfuil sa liosta sin, is féidir leat a mhúineadh do Omarchy conas í a théamú tú féin le teimpléad. Fág comhad in `~/.config/omarchy/themed/` ainmnithe i ndiaidh na cumraíochta a ghineann sé móide síneadh `.tpl`, agus scríobh an chumraíocht le `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` go `{{ color15 }}`, agus an chuid eile den phailéad mar áitchoimeádáin. Gach uair a athraíonn tú téamaí, athghintear an comhad le dathanna an téama sin.
 
-### Feidhmchláir nach gclúdaíonn Omarchy a théamú
-
-Má úsáideann tú feidhmchlár nach bhfuil sa liosta sin, is féidir leat Omarchy a mhúineadh chun é a théamú tú féin le teimpléad. Buail comhad i `~/.config/omarchy/themed/` ainmnithe i ndiaidh na cumraíochta a ghineann sé móide síneadh `.tpl`, agus scríobh an chumraíocht le `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` trí `{{ color15 }}`, agus an chuid eile den phailéad mar áitchoimeádaithe. Gach uair a athraíonn tú téamaí, athghintear an comhad le dathanna an téama sin.
-
-Tá `alacritty.toml.tpl.sample` lántraithe sa fhillteán sin le cóipeáil uaidh — liostaíonn sé gach athróg is féidir leat a úsáid, móide na modhnóirí `_strip` agus `_rgb` le haghaidh feidhmchlár ar mian leo a gcuid dathanna gan an `#` nó mar RGB deachúlach. Glacann do theimpléid tosaíocht ar theimpléid Omarchy féin, mar sin is féidir leat é seo a úsáid freisin chun sárú a dhéanamh ar an gcaoi a dtéamáiltear feidhmchlár ionsuite.
+Tá `alacritty.toml.tpl.sample` lántráchta san fhillteán sin ar féidir leat cóipeáil uaidh — liostaíonn sé gach athróg is féidir leat a úsáid, móide na modhnóirí `_strip` agus `_rgb` d'aipeanna ar mian leo a ndathanna gan an `#` nó mar RGB deachúlach. Tá tosaíocht ag do theimpléid thar theimpléid Omarchy féin, mar sin is féidir leat é seo a úsáid freisin chun an dóigh a dtéamaítear aip ionsuite a shárú.
 
 ### Do théama a dháileadh
 
-Más mian leat do théama a dháileadh ionas gur féidir le daoine eile é a úsáid, caithfidh tú é a chur ar fhreastalaí git poiblí, cosúil le GitHub. Ansin is féidir le daoine é a shuiteáil ag baint úsáide as _Suiteáil > Style > Theme_ sa roghchlár Omarchy ag baint úsáide as an URL sin. Moltar go leanfá coinbhinsiún ainmniúcháin `omarchy-[themename]-theme`, óir taispeánfar an téama i gceart mar `[themename]` amháin sa roghchlár roghnaithe téama tar éis na suiteála.
+Más mian leat do théama a dháileadh ionas gur féidir le daoine eile é a úsáid, ní mór duit é a chur ar fhreastalaí git poiblí, cosúil le GitHub. Ansin is féidir le daoine é a shuiteáil tríd _Install > Style > Theme_ sa roghchlár Omarchy ag baint úsáide as an URL sin. Moltar duit coinbhinsiún ainmniúcháin `omarchy-[themename]-theme` a leanúint, mar go dtaispeánfar an téama i gceart mar `[themename]` amháin sa roghchlár roghnaithe téamaí tar éis na suiteála.
 
-Éiríonn an t-iarmhar sin `[themename]` ina ainm comhadlainne don téama, mar sin caithfidh sé a bheith ina cheann is féidir le Omarchy a thabhairt timpeall go sábháilte: caithfidh sé tosú le litir, digit, nó bunlíne, agus féadfaidh litreacha, digití, `.`, `_`, `+`, agus `-` a bheith sa chuid eile. Íslítear ceannlitreacha duit, ach diúltaítear aon rud eile — spás, comhartha athfhriotail, carachtar neamh-Bhéarla — ag am suiteála seachas é a iompú ina ainm comhadlainne. Mar sin suiteálann `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme`, agus `omarchy-c++-theme` go léir go maith.
+Éiríonn an `[themename]` atá fágtha ina ainm eolaire ar an téama, mar sin caithfidh sé a bheith ar cheann is féidir le Omarchy a thabhairt thart go sábháilte: caithfidh sé tosú le litir, le digit, nó le fostríoc, agus is féidir leis an gcuid eile litreacha, digití, `.`, `_`, `+`, agus `-` a choinneáil. Íslítear litreacha móra ar do shon, ach diúltaítear d'aon rud eile — spás, comhartha athfhriotail, carachtar neamh-Bhéarla — ag am na suiteála seachas é a thiontú ina ainm eolaire. Mar sin suiteálann `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme`, agus `omarchy-c++-theme` ar fad gan fadhb.
 
-Cuimhnigh, a luaithe a shuiteáiltear ó repo é, go scaoiltear aon `.lua`, cumraíocht teirminéil nó `vscode.json` a sheolann sé, mar sin ná tóg an téama timpeall orthu sin.
+Cuimhnigh, nuair a bheidh sé suiteáilte ó repo, go gcaillfear aon `.lua`, cumraíocht teirminéil nó `vscode.json` a chuireann sé ar fáil, mar sin ná tóg an téama timpeall orthu sin.
 
-Is féidir leat do théama a chur le [leathanach na dtéamaí breise](https://omarchy.org/themes/) trí iarratas tarraingthe a sheoladh chuig [repo omarchy-site](https://github.com/omacom-io/omarchy-site).
+Is féidir leat do théama a chur leis [an leathanach téamaí breise](https://omarchy.org/themes/) trí iarratas tarraingthe a sheoladh chuig [an repo omarchy-site](https://github.com/omacom-io/omarchy-site).
