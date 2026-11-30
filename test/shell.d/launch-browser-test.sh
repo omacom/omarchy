@@ -271,3 +271,52 @@ launch_webapp
 grep -F -- '-- google-chrome-stable --app=https://example.test/app' "$launch_log" >/dev/null ||
   fail "a web app falls back to Chrome over Chromium" "$(cat "$launch_log" 2>/dev/null)"
 pass "web app launcher falls back to Chrome, then Chromium, when the default is not Chromium-based"
+
+# An update restarts the hidden browser only while none of its windows, web
+# apps included, are open, and leaves it alone when they can't be listed.
+cat >"$mock_bin/systemctl" <<'SH'
+#!/bin/bash
+if [[ $2 == "show" ]]; then
+  echo "${OMARCHY_TEST_MAINPID:-4242}"
+else
+  printf '%s\n' "$*" >>"$OMARCHY_TEST_SYSTEMCTL"
+fi
+SH
+cat >"$mock_bin/hyprctl" <<'SH'
+#!/bin/bash
+[[ -n $OMARCHY_TEST_CLIENTS ]] && echo "$OMARCHY_TEST_CLIENTS"
+SH
+chmod +x "$mock_bin/systemctl" "$mock_bin/hyprctl"
+systemctl_log="$test_tmp/systemctl"
+restart_prewarm() {
+  rm -f "$systemctl_log"
+  PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_SYSTEMCTL="$systemctl_log" OMARCHY_TEST_CLIENTS="$1" \
+    OMARCHY_TEST_MAINPID="${2:-4242}" bash "$ROOT/bin/omarchy-restart-browser-prewarm"
+}
+restart_prewarm '[{"pid": 1, "class": "Alacritty"}]'
+[[ $(cat "$systemctl_log" 2>/dev/null) == "--user restart omarchy-browser-prewarm.service" ]] ||
+  fail "a hidden browser with no windows is restarted after an update"
+restart_prewarm '[{"pid": 4242, "class": "chrome-app.hey.com__-Default"}]'
+[[ ! -e $systemctl_log ]] || fail "a hidden browser showing a web app is not restarted under it"
+restart_prewarm ''
+[[ ! -e $systemctl_log ]] || fail "a hidden browser whose windows can't be listed is left alone"
+restart_prewarm '' 0
+[[ $(cat "$systemctl_log" 2>/dev/null) == "--user restart omarchy-browser-prewarm.service" ]] ||
+  fail "an update starts the hidden browser when none is running, windows or not"
+pass "an update restarts the hidden browser only while it has no windows open"
+
+# Only the browser itself is kept running hidden. Here chromium resolves to a
+# stand-in outside /usr/bin, as a user's wrapper would, so it is never started.
+prewarm_log="$test_tmp/prewarm"
+cat >"$XDG_CONFIG_HOME/mimeapps.list" <<'EOF'
+[Default Applications]
+x-scheme-handler/http=chromium.desktop
+EOF
+cat >"$mock_bin/chromium" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >"$OMARCHY_TEST_PREWARM"
+SH
+HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PREWARM="$prewarm_log" \
+  bash "$ROOT/bin/omarchy-launch-browser-prewarm"
+[[ ! -e $prewarm_log ]] || fail "a wrapper standing in for the browser is not kept running" "$(cat "$prewarm_log")"
+pass "only the browser itself, not a wrapper in its place, is kept running hidden"
