@@ -110,13 +110,13 @@ hl = {
 dofile(os.getenv("ROOT") .. "/default/hypr/toggles/window-dim-borders.lua")
 LUA
   }
-  [[ $(dim_borders '{ colors = { "0xFF89B4FA" }, angle = 0 }') == "rgba(455a7dFF) 0" ]] ||
-    fail "dim borders halve the theme's border color"
-  [[ $(dim_borders '{ colors = { "0xAA33CCFF", "0xEE00FF99" }, angle = 45 }') == "rgba(1a6680AA) rgba(00804dEE) 45" ]] ||
+  [[ $(dim_borders '{ colors = { "0xFF89B4FA" }, angle = 0 }') == "rgba(607eafFF) 0" ]] ||
+    fail "dim borders dim the theme's border color"
+  [[ $(dim_borders '{ colors = { "0xAA33CCFF", "0xEE00FF99" }, angle = 45 }') == "rgba(248fb3AA) rgba(00b36bEE) 45" ]] ||
     fail "dim borders keep a gradient's stops, alpha and angle"
   [[ $(dim_borders '{ colors = { "89b4fa" } }') == "unset" ]] ||
     fail "dim borders leave a border they cannot read alone"
-  pass "dim borders halve the theme's border and keep its alpha and angle"
+  pass "dim borders dim the theme's border and keep its alpha and angle"
 else
   skip "lua is not installed"
 fi
