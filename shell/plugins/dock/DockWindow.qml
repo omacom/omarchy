@@ -311,10 +311,17 @@ PanelWindow {
     if (window.autohide) hideTimer.restart()
   }
 
+  function slotCenter(slot, axis) {
+    var center = axis === "x" ? slot.width / 2 : slot.height / 2
+    for (var item = slot; item && item !== window.contentItem; item = item.parent)
+      center += axis === "x" ? item.x : item.y
+    return center
+  }
+
   // Place the menu inward of the dock at the actual click, including gaps.
   function popupX(slot, popup) {
     if (!slot) return 0
-    var center = slot === body ? window.menuPoint.x : body.x + slots.x + slot.x + slot.width / 2
+    var center = slot === body ? window.menuPoint.x : window.slotCenter(slot, "x")
     if (window.position === "left") return body.x + body.width + window.gap
     if (window.position === "right") return body.x - window.gap - popup.width
     return Math.max(window.gap, Math.min(window.width - popup.width - window.gap, center - popup.width / 2))
@@ -343,7 +350,7 @@ PanelWindow {
 
   function popupY(slot, popup) {
     if (!slot) return 0
-    var center = slot === body ? window.menuPoint.y : body.y + slots.y + slot.y + slot.height / 2
+    var center = slot === body ? window.menuPoint.y : window.slotCenter(slot, "y")
     if (window.position === "top") return body.y + body.height + window.gap
     if (window.position === "bottom") return body.y - window.gap - popup.height
     return Math.max(window.gap, Math.min(window.height - popup.height - window.gap, center - popup.height / 2))
@@ -670,7 +677,7 @@ PanelWindow {
       if (event.button === Qt.RightButton) {
         if (appsSlot.iconContains(event)) window.openSettingsMenu(appsSlot, event.x, event.y)
         else {
-          var point = appsSlot.mapToItem(body, event.x, event.y)
+          var point = appsSlot.mouse.mapToItem(body, event.x, event.y)
           window.openSettingsMenu(body, point.x, point.y)
         }
         return
