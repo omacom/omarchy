@@ -11,8 +11,10 @@ trap 'rm -rf -- "$test_dir"' EXIT
 first_project="$test_dir/first \"project's\" \$HOME \`true\` files"
 mkdir -p "$first_project" "$test_dir/second project"
 log="$test_dir/tmux.log"
+calls_log="$test_dir/calls.log"
 
 tmux() {
+  printf '%s\n' "$*" >>"$calls_log"
   if [[ $1 == "new-window" ]]; then
     echo "new-pane"
   elif [[ $1 == "split-window" && " $* " == *" -P "* ]]; then
@@ -59,3 +61,33 @@ pass "tdlm passes no second agent when none is given"
 EDITOR="nvim" tdl "codex"
 [[ $(<"$select_log") == "current-pane" ]] || fail "tdl focuses the editor pane" "$(cat "$select_log")"
 pass "tdl focuses the editor pane"
+
+check_extra_arg_rejected() {
+  local fn="$1" mode="$2"
+  local expected_usage="Usage: $fn <c|cx|codex|other_ai> [<second_ai>]"
+  local output="" status=0
+
+  : >"$calls_log"
+  if [[ $mode == "inside" ]]; then
+    output=$(
+      export TMUX="fake-tmux" TMUX_PANE="current-pane" EDITOR="nvim"
+      "$fn" "codex" "claude" "extra" 2>&1
+    ) || status=$?
+  else
+    output=$(
+      unset TMUX TMUX_PANE
+      export EDITOR="nvim"
+      "$fn" "codex" "claude" "extra" 2>&1
+    ) || status=$?
+  fi
+
+  (( status == 1 )) || fail "$fn rejects a third argument ($mode tmux)" "expected status 1, got $status; output: $output"
+  [[ $output == "$expected_usage" ]] || fail "$fn prints usage for a third argument ($mode tmux)" "expected: $expected_usage; actual: $output"
+  [[ ! -s $calls_log ]] || fail "$fn makes no tmux calls for a third argument ($mode tmux)" "$(cat "$calls_log")"
+  pass "$fn rejects a third argument ($mode tmux)"
+}
+
+check_extra_arg_rejected tdl inside
+check_extra_arg_rejected tdl outside
+check_extra_arg_rejected tdlm inside
+check_extra_arg_rejected tdlm outside
