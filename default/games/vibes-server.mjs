@@ -487,10 +487,11 @@ function ensureEditableCopy(slug) {
   const resolved = resolveGameDir(slug);
   if (!resolved) return { error: `No game called ${slug}` };
   if (!resolved.shipped) return { dir: resolved.dir, copied: false };
-  execFileSync(path.join(OMARCHY_PATH, 'bin', 'omarchy-games-vibes-copy'), [slug], {
+  execFileSync(path.join(OMARCHY_BIN, 'omarchy-games-vibes-copy'), [slug], {
     encoding: 'utf8',
     timeout: 10000,
   });
+  knownUserGames.add(slug);
   return { dir: path.join(VIBES_DIR, slug), copied: true };
 }
 
@@ -1463,9 +1464,7 @@ const gamesServer = http.createServer((req, res) => {
     try {
       const st = fs.fstatSync(fd);
       if (st.size > 16 * 1024 * 1024) { res.writeHead(413); return res.end('File too large'); }
-      const buf = Buffer.allocUnsafe(st.size);
-      fs.readSync(fd, buf, 0, st.size, 0);
-      html = buf.toString('utf8');
+      html = fs.readFileSync(fd, 'utf8');
     } finally {
       try { fs.closeSync(fd); } catch {}
     }
