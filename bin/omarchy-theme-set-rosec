@@ -58,23 +58,21 @@ if isinstance(prompt, dict) and "theme" in prompt:
   if not found_prompt_theme:
     kept = []
     in_prompt = False
-    skip_inline_table = 0
+    in_root = True
     for line in text.splitlines(keepends=True):
       header = line.split("#", 1)[0].strip()
-      if header.startswith("[") and header.endswith("]") and not header.startswith("[["):
+      if header.startswith("["):
+        in_root = False
         try:
           parsed_header = tomllib.loads(header + "\n")
         except tomllib.TOMLDecodeError:
           parsed_header = {}
-        in_prompt = "prompt" in parsed_header and isinstance(parsed_header["prompt"], dict)
-      code = line
-      if skip_inline_table:
-        skip_inline_table += code.count("{") - code.count("}")
-        continue
-      assignment = re.match(r'''^[ \t]*(?:(?:prompt|"prompt"|'prompt')[ \t]*\.[ \t]*)?(?:theme|"theme"|'theme')(?:[ \t]*\.[^=]+)?[ \t]*=[ \t]*(.*)$''', code)
-      if assignment and (in_prompt or re.match(r'''^[ \t]*(?:prompt|"prompt"|'prompt')[ \t]*\.[ \t]*''', code)):
-        value = assignment.group(1)
-        skip_inline_table = value.count("{") - value.count("}")
+        in_prompt = parsed_header == {"prompt": {}}
+      code = line.split("#", 1)[0]
+      assignment = re.match(r'''^[ \t]*(?:(?:prompt|"prompt"|'prompt')[ \t]*\.[ \t]*)?(?:theme|"theme"|'theme')(?:[ \t]*\.[ \t]*(?:[A-Za-z0-9_-]+|"[^"]+"|'[^']+'))?[ \t]*=''',
+                           code)
+      dotted_prompt = re.match(r'''^[ \t]*(?:prompt|"prompt"|'prompt')[ \t]*\.[ \t]*''', code)
+      if assignment and ((in_prompt and not dotted_prompt) or (in_root and dotted_prompt)):
         continue
       kept.append(line)
     text = "".join(kept)
@@ -219,23 +217,21 @@ if isinstance(existing_prompt, dict) and "theme" in existing_prompt:
   if not found_prompt_theme:
     kept = []
     in_prompt = False
-    skip_inline_table = 0
+    in_root = True
     for line in existing_text.splitlines(keepends=True):
       header = line.split("#", 1)[0].strip()
-      if header.startswith("[") and header.endswith("]") and not header.startswith("[["):
+      if header.startswith("["):
+        in_root = False
         try:
           parsed_header = tomllib.loads(header + "\n")
         except tomllib.TOMLDecodeError:
           parsed_header = {}
-        in_prompt = "prompt" in parsed_header and isinstance(parsed_header["prompt"], dict)
-      code = line
-      if skip_inline_table:
-        skip_inline_table += code.count("{") - code.count("}")
-        continue
-      assignment = re.match(r'''^[ \t]*(?:(?:prompt|"prompt"|'prompt')[ \t]*\.[ \t]*)?(?:theme|"theme"|'theme')(?:[ \t]*\.[^=]+)?[ \t]*=[ \t]*(.*)$''', code)
-      if assignment and (in_prompt or re.match(r'''^[ \t]*(?:prompt|"prompt"|'prompt')[ \t]*\.[ \t]*''', code)):
-        value = assignment.group(1)
-        skip_inline_table = value.count("{") - value.count("}")
+        in_prompt = parsed_header == {"prompt": {}}
+      code = line.split("#", 1)[0]
+      assignment = re.match(r'''^[ \t]*(?:(?:prompt|"prompt"|'prompt')[ \t]*\.[ \t]*)?(?:theme|"theme"|'theme')(?:[ \t]*\.[ \t]*(?:[A-Za-z0-9_-]+|"[^"]+"|'[^']+'))?[ \t]*=''',
+                           code)
+      dotted_prompt = re.match(r'''^[ \t]*(?:prompt|"prompt"|'prompt')[ \t]*\.[ \t]*''', code)
+      if assignment and ((in_prompt and not dotted_prompt) or (in_root and dotted_prompt)):
         continue
       kept.append(line)
     existing_text = "".join(kept)
