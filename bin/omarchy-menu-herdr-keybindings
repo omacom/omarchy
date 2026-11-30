@@ -263,6 +263,12 @@ END {
     if (output_mode == "records" && action ~ /^navigate_/) continue
 
     if (output_mode == "records") {
+      if (action == "switch_tab" && bindings[action] == "prefix+1..9") {
+        for (tab = 1; tab <= 9; tab++) {
+          printf "%-32s → %s\t%d\t%s\n", tab, "Switch tab " tab, tab, bindings["prefix"]
+        }
+        continue
+      }
       printf "%-32s → %s\t%s\t%s\n", combos[action], describe(action), bindings[action], bindings["prefix"]
     } else {
       printf "%-32s → %s\n", combos[action], describe(action)
@@ -299,6 +305,8 @@ herdr_key() {
     comma) printf 'COMMA\n' ;;
     period) printf 'PERIOD\n' ;;
     slash) printf 'SLASH\n' ;;
+    \[) printf 'BRACKETLEFT\n' ;;
+    ';') printf 'SEMICOLON\n' ;;
     semicolon) printf 'SEMICOLON\n' ;;
     apostrophe) printf 'APOSTROPHE\n' ;;
     backtick) printf 'GRAVE\n' ;;
