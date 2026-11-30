@@ -22,7 +22,7 @@ fi
 current_theme_dir="$state_home/omarchy/current/theme"
 current_ui_file="$current_theme_dir/ui.toml"
 shell_config="$config_home/omarchy/shell.toml"
-ui_state_lock="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-ui-state.lock"
+ui_state_lock="$state_home/omarchy/.ui-state.lock"
 
 usage() {
   echo "Usage: omarchy-theme-write-ui-state [--rounding <int>] [--text-size <int>] [--output-dir <dir>]"
@@ -92,9 +92,48 @@ while (( $# > 0 )); do
   esac
 done
 
+normalize_dir_path() {
+  local raw="$1" p
+  [[ -n $raw ]] || return 1
+  # Reject any '.' or '..' path segments so symlink checks cannot be bypassed
+  # with paths like /tmp/link/. or /tmp/link/..
+  if [[ $raw == "." || $raw == ".." || $raw == ./* || $raw == ../* || $raw == */. || $raw == */.. || $raw == */./* || $raw == */../* ]]; then
+    return 1
+  fi
+  p="$raw"
+  while [[ $p == *"//"* ]]; do
+    p="${p//\/\//\/}"
+  done
+  while [[ $p != "/" && $p == */ ]]; do
+    p="${p%/}"
+  done
+  printf '%s\n' "$p"
+}
+
+canonical_parent_leaf() {
+  local path="$1" parent leaf resolved_parent
+  parent=$(dirname -- "$path")
+  leaf=$(basename -- "$path")
+  if resolved_parent=$(cd -- "$parent" 2>/dev/null && pwd -P); then
+    printf '%s/%s\n' "${resolved_parent%/}" "$leaf"
+  else
+    printf '%s\n' "$path"
+  fi
+}
+
+current_theme_dir=$(normalize_dir_path "$current_theme_dir")
+current_ui_file="$current_theme_dir/ui.toml"
 theme_dir="$current_theme_dir"
+use_lock=true
+
 if [[ -n $output_dir ]]; then
-  theme_dir="$output_dir"
+  if ! theme_dir=$(normalize_dir_path "$output_dir"); then
+    echo "Invalid --output-dir path: $output_dir" >&2
+    exit 1
+  fi
+  if [[ $theme_dir != "$current_theme_dir" && $(canonical_parent_leaf "$theme_dir") != "$(canonical_parent_leaf "$current_theme_dir")" ]]; then
+    use_lock=false
+  fi
 fi
 ui_file="$theme_dir/ui.toml"
 
@@ -193,7 +232,12 @@ fi
 
 # Serialize writes to the live current/theme directory with omarchy-theme-set's
 # directory swap so mkdir -p can never race between rm -rf and mv.
-if [[ -z $output_dir ]]; then
+if [[ $use_lock == "true" ]]; then
+  mkdir -p "$state_home/omarchy"
+  if [[ -L $ui_state_lock ]]; then
+    echo "Refusing symlinked lock file: $ui_state_lock" >&2
+    exit 1
+  fi
   exec 7>"$ui_state_lock"
   flock 7
 fi

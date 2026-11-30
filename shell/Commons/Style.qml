@@ -384,10 +384,12 @@ QtObject {
 
   property bool refreshPending: false
   property bool fontResolvePending: false
+  property bool hasRounding: false
   property bool uiStatePending: false
-  property int uiStateRounding: -1
   property int uiStateRunningRounding: -1
+  property int uiStateRunningTextSize: -1
   property int lastSyncedRounding: -1
+  property int lastSyncedTextSize: -1
 
   function refresh() {
     if (hyprctlProc.running) {
@@ -401,24 +403,25 @@ QtObject {
     refreshTimer.restart()
   }
 
-  function syncUiState(rounding) {
-    if (rounding === lastSyncedRounding && !uiStateProc.running) return
-    uiStateRounding = rounding
+  function syncUiState() {
+    if (!hasRounding) return
+    if (cornerRadius === lastSyncedRounding && fontBaseSize === lastSyncedTextSize && !uiStateProc.running) return
     if (uiStateProc.running) {
       uiStatePending = true
       return
     }
-    uiStateRunningRounding = rounding
-    uiStateProc.command = ["omarchy-theme-write-ui-state", "--rounding", String(rounding)]
+    uiStateRunningRounding = cornerRadius
+    uiStateRunningTextSize = fontBaseSize
+    uiStateProc.command = ["omarchy-theme-write-ui-state", "--rounding", String(cornerRadius)]
     uiStateProc.running = true
   }
 
   function applyRoundingOption(json) {
     var n = Number(json.int)
     if (isFinite(n) && n >= 0) {
-      var rounded = Math.round(n)
-      cornerRadius = rounded
-      syncUiState(rounded)
+      cornerRadius = Math.round(n)
+      hasRounding = true
+      syncUiState()
     }
   }
 
@@ -522,6 +525,7 @@ QtObject {
     barScaleWithFont = nextBarScaleWithFont
     spacingOverrides = spacingOut
     styleOverrides = styleOut
+    syncUiState()
   }
 
   property Process hyprctlProc: Process {
@@ -539,17 +543,21 @@ QtObject {
     }
   }
 
-  // Publish effective rounding to current/theme/ui.toml so sandboxed apps
-  // follow Hyprland config reloads without compositor socket access.
+  // Publish effective rounding and text size to current/theme/ui.toml so
+  // sandboxed apps follow Hyprland reloads and shell.toml edits without polling.
   property Process uiStateProc: Process {
     id: uiStateProc
     onExited: function(exitCode) {
-      if (exitCode === 0) root.lastSyncedRounding = root.uiStateRunningRounding
+      if (exitCode === 0) {
+        root.lastSyncedRounding = root.uiStateRunningRounding
+        root.lastSyncedTextSize = root.uiStateRunningTextSize
+      }
       if (root.uiStatePending) {
         root.uiStatePending = false
-        if (root.uiStateRounding !== root.lastSyncedRounding) {
-          root.uiStateRunningRounding = root.uiStateRounding
-          command = ["omarchy-theme-write-ui-state", "--rounding", String(root.uiStateRounding)]
+        if (root.cornerRadius !== root.lastSyncedRounding || root.fontBaseSize !== root.lastSyncedTextSize) {
+          root.uiStateRunningRounding = root.cornerRadius
+          root.uiStateRunningTextSize = root.fontBaseSize
+          command = ["omarchy-theme-write-ui-state", "--rounding", String(root.cornerRadius)]
           running = true
         }
       }

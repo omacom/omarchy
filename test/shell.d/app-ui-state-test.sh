@@ -178,7 +178,7 @@ if env -u HYPRLAND_INSTANCE_SIGNATURE \
 fi
 rmdir "$custom_state/omarchy/current/theme/ui.toml"
 
-# Symlinked theme_dir is refused cleanly.
+# Symlinked theme_dir is refused cleanly (including with trailing slash or /. via --output-dir).
 bad_state="$test_tmp/bad-state"
 mkdir -p "$bad_state/omarchy/current" "$test_tmp/outside"
 ln -s "$test_tmp/outside" "$bad_state/omarchy/current/theme"
@@ -188,7 +188,31 @@ if env -u HYPRLAND_INSTANCE_SIGNATURE \
   "$ROOT/bin/omarchy-theme-write-ui-state" --rounding 5 >/dev/null 2>&1; then
   fail "omarchy-theme-write-ui-state refuses a symlinked theme directory"
 fi
+for bad_out in \
+  "$bad_state/omarchy/current/theme/" \
+  "$bad_state/omarchy/current/theme/." \
+  "$bad_state/omarchy/current/theme/../outside"; do
+  if env -u HYPRLAND_INSTANCE_SIGNATURE \
+    HOME="$home" XDG_STATE_HOME="$custom_state" XDG_CONFIG_HOME="$custom_config" XDG_RUNTIME_DIR="$test_tmp" \
+    OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-theme-write-ui-state" --rounding 5 --output-dir "$bad_out" >/dev/null 2>&1; then
+    fail "omarchy-theme-write-ui-state refuses symlink/dot-segment --output-dir: $bad_out"
+  fi
+done
 [[ ! -e $test_tmp/outside/ui.toml ]] || fail "symlinked theme directory does not receive ui.toml"
+
+# Lock file lives under state_home (not XDG_RUNTIME_DIR) and applies even when
+# --output-dir points at current/theme with a trailing slash.
+[[ -f $custom_state/omarchy/.ui-state.lock ]] || fail "ui-state lock file is created under XDG_STATE_HOME/omarchy"
+lock_state="$test_tmp/lock-state"
+mkdir -p "$lock_state/omarchy/current/theme"
+ln -s "$test_tmp/target.txt" "$lock_state/omarchy/.ui-state.lock"
+if env -u HYPRLAND_INSTANCE_SIGNATURE -u XDG_RUNTIME_DIR \
+  HOME="$home" XDG_STATE_HOME="$lock_state" XDG_CONFIG_HOME="$custom_config" \
+  OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-theme-write-ui-state" --rounding 5 --output-dir "$lock_state/omarchy/current/theme/" >/dev/null 2>&1; then
+  fail "omarchy-theme-write-ui-state takes the state-local lock when --output-dir targets current/theme/"
+fi
 pass "omarchy-theme-write-ui-state respects XDG paths and resists symlink and directory traps"
 
 # 6. Effective text_size falls back from user shell.toml -> theme shell.toml -> 12,
