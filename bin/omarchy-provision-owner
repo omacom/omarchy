@@ -1473,16 +1473,24 @@ run_setup() {
 # description, once (omarchy-launch-shell). Only a nicety: nothing here may
 # fail setup.
 hand_icon_to_cover() {
-  local width height cell="" pixels home icon
-  { IFS=, read -r width height </sys/class/graphics/fb0/virtual_size; } 2>/dev/null || return 0
+  local width height cell="" pixels home icon mode
+  # The console's visible size: its mode, as "U:1280x800p-0", else its whole
+  # framebuffer, which can be allocated taller.
+  { read -r mode </sys/class/graphics/fb0/modes; } 2>/dev/null || true
+  if [[ $mode =~ ^[A-Z]:([0-9]+)x([0-9]+) ]]; then
+    width=${BASH_REMATCH[1]} height=${BASH_REMATCH[2]}
+  else
+    { IFS=, read -r width height </sys/class/graphics/fb0/virtual_size; } 2>/dev/null || return 0
+  fi
   [[ $width =~ ^[0-9]+$ && $height =~ ^[0-9]+$ ]] || return 0
-  cell=$(omarchy_kmscon_cell_size "$KMSCON_STATE/kmscon.log")
+  cell=$(omarchy_kmscon_cell_size "$KMSCON_STATE/kmscon.log") || true
   # shellcheck disable=SC2086 # the cell's two numbers, or none
   pixels=$(progress_icon_pixels "$width" "$height" $cell) || return 0
   home=$(getent passwd "$username" | cut -d: -f6) && [[ -n $home ]] || return 0
   # kmscon's background and green (install/provisioning/kmscon.sh).
   icon="$width $height $pixels #1a1b26 #9ece6a"
-  echo "$icon" >"$FINISHED_ICON" || true
+  # Whole or not at all, as the painter reads it once it is there.
+  echo "$icon" >"$FINISHED_ICON.new" && mv -f "$FINISHED_ICON.new" "$FINISHED_ICON" || true
   runuser -u "$username" -- mkdir -p "$home/.local/state/omarchy" &&
     echo "$icon" | runuser -u "$username" -- tee "$home/.local/state/omarchy/setup-cover" >/dev/null || true
 }
