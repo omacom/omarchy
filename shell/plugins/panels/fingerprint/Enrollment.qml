@@ -21,6 +21,8 @@ Item {
   property string reason: ""
 
   readonly property string helper: "omarchy-setup-security-fingerprint-enroll"
+  readonly property string packagedHelper: "/usr/bin/" + helper
+  readonly property string policyPath: "/usr/share/polkit-1/actions/org.omarchy.setup-security-fingerprint-enroll.policy"
   // Everything the last run's commands said, for a failure that takes more
   // than a line to explain.
   readonly property string logPath: Quickshell.env("HOME") + "/.local/state/omarchy/fingerprint.log"
@@ -89,11 +91,13 @@ Item {
     }
     cancelling = false
     phase = demo ? "setup" : "auth"
-    var command = demo ? [helper, demoFails ? "demo-fail" : "demo", finger] : ["pkexec", helper, "enroll", finger]
-    // The polkit agent labels the prompt for this exact command line with the
-    // reason. The helper's stderr, and pkexec's own, is the log of this run.
-    run.command = ["bash", "-c", 'mkdir -p "${0%/*}"; [[ -z $1 ]] || omarchy-shell -q omarchy.polkit expect "$1" "$2"; shift 2; exec "$@" 2>"$0"',
-      logPath, demo ? "" : helper + " enroll " + finger, reason].concat(command)
+    var command = demo ? [helper, demoFails ? "demo-fail" : "demo", finger] : ["pkexec", packagedHelper, "enroll", finger]
+    // The polkit policy for packagedHelper gives the prompt its reason without
+    // showing the command line. On a dev checkout before that policy is
+    // installed, fall back to labeling the generic pkexec prompt instead.
+    // The helper's stderr, and pkexec's own, is the log of this run.
+    run.command = ["bash", "-c", 'mkdir -p "${0%/*}"; if [[ -n $1 && ! -f $3 ]]; then omarchy-shell -q omarchy.polkit expect "$1" "$2"; fi; shift 3; exec "$@" 2>"$0"',
+      logPath, demo ? "" : packagedHelper + " enroll " + finger, reason, policyPath].concat(command)
     run.running = true
   }
 
