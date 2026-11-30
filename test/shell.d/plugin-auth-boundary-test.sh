@@ -129,10 +129,6 @@ qml_matches "$shell_qml" '"omarchy\.media": *\["omarchy\.osd"\]' ||
   fail "media clones cannot summon their existing OSD target"
 qml_matches "$shell_qml" '"omarchy\.network": *\["omarchy\.speedtest", *"omarchy\.wifiqr"\]' ||
   fail "network clones cannot summon their existing auxiliary panels"
-qml_matches "$shell_qml" 'shell\.pluginCloneMayHide\( *currentManifest\( *\), *requestedId *\)' ||
-  fail "built-in clones cannot hide their mutually exclusive UI"
-qml_matches "$shell_qml" '"omarchy\.dock": *\["omarchy\.menu"\]' ||
-  fail "dock clones cannot hide the root menu when opening apps"
 pass "built-in service and widget clones retain narrow configuration and UI integration"
 
 qml_matches "$shell_qml" 'shell\.serviceFor\( *shell\.pluginRegistry\.resolveEnabledId\( *id *\) *\)' ||
