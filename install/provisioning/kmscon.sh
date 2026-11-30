@@ -16,6 +16,8 @@
 #   omarchy_kmscon_face <lang>       the font family Han characters are drawn in
 #   omarchy_kmscon <log> <keymap> <lang> <#rrggbb or ""> <command...>
 #       run command in kmscon on this VT; returns when kmscon ends
+#   omarchy_kmscon_cell_size <log>   "<width> <height>" of the cell kmscon
+#                                    last started with, in pixels, or nothing
 #
 # omarchy_keymap_xkb reads the XKB layouts of the form's keymaps that systemd's
 # kbd-model-map lacks from omarchy_keymap_xkb_extra in setup-form.sh, sourcing
@@ -95,6 +97,12 @@ omarchy_kmscon_font_size() {
   ((h / 58 < size)) && size=$((h / 58))
   ((size < 14)) && size=14
   printf '%s' "$size"
+}
+
+# kmscon logs the cell its font makes each time it starts ("font_pango: Using
+# [...] size 14 -> cell size 8x19"); the terminal it runs can't ask.
+omarchy_kmscon_cell_size() {
+  sed -n 's/.* cell size \([1-9][0-9]*\)x\([1-9][0-9]*\)$/\1 \2/p' "$1" 2>/dev/null | tail -n 1
 }
 
 omarchy_kmscon() {

@@ -13,7 +13,7 @@ import qs.Commons as Commons
 // load. The shell (BackgroundIntro.qml) says over the socket below when to
 // reveal the desktop; this fills its bar and fades out then, and quits, which
 // tells the shell the reveal is over. It fades out after 10 seconds whatever
-// the shell does.
+// the shell does. After first-boot setup it shows setup's last picture instead.
 ShellRoot {
   id: root
 
@@ -22,7 +22,12 @@ ShellRoot {
   // after the login screen, the bar starts empty, as the splash's does after
   // Enter.
   readonly property string splashBar: String(splashProgress.text() || "").trim()
-  readonly property bool barShown: splashBar !== "none"
+  readonly property bool barShown: !setupPicture && splashBar !== "none"
+
+  // The first login after first-boot setup comes from setup's last frame, not
+  // from the splash: the picture setup painted as it finished, which this shows
+  // in place of the logo and bar (omarchy-provision-owner, omarchy-launch-shell).
+  readonly property string setupPicture: Quickshell.env("OMARCHY_STARTUP_COVER_IMAGE") || ""
   readonly property real startProgress: Math.min(Math.max(Number(splashBar) || 0, 0), 0.95)
   // Fake progress, as nothing reports how far startup has got: from rest at
   // startProgress it picks up within half a second, then slows as it nears
@@ -144,8 +149,20 @@ ShellRoot {
         color: Commons.Color.splashBackground
         opacity: root.coverOpacity
 
+        // The console's size, which is this monitor's mode wherever setup
+        // painted it, so its pixels land on the screen's own.
+        Image {
+          anchors.fill: parent
+          visible: !!root.setupPicture
+          source: root.setupPicture ? Util.fileUrl(root.setupPicture) : ""
+          fillMode: Image.PreserveAspectFit
+          smooth: false
+          cache: false
+        }
+
         Loader {
           id: logo
+          active: !root.setupPicture
           anchors.centerIn: parent
           width: Math.min(810, Math.max(0, parent.width / cover.splashUnit - 80)) * cover.splashUnit
           height: width * 19 / 81

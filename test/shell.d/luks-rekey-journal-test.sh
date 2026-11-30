@@ -288,6 +288,7 @@ attempt() {
   render_setup_static() { :; }
   render_setup_dynamic() { :; }
   render_setup_finish() { :; }
+  record_finished_icon() { :; }
   SHOW_CURSOR=""
   run_setup
 }
