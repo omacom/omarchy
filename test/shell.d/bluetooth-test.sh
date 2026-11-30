@@ -491,6 +491,10 @@ if args[-1:] == ["GetManagedObjects"]:
                 },
                 "org.bluez.Battery1": {"Percentage": v("y", 70)},
             }
+        if os.environ.get("TEST_DUPLICATE") == "1":
+            airpods = {"Address": v("s", "AA:BB:CC:DD:EE:01"), "Name": v("s", "AirPods Pro"), "Paired": v("b", True)}
+            objects["/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01"] = {"org.bluez.Device1": airpods}
+            objects["/org/bluez/hci1/dev_AA_BB_CC_DD_EE_01"] = {"org.bluez.Device1": {**airpods, "Connected": v("b", True)}}
     print(json.dumps({"type": "a{oa{sa{sv}}}", "data": [objects]}))
 elif args[:3] == ["call", "org.bluez", speaker] and args[-1] in ("Connect", "Disconnect"):
     write_s("remote_connected", "yes" if args[-1] == "Connect" else "no")
@@ -646,6 +650,11 @@ grep -q "busctl set-property org.bluez /org/bluez/hci1 org.bluez.Adapter1 Powere
   fail "forget powers the device's own adapter"
 grep -q "busctl call org.bluez /org/bluez/hci1 org.bluez.Adapter1 RemoveDevice o /org/bluez/hci1/dev_AA_BB_CC_DD_EE_05" "$BT_STATE_DIR/bt.log" ||
   fail "forget removes the device from its own adapter"
+: >"$BT_STATE_DIR/bt.log"
+TEST_DUPLICATE=1 bt_cli disconnect -- /org/bluez/hci0/dev_AA_BB_CC_DD_EE_01 >/dev/null || fail "disconnect by a default-adapter path"
+grep -q "bluetoothctl --timeout 10 disconnect AA:BB:CC:DD:EE:01" "$BT_STATE_DIR/bt.log" &&
+  ! grep -q "busctl call org.bluez /org/bluez/hci1/dev_AA_BB_CC_DD_EE_01" "$BT_STATE_DIR/bt.log" ||
+  fail "a default-adapter path acts there even when another adapter has the same device connected" "$(cat "$BT_STATE_DIR/bt.log")"
 unset TEST_SECOND_ADAPTER
 pass "bluetooth CLI lists and drives devices on an adapter other than the default"
 

@@ -505,9 +505,12 @@ def resolve_device(query: str) -> tuple[dict, bool, str | None]:
                 return info, True, path
         # On the default controller. Its live Address, not the path: BlueZ keeps
         # the path when an LE address resolves to its identity after pairing.
-        raw = str(dbus_value(ifaces["org.bluez.Device1"], "Address", ""))
-        if not is_mac(raw):
+        # The path names this adapter, so don't rank copies on other adapters.
+        live = str(dbus_value(ifaces["org.bluez.Device1"], "Address", ""))
+        info = read_device_info(live) if is_mac(live) else None
+        if info is None:
             raise RuntimeError(f"Bluetooth device '{query}' not available")
+        return info, True, None
     if is_mac(raw):
         addr = normalize_mac(raw)
         candidates = []
