@@ -281,6 +281,8 @@ declare -A expected_agents=(
   [kilo-code]="kilo"
   [devin]="devin"
   [devin-cli]="devin"
+  [droid]="droid"
+  [factory]="droid"
   [amp]="amp"
   [ampcode]="amp"
   [cursor]="cursor-agent"
@@ -560,6 +562,7 @@ assert_launch mcode mcode -- "Review this project"
 assert_launch freebuff freebuff
 assert_launch kilo kilo --auto "--prompt=Review this project"
 assert_launch devin devin --permission-mode dangerous --respect-workspace-trust false -- "Review this project"
+assert_launch droid droid --auto high -- "Review this project"
 assert_launch amp bash -c 'printf "%s\n" "$1" | exec "$0" --dangerously-allow-all' amp "Review this project"
 [[ $(<"$clipboard_log") == "Review this project" ]] || fail "Freebuff launcher puts the prompt on the clipboard"
 mapfile -d '' -t notification_args <"$notification_history"
@@ -601,6 +604,7 @@ assert_bypass mcode mcode
 assert_bypass freebuff freebuff
 assert_bypass kilo kilo --auto
 assert_bypass devin devin --permission-mode dangerous --respect-workspace-trust false
+assert_bypass droid droid --auto high
 assert_bypass amp amp --dangerously-allow-all
 [[ ! -s $clipboard_log && ! -s $notification_history ]] || fail "Freebuff launcher leaves the clipboard alone without a prompt"
 pass "agent launcher skips permission prompts for every supported agent"

@@ -997,6 +997,9 @@
   "install.ai.cli.devin": {
     "label": "Devin"
   },
+  "install.ai.cli.droid": {
+    "label": "Droid"
+  },
   "install.ai.cli.freebuff": {
     "label": "Freebuff"
   },
@@ -1330,6 +1333,9 @@
   },
   "remove.ai.cli.devin": {
     "label": "Devin"
+  },
+  "remove.ai.cli.droid": {
+    "label": "Droid"
   },
   "remove.ai.cli.freebuff": {
     "label": "Freebuff"
