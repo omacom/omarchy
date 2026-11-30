@@ -323,6 +323,18 @@ restart_prewarm '' 4242 ""
 [[ ! -e $systemctl_log && -s $notify_restart_log ]] || fail "a browser restart asked for when windows can't be listed says why it waits"
 pass "a browser restart from the menu asks for its windows to be closed first"
 
+# Forced, as after installing a browser extension someone agreed to restart
+# for, it restarts under open windows and opens a window again.
+cat >"$mock_bin/omarchy-launch-browser" <<'SH'
+#!/bin/bash
+SH
+chmod +x "$mock_bin/omarchy-launch-browser"
+restart_prewarm '[{"pid": 4242, "class": "chromium"}]' 4242 --force
+[[ $(cat "$systemctl_log" 2>/dev/null) == "--user restart omarchy-browser-prewarm.service" ]] ||
+  fail "a forced browser restart restarts under open windows"
+[[ ! -e $notify_restart_log ]] || fail "a forced browser restart doesn't ask for windows to be closed"
+pass "a forced browser restart restarts under open windows"
+
 # Only the browser itself is kept running hidden. Here chromium resolves to a
 # stand-in outside /usr/bin, as a user's wrapper would, so it is never started.
 prewarm_log="$test_tmp/prewarm"
