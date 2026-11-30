@@ -37,6 +37,7 @@ mcode) package=minimax-code ;;
 freebuff) package=freebuff ;;
 kilo) package=kilocode-cli ;;
 devin) package=devin-cli ;;
+droid) package=factory-droid ;;
 amp) package=amp-cli ;;
 *)
   echo "Usage: omarchy-install-ai-cli [--check|--package] <agent>" >&2
