@@ -468,7 +468,6 @@ pass "off a virtual console the layout is persisted and checked without loadkeys
   pass "the finished icon's place is measured in kmscon's pixels"
 )
 
-
 # The steps around the keyboard: the language first boot opens in and applies,
 # the order of the account questions, and the console font that decides what
 # can be read. Functions as omarchy-provision-owner defines them, unrewritten.

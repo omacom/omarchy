@@ -1583,11 +1583,10 @@ with open(icon_file + ".png", "wb") as f:
 print(owner)
 PY
   ) || return 0
-  home=$(getent passwd "$owner" | cut -d: -f6) && [[ -n $home ]] || return 0
-  runuser -u "$owner" -- install -D -m 644 "$FINISHED_ICON.png" "$home/.local/state/omarchy/setup-cover.png"
+  home=$(getent passwd "$owner" | cut -d: -f6) && [[ -n $home ]] &&
+    runuser -u "$owner" -- install -D -m 644 "$FINISHED_ICON.png" "$home/.local/state/omarchy/setup-cover.png" || true
   rm -f "$FINISHED_ICON.png"
 }
-
 
 # A failed first-boot setup must not strand the machine at a user-less login
 # screen. Each attempt runs as its own process — bash ignores errexit inside

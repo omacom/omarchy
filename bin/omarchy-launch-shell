@@ -83,15 +83,16 @@ trap stop HUP INT TERM
 # one relaunched after it leaves the cover to its 10 seconds.
 #
 # The first login after first-boot setup covers it with the picture setup left
-# on screen in place of the boot logo (omarchy-provision-owner). It is taken
-# here whether or not a cover starts, so no later login shows or adopts it.
+# on screen in place of the boot logo (omarchy-provision-owner), in the boot
+# that ran setup, as only then is it what was on screen. It is taken here
+# whether or not a cover starts, so no later login shows or adopts it.
 session_marker=$HOME/.local/state/omarchy/background-intro.session-id
 setup_cover=$HOME/.local/state/omarchy/setup-cover.png
 setup_picture=""
-if [[ -f $setup_cover ]]; then
+if [[ -f $setup_cover && -d /run/omarchy-provision-owner ]]; then
   mv -f "$setup_cover" "$XDG_RUNTIME_DIR/omarchy-setup-cover.png" && setup_picture=$XDG_RUNTIME_DIR/omarchy-setup-cover.png
-  rm -f "$setup_cover"
 fi
+rm -f "$setup_cover"
 if [[ ! -f $session_marker || $(<"$session_marker") != "${OMARCHY_SESSION_ID:-$HYPRLAND_INSTANCE_SIGNATURE}" ]]; then
   OMARCHY_STARTUP_COVER_IMAGE="$setup_picture" \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \

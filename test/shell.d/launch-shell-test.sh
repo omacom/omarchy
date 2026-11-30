@@ -32,7 +32,8 @@ ln -s "$startup_wallpaper" "$launch_home/.local/state/omarchy/current/background
 # to happen, not its real duration. The backoff stays well above the
 # 0.05s launch poll below so the signal case lands inside it.
 launch_shell_bin="$test_tmp/omarchy-launch-shell"
-sed -e 's/^  sleep 1$/  sleep 0.3/' -e 's/sleep 0.5$/sleep 0.05/' \
+provision_run="$test_tmp/provision-run"
+sed -e 's/^  sleep 1$/  sleep 0.3/' -e 's/sleep 0.5$/sleep 0.05/' -e "s|/run/omarchy-provision-owner|$provision_run|" \
   "$ROOT/bin/omarchy-launch-shell" >"$launch_shell_bin"
 chmod +x "$launch_shell_bin"
 
@@ -183,6 +184,13 @@ pass "an ordinary login's cover draws the boot logo"
 # once: the next login, and a shell started again, get the ordinary cover.
 setup_cover="$launch_home/.local/state/omarchy/setup-cover.png"
 taken="$launch_runtime/omarchy-setup-cover.png"
+# Left from a boot whose first login never got this far, it is no longer what
+# was on screen: taken, and not shown.
+echo picture >"$setup_cover"
+launch_shell '0' || fail "a first shell launches"
+cover_started && grep -Fx 'image=' "$cover_env_log" >/dev/null && [[ ! -e $setup_cover ]] ||
+  fail "a picture from an earlier boot is taken and not shown" "$(<"$cover_env_log")"
+mkdir -p "$provision_run"
 echo picture >"$setup_cover"
 launch_shell '0' || fail "the first shell after setup launches"
 cover_started && grep -Fx "image=$taken" "$cover_env_log" >/dev/null && [[ $(<"$taken") == "picture" ]] ||
