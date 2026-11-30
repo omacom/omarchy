@@ -79,10 +79,17 @@ PanelWindow {
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
-  readonly property int iconSize: Math.round(36 * Style.fontScale)
+  // A screen edge too short for every slot at full size shrinks the icons
+  // and their insets together, so the first and last apps stay on screen.
+  readonly property int edgeRoom: screen ? (vertical ? screen.height : screen.width) - Style.gapsOut * 2 : 0
+  readonly property int baseIconSize: Math.round(36 * Style.fontScale)
+  readonly property real fitScale: edgeRoom > 0
+    ? Math.min(1, edgeRoom / ((appRepeater.count + 1) * (baseIconSize + Style.spacing.md * 2)))
+    : 1
+  readonly property int iconSize: Math.floor(baseIconSize * fitScale)
   // Each app has a square slot with its icon in the middle, and the slots run
   // straight to the edge of the dock.
-  readonly property int iconInset: Style.spacing.md
+  readonly property int iconInset: Math.floor(Style.spacing.md * fitScale)
   readonly property int slotSize: iconSize + iconInset * 2
   // An app that is starting pulses down to this.
   readonly property real pulseOpacity: 0.7
