@@ -164,6 +164,7 @@ shred() {
 }
 
 fake_cryptsetup() {
+  echo "$*" >>"$TMP/cryptsetup-calls"
   local op=$1 key_file="" token_type="" target="" extra="" requested="" material slot next
   shift
   while (( $# )); do
@@ -350,7 +351,7 @@ slot_count() {
 fixture() {
   local format=${1:-luks2}
   rm -rf "$tmp/provisioning" "$tmp/etc" "$tmp/boot" "$tmp/log" "$tmp/output" "$tmp/trace" "$tmp/rebuilds" "$tmp/adds" "$tmp/rebuild-fail" "$tmp/kill-noop" \
-    "$tmp/prepare-fail" "$tmp/screen" "$tmp/stale" "$tmp/token-slot" "$tmp/slot-record" "$tmp/record-fail"
+    "$tmp/prepare-fail" "$tmp/screen" "$tmp/stale" "$tmp/token-slot" "$tmp/slot-record" "$tmp/record-fail" "$tmp/cryptsetup-calls"
   mkdir -p "$tmp/provisioning"
   chmod 755 "$tmp/provisioning"
   touch "$tmp/provisioning/pending"
@@ -975,3 +976,31 @@ run rekey "$owner_password" || fail "the re-key beside an earlier recovery slot 
 [[ -z $(opens "$staged_key") && -z $(opens "$seller_key") && -z $(opens recovery-key) && -n $(opens "$owner_password") && $(slot_count) == 1 ]] ||
   fail "every slot but the owner's is retired" "$(cat "$tmp/slots")"
 pass "the re-key retires every slot but the owner's, an earlier recovery slot included"
+
+# A fresh single-slot OEM install avoids redundant keyslot probes and reuses
+# validated LUKS calibration parameters without accepting tampered ones.
+fixture
+printf '0 %s\n' "$staged_key" >"$tmp/slots"
+cpus=$(nproc)
+printf '{"schema":1,"iter_time":2000,"key_size":512,"iterations":12,"memory":1048576,"parallel":4,"cpus":%s}\n' "$cpus" \
+  >"$tmp/provisioning/luks-calibration.json"
+chmod 600 "$tmp/provisioning/luks-calibration.json"
+run provision "$owner_password" || fail "fresh OEM re-key with calibration completes" "$(cat "$tmp/log" "$tmp/output")"
+assert_provisioned "fresh OEM re-key with calibration" "$owner_password"
+[[ ! -e $tmp/provisioning/luks-calibration.json ]] || fail "provisioning cleans up luks-calibration.json"
+open_calls=$(grep -c '^open ' "$tmp/cryptsetup-calls" || true)
+[[ $open_calls == "1" ]] || fail "fresh single-slot re-key calls cryptsetup open only once (got $open_calls)" "$(cat "$tmp/cryptsetup-calls")"
+grep -q '^luksAddKey .*--key-slot 1 .*--pbkdf=argon2id --pbkdf-force-iterations=12 --pbkdf-memory=1048576 --pbkdf-parallel=4 ' "$tmp/cryptsetup-calls" ||
+  fail "luksAddKey uses explicit free slot and cached calibration" "$(cat "$tmp/cryptsetup-calls")"
+pass "fresh single-slot re-key skips redundant probes and applies validated LUKS calibration"
+
+fixture
+printf '0 %s\n' "$staged_key" >"$tmp/slots"
+printf '{"schema":1,"iter_time":2000,"key_size":512,"iterations":12,"memory":1048576,"parallel":4,"cpus":%s}\n' "$((cpus + 1))" \
+  >"$tmp/provisioning/luks-calibration.json"
+chmod 600 "$tmp/provisioning/luks-calibration.json"
+run rekey "$owner_password" || fail "re-key with mismatched calibration still completes" "$(cat "$tmp/log")"
+assert_finished "mismatched calibration" "$owner_password"
+! grep -q -- '--pbkdf-force-iterations=' "$tmp/cryptsetup-calls" ||
+  fail "mismatched CPU calibration is ignored" "$(cat "$tmp/cryptsetup-calls")"
+pass "mismatched or untrusted LUKS calibration is ignored"

@@ -1067,7 +1067,10 @@ rebuild_boot_images() {
     "$OMARCHY_PATH/bin/omarchy-boot-rebuild" >>"$LOG_FILE" 2>&1
   else
     reset_limine_config
-    limine-update >>"$LOG_FILE" 2>&1
+    if [[ ! -f /var/lib/omarchy-iso/prebuilt-uki.efi ]] ||
+      ! python3 "$OMARCHY_PATH/install/provisioning/prebuilt-uki.py" --etc /etc/ >>"$LOG_FILE" 2>&1; then
+      limine-update >>"$LOG_FILE" 2>&1
+    fi
   fi
 }
 
@@ -1274,7 +1277,8 @@ reset_limine_config() {
 }
 
 cleanup_oem_state() {
-  rm -f "$PROVISIONING_DIR/pending" "$PROVISIONING_DIR/authorized_keys" "$PROVISIONING_DIR/setup-user" "$REKEY_STATE"
+  rm -f "$PROVISIONING_DIR/pending" "$PROVISIONING_DIR/authorized_keys" "$PROVISIONING_DIR/setup-user" \
+    "$PROVISIONING_DIR/luks-calibration.json" "$REKEY_STATE"
 
   rm -f /etc/systemd/system/multi-user.target.wants/omarchy-provision-owner.service
   systemctl daemon-reload 2>/dev/null || true

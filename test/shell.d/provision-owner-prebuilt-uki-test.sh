@@ -1,0 +1,183 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+# First-boot prebuilt-uki.py fast path: copies the ISO's pre-built UKI, embeds
+# the machine's kernel cmdline in place, and registers it with limine-entry-tool
+# when every safety check passes; fails closed (exit 1, ESP untouched) on any
+# mismatch so omarchy-provision-owner falls back to limine-update.
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+helper="$ROOT/install/provisioning/prebuilt-uki.py"
+
+make_fixture() {
+  rm -rf "$tmp/root" "$tmp/bin" "$tmp/calls"
+  mkdir -p \
+    "$tmp/root/sys/firmware/efi" \
+    "$tmp/root/etc/mkinitcpio.conf.d" \
+    "$tmp/root/etc/limine-entry-tool.d" \
+    "$tmp/root/etc/default" \
+    "$tmp/root/boot/EFI/Linux" \
+    "$tmp/root/var/lib/omarchy-iso" \
+    "$tmp/root/usr/lib/modules/7.3.7-1-omarchy" \
+    "$tmp/root/omarchy/bin" \
+    "$tmp/root/omarchy/default/splash" \
+    "$tmp/bin"
+
+  echo "092eda0ebc704d52bb8a8b501b5f14b3" >"$tmp/root/etc/machine-id"
+  echo "linux-omarchy" >"$tmp/root/usr/lib/modules/7.3.7-1-omarchy/pkgbase"
+  echo "MODULES=()" >"$tmp/root/etc/mkinitcpio.conf"
+  echo "HOOKS=(base udev omarchy-splash)" >"$tmp/root/etc/mkinitcpio.conf.d/00-omarchy-hooks.conf"
+  (
+    cd "$tmp/root/etc"
+    sha256sum mkinitcpio.conf mkinitcpio.conf.d/00-omarchy-hooks.conf
+  ) >"$tmp/root/var/lib/omarchy-iso/prebuilt-uki.dropins"
+
+  printf 'linux-omarchy\n' >"$tmp/root/var/lib/omarchy-iso/prebuilt-uki.kernel"
+  printf '7.3.7-1-omarchy\n' >"$tmp/root/var/lib/omarchy-iso/prebuilt-uki.kver"
+  : >"$tmp/root/var/lib/omarchy-iso/prebuilt-uki.splash"
+  printf '\n' >"$tmp/root/var/lib/omarchy-iso/prebuilt-uki.keymap"
+
+  cat >"$tmp/root/etc/vconsole.conf" <<'EOF'
+KEYMAP=us
+XKBLAYOUT=us
+XKBMODEL=pc105+inet
+XKBOPTIONS=terminate:ctrl_alt_bksp
+EOF
+  printf 'ENABLE_UKI=yes\nCUSTOM_UKI_NAME="omarchy"\n' >"$tmp/root/etc/limine-entry-tool.d/omarchy-defaults.conf"
+  printf 'ESP_PATH="/boot"\n' >"$tmp/root/etc/default/limine"
+  printf 'timeout: 3\n' >"$tmp/root/boot/limine.conf"
+
+  # Build a minimal valid PE32+ UKI with .linux, .initrd, and .cmdline containing
+  # the reserved omarchy.cmdline_room= placeholder.
+  python3 - "$tmp/root/var/lib/omarchy-iso/prebuilt-uki.efi" <<'PY'
+import struct, sys
+from pathlib import Path
+
+cmdline = (b"quiet splash omarchy.cmdline_room=" + b"x" * 256).ljust(512, b"\0")
+linux = b"L" * 512
+initrd = b"I" * 512
+
+pe_off = 0x80
+opt_size = 240
+num_sections = 3
+headers_end = pe_off + 24 + opt_size + 40 * num_sections
+size_of_headers = 0x400
+
+buf = bytearray(size_of_headers + len(cmdline) + len(linux) + len(initrd))
+buf[0:2] = b"MZ"
+struct.pack_into("<I", buf, 0x3C, pe_off)
+buf[pe_off:pe_off + 4] = b"PE\0\0"
+struct.pack_into("<HH", buf, pe_off + 4, 0x8664, num_sections)
+struct.pack_into("<H", buf, pe_off + 20, opt_size)
+opt_off = pe_off + 24
+struct.pack_into("<H", buf, opt_off, 0x20B)
+struct.pack_into("<II", buf, opt_off + 56, 0x4000, size_of_headers)
+struct.pack_into("<I", buf, opt_off + 108, 16)
+
+table = opt_off + opt_size
+sections = [
+    (b".cmdline", len(cmdline), 0x1000, len(cmdline), 0x400, cmdline),
+    (b".linux", len(linux), 0x2000, len(linux), 0x600, linux),
+    (b".initrd", len(initrd), 0x3000, len(initrd), 0x800, initrd),
+]
+for i, (name, vsize, vaddr, rsize, roff, payload) in enumerate(sections):
+    off = table + 40 * i
+    buf[off:off + len(name)] = name
+    struct.pack_into("<IIII", buf, off + 8, vsize, vaddr, rsize, roff)
+    buf[roff:roff + len(payload)] = payload
+
+Path(sys.argv[1]).write_bytes(bytes(buf))
+PY
+
+  cat >"$tmp/root/omarchy/bin/omarchy-hw-platform" <<'SH'
+#!/bin/bash
+echo "${TEST_PLATFORM:-x86}"
+SH
+  chmod +x "$tmp/root/omarchy/bin/omarchy-hw-platform"
+
+  cat >"$tmp/root/omarchy/default/splash/layouts" <<'SH'
+#!/bin/bash
+grep -E '^(XKBLAYOUT|XKBMODEL|XKBVARIANT|XKBOPTIONS)=' "$1" || true
+SH
+  chmod +x "$tmp/root/omarchy/default/splash/layouts"
+
+  cat >"$tmp/bin/limine-entry-tool" <<SH
+#!/bin/bash
+echo "\$*" >>"$tmp/calls"
+if [[ \$1 == "--get-cmdline" ]]; then
+  echo "\${TEST_CMDLINE:-cryptdevice=PARTUUID=1111:root root=/dev/mapper/root quiet splash}"
+  exit 0
+fi
+exit 0
+SH
+  chmod +x "$tmp/bin/limine-entry-tool"
+}
+
+run_helper() {
+  PATH="$tmp/bin:$PATH" python3 "$helper" \
+    --root "$tmp/root" \
+    --etc "$tmp/root/etc" \
+    --omarchy-path "$tmp/root/omarchy"
+}
+
+make_fixture
+run_helper >"$tmp/out" 2>&1 || fail "prebuilt-uki deploys cleanly on matching x86 fixture" "$(cat "$tmp/out")"
+uki="$tmp/root/boot/EFI/Linux/omarchy_linux-omarchy.efi"
+[[ -f $uki ]] || fail "deployed UKI exists on ESP"
+grep -qa "cryptdevice=PARTUUID=1111:root root=/dev/mapper/root quiet splash" "$uki" ||
+  fail "deployed UKI embeds the resolved kernel cmdline"
+! grep -qa "omarchy.cmdline_room=" "$uki" || fail "placeholder cmdline was overwritten"
+grep -qx -- '--add-uki linux-omarchy /boot/EFI/Linux/omarchy_linux-omarchy.efi --comment Pre-built UKI --no-mutex --no-hooks' "$tmp/calls" ||
+  fail "limine-entry-tool registered the deployed UKI" "$(cat "$tmp/calls")"
+pass "prebuilt-uki deploys matching UKI, embeds cmdline in place, and registers it with limine-entry-tool"
+
+# Extra initramfs drop-in (e.g. provisioning key restored or nvidia.conf) forces fallback.
+make_fixture
+echo 'FILES+=(/etc/omarchy/provisioning.key)' >"$tmp/root/etc/mkinitcpio.conf.d/99-omarchy-provisioning-key.conf"
+if run_helper >"$tmp/out" 2>&1; then fail "extra mkinitcpio drop-in must reject prebuilt-uki"; fi
+[[ ! -e $tmp/root/boot/EFI/Linux/omarchy_linux-omarchy.efi ]] || fail "rejected run leaves ESP untouched"
+pass "extra mkinitcpio drop-in rejects prebuilt-uki and falls back"
+
+# Non-US keyboard layout forces fallback so the LUKS prompt gets the chosen layout.
+make_fixture
+printf 'KEYMAP=dk\nXKBLAYOUT=dk\n' >"$tmp/root/etc/vconsole.conf"
+if run_helper >"$tmp/out" 2>&1; then fail "non-US keyboard layout must reject prebuilt-uki"; fi
+[[ ! -e $tmp/root/boot/EFI/Linux/omarchy_linux-omarchy.efi ]] || fail "rejected keymap leaves ESP untouched"
+pass "non-US keyboard layout rejects prebuilt-uki and falls back"
+
+# Provisioning cryptkey still present in cmdline must never be deployed.
+make_fixture
+if TEST_CMDLINE="root=/dev/mapper/root cryptkey=rootfs:/etc/omarchy/provisioning.key" run_helper >"$tmp/out" 2>&1; then
+  fail "cmdline carrying provisioning cryptkey must reject prebuilt-uki"
+fi
+[[ ! -e $tmp/root/boot/EFI/Linux/omarchy_linux-omarchy.efi ]] || fail "rejected cryptkey leaves ESP untouched"
+pass "cmdline carrying provisioning cryptkey rejects prebuilt-uki"
+
+# Platform with board-specific boot images (e.g. Qualcomm/N1x) falls back.
+make_fixture
+if TEST_PLATFORM="aarch64-qualcomm" run_helper >"$tmp/out" 2>&1; then
+  fail "platform-specific boot hardware must reject generic prebuilt-uki"
+fi
+pass "non-generic platform rejects prebuilt-uki and falls back"
+
+# Extra installed kernel (e.g. linux-t2) falls back so all kernels get UKIs.
+make_fixture
+mkdir -p "$tmp/root/usr/lib/modules/7.3.7-1-t2"
+echo "linux-t2" >"$tmp/root/usr/lib/modules/7.3.7-1-t2/pkgbase"
+if run_helper >"$tmp/out" 2>&1; then fail "extra kernel must reject prebuilt-uki"; fi
+pass "extra installed kernel rejects prebuilt-uki and falls back"
+
+# Secure Boot enabled via sbctl falls back so limine-update signs the UKI.
+make_fixture
+cat >"$tmp/bin/sbctl" <<'SH'
+#!/bin/bash
+echo '{"installed": true}'
+SH
+chmod +x "$tmp/bin/sbctl"
+if run_helper >"$tmp/out" 2>&1; then fail "Secure Boot enabled must reject prebuilt-uki"; fi
+pass "Secure Boot enabled rejects prebuilt-uki and falls back"
