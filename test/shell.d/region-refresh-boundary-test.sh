@@ -108,6 +108,15 @@ chmod +x "$SUDO_TEST_ROOT/bin/script"
 printf '#!/bin/bash\necho rc\n' >"$SUDO_TEST_ROOT/bin/omarchy-channel-current"
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-channel-current"
 unset HYPRLAND_INSTANCE_SIGNATURE OMARCHY_UPDATE_LOGGED
+copy_boundary_file bin/omarchy-region
+copy_boundary_file install/user/region.sh
+for file in .gemrc .bundle/config .cargo/config.toml .config/composer/config.json; do
+  copy_boundary_file "default/regions/cn/home/$file"
+done
+# install/user/region.sh seeds ~/, so the home is the sandbox's from here on,
+# and the edition it seeds comes from a marker the sandbox holds.
+export HOME=$SUDO_TEST_HOME OMARCHY_REGION_FILE="$boundary_tmp/region"
+printf 'cn\n' >"$OMARCHY_REGION_FILE"
 
 reset_boundary
 "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1 || fail "edition switch failed" "$(<"$boundary_tmp/output")"
@@ -138,3 +147,19 @@ if OMARCHY_UPDATE_LOGGED=1 SUDO_TEST_FAIL_STEP=pacman "$SUDO_TEST_ROOT/bin/omarc
 fi
 grep -qF "rerun: omarchy-region-set cn" "$boundary_tmp/output" || fail "a failed switch says how to finish it" "$(<"$boundary_tmp/output")"
 pass "an edition switch writes the marker first, refreshes pacman, updates last, and says how to finish a failed one"
+
+# China's config-file mirrors go in beside the user's own, and leave with China
+# only while they still match what it shipped.
+reset_boundary
+mkdir -p "$SUDO_TEST_HOME/.cargo"
+printf 'mine\n' >"$SUDO_TEST_HOME/.cargo/config.toml"
+OMARCHY_UPDATE_LOGGED=1 "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1 || fail "edition switch failed" "$(<"$boundary_tmp/output")"
+cmp -s "$ROOT/default/regions/cn/home/.gemrc" "$SUDO_TEST_HOME/.gemrc" || fail "China seeds its config files"
+[[ $(<"$SUDO_TEST_HOME/.cargo/config.toml") == "mine" ]] || fail "China keeps a config file the user already had"
+printf '# mine\n' >>"$SUDO_TEST_HOME/.gemrc"
+printf 'global\n' >"$OMARCHY_REGION_FILE"
+reset_boundary
+OMARCHY_UPDATE_LOGGED=1 "$SUDO_TEST_ROOT/bin/omarchy-region-set" global >"$boundary_tmp/output" 2>&1 || fail "edition switch failed" "$(<"$boundary_tmp/output")"
+[[ ! -e $SUDO_TEST_HOME/.bundle/config && ! -e $SUDO_TEST_HOME/.config/composer/config.json ]] || fail "unaltered China config files leave with China"
+[[ -f $SUDO_TEST_HOME/.gemrc && $(<"$SUDO_TEST_HOME/.cargo/config.toml") == "mine" ]] || fail "edited and pre-existing config files stay"
+pass "an edition switch swaps the config-file mirrors, leaving any the user wrote or changed"
