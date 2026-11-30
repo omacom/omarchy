@@ -1,3 +1,4 @@
 # Allow logged-in desktop users to set Keychron keyboard lighting over VIA raw HID,
 # so omarchy-theme-set-keyboard-keychron can follow the theme colour.
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3434", MODE="0660", TAG+="uaccess"
+# Only the VIA interface (usage page 0xFF60, usage 0x61), never the one carrying keystrokes.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3434", PROGRAM="/usr/bin/od -An -tx1 -N5 /sys%p/device/report_descriptor", RESULT=="*06 60 ff 09 61", MODE="0660", TAG+="uaccess"
