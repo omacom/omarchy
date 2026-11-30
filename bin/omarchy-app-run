@@ -70,7 +70,7 @@ APPS_LOCK_FD=""
 
 release_apps_lock() {
   if [[ -n $APPS_LOCK_FD ]]; then
-    exec {APPS_LOCK_FD}<&- 2>/dev/null || true
+    { exec {APPS_LOCK_FD}<&-; } 2>/dev/null || true
     APPS_LOCK_FD=""
   fi
 }
@@ -325,7 +325,7 @@ cleanup() {
   BWRAP_PID=""
 
   if [[ -n $DBUS_PROXY_READ_FD ]]; then
-    exec {DBUS_PROXY_READ_FD}<&- 2>/dev/null || true
+    { exec {DBUS_PROXY_READ_FD}<&-; } 2>/dev/null || true
     DBUS_PROXY_READ_FD=""
   fi
 
