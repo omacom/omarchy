@@ -288,14 +288,19 @@ cat >"$mock_bin/hyprctl" <<'SH'
 SH
 cat >"$mock_bin/pgrep" <<'SH'
 #!/bin/bash
-grep -q '^pkill' "$OMARCHY_TEST_SYSTEMCTL" 2>/dev/null && exit 1
+[[ -z $OMARCHY_TEST_STUCK ]] && grep -q '^pkill' "$OMARCHY_TEST_SYSTEMCTL" 2>/dev/null && exit 1
 [[ ${OMARCHY_TEST_MAINPID:-4242} != 0 ]] && echo "${OMARCHY_TEST_MAINPID:-4242}"
 SH
 cat >"$mock_bin/pkill" <<'SH'
 #!/bin/bash
+[[ ${OMARCHY_TEST_MAINPID:-4242} == 0 ]] && exit 1
 printf 'pkill %s\n' "$*" >>"$OMARCHY_TEST_SYSTEMCTL"
 SH
-chmod +x "$mock_bin/systemctl" "$mock_bin/hyprctl" "$mock_bin/pgrep" "$mock_bin/pkill"
+cat >"$mock_bin/sleep" <<'SH'
+#!/bin/bash
+[[ -n $OMARCHY_TEST_STUCK ]] || exec /usr/bin/sleep "$@"
+SH
+chmod +x "$mock_bin/systemctl" "$mock_bin/hyprctl" "$mock_bin/pgrep" "$mock_bin/pkill" "$mock_bin/sleep"
 systemctl_log="$test_tmp/systemctl"
 notify_restart_log="$test_tmp/notify-restart"
 cat >"$mock_bin/omarchy-notification-send" <<'SH'
@@ -310,8 +315,10 @@ restart_prewarm() { # <clients-json> [main-pid] [flag, --quiet as an update pass
     OMARCHY_TEST_MAINPID="${2:-4242}" OMARCHY_TEST_NOTIFY="$notify_restart_log" bash "$ROOT/bin/omarchy-restart-browser" ${flag:+"$flag"}
 }
 restart_prewarm '[{"pid": 1, "class": "Alacritty"}]'
-[[ $(cat "$systemctl_log" 2>/dev/null) == "--user restart omarchy-browser-prewarm.service" ]] ||
-  fail "a hidden browser with no windows is restarted after an update"
+[[ $(head -1 "$systemctl_log" 2>/dev/null) == pkill* && $(tail -1 "$systemctl_log") == "--user restart omarchy-browser-prewarm.service" ]] ||
+  fail "a browser with no windows, hidden or not, is closed and the hidden one restarted after an update" "$(cat "$systemctl_log" 2>/dev/null)"
+OMARCHY_TEST_STUCK=1 restart_prewarm '[{"pid": 1, "class": "Alacritty"}]' && fail "a browser that won't close fails the restart"
+grep -q -- '--user restart' "$systemctl_log" && fail "a browser that won't close isn't restarted over"
 restart_prewarm '[{"pid": 4242, "class": "chrome-app.hey.com__-Default"}]'
 [[ ! -e $systemctl_log ]] || fail "a hidden browser showing a web app is not restarted under it"
 [[ ! -e $notify_restart_log ]] || fail "an update says nothing about the browser it leaves running"
