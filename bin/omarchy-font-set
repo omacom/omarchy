@@ -29,7 +29,7 @@ case "$font_name" in
     ;;
 esac
 
-if $seed && [[ -e $fontconfig_file ]]; then
+if $seed && [[ -e $fontconfig_file || -L $fontconfig_file ]]; then
   exit 0
 fi
 

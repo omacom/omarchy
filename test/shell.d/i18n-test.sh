@@ -473,7 +473,8 @@ assert_bash_equal "$(cat "$OMARCHY_LANGUAGE_FILE")" "ja" "a CJK language switche
 grep -q 'Noto Sans CJK JP' "$cjk_font" && pass "Japanese seeds Japanese glyph forms" || fail "Japanese seeds Japanese glyph forms"
 TEST_SUDO_GRANT=1 omarchy-language ko </dev/null 2>/dev/null
 grep -q 'Noto Sans CJK JP' "$cjk_font" && pass "a second CJK language keeps the glyph forms already chosen" || fail "a second CJK language keeps the glyph forms already chosen"
-[[ ! -e $FONT_SET_LOG ]] && pass "Japanese and Korean keep the terminal font" || fail "Japanese and Korean keep the terminal font" "$(<"$FONT_SET_LOG")"
+TEST_SUDO_GRANT=1 omarchy-language zh-TW </dev/null 2>/dev/null
+[[ ! -e $FONT_SET_LOG ]] && pass "Japanese, Korean and Traditional Chinese keep the terminal font" || fail "Japanese, Korean and Traditional Chinese keep the terminal font" "$(<"$FONT_SET_LOG")"
 
 # Simplified Chinese also takes the terminal font that draws Han itself, live
 # when switched to and through files alone at install, unless a font was chosen.

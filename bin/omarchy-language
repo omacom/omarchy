@@ -85,7 +85,8 @@ seed_typing() {
 # Simplified Chinese gets a terminal font that draws Han itself, unless one was
 # chosen; its mainland glyph forms would be wrong for Traditional Chinese or Japanese.
 seed_font() {
-  [[ $1 == "zh-CN" && ! -e $HOME/.config/fontconfig/fonts.conf ]] || return 0
+  local chosen=$HOME/.config/fontconfig/fonts.conf
+  [[ $1 == "zh-CN" && ! -e $chosen && ! -L $chosen ]] || return 0
   omarchy-font-set "${@:2}" "Maple Mono NF CN" >/dev/null || true
 }
 
@@ -109,10 +110,11 @@ set_language() {
   mkdir -p "$(dirname "$language_file")"
   echo "$code" >"$language_file"
   seed_typing "$code"
-  seed_font "$code"
   apply_session_locale "$locale"
 
   omarchy-notification-send -g  "$(omarchy-i18n language.changed "$name")" "$(omarchy-i18n language.newApps)"
+  # Last, since setting a font restarts the shell this may be running under.
+  seed_font "$code"
 }
 
 case "${1:-}" in
