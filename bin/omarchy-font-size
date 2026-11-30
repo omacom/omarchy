@@ -47,9 +47,13 @@ set_terminal_size() {
   fi
 
   if [[ -f ~/.config/foot/foot.ini ]]; then
-    # Foot keeps fallback fonts after the primary on the same line; change only
-    # the primary font's size, not a fallback's.
-    sed --follow-symlinks -i -E "/^font=/ s/(:size=)[0-9.]+/\1$pt/" ~/.config/foot/foot.ini
+    # Foot keeps fallback fonts after the primary on the same line; the first
+    # comma ends the primary entry. Add a size when the primary has none, then
+    # change only that entry, leaving fallback sizes untouched.
+    sed --follow-symlinks -i -E \
+      -e "/^font=[^,]*:size=/! s/^font=([^,]*)/font=\1:size=$pt/" \
+      -e "s/^font=([^,]*):size=[0-9.]+/font=\1:size=$pt/" \
+      ~/.config/foot/foot.ini
     # Foot has no config-reload signal, so a running instance keeps its startup
     # size until relaunched (new windows pick up the change). Nudge the user —
     # but reuse the same notification id (freedesktop replaces_id) so dragging
