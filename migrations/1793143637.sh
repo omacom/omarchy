@@ -17,7 +17,9 @@ limine_dropin="${OMARCHY_BOOT_LIMINE_DROPINS:-/etc/limine-entry-tool.d}/00-omarc
 cmdline_dropin="${OMARCHY_BOOT_CMDLINE_DIR:-/etc/cmdline.d}/00-omarchy-n1x-usb4.conf"
 
 mapfile -t managed_backends < <(omarchy-boot-backend --managed)
-[[ ${managed_backends[*]} == "none" || ${#managed_backends[@]} -eq 0 ]] && managed_backends=(limine)
+if [[ ${managed_backends[*]} == "none" ]] || (( ${#managed_backends[@]} == 0 )); then
+  managed_backends=(limine)
+fi
 
 read_backend_dropin() {
   local backend=$1 file active_lines
@@ -81,7 +83,7 @@ for backend in "${managed_backends[@]}"; do
   esac
 done
 
-if [[ $has_legacy_usb4_release == true ]]; then
+if [[ $has_legacy_usb4_release == "true" ]]; then
   # Dropping power_wrap_drv.usb4_release=0 requires linux-omarchy >= 7.3-3
   # (patch 1112 keeps USB4 resources powered by default). Stay pending via
   # EX_TEMPFAIL (75) if linux-omarchy-n1x is installed or linux-omarchy is
@@ -102,7 +104,7 @@ if [[ $has_legacy_usb4_release == true ]]; then
   fi
 fi
 
-if [[ $needs_write == true ]]; then
+if [[ $needs_write == "true" ]]; then
   sudo env PATH="$PATH" omarchy-boot-cmdline set 00-omarchy-n1x-usb4 "$proart_params"
 fi
 
