@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Vypnúť dok"
+  },
+  "update.process.browser": {
+    "label": "Prehliadač"
   }
 }

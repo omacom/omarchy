@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Dezactivează Dock"
+  },
+  "update.process.browser": {
+    "label": "Browser"
   }
 }

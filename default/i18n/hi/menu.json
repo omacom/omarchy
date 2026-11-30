@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "डॉक बंद करें"
+  },
+  "update.process.browser": {
+    "label": "ब्राउज़र"
   }
 }

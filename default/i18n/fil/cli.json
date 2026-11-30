@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "Pumili ng PNG o SVG para sa screensaver",
   "browser.notFound": "Walang nakitang default na browser",
   "browser.notFoundHint": "Mag-install ng browser o magtakda gamit ang: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Isara ang mga window ng browser para i-restart ito",
   "browser.webappNeedsChromium": "Kailangan ng mga web app ng browser na batay sa Chromium",
   "browser.webappNeedsChromiumHint": "I-install ang Chromium gamit ang: omarchy install browser chromium",
   "capture.audioNotAdded": "Hindi maidagdag ang audio na %1 sa recording na ito.",

@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Искључи док"
+  },
+  "update.process.browser": {
+    "label": "Прегледач"
   }
 }

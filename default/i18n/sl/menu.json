@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Onemogoči dok"
+  },
+  "update.process.browser": {
+    "label": "Brskalnik"
   }
 }

@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Poista Dock käytöstä"
+  },
+  "update.process.browser": {
+    "label": "Selain"
   }
 }

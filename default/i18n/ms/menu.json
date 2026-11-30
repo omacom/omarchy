@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Lumpuhkan Dock"
+  },
+  "update.process.browser": {
+    "label": "Penyemak Imbas"
   }
 }

@@ -101,6 +101,7 @@
   "branding.pickScreensaverImage": "Odaberite PNG ili SVG za čuvar zaslona",
   "browser.notFound": "Nije pronađen zadani preglednik",
   "browser.notFoundHint": "Instaliraj preglednik ili ga postavi pomoću: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Zatvori prozore preglednika kako bi se ponovno pokrenuo",
   "browser.webappNeedsChromium": "Web-aplikacije trebaju preglednik temeljen na Chromiumu",
   "browser.webappNeedsChromiumHint": "Instaliraj Chromium pomoću: omarchy install browser chromium",
   "capture.audioNotAdded": "%1 zvuk nije bilo moguće dodati ovoj snimci.",

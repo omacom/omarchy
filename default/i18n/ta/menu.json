@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "டாக்கை முடக்கு"
+  },
+  "update.process.browser": {
+    "label": "உலாவி"
   }
 }

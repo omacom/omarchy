@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Díchumasaigh an Duga"
+  },
+  "update.process.browser": {
+    "label": "Brabhsálaí"
   }
 }

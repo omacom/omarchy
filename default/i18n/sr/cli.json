@@ -101,6 +101,7 @@
   "branding.pickScreensaverImage": "Изаберите PNG или SVG за чувара екрана",
   "browser.notFound": "Подразумевани прегледач није пронађен",
   "browser.notFoundHint": "Инсталирајте прегледач или га подесите помоћу: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Затворите прозоре прегледача да бисте га поново покренули",
   "browser.webappNeedsChromium": "Веб-апликацијама је потребан прегледач заснован на Chromium-у",
   "browser.webappNeedsChromiumHint": "Инсталирајте Chromium помоћу: omarchy install browser chromium",
   "capture.audioNotAdded": "Звук %1 није могуће додати овом снимку.",

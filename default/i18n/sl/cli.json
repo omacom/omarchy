@@ -102,6 +102,7 @@
   "branding.pickScreensaverImage": "Izberite PNG ali SVG za ohranjevalnik",
   "browser.notFound": "Ni najdenega privzetega brskalnika",
   "browser.notFoundHint": "Namestite brskalnik ali ga nastavite z: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Zaprite okna brskalnika, da ga znova zaženete",
   "browser.webappNeedsChromium": "Spletne aplikacije potrebujejo brskalnik na osnovi Chromiuma",
   "browser.webappNeedsChromiumHint": "Namestite Chromium z: omarchy install browser chromium",
   "capture.audioNotAdded": "Zvoka %1 ni bilo mogoče dodati temu posnetku.",

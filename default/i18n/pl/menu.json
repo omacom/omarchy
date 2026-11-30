@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Wyłącz Dock"
+  },
+  "update.process.browser": {
+    "label": "Przeglądarka"
   }
 }

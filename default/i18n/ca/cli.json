@@ -101,6 +101,7 @@
   "branding.pickScreensaverImage": "Tria un PNG o un SVG per al salvapantalles",
   "browser.notFound": "No s'ha trobat cap navegador per defecte",
   "browser.notFoundHint": "Instal·la un navegador o defineix-ne un amb: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Tanca les finestres del navegador per reiniciar-lo",
   "browser.webappNeedsChromium": "Les aplicacions web necessiten un navegador basat en Chromium",
   "browser.webappNeedsChromiumHint": "Instal·la Chromium amb: omarchy install browser chromium",
   "capture.audioNotAdded": "No s'ha pogut afegir l'àudio %1 a aquesta gravació.",

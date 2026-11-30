@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "Chagua PNG au SVG kwa kiokozi cha skrini",
   "browser.notFound": "Hakuna kivinjari chaguo-msingi kilichopatikana",
   "browser.notFoundHint": "Sakinisha kivinjari au weka kimoja kwa: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Funga madirisha ya kivinjari ili kukianzisha upya",
   "browser.webappNeedsChromium": "Programu za wavuti zinahitaji kivinjari kinachotegemea Chromium",
   "browser.webappNeedsChromiumHint": "Sakinisha Chromium kwa: omarchy install browser chromium",
   "capture.audioNotAdded": "Sauti ya %1 haikuweza kuongezwa kwenye kumbukumbu hii.",

@@ -101,6 +101,7 @@
   "branding.pickScreensaverImage": "Izvēlies PNG vai SVG ekrānsaudzētājam",
   "browser.notFound": "Nav atrasts noklusējuma pārlūks",
   "browser.notFoundHint": "Instalējiet pārlūku vai iestatiet to ar komandu: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Aizveriet pārlūka logus, lai to restartētu",
   "browser.webappNeedsChromium": "Tīmekļa lietotnēm vajadzīgs uz Chromium balstīts pārlūks",
   "browser.webappNeedsChromiumHint": "Instalējiet Chromium ar komandu: omarchy install browser chromium",
   "capture.audioNotAdded": "%1 audio nevarēja pievienot šim ierakstam.",

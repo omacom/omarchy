@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "PNG vagy SVG kiválasztása képernyővédőhöz",
   "browser.notFound": "Nincs alapértelmezett böngésző",
   "browser.notFoundHint": "Telepíts egy böngészőt, vagy állíts be egyet ezzel: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Zárd be a böngésző ablakait az újraindításhoz",
   "browser.webappNeedsChromium": "A webalkalmazásokhoz Chromium-alapú böngésző kell",
   "browser.webappNeedsChromiumHint": "Telepítsd a Chromiumot ezzel: omarchy install browser chromium",
   "capture.audioNotAdded": "A(z) %1 hangot nem sikerült hozzáadni a felvételhez.",

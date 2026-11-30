@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Вимкнути док"
+  },
+  "update.process.browser": {
+    "label": "Браузер"
   }
 }

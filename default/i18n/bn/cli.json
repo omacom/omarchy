@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "স্ক্রিনসেভারের জন্য PNG বা SVG বেছে নিন",
   "browser.notFound": "কোনো ডিফল্ট ব্রাউজার পাওয়া যায়নি",
   "browser.notFoundHint": "একটি ব্রাউজার ইনস্টল করুন বা এটি দিয়ে সেট করুন: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "পুনরায় চালু করতে ব্রাউজারের উইন্ডোগুলো বন্ধ করুন",
   "browser.webappNeedsChromium": "ওয়েব অ্যাপের জন্য Chromium-ভিত্তিক ব্রাউজার প্রয়োজন",
   "browser.webappNeedsChromiumHint": "এটি দিয়ে Chromium ইনস্টল করুন: omarchy install browser chromium",
   "capture.audioNotAdded": "এই রেকর্ডিংয়ে %1 অডিও যোগ করা যায়নি।",

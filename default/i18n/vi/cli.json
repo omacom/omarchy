@@ -99,6 +99,7 @@
   "branding.pickScreensaverImage": "Chọn PNG hoặc SVG cho trình bảo vệ màn hình",
   "browser.notFound": "Không tìm thấy trình duyệt mặc định",
   "browser.notFoundHint": "Cài một trình duyệt hoặc đặt bằng: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Đóng các cửa sổ của trình duyệt để khởi động lại",
   "browser.webappNeedsChromium": "Ứng dụng web cần trình duyệt dựa trên Chromium",
   "browser.webappNeedsChromiumHint": "Cài Chromium bằng: omarchy install browser chromium",
   "capture.audioNotAdded": "Không thể thêm âm thanh %1 vào bản ghi này.",

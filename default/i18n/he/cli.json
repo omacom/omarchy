@@ -101,6 +101,7 @@
   "branding.pickScreensaverImage": "בחרו PNG או SVG עבור שומר המסך",
   "browser.notFound": "לא נמצא דפדפן ברירת מחדל",
   "browser.notFoundHint": "התקינו דפדפן או הגדירו אחד באמצעות: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "סגרו את חלונות הדפדפן כדי להפעיל אותו מחדש",
   "browser.webappNeedsChromium": "יישומי רשת דורשים דפדפן מבוסס Chromium",
   "browser.webappNeedsChromiumHint": "התקינו את Chromium באמצעות: omarchy install browser chromium",
   "capture.audioNotAdded": "לא ניתן להוסיף את שמע ה-%1 להקלטה זו.",

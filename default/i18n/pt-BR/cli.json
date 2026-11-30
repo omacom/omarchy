@@ -101,6 +101,7 @@
   "branding.pickScreensaverImage": "Escolha um PNG ou SVG para a proteção de tela",
   "browser.notFound": "Nenhum navegador padrão encontrado",
   "browser.notFoundHint": "Instale um navegador ou defina um com: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Feche as janelas do navegador para reiniciá-lo",
   "browser.webappNeedsChromium": "Aplicativos web precisam de um navegador baseado em Chromium",
   "browser.webappNeedsChromiumHint": "Instale o Chromium com: omarchy install browser chromium",
   "capture.audioNotAdded": "O áudio %1 não pôde ser adicionado a esta gravação.",

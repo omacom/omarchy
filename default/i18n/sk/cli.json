@@ -101,6 +101,7 @@
   "branding.pickScreensaverImage": "Vyberte PNG alebo SVG pre šetrič obrazovky",
   "browser.notFound": "Nenašiel sa žiadny predvolený prehliadač",
   "browser.notFoundHint": "Nainštalujte prehliadač alebo nastavte predvolený príkazom: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Zatvorte okná prehliadača, aby ste ho reštartovali",
   "browser.webappNeedsChromium": "Webové aplikácie vyžadujú prehliadač založený na Chromium",
   "browser.webappNeedsChromiumHint": "Nainštalujte Chromium príkazom: omarchy install browser chromium",
   "capture.audioNotAdded": "Zvuk %1 sa nepodarilo pridať k tejto nahrávke.",

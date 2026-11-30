@@ -103,6 +103,7 @@
   "branding.pickScreensaverImage": "Roghnaigh PNG nó SVG don choigilteoir scáileáin",
   "browser.notFound": "Níor aimsíodh brabhsálaí réamhshocraithe",
   "browser.notFoundHint": "Suiteáil brabhsálaí nó socraigh ceann le: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Dún fuinneoga an bhrabhsálaí chun é a atosú",
   "browser.webappNeedsChromium": "Teastaíonn brabhsálaí bunaithe ar Chromium ó fheidhmchláir ghréasáin",
   "browser.webappNeedsChromiumHint": "Suiteáil Chromium le: omarchy install browser chromium",
   "capture.audioNotAdded": "Níorbh fhéidir fuaim %1 a chur leis an taifeadadh seo.",
