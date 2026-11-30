@@ -74,7 +74,6 @@ assertEqual(entryFor({ barConfig: cloneBar }, { id: 'me.agents' }), 'me.agents',
 assertEqual(entryFor({ barConfig: { ...cloneBar, id: 'omarchy.bar' } }, { id: 'me.agents' }), 'me.agents', 'a clone with the built-in bar named runs')
 assertEqual(entryFor({ barConfig: { ...cloneBar, id: 'me.neon-bar' } }, { id: 'me.agents' }), null, 'a clone under a replacement bar stands down too')
 assertEqual(entryFor(null, { id: 'omarchy.agents' }), null, 'before the shell is handed over there is nothing to do')
-assert(mainSource.includes('readonly property var barEntry: entryFor(shell, manifest)'), 'the service decides whether it is on the bar through entryFor')
 
 // A rerun queued, or a retry armed, before the widget left the bar starts nothing.
 const runUpdateSrc = mainSource.match(/function runUpdate\([^]*?\n  \}/)[0]
@@ -88,9 +87,6 @@ const onBarState = { onBar: true, pendingUpdateKind: '', updateProcess: { runnin
 onBarState.root = onBarState
 new Function('with (this) { ' + runUpdateSrc + '\nreturn runUpdate }').call(onBarState)('normal')
 assertEqual(onBarState.updateProcess.running, true, 'on the bar a refresh runs')
-
-// Each monitor's panel reads that one service rather than building its own.
-assert(!/^  Main \{/m.test(panelSource), 'the panel does not build a usage model of its own')
 
 // A reworded collector line would silently fall back to English, so every
 // fixed help line the collectors cache must still be one the panel maps.
@@ -695,3 +691,16 @@ for (const [text, expected] of [['   ', ['focusKeys']], [' Personal ', ['focusKe
 }
 assertEqual(secB.renamedTo, 'Side', 'saving a changed rename updates renamedTo')
 JS
+
+# The bar builds the panel once per monitor: every copy reads the usage
+# service the shell hands it, and a monitor added later starts no refresh of
+# its own. The updater is a stub that logs each run.
+require_quickshell "agents usage service"
+qml_fixture_scratch
+cat >"$QML_FIXTURE_TMP/bin/omarchy-agent-usage-update" <<'EOF'
+#!/bin/bash
+echo "run $*" >>"$OMARCHY_TEST_UPDATER_LOG"
+EOF
+chmod +x "$QML_FIXTURE_TMP/bin/omarchy-agent-usage-update"
+OMARCHY_TEST_UPDATER_LOG="$QML_FIXTURE_TMP/updater-runs" \
+  run_qml_fixture agents-service "every monitor's agents panel reads the one usage service" Ui Commons
