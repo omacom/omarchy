@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Wyłącz Dock"
+  },
+  "update.process.browser": {
+    "label": "Przeglądarka"
+  },
+  "setup.region.edition": {
+    "label": "Edycja",
+    "description": "Chińskie lub globalne aplikacje, skróty i serwery lustrzane"
+  },
+  "setup.region.edition.global": {
+    "label": "Globalna"
+  },
+  "setup.region.edition.cn": {
+    "label": "Chiny"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

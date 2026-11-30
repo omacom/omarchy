@@ -22,8 +22,12 @@ export __GL_SHADER_DISK_CACHE_SIZE="${__GL_SHADER_DISK_CACHE_SIZE:-4294967296}"
 
 # aquamarine keeps whatever a display shows rather than set its mode, which is
 # the boot splash's picture only for the first compositor after it
-# (default/splash/hold); after the login screen it is the console.
-if [ -e /run/omarchy-splash-hold/adopt ]; then
+# (default/splash/hold); after the login screen it is the console. The first
+# login after first-boot setup, in the boot that ran it, keeps the picture setup
+# painted the same way, until its first shell takes it (omarchy-provision-owner,
+# omarchy-launch-shell).
+if [ -e /run/omarchy-splash-hold/adopt ] ||
+  { [ -d /run/omarchy-provision-owner ] && [ -e "$HOME/.local/state/omarchy/setup-cover.png" ]; }; then
   export AQ_SPLASH_ADOPT=1
 else
   unset AQ_SPLASH_ADOPT

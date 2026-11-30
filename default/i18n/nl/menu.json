@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Dock uitschakelen"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Editie",
+    "description": "Apps, sneltoetsen en mirrors voor China of wereldwijd"
+  },
+  "setup.region.edition.global": {
+    "label": "Wereldwijd"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

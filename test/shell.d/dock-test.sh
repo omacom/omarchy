@@ -292,6 +292,18 @@ omarchy_dock reset >/dev/null
 [[ $(omarchy_dock position) == "bottom" && $(omarchy_dock visibility) == "first-app" ]] || fail "dock reset restores native position and visibility defaults"
 pass "shelf preference persists and resets independently"
 
+dotfiles="$TMPDIR/dotfiles"
+mkdir -p "$dotfiles"
+mv "$home/.config/omarchy/shell.json" "$dotfiles/shell.json"
+ln -s "$dotfiles/shell.json" "$home/.config/omarchy/shell.json"
+omarchy_dock position right >/dev/null
+[[ -L $home/.config/omarchy/shell.json ]] || fail "a linked shell.json stays a link"
+jq -e '.dock.position == "right"' "$dotfiles/shell.json" >/dev/null ||
+  fail "a linked shell.json is written where it points" "$(cat "$dotfiles/shell.json")"
+rm "$home/.config/omarchy/shell.json"
+mv "$dotfiles/shell.json" "$home/.config/omarchy/shell.json"
+pass "dock settings write through a linked shell.json"
+
 omarchy_dock visibility always >/dev/null
 HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" omarchy-refresh-dock >/dev/null
 jq -e --slurpfile defaults "$ROOT/config/omarchy/shell.json" '.dock == $defaults[0].dock' "$home/.config/omarchy/shell.json" >/dev/null ||
@@ -381,3 +393,4 @@ require_quickshell "app grid context menu test"
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
 run_qml_fixture dock-menu "clicking another app dismisses the open context menu without launching" Ui Commons
+run_qml_fixture launch-panel "a bar panel opening ends the launch OSD and the dock pulse" Ui Commons
