@@ -73,6 +73,7 @@ chmod +x "$region_root/omarchy/bin/omarchy-apply-pacman"
 printf 'echo region >>"$REGION_LOG"\n' >"$region_root/omarchy/install/config/region.sh"
 mkdir -p "$region_root/omarchy/install/helpers" "$region_root/chrome/managed"
 cat >"$region_root/omarchy/install/helpers/browser-policy.sh" <<SH
+source "$ROOT/install/helpers/browser-policy.sh"
 BROWSER_POLICY_MANAGED_DIRS=("$region_root/chrome/managed" "$region_root/absent/managed")
 browser_policy_setup_recommended() { echo "recommended \$1" >>"\$REGION_LOG"; }
 SH
