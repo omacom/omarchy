@@ -119,16 +119,35 @@ write_about_config() {
     --arg age "$(about_heading "Age / Uptime / Update")" --arg age_to "$(about_heading "$(omarchy-i18n about.ageUptimeUpdate)")" \
     '{($hardware): $hardware_to, ($software): $software_to, ($age): $age_to}')
   keys=$(jq -n \
-    --arg age "$(omarchy-i18n about.osAge)" --arg uptime "$(omarchy-i18n about.uptime)" --arg update "$(omarchy-i18n about.update)" \
-    '{"OS Age": $age, "Uptime": $uptime, "Update": $update}')
+    --arg "PC" "$(omarchy-i18n about.pc)" \
+    --arg "CPU" "$(omarchy-i18n about.cpu)" \
+    --arg "GPU" "$(omarchy-i18n about.gpu)" \
+    --arg "Display" "$(omarchy-i18n about.display)" \
+    --arg "Storage" "$(omarchy-i18n about.storage)" \
+    --arg "RAM" "$(omarchy-i18n about.ram)" \
+    --arg "OS" "$(omarchy-i18n about.os)" \
+    --arg "Branch" "$(omarchy-i18n about.branch)" \
+    --arg "Channel" "$(omarchy-i18n about.channel)" \
+    --arg "Hostname" "$(omarchy-i18n setupForm.reviewHostname)" \
+    --arg "Kernel" "$(omarchy-i18n about.kernel)" \
+    --arg "Window Manager" "$(omarchy-i18n about.windowManager)" \
+    --arg "Desktop Environment" "$(omarchy-i18n about.desktopEnvironment)" \
+    --arg "Packages" "$(omarchy-i18n about.packages)" \
+    --arg "Window Theme" "$(omarchy-i18n about.windowTheme)" \
+    --arg "Omarchy Theme" "$(omarchy-i18n about.omarchyTheme)" \
+    --arg "Terminal Font" "$(omarchy-i18n about.terminalFont)" \
+    --arg "OS Age" "$(omarchy-i18n about.osAge)" \
+    --arg "Uptime" "$(omarchy-i18n about.uptime)" \
+    --arg "Update" "$(omarchy-i18n about.update)" \
+    '$ARGS.named')
 
   mkdir -p "${ABOUT_CONFIG%/*}"
   if jq --argjson headings "$headings" --argjson keys "$keys" '
     .modules |= map(
       if type == "object" and .type == "custom" and $headings[.format] then .format = $headings[.format]
-      elif type == "object" and (.key // "" | test("^\\S+ ")) then
-        (.key | capture("^(?<icon>\\S+) (?<label>.+)$")) as $k
-        | if $keys[$k.label] then .key = "\($k.icon) \($keys[$k.label])" else . end
+      elif type == "object" and .key then
+        (.key | capture("^(?<prefix>[^A-Za-z]+ )(?<label>[A-Za-z].*)$") // {}) as $k
+        | if $k.label and $keys[$k.label] then .key = $k.prefix + $keys[$k.label] else . end
       else . end
     )' "$OMARCHY_FASTFETCH_DIR/config.jsonc" >"$ABOUT_CONFIG.new"
   then
