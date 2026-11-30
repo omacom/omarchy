@@ -120,8 +120,11 @@ browser_policy_setup_dir "$recommended_root/managed"
   fail "policy setup does not write through a planted recommended symlink"
 [[ $(jq '.RestoreOnStartup' "$recommended_root/recommended/omarchy.json") == "1" ]] ||
   fail "policy setup recommends continuing where the browser left off"
-[[ ! -e $recommended_root/managed/omarchy-recommended.json ]] ||
-  fail "the restore-on-startup default is never mandatory"
+for managed_policy in "$recommended_root"/managed/*.json; do
+  if jq -e 'has("RestoreOnStartup")' "$managed_policy" >/dev/null; then
+    fail "the restore-on-startup default is never mandatory" "$managed_policy"
+  fi
+done
 pass "policy setup recommends restoring the last session, beside the managed policy"
 
 owned=$test_tmp/not-root
