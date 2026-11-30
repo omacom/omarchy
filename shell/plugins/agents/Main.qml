@@ -16,21 +16,29 @@ Item {
   property var shell: null
   property var manifest: null
 
+  // The widget's entry in the bar layout holds its settings, and decides
+  // whether there is anything to do: off the bar, nothing refreshes.
+  readonly property var barEntry: entryFor(shell, manifest)
+  readonly property bool onBar: barEntry !== null
+
   // A replacement bar hosts widgets without their service in reach
   // (docs/omarchy-shell.md), so under one there is no panel to refresh for.
-  readonly property bool builtInBar: !shell || shell.activeBarId === undefined || shell.activeBarId === shell.defaultBarId
-
-  // The widget's entry in the bar layout holds its settings, and decides
-  // whether there is anything to do: off the bar, nothing refreshes. A clone
-  // is handed barConfig too, but not the registry.
-  readonly property var barEntry: builtInBar ? barEntryIn(shell ? shell.barConfig : null, shell ? shell.pluginRegistry : null,
-    manifest && manifest.id ? String(manifest.id) : "omarchy.agents") : null
-  readonly property bool onBar: barEntry !== null
+  // A clone is handed the bar config but not the shell's own view of which
+  // bar is up, nor the registry.
+  function entryFor(shell, manifest) {
+    if (!shell) return null
+    var bar = shell.barConfig
+    var active = shell.activeBarId !== undefined ? shell.activeBarId : String(bar && bar.id || "")
+    if (active !== "" && active !== (shell.defaultBarId || "omarchy.bar")) return null
+    return barEntryIn(bar, shell.pluginRegistry, manifest && manifest.id ? String(manifest.id) : "omarchy.agents")
+  }
   // As a string, so a write to some other widget's settings changes nothing here.
   readonly property string settingsKey: JSON.stringify(entrySettings(barEntry))
   readonly property var widgetSettings: JSON.parse(settingsKey)
 
   // An entry in the tray's drawer shows only while a tray is on the bar.
+  // Without the registry a cloned tray cannot be told apart, and a refresh
+  // nobody sees costs less than a panel left blank.
   function barEntryIn(bar, registry, id) {
     var layout = bar && typeof bar.layout === "object" ? bar.layout : null
     if (!layout) return null
@@ -38,6 +46,7 @@ Item {
     var found = null
     var inDrawer = false
     var trayShown = false
+    var canTell = !!registry && typeof registry.isTray === "function"
     for (var s = 0; s < Util.barSections.length; s++) {
       var section = Util.barSections[s]
       var entries = Array.isArray(layout[section]) ? layout[section] : []
@@ -47,11 +56,10 @@ Item {
           found = entries[i]
           inDrawer = section === "tray"
         }
-        if (section !== "tray" && (registry && typeof registry.isTray === "function" ? registry.isTray(entryId) : entryId === "omarchy.tray"))
-          trayShown = true
+        if (section !== "tray" && canTell && registry.isTray(entryId)) trayShown = true
       }
     }
-    return found !== null && (!inDrawer || trayShown) ? found : null
+    return found !== null && (!inDrawer || trayShown || !canTell) ? found : null
   }
 
   // An entry is its settings beside its id, or just the id.

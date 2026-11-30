@@ -44,9 +44,9 @@ assertEqual(subscribed({ ...historyOnly, spend: { amount: 1.25, days: [] } }), t
 
 // The service is built once for every bar, and reads its settings from the
 // widget's entry in the layout; off the bar there is no entry, and nothing runs.
-const entryFns = ['barEntryIn', 'entrySettings'].map(name => mainSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]).join('\n')
+const entryFns = ['entryFor', 'barEntryIn', 'entrySettings'].map(name => mainSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]).join('\n')
 const Util = { canonicalWidgetId: id => String(id || ''), barSections: ['left', 'centerBegin', 'center', 'centerEnd', 'right', 'tray'] }
-const { barEntryIn, entrySettings } = new Function('Util', entryFns + '\nreturn { barEntryIn, entrySettings }')(Util)
+const { entryFor, barEntryIn, entrySettings } = new Function('Util', entryFns + '\nreturn { entryFor, barEntryIn, entrySettings }')(Util)
 const registry = { isTray: id => id === 'omarchy.tray' || id === 'me.tray' }
 const placed = { layout: { left: ['omarchy.clock'], right: [{ id: 'omarchy.agents', refreshIntervalSec: 300 }] } }
 assertDeepEqual(entrySettings(barEntryIn(placed, registry, 'omarchy.agents')), { refreshIntervalSec: 300 }, 'the service reads its settings from the widget entry')
@@ -60,14 +60,20 @@ const drawer = { layout: { right: ['omarchy.tray'], tray: ['omarchy.agents'] } }
 assertEqual(barEntryIn(drawer, registry, 'omarchy.agents'), 'omarchy.agents', "an entry in the tray's drawer is on the bar while the tray is")
 assertEqual(barEntryIn({ layout: { right: ['me.tray'], tray: ['omarchy.agents'] } }, registry, 'omarchy.agents'), 'omarchy.agents', "a cloned tray shows the drawer too")
 assertEqual(barEntryIn({ layout: { right: ['omarchy.clock'], tray: ['omarchy.agents'] } }, registry, 'omarchy.agents'), null, "with the tray off the bar its drawer shows nothing")
-assertEqual(barEntryIn(drawer, undefined, 'omarchy.agents'), 'omarchy.agents', 'without the registry the built-in tray still counts')
+assertEqual(barEntryIn({ layout: { right: ['me.tray'], tray: ['me.agents'] } }, undefined, 'me.agents'), 'me.agents',
+  "without the registry, which a clone is not handed, a drawer entry counts: a cloned tray cannot be told apart")
 
 // Under a replacement bar the panel cannot reach the service, so it stands down.
-const builtInBarExpr = mainSource.match(/readonly property bool builtInBar: ([^\n]+)/)[1]
-const builtInBar = shell => new Function('shell', 'return ' + builtInBarExpr)(shell)
-assertEqual(builtInBar({ activeBarId: 'omarchy.bar', defaultBarId: 'omarchy.bar' }), true, 'the built-in bar keeps the service running')
-assertEqual(builtInBar({ activeBarId: 'me.neon-bar', defaultBarId: 'omarchy.bar' }), false, 'a replacement bar stands the service down')
-assertEqual(builtInBar({ barConfig: {} }), true, "a clone's facade, which cannot tell, keeps it running")
+const agentsBar = { layout: { right: ['omarchy.agents'] } }
+const shellRoot = (activeBarId, bar = agentsBar) => ({ activeBarId, defaultBarId: 'omarchy.bar', barConfig: bar, pluginRegistry: registry })
+assertEqual(entryFor(shellRoot('omarchy.bar'), { id: 'omarchy.agents' }), 'omarchy.agents', 'the built-in bar keeps the service running')
+assertEqual(entryFor(shellRoot('me.neon-bar'), { id: 'omarchy.agents' }), null, 'a replacement bar stands the service down')
+assertEqual(entryFor(shellRoot('omarchy.bar', { layout: { left: ['omarchy.clock'] } }), { id: 'omarchy.agents' }), null, 'off the bar it stays down')
+const cloneBar = { layout: { right: ['me.agents'] } }
+assertEqual(entryFor({ barConfig: cloneBar }, { id: 'me.agents' }), 'me.agents', "a clone under the built-in bar runs, reading which bar is up from the bar config")
+assertEqual(entryFor({ barConfig: { ...cloneBar, id: 'omarchy.bar' } }, { id: 'me.agents' }), 'me.agents', 'a clone with the built-in bar named runs')
+assertEqual(entryFor({ barConfig: { ...cloneBar, id: 'me.neon-bar' } }, { id: 'me.agents' }), null, 'a clone under a replacement bar stands down too')
+assertEqual(entryFor(null, { id: 'omarchy.agents' }), null, 'before the shell is handed over there is nothing to do')
 
 // A rerun queued, or a retry armed, before the widget left the bar starts nothing.
 const runUpdateSrc = mainSource.match(/function runUpdate\([^]*?\n  \}/)[0]
