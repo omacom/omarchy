@@ -457,6 +457,14 @@ pass "off a virtual console the layout is persisted and checked without loadkeys
   (( ICON_SCALE == 3 )) && [[ $(progress_icon_pixels 2000 1140) == *" 28.5" ]] ||
     fail "a grid row of three half cells keeps its half pixel" "scale=$ICON_SCALE $(progress_icon_pixels 2000 1140)"
   ! progress_icon_pixels 100 30 >/dev/null || fail "a console smaller than its grid has no pixels to give"
+  # A 3840 x 2160 console of 45 rows of 47-pixel cells leaves 45 pixels over,
+  # which the size alone would take for a 48th pixel a row: kmscon's own cell
+  # puts the icon where kmscon drew it.
+  progress_icon_term_size() { echo "45 160"; }
+  progress_icon_layout /dev/null 78
+  [[ $(progress_icon_pixels 3840 2160 24 47) == "1560 586 48 47" ]] ||
+    fail "kmscon's cell places the icon on a tall console" "$(progress_icon_pixels 3840 2160 24 47)"
+  ! progress_icon_pixels 3840 2160 24 49 >/dev/null || fail "a cell the console has no room for has no pixels to give"
   pass "the finished icon's place is measured in kmscon's pixels"
 )
 
@@ -1129,3 +1137,27 @@ status=0
 FONT_BUILD_FAIL=1 omarchy_console_font "$font_tty" || status=$?
 (( status == 1 )) && ! grep -q '^set ' "$FONT_CALLS" || fail "a font that cannot be built fails without applying it"
 pass "console font reports a failed build without calling setfont"
+
+# The cell kmscon logs at each start, its last start's when setup restarted it.
+kmscon_log=$tmp/kmscon.log
+printf '%s\n' "log: kmscon Revision v10.1.0" "font_pango: Using [JetBrainsMono Nerd Font 14] size 14 -> cell size 8x19" \
+  "font_pango: Using [JetBrainsMono Nerd Font 27] size 27 -> cell size 16x36" "terminal: Resized terminal to 160x42" >"$kmscon_log"
+[[ $(omarchy_kmscon_cell_size "$kmscon_log") == "16 36" ]] || fail "kmscon's cell is read from its log" "$(omarchy_kmscon_cell_size "$kmscon_log")"
+[[ -z $(omarchy_kmscon_cell_size "$tmp/no-such-log") ]] || fail "no log, no cell"
+pass "kmscon's cell is read from the last start it logged"
+
+# The owner's first login adopts setup's picture only where setup painted it,
+# and only until the first shell takes the description.
+env_home=$tmp/env-home
+mkdir -p "$env_home/.local/state/omarchy"
+adopts() {
+  HOME=$env_home sh -c '. "$1"; echo "${AQ_SPLASH_ADOPT:-}"' sh <(sed 's|/run/omarchy-provision-owner/finished-icon-shown|'"$tmp/finished-icon-shown"'|; s|/run/omarchy-splash-hold/adopt|'"$tmp/no-hold"'|' "$ROOT/default/uwsm/env.d/10-omarchy")
+}
+[[ -z $(adopts) ]] || fail "an ordinary login adopts nothing"
+touch "$env_home/.local/state/omarchy/setup-cover"
+[[ -z $(adopts) ]] || fail "a login after setup that painted nothing adopts nothing"
+touch "$tmp/finished-icon-shown"
+[[ $(adopts) == 1 ]] || fail "the first login after setup adopts the icon setup painted"
+rm "$env_home/.local/state/omarchy/setup-cover"
+[[ -z $(adopts) ]] || fail "a later login adopts nothing"
+pass "only the first login after setup adopts the icon setup painted"

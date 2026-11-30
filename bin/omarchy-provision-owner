@@ -63,6 +63,9 @@ KMSCON_RELAUNCH=75
 # Where the finished icon was drawn, for setup to paint it again once kmscon
 # has gone (show_finished_icon).
 FINISHED_ICON=$KMSCON_STATE/finished-icon
+# There once it is painted, for the owner's first login to adopt it
+# (uwsm's env.d/10-omarchy).
+FINISHED_ICON_SHOWN=$KMSCON_STATE/finished-icon-shown
 # kmscon's fonts draw what the console's cannot.
 [[ ${OMARCHY_KMSCON:-} != 1 ]] || OMARCHY_FORM_CONSOLE_LANGUAGES+=" ja ko zh-CN zh-TW"
 
@@ -1462,16 +1465,18 @@ run_setup() {
 
 # The finished icon is setup's last frame, and it stays on screen until the
 # desktop is up: setup paints it on the console as kmscon goes (show_finished_icon),
-# the owner's first login adopts that picture (uwsm's env.d/10-omarchy), and
+# the owner's first login adopts that picture where it did (uwsm's env.d/10-omarchy), and
 # the startup cover draws it again in place of the boot logo until the desktop
 # is ready (shell/startup-cover.qml). The owner's first shell takes the
 # description, once (omarchy-launch-shell). Only a nicety: nothing here may
 # fail setup.
 hand_icon_to_cover() {
-  local width height pixels home icon
+  local width height cell="" pixels home icon
   { IFS=, read -r width height </sys/class/graphics/fb0/virtual_size; } 2>/dev/null || return 0
   [[ $width =~ ^[0-9]+$ && $height =~ ^[0-9]+$ ]] || return 0
-  pixels=$(progress_icon_pixels "$width" "$height") || return 0
+  cell=$(omarchy_kmscon_cell_size "$KMSCON_STATE/kmscon.log")
+  # shellcheck disable=SC2086 # the cell's two numbers, or none
+  pixels=$(progress_icon_pixels "$width" "$height" $cell) || return 0
   home=$(getent passwd "$username" | cut -d: -f6) && [[ -n $home ]] || return 0
   # kmscon's background and green (install/provisioning/kmscon.sh).
   icon="$width $height $pixels #1a1b26 #9ece6a"
@@ -1490,8 +1495,9 @@ show_finished_icon() {
   read -r icon <"$FINISHED_ICON" || true
   rm -f "$FINISHED_ICON"
   [[ -w /dev/fb0 ]] || return 0
-  python3 -I - "$(tty)" "$icon" "${ICON_MASK[@]}" <<'PY' 2>>"$LOG_FILE" || true
-import fcntl, mmap, os, struct, sys
+  # Only a painted icon is worth the login adopting: otherwise it is the console.
+  python3 -I - "$(tty)" "$icon" "${ICON_MASK[@]}" <<'PY' 2>>"$LOG_FILE" && touch "$FINISHED_ICON_SHOWN" || true
+import fcntl, math, mmap, os, struct, sys
 
 tty, icon, mask = sys.argv[1], sys.argv[2].split(), sys.argv[3:]
 width, height, left, top, column, row = (float(n) for n in icon[:6])
@@ -1513,11 +1519,15 @@ def pixel(rgb):
   return struct.pack("<I", value | (0xFF << 24 if 24 not in (red, green, blue) else 0))
 
 frame = bytearray((pixel(background) * xres).ljust(stride, b"\0") * yres)
+# Halves round up, as the cover's Math.round does, so the two pictures match.
+def edge(n):
+  return math.floor(n + 0.5)
+
 for y, line in enumerate(mask):
-  y0, y1 = round(top + y * row), round(top + (y + 1) * row)
+  y0, y1 = edge(top + y * row), edge(top + (y + 1) * row)
   for x, filled in enumerate(line):
     if filled == "1":
-      x0, x1 = round(left + x * column), round(left + (x + 1) * column)
+      x0, x1 = edge(left + x * column), edge(left + (x + 1) * column)
       for line_y in range(y0, y1):
         start = line_y * stride + x0 * 4
         frame[start:start + (x1 - x0) * 4] = pixel(color) * (x1 - x0)
@@ -1550,7 +1560,7 @@ main() {
     # A dark, empty console behind kmscon, for the moments it is not drawing.
     set_tokyo_night_colors
     mkdir -p "$KMSCON_STATE"
-    rm -f "$FINISHED_ICON"
+    rm -f "$FINISHED_ICON" "$FINISHED_ICON_SHOWN"
     while [[ -f $PROVISIONING_DIR/pending && ! -e $KMSCON_STATE/shell ]] &&
       [[ $(systemctl is-system-running 2>/dev/null) != stopping ]]; do
       initial_language
