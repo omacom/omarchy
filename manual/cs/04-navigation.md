@@ -1,46 +1,48 @@
 # Navigace
 
-Vše v Omarchy se děje přes klávesnici — _VŠECHNO!_ Když systém poprvé nastartuje, doslova neuděláte nic jen s myší. Ale můžete stisknout `Super + Space` a odhalit menu Omarchy a odtud dělat skoro všechno.
+Všechno v Omarchy se děje přes klávesnici — _ÚPLNĚ VŠECHNO!_ Když systém poprvé nastartuje, myší samotnou doslova nic nezmůžeš. Ale můžeš stisknout `Super + Space`, tím vyvoláš Omarchy Menu a odtud zvládneš prakticky všechno.
 
-Ale menu Omarchy většinu času ani nemá být hlavním způsobem ovládání systému. Umíme to rychleji! Všechny nejdůležitější aplikace jsou navázané přímo na jednotlivé klávesové zkratky. Terminál spustíte pomocí `Super + Return` a prohlížeč pomocí `Super + Shift + Return`. Zkuste to jedno po druhém a uvidíte kouzlo dlaždicování Hyprland v akci:
+Jenže Omarchy menu ani nemá být hlavním způsobem, jak systém většinu času ovládat. Umíme to rychleji! Všechny nejdůležitější aplikace jsou navázané přímo na jednotlivé klávesové zkratky. Terminál spustíš pomocí `Super + Return` a prohlížeč pomocí `Super + Shift + Return`. Zkus jedno hned po druhém a uvidíš kouzlo dlaždicového uspořádání Hyprlandu v akci:
 
  ![navigation-browser-terminal](images/navigation-browser-terminal.webp)
 
-Pak můžete stisknout `Super + J` a naskládat je na sebe místo vedle sebe:
+Pak můžeš stisknout `Super + J` a naskládat je na sebe místo vedle sebe:
 
  ![navigation-stacked](images/navigation-stacked.webp)
 
-Stiskněte `Super + J` znovu a vrátíte je zpět do pozic vedle sebe. Pak zkuste `Super + Shift + Arrow Right`, zatímco jste na prohlížeči, a prohoďte okna.
+Stiskni `Super + J` znovu a vrátí se do pozic vedle sebe. Pak v prohlížeči zkus `Super + Shift + Arrow Right` a okna se prohodí.
 
-Teď zkuste `Super + Ctrl + T` a spusťte monitor aktivity. Ten se objeví jako plovoucí okno. Můžete ho vydláždit pomocí `Super + T` (a stisknout to znovu, aby bylo zase plovoucí). Teď stiskněte `Super + Shift + F` a otevřete správce souborů. Budete mít pěkné čtyřdílné uspořádání:
+Teď zkus pomocí `Super + Shift + T` spustit Activity monitor. Zobrazí se jako plovoucí okno s titulním pruhem, za který ho můžeš táhnout, a s tlačítky pro minimalizaci, maximalizaci, ukotvení do dlaždic a zavření. Každé plovoucí okno jeden takový dostane, ať je kdekoliv. Do dlaždic ho můžeš dostat jeho tlačítkem pro dlaždice nebo pomocí `Super + T` (a když to stiskneš znovu, uděláš z něj zase plovoucí okno, protože okno v dlaždicích žádný titulní pruh nemá). Teď stiskni `Super + Shift + F` a otevře se správce souborů. Budeš mít pěkné uspořádání do čtyř:
 
  ![navigation-fourway-tiling](images/navigation-fourway-tiling.webp)
 
-Mezi okny, která chcete mít aktivní, se pohybujete pomocí `Super + Arrow`. Tím přepnete zaměření a přesunete kurzor do středu nové aplikace.
+Mezi okny, které chceš mít aktivní, se pohybuješ pomocí `Super + Arrow`. Tím se přepne fokus a kurzor se přesune do středu nové aplikace. Na okraji obrazovky pokračuje dál na monitor po té straně.
 
-Pokud stisknete `Super + Shift + 2`, přesunete právě zaměřenou aplikaci na druhou pracovní plochu. `Super + Shift + 1` ji přesune zpět. (A `Super + Shift + Alt + 2` přesune právě zaměřenou aplikaci na druhou pracovní plochu, aniž by na ni přepnulo).
+Když stiskneš `Super + Shift + 2`, přesuneš právě zaměřenou aplikaci na druhou pracovní plochu. `Super + Shift + 1` ji přesune zpět. (A `Super + Shift + Alt + 2` přesune právě zaměřenou aplikaci na druhou pracovní plochu, aniž bys na ni přepnul.)
 
-Pokud podržíte `Super` a myší kliknete na okno, budete moct přeuspořádat, kde sedí. Pokud podržíte `Super` a použijete pravé tlačítko myši, můžete oknu libovolně měnit velikost.
+Při více monitorech má každý monitor vlastní pracovní plochy 1 až 10. `Super + 2` přejde na druhou pracovní plochu monitoru, na kterém jsi, a horní lišta každého monitoru ukazuje jeho vlastní pracovní plochy a tu, kterou právě zobrazuje. `Super + Tab` cyklicky prochází pracovní plochy na monitoru, na kterém jsi. `Super + Shift + Ctrl + Arrows` přesune okno, na kterém jsi, na monitor v daném směru, na pracovní plochu, kterou zobrazuje, a `Super + Shift + Alt + Arrows` přesune pracovní plochu, na které jsi, na monitor v daném směru, kde převezme stejné číslo, pokud je volné. Monitor si své pracovní plochy podrží, i když ho odpojíš: připojí se k pracovním plochám jiné obrazovky, očíslované až za těmi, které už má, a když se monitor vrátí, vrátí se pod svými původními čísly.
 
-Okno zavřete pomocí `Super + W` nebo `Super + Q` (a všechna okna zavřete pomocí `Ctrl + Alt + Delete`).
+Když podržíš `Super` a myší klikneš na okno, můžeš měnit, kde sedí. Když podržíš `Super` a použiješ pravé tlačítko myši, můžeš libovolně měnit velikost okna.
 
-Můžete také přejít na celou obrazovku pomocí `Super + F` nebo dokonce jen na celou šířku (při zachování horní lišty) pomocí `Super + Alt + F` nebo na celou obrazovku uvnitř okna pomocí `Super + Ctrl + F` (dobré pro YouTube!).
+Okno zavřeš pomocí `Super + W` nebo `Super + Q` (a všechna okna pomocí `Ctrl + Alt + Delete`).
 
-### Rozvržení dwindle vs. scrolling
+Můžeš taky přejít na celou obrazovku pomocí `Super + F`, nebo dokonce jen na plnou šířku (s ponechanou horní lištou) pomocí `Super + Alt + F`, nebo na celou obrazovku uvnitř okna pomocí `Super + Ctrl + F` (skvělé pro YouTube!).
 
-Výchozí rozvržení Omarchy se jmenuje dwindle. Udržuje všechna okna, která otevřete na jediné pracovní ploše, neustále viditelná, i když je kvůli tomu musí zmenšit.
+### Dwindle vs. posuvné rozložení
+
+Výchozí rozložení Omarchy se jmenuje dwindle. Všechna okna, která otevřeš na jedné pracovní ploše, nechává po celou dobu viditelná, i kdyby je kvůli tomu muselo zmenšit.
 
  ![navigation-dwindle-layout](images/navigation-dwindle-layout.webp)
 
-Ale můžete se také rozhodnout změnit pracovní plochu na rozvržení scrolling, kde jsou okna seřazená vedle sebe, za viditelným okrajem displeje. Jednotlivou pracovní plochu do tohoto rozvržení přepnete pomocí `Super + L`.
+Ale pracovní plochu si můžeš taky přepnout do posuvného rozložení, kde jsou okna seřazená vedle sebe až za viditelný okraj displeje. Nebo si ji můžeš udělat plovoucí, kde se okna volně překrývají a umisťuješ si je sám.
 
-Opětovné stisknutí `Super + L` změní pracovní plochu na plovoucí, kde se okna volně překrývají a umisťujete je sami, a třetí stisknutí ji vrátí zpět na dwindle. `Super + Alt + L` jimi prochází opačným směrem. Okno, které je stejně plovoucí — takové, které jste vysunuli pomocí `Super + T`, nebo aplikace, která se vždy otevírá jako plovoucí — zůstane plovoucí, i když se pracovní plocha vrátí zpět k dlaždicování. Horní lišta označuje pracovní plochu, na které jste, jejím rozvržením: čtverec pro dwindle, kruh pro scrolling a trojúhelník pro plovoucí. Kliknutí na tuto značku rozvržení také přepíná.
+Stisknutí `Super + L` udělá z jedné pracovní plochy plovoucí, další stisknutí ji přepne na posuvnou a třetí stisknutí ji vrátí na dwindle. `Super + Alt + L` jimi prochází opačným směrem. Okno, které plove tak jako tak — takové, které jsi vyndal pomocí `Super + T`, nebo aplikace, která se vždy otevírá jako plovoucí — zůstane plovoucí, i když se pracovní plocha vrátí do dlaždic. Horní lišta označuje pracovní plochu, na které jsi, podle jejího rozložení: čtverec pro dwindle, trojúhelník pro plovoucí a kruh pro posuvné. Kliknutí na tu značku taky cyklicky přepíná rozložení, a stejně tak klávesa displeje na noteboocích, které ji mají.
 
  ![navigation-scrolling-layout](images/navigation-scrolling-layout.webp)
 
-Volba je pro každou pracovní plochu zvlášť a drží. Takže si můžete nechat pracovní plochu 1 na dwindle pro prohlížení a pracovní plochu 2 na scrolling pro kód a po restartu se tak vrátí.
+Volba platí pro každou pracovní plochu zvlášť a drží. Takže si můžeš nechat pracovní plochu 1 na dwindle na brouzdání a pracovní plochu 2 na posuvném rozložení na kód a po restartu se vrátí přesně tak.
 
-Pokud si přejete používat rozvržení scrolling jako výchozí, můžete to nastavit v `~/.config/hypr/looknfeel.lua`:
+Pokud chceš posuvné rozložení používat jako výchozí, můžeš to nastavit v `~/.config/hypr/looknfeel.lua`:
 
 ```lua
 hl.config({
@@ -52,32 +54,38 @@ hl.config({
 
 ### Plovoucí pracovní plochy
 
-Plovoucí pracovní plocha funguje jako tradiční desktop: okna se překrývají a sami je přesouváte a měníte jejich velikost. Každé okno dostane titulkový pruh v barvách vašeho motivu s tlačítky pro minimalizaci, maximalizaci a zavření. Zaměřené okno minimalizuje také `Super + M`. Minimalizované okno čeká v docku; klikněte na jeho aplikaci a přivedete ho zpět. Klikněte na okno a přivedete ho dopředu. Změňte jeho velikost z kteréhokoli okraje nebo rohu. Poklepejte na titulkový pruh a maximalizujete okno při zachování horní lišty na očích, a znovu a dostanete zpět jeho starou velikost.
+Plovoucí pracovní plocha funguje jako tradiční desktop: okna se překrývají a přesouváš a měníš jejich velikost sám. Každé okno dostane titulní pruh v barvách tvého motivu, s tlačítky pro minimalizaci, maximalizaci, ukotvení do dlaždic a zavření. `Super + M` taky minimalizuje zaměřené okno. Minimalizované okno čeká v doku; kliknutím na jeho aplikaci ho přivedeš zpět. Kliknutím na okno ho přeneseš dopředu. Jeho velikost můžeš měnit z libovolné hrany nebo rohu. Dvojitým kliknutím na titulní pruh okno maximalizuješ, přitom necháš horní lištu na očích, a dalším dvojklikem mu vrátíš jeho starou velikost. Chrome a další prohlížeče založené na Chromiu, Disks a Document Viewer titulní pruh vynechávají a místo něj používají vlastní záhlaví; `Super + Alt + F` je maximalizuje a `Super + M` je minimalizuje.
 
-Plovoucí pracovní plocha také ukazuje dock s vašimi připnutými aplikacemi, vším, co právě běží, a mřížkou všech aplikací za tlačítkem aplikací, které otevírá také `Super + Alt + Space` a _Apps_ v menu Omarchy. Klikněte na aplikaci v mřížce pravým tlačítkem, nebo stiskněte `Delete`, a odinstalujete ji. Klikněte na aplikaci a otevřete ji, nebo přivedete její okno dopředu; klikněte znovu a procházíte jejími okny. Kliknutí prostředním tlačítkem otevře nové okno. Táhněte ikonu podél docku a přesunete ji; přetažení běžící aplikace mezi ostatní ji tam nechá. Klikněte pravým tlačítkem a ponecháte aplikaci v docku, odstraníte ji z něj, nebo ji ukončíte. Dock se klidí z cesty oknu na celou obrazovku. Klikněte pravým tlačítkem na tlačítko aplikací a přesunete dock na jiný okraj, nebo ho necháte skrývat, dokud ukazatel nedosáhne jeho okraje. Pozice je také pod _Trigger > Appearance > Dock > Dock Position_ a `omarchy dock position left` a `omarchy dock autohide on` nastaví obojí z terminálu. Aplikace, které si necháte v docku, jsou vybledlé, zatímco neběží.
+Každá pracovní plocha má dok s tvými připnutými aplikacemi, vším, co právě běží, a mřížkou všech aplikací za tlačítkem aplikací, kterou otevírá i `Super + Alt + Space` a _Apps_ v Omarchy menu. Klikni pravým tlačítkem na aplikaci v mřížce, nebo stiskni `Delete`, a odinstaluješ ji. Kliknutím na aplikaci ji otevřeš, nebo přeneseš její okno dopředu; dalším kliknutím cyklicky procházíš její okna. Files přivede zpět jen okno z pracovní plochy, na které jsi, a jinak otevře nové, a Terminal a Agent vždy spustí další, i když minimalizované okno se vrátí jako první. Kliknutí prostředním tlačítkem otevře nové okno. Tažením ikony podél doku ji přesuneš; přetažení běžící aplikace mezi ostatní ji tam nechá. Kliknutím pravým tlačítkem aplikaci v doku necháš, odebereš ji odtud, nebo ji ukončíš. Dok zůstává zobrazený, dokud je pracovní plocha prázdná, a jakmile je na pracovní ploše okno, skryje se, dokud ukazatel nedosáhne jejího okraje. Okno přes celou obrazovku ho skryje úplně. Přetažením tlačítka aplikací k jinému okraji obrazovky tam dok přesuneš. Klikni na něj pravým tlačítkem pro _Position_, kde vybereš okraj, _Layout_, kde nastavíš výchozí rozložení stejně jako v _Appearance > Workspace Layout_, a _Visibility_, kde dok necháš pořád zapnutý, necháš ho schovat první aplikací, nebo ho necháš pořád skrytý. `omarchy dock visibility always` to nastaví z terminálu. Pozice je taky pod _Appearance > Dock > Dock Position_ a `omarchy dock position left` ji nastaví z terminálu. Aplikace, které máš v doku, jsou vybledlé, dokud neběží. Dok vypneš pomocí _Appearance > Dock > Dock Visibility > Disable Dock_ nebo `omarchy dock visibility off`.
 
-Nové pracovní plochy a všechny, kterým jste nedali vlastní rozvržení pomocí `Super + L`, používají výchozí rozvržení. Změna výchozího nastavení na něj resetuje každou pracovní plochu bez oken, zatímco ta, která na sobě okna má, si ponechá rozvržení, které má. Okno minimalizované do docku se stále počítá jako okno na pracovní ploše, kterou opustilo. Vyberte ho pod _Trigger > Appearance > Workspace Layout_: Tiling, Scrolling, nebo Floating. `omarchy-hyprland-workspace-layout-default scrolling` ho nastaví z terminálu.
+Nové pracovní plochy, a všechny, kterým jsi pomocí `Super + L` nedal vlastní rozložení, používají výchozí rozložení. Změna výchozího rozložení na něj přepne každou pracovní plochu bez oken, zatímco ta, která na sobě okna má, si nechá rozložení, které má. Okno minimalizované do doku se pořád počítá jako okno na pracovní ploše, kterou opustilo. Vybereš ho pod _Appearance > Workspace Layout_: Tiling, Floating, nebo Scrolling. `omarchy hyprland workspace layout default scrolling` to nastaví z terminálu.
 
 ### Seskupování oken
 
-Okna můžete seskupovat pomocí `Super + G`. Jakmile jste ve skupině, každé okno, které spustíte, zatímco je to aktivní, bude patřit do skupiny. Mezi těmito seskupenými okny se můžete pohybovat pomocí `Super + Ctrl + Arrow Left/Right` nebo `Super + Alt + 1/2/3/4` a přejít přímo na seskupené okno v pořadí.
+Okna můžeš seskupovat pomocí `Super + G`. Jakmile jsi ve skupině, každé okno, které spustíš, když je aktivní, bude do skupiny patřit. Mezi těmito seskupenými okny se můžeš pohybovat pomocí `Super + Ctrl + Arrow Left/Right` nebo pomocí `Super + Alt + 1/2/3/4` přejít přímo na seskupená okna v pořadí.
 
-Okno můžete ze seskupení přesunout ven pomocí `Super + Alt + G` nebo rozebrat celou skupinu opětovným stisknutím `Super + G`. Nakonec můžete okna mimo skupinu přesunout do ní pomocí `Super + Alt + Arrows`.
+Okno můžeš ze seskupení vyjmout pomocí `Super + Alt + G`, nebo celou skupinu rozebrat dalším stisknutím `Super + G`. Nakonec můžeš okna mimo skupinu přesunout dovnitř pomocí `Super + Alt + Arrows`.
 
-### Vysouvání oken
+### Vyjímání oken
 
-Okno můžete vysunout z jeho přidělení na pracovní plochu pomocí `Super + O`. Tím ho připnete jako plovoucí okno, které vás následuje na kteroukoli pracovní plochu, na kterou přejdete. Skvělé pro přehrávače videa a podobné.
+Okno můžeš pomocí `Super + O` vyjmout z jeho přiřazení k pracovní ploše. Tím ho připneš jako plovoucí okno, které tě následuje, na kteroukoliv pracovní plochu přejdeš. Skvělé pro videopřehrávače a podobné věci.
 
  ![navigation-popped-window](images/navigation-popped-window.webp)
 
 ### Pracovní plocha scratchpad
 
-Nakonec je tu speciální pracovní plocha scratchpad, která se vysune dolů přes kteroukoli pracovní plochu, na které jste právě teď, hodně podobně jako konzole Quake. Přepínáte ji pomocí `Super + Grave` nebo `Super + S` a okno tam umístíte pomocí `Super + Shift + Grave` nebo `Super + Alt + S`.
+Existuje speciální scratchpadová pracovní plocha v plné velikosti, která překrývá pracovní plochu, na které právě jsi. K tomu, co je na ní, se dostaneš pomocí `Super + S` a okna tam umisťuješ pomocí `Super + Alt + S`.
 
-Zvlášť dobře funguje pro terminál, ve kterém běží agent, nebo pro ovládací prvky, se kterými chcete rychle pracovat, aniž byste opouštěli aktuální pracovní plochu. Chcete-li okno ze scratchpadu přesunout pryč, pošlete ho přímo na jinou pracovní plochu něčím jako `Super + Shift + 1`.
+Hodí se na ovládací prvky nebo terminál, se kterým chceš rychle pracovat, aniž bys opustil aktuální pracovní plochu.
 
-Zatímco scratchpad drží jediné okno, vysune se dolů jako vycentrovaný panel, namísto aby přesahoval celou obrazovku. Dejte na něj druhou aplikaci a vrátí se zpět na celou šířku, aby ty dvě měly místo sedět vedle sebe.
+### Konzole Quake
 
-### Chce to chvíli zvyku!
+Nakonec je tu konzole Quake s poloviční výškou, která se vysune přes pracovní plochu, na které právě jsi. Přepínáš ji pomocí `Super + the key above Tab` (klávesa grave na rozloženích US) a okno tam umístíš pomocí `Super + Shift + the key above Tab`.
 
-Chvíli trvá, než si na takovou navigaci po desktopu zvyknete, ale jakmile si zvyknete, bude těžké vrátit se zpět k tradičnímu zážitku z desktopu ovládaného myší!
+Když se otevře poprvé, spustí tvého výchozího agenta, nebo tě vyzve, abys si jednoho vybral, pokud sis ještě žádného nezvolil. Dokud konzole drží jediné okno, vysouvá se jako vycentrovaný panel, místo aby zabírala celou šířku obrazovky. Dej na ni druhou aplikaci a vrátí se na plnou šířku, aby ty dvě měly místo sedět vedle sebe.
+
+Okno z odkládací plochy nebo z konzole přesuneš tak, že ho pošleš přímo na jinou pracovní plochu, třeba pomocí `Super + Shift + 1`.
+
+### Chce to trochu zvyku!
+
+Chvíli trvá, než si na takovou navigaci po desktopu zvykneš, ale jakmile si zvykneš, bude těžké vracet se k tradičnímu desktopovému zážitku ovládanému myší!

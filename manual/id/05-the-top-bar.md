@@ -1,138 +1,144 @@
 # Bilah Atas
 
-Strip di sepanjang bagian atas layar Anda adalah bilah Omarchy. Ini bukan bilah status yang ditempelkan, melainkan bagian dari shell Omarchy, proses Quickshell tunggal yang berjalan lama yang juga menggambar menu, notifikasi, popup OSD, dan layar kunci. Itulah mengapa temanya sangat cocok dengan semua hal lain dan mengapa panel terbuka seketika alih-alih memunculkan aplikasi baru.
+Jalur di sepanjang bagian atas layar Anda adalah bilah Omarchy. Ini bukan bilah status yang ditempel belakangan, melainkan bagian dari shell Omarchy, proses Quickshell tunggal yang berjalan lama dan juga menggambar menu, notifikasi, popup OSD, dan layar kunci. Itulah sebabnya temanya menyatu sempurna dengan semua hal lain dan panel bisa terbuka seketika alih-alih memunculkan aplikasi baru.
 
-Ini juga satu-satunya bagian desktop yang selalu ada di layar, jadi penting untuk mengetahui apa yang dilakukan semua glif kecil itu.
+Itu juga satu-satunya bagian desktop yang selalu tampil di layar, jadi layak diketahui apa fungsi semua glif kecil itu.
 
-## Apa yang ada di atasnya secara bawaan
+## Apa saja yang ada di dalamnya secara default
 
-Bilah memiliki tiga bagian. Di sebelah kiri terdapat logo Omarchy (peluncur menu) dan indikator ruang kerja. Di tengah Anda mendapatkan indikator status, jam, Elsewhen (jam dunia), cuaca, dan lencana pembaruan Omarchy. Di sebelah kanan: tata letak keyboard (ketika lebih dari satu dikonfigurasi), baki sistem, agen, bluetooth, jaringan, audio, tampilan, dan daya.
+Bilah ini memiliki tiga bagian. Di sebelah kiri ada logo Omarchy (peluncur menu) dan indikator workspace. Di tengah Anda mendapatkan indikator status, jam, Elsewhen (jam dunia), cuaca, dan lencana pembaruan Omarchy. Di sebelah kanan: baki sistem, tata letak keyboard (ketika lebih dari satu tata letak atau metode input dikonfigurasi), agents, bluetooth, jaringan, audio, tampilan, dan daya.
 
-Beberapa di antaranya hanya muncul ketika mereka memiliki sesuatu untuk dikatakan. Tata letak keyboard hanya muncul jika Anda telah mengkonfigurasi lebih dari satu tata letak. Lencana pembaruan hanya muncul ketika ada pembaruan Omarchy yang menunggu. Dan ikon agen muncul pertama kalinya Omarchy menemukan penggunaan coding AI pada mesin (lihat [AI](17-ai.md)).
+Beberapa di antaranya hanya muncul ketika ada sesuatu yang perlu disampaikan. Tata letak keyboard hanya muncul jika Anda telah mengonfigurasi lebih dari satu tata letak atau metode input. Lencana pembaruan hanya muncul ketika ada pembaruan Omarchy yang menunggu.
 
-## Mengklik ke sana kemari
+## Mengklik di sana-sini
 
-Hampir setiap widget melakukan sesuatu pada klik kiri, kanan, dan tengah, dan beberapa merespons guliran. Ini adalah bagian yang terlewatkan orang — tombol kanan dan tengah adalah tempat banyak hal bagus bersembunyi.
+Hampir setiap widget melakukan sesuatu saat klik kiri, kanan, dan tengah, dan beberapa merespons guliran. Inilah bagian yang sering terlewat orang — tombol kanan dan tengah adalah tempat banyak hal bagus bersembunyi.
 
 | Widget | Kiri | Kanan | Tengah / gulir |
 | --- | --- | --- | --- |
 | Menu | Menu Omarchy | Terminal baru | — |
-| Ruang Kerja | Fokus ruang kerja itu | — | Gulir: ruang kerja berikutnya/sebelumnya |
-| Jam | Popup kalender | Gilir format label | Tengah: pemilih zona waktu |
-| Cuaca | Popup prakiraan | Cuaca penuh sebagai notifikasi | Tengah: segarkan |
+| Workspaces | Fokuskan workspace itu di monitor ini | — | Gulir: workspace berikutnya/sebelumnya |
+| Jam | Popup kalender | Putar format label | Tengah: pemilih zona waktu |
+| Jam dunia | Panel jam dunia | Segarkan | Tengah: segarkan |
+| Cuaca | Popup prakiraan | Cuaca lengkap sebagai notifikasi | Tengah: segarkan |
 | Audio | Panel audio | Bisukan | Tengah: panel · gulir: volume |
-| Mikrofon | Bisukan mikrofon | — | Tengah: panel audio · gulir: volume masukan |
+| Mikrofon | Bisukan mikrofon | — | Tengah: panel audio · gulir: volume input |
 | Jaringan | Panel jaringan | — | — |
-| Bluetooth | Panel Bluetooth | Alihkan radio | — |
+| Bluetooth | Panel Bluetooth | Aktif/nonaktifkan radio | — |
 | Tampilan | Panel tampilan | — | Gulir: kecerahan |
-| Daya | Panel daya | Alihkan persentase baterai | — |
-| Media | Putar/jeda | Popup sampul | Tengah: berikutnya · gulir: sebelum/berikutnya |
-| Agen | Panel agen | Luncurkan agen Anda | Tengah: langganan berikutnya |
-| Baki | Arahkan untuk menampilkan laci | Klik kanan chevron untuk mengelola | — |
+| Daya | Panel daya | Aktif/nonaktifkan persentase baterai | — |
+| Media | Putar/jeda | Popup sampul album | Tengah: berikutnya · gulir: sebelumnya/berikutnya |
+| Agents | Panel Agents | Luncurkan agent Anda | Tengah: segarkan penggunaan |
+| Baki | Arahkan kursor untuk menampilkan laci | Klik kanan pada chevron untuk mengelola | — |
 | Pembaruan Omarchy | Jalankan pembaruan | — | — |
 
-Tidak semua yang ada dalam tabel itu ada di bilah Anda sejak awal. Widget media (MPRIS yang sedang diputar, dengan trek dan artis bergulir) dan widget mikrofon keduanya bawaan tetapi mati secara bawaan — tambahkan jika Anda menginginkannya, seperti yang dijelaskan di bawah.
+Tidak semua yang ada di tabel itu ada di bilah Anda sejak awal. Widget media (MPRIS yang sedang diputar, dengan trek dan artis yang bergulir) dan widget mikrofon keduanya bawaan tetapi nonaktif secara default — tambahkan jika Anda menginginkannya, seperti dijelaskan di bawah.
 
 ## Panel-panelnya
 
-Mengklik ikon bilah membuka panel, yang merupakan popup yang tepat dengan slider, daftar, dan navigasi keyboard alih-alih tooltip. Masing-masing juga memiliki hotkey, sehingga Anda tidak pernah harus mengincar glif 16 piksel:
+Mengklik ikon bilah membuka panel, yaitu popup yang sesungguhnya dengan slider, daftar, dan navigasi keyboard alih-alih tooltip. Masing-masing juga memiliki hotkey, jadi Anda tidak perlu membidik glif 16 piksel:
 
 | Hotkey | Panel |
 | --- | --- |
 | `Super + Ctrl + A` | Audio |
-| `Super + Ctrl + W` | Jaringan |
+| `Super + Ctrl + N` | Network |
 | `Super + Ctrl + B` | Bluetooth |
-| `Super + Ctrl + D` | Tampilan |
-| `Super + Ctrl + P` | Daya |
-| `Super + Ctrl + Alt + D` | Kalender |
-| `Super + Ctrl + Alt + E` | Jam dunia |
-| `Super + Ctrl + 1-9` | Alihkan panel ke-n di bagian kanan |
+| `Super + Ctrl + D` | Display |
+| `Super + Ctrl + P` | Power |
+| `Super + Ctrl + Alt + D` | Calendar |
+| `Super + Ctrl + Alt + E` | World clock |
+| `Super + Ctrl + X` | Agents |
+| `Super + Ctrl + 1-9` | Aktif/nonaktifkan panel ke-n di bagian kanan |
 
-Panel-panelnya bukan bacaan saja. Di sanalah Anda benar-benar melakukan hal itu:
+Panel bukanlah sekadar tampilan informasi. Di situlah Anda benar-benar melakukan sesuatu:
 
-- **Audio** memiliki slider volume master, pemilih perangkat keluaran, dan mixer per aplikasi, sehingga Anda dapat menurunkan satu tab browser itu tanpa menyentuh hal lain.
+- **Audio** memiliki slider volume master, pemilih perangkat output, dan mixer per aplikasi, jadi Anda bisa mengecilkan satu tab browser itu tanpa menyentuh yang lain.
 - **Jaringan** memindai Wi-Fi, menunjukkan kekuatan sinyal, menghubungkan, dan memungkinkan Anda memilih penyedia DNS.
-- **Bluetooth** mencantumkan perangkat Anda dengan sambung/putus dan tingkat baterai.
-- **Daya** menunjukkan statistik baterai, mengalihkan profil daya (ia mengingat pilihan terpisah untuk baterai dan AC), dan mencetak beberapa info sistem.
-- **Tampilan** membawa slider kecerahan, ukuran teks, preset penskalaan monitor, dan — ketika Anda memiliki lebih dari satu layar — kontrol per monitor. Lihat [monitor](33-monitors.md) untuk cerita yang lebih dalam.
-- **Jam** membuka kisi bulan dengan nomor minggu ISO dan langkah bulan.
+- **Bluetooth** mencantumkan perangkat Anda dengan hubungkan/putuskan dan tingkat baterai.
+- **Daya** menunjukkan statistik baterai, membuat grafik tingkat baterai dan waktu menggunakan daya selama 24 jam terakhir (arahkan kursor ke suatu jam untuk melihat apa yang digunakannya) di samping waktu layar menyala Anda, membatasi pengisian daya untuk menghemat baterai, beralih profil daya (ia mengingat pilihan terpisah untuk baterai dan AC), dan mencetak beberapa info sistem.
+- **Tampilan** membawa slider kecerahan, ukuran teks, preset penskalaan monitor, dan — ketika Anda memiliki lebih dari satu layar — kontrol per monitor. Lihat [monitor](33-monitors.md) untuk kisah yang lebih mendalam.
+- **Jam** membuka kisi bulan dengan nomor minggu ISO dan perpindahan bulan.
+- **Jam dunia** menyimpan satu baris per kota, dengan cuacanya dan bagaimana harinya berjalan. Pencarian menemukan kota kecil maupun zona waktu, jadi Fort Lauderdale adalah Fort Lauderdale dan bukan New York. Jika baris di bagian atas menyebutkan kota yang salah, klik baris itu dan katakan di mana Anda berada; pilih tempat di zona waktu lain dan jam sistem juga ikut berpindah ke sana, yang berguna saat Anda bepergian. Arahkan kursor ke sebuah kota dan klik tombol orang untuk mengatakan siapa yang tinggal di sana — nama biasa, atau handle GitHub `@` untuk membawa serta wajah mereka.
 
-Setiap panel menggunakan keyboard maupun mouse: panah bergerak, Return mengaktifkan, Tab melangkah ke panel tetangga, dan Escape menutup.
+Setiap panel menerima keyboard maupun mouse: tombol panah untuk bergerak, Return untuk mengaktifkan, Tab untuk melangkah ke panel tetangga, dan Escape untuk menutup.
 
-`Super + Ctrl + 1-9` menghitung panel dari kiri ke kanan di bagian kanan, melewati baki karena ia tidak memiliki panel sendiri. Jadi angkanya cocok dengan ikon yang akan Anda tunjuk.
+`Super + Ctrl + 1-9` menghitung panel dari kiri ke kanan di bagian kanan, melewati baki karena baki tidak memiliki panelnya sendiri. Jadi nomornya cocok dengan ikon yang akan Anda tuju.
 
 ### Tailscale dan Dropbox
 
-Dua widget lagi muncul di bilah hanya setelah Anda memasang layanan yang cocok dari **Pasang → Layanan**, dan keduanya layak diketahui karena mereka melakukan lebih dari sekadar melaporkan status.
+Dua widget lagi muncul di bilah hanya setelah Anda menginstal layanan yang cocok dari **Install → Service**, dan keduanya layak diketahui karena fungsinya lebih dari sekadar melaporkan status.
 
-Panel **Tailscale** menghubungkan dan memutuskan tailnet, beralih antar akun, dan memilih node keluar (mesin Anda sendiri dan wilayah Mullvad keduanya muncul dalam daftar itu). Ia juga menelusuri mesin Anda — dan dengan satu terpilih, `s` mengirim berkas ke sana melalui Taildrop, yang merupakan cara tercepat untuk memindahkan berkas ke ponsel Anda atau laptop lain. `c` menyalin IP mesin, `n` namanya, dan `d` nama DNS lengkapnya. Ada juga tombol kirim pada setiap baris mesin, jika Anda lebih suka mengklik. Hal yang sama dari terminal adalah `omarchy tailscale send <machine> [file...]`.
+Panel **Tailscale** menghubungkan dan memutuskan tailnet, beralih antar akun, dan memilih exit node (mesin Anda sendiri dan wilayah Mullvad sama-sama muncul di daftar itu). Panel ini juga menelusuri mesin-mesin Anda — dan dengan satu mesin terpilih, `s` mengirim file ke mesin itu melalui Taildrop, yang merupakan cara tercepat untuk memindahkan file ke ponsel atau laptop lain Anda. `c` menyalin IP mesin, `n` namanya, dan `d` nama DNS lengkapnya. Ada juga tombol kirim di setiap baris mesin, jika Anda lebih suka mengklik. Hal yang sama dari terminal adalah `omarchy tailscale send <machine> [file...]`.
 
-Panel **Dropbox** menangani login, menunjukkan berapa banyak penyimpanan yang telah Anda gunakan, dan mencantumkan berkas yang baru disinkronkan.
+Panel **Dropbox** menangani login, menunjukkan berapa banyak penyimpanan yang telah Anda gunakan, dan mencantumkan file yang baru disinkronkan.
 
-Menghapus salah satu layanan akan menghilangkan widgetnya dari bilah.
+Menghapus salah satu layanan akan menghilangkan widgetnya dari bilah lagi.
 
 ## Indikator
 
-Gugus kecil di tengah adalah widget indikator. Ini adalah glif status untuk mode yang telah Anda aktifkan: jangan ganggu, lampu malam, [pengingat](09-reminders.md) yang mengantre, perekaman layar aktif, tetap bangun, dan [dikte](11-text-extraction-dictation.md). Mereka menyala ketika mode aktif dan sebaliknya tetap tidak mengganggu — arahkan ke sebelah kiri jam (di atasnya pada bilah vertikal) untuk mengintip yang tidak aktif. Mengklik indikator mengalihkan mode itu. Satu lagi hanya status: sesi jarak jauh menyala merah saat seseorang terhubung ke mesin ini melalui gliff.
+Gugusan kecil di tengah adalah widget indikator. Ini adalah glif status untuk mode yang telah Anda aktifkan: jangan ganggu, lampu malam, [pengingat](09-reminders.md) yang mengantre, perekaman layar yang aktif, dan tetap terjaga, ditambah peringatan saat sudo tanpa kata sandi aktif atau seseorang terhubung ke sesi jarak jauh. Mereka menyala saat mode aktif dan selain itu tidak mengganggu — arahkan kursor tepat di sampingnya, di tempat yang tidak aktif akan berada, untuk mengintipnya. Mengklik indikator akan mengaktifkan/menonaktifkan mode itu. Satu lagi hanya status: sesi jarak jauh menyala merah saat seseorang terhubung ke mesin ini melalui gliff.
 
-Jika Anda lebih suka mereka selalu terlihat, atur `alwaysShow` ke `true` pada widget. Dan jika Anda hanya peduli pada beberapa di antaranya, cantumkan yang Anda inginkan dalam `items`: `["Dnd", "Reminder", "NightLight"]`. Anda dapat memiliki lebih dari satu widget indikator, sehingga bagian yang berbeda dapat menunjukkan subset yang berbeda.
+Jika Anda lebih suka mereka selalu terlihat, atur `alwaysShow` menjadi `true` pada widget. Dan jika Anda hanya peduli pada beberapa di antaranya, cantumkan yang Anda inginkan di `items`: `["Dnd", "Reminder", "NightLight"]`. Anda dapat memiliki lebih dari satu widget indikator, sehingga bagian yang berbeda dapat menampilkan subset yang berbeda.
 
 ## Mengatur ulang bilah
 
-Bilah mengkonfigurasi dirinya sendiri. Anda tidak harus membuka berkas konfigurasi untuk memindahkan sesuatu.
+Bilah mengonfigurasi dirinya sendiri. Anda tidak perlu membuka file konfigurasi untuk memindahkan sesuatu.
 
-Ambil tambalan kosong bilah di sekitar tengah dan seret ke arah tepi layar lain, dan bilah pindah ke sana — kiri, kanan, atas, atau bawah semuanya berfungsi, dan setiap widget beradaptasi (bilah vertikal kembali ke bentuk ikon saja yang kompak). Klik-dan-tahan memulai seretan yang sama. Klik dua kali dengan tombol kiri ruang kosong yang sama untuk menggilir latar belakang bilah dari bening ke kaca ke pekat. Dan seret widget mana pun untuk menyusun ulang atau membuangnya ke bagian lain.
+Ambil bagian kosong bilah di sekitar tengah dan seret ke tepi layar lain, dan bilah akan berpindah ke sana — kiri, kanan, atas, atau bawah semuanya berfungsi, dan setiap widget menyesuaikan diri (bilah vertikal beralih ke bentuk ringkas hanya-ikon). Klik-dan-tahan memulai seretan yang sama. Klik kiri dua kali pada ruang kosong yang sama untuk memutar latar belakang bilah dari bening ke seperti kaca ke buram. Dan seret widget apa pun untuk menyusun ulang atau melemparkannya ke bagian lain; widget lain akan bergeser untuk memberi ruang di tempat ia akan mendarat.
 
-Widget yang ingin Anda sediakan tetapi tidak selalu terlihat dapat masuk ke laci baki: seret ke baki, dan lacinya akan terbuka untuk menerimanya. Ia berada di sana setelah ikon-ikon aplikasi, muncul setiap kali laci muncul, dan menjaga lacinya tetap terbuka selama panelnya terbuka. Seret kembali keluar ke bilah untuk mengembalikannya.
+Bagian tengah bilah adalah sebuah kotak: apa pun yang ada di dalamnya tetap terpusat sebagai satu kelompok, dan widget di kedua sisinya menggantung di tepinya. Saat Anda menyeret widget, kotak ditampilkan sebagai garis luar, atau garis melintasi bilah saat kosong, dan Anda dapat menjatuhkannya ke dalamnya atau di sampingnya. Saat jatuhan akan mendarat di kotak, kotak akan membesar untuk menerima widget itu.
 
-Jika Anda lebih suka memilih dari menu, **Pemicu → Tampilan → Bilah Menu** memiliki posisi, dan **Latar Bilah** memilih bagaimana bilah digambar: **Bilah Pekat**, **Bilah Kaca** (tembus pandang, dengan yang di belakangnya diburamkan), atau **Bilah Bening**.
+Widget yang Anda inginkan ada di sekitar tetapi tidak selalu terlihat dapat masuk ke laci baki: seret ke baki, dan laci akan terbuka untuk menerimanya. Ia berada di sana setelah ikon aplikasi, muncul setiap kali laci muncul, dan tetap membuka lacinya saat panelnya terbuka. Seret kembali keluar ke bilah untuk mengembalikannya.
 
-Hal yang sama memiliki perintah, yang merupakan yang Anda inginkan untuk penyiapan [dotfiles](31-dotfiles.md):
+Jika Anda lebih suka memilih dari menu, **Appearance → Menu Bar** memiliki posisi, dan **Bar Background** memilih cara bilah digambar: **Opaque Bar**, **Glassy Bar** (tembus pandang, dengan yang di belakangnya diburamkan), atau **Clear Bar**.
+
+Hal yang sama memiliki perintah, yang merupakan yang Anda inginkan untuk pengaturan [dotfiles](31-dotfiles.md):
 
 ```bash
 omarchy bar position bottom
 omarchy bar background glassy  # opaque, glassy, none, or cycle
-omarchy bar move omarchy.clock --section center --index 0
+omarchy bar move omarchy.weather --section centerBegin --index 0
 omarchy bar move omarchy.bluetooth --section tray  # into the tray's drawer
 omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
-Untuk menambah atau menghapus widget sepenuhnya, gunakan perintah plugin. `omarchy plugin list` mencetak setiap widget yang diketahui shell dengan id-nya, dan kemudian:
+Untuk menambah atau menghapus widget sepenuhnya, gunakan perintah plugin. `omarchy plugin list` mencetak setiap widget yang diketahui shell beserta id-nya, lalu:
 
 ```bash
-omarchy plugin enable omarchy.media --section center
+omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
 ## Menyembunyikan bilah
 
-`Super + Shift + Space` mengalihkan bilah mati dan kembali menyala tanpa mematikan shell — panel dan hotkey tetap berfungsi, Anda hanya mendapatkan kembali pikselnya. Ini juga ada di menu di bawah **Pemicu → Tampilan → Bilah Menu → Sembunyikan Bilah**.
+`Super + Shift + Space` mengaktifkan/menonaktifkan bilah tanpa mematikan shell — panel dan hotkey tetap berfungsi, Anda hanya mendapatkan kembali pikselnya. Ini juga ada di menu di bawah **Appearance → Menu Bar → Hide Bar**.
 
-## Berkas konfigurasi
+## File konfigurasi
 
-Semua itu disimpan dalam `~/.config/omarchy/shell.json`, di bawah kunci `bar`. Berikut versi yang dipangkas:
+Semua disimpan di `~/.config/omarchy/shell.json`, di bawah kunci `bar`. Berikut versi yang dipangkas:
 
 ```json
 {
   "version": 1,
   "bar": {
     "position": "top",
-    "background": "opaque",
-    "centerAnchor": "omarchy.clock",
+    "background": "none",
     "layout": {
       "left": [{ "id": "omarchy.menu" }, { "id": "omarchy.workspaces" }],
+      "centerBegin": [{ "id": "omarchy.indicators" }],
       "center": [{ "id": "omarchy.clock", "format": "HH:mm" }],
+      "centerEnd": [{ "id": "omarchy.weather" }],
       "right": [{ "id": "omarchy.audio" }, { "id": "omarchy.power" }]
     }
   }
 }
 ```
 
-Setiap widget adalah satu entri dalam salah satu dari tiga larik tata letak, dan pengaturannya berada sebaris pada entri itu — tidak ada berkas pengaturan terpisah dan tidak ada subobjek `config`. `format`, `formatAlt` (yang digilir oleh klik kanan), dan `verticalFormat` jam semuanya tinggal tepat di sana pada `{ "id": "omarchy.clock" }`.
+Setiap widget adalah satu entri di salah satu dari lima array layout, dan pengaturannya berada sebaris pada entri itu — tidak ada file pengaturan terpisah dan tidak ada sub-objek `config`. `format`, `formatAlt` (yang dirotasi klik kanan), dan `verticalFormat` milik jam semuanya berada tepat di sana pada `{ "id": "omarchy.clock" }`.
 
-`centerAnchor` menamai satu widget tengah yang disematkan ke pusat layar yang tepat, dengan yang lainnya mengapitnya. Begitulah jam tetap tepat di tengah bahkan saat cuaca dan lencana pembaruan datang dan pergi. Atur ke string kosong dan daftar tengah hanya dipusatkan sebagai sebuah kelompok sebagai gantinya.
+`center` adalah kotak di tengah bilah: semua yang ada di dalamnya terpusat di layar sebagai satu kelompok. `centerBegin` dan `centerEnd` menggantung di kedua sisi kotak, begitulah jam tetap tepat di tengah bahkan saat cuaca dan lencana pembaruan datang dan pergi. Letakkan lebih dari satu widget di `center` dan mereka terpusat bersama; biarkan kosong dan `centerBegin` dan `centerEnd` bertemu di tengah bilah.
 
-Satu aturan yang layak diingat: **setelah Anda memiliki `shell.json` sendiri, itu adalah kanonis**. Sampai Anda menyesuaikan apa pun, shell membaca berkas bawaan Omarchy. Saat Anda menyeret widget, menjalankan `omarchy bar`, atau mengedit berkas sendiri, Anda memilikinya — tidak ada penggabungan mendalam, sehingga widget bawaan baru dalam rilis Omarchy mendatang tidak akan muncul di bilah Anda secara otomatis. `omarchy bar defaults` mengembalikan tata letak bawaan kapan pun Anda menginginkan lembaran bersih.
+Satu aturan yang layak diinternalisasi: **setelah Anda memiliki `shell.json` sendiri, file itulah yang kanonis**. Hingga Anda menyesuaikan apa pun, shell membaca file default Omarchy. Begitu Anda menyeret widget, menjalankan `omarchy bar`, atau mengedit file sendiri, Anda pemiliknya — tidak ada penggabungan mendalam, jadi widget default baru di rilis Omarchy mendatang tidak akan muncul di bilah Anda secara otomatis. `omarchy bar defaults` mengembalikan layout bawaan kapan pun Anda ingin mulai dari awal.
 
-Berkas yang sama juga menampung pengaturan waktu menganggur Anda di tingkat atas, di luar kunci `bar`: `idle.screensaver` dan `idle.lock`, keduanya dalam detik sejak Anda menganggur. Jadi screensaver bawaan muncul pada 150 detik dan kunci pada 300.
+File yang sama juga menyimpan waktu idle Anda di tingkat atas, di luar kunci `bar`: `idle.screensaver` dan `idle.lock`, keduanya dalam detik sejak Anda menjadi idle. Jadi screensaver default aktif pada 150 detik dan kunci pada 300.

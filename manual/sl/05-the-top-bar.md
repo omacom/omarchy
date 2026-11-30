@@ -1,138 +1,144 @@
-# Menijska vrstica
+# Zgornja vrstica
 
-Trak vzdolž vrha vašega zaslona je vrstica Omarchy. To ni privita vrstica stanja, ampak del lupine Omarchy, enega samega dolgo delujočega procesa Quickshell, ki riše tudi meni, obvestila, pojavna okna OSD in zaklenjeni zaslon. Zato se odlično ujema s temo vsega drugega in zato se plošča odpre v hipu, namesto da bi pognala novo aplikacijo.
+Pas ob zgornjem robu zaslona je vrstica Omarchy. Ni pripeta statusna vrstica, temveč del lupine Omarchy, enega dolgo živečega procesa Quickshell, ki riše tudi meni, obvestila, pojavna okna OSD in zaklenjeni zaslon. Zato se popolnoma ujema z vsem ostalim in zato se plošča odpre takoj, namesto da bi zagnala novo aplikacijo.
 
-To je tudi edini del namizja, ki je vedno na zaslonu, zato je vredno vedeti, kaj počnejo vsi tisti majhni glifi.
+Je tudi edini del namizja, ki je vedno na zaslonu, zato se splača vedeti, kaj počnejo vsi ti majhni glifi.
 
 ## Kaj je na njej privzeto
 
-Vrstica ima tri odseke. Na levi sedita logotip Omarchy (zaganjalnik menija) in kazalniki delovnih prostorov. Na sredini dobite kazalnike stanja, uro, Elsewhen (svetovno uro), vreme in značko za posodobitev Omarchyja. Na desni: razpored tipkovnice (ko je konfiguriranih več), sistemski pladenj, agenti, bluetooth, omrežje, zvok, zaslon in napajanje.
+Vrstica ima tri razdelke. Na levi sta logotip Omarchy (zaganjalnik menija) in kazalniki delovnih prostorov. V sredini so kazalniki stanja, ura, Elsewhen (svetovna ura), vreme in značka za posodobitev Omarchy. Na desni: sistemski pladenj, razporeditev tipkovnice (kadar je nastavljena več kot ena razporeditev ali vnosna metoda), agenti, bluetooth, omrežje, zvok, zaslon in napajanje.
 
-Nekaj od teh se prikaže le, ko imajo kaj za povedati. Razpored tipkovnice se pojavi le, če ste konfigurirali več kot en razpored. Značka za posodobitev se pojavi le, ko čaka posodobitev Omarchyja. Ikona agentov pa se pojavi prvič, ko Omarchy najde uporabo kodiranja z AI na računalniku (glejte [AI](17-ai.md)).
+Nekaj od teh se prikaže le, kadar imajo kaj povedati. Razporeditev tipkovnice se prikaže le, če ste nastavili več kot eno razporeditev ali vnosno metodo. Značka za posodobitev se prikaže le, kadar čaka posodobitev Omarchy.
 
 ## Klikanje naokoli
 
-Skoraj vsak gradnik naredi nekaj ob levem, desnem in srednjem kliku, več pa se jih odzove na drsenje. To je del, ki ga ljudje zgrešijo — desni in srednji gumb sta tam, kjer se skriva veliko dobrih stvari.
+Skoraj vsak gradnik nekaj naredi ob levem, desnem in srednjem kliku, več pa se jih odzove tudi na drsenje. To je del, ki ga ljudje spregledajo — desni in srednji gumb skrivata veliko dobrih stvari.
 
-| Gradnik | Levi | Desni | Srednji / drsenje |
+| Gradnik | Levi klik | Desni klik | Srednji klik / drsenje |
 | --- | --- | --- | --- |
 | Meni | Meni Omarchy | Nov terminal | — |
-| Delovni prostori | Osredotoči ta delovni prostor | — | Drsenje: naslednji/prejšnji delovni prostor |
-| Ura | Pojavno okno koledarja | Kroženje med formati zapisa | Srednji: izbirnik časovnega pasu |
-| Vreme | Pojavno okno napovedi | Celotno vreme kot obvestilo | Srednji: osveži |
-| Zvok | Zvočna plošča | Utišaj | Srednji: plošča · drsenje: glasnost |
-| Mikrofon | Utišaj mikrofon | — | Srednji: zvočna plošča · drsenje: vhodna glasnost |
-| Omrežje | Omrežna plošča | — | — |
-| Bluetooth | Plošča Bluetooth | Preklopi radio | — |
-| Zaslon | Plošča zaslona | — | Drsenje: svetlost |
-| Napajanje | Plošča napajanja | Preklopi odstotek baterije | — |
-| Mediji | Predvajaj/premor | Pojavno okno z naslovnico | Srednji: naprej · drsenje: nazaj/naprej |
-| Agenti | Plošča agentov | Zaženi svojega agenta | Srednji: naslednja naročnina |
-| Pladenj | Lebdenje razkrije predal | Desni klik na ševron za upravljanje | — |
+| Delovni prostori | Osredotoči ta delovni prostor na tem monitorju | — | Drsenje: naslednji/prejšnji delovni prostor |
+| Ura | Pojavno okno koledarja | Preklapljanje med oblikami oznake | Srednji klik: izbirnik časovnega pasu |
+| Svetovna ura | Plošča svetovne ure | Osveži | Srednji klik: osveži |
+| Vreme | Pojavno okno z napovedjo | Celotno vreme kot obvestilo | Srednji klik: osveži |
+| Zvok | Plošča za zvok | Utišaj | Srednji klik: plošča · drsenje: glasnost |
+| Mikrofon | Utišaj mikrofon | — | Srednji klik: plošča za zvok · drsenje: vhodna glasnost |
+| Omrežje | Plošča za omrežje | — | — |
+| Bluetooth | Plošča za Bluetooth | Vklop/izklop radia | — |
+| Zaslon | Plošča za zaslon | — | Drsenje: svetlost |
+| Napajanje | Plošča za napajanje | Vklop/izklop odstotka baterije | — |
+| Predstavnost | Predvajaj/premor | Pojavno okno s sliko naslovnice | Srednji klik: naslednja · drsenje: prejšnja/naslednja |
+| Agenti | Plošča za agente | Zaženi svojega agenta | Srednji klik: osveži porabo |
+| Pladenj | Lebdenje za razkritje predala | Desni klik na puščico za upravljanje | — |
 | Posodobitev Omarchy | Zaženi posodobitev | — | — |
 
-Vse v tej tabeli ni na vaši vrstici takoj po namestitvi. Gradnik za medije (MPRIS trenutno predvaja z drsečim zapisom skladbe in izvajalca) in gradnik za mikrofon sta vgrajena, vendar privzeto izklopljena — dodajte ju, če ju želite, kot je opisano spodaj.
+Vse v tej tabeli ni na vaši vrstici že takoj po namestitvi. Gradnik za predstavnost (trenutno predvajano prek MPRIS, z drsečim naslovom skladbe in izvajalcem) in gradnik za mikrofon sta vgrajena, a privzeto izklopljena — dodajte ju, če ju želite, kot je opisano v nadaljevanju.
 
 ## Plošče
 
-Klik ikone v vrstici odpre ploščo, ki je pravo pojavno okno z drsniki, seznami in navigacijo s tipkovnico namesto orodjarnega namiga. Vsaka ima tudi bližnjico, tako da vam nikoli ni treba meriti na glif s 16 slikovnimi pikami:
+Klik na ikono v vrstici odpre ploščo, ki je pravo pojavno okno z drsniki, seznami in navigacijo s tipkovnico, ne le namig. Vsaka ima tudi bližnjico, da vam nikoli ni treba meriti v 16-pikselski glif:
 
 | Bližnjica | Plošča |
 | --- | --- |
 | `Super + Ctrl + A` | Zvok |
-| `Super + Ctrl + W` | Omrežje |
+| `Super + Ctrl + N` | Omrežje |
 | `Super + Ctrl + B` | Bluetooth |
 | `Super + Ctrl + D` | Zaslon |
 | `Super + Ctrl + P` | Napajanje |
 | `Super + Ctrl + Alt + D` | Koledar |
 | `Super + Ctrl + Alt + E` | Svetovna ura |
-| `Super + Ctrl + 1-9` | Preklopi n-to ploščo v desnem odseku |
+| `Super + Ctrl + X` | Agenti |
+| `Super + Ctrl + 1-9` | Vklop/izklop n-te plošče v desnem razdelku |
 
-Plošče niso odčitki. Na njih stvari dejansko naredite:
+Plošče niso izpisi stanja. Na njih dejansko opravite stvari:
 
-- **Zvok** ima glavni drsnik glasnosti, izbirnik izhodne naprave in mešalnik po aplikacijah, tako da lahko utišate tisti en zavihek v brskalniku, ne da bi se dotaknili vsega drugega.
-- **Omrežje** išče Wi-Fi, prikazuje moč signala, se povezuje in vam omogoča, da izberete ponudnika DNS.
-- **Bluetooth** navede vaše naprave s povezovanjem/prekinjanjem in ravmi baterije.
-- **Napajanje** prikazuje statistiko baterije, preklaplja profile napajanja (zapomni si ločeno izbiro za baterijo in AC) in izpiše nekaj informacij o sistemu.
-- **Zaslon** nosi drsnik svetlosti, velikost besedila, prednastavitve skaliranja zaslona in — ko imate več kot en zaslon — kontrolnike po zaslonu. Za globljo zgodbo glejte [zasloni](33-monitors.md).
-- **Ura** odpre mesečno mrežo s številkami tednov ISO in pomikom po mesecih.
+- **Zvok** ima glavni drsnik za glasnost, izbirnik izhodne naprave in mešalnik za posamezne aplikacije, da lahko utišate tisti en zavihek brskalnika, ne da bi se dotaknili vsega drugega.
+- **Omrežje** išče Wi-Fi, prikazuje moč signala, se povezuje in vam omogoča izbiro ponudnika DNS.
+- **Bluetooth** navede vaše naprave s povezovanjem/prekinjanjem povezave in ravnmi baterije.
+- **Napajanje** prikazuje statistiko baterije, grafikon ravni baterije in časa na napajanju v zadnjih 24 urah (lebdite nad uro, da vidite, kaj je porabila) skupaj s časom prižganega zaslona, omejuje polnjenje za varovanje baterije, preklaplja profile napajanja (zapomni si ločeno izbiro za baterijo in AC) in izpiše nekaj sistemskih informacij.
+- **Zaslon** ima drsnik za svetlost, velikost besedila, prednastavitve skaliranja monitorja in — kadar imate več kot en zaslon — kontrolnike za posamezni monitor. Za podrobnejšo zgodbo glejte [zasloni](33-monitors.md).
+- **Ura** odpre mesečno mrežo s številkami tednov po ISO in pomikanjem po mesecih.
+- **Svetovna ura** ima vrstico za vsako mesto, z njegovim vremenom in potekom njegovega dne. Iskanje najde tudi manjše kraje, ne le časovne pasove, zato je Fort Lauderdale Fort Lauderdale in ne New York. Če vrstica na vrhu imenuje napačno mesto, jo kliknite in povejte, kje ste; izberite kraj v drugem časovnem pasu in sistemska ura se premakne tja, kar pride prav na potovanju. Lebdite nad mestom in kliknite gumb z osebo, da poveste, kdo tam živi — navadna imena ali `@` GitHub ročaji, da s seboj pripeljete tudi njihove obraze.
 
-Vsaka plošča sprejme tipkovnico prav tako kot miško: puščice se premikajo, Return aktivira, Tab naredi korak do sosednje plošče in Escape zapre.
+Vsaka plošča sprejema tako tipkovnico kot miško: puščice premikajo, Return aktivira, Tab pomakne na sosednjo ploščo in Escape zapre.
 
-`Super + Ctrl + 1-9` šteje plošče od leve proti desni v desnem odseku, pri čemer preskoči pladenj, saj nima lastne plošče. Število se torej ujema z ikono, na katero bi pokazali.
+`Super + Ctrl + 1-9` šteje plošče od leve proti desni v desnem razdelku in preskoči pladenj, saj ta nima svoje plošče. Številka se torej ujema z ikono, na katero bi pokazali.
 
 ### Tailscale in Dropbox
 
-Še dva gradnika se pojavita v vrstici šele, ko ustrezno storitev namestite iz **Install → Service**, in oba sta vredna poznavanja, saj počneta več kot poročata o stanju.
+Še dva gradnika se na vrstici prikažeta šele, ko iz **Namestitev → Storitev** namestite pripadajočo storitev, in oba se splača poznati, ker počneta več kot le poročata o stanju.
 
-Plošča **Tailscale** povezuje in prekinja tailnet, preklaplja med računi in izbere izhodno vozlišče (v tem seznamu se pojavijo tako vaši lastni stroji kot regije Mullvad). Preiskuje tudi vaše stroje — in ko je en izbran, `s` mu pošlje datoteke prek Taildropa, kar je najhitrejši način, da datoteko premaknete v telefon ali drug prenosnik. `c` kopira IP stroja, `n` njegovo ime in `d` njegovo polno ime DNS. Na vsaki vrstici stroja je tudi gumb za pošiljanje, če raje klikate. Enako iz terminala je `omarchy tailscale send <machine> [file...]`.
+Plošča **Tailscale** povezuje in prekinja povezavo s tailnet, preklaplja med računi in izbira izhodno vozlišče (na tem seznamu so tako vaše naprave kot regije Mullvad). Brska tudi po vaših napravah — in kadar je ena izbrana, `s` pošlje datoteke nanjo prek Taildrop, kar je najhitrejši način za premik datoteke na telefon ali drug prenosnik. `c` kopira IP naprave, `n` njeno ime in `d` njeno polno ime DNS. Na vsaki vrstici naprave je tudi gumb za pošiljanje, če raje klikate. Enako iz terminala naredi `omarchy tailscale send <machine> [file...]`.
 
-Plošča **Dropbox** obravnava prijavo, prikazuje, koliko prostora za shranjevanje ste porabili, in navede nedavno sinhronizirane datoteke.
+Plošča **Dropbox** ureja prijavo, prikazuje, koliko prostora za shranjevanje ste porabili, in navede nedavno sinhronizirane datoteke.
 
-Odstranitev katere koli storitve njen gradnik vzame iz vrstice.
+Odstranitev katere koli storitve njen gradnik odstrani z vrstice.
 
 ## Kazalniki
 
-Majhna gruča na sredini je gradnik kazalnikov. To so statusni glifi za načine, ki ste jih vklopili: ne moti, nočna svetloba, [opomnik](09-reminders.md) v vrsti, aktivno snemanje zaslona, ostanek budnega stanja in [narekovanje](11-text-extraction-dictation.md). Svetijo, ko je način aktifven, sicer pa ostanejo stran — z miško pojdite levo od ure (nad njo na navpični vrstici), da pokukate med neaktivne. Klik kazalnika ta način preklopi. Še eden je samo statusni: oddaljena seja sveti rdeče, medtem ko je nekdo povezan s tem računalnikom prek gliffa.
+Majhna skupina v sredini je gradnik kazalnikov. To so glifi stanja za načine, ki ste jih vklopili: ne moti, nočna lučka, v čakalni vrsti [opomnik](09-reminders.md), aktivno snemanje zaslona in ostani buden, poleg tega pa opozorila, kadar je vklopljen sudo brez gesla ali je nekdo povezan z oddaljeno sejo. Svetijo, kadar je način aktiven, sicer pa se umaknejo — lebdite tik ob njih, kjer bi sedeli neaktivni, da pokukate k njim. Klik na kazalnik ta način vklopi ali izklopi. Še eden je le za prikaz stanja: oddaljena seja sveti rdeče, kadar je nekdo prek gliff povezan s to napravo.
 
-Če želite, da bi bili vedno vidni, nastavite `alwaysShow` na `true` na gradniku. In če vas zanimajo samo nekateri od njih, navedite tiste, ki jih želite, v `items`: `["Dnd", "Reminder", "NightLight"]`. Imate lahko več kot en gradnik kazalnikov, tako da različni odseki prikazujejo različne podmnožice.
+Če želite, da so vedno vidni, na gradniku nastavite `alwaysShow` na `true`. In če vas zanimajo le nekateri, v `items` navedite tiste, ki jih želite: `["Dnd", "Reminder", "NightLight"]`. Gradnikov kazalnikov lahko imate več kot enega, tako da lahko različni razdelki prikazujejo različne podnabore.
 
-## Prerazporejanje vrstice
+## Preurejanje vrstice
 
-Vrstica se konfigurira sama. Za premikanje stvari vam ni treba odpirati konfiguracijske datoteke.
+Vrstica se nastavi sama. Za premikanje stvari vam ni treba odpirati nastavitvene datoteke.
 
-Primite prazen košček vrstice okoli sredine in ga povlecite proti drugemu robu zaslona, in vrstica se prestavi tja — levo, desno, zgoraj ali spodaj vse deluje, vsak gradnik pa se prilagodi (navpične vrstice padejo nazaj v kompaktne oblike samo z ikonami). Enako vlečenje začne klik-in-držanje. Dvokliknite z levim na isti prazen prostor, da ozadje vrstice krožite od prosojnega do steklenega in neprosojnega. In povlecite kateri koli gradnik, da ga prerazporedite ali vržete v drug odsek.
+Primite prazen del vrstice okoli sredine in ga povlecite proti drugemu robu zaslona, in vrstica se premakne tja — levo, desno, zgoraj ali spodaj, vse deluje, vsak gradnik pa se prilagodi (navpične vrstice se umaknejo v kompaktne oblike samo z ikonami). Klik in držanje začne isti povlek. Dvokliknite z levim gumbom na isti prazen prostor, da krožite med ozadji vrstice od prozornega do steklenega do neprozornega. Kateri koli gradnik povlecite, da ga preuredite ali vržete v drug razdelek; drugi gradniki se razmaknejo, da naredijo prostor, kjer bo pristal.
 
-Gradnik, ki ga želite imeti pri roki, a ne vedno na očeh, lahko spravite v predal pladnja: povlecite ga na pladenj in predal se odpre, da ga sprejme. Tam sedi za ikonami aplikacij, pokaže se ob vsakem odprtju predala in predal drži odprt, dokler je odprta njegova plošča. Povlecite ga nazaj na vrstico, da ga vrnete.
+Sredina vrstice je škatla: karkoli je v njej, ostane na sredini kot ena skupina, gradniki na obeh straneh pa visijo ob njenih robovih. Med vlečenjem gradnika se škatla pokaže kot oris ali, kadar je prazna, kot črta čez vrstico, spustite pa lahko vanjo ali obnjo. Kadar bi spust pristal v škatli, škatla zraste, da gradnik sprejme.
 
-Če raje izberete iz menija, ima **Trigger → Appearance → Menu Bar** položaj, **Bar Background** pa izbere, kako se vrstica nariše: **Opaque Bar**, **Glassy Bar** (prosojna, s tem, kar je za njo, zamegljenim) ali **Clear Bar**.
+Gradnik, ki ga želite imeti pri roki, a ne vedno na očeh, lahko gre v predal pladnja: povlecite ga na pladenj in predal se odpre, da ga sprejme. Tam sedi za ikonami aplikacij, pokaže se, kadar koli se pokaže predal, in predal drži odprt, medtem ko je njegova plošča odprta. Povlecite ga nazaj na vrstico, da ga vrnete.
 
-Enake stvari imajo ukaze, kar je tisto, kar želite za namestitev z [dotfiles](31-dotfiles.md):
+Če raje izbirate iz menija, ima **Videz → Menijska vrstica** položaj, **Ozadje vrstice** pa izbere, kako se vrstica riše: **Neprozorna vrstica**, **Steklena vrstica** (prosojna, s tem, kar je za njo, zamegljenim) ali **Prozorna vrstica**.
+
+Enake stvari imajo ukaze, kar je tisto, kar želite za namestitev [dotfiles](31-dotfiles.md):
 
 ```bash
 omarchy bar position bottom
 omarchy bar background glassy  # opaque, glassy, none, or cycle
-omarchy bar move omarchy.clock --section center --index 0
+omarchy bar move omarchy.weather --section centerBegin --index 0
 omarchy bar move omarchy.bluetooth --section tray  # into the tray's drawer
 omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
-Za dodajanje ali odstranjevanje gradnika v celoti uporabite ukaze za vtičnike. `omarchy plugin list` izpiše vsak gradnik, ki ga lupina pozna, z njegovim id-jem, nato pa:
+Če želite gradnik v celoti dodati ali odstraniti, uporabite ukaze za vtičnike. `omarchy plugin list` izpiše vsak gradnik, ki ga lupina pozna, z njegovim id, nato pa:
 
 ```bash
-omarchy plugin enable omarchy.media --section center
+omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
 ## Skrivanje vrstice
 
-`Super + Shift + Space` vrstico izklopi in znova vklopi, ne da bi ubil lupino — plošče in bližnjice še naprej delujejo, samo slikovne pike dobite nazaj. Je tudi v meniju pod **Trigger → Appearance → Menu Bar → Hide Bar**.
+`Super + Shift + Space` vrstico izklopi in znova vklopi, ne da bi pokončal lupino — plošče in bližnjice delujejo še naprej, vi pa dobite piksle nazaj. Na voljo je tudi v meniju pod **Videz → Menijska vrstica → Skrij vrstico**.
 
-## Konfiguracijska datoteka
+## Nastavitvena datoteka
 
-Vse se shrani v `~/.config/omarchy/shell.json` pod tipko `bar`. Tu je okrajšana različica:
+Vse je shranjeno v `~/.config/omarchy/shell.json`, pod ključem `bar`. Tukaj je okleščena različica:
 
 ```json
 {
   "version": 1,
   "bar": {
     "position": "top",
-    "background": "opaque",
-    "centerAnchor": "omarchy.clock",
+    "background": "none",
     "layout": {
       "left": [{ "id": "omarchy.menu" }, { "id": "omarchy.workspaces" }],
+      "centerBegin": [{ "id": "omarchy.indicators" }],
       "center": [{ "id": "omarchy.clock", "format": "HH:mm" }],
+      "centerEnd": [{ "id": "omarchy.weather" }],
       "right": [{ "id": "omarchy.audio" }, { "id": "omarchy.power" }]
     }
   }
 }
 ```
 
-Vsak gradnik je en vnos v eni od treh tabel postavitve, njegove nastavitve pa sedijo vdelano na tem vnosu — ni ločene datoteke z nastavitvami in ni podobiekta `config`. Ure `format`, `formatAlt` (v kar kroži desni klik) in `verticalFormat` vsi živijo prav tam na `{ "id": "omarchy.clock" }`.
+Vsak gradnik je en vnos v eni od petih tabel postavitve, njegove nastavitve pa sedijo v vrstici na tem vnosu — ni ločene datoteke z nastavitvami in ni podobjekta `config`. `format`, `formatAlt` (na kar preklopi desni klik) in `verticalFormat` ure vse živijo prav tam na `{ "id": "omarchy.clock" }`.
 
-`centerAnchor` imenuje edini sredinski gradnik, ki se pripne na natančno sredino zaslona, drugi pa ga obdajo. Tako ura ostane točno na sredini, tudi ko vreme in značka za posodobitev prihajata in odhajata. Če ga nastavite na prazen niz, je seznam na sredini samo usredinjen kot skupina.
+`center` je škatla na sredini vrstice: vse v njej je kot ena skupina na sredini zaslona. `centerBegin` in `centerEnd` visita ob straneh škatle, zato ura ostane točno na sredini, tudi ko značka za vreme in posodobitev prihajata in odhajata. V `center` dajte več kot en gradnik in na sredini bodo skupaj; pustite ga praznega in `centerBegin` in `centerEnd` se srečata na sredini vrstice.
 
-Eno pravilo, ki si ga je vredno zapomniti: **ko imate svoj `shell.json`, je kanoničen**. Dokler ničesar ne prilagodite, lupina bere Omarchyjevo privzeto datoteko. Trenutek, ko povlečete gradnik, zaženete `omarchy bar` ali datoteko uredite sami, postane vaša — ni globokega združevanja, zato novi privzeti gradniki v prihodnjih izdajah Omarchyja ne bodo samodejno prikazani v vaši vrstici. `omarchy bar defaults` dobavljeno postavitev vrne, kadar koli želite čist list.
+Eno pravilo, ki si ga je vredno zapomniti: **ko imate svoj `shell.json`, je ta kanoničen**. Dokler ničesar ne prilagodite, lupina bere privzeto datoteko Omarchy. V trenutku, ko povlečete gradnik, zaženete `omarchy bar` ali datoteko uredite sami, je vaša — globokega spajanja ni, zato se novi privzeti gradniki v prihodnjih izdajah Omarchy na vaši vrstici ne bodo prikazali samodejno. `omarchy bar defaults` privzeto postavitev vrne, kadar koli želite čist začetek.
 
-Ista datoteka hrani tudi vaše timingse nedejavnosti na zgornji ravni, zunaj tipke `bar`: `idle.screensaver` in `idle.lock`, oba v sekundah od tistega, ko ste postali nedejavni. Privzeti ohranjevalnik torej začne pri 150 sekundah, zaklepanje pa pri 300.
+Ista datoteka na najvišji ravni, zunaj ključa `bar`, hrani tudi vaše časovnike nedejavnosti: `idle.screensaver` in `idle.lock`, oba v sekundah, odkar ste postali nedejavni. Privzeti ohranjevalnik zaslona se tako vklopi pri 150 sekundah, zaklepanje pa pri 300.

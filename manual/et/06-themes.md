@@ -1,12 +1,12 @@
 # Teemad
 
-Omarchyga tuleb kaasa kakskümmend kaks ilusat teemat. Saad nende vahel valida Omarchy menüüs _Stiil > Teema_ kaudu (`Super + Space`) või hüpata otse teemavalija juurde `Super + Ctrl + Shift + Space` abil.
+Omarchyga on kaasas kakskümmend kolm ilusat teemat. Neid saad valida Omarchy menüüs (`Super + Space`) jaotise _Välimus > Teema_ kaudu või hüpata otse teemavalijasse klahvikombinatsiooniga `Super + Ctrl + T`.
 
-Iga teema stiilib töölaua, terminali, neovimi, aktiivsusekraani (btop), Chromiumi ja kogu Omarchy kesta: menüüriba, menüü, teavitused, OSD ja lukuekraani. (Obsidiani puhul pead rakenduses käsitsi valima Omarchy teema _Appearance > Themes_ kaudu).
+Iga teema kujundab töölauda, terminali, neovimi, tegevusekraani (btop), sinu brauserit (Chrome, Chromium, Edge või Brave) ja kogu Omarchy kesta: ülemist riba, menüüd, teavitusi, OSD-d ja lukustuskuva. (Obsidiani puhul pead Omarchy teema käsitsi valima rakenduse sees jaotise _Välimus > Teemad_ kaudu).
 
-Teemadel on taustapiltide kogum, mille vahel saad valida `Super + Ctrl + Space` abil.
+Teemadel on hulk taustapilte, mille vahel saad valida klahvikombinatsiooniga `Super + Ctrl + W`.
 
-Rohkem teemasid leiad [lisateemade lehelt](https://omarchy.org/themes/) või saad isegi [oma teema teha](43-making-your-own-theme.md).
+Veel rohkem teemasid leiad [lisateemade lehelt](https://omarchy.org/themes/) või saad isegi [oma teema teha](43-making-your-own-theme.md).
 
  ![tokyo-night](../themes/tokyo-night/preview.png)
 _Tokyo Night_
@@ -32,8 +32,8 @@ _Miasma_
  ![hackerman](../themes/hackerman/preview.png)
 _Hackerman_
 
- ![osaka-jade](../themes/osaka-jade/preview.png)
-_Osaka Jade_
+ ![jade-horse](../themes/jade-horse/preview.png)
+_Jade Horse_
 
  ![kanagawa](../themes/kanagawa/preview.png)
 _Kanagawa_
@@ -65,63 +65,30 @@ _Catppuccin Latte_
  ![white](../themes/white/preview.png)
 _White_
 
-### Ava lukk kujundused
+ ![last-horizon](../themes/last-horizon/preview.png)
+_Last Horizon_
 
-Teemadel võib olla ka kohandatud luku avamise kujundus, mida kasutatakse käivitamise dekrüpteerimisprotsessiks. Saad ühe neist valida _Stiil > Ava lukk_ alt. Need näevad välja nii:
+ ![lupine](../themes/lupine/preview.png)
+_Lupine_
 
- ![catppuccin](../themes/catppuccin/preview-unlock.png)
-_Catppuccin_
+ ![solitude](../themes/solitude/preview.png)
+_Solitude_
 
- ![catppuccin-latte](../themes/catppuccin-latte/preview-unlock.png)
-_Catppuccin Latte_
+ ![starship](../themes/starship/preview.png)
+_Starship_
 
- ![ethereal](../themes/ethereal/preview-unlock.png)
-_Ethereal_
+### Rakenduste ikoonid
 
- ![everforest](../themes/everforest/preview-unlock.png)
-_Everforest_
+Rakenduste käivitaja ja doki ikoonid on joonistatud sinu teema värvides, seega muutuvad need koos teemaga. Need pärinevad ikoonikomplektist, mille valid teemast eraldi jaotise _Välimus > Ikoonid_ alt iga komplekti eelvaadete järgi, samamoodi nagu valid teemat:
 
- ![flexoki-light](../themes/flexoki-light/preview-unlock.png)
-_Flexoki Light_
+- _Papercraft_ on vaikevalik: kõik, mis tuleb kaasa paigaldatuna, on joonistatud ühes stiilis. Rakendused, mida tuntakse nende logo järgi, nagu Chrome, HEY või YouTube, säilitavad oma kuju ja võtavad üle teema värvid.
+- _Arcade_ joonistab samad rakendused 8-bitise pikselkunstina, nagu vana mängukonsool teeks.
+- _Original_ näitab iga rakendust ikooniga, mille selle tegija sellele andis.
 
- ![gruvbox](../themes/gruvbox/preview-unlock.png)
-_Gruvbox_
+Kellegi teise tehtud ikoonikomplekti saad paigaldada jaotise _Paigalda > Stiil > Ikoonid_ kaudu (või käsuga `omarchy icons install <git url>`) ja selle uuesti eemaldada jaotise _Eemalda > Ikoonid_ alt. _Värskenda > Lisaikoonid_ toob ära sinu paigaldatud komplektide uusima versiooni.
 
- ![hackerman](../themes/hackerman/preview-unlock.png)
-_Hackerman_
+Oma komplekti tegemiseks pane oma ikoonid kausta `~/.config/omarchy/icons/<name>/`, iga rakenduse kohta üks fail, mille nimi vastab rakenduse `.desktop` faili reale `Icon=`. Faili, mis lõpeb laiendiga `.svg`, näidatakse sellisena, nagu see on. Fail, mis lõpeb laiendiga `.svg.tpl`, joonistatakse teema värvides: kirjuta `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}` või `{{ icon_shadow }}` kohta, kuhu värv kuulub. Vaikekomplekt kaustas `/usr/share/omarchy/icons/papercraft/` on hea koht, kust alustada. Lisa fail `preview.png`, et oma komplekti valijas näidata; ilma selleta joonistab Omarchy eelvaate sinu ikoonidest. Vaikekomplekti ühe ikooni muutmiseks pane oma versioon kausta `~/.config/omarchy/icons/papercraft/`.
 
- ![kanagawa](../themes/kanagawa/preview-unlock.png)
-_Kanagawa_
+### Käivitamine ja sisselogimine
 
- ![lumon](../themes/lumon/preview-unlock.png)
-_Lumon_
-
- ![matte-black](../themes/matte-black/preview-unlock.png)
-_Matte Black_
-
-![miasma](../themes/miasma/preview-unlock.png)
-_Miasma_
-
- ![nord](../themes/nord/preview-unlock.png)
-_Nord_
-
- ![osaka-jade](../themes/osaka-jade/preview-unlock.png)
-_Osaka Jade_
-
- ![retro-82](../themes/retro-82/preview-unlock.png)
-_Retro 82_
-
- ![ristretto](../themes/ristretto/preview-unlock.png)
-_Ristretto_
-
-![rose-pine](../themes/rose-pine/preview-unlock.png)
-_Rose Pine_
-
- ![tokyo-night](../themes/tokyo-night/preview-unlock.png)
-_Tokyo Night_
-
- ![vantablack](../themes/vantablack/preview-unlock.png)
-_Vantablack_
-
- ![white](../themes/white/preview-unlock.png)
-_White_
+Kuva, mis küsib arvuti käivitumisel sinu ketta parooli, ja sisselogimiskuva järgivad samuti teemat. Iga kord, kui teemat vahetad, võtavad need üle selle tausta-, teksti-, aktsendi- ja punase värvi, seega pole vaja eraldi avamiskujundust valida. Apple Silicon Macidel säilitab ketta parooli kuva Omarchy vaikeilme olenemata teemast.
