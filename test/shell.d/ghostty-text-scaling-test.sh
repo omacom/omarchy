@@ -175,3 +175,10 @@ run_size 16
 output=$(run_size)
 [[ $output == *"terminal font: 12 pt"* ]] || fail "other terminal reporting remains unchanged"
 pass "missing Ghostty config and size retain existing behavior"
+
+printf 'font-size = 9\n' >"$scratch/ghostty-shared"
+ln -s "$scratch/ghostty-shared" "$HOME/.config/ghostty/config"
+run_size 16
+[[ -L $HOME/.config/ghostty/config ]] || fail "Ghostty config remains a symlink"
+assert_apparent_size 12
+pass "Ghostty scales the font in the symlink target"
