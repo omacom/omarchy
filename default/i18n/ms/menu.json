@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Dok"
   },
-  "appearance.dock.autohide": {
-    "label": "Dok Auto-sembunyi"
-  },
-  "appearance.dock.always-on": {
-    "label": "Dok Sentiasa Papar"
-  },
   "appearance.dock.position": {
     "label": "Kedudukan Dok"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Terapung"
-  },
-  "appearance.unlock": {
-    "label": "Buka Kunci"
   },
   "trigger.toggle": {
     "label": "Togol"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1094,16 +1070,18 @@
     "label": "Matikan Paparan Laptop"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Hidupkan Pencerminan Paparan"
+    "label": "Aktifkan Paparan Cermin"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Matikan Pencerminan Paparan"
+    "label": "Nyahaktifkan Paparan Cermin"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Tukar ke GPU Hibrid"
+    "label": "Tukar ke dGPU",
+    "description": "Dayakan GPU khusus hibrid"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Tukar ke GPU Bersepadu"
+    "label": "Tukar ke iGPU",
+    "description": "Guna GPU bersepadu sahaja"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Dayakan Pad Sentuh"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "Pulihkan Syot Kilat Ini"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Log Masuk Tanpa Kata Laluan"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Keterlihatan Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Papar Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Sembunyi Dock pada App"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Sembunyi Dock"
+  },
+  "install.gaming.tools": {
+    "label": "Alat Permainan",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Alat Permainan",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dok"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Lumpuhkan Dock"
+  },
+  "update.process.browser": {
+    "label": "Penyemak Imbas"
+  },
+  "setup.region.edition": {
+    "label": "Edisi",
+    "description": "Apl China atau global, kekunci pintas dan cermin"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

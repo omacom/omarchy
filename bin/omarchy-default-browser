@@ -21,6 +21,7 @@ if (($# == 0)); then
   firefox.desktop) echo "firefox" ;;
   librewolf.desktop) echo "librewolf" ;;
   zen.desktop) echo "zen" ;;
+  org.ladybird.Ladybird.desktop) echo "ladybird" ;;
   *) echo "$current_browser" ;;
   esac
   exit 0
@@ -35,6 +36,7 @@ edge) browser="edge"; command="microsoft-edge-stable"; desktop_id="microsoft-edg
 firefox) browser="firefox"; command="firefox"; desktop_id="firefox.desktop"; name="Firefox"; glyph=󰈹 ;;
 librewolf) browser="librewolf"; command="librewolf"; desktop_id="librewolf.desktop"; name="Librewolf"; glyph=󰈹 ;;
 zen) browser="zen"; command="zen-browser"; desktop_id="zen.desktop"; name="Zen"; glyph=󰖟 ;;
+ladybird) browser="ladybird"; command="ladybird"; desktop_id="org.ladybird.Ladybird.desktop"; name="Ladybird"; glyph= ;;
 *)
   echo "Usage: omarchy-default-browser <chromium|chrome|brave|brave-origin|edge|firefox|librewolf|zen|ladybird>"
   exit 1
@@ -54,6 +56,7 @@ elif [[ $browser != "firefox" && $browser != "zen" && $browser != "ladybird" && 
   if [[ $installing == "false" && $browser == "chrome" ]]; then
     exec omarchy-launch-floating-terminal-with-presentation omarchy-default-browser --install "$browser"
   else
+    [[ $installing == "true" ]] && echo "Updating $name browser extensions..."
     omarchy-install-browser-extensions "$browser" || exit 1
   fi
 fi

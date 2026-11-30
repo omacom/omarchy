@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Док"
   },
-  "appearance.dock.autohide": {
-    "label": "Автоскрытие дока"
-  },
-  "appearance.dock.always-on": {
-    "label": "Док всегда виден"
-  },
   "appearance.dock.position": {
     "label": "Положение дока"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Плавающий"
-  },
-  "appearance.unlock": {
-    "label": "Разблокировать"
   },
   "trigger.toggle": {
     "label": "Переключить"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1100,10 +1076,12 @@
     "label": "Выключить дублирование экрана"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Перейти на гибридный GPU"
+    "label": "Переключить на dGPU",
+    "description": "Включить гибридный дискретный GPU"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Перейти на встроенный GPU"
+    "label": "Переключить на iGPU",
+    "description": "Использовать только встроенный GPU"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Включить тачпад"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "Восстановить этот снимок"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Беспарольный вход"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Видимость Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Показать док"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Скрывать в приложении"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Скрыть док"
+  },
+  "install.gaming.tools": {
+    "label": "Игровые инструменты",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Игровые инструменты",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Док"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Отключить док"
+  },
+  "update.process.browser": {
+    "label": "Браузер"
+  },
+  "setup.region.edition": {
+    "label": "Издание",
+    "description": "Китайские или глобальные приложения, горячие клавиши и зеркала"
+  },
+  "setup.region.edition.global": {
+    "label": "Глобальное"
+  },
+  "setup.region.edition.cn": {
+    "label": "Китайское"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

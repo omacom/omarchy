@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Skjul dock automatisk"
-  },
-  "appearance.dock.always-on": {
-    "label": "Alltid synlig dock"
-  },
   "appearance.dock.position": {
     "label": "Dockplassering"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Flytende"
-  },
-  "appearance.unlock": {
-    "label": "Lås opp"
   },
   "trigger.toggle": {
     "label": "Av/på"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1103,16 +1079,18 @@
     "label": "Laptopskjerm av"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Skjermspeiling på"
+    "label": "Speilvisning på"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Skjermspeiling av"
+    "label": "Speilvisning av"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Bytt til hybrid GPU"
+    "label": "Bytt til dGPU",
+    "description": "Aktiver hybrid dedikert GPU"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Bytt til integrert GPU"
+    "label": "Bytt til iGPU",
+    "description": "Bruk kun integrert GPU"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Aktiver pekeplate"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "Gjenopprett dette øyeblikksbildet"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Passordfri innlogging"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock-synlighet"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Vis Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Skjul Dock ved app"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Skjul Dock"
+  },
+  "install.gaming.tools": {
+    "label": "Spillverktøy",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Spillverktøy",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dokk"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Deaktiver Dock"
+  },
+  "update.process.browser": {
+    "label": "Nettleser"
+  },
+  "setup.region.edition": {
+    "label": "Utgave",
+    "description": "Kina eller globale apper, hurtigtaster og speil"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

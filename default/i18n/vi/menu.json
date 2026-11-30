@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Tự ẩn Dock"
-  },
-  "appearance.dock.always-on": {
-    "label": "Dock luôn hiện"
-  },
   "appearance.dock.position": {
     "label": "Vị trí Dock"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Nổi"
-  },
-  "appearance.unlock": {
-    "label": "Mở khóa"
   },
   "trigger.toggle": {
     "label": "Bật/tắt"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1100,10 +1076,12 @@
     "label": "Tắt phản chiếu màn hình"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Chuyển sang GPU lai"
+    "label": "Chuyển sang dGPU",
+    "description": "Bật GPU rời hybrid"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Chuyển sang GPU tích hợp"
+    "label": "Chuyển sang iGPU",
+    "description": "Chỉ dùng GPU tích hợp"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Bật bàn di chuột"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "Khôi phục bản chụp này"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Đăng nhập không mật khẩu"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Hiển thị Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Hiện Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ẩn khi mở ứng dụng"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Ẩn Dock"
+  },
+  "install.gaming.tools": {
+    "label": "Công cụ game",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Công cụ game",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Tắt Dock"
+  },
+  "update.process.browser": {
+    "label": "Trình duyệt"
+  },
+  "setup.region.edition": {
+    "label": "Phiên bản",
+    "description": "Ứng dụng, phím tắt và gương Trung Quốc hoặc toàn cầu"
+  },
+  "setup.region.edition.global": {
+    "label": "Toàn cầu"
+  },
+  "setup.region.edition.cn": {
+    "label": "Trung Quốc"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

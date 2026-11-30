@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Duga"
   },
-  "appearance.dock.autohide": {
-    "label": "Uathfholaigh duga"
-  },
-  "appearance.dock.always-on": {
-    "label": "Duga i gcónaí air"
-  },
   "appearance.dock.position": {
     "label": "Suíomh duga"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Foluaineach"
-  },
-  "appearance.unlock": {
-    "label": "Díghlasáil"
   },
   "trigger.toggle": {
     "label": "Scoránaigh"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1094,16 +1070,18 @@
     "label": "Taispeáint Ríomhaire Glúine As"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Scáthánú Taispeána Ar"
+    "label": "Scáthánú Scáileáin Ar"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Scáthánú Taispeána As"
+    "label": "Scáthánú Scáileáin As"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Athraigh go GPU Hibrideach"
+    "label": "Athraigh go dGPU",
+    "description": "Cumasaigh GPU tiomnaithe hibrideach"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Athraigh go GPU Comhtháite"
+    "label": "Athraigh go iGPU",
+    "description": "Úsáid GPU comhtháite amháin"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Cumasaigh Ceap Tadhaill"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "Athchuir an Seatradán Seo"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Logáil Isteach Gan Pasfhocal"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Infheictheacht an Duga"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Taispeáin an Duga"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Folaigh an Duga ar Aip"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Folaigh an Duga"
+  },
+  "install.gaming.tools": {
+    "label": "Uirlisí Cluichí",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Uirlisí Cluichí",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Duga"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Díchumasaigh an Duga"
+  },
+  "update.process.browser": {
+    "label": "Brabhsálaí"
+  },
+  "setup.region.edition": {
+    "label": "Eagrán",
+    "description": "Aipeanna, aicearraí agus scátháin na Síne nó domhanda"
+  },
+  "setup.region.edition.global": {
+    "label": "Domhanda"
+  },
+  "setup.region.edition.cn": {
+    "label": "An tSín"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

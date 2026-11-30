@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Fela dock sjálfkrafa"
-  },
-  "appearance.dock.always-on": {
-    "label": "Alltaf sýnilegt dock"
-  },
   "appearance.dock.position": {
     "label": "Staðsetning docks"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Fljótandi"
-  },
-  "appearance.unlock": {
-    "label": "Opna"
   },
   "trigger.toggle": {
     "label": "Víxla"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1103,16 +1079,18 @@
     "label": "Fartölvuskjár af"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Skjáspeglun á"
+    "label": "Kveikja á speglun skjás"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Skjáspeglun af"
+    "label": "Slökkva á speglun skjás"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Skipta í tvinn-GPU"
+    "label": "Skipta í dGPU",
+    "description": "Virkja sérstakt skjákort"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Skipta í innbyggðan GPU"
+    "label": "Skipta í iGPU",
+    "description": "Nota aðeins innbyggt skjákort"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Virkja snertiborð"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "Endurheimta þessa skyndimynd"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Innskráning án lykilorðs"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Sýnileiki Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Sýna Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Fela Dock við forrit"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Fela Dock"
+  },
+  "install.gaming.tools": {
+    "label": "Leikjatól",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Leikjatól",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Afvirkja Dock"
+  },
+  "update.process.browser": {
+    "label": "Vafri"
+  },
+  "setup.region.edition": {
+    "label": "Útgáfa",
+    "description": "Kínversk eða alþjóðleg forrit, flýtilyklar og speglar"
+  },
+  "setup.region.edition.global": {
+    "label": "Alþjóðleg"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kína"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

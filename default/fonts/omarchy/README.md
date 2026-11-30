@@ -36,6 +36,7 @@ The private-use glyphs in `omarchy.ttf` are:
 - `U+E91F` — Muse Code, from <https://simpleicons.org/icons/meta.svg>: Meta publishes no separate Muse mark and dev.meta.ai uses this one
 - `U+E920` — Basecamp, the icon from `basecamp-icon-black.svg` in <https://37signals.com/downloads/basecamp-icon.zip>
 - `U+E921` — HEY, the symbol from `hey-symbol-black.svg` in <https://37signals.com/downloads/hey-symbol.zip>
+- `U+E922` — Ladybird, the mark from the official app icon at <https://github.com/LadybirdBrowser/ladybird/blob/master/Meta/CMake/freedesktop/org.ladybird.Ladybird.svg>, its tile dropped and its stroke outlined into one path along the exact Lissajous curve (x = sin 2t, y = sin 3t) the icon samples as a 90-point polyline, so it stays smooth at large sizes; kept in [ladybird.svg](ladybird.svg)
 
 The agent marks are monochrome so the menu can render them using the active
 theme's foreground and selection colors.

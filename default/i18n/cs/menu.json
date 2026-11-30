@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Automaticky skrýt Dock"
-  },
-  "appearance.dock.always-on": {
-    "label": "Vždy viditelný Dock"
-  },
   "appearance.dock.position": {
     "label": "Poloha Docku"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Plovoucí"
-  },
-  "appearance.unlock": {
-    "label": "Odemknout"
   },
   "trigger.toggle": {
     "label": "Přepnout"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1094,16 +1070,18 @@
     "label": "Vypnout displej notebooku"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Zapnout zrcadlení displeje"
+    "label": "Zrcadlení zapnuto"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Vypnout zrcadlení displeje"
+    "label": "Zrcadlení vypnuto"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Přepnout na hybridní GPU"
+    "label": "Přepnout na dGPU",
+    "description": "Povolit hybridní dedikovanou GPU"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Přepnout na integrovanou GPU"
+    "label": "Přepnout na iGPU",
+    "description": "Použít jen integrovanou GPU"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Zapnout touchpad"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "Obnovit tento snímek"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Přihlášení bez hesla"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Viditelnost doku"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Zobrazit dok"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Skrýt při aplikaci"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Skrýt dok"
+  },
+  "install.gaming.tools": {
+    "label": "Herní nástroje",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Herní nástroje",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Vypnout dok"
+  },
+  "update.process.browser": {
+    "label": "Prohlížeč"
+  },
+  "setup.region.edition": {
+    "label": "Edice",
+    "description": "Čínské nebo globální aplikace, klávesové zkratky a zrcadla"
+  },
+  "setup.region.edition.global": {
+    "label": "Globální"
+  },
+  "setup.region.edition.cn": {
+    "label": "Čína"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }
