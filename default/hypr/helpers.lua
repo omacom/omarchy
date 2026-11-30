@@ -21,7 +21,7 @@ o.chromium_browsers = "((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]
 -- here: Omarchy's empty GTK button layout leaves them no close button, so they
 -- take the titlebar like any other window.
 --
-o.self_framed_apps = "(" .. o.chromium_browsers .. "|org\\.gnome\\.(DiskUtility|Papers))"
+o.self_framed_apps = o.chromium_browsers
 
 local function file_exists(path)
   local file = io.open(path, "r")
