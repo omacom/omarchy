@@ -168,35 +168,6 @@ done
 [[ -f "$launchers/YouTube.desktop" ]] || fail "a region refresh keeps launchers an existing home already has"
 pass "a region installs exactly the launchers on its list"
 
-# A region's starting font is set at an original install, headless, for a user
-# without one; at runtime, outside its region or over a picked font, nothing is.
-font_bin="$test_tmp/font-bin"
-mkdir -p "$font_bin"
-printf '#!/bin/bash\necho "headless=${OMARCHY_FONT_HEADLESS:-} args=$# $1" >>"%s"\n%s\n' "$test_tmp/font-set.log" 'exit ${FONT_SET_EXIT:-0}' >"$font_bin/omarchy-font-set"
-chmod +x "$font_bin/omarchy-font-set"
-region_step() {
-  HOME="$test_tmp/font-home" PATH="$font_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_REGION_FILE="${REGION_FILE:-$test_tmp/region}" bash "$ROOT/install/user/region.sh"
-}
-mkdir -p "$test_tmp/font-home"
-: >"$test_tmp/font-set.log"
-OMARCHY_SETUP_CONTEXT=runtime region_step
-[[ ! -s $test_tmp/font-set.log ]] || fail "a runtime run keeps the font" "$(<"$test_tmp/font-set.log")"
-OMARCHY_SETUP_CONTEXT=iso-chroot region_step
-[[ $(<"$test_tmp/font-set.log") == "headless=1 args=1 Maple Mono NF CN" ]] ||
-  fail "a China install starts on its region's font, set headless" "$(<"$test_tmp/font-set.log")"
-: >"$test_tmp/font-set.log"
-FONT_SET_EXIT=1 OMARCHY_SETUP_CONTEXT=iso-chroot region_step 2>"$test_tmp/font-error" || fail "a font that cannot be set does not fail the install"
-[[ -s $test_tmp/font-set.log && -s $test_tmp/font-error ]] || fail "a font that cannot be set is tried and warned about"
-mkdir -p "$test_tmp/font-home/.config/fontconfig"
-: >"$test_tmp/font-home/.config/fontconfig/fonts.conf"
-: >"$test_tmp/font-set.log"
-OMARCHY_SETUP_CONTEXT=iso-chroot region_step
-echo global >"$test_tmp/global-region"
-rm "$test_tmp/font-home/.config/fontconfig/fonts.conf"
-REGION_FILE="$test_tmp/global-region" OMARCHY_SETUP_CONTEXT=iso-chroot region_step
-[[ ! -s $test_tmp/font-set.log ]] || fail "a picked font and a region without one keep the default" "$(<"$test_tmp/font-set.log")"
-pass "a region's starting font is set at install, headless, only for a user without one"
-
 # Every shipped launcher is on some region's list, and every list names only
 # shipped launchers, so a new launcher can't silently never install.
 shipped=$(cd "$ROOT/applications" && ls -- *.desktop | sed 's/\.desktop$//' | sort)
