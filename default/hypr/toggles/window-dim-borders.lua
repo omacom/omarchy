@@ -1,7 +1,7 @@
--- Halve the brightness of the focused window's border, whatever the theme sets.
+-- Dim the focused window's border to 70% of whatever the theme sets.
 -- A bright border stays in one place for hours, which leaves image retention
 -- on some LCDs and wears an OLED unevenly.
-local brightness = 0.5
+local brightness = 0.7
 
 -- Hyprland reports a border as { colors = { "0xAARRGGBB", ... }, angle = ... }.
 -- Each color keeps its alpha, and a gradient keeps its angle.
