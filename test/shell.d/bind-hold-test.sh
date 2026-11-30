@@ -90,7 +90,11 @@ if os.getenv("PRESS") == "press" then binds[1]() end
 LUA
 }
 
-[[ $(hold_load press) == "start-cmd" ]] || fail "a hold starts on its press"
-[[ $(hold_load) == "stop-cmd" ]] || fail "a reload during a hold ends it, since the new config never saw the press"
-[[ -z $(hold_load) ]] || fail "a hold cut off by a reload ends only once"
+# A reload can print a command (or nothing) and still fail to load the config.
+output=$(hold_load press) && [[ $output == "start-cmd" ]] ||
+  fail "a hold starts on its press"
+output=$(hold_load) && [[ $output == "stop-cmd" ]] ||
+  fail "a reload during a hold ends it, since the new config never saw the press"
+output=$(hold_load) && [[ -z $output ]] ||
+  fail "a hold cut off by a reload ends only once"
 pass "a reload during a hold ends the hold"
