@@ -463,9 +463,10 @@ echo "no session bus" >&2
 exit 1
 STUB
 cp "$work/stubs/busctl" "$work/stubs/fcitx5-remote"
-# The terminal font a language seeds is recorded, never set on this machine.
+# The terminal font a language seeds is recorded, never set on this machine,
+# with the session language at the time, to show it comes before the restart.
 export FONT_SET_LOG=$work/font-set.log
-printf '#!/bin/bash\necho "$*" >>"$FONT_SET_LOG"\n' >"$work/stubs/omarchy-font-set"
+printf '#!/bin/bash\necho "$* $(grep -o "LANG=.*" "$XDG_CONFIG_HOME/uwsm/env.d/50-omarchy-language")" >>"$FONT_SET_LOG"\n' >"$work/stubs/omarchy-font-set"
 chmod +x "$work/stubs/busctl" "$work/stubs/fcitx5-remote" "$work/stubs/omarchy-font-set"
 cjk_output=$(TEST_SUDO_GRANT=1 omarchy-language ja </dev/null 2>&1) || fail "a CJK language switches without a reachable Fcitx" "$cjk_output"
 assert_bash_equal "$(cat "$OMARCHY_LANGUAGE_FILE")" "ja" "a CJK language switches without a reachable Fcitx"
@@ -480,10 +481,10 @@ HOME=$work/home TEST_SUDO_GRANT=1 omarchy-language zh-TW </dev/null 2>/dev/null
 # Simplified Chinese also seeds the terminal font that draws Han itself, when
 # switched to and at install; omarchy-font-set keeps a font already chosen.
 HOME=$work/home TEST_SUDO_GRANT=1 omarchy-language zh-CN </dev/null 2>/dev/null
-assert_bash_equal "$(cat "$FONT_SET_LOG")" "--seed Maple Mono NF CN" "Simplified Chinese seeds Maple Mono NF CN as the terminal font"
+assert_bash_equal "$(cat "$FONT_SET_LOG")" "--seed Maple Mono NF CN LANG=zh_TW.UTF-8" "Simplified Chinese seeds Maple Mono NF CN before the session restarts into it"
 : >"$FONT_SET_LOG"
 HOME=$work/home OMARCHY_LANGUAGE_FILE=$work/seeded-language omarchy-language seed zh-CN
-assert_bash_equal "$(cat "$FONT_SET_LOG")" "--seed Maple Mono NF CN" "a Simplified Chinese install seeds the font too"
+assert_bash_equal "$(cat "$FONT_SET_LOG")" "--seed Maple Mono NF CN LANG=zh_CN.UTF-8" "a Simplified Chinese install seeds the font too"
 rm -f "$work/stubs/busctl" "$work/stubs/fcitx5-remote" "$work/stubs/omarchy-font-set" "$cjk_font"
 
 # Formats set the categories that say how things are written, never the
