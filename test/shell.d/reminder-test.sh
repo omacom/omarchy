@@ -35,3 +35,65 @@ assertDeepEqual(model.reminderArgs('14:30', ''), ['14:30'], 'reminderArgs omits 
 assertDeepEqual(model.reminderArgs('bogus', 'Tea'), [], 'reminderArgs rejects an unparseable first step')
 JS
 pass "reminder flow model parses minutes and clock times"
+
+# A clock time that falls in a spring-forward gap does not exist today, so it
+# has to roll over to tomorrow instead of failing the date call. GNU date
+# decides the gap; the stub only pins which day "today" and "tomorrow" mean.
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+fake_bin="$test_tmp/bin"
+mkdir -p "$fake_bin" "$test_tmp/runtime"
+
+cat >"$fake_bin/date" <<'SH'
+#!/bin/bash
+
+# 2026-03-08 03:40 in America/New_York, past the skipped 02:00-03:00 hour.
+now=1772955600
+export TZ=America/New_York
+
+[[ $1 == "+%s" ]] && { printf '%s\n' "$now"; exit 0; }
+
+if [[ $1 == "-d" ]]; then
+  case $2 in
+    "today "*) exec /usr/bin/date -d "2026-03-08 ${2#today }" "${@:3}" ;;
+    "tomorrow "*) exec /usr/bin/date -d "2026-03-09 ${2#tomorrow }" "${@:3}" ;;
+  esac
+fi
+
+exec /usr/bin/date "$@"
+SH
+
+cat >"$fake_bin/systemd-run" <<'SH'
+#!/bin/bash
+
+printf '%s\n' "$*" >"$OMARCHY_TEST_ARGS"
+SH
+
+cat >"$fake_bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+
+exit 0
+SH
+
+cat >"$fake_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+
+exit 0
+SH
+
+chmod +x "$fake_bin"/*
+
+export OMARCHY_TEST_ARGS="$test_tmp/systemd-run-args"
+
+status=0
+PATH="$fake_bin:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp/runtime" \
+  "$ROOT/bin/omarchy-reminder" 02:30 >/dev/null 2>&1 || status=$?
+
+(( status == 0 )) || fail "a clock time in the skipped hour still schedules" "exited $status"
+[[ -f $OMARCHY_TEST_ARGS ]] || fail "a clock time in the skipped hour still schedules" "systemd-run never ran"
+
+run_args=$(<"$OMARCHY_TEST_ARGS")
+[[ $run_args == *"--on-calendar=2026-03-09 02:30:00"* ]] || fail "a skipped clock time rolls over to tomorrow" "$run_args"
+[[ $run_args != *"--on-active"* ]] || fail "a clock time schedules on the calendar, not a countdown" "$run_args"
+
+pass "a clock time in the skipped hour rolls over to tomorrow"
