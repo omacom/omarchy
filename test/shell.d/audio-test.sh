@@ -178,4 +178,20 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   finished(state, 'alsa_output.speakers\n')
   assertEqual(state.volumeSinkName, 'alsa_output.usb-headset', 'a script read that predates a switch to hardware cannot overwrite it')
 }
+{
+  // A system sounds change made while a write runs waits for it; Quickshell
+  // still reports the writer running while it signals exit.
+  const body = panel.match(/function flushSystemSounds\(\) \{([\s\S]*?)\n  \}/)[1]
+  const flush = new Function('state', body.replace(/\b(pendingSystemSounds|systemSoundsReader|systemSoundsWriter|Model)\b/g, 'state.$1'))
+  const exited = new Function('root', 'Qt', panel.match(/id: systemSoundsWriter\s+onExited: ([^\n]+)/)[1])
+  const state = { pendingSystemSounds: '{"volume":0.5}', systemSoundsReader: { running: false }, systemSoundsWriter: { running: true }, Model: audio }
+  state.flushSystemSounds = () => flush(state)
+  const deferred = []
+  exited(state, { callLater: callback => deferred.push(callback) })
+  state.systemSoundsWriter.running = false
+  assert(deferred.length === 1, 'the queued system sounds write waits until the running one has exited')
+  deferred.shift()()
+  assert(state.systemSoundsWriter.running && state.systemSoundsWriter.command[5] === '{"volume":0.5}' && state.pendingSystemSounds === null,
+    'a system sounds change made during a write is saved afterwards')
+}
 JS
