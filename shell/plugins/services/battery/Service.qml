@@ -99,8 +99,11 @@ Item {
 
   function checkBattery() {
     var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, notifiedLowBattery)
-    notifiedLowBattery = state.notifiedLowBattery
-    if (state.notify) sendLowBatteryWarning(state.level)
+    if (state.notify) {
+      if (sendLowBatteryWarning(state.level)) notifiedLowBattery = true
+    } else {
+      notifiedLowBattery = state.notifiedLowBattery
+    }
     var shouldDismissWarning = BatteryModel.shouldDismissLowBatteryWarning(UPower.displayDevice, UPowerDeviceState.Discharging, persisted.lowBatteryWarningVisible, lowBatteryWarningRecoveryThreshold)
     if (shouldDismissWarning && !warningDismissProcess.running) {
       warningDismissRearmRequested = warningDismissRearmRequested || BatteryModel.shouldRearmLowBatteryWarning(UPower.displayDevice, UPowerDeviceState.Discharging)
@@ -109,13 +112,14 @@ Item {
   }
 
   function sendLowBatteryWarning(level) {
-    if (warningProcess.running) return
+    if (warningProcess.running) return false
     warningProcess.command = [
       "omarchy-battery-low",
       String(level)
     ]
     persisted.lowBatteryWarningVisible = true
     warningProcess.running = true
+    return true
   }
 
   function applyPowerProfile() {
