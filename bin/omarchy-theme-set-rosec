@@ -26,6 +26,40 @@ from pathlib import Path
 path = Path(sys.argv[1]).resolve()
 text = path.read_text() if path.exists() else ""
 config = tomllib.loads(text)
+
+# A table in config.toml wins over included files. Remove an older inline theme
+# so the active Omarchy palette in the generated include is the only prompt
+# palette, while keeping the user's other prompt settings intact.
+prompt = config.get("prompt", {})
+if isinstance(prompt, dict) and "theme" in prompt:
+  lines = text.splitlines(keepends=True)
+  kept = []
+  in_prompt_theme = False
+  found_prompt_theme = False
+  for line in lines:
+    header = line.split("#", 1)[0].strip()
+    is_table = header.startswith("[") and header.endswith("]") and not header.startswith("[[")
+    is_prompt_theme = False
+    if is_table:
+      try:
+        parsed_header = tomllib.loads(header + "\n")
+      except tomllib.TOMLDecodeError:
+        parsed_header = {}
+      parsed_prompt = parsed_header.get("prompt", {})
+      is_prompt_theme = isinstance(parsed_prompt, dict) and isinstance(parsed_prompt.get("theme"), dict)
+    if is_prompt_theme:
+      in_prompt_theme = True
+      found_prompt_theme = True
+      continue
+    if in_prompt_theme and is_table:
+      in_prompt_theme = False
+    if not in_prompt_theme:
+      kept.append(line)
+  if not found_prompt_theme:
+    raise SystemExit("RoSec prompt.theme must be a standalone table to follow Omarchy themes")
+  text = "".join(kept)
+  config = tomllib.loads(text)
+
 includes = config.get("include", [])
 if not isinstance(includes, list) or not all(isinstance(item, str) for item in includes):
   raise SystemExit("RoSec config include must be a list of strings")

@@ -64,6 +64,12 @@ include = [
   "provider]settings.toml" # Keep this trailing comment.
 ]
 user_value = "preserved"
+[prompt]
+backend = "user-prompt"
+[prompt.theme]
+background = "#00ffff"
+accent_color = "#00ffff"
+font_family = "Fixed Cyan Font"
 TOML
 cat >"$tmp/bin/omarchy" <<'SH'
 #!/bin/bash
@@ -72,7 +78,7 @@ printf 'Fixture Font\n'
 SH
 cat >"$tmp/bin/hyprctl" <<'SH'
 #!/bin/bash
-printf '{"int":12,"set":true}\n'
+printf '{"int":%s,"set":true}\n' "${TEST_HYPR_ROUNDING:-12}"
 SH
 chmod +x "$tmp/bin/omarchy" "$tmp/bin/hyprctl"
 HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config" PATH="$tmp/bin:$ROOT/bin:$PATH" \
@@ -89,6 +95,8 @@ theme = tomllib.loads(Path(sys.argv[2]).read_text())
 assert config["include"] == ["omarchy-theme.toml", "provider]settings.toml"]
 assert config["user_value"] == "preserved"
 assert config["values"] == [["nested]value"]]
+assert config["prompt"]["backend"] == "user-prompt"
+assert "theme" not in config["prompt"]
 assert theme["prompt"]["theme"]["font_family"] == "Fixture Font"
 assert theme["prompt"]["theme"]["window_radius"] == 12
 assert theme["prompt"]["theme"]["control_radius"] == 12
@@ -138,6 +146,19 @@ chmod +x "$tmp/list-bin/fc-list"
 [[ $(PATH="$tmp/list-bin:$PATH" "$ROOT/bin/omarchy-font-list") == $'JetBrainsMono Nerd Font\nMaple Mono NF CN' ]] ||
   fail "the font list offers single and dual width monospace fonts once each" "$(PATH="$tmp/list-bin:$PATH" "$ROOT/bin/omarchy-font-list")"
 pass "the font list offers single and dual width monospace fonts once each"
+
+HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config" TEST_HYPR_ROUNDING=0 PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-theme-set-rosec"
+python - "$tmp/home/.config/rosec/omarchy-theme.toml" <<'PY'
+import sys
+import tomllib
+from pathlib import Path
+
+theme = tomllib.loads(Path(sys.argv[1]).read_text())["prompt"]["theme"]
+assert theme["window_radius"] == 0
+assert theme["control_radius"] == 0
+PY
+pass "square Hyprland rounding makes the RoSec window and its buttons square"
 
 # Every built-in Omarchy theme must supply RoSec's complete prompt palette.
 for palette in "$ROOT"/themes/*/colors.toml; do
