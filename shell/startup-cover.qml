@@ -42,12 +42,28 @@ ShellRoot {
   readonly property real progress: fakeProgress + (1 - fakeProgress) * finish
   property real coverOpacity: 1
 
-  // The scale the boot splash's sway gave a monitor. Its config sets none, so
-  // it is sway's default (compute_default_scale, sway/config/output.c): 2 for
-  // a mode at least 1200 px tall at over 192 DPI both ways, else 1. Hyprland
-  // reports the mode and the connector's size in mm that sway went by.
+  // The mode and scale ("W H SCALE") the boot splash used while drawing on a
+  // firmware framebuffer (default/splash/session), or null on native KMS.
+  readonly property var firmwareSplash: {
+    const parts = String(splashScaleFile.text() || "").trim().split(/\s+/)
+    if (parts.length !== 3) return null
+    const width = Number(parts[0])
+    const height = Number(parts[1])
+    const scale = Number(parts[2])
+    if (!(width > 0) || !(height > 0) || (scale !== 1 && scale !== 2)) return null
+    return { width, height, scale }
+  }
+
+  // The scale the boot splash's sway gave a monitor. On firmware (simpledrm),
+  // use the scale session wrote for a monitor at the firmware framebuffer's
+  // mode; every other monitor (and native KMS) mirrors sway's default
+  // (compute_default_scale, sway/config/output.c): 2 for a mode at least
+  // 1200 px tall at over 192 DPI both ways, else 1.
   function splashScale(monitor) {
     const info = monitor.lastIpcObject
+    if (firmwareSplash && info.width === firmwareSplash.width && info.height === firmwareSplash.height) {
+      return firmwareSplash.scale
+    }
     const mmWidth = info.physicalWidth
     const mmHeight = info.physicalHeight
     // Sizes some panels report as their aspect ratio instead.
@@ -67,6 +83,14 @@ ShellRoot {
   FileView {
     id: splashProgress
     path: "/run/omarchy-splash-progress"
+    blockLoading: true
+    watchChanges: false
+    printErrors: false
+  }
+
+  FileView {
+    id: splashScaleFile
+    path: "/run/omarchy-splash-scale"
     blockLoading: true
     watchChanges: false
     printErrors: false
