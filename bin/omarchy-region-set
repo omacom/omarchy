@@ -46,20 +46,22 @@ else
 fi
 
 # The registries only a config file points elsewhere: another edition's copies
-# go while they match what it shipped, then this edition's fill in what is
-# missing, as for a new user.
+# go while they match what it shipped and nothing on their path is a symlink,
+# then this edition's fill in what is missing, as install/user/region.sh does.
 shopt -s nullglob
 for home in "$OMARCHY_PATH"/default/regions/*/home; do
   if [[ $home != "$OMARCHY_PATH/default/regions/$region/home" ]]; then
     while IFS= read -r -d '' file; do
       seeded="$HOME/${file#"$home"/}"
-      if [[ ! -L $seeded ]] && cmp -s "$file" "$seeded"; then
+      if [[ $(realpath -m "$seeded") == "$(realpath "$HOME")/${file#"$home"/}" ]] && cmp -s "$file" "$seeded"; then
         rm "$seeded"
       fi
     done < <(find "$home" -type f -print0)
   fi
 done
-bash "$OMARCHY_PATH/install/user/region.sh"
+if [[ -d $OMARCHY_PATH/default/regions/$region/home ]]; then
+  cp -r --update=none "$OMARCHY_PATH/default/regions/$region/home/." ~/
+fi
 
 # Its launchers, and its web app hotkeys, which Hyprland loads on reload.
 omarchy-refresh-applications

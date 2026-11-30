@@ -108,15 +108,11 @@ chmod +x "$SUDO_TEST_ROOT/bin/script"
 printf '#!/bin/bash\necho rc\n' >"$SUDO_TEST_ROOT/bin/omarchy-channel-current"
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-channel-current"
 unset HYPRLAND_INSTANCE_SIGNATURE OMARCHY_UPDATE_LOGGED
-copy_boundary_file bin/omarchy-region
-copy_boundary_file install/user/region.sh
 for file in .gemrc .bundle/config .cargo/config.toml .config/composer/config.json; do
   copy_boundary_file "default/regions/cn/home/$file"
 done
-# install/user/region.sh seeds ~/, so the home is the sandbox's from here on,
-# and the edition it seeds comes from a marker the sandbox holds.
-export HOME=$SUDO_TEST_HOME OMARCHY_REGION_FILE="$boundary_tmp/region"
-printf 'cn\n' >"$OMARCHY_REGION_FILE"
+# The switch seeds ~/, so the home is the sandbox's from here on.
+export HOME=$SUDO_TEST_HOME
 
 reset_boundary
 "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1 || fail "edition switch failed" "$(<"$boundary_tmp/output")"
@@ -157,9 +153,14 @@ OMARCHY_UPDATE_LOGGED=1 "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_
 cmp -s "$ROOT/default/regions/cn/home/.gemrc" "$SUDO_TEST_HOME/.gemrc" || fail "China seeds its config files"
 [[ $(<"$SUDO_TEST_HOME/.cargo/config.toml") == "mine" ]] || fail "China keeps a config file the user already had"
 printf '# mine\n' >>"$SUDO_TEST_HOME/.gemrc"
-printf 'global\n' >"$OMARCHY_REGION_FILE"
+# A symlinked folder on the way, as a dotfiles repo makes, is never reached into.
+mkdir -p "$boundary_tmp/dotfiles"
+cp "$ROOT/default/regions/cn/home/.config/composer/config.json" "$boundary_tmp/dotfiles/config.json"
+rm -r "$SUDO_TEST_HOME/.config/composer"
+ln -s "$boundary_tmp/dotfiles" "$SUDO_TEST_HOME/.config/composer"
 reset_boundary
 OMARCHY_UPDATE_LOGGED=1 "$SUDO_TEST_ROOT/bin/omarchy-region-set" global >"$boundary_tmp/output" 2>&1 || fail "edition switch failed" "$(<"$boundary_tmp/output")"
-[[ ! -e $SUDO_TEST_HOME/.bundle/config && ! -e $SUDO_TEST_HOME/.config/composer/config.json ]] || fail "unaltered China config files leave with China"
+[[ ! -e $SUDO_TEST_HOME/.bundle/config ]] || fail "unaltered China config files leave with China"
 [[ -f $SUDO_TEST_HOME/.gemrc && $(<"$SUDO_TEST_HOME/.cargo/config.toml") == "mine" ]] || fail "edited and pre-existing config files stay"
-pass "an edition switch swaps the config-file mirrors, leaving any the user wrote or changed"
+[[ -f $boundary_tmp/dotfiles/config.json ]] || fail "a file behind a symlinked folder stays"
+pass "an edition switch swaps the config-file mirrors, leaving any the user wrote, changed or linked"
