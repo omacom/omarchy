@@ -606,6 +606,93 @@ assertDeepEqual(positioned, [[4, 1, 0]], 'clipboard rebuildDisplay without prese
 scrollCtx.history = [{ type: 'text', text: 'last' }]; scrollCtx.rebuildDisplay(); flush()
 scrollCtx.removeDisplayIndex(0); flush()
 assert(rows.length === 0 && !scrollCtx.cursorActive && positioned.length === 0, 'clipboard removeDisplayIndex skips positioning on empty list')
+
+assertEqual(clipboard.indexOfKey([{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }], 'text:b'), 1, 'clipboard finds an entry by key')
+assertEqual(clipboard.indexOfKey([{ type: 'text', text: 'a' }], 'text:gone'), -1, 'clipboard reports a missing key')
+assertEqual(clipboard.indexOfKey([{ type: 'text', text: '' }], ''), -1, 'clipboard ignores an empty key')
+
+// The pin picker pins the entry it was opened for, and a queued quick paste
+// gives way to whatever picker or dialog opened while Ctrl was held.
+{
+  const pickerFns = ['openPinPicker\\(renames\\)', 'pinSelectedTo\\(value\\)', 'releaseQuickPaste\\(\\)', 'requestClearHistory\\(\\)', 'requestDeletePinboard\\(\\)']
+    .map(signature => clipboardQml.match(new RegExp(`function ${signature} \\{[\\s\\S]*?\\n  \\}`))[0])
+    .join('\n')
+  const rows = [{ historyIndex: 0 }, { historyIndex: 1 }]
+  const pasted = []
+  const picker = {
+    history: [{ type: 'text', text: 'first' }, { type: 'text', text: 'second' }],
+    pinboards: [],
+    currentPinboard: '',
+    cursorActive: true,
+    selectedIndex: 1,
+    quickPasteIndex: -1,
+    pinTargetKey: '',
+    pinPickerOpen: false,
+    pinPickerRenames: false,
+    pinPickerText: '',
+    pinPickerIndex: 0,
+    dialogOpen: false,
+    clearConfirmOpen: false,
+    deletePinboardConfirmOpen: false,
+    ClipboardHistory: clipboard,
+    displayModel: { get count() { return rows.length }, get(i) { return rows[i] } },
+    clearConfirm: {},
+    deletePinboardConfirm: {},
+    activateIndex(index) { pasted.push(index) },
+    savePinboards() {},
+    saveHistory() {},
+    rebuildDisplay() {}
+  }
+  picker.root = picker
+  require('vm').runInNewContext(pickerFns, picker)
+
+  picker.openPinPicker(false)
+  picker.history = [{ type: 'text', text: 'new copy' }].concat(picker.history)
+  picker.pinSelectedTo('Keep')
+  assertDeepEqual(
+    picker.history.map(entry => [entry.text, entry.pinboard || '']),
+    [['new copy', ''], ['first', ''], ['second', 'Keep']],
+    'clipboard pins the entry the picker was opened for after a copy shifts the rows'
+  )
+
+  picker.history = picker.history.filter(entry => entry.text !== 'second')
+  picker.pinSelectedTo('Other')
+  assertDeepEqual(picker.history.map(entry => entry.pinboard || ''), ['', ''], 'clipboard pins nothing once the chosen entry is gone')
+
+  picker.quickPasteIndex = 0
+  picker.openPinPicker(false)
+  picker.pinPickerOpen = true
+  assertEqual(picker.releaseQuickPaste(), false, 'clipboard drops a quick paste queued before the pin picker opened')
+  assertDeepEqual(pasted, [], 'clipboard does not paste when Ctrl comes up over the pin picker')
+
+  picker.pinPickerOpen = false
+  picker.quickPasteIndex = 1
+  picker.dialogOpen = true
+  assertEqual(picker.releaseQuickPaste(), false, 'clipboard does not paste when Ctrl comes up over a dialog')
+  picker.dialogOpen = false
+
+  picker.quickPasteIndex = 1
+  picker.requestDeletePinboard()
+  assertEqual(picker.quickPasteIndex, 1, 'clipboard keeps the queued paste when no pinboard can be deleted')
+  picker.currentPinboard = 'Keep'
+  picker.requestDeletePinboard()
+  assertEqual(picker.quickPasteIndex, -1, 'clipboard drops the queued paste when the delete dialog opens')
+  picker.quickPasteIndex = 1
+  picker.requestClearHistory()
+  assertEqual(picker.quickPasteIndex, -1, 'clipboard drops the queued paste when the clear dialog opens')
+
+  picker.quickPasteIndex = 1
+  picker.deletePinboardConfirmOpen = false
+  picker.clearConfirmOpen = false
+  assertEqual(picker.releaseQuickPaste(), true, 'clipboard pastes the queued row when Ctrl comes up')
+  assertDeepEqual(pasted, [1], 'clipboard quick paste activates the row Ctrl+number chose')
+}
+
+assert(
+  clipboardQml.includes('" " + Commons.I18n.formatNumber(row.index + 1)'),
+  'clipboard row numbers follow the language digits'
+)
+
 JS
 
 TMPDIR=$(mktemp -d)

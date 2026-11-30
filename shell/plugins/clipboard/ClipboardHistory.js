@@ -56,6 +56,15 @@ function normalizeEntry(value) {
   return null
 }
 
+// The history index of the entry with this key, or -1 once it is gone.
+function indexOfKey(history, key) {
+  var values = Array.isArray(history) ? history : []
+  if (!key) return -1
+  for (var i = 0; i < values.length; i++)
+    if (entryKey(values[i]) === key) return i
+  return -1
+}
+
 function entryKey(entry) {
   if (!entry) return ""
   if (entry.type === "image") return "image:" + String(entry.path || "")
@@ -434,6 +443,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     normalizeEntry: normalizeEntry,
     entryKey: entryKey,
+    indexOfKey: indexOfKey,
     pinboardName: pinboardName,
     parseHistory: parseHistory,
     addEntry: addEntry,

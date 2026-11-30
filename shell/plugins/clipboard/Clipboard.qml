@@ -36,6 +36,9 @@ Item {
   property int pinPickerIndex: 0
   property bool deletePinboardConfirmOpen: false
   property int quickPasteIndex: -1
+  // The entry the pin picker was opened for, by key: a copy arriving while a
+  // board is chosen shifts the rows, so a row position would pin another one.
+  property string pinTargetKey: ""
   readonly property bool dialogOpen: root.clearConfirmOpen || root.deletePinboardConfirmOpen
 
   property string historyPath: Quickshell.env("HOME") + "/.local/state/omarchy/clipboard-history.json"
@@ -265,6 +268,7 @@ Item {
   function requestClearHistory() {
     if (root.history.length === 0) return
     clearConfirm.selectedIndex = 1
+    root.quickPasteIndex = -1
     root.clearConfirmOpen = true
   }
 
@@ -420,6 +424,9 @@ Item {
 
   function openPinPicker(renames) {
     if (renames ? !root.currentPinboard : (!root.cursorActive || displayModel.count === 0)) return
+    // Ctrl+1 then Ctrl+P: the picker takes over, so the queued paste is dropped.
+    root.quickPasteIndex = -1
+    root.pinTargetKey = renames ? "" : ClipboardHistory.entryKey(root.history[displayModel.get(root.selectedIndex).historyIndex])
     root.pinPickerRenames = renames
     root.pinPickerText = renames ? root.currentPinboard : ""
     root.pinPickerIndex = 0
@@ -445,9 +452,9 @@ Item {
   // them, so a long name cannot slip past the duplicate check and merge boards.
   function pinSelectedTo(value) {
     var name = ClipboardHistory.pinboardName(value)
-    if (!name || !root.cursorActive || root.selectedIndex < 0 || root.selectedIndex >= displayModel.count) return
-    var row = displayModel.get(root.selectedIndex)
-    root.history = ClipboardHistory.pinEntryAt(root.history, row.historyIndex, name)
+    var index = ClipboardHistory.indexOfKey(root.history, root.pinTargetKey)
+    if (!name || index < 0) return
+    root.history = ClipboardHistory.pinEntryAt(root.history, index, name)
     if (root.pinboards.indexOf(name) < 0) {
       root.pinboards = root.pinboards.concat([name])
       root.savePinboards()
@@ -471,6 +478,7 @@ Item {
   function requestDeletePinboard() {
     if (!root.currentPinboard) return
     deletePinboardConfirm.selectedIndex = 1
+    root.quickPasteIndex = -1
     root.deletePinboardConfirmOpen = true
   }
 
@@ -555,6 +563,16 @@ Item {
     if (event.key >= Qt.Key_1 && event.key <= Qt.Key_9) return event.key - Qt.Key_1
     if (event.nativeScanCode >= 10 && event.nativeScanCode <= 18) return event.nativeScanCode - 10
     return -1
+  }
+
+  // Ctrl came up: paste the row Ctrl+number queued, unless a picker or a
+  // dialog opened meanwhile, which then has the keyboard.
+  function releaseQuickPaste() {
+    var index = root.quickPasteIndex
+    root.quickPasteIndex = -1
+    if (index < 0 || root.pinPickerOpen || root.dialogOpen) return false
+    root.activateIndex(index)
+    return true
   }
 
   function disarmPointer() {
@@ -772,12 +790,8 @@ Item {
 
         Keys.priority: Keys.BeforeItem
         Keys.onReleased: function(event) {
-          if (event.key === Qt.Key_Control && root.quickPasteIndex >= 0) {
-            var index = root.quickPasteIndex
-            root.quickPasteIndex = -1
-            root.activateIndex(index)
+          if (event.key === Qt.Key_Control && root.quickPasteIndex >= 0 && root.releaseQuickPaste())
             event.accepted = true
-          }
         }
         Keys.onPressed: function(event) {
           if (root.clearConfirmOpen) {
@@ -1072,7 +1086,7 @@ Item {
                       textFormat: Text.PlainText
                       width: Style.space(36)
                       height: parent.height
-                      text: (row.pinboard && !root.currentPinboard ? "\uDB81\uDC03" : "") + (row.index < 9 ? " " + (row.index + 1) : "")
+                      text: (row.pinboard && !root.currentPinboard ? "\uDB81\uDC03" : "") + (row.index < 9 ? " " + Commons.I18n.formatNumber(row.index + 1) : "")
                       color: row.hasCursor ? root.selectedText : root.foreground
                       opacity: 0.5
                       font.family: root.fontFamily
