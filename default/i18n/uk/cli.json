@@ -179,6 +179,8 @@
   "firstRun.fingerprintTitle": "Налаштуйте сканер відбитків пальців",
   "firstRun.keybindingsBody": "Super + K — шпаргалка.\nSuper + Space — меню Omarchy.",
   "firstRun.keybindingsTitle": "Вивчити сполучення клавіш",
+  "firstRun.themeBody": "Змінити можна будь-коли: Super + Ctrl + T",
+  "firstRun.themeTitle": "Спробуйте іншу тему",
   "firstRun.wifiBody": "Натисніть, щоб налаштувати бездротову мережу.",
   "firstRun.wifiTitle": "Налаштувати Wi-Fi",
   "font.cjkChanged": "Змінено форми гліфів китайської, японської та корейської мов",

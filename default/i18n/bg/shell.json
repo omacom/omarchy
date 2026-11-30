@@ -164,8 +164,6 @@
   "bar.microphoneLive": "Микрофонът е включен",
   "bar.microphoneMuted": "Микрофонът е заглушен",
   "bar.nightLight": "Нощна светлина",
-  "bar.passwordlessLogin": "Вход без парола",
-  "bar.passwordlessSudo": "Sudo без парола",
   "bar.passwordlessSudoDisableFailed": "Не се изключи sudo без парола",
   "bar.passwordlessSudoDisableFailedBody": "Провери конфигурацията на sudo и опитай отново.",
   "bar.pendingUpdates": "Чакащи актуализации на Omarchy",

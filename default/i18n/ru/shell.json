@@ -180,8 +180,6 @@
   "bar.microphoneLive": "Микрофон активен",
   "bar.microphoneMuted": "Микрофон выключен",
   "bar.nightLight": "Ночной свет",
-  "bar.passwordlessLogin": "Беспарольный вход",
-  "bar.passwordlessSudo": "Беспарольный sudo",
   "bar.passwordlessSudoDisableFailed": "Не удалось отключить беспарольный sudo",
   "bar.passwordlessSudoDisableFailedBody": "Проверьте конфигурацию sudo и попробуйте снова.",
   "bar.pendingUpdates": "Ожидающие обновления Omarchy",

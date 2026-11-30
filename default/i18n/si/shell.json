@@ -164,8 +164,6 @@
   "bar.microphoneLive": "මයික්‍රෆෝනය සජීවීයි",
   "bar.microphoneMuted": "මයික්‍රෆෝනය නිහඬයි",
   "bar.nightLight": "රාත්‍රී ආලෝකය",
-  "bar.passwordlessLogin": "මුරපද රහිත පිවිසුම",
-  "bar.passwordlessSudo": "මුරපද රහිත Sudo",
   "bar.passwordlessSudoDisableFailed": "මුරපද රහිත sudo අක්‍රිය කළ නොහැකි විය",
   "bar.passwordlessSudoDisableFailedBody": "sudo වින්‍යාසය පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
   "bar.pendingUpdates": "අපේක්ෂිත Omarchy යාවත්කාලීන",

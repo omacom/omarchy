@@ -164,8 +164,6 @@
   "bar.microphoneLive": "Mikrofon jonli",
   "bar.microphoneMuted": "Mikrofon ovozsiz",
   "bar.nightLight": "Tungi yorugʻlik",
-  "bar.passwordlessLogin": "Parolsiz kirish",
-  "bar.passwordlessSudo": "Parolsiz sudo",
   "bar.passwordlessSudoDisableFailed": "Parolsiz sudo’ni oʻchirib boʻlmadi",
   "bar.passwordlessSudoDisableFailedBody": "sudo sozlamalarini tekshirib, qayta urining.",
   "bar.pendingUpdates": "Kutilayotgan Omarchy yangilanishlari",

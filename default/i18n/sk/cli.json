@@ -178,6 +178,8 @@
   "firstRun.fingerprintTitle": "Nastavenie čítačky odtlačkov prstov",
   "firstRun.keybindingsBody": "Super + K pre prehľad skratiek.\nSuper + Space pre ponuku Omarchy.",
   "firstRun.keybindingsTitle": "Naučte sa klávesové skratky",
+  "firstRun.themeBody": "Zmeňte ju kedykoľvek pomocou Super + Ctrl + T",
+  "firstRun.themeTitle": "Vyskúšajte inú tému",
   "firstRun.wifiBody": "Kliknutím nastavíte bezdrôtovú sieť.",
   "firstRun.wifiTitle": "Nastavenie Wi-Fi",
   "font.cjkChanged": "Tvary znakov čínštiny, japončiny a kórejčiny sa zmenili",

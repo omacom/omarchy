@@ -164,8 +164,6 @@
   "bar.microphoneLive": "মাইক্রোফোন লাইভ",
   "bar.microphoneMuted": "মাইক্রোফোন মিউট করা",
   "bar.nightLight": "রাতের আলো",
-  "bar.passwordlessLogin": "পাসওয়ার্ডবিহীন লগইন",
-  "bar.passwordlessSudo": "পাসওয়ার্ডবিহীন Sudo",
   "bar.passwordlessSudoDisableFailed": "পাসওয়ার্ডবিহীন sudo বন্ধ করা যায়নি",
   "bar.passwordlessSudoDisableFailedBody": "sudo কনফিগারেশন যাচাই করে আবার চেষ্টা করুন।",
   "bar.pendingUpdates": "মুলতুবি Omarchy আপডেট",

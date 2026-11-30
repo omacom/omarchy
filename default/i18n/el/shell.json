@@ -164,8 +164,6 @@
   "bar.microphoneLive": "Μικρόφωνο ενεργό",
   "bar.microphoneMuted": "Μικρόφωνο σε σίγαση",
   "bar.nightLight": "Νυχτερινός φωτισμός",
-  "bar.passwordlessLogin": "Σύνδεση χωρίς κωδικό",
-  "bar.passwordlessSudo": "Sudo χωρίς κωδικό",
   "bar.passwordlessSudoDisableFailed": "Δεν ήταν δυνατή η απενεργοποίηση του sudo χωρίς κωδικό",
   "bar.passwordlessSudoDisableFailedBody": "Έλεγξε τη διαμόρφωση sudo και δοκίμασε ξανά.",
   "bar.pendingUpdates": "Ενημερώσεις Omarchy σε εκκρεμότητα",

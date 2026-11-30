@@ -176,6 +176,8 @@
   "firstRun.fingerprintTitle": "指紋リーダーを設定",
   "firstRun.keybindingsBody": "チートシートは Super + K。\nOmarchy Menu は Super + Space。",
   "firstRun.keybindingsTitle": "キーバインドを学ぶ",
+  "firstRun.themeBody": "いつでも Super + Ctrl + T で変更できます。",
+  "firstRun.themeTitle": "別のテーマを試す",
   "firstRun.wifiBody": "クリックして無線ネットワークを設定してください。",
   "firstRun.wifiTitle": "Wi-Fi の設定",
   "font.cjkChanged": "中国語、日本語、韓国語の字形が変更されました",

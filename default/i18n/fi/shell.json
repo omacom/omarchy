@@ -164,8 +164,6 @@
   "bar.microphoneLive": "Mikrofoni päällä",
   "bar.microphoneMuted": "Mikrofoni mykistetty",
   "bar.nightLight": "Yövalo",
-  "bar.passwordlessLogin": "Salasanaton kirjautuminen",
-  "bar.passwordlessSudo": "Salasanaton Sudo",
   "bar.passwordlessSudoDisableFailed": "Salasanattoman sudo-käytön poistaminen epäonnistui",
   "bar.passwordlessSudoDisableFailedBody": "Tarkista sudo-asetukset ja yritä uudelleen.",
   "bar.pendingUpdates": "Odottavat Omarchy-päivitykset",

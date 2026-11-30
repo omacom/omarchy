@@ -164,8 +164,6 @@
   "bar.microphoneLive": "மைக்ரோஃபோன் நேரலையில்",
   "bar.microphoneMuted": "மைக்ரோஃபோன் முடக்கப்பட்டுள்ளது",
   "bar.nightLight": "இரவு ஒளி",
-  "bar.passwordlessLogin": "கடவுச்சொல்லற்ற உள்நுழைவு",
-  "bar.passwordlessSudo": "கடவுச்சொல்லற்ற Sudo",
   "bar.passwordlessSudoDisableFailed": "கடவுச்சொல்லற்ற sudo ஐ முடக்க முடியவில்லை",
   "bar.passwordlessSudoDisableFailedBody": "sudo உள்ளமைவைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
   "bar.pendingUpdates": "நிலுவையில் உள்ள Omarchy புதுப்பிப்புகள்",

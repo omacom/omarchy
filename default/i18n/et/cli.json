@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Seadista sõrmejäljelugeja",
   "firstRun.keybindingsBody": "Super + K näitab spikrit.\nSuper + Space avab Omarchy menüü.",
   "firstRun.keybindingsTitle": "Õpi kiirklahve",
+  "firstRun.themeBody": "Vaheta igal ajal Super + Ctrl + T klahvidega",
+  "firstRun.themeTitle": "Proovi teist teemat",
   "firstRun.wifiBody": "Klõpsa traadita võrgu seadistamiseks.",
   "firstRun.wifiTitle": "Seadista Wi-Fi",
   "font.cjkChanged": "Hiina, jaapani ja korea märkide kuju on muudetud",
