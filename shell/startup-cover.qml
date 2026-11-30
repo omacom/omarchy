@@ -187,13 +187,13 @@ ShellRoot {
           readonly property real physicalWidth: monitor ? monitor.lastIpcObject.width || 0 : 0
           readonly property real physicalHeight: monitor ? monitor.lastIpcObject.height || 0 : 0
           readonly property real fit: root.setupIcon ? Math.min(physicalWidth / root.setupIcon.width, physicalHeight / root.setupIcon.height) : 0
-          readonly property real left: root.setupIcon ? (physicalWidth - root.setupIcon.width * fit) / 2 : 0
-          readonly property real top: root.setupIcon ? (physicalHeight - root.setupIcon.height * fit) / 2 : 0
+          readonly property real offsetX: root.setupIcon ? (physicalWidth - root.setupIcon.width * fit) / 2 : 0
+          readonly property real offsetY: root.setupIcon ? (physicalHeight - root.setupIcon.height * fit) / 2 : 0
           readonly property real monitorScale: monitor && monitor.scale > 0 ? monitor.scale : 1
 
           // A grid line in whole pixels, so neighbouring runs share their edge.
-          function edgeX(column) { return Math.round(left + (root.setupIcon.x + column * root.setupIcon.column) * fit) / monitorScale }
-          function edgeY(row) { return Math.round(top + (root.setupIcon.y + row * root.setupIcon.row) * fit) / monitorScale }
+          function edgeX(column) { return Math.round(offsetX + (root.setupIcon.x + column * root.setupIcon.column) * fit) / monitorScale }
+          function edgeY(row) { return Math.round(offsetY + (root.setupIcon.y + row * root.setupIcon.row) * fit) / monitorScale }
 
           anchors.fill: parent
           visible: !!root.setupIcon && fit > 0
