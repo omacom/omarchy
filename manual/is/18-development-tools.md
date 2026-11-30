@@ -1,64 +1,39 @@
-# Þróunartól
+# Þróunarverkfæri
 
 ## Aðrir ritlar
 
-Omarchy kemur með [Neovim](https://neovim.io/) sjálfgefið, en ef þú vilt eitthvað aðeins almennara og kunnuglegra geturðu opnað Omarchy-valmyndina (`Super + Space`) og skoðað valkostina undir _Setja upp > Ritill_. Þar höfum við VSCode, Cursor, Zed, Sublime Text, Helix, Vim og Emacs á listanum. Ef þú finnur ekki það sem þú leitar að skaltu kíkja á _Setja upp > Pakki_ og sjá hvort það sé ekki til sem Arch-pakki (og ef ekki skaltu prófa _Setja upp > AUR_ til að athuga AUR).
+Omarchy kemur með Plain sem sjálfgefnum ritli á nýjum uppsetningum og [Neovim](https://neovim.io/) foruppsettum, en ef þú vilt eitthvað aðeins algengara og kunnuglegra geturðu keyrt Omarchy Menu (`Super + Space`) og séð valkostina undir _Install > Editor_. Við höfum VSCode, Cursor, Zed, Sublime Text, Helix, Vim og Emacs þar á listanum. Ef þú finnur ekki það sem þú ert að leita að skaltu skoða _Install > Package_ og sjá hvort það sé ekki í Arch-pakka (og ef ekki, prófaðu _Install > AUR_ til að athuga AUR).
 
-Upprunalegi `vi`-ritillinn fylgir líka með frá upphafi. Keyrðu `vi filename` til að breyta skrá í útstöðinni.
+Upprunalegi `vi` ritillinn er líka tiltækur beint úr kassanum. Keyrðu `vi filename` til að breyta skrá í terminal.
 
-Þemasamsvörun er í boði fyrir `VSCode`, `Cursor`, `VSCodium` og `Helix`.
+Þemasamræming er í boði fyrir `VSCode`, `Cursor`, `VSCodium` og `Helix`.
 
-Þú getur stillt sjálfgefinn ritil fyrir allt kerfið undir `Uppsetning > Sjálfgefið > Ritill`.
+Þú getur stillt sjálfgefinn ritil fyrir allt kerfið undir `Setup > Defaults > Editor`.
 
 ## Umhverfi
 
-Omarchy styður uppsetningu á heilum hellingi þróunarumhverfa í gegnum _Setja upp > Þróun_ hlutann í Omarchy-valmyndinni (`Super + Space`). Þar finnurðu auðvitað _Ruby on Rails_, en líka öll þrjú helstu keyrsluumhverfin fyrir JavaScript (Node.js, Bun, Deno), ásamt vinsælum PHP-rammaverkum á borð við Laravel og Symfony. Ó, og þar er líka Go, Rust, Python, Java, Elixir (með Phoenix), .NET, OCaml, Zig, Clojure og Scala. Úrvalið er mjög breitt!
+Omarchy styður uppsetningu á heilum fjölda þróunarumhverfa í gegnum _Install > Development_ hlutann í Omarchy Menu (`Super + Space`). Þú finnur auðvitað _Ruby on Rails_, en líka öll þrjú helstu keyrsluumhverfin fyrir JavaScript (Node.js, Bun, Deno), auk vinsælla PHP-ramma á borð við Laravel og Symfony. Ó, og það er líka Go, Rust, Python, Java, Elixir (með Phoenix), .NET, OCaml, Zig, Clojure og Scala. Þetta er mjög breitt úrval!
 
-Flest þessara umhverfa eru undir stjórn [Mise](https://mise.jdx.dev/). Það er tól sem gerir þér kleift að setja upp og keyra margar útgáfur af forritunarmáli á sömu vélinni. Það er eins og rbenv eða rvm fyrir Ruby eða virtualenv fyrir Python, en virkar fyrir fullt af mismunandi umhverfum.
+Meirihluta þessara umhverfa er stýrt af [Mise](https://mise.jdx.dev/). Það er verkfæri sem gerir þér kleift að setja upp og keyra margar útgáfur af forritunarmáli á sömu vélinni. Það er eins og rbenv eða rvm fyrir Ruby eða virtualenv fyrir Python, en það virkar fyrir fullt af mismunandi umhverfum.
 
-Til að setja upp, segjum, Ruby keyrirðu `mise use -g ruby`, sem bæði setur Ruby upp og gerir það að almennu sjálfgefnu útgáfunni. Eða, ef verkefnið þitt er með .ruby-version skrá, geturðu bara keyrt `mise i` í rót þess verkefnis.
+Til að setja upp, segjum, Ruby, myndirðu keyra `mise use -g ruby`, sem bæði setur upp Ruby og stillir það sem altækt sjálfgefið. Eða, ef verkefnið þitt er með .ruby-version skrá, geturðu bara keyrt `mise i` í rót þess verkefnis.
 
-## Foruppsett CLI-tól
+## Foruppsett CLI-verkfæri
 
-Omarchy gerir tól á borð við `gh`, `uv` og flesta [kóðunarumboðsmenn](17-ai.md) aðgengileg í gegnum [seinni uppsetningu mise](https://mise.jdx.dev/dev-tools/shims.html#lazy-tools). Fyrsta skiptið sem þú keyrir eitt þeirra setur mise það upp. Síðari keyrslur endurnota uppsettu útgáfuna; þær athuga ekki hvort uppfærsla sé til í boði í hvert sinn sem þau eru ræst.
+`uv`, Node.js og `playwright-cli` (fyrir agent til að stýra vafra, með uppsettum Chrome) koma uppsett sem pakkar, og `omarchy update` heldur þeim uppfærðum með restinni af kerfinu. [Hunk](https://github.com/modem-dev/hunk) og GitHub, Basecamp, Cloudflare og HEY CLI eru í einum smelli fjarlægð undir _Install > CLI_, og [kóðunaragent](17-ai.md) undir _Install > AI > CLI_.
 
-Þú getur líka skoðað sjálfgefnu tólin eða sett þau upp fyrirfram:
-
-```bash
-mise ls --current              # List the tools configured for this directory
-mise install gh               # Install one tool now
-mise install --include-lazy    # Install all configured tools, including lazy tools
-```
-
-Keyrðu `omarchy update` til að uppfæra uppsett tól ásamt restinni af Omarchy. Styttingin `mup` uppfærir aðeins tól undir stjórn mise. Til að bæta öðru tóli við þína eigin stillingu skaltu nota `mise use -g <tool>`.
-
-Uppsetning Python setur einnig upp `uv` í gegnum mise. Ef þróunarumhverfi Python er fjarlægt verður `uv` áfram tiltækt sem sjálfstætt tól.
-
-### Að nota þína eigin uppsetningu
-
-Skipanir mise koma á undan `~/.local/bin` í `PATH`, svo tól sem þú settir upp sjálfur, til dæmis með eigin uppsetningarforriti Claude Code eða Cursor, keyrir samt eintak mise. Forrit sem ræst eru af skjáborðinu finna líka skipanir mise á undan kerfispökkum, svo forrit sem keyrir `gh` fær eintak mise jafnvel þótt þú hafir sett upp `github-cli` með pacman, og mise setur það eintak upp í fyrsta skiptið. Til að nota þitt eigið í staðinn skaltu slökkva á eintaki mise í `~/.config/mise/config.toml`. Til dæmis, ef þú settir upp Cursor CLI sjálfur:
-
-```toml
-[settings]
-disable_tools = ["cursor-agent"]
-```
-
-Ef þú ert þegar með `[settings]` töflu skaltu bæta færslunni við þar; stækkaðu núverandi `disable_tools` lista frekar en að skipta honum út. Gakktu úr skugga um að uppsetningin þín sé í `PATH`. Notaðu heiti mise-tólsins, sem getur verið annað en skipun þess: `oh-my-pi` býður upp á `omp`, til dæmis. Sjálfgefni umboðsræsirinn kýs líka Cursor eða Claude sem notandi hefur sett upp í `~/.local/bin`.
-
-### Að fjarlægja og endurheimta sjálfgefin gildi
-
-_Fjarlægja foruppsetningar_ lætur mise sleppa verkfærayfirlýsingum Omarchy fyrir notandann þinn með því að bæta þeim við `ignored_config_paths` í `~/.config/mise/miserc.toml`. _Endurheimta foruppsetningar_ fjarlægir þá línu aftur. Tól sem þú tilgreinir sjálfur, í þinni eigin stillingu eða í `mise.toml` verkefnis, halda áfram að virka hvort sem er. Ef þú velur sjálfgefinn umboðsmann eða setur upp Python eftir að hafa fjarlægt foruppsetningarnar er því tóli bætt við þína eigin stillingu. Bæði gilda aðeins um notandann þinn; aðrir notendur á vélinni halda sínu eigin vali.
+mise stýrir aðeins keyrsluumhverfunum sem þú setur upp úr _Install > Development_; Omarchy setur ekkert upp í gegnum það sjálft. Keyrðu `omarchy update` til að uppfæra þau með restinni af Omarchy; `mup` alias uppfærir aðeins verkfæri sem mise stýrir. Til að bæta öðru verkfæri við þína eigin stillingu skaltu nota `mise use -g <tool>`.
 
 ## Docker
 
-[Docker](https://www.docker.com/) þarf varla neina kynningu. Það gerir þér kleift að keyra einangraða gáma, og Omarchy setur upp allt sem þarf til að keyra það vel, þar á meðal Docker sjálft og [Docker Compose](https://docs.docker.com/compose/).
+[Docker](https://www.docker.com/) þarf varla neina kynningu. Hann gerir þér kleift að keyra einangraða gáma, og Omarchy setur upp allt sem þarf til að keyra hann vel, þar á meðal Docker sjálfan og [Docker Compose](https://docs.docker.com/compose/).
 
-Sjálfgefið er notandinn þinn *ekki* í `docker` hópnum. Sá hópur er í raun rótaraðgangur án lykilorðs — allt í honum getur keyrt `docker run -v /:/host` og tekið yfir vélina — svo eitt svikaskript eða ósjálfstæði sem keyrir sem þú væri annars einni skipun frá rótaraðgangi. Svo á skipanalínunni keyrirðu Docker með `sudo` (`sudo docker ps`, `sudo docker compose up`), og myndrænu tólin sem tala við bakvinnsluna — Windows VM — biðja um heimild þegar þau þurfa á henni að halda. Ef þú vilt þægindin við uppsetningu án hóps aftur og skilur málamiðlunina skaltu virkja hana í **Uppsetning > Öryggi > Docker án sudo** (eða keyra `omarchy-setup-security-sudoless-docker`), sem bætir þér við `docker` hópinn eftir viðvörun; þá virka einfalt `docker` og styttingin `d` aftur án `sudo`.
+Sjálfgefið er notandinn þinn *ekki* í `docker` hópnum. Sá hópur er í raun root án lykilorðs — allt í honum getur `docker run -v /:/host` og tekið yfir vélina — þannig að eitt spilliforrit eða háður pakki sem keyrir sem þú væri annars aðeins einni skipun frá root. Þannig að á skipanalínunni keyrir þú Docker með `sudo` (`sudo docker ps`, `sudo docker compose up`), og myndrænu verkfærin sem tala við púkann — Windows VM — biðja um heimild þegar þau þurfa á henni að halda. Ef þú vilt þægindin við uppsetningu án hóps aftur og skilur málamiðlunina skaltu virkja hana í **Setup > Security > Sudoless Docker** (eða keyra `omarchy-setup-security-sudoless-docker`), sem bætir þér í `docker` hópinn eftir aðvörun; þá virka venjulegt `docker` og `d` alias aftur án `sudo`.
 
-Þú getur sett upp algenga gagnagrunna fyrir staðbundna þróun í Docker með _Setja upp > Þróun > Docker DB_ í Omarchy-valmyndinni.
+Þú getur sett upp algenga gagnagrunna fyrir staðbundna þróun í Docker með _Install > Development > Docker DB_ í Omarchy valmyndinni.
 
 ## GitHub CLI
 
-[GitHub CLI](https://cli.github.com/) er tiltækt sem `gh` til að vinna með kóðageymslur, mál og sameiningarbeiðnir úr útstöðinni. Keyrðu `gh auth login` til að setja það upp við fyrstu notkun og auðkenna þig, síðan `gh repo clone org/repo` til að klóna kóðageymslu. Keyrðu `gh --help` til að kanna skipanir þess.
+[GitHub CLI](https://cli.github.com/) er `gh`, til að vinna með repo, issue og pull request úr terminal. _Setup > Git_ setur hann upp þegar þú velur að skrá þig inn á GitHub þar: hann opnar nýju token-síðu GitHub með nafni tölvunnar þinnar og réttum heimildum útfylltum, svo þú þarft aðeins að búa til tokenið og líma það til baka. Eða settu hann upp sérstaklega úr _Install > CLI > GitHub_. Þá klónar `gh repo clone org/repo` repo; keyrðu `gh --help` til að skoða skipanir hans.
 
-Fyrir útstöðvarviðmót fyrir sameiningarbeiðnir skaltu keyra `ghui`; mise setur það líka upp við fyrstu notkun. [Lazygit](https://github.com/jesseduffield/lazygit) er foruppsett til að vinna með Git sjálft.
+[Lazygit](https://github.com/jesseduffield/lazygit) er foruppsett til að vinna með Git sjálft.
