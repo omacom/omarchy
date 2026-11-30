@@ -1,0 +1,222 @@
+#!/bin/bash
+
+set -euo pipefail
+
+libexec=$(dirname -- "$(readlink -f -- "$0")")
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=package-plan
+source "$libexec/package-plan"
+package=squeekboard
+provider=/usr/bin/squeekboard
+unit=omarchy-handheld-keyboard.service
+bus_name=sm.puri.OSK0
+bus_path=/sm/puri/OSK0
+declare -A service=()
+
+fail() {
+  printf '%s\n' "$1" >&2
+  return 1
+}
+
+require_desktop() {
+  env -u OMARCHY_HANDHELD_SYSFS "$libexec/hardware" identify >/dev/null &&
+    "$libexec/session" require-desktop
+}
+
+require_desktop_mode() {
+  local mode
+  mode=$("$libexec/session" status) || return 1
+  [[ $mode == "desktop" ]] || fail 'Return to the desktop to open the on-screen keyboard.'
+}
+
+lock_action() {
+  local lock=$XDG_RUNTIME_DIR/omarchy-handheld-session.lock
+  [[ ! -L $lock && ( ! -e $lock || ( -f $lock && -O $lock ) ) ]] ||
+    { fail 'Cannot use the handheld session lock.'; return 1; }
+
+  # Steam startup can close the keyboard while it holds the same session lock.
+  if [[ ! /proc/$$/fd/9 -ef $lock ]]; then
+    umask 077
+    exec 9>>"$lock" || return 1
+  fi
+  flock -n 9 || fail 'Omarchy Handheld is busy. Try again after the current action finishes.'
+}
+
+package_ready() {
+  local info owner
+  info=$(LC_ALL=C pacman -Qi -- "$package" 2>/dev/null) || return 1
+  owner=$(pacman -Qqo -- "$provider" 2>/dev/null) || return 1
+  [[ $owner == "$package" ]] &&
+    grep -qE '^Validated By *: (.* )?Signature( |$)' <<<"$info"
+}
+
+dbus_call() {
+  busctl --user --timeout=2s --auto-start=no "$@"
+}
+
+bus_manager_call() {
+  dbus_call call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus "$@"
+}
+
+read_unit() {
+  local details key value
+  service=()
+  details=$(timeout 3s systemctl --user show --property=LoadState,ActiveState,Description,Transient,MainPID "$unit") || :
+  while IFS='=' read -r key value; do
+    [[ -n $key ]] && service[$key]=$value
+  done <<<"$details"
+
+  case ${service[LoadState]:-} in
+  not-found) return 0 ;;
+  loaded)
+    [[ ${service[Transient]:-} == "yes" &&
+       ${service[Description]:-} == "Omarchy Handheld keyboard $HYPRLAND_INSTANCE_SIGNATURE" ]] ||
+      fail 'A different session or service owns the Handheld keyboard unit.'
+    ;;
+  *) fail 'Cannot check the Handheld keyboard service.' ;;
+  esac
+}
+
+keyboard_owner() {
+  local result owner pid
+  [[ ${service[MainPID]:-} =~ ^[1-9][0-9]*$ ]] || return 1
+  result=$(bus_manager_call GetNameOwner s "$bus_name") || return 1
+  [[ $result =~ ^s\ \"(:[[:alnum:]._-]+)\"$ ]] || return 1
+  owner=${BASH_REMATCH[1]}
+  pid=$(bus_manager_call GetConnectionUnixProcessID s "$owner") || return 1
+  [[ $pid == "u ${service[MainPID]}" ]] || return 1
+  printf '%s\n' "$owner"
+}
+
+keyboard_visibility() {
+  local owner=$1 visible
+  visible=$(dbus_call get-property "$owner" "$bus_path" "$bus_name" Visible) || return 1
+  case $visible in
+  'b true') printf 'visible\n' ;;
+  'b false') printf 'hidden\n' ;;
+  *) return 1 ;;
+  esac
+}
+
+keyboard_status() {
+  local owner name_has_owner state
+  require_desktop && require_desktop_mode && read_unit || return 1
+  if [[ ${service[ActiveState]:-} == "active" ]]; then
+    owner=$(keyboard_owner) || return 1
+    keyboard_visibility "$owner"
+    return
+  fi
+  state=${service[ActiveState]:-}
+  [[ $state == "inactive" || $state == "failed" ]] || return 1
+  name_has_owner=$(bus_manager_call NameHasOwner s "$bus_name") || return 1
+  [[ $name_has_owner == 'b false' ]] || return 1
+  if package_ready; then
+    printf 'hidden\n'
+  elif omarchy-pkg-present "$package" || omarchy-pkg-present stevia; then
+    return 1
+  else
+    printf 'missing\n'
+  fi
+}
+
+stop_keyboard() {
+  if [[ ${service[LoadState]:-} != "not-found" ]]; then
+    systemctl --user stop "$unit" || fail 'Could not close the Handheld keyboard.'
+  fi
+}
+
+show_keyboard() {
+  local owner name_has_owner started=false
+  require_desktop_mode || return 1
+  package_ready || { fail 'Set up the signed Squeekboard package before opening the keyboard.'; return 1; }
+
+  if [[ ${service[ActiveState]:-} != "active" ]]; then
+    name_has_owner=$(bus_manager_call NameHasOwner s "$bus_name") || return 1
+    [[ $name_has_owner == 'b false' ]] ||
+      { fail 'Another on-screen keyboard already owns the desktop keyboard service.'; return 1; }
+    systemd-run --user --quiet --collect --unit="$unit" --service-type=dbus \
+      --description="Omarchy Handheld keyboard $HYPRLAND_INSTANCE_SIGNATURE" --expand-environment=no \
+      --property="BusName=$bus_name" --property=BindsTo=graphical-session.target \
+      --property=After=graphical-session.target --property=TimeoutStartSec=5s --property=TimeoutStopSec=3s \
+      --property='UnsetEnvironment=SQUEEKBOARD_DEBUG WAYLAND_DEBUG' \
+      --setenv=WAYLAND_DISPLAY --setenv=GDK_BACKEND=wayland -- "$provider" 9>&- ||
+      { fail 'Could not start the Handheld keyboard service.'; return 1; }
+    started=true
+    read_unit || return 1
+  fi
+
+  if ! owner=$(keyboard_owner) ||
+     ! dbus_call call "$owner" "$bus_path" "$bus_name" SetVisible b true >/dev/null; then
+    if [[ $started == "true" ]]; then
+      stop_keyboard
+    fi
+    fail 'Could not show the Handheld keyboard.'
+  fi
+}
+
+setup_keyboard() {
+  local answer plan
+  [[ -t 0 ]] || { fail 'Open a terminal to set up the desktop keyboard.'; return 1; }
+  require_desktop && require_desktop_mode || return 1
+  if ! omarchy-update-lock held; then
+    omarchy-update-lock run "$libexec/keyboard" setup
+    return
+  fi
+  if package_ready; then
+    printf 'Squeekboard is ready. Open the on-screen keyboard from Handheld.\n'
+    return
+  fi
+  if omarchy-pkg-present "$package" || omarchy-pkg-present stevia; then
+    fail 'Check the existing on-screen keyboard installation before setting up Squeekboard.'
+    return 1
+  fi
+  plan=$(handheld_package_plan extra "$package") || return 1
+  printf 'Install the signed Squeekboard package from Arch Extra? [y/N] '
+  if ! read -r answer || [[ ${answer,,} != "y" && ${answer,,} != "yes" ]]; then
+    fail 'Keyboard setup cancelled.'
+    return 1
+  fi
+  sudo /usr/bin/true || { fail 'Could not authenticate to install Squeekboard.'; return 1; }
+  require_desktop && require_desktop_mode || return 1
+  handheld_verify_package_plan "$plan" extra "$package" || return 1
+  sudo -n -- /usr/bin/pacman -S --noconfirm --needed -- "$package" || return 1
+  package_ready || { fail 'Could not verify the installed Squeekboard package.'; return 1; }
+  printf 'Squeekboard is ready. Open the on-screen keyboard from Handheld.\n'
+}
+
+(( EUID != 0 )) || { fail 'Run Handheld keyboard commands as your desktop user.'; exit 1; }
+action=${1:-status}
+if (( $# > 1 )); then
+  action=invalid
+fi
+case $action in
+status) keyboard_status 2>/dev/null || printf 'unavailable\n' ;;
+setup) setup_keyboard ;;
+show | hide | toggle)
+  require_desktop
+  lock_action
+  require_desktop
+  read_unit
+  if [[ $action == "toggle" ]]; then
+    action=show
+    if [[ ${service[ActiveState]:-} == "active" ]]; then
+      if ! owner=$(keyboard_owner) || ! visibility=$(keyboard_visibility "$owner"); then
+        fail 'Could not check whether the Handheld keyboard is visible.'
+        exit 1
+      fi
+      if [[ $visibility == "visible" ]]; then
+        action=hide
+      fi
+    fi
+  fi
+  if [[ $action == "hide" ]]; then
+    stop_keyboard
+  else
+    show_keyboard
+  fi
+  ;;
+*)
+  printf 'Usage: omarchy-handheld keyboard [status|setup|show|hide|toggle]\n' >&2
+  exit 2
+  ;;
+esac

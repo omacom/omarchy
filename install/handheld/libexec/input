@@ -1,0 +1,808 @@
+#!/bin/bash
+
+set -uo pipefail
+
+input_dir=$(dirname -- "${BASH_SOURCE[0]}")
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=hardware-rc71l
+source "$input_dir/hardware-rc71l"
+
+input_service=inputplumber.service
+input_name=org.shadowblip.InputPlumber
+input_path=/org/shadowblip/InputPlumber
+input_interface=org.shadowblip.Input.CompositeDevice
+input_options='["xbox-elite","ds5","ds5-edge","deck","deck-uhid"]'
+input_preference_header='Omarchy Handheld controller target v1'
+input_native_profile=/etc/inputplumber/devices.d/49-omarchy-handheld-rc71l.yaml
+
+input_usage() {
+  printf 'Usage: input status [--json] | available | setup-available | setup inputplumber | clear | set {xbox-elite|ds5|ds5-edge|deck|deck-uhid}\n' >&2
+  return 2
+}
+
+input_fail() {
+  printf '%s\n' "$*" >&2
+  return 1
+}
+
+input_target_in() {
+  jq -e --arg target "$1" 'index($target) != null' <<<"$2" >/dev/null
+}
+
+input_read_preference() {
+  local config_home=${XDG_CONFIG_HOME:-$HOME/.config} header target mode size
+  input_preference=
+  input_preference_managed=false
+  input_preference_message='Cannot use the Handheld controller preference path.'
+  [[ $config_home == /* ]] || return 1
+  input_config_dir=${config_home%/}/omarchy-handheld
+  input_preference_path=$input_config_dir/controller-target
+  if [[ -e $input_config_dir || -L $input_config_dir ]]; then
+    [[ -d $input_config_dir && -O $input_config_dir && ! -L $input_config_dir ]] || return 1
+    mode=$(stat -c %a -- "$input_config_dir") || return 1
+    (( (8#$mode & 8#022) == 0 )) || return 1
+  fi
+  if [[ ! -e $input_preference_path && ! -L $input_preference_path ]]; then
+    return 0
+  fi
+
+  input_preference_message='Cannot read the controller preference. Check the Handheld configuration.'
+  [[ -f $input_preference_path && -O $input_preference_path && ! -L $input_preference_path ]] || return 1
+  size=$(stat -c %s -- "$input_preference_path") || return 1
+  (( size <= 128 )) || return 1
+  {
+    read -r header && [[ $header == "$input_preference_header" ]] || return 1
+    input_preference_managed=true
+    input_preference_message='The saved controller target is invalid. Select a controller type again or clear the preference.'
+    read -r target && input_target_in "$target" "$input_options" || return 1
+  } <"$input_preference_path"
+  cmp -s -- "$input_preference_path" <(printf '%s\n' "$input_preference_header" "$target") || return 1
+  input_preference=$target
+}
+
+input_save_preference() (
+  local target=$1 stage
+  input_read_preference || [[ $input_preference_managed == true ]] || return 1
+  [[ $target != "$input_preference" ]] || return 0
+  mkdir -p -- "$input_config_dir" || return 1
+  stage=$(mktemp -- "$input_config_dir/.controller-target.XXXXXXXX") || return 1
+  trap 'rm -f -- "$stage"' EXIT
+  printf '%s\n' "$input_preference_header" "$target" >"$stage" || return 1
+  if [[ $input_preference_managed == true ]]; then
+    mv -fT -- "$stage" "$input_preference_path"
+  else
+    ln -T -- "$stage" "$input_preference_path"
+  fi
+)
+
+input_clear_preference() {
+  input_lock || return 1
+  input_read_preference || [[ $input_preference_managed == true ]] || { input_fail "$input_preference_message"; return 1; }
+  if [[ $input_preference_managed == true ]]; then
+    rm -- "$input_preference_path" || return 1
+  fi
+  printf 'Controller preference cleared. The live controller keeps its current target.\n'
+}
+
+input_bus() {
+  busctl --system --no-pager --auto-start=no --allow-interactive-authorization=no --timeout=2 "$@"
+}
+
+input_property() {
+  local signature=$1
+  shift
+  input_bus --json=short get-property "$@" |
+    jq -ce --arg signature "$signature" 'select(.type == $signature) | .data'
+}
+
+input_bus_daemon() {
+  input_bus --json=short call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus "$@"
+}
+
+input_get_owner() {
+  input_bus_daemon GetNameOwner s "$input_name" |
+    jq -er 'select(.type == "s") | .data[0] | strings | select(test("^:[0-9]+\\.[0-9]+$"))'
+}
+
+input_has_owner() {
+  input_bus_daemon NameHasOwner s "$input_name" 2>/dev/null |
+    jq -r 'select(.type == "b") | .data[0]'
+}
+
+input_competitor() {
+  local units scope pid_status
+  for scope in --system --user; do
+    units=$(systemctl "$scope" list-units --plain --no-legend --no-pager \
+      --state=active,activating,reloading,deactivating 'hhd*.service' 'input-remapper*.service' \
+      'xboxdrv*.service' 'ds4drv*.service' 'evsieve*.service') || return 2
+    if [[ -n $units ]]; then
+      printf '%s\n' "${units%%[[:space:]]*}"
+      return
+    fi
+  done
+  # Include manually launched daemons and processes outside this user's session.
+  if pgrep -r D,I,R,S,T,t,W -x 'hhd|hhd-user|input-remapper.*|xboxdrv|ds4drv|evsieve' >/dev/null; then
+    echo 'a controller remapping process'
+    return
+  else
+    pid_status=$?
+  fi
+  if (( pid_status == 1 )); then
+    return 1
+  fi
+  return 2
+}
+
+input_check_competition() {
+  local competitor result
+  if competitor=$(input_competitor); then
+    input_state=conflict
+    input_message="Detected $competitor. Use one controller provider at a time."
+    return 1
+  else
+    result=$?
+    if (( result != 1 )); then
+      input_message='Cannot check for competing controller providers. Retry from your Omarchy desktop.'
+      return 1
+    fi
+  fi
+}
+
+input_hhd_installed() {
+  local scope units result
+  if omarchy-cmd-present hhd; then
+    return 0
+  fi
+  for scope in --system --user; do
+    if units=$(systemctl "$scope" list-unit-files --no-legend --no-pager 'hhd*.service'); then
+      [[ -z $units ]] || return 0
+    else
+      # systemctl reports no matching unit files with status 1 and no output.
+      result=$?
+      (( result == 1 )) && [[ -z $units ]] || return 2
+    fi
+  done
+  return 1
+}
+
+input_hidraw_source() {
+  local node device name result=
+  # RC71L's vendor HID interface is USB 0b05:1abe, interface 2.
+  for node in "$1"/class/hidraw/hidraw*; do
+    name=${node##*/}
+    [[ $name =~ ^hidraw[0-9]+$ ]] || continue
+    device=$(readlink -e -- "$node/device") || continue
+    [[ ${device##*/} =~ ^0003:0B05:1ABE\.[0-9A-F]+$ &&
+       $(rc71l_read "${device%/*}/bInterfaceNumber") == "02" ]] || continue
+    [[ -z $result ]] || return 1
+    result=/dev/$name
+  done
+  [[ -n $result ]] || return 3
+  printf '%s\n' "$result"
+}
+
+input_composite_for() {
+  local owner=$1 hidraw=$2 paths path name sources matches=0 found='' source_pending=false
+  paths=$(input_bus tree --list "$owner") || return 1
+  while IFS= read -r path; do
+    [[ $path =~ ^$input_path/CompositeDevice[0-9]+$ ]] || continue
+    name=$(input_property s "$owner" "$path" "$input_interface" Name) || return 1
+    [[ $name == '"ASUS ROG Ally"' ]] || continue
+    (( matches += 1 ))
+    sources=$(input_property as "$owner" "$path" "$input_interface" SourceDevicePaths) || return 1
+    if jq -e --arg source "$hidraw" 'type == "array" and (map(select(. == $source)) | length == 1)' \
+      <<<"$sources" >/dev/null; then
+      found=$path
+    elif jq -e 'type == "array" and all(.[]; type == "string" and (startswith("/dev/hidraw") | not))' \
+      <<<"$sources" >/dev/null; then
+      source_pending=true
+    fi
+  done <<<"$paths"
+  (( matches > 0 )) || return 3
+  if (( matches == 1 )) && [[ -z $found && $source_pending == true ]]; then
+    return 3
+  fi
+  (( matches == 1 )) && [[ -n $found ]] || return 1
+  printf '%s\n' "$found"
+}
+
+input_read_types() {
+  local owner=$1 composite=$2 paths path type
+  local -a types=()
+  paths=$(input_property as "$owner" "$composite" "$input_interface" TargetDevices) || return 1
+  jq -e 'type == "array" and length <= 16 and (length == (unique | length))' <<<"$paths" >/dev/null || return 1
+  while IFS= read -r path; do
+    [[ $path =~ ^$input_path/devices/target/[A-Za-z0-9_]+$ ]] || return 1
+    type=$(input_property s "$owner" "$path" org.shadowblip.Input.Target DeviceType) || return 3
+    # Preserve existing auxiliary types verbatim. An unknown type needs an
+    # explicit review before we can tell whether it is another gamepad.
+    case "$type" in
+    '"mouse"' | '"keyboard"' | '"touchpad"' | '"touchscreen"' | '"debug"' | '"null"' | '"dbus"' | \
+    '"xbox-elite"' | '"xbox-series"' | '"xb360"' | '"gamepad"' | '"ds5"' | '"ds5-edge"' | '"deck"' | \
+    '"deck-uhid"' | '"hori-steam"' | '"8bitdo-u2"' | '"unified-gamepad"') types+=("$type") ;;
+    *) return 1 ;;
+    esac
+  done < <(jq -r '.[]' <<<"$paths")
+  printf '%s\n' "${types[@]}" | jq -ces 'sort | select(length == (unique | length))'
+}
+
+input_gamepads() {
+  jq -c '. - ["mouse","keyboard","touchpad","touchscreen","debug","null","dbus"]'
+}
+
+input_inspect() {
+  local sysfs=$1 service key value load='' active='' fragment='' dropins='' pid=''
+  local has_owner owner_pid supported gamepads hhd_result topology_status hidraw_status=0
+  input_options_available='[]'
+  input_target=
+  input_reacquire_owner=
+  input_state=unavailable
+  input_message='Cannot read the InputPlumber service from systemd.'
+
+  if ! rc71l_matches "$sysfs"; then
+    input_state=unsupported
+    input_message='Controller controls require the original x86 ASUS ROG Ally (RC71L).'
+    return
+  fi
+  if ! input_check_competition 2>/dev/null; then
+    return
+  fi
+  input_hidraw=$(input_hidraw_source "$sysfs") || hidraw_status=$?
+  if (( hidraw_status == 1 )); then
+    input_message='More than one matching Ally controller was found. Disconnect other controller devices and try again.'
+    return
+  fi
+
+  service=$(systemctl --system show --no-pager --property=LoadState,ActiveState,FragmentPath,DropInPaths,MainPID \
+    "$input_service" 2>/dev/null) || return 0
+  while IFS='=' read -r key value; do
+    case "$key" in
+    LoadState) load=$value ;;
+    ActiveState) active=$value ;;
+    FragmentPath) fragment=$value ;;
+    DropInPaths) dropins=$value ;;
+    MainPID) pid=$value ;;
+    esac
+  done <<<"$service"
+  if [[ $load == "masked" ]]; then
+    input_message='InputPlumber is masked by systemd. Check your existing service configuration.'
+    return
+  fi
+  if [[ $load == "loaded" && ( $fragment != "/usr/lib/systemd/system/$input_service" || -n $dropins ) ]]; then
+    input_message='InputPlumber has a custom systemd unit or override. Check your existing service configuration.'
+    return
+  fi
+
+  if [[ $active == "inactive" || $active == "failed" ]]; then
+    input_message='Cannot verify InputPlumber on the system bus.'
+    has_owner=$(input_has_owner) || return 0
+    if [[ $has_owner == "true" ]]; then
+      input_state=conflict
+      input_message='InputPlumber is running outside its packaged system service. Check the existing controller provider.'
+    elif [[ $has_owner == "false" ]]; then
+      if (( hidraw_status == 3 )); then
+        input_state=disconnected
+        input_message='The built-in controller is disconnected or disabled. Enable it and check again.'
+        return
+      fi
+      if input_hhd_installed 2>/dev/null; then
+        input_state=conflict
+        input_message='Handheld Daemon is installed. Resolve the provider choice before setting up InputPlumber.'
+        return
+      else
+        hhd_result=$?
+        if (( hhd_result != 1 )); then
+          input_message='Cannot check whether Handheld Daemon is installed.'
+          return
+        fi
+      fi
+      if [[ $load == "not-found" ]] && ! omarchy-pkg-present inputplumber; then
+        input_state=missing
+        input_message='InputPlumber is optional. Choose Set up InputPlumber to install it.'
+      elif [[ $load == "loaded" ]] && omarchy-pkg-present inputplumber; then
+        input_state=inactive
+        input_message='InputPlumber is installed. Choose Set up InputPlumber to start it.'
+      else
+        input_message='InputPlumber has an incomplete package or service. Check the installed package.'
+      fi
+    fi
+    return
+  fi
+  if [[ $active != "active" || $load != "loaded" ]]; then
+    input_message='InputPlumber is changing state. Wait for it to settle, then try again.'
+    return
+  fi
+  if ! omarchy-pkg-present inputplumber; then
+    input_message='InputPlumber is active outside an installed package. Check the existing controller provider.'
+    return
+  fi
+
+  input_message='Cannot verify the running InputPlumber service on the system bus.'
+  input_owner=$(input_get_owner 2>/dev/null) || return 0
+  owner_pid=$(input_bus_daemon GetConnectionUnixProcessID s "$input_owner" 2>/dev/null |
+    jq -er 'select(.type == "u") | .data[0]') || return 0
+  if [[ ! $pid =~ ^[1-9][0-9]*$ || $pid != "$owner_pid" ]]; then
+    return
+  fi
+  if (( hidraw_status == 3 )); then
+    input_state=disconnected
+    input_message='The built-in controller is disconnected or disabled. Enable it and check again.'
+    input_reacquire_owner=$input_owner
+    return
+  fi
+
+  input_message='InputPlumber did not report one original Ally controller. Reconnect or enable the built-in controller, then try again.'
+  input_composite=$(input_composite_for "$input_owner" "$input_hidraw" 2>/dev/null) || {
+    # A composite can register before it picks up its source devices.
+    topology_status=$?
+    if (( topology_status == 3 )); then
+      input_reacquire_owner=$input_owner
+    fi
+    return 0
+  }
+  input_message='Cannot verify a single InputPlumber gamepad and its auxiliary targets. Check the active controller profile.'
+  input_types=$(input_read_types "$input_owner" "$input_composite" 2>/dev/null) || {
+    topology_status=$?
+    if (( topology_status == 3 )); then
+      input_reacquire_owner=$input_owner
+    fi
+    return 0
+  }
+  gamepads=$(input_gamepads <<<"$input_types") || return 0
+  if [[ $gamepads == '[]' ]]; then
+    input_reacquire_owner=$input_owner
+  fi
+  input_target=$(jq -er 'select(length == 1) | .[0]' <<<"$gamepads") || return 0
+
+  input_message='InputPlumber offers no supported controller targets. Update InputPlumber and try again.'
+  supported=$(input_property as "$input_owner" "$input_path/Manager" org.shadowblip.InputManager \
+    SupportedTargetDeviceIds 2>/dev/null) || return 0
+  input_options_available=$(jq -ce --argjson options "$input_options" '
+    select(type == "array") | . as $supported | $options | map(select(. as $id | $supported | index($id)))
+  ' <<<"$supported") || return 0
+  if [[ $input_options_available == '[]' ]]; then
+    return
+  fi
+  input_state=ready
+  input_message='InputPlumber is managing the original Ally controller.'
+}
+
+input_steam_idle() {
+  local steam_status
+  if pgrep -r D,I,R,S,T,t,W -x 'steam|steam\.sh|steam-native|steam-runtime' >/dev/null; then
+    input_fail 'Exit Steam completely before changing controller providers or targets.'
+    return 1
+  else
+    steam_status=$?
+    (( steam_status == 1 )) || { input_fail 'Cannot check whether Steam is running.'; return 1; }
+  fi
+}
+
+input_desktop_idle() {
+  local mode
+  mode=$("$input_dir/session" status) || return 1
+  [[ $mode == "desktop" ]] || input_fail 'Return to the desktop before changing controller providers or targets.'
+}
+
+input_idle() {
+  input_desktop_idle && input_steam_idle
+}
+
+input_lock_path() {
+  local runtime=${XDG_RUNTIME_DIR:-} lock
+  if (( EUID == 0 )); then
+    input_fail 'Run Handheld controller commands as your Omarchy user.'
+    return 1
+  fi
+  if [[ $runtime != /* || ! -d $runtime || -L $runtime || ! -O $runtime ||
+        $(stat -c %a -- "$runtime") != "700" ]]; then
+    input_fail 'Cannot find your private user runtime directory.'
+    return 1
+  fi
+  # Share the session lock so an Omarchy Handheld Steam launch cannot race a change.
+  lock=$runtime/omarchy-handheld-session.lock
+  [[ ! -L $lock && ( ! -e $lock || -f $lock ) ]] || { input_fail 'Cannot use the handheld session lock.'; return 1; }
+  printf '%s\n' "$lock"
+}
+
+input_lock() {
+  local lock
+  lock=$(input_lock_path) || return 1
+  umask 077
+  exec 9>>"$lock" || return 1
+  flock -n 9 || input_fail 'Omarchy Handheld is busy. Try again after the current operation finishes.'
+}
+
+input_setup_candidate() {
+  [[ $input_state == "missing" || $input_state == "inactive" ]] || return 1
+  input_idle
+}
+
+input_wait_for_setup() {
+  local sysfs=$1 deadline=$(( SECONDS + 4 ))
+  # The unit may be active before the Ally composite appears on D-Bus.
+  while :; do
+    input_inspect "$sysfs"
+    case "$input_state" in
+      ready) printf '%s\n' "$input_message"; return ;;
+      conflict | unsupported) break ;;
+    esac
+    (( SECONDS < deadline )) || break
+    sleep 0.25
+  done
+  input_fail "$input_message"
+}
+
+input_setup() {
+  local sysfs=$1 script answer approved_plan='' repository package version readiness
+  [[ -t 0 ]] || { input_fail 'Open a terminal to set up the system-wide InputPlumber provider.'; return 1; }
+  if ! omarchy-update-lock held; then
+    script=$(realpath -e -- "$input_dir/input") || return 1
+    omarchy-update-lock run "$script" setup inputplumber
+    return
+  fi
+  input_lock || return 1
+  input_inspect "$sysfs"
+  if [[ $input_state == "ready" ]]; then
+    printf '%s\n' "$input_message"
+    return
+  fi
+  if [[ $input_state != "missing" && $input_state != "inactive" ]]; then
+    input_fail "$input_message"
+    return 1
+  fi
+  input_setup_candidate || return 1
+  if [[ $input_state == "missing" ]]; then
+    # shellcheck source-path=SCRIPTDIR
+    # shellcheck source=package-plan
+    source "$input_dir/package-plan" || return 1
+    approved_plan=$(handheld_package_plan extra inputplumber) || return 1
+  fi
+
+  echo 'InputPlumber will manage the built-in controller system-wide and start at boot. Arch also ships device rules that can start it automatically.'
+  if [[ $input_state == "missing" ]]; then
+    echo 'The Arch package may remain installed if setup is interrupted. Handheld uses its supplied service and policy.'
+    printf 'Packages to install\n'
+    while IFS='|' read -r repository package version _; do
+      printf '  %s/%s %s\n' "$repository" "$package" "$version"
+    done <<<"$approved_plan"
+  fi
+  printf 'Set up InputPlumber? [y/N] '
+  if ! read -r answer || [[ ${answer,,} != "y" && ${answer,,} != "yes" ]]; then
+    input_fail 'InputPlumber setup cancelled.'
+    return 1
+  fi
+  sudo -v || return 1
+  input_inspect "$sysfs"
+  case "$input_state" in
+  ready) printf '%s\n' "$input_message"; return ;;
+  missing | inactive) input_setup_candidate || return 1 ;;
+  *) input_fail "$input_message"; return 1 ;;
+  esac
+  if [[ $input_state == "missing" ]]; then
+    [[ -n $approved_plan ]] || { input_fail 'InputPlumber changed during setup. Run setup again.'; return 1; }
+    handheld_verify_package_plan "$approved_plan" extra inputplumber || return 1
+    input_idle || return 1
+    sudo -n -- /usr/bin/pacman -S --noconfirm --needed -- inputplumber || return 1
+    input_inspect "$sysfs"
+  fi
+  if [[ $input_state != "inactive" && $input_state != "ready" ]]; then
+    input_fail "$input_message"
+    return 1
+  fi
+  input_idle || return 1
+  if ! timeout --kill-after=1s 5s sudo -n -- /usr/bin/systemctl --system --no-block enable --now "$input_service"; then
+    if [[ $(timeout 2s systemctl --system is-enabled "$input_service" 2>/dev/null) == "enabled" ]]; then
+      input_fail 'InputPlumber is enabled. Handheld could not confirm the start request. Run omarchy-handheld controller status to check the controller.'
+    else
+      input_fail 'Could not confirm InputPlumber enablement or startup. Check systemctl status inputplumber.service before retrying.'
+    fi
+    return 1
+  fi
+
+  # Bound the full readback in case one of the provider checks stalls.
+  # shellcheck disable=SC2016
+  readiness=$(timeout --kill-after=1s 5s /bin/bash -c 'source "$1"; input_wait_for_setup "$2"' \
+    _ "$input_dir/input" "$sysfs" 2>&1) || {
+    case $? in
+      124 | 137) readiness='The controller readiness check timed out.' ;;
+    esac
+    input_fail "InputPlumber was enabled and its start was queued. ${readiness:-Could not verify the built-in controller.} Run omarchy-handheld controller status to check again."
+    return 1
+  }
+  printf '%s\n' "$readiness"
+}
+
+input_check_authorisation() {
+  local pid=$1 info
+  local -a fields
+  IFS= read -r info <"/proc/$pid/stat" || return 1
+  read -ra fields <<<"${info##*) }"
+  [[ ${fields[19]:-} =~ ^[1-9][0-9]*$ ]] || return 1
+  timeout 2s pkcheck --action-id "$input_interface.SetTargetDevices" \
+    --process "$pid,${fields[19]},$EUID" >/dev/null 2>&1
+}
+
+input_write_types() (
+  local sysfs=$1 expected_types=$2 requested_types=$3 interactive=$4 timeout=2
+  local -a values
+  mapfile -t values < <(jq -r '.[]' <<<"$requested_types")
+  if [[ $interactive == "yes" ]]; then
+    timeout=30
+  else
+    # InputPlumber 0.85 requests interaction internally, irrespective of the
+    # D-Bus message flag. Check the calling process without interaction first.
+    input_check_authorisation "$BASHPID" || {
+      input_fail 'InputPlumber requires authorisation. Select the saved controller type before opening Steam.'
+      return 1
+    }
+  fi
+  input_check_competition || { input_fail "$input_message"; return 1; }
+  input_desktop_idle || return 1
+  # A composite path can be reused while authorisation or the session check runs.
+  if ! input_same_composite "$sysfs" ||
+    [[ $(input_read_types "$input_owner" "$input_composite" 2>/dev/null) != "$expected_types" ]]; then
+    input_fail 'The InputPlumber controller changed. Check its status and try again.'
+    return 1
+  fi
+  input_steam_idle || return 1
+  exec busctl --system --no-pager --auto-start=no --allow-interactive-authorization="$interactive" --timeout="$timeout" \
+    call "$input_owner" "$input_composite" \
+    "$input_interface" SetTargetDevices as "${#values[@]}" "${values[@]}"
+)
+
+input_wait_types() {
+  local expected=$1 current deadline=$(( SECONDS + 4 ))
+  while (( SECONDS < deadline )); do
+    current=$(input_read_types "$input_owner" "$input_composite" 2>/dev/null) || current=
+    [[ $current != "$expected" ]] || return 0
+    sleep 0.2
+  done
+  return 1
+}
+
+input_same_composite() {
+  local sysfs=$1
+  [[ $(input_hidraw_source "$sysfs") == "$input_hidraw" &&
+     $(input_get_owner 2>/dev/null) == "$input_owner" &&
+     $(input_composite_for "$input_owner" "$input_hidraw" 2>/dev/null) == "$input_composite" ]]
+}
+
+input_change_target() {
+  local sysfs=$1 target=$2 interactive=$3 original auxiliaries requested current details
+  [[ $input_state == "ready" ]] || { input_fail "$input_message"; return 1; }
+  input_target_in "$target" "$input_options_available" ||
+    { input_fail 'The running InputPlumber does not offer that controller target.'; return 1; }
+  [[ $target != "$input_target" ]] || return 0
+
+  original=$input_types
+  auxiliaries=$(jq -c --arg gamepad "$input_target" '. - [$gamepad]' <<<"$original") || return 1
+  requested=$(jq -c --arg gamepad "$target" '. + [$gamepad] | sort' <<<"$auxiliaries") || return 1
+  if ! details=$(input_write_types "$sysfs" "$original" "$requested" "$interactive" 2>&1); then
+    input_fail "${details:-InputPlumber could not accept the controller target change. Check its status.}"
+    return 1
+  fi
+  if input_wait_types "$requested" && input_same_composite "$sysfs"; then
+    return 0
+  fi
+
+  # A failed virtual gamepad creation can leave the previous pad disconnected.
+  # Recover only if the same composite is present with exactly its old auxiliary targets.
+  if input_same_composite "$sysfs"; then
+    current=$(input_read_types "$input_owner" "$input_composite" 2>/dev/null) || current=
+    if [[ $current == "$requested" ]]; then
+      return 0
+    elif [[ $current == "$auxiliaries" ]] && input_write_types "$sysfs" "$current" "$original" "$interactive" >/dev/null 2>&1 &&
+      input_wait_types "$original" && input_same_composite "$sysfs"; then
+      input_fail 'InputPlumber could not create the requested target. Restored the previous controller.'
+      return 1
+    fi
+  fi
+  input_fail 'InputPlumber did not report the requested targets. Check its current status before starting Steam.'
+}
+
+input_set() {
+  local sysfs=$1 target=$2
+  input_target_in "$target" "$input_options" || { input_usage; return 2; }
+  input_lock && input_idle || return 1
+  input_read_preference || [[ $input_preference_managed == true ]] || { input_fail "$input_preference_message"; return 1; }
+  input_inspect "$sysfs"
+  input_change_target "$sysfs" "$target" yes || return 1
+  input_save_preference "$target" || { input_fail 'The controller target is active. Handheld could not save the preference.'; return 1; }
+  printf '%s\n' "$target"
+}
+
+# Read the exact Ally topology from the already verified owner. Apply repeats
+# the full service and competition checks after this read-only watch succeeds.
+input_probe_ready() {
+  local sysfs=$1 owner=$2 hidraw composite types gamepads status
+  hidraw=$(input_hidraw_source "$sysfs") || {
+    status=$?
+    (( status == 3 )) && return 1
+    return 2
+  }
+  if composite=$(input_composite_for "$owner" "$hidraw") && types=$(input_read_types "$owner" "$composite"); then
+    gamepads=$(input_gamepads <<<"$types") || return 2
+    [[ $gamepads == '[]' ]] && return 1
+    jq -e 'length == 1' <<<"$gamepads" >/dev/null || return 2
+  else
+    status=$?
+    (( status == 3 )) && return 1
+    return 2
+  fi
+}
+
+# The session launcher holds the shared lock and has verified the desktop.
+input_apply_saved() {
+  local sysfs=$1 watch_owner
+  input_read_preference || { input_fail "$input_preference_message"; return 1; }
+  [[ -n $input_preference ]] || return 0
+  input_native_profile_present && return 0
+  input_inspect "$sysfs"
+  if [[ $input_preference == "deck" && $input_target != "deck" ]]; then
+    input_fail 'Select Steam Deck in Controller type before playing if you plan to suspend.'
+    return 1
+  fi
+  if [[ -n $input_reacquire_owner ]]; then
+    input_idle || return 1
+    watch_owner=$input_reacquire_owner
+    if ! timeout --kill-after=1s 3s /usr/bin/python "$input_dir/input-watch.py" "$watch_owner" "$sysfs" \
+      9>&- >/dev/null 2>&1; then
+      input_fail "$input_message"
+      return 1
+    fi
+    input_native_profile_present && return 0
+    input_inspect "$sysfs"
+    [[ $input_state == "ready" && $input_owner == "$watch_owner" ]] ||
+      { input_fail 'The InputPlumber controller changed while Handheld waited for it. Check controller status.'; return 1; }
+  fi
+  input_change_target "$sysfs" "$input_preference" no
+}
+
+input_apply_for_launch() {
+  local sysfs=$1 lock
+  lock=$(input_lock_path) || return 1
+  if [[ ! /proc/$$/fd/9 -ef $lock ]] || ! flock -n 9; then
+    input_fail 'The saved controller can only be applied from a locked Handheld launch.'
+    return 1
+  fi
+  input_apply_saved "$sysfs"
+}
+
+input_native_profile_present() {
+  local devices=${input_native_profile%/*} config
+  config=${devices%/*}
+  [[ -e $input_native_profile || -L $input_native_profile ||
+    ( -d $config && ! -x $config ) || ( -d $devices && ! -x $devices ) ]]
+}
+
+input_live_target() {
+  local active
+  input_inspect "$1"
+  if [[ -n $input_target ]]; then
+    printf '%s\n' "$input_target"
+  elif [[ $input_state != "unsupported" && $input_state != "missing" && $input_state != "inactive" ]]; then
+    # An unrecognised or disconnected composite can still own a USB/IP gamepad.
+    # An empty target is safe only when we can establish that InputPlumber is absent.
+    active=$(systemctl --system show --property=ActiveState --value "$input_service" 2>/dev/null) || return 1
+    [[ ( $active == "inactive" || $active == "failed" ) && $(input_has_owner) == "false" ]]
+  fi
+}
+
+input_preference_status() {
+  if ! input_read_preference; then
+    input_preference_state=invalid
+  elif [[ -z $input_preference ]]; then
+    input_preference_state='unset'
+    input_preference_message='No preferred controller target is saved.'
+  elif [[ $input_state != "ready" ]]; then
+    input_preference_state=blocked
+    input_preference_message=$input_message
+  elif ! input_target_in "$input_preference" "$input_options_available"; then
+    input_preference_state=blocked
+    input_preference_message='The running InputPlumber does not offer the saved controller target.'
+  elif [[ $input_preference == "$input_target" ]]; then
+    input_preference_state=active
+    input_preference_message='The saved controller target is active.'
+  elif input_native_profile_present; then
+    input_preference_state=blocked
+    input_preference_message='The system controller default takes precedence during Handheld launch.'
+  elif [[ $input_preference == "deck" ]]; then
+    input_preference_state=blocked
+    input_preference_message='Select Steam Deck in Controller type before playing if you plan to suspend.'
+  elif input_check_authorisation "$BASHPID"; then
+    input_preference_state=pending
+    input_preference_message='Handheld will try this target before the next fresh Steam launch.'
+  else
+    input_preference_state=blocked
+    input_preference_message='InputPlumber requires authorisation. Select the saved controller type before opening Steam.'
+  fi
+}
+
+input_main() {
+  local sysfs=$1 action=${2:-}
+  shift 2 || return 2
+  case "$action" in
+  status)
+    (( $# <= 1 )) && [[ -z ${1:-} || $1 == "--json" ]] || { input_usage; return 2; }
+    input_inspect "$sysfs"
+    input_preference_status
+    if [[ ${1:-} == "--json" ]]; then
+      jq -n --arg state "$input_state" --arg target "$input_target" --arg message "$input_message" \
+        --argjson targets "$input_options_available" --arg preferred "$input_preference" \
+        --arg preference_state "$input_preference_state" --arg preference_message "$input_preference_message" '
+          def optional: if . == "" then null else . end;
+          {state:$state, target:($target | optional), targets:$targets, message:$message,
+           preferred_target:($preferred | optional), preference_state:$preference_state, preference_message:$preference_message}'
+    else
+      printf '%s\n' "$input_message"
+      if [[ -n $input_target ]]; then
+        printf 'Live controller target: %s\n' "$input_target"
+      fi
+      if [[ -n $input_preference ]]; then
+        printf 'Preferred controller target: %s\n' "$input_preference"
+      fi
+      printf '%s\n' "$input_preference_message"
+    fi
+    ;;
+  available | setup-available)
+    (( $# == 0 )) || { input_usage; return 2; }
+    input_inspect "$sysfs"
+    if [[ $action == "available" ]]; then
+      [[ $input_state == "ready" ]] && input_idle 2>/dev/null
+    else
+      input_setup_candidate 2>/dev/null
+    fi
+    ;;
+  menu)
+    (( $# == 0 )) || { input_usage; return 2; }
+    input_inspect "$sysfs"
+    if [[ $input_state == "ready" ]] && input_idle 2>/dev/null; then
+      printf 'controller\n'
+    else
+      case "$input_state" in disconnected | conflict | unavailable) printf 'check\n' ;; esac
+      if input_setup_candidate 2>/dev/null; then
+        printf 'setup\n'
+      fi
+      input_read_preference || :
+      if [[ $input_preference_managed == true ]]; then
+        printf 'forget\n'
+      fi
+    fi
+    ;;
+  setup)
+    (( $# == 1 )) && [[ $1 == "inputplumber" ]] || { input_usage; return 2; }
+    input_setup "$sysfs"
+    ;;
+  set)
+    (( $# == 1 )) || { input_usage; return 2; }
+    input_set "$sysfs" "$1"
+    ;;
+  clear)
+    (( $# == 0 )) || { input_usage; return 2; }
+    input_clear_preference
+    ;;
+  has-saved)
+    (( $# == 0 )) || { input_usage; return 2; }
+    input_read_preference || :
+    [[ $input_preference_managed == true ]]
+    ;;
+  live-target)
+    (( $# == 0 )) || { input_usage; return 2; }
+    input_live_target "$sysfs"
+    ;;
+  _apply-saved)
+    (( $# == 0 )) || { input_usage; return 2; }
+    input_apply_for_launch "$sysfs"
+    ;;
+  *) input_usage ;;
+  esac
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  if (( $# == 0 )); then
+    input_usage
+  else
+    input_main /sys "$@"
+  fi
+fi

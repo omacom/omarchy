@@ -1,0 +1,391 @@
+#!/bin/bash
+
+set -euo pipefail
+
+controls_dir=$(dirname -- "${BASH_SOURCE[0]}")
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=hardware-rc71l
+source "$controls_dir/hardware-rc71l"
+
+device_error() {
+  printf '%s\n' "$1" >&2
+  return 1
+}
+
+device_bus() {
+  rc71l_bus --allow-interactive-authorization=no "$@" 2>/dev/null
+}
+
+device_bus_names() {
+  device_bus --json=short call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ListNames |
+    jq -er 'select(.type == "as") | .data[0] | select(type == "array") | .[] | strings'
+}
+
+ring_path() {
+  local sysfs=$1 class_path hid name driver
+  class_path=$sysfs/class/leds/ally:rgb:joystick_rings
+  hid=$(readlink -e -- "$class_path/device") || return 1
+  name=${hid##*/}
+  [[ $hid == "$sysfs/devices/"* && $name =~ ^0003:0B05:1ABE\.[0-9A-F]+$ &&
+    $(readlink -e -- "$sysfs/bus/hid/devices/$name") == "$hid" &&
+    $(rc71l_read "${hid%/*}/bInterfaceNumber") == "02" &&
+    $(readlink -e -- "$class_path") == "$hid/leds/ally:rgb:joystick_rings" ]] || return 1
+  driver=$(readlink -e -- "$hid/driver") || return 1
+  case "$driver" in
+  "$sysfs/bus/hid/drivers/asus_rog_ally" | "$sysfs/bus/hid/drivers/asus") printf '%s\n' "$hid/leds/ally:rgb:joystick_rings" ;;
+  *) return 1 ;;
+  esac
+}
+
+ring_colour_state() {
+  local path=$1 raw_indices raw_values raw_maxima value index colour
+  local -a indices values maxima
+  local -A channels=()
+  raw_indices=$(rc71l_read "$path/multi_index") && raw_values=$(rc71l_read "$path/multi_intensity") || return 1
+  [[ $raw_indices != *$'\n'* && $raw_values != *$'\n'* ]] || return 1
+  read -ra indices <<<"$raw_indices"
+  read -ra values <<<"$raw_values"
+  (( ${#indices[@]} == ${#values[@]} )) || return 1
+
+  if [[ ${indices[*]} == 'rgb rgb rgb rgb' ]]; then
+    # The Ally driver uses one 24-bit RGB value for each of its four zones.
+    if [[ -e $path/multi_max_intensity ]]; then
+      raw_maxima=$(rc71l_read "$path/multi_max_intensity") || return 1
+      [[ $raw_maxima == '16777215 16777215 16777215 16777215' ]] || return 1
+    fi
+    for value in "${values[@]}"; do
+      [[ $value =~ ^(0|[1-9][0-9]{0,7})$ ]] && (( value <= 16777215 )) || return 1
+    done
+    if [[ ${values[*]} == "${values[0]} ${values[0]} ${values[0]} ${values[0]}" ]]; then
+      printf -v ring_colour '#%06x' "${values[0]}"
+    fi
+  else
+    (( ${#indices[@]} == 3 )) || return 1
+    if [[ -e $path/multi_max_intensity ]]; then
+      raw_maxima=$(rc71l_read "$path/multi_max_intensity") || return 1
+      [[ $raw_maxima != *$'\n'* ]] || return 1
+      read -ra maxima <<<"$raw_maxima"
+      [[ ${maxima[*]} == '255 255 255' ]] || return 1
+    else
+      [[ $ring_max == "255" ]] || return 1
+    fi
+    for index in "${!indices[@]}"; do
+      colour=${indices[index]}
+      value=${values[index]}
+      [[ $colour == "red" || $colour == "green" || $colour == "blue" ]] || return 1
+      [[ ! -v 'channels[$colour]' && $value =~ ^(0|[1-9][0-9]{0,2})$ ]] && (( value <= 255 )) || return 1
+      channels[$colour]=$value
+    done
+    printf -v ring_colour '#%02x%02x%02x' "${channels[red]}" "${channels[green]}" "${channels[blue]}"
+  fi
+  ring_channels=("${indices[@]}")
+}
+
+ring_probe() {
+  local sysfs=$1 path maximum current trigger names
+  ring_brightness=
+  ring_max=
+  ring_colour=
+  ring_channels=()
+  ring_device=
+  ring_brightness_available=false
+  ring_colour_available=false
+  ring_reason='The kernel did not expose the original Ally stick-ring LED device.'
+  ring_colour_reason=$ring_reason
+  path=$(ring_path "$sysfs") || return 0
+  ring_device=$path
+
+  ring_reason='The kernel did not report a valid stick-ring brightness range.'
+  ring_colour_reason=$ring_reason
+  maximum=$(rc71l_read "$path/max_brightness") && current=$(rc71l_read "$path/brightness") || return 0
+  [[ $maximum =~ ^[1-9][0-9]{0,2}$ && $current =~ ^(0|[1-9][0-9]{0,2})$ ]] &&
+    (( current <= maximum && maximum <= 255 )) || return 0
+  ring_max=$maximum
+  ring_brightness=$current
+  ring_colour_state "$path" || true
+
+  ring_reason='Handheld could not check for other stick-ring providers.'
+  ring_colour_reason=$ring_reason
+  names=$(device_bus_names) || return 0
+  ring_reason='Stick-ring lighting is managed by another provider.'
+  ring_colour_reason=$ring_reason
+  if rc71l_hhd_active || systemctl is-active --quiet asusd.service inputplumber.service 2>/dev/null ||
+    [[ $'\n'$names$'\n' == *$'\nxyz.ljones.Asusd\n'* || $'\n'$names$'\n' == *$'\norg.shadowblip.InputPlumber\n'* ]] ||
+    pgrep -x 'hhd|hhd-user|asusd|inputplumber|openrgb|OpenRGB' >/dev/null; then
+    return 0
+  fi
+  if [[ -e $path/trigger ]]; then
+    trigger=$(rc71l_read "$path/trigger") || return 0
+    [[ " $trigger " == *' [none] '* ]] || return 0
+  fi
+
+  ring_reason='Stick-ring brightness is read-only for this desktop account.'
+  ring_colour_reason='The kernel did not report a supported stick-ring colour layout.'
+  if [[ -w $path/brightness ]] && (( EUID != 0 )); then
+    ring_brightness_available=true
+    ring_reason=
+  fi
+  if (( ${#ring_channels[@]} > 0 )); then
+    ring_colour_reason='Stick-ring colour is read-only for this desktop account.'
+    if [[ -w $path/multi_intensity ]] && (( EUID != 0 )); then
+      ring_colour_available=true
+      ring_colour_reason=
+    fi
+  fi
+}
+
+fan_profile_id() {
+  case "$1" in
+  balanced) echo 0 ;;
+  performance) echo 1 ;;
+  quiet) echo 2 ;;
+  *) return 1 ;;
+  esac
+}
+
+fan_kernel_provider() {
+  local sysfs=$1 entry provider=
+  for entry in "$sysfs"/class/platform-profile/platform-profile-*; do
+    [[ -d $entry ]] || continue
+    # asusd writes the aggregate ACPI API, which writes to every handler.
+    [[ -z $provider && $(rc71l_read "$entry/name") == "asus-wmi" ]] || return 1
+    provider=$(readlink -e -- "$entry") || return 1
+    [[ $provider == "$sysfs/devices/platform/asus-nb-wmi/"* ]] || return 1
+  done
+  [[ -n $provider ]] || return 1
+  printf '%s\n' "$provider"
+}
+
+fan_daemon_profile() {
+  local profile=$1 id
+  id=$(fan_profile_id "$profile") || return 1
+  [[ $(device_bus get-property "$fan_owner" /xyz/ljones xyz.ljones.Platform PlatformProfile) == "u $id" ]]
+}
+
+fan_probe() {
+  local sysfs=$1 provider kernel_choices daemon_choices choices profile id load_state names
+  fan_path=
+  fan_profile=
+  fan_owner=
+  fan_choices=()
+  fan_available=false
+  fan_reason='The kernel did not expose ASUS WMI as the sole thermal profile handler.'
+  provider=$(fan_kernel_provider "$sysfs") || return 0
+  profile=$(rc71l_read "$provider/profile") && kernel_choices=$(rc71l_read "$provider/choices") || return 0
+  fan_profile_id "$profile" >/dev/null || return 0
+  [[ $(rc71l_read "$sysfs/firmware/acpi/platform_profile") == "$profile" ]] || return 0
+  fan_path=$provider
+  fan_profile=$profile
+
+  fan_reason='ASUS thermal presets require a running ASUS daemon with profile control.'
+  fan_owner=$(rc71l_asusd_owner) || return 0
+  fan_reason='Handheld could not check for other power services.'
+  names=$(device_bus_names) || return 0
+  fan_reason='Another power service may also change the ASUS thermal profile.'
+  if rc71l_hhd_active || systemctl is-active --quiet tlp.service tlp-pd.service tuned.service tuned-ppd.service \
+    powerstation.service steamos-manager.service 2>/dev/null ||
+    pgrep -x 'hhd|hhd-user|powerstation|tuned' >/dev/null ||
+    [[ $'\n'$names$'\n' == *$'\nnet.hadess.PowerProfiles\n'* ||
+      $'\n'$names$'\n' == *$'\norg.freedesktop.UPower.PowerProfiles\n'* ||
+      $'\n'$names$'\n' == *$'\ncom.steampowered.SteamOSManager1\n'* ||
+      $'\n'$names$'\n' == *$'\norg.shadowblip.PowerStation\n'* ]]; then
+    return 0
+  fi
+  # Omarchy can activate power-profiles-daemon on the next AC/battery transition.
+  load_state=$(systemctl show --property=LoadState --value power-profiles-daemon.service 2>/dev/null) || return 0
+  [[ $load_state == "masked" || $load_state == "not-found" ]] || return 0
+
+  fan_reason='The ASUS daemon and kernel did not agree on the thermal presets.'
+  fan_daemon_profile "$profile" || return 0
+  daemon_choices=$(device_bus --json=short get-property "$fan_owner" /xyz/ljones xyz.ljones.Platform PlatformProfileChoices) || return 0
+  choices=$(jq -er 'select(.type == "au" and (.data | type) == "array") | .data[] | select(type == "number")' <<<"$daemon_choices") || return 0
+  for profile in quiet balanced performance; do
+    id=$(fan_profile_id "$profile")
+    if [[ " $kernel_choices " == *" $profile "* && $'\n'$choices$'\n' == *$'\n'"$id"$'\n'* ]]; then
+      fan_choices+=("$profile")
+    fi
+  done
+  [[ " ${fan_choices[*]} " == *" $fan_profile "* ]] && (( ${#fan_choices[@]} > 1 )) || return 0
+
+  if (( EUID != 0 )); then
+    fan_available=true
+    fan_reason=
+  else
+    fan_reason='Run Handheld controls as your desktop user.'
+  fi
+}
+
+device_probe() {
+  local part=$2
+  supported=false
+  ring_brightness=
+  ring_max=
+  ring_colour=
+  ring_brightness_available=false
+  ring_colour_available=false
+  ring_reason='Handheld device controls require the original ASUS ROG Ally (RC71L).'
+  ring_colour_reason=$ring_reason
+  fan_profile=
+  fan_choices=()
+  fan_available=false
+  fan_reason=$ring_reason
+  rc71l_matches "$1" || return 0
+  supported=true
+  if [[ $part == "ring" || $part == "all" ]]; then
+    ring_probe "$1"
+  fi
+  if [[ $part == "fan" || $part == "all" ]]; then
+    fan_probe "$1"
+  fi
+}
+
+ring_control_brightness() {
+  local requested=$1
+  [[ $ring_brightness_available == "true" ]] || { device_error "$ring_reason"; return 1; }
+  if ! [[ $requested =~ ^(0|[1-9][0-9]{0,2})$ ]] || (( requested > ring_max )); then
+    printf 'Choose a stick-ring brightness from 0 to %s.\n' "$ring_max" >&2
+    return 2
+  fi
+  if ! { printf '%s\n' "$requested" >"$ring_device/brightness"; } 2>/dev/null ||
+    [[ $(rc71l_read "$ring_device/brightness") != "$requested" ]]; then
+    device_error 'The kernel did not confirm the requested stick-ring brightness.'
+    return 1
+  fi
+  printf 'Stick-ring brightness set to %s\n' "$requested"
+}
+
+ring_control_colour() {
+  local requested=${1,,} colour expected actual packed
+  local -A channels
+  local -a values=() readback
+  [[ $ring_colour_available == "true" ]] || { device_error "$ring_colour_reason"; return 1; }
+  if [[ ! $requested =~ ^#[0-9a-f]{6}$ ]]; then
+    device_error 'Choose a six-digit colour such as #ff0000.'
+    return 2
+  fi
+  if [[ ${ring_channels[*]} == 'rgb rgb rgb rgb' ]]; then
+    packed=$((16#${requested:1}))
+    values=("$packed" "$packed" "$packed" "$packed")
+  else
+    channels=([red]=$((16#${requested:1:2})) [green]=$((16#${requested:3:2})) [blue]=$((16#${requested:5:2})))
+    for colour in "${ring_channels[@]}"; do
+      values+=("${channels[$colour]}")
+    done
+  fi
+  expected=${values[*]}
+  actual=
+  if { printf '%s\n' "$expected" >"$ring_device/multi_intensity"; } 2>/dev/null; then
+    actual=$(rc71l_read "$ring_device/multi_intensity") || actual=
+  fi
+  read -ra readback <<<"$actual"
+  if [[ $actual == *$'\n'* || ${readback[*]} != "$expected" ]]; then
+    device_error 'The kernel did not confirm the requested stick-ring colour.'
+    return 1
+  fi
+  printf 'Stick-ring colour set to %s\n' "$requested"
+}
+
+fan_control_profile() {
+  local requested=$1 id
+  [[ $fan_available == "true" ]] || { device_error "$fan_reason"; return 1; }
+  if ! id=$(fan_profile_id "$requested") || [[ " ${fan_choices[*]} " != *" $requested "* ]]; then
+    device_error 'Choose an available ASUS thermal profile.'
+    return 2
+  fi
+  if ! device_bus set-property "$fan_owner" /xyz/ljones xyz.ljones.Platform PlatformProfile u "$id"; then
+    device_error 'The ASUS daemon did not accept the thermal profile. Check the current profile before retrying.'
+    return 1
+  fi
+  if ! fan_daemon_profile "$requested" || [[ $(rc71l_read "$fan_path/profile") != "$requested" ]]; then
+    device_error 'The ASUS daemon and kernel did not confirm the requested thermal profile.'
+    return 1
+  fi
+  printf 'ASUS thermal profile set to %s\n' "$requested"
+}
+
+device_status() {
+  jq -n --argjson supported "$supported" --arg ring_brightness "$ring_brightness" --arg ring_max "$ring_max" \
+    --arg ring_colour "$ring_colour" --arg ring_reason "$ring_reason" --arg ring_colour_reason "$ring_colour_reason" \
+    --argjson brightness_available "$ring_brightness_available" --argjson colour_available "$ring_colour_available" \
+    --argjson fan_available "$fan_available" --arg fan_profile "$fan_profile" --arg choices "${fan_choices[*]}" \
+    --arg fan_reason "$fan_reason" '
+      def known: if . == "" then null else . end;
+      {
+        supported: $supported,
+        ring: {brightness: ($ring_brightness | tonumber? // null), max_brightness: ($ring_max | tonumber? // null),
+          colour: ($ring_colour | known), brightness_available: $brightness_available, colour_available: $colour_available,
+          reason: ($ring_reason | known), colour_reason: ($ring_colour_reason | known)},
+        fan: {available: $fan_available, profile: ($fan_profile | known), choices: ($choices | split(" ")),
+          reason: ($fan_reason | known)}
+      }'
+}
+
+device_usage() {
+  printf 'Usage: device-controls status [--json] | {available|read} {ring-brightness|ring-colour|fan-profile} | list {ring-brightness|fan-profile} | control {ring-brightness|ring-colour|fan-profile} VALUE\n' >&2
+  return 2
+}
+
+device_main() {
+  local command=${1:-} feature=${2:-} sysfs=${OMARCHY_HANDHELD_SYSFS:-/sys} part level
+  case "$command" in
+  status)
+    if (( $# > 2 )) || { (( $# == 2 )) && [[ $feature != "--json" ]]; }; then
+      device_usage
+      return 2
+    fi
+    device_probe "$sysfs" all
+    if [[ $feature == "--json" ]]; then
+      device_status
+    else
+      device_status | jq -r '
+        "Stick-ring brightness: \(.ring.brightness // .ring.reason)\(if .ring.max_brightness then "/\(.ring.max_brightness)" else "" end)",
+        "Stick-ring colour: \(.ring.colour // .ring.colour_reason // "mixed")",
+        "ASUS thermal profile: \(.fan.profile // .fan.reason)",
+        (if .ring.brightness and .ring.reason then .ring.reason else empty end),
+        (if .ring.colour and .ring.colour_reason and .ring.colour_reason != .ring.reason then .ring.colour_reason else empty end),
+        (if .fan.profile and .fan.reason then .fan.reason else empty end)'
+    fi
+    return
+    ;;
+  available | read | list) (( $# == 2 )) || { device_usage; return 2; } ;;
+  control)
+    (( $# == 3 )) || { device_usage; return 2; }
+    if (( EUID == 0 )); then
+      device_error 'Run Handheld controls as your desktop user.'
+      return 1
+    fi
+    # Fixture paths are diagnostic only. Changes always resolve real kernel devices.
+    sysfs=/sys
+    ;;
+  *) device_usage; return 2 ;;
+  esac
+  case "$feature" in
+  ring-brightness | ring-colour) part=ring ;;
+  fan-profile) part=fan ;;
+  *) device_usage; return 2 ;;
+  esac
+  device_probe "$sysfs" "$part"
+  case "$command:$feature" in
+  available:ring-brightness) [[ $ring_brightness_available == "true" ]] ;;
+  available:ring-colour) [[ $ring_colour_available == "true" ]] ;;
+  available:fan-profile) [[ $fan_available == "true" ]] ;;
+  read:ring-brightness) [[ -n $ring_brightness ]] && printf '%s\n' "$ring_brightness" ;;
+  read:ring-colour) [[ -n $ring_colour ]] && printf '%s\n' "$ring_colour" ;;
+  read:fan-profile) [[ -n $fan_profile ]] && printf '%s\n' "$fan_profile" ;;
+  list:ring-brightness)
+    [[ $ring_brightness_available == "true" ]] || return 1
+    for (( level = 0; level <= ring_max; level++ )); do
+      printf '%d\n' "$level"
+    done
+    ;;
+  list:fan-profile) [[ $fan_available == "true" ]] && printf '%s\n' "${fan_choices[@]}" ;;
+  control:ring-brightness) ring_control_brightness "$3" ;;
+  control:ring-colour) ring_control_colour "$3" ;;
+  control:fan-profile) fan_control_profile "$3" ;;
+  *) device_usage; return 2 ;;
+  esac
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  device_main "$@"
+fi

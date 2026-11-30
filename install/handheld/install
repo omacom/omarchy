@@ -1,0 +1,665 @@
+#!/bin/bash
+
+set -eu -o pipefail
+
+usage() {
+  cat <<'HELP'
+Install Omarchy Handheld for the ASUS ROG Ally RC71L as your regular user.
+
+  ./install [--yes] [--offline|--offline-cache]  Install or update for this user
+  ./install --check [--offline|--offline-cache]  Check hardware, packages and install paths
+  ./install --status                             Show the current and previous release
+  ./install --rollback                           Switch to the previous release
+  ./install --uninstall                          Remove the overlay and its launcher
+
+--yes approves installation of missing packages in your terminal.
+--offline requires all packages to be installed already.
+--offline-cache uses signed packages already in the Ally's configured pacman cache.
+HELP
+}
+
+die() {
+  printf 'Omarchy Handheld: %s\n' "$*" >&2
+  exit 1
+}
+
+action=install
+yes=0
+package_mode=online
+if [[ ${1:-} == "--install-approved-packages" ]]; then
+  (( $# >= 4 )) || die "Run the installer from your Omarchy account."
+  action="approved-packages"
+  package_mode=$2
+  approved_plan=$3
+  [[ $package_mode == "online" || $package_mode == "offline-cache" ]] ||
+    die "Run the installer from your Omarchy account."
+  shift 3
+  approved_packages=$*
+  set --
+fi
+for argument in "$@"; do
+  case $argument in
+    --help|-h) usage; exit 0 ;;
+    --yes) yes=1 ;;
+    --offline|--offline-cache)
+      [[ $package_mode == "online" ]] || die "Choose one offline mode. See --help."
+      package_mode=${argument#--}
+      ;;
+    --check|--status|--rollback|--can-rollback|--uninstall)
+      [[ $action == "install" ]] || die "Choose one action. See --help."
+      action=${argument#--}
+      ;;
+    *) die "Unknown option $argument. See --help." ;;
+  esac
+done
+if (( yes )) && [[ $action != "install" ]]; then
+  die "Use --yes only when installing."
+fi
+if [[ $package_mode != "online" && $action != "install" && $action != "check" && $action != "approved-packages" ]]; then
+  die "Use offline options when installing or checking."
+fi
+(( EUID != 0 )) || die "Run this command from your regular Omarchy account."
+
+source_file=$(readlink -f -- "${BASH_SOURCE[0]}")
+source_dir=${source_file%/*}
+data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+[[ $data_home == /* ]] || die "Set XDG_DATA_HOME to an absolute path or unset it."
+data_home=${data_home%/}
+data_home=${data_home:-/}
+store=$data_home/omarchy-handheld
+marker='Omarchy Handheld release store v1'
+launcher=$HOME/.local/bin/omarchy-handheld
+desktop=$data_home/applications/omarchy-handheld.desktop
+config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+autostart=${config_home%/}/autostart/omarchy-handheld.desktop
+autostart_target=$store/current/share/autostart/omarchy-handheld.desktop
+link_paths=("$launcher" "$desktop")
+link_targets=("$store/current/bin/omarchy-handheld" "$store/current/share/applications/omarchy-handheld.desktop")
+payload=(install packages bin libexec share)
+
+path_exists() {
+  [[ -e $1 || -L $1 ]]
+}
+
+owned_link() {
+  [[ -L $1 && $(readlink -- "$1") == "$2" ]]
+}
+
+include_autostart_link() {
+  [[ $config_home == /* ]] && owned_link "$autostart" "$autostart_target" || return 1
+  link_paths+=("$autostart")
+  link_targets+=("$autostart_target")
+}
+
+refresh_autostart() {
+  if ! systemctl --user daemon-reload >/dev/null 2>&1; then
+    printf 'Sign out to refresh saved startup entries.\n' >&2
+  fi
+}
+
+retire_stale_autostart() {
+  local installed_release=${1:-}
+  if [[ $config_home == /* && ! -e $autostart_target ]] && owned_link "$autostart" "$autostart_target"; then
+    # A missing entry in a damaged release may be a saved preference.
+    if [[ -n $installed_release &&
+      $(release_digest "$store/$installed_release" 2>/dev/null) != "${installed_release#releases/release-}" ]]; then
+      return 0
+    fi
+    rm -- "$autostart" || return 1
+    refresh_autostart
+  fi
+}
+
+validate_store() {
+  if path_exists "$store"; then
+    [[ -d $store && -O $store && ! -L $store &&
+      -f $store/.managed && ! -L $store/.managed && $(<"$store/.managed") == "$marker" ]] ||
+      die "There's an existing item at $store. Move it aside to use this install location."
+    if path_exists "$store/releases"; then
+      [[ -d $store/releases && -O $store/releases && ! -L $store/releases ]] ||
+        die "Can't use the release directory at $store/releases."
+    fi
+  fi
+}
+
+read_release_link() {
+  local link=$1 target release
+  if path_exists "$link"; then
+    target=$(readlink -- "$link") || die "Can't read the release link at $link."
+    release=${target#../../}
+    [[ $target == "../../$release" && $release =~ ^releases/release-[0-9a-f]{64}$ && ! -L $store/$release ]] ||
+      die "Unexpected release link at $link."
+    printf '%s\n' "$release"
+  fi
+}
+
+read_releases() {
+  local selection
+  current=
+  previous=
+  if path_exists "$store"; then
+    selection=$(readlink -- "$store/selected") || die "Can't read the active selection in $store."
+    [[ $selection =~ ^selections/selection-[[:alnum:]]{8}$ && ! -L $store/selections &&
+      -d $store/$selection && ! -L $store/$selection ]] || die "Unexpected release selection in $store."
+    if ! owned_link "$store/current" selected/current || ! owned_link "$store/previous" selected/previous; then
+      die "Unexpected release links in $store."
+    fi
+    current=$(read_release_link "$store/$selection/current")
+    previous=$(read_release_link "$store/$selection/previous")
+    [[ -n $current ]] || die "The active selection has no current release."
+  fi
+}
+
+can_rollback() {
+  [[ -n $current && -n $previous && $current != "$previous" ]] &&
+    payload_complete "$store/$previous" &&
+    [[ $(release_digest "$store/$previous") == "${previous#releases/release-}" ]]
+}
+
+check_directory() {
+  local directory=$1
+  while ! path_exists "$directory"; do
+    directory=${directory%/*}
+    directory=${directory:-/}
+  done
+  [[ -d $directory && -w $directory && -x $directory ]] || die "Can't write in $directory."
+}
+
+check_links() {
+  local index link
+  check_directory "$store"
+  for index in "${!link_paths[@]}"; do
+    link=${link_paths[index]}
+    if path_exists "$link" && ! owned_link "$link" "${link_targets[index]}"; then
+      die "There's an existing item at $link. Move it aside to install the launcher."
+    fi
+    check_directory "${link%/*}"
+  done
+}
+
+find_missing_packages() {
+  local manifest=$1 line package extra
+  missing_packages=()
+  [[ -r $manifest ]] || die "Can't read the package list at $manifest."
+  while IFS= read -r line || [[ -n $line ]]; do
+    read -r package extra <<<"${line%%#*}"
+    [[ -n $package ]] || continue
+    [[ $package =~ ^[a-z0-9][a-z0-9@._+-]*$ && -z $extra ]] ||
+      die "Invalid package in $manifest ($line)."
+    if ! omarchy-pkg-present "$package"; then
+      missing_packages+=("$package")
+    fi
+  done <"$manifest"
+}
+
+check_omarchy() {
+  if ! type -P omarchy-cmd-present >/dev/null ||
+    ! omarchy-cmd-present omarchy omarchy-hw-x86 omarchy-pkg-present pacman \
+      omarchy-menu-select omarchy-shell omarchy-notification-send; then
+    die "This installer needs a working Omarchy installation. Run it from your Omarchy account."
+  fi
+}
+
+payload_complete() {
+  local directory=$1 item
+  for item in install bin/omarchy-handheld libexec/hardware libexec/session; do
+    [[ -f $directory/$item && -x $directory/$item && ! -L $directory/$item ]] || return 1
+  done
+  for item in packages libexec/hardware-rc71l share/applications/omarchy-handheld.desktop; do
+    [[ -f $directory/$item && -r $directory/$item && ! -L $directory/$item ]] || return 1
+  done
+}
+
+setup_payload_complete() {
+  local directory=$1 helper
+  payload_complete "$directory" || return 1
+  for helper in startup display input power audio game-tools sleep device-controls media keyboard; do
+    [[ -f $directory/libexec/$helper && -x $directory/libexec/$helper && ! -L $directory/libexec/$helper ]] || return 1
+  done
+  local entry=$directory/share/autostart/omarchy-handheld.desktop
+  local power_provider=$directory/libexec/power-hold.py
+  local input_watcher=$directory/libexec/input-watch.py
+  local package_planner=$directory/libexec/package-plan
+  [[ -f $entry && ! -L $entry &&
+    -f $power_provider && -r $power_provider && ! -L $power_provider &&
+    -f $input_watcher && -r $input_watcher && ! -L $input_watcher &&
+    -f $package_planner && -r $package_planner && ! -L $package_planner ]]
+}
+
+cached_file() {
+  local filename=$1 directory path
+  shift
+  for directory in "$@"; do
+    path=${directory%/}/$filename
+    if [[ -f $path ]]; then
+      printf '%s\n' "$path"
+      return 0
+    fi
+  done
+  return 1
+}
+
+check_package_plan() {
+  local plan policy=configured
+  # shellcheck source-path=SCRIPTDIR
+  # shellcheck source=libexec/package-plan
+  source "$source_dir/libexec/package-plan" || die "The release is missing its package planner."
+  if [[ $package_mode == "offline-cache" ]]; then
+    policy=signed
+  fi
+  plan=$(handheld_package_plan "$policy" "${missing_packages[@]}") || return 1
+  package_plan=$(sha256sum <<<"$plan")
+  package_plan=${package_plan%% *}
+  if [[ $action == "approved-packages" && $package_plan != "$approved_plan" ]]; then
+    die "The package plan changed. Run setup again."
+  fi
+
+  if [[ $package_mode == "offline-cache" ]]; then
+    check_offline_cache "$plan"
+  fi
+}
+
+check_offline_cache() {
+  local plan=$1 cache_conf package repository version filename expected path checksum ready=1
+  local -a cache_dirs
+  cache_conf=$(pacman-conf CacheDir) && [[ -n $cache_conf ]] || die "Couldn't read the pacman cache locations."
+  mapfile -t cache_dirs <<<"$cache_conf"
+  if [[ $action != "approved-packages" ]]; then
+    printf 'Offline package plan from the current repository databases\n'
+  fi
+  while IFS='|' read -r repository package version filename expected; do
+    if [[ $action != "approved-packages" ]]; then
+      printf '  %s/%s %s  %s\n' "$repository" "$package" "$version" "$filename"
+    fi
+    if ! path=$(cached_file "$filename" "${cache_dirs[@]}") || [[ ! -r $path ]]; then
+      printf '  Missing or unreadable in pacman cache: %s\n' "$filename" >&2
+      ready=0
+    else
+      checksum=$(sha256sum <"$path") || die "Couldn't read $path."
+      if [[ ${checksum%% *} != "$expected" ]]; then
+        printf '  Checksum mismatch in pacman cache: %s\n' "$path" >&2
+        ready=0
+      fi
+    fi
+    # Pacman can request the detached signature even when the archive is cached.
+    if ! path=$(cached_file "$filename.sig" "${cache_dirs[@]}") || [[ ! -r $path || ! -s $path ]]; then
+      printf '  Missing or unreadable in pacman cache: %s.sig\n' "$filename" >&2
+      ready=0
+    fi
+  done <<<"$plan"
+  (( ready )) || die "Prepare the Ally's package cache with the exact files shown above, then retry. See docs/offline.md in the preview archive."
+}
+
+check_packages() {
+  package_plan=
+  package_digest=$(sha256sum <"$source_dir/packages") || die "Can't read the package list."
+  find_missing_packages "$source_dir/packages"
+  (( ${#missing_packages[@]} )) || return 0
+  if [[ $action != "approved-packages" ]]; then
+    printf 'Missing packages: %s\n' "${missing_packages[*]}"
+  elif [[ ${missing_packages[*]} != "$approved_packages" ]]; then
+    die "The missing packages changed. Run setup again."
+  fi
+  if [[ $package_mode == "offline" ]]; then
+    die "Install these packages on Omarchy first, use --offline-cache with a prepared cache, or run this installer from a connected terminal."
+  fi
+  omarchy-cmd-present omarchy-update-lock || die "Omarchy's update lock is unavailable."
+  if [[ $action == "approved-packages" ]]; then
+    sudo /usr/bin/true || die "Couldn't authenticate to install the packages. Run setup again from your terminal."
+  fi
+  check_package_plan
+}
+
+confirm_packages() {
+  local answer
+  (( ${#missing_packages[@]} )) || return 0
+  [[ -t 0 ]] || die "Open a terminal to install the missing packages."
+  if (( ! yes )); then
+    if [[ $package_mode == "offline-cache" ]]; then
+      printf 'Install the packages shown above from the local pacman cache? [y/N] '
+    else
+      printf 'Install these packages and their dependencies from the configured Arch repositories? [y/N] '
+    fi
+    read -r answer || die "Package installation cancelled."
+    [[ ${answer,,} == "y" || ${answer,,} == "yes" ]] || die "Package installation cancelled."
+  fi
+}
+
+lock_changes() {
+  mkdir -p -- "$data_home" || die "Can't create $data_home."
+  # Lock the directory inode so uninstall can remove the whole release store.
+  exec 9<"$data_home"
+  flock -n 9 || die "Another Omarchy Handheld setup is running. Wait for it to finish and retry."
+  validate_store
+}
+
+lock_idle_session() {
+  local runtime=${XDG_RUNTIME_DIR:-} lock_path mode saved_umask
+  path_exists "$store" || return 0
+  [[ $runtime == /* && -d $runtime && -O $runtime && ! -L $runtime &&
+    $(stat -c %a -- "$runtime") == "700" ]] ||
+    die "Sign in to Omarchy, then retry from your account."
+  lock_path=$runtime/omarchy-handheld-session.lock
+  [[ ! -L $lock_path && ( ! -e $lock_path || -f $lock_path ) ]] ||
+    die "Can't use the handheld session lock at $lock_path."
+  saved_umask=$(umask)
+  umask 077
+  exec 8>>"$lock_path" || die "Can't open the handheld session lock."
+  umask "$saved_umask"
+  flock -n 8 || die "A handheld session is changing modes. Wait and retry."
+  mode=$("$source_dir/libexec/session" status) ||
+    die "Couldn't check the handheld session. Sign in to Omarchy and retry."
+  [[ $mode == "desktop" ]] || die "Exit Steam and return to the desktop before changing the installed release."
+}
+
+stage=
+new_release=
+new_selection=
+repair_backup=
+repair_payload_fd=
+committed=0
+removed_store=0
+added_links=()
+removed_links=()
+
+cleanup() {
+  local result=$? index
+  trap - EXIT
+  if [[ -n $new_selection ]] && owned_link "$store/selected" "$new_selection"; then
+    committed=1
+  fi
+  if [[ -n $stage && -d $stage/removed ]]; then
+    removed_store=1
+  fi
+  if (( ! committed && ! removed_store )); then
+    for index in "${added_links[@]}"; do
+      if owned_link "${link_paths[index]}" "${link_targets[index]}"; then
+        rm -f -- "${link_paths[index]}" || :
+      fi
+    done
+    for index in "${removed_links[@]}"; do
+      if ! path_exists "${link_paths[index]}"; then
+        ln -sT -- "${link_targets[index]}" "${link_paths[index]}" || :
+      fi
+    done
+    if [[ -n $new_release ]]; then
+      rm -rf -- "$new_release" || :
+    fi
+    if [[ -n $new_selection ]]; then
+      rm -rf -- "${store:?}/$new_selection" || :
+    fi
+  fi
+  if [[ -n $stage ]]; then
+    rm -rf -- "$stage" || :
+  fi
+  if [[ -n $repair_backup ]]; then
+    if [[ -n $repair_payload_fd && $repair_backup/release -ef /proc/$$/fd/$repair_payload_fd ]]; then
+      rm -rf -- "$repair_backup/release" || :
+    fi
+    rmdir -- "$repair_backup" 2>/dev/null || :
+  fi
+  exit "$result"
+}
+
+begin_transaction() {
+  trap cleanup EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  stage=$(mktemp -d -- "$data_home/.omarchy-handheld-setup.XXXXXXXX") ||
+    die "Can't prepare a release in $data_home."
+}
+
+install_links() {
+  local index link target
+  for index in "${!link_paths[@]}"; do
+    link=${link_paths[index]}
+    target=${link_targets[index]}
+    if ! owned_link "$link" "$target"; then
+      mkdir -p -- "${link%/*}" || die "Can't create ${link%/*}."
+      added_links+=("$index")
+      ln -sT -- "$target" "$link" || die "Can't install $link."
+    fi
+  done
+}
+
+publish_release() {
+  local target=$1 destination=$2 selection
+  if [[ $current != "$target" ]]; then
+    selection=$(mktemp -d -- "$destination/selections/selection-XXXXXXXX") ||
+      die "Can't prepare a release selection."
+    new_selection=selections/${selection##*/}
+    ln -sT -- "../../$target" "$selection/current" || die "Can't prepare the current release link."
+    if [[ -n $current ]]; then
+      ln -sT -- "../../$current" "$selection/previous" || die "Can't prepare the previous release link."
+    fi
+    ln -sT -- "$new_selection" "$stage/next" || die "Can't prepare the selected release link."
+    # One rename changes the current and previous release together.
+    mv -fT -- "$stage/next" "$destination/selected" || die "Can't activate the release."
+  fi
+}
+
+release_digest() {
+  local checksum
+  checksum=$(env -u TAR_OPTIONS tar -C "$1" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - -- "${payload[@]}" |
+    sha256sum) || return 1
+  printf '%s\n' "${checksum%% *}"
+}
+
+check_release_target() {
+  local digest=$1
+  target=releases/release-$digest
+  repair_needed=0
+  if [[ ${source_dir%/*} -ef $store/releases &&
+    ${source_dir##*/} != "release-$digest" ]]; then
+    die "This installed copy needs repair. Run ./install from the verified Handheld archive."
+  fi
+  if ! path_exists "$store/$target"; then
+    return 0
+  fi
+  [[ -d $store/$target && -O $store/$target && ! -L $store/$target ]] ||
+    die "Can't use the existing release path at $store/$target."
+  if [[ $(release_digest "$store/$target" 2>/dev/null) != "$digest" ]]; then
+    [[ $target == "$current" || $target == "$previous" ]] ||
+      die "Can't use the modified release at $store/$target."
+    repair_needed=1
+  fi
+}
+
+repair_release() {
+  repair_backup=$(mktemp -d -- "$store/releases/.damaged.XXXXXXXX") ||
+    die "Can't prepare the release repair."
+  mv -T -- "$stage/payload" "$repair_backup/release" || die "Can't stage the replacement release."
+  # Keep the original staged inode open so cleanup can distinguish an
+  # unused replacement from the damaged copy, even if interrupted at the swap.
+  exec {repair_payload_fd}<"$repair_backup/release" || die "Can't open the replacement release."
+  mv --exchange --no-copy -T -- "$repair_backup/release" "$store/$target" ||
+    die "Couldn't replace the damaged release. The existing files are still available."
+}
+
+if [[ $action == "can-rollback" ]]; then
+  exec 2>/dev/null
+fi
+validate_store
+case $action in
+  approved-packages)
+    omarchy-update-lock held || die "Run the installer from your Omarchy account."
+    check_packages
+    if (( ${#missing_packages[@]} )); then
+      # The user authenticated before the final plan. Never pause for another
+      # password after that check, and leave system upgrades to Omarchy.
+      if [[ $package_mode == "offline-cache" ]]; then
+        # Explicit sync targets skip system-upgrade replacements. Pacman keeps
+        # installed packages when its noninteractive conflict prompt defaults to No.
+        sudo -n -- /usr/bin/unshare --net -- /usr/bin/pacman -S --noconfirm --needed -- "${missing_packages[@]}" ||
+          die "Offline package installation failed. Run setup again if sudo needs a password. For pacman errors, see docs/offline.md in the preview archive."
+      else
+        sudo -n -- /usr/bin/pacman -S --noconfirm --needed -- "${missing_packages[@]}" ||
+          die "Package installation failed. Run setup again if sudo needs a password. If the mirror has changed, update Omarchy and retry."
+      fi
+      find_missing_packages "$source_dir/packages"
+      (( ! ${#missing_packages[@]} )) || die "Missing packages after installation (${missing_packages[*]}). Retry setup."
+    fi
+    ;;
+  can-rollback)
+    read_releases
+    can_rollback
+    ;;
+  status)
+    read_releases
+    if [[ -z $current ]]; then
+      printf 'Omarchy Handheld is not installed.\n'
+      exit 0
+    fi
+    printf 'Installed release: %s\n' "${current#releases/}"
+    if [[ -n $previous ]]; then
+      printf 'Previous release: %s\n' "${previous#releases/}"
+    fi
+    for index in "${!link_paths[@]}"; do
+      if ! owned_link "${link_paths[index]}" "${link_targets[index]}"; then
+        printf 'Launcher needs repair: %s\n' "${link_paths[index]}" >&2
+      fi
+    done
+    payload_complete "$store/$current" ||
+      die "The installed release is incomplete. Run ./install from the verified Handheld archive."
+    check_omarchy
+    find_missing_packages "$store/$current/packages"
+    if (( ${#missing_packages[@]} )); then
+      printf 'Missing packages: %s. Run the installer again.\n' "${missing_packages[*]}"
+    else
+      printf 'Required packages are installed.\n'
+    fi
+    mode=$("$store/$current/libexec/session" status)
+    printf 'Mode: %s\n' "$mode"
+    if [[ -x $store/$current/libexec/startup ]]; then
+      printf 'Open Steam at sign-in: %s\n' "$("$store/$current/libexec/startup" status)"
+    fi
+    "$store/$current/libexec/hardware" status
+    ;;
+  uninstall)
+    if ! path_exists "$data_home"; then
+      printf 'Omarchy Handheld is already uninstalled.\n'
+      exit 0
+    fi
+    lock_changes
+    include_autostart_link || :
+    if ! path_exists "$store" &&
+      ! owned_link "$launcher" "${link_targets[0]}" && ! owned_link "$desktop" "${link_targets[1]}" &&
+      (( ${#link_paths[@]} == 2 )); then
+      printf 'Omarchy Handheld is already uninstalled.\n'
+      exit 0
+    fi
+    lock_idle_session
+    begin_transaction
+    for index in "${!link_paths[@]}"; do
+      if owned_link "${link_paths[index]}" "${link_targets[index]}"; then
+        removed_links+=("$index")
+        rm -- "${link_paths[index]}" || die "Can't remove ${link_paths[index]}."
+      fi
+    done
+    if path_exists "$store"; then
+      mv -T -- "$store" "$stage/removed" || die "Can't remove the release store in $store."
+    fi
+    removed_store=1
+    if (( ${#link_paths[@]} > 2 )); then
+      refresh_autostart
+    fi
+    printf 'Omarchy Handheld removed. Installed packages and Steam data are still available.\n'
+    ;;
+  rollback)
+    check_omarchy
+    env -u OMARCHY_HANDHELD_SYSFS "$source_dir/libexec/hardware" identify >/dev/null
+    lock_changes
+    read_releases
+    can_rollback || die "There is no previous release to restore."
+    lock_idle_session
+    check_links
+    find_missing_packages "$store/$previous/packages"
+    (( ! ${#missing_packages[@]} )) ||
+      die "Install the previous release's missing packages before rollback (${missing_packages[*]})."
+    begin_transaction
+    install_links
+    publish_release "$previous" "$store"
+    committed=1
+    retire_stale_autostart || printf 'Could not retire the unsupported startup entry. Re-run setup to repair it.\n' >&2
+    printf 'Restored release %s. Open Omarchy Handheld from the application launcher.\n' "${previous#releases/}"
+    ;;
+  check|install)
+    check_omarchy
+    setup_payload_complete "$source_dir" || die "The release is incomplete. Download a complete copy of the overlay."
+    env -u OMARCHY_HANDHELD_SYSFS "$source_dir/libexec/hardware" identify >/dev/null
+    printf 'ASUS ROG Ally RC71L detected.\n'
+    read_releases
+    check_links
+    check_packages
+    if [[ $action == "check" ]]; then
+      digest=$(release_digest "$source_dir") || die "Can't identify the archive release."
+      check_release_target "$digest"
+      if (( repair_needed )); then
+        printf 'Setup can repair this Handheld release from this archive.\n'
+      fi
+      if (( ! ${#missing_packages[@]} )); then
+        printf 'Ready to install. Required packages are installed.\n'
+      elif [[ $package_mode == "offline-cache" ]]; then
+        printf 'Ready to install from the pacman cache. Pacman will verify package signatures during installation.\n'
+      else
+        printf 'Ready to install. Package downloads require a connection.\n'
+      fi
+      exit 0
+    fi
+    confirm_packages
+    lock_changes
+    read_releases
+    check_links
+    lock_idle_session
+    begin_transaction
+    mkdir -- "$stage/payload" || die "Can't prepare the release payload."
+    for item in "${payload[@]}"; do
+      cp -a -- "$source_dir/$item" "$stage/payload/" || die "Can't copy $item into the release."
+    done
+    setup_payload_complete "$stage/payload" || die "The staged release is incomplete. Run setup again."
+    [[ $(sha256sum <"$stage/payload/packages") == "$package_digest" ]] ||
+      die "The package list changed during setup. Run the installer again."
+    digest=$(release_digest "$stage/payload") || die "Can't identify the staged release."
+    check_release_target "$digest"
+    if (( ${#missing_packages[@]} )); then
+      omarchy-update-lock run "$stage/payload/install" --install-approved-packages "$package_mode" "$package_plan" "${missing_packages[@]}"
+    fi
+    destination=$store
+    if ! path_exists "$store"; then
+      destination=$stage/store
+      mkdir -- "$destination" || die "Can't prepare the release store."
+      printf '%s\n' "$marker" >"$destination/.managed" || die "Can't mark the release store."
+      ln -sT -- selected/current "$destination/current" || die "Can't prepare the current release link."
+      ln -sT -- selected/previous "$destination/previous" || die "Can't prepare the previous release link."
+    fi
+    mkdir -p -- "$destination/releases" "$destination/selections" || die "Can't prepare release directories."
+    if ! path_exists "$destination/$target"; then
+      new_release=$destination/$target
+      mv -T -- "$stage/payload" "$new_release" || die "Can't store the prepared release."
+    fi
+    install_links
+    startup_target_missing=0
+    if [[ $config_home == /* && ! -e $autostart_target ]] && owned_link "$autostart" "$autostart_target"; then
+      startup_target_missing=1
+    fi
+    if [[ $current != "$target" ]]; then
+      retire_stale_autostart "$current" || die 'Could not remove the stale startup entry. Check the startup path and retry.'
+    fi
+    if (( repair_needed )); then
+      repair_release
+    fi
+    publish_release "$target" "$destination"
+    if [[ $destination != "$store" ]]; then
+      mv -T -- "$destination" "$store" || die "Can't activate the release store."
+    fi
+    committed=1
+    if (( startup_target_missing )) && [[ -f $autostart_target ]] && owned_link "$autostart" "$autostart_target"; then
+      refresh_autostart
+    fi
+    if (( repair_needed )); then
+      printf 'Handheld is repaired. Open it from the application launcher.\n'
+    else
+      printf 'Omarchy Handheld is installed. Open it from the application launcher.\n'
+    fi
+    ;;
+esac

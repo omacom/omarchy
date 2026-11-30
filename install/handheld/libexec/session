@@ -1,0 +1,646 @@
+#!/bin/bash
+
+set -uo pipefail
+
+unit=omarchy-handheld-session.service
+signin_unit=app-omarchy-handheld-steam-signin.service
+signin_description='Omarchy Handheld Steam sign-in'
+libexec=$(dirname -- "$(readlink -f -- "$0")")
+fallback_file=${XDG_RUNTIME_DIR:-}/omarchy-handheld-gamescope-fallback
+fallback_lifetime=45
+declare -A service
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+usage() {
+  printf 'Usage: %s start [desktop | fullscreen | nested [native|balanced|efficient][-hud]] | stop | cancel | status | available nested\n' "${0##*/}" >&2
+  exit 2
+}
+
+read_unit() {
+  local details key value
+  service=()
+  # systemctl exits nonzero for a unit that is absent, but still reports not-found.
+  details=$(timeout 2s systemctl --user show --property=Id,LoadState,ActiveState,Description,Transient,ControlGroup,InvocationID "$1" 2>/dev/null) || :
+  while IFS='=' read -r key value; do
+    [[ -n $key ]] && service[$key]=$value
+  done <<<"$details"
+}
+
+read_service() {
+  local mode session_id
+  read_unit "$unit"
+
+  case ${service[LoadState]:-} in
+    not-found) return 0 ;;
+    loaded) ;;
+    *) fail 'Cannot read the handheld session from systemd.' ;;
+  esac
+
+  if [[ ${service[Id]:-} != "$unit" || ${service[Transient]:-} != "yes" ||
+    ${service[Description]:-} != "Omarchy Handheld "* ]]; then
+    fail "The systemd user unit $unit is already in use."
+  fi
+  read -r mode session_id <<<"${service[Description]#Omarchy Handheld }"
+  if [[ $mode != "nested-gamescope" && $mode != "fullscreen-steam" ]] || [[ ! $session_id =~ ^[[:alnum:]]+$ ]]; then
+    fail "The systemd user unit $unit has an unrecognised session."
+  fi
+  service[Mode]=$mode
+  service[Session]=$session_id
+}
+
+read_signin_service() {
+  local session_id
+  read_unit "$signin_unit"
+  session_id=${service[Description]:-}
+  [[ ${service[Id]:-} == "$signin_unit" && ${service[LoadState]:-} == "loaded" &&
+    ${service[Transient]:-} == "yes" && $session_id == "$signin_description "* &&
+    ( ${service[ActiveState]:-} == "active" || ${service[ActiveState]:-} == "activating" ) ]] || return 1
+  session_id=${session_id#"$signin_description "}
+  [[ $session_id =~ ^[[:alnum:]]+$ ]] || return 1
+  service[Session]=$session_id
+}
+
+steam_pids() {
+  pgrep -u "$EUID" -r D,I,R,S,T,t,W -x 'steam|steam\.sh|steam-native|steam-runtime' || [[ $? == 1 ]]
+}
+
+steam_in_service() {
+  local pid=$1 group=${service[ControlGroup]:-} process_group
+  [[ -n $group ]] || return 1
+  IFS= read -r process_group 2>/dev/null <"/proc/$pid/cgroup" && [[ $process_group == "0::$group" || $process_group == "0::$group/"* ]]
+}
+
+only_signin_steam() {
+  local pids=$1 pid
+  [[ -n $pids ]] || return 1
+  for pid in $pids; do
+    steam_in_service "$pid" || return 1
+  done
+}
+
+session_status() {
+  local pids pid
+  case ${service[ActiveState]:-} in
+    inactive | failed) printf 'desktop\n' ;;
+    activating) printf 'starting\n' ;;
+    deactivating) printf 'stopping\n' ;;
+    active)
+      pids=$(steam_pids) || fail 'Cannot determine whether Steam is running.'
+      for pid in $pids; do
+        if steam_in_service "$pid"; then
+          printf '%s\n' "${service[Mode]}"
+          return
+        fi
+      done
+      printf 'starting\n'
+      ;;
+    *) fail 'Cannot determine the handheld session state.' ;;
+  esac
+}
+
+require_desktop() {
+  local expected_session=${1:-} login instances lock_state display_socket session_file uwsm_session=''
+  if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} || -z ${WAYLAND_DISPLAY:-} ]]; then
+    fail 'Open Omarchy Handheld from your local Hyprland desktop.'
+  fi
+
+  # UWSM keeps login variables out of the global app activation environment.
+  # Use the exact session it recorded and avoid selecting another user's seat
+  # or the preferred session of the same user on a different seat.
+  session_file="$XDG_RUNTIME_DIR/uwsm/env_session.conf"
+  if [[ -f $session_file ]]; then
+    uwsm_session=$(sed -n 's/^XDG_SESSION_ID=//p' "$session_file")
+  fi
+  desktop_session=${XDG_SESSION_ID:-$uwsm_session}
+  if [[ ! $desktop_session =~ ^[[:alnum:]]+$ || ( -n $uwsm_session && $uwsm_session != "$desktop_session" ) ]]; then
+    fail 'Cannot verify the login for your Hyprland desktop.'
+  fi
+  if [[ -n $expected_session && $desktop_session != "$expected_session" ]]; then
+    fail 'The desktop changed while preparing to suspend. Try again from the current desktop.'
+  fi
+
+  login=$(timeout 2s loginctl show-session "$desktop_session" \
+    --property=User --property=Active --property=Remote --property=LockedHint --property=Seat) ||
+    fail 'Cannot verify your local desktop session.'
+  if ! grep -Fxq "User=$EUID" <<<"$login" || ! grep -Fxq 'Active=yes' <<<"$login" ||
+     ! grep -Fxq 'Remote=no' <<<"$login" || ! grep -q '^Seat=.' <<<"$login"; then
+    fail 'Open Omarchy Handheld from your active local Hyprland desktop.'
+  fi
+  if [[ -z $expected_session ]] && ! grep -Fxq 'LockedHint=no' <<<"$login"; then
+    fail 'Unlock your desktop before changing gaming modes.'
+  fi
+
+  display_socket=$WAYLAND_DISPLAY
+  [[ $display_socket == /* ]] || display_socket="$XDG_RUNTIME_DIR/$display_socket"
+  [[ -S $display_socket ]] || fail 'The Hyprland display is unavailable.'
+  instances=$(timeout 2s hyprctl -j instances) || fail 'Cannot verify the Hyprland display.'
+  jq -e --arg instance "$HYPRLAND_INSTANCE_SIGNATURE" --arg display "$WAYLAND_DISPLAY" \
+    'any(.[]; .instance == $instance and .wl_socket == $display)' <<<"$instances" >/dev/null ||
+    fail 'This Wayland display does not belong to your Hyprland desktop.'
+  timeout --kill-after=0.2s 2s systemctl --user is-active --quiet graphical-session.target ||
+    fail 'The Omarchy graphical session is inactive.'
+
+  lock_state=$(timeout 3s omarchy-shell lock status) || fail 'Cannot verify the Omarchy lock screen state.'
+  if [[ -n $expected_session ]]; then
+    # Logind exposes a lock hint. The compositor owns the secure lock state.
+    jq -e '.locked == true and .pending == false and .sessionLocked == true and .secure == true and .passwordPam == true' \
+      <<<"$lock_state" >/dev/null || fail 'The desktop is no longer securely locked. Try suspending again.'
+  else
+    jq -e '.locked == false and .requested == false and .pending == false and .sessionLocked == false and .secure == false' \
+      <<<"$lock_state" >/dev/null || fail 'Unlock your desktop before changing gaming modes.'
+  fi
+}
+
+require_runtime() {
+  if [[ ${XDG_RUNTIME_DIR:-} != /* || ! -d $XDG_RUNTIME_DIR || -L $XDG_RUNTIME_DIR || ! -O $XDG_RUNTIME_DIR ||
+        $(stat -c %a -- "$XDG_RUNTIME_DIR") != "700" ]]; then
+    fail 'Cannot find your private user runtime directory.'
+  fi
+}
+
+touch_swipe_state() {
+  local value
+  value=$(timeout 2s hyprctl -j getoption gestures:workspace_swipe_touch) || return 1
+  jq -er 'if .bool == true or .int == 1 then "on" elif .bool == false or .int == 0 then "off" else empty end' <<<"$value"
+}
+
+touch_swipe_status() {
+  local devices
+  devices=$(timeout 2s hyprctl -j devices) || return 1
+  jq -e '.touch | type == "array" and length > 0' <<<"$devices" >/dev/null || return 1
+  touch_swipe_state
+}
+
+set_touch_swipe() {
+  local requested=$1 value=false result
+  lock_session_action
+  require_desktop
+  touch_swipe_status >/dev/null || fail 'This desktop does not report a touchscreen with workspace swipe support.'
+  [[ $requested == "on" ]] && value=true
+  if ! result=$(timeout 2s hyprctl eval "hl.config({ gestures = { workspace_swipe_touch = $value } })" 2>/dev/null) ||
+    [[ $result != "ok" ]]; then
+    timeout 2s hyprctl keyword gestures:workspace_swipe_touch "$value" >/dev/null 2>&1 ||
+      fail 'Could not change touch workspace swipe.'
+  fi
+  [[ $(touch_swipe_state) == "$requested" ]] || fail 'Could not verify the touch workspace swipe setting.'
+}
+
+lock_session_action() {
+  require_runtime
+  local lock_path="$XDG_RUNTIME_DIR/omarchy-handheld-session.lock"
+  [[ ! -L $lock_path && ( ! -e $lock_path || -f $lock_path ) ]] || fail 'Cannot use the handheld session lock.'
+  umask 077
+  exec 9>>"$lock_path" || fail 'Cannot open the handheld session lock.'
+  flock -n 9 || fail 'Omarchy Handheld is busy. Try again after the current operation finishes.'
+}
+
+require_unused_steam() {
+  local pids
+  pids=$(steam_pids) || fail 'Cannot determine whether Steam is running.'
+  [[ -z $pids ]] || fail 'Steam is already running. Choose Steam menu > Exit, then try again.'
+}
+
+available_nested() {
+  local pids
+  pids=$(steam_pids) || return 1
+  [[ -z $pids ]] && ! read_signin_service
+}
+
+focus_desktop_steam() {
+  local signin_only=${1:-false} clients pid address process
+  clients=$(timeout 2s hyprctl -j clients) || return 1
+  while IFS=$'\t' read -r pid address; do
+    [[ -O /proc/$pid ]] || continue
+    if [[ $signin_only == "true" ]] && ! steam_in_service "$pid"; then
+      continue
+    fi
+    IFS= read -r process <"/proc/$pid/comm" || continue
+    case "$process" in
+    steam | steam.sh | steamwebhelper)
+      timeout 2s hyprctl dispatch "hl.dsp.focus({ window = \"address:$address\" })" >/dev/null ||
+        timeout 2s hyprctl dispatch focuswindow "address:$address" >/dev/null
+      return
+      ;;
+    esac
+  done < <(jq -r --argjson signin_only "$signin_only" '
+    [.[] | select(.mapped == true and (.address | type == "string" and test("^0x[0-9a-fA-F]+$")) and
+      (.pid | type == "number" and . > 0 and . == floor)) |
+      select(.class == "steam" or .initialClass == "steam" or
+        (.class == "" and .initialClass == "" and .title == "Steam")) |
+      select(($signin_only | not) or .title == "Sign in to Steam")] |
+    sort_by((if .title == "Sign in to Steam" then 0 elif .class == "steam" then 1 else 2 end), (.focusHistoryID // 999))[] |
+    [.pid, .address] | @tsv
+  ' <<<"$clients")
+  return 1
+}
+
+prepare_controller() {
+  local detail
+  # Both fresh Steam launch paths already hold the session lock. The input
+  # helper rechecks that Steam is still closed and never opens a prompt here.
+  if ! detail=$("$libexec/input" _apply-saved 2>&1); then
+    notify_failure 'Saved controller type was skipped. Check Handheld settings.' "$detail"
+  fi
+}
+
+open_steam_desktop() {
+  local state pids
+  lock_session_action
+  read_service
+  state=$(session_status) || return 1
+  [[ $state == "desktop" ]] || fail 'Return to the desktop before opening Steam sign-in.'
+  require_desktop
+  omarchy-cmd-present steam || fail 'Repair Handheld to install Steam before signing in.'
+  clear_fallback || return 1
+  if focus_desktop_steam; then
+    return 0
+  fi
+  if read_signin_service; then
+    [[ ${service[Session]} == "$desktop_session" ]] || fail 'Steam sign-in is open in another desktop session.'
+    return 0
+  fi
+  if pids=$(steam_pids) && [[ -z $pids ]]; then
+    prepare_controller
+  fi
+  # A UWSM service returns when Steam is launched. Its default scope waits
+  # for the app to exit and would hold the Handheld session lock meanwhile.
+  uwsm-app -t service -u "$signin_unit" -d "$signin_description $desktop_session" -- steam.desktop >/dev/null 9>&- ||
+    fail 'Could not open the Steam desktop app. If Steam is starting, give it a moment.'
+}
+
+recovery_context() {
+  local expected=${1:-} pids
+  require_runtime
+  read_service
+  case ${service[ActiveState]:-} in
+  active | activating)
+    recovery_unit=$unit
+    ;;
+  *)
+    read_signin_service || fail 'This Handheld launch has already ended.'
+    pids=$(steam_pids) || fail 'Cannot determine whether Steam is running.'
+    if [[ -n $pids ]] && ! only_signin_steam "$pids"; then
+      fail 'Exit this client from the Steam menu.'
+    fi
+    recovery_unit=$signin_unit
+    ;;
+  esac
+  recovery_invocation=${service[InvocationID]:-}
+  if [[ ! $recovery_invocation =~ ^[0-9a-f]{32}$ ||
+    ( -n $expected && $expected != "$recovery_invocation" ) ]]; then
+    fail 'This Handheld launch has already changed.'
+  fi
+  require_desktop
+  [[ ${service[Session]} == "$desktop_session" ]] || fail 'Return to the desktop that launched this handheld session.'
+}
+
+recovery_notice() {
+  local invocation=$1
+  shift
+  # Omarchy's own action cards can appear on a fullscreen display. Let this
+  # one expire so the notification surface can step aside during play.
+  timeout 2s omarchy-notification-send --app-name omarchy-action --transient -t 30000 -i input-gaming "$@" \
+    'Opening Steam' 'Steam stuck? Tap for recovery.' \
+    --action 'Recovery options' omarchy-handheld recover "$invocation" 2>/dev/null || :
+}
+
+recover_session() {
+  lock_session_action
+  recovery_context "$1"
+  # Stop this invocation's transient unit directly, even if Steam is locked
+  # up. A Steam client outside the unit must never receive a shutdown request.
+  systemctl --user stop --no-block "$recovery_unit" || fail 'Could not close this Handheld launch.'
+  printf 'stopping\n'
+}
+
+owned_fallback() {
+  [[ -f $fallback_file && -O $fallback_file && ! -L $fallback_file ]]
+}
+
+clear_fallback() {
+  if owned_fallback; then
+    rm -- "$fallback_file"
+  fi
+}
+
+offer_fallback() (
+  local opening_notice=$1 title=$2 stage
+  local -a replacement=()
+  [[ $INVOCATION_ID =~ ^[0-9a-f]{32}$ ]] || return 1
+  lock_session_action
+  read_service
+  [[ ${service[InvocationID]:-} == "$INVOCATION_ID" && ${service[Mode]:-} == "nested-gamescope" &&
+    ${service[Session]:-} == "$desktop_session" && ${service[ActiveState]:-} == "active" ]] || return 1
+  if [[ -e $fallback_file || -L $fallback_file ]]; then
+    owned_fallback || return 1
+  fi
+
+  stage=$(mktemp -- "$XDG_RUNTIME_DIR/.omarchy-handheld-fallback.XXXXXXXX") || return 1
+  trap 'rm -f -- "$stage"' EXIT
+  printf '%s %s %s\n' "$INVOCATION_ID" "$desktop_session" "$((EPOCHSECONDS + fallback_lifetime))" >"$stage" &&
+    mv -fT -- "$stage" "$fallback_file" || return 1
+
+  # The action can arrive immediately. Release the lock before sending it.
+  exec 9>&-
+  if [[ $opening_notice =~ ^[1-9][0-9]{0,9}$ ]]; then
+    replacement=(--replace-id "$opening_notice")
+  fi
+  timeout 2s omarchy-notification-send --app-name omarchy-action --transient -t "$((fallback_lifetime * 1000))" -i input-gaming "${replacement[@]}" \
+    "$title" 'Open Steam directly to keep playing.' \
+    --action 'Play in Steam' omarchy-handheld fallback "$INVOCATION_ID" >/dev/null 2>&1
+)
+
+require_fallback() {
+  local requested=$1 saved session expires extra attempt
+  if ! owned_fallback || ! read -r saved session expires extra <"$fallback_file" ||
+    [[ $saved != "$requested" || $session != "$desktop_session" || -n $extra || ! $expires =~ ^[0-9]{1,11}$ ]] ||
+    ! (( EPOCHSECONDS < 10#$expires && EPOCHSECONDS >= 10#$expires - fallback_lifetime )); then
+    fail 'This Gamescope fallback expired. Open Handheld and choose Play in Steam.'
+  fi
+  # A tap can arrive while systemd is still closing the failed invocation.
+  for attempt in {1..8}; do
+    read_service
+    case ${service[ActiveState]:-} in
+      inactive | failed)
+        if [[ ${service[LoadState]:-} == "not-found" || -z ${service[InvocationID]:-} ||
+          ${service[InvocationID]} == "$requested" ]]; then
+          return 0
+        fi
+        ;;
+    esac
+    [[ ${service[InvocationID]:-} == "$requested" && ${service[Mode]:-} == "nested-gamescope" &&
+      ${service[Session]:-} == "$desktop_session" ]] ||
+      fail 'The Handheld launch changed. Open Handheld to check Steam.'
+    if (( attempt < 8 )); then sleep 0.15; fi
+  done
+  fail 'Gamescope is still closing. Open Handheld and try Play in Steam in a moment.'
+}
+
+start_session() {
+  local mode=$1 preset=$2 fallback=${3:-} state pids script signin_invocation=
+  lock_session_action
+  if [[ -n $fallback ]]; then
+    require_desktop
+    require_fallback "$fallback"
+  fi
+  read_service
+  state=$(session_status) || exit 1
+  [[ $state == "desktop" ]] || fail 'A handheld session is already running or changing mode.'
+  require_desktop
+  omarchy-cmd-present steam || fail 'Install Steam from the Omarchy menu before opening Gaming Mode.'
+
+  pids=$(steam_pids) || fail 'Cannot determine whether Steam is running.'
+  if [[ -n $fallback && -n $pids ]]; then
+    fail 'Steam is already running. Return to your open Steam window.'
+  fi
+  if read_signin_service; then
+    if [[ -z $pids ]]; then
+      fail 'Steam is still opening. Choose Steam sign-in to bring it forward.'
+    elif [[ ${service[Session]} == "$desktop_session" && ${service[InvocationID]:-} =~ ^[0-9a-f]{32}$ ]] &&
+      only_signin_steam "$pids"; then
+      signin_invocation=${service[InvocationID]}
+    fi
+  fi
+
+  if [[ $mode == "nested-gamescope" ]]; then
+    omarchy-cmd-present gamescope || fail 'Install Gamescope to use the nested preview.'
+    [[ -z $pids ]] || fail 'Steam is already running. Choose Steam menu > Exit, then try again.'
+  elif [[ -n $pids ]]; then
+    clear_fallback || return 1
+    if [[ -n $signin_invocation ]]; then
+      recovery_notice "$signin_invocation"
+    fi
+    timeout --kill-after=1s 5s steam steam://open/bigpicture >&2 9>&- || fail 'Could not open Steam Big Picture.'
+    if [[ -n $signin_invocation ]]; then
+      # The Steam URI can succeed without raising its still-open sign-in form.
+      focus_desktop_steam true 2>/dev/null || :
+    fi
+    printf 'existing-steam\n'
+    return
+  fi
+
+  clear_fallback || return 1
+  prepare_controller
+  if [[ -x $libexec/keyboard ]] && systemctl --user is-active --quiet omarchy-handheld-keyboard.service; then
+    "$libexec/keyboard" hide || notify_failure 'The desktop keyboard could not be closed.'
+  fi
+
+  script=$(realpath -e -- "$0") || fail 'Omarchy Handheld changed during launch. Open it again.'
+  # A fixed transient unit covers both modes. systemd cleans up its cgroup at
+  # exit and binds it to the desktop even when the original launcher closes.
+  systemd-run --user --quiet --collect --unit="$unit" --service-type=exec \
+    --description="Omarchy Handheld $mode $desktop_session" --expand-environment=no \
+    --property=BindsTo=graphical-session.target --property=After=graphical-session.target \
+    --property=PartOf=graphical-session.target --property=TimeoutStopSec=15s \
+    --setenv=PATH --setenv=WAYLAND_DISPLAY --setenv=HYPRLAND_INSTANCE_SIGNATURE \
+    --setenv=OMARCHY_PATH --setenv="XDG_SESSION_ID=$desktop_session" --setenv=DISPLAY --setenv=XAUTHORITY \
+    "$script" _run "$mode" "$preset" 9>&- || fail 'Could not start the handheld graphical service.'
+  printf 'starting\n'
+}
+
+stop_session() {
+  local action=$1 state pids pid
+  lock_session_action
+  read_service
+  state=$(session_status) || exit 1
+  if [[ $action == "cancel" ]]; then
+    [[ $state == "starting" ]] || fail 'There is no handheld startup to cancel.'
+  else
+    case $state in
+      desktop | stopping) printf '%s\n' "$state"; return ;;
+      starting) fail 'Steam is still starting. Wait for it to finish, or cancel the startup from Handheld.' ;;
+    esac
+  fi
+  require_desktop
+  [[ ${service[Session]} == "$desktop_session" ]] || fail 'Return to the desktop that launched this handheld session.'
+  pids=$(steam_pids) || fail 'Cannot determine whether Steam is running.'
+  if [[ $action == "cancel" ]]; then
+    [[ -z $pids ]] || fail 'Steam is running. Use the Steam menu to exit.'
+    systemctl --user stop --no-block "$unit" || fail 'Could not cancel the handheld startup.'
+    printf 'stopping\n'
+    return
+  fi
+
+  [[ -n $pids ]] || fail 'Steam already exited. Try again once the handheld session has stopped.'
+  for pid in $pids; do
+    steam_in_service "$pid" || fail 'Steam is also running outside this handheld session. Exit from the Steam menu.'
+  done
+
+  timeout --kill-after=1s 5s steam -shutdown >&2 9>&- || fail 'Could not request Steam exit. Choose Power > Exit Steam in Steam.'
+  printf 'stopping\n'
+}
+
+notify_failure() {
+  printf '%s\n' "${2:-$1}" >&2
+  timeout 2s omarchy-notification-send 'Omarchy Handheld' "$1" >/dev/null 2>&1 || :
+}
+
+gamescope_failure() {
+  local detail=$1 opening_notice=$2 title=${3:-Gamescope closed}
+  if offer_fallback "$opening_notice" "$title" 2>/dev/null; then
+    printf '%s\n' "$detail" >&2
+  else
+    notify_failure "$title. Open Handheld and choose Play in Steam." "$detail"
+  fi
+  return 1
+}
+
+run_gamescope() (
+  local preset=$1 script=$2 opening_notice=$3 details steam_result
+  local -a display_args
+  if ! details=$("$libexec/display" gamescope-args "$preset" 2>&1); then
+    gamescope_failure "$details" "$opening_notice"
+    return 1
+  fi
+  mapfile -t display_args <<<"$details"
+
+  require_runtime
+  if ! steam_result=$(mktemp -- "$XDG_RUNTIME_DIR/.omarchy-handheld-steam-result.XXXXXXXX"); then
+    gamescope_failure 'Could not prepare the Steam launch.' "$opening_notice"
+    return 1
+  fi
+  trap 'rm -f -- "$steam_result"' EXIT
+  trap 'exit 143' TERM
+  trap 'exit 130' INT
+
+  # Gamescope applies these overrides after its startup scripts. Its own exit
+  # can succeed when the primary child fails, so check the child's result too.
+  if ! gamescope_backend='"wayland"' gamescope_shutdown_on_primary_child_death=true \
+    gamescope --backend wayland --expose-wayland --steam --fullscreen "${display_args[@]}" -- "$script" _steam "$steam_result"; then
+    gamescope_failure 'Gamescope exited unsuccessfully.' "$opening_notice"
+  elif [[ -s $steam_result ]]; then
+    gamescope_failure 'Steam exited unsuccessfully.' "$opening_notice" 'Steam closed'
+  fi
+)
+
+run_session() {
+  local mode=$1 preset=$2 script=$3 details opening_notice=
+  if ! details=$(require_desktop 2>&1 && printf '%s\n' "$desktop_session"); then
+    notify_failure 'Open Handheld again from your unlocked Omarchy desktop.' "$details"
+    return 1
+  fi
+  desktop_session=$details
+
+  # A dedicated login pilot also uses _run, from its own user service.
+  if [[ $INVOCATION_ID =~ ^[0-9a-f]{32}$ &&
+    $(timeout 2s systemctl --user show --property=InvocationID --value "$unit" 2>/dev/null) == "$INVOCATION_ID" ]]; then
+    opening_notice=$(recovery_notice "$INVOCATION_ID" --print-id)
+  fi
+
+  if [[ $mode == "nested-gamescope" ]]; then
+    run_gamescope "$preset" "$script" "$opening_notice"
+  else
+    run_steam
+  fi
+}
+
+run_steam() {
+  local steam_result=${1:-} details
+  if ! details=$(require_unused_steam 2>&1); then
+    notify_failure "$details"
+    return 1
+  fi
+  if ! steam -gamepadui; then
+    if [[ -z $steam_result ]] || ! printf 'failed\n' >"$steam_result"; then
+      notify_failure 'Steam closed. Open Steam from the Omarchy menu to finish setup or try again.' 'Steam exited unsuccessfully.'
+    fi
+    return 1
+  fi
+}
+
+(( EUID != 0 )) || fail 'Run Omarchy Handheld as your desktop user.'
+case ${1:-} in
+  start)
+    (( $# <= 3 )) || usage
+    case ${2:-nested} in
+      desktop)
+        (( $# == 2 )) || usage
+        open_steam_desktop
+        ;;
+      fullscreen)
+        (( $# == 2 )) || usage
+        start_session fullscreen-steam native
+        ;;
+      nested)
+        preset=${3:-native}
+        case "$preset" in
+          native | balanced | efficient | native-hud | balanced-hud | efficient-hud) ;;
+          *) usage ;;
+        esac
+        start_session nested-gamescope "$preset"
+        ;;
+      standalone) fail 'Standalone Gamescope requires a verified graphical seat, sign-in and recovery path.' ;;
+      *) usage ;;
+    esac
+    ;;
+  stop | cancel) (( $# == 1 )) || usage; stop_session "$1" ;;
+  recoverable)
+    (( $# <= 2 )) || usage
+    recovery_context "${2:-}"
+    printf '%s\n' "$recovery_invocation"
+    ;;
+  recovery-notice | recover)
+    (( $# == 2 )) && [[ $2 =~ ^[0-9a-f]{32}$ ]] || usage
+    if [[ $1 == "recover" ]]; then
+      recover_session "$2"
+    else
+      recovery_context "$2"
+      recovery_notice "$recovery_invocation"
+    fi
+    ;;
+  fallback)
+    (( $# == 2 )) && [[ $2 =~ ^[0-9a-f]{32}$ ]] || usage
+    start_session fullscreen-steam native "$2"
+    ;;
+  status) (( $# == 1 )) || usage; read_service; session_status ;;
+  require-desktop)
+    (( $# == 1 )) || { (( $# == 2 )) && [[ $2 == "--print-session" ]]; } || usage
+    require_runtime
+    require_desktop
+    if (( $# == 2 )); then
+      printf '%s\n' "$desktop_session"
+    fi
+    ;;
+  require-locked-desktop)
+    (( $# == 2 )) && [[ $2 =~ ^[[:alnum:]]+$ ]] || usage
+    require_runtime
+    require_desktop "$2"
+    ;;
+  touch-swipe)
+    (( $# == 2 )) || usage
+    case "$2" in
+      status) touch_swipe_status ;;
+      on | off) set_touch_swipe "$2" ;;
+      *) usage ;;
+    esac
+    ;;
+  available)
+    (( $# == 2 )) && [[ $2 == "nested" ]] || usage
+    available_nested
+    ;;
+  _run)
+    if [[ -z ${INVOCATION_ID:-} ]] || (( $# != 3 )) || [[ $2 != "nested-gamescope" && $2 != "fullscreen-steam" ]]; then
+      usage
+    fi
+    case "$3" in
+      native | balanced | efficient | native-hud | balanced-hud | efficient-hud) ;;
+      *) usage ;;
+    esac
+    run_session "$2" "$3" "$0"
+    ;;
+  _steam)
+    if [[ -z ${INVOCATION_ID:-} ]] || (( $# != 2 )); then
+      usage
+    fi
+    result_prefix=${XDG_RUNTIME_DIR:-}/.omarchy-handheld-steam-result.
+    [[ -n ${XDG_RUNTIME_DIR:-} && $2 == "$result_prefix"* &&
+      ${2#"$result_prefix"} =~ ^[[:alnum:]]{8}$ && -f $2 && -O $2 && ! -L $2 ]] ||
+      fail 'Cannot verify the Steam launch result file.'
+    run_steam "$2"
+    ;;
+  *) usage ;;
+esac

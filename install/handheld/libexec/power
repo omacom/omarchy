@@ -1,0 +1,832 @@
+#!/bin/bash
+
+set -euo pipefail
+
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=hardware-rc71l
+source "${BASH_SOURCE[0]%/*}/hardware-rc71l"
+
+manager_name=com.steampowered.SteamOSManager1
+manager_path=/com/steampowered/SteamOSManager1
+ppd_name=net.hadess.PowerProfiles
+
+power_error() {
+  printf '%s\n' "$1" >&2
+  return 1
+}
+
+power_bus() {
+  local bus=$1
+  shift
+  busctl "--$bus" --auto-start=no --timeout=2s "$@" 2>/dev/null
+}
+
+power_bus_owner() {
+  local reply
+  reply=$(power_bus "$1" call org.freedesktop.DBus /org/freedesktop/DBus \
+    org.freedesktop.DBus GetNameOwner s "$2") || return 1
+  [[ $reply =~ ^s\ \"(:[0-9]+\.[0-9]+)\"$ ]] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]}"
+}
+
+power_source() {
+  case "$(power_bus system get-property org.freedesktop.UPower /org/freedesktop/UPower \
+    org.freedesktop.UPower OnBattery)" in
+  'b true') echo battery ;;
+  'b false') echo ac ;;
+  *) return 1 ;;
+  esac
+}
+
+power_manager_property() {
+  local operation=$1 interface=$2 property=$3
+  shift 3
+  power_bus user "$operation" "$manager_owner" "$manager_path" "$manager_name.$interface" "$property" "$@"
+}
+
+power_ppd_profile() {
+  local reply
+  reply=$(power_bus system get-property "$ppd_owner" /net/hadess/PowerProfiles "$ppd_name" ActiveProfile) || return 1
+  [[ $reply =~ ^s\ \"([a-z-]+)\"$ ]] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]}"
+}
+
+power_manager_profile() {
+  local reply
+  reply=$(power_manager_property get-property PerformanceProfile1 PerformanceProfile) || return 1
+  [[ $reply =~ ^s\ \"([a-z-]+)\"$ ]] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]}"
+}
+
+power_boost_kernel_state() {
+  local cpufreq=$1 global=$2 current policy value affected
+  if [[ $global == "1" ]]; then
+    current=on
+  else
+    current=off
+  fi
+  for policy in "$cpufreq"/policy[0-9]*; do
+    [[ -e $policy/boost ]] || continue
+    if [[ -e $policy/affected_cpus ]]; then
+      affected=$(rc71l_read "$policy/affected_cpus") || return 1
+      [[ -n $affected ]] || continue
+    fi
+    value=$(rc71l_read "$policy/boost") || return 1
+    [[ $value == "0" || $value == "1" ]] || return 1
+    if [[ $value != "$global" ]]; then
+      current=mixed
+    fi
+  done
+  printf '%s\n' "$current"
+}
+
+power_boost_probe_access() {
+  [[ -n $boost_global && -n $boost_value ]] || return 0
+  if (( EUID == 0 )); then
+    boost_reason='Run Handheld power controls as your desktop user.'
+  elif [[ $provider == "steamos-manager" ]]; then
+    if [[ $(power_manager_property get-property CpuBoost1 CpuBoostState) == "u $boost_global" ]]; then
+      boost_provider=steamos-manager
+      boost_access=steamos-manager
+      boost_reason=
+    else
+      boost_access=managed
+      boost_reason='SteamOS Manager did not report the kernel CPU boost setting.'
+    fi
+  elif [[ -w $boost_cpufreq/boost ]]; then
+    boost_provider=cpufreq
+    boost_access=writable
+    boost_reason=
+  else
+    boost_reason='CPU boost is read-only with the current power provider and desktop permissions.'
+  fi
+}
+
+power_boost_probe_kernel() {
+  local sysfs=$1
+  boost_cpufreq=$sysfs/devices/system/cpu/cpufreq
+  boost_access=unavailable
+  boost_source=
+  boost_provider=
+  boost_global=$(rc71l_read "$boost_cpufreq/boost") || boost_global=
+  if [[ $boost_global == "0" || $boost_global == "1" ]]; then
+    boost_value=$(power_boost_kernel_state "$boost_cpufreq" "$boost_global") || boost_value=
+    boost_reason='The kernel did not report a valid CPU boost state for all active policies.'
+    boost_source=cpufreq
+  else
+    boost_global=
+    boost_value=$(rc71l_boost_state "$boost_cpufreq") || boost_value=
+    boost_reason='CPU boost changes require a readable global kernel setting.'
+    boost_source=per-policy
+  fi
+  if [[ -n $boost_value ]]; then
+    boost_access=read-only
+  else
+    boost_source=
+  fi
+}
+
+power_boost_conflict() {
+  if [[ -n $boost_global && -n $boost_value ]]; then
+    boost_access=managed
+    boost_reason=$reason
+  fi
+}
+
+power_other_owner() {
+  if rc71l_hhd_active; then
+    echo 'Handheld Daemon'
+  elif systemctl is-active --quiet tlp.service tlp-pd.service tuned.service tuned-ppd.service 2>/dev/null; then
+    echo 'TLP or TuneD'
+  elif systemctl is-active --quiet asusd.service 2>/dev/null || rc71l_asusd_owner >/dev/null; then
+    echo 'the ASUS daemon'
+  elif systemctl is-active --quiet powerstation.service 2>/dev/null ||
+    power_bus_owner system org.shadowblip.PowerStation >/dev/null; then
+    echo PowerStation
+  fi
+}
+
+power_probe_provider() {
+  local other load_state
+  provider=
+  reason=
+  manager_owner=
+  manager_system_owner=
+  ppd_owner=
+  other=$(power_other_owner)
+  if [[ -n $other ]]; then
+    reason="Power settings are managed by $other."
+    return 1
+  fi
+
+  manager_owner=$(power_bus_owner user "$manager_name") || manager_owner=
+  manager_system_owner=$(power_bus_owner system "$manager_name") || manager_system_owner=
+  ppd_owner=$(power_bus_owner system "$ppd_name") || ppd_owner=
+  if [[ -n $manager_owner || -n $manager_system_owner ]]; then
+    # Omarchy reapplies its saved profile on every AC/battery transition.
+    # A disabled service can still be started over D-Bus.
+    load_state=$(systemctl show --property=LoadState --value power-profiles-daemon.service 2>/dev/null) || load_state=
+    if [[ -n $ppd_owner || ( $load_state != "masked" && $load_state != "not-found" ) ]]; then
+      reason='SteamOS Manager and Omarchy both have power profile control. Choose one provider.'
+      return 1
+    fi
+    if [[ -z $manager_owner || -z $manager_system_owner ]]; then
+      reason='SteamOS Manager requires both its system and desktop session services.'
+      return 1
+    fi
+    provider=steamos-manager
+  elif [[ -n $ppd_owner ]]; then
+    provider=omarchy
+  fi
+}
+
+power_probe_boost() {
+  power_boost_probe_kernel "$1"
+  [[ -n $boost_global && -n $boost_value ]] || return 0
+  if power_probe_provider; then
+    power_boost_probe_access
+  else
+    power_boost_conflict
+  fi
+}
+
+power_watts() {
+  [[ $1 =~ ^[1-9][0-9]?$ ]]
+}
+
+power_manager_watts() {
+  local reply
+  reply=$(power_manager_property get-property TdpLimit1 "$1") || return 1
+  [[ $reply =~ ^u\ ([1-9][0-9]?)$ ]] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]}"
+}
+
+power_probe_tdp() {
+  local sysfs=$1 spl_min spl_max sppt_max fppt_max ceiling value sppt fppt
+  armoury=$sysfs/class/firmware-attributes/asus-armoury/attributes
+  tdp_reason='TDP control requires an active SteamOS Manager on the Performance profile.'
+  [[ $provider == "steamos-manager" && $profile == "performance" ]] || return 1
+
+  tdp_reason='TDP control requires a confirmed AC or battery power source.'
+  [[ -n $source_power ]] || return 1
+
+  tdp_reason='SteamOS Manager and ASUS Armoury did not report compatible TDP limits.'
+  spl_min=$(rc71l_read "$armoury/ppt_pl1_spl/min_value") || return 1
+  spl_max=$(rc71l_read "$armoury/ppt_pl1_spl/max_value") || return 1
+  sppt_min=$(rc71l_read "$armoury/ppt_pl2_sppt/min_value") || return 1
+  sppt_max=$(rc71l_read "$armoury/ppt_pl2_sppt/max_value") || return 1
+  fppt_min=$(rc71l_read "$armoury/ppt_pl3_fppt/min_value") || return 1
+  fppt_max=$(rc71l_read "$armoury/ppt_pl3_fppt/max_value") || return 1
+  for value in "$spl_min" "$spl_max" "$sppt_min" "$sppt_max" "$fppt_min" "$fppt_max"; do
+    power_watts "$value" || return 1
+  done
+  (( spl_min < spl_max && sppt_min < sppt_max && fppt_min < fppt_max )) || return 1
+  [[ $(power_manager_watts TdpLimitMin) == "$spl_min" &&
+     $(power_manager_watts TdpLimitMax) == "$spl_max" ]] || return 1
+  watts=$(power_manager_watts TdpLimit) || return 1
+  [[ $(rc71l_read "$armoury/ppt_pl1_spl/current_value") == "$watts" ]] || return 1
+  sppt=$(rc71l_read "$armoury/ppt_pl2_sppt/current_value") || return 1
+  fppt=$(rc71l_read "$armoury/ppt_pl3_fppt/current_value") || return 1
+  power_watts "$sppt" && power_watts "$fppt" || return 1
+  (( spl_min <= watts && watts <= spl_max && sppt_min <= sppt && sppt <= sppt_max &&
+    fppt_min <= fppt && fppt <= fppt_max )) || return 1
+
+  # Intersect the live provider limits with ASUS's published sustained envelope.
+  if [[ $source_power == "ac" ]]; then
+    ceiling=30
+  else
+    ceiling=25
+  fi
+  min_watts=$((spl_min > 9 ? spl_min : 9))
+  max_watts=$((spl_max < ceiling ? spl_max : ceiling))
+  max_watts=$((max_watts < sppt_max ? max_watts : sppt_max))
+  max_watts=$((max_watts < fppt_max ? max_watts : fppt_max))
+  (( min_watts <= max_watts )) || return 1
+  if [[ $(power_source) != "$source_power" ]]; then
+    tdp_reason='The power source changed. Check the current TDP limits and try again.'
+    return 1
+  fi
+  tdp_available=true
+  tdp_reason=
+}
+
+power_gpu_frequency() {
+  [[ $1 =~ ^[1-9][0-9]{0,3}$ ]]
+}
+
+power_gpu_device() {
+  local source=$1 entry device=
+  for entry in "$source"/class/hwmon/hwmon[0-9]*; do
+    [[ $(rc71l_read "$entry/name") == "amdgpu" ]] || continue
+    # Valve uses the first matching hwmon. Require a single AMD GPU.
+    [[ -z $device ]] || return 1
+    device=$(readlink -e -- "$entry/device") || return 1
+  done
+  [[ -n $device && $device == "$source"/devices/* && $(rc71l_read "$device/vendor") == "0x1002" ]] || return 1
+  case "$(rc71l_read "$device/device")" in
+  0x15bf | 0x15c8) printf '%s\n' "$device" ;; # Phoenix 1 and Phoenix 2
+  *) return 1 ;;
+  esac
+}
+
+power_gpu_mode() {
+  local level
+  level=$(rc71l_read "$gpu_device/power_dpm_force_performance_level") || return 1
+  [[ $level == "auto" || $level == "manual" ]] || return 1
+  [[ $(power_manager_property get-property GpuPerformanceLevel1 GpuPerformanceLevel) == "s \"$level\"" ]] || return 1
+  printf '%s\n' "$level"
+}
+
+power_gpu_state() {
+  local level limits low high minimum maximum
+  level=$(power_gpu_mode) || return 1
+  limits=$(rc71l_read "$gpu_device/pp_od_clk_voltage") || return 1
+  limits=$(awk '
+    $1 == "OD_SCLK:" { section = "clock"; next }
+    $1 == "OD_RANGE:" { section = "range"; next }
+    /^[[:alpha:]_]+:$/ { section = ""; next }
+    section == "clock" && $1 == "0:" && NF == 2 { low = $2; lows++ }
+    section == "clock" && $1 == "1:" && NF == 2 { high = $2; highs++ }
+    section == "range" && $1 == "SCLK:" && NF == 3 { minimum = $2; maximum = $3; ranges++ }
+    END {
+      if (lows != 1 || highs != 1 || ranges != 1 ||
+          low !~ /M[hH]z$/ || high !~ /M[hH]z$/ ||
+          minimum !~ /M[hH]z$/ || maximum !~ /M[hH]z$/) exit 1
+      print substr(low, 1, length(low) - 3), substr(high, 1, length(high) - 3),
+            substr(minimum, 1, length(minimum) - 3), substr(maximum, 1, length(maximum) - 3)
+    }' <<<"$limits") || return 1
+  read -r low high minimum maximum <<<"$limits"
+  power_gpu_frequency "$low" && power_gpu_frequency "$high" &&
+    power_gpu_frequency "$minimum" && power_gpu_frequency "$maximum" || return 1
+  (( minimum <= low && low <= high && high <= maximum )) || return 1
+  if [[ $level == "manual" &&
+     $(power_manager_property get-property GpuPerformanceLevel1 ManualGpuClock) != "u $low" ]]; then
+    return 1
+  fi
+  printf '%s %s %s %s %s\n' "$level" "$low" "$high" "$minimum" "$maximum"
+}
+
+power_gpu_range() {
+  local kernel_min=$1 kernel_max=$2 low high
+  low=$(power_manager_property get-property GpuPerformanceLevel1 ManualGpuClockMin) || return 1
+  high=$(power_manager_property get-property GpuPerformanceLevel1 ManualGpuClockMax) || return 1
+  [[ $low == "u "* && $high == "u "* ]] || return 1
+  low=${low#u }
+  high=${high#u }
+  power_gpu_frequency "$low" && power_gpu_frequency "$high" || return 1
+  low=$((low > kernel_min ? low : kernel_min))
+  high=$((high < kernel_max ? high : kernel_max))
+  (( low <= high )) || return 1
+  printf '%s %s\n' "$low" "$high"
+}
+
+power_probe_gpu() {
+  local sysfs=$1 levels state mode low high kernel_min kernel_max bounds
+  gpu_reason='GPU clock control requires an active SteamOS Manager.'
+  [[ $provider == "steamos-manager" ]] || return 1
+  gpu_reason='GPU clock control requires an unambiguous built-in AMD GPU.'
+  gpu_device=$(power_gpu_device "$sysfs") || return 1
+  gpu_sysfs=$sysfs
+  gpu_reason='SteamOS Manager and AMDGPU must agree on the current GPU mode and support Auto.'
+  levels=$(power_bus user --json=short get-property "$manager_owner" "$manager_path" \
+    "$manager_name.GpuPerformanceLevel1" AvailableGpuPerformanceLevels) || return 1
+  jq -e '.data | type == "array" and index("auto") != null' <<<"$levels" >/dev/null || return 1
+  mode=$(power_gpu_mode) || return 1
+  if (( EUID == 0 )); then
+    gpu_reason='Run Handheld power controls as your desktop user.'
+    return 1
+  fi
+  if ! power_gpu_check_target; then
+    gpu_reason='The GPU or SteamOS Manager changed while checking GPU clocks.'
+    return 1
+  fi
+  gpu_mode=$mode
+  if [[ $mode == "manual" ]]; then
+    gpu_auto_available=true
+  fi
+
+  gpu_reason='Manual GPU clocks require matching SteamOS Manager and AMDGPU readings and limits.'
+  jq -e '.data | index("manual") != null' <<<"$levels" >/dev/null || return 1
+  state=$(power_gpu_state) || return 1
+  read -r mode low high kernel_min kernel_max <<<"$state"
+  [[ $mode == "$gpu_mode" ]] || return 1
+  bounds=$(power_gpu_range "$kernel_min" "$kernel_max") || return 1
+  read -r gpu_min_mhz gpu_max_mhz <<<"$bounds"
+  if ! power_gpu_check_target; then
+    gpu_mode=
+    gpu_auto_available=false
+    gpu_reason='The GPU or SteamOS Manager changed while checking GPU clocks.'
+    return 1
+  fi
+  if [[ $mode == "manual" && $low == "$high" ]]; then
+    gpu_mhz=$low
+  fi
+  gpu_available=true
+  gpu_reason=
+}
+
+power_probe() {
+  local sysfs=$1 profile_choices
+  source_power=
+  provider=
+  profile=
+  profiles=()
+  watts=
+  min_watts=
+  max_watts=
+  tdp_available=false
+  reason='Handheld power settings require the original ASUS ROG Ally (RC71L).'
+  tdp_reason=$reason
+  boost_reason=$reason
+  boost_value=
+  boost_provider=
+  gpu_available=false
+  gpu_auto_available=false
+  gpu_reason=$reason
+  gpu_mode=
+  gpu_mhz=
+  gpu_min_mhz=
+  gpu_max_mhz=
+  supported=false
+  rc71l_matches "$sysfs" || return 0
+  supported=true
+  power_boost_probe_kernel "$sysfs"
+  source_power=$(power_source) || source_power=
+  if ! power_probe_provider; then
+    tdp_reason=$reason
+    gpu_reason=$reason
+    power_boost_conflict
+    return 0
+  fi
+  power_boost_probe_access
+
+  case "$provider" in
+  steamos-manager)
+    profile=$(power_manager_profile) || profile=
+    profile_choices=$(power_bus user --json=short get-property "$manager_owner" "$manager_path" \
+      "$manager_name.PerformanceProfile1" AvailablePerformanceProfiles | jq -r '.data[] | strings') || profile_choices=
+    ;;
+  omarchy)
+    profile=$(power_ppd_profile) || profile=
+    profile_choices=$(omarchy-powerprofiles-list 2>/dev/null) || profile_choices=
+    ;;
+  *)
+    reason='No supported power profile provider is running.'
+    tdp_reason=$reason
+    gpu_reason=$reason
+    return 0
+    ;;
+  esac
+
+  mapfile -t profiles < <(printf '%s\n' "$profile_choices" |
+    awk '/^(power-saver|low-power|quiet|balanced|performance)$/ && !seen[$0]++')
+  if [[ -z $profile ]] || (( ${#profiles[@]} == 0 )); then
+    reason='The power provider did not report selectable profiles.'
+  elif [[ $provider == "omarchy" && -z $source_power ]]; then
+    reason='The current AC or battery power source is unknown.'
+  fi
+  power_probe_tdp "$sysfs" || true
+  power_probe_gpu "$sysfs" || true
+}
+
+power_manager_check_owners() {
+  [[ $(power_bus_owner user "$manager_name") == "$manager_owner" &&
+    $(power_bus_owner system "$manager_name") == "$manager_system_owner" ]]
+}
+
+power_control_boost() {
+  local requested=$1 value current
+  [[ -n $boost_provider ]] || { power_error "$boost_reason"; return 1; }
+  case "$requested" in
+  on) value=1 ;;
+  off) value=0 ;;
+  *) power_error 'Choose on or off for CPU boost.'; return 2 ;;
+  esac
+  if [[ $boost_provider == "steamos-manager" ]]; then
+    if ! power_manager_check_owners; then
+      power_error 'SteamOS Manager restarted. Reopen Handheld settings and try again.'
+      return 1
+    fi
+    if ! power_manager_property set-property CpuBoost1 CpuBoostState u "$value"; then
+      power_error 'SteamOS Manager did not confirm the request. Check the current CPU boost setting.'
+      return 1
+    fi
+  elif ! { printf '%s\n' "$value" >"$boost_cpufreq/boost"; } 2>/dev/null; then
+    power_error 'The kernel did not accept the CPU boost change.'
+    return 1
+  fi
+
+  current=$(rc71l_read "$boost_cpufreq/boost") || current=
+  if [[ $current != "$value" || $(power_boost_kernel_state "$boost_cpufreq" "$current") != "$requested" ]]; then
+    power_error 'The kernel did not confirm the requested CPU boost state for all active policies.'
+    return 1
+  fi
+  if [[ $boost_provider == "steamos-manager" ]] &&
+    { ! power_manager_check_owners || [[ $(power_manager_property get-property CpuBoost1 CpuBoostState) != "u $value" ]]; }; then
+    power_error 'SteamOS Manager and the kernel did not agree on the CPU boost change.'
+    return 1
+  fi
+  printf 'CPU boost set to %s\n' "$requested"
+}
+
+power_control_profile() {
+  local requested=$1 current
+  [[ -z $reason ]] || { power_error "$reason"; return 1; }
+  if [[ " ${profiles[*]} " != *" $requested "* || -z $requested || $requested == *[!a-z-]* ]]; then
+    power_error 'Choose one of the available system power profiles.'
+    return 2
+  fi
+
+  if [[ $provider == "omarchy" ]]; then
+    if [[ $(power_source) != "$source_power" ]]; then
+      power_error 'The power source changed. Check the current profile and try again.'
+      return 1
+    fi
+    omarchy-powerprofiles-set "$source_power" "$requested" || return 1
+    current=$(power_ppd_profile) || current=
+    if [[ $(power_source) != "$source_power" ]]; then
+      power_error "The power source changed. Your $source_power profile preference may have been saved."
+      return 1
+    fi
+  else
+    if ! power_manager_check_owners; then
+      power_error 'SteamOS Manager restarted. Reopen Handheld settings and try again.'
+      return 1
+    fi
+    if ! power_manager_property set-property PerformanceProfile1 PerformanceProfile s "$requested"; then
+      power_error 'SteamOS Manager did not accept the power profile.'
+      return 1
+    fi
+    current=$(power_manager_profile) || current=
+    if ! power_manager_check_owners; then
+      power_error 'SteamOS Manager changed during the request. Check the current power profile.'
+      return 1
+    fi
+  fi
+  [[ $current == "$requested" ]] || { power_error 'The provider did not confirm the requested power profile.'; return 1; }
+  printf 'System power profile set to %s\n' "$current"
+}
+
+power_control_tdp() {
+  local requested=$1 expected_sppt expected_fppt attempt
+  [[ $tdp_available == "true" ]] || { power_error "$tdp_reason"; return 1; }
+  if ! power_watts "$requested" || (( requested < min_watts || requested > max_watts )); then
+    printf 'Choose a whole-watt limit from %d to %d W on %s power.\n' "$min_watts" "$max_watts" "$source_power" >&2
+    return 2
+  fi
+  if [[ $(power_source) != "$source_power" || $(power_manager_profile) != "performance" ]]; then
+    power_error 'The power source or profile changed. Check the current TDP limit and try again.'
+    return 1
+  fi
+  if ! power_manager_check_owners; then
+    power_error 'SteamOS Manager restarted. Reopen Handheld settings and try again.'
+    return 1
+  fi
+
+  if ! power_manager_property set-property TdpLimit1 TdpLimit u "$requested"; then
+    power_error 'SteamOS Manager did not confirm the request. Check the current TDP limit.'
+    return 1
+  fi
+
+  # The session setter queues the write. The Valve backend raises the two
+  # boost limits to at least their firmware minima and writes all three.
+  expected_sppt=$((requested > sppt_min ? requested : sppt_min))
+  expected_fppt=$((requested > fppt_min ? requested : fppt_min))
+  for attempt in 1 2 3 4 5 6; do
+    if [[ $(power_source) != "$source_power" ]]; then
+      power_error 'The power source changed during the TDP request. Check the current limits before trying again.'
+      return 1
+    fi
+    if [[ $(power_manager_watts TdpLimit) == "$requested" &&
+       $(rc71l_read "$armoury/ppt_pl1_spl/current_value") == "$requested" &&
+       $(rc71l_read "$armoury/ppt_pl2_sppt/current_value") == "$expected_sppt" &&
+       $(rc71l_read "$armoury/ppt_pl3_fppt/current_value") == "$expected_fppt" &&
+       $(power_source) == "$source_power" ]]; then
+      if ! power_manager_check_owners; then
+        power_error 'SteamOS Manager changed during the request. Check the current TDP limit.'
+        return 1
+      fi
+      printf 'TDP limit set to %d W on %s power\n' "$requested" "$source_power"
+      return 0
+    fi
+    if (( attempt < 6 )); then
+      sleep 0.15
+    fi
+  done
+  if ! power_manager_check_owners; then
+    power_error 'SteamOS Manager changed during the request. Check the current TDP limit.'
+    return 1
+  fi
+  power_error 'The three firmware limits could not be confirmed. Check the current limits or choose the Balanced power profile.'
+}
+
+power_gpu_check_target() {
+  power_manager_check_owners && [[ $(power_gpu_device "$gpu_sysfs") == "$gpu_device" ]]
+}
+
+power_gpu_set_mode() {
+  power_manager_property set-property GpuPerformanceLevel1 GpuPerformanceLevel s "$1"
+}
+
+power_gpu_confirm_clock() {
+  local state mode low high
+  state=$(power_gpu_state) || return 1
+  read -r mode low high _ <<<"$state"
+  [[ $mode == "manual" && $low == "$1" && $high == "$1" ]] && power_gpu_check_target
+}
+
+power_gpu_set_auto() {
+  power_gpu_set_mode auto && [[ $(power_gpu_mode) == "auto" ]] && power_gpu_check_target
+}
+
+power_gpu_recover_auto() {
+  # A failed clock request can have changed one bound, or Steam may have
+  # selected another clock. Only restore when the observed state is intact.
+  [[ $(power_gpu_state) == "$1" ]] && power_gpu_check_target && power_gpu_set_auto
+}
+
+power_control_gpu() {
+  local requested=$1 state mode low high kernel_min kernel_max bounds minimum maximum
+  local switched_to_manual=false
+  if [[ $requested == "auto" ]]; then
+    if [[ $gpu_auto_available != "true" && $gpu_mode != "auto" ]]; then
+      power_error "$gpu_reason"
+      return 1
+    fi
+    if mode=$(power_gpu_mode) && power_gpu_check_target &&
+      { [[ $mode == "auto" ]] || power_gpu_set_auto; }; then
+      echo 'GPU clock set to Auto'
+    else
+      power_error 'Could not confirm Auto. Check the current GPU clock.'
+    fi
+    return
+  fi
+
+  [[ $gpu_available == "true" ]] || { power_error "$gpu_reason"; return 1; }
+  if ! power_gpu_frequency "$requested"; then
+    power_error 'Choose Auto or enter a whole GPU clock frequency in MHz.'
+    return 2
+  fi
+  if ! state=$(power_gpu_state) || ! power_gpu_check_target; then
+    power_error 'The GPU or SteamOS Manager changed. Check the current GPU clock.'
+    return 1
+  fi
+  read -r mode low high kernel_min kernel_max <<<"$state"
+
+  bounds=$(power_gpu_range "$kernel_min" "$kernel_max") || {
+    power_error 'Could not confirm the current GPU clock range.'
+    return 1
+  }
+  read -r minimum maximum <<<"$bounds"
+  if (( requested < minimum || requested > maximum )); then
+    printf 'Choose a whole GPU clock frequency from %d to %d MHz.\n' "$minimum" "$maximum" >&2
+    return 2
+  fi
+
+  if [[ $(power_gpu_state) != "$state" ]] || ! power_gpu_check_target; then
+    power_error 'The GPU or SteamOS Manager changed. Check the current GPU clock.'
+    return 1
+  fi
+  if [[ $mode == "auto" ]]; then
+    if ! power_gpu_set_mode manual || ! state=$(power_gpu_state) || [[ $state != "manual "* ]] ||
+      ! power_gpu_check_target; then
+      power_error 'Could not confirm Manual mode. Check the current GPU clock.'
+      return 1
+    fi
+    switched_to_manual=true
+    read -r mode low high kernel_min kernel_max <<<"$state"
+    # The provider can narrow its range after applying a saved manual clock.
+    if bounds=$(power_gpu_range "$kernel_min" "$kernel_max"); then
+      read -r minimum maximum <<<"$bounds"
+    else
+      minimum=1
+      maximum=0
+    fi
+  fi
+
+  if (( requested >= minimum && requested <= maximum )) &&
+    [[ $(power_gpu_state) == "$state" ]] && power_gpu_check_target &&
+    power_manager_property set-property GpuPerformanceLevel1 ManualGpuClock u "$requested" &&
+    power_gpu_confirm_clock "$requested"; then
+    printf 'GPU clock set to %d MHz\n' "$requested"
+    return 0
+  fi
+
+  if [[ $switched_to_manual == "true" ]] && power_gpu_recover_auto "$state"; then
+    power_error 'Could not confirm the manual GPU clock. Restored Auto.'
+  else
+    power_error 'Could not confirm the manual GPU clock. Check the current settings before trying again.'
+  fi
+}
+
+power_status() {
+  jq -n \
+    --argjson supported "$supported" --arg source "$source_power" --arg provider "$provider" \
+    --arg reason "$reason" --arg profile "$profile" --arg choices "${profiles[*]}" \
+    --argjson available "$tdp_available" --arg watts "$watts" --arg min "$min_watts" \
+    --arg max "$max_watts" --arg tdp_reason "$tdp_reason" \
+    --arg boost_value "$boost_value" --arg boost_provider "$boost_provider" --arg boost_reason "$boost_reason" \
+    --argjson gpu_available "$gpu_available" --argjson gpu_auto "$gpu_auto_available" \
+    --arg gpu_mode "$gpu_mode" --arg gpu_value "$gpu_mhz" \
+    --arg gpu_min "$gpu_min_mhz" --arg gpu_max "$gpu_max_mhz" --arg gpu_reason "$gpu_reason" '
+    def known: if . == "" then null else . end;
+    {
+      supported: $supported,
+      power_source: ($source | known),
+      provider: ($provider | known),
+      reason: ($reason | known),
+      profile: {active: ($profile | known), choices: ($choices | split(" "))},
+      cpu_boost: {available: ($boost_provider != ""), value: ($boost_value | known),
+        provider: ($boost_provider | known), reason: ($boost_reason | known)},
+      gpu_clock: {
+        available: $gpu_available,
+        auto_available: $gpu_auto,
+        mode: ($gpu_mode | known),
+        mhz: ($gpu_value | tonumber? // null),
+        min_mhz: (if $gpu_available then ($gpu_min | tonumber) else null end),
+        max_mhz: (if $gpu_available then ($gpu_max | tonumber) else null end),
+        reason: ($gpu_reason | known)
+      },
+      tdp: {
+        available: $available,
+        watts: ($watts | tonumber? // null),
+        min_watts: (if $available then ($min | tonumber) else null end),
+        max_watts: (if $available then ($max | tonumber) else null end),
+        reason: ($tdp_reason | known)
+      }
+    }'
+}
+
+power_usage() {
+  echo 'Usage: power status [--json] | {available|read|list} {profile|tdp|cpu-boost|gpu-clock} | control {profile|tdp} VALUE [ac|battery] | control cpu-boost {on|off} | control gpu-clock {auto|MHz}' >&2
+  return 2
+}
+
+power_game_available() {
+  local requested=$1
+  [[ $provider == "omarchy" && -z $reason && " ${profiles[*]} " == *" $requested "* ]] && (( EUID != 0 ))
+}
+
+power_game() {
+  local requested=${1:-}
+  if (( $# < 3 )) || [[ $2 != "--" || ( $requested != "power-saver" && $requested != "performance" ) ]]; then
+    echo 'Usage: omarchy-handheld game {power-saver|performance} -- COMMAND [ARGUMENTS...]' >&2
+    return 2
+  fi
+  shift 2
+  power_probe /sys
+  if power_game_available "$requested"; then
+    exec /usr/bin/python -I "${BASH_SOURCE[0]%/*}/power-hold.py" "$ppd_owner" "$requested" "$@"
+  else
+    echo 'The power profile was unavailable. Starting the game normally.' >&2
+    exec -- "$@"
+  fi
+}
+
+power_main() {
+  local command=${1:-} control=${2:-} sysfs=${OMARCHY_HANDHELD_SYSFS:-/sys} lock value runtime lock_path
+  case "$command" in
+  run) shift; power_game "$@"; return ;;
+  status)
+    if (( $# > 2 )) || [[ -n $control && $control != "--json" ]]; then
+      power_usage
+      return 2
+    fi
+    power_probe "$sysfs"
+    if [[ $control == "--json" ]]; then
+      power_status
+    else
+      power_status | jq -r '
+        "Power provider: \(.provider // "unavailable")",
+        "Power source: \(.power_source // "unknown")",
+        "System power profile: \(.profile.active // .reason // "unavailable")",
+        "CPU boost: \(.cpu_boost.value // "unknown") (\(.cpu_boost.reason // .cpu_boost.provider))",
+        (if .gpu_clock.available then
+          "GPU clock: \(if .gpu_clock.mode == "auto" then "Auto" elif .gpu_clock.mhz then "\(.gpu_clock.mhz) MHz" else "Manual" end) (\(.gpu_clock.min_mhz)–\(.gpu_clock.max_mhz) MHz)"
+         else "GPU clock control: \(.gpu_clock.reason)" end),
+        (if .tdp.available then "TDP control: \(.tdp.watts) W (\(.tdp.min_watts)–\(.tdp.max_watts) W)"
+         else "TDP control: \(.tdp.reason)" end)'
+    fi
+    return
+    ;;
+  available | read | list) (( $# == 2 )) || { power_usage; return 2; } ;;
+  control)
+    if (( $# < 3 || $# > 4 )) || [[ $control != "profile" && $control != "tdp" && $control != "cpu-boost" && $control != "gpu-clock" ]] ||
+      { [[ $control == "cpu-boost" || $control == "gpu-clock" ]] && (( $# != 3 )); } ||
+      [[ -n ${4:-} && $4 != "ac" && $4 != "battery" ]]; then
+      power_usage
+      return 2
+    fi
+    if (( EUID == 0 )); then
+      power_error 'Run Handheld power controls as your desktop user.'
+      return 1
+    fi
+    # The diagnostic fixture can never select hardware for a write.
+    sysfs=/sys
+    rc71l_matches "$sysfs" || { power_error 'Handheld power settings require the original ASUS ROG Ally (RC71L).'; return 1; }
+    runtime=${XDG_RUNTIME_DIR:-}
+    if [[ $runtime != /* || ! -d $runtime || -L $runtime || ! -O $runtime || $(stat -c %a -- "$runtime") != "700" ]]; then
+      power_error 'Handheld power changes require a private desktop runtime directory.'
+      return 1
+    fi
+    lock_path=$runtime/omarchy-handheld-power.lock
+    if [[ -L $lock_path || ( -e $lock_path && ( ! -f $lock_path || ! -O $lock_path ) ) ]]; then
+      power_error 'Cannot use the handheld power lock.'
+      return 1
+    fi
+    umask 077
+    exec {lock}>>"$lock_path" || return 1
+    flock -n "$lock" || { power_error 'Another Handheld power change is in progress.'; return 1; }
+    ;;
+  *) power_usage; return 2 ;;
+  esac
+
+  if [[ $command == "available" && ( $control == "game-power-saver" || $control == "game-performance" ) ]]; then
+    power_probe "$sysfs"
+    power_game_available "${control#game-}"
+    return
+  fi
+  [[ $control == "profile" || $control == "tdp" || $control == "cpu-boost" || $control == "gpu-clock" ]] || { power_usage; return 2; }
+  power_probe "$sysfs"
+  if [[ $command == "control" && -n ${4:-} && $4 != "$source_power" ]]; then
+    power_error 'The power source changed. Reopen Handheld settings and choose again.'
+    return 1
+  fi
+  case "$command:$control" in
+  available:profile) [[ -z $reason ]] && (( EUID != 0 )) ;;
+  available:tdp) [[ $tdp_available == "true" ]] && (( EUID != 0 )) ;;
+  available:cpu-boost) [[ -n $boost_provider ]] ;;
+  available:gpu-clock) [[ $gpu_available == "true" || $gpu_auto_available == "true" ]] ;;
+  read:profile) [[ -n $profile ]] && printf '%s\n' "$profile" ;;
+  read:tdp) [[ $tdp_available == "true" ]] && printf '%s\n' "$watts" ;;
+  read:cpu-boost) [[ -n $boost_value ]] && printf '%s\n' "$boost_value" ;;
+  read:gpu-clock)
+    [[ -n $gpu_mode ]] && printf '%s\n' "${gpu_mhz:-$gpu_mode}"
+    ;;
+  list:profile) (( ${#profiles[@]} > 0 )) && printf '%s\n' "${profiles[@]}" ;;
+  list:tdp)
+    [[ $tdp_available == "true" ]] || return 1
+    for (( value=min_watts; value<=max_watts; value++ )); do
+      printf '%d\n' "$value"
+    done
+    ;;
+  list:cpu-boost) [[ -n $boost_provider ]] && printf '%s\n' off on ;;
+  list:gpu-clock)
+    [[ $gpu_available == "true" || $gpu_auto_available == "true" ]] || return 1
+    printf '%s\n' auto
+    if [[ $gpu_available == "true" ]]; then
+      for (( value=gpu_min_mhz; value<=gpu_max_mhz; value++ )); do
+        printf '%d\n' "$value"
+      done
+    fi
+    ;;
+  control:profile) power_control_profile "$3" ;;
+  control:tdp) power_control_tdp "$3" ;;
+  control:cpu-boost) power_control_boost "$3" ;;
+  control:gpu-clock) power_control_gpu "$3" ;;
+  esac
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  power_main "$@"
+fi

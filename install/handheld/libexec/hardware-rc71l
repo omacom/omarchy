@@ -1,0 +1,262 @@
+# shellcheck shell=bash
+# Sourced by hardware.
+
+rc71l_read() {
+  local value
+  [[ -f $1 ]] && { value=$(<"$1"); } 2>/dev/null || return 1
+  printf '%s\n' "$value"
+}
+
+rc71l_matches() {
+  local dmi=$1/class/dmi/id
+  # The vendor and exact board match InputPlumber's original Ally mapping.
+  omarchy-hw-x86 &&
+    [[ $(rc71l_read "$dmi/sys_vendor") == "ASUSTeK COMPUTER INC." &&
+       $(rc71l_read "$dmi/board_name") == "RC71L" ]]
+}
+
+rc71l_hhd_active() {
+  systemctl is-active --quiet hhd.service 'hhd@*.service' 'hhd_local@*.service' 2>/dev/null ||
+    systemctl --user is-active --quiet hhd-user.service 2>/dev/null
+}
+
+rc71l_provider() {
+  local command=$1
+  if "${@:2}"; then
+    echo active
+  elif omarchy-cmd-present "$command"; then
+    echo installed
+  else
+    echo not-detected
+  fi
+}
+
+rc71l_bus() {
+  busctl --system --auto-start=no --timeout=3 "$@"
+}
+
+rc71l_asusd_owner() {
+  local reply
+  reply=$(rc71l_bus call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus \
+    GetNameOwner s xyz.ljones.Asusd 2>/dev/null) || return 1
+  # Use the running daemon's unique name so a later request cannot start a new daemon.
+  [[ $reply =~ ^s\ \"(:[0-9]+\.[0-9]+)\"$ ]] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]}"
+}
+
+rc71l_asusd_charge() {
+  rc71l_bus "$1" "$2" /xyz/ljones xyz.ljones.Platform ChargeControlEndThreshold "${@:3}"
+}
+
+rc71l_boost_state() {
+  local cpufreq=$1 policy value seen=
+  for policy in "$cpufreq"/policy[0-9]*; do
+    [[ -d $policy ]] || continue
+    case "$(rc71l_read "$policy/boost")" in
+    0) value=off ;;
+    1) value=on ;;
+    *) return 1 ;;
+    esac
+
+    if [[ -n $seen && $value != "$seen" ]]; then
+      seen=mixed
+    else
+      seen=$value
+    fi
+  done
+  [[ -n $seen ]] || return 1
+  printf '%s\n' "$seen"
+}
+
+rc71l_battery_threshold() {
+  local supply path='' value
+  for supply in "$1"/class/power_supply/*; do
+    [[ $(rc71l_read "$supply/type") == "Battery" ]] || continue
+    [[ $(rc71l_read "$supply/scope") != "Device" ]] || continue
+    value=$(rc71l_read "$supply/charge_control_end_threshold") || continue
+    [[ $value =~ ^(100|[1-9]?[0-9])$ ]] || continue
+    # The original Ally has one internal battery. Do not guess if there are two candidates.
+    [[ -z $path ]] || return 1
+    path=$supply/charge_control_end_threshold
+  done
+  [[ -n $path ]] || return 1
+  printf '%s\n' "$path"
+}
+
+rc71l_sysfs_access() {
+  local attribute=$1 owner=$2
+  if [[ -n $owner ]]; then
+    echo managed
+  elif [[ -w $attribute ]] && (( EUID != 0 )); then
+    echo writable
+  else
+    echo read-only
+  fi
+}
+
+rc71l_charge_access() {
+  local attribute=$1 owner=$2 asusd=$3
+  local reply
+
+  if [[ -n $owner ]]; then
+    echo managed
+  elif [[ -n $asusd ]]; then
+    reply=$(rc71l_asusd_charge get-property "$asusd" 2>/dev/null) || reply=
+    if [[ $reply =~ ^y\ (100|[1-9]?[0-9])$ ]]; then
+      echo asusd
+    else
+      echo managed
+    fi
+  elif systemctl is-active --quiet asusd.service 2>/dev/null; then
+    echo managed
+  else
+    rc71l_sysfs_access "$attribute" ""
+  fi
+}
+
+rc71l_power_owner() {
+  if rc71l_hhd_active; then
+    echo 'Handheld Daemon'
+  elif systemctl is-active --quiet tlp.service 2>/dev/null; then
+    echo TLP
+  fi
+}
+
+rc71l_status() {
+  local sysfs=$1 boost=$2 boost_access=$3 boost_source=$4 boost_reason=$5
+  local armoury=$sysfs/class/firmware-attributes/asus-armoury/attributes
+  local charge='' charge_access=unavailable battery
+  local tdp='' tdp_source=''
+  local power_owner asusd inputplumber hhd
+  local ally_hid=false gyro=false rings=false device
+  power_owner=$(rc71l_power_owner)
+  asusd=$(rc71l_asusd_owner) || asusd=
+  inputplumber=$(rc71l_provider inputplumber systemctl is-active --quiet inputplumber.service 2>/dev/null)
+  hhd=$(rc71l_provider hhd rc71l_hhd_active)
+
+  if battery=$(rc71l_battery_threshold "$sysfs"); then
+    charge=$(rc71l_read "$battery") || charge=
+    charge_access=$(rc71l_charge_access "$battery" "$power_owner" "$asusd")
+  fi
+
+  tdp=$(rc71l_read "$armoury/ppt_pl1_spl/current_value") || tdp=
+  if [[ $tdp =~ ^[1-9][0-9]*$ ]]; then
+    tdp_source=asus-armoury
+  else
+    tdp=$(rc71l_read "$sysfs/devices/platform/asus-nb-wmi/ppt_pl1_spl") || tdp=
+    if [[ $tdp =~ ^[1-9][0-9]*$ ]]; then
+      tdp_source=asus-nb-wmi
+    else
+      tdp=
+    fi
+  fi
+
+  for device in "$sysfs"/bus/hid/devices/0003:0B05:1ABE.*; do
+    if [[ -d $device ]]; then
+      ally_hid=true
+      break
+    fi
+  done
+  for device in "$sysfs"/bus/iio/devices/iio:device*; do
+    if [[ $(rc71l_read "$device/name") == "bmi323-imu" ]]; then
+      gyro=true
+      break
+    fi
+  done
+  if [[ -d $sysfs/class/leds/ally:rgb:joystick_rings ]]; then
+    rings=true
+  fi
+
+  jq -n \
+    --arg bios "$(rc71l_read "$sysfs/class/dmi/id/bios_version" || true)" \
+    --arg sleep "$(rc71l_read "$sysfs/power/mem_sleep" || true)" \
+    --arg boost "$boost" --arg boost_access "$boost_access" --arg boost_source "$boost_source" --arg boost_reason "$boost_reason" \
+    --arg charge "$charge" --arg charge_access "$charge_access" \
+    --arg tdp "$tdp" --arg tdp_source "$tdp_source" \
+    --arg inputplumber "$inputplumber" --arg hhd "$hhd" \
+    --arg power_owner "$power_owner" --arg asusd "$asusd" \
+    --argjson ally_hid "$ally_hid" --argjson gyro "$gyro" --argjson rings "$rings" '
+    def known: if . == "" then null else . end;
+    {
+      supported: true,
+      backend: "asus-rog-ally-rc71l",
+      bios: ($bios | known),
+      mem_sleep: ($sleep | known),
+      cpu_boost: {value: ($boost | known), access: $boost_access, source: ($boost_source | known), reason: ($boost_reason | known)},
+      charge_limit: {value: ($charge | tonumber? // null), access: $charge_access},
+      tdp: {
+        sustained_watts: ($tdp | tonumber? // null),
+        source: ($tdp_source | known),
+        access: (if $tdp_source == "" then "unavailable" else "read-only" end)
+      },
+      providers: {
+        inputplumber: $inputplumber,
+        hhd: $hhd,
+        asusd_reachable: ($asusd != ""),
+        power_owner: ($power_owner | known),
+        controller_conflict: ($inputplumber == "active" and $hhd == "active")
+      },
+      input: {ally_hid: $ally_hid, gyro: $gyro, stick_leds: $rings}
+    }'
+}
+
+rc71l_print_status() {
+  jq -r '
+    def discovered: if . then "detected" else "not detected" end;
+    if .supported then
+      "Hardware: ASUS ROG Ally (RC71L)",
+      "BIOS: \(.bios // "unknown")",
+      "Kernel suspend modes: \(.mem_sleep // "unavailable")",
+      "CPU boost: \(.cpu_boost.value // "unknown") (\([.cpu_boost.access, .cpu_boost.source] | map(select(. != null)) | join(", ")))",
+      (if .cpu_boost.reason then .cpu_boost.reason else empty end),
+      "Battery charge limit: \(if .charge_limit.value then (.charge_limit.value | tostring) + "%" else "unknown" end) (\(.charge_limit.access))",
+      "Sustained package limit (SPL): \(if .tdp.sustained_watts then (.tdp.sustained_watts | tostring) + " W" else "unknown" end) (\(.tdp.access)\(if .tdp.source then ", " + .tdp.source else "" end))",
+      "Ally HID: \(.input.ally_hid | discovered), gyro: \(.input.gyro | discovered), stick LEDs: \(.input.stick_leds | discovered)",
+      "InputPlumber: \(.providers.inputplumber), Handheld Daemon: \(.providers.hhd)",
+      (if .providers.asusd_reachable then "ASUS daemon: reachable" else empty end),
+      (if .providers.power_owner then "Detected third-party power manager: \(.providers.power_owner)" else empty end),
+      (if .providers.controller_conflict then "Controller conflict: InputPlumber and Handheld Daemon are both running." else empty end)
+    else
+      "Hardware: unsupported. Handheld supports the original x86 ASUS ROG Ally (RC71L)."
+    end'
+}
+
+rc71l_set_charge_limit() {
+  local sysfs=$1 requested=$2 attribute access asusd owner
+
+  if [[ ! $requested =~ ^(100|[2-9][0-9])$ ]]; then
+    echo 'The battery charge limit requires a whole percentage from 20 to 100.' >&2
+    return 2
+  fi
+  if ! attribute=$(rc71l_battery_threshold "$sysfs"); then
+    echo 'No unique system battery with a readable charge limit was found.' >&2
+    return 1
+  fi
+  owner=$(rc71l_power_owner)
+  asusd=$(rc71l_asusd_owner) || asusd=
+  access=$(rc71l_charge_access "$attribute" "$owner" "$asusd")
+
+  case "$access" in
+  asusd) rc71l_asusd_charge set-property "$asusd" y "$requested" || return 1 ;;
+  writable)
+    if ! printf '%s\n' "$requested" >"$attribute"; then
+      echo 'Battery charge limit could not be updated.' >&2
+      return 1
+    fi
+    ;;
+  managed)
+    printf 'Battery charge limit is managed by %s.\n' "${owner:-the ASUS daemon}" >&2
+    return 1
+    ;;
+  read-only)
+    echo 'Battery charge limit is read-only for this session.' >&2
+    return 1
+    ;;
+  esac
+
+  if [[ $(rc71l_read "$attribute") != "$requested" ]]; then
+    echo 'Battery charge limit did not report the requested value after the update.' >&2
+    return 1
+  fi
+  printf 'Battery charge limit set to %s\n' "$requested"
+}

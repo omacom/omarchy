@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Omarchy Handheld at sign-in
+Exec=/bin/bash -c "exec ~/.local/bin/omarchy-handheld startup launch"
+TryExec=/bin/bash
+Terminal=false
