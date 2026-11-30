@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "ඩොක් එක අක්‍රිය කරන්න"
+  },
+  "update.process.browser": {
+    "label": "බ්‍රවුසරය"
+  },
+  "setup.region.edition": {
+    "label": "සංස්කරණය",
+    "description": "චීන හෝ ගෝලීය යෙදුම්, කෙටිමං යතුරු සහ දර්පණ"
+  },
+  "setup.region.edition.global": {
+    "label": "ගෝලීය"
+  },
+  "setup.region.edition.cn": {
+    "label": "චීනය"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

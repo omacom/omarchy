@@ -133,6 +133,12 @@ finish() {
   # however it was signed in to.
   omarchy-shell omarchy.agents showAgent "$provider" true >/dev/null 2>&1
   install_launcher
+  # A Claude subscription brings the Claude browser extension with it. The
+  # installer is passwordless through etc/sudoers.d/omarchy-chromium-claude
+  # and does nothing once the extension is seeded.
+  if [[ $provider == "claude" ]]; then
+    interruptible omarchy-install-chromium-claude </dev/null >/dev/null 2>&1 || true
+  fi
   if [[ $events == "true" ]]; then
     printf '@@omarchy done %s\n' "$1"
     if [[ ${2:-} == "ready" ]]; then

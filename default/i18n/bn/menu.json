@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "ডক বন্ধ করুন"
+  },
+  "update.process.browser": {
+    "label": "ব্রাউজার"
+  },
+  "setup.region.edition": {
+    "label": "সংস্করণ",
+    "description": "চীন বা বৈশ্বিক অ্যাপ, হটকি ও মিরর"
+  },
+  "setup.region.edition.global": {
+    "label": "বৈশ্বিক"
+  },
+  "setup.region.edition.cn": {
+    "label": "চীন"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

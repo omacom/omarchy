@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Tắt Dock"
+  },
+  "update.process.browser": {
+    "label": "Trình duyệt"
+  },
+  "setup.region.edition": {
+    "label": "Phiên bản",
+    "description": "Ứng dụng, phím tắt và gương Trung Quốc hoặc toàn cầu"
+  },
+  "setup.region.edition.global": {
+    "label": "Toàn cầu"
+  },
+  "setup.region.edition.cn": {
+    "label": "Trung Quốc"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

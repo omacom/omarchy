@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "ڈاک بند کریں"
+  },
+  "update.process.browser": {
+    "label": "براؤزر"
+  },
+  "setup.region.edition": {
+    "label": "ایڈیشن",
+    "description": "چین یا عالمی ایپس، ہاٹ کیز اور مررز"
+  },
+  "setup.region.edition.global": {
+    "label": "عالمی"
+  },
+  "setup.region.edition.cn": {
+    "label": "چین"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }
