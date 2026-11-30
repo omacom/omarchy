@@ -222,6 +222,45 @@ function usageChart(hours, nowSeconds) {
   return { columns: columns, screen: screen, used: used }
 }
 
+// How the charger's power is shared out. Battery status reports the charger's
+// rating ("140W") and, where a sensor gives it, the power drawn from it now
+// ("136.9W"); what flows into the battery is the charge rate, and the rest of
+// the draw is what the system takes. Fractions are of the rating. maxed: the
+// charger gives all it has while the battery gets a small share of it, so a
+// stronger charger would charge faster. Null without a charger rating.
+function chargerFlow(batteryInfo, charging) {
+  var info = batteryInfo || {}
+  var limit = parseFloat(info.charger)
+  if (!(limit > 0)) return null
+
+  var draw = parseFloat(info.charger_draw)
+  var hasDraw = draw >= 0
+  var battery = charging ? Math.max(0, parseFloat(info.rate) || 0) : 0
+  if (hasDraw) battery = Math.min(battery, draw)
+  var system = hasDraw ? Math.max(0, draw - battery) : -1
+
+  function fraction(watts) { return Math.max(0, Math.min(1, watts / limit)) }
+
+  return {
+    limit: limit,
+    draw: hasDraw ? draw : -1,
+    battery: battery,
+    system: system,
+    batteryFraction: fraction(battery),
+    systemFraction: hasDraw ? fraction(system) : 0,
+    maxed: hasDraw && charging && draw >= limit * 0.93 && battery < limit * 0.3
+  }
+}
+
+// A wattage in the shape battery status writes one, for localizeReading:
+// whole watts from 10W up, one decimal below that.
+function wattsReading(watts) {
+  var value = Math.max(0, Number(watts) || 0)
+  if (value >= 10) return Math.round(value) + "W"
+  var rounded = String(Math.round(value * 10) / 10)
+  return rounded + "W"
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     clampIndex: clampIndex,
@@ -241,6 +280,8 @@ if (typeof module !== "undefined") {
     formatSleepTooltip: formatSleepTooltip,
     isLowS0ix: isLowS0ix,
     moveFocus: moveFocus,
-    usageChart: usageChart
+    usageChart: usageChart,
+    chargerFlow: chargerFlow,
+    wattsReading: wattsReading
   }
 }
