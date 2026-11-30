@@ -92,11 +92,14 @@ if len(ident) < 5 or ident[:4] != b"\x7fELF" or ident[4] not in (1, 2):
   sys.exit(0)
 elf_class = "ELF64" if ident[4] == 2 else "ELF32"
 
+c_env = {**os.environ, "LC_ALL": "C", "LANGUAGE": "C"}
+
 hdr = subprocess.run(
   ["readelf", "-h", "--", binary_path],
   stdout=subprocess.PIPE,
   stderr=subprocess.PIPE,
   text=True,
+  env=c_env,
   check=False,
 )
 if hdr.returncode != 0 or hdr.stderr.strip() or not elf_type_re.search(hdr.stdout):
@@ -107,6 +110,7 @@ dyn = subprocess.run(
   stdout=subprocess.PIPE,
   stderr=subprocess.PIPE,
   text=True,
+  env=c_env,
   check=False,
 )
 if dyn.returncode != 0 or dyn.stderr.strip():
@@ -118,6 +122,7 @@ ldp = subprocess.run(
   stdout=subprocess.PIPE,
   stderr=subprocess.DEVNULL,
   text=True,
+  env=c_env,
   check=False,
 )
 for line in ldp.stdout.splitlines():

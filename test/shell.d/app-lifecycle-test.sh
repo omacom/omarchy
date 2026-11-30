@@ -169,8 +169,8 @@ if [[ -f \$src/share/\${name}.desktop ]]; then
 fi
 
 python3 -I - "\$out/bin/\$name" <<'PY' >"\$out/abi.json"
-import json, re, subprocess, sys
-out = subprocess.check_output(["readelf", "-d", sys.argv[1]], text=True)
+import json, os, re, subprocess, sys
+out = subprocess.check_output(["readelf", "-d", sys.argv[1]], text=True, env={**os.environ, "LC_ALL": "C", "LANGUAGE": "C"})
 libs = []
 for line in out.splitlines():
   m = re.search(r"\(NEEDED\)\s+Shared library:\s+\[([^\]]+)\]", line)
@@ -367,14 +367,14 @@ fi
 [[ $(jq -r '.url' "$lock_file") == "$pomo_repo" ]] || fail "collision attempt did not alter installed app"
 pass "colliding app-id from another repository is refused"
 
-# 5. List command (table and JSON).
+# 5. List command (table and JSON, including non-English LANGUAGE=es locale).
 list_table=$(cd "$POISON_CWD" && "$ROOT/bin/omarchy-app-list")
 [[ $list_table == *"alice.pomo"* && $list_table == *"1.0.0"* && $list_table == *"v1.0.0"* && $list_table == *"ok"* ]] ||
   fail "omarchy-app-list table shows installed app" "$list_table"
-list_json=$(cd "$POISON_CWD" && "$ROOT/bin/omarchy-app-list" --json)
+list_json=$(cd "$POISON_CWD" && LANGUAGE=es "$ROOT/bin/omarchy-app-list" --json)
 jq -e 'length == 1 and .[0].id == "alice.pomo" and .[0].abi_ok == true and .[0].abi_status == "ok" and .[0].missing_libs == []' >/dev/null <<<"$list_json" ||
-  fail "omarchy-app-list --json reports healthy app" "$list_json"
-pass "omarchy-app-list reports installed app and static ELF ABI health"
+  fail "omarchy-app-list --json reports healthy app under LANGUAGE=es" "$list_json"
+pass "omarchy-app-list reports installed app and static ELF ABI health (including LANGUAGE=es)"
 
 # 6. Revocation of an already-installed commit must NOT silently report "up to date".
 jq -n --arg sha "$pomo_v1_sha" '{"schema_version":1,"revoked":[{"commit":$sha,"reason":"retroactively revoked"}]}' >"$REVOCATIONS"

@@ -50,6 +50,8 @@ needed_re = re.compile(r"\(NEEDED\)\s+Shared library:\s+\[(.*)\]\s*$")
 disallowed_tag_re = re.compile(r"\((AUDIT|DEPAUDIT|RPATH|RUNPATH)\)")
 elf_type_re = re.compile(r"^\s*Type:\s+(EXEC|DYN)\b", re.MULTILINE)
 
+c_env = {**os.environ, "LC_ALL": "C", "LANGUAGE": "C"}
+
 def load_ldconfig_map():
   libs = {}
   proc = subprocess.run(
@@ -57,6 +59,7 @@ def load_ldconfig_map():
     stdout=subprocess.PIPE,
     stderr=subprocess.DEVNULL,
     text=True,
+    env=c_env,
     check=False,
   )
   for line in proc.stdout.splitlines():
@@ -120,6 +123,7 @@ def check_abi(binary_path):
     stdout=subprocess.PIPE,
     stderr=subprocess.PIPE,
     text=True,
+    env=c_env,
     check=False,
   )
   if hdr.returncode != 0 or hdr.stderr.strip() or not elf_type_re.search(hdr.stdout):
@@ -130,6 +134,7 @@ def check_abi(binary_path):
     stdout=subprocess.PIPE,
     stderr=subprocess.PIPE,
     text=True,
+    env=c_env,
     check=False,
   )
   if dyn.returncode != 0 or dyn.stderr.strip():
