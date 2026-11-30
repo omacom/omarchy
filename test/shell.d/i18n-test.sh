@@ -463,14 +463,32 @@ echo "no session bus" >&2
 exit 1
 STUB
 cp "$work/stubs/busctl" "$work/stubs/fcitx5-remote"
-chmod +x "$work/stubs/busctl" "$work/stubs/fcitx5-remote"
+# The terminal font a language seeds is recorded, never set on this machine.
+export FONT_SET_LOG=$work/font-set.log
+printf '#!/bin/bash\necho "$*" >>"$FONT_SET_LOG"\n' >"$work/stubs/omarchy-font-set"
+chmod +x "$work/stubs/busctl" "$work/stubs/fcitx5-remote" "$work/stubs/omarchy-font-set"
 cjk_output=$(TEST_SUDO_GRANT=1 omarchy-language ja </dev/null 2>&1) || fail "a CJK language switches without a reachable Fcitx" "$cjk_output"
 assert_bash_equal "$(cat "$OMARCHY_LANGUAGE_FILE")" "ja" "a CJK language switches without a reachable Fcitx"
 [[ $cjk_output == *"Setup > Keyboard > Input Methods"* ]] && pass "an input method that could not be added is named with where to add it" || fail "an input method that could not be added is named with where to add it" "$cjk_output"
 grep -q 'Noto Sans CJK JP' "$cjk_font" && pass "Japanese seeds Japanese glyph forms" || fail "Japanese seeds Japanese glyph forms"
 TEST_SUDO_GRANT=1 omarchy-language ko </dev/null 2>/dev/null
 grep -q 'Noto Sans CJK JP' "$cjk_font" && pass "a second CJK language keeps the glyph forms already chosen" || fail "a second CJK language keeps the glyph forms already chosen"
-rm -f "$work/stubs/busctl" "$work/stubs/fcitx5-remote" "$cjk_font"
+[[ ! -e $FONT_SET_LOG ]] && pass "Japanese and Korean keep the terminal font" || fail "Japanese and Korean keep the terminal font" "$(<"$FONT_SET_LOG")"
+
+# Simplified Chinese also takes the terminal font that draws Han itself, live
+# when switched to and through files alone at install, unless a font was chosen.
+mkdir -p "$work/home"
+HOME=$work/home TEST_SUDO_GRANT=1 omarchy-language zh-CN </dev/null 2>/dev/null
+assert_bash_equal "$(cat "$FONT_SET_LOG")" "Maple Mono NF CN" "Simplified Chinese sets Maple Mono NF CN as the terminal font"
+: >"$FONT_SET_LOG"
+HOME=$work/home OMARCHY_LANGUAGE_FILE=$work/seeded-language omarchy-language seed zh-CN
+assert_bash_equal "$(cat "$FONT_SET_LOG")" "--seed Maple Mono NF CN" "a Simplified Chinese install seeds the font without a session"
+: >"$FONT_SET_LOG"
+mkdir -p "$work/home/.config/fontconfig"
+: >"$work/home/.config/fontconfig/fonts.conf"
+HOME=$work/home TEST_SUDO_GRANT=1 omarchy-language zh-CN </dev/null 2>/dev/null
+assert_bash_equal "$(cat "$FONT_SET_LOG")" "" "Simplified Chinese keeps a font the user chose"
+rm -f "$work/stubs/busctl" "$work/stubs/fcitx5-remote" "$work/stubs/omarchy-font-set" "$cjk_font"
 
 # Formats set the categories that say how things are written, never the
 # language, from a region the passwordless helper generates; following the
