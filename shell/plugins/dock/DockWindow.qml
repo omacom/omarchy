@@ -81,7 +81,9 @@ PanelWindow {
   readonly property int gap: Style.spacing.xs
   // A screen edge too short for every slot at full size shrinks the icons
   // and their insets together, so the first and last apps stay on screen.
-  readonly property int edgeRoom: screen ? (vertical ? screen.height : screen.width) - Style.gapsOut * 2 : 0
+  // The window spans its edge less whatever the bar reserves on it, and only
+  // its depth follows the slots, so its length is the room the dock has.
+  readonly property int edgeRoom: (vertical ? height : width) - Style.gapsOut * 2
   readonly property int baseIconSize: Math.round(36 * Style.fontScale)
   readonly property real fitScale: edgeRoom > 0
     ? Math.min(1, edgeRoom / ((appRepeater.count + 1) * (baseIconSize + Style.spacing.md * 2)))
