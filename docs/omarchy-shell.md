@@ -462,6 +462,4 @@ A widget keeps running when it moves to another section, whether dragged or move
 
 ### Touch input at the lock screen
 
-Install `qt6-virtualkeyboard`, create `~/.config/omarchy/lock-touch-keyboard`,
-and run `omarchy restart shell`. Tap the password field to open the embedded
-Qt keyboard. Remove the file and restart the shell to disable this feature.
+Create `~/.config/omarchy/lock-touch-keyboard` and run `omarchy restart shell`. Tap the password field with a finger or stylus to open the lock keyboard. It offers letters, digits, punctuation, and a selection of accented Latin characters. Remove the file and restart the shell to disable it.
