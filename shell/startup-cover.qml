@@ -13,7 +13,7 @@ import qs.Commons as Commons
 // load. The shell (BackgroundIntro.qml) says over the socket below when to
 // reveal the desktop; this fills its bar and fades out then, and quits, which
 // tells the shell the reveal is over. It fades out after 10 seconds whatever
-// the shell does.
+// the shell does. After first-boot setup it draws setup's finished icon instead.
 ShellRoot {
   id: root
 
@@ -22,7 +22,41 @@ ShellRoot {
   // after the login screen, the bar starts empty, as the splash's does after
   // Enter.
   readonly property string splashBar: String(splashProgress.text() || "").trim()
-  readonly property bool barShown: splashBar !== "none"
+  readonly property bool barShown: !setupIcon && splashBar !== "none"
+
+  // The first login after first-boot setup comes from setup's last frame, its
+  // finished icon, not from the splash: omarchy-provision-owner says where it
+  // drew it, as "<width> <height> <x> <y> <column> <row> <background> <color>"
+  // in the console's pixels (progress_icon_pixels), and this draws it there,
+  // without the logo and bar, so the desktop rises out of that frame.
+  readonly property var setupIcon: {
+    const fields = String(Quickshell.env("OMARCHY_STARTUP_COVER_ICON") || "").trim().split(/\s+/)
+    if (fields.length !== 8) return null
+    const numbers = fields.slice(0, 6).map(Number)
+    if (numbers.some(n => !isFinite(n) || n < 0) || !(numbers[0] > 0 && numbers[1] > 0 && numbers[4] > 0 && numbers[5] > 0)) return null
+    if (!fields.slice(6).every(c => /^#[0-9a-fA-F]{6}$/.test(c))) return null
+    return { width: numbers[0], height: numbers[1], x: numbers[2], y: numbers[3], column: numbers[4], row: numbers[5], background: fields[6], color: fields[7] }
+  }
+  // Omarchy's icon on its 15 x 15 grid, as install/provisioning/progress-icon.sh
+  // draws it, as runs of filled squares: [row, first column, columns].
+  readonly property var setupIconRuns: {
+    const mask = [
+      "111111111111111", "100000010000001", "101111110001101", "101000000000101",
+      "101000000000101", "101000000000101", "101000000000101", "111000000000101",
+      "101000000000101", "101000000000101", "101000000000101", "101000000000101",
+      "101111111111101", "100000010000001", "111111110111111"
+    ]
+    const runs = []
+    mask.forEach((line, row) => {
+      for (let column = 0; column < line.length;) {
+        let end = column
+        while (line[end] === "1") end++
+        if (end > column) runs.push([row, column, end - column])
+        column = end + 1
+      }
+    })
+    return runs
+  }
   readonly property real startProgress: Math.min(Math.max(Number(splashBar) || 0, 0), 0.95)
   // Fake progress, as nothing reports how far startup has got: from rest at
   // startProgress it picks up within half a second, then slows as it nears
@@ -141,11 +175,46 @@ ShellRoot {
 
       Rectangle {
         anchors.fill: parent
-        color: Commons.Color.splashBackground
+        color: root.setupIcon ? root.setupIcon.background : Commons.Color.splashBackground
         opacity: root.coverOpacity
+
+        // Setup's icon, from the console's pixels to this monitor's: the same
+        // place where the mode is the console's, else scaled to fit, centered.
+        Item {
+          id: iconDrawing
+
+          readonly property var monitor: Hyprland.monitorFor(cover.modelData)
+          readonly property real physicalWidth: monitor ? monitor.lastIpcObject.width || 0 : 0
+          readonly property real physicalHeight: monitor ? monitor.lastIpcObject.height || 0 : 0
+          readonly property real fit: root.setupIcon ? Math.min(physicalWidth / root.setupIcon.width, physicalHeight / root.setupIcon.height) : 0
+          readonly property real left: root.setupIcon ? (physicalWidth - root.setupIcon.width * fit) / 2 : 0
+          readonly property real top: root.setupIcon ? (physicalHeight - root.setupIcon.height * fit) / 2 : 0
+          readonly property real monitorScale: monitor && monitor.scale > 0 ? monitor.scale : 1
+
+          // A grid line in whole pixels, so neighbouring runs share their edge.
+          function edgeX(column) { return Math.round(left + (root.setupIcon.x + column * root.setupIcon.column) * fit) / monitorScale }
+          function edgeY(row) { return Math.round(top + (root.setupIcon.y + row * root.setupIcon.row) * fit) / monitorScale }
+
+          anchors.fill: parent
+          visible: !!root.setupIcon && fit > 0
+
+          Repeater {
+            model: iconDrawing.visible ? root.setupIconRuns : []
+
+            Rectangle {
+              required property var modelData
+              x: iconDrawing.edgeX(modelData[1])
+              y: iconDrawing.edgeY(modelData[0])
+              width: iconDrawing.edgeX(modelData[1] + modelData[2]) - x
+              height: iconDrawing.edgeY(modelData[0] + 1) - y
+              color: root.setupIcon.color
+            }
+          }
+        }
 
         Loader {
           id: logo
+          active: !root.setupIcon
           anchors.centerIn: parent
           width: Math.min(810, Math.max(0, parent.width / cover.splashUnit - 80)) * cover.splashUnit
           height: width * 19 / 81

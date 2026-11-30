@@ -1445,6 +1445,8 @@ run_setup() {
     echo
     say --foreground 1 "$(omarchy_form_text ownerSetup.finalizeWarning "$LOG_FILE")"
     sleep 3
+  else
+    hand_icon_to_cover
   fi
 
   # Deferred first boot hands straight off to the display manager: greetd starts
@@ -1453,6 +1455,22 @@ run_setup() {
   # here — that send-off belongs to a direct install, not first-boot setup. The
   # finished progress bar is the last frame; clearing it for a "Starting
   # Omarchy..." card would only add a flash of screen before the handoff.
+}
+
+# The finished icon is setup's last frame, so the desktop's startup cover draws
+# it again where it was, without the text, in place of the boot logo
+# (shell/startup-cover.qml). The owner's first shell takes it, once
+# (omarchy-launch-shell). Only a nicety: nothing here may fail setup.
+hand_icon_to_cover() {
+  local width height pixels home
+  { IFS=, read -r width height </sys/class/graphics/fb0/virtual_size; } 2>/dev/null || return 0
+  [[ $width =~ ^[0-9]+$ && $height =~ ^[0-9]+$ ]] || return 0
+  pixels=$(progress_icon_pixels "$width" "$height") || return 0
+  home=$(getent passwd "$username" | cut -d: -f6) && [[ -n $home ]] || return 0
+  # kmscon's background and green (install/provisioning/kmscon.sh).
+  runuser -u "$username" -- mkdir -p "$home/.local/state/omarchy" &&
+    printf '%s %s %s #1a1b26 #9ece6a\n' "$width" "$height" "$pixels" |
+    runuser -u "$username" -- tee "$home/.local/state/omarchy/setup-cover" >/dev/null || true
 }
 
 # A failed first-boot setup must not strand the machine at a user-less login

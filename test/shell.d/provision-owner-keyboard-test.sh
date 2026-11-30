@@ -442,7 +442,31 @@ pass "off a virtual console the layout is persisted and checked without loadkeys
   [[ ! -s "$tmp/finish-started" ]] ||
     fail "progress_icon_finish spawns no stty or sed" "$(cat "$tmp/finish-started")"
   pass "progress_icon_finish completes swiftly in bounded frames without spawning helpers"
+
+  # The startup cover redraws the finished icon where kmscon drew it, so its
+  # pixels are measured as kmscon lays out cells: whole ones, centered. A
+  # 1280 x 800 console of 160 x 42 cells (8 x 19) draws it at 520,210.
+  progress_icon_term_size() { echo "42 160"; }
+  progress_icon_cell_size() { echo "8 16"; }
+  progress_icon_layout /dev/null 78
+  [[ $(progress_icon_pixels 1280 800) == "520 210 16 19" ]] ||
+    fail "the icon's pixels on a 1280 x 800 kmscon console" "$(progress_icon_pixels 1280 800)"
+  # At scale 3 a grid row is three half cells, here 28.5 pixels.
+  progress_icon_term_size() { echo "60 200"; }
+  progress_icon_layout /dev/null 78
+  (( ICON_SCALE == 3 )) && [[ $(progress_icon_pixels 2000 1140) == *" 28.5" ]] ||
+    fail "a grid row of three half cells keeps its half pixel" "scale=$ICON_SCALE $(progress_icon_pixels 2000 1140)"
+  ! progress_icon_pixels 100 30 >/dev/null || fail "a console smaller than its grid has no pixels to give"
+  pass "the finished icon's place is measured in kmscon's pixels"
 )
+
+# The startup cover keeps its own copy of the icon to draw after setup, which
+# must stay the one setup draws.
+icon_mask() { grep -oE '\b[01]{15}\b' "$1" | tr -d '\n'; }
+cover_mask=$(icon_mask "$ROOT/shell/startup-cover.qml")
+(( ${#cover_mask} == 225 )) && [[ $cover_mask == "$(icon_mask "$ROOT/install/provisioning/progress-icon.sh")" ]] ||
+  fail "the startup cover draws the icon setup draws"
+pass "the startup cover draws the icon setup draws"
 
 # The steps around the keyboard: the language first boot opens in and applies,
 # the order of the account questions, and the console font that decides what

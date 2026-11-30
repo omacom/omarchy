@@ -13,6 +13,7 @@
 #   progress_icon_static                     clear and draw the trace so far
 #   progress_icon_frame <pm> [status] [tip]  ease toward pm and draw one frame
 #   progress_icon_finish                     ease to the end and draw it solid
+#   progress_icon_pixels <width> <height>    where the solid icon is, in pixels
 #
 # Frames go to stdout; the caller points that at the console.
 
@@ -26,6 +27,7 @@ PROGRESS_ICON_ESCAPE=$'\033''\[[0-9;?]*[A-Za-z]'
 # paints the full stroke width, starting at the bottom middle of the outer ring.
 ICON_WIDTH=30
 ICON_COLUMN=2
+ICON_SCALE=1
 ICON_HEIGHT=15
 ICON_TOP=1
 ICON_LEFT=1
@@ -147,6 +149,7 @@ progress_icon_build() {
     111111110111111
   )
   progress_icon_column "$scale"
+  ICON_SCALE=$scale
   ICON_WIDTH=$((15 * ICON_COLUMN))
   ICON_HEIGHT=$(((15 * scale + 1) / 2))
   ICON_ORDER=() ICON_TRACE=() ICON_FILL=()
@@ -316,6 +319,24 @@ progress_icon_layout() {
   ICON_TEXT_WIDTH=$((cols - 2))
   (( ICON_TEXT_WIDTH > ICON_TEXT_LIMIT )) && ICON_TEXT_WIDTH=$ICON_TEXT_LIMIT
   return 0
+}
+
+# Print "<x> <y> <column> <row>": where the last layout put the icon on a
+# <width> x <height> pixel console, and the size of one square of its 15 x 15
+# grid. kmscon fills the screen with whole cells and centers them, and the cell
+# is measured from that, not from the font probe, which kmscon doesn't answer.
+progress_icon_pixels() {
+  local width=$1 height=$2 rows cols cell_width cell_height half row
+  read -r rows cols <<<"$ICON_SIZE"
+  (( rows > 0 && cols > 0 && width >= cols && height >= rows )) || return 1
+  cell_width=$((width / cols)) cell_height=$((height / rows))
+  half=$((ICON_SCALE * cell_height))
+  row=$((half / 2))
+  (( half % 2 )) && row+=".5"
+  printf '%d %d %d %s\n' \
+    "$(( (width - cols * cell_width) / 2 + (ICON_LEFT - 1) * cell_width ))" \
+    "$(( (height - rows * cell_height) / 2 + (ICON_TOP - 1) * cell_height ))" \
+    "$((ICON_COLUMN * cell_width))" "$row"
 }
 
 progress_icon_static() {
