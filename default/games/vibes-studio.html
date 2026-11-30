@@ -1,0 +1,2129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Vibes</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --background: #1a1b26;
+    --foreground: #a9b1d6;
+    --bright_foreground: #c0caf5;
+    --accent: #7aa2f7;
+    --muted: #414868;
+    --red: #f7768e;
+    --green: #9ece6a;
+    --yellow: #e0af68;
+    --blue: #7aa2f7;
+    --magenta: #bb9af7;
+    --cyan: #0db9d7;
+    --orange: #ff9e64;
+    --border: color-mix(in srgb, var(--foreground) 14%, var(--background));
+    --border-hi: color-mix(in srgb, var(--foreground) 28%, var(--background));
+    --surface: color-mix(in srgb, var(--background) 85%, black);
+    --surface-deep: color-mix(in srgb, var(--background) 70%, black);
+    --surface-hi: color-mix(in srgb, var(--foreground) 9%, var(--background));
+    --plate: color-mix(in srgb, var(--background) 62%, black);
+    --shadow: color-mix(in srgb, var(--background) 38%, black);
+    --ink: var(--bright_foreground);
+    --dim: color-mix(in srgb, var(--foreground) 55%, var(--background));
+    --phosphor: var(--green);
+    --bad: var(--red);
+    --warn: var(--yellow);
+    --candy: 62%;
+    --title-shadow: color-mix(in srgb, var(--accent) 36%, var(--shadow));
+    --grid: color-mix(in srgb, var(--accent) 10%, transparent);
+    --scan-ink: color-mix(in srgb, black 20%, transparent);
+    --scanlines: repeating-linear-gradient(to bottom, transparent 0 2px, var(--scan-ink) 2px 3px);
+    --rainbow: var(--red), var(--orange), var(--yellow), var(--green), var(--cyan), var(--blue), var(--magenta), var(--red);
+    --logo-filter: drop-shadow(2px 2px 0 var(--shadow));
+    --font: "JetBrainsMono Nerd Font", "JetBrains Mono", ui-monospace, monospace;
+    --sidebar-w: 36%;
+    --sidebar-h: 48%;
+  }
+  [data-mode="light"] {
+    color-scheme: light;
+    --surface: color-mix(in srgb, var(--background) 92%, black);
+    --surface-deep: color-mix(in srgb, var(--background) 84%, black);
+    --surface-hi: color-mix(in srgb, var(--foreground) 7%, var(--background));
+    --plate: color-mix(in srgb, var(--background) 88%, var(--foreground));
+    --shadow: color-mix(in srgb, var(--foreground) 42%, var(--background));
+    --ink: color-mix(in srgb, var(--foreground) 95%, black);
+    --phosphor: color-mix(in srgb, var(--green) 62%, black);
+    --bad: color-mix(in srgb, var(--red) 80%, black);
+    --warn: color-mix(in srgb, var(--yellow) 58%, black);
+    --candy: 74%;
+    --title-shadow: color-mix(in srgb, var(--accent) 45%, var(--background));
+    --scan-ink: color-mix(in srgb, var(--foreground) 6%, transparent);
+    --logo-filter: saturate(1.15) brightness(0.82) drop-shadow(2px 2px 0 var(--shadow));
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--background); color: var(--foreground);
+    font-family: var(--font); font-size: 13px; line-height: 1.5;
+    user-select: none; -webkit-font-smoothing: antialiased;
+  }
+  button, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: none; }
+  .hidden { display: none !important; }
+
+  /* ---- Launcher View (Cracktro) ----------------------------------------- */
+  #launcher-view { position: fixed; inset: 0; z-index: 10; }
+  #launcher-view canvas { position: fixed; left: 0; top: 0; image-rendering: pixelated; outline: none; }
+  #crt {
+    position: fixed; inset: 0; pointer-events: none;
+    background:
+      repeating-linear-gradient(to bottom, transparent 0 calc(var(--px, 3px) * .62), rgba(0,0,0,var(--scan, .28)) calc(var(--px, 3px) * .62) var(--px, 3px)),
+      radial-gradient(ellipse at center, transparent 58%, rgba(0,0,0,var(--vignette, .45)) 100%);
+    box-shadow: inset 0 0 90px rgba(0,0,0,var(--vignette, .45));
+  }
+  #crt::before { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255,255,255,.07) 0%, transparent 28%); }
+  #crt::after { content: ""; position: absolute; left: 0; right: 0; height: 22vh; top: -22vh; background: linear-gradient(to bottom, transparent, rgba(255,255,255,.04), transparent); animation: hum 7s linear infinite; }
+  @keyframes hum { to { transform: translateY(125vh); } }
+  @media (prefers-reduced-motion: reduce) { #crt::after { animation: none; } }
+
+  /* ---- Studio (same world as the cracktro) ------------------------------ */
+  #studio-view {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    background: var(--surface-deep);
+  }
+  #studio-view :focus-visible:not(#prompt-input) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  @keyframes copper-x { to { background-position: 100% 0; } }
+  @keyframes copper-y { to { background-position: 0 100%; } }
+  @keyframes hue-frame {
+    0%, 100% { border-color: var(--red); } 14% { border-color: var(--orange); } 28% { border-color: var(--yellow); }
+    42% { border-color: var(--green); } 57% { border-color: var(--cyan); } 71% { border-color: var(--blue); } 85% { border-color: var(--magenta); }
+  }
+  @keyframes blink { 50% { opacity: 0.25; } }
+  @keyframes grid-roll { to { background-position: 0 0, 0 0, 0 32px, 0 32px, 0 0; } }
+
+  /* Keys: a face, a 1px top highlight and a 2px lip that the key sinks into */
+  .key, .quick-prompt {
+    --face: var(--surface-hi); --hi: var(--border-hi); --lip: var(--shadow);
+    color: var(--foreground);
+  }
+  .key, .kbd, .quick-prompt, .seg button.active, .msg-reloaded button {
+    background: var(--face); border-radius: 2px;
+    box-shadow: inset 0 1px 0 var(--hi), 0 2px 0 var(--lip);
+  }
+  .key, .quick-prompt, .msg-reloaded button {
+    transition: transform 60ms, box-shadow 60ms, filter 60ms, color 60ms;
+  }
+  .key:hover:not(:disabled), .quick-prompt:hover, .msg-reloaded button:hover {
+    transform: translateY(1px); box-shadow: inset 0 1px 0 var(--hi), 0 1px 0 var(--lip);
+    filter: brightness(1.08);
+  }
+  .key:active:not(:disabled), .quick-prompt:active, .msg-reloaded button:active {
+    transform: translateY(2px); box-shadow: inset 0 1px 0 var(--hi), 0 0 0 var(--lip);
+  }
+  .key:disabled { opacity: 0.4; cursor: default; }
+  .key:not(.candy):hover:not(:disabled), .quick-prompt:hover { color: var(--ink); }
+
+  /* Candy keys take their hue from --k, like the cracktro's deck */
+  .candy, .kbd, .seg button.active, .msg-reloaded button {
+    --face: color-mix(in srgb, var(--k, var(--accent)) var(--candy), white);
+    --hi: color-mix(in srgb, var(--k, var(--accent)) 28%, white);
+    --lip: color-mix(in srgb, var(--k, var(--accent)) 45%, black);
+    color: color-mix(in srgb, var(--k, var(--accent)) 14%, black);
+    font-weight: 800;
+  }
+  .k-red, .kbd.red { --k: var(--red); }
+  .k-green { --k: var(--green); }
+  .k-yellow { --k: var(--yellow); }
+  .k-cyan { --k: var(--cyan); }
+  .k-magenta { --k: var(--magenta); }
+
+  .kbd {
+    display: inline-block; min-width: 18px; padding: 0 5px; text-align: center;
+    font-size: 10.5px; line-height: 16px; margin-bottom: 2px;
+  }
+
+  /* ---- Top bar ---------------------------------------------------------- */
+  #topbar {
+    height: 46px; flex-shrink: 0; position: relative; z-index: 5;
+    background: var(--scanlines), var(--plate); border-bottom: 1px solid var(--shadow);
+    display: flex; align-items: center; padding: 0 12px 2px; gap: 12px;
+  }
+  /* Copper hairline: the cracktro's rainbow bar, running along the bottom edge */
+  #topbar::after, #splitter::before {
+    content: ""; position: absolute;
+    background: linear-gradient(90deg, var(--rainbow)) 0 0 / 50% 100% repeat;
+    animation: copper-x 9s linear infinite;
+  }
+  #topbar::after { left: 0; right: 0; bottom: 0; height: 2px; }
+  #studio-view.busy #topbar::after { height: 3px; animation-duration: 2.2s; }
+
+  .bar-group { display: flex; align-items: center; gap: 8px; }
+  .bar-left { flex: 1 1 0; min-width: 0; }
+  .bar-right { flex: 1 1 0; justify-content: flex-end; min-width: max-content; }
+  .bar-btn {
+    display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+    padding: 4px 9px; font-size: 12px; white-space: nowrap;
+  }
+  .bar-btn .kbd { margin-bottom: 0; box-shadow: inset 0 1px 0 var(--hi), 0 1px 0 var(--lip); }
+  .bar-btn.quit { color: var(--bad); }
+
+  .game-id { display: flex; align-items: center; gap: 10px; min-width: 0; margin-left: 4px; }
+  /* Carousel tile: dark inner ring, hue-cycling frame, hard pixel shadow */
+  #bar-icon {
+    width: 32px; height: 32px; flex-shrink: 0; padding: 1px; image-rendering: pixelated;
+    background: var(--surface-deep); border: 2px solid var(--accent);
+    box-shadow: 2px 2px 0 var(--shadow);
+    animation: hue-frame 7s linear infinite;
+  }
+  .game-id .title {
+    color: var(--ink); font-size: 14px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+    text-shadow: 2px 2px 0 var(--title-shadow);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 2px;
+  }
+  .dot { width: 7px; height: 7px; background: var(--green); display: inline-block; flex-shrink: 0; }
+  .dot.pulse { box-shadow: 0 0 8px var(--green); }
+  .dot.busy { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); animation: blink 1s steps(2, jump-none) infinite; }
+
+  .seg {
+    display: flex; gap: 2px; padding: 3px 3px 5px;
+    background: var(--surface-deep); box-shadow: inset 0 2px 0 var(--shadow);
+  }
+  .seg button {
+    padding: 2px 12px; font-size: 12px; color: var(--foreground); white-space: nowrap;
+    letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .seg button:hover:not(.active) { color: var(--ink); }
+
+  /* ---- Stage ------------------------------------------------------------ */
+  #studio-main { flex: 1; min-height: 0; display: flex; position: relative; }
+  #stage { flex: 1 1 0; min-width: 280px; min-height: 0; position: relative; background: var(--background); overflow: hidden; }
+  #game-frame { width: 100%; height: 100%; border: 0; display: block; background: var(--background); }
+
+  /* New game: an attract screen with a cartridge rack */
+  #new-game-stage {
+    position: absolute; inset: 0; display: grid; place-items: center; overflow: auto;
+    padding: 24px; text-align: center;
+    background:
+      var(--scanlines),
+      radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 68%),
+      linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 32px 32px,
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 32px 32px,
+      var(--background);
+    animation: grid-roll 2.4s linear infinite;
+  }
+  /* While the agent builds, the card gives way to the Greetz Cracktro canvas */
+  #making-screen { display: none; position: absolute; left: 0; top: 0; image-rendering: pixelated; animation: making-in 280ms steps(7); }
+  #btn-making-mute {
+    display: none; position: absolute; left: 50%; bottom: calc(20% + 14px); transform: translateX(-50%); z-index: 3;
+    align-items: center; gap: 6px; padding: 4px 10px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  #btn-making-mute:hover:not(:disabled) { transform: translate(-50%, 1px); }
+  #btn-making-mute:active:not(:disabled) { transform: translate(-50%, 2px); }
+  #new-game-stage.making { padding: 0; overflow: hidden; background: var(--background); animation: none; }
+  #new-game-stage.making .new-card { display: none; }
+  #new-game-stage.making #making-screen { display: block; }
+  #new-game-stage.making #btn-making-mute { display: inline-flex; }
+  #new-game-stage.making::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--scanlines); }
+  @keyframes making-in { from { opacity: 0; } }
+  .new-card {
+    width: min(520px, 100%); padding: 22px 26px 26px;
+    background: var(--surface); border: 2px solid var(--accent);
+    outline: 1px solid var(--shadow); outline-offset: -4px;
+    box-shadow: 5px 5px 0 var(--shadow);
+    animation: hue-frame 7s linear infinite;
+  }
+  .new-card h2 {
+    font-size: clamp(22px, 3.4vw, 36px); font-weight: 800; letter-spacing: 0.16em; line-height: 1.2;
+    color: transparent; background: linear-gradient(90deg, var(--rainbow)) 0 0 / 50% 100% repeat;
+    -webkit-background-clip: text; background-clip: text;
+    filter: var(--logo-filter); animation: copper-x 6s linear infinite;
+  }
+  .new-card .insert {
+    color: var(--phosphor); font-size: 11px; font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase;
+    margin: 4px 0 12px; animation: blink 1.2s steps(2, jump-none) infinite;
+  }
+  .new-card p { color: var(--foreground); font-size: 12.5px; margin-bottom: 18px; }
+  .idea-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 10px; }
+  .idea-chip { padding: 8px 10px; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
+  .idea-chip::before { content: "▸ "; }
+  .idea-chip:nth-child(4n+1) { --k: var(--cyan); }
+  .idea-chip:nth-child(4n+2) { --k: var(--yellow); }
+  .idea-chip:nth-child(4n+3) { --k: var(--magenta); }
+  .idea-chip:nth-child(4n+4) { --k: var(--green); }
+
+  /* Play Mode hover-reveal bar (invisible until pointer touches top edge) */
+  #play-hover-zone {
+    position: absolute; top: 0; left: 0; right: 0; height: 14px; z-index: 6;
+  }
+  #play-hover-bar {
+    position: absolute; top: 8px; left: 50%; transform: translate(-50%, -150%);
+    z-index: 7; display: flex; align-items: center; gap: 6px;
+    padding: 5px 8px 7px;
+    background: var(--scanlines), var(--plate);
+    border: 1px solid var(--border-hi);
+    box-shadow: 3px 3px 0 var(--shadow);
+    opacity: 0; pointer-events: none;
+    transition: transform 140ms ease-out, opacity 140ms ease-out;
+  }
+  #play-hover-bar::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+    background: linear-gradient(90deg, var(--rainbow)) 0 0 / 50% 100% repeat;
+  }
+  #play-hover-zone:hover + #play-hover-bar,
+  #play-hover-bar:hover,
+  #play-hover-bar:focus-within {
+    transform: translate(-50%, 0); opacity: 1; pointer-events: auto;
+  }
+
+  /* Hot-reload pill and error bar over the stage */
+  #stage-toast, .msg-reloaded {
+    background: color-mix(in srgb, var(--green) 13%, var(--surface));
+    border: 1px solid var(--phosphor); color: var(--phosphor);
+    box-shadow: 2px 2px 0 color-mix(in srgb, var(--green) 40%, var(--shadow));
+    font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  #stage-toast {
+    position: absolute; bottom: 14px; left: 14px; pointer-events: none;
+    padding: 5px 11px; display: flex; align-items: center; gap: 8px;
+    opacity: 0; transform: translateY(8px); transition: opacity 120ms, transform 120ms steps(4);
+  }
+  #stage-toast.show { opacity: 1; transform: translateY(0); }
+
+  #error-banner {
+    position: absolute; bottom: 14px; left: 14px; right: 14px; max-width: 680px;
+    background: color-mix(in srgb, var(--red) 10%, var(--surface));
+    border: 2px solid var(--red); box-shadow: 3px 3px 0 var(--shadow);
+    padding: 7px 10px 9px; font-size: 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  #error-banner .err-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bad); min-width: 0; }
+  #error-banner .err-actions { display: flex; gap: 8px; flex-shrink: 0; }
+  .fix-btn { padding: 3px 10px; font-size: 11.5px; white-space: nowrap; }
+
+  /* ---- Splitter --------------------------------------------------------- */
+  #splitter {
+    width: 9px; cursor: col-resize; flex-shrink: 0; position: relative;
+    background: var(--plate);
+    box-shadow: inset 1px 0 0 var(--shadow), inset -1px 0 0 var(--shadow);
+  }
+  #splitter::before {
+    top: 0; bottom: 0; left: 4px; width: 1px; opacity: 0.6;
+    background: linear-gradient(180deg, var(--rainbow)) 0 0 / 100% 50% repeat;
+    animation-name: copper-y;
+  }
+  /* Grip: three pixels */
+  #splitter::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1px 0 0 -1px;
+    background: var(--ink); box-shadow: 0 -8px 0 var(--ink), 0 8px 0 var(--ink), 0 0 0 2px var(--plate), 0 -8px 0 2px var(--plate), 0 8px 0 2px var(--plate);
+  }
+  #splitter:hover::before, #splitter.dragging::before,
+  #studio-view.busy #splitter::before { left: 3px; width: 3px; opacity: 1; }
+
+  /* ---- Vibe deck -------------------------------------------------------- */
+  #sidebar {
+    width: var(--sidebar-w); min-width: 320px; max-width: 60%; flex-shrink: 0;
+    background: var(--background); display: flex; flex-direction: column;
+    min-height: 0; user-select: text;
+  }
+  .side-head {
+    padding: 8px 12px 10px; flex-shrink: 0;
+    background: var(--scanlines), var(--plate); border-bottom: 1px solid var(--shadow);
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; font-size: 11.5px;
+  }
+  .agent-picker { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1 1 250px; color: var(--accent); }
+  .no-agent-badge { color: var(--warn); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; font-size: 11px; }
+  .setup-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .setup-actions .candy { padding: 5px 12px; font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .setup-actions .key:not(.candy) { padding: 5px 10px; font-size: 11.5px; }
+  #agent-select, #model-select {
+    font-family: inherit; font-size: 11.5px; font-weight: 700; height: 24px;
+    color: var(--ink); background: var(--surface-hi);
+    border: 0; border-radius: 2px; padding: 0 6px;
+    box-shadow: inset 0 1px 0 var(--border-hi), 0 2px 0 var(--shadow);
+    outline: none; cursor: pointer; min-width: 0;
+  }
+  #agent-select { flex: 0 1 auto; }
+  #model-select { flex: 1 1 0; max-width: 280px; font-weight: 500; text-overflow: ellipsis; }
+  #agent-select:hover:not(:disabled), #model-select:hover:not(:disabled) { filter: brightness(1.08); }
+  #agent-select:focus-visible, #model-select:focus-visible { box-shadow: inset 0 1px 0 var(--border-hi), 0 2px 0 var(--accent); }
+  #agent-select:disabled, #model-select:disabled { opacity: 0.5; cursor: default; }
+  .side-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin-left: auto; }
+  .chip-btn { padding: 3px 9px; font-size: 11px; white-space: nowrap; }
+  .chip-btn.undo:not(:disabled) { color: var(--warn); }
+  .chip-btn.stop { --k: var(--red); color: var(--bad); }
+
+  #chat-log {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 14px;
+    display: flex; flex-direction: column; gap: 12px;
+    font-size: 12.5px; line-height: 1.55;
+    scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
+  }
+  /* Empty state: a prompt deck with cartridges to slot in */
+  .chat-empty {
+    margin: auto 0; padding: 0 14px 16px; text-align: left;
+    background: var(--surface); border: 2px solid var(--border-hi);
+    box-shadow: 4px 4px 0 var(--shadow); color: var(--foreground); font-size: 12px;
+  }
+  .chat-empty strong {
+    display: block; margin: 0 -14px 12px; padding: 8px 14px 7px;
+    background: var(--scanlines), var(--plate);
+    border-bottom: 2px solid; border-image: linear-gradient(90deg, var(--rainbow)) 1;
+    color: var(--ink); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase;
+    text-shadow: 2px 2px 0 var(--title-shadow);
+  }
+  .chat-empty strong::before { content: "▸ "; color: var(--accent); text-shadow: none; }
+  .chat-empty strong::after { content: " █"; color: var(--phosphor); text-shadow: none; animation: blink 1s steps(2, jump-none) infinite; }
+  .chat-empty code, .msg-reply code {
+    background: var(--surface-hi); padding: 1px 4px; border: 1px solid var(--border);
+    color: var(--ink); font-size: 11.5px;
+  }
+  .chat-empty .quick-prompts { display: flex; flex-direction: column; gap: 9px; margin-top: 14px; }
+  .quick-prompt { text-align: left; padding: 7px 10px; font-size: 11.5px; border-left: 4px solid var(--k); }
+  .quick-prompt:nth-child(3n+1) { --k: var(--cyan); }
+  .quick-prompt:nth-child(3n+2) { --k: var(--yellow); }
+  .quick-prompt:nth-child(3n+3) { --k: var(--magenta); }
+
+  .msg-user {
+    background: var(--surface-hi); border-left: 3px solid var(--accent);
+    box-shadow: 2px 2px 0 var(--shadow);
+    padding: 8px 11px; color: var(--ink); white-space: pre-wrap; word-break: break-word;
+  }
+  .msg-user .who {
+    color: var(--accent); font-weight: 800; font-size: 10.5px;
+    text-transform: uppercase; letter-spacing: 0.14em; margin-bottom: 2px;
+  }
+  .msg-user .who::before { content: "▸ "; }
+  .msg-turn { display: flex; flex-direction: column; gap: 8px; }
+  .msg-working { display: inline-flex; align-items: center; gap: 8px; color: var(--dim); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
+  .msg-reply { color: var(--foreground); white-space: pre-wrap; word-break: break-word; }
+  .msg-reply strong { color: var(--ink); }
+  .msg-error {
+    background: color-mix(in srgb, var(--red) 10%, var(--surface));
+    border: 1px solid var(--red); box-shadow: 2px 2px 0 var(--shadow);
+    padding: 8px 10px; color: var(--bad);
+    font-size: 12px; white-space: pre-wrap; word-break: break-word;
+  }
+  .msg-reloaded {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 4px 6px 6px 10px; margin-right: 2px;
+  }
+  .msg-reloaded button { --k: var(--green); padding: 1px 8px; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; flex-shrink: 0; }
+
+  /* Composer: flat and razor-sharp, with one fat arcade button */
+  #composer {
+    border-top: 1px solid var(--shadow); background: var(--surface);
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+  }
+  .composer-box {
+    background: linear-gradient(var(--background), var(--background)) padding-box, var(--border-hi) border-box;
+    border: 2px solid transparent;
+    padding: 7px 8px 9px 10px; display: flex; align-items: flex-end; gap: 10px;
+  }
+  .composer-box:focus-within {
+    background: linear-gradient(var(--background), var(--background)) padding-box, var(--accent) border-box;
+    box-shadow: 3px 3px 0 var(--title-shadow);
+  }
+  #studio-view.busy .composer-box {
+    background: linear-gradient(var(--background), var(--background)) padding-box, linear-gradient(90deg, var(--rainbow)) 0 0 / 50% 100% repeat border-box;
+    animation: copper-x 2.2s linear infinite;
+  }
+  #prompt-input {
+    flex: 1; min-width: 0; background: transparent; border: 0; outline: none; resize: none;
+    color: var(--ink); min-height: 22px; max-height: 140px; line-height: 1.5;
+    font-size: 13px;
+  }
+  #prompt-input::placeholder { color: var(--dim); }
+  #send-btn {
+    padding: 5px 14px; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase;
+    flex-shrink: 0; white-space: nowrap;
+  }
+  #queue-list {
+    display: flex; flex-direction: column; gap: 6px;
+    max-height: 112px; overflow-y: auto;
+    scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
+  }
+  .queue-item {
+    display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+    padding: 5px 8px; background: var(--surface-hi);
+    border-left: 3px solid var(--yellow); box-shadow: 2px 2px 0 var(--shadow);
+    font-size: 11.5px; color: var(--foreground);
+  }
+  .queue-item .tag {
+    color: var(--yellow); font-weight: 800; font-size: 10px;
+    letter-spacing: 0.12em; text-transform: uppercase; flex-shrink: 0;
+  }
+  .queue-item .text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .queue-item .run, .queue-item .rm {
+    background: transparent; border: 0; color: var(--dim); cursor: pointer;
+    padding: 0 3px; font-size: 12px; line-height: 1; flex-shrink: 0;
+  }
+  .queue-item .run:hover { color: var(--phosphor); }
+  .queue-item .rm:hover { color: var(--bad); }
+  .composer-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    font-size: 11px; color: var(--dim);
+  }
+  .composer-foot .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .composer-foot .hint { flex-shrink: 0; white-space: nowrap; }
+
+  /* ---- Viewport scaling -------------------------------------------------- */
+  /* Medium: one line, so secondary labels and the status text give way first */
+  @media (max-width: 1279px) {
+    #topbar { gap: 10px; }
+    .bar-right .lbl-2 { display: none; }
+  }
+  @media (max-width: 1099px) {
+    .bar-group { gap: 6px; }
+    .game-id .title { font-size: 13px; letter-spacing: 0.1em; }
+  }
+  /* Narrow and half-screen tiles: game on top, Vibe deck below */
+  @media (max-width: 959px) {
+    .lbl { display: none; }
+    .bar-btn { padding: 4px 7px; }
+    #studio-main { flex-direction: column; }
+    #stage { min-width: 0; min-height: 140px; }
+    #sidebar { width: auto; min-width: 0; max-width: none; height: var(--sidebar-h); min-height: 190px; max-height: 72%; }
+    #splitter { width: auto; height: 9px; cursor: row-resize; box-shadow: inset 0 1px 0 var(--shadow), inset 0 -1px 0 var(--shadow); }
+    #splitter::before, #splitter:hover::before, #splitter.dragging::before,
+    #studio-view.busy #splitter::before {
+      inset: 3px 0 auto 0; width: auto; height: 2px; opacity: 1;
+      background: linear-gradient(90deg, var(--rainbow)) 0 0 / 50% 100% repeat;
+      animation-name: copper-x;
+    }
+    #splitter:hover::before, #splitter.dragging::before { top: 2px; height: 4px; }
+    #splitter::after { box-shadow: -8px 0 0 var(--ink), 8px 0 0 var(--ink), 0 0 0 2px var(--plate), -8px 0 0 2px var(--plate), 8px 0 0 2px var(--plate); }
+    #new-game-stage { padding: 14px; }
+    .new-card { padding: 12px 16px 16px; }
+    .new-card p { display: none; }
+    .new-card .insert { margin-bottom: 10px; }
+    .idea-chip { padding: 5px 8px; font-size: 11px; }
+    #chat-log { padding: 10px 12px; }
+  }
+  @media (max-width: 679px) {
+    .bar-mid > .kbd, .bar-btn .kbd, .composer-foot .hint { display: none; }
+  }
+  @media (max-height: 620px) {
+    .composer-foot { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #studio-view *, #studio-view *::before, #studio-view *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<!-- Launcher (Cracktro) -->
+<div id="launcher-view">
+  <canvas id="screen" tabindex="-1"></canvas>
+  <div id="crt"></div>
+</div>
+
+<!-- Studio Split View -->
+<div id="studio-view" class="hidden">
+  <header id="topbar">
+    <div class="bar-group bar-left">
+      <button class="bar-btn key" id="btn-games" title="Back to all games">◀<span class="lbl">Games</span></button>
+      <div class="game-id">
+        <img id="bar-icon" alt="">
+        <span class="title" id="bar-title">GAME</span>
+      </div>
+    </div>
+    <div class="bar-group bar-mid">
+      <div class="seg" role="tablist">
+        <button id="tab-play" class="active">▶ Play</button>
+        <button id="tab-vibe">✦ Vibe</button>
+      </div>
+      <span class="kbd">V</span>
+    </div>
+    <div class="bar-group bar-right">
+      <button class="bar-btn key" id="btn-new" title="Make a new game">+<span class="lbl">New</span></button>
+      <button class="bar-btn key" id="btn-reload" title="Reload game (R)">↻<span class="lbl lbl-2">Reload</span><span class="kbd k-cyan">R</span></button>
+      <button class="bar-btn key" id="btn-fullscreen" title="Toggle fullscreen (F)">⛶<span class="lbl lbl-2">Fullscreen</span><span class="kbd k-yellow">F</span></button>
+      <button class="bar-btn key quit" id="btn-quit" title="Quit Game Vibes (Q)">×<span class="lbl lbl-2">Quit</span><span class="kbd red">Q</span></button>
+    </div>
+  </header>
+
+  <div id="studio-main">
+    <div id="stage">
+      <div id="play-hover-zone"></div>
+      <div id="play-hover-bar">
+        <button class="bar-btn key" id="play-btn-games" title="Back to all games">◀ Games</button>
+        <button class="bar-btn key candy" id="play-btn-vibe" title="Open Vibe Studio (V)">✦ Vibe</button>
+        <button class="bar-btn key" id="play-btn-fullscreen" title="Toggle fullscreen (F)">⛶</button>
+        <button class="bar-btn key quit" id="play-btn-quit" title="Quit Game Vibes (Q)">× Quit</button>
+      </div>
+      <iframe id="game-frame" allow="autoplay; gamepad"></iframe>
+      <div id="new-game-stage" class="hidden">
+        <canvas id="making-screen" aria-label="Making game"></canvas>
+        <button class="key" id="btn-making-mute" title="Toggle cracktro music (M)">♪ Music <span class="kbd k-magenta">M</span></button>
+        <div class="new-card">
+          <h2>NEW GAME</h2>
+          <div class="insert">Insert idea · press start</div>
+          <p>Describe your game in the Vibe deck, or slot in a starter cartridge. The moment the agent builds it, it boots live right here.</p>
+          <div class="idea-chips">
+            <button class="idea-chip key candy" data-idea="Make a fast 3D arcade brick breaker with power-ups and glowing neon blocks">Neon Brick Breaker</button>
+            <button class="idea-chip key candy" data-idea="Make a top-down 3D tank duel arena with ricocheting shots and cover">Ricochet Tanks</button>
+            <button class="idea-chip key candy" data-idea="Make an endless downhill neon ski slalom with jumps and combos">Neon Slalom</button>
+            <button class="idea-chip key candy" data-idea="Make a cozy isometric tile puzzle where you route glowing energy beams">Beam Router</button>
+          </div>
+        </div>
+      </div>
+      <div id="stage-toast"><span class="dot pulse"></span><span id="toast-text">Reloaded</span></div>
+      <div id="error-banner" class="hidden">
+        <span class="err-text" id="error-text"></span>
+        <div class="err-actions">
+          <button class="fix-btn key candy k-red" id="btn-fix-error">Ask agent to fix</button>
+          <button class="bar-btn key" id="btn-dismiss-error">×</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="splitter" class="hidden" title="Drag to resize"></div>
+
+    <aside id="sidebar" class="hidden">
+      <div class="side-head">
+        <div class="agent-picker">
+          <span>◆</span>
+          <select id="agent-select" aria-label="Coding agent"></select>
+          <select id="model-select" aria-label="Model"></select>
+          <span id="no-agent-badge" class="no-agent-badge hidden">No agent set up</span>
+        </div>
+        <div class="side-actions">
+          <button class="chip-btn key stop hidden" id="btn-stop" title="Stop current agent turn">■ Stop</button>
+          <button class="chip-btn key undo" id="btn-undo" disabled title="Restore game before last vibe">↶ Undo</button>
+          <button class="chip-btn key" id="btn-reset-chat" title="Start a fresh agent conversation">New chat</button>
+        </div>
+      </div>
+      <div id="chat-log"></div>
+      <div id="composer">
+        <div id="queue-list" class="hidden"></div>
+        <div class="composer-box">
+          <textarea id="prompt-input" rows="1" placeholder="Change rules, speed, visuals, sound…"></textarea>
+          <button id="send-btn" class="key candy">Vibe ↵</button>
+        </div>
+        <div class="composer-foot">
+          <span class="path" id="composer-path">~/Games/vibes</span>
+          <span class="hint"><span class="kbd k-green">↵</span> send · <span class="kbd k-magenta">Esc</span> play</span>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  // Bootstrap stays strictly inside this closure (never on window, URL scrubbed immediately).
+  const BOOT = /*BOOTSTRAP*/null;
+  if (!BOOT) return;
+  try { history.replaceState(null, '', '/game-vibes'); } catch {}
+
+  const TOKEN = (() => {
+    if (BOOT.token) {
+      try { sessionStorage.setItem('vibes-token', BOOT.token); } catch {}
+      return BOOT.token;
+    }
+    try { return sessionStorage.getItem('vibes-token') || ''; } catch { return ''; }
+  })();
+  if (!TOKEN) return;
+  const GAMES_ORIGIN = BOOT.gamesOrigin;
+
+  let GAMES = Array.isArray(BOOT.games) ? BOOT.games : [];
+  let P = {
+    mode: 'dark', background: '#1a1b26', foreground: '#a9b1d6', bright_foreground: '#c0caf5',
+    dark_foreground: '#565f89', accent: '#7aa2f7', muted: '#414868', red: '#f7768e',
+    green: '#9ece6a', yellow: '#e0af68', blue: '#7aa2f7', magenta: '#bb9af7', cyan: '#0db9d7', orange: '#ff9e64',
+  };
+  let AGENTS = Array.isArray(BOOT.agents) ? BOOT.agents : [];
+  let selectedAgent = (() => {
+    if (BOOT.initialAgent && AGENTS.some(a => a.id === BOOT.initialAgent)) return BOOT.initialAgent;
+    try {
+      const saved = sessionStorage.getItem('vibes-agent');
+      if (saved && AGENTS.some(a => a.id === saved)) return saved;
+    } catch {}
+    if (BOOT.agent && AGENTS.some(a => a.id === BOOT.agent)) return BOOT.agent;
+    return AGENTS[0]?.id || BOOT.agent || '';
+  })();
+
+  const modelsByAgent = new Map();
+  let selectedModel = '';
+  let preferredModel = BOOT.initialModel || '';
+
+  function savedModelFor(agent) {
+    try { return sessionStorage.getItem(`vibes-model:${agent}`) || ''; } catch { return ''; }
+  }
+
+  function renderModelSelect(agent, entry, loading = false) {
+    const sel = $('model-select');
+    if (loading) {
+      sel.innerHTML = `<option value="">Loading…</option>`;
+      sel.disabled = true;
+      return;
+    }
+    const models = [...(entry?.models || [])];
+    const override = preferredModel;
+    preferredModel = '';
+    if (override && !models.some(m => m.id === override)) {
+      models.unshift({ id: override, label: override });
+    }
+    const def = entry?.defaultModel || models[0]?.id || '';
+    if (!models.length) {
+      sel.innerHTML = `<option value="">—</option>`;
+      selectedModel = '';
+      sel.disabled = true;
+      return;
+    }
+    sel.innerHTML = models.map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
+    const want = override || savedModelFor(agent);
+    selectedModel = models.some(m => m.id === want) ? want : def;
+    sel.value = selectedModel;
+    if (override) {
+      try { sessionStorage.setItem(`vibes-model:${agent}`, selectedModel); } catch {}
+    }
+    const chat = activeGame ? chatOf(activeGame) : null;
+    sel.disabled = !AGENTS.length || Boolean(chat?.running);
+  }
+
+  async function loadModelsForAgent(agent) {
+    if (!agent) {
+      selectedModel = '';
+      renderModelSelect('', null);
+      return;
+    }
+    if (modelsByAgent.has(agent)) {
+      renderModelSelect(agent, modelsByAgent.get(agent));
+      return;
+    }
+    renderModelSelect(agent, null, true);
+    try {
+      const data = await api('GET', `/api/models?agent=${encodeURIComponent(agent)}`);
+      const entry = { models: Array.isArray(data.models) ? data.models : [], defaultModel: data.defaultModel || '' };
+      if (entry.models.length) modelsByAgent.set(agent, entry);
+      if (selectedAgent === agent) renderModelSelect(agent, entry);
+    } catch {
+      if (selectedAgent === agent) renderModelSelect(agent, null);
+    }
+  }
+
+  function applyRequestedTarget(agent, model) {
+    if (model) preferredModel = model;
+    if (agent && AGENTS.some(a => a.id === agent)) {
+      selectedAgent = agent;
+      try { sessionStorage.setItem('vibes-agent', selectedAgent); } catch {}
+      populateAgentSelect();
+    } else if (model && selectedAgent) {
+      loadModelsForAgent(selectedAgent);
+    }
+  }
+
+  function populateAgentSelect() {
+    const sel = $('agent-select');
+    const modelSel = $('model-select');
+    const badge = $('no-agent-badge');
+    if (!AGENTS.length) {
+      sel.classList.add('hidden');
+      modelSel.classList.add('hidden');
+      badge.classList.remove('hidden');
+      selectedAgent = '';
+      selectedModel = '';
+      return;
+    }
+    sel.classList.remove('hidden');
+    modelSel.classList.remove('hidden');
+    badge.classList.add('hidden');
+    if (!AGENTS.some(a => a.id === selectedAgent)) {
+      selectedAgent = (BOOT.agent && AGENTS.some(a => a.id === BOOT.agent)) ? BOOT.agent : AGENTS[0].id;
+    }
+    sel.innerHTML = AGENTS.map(a =>
+      `<option value="${esc(a.id)}">${esc(a.label)}</option>`
+    ).join('');
+    sel.value = selectedAgent;
+    loadModelsForAgent(selectedAgent);
+  }
+
+  async function refreshAgents() {
+    try {
+      const data = await api('GET', '/api/agents');
+      const next = Array.isArray(data.agents) ? data.agents : [];
+      const changed = JSON.stringify(next) !== JSON.stringify(AGENTS);
+      AGENTS = next;
+      if (data.agent) BOOT.agent = data.agent;
+      if (changed || !AGENTS.length) {
+        populateAgentSelect();
+        if (mode === 'studio') {
+          updateStudioChrome();
+          renderChat();
+        }
+      }
+    } catch {}
+  }
+
+  // Studio UI state
+  let mode = 'launcher';        // 'launcher' | 'studio'
+  let activeGame = null;        // game slug string or '__new__'
+  let vibeOpen = false;
+  let reloadSeq = 0;
+  let lastError = null;
+  let toastTimer = null;
+
+  // Per-game chat state: key -> { messages: [], queue: [], running: false, currentTurn: null }
+  const chats = new Map();
+  const chatOf = key => {
+    if (!chats.has(key)) chats.set(key, { messages: [], queue: [], running: false, currentTurn: null });
+    return chats.get(key);
+  };
+
+  const $ = id => document.getElementById(id);
+
+  // ---- Color helpers & live theming ---------------------------------------
+  function rgb(hex) { const n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+  function lum(hex) { const [r, g, b] = rgb(hex); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; }
+  function mix(a, b, t) { const x = rgb(a), y = rgb(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
+  const shade = (hex, t) => mix(hex, '#000000', t);
+  const tint = (hex, t) => mix(hex, '#ffffff', t);
+
+  let LIGHT = false, BG = '#11121a', INK = '#ffffff', DARK = '#090a0f', SOFT = '#8a92b2', PLATE = '#0d0e14';
+  let HUES = [], WHEEL = [], balls = [];
+
+  function applyPalette(given) {
+    for (const [k, v] of Object.entries(given || {})) {
+      if (k === 'mode' && (v === 'light' || v === 'dark')) P.mode = v;
+      else if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) P[k] = v;
+    }
+    if (!given?.mode && P.background) P.mode = lum(P.background) > 0.5 ? 'light' : 'dark';
+    LIGHT = P.mode === 'light';
+    const root = document.documentElement;
+    for (const [k, v] of Object.entries(P)) root.style.setProperty(`--${k}`, v);
+    root.dataset.mode = P.mode;
+
+    BG = LIGHT ? P.background : shade(P.background, 0.35);
+    INK = LIGHT ? shade(P.foreground, 0.25) : tint(P.foreground, 0.6);
+    DARK = LIGHT ? shade(P.foreground, 0.3) : shade(P.background, 0.7);
+    SOFT = mix(P.foreground, BG, 0.2);
+    PLATE = LIGHT ? mix(P.background, P.foreground, 0.14) : shade(P.background, 0.5);
+    root.style.setProperty('--scan', LIGHT ? 0.09 : 0.3);
+    root.style.setProperty('--vignette', LIGHT ? 0.16 : 0.5);
+
+    HUES = [P.cyan, P.magenta, P.yellow, P.green, P.orange, P.red, P.blue];
+    WHEEL = [];
+    const stops = [P.red, P.orange, P.yellow, P.green, P.cyan, P.blue, P.magenta];
+    stops.forEach((from, k) => { for (let s = 0; s < 8; s++) WHEEL.push(mix(from, stops[(k + 1) % stops.length], s / 8)); });
+    rebuildCracktroAssets();
+
+    // Live-push palette to running game iframe.
+    try {
+      $('game-frame').contentWindow?.postMessage({ type: 'vibes:palette', palette: P }, GAMES_ORIGIN);
+    } catch {}
+  }
+
+  // ---- Authenticated API client -------------------------------------------
+  async function api(method, endpoint, body) {
+    const res = await fetch(endpoint, {
+      method,
+      headers: {
+        'X-Vibes-Token': TOKEN,
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  async function connectEvents() {
+    while (true) {
+      try {
+        const res = await fetch('/api/events', { headers: { 'X-Vibes-Token': TOKEN } });
+        if (!res.ok || !res.body) throw new Error('SSE unavailable');
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let idx;
+          while ((idx = buf.indexOf('\n\n')) !== -1) {
+            const block = buf.slice(0, idx);
+            buf = buf.slice(idx + 2);
+            for (const line of block.split('\n')) {
+              if (line.startsWith('data: ')) {
+                try { handleEvent(JSON.parse(line.slice(6))); } catch {}
+              }
+            }
+          }
+        }
+      } catch {}
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  }
+
+  // ---- Studio View Controller ---------------------------------------------
+  const findGame = slug => GAMES.find(g => g.name === slug) || null;
+
+  function showToast(text) {
+    $('toast-text').textContent = text;
+    $('stage-toast').classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $('stage-toast').classList.remove('show'), 3200);
+  }
+
+  function clearError() {
+    lastError = null;
+    $('error-banner').classList.add('hidden');
+  }
+
+  function showError(message, line) {
+    lastError = { message, line };
+    $('error-text').textContent = line ? `JS Error (line ${line}): ${message}` : `JS Error: ${message}`;
+    $('error-banner').classList.remove('hidden');
+  }
+
+  function loadGameFrame(slug) {
+    clearError();
+    reloadSeq += 1;
+    const frame = $('game-frame');
+    frame.onload = () => {
+      if (mode === 'studio' && !vibeOpen) {
+        try { frame.contentWindow?.focus(); } catch {}
+      }
+    };
+    const hash = `#palette=${encodeURIComponent(JSON.stringify(P))}`;
+    frame.src = `${GAMES_ORIGIN}/${encodeURIComponent(slug)}/index.html?v=${reloadSeq}${hash}`;
+  }
+
+  function updateStudioChrome() {
+    const isNew = activeGame === '__new__';
+    const game = isNew ? null : findGame(activeGame);
+    const chat = activeGame ? chatOf(activeGame) : null;
+
+    $('bar-title').textContent = isNew ? 'NEW GAME' : (game ? game.title.toUpperCase() : String(activeGame || '').toUpperCase());
+    if (isNew) {
+      $('bar-icon').style.display = 'none';
+    } else if (game) {
+      $('bar-icon').style.display = '';
+      const idx = GAMES.indexOf(game);
+      $('bar-icon').src = game.icon ? `/icons/${game.name}.svg?v=${reloadSeq}` : invader(game, hueOf(idx)).toDataURL();
+    }
+
+    $('studio-view').classList.toggle('busy', Boolean(chat?.running));
+
+    $('topbar').classList.toggle('hidden', !vibeOpen);
+    $('play-hover-zone').classList.toggle('hidden', vibeOpen);
+    $('play-hover-bar').classList.toggle('hidden', vibeOpen);
+    $('tab-play').classList.toggle('active', !vibeOpen);
+    $('tab-vibe').classList.toggle('active', vibeOpen);
+    $('sidebar').classList.toggle('hidden', !vibeOpen);
+    $('splitter').classList.toggle('hidden', !vibeOpen);
+    $('new-game-stage').classList.toggle('hidden', !isNew);
+    making.sync();
+    $('game-frame').classList.toggle('hidden', isNew);
+    $('btn-reload').disabled = isNew;
+
+    const hasAgent = AGENTS.length > 0;
+    $('agent-select').disabled = !hasAgent || Boolean(chat?.running);
+    if (hasAgent) $('agent-select').value = selectedAgent;
+    const cachedEntry = modelsByAgent.get(selectedAgent);
+    $('model-select').disabled = !hasAgent || !(cachedEntry?.models?.length) || Boolean(chat?.running);
+    $('btn-stop').classList.toggle('hidden', !chat?.running);
+    $('btn-undo').disabled = !hasAgent || isNew || !game?.canUndo || Boolean(chat?.running);
+    $('btn-reset-chat').disabled = !hasAgent || Boolean(chat?.running);
+    $('composer-path').textContent = isNew
+      ? '~/Games/vibes/<new-game>'
+      : (game?.shipped ? `Shipped (${game.name}) · auto-copies to ~/Games/vibes` : `~/Games/vibes/${activeGame}`);
+    $('prompt-input').disabled = !hasAgent;
+    $('prompt-input').placeholder = !hasAgent
+      ? 'Set up a coding agent to start vibing…'
+      : (chat?.running
+        ? 'Queue another prompt while the agent works…'
+        : (isNew ? 'Describe the game you want to build…' : 'Change rules, speed, visuals, sound…'));
+    for (const chip of document.querySelectorAll('.idea-chip')) chip.disabled = !hasAgent;
+
+    const sendBtn = $('send-btn');
+    sendBtn.disabled = !hasAgent;
+    sendBtn.textContent = chat?.running ? 'Queue ↵' : (isNew ? 'Create ↵' : 'Vibe ↵');
+    renderQueue();
+  }
+
+  function openGame(slug, { openVibe = false } = {}) {
+    const game = findGame(slug);
+    if (!game) return;
+    selected = GAMES.indexOf(game);
+    remember(selected);
+    activeGame = slug;
+    mode = 'studio';
+    vibeOpen = openVibe;
+    $('launcher-view').classList.add('hidden');
+    $('studio-view').classList.remove('hidden');
+    updateStudioChrome();
+    renderChat();
+    loadGameFrame(slug);
+    if (openVibe) setTimeout(() => $('prompt-input').focus(), 40);
+  }
+
+  function openNewGame() {
+    activeGame = '__new__';
+    mode = 'studio';
+    vibeOpen = true;
+    clearError();
+    $('game-frame').src = 'about:blank';
+    $('launcher-view').classList.add('hidden');
+    $('studio-view').classList.remove('hidden');
+    updateStudioChrome();
+    renderChat();
+    setTimeout(() => $('prompt-input').focus(), 40);
+  }
+
+  function focusLauncher() {
+    if (mode !== 'launcher') return;
+    try { document.activeElement?.blur?.(); } catch {}
+    window.focus();
+    $('screen').focus({ preventScroll: true });
+  }
+
+  function backToLauncher() {
+    mode = 'launcher';
+    vibeOpen = false;
+    clearError();
+    const frame = $('game-frame');
+    frame.onload = null;
+    frame.src = 'about:blank';
+    $('studio-view').classList.add('hidden');
+    $('launcher-view').classList.remove('hidden');
+    making.sync();
+    held.clear();
+    focusLauncher();
+    setTimeout(focusLauncher, 40);
+  }
+
+  function setVibeOpen(next) {
+    if (activeGame === '__new__' && !next) return;
+    vibeOpen = next;
+    updateStudioChrome();
+    if (vibeOpen) {
+      renderChat();
+      setTimeout(() => $('prompt-input').focus(), 30);
+    } else {
+      setTimeout(() => { try { $('game-frame').contentWindow?.focus(); } catch {} }, 30);
+    }
+  }
+
+  function quitApp() {
+    api('POST', '/api/quit', {}).catch(() => window.close());
+  }
+
+  function toggleFullscreen() {
+    api('POST', '/api/fullscreen', {}).catch(() => {});
+  }
+
+  // ---- Chat Rendering & Agent Actions -------------------------------------
+  const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function formatReply(text) {
+    return esc(text)
+      .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  }
+
+  function renderChat() {
+    if (!activeGame) return;
+    const chat = chatOf(activeGame);
+    const log = $('chat-log');
+    if (!chat.messages.length) {
+      if (!AGENTS.length) {
+        log.innerHTML = `
+          <div class="chat-empty">
+            <strong>No agent set up</strong>
+            Vibe Studio uses your coding agent (Antigravity, Claude Code, Codex, OpenCode, or Pi) to build and live-edit games. You can keep playing any game without one.
+            <div class="setup-actions">
+              <button class="key candy" data-open-agents="1">Open Agents Panel</button>
+              <button class="key" data-recheck-agents="1">↻ Check again</button>
+            </div>
+          </div>`;
+        return;
+      }
+      if (activeGame === '__new__') {
+        log.innerHTML = `<div class="chat-empty"><strong>Vibe a brand-new game</strong>Describe the mechanics, feel, or visual style below, or slot in a starter cartridge. The agent will build it into <code>~/Games/vibes</code> and load it live.</div>`;
+      } else {
+        log.innerHTML = `
+          <div class="chat-empty">
+            <strong>Live-edit ${esc(findGame(activeGame)?.title || activeGame)}</strong>
+            Ask your default agent to tweak rules, speed, visuals, or sound. Saves hot-reload the game automatically.
+            <div class="quick-prompts">
+              <button class="quick-prompt" data-quick="Make the game feel punchier with stronger screen shake, hit flashes, and crisper sound effects">Make feel &amp; sound punchier</button>
+              <button class="quick-prompt" data-quick="Make the early game slightly easier and ramp difficulty more smoothly over time">Tune difficulty curve</button>
+              <button class="quick-prompt" data-quick="Add a power-up mechanic that spawns occasionally and rewards risky play">Add a power-up mechanic</button>
+            </div>
+          </div>`;
+      }
+      return;
+    }
+
+    log.innerHTML = chat.messages.map(m => {
+      if (m.role === 'user') {
+        return `<div class="msg-user"><div class="who">You</div>${esc(m.text)}</div>`;
+      }
+      const reply = m.text
+        ? `<div class="msg-reply">${formatReply(m.text)}</div>`
+        : (m.running ? `<div class="msg-working"><span class="dot busy"></span> Working…</div>` : '');
+      const err = m.error ? `<div class="msg-error">${esc(m.error)}</div>` : '';
+      const reloaded = m.reloaded
+        ? `<div class="msg-reloaded"><span><span class="dot"></span> ${esc(m.reloaded)}</span><button data-focus-game="1">Play now</button></div>`
+        : '';
+      return `<div class="msg-turn">${reply}${err}${reloaded}</div>`;
+    }).join('');
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function renderQueue() {
+    const el = $('queue-list');
+    if (!el) return;
+    const chat = activeGame ? chatOf(activeGame) : null;
+    const queue = chat?.queue || [];
+    el.classList.toggle('hidden', !queue.length);
+    el.innerHTML = queue.map((item, i) => {
+      const runBtn = !chat.running ? `<button class="run" data-run-queue="${i}" title="Send queued prompt">▶</button>` : '';
+      return `<div class="queue-item"><span class="tag">Queued</span><span class="text">${esc(item.text)}</span>${runBtn}<button class="rm" data-unqueue="${i}" title="Remove queued prompt">×</button></div>`;
+    }).join('');
+  }
+
+  async function dispatchPrompt(targetGame, { text, agent, model }) {
+    const chat = chatOf(targetGame);
+    const isNew = targetGame === '__new__';
+    if (isNew) chipMusic.unlock();
+    chat.running = true;
+    if (targetGame === activeGame) updateStudioChrome();
+    try {
+      await api('POST', '/api/vibe', { game: targetGame, prompt: text, newGame: isNew, agent, model });
+    } catch (err) {
+      chat.running = false;
+      chat.messages.push({ role: 'user', text });
+      chat.messages.push({ role: 'assistant', error: err.message });
+      if (targetGame === activeGame) {
+        updateStudioChrome();
+        renderChat();
+      }
+    }
+  }
+
+  async function sendPrompt(explicitText) {
+    if (!activeGame || !AGENTS.length) return;
+    const input = $('prompt-input');
+    const text = (explicitText ?? input.value).trim();
+    if (!text) return;
+    if (!explicitText) {
+      input.value = '';
+      input.style.height = 'auto';
+    }
+    const chat = chatOf(activeGame);
+    const entry = { text, agent: selectedAgent, model: selectedModel };
+    if (chat.running) {
+      chat.queue.push(entry);
+      renderQueue();
+      return;
+    }
+    await dispatchPrompt(activeGame, entry);
+  }
+
+  async function stopAgent() {
+    if (!activeGame) return;
+    await api('POST', '/api/vibe/stop', { game: activeGame, newGame: activeGame === '__new__' }).catch(() => {});
+  }
+
+  function adoptNewChat(created) {
+    if (!created || !chats.has('__new__')) return;
+    if (!chats.has(created)) chats.set(created, chats.get('__new__'));
+    chats.delete('__new__');
+  }
+
+  // ---- SSE Event Handling -------------------------------------------------
+  function handleEvent(ev) {
+    if (ev.type === 'palette' && ev.palette) {
+      applyPalette(ev.palette);
+      return;
+    }
+    if (ev.type === 'games' && Array.isArray(ev.games)) {
+      GAMES = ev.games;
+      rebuildIcons();
+      if (selected >= GAMES.length) selected = Math.max(0, GAMES.length - 1);
+      if (ev.from === '__new__' && Array.isArray(ev.added) && ev.added.length) {
+        adoptNewChat(ev.added[0]);
+      }
+      // If we're in New Game mode and a brand-new game just appeared on disk, open it live!
+      if (mode === 'studio' && activeGame === '__new__' && Array.isArray(ev.added) && ev.added.length) {
+        const created = ev.added[0];
+        adoptNewChat(created);
+        openGame(created, { openVibe: true });
+        showToast(`Created ${findGame(created)?.title || created}`);
+        return;
+      }
+      if (mode === 'studio') updateStudioChrome();
+      return;
+    }
+    if (ev.type === 'open') {
+      if (Array.isArray(ev.games)) { GAMES = ev.games; rebuildIcons(); }
+      if (Array.isArray(ev.agents)) AGENTS = ev.agents;
+      if (ev.agent || ev.model) applyRequestedTarget(ev.agent, ev.model);
+      if (ev.newGame) {
+        openNewGame();
+      } else if (ev.game) {
+        if (mode === 'studio' && activeGame === ev.game) {
+          loadGameFrame(ev.game);
+        } else {
+          openGame(ev.game, { openVibe: Boolean(ev.keepMode && vibeOpen) });
+        }
+      } else if (!ev.keepMode) {
+        backToLauncher();
+      }
+      return;
+    }
+    if (ev.type === 'reload' && mode === 'studio' && ev.game === activeGame) {
+      loadGameFrame(ev.game);
+      showToast(`Reloaded ${ev.file || 'index.html'}`);
+      const chat = chatOf(ev.game);
+      const last = chat.messages.at(-1);
+      if (last && last.role === 'assistant') {
+        last.reloaded = `Hot-reloaded ${findGame(ev.game)?.title || ev.game}`;
+        renderChat();
+      }
+      return;
+    }
+    if (ev.type === 'agent:start') {
+      const chat = chatOf(ev.game);
+      chat.running = true;
+      chat.startedAt = Date.now();
+      making.bump(1);
+      chat.messages.push({ role: 'user', text: ev.prompt });
+      const turn = { role: 'assistant', text: '', running: true, reloaded: '', error: '' };
+      chat.messages.push(turn);
+      chat.currentTurn = turn;
+      if (ev.game === activeGame) { updateStudioChrome(); renderChat(); }
+      return;
+    }
+    if (ev.type === 'agent:delta') {
+      const chat = chatOf(ev.game);
+      if (chat.currentTurn) chat.currentTurn.text += ev.text;
+      making.bump(0.45);
+      if (ev.game === activeGame) renderChat();
+      return;
+    }
+    if (ev.type === 'agent:error') {
+      if (ev.from === '__new__') adoptNewChat(ev.game);
+      const chat = chatOf(ev.game);
+      chat.running = false;
+      if (chat.currentTurn) {
+        chat.currentTurn.running = false;
+        chat.currentTurn.error = ev.message;
+      } else {
+        chat.messages.push({ role: 'assistant', error: ev.message });
+      }
+      chat.currentTurn = null;
+      if (ev.game === activeGame || ev.from === activeGame) { updateStudioChrome(); renderChat(); }
+      return;
+    }
+    if (ev.type === 'agent:done') {
+      if (ev.from === '__new__') adoptNewChat(ev.game);
+      const chat = chatOf(ev.game);
+      chat.running = false;
+      if (chat.currentTurn) {
+        chat.currentTurn.running = false;
+        if (ev.stopped && !chat.currentTurn.text) chat.currentTurn.text = '(Stopped)';
+      }
+      chat.currentTurn = null;
+      const g = findGame(ev.game);
+      if (g) g.canUndo = Boolean(ev.canUndo);
+      if (!ev.stopped && chat.queue.length) {
+        const next = chat.queue.shift();
+        if (ev.game === activeGame) { updateStudioChrome(); renderChat(); }
+        dispatchPrompt(ev.game, next);
+        return;
+      }
+      if (ev.game === activeGame || ev.from === activeGame) { updateStudioChrome(); renderChat(); }
+    }
+  }
+
+  // ---- Bridge messages from the cross-origin game iframe ------------------
+  window.addEventListener('message', ev => {
+    if (ev.origin !== GAMES_ORIGIN || ev.source !== $('game-frame').contentWindow || !ev.data || mode !== 'studio') return;
+    if (ev.data.type === 'vibes:leave') backToLauncher();
+    else if (ev.data.type === 'vibes:vibe') setVibeOpen(true);
+    else if (ev.data.type === 'vibes:toggle-vibe') setVibeOpen(!vibeOpen);
+    else if (ev.data.type === 'vibes:reload' && activeGame && activeGame !== '__new__') loadGameFrame(activeGame);
+    else if (ev.data.type === 'vibes:fullscreen') toggleFullscreen();
+    else if (ev.data.type === 'vibes:error') showError(ev.data.message, ev.data.line);
+  });
+
+  // ---- Studio Controls Wiring ---------------------------------------------
+  $('agent-select').addEventListener('change', e => {
+    selectedAgent = e.target.value;
+    try { sessionStorage.setItem('vibes-agent', selectedAgent); } catch {}
+    loadModelsForAgent(selectedAgent);
+  });
+  $('model-select').addEventListener('change', e => {
+    selectedModel = e.target.value;
+    try { sessionStorage.setItem(`vibes-model:${selectedAgent}`, selectedModel); } catch {}
+  });
+  $('btn-games').addEventListener('click', backToLauncher);
+  $('play-btn-games').addEventListener('click', backToLauncher);
+  $('play-btn-vibe').addEventListener('click', () => setVibeOpen(true));
+  $('play-btn-fullscreen').addEventListener('click', toggleFullscreen);
+  $('play-btn-quit').addEventListener('click', quitApp);
+  $('tab-play').addEventListener('click', () => setVibeOpen(false));
+  $('tab-vibe').addEventListener('click', () => setVibeOpen(true));
+  $('btn-new').addEventListener('click', openNewGame);
+  $('btn-reload').addEventListener('click', () => { if (activeGame && activeGame !== '__new__') loadGameFrame(activeGame); });
+  $('btn-fullscreen').addEventListener('click', toggleFullscreen);
+  $('btn-quit').addEventListener('click', quitApp);
+  $('send-btn').addEventListener('click', () => sendPrompt());
+  $('btn-dismiss-error').addEventListener('click', clearError);
+  $('btn-fix-error').addEventListener('click', () => {
+    if (!lastError) return;
+    const cleanMsg = String(lastError.message || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 400);
+    const lineNum = Number.isInteger(lastError.line) && lastError.line > 0 ? lastError.line : 0;
+    const msg = lineNum
+      ? `Fix this runtime error in index.html (line ${lineNum}): ${cleanMsg}`
+      : `Fix this runtime error in index.html: ${cleanMsg}`;
+    setVibeOpen(true);
+    clearError();
+    promptInput.value = msg;
+    promptInput.style.height = 'auto';
+    promptInput.style.height = Math.min(140, promptInput.scrollHeight) + 'px';
+    promptInput.focus();
+  });
+  $('btn-undo').addEventListener('click', async () => {
+    if (!activeGame || activeGame === '__new__') return;
+    try {
+      await api('POST', '/api/vibe/undo', { game: activeGame });
+      showToast('Restored previous version');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+  $('btn-stop').addEventListener('click', stopAgent);
+  $('btn-reset-chat').addEventListener('click', async () => {
+    if (!activeGame) return;
+    await api('POST', '/api/vibe/reset', { game: activeGame, newGame: activeGame === '__new__' }).catch(() => {});
+    chats.set(activeGame, { messages: [], queue: [], running: false, currentTurn: null });
+    renderChat();
+    renderQueue();
+  });
+  $('queue-list').addEventListener('click', e => {
+    if (!activeGame) return;
+    const run = e.target.closest('[data-run-queue]');
+    if (run) {
+      const chat = chatOf(activeGame);
+      if (chat.running) return;
+      const [entry] = chat.queue.splice(Number(run.dataset.runQueue), 1);
+      renderQueue();
+      if (entry) dispatchPrompt(activeGame, entry);
+      return;
+    }
+    const rm = e.target.closest('[data-unqueue]');
+    if (!rm) return;
+    chatOf(activeGame).queue.splice(Number(rm.dataset.unqueue), 1);
+    renderQueue();
+  });
+
+  $('chat-log').addEventListener('click', e => {
+    if (e.target.closest('[data-open-agents]')) {
+      api('POST', '/api/agents/open', {}).catch(() => {});
+      return;
+    }
+    if (e.target.closest('[data-recheck-agents]')) {
+      refreshAgents();
+      return;
+    }
+    const qp = e.target.closest('[data-quick]');
+    if (qp) return sendPrompt(qp.dataset.quick);
+    if (e.target.closest('[data-focus-game]')) {
+      try { $('game-frame').contentWindow?.focus(); } catch {}
+    }
+  });
+  window.addEventListener('focus', () => {
+    if (!AGENTS.length) refreshAgents();
+  });
+  $('new-game-stage').addEventListener('click', e => {
+    const chip = e.target.closest('[data-idea]');
+    if (chip) sendPrompt(chip.dataset.idea);
+  });
+
+  const promptInput = $('prompt-input');
+  promptInput.addEventListener('input', () => {
+    promptInput.style.height = 'auto';
+    promptInput.style.height = Math.min(140, promptInput.scrollHeight) + 'px';
+  });
+  promptInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendPrompt();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      promptInput.blur();
+      try { $('game-frame').contentWindow?.focus(); } catch {}
+    }
+  });
+
+  // Draggable splitter between game stage and Vibe sidebar
+  (() => {
+    const splitter = $('splitter');
+    let dragging = false;
+    splitter.addEventListener('mousedown', e => {
+      e.preventDefault();
+      dragging = true;
+      splitter.classList.add('dragging');
+      $('game-frame').style.pointerEvents = 'none';
+    });
+    // Wide viewports split side by side; below 960px the deck stacks under the game
+    const stacked = matchMedia('(max-width: 959px)');
+    window.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      const box = $('studio-main').getBoundingClientRect();
+      const root = document.documentElement;
+      if (stacked.matches) {
+        const pct = Math.min(72, Math.max(25, ((box.bottom - e.clientY) / box.height) * 100));
+        root.style.setProperty('--sidebar-h', pct.toFixed(1) + '%');
+      } else {
+        const pct = Math.min(60, Math.max(24, ((box.right - e.clientX) / box.width) * 100));
+        root.style.setProperty('--sidebar-w', pct.toFixed(1) + '%');
+      }
+    });
+    window.addEventListener('mouseup', () => {
+      if (!dragging) return;
+      dragging = false;
+      splitter.classList.remove('dragging');
+      $('game-frame').style.pointerEvents = '';
+    });
+  })();
+
+  // Global keyboard shortcuts when shell itself has focus
+  window.addEventListener('keydown', e => {
+    if (e.defaultPrevented) return;
+    const inInput = Boolean(e.target?.closest?.('input, textarea, select'));
+    if (mode === 'studio') {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyV') { e.preventDefault(); setVibeOpen(!vibeOpen); return; }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); return; }
+      if (inInput || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === 'KeyV') { e.preventDefault(); setVibeOpen(!vibeOpen); }
+      else if (e.code === 'KeyM' && activeGame === '__new__' && chats.get('__new__')?.running) { e.preventDefault(); chipMusic.toggleMute(); }
+      else if (e.code === 'KeyR' && activeGame && activeGame !== '__new__') { e.preventDefault(); loadGameFrame(activeGame); }
+      else if (e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); }
+      else if (e.code === 'KeyQ') { e.preventDefault(); quitApp(); }
+      else if (e.code === 'Escape') { e.preventDefault(); backToLauncher(); }
+    }
+  });
+
+  // ---- Cracktro Launcher (adapted from vibes.html) ------------------------
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const FONT = '"JetBrainsMono Nerd Font", ui-monospace, monospace';
+  const hueOf = i => HUES[((i % HUES.length) + HUES.length) % HUES.length] || P.accent;
+  const wheel = v => WHEEL[((Math.floor(v) % WHEEL.length) + WHEEL.length) % WHEEL.length] || P.accent;
+  function hash(text) { let h = 2166136261; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
+  function invader(game, hue, size = 256) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = size;
+    const g = cv.getContext('2d'), deep = LIGHT ? mix(hue, P.background, 0.72) : mix(hue, shade(P.background, 0.35), 0.8);
+    g.fillStyle = deep; g.beginPath(); g.roundRect(0, 0, size, size, size * 0.22); g.fill();
+    let bits = hash(game.name + game.title); const cell = size / 11;
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 4; x++) {
+      bits = Math.imul(bits ^ (bits >>> 15), 2246822519) >>> 0;
+      const on = (y > 0 && y < 6 && x > 1) || bits % 100 < 52;
+      const eye = y === 2 && x === 2;
+      if (!on && !eye) continue;
+      g.fillStyle = eye ? deep : hue;
+      for (const px of [x, 6 - x]) g.fillRect(Math.round((2 + px) * cell), Math.round((2 + y) * cell), Math.ceil(cell), Math.ceil(cell));
+    }
+    return cv;
+  }
+
+  const remembered = () => { try { return Math.min(Math.max(0, GAMES.length - 1), Number(sessionStorage.getItem('vibes-selected')) || 0); } catch { return 0; } };
+  const remember = i => { try { sessionStorage.setItem('vibes-selected', i); } catch {} };
+
+  const canvas = $('screen'), c = canvas.getContext('2d');
+  let SC = 3, W = 480, H = 300;
+  function scale(to) {
+    SC = to;
+    W = innerWidth / SC; H = innerHeight / SC;
+    canvas.width = Math.ceil(W); canvas.height = Math.ceil(H);
+    canvas.style.width = canvas.width * SC + 'px'; canvas.style.height = canvas.height * SC + 'px';
+    document.documentElement.style.setProperty('--px', SC + 'px');
+  }
+  function resize() { scale(Math.max(2, Math.min(Math.round(innerHeight / 290), Math.floor(innerWidth / 420)))); }
+  addEventListener('resize', resize); resize();
+
+  const drawnText = new Map();
+  function glyphs(text, size, color, weight = 800) {
+    const key = `${text}|${size}|${color}|${weight}`;
+    let made = drawnText.get(key);
+    if (made) return made;
+    made = document.createElement('canvas');
+    const g = made.getContext('2d', { willReadFrequently: true });
+    g.font = `${weight} ${size}px ${FONT}`;
+    made.width = Math.max(1, Math.ceil(g.measureText(text).width) + 2); made.height = Math.ceil(size * 1.35);
+    g.font = `${weight} ${size}px ${FONT}`; g.textBaseline = 'top'; g.fillStyle = color; g.fillText(text, 1, size * 0.14);
+    const image = g.getImageData(0, 0, made.width, made.height), d = image.data, [r, gr, b] = rgb(color);
+    for (let i = 0; i < d.length; i += 4) { d[i] = r; d[i + 1] = gr; d[i + 2] = b; d[i + 3] = d[i + 3] > (size < 14 ? 96 : 120) ? 255 : 0; }
+    g.putImageData(image, 0, 0);
+    drawnText.set(key, made);
+    return made;
+  }
+  function write(text, size, color, x, y, shadow, weight, to = c) {
+    const made = glyphs(text, size, color, weight), left = Math.round(x - made.width / 2);
+    if (shadow) to.drawImage(glyphs(text, size, shadow, weight), left + Math.max(1, Math.round(size / 11)), Math.round(y) + Math.max(1, Math.round(size / 11)));
+    to.drawImage(made, left, Math.round(y));
+    return made.width;
+  }
+
+  const TINY = {};
+  for (const g of 'A25755 B65656 C34443 D65556 E74647 F74644 G34553 H55755 I72227 K55655 L44447 Mhrlhh N9db99 O75557 P65644 Q699b7 R65655 S34216 T72222 U55557 V55552 Whhlrh Y55222 +02720 ?61202 :01010 ,00012 /11244 →42v24 ←48v84'.split(' ')) {
+    const rows = [...g.slice(1)].map(digit => parseInt(digit, 32));
+    TINY[g[0]] = { rows, w: 32 - Math.clz32(rows.reduce((a, b) => a | b)) };
+  }
+  const tinyWidth = text => [...text].reduce((w, ch) => w + (TINY[ch]?.w ?? 2) + 1, -1);
+  function tiny(text, x, y, color) {
+    c.fillStyle = color;
+    for (const ch of text) {
+      const glyph = TINY[ch];
+      glyph?.rows.forEach((row, r) => { for (let b = 0; b < glyph.w; b++) if (row >> (glyph.w - 1 - b) & 1) c.fillRect(x + b, y + r, 1, 1); });
+      x += (glyph?.w ?? 2) + 1;
+    }
+  }
+
+  let DECK = [];
+  let deck = { W: 0 };
+  const itemWidth = item => typeof item === 'string' ? tinyWidth(item) : tinyWidth(item[0]) + 4;
+  function arrange() {
+    const bands = [[]];
+    for (const part of DECK) {
+      part.w = Math.max(...part.rows.map(row => row.reduce((w, item) => w + itemWidth(item) + 3, -3)));
+      if (bands.at(-1).reduce((w, other) => w + other.w + 9, part.w + 8) > W && bands.at(-1).length) bands.push([]);
+      bands.at(-1).push(part);
+    }
+    return { W, bands, height: 3 + bands.length * 24 };
+  }
+
+  const KEYCAP = { ARROWLEFT: '←', ARROWUP: '←', ARROWRIGHT: '→', ARROWDOWN: '→', ' ': 'ENTER', ESCAPE: 'ESC' };
+  const capOf = event => KEYCAP[event.key.toUpperCase()] ?? event.key.toUpperCase();
+  const held = new Map();
+  addEventListener('keyup', event => held.set(capOf(event), performance.now() + 140));
+  addEventListener('blur', () => held.clear());
+
+  let icons = [];
+  function rebuildIcons() {
+    icons = GAMES.map((game, i) => {
+      const small = document.createElement('canvas'); small.width = small.height = 96;
+      const img = new Image();
+      img.onload = () => small.getContext('2d').drawImage(img, 0, 0, 96, 96);
+      img.src = game.icon ? `/icons/${game.name}.svg?v=${reloadSeq}` : invader(game, hueOf(i)).toDataURL();
+      return small;
+    });
+  }
+
+  function rebuildCracktroAssets() {
+    drawnText.clear();
+    DECK = [
+      { hue: P.cyan, rows: [[['←'], ['→'], 'MOVE'], [['ENTER'], 'PLAY']] },
+      { hue: P.green, rows: [[['V'], 'VIBE GAME'], [['N'], 'NEW GAME']] },
+      { hue: P.magenta, rows: [[['F'], 'FULLSCREEN'], [['Q'], '/', ['ESC'], 'QUIT']] },
+    ];
+    deck = { W: 0 };
+    balls = HUES.map(hue => {
+      const ball = document.createElement('canvas'); ball.width = ball.height = 15;
+      const g = ball.getContext('2d');
+      for (let y = 0; y < 15; y++) for (let x = 0; x < 15; x++) {
+        const dx = x - 7, dy = y - 7, d = Math.hypot(dx, dy);
+        if (d > 7.3) continue;
+        const lit = Math.hypot(dx + 2.5, dy + 2.5);
+        g.fillStyle = lit < 1.8 ? tint(hue, 0.75) : lit < 5 ? hue : lit < 8 ? shade(hue, 0.25) : shade(hue, 0.5);
+        g.fillRect(x, y, 1, 1);
+      }
+      return ball;
+    });
+    rebuildIcons();
+  }
+
+  const logo = document.createElement('canvas'), lg = logo.getContext('2d');
+  const stars = Array.from({ length: 110 }, () => ({ x: Math.random(), y: Math.random(), depth: Math.random() }));
+
+  let selected = remembered(), at = selected, kick = 0, hits = [], deckHits = [], hoveredKey = null;
+  function select(i) {
+    if (!GAMES.length) return;
+    i = Math.max(0, Math.min(GAMES.length - 1, i));
+    if (i !== selected) { kick = 1; held.set(i > selected ? '→' : '←', performance.now() + 140); }
+    selected = i; remember(i);
+  }
+
+  addEventListener('keydown', event => {
+    if (mode !== 'launcher') return;
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key];
+    if (step) { event.preventDefault(); select(selected + step); }
+    else if (event.key === 'Home') select(0);
+    else if (event.key === 'End') select(GAMES.length - 1);
+    else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); if (GAMES[selected]) openGame(GAMES[selected].name); }
+    else if (event.code === 'KeyV' && GAMES[selected]) { event.preventDefault(); openGame(GAMES[selected].name, { openVibe: true }); }
+    else if (event.code === 'KeyN') { event.preventDefault(); openNewGame(); }
+    else if (event.code === 'KeyF') { event.preventDefault(); toggleFullscreen(); }
+    else if (event.code === 'KeyQ' || event.key === 'Escape') { event.preventDefault(); quitApp(); }
+    held.set(capOf(event), Infinity);
+  });
+
+  function deckAction(key) {
+    if (key === '←') select(selected - 1);
+    else if (key === '→') select(selected + 1);
+    else if (key === 'ENTER' && GAMES[selected]) openGame(GAMES[selected].name);
+    else if (key === 'V' && GAMES[selected]) openGame(GAMES[selected].name, { openVibe: true });
+    else if (key === 'N') openNewGame();
+    else if (key === 'F') toggleFullscreen();
+    else if (key === 'Q' || key === 'ESC') quitApp();
+    held.set(key, performance.now() + 140);
+  }
+
+  const hitDeck = event => {
+    const mx = event.clientX / SC, my = event.clientY / SC;
+    return deckHits.find(b => mx >= b.x1 && mx <= b.x2 && my >= b.y1 && my <= b.y2);
+  };
+  const hit = event => hits.find(h => Math.abs(event.clientX / SC - h.x) < h.half && Math.abs(event.clientY / SC - h.y) < h.half);
+  canvas.addEventListener('mousemove', event => {
+    const d = hitDeck(event);
+    hoveredKey = d && !d.disabled ? d.key : null;
+    canvas.style.cursor = (d && !d.disabled) || hit(event) ? 'pointer' : 'default';
+  });
+  canvas.addEventListener('mouseleave', () => { hoveredKey = null; });
+  canvas.addEventListener('click', event => {
+    const d = hitDeck(event);
+    if (d) {
+      if (!d.disabled) deckAction(d.key);
+      return;
+    }
+    const h = hit(event);
+    if (!h) return;
+    if (h.action === 'new') openNewGame();
+    else if (h.action === 'prev') select(selected - 1);
+    else if (h.action === 'next') select(selected + 1);
+    else h.i === selected ? openGame(GAMES[selected].name) : select(h.i);
+  });
+  let wheeled = 0;
+  canvas.addEventListener('wheel', event => {
+    const now = performance.now();
+    if (now - wheeled > 160) { wheeled = now; select(selected + Math.sign(event.deltaY || event.deltaX)); }
+  }, { passive: true });
+
+  function drawDeck(now, t) {
+    const N = GAMES.length;
+    deckHits = [];
+    const top = Math.floor(H) - deck.height;
+    c.fillStyle = PLATE; c.fillRect(0, top, canvas.width, canvas.height - top);
+    for (let x = 0; x < W; x += 2) { c.fillStyle = wheel(x * 0.35 - t * 24); c.fillRect(x, top, 2, 1); }
+    c.fillStyle = LIGHT ? shade(PLATE, 0.25) : tint(PLATE, 0.14); c.fillRect(0, top + 1, canvas.width, 1);
+    const glint = (t * 110) % (W * 2.4) - 30;
+    deck.bands.forEach((band, n) => {
+      const used = band.reduce((w, part) => w + part.w, 0), gap = Math.min(44, (W - used) / (band.length + 1));
+      let px = (W - used - gap * (band.length - 1)) / 2;
+      for (const part of band) {
+        const left = Math.round(px), first = top + 5 + n * 24;
+        part.rows.forEach((row, r) => {
+          let x = left; const y = first + r * 11;
+          const rowCaps = row.filter(item => Array.isArray(item)).map(item => item[0]);
+          const singleAction = rowCaps.length === 1 ? rowCaps[0] : (rowCaps.includes('Q') ? 'Q' : null);
+          const rowStartX = x;
+          for (const item of row) {
+            const w = itemWidth(item);
+            if (typeof item === 'string') tiny(item, x, y + 1, LIGHT ? INK : mix(INK, PLATE, 0.12));
+            else {
+              const cap = item[0];
+              const dim = (cap === 'ENTER' || cap === 'V') ? !N : cap === '←' ? selected <= 0 : cap === '→' && selected >= N - 1;
+              const isHover = hoveredKey === cap || (singleAction && hoveredKey === singleAction);
+              const down = held.get(cap) > now, off = down ? 1 : 0, lit = isHover || Math.abs(x + w / 2 - glint) < 9;
+              const face = LIGHT ? part.hue : tint(part.hue, 0.4);
+              c.globalAlpha = dim ? 0.4 : 1;
+              c.fillStyle = shade(part.hue, LIGHT ? 0.45 : 0.6); c.fillRect(x + 1, y + 1, w - 2, 8); c.fillRect(x, y + 2, w, 6);
+              c.fillStyle = down ? tint(face, 0.75) : lit ? tint(face, 0.38) : face; c.fillRect(x + 1, y - 1 + off, w - 2, 8); c.fillRect(x, y + off, w, 6);
+              c.fillStyle = tint(face, down ? 0.9 : 0.5); c.fillRect(x + 1, y - 1 + off, w - 2, 1);
+              tiny(cap, x + 2, y + 1 + off, down || lum(face) > 0.45 ? shade(part.hue, 0.86) : tint(part.hue, 0.92));
+              c.globalAlpha = 1;
+              if (!singleAction) {
+                deckHits.push({ key: cap, disabled: dim, x1: x - 1, y1: y - 2, x2: x + w + 1, y2: y + 9 });
+              }
+            }
+            x += w + 3;
+          }
+          if (singleAction) {
+            const dim = (singleAction === 'ENTER' || singleAction === 'V') && !N;
+            deckHits.push({ key: singleAction, disabled: dim, x1: rowStartX - 2, y1: y - 2, x2: x - 1, y2: y + 9 });
+          }
+        });
+        px += part.w + gap;
+        if (part !== band.at(-1)) { c.fillStyle = LIGHT ? shade(PLATE, 0.3) : tint(PLATE, 0.22); for (let y = first; y < first + 19; y += 2) c.fillRect(Math.round(px - gap / 2), y, 1, 1); }
+      }
+    });
+  }
+
+  // Shared cracktro primitives (used by both the launcher and the making-game stage)
+  function drawSky(ctx, field, w, horizon, time) {
+    for (const s of field) {
+      const x = ((s.x * w - time * (8 + s.depth * 55)) % w + w) % w, dot = s.depth > 0.8 ? 2 : 1;
+      ctx.fillStyle = mix(BG, INK, 0.25 + s.depth * 0.75);
+      ctx.fillRect(Math.floor(x), Math.floor(s.y * (horizon - 4)), dot, dot);
+    }
+  }
+  function drawCopperBars(ctx, width, mid, spread, thick, time) {
+    const bars = [0, 1, 2, 3, 4]
+      .map(k => ({ k, y: mid + Math.sin(time * 1.5 + k * 0.62) * spread, z: Math.cos(time * 1.5 + k * 0.62) }))
+      .sort((a, b) => a.z - b.z);
+    for (const bar of bars) for (let r = -thick; r <= thick; r++) {
+      const hue = [P.red, P.yellow, P.green, P.cyan, P.magenta][bar.k], core = LIGHT ? mix(hue, P.background, 0.45) : hue;
+      ctx.fillStyle = r === 0 ? (LIGHT ? mix(hue, P.background, 0.2) : tint(hue, 0.45)) : mix(core, BG, Math.abs(r) / (thick + 1) * 0.9);
+      ctx.fillRect(0, Math.round(bar.y) + r, width, 1);
+    }
+  }
+  function drawWaveBanner(ctx, buf, bctx, text, size, cx, top, drop, waveAmp, time) {
+    const mask = glyphs(text, size, LIGHT ? shade(P.foreground, 0.2) : P.foreground), shadowed = glyphs(text, size, DARK);
+    if (buf.width !== mask.width || buf.height !== mask.height) { buf.width = mask.width; buf.height = mask.height; }
+    bctx.globalCompositeOperation = 'source-over';
+    for (let y = 0; y < buf.height; y++) { bctx.fillStyle = LIGHT ? shade(wheel(y * 1.3 + time * 30), 0.12) : tint(wheel(y * 1.3 + time * 30), 0.25); bctx.fillRect(0, y, buf.width, 1); }
+    bctx.globalCompositeOperation = 'destination-in'; bctx.drawImage(mask, 0, 0);
+    const lx = Math.round(cx - mask.width / 2);
+    for (const [source, off] of [[shadowed, drop], [buf, 0]]) for (let y = 0; y < mask.height; y++) {
+      ctx.drawImage(source, 0, y, mask.width, 1, lx + off + Math.round(Math.sin(time * 2.4 + y * 0.13) * waveAmp), top + y + off, mask.width, 1);
+    }
+  }
+  function drawCheckerFloor(ctx, w, h, cx, horizon, cam, time) {
+    for (let y = horizon; y < h; y++) {
+      const d = y - horizon + 1, tile = d * 2.1, near = Math.min(1, d / 34), row = Math.floor(70 / d + time * 2.2) & 1;
+      const a = mix(BG, LIGHT ? mix(P.accent, P.background, 0.35) : mix(P.accent, P.background, 0.45), near), b = mix(BG, LIGHT ? mix(P.muted, P.background, 0.6) : shade(P.background, 0.2), near);
+      const first = Math.floor(cam - cx / tile) - 1;
+      for (let i = first, x; (x = cx + (i - cam) * tile) < w; i++) { ctx.fillStyle = (i + row) & 1 ? a : b; ctx.fillRect(Math.round(x), y, Math.ceil(tile) + 1, 1); }
+    }
+  }
+
+  const MOVE = REDUCED ? 0.12 : 1, started = performance.now();
+  let last = started, t = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (mode !== 'launcher') { last = now; return; }
+    const N = GAMES.length;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt * MOVE;
+    at += (selected - at) * (1 - Math.exp(-dt * (REDUCED ? 40 : 9))); kick *= Math.exp(-dt * 6);
+    while (deck.W !== W) {
+      deck = arrange();
+      if (H - deck.height < 250 && SC > 1) scale(SC - 0.5);
+    }
+    const cx = W / 2, cy = Math.round((H + 27 - deck.height) * 0.445), horizon = Math.round(H - 34 - deck.height), hue = N ? hueOf(selected) : P.accent;
+    c.imageSmoothingEnabled = false; c.globalAlpha = 1;
+    c.fillStyle = BG; c.fillRect(0, 0, canvas.width, canvas.height);
+
+    const boot = REDUCED || BOOT.initialGame || BOOT.initialNew ? 9 : (now - started) / 1000;
+    if (boot < 0.75) {
+      for (let y = 0; y < H;) { const tall = 1 + Math.floor(Math.random() * 7); c.fillStyle = Math.random() < 0.5 ? wheel(Math.random() * 56) : BG; c.fillRect(0, y, canvas.width, tall); y += tall; }
+      c.fillStyle = BG; c.fillRect(cx - 120, cy - 34, 240, 68);
+      write('GAME VIBES', 22, INK, cx, cy - 22); write('LOADING' + '.'.repeat(1 + Math.floor(boot * 6) % 4).padEnd(4, ' '), 11, SOFT, cx, cy + 8);
+      return;
+    }
+
+    c.save(); c.beginPath(); c.rect(0, 0, canvas.width, horizon); c.clip();
+    c.fillStyle = mix(BG, hue, LIGHT ? 0.2 : 0.14);
+    for (let k = 0; k < 14; k++) { const a = t * 0.25 + kick * 0.6 + k * Math.PI / 7; c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, W, a, a + Math.PI / 14); c.fill(); }
+    c.restore();
+
+    drawSky(c, stars, W, horizon, t);
+    const logoSize = Math.round(Math.min(46, W / 8.4)), logoH = Math.round(logoSize * 1.35);
+    drawCopperBars(c, canvas.width, 12 + logoH / 2, logoH * 0.55, 6, t);
+    drawWaveBanner(c, logo, lg, 'GAME VIBES', logoSize, cx, 12, 3, REDUCED ? 0 : 4, t);
+    drawCheckerFloor(c, W, H, cx, horizon, at * 0.8 + t * 0.35, t);
+    c.fillStyle = hue; c.fillRect(0, horizon - 1, canvas.width, 1);
+
+    for (let k = 0; k < 12; k++) {
+      const p = t * 1.25 - k * 0.19;
+      c.drawImage(balls[k % balls.length], Math.round(cx + Math.sin(p) * W * 0.44 - 7), Math.round(cy + Math.sin(p * 2.1 + 0.6) * 46 - 16));
+    }
+
+    hits = [];
+    if (!N) {
+      const blink = Math.floor(now / 500) % 2;
+      c.fillStyle = DARK; c.fillRect(cx - 43, cy - 43, 92, 92); c.fillStyle = wheel(t * 20); c.fillRect(cx - 46, cy - 46, 92, 92); c.fillStyle = DARK; c.fillRect(cx - 42, cy - 42, 84, 84);
+      if (blink) write('?', 56, wheel(t * 20), cx, cy - 38);
+      write('NO GAMES YET', 22, INK, cx, cy + 51, DARK);
+      write('Press N or click to vibe your first game', 13, SOFT, cx, cy + 78, null, 700);
+      hits.push({ action: 'new', x: cx, y: cy, half: 48 });
+    }
+    const order = GAMES.map((_, i) => i).sort((a, b) => Math.abs(b - at) - Math.abs(a - at));
+    for (const i of order) {
+      const off = i - at, near = Math.max(0, 1 - Math.abs(off));
+      const x = cx + Math.sign(off) * (Math.abs(off) * 66 + Math.min(1, Math.abs(off)) * 34);
+      if (x < -60 || x > W + 60) continue;
+      const size = Math.round(44 + 44 * near), half = size / 2, y = cy + Math.round(Math.sin(t * 3.1) * 3 * near) - Math.round(near * 4);
+      const left = Math.round(x - half), top = Math.round(y - half);
+      c.fillStyle = DARK; c.globalAlpha = 0.6; c.fillRect(left + 1, top + 1, size + 6, size + 6); c.globalAlpha = 1;
+      c.fillStyle = i === selected ? wheel(t * 26) : hueOf(i); c.fillRect(left - 3, top - 3, size + 6, size + 6);
+      c.fillStyle = LIGHT ? shade(P.foreground, 0.45) : shade(P.background, 0.55); c.fillRect(left - 1, top - 1, size + 2, size + 2);
+      if (icons[i]) c.drawImage(icons[i], left, top, size, size);
+      if (near < 0.5) { c.globalAlpha = 0.35; c.fillStyle = BG; c.fillRect(left - 3, top - 3, size + 6, size + 6); c.globalAlpha = 1; }
+      hits.push({ i, x, y, half: half + 3 });
+    }
+    if (N) {
+      const game = GAMES[selected], drop = Math.round(kick * 10), ty = cy + 51;
+      write(game.title.toUpperCase(), game.title.length > 16 ? 16 : 22, INK, cx, ty - drop, LIGHT ? mix(hue, P.background, 0.3) : shade(hue, 0.35));
+      if (game.blurb) write(game.blurb, 13, SOFT, cx, ty + 27, null, 700);
+      const pulse = Math.round(Math.sin(t * 6) * 2);
+      c.fillStyle = INK;
+      for (let r = 0; r < 6; r++) {
+        if (selected > 0) c.fillRect(Math.round(cx - 58 - pulse - (6 - r)), cy - r - 4, 1, r * 2 + 1);
+        if (selected < N - 1) c.fillRect(Math.round(cx + 57 + pulse + (6 - r)), cy - r - 4, 1, r * 2 + 1);
+      }
+      if (selected > 0) hits.push({ action: 'prev', x: cx - 61, y: cy - 4, half: 10 });
+      if (selected < N - 1) hits.push({ action: 'next', x: cx + 61, y: cy - 4, half: 10 });
+      write(`${String(selected + 1).padStart(2, '0')}/${String(N).padStart(2, '0')}`, 13, INK, W - 30, 7, DARK, 700);
+    }
+
+    const scroll = `      GAME VIBES STUDIO ... ${N} GAME${N === 1 ? '' : 'S'} READY ... ENTER TO PLAY ... PRESS V TO LIVE-VIBE ANY GAME ... PRESS N TO CREATE A NEW ONE ... PRESS Q OR ESC TO QUIT ...      `;
+    const size = 20, step = 13, span = scroll.length * step, slide = (t * 62) % span;
+    for (let x = -step - (slide % step), k = Math.floor(slide / step); x < W + step; x += step, k++) {
+      const ch = scroll[k % scroll.length];
+      if (ch === ' ') continue;
+      const y = horizon + 3 + Math.sin(t * 3.4 + x * 0.03) * 8;
+      write(ch, size, LIGHT ? shade(wheel(k * 2 + t * 12), 0.15) : tint(wheel(k * 2 + t * 12), 0.3), x + step / 2, y, DARK);
+    }
+    drawDeck(now, t);
+    if (kick > 0.02 && !REDUCED) { c.globalAlpha = kick * 0.25; c.fillStyle = INK; c.fillRect(0, 0, canvas.width, canvas.height); c.globalAlpha = 1; }
+  }
+
+  // ---- 4-channel Web Audio cracktro chiptune synth (plays while making a game) ----
+  const chipMusic = (() => {
+    const BPM = 136;
+    const STEP_SEC = 60 / BPM / 4; // 16th note (~110ms)
+    const midiHz = n => 440 * Math.pow(2, (n - 69) / 12);
+
+    // 8-bar (128-step) demo-scene tracker loop in A minor: Am -> F -> C -> G -> Dm -> Am -> F -> E7
+    const CHORDS = [
+      [57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62],
+      [50, 53, 57], [57, 60, 64], [53, 57, 60], [52, 56, 59, 62],
+    ];
+    const BASS = [45, 41, 48, 43, 38, 45, 41, 40];
+    // Lead melody per bar (16 steps, 0 = rest, MIDI note otherwise)
+    const LEAD = [
+      // Bar 0 (Am)
+      69, 0, 72, 0, 76, 0, 72, 76, 79, 0, 76, 0, 72, 0, 69, 0,
+      // Bar 1 (F)
+      65, 0, 69, 0, 72, 0, 69, 72, 77, 0, 76, 0, 72, 0, 69, 0,
+      // Bar 2 (C)
+      72, 0, 76, 0, 79, 0, 76, 79, 84, 0, 79, 0, 76, 0, 72, 0,
+      // Bar 3 (G)
+      71, 0, 74, 0, 79, 0, 74, 71, 74, 0, 76, 0, 74, 0, 71, 0,
+      // Bar 4 (Dm)
+      74, 0, 77, 0, 81, 0, 77, 74, 77, 0, 76, 0, 74, 0, 72, 0,
+      // Bar 5 (Am)
+      72, 0, 76, 0, 81, 0, 76, 72, 76, 0, 72, 0, 69, 0, 72, 0,
+      // Bar 6 (F)
+      69, 0, 72, 0, 77, 0, 76, 72, 74, 0, 72, 0, 69, 0, 65, 0,
+      // Bar 7 (E7 turnaround)
+      68, 0, 71, 0, 76, 0, 79, 0, 80, 0, 76, 0, 74, 71, 68, 0,
+    ];
+
+    let ctx = null, master = null, noiseBuf = null;
+    let playing = false, timer = 0, step = 0, nextTime = 0;
+    let muted = Boolean(BOOT.prefs?.musicMuted);
+
+    function updateMuteBtn() {
+      const btn = $('btn-making-mute');
+      if (!btn) return;
+      btn.innerHTML = muted
+        ? `✕ Muted <span class="kbd k-magenta">M</span>`
+        : `♪ Music <span class="kbd k-magenta">M</span>`;
+    }
+
+    function ensureAudio() {
+      if (ctx) return true;
+      try {
+        ctx = new AudioContext();
+        master = ctx.createGain();
+        master.gain.value = 0;
+        const polish = ctx.createBiquadFilter();
+        polish.type = 'lowpass';
+        polish.frequency.value = 5400;
+        master.connect(polish).connect(ctx.destination);
+
+        const len = Math.floor(ctx.sampleRate * 0.25);
+        noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function unlock() {
+      if (!ensureAudio()) return;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    }
+
+    function playTone(freq, at, dur, type, vol, cutoff = 0) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, at);
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.linearRampToValueAtTime(vol, at + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      if (cutoff > 0) {
+        const filt = ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(cutoff, at);
+        osc.connect(filt).connect(gain).connect(master);
+      } else {
+        osc.connect(gain).connect(master);
+      }
+      osc.start(at);
+      osc.stop(at + dur + 0.01);
+    }
+
+    function playKick(at) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(145, at);
+      osc.frequency.exponentialRampToValueAtTime(42, at + 0.09);
+      gain.gain.setValueAtTime(0.42, at);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.11);
+      osc.connect(gain).connect(master);
+      osc.start(at);
+      osc.stop(at + 0.12);
+    }
+
+    function playNoise(at, dur, vol, hpFreq) {
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'highpass';
+      filt.frequency.setValueAtTime(hpFreq, at);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(vol, at);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      src.connect(filt).connect(gain).connect(master);
+      src.start(at);
+      src.stop(at + dur + 0.01);
+    }
+
+    function scheduleStep(s, at) {
+      const bar = Math.floor(s / 16) % 8;
+      const inBar = s % 16;
+      const chord = CHORDS[bar];
+
+      // 1. Lead hook
+      const leadNote = LEAD[s % LEAD.length];
+      if (leadNote) {
+        playTone(midiHz(leadNote), at, STEP_SEC * 1.65, 'square', 0.14, 2800);
+      }
+
+      // 2. Classic rapid SID chord arpeggio
+      const arpNote = chord[inBar % chord.length] + (inBar % 4 === 3 ? 12 : 0);
+      playTone(midiHz(arpNote), at, STEP_SEC * 0.85, 'triangle', 0.12);
+
+      // 3. Driving octave synth bass on every 8th note
+      if (inBar % 2 === 0) {
+        const bassNote = BASS[bar] + (inBar % 4 === 2 ? 12 : 0);
+        playTone(midiHz(bassNote), at, STEP_SEC * 1.7, 'sawtooth', 0.22, 520);
+      }
+
+      // 4. Crisp 8-bit drums + subtle VU meter kick in sync with the beat
+      let beatKick = 0;
+      if (inBar === 0 || inBar === 6 || inBar === 8 || inBar === 10) {
+        playKick(at);
+        beatKick += 0.24;
+      }
+      if (inBar === 4 || inBar === 12) {
+        playNoise(at, 0.09, 0.18, 1200);
+        beatKick += 0.28;
+      }
+      if (inBar % 2 === 1 || (bar === 7 && inBar >= 12)) {
+        playNoise(at, 0.03, 0.06, 5500);
+      }
+      if (beatKick > 0 && !muted) {
+        const delayMs = Math.max(0, (at - ctx.currentTime) * 1000);
+        setTimeout(() => { if (playing && !muted) making.bump(beatKick); }, delayMs);
+      }
+    }
+
+    function pump() {
+      if (!playing || !ctx || ctx.state !== 'running') return;
+      if (nextTime < ctx.currentTime) nextTime = ctx.currentTime + 0.02;
+      while (nextTime < ctx.currentTime + 0.14) {
+        scheduleStep(step, nextTime);
+        step = (step + 1) % 128;
+        nextTime += STEP_SEC;
+      }
+    }
+
+    function setPlaying(shouldPlay) {
+      updateMuteBtn();
+      if (shouldPlay === playing) return;
+      playing = shouldPlay;
+      clearInterval(timer);
+      if (!playing) {
+        if (ctx && master) {
+          const now = ctx.currentTime;
+          master.gain.cancelScheduledValues(now);
+          master.gain.setTargetAtTime(0, now, 0.07);
+        }
+        return;
+      }
+      if (!ensureAudio()) { playing = false; return; }
+      const begin = () => {
+        if (!playing || !ctx) return;
+        nextTime = ctx.currentTime + 0.05;
+        const now = ctx.currentTime;
+        master.gain.cancelScheduledValues(now);
+        master.gain.setTargetAtTime(muted ? 0 : 0.18, now, 0.08);
+        pump();
+      };
+      step = 0;
+      if (ctx.state === 'suspended') {
+        ctx.resume().then(begin).catch(() => {});
+      } else {
+        begin();
+      }
+      timer = setInterval(pump, 40);
+    }
+
+    function toggleMute() {
+      muted = !muted;
+      api('POST', '/api/prefs', { musicMuted: muted }).catch(() => {});
+      updateMuteBtn();
+      if (ctx && master && playing) {
+        if (!muted && ctx.state === 'suspended') ctx.resume().catch(() => {});
+        const now = ctx.currentTime;
+        master.gain.cancelScheduledValues(now);
+        master.gain.setTargetAtTime(muted ? 0 : 0.18, now, 0.05);
+      }
+    }
+
+    $('btn-making-mute')?.addEventListener('click', toggleMute);
+    updateMuteBtn();
+    return { unlock, setPlaying, toggleMute };
+  })();
+
+  // ---- Making-game stage: the Greetz Cracktro shown while a new game is built ----
+  const making = (() => {
+    const stage = $('stage'), host = $('new-game-stage'), cv = $('making-screen'), m = cv.getContext('2d');
+    const banner = document.createElement('canvas'), bn = banner.getContext('2d');
+    const sky = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), depth: Math.random() }));
+    const meters = [0, 1, 2, 3].map(() => ({ level: 0, peak: 0 }));
+    const cancel = REDUCED ? clearTimeout : cancelAnimationFrame;
+    let S = 2, MW = 0, MH = 0, handle = 0, last = 0, t = 0, energy = 0, active = false;
+
+    // The canvas always covers #stage exactly, in fat pixels
+    function fit() {
+      const w = stage.clientWidth, h = stage.clientHeight;
+      if (!w || !h) return;
+      S = Math.max(1, Math.min(4, Math.floor(Math.min(w / 250, h / 165) * 2) / 2));
+      MW = w / S; MH = h / S;
+      cv.width = Math.ceil(MW); cv.height = Math.ceil(MH);
+      cv.style.width = cv.width * S + 'px'; cv.style.height = cv.height * S + 'px';
+    }
+
+    // Fixed-pitch text drawn a glyph at a time, so a ticking clock never grows the glyph cache
+    const pitch = size => glyphs('0', size, INK).width - 2;
+    function mono(text, size, color, cx, y, shadow) {
+      const step = pitch(size);
+      let x = cx - (text.length - 1) * step / 2;
+      for (const ch of text) { if (ch !== ' ') write(ch, size, color, x, y, shadow, 800, m); x += step; }
+    }
+
+    function draw(dt) {
+      if (!MW) return;
+      const chat = chats.get('__new__');
+      const secs = Math.max(0, Math.floor((Date.now() - (chat?.startedAt ?? Date.now())) / 1000));
+      const clock = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+      const prompt = (chat?.messages.findLast(msg => msg.role === 'user')?.text || 'A BRAND NEW GAME').toUpperCase().replace(/\s+/g, ' ').trim().slice(0, 240);
+      const cx = MW / 2, horizon = Math.round(MH - Math.max(24, MH * 0.2));
+      const size = Math.round(Math.min(40, MW / 9.5, MH / 5.5)), amp = Math.round(MH * 0.04);
+      const logoY = 6 + Math.round((1 - Math.abs(Math.sin(t * 2.6))) * amp * 2);
+      m.imageSmoothingEnabled = false; m.globalAlpha = 1;
+      m.fillStyle = BG; m.fillRect(0, 0, cv.width, cv.height);
+
+      drawSky(m, sky, MW, horizon, t);
+      const logoH = Math.round(size * 1.35);
+      drawCopperBars(m, cv.width, 6 + amp + logoH / 2, logoH * 0.6, MH < 200 ? 4 : 6, t);
+      drawWaveBanner(m, banner, bn, 'MAKING GAME', size, cx, logoY, Math.max(2, Math.round(size / 14)), REDUCED ? 0 : 2, t);
+
+      // Twin VU meters either side: an idle pulse, kicked higher by every agent event
+      const ease = REDUCED ? 1 : 1 - Math.exp(-dt * 14), wide = Math.max(4, Math.round(MW * 0.022));
+      const rungs = Math.max(4, Math.floor((horizon - 13) / 4));
+      meters.forEach((meter, j) => {
+        const idle = 0.24 + 0.14 * Math.sin(t * (3.1 + j * 0.83) + j * 2.1) + 0.07 * Math.sin(t * 7.3 + j);
+        meter.level += (Math.min(1, idle + energy * (0.55 + 0.1 * Math.sin(t * 11 + j * 3))) - meter.level) * ease;
+        meter.peak = Math.max(meter.level, meter.peak - dt * 0.35);
+        const x = j < 2 ? 6 + j * (wide + 2) : Math.round(MW) - 6 - (4 - j) * (wide + 2) + 2;
+        for (let i = 0; i < rungs; i++) {
+          const f = i / rungs, hue = f < 0.5 ? P.green : f < 0.72 ? P.yellow : f < 0.88 ? P.orange : P.red;
+          const lit = (i + 0.5) / rungs < meter.level, cap = i === Math.min(rungs - 1, Math.floor(meter.peak * rungs));
+          m.fillStyle = cap ? INK : lit ? (LIGHT ? shade(hue, 0.12) : tint(hue, 0.15)) : mix(hue, BG, 0.84);
+          m.fillRect(x, horizon - 5 - i * 4 - 3, wide, 3);
+        }
+      });
+
+      drawCheckerFloor(m, MW, MH, cx, horizon, t * 0.6, t);
+
+      // Elapsed timer, centred cleanly in the starfield
+      const timeSize = Math.max(18, Math.min(44, Math.round(MW / 7.5), Math.round(MH / 5.5)));
+      const timeH = Math.round(timeSize * 1.35), logoEnd = 8 + amp * 2 + logoH;
+      const ty = Math.round(Math.max(logoEnd + 4, (MH - timeH) * 0.45));
+      mono(clock, timeSize, INK, cx, ty, LIGHT ? null : DARK);
+
+      const fat = MH < 200 ? 14 : 20;
+      if (REDUCED) {
+        // Calm, centred prompt on up to two lines: nothing moves but the clock
+        const small = Math.max(8, Math.min(13, Math.round(MW / 24))), room = Math.max(8, Math.floor((MW - 12) / pitch(small))), lines = [''];
+        for (const word of prompt.split(' ')) {
+          if (lines.at(-1) && lines.length < 2 && lines.at(-1).length + word.length >= room) lines.push(word);
+          else lines.push(`${lines.pop()} ${word}`.trim());
+        }
+        const tall = Math.round(small * 1.35), top = Math.round(Math.max(horizon + 1, (horizon + MH - lines.length * tall) / 2));
+        m.fillStyle = PLATE; m.fillRect(0, top - 2, cv.width, lines.length * tall + 4);
+        lines.forEach((line, n) => write(line.length > room ? line.slice(0, room - 3) + '...' : line, small, INK, cx, top + n * tall, null, 800, m));
+      } else {
+        const scroll = `   ... VIBES CREW PROUDLY PRESENTS ... ${prompt} ... CODED IN ${clock} AND COUNTING ... GREETZ TO ALL OMARCHY SCENERS ...   `;
+        const step = Math.round(fat * 0.65), slide = (t * 62) % (scroll.length * step);
+        for (let x = -step - (slide % step), k = Math.floor(slide / step); x < MW + step; x += step, k++) {
+          const ch = scroll[k % scroll.length];
+          if (ch === ' ') continue;
+          const y = horizon + 3 + Math.sin(t * 3.4 + x * 0.03) * fat * 0.4;
+          write(ch, fat, LIGHT ? shade(wheel(k * 2 + t * 12), 0.15) : tint(wheel(k * 2 + t * 12), 0.3), x + step / 2, y, DARK, 800, m);
+        }
+      }
+    }
+
+    function tick(now = performance.now()) {
+      // Reduced motion redraws once a second for the clock; otherwise a normal frame loop
+      handle = REDUCED ? setTimeout(tick, 1000) : requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (!REDUCED) { t += dt; energy *= Math.exp(-dt * 3); }
+      draw(dt);
+    }
+
+    // Runs only while a new game is being made and the stage is on screen: no loop, no CPU otherwise
+    function sync() {
+      const on = mode === 'studio' && activeGame === '__new__' && Boolean(chats.get('__new__')?.running);
+      host.classList.toggle('making', on);
+      const run = on && !document.hidden;
+      chipMusic.setPlaying(run);
+      if (run === active) return;
+      active = run; cancel(handle);
+      if (run) { last = performance.now(); fit(); tick(last); }
+    }
+
+    new ResizeObserver(() => { if (active) { fit(); draw(0); } }).observe(stage);
+    document.addEventListener('visibilitychange', sync);
+    return { sync, bump: n => { if (!REDUCED) energy = Math.min(1, energy + n); } };
+  })();
+
+  // ---- Init ---------------------------------------------------------------
+  populateAgentSelect();
+  applyPalette(BOOT.palette);
+  connectEvents();
+  if (BOOT.initialNew) {
+    openNewGame();
+  } else if (BOOT.initialGame && findGame(BOOT.initialGame)) {
+    openGame(BOOT.initialGame, { openVibe: false });
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
