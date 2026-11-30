@@ -97,7 +97,8 @@
     "locale": "ko_KR.UTF-8",
     "decimal": ".",
     "zeroDigit": "0",
-    "site": "https://omarchy.kr/"
+    "site": "https://omarchy.kr/",
+    "font": "D2KodingLigature Nerd Font"
   },
   "es-MX": {
     "name": "Español (México)",

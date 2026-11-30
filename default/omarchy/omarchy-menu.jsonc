@@ -275,6 +275,7 @@
   "install.style.font.bitstream": {"icon":"","label":"Bitstream Vera Mono","action":"omarchy-install-font 'Bitstream Vera Code' ttf-bitstream-vera-mono-nerd 'BitstromWera Nerd Font'"},
   "install.style.font.iosevka": {"icon":"","label":"Iosevka","action":"omarchy-install-font Iosevka ttf-iosevka-nerd 'Iosevka Nerd Font Mono'"},
   "install.style.font.maple": {"icon":"","label":"Maple Mono CN","disabled":"omarchy-pkg-present maplemono-nf-cn-basic || omarchy-pkg-present maplemono-nf-cn","action":"omarchy-install-font 'Maple Mono CN' maplemono-nf-cn-basic 'Maple Mono NF CN'"},
+  "install.style.font.d2coding": {"icon":"","label":"D2Coding","disabled":"omarchy-pkg-present ttf-d2coding-nerd","action":"omarchy-install-font D2Coding ttf-d2coding-nerd 'D2KodingLigature Nerd Font'"},
   "install.gaming": {"icon":"","label":"Gaming"},
   "install.browser": {"icon":"","label":"Browser"},
   "install.webapp": {"icon":"","label":"Web App","action":"omarchy-launch-floating-terminal-with-presentation omarchy-webapp-install"},
