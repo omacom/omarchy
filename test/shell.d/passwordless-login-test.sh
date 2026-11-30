@@ -395,6 +395,7 @@ pass "missing or replaced keyfile refuses to clear state until the enrolled LUKS
 run_node_test <<'JS'
 const fs = require('fs')
 const indicator = fs.readFileSync(path.join(root, 'shell/plugins/bar/indicators/PasswordlessLogin.qml'), 'utf8')
+assert(indicator.includes('revealWhenInactive: false'), 'passwordless login indicator shows only while active, not among hovered inactive indicators')
 const press = new Function('root', indicator.match(/onPressed: function\(\) \{([\s\S]*?)\n  \}/)[1])
 const launched = []
 const button = { granted: true, bar: { run: command => launched.push(command) } }
@@ -409,7 +410,7 @@ button.granted = false
 press(button)
 assertDeepEqual(
   launched,
-  ['omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-passwordless-login'],
-  'inactive indicator click opens interactive setup'
+  [],
+  'inactive indicator click does not open enable flow'
 )
 JS

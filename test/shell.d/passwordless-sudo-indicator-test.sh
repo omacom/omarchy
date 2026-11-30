@@ -7,6 +7,7 @@ run_node_test <<'JS'
 const fs = require('fs')
 const read = name => fs.readFileSync(path.join(root, name), 'utf8')
 const indicator = read('shell/plugins/bar/indicators/PasswordlessSudo.qml')
+assert(indicator.includes('revealWhenInactive: false'), 'passwordless sudo indicator shows only while active, not among hovered inactive indicators')
 const press = new Function('root', 'disableProc', indicator.match(/onPressed: function\(\) \{([\s\S]*?)\n  \}/)[1])
 const launched = []
 const button = { granted: true, bar: { run: command => launched.push(command) } }
@@ -18,7 +19,7 @@ press(button, revoke)
 assert(launched.length === 0, 'repeat clicks during revocation cannot open the enable flow')
 revoke.running = false
 press(button, revoke)
-assertDeepEqual(launched, ['omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless'], 'inactive click still opens interactive setup')
+assert(!revoke.running && launched.length === 0, 'inactive click does not open interactive setup or revoke')
 JS
 
 # Run the public grant flows against the fixture's stand-ins and check the
