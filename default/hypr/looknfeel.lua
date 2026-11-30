@@ -17,8 +17,9 @@ hl.config({
     resize_on_border = true,
     extend_border_grab_area = 8,
     hover_icon_on_border = true,
-    -- Permit tearing for fullscreen windows that opt in; desktop stays tear-free.
-    allow_tearing = true,
+    -- Keep tearing off: async page flips fail with EINVAL on Intel i915 with
+    -- fullscreen VRR, freezing fullscreen games until you switch workspaces.
+    allow_tearing = false,
     layout = "dwindle",
   },
 
