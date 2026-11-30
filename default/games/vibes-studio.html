@@ -612,10 +612,17 @@
 (() => {
   // Bootstrap stays strictly inside this closure (never on window, URL scrubbed immediately).
   const BOOT = /*BOOTSTRAP*/null;
-  if (!BOOT || !BOOT.token) return;
+  if (!BOOT) return;
   try { history.replaceState(null, '', '/game-vibes'); } catch {}
 
-  const TOKEN = BOOT.token;
+  const TOKEN = (() => {
+    if (BOOT.token) {
+      try { sessionStorage.setItem('vibes-token', BOOT.token); } catch {}
+      return BOOT.token;
+    }
+    try { return sessionStorage.getItem('vibes-token') || ''; } catch { return ''; }
+  })();
+  if (!TOKEN) return;
   const GAMES_ORIGIN = BOOT.gamesOrigin;
 
   let GAMES = Array.isArray(BOOT.games) ? BOOT.games : [];
@@ -733,7 +740,7 @@
 
   async function refreshAgents() {
     try {
-      const data = await api('GET', '/api/state');
+      const data = await api('GET', '/api/agents');
       const next = Array.isArray(data.agents) ? data.agents : [];
       const changed = JSON.stringify(next) !== JSON.stringify(AGENTS);
       AGENTS = next;
@@ -949,7 +956,6 @@
     updateStudioChrome();
     renderChat();
     loadGameFrame(slug);
-    api('POST', '/api/watch', { game: slug }).catch(() => {});
     if (openVibe) setTimeout(() => $('prompt-input').focus(), 40);
   }
 
@@ -986,7 +992,6 @@
     held.clear();
     focusLauncher();
     setTimeout(focusLauncher, 40);
-    api('POST', '/api/watch', { game: null }).catch(() => {});
   }
 
   function setVibeOpen(next) {
@@ -1122,6 +1127,12 @@
     await api('POST', '/api/vibe/stop', { game: activeGame, newGame: activeGame === '__new__' }).catch(() => {});
   }
 
+  function adoptNewChat(created) {
+    if (!created || !chats.has('__new__')) return;
+    if (!chats.has(created)) chats.set(created, chats.get('__new__'));
+    chats.delete('__new__');
+  }
+
   // ---- SSE Event Handling -------------------------------------------------
   function handleEvent(ev) {
     if (ev.type === 'palette' && ev.palette) {
@@ -1132,13 +1143,13 @@
       GAMES = ev.games;
       rebuildIcons();
       if (selected >= GAMES.length) selected = Math.max(0, GAMES.length - 1);
+      if (ev.from === '__new__' && Array.isArray(ev.added) && ev.added.length) {
+        adoptNewChat(ev.added[0]);
+      }
       // If we're in New Game mode and a brand-new game just appeared on disk, open it live!
       if (mode === 'studio' && activeGame === '__new__' && Array.isArray(ev.added) && ev.added.length) {
         const created = ev.added[0];
-        // Carry over the conversation messages onto the new game's tab.
-        const newChat = chatOf('__new__');
-        chats.set(created, newChat);
-        chats.delete('__new__');
+        adoptNewChat(created);
         openGame(created, { openVibe: true });
         showToast(`Created ${findGame(created)?.title || created}`);
         return;
@@ -1194,6 +1205,7 @@
       return;
     }
     if (ev.type === 'agent:error') {
+      if (ev.from === '__new__') adoptNewChat(ev.game);
       const chat = chatOf(ev.game);
       chat.running = false;
       if (chat.currentTurn) {
@@ -1203,10 +1215,11 @@
         chat.messages.push({ role: 'assistant', error: ev.message });
       }
       chat.currentTurn = null;
-      if (ev.game === activeGame) { updateStudioChrome(); renderChat(); }
+      if (ev.game === activeGame || ev.from === activeGame) { updateStudioChrome(); renderChat(); }
       return;
     }
     if (ev.type === 'agent:done') {
+      if (ev.from === '__new__') adoptNewChat(ev.game);
       const chat = chatOf(ev.game);
       chat.running = false;
       if (chat.currentTurn) {
@@ -1222,13 +1235,13 @@
         dispatchPrompt(ev.game, next);
         return;
       }
-      if (ev.game === activeGame) { updateStudioChrome(); renderChat(); }
+      if (ev.game === activeGame || ev.from === activeGame) { updateStudioChrome(); renderChat(); }
     }
   }
 
   // ---- Bridge messages from the cross-origin game iframe ------------------
   window.addEventListener('message', ev => {
-    if (ev.origin !== GAMES_ORIGIN || !ev.data || mode !== 'studio') return;
+    if (ev.origin !== GAMES_ORIGIN || ev.source !== $('game-frame').contentWindow || !ev.data || mode !== 'studio') return;
     if (ev.data.type === 'vibes:leave') backToLauncher();
     else if (ev.data.type === 'vibes:vibe') setVibeOpen(true);
     else if (ev.data.type === 'vibes:toggle-vibe') setVibeOpen(!vibeOpen);
@@ -1262,12 +1275,17 @@
   $('btn-dismiss-error').addEventListener('click', clearError);
   $('btn-fix-error').addEventListener('click', () => {
     if (!lastError) return;
-    const msg = lastError.line
-      ? `Fix this runtime error in index.html (line ${lastError.line}): ${lastError.message}`
-      : `Fix this runtime error in index.html: ${lastError.message}`;
+    const cleanMsg = String(lastError.message || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 400);
+    const lineNum = Number.isInteger(lastError.line) && lastError.line > 0 ? lastError.line : 0;
+    const msg = lineNum
+      ? `Fix this runtime error in index.html (line ${lineNum}): ${cleanMsg}`
+      : `Fix this runtime error in index.html: ${cleanMsg}`;
     setVibeOpen(true);
     clearError();
-    sendPrompt(msg);
+    promptInput.value = msg;
+    promptInput.style.height = 'auto';
+    promptInput.style.height = Math.min(140, promptInput.scrollHeight) + 'px';
+    promptInput.focus();
   });
   $('btn-undo').addEventListener('click', async () => {
     if (!activeGame || activeGame === '__new__') return;
@@ -1378,7 +1396,7 @@
   // Global keyboard shortcuts when shell itself has focus
   window.addEventListener('keydown', e => {
     if (e.defaultPrevented) return;
-    const inInput = document.activeElement === promptInput;
+    const inInput = Boolean(e.target?.closest?.('input, textarea, select'));
     if (mode === 'studio') {
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyV') { e.preventDefault(); setVibeOpen(!vibeOpen); return; }
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); return; }
@@ -1520,7 +1538,6 @@
     rebuildIcons();
   }
 
-  const logoMask = () => glyphs('GAME VIBES', Math.round(Math.min(46, W / 8.4)), LIGHT ? shade(P.foreground, 0.2) : P.foreground);
   const logo = document.createElement('canvas'), lg = logo.getContext('2d');
   const stars = Array.from({ length: 110 }, () => ({ x: Math.random(), y: Math.random(), depth: Math.random() }));
 
@@ -1637,6 +1654,44 @@
     });
   }
 
+  // Shared cracktro primitives (used by both the launcher and the making-game stage)
+  function drawSky(ctx, field, w, horizon, time) {
+    for (const s of field) {
+      const x = ((s.x * w - time * (8 + s.depth * 55)) % w + w) % w, dot = s.depth > 0.8 ? 2 : 1;
+      ctx.fillStyle = mix(BG, INK, 0.25 + s.depth * 0.75);
+      ctx.fillRect(Math.floor(x), Math.floor(s.y * (horizon - 4)), dot, dot);
+    }
+  }
+  function drawCopperBars(ctx, width, mid, spread, thick, time) {
+    const bars = [0, 1, 2, 3, 4]
+      .map(k => ({ k, y: mid + Math.sin(time * 1.5 + k * 0.62) * spread, z: Math.cos(time * 1.5 + k * 0.62) }))
+      .sort((a, b) => a.z - b.z);
+    for (const bar of bars) for (let r = -thick; r <= thick; r++) {
+      const hue = [P.red, P.yellow, P.green, P.cyan, P.magenta][bar.k], core = LIGHT ? mix(hue, P.background, 0.45) : hue;
+      ctx.fillStyle = r === 0 ? (LIGHT ? mix(hue, P.background, 0.2) : tint(hue, 0.45)) : mix(core, BG, Math.abs(r) / (thick + 1) * 0.9);
+      ctx.fillRect(0, Math.round(bar.y) + r, width, 1);
+    }
+  }
+  function drawWaveBanner(ctx, buf, bctx, text, size, cx, top, drop, waveAmp, time) {
+    const mask = glyphs(text, size, LIGHT ? shade(P.foreground, 0.2) : P.foreground), shadowed = glyphs(text, size, DARK);
+    if (buf.width !== mask.width || buf.height !== mask.height) { buf.width = mask.width; buf.height = mask.height; }
+    bctx.globalCompositeOperation = 'source-over';
+    for (let y = 0; y < buf.height; y++) { bctx.fillStyle = LIGHT ? shade(wheel(y * 1.3 + time * 30), 0.12) : tint(wheel(y * 1.3 + time * 30), 0.25); bctx.fillRect(0, y, buf.width, 1); }
+    bctx.globalCompositeOperation = 'destination-in'; bctx.drawImage(mask, 0, 0);
+    const lx = Math.round(cx - mask.width / 2);
+    for (const [source, off] of [[shadowed, drop], [buf, 0]]) for (let y = 0; y < mask.height; y++) {
+      ctx.drawImage(source, 0, y, mask.width, 1, lx + off + Math.round(Math.sin(time * 2.4 + y * 0.13) * waveAmp), top + y + off, mask.width, 1);
+    }
+  }
+  function drawCheckerFloor(ctx, w, h, cx, horizon, cam, time) {
+    for (let y = horizon; y < h; y++) {
+      const d = y - horizon + 1, tile = d * 2.1, near = Math.min(1, d / 34), row = Math.floor(70 / d + time * 2.2) & 1;
+      const a = mix(BG, LIGHT ? mix(P.accent, P.background, 0.35) : mix(P.accent, P.background, 0.45), near), b = mix(BG, LIGHT ? mix(P.muted, P.background, 0.6) : shade(P.background, 0.2), near);
+      const first = Math.floor(cam - cx / tile) - 1;
+      for (let i = first, x; (x = cx + (i - cam) * tile) < w; i++) { ctx.fillStyle = (i + row) & 1 ? a : b; ctx.fillRect(Math.round(x), y, Math.ceil(tile) + 1, 1); }
+    }
+  }
+
   const MOVE = REDUCED ? 0.12 : 1, started = performance.now();
   let last = started, t = 0;
   function frame(now) {
@@ -1653,7 +1708,7 @@
     c.imageSmoothingEnabled = false; c.globalAlpha = 1;
     c.fillStyle = BG; c.fillRect(0, 0, canvas.width, canvas.height);
 
-    const boot = REDUCED || BOOT.initialGame ? 9 : (now - started) / 1000;
+    const boot = REDUCED || BOOT.initialGame || BOOT.initialNew ? 9 : (now - started) / 1000;
     if (boot < 0.75) {
       for (let y = 0; y < H;) { const tall = 1 + Math.floor(Math.random() * 7); c.fillStyle = Math.random() < 0.5 ? wheel(Math.random() * 56) : BG; c.fillRect(0, y, canvas.width, tall); y += tall; }
       c.fillStyle = BG; c.fillRect(cx - 120, cy - 34, 240, 68);
@@ -1666,34 +1721,11 @@
     for (let k = 0; k < 14; k++) { const a = t * 0.25 + kick * 0.6 + k * Math.PI / 7; c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, W, a, a + Math.PI / 14); c.fill(); }
     c.restore();
 
-    for (const s of stars) {
-      const x = ((s.x * W - t * (8 + s.depth * 55)) % W + W) % W, size = s.depth > 0.8 ? 2 : 1;
-      c.fillStyle = mix(BG, INK, 0.25 + s.depth * 0.75); c.fillRect(Math.floor(x), Math.floor(s.y * (horizon - 4)), size, size);
-    }
-
-    const logoH = Math.round(Math.min(46, W / 8.4) * 1.35), barsMid = 12 + logoH / 2;
-    const bars = [0, 1, 2, 3, 4].map(k => ({ k, y: barsMid + Math.sin(t * 1.5 + k * 0.62) * (logoH * 0.55), z: Math.cos(t * 1.5 + k * 0.62) })).sort((a, b) => a.z - b.z);
-    for (const bar of bars) for (let r = -6; r <= 6; r++) {
-      const color = [P.red, P.yellow, P.green, P.cyan, P.magenta][bar.k], edge = Math.abs(r) / 7;
-      c.fillStyle = r === 0 ? tint(color, 0.45) : mix(color, BG, edge * (LIGHT ? 0.75 : 0.9)); c.fillRect(0, Math.round(bar.y) + r, canvas.width, 1);
-    }
-
-    const mask = logoMask();
-    if (logo.width !== mask.width || logo.height !== mask.height) { logo.width = mask.width; logo.height = mask.height; }
-    lg.globalCompositeOperation = 'source-over';
-    for (let y = 0; y < logo.height; y++) { lg.fillStyle = LIGHT ? shade(wheel(y * 1.3 + t * 30), 0.12) : tint(wheel(y * 1.3 + t * 30), 0.25); lg.fillRect(0, y, logo.width, 1); }
-    lg.globalCompositeOperation = 'destination-in'; lg.drawImage(mask, 0, 0);
-    const shadowed = glyphs('GAME VIBES', Math.round(Math.min(46, W / 8.4)), DARK), lx = Math.round(cx - mask.width / 2);
-    for (const [source, off] of [[shadowed, 3], [logo, 0]]) for (let y = 0; y < mask.height; y++) {
-      c.drawImage(source, 0, y, mask.width, 1, lx + off + Math.round(Math.sin(t * 2.4 + y * 0.13) * 4 * (REDUCED ? 0 : 1)), 12 + y + off, mask.width, 1);
-    }
-
-    for (let y = horizon; y < H; y++) {
-      const d = y - horizon + 1, tile = d * 2.1, near = Math.min(1, d / 34), row = Math.floor(70 / d + t * 2.2) & 1;
-      const a = mix(BG, LIGHT ? mix(P.accent, P.background, 0.35) : mix(P.accent, P.background, 0.45), near), b = mix(BG, LIGHT ? mix(P.muted, P.background, 0.6) : shade(P.background, 0.2), near);
-      const cam = at * 0.8 + t * 0.35, first = Math.floor(cam - cx / tile) - 1;
-      for (let i = first, x; (x = cx + (i - cam) * tile) < W; i++) { c.fillStyle = (i + row) & 1 ? a : b; c.fillRect(Math.round(x), y, Math.ceil(tile) + 1, 1); }
-    }
+    drawSky(c, stars, W, horizon, t);
+    const logoSize = Math.round(Math.min(46, W / 8.4)), logoH = Math.round(logoSize * 1.35);
+    drawCopperBars(c, canvas.width, 12 + logoH / 2, logoH * 0.55, 6, t);
+    drawWaveBanner(c, logo, lg, 'GAME VIBES', logoSize, cx, 12, 3, REDUCED ? 0 : 4, t);
+    drawCheckerFloor(c, W, H, cx, horizon, at * 0.8 + t * 0.35, t);
     c.fillStyle = hue; c.fillRect(0, horizon - 1, canvas.width, 1);
 
     for (let k = 0; k < 12; k++) {
@@ -2005,29 +2037,10 @@
       m.imageSmoothingEnabled = false; m.globalAlpha = 1;
       m.fillStyle = BG; m.fillRect(0, 0, cv.width, cv.height);
 
-      for (const s of sky) {
-        const x = ((s.x * MW - t * (8 + s.depth * 55)) % MW + MW) % MW, dot = s.depth > 0.8 ? 2 : 1;
-        m.fillStyle = mix(BG, INK, 0.25 + s.depth * 0.75); m.fillRect(Math.floor(x), Math.floor(s.y * (horizon - 4)), dot, dot);
-      }
-
-      // Copper bars weave behind the logo; light themes get pastel bands instead of neon on white
-      const logoH = Math.round(size * 1.35), barsMid = 6 + amp + logoH / 2, thick = MH < 200 ? 4 : 6;
-      const bars = [0, 1, 2, 3, 4].map(k => ({ k, y: barsMid + Math.sin(t * 1.5 + k * 0.62) * (logoH * 0.6), z: Math.cos(t * 1.5 + k * 0.62) })).sort((a, b) => a.z - b.z);
-      for (const bar of bars) for (let r = -thick; r <= thick; r++) {
-        const hue = [P.red, P.yellow, P.green, P.cyan, P.magenta][bar.k], core = LIGHT ? mix(hue, P.background, 0.45) : hue;
-        m.fillStyle = r === 0 ? (LIGHT ? mix(hue, P.background, 0.2) : tint(hue, 0.45)) : mix(core, BG, Math.abs(r) / (thick + 1) * 0.9);
-        m.fillRect(0, Math.round(bar.y) + r, cv.width, 1);
-      }
-
-      const mask = glyphs('MAKING GAME', size, P.foreground), shadowed = glyphs('MAKING GAME', size, DARK);
-      if (banner.width !== mask.width || banner.height !== mask.height) { banner.width = mask.width; banner.height = mask.height; }
-      bn.globalCompositeOperation = 'source-over';
-      for (let y = 0; y < banner.height; y++) { bn.fillStyle = LIGHT ? shade(wheel(y * 1.3 + t * 30), 0.12) : tint(wheel(y * 1.3 + t * 30), 0.25); bn.fillRect(0, y, banner.width, 1); }
-      bn.globalCompositeOperation = 'destination-in'; bn.drawImage(mask, 0, 0);
-      const lx = Math.round(cx - mask.width / 2), drop = Math.max(2, Math.round(size / 14));
-      for (const [source, off] of [[shadowed, drop], [banner, 0]]) for (let y = 0; y < mask.height; y++) {
-        m.drawImage(source, 0, y, mask.width, 1, lx + off + Math.round(Math.sin(t * 2.4 + y * 0.13) * 2), logoY + y + off, mask.width, 1);
-      }
+      drawSky(m, sky, MW, horizon, t);
+      const logoH = Math.round(size * 1.35);
+      drawCopperBars(m, cv.width, 6 + amp + logoH / 2, logoH * 0.6, MH < 200 ? 4 : 6, t);
+      drawWaveBanner(m, banner, bn, 'MAKING GAME', size, cx, logoY, Math.max(2, Math.round(size / 14)), REDUCED ? 0 : 2, t);
 
       // Twin VU meters either side: an idle pulse, kicked higher by every agent event
       const ease = REDUCED ? 1 : 1 - Math.exp(-dt * 14), wide = Math.max(4, Math.round(MW * 0.022));
@@ -2045,12 +2058,7 @@
         }
       });
 
-      for (let y = horizon; y < MH; y++) {
-        const d = y - horizon + 1, tile = d * 2.1, near = Math.min(1, d / 34), row = Math.floor(70 / d + t * 2.2) & 1;
-        const a = mix(BG, LIGHT ? mix(P.accent, P.background, 0.35) : mix(P.accent, P.background, 0.45), near), b = mix(BG, LIGHT ? mix(P.muted, P.background, 0.6) : shade(P.background, 0.2), near);
-        const cam = t * 0.6, first = Math.floor(cam - cx / tile) - 1;
-        for (let i = first, x; (x = cx + (i - cam) * tile) < MW; i++) { m.fillStyle = (i + row) & 1 ? a : b; m.fillRect(Math.round(x), y, Math.ceil(tile) + 1, 1); }
-      }
+      drawCheckerFloor(m, MW, MH, cx, horizon, t * 0.6, t);
 
       // Elapsed timer, centred cleanly in the starfield
       const timeSize = Math.max(18, Math.min(44, Math.round(MW / 7.5), Math.round(MH / 5.5)));

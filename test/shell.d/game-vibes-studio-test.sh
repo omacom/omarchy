@@ -25,12 +25,17 @@ const demoDir = path.join(tmpHome, 'Games', 'vibes', 'demo-test');
 fs.mkdirSync(demoDir, { recursive: true });
 fs.writeFileSync(
   path.join(demoDir, 'index.html'),
-  '<!doctype html><html><head><title>Demo Test</title><meta name="description" content="A test game"></head><body><h1>DEMO</h1></body></html>'
+  '<!doctype html><html><head><title>Demo $& Test</title><meta name="description" content="A test game"></head><body><h1>DEMO</h1></body></html>'
 );
+fs.writeFileSync(path.join(demoDir, '.secret'), 'top-secret');
+fs.writeFileSync(path.join(demoDir, 'notes.txt'), 'not-a-game-asset');
+const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-outside-'));
+fs.writeFileSync(path.join(outsideDir, 'index.html'), '<!doctype html><title>Outside</title>');
+fs.symlinkSync(outsideDir, path.join(tmpHome, 'Games', 'vibes', 'escape-link'));
 
 const server = spawn(
   process.execPath,
-  [path.join(root, 'default/games/vibes-server.mjs'), '--print-ready', '--no-idle-exit'],
+  [path.join(root, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
   {
     env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -51,9 +56,9 @@ const ready = JSON.parse(readyLine.trim());
 const shellUrl = new URL(ready.shellOrigin);
 const gamesUrl = new URL(ready.gamesOrigin);
 
-function req(port, method, urlPath, headers = {}, body = null) {
+function req(port, method, urlPath, headers = {}, body = null, hostname = '127.0.0.1') {
   return new Promise((resolve, reject) => {
-    const r = http.request({ hostname: '127.0.0.1', port, method, path: urlPath, headers }, res => {
+    const r = http.request({ hostname, port, method, path: urlPath, headers }, res => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
@@ -88,9 +93,13 @@ try {
   r = await req(shellUrl.port, 'GET', bootPath, { Host: shellUrl.host });
   assert.equal(r.status, 403);
 
-  // Refreshing with cookie succeeds.
+  // Refreshing with cookie succeeds WITHOUT re-exposing the API token (same-tab refresh uses sessionStorage).
   r = await req(shellUrl.port, 'GET', '/game-vibes', { Host: shellUrl.host, Cookie: cookie });
   assert.equal(r.status, 200);
+  assert.match(r.body, /"token":""/, 'cookie-only refresh must not re-embed API token');
+  assert.ok(!r.body.includes(token), 'API token must never appear in cookie-only refresh');
+  assert.match(r.body, /"title":"Demo \$& Test"/, 'dollar replacement patterns in title must not corrupt bootstrap');
+  assert.notEqual(gamesUrl.hostname, shellUrl.hostname, 'games origin must use a distinct loopback host from shell');
 
   // Host, Sec-Fetch-Site, Origin, and token guards on API endpoints.
   r = await req(shellUrl.port, 'GET', '/api/state', { Host: 'evil.com', Cookie: cookie, 'X-Vibes-Token': token });
@@ -123,27 +132,36 @@ try {
   const state = JSON.parse(r.body);
   assert.ok(state.games.some(g => g.name === 'demo-test'));
 
-  // Games origin serves game HTML with bridge, serves three.min.js, blocks traversal & POST.
-  r = await req(gamesUrl.port, 'GET', '/demo-test/index.html', { Host: gamesUrl.host });
+  // Games origin serves game HTML with bridge, serves three.min.js, blocks traversal, symlinks, dotfiles, unknown types & POST.
+  r = await req(gamesUrl.port, 'GET', '/demo-test/index.html', { Host: gamesUrl.host }, null, gamesUrl.hostname);
   assert.equal(r.status, 200);
   assert.match(r.body, /vibes:leave/);
 
-  r = await req(gamesUrl.port, 'GET', '/three.min.js', { Host: gamesUrl.host });
+  r = await req(gamesUrl.port, 'GET', '/three.min.js', { Host: gamesUrl.host }, null, gamesUrl.hostname);
   assert.equal(r.status, 200);
 
-  r = await req(gamesUrl.port, 'GET', '/demo-test/..%2f..%2f..%2fetc/passwd', { Host: gamesUrl.host });
+  r = await req(gamesUrl.port, 'GET', '/demo-test/..%2f..%2f..%2fetc/passwd', { Host: gamesUrl.host }, null, gamesUrl.hostname);
   assert.ok(r.status === 403 || r.status === 404);
 
-  r = await req(gamesUrl.port, 'POST', '/api/vibe', { Host: gamesUrl.host });
+  r = await req(gamesUrl.port, 'GET', '/demo-test/.secret', { Host: gamesUrl.host }, null, gamesUrl.hostname);
   assert.equal(r.status, 403);
 
-  // Live SSE hot-reload fires when the watched game changes on disk.
-  r = await req(shellUrl.port, 'POST', '/api/watch', {
-    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
-    Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
-  }, JSON.stringify({ game: 'demo-test' }));
-  assert.equal(r.status, 200);
+  r = await req(gamesUrl.port, 'GET', '/demo-test/notes.txt', { Host: gamesUrl.host }, null, gamesUrl.hostname);
+  assert.equal(r.status, 403);
 
+  r = await req(gamesUrl.port, 'GET', '/escape-link/index.html', { Host: gamesUrl.host }, null, gamesUrl.hostname);
+  assert.equal(r.status, 404);
+
+  r = await req(gamesUrl.port, 'POST', '/api/vibe', { Host: gamesUrl.host }, null, gamesUrl.hostname);
+  assert.equal(r.status, 403);
+
+  // Malformed URLs like GET // must return 400 without crashing either server.
+  r = await req(gamesUrl.port, 'GET', '//', { Host: gamesUrl.host }, null, gamesUrl.hostname);
+  assert.equal(r.status, 400);
+  r = await req(shellUrl.port, 'GET', '//', { Host: shellUrl.host });
+  assert.equal(r.status, 400);
+
+  // Live SSE hot-reload fires automatically when any user game changes on disk.
   const reloadedEvent = await new Promise((resolve, reject) => {
     const sseReq = http.request({
       hostname: '127.0.0.1', port: shellUrl.port, method: 'GET', path: '/api/events',
@@ -221,7 +239,7 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
 `, { mode: 0o755 });
   const srv2 = spawn(
     process.execPath,
-    [path.join(root, 'default/games/vibes-server.mjs'), '--print-ready', '--no-idle-exit'],
+    [path.join(root, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
     {
       env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, PATH: `${mockBin}:${process.env.PATH}` },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -311,11 +329,12 @@ printf 'warmup:%s\\n' "$1" >> "${warmupLog}"
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(localBin, 'pi'), `#!/bin/bash
 printf 'pi:%s\\n' "$*" >> "${warmupLog}"
-printf '{"text":"Built with local model."}\\n'
+printf '{"type":"session","version":3,"id":"pi-sess-1"}\\n'
+printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"Built with local model."}}\\n'
 `, { mode: 0o755 });
   const srv3 = spawn(
     process.execPath,
-    [path.join(localRoot, 'default/games/vibes-server.mjs'), '--print-ready', '--no-idle-exit'],
+    [path.join(localRoot, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
     {
       env: { ...process.env, OMARCHY_PATH: localRoot, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, PATH: `${localBin}:${process.env.PATH}` },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -333,7 +352,7 @@ printf '{"text":"Built with local model."}\\n'
     const boot3 = await req(u3.port, 'GET', bp3, { Host: u3.host });
     const c3 = String(boot3.headers['set-cookie'] || '').split(';')[0];
     const t3 = boot3.body.match(/"token":"([0-9a-f]{64})"/)[1];
-    await new Promise((resolve, reject) => {
+    const piStream = await new Promise((resolve, reject) => {
       const sse3 = http.request({
         hostname: '127.0.0.1', port: u3.port, method: 'GET', path: '/api/events',
         headers: { Host: u3.host, Cookie: c3, 'X-Vibes-Token': t3, 'Sec-Fetch-Site': 'same-origin' },
@@ -341,7 +360,7 @@ printf '{"text":"Built with local model."}\\n'
         let b = '';
         res.on('data', chunk => {
           b += chunk.toString();
-          if (b.includes('"type":"agent:done"')) { sse3.destroy(); resolve(); }
+          if (b.includes('"type":"agent:done"')) { sse3.destroy(); resolve(b); }
         });
         setTimeout(() => {
           req(u3.port, 'POST', '/api/vibe', {
@@ -354,6 +373,7 @@ printf '{"text":"Built with local model."}\\n'
       sse3.end();
       setTimeout(() => reject(new Error('Timed out waiting for local warmup + pi turn')), 5000);
     });
+    assert.match(piStream, /Built with local model\./, 'pi JSONL text_delta events must stream to Studio');
     const lines = fs.readFileSync(warmupLog, 'utf8').trim().split('\n');
     assert.equal(lines[0], 'warmup:stopped-demo', 'stopped local model must be warmed up first');
     assert.match(lines[1] || '', /^pi:.*--model stopped-demo/, 'pi must run after warmup with the model overlay');
@@ -365,6 +385,7 @@ printf '{"text":"Built with local model."}\\n'
   server.kill('SIGTERM');
   fs.rmSync(tmpHome, { recursive: true, force: true });
   fs.rmSync(tmpRuntime, { recursive: true, force: true });
+  fs.rmSync(outsideDir, { recursive: true, force: true });
 }
 NODE
 

@@ -93,12 +93,12 @@ else
   # If Game Vibes Studio is already running, hand off the game to the existing
   # window instead of opening a duplicate one. When invoked by an agent inside
   # Studio (OMARCHY_GAME_VIBES_STUDIO=1), never spawn a second browser window.
-  runtime_file="${XDG_RUNTIME_DIR:-/tmp}/omarchy-game-vibes.json"
-  if [[ -f $runtime_file ]]; then
-    pid=$(jq -r '.pid // empty' "$runtime_file" 2>/dev/null || true)
-    port=$(jq -r '.shellPort // empty' "$runtime_file" 2>/dev/null || true)
-    ipc_token=$(jq -r '.ipcToken // empty' "$runtime_file" 2>/dev/null || true)
-    if [[ -n $pid && -n $port && -n $ipc_token ]] && kill -0 "$pid" 2>/dev/null; then
+  runtime_dir="${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/run}"
+  mkdir -p -m 700 "$runtime_dir"
+  runtime_file="$runtime_dir/omarchy-game-vibes.json"
+  if [[ -f $runtime_file && ! -L $runtime_file && -O $runtime_file ]]; then
+    IFS=$'\t' read -r pid port ipc_token < <(jq -r '[.pid // "", .shellPort // "", .ipcToken // ""] | @tsv' "$runtime_file" 2>/dev/null) || true
+    if [[ ${pid:-} =~ ^[0-9]+$ && ${port:-} =~ ^[0-9]+$ && -n ${ipc_token:-} ]] && kill -0 "$pid" 2>/dev/null; then
       keep_mode=false
       [[ ${OMARCHY_GAME_VIBES_STUDIO:-} == "1" ]] && keep_mode=true
       payload=$(jq -nc \
@@ -120,9 +120,11 @@ else
     exit 0
   fi
 
-  ready_fifo=$(mktemp -u "${XDG_RUNTIME_DIR:-/tmp}/omarchy-game-vibes-ready.XXXXXX")
+  ready_dir=$(mktemp -d "$runtime_dir/omarchy-game-vibes-ready.XXXXXX")
+  chmod 700 "$ready_dir"
+  ready_fifo="$ready_dir/ready"
   mkfifo -m 600 "$ready_fifo"
-  trap 'rm -f "$ready_fifo"' EXIT
+  trap 'rm -rf "$ready_dir"' EXIT
 
   server_args=(--ready-file "$ready_fifo")
   [[ -n $game ]] && server_args+=(--open "$game")
@@ -132,22 +134,13 @@ else
 
   setsid node "$OMARCHY_PATH/default/games/vibes-server.mjs" "${server_args[@]}" </dev/null >/dev/null 2>&1 &
   ready_json=$(timeout 5 cat "$ready_fifo" || true)
-  rm -f "$ready_fifo"
+  rm -rf "$ready_dir"
   trap - EXIT
 
   boot_url=$(jq -r '.bootUrl // empty' <<<"$ready_json" 2>/dev/null || true)
-  window_class=$(jq -r '.windowClass // empty' <<<"$ready_json" 2>/dev/null || true)
-  if [[ -z $boot_url || -z $window_class ]]; then
+  if [[ -z $boot_url ]]; then
     echo "Failed to start Game Vibes Studio server" >&2
     exit 1
-  fi
-
-  # Keep the desktop entry's StartupWMClass in step with the Studio window so
-  # the dock and titlebars identify it cleanly.
-  launcher="$HOME/.local/share/applications/Game Vibes.desktop"
-  if ! grep -qxs "StartupWMClass=$window_class" "$launcher" 2>/dev/null; then
-    mkdir -p "${launcher%/*}"
-    { cat "$OMARCHY_PATH/applications/Game Vibes.desktop"; echo "StartupWMClass=$window_class"; } >"$launcher"
   fi
 
   exec omarchy-launch-webapp "$boot_url"

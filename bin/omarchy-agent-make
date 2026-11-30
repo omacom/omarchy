@@ -8,14 +8,10 @@
 # tiles and the make icons on each of its lines. The task goes to the default agent, or to the agent, provider, or
 # local model named first.
 
-target_flag=""
-target_value=""
 target=()
 case "${1:-}" in
 --agent | --provider | --local-model)
-  target_flag="$1"
-  target_value="${2:?$1 needs a value}"
-  target=("$target_flag" "$target_value")
+  target=("$1" "${2:?$1 needs a value}")
   shift 2
   ;;
 esac
@@ -27,16 +23,20 @@ app) prompt="Make me a new app for my Omarchy desktop. Ask me what it should do,
 game)
   # Launch straight into Game Vibes Studio's New Game deck for agents Studio
   # streams directly, with the requested agent and model pre-selected.
-  if [[ -z $target_flag ]]; then
-    exec omarchy-games-vibes-launch --new
-  elif [[ $target_flag == "--local-model" ]]; then
-    exec omarchy-games-vibes-launch --new --agent local --model "$target_value"
-  elif [[ $target_flag == "--agent" ]]; then
-    case "$target_value" in
+  studio_args=()
+  if (( ${#target[@]} == 0 )); then
+    studio_args=(--new)
+  elif [[ ${target[0]} == "--local-model" ]]; then
+    studio_args=(--new --agent local --model "${target[1]}")
+  elif [[ ${target[0]} == "--agent" ]]; then
+    case "${target[1]}" in
     agy | claude | codex | opencode | pi | local)
-      exec omarchy-games-vibes-launch --new --agent "$target_value"
+      studio_args=(--new --agent "${target[1]}")
       ;;
     esac
+  fi
+  if (( ${#studio_args[@]} > 0 )); then
+    exec omarchy-games-vibes-launch "${studio_args[@]}"
   fi
   prompt="Make me a new game for my Omarchy desktop. Ask me what kind of game I'd like, or which game in Game Vibes to keep working on, then build it following the omarchy-make-game skill and open it in Game Vibes."
   ;;

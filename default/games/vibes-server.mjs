@@ -23,8 +23,9 @@ const STUDIO_HTML_PATH = path.join(OMARCHY_PATH, 'default', 'games', 'vibes-stud
 const THEME_CURRENT_DIR = path.join(HOME, '.local', 'state', 'omarchy', 'current');
 const STATE_DIR = process.env.XDG_STATE_HOME || path.join(HOME, '.local', 'state');
 const PREFS_FILE = path.join(STATE_DIR, 'omarchy', 'game-vibes.json');
-const RUNTIME_DIR = process.env.XDG_RUNTIME_DIR || '/tmp';
+const RUNTIME_DIR = process.env.XDG_RUNTIME_DIR || path.join(STATE_DIR, 'omarchy', 'run');
 const RUNTIME_FILE = path.join(RUNTIME_DIR, 'omarchy-game-vibes.json');
+fs.mkdirSync(RUNTIME_DIR, { recursive: true, mode: 0o700 });
 const WINDOW_CLASS = 'chrome-127.0.0.1__game-vibes-Default';
 const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
 const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/;
@@ -32,19 +33,11 @@ const modelCache = new Map();     // agentId -> Promise<Array<{id, label}>>
 
 fs.mkdirSync(VIBES_DIR, { recursive: true });
 
-// Keep three.min.js beside user games for standalone / --url launches too.
-try {
-  const srcThree = path.join(SHIPPED_DIR, 'three.min.js');
-  const dstThree = path.join(VIBES_DIR, 'three.min.js');
-  if (fs.existsSync(srcThree) && !fs.existsSync(dstThree)) fs.copyFileSync(srcThree, dstThree);
-} catch {}
-
-// Parse CLI flags: --open <game> --new --agent <id> --model <id> --print-ready --ready-file <path> --no-idle-exit
+// Parse CLI flags: --open <game> --new --agent <id> --model <id> --ready-file <path> --no-idle-exit
 let initialGame = '';
 let initialNew = false;
 let initialAgent = '';
 let initialModel = '';
-let printReady = false;
 let readyFile = '';
 let noIdleExit = false;
 for (let i = 2; i < process.argv.length; i++) {
@@ -53,7 +46,6 @@ for (let i = 2; i < process.argv.length; i++) {
   else if (process.argv[i] === '--agent' && process.argv[i + 1]) initialAgent = process.argv[++i];
   else if (process.argv[i] === '--model' && process.argv[i + 1]) initialModel = process.argv[++i];
   else if (process.argv[i] === '--ready-file' && process.argv[i + 1]) readyFile = process.argv[++i];
-  else if (process.argv[i] === '--print-ready') printReady = true;
   else if (process.argv[i] === '--no-idle-exit') noIdleExit = true;
 }
 if (initialGame && !SLUG_RE.test(initialGame)) initialGame = '';
@@ -74,19 +66,17 @@ let gamesOrigin = '';
 
 // Active SSE clients, per-game agent state, snapshots for Undo, and watchers.
 const sseClients = new Set();
-const sessions = new Map();       // gameSlug | '__new__' -> { sessionId, history: [] }
+const sessions = new Map();       // gameSlug | '__new__' -> { agent, sessionId }
 const snapshots = new Map();      // gameSlug -> Map<relPath, Buffer>
 const activeTurns = new Map();    // key -> { proc, game, stopped }
 let idleTimer = null;
-let hasEverConnected = false;
 let shuttingDown = false;
-let activeGameWatch = { game: null, watcher: null };
+let vibesWatcher = null;
 let knownUserGames = new Set();
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml; charset=utf-8',
   '.png': 'image/png',
@@ -153,6 +143,30 @@ function sendJson(res, status, data, extraHeaders = {}) {
   res.end(body);
 }
 
+const OMARCHY_BIN = path.join(OMARCHY_PATH, 'bin');
+
+function runOmarchy(cmd, args = [], timeout = 2000) {
+  try {
+    return execFileSync(path.join(OMARCHY_BIN, cmd), args, { encoding: 'utf8', timeout }).trim();
+  } catch {
+    return '';
+  }
+}
+
+function readLocalModelsStatus() {
+  const out = runOmarchy('omarchy-models', ['status', '--json']);
+  if (!out) return null;
+  try { return JSON.parse(out); } catch { return null; }
+}
+
+function readPinnedLocalModel() {
+  try {
+    return fs.readFileSync(path.join(HOME, '.config', 'omarchy', 'defaults', 'local-model'), 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
 function readPalette() {
   const fallback = {
     mode: 'dark', background: '#1a1b26', dark_background: '#13141c', darker_background: '#0e0e14',
@@ -161,20 +175,14 @@ function readPalette() {
     muted: '#414868', red: '#f7768e', green: '#9ece6a', yellow: '#e0af68',
     blue: '#7aa2f7', magenta: '#bb9af7', cyan: '#0db9d7', orange: '#ff9e64',
   };
-  try {
-    const out = execFileSync(path.join(OMARCHY_PATH, 'bin', 'omarchy-theme-color'), ['--all'], {
-      encoding: 'utf8',
-      timeout: 3000,
-    });
-    const palette = { ...fallback };
-    for (const line of out.split('\n')) {
-      const [key, value] = line.split('\t');
-      if (key && value) palette[key.trim()] = value.trim();
-    }
-    return palette;
-  } catch {
-    return fallback;
+  const out = runOmarchy('omarchy-theme-color', ['--all'], 3000);
+  if (!out) return fallback;
+  const palette = { ...fallback };
+  for (const line of out.split('\n')) {
+    const [key, value] = line.split('\t');
+    if (key && value) palette[key.trim()] = value.trim();
   }
+  return palette;
 }
 
 const SUPPORTED_AGENTS = [
@@ -184,6 +192,7 @@ const SUPPORTED_AGENTS = [
   { id: 'opencode', label: 'OpenCode', bin: 'opencode' },
   { id: 'pi', label: 'Pi', bin: 'pi' },
 ];
+const VALID_AGENT_IDS = new Set([...SUPPORTED_AGENTS.map(a => a.id), 'local']);
 
 function commandExists(bin) {
   for (const dir of String(process.env.PATH || '').split(path.delimiter)) {
@@ -197,16 +206,8 @@ function commandExists(bin) {
 }
 
 function hasLocalModel() {
-  try {
-    const out = execFileSync(path.join(OMARCHY_PATH, 'bin', 'omarchy-models'), ['status', '--json'], {
-      encoding: 'utf8',
-      timeout: 2000,
-    });
-    const parsed = JSON.parse(out);
-    return parsed?.models && Object.keys(parsed.models).length > 0;
-  } catch {
-    return false;
-  }
+  const parsed = readLocalModelsStatus();
+  return Boolean(parsed?.models && Object.keys(parsed.models).length > 0);
 }
 
 function listAvailableAgents(includeAgent = '') {
@@ -219,16 +220,8 @@ function listAvailableAgents(includeAgent = '') {
   return list;
 }
 
-function getAccountHome(agent) {
-  try {
-    return execFileSync(path.join(OMARCHY_PATH, 'bin', 'omarchy-agent-account-home'), [agent], {
-      encoding: 'utf8',
-      timeout: 2000,
-    }).trim();
-  } catch {
-    return '';
-  }
-}
+const getAccountHome = agent => runOmarchy('omarchy-agent-account-home', [agent]);
+const getDefaultAgent = () => runOmarchy('omarchy-default-agent');
 
 function fetchModelsForAgent(agent) {
   if (modelCache.has(agent)) return modelCache.get(agent);
@@ -300,18 +293,10 @@ function fetchModelsForAgent(agent) {
     }
 
     if (agent === 'local') {
-      try {
-        const out = execFileSync(path.join(OMARCHY_PATH, 'bin', 'omarchy-models'), ['status', '--json'], {
-          encoding: 'utf8',
-          timeout: 2000,
-        });
-        const parsed = JSON.parse(out);
-        return Object.keys(parsed?.models || {})
-          .filter(id => MODEL_RE.test(id))
-          .map(id => ({ id, label: id }));
-      } catch {
-        return [];
-      }
+      const parsed = readLocalModelsStatus();
+      return Object.keys(parsed?.models || {})
+        .filter(id => MODEL_RE.test(id))
+        .map(id => ({ id, label: id }));
     }
 
     return [];
@@ -362,24 +347,38 @@ function readDefaultModelForAgent(agent, models) {
   }
 
   if (agent === 'local') {
-    try {
-      const pinned = fs.readFileSync(path.join(HOME, '.config', 'omarchy', 'defaults', 'local-model'), 'utf8').trim();
-      if (pinned) return matchOrFirst(pinned);
-    } catch {}
-    return matchOrFirst('');
+    const pinned = readPinnedLocalModel();
+    return matchOrFirst(pinned);
   }
 
   return matchOrFirst('');
 }
 
-function getDefaultAgent() {
+function readFilePrefix(filePath, maxBytes = 8192) {
+  let fd = null;
   try {
-    return execFileSync(path.join(OMARCHY_PATH, 'bin', 'omarchy-default-agent'), [], {
-      encoding: 'utf8',
-      timeout: 2000,
-    }).trim();
+    fd = fs.openSync(filePath, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
+    if (!fs.fstatSync(fd).isFile()) return null;
+    const buf = Buffer.allocUnsafe(maxBytes);
+    const n = fs.readSync(fd, buf, 0, maxBytes, 0);
+    return buf.subarray(0, n).toString('utf8');
   } catch {
-    return '';
+    return null;
+  } finally {
+    if (fd !== null) { try { fs.closeSync(fd); } catch {} }
+  }
+}
+
+function isContainedDir(baseDir, slug) {
+  const dir = path.join(baseDir, slug);
+  try {
+    if (!fs.lstatSync(dir).isDirectory()) return null;
+    const baseReal = fs.realpathSync(baseDir);
+    const dirReal = fs.realpathSync(dir);
+    if (dirReal !== path.join(baseReal, slug)) return null;
+    return dirReal;
+  } catch {
+    return null;
   }
 }
 
@@ -389,12 +388,11 @@ function listGames() {
     let entries = [];
     try { entries = fs.readdirSync(baseDir, { withFileTypes: true }); } catch { return; }
     for (const entry of entries) {
-      if (!entry.isDirectory() || !SLUG_RE.test(entry.name)) continue;
-      const dir = path.join(baseDir, entry.name);
-      const indexPath = path.join(dir, 'index.html');
-      if (!fs.existsSync(indexPath)) continue;
-      let html = '';
-      try { html = fs.readFileSync(indexPath, 'utf8').slice(0, 8192); } catch {}
+      if (!entry.isDirectory() || entry.isSymbolicLink() || !SLUG_RE.test(entry.name)) continue;
+      const dir = isContainedDir(baseDir, entry.name);
+      if (!dir) continue;
+      const html = readFilePrefix(path.join(dir, 'index.html'), 8192);
+      if (html === null) continue;
       const titleMatch = html.match(/<title>([^<]*)<\/title>/i);
       const blurbMatch = html.match(/<meta\s+name=["']description["']\s+content=["']([^"']*)["']/i);
       map.set(entry.name, {
@@ -403,24 +401,21 @@ function listGames() {
         blurb: (blurbMatch?.[1] || '').trim(),
         icon: fs.existsSync(path.join(dir, 'icon.svg')),
         shipped,
-        dir,
         canUndo: snapshots.has(entry.name),
       });
     }
   };
   scan(SHIPPED_DIR, true);
   scan(VIBES_DIR, false);
-  return [...map.values()]
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map(({ dir, ...pub }) => pub);
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function resolveGameDir(slug) {
   if (!SLUG_RE.test(slug)) return null;
-  const userDir = path.join(VIBES_DIR, slug);
-  if (fs.existsSync(path.join(userDir, 'index.html'))) return { dir: userDir, shipped: false };
-  const shippedDir = path.join(SHIPPED_DIR, slug);
-  if (fs.existsSync(path.join(shippedDir, 'index.html'))) return { dir: shippedDir, shipped: true };
+  const userDir = isContainedDir(VIBES_DIR, slug);
+  if (userDir && readFilePrefix(path.join(userDir, 'index.html'), 1) !== null) return { dir: userDir, shipped: false };
+  const shippedDir = isContainedDir(SHIPPED_DIR, slug);
+  if (shippedDir && readFilePrefix(path.join(shippedDir, 'index.html'), 1) !== null) return { dir: shippedDir, shipped: true };
   return null;
 }
 
@@ -457,13 +452,32 @@ function snapshotGame(slug) {
 function restoreSnapshot(slug) {
   const snap = snapshots.get(slug);
   if (!snap) return false;
-  const dir = path.join(VIBES_DIR, slug);
-  if (!fs.existsSync(dir)) return false;
+  const dir = isContainedDir(VIBES_DIR, slug);
+  if (!dir) return false;
   for (const [rel, buf] of snap.entries()) {
-    const target = path.resolve(dir, rel);
+    const parts = rel.split(path.sep).filter(Boolean);
+    if (!parts.length || parts.some(p => p === '.' || p === '..' || p.startsWith('.'))) continue;
+    let cur = dir;
+    let safe = true;
+    for (const seg of parts.slice(0, -1)) {
+      cur = path.join(cur, seg);
+      try {
+        const st = fs.lstatSync(cur);
+        if (!st.isDirectory() || st.isSymbolicLink()) { safe = false; break; }
+      } catch {
+        fs.mkdirSync(cur, { mode: 0o755 });
+      }
+    }
+    if (!safe) continue;
+    const target = path.join(cur, parts.at(-1));
     if (!target.startsWith(dir + path.sep)) continue;
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, buf);
+    const tmp = path.join(cur, `.vibes-undo-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);
+    try {
+      fs.writeFileSync(tmp, buf, { flag: 'wx', mode: 0o644 });
+      fs.renameSync(tmp, target);
+    } catch {
+      try { fs.unlinkSync(tmp); } catch {}
+    }
   }
   snapshots.delete(slug);
   return true;
@@ -480,48 +494,17 @@ function ensureEditableCopy(slug) {
   return { dir: path.join(VIBES_DIR, slug), copied: true };
 }
 
-function watchGameDir(slug) {
-  if (activeGameWatch.game === slug) return;
-  if (activeGameWatch.watcher) {
-    try { activeGameWatch.watcher.close(); } catch {}
-    activeGameWatch = { game: null, watcher: null };
-  }
-  if (!slug || !SLUG_RE.test(slug)) return;
-  const dir = path.join(VIBES_DIR, slug);
-  if (!fs.existsSync(dir)) return;
-  let debounce = null;
-  try {
-    const watcher = fs.watch(dir, { persistent: false }, (_type, filename) => {
-      if (!filename || filename.startsWith('.') || filename === 'scratch.html') return;
-      clearTimeout(debounce);
-      debounce = setTimeout(() => {
-        broadcast({ type: 'reload', game: slug, file: String(filename), at: Date.now() });
-        broadcast({ type: 'games', games: listGames() });
-      }, 180);
-    });
-    watcher.on('error', () => {});
-    activeGameWatch = { game: slug, watcher };
-  } catch {}
-}
-
-// Watch ~/Games/vibes for newly created or removed games, including nested
-// index.html writes inside freshly created subfolders.
-const pendingDirWatchers = new Map(); // slug -> FSWatcher
-
 function scanUserSlugs() {
   const ready = new Set();
-  const pending = [];
   try {
     for (const entry of fs.readdirSync(VIBES_DIR, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !SLUG_RE.test(entry.name)) continue;
-      if (fs.existsSync(path.join(VIBES_DIR, entry.name, 'index.html'))) {
+      if (!entry.isDirectory() || entry.isSymbolicLink() || !SLUG_RE.test(entry.name)) continue;
+      if (readFilePrefix(path.join(VIBES_DIR, entry.name, 'index.html'), 1) !== null) {
         ready.add(entry.name);
-      } else {
-        pending.push(entry.name);
       }
     }
   } catch {}
-  return { ready, pending };
+  return ready;
 }
 
 function readPrefs() {
@@ -544,78 +527,72 @@ function writePrefs(patch) {
 }
 
 function adoptNewGameTurn(createdSlug) {
-  if (!createdSlug || activeTurns.has(createdSlug)) return;
+  if (!createdSlug || activeTurns.has(createdSlug)) return false;
+  let adopted = false;
   const turn = activeTurns.get('__new__');
   if (turn) {
     activeTurns.delete('__new__');
     turn.game = createdSlug;
     activeTurns.set(createdSlug, turn);
+    adopted = true;
   }
   const sess = sessions.get('__new__');
   if (sess && !sessions.has(createdSlug)) {
     sessions.delete('__new__');
     sessions.set(createdSlug, sess);
+    adopted = true;
   }
-  watchGameDir(createdSlug);
+  return adopted;
 }
 
 function syncUserGames({ adoptNew = false } = {}) {
   // While a New Game turn is still running, don't auto-open newly created folders
   // mid-build (agents copy template.html / Dodge first before editing it into the
-  // real game). Defer adoption until the turn finishes or an explicit open arrives.
-  if (!adoptNew && activeTurns.has('__new__')) return [];
+  // real game). Defer adoption until the turn finishes.
+  if (!adoptNew && activeTurns.has('__new__')) return { added: [], adoptedFromNew: false };
 
-  const { ready, pending } = scanUserSlugs();
+  const ready = scanUserSlugs();
   const added = [...ready].filter(name => !knownUserGames.has(name));
   knownUserGames = ready;
 
-  // Watch newly created folders that don't have index.html yet so delayed writes still open live.
-  for (const slug of pending) {
-    if (pendingDirWatchers.has(slug)) continue;
-    const dir = path.join(VIBES_DIR, slug);
-    try {
-      const w = fs.watch(dir, { persistent: false }, () => {
-        if (fs.existsSync(path.join(dir, 'index.html'))) {
-          try { w.close(); } catch {}
-          pendingDirWatchers.delete(slug);
-          const newlyAdded = syncUserGames();
-          if (newlyAdded.length) broadcast({ type: 'games', games: listGames(), added: newlyAdded });
-        }
-      });
-      w.on('error', () => {
-        try { w.close(); } catch {}
-        pendingDirWatchers.delete(slug);
-      });
-      pendingDirWatchers.set(slug, w);
-    } catch {}
-  }
-  for (const [slug, w] of pendingDirWatchers) {
-    if (ready.has(slug) || !fs.existsSync(path.join(VIBES_DIR, slug))) {
-      try { w.close(); } catch {}
-      pendingDirWatchers.delete(slug);
-    }
-  }
-
+  let adoptedFromNew = false;
   if (added.length && (activeTurns.has('__new__') || sessions.has('__new__'))) {
-    adoptNewGameTurn(added[0]);
+    adoptedFromNew = adoptNewGameTurn(added[0]);
   }
-  return added;
+  return { added, adoptedFromNew };
 }
 
+// One recursive watcher on ~/Games/vibes handles both live hot-reload for every
+// game and discovery of newly created games (including delayed index.html writes).
 function watchVibesRoot() {
-  knownUserGames = scanUserSlugs().ready;
-
-  let debounce = null;
+  knownUserGames = scanUserSlugs();
+  const reloadTimers = new Map();
+  let rootDebounce = null;
   try {
-    const watcher = fs.watch(VIBES_DIR, { persistent: false }, () => {
-      clearTimeout(debounce);
-      debounce = setTimeout(() => {
-        const added = syncUserGames();
-        broadcast({ type: 'games', games: listGames(), added });
-        if (activeGameWatch.game && !activeGameWatch.watcher) watchGameDir(activeGameWatch.game);
+    vibesWatcher = fs.watch(VIBES_DIR, { recursive: true, persistent: false }, (_type, filename) => {
+      const rel = String(filename || '').replace(/\\/g, '/');
+      const parts = rel.split('/').filter(Boolean);
+      const slug = parts[0];
+      const file = parts.slice(1).join('/');
+
+      if (slug && SLUG_RE.test(slug) && file && !parts.some(p => p.startsWith('.')) && file !== 'scratch.html') {
+        if (knownUserGames.has(slug)) {
+          clearTimeout(reloadTimers.get(slug));
+          reloadTimers.set(slug, setTimeout(() => {
+            reloadTimers.delete(slug);
+            broadcast({ type: 'reload', game: slug, file, at: Date.now() });
+            broadcast({ type: 'games', games: listGames() });
+          }, 180));
+        }
+      }
+
+      clearTimeout(rootDebounce);
+      rootDebounce = setTimeout(() => {
+        const { added, adoptedFromNew } = syncUserGames();
+        broadcast({ type: 'games', games: listGames(), added, ...(adoptedFromNew ? { from: '__new__' } : {}) });
       }, 200);
     });
-    watcher.on('error', () => {});
+    vibesWatcher.on('error', () => {});
   } catch {}
 }
 
@@ -640,15 +617,18 @@ function watchTheme() {
   arm();
 }
 
-// Build agent command and parse normalized streaming events across Omarchy's agents.
-function buildAgentCommand(agent, prompt, sessionId, model) {
-  const omarchyBin = path.join(OMARCHY_PATH, 'bin');
-  const env = {
+function studioChildEnv() {
+  return {
     ...process.env,
     OMARCHY_PATH,
     OMARCHY_GAME_VIBES_STUDIO: '1',
-    PATH: `${omarchyBin}${path.delimiter}${process.env.PATH || ''}`,
+    PATH: `${OMARCHY_BIN}${path.delimiter}${process.env.PATH || ''}`,
   };
+}
+
+// Build agent command and parse normalized streaming events across Omarchy's agents.
+function buildAgentCommand(agent, prompt, sessionId, model) {
+  const env = studioChildEnv();
   const safeModel = (typeof model === 'string' && MODEL_RE.test(model)) ? model : '';
 
   const applyAccountHome = (name, envVar) => {
@@ -689,19 +669,12 @@ function buildAgentCommand(agent, prompt, sessionId, model) {
     const args = ['--print', '--mode', 'json'];
     if (sessionId) args.push('--session', sessionId);
     if (agent === 'local') {
-      try {
-        const pinned = safeModel || (fs.existsSync(path.join(HOME, '.config', 'omarchy', 'defaults', 'local-model'))
-          ? fs.readFileSync(path.join(HOME, '.config', 'omarchy', 'defaults', 'local-model'), 'utf8').trim()
-          : '');
-        const overlayArgs = pinned ? ['overlay', 'pi', pinned] : ['overlay', 'pi'];
-        const overlay = execFileSync(path.join(OMARCHY_PATH, 'bin', 'omarchy-models'), overlayArgs, {
-          encoding: 'utf8',
-          timeout: 3000,
-        }).trim().split('\n');
-        if (overlay.length === 3) {
-          args.push('--extension', overlay[0], '--provider', overlay[1], '--model', overlay[2]);
-        }
-      } catch {}
+      const pinned = safeModel || readPinnedLocalModel();
+      const out = runOmarchy('omarchy-models', pinned ? ['overlay', 'pi', pinned] : ['overlay', 'pi'], 3000);
+      const overlay = out ? out.split('\n') : [];
+      if (overlay.length === 3) {
+        args.push('--extension', overlay[0], '--provider', overlay[1], '--model', overlay[2]);
+      }
     } else if (safeModel) {
       args.push('--model', safeModel);
     }
@@ -758,7 +731,7 @@ function parseAgentLine(format, line, ctx) {
     if (obj.session_id) ctx.setSession(obj.session_id);
     if (obj.type === 'assistant' && Array.isArray(obj.message?.content)) {
       for (const block of obj.message.content) {
-        if (block.type === 'text' && block.text) ctx.emitDelta(block.text);
+        if (block.type === 'text' && block.text) ctx.emitBlock(block.text);
       }
     } else if (obj.type === 'result' && obj.result && !ctx.sawDelta) {
       ctx.emitDelta(String(obj.result));
@@ -768,11 +741,23 @@ function parseAgentLine(format, line, ctx) {
 
   if (format === 'codex') {
     if (obj.thread_id) ctx.setSession(obj.thread_id);
-    if (obj.item?.type === 'agent_message' && obj.item.text) ctx.emitDelta(obj.item.text);
+    if (obj.item?.type === 'agent_message' && obj.item.text) ctx.emitBlock(obj.item.text);
     return;
   }
 
-  if (format === 'opencode' || format === 'pi') {
+  if (format === 'pi') {
+    if (obj.type === 'session' && obj.id) ctx.setSession(obj.id);
+    if (obj.type === 'message_update' && obj.assistantMessageEvent?.type === 'text_delta' && obj.assistantMessageEvent.delta) {
+      ctx.emitDelta(obj.assistantMessageEvent.delta);
+    } else if (obj.type === 'message_end' && obj.message?.role === 'assistant' && !ctx.sawDelta && Array.isArray(obj.message.content)) {
+      for (const block of obj.message.content) {
+        if (block.type === 'text' && block.text) ctx.emitBlock(block.text);
+      }
+    }
+    return;
+  }
+
+  if (format === 'opencode') {
     if (obj.sessionID || obj.session_id || obj.session) ctx.setSession(obj.sessionID || obj.session_id || obj.session);
     const text = obj.delta || obj.text || obj.part?.text || obj.message?.text;
     if (typeof text === 'string' && text) ctx.emitDelta(text);
@@ -781,33 +766,19 @@ function parseAgentLine(format, line, ctx) {
 
 function getLocalModelWarmupRecipe(requestedModel) {
   const safeModel = (typeof requestedModel === 'string' && MODEL_RE.test(requestedModel)) ? requestedModel : '';
-  let recipe = safeModel;
-  if (!recipe) {
-    try {
-      recipe = fs.readFileSync(path.join(HOME, '.config', 'omarchy', 'defaults', 'local-model'), 'utf8').trim();
-    } catch {}
-  }
+  const recipe = safeModel || readPinnedLocalModel();
   if (recipe.includes('/')) return null; // paired machines start their own models
-  try {
-    const status = JSON.parse(execFileSync(path.join(OMARCHY_PATH, 'bin', 'omarchy-models'), ['status', '--json'], {
-      encoding: 'utf8',
-      timeout: 2000,
-    }));
-    const target = recipe || status?.last || '';
-    const info = target ? status?.models?.[target] : null;
-    if (!info) return null;
-    const state = `${info.unit || ''}/${info.sub_state || ''}`;
-    return state === 'active/running' ? null : target;
-  } catch {
-    return null;
-  }
+  const status = readLocalModelsStatus();
+  const target = recipe || status?.last || '';
+  const info = target ? status?.models?.[target] : null;
+  if (!info) return null;
+  return `${info.unit || ''}/${info.sub_state || ''}` === 'active/running' ? null : target;
 }
 
 function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, requestedModel) {
   if (activeTurns.has(targetKey)) return { error: 'Agent is already running for this game' };
 
-  const validIds = new Set([...SUPPORTED_AGENTS.map(a => a.id), 'local']);
-  const agent = (typeof requestedAgent === 'string' && validIds.has(requestedAgent))
+  const agent = (typeof requestedAgent === 'string' && VALID_AGENT_IDS.has(requestedAgent))
     ? requestedAgent
     : getDefaultAgent();
   if (!agent) {
@@ -822,19 +793,18 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
       if (res.error) return { error: res.error };
       cwd = res.dir;
       copied = res.copied;
-      watchGameDir(targetKey);
       snapshotGame(targetKey);
     } catch (err) {
       return { error: `Failed to copy game: ${err.message}` };
     }
   }
 
-  let sess = sessions.get(targetKey) || { agent, sessionId: null, turns: 0 };
+  let sess = sessions.get(targetKey) || { agent, sessionId: null };
   if (sess.agent !== agent) {
-    sess = { agent, sessionId: null, turns: 0 };
+    sess = { agent, sessionId: null };
     sessions.set(targetKey, sess);
   }
-  const fullPrompt = buildGamePrompt(targetKey, promptText, sess.turns === 0, isNewGame);
+  const fullPrompt = buildGamePrompt(targetKey, promptText, !sess.sessionId, isNewGame);
   const warmupRecipe = agent === 'local' ? getLocalModelWarmupRecipe(requestedModel) : null;
   const initialSpec = warmupRecipe ? null : buildAgentCommand(agent, fullPrompt, sess.sessionId, requestedModel);
   if (!warmupRecipe && !initialSpec) {
@@ -855,6 +825,7 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
     let buf = '';
     let errBuf = '';
     let responseText = '';
+    let errored = false;
     const ctx = {
       sawDelta: false,
       setSession(id) {
@@ -865,6 +836,10 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
         ctx.sawDelta = true;
         responseText += text;
         broadcast({ type: 'agent:delta', game: turn.game, text });
+      },
+      emitBlock(text) {
+        const sep = responseText && !responseText.endsWith('\n') ? '\n\n' : '';
+        ctx.emitDelta(sep + text);
       },
     };
 
@@ -884,60 +859,60 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
     });
 
     proc.on('error', err => {
+      errored = true;
       activeTurns.delete(turn.game);
       broadcast({ type: 'agent:error', game: turn.game, message: `Failed to start ${spec.cmd}: ${err.message}` });
     });
 
     proc.on('close', code => {
+      if (errored) return;
       if (buf.trim()) parseAgentLine(spec.format, buf.trim(), ctx);
 
       // Re-scan before finishing so a newly created game is adopted and opened
       // once the agent finishes building it (never prematurely on template copy).
-      const added = syncUserGames({ adoptNew: true });
+      const prevKey = turn.game;
+      const { added, adoptedFromNew } = syncUserGames({ adoptNew: true });
       const finalKey = turn.game;
+      const renamedFrom = adoptedFromNew && prevKey === '__new__' && finalKey !== '__new__' ? '__new__' : '';
       activeTurns.delete(finalKey);
-      sess.turns += 1;
-      sessions.set(finalKey, sess);
+      if (sess.sessionId) sessions.set(finalKey, sess);
 
       const games = listGames();
-      broadcast({ type: 'games', games, added });
+      broadcast({ type: 'games', games, added, ...(renamedFrom ? { from: renamedFrom } : {}) });
 
       if (turn.stopped) {
-        broadcast({ type: 'agent:done', game: finalKey, stopped: true, canUndo: snapshots.has(finalKey), durationMs: Date.now() - startedAt });
+        broadcast({ type: 'agent:done', game: finalKey, ...(renamedFrom ? { from: renamedFrom } : {}), stopped: true, canUndo: snapshots.has(finalKey), durationMs: Date.now() - startedAt });
       } else if (code !== 0 && !responseText.trim()) {
         const msg = errBuf.trim().split('\n').slice(-4).join('\n') || `${spec.cmd} exited with code ${code}`;
-        broadcast({ type: 'agent:error', game: finalKey, message: msg });
+        broadcast({ type: 'agent:error', game: finalKey, ...(renamedFrom ? { from: renamedFrom } : {}), message: msg });
       } else {
-        broadcast({ type: 'agent:done', game: finalKey, stopped: false, canUndo: snapshots.has(finalKey), durationMs: Date.now() - startedAt });
+        broadcast({ type: 'agent:done', game: finalKey, ...(renamedFrom ? { from: renamedFrom } : {}), stopped: false, canUndo: snapshots.has(finalKey), durationMs: Date.now() - startedAt });
       }
     });
   };
 
   if (warmupRecipe) {
-    const omarchyBin = path.join(OMARCHY_PATH, 'bin');
-    const warmupEnv = {
-      ...process.env,
-      OMARCHY_PATH,
-      PATH: `${omarchyBin}${path.delimiter}${process.env.PATH || ''}`,
-    };
     broadcast({ type: 'agent:delta', game: turn.game, text: `Starting local model ${warmupRecipe}...\n` });
-    const warmup = spawn(path.join(omarchyBin, 'omarchy-models-warmup'), [warmupRecipe], {
+    const warmup = spawn(path.join(OMARCHY_BIN, 'omarchy-models-warmup'), [warmupRecipe], {
       cwd,
-      env: warmupEnv,
+      env: studioChildEnv(),
       detached: true,
       stdio: ['ignore', 'ignore', 'pipe'],
     });
     turn.proc = warmup;
     let warmErr = '';
+    let warmErrored = false;
     warmup.stderr.on('data', chunk => {
       warmErr += chunk.toString('utf8');
       if (warmErr.length > 4096) warmErr = warmErr.slice(-4096);
     });
     warmup.on('error', err => {
+      warmErrored = true;
       activeTurns.delete(turn.game);
       broadcast({ type: 'agent:error', game: turn.game, message: `Failed to start local model ${warmupRecipe}: ${err.message}` });
     });
     warmup.on('close', code => {
+      if (warmErrored) return;
       if (turn.stopped) {
         activeTurns.delete(turn.game);
         broadcast({ type: 'agent:done', game: turn.game, stopped: true, canUndo: snapshots.has(turn.game), durationMs: Date.now() - startedAt });
@@ -1018,7 +993,15 @@ function closeGameVibesWindow(cb) {
 }
 
 function toggleFullscreen(cb) {
-  hyprDispatch('hl.dsp.window.fullscreen({ mode = "fullscreen" })', ['fullscreen', '0'], cb);
+  hyprctl(['activewindow', '-j'], (err, stdout) => {
+    if (err || !stdout) return cb?.(null);
+    try {
+      if (JSON.parse(stdout)?.class !== WINDOW_CLASS) return cb?.(null);
+    } catch {
+      return cb?.(null);
+    }
+    hyprDispatch('hl.dsp.window.fullscreen({ mode = "fullscreen" })', ['fullscreen', '0'], cb);
+  });
 }
 
 function focusGameVibesWindow(cb) {
@@ -1035,13 +1018,19 @@ function cleanupRuntimeFile() {
   } catch {}
 }
 
+function armIdleExit(delayMs) {
+  if (noIdleExit) return;
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (sseClients.size === 0) shutdown(false);
+  }, delayMs);
+}
+
 function shutdown(closeWindow = false) {
   if (shuttingDown) return;
   shuttingDown = true;
   clearTimeout(idleTimer);
-  try { activeGameWatch.watcher?.close(); } catch {}
-  for (const w of pendingDirWatchers.values()) { try { w.close(); } catch {} }
-  pendingDirWatchers.clear();
+  try { vibesWatcher?.close(); } catch {}
   cleanupRuntimeFile();
 
   // Stop all running agent process groups cleanly before exiting.
@@ -1053,6 +1042,10 @@ function shutdown(closeWindow = false) {
         const done = () => { if (--remaining <= 0) resolve(); };
         for (const turn of running) {
           turn.stopped = true;
+          if (!turn.proc || turn.proc.exitCode !== null || turn.proc.signalCode !== null) {
+            done();
+            continue;
+          }
           turn.proc.once('close', done);
           signalProcessGroup(turn.proc, 'SIGTERM');
         }
@@ -1081,7 +1074,6 @@ process.on('SIGTERM', () => shutdown(false));
 
 // ---- Shell + API server (strictly isolated from the games origin) ----------
 function verifyShellSecurity(req, { requireToken = true, requireOrigin = false } = {}) {
-  if (req.headers.host !== shellHost) return 'Invalid Host';
   const fetchSite = req.headers['sec-fetch-site'];
   if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') return 'Cross-site request blocked';
   if (requireOrigin) {
@@ -1097,13 +1089,21 @@ function verifyShellSecurity(req, { requireToken = true, requireOrigin = false }
   return null;
 }
 
+function parseRequestUrl(req, origin) {
+  try { return new URL(req.url, origin); } catch { return null; }
+}
+
 const shellServer = http.createServer(async (req, res) => {
   if (req.headers.host !== shellHost) {
     res.writeHead(403, { 'Content-Type': 'text/plain' });
     return res.end('Forbidden');
   }
 
-  const url = new URL(req.url, shellOrigin);
+  const url = parseRequestUrl(req, shellOrigin);
+  if (!url) {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    return res.end('Bad Request');
+  }
 
   if (req.method === 'GET' && url.pathname === '/favicon.ico') {
     res.writeHead(204, { 'Cache-Control': 'public, max-age=86400' });
@@ -1123,13 +1123,11 @@ const shellServer = http.createServer(async (req, res) => {
     }
     try {
       const body = await readJsonBody(req);
-      const validAgents = new Set([...SUPPORTED_AGENTS.map(a => a.id), 'local']);
       const game = typeof body.game === 'string' && SLUG_RE.test(body.game) ? body.game : '';
       const newGame = Boolean(body.newGame);
-      const agent = typeof body.agent === 'string' && validAgents.has(body.agent) ? body.agent : '';
+      const agent = typeof body.agent === 'string' && VALID_AGENT_IDS.has(body.agent) ? body.agent : '';
       const model = typeof body.model === 'string' && MODEL_RE.test(body.model) ? body.model : '';
       const keepMode = Boolean(body.keepMode);
-      if (game) watchGameDir(game);
       broadcast({ type: 'open', game, newGame, agent, model, keepMode, games: listGames(), agents: listAvailableAgents(agent) });
       focusGameVibesWindow();
       return sendJson(res, 200, { ok: true });
@@ -1139,7 +1137,7 @@ const shellServer = http.createServer(async (req, res) => {
   }
 
   // Main Studio shell entry point: requires one-time boot nonce or active HttpOnly session cookie.
-  if (req.method === 'GET' && (url.pathname === '/game-vibes' || url.pathname === '/')) {
+  if (req.method === 'GET' && url.pathname === '/game-vibes') {
     const fetchSite = req.headers['sec-fetch-site'];
     if (fetchSite && fetchSite !== 'none' && fetchSite !== 'same-origin') {
       res.writeHead(403, { 'Content-Type': 'text/plain' });
@@ -1164,10 +1162,12 @@ const shellServer = http.createServer(async (req, res) => {
       bootNonce = '';  // single-use
       headers['Set-Cookie'] = `vibes_session=${sessionCookie}; HttpOnly; SameSite=Strict; Path=/`;
     }
-    const validAgents = new Set([...SUPPORTED_AGENTS.map(a => a.id), 'local']);
-    const safeInitialAgent = validAgents.has(initialAgent) ? initialAgent : '';
+    const safeInitialAgent = VALID_AGENT_IDS.has(initialAgent) ? initialAgent : '';
     const bootstrap = {
-      token: apiToken,
+      // Only issue the API token on initial one-time boot redemption; same-tab refreshes
+      // recover it from origin+port-scoped sessionStorage so a stolen loopback cookie alone
+      // cannot mint API credentials.
+      token: hasBoot ? apiToken : '',
       gamesOrigin,
       initialGame,
       initialNew,
@@ -1179,8 +1179,9 @@ const shellServer = http.createServer(async (req, res) => {
       games: listGames(),
       prefs: readPrefs(),
     };
+    const payload = JSON.stringify(bootstrap).replace(/</g, '\\u003c');
     const html = fs.readFileSync(STUDIO_HTML_PATH, 'utf8')
-      .replace('/*BOOTSTRAP*/null', JSON.stringify(bootstrap).replace(/</g, '\\u003c'));
+      .replace('/*BOOTSTRAP*/null', () => payload);
     res.writeHead(200, headers);
     return res.end(html);
   }
@@ -1193,20 +1194,30 @@ const shellServer = http.createServer(async (req, res) => {
     const resolved = resolveGameDir(iconMatch[1]);
     if (!resolved) { res.writeHead(404); return res.end(); }
     const svgPath = path.join(resolved.dir, 'icon.svg');
-    if (!fs.existsSync(svgPath)) { res.writeHead(404); return res.end(); }
+    let fd;
+    try {
+      fd = fs.openSync(svgPath, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
+      if (!fs.fstatSync(fd).isFile()) { fs.closeSync(fd); res.writeHead(404); return res.end(); }
+    } catch {
+      res.writeHead(404); return res.end();
+    }
     res.writeHead(200, {
       'Content-Type': 'image/svg+xml; charset=utf-8',
       'Cache-Control': 'no-store',
       'Content-Security-Policy': "sandbox",
       'X-Content-Type-Options': 'nosniff',
     });
-    return fs.createReadStream(svgPath).pipe(res);
+    return fs.createReadStream(null, { fd, autoClose: true }).pipe(res);
+  }
+
+  // All /api/* endpoints require session cookie + X-Vibes-Token, and mutating requests require Origin.
+  if (url.pathname.startsWith('/api/')) {
+    const err = verifyShellSecurity(req, { requireToken: true, requireOrigin: req.method !== 'GET' });
+    if (err) return sendJson(res, 403, { error: err });
   }
 
   // Authenticated SSE stream (consumed via fetch() so X-Vibes-Token is enforced!).
   if (req.method === 'GET' && url.pathname === '/api/events') {
-    const err = verifyShellSecurity(req, { requireToken: true });
-    if (err) return sendJson(res, 403, { error: err });
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-store',
@@ -1214,23 +1225,19 @@ const shellServer = http.createServer(async (req, res) => {
     });
     res.write(': connected\n\n');
     sseClients.add(res);
-    hasEverConnected = true;
     clearTimeout(idleTimer);
     req.on('close', () => {
       sseClients.delete(res);
-      if (!noIdleExit && hasEverConnected && sseClients.size === 0) {
-        clearTimeout(idleTimer);
-        idleTimer = setTimeout(() => {
-          if (sseClients.size === 0) shutdown(false);
-        }, 4000);
-      }
+      if (sseClients.size === 0) armIdleExit(4000);
     });
     return;
   }
 
+  if (req.method === 'GET' && url.pathname === '/api/agents') {
+    return sendJson(res, 200, { agent: getDefaultAgent(), agents: listAvailableAgents() });
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/state') {
-    const err = verifyShellSecurity(req, { requireToken: true });
-    if (err) return sendJson(res, 403, { error: err });
     return sendJson(res, 200, {
       games: listGames(),
       palette: readPalette(),
@@ -1241,35 +1248,19 @@ const shellServer = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/models') {
-    const err = verifyShellSecurity(req, { requireToken: true });
-    if (err) return sendJson(res, 403, { error: err });
     const agent = url.searchParams.get('agent') || getDefaultAgent();
-    const validIds = new Set([...SUPPORTED_AGENTS.map(a => a.id), 'local']);
-    if (!validIds.has(agent)) return sendJson(res, 200, { agent, models: [], defaultModel: '' });
+    if (!VALID_AGENT_IDS.has(agent)) return sendJson(res, 200, { agent, models: [], defaultModel: '' });
     const models = await fetchModelsForAgent(agent);
     const defaultModel = readDefaultModelForAgent(agent, models);
     return sendJson(res, 200, { agent, models, defaultModel });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/prefs') {
-    const err = verifyShellSecurity(req, { requireToken: true, requireOrigin: true });
-    if (err) return sendJson(res, 403, { error: err });
     const body = await readJsonBody(req).catch(() => ({}));
     return sendJson(res, 200, { ok: true, prefs: writePrefs(body) });
   }
 
-  if (req.method === 'POST' && url.pathname === '/api/watch') {
-    const err = verifyShellSecurity(req, { requireToken: true, requireOrigin: true });
-    if (err) return sendJson(res, 403, { error: err });
-    const body = await readJsonBody(req).catch(() => ({}));
-    const game = typeof body.game === 'string' && SLUG_RE.test(body.game) ? body.game : null;
-    watchGameDir(game);
-    return sendJson(res, 200, { ok: true, canUndo: game ? snapshots.has(game) : false });
-  }
-
   if (req.method === 'POST' && url.pathname === '/api/vibe') {
-    const err = verifyShellSecurity(req, { requireToken: true, requireOrigin: true });
-    if (err) return sendJson(res, 403, { error: err });
     let body;
     try { body = await readJsonBody(req); } catch (e) { return sendJson(res, 400, { error: e.message }); }
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
@@ -1284,16 +1275,12 @@ const shellServer = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && url.pathname === '/api/vibe/stop') {
-    const err = verifyShellSecurity(req, { requireToken: true, requireOrigin: true });
-    if (err) return sendJson(res, 403, { error: err });
     const body = await readJsonBody(req).catch(() => ({}));
     const key = body.newGame ? '__new__' : (typeof body.game === 'string' ? body.game : '');
     return sendJson(res, 200, { stopped: stopVibeTurn(key) });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/vibe/reset') {
-    const err = verifyShellSecurity(req, { requireToken: true, requireOrigin: true });
-    if (err) return sendJson(res, 403, { error: err });
     const body = await readJsonBody(req).catch(() => ({}));
     const key = body.newGame ? '__new__' : (typeof body.game === 'string' ? body.game : '');
     sessions.delete(key);
@@ -1301,8 +1288,6 @@ const shellServer = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && url.pathname === '/api/vibe/undo') {
-    const err = verifyShellSecurity(req, { requireToken: true, requireOrigin: true });
-    if (err) return sendJson(res, 403, { error: err });
     const body = await readJsonBody(req).catch(() => ({}));
     const game = typeof body.game === 'string' && SLUG_RE.test(body.game) ? body.game : '';
     if (!game) return sendJson(res, 400, { error: 'Invalid game' });
@@ -1315,22 +1300,16 @@ const shellServer = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && url.pathname === '/api/agents/open') {
-    const err = verifyShellSecurity(req, { requireToken: true, requireOrigin: true });
-    if (err) return sendJson(res, 403, { error: err });
-    execFile(path.join(OMARCHY_PATH, 'bin', 'omarchy-shell'), ['omarchy.agents', 'open'], { timeout: 5000 }, () => {});
+    execFile(path.join(OMARCHY_BIN, 'omarchy-shell'), ['omarchy.agents', 'open'], { timeout: 5000 }, () => {});
     return sendJson(res, 200, { ok: true });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/fullscreen') {
-    const err = verifyShellSecurity(req, { requireToken: true, requireOrigin: true });
-    if (err) return sendJson(res, 403, { error: err });
     toggleFullscreen();
     return sendJson(res, 200, { ok: true });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/quit') {
-    const err = verifyShellSecurity(req, { requireToken: true, requireOrigin: true });
-    if (err) return sendJson(res, 403, { error: err });
     sendJson(res, 200, { ok: true });
     setTimeout(() => shutdown(true), 40);
     return;
@@ -1422,7 +1401,11 @@ const gamesServer = http.createServer((req, res) => {
     return res.end('Forbidden');
   }
 
-  const url = new URL(req.url, gamesOrigin);
+  const url = parseRequestUrl(req, gamesOrigin);
+  if (!url) {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    return res.end('Bad Request');
+  }
   if (url.pathname === '/three.min.js') {
     const file = path.join(SHIPPED_DIR, 'three.min.js');
     if (!fs.existsSync(file)) { res.writeHead(404); return res.end(); }
@@ -1436,25 +1419,56 @@ const gamesServer = http.createServer((req, res) => {
   const resolved = resolveGameDir(slug);
   if (!resolved) { res.writeHead(404); return res.end('Game not found'); }
 
-  let target;
-  try { target = path.resolve(resolved.dir, decodeURIComponent(rel)); } catch {
+  let decodedRel;
+  try { decodedRel = decodeURIComponent(rel); } catch {
     res.writeHead(400); return res.end('Bad path');
   }
+  const relParts = decodedRel.split('/');
+  if (!relParts.length || relParts.some(seg => !seg || seg === '.' || seg === '..' || seg.startsWith('.'))) {
+    res.writeHead(403); return res.end('Forbidden');
+  }
+
+  const target = path.resolve(resolved.dir, decodedRel);
   const baseReal = fs.realpathSync(resolved.dir);
   if (target !== resolved.dir && !target.startsWith(resolved.dir + path.sep)) {
     res.writeHead(403); return res.end('Forbidden');
   }
-  if (!fs.existsSync(target) || !fs.statSync(target).isFile()) {
+  let targetReal;
+  try { targetReal = fs.realpathSync(target); } catch {
     res.writeHead(404); return res.end('Not found');
   }
-  const targetReal = fs.realpathSync(target);
   if (targetReal !== baseReal && !targetReal.startsWith(baseReal + path.sep)) {
     res.writeHead(403); return res.end('Forbidden');
   }
 
-  const ext = path.extname(target).toLowerCase();
-  if (rel === 'index.html') {
-    let html = fs.readFileSync(target, 'utf8');
+  const ext = path.extname(targetReal).toLowerCase();
+  const mime = MIME[ext];
+  if (!mime) {
+    res.writeHead(403); return res.end('Forbidden');
+  }
+
+  let fd;
+  try {
+    fd = fs.openSync(targetReal, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
+    if (!fs.fstatSync(fd).isFile()) {
+      fs.closeSync(fd);
+      res.writeHead(404); return res.end('Not found');
+    }
+  } catch {
+    res.writeHead(404); return res.end('Not found');
+  }
+
+  if (decodedRel === 'index.html') {
+    let html;
+    try {
+      const st = fs.fstatSync(fd);
+      if (st.size > 16 * 1024 * 1024) { res.writeHead(413); return res.end('File too large'); }
+      const buf = Buffer.allocUnsafe(st.size);
+      fs.readSync(fd, buf, 0, st.size, 0);
+      html = buf.toString('utf8');
+    } finally {
+      try { fs.closeSync(fd); } catch {}
+    }
     const bridge = buildGameBridgeScript();
     if (/<head[^>]*>/i.test(html)) html = html.replace(/<head[^>]*>/i, m => `${m}\n${bridge}`);
     else html = `${bridge}\n${html}`;
@@ -1467,28 +1481,29 @@ const gamesServer = http.createServer((req, res) => {
   }
 
   res.writeHead(200, {
-    'Content-Type': MIME[ext] || 'application/octet-stream',
+    'Content-Type': mime,
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
   });
-  fs.createReadStream(target).pipe(res);
+  fs.createReadStream(null, { fd, autoClose: true }).pipe(res);
 });
 
-// Start shellServer on a fresh ephemeral port, and prefer a deterministic loopback
-// port (47322) for the static games origin so per-game localStorage saves persist
-// across restarts while staying strictly cross-origin from the shell API.
+// Start shellServer on a fresh ephemeral port on 127.0.0.1, and prefer a deterministic
+// port (47322) on 127.0.0.2 for the static games origin so per-game localStorage saves
+// persist across restarts while keeping cookies strictly host-isolated from 127.0.0.1.
 const PREFERRED_GAMES_PORT = 47322;
+const GAMES_BIND_HOST = '127.0.0.2';
 await new Promise(resolve => shellServer.listen(0, '127.0.0.1', resolve));
 await new Promise((resolve, reject) => {
   const onErr = err => {
     if (err.code === 'EADDRINUSE') {
-      gamesServer.listen(0, '127.0.0.1', resolve);
+      gamesServer.listen(0, GAMES_BIND_HOST, resolve);
     } else {
       reject(err);
     }
   };
   gamesServer.once('error', onErr);
-  gamesServer.listen(PREFERRED_GAMES_PORT, '127.0.0.1', () => {
+  gamesServer.listen(PREFERRED_GAMES_PORT, GAMES_BIND_HOST, () => {
     gamesServer.off('error', onErr);
     resolve();
   });
@@ -1498,29 +1513,27 @@ shellPort = shellServer.address().port;
 gamesPort = gamesServer.address().port;
 shellHost = `127.0.0.1:${shellPort}`;
 shellOrigin = `http://${shellHost}`;
-gamesHost = `127.0.0.1:${gamesPort}`;
+gamesHost = `${GAMES_BIND_HOST}:${gamesPort}`;
 gamesOrigin = `http://${gamesHost}`;
+setTimeout(() => { bootNonce = ''; }, 15000).unref();
+armIdleExit(30000);
 
-if (initialGame) watchGameDir(initialGame);
 watchVibesRoot();
 watchTheme();
 
-// Write mode-0600 runtime descriptor atomically for single-instance CLI handoff.
-const runtimeTmp = `${RUNTIME_FILE}.${process.pid}`;
+// Write mode-0600 runtime descriptor atomically via exclusive staging file.
+const runtimeTmp = `${RUNTIME_FILE}.${process.pid}.${crypto.randomBytes(6).toString('hex')}`;
 fs.writeFileSync(runtimeTmp, JSON.stringify({
   pid: process.pid,
   shellPort,
-  gamesPort,
   ipcToken,
-  windowClass: WINDOW_CLASS,
-}), { mode: 0o600 });
+}), { flag: 'wx', mode: 0o600 });
 fs.renameSync(runtimeTmp, RUNTIME_FILE);
 
 const bootUrl = `${shellOrigin}/game-vibes?boot=${bootNonce}`;
-const readyLine = JSON.stringify({ bootUrl, shellOrigin, gamesOrigin, windowClass: WINDOW_CLASS, pid: process.pid }) + '\n';
-if (readyFile) {
-  try { fs.writeFileSync(readyFile, readyLine); } catch {}
-}
-if (printReady) {
+const readyLine = JSON.stringify({ bootUrl, shellOrigin, gamesOrigin, pid: process.pid }) + '\n';
+if (readyFile === '-' || readyFile === '/dev/stdout') {
   process.stdout.write(readyLine);
+} else if (readyFile) {
+  try { fs.writeFileSync(readyFile, readyLine); } catch {}
 }
