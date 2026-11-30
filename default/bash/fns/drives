@@ -7,7 +7,7 @@ iso2sd() {
   fi
 
   local iso="$1"
-  local drive="$2"
+  local drive="${2:-}"
 
   if ! [[ -f $iso && -r $iso ]]; then
     echo "Error: $iso does not exist or is not a readable file."
