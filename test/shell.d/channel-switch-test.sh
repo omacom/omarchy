@@ -8,11 +8,7 @@ copy_boundary_file bin/omarchy-channel-set
 copy_boundary_file bin/omarchy-refresh-pacman
 copy_boundary_file bin/omarchy-apply-pacman
 copy_boundary_file bin/omarchy-update
-copy_boundary_file bin/omarchy-region
-copy_boundary_file bin/omarchy-region-mirrors
 export OMARCHY_UPDATE_LOGGED=1
-# A global machine, whatever markers the host running the test has.
-export OMARCHY_REGION_FILE="$boundary_tmp/no-region" OMARCHY_MIRRORS_FILE="$boundary_tmp/no-mirrors"
 
 # Relocate the package root into the fixture, including the explicit handoff
 # from the development checkout. All privileged operations remain stand-ins.

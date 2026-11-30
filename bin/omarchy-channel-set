@@ -38,17 +38,11 @@ validate_dev_checkout() {
 }
 
 # The dev channel refreshes pacman with the checkout's own tools. A checkout
-# without the profile of the mirrors in use would silently drop them, and one
-# from before Setup > Region > Mirrors would apply the region's instead.
+# without this machine's region profile would silently drop its repositories.
 validate_dev_region() {
-  local checkout="$1" region mirrors
+  local checkout="$1" region_file="${OMARCHY_REGION_FILE:-/etc/omarchy/region}" region=global
 
-  region=$(omarchy-region)
-  mirrors=$(omarchy-region-mirrors)
-  if [[ $mirrors != "$region" && ! -x $checkout/bin/omarchy-region-mirrors ]]; then
-    fail "$checkout predates Setup > Region > Mirrors, so switching would use the '$region' mirrors instead of '$mirrors'. Update the checkout first."
-  fi
-  region=$mirrors
+  [[ -f $region_file ]] && region=$(<"$region_file")
   [[ $region == "global" ]] && return 0
 
   # The refresh after linking needs a runnable helper and every fragment, not
@@ -60,7 +54,7 @@ validate_dev_region() {
     [[ -r $profile/$fragment ]] || supported=false
   done
   if ! $supported; then
-    fail "$checkout does not support the '$region' mirrors, so switching would drop its package repositories. Check out a branch with default/regions/$region, or run 'omarchy region mirrors global' first."
+    fail "$checkout does not support the '$region' region, so switching would drop its package repositories. Check out a branch with default/regions/$region, or remove $region_file to use global defaults."
   fi
 }
 

@@ -484,14 +484,14 @@
   "setup.region.timezone": {
     "label": "Timezone"
   },
-  "setup.region.mirrors": {
-    "label": "Mirrors",
-    "description": "Where packages are downloaded from"
+  "setup.region.edition": {
+    "label": "Edition",
+    "description": "China or global apps, hotkeys and mirrors"
   },
-  "setup.region.mirrors.global": {
+  "setup.region.edition.global": {
     "label": "Global"
   },
-  "setup.region.mirrors.cn": {
+  "setup.region.edition.cn": {
     "label": "China"
   },
   "setup.network": {

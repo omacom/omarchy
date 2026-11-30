@@ -1,0 +1,50 @@
+#!/bin/bash
+
+# omarchy:summary=Set this machine's edition: China or global (docs/regions.md)
+# omarchy:args=<cn|global>
+# omarchy:examples=omarchy region set cn | omarchy region set global
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+region_file=${OMARCHY_REGION_FILE:-/etc/omarchy/region}
+
+if (( $# != 1 )) || [[ $1 != "cn" && $1 != "global" ]]; then
+  echo "Usage: omarchy-region-set <cn|global>" >&2
+  exit 1
+fi
+region=$1
+
+# sudo remembers a password per terminal and script(1) opens a new one, so
+# start the update's log here, as omarchy-channel-set does: the update this
+# hands off to then asks no second time.
+if [[ -z ${OMARCHY_UPDATE_LOGGED:-} ]]; then
+  if [[ ${SHELL@a} == *x* ]]; then
+    printf -v script_command 'export SHELL=%q; ' "$SHELL"
+  else
+    script_command='unset SHELL; '
+  fi
+  script_command+="$(printf '%q ' "$0" "$@"); exit \$?"
+  exec env OMARCHY_UPDATE_LOGGED=1 SHELL=/usr/bin/bash script -qefc "$script_command" "/tmp/omarchy-update.log"
+fi
+
+printf '%s\n' "$region" | sudo install -D -m 644 /dev/stdin "$region_file"
+
+# The region's developer-tool mirrors, from the next login.
+environment="$OMARCHY_PATH/default/regions/$region/environment.conf"
+if [[ -f $environment ]]; then
+  sudo install -D -m 644 "$environment" /etc/environment.d/60-omarchy-region.conf
+else
+  sudo rm -f /etc/environment.d/60-omarchy-region.conf
+fi
+
+# Its launchers, and its web app hotkeys, which Hyprland loads on reload.
+omarchy-refresh-applications
+if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+  hyprctl reload >/dev/null
+fi
+
+omarchy-refresh-pacman
+# Packages the refresh brought in still need their migrations and a shell
+# restart, which only the update runs. The user is here, so it may prompt.
+OMARCHY_UPDATE_UNATTENDED=0 omarchy-update -y
