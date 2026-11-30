@@ -27,6 +27,20 @@ elif omarchy-hw-nvidia; then
 
   OMARCHY_PKG_DEFER=1 omarchy-pkg-add "${PACKAGES[@]}"
 
+  # Dynamic Boost raises mobile RTX power ceilings above the firmware fallback
+  # (e.g. 95 W -> 175 W); NVDA0820 is the ACPI NVPCF device it talks to, so
+  # gating on it keeps nvidia-powerd off desktops and unsupported laptops.
+  if omarchy-hw-nvidia-gsp && omarchy-battery-present &&
+    compgen -G "/sys/bus/acpi/devices/NVDA0820:*" >/dev/null; then
+    if [[ -n ${OMARCHY_SERVICE_QUEUE_FILE:-} ]]; then
+      printf '%s\n' nvidia-powerd.service >>"$OMARCHY_SERVICE_QUEUE_FILE"
+    elif (( EUID == 0 )); then
+      systemctl enable nvidia-powerd.service
+    else
+      sudo systemctl enable nvidia-powerd.service
+    fi
+  fi
+
   # Per-session Hyprland NVIDIA env vars are handled by default/hypr/nvidia.lua.
 
   # Configure modprobe for early KMS
