@@ -82,8 +82,50 @@ Item {
   property color themeContrastForeground: Commons.Color.background
   property color transparentForeground: Commons.Color.bar.text
   property color foreground: themeForeground
-  property color barForeground: useTransparentForeground ? transparentForeground : themeForeground
-  property bool foregroundAnimationEnabled: true
+  // While the Quake console is down, a clear or glassy bar fills in with the
+  // theme background so it reads as the top of the console panel rather than a
+  // strip of dimmed wallpaper, and its text goes back to the theme color. Every
+  // screen's bar fills: the text color is one for the whole bar, like the
+  // wallpaper-contrast color it replaces, so a screen left clear would show
+  // theme text over its wallpaper.
+  //
+  // The monitor the console is open on, from Hyprland's activespecial events,
+  // which land the moment it starts to slide. Moving it between screens can
+  // report the open before the close, so a close only counts for its monitor.
+  property string consoleMonitor: ""
+  readonly property bool consoleShown: consoleMonitor !== ""
+
+  function noteSpecial(workspace, monitorName) {
+    if (workspace === "special:qconsole") consoleMonitor = monitorName
+    else if (monitorName === consoleMonitor) consoleMonitor = ""
+  }
+
+  // 0 with the console up, 1 with it down, on the console's own slide timing
+  // (qconsole.lua: specialWorkspaceIn speed 3, Out speed 2, easeOutQuint, which
+  // Style.easeOut matches). The fill and the text both follow it, with the
+  // bar's and every label's own color fades held off meanwhile: stacked, those
+  // chase each other and leave text trailing well behind the icons.
+  property real consoleBlend: consoleShown ? 1 : 0
+  Behavior on consoleBlend {
+    NumberAnimation {
+      id: consoleBlendAnimation
+      duration: Style.duration(root.consoleShown ? 300 : 200)
+      easing.type: Easing.Bezier
+      easing.bezierCurve: Style.easeOut
+    }
+  }
+  // A binding, so it is already true when the console flips, before any color
+  // moves.
+  readonly property bool consoleFading: consoleBlendAnimation.running || consoleBlend !== (consoleShown ? 1 : 0)
+
+  // Alpha included, so translucent theme text stays translucent.
+  function mixColor(a, b, t) {
+    return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t)
+  }
+
+  property color barForeground: useTransparentForeground ? mixColor(transparentForeground, themeForeground, consoleBlend) : themeForeground
+  property bool foregroundAnimationWanted: true
+  readonly property bool foregroundAnimationEnabled: foregroundAnimationWanted && !consoleFading
   property color background: Commons.Color.bar.background
   readonly property color glassBackground: Qt.rgba(background.r, background.g, background.b, Math.min(background.a, 0.35))
   property color urgent: Commons.Color.bar.active
@@ -1450,7 +1492,7 @@ Item {
     var nextTransparent = value === true
     requestedTransparent = nextTransparent
     if (!nextTransparent) {
-      foregroundAnimationEnabled = false
+      foregroundAnimationWanted = false
       useTransparentForeground = false
       barMist = false
       transparent = false
@@ -1464,7 +1506,7 @@ Item {
 
   function restoreForegroundAnimation() {
     Qt.callLater(function() {
-      Qt.callLater(function() { root.foregroundAnimationEnabled = true })
+      Qt.callLater(function() { root.foregroundAnimationWanted = true })
     })
   }
 
@@ -1529,7 +1571,7 @@ Item {
         // text color glides with the mist fade.
         var animateForeground = root.transparent && !root.starting
         root.starting = false
-        if (!animateForeground) root.foregroundAnimationEnabled = false
+        if (!animateForeground) root.foregroundAnimationWanted = false
         if (useMist) {
           root.transparentForeground = root.themeForeground
           if (root.requestedTransparent) {
@@ -1676,6 +1718,9 @@ Item {
         Hyprland.refreshToplevels()
         Hyprland.refreshWorkspaces()
       } else if (name === "activespecial") {
+        var data = String(event.data || "")
+        var comma = data.lastIndexOf(",")
+        root.noteSpecial(data.slice(0, comma), data.slice(comma + 1))
         Hyprland.refreshMonitors()
       }
     }
@@ -1693,7 +1738,17 @@ Item {
     }
   }
 
+  // Whether every screen's bar is on screen with widgets in it, where its
+  // layout has any. A bar maps empty and fills as its widgets load, so a
+  // restart's cover asks before it fades.
+  function drawn() {
+    return panels.instances.every(panel => panel.presented) &&
+      (layoutWidgets.keys.length === 0 ||
+        moduleSlots.some(slot => slot && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0))
+  }
+
   Variants {
+    id: panels
     model: Quickshell.screens
 
     delegate: Component {
@@ -2016,6 +2071,16 @@ Item {
       Rectangle {
         anchors.fill: parent
         color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)
+      }
+
+      // Fills a clear or glassy bar with the theme background while the Quake
+      // console is down, along the same blend as the text (consoleBlend), so
+      // the bar settles as the panel lands and clears as it retracts.
+      Rectangle {
+        anchors.fill: parent
+        color: root.background
+        visible: opacity > 0 && (root.transparent || root.glassy)
+        opacity: root.consoleBlend
       }
 
       Loader {

@@ -30,25 +30,30 @@ for i in "${!layouts[@]}"; do
   entries+=("${layouts[i]}:${variants[i]:-}")
 done
 
-# The list in etc/mkinitcpio.conf.d/omarchy_hooks.conf.
-case ${layouts[0]} in
-  af | am | ara | bd | bg | by | et | ge | gr | il | in | iq | ir | kg | kh | kz | la | lk | mk | mm | mn | mv | np | rs | ru | sy | th | tj | ua)
-    # The first US a password can be typed in, which a Cherokee or Russian
-    # phonetic one isn't, moves to the front, or a plain one goes there.
-    front=us:
-    for i in "${!entries[@]}"; do
-      if [[ ${entries[i]} == us:* && ${entries[i]} != us:chr && ${entries[i]} != us:rus ]]; then
-        front=${entries[i]}
-        unset 'entries[i]'
-        break
-      fi
-    done
-    entries=("$front" "${entries[@]}")
-    ;;
-  *)
-    [[ " ${entries[*]} " == *" us: "* ]] || entries+=(us:)
-    ;;
-esac
+# The list in etc/mkinitcpio.conf.d/omarchy_hooks.conf. Serbian Latin (rs with
+# a latin variant) types Latin letters and stays first, with US after it.
+if [[ ${layouts[0]} == "rs" && ${variants[0]:-} == latin* && ${variants[0]:-} != latinunicode* ]]; then
+  [[ " ${entries[*]} " == *" us: "* ]] || entries+=(us:)
+else
+  case ${layouts[0]} in
+    af | am | ara | bd | bg | by | et | ge | gr | il | in | iq | ir | kg | kh | kz | la | lk | mk | mm | mn | mv | np | rs | ru | sy | th | tj | ua)
+      # The first US a password can be typed in, which a Cherokee or Russian
+      # phonetic one isn't, moves to the front, or a plain one goes there.
+      front=us:
+      for i in "${!entries[@]}"; do
+        if [[ ${entries[i]} == us:* && ${entries[i]} != us:chr && ${entries[i]} != us:rus ]]; then
+          front=${entries[i]}
+          unset 'entries[i]'
+          break
+        fi
+      done
+      entries=("$front" "${entries[@]}")
+      ;;
+    *)
+      [[ " ${entries[*]} " == *" us: "* ]] || entries+=(us:)
+      ;;
+  esac
+fi
 
 layout="" variant="" options=""
 for entry in "${entries[@]}"; do
