@@ -63,6 +63,8 @@ KMSCON_RELAUNCH=75
 # Where the finished icon was drawn, for setup to paint it again once kmscon
 # has gone (show_finished_icon).
 FINISHED_ICON=$KMSCON_STATE/finished-icon
+# There once kmscon has gone, for the painter not to wait for it any longer.
+FINISHED_ICON_GO=$KMSCON_STATE/finished-icon-go
 # There once it is painted, for the owner's first login to adopt it
 # (uwsm's env.d/10-omarchy).
 FINISHED_ICON_SHOWN=$KMSCON_STATE/finished-icon-shown
@@ -1443,6 +1445,8 @@ run_setup() {
   # mid-progress.
   echo done >"$STATE_FILE"
   render_setup_finish
+  # Ahead of the pause, so the picture is ready to follow kmscon at once.
+  [[ -f $FINALIZE_WARNING_FLAG ]] || hand_icon_to_cover
   sleep 1
 
   if [[ -f $FINALIZE_WARNING_FLAG ]]; then
@@ -1451,8 +1455,6 @@ run_setup() {
     echo
     say --foreground 1 "$(omarchy_form_text ownerSetup.finalizeWarning "$LOG_FILE")"
     sleep 3
-  else
-    hand_icon_to_cover
   fi
 
   # Deferred first boot hands straight off to the display manager: greetd starts
@@ -1489,17 +1491,28 @@ hand_icon_to_cover() {
 # display: paint the finished icon where kmscon drew it, without the text,
 # straight onto the framebuffer, with the console in graphics mode so its text
 # never draws over it. greetd leaves that mode as it is (omarchy-system-login).
+# kmscon hands the console back well before it exits, and the console draws
+# itself then, so this runs beside kmscon: it gets the picture ready once setup
+# has finished (hand_icon_to_cover) and paints it the moment the console is
+# back, or when told kmscon has gone (FINISHED_ICON_GO), whichever comes first.
 show_finished_icon() {
-  local icon
-  [[ -r $FINISHED_ICON ]] || return 0
-  read -r icon <"$FINISHED_ICON" || true
-  rm -f "$FINISHED_ICON"
-  [[ -w /dev/fb0 ]] || return 0
+  local console=$1
+  [[ -w /dev/fb0 && $console == /dev/tty* ]] || return 0
   # Only a painted icon is worth the login adopting: otherwise it is the console.
-  python3 -I - "$(tty)" "$icon" "${ICON_MASK[@]}" <<'PY' 2>>"$LOG_FILE" && touch "$FINISHED_ICON_SHOWN" || true
-import fcntl, math, mmap, os, struct, sys
+  python3 -I - "$console" "$FINISHED_ICON" "$FINISHED_ICON_GO" "${ICON_MASK[@]}" <<'PY' 2>>"$LOG_FILE" && touch "$FINISHED_ICON_SHOWN"
+import fcntl, math, mmap, os, struct, sys, time
 
-tty, icon, mask = sys.argv[1], sys.argv[2].split(), sys.argv[3:]
+tty, icon_file, go, mask = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+KDSETMODE, KDGETMODE, KD_TEXT, KD_GRAPHICS = 0x4B3A, 0x4B3B, 0, 1
+
+# Setup's finished icon, which comes only once it has finished.
+while not os.path.exists(icon_file):
+  if os.path.exists(go):
+    sys.exit(1)
+  time.sleep(0.05)
+with open(icon_file) as f:
+  icon = f.read().split()
+os.unlink(icon_file)
 width, height, left, top, column, row = (float(n) for n in icon[:6])
 background, color = (bytes.fromhex(c.lstrip("#")) for c in icon[6:8])
 
@@ -1518,11 +1531,11 @@ def pixel(rgb):
   value = rgb[0] << red | rgb[1] << green | rgb[2] << blue
   return struct.pack("<I", value | (0xFF << 24 if 24 not in (red, green, blue) else 0))
 
-frame = bytearray((pixel(background) * xres).ljust(stride, b"\0") * yres)
 # Halves round up, as the cover's Math.round does, so the two pictures match.
 def edge(n):
   return math.floor(n + 0.5)
 
+frame = bytearray((pixel(background) * xres).ljust(stride, b"\0") * yres)
 for y, line in enumerate(mask):
   y0, y1 = edge(top + y * row), edge(top + (y + 1) * row)
   for x, filled in enumerate(line):
@@ -1531,11 +1544,19 @@ for y, line in enumerate(mask):
       for line_y in range(y0, y1):
         start = line_y * stride + x0 * 4
         frame[start:start + (x1 - x0) * 4] = pixel(color) * (x1 - x0)
-
-console = os.open(tty, os.O_RDWR)
-fcntl.ioctl(console, 0x4B3A, 1)  # KDSETMODE KD_GRAPHICS
+frame = bytes(frame)
 screen = mmap.mmap(fb, stride * yres)
-screen[:] = bytes(frame)
+
+# kmscon keeps the console in graphics mode until it lets go of it.
+console = os.open(tty, os.O_RDWR)
+mode = bytearray(4)
+while not os.path.exists(go):
+  fcntl.ioctl(console, KDGETMODE, mode)
+  if struct.unpack("i", mode)[0] == KD_TEXT:
+    break
+  time.sleep(0.002)
+fcntl.ioctl(console, KDSETMODE, KD_GRAPHICS)
+screen[:] = frame
 PY
 }
 
@@ -1550,7 +1571,7 @@ if [[ ${1:-} == "--attempt" ]]; then
 fi
 
 main() {
-  local status keymap
+  local status keymap painter
 
   # The whole of setup runs in kmscon on this VT, started again for as long as
   # setup is not done: an attempt asks for that with KMSCON_RESUME, and the
@@ -1560,15 +1581,19 @@ main() {
     # A dark, empty console behind kmscon, for the moments it is not drawing.
     set_tokyo_night_colors
     mkdir -p "$KMSCON_STATE"
-    rm -f "$FINISHED_ICON" "$FINISHED_ICON_SHOWN"
     while [[ -f $PROVISIONING_DIR/pending && ! -e $KMSCON_STATE/shell ]] &&
       [[ $(systemctl is-system-running 2>/dev/null) != stopping ]]; do
       initial_language
       # The keymap the console is in: the image's, or the one setup just set.
       keymap=$(. /etc/vconsole.conf 2>/dev/null; printf '%s' "${KEYMAP:-us}")
+      rm -f "$FINISHED_ICON" "$FINISHED_ICON_GO" "$FINISHED_ICON_SHOWN"
+      # In the background its input is not the console, so it is told which.
+      show_finished_icon "$(tty)" &
+      painter=$!
       omarchy_kmscon "$KMSCON_STATE/kmscon.log" "$keymap" "$language" "$OMARCHY_OEM_COLOR" "$0"
+      touch "$FINISHED_ICON_GO"
+      wait "$painter" || true
     done
-    [[ -f $PROVISIONING_DIR/pending ]] || show_finished_icon
     exit 0
   fi
 
