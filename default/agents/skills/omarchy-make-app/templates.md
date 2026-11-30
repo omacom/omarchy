@@ -464,7 +464,10 @@ void Theme::stopHyprlandFallback() {
     m_fallbackActive = false;
     m_roundingAgain = false;
     m_reconnect.stop();
+    m_roundingTimeout.stop();
     m_events.abort();
+    if (m_roundingProcess.state() != QProcess::NotRunning)
+        m_roundingProcess.kill();
 }
 
 void Theme::refreshRounding() {
@@ -515,16 +518,25 @@ Theme::Palette Theme::readThemeColors(const QString &path) {
     return palette;
 }
 
-// Reads sandbox-safe UI state (`rounding` and `text_size`) from ui.toml.
+// Reads sandbox-safe top-level UI state (`rounding` and `text_size`) from ui.toml.
 Theme::UiState Theme::readUiState(const QString &path) {
     UiState state;
+    // Treat an existing but unreadable ui.toml as present so reload() never
+    // escalates to the compositor socket fallback when the file exists.
+    const QFileInfo info(path);
+    state.present = info.exists() || info.isSymLink();
+    if (!state.present)
+        return state;
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return state;
-    state.present = true;
+    static const QRegularExpression sectionHeader(R"re(^\s*\[)re");
     static const QRegularExpression entry(R"re(^\s*([a-z0-9_]+)\s*=\s*([0-9]+)\s*(#.*)?$)re");
     while (!file.atEnd()) {
-        const auto match = entry.match(QString::fromUtf8(file.readLine()).trimmed());
+        const QString line = QString::fromUtf8(file.readLine()).trimmed();
+        if (sectionHeader.match(line).hasMatch())
+            break;
+        const auto match = entry.match(line);
         if (!match.hasMatch())
             continue;
         bool ok = false;
@@ -532,10 +544,10 @@ Theme::UiState Theme::readUiState(const QString &path) {
         if (!ok)
             continue;
         const QString key = match.captured(1);
-        if (key == "rounding" && value >= 0) {
+        if (key == "rounding" && value >= 0 && value <= 256) {
             state.rounding = value;
             state.hasRounding = true;
-        } else if (key == "text_size" && value >= 1) {
+        } else if (key == "text_size" && value >= 1 && value <= 256) {
             state.textSize = value;
             state.hasTextSize = true;
         }
@@ -1038,6 +1050,7 @@ One `private slots:` case per behavior. These cover the backend, the theme's pal
 
 ```cpp
 #include <cstdio>
+#include <unistd.h>
 
 #include <QDir>
 #include <QFile>
@@ -1259,9 +1272,10 @@ private slots:
         QCOMPARE(theme.textSize(), 15);
         QVERIFY(changed.count() >= 1);
 
-        // Atomic replacement via rename in the same directory must trigger a live reload.
+        // Atomic replacement via rename in the same directory must trigger a live reload,
+        // and keys under [section] headers must not override top-level values.
         const QString tmpPath = dir.path() + "/theme/.ui.toml.tmp";
-        QVERIFY(write(tmpPath, "rounding = 10\ntext_size = 18\n"));
+        QVERIFY(write(tmpPath, "rounding = 10\ntext_size = 18\n[extra]\nrounding = 99\ntext_size = 99\n"));
         QCOMPARE(std::rename(tmpPath.toLocal8Bit().constData(), uiPath.toLocal8Bit().constData()), 0);
         QTRY_COMPARE(theme.radius(), 10);
         QCOMPARE(theme.textSize(), 18);
@@ -1270,7 +1284,8 @@ private slots:
     void themePrefersUiStateOverHyprland() {
         QTemporaryDir dir, hypr;
         QVERIFY(QDir(dir.path()).mkpath("theme"));
-        QVERIFY(write(dir.path() + "/theme/ui.toml", "rounding = 8\ntext_size = 14\n"));
+        const QString uiPath = dir.path() + "/theme/ui.toml";
+        QVERIFY(write(uiPath, "rounding = 8\ntext_size = 14\n"));
         const QString command = fakeHyprctl(hypr.path());
         QVERIFY(write(hypr.filePath("response.json"), "{\"int\":4}"));
         QLocalServer events;
@@ -1282,6 +1297,27 @@ private slots:
         QCOMPARE(theme.textSize(), 14);
         QCOMPARE(lines(hypr.filePath("calls")), 0);
         QVERIFY(!events.hasPendingConnections());
+
+        // An existing but unreadable ui.toml must still suppress Hyprland fallback.
+        if (::geteuid() != 0) {
+            QTemporaryDir unreadableDir, unreadableHypr;
+            QVERIFY(QDir(unreadableDir.path()).mkpath("theme"));
+            const QString lockedPath = unreadableDir.path() + "/theme/ui.toml";
+            QVERIFY(write(lockedPath, "rounding = 8\ntext_size = 14\n"));
+            QVERIFY(QFile::setPermissions(lockedPath, QFileDevice::Permissions{}));
+            const QString lockedCommand = fakeHyprctl(unreadableHypr.path());
+            QVERIFY(write(unreadableHypr.filePath("response.json"), "{\"int\":4}"));
+            QLocalServer lockedEvents;
+            QVERIFY(lockedEvents.listen(unreadableHypr.filePath("events.sock")));
+
+            Theme lockedTheme(unreadableDir.path(), nullptr, lockedCommand, lockedEvents.fullServerName());
+            QTest::qWait(150);
+            QCOMPARE(lockedTheme.radius(), 0);
+            QCOMPARE(lockedTheme.textSize(), 12);
+            QCOMPARE(lines(unreadableHypr.filePath("calls")), 0);
+            QVERIFY(!lockedEvents.hasPendingConnections());
+            QVERIFY(QFile::setPermissions(lockedPath, QFile::ReadOwner | QFile::WriteOwner));
+        }
     }
 
     void themeAsksHyprlandAgainOnlyWhenItReloads() {
@@ -1312,14 +1348,14 @@ private slots:
         QTRY_COMPARE(theme.radius(), 10);
         QCOMPARE(lines(hypr.filePath("calls")), 3);
 
-        // Once ui.toml appears, Theme switches to it and stops asking Hyprland.
+        // Once ui.toml appears, Theme switches to it, disconnects the event socket, and stops asking Hyprland.
+        QSignalSpy disconnectedSpy(hyprland, &QLocalSocket::disconnected);
         QVERIFY(QDir(dir.path()).mkpath("theme"));
         QVERIFY(write(dir.path() + "/theme/ui.toml", "rounding = 12\ntext_size = 16\n"));
         QTRY_COMPARE(theme.radius(), 12);
         QCOMPARE(theme.textSize(), 16);
+        QTRY_VERIFY(disconnectedSpy.count() >= 1);
         QVERIFY(write(hypr.filePath("response.json"), "{\"int\":2}"));
-        hyprland->write("configreloaded>>\n");
-        hyprland->flush();
         QTest::qWait(150);
         QCOMPARE(theme.radius(), 12);
         QCOMPARE(lines(hypr.filePath("calls")), 3);
