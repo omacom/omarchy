@@ -59,6 +59,7 @@ build_full_hook() {
     warning() { :; }
     map() { :; }
     add_binary() { :; }
+    add_checked_modules() { :; }
     add_full_dir() { :; }
     add_udev_rule() { :; }
     add_symlink() { :; }
