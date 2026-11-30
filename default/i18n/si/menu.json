@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "ඩොක්"
   },
-  "appearance.dock.autohide": {
-    "label": "Dock ස්වයං-සඟවන්න"
-  },
-  "appearance.dock.always-on": {
-    "label": "සැමවිට පෙනෙන Dock"
-  },
   "appearance.dock.position": {
     "label": "Dock පිහිටුම"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "පාවෙන"
-  },
-  "appearance.unlock": {
-    "label": "අගුලු හරින්න"
   },
   "trigger.toggle": {
     "label": "සක්‍රිය/අක්‍රිය"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1085,7 +1061,7 @@
     "label": "ලැප්ටොප් තිරය අක්‍රිය"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "තිර පිළිබිඹු කිරීම සක්‍රිය"
+    "label": "දර්පණ තිරය ක්‍රියාත්මක"
   },
   "appearance.top-bar.indicators.battery-percentage-on": {
     "label": "බැටරි % පෙන්වන්න"
@@ -1097,13 +1073,15 @@
     "label": "කවුළු"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "තිර දර්පණය අක්‍රිය කරන්න"
+    "label": "දර්පණ තිරය අක්‍රිය"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "දෙමුහුන් GPU වෙත මාරු වන්න"
+    "label": "dGPU වෙත මාරු වන්න",
+    "description": "දෙමුහුන් කැපවූ GPU සබල කරන්න"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "ඒකාබද්ධ GPU වෙත මාරු වන්න"
+    "label": "iGPU වෙත මාරු වන්න",
+    "description": "ඒකාබද්ධ GPU පමණක් භාවිත කරන්න"
   },
   "trigger.hardware.touchpad-on": {
     "label": "ටච්පෑඩය සක්‍රිය කරන්න"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "මෙම ස්නැප්ෂොටය ප්‍රතිස්ථාපනය කරන්න"
+  },
+  "setup.security.passwordless-login": {
+    "label": "මුරපද රහිත පිවිසුම"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock දෘශ්‍යතාව"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "ඩොක් එක පෙන්වන්න"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "යෙදුමේදී ඩොක් එක සඟවන්න"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "ඩොක් එක සඟවන්න"
+  },
+  "install.gaming.tools": {
+    "label": "ක්‍රීඩා මෙවලම්",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "ක්‍රීඩා මෙවලම්",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "ඩොක්"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "ඩොක් එක අක්‍රිය කරන්න"
+  },
+  "update.process.browser": {
+    "label": "බ්‍රවුසරය"
+  },
+  "setup.region.edition": {
+    "label": "සංස්කරණය",
+    "description": "චීන හෝ ගෝලීය යෙදුම්, කෙටිමං යතුරු සහ දර්පණ"
+  },
+  "setup.region.edition.global": {
+    "label": "ගෝලීය"
+  },
+  "setup.region.edition.cn": {
+    "label": "චීනය"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

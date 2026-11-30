@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "ซ่อน Dock อัตโนมัติ"
-  },
-  "appearance.dock.always-on": {
-    "label": "แสดง Dock เสมอ"
-  },
   "appearance.dock.position": {
     "label": "ตำแหน่ง Dock"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "ลอย"
-  },
-  "appearance.unlock": {
-    "label": "ปลดล็อก"
   },
   "trigger.toggle": {
     "label": "สลับ"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1094,16 +1070,18 @@
     "label": "ปิดจอแล็ปท็อป"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "เปิดสะท้อนหน้าจอ"
+    "label": "เปิดมิเรอร์จอ"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "ปิดการสะท้อนจอ"
+    "label": "ปิดมิเรอร์จอ"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "ใช้ GPU ไฮบริด"
+    "label": "สลับไป dGPU",
+    "description": "เปิดใช้ GPU แยกแบบไฮบริด"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "ใช้ GPU ในตัว"
+    "label": "สลับไป iGPU",
+    "description": "ใช้ GPU ในตัวเท่านั้น"
   },
   "trigger.hardware.touchpad-on": {
     "label": "เปิดทัชแพด"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "กู้คืนสแนปชอตนี้"
+  },
+  "setup.security.passwordless-login": {
+    "label": "เข้าสู่ระบบแบบไร้รหัสผ่าน"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "การแสดงผล Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "แสดง Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "ซ่อน Dock เมื่อเปิดแอป"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "ซ่อน Dock"
+  },
+  "install.gaming.tools": {
+    "label": "เครื่องมือเกม",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "เครื่องมือเกม",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "ปิดใช้งาน Dock"
+  },
+  "update.process.browser": {
+    "label": "เบราว์เซอร์"
+  },
+  "setup.region.edition": {
+    "label": "รุ่น",
+    "description": "แอป ปุ่มลัด และมิเรอร์ของจีนหรือทั่วโลก"
+  },
+  "setup.region.edition.global": {
+    "label": "ทั่วโลก"
+  },
+  "setup.region.edition.cn": {
+    "label": "จีน"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

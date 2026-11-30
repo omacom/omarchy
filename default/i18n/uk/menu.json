@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Автоприховування Dock"
-  },
-  "appearance.dock.always-on": {
-    "label": "Завжди видимий Dock"
-  },
   "appearance.dock.position": {
     "label": "Положення Dock"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Плаваючі"
-  },
-  "appearance.unlock": {
-    "label": "Розблокувати"
   },
   "trigger.toggle": {
     "label": "Перемикати"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1094,16 +1070,18 @@
     "label": "Вимкнути дисплей ноутбука"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Увімкнути дублювання дисплея"
+    "label": "Увімкнути дублювання"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Вимкнути дублювання дисплея"
+    "label": "Вимкнути дублювання"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Перейти на гібридний GPU"
+    "label": "Перемкнути на dGPU",
+    "description": "Увімкнути гібридний дискретний GPU"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Перейти на інтегрований GPU"
+    "label": "Перемкнути на iGPU",
+    "description": "Використовувати лише інтегрований GPU"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Увімкнути тачпад"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "Відновити цей знімок"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Вхід без пароля"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Видимість Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Показати док"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ховати док у застосунку"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Сховати док"
+  },
+  "install.gaming.tools": {
+    "label": "Ігрові інструменти",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Ігрові інструменти",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Док"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Вимкнути док"
+  },
+  "update.process.browser": {
+    "label": "Браузер"
+  },
+  "setup.region.edition": {
+    "label": "Видання",
+    "description": "Китайські чи глобальні застосунки, гарячі клавіші й дзеркала"
+  },
+  "setup.region.edition.global": {
+    "label": "Глобальне"
+  },
+  "setup.region.edition.cn": {
+    "label": "Китайське"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

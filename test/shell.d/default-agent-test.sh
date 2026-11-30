@@ -503,6 +503,8 @@ assert_launched() {
   # Every agent window launches under the same app-id, whichever agent is
   # default, so window rules and themes see one class for all of them.
   local expected=(--app-id=org.omarchy.agent "$@")
+  # Antigravity sets no window title of its own, so the launcher names it.
+  [[ $agent == "agy" ]] && expected=(--app-id=org.omarchy.agent "--title=◆ Antigravity" "$@")
 
   mapfile -d '' -t actual <"$launch_log"
 

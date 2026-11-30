@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "程序坞"
   },
-  "appearance.dock.autohide": {
-    "label": "自动隐藏程序坞"
-  },
-  "appearance.dock.always-on": {
-    "label": "常显程序坞"
-  },
   "appearance.dock.position": {
     "label": "程序坞位置"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "浮动"
-  },
-  "appearance.unlock": {
-    "label": "解锁"
   },
   "trigger.toggle": {
     "label": "开关"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1085,7 +1061,7 @@
     "label": "笔记本屏幕关"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "屏幕镜像开"
+    "label": "开启镜像显示"
   },
   "appearance.top-bar.indicators.battery-percentage-on": {
     "label": "显示电池 %"
@@ -1100,10 +1076,12 @@
     "label": "关闭镜像显示"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "切换至 Hybrid GPU"
+    "label": "切换到 dGPU",
+    "description": "启用混合独立显卡"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "切换至集成 GPU"
+    "label": "切换到 iGPU",
+    "description": "仅使用集成显卡"
   },
   "trigger.hardware.touchpad-on": {
     "label": "启用触控板"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "恢复此快照"
+  },
+  "setup.security.passwordless-login": {
+    "label": "免密码登录"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock 可见性"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "显示 Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "打开应用时隐藏 Dock"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "隐藏 Dock"
+  },
+  "install.gaming.tools": {
+    "label": "游戏工具",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "游戏工具",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "程序坞"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "禁用 Dock"
+  },
+  "update.process.browser": {
+    "label": "浏览器"
+  },
+  "setup.region.edition": {
+    "label": "版本",
+    "description": "中国或全球应用、快捷键和镜像源"
+  },
+  "setup.region.edition.global": {
+    "label": "全球版"
+  },
+  "setup.region.edition.cn": {
+    "label": "中国版"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

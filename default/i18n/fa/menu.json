@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "داک"
   },
-  "appearance.dock.autohide": {
-    "label": "پنهان‌شدن خودکار داک"
-  },
-  "appearance.dock.always-on": {
-    "label": "داک همیشه روشن"
-  },
   "appearance.dock.position": {
     "label": "موقعیت داک"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "شناور"
-  },
-  "appearance.unlock": {
-    "label": "باز کردن قفل"
   },
   "trigger.toggle": {
     "label": "روشن/خاموش"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1097,13 +1073,15 @@
     "label": "پنجره‌ها"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "خاموش کردن نمایش آینه‌ای"
+    "label": "نمایش آینه‌ای خاموش"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "تغییر به GPU هیبریدی"
+    "label": "تغییر به dGPU",
+    "description": "فعال‌کردن GPU اختصاصی هیبریدی"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "تغییر به GPU مجتمع"
+    "label": "تغییر به iGPU",
+    "description": "استفاده فقط از GPU مجتمع"
   },
   "trigger.hardware.touchpad-on": {
     "label": "فعال‌سازی تاچ‌پد"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "بازیابی این اسنپ‌شات"
+  },
+  "setup.security.passwordless-login": {
+    "label": "ورود بدون رمز"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "نمایش Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "نمایش داک"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "مخفی‌سازی با برنامه"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "پنهان‌کردن داک"
+  },
+  "install.gaming.tools": {
+    "label": "ابزارهای بازی",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "ابزارهای بازی",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "داک"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "غیرفعال‌کردن داک"
+  },
+  "update.process.browser": {
+    "label": "مرورگر"
+  },
+  "setup.region.edition": {
+    "label": "نسخه",
+    "description": "برنامه‌ها، میانبرها و آینه‌های چین یا جهانی"
+  },
+  "setup.region.edition.global": {
+    "label": "جهانی"
+  },
+  "setup.region.edition.cn": {
+    "label": "چین"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "ডক"
   },
-  "appearance.dock.autohide": {
-    "label": "ডক স্বয়ংক্রিয় লুকান"
-  },
-  "appearance.dock.always-on": {
-    "label": "ডক সবসময় চালু"
-  },
   "appearance.dock.position": {
     "label": "ডকের অবস্থান"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "ভাসমান"
-  },
-  "appearance.unlock": {
-    "label": "আনলক"
   },
   "trigger.toggle": {
     "label": "টগল"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1085,7 +1061,7 @@
     "label": "ল্যাপটপ ডিসপ্লে বন্ধ"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "ডিসপ্লে মিররিং চালু"
+    "label": "মিরর ডিসপ্লে চালু"
   },
   "appearance.top-bar.indicators.battery-percentage-on": {
     "label": "ব্যাটারি % দেখান"
@@ -1097,13 +1073,15 @@
     "label": "উইন্ডো"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "ডিসপ্লে মিররিং বন্ধ"
+    "label": "মিরর ডিসপ্লে বন্ধ"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "হাইব্রিড GPU-তে যান"
+    "label": "dGPU-তে স্যুইচ",
+    "description": "হাইব্রিড ডেডিকেটেড GPU সক্রিয় করুন"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "ইন্টিগ্রেটেড GPU-তে যান"
+    "label": "iGPU-তে স্যুইচ",
+    "description": "শুধুমাত্র ইন্টিগ্রেটেড GPU ব্যবহার করুন"
   },
   "trigger.hardware.touchpad-on": {
     "label": "টাচপ্যাড চালু করুন"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "এই স্ন্যাপশট পুনরুদ্ধার করুন"
+  },
+  "setup.security.passwordless-login": {
+    "label": "পাসওয়ার্ডবিহীন লগইন"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock দৃশ্যমানতা"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "ডক দেখান"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "অ্যাপে ডক লুকান"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "ডক লুকান"
+  },
+  "install.gaming.tools": {
+    "label": "গেমিং টুলস",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "গেমিং টুলস",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "ডক"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "ডক বন্ধ করুন"
+  },
+  "update.process.browser": {
+    "label": "ব্রাউজার"
+  },
+  "setup.region.edition": {
+    "label": "সংস্করণ",
+    "description": "চীন বা বৈশ্বিক অ্যাপ, হটকি ও মিরর"
+  },
+  "setup.region.edition.global": {
+    "label": "বৈশ্বিক"
+  },
+  "setup.region.edition.cn": {
+    "label": "চীন"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

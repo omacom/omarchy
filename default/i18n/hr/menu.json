@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Dok"
   },
-  "appearance.dock.autohide": {
-    "label": "Auto-sakrij dock"
-  },
-  "appearance.dock.always-on": {
-    "label": "Uvijek vidljiv dock"
-  },
   "appearance.dock.position": {
     "label": "Položaj docka"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Plutanje"
-  },
-  "appearance.unlock": {
-    "label": "Otključaj"
   },
   "trigger.toggle": {
     "label": "Prebaci"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1103,16 +1079,18 @@
     "label": "Isključi zaslon prijenosnika"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Uključi zrcaljenje zaslona"
+    "label": "Uključi zrcaljenje"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Isključi zrcaljenje zaslona"
+    "label": "Isključi zrcaljenje"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Prebaci na hibridni GPU"
+    "label": "Prebaci na dGPU",
+    "description": "Omogući hibridni namjenski GPU"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Prebaci na integrirani GPU"
+    "label": "Prebaci na iGPU",
+    "description": "Koristi samo integrirani GPU"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Omogući dodirnu plohu"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "Vrati ovu snimku"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Prijava bez lozinke"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Vidljivost Docka"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Prikaži Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Sakrij Dock uz aplikaciju"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Sakrij Dock"
+  },
+  "install.gaming.tools": {
+    "label": "Alati za igre",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Alati za igre",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dok"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Onemogući Dock"
+  },
+  "update.process.browser": {
+    "label": "Preglednik"
+  },
+  "setup.region.edition": {
+    "label": "Izdanje",
+    "description": "Kineske ili globalne aplikacije, prečaci i zrcala"
+  },
+  "setup.region.edition.global": {
+    "label": "Globalno"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

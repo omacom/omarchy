@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Ficha Dock kiotomatiki"
-  },
-  "appearance.dock.always-on": {
-    "label": "Dock wa daima"
-  },
   "appearance.dock.position": {
     "label": "Nafasi ya Dock"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Kuelea"
-  },
-  "appearance.unlock": {
-    "label": "Fungua"
   },
   "trigger.toggle": {
     "label": "Badilisha"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1100,10 +1076,12 @@
     "label": "Zima Kuakisi Skrini"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Badili hadi GPU Mseto"
+    "label": "Badili hadi dGPU",
+    "description": "Washa GPU maalum ya mseto"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Badili hadi GPU Jumuishi"
+    "label": "Badili hadi iGPU",
+    "description": "Tumia GPU iliyounganishwa tu"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Washa Touchpad"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "Rejesha Snapshot Hii"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Kuingia Bila Nenosiri"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Mwonekano wa Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Onyesha Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ficha Dock kwenye Programu"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Ficha Dock"
+  },
+  "install.gaming.tools": {
+    "label": "Zana za Michezo",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Zana za Michezo",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Doki"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Zima Dock"
+  },
+  "update.process.browser": {
+    "label": "Kivinjari"
+  },
+  "setup.region.edition": {
+    "label": "Toleo",
+    "description": "Programu za China au za kimataifa, mikato ya kibodi na vioo"
+  },
+  "setup.region.edition.global": {
+    "label": "Kimataifa"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

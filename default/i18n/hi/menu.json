@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "डॉक"
   },
-  "appearance.dock.autohide": {
-    "label": "ऑटो-छिपा डॉक"
-  },
-  "appearance.dock.always-on": {
-    "label": "हमेशा दृश्य डॉक"
-  },
   "appearance.dock.position": {
     "label": "डॉक स्थिति"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "फ़्लोटिंग"
-  },
-  "appearance.unlock": {
-    "label": "अनलॉक करें"
   },
   "trigger.toggle": {
     "label": "टॉगल"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1085,7 +1061,7 @@
     "label": "लैपटॉप डिस्प्ले बंद"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "डिस्प्ले मिररिंग चालू"
+    "label": "मिरर डिस्प्ले चालू"
   },
   "appearance.top-bar.indicators.battery-percentage-on": {
     "label": "बैटरी % दिखाएँ"
@@ -1097,13 +1073,15 @@
     "label": "विंडो"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "डिस्प्ले मिररिंग बंद करें"
+    "label": "मिरर डिस्प्ले बंद"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Hybrid GPU पर स्विच करें"
+    "label": "dGPU पर स्विच करें",
+    "description": "हाइब्रिड डेडिकेटेड GPU सक्षम करें"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Integrated GPU पर स्विच करें"
+    "label": "iGPU पर स्विच करें",
+    "description": "केवल इंटीग्रेटेड GPU उपयोग करें"
   },
   "trigger.hardware.touchpad-on": {
     "label": "टचपैड चालू करें"
@@ -1451,5 +1429,59 @@
   },
   "system.snapshots.restore": {
     "label": "यह स्नैपशॉट पुनर्स्थापित करें"
+  },
+  "setup.security.passwordless-login": {
+    "label": "पासवर्ड-रहित लॉगिन"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock दृश्यता"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "डॉक दिखाएँ"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "ऐप पर डॉक छिपाएँ"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "डॉक छिपाएँ"
+  },
+  "install.gaming.tools": {
+    "label": "गेमिंग टूल्स",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "गेमिंग टूल्स",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "डॉक"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "डॉक बंद करें"
+  },
+  "update.process.browser": {
+    "label": "ब्राउज़र"
+  },
+  "setup.region.edition": {
+    "label": "संस्करण",
+    "description": "चीन या वैश्विक ऐप्स, हॉटकीज़ और मिरर"
+  },
+  "setup.region.edition.global": {
+    "label": "वैश्विक"
+  },
+  "setup.region.edition.cn": {
+    "label": "चीन"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }
