@@ -70,6 +70,20 @@ def update_percentage(percentage):
                   GLib.Variant("(sa{sv}as)", (DEVICE, changed, [])))
 
 
+def wait_until(predicate, timeout_ms=4000):
+  deadline = GLib.get_monotonic_time() + timeout_ms * 1000
+
+  def check():
+    if predicate() or GLib.get_monotonic_time() >= deadline:
+      loop.quit()
+      return GLib.SOURCE_REMOVE
+    return GLib.SOURCE_CONTINUE
+
+  GLib.timeout_add(10, check)
+  loop.run()
+  return predicate()
+
+
 with TemporaryDirectory() as tmp:
   home = Path(tmp)
   state = home / "state"
@@ -81,7 +95,20 @@ with TemporaryDirectory() as tmp:
   config.mkdir()
   (config / "battery").symlink_to(repo / "shell/plugins/services/battery", target_is_directory=True)
   (config / "Commons").symlink_to(repo / "shell/Commons", target_is_directory=True)
-  (config / "shell.qml").write_text('import Quickshell\nimport "battery" as Battery\nShellRoot { Battery.Service {} }\n')
+  (config / "shell.qml").write_text("""
+import Quickshell
+import "battery" as Battery
+
+ShellRoot {
+  Battery.Service {
+    readonly property int observedPercentage: batteryPercentage()
+    onObservedPercentageChanged: console.info("fixture percentage " + observedPercentage)
+    // A rejected CLI write cannot send a refresh over IPC. The service only
+    // emits this signal for that attempt once it has handled the child's exit.
+    onChargeLimitSignalsChanged: console.info("fixture charge limit refreshed")
+  }
+}
+""")
   (home / "run").mkdir(mode=0o700)
   env = {**os.environ, "DBUS_SYSTEM_BUS_ADDRESS": os.environ["DBUS_SESSION_BUS_ADDRESS"],
          "HOME": tmp, "XDG_RUNTIME_DIR": str(home / "run"), "XDG_CONFIG_HOME": str(home / ".config"),
@@ -89,31 +116,31 @@ with TemporaryDirectory() as tmp:
          "OMARCHY_BATTERY_STATE_DIR": str(marker.parent), "OMARCHY_POWER_SUPPLY_PATH": str(home / "sys"),
          "QT_QPA_PLATFORM": "offscreen", "QML_IMPORT_PATH": str(repo / "shell"),
          "QS_DISABLE_CRASH_HANDLER": "1", "PATH": f"{repo}/bin:{os.environ['PATH']}"}
-  with (home / "quickshell.log").open("w+") as log:
+  log_path = home / "quickshell.log"
+
+  def logged(message):
+    return message.encode() in log_path.read_bytes()
+
+  with log_path.open("w") as log:
     shell = subprocess.Popen(["quickshell", "-p", str(config), "--no-color"], stdout=log, stderr=log, env=env)
     try:
       # Dispatch the real Quickshell battery service and its real CLI on a
       # private bus. The fixture only supplies the battery and write outcome.
-      GLib.timeout_add(1200, loop.quit)
-      loop.run()
-      assert shell.poll() is None, "Quickshell exited before settling"
-      assert attempts == 1, f"expected one failed charge-limit write, saw {attempts}"
+      assert wait_until(lambda: attempts > 0 and logged("fixture charge limit refreshed")), \
+        "the first charge-limit failure did not complete"
       assert marker.exists(), "a failed write must keep the request pending"
+      assert not wait_until(lambda: attempts > 1, 300), "the failed charge-limit write retried without a new battery event"
 
       update_percentage(95.0)
-      GLib.timeout_add(200, loop.quit)
-      loop.run()
-      assert attempts == 1, "charging below the limit must not retry"
+      assert wait_until(lambda: logged("fixture percentage 95")), "Quickshell did not see the below-full reading"
+      assert not wait_until(lambda: attempts > 1, 200), "charging below the limit must not retry"
 
       accept_threshold = True
       update_percentage(100.0)
-      GLib.timeout_add(1000, loop.quit)
-      loop.run()
+      assert wait_until(lambda: attempts >= 2 and not marker.exists()), "the successful retry did not clear the request"
       assert attempts == 2, f"a new full-charge event must retry exactly once, saw {attempts}"
-      assert not marker.exists(), "a successful retry must clear the pending request"
     except Exception:
-      log.seek(0)
-      print(log.read()[-5000:], file=sys.stderr)
+      print(log_path.read_text(errors="replace")[-5000:], file=sys.stderr)
       raise
     finally:
       shell.terminate()
