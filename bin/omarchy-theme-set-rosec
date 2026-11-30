@@ -5,6 +5,11 @@
 
 set -euo pipefail
 
+# Serialize theme reads and the generated RoSec write with the theme batch, so
+# a helper from the previous theme cannot overwrite the current palette.
+exec {theme_lock}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock"
+flock "$theme_lock"
+
 colors_file="$HOME/.local/state/omarchy/current/theme/colors.toml"
 [[ -r $colors_file ]] || exit 0
 
@@ -168,8 +173,14 @@ while IFS=$'\t' read -r key value; do
 done < <(omarchy-theme-color --file "$colors_file" --all)
 
 font_family=$(omarchy font current)
+if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+  hyprctl_instance=()
+else
+  hyprctl_instance=(--instance 0)
+fi
+
 corner_radius=0
-if rounding_json=$(hyprctl -j getoption decoration:rounding 2>/dev/null) && corner_radius=$(jq -er '.int | numbers' <<<"$rounding_json" 2>/dev/null); then
+if rounding_json=$(hyprctl "${hyprctl_instance[@]}" -j getoption decoration:rounding 2>/dev/null) && corner_radius=$(jq -er '.int | numbers' <<<"$rounding_json" 2>/dev/null); then
   if [[ ! $corner_radius =~ ^[0-9]+$ ]]; then
     corner_radius=0
   fi
