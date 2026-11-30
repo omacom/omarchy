@@ -45,6 +45,24 @@ ICON_TEXT_LIMIT=78
 ICON_DISPLAY_PM=0
 ICON_TARGET_PM=0
 declare -a ICON_ORDER=() ICON_TRACE=() ICON_FILL=()
+# Omarchy's icon on its 15 x 15 grid, a row a line.
+ICON_MASK=(
+  111111111111111
+  100000010000001
+  101111110001101
+  101000000000101
+  101000000000101
+  101000000000101
+  101000000000101
+  111000000000101
+  101000000000101
+  101000000000101
+  101000000000101
+  101000000000101
+  101111111111101
+  100000010000001
+  111111110111111
+)
 
 # Read the actual character dimensions instead of assuming an 8 x 16 font.
 # Desktop terminals expose pixels in their window size. A Linux VT leaves those
@@ -131,23 +149,6 @@ progress_icon_pixel() {
 
 progress_icon_build() {
   local scale="$1" x y row
-  local -a mask=(
-    111111111111111
-    100000010000001
-    101111110001101
-    101000000000101
-    101000000000101
-    101000000000101
-    101000000000101
-    111000000000101
-    101000000000101
-    101000000000101
-    101000000000101
-    101000000000101
-    101111111111101
-    100000010000001
-    111111110111111
-  )
   progress_icon_column "$scale"
   ICON_SCALE=$scale
   ICON_WIDTH=$((15 * ICON_COLUMN))
@@ -175,7 +176,7 @@ progress_icon_build() {
   progress_icon_segment "$scale" 14 14 9 14
   ICON_STEPS=${#ICON_ORDER[@]}
   for ((y=0; y<15 * scale; y++)); do
-    row=${mask[y / scale]}
+    row=${ICON_MASK[y / scale]}
     for ((x=0; x<ICON_WIDTH; x++)); do
       ICON_FILL[y * ICON_WIDTH + x]=${row:x * 15 / ICON_WIDTH:1}
     done

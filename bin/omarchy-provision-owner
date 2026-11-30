@@ -60,6 +60,9 @@ source "$OMARCHY_PATH/install/provisioning/kmscon.sh"
 KMSCON_STATE=/run/omarchy-provision-owner
 KMSCON_RESUME=$KMSCON_STATE/resume
 KMSCON_RELAUNCH=75
+# Where the finished icon was drawn, for setup to paint it again once kmscon
+# has gone (show_finished_icon).
+FINISHED_ICON=$KMSCON_STATE/finished-icon
 # kmscon's fonts draw what the console's cannot.
 [[ ${OMARCHY_KMSCON:-} != 1 ]] || OMARCHY_FORM_CONSOLE_LANGUAGES+=" ja ko zh-CN zh-TW"
 
@@ -1457,21 +1460,75 @@ run_setup() {
   # Omarchy..." card would only add a flash of screen before the handoff.
 }
 
-# The finished icon is setup's last frame, so the desktop's startup cover draws
-# it again where it was, without the text, in place of the boot logo
-# (shell/startup-cover.qml). The owner's first shell takes it, once
-# (omarchy-launch-shell). Only a nicety: nothing here may fail setup.
+# The finished icon is setup's last frame, and it stays on screen until the
+# desktop is up: setup paints it on the console as kmscon goes (show_finished_icon),
+# the owner's first login adopts that picture (uwsm's env.d/10-omarchy), and
+# the startup cover draws it again in place of the boot logo until the desktop
+# is ready (shell/startup-cover.qml). The owner's first shell takes the
+# description, once (omarchy-launch-shell). Only a nicety: nothing here may
+# fail setup.
 hand_icon_to_cover() {
-  local width height pixels home
+  local width height pixels home icon
   { IFS=, read -r width height </sys/class/graphics/fb0/virtual_size; } 2>/dev/null || return 0
   [[ $width =~ ^[0-9]+$ && $height =~ ^[0-9]+$ ]] || return 0
   pixels=$(progress_icon_pixels "$width" "$height") || return 0
   home=$(getent passwd "$username" | cut -d: -f6) && [[ -n $home ]] || return 0
   # kmscon's background and green (install/provisioning/kmscon.sh).
+  icon="$width $height $pixels #1a1b26 #9ece6a"
+  echo "$icon" >"$FINISHED_ICON" || true
   runuser -u "$username" -- mkdir -p "$home/.local/state/omarchy" &&
-    printf '%s %s %s #1a1b26 #9ece6a\n' "$width" "$height" "$pixels" |
-    runuser -u "$username" -- tee "$home/.local/state/omarchy/setup-cover" >/dev/null || true
+    echo "$icon" | runuser -u "$username" -- tee "$home/.local/state/omarchy/setup-cover" >/dev/null || true
 }
+
+# Once kmscon has gone, the console would show until the login takes the
+# display: paint the finished icon where kmscon drew it, without the text,
+# straight onto the framebuffer, with the console in graphics mode so its text
+# never draws over it. greetd leaves that mode as it is (omarchy-system-login).
+show_finished_icon() {
+  local icon
+  [[ -r $FINISHED_ICON ]] || return 0
+  read -r icon <"$FINISHED_ICON" || true
+  rm -f "$FINISHED_ICON"
+  [[ -w /dev/fb0 ]] || return 0
+  python3 -I - "$(tty)" "$icon" "${ICON_MASK[@]}" <<'PY' 2>>"$LOG_FILE" || true
+import fcntl, mmap, os, struct, sys
+
+tty, icon, mask = sys.argv[1], sys.argv[2].split(), sys.argv[3:]
+width, height, left, top, column, row = (float(n) for n in icon[:6])
+background, color = (bytes.fromhex(c.lstrip("#")) for c in icon[6:8])
+
+fb = os.open("/dev/fb0", os.O_RDWR)
+# fb_var_screeninfo: the resolution, the depth and where each channel sits.
+var = fcntl.ioctl(fb, 0x4600, bytes(160))  # FBIOGET_VSCREENINFO
+xres, yres = struct.unpack_from("II", var)
+bits, = struct.unpack_from("I", var, 24)
+red, green, blue = (struct.unpack_from("I", var, offset)[0] for offset in (32, 44, 56))
+if bits != 32 or (xres, yres) != (int(width), int(height)):
+  sys.exit(f"show_finished_icon: a {xres}x{yres} {bits}-bit framebuffer is not the {int(width)}x{int(height)} console kmscon drew on")
+with open("/sys/class/graphics/fb0/stride") as f:
+  stride = int(f.read())
+
+def pixel(rgb):
+  value = rgb[0] << red | rgb[1] << green | rgb[2] << blue
+  return struct.pack("<I", value | (0xFF << 24 if 24 not in (red, green, blue) else 0))
+
+frame = bytearray((pixel(background) * xres).ljust(stride, b"\0") * yres)
+for y, line in enumerate(mask):
+  y0, y1 = round(top + y * row), round(top + (y + 1) * row)
+  for x, filled in enumerate(line):
+    if filled == "1":
+      x0, x1 = round(left + x * column), round(left + (x + 1) * column)
+      for line_y in range(y0, y1):
+        start = line_y * stride + x0 * 4
+        frame[start:start + (x1 - x0) * 4] = pixel(color) * (x1 - x0)
+
+console = os.open(tty, os.O_RDWR)
+fcntl.ioctl(console, 0x4B3A, 1)  # KDSETMODE KD_GRAPHICS
+screen = mmap.mmap(fb, stride * yres)
+screen[:] = bytes(frame)
+PY
+}
+
 
 # A failed first-boot setup must not strand the machine at a user-less login
 # screen. Each attempt runs as its own process — bash ignores errexit inside
@@ -1493,6 +1550,7 @@ main() {
     # A dark, empty console behind kmscon, for the moments it is not drawing.
     set_tokyo_night_colors
     mkdir -p "$KMSCON_STATE"
+    rm -f "$FINISHED_ICON"
     while [[ -f $PROVISIONING_DIR/pending && ! -e $KMSCON_STATE/shell ]] &&
       [[ $(systemctl is-system-running 2>/dev/null) != stopping ]]; do
       initial_language
@@ -1500,6 +1558,7 @@ main() {
       keymap=$(. /etc/vconsole.conf 2>/dev/null; printf '%s' "${KEYMAP:-us}")
       omarchy_kmscon "$KMSCON_STATE/kmscon.log" "$keymap" "$language" "$OMARCHY_OEM_COLOR" "$0"
     done
+    [[ -f $PROVISIONING_DIR/pending ]] || show_finished_icon
     exit 0
   fi
 
