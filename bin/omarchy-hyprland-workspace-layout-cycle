@@ -8,7 +8,9 @@ set -euo pipefail
 
 state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
 file="$state/workspace-layout-cycle"
+# Keep the long-standing shortcut order; the picker lists layouts in its own order.
 layouts=(dwindle scrolling floating)
+cycle=(dwindle floating scrolling)
 
 read_cycle() {
   local -a saved=()
@@ -16,7 +18,7 @@ read_cycle() {
   if [[ -r $file ]]; then
     mapfile -t saved <"$file"
   fi
-  for layout in "${layouts[@]}"; do
+  for layout in "${cycle[@]}"; do
     for entry in "${saved[@]}"; do
       if [[ $entry == $layout ]]; then
         printf '%s\n' "$layout"
