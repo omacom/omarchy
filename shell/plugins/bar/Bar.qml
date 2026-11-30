@@ -82,8 +82,70 @@ Item {
   property color themeContrastForeground: Commons.Color.background
   property color transparentForeground: Commons.Color.bar.text
   property color foreground: themeForeground
-  property color barForeground: useTransparentForeground ? transparentForeground : themeForeground
-  property bool foregroundAnimationEnabled: true
+  // The Quake console (special:qconsole) is open on some screen. A clear bar
+  // fills in with the theme background while it is, so the bar reads as the
+  // top of the console panel rather than a strip of dimmed wallpaper, and its
+  // text goes back to the theme color that background was made for.
+  readonly property string consoleWorkspace: "special:qconsole"
+  // Monitor name -> true while the console is open there, kept from Hyprland's
+  // activespecial events (seeded at startup by consoleProbe), since those land
+  // the moment the console starts to slide.
+  property var consoleMonitors: ({})
+  readonly property bool consoleShown: Object.keys(consoleMonitors).length > 0
+
+  function noteSpecial(workspace, monitorName) {
+    if (!monitorName) return
+    var open = workspace === consoleWorkspace
+    if (!!consoleMonitors[monitorName] === open) return
+    var next = Object.assign({}, consoleMonitors)
+    if (open) next[monitorName] = true
+    else delete next[monitorName]
+    consoleMonitors = next
+  }
+
+  Process {
+    id: consoleProbe
+    running: true
+    command: ["hyprctl", "monitors", "-j"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          JSON.parse(this.text).forEach(function(monitor) {
+            root.noteSpecial(monitor.specialWorkspace ? monitor.specialWorkspace.name : "", monitor.name)
+          })
+        } catch (e) {}
+      }
+    }
+  }
+
+  // 0 with the console up, 1 with it down, on the console's own slide timing
+  // (qconsole.lua: specialWorkspaceIn speed 3, Out speed 2, easeOutQuint, which
+  // Style.easeOut matches). The text color is blended along it directly, with
+  // the bar's and every label's own color fades held off meanwhile: stacked,
+  // those chase each other and leave text trailing well behind the icons and
+  // the background fill.
+  property real consoleBlend: consoleShown ? 1 : 0
+  Behavior on consoleBlend {
+    NumberAnimation {
+      id: consoleBlendAnimation
+      duration: Style.duration(root.consoleShown ? 300 : 200)
+      easing.type: Easing.Bezier
+      easing.bezierCurve: Style.easeOut
+      onRunningChanged: if (!running) root.consoleSettled = root.consoleShown
+    }
+  }
+  // Where the blend last came to rest. Holding the fades off is a binding, so
+  // it is already true when the console flips, before any color moves.
+  property bool consoleSettled: false
+  readonly property bool consoleFading: consoleShown !== consoleSettled || consoleBlendAnimation.running
+
+  function mixColor(a, b, t) {
+    return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t)
+  }
+
+  property color barForeground: useTransparentForeground ? mixColor(transparentForeground, themeForeground, consoleBlend) : themeForeground
+  property bool foregroundAnimationWanted: true
+  readonly property bool foregroundAnimationEnabled: foregroundAnimationWanted && !consoleFading
   property color background: Commons.Color.bar.background
   readonly property color glassBackground: Qt.rgba(background.r, background.g, background.b, Math.min(background.a, 0.35))
   property color urgent: Commons.Color.bar.active
@@ -1450,7 +1512,7 @@ Item {
     var nextTransparent = value === true
     requestedTransparent = nextTransparent
     if (!nextTransparent) {
-      foregroundAnimationEnabled = false
+      foregroundAnimationWanted = false
       useTransparentForeground = false
       barMist = false
       transparent = false
@@ -1464,7 +1526,7 @@ Item {
 
   function restoreForegroundAnimation() {
     Qt.callLater(function() {
-      Qt.callLater(function() { root.foregroundAnimationEnabled = true })
+      Qt.callLater(function() { root.foregroundAnimationWanted = true })
     })
   }
 
@@ -1529,7 +1591,7 @@ Item {
         // text color glides with the mist fade.
         var animateForeground = root.transparent && !root.starting
         root.starting = false
-        if (!animateForeground) root.foregroundAnimationEnabled = false
+        if (!animateForeground) root.foregroundAnimationWanted = false
         if (useMist) {
           root.transparentForeground = root.themeForeground
           if (root.requestedTransparent) {
@@ -1676,6 +1738,9 @@ Item {
         Hyprland.refreshToplevels()
         Hyprland.refreshWorkspaces()
       } else if (name === "activespecial") {
+        var data = String(event.data || "")
+        var comma = data.lastIndexOf(",")
+        root.noteSpecial(data.slice(0, comma), data.slice(comma + 1))
         Hyprland.refreshMonitors()
       }
     }
@@ -1993,6 +2058,9 @@ Item {
         { x: ipc.x, y: ipc.y, width: screen.width, height: screen.height })
     }
 
+    // The Quake console is open on this screen's monitor.
+    readonly property bool consoleHere: !!screen && !!root.consoleMonitors[screen.name]
+
     Connections {
       target: barWindow.screen
       function onGeometryChanged() {
@@ -2026,6 +2094,24 @@ Item {
       Rectangle {
         anchors.fill: parent
         color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)
+      }
+
+      // Fills a clear or glassy bar with the theme background while the Quake
+      // console is down on this screen. Timed to the console's own slide in
+      // qconsole.lua, so the bar settles as the panel lands and clears as it
+      // retracts.
+      Rectangle {
+        anchors.fill: parent
+        color: root.background
+        visible: opacity > 0 && (root.transparent || root.glassy)
+        opacity: barWindow.consoleHere ? 1 : 0
+        Behavior on opacity {
+          NumberAnimation {
+            duration: Style.duration(barWindow.consoleHere ? 300 : 200)
+            easing.type: Easing.Bezier
+            easing.bezierCurve: Style.easeOut
+          }
+        }
       }
 
       Loader {
