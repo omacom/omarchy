@@ -56,7 +56,10 @@ ShellRoot {
         var closed = tray.trayMenuOpen === false
         root.writeResult(released && closed,
           "activeTrayItem=" + (tray.activeTrayItem ? "set" : "null") + " trayMenuOpen=" + tray.trayMenuOpen)
-        Qt.quit()
+        // Keep the fixture alive until the test has read the result; it stops
+        // this process. Only stop repeating, do not quit before bash finishes
+        // writing the result file.
+        stop()
       }
     }
   }
