@@ -142,9 +142,59 @@ if [[ -z $agent_location || $agent_location == "/usr/bin/$agent" || $agent_locat
   omarchy-agent-cpu-supported "$agent" || exit 1
 fi
 
+# A harness an integration declares is not in the switch below: its argv comes
+# from the declaration, and Omarchy never installs it. An Omarchy harness keeps
+# its launch here, where the flags that tell one harness from another stay close
+# to the code that reads them - session resume, a prompt on stdin, a window
+# title - so a harness Omarchy ships costs no change here when those change.
+integration=""
+if catalog=$(omarchy-agent-catalog 2>/dev/null); then
+  integration=$(jq -c --arg id "$agent" '.[] | select(.id == $id and .firstParty == false) | select(.launch != null)' <<<"$catalog" 2>/dev/null || true)
+fi
+
+# An integration names its harness apart from the command it installs
+# (acme-agent runs acme), so the command is what says whether it is there.
+if [[ -n $integration ]]; then
+  command_name=$(jq -r '.install.command' <<<"$integration")
+  install_type=$(jq -r '.install.type' <<<"$integration")
+  installer=$(jq -r '.install.installer // empty' <<<"$integration")
+
+  if [[ $check_only != "true" ]] && omarchy-cmd-missing "$command_name"; then
+    case "$install_type" in
+    installer)
+      [[ -n $installer ]] || { echo "$agent declares no installer." >&2; exit 1; }
+      if [[ -t 0 ]]; then
+        "$installer" --now || exit 1
+      else
+        printf -v relaunch '%q ' omarchy-agent "${launch_args[@]}"
+        exec omarchy-launch-floating-terminal-with-presentation "$installer --now && ${relaunch% }"
+      fi
+      ;;
+    package)
+      if omarchy-install-ai-cli --package "$command_name" &>/dev/null; then
+        if [[ -t 0 ]]; then
+          omarchy-install-ai-cli "$command_name" || exit 1
+        else
+          printf -v relaunch '%q ' omarchy-agent "${launch_args[@]}"
+          exec omarchy-launch-floating-terminal-with-presentation "omarchy-install-ai-cli $command_name && ${relaunch% }"
+        fi
+      else
+        echo "$agent is not installed. Install $command_name, then launch it again." >&2
+        exit 1
+      fi
+      ;;
+    *)
+      # manual: the user's own install is what the harness runs.
+      echo "$agent is not installed. Install $command_name, then launch it again." >&2
+      exit 1
+      ;;
+    esac
+  fi
+fi
+
 # OpenClaw's launcher sets OpenClaw up when the package became the seed before
 # this user's OpenClaw moved, so with the package a missing command is its to fix.
-if [[ $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent == "openclaw" ]] && omarchy-pkg-present openclaw; }; then
+if [[ -z $integration && $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent == "openclaw" ]] && omarchy-pkg-present openclaw; }; then
   # An agent you still have a sign-in for can be missing its CLI: removed, or
   # signed in to on another machine and copied over. Launching it installs the
   # CLI first and then opens as asked, in this terminal or a floating one.
@@ -164,6 +214,29 @@ fi
 # Agents launched from the keybinding or menu run unattended, so each one starts
 # with its own spelling of "don't stop to ask". Pi and Ori have none to skip.
 resume_supported=false
+if [[ -n $integration ]]; then
+  # The integration's own argv. A prompt goes through promptCommand where it has
+  # one, and the placeholders are filled without a shell, so a prompt carrying
+  # shell text or a project path carrying a placeholder stays one argument.
+  if [[ -n ${prompt:-} ]]; then
+    template=$(jq -c '.launch.promptCommand // .launch.command' <<<"$integration")
+  else
+    template=$(jq -c '.launch.command' <<<"$integration")
+  fi
+  mapfile -d '' command < <(jq -jr --arg project "$PWD" --arg prompt "${prompt:-}" \
+    '.[] | gsub("\\{(?<placeholder>project|prompt)\\}"; if .placeholder == "project" then $project else $prompt end) + "\u0000"' <<<"$template")
+  launch_mode=$(jq -r '.launch.mode' <<<"$integration")
+  prompt_stdin=$(jq -r '.launch.promptStdin // false' <<<"$integration")
+  prompt_via_clipboard=$(jq -r '.launch.promptViaClipboard // empty' <<<"$integration")
+  home_env=$(jq -r '.launch.homeEnv // empty' <<<"$integration")
+  title=$(jq -r '.launch.windowTitle // empty' <<<"$integration")
+
+  # Amp reads its first interactive message from stdin, where a positional
+  # message belongs to the one-turn --execute mode, so a prompt is piped in.
+  if [[ -n ${prompt:-} && $prompt_stdin == "true" && $launch_mode != "browser" ]]; then
+    command=(bash -c 'printf "%s\n" "$1" | exec "${@:2}"' bash "$prompt" "${command[@]}")
+  fi
+else
 case "$agent" in
 opencode)
   resume_supported=true
@@ -335,6 +408,7 @@ amp)
   exit 1
   ;;
 esac
+fi
 
 if [[ -n $session || $continue_last == "true" ]] && [[ $resume_supported != "true" ]]; then
   echo "$agent does not support --session or --continue; omit it to open a new session with --prompt." >&2
@@ -429,12 +503,14 @@ fi
 # A new session uses the current selection rather than its parent's account
 # pin. Explicit provider homes still override the selection. Carry the new pin
 # in the command, since terminals launched through uwsm don't inherit our env.
-case "$agent" in
-claude) home_env="CLAUDE_CONFIG_DIR" ;;
-codex) home_env="CODEX_HOME" ;;
-grok) home_env="GROK_HOME" ;;
-*) home_env="" ;;
-esac
+if [[ -z $integration ]]; then
+  case "$agent" in
+  claude) home_env="CLAUDE_CONFIG_DIR" ;;
+  codex) home_env="CODEX_HOME" ;;
+  grok) home_env="GROK_HOME" ;;
+  *) home_env="" ;;
+  esac
+fi
 if [[ -n $home_env ]]; then
   account_pin="OMARCHY_AGENT_${agent^^}_HOME"
   if [[ $account_home_overridden == "true" ]]; then
@@ -458,13 +534,20 @@ if [[ -n $home_env ]]; then
 fi
 
 # Agents that never set a window title of their own get a proper name instead
-# of their binary's ("agy").
-case "$agent" in
-agy) title="◆ Antigravity" ;;
-*) title="" ;;
-esac
+# of their binary's ("agy"). An integration names its own window, if it has one.
+if [[ -z $integration ]]; then
+  case "$agent" in
+  agy) title="◆ Antigravity" ;;
+  *) title="" ;;
+  esac
+fi
 
-if [[ $inline == "true" ]]; then
+# A browser-first harness opens its own window, so it runs directly: there is
+# no terminal to give it.
+if [[ ${launch_mode:-} == "browser" || $inline == "true" ]]; then
+  # The catalog keeps control characters out of a declared title; an Omarchy
+  # one is ours, but the strip costs nothing and keeps both paths one shape.
+  title=${title//[[:cntrl:]]/}
   [[ -n $title ]] && printf '\e]2;%s\a' "$title"
   exec "${command[@]}"
 else
