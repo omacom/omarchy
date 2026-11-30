@@ -732,6 +732,9 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
+  "install.style.font.d2coding": {
+    "label": "D2Coding"
+  },
   "install.gaming": {
     "label": "Gaming"
   },
