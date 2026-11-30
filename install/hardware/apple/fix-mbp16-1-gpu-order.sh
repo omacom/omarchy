@@ -1,8 +1,8 @@
-# The MacBookPro16,1's Radeon Pro 5300M/5500M can hang once a session renders on
-# it (#9609). Which GPU the session lands on depends on which driver binds
-# first, and on linux-t2 every GPU waits for apple-gmux before it binds (patch
-# 2009, apple-gmux-allow-switching-to-igpu-at-probe). Without apple-gmux in the
-# initramfs that is a race the Radeon sometimes wins.
+# The MacBookPro16,1 can hang soon after login when amdgpu binds before i915 and
+# drives the panel (#9609). On linux-t2 every GPU waits for apple-gmux before it
+# binds (patch 2009, apple-gmux-allow-switching-to-igpu-at-probe), so without
+# apple-gmux in the initramfs the first driver to probe once it appears wins, and
+# the Radeon sometimes does.
 #
 # These three settings make Intel win every time, and were tested together on
 # a 5300M (#9609): apple_gmux.force_igd=1 switches the panel to Intel when
@@ -11,7 +11,8 @@
 # loads MODULES in order already; the softdep keeps apple-gmux first when i915
 # loads some other way, such as from an earlier MODULES entry or a systemd
 # initramfs, where udev and the module list race. Apply them together or not
-# at all.
+# at all. They decide which GPU drives the panel, not which one Hyprland
+# renders on, so the Radeon stays powered.
 if omarchy-hw-match "MacBookPro16,1"; then
   echo "Detected MacBookPro16,1; putting its panel on the Intel GPU at boot"
 
