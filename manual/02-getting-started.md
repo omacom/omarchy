@@ -42,6 +42,8 @@ Omarchy speaks 50 languages — the same set as omarchy.org — and English is t
 
 To keep the language but write dates, times, numbers, money, units and paper sizes the way another region does (English with European dates and a 24-hour clock, say), pick a region under _Setup > Region > Formats_, where each choice shows a sample, or run `omarchy region formats <code>` (`omarchy region formats list` shows the codes). _Same as language_ goes back to the language's own formats. Like a language switch, it reaches the apps you open afterwards.
 
+Packages download from mirrors near you: Omarchy's China mirrors on machines installed in mainland China, and the global ones everywhere else. To change that, pick _China_ or _Global_ under _Setup > Region > Mirrors_, or run `omarchy region mirrors cn` or `omarchy region mirrors global`. It updates the system from the new mirrors straight away, and developer tools such as npm, pip and Go follow from your next login.
+
 ### Help if you're stuck
 
 If you get stuck, you can usually find someone willing to help in the _#omarchy-help_ channel on [the community Discord](https://omarchy.org/discord).

@@ -484,6 +484,16 @@
   "setup.region.timezone": {
     "label": "Timezone"
   },
+  "setup.region.mirrors": {
+    "label": "Mirrors",
+    "description": "Where packages are downloaded from"
+  },
+  "setup.region.mirrors.global": {
+    "label": "Global"
+  },
+  "setup.region.mirrors.cn": {
+    "label": "China"
+  },
   "setup.network": {
     "label": "Network"
   },

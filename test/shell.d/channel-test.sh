@@ -107,6 +107,7 @@ run_channel() {
   OMARCHY_CHANNEL_TEST_LOG="$log_file" \
     OMARCHY_PATH="${OMARCHY_TEST_PATH:-$package_root}" \
     OMARCHY_REGION_FILE="${OMARCHY_TEST_REGION_FILE:-$test_tmp/no-region}" \
+    OMARCHY_MIRRORS_FILE="${OMARCHY_TEST_MIRRORS_FILE:-$test_tmp/no-mirrors}" \
     HOME="$test_tmp/home" \
     PATH="${OMARCHY_TEST_PATH_PREFIX:+$OMARCHY_TEST_PATH_PREFIX:}$stub_bin:$ROOT/bin:$PATH" \
     "${OMARCHY_TEST_PATH:-$package_root}/bin/omarchy-channel-set" "$@"
@@ -194,11 +195,22 @@ printf 'cn\n' >"$test_tmp/region"
 if OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
   fail "dev refuses a checkout without this machine's region"
 fi
-grep -q "does not support the 'cn' region" "$test_tmp/region.err" || fail "dev explains the missing region" "$(cat "$test_tmp/region.err")"
+grep -q "does not support the 'cn' mirrors" "$test_tmp/region.err" || fail "dev explains the missing region" "$(cat "$test_tmp/region.err")"
 if grep -Eq $'^(link|refresh)\t' "$log_file"; then
   fail "dev refuses before linking or refreshing pacman" "$(cat "$log_file")"
 fi
 pass "dev refuses a checkout without the region before touching pacman"
+
+# The check follows the mirrors in use, which a choice of mirrors can part from the region.
+printf 'global\n' >"$test_tmp/mirrors"
+OMARCHY_TEST_REGION_FILE="$test_tmp/region" OMARCHY_TEST_MIRRORS_FILE="$test_tmp/mirrors" run_channel dev
+assert_log_line $'refresh\tedge' "dev proceeds on a China machine that chose the global mirrors"
+printf 'cn\n' >"$test_tmp/mirrors"
+if OMARCHY_TEST_MIRRORS_FILE="$test_tmp/mirrors" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
+  fail "dev refuses a checkout without the China mirrors a global machine chose"
+fi
+grep -q "does not support the 'cn' mirrors" "$test_tmp/region.err" || fail "dev explains the missing mirrors" "$(cat "$test_tmp/region.err")"
+pass "dev checks the chosen mirrors, not the region"
 
 # A directory with the region's name, or a helper that cannot run, is not
 # support: the refresh after linking would fail with dev already linked.

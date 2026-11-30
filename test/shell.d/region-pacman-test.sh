@@ -124,6 +124,25 @@ cmp "$ROOT/default/pacman/pacman-stable.conf" "$TARGET_ROOT/etc/pacman.conf"
 cmp "$ROOT/default/pacman/mirrorlist-stable" "$TARGET_ROOT/etc/pacman.d/mirrorlist"
 pass "users can opt out of regional repository defaults"
 
+# Setup > Region > Mirrors parts the mirrors from the region, both ways.
+printf 'cn\n' > "$TARGET_ROOT/etc/omarchy/mirrors"
+apply stable
+rg -qxF 'Server = https://pkgs.omarchy.cn/stable/$arch' "$TARGET_ROOT/etc/pacman.conf" ||
+  fail "China mirrors chosen on a global machine lead its [omarchy] servers"
+printf 'cn\n' > "$TARGET_ROOT/etc/omarchy/region"
+printf 'global\n' > "$TARGET_ROOT/etc/omarchy/mirrors"
+apply stable
+cmp "$ROOT/default/pacman/pacman-stable.conf" "$TARGET_ROOT/etc/pacman.conf"
+cmp "$ROOT/default/pacman/mirrorlist-stable" "$TARGET_ROOT/etc/pacman.d/mirrorlist"
+printf 'zz\n' > "$TARGET_ROOT/etc/omarchy/mirrors"
+if apply stable > "$scratch/error" 2>&1; then
+  fail "unsupported mirrors accepted"
+fi
+cmp "$ROOT/default/pacman/pacman-stable.conf" "$TARGET_ROOT/etc/pacman.conf"
+rm "$TARGET_ROOT/etc/omarchy/mirrors"
+printf 'global\n' > "$TARGET_ROOT/etc/omarchy/region"
+pass "chosen mirrors win over the region's, and unsupported ones fail before replacing anything"
+
 # The shipped China profile is repository defaults only. Language, locale, and
 # input methods follow the installer's language choice, not the region.
 python3 - <<'PY'
