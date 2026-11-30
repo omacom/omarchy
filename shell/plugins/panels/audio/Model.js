@@ -313,6 +313,10 @@ function availableDevices(candidates, availability, current) {
 // Sounds" slider writes too.
 var systemSoundsKey = "restore.stream.Output/Audio.media.role:Notification"
 
+// The freedesktop sound theme's volume-change event, the sample desktops play
+// to let a new volume be heard. Without the theme pw-play just finds no file.
+var systemSoundsSample = "/usr/share/sounds/freedesktop/stereo/audio-volume-change.oga"
+
 // Read `pw-metadata -n route-settings 0 <key>`. The metadata stores linear gain;
 // the panel works on the cubic scale Quickshell and wpctl use for every other
 // slider. A missing entry means nothing was ever set, so sounds play at full
@@ -392,6 +396,7 @@ if (typeof module !== "undefined") {
     isUntypedSource: isUntypedSource,
     availableDevices: availableDevices,
     systemSoundsKey: systemSoundsKey,
+    systemSoundsSample: systemSoundsSample,
     parseSystemSounds: parseSystemSounds,
     systemSoundsValue: systemSoundsValue
   }

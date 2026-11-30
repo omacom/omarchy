@@ -182,9 +182,13 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   // A system sounds change made while a write runs waits for it; Quickshell
   // still reports the writer running while it signals exit.
   const body = panel.match(/function flushSystemSounds\(\) \{([\s\S]*?)\n  \}/)[1]
-  const flush = new Function('state', body.replace(/\b(pendingSystemSounds|systemSoundsReader|systemSoundsWriter|Model)\b/g, 'state.$1'))
+  const flush = new Function('state', body.replace(/\b(pendingSystemSounds|systemSoundsReader|systemSoundsWriter|systemSoundsPreviewDue|systemSoundsMuted|Model|Quickshell)\b/g, 'state.$1'))
   const exited = new Function('root', 'Qt', panel.match(/id: systemSoundsWriter\s+onExited: ([^\n]+)/)[1])
-  const state = { pendingSystemSounds: '{"volume":0.5}', systemSoundsReader: { running: false }, systemSoundsWriter: { running: true }, Model: audio }
+  const played = []
+  const state = {
+    pendingSystemSounds: '{"volume":0.5}', systemSoundsReader: { running: false }, systemSoundsWriter: { running: true },
+    systemSoundsPreviewDue: true, systemSoundsMuted: false, Model: audio, Quickshell: { execDetached: args => played.push(args) }
+  }
   state.flushSystemSounds = () => flush(state)
   const deferred = []
   exited(state, { callLater: callback => deferred.push(callback) })
@@ -193,5 +197,16 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   deferred.shift()()
   assert(state.systemSoundsWriter.running && state.systemSoundsWriter.command[5] === '{"volume":0.5}' && state.pendingSystemSounds === null,
     'a system sounds change made during a write is saved afterwards')
+  assertEqual(played.length, 0, 'the sample waits until the new level is saved')
+  state.systemSoundsWriter.running = false
+  flush(state)
+  assert(played.length === 1 && played[0][0] === 'pw-play' && played[0].includes('Notification') && !state.systemSoundsPreviewDue,
+    'a settled system sounds change plays one sample as a system sound once saved')
+  flush(state)
+  assertEqual(played.length, 1, 'the sample plays once per settled change')
+  state.systemSoundsPreviewDue = true
+  state.systemSoundsMuted = true
+  flush(state)
+  assertEqual(played.length, 1, 'muted system sounds play no sample')
 }
 JS

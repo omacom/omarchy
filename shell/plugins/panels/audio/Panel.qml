@@ -592,6 +592,9 @@ Panel {
   property bool systemSoundsMuted: false
   property var systemSoundsChannels: ["FL", "FR"]
   property var pendingSystemSounds: null
+  // A level change is heard once it settles: a sample plays after the last
+  // change, once the new level is saved, so it plays at that level.
+  property bool systemSoundsPreviewDue: false
 
   function refreshSystemSounds() {
     if (systemSoundsReader.running || systemSoundsWriter.running || pendingSystemSounds !== null) return
@@ -602,6 +605,7 @@ Panel {
     if (!systemSoundsKnown) return
     systemSoundsVolume = Math.max(0, Math.min(1, v))
     queueSystemSounds()
+    systemSoundsPreviewTimer.restart()
   }
 
   function toggleSystemSoundsMute() {
@@ -616,10 +620,18 @@ Panel {
   }
 
   function flushSystemSounds() {
-    if (pendingSystemSounds === null || systemSoundsReader.running || systemSoundsWriter.running) return
-    systemSoundsWriter.command = ["pw-metadata", "-n", "route-settings", "0", Model.systemSoundsKey, pendingSystemSounds, "Spa:String:JSON"]
-    pendingSystemSounds = null
-    systemSoundsWriter.running = true
+    if (systemSoundsReader.running || systemSoundsWriter.running) return
+    if (pendingSystemSounds !== null) {
+      systemSoundsWriter.command = ["pw-metadata", "-n", "route-settings", "0", Model.systemSoundsKey, pendingSystemSounds, "Spa:String:JSON"]
+      pendingSystemSounds = null
+      systemSoundsWriter.running = true
+      return
+    }
+    if (!systemSoundsPreviewDue) return
+    systemSoundsPreviewDue = false
+    // Tagged like every other system sound, so the level just saved applies.
+    if (!systemSoundsMuted)
+      Quickshell.execDetached(["pw-play", "--media-role", "Notification", Model.systemSoundsSample])
   }
 
   function toggleOutputMute() {
@@ -846,6 +858,17 @@ Panel {
     // Deferred: the process still reports running while it signals exit, so a
     // flush from here would find it busy and leave the queued value unsaved.
     onExited: Qt.callLater(root.flushSystemSounds)
+  }
+
+  // Restarted by every level change, so a drag, held key or scroll plays one
+  // sample when it pauses or ends rather than one per step.
+  Timer {
+    id: systemSoundsPreviewTimer
+    interval: 250
+    onTriggered: {
+      root.systemSoundsPreviewDue = true
+      root.flushSystemSounds()
+    }
   }
 
   Process {
