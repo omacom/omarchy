@@ -500,12 +500,25 @@ ShellRoot {
         remoteSession.moduleName = "RemoteSession"
         root.injectBar(remoteSession)
         root.assertTrue(remoteSession.active === false, "Remote Session starts inactive without a gliff server")
+        root.assertTrue(remoteSession.pressable === false, "Remote Session is not pressable")
         remoteSessionService.active = true
         remoteSessionService.peers = ["10.0.0.5"]
         root.assertTrue(remoteSession.active === true, "Remote Session follows the service state")
         root.assertTrue(remoteSession.tooltipText === "Remote session from 10.0.0.5", "Remote Session tooltip names the connected peer")
         indicatorHost.refreshRequested()
         root.assertTrue(remoteSessionService.refreshes === 1, "Remote Session refresh re-probes the service")
+      }
+
+      var passwordlessIndicators = ["PasswordlessLogin", "PasswordlessSudo"]
+      for (var p = 0; p < passwordlessIndicators.length; p++) {
+        var name = passwordlessIndicators[p]
+        var item = root.createIndicator(name)
+        if (item) {
+          item.moduleName = name
+          root.assertTrue(item.revealWhenInactive === false, name + " opts out of inactive hover reveal")
+          root.assertTrue(item.belongsInBlock === false && item.visible === false, name + " stays hidden in the inactive block even while revealed")
+          item.destroy()
+        }
       }
 
       var stayAwake = root.createIndicator("StayAwake")
