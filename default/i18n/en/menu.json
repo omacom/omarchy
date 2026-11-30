@@ -484,6 +484,16 @@
   "setup.region.timezone": {
     "label": "Timezone"
   },
+  "setup.region.edition": {
+    "label": "Edition",
+    "description": "China or global apps, hotkeys and mirrors"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
   "setup.network": {
     "label": "Network"
   },
