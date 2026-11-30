@@ -181,6 +181,10 @@ Item {
       root.statusMessageKey = "saveFailedRetry"
       return false
     }
+    // historyFile still caches the text from before this write and skips a
+    // save that matches it, so re-read the committed file into its cache.
+    historyFile.reload()
+    historyFile.waitForJob()
 
     var previous = root.history
     root.history = nextHistory

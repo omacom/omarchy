@@ -210,6 +210,20 @@ ShellRoot {
           Commons.I18n.languageFile.reader.setText("en")
         } else if (test.step === 21) {
           check(findItem(clipboard, "clipboardFooterMessage").text.indexOf("Could not save") >= 0, "save error updates when the language changes")
+          seedHistory(clipboard, '[{"type":"text","text":"A"},{"type":"text","text":"B"}]')
+          clipboard.saveHistory()
+        } else if (test.step === 22) {
+          // A deletion saves through a separate writer; the next ordinary save
+          // writes the same text the history file held before that deletion.
+          clipboard.open("{}")
+          clipboard.removeDisplayIndex(0)
+          clipboard.addClipboardEntry({type: "text", text: "A"})
+          check(JSON.stringify(clipboard.history.map(function(entry) { return entry.text })) === '["A","B"]', "re-copying a deleted entry restores it in memory")
+        } else if (test.step === 23) {
+          clipboard.destroy()
+          test.clipboard = Qt.createComponent("Clipboard.qml").createObject(host)
+        } else if (test.step === 24) {
+          check(JSON.stringify(clipboard.history.map(function(entry) { return entry.text })) === '["A","B"]', "history saved after a deletion matches the panel across restart")
         } else {
           running = false
           console.log("CLIPBOARD_PINS_QML_PASS")
