@@ -109,7 +109,7 @@ Item {
   function sendLowBatteryWarning(level) {
     if (warningProcess.running) {
       pendingWarningLevel = level
-      return
+      return true
     }
     warningProcess.command = [
       "omarchy-battery-low",
@@ -117,6 +117,7 @@ Item {
     ]
     persisted.lowBatteryWarningVisible = true
     warningProcess.running = true
+    return true
   }
 
   function applyPowerProfile() {
