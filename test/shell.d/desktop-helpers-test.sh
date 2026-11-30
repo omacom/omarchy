@@ -139,6 +139,48 @@ chmod +x "$tmp/list-bin/fc-list"
   fail "the font list offers single and dual width monospace fonts once each" "$(PATH="$tmp/list-bin:$PATH" "$ROOT/bin/omarchy-font-list")"
 pass "the font list offers single and dual width monospace fonts once each"
 
+# Every built-in Omarchy theme must supply RoSec's complete prompt palette.
+for palette in "$ROOT"/themes/*/colors.toml; do
+  theme_name=${palette%/colors.toml}
+  theme_name=${theme_name##*/}
+  palette_home="$tmp/palettes/$theme_name"
+  mkdir -p "$palette_home/.local/state/omarchy/current/theme"
+  cp "$palette" "$palette_home/.local/state/omarchy/current/theme/colors.toml"
+  HOME="$palette_home" XDG_CONFIG_HOME="$palette_home/.config" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-theme-set-rosec"
+  python - "$ROOT" "$palette" "$palette_home/.config/rosec/omarchy-theme.toml" <<'PY'
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+root, palette_path, theme_path = map(Path, sys.argv[1:])
+resolved = subprocess.check_output(
+  [str(root / "bin/omarchy-theme-color"), "--file", str(palette_path), "--all"],
+  text=True,
+)
+colors = dict(line.split("\t", 1) for line in resolved.splitlines())
+theme = tomllib.loads(theme_path.read_text())["prompt"]["theme"]
+mode = colors["mode"]
+expected = {
+  "background": colors["background"],
+  "foreground": colors["foreground"],
+  "label_color": colors["light_foreground"],
+  "accent_color": colors["accent"],
+  "input_background": colors["lighter_background"] if mode == "light" else colors["dark_background"],
+  "input_text": colors["foreground"],
+  "border_color": colors["accent"],
+  "confirm_background": colors["accent"],
+  "confirm_text": colors["background"] if mode == "light" else colors["dark_background"],
+  "cancel_background": colors["selection"],
+  "cancel_text": colors["selection_foreground"],
+}
+for key, value in expected.items():
+  assert theme[key] == value, (palette_path.parent.name, key, theme[key], value)
+PY
+done
+pass "RoSec prompt colors follow every bundled Omarchy theme"
+
 # Stub gsettings and treat foot as not running for omarchy-display-text-size
 # (after omarchy-font-set has run with the original pgrep=0 stub above).
 printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/gsettings"
