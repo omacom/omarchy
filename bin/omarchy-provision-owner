@@ -1555,13 +1555,24 @@ for y, line in enumerate(mask):
 frame = bytes(frame)
 screen = mmap.mmap(fb, stride * yres)
 
-# kmscon keeps the console in graphics mode until it lets go of it.
+# One of the icon's pixels, the middle of its top left square, in its colour.
+probe = edge(top + row / 2) * stride + edge(left + column / 2) * 4
+channels = struct.pack("<I", 0xFF << red | 0xFF << green | 0xFF << blue)
+def shows_icon():
+  return all(a & m == b & m for a, b, m in zip(screen[probe:probe + 4], pixel(color), channels))
+
+# kmscon keeps the console in graphics mode until it lets go of it. Drawing on
+# /dev/fb0 itself (--no-drm), it clears the screen first, so the icon goes
+# back the moment it does; drawing through DRM, /dev/fb0 isn't on screen until
+# kmscon has gone, and painting it early shows nothing.
 console = os.open(tty, os.O_RDWR)
 mode = bytearray(4)
 while not os.path.exists(go):
   fcntl.ioctl(console, KDGETMODE, mode)
   if struct.unpack("i", mode)[0] == KD_TEXT:
     break
+  if not shows_icon():
+    screen[:] = frame
   time.sleep(0.002)
 fcntl.ioctl(console, KDSETMODE, KD_GRAPHICS)
 screen[:] = frame
