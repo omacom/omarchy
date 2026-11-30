@@ -1693,7 +1693,17 @@ Item {
     }
   }
 
+  // Whether every screen's bar is on screen with widgets in it, where its
+  // layout has any. A bar maps empty and fills as its widgets load, so a
+  // restart's cover asks before it fades.
+  function drawn() {
+    return panels.instances.every(panel => panel.presented) &&
+      (layoutWidgets.keys.length === 0 ||
+        moduleSlots.some(slot => slot && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0))
+  }
+
   Variants {
+    id: panels
     model: Quickshell.screens
 
     delegate: Component {

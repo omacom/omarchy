@@ -72,3 +72,35 @@ fi
 [[ $output == "--except needs an agent" && ! -e $usage_dir/good.json ]] ||
   fail "update refuses an empty --except before collecting anything" "$output"
 pass "update refuses an empty --except before collecting anything"
+
+# Collectors take turns rather than all scanning at once, and one that fails
+# while others are still queued behind it is still reported.
+POOL="$TEST_HOME/pool"
+mkdir -p "$POOL/bin" "$POOL/running"
+for i in 1 2 3 4 5 6; do
+  cat >"$POOL/bin/omarchy-agent-usage-slow$i" <<COLLECTOR
+#!/bin/bash
+touch "$POOL/running/\$\$"
+ls "$POOL/running" | wc -l >>"$POOL/counts"
+sleep 0.2
+rm "$POOL/running/\$\$"
+(( $i == 1 )) && exit 1
+echo '{"id":"slow$i"}'
+COLLECTOR
+done
+chmod +x "$POOL/bin/"omarchy-agent-usage-*
+
+rm -rf "$usage_dir"
+HOME="$TEST_HOME" OMARCHY_PATH="$POOL" XDG_STATE_HOME="" \
+  "$ROOT/bin/omarchy-agent-usage-update" 2>/dev/null &&
+  fail "update reports a collector that failed while others waited their turn"
+most=$(sort -n "$POOL/counts" | tail -1)
+written=$(find "$usage_dir" -name 'slow*.json' | wc -l)
+(( most <= 2 && written == 5 )) ||
+  fail "update runs two collectors at a time and still runs them all" "most at once: $most, records: $written"
+pass "update runs two collectors at a time and still runs them all"
+
+HOME="$TEST_HOME" OMARCHY_PATH="$POOL" XDG_STATE_HOME="" \
+  "$ROOT/bin/omarchy-agent-usage-update" --except slow1 2>/dev/null ||
+  fail "update succeeds when every collector that waited its turn passed"
+pass "update succeeds when every collector that waited its turn passed"

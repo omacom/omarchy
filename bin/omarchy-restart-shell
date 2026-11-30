@@ -76,6 +76,26 @@ if notifications_ready; then
   notifications_were_running=1
 fi
 
+# A restart takes the bar and wallpaper away and brings them back, and every
+# window resizes around the bar both times. The restart cover holds a still of
+# each screen over all that and fades into the fresh shell on the way out
+# (shell/restart-cover.qml). It quits at once where it has no display to cover,
+# and a session stuck behind the lock failsafe has no desktop to hold.
+# Its socket appears once it has every still, and a line written there reveals.
+cover_socket="${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-}/restart-cover.sock"
+
+if (( relock == 0 )); then
+  rm -f "$cover_socket"
+  quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 &
+  cover_pid=$!
+  trap 'echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null' EXIT
+
+  deadline=$((SECONDS + 2))
+  while (( SECONDS < deadline )) && kill -0 "$cover_pid" 2>/dev/null && [[ ! -S $cover_socket ]]; do
+    sleep 0.05
+  done
+fi
+
 # Each kill stops the oldest matching instance and only returns once it has
 # fully exited. A large bar can take longer than a few seconds to tear down,
 # so the client gets time to see that through, and the wait below covers a
@@ -124,6 +144,16 @@ done
 if (( shell_ready == 0 )); then
   echo "Omarchy shell did not become ready after restart." >&2
   exit 1
+fi
+
+# The shell answers before its bar and wallpaper are on screen, and the cover
+# has to hold until they are, or it fades into an empty desktop.
+if [[ -n ${cover_pid:-} ]]; then
+  deadline=$((SECONDS + 3))
+  while (( SECONDS < deadline )) && kill -0 "$cover_pid" 2>/dev/null &&
+    [[ $(OMARCHY_PATH="$session_omarchy_path" OMARCHY_SHELL_IPC_TIMEOUT=0.5s omarchy-shell shell desktopReady 2>/dev/null) != "true" ]]; do
+    sleep 0.05
+  done
 fi
 
 # The session stays compositor-locked after the old lock client died, so
