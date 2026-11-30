@@ -150,12 +150,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
+pid_running() {
+  local pid="$1" stat rest
+  [[ -d /proc/$pid ]] || return 1
+  IFS= read -r stat 2>/dev/null <"/proc/$pid/stat" || return 1
+  rest="${stat##*) }"
+  [[ ${rest%% *} != "Z" ]]
+}
+
 wait_gone() {
   local pid="$1" deadline=$(( SECONDS + $2 + 1 ))
-  while kill -0 "$pid" 2>/dev/null && (( SECONDS < deadline )); do
+  while pid_running "$pid" && (( SECONDS < deadline )); do
     sleep 0.05
   done
-  ! kill -0 "$pid" 2>/dev/null
+  ! pid_running "$pid"
 }
 
 # A collector that runs past its timeout is stopped with its process group,
@@ -174,8 +182,8 @@ echo \$! >"$HANG/child"
 setsid sleep 9 &
 echo \$! >"$HANG/detached"
 bash -c 'trap "" TERM; echo \$\$ >"$HANG/stubborn"; exec sleep 9' &
-wait
 echo '{"id":"hang","fresh":true}'
+wait
 COLLECTOR
 chmod +x "$HANG/bin/"omarchy-agent-usage-*
 PID_FILES+=("$HANG/self" "$HANG/child" "$HANG/detached" "$HANG/stubborn")
@@ -287,7 +295,7 @@ wait "$updater_pid" || term_code=$?
 
 still_alive=()
 while IFS= read -r pid; do
-  [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null && still_alive+=("$pid")
+  [[ -n $pid ]] && pid_running "$pid" && still_alive+=("$pid")
 done <"$TERM_TREE/pids"
 
 (( term_code == 143 )) ||
