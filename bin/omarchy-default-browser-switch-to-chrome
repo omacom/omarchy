@@ -24,9 +24,8 @@ update_running() {
 # Installs from before Chrome became the default rarely have it, and installing
 # it needs a password, so the whole switch runs where one can be entered.
 if [[ ! -t 0 ]]; then
-  # The offer arrives during the update that brings it, and a terminal opened
-  # now would cover the reboot prompt the update ends on. Put the offer back
-  # instead: it is sticky, so it is still there after that reboot.
+  # A terminal opened during an update would cover the reboot prompt it ends
+  # on. Put the offer back instead: it is sticky, so it is still there after.
   if update_running; then
     omarchy-notification-send --transient -g 󰊯 "$(omarchy-i18n update.alreadyRunning)"
     exec "$0" --offer

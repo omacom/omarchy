@@ -476,3 +476,23 @@ assert launched.exists(), 'Chrome switch did not open its terminal with no updat
 assert not notified.exists(), 'Chrome switch re-offered with no update running'
 PY
 pass "Chrome notification action re-offers during an update instead of covering it"
+
+# The offer queued for the login after the update shows the switch card only
+# while Chromium is still the default, and fails, so it stays queued, while the
+# notification server is not up yet.
+offer_default="$test_tmp/offer-default"
+write_stub omarchy-cmd-default-browser "cat \"$offer_default\""
+write_stub omarchy-notification-wait "[[ ! -e \"$test_tmp/offer-no-server\" ]]"
+offer_sent="$test_tmp/offer-sent"
+offer() { CHROME_SWITCH_NOTIFIED="$offer_sent" PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-default-browser-offer-chrome"; }
+echo google-chrome.desktop >"$offer_default"
+offer || fail "the queued offer finishes when Chromium is no longer the default"
+[[ ! -e $offer_sent ]] || fail "the queued offer leaves a browser chosen since alone"
+echo chromium.desktop >"$offer_default"
+touch "$test_tmp/offer-no-server"
+offer && fail "the queued offer stays queued while the notification server is not up"
+rm "$test_tmp/offer-no-server"
+offer || fail "the queued offer finishes once shown"
+grep -q -- '--sticky' "$offer_sent" && grep -q 'omarchy-default-browser-switch-to-chrome' "$offer_sent" ||
+  fail "the queued offer is the sticky card that starts the switch"
+pass "the queued Chrome offer shows the switch card only while Chromium is still the default"
