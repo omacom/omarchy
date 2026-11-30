@@ -1,0 +1,13 @@
+#!/bin/bash
+
+# omarchy:summary=Set up Handheld on the original ASUS ROG Ally
+# omarchy:subcommand=[--offline | --offline-cache] — Install or update Handheld
+# omarchy:subcommand=--check — Check the device and installation requirements
+# omarchy:subcommand=--uninstall — Remove Handheld from this account
+
+payload=$OMARCHY_PATH/install/handheld
+if (( $# == 1 )) && [[ $1 == "--supported" ]]; then
+  exec env -u OMARCHY_HANDHELD_SYSFS "$payload/libexec/hardware" identify >/dev/null 2>&1
+fi
+
+exec "$payload/install" "$@"

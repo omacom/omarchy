@@ -35,6 +35,9 @@
   "system.screensaver": {
     "label": "Screensaver"
   },
+  "system.handheld": {
+    "label": "Handheld"
+  },
   "system.lock": {
     "label": "Lock"
   },
@@ -979,6 +982,9 @@
   "install.gaming.epic": {
     "label": "Epic Games"
   },
+  "install.gaming.handheld": {
+    "label": "ROG Ally Handheld"
+  },
   "install.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -1315,6 +1321,9 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "remove.gaming.handheld": {
+    "label": "ROG Ally Handheld"
   },
   "remove.gaming.retroarch": {
     "label": "RetroArch"
