@@ -386,6 +386,8 @@ QtObject {
   property bool fontResolvePending: false
   property bool uiStatePending: false
   property int uiStateRounding: -1
+  property int uiStateRunningRounding: -1
+  property int lastSyncedRounding: -1
 
   function refresh() {
     if (hyprctlProc.running) {
@@ -400,11 +402,13 @@ QtObject {
   }
 
   function syncUiState(rounding) {
+    if (rounding === lastSyncedRounding && !uiStateProc.running) return
     uiStateRounding = rounding
     if (uiStateProc.running) {
       uiStatePending = true
       return
     }
+    uiStateRunningRounding = rounding
     uiStateProc.command = ["omarchy-theme-write-ui-state", "--rounding", String(rounding)]
     uiStateProc.running = true
   }
@@ -539,11 +543,15 @@ QtObject {
   // follow Hyprland config reloads without compositor socket access.
   property Process uiStateProc: Process {
     id: uiStateProc
-    onExited: {
+    onExited: function(exitCode) {
+      if (exitCode === 0) root.lastSyncedRounding = root.uiStateRunningRounding
       if (root.uiStatePending) {
         root.uiStatePending = false
-        command = ["omarchy-theme-write-ui-state", "--rounding", String(root.uiStateRounding)]
-        running = true
+        if (root.uiStateRounding !== root.lastSyncedRounding) {
+          root.uiStateRunningRounding = root.uiStateRounding
+          command = ["omarchy-theme-write-ui-state", "--rounding", String(root.uiStateRounding)]
+          running = true
+        }
       }
     }
   }
