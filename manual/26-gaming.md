@@ -16,6 +16,12 @@ Note that Steam can take 10-20 seconds to start up, and it's not going to provid
 
  ![gaming-steam](images/gaming-steam.webp)
 
+## ROG Ally Handheld
+
+On the original ASUS ROG Ally (RC71L), select _Install > Gaming > ROG Ally Handheld_ to set up fullscreen Steam and the Handheld controls for your account. Open **Handheld** from the app launcher or System menu. Choose **Steam sign-in** on first use, then **Play in Steam**. Choose **Exit Steam** in Steam’s Power menu to return to your open desktop. **Try Gamescope** offers resolution and frame-rate presets after Steam exits.
+
+Handheld shows controller and power controls when the running kernel and providers support them. Select _Remove > Gaming > ROG Ally Handheld_ to remove the add-on and keep your Steam library and saves.
+
 ## RetroArch
 
 Install [RetroArch](https://www.retroarch.com/) by selecting _Install > Gaming > RetroArch_ from the Omarchy menu (`Super + Space`). It comes with the full set of libretro cores, so all the classic systems are covered.

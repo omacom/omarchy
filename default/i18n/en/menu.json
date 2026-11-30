@@ -35,6 +35,9 @@
   "system.screensaver": {
     "label": "Screensaver"
   },
+  "system.handheld": {
+    "label": "Handheld"
+  },
   "system.lock": {
     "label": "Lock"
   },
@@ -950,6 +953,9 @@
   "install.gaming.steam": {
     "label": "Steam"
   },
+  "install.gaming.handheld": {
+    "label": "ROG Ally Handheld"
+  },
   "install.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -1283,6 +1289,9 @@
   },
   "remove.gaming.steam": {
     "label": "Steam"
+  },
+  "remove.gaming.handheld": {
+    "label": "ROG Ally Handheld"
   },
   "remove.gaming.retroarch": {
     "label": "RetroArch"
