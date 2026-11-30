@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# omarchy:summary=Detect whether a connected monitor is wired to an NVIDIA GPU.
+
+# omarchy-hw-nvidia-display asks which GPU the firmware booted on. A hybrid
+# laptop boots on its iGPU, yet its HDMI or USB-C port can still be wired to
+# the NVIDIA card, so an external monitor there is driven by NVIDIA.
+#
+# The connector status and PCI vendor are cached in sysfs, so reading them
+# does not wake a runtime-suspended GPU.
+drm_path="${OMARCHY_DRM_PATH:-/sys/class/drm}"
+
+shopt -s nullglob
+
+for status in "$drm_path"/card*-*/status; do
+  [[ $(< "$status") == "connected" ]] || continue
+  connector="${status%/status}"
+  card="${connector##*/}"
+  card="${card%%-*}"
+  vendor="$drm_path/$card/device/vendor"
+  [[ -r $vendor && $(< "$vendor") == "0x10de" ]] && exit 0
+done
+
+exit 1

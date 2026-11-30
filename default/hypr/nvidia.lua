@@ -2,6 +2,7 @@ local paths = require("default.hypr.paths")
 
 local nvidia = paths.omarchy_path .. "/bin/omarchy-hw-nvidia"
 local nvidia_display = paths.omarchy_path .. "/bin/omarchy-hw-nvidia-display"
+local nvidia_output = paths.omarchy_path .. "/bin/omarchy-hw-nvidia-output"
 local nvidia_gsp = paths.omarchy_path .. "/bin/omarchy-hw-nvidia-gsp"
 local nvidia_without_gsp = paths.omarchy_path .. "/bin/omarchy-hw-nvidia-without-gsp"
 
@@ -22,7 +23,10 @@ if o.shell_succeeds(o.shell_quote(nvidia)) then
   -- VA-API/GLX drivers globally breaks Chromium-based browsers (black video).
   -- Only apply those when NVIDIA actually drives the display.
   local nvidia_is_display = o.shell_succeeds(o.shell_quote(nvidia_display))
-  nvidia_drives_display = nvidia_is_display
+  -- Fullscreen scanout also cares about a monitor wired to NVIDIA on a laptop
+  -- that boots on its iGPU, such as an external monitor on the HDMI port. The
+  -- check runs at config load, so plugging a monitor in later needs a reload.
+  nvidia_drives_display = nvidia_is_display or o.shell_succeeds(o.shell_quote(nvidia_output))
   if o.shell_succeeds(o.shell_quote(nvidia_gsp)) then
     hl.env("NVD_BACKEND", "direct")
     if nvidia_is_display then
