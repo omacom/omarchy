@@ -431,16 +431,21 @@ def parse_cmake_commands(text: str) -> list[tuple[str, int, list[str]]]:
             raw_bracket = raw_bracket[1:]
           args.append(raw_bracket)
         else:
-          start = i
+          buf = []
           while i < n and text[i] not in " \t\r\n()#\"":
             if text[i] == "\\" and i + 1 < n:
+              buf.append(text[i + 1])
               advance(2)
-            else:
+            elif text[i] == ";":
+              if buf:
+                args.append("".join(buf))
+                buf = []
               advance(1)
-          raw_unquoted = text[start:i]
-          for part in raw_unquoted.split(";"):
-            if part:
-              args.append(part)
+            else:
+              buf.append(text[i])
+              advance(1)
+          if buf:
+            args.append("".join(buf))
 
     commands.append((cmd_name, cmd_line, args))
 
@@ -838,6 +843,7 @@ def collect_ai_bundle(repo_dir: str, resolved_diff: tuple[str, str] | None, max_
         stderr=subprocess.DEVNULL,
       )
       diff_bytes = b""
+      terminated_early = False
       try:
         assert proc.stdout is not None
         diff_bytes = proc.stdout.read(remaining_budget + 1)
@@ -845,6 +851,7 @@ def collect_ai_bundle(repo_dir: str, resolved_diff: tuple[str, str] | None, max_
         if proc.stdout is not None:
           proc.stdout.close()
         if proc.poll() is None:
+          terminated_early = True
           proc.terminate()
           try:
             proc.wait(timeout=5)
@@ -853,12 +860,12 @@ def collect_ai_bundle(repo_dir: str, resolved_diff: tuple[str, str] | None, max_
             proc.wait()
         else:
           proc.wait()
-      if diff_bytes:
+      if diff_bytes and (proc.returncode == 0 or terminated_early):
         append_section(
           f"git diff {old_sha[:12]}..{new_sha[:12]}",
           diff_bytes.decode("utf-8", errors="replace"),
         )
-    return "".join(chunks)
+        return "".join(chunks)
 
   candidates: list[str] = []
   for root, dirs, files in os.walk(repo_dir, followlinks=False):

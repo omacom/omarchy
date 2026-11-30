@@ -714,12 +714,22 @@ if FAKE_PODMAN_IMAGE_MISSING=1 FAKE_PODMAN_IMAGE_BUILT="$SDK_BUILT_MARKER" \
 fi
 pass "build fails when SDK image is missing without --ensure-sdk"
 
-FAKE_PODMAN_IMAGE_MISSING=1 FAKE_PODMAN_IMAGE_BUILT="$SDK_BUILT_MARKER" \
-  OMARCHY_APP_SDK_IMAGE="custom-sdk:test" \
-  run_mock_build valid "$VALID_APP" "$OUT_SDK" --ensure-sdk
-[[ -f $SDK_BUILT_MARKER ]] || fail "--ensure-sdk invokes podman build"
-grep -Fxq "custom-sdk:test" "$PODMAN_BUILD_LOG" || fail "--ensure-sdk respects OMARCHY_APP_SDK_IMAGE"
-pass "build --ensure-sdk builds missing SDK image and respects OMARCHY_APP_SDK_IMAGE"
+if "$ROOT/bin/omarchy-hw-aarch64"; then
+  if FAKE_PODMAN_IMAGE_MISSING=1 FAKE_PODMAN_IMAGE_BUILT="$SDK_BUILT_MARKER" \
+    OMARCHY_APP_SDK_IMAGE="custom-sdk:test" \
+    run_mock_build valid "$VALID_APP" "$OUT_SDK" --ensure-sdk 2>/dev/null; then
+    fail "build --ensure-sdk refuses building x86_64 Containerfile on aarch64"
+  fi
+  [[ ! -f $SDK_BUILT_MARKER ]] || fail "--ensure-sdk does not invoke podman build on aarch64"
+  pass "build --ensure-sdk refuses building x86_64 Containerfile on aarch64"
+else
+  FAKE_PODMAN_IMAGE_MISSING=1 FAKE_PODMAN_IMAGE_BUILT="$SDK_BUILT_MARKER" \
+    OMARCHY_APP_SDK_IMAGE="custom-sdk:test" \
+    run_mock_build valid "$VALID_APP" "$OUT_SDK" --ensure-sdk
+  [[ -f $SDK_BUILT_MARKER ]] || fail "--ensure-sdk invokes podman build"
+  grep -Fxq "custom-sdk:test" "$PODMAN_BUILD_LOG" || fail "--ensure-sdk respects OMARCHY_APP_SDK_IMAGE"
+  pass "build --ensure-sdk builds missing SDK image and respects OMARCHY_APP_SDK_IMAGE"
+fi
 
 # Valid build: verify podman containment flags and output layout.
 OUT_VALID="$TMPDIR/out-valid"
