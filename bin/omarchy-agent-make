@@ -37,8 +37,9 @@ game)
   fi
   if (( ${#studio_args[@]} > 0 )); then
     exec omarchy-games-vibes-launch "${studio_args[@]}"
+  else
+    prompt="Make me a new game for my Omarchy desktop. Ask me what kind of game I'd like, or which game in Game Vibes to keep working on, then build it following the omarchy-make-game skill and open it in Game Vibes."
   fi
-  prompt="Make me a new game for my Omarchy desktop. Ask me what kind of game I'd like, or which game in Game Vibes to keep working on, then build it following the omarchy-make-game skill and open it in Game Vibes."
   ;;
 *)
   echo "Usage: omarchy-agent-make [--agent <id> | --provider <id> | --local-model <model>] <theme|plugin|app|game>" >&2
