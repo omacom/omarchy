@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Dölj dock automatiskt"
-  },
-  "appearance.dock.always-on": {
-    "label": "Alltid synlig dock"
-  },
   "appearance.dock.position": {
     "label": "Dockplacering"
   },
@@ -245,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Flytande"
-  },
-  "appearance.unlock": {
-    "label": "Lås upp"
   },
   "trigger.toggle": {
     "label": "Växla"
@@ -994,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1444,5 +1432,56 @@
   },
   "setup.security.passwordless-login": {
     "label": "Lösenordsfri inloggning"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dockens synlighet"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Visa Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Dölj Dock vid app"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Dölj Dock"
+  },
+  "install.gaming.tools": {
+    "label": "Spelverktyg",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Spelverktyg",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Inaktivera Dock"
+  },
+  "update.process.browser": {
+    "label": "Webbläsare"
+  },
+  "setup.region.edition": {
+    "label": "Utgåva",
+    "description": "Kina- eller globala appar, kortkommandon och speglar"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }
