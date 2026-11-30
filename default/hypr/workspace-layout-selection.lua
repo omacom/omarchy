@@ -13,7 +13,7 @@ if file then
   file:close()
 end
 
-for _, mode in ipairs({ "dwindle", "scrolling", "floating" }) do
+for _, mode in ipairs({ "dwindle", "floating", "scrolling" }) do
   if modes[mode] then
     M.fallback = mode
     break
