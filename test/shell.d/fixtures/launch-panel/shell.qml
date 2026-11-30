@@ -9,8 +9,15 @@ ShellRoot {
 
   property var failures: []
   property var hidden: []
+  property var summoned: []
+  property var library: null
+  property var dock: null
 
   function check(cond, msg) { if (!cond) failures.push(String(msg)) }
+
+  function finish() {
+    result.setText(JSON.stringify({ ok: failures.length === 0, failures: failures }))
+  }
 
   QtObject {
     id: fakeBar
@@ -23,6 +30,7 @@ ShellRoot {
     property var appLibrary: null
     property var shellConfig: ({})
     property var defaultsConfig: ({})
+    function summon(id, payload) { root.summoned.push(String(id)); return true }
     function hide(id) { root.hidden.push(String(id)); return true }
   }
 
@@ -34,23 +42,38 @@ ShellRoot {
     return comp.createObject(root, props)
   }
 
+  // The reported timing: the panel opens before the OSD's two-second delay.
   Component.onCompleted: {
-    var library = load("/shell/services/AppLibrary.qml", { shell: fakeShell })
+    library = load("/shell/services/AppLibrary.qml", { shell: fakeShell })
     fakeShell.appLibrary = library
-    var dock = library ? load("/shell/plugins/dock/Dock.qml", { shell: fakeShell }) : null
-    if (dock) {
-      library.beginLaunchFeedback("Agent")
-      library.launchOsdOpen = true
-      dock.launches = { "omarchy-agent": { at: Date.now(), windows: 0 } }
+    dock = library ? load("/shell/plugins/dock/Dock.qml", { shell: fakeShell }) : null
+    if (!dock) { finish(); return }
 
+    library.beginLaunchFeedback("Agent")
+    dock.launches = { "omarchy-agent": { at: Date.now(), windows: 0 } }
+
+    fakeBar.activePopout = null
+    fakeBar.activePopoutChanged()
+    check(dock.isLaunching("omarchy-agent"), "a bar panel closing leaves the dock pulse alone")
+
+    fakeBar.activePopout = { id: "omarchy.agents" }
+    check(!dock.isLaunching("omarchy-agent"), "a bar panel opening ends the dock pulse")
+    afterDelay.start()
+  }
+
+  Timer {
+    id: afterDelay
+    interval: 2500
+    onTriggered: {
+      root.check(root.summoned.indexOf("omarchy.osd") < 0, "the launch OSD never shows once the panel has opened: " + JSON.stringify(root.summoned))
+
+      // An OSD already on screen when the panel opens is taken down.
+      root.library.beginLaunchFeedback("Agent")
+      root.library.launchOsdOpen = true
       fakeBar.activePopout = null
-      fakeBar.activePopoutChanged()
-      check(library.launchOsdOpen && dock.isLaunching("omarchy-agent"), "a bar panel closing leaves the launch feedback alone")
-
       fakeBar.activePopout = { id: "omarchy.agents" }
-      check(!library.launchOsdOpen && root.hidden.indexOf("omarchy.osd") >= 0, "a bar panel opening takes down the launch OSD")
-      check(!dock.isLaunching("omarchy-agent"), "a bar panel opening ends the dock pulse")
+      root.check(!root.library.launchOsdOpen && root.hidden.indexOf("omarchy.osd") >= 0, "a bar panel opening takes down a launch OSD already on screen")
+      root.finish()
     }
-    result.setText(JSON.stringify({ ok: failures.length === 0, failures: failures }))
   }
 }

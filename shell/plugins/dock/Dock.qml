@@ -182,7 +182,7 @@ Item {
     target: root.shell ? root.shell.bar : null
     ignoreUnknownSignals: true
     function onActivePopoutChanged() {
-      if (root.shell.bar.activePopout) root.launches = ({})
+      if (root.shell.bar.activePopout && Object.keys(root.launches).length > 0) root.launches = ({})
     }
   }
 
