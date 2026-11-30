@@ -74,6 +74,7 @@ assertEqual(entryFor({ barConfig: cloneBar }, { id: 'me.agents' }), 'me.agents',
 assertEqual(entryFor({ barConfig: { ...cloneBar, id: 'omarchy.bar' } }, { id: 'me.agents' }), 'me.agents', 'a clone with the built-in bar named runs')
 assertEqual(entryFor({ barConfig: { ...cloneBar, id: 'me.neon-bar' } }, { id: 'me.agents' }), null, 'a clone under a replacement bar stands down too')
 assertEqual(entryFor(null, { id: 'omarchy.agents' }), null, 'before the shell is handed over there is nothing to do')
+assert(mainSource.includes('readonly property var barEntry: entryFor(shell, manifest)'), 'the service decides whether it is on the bar through entryFor')
 
 // A rerun queued, or a retry armed, before the widget left the bar starts nothing.
 const runUpdateSrc = mainSource.match(/function runUpdate\([^]*?\n  \}/)[0]
