@@ -94,6 +94,28 @@ normalize_clock_time() {
   printf "%02d:%02d" "$hours" "$minutes"
 }
 
+# Resolve a normalized clock time to "<epoch> <tomorrow>", rolling over to
+# tomorrow when the time has already passed today. A time that does not exist
+# today (the skipped hour on a spring-forward day) rolls over as well instead of
+# failing the date call. Returns non-zero only when neither day resolves.
+resolve_clock_target() {
+  local clock=$1 now=$2 target
+
+  if target=$(date -d "today $clock" +%s 2>/dev/null); then
+    if ((target > now)); then
+      printf "%s 0" "$target"
+      return 0
+    fi
+  fi
+
+  if target=$(date -d "tomorrow $clock" +%s 2>/dev/null); then
+    printf "%s 1" "$target"
+    return 0
+  fi
+
+  return 1
+}
+
 show_reminders() {
   local timer next remaining reminder reminder_minutes body=""
   local reminder_dir="${XDG_RUNTIME_DIR:-/tmp}/omarchy-reminders"
@@ -239,14 +261,15 @@ if is_clock_time "$first"; then
   fi
 
   now=$(date +%s)
-  target=$(date -d "today $clock" +%s)
-  if ((target <= now)); then
-    target=$(date -d "tomorrow $clock" +%s)
-    tomorrow=1
-  else
-    tomorrow=0
+  if ! scheduled=$(resolve_clock_target "$clock" "$now"); then
+    usage
+    exit 1
   fi
-  delta=$((target - now))
+  read -r target tomorrow <<<"$scheduled"
+
+  # A calendar target follows the wall clock, so a reminder set for 14:30 fires
+  # at 14:30 even across a suspend, unlike an --on-active countdown.
+  calendar=$(date -d "@$target" '+%Y-%m-%d %H:%M:%S')
 
   unit="omarchy-reminder-at${clock//:/}-$now"
   reminder_dir="${XDG_RUNTIME_DIR:-/tmp}/omarchy-reminders"
@@ -274,7 +297,7 @@ if is_clock_time "$first"; then
     printf "%s" "$custom_message" >"$message_file"
   fi
 
-  systemd-run --user --quiet --collect --on-active="${delta}s" --unit="$unit" \
+  systemd-run --user --quiet --collect --on-calendar="$calendar" --unit="$unit" \
     bash -c 'omarchy-notification-send -g 󰢌 "$(omarchy-i18n reminder.title)" "$1"; rm -f "$2" "$3"; omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1 || true' bash "$message" "$message_file" "$at_file"
 
   refresh_indicator
