@@ -1,61 +1,61 @@
-# Mac または Windows から来た人へ
+# MacやWindowsから来た人のために
 
-macOS または Windows で何年も過ごしてきた人は、指が覚えていることの方が、脳が覚えたと自覚していることよりずっと多い。この章は、そのための翻訳レイヤーだ。あなたの本能が Omarchy ではどこへ向かうのかを示す。機能そのものについては elsewhere で詳しく扱っている。ここにあるのは地図だけだ。
+macOSやWindowsで何年も過ごしてきたなら、指は、脳が覚えたことすら忘れてしまったようなことを百も知っている。この章はその翻訳レイヤーだ。その直感がOmarchyではどこへ行くのかを示す。機能そのものは他の場所で詳しく扱っている。ここでは地図だけを示す。
 
-### Super がすべての中心
+### Superがすべての中心だ
 
-Cmd または Windows キーの周りに築いてきた指の記憶は、すべてこの一つのキーへ移る。Super だ。PC キーボードでは Windows キーのことで、Omarchy のほぼすべてのホットキーの基点になる。
+CmdやWindowsキーの周りに築き上げてきた筋肉の記憶はすべて、1つのキーに引き継がれる。Superだ。PCキーボードのWindowsキーのことであり、Omarchyのほぼすべてのホットキーの起点になる。
 
-Spotlight や Raycast や Start メニューを開きたくなる反射は `Super + Space` になる。これで Omarchy menu が開き、アプリを起動し、設定を変更し、ソフトウェアをインストールし、画面をキャプチャできる。ほぼ何でもだ。入力を始めれば絞り込める。`Super + Alt + Space` では Launchpad のようにすべてのアプリがグリッド状に表示される。[navigation](04-navigation.md) を参照。
+SpotlightやRaycastやスタートメニューを開こうとする反射は、`Super + Space`になる。これでOmarchyメニューが開く。アプリの起動、設定の変更、ソフトウェアのインストール、画面のキャプチャ、ほぼ何でもできる。入力し始めれば絞り込める。`Super + Alt + Space`は、Launchpadのように、すべてのアプリを1つのグリッドに表示する。[ナビゲーション](04-navigation.md)を参照。
 
-### デスクトップアイコンはなく、ドックはフローティングのときだけ現れる
+### デスクトップアイコンはなく、ドックは邪魔にならない
 
-デスクトップに並べるアイコンはなく、タイリング workspace にはドックもない。ドックはフローティング workspace でのみ表示される（[navigation](04-navigation.md) を参照）。アプリはホットキー（ターミナルは `Super + Return`、ブラウザは `Super + Shift + Return`、割り当て済みのすべてのものの一覧は `Super + K`）または menu から起動する。常に存在する唯一の UI は [the top bar](05-the-top-bar.md) で、以前の menu bar、システムトレイ、Notification Center が担っていた役割をカバーする。その上のほぼすべての widget は、左クリック、右クリック、中クリックで何かしらの動作をする。
+デスクトップに並べるアイコンはなく、ドックはワークスペースにウィンドウが現れると隠れ、ポインターを画面の端、デフォルトでは下端に押し当てるまで出てこない（移動もできる。[ナビゲーション](04-navigation.md)を参照）。アプリはホットキー（ターミナルは`Super + Return`、ブラウザは`Super + Shift + Return`、割り当て済みのすべてのものの一覧は`Super + K`）か、メニューから起動する。常駐する唯一のUIは[トップバー](05-the-top-bar.md)で、以前メニューバー、システムトレイ、Notification Centerが担っていたことをカバーする。そしてその上のほぼすべてのウィジェットは、左クリック、右クリック、中クリックで何かをする。
 
 ### ウィンドウは自分で配置される
 
-最大の考え方の転換はこれだ。ウィンドウをドラッグしたり、画面の半分にスナップしたりはしない。ウィンドウを開けば画面全体を使う。2つ目を開けば画面を分割する。ウィンドウが重ならないので、別のウィンドウの下から探し出すことも決してない。
+最大の発想の転換はここだ。ウィンドウをドラッグしたり、画面の半分にスナップしたりしない。ウィンドウを開けば画面いっぱいを占める。2つ目を開けば画面を分割する。別のウィンドウの下からウィンドウを掘り出すことは決してない。ウィンドウが重ならないからだ。
 
-本当にフローティングウィンドウが必要なときは、`Super + T` でアクティブなウィンドウをタイリングの外へ切り替える（戻すこともできる）。だがまずはタイリングに本気でチャンスをやってくれ。全システムの心臓部だ。[Navigation](04-navigation.md) で一通り説明している。
+フローティングウィンドウが本当に必要なときは、`Super + T`でアクティブなウィンドウをタイリングから切り離す（そして戻す）。だが、まずタイリングに本当のチャンスを与えてみてほしい。それが全体の心臓部だ。[ナビゲーション](04-navigation.md)がその手順を案内する。
 
-Workspaces は馴染み深いはずだ。macOS の Spaces や Windows の仮想デスクトップと同じだが、実際によく使うようになる。`Super + 1/2/3/4` で直接ジャンプでき、`Super + Shift + 1/2/3/4` でアクティブなウィンドウをそこへ送れるからだ。アニメーションの遅延はなく、即座にジャンプする。つまり以前マルチモニターに慣れていた人でも、もう必要なくなるかもしれない。
+ワークスペースは馴染み深く感じるだろう。macOSのSpacesやWindowsの仮想デスクトップだ。ただし、実際に使うことになる点が違う。`Super + 1/2/3/4`で直にジャンプし、`Super + Shift + 1/2/3/4`でアクティブなウィンドウをそこへ送れるからだ。アニメーションの遅延はない。ただ即座にジャンプする。つまり、以前は複数モニターに慣れていた人でも、もう必要ないかもしれない。
 
-### コピーとペーストはそのまま動く
+### コピーとペーストはそのまま使える
 
-Mac ではどこでも Cmd + C だった。Windows ではどこでも Ctrl + C だった。ターミナルだけは例外で、プログラムを終了させてしまう。Omarchy では `Super + C`、`Super + X`、`Super + V` があり、ターミナルを含めどこでも動く。シェル用に別の反射を覚える必要はない。
+MacではどこでもCmd + Cだった。WindowsではどこでもCtrl + Cだった。ターミナルを除いて。そこではプログラムが終了してしまう。Omarchyは`Super + C`、`Super + X`、`Super + V`を提供し、ターミナルを含め、どこでも使える。シェル用に別の反射を覚える必要はない。
 
-Windows の人へ。Win + V のクリップボード履歴は `Super + Ctrl + V` にあり、テキストだけでなく画像も保持する。[unified clipboard & history](08-unified-clipboard-history.md) を参照。
+Windows派の人へ。Win + Vのクリップボード履歴は`Super + Ctrl + V`にあり、テキストだけでなく画像も保持する。[統合クリップボードと履歴](08-unified-clipboard-history.md)を参照。
 
-### 対訳表
+### 翻訳表
 
-| あなたが求めるもの | Omarchy では |
+| あなたが手を伸ばすもの | Omarchyでは |
 | ------------- | ---------- |
-| Spotlight / Raycast / Start menu | `Super + Space` — Omarchy menu |
-| AirDrop | LocalSend、`Super + Ctrl + S` 経由 — [GUIs](22-guis.md) を参照 |
-| Cmd + Shift + 4 / Win + Shift + S | `Super + Ctrl + Alt + C` または `Print Screen` — [screenshots & recording](12-screenshots-recording.md) を参照 |
-| Notification Center | 通知履歴は `Super + Shift + Alt + ,` |
-| Time Machine（システム用） | 更新ごとに自動で [system snapshots](47-system-snapshots.md) |
-| App Store / インストーラーのダウンロード | menu の _Install_、または `omarchy pkg add` — [other packages](29-other-packages.md) を参照 |
-| System Settings / Control Panel | menu の _Setup_、プレーンな設定ファイルを編集する — [dotfiles](31-dotfiles.md) を参照 |
-| Finder / File Explorer | Files、`Super + Shift + F` — [GUIs](22-guis.md) を参照 |
-| Safari / Edge | Google Chrome は `Super + Shift + Return`、別のものは _Setup > Defaults > Browser_ で選択 — [browsers](23-browsers.md) を参照 |
-| Preview / Photos | 画像、動画、音楽には Omaview、PDF には Document Viewer — [GUIs](22-guis.md) を参照 |
-| TextEdit / Notepad | Plain、`Super + Shift + N`、別のものは _Setup > Defaults > Editor_ で選択 |
+| Spotlight / Raycast / スタートメニュー | `Super + Space` — Omarchyメニュー |
+| AirDrop | LocalSend、`Super + Ctrl + S`経由 — [GUIs](22-guis.md)を参照 |
+| Cmd + Shift + 4 / Win + Shift + S | `Super + Ctrl + Alt + C`または`Print Screen` — [スクリーンショットと録画](12-screenshots-recording.md)を参照 |
+| Notification Center | `Super + Shift + Alt + ,`の通知履歴 |
+| Time Machine（システム用） | アップデートのたびに自動で[システムスナップショット](47-system-snapshots.md) |
+| App Store / インストーラーのダウンロード | メニューの_インストール_、または`omarchy pkg add` — [その他のパッケージ](29-other-packages.md)を参照 |
+| システム設定 / コントロールパネル | メニューの_セットアップ_。プレーンな設定ファイルを編集する — [dotfiles](31-dotfiles.md)を参照 |
+| Finder / File Explorer | Files、`Super + Shift + F` — [GUIs](22-guis.md)を参照 |
+| Safari / Edge | `Super + Shift + Return`のGoogle Chrome。_セットアップ > デフォルト > ブラウザ_で別のものを選ぶ — [ブラウザ](23-browsers.md)を参照 |
+| Preview / Photos | 写真、動画、音楽はOmaview、PDFはDocument Viewer — [GUIs](22-guis.md)を参照 |
+| TextEdit / Notepad | Plain、`Super + Shift + N`。_セットアップ > デフォルト > エディタ_で別のものを選ぶ |
 
-### 本当に違うこともある
+### 本当に違うものもある
 
-多くの設定は、クリックして回るパネルではなく、編集するテキストファイルに存在する。原始的に聞こえるが、実際にはすべての調整が見え、次のマシンへコピーでき、バージョン管理に入れられるということだ。_Setup_ menu は適切なファイルへ直接連れて行き、終わったら再起動が必要なものを再起動してくれる。
+多くの設定は、クリックして回るパネルではなく、編集するテキストファイルの中にある。原始的に聞こえるが、すべての調整を見て、次のマシンにコピーして、バージョン管理に入れられると気づくまでは、だ。_セットアップ_メニューは、まさに適切なファイルへ直行させ、終わったら再起動が必要なものを再起動する。
 
-更新は一つのコマンド、_Update > Omarchy_ 経由でやってくる。これで Omarchy 自体とシステム上のすべてのパッケージが更新され、その前に snapshot が取られる。ランダムに煩わせてくるアプリごとのアップデーターはない。[updates](30-updates.md) を参照。
+アップデートは1つのコマンド、_アップデート > Omarchy_を通して届く。これがOmarchy自体とシステム上のすべてのパッケージをアップデートし、まずスナップショットを取る。ランダムに煩わせるアプリごとのアップデーターはない。[アップデート](30-updates.md)を参照。
 
-ソフトウェアはダウンロードしたインストーラーからではなく、パッケージマネージャーからやってくる。
+ソフトウェアは、ダウンロードしたインストーラーからではなく、パッケージマネージャーから来る。
 
-そしてウィンドウを閉じたら、アプリは実際に終了する。ウィンドウがないのにプログラムだけ動き続ける macOS の中途半端な状態はない。`Super + W`、あるいは到着したときの指の記憶がそちらなら `Super + Q` は、消えることを意味する。
+そしてウィンドウを閉じると、アプリは実際に終了する。プログラムがウィンドウなしで動き続けるmacOSの宙ぶらりんな状態はない。`Super + W`、あるいは、到着したときの指の記憶がそうなら`Super + Q`は、消えたという意味だ。
 
-### Mac ハードウェアについて
+### Macハードウェアでは
 
-Omarchy は Intel Macs で問題なく動く。[Mac support](44-mac-support.md) を参照。キーボードも優しい。Omarchy は何も再割り当てせず、Linux は Command キーを Super として扱うので、Super は Cmd がいつもあった場所そのままに座る。親指は引っ越しに気づかないだろう。
+OmarchyはIntel Macで快適に動き、Omarchy for Apple SiliconではM1、M2、M3 Macでも動く。[Macサポート](44-mac-support.md)を参照。そしてキーボードは優しい。Omarchyは何もリマップせず、LinuxはCommandキーをSuperとして扱う。だからSuperはCmdが常あった場所にちょうど座っている。親指は引っ越しに気づかないだろう。
 
-### 2週間ください
+### 2週間与えてみてほしい
 
-本能の移行は思っているより速い。[hotkeys](07-hotkeys.md) の章を一度ざっと読み、割り当てを忘れたら `Super + K` を押してくれ。すべて表示される。本当に覚えなければならないホットキーはそれだけだ。
+直感は思ったより速く移る。[ホットキー](07-hotkeys.md)の章を一度ざっと読み、割り当てで頭が真っ白になったらいつでも`Super + K`を押せばよい。すべてを表示してくれる。本当に覚えなければならないホットキーはそれだけだ。
