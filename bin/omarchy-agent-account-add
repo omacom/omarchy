@@ -137,7 +137,7 @@ finish() {
   # installer is passwordless through etc/sudoers.d/omarchy-chromium-claude
   # and does nothing once the extension is seeded.
   if [[ $provider == "claude" ]]; then
-    omarchy-install-chromium-claude </dev/null >/dev/null 2>&1 || true
+    interruptible omarchy-install-chromium-claude </dev/null >/dev/null 2>&1 || true
   fi
   if [[ $events == "true" ]]; then
     printf '@@omarchy done %s\n' "$1"
