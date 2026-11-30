@@ -482,17 +482,19 @@ PanelWindow {
     }
   }
 
-  // After edge entry reveals the dock, keep the path to its icons interactive.
+  // After edge entry reveals the dock, keep a generous zone around the icons
+  // interactive so a pointer straying just off them does not send the dock away.
   Item {
     id: edgeTrigger
 
-    readonly property real depth: window.gap + (window.vertical ? body.width : body.height)
-    readonly property int endPadding: Math.round(window.slotSize / 2)
+    readonly property int margin: Math.round((window.slotSize + window.gap) / 2)
+    readonly property real depth: window.gap + (window.vertical ? body.width : body.height) + margin
+    readonly property real length: (window.vertical ? body.height : body.width) + margin * 2
 
-    x: window.position === "left" ? 0 : window.position === "right" ? window.width - depth : body.x - endPadding
-    y: window.position === "top" ? 0 : window.position === "bottom" ? window.height - depth : body.y - endPadding
-    width: window.vertical ? depth : body.width + endPadding * 2
-    height: window.vertical ? body.height + endPadding * 2 : depth
+    x: window.position === "left" ? 0 : window.position === "right" ? window.width - depth : body.x - margin
+    y: window.position === "top" ? 0 : window.position === "bottom" ? window.height - depth : body.y - margin
+    width: window.vertical ? depth : length
+    height: window.vertical ? length : depth
 
     MouseArea {
       id: edgeHover

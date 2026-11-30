@@ -960,8 +960,9 @@ source "$ROOT/install/provisioning/kmscon.sh"
 [[ $(omarchy_keymap_xkb ge) == "us,ge pc105 - terminate:ctrl_alt_bksp,grp:shifts_toggle" &&
   $(omarchy_keymap_xkb il) == "us,il pc105 - terminate:ctrl_alt_bksp,grp:shifts_toggle" ]] ||
   fail "a non-Latin layout without US or a toggle gains both" "$(omarchy_keymap_xkb ge) / $(omarchy_keymap_xkb il)"
-[[ $(omarchy_keymap_xkb sr-latin) == "us,rs pc105 ,latin terminate:ctrl_alt_bksp,grp:shifts_toggle" ]] ||
-  fail "Serbian Latin starts in US, as every prompt after kmscon does" "$(omarchy_keymap_xkb sr-latin)"
+[[ $(omarchy_keymap_xkb sr-latin) == "rs pc105 latin terminate:ctrl_alt_bksp" &&
+  $(omarchy_keymap_xkb sr-cy) == "us,rs pc105 - terminate:ctrl_alt_bksp,grp:shifts_toggle" ]] ||
+  fail "Serbian Latin stays native while Serbian Cyrillic starts in US" "$(omarchy_keymap_xkb sr-latin) / $(omarchy_keymap_xkb sr-cy)"
 [[ $(bash -c 'source "$1" && omarchy_keymap_xkb de_CH-latin1' bash "$ROOT/install/provisioning/kmscon.sh") == "ch - - -" ]] ||
   fail "kmscon.sh resolves extra keymaps when sourced on its own"
 [[ $(omarchy_keymap_xkb no-such-keymap) == "us - - -" ]] || fail "an unknown keymap types US" "$(omarchy_keymap_xkb no-such-keymap)"
@@ -1002,11 +1003,13 @@ PATH="$kms/bin:$PATH" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
 grep -qx -- '--palette-light-red=247, 118, 142' "$kms/args" || fail "without an OEM colour bright red is Tokyo Night's" "$(cat "$kms/args")"
 pass "kmscon is started under the keymap's layout, in the language's font and an OEM's colour"
 
-PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=msmdrmfb omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
-grep -qx -- '--no-drm' "$kms/args" || fail "msmdrmfb passes --no-drm to kmscon" "$(cat "$kms/args")"
+for fb_name in msmdrmfb i915drmfb; do
+  PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=$fb_name omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+  grep -qx -- '--no-drm' "$kms/args" || fail "$fb_name passes --no-drm to kmscon" "$(cat "$kms/args")"
+done
 PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=simpledrmdrmfb omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
-! grep -qx -- '--no-drm' "$kms/args" || fail "non-msm framebuffer keeps DRM enabled" "$(cat "$kms/args")"
-pass "kmscon falls back to --no-drm on msmdrmfb and keeps DRM elsewhere"
+! grep -qx -- '--no-drm' "$kms/args" || fail "other framebuffers keep DRM enabled" "$(cat "$kms/args")"
+pass "kmscon falls back to --no-drm on msmdrmfb and i915drmfb and keeps DRM elsewhere"
 
 sed -n '/^keyboard_form() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" >"$kms/keyboard.sh"
 cat >"$kms/form.sh" <<SH
