@@ -144,10 +144,10 @@ def _parse_kv_file(path: Path, values: dict[str, str]) -> None:
 def _load_limine_config(root: Path) -> dict[str, str]:
     values: dict[str, str] = {}
     etc = root / "etc"
-    for dir_path in (root / "usr/share/limine-entry-tool.d",):
-        if dir_path.is_dir():
-            for path in sorted(dir_path.glob("*.conf")):
-                _parse_kv_file(path, values)
+    share_dir = root / "usr/share/limine-entry-tool.d"
+    if share_dir.is_dir():
+        for path in sorted(share_dir.glob("*.conf")):
+            _parse_kv_file(path, values)
     if (etc / "limine-entry-tool.conf").is_file():
         _parse_kv_file(etc / "limine-entry-tool.conf", values)
     if (etc / "limine-entry-tool.d").is_dir():
@@ -163,9 +163,12 @@ def _load_limine_config(root: Path) -> dict[str, str]:
 
 def _secure_boot_requires_signing(root: Path) -> bool:
     # Check firmware Secure Boot state: an unsigned pre-built UKI cannot boot
-    # when Secure Boot is enabled. Fail closed if the efivar exists and cannot
-    # be read cleanly.
-    sb_var = root / "sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+    # when Secure Boot is enabled. Fail closed if efivars is absent/unmounted
+    # or the SecureBoot efivar cannot be read cleanly.
+    efivars = root / "sys/firmware/efi/efivars"
+    if not efivars.is_dir():
+        return True
+    sb_var = efivars / "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
     if sb_var.exists() or sb_var.is_symlink():
         try:
             data = sb_var.read_bytes()

@@ -206,7 +206,11 @@ fake_cryptsetup() {
   fi
 
   material=$(cat "$key_file")
-  slot=$(awk -v m="$material" '$2 == m { print $1; exit }' "$TMP/slots")
+  if [[ $op == "open" && -n $requested ]]; then
+    slot=$(awk -v m="$material" -v s="$requested" '$1 == s && $2 == m { print $1; exit }' "$TMP/slots")
+  else
+    slot=$(awk -v m="$material" '$2 == m { print $1; exit }' "$TMP/slots")
+  fi
   if [[ -z $slot ]]; then
     echo "No key available with this passphrase."
     return 2
@@ -316,6 +320,7 @@ case $MODE in
   attempt) attempt ;;
   setup) setup ;;
   rekey) luks_rekey "$DEVICE" ;;
+  retire) luks_rekey_retire "$DEVICE" ;;
   accepts) luks_rekey_accepts_password "$DEVICE" ;;
   remains) luks_staged_unlock_remains ;;
 esac
@@ -978,23 +983,41 @@ run rekey "$owner_password" || fail "the re-key beside an earlier recovery slot 
   fail "every slot but the owner's is retired" "$(cat "$tmp/slots")"
 pass "the re-key retires every slot but the owner's, an earlier recovery slot included"
 
-# A fresh single-slot OEM install avoids redundant keyslot probes and reuses
-# validated LUKS calibration parameters without accepting tampered ones.
+# A fresh single-slot OEM install reuses validated LUKS calibration parameters,
+# positively verifies the owner slot before retiring slot 0, and skips the
+# redundant negative Argon2id probe after retirement.
 fixture
 printf '0 %s\n' "$staged_key" >"$tmp/slots"
 printf 'MemTotal:        8388608 kB\nMemAvailable:    4194304 kB\n' >"$tmp/meminfo"
-cpus=$(nproc)
+cpus=$(python3 -c 'import os; print(os.cpu_count())')
 printf '{"schema":1,"iter_time":2000,"key_size":512,"iterations":12,"memory":1048576,"parallel":4,"cpus":%s}\n' "$cpus" \
   >"$tmp/provisioning/luks-calibration.json"
 chmod 600 "$tmp/provisioning/luks-calibration.json"
 OMARCHY_MEMINFO_PATH="$tmp/meminfo" run provision "$owner_password" || fail "fresh OEM re-key with calibration completes" "$(cat "$tmp/log" "$tmp/output")"
 assert_provisioned "fresh OEM re-key with calibration" "$owner_password"
 [[ ! -e $tmp/provisioning/luks-calibration.json ]] || fail "provisioning cleans up luks-calibration.json"
-open_calls=$(grep -c '^open ' "$tmp/cryptsetup-calls" || true)
-[[ $open_calls == "1" ]] || fail "fresh single-slot re-key calls cryptsetup open only once (got $open_calls)" "$(cat "$tmp/cryptsetup-calls")"
 grep -q '^luksAddKey .*--key-slot 1 .*--pbkdf=argon2id --pbkdf-force-iterations=12 --pbkdf-memory=1048576 --pbkdf-parallel=4 ' "$tmp/cryptsetup-calls" ||
   fail "luksAddKey uses explicit free slot and cached calibration" "$(cat "$tmp/cryptsetup-calls")"
-pass "fresh single-slot re-key skips redundant probes and applies validated LUKS calibration"
+grep -q '^open .*--key-slot 1 ' "$tmp/cryptsetup-calls" ||
+  fail "luks_rekey_retire positively verifies owner slot before retiring slot 0" "$(cat "$tmp/cryptsetup-calls")"
+! awk '/^luksKillSlot /{seen=1; next} seen && /^open /{found=1} END{exit !found}' "$tmp/cryptsetup-calls" ||
+  fail "luks_rekey_verify skips redundant negative open after retirement" "$(cat "$tmp/cryptsetup-calls")"
+pass "fresh single-slot re-key applies validated calibration, verifies owner slot before retire, and skips redundant verify probe"
+
+# Retiring slots refuses to kill anything if the owner password does not unlock
+# the recorded owner slot.
+fixture
+printf '0 %s\n1 %s\n' "$staged_key" "other-password" >"$tmp/slots"
+printf 'phase=boot\nstaged_slot=0\nowner_slot=1\n' >"$tmp/provisioning/luks-rekey.state"
+chmod 600 "$tmp/provisioning/luks-rekey.state"
+if run retire "$owner_password"; then
+  fail "luks_rekey_retire must refuse to kill slots when password does not unlock owner_slot"
+fi
+grep -q 'does not open owner slot 1' "$tmp/log" ||
+  fail "luks_rekey_retire logged the owner-slot verification failure" "$(cat "$tmp/log")"
+[[ -n $(opens "$staged_key") && $(slot_count) == "2" ]] ||
+  fail "failed owner-slot verification leaves all slots intact" "$(cat "$tmp/slots")"
+pass "luks_rekey_retire refuses to kill slots when owner password cannot unlock owner slot"
 
 fixture
 printf '0 %s\n' "$staged_key" >"$tmp/slots"

@@ -17,7 +17,7 @@ helper="$ROOT/install/provisioning/prebuilt-uki.py"
 make_fixture() {
   rm -rf "$tmp/root" "$tmp/bin" "$tmp/calls"
   mkdir -p \
-    "$tmp/root/sys/firmware/efi" \
+    "$tmp/root/sys/firmware/efi/efivars" \
     "$tmp/root/etc/mkinitcpio.conf.d" \
     "$tmp/root/etc/limine-entry-tool.d" \
     "$tmp/root/etc/default" \
@@ -132,8 +132,8 @@ grep -qa "cryptdevice=PARTUUID=1111:root root=/dev/mapper/root quiet splash" "$u
   fail "deployed UKI embeds the resolved kernel cmdline"
 ! grep -qa "omarchy.cmdline_room=" "$uki" || fail "placeholder cmdline was overwritten"
 grep -qx -- '--add-uki linux-omarchy /boot/EFI/Linux/omarchy_linux-omarchy.efi --comment Pre-built UKI' "$tmp/calls" ||
-  fail "limine-entry-tool registered the deployed UKI with mutex and hooks enabled" "$(cat "$tmp/calls")"
-pass "prebuilt-uki deploys matching UKI, embeds cmdline in place, and registers it with limine-entry-tool"
+  fail "limine-entry-tool called with expected --add-uki arguments (no --no-mutex/--no-hooks)" "$(cat "$tmp/calls")"
+pass "prebuilt-uki deploys matching UKI, embeds cmdline in place, and invokes limine-entry-tool --add-uki"
 
 # Extra initramfs drop-in (e.g. provisioning key restored or nvidia.conf) forces fallback.
 make_fixture
@@ -181,7 +181,7 @@ chmod +x "$tmp/bin/sbctl"
 if run_helper >"$tmp/out" 2>&1; then fail "Secure Boot enabled must reject prebuilt-uki"; fi
 pass "Secure Boot enabled rejects prebuilt-uki and falls back"
 
-# Indeterminate sbctl check (error/malformed JSON) fails closed.
+# Indeterminate sbctl check (error or malformed JSON) fails closed.
 make_fixture
 cat >"$tmp/bin/sbctl" <<'SH'
 #!/bin/bash
@@ -189,11 +189,22 @@ exit 1
 SH
 chmod +x "$tmp/bin/sbctl"
 if run_helper >"$tmp/out" 2>&1; then fail "failing sbctl check must fail closed"; fi
-pass "failing sbctl check fails closed and falls back"
+cat >"$tmp/bin/sbctl" <<'SH'
+#!/bin/bash
+echo 'not-json'
+SH
+chmod +x "$tmp/bin/sbctl"
+if run_helper >"$tmp/out" 2>&1; then fail "malformed sbctl JSON must fail closed"; fi
+pass "failing or malformed sbctl check fails closed and falls back"
+
+# Missing efivars directory fails closed (cannot determine Secure Boot state).
+make_fixture
+rmdir "$tmp/root/sys/firmware/efi/efivars"
+if run_helper >"$tmp/out" 2>&1; then fail "missing efivars directory must fail closed"; fi
+pass "missing efivars directory fails closed"
 
 # Firmware Secure Boot efivar active rejects unsigned prebuilt-uki even without sbctl.
 make_fixture
-mkdir -p "$tmp/root/sys/firmware/efi/efivars"
 printf '\x06\x00\x00\x00\x01' >"$tmp/root/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 if run_helper >"$tmp/out" 2>&1; then fail "active SecureBoot efivar must reject unsigned prebuilt-uki"; fi
 pass "active firmware SecureBoot efivar rejects unsigned prebuilt-uki"
@@ -213,11 +224,38 @@ make_fixture
 if run_helper >"$tmp/out" 2>&1; then fail "existing fallback UKI must reject prebuilt-uki"; fi
 pass "MKINITCPIO_FALLBACK or existing fallback UKI rejects prebuilt-uki"
 
-# Duplicate KEYMAP= line (last wins) rejects when the effective layout differs.
+# Duplicate KEYMAP= line (last wins) and KEYMAP_TOGGLE reject; missing vconsole.conf succeeds for US.
 make_fixture
 printf 'KEYMAP=us\nKEYMAP=dk\nXKBLAYOUT=dk\n' >"$tmp/root/etc/vconsole.conf"
 if run_helper >"$tmp/out" 2>&1; then fail "last KEYMAP= line must win"; fi
-pass "duplicate KEYMAP= uses last-wins semantics"
+make_fixture
+printf 'KEYMAP=us\nKEYMAP_TOGGLE=de\n' >"$tmp/root/etc/vconsole.conf"
+if run_helper >"$tmp/out" 2>&1; then fail "KEYMAP_TOGGLE must reject prebuilt-uki"; fi
+make_fixture
+rm -f "$tmp/root/etc/vconsole.conf"
+run_helper >"$tmp/out" 2>&1 || fail "missing vconsole.conf with US baked keymap must succeed" "$(cat "$tmp/out")"
+pass "KEYMAP last-wins, KEYMAP_TOGGLE rejection, and missing vconsole.conf work"
+
+# Symlinked metadata, overlong cmdline, and --add-uki failure fail closed.
+make_fixture
+ln -sf /etc/hostname "$tmp/root/var/lib/omarchy-iso/prebuilt-uki.keymap"
+if run_helper >"$tmp/out" 2>&1; then fail "symlinked metadata file must fail closed"; fi
+make_fixture
+long_cmdline=$(python3 -c 'print("root=/dev/mapper/root " + "a"*600)')
+if TEST_CMDLINE="$long_cmdline" run_helper >"$tmp/out" 2>&1; then fail "overlong cmdline must fail closed"; fi
+[[ ! -e $tmp/root/boot/EFI/Linux/omarchy_linux-omarchy.efi ]] || fail "overlong cmdline leaves ESP untouched"
+make_fixture
+cat >"$tmp/bin/limine-entry-tool" <<'SH'
+#!/bin/bash
+if [[ $1 == "--get-cmdline" ]]; then
+  echo "cryptdevice=PARTUUID=1111:root root=/dev/mapper/root quiet splash"
+  exit 0
+fi
+exit 1
+SH
+chmod +x "$tmp/bin/limine-entry-tool"
+if run_helper >"$tmp/out" 2>&1; then fail "failing --add-uki must return non-zero"; fi
+pass "symlinked metadata, overlong cmdline, and failing --add-uki fail closed"
 
 # Extra kernel directory with modules.builtin but missing pkgbase fails closed.
 make_fixture

@@ -39,6 +39,13 @@ luks_slot_for() {
   luks_key_slot <(printf '%s' "$1") "$2"
 }
 
+luks_slot_opens() {
+  local -
+  set +x
+  cryptsetup open --test-passphrase --token-type passphrase-only \
+    --key-slot "$2" --key-file <(printf '%s' "$password") "$1" >/dev/null 2>&1
+}
+
 # LUKS2 lists keyslots under "Keyslots:", and a luks2-keyring token under
 # "Tokens:" looks the same, so read only the keyslot section.
 luks_dump_slots() {
@@ -55,9 +62,21 @@ luks_is_luks2() {
 }
 
 luks_free_slot() {
-  local slots=" ${1//$'\n'/ } " slot
-  for (( slot = 0; slot < 32; slot++ )); do
-    [[ $slots == *" $slot "* ]] || { echo "$slot"; return 0; }
+  local dump used max=8 slot
+  dump=$(cryptsetup luksDump "$1" 2>/dev/null) || return 1
+  if grep -q '^Keyslots:' <<<"$dump"; then
+    max=32
+    used=$(awk '
+      /^[^ \t]/ { keyslots = ($0 == "Keyslots:") }
+      keyslots && /^ +[0-9]+:/ { sub(":", "", $1); print $1 }' <<<"$dump")
+  elif grep -q '^Key Slot [0-9]' <<<"$dump"; then
+    used=$(awk '/^Key Slot [0-9]+: ENABLED/ { sub(":", "", $3); print $3 }' <<<"$dump")
+  else
+    return 1
+  fi
+  used=" ${used//$'\n'/ } "
+  for (( slot = 0; slot < max; slot++ )); do
+    [[ $used == *" $slot "* ]] || { echo "$slot"; return 0; }
   done
   return 1
 }
@@ -99,7 +118,9 @@ if (type(iterations) is not int or not 4 <= iterations <= 2**32 - 1
         or type(parallel) is not int or not 1 <= parallel <= 4):
     sys.exit(0)
 meminfo_path = "/proc/meminfo"
-if os.geteuid() != 0 and os.environ.get("OMARCHY_MEMINFO_PATH"):
+if os.environ.get("OMARCHY_MEMINFO_PATH") and (
+    os.geteuid() != 0 or os.path.realpath(path) != "/var/lib/omarchy/provisioning/luks-calibration.json"
+):
     meminfo_path = os.environ["OMARCHY_MEMINFO_PATH"]
 meminfo = Path(meminfo_path).read_text()
 mem_total = int(re.search(r"^MemTotal:\s+(\d+)", meminfo, re.M)[1])
@@ -177,7 +198,7 @@ luks_rekey_accepts_password() {
 # instead of adding a duplicate, and a retry with a new password adds its own
 # while the staged key still works; the retire step removes the stale one.
 luks_rekey_owner() {
-  local device=$1 phase=$2 staged_verified=${3:-0} staged_slot=${4:-}
+  local device=$1 phase=$2
   local owner="" slots="" next=""
   local -a pbkdf_args=() add_args=()
 
@@ -187,23 +208,16 @@ luks_rekey_owner() {
     return 1
   fi
 
-  slots=$(luks_dump_slots "$device" 2>/dev/null || true)
-
-  # On a fresh install where only the staged slot exists, $password (already
-  # proved distinct from luks-key above) cannot open any existing slot.
-  if ! (( staged_verified )) || [[ -z $staged_slot || $slots != "$staged_slot" ]]; then
-    owner=$(luks_slot_for "$password" "$device")
-  fi
-
+  owner=$(luks_slot_for "$password" "$device")
   if [[ -z $owner ]]; then
-    if (( ! staged_verified )) && [[ -z $(staged_key_slot "$device") ]]; then
+    if [[ -z $(staged_key_slot "$device") ]]; then
       log_step "the password opens no LUKS slot and the staged key no longer unlocks $device"
       say --foreground 1 "Use the disk password chosen earlier in setup."
       return 1
     fi
 
     mapfile -t pbkdf_args < <(luks_calibration_args "$device")
-    [[ -z $slots ]] || next=$(luks_free_slot "$slots" || true)
+    next=$(luks_free_slot "$device" || true)
     [[ -z $next ]] || add_args+=(--key-slot "$next")
     (( ${#pbkdf_args[@]} == 0 )) || add_args+=("${pbkdf_args[@]}")
 
@@ -259,6 +273,11 @@ luks_rekey_retire() {
   if [[ " ${slots//$'\n'/ } " != *" $owner "* ]]; then
     log_step "owner slot $owner is not active on $device; refusing to retire slots"
     say --foreground 1 "Could not confirm your disk password slot; will retry."
+    return 1
+  fi
+  if ! luks_slot_opens "$device" "$owner"; then
+    log_step "the password does not open owner slot $owner on $device; refusing to retire slots"
+    say --foreground 1 "Could not confirm your disk password; will retry."
     return 1
   fi
   for slot in $slots; do
@@ -325,7 +344,7 @@ luks_rekey_boot_layout() {
 luks_rekey() {
   local -
   set +x
-  local device=$1 phase staged="" staged_verified=0 layout
+  local device=$1 phase staged="" layout
 
   if ! layout=$(luks_boot_layout) || [[ -z $layout ]]; then
     log_step "could not fingerprint the keyboard layout for the boot files"
@@ -342,7 +361,6 @@ luks_rekey() {
         say --foreground 1 "The staged LUKS key no longer unlocks $device."
         return 1
       fi
-      staged_verified=1
       rekey_state_put staged_slot "$staged" phase staged || return 1
       phase=staged
       ;;
@@ -355,7 +373,7 @@ luks_rekey() {
   esac
 
   if [[ $phase != "done" ]]; then
-    luks_rekey_owner "$device" "$phase" "$staged_verified" "$staged" || return 1
+    luks_rekey_owner "$device" "$phase" || return 1
     [[ $phase == "staged" ]] && phase=owner
 
     if [[ $phase == "owner" ]] || luks_auto_unlock_present; then
