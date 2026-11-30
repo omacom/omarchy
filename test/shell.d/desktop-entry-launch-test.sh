@@ -266,3 +266,18 @@ done
 [[ -L $test_tmp/epic-linked/.local/share/com.epicgames.eglv2/settings/app-settings.json && $(jq -c '[.defaultInstallDir, .minimizeToTray]' "$test_tmp/epic-linked/dotfiles/epic-settings.json") == '["/games",false]' ]] ||
   fail "omarchy-install-gaming-epic merges defaults through a symlinked settings file"
 pass "omarchy-install-gaming-epic disables minimizeToTray by default without overwriting user choices"
+
+# The catalog's DingTalk row must hand the installer the desktop id the
+# package ships, not the command name: dingtalk-bin installs
+# com.alibabainc.dingtalk.desktop and no dingtalk.desktop, so
+# gtk-launch dingtalk fails silently and the installed app never opens (#20884).
+dingtalk_id=$(sed -n 's/.*"action":"omarchy-install-and-launch DingTalk dingtalk-bin \([^"]*\)".*/\1/p' "$ROOT/default/omarchy/omarchy-menu.jsonc")
+[[ -n $dingtalk_id ]] ||
+  fail "the DingTalk install row exists in the menu catalog"
+[[ $dingtalk_id == "com.alibabainc.dingtalk" ]] ||
+  fail "the DingTalk row launches the desktop id dingtalk-bin ships" "found '$dingtalk_id' in the menu catalog"
+bash "$ROOT/bin/omarchy-install-and-launch" "DingTalk" "dingtalk-bin" "$dingtalk_id"
+run_presentation
+wait_for_launch "launch:uwsm-app -- gtk-launch $dingtalk_id" ||
+  fail "the DingTalk row's desktop id reaches gtk-launch unchanged" "$(cat "$OMARCHY_TEST_LOG")"
+pass "the DingTalk row launches the desktop id dingtalk-bin ships"
