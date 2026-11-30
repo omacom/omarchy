@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="102 102 308 308" shape-rendering="crispEdges">
-  <title>Grok Build</title>
+  <title>Grok Build TUI</title>
   <desc>Grok's mark in pixels, on its own, the ring cut by its slash, for the titlebar of the terminal it runs in.</desc>
   <!-- The pixels of the framed icon, on its grid of 28 unit pixels, with half
        a pixel left clear around them. -->

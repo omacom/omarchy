@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 24 24">
-  <title>Cursor CLI</title>
-  <desc>Cursor CLI's mark on its own, for the titlebar of the terminal it runs in.</desc>
+  <title>Grok Build</title>
+  <desc>Grok Build's mark on its own, for the titlebar of the terminal it runs in.</desc>
   <defs>
     <linearGradient id="main" x1="0" y1="0" x2="1" y2="1">
       <stop stop-color="{{ icon_main }}"/>

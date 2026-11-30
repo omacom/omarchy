@@ -298,6 +298,12 @@ shown="${shown:0:38} ... ${shown: -37}"
 pass "polkit names the agent a pkexec runs under, its command line cut as the prompt cuts it"
 
 rm -rf "${proc_dir:?}"/*
+fake_process 110 1 cursor-agent "$uid"
+fake_process 111 110 pkexec "$uid" /usr/bin/true
+[[ $(requester /usr/bin/true) == $'cursor\tGrok Build\t1' ]] || fail "polkit names cursor-agent Grok Build and keeps its logo"
+pass "polkit names cursor-agent Grok Build and keeps its logo"
+
+rm -rf "${proc_dir:?}"/*
 fake_process 100 1 foot "$uid"
 fake_process 101 100 bash "$uid"
 fake_process 102 101 pkexec "$uid" /usr/bin/true
