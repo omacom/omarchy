@@ -139,6 +139,36 @@ charging_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bi
 grep -Fx $'time\t1h' <<<"$charging_output" >/dev/null || fail "time to full counts up to the charge limit" "$charging_output"
 pass "battery status times charging to the charge limit"
 
+# The charger: a Mains supply without a rating shows none, Apple Silicon's
+# input_power_limit and SMC sensor give the rating and the draw, a USB-PD
+# supply gives its negotiated rating, and a plain USB port is no charger.
+mkdir -p "$hold_dir/hwmon/hwmon0"
+charger_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" OMARCHY_HWMON_PATH="$hold_dir/hwmon" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+! grep -q '^charger' <<<"$charger_output" || fail "a charger without a rating reports none" "$charger_output"
+
+printf '65200000\n' >"$hold_dir/power/ac/input_power_limit"
+printf 'AC Input Power\n' >"$hold_dir/hwmon/hwmon0/power1_label"
+printf '64120000\n' >"$hold_dir/hwmon/hwmon0/power1_input"
+charger_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" OMARCHY_HWMON_PATH="$hold_dir/hwmon" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'charger\t65W' <<<"$charger_output" >/dev/null || fail "battery status reports the charger's input power limit" "$charger_output"
+grep -Fx $'charger_draw\t64.1W' <<<"$charger_output" >/dev/null || fail "battery status reports the power drawn from the charger" "$charger_output"
+
+rm "$hold_dir/power/ac/input_power_limit" "$hold_dir/hwmon/hwmon0/power1_label"
+mkdir -p "$hold_dir/power/ucsi-source-psy-USBC000:001"
+printf 'USB\n' >"$hold_dir/power/ucsi-source-psy-USBC000:001/type"
+printf '1\n' >"$hold_dir/power/ucsi-source-psy-USBC000:001/online"
+printf '20000000\n' >"$hold_dir/power/ucsi-source-psy-USBC000:001/voltage_max"
+printf '5000000\n' >"$hold_dir/power/ucsi-source-psy-USBC000:001/current_max"
+charger_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" OMARCHY_HWMON_PATH="$hold_dir/hwmon" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'charger\t100W' <<<"$charger_output" >/dev/null || fail "battery status reports a USB-PD charger's negotiated rating" "$charger_output"
+! grep -q '^charger_draw' <<<"$charger_output" || fail "battery status reports no draw without a sensor" "$charger_output"
+
+printf '5000000\n' >"$hold_dir/power/ucsi-source-psy-USBC000:001/voltage_max"
+printf '500000\n' >"$hold_dir/power/ucsi-source-psy-USBC000:001/current_max"
+charger_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" OMARCHY_HWMON_PATH="$hold_dir/hwmon" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+! grep -q '^charger' <<<"$charger_output" || fail "a plain USB port is no charger" "$charger_output"
+pass "battery status reports the charger's rating and draw where the hardware gives them"
+
 # UPower's own estimate stands in when the draw is too small to divide by...
 printf '100000\n' >"$hold_dir/power/BAT0/power_now"
 idle_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)

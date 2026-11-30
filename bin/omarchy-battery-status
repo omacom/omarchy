@@ -5,6 +5,7 @@
 
 shell_output=false
 power_supply_path="${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
+hwmon_path="${OMARCHY_HWMON_PATH:-/sys/class/hwmon}"
 sleep_run_dir="${OMARCHY_SLEEP_RUN_DIR:-/run/omarchy}"
 battery_state_dir="${OMARCHY_BATTERY_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/battery}"
 
@@ -227,6 +228,41 @@ if [[ $shell_output == "true" ]]; then
     else
       printf 'threshold\t%s%%\n' "$threshold_end"
     fi
+  fi
+
+  # The connected charger: what it can give, and what is drawn from it now. A
+  # small charger under load leaves little for the battery, and the panel shows
+  # that split instead of a charge rate that looks like a fault. Apple Silicon
+  # reports the rating as input_power_limit on its Mains supply; USB-PD supplies
+  # elsewhere (UCSI) report the negotiated voltage_max and current_max. Below
+  # 5W is a plain USB port, not a charger rating.
+  charger_uw=0
+  for supply in "$power_supply_path"/*; do
+    [[ -r $supply/type && $(<"$supply/type") =~ ^(Mains|USB) ]] || continue
+    [[ $(read_sysfs_number "$supply/online" || true) == "1" ]] || continue
+    if supply_uw=$(read_sysfs_number "$supply/input_power_limit"); then
+      :
+    elif microvolts=$(read_sysfs_number "$supply/voltage_max") && microamps=$(read_sysfs_number "$supply/current_max"); then
+      supply_uw=$(( microvolts * microamps / 1000000 ))
+    else
+      continue
+    fi
+    if (( supply_uw > charger_uw )); then
+      charger_uw=$supply_uw
+    fi
+  done
+
+  if (( charger_uw >= 5000000 )); then
+    printf 'charger\t%sW\n' "$(( (charger_uw + 500000) / 1000000 ))"
+
+    # Only a sensor gives the draw itself (the Apple SMC's "AC Input Power");
+    # without one the panel shows the rating alone.
+    for label in "$hwmon_path"/*/power*_label; do
+      [[ -r $label && $(<"$label") == "AC Input Power" ]] || continue
+      microwatts=$(read_sysfs_number "${label%_label}_input") || continue
+      printf 'charger_draw\t%sW\n' "$(awk -v microwatts="$microwatts" 'BEGIN { rounded = sprintf("%.1f", microwatts / 1000000); sub(/\.0$/, "", rounded); print rounded }')"
+      break
+    done
   fi
 
   # Charge limit control metadata for the power panel.
