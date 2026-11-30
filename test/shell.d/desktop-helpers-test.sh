@@ -92,6 +92,13 @@ assert config["values"] == [["nested]value"]]
 assert theme["prompt"]["theme"]["font_family"] == "Fixture Font"
 assert theme["prompt"]["theme"]["window_radius"] == 12
 assert theme["prompt"]["theme"]["control_radius"] == 12
+assert theme["prompt"]["theme"]["background"] == "#1a1b26"
+assert theme["prompt"]["theme"]["foreground"] == "#a9b1d6"
+assert theme["prompt"]["theme"]["accent_color"] == "#7aa2f7"
+assert theme["prompt"]["theme"]["input_background"] == "#13141c"
+assert theme["prompt"]["theme"]["input_text"] == "#a9b1d6"
+assert theme["prompt"]["theme"]["confirm_background"] == "#7aa2f7"
+assert theme["prompt"]["theme"]["cancel_background"] == "#292e42"
 assert config["include"].count("omarchy-theme.toml") == 1
 assert "# Keep this user comment." in Path(sys.argv[1]).read_text()
 assert "# Keep this trailing comment." in Path(sys.argv[1]).read_text()

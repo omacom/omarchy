@@ -134,20 +134,24 @@ from pathlib import Path
 
 path = Path(sys.argv[1]).resolve()
 colors = dict(item.split("=", 1) for item in sys.argv[2:])
-def color(name, fallback):
-  value = colors.get(name, fallback)
-  return value if re.fullmatch(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?", value) else fallback
-background = color("background", "#1e1e2e")
-foreground = color("foreground", "#cdd6f4")
-accent = color("accent", "#7aa2f7")
-selection = color("selection", "#313244")
-light_background = color("lighter_background", "#f0f0f0")
-dark_background = color("dark_background", "#181825")
-label = color("light_foreground", "#a6adc8")
-mode = colors.get("mode", colors.get("theme_type", "dark"))
+def color(name):
+  value = colors.get(name, "")
+  if not re.fullmatch(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?", value):
+    raise SystemExit(f"Omarchy theme does not provide a valid {name} color")
+  return value
+background = color("background")
+foreground = color("foreground")
+accent = color("accent")
+selection = color("selection")
+light_background = color("lighter_background")
+dark_background = color("dark_background")
+label = color("light_foreground")
+mode = colors.get("mode", "")
+if mode not in ("light", "dark"):
+  raise SystemExit("Omarchy theme does not provide a valid light or dark mode")
 input_background = light_background if mode == "light" else dark_background
 button_text = background if mode == "light" else dark_background
-selection_foreground = color("selection_foreground", foreground)
+selection_foreground = color("selection_foreground")
 values = {
   "background": background,
   "foreground": foreground,
