@@ -9,7 +9,15 @@
 # says so.
 if omarchy-browser-open; then
   case ${1:-} in
-  --force) reopen=1 ;;
+  --force)
+    # SIGTERM is a browser's own clean shutdown, which saves the session.
+    pkill -u "$USER" -x 'chrome|chromium|brave|msedge|firefox'
+    for _ in {1..50}; do
+      pgrep -u "$USER" -x 'chrome|chromium|brave|msedge|firefox' >/dev/null || break
+      sleep 0.2
+    done
+    reopen=1
+    ;;
   --quiet) exit 0 ;;
   *)
     omarchy-notification-send -g 󰖟 "$(omarchy-i18n browser.restartCloseWindows)"
