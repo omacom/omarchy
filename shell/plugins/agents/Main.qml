@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import "RefreshOwner.js" as RefreshOwner
 
 // The display side of agent usage. All extraction lives behind
 // omarchy-agent-usage-update, which writes one JSON record per agent into
@@ -100,7 +101,7 @@ Item {
     id: limitsRetry
     interval: 30000
     repeat: false
-    onTriggered: root.runUpdate("limits", root.retryAgentIds)
+    onTriggered: if (RefreshOwner.claim(root)) root.runUpdate("limits", root.retryAgentIds)
   }
 
   function scheduleLimitsRetry() {
@@ -116,9 +117,12 @@ Item {
   }
 
   Component.onCompleted: {
+    RefreshOwner.join(root)
     rescanAgents()
     if (syncConfigured()) scheduleSync()
   }
+
+  Component.onDestruction: RefreshOwner.leave(root)
 
   // -------------------------------------------------------------- refresh
 
@@ -150,7 +154,7 @@ Item {
     running: true
     repeat: true
     triggeredOnStart: true
-    onTriggered: root.runUpdate(root.nearLimit ? "limits" : "normal")
+    onTriggered: if (RefreshOwner.claim(root)) root.runUpdate(root.nearLimit ? "limits" : "normal")
   }
 
   Process {
@@ -173,6 +177,11 @@ Item {
     Qt.callLater(function() {
       scheduleLimitsRetry()
       scheduleSync()
+    })
+    // The other monitors' copies ran no update of their own.
+    RefreshOwner.others(root).forEach(function(copy) {
+      copy.rescanAgents()
+      copy.reloadRecords()
     })
     if (pendingUpdateKind !== "") {
       var kind = pendingUpdateKind

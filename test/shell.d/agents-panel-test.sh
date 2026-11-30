@@ -558,20 +558,21 @@ const updateState = {
   scheduleLimitsRetry() { calls.push('retry') },
   scheduleSync() { calls.push('sync') },
   runUpdate(kind) { calls.push('run:' + kind) },
+  RefreshOwner: { others: () => [{ rescanAgents() { calls.push('other:rescan') }, reloadRecords() { calls.push('other:reload') } }] },
   Qt: { callLater(fn) { deferred.push(fn) } }
 }
 const finishUpdate = new Function('with (this) { ' + finishUpdateSrc + '\nreturn finishUpdate }').call(updateState)
 finishUpdate()
-assertDeepEqual(calls, ['rescan', 'reload'], 'finishUpdate rescans and reloads records before deferred hooks')
+assertDeepEqual(calls, ['rescan', 'reload', 'other:rescan', 'other:reload'], "finishUpdate rescans and reloads records, every monitor's copy, before deferred hooks")
 assertEqual(deferred.length, 1, 'finishUpdate defers retry and sync scheduling until reloads land')
 deferred.shift()()
-assertDeepEqual(calls, ['rescan', 'reload', 'retry', 'sync'], 'updatedAt-only update still schedules sync and re-arms limits retry')
+assertDeepEqual(calls, ['rescan', 'reload', 'other:rescan', 'other:reload', 'retry', 'sync'], 'updatedAt-only update still schedules sync and re-arms limits retry')
 
 calls.length = 0
 updateState.pendingUpdateKind = 'force'
 finishUpdate()
 deferred.shift()()
-assertDeepEqual(calls, ['rescan', 'reload', 'run:force', 'retry', 'sync'], 'finishUpdate dispatches queued pendingUpdateKind')
+assertDeepEqual(calls, ['rescan', 'reload', 'other:rescan', 'other:reload', 'run:force', 'retry', 'sync'], 'finishUpdate dispatches queued pendingUpdateKind')
 assertEqual(updateState.pendingUpdateKind, '', 'finishUpdate clears pendingUpdateKind')
 
 // China installs filter the add picker to mainland-accessible providers while
@@ -646,3 +647,21 @@ for (const [text, expected] of [['   ', ['focusKeys']], [' Personal ', ['focusKe
 }
 assertEqual(secB.renamedTo, 'Side', 'saving a changed rename updates renamedTo')
 JS
+
+# The bar builds the panel, and with it the usage model, once per monitor. The
+# first copy to tick owns the timed refresh: two copies cost one refresh, a
+# copy added later none, every copy sees what it wrote, and the next copy takes
+# over when the owner goes. The updater is a stub that logs each run and
+# writes a record.
+require_quickshell "agents refresh owner"
+qml_fixture_scratch
+cat >"$QML_FIXTURE_TMP/bin/omarchy-agent-usage-update" <<'EOF'
+#!/bin/bash
+echo "run $*" >>"$OMARCHY_TEST_UPDATER_LOG"
+usage="$XDG_STATE_HOME/omarchy/agents/usage"
+mkdir -p "$usage"
+echo '{"schemaVersion":1,"id":"demo","name":"Demo","totalPrompts":1}' >"$usage/demo.json"
+EOF
+chmod +x "$QML_FIXTURE_TMP/bin/omarchy-agent-usage-update"
+OMARCHY_TEST_UPDATER_LOG="$QML_FIXTURE_TMP/updater-runs" \
+  run_qml_fixture agents-refresh-owner "one timed refresh serves every monitor's agents panel" Commons
