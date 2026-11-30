@@ -1,11 +1,21 @@
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
 #include <hyprland/src/layout/space/Space.hpp>
+#if __has_include(<hyprland/src/desktop/view/window/Window.hpp>)
+#include <hyprland/src/desktop/view/window/Window.hpp>
+#else
 #include <hyprland/src/desktop/view/Window.hpp>
+#endif
 #include <hyprland/src/devices/IKeyboard.hpp>
 #include "geometry.hpp"
 
 #include <stdexcept>
+
+#if __has_include(<hyprland/src/input/Keys.hpp>)
+static constexpr auto SHIFT_MODIFIER = Input::HL_MODIFIER_SHIFT;
+#else
+static constexpr auto SHIFT_MODIFIER = HL_MODIFIER_SHIFT;
+#endif
 
 static CFunctionHook* beginHook = nullptr;
 static CFunctionHook* geometryHook = nullptr;
@@ -30,7 +40,7 @@ static CBox snapForDrag(Layout::ITarget* self, const CBox& box) {
   const auto& drag = g_layoutManager->dragController();
   auto target = drag->target();
   if (!target || target.get() != self || target != active.lock() || !target->floating() || drag->draggingTiled() ||
-      !(g_pInputManager->getModsFromAllKBs() & HL_MODIFIER_SHIFT))
+      !(g_pInputManager->getModsFromAllKBs() & SHIFT_MODIFIER))
     return box;
   auto window = target->window();
   if (!window || !window->m_ruleApplicator->m_tagKeeper.isTagged("omarchy-floating-workspace") ||
