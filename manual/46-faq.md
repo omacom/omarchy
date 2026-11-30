@@ -42,7 +42,19 @@ _Trigger > Speed Test > Disk Speed Test_ measures live read and write speed on y
 
 Printing is set up and running out of the box, and you add each printer yourself from _Print Settings_ in the app launcher (`Super + Alt + Space`).
 
+If _Print Settings_ asks you to unlock printer administration, use a local administrator account on your Omarchy computer, not the printer's own login.
+
 Choose _Add_, and give it a moment to look: a printer plugged in over USB, and most network printers, are found for you. If yours isn't in the list, pick _Network Printer > Internet Printing Protocol (ipp)_ and enter its address — the printer's own display or its web page will tell you what that is, usually something like `192.168.1.50` with a queue of `ipp/print`. _Forward_ then offers a driver, where a modern printer works best on the driverless _IPP Everywhere_ profile and an older one wants the model's own driver.
+
+If a discovered network printer fails to add with a CUPS error, make sure the printer is awake and try its direct device URI instead of the discovered entry. In _Add_, choose _Enter device URI_ and enter the protocol, hostname, port and queue path the printer advertises. Prefer a hostname that resolves, such as `printer.local`, over a numeric address that might change.
+
+Keep `ipps://` when it works. If the printer's `ipps://` endpoint fails but you have confirmed that it also offers a working `ipp://` endpoint, you can use the latter on a trusted local network. Plain IPP does not guarantee encryption. If the wizard keeps selecting the failing discovered endpoint, you can add a modern IPP Everywhere printer directly from a terminal:
+
+```bash
+sudo lpadmin -p Office_Printer -E -v ipp://printer.local:631/ipp/print -m everywhere
+```
+
+Replace the example URI with the printer's actual URI and use a name that is not already in _Print Settings_. Reusing a name changes that queue. Once the new queue appears, print a test page to check that it works.
 
 Right-click a printer and choose _Set as Default_ to pick which one your apps reach for first, and _Properties_ to set paper size, duplex and quality.
 
