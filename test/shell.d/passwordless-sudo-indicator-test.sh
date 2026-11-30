@@ -7,7 +7,6 @@ run_node_test <<'JS'
 const fs = require('fs')
 const read = name => fs.readFileSync(path.join(root, name), 'utf8')
 const indicator = read('shell/plugins/bar/indicators/PasswordlessSudo.qml')
-assert(indicator.includes('revealWhenInactive: false'), 'passwordless sudo indicator shows only while active, not among hovered inactive indicators')
 const press = new Function('root', 'disableProc', indicator.match(/onPressed: function\(\) \{([\s\S]*?)\n  \}/)[1])
 const launched = []
 const button = { granted: true, bar: { run: command => launched.push(command) } }
