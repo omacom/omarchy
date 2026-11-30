@@ -551,8 +551,10 @@ const mainSourceForUpdate = fs.readFileSync(root + '/shell/plugins/agents/Main.q
 const updateFns = ['finishUpdate', 'afterUpdate'].map(name => mainSourceForUpdate.match(new RegExp('function ' + name + '\\(\\) \\{[\\s\\S]*?\\n  \\}'))[0]).join('\n')
 const calls = []
 const deferred = []
-// A copy of the model, as each monitor's panel builds one, logging under its name.
-const copyOf = (name, others) => {
+// Each monitor's panel builds a copy of the model; every copy reads what an
+// update wrote, and only the one that ran it reruns a queued refresh.
+const shared = { copies: [] }
+const copyOf = name => {
   const state = {
     pendingUpdateKind: '',
     rescanAgents() { calls.push(name + 'rescan') },
@@ -560,18 +562,15 @@ const copyOf = (name, others) => {
     scheduleLimitsRetry() { calls.push(name + 'retry') },
     scheduleSync() { calls.push(name + 'sync') },
     runUpdate(kind) { calls.push(name + 'run:' + kind) },
-    RefreshOwner: { others },
+    RefreshOwner: shared,
     Qt: { callLater(fn) { deferred.push(fn) } }
   }
-  Object.assign(state, new Function('with (this) { ' + updateFns + '\nreturn { finishUpdate, afterUpdate } }').call(state))
-  state.root = state
-  return state
+  return Object.assign(state, new Function('with (this) { ' + updateFns + '\nreturn { finishUpdate, afterUpdate } }').call(state))
 }
-const other = copyOf('other:', () => [])
-const updateState = copyOf('', () => [other])
+const updateState = copyOf('')
+shared.copies.push(updateState, copyOf('other:'))
 updateState.finishUpdate()
 assertDeepEqual(calls, ['rescan', 'reload', 'other:rescan', 'other:reload'], "finishUpdate rescans and reloads records, every monitor's copy, before deferred hooks")
-assertEqual(deferred.length, 2, 'finishUpdate defers retry and sync scheduling until reloads land, in every copy')
 deferred.splice(0).forEach(fn => fn())
 assertDeepEqual(calls.slice(4), ['retry', 'sync', 'other:retry', 'other:sync'], "updatedAt-only update still schedules sync and re-arms limits retry, in every monitor's copy")
 
@@ -579,9 +578,19 @@ calls.length = 0
 updateState.pendingUpdateKind = 'force'
 updateState.finishUpdate()
 deferred.splice(0).forEach(fn => fn())
-assertDeepEqual(calls.filter(c => c.startsWith('run:')), ['run:force'], 'finishUpdate dispatches queued pendingUpdateKind')
-assert(!calls.some(c => c.startsWith('other:run')), 'only the copy that ran the update reruns it')
+assertDeepEqual(calls.filter(c => c.includes('run:')), ['run:force'], 'only the copy that ran the update reruns a queued refresh')
 assertEqual(updateState.pendingUpdateKind, '', 'finishUpdate clears pendingUpdateKind')
+
+// The oldest copy still standing owns the timed refresh.
+const owner = {}
+require('vm').runInNewContext(fs.readFileSync(root + '/shell/plugins/agents/RefreshOwner.js', 'utf8').replace(/^\.pragma.*$/mg, ''), owner)
+const [first, second, later] = [{}, {}, {}]
+owner.join(first)
+owner.join(second)
+owner.join(later)
+assertDeepEqual([owner.owns(first), owner.owns(second), owner.owns(later)], [true, false, false], "the first monitor's copy owns the timed refresh, and one added later does not")
+owner.leave(first)
+assertDeepEqual([owner.owns(second), owner.owns(later)], [true, false], 'the next copy takes over when the owner goes')
 
 // China installs filter the add picker to mainland-accessible providers while
 // keeping global installs unchanged and preserving sign-in metadata for all.
@@ -655,21 +664,3 @@ for (const [text, expected] of [['   ', ['focusKeys']], [' Personal ', ['focusKe
 }
 assertEqual(secB.renamedTo, 'Side', 'saving a changed rename updates renamedTo')
 JS
-
-# The bar builds the panel, and with it the usage model, once per monitor. The
-# first copy to tick owns the timed refresh: two copies cost one refresh, a
-# copy added later none, every copy sees what it wrote, and the next copy takes
-# over when the owner goes. The updater is a stub that logs each run and
-# writes a record.
-require_quickshell "agents refresh owner"
-qml_fixture_scratch
-cat >"$QML_FIXTURE_TMP/bin/omarchy-agent-usage-update" <<'EOF'
-#!/bin/bash
-echo "run $*" >>"$OMARCHY_TEST_UPDATER_LOG"
-usage="$XDG_STATE_HOME/omarchy/agents/usage"
-mkdir -p "$usage"
-echo '{"schemaVersion":1,"id":"demo","name":"Demo","totalPrompts":1}' >"$usage/demo.json"
-EOF
-chmod +x "$QML_FIXTURE_TMP/bin/omarchy-agent-usage-update"
-OMARCHY_TEST_UPDATER_LOG="$QML_FIXTURE_TMP/updater-runs" \
-  run_qml_fixture agents-refresh-owner "one timed refresh serves every monitor's agents panel" Commons

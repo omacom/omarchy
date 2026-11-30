@@ -101,7 +101,7 @@ Item {
     id: limitsRetry
     interval: 30000
     repeat: false
-    onTriggered: if (RefreshOwner.claim(root)) root.runUpdate("limits", root.retryAgentIds)
+    onTriggered: if (RefreshOwner.owns(root)) root.runUpdate("limits", root.retryAgentIds)
   }
 
   function scheduleLimitsRetry() {
@@ -154,7 +154,7 @@ Item {
     running: true
     repeat: true
     triggeredOnStart: true
-    onTriggered: if (RefreshOwner.claim(root)) root.runUpdate(root.nearLimit ? "limits" : "normal")
+    onTriggered: if (RefreshOwner.owns(root)) root.runUpdate(root.nearLimit ? "limits" : "normal")
   }
 
   Process {
@@ -169,9 +169,8 @@ Item {
   }
 
   function finishUpdate() {
-    afterUpdate()
-    // The other monitors' copies ran no update of their own.
-    RefreshOwner.others(root).forEach(function(copy) { copy.afterUpdate() })
+    // Every monitor's copy reads what this update wrote.
+    RefreshOwner.copies.forEach(function(copy) { copy.afterUpdate() })
     if (pendingUpdateKind !== "") {
       var kind = pendingUpdateKind
       pendingUpdateKind = ""
