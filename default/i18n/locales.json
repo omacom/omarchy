@@ -88,7 +88,8 @@
     "locale": "ja_JP.UTF-8",
     "decimal": ".",
     "zeroDigit": "0",
-    "site": "https://omarchy.jp/"
+    "site": "https://omarchy.jp/",
+    "font": "UDEV Gothic NF"
   },
   "ko": {
     "name": "한국어",

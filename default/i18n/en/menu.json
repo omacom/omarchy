@@ -732,6 +732,9 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
+  "install.style.font.udev": {
+    "label": "UDEV Gothic"
+  },
   "install.gaming": {
     "label": "Gaming"
   },

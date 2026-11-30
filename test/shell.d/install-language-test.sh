@@ -64,6 +64,9 @@ rm -f "$OMARCHY_LANGUAGE_FILE"
 seed zh-CN
 grep -qxF 'omarchy-font-set headless=1 args=1 Maple Mono NF CN' "$SEED_LOG" || fail "a Simplified Chinese install starts on Maple Mono NF CN, set headless" "$(<"$SEED_LOG")"
 rm -f "$OMARCHY_LANGUAGE_FILE"
+seed ja
+grep -qxF 'omarchy-font-set headless=1 args=1 UDEV Gothic NF' "$SEED_LOG" || fail "a Japanese install starts on UDEV Gothic NF" "$(<"$SEED_LOG")"
+rm -f "$OMARCHY_LANGUAGE_FILE"
 seed da
 ! grep -q '^omarchy-font-set ' "$SEED_LOG" || fail "a language without a font keeps the default" "$(<"$SEED_LOG")"
 rm -f "$OMARCHY_LANGUAGE_FILE"
