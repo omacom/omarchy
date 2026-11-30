@@ -388,6 +388,9 @@ Panel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.space(10)
+                // Shrunk as a whole when long labels outgrow a narrow
+                // popup, like the hero, so both fields stay in view.
+                scale: Math.min(1, parent.width / Math.max(1, width))
 
                 Text {
                   anchors.verticalCenter: parent.verticalCenter
