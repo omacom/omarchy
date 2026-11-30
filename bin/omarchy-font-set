@@ -8,8 +8,8 @@ usage() {
   echo "Usage: omarchy-font-set [--seed] <font-name>"
 }
 
-# --seed sets a language's default font during install: only for a user who
-# never chose one, and through files alone, with no session to tell.
+# --seed sets a language's default font only for a user who never chose one,
+# through files alone: install has no session, and a language switch restarts it.
 seed=false
 if [[ ${1:-} == "--seed" ]]; then
   seed=true

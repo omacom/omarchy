@@ -465,9 +465,7 @@ STUB
 cp "$work/stubs/busctl" "$work/stubs/fcitx5-remote"
 # The terminal font a language seeds is recorded, never set on this machine.
 export FONT_SET_LOG=$work/font-set.log
-# It also notes the session language at the time, so the font is shown to come
-# after the switch reached the session.
-printf '#!/bin/bash\necho "$* $(grep -o "LANG=.*" "$XDG_CONFIG_HOME/uwsm/env.d/50-omarchy-language")" >>"$FONT_SET_LOG"\n' >"$work/stubs/omarchy-font-set"
+printf '#!/bin/bash\necho "$*" >>"$FONT_SET_LOG"\n' >"$work/stubs/omarchy-font-set"
 chmod +x "$work/stubs/busctl" "$work/stubs/fcitx5-remote" "$work/stubs/omarchy-font-set"
 cjk_output=$(TEST_SUDO_GRANT=1 omarchy-language ja </dev/null 2>&1) || fail "a CJK language switches without a reachable Fcitx" "$cjk_output"
 assert_bash_equal "$(cat "$OMARCHY_LANGUAGE_FILE")" "ja" "a CJK language switches without a reachable Fcitx"
@@ -479,22 +477,13 @@ mkdir -p "$work/home"
 HOME=$work/home TEST_SUDO_GRANT=1 omarchy-language zh-TW </dev/null 2>/dev/null
 [[ ! -e $FONT_SET_LOG ]] && pass "Japanese, Korean and Traditional Chinese keep the terminal font" || fail "Japanese, Korean and Traditional Chinese keep the terminal font" "$(<"$FONT_SET_LOG")"
 
-# Simplified Chinese also takes the terminal font that draws Han itself, live
-# when switched to and through files alone at install, unless a font was chosen.
+# Simplified Chinese also seeds the terminal font that draws Han itself, when
+# switched to and at install; omarchy-font-set keeps a font already chosen.
 HOME=$work/home TEST_SUDO_GRANT=1 omarchy-language zh-CN </dev/null 2>/dev/null
-assert_bash_equal "$(cat "$FONT_SET_LOG")" "Maple Mono NF CN LANG=zh_CN.UTF-8" "Simplified Chinese sets Maple Mono NF CN once the session speaks it"
+assert_bash_equal "$(cat "$FONT_SET_LOG")" "--seed Maple Mono NF CN" "Simplified Chinese seeds Maple Mono NF CN as the terminal font"
 : >"$FONT_SET_LOG"
 HOME=$work/home OMARCHY_LANGUAGE_FILE=$work/seeded-language omarchy-language seed zh-CN
-assert_bash_equal "$(cat "$FONT_SET_LOG")" "--seed Maple Mono NF CN LANG=zh_CN.UTF-8" "a Simplified Chinese install seeds the font without a session"
-: >"$FONT_SET_LOG"
-mkdir -p "$work/home/.config/fontconfig"
-: >"$work/home/.config/fontconfig/fonts.conf"
-HOME=$work/home TEST_SUDO_GRANT=1 omarchy-language zh-CN </dev/null 2>/dev/null
-assert_bash_equal "$(cat "$FONT_SET_LOG")" "" "Simplified Chinese keeps a font the user chose"
-rm "$work/home/.config/fontconfig/fonts.conf"
-ln -s "$work/dotfiles-fonts.conf" "$work/home/.config/fontconfig/fonts.conf"
-HOME=$work/home TEST_SUDO_GRANT=1 omarchy-language zh-CN </dev/null 2>/dev/null
-assert_bash_equal "$(cat "$FONT_SET_LOG")" "" "Simplified Chinese keeps a font chosen through a symlink, even a dangling one"
+assert_bash_equal "$(cat "$FONT_SET_LOG")" "--seed Maple Mono NF CN" "a Simplified Chinese install seeds the font too"
 rm -f "$work/stubs/busctl" "$work/stubs/fcitx5-remote" "$work/stubs/omarchy-font-set" "$cjk_font"
 
 # Formats set the categories that say how things are written, never the

@@ -66,6 +66,11 @@ seed_font "Other Mono"
 grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/seed-home/.config/fontconfig/fonts.conf" &&
   grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/seed-home/.config/ghostty/config" ||
   fail "seeding keeps a font already chosen"
+rm "$tmp/seed-home/.config/fontconfig/fonts.conf"
+ln -s "$tmp/dotfiles-fonts.conf" "$tmp/seed-home/.config/fontconfig/fonts.conf"
+seed_font "Other Mono"
+[[ -L $tmp/seed-home/.config/fontconfig/fonts.conf && ! -e $tmp/dotfiles-fonts.conf ]] ||
+  fail "seeding keeps a font chosen through a symlink, even a dangling one"
 pass "omarchy-font-set --seed sets a font through files alone, and only where none was chosen"
 
 # The picker lists dual-width fonts (spacing 90), as Maple Mono NF CN reports,
