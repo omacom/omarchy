@@ -222,6 +222,8 @@ const ctx = {
     command: [],
     payload: '',
     stdinEnabled: false,
+    busy: false,
+    get running() { return this.busy },
     set running(v) { persistRuns.push({ command: this.command.slice(), payload: this.payload }) }
   },
   Qt: { callLater() {} },
@@ -387,7 +389,17 @@ assertEqual(ctx.history.length, 0, 'clipboard drops the echo of an image cleared
 assertEqual(ctx.persistableEntry, null, 'clipboard does not re-arm an image cleared during its restore')
 assertDeepEqual(removedCalls[removedCalls.length - 1].slice(-2), [`${ctx.imageDir}/cleared.png`, '21'], 'clipboard prunes the re-captured file of an image cleared during its restore')
 
-// 9. Single running watcher still persists when the other watcher is down.
+// 9. A restore requested while the previous one is still running is not
+// started, and leaves no echo key behind for a wl-copy that never runs.
+const runsBeforeBusy = persistRuns.length
+ctx.persistProc.busy = true
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'copied-meanwhile' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+assert(persistRuns.length === runsBeforeBusy && ctx.expectingPersistedKey === '', 'clipboard starts no second restore while one is still running')
+ctx.persistProc.busy = false
+
+// 10. Single running watcher still persists when the other watcher is down.
 const runsBeforeSolo = persistRuns.length
 ctx.imageWatchProc.running = false
 ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'solo-watcher' }))

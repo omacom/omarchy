@@ -177,10 +177,11 @@ Item {
     root.textWatcherEmpty = false
     root.imageWatcherEmpty = false
 
-    // An entry deleted since it was copied is not brought back by its app closing.
+    // An entry deleted since it was copied is not brought back by its app closing,
+    // and a restore cannot start while one is running, so it must not expect an echo.
     var entry = root.persistableEntry
     root.persistableEntry = null
-    if (entry && root.inHistory(ClipboardHistory.entryKey(entry))) root.persistEntry(entry)
+    if (entry && !persistProc.running && root.inHistory(ClipboardHistory.entryKey(entry))) root.persistEntry(entry)
   }
 
   function addClipboardJson(line) {
