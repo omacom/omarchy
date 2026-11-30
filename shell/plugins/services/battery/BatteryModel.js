@@ -45,6 +45,51 @@ function shouldRearmChargeLimit(topUpOnce, device, onBattery, wasOnBattery, full
   return device.state === fullyChargedState || batteryPercentage(device) >= 100
 }
 
+// Usage history for the power panel: one tally per hour the shell saw, keyed
+// by the hour's start in epoch seconds (hours of UTC, so a zone offset by half
+// an hour sees them run 14:30 to 15:30), holding the seconds the screen was
+// on, the seconds on external power, and the last battery level.
+function parseUsage(text) {
+  try {
+    var parsed = JSON.parse(text)
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {}
+  } catch (e) {
+    return {}
+  }
+}
+
+// `held` is what has been true since the last record and `now` what is true at
+// this one: { at, plugged, screenOn } in epoch seconds, `now` with the level.
+// Records further apart than maxGap span a suspend: the screen was off for
+// it, and it was on external power only if it was at both ends.
+function recordUsage(hours, held, now, maxGap) {
+  var current = now.at - now.at % 3600
+  var oldest = current - 23 * 3600
+  var next = {}
+  for (var key in hours) if (Number(key) >= oldest && Number(key) <= current) next[key] = hours[key]
+
+  var slept = held && now.at - held.at > maxGap
+  var plugged = held && held.plugged && (!slept || now.plugged)
+  var screenOn = held && held.screenOn && !slept
+  if (plugged || screenOn) {
+    var end
+    for (var t = Math.max(held.at, oldest); t < now.at; t = end) {
+      var start = t - t % 3600
+      end = Math.min(start + 3600, now.at)
+      var hour = next[start] || { screen: 0, plugged: 0 }
+      next[start] = {
+        screen: hour.screen + (screenOn ? end - t : 0),
+        plugged: hour.plugged + (plugged ? end - t : 0),
+        level: hour.level
+      }
+    }
+  }
+
+  var last = next[current] || { screen: 0, plugged: 0 }
+  next[current] = { screen: last.screen, plugged: last.plugged, level: now.level }
+  return next
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     batteryPercentage: batteryPercentage,
@@ -52,6 +97,8 @@ if (typeof module !== "undefined") {
     shouldWarnLowBattery: shouldWarnLowBattery,
     parseActiveProfile: parseActiveProfile,
     profileAfterRead: profileAfterRead,
-    shouldRearmChargeLimit: shouldRearmChargeLimit
+    shouldRearmChargeLimit: shouldRearmChargeLimit,
+    parseUsage: parseUsage,
+    recordUsage: recordUsage
   }
 }
