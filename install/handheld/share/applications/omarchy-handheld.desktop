@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Handheld
+Comment=Play Steam games or return to the desktop
+Exec=omarchy-handheld
+TryExec=omarchy-handheld
+Icon=input-gaming
+Terminal=false
+Categories=Game;
+Keywords=Steam;Gamescope;Ally;Controller;

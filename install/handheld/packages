@@ -1,0 +1,6 @@
+# The Ally uses AMD graphics. Name both ICDs explicitly so Steam does not pull
+# a different vendor's Vulkan provider when installed non-interactively.
+vulkan-radeon
+lib32-vulkan-radeon
+gamescope
+steam

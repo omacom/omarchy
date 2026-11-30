@@ -1,0 +1,94 @@
+#!/bin/bash
+
+set -euo pipefail
+
+hardware_dir=$(dirname -- "${BASH_SOURCE[0]}")
+if [[ ! -f $hardware_dir/hardware-rc71l || ! -r $hardware_dir/hardware-rc71l ]]; then
+  printf 'Handheld needs repair. Run ./install from the verified Handheld archive.\n' >&2
+  exit 3
+fi
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=hardware-rc71l
+source "$hardware_dir/hardware-rc71l"
+
+hardware_usage() {
+  echo 'Usage: hardware identify | status [--json] | {available|read} charge-limit | control {cpu-boost on|off | charge-limit 20-100}' >&2
+  exit 2
+}
+
+command=${1:-}
+if (( $# > 0 )); then
+  shift
+fi
+
+case "$command" in
+identify)
+  (( $# == 0 )) || hardware_usage
+  if rc71l_matches "${OMARCHY_HANDHELD_SYSFS:-/sys}"; then
+    echo asus-rog-ally-rc71l
+  else
+    echo 'Handheld supports the original x86 ASUS ROG Ally (RC71L).' >&2
+    exit 1
+  fi
+  ;;
+status)
+  (( $# <= 1 )) || hardware_usage
+  case "${1:-}" in
+  '' | --json) ;;
+  *) hardware_usage ;;
+  esac
+
+  sysfs=${OMARCHY_HANDHELD_SYSFS:-/sys}
+  if rc71l_matches "$sysfs"; then
+    # shellcheck source-path=SCRIPTDIR
+    # shellcheck source=power
+    source "$hardware_dir/power"
+    power_probe_boost "$sysfs"
+    status=$(rc71l_status "$sysfs" "$boost_value" "$boost_access" "$boost_source" "$boost_reason")
+  else
+    status='{"supported":false,"backend":null}'
+  fi
+  if [[ ${1:-} == "--json" ]]; then
+    printf '%s\n' "$status"
+  else
+    rc71l_print_status <<<"$status"
+  fi
+  ;;
+available | read)
+  (( $# == 1 )) && [[ $1 == "charge-limit" ]] || hardware_usage
+  sysfs=${OMARCHY_HANDHELD_SYSFS:-/sys}
+  rc71l_matches "$sysfs" || exit 1
+  attribute=$(rc71l_battery_threshold "$sysfs") || exit 1
+  if [[ $command == "available" ]]; then
+    (( EUID != 0 )) || exit 1
+    owner=$(rc71l_power_owner)
+    asusd=$(rc71l_asusd_owner) || asusd=
+    access=$(rc71l_charge_access "$attribute" "$owner" "$asusd")
+    [[ $access == "writable" || $access == "asusd" ]]
+  else
+    rc71l_read "$attribute"
+  fi
+  ;;
+control)
+  (( $# == 2 )) || hardware_usage
+  case "$1" in
+  cpu-boost) exec "$hardware_dir/power" control "$@" ;;
+  charge-limit)
+    if (( EUID == 0 )); then
+      echo 'Run Handheld power controls as your desktop user.' >&2
+      exit 1
+    fi
+    # The diagnostic fixture never selects a target for changes.
+    if ! rc71l_matches /sys; then
+      echo 'Handheld power controls require the original x86 ASUS ROG Ally (RC71L).' >&2
+      exit 1
+    fi
+    rc71l_set_charge_limit /sys "$2"
+    ;;
+  *) hardware_usage ;;
+  esac
+  ;;
+*)
+  hardware_usage
+  ;;
+esac

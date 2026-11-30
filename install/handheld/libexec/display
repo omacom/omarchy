@@ -1,0 +1,178 @@
+#!/bin/bash
+
+set -euo pipefail
+
+efficient_target_fps=30
+balanced_target_fps=40
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+usage() {
+  printf 'Usage: %s status | presets | {available|gamescope-args} {native|balanced|efficient}[-hud]\n' "${0##*/}" >&2
+  exit 2
+}
+
+has_option() {
+  local option=$1
+  [[ $help =~ (^|$'\n')[[:blank:]]*(-[[:alpha:]],[[:blank:]]*)?$option([,[:blank:]]|$'\n'|$) ]]
+}
+
+load_options() {
+  local option
+  help=$(LC_ALL=C timeout --kill-after=1s 2s gamescope --help 2>&1) ||
+    fail 'Cannot read Gamescope options. Check Gamescope or choose Play in Steam.'
+  for option in --backend --expose-wayland --steam --fullscreen --output-width --output-height --nested-width --nested-height; do
+    has_option "$option" || fail 'This Gamescope build cannot run the preview. Choose Play in Steam.'
+  done
+  [[ $help =~ [[:space:]]wayland[[:space:]]*\=\> ]] ||
+    fail 'This Gamescope build cannot run the preview. Choose Play in Steam.'
+}
+
+has_scaled_profiles() {
+  has_option --scaler && has_option --filter && has_option --framerate-limit &&
+    [[ $help =~ [[:space:]]fsr[[:space:]]*\=\> ]]
+}
+
+has_hud() {
+  has_option --mangoapp && omarchy-cmd-present mangoapp
+}
+
+list_presets() {
+  local preset
+  local -a presets=(native)
+  if has_scaled_profiles; then
+    presets+=(balanced efficient)
+  fi
+  printf '%s\n' "${presets[@]}"
+  if has_hud; then
+    for preset in "${presets[@]}"; do
+      printf '%s-hud\n' "$preset"
+    done
+  fi
+}
+
+monitor_details() {
+  timeout --kill-after=1s 2s hyprctl monitors -j | jq -e \
+    --argjson efficient "$efficient_target_fps" --argjson balanced "$balanced_target_fps" '
+    def positive_int: type == "number" and . > 0 and . <= 2147483647 and floor == .;
+    def boolean_or_null: if type == "boolean" then . else null end;
+    def positive_number_or_null: if type == "number" and isfinite and . > 0 then . else null end;
+    def pixel_mode:
+      if (.width | positive_int) and (.height | positive_int) then
+        if ((.transform // 0) % 2) == 1 then {width: .height, height: .width} else {width, height} end
+      else null end;
+    # Gamescope divides by the integer quotient after rounding the cadence to Hz.
+    def whole_hz: (((. * 1000 | round) + 499) / 1000 | floor);
+    def estimate_cap($target):
+      if . == null then null else
+        ([(whole_hz / $target | floor), 1] | max) as $divisor
+        | (. / $divisor * 100 | round) / 100
+      end;
+    if type == "array" and all(.[]; type == "object") then . else error("expected a list of Hyprland outputs") end
+    | map(select(.disabled != true) | {
+        name,
+        focused: (.focused == true),
+        powered: (.dpmsStatus | boolean_or_null),
+        mode: pixel_mode,
+        refreshHz: (.refreshRate | positive_number_or_null),
+        colorManagementPreset,
+        currentFormat,
+        backend: .hardwareDetails.backend,
+        hdrEdidMetadata: (.hardwareDetails.hdr | boolean_or_null),
+        vrrCapable: (.hardwareDetails.vrrCapable | boolean_or_null),
+        vrrActive: (.vrr | boolean_or_null)
+      }
+      | . + {balancedTargetFps: (if .refreshHz != null and (.refreshHz | whole_hz) >= 2 * $balanced
+                                 then $balanced else $efficient end)}
+      | . + {balancedEstimateFpsAtFixedRefresh: (.balancedTargetFps as $target | .refreshHz | estimate_cap($target)),
+             efficientEstimateFpsAtFixedRefresh: (.refreshHz | estimate_cap($efficient))})
+    | (map(select(.focused and .powered != false))) as $focused
+    | {focusedOutput: (if ($focused | length) == 1 then $focused[0].name else null end), outputs: .}
+  '
+}
+
+focused_mode() {
+  monitor_details | jq -er '
+    [.outputs[] | select(.focused and .powered != false)]
+    | select(length == 1) | .[0]
+    | select(.mode != null) | [.mode.width, .mode.height, .balancedTargetFps]
+    | @tsv
+  '
+}
+
+gamescope_args() {
+  local profile=$1 hud=$2 mode output_width output_height width height balanced_fps render_width render_height target_fps
+  local -a settings=()
+  mode=$(focused_mode 2>/dev/null) ||
+    fail 'Cannot read the focused display. Focus the display you want to play on and try again.'
+  read -r output_width output_height balanced_fps <<<"$mode"
+
+  width=$output_width
+  height=$output_height
+  if [[ $profile != "native" ]]; then
+    if [[ $profile == "balanced" ]]; then
+      render_width=1600 render_height=900 target_fps=$balanced_fps
+    else
+      render_width=1280 render_height=720 target_fps=$efficient_target_fps
+    fi
+    if (( output_width >= output_height && output_width >= render_width && output_height >= render_height )); then
+      width=$render_width
+      height=$render_height
+    elif (( output_width < output_height && output_width >= render_height && output_height >= render_width )); then
+      width=$render_height
+      height=$render_width
+    fi
+    settings+=(--scaler fit --filter fsr --framerate-limit "$target_fps")
+  fi
+
+  if has_option --adaptive-sync; then
+    settings+=(--adaptive-sync)
+  fi
+  if [[ $hud == "yes" ]]; then
+    settings+=(--mangoapp)
+  fi
+
+  # A fixed --nested-refresh would override the cadence from Wayland
+  # presentation feedback, including after a display or mode change.
+  printf '%s\n' --output-width "$output_width" --output-height "$output_height" \
+    --nested-width "$width" --nested-height "$height" "${settings[@]}"
+}
+
+if [[ ${1:-} == "status" ]]; then
+  (( $# == 1 )) || usage
+  status=$(monitor_details 2>/dev/null) || fail 'Cannot read connected displays from Hyprland.'
+  printf '%s\n' "$status"
+  exit 0
+fi
+if [[ ${1:-} == "presets" ]]; then
+  (( $# == 1 )) || usage
+  focused_mode >/dev/null 2>&1 ||
+    fail 'Cannot find an active display. Open Handheld on the display you want to play on, or choose Play in Steam.'
+  load_options
+  list_presets
+  exit 0
+fi
+
+(( $# == 2 )) || usage
+case $2 in
+  native | balanced | efficient) profile=$2; hud=no ;;
+  native-hud | balanced-hud | efficient-hud) profile=${2%-hud}; hud=yes ;;
+  *) usage ;;
+esac
+case $1 in
+  available | gamescope-args) ;;
+  *) usage ;;
+esac
+load_options
+if [[ $profile != "native" ]] && ! has_scaled_profiles; then
+  fail 'Gamescope lacks FSR or frame limiting. Choose Full resolution or Play in Steam.'
+fi
+if [[ $hud == "yes" ]] && ! has_hud; then
+  fail 'The Gamescope FPS overlay is unavailable. Try the preview without the overlay.'
+fi
+if [[ $1 == "gamescope-args" ]]; then
+  gamescope_args "$profile" "$hud"
+fi

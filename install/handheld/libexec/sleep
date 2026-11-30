@@ -1,0 +1,189 @@
+#!/bin/bash
+
+set -euo pipefail
+
+sleep_libexec=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=hardware-rc71l
+source "$sleep_libexec/hardware-rc71l"
+
+sleep_error() {
+  printf '%s\n' "$1" >&2
+  return 1
+}
+
+sleep_logind() {
+  local operation=$1
+  shift
+  busctl --system --auto-start=no --timeout=2s "$operation" \
+    org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager "$@" 2>/dev/null
+}
+
+sleep_preflight() {
+  local capability
+  if omarchy-sleep-disabled; then
+    sleep_error 'Omarchy has disabled sleep on this machine.'
+    return 1
+  elif omarchy-toggle-enabled suspend-off; then
+    sleep_error 'Enable suspend with omarchy toggle suspend first.'
+    return 1
+  fi
+
+  capability=$(sleep_logind call CanSuspend) || {
+    sleep_error 'Could not check suspend with logind from this session.'
+    return 1
+  }
+  case "$capability" in
+  's "yes"') return 0 ;;
+  's "challenge"') sleep_error 'Suspend requires authorisation from this session.' ;;
+  's "inhibited"' | 's "inhibitor-blocked"' | 's "challenge-inhibitor-blocked"')
+    sleep_error 'An application is blocking suspend. Check systemd-inhibit --list.'
+    ;;
+  's "no"') sleep_error 'System policy currently prevents suspend.' ;;
+  's "na"') sleep_error 'The system does not support suspend in its current configuration.' ;;
+  *) sleep_error 'Could not determine whether system suspend is available.' ;;
+  esac
+}
+
+sleep_status() {
+  local reason action unit inhibitors owners
+  if reason=$(sleep_preflight 2>&1); then
+    printf 'Suspend policy: allows suspend\n'
+  else
+    printf 'Suspend policy: %s\n' "$reason"
+  fi
+
+  action=$(sleep_logind get-property HandlePowerKey) || action=
+  if [[ $action =~ ^s\ \"([a-z-]+)\"$ ]]; then
+    printf 'logind power-key action: %s\n' "${BASH_REMATCH[1]}"
+  else
+    printf 'logind power-key action: unavailable\n'
+  fi
+
+  unit=$(timeout 2s systemctl --user show --property=LoadState,ActiveState steamos-powerbuttond.service 2>/dev/null) || :
+  if [[ $unit == *'LoadState=loaded'* ]]; then
+    printf 'SteamOS power button service: %s\n' "$(sed -n 's/^ActiveState=//p' <<<"$unit")"
+  elif [[ $unit == *'LoadState=not-found'* ]]; then
+    printf 'SteamOS power button service: not installed\n'
+  else
+    printf 'SteamOS power button service: unavailable\n'
+  fi
+
+  if inhibitors=$(busctl --system --auto-start=no --timeout=2s --json=short call \
+    org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager ListInhibitors 2>/dev/null) &&
+    owners=$(jq -r '.data[0][] | select(.[0] | split(":") | index("handle-power-key")) |
+      "Power-key inhibitor: \(.[1] | @json) (\(.[3] | @json))"' <<<"$inhibitors" 2>/dev/null); then
+    printf '%s\n' "${owners:-Power-key inhibitors: none}"
+  else
+    printf 'Power-key inhibitors: unavailable\n'
+  fi
+}
+
+sleep_checked_controller() {
+  local target
+  target=$(timeout --kill-after=0.2s 3s "$sleep_libexec/input" live-target 2>/dev/null) || {
+    sleep_error 'Could not verify the live controller. Return to the desktop and use Check controller in Handheld settings.'
+    return 1
+  }
+  if [[ $target == "deck" ]]; then
+    sleep_error 'Exit Steam and select Steam Deck in Controller type before suspending.'
+    return 1
+  fi
+  printf '%s\n' "$target"
+}
+
+sleep_lock() {
+  local state pam uptime deadline remaining wait
+  if state=$(timeout --kill-after=0.2s 2s omarchy-shell lock status 2>/dev/null); then
+    pam=$(jq -r '.passwordPam | select(type == "boolean")' <<<"$state" 2>/dev/null) || pam=
+  fi
+  case ${pam:-} in
+  true) ;;
+  false) sleep_error 'Configure the Omarchy lock screen before suspending.'; return 1 ;;
+  *) sleep_error 'The Omarchy lock screen is unavailable. Try Lock in the Omarchy System menu.'; return 1 ;;
+  esac
+
+  # Use the same lock action as the System menu. Its request is asynchronous,
+  # so wait for the compositor to confirm that the session is secure.
+  timeout --kill-after=0.2s 3s omarchy-system-lock >/dev/null 2>&1 || :
+  # /proc/uptime supplies a boot-clock deadline in hundredths of a second.
+  read -r uptime _ </proc/uptime || return 1
+  deadline=$((10#${uptime/./} + 500))
+  while read -r uptime _ </proc/uptime; do
+    remaining=$((deadline - 10#${uptime/./}))
+    (( remaining > 0 )) || break
+    (( remaining <= 100 )) || remaining=100
+    printf -v wait '%d.%02ds' $((remaining / 100)) $((remaining % 100))
+    if state=$(timeout --kill-after=0.2s "$wait" omarchy-shell lock status 2>/dev/null) &&
+      jq -e '.secure == true and .passwordPam == true' <<<"$state" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 0.1
+  done
+  sleep_error 'The Omarchy lock screen could not secure the session. Try Lock in the Omarchy System menu.'
+}
+
+sleep_suspend() (
+  local runtime=${XDG_RUNTIME_DIR:-} lock_path desktop_id initial_target target
+  if [[ $runtime != /* || ! -d $runtime || -L $runtime || ! -O $runtime || $(stat -c %a -- "$runtime") != "700" ]]; then
+    sleep_error 'Cannot find your private user runtime directory.'
+    return 1
+  fi
+  # Serialise with gaming mode changes as well as duplicate sleep requests.
+  lock_path=$runtime/omarchy-handheld-session.lock
+  if [[ -L $lock_path || ( -e $lock_path && ( ! -f $lock_path || ! -O $lock_path ) ) ]]; then
+    sleep_error 'Cannot use the Handheld session lock.'
+    return 1
+  fi
+  umask 077
+  exec 9>>"$lock_path" || return 1
+  flock -n 9 || {
+    sleep_error 'Omarchy Handheld is busy. Try again after the current operation finishes.'
+    return 1
+  }
+
+  desktop_id=$("$sleep_libexec/session" require-desktop --print-session 9>&-) || return 1
+  sleep_preflight 9>&- || return 1
+  initial_target=$(sleep_checked_controller 9>&-) || return 1
+  sleep_lock 9>&- || return 1
+
+  target=$(sleep_checked_controller 9>&-) || return 1
+  if [[ -n $initial_target && -z $target ]]; then
+    sleep_error 'The controller became unavailable. Unlock your desktop and check Controller type in Handheld settings.'
+    return 1
+  fi
+  sleep_preflight 9>&- || return 1
+  "$sleep_libexec/session" require-locked-desktop "$desktop_id" 9>&- || return 1
+
+  # Preserve application inhibitors in non-interactive launcher invocations.
+  # An authorisation prompt would be behind the lock screen at this point.
+  systemctl --no-ask-password --check-inhibitors=yes suspend 9>&-
+)
+
+sleep_main() {
+  local action=${1:-status} sysfs=${OMARCHY_HANDHELD_SYSFS:-/sys}
+  if (( $# > 1 )) || [[ $action != "available" && $action != "status" && $action != "suspend" ]]; then
+    printf 'Usage: omarchy-handheld sleep [status|suspend]\n' >&2
+    return 2
+  fi
+  if [[ $action == "suspend" ]]; then
+    sysfs=/sys
+  fi
+  if ! rc71l_matches "$sysfs"; then
+    sleep_error 'Handheld sleep requires the original x86 ASUS ROG Ally (RC71L).'
+    return 1
+  fi
+
+  case "$action" in
+  status) sleep_status ;;
+  available) (( EUID != 0 )) && sleep_preflight >/dev/null 2>&1 ;;
+  suspend)
+    (( EUID != 0 )) || { sleep_error 'Suspend from your local Omarchy desktop.'; return 1; }
+    sleep_suspend
+    ;;
+  esac
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  sleep_main "$@"
+fi

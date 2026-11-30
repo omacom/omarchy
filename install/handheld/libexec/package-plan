@@ -1,0 +1,77 @@
+# shellcheck shell=bash
+
+# Resolve a sync transaction without refreshing the repositories.
+# "signed" requires trusted package signatures throughout the plan.
+# "extra" also requires the requested packages to come from Arch Extra.
+handheld_package_plan() {
+  local policy=$1 plan installed_names repository package version filename checksum signatures
+  local -a changed_packages=()
+  local -A requested=() installed=() planned=() checked_repos=()
+  shift
+  for package in "$@"; do
+    requested[$package]=1
+  done
+  if ! plan=$(LC_ALL=C pacman -Sp --noconfirm --needed --print-format '%r|%n|%v|%f|%h' -- "$@" | LC_ALL=C sort); then
+    printf "Couldn't resolve the package plan. Run 'omarchy update' while connected and check the required repositories.\n" >&2
+    return 1
+  fi
+  if ! installed_names=$(pacman -Qq); then
+    printf "Couldn't read the installed packages.\n" >&2
+    return 1
+  fi
+  while IFS= read -r package; do
+    [[ -n $package ]] || continue
+    installed[$package]=1
+  done <<<"$installed_names"
+  while IFS='|' read -r repository package version filename checksum; do
+    if [[ ! $repository =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ || ! $package =~ ^[a-z0-9][a-z0-9@._+-]*$ ||
+      -z $version || ! $filename =~ ^[a-zA-Z0-9@._+:-]+\.pkg\.tar(\.[a-zA-Z0-9]+)?$ || ! $checksum =~ ^[a-f0-9]{64}$ ]]; then
+      printf "Couldn't read exact package metadata from pacman.\n" >&2
+      return 1
+    fi
+    if [[ $policy == "extra" && -v requested[$package] && $repository != "extra" ]]; then
+      printf '%s must come from Arch Extra. Check the configured repositories and try again.\n' "$package" >&2
+      return 1
+    fi
+    if [[ $policy != "configured" && ! -v checked_repos[$repository] ]]; then
+      signatures=$(pacman-conf --repo "$repository" SigLevel) || return 1
+      if [[ -z $signatures ]]; then
+        signatures=$(pacman-conf SigLevel) || return 1
+      fi
+      if ! grep -Fxq 'PackageRequired' <<<"$signatures" || ! grep -Fxq 'PackageTrustedOnly' <<<"$signatures"; then
+        printf 'The %s repository must require signatures from trusted package keys.\n' "$repository" >&2
+        return 1
+      fi
+      checked_repos[$repository]=1
+    fi
+    planned[$package]=1
+    if [[ -v installed[$package] ]]; then
+      changed_packages+=("$package")
+    fi
+  done <<<"$plan"
+  for package in "$@"; do
+    if [[ ! -v planned[$package] ]]; then
+      printf "Pacman didn't include %s in the plan. Check the Ally's repositories and package settings.\n" "$package" >&2
+      return 1
+    fi
+  done
+  if [[ -v planned[lib32-nvidia-utils] ]]; then
+    printf "Pacman selected NVIDIA drivers. Check that vulkan-radeon and lib32-vulkan-radeon are available in the Ally's repositories.\n" >&2
+    return 1
+  fi
+  if (( ${#changed_packages[@]} )); then
+    printf "The plan would change installed package versions (%s). Run 'omarchy update' while connected, then retry.\n" "${changed_packages[*]}" >&2
+    return 1
+  fi
+  printf '%s\n' "$plan"
+}
+
+handheld_verify_package_plan() {
+  local approved=$1 current
+  shift
+  current=$(handheld_package_plan "$@") || return 1
+  if [[ $current != "$approved" ]]; then
+    printf 'The package plan changed. Run setup again.\n' >&2
+    return 1
+  fi
+}

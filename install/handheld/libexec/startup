@@ -1,0 +1,90 @@
+#!/bin/bash
+
+set -euo pipefail
+
+root=$(dirname -- "$(readlink -f -- "$0")")/..
+data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+autostart=${config_home%/}/autostart/omarchy-handheld.desktop
+target=${data_home%/}/omarchy-handheld/current/share/autostart/omarchy-handheld.desktop
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+owned() {
+  [[ -L $autostart && $(readlink -- "$autostart") == "$target" ]]
+}
+
+[[ $data_home == /* && $config_home == /* ]] || fail 'Use absolute XDG data and config paths.'
+(( EUID != 0 )) || fail 'Run Handheld as your desktop user.'
+(( $# <= 1 )) || fail 'Usage: startup [status|on|off|launch]'
+
+reload_autostart() {
+  systemctl --user daemon-reload >/dev/null 2>&1 ||
+    fail 'Startup preference saved. It may require a restart to take effect.'
+}
+
+lock_preferences() {
+  exec 9<"$data_home" || fail 'Install or repair Handheld before changing startup.'
+  flock -n 9 || fail 'Handheld setup is in progress. Try again once it finishes.'
+}
+
+case ${1:-status} in
+status)
+  if owned && [[ -f $target ]]; then
+    echo on
+  elif [[ -e $autostart || -L $autostart ]]; then
+    echo unavailable
+  else
+    echo off
+  fi
+  ;;
+on)
+  env -u OMARCHY_HANDHELD_SYSFS "$root/libexec/hardware" identify >/dev/null
+  lock_preferences
+  [[ -f $target && $target -ef $root/share/autostart/omarchy-handheld.desktop ]] ||
+    fail 'Install or repair Handheld before changing startup.'
+  if ! owned; then
+    mkdir -p -- "${autostart%/*}"
+    ln -sT -- "$target" "$autostart" 2>/dev/null || fail 'Another startup entry already uses this name.'
+  fi
+  reload_autostart
+  ;;
+off)
+  if owned; then
+    lock_preferences
+    owned || exit 0
+    rm -- "$autostart"
+    reload_autostart
+  elif [[ -e $autostart || -L $autostart ]]; then
+    fail 'This startup entry is managed separately.'
+  fi
+  ;;
+launch)
+  # The user manager can retain a generated unit until reload. The link is
+  # authoritative even if the launcher is called from a stale unit.
+  if ! owned || [[ ! -f $target || -z ${HYPRLAND_INSTANCE_SIGNATURE:-} || -z ${WAYLAND_DISPLAY:-} ]]; then
+    exit 0
+  fi
+  env -u OMARCHY_HANDHELD_SYSFS "$root/libexec/hardware" identify >/dev/null
+
+  # Omarchy starts the lock plugin asynchronously and exposes no lock-ready
+  # signal. Wait only at sign-in and then let the session guard verify locking,
+  # the compositor and logind before launching Steam.
+  deadline=$((SECONDS + 20))
+  while (( SECONDS < deadline )); do
+    if OMARCHY_SHELL_IPC_TIMEOUT=1s omarchy-shell lock status 2>/dev/null |
+      jq -e '(.locked | type) == "boolean" and (.sessionLocked | type) == "boolean"' >/dev/null; then
+      owned && [[ -f $target ]] || exit 0
+      exec "$root/libexec/session" start fullscreen
+    fi
+    sleep 1
+  done
+  fail 'Omarchy did not finish starting. Open Handheld manually from the desktop.'
+  ;;
+*)
+  fail 'Usage: startup [status|on|off|launch]'
+  ;;
+esac
