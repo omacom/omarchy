@@ -969,6 +969,24 @@ printf '{"not":"an-array"}' >"$sweep_hist"
 [[ -f $sweep_dir/orphan.png ]] || fail "clipboard orphan sweep leaves images alone when history is not an array"
 pass "clipboard orphan sweep fails safe on missing or malformed history"
 
+# Startup carries history over from ~/.local/state once XDG_STATE_HOME moves it.
+init_script=$(node -e '
+const qml = require("fs").readFileSync(process.argv[1], "utf8")
+const command = qml.match(/id: initProc\n    command: (\[[\s\S]*?\])\n    onExited/)[1]
+process.stdout.write(require("vm").runInNewContext(command, { root: {}, Quickshell: { env: () => "" } })[2])
+' "$ROOT/shell/plugins/clipboard/Clipboard.qml")
+init_dir="$TMPDIR/init"
+mkdir -p "$init_dir/bin" "$init_dir/legacy"
+printf '#!/bin/bash\nexit 0\n' >"$init_dir/bin/pkill"
+chmod +x "$init_dir/bin/pkill"
+printf '[{"type":"text","text":"kept"}]\n' >"$init_dir/legacy/history.json"
+PATH="$init_dir/bin:$PATH" bash -c "$init_script" omarchy-clipboard-init "$init_dir/xdg/history.json" "$init_dir/images" true "$init_dir/legacy/history.json"
+[[ $(jq -r '.[0].text' "$init_dir/xdg/history.json") == "kept" && ! -e $init_dir/legacy/history.json ]] || fail "clipboard startup moves legacy history to XDG_STATE_HOME"
+printf '[{"type":"text","text":"stale"}]\n' >"$init_dir/legacy/history.json"
+PATH="$init_dir/bin:$PATH" bash -c "$init_script" omarchy-clipboard-init "$init_dir/xdg/history.json" "$init_dir/images" true "$init_dir/legacy/history.json"
+[[ $(jq -r '.[0].text' "$init_dir/xdg/history.json") == "kept" ]] || fail "clipboard startup never replaces existing XDG history with legacy history"
+pass "clipboard startup moves legacy history to XDG_STATE_HOME without overwriting"
+
 # Valid history removes only old unreferenced regular files.
 jq -n --arg path "$sweep_dir/kept.png" --arg kind_path "$sweep_dir/kept-kind.png" \
   '[{type:"image", mime:"image/png", path:$path}, {kind:"image", path:$kind_path}]' >"$sweep_hist"

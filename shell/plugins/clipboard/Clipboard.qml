@@ -572,14 +572,18 @@ Item {
     id: initProc
     command: ["bash", "-c",
       "umask 077\n" +
-      "file=$1; dir=$2; sweep=$3\n" +
+      "file=$1; dir=$2; sweep=$3; legacy=$4\n" +
       "mkdir -p -- \"$(dirname -- \"$file\")\" || true\n" +
+      // History always lived under ~/.local/state before it followed
+      // XDG_STATE_HOME; carry it over once instead of starting empty.
+      "if [[ ! -e $file && -f $legacy && ! -L $legacy ]]; then mv -- \"$legacy\" \"$file\" || true; fi\n" +
       "if [[ -L $file ]]; then rm -f -- \"$file\"; fi\n" +
       "had_history=0\n" +
       "if [[ -f $file ]]; then chmod 600 -- \"$file\"; had_history=1; elif [[ ! -e $file ]]; then printf '[]\\n' >\"$file\"; fi\n" +
       "pkill -f 'wl-paste .*--watch .*/shell/plugins/clipboard/capture\\.sh' || true\n" +
       "if (( had_history )) && [[ -d $dir ]]; then \"$sweep\" \"$file\" \"$dir\" || true; fi\n",
-      "omarchy-clipboard-init", root.historyPath, root.imageDir, root.sweepScript]
+      "omarchy-clipboard-init", root.historyPath, root.imageDir, root.sweepScript,
+      Quickshell.env("HOME") + "/.local/state/omarchy/clipboard-history.json"]
     onExited: {
       root.historyReady = true
       currentProc.running = true
