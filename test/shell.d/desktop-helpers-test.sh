@@ -44,34 +44,23 @@ grep -Fq '<string>B&amp;H &lt;Mono&gt; &quot;Pro&quot; / 1&apos;s</string>' "$tm
   fail "omarchy-font-set XML-escapes fontconfig family names" "$(<"$tmp/home/.config/fontconfig/fonts.conf")"
 pass "omarchy-font-set escapes special characters and preserves symlinked configs"
 
-# --seed writes a language's default font through files alone, for a user who
-# never chose one; a chosen font stays and no session is signalled.
-mkdir -p "$tmp/seed-bin" "$tmp/seed-home/.config/ghostty" "$tmp/seed-home/.config/kitty"
-printf '#!/bin/bash\nprintf "%%s\\n" "Maple Mono NF CN" "Other Mono"\n' >"$tmp/seed-bin/fc-list"
+# Headless, as install sets a region's font, it writes the configs and signals,
+# restarts and notifies nothing.
+mkdir -p "$tmp/headless-bin" "$tmp/headless-home/.config/ghostty" "$tmp/headless-home/.config/kitty"
+printf '#!/bin/bash\necho "Maple Mono NF CN"\n' >"$tmp/headless-bin/fc-list"
 for cmd in pkill omarchy-restart-shell omarchy-hook omarchy-notification-send; do
-  printf '#!/bin/bash\necho "%s $*" >>"%s"\n' "$cmd" "$tmp/seed-session.log" >"$tmp/seed-bin/$cmd"
+  printf '#!/bin/bash\necho "%s $*" >>"%s"\n' "$cmd" "$tmp/headless-session.log" >"$tmp/headless-bin/$cmd"
 done
-chmod +x "$tmp/seed-bin/"*
-printf 'font-family = "Old"\n' >"$tmp/seed-home/.config/ghostty/config"
-printf 'font_family Old\n' >"$tmp/seed-home/.config/kitty/kitty.conf"
-seed_font() { HOME="$tmp/seed-home" PATH="$tmp/seed-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" --seed "$1"; }
-seed_font "Maple Mono NF CN"
-grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/seed-home/.config/ghostty/config" &&
-  grep -Fxq 'font_family Maple Mono NF CN' "$tmp/seed-home/.config/kitty/kitty.conf" ||
-  fail "a seeded font reaches the terminal configs" "$(cat "$tmp/seed-home/.config/ghostty/config" "$tmp/seed-home/.config/kitty/kitty.conf")"
-grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/seed-home/.config/fontconfig/fonts.conf" ||
-  fail "a seeded font becomes the monospace default"
-[[ ! -e $tmp/seed-session.log ]] || fail "a seeded font signals no session" "$(<"$tmp/seed-session.log")"
-seed_font "Other Mono"
-grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/seed-home/.config/fontconfig/fonts.conf" &&
-  grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/seed-home/.config/ghostty/config" ||
-  fail "seeding keeps a font already chosen"
-rm "$tmp/seed-home/.config/fontconfig/fonts.conf"
-ln -s "$tmp/dotfiles-fonts.conf" "$tmp/seed-home/.config/fontconfig/fonts.conf"
-seed_font "Other Mono"
-[[ -L $tmp/seed-home/.config/fontconfig/fonts.conf && ! -e $tmp/dotfiles-fonts.conf ]] ||
-  fail "seeding keeps a font chosen through a symlink, even a dangling one"
-pass "omarchy-font-set --seed sets a font through files alone, and only where none was chosen"
+chmod +x "$tmp/headless-bin/"*
+printf 'font-family = "Old"\n' >"$tmp/headless-home/.config/ghostty/config"
+printf 'font_family Old\n' >"$tmp/headless-home/.config/kitty/kitty.conf"
+HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN"
+grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty/config" &&
+  grep -Fxq 'font_family Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" &&
+  grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/headless-home/.config/fontconfig/fonts.conf" ||
+  fail "a headless font set writes the terminal configs and the monospace default"
+[[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
+pass "omarchy-font-set headless writes the font and touches no session"
 
 # The picker lists dual-width fonts (spacing 90), as Maple Mono NF CN reports,
 # beside single-width ones, each once.

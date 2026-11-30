@@ -82,14 +82,6 @@ seed_typing() {
   /usr/bin/python3 "$OMARCHY_PATH/default/input-methods/typing_setup.py" seed-language "$method" || true
 }
 
-# Simplified Chinese gets a terminal font that draws Han itself, unless one was
-# chosen; its mainland glyph forms would be wrong for Traditional Chinese or Japanese.
-seed_font() {
-  if [[ $1 == "zh-CN" ]]; then
-    omarchy-font-set --seed "Maple Mono NF CN" || true
-  fi
-}
-
 set_language() {
   local code=$1
   if ! known_language "$code"; then
@@ -110,7 +102,6 @@ set_language() {
   mkdir -p "$(dirname "$language_file")"
   echo "$code" >"$language_file"
   seed_typing "$code"
-  seed_font "$code"
   apply_session_locale "$locale"
 
   omarchy-notification-send -g  "$(omarchy-i18n language.changed "$name")" "$(omarchy-i18n language.newApps)"
@@ -136,7 +127,6 @@ seed)
   mkdir -p "$(dirname "$session_env")" "$(dirname "$language_file")"
   printf '# The session language, set by omarchy-language (Setup > Region > Language).\nexport LANG=%s\n' "$(locale_for "$code")" >"$session_env"
   echo "$code" >"$language_file"
-  seed_font "$code"
   ;;
 locale)
   code=${2:-$(current_language)}

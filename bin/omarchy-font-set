@@ -1,22 +1,14 @@
 #!/bin/bash
 
 # omarchy:summary=Set the system monospace font
-# omarchy:args=[--seed] <font-name>
+# omarchy:args=<font-name>
 # omarchy:examples=omarchy font list | omarchy font set "CaskaydiaMono Nerd Font"
 
 usage() {
-  echo "Usage: omarchy-font-set [--seed] <font-name>"
+  echo "Usage: omarchy-font-set <font-name>"
 }
 
-# --seed sets a language's default font only for a user who never chose one, through
-# files alone: the language switch restarts the shell, and open terminals keep theirs.
-seed=false
-if [[ ${1:-} == "--seed" ]]; then
-  seed=true
-  shift
-fi
 font_name="${1:-}"
-fontconfig_file="$HOME/.config/fontconfig/fonts.conf"
 
 case "$font_name" in
   -h|--help)
@@ -29,9 +21,9 @@ case "$font_name" in
     ;;
 esac
 
-if $seed && [[ -e $fontconfig_file || -L $fontconfig_file ]]; then
-  exit 0
-fi
+# Install has no session to tell, and its chroot can share the host's processes.
+headless=false
+[[ ${OMARCHY_FONT_HEADLESS:-} == "1" ]] && headless=true
 
 if ! fc-list | grep -Fqi -- "$font_name"; then
   echo "Font '$font_name' not found."
@@ -72,14 +64,14 @@ if [[ -f ~/.config/kitty/kitty.conf ]] || omarchy-cmd-present kitty; then
   else
     printf '\nfont_family %s\n' "$font_name" >>~/.config/kitty/kitty.conf
   fi
-  if ! $seed; then
+  if ! $headless; then
     pkill -USR1 kitty
   fi
 fi
 
 if [[ -f ~/.config/ghostty/config ]]; then
   sed --follow-symlinks -i "s/font-family = \".*\"/font-family = \"$quoted_sed_font_name\"/g" ~/.config/ghostty/config
-  if ! $seed; then
+  if ! $headless; then
     pkill -SIGUSR2 ghostty
   fi
 fi
@@ -97,6 +89,7 @@ fi
 # and anything resolving "monospace" all read from here. This file is loaded
 # after the package-owned default, and prepend_first puts the chosen family at
 # the head of the list so it wins over the family that default prefers.
+fontconfig_file="$HOME/.config/fontconfig/fonts.conf"
 xml_font_name=$(xml_escape "$font_name")
 mkdir -p "$(dirname "$fontconfig_file")"
 cat >"$fontconfig_file" <<XML
@@ -114,7 +107,7 @@ cat >"$fontconfig_file" <<XML
 </fontconfig>
 XML
 
-if ! $seed; then
+if ! $headless; then
   omarchy-restart-shell
 
   if pgrep -x ghostty >/dev/null; then
