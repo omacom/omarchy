@@ -43,7 +43,7 @@ Panel {
   }
   property int limitsRevision: 0
   readonly property var batteryLimits: {
-    root.limitsRevision
+    var revision = root.limitsRevision
     var result = []
     for (var i = 0; i < limitReaders.count; i++) {
       var reader = limitReaders.objectAt(i)
