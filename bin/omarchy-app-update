@@ -1,0 +1,850 @@
+#!/bin/bash
+
+# omarchy:group=app
+# omarchy:name=update
+# omarchy:summary=Update installed community apps with diff and permission checks
+# omarchy:args=[<app-id>] [--ref <tag|sha>] [--ai] [--allow-escalation] [--yes]
+
+set -euo pipefail
+
+export GIT_TERMINAL_PROMPT=0
+export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}"
+
+APPS_DIR="${OMARCHY_APPS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/apps}"
+STATE_DIR="${OMARCHY_APPS_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/apps}"
+DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+REVOCATIONS_FILE="${OMARCHY_APP_REVOCATIONS_FILE:-$OMARCHY_PATH/default/app-revocations.json}"
+
+ASSUME_YES=0
+ALLOW_ESCALATION=0
+USE_AI=0
+REQUESTED_REF=""
+TARGET_ID=""
+CURRENT_STAGE=""
+
+fail() {
+  echo "omarchy-app-update: $*" >&2
+  exit 1
+}
+
+cleanup() {
+  if [[ -n $CURRENT_STAGE && -d $CURRENT_STAGE ]]; then
+    rm -rf "$CURRENT_STAGE"
+  fi
+}
+trap cleanup EXIT
+
+interactive() {
+  [[ -t 0 && -t 1 ]]
+}
+
+valid_app_id() {
+  (LC_ALL=C; [[ $1 =~ ^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$ ]])
+}
+
+check_revocations() {
+  local url="$1"
+  local commit="$2"
+  local app_id="$3"
+
+  python3 - "$REVOCATIONS_FILE" "$url" "$commit" "$app_id" <<'PY'
+import json
+import os
+import re
+import sys
+import urllib.parse
+
+revocations_path, url, commit, app_id = sys.argv[1:5]
+
+if not os.path.isfile(revocations_path):
+  print(f"revocations file missing: {revocations_path}", file=sys.stderr)
+  sys.exit(2)
+
+try:
+  with open(revocations_path, "r", encoding="utf-8") as fh:
+    data = json.load(fh)
+except Exception as exc:
+  print(f"invalid revocations file {revocations_path}: {exc}", file=sys.stderr)
+  sys.exit(2)
+
+revoked = data.get("revoked")
+if not isinstance(revoked, list):
+  print(f"invalid revocations schema in {revocations_path}: 'revoked' must be a list", file=sys.stderr)
+  sys.exit(2)
+
+def normalize_url(raw):
+  raw = (raw or "").strip().rstrip("/")
+  if not raw:
+    return ("empty", "")
+  if raw.startswith("file://"):
+    path = raw[7:].rstrip("/")
+    if path.endswith(".git"):
+      path = path[:-4]
+    return ("local", os.path.normpath(path))
+  if raw.startswith("/") or raw.startswith("./") or raw.startswith("../"):
+    path = raw.rstrip("/")
+    if path.endswith(".git"):
+      path = path[:-4]
+    return ("local", os.path.normpath(os.path.abspath(path)))
+  if "://" in raw:
+    parts = urllib.parse.urlsplit(raw)
+    host = (parts.hostname or "").lower()
+    port = f":{parts.port}" if parts.port else ""
+    path = parts.path.rstrip("/")
+    if path.endswith(".git"):
+      path = path[:-4]
+    return ("remote", f"{host}{port}{path.lower()}")
+  scp = re.match(r"^(?:[^/@:]+@)?([^/:]+):(.+)$", raw)
+  if scp:
+    host = scp.group(1).lower()
+    path = "/" + scp.group(2).lstrip("/").rstrip("/")
+    if path.endswith(".git"):
+      path = path[:-4]
+    return ("remote", f"{host}{path.lower()}")
+  if raw.endswith(".git"):
+    raw = raw[:-4]
+  return ("raw", raw.lower())
+
+norm_url = normalize_url(url)
+norm_commit = commit.lower()
+sha_re = re.compile(r"^[0-9a-f]{40}$")
+
+for entry in revoked:
+  if isinstance(entry, str):
+    item = {"commit": entry} if sha_re.match(entry.lower()) else {"url": entry}
+  elif isinstance(entry, dict):
+    item = entry
+  else:
+    continue
+
+  e_url = item.get("url")
+  e_commit = item.get("commit")
+  e_id = item.get("id")
+  if not any([e_url, e_commit, e_id]):
+    continue
+
+  if e_commit and not norm_commit:
+    continue
+  if e_id and not app_id:
+    continue
+
+  if e_url and normalize_url(str(e_url)) != norm_url:
+    continue
+  if e_commit and str(e_commit).lower() != norm_commit:
+    continue
+  if e_id and str(e_id) != app_id:
+    continue
+
+  reason = item.get("reason") or "listed in app-revocations.json"
+  print(f"blocked by revocation list: {reason}", file=sys.stderr)
+  sys.exit(1)
+PY
+}
+
+select_latest_semver_tag() {
+  local repo="$1"
+
+  python3 - "$repo" <<'PY'
+import re
+import subprocess
+import sys
+
+repo = sys.argv[1]
+tags = subprocess.check_output(
+  ["git", "-C", repo, "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "tag", "--list"],
+  text=True,
+).splitlines()
+
+semver_re = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$")
+
+def parse_key(tag):
+  m = semver_re.match(tag)
+  if not m:
+    return None
+  major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
+  pre = m.group(4)
+  if pre is None:
+    return (major, minor, patch, 1, ())
+  parts = []
+  for ident in pre.split("."):
+    if ident.isdigit():
+      parts.append((0, int(ident), ""))
+    else:
+      parts.append((1, 0, ident))
+  return (major, minor, patch, 0, tuple(parts))
+
+best_key = None
+best_tag = ""
+for line in tags:
+  tag = line.strip()
+  if not tag:
+    continue
+  key = parse_key(tag)
+  if key is not None and (best_key is None or key > best_key):
+    best_key = key
+    best_tag = tag
+
+if best_tag:
+  print(best_tag)
+PY
+}
+
+update_one() {
+  local app_id="$1"
+  local lock_file="$STATE_DIR/$app_id/lock.json"
+  local app_dir="$APPS_DIR/$app_id"
+  local live_source="$app_dir/source"
+
+  if [[ ! -f $lock_file ]]; then
+    echo "omarchy-app-update: lockfile missing for '$app_id'" >&2
+    return 1
+  fi
+
+  if [[ ! -d $live_source/.git ]]; then
+    echo "omarchy-app-update: source checkout missing for '$app_id'" >&2
+    return 1
+  fi
+
+  local lock_url old_sha old_ref old_version installed_at old_perms_json
+  lock_url=$(jq -r '.url // empty' "$lock_file")
+  old_sha=$(jq -r '.commit // empty' "$lock_file")
+  old_ref=$(jq -r '.ref // empty' "$lock_file")
+  old_version=$(jq -r '.version // empty' "$lock_file")
+  installed_at=$(jq -r '.installed_at // empty' "$lock_file")
+  old_perms_json=$(jq -c '.approved_permissions // []' "$lock_file")
+
+  if [[ -L $app_dir || -L $STATE_DIR/$app_id || -L $lock_file ]]; then
+    echo "omarchy-app-update: refusing to operate on symlinked app or state path for '$app_id'" >&2
+    return 1
+  fi
+
+  if [[ -z $lock_url || -z $old_sha ]]; then
+    echo "omarchy-app-update: lockfile for '$app_id' is missing url or commit" >&2
+    return 1
+  fi
+
+  if ! (LC_ALL=C; [[ $old_sha =~ ^[0-9a-f]{40}$ ]]); then
+    echo "omarchy-app-update: invalid commit SHA '$old_sha' in lockfile for '$app_id'" >&2
+    return 1
+  fi
+
+  if ! omarchy-git-url-check "$lock_url"; then
+    return 1
+  fi
+
+  if ! check_revocations "$lock_url" "" "$app_id"; then
+    return 1
+  fi
+
+  mkdir -p "$APPS_DIR" "$STATE_DIR" "$DESKTOP_DIR"
+  CURRENT_STAGE=$(mktemp -d "$APPS_DIR/.update.XXXXXX")
+
+  # Stage a copy of the pinned repo so live source is NEVER mutated before approval.
+  cp -a "$live_source" "$CURRENT_STAGE/source"
+  git -C "$CURRENT_STAGE/source" -c core.hooksPath=/dev/null -c core.fsmonitor=false remote set-url origin -- "$lock_url"
+
+  if ! git -C "$CURRENT_STAGE/source" \
+    -c core.hooksPath=/dev/null \
+    -c core.fsmonitor=false \
+    -c core.symlinks=false \
+    -c submodule.recurse=false \
+    -c protocol.ext.allow=never \
+    -c protocol.fd.allow=never \
+    -c filter.lfs.smudge= \
+    -c filter.lfs.clean= \
+    -c filter.lfs.process= \
+    fetch --quiet --tags --no-recurse-submodules origin; then
+    echo "omarchy-app-update: failed to fetch updates for '$app_id' from $lock_url" >&2
+    rm -rf "$CURRENT_STAGE"
+    CURRENT_STAGE=""
+    return 1
+  fi
+
+  local resolved_ref=""
+  local new_sha=""
+
+  if [[ -n $REQUESTED_REF ]]; then
+    resolved_ref="$REQUESTED_REF"
+    if new_sha=$(git -C "$CURRENT_STAGE/source" rev-parse --verify --quiet "${REQUESTED_REF}^{commit}" 2>/dev/null); then
+      :
+    elif new_sha=$(git -C "$CURRENT_STAGE/source" rev-parse --verify --quiet "refs/tags/${REQUESTED_REF}^{commit}" 2>/dev/null); then
+      :
+    elif new_sha=$(git -C "$CURRENT_STAGE/source" rev-parse --verify --quiet "refs/remotes/origin/${REQUESTED_REF}^{commit}" 2>/dev/null); then
+      :
+    elif git -C "$CURRENT_STAGE/source" \
+      -c core.hooksPath=/dev/null \
+      -c core.symlinks=false \
+      -c submodule.recurse=false \
+      -c protocol.ext.allow=never \
+      -c protocol.fd.allow=never \
+      fetch --quiet --no-recurse-submodules origin -- "$REQUESTED_REF" 2>/dev/null &&
+      new_sha=$(git -C "$CURRENT_STAGE/source" rev-parse --verify --quiet "FETCH_HEAD^{commit}" 2>/dev/null); then
+      :
+    else
+      echo "omarchy-app-update: ref '$REQUESTED_REF' not found for '$app_id'" >&2
+      rm -rf "$CURRENT_STAGE"
+      CURRENT_STAGE=""
+      return 1
+    fi
+  else
+    local latest_tag
+    latest_tag=$(select_latest_semver_tag "$CURRENT_STAGE/source")
+    if [[ -n $latest_tag ]]; then
+      resolved_ref="$latest_tag"
+      new_sha=$(git -C "$CURRENT_STAGE/source" rev-parse --verify --quiet "refs/tags/${latest_tag}^{commit}")
+    else
+      local default_branch
+      default_branch=$(git -C "$CURRENT_STAGE/source" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)
+      default_branch="${default_branch#origin/}"
+      if [[ -n $default_branch ]]; then
+        resolved_ref="$default_branch"
+        new_sha=$(git -C "$CURRENT_STAGE/source" rev-parse --verify --quiet "refs/remotes/origin/${default_branch}^{commit}")
+      else
+        git -C "$CURRENT_STAGE/source" \
+          -c core.hooksPath=/dev/null \
+          -c core.symlinks=false \
+          -c submodule.recurse=false \
+          -c protocol.ext.allow=never \
+          -c protocol.fd.allow=never \
+          fetch --quiet --no-recurse-submodules origin HEAD
+        resolved_ref="${old_ref:-HEAD}"
+        new_sha=$(git -C "$CURRENT_STAGE/source" rev-parse --verify --quiet "FETCH_HEAD^{commit}")
+      fi
+    fi
+  fi
+
+  if ! (LC_ALL=C; [[ $new_sha =~ ^[0-9a-f]{40}$ ]]); then
+    echo "omarchy-app-update: invalid resolved commit '$new_sha' for '$app_id'" >&2
+    rm -rf "$CURRENT_STAGE"
+    CURRENT_STAGE=""
+    return 1
+  fi
+
+  if [[ $new_sha == "$old_sha" ]]; then
+    echo "$app_id is up to date ($old_ref @ ${old_sha:0:12})."
+    rm -rf "$CURRENT_STAGE"
+    CURRENT_STAGE=""
+    return 0
+  fi
+
+  # Check target commit against revocations BEFORE checking out files.
+  if ! check_revocations "$lock_url" "$new_sha" "$app_id"; then
+    rm -rf "$CURRENT_STAGE"
+    CURRENT_STAGE=""
+    return 1
+  fi
+
+  if ! git -C "$CURRENT_STAGE/source" \
+    -c core.hooksPath=/dev/null \
+    -c core.fsmonitor=false \
+    -c core.symlinks=false \
+    -c submodule.recurse=false \
+    -c filter.lfs.smudge= \
+    -c filter.lfs.clean= \
+    -c filter.lfs.process= \
+    checkout --quiet --detach "$new_sha"; then
+    echo "omarchy-app-update: failed to checkout $new_sha for '$app_id'" >&2
+    rm -rf "$CURRENT_STAGE"
+    CURRENT_STAGE=""
+    return 1
+  fi
+
+  # Run static + diff security audit (and optional AI summary).
+  local audit_args=("$CURRENT_STAGE/source" --diff "${old_sha}..${new_sha}" --json)
+  (( USE_AI )) && audit_args+=(--ai)
+
+  local audit_rc=0
+  local audit_json=""
+  audit_json=$(omarchy-app-audit "${audit_args[@]}") || audit_rc=$?
+
+  if (( audit_rc != 0 && audit_rc != 3 )); then
+    python3 - "$audit_json" <<'PY' >&2 || true
+import json
+import sys
+
+raw = sys.argv[1].strip()
+if not raw:
+  sys.exit(0)
+try:
+  data = json.loads(raw)
+except Exception:
+  print(raw)
+  sys.exit(0)
+
+for key in ("errors", "violations", "hard_failures"):
+  items = data.get(key)
+  if isinstance(items, list):
+    for item in items:
+      if isinstance(item, dict):
+        msg = item.get("message") or item.get("detail") or json.dumps(item)
+      else:
+        msg = str(item)
+      print(f"  - {msg}")
+PY
+    echo "omarchy-app-update: security audit failed for '$app_id' (exit $audit_rc); refusing update" >&2
+    rm -rf "$CURRENT_STAGE"
+    CURRENT_STAGE=""
+    return 1
+  fi
+
+  if ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$audit_json"; then
+    echo "omarchy-app-update: omarchy-app-audit returned invalid JSON for '$app_id'; refusing update" >&2
+    rm -rf "$CURRENT_STAGE"
+    CURRENT_STAGE=""
+    return 1
+  fi
+
+  if jq -e '((.errors // []) | length > 0) or ((.violations // []) | length > 0) or ((.hard_failures // []) | length > 0)' >/dev/null 2>&1 <<<"$audit_json"; then
+    echo "omarchy-app-update: security audit reported hard violations for '$app_id'; refusing update" >&2
+    rm -rf "$CURRENT_STAGE"
+    CURRENT_STAGE=""
+    return 1
+  fi
+
+  # Parse updated manifest and cross-check permissions against both audit JSON and lock.json.
+  local eval_json=""
+  if ! eval_json=$(python3 - "$CURRENT_STAGE/source/omarchy-app.toml" "$app_id" "$old_perms_json" "$audit_json" "$audit_rc" <<'PY'
+import json
+import os
+import re
+import sys
+import tomllib
+
+manifest_path, expected_id, old_perms_raw, audit_raw, audit_rc_str = sys.argv[1:6]
+audit_rc = int(audit_rc_str)
+
+if not os.path.isfile(manifest_path) or os.path.islink(manifest_path):
+  print("omarchy-app.toml is missing or invalid", file=sys.stderr)
+  sys.exit(1)
+
+with open(manifest_path, "rb") as fh:
+  data = tomllib.load(fh)
+
+id_re = re.compile(r"^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$")
+name_re = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+ver_re = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+([-.][a-zA-Z0-9.]+)?$")
+allowed_perms = {"network", "audio", "camera", "gpu", "notifications"}
+
+manifest_id = data.get("id")
+if manifest_id is not None:
+  if not isinstance(manifest_id, str) or not id_re.match(manifest_id):
+    print(f"invalid id in omarchy-app.toml: {manifest_id!r}", file=sys.stderr)
+    sys.exit(1)
+  if manifest_id != expected_id:
+    print(f"manifest id '{manifest_id}' does not match installed app id '{expected_id}'", file=sys.stderr)
+    sys.exit(1)
+
+name = data.get("name")
+if not isinstance(name, str) or not name_re.match(name):
+  print(f"invalid name in omarchy-app.toml: {name!r}", file=sys.stderr)
+  sys.exit(1)
+
+display_name = data.get("display_name")
+if not isinstance(display_name, str) or not display_name.strip() or any(ord(c) < 32 or ord(c) == 127 for c in display_name):
+  print("invalid display_name in omarchy-app.toml", file=sys.stderr)
+  sys.exit(1)
+
+version = data.get("version")
+if not isinstance(version, str) or not ver_re.match(version):
+  print(f"invalid version in omarchy-app.toml: {version!r}", file=sys.stderr)
+  sys.exit(1)
+
+description = data.get("description", "")
+if not isinstance(description, str) or any(ord(c) < 32 or ord(c) == 127 for c in description):
+  print("invalid description in omarchy-app.toml", file=sys.stderr)
+  sys.exit(1)
+
+perms = data.get("permissions", [])
+if not isinstance(perms, list) or not all(isinstance(p, str) for p in perms):
+  print("invalid permissions in omarchy-app.toml", file=sys.stderr)
+  sys.exit(1)
+bad_perms = [p for p in perms if p not in allowed_perms]
+if bad_perms:
+  print(f"unknown permissions in omarchy-app.toml: {', '.join(bad_perms)}", file=sys.stderr)
+  sys.exit(1)
+perms = sorted(set(perms))
+
+old_perms = sorted(set(json.loads(old_perms_raw)))
+audit = {}
+try:
+  if audit_raw.strip():
+    parsed = json.loads(audit_raw)
+    if isinstance(parsed, dict):
+      audit = parsed
+except Exception:
+  audit = {}
+
+audit_added = [str(p) for p in audit.get("added_permissions", [])] if isinstance(audit.get("added_permissions"), list) else []
+audit_removed = [str(p) for p in audit.get("removed_permissions", [])] if isinstance(audit.get("removed_permissions"), list) else []
+
+added = sorted(set(audit_added) | (set(perms) - set(old_perms)))
+removed = sorted(set(audit_removed) | (set(old_perms) - set(perms)))
+escalation = (audit_rc == 3) or bool(audit.get("permission_escalation")) or (len(added) > 0)
+
+print(json.dumps({
+  "id": expected_id,
+  "name": name,
+  "display_name": display_name.strip(),
+  "version": version,
+  "description": description.strip(),
+  "permissions": perms,
+  "old_permissions": old_perms,
+  "added_permissions": added,
+  "removed_permissions": removed,
+  "permission_escalation": escalation,
+}))
+PY
+  ); then
+    echo "omarchy-app-update: manifest validation failed for '$app_id'" >&2
+    rm -rf "$CURRENT_STAGE"
+    CURRENT_STAGE=""
+    return 1
+  fi
+
+  local app_name display_name new_version description is_escalation added_perms_str diff_stat
+  app_name=$(jq -r '.name' <<<"$eval_json")
+  display_name=$(jq -r '.display_name' <<<"$eval_json")
+  new_version=$(jq -r '.version' <<<"$eval_json")
+  description=$(jq -r '.description' <<<"$eval_json")
+  is_escalation=$(jq -r '.permission_escalation' <<<"$eval_json")
+  added_perms_str=$(jq -r '.added_permissions | join(", ")' <<<"$eval_json")
+  diff_stat=$(git -C "$CURRENT_STAGE/source" -c core.hooksPath=/dev/null -c core.fsmonitor=false diff --no-ext-diff --no-textconv --stat -- "$old_sha" "$new_sha" 2>/dev/null || true)
+
+  # Render update summary card.
+  python3 - "$eval_json" "$old_version" "$old_ref" "$old_sha" "$resolved_ref" "$new_sha" "$audit_json" "$diff_stat" <<'PY'
+import json
+import sys
+
+info = json.loads(sys.argv[1])
+old_ver, old_ref, old_sha, new_ref, new_sha, raw_audit, diff_stat = sys.argv[2:9]
+
+warnings = []
+ai_summary = ""
+try:
+  audit = json.loads(raw_audit) if raw_audit.strip() else {}
+  if isinstance(audit, dict):
+    for key in ("warnings", "findings"):
+      items = audit.get(key)
+      if isinstance(items, list):
+        for item in items:
+          if isinstance(item, dict):
+            msg = item.get("message") or item.get("detail") or json.dumps(item)
+            loc = item.get("file") or item.get("path") or ""
+            warnings.append(f"{loc}: {msg}" if loc else msg)
+          else:
+            warnings.append(str(item))
+    ai_val = audit.get("ai_summary")
+    if isinstance(ai_val, str):
+      ai_summary = ai_val.strip()
+    elif isinstance(audit.get("ai"), dict):
+      ai_summary = str(audit["ai"].get("summary") or "").strip()
+    elif isinstance(audit.get("ai"), str):
+      ai_summary = audit["ai"].strip()
+except Exception:
+  pass
+
+old_p = ", ".join(info["old_permissions"]) if info["old_permissions"] else "none"
+new_p = ", ".join(info["permissions"]) if info["permissions"] else "none"
+
+print("")
+print("Community App Update Summary")
+print(f"  App ID:      {info['id']}")
+print(f"  Version:     {old_ver} -> {info['version']}")
+print(f"  Ref:         {old_ref} ({old_sha[:12]}) -> {new_ref} ({new_sha[:12]})")
+print(f"  Permissions: {old_p} -> {new_p}")
+if info["added_permissions"]:
+  print(f"  NEW PERMS:   {', '.join(info['added_permissions'])}  [ESCALATION]")
+if info["removed_permissions"]:
+  print(f"  Removed:     {', '.join(info['removed_permissions'])}")
+if warnings:
+  print("  Warnings:")
+  for w in warnings:
+    print(f"    - {w}")
+else:
+  print("  Warnings:    none")
+if diff_stat.strip():
+  print("  Diff:")
+  for line in diff_stat.splitlines():
+    print(f"    {line}")
+if ai_summary:
+  print("  AI Summary:")
+  for line in ai_summary.splitlines():
+    print(f"    {line}")
+print("")
+PY
+
+  # HARD STOP on permission escalation: even --yes cannot bypass unless
+  # --allow-escalation is passed or an interactive user explicitly confirms.
+  if [[ $is_escalation == "true" ]]; then
+    local perms_label="${added_perms_str:-unspecified}"
+    echo "WARNING: '$app_id' requests new permissions: $perms_label" >&2
+
+    if (( ALLOW_ESCALATION )); then
+      if (( ! ASSUME_YES )); then
+        if interactive; then
+          gum confirm "Grant new permissions ($perms_label) to $app_id and update?" || {
+            echo "Skipped $app_id."
+            rm -rf "$CURRENT_STAGE"
+            CURRENT_STAGE=""
+            return 0
+          }
+        else
+          echo "omarchy-app-update: refusing to continue without confirmation; pass --yes with --allow-escalation" >&2
+          rm -rf "$CURRENT_STAGE"
+          CURRENT_STAGE=""
+          return 1
+        fi
+      fi
+    else
+      if interactive; then
+        gum confirm "Permission escalation ($perms_label). Grant new permissions to $app_id and update?" || {
+          echo "omarchy-app-update: permission escalation declined for '$app_id'" >&2
+          rm -rf "$CURRENT_STAGE"
+          CURRENT_STAGE=""
+          return 1
+        }
+      else
+        echo "omarchy-app-update: refusing permission escalation for '$app_id' (new permissions: $perms_label); pass --allow-escalation to approve" >&2
+        rm -rf "$CURRENT_STAGE"
+        CURRENT_STAGE=""
+        return 1
+      fi
+    fi
+  else
+    if (( ! ASSUME_YES )); then
+      if interactive; then
+        gum confirm "Update $app_id ($display_name v$old_version -> v$new_version)?" || {
+          echo "Skipped $app_id."
+          rm -rf "$CURRENT_STAGE"
+          CURRENT_STAGE=""
+          return 0
+        }
+      else
+        echo "omarchy-app-update: refusing to continue without confirmation; pass --yes" >&2
+        rm -rf "$CURRENT_STAGE"
+        CURRENT_STAGE=""
+        return 1
+      fi
+    fi
+  fi
+
+  # Rebuild offline inside the container builder.
+  mkdir -p "$CURRENT_STAGE/out"
+  if ! omarchy-app-build "$CURRENT_STAGE/source" "$CURRENT_STAGE/out"; then
+    echo "omarchy-app-update: build failed for '$app_id'" >&2
+    rm -rf "$CURRENT_STAGE"
+    CURRENT_STAGE=""
+    return 1
+  fi
+
+  if [[ ! -f $CURRENT_STAGE/out/bin/$app_name || -L $CURRENT_STAGE/out/bin/$app_name || ! -x $CURRENT_STAGE/out/bin/$app_name ]]; then
+    echo "omarchy-app-update: build output missing executable binary bin/$app_name" >&2
+    rm -rf "$CURRENT_STAGE"
+    CURRENT_STAGE=""
+    return 1
+  fi
+
+  if [[ ! -f $CURRENT_STAGE/out/omarchy-app.toml || -L $CURRENT_STAGE/out/omarchy-app.toml ]]; then
+    echo "omarchy-app-update: build output missing omarchy-app.toml" >&2
+    rm -rf "$CURRENT_STAGE"
+    CURRENT_STAGE=""
+    return 1
+  fi
+
+  if [[ -n $(find "$CURRENT_STAGE/out" -type l -print -quit) ]]; then
+    echo "omarchy-app-update: build output contains unexpected symlinks" >&2
+    rm -rf "$CURRENT_STAGE"
+    CURRENT_STAGE=""
+    return 1
+  fi
+
+  if [[ -n $(find "$CURRENT_STAGE/out" \( -perm -4000 -o -perm -2000 \) -print -quit) ]]; then
+    echo "omarchy-app-update: build output contains setuid/setgid files" >&2
+    rm -rf "$CURRENT_STAGE"
+    CURRENT_STAGE=""
+    return 1
+  fi
+
+  if ! cmp -s "$CURRENT_STAGE/source/omarchy-app.toml" "$CURRENT_STAGE/out/omarchy-app.toml"; then
+    echo "omarchy-app-update: build output modified omarchy-app.toml after audit" >&2
+    rm -rf "$CURRENT_STAGE"
+    CURRENT_STAGE=""
+    return 1
+  fi
+
+  # Atomically swap binary/assets/source/manifest while preserving data/config/cache.
+  exec 9>"$APPS_DIR/.apps.lock"
+  flock 9
+
+  mkdir -p "$CURRENT_STAGE/app" "$CURRENT_STAGE/old" "$app_dir/data" "$app_dir/config" "$app_dir/cache"
+  cp -a "$CURRENT_STAGE/out/bin" "$CURRENT_STAGE/app/bin"
+  chmod 0755 "$CURRENT_STAGE/app/bin/$app_name"
+  if [[ -d $CURRENT_STAGE/out/share ]]; then
+    cp -a "$CURRENT_STAGE/out/share" "$CURRENT_STAGE/app/share"
+  else
+    mkdir -p "$CURRENT_STAGE/app/share"
+  fi
+  cp "$CURRENT_STAGE/out/omarchy-app.toml" "$CURRENT_STAGE/app/omarchy-app.toml"
+  mv "$CURRENT_STAGE/source" "$CURRENT_STAGE/app/source"
+
+  local item
+  for item in bin share source; do
+    if [[ -e $app_dir/$item || -L $app_dir/$item ]]; then
+      mv "$app_dir/$item" "$CURRENT_STAGE/old/$item"
+    fi
+    mv "$CURRENT_STAGE/app/$item" "$app_dir/$item"
+  done
+
+  local tmp_manifest
+  tmp_manifest=$(mktemp "$app_dir/.omarchy-app.toml.XXXXXX")
+  cp "$CURRENT_STAGE/app/omarchy-app.toml" "$tmp_manifest"
+  chmod 0644 "$tmp_manifest"
+  mv "$tmp_manifest" "$app_dir/omarchy-app.toml"
+
+  # Write sanitized .desktop file atomically.
+  local desktop_tmp icon_path
+  desktop_tmp=$(mktemp "$DESKTOP_DIR/.omarchy-app-${app_id}.desktop.XXXXXX")
+  icon_path="$app_dir/share/${app_name}.svg"
+  {
+    printf '[Desktop Entry]\n'
+    printf 'Version=1.0\n'
+    printf 'Type=Application\n'
+    printf 'Name=%s\n' "$display_name"
+    printf 'Comment=%s\n' "$description"
+    printf 'Exec=omarchy-app-run %s %%U\n' "$app_id"
+    printf 'Icon=%s\n' "$icon_path"
+    printf 'StartupWMClass=%s\n' "$app_name"
+    printf 'Terminal=false\n'
+  } >"$desktop_tmp"
+  chmod 0644 "$desktop_tmp"
+  mv "$desktop_tmp" "$DESKTOP_DIR/omarchy-app-${app_id}.desktop"
+
+  # Write lock.json atomically.
+  local now_iso lock_tmp
+  now_iso=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+  [[ -n $installed_at ]] || installed_at="$now_iso"
+  lock_tmp=$(mktemp "$STATE_DIR/$app_id/.lock.json.XXXXXX")
+  python3 - "$eval_json" "$lock_url" "$resolved_ref" "$new_sha" "$installed_at" "$now_iso" "$CURRENT_STAGE/out/abi.json" >"$lock_tmp" <<'PY'
+import json
+import os
+import sys
+
+info = json.loads(sys.argv[1])
+url, ref, commit, installed_at, updated_at, abi_path = sys.argv[2:8]
+
+abi_libs = []
+if os.path.isfile(abi_path):
+  try:
+    with open(abi_path, "r", encoding="utf-8") as fh:
+      raw_abi = json.load(fh)
+    if isinstance(raw_abi, list):
+      abi_libs = [str(x) for x in raw_abi]
+    elif isinstance(raw_abi, dict):
+      for k in ("abi_libs", "needed", "libs"):
+        if isinstance(raw_abi.get(k), list):
+          abi_libs = [str(x) for x in raw_abi[k]]
+          break
+  except Exception:
+    abi_libs = []
+
+lock = {
+  "id": info["id"],
+  "name": info["name"],
+  "display_name": info["display_name"],
+  "version": info["version"],
+  "url": url,
+  "ref": ref,
+  "commit": commit,
+  "installed_at": installed_at,
+  "updated_at": updated_at,
+  "approved_permissions": info["permissions"],
+  "abi_libs": abi_libs,
+}
+print(json.dumps(lock, indent=2))
+PY
+  chmod 0644 "$lock_tmp"
+  mv "$lock_tmp" "$lock_file"
+
+  exec 9>&-
+
+  rm -rf "$CURRENT_STAGE"
+  CURRENT_STAGE=""
+
+  echo "Updated $app_id ($display_name v$new_version @ ${new_sha:0:12})."
+}
+
+while (( $# > 0 )); do
+  case "$1" in
+  --ref)
+    (( $# >= 2 )) && [[ -n $2 ]] || fail "--ref requires a non-empty value"
+    REQUESTED_REF="$2"
+    shift 2
+    ;;
+  --ref=*)
+    REQUESTED_REF="${1#--ref=}"
+    [[ -n $REQUESTED_REF ]] || fail "--ref requires a non-empty value"
+    shift
+    ;;
+  --ai)
+    USE_AI=1
+    shift
+    ;;
+  --allow-escalation)
+    ALLOW_ESCALATION=1
+    shift
+    ;;
+  --yes | -y)
+    ASSUME_YES=1
+    shift
+    ;;
+  -h | --help)
+    echo "Usage: omarchy app update [<app-id>] [--ref <tag|sha>] [--ai] [--allow-escalation] [--yes]"
+    exit 0
+    ;;
+  -*)
+    fail "unknown option: $1"
+    ;;
+  *)
+    [[ -z $TARGET_ID ]] || fail "unexpected argument: $1"
+    TARGET_ID="$1"
+    shift
+    ;;
+  esac
+done
+
+if [[ -n $REQUESTED_REF ]]; then
+  if ! (LC_ALL=C; [[ $REQUESTED_REF =~ ^[A-Za-z0-9._/+-]+$ ]]) || [[ $REQUESTED_REF == -* || $REQUESTED_REF == *..* ]]; then
+    fail "invalid --ref '$REQUESTED_REF'"
+  fi
+fi
+
+if [[ -n $REQUESTED_REF && -z $TARGET_ID ]]; then
+  fail "--ref requires an explicit <app-id>"
+fi
+
+targets=()
+if [[ -n $TARGET_ID ]]; then
+  valid_app_id "$TARGET_ID" || fail "invalid app id '$TARGET_ID'"
+  [[ -f $STATE_DIR/$TARGET_ID/lock.json ]] || fail "app '$TARGET_ID' is not installed"
+  targets=("$TARGET_ID")
+else
+  if [[ -d $STATE_DIR ]]; then
+    for lock_file in "$STATE_DIR"/*/lock.json; do
+      [[ -f $lock_file ]] || continue
+      candidate=$(basename -- "$(dirname -- "$lock_file")")
+      valid_app_id "$candidate" || continue
+      targets+=("$candidate")
+    done
+  fi
+  if (( ${#targets[@]} == 0 )); then
+    echo "No community apps installed."
+    exit 0
+  fi
+fi
+
+rc=0
+for id in "${targets[@]}"; do
+  update_one "$id" || rc=1
+done
+
+exit "$rc"

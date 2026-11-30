@@ -1,0 +1,117 @@
+#!/bin/bash
+
+# omarchy:group=app
+# omarchy:name=list
+# omarchy:summary=List installed community apps
+# omarchy:args=[--json]
+
+set -euo pipefail
+
+APPS_DIR="${OMARCHY_APPS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/apps}"
+STATE_DIR="${OMARCHY_APPS_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/apps}"
+
+JSON_OUT=0
+
+fail() {
+  echo "omarchy-app-list: $*" >&2
+  exit 1
+}
+
+while (( $# > 0 )); do
+  case "$1" in
+  --json)
+    JSON_OUT=1
+    shift
+    ;;
+  -h | --help)
+    echo "Usage: omarchy app list [--json]"
+    exit 0
+    ;;
+  *)
+    fail "unknown option: $1"
+    ;;
+  esac
+done
+
+python3 - "$APPS_DIR" "$STATE_DIR" "$JSON_OUT" <<'PY'
+import json
+import os
+import re
+import subprocess
+import sys
+
+apps_dir, state_dir, json_flag = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
+id_re = re.compile(r"^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$")
+name_re = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+missing_re = re.compile(r"^\s*([^\s]+)\s+=>\s+not found\b")
+
+def check_abi(binary_path):
+  if not binary_path or not os.path.isfile(binary_path) or os.path.islink(binary_path):
+    return False, "missing", []
+  proc = subprocess.run(
+    ["ldd", "--", binary_path],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.STDOUT,
+    text=True,
+    check=False,
+  )
+  missing = []
+  for line in proc.stdout.splitlines():
+    m = missing_re.match(line)
+    if m:
+      missing.append(m.group(1))
+  if missing:
+    return False, "broken", missing
+  return True, "ok", []
+
+records = []
+if os.path.isdir(state_dir):
+  for entry in sorted(os.listdir(state_dir)):
+    if not id_re.match(entry):
+      continue
+    lock_path = os.path.join(state_dir, entry, "lock.json")
+    if not os.path.isfile(lock_path):
+      continue
+    try:
+      with open(lock_path, "r", encoding="utf-8") as fh:
+        lock = json.load(fh)
+    except Exception:
+      continue
+    if not isinstance(lock, dict):
+      continue
+    name = str(lock.get("name") or "")
+    binary_path = os.path.join(apps_dir, entry, "bin", name) if name_re.match(name) else ""
+    abi_ok, abi_status, missing_libs = check_abi(binary_path)
+    records.append({
+      "id": entry,
+      "name": name,
+      "display_name": str(lock.get("display_name") or ""),
+      "version": str(lock.get("version") or ""),
+      "url": str(lock.get("url") or ""),
+      "ref": str(lock.get("ref") or ""),
+      "commit": str(lock.get("commit") or ""),
+      "installed_at": str(lock.get("installed_at") or ""),
+      "updated_at": str(lock.get("updated_at") or ""),
+      "approved_permissions": lock.get("approved_permissions") if isinstance(lock.get("approved_permissions"), list) else [],
+      "abi_libs": lock.get("abi_libs") if isinstance(lock.get("abi_libs"), list) else [],
+      "abi_ok": abi_ok,
+      "abi_status": abi_status,
+      "missing_libs": missing_libs,
+    })
+
+if json_flag:
+  print(json.dumps(records, indent=2))
+  sys.exit(0)
+
+if not records:
+  print("No community apps installed.")
+  sys.exit(0)
+
+print(f"{'ID':<28} {'VERSION':<10} {'REF':<12} {'PERMISSIONS':<22} {'ABI':<18} {'NAME'}")
+for r in records:
+  perms = ",".join(r["approved_permissions"]) if r["approved_permissions"] else "none"
+  abi = r["abi_status"]
+  if abi == "broken" and r["missing_libs"]:
+    abi = f"broken ({r['missing_libs'][0]})"
+  print(f"{r['id']:<28} {r['version']:<10} {r['ref']:<12} {perms:<22} {abi:<18} {r['display_name']}")
+PY
