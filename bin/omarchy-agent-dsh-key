@@ -36,6 +36,12 @@ if [[ $1 == "remove" && ! -e $env_file ]]; then
   exit 0
 fi
 
+# A .env linked into the user's dotfiles is their arrangement to keep: the
+# file it points to is the one rewritten, and the link stays.
+if [[ -L $env_file ]]; then
+  env_file=$(realpath -m -- "$env_file") || exit 1
+fi
+
 umask 077
 mkdir -p "$dsh_home" || exit 1
 
@@ -44,10 +50,11 @@ mkdir -p "$dsh_home" || exit 1
 exec 9>"$dsh_home/.env.omarchy-lock"
 flock 9
 
-# The replacement is assembled whole in a file of its own, private from birth
-# and renamed over the old one only once complete, so a failure reading the
-# old one leaves it untouched and the key never exists in a readable file.
-merged=$(mktemp "$dsh_home/.env.omarchy-new.XXXXXX") || exit 1
+# The replacement is assembled whole in a file of its own beside the old one,
+# private from birth and renamed over it only once complete, so a failure
+# reading the old one leaves it untouched and the key never exists in a
+# readable file.
+merged=$(mktemp "${env_file%/*}/.env.omarchy-new.XXXXXX") || exit 1
 trap 'rm -f -- "$merged"' EXIT
 if [[ -f $env_file ]]; then
   grep -v '^DEEPSEEK_API_KEY=' "$env_file" >"$merged"

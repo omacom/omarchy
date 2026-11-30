@@ -741,6 +741,23 @@ pass "removing DeepSeek takes the key back from dsh"
 grep -qx 'omarchy.agents showAgent fireworks false' "$OMARCHY_TEST_BAR_LOG" ||
   fail "removing Fireworks hides it, so a key read elsewhere doesn't bring it back" "$(cat "$OMARCHY_TEST_BAR_LOG")"
 
+# A .env linked into the user's dotfiles is rewritten through the link: the
+# link stays, and the file it points to carries the key and gives it back.
+mkdir -p "$HOME/dotfiles"
+printf 'OTHER_TOOL=1\n' >"$HOME/dotfiles/dsh.env"
+ln -sfn "$HOME/dotfiles/dsh.env" "$HOME/.dsh/.env"
+omarchy-agent-dsh-key add <<<"ds_linked" >/dev/null 2>&1
+[[ -L $HOME/.dsh/.env && $(readlink "$HOME/.dsh/.env") == "$HOME/dotfiles/dsh.env" ]] ||
+  fail "a .env linked into the user's dotfiles stays a link" "$(ls -l "$HOME/.dsh/.env")"
+[[ $(cat "$HOME/dotfiles/dsh.env") == $'OTHER_TOOL=1\nDEEPSEEK_API_KEY=ds_linked' ]] ||
+  fail "the key reaches the file the .env link points to" "$(cat "$HOME/dotfiles/dsh.env")"
+[[ $(stat -c %a "$HOME/dotfiles/dsh.env") == 600 && "$(ls -A "$HOME/dotfiles")" == "dsh.env" ]] ||
+  fail "the linked file is owner-only and nothing is left beside it" "$(ls -la "$HOME/dotfiles")"
+omarchy-agent-dsh-key remove
+[[ -L $HOME/.dsh/.env && $(cat "$HOME/dotfiles/dsh.env") == "OTHER_TOOL=1" ]] ||
+  fail "removing the sign-in takes the key back out of the linked file, link kept" "$(ls -l "$HOME/.dsh/.env") $(cat "$HOME/dotfiles/dsh.env")"
+pass "a .env linked into the user's dotfiles is rewritten through the link"
+
 # Gemini has no logout, so its sign-in is cleared where agy keeps it, and a
 # keyring that won't let it go fails the removal, hiding nothing.
 mkdir -p "$HOME/.gemini/antigravity-cli"
