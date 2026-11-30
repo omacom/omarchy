@@ -151,6 +151,12 @@ Item {
           readonly property int dividerWidth: Math.max(1, Style.space(1))
           readonly property int wordGap: Style.space(10)
           readonly property int caretInset: caretWidth + Style.space(6)
+          // Right-to-left languages mirror the card; the rows flip on their
+          // own, and what is placed by x flips here.
+          readonly property bool mirrored: LayoutMirroring.enabled
+          function placeX(container, x, width) {
+            return line.mirrored ? container.width - x - width : x
+          }
 
           // The caret sits in the gap after what has been typed, so nothing
           // moves when it passes from the minutes to the message.
@@ -160,7 +166,8 @@ Item {
             spacing: line.wordGap
             // Matches the caret's room before the message, so the divider
             // sits midway between the two parts.
-            rightPadding: line.caretInset
+            leftPadding: line.mirrored ? line.caretInset : 0
+            rightPadding: line.mirrored ? 0 : line.caretInset
 
             Item {
               anchors.verticalCenter: parent.verticalCenter
@@ -181,7 +188,7 @@ Item {
 
               Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                x: root.entry.minutes ? parent.width + Math.round((line.wordGap - line.caretWidth) / 2) : 0
+                x: line.placeX(parent, root.entry.minutes ? parent.width + Math.round((line.wordGap - line.caretWidth) / 2) : 0, width)
                 visible: root.entry.field === "minutes"
                 width: line.caretWidth
                 height: line.caretHeight
@@ -217,7 +224,7 @@ Item {
             Text {
               id: messageText
               textFormat: Text.PlainText
-              x: line.caretInset
+              x: line.placeX(parent, line.caretInset, width)
               anchors.verticalCenter: parent.verticalCenter
               width: Math.min(implicitWidth, parent.width - line.caretInset - line.wordGap)
               text: root.entry.message || I18n.t("reminders.messagePrompt")
@@ -230,7 +237,7 @@ Item {
 
             Rectangle {
               anchors.verticalCenter: parent.verticalCenter
-              x: root.entry.message ? messageText.x + Math.min(messageText.width, messageText.contentWidth) + Math.round((line.wordGap - line.caretWidth) / 2) : line.caretInset - line.caretWidth - Style.space(3)
+              x: line.placeX(parent, root.entry.message ? line.caretInset + Math.min(messageText.width, messageText.contentWidth) + Math.round((line.wordGap - line.caretWidth) / 2) : line.caretInset - line.caretWidth - Style.space(3), width)
               visible: root.entry.field === "message"
               width: line.caretWidth
               height: line.caretHeight
