@@ -350,14 +350,16 @@ Panel {
     if (action) pendingTimeout.restart()
   }
 
-  function deviceCommand(action, address) {
-    return ["omarchy-bluetooth", action, "--", address]
+  // The BlueZ object path names the adapter that owns the device, so a device
+  // on a second adapter is driven there rather than on the default controller.
+  function deviceCommand(action, device) {
+    return ["omarchy-bluetooth", action, "--", device.dbusPath || device.address]
   }
 
   function runDeviceAction(device, action, pending) {
     if (!device || !device.address) return
     setPendingAction(device.address, pending)
-    Quickshell.execDetached(deviceCommand(action, device.address))
+    Quickshell.execDetached(deviceCommand(action, device))
   }
 
   function connectDevice(device) {
@@ -369,11 +371,7 @@ Panel {
   function disconnectDevice(device) {
     if (!device || !device.address) return
     if (!device.connected) return
-    setPendingAction(device.address, "disconnecting")
-    // Keep the native D-Bus disconnect so devices on a secondary adapter drop
-    // too, alongside the CLI call on the default controller.
-    if (device.disconnect) device.disconnect()
-    Quickshell.execDetached(deviceCommand("disconnect", device.address))
+    runDeviceAction(device, "disconnect", "disconnecting")
   }
 
   function forgetDevice(device) {

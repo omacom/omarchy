@@ -37,10 +37,15 @@ Usage: omarchy bluetooth [--json] <command> [args...]
   disconnect <device> [--json]            Disconnect a device (name or MAC address)
   forget <device> [--json]                Disconnect and remove a paired device
   trust | untrust <device> [--json]       Trust or untrust a device
+
+A <device> is a name, a MAC address, or a BlueZ object path
+(/org/bluez/hciN/dev_...). Devices on every adapter are listed and controlled;
+scan uses the default adapter.
 """
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
+DEVICE_PATH_RE = re.compile(r"^/org/bluez/hci[0-9]+/dev_([0-9A-F]{2}_){5}[0-9A-F]{2}$")
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 
@@ -274,15 +279,162 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
     return info
 
 
-def list_devices(
+# bluetoothctl only sees its default controller, so a device that belongs to a
+# second adapter (a USB dongle next to the built-in one) is invisible to it.
+# Those devices are read and driven over D-Bus instead. The default controller
+# keeps going through bluetoothctl, which also supplies its pairing agent.
+PROFILE_NAMES = {
+    "0000110a": "Audio Source",
+    "0000110b": "Audio Sink",
+    "0000110c": "A/V Remote Control Target",
+    "0000110d": "Advanced Audio Distribution",
+    "0000110e": "A/V Remote Control",
+    "00001108": "Headset",
+    "00001112": "Headset AG",
+    "0000111e": "Handsfree",
+    "0000111f": "Handsfree Audio Gateway",
+    "00001124": "Human Interface Device",
+    "00001812": "Human Interface Device",
+    "0000180f": "Battery Service",
+}
+
+
+def bluez_objects() -> dict:
+    try:
+        proc = run_cmd(
+            [
+                "busctl", "--system", "--json=short", "call", "org.bluez", "/",
+                "org.freedesktop.DBus.ObjectManager", "GetManagedObjects",
+            ],
+            timeout=5,
+        )
+    except (RuntimeError, OSError):
+        return {}
+    if proc.returncode != 0:
+        return {}
+    try:
+        objects = json.loads(proc.stdout)["data"][0]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return {}
+    return objects if isinstance(objects, dict) else {}
+
+
+def dbus_value(props: dict, key: str, default=None):
+    entry = props.get(key)
+    return entry.get("data", default) if isinstance(entry, dict) else default
+
+
+def default_controller_address() -> str:
+    proc = bt_cmd(["list"], timeout=5)
+    for line in strip_ansi(proc.stdout).splitlines():
+        m = re.match(r"^Controller\s+([0-9A-Fa-f:]{17})\s+.*\[default\]\s*$", line.strip())
+        if m:
+            return normalize_mac(m.group(1))
+    return ""
+
+
+def remote_device_info(path: str, interfaces: dict) -> dict:
+    props = interfaces.get("org.bluez.Device1", {})
+    addr = normalize_mac(str(dbus_value(props, "Address", "")))
+    name = str(dbus_value(props, "Name", "") or "")
+    alias = str(dbus_value(props, "Alias", "") or "") or name or addr
+    profiles: list[str] = []
+    for uuid in dbus_value(props, "UUIDs", []) or []:
+        prof = PROFILE_NAMES.get(str(uuid)[:8].lower(), str(uuid))
+        if prof not in profiles:
+            profiles.append(prof)
+    battery = dbus_value(interfaces.get("org.bluez.Battery1", {}), "Percentage")
+    rssi = dbus_value(props, "RSSI")
+    return {
+        "address": addr,
+        "name": name,
+        "alias": alias,
+        "label": name or alias or addr,
+        "icon": str(dbus_value(props, "Icon", "") or ""),
+        "paired": bool(dbus_value(props, "Paired", False)),
+        "bonded": bool(dbus_value(props, "Bonded", False)),
+        "trusted": bool(dbus_value(props, "Trusted", False)),
+        "blocked": bool(dbus_value(props, "Blocked", False)),
+        "connected": bool(dbus_value(props, "Connected", False)),
+        "rssi": int(rssi) if isinstance(rssi, int) else None,
+        "battery": int(battery) if isinstance(battery, int) else None,
+        "profiles": profiles,
+    }
+
+
+def remote_devices(objects: dict | None = None) -> list[tuple[dict, str]]:
+    """Devices on every adapter except bluetoothctl's default controller."""
+    objects = bluez_objects() if objects is None else objects
+    default_addr = default_controller_address() if objects else ""
+    default_paths = {
+        path
+        for path, ifaces in objects.items()
+        if normalize_mac(str(dbus_value(ifaces.get("org.bluez.Adapter1", {}), "Address", ""))) == default_addr
+    }
+    found = []
+    for path, ifaces in sorted(objects.items()):
+        if "org.bluez.Device1" not in ifaces or not DEVICE_PATH_RE.match(path):
+            continue
+        if path.rsplit("/", 1)[0] in default_paths:
+            continue
+        info = remote_device_info(path, ifaces)
+        if is_mac(info["address"]):
+            found.append((info, path))
+    return found
+
+
+def device_rank(d: dict) -> tuple[bool, bool]:
+    return (d["connected"], d["paired"] or d["bonded"] or d["trusted"])
+
+
+def read_remote_device(path: str) -> dict | None:
+    for info, p in remote_devices():
+        if p == path:
+            return info
+    return None
+
+
+def read_device_state(address: str, path: str | None) -> dict | None:
+    return read_remote_device(path) if path else read_device_info(address)
+
+
+def busctl(args: list[str], *, timeout: float = 10) -> None:
+    run_cmd(["busctl", "--system", f"--timeout={int(timeout)}", *args], timeout=timeout + 5, check=True)
+
+
+def device_method(path: str, method: str, *, timeout: float = 20) -> None:
+    busctl(["call", "org.bluez", path, "org.bluez.Device1", method], timeout=timeout)
+
+
+def set_trusted(path: str, trusted: bool) -> None:
+    busctl(["set-property", "org.bluez", path, "org.bluez.Device1", "Trusted", "b", "true" if trusted else "false"])
+
+
+def ensure_adapter_powered(path: str) -> None:
+    adapter = path.rsplit("/", 1)[0]
+    ifaces = bluez_objects().get(adapter, {})
+    if dbus_value(ifaces.get("org.bluez.Adapter1", {}), "Powered", False):
+        return
+    # Lifts the rfkill soft block Omarchy uses for "off"; BlueZ refuses to power
+    # an adapter while it is set. The helper only checks the default controller,
+    # so this adapter is powered explicitly afterwards.
+    run_cmd([power_bin(), "on"], timeout=15)
+    busctl(["set-property", "org.bluez", adapter, "org.bluez.Adapter1", "Powered", "b", "true"])
+
+
+def list_devices(**kwargs) -> list[dict]:
+    return [info for info, _path in collect_devices(**kwargs)]
+
+
+def collect_devices(
     *,
     include_unnamed: bool = False,
     filters: list[str] | None = None,
     strict: bool = False,
-) -> list[dict]:
+) -> list[tuple[dict, str | None]]:
     queries = [["devices", f] for f in filters] if filters else [["devices"]]
     seen: set[str] = set()
-    devices: list[dict] = []
+    devices: list[tuple[dict, str | None]] = []
     for query_args in queries:
         proc = bt_cmd(query_args, timeout=5, check=True)
         for line in strip_ansi(proc.stdout).splitlines():
@@ -305,28 +457,67 @@ def list_devices(
             known = info["connected"] or info["paired"] or info["trusted"]
             if not include_unnamed and not known and not has_human_name(info["name"], info["alias"]):
                 continue
-            devices.append(info)
+            devices.append((info, None))
+
+    by_address = {d["address"]: i for i, (d, _p) in enumerate(devices)}
+    for info, path in remote_devices():
+        if filters and not any(info.get(f.lower()) for f in filters):
+            continue
+        known = info["connected"] or info["paired"] or info["trusted"]
+        if not include_unnamed and not known and not has_human_name(info["name"], info["alias"]):
+            continue
+        existing = by_address.get(info["address"])
+        if existing is None:
+            by_address[info["address"]] = len(devices)
+            devices.append((info, path))
+        elif device_rank(info) > device_rank(devices[existing][0]):
+            devices[existing] = (info, path)
 
     devices.sort(
-        key=lambda d: (
-            not d["connected"],
-            not (d["paired"] or d["trusted"]),
-            d["label"].lower(),
-            d["address"],
+        key=lambda entry: (
+            not entry[0]["connected"],
+            not (entry[0]["paired"] or entry[0]["trusted"]),
+            entry[0]["label"].lower(),
+            entry[0]["address"],
         )
     )
     return devices
 
 
-def resolve_device(query: str) -> tuple[dict, bool]:
+def resolve_device(query: str) -> tuple[dict, bool, str | None]:
+    """Find a device by name, MAC, or object path.
+
+    The path is None for a device on the default controller (driven through
+    bluetoothctl) and the BlueZ object path for one on another adapter.
+    """
     raw = query.strip()
     if not raw:
         raise UsageError("device name must not be empty")
+    if raw.startswith("/"):
+        if not DEVICE_PATH_RE.match(raw):
+            raise UsageError(f"invalid BlueZ device path '{raw}'")
+        objects = bluez_objects()
+        ifaces = objects.get(raw, {})
+        if "org.bluez.Device1" not in ifaces:
+            raise RuntimeError(f"Bluetooth device '{raw}' not available")
+        for info, path in remote_devices(objects):
+            if path == raw:
+                return info, True, path
+        # On the default controller. Its live Address, not the path: BlueZ keeps
+        # the path when an LE address resolves to its identity after pairing.
+        raw = str(dbus_value(ifaces["org.bluez.Device1"], "Address", ""))
+        if not is_mac(raw):
+            raise RuntimeError(f"Bluetooth device '{query}' not available")
     if is_mac(raw):
         addr = normalize_mac(raw)
+        candidates = []
         info = read_device_info(addr)
         if info is not None:
-            return info, True
+            candidates.append((info, None))
+        candidates += [(d, p) for d, p in remote_devices() if d["address"] == addr]
+        if candidates:
+            best, path = max(candidates, key=lambda c: device_rank(c[0]))
+            return best, True, path
         return (
             {
                 "address": addr,
@@ -344,30 +535,31 @@ def resolve_device(query: str) -> tuple[dict, bool]:
                 "profiles": [],
             },
             False,
+            None,
         )
 
     q = raw.lower()
-    devices = list_devices(include_unnamed=True, strict=True)
+    entries = collect_devices(include_unnamed=True, strict=True)
     exact = [
-        d
-        for d in devices
+        (d, p)
+        for d, p in entries
         if d["name"].lower() == q or d["alias"].lower() == q or d["label"].lower() == q
     ]
     if len(exact) == 1:
-        return exact[0], True
+        return exact[0][0], True, exact[0][1]
     if len(exact) > 1:
-        choices = ", ".join(f"{d['label']} ({d['address']})" for d in exact)
+        choices = ", ".join(f"{d['label']} ({d['address']})" for d, _p in exact)
         raise RuntimeError(f"multiple Bluetooth devices match '{query}': {choices}")
 
     partial = [
-        d
-        for d in devices
+        (d, p)
+        for d, p in entries
         if q in d["name"].lower() or q in d["alias"].lower() or q in d["label"].lower()
     ]
     if len(partial) == 1:
-        return partial[0], True
+        return partial[0][0], True, partial[0][1]
     if len(partial) > 1:
-        choices = ", ".join(f"{d['label']} ({d['address']})" for d in partial)
+        choices = ", ".join(f"{d['label']} ({d['address']})" for d, _p in partial)
         raise RuntimeError(f"ambiguous Bluetooth device '{query}'; matches: {choices}")
 
     raise RuntimeError(f"Bluetooth device '{query}' not found (run `omarchy bluetooth scan` first)")
@@ -525,9 +717,47 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
     pos = strip_double_dash(args)
     if len(pos) != 1:
         raise UsageError(f"Usage: omarchy bluetooth {action} <device>")
-    dev, known_in_bluez = resolve_device(pos[0])
+    dev, known_in_bluez, path = resolve_device(pos[0])
     addr = dev["address"]
     label = dev["label"]
+
+    # A device on another adapter (path set) goes over D-Bus to that adapter;
+    # one on the default controller goes through bluetoothctl.
+    def power_on() -> None:
+        if path:
+            ensure_adapter_powered(path)
+        else:
+            ensure_powered()
+
+    def device_call(verb: str, timeout: int, *, check: bool = True) -> None:
+        try:
+            if path:
+                device_method(path, verb.capitalize(), timeout=timeout)
+            else:
+                bt_cmd(["--timeout", str(timeout), verb, addr], timeout=timeout + 5, check=True)
+        except RuntimeError:
+            if check:
+                raise
+
+    def set_trust(trusted: bool, *, check: bool = True) -> None:
+        try:
+            if path:
+                set_trusted(path, trusted)
+            else:
+                bt_cmd(["trust" if trusted else "untrust", addr], timeout=10, check=True)
+        except RuntimeError:
+            if check:
+                raise
+
+    def remove() -> None:
+        if path:
+            adapter = path.rsplit("/", 1)[0]
+            busctl(["call", "org.bluez", adapter, "org.bluez.Adapter1", "RemoveDevice", "o", path])
+        else:
+            bt_cmd(["--timeout", "10", "remove", addr], timeout=15, check=True)
+
+    def reread() -> dict | None:
+        return read_device_state(addr, path)
 
     if action == "info":
         if not known_in_bluez:
@@ -536,15 +766,15 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
         return 0
 
     if action == "pair":
-        ensure_powered()
+        power_on()
         if not dev["paired"]:
-            bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
-            after_pair = read_device_info(addr)
+            device_call("pair", 20)
+            after_pair = reread()
             if not after_pair or not after_pair["paired"]:
                 raise RuntimeError(f"timed out pairing with {label} ({addr})")
-        bt_cmd(["trust", addr], timeout=10, check=True)
-        bt_cmd(["--timeout", "20", "connect", addr], timeout=25, check=True)
-        updated = read_device_info(addr)
+        set_trust(True)
+        device_call("connect", 20)
+        updated = reread()
         if not updated or not updated["connected"]:
             raise RuntimeError(f"timed out connecting to {label} ({addr})")
         if as_json:
@@ -554,11 +784,11 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
         return 0
 
     if action == "connect":
-        ensure_powered()
+        power_on()
         if dev["paired"] and not dev["trusted"]:
-            bt_cmd(["trust", addr], timeout=10, check=False)
-        bt_cmd(["--timeout", "20", "connect", addr], timeout=25, check=True)
-        updated = read_device_info(addr)
+            set_trust(True, check=False)
+        device_call("connect", 20)
+        updated = reread()
         if not updated or not updated["connected"]:
             raise RuntimeError(f"timed out connecting to {label} ({addr})")
         if as_json:
@@ -568,8 +798,8 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
         return 0
 
     if action == "disconnect":
-        bt_cmd(["--timeout", "10", "disconnect", addr], timeout=15, check=True)
-        updated = read_device_info(addr)
+        device_call("disconnect", 10)
+        updated = reread()
         if updated and updated["connected"]:
             raise RuntimeError(f"timed out disconnecting {label} ({addr})")
         result = updated or {**dev, "connected": False}
@@ -580,10 +810,11 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
         return 0
 
     if action == "forget":
-        ensure_powered()
+        # BlueZ refuses to remove a device from an unpowered adapter.
+        power_on()
         if dev["connected"]:
-            bt_cmd(["--timeout", "10", "disconnect", addr], timeout=15, check=False)
-        bt_cmd(["--timeout", "10", "remove", addr], timeout=15, check=True)
+            device_call("disconnect", 10, check=False)
+        remove()
         if as_json:
             print(json.dumps({"forgotten": {"address": addr, "label": label}}))
         else:
@@ -591,8 +822,8 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
         return 0
 
     if action in ("trust", "untrust"):
-        bt_cmd([action, addr], timeout=10, check=True)
-        updated = read_device_info(addr) or dev
+        set_trust(action == "trust")
+        updated = reread() or dev
         if as_json:
             print(json.dumps(updated))
         else:
