@@ -29,6 +29,7 @@ steps=(
   omarchy-update-aur-pkgs
   omarchy-restart-browser
   omarchy-update-mise
+  omarchy-plugin-update
   omarchy-update-orphan-pkgs
   omarchy-update-analyze-logs
   omarchy-done
@@ -51,6 +52,9 @@ printf '%s unattended=%s\n' "$step" "${OMARCHY_UPDATE_UNATTENDED:-}" >>"$STEP_LO
 if [[ ${0##*/} == "omarchy-update-orphan-pkgs" ]]; then
   printf '%s\n' "$@" >"$STEP_LOG.orphan-args"
 fi
+if [[ ${0##*/} == "omarchy-plugin-update" ]]; then
+  printf '%s\n' "$*" >"$STEP_LOG.plugin-args"
+fi
 if [[ ${0##*/} == "omarchy-shell" ]]; then
   printf '%s\n' "$*" >"$STEP_LOG.shell-args"
 fi
@@ -63,10 +67,14 @@ STUB
 done
 
 # OMARCHY_UPDATE_LOGGED stands in for the script(1) wrapper the update re-execs
-# itself under; the stubbed lock reports itself already held.
+# itself under; the stubbed lock reports itself already held. HOME is the
+# test's, so whether plugins are installed is up to the test.
+update_home="$test_tmp/home"
+mkdir -p "$update_home"
 run_update() {
   : >"$test_tmp/steps"
-  STEP_LOG="$test_tmp/steps" \
+  HOME="$update_home" \
+    STEP_LOG="$test_tmp/steps" \
     FAILING_STEP="${FAILING_STEP:-}" \
     OMARCHY_UPDATE_LOGGED=1 \
     PATH="$stub_bin:$PATH" \
@@ -104,6 +112,7 @@ expected_steps() {
     omarchy-update-aur-pkgs \
     omarchy-restart-browser \
     omarchy-update-boot \
+    ${PLUGINS:+omarchy-plugin-update} \
     omarchy-update-stay-awake \
     omarchy-update-restart
 }
@@ -163,6 +172,39 @@ NO_PENDING=1 run_update -y || fail "an update with nothing to migrate reports a 
 diff <(expected_steps "" "") <(steps_run) >"$test_tmp/order" ||
   fail "an update with nothing to migrate restarts the shell anyway" "$(cat "$test_tmp/order")"
 pass "an update restarts the shell before migrating only when migrations are pending"
+
+# Git-managed plugins update with the rest, once sudo is no longer held and
+# while Stay Awake still is. -y approves their changes; a person reviews them.
+# Plugins copied in by hand have nowhere to update from, so they add no step.
+mkdir -p "$update_home/.config/omarchy/plugins/copied.plugin"
+run_update -y || fail "an update with only copied plugins reports a failure"
+diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
+  fail "an update with only copied plugins tries to update them" "$(cat "$test_tmp/order")"
+pass "an update without git-managed plugins does not update plugins"
+
+mkdir -p "$update_home/.config/omarchy/plugins/test.plugin/.git"
+export PLUGINS=1
+run_update -y || fail "an update with plugins reports a failure"
+diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
+  fail "an update does not update git-managed plugins after the boot check" "$(cat "$test_tmp/order")"
+[[ $(cat "$test_tmp/steps.plugin-args") == "--yes" ]] ||
+  fail "an unattended update does not approve plugin updates" "$(cat "$test_tmp/steps.plugin-args")"
+pass "an unattended update updates git-managed plugins without asking"
+
+run_update </dev/null || fail "a confirmed update with plugins reports a failure"
+diff <(expected_steps confirmed) <(steps_run) >"$test_tmp/order" ||
+  fail "a confirmed update does not update git-managed plugins" "$(cat "$test_tmp/order")"
+[[ -z $(cat "$test_tmp/steps.plugin-args") ]] ||
+  fail "a confirmed update approves plugin changes without showing them" "$(cat "$test_tmp/steps.plugin-args")"
+pass "a confirmed update leaves each plugin's changes for the person to review"
+
+FAILING_STEP=omarchy-plugin-update run_update -y || fail "a failed plugin update fails the system update"
+diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
+  fail "a failed plugin update skips later update steps" "$(cat "$test_tmp/order")"
+grep -q "omarchy plugin update" "$test_tmp/err" || fail "the plugin update failure has no retry guidance"
+pass "a plugin failure still finishes the update and explains how to retry"
+unset PLUGINS
+rm -rf "$update_home/.config"
 
 # Migrations ship with the packages the upgrade installs and are written against
 # them. Running them against what is still on disk is the failure this ordering

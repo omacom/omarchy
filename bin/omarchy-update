@@ -152,8 +152,18 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   omarchy-update-boot || boot_verified=0
   end_update_authorization
 
-  # The sleep inhibitor covers AUR builds, hooks and mise as well. Release it
-  # before offering a reboot: a confirmed reboot can terminate this
+  # Git-managed shell plugins need no sudo, so they update after it ends. An
+  # interactive update shows each plugin's diff and asks; -y approves them. A
+  # plugin that fails to update must not hold back the update around it.
+  if compgen -G "$HOME/.config/omarchy/plugins/*/.git" >/dev/null; then
+    plugin_update_args=()
+    [[ ${OMARCHY_UPDATE_UNATTENDED:-} != 1 ]] || plugin_update_args=(--yes)
+    omarchy-plugin-update "${plugin_update_args[@]}" ||
+      echo -e "\e[33m\n$(omarchy-i18n update.pluginsFailed "'omarchy plugin update'")\e[0m" >&2
+  fi
+
+  # The sleep inhibitor covers AUR builds, hooks, mise and plugins as well.
+  # Release it before offering a reboot: a confirmed reboot can terminate this
   # process before its EXIT trap gets a chance to remove the persistent Stay
   # Awake marker.
   omarchy-update-stay-awake stop
