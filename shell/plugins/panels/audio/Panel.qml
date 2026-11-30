@@ -748,12 +748,14 @@ Panel {
         root.systemSoundsChannels = state.channels
       }
     }
-    onExited: root.flushSystemSounds()
+    // Deferred: the process still reports running while it signals exit, so a
+    // flush from here would find it busy and leave the queued value unsaved.
+    onExited: Qt.callLater(root.flushSystemSounds)
   }
 
   Process {
     id: systemSoundsWriter
-    onExited: root.flushSystemSounds()
+    onExited: Qt.callLater(root.flushSystemSounds)
   }
 
   Timer {
