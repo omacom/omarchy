@@ -7,7 +7,7 @@
 # restarts it too. Restarting under open windows would lose their tabs, so it
 # waits for them to close, unless forced, and only a restart someone asked for
 # says so.
-if omarchy-running-browser; then
+if omarchy-runs-browser; then
   case ${1:-} in
   --force) reopen=1 ;;
   --quiet) exit 0 ;;

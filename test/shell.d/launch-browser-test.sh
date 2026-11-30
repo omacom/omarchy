@@ -341,12 +341,12 @@ pass "a browser restart from the menu asks for its windows to be closed first"
 
 # Any browser's windows count as open, not just the hidden one's: a browser
 # started without the prewarm, as on a machine with too little memory for it.
-running_browser() { # <clients-json> <browser-pids>
-  PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_CLIENTS="$1" OMARCHY_TEST_MAINPID="$2" bash "$ROOT/bin/omarchy-running-browser"
+runs_browser() { # <clients-json> <browser-pids>
+  PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_CLIENTS="$1" OMARCHY_TEST_MAINPID="$2" bash "$ROOT/bin/omarchy-runs-browser"
 }
-running_browser '[{"pid": 777, "class": "firefox"}]' 777 || fail "a browser window outside the prewarm counts as open"
-running_browser '[{"pid": 1, "class": "Alacritty"}]' 777 && fail "a running browser with no windows doesn't count as open"
-running_browser '[{"pid": 1, "class": "Alacritty"}]' 0 && fail "no browser running doesn't count as open"
+runs_browser '[{"pid": 777, "class": "firefox"}]' 777 || fail "a browser window outside the prewarm counts as open"
+runs_browser '[{"pid": 1, "class": "Alacritty"}]' 777 && fail "a running browser with no windows doesn't count as open"
+runs_browser '[{"pid": 1, "class": "Alacritty"}]' 0 && fail "no browser running doesn't count as open"
 pass "any browser's windows count as open"
 
 # Forced, as after installing a browser extension someone agreed to restart
