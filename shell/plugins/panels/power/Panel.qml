@@ -120,8 +120,7 @@ Panel {
   }
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
   // The charger's rating and how its power is shared between battery and system.
-  readonly property var chargerFlow: root.discharging ? null
-    : Model.chargerFlow(root.batteryInfo, root.charging && !root.batteryFull && !root.chargeThresholdActive)
+  readonly property var chargerFlow: root.discharging ? null : Model.chargerFlow(root.batteryInfo)
   readonly property bool batteryFlowIdle: batteryFull || chargeThresholdActive
 
   // 0..1 charge level, used by the visual progress bar.
@@ -782,7 +781,7 @@ Panel {
                 ? Qt.rgba(Commons.Color.warning.r, Commons.Color.warning.g, Commons.Color.warning.b, 0.75)
                 : Qt.rgba(root.bar.foreground.r, root.bar.foreground.g, root.bar.foreground.b, 0.38)
 
-              Behavior on width { NumberAnimation { duration: Style.duration(320); easing.type: Easing.OutCubic } }
+              Behavior on width { NumberAnimation { duration: Style.duration(250); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
               Behavior on color { ColorAnimation { duration: Style.duration(220) } }
             }
 
@@ -795,7 +794,7 @@ Panel {
               width: chargerSection.flow ? Math.max(chargerTrack.height, chargerTrack.width * chargerSection.flow.batteryFraction) : 0
               color: root.batteryFillColor
 
-              Behavior on width { NumberAnimation { duration: Style.duration(320); easing.type: Easing.OutCubic } }
+              Behavior on width { NumberAnimation { duration: Style.duration(250); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
             }
           }
 
@@ -805,8 +804,10 @@ Panel {
 
             InfoPair {
               width: (parent.width - parent.spacing) / 2
-              label: Commons.I18n.t("power.chargerToBattery")
-              value: chargerSection.flow && chargerSection.flow.battery > 0 ? root.reading(Model.wattsReading(chargerSection.flow.battery)) : "-"
+              readonly property bool draining: chargerSection.flow !== null && chargerSection.flow.drain > 0
+              label: draining ? Commons.I18n.t("power.chargerFromBattery") : Commons.I18n.t("power.chargerToBattery")
+              value: draining ? root.reading(Model.wattsReading(chargerSection.flow.drain))
+                : chargerSection.flow && chargerSection.flow.battery > 0 ? root.reading(Model.wattsReading(chargerSection.flow.battery)) : "-"
             }
 
             InfoPair {
@@ -832,7 +833,7 @@ Panel {
             }
 
             Text {
-              text: Commons.I18n.t("power.chargerMaxed")
+              text: chargerSection.flow && chargerSection.flow.drain > 0 ? Commons.I18n.t("power.chargerShort") : Commons.I18n.t("power.chargerMaxed")
               textFormat: Text.PlainText
               color: Commons.Color.warning
               font.family: root.bar.fontFamily
