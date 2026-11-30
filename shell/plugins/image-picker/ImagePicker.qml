@@ -62,10 +62,14 @@ Item {
   property color foreground: Commons.Color.imagePicker.text
   property color selectedBorder: Commons.Color.imagePicker.selectedBorder
   property color unselectedBorder: Commons.Color.imagePicker.unselectedBorder
-  // The carousel is drawn for a 768px preview. A screen without room for
+  // The carousel is drawn for a 768×475 preview. A screen without room for
   // it and a margin either side gets the whole carousel scaled down in
   // proportion, so the selected image stays whole and its neighbours peek.
-  readonly property real fitScale: Math.min(1, Math.max(0.1, (panel.width - Style.space(96)) / 768))
+  // Height counts too: a landscape phone has the width but not the height,
+  // and the labels and filter below the preview have to stay on screen.
+  readonly property real fitScale: Math.min(1, Math.max(0.1, Math.min(
+    (panel.width - Style.space(96)) / 768,
+    (panel.height - Style.space(30) - bottomChromeHeight - Style.space(48)) / 475)))
   property int expandedWidth: Math.round(768 * fitScale)
   property int expandedHeight: Math.round(475 * fitScale)
   property int sliceWidth: Math.round(108 * fitScale)
