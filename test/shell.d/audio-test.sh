@@ -84,6 +84,21 @@ const jacks = { 'alsa_input.mic': true, 'alsa_input.headset': false }
 assertDeepEqual(audio.availableDevices([mic, headset], jacks, mic), [mic], 'audio leaves out an unplugged headset microphone')
 assertDeepEqual(audio.availableDevices([mic, headset], jacks, headset), [headset, mic], 'audio keeps the current device even when unplugged')
 
+// System sounds: the route-settings entry WirePlumber applies to every new
+// notification stream, read from pw-metadata (linear gain) onto the cubic
+// slider scale, and written back the same way.
+{
+  const found = 'Found "route-settings" metadata 46\n'
+  const entry = (value) => found + "update: id:0 key:'" + audio.systemSoundsKey + "' value:'" + value + "' type:'Spa:String:JSON'\n"
+  const quiet = audio.parseSystemSounds(entry('{"volume":0.125,"mute":true,"channels":["FL","FR"],"volumes":[0.125,0.125]}'))
+  assert(Math.abs(quiet.volume - 0.5) < 1e-9 && quiet.muted, 'audio reads system sounds on the cubic slider scale')
+  assertDeepEqual(audio.parseSystemSounds(found), { volume: 1, muted: false, channels: ['FL', 'FR'] }, 'system sounds never set play at full level')
+  assertEqual(audio.parseSystemSounds(''), null, 'no route-settings metadata leaves system sounds unknown')
+  assertEqual(audio.parseSystemSounds(entry('{"volume":')), null, 'a broken system sounds entry is not read as a level')
+  assertDeepEqual(JSON.parse(audio.systemSoundsValue(0.5, false, ['MONO'])), { volume: 0.125, mute: false, channels: ['MONO'], volumes: [0.125] },
+    'audio writes system sounds back as linear gain on every channel')
+}
+
 const nodes = requireFromRoot('shell/Commons/AudioNodesModel.js')
 
 for (const name of ['quickshell', 'quickshell-peak-monitor'])
