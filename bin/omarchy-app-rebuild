@@ -72,11 +72,12 @@ import sys
 binary_path = sys.argv[1]
 soname_re = re.compile(r"\A[A-Za-z0-9._+-]+\Z")
 ldconfig_re = re.compile(r"^\s*([^\s]+)\s+\([^)]*\)\s+=>\s+(.+)$")
-needed_re = re.compile(r"\(NEEDED\)\s+Shared library:\s+\[([^\]]+)\]")
+needed_re = re.compile(r"\(NEEDED\)\s+Shared library:\s+\[(.*)\]\s*$")
 disallowed_tag_re = re.compile(r"\((AUDIT|DEPAUDIT|RPATH|RUNPATH)\)")
+elf_type_re = re.compile(r"^\s*Type:\s+(EXEC|DYN)\b", re.MULTILINE)
 
 try:
-  fd = os.open(binary_path, os.O_RDONLY | os.O_NOFOLLOW)
+  fd = os.open(binary_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
 except OSError:
   sys.exit(0)
 try:
@@ -98,17 +99,17 @@ hdr = subprocess.run(
   text=True,
   check=False,
 )
-if hdr.returncode != 0:
+if hdr.returncode != 0 or hdr.stderr.strip() or not elf_type_re.search(hdr.stdout):
   sys.exit(0)
 
 dyn = subprocess.run(
-  ["readelf", "-d", "--", binary_path],
+  ["readelf", "-d", "--use-dynamic", "--", binary_path],
   stdout=subprocess.PIPE,
   stderr=subprocess.PIPE,
   text=True,
   check=False,
 )
-if dyn.returncode != 0:
+if dyn.returncode != 0 or dyn.stderr.strip():
   sys.exit(0)
 
 ldconfig_map = {}
@@ -177,7 +178,8 @@ rebuild_one() {
     return 1
   fi
 
-  local app_name display_name version url ref commit installed_at old_updated_at approved_perms_json
+  local orig_lock_sha app_name display_name version url ref commit installed_at approved_perms_json
+  orig_lock_sha=$(sha256sum -- "$lock_file" | awk '{print $1}') || return 1
   app_name=$(jq -r '.name // empty' "$lock_file") || return 1
   display_name=$(jq -r '.display_name // empty' "$lock_file") || return 1
   version=$(jq -r '.version // empty' "$lock_file") || return 1
@@ -185,7 +187,6 @@ rebuild_one() {
   ref=$(jq -r '.ref // empty' "$lock_file") || return 1
   commit=$(jq -r '.commit // empty' "$lock_file") || return 1
   installed_at=$(jq -r '.installed_at // empty' "$lock_file") || return 1
-  old_updated_at=$(jq -r '.updated_at // empty' "$lock_file") || return 1
   approved_perms_json=$(jq -c '.approved_permissions // []' "$lock_file") || return 1
 
   if ! valid_app_name "$app_name"; then
@@ -424,7 +425,7 @@ PY
   exec 9>>"$APPS_DIR/.apps.lock" || { rm -f -- "$lock_tmp"; clear_stage; return 1; }
   flock 9 || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
 
-  # Re-verify lock.json generation under the lock to prevent concurrent races.
+  # Re-verify exact lock.json content hash under the lock to prevent concurrent races.
   if [[ ! -f $lock_file || -L $lock_file || -L $app_dir ]]; then
     echo "omarchy-app-rebuild: '$app_id' state disappeared or changed while rebuilding" >&2
     exec 9>&-
@@ -432,11 +433,9 @@ PY
     clear_stage
     return 1
   fi
-  local cur_sha cur_updated_at cur_perms_json
-  cur_sha=$(jq -r '.commit // empty' "$lock_file" 2>/dev/null || true)
-  cur_updated_at=$(jq -r '.updated_at // empty' "$lock_file" 2>/dev/null || true)
-  cur_perms_json=$(jq -c '.approved_permissions // []' "$lock_file" 2>/dev/null || true)
-  if [[ $cur_sha != "$commit" || $cur_updated_at != "$old_updated_at" || $cur_perms_json != "$approved_perms_json" ]]; then
+  local cur_lock_sha=""
+  cur_lock_sha=$(sha256sum -- "$lock_file" 2>/dev/null | awk '{print $1}') || cur_lock_sha=""
+  if [[ -z $cur_lock_sha || $cur_lock_sha != "$orig_lock_sha" ]]; then
     echo "omarchy-app-rebuild: '$app_id' was modified concurrently during rebuild; aborting" >&2
     exec 9>&-
     rm -f -- "$lock_tmp"

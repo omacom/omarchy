@@ -64,6 +64,47 @@ safe_git() {
     "$@"
 }
 
+validate_url_no_creds() {
+  python3 -I - "$1" <<'PY'
+import re
+import sys
+import urllib.parse
+
+raw = sys.argv[1].strip()
+if not raw or any(ord(c) < 32 or ord(c) == 127 for c in raw):
+  print("invalid git URL in lockfile", file=sys.stderr)
+  sys.exit(1)
+
+if raw.startswith("file://"):
+  parts = urllib.parse.urlsplit(raw)
+  if parts.username is not None or parts.password is not None:
+    print("refusing URL containing embedded credentials", file=sys.stderr)
+    sys.exit(1)
+  if parts.netloc not in ("", "localhost"):
+    print(f"unsupported file:// host '{parts.netloc}'", file=sys.stderr)
+    sys.exit(1)
+  sys.exit(0)
+
+if "://" in raw:
+  parts = urllib.parse.urlsplit(raw)
+  scheme = (parts.scheme or "").lower()
+  if parts.password is not None:
+    print("refusing URL containing embedded password", file=sys.stderr)
+    sys.exit(1)
+  if scheme in ("http", "https", "ftp", "ftps") and parts.username is not None:
+    print("refusing HTTP(S)/FTP URL containing embedded credentials", file=sys.stderr)
+    sys.exit(1)
+  sys.exit(0)
+
+scp = re.match(r"\A(?:([^/@:]+)@)?([^/:]+):(.+)\Z", raw)
+if scp and not raw.startswith("/") and not raw.startswith("./") and not raw.startswith("../"):
+  user = scp.group(1) or ""
+  if ":" in user:
+    print("refusing URL containing embedded password", file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
 check_revocations() {
   local url="$1"
   local commit="$2"
@@ -89,7 +130,17 @@ except Exception as exc:
   print(f"invalid revocations file {revocations_path}: {exc}", file=sys.stderr)
   sys.exit(2)
 
-if not isinstance(data, dict) or data.get("schema_version") != 1:
+if not isinstance(data, dict):
+  print(f"invalid revocations root in {revocations_path}: must be an object", file=sys.stderr)
+  sys.exit(2)
+
+unknown_top = set(data.keys()) - {"schema_version", "revoked", "comment", "description"}
+if unknown_top:
+  print(f"unknown top-level keys in {revocations_path}: {sorted(unknown_top)}", file=sys.stderr)
+  sys.exit(2)
+
+schema_version = data.get("schema_version")
+if type(schema_version) is not int or schema_version != 1:
   print(f"unsupported or invalid revocations schema_version in {revocations_path}", file=sys.stderr)
   sys.exit(2)
 
@@ -150,6 +201,11 @@ for idx, entry in enumerate(revoked):
   if unknown:
     print(f"invalid revocation entry #{idx} in {revocations_path}: unknown keys {sorted(unknown)}", file=sys.stderr)
     sys.exit(2)
+
+  for key in ("url", "commit", "id", "reason", "date"):
+    if key in entry and entry[key] is None:
+      print(f"invalid revocation entry #{idx} in {revocations_path}: '{key}' must not be null", file=sys.stderr)
+      sys.exit(2)
 
   e_url = entry.get("url")
   e_commit = entry.get("commit")
@@ -266,13 +322,13 @@ update_one() {
     return 1
   fi
 
-  local lock_url old_sha old_ref old_version installed_at old_updated_at old_perms_json
+  local orig_lock_sha lock_url old_sha old_ref old_version installed_at old_perms_json
+  orig_lock_sha=$(sha256sum -- "$lock_file" | awk '{print $1}') || return 1
   lock_url=$(jq -r '.url // empty' "$lock_file") || return 1
   old_sha=$(jq -r '.commit // empty' "$lock_file") || return 1
   old_ref=$(jq -r '.ref // empty' "$lock_file") || return 1
   old_version=$(jq -r '.version // empty' "$lock_file") || return 1
   installed_at=$(jq -r '.installed_at // empty' "$lock_file") || return 1
-  old_updated_at=$(jq -r '.updated_at // empty' "$lock_file") || return 1
   old_perms_json=$(jq -c '.approved_permissions // []' "$lock_file") || return 1
 
   if [[ -z $lock_url || -z $old_sha ]]; then
@@ -285,7 +341,7 @@ update_one() {
     return 1
   fi
 
-  if ! omarchy-git-url-check "$lock_url"; then
+  if ! omarchy-git-url-check "$lock_url" || ! validate_url_no_creds "$lock_url"; then
     return 1
   fi
 
@@ -808,7 +864,7 @@ PY
   exec 9>>"$APPS_DIR/.apps.lock" || { rm -f -- "$lock_tmp"; clear_stage; return 1; }
   flock 9 || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
 
-  # Re-verify lock.json generation under the lock to prevent concurrent-update races.
+  # Re-verify exact lock.json content hash under the lock to prevent concurrent-update races.
   if [[ ! -f $lock_file || -L $lock_file || -L $app_dir ]]; then
     echo "omarchy-app-update: '$app_id' state disappeared or changed while updating" >&2
     exec 9>&-
@@ -816,11 +872,9 @@ PY
     clear_stage
     return 1
   fi
-  local cur_sha cur_updated_at cur_perms_json
-  cur_sha=$(jq -r '.commit // empty' "$lock_file" 2>/dev/null || true)
-  cur_updated_at=$(jq -r '.updated_at // empty' "$lock_file" 2>/dev/null || true)
-  cur_perms_json=$(jq -c '.approved_permissions // []' "$lock_file" 2>/dev/null || true)
-  if [[ $cur_sha != "$old_sha" || $cur_updated_at != "$old_updated_at" || $cur_perms_json != "$old_perms_json" ]]; then
+  local cur_lock_sha=""
+  cur_lock_sha=$(sha256sum -- "$lock_file" 2>/dev/null | awk '{print $1}') || cur_lock_sha=""
+  if [[ -z $cur_lock_sha || $cur_lock_sha != "$orig_lock_sha" ]]; then
     echo "omarchy-app-update: '$app_id' was modified concurrently during update; aborting" >&2
     exec 9>&-
     rm -f -- "$lock_tmp"

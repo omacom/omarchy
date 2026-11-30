@@ -46,8 +46,9 @@ id_re = re.compile(r"\A[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*\Z")
 name_re = re.compile(r"\A[a-z0-9][a-z0-9-]*\Z")
 soname_re = re.compile(r"\A[A-Za-z0-9._+-]+\Z")
 ldconfig_re = re.compile(r"^\s*([^\s]+)\s+\([^)]*\)\s+=>\s+(.+)$")
-needed_re = re.compile(r"\(NEEDED\)\s+Shared library:\s+\[([^\]]+)\]")
+needed_re = re.compile(r"\(NEEDED\)\s+Shared library:\s+\[(.*)\]\s*$")
 disallowed_tag_re = re.compile(r"\((AUDIT|DEPAUDIT|RPATH|RUNPATH)\)")
+elf_type_re = re.compile(r"^\s*Type:\s+(EXEC|DYN)\b", re.MULTILINE)
 
 def load_ldconfig_map():
   libs = {}
@@ -99,7 +100,7 @@ def check_abi(binary_path):
   if not binary_path:
     return False, "missing", []
   try:
-    fd = os.open(binary_path, os.O_RDONLY | os.O_NOFOLLOW)
+    fd = os.open(binary_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
   except OSError:
     return False, "missing", []
   try:
@@ -121,17 +122,17 @@ def check_abi(binary_path):
     text=True,
     check=False,
   )
-  if hdr.returncode != 0:
+  if hdr.returncode != 0 or hdr.stderr.strip() or not elf_type_re.search(hdr.stdout):
     return False, "broken", ["<invalid-elf>"]
 
   dyn = subprocess.run(
-    ["readelf", "-d", "--", binary_path],
+    ["readelf", "-d", "--use-dynamic", "--", binary_path],
     stdout=subprocess.PIPE,
     stderr=subprocess.PIPE,
     text=True,
     check=False,
   )
-  if dyn.returncode != 0:
+  if dyn.returncode != 0 or dyn.stderr.strip():
     return False, "broken", ["<invalid-elf>"]
 
   missing = []

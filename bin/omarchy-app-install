@@ -141,7 +141,17 @@ except Exception as exc:
   print(f"invalid revocations file {revocations_path}: {exc}", file=sys.stderr)
   sys.exit(2)
 
-if not isinstance(data, dict) or data.get("schema_version") != 1:
+if not isinstance(data, dict):
+  print(f"invalid revocations root in {revocations_path}: must be an object", file=sys.stderr)
+  sys.exit(2)
+
+unknown_top = set(data.keys()) - {"schema_version", "revoked", "comment", "description"}
+if unknown_top:
+  print(f"unknown top-level keys in {revocations_path}: {sorted(unknown_top)}", file=sys.stderr)
+  sys.exit(2)
+
+schema_version = data.get("schema_version")
+if type(schema_version) is not int or schema_version != 1:
   print(f"unsupported or invalid revocations schema_version in {revocations_path}", file=sys.stderr)
   sys.exit(2)
 
@@ -202,6 +212,11 @@ for idx, entry in enumerate(revoked):
   if unknown:
     print(f"invalid revocation entry #{idx} in {revocations_path}: unknown keys {sorted(unknown)}", file=sys.stderr)
     sys.exit(2)
+
+  for key in ("url", "commit", "id", "reason", "date"):
+    if key in entry and entry[key] is None:
+      print(f"invalid revocation entry #{idx} in {revocations_path}: '{key}' must not be null", file=sys.stderr)
+      sys.exit(2)
 
   e_url = entry.get("url")
   e_commit = entry.get("commit")
@@ -347,7 +362,6 @@ refuse_id_collision() {
   local app_id="$1"
   local url="$2"
   local existing_lock="$STATE_DIR/$app_id/lock.json"
-  local existing_source="$APPS_DIR/$app_id/source"
   local existing_owner="$APPS_DIR/$app_id/.owner.json"
   local existing_url=""
 
@@ -360,11 +374,6 @@ refuse_id_collision() {
     existing_url=$(jq -r '.url // empty' "$existing_owner" 2>/dev/null || true)
     if [[ -z $existing_url ]] || ! urls_match "$existing_url" "$url"; then
       fail "app id '$app_id' has preserved user data from another repository (${existing_url:-unknown}); run 'omarchy app remove $app_id --purge' first"
-    fi
-  elif [[ -d $existing_source/.git && ! -L $existing_source ]]; then
-    existing_url=$(safe_git -C "$existing_source" config --get remote.origin.url 2>/dev/null || true)
-    if [[ -z $existing_url ]] || ! urls_match "$existing_url" "$url"; then
-      fail "app id '$app_id' already exists from another repository (${existing_url:-unknown}); remove it first"
     fi
   elif [[ -e $APPS_DIR/$app_id || -L $APPS_DIR/$app_id ]]; then
     fail "app id '$app_id' already exists without verified ownership metadata; run 'omarchy app remove $app_id --purge' first"
