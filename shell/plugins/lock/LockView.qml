@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import QtQuick.Effects
 import qs.Commons
 import qs.Commons as Commons
@@ -10,14 +11,18 @@ Item {
 
   property bool showTouchKeyboard: false
 
+  FileView {
+    id: touchKeyboardOption
+    path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/omarchy/lock-touch-keyboard"
+    preload: true
+    printErrors: false
+  }
+
   function openTouchKeyboard() {
-    if (!inputEnabled || authenticatingPassword || Quickshell.env("OMARCHY_LOCK_TOUCH_KEYBOARD") !== "1") return
+    if (!inputEnabled || authenticatingPassword || !touchKeyboardOption.loaded) return
     wakeRequested()
     forcePasswordFocus()
     showTouchKeyboard = true
-    Qt.callLater(function() {
-      if (passwordInput.activeFocus && touchKeyboard.active) Qt.inputMethod.show()
-    })
   }
 
   property string backgroundPath: ""
@@ -314,16 +319,6 @@ Item {
       horizontalAlignment: Text.AlignHCenter
     }
 
-    Loader {
-      id: touchKeyboard
-      anchors.bottom: parent.bottom
-      anchors.horizontalCenter: parent.horizontalCenter
-      width: parent.width
-      active: root.showTouchKeyboard && root.inputEnabled && passwordInput.activeFocus
-      visible: active && item && item.active && !root.authenticatingPassword
-      source: active ? "QtPasswordPanel.qml" : ""
-    }
-
     // The crossed-out icon has no meaning to a user who has never seen it — it
     // is not intuitive that it signals a broken reader — so the words carry the
     // explanation and the icon only reinforces it.
@@ -340,6 +335,21 @@ Item {
       font.pixelSize: Style.font.heading
       font.italic: true
       horizontalAlignment: Text.AlignHCenter
+    }
+
+    Loader {
+      id: touchKeyboard
+      anchors.bottom: parent.bottom
+      anchors.horizontalCenter: parent.horizontalCenter
+      width: parent.width
+      active: root.showTouchKeyboard && passwordInput.enabled && passwordInput.activeFocus
+      visible: active
+      sourceComponent: LockKeyboard {
+        field: passwordInput
+        height: Math.min(implicitHeight, root.height * 0.55)
+        onActivity: root.wakeRequested()
+        onDismissed: root.showTouchKeyboard = false
+      }
     }
   }
 }
