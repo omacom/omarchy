@@ -1161,3 +1161,40 @@ touch "$tmp/finished-icon-shown"
 rm "$env_home/.local/state/omarchy/setup-cover"
 [[ -z $(adopts) ]] || fail "a later login adopts nothing"
 pass "only the first login after setup adopts the icon setup painted"
+
+# Setup hands its finished icon to the painter and to the owner's first login
+# in the one line both read: the console's visible size, where the icon is in
+# kmscon's cells, and kmscon's colours. It runs in a subshell so its stubs and
+# the icon's layout stay out of the tests after it.
+(
+  # shellcheck disable=SC1091
+  source "$ROOT/install/provisioning/progress-icon.sh"
+  fb=$tmp/fb0
+  mkdir -p "$fb" "$tmp/owner-home"
+  source <(sed -n '/^hand_icon_to_cover() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" | sed "s|/sys/class/graphics/fb0|$fb|g")
+  KMSCON_STATE=$tmp/kmscon-state FINISHED_ICON=$tmp/kmscon-state/finished-icon username=owner
+  mkdir -p "$KMSCON_STATE"
+  getent() { printf 'owner:x:1001:1001::%s:/bin/bash\n' "$tmp/owner-home"; }
+  runuser() { shift 3; "$@"; }
+  progress_icon_term_size() { echo "42 160"; }
+  progress_icon_cell_size() { echo "8 16"; }
+  progress_icon_layout /dev/null 78
+  echo "font_pango: Using [JetBrainsMono Nerd Font 14] size 14 -> cell size 8x19" >"$KMSCON_STATE/kmscon.log"
+  # The visible mode, not the framebuffer, which can be allocated taller.
+  echo "U:1280x800p-0" >"$fb/modes"
+  echo "1280,1600" >"$fb/virtual_size"
+  hand_icon_to_cover
+  icon="1280 800 520 210 16 19 #1a1b26 #9ece6a"
+  [[ $(<"$FINISHED_ICON") == "$icon" ]] || fail "the painter is told where setup drew the icon" "$(cat "$FINISHED_ICON" 2>&1)"
+  [[ $(<"$tmp/owner-home/.local/state/omarchy/setup-cover") == "$icon" ]] ||
+    fail "the owner's first login is told where setup drew the icon" "$(cat "$tmp/owner-home/.local/state/omarchy/setup-cover" 2>&1)"
+  [[ ! -e $FINISHED_ICON.new ]] || fail "the painter's file is moved into place whole"
+  pass "setup hands its finished icon to the painter and the owner's first login"
+
+  # No framebuffer to measure, nothing handed over, and setup carries on.
+  rm -f "$FINISHED_ICON" "$fb/modes" "$fb/virtual_size" "$tmp/owner-home/.local/state/omarchy/setup-cover"
+  ( set -euo pipefail; hand_icon_to_cover ) || fail "a machine without a framebuffer still finishes setup"
+  [[ ! -e $FINISHED_ICON && ! -e $tmp/owner-home/.local/state/omarchy/setup-cover ]] ||
+    fail "a machine without a framebuffer hands over no icon"
+  pass "a machine without a framebuffer hands over no icon and finishes setup"
+)
