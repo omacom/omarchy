@@ -147,11 +147,17 @@ pass "an edition switch writes the marker first, refreshes pacman, updates last,
 # China's config-file mirrors go in beside the user's own, and leave with China
 # only while they still match what it shipped.
 reset_boundary
-mkdir -p "$SUDO_TEST_HOME/.cargo"
+rm -rf "$SUDO_TEST_HOME"
+mkdir -p "$SUDO_TEST_HOME/.cargo" "$boundary_tmp/bundle-dotfiles"
 printf 'mine\n' >"$SUDO_TEST_HOME/.cargo/config.toml"
+ln -s "$boundary_tmp/bundle-dotfiles" "$SUDO_TEST_HOME/.bundle"
 OMARCHY_UPDATE_LOGGED=1 "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1 || fail "edition switch failed" "$(<"$boundary_tmp/output")"
 cmp -s "$ROOT/default/regions/cn/home/.gemrc" "$SUDO_TEST_HOME/.gemrc" || fail "China seeds its config files"
 [[ $(<"$SUDO_TEST_HOME/.cargo/config.toml") == "mine" ]] || fail "China keeps a config file the user already had"
+[[ -z $(ls -A "$boundary_tmp/bundle-dotfiles") ]] || fail "China seeds nothing through a symlinked folder"
+rm "$SUDO_TEST_HOME/.bundle"
+mkdir -p "$SUDO_TEST_HOME/.bundle"
+cp "$ROOT/default/regions/cn/home/.bundle/config" "$SUDO_TEST_HOME/.bundle/config"
 printf '# mine\n' >>"$SUDO_TEST_HOME/.gemrc"
 # A symlinked folder on the way, as a dotfiles repo makes, is never reached into.
 mkdir -p "$boundary_tmp/dotfiles"
