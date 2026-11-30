@@ -169,25 +169,26 @@ Item {
   }
 
   function finishUpdate() {
-    rescanAgents()
-    reloadRecords()
-    // An update whose records only bumped updatedAt won't emit recordChanged;
-    // still pull remote sync snapshots and re-arm any advised limits retry once
-    // the reloaded files land, without bumping dataRevision.
-    Qt.callLater(function() {
-      scheduleLimitsRetry()
-      scheduleSync()
-    })
+    afterUpdate()
     // The other monitors' copies ran no update of their own.
-    RefreshOwner.others(root).forEach(function(copy) {
-      copy.rescanAgents()
-      copy.reloadRecords()
-    })
+    RefreshOwner.others(root).forEach(function(copy) { copy.afterUpdate() })
     if (pendingUpdateKind !== "") {
       var kind = pendingUpdateKind
       pendingUpdateKind = ""
       runUpdate(kind)
     }
+  }
+
+  // An update whose records only bumped updatedAt won't emit recordChanged;
+  // still pull remote sync snapshots and re-arm any advised limits retry once
+  // the reloaded files land, without bumping dataRevision.
+  function afterUpdate() {
+    rescanAgents()
+    reloadRecords()
+    Qt.callLater(function() {
+      scheduleLimitsRetry()
+      scheduleSync()
+    })
   }
 
   function updateCommand(kind, agentIds) {

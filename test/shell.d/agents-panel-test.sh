@@ -548,31 +548,39 @@ assertEqual(agentRoot.parsedText, '', 'malformed JSON clears parsedText cache')
 // and dataRevision does not bump), finishing an update run must still schedule
 // sync (to pull remote snapshots) and re-arm any advised limits retry.
 const mainSourceForUpdate = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
-const finishUpdateSrc = mainSourceForUpdate.match(/function finishUpdate\(\) \{[\s\S]*?\n  \}/)[0]
+const updateFns = ['finishUpdate', 'afterUpdate'].map(name => mainSourceForUpdate.match(new RegExp('function ' + name + '\\(\\) \\{[\\s\\S]*?\\n  \\}'))[0]).join('\n')
 const calls = []
 const deferred = []
-const updateState = {
-  pendingUpdateKind: '',
-  rescanAgents() { calls.push('rescan') },
-  reloadRecords() { calls.push('reload') },
-  scheduleLimitsRetry() { calls.push('retry') },
-  scheduleSync() { calls.push('sync') },
-  runUpdate(kind) { calls.push('run:' + kind) },
-  RefreshOwner: { others: () => [{ rescanAgents() { calls.push('other:rescan') }, reloadRecords() { calls.push('other:reload') } }] },
-  Qt: { callLater(fn) { deferred.push(fn) } }
+// A copy of the model, as each monitor's panel builds one, logging under its name.
+const copyOf = (name, others) => {
+  const state = {
+    pendingUpdateKind: '',
+    rescanAgents() { calls.push(name + 'rescan') },
+    reloadRecords() { calls.push(name + 'reload') },
+    scheduleLimitsRetry() { calls.push(name + 'retry') },
+    scheduleSync() { calls.push(name + 'sync') },
+    runUpdate(kind) { calls.push(name + 'run:' + kind) },
+    RefreshOwner: { others },
+    Qt: { callLater(fn) { deferred.push(fn) } }
+  }
+  Object.assign(state, new Function('with (this) { ' + updateFns + '\nreturn { finishUpdate, afterUpdate } }').call(state))
+  state.root = state
+  return state
 }
-const finishUpdate = new Function('with (this) { ' + finishUpdateSrc + '\nreturn finishUpdate }').call(updateState)
-finishUpdate()
+const other = copyOf('other:', () => [])
+const updateState = copyOf('', () => [other])
+updateState.finishUpdate()
 assertDeepEqual(calls, ['rescan', 'reload', 'other:rescan', 'other:reload'], "finishUpdate rescans and reloads records, every monitor's copy, before deferred hooks")
-assertEqual(deferred.length, 1, 'finishUpdate defers retry and sync scheduling until reloads land')
-deferred.shift()()
-assertDeepEqual(calls, ['rescan', 'reload', 'other:rescan', 'other:reload', 'retry', 'sync'], 'updatedAt-only update still schedules sync and re-arms limits retry')
+assertEqual(deferred.length, 2, 'finishUpdate defers retry and sync scheduling until reloads land, in every copy')
+deferred.splice(0).forEach(fn => fn())
+assertDeepEqual(calls.slice(4), ['retry', 'sync', 'other:retry', 'other:sync'], "updatedAt-only update still schedules sync and re-arms limits retry, in every monitor's copy")
 
 calls.length = 0
 updateState.pendingUpdateKind = 'force'
-finishUpdate()
-deferred.shift()()
-assertDeepEqual(calls, ['rescan', 'reload', 'other:rescan', 'other:reload', 'run:force', 'retry', 'sync'], 'finishUpdate dispatches queued pendingUpdateKind')
+updateState.finishUpdate()
+deferred.splice(0).forEach(fn => fn())
+assertDeepEqual(calls.filter(c => c.startsWith('run:')), ['run:force'], 'finishUpdate dispatches queued pendingUpdateKind')
+assert(!calls.some(c => c.startsWith('other:run')), 'only the copy that ran the update reruns it')
 assertEqual(updateState.pendingUpdateKind, '', 'finishUpdate clears pendingUpdateKind')
 
 // China installs filter the add picker to mainland-accessible providers while

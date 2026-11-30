@@ -69,12 +69,16 @@ ShellRoot {
       if (!addCopy()) return finish()
       settle(function() {
         check(runs === 1, "a copy added later starts no refresh of its own, ran " + runs)
+        // The first copy built ticks first, so it owns the refresh.
         copies[0].destroy()
         copies = copies.slice(1)
-        if (!addCopy()) return finish()
         settle(function() {
-          check(runs === 2, "with the owner gone the next copy to tick refreshes, ran " + runs)
-          finish()
+          check(runs === 1, "the owner leaving starts nothing, ran " + runs)
+          if (!addCopy()) return finish()
+          settle(function() {
+            check(runs === 2, "with the owner gone the next copy to tick refreshes, ran " + runs)
+            finish()
+          })
         })
       })
     })
