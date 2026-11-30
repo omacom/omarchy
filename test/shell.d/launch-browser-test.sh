@@ -151,6 +151,19 @@ grep -F -- 'chromium --incognito https://example.test/path/--private-doc' "$laun
   fail "a private launch only replaces exact --private tokens and preserves URLs containing --private" "$(cat "$launch_log")"
 pass "a private launch preserves URLs containing --private"
 
+# Ladybird exits on a flag it doesn't know, so --incognito would open nothing.
+mkdir -p "$test_tmp/opt/ladybird/bin"
+cp "$test_tmp/opt/zen-browser-bin/zen-bin" "$test_tmp/opt/ladybird/bin/Ladybird"
+cat >"$test_home/.local/share/applications/org.ladybird.Ladybird.desktop" <<EOF
+[Desktop Entry]
+Exec=$test_tmp/opt/ladybird/bin/Ladybird %U
+EOF
+rm -f "$launch_log"
+OMARCHY_TEST_DEFAULT_BROWSER=org.ladybird.Ladybird.desktop launch --private
+grep -F -- '/Ladybird --temporary-profile' "$launch_log" >/dev/null ||
+  fail "a private Ladybird launch uses a temporary profile" "$(cat "$launch_log")"
+pass "a private Ladybird launch uses a temporary profile"
+
 # The resolver reads every XDG data dir, so the launcher has to read Exec=
 # from the same ones; a browser outside ~/.local and /usr used to resolve and
 # then launch an empty command.
@@ -258,3 +271,70 @@ launch_webapp
 grep -F -- '-- google-chrome-stable --app=https://example.test/app' "$launch_log" >/dev/null ||
   fail "a web app falls back to Chrome over Chromium" "$(cat "$launch_log" 2>/dev/null)"
 pass "web app launcher falls back to Chrome, then Chromium, when the default is not Chromium-based"
+
+# An update restarts the hidden browser only while none of its windows, web
+# apps included, are open, and leaves it alone when they can't be listed.
+cat >"$mock_bin/systemctl" <<'SH'
+#!/bin/bash
+if [[ $2 == "show" ]]; then
+  echo "${OMARCHY_TEST_MAINPID:-4242}"
+else
+  printf '%s\n' "$*" >>"$OMARCHY_TEST_SYSTEMCTL"
+fi
+SH
+cat >"$mock_bin/hyprctl" <<'SH'
+#!/bin/bash
+[[ -n $OMARCHY_TEST_CLIENTS ]] && echo "$OMARCHY_TEST_CLIENTS"
+SH
+chmod +x "$mock_bin/systemctl" "$mock_bin/hyprctl"
+systemctl_log="$test_tmp/systemctl"
+notify_restart_log="$test_tmp/notify-restart"
+cat >"$mock_bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_NOTIFY"
+SH
+chmod +x "$mock_bin/omarchy-notification-send"
+restart_prewarm() { # <clients-json> [main-pid] [flag, --quiet as an update passes it]
+  rm -f "$systemctl_log" "$notify_restart_log"
+  local flag=${3---quiet}
+  PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_TEST_SYSTEMCTL="$systemctl_log" OMARCHY_TEST_CLIENTS="$1" \
+    OMARCHY_TEST_MAINPID="${2:-4242}" OMARCHY_TEST_NOTIFY="$notify_restart_log" bash "$ROOT/bin/omarchy-restart-browser" ${flag:+"$flag"}
+}
+restart_prewarm '[{"pid": 1, "class": "Alacritty"}]'
+[[ $(cat "$systemctl_log" 2>/dev/null) == "--user restart omarchy-browser-prewarm.service" ]] ||
+  fail "a hidden browser with no windows is restarted after an update"
+restart_prewarm '[{"pid": 4242, "class": "chrome-app.hey.com__-Default"}]'
+[[ ! -e $systemctl_log ]] || fail "a hidden browser showing a web app is not restarted under it"
+[[ ! -e $notify_restart_log ]] || fail "an update says nothing about the browser it leaves running"
+restart_prewarm ''
+[[ ! -e $systemctl_log ]] || fail "a hidden browser whose windows can't be listed is left alone"
+restart_prewarm '' 0
+[[ $(cat "$systemctl_log" 2>/dev/null) == "--user restart omarchy-browser-prewarm.service" ]] ||
+  fail "an update starts the hidden browser when none is running, windows or not"
+pass "an update restarts the hidden browser only while it has no windows open"
+
+# Restarting from the menu under open windows would lose their tabs, so it asks
+# for them to be closed instead.
+restart_prewarm '[{"pid": 4242, "class": "chromium"}]' 4242 ""
+[[ ! -e $systemctl_log ]] || fail "a browser restart asked for under open windows leaves them alone"
+grep -F "Close the browser's windows to restart it" "$notify_restart_log" >/dev/null ||
+  fail "a browser restart asked for under open windows says why it waits" "$(cat "$notify_restart_log" 2>/dev/null)"
+restart_prewarm '' 4242 ""
+[[ ! -e $systemctl_log && -s $notify_restart_log ]] || fail "a browser restart asked for when windows can't be listed says why it waits"
+pass "a browser restart from the menu asks for its windows to be closed first"
+
+# Only the browser itself is kept running hidden. Here chromium resolves to a
+# stand-in outside /usr/bin, as a user's wrapper would, so it is never started.
+prewarm_log="$test_tmp/prewarm"
+cat >"$XDG_CONFIG_HOME/mimeapps.list" <<'EOF'
+[Default Applications]
+x-scheme-handler/http=chromium.desktop
+EOF
+cat >"$mock_bin/chromium" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >"$OMARCHY_TEST_PREWARM"
+SH
+HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PREWARM="$prewarm_log" \
+  bash "$ROOT/bin/omarchy-launch-browser-prewarm"
+[[ ! -e $prewarm_log ]] || fail "a wrapper standing in for the browser is not kept running" "$(cat "$prewarm_log")"
+pass "only the browser itself, not a wrapper in its place, is kept running hidden"

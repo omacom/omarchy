@@ -120,6 +120,20 @@ browser_policy_install_defaults() {
   fi
 }
 
+# Recommended policy sits beside managed and stays editable in Settings. Any
+# explicit startup choice also stops Chrome's "Continue where you left off" bar.
+browser_policy_install_recommended() {
+  local managed_dir=$1
+  local policies=${2:-$OMARCHY_PATH/default/chromium/policies/omarchy-recommended.json}
+  local dir=${managed_dir%/managed}/recommended
+
+  [[ $managed_dir == */managed ]] || return 0
+
+  browser_policy_setup_parent "$dir"
+  browser_policy_purge_dir "$dir"
+  as_root install -m 644 -o root -g root -T "$policies" "$dir/omarchy.json"
+}
+
 # The region's recommended policies, such as China's default search engine, go
 # in the sibling recommended directory: defaults the user can still change.
 browser_policy_setup_recommended() {
@@ -143,6 +157,7 @@ browser_policy_setup_dir() {
   browser_policy_setup_parent "$dir"
   browser_policy_purge_dir "$dir"
   browser_policy_install_defaults "$dir"
+  browser_policy_install_recommended "$dir"
   if [[ $dir == */managed ]]; then
     browser_policy_setup_recommended "${dir%/managed}/recommended"
   fi
