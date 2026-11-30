@@ -1573,7 +1573,9 @@ Item {
       color: "transparent"
 
       WlrLayershell.namespace: "omarchy-notifications"
-      WlrLayershell.layer: WlrLayer.Overlay
+      // Below the boot cover, which is also an overlay, until it has gone.
+      WlrLayershell.layer: service.shell && service.shell.bootIntro && service.shell.bootIntro.startupPending
+        ? WlrLayer.Top : WlrLayer.Overlay
       readonly property bool takesKeyboard: service.keyboardMode && service.targetDisplayName === String(modelData.name)
       WlrLayershell.keyboardFocus: takesKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
       exclusionMode: ExclusionMode.Ignore

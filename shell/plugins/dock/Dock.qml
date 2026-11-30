@@ -21,7 +21,6 @@ Item {
   readonly property var defaultDockConfig: shell && shell.defaultsConfig && shell.defaultsConfig.dock ? shell.defaultsConfig.dock : ({})
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
-  readonly property bool tiling: dockConfig.tiling !== false
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
 
   // A dock being dragged by its apps button: the screen it is on, the edge it
@@ -38,8 +37,13 @@ Item {
   property var order: []
 
   // A reorder shows at once rather than when the saved config comes back.
+  // Pins saved from outside the dock in another order, such as a reset to the
+  // defaults, take over from the session's order.
   property var pendingPins: null
-  onDockConfigChanged: pendingPins = null
+  onDockConfigChanged: {
+    if (!pendingPins && !DockModel.orderKeepsPins(order, DockModel.pinnedIds(dockConfig, defaultDockConfig))) order = []
+    pendingPins = null
+  }
 
   // Entries that can claim a terminal app's window: those run in a terminal,
   // and those that hand the terminal an app id of their own.
@@ -54,10 +58,23 @@ Item {
     return out
   }
 
+  // Entries that name a web app's window, which can claim that app's other
+  // windows.
+  readonly property var webAppEntries: {
+    var values = DesktopEntries.applications.values
+    var out = []
+    for (var i = 0; i < values.length; i++) {
+      var entry = values[i]
+      if (String(entry.startupClass || "").indexOf("chrome-") === 0)
+        out.push({ id: entry.id, startupClass: entry.startupClass })
+    }
+    return out
+  }
+
   function entryForAppId(appId) {
     var entry = DesktopEntries.heuristicLookup(appId)
     if (entry) return entry
-    var id = DockModel.claimingEntryId(appId, root.terminalEntries)
+    var id = DockModel.claimingEntryId(appId, root.terminalEntries) || DockModel.webAppEntryId(appId, root.webAppEntries)
     return id ? DesktopEntries.byId(id) : null
   }
 
@@ -167,8 +184,13 @@ Item {
 
   function iconFor(item) {
     var entry = entryFor(item)
-    var icon = entry && entry.icon ? entry.icon : (item ? item.key : "")
-    return root.appLibrary ? root.appLibrary.iconSource(icon) : Quickshell.iconPath(icon, true)
+    var candidates = DockModel.iconCandidates(entry ? entry.icon : "", item ? item.key : "")
+    if (root.appLibrary) return root.appLibrary.iconSource(candidates)
+    for (var i = 0; i < candidates.length; i++) {
+      var themed = Quickshell.iconPath(candidates[i], true)
+      if (themed.length > 0) return themed
+    }
+    return Quickshell.iconPath("application-x-executable", true)
   }
 
   function launch(item) {

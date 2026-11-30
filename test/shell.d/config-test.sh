@@ -387,8 +387,8 @@ chmod u+w "$toggles_dir"
 [[ $(bar_background) == "opaque" && ! -f $glass_toggle ]] || fail "a bar whose blur can't be turned on keeps its old background" "$(bar_background)"
 pass "a bar whose blur can't change keeps its old background"
 
-# A clear bar's text is lifted until it reads over the wallpaper, and left as
-# the theme has it where it already does.
+# A clear bar picks whichever theme color reads over the wallpaper, and asks
+# for a soft mist when neither holds legible contrast.
 if command -v magick >/dev/null; then
   bar_text_over() {
     magick -size 64x64 "xc:$1" "$TMPDIR/wallpaper.png"
@@ -396,9 +396,9 @@ if command -v magick >/dev/null; then
   }
 
   [[ $(bar_text_over "#1a1b26") == "#a9b1d6" ]] || fail "legible theme text stays as it is on a clear bar" "$(bar_text_over "#1a1b26")"
-  [[ $(bar_text_over "#502a6b") == "#c7cce4" ]] || fail "dim theme text is lifted toward white over a dark wallpaper" "$(bar_text_over "#502a6b")"
-  [[ $(bar_text_over "#808080") == "#000000" ]] || fail "text over a mid-tone wallpaper goes as far as black" "$(bar_text_over "#808080")"
-  pass "a clear bar's text reaches a legible contrast over the wallpaper"
+  [[ $(bar_text_over "#e8e8f0") == "#1a1b26" ]] || fail "light wallpaper switches a clear bar to the dark theme color" "$(bar_text_over "#e8e8f0")"
+  [[ $(bar_text_over "#595c6e") == "mist" ]] || fail "low-contrast mid-tone wallpaper requests a soft mist" "$(bar_text_over "#595c6e")"
+  pass "a clear bar picks a legible theme color or requests a soft mist over the wallpaper"
 fi
 
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.bluetooth enabled false --json

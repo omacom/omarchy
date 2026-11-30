@@ -3,11 +3,11 @@
 # omarchy:summary=Configure the app dock
 # omarchy:group=dock
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
-# omarchy:subcommand=visibility [always|first-app|hidden] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge; prints the setting when given none
-# omarchy:subcommand=tiling [on|off|toggle] — Show the dock on tiled workspaces too, or print the setting
+# omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
 # omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
+# omarchy:subcommand=defaults — Restore the default dock settings and pinned apps
 # omarchy:examples=omarchy dock position left | omarchy dock visibility always | omarchy dock pin folio
 
 set -euo pipefail
@@ -20,16 +20,17 @@ Usage: omarchy dock <command> [args...]
 
   position [top|bottom|left|right]     Dock position; prints the current one
                                        when given none
-  visibility [always|first-app|hidden] When the dock is out: always, until the
-                                       workspace has a window, or only while
-                                       the pointer is at its edge; prints the
-                                       setting when given none
-  tiling [on|off|toggle]               Show the dock on tiled workspaces too;
-                                       prints on or off when given none
+  visibility [always|first-app|hidden|off]
+                                       When the dock is out: always, until the
+                                       workspace has a window, only while the
+                                       pointer is at its edge, or never; prints
+                                       the setting when given none
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
                                        them one per line when given none
   pin <desktop-id>                     Keep an app in the dock
   unpin <desktop-id>                   Remove an app from the dock
+  defaults                             Restore the default dock settings and
+                                       pinned apps
 USAGE
 }
 
@@ -50,6 +51,17 @@ cmd_position() {
   echo "Dock position set to $position"
 }
 
+# Minimized windows wait for the dock to bring them back, so with it turned off
+# they return to the workspaces they left.
+restore_minimized() {
+  local address workspace
+  while read -r address workspace; do
+    hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", follow = false, window = \"address:$address\" })" >/dev/null
+  done < <(hyprctl clients -j 2>/dev/null | jq -r '.[]
+    | select(.workspace.name == "special:minimized")
+    | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")))"')
+}
+
 # A shell.json from before this setting said autohide, which hid the dock
 # always; without either, the dock hides once its workspace has a window.
 cmd_visibility() {
@@ -60,34 +72,10 @@ cmd_visibility() {
 
   local visibility="$1"
   (( $# == 1 )) || fail "visibility takes a single value"
-  [[ $visibility =~ ^(always|first-app|hidden)$ ]] || fail "visibility must be always, first-app, or hidden"
+  [[ $visibility =~ ^(always|first-app|hidden|off)$ ]] || fail "visibility must be always, first-app, hidden, or off"
   commit "$NORMALIZE | .dock.visibility = \$visibility | del(.dock.autohide)" --arg visibility "$visibility"
+  [[ $visibility != "off" ]] || restore_minimized
   echo "Dock visibility set to $visibility"
-}
-
-# On unless turned off, so a shell.json without the key has the tiled dock.
-current_tiling() {
-  jq -r 'if .dock.tiling == false then "off" else "on" end' "$(source_file)"
-}
-
-cmd_tiling() {
-  if (( $# == 0 )); then
-    current_tiling
-    return
-  fi
-
-  local value="$1"
-  (( $# == 1 )) || fail "tiling takes a single value"
-  if [[ $value == "toggle" ]]; then
-    if [[ $(current_tiling) == "on" ]]; then
-      value=off
-    else
-      value=on
-    fi
-  fi
-  [[ $value =~ ^(on|off)$ ]] || fail "tiling must be on, off, or toggle"
-  commit "$NORMALIZE | .dock.tiling = (\$value == \"on\")" --arg value "$value"
-  echo "Dock on tiled workspaces turned $value"
 }
 
 cmd_pinned() {
@@ -128,16 +116,22 @@ cmd_unpin() {
   echo "Unpinned $id from the dock"
 }
 
+cmd_defaults() {
+  (( $# == 0 )) || fail "defaults does not take arguments"
+  commit "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
+  echo "Dock restored to defaults"
+}
+
 command="${1:-}"
 (( $# > 0 )) && shift
 
 case "$command" in
   position) cmd_position "$@" ;;
   visibility) cmd_visibility "$@" ;;
-  tiling) cmd_tiling "$@" ;;
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;
   unpin) cmd_unpin "$@" ;;
+  defaults) cmd_defaults "$@" ;;
   -h | --help | help) usage ;;
   *)
     usage >&2

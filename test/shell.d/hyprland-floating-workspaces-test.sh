@@ -223,7 +223,7 @@ local subscriptions = {}
 local plugin_loads = 0
 local titlebar_config = nil
 local buttons = {}
-local config = { ["input.follow_mouse"] = 1, ["decoration.shadow.enabled"] = false }
+local config = { ["decoration.shadow.enabled"] = false }
 local rules = {}
 local placed = {}
 local active = { id = 1 }
@@ -241,6 +241,8 @@ function window(address, workspace, options)
     tags = options.tags or {},
     workspace = { id = workspace },
     monitor = monitor,
+    at = options.at or { x = 0, y = 30 },
+    size = options.size or { x = 2560, y = 1410 },
   }
   table.insert(all, created)
   return created
@@ -288,6 +290,9 @@ hl = {
     local target = action.window
     if action.kind == "place" then
       placed[target.address] = true
+      if action.relative == false then
+        target[action.geometry] = { x = action.x, y = action.y }
+      end
     elseif action.kind == "fullscreen" then
       if action.mode == "maximized" then
         target.fullscreen = action.action == "unset" and 0 or 1
@@ -314,9 +319,9 @@ hl = {
     window = {
       float = function(spec) return spec end,
       tag = function(spec) return spec end,
-      resize = function(spec) spec.kind = "place" return spec end,
+      resize = function(spec) spec.kind = "place" spec.geometry = "size" return spec end,
       center = function(spec) spec.kind = "place" return spec end,
-      move = function(spec) spec.kind = "place" return spec end,
+      move = function(spec) spec.kind = "place" spec.geometry = "at" return spec end,
       fullscreen = function(spec) spec.kind = "fullscreen" return spec end,
     },
   },
@@ -431,12 +436,6 @@ assert(not scratch.floating and #scratch.tags == 0, "a window on a special works
 assert(not fullscreen.floating, "a fullscreen window was floated")
 assert(has_tag(fullscreen, "omarchy-floating-workspace"), "a fullscreen window on a floating workspace got no titlebar tag")
 
--- Pointer focus follows the active workspace.
-assert(s.config["input.follow_mouse"] == 0, "a floating workspace focused on hover")
-s.active.id = 2
-s.subscriptions["workspace.active"][1]()
-assert(s.config["input.follow_mouse"] == 1, "a tiled workspace lost the user focus setting")
-
 -- Shadows only for windows on floating workspaces, when the user has none.
 assert(s.config["decoration.shadow.enabled"] == true, "floating windows got no shadows to tell them apart")
 assert(#s.rules >= 3, "the floating window rules were not added")
@@ -519,6 +518,31 @@ assert(open_rule().enabled == false, "the open rule still applies after the work
   fail "windows the open rule floats tile again when the workspace stops floating"
 fi
 pass "windows the open rule floats tile again when the workspace stops floating"
+
+# A workspace floated with windows on it keeps them where they were tiled, so
+# none lands on another. A window that had the workspace to itself, and one
+# scrolled out of view, have no spot to keep and take the mode's own size.
+rm -f "$modes_dir"/*.lua
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+local left = window("0x1", 1, { at = { x = 10, y = 40 }, size = { x = 1265, y = 1390 } })
+local right = window("0x2", 1, { at = { x = 1285, y = 40 }, size = { x = 1265, y = 1390 } })
+local scrolled_away = window("0x3", 1, { at = { x = 2570, y = 40 }, size = { x = 1265, y = 1390 } })
+local alone = window("0x4", 2, { at = { x = 10, y = 40 }, size = { x = 2540, y = 1390 } })
+o.workspace_mode({ workspace = "1", mode = "floating" })
+o.workspace_mode({ workspace = "2", mode = "floating" })
+
+assert(left.floating and right.floating, "the tiled windows were not floated")
+assert(left.at.x >= 10 and left.at.y >= 40 and left.size.y <= 1390, "a floated window left its tiled spot")
+assert(left.size.x > 1200, "a floated window was resized instead of keeping its tiled width")
+assert(left.at.x + left.size.x <= right.at.x, "windows tiled side by side overlap once floated")
+assert(right.at.x + right.size.x <= 2560, "a floated window runs off its monitor")
+assert(scrolled_away.size.x == 1100, "a window scrolled out of view kept a spot nobody can see")
+assert(alone.size.x == 1100, "a window alone on its workspace floated at the size of the whole screen")
+'; then
+  fail "a workspace floated all at once keeps its windows where they were tiled"
+fi
+pass "a workspace floated all at once keeps its windows where they were tiled"
 
 # A maximized window on a floating workspace comes back to its own size when
 # another window opens there, and one on a tiled workspace is left maximized.
@@ -691,6 +715,7 @@ assert(bar.bar_color == "rgb(223344)", "titlebars do not stand out from the wind
 assert(bar.inactive_button_color == "rgb(223344)", "titlebar buttons do not match the titlebar")
 for _, button in ipairs(s.buttons) do
   assert(button.bg_color == "rgb(223344)", "a titlebar button does not match the titlebar")
+  assert(button.shape and button.icon, "a titlebar button is not drawn as a shape, with text for a plugin that draws none")
 end
 assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme foreground")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
@@ -724,6 +749,23 @@ assert(state().plugin_loads == 1 and #state().buttons == buttons, "titlebars wer
   fail "floating windows get titlebars on any workspace"
 fi
 pass "floating windows get titlebars on any workspace"
+
+# A tiled window has no titlebar to float it again from, so the tile button
+# says which key does, the first time only.
+reset_logs
+mkdir -p "$tmpdir/down"
+printf '#!/bin/bash\nexit 1\n' >"$tmpdir/down/hyprctl"
+chmod +x "$tmpdir/down/hyprctl"
+run env PATH="$tmpdir/down:$stub_dir:$ROOT/bin:$PATH" omarchy-hyprland-window-tile 0xabc || true
+[[ ! -s $fake/commands.log ]] ||
+  fail "a tile that failed keeps the hint for one that works" "$(cat "$fake/commands.log")"
+run omarchy-hyprland-window-tile 0xabc
+run omarchy-hyprland-window-tile 0xabc
+[[ $(grep -cF 'dispatch hl.dsp.window.float({ action = "off", window = "address:0xabc" })' "$fake/hyprctl.log") == 2 ]] ||
+  fail "the tile button tiles its window" "$(cat "$fake/hyprctl.log")"
+[[ $(grep -c "omarchy-notification-send" "$fake/commands.log") == 1 ]] ||
+  fail "the tile button's hint shows once" "$(cat "$fake/commands.log")"
+pass "the tile button tiles its window and explains the way back once"
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 
 # A theme whose raised surface is its background would hide the titlebar again,
