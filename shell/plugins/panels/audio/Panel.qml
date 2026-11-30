@@ -375,6 +375,9 @@ Panel {
       Qt.callLater(resetScroll)
     } else {
       clearDisplayAudioModels()
+      // The sample belongs to the open panel; the level is still saved.
+      systemSoundsPreviewTimer.stop()
+      systemSoundsPreviewDue = false
     }
   }
 
@@ -541,6 +544,9 @@ Panel {
   function setSystemSoundsVolume(v) {
     if (!systemSoundsKnown) return
     systemSoundsVolume = Math.max(0, Math.min(1, v))
+    // A sample still due from an earlier pause would play before this change
+    // settles, and the restarted timer would play a second one.
+    systemSoundsPreviewDue = false
     queueSystemSounds()
     systemSoundsPreviewTimer.restart()
   }

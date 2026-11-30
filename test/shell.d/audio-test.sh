@@ -200,5 +200,13 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   state.systemSoundsMuted = true
   flush(state)
   assertEqual(played.length, 1, 'muted system sounds play no sample')
+
+  // A level change made while an earlier sample waits on a slow write drops
+  // that sample, so only the restarted timer plays one.
+  const setBody = panel.match(/function setSystemSoundsVolume\(v\) \{([\s\S]*?)\n  \}/)[1]
+  const setVolume = new Function('state', 'v', setBody.replace(/\b(systemSoundsKnown|systemSoundsVolume|systemSoundsPreviewDue|queueSystemSounds|systemSoundsPreviewTimer)\b/g, 'state.$1'))
+  const settling = { systemSoundsKnown: true, systemSoundsPreviewDue: true, queueSystemSounds: () => {}, systemSoundsPreviewTimer: { restart: () => {} } }
+  setVolume(settling, 0.3)
+  assert(!settling.systemSoundsPreviewDue, 'a new system sounds level drops a sample still waiting for the previous one')
 }
 JS
