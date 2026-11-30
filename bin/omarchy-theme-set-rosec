@@ -164,6 +164,7 @@ import os
 import re
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 path = Path(sys.argv[1]).resolve()
