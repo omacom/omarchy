@@ -38,7 +38,7 @@ trap 'echo -e "\nThe edition switch did not complete. Review the error above, th
 
 printf '%s\n' "$region" | sudo install -D -m 644 /dev/stdin /etc/omarchy/region
 
-# The region's developer-tool mirrors, from the next login.
+# The region's developer-tool mirrors, from the next restart.
 if [[ -f $environment ]]; then
   sudo install -D -m 644 "$environment" /etc/environment.d/60-omarchy-region.conf
 else
@@ -48,10 +48,11 @@ fi
 # Its launchers, and its web app hotkeys, which Hyprland loads on reload.
 omarchy-refresh-applications
 if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
-  hyprctl reload >/dev/null
+  hyprctl reload >/dev/null || true
 fi
 
 omarchy-refresh-pacman
-# Packages the refresh brought in still need their migrations and a shell
-# restart, which only the update runs. The user is here, so it may prompt.
+# The update runs the migrations and shell restart the refreshed packages need.
+# The switch is done by now, so a failure there gives only the update's advice.
+trap - ERR
 OMARCHY_UPDATE_UNATTENDED=0 omarchy-update -y
