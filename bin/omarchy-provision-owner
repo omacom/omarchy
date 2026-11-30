@@ -1473,7 +1473,7 @@ run_setup() {
 # description, once (omarchy-launch-shell). Only a nicety: nothing here may
 # fail setup.
 hand_icon_to_cover() {
-  local width height cell="" pixels home icon mode
+  local width height cell="" pixels home icon mode=""
   # The console's visible size: its mode, as "U:1280x800p-0", else its whole
   # framebuffer, which can be allocated taller.
   { read -r mode </sys/class/graphics/fb0/modes; } 2>/dev/null || true
