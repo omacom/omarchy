@@ -477,6 +477,7 @@ fake_platform() {
   case $platform in
     aarch64-apple) compatible=(apple,j416c apple,t6021 apple,arm-platform) ;;
     aarch64-qualcomm) compatible=(lenovo,yoga-slim7x qcom,x1e80100) ;;
+    aarch64-googlebook) compatible=(google,mica qcom,x1e80100) ;;
     aarch64) compatible=(raspberrypi,5-model-b brcm,bcm2712) ;;
     x86) machine=x86_64 ;;
     *) fail "fake_platform knows the platform $platform" ;;
@@ -488,6 +489,8 @@ fake_platform() {
     mkdir -p "$dir/proc/device-tree"
     printf '%s\0' "${compatible[@]}" >"$dir/proc/device-tree/compatible"
   fi
+  # Google's firmware, coreboot, adds this node; a Googlebook needs it.
+  [[ $platform != aarch64-googlebook ]] || mkdir -p "$dir/proc/device-tree/firmware/coreboot"
 
   cat >"$dir/bin/uname" <<SH
 #!/bin/bash

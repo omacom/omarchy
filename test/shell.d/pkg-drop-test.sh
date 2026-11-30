@@ -179,13 +179,17 @@ pass "flush-packages.sh enables queued services when packages are already instal
 hw_x86_bin="$test_tmp/platform-x86"
 hw_n1x_bin="$test_tmp/platform-n1x"
 hw_qcom_bin="$test_tmp/platform-qcom"
-mkdir -p "$hw_x86_bin" "$hw_n1x_bin" "$hw_qcom_bin"
+hw_googlebook_bin="$test_tmp/platform-googlebook"
+mkdir -p "$hw_x86_bin" "$hw_n1x_bin" "$hw_qcom_bin" "$hw_googlebook_bin"
 printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo x86_64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_x86_bin/uname"
 printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo aarch64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_n1x_bin/uname"
 printf '#!/bin/bash\necho aarch64-n1x\n' >"$hw_n1x_bin/omarchy-hw-platform"
 printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo aarch64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_qcom_bin/uname"
 printf '#!/bin/bash\necho aarch64-qualcomm\n' >"$hw_qcom_bin/omarchy-hw-platform"
-chmod +x "$hw_x86_bin/uname" "$hw_n1x_bin/uname" "$hw_n1x_bin/omarchy-hw-platform" "$hw_qcom_bin/uname" "$hw_qcom_bin/omarchy-hw-platform"
+printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo aarch64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_googlebook_bin/uname"
+printf '#!/bin/bash\necho aarch64-googlebook\n' >"$hw_googlebook_bin/omarchy-hw-platform"
+chmod +x "$hw_x86_bin/uname" "$hw_n1x_bin/uname" "$hw_n1x_bin/omarchy-hw-platform" "$hw_qcom_bin/uname" "$hw_qcom_bin/omarchy-hw-platform" \
+  "$hw_googlebook_bin/uname" "$hw_googlebook_bin/omarchy-hw-platform"
 
 list_hw_executed() {
   local bin_dir=$1
@@ -209,6 +213,7 @@ list_hw_enumerated() {
 hw_x86=$(list_hw_executed "$hw_x86_bin")
 hw_n1x=$(list_hw_executed "$hw_n1x_bin")
 hw_qcom=$(list_hw_executed "$hw_qcom_bin")
+hw_googlebook=$(list_hw_executed "$hw_googlebook_bin")
 hw_enum=$(list_hw_enumerated "$hw_x86_bin")
 
 ! grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_x86" || fail "x86 execution must skip Qualcomm leaves"
@@ -232,6 +237,13 @@ grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_qcom" || fail "Qualcomm executi
 grep -qx 'hardware/qualcomm/hibernation.sh' <<<"$hw_qcom" || fail "Qualcomm execution must keep Qualcomm hibernation leaf"
 ! grep -qx 'hardware/n1x.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip N1x leaves"
 ! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip Intel leaves"
+! grep -qx 'hardware/dell/xps-13-googlebook.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip Googlebook leaves"
+
+grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_googlebook" || fail "Googlebook execution must keep the shared Qualcomm leaves"
+grep -qx 'hardware/dell/xps-13-googlebook.sh' <<<"$hw_googlebook" || fail "Googlebook execution must keep its model's leaf"
+! grep -qx 'hardware/samsung/galaxy-book4-edge-14.sh' <<<"$hw_googlebook" || fail "Googlebook execution must skip Snapdragon laptop models"
+! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_googlebook" || fail "Googlebook execution must skip Intel leaves"
+grep -qx 'hardware/dell/xps-13-googlebook.sh' <<<"$hw_enum" || fail "image enumeration must include the Googlebook leaf"
 pass "run_logged skips non-matching platform leaves while preserving full image enumeration"
 
 # install/hardware/network.sh batches systemctl disable and falls back per-unit on error.

@@ -9,7 +9,9 @@
 # still exits 0, so its output is checked. systemd-boot: mkinitcpio builds a
 # plain initramfs per kernel, omarchy-boot-sync stores it as a boot image with
 # the command line in effect and publishes the images. Either way a failure
-# exits non-zero.
+# exits non-zero. A Googlebook has neither loader: mkinitcpio rebuilds
+# linux-omarchy's preset, and omarchy-googlebook-boot's post hook writes the
+# boot partitions its firmware reads from that initramfs.
 #
 # --pacman-install / --pacman-remove are the pacman hooks' entry points on
 # systemd-boot machines; --pacman-install reads the hook targets on stdin.
@@ -103,6 +105,17 @@ rebuild_systemd_boot() {
   return "$failed"
 }
 
+# The Googlebook's firmware boots only linux-omarchy, from the initramfs its
+# preset writes, so other kernels and a pre-built initramfs have no image to go
+# to. A failure in the post hook fails mkinitcpio.
+rebuild_googlebook() {
+  local -a only=("$@")
+  if ((${#only[@]})) && [[ " ${only[*]} " != *" linux-omarchy "* ]]; then
+    return 0
+  fi
+  "$MKINITCPIO" -p linux-omarchy
+}
+
 # Kernels whose vmlinuz changed; nothing (meaning all kernels) when anything
 # else the initramfs is built from changed.
 pacman_kernels() {
@@ -160,6 +173,11 @@ case ${1:-} in
     case $backend in
     limine) rebuild_limine "${kernels[@]}" || status=1 ;;
     systemd-boot) rebuild_systemd_boot "${kernels[@]}" || status=1 ;;
+    none)
+      if omarchy-hw-aarch64-googlebook; then
+        rebuild_googlebook "${kernels[@]}" || status=1
+      fi
+      ;;
     esac
   done
   if ((status == 0 && ${#kernels[@]} == 0)); then

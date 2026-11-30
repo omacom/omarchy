@@ -21,7 +21,7 @@ if (( EUID != 0 )); then
 fi
 if (( EUID == 0 )) || unshare --user --map-root-user true 2>/dev/null; then
   live=$("${root_runner[@]}" "$detector") || fail "root detects the live platform"
-  [[ $live =~ ^(aarch64-apple|aarch64-qualcomm|aarch64-n1x|aarch64-gb10|aarch64|x86)$ ]] || fail "root detects the live platform" "live: $live"
+  [[ $live =~ ^(aarch64-apple|aarch64-qualcomm|aarch64-googlebook|aarch64-n1x|aarch64-gb10|aarch64|x86)$ ]] || fail "root detects the live platform" "live: $live"
   for platform in aarch64-apple aarch64 x86; do
     fixture="$test_tmp/$platform"
     if [[ -f $fixture/proc/device-tree/compatible ]]; then
@@ -41,7 +41,7 @@ fi
 
 # -p in the shebang is what keeps exported functions and BASH_ENV out, so an
 # ordinary Bash launch with a decoy -p argument is refused before it reads anything.
-for command in omarchy-hw-platform omarchy-hw-aarch64-apple omarchy-hw-apple-silicon omarchy-hw-aarch64-qualcomm omarchy-hw-aarch64-n1x omarchy-hw-n1x omarchy-hw-aarch64-gb10; do
+for command in omarchy-hw-platform omarchy-hw-aarch64-apple omarchy-hw-apple-silicon omarchy-hw-aarch64-qualcomm omarchy-hw-aarch64-googlebook omarchy-hw-aarch64-n1x omarchy-hw-n1x omarchy-hw-aarch64-gb10; do
   if /usr/bin/bash "$ROOT/bin/$command" -p >/dev/null 2>"$test_tmp/error"; then
     fail "$command refuses an ordinary Bash launch"
   fi
@@ -110,6 +110,13 @@ uefi() {
   mkdir -p "$test_tmp/cases/$1/sys/firmware/efi"
 }
 
+# $1 case: the machine booted from coreboot, which adds /firmware/coreboot to
+# the device tree, as every Googlebook and Chromebook does.
+coreboot() {
+  mkdir -p "$test_tmp/cases/$1/proc/device-tree/firmware/coreboot" \
+    "$test_tmp/cases/$1/sys/firmware/devicetree/base/firmware/coreboot"
+}
+
 expect() {
   local name="$1" machine="$2" expected="$3" description="$4" actual
   actual=$(detect "$name" "$machine") || fail "$description" "$(cat "$test_tmp/error")"
@@ -149,6 +156,25 @@ write_tree pixel-phone proc google,sargo qcom,sdm670
 expect odin2-portal aarch64 aarch64 "a Snapdragon handheld without UEFI is plain aarch64"
 expect pixel-phone aarch64 aarch64 "a Snapdragon phone without UEFI is plain aarch64"
 pass "only a Snapdragon device that boots through UEFI is a Snapdragon laptop"
+
+# Google's boot firmware, coreboot: the Dell XPS 13 Googlebook (Mica), a
+# Qualcomm Chromebook, and a MediaTek Chromebook, which is no Snapdragon.
+write_tree mica proc google,mica qcom,x1e80100
+write_tree lazor proc google,lazor-rev9 google,lazor qcom,sc7180
+write_tree kukui proc google,krane-sku176 google,krane mediatek,mt8183
+for board in mica lazor kukui; do coreboot "$board"; done
+expect mica aarch64 aarch64-googlebook "the Mica device tree is a Snapdragon Googlebook"
+expect lazor aarch64 aarch64-googlebook "a Qualcomm Chromebook boots Google's firmware too"
+expect kukui aarch64 aarch64 "a Google board on another SoC is plain aarch64"
+write_tree mica-sys sys google,mica qcom,x1e80100
+coreboot mica-sys
+expect mica-sys aarch64 aarch64-googlebook "sysfs reads a Googlebook tree without /proc/device-tree"
+write_tree mica-uefi proc google,mica qcom,x1e80100
+coreboot mica-uefi
+uefi mica-uefi
+expect mica-uefi aarch64 aarch64-qualcomm "a Snapdragon machine that booted through UEFI is a Snapdragon laptop"
+expect_contradiction mica x86_64 "a Googlebook device tree on an x86 CPU fails"
+pass "Snapdragon Googlebooks are a platform of their own"
 
 write_tree qemu-virt proc linux,dummy-virt
 write_tree raspberry-pi proc raspberrypi,5-model-b brcm,bcm2712
@@ -217,6 +243,9 @@ expect_contradiction n1x-apple aarch64 "an N1x with an Apple device tree fails"
 n1x_acpi n1x-qcom
 write_tree n1x-qcom proc lenovo,yoga-slim7x qcom,x1e80100
 expect_contradiction n1x-qcom aarch64 "an N1x with a Qualcomm device tree fails"
+n1x_acpi n1x-googlebook
+write_tree n1x-googlebook proc google,mica qcom,x1e80100
+expect_contradiction n1x-googlebook aarch64 "an N1x with a Googlebook device tree fails"
 # The NVIDIA GB10 desktops boot with ACPI too; their GPU (PCI 10de:2e12) names
 # them.
 gb10_pci() { n1x_pci "$1" 0x2e12; }
@@ -232,10 +261,11 @@ expect_contradiction gb10-qcom aarch64 "a GB10 with a Qualcomm device tree fails
 n1x_acpi gb10-n1x
 gb10_pci gb10-n1x
 expect_contradiction gb10-n1x aarch64 "a GB10 with the N1x's I2C controllers fails"
-for family in n1x qualcomm gb10; do
+for family in n1x qualcomm googlebook gb10; do
   case $family in
     n1x) yes=n1x-acpi no=qemu-virt ;;
     qualcomm) yes=yoga-slim7x no=n1x-acpi ;;
+    googlebook) yes=mica no=yoga-slim7x ;;
     gb10) yes=gb10 no=n1x-gpu ;;
   esac
   for case_name in "$yes" "$no"; do

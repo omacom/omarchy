@@ -1,12 +1,13 @@
 #!/bin/bash -p
 
-# omarchy:summary=Print the hardware platform: x86, aarch64, aarch64-apple, aarch64-qualcomm, aarch64-n1x or aarch64-gb10.
+# omarchy:summary=Print the hardware platform: x86, aarch64, aarch64-apple, aarch64-qualcomm, aarch64-googlebook, aarch64-n1x or aarch64-gb10.
 
 # Platform names are the CPU architecture, then the hardware family when it
 # needs handling of its own: x86, aarch64 (every ARM machine without one),
-# aarch64-apple (Apple Silicon), aarch64-qualcomm (Snapdragon), aarch64-n1x
-# (NVIDIA N1x) and aarch64-gb10 (NVIDIA GB10 desktops). A later family is
-# aarch64-<family>, so "aarch64*" always means ARM (AGENTS.md, Platforms).
+# aarch64-apple (Apple Silicon), aarch64-qualcomm (Snapdragon),
+# aarch64-googlebook (Snapdragon Googlebooks), aarch64-n1x (NVIDIA N1x) and
+# aarch64-gb10 (NVIDIA GB10 desktops). A later family is aarch64-<family>, so
+# "aarch64*" always means ARM (AGENTS.md, Platforms).
 #
 # Device-tree ARM laptops have no DMI, so the board identity is the root node of
 # the device tree the firmware hands the kernel: "apple,<model>" from Asahi's
@@ -16,10 +17,18 @@
 #
 # A Snapdragon laptop also boots through UEFI, which its setup relies on: the
 # device trees go into a UKI that Limine starts, and the DSP and GPU firmware
-# comes from the Windows partition. Phones, handhelds and Chromebooks built on
-# Snapdragon chips name "qcom,<soc>" too but start from the Android bootloader
-# or depthcharge with no UEFI, so they are plain aarch64. A fixture that names
-# no sysfs root cannot show UEFI and keeps the device tree's answer.
+# comes from the Windows partition. Phones and handhelds built on Snapdragon
+# chips name "qcom,<soc>" too but start from the Android bootloader with no
+# UEFI, so they are plain aarch64. A fixture that names no sysfs root cannot
+# show UEFI and keeps the device tree's answer.
+#
+# A Snapdragon Googlebook (the Dell XPS 13 Googlebook is "google,mica"
+# "qcom,x1e80100") boots from Google's firmware instead: coreboot and
+# Depthcharge, which load Android boot images from GPT partitions and add a
+# /firmware/coreboot node to the device tree. No UEFI, so no Limine and no UKI,
+# which makes it a family of its own, aarch64-googlebook. Qualcomm Chromebooks
+# boot the same way and read the same. A "google,<board>" name alone does not
+# count: Pixel phones carry one and start from the Android bootloader.
 #
 # The NVIDIA N1x laptops boot with ACPI and no device tree. They are the ARM
 # machines whose CPU-side I2C controllers are ACPI NVDA0200 (MediaTek MT8901 IP)
@@ -154,7 +163,7 @@ image_platform() {
     generic) platform=x86 ;;
     qualcomm) platform=aarch64-qualcomm ;;
   esac
-  if [[ ! $platform =~ ^(x86|aarch64|aarch64-apple|aarch64-qualcomm|aarch64-n1x|aarch64-gb10)$ ]]; then
+  if [[ ! $platform =~ ^(x86|aarch64|aarch64-apple|aarch64-qualcomm|aarch64-googlebook|aarch64-n1x|aarch64-gb10)$ ]]; then
     echo "Error: the image manifest $manifest names no known platform: ${platform:-none}" >&2
     return 1
   fi
@@ -250,7 +259,11 @@ case $vendor in
     [[ $machine == "aarch64" ]] || contradiction "$vendor_source names $vendor hardware but the CPU is $machine"
     if [[ $vendor == "apple" ]]; then
       echo aarch64-apple
-    elif [[ -z $sys || -d $sys/firmware/efi ]]; then
+    elif [[ -n $sys && -d $sys/firmware/efi ]]; then
+      echo aarch64-qualcomm
+    elif [[ -d ${vendor_source%/compatible}/firmware/coreboot ]]; then
+      echo aarch64-googlebook
+    elif [[ -z $sys ]]; then
       echo aarch64-qualcomm
     else
       echo aarch64
