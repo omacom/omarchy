@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "Preglednik"
+  },
+  "setup.region.edition": {
+    "label": "Izdanje",
+    "description": "Kineske ili globalne aplikacije, prečaci i zrcala"
+  },
+  "setup.region.edition.global": {
+    "label": "Globalno"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kina"
   }
 }

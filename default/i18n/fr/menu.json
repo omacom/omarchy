@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "Navigateur"
+  },
+  "setup.region.edition": {
+    "label": "Édition",
+    "description": "Applications, raccourcis et miroirs Chine ou monde"
+  },
+  "setup.region.edition.global": {
+    "label": "Mondiale"
+  },
+  "setup.region.edition.cn": {
+    "label": "Chine"
   }
 }

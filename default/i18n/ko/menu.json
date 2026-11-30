@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "브라우저"
+  },
+  "setup.region.edition": {
+    "label": "에디션",
+    "description": "중국 또는 글로벌 앱, 단축키, 미러"
+  },
+  "setup.region.edition.global": {
+    "label": "글로벌"
+  },
+  "setup.region.edition.cn": {
+    "label": "중국"
   }
 }

@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "Kivinjari"
+  },
+  "setup.region.edition": {
+    "label": "Toleo",
+    "description": "Programu za China au za kimataifa, mikato ya kibodi na vioo"
+  },
+  "setup.region.edition.global": {
+    "label": "Kimataifa"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
   }
 }

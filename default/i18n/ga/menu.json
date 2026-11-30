@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "Brabhsálaí"
+  },
+  "setup.region.edition": {
+    "label": "Eagrán",
+    "description": "Aipeanna, aicearraí agus scátháin na Síne nó domhanda"
+  },
+  "setup.region.edition.global": {
+    "label": "Domhanda"
+  },
+  "setup.region.edition.cn": {
+    "label": "An tSín"
   }
 }

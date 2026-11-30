@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "Brauzer"
+  },
+  "setup.region.edition": {
+    "label": "Nashr",
+    "description": "Xitoy yoki global ilovalar, tezkor tugmalar va mirrorlar"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Xitoy"
   }
 }

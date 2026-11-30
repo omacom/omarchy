@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "Прегледач"
+  },
+  "setup.region.edition": {
+    "label": "Издање",
+    "description": "Апликације, пречице и огледала за Кину или глобално"
+  },
+  "setup.region.edition.global": {
+    "label": "Глобално"
+  },
+  "setup.region.edition.cn": {
+    "label": "Кина"
   }
 }

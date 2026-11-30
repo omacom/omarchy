@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "Pārlūks"
+  },
+  "setup.region.edition": {
+    "label": "Izdevums",
+    "description": "Ķīnas vai globālās lietotnes, īsinājumtaustiņi un spoguļi"
+  },
+  "setup.region.edition.global": {
+    "label": "Globālais"
+  },
+  "setup.region.edition.cn": {
+    "label": "Ķīna"
   }
 }

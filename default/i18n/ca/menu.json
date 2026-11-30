@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "Navegador"
+  },
+  "setup.region.edition": {
+    "label": "Edició",
+    "description": "Aplicacions, dreceres i rèpliques de la Xina o globals"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Xina"
   }
 }

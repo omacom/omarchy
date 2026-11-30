@@ -1470,5 +1470,15 @@
   },
   "update.process.browser": {
     "label": "Браузер"
+  },
+  "setup.region.edition": {
+    "label": "Видання",
+    "description": "Китайські чи глобальні застосунки, гарячі клавіші й дзеркала"
+  },
+  "setup.region.edition.global": {
+    "label": "Глобальне"
+  },
+  "setup.region.edition.cn": {
+    "label": "Китайське"
   }
 }
