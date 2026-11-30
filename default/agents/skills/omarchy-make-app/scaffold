@@ -61,7 +61,7 @@ if identifier[0].isdigit():
 
 def fill(text):
     text = text.replace("<Name>Tests", identifier + "Tests")
-    return text.replace("<name>", name).replace("<Name>", display)
+    return text.replace("<name>", name).replace("<Name>", display).replace("<Display Name>", display)
 
 
 written = []
