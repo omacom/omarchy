@@ -34,7 +34,7 @@ If the user hasn't said what they want, ask. Then decide what moves, and which o
 
 ## 2. Start from the closest one Omarchy ships
 
-Three ship in `$OMARCHY_PATH/default/screensavers/`, one for each technique. Read all three once, they are short, then copy the closest and change the copy:
+Six ship in `$OMARCHY_PATH/default/screensavers/`. Three show one technique each. Read those three once, they are short, then copy the closest and change the copy:
 
 ```bash
 mkdir -p ~/.config/omarchy/screensavers
@@ -45,7 +45,9 @@ cp -r "$OMARCHY_PATH/default/screensavers/paper-planes" ~/.config/omarchy/screen
 - **`plasma`**: one fragment shader over the whole screen. This is plasma, fire, tunnels, starfields, rain, fractals, anything where every pixel is computed.
 - **`copper`**: a demo in the old style, with both at once: copper bars and stars from a shader, the branding logo swaying over them, and a scroller whose letters ride a sine wave.
 
-To change one of the shipped three themselves, copy it under its own name: the copy takes its place in the list.
+Three more are there to read for what a shader can be made to draw: `sunset-drive` (a striped sun over a grid in perspective, kept sharp with `fwidth`), `aurora` (curtains of light, with a reflection made by drawing them again upside down) and `lava-lamp` (blobs that merge, by adding up their pull on each pixel).
+
+To change one of the shipped ones themselves, copy it under its own name: the copy takes its place in the list.
 
 ## What a screensaver is given
 
