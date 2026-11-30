@@ -1,48 +1,48 @@
 # Navegação
 
-Tudo no Omarchy acontece através do teclado — _TUDO!_ Quando o sistema arranca pela primeira vez, literalmente não consegue fazer nada só com o rato. Mas pode premir `Super + Space` para revelar o Menu Omarchy e, a partir daí, pode fazer praticamente tudo.
+Tudo no Omarchy acontece através do teclado — _TUDO!_ Quando o sistema arranca pela primeira vez, literalmente não consegues fazer nada só com o rato. Mas podes carregar em `Super + Space` para revelar o Menu Omarchy e, a partir daí, podes fazer praticamente tudo.
 
-Mas o menu Omarchy nem sequer foi pensado para ser a principal forma de operar o sistema na maior parte do tempo. Conseguimos ser mais rápidos do que isso! Todas as aplicações mais importantes estão associadas diretamente a teclas de atalho individuais. Arranca o terminal com `Super + Return` e um navegador com `Super + Shift + Return`. Experimente fazer uma coisa a seguir à outra e verá a magia da disposição em mosaico do Hyprland em ação:
+Mas nem sequer é suposto o menu Omarchy ser a forma principal de operar o sistema na maior parte do tempo. Conseguimos ser mais rápidos do que isso! Todas as aplicações mais importantes estão ligadas diretamente a teclas de atalho individuais. Arrancas o terminal com `Super + Return` e um browser com `Super + Shift + Return`. Experimenta fazer um a seguir ao outro e vais ver a magia do tiling do Hyprland em ação:
 
  ![navigation-browser-terminal](images/navigation-browser-terminal.webp)
 
-Pode depois premir `Super + J` para as empilhar uma por cima da outra, em vez de as colocar lado a lado:
+Depois, podes carregar em `Super + J` para as empilhar uma por cima da outra em vez de lado a lado:
 
  ![navigation-stacked](images/navigation-stacked.webp)
 
-Prima `Super + J` outra vez para as devolver às posições lado a lado. Depois experimente `Super + Shift + Arrow Right` enquanto está no navegador para trocar as janelas.
+Carrega outra vez em `Super + J` para as voltares a pôr lado a lado. Depois experimenta `Super + Shift + Arrow Right` enquanto estás no browser para trocar as janelas.
 
-Agora experimente `Super + Shift + T` para arrancar o monitor de Atividade. Esse vai aparecer como uma janela flutuante. Pode colocá-lo em mosaico com `Super + T` (e premir outra vez para o voltar a tornar flutuante). Agora prima `Super + Shift + F` para abrir o gestor de ficheiros. Terá uma configuração elegante em quatro partes:
+Agora experimenta `Super + Shift + T` para abrir o monitor Activity. Esse vai aparecer como uma janela flutuante, com uma barra de título pela qual o podes arrastar e botões para minimizar, maximizar, colocar em mosaico e fechar. Todas as janelas flutuantes têm uma, onde quer que estejam. Podes colocá-la em mosaico usando o respetivo botão de mosaico ou `Super + T` (e carrega outra vez para a tornares flutuante outra vez, já que uma janela em mosaico não tem barra de título). Agora carrega em `Super + Shift + F` para abrir o gestor de ficheiros. Vais ficar com uma configuração a quatro bem arrumada:
 
  ![navigation-fourway-tiling](images/navigation-fourway-tiling.webp)
 
-Navega entre as janelas para escolher a que quer ter ativa com `Super + Arrow`. Isto muda o foco e move o cursor para o centro da nova aplicação. Na extremidade de um ecrã, continua para o monitor que estiver desse lado.
+Navegas entre as janelas para escolheres qual queres ativar com `Super + Arrow`. Isto muda o foco e move o cursor para o centro da nova aplicação. No limite de um ecrã, continua para o monitor desse lado.
 
-Se premir `Super + Shift + 2`, move a aplicação focada atualmente para o segundo espaço de trabalho. `Super + Shift + 1` move-a de volta. (E `Super + Shift + Alt + 2` move a aplicação focada atualmente para o segundo espaço de trabalho sem mudar para ele).
+Se carregares em `Super + Shift + 2`, moves a aplicação atualmente em foco para a segunda área de trabalho. `Super + Shift + 1` volta a movê-la. (E `Super + Shift + Alt + 2` move a aplicação atualmente em foco para a segunda área de trabalho sem mudar para ela).
 
-Com mais do que um monitor, cada monitor tem os seus próprios espaços de trabalho de 1 a 10. `Super + 2` vai para o segundo espaço de trabalho do monitor em que está, e a barra superior de cada monitor mostra os seus próprios espaços de trabalho e aquele que está a apresentar. `Super + Tab` percorre os espaços de trabalho do monitor em que está. `Super + Shift + Ctrl + Arrows` move a janela em que está para o monitor nessa direção, para o espaço de trabalho que ele está a apresentar, e `Super + Shift + Alt + Arrows` move o espaço de trabalho em que está para o monitor nessa direção, onde fica com o mesmo número, se estiver livre. Um monitor mantém os seus espaços de trabalho quando o desliga: juntam-se aos de outro ecrã, numerados a seguir aos que esse já tem, e voltam aos números antigos quando o monitor regressa.
+Com mais do que um monitor, cada monitor tem as suas próprias áreas de trabalho de 1 a 10. `Super + 2` vai para a segunda área de trabalho do monitor onde estás, e a barra superior de cada monitor mostra as suas próprias áreas de trabalho e aquela que está a mostrar. `Super + Tab` percorre as áreas de trabalho do monitor onde estás. `Super + Shift + Ctrl + Arrows` move a janela onde estás para o monitor nessa direção, para a área de trabalho que ele está a mostrar, e `Super + Shift + Alt + Arrows` move a área de trabalho onde estás para o monitor nessa direção, onde ela assume o mesmo número se estiver livre. Um monitor mantém as suas áreas de trabalho quando o desligas: elas juntam-se às de outro ecrã, numeradas a seguir às que ele já tem, e voltam aos números antigos quando o monitor regressa.
 
-Se mantiver premida a tecla `Super` e usar o rato para clicar numa janela, poderá reorganizar a posição que ela ocupa. Se mantiver premida a tecla `Super` e usar o botão direito do rato, pode redimensionar livremente a janela.
+Se mantiveres premido `Super` e usares o rato para clicar numa janela, vais conseguir reorganizar onde ela fica. Se mantiveres `Super` e usares o botão direito do rato, podes redimensionar a janela livremente.
 
-Fecha uma janela com `Super + W` ou `Super + Q` (e fecha todas as janelas com `Ctrl + Alt + Delete`).
+Fechas uma janela com `Super + W` ou `Super + Q` (e fechas todas as janelas com `Ctrl + Alt + Delete`).
 
-Também pode passar para ecrã inteiro com `Super + F`, ou mesmo apenas para a largura total (mantendo a barra superior) com `Super + Alt + F`, ou para ecrã inteiro dentro de uma janela com `Super + Ctrl + F` (bom para o YouTube!).
+Também podes passar para ecrã inteiro com `Super + F`, ou apenas para a largura total (mantendo a barra superior) com `Super + Alt + F`, ou para ecrã inteiro dentro de uma janela com `Super + Ctrl + F` (ótimo para o YouTube!).
 
-### Dwindle vs. disposição em deslocamento
+### Layout dwindle vs. scrolling
 
-A disposição predefinida do Omarchy chama-se dwindle. Mantém todas as janelas que abrir num único espaço de trabalho sempre visíveis, mesmo que tenha de as encolher.
+O layout predefinido do Omarchy chama-se dwindle. Mantém todas as janelas que abres numa única área de trabalho visíveis a todo o momento, mesmo que tenha de as encolher.
 
  ![navigation-dwindle-layout](images/navigation-dwindle-layout.webp)
 
-Mas também pode optar por transformar um espaço de trabalho na disposição em deslocamento, em que as janelas ficam alinhadas lado a lado, para além da extremidade visível do ecrã. Transforma um único espaço de trabalho nesta disposição através de `Super + L`.
+Mas também podes optar por transformar uma área de trabalho no layout scrolling, onde as janelas ficam alinhadas lado a lado, para lá do limite visível do ecrã. Ou podes torná-la flutuante, onde as janelas se sobrepõem livremente e és tu a colocá-las.
 
-Premir `Super + L` outra vez torna o espaço de trabalho flutuante, em que as janelas se sobrepõem livremente e é o utilizador que as coloca, e uma terceira pressão devolve-o a dwindle. `Super + Alt + L` percorre-as na direção oposta. Uma janela que já seja flutuante de qualquer forma — uma que tenha retirado com `Super + T`, ou uma aplicação que abra sempre como flutuante — continua flutuante quando o espaço de trabalho volta à disposição em mosaico. A barra superior assinala o espaço de trabalho em que está com a sua disposição: um quadrado para dwindle, um círculo para deslocamento e um triângulo para flutuante. Clicar nessa marca também percorre a disposição.
+Carregar em `Super + L` torna uma única área de trabalho flutuante, carregar outra vez torna-a scrolling e uma terceira vez devolve-a a dwindle. `Super + Alt + L` percorre-os no sentido contrário. Uma janela que já é flutuante — uma que destacaste com `Super + T`, ou uma aplicação que abre sempre flutuante — continua flutuante quando a área de trabalho volta ao mosaico. A barra superior assinala a área de trabalho onde estás com o respetivo layout: um quadrado para dwindle, um triângulo para flutuante e um círculo para scrolling. Clicar nessa marca também percorre os layouts, e o mesmo acontece com a tecla de ecrã nos portáteis que a têm.
 
  ![navigation-scrolling-layout](images/navigation-scrolling-layout.webp)
 
-A escolha é feita por espaço de trabalho e mantém-se. Por isso, pode manter o espaço de trabalho 1 em dwindle para navegar e o espaço de trabalho 2 em deslocamento para código, e eles voltarão dessa forma depois de um reinício.
+A escolha é por área de trabalho e fica guardada. Por isso, podes manter a área de trabalho 1 em dwindle para navegar na web e a área de trabalho 2 em scrolling para código, e elas vão voltar assim depois de um reinício.
 
-Se quiser usar a disposição em deslocamento como predefinição, pode defini-la em `~/.config/hypr/looknfeel.lua`:
+Se quiseres usar o layout scrolling como predefinido, podes defini-lo em `~/.config/hypr/looknfeel.lua`:
 
 ```lua
 hl.config({
@@ -52,40 +52,40 @@ hl.config({
 })
 ```
 
-### Espaços de trabalho flutuantes
+### Áreas de trabalho flutuantes
 
-Um espaço de trabalho flutuante funciona como um ambiente de trabalho tradicional: as janelas sobrepõem-se e é o utilizador que as move e dimensiona. Cada janela recebe uma barra de título nas cores do seu tema, com botões para minimizar, maximizar e fechar. `Super + M` também minimiza a janela focada. Uma janela minimizada fica à espera na dock; clique na sua aplicação para a trazer de volta. Clique numa janela para a trazer para a frente. Redimensione-a a partir de qualquer extremidade ou canto. Faça duplo clique numa barra de título para maximizar a janela mantendo a barra superior visível, e outra vez para recuperar o tamanho antigo.
+Uma área de trabalho flutuante funciona como um ambiente de trabalho tradicional: as janelas sobrepõem-se e és tu a movê-las e a dimensioná-las. Cada janela recebe uma barra de título com as cores do teu tema, com botões para minimizar, maximizar, colocar em mosaico e fechar. `Super + M` também minimiza a janela em foco. Uma janela minimizada fica à espera na dock; clica na respetiva aplicação para a trazer de volta. Clica numa janela para a trazer para a frente. Redimensiona-a a partir de qualquer margem ou canto. Faz duplo clique numa barra de título para maximizar a janela mantendo a barra superior visível, e outra vez para recuperar o tamanho antigo. O Chrome e outros browsers baseados em Chromium, o Disks e o Document Viewer dispensam a barra de título e usam antes o seu próprio cabeçalho; `Super + Alt + F` maximiza-os e `Super + M` minimiza-os.
 
-Um espaço de trabalho flutuante também mostra uma dock, com as suas aplicações fixadas, tudo o que está a ser executado e uma grelha de todas as aplicações por trás do botão de aplicações, que `Super + Alt + Space` e _Aplicações_ no menu Omarchy também abrem. Clique com o botão direito numa aplicação na grelha, ou prima `Delete`, para a desinstalar. Clique numa aplicação para a abrir, ou para trazer a sua janela para a frente; clique outra vez para percorrer as suas janelas. O clique com o botão do meio abre uma nova janela. Arraste um ícone ao longo da dock para o mover; arrastar uma aplicação em execução para o meio das outras mantém-na lá. Clique com o botão direito para manter uma aplicação na dock, retirá-la de lá ou terminá-la. A dock sai do caminho de uma janela em ecrã inteiro. Clique com o botão direito no botão de aplicações para mover a dock para outra extremidade ou para fazer com que se oculte até o ponteiro chegar à sua extremidade. A posição também está em _Aspeto > Dock > Posição do Dock_, e `omarchy dock position left` e `omarchy dock autohide on` definem ambas a partir de um terminal. As aplicações que mantiver na dock ficam esbatidas enquanto não estiverem a ser executadas.
+Todas as áreas de trabalho têm uma dock, com as tuas aplicações fixadas, tudo o que está a correr e uma grelha com todas as aplicações atrás do botão de aplicações, que `Super + Alt + Space` e _Apps_ no menu Omarchy também abrem. Clica com o botão direito numa aplicação da grelha, ou carrega em `Delete`, para a desinstalar. Clica numa aplicação para a abrir, ou para trazer a sua janela para a frente; clica outra vez para percorrer as suas janelas. O Files só traz de volta uma janela da área de trabalho onde estás e, caso contrário, abre uma nova, e o Terminal e o Agent iniciam sempre outra, embora uma janela minimizada volte primeiro. Um clique com o botão do meio abre uma nova janela. Arrasta um ícone ao longo da dock para o mover; arrastar uma aplicação em execução para entre as outras mantém-na lá. Clica com o botão direito para manter uma aplicação na dock, retirá-la de lá ou fechá-la. A dock mantém-se visível enquanto uma área de trabalho está vazia e, assim que a área de trabalho tem uma janela, esconde-se até o ponteiro chegar à sua margem. Uma janela em ecrã inteiro esconde-a por completo. Arrasta o botão de aplicações em direção a outra margem do ecrã para mover a dock para lá. Clica nele com o botão direito para _Position_, para escolher uma margem, _Layout_, para definir o layout predefinido tal como _Appearance > Workspace Layout_ faz, e _Visibility_, para manter a dock sempre visível, fazer com que a primeira aplicação a esconda ou mantê-la sempre escondida. `omarchy dock visibility always` define isso a partir de um terminal. A posição também está em _Appearance > Dock > Dock Position_, e `omarchy dock position left` define-a a partir de um terminal. As aplicações que manténs na dock ficam esbatidas enquanto não estão a correr. Para desligar a dock, usa _Appearance > Dock > Dock Visibility > Disable Dock_ ou `omarchy dock visibility off`.
 
-Os novos espaços de trabalho, e quaisquer espaços a que não tenha dado uma disposição própria com `Super + L`, usam a disposição predefinida. Alterar a predefinição redefine para ela todos os espaços de trabalho sem janelas, ao passo que um espaço com janelas mantém a disposição que tem. Uma janela minimizada para a dock continua a contar como uma janela no espaço de trabalho de onde saiu. Escolha-a em _Aspeto > Disposição do Espaço de Trabalho_: Em Mosaico, Em Deslocamento ou Flutuante. `omarchy-hyprland-workspace-layout-default scrolling` define-a a partir de um terminal.
+As novas áreas de trabalho, e qualquer uma à qual não tenhas dado um layout próprio com `Super + L`, utilizam o layout predefinido. Alterar a predefinição repõe nela todas as áreas de trabalho sem janelas, enquanto uma que tenha janelas mantém o layout que tem. Uma janela minimizada para a dock continua a contar como uma janela na área de trabalho que deixou. Escolhe-o em _Appearance > Workspace Layout_: Tiling, Floating ou Scrolling. `omarchy hyprland workspace layout default scrolling` define-o a partir de um terminal.
 
 ### Agrupar janelas
 
-As janelas podem ser agrupadas com `Super + G`. Quando estiver num grupo, todas as janelas que arrancar enquanto esse estiver ativo pertencerão ao grupo. Pode mover-se entre estas janelas agrupadas com `Super + Ctrl + Arrow Left/Right` ou `Super + Alt + 1/2/3/4` para ir diretamente para a janela agrupada por ordem.
+As janelas podem ser agrupadas usando `Super + G`. Assim que estiveres num grupo, todas as janelas que iniciares enquanto ele estiver ativo vão pertencer ao grupo. Podes mover-te entre estas janelas agrupadas usando `Super + Ctrl + Arrow Left/Right` ou `Super + Alt + 1/2/3/4` para ires diretamente para as janelas agrupadas por ordem.
 
-Pode mover uma janela para fora do agrupamento com `Super + Alt + G` ou desmontar todo o grupo premindo `Super + G` outra vez. Por fim, pode mover janelas que estão fora do grupo para dentro dele com `Super + Alt + Arrows`.
+Podes mover uma janela para fora do grupo com `Super + Alt + G` ou desfazer o grupo inteiro carregando outra vez em `Super + G`. Por fim, podes mover janelas de fora do grupo para dentro dele com `Super + Alt + Arrows`.
 
 ### Destacar janelas
 
-Pode destacar uma janela da sua atribuição ao espaço de trabalho com `Super + O`. Isso vai fixá-la como uma janela flutuante que o acompanha para qualquer espaço de trabalho para onde vá. Ótimo para leitores de vídeo e coisas do género.
+Podes destacar uma janela da sua atribuição de área de trabalho com `Super + O`. Isso vai fixá-la como uma janela flutuante que te segue para qualquer área de trabalho a que vás. Ótimo para leitores de vídeo e semelhantes.
 
  ![navigation-popped-window](images/navigation-popped-window.webp)
 
-### Espaço de trabalho scratchpad
+### Área de trabalho scratchpad
 
-Há um espaço de trabalho scratchpad especial de tamanho completo que se sobrepõe ao espaço de trabalho em que estiver atualmente. Acede ao que está nele com `Super + S` e coloca lá janelas com `Super + Alt + S`.
+Existe uma área de trabalho scratchpad especial, de tamanho completo, que se sobrepõe à área de trabalho onde estiveres. Acedes ao que está nela usando `Super + S` e colocas janelas lá usando `Super + Alt + S`.
 
-Funciona bem para controlos ou para um terminal com que queira interagir rapidamente sem sair do espaço de trabalho atual.
+Funciona bem para controlos ou um terminal com os quais queiras interagir rapidamente sem sair da área de trabalho atual.
 
 ### Consola Quake
 
-Por fim, há uma consola Quake de meia altura que desce sobre o espaço de trabalho em que estiver atualmente. Ative-a e desative-a com `Super + Grave` e coloque lá uma janela com `Super + Shift + Grave`.
+Por fim, existe uma consola Quake de meia altura que desce sobre a área de trabalho onde estiveres. Mostra-a e esconde-a com `Super + the key above Tab` (acento grave nos layouts dos EUA) e coloca uma janela lá usando `Super + Shift + the key above Tab`.
 
-Abre com o seu agente predefinido pronto a arrancar. Enquanto a consola tiver uma única janela, desce como um painel centrado, em vez de ocupar todo o ecrã. Coloque nela uma segunda aplicação e ela volta à largura total, para que as duas tenham espaço para ficarem lado a lado.
+Da primeira vez que abre, inicia o teu agente predefinido, ou pede-te que escolhas um se ainda não tiveres escolhido nenhum. Enquanto a consola tiver uma única janela, desce como um painel centrado em vez de ocupar toda a largura do ecrã. Coloca lá uma segunda aplicação e ela volta à largura total, para as duas terem espaço para ficarem lado a lado.
 
-Para mover uma janela para fora do scratchpad ou da consola, envie-a diretamente para outro espaço de trabalho com algo como `Super + Shift + 1`.
+Para mover uma janela para fora quer do scratchpad quer da consola, envia-a diretamente para outra área de trabalho com algo como `Super + Shift + 1`.
 
 ### É preciso habituar-se!
 
-Demora um pouco a habituar-se a navegar no seu ambiente de trabalho desta forma, mas, quando o fizer, será difícil voltar a uma experiência tradicional de ambiente de trabalho controlado pelo rato!
+Demora um pouco até te habituares a navegar no teu ambiente de trabalho desta forma, mas, assim que te habituares, vai ser difícil voltar a uma experiência de ambiente de trabalho tradicional orientada pelo rato!
