@@ -164,7 +164,38 @@ Item {
     }
   }
 
+  // omarchy-agent-usage-update bounds its own run: 300 seconds to start its
+  // collectors and 120 for each. One still running well past that is stuck
+  // where it cannot time out, and no later refresh starts until it exits.
+  readonly property int updateStuckAfterSec: 480
+
+  Timer {
+    id: updateWatchdog
+    interval: root.updateStuckAfterSec * 1000
+    onTriggered: root.stopStuckUpdate()
+  }
+
+  // SIGTERM lets the update stop its collectors; one that ignores it is killed.
+  Timer {
+    id: updateKill
+    interval: 10000
+    onTriggered: root.killStuckUpdate()
+  }
+
+  function stopStuckUpdate() {
+    if (!updateProcess.running) return
+    console.warn("agents", "usage update still running after " + updateStuckAfterSec + "s, stopping it")
+    updateProcess.signal(15)
+    updateKill.restart()
+  }
+
+  function killStuckUpdate() {
+    if (updateProcess.running) updateProcess.signal(9)
+  }
+
   function finishUpdate() {
+    updateWatchdog.stop()
+    updateKill.stop()
     rescanAgents()
     reloadRecords()
     // An update whose records only bumped updatedAt won't emit recordChanged;
@@ -204,6 +235,7 @@ Item {
     }
     updateProcess.command = updateCommand(kind, agentIds)
     updateProcess.running = true
+    updateWatchdog.restart()
   }
 
   function refresh() { refreshAll(true) }
