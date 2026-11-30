@@ -77,12 +77,14 @@ case " $* " in
   *' kill --pid '*)
     awk -v pid="$3" '$2 == pid { found = 1 } END { exit !found }' "$strays" 2>/dev/null || exit 1
     # The instance outlasts the client's timeout and exits a moment later.
+    # Several exit together, so each rewrite of the list holds a lock.
     (
       sleep 0.5
       kill "$3" 2>/dev/null
+      flock 9
       awk -v pid="$3" '$2 != pid' "$strays" >"$strays.next"
       mv "$strays.next" "$strays"
-    ) &
+    ) 9>"$strays.lock" &
     exit 124
     ;;
   *' kill -p '*)
