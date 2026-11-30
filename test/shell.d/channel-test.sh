@@ -263,6 +263,10 @@ fi
 if SUDO_TEST_PLATFORM=aarch64 OMARCHY_TEST_REGION_FILE="$test_tmp/unsupported-region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
   fail "dev refuses an empty region marker on ARM"
 fi
+grep -q "Unsupported region" "$test_tmp/region.err" || fail "dev names the empty region" "$(cat "$test_tmp/region.err")"
+if grep -Eq $'^(link|refresh)\t' "$log_file"; then
+  fail "dev refuses an empty region before linking or refreshing pacman" "$(cat "$log_file")"
+fi
 
 # An ARM machine takes the profile's directory for its platform, which x86's
 # fragments do not stand in for.
