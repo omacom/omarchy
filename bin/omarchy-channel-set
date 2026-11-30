@@ -45,10 +45,14 @@ validate_dev_region() {
   [[ -f $region_file ]] && region=$(<"$region_file")
   [[ $region == "global" ]] && return 0
 
+  # A platform the profile has no directory for keeps its templates either way.
+  local suffix=${templates#"$OMARCHY_PATH/default/pacman"}
+  [[ -d $OMARCHY_PATH/default/regions/$region/pacman$suffix ]] || return 0
+
   # The refresh after linking needs a runnable helper and every fragment, not
   # just a directory with the region's name: dev refreshes edge, and leaving
   # dev later refreshes stable or rc with this checkout's tools.
-  local profile="$checkout/default/regions/$region/pacman" fragment supported=true
+  local profile="$checkout/default/regions/$region/pacman$suffix" fragment supported=true
   [[ -x $checkout/bin/omarchy-apply-pacman ]] || supported=false
   for fragment in omarchy-{stable,rc,edge}.prepend mirrorlist-{stable,rc,edge}.prepend; do
     [[ -r $profile/$fragment ]] || supported=false

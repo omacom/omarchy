@@ -61,13 +61,13 @@ else
   staging=$(mktemp -d)
   trap 'rm -rf "$staging"' EXIT
 fi
-# Regional profiles carry x86 mirrors only so far, so other platforms keep
-# their channel templates as they are.
-if [[ $region == "global" || $platform != "x86" ]]; then
+# A profile's fragments sit where the platform's templates do, and a platform
+# the profile has no directory for keeps its templates as they are.
+profile="$OMARCHY_PATH/default/regions/$region/pacman${templates#"$OMARCHY_PATH/default/pacman"}"
+if [[ $region == "global" || ! -d $profile ]]; then
   cp "$templates/pacman-$channel.conf" "$staging/pacman.conf"
   cp "$templates/mirrorlist-$channel" "$staging/mirrorlist"
 else
-  profile="$OMARCHY_PATH/default/regions/$region/pacman"
   for fragment in "omarchy-$channel.prepend" "mirrorlist-$channel.prepend"; do
     [[ -r $profile/$fragment ]] || { echo "Region $region lacks $profile/$fragment" >&2; exit 1; }
   done

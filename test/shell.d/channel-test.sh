@@ -190,6 +190,9 @@ fi
 assert_log_line $'link\t'"$checkout"$'\t--no-reboot' "switching back to dev links ~/omarchy"
 pass "switching back to dev reuses the existing ~/omarchy checkout"
 
+# This tree has the region profiles, which say which platforms take regional
+# mirrors; the ~/omarchy checkout cloned above does not.
+/usr/bin/cp -r "$ROOT/default/regions" "$package_root/default/"
 printf 'cn\n' >"$test_tmp/region"
 if OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
   fail "dev refuses a checkout without this machine's region"
@@ -241,6 +244,17 @@ pass "dev refuses a region profile missing any fragment or a helper that cannot 
 chmod +x "$checkout/bin/omarchy-apply-pacman"
 OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev
 assert_log_line $'refresh\tedge' "dev proceeds with a checkout that supports the region"
+
+# An ARM machine takes the profile's directory for its platform, which x86's
+# fragments do not stand in for.
+if SUDO_TEST_PLATFORM=aarch64 OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
+  fail "dev refuses a checkout without China's mirrors for this ARM platform"
+fi
+grep -q "does not support the 'cn' region" "$test_tmp/region.err" || fail "dev explains the missing ARM profile" "$(cat "$test_tmp/region.err")"
+mkdir -p "$checkout/default/regions/cn/pacman/aarch64"
+touch "${cn_fragments[@]/#/$checkout/default/regions/cn/pacman/aarch64/}"
+SUDO_TEST_PLATFORM=aarch64 OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev
+assert_log_line $'refresh\tedge' "dev proceeds on ARM with a checkout that has the platform's profile"
 
 current_channel() {
   OMARCHY_TEST_VERSION_CHANNEL="$1" \

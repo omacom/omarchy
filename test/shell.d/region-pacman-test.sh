@@ -102,21 +102,31 @@ if "$ROOT/bin/omarchy-apply-pacman" --render dev "$scratch/rendered" "$TARGET_RO
 fi
 pass "render rejects channels without pacman templates"
 
-# The China profile's mirrors are x86 repositories, so an ARM platform keeps its
-# own channel templates in that region.
-for platform in aarch64 aarch64-apple; do
+# ARM platforms take China's ARM mirrors from the profile directory named like
+# their template directory; Snapdragon shares plain aarch64's.
+for platform in aarch64 aarch64-apple aarch64-qualcomm; do
+  dir=aarch64
+  [[ $platform == "aarch64-apple" ]] && dir=aarch64-apple
+  templates="$ROOT/default/pacman/$dir"
+  profile="$ROOT/default/regions/cn/pacman/$dir"
   for channel in stable rc edge; do
-    templates="$ROOT/default/pacman/$platform"
     if [[ -f $templates/pacman-$channel.conf ]]; then
       REGION_TEST_PLATFORM=$platform apply "$channel"
-      cmp "$templates/pacman-$channel.conf" "$TARGET_ROOT/etc/pacman.conf"
-      cmp "$templates/mirrorlist-$channel" "$TARGET_ROOT/etc/pacman.d/mirrorlist"
+      cat "$profile/mirrorlist-$channel.prepend" "$templates/mirrorlist-$channel" | cmp - "$TARGET_ROOT/etc/pacman.d/mirrorlist"
+      sed "/^\[omarchy\]\$/r $profile/omarchy-$channel.prepend" "$templates/pacman-$channel.conf" | cmp - "$TARGET_ROOT/etc/pacman.conf"
     elif REGION_TEST_PLATFORM=$platform apply "$channel" > "$scratch/error" 2>&1; then
       fail "$platform accepted the $channel channel it has no templates for"
     fi
   done
 done
-pass "ARM platforms apply their own templates and keep regional x86 mirrors out"
+pass "ARM platforms put China's ARM mirrors ahead of their own templates' servers"
+
+mv "$OMARCHY_PATH/default/regions/cn/pacman/aarch64" "$scratch/aarch64-profile"
+REGION_TEST_PLATFORM=aarch64 apply stable
+cmp "$ROOT/default/pacman/aarch64/pacman-stable.conf" "$TARGET_ROOT/etc/pacman.conf"
+cmp "$ROOT/default/pacman/aarch64/mirrorlist-stable" "$TARGET_ROOT/etc/pacman.d/mirrorlist"
+mv "$scratch/aarch64-profile" "$OMARCHY_PATH/default/regions/cn/pacman/aarch64"
+pass "a platform the profile has no directory for keeps its templates"
 
 printf 'global\n' > "$TARGET_ROOT/etc/omarchy/region"
 apply stable
@@ -132,7 +142,7 @@ from pathlib import Path
 
 region = Path(os.environ["ROOT"]) / "default/regions/cn"
 # Mirrors of the same repositories only: no new repository, so no new signing keys.
-for fragment in region.glob("pacman/*.prepend"):
+for fragment in region.glob("pacman/**/*.prepend"):
     for line in fragment.read_text().splitlines():
         assert line.startswith("Server = https://") and ".omarchy.cn/" in line, (fragment.name, line)
 PY
