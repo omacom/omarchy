@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "ปิดใช้งาน Dock"
+  },
+  "update.process.browser": {
+    "label": "เบราว์เซอร์"
+  },
+  "setup.region.edition": {
+    "label": "รุ่น",
+    "description": "แอป ปุ่มลัด และมิเรอร์ของจีนหรือทั่วโลก"
+  },
+  "setup.region.edition.global": {
+    "label": "ทั่วโลก"
+  },
+  "setup.region.edition.cn": {
+    "label": "จีน"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

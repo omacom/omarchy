@@ -3289,13 +3289,12 @@ Panel {
         spacing: Style.space(6)
 
         // Opens the coding agent made for this subscription: Codex for OpenAI,
-        // Claude Code for Anthropic. The default's line shows its star here
-        // instead until it's engaged.
+        // Claude Code for Anthropic.
         PanelActionButton {
           outlined: true
           id: sectionLaunch
           anchors.verticalCenter: parent.verticalCenter
-          visible: root.launches(section.provider) && (section.engaged || !sectionStar.on)
+          visible: root.launches(section.provider)
           iconText: "󰞷"
           tooltipText: Commons.I18n.t("agents.launchHarness").arg(root.lineName(section.provider))
           foreground: root.foreground
@@ -3439,9 +3438,9 @@ Panel {
           anchors.verticalCenter: parent.verticalCenter
           visible: root.defaultIdFor(section.provider) !== "" && !(on && section.engaged)
           readonly property bool on: root.starred(section.provider, section.account)
-          // The default's star shows only at rest, in place of its buttons;
-          // another shows when it's engaged, and keeps its place either way so
-          // the terminal button doesn't move.
+          // The default's star shows only at rest; another shows when it's
+          // engaged, and keeps its place either way so the terminal button
+          // doesn't move.
           readonly property bool shown: on || section.engaged
           opacity: shown ? 1 : 0
           enabled: shown

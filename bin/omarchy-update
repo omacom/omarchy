@@ -141,6 +141,10 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # share the update's one authorization like every step before them.
   omarchy-update-aur-pkgs
 
+  # A hidden browser would otherwise run the version it started with until logout.
+  # Optional too: a browser slow to close must not skip boot verification.
+  omarchy-restart-browser --quiet || true
+
   # The last sudo-capable step: the boot files every package step left, AUR
   # packages' initramfs rebuilds included, must be shown to boot the updated
   # system. Until it passes, the update neither finishes nor offers a reboot.

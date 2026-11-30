@@ -97,4 +97,27 @@ assert(
   !battery.shouldRearmChargeLimit(false, { isPresent: true, percentage: 1.0, state: fullyCharged }, false, false, fullyCharged),
   'battery does not re-arm charge limit when one-time top-up is not active'
 )
+// Usage history: hourly tallies of screen-on and plugged-in seconds.
+const H = 3600
+const at = (hour, seconds) => 1000 * H + hour * H + seconds
+let usage = battery.recordUsage({}, null, { at: at(0, 3000), plugged: false, screenOn: true, level: 80 }, 90)
+assertDeepEqual(usage, { [at(0, 0)]: { screen: 0, plugged: 0, used: 0, level: 80 } }, 'usage starts with the level and no time')
+usage = battery.recordUsage(usage, { at: at(0, 3570), plugged: false, screenOn: true, level: 80 }, { at: at(1, 30), plugged: false, screenOn: true, level: 79 }, 90)
+assertEqual(usage[at(0, 0)].screen, 30, 'usage credits screen time up to the hour boundary')
+assertDeepEqual(usage[at(1, 0)], { screen: 30, plugged: 0, used: 1, level: 79 }, 'usage credits the rest to the new hour')
+const dipped = battery.recordUsage(usage, { at: at(1, 30), plugged: true, screenOn: true, level: 60 }, { at: at(1, 60), plugged: true, screenOn: true, level: 79 }, 90)
+assertEqual(dipped[at(1, 0)].used, 1, 'usage keeps a drop that was charged back within the hour')
+
+const slept = battery.recordUsage(usage, { at: at(1, 30), plugged: true, screenOn: true }, { at: at(4, 0), plugged: true, screenOn: true, level: 100 }, 90)
+assertEqual(slept[at(2, 0)].screen, 0, 'usage counts no screen time across a suspend')
+assertEqual(slept[at(2, 0)].plugged, H, 'usage counts a suspend plugged in at both ends as on power')
+assertEqual(slept[at(2, 0)].level, undefined, 'usage has no level for an hour spent asleep')
+const unplugged = battery.recordUsage(usage, { at: at(1, 30), plugged: true, screenOn: true }, { at: at(4, 0), plugged: false, screenOn: true, level: 70 }, 90)
+assertEqual(unplugged[at(2, 0)], undefined, 'usage does not count a suspend that ended unplugged as on power')
+
+const aged = battery.recordUsage(usage, { at: at(30, 0), plugged: false, screenOn: false }, { at: at(30, 30), plugged: false, screenOn: false, level: 50 }, 90)
+assertDeepEqual(Object.keys(aged), [String(at(30, 0))], 'usage drops hours older than a day')
+assertEqual(battery.recordUsage(usage, { at: at(1, 30), plugged: false, screenOn: false, level: 79 }, { at: at(60, 0), plugged: false, screenOn: false, level: 20 }, 90)[at(60, 0)].used, 0, 'usage leaves out a drop that spans more than the day it keeps')
+assertDeepEqual(battery.parseUsage('not json'), {}, 'usage reads a broken file as empty')
+
 JS
