@@ -77,7 +77,7 @@
   "battery.toFull": "%1 do polne",
   "battlenet.removeProton": "Odstranim tudi izvajalna okolja GE-Proton, ki jih je prenesel umu?",
   "battlenet.removeUmu": "Odstranim tudi umu-launcher? Uporablja ga samo ta ukaz.",
-  "battlenet.wipePartial": "Izbriši delni prefix in začeti znova?",
+  "battlenet.wipePartial": "Izbriši delni prefix in začni znova?",
   "boot.notice.finishInstallFailed.body": "Namestitev omarchy-boot-systemd ni uspela; Limine ostaja nadomestna možnost. Glejte journalctl -u omarchy-boot-confirm.",
   "boot.notice.finishInstallFailed.title": "Dokončanje preklopa ni uspelo",
   "boot.notice.finishNoPackage.body": "Paketa omarchy-boot-systemd ni v zagonski shrambi. Znova zaženite omarchy-boot-switch.",
