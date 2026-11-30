@@ -234,8 +234,8 @@ HOST_LANGUAGE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/language"
 HOST_DBUS_ADDRESS=""
 if [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]]; then
   HOST_DBUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
-  if [[ $HOST_DBUS_ADDRESS != unix:* || $HOST_DBUS_ADDRESS == *$'\n'* || $HOST_DBUS_ADDRESS == *$'\r'* ]]; then
-    fail "invalid DBUS_SESSION_BUS_ADDRESS: must be a single-line unix: address"
+  if [[ $HOST_DBUS_ADDRESS != unix:* || $HOST_DBUS_ADDRESS == *";"* || $HOST_DBUS_ADDRESS == *$'\n'* || $HOST_DBUS_ADDRESS == *$'\r'* ]]; then
+    fail "invalid DBUS_SESSION_BUS_ADDRESS: must be a single unix: address"
   fi
 elif [[ ! -L $HOST_RUNTIME_DIR && ! -L $HOST_RUNTIME_DIR/bus && -S $HOST_RUNTIME_DIR/bus ]]; then
   HOST_DBUS_ADDRESS="unix:path=$HOST_RUNTIME_DIR/bus"
@@ -248,7 +248,7 @@ if [[ -n ${WAYLAND_DISPLAY:-} && ! -L $HOST_RUNTIME_DIR && -d $HOST_RUNTIME_DIR 
   if [[ $wayland_candidate == "$HOST_RUNTIME_DIR/"* ]]; then
     wayland_candidate="${wayland_candidate#"$HOST_RUNTIME_DIR/"}"
   fi
-  if [[ $wayland_candidate =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && ! -L $HOST_RUNTIME_DIR/$wayland_candidate && -S $HOST_RUNTIME_DIR/$wayland_candidate ]]; then
+  if [[ $wayland_candidate =~ ^wayland-[A-Za-z0-9._-]+$ && ! -L $HOST_RUNTIME_DIR/$wayland_candidate && -S $HOST_RUNTIME_DIR/$wayland_candidate ]]; then
     WAYLAND_SRC="$HOST_RUNTIME_DIR/$wayland_candidate"
     WAYLAND_NAME="$wayland_candidate"
   fi
@@ -373,7 +373,9 @@ if has_permission "notifications"; then
   dbus_proxy_policy+=(
     --call=org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.*@/org/freedesktop/portal/desktop
     --broadcast=org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.*@/org/freedesktop/portal/desktop
-    --talk=org.freedesktop.Notifications
+    --see=org.freedesktop.Notifications
+    --call=org.freedesktop.Notifications=org.freedesktop.Notifications.*@/org/freedesktop/Notifications
+    --broadcast=org.freedesktop.Notifications=org.freedesktop.Notifications.*@/org/freedesktop/Notifications
   )
 fi
 

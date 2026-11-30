@@ -539,12 +539,16 @@ expected_json='{"stdin": "stdin-payload", "args": ["--dry-run", "-h", "", "line1
 [[ $args_json == "$expected_json" ]] || fail "arguments and stdin pass verbatim to app" "$args_json"
 pass "arguments (with flags, empty args, newlines) and stdin pass verbatim to app"
 
-# 4. Wayland socket traversal (existing hypr socket) and symlinked Wayland socket are rejected.
+# 4. Wayland socket traversal, symlinked sockets, and non-wayland-* runtime sockets are rejected.
 trav_out=$(TEST_WAYLAND_DISPLAY="hypr/fake-sig/.socket.sock" run_sandboxed "alice.probe" probe-wayland-unset)
 [[ $trav_out == "WAYLAND_BLOCKED" ]] || fail "WAYLAND_DISPLAY relative path to hypr socket is rejected" "$trav_out"
 sym_out=$(TEST_WAYLAND_DISPLAY="wayland-symlink" run_sandboxed "alice.probe" probe-wayland-unset)
 [[ $sym_out == "WAYLAND_BLOCKED" ]] || fail "symlinked WAYLAND_DISPLAY socket is rejected" "$sym_out"
-pass "WAYLAND_DISPLAY path traversal and symlinked sockets are rejected"
+ipc_out=$(TEST_WAYLAND_DISPLAY="omarchy-shell-deadbeef.sock" run_sandboxed "alice.probe" probe-wayland-unset)
+[[ $ipc_out == "WAYLAND_BLOCKED" ]] || fail "non-wayland omarchy-shell socket via WAYLAND_DISPLAY is rejected" "$ipc_out"
+pw_out=$(TEST_WAYLAND_DISPLAY="pipewire-0" run_sandboxed "alice.probe" probe-wayland-unset)
+[[ $pw_out == "WAYLAND_BLOCKED" ]] || fail "non-wayland pipewire-0 socket via WAYLAND_DISPLAY is rejected" "$pw_out"
+pass "WAYLAND_DISPLAY path traversal, symlinked sockets, and non-wayland-* sockets are rejected"
 
 # 5. Live theme swap (rm -rf current/theme && mv next-theme current/theme) is visible to running sandbox.
 install_fake_app "alice.live" "live" "[]" "[]"
@@ -599,13 +603,17 @@ shopt -u nullglob
 (( ${#leftover_dirs[@]} == 0 )) || fail "no leftover dbus proxy temp dirs remain" "${leftover_dirs[*]}"
 pass "xdg-dbus-proxy exits cleanly with no orphan processes or leftover runtime dirs"
 
-# 9. DBUS_SESSION_BUS_ADDRESS option injection is rejected before spawning xdg-dbus-proxy.
+# 9. DBUS_SESSION_BUS_ADDRESS option injection and multi-address lists are rejected before spawning xdg-dbus-proxy.
 dbus_inj_err=""
 if dbus_inj_err=$(TEST_DBUS_ADDR="--version" run_sandboxed "alice.probe" probe-fd-leak 2>&1); then
   fail "rejects non-unix DBUS_SESSION_BUS_ADDRESS option injection" "$dbus_inj_err"
 fi
 [[ $dbus_inj_err == *"invalid DBUS_SESSION_BUS_ADDRESS"* ]] || fail "reports invalid DBUS_SESSION_BUS_ADDRESS" "$dbus_inj_err"
-pass "rejects DBUS_SESSION_BUS_ADDRESS option injection"
+if dbus_inj_err=$(TEST_DBUS_ADDR="unix:path=/tmp/a;tcp:host=127.0.0.1,port=1234" run_sandboxed "alice.probe" probe-fd-leak 2>&1); then
+  fail "rejects multi-address DBUS_SESSION_BUS_ADDRESS with semicolon" "$dbus_inj_err"
+fi
+[[ $dbus_inj_err == *"invalid DBUS_SESSION_BUS_ADDRESS"* ]] || fail "reports multi-address DBUS_SESSION_BUS_ADDRESS" "$dbus_inj_err"
+pass "rejects DBUS_SESSION_BUS_ADDRESS option injection and multi-address lists"
 
 # 10. Network permission grants network access when approved in both manifest and lock.json.
 install_fake_app "alice.net" "netapp" '["network"]' '["network"]'
