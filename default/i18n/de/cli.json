@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "PNG oder SVG für Bildschirmschoner auswählen",
   "browser.notFound": "Kein Standardbrowser gefunden",
   "browser.notFoundHint": "Installiere einen Browser oder lege einen fest mit: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Schließe die Browserfenster, um ihn neu zu starten",
   "browser.webappNeedsChromium": "Web-Apps benötigen einen Chromium-basierten Browser",
   "browser.webappNeedsChromiumHint": "Chromium installieren mit: omarchy install browser chromium",
   "capture.audioNotAdded": "Der %1-Audio konnte nicht zu dieser Aufnahme hinzugefügt werden.",

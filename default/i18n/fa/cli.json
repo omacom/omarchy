@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "انتخاب PNG یا SVG برای محافظ صفحه",
   "browser.notFound": "مرورگر پیش‌فرضی یافت نشد",
   "browser.notFoundHint": "مرورگری نصب کنید یا با این دستور یکی را تنظیم کنید: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "برای راه‌اندازی مجدد، پنجره‌های مرورگر را ببندید",
   "browser.webappNeedsChromium": "برنامه‌های وب به مرورگر مبتنی بر Chromium نیاز دارند",
   "browser.webappNeedsChromiumHint": "Chromium را با این دستور نصب کنید: omarchy install browser chromium",
   "capture.audioNotAdded": "صدای %1 به این ضبط اضافه نشد.",

@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "ドックを無効化"
+  },
+  "update.process.browser": {
+    "label": "ブラウザ"
   }
 }

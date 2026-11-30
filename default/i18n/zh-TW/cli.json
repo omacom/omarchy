@@ -99,6 +99,7 @@
   "branding.pickScreensaverImage": "為螢幕保護程式選擇 PNG 或 SVG",
   "browser.notFound": "找不到預設瀏覽器",
   "browser.notFoundHint": "請安裝瀏覽器，或使用以下指令設定：omarchy default browser <browser>",
+  "browser.restartCloseWindows": "請關閉瀏覽器視窗以重新啟動",
   "browser.webappNeedsChromium": "Web 應用程式需要 Chromium 系瀏覽器",
   "browser.webappNeedsChromiumHint": "使用以下指令安裝 Chromium：omarchy install browser chromium",
   "capture.audioNotAdded": "無法將 %1 音訊加入這段錄影。",

@@ -99,6 +99,7 @@
   "branding.pickScreensaverImage": "เลือก PNG หรือ SVG สำหรับโปรแกรมพักหน้าจอ",
   "browser.notFound": "ไม่พบเบราว์เซอร์เริ่มต้น",
   "browser.notFoundHint": "ติดตั้งเบราว์เซอร์หรือตั้งค่าด้วย: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "ปิดหน้าต่างของเบราว์เซอร์เพื่อรีสตาร์ท",
   "browser.webappNeedsChromium": "เว็บแอปต้องใช้เบราว์เซอร์ที่ใช้ Chromium",
   "browser.webappNeedsChromiumHint": "ติดตั้ง Chromium ด้วย: omarchy install browser chromium",
   "capture.audioNotAdded": "เพิ่มเสียง %1 ลงในวิดีโอนี้ไม่ได้",

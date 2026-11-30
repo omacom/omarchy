@@ -102,6 +102,7 @@
   "branding.pickScreensaverImage": "Выбрать PNG или SVG для заставки",
   "browser.notFound": "Браузер по умолчанию не найден",
   "browser.notFoundHint": "Установите браузер или задайте его командой: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Закройте окна браузера, чтобы перезапустить его",
   "browser.webappNeedsChromium": "Веб-приложениям нужен браузер на базе Chromium",
   "browser.webappNeedsChromiumHint": "Установите Chromium командой: omarchy install browser chromium",
   "capture.audioNotAdded": "Не удалось добавить звук %1 в эту запись.",

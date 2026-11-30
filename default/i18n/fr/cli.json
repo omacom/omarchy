@@ -101,6 +101,7 @@
   "branding.pickScreensaverImage": "Choisir un PNG ou SVG pour l'écran de veille",
   "browser.notFound": "Aucun navigateur par défaut trouvé",
   "browser.notFoundHint": "Installez un navigateur ou définissez-en un avec : omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Fermez les fenêtres du navigateur pour le redémarrer",
   "browser.webappNeedsChromium": "Les applications web requièrent un navigateur basé sur Chromium",
   "browser.webappNeedsChromiumHint": "Installez Chromium avec : omarchy install browser chromium",
   "capture.audioNotAdded": "L'audio %1 n'a pas pu être ajouté à cet enregistrement.",

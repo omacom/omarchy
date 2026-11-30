@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "غیرفعال‌کردن داک"
+  },
+  "update.process.browser": {
+    "label": "مرورگر"
   }
 }

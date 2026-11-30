@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "Kies PNG of SVG voor schermbeveiliging",
   "browser.notFound": "Geen standaardbrowser gevonden",
   "browser.notFoundHint": "Installeer een browser of stel er een in met: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Sluit de vensters van de browser om deze opnieuw te starten",
   "browser.webappNeedsChromium": "Webapps hebben een Chromium-gebaseerde browser nodig",
   "browser.webappNeedsChromiumHint": "Installeer Chromium met: omarchy install browser chromium",
   "capture.audioNotAdded": "De %1-audio kon niet aan deze opname worden toegevoegd.",

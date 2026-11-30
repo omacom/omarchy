@@ -99,6 +99,7 @@
   "branding.pickScreensaverImage": "Pilih PNG atau SVG untuk tabir skrin",
   "browser.notFound": "Tiada penyemak imbas lalai ditemui",
   "browser.notFoundHint": "Pasang penyemak imbas atau tetapkan satu dengan: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Tutup tetingkap penyemak imbas untuk memulakannya semula",
   "browser.webappNeedsChromium": "Aplikasi web memerlukan penyemak imbas berasaskan Chromium",
   "browser.webappNeedsChromiumHint": "Pasang Chromium dengan: omarchy install browser chromium",
   "capture.audioNotAdded": "Audio %1 tidak dapat ditambah pada rakaman ini.",

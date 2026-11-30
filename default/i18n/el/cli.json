@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "Επίλεξε PNG ή SVG για την προφύλαξη οθόνης",
   "browser.notFound": "Δεν βρέθηκε προεπιλεγμένο πρόγραμμα περιήγησης",
   "browser.notFoundHint": "Εγκαταστήστε ένα πρόγραμμα περιήγησης ή ορίστε ένα με: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Κλείστε τα παράθυρα του προγράμματος περιήγησης για να το επανεκκινήσετε",
   "browser.webappNeedsChromium": "Οι εφαρμογές web χρειάζονται πρόγραμμα περιήγησης βασισμένο σε Chromium",
   "browser.webappNeedsChromiumHint": "Εγκαταστήστε το Chromium με: omarchy install browser chromium",
   "capture.audioNotAdded": "Ο ήχος %1 δεν μπόρεσε να προστεθεί σε αυτή την εγγραφή.",

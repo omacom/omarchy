@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Dockni o‘chir"
+  },
+  "update.process.browser": {
+    "label": "Brauzer"
   }
 }

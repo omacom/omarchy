@@ -99,6 +99,7 @@
   "branding.pickScreensaverImage": "スクリーンセーバー用の PNG または SVG を選択",
   "browser.notFound": "デフォルトのブラウザが見つかりません",
   "browser.notFoundHint": "ブラウザをインストールするか、次で設定してください： omarchy default browser <browser>",
+  "browser.restartCloseWindows": "再起動するにはブラウザのウィンドウを閉じてください",
   "browser.webappNeedsChromium": "WebアプリにはChromiumベースのブラウザが必要です",
   "browser.webappNeedsChromiumHint": "次でChromiumをインストールしてください： omarchy install browser chromium",
   "capture.audioNotAdded": "%1 の音声をこの録画に追加できませんでした。",

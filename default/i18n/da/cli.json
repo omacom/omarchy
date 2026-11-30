@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "Vælg PNG eller SVG til pauseskærmen",
   "browser.notFound": "Ingen standardbrowser fundet",
   "browser.notFoundHint": "Installer en browser, eller angiv en med: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Luk browserens vinduer for at genstarte den",
   "browser.webappNeedsChromium": "Webapps kræver en Chromium-baseret browser",
   "browser.webappNeedsChromiumHint": "Installer Chromium med: omarchy install browser chromium",
   "capture.audioNotAdded": "%1-lyden kunne ikke tilføjes til denne optagelse.",

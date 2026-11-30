@@ -99,6 +99,7 @@
   "branding.pickScreensaverImage": "选择用于屏保的 PNG 或 SVG",
   "browser.notFound": "未找到默认浏览器",
   "browser.notFoundHint": "安装浏览器，或使用以下命令设置：omarchy default browser <browser>",
+  "browser.restartCloseWindows": "关闭浏览器窗口以重启它",
   "browser.webappNeedsChromium": "Web 应用需要基于 Chromium 的浏览器",
   "browser.webappNeedsChromiumHint": "使用以下命令安装 Chromium：omarchy install browser chromium",
   "capture.audioNotAdded": "无法将 %1 音频添加到此录制中。",

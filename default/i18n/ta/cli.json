@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "திரைசேமிப்புக்கு PNG அல்லது SVG ஐத் தேர்ந்தெடுக்கவும்",
   "browser.notFound": "இயல்புநிலை உலாவி எதுவும் இல்லை",
   "browser.notFoundHint": "உலாவியை நிறுவவும் அல்லது இதைக் கொண்டு அமைக்கவும்: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "அதை மறுதொடக்கம் செய்ய உலாவியின் சாளரங்களை மூடவும்",
   "browser.webappNeedsChromium": "வலைப் பயன்பாடுகளுக்கு Chromium அடிப்படையிலான உலாவி தேவை",
   "browser.webappNeedsChromiumHint": "Chromium ஐ நிறுவவும்: omarchy install browser chromium",
   "capture.audioNotAdded": "இந்தப் பதிவில் %1 ஒலியைச் சேர்க்க முடியவில்லை.",

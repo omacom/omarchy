@@ -102,6 +102,7 @@
   "branding.pickScreensaverImage": "Wybierz PNG lub SVG dla wygaszacza",
   "browser.notFound": "Nie znaleziono domyślnej przeglądarki",
   "browser.notFoundHint": "Zainstaluj przeglądarkę lub ustaw jedną poleceniem: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Zamknij okna przeglądarki, aby uruchomić ją ponownie",
   "browser.webappNeedsChromium": "Aplikacje webowe wymagają przeglądarki opartej na Chromium",
   "browser.webappNeedsChromiumHint": "Zainstaluj Chromium poleceniem: omarchy install browser chromium",
   "capture.audioNotAdded": "Nie udało się dodać dźwięku %1 do tego nagrania.",

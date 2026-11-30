@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "Velg PNG eller SVG til skjermspareren",
   "browser.notFound": "Ingen standardnettleser funnet",
   "browser.notFoundHint": "Installer en nettleser eller angi en med: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Lukk nettleserens vinduer for å starte den på nytt",
   "browser.webappNeedsChromium": "Webapper krever en Chromium-basert nettleser",
   "browser.webappNeedsChromiumHint": "Installer Chromium med: omarchy install browser chromium",
   "capture.audioNotAdded": "%1-lyden kunne ikke legges til i dette opptaket.",

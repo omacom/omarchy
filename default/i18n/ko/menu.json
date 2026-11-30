@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "독 끄기"
+  },
+  "update.process.browser": {
+    "label": "브라우저"
   }
 }

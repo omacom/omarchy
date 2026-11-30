@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "Välj PNG eller SVG för skärmsläckare",
   "browser.notFound": "Ingen standardwebbläsare hittades",
   "browser.notFoundHint": "Installera en webbläsare eller ange en med: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Stäng webbläsarens fönster för att starta om den",
   "browser.webappNeedsChromium": "Webbappar kräver en Chromium-baserad webbläsare",
   "browser.webappNeedsChromiumHint": "Installera Chromium med: omarchy install browser chromium",
   "capture.audioNotAdded": "Ljudet %1 kunde inte läggas till i inspelningen.",

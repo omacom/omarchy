@@ -1467,5 +1467,8 @@
   },
   "appearance.dock.visibility.off": {
     "label": "ඩොක් එක අක්‍රිය කරන්න"
+  },
+  "update.process.browser": {
+    "label": "බ්‍රවුසරය"
   }
 }

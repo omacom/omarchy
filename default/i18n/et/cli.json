@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "Vali PNG või SVG ekraanisäästja jaoks",
   "browser.notFound": "Vaikebrauserit ei leitud",
   "browser.notFoundHint": "Paigalda brauser või määra see käsuga: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Sulge brauseri aknad selle taaskäivitamiseks",
   "browser.webappNeedsChromium": "Veebirakendused vajavad Chromiumi-põhist brauserit",
   "browser.webappNeedsChromiumHint": "Paigalda Chromium käsuga: omarchy install browser chromium",
   "capture.audioNotAdded": "%1-heli ei õnnestunud salvestusele lisada.",

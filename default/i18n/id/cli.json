@@ -99,6 +99,7 @@
   "branding.pickScreensaverImage": "Pilih PNG atau SVG untuk screensaver",
   "browser.notFound": "Tidak ada browser default yang ditemukan",
   "browser.notFoundHint": "Pasang browser atau tetapkan dengan: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Tutup jendela browser untuk memulai ulang",
   "browser.webappNeedsChromium": "Aplikasi web memerlukan browser berbasis Chromium",
   "browser.webappNeedsChromiumHint": "Pasang Chromium dengan: omarchy install browser chromium",
   "capture.audioNotAdded": "Audio %1 tidak dapat ditambahkan ke rekaman ini.",

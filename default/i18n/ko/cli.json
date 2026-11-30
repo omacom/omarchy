@@ -99,6 +99,7 @@
   "branding.pickScreensaverImage": "화면 보호기용 PNG 또는 SVG 선택",
   "browser.notFound": "기본 브라우저를 찾을 수 없습니다",
   "browser.notFoundHint": "브라우저를 설치하거나 다음으로 설정하세요: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "다시 시작하려면 브라우저 창을 닫으세요",
   "browser.webappNeedsChromium": "웹 앱에는 Chromium 기반 브라우저가 필요합니다",
   "browser.webappNeedsChromiumHint": "다음으로 Chromium을 설치하세요: omarchy install browser chromium",
   "capture.audioNotAdded": "%1 소리를 이 녹화에 추가할 수 없습니다.",

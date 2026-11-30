@@ -101,6 +101,7 @@
   "branding.pickScreensaverImage": "Alege PNG sau SVG pentru economizorul de ecran",
   "browser.notFound": "Nu s-a găsit niciun browser implicit",
   "browser.notFoundHint": "Instalează un browser sau setează unul cu: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Închide ferestrele browserului pentru a-l reporni",
   "browser.webappNeedsChromium": "Aplicațiile web au nevoie de un browser bazat pe Chromium",
   "browser.webappNeedsChromiumHint": "Instalează Chromium cu: omarchy install browser chromium",
   "capture.audioNotAdded": "Audio %1 nu a putut fi adăugat la această înregistrare.",

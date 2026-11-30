@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "Избери PNG или SVG за скрийнсейвъра",
   "browser.notFound": "Не е намерен браузър по подразбиране",
   "browser.notFoundHint": "Инсталирайте браузър или задайте такъв с: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Затворете прозорците на браузъра, за да го рестартирате",
   "browser.webappNeedsChromium": "Уеб приложенията изискват браузър, базиран на Chromium",
   "browser.webappNeedsChromiumHint": "Инсталирайте Chromium с: omarchy install browser chromium",
   "capture.audioNotAdded": "Звукът %1 не можа да се добави към записа.",

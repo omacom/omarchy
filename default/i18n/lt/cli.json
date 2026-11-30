@@ -101,6 +101,7 @@
   "branding.pickScreensaverImage": "Pasirinkite PNG arba SVG ekrano užsklandai",
   "browser.notFound": "Numatytoji naršyklė nerasta",
   "browser.notFoundHint": "Įdiekite naršyklę arba nustatykite ją komanda: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "Uždarykite naršyklės langus, kad paleistumėte ją iš naujo",
   "browser.webappNeedsChromium": "Žiniatinklio programoms reikia Chromium pagrindu veikiančios naršyklės",
   "browser.webappNeedsChromiumHint": "Įdiekite Chromium komanda: omarchy install browser chromium",
   "capture.audioNotAdded": "%1 garso nepavyko pridėti prie šio įrašo.",

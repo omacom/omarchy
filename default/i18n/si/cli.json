@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "තිර ආරක්ෂකය සඳහා PNG හෝ SVG තෝරන්න",
   "browser.notFound": "පෙරනිමි බ්‍රවුසරයක් හමු නොවීය",
   "browser.notFoundHint": "බ්‍රවුසරයක් ස්ථාපනය කරන්න හෝ මෙයින් සකසන්න: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "නැවත ආරම්භ කිරීමට බ්‍රවුසරයේ කවුළු වහන්න",
   "browser.webappNeedsChromium": "වෙබ් යෙදුම්වලට Chromium පදනම් බ්‍රවුසරයක් අවශ්‍යයි",
   "browser.webappNeedsChromiumHint": "මෙයින් Chromium ස්ථාපනය කරන්න: omarchy install browser chromium",
   "capture.audioNotAdded": "%1 ශ්‍රව්‍යය මෙම පටිගත කිරීමට එක් කළ නොහැකි විය.",

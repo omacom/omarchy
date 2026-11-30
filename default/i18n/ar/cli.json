@@ -104,6 +104,7 @@
   "branding.pickScreensaverImage": "اختر PNG أو SVG لشاشة التوقف",
   "browser.notFound": "لم يُعثر على متصفح افتراضي",
   "browser.notFoundHint": "ثبّت متصفحًا أو عيّن واحدًا باستخدام: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "أغلق نوافذ المتصفح لإعادة تشغيله",
   "browser.webappNeedsChromium": "تتطلب تطبيقات الويب متصفحًا قائمًا على Chromium",
   "browser.webappNeedsChromiumHint": "ثبّت Chromium باستخدام: omarchy install browser chromium",
   "capture.audioNotAdded": "تعذّرت إضافة صوت %1 إلى هذا التسجيل.",

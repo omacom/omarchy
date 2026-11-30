@@ -100,6 +100,7 @@
   "branding.pickScreensaverImage": "स्क्रीनसेवर के लिए PNG या SVG चुनें",
   "browser.notFound": "कोई डिफ़ॉल्ट ब्राउज़र नहीं मिला",
   "browser.notFoundHint": "ब्राउज़र इंस्टॉल करें या इससे सेट करें: omarchy default browser <browser>",
+  "browser.restartCloseWindows": "रीस्टार्ट करने के लिए ब्राउज़र की विंडो बंद करें",
   "browser.webappNeedsChromium": "वेब ऐप्स के लिए Chromium-आधारित ब्राउज़र चाहिए",
   "browser.webappNeedsChromiumHint": "इससे Chromium इंस्टॉल करें: omarchy install browser chromium",
   "capture.audioNotAdded": "%1 ऑडियो इस रिकॉर्डिंग में जोड़ा नहीं जा सका।",
