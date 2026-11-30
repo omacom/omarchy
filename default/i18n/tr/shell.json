@@ -164,8 +164,6 @@
   "bar.microphoneLive": "Mikrofon açık",
   "bar.microphoneMuted": "Mikrofon sessizde",
   "bar.nightLight": "Gece Işığı",
-  "bar.passwordlessLogin": "Parolasız Giriş",
-  "bar.passwordlessSudo": "Parolasız Sudo",
   "bar.passwordlessSudoDisableFailed": "Parolasız sudo kapatılamadı",
   "bar.passwordlessSudoDisableFailedBody": "Sudo yapılandırmasını kontrol edip tekrar deneyin.",
   "bar.pendingUpdates": "Bekleyen Omarchy Güncellemeleri",

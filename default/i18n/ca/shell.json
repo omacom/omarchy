@@ -172,8 +172,6 @@
   "bar.microphoneLive": "Micròfon actiu",
   "bar.microphoneMuted": "Micròfon silenciat",
   "bar.nightLight": "Llum nocturna",
-  "bar.passwordlessLogin": "Inici de sessió sense contrasenya",
-  "bar.passwordlessSudo": "Sudo sense contrasenya",
   "bar.passwordlessSudoDisableFailed": "No s'ha pogut desactivar el sudo sense contrasenya",
   "bar.passwordlessSudoDisableFailedBody": "Comprova la configuració de sudo i torna-ho a provar.",
   "bar.pendingUpdates": "Actualitzacions d'Omarchy pendents",

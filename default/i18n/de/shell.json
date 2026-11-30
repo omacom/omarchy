@@ -164,8 +164,6 @@
   "bar.microphoneLive": "Mikrofon live",
   "bar.microphoneMuted": "Mikrofon stummgeschaltet",
   "bar.nightLight": "Nachtlicht",
-  "bar.passwordlessLogin": "Passwortlose Anmeldung",
-  "bar.passwordlessSudo": "Passwortloses Sudo",
   "bar.passwordlessSudoDisableFailed": "Passwortloses sudo konnte nicht deaktiviert werden",
   "bar.passwordlessSudoDisableFailedBody": "Prüfe die sudo-Konfiguration und versuche es erneut.",
   "bar.pendingUpdates": "Ausstehende Omarchy-Updates",

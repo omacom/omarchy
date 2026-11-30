@@ -156,8 +156,6 @@
   "bar.microphoneLive": "麥克風開啟中",
   "bar.microphoneMuted": "麥克風已靜音",
   "bar.nightLight": "夜燈",
-  "bar.passwordlessLogin": "免密碼登入",
-  "bar.passwordlessSudo": "免密碼 Sudo",
   "bar.passwordlessSudoDisableFailed": "無法停用免密碼 sudo",
   "bar.passwordlessSudoDisableFailedBody": "請檢查 sudo 設定後再試一次。",
   "bar.pendingUpdates": "待安裝的 Omarchy 更新",

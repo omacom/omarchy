@@ -172,8 +172,6 @@
   "bar.microphoneLive": "Микрофон уживо",
   "bar.microphoneMuted": "Микрофон утишан",
   "bar.nightLight": "Ноћно светло",
-  "bar.passwordlessLogin": "Пријава без лозинке",
-  "bar.passwordlessSudo": "Sudo без лозинке",
   "bar.passwordlessSudoDisableFailed": "Није могуће онемогућити sudo без лозинке",
   "bar.passwordlessSudoDisableFailedBody": "Проверите sudo конфигурацију и покушајте поново.",
   "bar.pendingUpdates": "Omarchy ажурирања на чекању",

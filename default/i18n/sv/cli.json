@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Konfigurera fingeravtrycksläsare",
   "firstRun.keybindingsBody": "Super + K för fusklapp.\nSuper + Space för Omarchy-menyn.",
   "firstRun.keybindingsTitle": "Lär dig kortkommandon",
+  "firstRun.themeBody": "Byt när som helst med Super + Ctrl + T",
+  "firstRun.themeTitle": "Prova ett annat tema",
   "firstRun.wifiBody": "Klicka för att konfigurera det trådlösa nätverket.",
   "firstRun.wifiTitle": "Konfigurera Wi-Fi",
   "font.cjkChanged": "Kinesiska, japanska och koreanska glyfformer har ändrats",

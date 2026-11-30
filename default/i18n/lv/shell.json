@@ -172,8 +172,6 @@
   "bar.microphoneLive": "Mikrofons aktīvs",
   "bar.microphoneMuted": "Mikrofons apklusināts",
   "bar.nightLight": "Nakts gaisma",
-  "bar.passwordlessLogin": "Pieteikšanās bez paroles",
-  "bar.passwordlessSudo": "sudo bez paroles",
   "bar.passwordlessSudoDisableFailed": "Neizdevās atspējot sudo bez paroles",
   "bar.passwordlessSudoDisableFailedBody": "Pārbaudi sudo konfigurāciju un mēģini vēlreiz.",
   "bar.pendingUpdates": "Gaidoši Omarchy atjauninājumi",

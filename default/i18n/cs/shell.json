@@ -172,8 +172,6 @@
   "bar.microphoneLive": "Mikrofon aktivní",
   "bar.microphoneMuted": "Mikrofon ztlumený",
   "bar.nightLight": "Noční světlo",
-  "bar.passwordlessLogin": "Přihlášení bez hesla",
-  "bar.passwordlessSudo": "Sudo bez hesla",
   "bar.passwordlessSudoDisableFailed": "Nepodařilo se vypnout sudo bez hesla",
   "bar.passwordlessSudoDisableFailedBody": "Zkontrolujte nastavení sudo a zkuste to znovu.",
   "bar.pendingUpdates": "Čekající aktualizace Omarchy",

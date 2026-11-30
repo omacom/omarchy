@@ -178,6 +178,8 @@
   "firstRun.fingerprintTitle": "Подешавање читача отиска прста",
   "firstRun.keybindingsBody": "Super + K за пречице.\nSuper + Space за Omarchy мени.",
   "firstRun.keybindingsTitle": "Научите пречице",
+  "firstRun.themeBody": "Промените је било када уз Super + Ctrl + T",
+  "firstRun.themeTitle": "Испробајте другу тему",
   "firstRun.wifiBody": "Кликните да подесите бежичну мрежу.",
   "firstRun.wifiTitle": "Подешавање Wi-Fi мреже",
   "font.cjkChanged": "Промењени облици знакова за кинески, јапански и корејски",

@@ -172,8 +172,6 @@
   "bar.microphoneLive": "Microfone ativo",
   "bar.microphoneMuted": "Microfone silenciado",
   "bar.nightLight": "Luz noturna",
-  "bar.passwordlessLogin": "Login sem senha",
-  "bar.passwordlessSudo": "Sudo sem senha",
   "bar.passwordlessSudoDisableFailed": "Não foi possível desativar o sudo sem senha",
   "bar.passwordlessSudoDisableFailedBody": "Verifique a configuração do sudo e tente novamente.",
   "bar.pendingUpdates": "Atualizações pendentes do Omarchy",

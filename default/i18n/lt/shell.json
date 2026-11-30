@@ -172,8 +172,6 @@
   "bar.microphoneLive": "Mikrofonas aktyvus",
   "bar.microphoneMuted": "Mikrofonas nutildytas",
   "bar.nightLight": "Nakties šviesa",
-  "bar.passwordlessLogin": "Prisijungimas be slaptažodžio",
-  "bar.passwordlessSudo": "Sudo be slaptažodžio",
   "bar.passwordlessSudoDisableFailed": "Nepavyko išjungti sudo be slaptažodžio",
   "bar.passwordlessSudoDisableFailedBody": "Patikrinkite sudo konfigūraciją ir bandykite dar kartą.",
   "bar.pendingUpdates": "Laukiantys Omarchy atnaujinimai",

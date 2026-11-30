@@ -188,8 +188,6 @@
   "bar.microphoneLive": "Micreafón beo",
   "bar.microphoneMuted": "Micreafón balbhaithe",
   "bar.nightLight": "Solas Oíche",
-  "bar.passwordlessLogin": "Logáil Isteach Gan Pasfhocal",
-  "bar.passwordlessSudo": "Sudo Gan Pasfhocal",
   "bar.passwordlessSudoDisableFailed": "Níorbh fhéidir sudo gan pasfhocal a dhíchumasú",
   "bar.passwordlessSudoDisableFailedBody": "Seiceáil cumraíocht sudo agus bain triail eile as.",
   "bar.pendingUpdates": "Nuashonruithe Omarchy ar Feitheamh",

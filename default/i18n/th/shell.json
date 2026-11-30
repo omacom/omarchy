@@ -156,8 +156,6 @@
   "bar.microphoneLive": "ไมโครโฟนเปิดอยู่",
   "bar.microphoneMuted": "ไมโครโฟนปิดเสียง",
   "bar.nightLight": "แสงกลางคืน",
-  "bar.passwordlessLogin": "เข้าสู่ระบบแบบไร้รหัสผ่าน",
-  "bar.passwordlessSudo": "sudo แบบไร้รหัสผ่าน",
   "bar.passwordlessSudoDisableFailed": "ปิด sudo แบบไร้รหัสผ่านไม่สำเร็จ",
   "bar.passwordlessSudoDisableFailedBody": "ตรวจสอบการตั้งค่า sudo แล้วลองอีกครั้ง",
   "bar.pendingUpdates": "มีอัปเดต Omarchy รออยู่",
