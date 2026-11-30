@@ -36,18 +36,23 @@ if [[ $1 == "remove" && ! -e $env_file ]]; then
   exit 0
 fi
 
-# The replacement is assembled whole beside the old file, so a failure reading
-# the old one leaves it untouched, and the copy happens under a private umask
-# so the file is owner-only however it was born.
 umask 077
 mkdir -p "$dsh_home" || exit 1
-merged=$dsh_home/.env.omarchy-new
-: >"$merged" || exit 1
+
+# Overlapping account commands take turns, so one never rewrites the file
+# from under another.
+exec 9>"$dsh_home/.env.omarchy-lock"
+flock 9
+
+# The replacement is assembled whole in a file of its own, private from birth
+# and renamed over the old one only once complete, so a failure reading the
+# old one leaves it untouched and the key never exists in a readable file.
+merged=$(mktemp "$dsh_home/.env.omarchy-new.XXXXXX") || exit 1
+trap 'rm -f -- "$merged"' EXIT
 if [[ -f $env_file ]]; then
   grep -v '^DEEPSEEK_API_KEY=' "$env_file" >"$merged"
   kept=$?
   if (( kept > 1 )); then
-    rm -f "$merged"
     echo "Couldn't read $env_file." >&2
     exit 1
   fi
@@ -60,6 +65,4 @@ fi
 if [[ $1 == "add" ]]; then
   cat >>"$merged" <<<"DEEPSEEK_API_KEY=$key"
 fi
-cat "$merged" >"$env_file" || exit 1
-rm -f "$merged"
-chmod 600 "$env_file"
+mv -fT -- "$merged" "$env_file" || exit 1

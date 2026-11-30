@@ -145,7 +145,9 @@ export OMARCHY_TEST_BROWSER_LOG="$test_tmp/browser"
 export OMARCHY_TEST_BAR_LOG="$test_tmp/bar" OMARCHY_TEST_LOGOUTS="$test_tmp/logouts" OMARCHY_TEST_KEYRING="$test_tmp/keyring"
 # A session started by an account launch pins its home through these, and
 # a run from inside one (an agent working on Omarchy) must not inherit it.
-unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME BROWSER
+# dsh's home is unset for the same reason: an exported one would point the
+# real key helper at the developer's own key file.
+unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME DSH_HOME BROWSER
 unset OMARCHY_AGENT_CLAUDE_HOME OMARCHY_AGENT_CODEX_HOME OMARCHY_AGENT_GROK_HOME
 
 accounts="$XDG_STATE_HOME/omarchy/agents/accounts"
@@ -671,7 +673,12 @@ pass "a DeepSeek key sign-in hands the key to dsh"
 # file's other content, which dsh never writes and its reader expects whole.
 printf 'OTHER_TOOL=1\n# a hand-written line' >"$HOME/.dsh/.env"
 chmod 644 "$HOME/.dsh/.env"
+# Held open the way a local user could hold it while the file is still readable.
+exec 3<"$HOME/.dsh/.env"
 PATH="$deepseek_bin:$PATH" omarchy-agent-account-add --events deepseek <<<"ds_newer" >/dev/null 2>&1
+! grep -q '^DEEPSEEK_API_KEY=' <&3 ||
+  fail "the new key never reaches a descriptor opened while the file was readable" "$(cat <&3)"
+exec 3<&-
 [[ $(cat "$HOME/.dsh/.env") == $'OTHER_TOOL=1\n# a hand-written line\nDEEPSEEK_API_KEY=ds_newer' ]] ||
   fail "signing in again replaces dsh's key, keeping the file's other content" "$(cat "$HOME/.dsh/.env")"
 [[ $(stat -c %a "$HOME/.dsh/.env") == 600 ]] ||
@@ -679,6 +686,22 @@ PATH="$deepseek_bin:$PATH" omarchy-agent-account-add --events deepseek <<<"ds_ne
 grep -q "^auth import ds_newer$" "$test_tmp/deepseek-opencode" ||
   fail "the newer DeepSeek key reaches OpenCode too" "$(cat "$test_tmp/deepseek-opencode")"
 pass "signing in again replaces dsh's key without touching the file's other content"
+
+# Overlapping account commands take turns, so neither rewrites dsh's key file
+# from under the other and loses its other lines.
+exec 4>"$HOME/.dsh/.env.omarchy-lock"
+flock 4
+omarchy-agent-dsh-key add <<<"ds_waiting" 4>&- >/dev/null 2>&1 &
+waiting=$!
+sleep 1
+kill -0 "$waiting" 2>/dev/null ||
+  fail "a sign-in waits for the one already rewriting dsh's key file"
+exec 4>&-
+wait "$waiting" ||
+  fail "the waiting sign-in finishes once dsh's key file is free"
+[[ $(cat "$HOME/.dsh/.env") == $'OTHER_TOOL=1\n# a hand-written line\nDEEPSEEK_API_KEY=ds_waiting' ]] ||
+  fail "the waiting sign-in still replaces dsh's key" "$(cat "$HOME/.dsh/.env")"
+pass "overlapping DeepSeek sign-ins take turns rewriting dsh's key file"
 
 # Removing a key's sign-in logs out each of the provider's OpenCode
 # credentials, and only those.
