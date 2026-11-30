@@ -384,6 +384,8 @@ QtObject {
 
   property bool refreshPending: false
   property bool fontResolvePending: false
+  property bool uiStatePending: false
+  property int uiStateRounding: -1
 
   function refresh() {
     if (hyprctlProc.running) {
@@ -397,9 +399,23 @@ QtObject {
     refreshTimer.restart()
   }
 
+  function syncUiState(rounding) {
+    uiStateRounding = rounding
+    if (uiStateProc.running) {
+      uiStatePending = true
+      return
+    }
+    uiStateProc.command = ["omarchy-theme-write-ui-state", "--rounding", String(rounding)]
+    uiStateProc.running = true
+  }
+
   function applyRoundingOption(json) {
     var n = Number(json.int)
-    if (isFinite(n) && n >= 0) cornerRadius = n
+    if (isFinite(n) && n >= 0) {
+      var rounded = Math.round(n)
+      cornerRadius = rounded
+      syncUiState(rounded)
+    }
   }
 
   function applyGapsOutOption(json) {
@@ -514,6 +530,19 @@ QtObject {
     onExited: {
       if (root.refreshPending) {
         root.refreshPending = false
+        running = true
+      }
+    }
+  }
+
+  // Publish effective rounding to current/theme/ui.toml so sandboxed apps
+  // follow Hyprland config reloads without compositor socket access.
+  property Process uiStateProc: Process {
+    id: uiStateProc
+    onExited: {
+      if (root.uiStatePending) {
+        root.uiStatePending = false
+        command = ["omarchy-theme-write-ui-state", "--rounding", String(root.uiStateRounding)]
         running = true
       }
     }

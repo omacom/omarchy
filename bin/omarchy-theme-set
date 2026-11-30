@@ -507,9 +507,17 @@ if [[ $THEME_BACKGROUND_COVER == "true" ]]; then
   wait_for_theme_intro loading themeIntroCoverStatus "$(stat -Lc '%d:%i' "$NEXT_THEME_PATH")"
 fi
 
+# Carry over prior ui.toml across the directory swap so headless switches
+# preserve rounding and running apps never observe ui.toml missing.
+rm -rf "$NEXT_THEME_PATH/ui.toml"
+if [[ -f $CURRENT_THEME_PATH/ui.toml && ! -L $CURRENT_THEME_PATH/ui.toml ]]; then
+  cp "$CURRENT_THEME_PATH/ui.toml" "$NEXT_THEME_PATH/ui.toml"
+fi
+
 # Swap next theme in as current
 rm -rf "$CURRENT_THEME_PATH"
 mv "$NEXT_THEME_PATH" "$CURRENT_THEME_PATH"
+omarchy-theme-write-ui-state || true
 # Name this switch, so its deferred retints can tell when a later one replaced
 # the theme. A directory's inode would do, except that it can be reused.
 # A token that could not be written proves nothing either way, so then the

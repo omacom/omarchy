@@ -215,6 +215,7 @@ case "${1:-}" in
     reset_base_size
     gsettings reset "$GKEY_SCHEMA" "$GKEY_NAME" 2>/dev/null || true
     set_terminal_size "$TERM_DEFAULT_PT"
+    omarchy-theme-write-ui-state --text-size "$SHELL_DEFAULT_PX" || true
     exit 0
     ;;
 esac
@@ -238,3 +239,6 @@ set_factor "$factor"
 
 # Terminal side: point size anchored so 12px == 9pt.
 set_terminal_size "$(term_pt_for "$size")"
+
+# Publish text_size for sandboxed native apps reading current/theme/ui.toml.
+omarchy-theme-write-ui-state --text-size "$size" || true

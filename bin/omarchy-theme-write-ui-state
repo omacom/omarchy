@@ -1,0 +1,172 @@
+#!/bin/bash
+
+# omarchy:summary=Write desktop UI state (rounding and text size) to current theme ui.toml
+# omarchy:args=[--rounding <int>] [--text-size <int>]
+# omarchy:hidden=true
+
+set -euo pipefail
+
+state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+theme_dir="$state_home/omarchy/current/theme"
+ui_file="$theme_dir/ui.toml"
+shell_config="$config_home/omarchy/shell.toml"
+
+usage() {
+  echo "Usage: omarchy-theme-write-ui-state [--rounding <int>] [--text-size <int>]"
+}
+
+has_rounding_override=false
+rounding_override=""
+has_text_size_override=false
+text_size_override=""
+
+while (( $# > 0 )); do
+  case $1 in
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --rounding)
+      if (( $# < 2 )); then
+        echo "Missing value for --rounding" >&2
+        exit 1
+      fi
+      has_rounding_override=true
+      rounding_override="$2"
+      shift 2
+      ;;
+    --rounding=*)
+      has_rounding_override=true
+      rounding_override="${1#--rounding=}"
+      shift
+      ;;
+    --text-size)
+      if (( $# < 2 )); then
+        echo "Missing value for --text-size" >&2
+        exit 1
+      fi
+      has_text_size_override=true
+      text_size_override="$2"
+      shift 2
+      ;;
+    --text-size=*)
+      has_text_size_override=true
+      text_size_override="${1#--text-size=}"
+      shift
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+read_hyprland_rounding() {
+  [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || return 1
+
+  local val
+  val=$(hyprctl -j getoption decoration:rounding 2>/dev/null |
+    jq -r 'if (.int | type) == "number" and .int >= 0 and (.int == (.int | floor)) then (.int | floor) else empty end' 2>/dev/null || true)
+
+  if [[ $val =~ ^[0-9]+$ ]]; then
+    printf '%d\n' "$((10#$val))"
+    return 0
+  fi
+
+  return 1
+}
+
+read_existing_rounding() {
+  [[ -f $ui_file && ! -L $ui_file && -r $ui_file ]] || return 1
+
+  local val
+  val=$(awk '
+    { sub(/\r$/, "") }
+    /^[[:space:]]*rounding[[:space:]]*=/ {
+      v = $0
+      sub(/^[^=]*=[[:space:]]*/, "", v)
+      sub(/[[:space:]]*(#.*)?$/, "", v)
+      print v
+      exit
+    }
+  ' "$ui_file" 2>/dev/null || true)
+
+  if [[ $val =~ ^[0-9]+$ ]]; then
+    printf '%d\n' "$((10#$val))"
+    return 0
+  fi
+
+  return 1
+}
+
+read_shell_text_size() {
+  [[ -f $shell_config && -r $shell_config ]] || return 1
+
+  local val
+  val=$(awk '
+    { sub(/\r$/, "") }
+    /^[[:space:]]*\[/ {
+      in_font = ($0 ~ /^[[:space:]]*\[font\][[:space:]]*(#.*)?$/)
+      next
+    }
+    in_font && /^[[:space:]]*base-size[[:space:]]*=/ {
+      v = $0
+      sub(/^[^=]*=[[:space:]]*/, "", v)
+      sub(/[[:space:]]*(#.*)?$/, "", v)
+      gsub(/^["'\'']|["'\'']$/, "", v)
+      print v
+      exit
+    }
+  ' "$shell_config" 2>/dev/null || true)
+
+  if [[ $val =~ ^[0-9]+$ ]] && (( 10#$val >= 1 )); then
+    printf '%d\n' "$((10#$val))"
+    return 0
+  fi
+
+  return 1
+}
+
+if [[ $has_rounding_override == "true" ]]; then
+  if [[ ! $rounding_override =~ ^[0-9]+$ ]]; then
+    echo "Invalid --rounding value: $rounding_override (expected non-negative integer)" >&2
+    exit 1
+  fi
+  rounding=$((10#$rounding_override))
+elif rounding=$(read_hyprland_rounding); then
+  :
+elif rounding=$(read_existing_rounding); then
+  :
+else
+  rounding=0
+fi
+
+if [[ $has_text_size_override == "true" ]]; then
+  if [[ ! $text_size_override =~ ^[0-9]+$ ]] || (( 10#$text_size_override < 1 )); then
+    echo "Invalid --text-size value: $text_size_override (expected positive integer)" >&2
+    exit 1
+  fi
+  text_size=$((10#$text_size_override))
+elif text_size=$(read_shell_text_size); then
+  :
+else
+  text_size=12
+fi
+
+mkdir -p "$theme_dir"
+
+tmp_file=""
+cleanup() {
+  if [[ -n $tmp_file ]]; then
+    rm -f "$tmp_file"
+  fi
+}
+trap cleanup EXIT
+
+tmp_file=$(mktemp "$theme_dir/.ui.toml.XXXXXX")
+printf 'rounding = %d\ntext_size = %d\n' "$rounding" "$text_size" >"$tmp_file"
+chmod 0644 "$tmp_file"
+mv -f "$tmp_file" "$ui_file"
+tmp_file=""
