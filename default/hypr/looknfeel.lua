@@ -153,8 +153,11 @@ hl.config({
     -- left SDR content looking washed out on the Pro Display XDR.
     cm_auto_hdr = 0,
     -- Scan out all fullscreen windows directly; 2 (auto) misses games that
-    -- don't set Wayland's game content-type hint.
-    direct_scanout = 1,
+    -- don't set Wayland's game content-type hint. When NVIDIA drives the
+    -- display, forced scanout leaves still fullscreen windows (an image in
+    -- the image viewer, a PDF) black, repainted only where the cursor moves,
+    -- so NVIDIA keeps auto and scans out only games that ask for it.
+    direct_scanout = require("default.hypr.nvidia").drives_display and 2 or 1,
   },
 
   binds = {
