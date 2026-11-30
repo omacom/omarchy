@@ -131,6 +131,24 @@ func cmdSetBrowser(_ []string, cio cmdIO) error {
 		return nil
 	}
 
+	// Only these browsers read the policy. A managed directory can outlive its
+	// browser, and with none installed the privileged write would stop for a
+	// password to change nothing.
+	chrome := "google-chrome-stable"
+	if !cmdPresent(chrome) {
+		chrome = "google-chrome"
+	}
+	anyInstalled := false
+	for _, command := range []string{"chromium", chrome, "microsoft-edge-stable", "brave", "brave-origin"} {
+		if cmdPresent(command) {
+			anyInstalled = true
+			break
+		}
+	}
+	if !anyInstalled {
+		return nil
+	}
+
 	// Start privileged policy writer while scanning running browsers in parallel.
 	policyCmd := exec.Command("omarchy-theme-set-browser-policy", strings.TrimPrefix(themeHex, "#"))
 	policyCmd.Stdin = cio.stdin
@@ -154,11 +172,6 @@ func cmdSetBrowser(_ []string, cio cmdIO) error {
 			runningArgs.WriteString(strings.TrimSpace(args))
 			runningArgs.WriteByte('\n')
 		}
-	}
-
-	chrome := "google-chrome-stable"
-	if !cmdPresent(chrome) {
-		chrome = "google-chrome"
 	}
 
 	var toRefresh []string
