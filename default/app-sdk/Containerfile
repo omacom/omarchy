@@ -1,4 +1,4 @@
-FROM archlinux:base-devel
+FROM docker.io/library/archlinux:base-devel
 
 # Install the minimal Qt6 + CMake/Ninja toolchain for offline community app builds.
 RUN pacman -Syu --noconfirm --needed \

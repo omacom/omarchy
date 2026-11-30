@@ -79,12 +79,13 @@ fi
 
 manifest_path="$source_abs/omarchy-app.toml"
 
-# Validate the app manifest and source entrypoint strictly before touching Podman.
-app_name=$(python3 - "$source_abs" "$output_dir" <<'PY'
+# Validate the app manifest, paths, and source entrypoint strictly before touching Podman.
+app_name=$(python3 -I - "$source_abs" "$output_dir" <<'PY'
 import os
 import re
 import sys
 import tomllib
+import unicodedata
 
 source_abs = sys.argv[1]
 output_dir = sys.argv[2]
@@ -96,15 +97,31 @@ def die(msg: str) -> None:
   print(f"omarchy-app-build: {msg}", file=sys.stderr)
   sys.exit(1)
 
+def check_no_symlink_components(raw_path: str, label: str) -> str:
+  abs_path = os.path.abspath(raw_path)
+  if abs_path == "/":
+    die(f"{label} must not be '/'")
+  # Check every path prefix from root to target for symlinks.
+  cur = "/"
+  parts = [p for p in abs_path.split("/") if p]
+  for part in parts:
+    cur = os.path.join(cur, part)
+    if os.path.islink(cur):
+      die(f"{label} contains symlink component: {cur}")
+  real_path = os.path.realpath(abs_path)
+  if real_path == "/":
+    die(f"{label} must not resolve to '/'")
+  return real_path
+
+output_real = check_no_symlink_components(output_dir, "output directory")
+if output_real == source_abs or output_real.startswith(source_abs + os.sep):
+  die("output directory must be distinct from and outside source directory")
+
 if os.path.islink(manifest_path) or not os.path.isfile(manifest_path):
   die("source directory must contain a regular omarchy-app.toml file")
 
 if os.path.islink(cmake_path) or not os.path.isfile(cmake_path):
   die("source directory must contain a regular CMakeLists.txt file")
-
-output_abs = os.path.abspath(output_dir)
-if output_abs == source_abs:
-  die("output directory must be distinct from source directory")
 
 try:
   with open(manifest_path, "rb") as fh:
@@ -120,10 +137,17 @@ unknown_keys = sorted(set(data.keys()) - allowed_keys)
 if unknown_keys:
   die(f"unknown keys in omarchy-app.toml: {', '.join(unknown_keys)}")
 
-id_re = re.compile(r"^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$")
-name_re = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-version_re = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+([-.][a-zA-Z0-9.]+)?$")
+id_re = re.compile(r"\A[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*\Z")
+name_re = re.compile(r"\A[a-z0-9][a-z0-9-]*\Z")
+version_re = re.compile(r"\A[0-9]+\.[0-9]+\.[0-9]+([-.][a-zA-Z0-9.]+)?\Z")
 allowed_perms = {"network", "audio", "camera", "gpu", "notifications"}
+
+def has_unsafe_char(value: str) -> bool:
+  for ch in value:
+    cat = unicodedata.category(ch)
+    if cat.startswith("C") or cat in ("Zl", "Zp"):
+      return True
+  return False
 
 def check_single_line(field: str, value: object, required: bool, max_len: int) -> None:
   if not isinstance(value, str):
@@ -132,7 +156,7 @@ def check_single_line(field: str, value: object, required: bool, max_len: int) -
     die(f"manifest field '{field}' must not be empty")
   if len(value) > max_len:
     die(f"manifest field '{field}' exceeds {max_len} characters")
-  if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+  if has_unsafe_char(value):
     die(f"manifest field '{field}' must be a single-line safe string")
 
 if "id" in data:
@@ -171,16 +195,19 @@ print(name)
 PY
 )
 
-if omarchy-cmd-missing podman; then
-  fail "podman is required to build community apps"
+sdk_image="${OMARCHY_APP_SDK_IMAGE:-omarchy-app-sdk:latest}"
+if [[ -z $sdk_image || $sdk_image == -* || $sdk_image =~ [[:space:]] ]]; then
+  fail "invalid SDK image reference: $sdk_image"
 fi
 
-sdk_image="${OMARCHY_APP_SDK_IMAGE:-omarchy-app-sdk:latest}"
 sdk_dir="$OMARCHY_PATH/default/app-sdk"
 sdk_containerfile="$sdk_dir/Containerfile"
 
 if ! podman image exists "$sdk_image" >/dev/null 2>&1; then
   if [[ $ensure_sdk == "true" ]]; then
+    if [[ -z ${OMARCHY_APP_SDK_IMAGE:-} ]] && omarchy-hw-aarch64; then
+      fail "default SDK Containerfile uses x86_64 archlinux:base-devel; set OMARCHY_APP_SDK_IMAGE to an aarch64 SDK image"
+    fi
     if [[ ! -f $sdk_containerfile ]]; then
       fail "SDK Containerfile not found: $sdk_containerfile"
     fi
@@ -192,16 +219,19 @@ fi
 
 stage_root=$(mktemp -d)
 cleanup() {
-  rm -rf "$stage_root"
+  chmod -R u+rwx -- "$stage_root" 2>/dev/null || true
+  rm -rf -- "$stage_root"
 }
 trap cleanup EXIT
 
 raw_out="$stage_root/raw-out"
 verified_out="$stage_root/verified-out"
-mkdir -p "$raw_out" "$verified_out"
+mkdir -p -- "$raw_out" "$verified_out"
 
 podman run \
   --rm \
+  --pull=never \
+  --http-proxy=false \
   --network=none \
   --cap-drop=ALL \
   --security-opt=no-new-privileges \
@@ -209,6 +239,7 @@ podman run \
   --memory=4g \
   --read-only \
   --userns=keep-id \
+  --user "$(id -u):$(id -g)" \
   --tmpfs /build:rw,nosuid,nodev,size=2g \
   --tmpfs /tmp:rw,nosuid,nodev \
   -v "$source_abs:/src:ro" \
@@ -216,19 +247,21 @@ podman run \
   -e HOME=/tmp \
   -e XDG_CACHE_HOME=/tmp/.cache \
   -e XDG_CONFIG_HOME=/tmp/.config \
-  "$sdk_image" \
+  -- "$sdk_image" \
   sh -euc 'cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/out && cmake --build /build && cmake --install /build'
 
 # Host-side post-build verification: never execute the untrusted binary.
-python3 - "$raw_out" "$verified_out" "$manifest_path" "$app_name" <<'PY'
+python3 -I - "$raw_out" "$verified_out" "$manifest_path" "$app_name" <<'PY'
 import json
 import os
+import platform
 import re
 import shutil
 import stat
 import subprocess
 import sys
 import tomllib
+import unicodedata
 import xml.etree.ElementTree as ET
 
 raw_out = sys.argv[1]
@@ -243,12 +276,15 @@ def die(msg: str) -> None:
 with open(manifest_path, "rb") as fh:
   manifest = tomllib.load(fh)
 
-# 1. Inspect every installed path in raw_out; reject symlinks, special files, and unexpected files.
+# 1. Inspect every installed path in raw_out; fail closed on unreadable dirs, symlinks, special files, unexpected files.
 if os.path.islink(raw_out):
   die("staging output directory must not be a symlink")
 
+def walk_error(exc: OSError) -> None:
+  die(f"unreadable path in build output: {exc}")
+
 installed_files = []
-for root, dirs, files in os.walk(raw_out, followlinks=False):
+for root, dirs, files in os.walk(raw_out, followlinks=False, onerror=walk_error):
   for dname in dirs:
     full = os.path.join(root, dname)
     if os.path.islink(full):
@@ -276,7 +312,7 @@ allowed_desktop_paths = {
   f"share/applications/{app_name}.desktop",
 }
 license_re = re.compile(
-  rf"^share/licenses/{re.escape(app_name)}/(LICENSE|COPYING)(\.[A-Za-z0-9._-]+)?$"
+  rf"\Ashare/licenses/{re.escape(app_name)}/(LICENSE|COPYING)(\.[A-Za-z0-9._-]+)?\Z"
 )
 
 found_svgs = []
@@ -306,7 +342,7 @@ bin_src = os.path.join(raw_out, expected_bin)
 svg_src = os.path.join(raw_out, found_svgs[0])
 desktop_src = os.path.join(raw_out, found_desktops[0])
 
-# 2. Verify ELF binary without executing it.
+# 2. Verify ELF binary strictly without executing it.
 bin_stat = os.lstat(bin_src)
 if not stat.S_ISREG(bin_stat.st_mode) or stat.S_ISLNK(bin_stat.st_mode):
   die(f"binary is not a regular file: {expected_bin}")
@@ -329,31 +365,83 @@ def run_readelf(args: list[str]) -> str:
   )
   if proc.returncode != 0:
     die(f"readelf {' '.join(args)} failed on {expected_bin}: {proc.stderr.strip()}")
+  if proc.stderr.strip():
+    die(f"readelf {' '.join(args)} reported warnings/errors on {expected_bin}: {proc.stderr.strip()}")
   return proc.stdout
 
 elf_header = run_readelf(["-h"])
 if "ELF Header:" not in elf_header:
   die(f"invalid ELF header output for {expected_bin}")
+
 type_match = re.search(r"^\s*Type:\s+(\S+)", elf_header, re.MULTILINE)
-if not type_match or type_match.group(1) not in ("EXEC", "DYN"):
-  die(f"binary must be an ELF executable (EXEC or PIE DYN), got {type_match.group(1) if type_match else 'unknown'}")
+elf_type = type_match.group(1) if type_match else ""
+if elf_type not in ("EXEC", "DYN"):
+  die(f"binary must be an ELF executable (EXEC or PIE DYN), got {elf_type or 'unknown'}")
 
-elf_dynamic = run_readelf(["-d"])
+machine_match = re.search(r"^\s*Machine:\s+(.+)$", elf_header, re.MULTILINE)
+host_arch = platform.machine()
+expected_machines = {
+  "x86_64": "Advanced Micro Devices X86-64",
+  "aarch64": "AArch64",
+}
+if host_arch in expected_machines:
+  actual_machine = machine_match.group(1).strip() if machine_match else ""
+  if actual_machine != expected_machines[host_arch]:
+    die(f"binary architecture mismatch: expected '{expected_machines[host_arch]}', got '{actual_machine}'")
+
+entry_match = re.search(r"^\s*Entry point address:\s+(0x[0-9a-fA-F]+)", elf_header, re.MULTILINE)
+if not entry_match or int(entry_match.group(1), 16) == 0:
+  die(f"binary has missing or zero ELF entry point: {expected_bin}")
+
+shnum_match = re.search(r"^\s*Number of section headers:\s+([0-9]+)", elf_header, re.MULTILINE)
+if not shnum_match or int(shnum_match.group(1)) == 0:
+  die(f"binary has stripped ELF section headers (cannot verify ABI): {expected_bin}")
+
+elf_phdrs = run_readelf(["-l", "--wide"])
+interp_match = re.search(r"\[Requesting program interpreter:\s+([^\]]+)\]", elf_phdrs)
+valid_interp_re = re.compile(r"\A/(?:usr/)?lib(?:64)?/ld-linux-[A-Za-z0-9._-]+\.so\.[0-9]+\Z")
+if elf_type == "DYN" and not interp_match:
+  die(f"ET_DYN binary has no PT_INTERP (looks like a shared library, not an executable): {expected_bin}")
+if interp_match:
+  interp_path = interp_match.group(1).strip()
+  if not valid_interp_re.match(interp_path):
+    die(f"binary requests unsupported ELF program interpreter: {interp_path}")
+
+elf_dynamic = run_readelf(["-d", "--wide"])
+forbidden_dyn_re = re.compile(r"\((RPATH|RUNPATH|AUDIT|DEPAUDIT)\)")
+dyn_match = forbidden_dyn_re.search(elf_dynamic)
+if dyn_match:
+  die(f"binary contains forbidden dynamic loader directive ({dyn_match.group(1)})")
+
 needed_re = re.compile(r"\(NEEDED\)\s+Shared library:\s+\[([^\]]+)\]")
-needed_libs = sorted(set(needed_re.findall(elf_dynamic)))
+soname_re = re.compile(r"\A[A-Za-z0-9._+-]+\Z")
+raw_needed = needed_re.findall(elf_dynamic)
+needed_libs = sorted(set(raw_needed))
 
-private_lib_re = re.compile(r"(?i)(qt\d*.*private|private\.so)")
+private_lib_re = re.compile(r"qt\d*.*private|private\.so", re.IGNORECASE)
 for lib in needed_libs:
+  if not soname_re.match(lib) or "/" in lib:
+    die(f"binary has invalid DT_NEEDED library name: {lib!r}")
   if private_lib_re.search(lib):
     die(f"binary links against private Qt ABI library: {lib}")
 
-elf_versions = run_readelf(["-V"])
+elf_versions = run_readelf(["-V", "--wide"])
 elf_dynsyms = run_readelf(["--dyn-syms", "--wide"])
 private_ver_re = re.compile(r"Qt_[0-9]+_PRIVATE_API|Qt[0-9]+.*Private")
 if private_ver_re.search(elf_versions) or private_ver_re.search(elf_dynsyms):
   die("binary links against private Qt ABI symbols (Qt_*_PRIVATE_API)")
 
 # 3. Validate SVG icon strictly.
+def check_css_text(css: str, context: str) -> None:
+  if "\\" in css:
+    die(f"SVG icon {context} must not contain CSS backslash escapes")
+  if "@import" in css.lower():
+    die(f"SVG icon {context} must not contain @import")
+  for url_match in re.finditer(r"url\s*\(([^)]*)\)", css, re.IGNORECASE):
+    inner = url_match.group(1).strip().strip("'\"").strip()
+    if not re.match(r"\A#[A-Za-z0-9_.:-]+\Z", inner):
+      die(f"SVG icon {context} url(...) must only reference local fragment IDs (#...)")
+
 def validate_svg(path: str) -> None:
   st = os.lstat(path)
   if st.st_size == 0 or st.st_size > 2 * 1024 * 1024:
@@ -372,6 +460,11 @@ def validate_svg(path: str) -> None:
   if "<script" in lowered:
     die("SVG icon must not contain <script> elements")
 
+  # Reject any XML processing instruction other than an optional leading <?xml ...?> declaration.
+  pi_stripped = re.sub(r"\A\s*<\?xml(?:\s[^?]*)?\?>", "", text, count=1, flags=re.IGNORECASE)
+  if "<?" in pi_stripped:
+    die("SVG icon must not contain XML processing instructions (e.g. xml-stylesheet)")
+
   try:
     root = ET.fromstring(text)
   except ET.ParseError as exc:
@@ -383,40 +476,53 @@ def validate_svg(path: str) -> None:
   if localname(root.tag) != "svg":
     die("SVG icon root element must be <svg>")
 
-  forbidden_tags = {"script", "foreignobject", "iframe", "object", "embed", "applet", "handler"}
+  forbidden_tags = {"script", "foreignobject", "iframe", "object", "embed", "applet", "handler", "set"}
   url_attrs = {"href", "src", "action", "formaction", "poster", "data"}
   external_scheme_re = re.compile(
     r"\b(?:https?|file|ftp)://|\b(?:javascript|vbscript):|\bdata:\s*(?:text/html|image/svg)",
     re.IGNORECASE,
   )
-  proto_rel_url_re = re.compile(r"url\s*\(\s*['\"]?\s*//", re.IGNORECASE)
-  event_attr_re = re.compile(r"^on[a-z]+$")
+  event_attr_re = re.compile(r"\Aon[a-z]+\Z")
 
   for elem in root.iter():
     tag = localname(elem.tag)
-    if tag in forbidden_tags:
+    if tag in forbidden_tags or tag.startswith("animate"):
       die(f"SVG icon contains forbidden element <{tag}>")
 
     if tag == "style" and elem.text:
-      style_text = elem.text
-      if "@import" in style_text.lower() or external_scheme_re.search(style_text) or proto_rel_url_re.search(style_text):
+      if external_scheme_re.search(elem.text):
         die("SVG icon <style> contains forbidden external or script reference")
+      check_css_text(elem.text, "<style>")
 
     for attr_name, attr_val in elem.attrib.items():
       attr = localname(attr_name)
       compact_val = re.sub(r"\s+", "", attr_val)
+      if attr == "base":
+        die("SVG icon must not set xml:base")
       if event_attr_re.match(attr):
         die(f"SVG icon contains forbidden event handler attribute '{attr}'")
-      if external_scheme_re.search(attr_val) or external_scheme_re.search(compact_val) or proto_rel_url_re.search(attr_val):
+      if external_scheme_re.search(attr_val) or external_scheme_re.search(compact_val):
         die(f"SVG icon attribute '{attr}' contains forbidden external or script URI")
+      if attr == "style" or "url(" in compact_val.lower():
+        check_css_text(attr_val, f"attribute '{attr}'")
       if attr in url_attrs:
         stripped = attr_val.strip()
-        if stripped and not stripped.startswith("#"):
+        if stripped and not re.match(r"\A#[A-Za-z0-9_.:-]+\Z", stripped):
           die(f"SVG icon attribute '{attr}' must only reference local fragment IDs (#...)")
 
 validate_svg(svg_src)
 
 # 4. Validate and sanitize .desktop metadata (never trusting raw Exec=).
+def has_unsafe_char(value: str) -> bool:
+  for ch in value:
+    cat = unicodedata.category(ch)
+    if cat.startswith("C") or cat in ("Zl", "Zp"):
+      return True
+  return False
+
+def escape_desktop_string(value: str) -> str:
+  return value.replace("\\", "\\\\")
+
 def sanitize_desktop(path: str) -> str:
   st = os.lstat(path)
   if st.st_size == 0 or st.st_size > 64 * 1024:
@@ -437,7 +543,7 @@ def sanitize_desktop(path: str) -> str:
   has_name = False
   has_wmclass = False
 
-  localized_key_re = re.compile(r"^(Name|GenericName|Comment|Keywords)(\[[A-Za-z0-9_@-]+\])?$")
+  localized_key_re = re.compile(r"\A(Name|GenericName|Comment|Keywords)(\[[A-Za-z0-9_@-]+\])?\Z")
   simple_safe_keys = {"Categories", "StartupWMClass", "NoDisplay", "X-Omarchy-Dock-Click"}
 
   for lineno, raw_line in enumerate(text.splitlines(), 1):
@@ -462,10 +568,12 @@ def sanitize_desktop(path: str) -> str:
     key = key.strip()
     value = value.strip()
 
-    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
-      die(f"desktop file contains control character in '{key}' on line {lineno}")
+    if has_unsafe_char(value):
+      die(f"desktop file contains unsafe control or line-separator character in '{key}' on line {lineno}")
 
     if key == "Type":
+      if type_value is not None:
+        die(f"desktop file contains duplicate key 'Type' on line {lineno}")
       if value != "Application":
         die(f"desktop file Type must be Application, got {value!r}")
       type_value = value
@@ -501,7 +609,7 @@ def sanitize_desktop(path: str) -> str:
 
   out_lines = ["[Desktop Entry]", "Type=Application"]
   if not has_name:
-    out_lines.append(f"Name={manifest['display_name']}")
+    out_lines.append(f"Name={escape_desktop_string(manifest['display_name'])}")
   for key, value in entries:
     out_lines.append(f"{key}={value}")
   out_lines.append(f"Icon={app_name}")
@@ -549,16 +657,16 @@ for subdir in "$output_dir" "$output_dir/bin" "$output_dir/share"; do
   fi
 done
 
-mkdir -p "$output_dir/bin" "$output_dir/share"
-rm -f \
+mkdir -p -- "$output_dir/bin" "$output_dir/share"
+rm -f -- \
   "$output_dir/bin/$app_name" \
   "$output_dir/share/$app_name.svg" \
   "$output_dir/share/$app_name.desktop" \
   "$output_dir/omarchy-app.toml" \
   "$output_dir/abi.json"
 
-install -m 0755 "$verified_out/bin/$app_name" "$output_dir/bin/$app_name"
-install -m 0644 "$verified_out/share/$app_name.svg" "$output_dir/share/$app_name.svg"
-install -m 0644 "$verified_out/share/$app_name.desktop" "$output_dir/share/$app_name.desktop"
-install -m 0644 "$verified_out/omarchy-app.toml" "$output_dir/omarchy-app.toml"
-install -m 0644 "$verified_out/abi.json" "$output_dir/abi.json"
+install -m 0755 -- "$verified_out/bin/$app_name" "$output_dir/bin/$app_name"
+install -m 0644 -- "$verified_out/share/$app_name.svg" "$output_dir/share/$app_name.svg"
+install -m 0644 -- "$verified_out/share/$app_name.desktop" "$output_dir/share/$app_name.desktop"
+install -m 0644 -- "$verified_out/omarchy-app.toml" "$output_dir/omarchy-app.toml"
+install -m 0644 -- "$verified_out/abi.json" "$output_dir/abi.json"
