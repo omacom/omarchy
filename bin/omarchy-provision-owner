@@ -244,7 +244,6 @@ load_tips() {
     "$(omarchy_form_text ownerSetup.tip.update)"
   )
   SETUP_TIP_LINE=$(omarchy_form_text ownerSetup.tipLine)
-  SETUP_STATUS=$(omarchy_form_text ownerSetup.progress)
 }
 
 term_cols() {
@@ -405,12 +404,12 @@ render_setup_dynamic() {
   pm=$SETUP_POS
   (( pm > 999 )) && pm=999
   current_tip
-  progress_icon_frame "$pm" "$SETUP_STATUS" "$SETUP_TIP"
+  progress_icon_frame "$pm" "" "$SETUP_TIP"
 }
 
 render_setup_finish() {
   current_tip
-  progress_icon_finish "$SETUP_STATUS" "$SETUP_TIP"
+  progress_icon_finish "" "$SETUP_TIP"
 }
 
 # The first thing a new owner sees, shown once before the keyboard step:
