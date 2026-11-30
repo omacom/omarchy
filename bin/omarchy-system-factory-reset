@@ -424,9 +424,10 @@ reset_luks_slot() {
 # high-entropy keyfile stored in the initramfs and retired on first boot.
 reset_throwaway_pbkdf_args() {
   local dump
-  if dump=$(cryptsetup luksDump "$1" 2>/dev/null) && grep -q '^Keyslots:' <<<"$dump"; then
+  dump=$(LC_ALL=C cryptsetup luksDump "$1" 2>/dev/null) || return 0
+  if grep -q '^Keyslots:' <<<"$dump"; then
     printf '%s\n' --pbkdf=pbkdf2 --pbkdf-force-iterations=1000
-  else
+  elif grep -q '^Key Slot [0-9]' <<<"$dump"; then
     printf '%s\n' --pbkdf-force-iterations=1000
   fi
 }

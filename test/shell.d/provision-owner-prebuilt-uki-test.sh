@@ -121,7 +121,6 @@ SH
 run_helper() {
   PATH="$tmp/bin:$PATH" python3 "$helper" \
     --root "$tmp/root" \
-    --etc "$tmp/root/etc" \
     --omarchy-path "$tmp/root/omarchy"
 }
 
@@ -132,8 +131,8 @@ uki="$tmp/root/boot/EFI/Linux/omarchy_linux-omarchy.efi"
 grep -qa "cryptdevice=PARTUUID=1111:root root=/dev/mapper/root quiet splash" "$uki" ||
   fail "deployed UKI embeds the resolved kernel cmdline"
 ! grep -qa "omarchy.cmdline_room=" "$uki" || fail "placeholder cmdline was overwritten"
-grep -qx -- '--add-uki linux-omarchy /boot/EFI/Linux/omarchy_linux-omarchy.efi --comment Pre-built UKI --no-mutex --no-hooks' "$tmp/calls" ||
-  fail "limine-entry-tool registered the deployed UKI" "$(cat "$tmp/calls")"
+grep -qx -- '--add-uki linux-omarchy /boot/EFI/Linux/omarchy_linux-omarchy.efi --comment Pre-built UKI' "$tmp/calls" ||
+  fail "limine-entry-tool registered the deployed UKI with mutex and hooks enabled" "$(cat "$tmp/calls")"
 pass "prebuilt-uki deploys matching UKI, embeds cmdline in place, and registers it with limine-entry-tool"
 
 # Extra initramfs drop-in (e.g. provisioning key restored or nvidia.conf) forces fallback.
@@ -181,3 +180,48 @@ SH
 chmod +x "$tmp/bin/sbctl"
 if run_helper >"$tmp/out" 2>&1; then fail "Secure Boot enabled must reject prebuilt-uki"; fi
 pass "Secure Boot enabled rejects prebuilt-uki and falls back"
+
+# Indeterminate sbctl check (error/malformed JSON) fails closed.
+make_fixture
+cat >"$tmp/bin/sbctl" <<'SH'
+#!/bin/bash
+exit 1
+SH
+chmod +x "$tmp/bin/sbctl"
+if run_helper >"$tmp/out" 2>&1; then fail "failing sbctl check must fail closed"; fi
+pass "failing sbctl check fails closed and falls back"
+
+# Firmware Secure Boot efivar active rejects unsigned prebuilt-uki even without sbctl.
+make_fixture
+mkdir -p "$tmp/root/sys/firmware/efi/efivars"
+printf '\x06\x00\x00\x00\x01' >"$tmp/root/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+if run_helper >"$tmp/out" 2>&1; then fail "active SecureBoot efivar must reject unsigned prebuilt-uki"; fi
+pass "active firmware SecureBoot efivar rejects unsigned prebuilt-uki"
+
+# Limine config enrollment enabled falls back so limine-update runs hooks.
+make_fixture
+printf 'ENABLE_ENROLL_LIMINE_CONFIG=yes\n' >>"$tmp/root/etc/default/limine"
+if run_helper >"$tmp/out" 2>&1; then fail "ENABLE_ENROLL_LIMINE_CONFIG=yes must reject prebuilt-uki"; fi
+pass "ENABLE_ENROLL_LIMINE_CONFIG=yes rejects prebuilt-uki and falls back"
+
+# MKINITCPIO_FALLBACK enabled or stale fallback UKI on ESP forces fallback.
+make_fixture
+printf 'MKINITCPIO_FALLBACK=yes\n' >>"$tmp/root/etc/default/limine"
+if run_helper >"$tmp/out" 2>&1; then fail "MKINITCPIO_FALLBACK=yes must reject prebuilt-uki"; fi
+make_fixture
+: >"$tmp/root/boot/EFI/Linux/omarchy_linux-omarchy-fallback.efi"
+if run_helper >"$tmp/out" 2>&1; then fail "existing fallback UKI must reject prebuilt-uki"; fi
+pass "MKINITCPIO_FALLBACK or existing fallback UKI rejects prebuilt-uki"
+
+# Duplicate KEYMAP= line (last wins) rejects when the effective layout differs.
+make_fixture
+printf 'KEYMAP=us\nKEYMAP=dk\nXKBLAYOUT=dk\n' >"$tmp/root/etc/vconsole.conf"
+if run_helper >"$tmp/out" 2>&1; then fail "last KEYMAP= line must win"; fi
+pass "duplicate KEYMAP= uses last-wins semantics"
+
+# Extra kernel directory with modules.builtin but missing pkgbase fails closed.
+make_fixture
+mkdir -p "$tmp/root/usr/lib/modules/7.3.7-1-custom"
+: >"$tmp/root/usr/lib/modules/7.3.7-1-custom/modules.builtin"
+if run_helper >"$tmp/out" 2>&1; then fail "kernel dir without pkgbase must fail closed"; fi
+pass "extra kernel directory without pkgbase fails closed"

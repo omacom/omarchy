@@ -19,10 +19,10 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import struct
 import subprocess
-import sys
 
 PLACEHOLDER = b"omarchy.cmdline_room="
 _HEADER_READ = 65536
@@ -123,46 +123,59 @@ def _embed_cmdline(uki: Path, cmdline: str) -> bool:
     return True
 
 
-def _cmdline_fits(uki: Path, cmdline: str) -> bool:
-    data = " ".join(cmdline.split()).encode("utf-8")
+def _parse_kv_file(path: Path, values: dict[str, str]) -> None:
     try:
-        with uki.open("rb") as image:
-            return _cmdline_room(image, data) is not None
+        text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
-        return False
-
-
-def _load_limine_config(root: Path, etc: Path) -> dict[str, str]:
-    values: dict[str, str] = {}
-    files: list[Path] = []
-    usr_d = root / "usr/share/limine-entry-tool.d"
-    if usr_d.is_dir():
-        files.extend(sorted(usr_d.glob("*.conf")))
-    etc_conf = etc / "limine-entry-tool.conf"
-    if etc_conf.is_file():
-        files.append(etc_conf)
-    etc_d = etc / "limine-entry-tool.d"
-    if etc_d.is_dir():
-        files.extend(sorted(etc_d.glob("*.conf")))
-    default_conf = etc / "default/limine"
-    if default_conf.is_file():
-        files.append(default_conf)
-    for path in files:
-        try:
-            text = path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
+        return
+    for line in text.splitlines():
+        m = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", line)
+        if not m:
             continue
-        for line in text.splitlines():
-            m = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", line)
-            if m:
-                key, val = m.group(1), m.group(2).strip()
-                if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
-                    val = val[1:-1]
-                values[key] = val
+        key, raw_val = m.group(1), m.group(2).strip()
+        try:
+            tokens = shlex.split(raw_val, comments=True)
+            val = " ".join(tokens)
+        except ValueError:
+            val = raw_val.strip("\"'")
+        values[key] = val
+
+
+def _load_limine_config(root: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    etc = root / "etc"
+    for dir_path in (root / "usr/share/limine-entry-tool.d",):
+        if dir_path.is_dir():
+            for path in sorted(dir_path.glob("*.conf")):
+                _parse_kv_file(path, values)
+    if (etc / "limine-entry-tool.conf").is_file():
+        _parse_kv_file(etc / "limine-entry-tool.conf", values)
+    if (etc / "limine-entry-tool.d").is_dir():
+        for path in sorted((etc / "limine-entry-tool.d").glob("*.conf")):
+            _parse_kv_file(path, values)
+    # Match limine-common-functions: ENABLE_ENROLL_LIMINE_CONFIG is honored only
+    # from /etc/default/limine.
+    values["ENABLE_ENROLL_LIMINE_CONFIG"] = ""
+    if (etc / "default/limine").is_file():
+        _parse_kv_file(etc / "default/limine", values)
     return values
 
 
-def _is_sb_installed() -> bool:
+def _secure_boot_requires_signing(root: Path) -> bool:
+    # Check firmware Secure Boot state: an unsigned pre-built UKI cannot boot
+    # when Secure Boot is enabled. Fail closed if the efivar exists and cannot
+    # be read cleanly.
+    sb_var = root / "sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+    if sb_var.exists() or sb_var.is_symlink():
+        try:
+            data = sb_var.read_bytes()
+            if len(data) < 5 or data[4] != 0:
+                return True
+        except OSError:
+            return True
+
+    # If sbctl is present, fail closed on any error/timeout/invalid JSON so a
+    # broken check never deploys an unsigned UKI on a signing machine.
     if not shutil.which("sbctl"):
         return False
     try:
@@ -173,10 +186,14 @@ def _is_sb_installed() -> bool:
             check=False,
             timeout=5,
         )
-        data = json.loads(res.stdout or "{}")
+        if res.returncode != 0:
+            return True
+        data = json.loads(res.stdout)
+        if not isinstance(data, dict):
+            return True
         return bool(data.get("installed"))
     except (OSError, subprocess.TimeoutExpired, ValueError):
-        return False
+        return True
 
 
 def _platform_allowed(omarchy_path: Path) -> bool:
@@ -243,11 +260,17 @@ def _keymap_of(vconsole: Path) -> str | None:
         text = vconsole.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return None
+    keymap = ""
+    toggle = ""
     for line in text.splitlines():
         line = line.strip()
         if line.startswith("KEYMAP="):
-            return line.partition("=")[2].strip().strip("\"'")
-    return ""
+            keymap = line.partition("=")[2].strip().strip("\"'")
+        elif line.startswith("KEYMAP_TOGGLE="):
+            toggle = line.partition("=")[2].strip().strip("\"'")
+    if toggle:
+        return None
+    return keymap
 
 
 def _is_plain_us_splash(rendered: str) -> bool:
@@ -304,18 +327,29 @@ def _splash_layout_matches(vconsole: Path, layouts_bin: Path, baked_splash: byte
     return _is_plain_us_splash(baked_norm) and _is_plain_us_splash(rendered)
 
 
-def _installed_kernels(root: Path) -> list[tuple[str, str]]:
+def _installed_kernels(root: Path) -> list[tuple[str, str]] | None:
     modules_dir = root / "usr/lib/modules"
     if not modules_dir.is_dir():
-        return []
+        return None
     found = []
-    for pkgbase in sorted(modules_dir.glob("*/pkgbase")):
+    try:
+        entries = sorted(modules_dir.iterdir())
+    except OSError:
+        return None
+    for entry in entries:
+        if not entry.is_dir():
+            continue
+        pkgbase = entry / "pkgbase"
+        has_builtin = (entry / "modules.builtin").exists()
+        if not (pkgbase.exists() or has_builtin):
+            continue
         try:
             name = pkgbase.read_text(encoding="utf-8").strip()
         except (OSError, UnicodeDecodeError):
-            continue
-        if name:
-            found.append((pkgbase.parent.name, name))
+            return None
+        if not name:
+            return None
+        found.append((entry.name, name))
     return found
 
 
@@ -331,26 +365,29 @@ def _reject(reason: str) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", default="/")
-    parser.add_argument("--etc", default=None)
     parser.add_argument("--omarchy-path", default=os.environ.get("OMARCHY_PATH", "/usr/share/omarchy"))
     args = parser.parse_args()
 
     root = Path(args.root)
-    etc = Path(args.etc) if args.etc else (root / "etc")
+    etc = root / "etc"
     omarchy_path = Path(args.omarchy_path)
 
     if not (root / "sys/firmware/efi").is_dir():
         return _reject("not booted via UEFI")
     if not _platform_allowed(omarchy_path):
         return _reject("platform uses its own boot images")
-    if _is_sb_installed():
-        return _reject("Secure Boot signing is enabled")
+    if _secure_boot_requires_signing(root):
+        return _reject("Secure Boot or sbctl signing is active or indeterminate")
     if not shutil.which("limine-entry-tool"):
         return _reject("limine-entry-tool not found")
 
-    cfg = _load_limine_config(root, etc)
+    cfg = _load_limine_config(root)
     if cfg.get("ENABLE_UKI", "").lower() != "yes":
         return _reject("ENABLE_UKI is not enabled")
+    if cfg.get("ENABLE_ENROLL_LIMINE_CONFIG", "").lower() == "yes":
+        return _reject("Limine config enrollment is enabled")
+    if cfg.get("MKINITCPIO_UKI_OPTIONS", "").strip():
+        return _reject("custom MKINITCPIO_UKI_OPTIONS is configured")
 
     esp_str = cfg.get("ESP_PATH") or "/boot"
     esp = _under_root(root, esp_str)
@@ -379,6 +416,8 @@ def main() -> int:
     for required in (prebuilt_uki, splash_marker, kernel_file, kver_file, dropins_file):
         if not required.is_file() or required.is_symlink():
             return _reject(f"missing {required.name}")
+    if keymap_file.is_symlink():
+        return _reject("prebuilt-uki.keymap is a symlink")
 
     try:
         baked_kernel = kernel_file.read_text(encoding="utf-8").strip()
@@ -391,6 +430,13 @@ def main() -> int:
 
     if not baked_kernel or not baked_kver:
         return _reject("prebuilt-uki kernel metadata empty")
+
+    fallback_cfg = cfg.get("MKINITCPIO_FALLBACK", "").lower()
+    if fallback_cfg in ("yes", baked_kernel.lower()):
+        return _reject("MKINITCPIO_FALLBACK is enabled")
+    fallback_uki = esp / "EFI/Linux" / f"{uki_prefix}_{baked_kernel}-fallback.efi"
+    if fallback_uki.exists() or fallback_uki.is_symlink():
+        return _reject("existing fallback UKI requires full rebuild")
 
     kernels = _installed_kernels(root)
     if kernels != [(baked_kver, baked_kernel)]:
@@ -415,21 +461,28 @@ def main() -> int:
     cmdline = cmdline_lines[-1] if cmdline_lines else ""
     if not cmdline:
         return _reject("empty kernel cmdline")
-    if "cryptkey=rootfs:/etc/omarchy/provisioning.key" in cmdline:
-        return _reject("provisioning cryptkey still present in cmdline")
+    if "cryptkey=" in cmdline or "provisioning.key" in cmdline:
+        return _reject("cryptkey or provisioning key still present in cmdline")
 
-    if not _cmdline_fits(prebuilt_uki, cmdline):
-        return _reject("kernel cmdline does not fit in pre-built UKI")
+    data = " ".join(cmdline.split()).encode("utf-8")
+    try:
+        with prebuilt_uki.open("rb") as image:
+            if _cmdline_room(image, data) is None:
+                return _reject("kernel cmdline does not fit in pre-built UKI")
+    except OSError:
+        return _reject("pre-built UKI unreadable")
 
     uki_name = f"{uki_prefix}_{baked_kernel}.efi"
     esp_uki = esp / "EFI/Linux" / uki_name
     esp_uki_stage = esp_uki.with_name(f".{uki_name}.staging")
     try:
         esp_uki.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(prebuilt_uki, esp_uki_stage)
+        shutil.copyfile(prebuilt_uki, esp_uki_stage)
         if not _embed_cmdline(esp_uki_stage, cmdline):
             return _reject("failed to embed cmdline into staged UKI")
         os.replace(esp_uki_stage, esp_uki)
+    except OSError as exc:
+        return _reject(f"failed to deploy pre-built UKI: {exc}")
     finally:
         esp_uki_stage.unlink(missing_ok=True)
 
@@ -442,8 +495,6 @@ def main() -> int:
             add_path,
             "--comment",
             "Pre-built UKI",
-            "--no-mutex",
-            "--no-hooks",
         ],
         check=False,
     )

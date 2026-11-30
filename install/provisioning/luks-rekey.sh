@@ -85,7 +85,9 @@ with os.fdopen(fd) as stream:
     data = json.load(stream)
 if not isinstance(data, dict):
     sys.exit(0)
-if data.get("schema") != 1 or data.get("iter_time") != 2000 or data.get("key_size") != 512:
+if (type(data.get("schema")) is not int or data.get("schema") != 1
+        or type(data.get("iter_time")) is not int or data.get("iter_time") != 2000
+        or type(data.get("key_size")) is not int or data.get("key_size") != 512):
     sys.exit(0)
 if data.get("cpus") != os.cpu_count():
     sys.exit(0)
@@ -96,7 +98,10 @@ if (type(iterations) is not int or not 4 <= iterations <= 2**32 - 1
         or type(memory) is not int or memory != 1048576
         or type(parallel) is not int or not 1 <= parallel <= 4):
     sys.exit(0)
-meminfo = Path("/proc/meminfo").read_text()
+meminfo_path = "/proc/meminfo"
+if os.geteuid() != 0 and os.environ.get("OMARCHY_MEMINFO_PATH"):
+    meminfo_path = os.environ["OMARCHY_MEMINFO_PATH"]
+meminfo = Path(meminfo_path).read_text()
 mem_total = int(re.search(r"^MemTotal:\s+(\d+)", meminfo, re.M)[1])
 mem_avail = int(re.search(r"^MemAvailable:\s+(\d+)", meminfo, re.M)[1])
 if mem_total < 4 * 1024 * 1024 or memory + 256 * 1024 > mem_avail:
@@ -198,7 +203,7 @@ luks_rekey_owner() {
     fi
 
     mapfile -t pbkdf_args < <(luks_calibration_args "$device")
-    next=$(luks_free_slot "$slots" || true)
+    [[ -z $slots ]] || next=$(luks_free_slot "$slots" || true)
     [[ -z $next ]] || add_args+=(--key-slot "$next")
     (( ${#pbkdf_args[@]} == 0 )) || add_args+=("${pbkdf_args[@]}")
 
@@ -241,8 +246,8 @@ luks_rekey_retire() {
   local device=$1 owner slot slots
 
   owner=$(rekey_state_get owner_slot || true)
-  if [[ -z $owner ]]; then
-    log_step "no owner slot is recorded; refusing to retire LUKS slots"
+  if [[ ! $owner =~ ^[0-9]+$ ]]; then
+    log_step "no valid owner slot is recorded; refusing to retire LUKS slots"
     return 1
   fi
 
@@ -272,7 +277,7 @@ luks_rekey_verify() {
   local device=$1 owner slots staged
 
   owner=$(rekey_state_get owner_slot || true)
-  if ! slots=$(luks_dump_slots "$device") || [[ -z $owner || $slots != "$owner" ]]; then
+  if ! slots=$(luks_dump_slots "$device") || [[ ! $owner =~ ^[0-9]+$ || $slots != "$owner" ]]; then
     log_step "LUKS slots other than the owner's remain on $device"
     return 1
   fi

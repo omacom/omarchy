@@ -121,6 +121,7 @@ PROVISIONING_DIR=$TMP/provisioning
 REKEY_STATE=$PROVISIONING_DIR/luks-rekey.state
 LOG_FILE=$TMP/log
 KMSCON_RESUME=$TMP/no-kmscon-resume
+OMARCHY_PREBUILT_UKI=$TMP/no-prebuilt-uki
 password=$PASSWORD
 
 log_step() { printf '%s\n' "$*" >>"$LOG_FILE"; }
@@ -981,11 +982,12 @@ pass "the re-key retires every slot but the owner's, an earlier recovery slot in
 # validated LUKS calibration parameters without accepting tampered ones.
 fixture
 printf '0 %s\n' "$staged_key" >"$tmp/slots"
+printf 'MemTotal:        8388608 kB\nMemAvailable:    4194304 kB\n' >"$tmp/meminfo"
 cpus=$(nproc)
 printf '{"schema":1,"iter_time":2000,"key_size":512,"iterations":12,"memory":1048576,"parallel":4,"cpus":%s}\n' "$cpus" \
   >"$tmp/provisioning/luks-calibration.json"
 chmod 600 "$tmp/provisioning/luks-calibration.json"
-run provision "$owner_password" || fail "fresh OEM re-key with calibration completes" "$(cat "$tmp/log" "$tmp/output")"
+OMARCHY_MEMINFO_PATH="$tmp/meminfo" run provision "$owner_password" || fail "fresh OEM re-key with calibration completes" "$(cat "$tmp/log" "$tmp/output")"
 assert_provisioned "fresh OEM re-key with calibration" "$owner_password"
 [[ ! -e $tmp/provisioning/luks-calibration.json ]] || fail "provisioning cleans up luks-calibration.json"
 open_calls=$(grep -c '^open ' "$tmp/cryptsetup-calls" || true)
@@ -996,11 +998,22 @@ pass "fresh single-slot re-key skips redundant probes and applies validated LUKS
 
 fixture
 printf '0 %s\n' "$staged_key" >"$tmp/slots"
+printf 'MemTotal:        8388608 kB\nMemAvailable:     524288 kB\n' >"$tmp/meminfo-low"
+printf '{"schema":1,"iter_time":2000,"key_size":512,"iterations":12,"memory":1048576,"parallel":4,"cpus":%s}\n' "$cpus" \
+  >"$tmp/provisioning/luks-calibration.json"
+chmod 600 "$tmp/provisioning/luks-calibration.json"
+OMARCHY_MEMINFO_PATH="$tmp/meminfo-low" run rekey "$owner_password" || fail "re-key under low memory still completes" "$(cat "$tmp/log")"
+assert_finished "low-memory calibration fallback" "$owner_password"
+! grep -q -- '--pbkdf-force-iterations=' "$tmp/cryptsetup-calls" ||
+  fail "low available memory ignores cached 1 GiB calibration" "$(cat "$tmp/cryptsetup-calls")"
+
+fixture
+printf '0 %s\n' "$staged_key" >"$tmp/slots"
 printf '{"schema":1,"iter_time":2000,"key_size":512,"iterations":12,"memory":1048576,"parallel":4,"cpus":%s}\n' "$((cpus + 1))" \
   >"$tmp/provisioning/luks-calibration.json"
 chmod 600 "$tmp/provisioning/luks-calibration.json"
-run rekey "$owner_password" || fail "re-key with mismatched calibration still completes" "$(cat "$tmp/log")"
+OMARCHY_MEMINFO_PATH="$tmp/meminfo" run rekey "$owner_password" || fail "re-key with mismatched calibration still completes" "$(cat "$tmp/log")"
 assert_finished "mismatched calibration" "$owner_password"
 ! grep -q -- '--pbkdf-force-iterations=' "$tmp/cryptsetup-calls" ||
   fail "mismatched CPU calibration is ignored" "$(cat "$tmp/cryptsetup-calls")"
-pass "mismatched or untrusted LUKS calibration is ignored"
+pass "mismatched, low-memory, or untrusted LUKS calibration is ignored"
