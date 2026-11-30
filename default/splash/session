@@ -240,16 +240,16 @@ while :; do
   # seatd-launch returns before its seatd has let go of the seat, and a second
   # seatd refuses to start while the first's socket is there.
   i=0
-  while pidof seatd >/dev/null && [ "$i" -lt 30 ]; do
+  while [ ! -e "$run/stopping" ] && pidof seatd >/dev/null && [ "$i" -lt 30 ]; do
     sleep 0.1
     i=$((i + 1))
   done
+  # stop, if it came during those waits, found no sway to end.
+  [ ! -e "$run/stopping" ] || exit "$status"
   if pidof seatd >/dev/null; then
     killall -9 seatd
     rm -f /run/seatd.sock
   fi
-  # stop, if it came during those waits, found no sway to end.
-  [ ! -e "$run/stopping" ] || exit "$status"
   devices=$native
   export WLR_DRM_DEVICES="$devices"
   echo "omarchy-splash: the GPU's own driver took the display; drawing on $devices"
