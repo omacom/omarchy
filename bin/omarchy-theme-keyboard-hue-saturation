@@ -1,0 +1,31 @@
+#!/bin/bash
+
+# omarchy:summary=Print a hex color as QMK hue and saturation on a 0-255 scale
+# omarchy:args=<rrggbb>
+# omarchy:hidden=true
+
+# The floating-point steps follow Python's colorsys.rgb_to_hsv, which this
+# replaces to save starting Python on every theme switch, so every colour
+# truncates to the same values it always did.
+hex=${1#\#}
+[[ $hex =~ ^[0-9A-Fa-f]{6}$ ]] || exit 1
+
+awk -v r=$((16#${hex:0:2})) -v g=$((16#${hex:2:2})) -v b=$((16#${hex:4:2})) 'BEGIN {
+  r /= 255; g /= 255; b /= 255
+  maxc = r; if (g > maxc) maxc = g; if (b > maxc) maxc = b
+  minc = r; if (g < minc) minc = g; if (b < minc) minc = b
+  if (maxc == minc) { print 0, 0; exit }
+
+  s = (maxc - minc) / maxc
+  rc = (maxc - r) / (maxc - minc)
+  gc = (maxc - g) / (maxc - minc)
+  bc = (maxc - b) / (maxc - minc)
+  if (r == maxc) h = bc - gc
+  else if (g == maxc) h = 2.0 + rc - bc
+  else h = 4.0 + gc - rc
+
+  h = h / 6.0
+  h -= int(h)
+  if (h < 0) h += 1.0
+  print int(h * 255), int(s * 255)
+}'
