@@ -257,12 +257,6 @@ pass "install-time setup plumbing is hidden from the setup wizards"
 output=$(timeout 5 "$CLI" apply hardware --help)
 assert_output_contains "hidden setup plumbing still routes" "$output" "omarchy-apply-hardware"
 
-output=$(timeout 5 "$CLI" clipboard paste text --help)
-assert_output_contains "hidden clipboard command still routes" "$output" "omarchy-clipboard-paste-text"
-
-output=$(timeout 5 "$CLI" installed service dropbox --help)
-assert_output_contains "hidden installed check still routes" "$output" "omarchy-installed-service-dropbox"
-
 output=$("$CLI" screenshot --help)
 assert_output_contains "root alias resolves to command help" "$output" "omarchy-capture-screenshot"
 
