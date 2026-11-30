@@ -10,10 +10,13 @@ unit=omarchy-browser-prewarm.service
 pid=$(systemctl --user show --property=MainPID --value "$unit" 2>/dev/null)
 
 # Every window the browser draws, web apps included, belongs to its main
-# process. When the windows can't be listed, assume some are open.
+# process: the service's main process itself, or its child when a vendor
+# wrapper, like the one brave-origin ships, runs the browser without exec.
+# When the windows can't be listed, assume some are open.
 if ((pid > 0)); then
   clients=$(hyprctl clients -j 2>/dev/null)
-  if [[ $(jq --argjson pid "$pid" 'any(.[]; .pid == $pid)' <<<"$clients" 2>/dev/null) != "false" ]]; then
+  pids=$(printf '%s\n' "$pid" $(pgrep -P "$pid") | jq -sc .)
+  if [[ $(jq --argjson pids "$pids" 'any(.[]; .pid | IN($pids[]))' <<<"$clients" 2>/dev/null) != "false" ]]; then
     if [[ ${1:-} != "--quiet" ]]; then
       omarchy-notification-send -g 󰖟 "$(omarchy-i18n browser.restartCloseWindows)"
     fi

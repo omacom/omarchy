@@ -286,7 +286,12 @@ cat >"$mock_bin/hyprctl" <<'SH'
 #!/bin/bash
 [[ -n $OMARCHY_TEST_CLIENTS ]] && echo "$OMARCHY_TEST_CLIENTS"
 SH
-chmod +x "$mock_bin/systemctl" "$mock_bin/hyprctl"
+# The main process's children: a vendor wrapper's browser.
+cat >"$mock_bin/pgrep" <<'SH'
+#!/bin/bash
+[[ -n $OMARCHY_TEST_CHILDREN ]] && echo "$OMARCHY_TEST_CHILDREN"
+SH
+chmod +x "$mock_bin/systemctl" "$mock_bin/hyprctl" "$mock_bin/pgrep"
 systemctl_log="$test_tmp/systemctl"
 notify_restart_log="$test_tmp/notify-restart"
 cat >"$mock_bin/omarchy-notification-send" <<'SH'
@@ -306,6 +311,8 @@ restart_prewarm '[{"pid": 1, "class": "Alacritty"}]'
 restart_prewarm '[{"pid": 4242, "class": "chrome-app.hey.com__-Default"}]'
 [[ ! -e $systemctl_log ]] || fail "a hidden browser showing a web app is not restarted under it"
 [[ ! -e $notify_restart_log ]] || fail "an update says nothing about the browser it leaves running"
+OMARCHY_TEST_CHILDREN=4243 restart_prewarm '[{"pid": 4243, "class": "brave-origin"}]'
+[[ ! -e $systemctl_log ]] || fail "a hidden browser started by a vendor wrapper is not restarted under its window"
 restart_prewarm ''
 [[ ! -e $systemctl_log ]] || fail "a hidden browser whose windows can't be listed is left alone"
 restart_prewarm '' 0
