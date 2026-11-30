@@ -29,7 +29,8 @@ fail() {
 
 cleanup() {
   if [[ -n $STAGE && -d $STAGE ]]; then
-    rm -rf "$STAGE"
+    chmod -R u+rwx "$STAGE" 2>/dev/null || true
+    rm -rf -- "$STAGE"
   fi
 }
 trap cleanup EXIT
@@ -48,12 +49,79 @@ confirm() {
   fi
 }
 
+safe_git() {
+  git \
+    -c core.hooksPath=/dev/null \
+    -c core.fsmonitor=false \
+    -c core.symlinks=false \
+    -c core.useReplaceRefs=false \
+    -c submodule.recurse=false \
+    -c protocol.ext.allow=never \
+    -c protocol.fd.allow=never \
+    -c filter.lfs.smudge= \
+    -c filter.lfs.clean= \
+    -c filter.lfs.process= \
+    "$@"
+}
+
+canonicalize_url() {
+  python3 -I - "$1" <<'PY'
+import os
+import re
+import sys
+import urllib.parse
+
+raw = sys.argv[1].strip()
+if not raw or any(ord(c) < 32 or ord(c) == 127 for c in raw):
+  print("invalid git URL", file=sys.stderr)
+  sys.exit(1)
+
+if raw.startswith("file://"):
+  parts = urllib.parse.urlsplit(raw)
+  if parts.username is not None or parts.password is not None:
+    print("refusing URL containing embedded credentials", file=sys.stderr)
+    sys.exit(1)
+  if parts.netloc not in ("", "localhost"):
+    print(f"unsupported file:// host '{parts.netloc}'", file=sys.stderr)
+    sys.exit(1)
+  local_path = urllib.parse.unquote(parts.path)
+  if not local_path:
+    print("empty file:// URL path", file=sys.stderr)
+    sys.exit(1)
+  print(os.path.realpath(local_path))
+  sys.exit(0)
+
+if "://" in raw:
+  parts = urllib.parse.urlsplit(raw)
+  scheme = (parts.scheme or "").lower()
+  if parts.password is not None:
+    print("refusing URL containing embedded password", file=sys.stderr)
+    sys.exit(1)
+  if scheme in ("http", "https", "ftp", "ftps") and parts.username is not None:
+    print("refusing HTTP(S)/FTP URL containing embedded credentials", file=sys.stderr)
+    sys.exit(1)
+  print(raw)
+  sys.exit(0)
+
+scp = re.match(r"\A(?:([^/@:]+)@)?([^/:]+):(.+)\Z", raw)
+if scp and not raw.startswith("/") and not raw.startswith("./") and not raw.startswith("../"):
+  user = scp.group(1) or ""
+  if ":" in user:
+    print("refusing URL containing embedded password", file=sys.stderr)
+    sys.exit(1)
+  print(raw)
+  sys.exit(0)
+
+print(os.path.realpath(os.path.abspath(raw)))
+PY
+}
+
 check_revocations() {
   local url="$1"
   local commit="$2"
   local app_id="$3"
 
-  python3 - "$REVOCATIONS_FILE" "$url" "$commit" "$app_id" <<'PY'
+  python3 -I - "$REVOCATIONS_FILE" "$url" "$commit" "$app_id" <<'PY'
 import json
 import os
 import re
@@ -62,8 +130,8 @@ import urllib.parse
 
 revocations_path, url, commit, app_id = sys.argv[1:5]
 
-if not os.path.isfile(revocations_path):
-  print(f"revocations file missing: {revocations_path}", file=sys.stderr)
+if not os.path.isfile(revocations_path) or os.path.islink(revocations_path):
+  print(f"revocations file missing or invalid: {revocations_path}", file=sys.stderr)
   sys.exit(2)
 
 try:
@@ -73,25 +141,36 @@ except Exception as exc:
   print(f"invalid revocations file {revocations_path}: {exc}", file=sys.stderr)
   sys.exit(2)
 
+if not isinstance(data, dict) or data.get("schema_version") != 1:
+  print(f"unsupported or invalid revocations schema_version in {revocations_path}", file=sys.stderr)
+  sys.exit(2)
+
 revoked = data.get("revoked")
 if not isinstance(revoked, list):
   print(f"invalid revocations schema in {revocations_path}: 'revoked' must be a list", file=sys.stderr)
   sys.exit(2)
 
+allowed_keys = {"url", "commit", "id", "reason", "date"}
+sha_re = re.compile(r"\A[0-9a-f]{40}\Z")
+id_re = re.compile(r"\A[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*\Z")
+
 def normalize_url(raw):
-  raw = (raw or "").strip().rstrip("/")
+  raw = (raw or "").strip()
   if not raw:
     return ("empty", "")
   if raw.startswith("file://"):
-    path = raw[7:].rstrip("/")
+    parts = urllib.parse.urlsplit(raw)
+    if parts.netloc not in ("", "localhost"):
+      return ("remote", raw.rstrip("/").lower())
+    path = urllib.parse.unquote(parts.path).rstrip("/")
     if path.endswith(".git"):
       path = path[:-4]
-    return ("local", os.path.normpath(path))
+    return ("local", os.path.realpath(path))
   if raw.startswith("/") or raw.startswith("./") or raw.startswith("../"):
     path = raw.rstrip("/")
     if path.endswith(".git"):
       path = path[:-4]
-    return ("local", os.path.normpath(os.path.abspath(path)))
+    return ("local", os.path.realpath(os.path.abspath(path)))
   if "://" in raw:
     parts = urllib.parse.urlsplit(raw)
     host = (parts.hostname or "").lower()
@@ -100,48 +179,64 @@ def normalize_url(raw):
     if path.endswith(".git"):
       path = path[:-4]
     return ("remote", f"{host}{port}{path.lower()}")
-  scp = re.match(r"^(?:[^/@:]+@)?([^/:]+):(.+)$", raw)
+  scp = re.match(r"\A(?:[^/@:]+@)?([^/:]+):(.+)\Z", raw)
   if scp:
     host = scp.group(1).lower()
     path = "/" + scp.group(2).lstrip("/").rstrip("/")
     if path.endswith(".git"):
       path = path[:-4]
     return ("remote", f"{host}{path.lower()}")
-  if raw.endswith(".git"):
-    raw = raw[:-4]
-  return ("raw", raw.lower())
+  path = raw.rstrip("/")
+  if path.endswith(".git"):
+    path = path[:-4]
+  return ("local", os.path.realpath(os.path.abspath(path)))
 
 norm_url = normalize_url(url)
 norm_commit = commit.lower()
-sha_re = re.compile(r"^[0-9a-f]{40}$")
 
-for entry in revoked:
-  if isinstance(entry, str):
-    item = {"commit": entry} if sha_re.match(entry.lower()) else {"url": entry}
-  elif isinstance(entry, dict):
-    item = entry
-  else:
-    continue
+for idx, entry in enumerate(revoked):
+  if not isinstance(entry, dict):
+    print(f"invalid revocation entry #{idx} in {revocations_path}: must be an object", file=sys.stderr)
+    sys.exit(2)
+  unknown = set(entry.keys()) - allowed_keys
+  if unknown:
+    print(f"invalid revocation entry #{idx} in {revocations_path}: unknown keys {sorted(unknown)}", file=sys.stderr)
+    sys.exit(2)
 
-  e_url = item.get("url")
-  e_commit = item.get("commit")
-  e_id = item.get("id")
-  if not any([e_url, e_commit, e_id]):
-    continue
+  e_url = entry.get("url")
+  e_commit = entry.get("commit")
+  e_id = entry.get("id")
+  if e_url is None and e_commit is None and e_id is None:
+    print(f"invalid revocation entry #{idx} in {revocations_path}: missing selector (url/commit/id)", file=sys.stderr)
+    sys.exit(2)
+
+  if e_url is not None and (not isinstance(e_url, str) or not e_url.strip()):
+    print(f"invalid revocation entry #{idx} in {revocations_path}: url must be a non-empty string", file=sys.stderr)
+    sys.exit(2)
+  if e_commit is not None and (not isinstance(e_commit, str) or not sha_re.match(e_commit.lower())):
+    print(f"invalid revocation entry #{idx} in {revocations_path}: commit must be a 40-char hex SHA", file=sys.stderr)
+    sys.exit(2)
+  if e_id is not None and (not isinstance(e_id, str) or not id_re.match(e_id)):
+    print(f"invalid revocation entry #{idx} in {revocations_path}: invalid app id", file=sys.stderr)
+    sys.exit(2)
+  for meta_key in ("reason", "date"):
+    if entry.get(meta_key) is not None and not isinstance(entry[meta_key], str):
+      print(f"invalid revocation entry #{idx} in {revocations_path}: {meta_key} must be a string", file=sys.stderr)
+      sys.exit(2)
 
   if e_commit and not norm_commit:
     continue
   if e_id and not app_id:
     continue
 
-  if e_url and normalize_url(str(e_url)) != norm_url:
+  if e_url and normalize_url(e_url) != norm_url:
     continue
-  if e_commit and str(e_commit).lower() != norm_commit:
+  if e_commit and e_commit.lower() != norm_commit:
     continue
-  if e_id and str(e_id) != app_id:
+  if e_id and e_id != app_id:
     continue
 
-  reason = item.get("reason") or "listed in app-revocations.json"
+  reason = entry.get("reason") or "listed in app-revocations.json"
   print(f"blocked by revocation list: {reason}", file=sys.stderr)
   sys.exit(1)
 PY
@@ -150,18 +245,25 @@ PY
 select_latest_semver_tag() {
   local repo="$1"
 
-  python3 - "$repo" <<'PY'
+  python3 -I - "$repo" <<'PY'
 import re
 import subprocess
 import sys
 
 repo = sys.argv[1]
 tags = subprocess.check_output(
-  ["git", "-C", repo, "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "tag", "--list"],
+  [
+    "git", "-C", repo,
+    "-c", "core.hooksPath=/dev/null",
+    "-c", "core.fsmonitor=false",
+    "-c", "core.symlinks=false",
+    "-c", "core.useReplaceRefs=false",
+    "tag", "--list",
+  ],
   text=True,
 ).splitlines()
 
-semver_re = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$")
+semver_re = re.compile(r"\Av?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?\Z")
 
 def parse_key(tag):
   m = semver_re.match(tag)
@@ -196,24 +298,27 @@ PY
 }
 
 urls_match() {
-  python3 - "$1" "$2" <<'PY'
+  python3 -I - "$1" "$2" <<'PY'
 import os
 import re
 import sys
 import urllib.parse
 
 def normalize(raw):
-  raw = (raw or "").strip().rstrip("/")
+  raw = (raw or "").strip()
   if raw.startswith("file://"):
-    path = raw[7:].rstrip("/")
+    parts = urllib.parse.urlsplit(raw)
+    if parts.netloc not in ("", "localhost"):
+      return ("remote", raw.rstrip("/").lower())
+    path = urllib.parse.unquote(parts.path).rstrip("/")
     if path.endswith(".git"):
       path = path[:-4]
-    return ("local", os.path.normpath(path))
+    return ("local", os.path.realpath(path))
   if raw.startswith("/") or raw.startswith("./") or raw.startswith("../"):
     path = raw.rstrip("/")
     if path.endswith(".git"):
       path = path[:-4]
-    return ("local", os.path.normpath(os.path.abspath(path)))
+    return ("local", os.path.realpath(os.path.abspath(path)))
   if "://" in raw:
     parts = urllib.parse.urlsplit(raw)
     host = (parts.hostname or "").lower()
@@ -222,16 +327,17 @@ def normalize(raw):
     if path.endswith(".git"):
       path = path[:-4]
     return ("remote", f"{host}{port}{path.lower()}")
-  scp = re.match(r"^(?:[^/@:]+@)?([^/:]+):(.+)$", raw)
+  scp = re.match(r"\A(?:[^/@:]+@)?([^/:]+):(.+)\Z", raw)
   if scp:
     host = scp.group(1).lower()
     path = "/" + scp.group(2).lstrip("/").rstrip("/")
     if path.endswith(".git"):
       path = path[:-4]
     return ("remote", f"{host}{path.lower()}")
-  if raw.endswith(".git"):
-    raw = raw[:-4]
-  return ("raw", raw.lower())
+  path = raw.rstrip("/")
+  if path.endswith(".git"):
+    path = path[:-4]
+  return ("local", os.path.realpath(os.path.abspath(path)))
 
 sys.exit(0 if normalize(sys.argv[1]) == normalize(sys.argv[2]) else 1)
 PY
@@ -242,21 +348,31 @@ refuse_id_collision() {
   local url="$2"
   local existing_lock="$STATE_DIR/$app_id/lock.json"
   local existing_source="$APPS_DIR/$app_id/source"
+  local existing_owner="$APPS_DIR/$app_id/.owner.json"
   local existing_url=""
 
-  if [[ -f $existing_lock ]]; then
+  if [[ -f $existing_lock && ! -L $existing_lock ]]; then
     existing_url=$(jq -r '.url // empty' "$existing_lock" 2>/dev/null || true)
     if [[ -z $existing_url ]] || ! urls_match "$existing_url" "$url"; then
       fail "app id '$app_id' is already installed from another repository (${existing_url:-unknown}); remove it first"
     fi
-  elif [[ -d $existing_source/.git ]]; then
-    existing_url=$(git -C "$existing_source" config --get remote.origin.url 2>/dev/null || true)
+  elif [[ -f $existing_owner && ! -L $existing_owner ]]; then
+    existing_url=$(jq -r '.url // empty' "$existing_owner" 2>/dev/null || true)
+    if [[ -z $existing_url ]] || ! urls_match "$existing_url" "$url"; then
+      fail "app id '$app_id' has preserved user data from another repository (${existing_url:-unknown}); run 'omarchy app remove $app_id --purge' first"
+    fi
+  elif [[ -d $existing_source/.git && ! -L $existing_source ]]; then
+    existing_url=$(safe_git -C "$existing_source" config --get remote.origin.url 2>/dev/null || true)
     if [[ -z $existing_url ]] || ! urls_match "$existing_url" "$url"; then
       fail "app id '$app_id' already exists from another repository (${existing_url:-unknown}); remove it first"
     fi
-  elif [[ -e $APPS_DIR/$app_id/bin || -e $APPS_DIR/$app_id/omarchy-app.toml ]]; then
-    fail "app id '$app_id' already exists without a matching lockfile; remove it first"
+  elif [[ -e $APPS_DIR/$app_id || -L $APPS_DIR/$app_id ]]; then
+    fail "app id '$app_id' already exists without verified ownership metadata; run 'omarchy app remove $app_id --purge' first"
   fi
+}
+
+desktop_escape() {
+  printf '%s' "$1" | sed 's/\\/\\\\/g'
 }
 
 while (( $# > 0 )); do
@@ -304,25 +420,17 @@ if [[ -n $REQUESTED_REF ]]; then
   fi
 fi
 
-# 1. Validate URL and check revocations before cloning.
+# 1. Validate URL, canonicalize local paths, reject credentials, and check revocations before cloning.
+omarchy-git-url-check "$URL" || exit 1
+URL=$(canonicalize_url "$URL") || exit 1
 omarchy-git-url-check "$URL" || exit 1
 check_revocations "$URL" "" "" || exit 1
 
-mkdir -p "$APPS_DIR" "$STATE_DIR" "$DESKTOP_DIR"
+mkdir -p -- "$APPS_DIR" "$STATE_DIR" "$DESKTOP_DIR"
 STAGE=$(mktemp -d "$APPS_DIR/.install.XXXXXX")
 
 # 2. Hardened clone into temp staging dir (no hooks, no symlinks, no submodules).
-if ! git \
-  -c core.hooksPath=/dev/null \
-  -c core.fsmonitor=false \
-  -c core.symlinks=false \
-  -c submodule.recurse=false \
-  -c protocol.ext.allow=never \
-  -c protocol.fd.allow=never \
-  -c filter.lfs.smudge= \
-  -c filter.lfs.clean= \
-  -c filter.lfs.process= \
-  clone --quiet --no-recurse-submodules --no-checkout -- "$URL" "$STAGE/source"; then
+if ! safe_git clone --quiet --no-recurse-submodules --no-checkout -- "$URL" "$STAGE/source"; then
   fail "failed to clone $URL"
 fi
 
@@ -332,20 +440,14 @@ COMMIT_SHA=""
 
 if [[ -n $REQUESTED_REF ]]; then
   RESOLVED_REF="$REQUESTED_REF"
-  if COMMIT_SHA=$(git -C "$STAGE/source" rev-parse --verify --quiet "${REQUESTED_REF}^{commit}" 2>/dev/null); then
+  if COMMIT_SHA=$(safe_git -C "$STAGE/source" rev-parse --verify --quiet "refs/tags/${REQUESTED_REF}^{commit}" 2>/dev/null); then
     :
-  elif COMMIT_SHA=$(git -C "$STAGE/source" rev-parse --verify --quiet "refs/tags/${REQUESTED_REF}^{commit}" 2>/dev/null); then
+  elif COMMIT_SHA=$(safe_git -C "$STAGE/source" rev-parse --verify --quiet "refs/remotes/origin/${REQUESTED_REF}^{commit}" 2>/dev/null); then
     :
-  elif COMMIT_SHA=$(git -C "$STAGE/source" rev-parse --verify --quiet "refs/remotes/origin/${REQUESTED_REF}^{commit}" 2>/dev/null); then
+  elif COMMIT_SHA=$(safe_git -C "$STAGE/source" rev-parse --verify --quiet "${REQUESTED_REF}^{commit}" 2>/dev/null); then
     :
-  elif git -C "$STAGE/source" \
-    -c core.hooksPath=/dev/null \
-    -c core.symlinks=false \
-    -c submodule.recurse=false \
-    -c protocol.ext.allow=never \
-    -c protocol.fd.allow=never \
-    fetch --quiet --no-recurse-submodules origin -- "$REQUESTED_REF" 2>/dev/null &&
-    COMMIT_SHA=$(git -C "$STAGE/source" rev-parse --verify --quiet "FETCH_HEAD^{commit}" 2>/dev/null); then
+  elif safe_git -C "$STAGE/source" fetch --quiet --no-recurse-submodules origin -- "$REQUESTED_REF" 2>/dev/null &&
+    COMMIT_SHA=$(safe_git -C "$STAGE/source" rev-parse --verify --quiet "FETCH_HEAD^{commit}" 2>/dev/null); then
     :
   else
     fail "ref '$REQUESTED_REF' not found in $URL"
@@ -354,18 +456,18 @@ else
   latest_tag=$(select_latest_semver_tag "$STAGE/source")
   if [[ -n $latest_tag ]]; then
     RESOLVED_REF="$latest_tag"
-    COMMIT_SHA=$(git -C "$STAGE/source" rev-parse --verify --quiet "refs/tags/${latest_tag}^{commit}") ||
+    COMMIT_SHA=$(safe_git -C "$STAGE/source" rev-parse --verify --quiet "refs/tags/${latest_tag}^{commit}") ||
       fail "failed to resolve tag '$latest_tag'"
   else
-    default_branch=$(git -C "$STAGE/source" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)
+    default_branch=$(safe_git -C "$STAGE/source" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)
     default_branch="${default_branch#origin/}"
     if [[ -n $default_branch ]]; then
       RESOLVED_REF="$default_branch"
-      COMMIT_SHA=$(git -C "$STAGE/source" rev-parse --verify --quiet "refs/remotes/origin/${default_branch}^{commit}") ||
+      COMMIT_SHA=$(safe_git -C "$STAGE/source" rev-parse --verify --quiet "refs/remotes/origin/${default_branch}^{commit}") ||
         fail "failed to resolve default branch '$default_branch'"
     else
       RESOLVED_REF="HEAD"
-      COMMIT_SHA=$(git -C "$STAGE/source" rev-parse --verify --quiet "HEAD^{commit}") ||
+      COMMIT_SHA=$(safe_git -C "$STAGE/source" rev-parse --verify --quiet "HEAD^{commit}") ||
         fail "repository has no commits"
     fi
   fi
@@ -378,15 +480,7 @@ fi
 # Check commit SHA against revocations BEFORE checking out files.
 check_revocations "$URL" "$COMMIT_SHA" "" || exit 1
 
-if ! git -C "$STAGE/source" \
-  -c core.hooksPath=/dev/null \
-  -c core.fsmonitor=false \
-  -c core.symlinks=false \
-  -c submodule.recurse=false \
-  -c filter.lfs.smudge= \
-  -c filter.lfs.clean= \
-  -c filter.lfs.process= \
-  checkout --quiet --detach "$COMMIT_SHA"; then
+if ! safe_git -C "$STAGE/source" checkout --quiet --detach "$COMMIT_SHA"; then
   fail "failed to checkout commit $COMMIT_SHA"
 fi
 
@@ -397,7 +491,7 @@ audit_args=("$STAGE/source" --json)
 audit_rc=0
 audit_json=$(omarchy-app-audit "${audit_args[@]}") || audit_rc=$?
 if (( audit_rc != 0 )); then
-  python3 - "$audit_json" <<'PY' >&2 || true
+  python3 -I - "$audit_json" <<'PY' >&2 || true
 import json
 import sys
 
@@ -428,12 +522,13 @@ if ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$audit_json"; then
 fi
 
 # 5. Parse manifest, derive/validate app ID, check revocations and ID collisions.
-manifest_json=$(python3 - "$STAGE/source/omarchy-app.toml" "$URL" <<'PY'
+manifest_json=$(python3 -I - "$STAGE/source/omarchy-app.toml" "$URL" <<'PY'
 import json
 import os
 import re
 import sys
 import tomllib
+import unicodedata
 import urllib.parse
 
 manifest_path, url = sys.argv[1:3]
@@ -444,10 +539,18 @@ if not os.path.isfile(manifest_path) or os.path.islink(manifest_path):
 with open(manifest_path, "rb") as fh:
   data = tomllib.load(fh)
 
-id_re = re.compile(r"^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$")
-name_re = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-ver_re = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+([-.][a-zA-Z0-9.]+)?$")
+id_re = re.compile(r"\A[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*\Z")
+name_re = re.compile(r"\A[a-z0-9][a-z0-9-]*\Z")
+ver_re = re.compile(r"\A[0-9]+\.[0-9]+\.[0-9]+([-.][a-zA-Z0-9.]+)?\Z")
 allowed_perms = {"network", "audio", "camera", "gpu", "notifications"}
+
+def has_unsafe_chars(s):
+  for ch in s:
+    if ord(ch) < 32 or ord(ch) == 127 or ch in ("\u0085", "\u2028", "\u2029"):
+      return True
+    if unicodedata.category(ch).startswith("C"):
+      return True
+  return False
 
 def sanitize_segment(seg):
   seg = seg.lower()
@@ -459,11 +562,11 @@ def sanitize_segment(seg):
 def derive_id(raw_url):
   raw = raw_url.strip().rstrip("/")
   if raw.startswith("file://"):
-    path = raw[7:]
+    path = urllib.parse.unquote(urllib.parse.urlsplit(raw).path)
   elif "://" in raw:
     path = urllib.parse.urlsplit(raw).path
   else:
-    scp = re.match(r"^(?:[^/@:]+@)?([^/:]+):(.+)$", raw)
+    scp = re.match(r"\A(?:[^/@:]+@)?([^/:]+):(.+)\Z", raw)
     path = scp.group(2) if scp else raw
   parts = [p for p in path.strip("/").split("/") if p]
   if len(parts) < 2:
@@ -494,7 +597,7 @@ if not isinstance(name, str) or not name_re.match(name):
   sys.exit(1)
 
 display_name = data.get("display_name")
-if not isinstance(display_name, str) or not display_name.strip() or any(ord(c) < 32 or ord(c) == 127 for c in display_name):
+if not isinstance(display_name, str) or not display_name.strip() or has_unsafe_chars(display_name):
   print("invalid display_name in omarchy-app.toml", file=sys.stderr)
   sys.exit(1)
 
@@ -504,7 +607,7 @@ if not isinstance(version, str) or not ver_re.match(version):
   sys.exit(1)
 
 description = data.get("description", "")
-if not isinstance(description, str) or any(ord(c) < 32 or ord(c) == 127 for c in description):
+if not isinstance(description, str) or has_unsafe_chars(description):
   print("invalid description in omarchy-app.toml", file=sys.stderr)
   sys.exit(1)
 
@@ -539,7 +642,7 @@ check_revocations "$URL" "$COMMIT_SHA" "$APP_ID" || exit 1
 refuse_id_collision "$APP_ID" "$URL"
 
 # 6. Render summary card and request explicit confirmation.
-python3 - "$manifest_json" "$URL" "$RESOLVED_REF" "$COMMIT_SHA" "$audit_json" <<'PY'
+python3 -I - "$manifest_json" "$URL" "$RESOLVED_REF" "$COMMIT_SHA" "$audit_json" <<'PY'
 import json
 import sys
 
@@ -548,6 +651,7 @@ url, ref, commit, raw_audit = sys.argv[2:6]
 
 warnings = []
 ai_summary = ""
+ai_notice = ""
 try:
   audit = json.loads(raw_audit) if raw_audit.strip() else {}
   if isinstance(audit, dict):
@@ -568,6 +672,9 @@ try:
       ai_summary = str(audit["ai"].get("summary") or "").strip()
     elif isinstance(audit.get("ai"), str):
       ai_summary = audit["ai"].strip()
+    notice_val = audit.get("ai_notice")
+    if isinstance(notice_val, str):
+      ai_notice = notice_val.strip()
 except Exception:
   pass
 
@@ -592,14 +699,16 @@ if ai_summary:
   print("  AI Summary:")
   for line in ai_summary.splitlines():
     print(f"    {line}")
+elif ai_notice:
+  print(f"  AI Notice:   {ai_notice}")
 print("")
 PY
 
 confirm "Install $APP_ID ($DISPLAY_NAME v$VERSION)?" || fail "aborted"
 
-# 7. Build offline inside the container builder.
-mkdir -p "$STAGE/out"
-if ! omarchy-app-build "$STAGE/source" "$STAGE/out"; then
+# 7. Build offline inside the container builder (building SDK image if needed).
+mkdir -p -- "$STAGE/out"
+if ! omarchy-app-build "$STAGE/source" "$STAGE/out" --ensure-sdk; then
   fail "build failed for $APP_ID"
 fi
 
@@ -609,6 +718,10 @@ fi
 
 if [[ ! -f $STAGE/out/omarchy-app.toml || -L $STAGE/out/omarchy-app.toml ]]; then
   fail "build output missing omarchy-app.toml"
+fi
+
+if [[ ! -f $STAGE/out/abi.json || -L $STAGE/out/abi.json ]]; then
+  fail "build output missing abi.json"
 fi
 
 if [[ -n $(find "$STAGE/out" -type l -print -quit) ]]; then
@@ -624,7 +737,8 @@ if ! cmp -s "$STAGE/source/omarchy-app.toml" "$STAGE/out/omarchy-app.toml"; then
 fi
 
 # 8. Atomically install into APPS_DIR, preserving data/config/cache on reinstall.
-exec 9>"$APPS_DIR/.apps.lock"
+[[ ! -L $APPS_DIR/.apps.lock ]] || fail "refusing to use symlinked lockfile: $APPS_DIR/.apps.lock"
+exec 9>>"$APPS_DIR/.apps.lock"
 flock 9
 
 refuse_id_collision "$APP_ID" "$URL"
@@ -634,7 +748,7 @@ APP_STATE_DIR="$STATE_DIR/$APP_ID"
 [[ ! -L $APP_DIR ]] || fail "refusing to install into symlinked app directory: $APP_DIR"
 [[ ! -L $APP_STATE_DIR ]] || fail "refusing to use symlinked state directory: $APP_STATE_DIR"
 [[ ! -L $APP_STATE_DIR/lock.json ]] || fail "refusing to overwrite symlinked lockfile: $APP_STATE_DIR/lock.json"
-mkdir -p "$APP_STATE_DIR"
+mkdir -p -- "$APP_STATE_DIR"
 
 now_iso=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 installed_at="$now_iso"
@@ -643,56 +757,9 @@ if [[ -f $APP_STATE_DIR/lock.json ]]; then
   [[ -n $prev_installed_at ]] && installed_at="$prev_installed_at"
 fi
 
-mkdir -p "$STAGE/app"
-cp -a "$STAGE/out/bin" "$STAGE/app/bin"
-chmod 0755 "$STAGE/app/bin/$APP_NAME"
-if [[ -d $STAGE/out/share ]]; then
-  cp -a "$STAGE/out/share" "$STAGE/app/share"
-else
-  mkdir -p "$STAGE/app/share"
-fi
-cp "$STAGE/out/omarchy-app.toml" "$STAGE/app/omarchy-app.toml"
-mv "$STAGE/source" "$STAGE/app/source"
-
-if [[ ! -d $APP_DIR ]]; then
-  mkdir -p "$STAGE/app/data" "$STAGE/app/config" "$STAGE/app/cache"
-  chmod 0700 "$STAGE/app/data" "$STAGE/app/config" "$STAGE/app/cache"
-  mv "$STAGE/app" "$APP_DIR"
-else
-  mkdir -p "$APP_DIR/data" "$APP_DIR/config" "$APP_DIR/cache" "$STAGE/old"
-  chmod 0700 "$APP_DIR/data" "$APP_DIR/config" "$APP_DIR/cache"
-  for item in bin share source; do
-    if [[ -e $APP_DIR/$item || -L $APP_DIR/$item ]]; then
-      mv "$APP_DIR/$item" "$STAGE/old/$item"
-    fi
-    mv "$STAGE/app/$item" "$APP_DIR/$item"
-  done
-  tmp_manifest=$(mktemp "$APP_DIR/.omarchy-app.toml.XXXXXX")
-  cp "$STAGE/app/omarchy-app.toml" "$tmp_manifest"
-  chmod 0644 "$tmp_manifest"
-  mv "$tmp_manifest" "$APP_DIR/omarchy-app.toml"
-fi
-
-# Write sanitized .desktop entry atomically (never copying repo .desktop blindly).
-desktop_tmp=$(mktemp "$DESKTOP_DIR/.omarchy-app-${APP_ID}.desktop.XXXXXX")
-icon_path="$APP_DIR/share/${APP_NAME}.svg"
-{
-  printf '[Desktop Entry]\n'
-  printf 'Version=1.0\n'
-  printf 'Type=Application\n'
-  printf 'Name=%s\n' "$DISPLAY_NAME"
-  printf 'Comment=%s\n' "$DESCRIPTION"
-  printf 'Exec=omarchy-app-run %s %%U\n' "$APP_ID"
-  printf 'Icon=%s\n' "$icon_path"
-  printf 'StartupWMClass=%s\n' "$APP_NAME"
-  printf 'Terminal=false\n'
-} >"$desktop_tmp"
-chmod 0644 "$desktop_tmp"
-mv "$desktop_tmp" "$DESKTOP_DIR/omarchy-app-${APP_ID}.desktop"
-
-# Write lock.json atomically.
+# Validate abi.json and prepare lock.json before mutating live directories.
 lock_tmp=$(mktemp "$APP_STATE_DIR/.lock.json.XXXXXX")
-python3 - "$manifest_json" "$URL" "$RESOLVED_REF" "$COMMIT_SHA" "$installed_at" "$now_iso" "$STAGE/out/abi.json" >"$lock_tmp" <<'PY'
+python3 -I - "$manifest_json" "$URL" "$RESOLVED_REF" "$COMMIT_SHA" "$installed_at" "$now_iso" "$STAGE/out/abi.json" >"$lock_tmp" <<'PY'
 import json
 import os
 import sys
@@ -700,20 +767,25 @@ import sys
 manifest = json.loads(sys.argv[1])
 url, ref, commit, installed_at, updated_at, abi_path = sys.argv[2:8]
 
-abi_libs = []
-if os.path.isfile(abi_path):
-  try:
-    with open(abi_path, "r", encoding="utf-8") as fh:
-      raw_abi = json.load(fh)
-    if isinstance(raw_abi, list):
-      abi_libs = [str(x) for x in raw_abi]
-    elif isinstance(raw_abi, dict):
-      for k in ("abi_libs", "needed", "libs"):
-        if isinstance(raw_abi.get(k), list):
-          abi_libs = [str(x) for x in raw_abi[k]]
-          break
-  except Exception:
-    abi_libs = []
+if not os.path.isfile(abi_path) or os.path.islink(abi_path):
+  print("abi.json missing or invalid", file=sys.stderr)
+  sys.exit(1)
+
+with open(abi_path, "r", encoding="utf-8") as fh:
+  raw_abi = json.load(fh)
+
+abi_libs = None
+if isinstance(raw_abi, list):
+  abi_libs = raw_abi
+elif isinstance(raw_abi, dict):
+  for k in ("abi_libs", "needed", "libs"):
+    if isinstance(raw_abi.get(k), list):
+      abi_libs = raw_abi[k]
+      break
+
+if abi_libs is None or not all(isinstance(x, str) and x for x in abi_libs):
+  print("abi.json must be a JSON array of non-empty library strings", file=sys.stderr)
+  sys.exit(1)
 
 lock = {
   "id": manifest["id"],
@@ -731,7 +803,59 @@ lock = {
 print(json.dumps(lock, indent=2))
 PY
 chmod 0644 "$lock_tmp"
-mv "$lock_tmp" "$APP_STATE_DIR/lock.json"
+
+mkdir -p -- "$STAGE/app"
+cp -a "$STAGE/out/bin" "$STAGE/app/bin"
+chmod 0755 "$STAGE/app/bin/$APP_NAME"
+if [[ -d $STAGE/out/share ]]; then
+  cp -a "$STAGE/out/share" "$STAGE/app/share"
+else
+  mkdir -p -- "$STAGE/app/share"
+fi
+cp "$STAGE/out/omarchy-app.toml" "$STAGE/app/omarchy-app.toml"
+mv "$STAGE/source" "$STAGE/app/source"
+
+if [[ ! -d $APP_DIR ]]; then
+  mkdir -p -- "$STAGE/app/data" "$STAGE/app/config" "$STAGE/app/cache"
+  chmod 0700 "$STAGE/app/data" "$STAGE/app/config" "$STAGE/app/cache"
+  mv -T -- "$STAGE/app" "$APP_DIR"
+else
+  mkdir -p -- "$APP_DIR/data" "$APP_DIR/config" "$APP_DIR/cache" "$STAGE/old"
+  chmod 0700 "$APP_DIR/data" "$APP_DIR/config" "$APP_DIR/cache"
+  for item in bin share source; do
+    if [[ -e $APP_DIR/$item || -L $APP_DIR/$item ]]; then
+      mv -T -- "$APP_DIR/$item" "$STAGE/old/$item"
+    fi
+    mv -T -- "$STAGE/app/$item" "$APP_DIR/$item"
+  done
+  tmp_manifest=$(mktemp "$APP_DIR/.omarchy-app.toml.XXXXXX")
+  cp "$STAGE/app/omarchy-app.toml" "$tmp_manifest"
+  chmod 0644 "$tmp_manifest"
+  mv -fT -- "$tmp_manifest" "$APP_DIR/omarchy-app.toml"
+  rm -f -- "$APP_DIR/.owner.json"
+fi
+
+# Write sanitized .desktop entry atomically (never copying repo .desktop blindly).
+desktop_tmp=$(mktemp "$DESKTOP_DIR/.omarchy-app-${APP_ID}.desktop.XXXXXX")
+icon_path="$APP_DIR/share/${APP_NAME}.svg"
+escaped_display_name=$(desktop_escape "$DISPLAY_NAME")
+escaped_description=$(desktop_escape "$DESCRIPTION")
+{
+  printf '[Desktop Entry]\n'
+  printf 'Version=1.0\n'
+  printf 'Type=Application\n'
+  printf 'Name=%s\n' "$escaped_display_name"
+  printf 'Comment=%s\n' "$escaped_description"
+  printf 'Exec=omarchy-app-run %s %%U\n' "$APP_ID"
+  printf 'Icon=%s\n' "$icon_path"
+  printf 'StartupWMClass=%s\n' "$APP_NAME"
+  printf 'Terminal=false\n'
+} >"$desktop_tmp"
+chmod 0644 "$desktop_tmp"
+mv -fT -- "$desktop_tmp" "$DESKTOP_DIR/omarchy-app-${APP_ID}.desktop"
+
+# Publish lock.json atomically.
+mv -fT -- "$lock_tmp" "$APP_STATE_DIR/lock.json"
 
 exec 9>&-
 

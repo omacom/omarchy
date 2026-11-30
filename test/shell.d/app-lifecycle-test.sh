@@ -8,11 +8,12 @@ require_command git
 require_command jq
 require_command python3
 require_command gcc
-require_command ldd
+require_command ldconfig
 require_command readelf
 
 TMPDIR=$(mktemp -d)
 cleanup() {
+  chmod -R u+rwx "$TMPDIR" 2>/dev/null || true
   rm -rf "$TMPDIR"
 }
 trap cleanup EXIT
@@ -22,9 +23,15 @@ TEST_BIN="$TMPDIR/bin"
 REPOS_DIR="$TMPDIR/repos"
 BUILD_LOG="$TMPDIR/build.log"
 REVOCATIONS="$TMPDIR/app-revocations.json"
+POISON_CWD="$TMPDIR/poison-cwd"
 
-mkdir -p "$TEST_HOME" "$TEST_BIN" "$REPOS_DIR"
+mkdir -p "$TEST_HOME" "$TEST_BIN" "$REPOS_DIR" "$POISON_CWD"
 cp "$ROOT/default/app-revocations.json" "$REVOCATIONS"
+
+# Decoy tomllib.py in CWD to verify python3 -I prevents host CWD import hijacking.
+cat >"$POISON_CWD/tomllib.py" <<'PY'
+raise RuntimeError("CWD tomllib.py hijacked host Python!")
+PY
 
 export HOME="$TEST_HOME"
 export OMARCHY_APPS_DIR="$TEST_HOME/.local/share/omarchy/apps"
@@ -33,7 +40,7 @@ export OMARCHY_APP_REVOCATIONS_FILE="$REVOCATIONS"
 export PATH="$TEST_BIN:$ROOT/bin:$PATH"
 
 # Use real bin/omarchy-app-audit once Track 3 is present; otherwise provide a
-# contract-compliant fallback stub so Track 4 tests run standalone too.
+# contract-compliant fallback stub matching Track 3's exact JSON shape.
 if [[ ! -x $ROOT/bin/omarchy-app-audit ]]; then
   cat >"$TEST_BIN/omarchy-app-audit" <<'SH'
 #!/bin/bash
@@ -63,7 +70,7 @@ while (( $# > 0 )); do
   esac
 done
 
-python3 - "$src" "$diff_range" "$use_ai" <<'PY'
+python3 -I - "$src" "$diff_range" "$use_ai" <<'PY'
 import json
 import os
 import subprocess
@@ -93,8 +100,7 @@ if errors:
   print(json.dumps({"ok": False, "errors": errors, "warnings": warnings}))
   sys.exit(1)
 
-added = []
-removed = []
+diff_obj = None
 escalation = False
 if diff_range and ".." in diff_range:
   old_rev, new_rev = diff_range.split("..", 1)
@@ -105,17 +111,23 @@ if diff_range and ".." in diff_range:
   added = sorted(new_perms - old_perms)
   removed = sorted(old_perms - new_perms)
   escalation = len(added) > 0
+  diff_obj = {
+    "range": diff_range,
+    "added_permissions": added,
+    "removed_permissions": removed,
+    "permission_escalation": escalation,
+  }
 
 result = {
   "ok": not escalation,
   "errors": [],
   "warnings": warnings,
-  "added_permissions": added,
-  "removed_permissions": removed,
+  "diff": diff_obj,
   "permission_escalation": escalation,
 }
 if use_ai:
-  result["ai_summary"] = "Stub AI review: clean minimal C app."
+  result["ai_summary"] = None
+  result["ai_notice"] = "AI review unavailable in offline test"
 
 print(json.dumps(result))
 sys.exit(3 if escalation else 0)
@@ -125,23 +137,25 @@ SH
 fi
 
 # Fast offline local ELF builder implementing the omarchy-app-build output
-# contract (real gcc binary + real readelf abi.json) so lifecycle and real-ldd
-# ABI self-heal tests run without needing the Podman SDK image.
+# contract (real gcc binary + real readelf abi.json) so lifecycle and static
+# ELF ABI self-heal tests run without needing the Podman SDK image.
 cat >"$TEST_BIN/omarchy-app-build" <<SH
 #!/bin/bash
 set -euo pipefail
 
 src="\$1"
 out="\$2"
+shift 2
+flags="\$*"
 
-name=\$(python3 - "\$src/omarchy-app.toml" <<'PY'
+name=\$(python3 -I - "\$src/omarchy-app.toml" <<'PY'
 import sys, tomllib
 with open(sys.argv[1], "rb") as fh:
   print(tomllib.load(fh)["name"])
 PY
 )
 
-echo "\$name:\$src" >>"$BUILD_LOG"
+echo "\$name:\$flags:\$src" >>"$BUILD_LOG"
 
 mkdir -p "\$out/bin" "\$out/share"
 gcc -O2 -o "\$out/bin/\$name" "\$src/main.c"
@@ -154,7 +168,7 @@ if [[ -f \$src/share/\${name}.desktop ]]; then
   cp "\$src/share/\${name}.desktop" "\$out/share/\${name}.desktop"
 fi
 
-python3 - "\$out/bin/\$name" <<'PY' >"\$out/abi.json"
+python3 -I - "\$out/bin/\$name" <<'PY' >"\$out/abi.json"
 import json, re, subprocess, sys
 out = subprocess.check_output(["readelf", "-d", sys.argv[1]], text=True)
 libs = []
@@ -241,11 +255,11 @@ alias_out=$("$ROOT/bin/omarchy" app add --help)
 pass "omarchy app add alias resolves to omarchy-app-install"
 
 # 2. Empty-state behavior (especially silent no-op for omarchy-update hook).
-empty_list=$("$ROOT/bin/omarchy-app-list" --json)
+empty_list=$(cd "$POISON_CWD" && "$ROOT/bin/omarchy-app-list" --json)
 [[ $empty_list == "[]" ]] || fail "omarchy-app-list --json returns empty array when no apps installed" "$empty_list"
 pass "omarchy-app-list --json returns [] with no apps installed"
 
-rebuild_noop=$("$ROOT/bin/omarchy-app-rebuild" --broken 2>&1)
+rebuild_noop=$(cd "$POISON_CWD" && "$ROOT/bin/omarchy-app-rebuild" --broken 2>&1)
 [[ -z $rebuild_noop ]] || fail "omarchy-app-rebuild --broken is a silent no-op with no apps" "$rebuild_noop"
 pass "omarchy-app-rebuild --broken is a silent no-op with no apps installed"
 
@@ -260,18 +274,28 @@ fi
 [[ ! -e $OMARCHY_APPS_DIR/alice.pomo ]] || fail "aborted install leaves no app directory"
 pass "non-interactive install without --yes fails closed"
 
-# Dangerous git transport helper URL must be rejected.
+# Dangerous git transport helper URL and embedded credentials must be rejected.
 if "$ROOT/bin/omarchy-app-install" "ext::sh -c echo" --yes </dev/null >/dev/null 2>&1; then
   fail "unsafe git transport URL is rejected"
 fi
-pass "unsafe git transport URL is rejected"
-
-# Revoked URL must be blocked before install.
-jq -n --arg url "$pomo_repo" '{"schema_version":1,"revoked":[{"url":$url,"reason":"compromised repo"}]}' >"$REVOCATIONS"
-if "$ROOT/bin/omarchy-app-install" "$pomo_repo" --yes </dev/null >/dev/null 2>&1; then
-  fail "revoked repository URL is blocked on install"
+if "$ROOT/bin/omarchy-app-install" "https://user:secret@github.com/alice/pomo.git" --yes </dev/null >/dev/null 2>&1; then
+  fail "URL with embedded credentials is rejected"
 fi
-pass "revoked repository URL is blocked on install"
+pass "unsafe git transport URL and embedded credentials are rejected"
+
+# Revoked URL must be blocked across file://localhost/ and local path forms.
+jq -n --arg url "file://localhost${pomo_repo}.git" '{"schema_version":1,"revoked":[{"url":$url,"reason":"compromised repo"}]}' >"$REVOCATIONS"
+if "$ROOT/bin/omarchy-app-install" "$pomo_repo" --yes </dev/null >/dev/null 2>&1; then
+  fail "revoked repository URL (file://localhost normalized) is blocked on install"
+fi
+pass "revoked repository URL is blocked across URL normalization forms"
+
+# Malformed revocation schema must fail closed.
+printf '{"schema_version":1,"revoked":[{"sha":"%s"}]}\n' "$pomo_v1_sha" >"$REVOCATIONS"
+if "$ROOT/bin/omarchy-app-install" "$pomo_repo" --yes </dev/null >/dev/null 2>&1; then
+  fail "malformed revocation entry fails closed"
+fi
+pass "malformed revocation schema fails closed"
 
 # Revoked commit SHA must be blocked before checkout/build.
 jq -n --arg sha "$pomo_v1_sha" '{"schema_version":1,"revoked":[{"commit":$sha,"reason":"compromised commit"}]}' >"$REVOCATIONS"
@@ -289,10 +313,13 @@ fi
 [[ ! -e $OMARCHY_APPS_DIR/badguy.badapp ]] || fail "failed audit leaves no installed app"
 pass "install aborts cleanly on audit hard failure"
 
-# 4. Full install (URL-derived app-id, sanitized .desktop, lock.json schema).
-install_out=$("$ROOT/bin/omarchy-app-install" "$pomo_repo" --ai --yes </dev/null)
+# 4. Full install from POISON_CWD (tests python3 -I, --ensure-sdk, ai_notice, sanitized .desktop, lock.json).
+: >"$BUILD_LOG"
+install_out=$(cd "$POISON_CWD" && "$ROOT/bin/omarchy-app-install" "$pomo_repo" --ai --yes </dev/null)
 [[ $install_out == *"Community App Install Summary"* && $install_out == *"alice.pomo"* && $install_out == *"notifications"* ]] ||
   fail "install prints summary card" "$install_out"
+grep -q '^pomo:.*--ensure-sdk' "$BUILD_LOG" || fail "install passes --ensure-sdk to omarchy-app-build" "$(cat "$BUILD_LOG")"
+pass "install runs cleanly with CWD tomllib.py decoy and passes --ensure-sdk"
 
 lock_file="$OMARCHY_APPS_STATE_DIR/alice.pomo/lock.json"
 [[ -f $lock_file ]] || fail "lock.json is created"
@@ -341,17 +368,29 @@ fi
 pass "colliding app-id from another repository is refused"
 
 # 5. List command (table and JSON).
-list_table=$("$ROOT/bin/omarchy-app-list")
+list_table=$(cd "$POISON_CWD" && "$ROOT/bin/omarchy-app-list")
 [[ $list_table == *"alice.pomo"* && $list_table == *"1.0.0"* && $list_table == *"v1.0.0"* && $list_table == *"ok"* ]] ||
   fail "omarchy-app-list table shows installed app" "$list_table"
-list_json=$("$ROOT/bin/omarchy-app-list" --json)
+list_json=$(cd "$POISON_CWD" && "$ROOT/bin/omarchy-app-list" --json)
 jq -e 'length == 1 and .[0].id == "alice.pomo" and .[0].abi_ok == true and .[0].abi_status == "ok" and .[0].missing_libs == []' >/dev/null <<<"$list_json" ||
   fail "omarchy-app-list --json reports healthy app" "$list_json"
-pass "omarchy-app-list reports installed app and ABI health"
+pass "omarchy-app-list reports installed app and static ELF ABI health"
 
-# 6. Normal update (same permissions).
+# 6. Revocation of an already-installed commit must NOT silently report "up to date".
+jq -n --arg sha "$pomo_v1_sha" '{"schema_version":1,"revoked":[{"commit":$sha,"reason":"retroactively revoked"}]}' >"$REVOCATIONS"
+if "$ROOT/bin/omarchy-app-update" alice.pomo --yes </dev/null >/dev/null 2>&1; then
+  fail "update refuses already-installed commit if subsequently revoked"
+fi
+cp "$ROOT/default/app-revocations.json" "$REVOCATIONS"
+pass "update checks revocations before up-to-date shortcut"
+
+# Normal up-to-date and update (same permissions) with diff stat and poisoned live .git/config defense.
 up_to_date=$("$ROOT/bin/omarchy-app-update" alice.pomo --yes </dev/null)
 [[ $up_to_date == *"up to date"* ]] || fail "update reports already up to date" "$up_to_date"
+
+# Poison live source .git/config with an fsmonitor command; update must NEVER run it.
+fsmon_marker="$TMPDIR/fsmonitor-ran"
+git -C "$OMARCHY_APPS_DIR/alice.pomo/source" config core.fsmonitor "touch $fsmon_marker"
 
 sed -i 's/version = "1.0.0"/version = "1.1.0"/' "$pomo_repo/omarchy-app.toml"
 sed -i 's/puts("hello")/puts("hello v1.1")/' "$pomo_repo/main.c"
@@ -365,9 +404,13 @@ if "$ROOT/bin/omarchy-app-update" alice.pomo </dev/null >/dev/null 2>&1; then
 fi
 [[ $(git -C "$OMARCHY_APPS_DIR/alice.pomo/source" rev-parse HEAD) == "$pomo_v1_sha" ]] ||
   fail "refused update never mutates live installed source"
-pass "non-interactive update without --yes fails closed without mutating live repo"
+[[ ! -e $fsmon_marker ]] || fail "update never executes poisoned live .git/config fsmonitor"
+pass "non-interactive update without --yes fails closed without mutating live repo or running fsmonitor"
 
-"$ROOT/bin/omarchy-app-update" alice.pomo --yes </dev/null >/dev/null
+update_out=$(cd "$POISON_CWD" && "$ROOT/bin/omarchy-app-update" alice.pomo --yes </dev/null)
+[[ $update_out == *"main.c"* && $update_out == *"omarchy-app.toml"* ]] ||
+  fail "update summary renders git diff --stat" "$update_out"
+[[ ! -e $fsmon_marker ]] || fail "update never executes poisoned live .git/config fsmonitor during apply"
 jq -e \
   --arg sha "$pomo_v11_sha" \
   --arg installed "$orig_installed_at" '
@@ -380,7 +423,7 @@ jq -e \
 [[ $(<"$OMARCHY_APPS_DIR/alice.pomo/data/state.txt") == "keep-data" ]] || fail "update preserves data/"
 [[ $(<"$OMARCHY_APPS_DIR/alice.pomo/config/prefs.toml") == "keep-config" ]] || fail "update preserves config/"
 [[ $(<"$OMARCHY_APPS_DIR/alice.pomo/cache/tmp.dat") == "keep-cache" ]] || fail "update preserves cache/"
-pass "normal update rebuilds cleanly and preserves private data/config/cache"
+pass "normal update renders diff stat, avoids live .git/config, and preserves private data/config/cache"
 
 # 7. Permission escalation HARD STOP and explicit --allow-escalation override.
 sed -i 's/version = "1.1.0"/version = "1.2.0"/' "$pomo_repo/omarchy-app.toml"
@@ -421,29 +464,40 @@ jq -e --arg sha "$pomo_v12_sha" '.version == "1.2.0" and .commit == $sha' "$lock
 cp "$ROOT/default/app-revocations.json" "$REVOCATIONS"
 pass "revoked commit is blocked on update"
 
-# 9. ABI self-heal rebuild (--broken) tested with REAL gcc + REAL ldd.
+# 9. Static ELF ABI self-heal rebuild (--broken) + non-ELF detection + dirty live source isolation.
 healthy_repo=$(make_fixture_repo bob healthy healthy "Healthy" "1.0.0" '[]')
 "$ROOT/bin/omarchy-app-install" "$healthy_repo" --yes </dev/null >/dev/null
 
-# Build a real binary for alice.pomo linked against a temporary shared lib, then delete the lib.
+# Dirty the live source/main.c on disk; rebuild MUST build from clean pinned commit, NOT dirty worktree!
+printf 'THIS WILL NOT COMPILE IF DIRTY WORKTREE IS USED\n' >"$OMARCHY_APPS_DIR/alice.pomo/source/main.c"
+
+# First verify a non-ELF corrupt binary is detected as broken (not silently treated as ok).
+printf '#!/bin/sh\necho fake\n' >"$OMARCHY_APPS_DIR/alice.pomo/bin/pomo"
+chmod +x "$OMARCHY_APPS_DIR/alice.pomo/bin/pomo"
+corrupt_json=$("$ROOT/bin/omarchy-app-list" --json)
+jq -e 'map(select(.id == "alice.pomo"))[0] | .abi_ok == false and .abi_status == "broken"' >/dev/null <<<"$corrupt_json" ||
+  fail "omarchy-app-list flags non-ELF binary as broken" "$corrupt_json"
+pass "omarchy-app-list flags non-ELF corrupt binary as broken"
+
+# Now replace with a real ELF binary linked against a missing shared lib (no rpath so DT_NEEDED check triggers cleanly).
 fake_lib_dir="$TMPDIR/fake-lib"
 mkdir -p "$fake_lib_dir"
 printf 'int fake_sym(void) { return 42; }\n' >"$fake_lib_dir/fakeabi.c"
 gcc -shared -fPIC -Wl,-soname,libfakeabi.so.1 -o "$fake_lib_dir/libfakeabi.so.1" "$fake_lib_dir/fakeabi.c"
 printf 'int fake_sym(void); int main(void) { return fake_sym(); }\n' >"$fake_lib_dir/broken.c"
-gcc -o "$OMARCHY_APPS_DIR/alice.pomo/bin/pomo" "$fake_lib_dir/broken.c" -L"$fake_lib_dir" -l:libfakeabi.so.1 -Wl,-rpath,"$fake_lib_dir"
+gcc -o "$OMARCHY_APPS_DIR/alice.pomo/bin/pomo" "$fake_lib_dir/broken.c" -L"$fake_lib_dir" -l:libfakeabi.so.1
 rm -f "$fake_lib_dir/libfakeabi.so.1"
 
 broken_json=$("$ROOT/bin/omarchy-app-list" --json)
 jq -e '
   (map(select(.id == "alice.pomo"))[0] | .abi_ok == false and .abi_status == "broken" and (.missing_libs | index("libfakeabi.so.1") != null)) and
   (map(select(.id == "bob.healthy"))[0] | .abi_ok == true and .abi_status == "ok")
-' >/dev/null <<<"$broken_json" || fail "omarchy-app-list detects broken ABI via real ldd" "$broken_json"
-pass "omarchy-app-list detects missing shared library via real ldd"
+' >/dev/null <<<"$broken_json" || fail "omarchy-app-list detects missing shared lib statically via readelf + ldconfig" "$broken_json"
+pass "omarchy-app-list detects missing shared library statically via readelf + ldconfig"
 
 : >"$BUILD_LOG"
-rebuild_out=$("$ROOT/bin/omarchy-app-rebuild" --broken)
-[[ $rebuild_out == *"Rebuilt alice.pomo"* ]] || fail "rebuild --broken rebuilds broken app" "$rebuild_out"
+rebuild_out=$(cd "$POISON_CWD" && "$ROOT/bin/omarchy-app-rebuild" --broken)
+[[ $rebuild_out == *"Rebuilt alice.pomo"* ]] || fail "rebuild --broken rebuilds broken app from clean pinned commit" "$rebuild_out"
 if grep -q '^healthy:' "$BUILD_LOG"; then
   fail "rebuild --broken must NOT rebuild healthy apps" "$(cat "$BUILD_LOG")"
 fi
@@ -453,14 +507,14 @@ healed_json=$("$ROOT/bin/omarchy-app-list" --json)
 jq -e 'all(.[]; .abi_ok == true and .abi_status == "ok")' >/dev/null <<<"$healed_json" ||
   fail "rebuild --broken restores healthy ABI" "$healed_json"
 [[ $(<"$OMARCHY_APPS_DIR/alice.pomo/data/state.txt") == "keep-data" ]] || fail "rebuild preserves data/"
-pass "omarchy-app-rebuild --broken rebuilds only broken apps and heals ABI"
+pass "omarchy-app-rebuild --broken ignores dirty worktree, rebuilds only broken apps, and heals ABI"
 
 : >"$BUILD_LOG"
 second_rebuild=$("$ROOT/bin/omarchy-app-rebuild" --broken 2>&1)
 [[ -z $second_rebuild && ! -s $BUILD_LOG ]] || fail "second rebuild --broken is a silent no-op" "$second_rebuild"
 pass "omarchy-app-rebuild --broken is a silent no-op when all apps are healthy"
 
-# 10. Remove (default preserves data; --purge deletes everything).
+# 10. Remove (default preserves data + blocks takeover by different repo; --purge deletes everything).
 if "$ROOT/bin/omarchy-app-remove" "../escape" --yes </dev/null >/dev/null 2>&1; then
   fail "remove rejects invalid app-id"
 fi
@@ -474,14 +528,23 @@ pass "remove validates app-id and fails closed without --yes"
 [[ ! -e $lock_file ]] || fail "remove deletes lock.json"
 [[ ! -e $OMARCHY_APPS_DIR/alice.pomo/bin ]] || fail "remove deletes bin/"
 [[ ! -e $OMARCHY_APPS_DIR/alice.pomo/source ]] || fail "remove deletes source/"
+[[ -f $OMARCHY_APPS_DIR/alice.pomo/.owner.json ]] || fail "remove records ownership marker for preserved data"
 [[ $(<"$OMARCHY_APPS_DIR/alice.pomo/data/state.txt") == "keep-data" ]] || fail "remove preserves data/ by default"
 [[ $(<"$OMARCHY_APPS_DIR/alice.pomo/config/prefs.toml") == "keep-config" ]] || fail "remove preserves config/ by default"
 [[ $(<"$OMARCHY_APPS_DIR/alice.pomo/cache/tmp.dat") == "keep-cache" ]] || fail "remove preserves cache/ by default"
-pass "remove removes app artifacts while preserving data/, config/, and cache/"
+pass "remove removes app artifacts while preserving data/, config/, cache/, and ownership marker"
 
-# Reinstall after non-purge remove still preserves data, then --purge deletes all.
+# A DIFFERENT repository claiming alice.pomo MUST NOT inherit alice's preserved data!
+if "$ROOT/bin/omarchy-app-install" "$spoof_repo" --yes </dev/null >/dev/null 2>&1; then
+  fail "different repository must be refused from hijacking preserved user data"
+fi
+[[ ! -e $lock_file && $(<"$OMARCHY_APPS_DIR/alice.pomo/data/state.txt") == "keep-data" ]] ||
+  fail "blocked hijack leaves preserved user data intact"
+pass "different repository cannot hijack preserved data after non-purge remove"
+
+# Reinstalling from the original owner repo succeeds and preserves data, then --purge deletes all.
 "$ROOT/bin/omarchy-app-install" "$pomo_repo" --ref v1.2.0 --yes </dev/null >/dev/null
-[[ $(<"$OMARCHY_APPS_DIR/alice.pomo/data/state.txt") == "keep-data" ]] || fail "reinstall after remove preserves existing data/"
+[[ $(<"$OMARCHY_APPS_DIR/alice.pomo/data/state.txt") == "keep-data" ]] || fail "reinstall from owner repo preserves existing data/"
 
 "$ROOT/bin/omarchy-app-remove" alice.pomo --purge --yes </dev/null >/dev/null
 [[ ! -e $OMARCHY_APPS_DIR/alice.pomo ]] || fail "remove --purge deletes entire app directory including data/config/cache"
