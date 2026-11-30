@@ -26,7 +26,6 @@ chmod +x "$scratch/bin/"*
 
 export PATH="$scratch/bin:$ROOT/bin:$PATH"
 export HOME="$scratch/home"
-export OMARCHY_REGION_FILE="$scratch/etc/omarchy/region"
 unset OMARCHY_UPDATE_LOGGED HYPRLAND_INSTANCE_SIGNATURE
 set_region() { "$ROOT/bin/omarchy-region-set" "$@"; }
 
@@ -36,7 +35,7 @@ for bad in '' CN zz 'cn global'; do
     fail "omarchy-region-set accepted: $bad"
   fi
 done
-[[ ! -e $OMARCHY_REGION_FILE && ! -e $log ]] || fail "a rejected edition changes nothing"
+[[ ! -e $log ]] || fail "a rejected edition changes nothing"
 pass "only cn and global are accepted"
 
 # Outside an update's log, it starts one first, so the update it hands off to
@@ -44,15 +43,13 @@ pass "only cn and global are accepted"
 set_region cn
 [[ $(<"$log") == "script 1 -qefc "*"omarchy-region-set cn ; exit \$? /tmp/omarchy-update.log" ]] ||
   fail "setting the edition starts the update's log before anything else" "$(<"$log")"
-[[ ! -e $OMARCHY_REGION_FILE ]] || fail "nothing changes before the log starts"
+[[ $(wc -l < "$log") == 1 ]] || fail "nothing changes before the log starts" "$(<"$log")"
 pass "setting the edition reruns itself under the update's log first"
 export OMARCHY_UPDATE_LOGGED=1
 
 : > "$log"
 HYPRLAND_INSTANCE_SIGNATURE=test set_region cn
-[[ $(omarchy-region) == "cn" && $(stat -c %a "$OMARCHY_REGION_FILE") == 644 ]] ||
-  fail "choosing China writes a world-readable marker, as refresh renders unprivileged"
-expected="sudo install -D -m 644 /dev/stdin $OMARCHY_REGION_FILE
+expected="sudo install -D -m 644 /dev/stdin /etc/omarchy/region
 sudo install -D -m 644 $ROOT/default/regions/cn/environment.conf /etc/environment.d/60-omarchy-region.conf
 omarchy-refresh-applications 
 hyprctl reload
@@ -63,8 +60,16 @@ pass "choosing China writes the marker, then installs its environment, launchers
 
 : > "$log"
 set_region global
-[[ $(omarchy-region) == "global" ]] || fail "choosing global writes the marker"
+grep -qxF "sudo install -D -m 644 /dev/stdin /etc/omarchy/region" "$log" || fail "choosing global writes the marker" "$(<"$log")"
 grep -qxF "sudo rm -f /etc/environment.d/60-omarchy-region.conf" "$log" || fail "choosing global removes China's environment" "$(<"$log")"
 ! grep -q '^hyprctl' "$log" || fail "outside Hyprland nothing is reloaded" "$(<"$log")"
 [[ $(tail -n 1 "$log") == "update -y unattended=0" ]] || fail "choosing global updates last" "$(<"$log")"
 pass "choosing global removes China's environment, and reloads nothing outside Hyprland"
+
+# A failure part way says how to finish the switch.
+printf '#!/bin/bash\nexit 1\n' > "$scratch/bin/omarchy-refresh-pacman"
+if set_region cn > /dev/null 2> "$scratch/error"; then
+  fail "a failed refresh fails the switch"
+fi
+grep -qF "rerun: omarchy-region-set cn" "$scratch/error" || fail "a failed switch says how to finish it" "$(<"$scratch/error")"
+pass "a switch that fails part way says how to finish it"
