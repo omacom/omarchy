@@ -65,6 +65,24 @@ APP_DIR="$APPS_DIR/$APP_ID"
 APP_STATE_DIR="$APPS_STATE_DIR/$APP_ID"
 LOCK_FILE="$APP_STATE_DIR/lock.json"
 MANIFEST_FILE="$APP_DIR/omarchy-app.toml"
+APPS_LOCK_FILE="$APPS_DIR/.apps.lock"
+APPS_LOCK_FD=""
+
+release_apps_lock() {
+  if [[ -n $APPS_LOCK_FD ]]; then
+    exec {APPS_LOCK_FD}<&- 2>/dev/null || true
+    APPS_LOCK_FD=""
+  fi
+}
+
+# Coordinate with concurrent install/update/rebuild via a brief shared flock on
+# .apps.lock held across metadata validation and opening bin/share FDs, then
+# released before exec'ing bwrap (so updates are never blocked by running apps).
+if [[ -e $APPS_LOCK_FILE || -L $APPS_LOCK_FILE ]]; then
+  [[ ! -L $APPS_LOCK_FILE && -f $APPS_LOCK_FILE ]] || fail "refusing to use invalid lockfile: $APPS_LOCK_FILE"
+  exec {APPS_LOCK_FD}<"$APPS_LOCK_FILE"
+  flock -s "$APPS_LOCK_FD"
+fi
 
 [[ ! -L $APP_DIR && -d $APP_DIR ]] || fail "app is not installed: $APP_ID"
 [[ ! -L $APP_STATE_DIR && -d $APP_STATE_DIR ]] || fail "app state directory missing: $APP_ID"
@@ -310,6 +328,8 @@ cleanup() {
     exec {DBUS_PROXY_READ_FD}<&- 2>/dev/null || true
     DBUS_PROXY_READ_FD=""
   fi
+
+  release_apps_lock
 
   if [[ -n $DBUS_PROXY_PID ]]; then
     if proxy_is_running "$DBUS_PROXY_PID"; then
@@ -788,6 +808,11 @@ else
   launch_bwrap &
 fi
 BWRAP_PID=$!
+
+# The child inherited APPS_LOCK_FD and keeps the shared flock active until it
+# closes all extra FDs immediately before exec'ing bwrap; drop the parent copy
+# now so the lock is released as soon as bin/share FDs are opened.
+release_apps_lock
 
 wait "$BWRAP_PID" || status=$?
 BWRAP_PID=""

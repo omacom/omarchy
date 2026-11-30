@@ -497,14 +497,19 @@ fi
 audit_args=("$STAGE/source" --json)
 (( USE_AI )) && audit_args+=(--ai)
 
+audit_file="$STAGE/audit.json"
 audit_rc=0
-audit_json=$(omarchy-app-audit "${audit_args[@]}") || audit_rc=$?
+omarchy-app-audit "${audit_args[@]}" >"$audit_file" || audit_rc=$?
 if (( audit_rc != 0 )); then
-  python3 -I - "$audit_json" <<'PY' >&2 || true
+  python3 -I - "$audit_file" <<'PY' >&2 || true
 import json
 import sys
 
-raw = sys.argv[1].strip()
+try:
+  with open(sys.argv[1], "r", encoding="utf-8", errors="replace") as fh:
+    raw = fh.read().strip()
+except OSError:
+  sys.exit(0)
 if not raw:
   sys.exit(0)
 try:
@@ -526,7 +531,7 @@ PY
   fail "security audit failed (exit $audit_rc); refusing to install"
 fi
 
-if ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$audit_json"; then
+if ! jq -e 'type == "object"' "$audit_file" >/dev/null 2>&1; then
   fail "omarchy-app-audit returned invalid JSON; refusing to install"
 fi
 
@@ -651,17 +656,19 @@ check_revocations "$URL" "$COMMIT_SHA" "$APP_ID" || exit 1
 refuse_id_collision "$APP_ID" "$URL"
 
 # 6. Render summary card and request explicit confirmation.
-python3 -I - "$manifest_json" "$URL" "$RESOLVED_REF" "$COMMIT_SHA" "$audit_json" <<'PY'
+python3 -I - "$manifest_json" "$URL" "$RESOLVED_REF" "$COMMIT_SHA" "$audit_file" <<'PY'
 import json
 import sys
 
 manifest = json.loads(sys.argv[1])
-url, ref, commit, raw_audit = sys.argv[2:6]
+url, ref, commit, audit_path = sys.argv[2:6]
 
 warnings = []
 ai_summary = ""
 ai_notice = ""
 try:
+  with open(audit_path, "r", encoding="utf-8", errors="replace") as fh:
+    raw_audit = fh.read()
   audit = json.loads(raw_audit) if raw_audit.strip() else {}
   if isinstance(audit, dict):
     for key in ("warnings", "findings"):
@@ -754,9 +761,13 @@ refuse_id_collision "$APP_ID" "$URL"
 
 APP_DIR="$APPS_DIR/$APP_ID"
 APP_STATE_DIR="$STATE_DIR/$APP_ID"
+DESKTOP_FILE="$DESKTOP_DIR/omarchy-app-${APP_ID}.desktop"
+LOCK_FILE="$APP_STATE_DIR/lock.json"
 [[ ! -L $APP_DIR ]] || fail "refusing to install into symlinked app directory: $APP_DIR"
 [[ ! -L $APP_STATE_DIR ]] || fail "refusing to use symlinked state directory: $APP_STATE_DIR"
-[[ ! -L $APP_STATE_DIR/lock.json ]] || fail "refusing to overwrite symlinked lockfile: $APP_STATE_DIR/lock.json"
+[[ ! -L $LOCK_FILE ]] || fail "refusing to overwrite symlinked lockfile: $LOCK_FILE"
+[[ ! -d $LOCK_FILE ]] || fail "lockfile target path is a directory: $LOCK_FILE"
+[[ ! -d $DESKTOP_FILE || -L $DESKTOP_FILE ]] || fail "desktop target path is a directory: $DESKTOP_FILE"
 mkdir -p -- "$APP_STATE_DIR"
 
 now_iso=$(date -u +"%Y-%m-%dT%H:%M:%SZ")

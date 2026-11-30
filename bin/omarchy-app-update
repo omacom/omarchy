@@ -462,16 +462,20 @@ update_one() {
   local audit_args=("$CURRENT_STAGE/source" --diff "${old_sha}..${new_sha}" --json)
   (( USE_AI )) && audit_args+=(--ai)
 
+  local audit_file="$CURRENT_STAGE/audit.json"
   local audit_rc=0
-  local audit_json=""
-  audit_json=$(omarchy-app-audit "${audit_args[@]}") || audit_rc=$?
+  omarchy-app-audit "${audit_args[@]}" >"$audit_file" || audit_rc=$?
 
   if (( audit_rc != 0 && audit_rc != 3 )); then
-    python3 -I - "$audit_json" <<'PY' >&2 || true
+    python3 -I - "$audit_file" <<'PY' >&2 || true
 import json
 import sys
 
-raw = sys.argv[1].strip()
+try:
+  with open(sys.argv[1], "r", encoding="utf-8", errors="replace") as fh:
+    raw = fh.read().strip()
+except OSError:
+  sys.exit(0)
 if not raw:
   sys.exit(0)
 try:
@@ -495,13 +499,13 @@ PY
     return 1
   fi
 
-  if ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$audit_json"; then
+  if ! jq -e 'type == "object"' "$audit_file" >/dev/null 2>&1; then
     echo "omarchy-app-update: omarchy-app-audit returned invalid JSON for '$app_id'; refusing update" >&2
     clear_stage
     return 1
   fi
 
-  if jq -e '((.errors // []) | length > 0) or ((.violations // []) | length > 0) or ((.hard_failures // []) | length > 0)' >/dev/null 2>&1 <<<"$audit_json"; then
+  if jq -e '((.errors // []) | length > 0) or ((.violations // []) | length > 0) or ((.hard_failures // []) | length > 0)' "$audit_file" >/dev/null 2>&1; then
     echo "omarchy-app-update: security audit reported hard violations for '$app_id'; refusing update" >&2
     clear_stage
     return 1
@@ -509,7 +513,7 @@ PY
 
   # Parse updated manifest and cross-check permissions against both audit JSON (.diff and top-level) and lock.json.
   local eval_json=""
-  if ! eval_json=$(python3 -I - "$CURRENT_STAGE/source/omarchy-app.toml" "$app_id" "$old_perms_json" "$audit_json" "$audit_rc" <<'PY'
+  if ! eval_json=$(python3 -I - "$CURRENT_STAGE/source/omarchy-app.toml" "$app_id" "$old_perms_json" "$audit_file" "$audit_rc" <<'PY'
 import json
 import os
 import re
@@ -517,7 +521,7 @@ import sys
 import tomllib
 import unicodedata
 
-manifest_path, expected_id, old_perms_raw, audit_raw, audit_rc_str = sys.argv[1:6]
+manifest_path, expected_id, old_perms_raw, audit_path, audit_rc_str = sys.argv[1:6]
 audit_rc = int(audit_rc_str)
 
 if not os.path.isfile(manifest_path) or os.path.islink(manifest_path):
@@ -580,7 +584,8 @@ if bad_perms:
 perms = sorted(set(perms))
 
 old_perms = sorted(set(json.loads(old_perms_raw)))
-audit = json.loads(audit_raw)
+with open(audit_path, "r", encoding="utf-8", errors="replace") as fh:
+  audit = json.load(fh)
 diff_obj = audit.get("diff") if isinstance(audit.get("diff"), dict) else {}
 
 raw_added = diff_obj.get("added_permissions")
@@ -629,20 +634,29 @@ PY
   description=$(jq -r '.description' <<<"$eval_json") || { clear_stage; return 1; }
   is_escalation=$(jq -r '.permission_escalation' <<<"$eval_json") || { clear_stage; return 1; }
   added_perms_str=$(jq -r '.added_permissions | join(", ")' <<<"$eval_json") || { clear_stage; return 1; }
-  diff_stat=$(safe_git -C "$CURRENT_STAGE/source" diff --no-ext-diff --no-textconv --stat "${old_sha}..${new_sha}" -- 2>/dev/null || true)
+  local diff_stat_file="$CURRENT_STAGE/diff.stat"
+  safe_git -C "$CURRENT_STAGE/source" diff --no-ext-diff --no-textconv --stat "${old_sha}..${new_sha}" -- >"$diff_stat_file" 2>/dev/null || : >"$diff_stat_file"
 
   # Render update summary card.
-  python3 -I - "$eval_json" "$old_version" "$old_ref" "$old_sha" "$resolved_ref" "$new_sha" "$audit_json" "$diff_stat" <<'PY' || true
+  python3 -I - "$eval_json" "$old_version" "$old_ref" "$old_sha" "$resolved_ref" "$new_sha" "$audit_file" "$diff_stat_file" <<'PY' || true
 import json
 import sys
 
 info = json.loads(sys.argv[1])
-old_ver, old_ref, old_sha, new_ref, new_sha, raw_audit, diff_stat = sys.argv[2:9]
+old_ver, old_ref, old_sha, new_ref, new_sha, audit_path, diff_stat_path = sys.argv[2:9]
+
+try:
+  with open(diff_stat_path, "r", encoding="utf-8", errors="replace") as fh:
+    diff_stat = fh.read()
+except OSError:
+  diff_stat = ""
 
 warnings = []
 ai_summary = ""
 ai_notice = ""
 try:
+  with open(audit_path, "r", encoding="utf-8", errors="replace") as fh:
+    raw_audit = fh.read()
   audit = json.loads(raw_audit) if raw_audit.strip() else {}
   if isinstance(audit, dict):
     for key in ("warnings", "findings"):
@@ -876,6 +890,22 @@ PY
   cur_lock_sha=$(sha256sum -- "$lock_file" 2>/dev/null | awk '{print $1}') || cur_lock_sha=""
   if [[ -z $cur_lock_sha || $cur_lock_sha != "$orig_lock_sha" ]]; then
     echo "omarchy-app-update: '$app_id' was modified concurrently during update; aborting" >&2
+    exec 9>&-
+    rm -f -- "$lock_tmp"
+    clear_stage
+    return 1
+  fi
+
+  local desktop_file="$DESKTOP_DIR/omarchy-app-${app_id}.desktop"
+  if [[ -d $desktop_file && ! -L $desktop_file ]]; then
+    echo "omarchy-app-update: desktop target path is a directory: $desktop_file" >&2
+    exec 9>&-
+    rm -f -- "$lock_tmp"
+    clear_stage
+    return 1
+  fi
+  if [[ -d $lock_file ]]; then
+    echo "omarchy-app-update: lockfile target path is a directory: $lock_file" >&2
     exec 9>&-
     rm -f -- "$lock_tmp"
     clear_stage

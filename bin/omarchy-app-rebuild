@@ -448,6 +448,22 @@ PY
     return 1
   fi
 
+  local desktop_file="$DESKTOP_DIR/omarchy-app-${app_id}.desktop"
+  if [[ -d $desktop_file && ! -L $desktop_file ]]; then
+    echo "omarchy-app-rebuild: desktop target path is a directory: $desktop_file" >&2
+    exec 9>&-
+    rm -f -- "$lock_tmp"
+    clear_stage
+    return 1
+  fi
+  if [[ -d $lock_file ]]; then
+    echo "omarchy-app-rebuild: lockfile target path is a directory: $lock_file" >&2
+    exec 9>&-
+    rm -f -- "$lock_tmp"
+    clear_stage
+    return 1
+  fi
+
   mkdir -p -- "$CURRENT_STAGE/app" "$CURRENT_STAGE/old" || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
   cp -a "$CURRENT_STAGE/out/bin" "$CURRENT_STAGE/app/bin" || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
   chmod 0755 "$CURRENT_STAGE/app/bin/$app_name" || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
