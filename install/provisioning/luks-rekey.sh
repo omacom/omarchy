@@ -39,13 +39,6 @@ luks_slot_for() {
   luks_key_slot <(printf '%s' "$1") "$2"
 }
 
-luks_slot_opens() {
-  local -
-  set +x
-  cryptsetup open --test-passphrase --token-type passphrase-only \
-    --key-slot "$2" --key-file <(printf '%s' "$password") "$1" >/dev/null 2>&1
-}
-
 # LUKS2 lists keyslots under "Keyslots:", and a luks2-keyring token under
 # "Tokens:" looks the same, so read only the keyslot section.
 luks_dump_slots() {
@@ -59,26 +52,6 @@ luks_is_luks2() {
   local dump
   dump=$(cryptsetup luksDump "$1" 2>/dev/null) || return 1
   grep -q '^Keyslots:' <<<"$dump"
-}
-
-luks_free_slot() {
-  local dump used max=8 slot
-  dump=$(cryptsetup luksDump "$1" 2>/dev/null) || return 1
-  if grep -q '^Keyslots:' <<<"$dump"; then
-    max=32
-    used=$(awk '
-      /^[^ \t]/ { keyslots = ($0 == "Keyslots:") }
-      keyslots && /^ +[0-9]+:/ { sub(":", "", $1); print $1 }' <<<"$dump")
-  elif grep -q '^Key Slot [0-9]' <<<"$dump"; then
-    used=$(awk '/^Key Slot [0-9]+: ENABLED/ { sub(":", "", $3); print $3 }' <<<"$dump")
-  else
-    return 1
-  fi
-  used=" ${used//$'\n'/ } "
-  for (( slot = 0; slot < max; slot++ )); do
-    [[ $used == *" $slot "* ]] || { echo "$slot"; return 0; }
-  done
-  return 1
 }
 
 # Read calibrated Argon2id parameters staged by the installer so luksAddKey
@@ -199,8 +172,8 @@ luks_rekey_accepts_password() {
 # while the staged key still works; the retire step removes the stale one.
 luks_rekey_owner() {
   local device=$1 phase=$2
-  local owner="" slots="" next=""
-  local -a pbkdf_args=() add_args=()
+  local owner=""
+  local -a pbkdf_args=()
 
   if [[ -f $PROVISIONING_DIR/luks-key ]] && cmp -s "$PROVISIONING_DIR/luks-key" <(printf '%s' "$password"); then
     log_step "the owner's password is the staged install key; refusing to keep it"
@@ -217,25 +190,12 @@ luks_rekey_owner() {
     fi
 
     mapfile -t pbkdf_args < <(luks_calibration_args "$device")
-    next=$(luks_free_slot "$device" || true)
-    [[ -z $next ]] || add_args+=(--key-slot "$next")
-    (( ${#pbkdf_args[@]} == 0 )) || add_args+=("${pbkdf_args[@]}")
-
-    if ! cryptsetup luksAddKey "${add_args[@]}" --key-file "$PROVISIONING_DIR/luks-key" "$device" <(printf '%s' "$password"); then
+    if ! cryptsetup luksAddKey "${pbkdf_args[@]}" --key-file "$PROVISIONING_DIR/luks-key" "$device" <(printf '%s' "$password"); then
       log_step "could not add the owner's key to $device"
       say --foreground 1 "Could not add your password to the disk; will retry."
       return 1
     fi
-
-    if [[ -n $next ]]; then
-      slots=$(luks_dump_slots "$device" 2>/dev/null || true)
-      if [[ " ${slots//$'\n'/ } " == *" $next "* ]]; then
-        owner=$next
-      fi
-    fi
-    if [[ -z $owner ]]; then
-      owner=$(luks_slot_for "$password" "$device")
-    fi
+    owner=$(luks_slot_for "$password" "$device")
     if [[ -z $owner ]]; then
       log_step "could not identify the owner's LUKS slot after adding it"
       say --foreground 1 "Could not confirm the LUKS re-key; will retry."
@@ -275,11 +235,8 @@ luks_rekey_retire() {
     say --foreground 1 "Could not confirm your disk password slot; will retry."
     return 1
   fi
-  if ! luks_slot_opens "$device" "$owner"; then
-    log_step "the password does not open owner slot $owner on $device; refusing to retire slots"
-    say --foreground 1 "Could not confirm your disk password; will retry."
-    return 1
-  fi
+  # luks_rekey_owner just proved $password opens $owner in this attempt, so
+  # kill the remaining slots directly without re-running Argon2id per slot.
   for slot in $slots; do
     [[ $slot == "$owner" ]] && continue
     if ! cryptsetup luksKillSlot -q "$device" "$slot" </dev/null; then

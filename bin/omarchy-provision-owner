@@ -1067,10 +1067,7 @@ rebuild_boot_images() {
     "$OMARCHY_PATH/bin/omarchy-boot-rebuild" >>"$LOG_FILE" 2>&1
   else
     reset_limine_config
-    if [[ ! -f ${OMARCHY_PREBUILT_UKI:-/var/lib/omarchy-iso/prebuilt-uki.efi} ]] ||
-      ! python3 "$OMARCHY_PATH/install/provisioning/prebuilt-uki.py" >>"$LOG_FILE" 2>&1; then
-      limine-update >>"$LOG_FILE" 2>&1
-    fi
+    limine-update >>"$LOG_FILE" 2>&1
   fi
 }
 
