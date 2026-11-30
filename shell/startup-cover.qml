@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
@@ -145,28 +144,13 @@ ShellRoot {
         color: Commons.Color.splashBackground
         opacity: root.coverOpacity
 
-        Image {
+        Loader {
           id: logo
           anchors.centerIn: parent
           width: Math.min(810, Math.max(0, parent.width / cover.splashUnit - 80)) * cover.splashUnit
           height: width * 19 / 81
-          source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/logo.svg")
-          sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
-          sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
-          visible: false
-          layer.enabled: true
-        }
-
-        Rectangle {
-          anchors.fill: logo
-          color: Commons.Color.splashAccent
-          layer.enabled: true
-          layer.effect: MultiEffect {
-            maskEnabled: true
-            maskSource: logo
-            maskThresholdMin: 0.5
-            maskSpreadAtMin: 1.0
-          }
+          source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Logo.qml")
+          onLoaded: item.color = Qt.binding(() => Commons.Color.splashAccent)
         }
 
         Rectangle {

@@ -32,7 +32,7 @@ fi
 
 # The login screen and the boot splash take their colors from the theme. A
 # failure shouldn't stop the update: the next theme change tries again.
-omarchy-theme-set-login || echo "Could not color the boot splash and login screen; the next theme change tries again" >&2
+omarchy-theme-set-splash || echo "Could not color the boot splash and login screen; the next theme change tries again" >&2
 
 # An N1x lights its panel for the LUKS prompt with a hook placed after
 # plymouth's; place it after the splash's too.
