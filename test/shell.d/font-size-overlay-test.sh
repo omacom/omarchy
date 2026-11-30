@@ -24,7 +24,7 @@ run_size() {
 
 run_migration() {
   HOME="$1" XDG_CONFIG_HOME="$2" PATH="$bin:$ROOT/bin:$PATH" \
-    bash -euo pipefail "$ROOT/migrations/1789224260.sh" >/dev/null
+    bash -euo pipefail "$ROOT/migrations/1796002828.sh" >/dev/null
 }
 
 # --- Foot include lands in [main], not under the last section ---
@@ -59,7 +59,7 @@ grep -qx 'include=~/.config/foot/local.ini' "$foot_home/.config/foot/foot.ini" |
 run_migration "$foot_home" "$foot_home/.config"
 (( $(grep -c 'foot/local\.ini' "$foot_home/.config/foot/foot.ini") == 1 )) ||
   fail "migration does not duplicate the Foot include" "$(cat "$foot_home/.config/foot/foot.ini")"
-if command -v foot >/dev/null; then
+if "$ROOT/bin/omarchy-cmd-present" foot; then
   HOME="$foot_home" XDG_CONFIG_HOME="$foot_home/.config" foot -C >/dev/null 2>"$tmpdir/foot-check.err" ||
     fail "migrated Foot config passes foot --check-config" "$(cat "$tmpdir/foot-check.err")"
 fi
