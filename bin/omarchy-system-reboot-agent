@@ -239,9 +239,11 @@ serve)
   if ! omarchy-agent --check "${check_args[@]}"; then
     exit 1
   fi
-  # The latest thread here, for an agent that can pick one up; one that can't
-  # starts afresh with the prompt.
-  if [[ $thread == "false" ]]; then
+  # Run by an agent, its latest thread here, if it can pick one up. Started by
+  # someone else there may be no thread here yet, and an agent asked to
+  # continue none opens without the prompt, so the first boot starts one with
+  # the prompt and the boots after continue it (omarchy-agent-resume).
+  if [[ $thread == "false" && -n ${OMARCHY_AGENT:-} ]]; then
     if omarchy-agent --check "${check_args[@]}" --continue >/dev/null 2>&1; then
       resume_args+=(--continue)
     fi

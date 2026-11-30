@@ -85,21 +85,30 @@ pass "agent takeover refuses where boot doesn't sign in by itself"
 [[ ! -s $log && ! -e $state/agent-takeover ]] || fail "a refused --sudo changes nothing" "$(cat "$log")"
 pass "--sudo needs someone at a terminal"
 
-# By default the agent resumes the latest thread here, on every login, starting
-# its model first; agent takeover turns on performance and hands over to Tiny,
-# which reboots. An option's value is the option's. With no one at a terminal,
-# the disk password stays.
+# The agent resumes on every login, starting its model first; agent takeover
+# turns on performance and hands over to Tiny, which reboots. Started by someone
+# other than an agent, the first boot opens a new thread with the prompt (the
+# resume continues it after). An option's value is the option's. With no one
+# at a terminal, the disk password stays.
 : >"$log"
 agent_takeover --agent claude --prompt --sudo >/dev/null
-grep -q "^omarchy-agent-resume set --agent claude --prompt --sudo --continue --every-login$" "$log" ||
-  fail "arming resumes the latest thread on every login, passing option values through" "$(cat "$log")"
+grep -q "^omarchy-agent-resume set --agent claude --prompt --sudo --every-login$" "$log" ||
+  fail "arming resumes on every login, passing option values through" "$(cat "$log")"
 grep -q 'omarchy-system-reboot-agent" serve' "$dropin" || fail "the resume starts its model first"
 grep -qx "powerprofilesctl set performance" "$log" || fail "arming switches to performance"
 grep -qx "omarchy-system-reboot-tiny" "$log" || fail "arming hands over to Tiny, which reboots"
 [[ -f $state/agent-takeover && -f $state/agent-takeover-tiny ]] || fail "arming remembers it turned Tiny on"
 ! grep -q "omarchy-sudo-passwordless" "$log" || fail "a --sudo that is a prompt's value grants nothing"
 ! grep -q "passwordless-login always" "$log" || fail "an arming with no one at a terminal leaves the disk password on"
-pass "arming resumes the latest thread, at performance, in Tiny"
+pass "arming resumes the agent, at performance, in Tiny"
+
+# Run by an agent that can pick up a thread, it's its latest thread here.
+rm -f "$state"/agent-takeover*
+: >"$log"
+OMARCHY_AGENT=claude agent_takeover >/dev/null
+grep -q "^omarchy-agent-resume set --agent claude --continue --prompt .* --every-login$" "$log" ||
+  fail "an agent running agent takeover comes back in its latest thread" "$(cat "$log")"
+pass "an agent comes back in its latest thread"
 
 # An agent that can't pick up a thread starts afresh with the prompt.
 rm -f "$state"/agent-takeover*
