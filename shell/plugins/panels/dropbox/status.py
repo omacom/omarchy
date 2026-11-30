@@ -53,10 +53,24 @@ def daemon_quota():
       sock.settimeout(3)
       sock.connect(str(Path.home() / ".dropbox" / "command_socket"))
       sock.sendall(b"get_quota\ndone\n")
-      for line in sock.makefile("r", encoding="utf-8", errors="replace"):
-        if line.startswith("quota_json\t"):
-          quota = json.loads(line.split("\t", 1)[1])
-          return int(quota["used_bytes"]), int(quota["limit_bytes"])
+      # The daemon replies ok, the payload, done, and then holds the socket
+      # open, so read up to done instead of waiting for an EOF that never comes.
+      reader = sock.makefile("r", encoding="utf-8", errors="replace")
+      if reader.readline().strip() != "ok":
+        return None
+      replies = {}
+      for line in reader:
+        key, _, value = line.strip().partition("\t")
+        if key == "done":
+          break
+        replies[key] = value
+      quota = json.loads(replies["quota_json"])
+      used, limit = int(quota["used_bytes"]), int(quota["limit_bytes"])
+      # Negative usage or a nonpositive allowance is no quota to show a plan
+      # against, so leave those to the fallback as well.
+      if used < 0 or limit <= 0:
+        return None
+      return used, limit
   except (OSError, ValueError, KeyError, TypeError):
     pass
   return None
