@@ -1,4 +1,4 @@
-echo "Put the MacBookPro16,1's panel on the Intel GPU at boot so sessions stay off the Radeon"
+echo "Put the MacBookPro16,1's panel on the Intel GPU at boot to avoid a hang after login"
 
 # See install/hardware/apple/fix-mbp16-1-gpu-order.sh. The kernel parameter,
 # the initramfs modules and the softdep only take effect together once the boot
