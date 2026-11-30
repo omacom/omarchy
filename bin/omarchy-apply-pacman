@@ -61,10 +61,11 @@ else
   staging=$(mktemp -d)
   trap 'rm -rf "$staging"' EXIT
 fi
-# A profile's fragments sit where the platform's templates do, and a platform
-# the profile has no directory for keeps its templates as they are.
-profile="$OMARCHY_PATH/default/regions/$region/pacman${templates#"$OMARCHY_PATH/default/pacman"}"
-if [[ $region == "global" || ! -d $profile ]]; then
+# x86's fragments are in the profile's pacman directory and each ARM template
+# directory's in one named like it; an ARM platform without one keeps its templates.
+suffix=${templates#"$OMARCHY_PATH/default/pacman"}
+profile="$OMARCHY_PATH/default/regions/$region/pacman$suffix"
+if [[ $region == "global" ]] || [[ -n $suffix && ! -d $profile ]]; then
   cp "$templates/pacman-$channel.conf" "$staging/pacman.conf"
   cp "$templates/mirrorlist-$channel" "$staging/mirrorlist"
 else

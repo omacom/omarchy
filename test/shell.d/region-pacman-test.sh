@@ -104,7 +104,7 @@ pass "render rejects channels without pacman templates"
 
 # ARM platforms take China's ARM mirrors from the profile directory named like
 # their template directory; Snapdragon shares plain aarch64's.
-for platform in aarch64 aarch64-apple aarch64-qualcomm; do
+for platform in aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do
   dir=aarch64
   [[ $platform == "aarch64-apple" ]] && dir=aarch64-apple
   templates="$ROOT/default/pacman/$dir"
@@ -140,11 +140,22 @@ python3 - <<'PY'
 import os
 from pathlib import Path
 
-region = Path(os.environ["ROOT"]) / "default/regions/cn"
-# Mirrors of the same repositories only: no new repository, so no new signing keys.
-for fragment in region.glob("pacman/**/*.prepend"):
-    for line in fragment.read_text().splitlines():
-        assert line.startswith("Server = https://") and ".omarchy.cn/" in line, (fragment.name, line)
+root = Path(os.environ["ROOT"])
+region = root / "default/regions/cn/pacman"
+# Mirrors of the same repositories only: each fragment is its template's own
+# server on the China host, so no repository, channel or signing key is new.
+fragments = sorted(region.glob("**/*.prepend"))
+assert fragments
+for fragment in fragments:
+    kind, channel = fragment.stem.split("-")
+    templates = root / "default/pacman" / fragment.parent.relative_to(region)
+    if kind == "mirrorlist":
+        servers = [l for l in (templates / f"mirrorlist-{channel}").read_text().splitlines() if l.startswith("Server = ")]
+    else:
+        lines = (templates / f"pacman-{channel}.conf").read_text().splitlines()
+        servers = [lines[lines.index("[omarchy]") + 1]]
+    expected = [server.replace(".omarchy.org/", ".omarchy.cn/", 1) for server in servers[:1]]
+    assert fragment.read_text().splitlines() == expected, (fragment, expected)
 PY
 pass "China profile only reorders mirrors of the repositories every install already trusts"
 

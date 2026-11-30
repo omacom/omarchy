@@ -245,6 +245,20 @@ chmod +x "$checkout/bin/omarchy-apply-pacman"
 OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev
 assert_log_line $'refresh\tedge' "dev proceeds with a checkout that supports the region"
 
+# An ARM platform the installed profile has no directory for keeps its
+# templates, so no checkout needs one; a region with no profile is still refused.
+/usr/bin/mv "$package_root/default/regions/cn/pacman/aarch64" "$test_tmp/aarch64-profile"
+SUDO_TEST_PLATFORM=aarch64 OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev
+assert_log_line $'refresh\tedge' "dev proceeds on an ARM platform the region has no mirrors for"
+/usr/bin/mv "$test_tmp/aarch64-profile" "$package_root/default/regions/cn/pacman/aarch64"
+printf 'jp\n' >"$test_tmp/unsupported-region"
+if SUDO_TEST_PLATFORM=aarch64 OMARCHY_TEST_REGION_FILE="$test_tmp/unsupported-region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
+  fail "dev refuses a region without a profile on ARM"
+fi
+if grep -Eq $'^(link|refresh)\t' "$log_file"; then
+  fail "dev refuses an unknown region before linking or refreshing pacman" "$(cat "$log_file")"
+fi
+
 # An ARM machine takes the profile's directory for its platform, which x86's
 # fragments do not stand in for.
 if SUDO_TEST_PLATFORM=aarch64 OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
