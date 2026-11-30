@@ -167,6 +167,36 @@ import tempfile
 from pathlib import Path
 
 path = Path(sys.argv[1]).resolve()
+existing_text = path.read_text() if path.exists() else ""
+existing_config = tomllib.loads(existing_text)
+existing_prompt = existing_config.get("prompt", {})
+if isinstance(existing_prompt, dict) and "theme" in existing_prompt:
+  lines = existing_text.splitlines(keepends=True)
+  kept = []
+  in_prompt_theme = False
+  found_prompt_theme = False
+  for line in lines:
+    header = line.split("#", 1)[0].strip()
+    is_table = header.startswith("[") and header.endswith("]") and not header.startswith("[[")
+    if is_table:
+      try:
+        parsed_header = tomllib.loads(header + "\n")
+      except tomllib.TOMLDecodeError:
+        parsed_header = {}
+      parsed_prompt = parsed_header.get("prompt", {})
+      is_target = isinstance(parsed_prompt, dict) and isinstance(parsed_prompt.get("theme"), dict)
+      if in_prompt_theme:
+        in_prompt_theme = False
+      if is_target:
+        in_prompt_theme = True
+        found_prompt_theme = True
+        continue
+    if not in_prompt_theme:
+      kept.append(line)
+  if not found_prompt_theme:
+    raise SystemExit("RoSec prompt.theme in the generated include must be a standalone table")
+  existing_text = "".join(kept)
+
 colors = dict(item.split("=", 1) for item in sys.argv[2:])
 def color(name):
   value = colors.get(name, "")
@@ -205,7 +235,9 @@ values = {
   "cancel_text": selection_foreground,
 }
 import json
-text = "[prompt.theme]\n" + "".join(f'{key} = {json.dumps(value) if isinstance(value, str) else value}\n' for key, value in values.items())
+text = existing_text.rstrip() + ("\n\n" if existing_text.strip() else "")
+text += "[prompt.theme]\n" + "".join(f'{key} = {json.dumps(value) if isinstance(value, str) else value}\n' for key, value in values.items())
+tomllib.loads(text)
 fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".omarchy-theme.")
 try:
   with os.fdopen(fd, "w") as stream:

@@ -71,6 +71,15 @@ background = "#00ffff"
 accent_color = "#00ffff"
 font_family = "Fixed Cyan Font"
 TOML
+cat >"$tmp/home/.config/rosec/omarchy-theme.toml" <<'TOML'
+[prompt]
+backend = "custom-prompt"
+info_format = "i18n:prompt.requested_by:{name}"
+
+[prompt.theme]
+background = "#00ffff"
+accent_color = "#00ffff"
+TOML
 cat >"$tmp/bin/omarchy" <<'SH'
 #!/bin/bash
 [[ $1 == "font" && $2 == "current" ]] || exit 1
@@ -92,6 +101,8 @@ from pathlib import Path
 
 config = tomllib.loads(Path(sys.argv[1]).read_text())
 theme = tomllib.loads(Path(sys.argv[2]).read_text())
+assert theme["prompt"]["backend"] == "custom-prompt"
+assert theme["prompt"]["info_format"] == "i18n:prompt.requested_by:{name}"
 assert config["include"] == ["omarchy-theme.toml", "provider]settings.toml"]
 assert config["user_value"] == "preserved"
 assert config["values"] == [["nested]value"]]
