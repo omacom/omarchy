@@ -67,6 +67,7 @@ pass "omarchy-font-set headless writes the font and touches no session"
 mkdir -p "$tmp/list-bin"
 cat >"$tmp/list-bin/fc-list" <<'SH'
 #!/bin/bash
+[[ $2 == "-f" && $3 == '%{family[0]}\n' ]] || exit 1
 case $1 in
 :spacing=100) printf '%s\n' "JetBrainsMono Nerd Font" "Noto Color Emoji" "Omarchy" ;;
 :spacing=90) printf '%s\n' "Maple Mono NF CN" "Maple Mono NF CN" ;;
