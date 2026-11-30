@@ -20,8 +20,13 @@ while (( $# > 0 )); do
   case "$1" in
   --force | --limits-only) flags+=("$1") ;;
   --except)
-    excluded[$2]=1
-    shift
+    if [[ -z ${2:-} ]]; then
+      echo "--except needs an agent" >&2
+      exit 1
+    else
+      excluded[$2]=1
+      shift
+    fi
     ;;
   *) only+=("$1") ;;
   esac
@@ -63,12 +68,20 @@ fi
 # EPOCHREALTIME uses the locale's decimal separator, a comma in many.
 export OMARCHY_AGENT_USAGE_REFRESH_AT=${EPOCHREALTIME/,/.}
 
+# Every collector re-scans local session stores, and all of them at once pin
+# every core for the whole scan, so they take turns, two at a time.
+max_jobs=2
+
 pids=()
 for collector in "$OMARCHY_PATH"/bin/omarchy-agent-usage-*; do
   [[ -x $collector ]] || continue
   agent="${collector##*/omarchy-agent-usage-}"
   [[ $agent == "update" ]] && continue
   wanted "$agent" || continue
+  # wait -n only frees a slot; each status is read from its own pid below.
+  while (( $(jobs -pr | wc -l) >= max_jobs )); do
+    wait -n
+  done
   collect "$collector" "$agent" &
   pids+=($!)
 done
@@ -78,16 +91,10 @@ for pid in "${pids[@]}"; do
   wait "$pid" || status=1
 done
 
-# Fresh limits are when switching accounts near a limit gets decided. A switch
-# changes which account the record's own limits describe, so that record is
-# collected once more; the limits probes it repeats are still cached.
+# Fresh limits are when an account near a limit gets announced.
 for agent in claude codex grok; do
   if wanted "$agent" && [[ -f $accounts_dir/$agent.json ]]; then
-    switched=$("$OMARCHY_PATH/bin/omarchy-agent-account-state" autoswitch "$agent")
-    if [[ -n $switched ]]; then
-      flags=(--limits-only)
-      collect "$OMARCHY_PATH/bin/omarchy-agent-usage-$agent" "$agent" || status=1
-    fi
+    "$OMARCHY_PATH/bin/omarchy-agent-account-state" alert "$agent"
   fi
 done
 
