@@ -16,19 +16,42 @@ Item {
   property var shell: null
   property var manifest: null
 
+  // A replacement bar hosts widgets without their service in reach
+  // (docs/omarchy-shell.md), so under one there is no panel to refresh for.
+  readonly property bool builtInBar: !shell || shell.activeBarId === undefined || shell.activeBarId === shell.defaultBarId
+
   // The widget's entry in the bar layout holds its settings, and decides
-  // whether there is anything to do: off the bar, nothing refreshes.
-  readonly property var barEntry: barEntryIn(shell ? shell.shellConfig : null, shell ? shell.pluginRegistry : null,
-    manifest && manifest.id ? String(manifest.id) : "omarchy.agents")
+  // whether there is anything to do: off the bar, nothing refreshes. A clone
+  // is handed barConfig too, but not the registry.
+  readonly property var barEntry: builtInBar ? barEntryIn(shell ? shell.barConfig : null, shell ? shell.pluginRegistry : null,
+    manifest && manifest.id ? String(manifest.id) : "omarchy.agents") : null
   readonly property bool onBar: barEntry !== null
   // As a string, so a write to some other widget's settings changes nothing here.
   readonly property string settingsKey: JSON.stringify(entrySettings(barEntry))
   readonly property var widgetSettings: JSON.parse(settingsKey)
 
-  function barEntryIn(config, registry, id) {
-    if (!config || !registry || typeof registry.findBarLocation !== "function") return null
-    var at = registry.findBarLocation(config, id, "")
-    return at.found ? config.bar.layout[at.section][at.index] : null
+  // An entry in the tray's drawer shows only while a tray is on the bar.
+  function barEntryIn(bar, registry, id) {
+    var layout = bar && typeof bar.layout === "object" ? bar.layout : null
+    if (!layout) return null
+    var key = Util.canonicalWidgetId(id)
+    var found = null
+    var inDrawer = false
+    var trayShown = false
+    for (var s = 0; s < Util.barSections.length; s++) {
+      var section = Util.barSections[s]
+      var entries = Array.isArray(layout[section]) ? layout[section] : []
+      for (var i = 0; i < entries.length; i++) {
+        var entryId = Util.canonicalWidgetId(entries[i] && typeof entries[i] === "object" ? entries[i].id : entries[i])
+        if (entryId === key && found === null) {
+          found = entries[i]
+          inDrawer = section === "tray"
+        }
+        if (section !== "tray" && (registry && typeof registry.isTray === "function" ? registry.isTray(entryId) : entryId === "omarchy.tray"))
+          trayShown = true
+      }
+    }
+    return found !== null && (!inDrawer || trayShown) ? found : null
   }
 
   // An entry is its settings beside its id, or just the id.
@@ -225,6 +248,11 @@ Item {
   }
 
   function runUpdate(kind, agentIds) {
+    // Covers a rerun queued, or a retry armed, before the widget left the bar.
+    if (!onBar) {
+      pendingUpdateKind = ""
+      return
+    }
     if (updateProcess.running) {
       // Collapse queued requests to one full rerun; a forced refresh outranks
       // the cheaper kinds it might have been queued behind.

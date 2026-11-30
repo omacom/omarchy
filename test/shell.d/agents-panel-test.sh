@@ -45,21 +45,42 @@ assertEqual(subscribed({ ...historyOnly, spend: { amount: 1.25, days: [] } }), t
 // The service is built once for every bar, and reads its settings from the
 // widget's entry in the layout; off the bar there is no entry, and nothing runs.
 const entryFns = ['barEntryIn', 'entrySettings'].map(name => mainSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]).join('\n')
-const { barEntryIn, entrySettings } = new Function(entryFns + '\nreturn { barEntryIn, entrySettings }')()
-const registry = { findBarLocation(config, id) {
-  for (const section of ['left', 'right']) {
-    const index = (config.bar.layout[section] || []).findIndex(e => (typeof e === 'object' ? e.id : e) === id)
-    if (index >= 0) return { found: true, section, index }
-  }
-  return { found: false }
-} }
-const placed = { bar: { layout: { left: ['omarchy.clock'], right: [{ id: 'omarchy.agents', refreshIntervalSec: 300 }] } } }
+const Util = { canonicalWidgetId: id => String(id || ''), barSections: ['left', 'centerBegin', 'center', 'centerEnd', 'right', 'tray'] }
+const { barEntryIn, entrySettings } = new Function('Util', entryFns + '\nreturn { barEntryIn, entrySettings }')(Util)
+const registry = { isTray: id => id === 'omarchy.tray' || id === 'me.tray' }
+const placed = { layout: { left: ['omarchy.clock'], right: [{ id: 'omarchy.agents', refreshIntervalSec: 300 }] } }
 assertDeepEqual(entrySettings(barEntryIn(placed, registry, 'omarchy.agents')), { refreshIntervalSec: 300 }, 'the service reads its settings from the widget entry')
-const bare = { bar: { layout: { right: ['omarchy.agents'] } } }
-assertEqual(barEntryIn(bare, registry, 'omarchy.agents'), 'omarchy.agents', 'an entry with only its id still puts the service on the bar')
+assertEqual(barEntryIn({ layout: { right: ['omarchy.agents'] } }, registry, 'omarchy.agents'), 'omarchy.agents', 'an entry with only its id still puts the service on the bar')
 assertDeepEqual(entrySettings('omarchy.agents'), {}, 'an entry with only its id has no settings')
-assertEqual(barEntryIn({ bar: { layout: { left: ['omarchy.clock'] } } }, registry, 'omarchy.agents'), null, 'off the bar the service has no entry')
-assertEqual(barEntryIn(placed, undefined, 'omarchy.agents'), null, 'a shell without a registry leaves the service off')
+assertEqual(barEntryIn({ layout: { left: ['omarchy.clock'] } }, registry, 'omarchy.agents'), null, 'off the bar the service has no entry')
+assertEqual(barEntryIn(undefined, registry, 'omarchy.agents'), null, 'a shell without a bar config leaves the service off')
+assertDeepEqual(entrySettings(barEntryIn({ layout: { right: [{ id: 'me.agents', syncMode: 'On' }] } }, undefined, 'me.agents')), { syncMode: 'On' },
+  "a clone's service, handed the bar config but not the registry, finds its own entry")
+const drawer = { layout: { right: ['omarchy.tray'], tray: ['omarchy.agents'] } }
+assertEqual(barEntryIn(drawer, registry, 'omarchy.agents'), 'omarchy.agents', "an entry in the tray's drawer is on the bar while the tray is")
+assertEqual(barEntryIn({ layout: { right: ['me.tray'], tray: ['omarchy.agents'] } }, registry, 'omarchy.agents'), 'omarchy.agents', "a cloned tray shows the drawer too")
+assertEqual(barEntryIn({ layout: { right: ['omarchy.clock'], tray: ['omarchy.agents'] } }, registry, 'omarchy.agents'), null, "with the tray off the bar its drawer shows nothing")
+assertEqual(barEntryIn(drawer, undefined, 'omarchy.agents'), 'omarchy.agents', 'without the registry the built-in tray still counts')
+
+// Under a replacement bar the panel cannot reach the service, so it stands down.
+const builtInBarExpr = mainSource.match(/readonly property bool builtInBar: ([^\n]+)/)[1]
+const builtInBar = shell => new Function('shell', 'return ' + builtInBarExpr)(shell)
+assertEqual(builtInBar({ activeBarId: 'omarchy.bar', defaultBarId: 'omarchy.bar' }), true, 'the built-in bar keeps the service running')
+assertEqual(builtInBar({ activeBarId: 'me.neon-bar', defaultBarId: 'omarchy.bar' }), false, 'a replacement bar stands the service down')
+assertEqual(builtInBar({ barConfig: {} }), true, "a clone's facade, which cannot tell, keeps it running")
+
+// A rerun queued, or a retry armed, before the widget left the bar starts nothing.
+const runUpdateSrc = mainSource.match(/function runUpdate\([^]*?\n  \}/)[0]
+const started = []
+const offBar = { onBar: false, pendingUpdateKind: 'limits', updateProcess: { running: false }, updateCommand: kind => [kind] }
+offBar.root = offBar
+new Function('with (this) { ' + runUpdateSrc + '\nreturn runUpdate }').call(offBar)('normal')
+assertEqual(offBar.updateProcess.running, false, 'off the bar a refresh starts nothing')
+assertEqual(offBar.pendingUpdateKind, '', 'off the bar a queued rerun is dropped')
+const onBarState = { onBar: true, pendingUpdateKind: '', updateProcess: { running: false }, updateCommand: kind => [kind] }
+onBarState.root = onBarState
+new Function('with (this) { ' + runUpdateSrc + '\nreturn runUpdate }').call(onBarState)('normal')
+assertEqual(onBarState.updateProcess.running, true, 'on the bar a refresh runs')
 
 // Each monitor's panel reads that one service rather than building its own.
 assert(!/^  Main \{/m.test(panelSource), 'the panel does not build a usage model of its own')
@@ -173,7 +194,7 @@ const state = {
 }
 let writes = []
 const dropAnimation = {stop() {}, restart() {}}
-const usage = {lineId: p => p.lineId || p.providerId, moveProvider: (shown, id, to) => writes.push([id, to])}
+const usage = {lineId: p => p.lineId || p.providerId, moveProvider: (shown, id, to) => writes.push([shown.join(','), id, to])}
 const Style = {duration: () => 0}
 const Qt = {callLater() {}}
 for (const name of ['dragProviderOver', 'resetProviderDrag', 'finishProviderDrag', 'settleProviderDrag']) {
@@ -187,7 +208,7 @@ state.dragProviderOver(290)
 assertEqual(state.dragTarget, 2, 'mixed heights determine the downward target')
 assertDeepEqual([0, 1, 2].map(i => Reorder.rowShift(i, 0, 2, state.dragOffset, 80)), [190, -80, -80], 'passed sections shift up by the dragged pitch')
 state.settleProviderDrag(false)
-assertDeepEqual(writes, [['codex', 2]], 'reduced motion still commits the drop')
+assertDeepEqual(writes, [['codex,kimi,claude', 'codex', 2]], 'reduced motion still commits the drop, among the lines the panel shows')
 assertEqual(state.dragIndex, -1, 'commit clears translations')
 Object.assign(state, {dragIndex: 2, dragTarget: 0, dragProviderId: 'claude', dragOffset: -200, settling: false})
 assertEqual(Reorder.dropOffset(2, 0, 60, state.rowPitches), -220, 'upward drop sums the passed pitches')
