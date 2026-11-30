@@ -85,16 +85,27 @@ Item {
   // The Quake console (special:qconsole) is open on some screen. A clear bar
   // fills in with the theme background while it is, so the bar reads as the
   // top of the console panel rather than a strip of dimmed wallpaper, and its
-  // text goes back to the theme color that background was made for.
+  // text goes back to the theme color that background was made for. Every
+  // screen's bar fills, not just the console's: the text color is one for the
+  // whole bar, like the wallpaper-contrast color it replaces, so a screen left
+  // clear would show theme text over its wallpaper.
   readonly property string consoleWorkspace: "special:qconsole"
   // Monitor name -> true while the console is open there, kept from Hyprland's
   // activespecial events (seeded at startup by consoleProbe), since those land
   // the moment the console starts to slide.
   property var consoleMonitors: ({})
   readonly property bool consoleShown: Object.keys(consoleMonitors).length > 0
+  // Monitors an event has already spoken for. The startup probe's snapshot can
+  // land after a toggle it predates, and must not undo it.
+  property var consoleEventMonitors: ({})
 
-  function noteSpecial(workspace, monitorName) {
+  function noteSpecial(workspace, monitorName, fromProbe) {
     if (!monitorName) return
+    if (fromProbe) {
+      if (consoleEventMonitors[monitorName]) return
+    } else {
+      consoleEventMonitors[monitorName] = true
+    }
     var open = workspace === consoleWorkspace
     if (!!consoleMonitors[monitorName] === open) return
     var next = Object.assign({}, consoleMonitors)
@@ -111,7 +122,7 @@ Item {
       onStreamFinished: {
         try {
           JSON.parse(this.text).forEach(function(monitor) {
-            root.noteSpecial(monitor.specialWorkspace ? monitor.specialWorkspace.name : "", monitor.name)
+            root.noteSpecial(monitor.specialWorkspace ? monitor.specialWorkspace.name : "", monitor.name, true)
           })
         } catch (e) {}
       }
@@ -2058,9 +2069,6 @@ Item {
         { x: ipc.x, y: ipc.y, width: screen.width, height: screen.height })
     }
 
-    // The Quake console is open on this screen's monitor.
-    readonly property bool consoleHere: !!screen && !!root.consoleMonitors[screen.name]
-
     Connections {
       target: barWindow.screen
       function onGeometryChanged() {
@@ -2097,21 +2105,13 @@ Item {
       }
 
       // Fills a clear or glassy bar with the theme background while the Quake
-      // console is down on this screen. Timed to the console's own slide in
-      // qconsole.lua, so the bar settles as the panel lands and clears as it
-      // retracts.
+      // console is down, along the same blend as the text (consoleBlend), so
+      // the bar settles as the panel lands and clears as it retracts.
       Rectangle {
         anchors.fill: parent
         color: root.background
         visible: opacity > 0 && (root.transparent || root.glassy)
-        opacity: barWindow.consoleHere ? 1 : 0
-        Behavior on opacity {
-          NumberAnimation {
-            duration: Style.duration(barWindow.consoleHere ? 300 : 200)
-            easing.type: Easing.Bezier
-            easing.bezierCurve: Style.easeOut
-          }
-        }
+        opacity: root.consoleBlend
       }
 
       Loader {
