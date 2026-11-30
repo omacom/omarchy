@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Extract ZIP Here
+Exec=ark --batch --autodestination --autosubfolder %f
+TryExec=ark
+Icon=application-zip
+MimeType=application/zip;
+Terminal=false
+NoDisplay=true

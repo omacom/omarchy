@@ -1,6 +1,6 @@
 [Default Applications]
 inode/directory=folio.desktop
-application/zip=folio-extract.desktop
+application/zip=omarchy-extract-zip.desktop
 
 image/png=omaview.desktop
 image/jpeg=omaview.desktop
