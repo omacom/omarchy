@@ -140,10 +140,12 @@ if apply stable > "$scratch/error" 2>&1; then
 fi
 cmp "$ROOT/default/pacman/pacman-stable.conf" "$TARGET_ROOT/etc/pacman.conf"
 rg -qF "$TARGET_ROOT/etc/omarchy/mirrors" "$scratch/error" || fail "an unsupported value names its marker" "$(<"$scratch/error")"
-: > "$TARGET_ROOT/etc/omarchy/mirrors"
-apply stable
-rg -qxF 'Server = https://pkgs.omarchy.cn/stable/$arch' "$TARGET_ROOT/etc/pacman.conf" ||
-  fail "an empty mirrors marker follows the region, as omarchy-region-mirrors reads it"
+for blank in '' $'\n'; do
+  printf '%s' "$blank" > "$TARGET_ROOT/etc/omarchy/mirrors"
+  apply stable
+  rg -qxF 'Server = https://pkgs.omarchy.cn/stable/$arch' "$TARGET_ROOT/etc/pacman.conf" ||
+    fail "a blank mirrors marker follows the region, as omarchy-region-mirrors reads it"
+done
 rm "$TARGET_ROOT/etc/omarchy/mirrors"
 printf 'global\n' > "$TARGET_ROOT/etc/omarchy/region"
 pass "chosen mirrors win over the region's, an empty choice follows it, and unsupported ones fail before replacing anything"
