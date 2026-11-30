@@ -183,7 +183,7 @@ function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCo
 // The last 24 hours, oldest first, from the battery service's hourly
 // tallies. An hour with no level of its own (asleep or off) sits on the line
 // between its neighbours, marked unmeasured; `change` is the level against
-// the hour before, and `used` adds up the drops.
+// the hour before, and `used` adds up the drops the service counted.
 function usageChart(hours, nowSeconds) {
   var tallies = hours || {}
   var current = nowSeconds - nowSeconds % 3600
@@ -215,10 +215,9 @@ function usageChart(hours, nowSeconds) {
   var used = 0
   for (var n = 0; n < columns.length; n++) {
     screen += columns[n].screen
-    if (n > 0 && columns[n - 1].level >= 0 && columns[n].level >= 0) {
+    used += (tallies[columns[n].start] || {}).used || 0
+    if (n > 0 && columns[n - 1].level >= 0 && columns[n].level >= 0)
       columns[n].change = columns[n].level - columns[n - 1].level
-      if (columns[n].change < 0) used -= columns[n].change
-    }
   }
   return { columns: columns, screen: screen, used: used }
 }

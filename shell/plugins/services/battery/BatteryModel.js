@@ -48,7 +48,9 @@ function shouldRearmChargeLimit(topUpOnce, device, onBattery, wasOnBattery, full
 // Usage history for the power panel: one tally per hour the shell saw, keyed
 // by the hour's start in epoch seconds (hours of UTC, so a zone offset by half
 // an hour sees them run 14:30 to 15:30), holding the seconds the screen was
-// on, the seconds on external power, and the last battery level.
+// on, the seconds on external power, the battery used (every drop between
+// records, so a dip that is charged back within the hour still counts), and
+// the last battery level.
 function parseUsage(text) {
   try {
     var parsed = JSON.parse(text)
@@ -59,7 +61,7 @@ function parseUsage(text) {
 }
 
 // `held` is what has been true since the last record and `now` what is true at
-// this one: { at, plugged, screenOn } in epoch seconds, `now` with the level.
+// this one: { at, plugged, screenOn, level }, at in epoch seconds.
 // Records further apart than maxGap span a suspend: the screen was off for
 // it, and it was on external power only if it was at both ends.
 function recordUsage(hours, held, now, maxGap) {
@@ -80,13 +82,19 @@ function recordUsage(hours, held, now, maxGap) {
       next[start] = {
         screen: hour.screen + (screenOn ? end - t : 0),
         plugged: hour.plugged + (plugged ? end - t : 0),
+        used: hour.used,
         level: hour.level
       }
     }
   }
 
   var last = next[current] || { screen: 0, plugged: 0 }
-  next[current] = { screen: last.screen, plugged: last.plugged, level: now.level }
+  next[current] = {
+    screen: last.screen,
+    plugged: last.plugged,
+    used: (last.used || 0) + (held ? Math.max(0, held.level - now.level) : 0),
+    level: now.level
+  }
   return next
 }
 

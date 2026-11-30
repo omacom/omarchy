@@ -135,6 +135,6 @@ assertEqual(chart.columns[19].level, -1, 'power leaves hours before the first re
 assertDeepEqual(chart.columns.slice(21).map(c => [c.level, c.measured]), [[70, false], [80, false], [90, true]], 'power draws unmeasured hours on the line between readings')
 assertEqual(chart.screen, 1920, 'power totals screen-on time within the window')
 assertEqual(chart.columns[23].change, 10, 'power reports the change against the hour before')
-assertEqual(power.usageChart({ [499 * hour]: { level: 60 }, [500 * hour]: { level: 45 } }, now).used, 15, 'power totals the battery used')
+assertEqual(power.usageChart({ [499 * hour]: { level: 60, used: 5 }, [500 * hour]: { level: 60, used: 15 }, [470 * hour]: { used: 9 } }, now).used, 20, 'power totals the battery used within the window')
 
 JS

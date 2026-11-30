@@ -101,10 +101,12 @@ assert(
 const H = 3600
 const at = (hour, seconds) => 1000 * H + hour * H + seconds
 let usage = battery.recordUsage({}, null, { at: at(0, 3000), plugged: false, screenOn: true, level: 80 }, 90)
-assertDeepEqual(usage, { [at(0, 0)]: { screen: 0, plugged: 0, level: 80 } }, 'usage starts with the level and no time')
-usage = battery.recordUsage(usage, { at: at(0, 3570), plugged: false, screenOn: true }, { at: at(1, 30), plugged: false, screenOn: true, level: 79 }, 90)
+assertDeepEqual(usage, { [at(0, 0)]: { screen: 0, plugged: 0, used: 0, level: 80 } }, 'usage starts with the level and no time')
+usage = battery.recordUsage(usage, { at: at(0, 3570), plugged: false, screenOn: true, level: 80 }, { at: at(1, 30), plugged: false, screenOn: true, level: 79 }, 90)
 assertEqual(usage[at(0, 0)].screen, 30, 'usage credits screen time up to the hour boundary')
-assertDeepEqual(usage[at(1, 0)], { screen: 30, plugged: 0, level: 79 }, 'usage credits the rest to the new hour')
+assertDeepEqual(usage[at(1, 0)], { screen: 30, plugged: 0, used: 1, level: 79 }, 'usage credits the rest to the new hour')
+const dipped = battery.recordUsage(usage, { at: at(1, 30), plugged: true, screenOn: true, level: 60 }, { at: at(1, 60), plugged: true, screenOn: true, level: 79 }, 90)
+assertEqual(dipped[at(1, 0)].used, 1, 'usage keeps a drop that was charged back within the hour')
 
 const slept = battery.recordUsage(usage, { at: at(1, 30), plugged: true, screenOn: true }, { at: at(4, 0), plugged: true, screenOn: true, level: 100 }, 90)
 assertEqual(slept[at(2, 0)].screen, 0, 'usage counts no screen time across a suspend')
