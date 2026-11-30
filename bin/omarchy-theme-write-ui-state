@@ -1,0 +1,303 @@
+#!/bin/bash
+
+# omarchy:summary=Write desktop UI state (rounding and text size) to current theme ui.toml
+# omarchy:args=[--rounding <int>] [--text-size <int>] [--output-dir <dir>]
+# omarchy:hidden=true
+
+set -euo pipefail
+
+MAX_ROUNDING=256
+MAX_TEXT_SIZE=256
+
+state_home="$HOME/.local/state"
+if [[ ${XDG_STATE_HOME:-} == /* ]]; then
+  state_home="$XDG_STATE_HOME"
+fi
+
+config_home="$HOME/.config"
+if [[ ${XDG_CONFIG_HOME:-} == /* ]]; then
+  config_home="$XDG_CONFIG_HOME"
+fi
+
+current_theme_dir="$state_home/omarchy/current/theme"
+current_ui_file="$current_theme_dir/ui.toml"
+shell_config="$config_home/omarchy/shell.toml"
+ui_state_lock="$state_home/omarchy/.ui-state.lock"
+
+usage() {
+  echo "Usage: omarchy-theme-write-ui-state [--rounding <int>] [--text-size <int>] [--output-dir <dir>]"
+}
+
+has_rounding_override=false
+rounding_override=""
+has_text_size_override=false
+text_size_override=""
+output_dir=""
+
+while (( $# > 0 )); do
+  case $1 in
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --rounding)
+      if (( $# < 2 )); then
+        echo "Missing value for --rounding" >&2
+        exit 1
+      fi
+      has_rounding_override=true
+      rounding_override="$2"
+      shift 2
+      ;;
+    --rounding=*)
+      has_rounding_override=true
+      rounding_override="${1#--rounding=}"
+      shift
+      ;;
+    --text-size)
+      if (( $# < 2 )); then
+        echo "Missing value for --text-size" >&2
+        exit 1
+      fi
+      has_text_size_override=true
+      text_size_override="$2"
+      shift 2
+      ;;
+    --text-size=*)
+      has_text_size_override=true
+      text_size_override="${1#--text-size=}"
+      shift
+      ;;
+    --output-dir)
+      if (( $# < 2 )) || [[ -z $2 ]]; then
+        echo "Missing value for --output-dir" >&2
+        exit 1
+      fi
+      output_dir="$2"
+      shift 2
+      ;;
+    --output-dir=*)
+      output_dir="${1#--output-dir=}"
+      if [[ -z $output_dir ]]; then
+        echo "Missing value for --output-dir" >&2
+        exit 1
+      fi
+      shift
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+normalize_dir_path() {
+  local raw="$1" p
+  [[ -n $raw ]] || return 1
+  # Reject any '.' or '..' path segments so symlink checks cannot be bypassed
+  # with paths like /tmp/link/. or /tmp/link/..
+  if [[ $raw == "." || $raw == ".." || $raw == ./* || $raw == ../* || $raw == */. || $raw == */.. || $raw == */./* || $raw == */../* ]]; then
+    return 1
+  fi
+  p="$raw"
+  while [[ $p == *"//"* ]]; do
+    p="${p//\/\//\/}"
+  done
+  while [[ $p != "/" && $p == */ ]]; do
+    p="${p%/}"
+  done
+  printf '%s\n' "$p"
+}
+
+canonical_parent_leaf() {
+  local path="$1" parent leaf resolved_parent
+  parent=$(dirname -- "$path")
+  leaf=$(basename -- "$path")
+  if resolved_parent=$(cd -- "$parent" 2>/dev/null && pwd -P); then
+    printf '%s/%s\n' "${resolved_parent%/}" "$leaf"
+  else
+    printf '%s\n' "$path"
+  fi
+}
+
+current_theme_dir=$(normalize_dir_path "$current_theme_dir")
+current_ui_file="$current_theme_dir/ui.toml"
+theme_dir="$current_theme_dir"
+use_lock=true
+
+if [[ -n $output_dir ]]; then
+  if ! theme_dir=$(normalize_dir_path "$output_dir"); then
+    echo "Invalid --output-dir path: $output_dir" >&2
+    exit 1
+  fi
+  if [[ $theme_dir != "$current_theme_dir" && $(canonical_parent_leaf "$theme_dir") != "$(canonical_parent_leaf "$current_theme_dir")" ]]; then
+    use_lock=false
+  fi
+fi
+ui_file="$theme_dir/ui.toml"
+
+# Parse a non-negative decimal integer within [min, max] without 64-bit overflow.
+parse_bounded_int() {
+  local raw="$1" min="$2" max="$3" trimmed val
+  [[ $raw =~ ^[0-9]+$ ]] || return 1
+  trimmed="${raw#"${raw%%[!0]*}"}"
+  [[ -n $trimmed ]] || trimmed="0"
+  (( ${#trimmed} <= 9 )) || return 1
+  val=$((10#$trimmed))
+  (( val >= min && val <= max )) || return 1
+  printf '%d\n' "$val"
+}
+
+read_hyprland_rounding() {
+  [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || return 1
+
+  local raw val
+  raw=$(hyprctl -j getoption decoration:rounding 2>/dev/null) || return 1
+  val=$(jq -r 'if (.int | type) == "number" and .int >= 0 and (.int == (.int | floor)) then (.int | floor) else empty end' <<<"$raw" 2>/dev/null) || return 1
+
+  parse_bounded_int "$val" 0 "$MAX_ROUNDING"
+}
+
+read_existing_rounding() {
+  local source_file="$1" val
+  [[ -f $source_file && ! -L $source_file && -r $source_file ]] || return 1
+
+  val=$(awk '
+    { sub(/\r$/, "") }
+    /^[[:space:]]*\[/ { in_section = 1; next }
+    !in_section && /^[[:space:]]*rounding[[:space:]]*=/ {
+      v = $0
+      sub(/^[^=]*=[[:space:]]*/, "", v)
+      sub(/[[:space:]]*(#.*)?$/, "", v)
+      print v
+      exit
+    }
+  ' "$source_file" 2>/dev/null || true)
+
+  parse_bounded_int "$val" 0 "$MAX_ROUNDING"
+}
+
+read_base_size_from_file() {
+  local file="$1" val
+  [[ -f $file && -r $file ]] || return 1
+
+  val=$(awk '
+    { sub(/\r$/, "") }
+    /^[[:space:]]*\[/ {
+      in_font = ($0 ~ /^[[:space:]]*\[font\][[:space:]]*(#.*)?$/)
+      next
+    }
+    in_font && /^[[:space:]]*base-size[[:space:]]*=/ {
+      v = $0
+      sub(/^[^=]*=[[:space:]]*/, "", v)
+      sub(/[[:space:]]*(#.*)?$/, "", v)
+      if (v ~ /^"[0-9]+"$/ || v ~ /^'\''[0-9]+'\''$/) {
+        v = substr(v, 2, length(v) - 2)
+      }
+      print v
+      exit
+    }
+  ' "$file" 2>/dev/null || true)
+
+  parse_bounded_int "$val" 1 "$MAX_TEXT_SIZE"
+}
+
+read_shell_text_size() {
+  local val
+  if val=$(read_base_size_from_file "$shell_config"); then
+    printf '%s\n' "$val"
+    return 0
+  fi
+  if val=$(read_base_size_from_file "$theme_dir/shell.toml"); then
+    printf '%s\n' "$val"
+    return 0
+  fi
+  return 1
+}
+
+if [[ $has_rounding_override == "true" ]]; then
+  if ! rounding=$(parse_bounded_int "$rounding_override" 0 "$MAX_ROUNDING"); then
+    echo "Invalid --rounding value: $rounding_override (expected integer 0..$MAX_ROUNDING)" >&2
+    exit 1
+  fi
+fi
+
+if [[ $has_text_size_override == "true" ]]; then
+  if ! text_size=$(parse_bounded_int "$text_size_override" 1 "$MAX_TEXT_SIZE"); then
+    echo "Invalid --text-size value: $text_size_override (expected integer 1..$MAX_TEXT_SIZE)" >&2
+    exit 1
+  fi
+fi
+
+# Serialize writes to the live current/theme directory with omarchy-theme-set's
+# directory swap so mkdir -p can never race between rm -rf and mv.
+if [[ $use_lock == "true" ]]; then
+  mkdir -p "$state_home/omarchy"
+  if [[ -L $ui_state_lock ]]; then
+    echo "Refusing symlinked lock file: $ui_state_lock" >&2
+    exit 1
+  fi
+  exec 7>"$ui_state_lock"
+  flock 7
+fi
+
+if [[ $has_rounding_override != "true" ]]; then
+  if rounding=$(read_hyprland_rounding); then
+    :
+  elif rounding=$(read_existing_rounding "$current_ui_file"); then
+    :
+  else
+    rounding=0
+  fi
+fi
+
+if [[ $has_text_size_override != "true" ]]; then
+  if text_size=$(read_shell_text_size); then
+    :
+  else
+    text_size=12
+  fi
+fi
+
+if [[ -L $theme_dir ]]; then
+  echo "Refusing symlinked theme directory: $theme_dir" >&2
+  exit 1
+fi
+if [[ -e $theme_dir && ! -d $theme_dir ]]; then
+  echo "Theme path is not a directory: $theme_dir" >&2
+  exit 1
+fi
+
+mkdir -p "$theme_dir"
+
+if [[ -L $theme_dir ]]; then
+  echo "Refusing symlinked theme directory: $theme_dir" >&2
+  exit 1
+fi
+if [[ -d $ui_file && ! -L $ui_file ]]; then
+  echo "Refusing to overwrite directory: $ui_file" >&2
+  exit 1
+fi
+
+desired_content=$'rounding = '"$rounding"$'\ntext_size = '"$text_size"$'\n'
+if [[ -f $ui_file && ! -L $ui_file && -r $ui_file ]]; then
+  existing_content=$(cat "$ui_file" 2>/dev/null; printf 'x')
+  if [[ $existing_content == "${desired_content}x" ]]; then
+    exit 0
+  fi
+fi
+
+tmp_file=""
+cleanup() {
+  if [[ -n $tmp_file ]]; then
+    rm -f "$tmp_file"
+  fi
+}
+trap cleanup EXIT
+
+tmp_file=$(mktemp "$theme_dir/.ui.toml.XXXXXX")
+printf '%s' "$desired_content" >"$tmp_file"
+chmod 0644 "$tmp_file"
+mv -fT -- "$tmp_file" "$ui_file"
+tmp_file=""
