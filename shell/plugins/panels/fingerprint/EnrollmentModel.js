@@ -70,6 +70,13 @@ function suggestFinger(enrolled) {
   return ""
 }
 
+// A finger the caller named, even when it is already enrolled: replacing it
+// is the point of picking it. Anything else is the next free finger.
+function chooseFinger(enrolled, requested) {
+  if (FINGERS.indexOf(requested) !== -1) return requested
+  return suggestFinger(enrolled)
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     FINGERS: FINGERS,
@@ -77,6 +84,7 @@ if (typeof module !== "undefined") {
     parseEvent: parseEvent,
     failureKind: failureKind,
     progress: progress,
-    suggestFinger: suggestFinger
+    suggestFinger: suggestFinger,
+    chooseFinger: chooseFinger
   }
 }

@@ -4,7 +4,7 @@
 
 A lot of laptops come with a fingerprint sensor to do authentication. You can use this with Omarchy by running _Setup > Security > Fingerprint_ in the Omarchy menu (`Super + Space`).
 
-That opens a full-screen fingerprint that fills in as you touch the sensor. Behind it, Omarchy will install the fingerprint package, collect your print, verify it, and you'll be set to go using your fingerprint to unlock from the lock screen (which you can trigger with `Super + Ctrl + L`), enter sudo mode, and authorize system prompts.
+That lists each finger and marks the ones already enrolled. Picking one opens a full-screen fingerprint that fills in as you touch the sensor. Starting that setup for a finger that's already enrolled, and stopping before it finishes, deletes that finger, so the menu asks before replacing one. Behind it, Omarchy will install the fingerprint package, collect your print, verify it, and you'll be set to go using your fingerprint to unlock from the lock screen (which you can trigger with `Super + Ctrl + L`), enter sudo mode, and authorize system prompts.
 
 Once the lock screen has turned the display off, the sensor rests to save power, so wake the screen with any key or the touchpad before touching it.
 

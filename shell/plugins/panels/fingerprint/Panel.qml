@@ -5,12 +5,13 @@ import qs.Commons
 import qs.Commons as Commons
 
 // Full-screen fingerprint setup: a big fingerprint on a darkened scrim with one
-// status line. Summoning it registers the next free finger, running the whole
-// setup in the background (packages, enrollment, a verifying touch, PAM for
-// sudo, polkit and the lock screen) after one authorization prompt, which is
-// asked before the panel shows so the two never share the screen. Once a
-// finger is registered it signs off and closes by itself; dismissing it
-// earlier stops a run in flight. omarchy-setup-security-fingerprint summons it.
+// status line. Summoning it registers the finger it was given, or the next free
+// one. It runs the whole setup in the background (packages, enrollment, a
+// verifying touch, PAM for sudo, polkit and the lock screen) after one
+// authorization prompt, which is asked before the panel shows so the two never
+// share the screen. Once a finger is registered it signs off and closes by
+// itself; dismissing it earlier stops a run in flight.
+// omarchy-setup-security-fingerprint summons it.
 //
 // A failure the status line can't explain closes the panel and opens what the
 // commands said in a floating terminal.
@@ -18,6 +19,10 @@ import qs.Commons as Commons
 // For looking at it without touching root or the reader:
 //   omarchy-shell shell summon omarchy.fingerprint '{"demo": true}'
 //   omarchy-shell shell summon omarchy.fingerprint '{"demo": "fail"}'
+//
+// '{"finger":"left-thumb"}' registers that finger. One already enrolled is
+// deleted when this starts and only saved again if enrollment finishes. The
+// menu asks before summoning one.
 Item {
   id: root
 
@@ -43,6 +48,7 @@ Item {
     try { payload = JSON.parse(payloadJson || "{}") || {} } catch (e) {}
     enrollment.demo = payload.demo === true || payload.demo === "fail"
     enrollment.demoFails = payload.demo === "fail"
+    enrollment.requestFinger(payload.finger)
     enrollment.cancel()
     fadeOut.stop()
     root.veil = 1
@@ -73,8 +79,10 @@ Item {
       if (failureKind === "terminal") {
         // A reader its platform keeps off: the terminal setup explains what
         // turning it on means, asks, and carries on from there.
-        Quickshell.execDetached(["omarchy-launch-floating-terminal-with-presentation",
-          "omarchy-setup-security-fingerprint --terminal"])
+        var terminalSetup = "omarchy-setup-security-fingerprint --terminal"
+        if (enrollment.requestedFinger !== "")
+          terminalSetup = "omarchy-setup-security-fingerprint --finger " + enrollment.requestedFinger + " --terminal"
+        Quickshell.execDetached(["omarchy-launch-floating-terminal-with-presentation", terminalSetup])
       } else {
         // What the commands said, at the end, where the error is.
         Quickshell.execDetached(["setsid", "uwsm-app", "--", "xdg-terminal-exec", "--app-id=org.omarchy.terminal",
