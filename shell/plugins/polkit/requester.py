@@ -21,7 +21,7 @@ AGENTS = {
   "agy": ("agy", "Antigravity"),
   "grok": ("grok", "Grok"),
   "opencode": ("opencode", "OpenCode"),
-  "cursor-agent": ("cursor", "Cursor"),
+  "cursor-agent": ("cursor", "Grok Build"),
   "copilot": ("copilot", "Copilot"),
   "hermes": ("hermes", "Hermes"),
   "kimi": ("kimi", "Kimi"),

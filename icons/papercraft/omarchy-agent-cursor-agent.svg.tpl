@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <title>Cursor CLI</title>
-  <desc>Cursor CLI's mark in a terminal window, as Herdr's ram, with hard shadows.</desc>
+  <title>Grok Build</title>
+  <desc>Grok Build's mark in a terminal window, as Herdr's ram, with hard shadows.</desc>
   <defs>
     <linearGradient id="main" x1="0" y1="0" x2="1" y2="1">
       <stop stop-color="{{ icon_main }}"/>

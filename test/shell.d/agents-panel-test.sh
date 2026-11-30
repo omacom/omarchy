@@ -648,6 +648,16 @@ assertDeepEqual(
   ['claude', 'codex', 'grok', 'agy', 'muse', 'cursor', 'copilot', 'more-subscriptions'],
   'global installs keep all subscription picker tiles'
 )
+assertEqual(
+  globalPicker.signInProviders.find(p => p.providerId === 'cursor').providerName,
+  'Grok Build',
+  'the cursor-agent subscription is labeled Grok Build'
+)
+assertEqual(
+  globalPicker.signInProviders.find(p => p.providerId === 'grok').providerName,
+  'Grok',
+  'the Grok Build TUI subscription stays labeled Grok'
+)
 assertDeepEqual(
   globalPicker.addGroup('provider').map(p => p.providerId),
   ['fireworks', 'opencode', 'openrouter', 'more-providers'],

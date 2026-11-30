@@ -70,14 +70,14 @@ key_provider=""
 case "${1:-}" in
 claude) provider="claude"; name="Claude"; app="Claude Code"; site="claude.ai"; home_env="CLAUDE_CONFIG_DIR"; accounts=true ;;
 codex) provider="codex"; name="Codex"; app="Codex"; site="chatgpt.com"; home_env="CODEX_HOME"; accounts=true ;;
-grok) provider="grok"; name="Grok"; app="Grok Build"; site="x.ai"; home_env="GROK_HOME"; accounts=true ;;
+grok) provider="grok"; name="Grok"; app="Grok Build TUI"; site="x.ai"; home_env="GROK_HOME"; accounts=true ;;
 # A Gemini subscription is signed in to through Antigravity, its harness.
 agy | gemini) provider="agy"; name="Gemini"; app="Antigravity"; login_command=(agy acp --login) ;;
 muse) provider="muse"; name="Muse"; app="Muse Code"; login_command=(muse login) ;;
 # One OpenCode Console sign-in covers Zen and Go.
 opencode) provider="opencode"; name="OpenCode"; app="OpenCode"; login_command=(opencode auth login opencode --method device) ;;
 copilot) provider="copilot"; name="Copilot"; app="GitHub Copilot"; login_command=(copilot login) ;;
-cursor | cursor-agent) provider="cursor"; harness="cursor-agent"; name="Cursor"; app="Cursor CLI"; login_command=(cursor-agent login) ;;
+cursor | cursor-agent) provider="cursor"; harness="cursor-agent"; name="Grok Build"; app="Grok Build"; login_command=(cursor-agent login) ;;
 # Pay as you go, with OpenCode's id for each: Fireworks and OpenRouter, and
 # the panel's More list, providers whose usage Omarchy reads, so their keys
 # can be checked before they're saved.

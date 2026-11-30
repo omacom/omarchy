@@ -317,6 +317,11 @@ for selection in "${!expected_agents[@]}"; do
 done
 pass "default agent selects and opens every supported provider and alias"
 pass "each installed harness gets a launcher with its icon in the icon sets"
+[[ $(sed -n 's/^Name=//p' "$ROOT/default/applications/omarchy-agent-cursor-agent.desktop") == "Grok Build" ]] ||
+  fail "the cursor-agent launcher is named Grok Build"
+[[ $(sed -n 's/^Name=//p' "$ROOT/default/applications/omarchy-agent-grok.desktop") == "Grok Build TUI" ]] ||
+  fail "the grok launcher is named Grok Build TUI"
+pass "Grok Build and the Grok Build TUI keep separate launcher names"
 [[ -f $agent_file && ! -e $test_home/.local/state/omarchy/defaults/agent ]] ||
   fail "default agent stores its selection in Omarchy user config"
 pass "default agent stores its selection in Omarchy user config"

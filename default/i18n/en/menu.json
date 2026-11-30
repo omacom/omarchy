@@ -922,7 +922,7 @@
     "label": "Crush"
   },
   "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
+    "label": "Grok Build"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -934,7 +934,7 @@
     "label": "Freebuff"
   },
   "install.ai.cli.grok": {
-    "label": "Grok Build"
+    "label": "Grok Build TUI"
   },
   "install.ai.cli.hoocode": {
     "label": "Hoocode"
@@ -1262,7 +1262,7 @@
     "label": "Crush"
   },
   "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
+    "label": "Grok Build"
   },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1274,7 +1274,7 @@
     "label": "Freebuff"
   },
   "remove.ai.cli.grok": {
-    "label": "Grok Build"
+    "label": "Grok Build TUI"
   },
   "remove.ai.cli.hoocode": {
     "label": "Hoocode"
