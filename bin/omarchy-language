@@ -87,7 +87,7 @@ seed_typing() {
 seed_font() {
   local chosen=$HOME/.config/fontconfig/fonts.conf
   [[ $1 == "zh-CN" && ! -e $chosen && ! -L $chosen ]] || return 0
-  omarchy-font-set "${@:2}" "Maple Mono NF CN" >/dev/null || true
+  omarchy-font-set "${@:2}" "Maple Mono NF CN" || true
 }
 
 set_language() {
@@ -112,7 +112,7 @@ set_language() {
   seed_typing "$code"
   apply_session_locale "$locale"
 
-  omarchy-notification-send -g  "$(omarchy-i18n language.changed "$name")" "$(omarchy-i18n language.newApps)"
+  omarchy-notification-send -g  "$(omarchy-i18n language.changed "$name")" "$(omarchy-i18n language.newApps)" || true
   # Last, since setting a font restarts the shell this may be running under.
   seed_font "$code"
 }
