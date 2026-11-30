@@ -93,6 +93,7 @@ Panel {
   property string mobileActionKind: ""  // "connect" | "disconnect"
   property string mobileFailure: ""
   readonly property bool mobileConnected: mobile.available && mobile.state === "connected"
+  readonly property bool mobileMatchesActive: Model.mobileMatchesInterface(mobile, info.iface)
   readonly property bool mobileHasCursor: cursorActive && focusSection === "mobile"
 
   // Per-row in-flight state. `actionSsid` flips on for the row whose action
@@ -843,7 +844,9 @@ Panel {
     var connection = ""
     if (info.type === "wifi") connection = info.ssid || "Wi-Fi"
     else if (info.type === "ethernet") connection = Commons.I18n.t("network.ethernet")
-    else if (info.type === "mobile") connection = Model.mobileTitle(mobile, Commons.I18n.t)
+    else if (info.type === "mobile") connection = mobileMatchesActive
+      ? Model.mobileTitle(mobile, Commons.I18n.t)
+      : Commons.I18n.t("network.mobile")
     bar.shell.summon("omarchy.speedtest", connection ? JSON.stringify({ connection: connection }) : "{}")
   }
 
@@ -1681,13 +1684,15 @@ Panel {
               if (root.kind === "wifi" && root.connectedWifiNetwork) return root.connectedWifiNetwork.name || "Wi-Fi"
               if (root.info.type === "wifi") return root.info.ssid || "Wi-Fi"
               if (root.info.type === "ethernet") return Commons.I18n.t("network.ethernet")
-              if (root.info.type === "mobile") return Model.mobileTitle(root.mobile, Commons.I18n.t)
+              if (root.info.type === "mobile") return root.mobileMatchesActive
+                ? Model.mobileTitle(root.mobile, Commons.I18n.t)
+                : Commons.I18n.t("network.mobileBroadband")
               return root.info.iface || (root.kind === "disconnected" ? Commons.I18n.t("network.disconnected") : Commons.I18n.t("network.noConnection"))
             }
             readonly property string detail: root.switchingNetwork
               ? ""
               : root.info.type === "mobile"
-                ? Model.mobileTechLabel(root.mobile.tech).toLowerCase()
+                ? (root.mobileMatchesActive ? Model.mobileTechLabel(root.mobile.tech).toLowerCase() : "")
                 : root.headerDetail()
 
             text: heroSsid.detail !== "" ? heroSsid.title + " (" + heroSsid.detail + ")" : heroSsid.title

@@ -198,6 +198,15 @@ function mobileTitle(status, tr) {
   return s.connection || s.profile || s.operator || t("network.mobileBroadband", "Mobile broadband")
 }
 
+// True when the probed modem is the one carrying `iface` (the active route's
+// WWAN interface), so a second modem's route isn't labeled with the first
+// modem's profile or access technology.
+function mobileMatchesInterface(status, iface) {
+  var s = status || {}
+  var active = String(iface || "").trim()
+  return !!(s.available && s.state === "connected" && active !== "" && s.iface === active)
+}
+
 // Second line of the modem row: "LTE · 54%" plus the connection state.
 function mobileDetail(status, tr, fmt) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
@@ -598,6 +607,7 @@ if (typeof module !== "undefined") {
     isMobileStatusEvent: isMobileStatusEvent,
     mobileTechLabel: mobileTechLabel,
     mobileTitle: mobileTitle,
+    mobileMatchesInterface: mobileMatchesInterface,
     mobileDetail: mobileDetail,
     connectedSignalStrength: connectedSignalStrength,
     parseActiveApSignal: parseActiveApSignal,

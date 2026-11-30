@@ -937,11 +937,16 @@ assert(connected.available && connected.state === 'connected', 'connected modem 
 assertEqual(connected.operator, 'Carrier', 'operator name is trimmed')
 assertEqual(network.mobileTitle(connected), 'Carrier', 'row is titled by the active profile')
 assertEqual(network.mobileDetail(connected), 'LTE · 54% · Connected', 'connected row reads technology, signal and state')
+assertEqual(network.mobileMatchesInterface(connected, 'wwan0'), true, 'connected modem matches its active route interface')
+assertEqual(network.mobileMatchesInterface(connected, 'wwan1'), false, 'connected modem does not match another modem interface')
+assertEqual(network.mobileMatchesInterface(connected, ''), false, 'empty route interface does not match a modem')
 
 assertDeepEqual(network.parseMobileStatus(''), { available: false }, 'no modem means no mobile section')
 
 const idle = network.parseMobileStatus('device\tcdc-wdm0\nstate\t30 (disconnected)\nconnection\t\nradio\tenabled\nprofile_uuid\tmobile-uuid\nprofile\tCarrier\ntech\tlte\nsignal\t40\n')
 assertEqual(idle.state, 'disconnected', 'disconnected modem parses as disconnected')
+assertEqual(network.mobileMatchesInterface(idle, 'wwan0'), false, 'disconnected modem does not match an active route')
+assertEqual(network.mobileMatchesInterface({ available: false }, 'wwan0'), false, 'absent modem does not match an active route')
 assertEqual(network.mobileTitle(idle), 'Carrier', 'disconnected row falls back to the saved profile name')
 assertEqual(network.mobileDetail(idle), 'LTE · 40%', 'disconnected row shows signal without a state')
 assertEqual(network.parseMobileStatus('device\tcdc-wdm0\nstate\t70 (connecting (getting IP configuration))\n').state, 'connecting', 'activation states parse as connecting')
