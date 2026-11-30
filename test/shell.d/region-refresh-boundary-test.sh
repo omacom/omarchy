@@ -94,3 +94,44 @@ if grep -Eq '^(sudo cp |step:pacman )' "$SUDO_TEST_LOG"; then
   fail "failed render reached privileged work" "$(<"$SUDO_TEST_LOG")"
 fi
 pass "failed render removes its scratch directory"
+
+# Setup > Region > Edition: outside an update's log it first reruns itself under
+# one; inside, the marker comes before anything that reads it and the update
+# comes last. Root's installs are steps here, never writes to the host's /etc.
+copy_boundary_file bin/omarchy-region-set
+copy_boundary_file default/regions/cn/environment.conf
+for step in install script omarchy-refresh-applications omarchy-update; do
+  ln -s test-step "$SUDO_TEST_ROOT/bin/$step"
+done
+printf '#!/bin/bash\necho rc\n' >"$SUDO_TEST_ROOT/bin/omarchy-channel-current"
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-channel-current"
+unset HYPRLAND_INSTANCE_SIGNATURE OMARCHY_UPDATE_LOGGED
+
+reset_boundary
+"$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1 || fail "edition switch failed" "$(<"$boundary_tmp/output")"
+[[ $(<"$SUDO_TEST_LOG") == "step:script -qefc "* ]] || fail "the switch starts the update's log before anything else" "$(<"$SUDO_TEST_LOG")"
+
+reset_boundary
+OMARCHY_UPDATE_LOGGED=1 "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1 || fail "edition switch failed" "$(<"$boundary_tmp/output")"
+python3 - "$SUDO_TEST_LOG" "$SUDO_TEST_ROOT" <<'PY'
+import sys
+events = open(sys.argv[1]).read().splitlines()
+root = sys.argv[2]
+order = [
+    'sudo install -D -m 644 /dev/stdin /etc/omarchy/region',
+    f'sudo install -D -m 644 {root}/default/regions/cn/environment.conf /etc/environment.d/60-omarchy-region.conf',
+    'step:omarchy-refresh-applications ',
+]
+positions = [events.index(event) for event in order]
+assert positions == sorted(positions), events
+refresh = next(i for i, e in enumerate(events) if e.startswith('sudo cp -f '))
+assert positions[-1] < refresh, events
+assert events[-1] == 'step:omarchy-update -y', events
+PY
+
+reset_boundary
+if OMARCHY_UPDATE_LOGGED=1 SUDO_TEST_FAIL_STEP=omarchy-refresh-applications "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1; then
+  fail "a failed edition switch succeeds"
+fi
+grep -qF "rerun: omarchy-region-set cn" "$boundary_tmp/output" || fail "a failed switch says how to finish it" "$(<"$boundary_tmp/output")"
+pass "an edition switch writes the marker first, refreshes pacman, updates last, and says how to finish a failed one"
