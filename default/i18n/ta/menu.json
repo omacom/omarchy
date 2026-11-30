@@ -1480,5 +1480,8 @@
   },
   "setup.region.edition.cn": {
     "label": "சீனா"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }
