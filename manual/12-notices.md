@@ -8,6 +8,8 @@ Notifications from the same app or site stack into a deck, so a chatty Slack cha
 
 Cards offer what they carry: _Copy code_ for verification codes (kept out of [clipboard history](11-unified-clipboard-history.md) and cleared after a minute), plus any buttons the app provides. Links in a notification's text open when clicked.
 
+When an app sends many notifications at once, only the first ten appear right away, followed by one more every few seconds, with one summary card showing how many were held back. The held-back notifications are kept in history, which `Super + Shift + Alt + ,` opens.
+
 ### Notification hotkeys
 
 | Hotkey | Function |
