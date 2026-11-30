@@ -27,6 +27,7 @@ hl = {
   curve = function() end,
   animation = function() end,
 }
+package.loaded["default.hypr.nvidia"] = { drives_display = false }
 dofile(os.getenv("ROOT") .. "/default/hypr/looknfeel.lua")
 assert(set["misc.bell_sound"] == (supported and "none" or nil))
 assert(set["misc.startup_hold_layer"] == (supported and "overlay:omarchy-background" or nil))
@@ -34,6 +35,29 @@ assert(set["cursor.hide_at_startup"] == (supported or nil))
 LUA
 done
 pass "look and feel mutes bells, holds the splash's frame and hides the startup cursor only when the running compositor supports them"
+
+for nvidia_display in false true; do
+  OMARCHY_NVIDIA_DISPLAY="$nvidia_display" lua - <<'LUA' || fail "fullscreen scanout follows the display GPU"
+local nvidia_display = os.getenv("OMARCHY_NVIDIA_DISPLAY") == "true"
+local set = {}
+hl = {
+  get_config = function() return nil end,
+  config = function(config)
+    for section, options in pairs(config) do
+      for option, value in pairs(options) do
+        set[section .. "." .. option] = value
+      end
+    end
+  end,
+  curve = function() end,
+  animation = function() end,
+}
+package.loaded["default.hypr.nvidia"] = { drives_display = nvidia_display }
+dofile(os.getenv("ROOT") .. "/default/hypr/looknfeel.lua")
+assert(set["render.direct_scanout"] == (nvidia_display and 2 or 1), tostring(set["render.direct_scanout"]))
+LUA
+done
+pass "fullscreen windows are scanned out directly, except only games when NVIDIA drives the display"
 
 run_application_bindings() {
   local home="$1"
