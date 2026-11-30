@@ -234,16 +234,15 @@ if [[ $output == *"omarchy update perform"* ]]; then
 fi
 pass "hidden update perform compatibility wrapper is not shown"
 
-# These three are install-time plumbing the ISO and install leaves call, so
-# they stay out of the listing a user browses -- while still routing, because
-# those callers use the CLI. A GROUP_DESCRIPTIONS entry would put the group
-# back in the top-level listing even with every command in it hidden, which is
-# why apply has none.
+# Hidden-only groups stay out of the listing a user browses, while their
+# commands still route for callers that use them directly.
 output=$(timeout 5 "$CLI")
-if [[ $output == *"apply"* ]]; then
-  fail "a group whose commands are all hidden stays out of the top-level listing"
-fi
-pass "a group whose commands are all hidden stays out of the top-level listing"
+for group in apply clipboard installed; do
+  if grep -Eq "^  $group[[:space:]]" <<<"$output"; then
+    fail "hidden-only group $group stays out of the top-level listing"
+  fi
+done
+pass "hidden-only groups stay out of the top-level listing"
 
 for internal in omarchy-apply-system omarchy-apply-hardware omarchy-apply-lock; do
   if jq -e --arg binary "$internal" '.commands[] | select(.binary == $binary)' "$commands_json_file" >/dev/null; then
@@ -257,6 +256,12 @@ pass "install-time setup plumbing is hidden from the setup wizards"
 
 output=$(timeout 5 "$CLI" apply hardware --help)
 assert_output_contains "hidden setup plumbing still routes" "$output" "omarchy-apply-hardware"
+
+output=$(timeout 5 "$CLI" clipboard paste text --help)
+assert_output_contains "hidden clipboard command still routes" "$output" "omarchy-clipboard-paste-text"
+
+output=$(timeout 5 "$CLI" installed service dropbox --help)
+assert_output_contains "hidden installed check still routes" "$output" "omarchy-installed-service-dropbox"
 
 output=$("$CLI" screenshot --help)
 assert_output_contains "root alias resolves to command help" "$output" "omarchy-capture-screenshot"
