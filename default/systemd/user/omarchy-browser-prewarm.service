@@ -5,9 +5,9 @@ Description=Keep the default browser running hidden so it opens instantly
 After=graphical-session.target
 PartOf=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
-# An idle browser holds about 300 MB. A 16 GB machine reports a little under
-# 15 GiB, and below that the memory is worth more than the startup time.
-ConditionMemory=>=14G
+# The browser settles near 380 MB, which 8 GB can spare: that reports 5.6-7.6
+# GiB as graphics takes up to 2 GB of it, where 4 GB reports under 4 GiB.
+ConditionMemory=>=5G
 
 [Service]
 Type=exec
