@@ -269,7 +269,6 @@
   "ownerSetup.finalizeWarning": "La finalització de l'usuari ha generat errors (mira %1).",
   "ownerSetup.keyboardFailed": "La configuració no ha pogut establir una disposició de teclat en aquesta màquina.",
   "ownerSetup.keyboardRetry": "No s'ha pogut establir la disposició de teclat %1. Torna-la a triar.",
-  "ownerSetup.progress": "Configurant la màquina",
   "ownerSetup.rebootNo": "No, continua configurant",
   "ownerSetup.rebootNote": "La configuració es reprendrà després del reinici.",
   "ownerSetup.rebootPrompt": "Reiniciar aquesta màquina?",

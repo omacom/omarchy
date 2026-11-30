@@ -271,7 +271,6 @@
   "ownerSetup.finalizeWarning": "Завершение настройки пользователя завершилось с ошибками (см. %1).",
   "ownerSetup.keyboardFailed": "Не удалось установить раскладку клавиатуры на этом компьютере.",
   "ownerSetup.keyboardRetry": "Не удалось установить раскладку клавиатуры %1. Выберите её снова.",
-  "ownerSetup.progress": "Настройка компьютера",
   "ownerSetup.rebootNo": "Нет, продолжить настройку",
   "ownerSetup.rebootNote": "Настройка продолжится после перезагрузки.",
   "ownerSetup.rebootPrompt": "Перезагрузить компьютер?",

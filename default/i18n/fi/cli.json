@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "Käyttäjän viimeistelyssä raportoitiin virheitä (katso %1).",
   "ownerSetup.keyboardFailed": "Asennus ei voinut asettaa näppäimistöasettelua tällä koneella.",
   "ownerSetup.keyboardRetry": "Näppäimistöasettelua %1 ei voitu asettaa. Valitse se uudelleen.",
-  "ownerSetup.progress": "Asennetaan konettasi",
   "ownerSetup.rebootNo": "Ei, jatka asennusta",
   "ownerSetup.rebootNote": "Asennus jatkuu uudelleenkäynnistyksen jälkeen.",
   "ownerSetup.rebootPrompt": "Käynnistetäänkö kone uudelleen?",

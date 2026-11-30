@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "Beim Fertigstellen des Benutzers wurden Fehler gemeldet (siehe %1).",
   "ownerSetup.keyboardFailed": "Die Einrichtung konnte auf diesem Gerät kein Tastaturlayout festlegen.",
   "ownerSetup.keyboardRetry": "Das Tastaturlayout %1 konnte nicht festgelegt werden. Bitte erneut auswählen.",
-  "ownerSetup.progress": "Dein Gerät wird eingerichtet",
   "ownerSetup.rebootNo": "Nein, weiter einrichten",
   "ownerSetup.rebootNote": "Die Einrichtung startet nach dem Neustart erneut.",
   "ownerSetup.rebootPrompt": "Dieses Gerät neu starten?",

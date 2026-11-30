@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "Ukamilishaji wa mtumiaji umeripoti hitilafu (angalia %1).",
   "ownerSetup.keyboardFailed": "Usanidi haukuweza kuweka mkao wa kibodi kwenye mashine hii.",
   "ownerSetup.keyboardRetry": "Haikuweza kuweka mkao wa kibodi wa %1. Uchague tena.",
-  "ownerSetup.progress": "Inasanidi mashine yako",
   "ownerSetup.rebootNo": "Hapana, endelea kusanidi",
   "ownerSetup.rebootNote": "Usanidi huanza tena baada ya kuwasha upya.",
   "ownerSetup.rebootPrompt": "Washa upya mashine hii?",

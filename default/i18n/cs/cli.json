@@ -269,7 +269,6 @@
   "ownerSetup.finalizeWarning": "Dokončení nastavení uživatele hlásí chyby (viz %1).",
   "ownerSetup.keyboardFailed": "Nastavení nemohlo na tomto počítači nastavit rozložení klávesnice.",
   "ownerSetup.keyboardRetry": "Rozložení klávesnice %1 se nepodařilo nastavit. Vyberte je znovu.",
-  "ownerSetup.progress": "Nastavování vašeho počítače",
   "ownerSetup.rebootNo": "Ne, pokračovat v nastavení",
   "ownerSetup.rebootNote": "Nastavení se po restartu spustí znovu.",
   "ownerSetup.rebootPrompt": "Restartovat tento počítač?",

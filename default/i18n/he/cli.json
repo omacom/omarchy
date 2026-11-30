@@ -269,7 +269,6 @@
   "ownerSetup.finalizeWarning": "בסיום הגדרת המשתמש דווחו שגיאות (ראו %1).",
   "ownerSetup.keyboardFailed": "ההגדרה לא הצליחה לקבוע פריסת מקלדת במחשב זה.",
   "ownerSetup.keyboardRetry": "לא ניתן היה לקבוע את פריסת המקלדת %1. יש לבחור אותה שוב.",
-  "ownerSetup.progress": "מגדיר את המחשב שלך",
   "ownerSetup.rebootNo": "לא, להמשיך בהגדרה",
   "ownerSetup.rebootNote": "ההגדרה תתחיל שוב לאחר ההפעלה מחדש.",
   "ownerSetup.rebootPrompt": "להפעיל מחדש את המחשב?",

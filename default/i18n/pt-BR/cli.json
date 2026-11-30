@@ -269,7 +269,6 @@
   "ownerSetup.finalizeWarning": "A finalização do usuário relatou erros (veja %1).",
   "ownerSetup.keyboardFailed": "A configuração não conseguiu definir um layout de teclado nesta máquina.",
   "ownerSetup.keyboardRetry": "Não foi possível definir o layout de teclado %1. Escolha-o novamente.",
-  "ownerSetup.progress": "Configurando sua máquina",
   "ownerSetup.rebootNo": "Não, continuar configurando",
   "ownerSetup.rebootNote": "A configuração recomeça após a reinicialização.",
   "ownerSetup.rebootPrompt": "Reiniciar esta máquina?",

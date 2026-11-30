@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "Foydalanuvchini yakunlashda xatoliklar qayd etildi (%1 ga qarang).",
   "ownerSetup.keyboardFailed": "Sozlash ushbu qurilmada klaviatura tartibini o‘rnata olmadi.",
   "ownerSetup.keyboardRetry": "%1 klaviatura tartibini o‘rnatib bo‘lmadi. Uni qayta tanlang.",
-  "ownerSetup.progress": "Qurilmangiz sozlanmoqda",
   "ownerSetup.rebootNo": "Yo‘q, sozlashni davom ettirish",
   "ownerSetup.rebootNote": "Qayta yuklangandan keyin sozlash yana boshlanadi.",
   "ownerSetup.rebootPrompt": "Qurilma qayta yuklansinmi?",

@@ -265,7 +265,6 @@
   "ownerSetup.finalizeWarning": "Finalisasi pengguna melaporkan kesalahan (lihat %1).",
   "ownerSetup.keyboardFailed": "Penyiapan tidak dapat mengatur tata letak keyboard di mesin ini.",
   "ownerSetup.keyboardRetry": "Tidak dapat mengatur tata letak keyboard %1. Pilih lagi.",
-  "ownerSetup.progress": "Menyiapkan mesin Anda",
   "ownerSetup.rebootNo": "Tidak, lanjutkan penyiapan",
   "ownerSetup.rebootNote": "Penyiapan dimulai lagi setelah reboot.",
   "ownerSetup.rebootPrompt": "Reboot mesin ini?",

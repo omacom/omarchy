@@ -265,7 +265,6 @@
   "ownerSetup.finalizeWarning": "사용자 설정 마무리에 오류가 있습니다 (%1 확인).",
   "ownerSetup.keyboardFailed": "이 컴퓨터에서 키보드 레이아웃을 설정할 수 없습니다.",
   "ownerSetup.keyboardRetry": "%1 키보드 레이아웃을 설정할 수 없습니다. 다시 선택하세요.",
-  "ownerSetup.progress": "컴퓨터 설정 중",
   "ownerSetup.rebootNo": "아니요, 설정 계속",
   "ownerSetup.rebootNote": "재부팅 후 설정이 다시 시작됩니다.",
   "ownerSetup.rebootPrompt": "이 컴퓨터를 재부팅할까요?",

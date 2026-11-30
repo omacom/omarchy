@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "පරිශීලක අවසන් කිරීමේදී දෝෂ වාර්තා විය (%1 බලන්න).",
   "ownerSetup.keyboardFailed": "මෙම යන්ත්‍රයේ යතුරුපුවරු සැකසුම සැකසිය නොහැකි විය.",
   "ownerSetup.keyboardRetry": "%1 යතුරුපුවරු සැකසුම සැකසිය නොහැකි විය. එය නැවත තෝරන්න.",
-  "ownerSetup.progress": "ඔබේ යන්ත්‍රය සකසමින්",
   "ownerSetup.rebootNo": "නැත, සැකසීම දිගටම කරන්න",
   "ownerSetup.rebootNote": "නැවත ආරම්භ කිරීමෙන් පසු සැකසුම යළි ආරම්භ වේ.",
   "ownerSetup.rebootPrompt": "මෙම යන්ත්‍රය නැවත ආරම්භ කරන්නද?",

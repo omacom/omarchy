@@ -271,7 +271,6 @@
   "ownerSetup.finalizeWarning": "Zaključevanje uporabnika je javilo napake (glej %1).",
   "ownerSetup.keyboardFailed": "Namestitev ni mogla nastaviti razporeditve tipkovnice na tem računalniku.",
   "ownerSetup.keyboardRetry": "Razporeditve tipkovnice %1 ni bilo mogoče nastaviti. Izberite jo znova.",
-  "ownerSetup.progress": "Nastavljanje računalnika",
   "ownerSetup.rebootNo": "Ne, nadaljuj namestitev",
   "ownerSetup.rebootNote": "Namestitev se po ponovnem zagonu znova zažene.",
   "ownerSetup.rebootPrompt": "Znova zagnati računalnik?",

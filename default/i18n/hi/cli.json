@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "उपयोगकर्ता को अंतिम रूप देने में त्रुटियाँ आईं (%1 देखें)।",
   "ownerSetup.keyboardFailed": "सेटअप इस मशीन पर कीबोर्ड लेआउट सेट नहीं कर सका।",
   "ownerSetup.keyboardRetry": "%1 कीबोर्ड लेआउट सेट नहीं हो सका। इसे फिर से चुनें।",
-  "ownerSetup.progress": "आपकी मशीन सेट अप हो रही है",
   "ownerSetup.rebootNo": "नहीं, सेटअप जारी रखें",
   "ownerSetup.rebootNote": "रीबूट के बाद सेटअप फिर शुरू होगा।",
   "ownerSetup.rebootPrompt": "इस मशीन को रीबूट करें?",

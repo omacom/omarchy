@@ -269,7 +269,6 @@
   "ownerSetup.finalizeWarning": "La finalizzazione utente ha segnalato errori (vedi %1).",
   "ownerSetup.keyboardFailed": "Impossibile impostare un layout tastiera su questo computer.",
   "ownerSetup.keyboardRetry": "Impossibile impostare il layout tastiera %1. Sceglilo di nuovo.",
-  "ownerSetup.progress": "Configurazione del computer",
   "ownerSetup.rebootNo": "No, continua configurazione",
   "ownerSetup.rebootNote": "La configurazione riprende dopo il riavvio.",
   "ownerSetup.rebootPrompt": "Riavviare questo computer?",

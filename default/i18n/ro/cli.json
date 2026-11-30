@@ -269,7 +269,6 @@
   "ownerSetup.finalizeWarning": "Finalizarea utilizatorului a raportat erori (vezi %1).",
   "ownerSetup.keyboardFailed": "Configurarea nu a putut seta o dispunere a tastaturii pe acest computer.",
   "ownerSetup.keyboardRetry": "Nu s-a putut seta dispunerea de tastatură %1. Alege-o din nou.",
-  "ownerSetup.progress": "Se configurează computerul",
   "ownerSetup.rebootNo": "Nu, continuă configurarea",
   "ownerSetup.rebootNote": "Configurarea începe din nou după repornire.",
   "ownerSetup.rebootPrompt": "Repornești acest computer?",

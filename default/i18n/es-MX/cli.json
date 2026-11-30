@@ -269,7 +269,6 @@
   "ownerSetup.finalizeWarning": "La finalización del usuario reportó errores (ver %1).",
   "ownerSetup.keyboardFailed": "La configuración no pudo establecer la distribución del teclado en este equipo.",
   "ownerSetup.keyboardRetry": "No se pudo establecer la distribución de teclado %1. Elígela de nuevo.",
-  "ownerSetup.progress": "Configurando tu equipo",
   "ownerSetup.rebootNo": "No, seguir configurando",
   "ownerSetup.rebootNote": "La configuración se reanudará después del reinicio.",
   "ownerSetup.rebootPrompt": "¿Reiniciar este equipo?",

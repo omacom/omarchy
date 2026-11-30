@@ -265,7 +265,6 @@
   "ownerSetup.finalizeWarning": "Penyelesaian pengguna melaporkan ralat (lihat %1).",
   "ownerSetup.keyboardFailed": "Persediaan tidak dapat menetapkan susun atur papan kekunci pada mesin ini.",
   "ownerSetup.keyboardRetry": "Tidak dapat menetapkan susun atur papan kekunci %1. Pilih semula.",
-  "ownerSetup.progress": "Menyediakan mesin anda",
   "ownerSetup.rebootNo": "Tidak, teruskan persediaan",
   "ownerSetup.rebootNote": "Persediaan bermula semula selepas but semula.",
   "ownerSetup.rebootPrompt": "But semula mesin ini?",

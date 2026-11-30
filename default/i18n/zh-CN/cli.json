@@ -265,7 +265,6 @@
   "ownerSetup.finalizeWarning": "用户收尾出现错误（见 %1）。",
   "ownerSetup.keyboardFailed": "无法在此设备上设置键盘布局。",
   "ownerSetup.keyboardRetry": "无法设置 %1 键盘布局。请重新选择。",
-  "ownerSetup.progress": "正在设置你的设备",
   "ownerSetup.rebootNo": "否，继续设置",
   "ownerSetup.rebootNote": "重启后将重新开始设置。",
   "ownerSetup.rebootPrompt": "重启此设备？",
