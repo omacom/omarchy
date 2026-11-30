@@ -288,7 +288,7 @@ attempt() {
   render_setup_static() { :; }
   render_setup_dynamic() { :; }
   render_setup_finish() { :; }
-  hand_icon_to_cover() { :; }
+  record_finished_icon() { :; }
   SHOW_CURSOR=""
   run_setup
 }

@@ -468,13 +468,6 @@ pass "off a virtual console the layout is persisted and checked without loadkeys
   pass "the finished icon's place is measured in kmscon's pixels"
 )
 
-# The startup cover keeps its own copy of the icon to draw after setup, which
-# must stay the one setup draws.
-icon_mask() { grep -oE '\b[01]{15}\b' "$1" | tr -d '\n'; }
-cover_mask=$(icon_mask "$ROOT/shell/startup-cover.qml")
-(( ${#cover_mask} == 225 )) && [[ $cover_mask == "$(icon_mask "$ROOT/install/provisioning/progress-icon.sh")" ]] ||
-  fail "the startup cover draws the icon setup draws"
-pass "the startup cover draws the icon setup draws"
 
 # The steps around the keyboard: the language first boot opens in and applies,
 # the order of the account questions, and the console font that decides what
@@ -1146,36 +1139,34 @@ printf '%s\n' "log: kmscon Revision v10.1.0" "font_pango: Using [JetBrainsMono N
 [[ -z $(omarchy_kmscon_cell_size "$tmp/no-such-log") ]] || fail "no log, no cell"
 pass "kmscon's cell is read from the last start it logged"
 
-# The owner's first login adopts setup's picture only where setup painted it,
-# and only until the first shell takes the description.
+# The owner's first login adopts the picture setup painted, in the boot that
+# ran setup, until its first shell takes it.
 env_home=$tmp/env-home
 mkdir -p "$env_home/.local/state/omarchy"
 adopts() {
-  HOME=$env_home sh -c '. "$1"; echo "${AQ_SPLASH_ADOPT:-}"' sh <(sed 's|/run/omarchy-provision-owner/finished-icon-shown|'"$tmp/finished-icon-shown"'|; s|/run/omarchy-splash-hold/adopt|'"$tmp/no-hold"'|' "$ROOT/default/uwsm/env.d/10-omarchy")
+  HOME=$env_home sh -c '. "$1"; echo "${AQ_SPLASH_ADOPT:-}"' sh <(sed 's|/run/omarchy-provision-owner|'"$tmp/provision-run"'|; s|/run/omarchy-splash-hold/adopt|'"$tmp/no-hold"'|' "$ROOT/default/uwsm/env.d/10-omarchy")
 }
 [[ -z $(adopts) ]] || fail "an ordinary login adopts nothing"
-touch "$env_home/.local/state/omarchy/setup-cover"
-[[ -z $(adopts) ]] || fail "a login after setup that painted nothing adopts nothing"
-touch "$tmp/finished-icon-shown"
-[[ $(adopts) == 1 ]] || fail "the first login after setup adopts the icon setup painted"
-rm "$env_home/.local/state/omarchy/setup-cover"
+touch "$env_home/.local/state/omarchy/setup-cover.png"
+[[ -z $(adopts) ]] || fail "a picture left from an earlier boot is not adopted"
+mkdir -p "$tmp/provision-run"
+[[ $(adopts) == 1 ]] || fail "the first login after setup adopts the picture setup painted"
+rm "$env_home/.local/state/omarchy/setup-cover.png"
 [[ -z $(adopts) ]] || fail "a later login adopts nothing"
-pass "only the first login after setup adopts the icon setup painted"
+pass "only the first login after setup adopts the picture setup painted"
 
-# Setup hands its finished icon to the painter and to the owner's first login
-# in the one line both read: the console's visible size, where the icon is in
-# kmscon's cells, and kmscon's colours. It runs in a subshell so its stubs and
-# the icon's layout stay out of the tests after it.
+# Setup tells the painter where it drew the icon: the console's visible size,
+# the icon's place in kmscon's cells, and whose first login gets the picture.
+# It runs in a subshell so its stubs and the icon's layout stay out of the
+# tests after it.
 (
   # shellcheck disable=SC1091
   source "$ROOT/install/provisioning/progress-icon.sh"
   fb=$tmp/fb0
-  mkdir -p "$fb" "$tmp/owner-home"
-  source <(sed -n '/^hand_icon_to_cover() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" | sed "s|/sys/class/graphics/fb0|$fb|g")
+  mkdir -p "$fb"
+  source <(sed -n '/^record_finished_icon() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" | sed "s|/sys/class/graphics/fb0|$fb|g")
   KMSCON_STATE=$tmp/kmscon-state FINISHED_ICON=$tmp/kmscon-state/finished-icon username=owner
   mkdir -p "$KMSCON_STATE"
-  getent() { printf 'owner:x:1001:1001::%s:/bin/bash\n' "$tmp/owner-home"; }
-  runuser() { shift 3; "$@"; }
   progress_icon_term_size() { echo "42 160"; }
   progress_icon_cell_size() { echo "8 16"; }
   progress_icon_layout /dev/null 78
@@ -1183,18 +1174,15 @@ pass "only the first login after setup adopts the icon setup painted"
   # The visible mode, not the framebuffer, which can be allocated taller.
   echo "U:1280x800p-0" >"$fb/modes"
   echo "1280,1600" >"$fb/virtual_size"
-  hand_icon_to_cover
-  icon="1280 800 520 210 16 19 #1a1b26 #9ece6a"
-  [[ $(<"$FINISHED_ICON") == "$icon" ]] || fail "the painter is told where setup drew the icon" "$(cat "$FINISHED_ICON" 2>&1)"
-  [[ $(<"$tmp/owner-home/.local/state/omarchy/setup-cover") == "$icon" ]] ||
-    fail "the owner's first login is told where setup drew the icon" "$(cat "$tmp/owner-home/.local/state/omarchy/setup-cover" 2>&1)"
+  record_finished_icon
+  [[ $(<"$FINISHED_ICON") == "1280 800 520 210 16 19 owner" ]] ||
+    fail "the painter is told where setup drew the icon, and for whom" "$(cat "$FINISHED_ICON" 2>&1)"
   [[ ! -e $FINISHED_ICON.new ]] || fail "the painter's file is moved into place whole"
-  pass "setup hands its finished icon to the painter and the owner's first login"
+  pass "setup tells the painter where it drew the icon, and for whom"
 
-  # No framebuffer to measure, nothing handed over, and setup carries on.
-  rm -f "$FINISHED_ICON" "$fb/modes" "$fb/virtual_size" "$tmp/owner-home/.local/state/omarchy/setup-cover"
-  ( set -euo pipefail; hand_icon_to_cover ) || fail "a machine without a framebuffer still finishes setup"
-  [[ ! -e $FINISHED_ICON && ! -e $tmp/owner-home/.local/state/omarchy/setup-cover ]] ||
-    fail "a machine without a framebuffer hands over no icon"
-  pass "a machine without a framebuffer hands over no icon and finishes setup"
+  # No framebuffer to measure, nothing recorded, and setup carries on.
+  rm -f "$FINISHED_ICON" "$fb/modes" "$fb/virtual_size"
+  ( set -euo pipefail; record_finished_icon ) || fail "a machine without a framebuffer still finishes setup"
+  [[ ! -e $FINISHED_ICON ]] || fail "a machine without a framebuffer records no icon"
+  pass "a machine without a framebuffer records no icon and finishes setup"
 )

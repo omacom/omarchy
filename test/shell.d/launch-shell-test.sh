@@ -21,8 +21,9 @@ trap cleanup EXIT
 fake_bin="$test_tmp/bin"
 shell_root="$test_tmp/root"
 launch_home="$test_tmp/home"
+launch_runtime="$test_tmp/runtime"
 startup_wallpaper="$test_tmp/Selected wallpaper.webp"
-mkdir -p "$fake_bin" "$shell_root/shell" "$launch_home/.local/state/omarchy/current"
+mkdir -p "$fake_bin" "$shell_root/shell" "$launch_home/.local/state/omarchy/current" "$launch_runtime"
 touch "$startup_wallpaper"
 ln -s "$startup_wallpaper" "$launch_home/.local/state/omarchy/current/background"
 
@@ -44,7 +45,7 @@ cat >"$fake_bin/quickshell" <<'SH'
 # supervise.
 if [[ $* == *"/startup-cover.qml" ]]; then
   printf '%s\n' "$*" >>"${OMARCHY_TEST_COVER_LOG:-/dev/null}"
-  printf 'icon=%s\n' "${OMARCHY_STARTUP_COVER_ICON-unset}" >>"${OMARCHY_TEST_COVER_ENV_LOG:-/dev/null}"
+  printf 'image=%s\n' "${OMARCHY_STARTUP_COVER_IMAGE-unset}" >>"${OMARCHY_TEST_COVER_ENV_LOG:-/dev/null}"
   exit 0
 fi
 
@@ -52,7 +53,7 @@ printf '%s\n' "$*" >>"$OMARCHY_TEST_QS_LOG"
 printf 'watcher=%s popup=%s crash-handler-off=%s background=%s\n' \
   "${QS_DISABLE_FILE_WATCHER:-unset}" "${QS_NO_RELOAD_POPUP:-unset}" \
   "${QS_DISABLE_CRASH_HANDLER:-unset}" "${OMARCHY_STARTUP_BACKGROUND:-unset}" >>"$OMARCHY_TEST_QS_ENV_LOG"
-[[ -z ${OMARCHY_STARTUP_COVER_ICON+set} ]] || printf 'icon=%s\n' "$OMARCHY_STARTUP_COVER_ICON" >>"$OMARCHY_TEST_QS_ENV_LOG"
+[[ -z ${OMARCHY_STARTUP_COVER_IMAGE+set} ]] || printf 'image=%s\n' "$OMARCHY_STARTUP_COVER_IMAGE" >>"$OMARCHY_TEST_QS_ENV_LOG"
 
 launches=$(wc -l <"$OMARCHY_TEST_QS_LOG")
 status=$(awk -v n="$launches" 'NR == n { print; found = 1 } END { if (!found) print "0" }' <<<"$OMARCHY_TEST_QS_STATUSES")
@@ -118,6 +119,7 @@ launch_shell() {
 
   PATH="$fake_bin:$PATH" \
   HOME="$launch_home" \
+  XDG_RUNTIME_DIR="$launch_runtime" \
   OMARCHY_PATH="$shell_root" \
   OMARCHY_SESSION_ID=test-session \
   OMARCHY_TEST_COVER_LOG="$cover_log" \
@@ -173,29 +175,29 @@ pass "only a session's first shell starts with the startup cover"
 
 # A login with nothing from setup gets the ordinary cover.
 launch_shell '0' || fail "a first shell launches"
-cover_started && grep -Fx 'icon=' "$cover_env_log" >/dev/null ||
-  fail "an ordinary login's cover is told of no setup icon" "$(<"$cover_env_log")"
+cover_started && grep -Fx 'image=' "$cover_env_log" >/dev/null ||
+  fail "an ordinary login's cover is shown no picture from setup" "$(<"$cover_env_log")"
 pass "an ordinary login's cover draws the boot logo"
 
-# The first login after first-boot setup covers it with setup's finished icon,
+# The first login after first-boot setup covers it with the picture setup left,
 # once: the next login, and a shell started again, get the ordinary cover.
-setup_cover="$launch_home/.local/state/omarchy/setup-cover"
-setup_icon="1280 800 520 210 16 19 #1a1b26 #9ece6a"
-echo "$setup_icon" >"$setup_cover"
+setup_cover="$launch_home/.local/state/omarchy/setup-cover.png"
+taken="$launch_runtime/omarchy-setup-cover.png"
+echo picture >"$setup_cover"
 launch_shell '0' || fail "the first shell after setup launches"
-cover_started && grep -Fx "icon=$setup_icon" "$cover_env_log" >/dev/null ||
-  fail "the first cover after setup is told where setup drew its icon" "$(<"$cover_env_log")"
-[[ ! -e $setup_cover ]] || fail "the setup icon is taken by the first login"
-grep -F "icon=" "$qs_env_log" >/dev/null && fail "the shell itself is not told of the setup icon"
+cover_started && grep -Fx "image=$taken" "$cover_env_log" >/dev/null && [[ $(<"$taken") == "picture" ]] ||
+  fail "the first cover after setup shows the picture setup left" "$(<"$cover_env_log")"
+[[ ! -e $setup_cover ]] || fail "the picture is taken by the first login"
+grep -F "image=" "$qs_env_log" >/dev/null && fail "the shell itself is not shown the picture"
 launch_shell '0' || fail "the next first shell launches"
-cover_started && grep -Fx 'icon=' "$cover_env_log" >/dev/null ||
+cover_started && grep -Fx 'image=' "$cover_env_log" >/dev/null ||
   fail "the next login's cover is the ordinary one" "$(<"$cover_env_log")"
-echo "$setup_icon" >"$setup_cover"
+echo picture >"$setup_cover"
 echo test-session >"$session_marker"
 launch_shell '0' || fail "a restarted shell launches"
-[[ ! -e $setup_cover ]] || fail "a restarted shell takes the setup icon too, so no later login shows it"
+[[ ! -e $setup_cover ]] || fail "a restarted shell takes the picture too, so no later login shows it"
 rm "$session_marker"
-pass "only the first login after setup covers it with setup's icon"
+pass "only the first login after setup covers it with setup's picture"
 
 # Qt leaves through _exit(), so no signal is raised at all.
 launch_shell $'255\n0' || fail "a shell that died on a Wayland error is relaunched"
