@@ -83,18 +83,28 @@ Item {
   }
 
   function iconSource(icon) {
-    var value = String(icon || "")
-    if (value.length === 0) return Quickshell.iconPath("application-x-executable", true)
-    if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0) return value
-    if (value.charAt(0) === "/") return Util.fileUrl(value)
-    // Prefer the context-limited app/device index. An unconstrained themed
-    // lookup can resolve an app name such as "zoom" to an action icon instead.
-    var found = root.iconIndex[value]
     var revision = root.themeRevision
-    if (found) return Util.fileUrl(found) + (found.indexOf(root.userIconsPath) === 0 ? "?theme=" + revision : "")
-    var themed = Quickshell.iconPath(value, true)
-    if (themed.length > 0) return themed
-    return Quickshell.iconPath("application-x-executable", true)
+    function indexedUrl(name) {
+      var path = root.iconIndex && Object.prototype.hasOwnProperty.call(root.iconIndex, name) ? root.iconIndex[name] : ""
+      return path ? Util.fileUrl(path) + (path.indexOf(root.userIconsPath) === 0 ? "?theme=" + revision : "") : ""
+    }
+    function lookup(name) {
+      var value = String(name || "")
+      if (value.length === 0) return ""
+      if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0) return value
+      if (value.charAt(0) === "/") return Util.fileUrl(value)
+      // Prefer the context-limited app/device index. An unconstrained themed
+      // lookup can resolve an app name such as "zoom" to an action icon instead.
+      var found = indexedUrl(value)
+      if (found) return found
+      return Quickshell.iconPath(value, true)
+    }
+    var candidates = Array.isArray(icon) ? icon : [icon]
+    for (var i = 0; i < candidates.length; i++) {
+      var resolved = lookup(candidates[i])
+      if (resolved.length > 0) return resolved
+    }
+    return indexedUrl("application-x-executable") || Quickshell.iconPath("application-x-executable", true)
   }
 
   // The shell may start before first-install packages have finished placing
@@ -206,17 +216,21 @@ Item {
   function iconIndexScanCommand() {
     // List one winning app/device icon per basename across the XDG icon dirs
     // and /usr/share/pixmaps as "<path>" lines. Some desktop entries, such as
-    // Print Settings, use device icons like "printer" instead of app icons.
+    // Print Settings, use device icons like "printer" instead of app icons,
+    // and the generic application-x-executable fallback PNG lives under
+    // mimetypes (where Qt's Adwaita lookup otherwise picks the 16x16 PNG, and
+    // Adwaita's scalable SVG uses nested clipPaths that QtSvg misrenders).
     // Deduplicating in awk keeps SVG ahead of PNG, preserves XDG directory
-    // precedence, picks the largest PNG size within a directory, and avoids
-    // streaming thousands of shadowed duplicates into QML.
+    // precedence, prefers Adwaita/AdwaitaLegacy/hicolor over unrelated themes
+    // within a directory, picks the largest PNG size, and avoids streaming
+    // thousands of shadowed duplicates into QML.
     return [
       'dirs=("$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons");',
       'IFS=":" read -ra xdg_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}";',
       'for d in "${xdg_dirs[@]}"; do [[ -n $d ]] && dirs+=("$d/icons"); done;',
       '{',
       '  for base in "${dirs[@]}"; do',
-      '    [[ -d $base ]] && find "$base" \\( -path "*/apps/*" -o -path "*/devices/*" \\) \\( -name "*.svg" -o -name "*.png" \\) 2>/dev/null;',
+      '    [[ -d $base ]] && find "$base" \\( \\( -path "*/apps/*" -o -path "*/devices/*" \\) \\( -name "*.svg" -o -name "*.png" \\) -o \\( -path "*/mimetypes/*" -name "application-x-executable.png" \\) \\) 2>/dev/null;',
       '    echo;',
       '  done;',
       '  find /usr/share/pixmaps -maxdepth 1 \\( -name "*.svg" -o -name "*.png" \\) 2>/dev/null;',
@@ -226,14 +240,15 @@ Item {
       '  name = $0; sub(/^.*\\//, "", name); sub(/\\.[^.]+$/, "", name);',
       '  if (!length(name)) next;',
       '  is_png = !/\\.svg$/;',
+      '  tier = ($0 ~ /\\/(Adwaita|AdwaitaLegacy|hicolor)\\//) ? 0 : ($0 ~ /\\/HighContrast\\//) ? 2 : 1;',
       '  sz = is_png && match($0, /\\/[0-9]+x[0-9]+[@\\/]/) ? substr($0, RSTART + 1) + 0 : 0;',
       '  if (!(name in best)) {',
       '    order[++count] = name;',
-      '    best[name] = $0; best_png[name] = is_png; best_dir[name] = dir; best_sz[name] = sz;',
+      '    best[name] = $0; best_png[name] = is_png; best_dir[name] = dir; best_tier[name] = tier; best_sz[name] = sz;',
       '  } else if (!is_png) {',
-      '    if (best_png[name]) { best[name] = $0; best_png[name] = 0; best_dir[name] = dir; best_sz[name] = 0 }',
-      '  } else if (best_png[name] && (dir < best_dir[name] || (dir == best_dir[name] && sz > best_sz[name]))) {',
-      '    best[name] = $0; best_dir[name] = dir; best_sz[name] = sz;',
+      '    if (best_png[name] || (dir == best_dir[name] && tier < best_tier[name])) { best[name] = $0; best_png[name] = 0; best_dir[name] = dir; best_tier[name] = tier; best_sz[name] = 0 }',
+      '  } else if (best_png[name] && (dir < best_dir[name] || (dir == best_dir[name] && (tier < best_tier[name] || (tier == best_tier[name] && sz > best_sz[name]))))) {',
+      '    best[name] = $0; best_dir[name] = dir; best_tier[name] = tier; best_sz[name] = sz;',
       '  }',
       '}',
       'END {',
