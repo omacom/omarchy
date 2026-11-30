@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# omarchy:summary=Toggles the focused window's border between half brightness and the theme's color.
+
+omarchy-hyprland-toggle window-dim-borders

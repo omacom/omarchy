@@ -193,6 +193,12 @@
   "appearance.windows.gaps-off": {
     "label": "Window Gaps Off"
   },
+  "appearance.windows.dim-borders-on": {
+    "label": "Dim Borders On"
+  },
+  "appearance.windows.dim-borders-off": {
+    "label": "Dim Borders Off"
+  },
   "appearance.windows.corners": {
     "label": "Window Corners"
   },
