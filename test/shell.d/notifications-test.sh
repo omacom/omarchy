@@ -69,3 +69,62 @@ layers=$(node -e '
 ' "$service")
 [[ $layers == "Top Overlay Overlay Overlay" ]] || fail "notifications sit below the boot startup cover until reveal finishes" "$layers"
 pass "notifications sit below the boot startup cover until reveal finishes"
+
+require_quickshell "notification deck layout binding-loop test"
+
+if ! command -v dbus-run-session >/dev/null 2>&1; then
+  skip "dbus-run-session not installed; skipping notification QML binding-loop test"
+  exit 0
+fi
+
+# Run the real Service.qml + Toast.qml under a private session bus so
+# NotificationServer never collides with the desktop shell.
+qml_fixture_scratch
+trap 'qml_fixture_cleanup; rm -rf "$tmp"' EXIT
+
+config_dir="$QML_FIXTURE_TMP/notifications-layout"
+result="$QML_FIXTURE_TMP/result.json"
+QML_FIXTURE_LOG="$QML_FIXTURE_TMP/quickshell.log"
+mkdir -p "$config_dir"
+cp "$SHELL_TEST_DIR/fixtures/notifications-layout/shell.qml" "$config_dir/"
+ln -s "$ROOT/shell/Ui" "$config_dir/Ui"
+ln -s "$ROOT/shell/Commons" "$config_dir/Commons"
+
+OMARCHY_PATH="$ROOT" \
+OMARCHY_QML_TEST_RESULT="$result" \
+HOME="$QML_FIXTURE_TMP/home" \
+XDG_CONFIG_HOME="$QML_FIXTURE_TMP/home/.config" \
+XDG_CACHE_HOME="$QML_FIXTURE_TMP/home/.cache" \
+XDG_STATE_HOME="$QML_FIXTURE_TMP/home/.local/state" \
+QML2_IMPORT_PATH="$ROOT/shell${QML2_IMPORT_PATH:+:$QML2_IMPORT_PATH}" \
+QML_IMPORT_PATH="$ROOT/shell${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \
+PATH="$QML_FIXTURE_TMP/bin:$ROOT/bin:$PATH" \
+  dbus-run-session -- quickshell -p "$config_dir" --no-color >"$QML_FIXTURE_LOG" 2>&1 &
+QML_FIXTURE_PID=$!
+
+for _ in {1..150}; do
+  [[ -s $result ]] && break
+  if ! kill -0 "$QML_FIXTURE_PID" 2>/dev/null; then
+    sed -n '1,220p' "$QML_FIXTURE_LOG" >&2
+    fail "notification deck QML fixture exited before writing a result"
+  fi
+  sleep 0.1
+done
+
+[[ -s $result ]] || {
+  sed -n '1,220p' "$QML_FIXTURE_LOG" >&2
+  fail "notification deck QML fixture timed out"
+}
+
+if ! jq -e '.ok == true' "$result" >/dev/null; then
+  jq . "$result" >&2
+  sed -n '1,220p' "$QML_FIXTURE_LOG" >&2
+  fail "notification deck QML layout invariants hold"
+fi
+pass "notification deck QML layout invariants hold"
+
+if grep -q 'Binding loop detected' "$QML_FIXTURE_LOG"; then
+  grep -A 1 'Binding loop detected' "$QML_FIXTURE_LOG" >&2
+  fail "notification deck avoids placements and layout binding loops"
+fi
+pass "notification deck avoids placements and layout binding loops"

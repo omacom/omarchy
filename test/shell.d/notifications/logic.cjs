@@ -421,7 +421,7 @@ function newCapacityScope() {
     Style: { space: n => n, duration: n => n },
     departureDeadline: { running: false, start() {}, restart() {} },
     holding: () => s.pointerHolding === true,
-    snapshot: () => ({}), deckHeight: 0, retarget: () => {}, land: () => {}, layout: { placements: {} },
+    snapshot: () => ({}), deckHeight: 0, retarget: () => {}, land: () => {}, layout: { placements: {} }, layoutWith: () => ({ placements: {} }),
   }
   // Bare QML properties and service-qualified accesses are the same object.
   s.service = s
@@ -1327,6 +1327,123 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(open.placements.a1.width, 220)
   assert.equal(open.placements.a2.width, 380, 'opening a deck restores each card to its own width')
   assert.equal(open.width, 450)
+}
+
+{ // Deferred card size updates: synchronous Toast size changes triggered during
+  // placements / leaving / expanded / sole updates must queue to Qt.callLater
+  // instead of reading placements or incrementing layoutRevision mid-update,
+  // while preserving instant jumps for keyboard dismissals.
+  const s = newCapacityScope()
+  Object.assign(s, {
+    Layout, gap: 6, expanded: false, openDeck: '', hoverKey: '',
+    keyboardMode: false, keyboardKey: '', pendingSizes: {}, jumpedSinceMove: false,
+    sceneRun: { running: false, restart() { s.sceneRun.running = true }, stop() { s.sceneRun.running = false } },
+    t: 1, was: {}, deckWas: 0,
+    settled() {},
+    keepSelectionInReach() {},
+  })
+  runIn(s, 'at', 'layoutWith', 'snapshot', 'commit', 'retarget', 'land', 'landed', 'queueSize', 'flushSizes', 'applySizes', 'noteSize')
+  let notifyingPlacements = false, reentrantReads = 0, rev = 0, retargetCalls = 0
+  const baseRetarget = s.retarget
+  s.retarget = function(...args) { retargetCalls++; return baseRetarget.apply(this, args) }
+
+  let leavingState = {}
+  const syncToastSizes = () => {
+    const pl = s.placements
+    notifyingPlacements = true
+    try {
+      for (let i = 0; i < s.toasts.count; i++) {
+        const row = s.toasts.get(i)
+        const p = pl[row.key]
+        if (!p) continue
+        const h = (p.front || (s.expanded && s.hoverKey === row.key)) ? 93 : 58
+        const w = (s.hoverKey === row.key) ? 210 : 180
+        s.queueSize(row.key, w, h)
+      }
+    } finally {
+      notifyingPlacements = false
+    }
+  }
+  Object.defineProperty(s, 'layout', {
+    get() { return s.layoutWith(s.expanded, s.openDeck) }
+  })
+  Object.defineProperty(s, 'placements', {
+    get() {
+      if (notifyingPlacements) reentrantReads++
+      const out = {}
+      const base = s.layout.placements
+      for (const k in base) out[k] = base[k]
+      for (const k in s.leaving) if (s.departures[k]) out[k] = s.departures[k]
+      return out
+    }
+  })
+  Object.defineProperty(s, 'leaving', {
+    get() { return leavingState },
+    set(v) {
+      leavingState = v
+      syncToastSizes()
+    }
+  })
+  Object.defineProperty(s, 'layoutRevision', {
+    get() { return rev },
+    set(v) {
+      rev = v
+      if (notifyingPlacements) reentrantReads++
+    }
+  })
+  Object.defineProperty(s, 'deckHeight', { get() { return s.layout.height } })
+
+  const n1 = s.fakeNotification(1, 'First'), n2 = s.fakeNotification(2, 'Second')
+  s.admit(n1, n2)
+  const [frontKey, backKey] = s.toasts.rows.map(r => r.key)
+  s.heights[frontKey] = 93
+  s.heights[backKey] = 58
+  s.widths[frontKey] = 180
+  s.widths[backKey] = 180
+  retargetCalls = 0
+
+  // Animated close promotes backKey while leaving is notifying: must defer cleanly.
+  s.closeToast(frontKey, 'dismissed', false)
+  assert.equal(reentrantReads, 0, 'closing a toast never re-enters placements synchronously')
+  assert.equal(retargetCalls, 1, 'animated close retargets once before deferred flush')
+  s.drainCallLater()
+  assert.equal(s.heights[backKey], 93, 'deferred flush applies promoted front card height')
+  assert.equal(retargetCalls, 2, 'deferred flush commits the promoted height in one move')
+  s.finishLeaving()
+
+  // Instant keyboard dismissal promotes the next card and jumps with it, then clears the jump flag.
+  const n3 = s.fakeNotification(3, 'Third')
+  s.admit(n3)
+  const [topKey, nextKey] = s.toasts.rows.map(r => r.key)
+  s.heights[topKey] = 93
+  s.heights[nextKey] = 58
+  s.widths[topKey] = 180
+  s.widths[nextKey] = 180
+  retargetCalls = 0
+  s.closeToast(topKey, 'dismissed', true)
+  assert.equal(reentrantReads, 0, 'instant dismissal never re-enters placements synchronously')
+  s.drainCallLater()
+  assert.equal(s.heights[nextKey], 93, 'instant dismissal applies promoted card height')
+  assert.equal(s.t, 1, 'promoted card size jumps with the keyboard dismissal')
+  assert.equal(s.jumpedSinceMove, false, 'jumpedSinceMove clears after flushing')
+  assert.equal(retargetCalls, 0, 'instant dismissal does not start an animation for the promoted height')
+
+  // A jump that queues no sizes still clears jumpedSinceMove via landed(), so a later resize animates.
+  s.land()
+  s.drainCallLater()
+  assert.equal(s.jumpedSinceMove, false, 'landed() clears jumpedSinceMove even with no queued sizes')
+  s.fresh = {}
+  s.queueSize(nextKey, 210, 93)
+  s.drainCallLater()
+  assert.equal(s.widths[nextKey], 210)
+  assert.equal(retargetCalls, 1, 'subsequent size change after a jump animates instead of jumping')
+
+  // Sizes queued for a card that closes or starts leaving before flush are dropped.
+  s.queueSize(nextKey, 240, 110)
+  s.closeToast(nextKey, 'dismissed', false)
+  const beforeLeavingFlush = retargetCalls
+  s.drainCallLater()
+  assert.equal(retargetCalls, beforeLeavingFlush, 'queued size for a leaving card is dropped')
 }
 
 console.log('notification logic: passed')
