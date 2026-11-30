@@ -212,13 +212,17 @@ def email_of(id_token):
   return str(jwt_claims(id_token).get("email") or "")
 
 
+LIMITS_CACHE_VERSION = "v2"
+
+
 # Which Google account a sign-in belongs to, so the limits kept for it are
 # its own: the email when the sign-in names one, otherwise its refresh token,
-# which outlives the access tokens it mints. Only a digest of either names
-# the cache file.
+# which outlives the access tokens it mints. The version tag prevents older
+# caches with mislabeled Claude/GPT windows from resurfacing on a failed check.
+# Only a digest names the cache file.
 def limits_cache(entry):
   identity = entry.get("email") or entry.get("refresh") or entry.get("accessToken")
-  return LimitsCache(AGENT_ID, identity) if identity else None
+  return LimitsCache(AGENT_ID, LIMITS_CACHE_VERSION, identity) if identity else None
 
 
 def token_fresh(entry, now):
@@ -291,15 +295,49 @@ def listed(data, key):
   return data.get(key) is None or isinstance(data[key], list)
 
 
-# The Gemini group's 5-hour and weekly buckets are the plan's own limits; the
-# other groups (Claude and GPT models) are scoped allowances, shown once
-# they have been touched. An answer that lists its buckets without groups
-# lists the Gemini ones. One without a Gemini group (Ultra's summary lists only
-# Claude and GPT) never lets those groups stand in for Gemini — collect_limits
-# falls back to retrieveUserQuota for Gemini's own 5-hour bucket. An answer of
-# another shape (not an object, an error, groups or the Gemini buckets that
-# aren't a list) is None, a failed check rather than a plan without quotas;
-# another group's buckets of the wrong shape skip that group.
+GEMINI_PLAN_TITLES = ("Session", "Weekly", "Gemini Session", "Gemini Weekly")
+
+
+def is_five_hour(bucket):
+  window = str(bucket.get("window") or "").lower()
+  bucket_id = str(bucket.get("bucketId") or "").lower()
+  name = str(bucket.get("displayName") or "").lower()
+  return window == "5h" or "5h" in bucket_id or "five" in name
+
+
+def is_weekly(bucket):
+  window = str(bucket.get("window") or "").lower()
+  bucket_id = str(bucket.get("bucketId") or "").lower()
+  name = str(bucket.get("displayName") or "").lower()
+  return window == "weekly" or "weekly" in bucket_id or "week" in name
+
+
+def group_short(group):
+  name = str(group.get("displayName") or "").strip()
+  low = name.lower()
+  if "argon" in low:
+    return "Argon"
+  if "claude" in low or "gpt" in low:
+    return "Claude/GPT"
+  if "gemini" in low:
+    return "Gemini"
+  return name or "3P"
+
+
+# The Gemini group's 5-hour and weekly buckets are the plan's own limits; on
+# paid Pro plans, Gemini 4 Argon has a weekly quota of its own, distinct from
+# the general Gemini group. The other groups (Claude and GPT models) carry
+# their own 5-hour and weekly allowances. When more than one group reports a
+# 5-hour or weekly window, each is titled by its model family ("Gemini Session",
+# "Claude/GPT Session", "Gemini Weekly", "Argon Weekly", "Claude/GPT Weekly")
+# so every pool renders as its own meter row with its own reset clock in the
+# panel rather than collapsing onto a single bar. An answer that lists its
+# buckets without groups lists the Gemini ones. One without a Gemini group
+# never lets another group stand in for Gemini — collect_limits falls back to
+# retrieveUserQuota for Gemini's 5-hour bucket. An answer of another shape
+# (not an object, an error, groups or the Gemini buckets that aren't a list) is
+# None, a failed check rather than a plan without quotas; another group's
+# buckets of the wrong shape skip that group.
 def extract_limits(data):
   if not isinstance(data, dict) or "error" in data or not listed(data, "groups") or not listed(data, "buckets"):
     return None
@@ -308,37 +346,73 @@ def extract_limits(data):
     groups = [{"displayName": "Gemini", "buckets": data["buckets"]}]
   if not groups:
     return []
-  gemini = next((g for g in groups if "gemini" in str(g.get("displayName") or "").lower()), None)
+  gemini = next(
+    (g for g in groups if "gemini" in str(g.get("displayName") or "").lower() and "argon" not in str(g.get("displayName") or "").lower()),
+    None,
+  )
   if gemini and not listed(gemini, "buckets"):
     return None
+
+  session_groups = []
+  weekly_groups = []
+  for group in groups:
+    buckets = group.get("buckets")
+    has_session = False
+    has_weekly = False
+    for bucket in buckets if isinstance(buckets, list) else []:
+      if isinstance(bucket, dict) and used(bucket) is not None:
+        if is_weekly(bucket):
+          has_weekly = True
+        elif group is not gemini or is_five_hour(bucket):
+          has_session = True
+    if has_session:
+      session_groups.append(group)
+    if has_weekly:
+      weekly_groups.append(group)
+
+  shared_session = len(session_groups) > 1
+  shared_weekly = len(weekly_groups) > 1
 
   limits = []
   session = weekly = None
   for bucket in (gemini or {}).get("buckets") or []:
     if not isinstance(bucket, dict) or used(bucket) is None:
       continue
-    window = str(bucket.get("window") or "").lower()
-    bucket_id = str(bucket.get("bucketId") or "").lower()
-    name = str(bucket.get("displayName") or "").lower()
-    if window == "5h" or "5h" in bucket_id or "five" in name:
+    if is_five_hour(bucket):
       session = bucket
-    elif window == "weekly" or "weekly" in bucket_id or "week" in name:
+    elif is_weekly(bucket):
       weekly = bucket
   if session:
-    limits.append({"label": "Session (5-hour)", "title": "Session", "percent": used(session), "resetsAt": reset_of(session)})
+    title = "Gemini Session" if shared_session else "Session"
+    label = "Gemini Session" if shared_session else "Session (5-hour)"
+    limits.append({"label": label, "title": title, "percent": used(session), "resetsAt": reset_of(session)})
   if weekly:
-    limits.append({"label": "Weekly (7-day)", "title": "Weekly", "percent": used(weekly), "resetsAt": reset_of(weekly)})
+    title = "Gemini Weekly" if shared_weekly else "Weekly"
+    label = "Gemini Weekly" if shared_weekly else "Weekly (7-day)"
+    limits.append({"label": label, "title": title, "percent": used(weekly), "resetsAt": reset_of(weekly)})
 
-  for group in groups:
-    if group is gemini:
-      continue
-    group_name = str(group.get("displayName") or "").strip()
-    short = "Claude/GPT" if "claude" in group_name.lower() else (group_name or "3P")
+  def secondary_sort_key(group):
+    name = str(group.get("displayName") or "").lower()
+    if "argon" in name:
+      return 0
+    if "claude" in name or "gpt" in name:
+      return 1
+    return 2
+
+  def bucket_sort_key(bucket):
+    if is_five_hour(bucket):
+      return 0
+    if is_weekly(bucket):
+      return 1
+    return 2
+
+  for group in sorted([g for g in groups if g is not gemini], key=secondary_sort_key):
+    short = group_short(group)
     buckets = group.get("buckets")
-    for bucket in buckets if isinstance(buckets, list) else []:
-      if isinstance(bucket, dict) and (used(bucket) or 0) > 0:
-        title = f"{short} {'Weekly' if 'week' in str(bucket.get('window') or '').lower() else 'Session'}"
-        limits.append({"label": title, "title": title, "percent": used(bucket), "resetsAt": reset_of(bucket)})
+    valid = [b for b in (buckets if isinstance(buckets, list) else []) if isinstance(b, dict) and used(b) is not None]
+    for bucket in sorted(valid, key=bucket_sort_key):
+      title = f"{short} {'Weekly' if is_weekly(bucket) else 'Session'}"
+      limits.append({"label": title, "title": title, "percent": used(bucket), "resetsAt": reset_of(bucket)})
   return limits
 
 
@@ -346,7 +420,7 @@ def extract_limits(data):
 # retrieveUserQuota still reports every model's 5-hour bucket. Pick the fullest
 # Gemini bucket — the most constrained one when models don't share a pool — and
 # drop the rolling now+5h reset Google sends on untouched (0% used) buckets.
-def extract_model_limits(data):
+def extract_model_limits(data, shared_session=False):
   if not isinstance(data, dict) or "error" in data or not listed(data, "buckets"):
     return None
   best_pct = None
@@ -369,7 +443,112 @@ def extract_model_limits(data):
       best_pct, best_reset = pct, reset
   if best_pct is None:
     return []
-  return [{"label": "Session (5-hour)", "title": "Session", "percent": best_pct, "resetsAt": best_reset.isoformat() if best_reset else ""}]
+  title = "Gemini Session" if shared_session else "Session"
+  label = "Gemini Session" if shared_session else "Session (5-hour)"
+  return [{"label": label, "title": title, "percent": best_pct, "resetsAt": best_reset.isoformat() if best_reset else ""}]
+
+
+# Google's quota service gates Gemini Models behind antigravity/cli/1.2.0 and
+# Gemini 4 Argon behind 1.2.8. Keep a known-good floor so older or absent
+# installs still receive every quota group.
+MIN_CLI_VERSION = (1, 2, 8)
+DEFAULT_CLI_VERSION = "1.5.18"
+_CLI_VERSION = None
+SEMVER_RE = re.compile(r"\bv?(\d+)\.(\d+)(?:\.(\d+))?\b")
+
+
+def parse_semver(text):
+  match = SEMVER_RE.search(str(text or ""))
+  if not match:
+    return None, ""
+  major, minor, patch = int(match.group(1)), int(match.group(2)), int(match.group(3) or 0)
+  version = f"{major}.{minor}.{patch}" if match.group(3) is not None else f"{major}.{minor}"
+  return (major, minor, patch), version
+
+
+def mise_shims_dir():
+  data = os.environ.get("MISE_DATA_DIR") or os.path.join(os.path.expanduser("~"), ".local", "share", "mise")
+  return os.path.abspath(os.path.join(data, "shims"))
+
+
+# Never invoke mise shims or lazy-installer wrappers during a background poll;
+# running them can download or install an unrelated CLI.
+def is_lazy_launcher(path):
+  shims = mise_shims_dir()
+  if os.path.dirname(os.path.abspath(path)) == shims or os.path.dirname(os.path.realpath(path)) == os.path.realpath(shims):
+    return True
+  if os.path.islink(path):
+    mise = shutil.which("mise")
+    if mise and os.path.realpath(path) == os.path.realpath(mise):
+      return True
+  try:
+    with open(path, "rb") as handle:
+      head = handle.read(4096)
+    return b"mise use" in head or b"mise x " in head or b"omarchy-install-ai-cli" in head
+  except OSError:
+    return True
+
+
+def find_agy_binary():
+  for directory in os.environ.get("PATH", "").split(os.pathsep):
+    if not directory:
+      continue
+    candidate = os.path.join(directory, "agy")
+    if os.path.isfile(candidate) and os.access(candidate, os.X_OK) and not is_lazy_launcher(candidate):
+      return candidate
+  return None
+
+
+def mise_agy_version():
+  data = Path(os.environ.get("MISE_DATA_DIR") or (Path.home() / ".local" / "share" / "mise"))
+  latest = data / "installs" / "antigravity-cli" / "latest"
+  try:
+    if latest.exists():
+      key, version = parse_semver(latest.resolve().name)
+      if key and key >= MIN_CLI_VERSION:
+        return version
+  except OSError:
+    pass
+  return ""
+
+
+def cli_version():
+  global _CLI_VERSION
+  if _CLI_VERSION is not None:
+    return _CLI_VERSION
+  env_ver = os.environ.get("AGY_CLI_VERSION")
+  if env_ver:
+    key, version = parse_semver(env_ver)
+    _CLI_VERSION = version if key and key >= MIN_CLI_VERSION else DEFAULT_CLI_VERSION
+    return _CLI_VERSION
+  binary = find_agy_binary()
+  if binary:
+    try:
+      proc = subprocess.run(
+        [binary, "--version"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        timeout=1,
+      )
+      if proc.returncode == 0:
+        key, version = parse_semver(proc.stdout)
+        if key and key >= MIN_CLI_VERSION:
+          _CLI_VERSION = version
+          return _CLI_VERSION
+    except Exception:
+      pass
+  mise_ver = mise_agy_version()
+  _CLI_VERSION = mise_ver or DEFAULT_CLI_VERSION
+  return _CLI_VERSION
+
+
+def user_agent():
+  return f"antigravity/cli/{cli_version()} (aidev_client)"
+
+
+LOAD_CODE_ASSIST_BODY = {"metadata": {"ideType": "ANTIGRAVITY"}}
 
 
 # The bearer token goes wherever CLOUD_CODE_URL points, so a destination
@@ -380,9 +559,13 @@ def post(endpoint, token, body=None):
     base = DEFAULT_CLOUD_CODE_URL
   request = urllib.request.Request(
     f"{base}/v1internal:{endpoint}", data=json.dumps(body or {}).encode(),
-    headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": "antigravity"},
+    headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": user_agent()},
   )
   return open_json(request, timeout=8)
+
+
+def load_code_assist(token):
+  return post("loadCodeAssist", token, LOAD_CODE_ASSIST_BODY)
 
 
 def kept_tier(entry):
@@ -456,15 +639,16 @@ def collect_limits(entries, force):
   refused, failure = [], None
   for entry in fresh:
     try:
-      assist = post("loadCodeAssist", entry["accessToken"])
+      assist = load_code_assist(entry["accessToken"])
       tier = extract_tier(assist)
       body = project_body(assist)
       limits = extract_limits(post("retrieveUserQuotaSummary", entry["accessToken"], body))
       if limits is None:
         raise HttpError()
-      if not any(limit.get("title") in ("Session", "Weekly") for limit in limits):
+      if not any(limit.get("title") in GEMINI_PLAN_TITLES for limit in limits):
+        has_other_session = any(str(limit.get("title") or "").endswith(" Session") for limit in limits)
         try:
-          fallback = extract_model_limits(post("retrieveUserQuota", entry["accessToken"], body))
+          fallback = extract_model_limits(post("retrieveUserQuota", entry["accessToken"], body), shared_session=has_other_session)
         except HttpError as error:
           if error.status in (400, 404):
             fallback = []
@@ -571,7 +755,7 @@ def omp_answer(omp, entries):
   tier = ""
   if token_fresh(entry, time.time()):
     try:
-      tier = extract_tier(post("loadCodeAssist", entry["accessToken"]))
+      tier = extract_tier(load_code_assist(entry["accessToken"]))
     except HttpError:
       pass
   return entry, tier, extract_limits(quota)
