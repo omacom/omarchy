@@ -24,7 +24,11 @@ Right-click the clock in the bar to cycle through the common formats, including 
 omarchy bar set omarchy.clock format "dddd h:mm AP"
 ```
 
-This will display Sunday 10:55 AM.
+This displays Sunday 10:55 AM when the bar is at the top or bottom. If your bar is on the left or right, set its stacked clock format instead:
+
+```bash
+omarchy bar set omarchy.clock verticalFormat $'h\n—\nmm\nAP'
+```
 
 ### How do I change my timezone?
 
