@@ -265,7 +265,6 @@
   "ownerSetup.finalizeWarning": "使用者收尾回報錯誤（請見 %1）。",
   "ownerSetup.keyboardFailed": "設定無法在此電腦上設定鍵盤配置。",
   "ownerSetup.keyboardRetry": "無法設定 %1 鍵盤配置，請重新選擇。",
-  "ownerSetup.progress": "正在設定你的電腦",
   "ownerSetup.rebootNo": "否，繼續設定",
   "ownerSetup.rebootNote": "重新開機後將再次開始設定。",
   "ownerSetup.rebootPrompt": "要重新啟動這台電腦嗎？",

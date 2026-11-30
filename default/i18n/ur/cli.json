@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "صارف کی تکمیل میں خرابیاں رپورٹ ہوئیں (دیکھیں %1)۔",
   "ownerSetup.keyboardFailed": "سیٹ اپ اس مشین پر کی بورڈ لے آؤٹ سیٹ نہیں کر سکا۔",
   "ownerSetup.keyboardRetry": "%1 کی بورڈ لے آؤٹ سیٹ نہیں ہو سکا۔ اسے دوبارہ منتخب کریں۔",
-  "ownerSetup.progress": "آپ کی مشین سیٹ اپ ہو رہی ہے",
   "ownerSetup.rebootNo": "نہیں، سیٹ اپ جاری رکھیں",
   "ownerSetup.rebootNote": "ری بوٹ کے بعد سیٹ اپ دوبارہ شروع ہوگا۔",
   "ownerSetup.rebootPrompt": "اس مشین کو ری بوٹ کریں؟",

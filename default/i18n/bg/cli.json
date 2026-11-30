@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "Финализирането на потребителя съобщи за грешки (вижте %1).",
   "ownerSetup.keyboardFailed": "Настройката не можа да зададе клавиатурна подредба на тази машина.",
   "ownerSetup.keyboardRetry": "Не можа да се зададе клавиатурната подредба %1. Изберете я отново.",
-  "ownerSetup.progress": "Настройка на вашата машина",
   "ownerSetup.rebootNo": "Не, продължете настройката",
   "ownerSetup.rebootNote": "Настройката започва отново след рестартирането.",
   "ownerSetup.rebootPrompt": "Да се рестартира ли машината?",

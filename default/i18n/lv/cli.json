@@ -269,7 +269,6 @@
   "ownerSetup.finalizeWarning": "Lietotāja pabeigšanā radās kļūdas (skatiet %1).",
   "ownerSetup.keyboardFailed": "Iestatīšana nevarēja iestatīt tastatūras izkārtojumu šajā datorā.",
   "ownerSetup.keyboardRetry": "Nevarēja iestatīt %1 tastatūras izkārtojumu. Izvēlieties to vēlreiz.",
-  "ownerSetup.progress": "Iestata jūsu datoru",
   "ownerSetup.rebootNo": "Nē, turpināt iestatīšanu",
   "ownerSetup.rebootNote": "Pēc restartēšanas iestatīšana sāksies no jauna.",
   "ownerSetup.rebootPrompt": "Restartēt šo datoru?",

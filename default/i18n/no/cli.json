@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "Fullføring av bruker rapporterte feil (se %1).",
   "ownerSetup.keyboardFailed": "Oppsettet kunne ikke sette tastaturoppsett på denne maskinen.",
   "ownerSetup.keyboardRetry": "Kunne ikke sette tastaturoppsettet %1. Velg det på nytt.",
-  "ownerSetup.progress": "Setter opp maskinen din",
   "ownerSetup.rebootNo": "Nei, fortsett oppsettet",
   "ownerSetup.rebootNote": "Oppsettet starter igjen etter omstart.",
   "ownerSetup.rebootPrompt": "Start maskinen på nytt?",

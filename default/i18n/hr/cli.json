@@ -269,7 +269,6 @@
   "ownerSetup.finalizeWarning": "Završetak za korisnika prijavio je pogreške (pogledajte %1).",
   "ownerSetup.keyboardFailed": "Postavljanje nije moglo postaviti raspored tipkovnice na ovom računalu.",
   "ownerSetup.keyboardRetry": "Nije bilo moguće postaviti %1 raspored tipkovnice. Odaberite ga ponovno.",
-  "ownerSetup.progress": "Postavljanje računala",
   "ownerSetup.rebootNo": "Ne, nastavi s postavljanjem",
   "ownerSetup.rebootNote": "Postavljanje se nastavlja nakon ponovnog pokretanja.",
   "ownerSetup.rebootPrompt": "Ponovno pokrenuti računalo?",

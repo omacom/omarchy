@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "Kasutaja lõpetamisel ilmnes vigu (vt %1).",
   "ownerSetup.keyboardFailed": "Seadistamine ei saanud selles masinas klaviatuuripaigutust määrata.",
   "ownerSetup.keyboardRetry": "%1 klaviatuuripaigutust ei saanud määrata. Vali uuesti.",
-  "ownerSetup.progress": "Masina seadistamine",
   "ownerSetup.rebootNo": "Ei, jätka seadistamist",
   "ownerSetup.rebootNote": "Seadistamine algab pärast taaskäivitamist uuesti.",
   "ownerSetup.rebootPrompt": "Taaskäivita see masin?",

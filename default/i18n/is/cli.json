@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "Villur komu upp við frágang notanda (sjá %1).",
   "ownerSetup.keyboardFailed": "Ekki tókst að stilla lyklaborðsuppsetningu á þessari vél.",
   "ownerSetup.keyboardRetry": "Ekki tókst að setja lyklaborðsuppsetninguna %1. Veldu aftur.",
-  "ownerSetup.progress": "Set upp vélina þína",
   "ownerSetup.rebootNo": "Nei, halda áfram",
   "ownerSetup.rebootNote": "Uppsetning hefst aftur eftir endurræsingu.",
   "ownerSetup.rebootPrompt": "Endurræsa þessa vél?",

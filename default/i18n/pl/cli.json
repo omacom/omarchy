@@ -271,7 +271,6 @@
   "ownerSetup.finalizeWarning": "Finalizacja użytkownika zgłosiła błędy (zobacz %1).",
   "ownerSetup.keyboardFailed": "Nie udało się ustawić układu klawiatury na tym komputerze.",
   "ownerSetup.keyboardRetry": "Nie udało się ustawić układu klawiatury %1. Wybierz go ponownie.",
-  "ownerSetup.progress": "Konfigurowanie komputera",
   "ownerSetup.rebootNo": "Nie, kontynuuj konfigurację",
   "ownerSetup.rebootNote": "Konfiguracja rozpocznie się ponownie po ponownym uruchomieniu.",
   "ownerSetup.rebootPrompt": "Uruchomić ponownie ten komputer?",

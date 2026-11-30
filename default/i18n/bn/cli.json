@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "ব্যবহারকারী চূড়ান্তকরণে ত্রুটি জানিয়েছে (%1 দেখুন)।",
   "ownerSetup.keyboardFailed": "এই মেশিনে কীবোর্ড লেআউট সেট করা যায়নি।",
   "ownerSetup.keyboardRetry": "%1 কীবোর্ড লেআউট সেট করা যায়নি। আবার বেছে নিন।",
-  "ownerSetup.progress": "আপনার মেশিন সেট আপ হচ্ছে",
   "ownerSetup.rebootNo": "না, সেটআপ চালিয়ে যান",
   "ownerSetup.rebootNote": "রিবুটের পর সেটআপ আবার শুরু হবে।",
   "ownerSetup.rebootPrompt": "এই মেশিনটি রিবুট করবেন?",

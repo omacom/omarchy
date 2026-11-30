@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "A felhasználói véglegesítés hibákat jelzett (lásd: %1).",
   "ownerSetup.keyboardFailed": "Nem sikerült beállítani a billentyűzetkiosztást ezen a gépen.",
   "ownerSetup.keyboardRetry": "Nem sikerült a %1 billentyűzetkiosztás beállítása. Válaszd újra.",
-  "ownerSetup.progress": "A gép beállítása",
   "ownerSetup.rebootNo": "Nem, folytatom a beállítást",
   "ownerSetup.rebootNote": "A beállítás az újraindítás után folytatódik.",
   "ownerSetup.rebootPrompt": "Újraindítod a gépet?",

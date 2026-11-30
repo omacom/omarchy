@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "Afronding van gebruiker gaf fouten (zie %1).",
   "ownerSetup.keyboardFailed": "Kon geen toetsenbordindeling instellen op deze machine.",
   "ownerSetup.keyboardRetry": "Kon de toetsenbordindeling %1 niet instellen. Kies deze opnieuw.",
-  "ownerSetup.progress": "Je machine wordt ingesteld",
   "ownerSetup.rebootNo": "Nee, ga door met instellen",
   "ownerSetup.rebootNote": "Het instellen start opnieuw na de herstart.",
   "ownerSetup.rebootPrompt": "Deze machine opnieuw opstarten?",

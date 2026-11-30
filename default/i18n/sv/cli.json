@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "Slutförandet för användaren gav fel (se %1).",
   "ownerSetup.keyboardFailed": "Installationen kunde inte ställa in tangentbordslayout på den här datorn.",
   "ownerSetup.keyboardRetry": "Kunde inte ställa in tangentbordslayouten %1. Välj den igen.",
-  "ownerSetup.progress": "Ställer in din dator",
   "ownerSetup.rebootNo": "Nej, fortsätt installationen",
   "ownerSetup.rebootNote": "Installationen fortsätter efter omstarten.",
   "ownerSetup.rebootPrompt": "Starta om datorn?",

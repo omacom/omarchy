@@ -269,7 +269,6 @@
   "ownerSetup.finalizeWarning": "La finalisation de l’utilisateur a signalé des erreurs (voir %1).",
   "ownerSetup.keyboardFailed": "Impossible de définir une disposition de clavier sur cette machine.",
   "ownerSetup.keyboardRetry": "Impossible de définir la disposition de clavier %1. Choisissez-la à nouveau.",
-  "ownerSetup.progress": "Configuration de votre machine",
   "ownerSetup.rebootNo": "Non, continuer la configuration",
   "ownerSetup.rebootNote": "La configuration reprendra après le redémarrage.",
   "ownerSetup.rebootPrompt": "Redémarrer cette machine ?",

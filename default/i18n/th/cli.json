@@ -265,7 +265,6 @@
   "ownerSetup.finalizeWarning": "การตั้งค่าผู้ใช้ขั้นสุดท้ายรายงานข้อผิดพลาด (ดู %1)",
   "ownerSetup.keyboardFailed": "ตั้งค่าเค้าโครงแป้นพิมพ์บนเครื่องนี้ไม่ได้",
   "ownerSetup.keyboardRetry": "ตั้งค่าเค้าโครงแป้นพิมพ์ %1 ไม่ได้ โปรดเลือกอีกครั้ง",
-  "ownerSetup.progress": "กำลังตั้งค่าเครื่องของคุณ",
   "ownerSetup.rebootNo": "ไม่ ตั้งค่าต่อ",
   "ownerSetup.rebootNote": "การตั้งค่าจะเริ่มอีกครั้งหลังรีบูต",
   "ownerSetup.rebootPrompt": "รีบูตเครื่องนี้ไหม?",

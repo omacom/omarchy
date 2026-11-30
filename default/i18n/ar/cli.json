@@ -275,7 +275,6 @@
   "ownerSetup.finalizeWarning": "أبلغ إنهاء إعداد المستخدم عن أخطاء (راجع %1).",
   "ownerSetup.keyboardFailed": "تعذر على الإعداد تعيين تخطيط لوحة المفاتيح على هذا الجهاز.",
   "ownerSetup.keyboardRetry": "تعذر تعيين تخطيط لوحة المفاتيح %1. اختره مرة أخرى.",
-  "ownerSetup.progress": "جارٍ إعداد جهازك",
   "ownerSetup.rebootNo": "لا، متابعة الإعداد",
   "ownerSetup.rebootNote": "يستأنف الإعداد بعد إعادة التشغيل.",
   "ownerSetup.rebootPrompt": "إعادة تشغيل هذا الجهاز؟",

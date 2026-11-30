@@ -269,7 +269,6 @@
   "ownerSetup.finalizeWarning": "Baigiant naudotojo sąranką pranešta apie klaidas (žr. %1).",
   "ownerSetup.keyboardFailed": "Šiame kompiuteryje nepavyko nustatyti klaviatūros išdėstymo.",
   "ownerSetup.keyboardRetry": "Nepavyko nustatyti %1 klaviatūros išdėstymo. Pasirinkite jį dar kartą.",
-  "ownerSetup.progress": "Nustatomas jūsų kompiuteris",
   "ownerSetup.rebootNo": "Ne, tęsti sąranką",
   "ownerSetup.rebootNote": "Po perkrovimo sąranka tęsis.",
   "ownerSetup.rebootPrompt": "Perkrauti šį kompiuterį?",

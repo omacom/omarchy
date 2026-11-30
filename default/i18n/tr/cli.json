@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "Kullanıcı sonlandırma işlemi hatalar bildirdi (bkz. %1).",
   "ownerSetup.keyboardFailed": "Kurulum bu makinede klavye düzenini ayarlayamadı.",
   "ownerSetup.keyboardRetry": "%1 klavye düzeni ayarlanamadı. Tekrar seçin.",
-  "ownerSetup.progress": "Makineniz kuruluyor",
   "ownerSetup.rebootNo": "Hayır, kuruluma devam et",
   "ownerSetup.rebootNote": "Kurulum yeniden başlatmanın ardından tekrar başlar.",
   "ownerSetup.rebootPrompt": "Bu makine yeniden başlatılsın mı?",

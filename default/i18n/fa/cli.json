@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "نهایی‌سازی کاربر با خطا مواجه شد (ببینید %1).",
   "ownerSetup.keyboardFailed": "راه‌اندازی نتوانست چیدمان صفحه‌کلید را روی این دستگاه تنظیم کند.",
   "ownerSetup.keyboardRetry": "چیدمان صفحه‌کلید %1 تنظیم نشد. دوباره آن را انتخاب کنید.",
-  "ownerSetup.progress": "در حال راه‌اندازی دستگاه شما",
   "ownerSetup.rebootNo": "نه، ادامهٔ راه‌اندازی",
   "ownerSetup.rebootNote": "راه‌اندازی پس از راه‌اندازی مجدد دوباره شروع می‌شود.",
   "ownerSetup.rebootPrompt": "این دستگاه راه‌اندازی مجدد شود؟",

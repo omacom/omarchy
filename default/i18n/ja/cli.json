@@ -265,7 +265,6 @@
   "ownerSetup.finalizeWarning": "ユーザー設定の完了時にエラーが報告されました（%1 を参照）。",
   "ownerSetup.keyboardFailed": "このマシンにキーボードレイアウトを設定できませんでした。",
   "ownerSetup.keyboardRetry": "%1 キーボードレイアウトを設定できませんでした。再度選択してください。",
-  "ownerSetup.progress": "マシンをセットアップ中",
   "ownerSetup.rebootNo": "いいえ、セットアップを続ける",
   "ownerSetup.rebootNote": "再起動後にセットアップが再開します。",
   "ownerSetup.rebootPrompt": "このマシンを再起動しますか？",

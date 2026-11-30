@@ -265,7 +265,6 @@
   "ownerSetup.finalizeWarning": "Hoàn tất người dùng báo lỗi (xem %1).",
   "ownerSetup.keyboardFailed": "Thiết lập không thể đặt bố cục bàn phím trên máy này.",
   "ownerSetup.keyboardRetry": "Không thể đặt bố cục bàn phím %1. Hãy chọn lại.",
-  "ownerSetup.progress": "Đang thiết lập máy của bạn",
   "ownerSetup.rebootNo": "Không, tiếp tục thiết lập",
   "ownerSetup.rebootNote": "Thiết lập tiếp tục sau khi khởi động lại.",
   "ownerSetup.rebootPrompt": "Khởi động lại máy này?",

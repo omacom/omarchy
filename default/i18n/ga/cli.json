@@ -273,7 +273,6 @@
   "ownerSetup.finalizeWarning": "Thuairiscigh críochnú an úsáideora earráidí (féach %1).",
   "ownerSetup.keyboardFailed": "Níorbh fhéidir leis an socrú leagan amach méarchláir a shocrú ar an meaisín seo.",
   "ownerSetup.keyboardRetry": "Níorbh fhéidir leagan amach méarchláir %1 a shocrú. Roghnaigh arís é.",
-  "ownerSetup.progress": "Ag socrú do mheaisín",
   "ownerSetup.rebootNo": "Ní hea, lean leis an socrú",
   "ownerSetup.rebootNote": "Tosaíonn an socrú arís tar éis an atosaithe.",
   "ownerSetup.rebootPrompt": "Atosaigh an meaisín seo?",

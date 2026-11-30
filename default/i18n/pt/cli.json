@@ -269,7 +269,6 @@
   "ownerSetup.finalizeWarning": "A finalização do utilizador reportou erros (ver %1).",
   "ownerSetup.keyboardFailed": "A configuração não conseguiu definir um esquema de teclado nesta máquina.",
   "ownerSetup.keyboardRetry": "Não foi possível definir o esquema de teclado %1. Escolha-o novamente.",
-  "ownerSetup.progress": "A configurar o seu computador",
   "ownerSetup.rebootNo": "Não, continuar a configurar",
   "ownerSetup.rebootNote": "A configuração recomeça após o reinício.",
   "ownerSetup.rebootPrompt": "Reiniciar este computador?",

@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "Afslutning af bruger meldte fejl (se %1).",
   "ownerSetup.keyboardFailed": "Opsætningen kunne ikke indstille et tastaturlayout på denne maskine.",
   "ownerSetup.keyboardRetry": "Kunne ikke indstille tastaturlayoutet %1. Vælg det igen.",
-  "ownerSetup.progress": "Opsætter din maskine",
   "ownerSetup.rebootNo": "Nej, fortsæt opsætningen",
   "ownerSetup.rebootNote": "Opsætningen starter igen efter genstarten.",
   "ownerSetup.rebootPrompt": "Genstart denne maskine?",

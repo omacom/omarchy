@@ -267,7 +267,6 @@
   "ownerSetup.finalizeWarning": "May mga error sa pag-finalize ng user (tingnan ang %1).",
   "ownerSetup.keyboardFailed": "Hindi maitakda ng setup ang layout ng keyboard sa makinang ito.",
   "ownerSetup.keyboardRetry": "Hindi maitakda ang %1 keyboard layout. Piliin itong muli.",
-  "ownerSetup.progress": "Sine-set up ang iyong makina",
   "ownerSetup.rebootNo": "Hindi, ipagpatuloy ang setup",
   "ownerSetup.rebootNote": "Magsisimula ulit ang setup pagkatapos mag-reboot.",
   "ownerSetup.rebootPrompt": "I-reboot ang makinang ito?",
