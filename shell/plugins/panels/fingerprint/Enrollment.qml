@@ -91,13 +91,24 @@ Item {
     }
     cancelling = false
     phase = demo ? "setup" : "auth"
-    var command = demo ? [helper, demoFails ? "demo-fail" : "demo", finger] : ["pkexec", packagedHelper, "enroll", finger]
-    // The polkit policy for packagedHelper gives the prompt its reason without
-    // showing the command line. On a dev checkout before that policy is
-    // installed, fall back to labeling the generic pkexec prompt instead.
     // The helper's stderr, and pkexec's own, is the log of this run.
-    run.command = ["bash", "-c", 'mkdir -p "${0%/*}"; if [[ -n $1 && ! -f $3 ]]; then omarchy-shell -q omarchy.polkit expect "$1" "$2"; fi; shift 3; exec "$@" 2>"$0"',
-      logPath, demo ? "" : packagedHelper + " enroll " + finger, reason, policyPath].concat(command)
+    if (demo) {
+      run.command = ["bash", "-c", 'mkdir -p "${0%/*}"; exec "$@" 2>"$0"',
+        logPath, helper, demoFails ? "demo-fail" : "demo", finger]
+    } else {
+      // The polkit policy for packagedHelper gives the prompt its reason
+      // without showing the command line. On a dev checkout before that policy
+      // is installed, fall back to the helper on PATH with a polkit label.
+      run.command = ["bash", "-c",
+        'mkdir -p "${0%/*}"\n' +
+        'if [[ -f $1 && -x $2 ]]; then\n' +
+        '  exec pkexec "$2" enroll "$4" 2>"$0"\n' +
+        'else\n' +
+        '  omarchy-shell -q omarchy.polkit expect "$3 enroll $4" "$5"\n' +
+        '  exec pkexec "$3" enroll "$4" 2>"$0"\n' +
+        'fi',
+        logPath, policyPath, packagedHelper, helper, finger, reason]
+    }
     run.running = true
   }
 
