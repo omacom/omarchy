@@ -100,16 +100,19 @@ pass "failed render removes its scratch directory"
 # comes last. Root's installs are steps here, never writes to the host's /etc.
 copy_boundary_file bin/omarchy-region-set
 copy_boundary_file default/regions/cn/environment.conf
-for step in install script omarchy-refresh-applications omarchy-update; do
-  ln -s test-step "$SUDO_TEST_ROOT/bin/$step"
+for step in install omarchy-refresh-applications omarchy-update; do
+  ln -sf test-step "$SUDO_TEST_ROOT/bin/$step"
 done
+printf '#!/bin/bash\necho "step:script $OMARCHY_UPDATE_LOGGED $*" >>"$SUDO_TEST_LOG"\n' >"$SUDO_TEST_ROOT/bin/script"
+chmod +x "$SUDO_TEST_ROOT/bin/script"
 printf '#!/bin/bash\necho rc\n' >"$SUDO_TEST_ROOT/bin/omarchy-channel-current"
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-channel-current"
 unset HYPRLAND_INSTANCE_SIGNATURE OMARCHY_UPDATE_LOGGED
 
 reset_boundary
 "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1 || fail "edition switch failed" "$(<"$boundary_tmp/output")"
-[[ $(<"$SUDO_TEST_LOG") == "step:script -qefc "* ]] || fail "the switch starts the update's log before anything else" "$(<"$SUDO_TEST_LOG")"
+[[ $(<"$SUDO_TEST_LOG") == "step:script 1 -qefc "*"omarchy-region-set cn ; exit \$? /tmp/omarchy-update.log" ]] ||
+  fail "the switch reruns itself under the update's log before anything else" "$(<"$SUDO_TEST_LOG")"
 
 reset_boundary
 OMARCHY_UPDATE_LOGGED=1 "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1 || fail "edition switch failed" "$(<"$boundary_tmp/output")"
@@ -130,7 +133,7 @@ assert events[-1] == 'step:omarchy-update -y', events
 PY
 
 reset_boundary
-if OMARCHY_UPDATE_LOGGED=1 SUDO_TEST_FAIL_STEP=omarchy-refresh-applications "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1; then
+if OMARCHY_UPDATE_LOGGED=1 SUDO_TEST_FAIL_STEP=pacman "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1; then
   fail "a failed edition switch succeeds"
 fi
 grep -qF "rerun: omarchy-region-set cn" "$boundary_tmp/output" || fail "a failed switch says how to finish it" "$(<"$boundary_tmp/output")"
