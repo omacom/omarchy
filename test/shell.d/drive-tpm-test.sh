@@ -240,7 +240,7 @@ elif [[ $1 == "luksUUID" ]]; then
   echo "$FAKE_LUKS_UUID"
 elif [[ $1 == "luksDump" && ${2:-} == "--dump-json-metadata" ]]; then
   if [[ -f "$TEST_ENROLLED_FLAG" ]]; then
-    echo '{"keyslots":{"0":{"type":"luks2"},"3":{"type":"luks2"}},"tokens":{"0":{"type":"systemd-tpm2","keyslots":["3"]}}}'
+    echo '{"keyslots":{"0":{"type":"luks2"},"3":{"type":"luks2"}},"tokens":{"0":{"type":"systemd-tpm2","keyslots":["3"],"tpm2-pcrs":'"${FAKE_TOKEN_PCRS:-[0,7]}"'}}}'
   else
     echo '{"keyslots":{"0":{"type":"luks2"}},"tokens":{}}'
   fi
@@ -512,3 +512,52 @@ pass "enroll installs the drop-in next to Omarchy's"
 
 [[ ! -e $TEST_REBUILD_BROKEN ]] || fail "no rebuild ever paired systemd hooks without rd.luks"
 pass "no rebuild ever paired systemd hooks without rd.luks"
+
+# The first boot of the systemd image may not match the PCR values the key was
+# sealed to while the busybox image was booted. enroll says how to check, status
+# spots the refusal in this boot's journal, and reseal seals the key again.
+cat >"$tmp/bin/journalctl" <<'SH'
+#!/bin/bash
+echo "$@" >>"$TEST_JOURNALCTL_CALLS"
+[[ -z ${FAKE_JOURNAL:-} ]] || printf '%s\n' "$FAKE_JOURNAL"
+exit 0
+SH
+chmod +x "$tmp/bin/journalctl"
+export TEST_JOURNALCTL_CALLS="$tmp/journalctl.calls"
+
+reset_root
+out=$("$drive_tpm" enroll --allow-unsafe --yes)
+assert_output_contains "enroll says to reboot once and how to reseal" "$out" "run 'omarchy drive tpm reseal' from it"
+
+printf 'rd.luks.name=%s=root rd.luks.options=%s=tpm2-device=auto %s\n' "$luks_uuid" "$luks_uuid" "$cmdline_original" >"$OMARCHY_PROC_CMDLINE"
+: >"$TEST_JOURNALCTL_CALLS"
+out=$(FAKE_JOURNAL=$'TPM policy does not match current system state. Either system has been tempered with or policy out-of-date: Operation not permitted\nPlease enter passphrase for disk root:' "$drive_tpm" status /dev/fake)
+assert_output_contains "status spots a TPM refusal this boot" "$out" "This Boot: The TPM refused to unseal the key"
+grep -qF -- "-b -o cat -u systemd-cryptsetup@root.service" "$TEST_JOURNALCTL_CALLS" || fail "status reads this boot's root unlock unit" "$(<"$TEST_JOURNALCTL_CALLS")"
+pass "status reads this boot's root unlock unit"
+
+out=$(FAKE_JOURNAL="Set cipher aes, mode xts-plain64, key size 512 bits for device /dev/nvme0n1p3." "$drive_tpm" status /dev/fake)
+[[ $out != *"This Boot:"* ]] || fail "status is quiet when the TPM unlocked this boot" "$out"
+pass "status is quiet when the TPM unlocked this boot"
+
+: >"$TEST_CRYPTENROLL_CALLS"
+out=$(FAKE_TOKEN_PCRS='[7]' "$drive_tpm" reseal /dev/fake)
+assert_output_contains "reseal reports the new keyslot" "$out" "TPM 2.0 key resealed in keyslot 3"
+grep -qxF -e '--tpm2-device=auto --tpm2-pcrs=7 --wipe-slot=tpm2 /dev/fake' "$TEST_CRYPTENROLL_CALLS" || fail "reseal keeps the token's PCRs and replaces the old key" "$(<"$TEST_CRYPTENROLL_CALLS")"
+pass "reseal keeps the token's PCRs and replaces the old key"
+
+: >"$TEST_CRYPTENROLL_CALLS"
+status=0
+err=$(FAKE_TOKEN_PCRS='[]' "$drive_tpm" reseal /dev/fake 2>&1) || status=$?
+(( status != 0 )) || fail "reseal fails when the token records no PCRs" "$err"
+! grep -q -e '--tpm2-pcrs' "$TEST_CRYPTENROLL_CALLS" || fail "reseal without known PCRs enrolls nothing" "$(<"$TEST_CRYPTENROLL_CALLS")"
+pass "reseal without known PCRs enrolls nothing"
+
+rm -f "$TEST_ENROLLED_FLAG"
+: >"$TEST_CRYPTENROLL_CALLS"
+status=0
+err=$("$drive_tpm" reseal /dev/fake 2>&1) || status=$?
+(( status != 0 )) || fail "reseal fails without a TPM token" "$err"
+assert_output_contains "reseal without a token points at enroll" "$err" "No TPM 2.0 token found on /dev/fake"
+! grep -q -e '--tpm2-pcrs' "$TEST_CRYPTENROLL_CALLS" || fail "reseal without a token enrolls nothing"
+pass "reseal without a token enrolls nothing"

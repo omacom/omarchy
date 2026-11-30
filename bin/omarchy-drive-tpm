@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Manage TPM 2.0 unlocking for encrypted drives
-# omarchy:args=[status|enroll|wipe] [--allow-unsafe] [--keep-autologin] [--yes] [drive]
-# omarchy:examples=omarchy drive tpm status | omarchy drive tpm enroll | omarchy drive tpm enroll --allow-unsafe --keep-autologin
+# omarchy:args=[status|enroll|reseal|wipe] [--allow-unsafe] [--keep-autologin] [--yes] [drive]
+# omarchy:examples=omarchy drive tpm status | omarchy drive tpm enroll | omarchy drive tpm reseal | omarchy drive tpm enroll --allow-unsafe --keep-autologin
 # omarchy:requires-sudo=true
 
 set -euo pipefail
@@ -64,6 +64,32 @@ luks_tpm2_slots() {
   # stdout-only parse never sees the keyslot of a token that is really there.
   json=$(sudo cryptsetup luksDump --dump-json-metadata "$drive" 2>/dev/null) || return 1
   jq -r '[.tokens[]? | select(.type == "systemd-tpm2") | .keyslots[]?] | join(",")' <<<"$json"
+}
+
+# The PCRs the drive's TPM key is sealed to, as systemd-cryptenroll takes them
+# ("0+7"). Empty when there is no token or it records no PCRs.
+luks_tpm2_pcrs() {
+  local drive=$1 json
+  json=$(sudo cryptsetup luksDump --dump-json-metadata "$drive" 2>/dev/null) || return 1
+  jq -r '[.tokens[]? | select(.type == "systemd-tpm2") | .["tpm2-pcrs"][]?] | unique | map(tostring) | join("+")' <<<"$json"
+}
+
+# True when this boot's systemd-cryptsetup unit for the root logged that the TPM
+# would not unseal the key, so the boot fell back to the passphrase. That
+# happens when the PCR values differ from the ones the key was sealed to.
+tpm_refused_this_boot() {
+  local -a params=()
+  local param name="" log
+  [[ -r $PROC_CMDLINE ]] || return 1
+  read -ra params <"$PROC_CMDLINE" || true
+  for param in "${params[@]}"; do
+    if [[ $param == rd.luks.name=*=* ]]; then
+      name=${param##*=}
+    fi
+  done
+  [[ -n $name ]] || return 1
+  log=$(sudo journalctl -b -o cat -u "systemd-cryptsetup@$name.service" 2>/dev/null) || return 1
+  grep -qE "policy does not match|Failed to unseal" <<<"$log"
 }
 
 # The HOOKS line mkinitcpio builds from: mkinitcpio.conf, then every drop-in in
@@ -448,6 +474,10 @@ cmd_status() {
 
   if tpm_boot_installed; then
     echo "  Unattended Boot: Set up by omarchy drive tpm ($TPM_HOOKS_DROP_IN, $TPM_CMDLINE_DROP_IN)"
+    if [[ -n $slots ]] && tpm_refused_this_boot; then
+      echo "  This Boot: The TPM refused to unseal the key, so it asked for the passphrase."
+      echo "    Run 'omarchy drive tpm reseal' to seal the key to this boot's PCR values."
+    fi
   fi
   if sudo test -f "$AUTOLOGIN_BACKUP"; then
     echo "  Autologin: Off while TPM unlock is on (saved in $AUTOLOGIN_BACKUP)"
@@ -672,6 +702,56 @@ cmd_enroll() {
 
   echo "TPM 2.0 unattended boot is set up for $drive."
   echo "If the TPM refuses to unseal (firmware or Secure Boot changes), boot asks for the passphrase as before."
+  if (( switch_boot )); then
+    # The key was sealed while this busybox image was booted. Some firmware
+    # measures the first boot of the systemd image differently.
+    echo "Reboot once to check. If that boot asks for the passphrase, run 'omarchy drive tpm reseal' from it."
+  fi
+}
+
+cmd_reseal() {
+  local drive existing pcrs new_slots
+  drive=$(resolve_drive "${1:-}") || {
+    echo "Could not identify LUKS drive to reseal. Specify the drive explicitly: omarchy drive tpm reseal /dev/..." >&2
+    return 1
+  }
+
+  existing=$(luks_tpm2_slots "$drive") || {
+    echo "Could not read the LUKS header of $drive." >&2
+    return 1
+  }
+  if [[ -z $existing ]]; then
+    echo "No TPM 2.0 token found on $drive. Enroll one with: omarchy drive tpm enroll" >&2
+    return 1
+  fi
+
+  if ! tpm2_device_present; then
+    echo "No suitable TPM 2.0 device found. Nothing was changed." >&2
+    return 1
+  fi
+
+  # Keep the PCRs the key was sealed to, so resealing never changes what the
+  # key is bound to (or skips the Secure Boot check enroll made for it).
+  pcrs=$(luks_tpm2_pcrs "$drive") || true
+  if [[ ! $pcrs =~ ^[0-9]+(\+[0-9]+)*$ ]]; then
+    echo "Could not read which PCRs the TPM 2.0 key of $drive is sealed to. Nothing was changed." >&2
+    echo "To start over: omarchy drive tpm wipe, then omarchy drive tpm enroll." >&2
+    return 1
+  fi
+
+  # The new key is enrolled first and the old one wiped after it, so the drive
+  # never lacks a TPM key. systemd-cryptenroll asks for the passphrase, since
+  # the old key may no longer unseal.
+  echo "Resealing the TPM 2.0 key of $drive to the current values of PCRs $pcrs (keyslot $existing)."
+  echo "Enter the drive passphrase when asked."
+  sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs="$pcrs" --wipe-slot=tpm2 "$drive"
+
+  new_slots=$(luks_tpm2_slots "$drive")
+  if [[ -z $new_slots ]]; then
+    echo "Failed to verify the resealed TPM 2.0 key on $drive." >&2
+    return 1
+  fi
+  echo "TPM 2.0 key resealed in keyslot $new_slots. The next boot unlocks from the TPM if the PCR values stay the same."
 }
 
 check_secure_boot() {
@@ -754,11 +834,14 @@ case "$ACTION" in
   enroll)
     cmd_enroll "$@"
     ;;
+  reseal)
+    cmd_reseal "$@"
+    ;;
   wipe)
     cmd_wipe "$@"
     ;;
   *)
-    echo "Usage: omarchy drive tpm [status|enroll|wipe] [--allow-unsafe] [--keep-autologin] [--yes] [drive]" >&2
+    echo "Usage: omarchy drive tpm [status|enroll|reseal|wipe] [--allow-unsafe] [--keep-autologin] [--yes] [drive]" >&2
     exit 1
     ;;
 esac
