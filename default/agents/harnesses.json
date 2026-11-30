@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "harnesses": [
+    {"id":"agy","name":"Antigravity","aliases":["antigravity","antigravity-cli","gemini","gemini-cli"],"icon":"","install":{"type":"package","command":"agy"},"iconFont":"omarchy"},
+    {"id":"amp","aliases":["ampcode"],"install":{"type":"package","command":"amp"},"name":"Amp","icon":"","iconFont":"omarchy"},
+    {"id":"claude","name":"Claude","aliases":["claude-code"],"icon":"","install":{"type":"package","command":"claude"},"iconFont":"omarchy"},
+    {"id":"codex","name":"Codex","icon":"","iconFont":"omarchy","install":{"type":"package","command":"codex"}},
+    {"id":"copilot","name":"Copilot","aliases":["github-copilot"],"icon":"","install":{"type":"package","command":"copilot"}},
+    {"id":"crush","name":"Crush","icon":"","install":{"type":"package","command":"crush"},"iconFont":"omarchy"},
+    {"id":"cursor-agent","name":"Cursor CLI","aliases":["cursor"],"icon":"","iconFont":"omarchy","install":{"type":"package","command":"cursor-agent"}},
+    {"id":"devin","aliases":["devin-cli"],"install":{"type":"package","command":"devin"},"name":"Devin CLI","icon":"","iconFont":"omarchy"},
+    {"id":"dsh","aliases":["deepseek","deepseek-harness"],"install":{"type":"package","command":"dsh"},"name":"DeepSeek Harness","icon":"","iconFont":"omarchy"},
+    {"id":"freebuff","install":{"type":"package","command":"freebuff"},"name":"Freebuff","icon":"","iconFont":"omarchy"},
+    {"id":"grok","name":"Grok","icon":"","iconFont":"omarchy","install":{"type":"package","command":"grok"}},
+    {"id":"hermes","name":"Hermes","icon":"","iconFont":"omarchy","install":{"type":"installer","command":"hermes","installer":"omarchy-install-hermes-cli"}},
+    {"id":"kilo","aliases":["kilocode","kilo-code"],"install":{"type":"package","command":"kilo"},"name":"Kilo","icon":"","iconFont":"omarchy"},
+    {"id":"kimi","aliases":["kimi-code"],"install":{"type":"package","command":"kimi"},"name":"Kimi","icon":"","iconFont":"omarchy"},
+    {"id":"mcode","aliases":["minimax-code","minimax"],"install":{"type":"package","command":"mcode"},"name":"MiniMax Code","icon":"","iconFont":"omarchy"},
+    {"id":"muse","name":"Muse Code","aliases":["muse-code","musecode"],"icon":"","install":{"type":"package","command":"muse"},"iconFont":"omarchy"},
+    {"id":"omp","name":"omp","aliases":["oh-my-pi"],"icon":"","iconFont":"omarchy","install":{"type":"package","command":"omp"}},
+    {"id":"openclaw","name":"OpenClaw","icon":"","iconFont":"omarchy","install":{"type":"installer","command":"openclaw","installer":"omarchy-install-openclaw-cli"}},
+    {"id":"opencode","name":"OpenCode","aliases":["open-code"],"icon":"","iconFont":"omarchy","install":{"type":"package","command":"opencode"}},
+    {"id":"ori","name":"Ori","aliases":["openrouter"],"icon":"","iconFont":"omarchy","install":{"type":"package","command":"ori"}},
+    {"id":"pi","name":"Pi","icon":"","iconFont":"omarchy","install":{"type":"none","command":"pi"}},
+    {"id":"qwen","aliases":["qwen-code"],"install":{"type":"package","command":"qwen"},"name":"Qwen Code","icon":"","iconFont":"omarchy"}
+  ]
+}
