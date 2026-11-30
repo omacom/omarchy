@@ -224,18 +224,24 @@ function usageChart(hours, nowSeconds) {
 
 // How the charger's power is shared out. Battery status reports the charger's
 // rating ("140W") and, where a sensor gives it, the power drawn from it now
-// ("136.9W"); what flows into the battery is the charge rate, and the rest of
-// the draw is what the system takes. Fractions are of the rating. maxed: the
-// charger gives all it has while the battery gets a small share of it, so a
-// stronger charger would charge faster. Null without a charger rating.
-function chargerFlow(batteryInfo, charging) {
+// ("136.9W"), with the battery's state and rate. The battery's state, not the
+// plug, gives the direction: a charger too weak for the load leaves the battery
+// draining while plugged in. Charging, the rate flows into the battery and the
+// rest of the draw is what the system takes; draining, the whole draw goes to
+// the system and the battery covers the rest (drain). Fractions are of the
+// rating. maxed: the charger gives all it has while the battery gets a small
+// share of it or none. Null without a charger rating.
+function chargerFlow(batteryInfo) {
   var info = batteryInfo || {}
   var limit = parseFloat(info.charger)
   if (!(limit > 0)) return null
 
+  var rate = Math.max(0, parseFloat(info.rate) || 0)
+  var charging = info.state === "charging"
+  var draining = info.state === "discharging"
   var draw = parseFloat(info.charger_draw)
   var hasDraw = draw >= 0
-  var battery = charging ? Math.max(0, parseFloat(info.rate) || 0) : 0
+  var battery = charging ? rate : 0
   if (hasDraw) battery = Math.min(battery, draw)
   var system = hasDraw ? Math.max(0, draw - battery) : -1
 
@@ -245,10 +251,11 @@ function chargerFlow(batteryInfo, charging) {
     limit: limit,
     draw: hasDraw ? draw : -1,
     battery: battery,
+    drain: draining ? rate : 0,
     system: system,
     batteryFraction: fraction(battery),
     systemFraction: hasDraw ? fraction(system) : 0,
-    maxed: hasDraw && charging && draw >= limit * 0.93 && battery < limit * 0.3
+    maxed: hasDraw && (charging || draining) && draw >= limit * 0.93 && battery < limit * 0.3
   }
 }
 
