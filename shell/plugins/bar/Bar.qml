@@ -82,59 +82,29 @@ Item {
   property color themeContrastForeground: Commons.Color.background
   property color transparentForeground: Commons.Color.bar.text
   property color foreground: themeForeground
-  // The Quake console (special:qconsole) is open on some screen. A clear bar
-  // fills in with the theme background while it is, so the bar reads as the
-  // top of the console panel rather than a strip of dimmed wallpaper, and its
-  // text goes back to the theme color that background was made for. Every
-  // screen's bar fills, not just the console's: the text color is one for the
-  // whole bar, like the wallpaper-contrast color it replaces, so a screen left
-  // clear would show theme text over its wallpaper.
-  readonly property string consoleWorkspace: "special:qconsole"
-  // Monitor name -> true while the console is open there, kept from Hyprland's
-  // activespecial events (seeded at startup by consoleProbe), since those land
-  // the moment the console starts to slide.
-  property var consoleMonitors: ({})
-  readonly property bool consoleShown: Object.keys(consoleMonitors).length > 0
-  // Monitors an event has already spoken for. The startup probe's snapshot can
-  // land after a toggle it predates, and must not undo it.
-  property var consoleEventMonitors: ({})
+  // While the Quake console is down, a clear or glassy bar fills in with the
+  // theme background so it reads as the top of the console panel rather than a
+  // strip of dimmed wallpaper, and its text goes back to the theme color. Every
+  // screen's bar fills: the text color is one for the whole bar, like the
+  // wallpaper-contrast color it replaces, so a screen left clear would show
+  // theme text over its wallpaper.
+  //
+  // The monitor the console is open on, from Hyprland's activespecial events,
+  // which land the moment it starts to slide. Moving it between screens can
+  // report the open before the close, so a close only counts for its monitor.
+  property string consoleMonitor: ""
+  readonly property bool consoleShown: consoleMonitor !== ""
 
-  function noteSpecial(workspace, monitorName, fromProbe) {
-    if (!monitorName) return
-    if (fromProbe) {
-      if (consoleEventMonitors[monitorName]) return
-    } else {
-      consoleEventMonitors[monitorName] = true
-    }
-    var open = workspace === consoleWorkspace
-    if (!!consoleMonitors[monitorName] === open) return
-    var next = Object.assign({}, consoleMonitors)
-    if (open) next[monitorName] = true
-    else delete next[monitorName]
-    consoleMonitors = next
-  }
-
-  Process {
-    id: consoleProbe
-    running: true
-    command: ["hyprctl", "monitors", "-j"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try {
-          JSON.parse(this.text).forEach(function(monitor) {
-            root.noteSpecial(monitor.specialWorkspace ? monitor.specialWorkspace.name : "", monitor.name, true)
-          })
-        } catch (e) {}
-      }
-    }
+  function noteSpecial(workspace, monitorName) {
+    if (workspace === "special:qconsole") consoleMonitor = monitorName
+    else if (monitorName === consoleMonitor) consoleMonitor = ""
   }
 
   // 0 with the console up, 1 with it down, on the console's own slide timing
   // (qconsole.lua: specialWorkspaceIn speed 3, Out speed 2, easeOutQuint, which
-  // Style.easeOut matches). The text color is blended along it directly, with
-  // the bar's and every label's own color fades held off meanwhile: stacked,
-  // those chase each other and leave text trailing well behind the icons and
-  // the background fill.
+  // Style.easeOut matches). The fill and the text both follow it, with the
+  // bar's and every label's own color fades held off meanwhile: stacked, those
+  // chase each other and leave text trailing well behind the icons.
   property real consoleBlend: consoleShown ? 1 : 0
   Behavior on consoleBlend {
     NumberAnimation {
@@ -142,19 +112,15 @@ Item {
       duration: Style.duration(root.consoleShown ? 300 : 200)
       easing.type: Easing.Bezier
       easing.bezierCurve: Style.easeOut
-      onRunningChanged: if (!running) root.consoleSettled = root.consoleShown
     }
   }
-  // Where the blend last came to rest. Holding the fades off is a binding, so
-  // it is already true when the console flips, before any color moves.
-  property bool consoleSettled: false
-  readonly property bool consoleFading: consoleShown !== consoleSettled || consoleBlendAnimation.running
+  // A binding, so it is already true when the console flips, before any color
+  // moves.
+  readonly property bool consoleFading: consoleBlendAnimation.running || consoleBlend !== (consoleShown ? 1 : 0)
 
-  function mixColor(a, b, t) {
-    return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t)
-  }
-
-  property color barForeground: useTransparentForeground ? mixColor(transparentForeground, themeForeground, consoleBlend) : themeForeground
+  property color barForeground: useTransparentForeground
+    ? Qt.tint(transparentForeground, Util.alpha(themeForeground, consoleBlend))
+    : themeForeground
   property bool foregroundAnimationWanted: true
   readonly property bool foregroundAnimationEnabled: foregroundAnimationWanted && !consoleFading
   property color background: Commons.Color.bar.background
