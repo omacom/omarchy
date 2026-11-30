@@ -226,9 +226,10 @@ cmd_set() {
     return 1
   fi
 
-  # A default of "local" resolves to pi on the pinned (or last-used) local
-  # model, so status names it and agent takeover's serve starts it before login.
-  if [[ $agent == "local" ]]; then
+  # "local" resolves to pi on the pinned (or last-used) local model, so status
+  # names it and agent takeover's serve starts it before login. A provider
+  # overrides it, as in omarchy-agent.
+  if [[ $agent == "local" && -z $provider ]]; then
     if [[ -z $local_model ]]; then
       local pinned=""
       pinned=$(cat "$HOME/.config/omarchy/defaults/local-model" 2>/dev/null || true)

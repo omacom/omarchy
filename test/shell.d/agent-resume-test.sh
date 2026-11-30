@@ -171,6 +171,9 @@ OMARCHY_TEST_DEFAULT_AGENT="local" run_resume set --continue --dir "$work_dir" >
 [[ $(run_resume status) == *"model:    big (local)"* ]] ||
   fail "default agent local prefers the pinned local model" "$(run_resume status)"
 rm -f "$test_home/.config/omarchy/defaults/local-model"
+run_resume set --agent local --provider fireworks --continue --dir "$work_dir" >/dev/null
+[[ $(run_resume status) == *"provider: fireworks"* && $(run_resume status) != *"(local)"* ]] ||
+  fail "a provider overrides --agent local" "$(run_resume status)"
 run_resume set --agent pi --local-model big --continue --dir "$work_dir" >/dev/null
 [[ $(run_resume status) == *"model:    big (local)"* ]] || fail "status shows the local model"
 run_resume run
