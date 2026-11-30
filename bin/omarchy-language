@@ -41,6 +41,10 @@ name_for() {
   jq -r --arg code "$1" '.[$code].name // empty' "$locales_json"
 }
 
+font_for() {
+  jq -r --arg code "$1" '.[$code].font // empty' "$locales_json"
+}
+
 list_languages() {
   # One tab-delimited row per language: native name, code, English name.
   # English first, the rest sorted by English name so the picker is findable
@@ -127,6 +131,12 @@ seed)
   mkdir -p "$(dirname "$session_env")" "$(dirname "$language_file")"
   printf '# The session language, set by omarchy-language (Setup > Region > Language).\nexport LANG=%s\n' "$(locale_for "$code")" >"$session_env"
   echo "$code" >"$language_file"
+  # A language with a font of its own starts the install on it, unless one was
+  # picked; a font that cannot be found leaves the default.
+  font=$(font_for "$code")
+  if [[ -n $font && ! -e $HOME/.config/fontconfig/fonts.conf ]]; then
+    OMARCHY_FONT_HEADLESS=1 omarchy-font-set "$font" || echo "Could not set $font, the font for $code" >&2
+  fi
   ;;
 locale)
   code=${2:-$(current_language)}
