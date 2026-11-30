@@ -45,17 +45,27 @@ else
   sudo rm -f /etc/environment.d/60-omarchy-region.conf
 fi
 
-# The registries only a config file points elsewhere: this edition's copies
-# fill in what is missing and another edition's go while they match what it
-# shipped. Neither reaches through a symlink, as into a dotfiles repo.
+# The registries only a config file points elsewhere: another edition's copies
+# go while they match what it shipped, then this edition's fill in what is
+# missing. Neither reaches through a symlink, as into a dotfiles repo.
 shopt -s nullglob
 real_home=$(realpath "$HOME")
+chosen="$OMARCHY_PATH/default/regions/$region/home"
+homes=()
 for home in "$OMARCHY_PATH"/default/regions/*/home; do
+  if [[ $home != "$chosen" ]]; then
+    homes+=("$home")
+  fi
+done
+if [[ -d $chosen ]]; then
+  homes+=("$chosen")
+fi
+for home in "${homes[@]}"; do
   while IFS= read -r -d '' file; do
     seeded="$HOME/${file#"$home"/}"
     if [[ $(realpath -m "$seeded") != "$real_home/${file#"$home"/}" ]]; then
       continue
-    elif [[ $home == "$OMARCHY_PATH/default/regions/$region/home" ]]; then
+    elif [[ $home == "$chosen" ]]; then
       if [[ ! -e $seeded ]]; then
         mkdir -p "${seeded%/*}"
         cp "$file" "$seeded"
