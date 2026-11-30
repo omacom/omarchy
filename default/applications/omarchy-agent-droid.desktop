@@ -4,6 +4,7 @@ Name=Factory Droid
 Comment=Start Factory Droid in a terminal
 Exec=omarchy-agent --agent droid --app-id=org.omarchy.droid
 Icon=omarchy-agent-droid
+X-Omarchy-Titlebar-Icon=omarchy-agent-droid-logo
 StartupWMClass=org.omarchy.droid
 Terminal=false
 Type=Application
