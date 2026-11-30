@@ -288,22 +288,40 @@ cat >"$mock_bin/hyprctl" <<'SH'
 SH
 chmod +x "$mock_bin/systemctl" "$mock_bin/hyprctl"
 systemctl_log="$test_tmp/systemctl"
-restart_prewarm() {
-  rm -f "$systemctl_log"
-  PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_SYSTEMCTL="$systemctl_log" OMARCHY_TEST_CLIENTS="$1" \
-    OMARCHY_TEST_MAINPID="${2:-4242}" bash "$ROOT/bin/omarchy-restart-browser-prewarm"
+notify_restart_log="$test_tmp/notify-restart"
+cat >"$mock_bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_NOTIFY"
+SH
+chmod +x "$mock_bin/omarchy-notification-send"
+restart_prewarm() { # <clients-json> [main-pid] [flag, --quiet as an update passes it]
+  rm -f "$systemctl_log" "$notify_restart_log"
+  local flag=${3---quiet}
+  PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_TEST_SYSTEMCTL="$systemctl_log" OMARCHY_TEST_CLIENTS="$1" \
+    OMARCHY_TEST_MAINPID="${2:-4242}" OMARCHY_TEST_NOTIFY="$notify_restart_log" bash "$ROOT/bin/omarchy-restart-browser" ${flag:+"$flag"}
 }
 restart_prewarm '[{"pid": 1, "class": "Alacritty"}]'
 [[ $(cat "$systemctl_log" 2>/dev/null) == "--user restart omarchy-browser-prewarm.service" ]] ||
   fail "a hidden browser with no windows is restarted after an update"
 restart_prewarm '[{"pid": 4242, "class": "chrome-app.hey.com__-Default"}]'
 [[ ! -e $systemctl_log ]] || fail "a hidden browser showing a web app is not restarted under it"
+[[ ! -e $notify_restart_log ]] || fail "an update says nothing about the browser it leaves running"
 restart_prewarm ''
 [[ ! -e $systemctl_log ]] || fail "a hidden browser whose windows can't be listed is left alone"
 restart_prewarm '' 0
 [[ $(cat "$systemctl_log" 2>/dev/null) == "--user restart omarchy-browser-prewarm.service" ]] ||
   fail "an update starts the hidden browser when none is running, windows or not"
 pass "an update restarts the hidden browser only while it has no windows open"
+
+# Restarting from the menu under open windows would lose their tabs, so it asks
+# for them to be closed instead.
+restart_prewarm '[{"pid": 4242, "class": "chromium"}]' 4242 ""
+[[ ! -e $systemctl_log ]] || fail "a browser restart asked for under open windows leaves them alone"
+grep -F "Close the browser's windows to restart it" "$notify_restart_log" >/dev/null ||
+  fail "a browser restart asked for under open windows says why it waits" "$(cat "$notify_restart_log" 2>/dev/null)"
+restart_prewarm '' 4242 ""
+[[ ! -e $systemctl_log && -s $notify_restart_log ]] || fail "a browser restart asked for when windows can't be listed says why it waits"
+pass "a browser restart from the menu asks for its windows to be closed first"
 
 # Only the browser itself is kept running hidden. Here chromium resolves to a
 # stand-in outside /usr/bin, as a user's wrapper would, so it is never started.
