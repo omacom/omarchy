@@ -1480,5 +1480,8 @@
   },
   "setup.region.edition.cn": {
     "label": "Hiina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }
