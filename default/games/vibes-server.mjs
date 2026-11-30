@@ -1,0 +1,1538 @@
+#!/usr/bin/env node
+
+// Game Vibes Studio local server: hosts the Studio shell and API on one loopback
+// port and serves games from a second loopback port so untrusted games cannot
+// access the shell's token or invoke the coding agent.
+
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn, execFile, execFileSync } from 'node:child_process';
+
+const OMARCHY_PATH = process.env.OMARCHY_PATH;
+if (!OMARCHY_PATH) {
+  console.error('OMARCHY_PATH is not set');
+  process.exit(1);
+}
+
+const HOME = process.env.HOME;
+const VIBES_DIR = path.join(HOME, 'Games', 'vibes');
+const SHIPPED_DIR = path.join(OMARCHY_PATH, 'default', 'games', 'vibes');
+const STUDIO_HTML_PATH = path.join(OMARCHY_PATH, 'default', 'games', 'vibes-studio.html');
+const THEME_CURRENT_DIR = path.join(HOME, '.local', 'state', 'omarchy', 'current');
+const STATE_DIR = process.env.XDG_STATE_HOME || path.join(HOME, '.local', 'state');
+const PREFS_FILE = path.join(STATE_DIR, 'omarchy', 'game-vibes.json');
+const RUNTIME_DIR = process.env.XDG_RUNTIME_DIR || path.join(STATE_DIR, 'omarchy', 'run');
+const RUNTIME_FILE = path.join(RUNTIME_DIR, 'omarchy-game-vibes.json');
+fs.mkdirSync(RUNTIME_DIR, { recursive: true, mode: 0o700 });
+const WINDOW_CLASS = 'chrome-127.0.0.1__game-vibes-Default';
+const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
+const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/;
+const modelCache = new Map();     // agentId -> Promise<Array<{id, label}>>
+
+fs.mkdirSync(VIBES_DIR, { recursive: true });
+
+// Parse CLI flags: --open <game> --new --agent <id> --model <id> --ready-file <path> --no-idle-exit
+let initialGame = '';
+let initialNew = false;
+let initialAgent = '';
+let initialModel = '';
+let readyFile = '';
+let noIdleExit = false;
+for (let i = 2; i < process.argv.length; i++) {
+  if (process.argv[i] === '--open' && process.argv[i + 1]) initialGame = process.argv[++i];
+  else if (process.argv[i] === '--new') initialNew = true;
+  else if (process.argv[i] === '--agent' && process.argv[i + 1]) initialAgent = process.argv[++i];
+  else if (process.argv[i] === '--model' && process.argv[i + 1]) initialModel = process.argv[++i];
+  else if (process.argv[i] === '--ready-file' && process.argv[i + 1]) readyFile = process.argv[++i];
+  else if (process.argv[i] === '--no-idle-exit') noIdleExit = true;
+}
+if (initialGame && !SLUG_RE.test(initialGame)) initialGame = '';
+if (initialModel && !MODEL_RE.test(initialModel)) initialModel = '';
+
+// Cryptographic per-launch secrets (never exposed to the games origin).
+let bootNonce = crypto.randomBytes(32).toString('hex');
+const sessionCookie = crypto.randomBytes(32).toString('hex');
+const apiToken = crypto.randomBytes(32).toString('hex');
+const ipcToken = crypto.randomBytes(32).toString('hex');
+
+let shellPort = 0;
+let gamesPort = 0;
+let shellHost = '';
+let shellOrigin = '';
+let gamesHost = '';
+let gamesOrigin = '';
+
+// Active SSE clients, per-game agent state, snapshots for Undo, and watchers.
+const sseClients = new Set();
+const sessions = new Map();       // gameSlug | '__new__' -> { agent, sessionId }
+const snapshots = new Map();      // gameSlug -> Map<relPath, Buffer>
+const activeTurns = new Map();    // key -> { proc, game, stopped }
+let idleTimer = null;
+let shuttingDown = false;
+let vibesWatcher = null;
+let knownUserGames = new Set();
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.json': 'application/json; charset=utf-8',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.woff2': 'font/woff2',
+};
+
+function safeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const ab = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
+}
+
+function parseCookies(header) {
+  const out = {};
+  for (const part of String(header || '').split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) out[part.slice(0, idx).trim()] = part.slice(idx + 1).trim();
+  }
+  return out;
+}
+
+function readJsonBody(req, maxBytes = 256 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', chunk => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        reject(new Error('Body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch {
+        reject(new Error('Invalid JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sendJson(res, status, data, extraHeaders = {}) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    ...extraHeaders,
+  });
+  res.end(body);
+}
+
+const OMARCHY_BIN = path.join(OMARCHY_PATH, 'bin');
+
+function runOmarchy(cmd, args = [], timeout = 2000) {
+  try {
+    return execFileSync(path.join(OMARCHY_BIN, cmd), args, { encoding: 'utf8', timeout }).trim();
+  } catch {
+    return '';
+  }
+}
+
+function readLocalModelsStatus() {
+  const out = runOmarchy('omarchy-models', ['status', '--json']);
+  if (!out) return null;
+  try { return JSON.parse(out); } catch { return null; }
+}
+
+function readPinnedLocalModel() {
+  try {
+    return fs.readFileSync(path.join(HOME, '.config', 'omarchy', 'defaults', 'local-model'), 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
+function readPalette() {
+  const fallback = {
+    mode: 'dark', background: '#1a1b26', dark_background: '#13141c', darker_background: '#0e0e14',
+    lighter_background: '#24283b', selection: '#292e42', foreground: '#a9b1d6',
+    bright_foreground: '#c0caf5', dark_foreground: '#565f89', accent: '#7aa2f7',
+    muted: '#414868', red: '#f7768e', green: '#9ece6a', yellow: '#e0af68',
+    blue: '#7aa2f7', magenta: '#bb9af7', cyan: '#0db9d7', orange: '#ff9e64',
+  };
+  const out = runOmarchy('omarchy-theme-color', ['--all'], 3000);
+  if (!out) return fallback;
+  const palette = { ...fallback };
+  for (const line of out.split('\n')) {
+    const [key, value] = line.split('\t');
+    if (key && value) palette[key.trim()] = value.trim();
+  }
+  return palette;
+}
+
+const SUPPORTED_AGENTS = [
+  { id: 'agy', label: 'Antigravity', bin: 'agy' },
+  { id: 'claude', label: 'Claude Code', bin: 'claude' },
+  { id: 'codex', label: 'Codex', bin: 'codex' },
+  { id: 'opencode', label: 'OpenCode', bin: 'opencode' },
+  { id: 'pi', label: 'Pi', bin: 'pi' },
+];
+const VALID_AGENT_IDS = new Set([...SUPPORTED_AGENTS.map(a => a.id), 'local']);
+
+function commandExists(bin) {
+  for (const dir of String(process.env.PATH || '').split(path.delimiter)) {
+    if (!dir) continue;
+    try {
+      fs.accessSync(path.join(dir, bin), fs.constants.X_OK);
+      return true;
+    } catch {}
+  }
+  return false;
+}
+
+function hasLocalModel() {
+  const parsed = readLocalModelsStatus();
+  return Boolean(parsed?.models && Object.keys(parsed.models).length > 0);
+}
+
+function listAvailableAgents(includeAgent = '') {
+  const list = SUPPORTED_AGENTS
+    .filter(a => commandExists(a.bin))
+    .map(({ id, label }) => ({ id, label }));
+  if (commandExists('pi') && (includeAgent === 'local' || hasLocalModel())) {
+    list.push({ id: 'local', label: 'Local Model' });
+  }
+  return list;
+}
+
+const getAccountHome = agent => runOmarchy('omarchy-agent-account-home', [agent]);
+const getDefaultAgent = () => runOmarchy('omarchy-default-agent');
+
+function fetchModelsForAgent(agent) {
+  if (modelCache.has(agent)) return modelCache.get(agent);
+
+  const task = (async () => {
+    if (agent === 'claude') {
+      return [
+        { id: 'fable', label: 'Fable' },
+        { id: 'opus', label: 'Opus' },
+        { id: 'sonnet', label: 'Sonnet' },
+        { id: 'haiku', label: 'Haiku' },
+      ];
+    }
+
+    if (agent === 'agy') {
+      return await new Promise(resolve => {
+        execFile('agy', ['models'], { timeout: 8000 }, (err, stdout) => {
+          if (err || !stdout) return resolve([]);
+          // Group thinking-level variants ("Model (Low|Medium|High|XHigh|Max)") into
+          // one clean model entry, keeping each model's default (first non-low) variant.
+          const EFFORT_RE = /\s*\((Low|Medium|High|XHigh|Max)\)\s*$/i;
+          const byBase = new Map();
+          for (const line of stdout.split('\n')) {
+            const match = line.trim().match(/^(\S+)(?:\t+|\s{2,})(.+)$/);
+            if (!match) continue;
+            const id = match[1].trim();
+            const rawLabel = match[2].trim();
+            if (!MODEL_RE.test(id)) continue;
+            const effort = (rawLabel.match(EFFORT_RE)?.[1] || '').toLowerCase();
+            const label = rawLabel.replace(EFFORT_RE, '').trim();
+            const existing = byBase.get(label);
+            if (!existing || (existing.effort === 'low' && effort !== 'low')) {
+              byBase.set(label, { id, label, effort });
+            }
+          }
+          resolve([...byBase.values()].map(({ id, label }) => ({ id, label })));
+        });
+      });
+    }
+
+    if (agent === 'codex') {
+      const codexHome = getAccountHome('codex') || path.join(HOME, '.codex');
+      const cachePath = path.join(codexHome, 'models_cache.json');
+      try {
+        const data = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+        return (data.models || [])
+          .filter(m => {
+            const id = m.slug || m.id || '';
+            return MODEL_RE.test(id) && !id.includes('auto-review');
+          })
+          .map(m => ({ id: m.slug || m.id, label: m.display_name || m.slug || m.id }));
+      } catch {
+        return [];
+      }
+    }
+
+    if (agent === 'opencode') {
+      return await new Promise(resolve => {
+        execFile('opencode', ['models'], { timeout: 5000 }, (err, stdout) => {
+          if (err || !stdout) return resolve([]);
+          const models = [];
+          for (const raw of stdout.split('\n')) {
+            const id = raw.trim();
+            if (MODEL_RE.test(id)) models.push({ id, label: id });
+          }
+          resolve(models);
+        });
+      });
+    }
+
+    if (agent === 'local') {
+      const parsed = readLocalModelsStatus();
+      return Object.keys(parsed?.models || {})
+        .filter(id => MODEL_RE.test(id))
+        .map(id => ({ id, label: id }));
+    }
+
+    return [];
+  })();
+
+  modelCache.set(agent, task);
+  task.then(list => { if (!list.length) modelCache.delete(agent); });
+  return task;
+}
+
+function readDefaultModelForAgent(agent, models) {
+  const matchOrFirst = want => {
+    if (want) {
+      const exact = models.find(m => m.id === want);
+      if (exact) return exact.id;
+      const lower = want.toLowerCase();
+      const loose = models.find(m => m.id.toLowerCase().includes(lower) || lower.includes(m.id.toLowerCase()));
+      if (loose) return loose.id;
+    }
+    return models[0]?.id || '';
+  };
+
+  if (agent === 'claude') {
+    const claudeDir = getAccountHome('claude') || path.join(HOME, '.claude');
+    try {
+      const settings = JSON.parse(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8'));
+      if (settings?.model) return matchOrFirst(String(settings.model));
+    } catch {}
+    return matchOrFirst('opus');
+  }
+
+  if (agent === 'codex') {
+    const codexHome = getAccountHome('codex') || path.join(HOME, '.codex');
+    try {
+      const toml = fs.readFileSync(path.join(codexHome, 'config.toml'), 'utf8');
+      const m = toml.match(/^\s*model\s*=\s*"([^"]+)"/m);
+      if (m?.[1]) return matchOrFirst(m[1]);
+    } catch {}
+    return matchOrFirst('');
+  }
+
+  if (agent === 'agy') {
+    try {
+      const settings = JSON.parse(fs.readFileSync(path.join(HOME, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'));
+      if (settings?.model) return matchOrFirst(String(settings.model));
+    } catch {}
+    return matchOrFirst('');
+  }
+
+  if (agent === 'local') {
+    const pinned = readPinnedLocalModel();
+    return matchOrFirst(pinned);
+  }
+
+  return matchOrFirst('');
+}
+
+function readFilePrefix(filePath, maxBytes = 8192) {
+  let fd = null;
+  try {
+    fd = fs.openSync(filePath, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
+    if (!fs.fstatSync(fd).isFile()) return null;
+    const buf = Buffer.allocUnsafe(maxBytes);
+    const n = fs.readSync(fd, buf, 0, maxBytes, 0);
+    return buf.subarray(0, n).toString('utf8');
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) { try { fs.closeSync(fd); } catch {} }
+  }
+}
+
+function isContainedDir(baseDir, slug) {
+  const dir = path.join(baseDir, slug);
+  try {
+    if (!fs.lstatSync(dir).isDirectory()) return null;
+    const baseReal = fs.realpathSync(baseDir);
+    const dirReal = fs.realpathSync(dir);
+    if (dirReal !== path.join(baseReal, slug)) return null;
+    return dirReal;
+  } catch {
+    return null;
+  }
+}
+
+function listGames() {
+  const map = new Map();
+  const scan = (baseDir, shipped) => {
+    let entries = [];
+    try { entries = fs.readdirSync(baseDir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.isSymbolicLink() || !SLUG_RE.test(entry.name)) continue;
+      const dir = isContainedDir(baseDir, entry.name);
+      if (!dir) continue;
+      const html = readFilePrefix(path.join(dir, 'index.html'), 8192);
+      if (html === null) continue;
+      const titleMatch = html.match(/<title>([^<]*)<\/title>/i);
+      const blurbMatch = html.match(/<meta\s+name=["']description["']\s+content=["']([^"']*)["']/i);
+      map.set(entry.name, {
+        name: entry.name,
+        title: (titleMatch?.[1] || entry.name).trim(),
+        blurb: (blurbMatch?.[1] || '').trim(),
+        icon: fs.existsSync(path.join(dir, 'icon.svg')),
+        shipped,
+        canUndo: snapshots.has(entry.name),
+      });
+    }
+  };
+  scan(SHIPPED_DIR, true);
+  scan(VIBES_DIR, false);
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function resolveGameDir(slug) {
+  if (!SLUG_RE.test(slug)) return null;
+  const userDir = isContainedDir(VIBES_DIR, slug);
+  if (userDir && readFilePrefix(path.join(userDir, 'index.html'), 1) !== null) return { dir: userDir, shipped: false };
+  const shippedDir = isContainedDir(SHIPPED_DIR, slug);
+  if (shippedDir && readFilePrefix(path.join(shippedDir, 'index.html'), 1) !== null) return { dir: shippedDir, shipped: true };
+  return null;
+}
+
+function broadcast(event) {
+  const payload = `data: ${JSON.stringify(event)}\n\n`;
+  for (const res of sseClients) {
+    try { res.write(payload); } catch { sseClients.delete(res); }
+  }
+}
+
+function snapshotGame(slug) {
+  const dir = path.join(VIBES_DIR, slug);
+  if (!fs.existsSync(dir)) return;
+  const snap = new Map();
+  const walk = (rel = '') => {
+    const abs = path.join(dir, rel);
+    for (const entry of fs.readdirSync(abs, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue;
+      const childRel = rel ? path.join(rel, entry.name) : entry.name;
+      const childAbs = path.join(dir, childRel);
+      if (entry.isDirectory()) walk(childRel);
+      else if (entry.isFile()) {
+        const st = fs.statSync(childAbs);
+        if (st.size <= 2 * 1024 * 1024) snap.set(childRel, fs.readFileSync(childAbs));
+      }
+    }
+  };
+  try {
+    walk();
+    snapshots.set(slug, snap);
+  } catch {}
+}
+
+function restoreSnapshot(slug) {
+  const snap = snapshots.get(slug);
+  if (!snap) return false;
+  const dir = isContainedDir(VIBES_DIR, slug);
+  if (!dir) return false;
+  for (const [rel, buf] of snap.entries()) {
+    const parts = rel.split(path.sep).filter(Boolean);
+    if (!parts.length || parts.some(p => p === '.' || p === '..' || p.startsWith('.'))) continue;
+    let cur = dir;
+    let safe = true;
+    for (const seg of parts.slice(0, -1)) {
+      cur = path.join(cur, seg);
+      try {
+        const st = fs.lstatSync(cur);
+        if (!st.isDirectory() || st.isSymbolicLink()) { safe = false; break; }
+      } catch {
+        fs.mkdirSync(cur, { mode: 0o755 });
+      }
+    }
+    if (!safe) continue;
+    const target = path.join(cur, parts.at(-1));
+    if (!target.startsWith(dir + path.sep)) continue;
+    const tmp = path.join(cur, `.vibes-undo-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);
+    try {
+      fs.writeFileSync(tmp, buf, { flag: 'wx', mode: 0o644 });
+      fs.renameSync(tmp, target);
+    } catch {
+      try { fs.unlinkSync(tmp); } catch {}
+    }
+  }
+  snapshots.delete(slug);
+  return true;
+}
+
+function ensureEditableCopy(slug) {
+  const resolved = resolveGameDir(slug);
+  if (!resolved) return { error: `No game called ${slug}` };
+  if (!resolved.shipped) return { dir: resolved.dir, copied: false };
+  execFileSync(path.join(OMARCHY_BIN, 'omarchy-games-vibes-copy'), [slug], {
+    encoding: 'utf8',
+    timeout: 10000,
+  });
+  knownUserGames.add(slug);
+  return { dir: path.join(VIBES_DIR, slug), copied: true };
+}
+
+function scanUserSlugs() {
+  const ready = new Set();
+  try {
+    for (const entry of fs.readdirSync(VIBES_DIR, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.isSymbolicLink() || !SLUG_RE.test(entry.name)) continue;
+      if (readFilePrefix(path.join(VIBES_DIR, entry.name, 'index.html'), 1) !== null) {
+        ready.add(entry.name);
+      }
+    }
+  } catch {}
+  return ready;
+}
+
+function readPrefs() {
+  try {
+    const data = JSON.parse(fs.readFileSync(PREFS_FILE, 'utf8'));
+    return { musicMuted: Boolean(data?.musicMuted) };
+  } catch {
+    return { musicMuted: false };
+  }
+}
+
+function writePrefs(patch) {
+  const next = { ...readPrefs() };
+  if (typeof patch?.musicMuted === 'boolean') next.musicMuted = patch.musicMuted;
+  try {
+    fs.mkdirSync(path.dirname(PREFS_FILE), { recursive: true });
+    fs.writeFileSync(PREFS_FILE, JSON.stringify(next) + '\n', { mode: 0o600 });
+  } catch {}
+  return next;
+}
+
+function adoptNewGameTurn(createdSlug) {
+  if (!createdSlug || activeTurns.has(createdSlug)) return false;
+  let adopted = false;
+  const turn = activeTurns.get('__new__');
+  if (turn) {
+    activeTurns.delete('__new__');
+    turn.game = createdSlug;
+    activeTurns.set(createdSlug, turn);
+    adopted = true;
+  }
+  const sess = sessions.get('__new__');
+  if (sess && !sessions.has(createdSlug)) {
+    sessions.delete('__new__');
+    sessions.set(createdSlug, sess);
+    adopted = true;
+  }
+  return adopted;
+}
+
+function syncUserGames({ adoptNew = false } = {}) {
+  // While a New Game turn is still running, don't auto-open newly created folders
+  // mid-build (agents copy template.html / Dodge first before editing it into the
+  // real game). Defer adoption until the turn finishes.
+  if (!adoptNew && activeTurns.has('__new__')) return { added: [], adoptedFromNew: false };
+
+  const ready = scanUserSlugs();
+  const added = [...ready].filter(name => !knownUserGames.has(name));
+  knownUserGames = ready;
+
+  let adoptedFromNew = false;
+  if (added.length && (activeTurns.has('__new__') || sessions.has('__new__'))) {
+    adoptedFromNew = adoptNewGameTurn(added[0]);
+  }
+  return { added, adoptedFromNew };
+}
+
+// One recursive watcher on ~/Games/vibes handles both live hot-reload for every
+// game and discovery of newly created games (including delayed index.html writes).
+function watchVibesRoot() {
+  knownUserGames = scanUserSlugs();
+  const reloadTimers = new Map();
+  let rootDebounce = null;
+  try {
+    vibesWatcher = fs.watch(VIBES_DIR, { recursive: true, persistent: false }, (_type, filename) => {
+      const rel = String(filename || '').replace(/\\/g, '/');
+      const parts = rel.split('/').filter(Boolean);
+      const slug = parts[0];
+      const file = parts.slice(1).join('/');
+
+      if (slug && SLUG_RE.test(slug) && file && !parts.some(p => p.startsWith('.')) && file !== 'scratch.html') {
+        if (knownUserGames.has(slug)) {
+          clearTimeout(reloadTimers.get(slug));
+          reloadTimers.set(slug, setTimeout(() => {
+            reloadTimers.delete(slug);
+            broadcast({ type: 'reload', game: slug, file, at: Date.now() });
+            broadcast({ type: 'games', games: listGames() });
+          }, 180));
+        }
+      }
+
+      clearTimeout(rootDebounce);
+      rootDebounce = setTimeout(() => {
+        const { added, adoptedFromNew } = syncUserGames();
+        broadcast({ type: 'games', games: listGames(), added, ...(adoptedFromNew ? { from: '__new__' } : {}) });
+      }, 200);
+    });
+    vibesWatcher.on('error', () => {});
+  } catch {}
+}
+
+// Watch Omarchy's current theme symlink for live theme switching.
+function watchTheme() {
+  let debounce = null;
+  let watcher = null;
+  const arm = () => {
+    try { watcher?.close(); } catch {}
+    if (!fs.existsSync(THEME_CURRENT_DIR)) return;
+    try {
+      watcher = fs.watch(THEME_CURRENT_DIR, { persistent: false }, () => {
+        clearTimeout(debounce);
+        debounce = setTimeout(() => {
+          broadcast({ type: 'palette', palette: readPalette() });
+          arm();
+        }, 200);
+      });
+      watcher.on('error', () => {});
+    } catch {}
+  };
+  arm();
+}
+
+function studioChildEnv() {
+  return {
+    ...process.env,
+    OMARCHY_PATH,
+    OMARCHY_GAME_VIBES_STUDIO: '1',
+    PATH: `${OMARCHY_BIN}${path.delimiter}${process.env.PATH || ''}`,
+  };
+}
+
+// Build agent command and parse normalized streaming events across Omarchy's agents.
+function buildAgentCommand(agent, prompt, sessionId, model) {
+  const env = studioChildEnv();
+  const safeModel = (typeof model === 'string' && MODEL_RE.test(model)) ? model : '';
+
+  const applyAccountHome = (name, envVar) => {
+    const home = getAccountHome(name);
+    if (home) env[envVar] = home;
+  };
+
+  if (agent === 'agy') {
+    const args = ['--dangerously-skip-permissions', '--print', prompt, '--output-format', 'stream-json'];
+    if (safeModel) args.push('--model', safeModel);
+    if (sessionId) args.push('--conversation', sessionId);
+    return { cmd: 'agy', args, env, format: 'agy' };
+  }
+  if (agent === 'claude') {
+    applyAccountHome('claude', 'CLAUDE_CONFIG_DIR');
+    const args = ['--permission-mode', 'auto', '--print', '--output-format', 'stream-json', '--verbose'];
+    if (safeModel) args.push('--model', safeModel);
+    if (sessionId) args.push('--resume', sessionId);
+    args.push('--', prompt);
+    return { cmd: 'claude', args, env, format: 'claude' };
+  }
+  if (agent === 'codex') {
+    applyAccountHome('codex', 'CODEX_HOME');
+    const args = ['exec', '--dangerously-bypass-approvals-and-sandbox', '--json'];
+    if (safeModel) args.push('--model', safeModel);
+    if (sessionId) args.push('resume', sessionId);
+    args.push('--', prompt);
+    return { cmd: 'codex', args, env, format: 'codex' };
+  }
+  if (agent === 'opencode') {
+    const args = ['run', '--format', 'json'];
+    if (safeModel) args.push('--model', safeModel);
+    if (sessionId) args.push('--session', sessionId);
+    args.push(prompt);
+    return { cmd: 'opencode', args, env, format: 'opencode' };
+  }
+  if (agent === 'pi' || agent === 'local') {
+    const args = ['--print', '--mode', 'json'];
+    if (sessionId) args.push('--session', sessionId);
+    if (agent === 'local') {
+      const pinned = safeModel || readPinnedLocalModel();
+      const out = runOmarchy('omarchy-models', pinned ? ['overlay', 'pi', pinned] : ['overlay', 'pi'], 3000);
+      const overlay = out ? out.split('\n') : [];
+      if (overlay.length === 3) {
+        args.push('--extension', overlay[0], '--provider', overlay[1], '--model', overlay[2]);
+      }
+    } else if (safeModel) {
+      args.push('--model', safeModel);
+    }
+    args.push(prompt);
+    return { cmd: 'pi', args, env, format: 'pi' };
+  }
+  return null;
+}
+
+function buildGamePrompt(slug, userPrompt, isFirstTurn, isNewGame) {
+  const skillPath = path.join(OMARCHY_PATH, 'default', 'agents', 'skills', 'omarchy-make-game', 'SKILL.md');
+  if (isNewGame) {
+    if (!isFirstTurn) return userPrompt;
+    return [
+      `Create a new Game Vibes game in ~/Games/vibes/<slug>/index.html (and icon.svg) following ${skillPath}.`,
+      `IMPORTANT: You are running inside Game Vibes Studio. It is already open and automatically loads new games from ~/Games/vibes — NEVER run omarchy-games-vibes-launch or open any browser window.`,
+      `Keep the reply concise (1-3 sentences describing what you built and the controls).`,
+      ``,
+      `User request: ${userPrompt}`,
+    ].join('\n');
+  }
+  if (!isFirstTurn) return userPrompt;
+  return [
+    `You are live-editing the Game Vibes game "${slug}" in ${path.join(VIBES_DIR, slug)} (main file: index.html).`,
+    `Follow the omarchy-make-game conventions in ${skillPath}: keep the frame (pause/Esc/Q/theme PALETTE) intact and edit index.html in place.`,
+    `IMPORTANT: You are running inside Game Vibes Studio. The game is already open beside you and hot-reloads automatically as soon as you save — NEVER run omarchy-games-vibes-launch or open any browser window.`,
+    `Keep your final response short (1-3 sentences summarizing what changed).`,
+    ``,
+    `Requested change: ${userPrompt}`,
+  ].join('\n');
+}
+
+function parseAgentLine(format, line, ctx) {
+  let obj;
+  try { obj = JSON.parse(line); } catch {
+    if (line.trim()) ctx.emitDelta(line + '\n');
+    return;
+  }
+
+  if (format === 'agy') {
+    if (obj.conversation_id) ctx.setSession(obj.conversation_id);
+    if (obj.event === 'step_update' && obj.step_update) {
+      const s = obj.step_update;
+      if (s.conversation_id) ctx.setSession(s.conversation_id);
+      if (s.step_type === 'agent_response' && s.text_delta) ctx.emitDelta(s.text_delta);
+    } else if (obj.event === 'result' && obj.result) {
+      if (obj.result.conversation_id) ctx.setSession(obj.result.conversation_id);
+      if (obj.result.response && !ctx.sawDelta) ctx.emitDelta(obj.result.response);
+    }
+    return;
+  }
+
+  if (format === 'claude') {
+    if (obj.session_id) ctx.setSession(obj.session_id);
+    if (obj.type === 'assistant' && Array.isArray(obj.message?.content)) {
+      for (const block of obj.message.content) {
+        if (block.type === 'text' && block.text) ctx.emitBlock(block.text);
+      }
+    } else if (obj.type === 'result' && obj.result && !ctx.sawDelta) {
+      ctx.emitDelta(String(obj.result));
+    }
+    return;
+  }
+
+  if (format === 'codex') {
+    if (obj.thread_id) ctx.setSession(obj.thread_id);
+    if (obj.item?.type === 'agent_message' && obj.item.text) ctx.emitBlock(obj.item.text);
+    return;
+  }
+
+  if (format === 'pi') {
+    if (obj.type === 'session' && obj.id) ctx.setSession(obj.id);
+    if (obj.type === 'message_update' && obj.assistantMessageEvent?.type === 'text_delta' && obj.assistantMessageEvent.delta) {
+      ctx.emitDelta(obj.assistantMessageEvent.delta);
+    } else if (obj.type === 'message_end' && obj.message?.role === 'assistant' && !ctx.sawDelta && Array.isArray(obj.message.content)) {
+      for (const block of obj.message.content) {
+        if (block.type === 'text' && block.text) ctx.emitBlock(block.text);
+      }
+    }
+    return;
+  }
+
+  if (format === 'opencode') {
+    if (obj.sessionID || obj.session_id || obj.session) ctx.setSession(obj.sessionID || obj.session_id || obj.session);
+    const text = obj.delta || obj.text || obj.part?.text || obj.message?.text;
+    if (typeof text === 'string' && text) ctx.emitDelta(text);
+  }
+}
+
+function getLocalModelWarmupRecipe(requestedModel) {
+  const safeModel = (typeof requestedModel === 'string' && MODEL_RE.test(requestedModel)) ? requestedModel : '';
+  const recipe = safeModel || readPinnedLocalModel();
+  if (recipe.includes('/')) return null; // paired machines start their own models
+  const status = readLocalModelsStatus();
+  const target = recipe || status?.last || '';
+  const info = target ? status?.models?.[target] : null;
+  if (!info) return null;
+  return `${info.unit || ''}/${info.sub_state || ''}` === 'active/running' ? null : target;
+}
+
+function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, requestedModel) {
+  if (activeTurns.has(targetKey)) return { error: 'Agent is already running for this game' };
+
+  const agent = (typeof requestedAgent === 'string' && VALID_AGENT_IDS.has(requestedAgent))
+    ? requestedAgent
+    : getDefaultAgent();
+  if (!agent) {
+    return { error: 'No default agent configured. Pick an agent above or run: omarchy default agent <name>' };
+  }
+
+  let cwd = VIBES_DIR;
+  let copied = false;
+  if (!isNewGame) {
+    try {
+      const res = ensureEditableCopy(targetKey);
+      if (res.error) return { error: res.error };
+      cwd = res.dir;
+      copied = res.copied;
+      snapshotGame(targetKey);
+    } catch (err) {
+      return { error: `Failed to copy game: ${err.message}` };
+    }
+  }
+
+  let sess = sessions.get(targetKey) || { agent, sessionId: null };
+  if (sess.agent !== agent) {
+    sess = { agent, sessionId: null };
+    sessions.set(targetKey, sess);
+  }
+  const fullPrompt = buildGamePrompt(targetKey, promptText, !sess.sessionId, isNewGame);
+  const warmupRecipe = agent === 'local' ? getLocalModelWarmupRecipe(requestedModel) : null;
+  const initialSpec = warmupRecipe ? null : buildAgentCommand(agent, fullPrompt, sess.sessionId, requestedModel);
+  if (!warmupRecipe && !initialSpec) {
+    return { error: `Agent "${agent}" does not support streaming mode yet. Pick Antigravity, Claude Code, Codex, OpenCode, or Pi.` };
+  }
+
+  const startedAt = Date.now();
+  const turn = { proc: null, game: targetKey, stopped: false };
+  activeTurns.set(targetKey, turn);
+
+  broadcast({ type: 'agent:start', game: turn.game, agent, copied, prompt: promptText });
+  if (copied) broadcast({ type: 'games', games: listGames() });
+
+  const launchAgentProc = spec => {
+    const proc = spawn(spec.cmd, spec.args, { cwd, env: spec.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    turn.proc = proc;
+
+    let buf = '';
+    let errBuf = '';
+    let responseText = '';
+    let errored = false;
+    const ctx = {
+      sawDelta: false,
+      setSession(id) {
+        sess.sessionId = id;
+        sessions.set(turn.game, sess);
+      },
+      emitDelta(text) {
+        ctx.sawDelta = true;
+        responseText += text;
+        broadcast({ type: 'agent:delta', game: turn.game, text });
+      },
+      emitBlock(text) {
+        const sep = responseText && !responseText.endsWith('\n') ? '\n\n' : '';
+        ctx.emitDelta(sep + text);
+      },
+    };
+
+    proc.stdout.on('data', chunk => {
+      buf += chunk.toString('utf8');
+      let nl;
+      while ((nl = buf.indexOf('\n')) !== -1) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (line) parseAgentLine(spec.format, line, ctx);
+      }
+    });
+
+    proc.stderr.on('data', chunk => {
+      errBuf += chunk.toString('utf8');
+      if (errBuf.length > 8192) errBuf = errBuf.slice(-8192);
+    });
+
+    proc.on('error', err => {
+      errored = true;
+      activeTurns.delete(turn.game);
+      broadcast({ type: 'agent:error', game: turn.game, message: `Failed to start ${spec.cmd}: ${err.message}` });
+    });
+
+    proc.on('close', code => {
+      if (errored) return;
+      if (buf.trim()) parseAgentLine(spec.format, buf.trim(), ctx);
+
+      // Re-scan before finishing so a newly created game is adopted and opened
+      // once the agent finishes building it (never prematurely on template copy).
+      const prevKey = turn.game;
+      const { added, adoptedFromNew } = syncUserGames({ adoptNew: true });
+      const finalKey = turn.game;
+      const renamedFrom = adoptedFromNew && prevKey === '__new__' && finalKey !== '__new__' ? '__new__' : '';
+      activeTurns.delete(finalKey);
+      if (sess.sessionId) sessions.set(finalKey, sess);
+
+      const games = listGames();
+      broadcast({ type: 'games', games, added, ...(renamedFrom ? { from: renamedFrom } : {}) });
+
+      if (turn.stopped) {
+        broadcast({ type: 'agent:done', game: finalKey, ...(renamedFrom ? { from: renamedFrom } : {}), stopped: true, canUndo: snapshots.has(finalKey), durationMs: Date.now() - startedAt });
+      } else if (code !== 0 && !responseText.trim()) {
+        const msg = errBuf.trim().split('\n').slice(-4).join('\n') || `${spec.cmd} exited with code ${code}`;
+        broadcast({ type: 'agent:error', game: finalKey, ...(renamedFrom ? { from: renamedFrom } : {}), message: msg });
+      } else {
+        broadcast({ type: 'agent:done', game: finalKey, ...(renamedFrom ? { from: renamedFrom } : {}), stopped: false, canUndo: snapshots.has(finalKey), durationMs: Date.now() - startedAt });
+      }
+    });
+  };
+
+  if (warmupRecipe) {
+    broadcast({ type: 'agent:delta', game: turn.game, text: `Starting local model ${warmupRecipe}...\n` });
+    const warmup = spawn(path.join(OMARCHY_BIN, 'omarchy-models-warmup'), [warmupRecipe], {
+      cwd,
+      env: studioChildEnv(),
+      detached: true,
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    turn.proc = warmup;
+    let warmErr = '';
+    let warmErrored = false;
+    warmup.stderr.on('data', chunk => {
+      warmErr += chunk.toString('utf8');
+      if (warmErr.length > 4096) warmErr = warmErr.slice(-4096);
+    });
+    warmup.on('error', err => {
+      warmErrored = true;
+      activeTurns.delete(turn.game);
+      broadcast({ type: 'agent:error', game: turn.game, message: `Failed to start local model ${warmupRecipe}: ${err.message}` });
+    });
+    warmup.on('close', code => {
+      if (warmErrored) return;
+      if (turn.stopped) {
+        activeTurns.delete(turn.game);
+        broadcast({ type: 'agent:done', game: turn.game, stopped: true, canUndo: snapshots.has(turn.game), durationMs: Date.now() - startedAt });
+        return;
+      }
+      if (code !== 0) {
+        activeTurns.delete(turn.game);
+        const msg = warmErr.trim().split('\n').slice(-4).join('\n') || `Local model ${warmupRecipe} failed to start (exit ${code})`;
+        broadcast({ type: 'agent:error', game: turn.game, message: msg });
+        return;
+      }
+      const spec = buildAgentCommand(agent, fullPrompt, sess.sessionId, requestedModel);
+      if (!spec) {
+        activeTurns.delete(turn.game);
+        broadcast({ type: 'agent:error', game: turn.game, message: `Failed to configure local model ${warmupRecipe}` });
+        return;
+      }
+      launchAgentProc(spec);
+    });
+  } else {
+    launchAgentProc(initialSpec);
+  }
+
+  return { ok: true, agent, copied };
+}
+
+function signalProcessGroup(proc, signal) {
+  if (!proc?.pid) return;
+  try {
+    process.kill(-proc.pid, signal);
+  } catch {
+    try { proc.kill(signal); } catch {}
+  }
+}
+
+function stopVibeTurn(targetKey) {
+  const turn = activeTurns.get(targetKey);
+  if (!turn) return false;
+  turn.stopped = true;
+  signalProcessGroup(turn.proc, 'SIGTERM');
+  setTimeout(() => {
+    if (activeTurns.get(turn.game) === turn) signalProcessGroup(turn.proc, 'SIGKILL');
+  }, 1500).unref();
+  return true;
+}
+
+// Hyprland window control scoped strictly to Game Vibes's unique window class.
+// Omarchy runs Hyprland's Lua dispatcher syntax with legacy dispatcher fallback.
+function hyprctl(args, cb) {
+  execFile('hyprctl', args, { timeout: 2000 }, (err, stdout) => cb?.(err, stdout));
+}
+
+function hyprDispatch(luaExpr, legacyArgs, cb) {
+  hyprctl(['dispatch', luaExpr], err => {
+    if (!err) return cb?.(null);
+    hyprctl(['dispatch', ...legacyArgs], cb);
+  });
+}
+
+function findGameVibesAddress(cb) {
+  hyprctl(['clients', '-j'], (err, stdout) => {
+    if (err || !stdout) return cb(null);
+    try {
+      const list = JSON.parse(stdout);
+      const win = list.find(c => c.class === WINDOW_CLASS);
+      cb(win?.address || null);
+    } catch {
+      cb(null);
+    }
+  });
+}
+
+function closeGameVibesWindow(cb) {
+  findGameVibesAddress(addr => {
+    if (!addr) return cb?.(null);
+    hyprDispatch(`hl.dsp.window.close({ window = "address:${addr}" })`, ['closewindow', `address:${addr}`], cb);
+  });
+}
+
+function toggleFullscreen(cb) {
+  hyprctl(['activewindow', '-j'], (err, stdout) => {
+    if (err || !stdout) return cb?.(null);
+    try {
+      if (JSON.parse(stdout)?.class !== WINDOW_CLASS) return cb?.(null);
+    } catch {
+      return cb?.(null);
+    }
+    hyprDispatch('hl.dsp.window.fullscreen({ mode = "fullscreen" })', ['fullscreen', '0'], cb);
+  });
+}
+
+function focusGameVibesWindow(cb) {
+  findGameVibesAddress(addr => {
+    if (!addr) return cb?.(null);
+    hyprDispatch(`hl.dsp.focus({ window = "address:${addr}" })`, ['focuswindow', `address:${addr}`], cb);
+  });
+}
+
+function cleanupRuntimeFile() {
+  try {
+    const raw = fs.readFileSync(RUNTIME_FILE, 'utf8');
+    if (JSON.parse(raw).pid === process.pid) fs.unlinkSync(RUNTIME_FILE);
+  } catch {}
+}
+
+function armIdleExit(delayMs) {
+  if (noIdleExit) return;
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (sseClients.size === 0) shutdown(false);
+  }, delayMs);
+}
+
+function shutdown(closeWindow = false) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  clearTimeout(idleTimer);
+  try { vibesWatcher?.close(); } catch {}
+  cleanupRuntimeFile();
+
+  // Stop all running agent process groups cleanly before exiting.
+  const running = [...activeTurns.values()];
+  const stopAll = running.length === 0
+    ? Promise.resolve()
+    : new Promise(resolve => {
+        let remaining = running.length;
+        const done = () => { if (--remaining <= 0) resolve(); };
+        for (const turn of running) {
+          turn.stopped = true;
+          if (!turn.proc || turn.proc.exitCode !== null || turn.proc.signalCode !== null) {
+            done();
+            continue;
+          }
+          turn.proc.once('close', done);
+          signalProcessGroup(turn.proc, 'SIGTERM');
+        }
+        setTimeout(() => {
+          for (const turn of running) signalProcessGroup(turn.proc, 'SIGKILL');
+          setTimeout(resolve, 100);
+        }, 1500).unref();
+      });
+
+  const finish = () => {
+    stopAll.then(() => {
+      try { shellServer.close(); } catch {}
+      try { gamesServer.close(); } catch {}
+      process.exit(0);
+    });
+  };
+  if (closeWindow) {
+    closeGameVibesWindow(() => setTimeout(finish, 80));
+  } else {
+    finish();
+  }
+}
+
+process.on('SIGINT', () => shutdown(false));
+process.on('SIGTERM', () => shutdown(false));
+
+// ---- Shell + API server (strictly isolated from the games origin) ----------
+function verifyShellSecurity(req, { requireToken = true, requireOrigin = false } = {}) {
+  const fetchSite = req.headers['sec-fetch-site'];
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') return 'Cross-site request blocked';
+  if (requireOrigin) {
+    const origin = req.headers.origin;
+    if (!origin || origin !== shellOrigin) return 'Invalid Origin';
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  if (!safeEqual(cookies.vibes_session || '', sessionCookie)) return 'Missing session';
+  if (requireToken) {
+    const tok = req.headers['x-vibes-token'];
+    if (!safeEqual(typeof tok === 'string' ? tok : '', apiToken)) return 'Invalid token';
+  }
+  return null;
+}
+
+function parseRequestUrl(req, origin) {
+  try { return new URL(req.url, origin); } catch { return null; }
+}
+
+const shellServer = http.createServer(async (req, res) => {
+  if (req.headers.host !== shellHost) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    return res.end('Forbidden');
+  }
+
+  const url = parseRequestUrl(req, shellOrigin);
+  if (!url) {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    return res.end('Bad Request');
+  }
+
+  if (req.method === 'GET' && url.pathname === '/favicon.ico') {
+    res.writeHead(204, { 'Cache-Control': 'public, max-age=86400' });
+    return res.end();
+  }
+
+  // Local CLI IPC (single-instance focus / switch game), authorized by mode-0600 ipcToken.
+  if (req.method === 'POST' && url.pathname === '/ipc/open') {
+    const tok = req.headers['x-vibes-ipc'];
+    if (!safeEqual(typeof tok === 'string' ? tok : '', ipcToken)) {
+      return sendJson(res, 403, { error: 'Forbidden' });
+    }
+    // Reject handoff if no Studio page is connected (e.g. during post-close grace period)
+    // so the launcher starts a fresh window instead of dropping the request.
+    if (shuttingDown || sseClients.size === 0) {
+      return sendJson(res, 409, { error: 'No active Studio window' });
+    }
+    try {
+      const body = await readJsonBody(req);
+      const game = typeof body.game === 'string' && SLUG_RE.test(body.game) ? body.game : '';
+      const newGame = Boolean(body.newGame);
+      const agent = typeof body.agent === 'string' && VALID_AGENT_IDS.has(body.agent) ? body.agent : '';
+      const model = typeof body.model === 'string' && MODEL_RE.test(body.model) ? body.model : '';
+      const keepMode = Boolean(body.keepMode);
+      broadcast({ type: 'open', game, newGame, agent, model, keepMode, games: listGames(), agents: listAvailableAgents(agent) });
+      focusGameVibesWindow();
+      return sendJson(res, 200, { ok: true });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  // Main Studio shell entry point: requires one-time boot nonce or active HttpOnly session cookie.
+  if (req.method === 'GET' && url.pathname === '/game-vibes') {
+    const fetchSite = req.headers['sec-fetch-site'];
+    if (fetchSite && fetchSite !== 'none' && fetchSite !== 'same-origin') {
+      res.writeHead(403, { 'Content-Type': 'text/plain' });
+      return res.end('Forbidden');
+    }
+    const givenBoot = url.searchParams.get('boot') || '';
+    const cookies = parseCookies(req.headers.cookie);
+    const hasCookie = safeEqual(cookies.vibes_session || '', sessionCookie);
+    const hasBoot = bootNonce && safeEqual(givenBoot, bootNonce);
+    if (!hasBoot && !hasCookie) {
+      res.writeHead(403, { 'Content-Type': 'text/plain' });
+      return res.end('Forbidden: launch Game Vibes through omarchy-games-vibes-launch');
+    }
+    const headers = {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Frame-Options': 'DENY',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src ${gamesOrigin}; connect-src 'self';`,
+    };
+    if (hasBoot) {
+      bootNonce = '';  // single-use
+      headers['Set-Cookie'] = `vibes_session=${sessionCookie}; HttpOnly; SameSite=Strict; Path=/`;
+    }
+    const safeInitialAgent = VALID_AGENT_IDS.has(initialAgent) ? initialAgent : '';
+    const bootstrap = {
+      // Only issue the API token on initial one-time boot redemption; same-tab refreshes
+      // recover it from origin+port-scoped sessionStorage so a stolen loopback cookie alone
+      // cannot mint API credentials.
+      token: hasBoot ? apiToken : '',
+      gamesOrigin,
+      initialGame,
+      initialNew,
+      initialAgent: safeInitialAgent,
+      initialModel,
+      agent: getDefaultAgent(),
+      agents: listAvailableAgents(safeInitialAgent),
+      palette: readPalette(),
+      games: listGames(),
+      prefs: readPrefs(),
+    };
+    const payload = JSON.stringify(bootstrap).replace(/</g, '\\u003c');
+    const html = fs.readFileSync(STUDIO_HTML_PATH, 'utf8')
+      .replace('/*BOOTSTRAP*/null', () => payload);
+    res.writeHead(200, headers);
+    return res.end(html);
+  }
+
+  // Sandboxed SVG icons for the Studio launcher / top bar.
+  const iconMatch = req.method === 'GET' && url.pathname.match(/^\/icons\/([a-z0-9][a-z0-9-]*)\.svg$/);
+  if (iconMatch) {
+    const err = verifyShellSecurity(req, { requireToken: false });
+    if (err) return sendJson(res, 403, { error: err });
+    const resolved = resolveGameDir(iconMatch[1]);
+    if (!resolved) { res.writeHead(404); return res.end(); }
+    const svgPath = path.join(resolved.dir, 'icon.svg');
+    let fd;
+    try {
+      fd = fs.openSync(svgPath, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
+      if (!fs.fstatSync(fd).isFile()) { fs.closeSync(fd); res.writeHead(404); return res.end(); }
+    } catch {
+      res.writeHead(404); return res.end();
+    }
+    res.writeHead(200, {
+      'Content-Type': 'image/svg+xml; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy': "sandbox",
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return fs.createReadStream(null, { fd, autoClose: true }).pipe(res);
+  }
+
+  // All /api/* endpoints require session cookie + X-Vibes-Token, and mutating requests require Origin.
+  if (url.pathname.startsWith('/api/')) {
+    const err = verifyShellSecurity(req, { requireToken: true, requireOrigin: req.method !== 'GET' });
+    if (err) return sendJson(res, 403, { error: err });
+  }
+
+  // Authenticated SSE stream (consumed via fetch() so X-Vibes-Token is enforced!).
+  if (req.method === 'GET' && url.pathname === '/api/events') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Connection': 'keep-alive',
+    });
+    res.write(': connected\n\n');
+    sseClients.add(res);
+    clearTimeout(idleTimer);
+    req.on('close', () => {
+      sseClients.delete(res);
+      if (sseClients.size === 0) armIdleExit(4000);
+    });
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/agents') {
+    return sendJson(res, 200, { agent: getDefaultAgent(), agents: listAvailableAgents() });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/state') {
+    return sendJson(res, 200, {
+      games: listGames(),
+      palette: readPalette(),
+      agent: getDefaultAgent(),
+      agents: listAvailableAgents(),
+      gamesOrigin,
+    });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/models') {
+    const agent = url.searchParams.get('agent') || getDefaultAgent();
+    if (!VALID_AGENT_IDS.has(agent)) return sendJson(res, 200, { agent, models: [], defaultModel: '' });
+    const models = await fetchModelsForAgent(agent);
+    const defaultModel = readDefaultModelForAgent(agent, models);
+    return sendJson(res, 200, { agent, models, defaultModel });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/prefs') {
+    const body = await readJsonBody(req).catch(() => ({}));
+    return sendJson(res, 200, { ok: true, prefs: writePrefs(body) });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/vibe') {
+    let body;
+    try { body = await readJsonBody(req); } catch (e) { return sendJson(res, 400, { error: e.message }); }
+    const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+    const isNewGame = Boolean(body.newGame);
+    const game = isNewGame ? '__new__' : (typeof body.game === 'string' ? body.game : '');
+    const requestedAgent = typeof body.agent === 'string' ? body.agent : '';
+    const requestedModel = typeof body.model === 'string' ? body.model : '';
+    if (!prompt) return sendJson(res, 400, { error: 'Prompt is required' });
+    if (!isNewGame && !SLUG_RE.test(game)) return sendJson(res, 400, { error: 'Invalid game name' });
+    const result = startVibeTurn(game, prompt, isNewGame, requestedAgent, requestedModel);
+    return sendJson(res, result.error ? 400 : 200, result);
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/vibe/stop') {
+    const body = await readJsonBody(req).catch(() => ({}));
+    const key = body.newGame ? '__new__' : (typeof body.game === 'string' ? body.game : '');
+    return sendJson(res, 200, { stopped: stopVibeTurn(key) });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/vibe/reset') {
+    const body = await readJsonBody(req).catch(() => ({}));
+    const key = body.newGame ? '__new__' : (typeof body.game === 'string' ? body.game : '');
+    sessions.delete(key);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/vibe/undo') {
+    const body = await readJsonBody(req).catch(() => ({}));
+    const game = typeof body.game === 'string' && SLUG_RE.test(body.game) ? body.game : '';
+    if (!game) return sendJson(res, 400, { error: 'Invalid game' });
+    const ok = restoreSnapshot(game);
+    if (ok) {
+      broadcast({ type: 'reload', game, file: 'index.html (restored)', at: Date.now() });
+      broadcast({ type: 'games', games: listGames() });
+    }
+    return sendJson(res, ok ? 200 : 404, { ok });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/agents/open') {
+    execFile(path.join(OMARCHY_BIN, 'omarchy-shell'), ['omarchy.agents', 'open'], { timeout: 5000 }, () => {});
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/fullscreen') {
+    toggleFullscreen();
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/quit') {
+    sendJson(res, 200, { ok: true });
+    setTimeout(() => shutdown(true), 40);
+    return;
+  }
+
+  res.writeHead(404, { 'Content-Type': 'text/plain' });
+  res.end('Not found');
+});
+
+// ---- Games origin server (strictly cross-origin from Shell/API) ------------
+function buildGameBridgeScript() {
+  return `<script>
+(function () {
+  var PARENT_ORIGIN = ${JSON.stringify(shellOrigin)};
+  if (window.parent === window) return;
+  try { history.pushState({ vibesBridge: 1 }, '', location.href); } catch (e) {}
+  var post = function (msg) { try { window.parent.postMessage(msg, PARENT_ORIGIN); } catch (e) {} };
+  history.back = function () { post({ type: 'vibes:leave' }); };
+  window.addEventListener('popstate', function () { post({ type: 'vibes:leave' }); });
+  var bridgeHeld = new Set();
+  window.addEventListener('keydown', function (e) { if (e.code) bridgeHeld.add(e.code); }, true);
+  window.addEventListener('keyup', function (e) { if (e.code) bridgeHeld.delete(e.code); }, true);
+  window.addEventListener('blur', function (e) {
+    bridgeHeld.forEach(function (code) {
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: code, bubbles: true }));
+    });
+    bridgeHeld.clear();
+    e.stopImmediatePropagation();
+  }, true);
+  var addPauseHint = function () {
+    var pausedBox = document.querySelector('#paused > div');
+    if (!pausedBox || pausedBox.querySelector('.vibes-studio-hint')) return;
+    var style = document.createElement('style');
+    style.textContent = '#paused > div p { pointer-events: auto; cursor: pointer; padding: 3px 10px; border-radius: 2px; transition: background 80ms; } #paused > div p:hover { background: color-mix(in srgb, var(--accent, #7aa2f7) 18%, transparent); }';
+    document.head.appendChild(style);
+    var firstLine = pausedBox.querySelector('p:not(.leave)');
+    if (firstLine) {
+      firstLine.addEventListener('click', function (e) {
+        e.stopPropagation();
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true }));
+      });
+    }
+    var leaveLine = pausedBox.querySelector('.leave');
+    if (leaveLine) {
+      leaveLine.addEventListener('click', function (e) {
+        e.stopPropagation();
+        post({ type: 'vibes:leave' });
+      });
+    }
+    var p = document.createElement('p');
+    p.className = 'vibes-studio-hint';
+    p.innerHTML = 'Press <span class="key">V</span> to open Vibe Studio';
+    p.addEventListener('click', function (e) {
+      e.stopPropagation();
+      post({ type: 'vibes:vibe' });
+    });
+    pausedBox.appendChild(p);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addPauseHint);
+  else addPauseHint();
+  window.addEventListener('keydown', function (e) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyV') { e.preventDefault(); post({ type: 'vibes:toggle-vibe' }); return; }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyF') { e.preventDefault(); post({ type: 'vibes:fullscreen' }); return; }
+    var onScreen = !!document.querySelector('#title.show, #paused.show, #over.show');
+    if (!onScreen || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyV') { e.preventDefault(); post({ type: 'vibes:vibe' }); }
+    else if (e.code === 'KeyR') { e.preventDefault(); post({ type: 'vibes:reload' }); }
+    else if (e.code === 'KeyF') { e.preventDefault(); post({ type: 'vibes:fullscreen' }); }
+  }, true);
+  window.addEventListener('error', function (e) {
+    post({ type: 'vibes:error', message: e.message || String(e.error || 'Runtime error'), line: e.lineno || 0 });
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    post({ type: 'vibes:error', message: String(e.reason?.message || e.reason || 'Unhandled promise rejection'), line: 0 });
+  });
+  window.addEventListener('message', function (e) {
+    if (e.origin !== PARENT_ORIGIN || !e.data) return;
+    if (e.data.type === 'vibes:palette' && e.data.palette) {
+      for (var k in e.data.palette) document.documentElement.style.setProperty('--' + k, e.data.palette[k]);
+    }
+  });
+})();
+</script>`;
+}
+
+const gamesServer = http.createServer((req, res) => {
+  if (req.method !== 'GET' || req.headers.host !== gamesHost) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    return res.end('Forbidden');
+  }
+
+  const url = parseRequestUrl(req, gamesOrigin);
+  if (!url) {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    return res.end('Bad Request');
+  }
+  if (url.pathname === '/three.min.js') {
+    const file = path.join(SHIPPED_DIR, 'three.min.js');
+    if (!fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'public, max-age=3600' });
+    return fs.createReadStream(file).pipe(res);
+  }
+
+  const parts = url.pathname.replace(/^\/+/, '').split('/');
+  const slug = parts[0];
+  const rel = parts.slice(1).join('/') || 'index.html';
+  const resolved = resolveGameDir(slug);
+  if (!resolved) { res.writeHead(404); return res.end('Game not found'); }
+
+  let decodedRel;
+  try { decodedRel = decodeURIComponent(rel); } catch {
+    res.writeHead(400); return res.end('Bad path');
+  }
+  const relParts = decodedRel.split('/');
+  if (!relParts.length || relParts.some(seg => !seg || seg === '.' || seg === '..' || seg.startsWith('.'))) {
+    res.writeHead(403); return res.end('Forbidden');
+  }
+
+  const target = path.resolve(resolved.dir, decodedRel);
+  const baseReal = fs.realpathSync(resolved.dir);
+  if (target !== resolved.dir && !target.startsWith(resolved.dir + path.sep)) {
+    res.writeHead(403); return res.end('Forbidden');
+  }
+  let targetReal;
+  try { targetReal = fs.realpathSync(target); } catch {
+    res.writeHead(404); return res.end('Not found');
+  }
+  if (targetReal !== baseReal && !targetReal.startsWith(baseReal + path.sep)) {
+    res.writeHead(403); return res.end('Forbidden');
+  }
+
+  const ext = path.extname(targetReal).toLowerCase();
+  const mime = MIME[ext];
+  if (!mime) {
+    res.writeHead(403); return res.end('Forbidden');
+  }
+
+  let fd;
+  try {
+    fd = fs.openSync(targetReal, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
+    if (!fs.fstatSync(fd).isFile()) {
+      fs.closeSync(fd);
+      res.writeHead(404); return res.end('Not found');
+    }
+  } catch {
+    res.writeHead(404); return res.end('Not found');
+  }
+
+  if (decodedRel === 'index.html') {
+    let html;
+    try {
+      const st = fs.fstatSync(fd);
+      if (st.size > 16 * 1024 * 1024) { res.writeHead(413); return res.end('File too large'); }
+      html = fs.readFileSync(fd, 'utf8');
+    } finally {
+      try { fs.closeSync(fd); } catch {}
+    }
+    const bridge = buildGameBridgeScript();
+    if (/<head[^>]*>/i.test(html)) html = html.replace(/<head[^>]*>/i, m => `${m}\n${bridge}`);
+    else html = `${bridge}\n${html}`;
+    res.writeHead(200, {
+      'Content-Type': MIME['.html'],
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return res.end(html);
+  }
+
+  res.writeHead(200, {
+    'Content-Type': mime,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  fs.createReadStream(null, { fd, autoClose: true }).pipe(res);
+});
+
+// Start shellServer on a fresh ephemeral port on 127.0.0.1, and prefer a deterministic
+// port (47322) on 127.0.0.2 for the static games origin so per-game localStorage saves
+// persist across restarts while keeping cookies strictly host-isolated from 127.0.0.1.
+const PREFERRED_GAMES_PORT = 47322;
+const GAMES_BIND_HOST = '127.0.0.2';
+await new Promise(resolve => shellServer.listen(0, '127.0.0.1', resolve));
+await new Promise((resolve, reject) => {
+  const onErr = err => {
+    if (err.code === 'EADDRINUSE') {
+      gamesServer.listen(0, GAMES_BIND_HOST, resolve);
+    } else {
+      reject(err);
+    }
+  };
+  gamesServer.once('error', onErr);
+  gamesServer.listen(PREFERRED_GAMES_PORT, GAMES_BIND_HOST, () => {
+    gamesServer.off('error', onErr);
+    resolve();
+  });
+});
+
+shellPort = shellServer.address().port;
+gamesPort = gamesServer.address().port;
+shellHost = `127.0.0.1:${shellPort}`;
+shellOrigin = `http://${shellHost}`;
+gamesHost = `${GAMES_BIND_HOST}:${gamesPort}`;
+gamesOrigin = `http://${gamesHost}`;
+setTimeout(() => { bootNonce = ''; }, 15000).unref();
+armIdleExit(30000);
+
+watchVibesRoot();
+watchTheme();
+
+// Write mode-0600 runtime descriptor atomically via exclusive staging file.
+const runtimeTmp = `${RUNTIME_FILE}.${process.pid}.${crypto.randomBytes(6).toString('hex')}`;
+fs.writeFileSync(runtimeTmp, JSON.stringify({
+  pid: process.pid,
+  shellPort,
+  ipcToken,
+}), { flag: 'wx', mode: 0o600 });
+fs.renameSync(runtimeTmp, RUNTIME_FILE);
+
+const bootUrl = `${shellOrigin}/game-vibes?boot=${bootNonce}`;
+const readyLine = JSON.stringify({ bootUrl, shellOrigin, gamesOrigin, pid: process.pid }) + '\n';
+if (readyFile === '-' || readyFile === '/dev/stdout') {
+  process.stdout.write(readyLine);
+} else if (readyFile) {
+  try { fs.writeFileSync(readyFile, readyLine); } catch {}
+}

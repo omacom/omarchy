@@ -382,6 +382,23 @@ install_loader() {
   if [[ ! -f $ESP/loader/loader.conf ]] || ! grep -q omarchy-boot-switch "$ESP/loader/loader.conf"; then
     cp "$BOOT_DEFAULTS/loader.conf" "$ESP/loader/loader.conf"
   fi
+  # Carry the saved boot splash colors onto systemd-boot's ESP so switching onto
+  # a different ESP than Limine used keeps the theme's splash colors. Best-effort
+  # so a cosmetic color copy never aborts installing the boot loader.
+  local splash_colors cred_tmp=""
+  if [[ -f /var/lib/omarchy/login/colors ]] &&
+    splash_colors=$(grep -E '^(background|foreground|accent|error)=#[0-9a-f]{6}$' /var/lib/omarchy/login/colors) &&
+    [[ -n $splash_colors ]]; then
+    if mkdir -p "$ESP/loader/credentials" &&
+      cred_tmp=$(mktemp "$ESP/loader/credentials/.omarchy-splash.cred.XXXXXX") &&
+      printf '%s\n' "$splash_colors" >"$cred_tmp" &&
+      { sync "$cred_tmp" 2>/dev/null || true; } &&
+      mv -f "$cred_tmp" "$ESP/loader/credentials/omarchy-splash.cred"; then
+      sync "$ESP/loader/credentials" 2>/dev/null || true
+    else
+      rm -f "${cred_tmp:-}"
+    fi
+  fi
 
   # kernel-install would publish UKIs of its own next to Omarchy's.
   mkdir -p /etc/kernel/install.d

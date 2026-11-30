@@ -409,7 +409,7 @@ button.granted = false
 press(button)
 assertDeepEqual(
   launched,
-  ['omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-passwordless-login'],
-  'inactive indicator click opens interactive setup'
+  [],
+  'inactive indicator click does not open enable flow'
 )
 JS

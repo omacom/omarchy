@@ -27,6 +27,7 @@ steps=(
   omarchy-restart-shell
   omarchy-hook
   omarchy-update-aur-pkgs
+  omarchy-restart-browser
   omarchy-update-mise
   omarchy-update-orphan-pkgs
   omarchy-update-analyze-logs
@@ -101,6 +102,7 @@ expected_steps() {
     omarchy-hook \
     omarchy-update-mise \
     omarchy-update-aur-pkgs \
+    omarchy-restart-browser \
     omarchy-update-boot \
     omarchy-update-stay-awake \
     omarchy-update-restart

@@ -1,0 +1,17 @@
+[Unit]
+Description=Keep the default browser running hidden so it opens instantly
+# Started by default/hypr/autostart.lua once Hyprland's environment is
+# imported, since the browser keeps it all session. Mask the unit to turn it off.
+After=graphical-session.target
+PartOf=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+# The browser settles near 380 MB, which 8 GB can spare: that reports 5.6-7.6
+# GiB as graphics takes up to 2 GB of it, where 4 GB reports under 4 GiB.
+ConditionMemory=>=5G
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/omarchy-launch-browser-prewarm
+StandardOutput=null
+StandardError=null
+Restart=on-failure

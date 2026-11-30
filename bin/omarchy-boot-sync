@@ -707,9 +707,10 @@ root_children() {
 }
 
 swap_holds_hibernation_image() {
-  local swapfile=$TOP/@/swap/swapfile
+  local swapfile=$TOP/@/swap/swapfile page_size
   [[ -f $swapfile ]] || return 1
-  [[ $(dd if="$swapfile" bs=1 skip=4086 count=10 2>/dev/null) != "SWAPSPACE2" ]]
+  page_size=$(getconf PAGESIZE)
+  [[ $(dd if="$swapfile" bs=1 skip=$((page_size - 10)) count=10 2>/dev/null | tr -d '\0') != "SWAPSPACE2" ]]
 }
 
 # Stages a restore: a writable copy of the snapshot next to @, a journal the

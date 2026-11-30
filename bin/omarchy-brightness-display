@@ -95,10 +95,13 @@ fi
 
 step="$1"
 
+# The battery service counts screen-on time for the power panel's usage history.
 if [[ $step == "off" ]]; then
+  omarchy-shell -q battery screen off >/dev/null 2>&1 &
   hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })' >/dev/null 2>&1
   exit 0
 elif [[ $step == "on" ]]; then
+  omarchy-shell -q battery screen on >/dev/null 2>&1 &
   # Skip the dispatch when every active display is already lit: a redundant
   # DPMS enable right after system resume forces another modeset, which blanks
   # the panel for a beat (visible flash at the unlock screen).

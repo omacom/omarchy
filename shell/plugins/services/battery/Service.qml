@@ -24,11 +24,12 @@ Item {
   property int chargeLimitSignals: 0
   property bool lastOnBattery: UPower.onBattery
 
-  readonly property string topUpOncePath: {
+  readonly property string stateDir: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
     if (!stateHome) stateHome = Quickshell.env("HOME") + "/.local/state"
-    return stateHome + "/omarchy/battery/top-up-once"
+    return stateHome + "/omarchy/battery"
   }
+  readonly property string topUpOncePath: stateDir + "/top-up-once"
   readonly property bool topUpOnce: topUpOnceFile.text.trim().length > 0
   onTopUpOnceChanged: if (topUpOnce) checkTopUpOnceRearm()
 
@@ -41,6 +42,41 @@ Item {
   WatchedFile {
     id: topUpOnceFile
     path: root.topUpOncePath
+  }
+
+  // Hourly screen-on, plugged-in and battery level tallies for the power
+  // panel's last 24 hours (BatteryModel.recordUsage). Tallied in memory on the
+  // battery check below and saved when the hour, the power source or the
+  // screen changes, so the disk is written a few times an hour at most.
+  // omarchy-brightness-display reports the screen turning off and on.
+  property var usage: ({})
+  property var usageHeld: null
+  property bool screenOn: true
+
+  FileView {
+    id: usageFile
+    path: root.stateDir + "/usage.json"
+    blockLoading: true
+    atomicWrites: true
+    printErrors: false
+  }
+
+  function recordUsage(save) {
+    if (batteryPercentage() < 0) return
+    var level = Math.round(UPower.displayDevice.percentage * 1000) / 10
+    if (!usageHeld) usage = BatteryModel.parseUsage(usageFile.text())
+
+    var now = { at: Math.floor(Date.now() / 1000), plugged: !UPower.onBattery, screenOn: screenOn, level: level }
+    var newHour = !usageHeld || Math.floor(now.at / 3600) !== Math.floor(usageHeld.at / 3600)
+    usage = BatteryModel.recordUsage(usage, usageHeld, now, 90)
+    usageHeld = now
+    if (save || newHour) usageFile.setText(JSON.stringify(usage) + "\n")
+  }
+
+  function setScreenOn(on) {
+    if (screenOn === on) return
+    screenOn = on
+    recordUsage(true)
   }
 
   function batteryPercentage() {
@@ -171,6 +207,7 @@ Item {
 
     function refreshPowerProfile(): void { root.refreshPowerProfile() }
     function refreshChargeLimit(): void { root.refreshChargeLimit() }
+    function screen(state: string): void { root.setScreenOn(state !== "off") }
   }
 
   Timer {
@@ -178,7 +215,10 @@ Item {
     running: true
     repeat: true
     triggeredOnStart: true
-    onTriggered: root.checkBattery()
+    onTriggered: {
+      root.checkBattery()
+      root.recordUsage(false)
+    }
   }
 
   Connections {
@@ -186,6 +226,7 @@ Item {
     function onOnBatteryChanged() {
       var wasOnBattery = root.lastOnBattery
       root.lastOnBattery = UPower.onBattery
+      root.recordUsage(true)
       root.checkBattery()
       root.applyPowerProfile()
       root.refreshPowerProfile()
@@ -202,11 +243,16 @@ Item {
   Connections {
     target: UPower.displayDevice
     function onStateChanged() { root.checkTopUpOnceRearm() }
-    function onPercentageChanged() { root.checkTopUpOnceRearm() }
+    function onPercentageChanged() {
+      root.checkTopUpOnceRearm()
+      root.recordUsage(false)
+    }
   }
 
   Component.onCompleted: {
     root.refreshPowerProfile()
     root.checkTopUpOnceRearm()
   }
+
+  Component.onDestruction: root.recordUsage(true)
 }

@@ -123,12 +123,11 @@ function chargeLimitFraction(batteryInfo) {
   return n / 100
 }
 
-function chargeLimitHeader(batteryInfo, tr, fmt) {
+function chargeLimitLabel(batteryInfo, tr, fmt) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var info = batteryInfo || {}
-  var title = t("power.chargeLimitSection", "CHARGE LIMIT")
-  if (info.limit_mode === "firmware" || !info.limit_end) return title
-  return title + " · " + localizeReading(info.limit_end + "%", fmt)
+  if (info.limit_mode === "firmware" || !info.limit_end) return t("power.chargeLimit", "Charge limit")
+  return t("power.chargeLimitTo", "Charge to only %1").replace("%1", localizeReading(info.limit_end + "%", fmt))
 }
 
 function formatSleepShort(batteryInfo, fmt) {
@@ -181,6 +180,48 @@ function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCo
   return { focusRow: rows[rowIdx], profileIndex: pIdx }
 }
 
+// The last 24 hours, oldest first, from the battery service's hourly
+// tallies. An hour with no level of its own (asleep or off) sits on the line
+// between its neighbours, marked unmeasured; `change` is the level against
+// the hour before, and `used` adds up the drops the service counted.
+function usageChart(hours, nowSeconds) {
+  var tallies = hours || {}
+  var current = nowSeconds - nowSeconds % 3600
+  var columns = []
+  for (var i = 23; i >= 0; i--) {
+    var start = current - i * 3600
+    var hour = tallies[start] || {}
+    columns.push({
+      start: start,
+      level: typeof hour.level === "number" ? hour.level : -1,
+      measured: typeof hour.level === "number",
+      screen: Math.min(3600, hour.screen || 0),
+      plugged: Math.min(3600, hour.plugged || 0),
+      change: 0
+    })
+  }
+
+  var before = -1
+  for (var c = 0; c < columns.length; c++) {
+    if (!columns[c].measured) continue
+    if (before >= 0) {
+      for (var gap = before + 1; gap < c; gap++)
+        columns[gap].level = columns[before].level + (columns[c].level - columns[before].level) * (gap - before) / (c - before)
+    }
+    before = c
+  }
+
+  var screen = 0
+  var used = 0
+  for (var n = 0; n < columns.length; n++) {
+    screen += columns[n].screen
+    used += (tallies[columns[n].start] || {}).used || 0
+    if (n > 0 && columns[n - 1].level >= 0 && columns[n].level >= 0)
+      columns[n].change = columns[n].level - columns[n - 1].level
+  }
+  return { columns: columns, screen: screen, used: used }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     clampIndex: clampIndex,
@@ -195,10 +236,11 @@ if (typeof module !== "undefined") {
     profileLabel: profileLabel,
     localizeReading: localizeReading,
     chargeLimitFraction: chargeLimitFraction,
-    chargeLimitHeader: chargeLimitHeader,
+    chargeLimitLabel: chargeLimitLabel,
     formatSleepShort: formatSleepShort,
     formatSleepTooltip: formatSleepTooltip,
     isLowS0ix: isLowS0ix,
-    moveFocus: moveFocus
+    moveFocus: moveFocus,
+    usageChart: usageChart
   }
 }

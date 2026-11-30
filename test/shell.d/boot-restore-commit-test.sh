@@ -75,3 +75,55 @@ bash -c '
 [[ -f $test_tmp/store/restore/cancelled-1 ]] || fail "the journal is set aside"
 [[ ! -e $test_tmp/top/@/etc/systemd/sleep.conf.d/90-omarchy-restore-pending.conf ]] || fail "the hibernation block leaves @"
 pass "cancelling a restore lifts the hibernation block in @"
+
+# Swap header magic lives at PAGE_SIZE - 10 (4086 on 4 KiB, 16374 on 16 KiB,
+# 65526 on 64 KiB), so restore-stage must check the host's page size rather
+# than hardcoding 4086.
+write_swap_magic() {
+  local page_size=$1 magic=$2 swapfile=$test_tmp/top/@/swap/swapfile
+  mkdir -p "$(dirname "$swapfile")"
+  dd if=/dev/zero of="$swapfile" bs="$page_size" count=1 status=none
+  printf '%b' "$magic" | dd of="$swapfile" bs=1 seek=$((page_size - 10)) conv=notrunc status=none
+}
+
+swap_has_image() {
+  local page_size=$1
+  PAGE_SIZE=$page_size bash -c '
+    set -euo pipefail
+    source "$1/functions"
+    TOP=$1/top
+    getconf() {
+      if [[ $1 == "PAGESIZE" ]]; then
+        echo "$PAGE_SIZE"
+      else
+        command getconf "$@"
+      fi
+    }
+    swap_holds_hibernation_image
+  ' _ "$test_tmp" 2>"$test_tmp/swap.err"
+}
+
+rm -rf "$test_tmp/top/@/swap"
+! swap_has_image 4096 || fail "a missing swapfile holds no hibernation image"
+pass "a missing swapfile holds no hibernation image"
+
+for page_size in 4096 16384 65536; do
+  write_swap_magic "$page_size" "SWAPSPACE2"
+  ! swap_has_image "$page_size" ||
+    fail "a clean ${page_size}-byte swapfile holds no hibernation image" "$(cat "$test_tmp/swap.err")"
+  [[ ! -s $test_tmp/swap.err ]] ||
+    fail "reading a clean ${page_size}-byte swapfile emits no stderr" "$(cat "$test_tmp/swap.err")"
+done
+pass "clean swapfiles hold no hibernation image for 4 KiB, 16 KiB, and 64 KiB pages"
+
+for page_size in 4096 16384 65536; do
+  write_swap_magic "$page_size" 'S1SUSPEND\0'
+  if (( page_size > 4096 )); then
+    printf 'SWAPSPACE2' | dd of="$test_tmp/top/@/swap/swapfile" bs=1 seek=4086 conv=notrunc status=none
+  fi
+  swap_has_image "$page_size" ||
+    fail "a hibernated ${page_size}-byte swapfile reports a hibernation image" "$(cat "$test_tmp/swap.err")"
+  [[ ! -s $test_tmp/swap.err ]] ||
+    fail "reading a hibernated ${page_size}-byte swapfile emits no stderr" "$(cat "$test_tmp/swap.err")"
+done
+pass "hibernated swapfiles report an image without stderr warnings for 4 KiB, 16 KiB, and 64 KiB pages"

@@ -10,14 +10,15 @@ by, so the record and the default agent agree on which agent this is.
 Local stats come from Antigravity's history log, conversation summaries, and
 conversation transcripts under ~/.gemini/antigravity-cli/, and from the
 Antigravity answers pi, omp, OpenClaw, and opencode's Antigravity plugin
-recorded; no other collector counts those. The plan and
-limits come from the Google Cloud Code API (v1internal:loadCodeAssist,
+recorded; no other collector counts those. When the `agy` CLI is installed and
+signed in, limits come from `agy -p /usage --output-format json` so the
+official CLI handles auth, token refresh, and Google's API itself. For omp,
+pi, or opencode sign-ins (or when `agy` is absent), the plan and limits come
+from the Google Cloud Code API (v1internal:loadCodeAssist,
 v1internal:retrieveUserQuotaSummary, and v1internal:retrieveUserQuota when the
-summary omits Gemini), asked with the sign-in agy keeps in the
-Secret Service keyring (or its antigravity-oauth-token file), or with the
-Antigravity sign-in omp, pi, or opencode's Antigravity plugin keeps; a lapsed
-omp sign-in is asked through `omp usage`, which renews it. Those stores are
-only ever read. The agents panel only ever reads the JSON this prints.
+summary omits Gemini), with a lapsed omp sign-in asked through `omp usage`.
+Credential stores are only ever read. The agents panel only ever reads the
+JSON this prints.
 """
 
 import argparse
@@ -45,6 +46,7 @@ from collectors import (  # noqa: E402
   cached_scan,
   canonical_roots,
   emit,
+  find_command,
   jwt_claims,
   now_ms,
   number,
@@ -89,8 +91,8 @@ def parse_time(value):
         parsed = parsed.replace(tzinfo=timezone.utc)
   except (ValueError, OverflowError, OSError):
     return None
-  # Go's zero time marks an uninitialized summary, not dated activity.
-  return None if parsed == datetime.min.replace(tzinfo=timezone.utc) else parsed
+  # Go's zero time and Unix epoch 0 mark an unset timestamp, not dated activity.
+  return None if parsed <= datetime(1970, 1, 1, tzinfo=timezone.utc) else parsed
 
 
 def local_day(value):
@@ -126,6 +128,7 @@ def login():
 
   token = data.get("token") if isinstance(data.get("token"), dict) else {}
   expires = parse_time(token.get("expiry") or data.get("expiry"))
+  raw_tier = str(data.get("user_tier") or "").strip()
   return {
     "source": "agy",
     "accessToken": str(token.get("access_token") or data.get("access_token") or ""),
@@ -133,6 +136,7 @@ def login():
     "refresh": str(token.get("refresh_token") or data.get("refresh_token") or ""),
     "authMethod": str(data.get("auth_method") or "consumer"),
     "email": str(data.get("id_token_email") or "") or email_of(data.get("id_token")),
+    "tier": normalize_tier_label(raw_tier) if raw_tier else "",
   }
 
 
@@ -294,9 +298,9 @@ def listed(data, key):
 # The Gemini group's 5-hour and weekly buckets are the plan's own limits; the
 # other groups (Claude and GPT models) are scoped allowances, shown once
 # they have been touched. An answer that lists its buckets without groups
-# lists the Gemini ones. One without a Gemini group (Ultra's summary lists only
-# Claude and GPT) never lets those groups stand in for Gemini — collect_limits
-# falls back to retrieveUserQuota for Gemini's own 5-hour bucket. An answer of
+# lists the Gemini ones. One without a Gemini group never lets those other
+# groups stand in for Gemini — collect_limits falls back to retrieveUserQuota
+# for Gemini's own 5-hour bucket. An answer of
 # another shape (not an object, an error, groups or the Gemini buckets that
 # aren't a list) is None, a failed check rather than a plan without quotas;
 # another group's buckets of the wrong shape skip that group.
@@ -308,7 +312,7 @@ def extract_limits(data):
     groups = [{"displayName": "Gemini", "buckets": data["buckets"]}]
   if not groups:
     return []
-  gemini = next((g for g in groups if "gemini" in str(g.get("displayName") or "").lower()), None)
+  gemini = next((g for g in groups if "gemini" in str(g.get("displayName") or g.get("name") or "").lower()), None)
   if gemini and not listed(gemini, "buckets"):
     return None
 
@@ -318,8 +322,8 @@ def extract_limits(data):
     if not isinstance(bucket, dict) or used(bucket) is None:
       continue
     window = str(bucket.get("window") or "").lower()
-    bucket_id = str(bucket.get("bucketId") or "").lower()
-    name = str(bucket.get("displayName") or "").lower()
+    bucket_id = str(bucket.get("bucketId") or bucket.get("id") or "").lower()
+    name = str(bucket.get("displayName") or bucket.get("name") or "").lower()
     if window == "5h" or "5h" in bucket_id or "five" in name:
       session = bucket
     elif window == "weekly" or "weekly" in bucket_id or "week" in name:
@@ -332,7 +336,7 @@ def extract_limits(data):
   for group in groups:
     if group is gemini:
       continue
-    group_name = str(group.get("displayName") or "").strip()
+    group_name = str(group.get("displayName") or group.get("name") or "").strip()
     short = "Claude/GPT" if "claude" in group_name.lower() else (group_name or "3P")
     buckets = group.get("buckets")
     for bucket in buckets if isinstance(buckets, list) else []:
@@ -342,10 +346,10 @@ def extract_limits(data):
   return limits
 
 
-# Google AI Ultra omits Gemini from retrieveUserQuotaSummary, while
-# retrieveUserQuota still reports every model's 5-hour bucket. Pick the fullest
-# Gemini bucket — the most constrained one when models don't share a pool — and
-# drop the rolling now+5h reset Google sends on untouched (0% used) buckets.
+# When retrieveUserQuotaSummary omits Gemini, retrieveUserQuota still reports
+# every model's 5-hour bucket. Pick the fullest Gemini bucket — the most
+# constrained one when models don't share a pool — and drop the rolling now+5h
+# reset Google sends on untouched (0% used) buckets.
 def extract_model_limits(data):
   if not isinstance(data, dict) or "error" in data or not listed(data, "buckets"):
     return None
@@ -385,6 +389,38 @@ def post(endpoint, token, body=None):
   return open_json(request, timeout=8)
 
 
+# Ask agy's own headless /usage command so the official CLI handles auth,
+# token refresh, and Google's API itself without calling private endpoints
+# directly with agy's OAuth token.
+def agy_usage(agy_bin):
+  try:
+    proc = subprocess.run(
+      [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"],
+      stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
+    )
+    payload = json.loads(proc.stdout) if proc.stdout.strip() else None
+  except subprocess.TimeoutExpired:
+    return None, "transport"
+  except (OSError, ValueError, subprocess.SubprocessError):
+    return None, "error"
+  if not isinstance(payload, dict):
+    return None, "error"
+  status = str(payload.get("status") or "").upper()
+  if proc.returncode != 0 or (status and status != "SUCCESS"):
+    err = f"{payload.get('error') or ''} {payload.get('response') or ''} {proc.stderr or ''}".lower()
+    if any(word in err for word in ("auth", "login", "sign in", "sign-in", "unauthenticated", "unauthorized", "401", "403")):
+      return None, "auth"
+    if any(word in err for word in ("timeout", "timed out", "connection", "dial", "lookup", "dns", "network", "unreachable", "eof")):
+      return None, "transport"
+    return None, "error"
+  command = payload.get("command")
+  data = command.get("data") if isinstance(command, dict) else None
+  if not isinstance(data, dict):
+    return None, "error"
+  limits = extract_limits(data)
+  return (limits, "") if limits is not None else (None, "error")
+
+
 def kept_tier(entry):
   cache = limits_cache(entry)
   return str(cache.data.get("tierLabel") or "") if cache else ""
@@ -415,7 +451,9 @@ def collect_limits(entries, force):
   # one last.
   ordered = sorted(entries, key=lambda e: (not token_fresh(e, now), -e["expiresAt"]))
   fresh = [e for e in ordered if token_fresh(e, now)]
-  lead = next(iter(fresh or [e for e in ordered if e["accessToken"]] or ordered), None)
+  agy_bin = find_command("agy") if any(e["source"] == "agy" for e in entries) else None
+  agy_entries = [e for e in ordered if e["source"] == "agy"] if agy_bin else []
+  lead = next(iter(fresh or agy_entries or [e for e in ordered if e["accessToken"]] or ordered), None)
   omp = shutil.which("omp") if any(e["source"] == "omp" for e in entries) else None
   omp_entries = [e for e in ordered if e["source"] == "omp"] if omp else []
 
@@ -438,14 +476,14 @@ def collect_limits(entries, force):
     return result
 
   keep(lead)
-  if not lead or not lead["accessToken"]:
+  if not lead or (not lead["accessToken"] and not agy_entries):
     result.update(usageStatusText="Waiting for auth", authHelpText=AUTH_HELP)
     return result
 
   # A panel that is opened and shut repeatedly must not turn into a request
   # per flick; --force is a person asking for fresh numbers.
   if not force:
-    for entry in fresh + [e for e in omp_entries if e not in fresh]:
+    for entry in fresh + [e for e in agy_entries + omp_entries if e not in fresh]:
       # An answer with no windows is an answer too: a plan without quotas.
       cache = limits_cache(entry)
       if cache and cache.fresh(force, allow_empty=True):
@@ -453,7 +491,22 @@ def collect_limits(entries, force):
         result["live"] = True
         return result
 
-  refused, failure = [], None
+  refused, failure, agy_failure = [], None, None
+  if agy_entries:
+    entry = agy_entries[0]
+    limits, err_kind = agy_usage(agy_bin)
+    if limits is not None:
+      refreshed = login() or entry
+      return answered(refreshed, refreshed.get("tier") or kept_tier(refreshed), limits)
+    if err_kind == "auth":
+      refused.append(entry)
+    elif err_kind == "transport":
+      agy_failure = entry, "Couldn't reach Google's quota service. Retrying shortly.", True
+    else:
+      agy_failure = entry, "Couldn't read usage from `agy`.", False
+    # Never call Google's private API directly with agy's OAuth token when
+    # the official agy binary is installed.
+    fresh = [e for e in fresh if e["source"] != "agy"]
   for entry in fresh:
     try:
       assist = post("loadCodeAssist", entry["accessToken"])
@@ -488,13 +541,16 @@ def collect_limits(entries, force):
       break
     return answered(entry, tier, limits)
 
-  if failure:
-    entry, help_text, transport = failure
+  def failed(info):
+    entry, help_text, transport = info
     keep(entry)
     result.update(authHelpText=help_text, retryAdvised=transport)
     if not result["limits"]:
       result["usageStatusText"] = "Gemini limits unavailable"
     return result
+
+  if failure:
+    return failed(failure)
 
   # No token in hand answered, but omp renews its own sign-in when asked
   # for usage.
@@ -502,6 +558,9 @@ def collect_limits(entries, force):
   if answer:
     entry, tier, limits = answer
     return answered(entry, tier or kept_tier(entry), limits)
+
+  if agy_failure:
+    return failed(agy_failure)
 
   if refused:
     keep(refused[0])
