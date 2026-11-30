@@ -10,45 +10,66 @@
 # OMARCHY_KMSCON_FACE, which the command it runs finds in its environment
 # beside OMARCHY_KMSCON=1.
 #
-#   omarchy_keymap_xkb_extra <keymap>
-#       XKB "layout variant options" ("-" for none) for a keymap of the form
-#       that systemd's kbd-model-map lacks; 1 for any other keymap
 #   omarchy_keymap_xkb <keymap>      XKB "layout model variant options" for a
-#                                    console keymap, us for one nobody knows
+#                                    console keymap, us for one nobody knows,
+#                                    and US first for one with no Latin letters
 #   omarchy_kmscon_face <lang>       the font family Han characters are drawn in
 #   omarchy_kmscon <log> <keymap> <lang> <#rrggbb or ""> <command...>
 #       run command in kmscon on this VT; returns when kmscon ends
-
-# The form's keymaps that kbd-model-map lacks, as its rows for the nearest
-# keymap give them, so kmscon and the desktop type what the console does:
-# kbd's cz is QWERTY and bg-cp1251 phonetic. Non-Latin layouts keep a US layout
-# to switch to, so the shared password stays typeable.
-omarchy_keymap_xkb_extra() {
-  local layout variant=- options=- switch=grp:shifts_toggle,grp_led:scroll
-  case $1 in
-    colemak) layout=us variant=colemak ;;
-    bg-cp1251) layout=bg,us variant=phonetic, options=$switch ;;
-    cz) layout=cz,us variant=qwerty, options=$switch ;;
-    de_CH-latin1) layout=ch ;;
-    kyrgyz) layout=kg,us options=$switch ;;
-    no-latin1) layout=no ;;
-    pl) layout=pl ;;
-    ua) layout=ua,us options=$switch ;;
-    *) return 1 ;;
-  esac
-  printf '%s %s %s\n' "$layout" "$variant" "$options"
-}
+#
+# omarchy_keymap_xkb reads the XKB layouts of the form's keymaps that systemd's
+# kbd-model-map lacks from omarchy_keymap_xkb_extra in setup-form.sh, sourcing
+# the sibling file when the caller has not already.
+if ! declare -F omarchy_keymap_xkb_extra >/dev/null; then
+  # shellcheck source=setup-form.sh
+  source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/setup-form.sh"
+fi
 
 # kmscon reads keys through XKB, not the console keymap, and the password
 # typed in it is typed again at boot under that keymap: the layouts must place
 # keys alike. From systemd's table, the one localectl and the installed system
 # use.
+#
+# A layout that types no Latin letters goes after US, a Shift+Shift away, as
+# the console's keymaps for it start in Latin: the boot splash and the login
+# screen start in US for it too, with the layout a click away
+# (default/splash/layouts), and so does the desktop, so a password typed as
+# kmscon starts types at each of them.
 omarchy_keymap_xkb() {
   local keymap=${1:-us} layout="" model=- variant=- options=-
+  local i moved=0 us_variant="" others="" other_variants=""
+  local -a layouts variants
+
   if ! read -r layout variant options < <(omarchy_keymap_xkb_extra "$keymap"); then
     read -r layout model variant options < <(awk -v k="$keymap" '$1 == k { print $2, $3, $4, $5; exit }' /usr/share/systemd/kbd-model-map 2>/dev/null) || true
   fi
-  printf '%s %s %s %s\n' "${layout:-us}" "${model:--}" "${variant:--}" "${options:--}"
+  layout=${layout:-us}
+
+  # omarchy_hooks.conf's list. Serbian Latin (rs with a latin variant) types
+  # Latin letters, so kmscon keeps it native.
+  local first_variant=${variant%%,*}
+  [[ ${layout%%,*} == "rs" && $first_variant == latin* && $first_variant != latinunicode* ]] ||
+  case ${layout%%,*} in
+    af | am | ara | bd | bg | by | et | ge | gr | il | in | iq | ir | kg | kh | kz | la | lk | mk | mm | mn | mv | np | rs | ru | sy | th | tj | ua)
+      IFS=, read -ra layouts <<<"$layout"
+      IFS=, read -ra variants <<<"${variant#-}"
+      for i in "${!layouts[@]}"; do
+        if ((!moved)) && [[ ${layouts[i]} == us ]]; then
+          us_variant=${variants[i]:-} moved=1
+        else
+          others+=,${layouts[i]} other_variants+=,${variants[i]:-}
+        fi
+      done
+      layout=us$others variant=$us_variant$other_variants
+      [[ $variant == *[!,]* ]] || variant=-
+      if [[ $options != *grp:* ]]; then
+        [[ $options != "-" ]] || options=""
+        options=${options:+$options,}grp:shifts_toggle
+      fi
+      ;;
+  esac
+
+  printf '%s %s %s %s\n' "$layout" "${model:--}" "${variant:--}" "${options:--}"
 }
 
 # Han characters take a different form in each CJK language, and Noto's
@@ -62,14 +83,16 @@ omarchy_kmscon_face() {
   esac
 }
 
-# Pixel height for about 100 columns (cells are ~0.6 of the height wide) and no
-# more than 36 rows, so the 81-column logo fits and a 4K panel isn't 300 columns
-# of tiny text.
+# Pixel height for about 180 columns (cells are 0.6 of the height wide), as
+# many as the console's own font gives a laptop panel: the 81-column logo then
+# spans under half the screen, as it did there. At least 44 rows (a row is 1.33
+# of the height), so an ultrawide panel is sized by its height, and never under
+# 14 px, which a small screen stays readable at.
 omarchy_kmscon_font_size() {
   local w h size
   { IFS=, read -r w h </sys/class/graphics/fb0/virtual_size; } 2>/dev/null || { w=1280 h=800; }
-  size=$((h / 36))
-  ((w * 10 / 6 / 100 < size)) && size=$((w * 10 / 6 / 100))
+  size=$((w / 108))
+  ((h / 58 < size)) && size=$((h / 58))
   ((size < 14)) && size=14
   printf '%s' "$size"
 }
@@ -94,13 +117,30 @@ omarchy_kmscon() {
     # C.UTF-8: bash string lengths count characters, and gum's width tables
     # stay on narrow ambiguous-width glyphs, as kmscon draws them. The
     # console's size would stand in for kmscon's grid: tput reads COLUMNS and
-    # LINES first. The palette is Tokyo Night.
+    # LINES first. The palette is Tokyo Night. --no-issue: kmscon would
+    # print /etc/issue, a line naming the system, ahead of the command.
     export LANG=C.UTF-8
     unset LC_ALL COLUMNS LINES
+    # On Qualcomm Snapdragon (msm DRM), kmscon's atomic DRM backend fails
+    # with EINVAL (-22) when switching a plane across CRTCs when an external
+    # display is attached, leaving the external screen blank and spamming
+    # adreno_request_fw. Fall back to fbdev (--no-drm) on msmdrmfb, where
+    # kmscon renders cleanly across both panels.
+    local fb_name=${OMARCHY_KMSCON_FB_NAME-}
+    if [[ -z $fb_name && -r /sys/class/graphics/fb0/name ]]; then
+      read -r fb_name </sys/class/graphics/fb0/name 2>/dev/null || true
+    fi
+    local -a drm_args=()
+    if [[ $fb_name == "msmdrmfb" ]]; then
+      drm_args=(--no-drm)
+    fi
+
     exec kmscon \
+      "${drm_args[@]}" \
       --vt="$(tty)" \
       --oneshot \
       --no-reset-env \
+      --no-issue \
       --no-mouse \
       --dpms-timeout=0 \
       --font-engine=pango \
