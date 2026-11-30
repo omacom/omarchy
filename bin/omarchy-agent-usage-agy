@@ -491,7 +491,7 @@ def collect_limits(entries, force):
         result["live"] = True
         return result
 
-  refused, failure = [], None
+  refused, failure, agy_failure = [], None, None
   if agy_entries:
     entry = agy_entries[0]
     limits, err_kind = agy_usage(agy_bin)
@@ -501,9 +501,9 @@ def collect_limits(entries, force):
     if err_kind == "auth":
       refused.append(entry)
     elif err_kind == "transport":
-      failure = entry, "Couldn't reach Google's quota service. Retrying shortly.", True
+      agy_failure = entry, "Couldn't reach Google's quota service. Retrying shortly.", True
     else:
-      failure = entry, "Couldn't read usage from `agy`.", False
+      agy_failure = entry, "Couldn't read usage from `agy`.", False
     # Never call Google's private API directly with agy's OAuth token when
     # the official agy binary is installed.
     fresh = [e for e in fresh if e["source"] != "agy"]
@@ -541,13 +541,16 @@ def collect_limits(entries, force):
       break
     return answered(entry, tier, limits)
 
-  if failure:
-    entry, help_text, transport = failure
+  def failed(info):
+    entry, help_text, transport = info
     keep(entry)
     result.update(authHelpText=help_text, retryAdvised=transport)
     if not result["limits"]:
       result["usageStatusText"] = "Gemini limits unavailable"
     return result
+
+  if failure:
+    return failed(failure)
 
   # No token in hand answered, but omp renews its own sign-in when asked
   # for usage.
@@ -555,6 +558,9 @@ def collect_limits(entries, force):
   if answer:
     entry, tier, limits = answer
     return answered(entry, tier or kept_tier(entry), limits)
+
+  if agy_failure:
+    return failed(agy_failure)
 
   if refused:
     keep(refused[0])

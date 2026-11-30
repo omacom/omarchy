@@ -147,4 +147,28 @@ record, http = agy({TIER: {}, SUMMARY: {}})
 expect("agy CLI auth failure reports Sign-in expired, keeps cached limits stale, and skips direct HTTP",
        (record["usageStatusText"], record["limitsStale"], len(record["limits"]), http.requests),
        ("Sign-in expired", True, 3, []), record)
+
+# A local agy CLI failure still lets a lapsed omp sign-in renew and answer.
+import sqlite3
+omp_db = home() / ".omp" / "agent" / "agent.db"
+omp_db.parent.mkdir(parents=True, exist_ok=True)
+conn = sqlite3.connect(omp_db)
+conn.execute("CREATE TABLE auth_credentials (provider TEXT, credential_type TEXT, disabled_cause TEXT, data TEXT)")
+conn.execute("INSERT INTO auth_credentials VALUES ('google-antigravity', 'oauth', NULL, ?)", (json.dumps({
+  "type": "oauth", "access": "omp-lapsed", "refresh": "omp-refresh", "expires": 1, "email": "me@example.com",
+}),))
+conn.commit()
+conn.close()
+omp_payload = json.dumps({"reports": [{"provider": "google-antigravity", "metadata": {"email": "me@example.com"}, "limits": [
+  {"label": "Gemini Models", "window": {"id": "weekly", "resetsAt": reset_week}, "amount": {"usedFraction": 0.4}},
+]}]})
+omp_bin = home() / "bin" / "omp"
+omp_bin.write_text(f"#!/bin/bash\nprintf '%s\\n' '{omp_payload}'\n")
+omp_bin.chmod(0o755)
+agy_bin.write_text('#!/bin/bash\nprintf "garbage"\nexit 1\n')
+agy_bin.chmod(0o755)
+record, http = agy({})
+expect("local agy failure falls back to omp usage when a lapsed omp sign-in is available",
+       ([(w["title"], round(w["percent"], 2), w["resetsAt"]) for w in record["limits"]], record["limitsStale"]),
+       ([("Weekly", 0.4, reset_week)], False), record)
 PY
