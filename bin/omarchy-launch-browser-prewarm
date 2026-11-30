@@ -1,0 +1,20 @@
+#!/bin/bash
+
+# omarchy:summary=Start the default browser with no window, so it opens instantly later
+# omarchy:hidden=true
+
+# Run by omarchy-browser-prewarm.service. The launchers hand each new window to
+# a running browser over its singleton socket in tens of milliseconds, where
+# starting one takes hundreds. Only a Chromium-based browser stays up this way.
+case $(omarchy-cmd-default-browser) in
+chromium.desktop) browser=chromium ;;
+google-chrome.desktop) browser=google-chrome-stable ;;
+brave-browser.desktop) browser=brave ;;
+brave-origin.desktop) browser=brave-origin ;;
+microsoft-edge.desktop) browser=microsoft-edge-stable ;;
+*) exit 0 ;;
+esac
+
+# Without a window, Chromium exits once startup settles and again whenever its
+# last window closes. --keep-alive-for-test holds it open through both.
+exec "$browser" --no-startup-window --keep-alive-for-test

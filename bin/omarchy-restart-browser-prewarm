@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Restart the hidden browser unless it has windows open
+# omarchy:hidden=true
+
+# The hidden browser keeps running the binary it started from, so an update
+# restarts it, but never under open windows.
+unit=omarchy-browser-prewarm.service
+pid=$(systemctl --user show --property=MainPID --value "$unit" 2>/dev/null)
+
+# Every window the browser draws, web apps included, belongs to its main
+# process. When the windows can't be listed, assume some are open.
+if ((pid > 0)); then
+  clients=$(hyprctl clients -j 2>/dev/null) || exit 0
+  [[ $(jq --argjson pid "$pid" 'any(.[]; .pid == $pid)' <<<"$clients" 2>/dev/null) == "false" ]] || exit 0
+fi
+
+systemctl --user restart "$unit" 2>/dev/null || true
