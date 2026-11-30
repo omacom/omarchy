@@ -38,7 +38,12 @@ for bad in CN zz 'cn global'; do
   fi
 done
 [[ ! -e $OMARCHY_MIRRORS_FILE ]] || fail "a rejected choice writes nothing"
-pass "only cn and global are accepted"
+mkdir -p "$scratch/old/default/regions/global"
+if OMARCHY_PATH="$scratch/old" mirrors cn > "$scratch/error" 2>&1; then
+  fail "a checkout without China's profile accepts China's mirrors"
+fi
+[[ ! -e $OMARCHY_MIRRORS_FILE && ! -s $log ]] || fail "a checkout without the profile changes nothing" "$(<"$log")"
+pass "only cn and global are accepted, and only where the profile exists"
 
 china_home="$ROOT/default/regions/cn/home"
 mkdir -p "$HOME/.cargo"
@@ -52,11 +57,14 @@ grep -qxF "sudo install -D -m 644 $ROOT/default/regions/cn/environment.conf /etc
 [[ $(tail -n 1 "$log") == "refresh-pacman" ]] || fail "the pacman refresh runs last, once the choice is written" "$(<"$log")"
 [[ $(<"$HOME/.cargo/config.toml") == "mine" ]] || fail "a config file already there is kept"
 cmp "$china_home/.gemrc" "$HOME/.gemrc"
+[[ $(stat -c %a "$HOME/.gemrc") == 644 ]] || fail "seeded config files keep the shipped mode"
+[[ $(mirrors cn) == *"Left ~/.cargo/config.toml as it is"* ]] || fail "choosing China names the config file it left alone"
 pass "choosing China writes the marker, the session environment and the missing config files, then refreshes pacman"
 
 printf 'source = "edited"\n' >> "$HOME/.gemrc"
 : > "$log"
-mirrors global > /dev/null
+mirrors global > "$scratch/out"
+grep -qxF "Left ~/.gemrc as it is, since it differs from China's copy." "$scratch/out" || fail "choosing global names the edited file it left" "$(<"$scratch/out")"
 [[ $(mirrors) == "global" ]] || fail "global wins over a China region once chosen"
 grep -qxF "sudo rm -f /etc/environment.d/60-omarchy-region.conf" "$log" || fail "choosing global removes China's session environment" "$(<"$log")"
 [[ ! -e $HOME/.config/composer/config.json && ! -e $HOME/.bundle/config ]] || fail "unedited China config files leave with China"

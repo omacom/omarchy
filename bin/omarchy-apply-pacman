@@ -37,15 +37,16 @@ esac
 # region's when none were. The ISO writes the region marker before target
 # finalization, and missing markers keep existing installations global. Both
 # are plain text; never source them as shell code.
-region=global
-if [[ -e $etc/omarchy/mirrors ]]; then
-  region=$(<"$etc/omarchy/mirrors")
+region=global marker=""
+if [[ -s $etc/omarchy/mirrors ]]; then
+  marker=$etc/omarchy/mirrors
 elif [[ -e $etc/omarchy/region ]]; then
-  region=$(<"$etc/omarchy/region")
+  marker=$etc/omarchy/region
 fi
+[[ -n $marker ]] && region=$(<"$marker")
 case "$region" in
   global|cn) ;;
-  *) echo "Unsupported mirrors: $region (expected global or cn)" >&2; exit 1 ;;
+  *) echo "Unsupported value in $marker: $region (expected global or cn)" >&2; exit 1 ;;
 esac
 
 # Each platform has its own channel templates (install/helpers/pacman.sh).

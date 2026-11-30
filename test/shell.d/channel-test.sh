@@ -201,8 +201,17 @@ if grep -Eq $'^(link|refresh)\t' "$log_file"; then
 fi
 pass "dev refuses a checkout without the region before touching pacman"
 
-# The check follows the mirrors in use, which a choice of mirrors can part from the region.
+# The check follows the mirrors in use, which a choice of mirrors can part
+# from the region, and a checkout from before that choice cannot follow.
 printf 'global\n' >"$test_tmp/mirrors"
+if OMARCHY_TEST_REGION_FILE="$test_tmp/region" OMARCHY_TEST_MIRRORS_FILE="$test_tmp/mirrors" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
+  fail "dev refuses a checkout that cannot follow mirrors parted from the region"
+fi
+grep -q "predates Setup > Region > Mirrors" "$test_tmp/region.err" || fail "dev explains the checkout is too old for the mirrors" "$(cat "$test_tmp/region.err")"
+if grep -Eq $'^(link|refresh)\t' "$log_file"; then
+  fail "dev refuses an old checkout before linking or refreshing pacman" "$(cat "$log_file")"
+fi
+install -m 755 /dev/null "$checkout/bin/omarchy-region-mirrors"
 OMARCHY_TEST_REGION_FILE="$test_tmp/region" OMARCHY_TEST_MIRRORS_FILE="$test_tmp/mirrors" run_channel dev
 assert_log_line $'refresh\tedge' "dev proceeds on a China machine that chose the global mirrors"
 printf 'cn\n' >"$test_tmp/mirrors"

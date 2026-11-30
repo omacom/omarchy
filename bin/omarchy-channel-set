@@ -38,11 +38,17 @@ validate_dev_checkout() {
 }
 
 # The dev channel refreshes pacman with the checkout's own tools. A checkout
-# without the profile of the mirrors in use would silently drop them.
+# without the profile of the mirrors in use would silently drop them, and one
+# from before Setup > Region > Mirrors would apply the region's instead.
 validate_dev_region() {
-  local checkout="$1" region
+  local checkout="$1" region mirrors
 
-  region=$(omarchy-region-mirrors)
+  region=$(omarchy-region)
+  mirrors=$(omarchy-region-mirrors)
+  if [[ $mirrors != "$region" && ! -x $checkout/bin/omarchy-region-mirrors ]]; then
+    fail "$checkout predates Setup > Region > Mirrors, so switching would use the '$region' mirrors instead of '$mirrors'. Update the checkout first."
+  fi
+  region=$mirrors
   [[ $region == "global" ]] && return 0
 
   # The refresh after linking needs a runnable helper and every fragment, not

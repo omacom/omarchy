@@ -27,8 +27,13 @@ if (( $# == 0 )); then
 elif (( $# == 1 )) && [[ $1 == "cn" || $1 == "global" ]]; then
   mirrors=$1
   profile="$OMARCHY_PATH/default/regions/$mirrors"
+  china_home="$OMARCHY_PATH/default/regions/cn/home"
 
-  printf '%s\n' "$mirrors" | sudo install -D -m 644 /dev/stdin "$mirrors_file"
+  # A dev checkout can predate a profile, so check it before changing anything.
+  if [[ ! -d $profile ]]; then
+    echo "$OMARCHY_PATH has no $mirrors mirrors, so nothing changed." >&2
+    exit 1
+  fi
 
   # Developer tools read their mirrors from the session environment, from the next login.
   if [[ -f $profile/environment.conf ]]; then
@@ -38,19 +43,21 @@ elif (( $# == 1 )) && [[ $1 == "cn" || $1 == "global" ]]; then
   fi
 
   # The registries only a config file can point elsewhere: China's copies go
-  # in beside anything already there, and leave again only while unedited.
-  china_home="$OMARCHY_PATH/default/regions/cn/home"
-  if [[ $mirrors == "cn" ]]; then
-    cp -r --update=none "$china_home/." ~/
-  else
+  # in where nothing is, and leave again only while unedited.
+  if [[ -d $china_home ]]; then
     while IFS= read -r -d '' file; do
-      seeded=~/"${file#"$china_home"/}"
-      if cmp -s "$file" "$seeded"; then
+      seeded="$HOME/${file#"$china_home"/}"
+      if [[ $mirrors == "cn" && ! -e $seeded ]]; then
+        install -D -m 644 "$file" "$seeded"
+      elif [[ $mirrors == "global" ]] && cmp -s "$file" "$seeded"; then
         rm "$seeded"
+      elif [[ -e $seeded ]] && ! cmp -s "$file" "$seeded"; then
+        echo "Left ${seeded/#"$HOME"/\~} as it is, since it differs from China's copy."
       fi
     done < <(find "$china_home" -type f -print0)
   fi
 
+  printf '%s\n' "$mirrors" | sudo install -D -m 644 /dev/stdin "$mirrors_file"
   omarchy-refresh-pacman
 else
   usage

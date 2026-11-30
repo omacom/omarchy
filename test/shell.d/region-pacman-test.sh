@@ -139,9 +139,14 @@ if apply stable > "$scratch/error" 2>&1; then
   fail "unsupported mirrors accepted"
 fi
 cmp "$ROOT/default/pacman/pacman-stable.conf" "$TARGET_ROOT/etc/pacman.conf"
+rg -qF "$TARGET_ROOT/etc/omarchy/mirrors" "$scratch/error" || fail "an unsupported value names its marker" "$(<"$scratch/error")"
+: > "$TARGET_ROOT/etc/omarchy/mirrors"
+apply stable
+rg -qxF 'Server = https://pkgs.omarchy.cn/stable/$arch' "$TARGET_ROOT/etc/pacman.conf" ||
+  fail "an empty mirrors marker follows the region, as omarchy-region-mirrors reads it"
 rm "$TARGET_ROOT/etc/omarchy/mirrors"
 printf 'global\n' > "$TARGET_ROOT/etc/omarchy/region"
-pass "chosen mirrors win over the region's, and unsupported ones fail before replacing anything"
+pass "chosen mirrors win over the region's, an empty choice follows it, and unsupported ones fail before replacing anything"
 
 # The shipped China profile is repository defaults only. Language, locale, and
 # input methods follow the installer's language choice, not the region.
