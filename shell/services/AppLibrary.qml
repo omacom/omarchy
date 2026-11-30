@@ -20,6 +20,9 @@ Item {
   property var desktopHiddenEntryIds: ({})
   // Desktop id -> X-Omarchy-Dock-Click, which Quickshell doesn't parse.
   property var dockClickModes: ({})
+  // Desktop id -> X-Omarchy-Launch-Panel: the shell panel a launch of it may
+  // answer with instead of a window.
+  property var launchPanels: ({})
 
   // Maps an icon name to a file on disk (e.g. "omacut" -> ".../apps/omacut.svg").
   // Used as a fallback for icons that Qt's themed lookup misses because they were
@@ -54,10 +57,14 @@ Item {
   // (the rest of launchTimeout) dismisses it if a show lands after that close.
   property bool launchOsdOpen: false
   property string launchOsdMessage: ""
+  // Launch serial -> { panel, at } for launches still waiting on their panel.
+  property var panelLaunches: ({})
 
   // Emitted whenever the visible application set may have changed: desktop
   // entries appeared or vanished, or the hidden-entry filters reloaded.
   signal appsChanged()
+  // The launch numbered serial answered with its entry's panel, not a window.
+  signal launchOpenedPanel(int serial)
 
   // Emitted when removing an entry has to open a terminal (a package
   // uninstall asking for a password), so an open launcher can step aside.
@@ -129,23 +136,25 @@ Item {
     return String(root.versions[String((entry && entry.id) || "")] || "")
   }
 
+  // Returns the launch's serial, which launchOpenedPanel reports it by.
   function launch(desktopId, name) {
     var id = String(desktopId || "")
-    if (!id) return
-    root.beginLaunchFeedback(name)
+    if (!id) return -1
+    var serial = root.beginLaunchFeedback(name, root.launchPanel(id))
     // A terminal app goes through Omarchy's TUI launcher, which names its
     // terminal window after the command (org.omarchy.nvim), so the dock and
     // titlebars can tell Neovim from the terminal it runs in.
     var command = root.terminalCommand(DesktopEntries.byId(id))
     if (command.length > 0) {
       Util.execArgv(["omarchy-launch-tui"].concat(command))
-      return
+      return serial
     }
     // Start gtk-launch inside a scope under app-graphical.slice so apps do not
     // inherit wayland-wm@.service. Keeping gtk-launch as the desktop-entry
     // resolver supports IDs with spaces and entries that UWSM rejects.
     // Keep the .desktop suffix or ids like org.telegram.desktop won't resolve.
     Util.execArgv(["uwsm-app", "--", "gtk-launch", "--", id + ".desktop"])
+    return serial
   }
 
   // The command a terminal entry runs, without the field codes it leaves for a
@@ -196,6 +205,7 @@ Item {
   function loadDesktopEntryScan(rawText) {
     var hidden = ({})
     var dockClicks = ({})
+    var panels = ({})
     var lines = String(rawText || "").split(/\n/)
     for (var i = 0; i < lines.length; i++) {
       var fields = lines[i].split("\t")
@@ -203,14 +213,20 @@ Item {
       if (id.length === 0) continue
       if (fields[0] === "hidden") hidden[id] = true
       else if (fields[0] === "dock-click") dockClicks[id] = fields[1]
+      else if (fields[0] === "launch-panel") panels[id] = fields[1]
     }
     root.desktopHiddenEntryIds = hidden
     root.dockClickModes = dockClicks
+    root.launchPanels = panels
     root.appsChanged()
   }
 
   function dockClickMode(desktopId) {
     return root.dockClickModes[root.normalizeDesktopId(desktopId)] || ""
+  }
+
+  function launchPanel(desktopId) {
+    return root.launchPanels[root.normalizeDesktopId(desktopId)] || ""
   }
 
   function iconIndexScanCommand() {
@@ -279,13 +295,19 @@ Item {
     try { return ToplevelManager.toplevels.values.length } catch (e) { return 0 }
   }
 
-  function beginLaunchFeedback(name) {
+  function beginLaunchFeedback(name, panel) {
     root.launchSerial++
+    if (panel) {
+      var waiting = root.livePanelLaunches()
+      waiting[root.launchSerial] = { panel: String(panel), at: Date.now() }
+      root.panelLaunches = waiting
+    }
     root.launchToplevelCount = root.toplevelCount()
     root.launchActiveToplevel = ToplevelManager.activeToplevel
     root.launchOsdMessage = name ? I18n.t("appLibrary.launching").arg(String(name)) : I18n.t("appLibrary.launchingApp")
     launchDelay.restart()
     launchTimeout.restart()
+    return root.launchSerial
   }
 
   function closeLaunchFeedback(serial) {
@@ -298,10 +320,40 @@ Item {
     }
   }
 
+  function launchPending() {
+    return launchDelay.running || launchTimeout.running || root.launchOsdOpen
+  }
+
   function maybeFinishLaunchFeedback() {
-    if (!launchDelay.running && !launchTimeout.running && !root.launchOsdOpen) return
+    if (!root.launchPending()) return
     if (root.toplevelCount() <= root.launchToplevelCount && ToplevelManager.activeToplevel === root.launchActiveToplevel) return
     root.closeLaunchFeedback(root.launchSerial)
+  }
+
+  // Panel launches younger than the launch timeout, as a fresh object.
+  function livePanelLaunches() {
+    var live = {}
+    var now = Date.now()
+    for (var serial in root.panelLaunches) {
+      if (now - root.panelLaunches[serial].at <= launchTimeout.interval) live[serial] = root.panelLaunches[serial]
+    }
+    return live
+  }
+
+  // A panel is a layer surface, so no toplevel ever says its launch landed.
+  function settlePanelLaunches() {
+    var waiting = root.livePanelLaunches()
+    var landed = []
+    for (var serial in waiting) {
+      if (!root.shell || !root.shell.isPluginOpen(waiting[serial].panel)) continue
+      landed.push(Number(serial))
+      delete waiting[serial]
+    }
+    root.panelLaunches = waiting
+    for (var i = 0; i < landed.length; i++) {
+      root.closeLaunchFeedback(landed[i])
+      root.launchOpenedPanel(landed[i])
+    }
   }
 
   QtObject {
@@ -407,6 +459,14 @@ Item {
   Connections {
     target: ToplevelManager
     function onActiveToplevelChanged() { root.maybeFinishLaunchFeedback() }
+  }
+
+  Connections {
+    target: root.shell ? root.shell.bar : null
+    ignoreUnknownSignals: true
+    function onActivePopoutChanged() {
+      if (root.shell.bar.activePopout && Object.keys(root.panelLaunches).length > 0) root.settlePanelLaunches()
+    }
   }
 
   Timer {

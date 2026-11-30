@@ -372,3 +372,4 @@ require_quickshell "app grid context menu test"
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
 run_qml_fixture dock-menu "clicking another app dismisses the open context menu without launching" Ui Commons
+run_qml_fixture launch-panel "a launch ends its OSD and dock pulse when the panel its entry names opens, and no other panel does" Ui Commons

@@ -28,8 +28,9 @@ entry "$scratch/system/applications/other-section.desktop" $'Name=Visible\n[Desk
 entry "$scratch/system/applications/quote\" app.desktop" 'NoDisplay=true'
 entry "$scratch/ven[dor]*/applications/vendor.desktop" 'Hidden=true'
 entry "$HOME/.nix-profile/share/applications/nix.desktop" 'NoDisplay=true'
-entry "$HOME/.local/share/applications/agent.desktop" 'X-Omarchy-Dock-Click=new'
-entry "$scratch/system/applications/agent.desktop" 'X-Omarchy-Dock-Click=workspace'
+entry "$HOME/.local/share/applications/agent.desktop" $'X-Omarchy-Dock-Click=new\nX-Omarchy-Launch-Panel=omarchy.agents'
+entry "$scratch/system/applications/agent.desktop" $'X-Omarchy-Dock-Click=workspace\nX-Omarchy-Launch-Panel=omarchy.other'
+entry "$scratch/system/applications/actions.desktop" $'Name=Visible\n[Desktop Action New]\nX-Omarchy-Launch-Panel=omarchy.menu'
 entry "$scratch/system/applications/files.desktop" $'NoDisplay=true\nX-Omarchy-Dock-Click=workspace'
 
 actual=$(bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy')
@@ -41,3 +42,7 @@ pass "hidden entries preserve nested IDs, unusual filenames, overrides, and desk
 clicks=$(awk -F'\t' '$1 == "dock-click" { print $2 " " $3 }' <<<"$actual")
 [[ $clicks == $'new agent\nworkspace files' ]] || fail "dock click modes ignore X-Omarchy-Dock-Click or its overrides: $clicks"
 pass "dock click modes come from X-Omarchy-Dock-Click, with the user's entry winning"
+
+panels=$(awk -F'\t' '$1 == "launch-panel" { print $2 " " $3 }' <<<"$actual")
+[[ $panels == "omarchy.agents agent" ]] || fail "launch panels ignore X-Omarchy-Launch-Panel, its overrides, or its section: $panels"
+pass "launch panels come from X-Omarchy-Launch-Panel in the entry's own section, with the user's entry winning"

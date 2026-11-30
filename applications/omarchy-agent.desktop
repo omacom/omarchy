@@ -10,3 +10,4 @@ Terminal=false
 Type=Application
 Categories=Development;
 X-Omarchy-Dock-Click=new
+X-Omarchy-Launch-Panel=omarchy.agents

@@ -7,6 +7,9 @@
 #   dock-click<TAB><mode><TAB><id>
 #     its X-Omarchy-Dock-Click: how a dock click on the running app answers,
 #     with a new window (new) or one on this workspace if any (workspace)
+#   launch-panel<TAB><plugin id><TAB><id>
+#     its X-Omarchy-Launch-Panel: the shell panel a launch may open instead of
+#     a window, which ends the launch feedback as a window would
 
 desktop_names=${1:-}
 
@@ -65,6 +68,7 @@ awk -v desktop_names="$desktop_names" '
     only_show_in = ""
     not_show_in = ""
     dock_click = ""
+    launch_panel = ""
     if (ERRNO != "") nextfile
   }
 
@@ -89,6 +93,8 @@ awk -v desktop_names="$desktop_names" '
       not_show_in = value
     } else if (key == "X-Omarchy-Dock-Click") {
       dock_click = value
+    } else if (key == "X-Omarchy-Launch-Panel") {
+      launch_panel = value
     }
   }
 
@@ -98,6 +104,7 @@ awk -v desktop_names="$desktop_names" '
       if (not_show_in != "" && desktop_matches(not_show_in)) hidden = 1
       if (hidden) printf "hidden\t%s\n", id
       if (dock_click != "") printf "dock-click\t%s\t%s\n", dock_click, id
+      if (launch_panel != "") printf "launch-panel\t%s\t%s\n", launch_panel, id
     }
   }
 ' "${files[@]}" 3< <(printf '%s\n' "${ids[@]}")

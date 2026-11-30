@@ -149,7 +149,7 @@ Item {
   }
 
   // An app launched from the dock pulses its dot until a new window of it
-  // shows up, or for ten seconds if none does.
+  // shows up, the panel its entry answers with opens, or ten seconds pass.
   property var launches: ({})
   readonly property int launchTimeout: 10000
 
@@ -196,14 +196,30 @@ Item {
   function launch(item) {
     var entry = entryFor(item)
     if (!entry) return
+    var serial = root.launchEntry(entry)
     var next = Object.assign({}, root.launches)
-    next[item.key] = { at: Date.now(), windows: item.windows.length }
+    next[item.key] = { at: Date.now(), windows: item.windows.length, serial: serial }
     root.launches = next
-    root.launchEntry(entry)
+  }
+
+  function settleLaunchSerial(serial) {
+    var next = {}
+    var changed = false
+    for (var key in root.launches) {
+      if (root.launches[key].serial === serial) changed = true
+      else next[key] = root.launches[key]
+    }
+    if (changed) root.launches = next
+  }
+
+  Connections {
+    target: root.appLibrary
+    ignoreUnknownSignals: true
+    function onLaunchOpenedPanel(serial) { root.settleLaunchSerial(serial) }
   }
 
   function launchEntry(entry) {
-    if (entry && root.appLibrary) root.appLibrary.launch(entry.id, entry.name)
+    return entry && root.appLibrary ? root.appLibrary.launch(entry.id, entry.name) : -1
   }
 
   function activate(item) {
