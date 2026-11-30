@@ -15,7 +15,8 @@ cat >"$tmp/bin/fc-list" <<'SH'
 #!/bin/bash
 printf '%s\n' 'B&H <Mono> "Pro" / 1'\''s'
 SH
-for cmd in pkill omarchy-restart-shell pgrep omarchy-hook omarchy-notification-send; do
+for cmd in pkill omarchy-restart-shell pgrep omarchy-hook omarchy-notification-send \
+  omarchy-restart-hyprctl omarchy-theme-set-t3code; do
   printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/$cmd"
 done
 cat >"$tmp/bin/omarchy-theme-set-rosec" <<'SH'
@@ -50,6 +51,18 @@ grep -Fq '<string>B&amp;H &lt;Mono&gt; &quot;Pro&quot; / 1&apos;s</string>' "$tm
 pass "omarchy-font-set escapes special characters and preserves symlinked configs"
 [[ $(<"$tmp/rosec-sync.log") == "sync" ]] || fail "omarchy-font-set refreshes the RoSec prompt font"
 pass "omarchy-font-set refreshes the RoSec prompt font"
+
+# Changing the Hyprland corner mode must refresh RoSec's window and control
+# radii after Hyprland has reloaded them.
+: >"$tmp/rosec-sync.log"
+HOME="$tmp/home" XDG_STATE_HOME="$tmp/home/.local/state" OMARCHY_PATH="$ROOT" \
+  TEST_ROSEC_SYNC_LOG="$tmp/rosec-sync.log" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-hyprland-corners" sharp
+[[ -f $tmp/home/.local/state/omarchy/toggles/hypr/corners-sharp.lua ]] ||
+  fail "omarchy-hyprland-corners saves the selected sharp mode"
+[[ $(<"$tmp/rosec-sync.log") == "sync" ]] ||
+  fail "omarchy-hyprland-corners refreshes RoSec after reloading Hyprland"
+pass "omarchy-hyprland-corners refreshes RoSec prompt radii"
 
 # RoSec's generated include must preserve comments and strings that contain a
 # closing bracket, including a last value with no trailing comma.

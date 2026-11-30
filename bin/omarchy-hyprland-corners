@@ -40,4 +40,6 @@ done
 omarchy-restart-hyprctl
 # T3 Code reads the new rounding from Hyprland, so it follows after the reload.
 omarchy-theme-set-t3code || true
+# RoSec reads the same rounding for its prompt window, fields, and buttons.
+omarchy-theme-set-rosec || true
 omarchy-notification-send -g 󰘇 "$LABEL"
