@@ -56,7 +56,7 @@ ShellRoot {
   }
 
   // Launches as the dock does: the serial launch() returns is what its pulse
-  // is settled by. The ids name no installed entry, so nothing really starts.
+  // is settled by. dock-test.sh stubs uwsm-app, so nothing really starts.
   function launch(id, name) {
     var serial = library.launch(id, name)
     var next = Object.assign({}, dock.launches)
@@ -106,6 +106,13 @@ ShellRoot {
     launch("omarchy-fixture-app", "App")
     fakeShell.openPanel("omarchy.agents")
     check(library.launchPending() && root.opened.length === count, "an ordinary launch is not ended by any panel")
+    fakeShell.closePanels()
+
+    // Any focus change closes the OSD early; the panel must still end the pulse.
+    agent = launch("omarchy-fixture-agent", "Agent")
+    library.closeLaunchFeedback(agent)
+    fakeShell.openPanel("omarchy.agents")
+    check(!dock.isLaunching("omarchy-fixture-agent"), "the panel ends the dock pulse after a focus change closed the OSD")
     fakeShell.closePanels()
 
     library.launchOsdOpen = true
