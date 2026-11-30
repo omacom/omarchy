@@ -241,7 +241,9 @@ omarchy system lock             # Lock screen
 omarchy system shutdown         # Shutdown
 omarchy system reboot           # Reboot
 omarchy system logout           # Log out
-omarchy system firmware         # Reboot into the BIOS/UEFI setup
+omarchy system reboot bios      # Reboot into the BIOS/UEFI setup
+omarchy system reboot tiny      # Reboot into Tiny (until: omarchy system reboot tiny off)
+omarchy system reboot agent     # Hand the machine to an agent (until: ... agent off)
 ```
 
 **IMPORTANT:** Always run `omarchy-debug` with `--no-sudo --print` flags to avoid interactive sudo prompts that will hang the terminal.

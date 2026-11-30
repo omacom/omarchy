@@ -19,7 +19,7 @@ echo "root=/dev/mapper/root" >"$test_tmp/cmdline"
 
 tiny() {
   LOG=$log XDG_STATE_HOME=$test_tmp/state XDG_RUNTIME_DIR=$test_tmp/run OMARCHY_TINY_CMDLINE=$test_tmp/cmdline \
-    PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-tiny" "$@"
+    PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-reboot-tiny" "$@"
 }
 
 # Off, a login is the desktop.
@@ -56,7 +56,7 @@ tiny >/dev/null
 touch "$state/agent-takeover"
 ! tiny off 2>/dev/null || fail "off refuses while agent takeover is on"
 [[ -f $state/tiny ]] || fail "a refused off leaves Tiny on"
-[[ $(tiny status) == *"omarchy agent takeover off"* ]] || fail "status points at agent takeover's off"
+[[ $(tiny status) == *"omarchy system reboot agent off"* ]] || fail "status points at agent takeover's off"
 rm -f "$state/agent-takeover" "$state/tiny" "$test_tmp/run/omarchy-tiny"
 pass "Tiny under agent takeover is turned off with agent takeover"
 

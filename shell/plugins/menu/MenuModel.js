@@ -40,8 +40,7 @@ function normalizeItem(id, raw) {
     when: value.when || "",
     checked: value.checked || "",
     disabled: value.disabled || "",
-    alt: value.alt || "",
-    shiftAlt: value.shiftAlt || ""
+    alt: value.alt || ""
   }
 }
 
@@ -112,7 +111,7 @@ function mergeMenuSources(defaultItems, userItems, rootLabel) {
   }
 
   if (!nextItems.root) {
-    nextItems.root = { id: "root", parent: "", kind: "menu", icon: "", iconFont: "", label: (typeof rootLabel === "string" && rootLabel) ? rootLabel : "Go", title: "", target: "", description: "", aliases: [], searchTerms: [], when: "", checked: "", disabled: "", action: "", provider: "", alt: "", shiftAlt: "" }
+    nextItems.root = { id: "root", parent: "", kind: "menu", icon: "", iconFont: "", label: (typeof rootLabel === "string" && rootLabel) ? rootLabel : "Go", title: "", target: "", description: "", aliases: [], searchTerms: [], when: "", checked: "", disabled: "", action: "", provider: "", alt: "" }
     nextOrder.unshift("root")
   }
   for (var k3 = 0; k3 < nextOrder.length; k3++) nextItems[nextOrder[k3]].order = k3
@@ -280,37 +279,30 @@ function childCount(items, itemOrder, id) {
   return count
 }
 
-// `alt:` and `shiftAlt:` name another action entry that stands in for this
-// row while Alt, or Shift+Alt, is held: Reboot becomes Reboot to BIOS with
-// Alt, and Reboot into Tiny with Shift+Alt. The stand-in is an ordinary
-// entry, so it translates, searches, and routes like any other; it is only
-// kept out of its submenu's list, where it would duplicate the row it
-// replaces. A stand-in whose `when:` fails, or whose `disabled:` succeeds,
-// leaves the row as it is.
-// `modifier` is "alt" (the default) or "shiftAlt".
-function altVariant(items, whenResults, disabledResults, entry, modifier) {
-  var ref = entry ? entry[modifier || "alt"] : ""
-  if (!ref) return null
-  var variant = item(items, ref)
-  if (!variant || variant.kind !== "action") return null
+// `alt:` names another entry that stands in for this row while Alt is held:
+// Reboot becomes Reboot into…, a submenu of the other ways to reboot. The
+// stand-in is an action, run in the row's place, or a submenu, opened in its
+// place. It is an ordinary entry, so it translates, searches, and routes like
+// any other; it is only kept out of its submenu's list, where it would
+// duplicate the row it replaces. A stand-in whose `when:` fails, or whose
+// `disabled:` succeeds, leaves the row as it is.
+function altVariant(items, whenResults, disabledResults, entry) {
+  var variant = entry && entry.alt ? item(items, entry.alt) : null
+  if (!variant || (variant.kind !== "action" && variant.kind !== "menu")) return null
   if (variant.when && whenResults && whenResults[variant.id] === false) return null
   if (isDisabled(disabledResults, variant)) return null
   return variant
 }
 
-// Only an action can stand in, so a reference to anything else (a submenu,
-// a missing id) hides nothing.
+// Only an action or a submenu can stand in, so a reference to anything else
+// (a link, a missing id) hides nothing.
 function altVariantIds(items, itemOrder) {
   var ids = {}
   var order = Array.isArray(itemOrder) ? itemOrder : []
   for (var i = 0; i < order.length; i++) {
     var entry = item(items, order[i])
-    if (!entry) continue
-    var refs = [entry.alt, entry.shiftAlt]
-    for (var r = 0; r < refs.length; r++) {
-      var variant = refs[r] ? item(items, refs[r]) : null
-      if (variant && variant.kind === "action") ids[variant.id] = true
-    }
+    var variant = entry && entry.alt ? item(items, entry.alt) : null
+    if (variant && (variant.kind === "action" || variant.kind === "menu")) ids[variant.id] = true
   }
   return ids
 }

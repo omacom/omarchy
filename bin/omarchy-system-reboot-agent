@@ -5,12 +5,12 @@
 # omarchy:subcommand=[--sudo] [--model <recipe>] [--agent <name>] [--local-model <recipe>|--provider <id>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] — Hand the machine to the agent and reboot, resuming it on every boot until off
 # omarchy:subcommand=off — Take the machine back: undo the takeover and reboot into the desktop
 # omarchy:subcommand=status — Say whether a takeover is on, and what it has turned on
-# omarchy:examples=omarchy agent takeover | omarchy agent takeover --sudo | omarchy agent takeover --model deepseek-v4.1-flash-tensorfold-pair | omarchy agent takeover --agent claude --dir ~/Work/project | omarchy agent takeover off
+# omarchy:examples=omarchy system reboot agent | omarchy system reboot agent --sudo | omarchy system reboot agent --model deepseek-v4.1-flash-tensorfold-pair | omarchy system reboot agent --agent claude --dir ~/Work/project | omarchy system reboot agent off
 
 # An agent takeover turns the machine over to an agent until
-# `omarchy agent takeover off`:
+# `omarchy system reboot agent off`:
 #
-# - Tiny (omarchy system tiny): Hyprland alone, so the memory goes to the
+# - Tiny (omarchy system reboot tiny): Hyprland alone, so the memory goes to the
 #   work, such as a local model.
 # - Passwordless Login (Setup > Security): the disk unlocks at boot with a key
 #   in the boot image, so after an update or power cut the agent is back with
@@ -38,13 +38,13 @@ previous_resume=$state/agent-takeover-previous-resume.json
 served_model=$state/agent-takeover-model
 resume_state=$state/agent-resume.json
 # The resume starts the local model it needs before the agent comes back.
-resume_dropin=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/omarchy-agent-resume.service.d/omarchy-agent-takeover.conf
+resume_dropin=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/omarchy-agent-resume.service.d/omarchy-system-reboot-agent.conf
 # Tests point these at files of their own.
 greetd_config=${OMARCHY_AGENT_TAKEOVER_GREETD_CONFIG:-/etc/greetd/config.toml}
 sddm_autologin=${OMARCHY_AGENT_TAKEOVER_SDDM_AUTOLOGIN:-/etc/sddm.conf.d/autologin.conf}
 
 usage() {
-  echo "Usage: omarchy-agent-takeover [--sudo] [--model <recipe>] [resume options] | off | status" >&2
+  echo "Usage: omarchy-system-reboot-agent [--sudo] [--model <recipe>] [resume options] | off | status" >&2
   exit 2
 }
 
@@ -126,13 +126,13 @@ off)
   # desktop that sets the power profile back. A Tiny that stays gets it now.
   if [[ -f $added_tiny ]]; then
     rm -f "$added_tiny"
-    exec omarchy-system-tiny off
+    exec omarchy-system-reboot-tiny off
   fi
   omarchy-powerprofiles-init
   ;;
 status)
   if [[ -f $armed ]]; then
-    echo "Agent takeover is on until: omarchy agent takeover off"
+    echo "Agent takeover is on until: omarchy system reboot agent off"
     if [[ -f $served_model ]]; then
       echo "Every boot serves the local model $(<"$served_model")"
     fi
@@ -146,7 +146,7 @@ status)
   else
     echo "Agent takeover is off"
   fi
-  omarchy-system-tiny status
+  omarchy-system-reboot-tiny status
   ;;
 serve)
   # Before the agent resumes (the resume's ExecStartPre): the local model it
@@ -221,7 +221,7 @@ serve)
     fi
   fi
   if ! autologin_on; then
-    echo "Boot doesn't sign $(id -un) in by itself, so the agent would wait at the login screen: sudo omarchy-system-login $(id -un) --autologin, then omarchy agent takeover" >&2
+    echo "Boot doesn't sign $(id -un) in by itself, so the agent would wait at the login screen: sudo omarchy-system-login $(id -un) --autologin, then omarchy system reboot agent" >&2
     exit 1
   fi
   if [[ -n $dir_arg && ! -d $dir_arg ]]; then
@@ -247,7 +247,7 @@ serve)
     fi
   fi
   if [[ $prompt == "false" ]]; then
-    resume_args+=(--prompt "This machine rebooted and is yours: Omarchy's agent takeover, until \`omarchy agent takeover off\`. It's Tiny: no shell, notifications or lock screen, only Hyprland and terminals. Carry on where you left off.")
+    resume_args+=(--prompt "This machine rebooted and is yours: Omarchy's agent takeover, until \`omarchy system reboot agent off\`. It's Tiny: no shell, notifications or lock screen, only Hyprland and terminals. Carry on where you left off.")
   fi
 
   # Someone at the keyboard says yes first; an agent handing itself the machine
@@ -261,7 +261,7 @@ serve)
     echo "--sudo asks for confirmation, so run it from a terminal at this machine" >&2
     exit 1
   fi
-  if [[ $at_terminal == "true" ]] && ! gum confirm "Give this machine to the agent until \`omarchy agent takeover off\`, booting into Tiny without the disk password, and reboot now?"; then
+  if [[ $at_terminal == "true" ]] && ! gum confirm "Give this machine to the agent until \`omarchy system reboot agent off\`, booting into Tiny without the disk password, and reboot now?"; then
     exit 130
   fi
 
@@ -326,11 +326,11 @@ serve)
       touch "$added_unlock"
       added_now+=(unlock)
     else
-      echo "Boot will wait for the disk password: from a terminal at this machine, omarchy agent takeover turns that off"
+      echo "Boot will wait for the disk password: from a terminal at this machine, omarchy system reboot agent turns that off"
     fi
   fi
   if ! { touch "$armed" && mkdir -p "${resume_dropin%/*}" &&
-    printf '%s\n' "[Service]" "ExecStartPre=-/bin/bash -c 'exec \"\$OMARCHY_PATH/bin/omarchy-agent-takeover\" serve'" >"$resume_dropin" &&
+    printf '%s\n' "[Service]" "ExecStartPre=-/bin/bash -c 'exec \"\$OMARCHY_PATH/bin/omarchy-system-reboot-agent\" serve'" >"$resume_dropin" &&
     systemctl --user daemon-reload; }; then
     echo "Couldn't turn agent takeover on, so not rebooting" >&2
     # An agent takeover that was already on stays as it was, marker and all.
@@ -355,6 +355,6 @@ serve)
   if [[ ! -f $state/tiny ]]; then
     touch "$added_tiny"
   fi
-  exec omarchy-system-tiny
+  exec omarchy-system-reboot-tiny
   ;;
 esac

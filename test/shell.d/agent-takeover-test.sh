@@ -14,7 +14,7 @@ mkdir -p "$mock_bin" "$state"
 
 # Every outside effect is logged: Tiny, the resume, passwordless sudo and
 # login, the models, the power profile.
-for cmd in omarchy-system-tiny omarchy-agent-resume omarchy-powerprofiles-init powerprofilesctl systemctl; do
+for cmd in omarchy-system-reboot-tiny omarchy-agent-resume omarchy-powerprofiles-init powerprofilesctl systemctl; do
   printf '#!/bin/bash\necho "%s${*:+ $*}" >>"$LOG"\n' "$cmd" >"$mock_bin/$cmd"
 done
 # Arming a resume replaces the one armed before.
@@ -59,9 +59,9 @@ printf '[initial_session]\ncommand = "login-session"\nuser = "%s"\n' "$(id -un)"
 agent_takeover() {
   LOG=$log XDG_STATE_HOME=$test_tmp/state XDG_CONFIG_HOME=$test_tmp/config \
     OMARCHY_AGENT_TAKEOVER_GREETD_CONFIG=$greetd OMARCHY_AGENT_TAKEOVER_SDDM_AUTOLOGIN=$test_tmp/none \
-    PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-agent-takeover" "$@" </dev/null
+    PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-reboot-agent" "$@" </dev/null
 }
-dropin=$test_tmp/config/systemd/user/omarchy-agent-resume.service.d/omarchy-agent-takeover.conf
+dropin=$test_tmp/config/systemd/user/omarchy-agent-resume.service.d/omarchy-system-reboot-agent.conf
 
 # Help after another option is help, never an arming.
 : >"$log"
@@ -93,9 +93,9 @@ pass "--sudo needs someone at a terminal"
 agent_takeover --agent claude --prompt --sudo >/dev/null
 grep -q "^omarchy-agent-resume set --agent claude --prompt --sudo --continue --every-login$" "$log" ||
   fail "arming resumes the latest thread on every login, passing option values through" "$(cat "$log")"
-grep -q 'omarchy-agent-takeover" serve' "$dropin" || fail "the resume starts its model first"
+grep -q 'omarchy-system-reboot-agent" serve' "$dropin" || fail "the resume starts its model first"
 grep -qx "powerprofilesctl set performance" "$log" || fail "arming switches to performance"
-grep -qx "omarchy-system-tiny" "$log" || fail "arming hands over to Tiny, which reboots"
+grep -qx "omarchy-system-reboot-tiny" "$log" || fail "arming hands over to Tiny, which reboots"
 [[ -f $state/agent-takeover && -f $state/agent-takeover-tiny ]] || fail "arming remembers it turned Tiny on"
 ! grep -q "omarchy-sudo-passwordless" "$log" || fail "a --sudo that is a prompt's value grants nothing"
 ! grep -q "passwordless-login always" "$log" || fail "an arming with no one at a terminal leaves the disk password on"
@@ -114,7 +114,7 @@ pass "agents that can't pick up a thread still get agent takeover"
 rm -f "$state"/agent-takeover*
 : >"$log"
 ! OMARCHY_AGENT=pi agent_takeover --model missing >/dev/null 2>&1 || fail "an unknown --model is refused"
-! grep -q "^omarchy-system-tiny" "$log" || fail "an unknown --model doesn't reboot"
+! grep -q "^omarchy-system-reboot-tiny" "$log" || fail "an unknown --model doesn't reboot"
 : >"$log"
 OMARCHY_AGENT=pi OMARCHY_AGENT_LOCAL_MODEL=big agent_takeover --model big >/dev/null
 grep -q "^omarchy-agent-resume set --agent pi --local-model big --continue " "$log" ||
@@ -154,10 +154,10 @@ pass "a failed re-arming leaves the earlier agent takeover whole"
 # Bare, it arms through the router too, rather than asking for arguments.
 : >"$log"
 LOG=$log XDG_STATE_HOME=$test_tmp/state XDG_CONFIG_HOME=$test_tmp/config OMARCHY_AGENT_TAKEOVER_GREETD_CONFIG=$greetd \
-  PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy" agent takeover >/dev/null </dev/null || true
-grep -qx "omarchy-system-tiny" "$log" || fail "omarchy agent takeover runs with no arguments" "$(cat "$log")"
+  PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy" system reboot agent >/dev/null </dev/null || true
+grep -qx "omarchy-system-reboot-tiny" "$log" || fail "omarchy system reboot agent runs with no arguments" "$(cat "$log")"
 rm -f "$state"/agent-*
-pass "omarchy agent takeover needs no arguments"
+pass "omarchy system reboot agent needs no arguments"
 
 # off undoes only what agent takeover added, Tiny included, which reboots out.
 touch "$state/agent-takeover" "$state/agent-takeover-sudo" "$state/agent-takeover-unlock" "$state/agent-takeover-tiny"
@@ -170,11 +170,11 @@ sudo_line=$(grep -nx "omarchy-sudo-passwordless --disable" "$log" | cut -d: -f1)
 (( unlock_line < sudo_line )) || fail "off disables passwordless login before revoking passwordless sudo" "$(cat "$log")"
 grep -q "^omarchy-agent-resume off" "$log" || fail "off stops the resume"
 [[ ! -e $dropin ]] || fail "off removes the resume's model start"
-grep -qx "omarchy-system-tiny off" "$log" || fail "off turns off the Tiny agent takeover added"
+grep -qx "omarchy-system-reboot-tiny off" "$log" || fail "off turns off the Tiny agent takeover added"
 touch "$state/agent-takeover"
 : >"$log"
 agent_takeover off >/dev/null
-! grep -q "passwordless\|omarchy-system-tiny" "$log" || fail "off leaves what agent takeover didn't turn on" "$(cat "$log")"
+! grep -q "passwordless\|omarchy-system-reboot-tiny" "$log" || fail "off leaves what agent takeover didn't turn on" "$(cat "$log")"
 grep -qx "omarchy-powerprofiles-init" "$log" || fail "off in a Tiny that stays sets the power profile back"
 : >"$log"
 agent_takeover off >/dev/null

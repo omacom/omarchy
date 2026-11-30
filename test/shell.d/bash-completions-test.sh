@@ -22,9 +22,9 @@ _omarchy_complete
 ! shopt -q nullglob || fail "_omarchy_complete keeps disabled nullglob unset"
 pass "_omarchy_complete keeps disabled nullglob unset"
 
-for command in "system tiny" "agent takeover"; do
+for command in "system reboot tiny" "system reboot agent"; do
   COMP_WORDS=(omarchy $command "")
-  COMP_CWORD=3
+  COMP_CWORD=$((${#COMP_WORDS[@]} - 1))
   _omarchy_complete
   [[ " ${COMPREPLY[*]} " == *" off "* && " ${COMPREPLY[*]} " == *" status "* ]] ||
     fail "omarchy $command completes off and status" "${COMPREPLY[*]}"
