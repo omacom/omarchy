@@ -255,8 +255,13 @@ printf 'jp\n' >"$test_tmp/unsupported-region"
 if SUDO_TEST_PLATFORM=aarch64 OMARCHY_TEST_REGION_FILE="$test_tmp/unsupported-region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
   fail "dev refuses a region without a profile on ARM"
 fi
+grep -q "Unsupported region" "$test_tmp/region.err" || fail "dev names the unknown region" "$(cat "$test_tmp/region.err")"
 if grep -Eq $'^(link|refresh)\t' "$log_file"; then
   fail "dev refuses an unknown region before linking or refreshing pacman" "$(cat "$log_file")"
+fi
+: >"$test_tmp/unsupported-region"
+if SUDO_TEST_PLATFORM=aarch64 OMARCHY_TEST_REGION_FILE="$test_tmp/unsupported-region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
+  fail "dev refuses an empty region marker on ARM"
 fi
 
 # An ARM machine takes the profile's directory for its platform, which x86's

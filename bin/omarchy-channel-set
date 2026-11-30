@@ -38,16 +38,20 @@ validate_dev_checkout() {
 }
 
 # The dev channel refreshes pacman with the checkout's own tools. A checkout
-# without this machine's region profile would silently drop its repositories.
+# without this machine's region profile would silently drop its mirrors.
 validate_dev_region() {
   local checkout="$1" region_file="${OMARCHY_REGION_FILE:-/etc/omarchy/region}" region=global
 
   [[ -f $region_file ]] && region=$(<"$region_file")
-  [[ $region == "global" ]] && return 0
+  case "$region" in
+    global) return 0 ;;
+    cn) ;;
+    *) fail "Unsupported region in $region_file: '$region' (expected global or cn)." ;;
+  esac
 
   # An ARM platform the profile has no directory for keeps its templates either way.
   local suffix=${templates#"$OMARCHY_PATH/default/pacman"}
-  if [[ -n $suffix && -d $OMARCHY_PATH/default/regions/$region && ! -d $OMARCHY_PATH/default/regions/$region/pacman$suffix ]]; then
+  if [[ -n $suffix && ! -d $OMARCHY_PATH/default/regions/$region/pacman$suffix ]]; then
     return 0
   fi
 

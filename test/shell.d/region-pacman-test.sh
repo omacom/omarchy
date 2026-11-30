@@ -155,6 +155,7 @@ for fragment in fragments:
         lines = (templates / f"pacman-{channel}.conf").read_text().splitlines()
         servers = [lines[lines.index("[omarchy]") + 1]]
     expected = [server.replace(".omarchy.org/", ".omarchy.cn/", 1) for server in servers[:1]]
+    assert expected and expected != servers[:1], (fragment, servers)
     assert fragment.read_text().splitlines() == expected, (fragment, expected)
 PY
 pass "China profile only reorders mirrors of the repositories every install already trusts"
