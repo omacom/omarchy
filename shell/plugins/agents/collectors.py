@@ -114,13 +114,14 @@ def find_command(name: str) -> str | None:
 # Asking a locked Secret Service for a secret puts the keyring daemon's unlock
 # prompt on screen. A collector runs in the background, often in the seconds
 # after an autologin and before the lock screen whose password unlocks the
-# keyring, so it asks first in ways that never prompt, and leaves the keyring
-# alone until the next run. Only a keyring nothing could reach (no session bus,
-# no Secret Service running or startable) or that can't be asked (no busctl)
-# reads as unlocked. A Secret Service that is there but gives no clear answer,
-# such as one still starting at login, reads as locked: a background refresh
-# would rather wait for the next run than risk the prompt.
-SECRET_SERVICE_ABSENT = ("Failed to connect to", "not activatable", "not provided by any .service files")
+# keyring, so it first asks in ways that never prompt and leaves a locked
+# keyring alone. Only a keyring nothing could reach (no session bus, no Secret
+# Service running or startable) or no busctl to ask with reads as unlocked;
+# a Secret Service that is there but gives no clear answer, such as one still
+# starting at login, reads as locked rather than risk the prompt.
+SECRET_SERVICE_ABSENT = (
+  "Failed to set bus address", "Failed to connect to", "not activatable", "not provided by any .service files",
+)
 
 
 def secret_bus(*args: str) -> str | None:
@@ -130,16 +131,10 @@ def secret_bus(*args: str) -> str | None:
   if not busctl:
     return ""
   try:
-    result = subprocess.run(
-      [busctl, "--user", "--timeout=2", *args],
-      capture_output=True,
-      text=True,
-      timeout=3,
-      check=False,
-    )
+    result = subprocess.run([busctl, "--user", "--timeout=2", *args], capture_output=True, text=True, timeout=3)
   except subprocess.TimeoutExpired:
     return None
-  except (OSError, subprocess.SubprocessError):
+  except OSError:
     return ""
   if result.returncode == 0:
     return result.stdout.strip()
@@ -152,7 +147,7 @@ def secret_service_locked() -> bool:
     "get-property", "org.freedesktop.secrets", "/org/freedesktop/secrets/aliases/default",
     "org.freedesktop.Secret.Collection", "Locked",
   )
-  return answer is None or answer == "b true"
+  return answer not in ("", "b false")
 
 
 def secret_locked(**attributes: str) -> bool:
@@ -165,10 +160,12 @@ def secret_locked(**attributes: str) -> bool:
     "--json=short", "--", "call", "org.freedesktop.secrets", "/org/freedesktop/secrets",
     "org.freedesktop.Secret.Service", "SearchItems", "a{ss}", str(len(attributes)), *pairs,
   )
-  if answer == "":
+  if answer is None:
+    return True
+  if not answer:
     return False
   try:
-    unlocked, locked = json.loads(answer or "")["data"]
+    unlocked, locked = json.loads(answer)["data"]
   except (ValueError, KeyError, TypeError):
     return True
   return bool(locked) and not unlocked

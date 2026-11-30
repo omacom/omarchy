@@ -172,20 +172,25 @@ expect("local agy failure falls back to omp usage when a lapsed omp sign-in is a
        ([(w["title"], round(w["percent"], 2), w["resetsAt"]) for w in record["limits"]], record["limitsStale"]),
        ([("Weekly", 0.4, reset_week)], False), record)
 
-# A sign-in in a locked keyring is left alone, since secret-tool and agy itself
-# would put the keyring's unlock prompt on screen: neither runs and Google
-# isn't asked, but the record shows and the panel retries until it's unlocked.
+# A sign-in in a locked keyring is left alone, since secret-tool would put the
+# keyring's unlock prompt on screen: it doesn't run and Google isn't asked. On
+# a machine agy has run on, the record shows and the panel retries until the
+# keyring is unlocked; anywhere else nothing shows and nothing retries.
 machine(agy_script='#!/bin/bash\necho run >>"$HOME/agy.log"\n')
 (home() / "bin" / "secret-tool").write_text('#!/bin/bash\necho run >>"$HOME/secret-tool.log"\n')
 busctl = home() / "bin" / "busctl"
 busctl.write_text("#!/bin/bash\n[[ $* == *'SearchItems a{ss} 2 service gemini username antigravity' ]] || exit 1\n"
                   "echo '{\"type\":\"aoao\",\"data\":[[],[\"/org/freedesktop/secrets/collection/login/3\"]]}'\n")
 busctl.chmod(0o755)
+record, _ = agy({})
+expect("a locked keyring on a machine agy never ran on shows nothing and retries nothing",
+       [record["ready"], record["retryAdvised"]], [False, False], record)
+(home() / "agy").mkdir()
 record, http = agy({})
-expect("a locked sign-in runs neither secret-tool nor agy, asks Google nothing, and retries",
-       [(home() / "secret-tool.log").exists(), (home() / "agy.log").exists(), http.requests,
+expect("a locked sign-in runs no secret-tool, asks Google nothing, and retries",
+       [(home() / "secret-tool.log").exists(), http.requests, record["ready"],
         record["usageStatusText"], record["retryAdvised"], "keyring" in record["authHelpText"]],
-       [False, False, [], "Antigravity limits unavailable", True, True], record)
+       [False, [], True, "Gemini limits unavailable", True, True], record)
 
 # Another harness's sign-in that can't answer doesn't end the wait.
 write_json(home() / ".pi" / "agent" / "auth.json",
@@ -195,11 +200,15 @@ expect("a locked sign-in keeps retrying behind a lapsed pi sign-in",
        [http.requests, record["usageStatusText"], record["retryAdvised"]], [[], "Limits paused", True], record)
 (home() / ".pi" / "agent" / "auth.json").unlink()
 
-# agy's sign-in file doesn't let agy run either: agy reads the keyring itself.
+# agy itself unlocks the login collection before it looks, as gh does, so
+# with only its sign-in file found and that collection locked, it doesn't run
+# and its file token isn't asked of Google either.
+busctl.write_text("#!/bin/bash\n[[ $* == *SearchItems* ]] && echo '{\"type\":\"aoao\",\"data\":[[],[]]}'\n"
+                  "[[ $* == *'aliases/default org.freedesktop.Secret.Collection Locked' ]] && echo 'b true'\ntrue\n")
 write_json(home() / "agy" / "antigravity-oauth-token",
            {"token": {"access_token": "file-token", "refresh_token": "r", "expiry": iso_in(3600)}})
 record, http = agy({})
-expect("a locked keyring keeps agy from running beside its sign-in file",
+expect("a locked login collection keeps agy from running beside its sign-in file",
        [(home() / "agy.log").exists(), http.requests, record["retryAdvised"], "keyring" in record["authHelpText"]],
        [False, [], True, True], record)
 PY

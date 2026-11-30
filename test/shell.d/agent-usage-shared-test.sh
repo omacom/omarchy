@@ -132,10 +132,18 @@ for found in ('[[],["/l/1"]]', '[["/u/1"],["/l/1"]]', "[[],[]]"):
   answers.append(collectors.secret_locked(service="gemini", username="antigravity"))
 check("a secret reads as locked only when all its matches are in a locked collection", answers == [True, False, False], answers)
 
-# Only a Secret Service nothing could reach reads as unlocked; one that is
-# there but fails to answer reads as locked, so a lookup can't prompt.
+# The default collection reads as unlocked only when it says so, or when no
+# Secret Service could be reached; one that is there but fails to answer, or
+# answers something else, reads as locked, so a lookup can't prompt.
+locked_property = "get-property org.freedesktop.secrets /org/freedesktop/secrets/aliases/default org.freedesktop.Secret.Collection Locked"
 answers = []
-for failure in ("Failed to connect to user scope bus via local transport: No such file or directory",
+for reply in ("b true", "b false", "s garbled"):
+  busctl.write_text(f"#!/bin/bash\n[[ $* == '--user --timeout=2 {locked_property}' ]] || exit 1\necho '{reply}'\n")
+  answers.append(collectors.secret_service_locked())
+check("the default collection reads as unlocked only when it answers b false", answers == [True, False, True], answers)
+answers = []
+for failure in ("Failed to set bus address: $DBUS_SESSION_BUS_ADDRESS and $XDG_RUNTIME_DIR not defined",
+                "Failed to connect to user scope bus via local transport: No such file or directory",
                 "Call failed: The name is not activatable",
                 "Call failed: Connection timed out",
                 "Failed to get property Locked: Object does not exist at path"):
@@ -143,7 +151,7 @@ for failure in ("Failed to connect to user scope bus via local transport: No suc
   answers.append([collectors.secret_locked(service="gemini", username="antigravity"), collectors.secret_service_locked()])
 os.environ["PATH"] = real_path
 check("only an unreachable Secret Service reads as unlocked when the lock check fails",
-      answers == [[False, False], [False, False], [True, True], [True, True]], answers)
+      answers == [[False, False]] * 3 + [[True, True]] * 2, answers)
 
 # ------------------------------------------------------------------- files
 
