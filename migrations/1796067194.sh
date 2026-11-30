@@ -18,7 +18,7 @@ fi
 
 [[ $needs_rebuild == "true" ]] || exit 0
 
-if [[ " $backends " == *" limine "* ]] && [[ -r $defaults_conf ]] && grep -Fq 'cpuidle.governor=teo' "$defaults_conf"; then
+if grep -qx 'limine' <<<"$backends" && [[ -r $defaults_conf ]] && grep -Fq 'cpuidle.governor=teo' "$defaults_conf"; then
   echo "Waiting for omarchy-settings to remove cpuidle.governor=teo from $defaults_conf"
   exit 75
 fi
