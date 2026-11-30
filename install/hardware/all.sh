@@ -1,5 +1,6 @@
 run_logged "$OMARCHY_INSTALL/hardware/asus-rog.sh"
 run_logged "$OMARCHY_INSTALL/hardware/framework16.sh"
+run_logged "$OMARCHY_INSTALL/hardware/razer.sh"
 run_logged "$OMARCHY_INSTALL/hardware/dell-xps-touchpad-haptics.sh"
 run_logged "$OMARCHY_INSTALL/hardware/surface.sh"
 run_logged "$OMARCHY_INSTALL/hardware/gb10/sleep.sh"
@@ -28,12 +29,8 @@ run_logged "$OMARCHY_INSTALL/hardware/intel/fred.sh"
 run_logged "$OMARCHY_INSTALL/hardware/intel/fix-wifi7-eht.sh"
 run_logged "$OMARCHY_INSTALL/hardware/intel/fix-ax211-wifi-powersave.sh"
 run_logged "$OMARCHY_INSTALL/hardware/intel/sof-firmware.sh"
-run_logged "$OMARCHY_INSTALL/hardware/dell-xps13-ptl-speaker-firmware.sh"
 
 run_logged "$OMARCHY_INSTALL/hardware/fix-elgato-camlink-4k.sh"
-
-# Rebuilds the boot image, so it follows camera module setup.
-run_logged "$OMARCHY_INSTALL/hardware/dell-xps13-sidecar-amps.sh"
 
 run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-ptl-display-backlight.sh"
 run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-ptl-b9406-display.sh"
@@ -49,6 +46,7 @@ run_logged "$OMARCHY_INSTALL/hardware/hp/fix-hp-omnibook-3-speakers.sh"
 run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-zenbook-a16-boot.sh"
 run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-zenbook-a16-wifi.sh"
 run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-zenbook-14-ux3480qa-boot.sh"
+run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-zenbook-14-ux3480qa-power.sh"
 run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-zenbook-a14-boot.sh"
 run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-vivobook-s15-boot.sh"
 run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-vivobook-s16-boot.sh"
