@@ -92,7 +92,8 @@ function recordUsage(hours, held, now, maxGap) {
   next[current] = {
     screen: last.screen,
     plugged: last.plugged,
-    used: (last.used || 0) + (held ? Math.max(0, held.level - now.level) : 0),
+    // A drop since a record older than the window is mostly older drain.
+    used: (last.used || 0) + (held && held.at >= oldest ? Math.max(0, held.level - now.level) : 0),
     level: now.level
   }
   return next

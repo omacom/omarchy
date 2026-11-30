@@ -117,6 +117,7 @@ assertEqual(unplugged[at(2, 0)], undefined, 'usage does not count a suspend that
 
 const aged = battery.recordUsage(usage, { at: at(30, 0), plugged: false, screenOn: false }, { at: at(30, 30), plugged: false, screenOn: false, level: 50 }, 90)
 assertDeepEqual(Object.keys(aged), [String(at(30, 0))], 'usage drops hours older than a day')
+assertEqual(battery.recordUsage(usage, { at: at(1, 30), plugged: false, screenOn: false, level: 79 }, { at: at(60, 0), plugged: false, screenOn: false, level: 20 }, 90)[at(60, 0)].used, 0, 'usage leaves out a drop that spans more than the day it keeps')
 assertDeepEqual(battery.parseUsage('not json'), {}, 'usage reads a broken file as empty')
 
 JS
