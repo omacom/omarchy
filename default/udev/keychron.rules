@@ -1,0 +1,3 @@
+# Allow logged-in desktop users to set Keychron keyboard lighting over VIA raw HID,
+# so omarchy-theme-set-keyboard-keychron can follow the theme colour.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3434", MODE="0660", TAG+="uaccess"
