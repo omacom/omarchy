@@ -13,7 +13,6 @@ require_command jq
 python_bin=$(PATH=/usr/bin:/usr/local/bin command -v python3)
 
 tmp_dir=$(mktemp -d)
-trap 'rm -rf "$tmp_dir"' EXIT
 
 # A Basic account, which is the one info.json gets wrong: its plan row is 2 GB
 # while bonus space makes the allowance 16.24 GB. The one local file is 1 byte,
@@ -59,7 +58,8 @@ PY
 
 daemon_pid=""
 start_daemon() {
-  "$python_bin" "$tmp_dir/fake-daemon.py" "$tmp_dir/home/.dropbox/command_socket" "$1" "${2:-10}" &
+  "$python_bin" "$tmp_dir/fake-daemon.py" "$tmp_dir/home/.dropbox/command_socket" "$1" "${2:-10}" \
+    >"$tmp_dir/daemon.log" 2>&1 &
   daemon_pid=$!
   for _ in {1..300}; do
     [[ -S $tmp_dir/home/.dropbox/command_socket ]] && return 0
@@ -69,11 +69,22 @@ start_daemon() {
 }
 
 stop_daemon() {
-  [[ -z $daemon_pid ]] || kill "$daemon_pid" 2>/dev/null || true
-  wait "$daemon_pid" 2>/dev/null || true
-  daemon_pid=""
+  if [[ -n $daemon_pid ]]; then
+    kill "$daemon_pid" 2>/dev/null || true
+    wait "$daemon_pid" 2>/dev/null || true
+    daemon_pid=""
+  fi
   rm -f "$tmp_dir/home/.dropbox/command_socket"
 }
+
+# A failed assertion exits the file wherever it happens, including between
+# start_daemon and stop_daemon, so the exit trap stops the fake daemon itself
+# rather than leaving it blocked in accept() with the scratch dir gone.
+cleanup() {
+  stop_daemon
+  rm -rf "$tmp_dir"
+}
+trap cleanup EXIT
 
 # Reply to the next helper run with the given command socket lines.
 reply_daemon() {
