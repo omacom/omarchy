@@ -56,7 +56,29 @@ if isinstance(prompt, dict) and "theme" in prompt:
     if not in_prompt_theme:
       kept.append(line)
   if not found_prompt_theme:
-    raise SystemExit("RoSec prompt.theme must be a standalone table to follow Omarchy themes")
+    kept = []
+    in_prompt = False
+    skip_inline_table = 0
+    for line in text.splitlines(keepends=True):
+      header = line.split("#", 1)[0].strip()
+      if header.startswith("[") and header.endswith("]") and not header.startswith("[["):
+        try:
+          parsed_header = tomllib.loads(header + "\n")
+        except tomllib.TOMLDecodeError:
+          parsed_header = {}
+        in_prompt = "prompt" in parsed_header and isinstance(parsed_header["prompt"], dict)
+      code = line
+      if skip_inline_table:
+        skip_inline_table += code.count("{") - code.count("}")
+        continue
+      assignment = re.match(r'''^[ \t]*(?:(?:prompt|"prompt"|'prompt')[ \t]*\.[ \t]*)?(?:theme|"theme"|'theme')(?:[ \t]*\.[^=]+)?[ \t]*=[ \t]*(.*)$''', code)
+      if assignment and (in_prompt or re.match(r'''^[ \t]*(?:prompt|"prompt"|'prompt')[ \t]*\.[ \t]*''', code)):
+        value = assignment.group(1)
+        skip_inline_table = value.count("{") - value.count("}")
+        continue
+      kept.append(line)
+    text = "".join(kept)
+    config = tomllib.loads(text)
   text = "".join(kept)
   config = tomllib.loads(text)
 
@@ -195,13 +217,42 @@ if isinstance(existing_prompt, dict) and "theme" in existing_prompt:
     if not in_prompt_theme:
       kept.append(line)
   if not found_prompt_theme:
-    raise SystemExit("RoSec prompt.theme in the generated include must be a standalone table")
+    kept = []
+    in_prompt = False
+    skip_inline_table = 0
+    for line in existing_text.splitlines(keepends=True):
+      header = line.split("#", 1)[0].strip()
+      if header.startswith("[") and header.endswith("]") and not header.startswith("[["):
+        try:
+          parsed_header = tomllib.loads(header + "\n")
+        except tomllib.TOMLDecodeError:
+          parsed_header = {}
+        in_prompt = "prompt" in parsed_header and isinstance(parsed_header["prompt"], dict)
+      code = line
+      if skip_inline_table:
+        skip_inline_table += code.count("{") - code.count("}")
+        continue
+      assignment = re.match(r'''^[ \t]*(?:(?:prompt|"prompt"|'prompt')[ \t]*\.[ \t]*)?(?:theme|"theme"|'theme')(?:[ \t]*\.[^=]+)?[ \t]*=[ \t]*(.*)$''', code)
+      if assignment and (in_prompt or re.match(r'''^[ \t]*(?:prompt|"prompt"|'prompt')[ \t]*\.[ \t]*''', code)):
+        value = assignment.group(1)
+        skip_inline_table = value.count("{") - value.count("}")
+        continue
+      kept.append(line)
+    existing_text = "".join(kept)
   existing_text = "".join(kept)
 
 colors = dict(item.split("=", 1) for item in sys.argv[2:])
 def color(name):
   value = colors.get(name, "")
-  if not re.fullmatch(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?", value):
+  if re.fullmatch(r"0x[0-9A-Fa-f]{8}", value):
+    value = "#" + value[-6:]
+  elif re.fullmatch(r"#[0-9A-Fa-f]{8}", value):
+    value = value[:7]
+  else:
+    rgba = re.fullmatch(r"rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(?:\d+(?:\.\d+)?))?\s*\)", value)
+    if rgba and all(int(channel) <= 255 for channel in rgba.groups()[:3]):
+      value = "#" + "".join(f"{int(channel):02x}" for channel in rgba.groups()[:3])
+  if not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
     raise SystemExit(f"Omarchy theme does not provide a valid {name} color")
   return value
 background = color("background")
