@@ -98,3 +98,13 @@ assert(
   'battery does not re-arm charge limit when one-time top-up is not active'
 )
 JS
+
+if command -v quickshell >/dev/null && command -v dbus-run-session >/dev/null; then
+  if ! output=$(timeout 15 dbus-run-session -- /usr/bin/python3 \
+    "$SHELL_TEST_DIR/fixtures/battery-charge-limit.py" "$ROOT" 2>&1); then
+    fail "charge-limit failure waits for a new battery event before retrying" "$output"
+  fi
+  pass "charge-limit failure waits for a new battery event before retrying"
+else
+  skip "Quickshell and dbus-run-session are needed for the charge-limit retry fixture"
+fi
