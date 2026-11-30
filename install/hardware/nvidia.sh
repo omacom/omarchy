@@ -25,7 +25,7 @@ elif omarchy-hw-nvidia; then
   # container toolkit writes.
   PACKAGES+=(nvidia-container-toolkit)
 
-  omarchy-pkg-add "${PACKAGES[@]}"
+  OMARCHY_PKG_DEFER=1 omarchy-pkg-add "${PACKAGES[@]}"
 
   # Per-session Hyprland NVIDIA env vars are handled by default/hypr/nvidia.lua.
 
