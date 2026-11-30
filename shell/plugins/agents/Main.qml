@@ -7,11 +7,37 @@ import qs.Commons
 // omarchy-agent-usage-update, which writes one JSON record per agent into
 // the usage directory; this file only discovers those records, watches them
 // for changes, and optionally merges snapshots synced from other machines.
+// It is the plugin's service, built once for the whole shell, so every
+// monitor's panel reads the same records from one refresh.
 Item {
   id: root
   visible: false
 
-  property var settings: ({})
+  property var shell: null
+  property var manifest: null
+
+  // The widget's entry in the bar layout holds its settings, and decides
+  // whether there is anything to do: off the bar, nothing refreshes.
+  readonly property var barEntry: barEntryIn(shell ? shell.shellConfig : null, shell ? shell.pluginRegistry : null,
+    manifest && manifest.id ? String(manifest.id) : "omarchy.agents")
+  readonly property bool onBar: barEntry !== null
+  // As a string, so a write to some other widget's settings changes nothing here.
+  readonly property string settingsKey: JSON.stringify(entrySettings(barEntry))
+  readonly property var widgetSettings: JSON.parse(settingsKey)
+
+  function barEntryIn(config, registry, id) {
+    if (!config || !registry || typeof registry.findBarLocation !== "function") return null
+    var at = registry.findBarLocation(config, id, "")
+    return at.found ? config.bar.layout[at.section][at.index] : null
+  }
+
+  // An entry is its settings beside its id, or just the id.
+  function entrySettings(entry) {
+    var copy = {}
+    if (entry && typeof entry === "object")
+      for (var key in entry) if (key !== "id") copy[key] = entry[key]
+    return copy
+  }
 
   readonly property string home: Quickshell.env("HOME") || ""
   readonly property string usageDir: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents/usage"
@@ -52,7 +78,7 @@ Item {
 
   Instantiator {
     id: agentInstantiator
-    model: root.agentIds
+    model: root.onBar ? root.agentIds : []
 
     delegate: Agent {
       required property var modelData
@@ -115,7 +141,10 @@ Item {
     else limitsRetry.stop()
   }
 
-  Component.onCompleted: {
+  Component.onCompleted: if (onBar) start()
+  onOnBarChanged: if (onBar) start()
+
+  function start() {
     rescanAgents()
     if (syncConfigured()) scheduleSync()
   }
@@ -147,7 +176,7 @@ Item {
 
   Timer {
     interval: root.nearLimit ? Math.min(180, root.refreshIntervalSec) * 1000 : root.refreshIntervalSec * 1000
-    running: true
+    running: root.onBar
     repeat: true
     triggeredOnStart: true
     onTriggered: root.runUpdate(root.nearLimit ? "limits" : "normal")
@@ -185,7 +214,7 @@ Item {
     var command = ["omarchy-agent-usage-update"]
     if (kind === "force") command.push("--force")
     if (kind === "limits") command.push("--limits-only")
-    var providers = settings && settings.providers ? settings.providers : {}
+    var providers = widgetSettings.providers || {}
     for (var id in providers) {
       if (providers[id] && providers[id].enabled === false) command.push("--except", id)
     }
@@ -265,23 +294,9 @@ Item {
   readonly property string orderPath: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents/order.json"
   property var providerOrder: []
 
-  readonly property var panelProviders: orderedProviders(accountLines(subscribedProviders).concat(localModelLines.filter(localModelAdded)))
-
-  // A line for each coding model set up here or running on a paired
-  // machine, built by the panel from the local models service.
-  property var localModelLines: []
-
-  // Every coding model set up on this machine gets a line, whether it was set
-  // up from the add screen or from the CLI. Paired machines' models are kept
-  // here (by host/recipe) so unlinking one takes it off the panel while it
-  // keeps running there; the default local target always keeps a line too.
+  // Paired machines' models added to the panel (by host/recipe), so
+  // unlinking one takes it off the panel while it keeps running there.
   property var addedLocalModels: []
-
-  function localModelAdded(line) {
-    if (line.localModel.host === "") return true
-    var target = line.localModel.target
-    return addedLocalModels.indexOf(target) >= 0 || (defaultAgent === "local" && target === localDefaultTarget)
-  }
 
   function addLocalModel(target) {
     if (addedLocalModels.indexOf(target) >= 0) return
@@ -299,9 +314,6 @@ Item {
     addedLocalModels = targets
     addedLocalModelsFile.setText(JSON.stringify(targets) + "\n")
   }
-
-  // Set by the panel, which knows what is running.
-  property string localDefaultTarget: ""
 
   FileView {
     id: addedLocalModelsFile
@@ -383,9 +395,10 @@ Item {
     return lines.map(function(line) { return line.p })
   }
 
-  // Moves one agent to a position among the ones shown, and saves the result.
-  function moveProvider(id, to) {
-    var ids = panelProviders.map(lineId)
+  // Moves one agent to a position among the lines a panel shows, and saves
+  // the result.
+  function moveProvider(shown, id, to) {
+    var ids = shown.slice()
     var from = ids.indexOf(id)
     if (from < 0) return
     to = Math.max(0, Math.min(ids.length - 1, to))
@@ -432,8 +445,9 @@ Item {
   }
 
   function providerEnabled(id) {
-    if (!settings || !settings.providers || !settings.providers[id]) return true
-    return settings.providers[id].enabled !== false
+    var providers = widgetSettings.providers
+    if (!providers || !providers[id]) return true
+    return providers[id].enabled !== false
   }
 
   // All-time keeps a quiet day from hiding an agent; today's counts admit a
@@ -533,7 +547,7 @@ Item {
   }
 
   function setting(name, fallback) {
-    var value = settings ? settings[name] : undefined
+    var value = widgetSettings[name]
     return value === undefined || value === null ? fallback : value
   }
 

@@ -42,6 +42,28 @@ assertEqual(subscribed({ ...historyOnly, tierLabel: 'X Premium+' }), true, 'a pl
 assertEqual(subscribed({ ...historyOnly, limits: [{ label: 'Weekly', percent: 0.04 }] }), true, 'kept limits earn a section')
 assertEqual(subscribed({ ...historyOnly, spend: { amount: 1.25, days: [] } }), true, 'spend alone earns a section')
 
+// The service is built once for every bar, and reads its settings from the
+// widget's entry in the layout; off the bar there is no entry, and nothing runs.
+const entryFns = ['barEntryIn', 'entrySettings'].map(name => mainSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]).join('\n')
+const { barEntryIn, entrySettings } = new Function(entryFns + '\nreturn { barEntryIn, entrySettings }')()
+const registry = { findBarLocation(config, id) {
+  for (const section of ['left', 'right']) {
+    const index = (config.bar.layout[section] || []).findIndex(e => (typeof e === 'object' ? e.id : e) === id)
+    if (index >= 0) return { found: true, section, index }
+  }
+  return { found: false }
+} }
+const placed = { bar: { layout: { left: ['omarchy.clock'], right: [{ id: 'omarchy.agents', refreshIntervalSec: 300 }] } } }
+assertDeepEqual(entrySettings(barEntryIn(placed, registry, 'omarchy.agents')), { refreshIntervalSec: 300 }, 'the service reads its settings from the widget entry')
+const bare = { bar: { layout: { right: ['omarchy.agents'] } } }
+assertEqual(barEntryIn(bare, registry, 'omarchy.agents'), 'omarchy.agents', 'an entry with only its id still puts the service on the bar')
+assertDeepEqual(entrySettings('omarchy.agents'), {}, 'an entry with only its id has no settings')
+assertEqual(barEntryIn({ bar: { layout: { left: ['omarchy.clock'] } } }, registry, 'omarchy.agents'), null, 'off the bar the service has no entry')
+assertEqual(barEntryIn(placed, undefined, 'omarchy.agents'), null, 'a shell without a registry leaves the service off')
+
+// Each monitor's panel reads that one service rather than building its own.
+assert(!/^  Main \{/m.test(panelSource), 'the panel does not build a usage model of its own')
+
 // A reworded collector line would silently fall back to English, so every
 // fixed help line the collectors cache must still be one the panel maps.
 for (const name of ['claude', 'codex', 'grok', 'fireworks']) {
@@ -123,7 +145,7 @@ const split = accountLines([{
 assertDeepEqual(split.map(p => p.accountName), ['main@example.com', ''], 'each split account line carries only its own email')
 panelProviders = orderedProviders(panelProviders)
 assertDeepEqual(panelProviders.map(p => p.providerId), ['codex', 'kimi', 'claude', 'grok'], 'saved order keeps its agents in place and puts new ones last')
-moveProvider('grok', 0)
+moveProvider(panelProviders.map(lineId), 'grok', 0)
 assertDeepEqual(JSON.parse(saved), ['grok', 'codex', 'kimi', 'claude', 'hidden'], 'moving an agent saves the order and retains hidden ids')
 
 
@@ -132,7 +154,7 @@ assertDeepEqual(JSON.parse(saved), ['grok', 'codex', 'kimi', 'claude', 'hidden']
 providerOrder = ['codex', 'claude']
 panelProviders = orderedProviders([{providerId: 'claude', lineId: 'claude/main'}, {providerId: 'claude', lineId: 'claude/work'}, {providerId: 'codex'}])
 assertDeepEqual(panelProviders.map(lineId), ['codex', 'claude/main', 'claude/work'], 'account lines keep the place saved for their agent')
-moveProvider('claude/work', 0)
+moveProvider(panelProviders.map(lineId), 'claude/work', 0)
 assertDeepEqual(JSON.parse(saved).slice(0, 3), ['claude/work', 'codex', 'claude/main'], 'an account line moves on its own')
 JS
 
@@ -146,11 +168,12 @@ vm.runInNewContext(fs.readFileSync(root + '/shell/plugins/panels/elsewhen/Model.
 const state = {
   dragIndex: 0, dragTarget: 0, dragOffset: 0, dragPressY: 100,
   rowPitches: [80, 140, 60], providers: [{providerId: 'codex'}, {providerId: 'kimi'}, {providerId: 'claude'}],
+  panelProviders: [{providerId: 'codex'}, {providerId: 'kimi'}, {providerId: 'claude'}],
   dragProviderId: 'codex', dragProviders: [], settling: false
 }
 let writes = []
 const dropAnimation = {stop() {}, restart() {}}
-const usage = {moveProvider: (id, to) => writes.push([id, to])}
+const usage = {lineId: p => p.lineId || p.providerId, moveProvider: (shown, id, to) => writes.push([id, to])}
 const Style = {duration: () => 0}
 const Qt = {callLater() {}}
 for (const name of ['dragProviderOver', 'resetProviderDrag', 'finishProviderDrag', 'settleProviderDrag']) {
@@ -319,8 +342,7 @@ assertEqual(lineStop(false, []), 'provider', 'a line with nothing to press lands
 // A coding model set up on this machine always gets a line on the panel,
 // even when set up from the CLI and absent from local-models.json; paired
 // machine models still wait to be added (unless pinned as the local default).
-const mainSource = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
-const localModelAddedFn = mainSource.match(/function localModelAdded\([^]*?\n  \}/)[0]
+const localModelAddedFn = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8').match(/function localModelAdded\([^]*?\n  \}/)[0]
 const isAdded = (addedLocalModels, defaultAgent, localDefaultTarget) =>
   new Function('addedLocalModels', 'defaultAgent', 'localDefaultTarget', localModelAddedFn + '\nreturn localModelAdded')(
     addedLocalModels, defaultAgent, localDefaultTarget
@@ -350,7 +372,7 @@ const added = []
 const execs = []
 let closed = false, cancelled = false, focused = false, selectedDefault = ''
 const chooseModel = new Function(
-  'ownModelOffers', 'offerMeter', 'localModelState', 'localRunning', 'usage', 'selectLocalDefault',
+  'ownModelOffers', 'offerMeter', 'localModelState', 'localRunning', 'usage', 'addedLocalModels', 'defaultAgent', 'selectLocalDefault',
   'settingUpLocal', 'pairingLocal', 'addStage', 'cancelAdd', 'root', 'Util',
   fn('chooseOwnModel') + '\nreturn chooseOwnModel'
 )(
@@ -358,7 +380,8 @@ const chooseModel = new Function(
   () => null,
   () => null,
   () => true,
-  { addedLocalModels: [], defaultAgent: 'codex', addLocalModel: t => added.push(t) },
+  { addLocalModel: t => added.push(t) },
+  [], 'codex',
   t => { selectedDefault = t },
   '', '', 'pick',
   () => { cancelled = true },
@@ -397,7 +420,8 @@ const pasteState = {
   beginSignIn(s) { this.addStatus = s; this.addPhase = 'signin' },
   reopenSignIn() {},
   setProviderShown() {},
-  usage: { refreshLimits() {}, enabledProviders: [{}] },
+  usage: { refreshLimits() {} },
+  enabledProviders: [{}],
   checkProcess: { running: false },
   root: { focusKeys() { refocused++ } }
 }
@@ -446,7 +470,7 @@ const propExpr = name => {
 const addViewVisibleExpr = source.match(/AddView \{[\s\S]*?visible: ([^\n]+)/)[1]
 const sectionsModelExpr = source.match(/id: providerSections[\s\S]*?model: ([^\n]+)/)[1]
 const evalPanelState = new Function(
-  'addStage', 'usage', 'anySignedIn', 'localModels', 'localModelLines', 'localModelState', 'settingUpLocal', 'providers',
+  'addStage', 'enabledProviders', 'localModelAdded', 'anySignedIn', 'localModels', 'localModelLines', 'localModelState', 'settingUpLocal', 'providers',
   fn('localSettingUp') + '\n' +
   'const hasIndexLocalModel = ' + propExpr('hasIndexLocalModel') + '\n' +
   'const blankSlate = ' + propExpr('blankSlate') + '\n' +
@@ -455,12 +479,9 @@ const evalPanelState = new Function(
   'return { blankSlate, addVisible: (' + addViewVisibleExpr + '), sections: (' + sectionsModelExpr + ') }'
 )
 const evalPanelView = ({ addStage = '', enabledProviders = [], anySignedIn = false, localModels = {}, localModelLines = [], settingUpLocal = '', added = [], providers = [] }) => {
-  const usage = {
-    enabledProviders,
-    localModelAdded: line => line.localModel.host === '' || added.includes(line.localModel.target)
-  }
+  const localModelAdded = line => line.localModel.host === '' || added.includes(line.localModel.target)
   const localModelState = local => local && local.host === '' ? (localModels[local.target] || null) : null
-  return evalPanelState(addStage, usage, anySignedIn, localModels, localModelLines, localModelState, settingUpLocal, providers)
+  return evalPanelState(addStage, enabledProviders, localModelAdded, anySignedIn, localModels, localModelLines, localModelState, settingUpLocal, providers)
 }
 const inklingLine = { providerId: 'local', localModel: { target: 'inkling', host: '' } }
 const downloadingView = evalPanelView({

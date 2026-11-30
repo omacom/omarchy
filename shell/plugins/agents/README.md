@@ -4,8 +4,10 @@ One bar icon and one panel for every AI coding subscription on the machine.
 The panel is strictly a display: it watches the usage records that
 `omarchy-agent-usage-update` writes to `~/.local/state/omarchy/agents/usage/`
 and draws whatever appears there. `Panel.qml` owns the bar button and the
-popup; `Main.qml` discovers and watches the records (and handles the optional
-cross-device aggregation); `Agent.qml` is the per-record file watcher.
+popup, once per monitor; `Main.qml` is the plugin's service, built once for
+the whole shell, which discovers and watches the records, runs the refresh,
+and handles the optional cross-device aggregation, and does nothing while the
+widget is off the bar; `Agent.qml` is the per-record file watcher.
 
 ## Panel
 
