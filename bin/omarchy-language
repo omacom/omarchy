@@ -130,13 +130,13 @@ seed)
   [[ -s $language_file ]] && exit 0
   mkdir -p "$(dirname "$session_env")" "$(dirname "$language_file")"
   printf '# The session language, set by omarchy-language (Setup > Region > Language).\nexport LANG=%s\n' "$(locale_for "$code")" >"$session_env"
-  echo "$code" >"$language_file"
   # A language with a font of its own starts the install on it, unless one was
-  # picked; a font that cannot be found leaves the default.
+  # picked; set before the language, so an interrupted install retries it.
   font=$(font_for "$code")
   if [[ -n $font && ! -e $HOME/.config/fontconfig/fonts.conf ]]; then
     OMARCHY_FONT_HEADLESS=1 omarchy-font-set "$font" || echo "Could not set $font, the font for $code" >&2
   fi
+  echo "$code" >"$language_file"
   ;;
 locale)
   code=${2:-$(current_language)}

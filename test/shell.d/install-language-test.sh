@@ -54,6 +54,7 @@ if seed xx 2>/dev/null; then fail "seeding rejects unknown codes"; fi
 printf 'da\n' >"$OMARCHY_LANGUAGE_FILE"
 seed zh-CN
 [[ $(<"$OMARCHY_LANGUAGE_FILE") == da ]] || fail "seeding keeps a language the user already chose"
+! grep -q '^omarchy-font-set ' "$SEED_LOG" || fail "a kept language sets no font" "$(<"$SEED_LOG")"
 ! grep -q '^dbus-update-activation-environment ' "$SEED_LOG" || fail "seeding needs no session bus" "$(<"$SEED_LOG")"
 pass "seeding sets the user's language and session LANG without elevating or notifying"
 
