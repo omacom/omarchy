@@ -109,7 +109,11 @@ resolve_esp() {
       esp=/efi
     fi
   elif [[ -f $limine_conf ]]; then
-    configured=$(sed -n 's/^ESP_PATH=["'\'']\?\([^"'\''#[:space:]]*\).*/\1/p' "$limine_conf" | tail -n 1)
+    configured=$(sed -n \
+      -e 's/^ESP_PATH="\([^"]*\)".*/\1/p' \
+      -e "s/^ESP_PATH='\([^']*\)'.*/\1/p" \
+      -e 's/^ESP_PATH=\([^"'\''#[:space:]]*\).*/\1/p' \
+      "$limine_conf" | tail -n 1)
     esp=${configured:-$esp}
   fi
   echo "$esp"

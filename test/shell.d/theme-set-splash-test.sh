@@ -303,7 +303,11 @@ if (( EUID == 0 )) || unshare --user --map-root-user --mount true 2>/dev/null; t
 
   ns_esp=/boot
   if [[ -f /etc/default/limine ]]; then
-    configured_esp=$(sed -n 's/^ESP_PATH=["'\'']\?\([^"'\''#[:space:]]*\).*/\1/p' /etc/default/limine | tail -n 1)
+    configured_esp=$(sed -n \
+      -e 's/^ESP_PATH="\([^"]*\)".*/\1/p' \
+      -e "s/^ESP_PATH='\([^']*\)'.*/\1/p" \
+      -e 's/^ESP_PATH=\([^"'\''#[:space:]]*\).*/\1/p' \
+      /etc/default/limine | tail -n 1)
     ns_esp=${configured_esp:-$ns_esp}
   fi
 
@@ -381,12 +385,16 @@ resolve_esp_case() {
 
 printf 'ESP_PATH="/efi"\n' >"$test_tmp/limine-quoted.conf"
 printf "ESP_PATH='/boot/efi' # comment\n" >"$test_tmp/limine-single.conf"
+printf 'ESP_PATH="/boot/My #1 ESP" # trailing\n' >"$test_tmp/limine-spaces.conf"
+printf 'ESP_PATH=/boot/unquoted # trailing\n' >"$test_tmp/limine-unquoted.conf"
 printf 'ESP_PATH=/first\nESP_PATH=/second\n' >"$test_tmp/limine-dup.conf"
 
 [[ $(resolve_esp_case "" systemd-boot "$test_tmp/missing") == /boot ]] || fail "systemd-boot defaults ESP to /boot"
 [[ $(resolve_esp_case vfat systemd-boot "$test_tmp/missing") == /efi ]] || fail "systemd-boot picks /efi when vfat is mounted there"
 [[ $(resolve_esp_case "" limine "$test_tmp/limine-quoted.conf") == /efi ]] || fail "limine honors double-quoted ESP_PATH"
 [[ $(resolve_esp_case "" limine "$test_tmp/limine-single.conf") == /boot/efi ]] || fail "limine honors single-quoted ESP_PATH with trailing comment"
+[[ $(resolve_esp_case "" limine "$test_tmp/limine-spaces.conf") == "/boot/My #1 ESP" ]] || fail "limine preserves spaces and # inside quoted ESP_PATH"
+[[ $(resolve_esp_case "" limine "$test_tmp/limine-unquoted.conf") == /boot/unquoted ]] || fail "limine strips trailing comments on unquoted ESP_PATH"
 [[ $(resolve_esp_case "" limine "$test_tmp/limine-dup.conf") == /second ]] || fail "limine uses the last ESP_PATH entry"
 [[ $(resolve_esp_case vfat limine "$test_tmp/missing") == /boot ]] || fail "limine without config defaults ESP to /boot"
 [[ $(resolve_esp_case vfat none "$test_tmp/missing") == /boot ]] || fail "backend none without config defaults ESP to /boot"
