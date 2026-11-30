@@ -21,6 +21,10 @@ hl.config({
 })
 ```
 
+### Dim window borders
+
+The focused window's border takes the theme's accent color, and on a tiled desktop it can sit in the same place for hours. If that leaves image retention on your LCD, or you'd rather not risk burn-in on an OLED, pick _Appearance > Windows > Dim Borders On_ in the Omarchy menu, or run `omarchy hyprland window borders dim toggle`. The border keeps the theme's color at half the brightness, and follows along when you switch themes.
+
 ### Remove window gaps
 
 On laptop displays, some people prefer not to waste any pixels on window gaps (or even a top bar, which you can toggle off with `Super + Shift + Space`). You can toggle all gaps and borders off with `Super + Shift + Backspace`, or remove them permanently by removing the comments in this section of `~/.config/hypr/looknfeel.lua`:
