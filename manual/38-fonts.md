@@ -1,6 +1,6 @@
 # Fonts
 
-Omarchy uses JetBrainsMono Nerd Font as both the terminal and system font by default.
+Omarchy uses JetBrainsMono Nerd Font as both the terminal and system font by default, except when installed in mainland China, where it starts with Maple Mono CN (see below).
 
  ![fonts-jetbrainsmono](images/fonts-jetbrainsmono.webp)
 
