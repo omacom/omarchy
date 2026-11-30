@@ -14,6 +14,4 @@ case $state in
   enabled | enabled-runtime | masked | masked-runtime) exit 0 ;;
 esac
 
-sudo systemctl enable nvidia-powerd.service
-sudo systemctl start nvidia-powerd.service ||
-  echo "nvidia-powerd failed to start; see journalctl -u nvidia-powerd"
+sudo systemctl enable --now nvidia-powerd.service
