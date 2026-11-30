@@ -51,7 +51,8 @@
     "label": "Reboot"
   },
   "system.reboot-into": {
-    "label": "Reboot into…"
+    "label": "Reboot into…",
+    "title": "Reboot into"
   },
   "system.reboot-into.bios": {
     "label": "Reboot into BIOS",
