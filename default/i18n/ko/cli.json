@@ -176,6 +176,8 @@
   "firstRun.fingerprintTitle": "지문 인식 설정",
   "firstRun.keybindingsBody": "Super + K: 치트 시트.\nSuper + Space: Omarchy 메뉴.",
   "firstRun.keybindingsTitle": "단축키 익히기",
+  "firstRun.themeBody": "언제든 Super + Ctrl + T로 변경할 수 있습니다.",
+  "firstRun.themeTitle": "다른 테마 써보기",
   "firstRun.wifiBody": "클릭하여 무선 네트워크를 설정하세요.",
   "firstRun.wifiTitle": "Wi-Fi 설정",
   "font.cjkChanged": "중국어, 일본어, 한국어 문자 형태가 변경되었습니다",

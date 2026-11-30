@@ -180,8 +180,6 @@
   "bar.microphoneLive": "Mikrofon aktiven",
   "bar.microphoneMuted": "Mikrofon utišan",
   "bar.nightLight": "Nočna svetloba",
-  "bar.passwordlessLogin": "Prijava brez gesla",
-  "bar.passwordlessSudo": "Sudo brez gesla",
   "bar.passwordlessSudoDisableFailed": "Onemogočanje sudo brez gesla ni uspelo",
   "bar.passwordlessSudoDisableFailedBody": "Preverite konfiguracijo sudo in poskusite znova.",
   "bar.pendingUpdates": "Čakajoče posodobitve Omarchy",

@@ -196,8 +196,6 @@
   "bar.microphoneLive": "الميكروفون مباشر",
   "bar.microphoneMuted": "الميكروفون مكتوم",
   "bar.nightLight": "الضوء الليلي",
-  "bar.passwordlessLogin": "تسجيل الدخول بدون كلمة مرور",
-  "bar.passwordlessSudo": "Sudo بدون كلمة مرور",
   "bar.passwordlessSudoDisableFailed": "تعذّر تعطيل sudo بدون كلمة مرور",
   "bar.passwordlessSudoDisableFailedBody": "تحقق من إعداد sudo وحاول مجددًا.",
   "bar.pendingUpdates": "تحديثات Omarchy المعلّقة",

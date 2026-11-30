@@ -156,8 +156,6 @@
   "bar.microphoneLive": "마이크 켜짐",
   "bar.microphoneMuted": "마이크 음소거됨",
   "bar.nightLight": "야간 모드",
-  "bar.passwordlessLogin": "비밀번호 없는 로그인",
-  "bar.passwordlessSudo": "비밀번호 없는 Sudo",
   "bar.passwordlessSudoDisableFailed": "비밀번호 없는 sudo를 비활성화할 수 없음",
   "bar.passwordlessSudoDisableFailedBody": "sudo 설정을 확인하고 다시 시도하세요.",
   "bar.pendingUpdates": "대기 중인 Omarchy 업데이트",

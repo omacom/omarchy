@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Sett opp fingeravtrykksleser",
   "firstRun.keybindingsBody": "Super + K for jukseark.\nSuper + Space for Omarchy-menyen.",
   "firstRun.keybindingsTitle": "Lær hurtigtaster",
+  "firstRun.themeBody": "Bytt når som helst med Super + Ctrl + T",
+  "firstRun.themeTitle": "Prøv et annet tema",
   "firstRun.wifiBody": "Klikk for å konfigurere trådløst nettverk.",
   "firstRun.wifiTitle": "Sett opp Wi-Fi",
   "font.cjkChanged": "Kinesiske, japanske og koreanske tegnformer er endret",

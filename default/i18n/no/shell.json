@@ -164,8 +164,6 @@
   "bar.microphoneLive": "Mikrofon aktiv",
   "bar.microphoneMuted": "Mikrofon dempet",
   "bar.nightLight": "Nattlys",
-  "bar.passwordlessLogin": "Passordfri innlogging",
-  "bar.passwordlessSudo": "Passordfri sudo",
   "bar.passwordlessSudoDisableFailed": "Kunne ikke deaktivere passordfri sudo",
   "bar.passwordlessSudoDisableFailedBody": "Kontroller sudo-konfigurasjonen og prøv igjen.",
   "bar.pendingUpdates": "Ventende Omarchy-oppdateringer",

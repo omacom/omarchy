@@ -172,8 +172,6 @@
   "bar.microphoneLive": "Microfon activ",
   "bar.microphoneMuted": "Microfon dezactivat",
   "bar.nightLight": "Lumină de noapte",
-  "bar.passwordlessLogin": "Autentificare fără parolă",
-  "bar.passwordlessSudo": "Sudo fără parolă",
   "bar.passwordlessSudoDisableFailed": "Nu s-a putut dezactiva sudo fără parolă",
   "bar.passwordlessSudoDisableFailedBody": "Verifică configurația sudo și încearcă din nou.",
   "bar.pendingUpdates": "Actualizări Omarchy în așteptare",

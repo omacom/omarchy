@@ -164,8 +164,6 @@
   "bar.microphoneLive": "Microfoon live",
   "bar.microphoneMuted": "Microfoon gedempt",
   "bar.nightLight": "Nachtlicht",
-  "bar.passwordlessLogin": "Inloggen zonder wachtwoord",
-  "bar.passwordlessSudo": "Sudo zonder wachtwoord",
   "bar.passwordlessSudoDisableFailed": "Kon sudo zonder wachtwoord niet uitschakelen",
   "bar.passwordlessSudoDisableFailedBody": "Controleer de sudo-configuratie en probeer het opnieuw.",
   "bar.pendingUpdates": "Omarchy-updates in afwachting",

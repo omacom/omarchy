@@ -286,7 +286,21 @@ cat >"$mock_bin/hyprctl" <<'SH'
 #!/bin/bash
 [[ -n $OMARCHY_TEST_CLIENTS ]] && echo "$OMARCHY_TEST_CLIENTS"
 SH
-chmod +x "$mock_bin/systemctl" "$mock_bin/hyprctl"
+cat >"$mock_bin/pgrep" <<'SH'
+#!/bin/bash
+[[ -z $OMARCHY_TEST_STUCK ]] && grep -q '^pkill' "$OMARCHY_TEST_SYSTEMCTL" 2>/dev/null && exit 1
+[[ ${OMARCHY_TEST_MAINPID:-4242} != 0 ]] && echo "${OMARCHY_TEST_MAINPID:-4242}"
+SH
+cat >"$mock_bin/pkill" <<'SH'
+#!/bin/bash
+[[ ${OMARCHY_TEST_MAINPID:-4242} == 0 ]] && exit 1
+printf 'pkill %s\n' "$*" >>"$OMARCHY_TEST_SYSTEMCTL"
+SH
+cat >"$mock_bin/sleep" <<'SH'
+#!/bin/bash
+[[ -n $OMARCHY_TEST_STUCK ]] || exec /usr/bin/sleep "$@"
+SH
+chmod +x "$mock_bin/systemctl" "$mock_bin/hyprctl" "$mock_bin/pgrep" "$mock_bin/pkill" "$mock_bin/sleep"
 systemctl_log="$test_tmp/systemctl"
 notify_restart_log="$test_tmp/notify-restart"
 cat >"$mock_bin/omarchy-notification-send" <<'SH'
@@ -301,8 +315,10 @@ restart_prewarm() { # <clients-json> [main-pid] [flag, --quiet as an update pass
     OMARCHY_TEST_MAINPID="${2:-4242}" OMARCHY_TEST_NOTIFY="$notify_restart_log" bash "$ROOT/bin/omarchy-restart-browser" ${flag:+"$flag"}
 }
 restart_prewarm '[{"pid": 1, "class": "Alacritty"}]'
-[[ $(cat "$systemctl_log" 2>/dev/null) == "--user restart omarchy-browser-prewarm.service" ]] ||
-  fail "a hidden browser with no windows is restarted after an update"
+[[ $(head -1 "$systemctl_log" 2>/dev/null) == pkill* && $(tail -1 "$systemctl_log") == "--user restart omarchy-browser-prewarm.service" ]] ||
+  fail "a browser with no windows, hidden or not, is closed and the hidden one restarted after an update" "$(cat "$systemctl_log" 2>/dev/null)"
+OMARCHY_TEST_STUCK=1 restart_prewarm '[{"pid": 1, "class": "Alacritty"}]' && fail "a browser that won't close fails the restart"
+grep -q -- '--user restart' "$systemctl_log" && fail "a browser that won't close isn't restarted over"
 restart_prewarm '[{"pid": 4242, "class": "chrome-app.hey.com__-Default"}]'
 [[ ! -e $systemctl_log ]] || fail "a hidden browser showing a web app is not restarted under it"
 [[ ! -e $notify_restart_log ]] || fail "an update says nothing about the browser it leaves running"
@@ -322,6 +338,28 @@ grep -F "Close the browser's windows to restart it" "$notify_restart_log" >/dev/
 restart_prewarm '' 4242 ""
 [[ ! -e $systemctl_log && -s $notify_restart_log ]] || fail "a browser restart asked for when windows can't be listed says why it waits"
 pass "a browser restart from the menu asks for its windows to be closed first"
+
+# Any browser's windows count as open, not just the hidden one's: a browser
+# started without the prewarm, as on a machine with too little memory for it.
+runs_browser() { # <clients-json> <browser-pids>
+  PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_CLIENTS="$1" OMARCHY_TEST_MAINPID="$2" bash "$ROOT/bin/omarchy-runs-browser"
+}
+runs_browser '[{"pid": 777, "class": "firefox"}]' 777 || fail "a browser window outside the prewarm counts as open"
+runs_browser '[{"pid": 1, "class": "Alacritty"}]' 777 && fail "a running browser with no windows doesn't count as open"
+runs_browser '[{"pid": 1, "class": "Alacritty"}]' 0 && fail "no browser running doesn't count as open"
+pass "any browser's windows count as open"
+
+# Forced, as after installing a browser extension someone agreed to restart
+# for, it restarts under open windows and opens a window again.
+cat >"$mock_bin/omarchy-launch-browser" <<'SH'
+#!/bin/bash
+SH
+chmod +x "$mock_bin/omarchy-launch-browser"
+restart_prewarm '[{"pid": 4242, "class": "chromium"}]' 4242 --force
+[[ $(head -1 "$systemctl_log" 2>/dev/null) == pkill* && $(tail -1 "$systemctl_log") == "--user restart omarchy-browser-prewarm.service" ]] ||
+  fail "a forced browser restart closes open browsers, then restarts the hidden one" "$(cat "$systemctl_log" 2>/dev/null)"
+[[ ! -e $notify_restart_log ]] || fail "a forced browser restart doesn't ask for windows to be closed"
+pass "a forced browser restart restarts under open windows"
 
 # Only the browser itself is kept running hidden. Here chromium resolves to a
 # stand-in outside /usr/bin, as a user's wrapper would, so it is never started.

@@ -164,8 +164,6 @@
   "bar.microphoneLive": "Mikrofon live",
   "bar.microphoneMuted": "Mikrofon slået fra",
   "bar.nightLight": "Natlys",
-  "bar.passwordlessLogin": "Login uden adgangskode",
-  "bar.passwordlessSudo": "Sudo uden adgangskode",
   "bar.passwordlessSudoDisableFailed": "Kunne ikke deaktivere sudo uden adgangskode",
   "bar.passwordlessSudoDisableFailedBody": "Tjek sudo-konfigurationen, og prøv igen.",
   "bar.pendingUpdates": "Ventende Omarchy-opdateringer",

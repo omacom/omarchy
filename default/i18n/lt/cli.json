@@ -178,6 +178,8 @@
   "firstRun.fingerprintTitle": "Nustatyti pirštų atspaudų skaitytuvą",
   "firstRun.keybindingsBody": "Super + K – klavišų derinių suvestinė.\nSuper + Space – Omarchy meniu.",
   "firstRun.keybindingsTitle": "Susipažinkite su deriniais",
+  "firstRun.themeBody": "Pakeiskite bet kada su Super + Ctrl + T",
+  "firstRun.themeTitle": "Išbandykite kitą temą",
   "firstRun.wifiBody": "Spustelėkite, kad sukonfigūruotumėte belaidį tinklą.",
   "firstRun.wifiTitle": "Wi-Fi sąranka",
   "font.cjkChanged": "Pakeistos kinų, japonų ir korėjiečių glifų formos",

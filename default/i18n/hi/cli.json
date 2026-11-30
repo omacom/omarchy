@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "फ़िंगरप्रिंट रीडर सेटअप करें",
   "firstRun.keybindingsBody": "चीटशीट के लिए Super + K.\nOmarchy Menu के लिए Super + Space.",
   "firstRun.keybindingsTitle": "कीबाइंडिंग सीखें",
+  "firstRun.themeBody": "इसे कभी भी Super + Ctrl + T से बदलें।",
+  "firstRun.themeTitle": "दूसरी थीम आज़माएँ",
   "firstRun.wifiBody": "वायरलेस नेटवर्क कॉन्फ़िगर करने के लिए क्लिक करें।",
   "firstRun.wifiTitle": "Wi-Fi सेटअप",
   "font.cjkChanged": "चीनी, जापानी और कोरियाई ग्लिफ़ रूप बदले गए",

@@ -164,8 +164,6 @@
   "bar.microphoneLive": "میکروفون روشن است",
   "bar.microphoneMuted": "میکروفون بی‌صدا است",
   "bar.nightLight": "نور شب",
-  "bar.passwordlessLogin": "ورود بدون رمز",
-  "bar.passwordlessSudo": "Sudo بدون رمز",
   "bar.passwordlessSudoDisableFailed": "غیرفعال کردن sudo بدون رمز ممکن نشد",
   "bar.passwordlessSudoDisableFailedBody": "پیکربندی sudo را بررسی کنید و دوباره تلاش کنید.",
   "bar.pendingUpdates": "به‌روزرسانی‌های در انتظار Omarchy",

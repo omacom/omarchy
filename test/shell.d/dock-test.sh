@@ -304,6 +304,18 @@ if omarchy_dock collapse-pinned invalid 2>/dev/null; then fail "invalid collapse
 if omarchy_dock collapse-pinned on off 2>/dev/null; then fail "extra collapse argument accepted"; fi
 pass "pin collapse validates and persists independently"
 
+dotfiles="$TMPDIR/dotfiles"
+mkdir -p "$dotfiles"
+mv "$home/.config/omarchy/shell.json" "$dotfiles/shell.json"
+ln -s "$dotfiles/shell.json" "$home/.config/omarchy/shell.json"
+omarchy_dock position right >/dev/null
+[[ -L $home/.config/omarchy/shell.json ]] || fail "a linked shell.json stays a link"
+jq -e '.dock.position == "right"' "$dotfiles/shell.json" >/dev/null ||
+  fail "a linked shell.json is written where it points" "$(cat "$dotfiles/shell.json")"
+rm "$home/.config/omarchy/shell.json"
+mv "$dotfiles/shell.json" "$home/.config/omarchy/shell.json"
+pass "dock settings write through a linked shell.json"
+
 omarchy_dock visibility always >/dev/null
 HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" omarchy-refresh-dock >/dev/null
 jq -e --slurpfile defaults "$ROOT/config/omarchy/shell.json" '.dock == $defaults[0].dock' "$home/.config/omarchy/shell.json" >/dev/null ||

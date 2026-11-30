@@ -156,8 +156,6 @@
   "bar.microphoneLive": "Micrô đang bật",
   "bar.microphoneMuted": "Micrô tắt tiếng",
   "bar.nightLight": "Ánh sáng đêm",
-  "bar.passwordlessLogin": "Đăng nhập không mật khẩu",
-  "bar.passwordlessSudo": "Sudo không mật khẩu",
   "bar.passwordlessSudoDisableFailed": "Không tắt được sudo không mật khẩu",
   "bar.passwordlessSudoDisableFailedBody": "Kiểm tra cấu hình sudo và thử lại.",
   "bar.pendingUpdates": "Cập nhật Omarchy đang chờ",

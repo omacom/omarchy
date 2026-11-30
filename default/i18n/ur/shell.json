@@ -164,8 +164,6 @@
   "bar.microphoneLive": "مائیکروفون لائیو ہے",
   "bar.microphoneMuted": "مائیکروفون خاموش ہے",
   "bar.nightLight": "نائٹ لائٹ",
-  "bar.passwordlessLogin": "بغیر پاس ورڈ لاگ ان",
-  "bar.passwordlessSudo": "بغیر پاس ورڈ Sudo",
   "bar.passwordlessSudoDisableFailed": "بغیر پاس ورڈ sudo غیر فعال نہیں ہو سکا",
   "bar.passwordlessSudoDisableFailedBody": "sudo کی ترتیب جانچیں اور دوبارہ کوشش کریں۔",
   "bar.pendingUpdates": "زیر التوا Omarchy اپ ڈیٹس",

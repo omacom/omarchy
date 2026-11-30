@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Barmoq izi skanerini sozlash",
   "firstRun.keybindingsBody": "Super + K — tugmalar yorligʻi.\nSuper + Space — Omarchy menyusi.",
   "firstRun.keybindingsTitle": "Tugmalarni oʻrganing",
+  "firstRun.themeBody": "Istalgan vaqtda Super + Ctrl + T bilan oʻzgartiring",
+  "firstRun.themeTitle": "Boshqa mavzuni sinab koʻring",
   "firstRun.wifiBody": "Simsiz tarmoqni sozlash uchun bosing.",
   "firstRun.wifiTitle": "Wi-Fi sozlash",
   "font.cjkChanged": "Xitoy, yapon va koreys glif shakllari oʻzgardi",

@@ -1,48 +1,48 @@
 # Darba sākšana
 
-Omarchy instalē, izmantojot ISO. Varat izvēlēties starp pilna diska instalāciju, kas pārņem visu disku, vai brīvās vietas instalāciju, kas ievieto Omarchy diskā neiedalītajā vietā — tā jūs veicat duālo sāknēšanu līdzās Windows vai citai OS (skatiet [duālās sāknēšanas instalāciju](50-dual-boot-install.md) — ņemiet vērā, ka vispirms Windows būs jāizslēdz BitLocker). Jebkurā gadījumā instalācija pēc noklusējuma izmanto pilnu šifrēšanu, un pilna diska opcija izdzēsīs izvēlēto disku, tāpēc pirms esoša diska izmantošanas noteikti izveidojiet dublējumu!
+Omarchy tiek instalēta, izmantojot ISO. Varat izvēlēties starp pilna diska instalēšanu, kas pārņem visu disku, vai instalēšanu brīvajā vietā, kas ievieto Omarchy diska nepiešķirtajā vietā — tā jūs veicat duālo sāknēšanu līdzās Windows vai citai OS (skatiet [duālās sāknēšanas instalēšana](50-dual-boot-install.md) — ņemiet vērā, ka vispirms Windows būs jāizslēdz BitLocker). Jebkurā gadījumā instalēšana pēc noklusējuma izmanto pilnu šifrēšanu, un pilna diska opcija izdzēsīs izvēlēto disku, tāpēc pirms esoša diska izmantošanas noteikti izveidojiet dublējumu!
 
-Apple Silicon Mac datorā instalēšana notiek no macOS, bez ISO vai USB atmiņas. Skatiet [Omarchy Apple Silicon ierīcēm](44-mac-support.md#omarchy-for-apple-silicon).
+Apple Silicon Mac datorā instalēšana tā vietā notiek no macOS, bez ISO vai USB zibatmiņas. Skatiet [Omarchy sistēmai Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
 
-Vispirms [lejupielādējiet Omarchy ISO](https://omarchy.org/), ierakstiet to USB atmiņā (izmantojiet [Rufus](https://rufus.ie/) operētājsistēmā Windows, [balenaEtcher](https://etcher.balena.io/) Mac datorā vai [caligula](https://github.com/ifd3f/caligula) Linux sistēmā) un sāknējiet no atmiņas.
+Vispirms [lejupielādējiet Omarchy ISO](https://omarchy.org/), ierakstiet to USB zibatmiņā (izmantojiet [Rufus](https://rufus.ie/) operētājsistēmā Windows, [balenaEtcher](https://etcher.balena.io/) operētājsistēmā Mac vai [caligula](https://github.com/ifd3f/caligula) operētājsistēmā Linux) un sāknējiet no zibatmiņas.
 
-_Jums BIOS ir jāizslēdz Secure Boot un/vai TPM. Tie ir jāizslēdz, lai varētu instalēt Omarchy. Tās ir Microsoft drošības shēmas, kas paredzētas Windows un ar Microsoft saistītām Linux distribūcijām._
+_Jums BIOS ir jāizslēdz Secure Boot un/vai TPM. Lai varētu instalēt Omarchy, tie ir jāizslēdz. Tās ir Microsoft drošības shēmas, kas paredzētas Windows un ar Microsoft saistītām Linux distribūcijām._
 
 Pēc tam atbildiet uz konfigurācijas jautājumiem un apstipriniet tos šādi:
 
  ![install-config](images/install-config.webp)
 
-Pēc tam izvēlieties disku instalācijai, atsēdieties un vērojiet instalācijas izrādi. Ātrākajās mūsdienu iekārtās to var paveikt mazāk nekā minūtē, bet pat vecākā datorā tai nevajadzētu aizņemt vairāk par 5 minūtēm.
+Pēc tam izvēlieties disku instalēšanai un ērti iekārtojieties, lai vērotu instalēšanas izrādi. Ātrākajos mūsdienu datoros to var paveikt mazāk nekā minūtē, taču pat vecākā datorā tai nevajadzētu aizņemt vairāk par 5 minūtēm.
 
  ![install-done](images/install-done.webp)
 
 Tagad esat gatavs Omarchy!
 
-### Izmantojiet vadu vai 2,4 GHz tastatūru!
+### Izmantojiet vadu vai 2.4ghz tastatūru!
 
-Pilna diska šifrēšana neļaus ievadīt paroli no Bluetooth tastatūras startēšanas laikā. Tieši tāpat kā nevar izmantot Bluetooth tastatūru, lai datorā ieietu BIOS. Jums būs vajadzīga tastatūra, kas izmanto 2,4 GHz uztvērēju vai kabeli (kas jebkurā gadījumā ir daudz patīkamāk aiztures dēļ!). Man personīgi ļoti patīk [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+Pilna diska šifrēšana neļaus startēšanas laikā ievadīt paroli no Bluetooth tastatūras. Tieši tāpat kā PC datorā nevarat izmantot Bluetooth tastatūru, lai atvērtu BIOS. Jums būs nepieciešama tastatūra, kas izmanto 2.4ghz uztvērēju vai kabeli (kas tik un tā ir daudz patīkamāk aizkaves ziņā!). Man pašam ļoti patīk [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
 
 ### Instalēšana citam īpašniekam
 
-Ja iekārtojat datoru kādam citam — ģimenes loceklim, jaunam darbiniekam, pircējam — jums nevajadzētu atbildēt uz personīgajiem jautājumiem viņu vietā. Instalētāja pašā pirmajā ekrānā (tastatūras izvēlē) nospiediet `Ctrl + C`, un Omarchy piedāvās tā vietā sagatavot datoru citam īpašniekam. Sistēma instalējas uzreiz, bet visa personīgā iestatīšana — tastatūras izkārtojums, lietotājvārds, parole — tiek atlikta līdz datora pirmajai sāknēšanai. Disks pēc noklusējuma joprojām ir šifrēts, un parole, ko jaunais īpašnieks izvēlas tajā pirmajā sāknēšanā, kļūst arī par šifrēšanas paroli. (Datoru, ko jau esat lietojis, var nodot tālāk arī bez pārinstalēšanas — skatiet [datora atiestatīšanu](48-security.md).)
+Ja iekārtojat datoru kādam citam — ģimenes loceklim, jaunam darbiniekam, pircējam — jums nevajadzētu atbildēt uz personīgajiem jautājumiem viņu vārdā. Instalētāja pašā pirmajā ekrānā (tastatūras izvēlē) nospiediet `Ctrl + C`, un Omarchy tā vietā piedāvās sagatavot datoru citam īpašniekam. Sistēma tiek instalēta uzreiz, taču visa personīgā iestatīšana — tastatūras izkārtojums, lietotājvārds, parole — tiek atlikta līdz datora pirmajai sāknēšanai. Disks joprojām pēc noklusējuma ir šifrēts, un parole, ko jaunais īpašnieks izvēlas šajā pirmajā sāknēšanā, kļūst arī par šifrēšanas paroli. (Datoru, ko jau esat izmantojis, arī var nodot citam bez atkārtotas instalēšanas — skatiet [datora atiestatīšana](48-security.md).)
 
-### Bezuzraudzības instalācijas
+### Neuzraudzīta instalēšana
 
-ISO var arī instalēt pilnībā pats — bez tastatūras, bez vedņa —, kad tā konfigurācija tam tiek nodota otrajā diskā. Tas ir veids, kā izmantot Omarchy kā bāzes attēlu VM un datoru parkiem. Skatiet [bezuzraudzības instalācijas](51-unattended-installs.md).
+ISO var instalēt arī pilnīgi patstāvīgi — bez tastatūras, bez vedņa — kad tā konfigurācija tiek nodota otrajā diskā. Tā Omarchy jāuztver kā bāzes attēls VM un datoru parkam. Skatiet [neuzraudzīta instalēšana](51-unattended-installs.md).
 
 ### Šifrēšana
 
-Omarchy vienmēr tiek instalēts ar šifrēšanu. Tā ir droša, atbildīga izvēle jebkuram datoram, ko iespējams pazaudēt vai nozagt. Jūs nevēlaties, lai kāds, kam ir piekļuve jūsu aparatūrai, varētu tikt pie jūsu datiem!
+Omarchy vienmēr tiek instalēta ar šifrēšanu. Tā ir droša, atbildīga izvēle jebkuram datoram, ko, iespējams, var pazaudēt vai nozagt. Jūs nevēlaties, lai kāds, kam ir piekļuve jūsu aparatūrai, varētu tikt pie jūsu datiem!
 
-Datoram, kam jāsāknējas, kad nav neviena, kas ievadītu diska paroli, piemēram, attālinātam datoram vai tādam, ko esat nodevis aģentam, tā vietā ieslēdziet [pieteikšanos bez paroles](48-security.md#passwordless-login).
+Datoram, kam jāsāknējas, kad tuvumā nav neviena, kas ievadītu diska paroli, piemēram, attālam datoram vai tādam, ko esat nodevis aģentam, tā vietā ieslēdziet [pieteikšanos bez paroles](48-security.md#passwordless-login).
 
 ### Valoda
 
-Omarchy runā 50 valodās — tajā pašā valodu kopā kā omarchy.org — un noklusējums ir angļu valoda. Lai pārslēgtu, atveriet Omarchy izvēlni un dodieties uz _Iestatīšana > Reģions > Valoda_ vai terminālī palaidiet `omarchy language <code>` (`omarchy language list` parāda kodus). Izvēlne, darbvirsma un paša Omarchy paziņojumi maina valodu nekavējoties, un katra lietotne, ko atverat pēc tam, arī seko. Lietotnes, kas jau bija atvērtas, pārslēdzas, kad tās restartējat.
+Omarchy runā 50 valodās — tajā pašā kopumā kā omarchy.org — un noklusējuma valoda ir angļu valoda. Lai pārslēgtu, atveriet Omarchy izvēlni un dodieties uz _Iestatījumi > Reģions > Valoda_ vai terminālī palaidiet `omarchy language <code>` (`omarchy language list` parāda kodus). Izvēlne, darbvirsma un paša Omarchy paziņojumi nekavējoties maina valodu, un tām seko arī katra lietotne, ko atverat pēc tam. Lietotnes, kas jau bija atvērtas, pārslēdzas, tiklīdz tās restartējat.
 
-Lai saglabātu valodu, bet datumus, laikus, skaitļus, naudu, vienības un papīra izmērus rakstītu tā, kā to dara cits reģions (teiksim, angļu valoda ar Eiropas datumiem un 24 stundu pulksteni), izvēlieties reģionu sadaļā _Iestatīšana > Reģions > Formāti_, kur katra izvēle rāda paraugu, vai palaidiet `omarchy region formats <code>` (`omarchy region formats list` parāda kodus). Opcija _Tāpat kā valoda_ atgriež valodas pašas formātus. Tāpat kā valodas pārslēgšana, tas skar lietotnes, ko atverat pēc tam.
+Lai saglabātu valodu, bet datumus, laikus, skaitļus, naudu, vienības un papīra izmērus rakstītu tā, kā to dara cits reģions (piemēram, angļu valoda ar Eiropas datumiem un 24 stundu pulksteni), sadaļā _Iestatījumi > Reģions > Formāti_ izvēlieties reģionu, kur katra izvēle parāda paraugu, vai palaidiet `omarchy region formats <code>` (`omarchy region formats list` parāda kodus). _Tāpat kā valoda_ atgriežas pie valodas pašas formātiem. Tāpat kā valodas maiņa, tā attiecas uz lietotnēm, ko atverat pēc tam.
 
-Omarchy ir divos izdevumos. Ķīnas izdevumam ir Omarchy Ķīnas spoguļserveri un lietotnes, kas darbojas kontinentālajā Ķīnā bloķēto vietā, ar to īsinājumtaustiņiem; globālais izdevums ir viss pārējais. Instalētājs izvēlas Ķīnas izdevumu pēc kontinentālās Ķīnas laika joslas. Lai pārslēgtu, izvēlieties _Ķīna_ vai _Globālais_ sadaļā _Iestatīšana > Reģions > Izdevums_ vai palaidiet `omarchy region set cn` vai `omarchy region set global`. Tas uzreiz pievieno izdevuma lietotnes un īsinājumtaustiņus un atjaunina sistēmu no tā spoguļserveriem; izstrādātāju rīki, piemēram, npm, pip un Go, seko pēc nākamās restartēšanas. ARM iekārtās sistēmas pakotnes turpina nākt no globālajiem spoguļserveriem, jo Ķīnas serveros pagaidām ir tikai x86 pakotnes.
+Omarchy ir pieejama divos izdevumos. Ķīnas izdevumā ir Omarchy Ķīnas spoguļserveri un lietotnes, kas darbojas kontinentālajā Ķīnā bloķēto vietā, ar to karsttaustiņiem; globālais izdevums ir viss pārējais. Instalētājs izvēlas Ķīnas izdevumu pēc kontinentālās Ķīnas laika joslas. Lai pārslēgtu, sadaļā _Iestatījumi > Reģions > Izdevums_ izvēlieties _Ķīna_ vai _Globālā_ vai palaidiet `omarchy region set cn` vai `omarchy region set global`. Tas nekavējoties pievieno izdevuma lietotnes un karsttaustiņus un atjaunina sistēmu no tā spoguļserveriem; izstrādātāja rīki, piemēram, npm, pip un Go, seko pēc nākamās restartēšanas. Apple Silicon gadījumā Asahi pakotnes joprojām nāk no GitHub, tāpēc atjaunināšanai tur ir nepieciešams, lai GitHub būtu sasniedzams.
 
 ### Palīdzība, ja iestrēgstat
 
