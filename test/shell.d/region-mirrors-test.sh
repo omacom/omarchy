@@ -18,6 +18,8 @@ if [[ \${@: -1} == "$scratch"/* ]]; then
 fi
 SH
 printf '#!/bin/bash\necho refresh-pacman >> "%s"\n' "$log" > "$scratch/bin/omarchy-refresh-pacman"
+printf '#!/bin/bash\necho "update $* unattended=$OMARCHY_UPDATE_UNATTENDED" >> "%s"\n' "$log" > "$scratch/bin/omarchy-update"
+printf '#!/bin/bash\necho "script $OMARCHY_UPDATE_LOGGED $*" >> "%s"\n' "$log" > "$scratch/bin/script"
 chmod +x "$scratch/bin/"*
 
 export PATH="$scratch/bin:$ROOT/bin:$PATH"
@@ -45,6 +47,15 @@ fi
 [[ ! -e $OMARCHY_MIRRORS_FILE && ! -s $log ]] || fail "a checkout without the profile changes nothing" "$(<"$log")"
 pass "only cn and global are accepted, and only where the profile exists"
 
+# Run outside an update's log, it starts one first, so the update it hands off
+# to shares the terminal sudo already asked in; nothing else happens yet.
+mirrors cn > /dev/null
+[[ $(<"$log") == "script 1 -qefc "*"omarchy-region-mirrors cn ; exit \$? /tmp/omarchy-update.log" ]] ||
+  fail "choosing mirrors starts the update's log before anything else" "$(<"$log")"
+[[ ! -e $OMARCHY_MIRRORS_FILE ]] || fail "nothing changes before the log starts"
+pass "choosing mirrors reruns itself under the update's log first"
+export OMARCHY_UPDATE_LOGGED=1
+
 china_home="$ROOT/default/regions/cn/home"
 mkdir -p "$HOME/.cargo"
 printf 'mine\n' > "$HOME/.cargo/config.toml"
@@ -54,12 +65,12 @@ mirrors cn > /dev/null
 [[ $(stat -c %a "$OMARCHY_MIRRORS_FILE") == 644 ]] || fail "the marker is world-readable, as refresh renders unprivileged"
 grep -qxF "sudo install -D -m 644 $ROOT/default/regions/cn/environment.conf /etc/environment.d/60-omarchy-region.conf" "$log" ||
   fail "choosing China installs its session environment" "$(<"$log")"
-[[ $(tail -n 1 "$log") == "refresh-pacman" ]] || fail "the pacman refresh runs last, once the choice is written" "$(<"$log")"
+[[ $(tail -n 2 "$log") == $'refresh-pacman\nupdate -y unattended=0' ]] || fail "the pacman refresh runs once the choice is written, then the interactive update" "$(<"$log")"
 [[ $(<"$HOME/.cargo/config.toml") == "mine" ]] || fail "a config file already there is kept"
 cmp "$china_home/.gemrc" "$HOME/.gemrc"
 [[ $(stat -c %a "$HOME/.gemrc") == 644 ]] || fail "seeded config files keep the shipped mode"
 [[ $(mirrors cn) == *"Left ~/.cargo/config.toml as it is"* ]] || fail "choosing China names the config file it left alone"
-pass "choosing China writes the marker, the session environment and the missing config files, then refreshes pacman"
+pass "choosing China writes the marker, the session environment and the missing config files, then refreshes pacman and updates"
 
 printf 'source = "edited"\n' >> "$HOME/.gemrc"
 : > "$log"
@@ -69,5 +80,5 @@ grep -qxF "Left ~/.gemrc as it is, since it differs from China's copy." "$scratc
 grep -qxF "sudo rm -f /etc/environment.d/60-omarchy-region.conf" "$log" || fail "choosing global removes China's session environment" "$(<"$log")"
 [[ ! -e $HOME/.config/composer/config.json && ! -e $HOME/.bundle/config ]] || fail "unedited China config files leave with China"
 [[ -f $HOME/.gemrc && $(<"$HOME/.cargo/config.toml") == "mine" ]] || fail "edited and pre-existing config files stay"
-[[ $(tail -n 1 "$log") == "refresh-pacman" ]] || fail "choosing global refreshes pacman" "$(<"$log")"
+[[ $(tail -n 2 "$log") == $'refresh-pacman\nupdate -y unattended=0' ]] || fail "choosing global refreshes pacman and updates" "$(<"$log")"
 pass "choosing global takes back only what China put there unedited"
