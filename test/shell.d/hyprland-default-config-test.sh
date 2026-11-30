@@ -472,7 +472,7 @@ done
   fail "closing a normal window skips socat when no Omasnap layer is open" "$(<"$no_socat_log")"
 pass "Super+W and Super+Q close the focused window without spawning socat when no Omasnap layer is open"
 
-OMASNAP_HITS="$omasnap_hits" socat UNIX-LISTEN:"$omasnap_socket",fork SYSTEM:'echo hit >> "$OMASNAP_HITS"' 2>/dev/null &
+OMASNAP_HITS="$omasnap_hits" socat UNIX-LISTEN:"$omasnap_socket",fork SYSTEM:'echo hit >> "$OMASNAP_HITS"' >/dev/null 2>&1 &
 omasnap_server_pid=$!
 for _ in $(seq 50); do [[ -S $omasnap_socket ]] && break; sleep 0.05; done
 [[ -S $omasnap_socket ]] || fail "fake Omasnap dismissal socket starts listening"
