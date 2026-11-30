@@ -125,8 +125,24 @@ mv "$OMARCHY_PATH/default/regions/cn/pacman/aarch64" "$scratch/aarch64-profile"
 REGION_TEST_PLATFORM=aarch64 apply stable
 cmp "$ROOT/default/pacman/aarch64/pacman-stable.conf" "$TARGET_ROOT/etc/pacman.conf"
 cmp "$ROOT/default/pacman/aarch64/mirrorlist-stable" "$TARGET_ROOT/etc/pacman.d/mirrorlist"
+# Apple Silicon reads its own directory, not aarch64's.
+REGION_TEST_PLATFORM=aarch64-apple apply edge
+rg -qxF 'Server = https://pkgs.omarchy.cn/edge/$arch' "$TARGET_ROOT/etc/pacman.conf" ||
+  fail "Apple Silicon takes China's mirrors from its own profile directory"
 mv "$scratch/aarch64-profile" "$OMARCHY_PATH/default/regions/cn/pacman/aarch64"
-pass "a platform the profile has no directory for keeps its templates"
+pass "a platform the profile has no directory for keeps its templates, and Apple Silicon reads its own"
+
+# An ARM directory missing a fragment fails before either file is replaced.
+cp "$TARGET_ROOT/etc/pacman.conf" "$scratch/before.conf"
+cp "$TARGET_ROOT/etc/pacman.d/mirrorlist" "$scratch/before.mirrors"
+mv "$OMARCHY_PATH/default/regions/cn/pacman/aarch64/mirrorlist-stable.prepend" "$scratch/arm-fragment"
+if REGION_TEST_PLATFORM=aarch64 apply stable > "$scratch/error" 2>&1; then
+  fail "an incomplete ARM profile directory accepted"
+fi
+mv "$scratch/arm-fragment" "$OMARCHY_PATH/default/regions/cn/pacman/aarch64/mirrorlist-stable.prepend"
+cmp "$scratch/before.conf" "$TARGET_ROOT/etc/pacman.conf"
+cmp "$scratch/before.mirrors" "$TARGET_ROOT/etc/pacman.d/mirrorlist"
+pass "an incomplete ARM profile directory fails before replacing either config"
 
 printf 'global\n' > "$TARGET_ROOT/etc/omarchy/region"
 apply stable
@@ -156,7 +172,8 @@ for fragment in fragments:
         servers = [lines[lines.index("[omarchy]") + 1]]
     expected = [server.replace(".omarchy.org/", ".omarchy.cn/", 1) for server in servers[:1]]
     assert expected and expected != servers[:1], (fragment, servers)
-    assert fragment.read_text().splitlines() == expected, (fragment, expected)
+    # Exact bytes: a fragment without its newline would run into the template's next line.
+    assert fragment.read_bytes() == f"{expected[0]}\n".encode(), (fragment, expected)
 PY
 pass "China profile only reorders mirrors of the repositories every install already trusts"
 

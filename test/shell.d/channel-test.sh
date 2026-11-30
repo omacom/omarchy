@@ -274,10 +274,34 @@ if SUDO_TEST_PLATFORM=aarch64 OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_ch
   fail "dev refuses a checkout without China's mirrors for this ARM platform"
 fi
 grep -q "does not support the 'cn' region" "$test_tmp/region.err" || fail "dev explains the missing ARM profile" "$(cat "$test_tmp/region.err")"
+if grep -Eq $'^(link|refresh)\t' "$log_file"; then
+  fail "dev refuses a missing ARM profile before linking or refreshing pacman" "$(cat "$log_file")"
+fi
 mkdir -p "$checkout/default/regions/cn/pacman/aarch64"
 touch "${cn_fragments[@]/#/$checkout/default/regions/cn/pacman/aarch64/}"
 SUDO_TEST_PLATFORM=aarch64 OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev
 assert_log_line $'refresh\tedge' "dev proceeds on ARM with a checkout that has the platform's profile"
+SUDO_TEST_PLATFORM=aarch64-qualcomm OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev
+assert_log_line $'refresh\tedge' "dev proceeds on Snapdragon, which shares the aarch64 profile"
+
+# Apple Silicon has a directory of its own, which aarch64's does not stand in
+# for, and one the checkout adds is checked even where the installed tree has none.
+if SUDO_TEST_PLATFORM=aarch64-apple OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
+  fail "dev refuses a checkout without Apple Silicon's China profile"
+fi
+/usr/bin/mv "$package_root/default/regions/cn/pacman/aarch64-apple" "$test_tmp/apple-profile"
+mkdir -p "$checkout/default/regions/cn/pacman/aarch64-apple"
+touch "$checkout/default/regions/cn/pacman/aarch64-apple/omarchy-edge.prepend"
+if SUDO_TEST_PLATFORM=aarch64-apple OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
+  fail "dev refuses an incomplete profile the checkout adds for a platform the installed tree lacks"
+fi
+if grep -Eq $'^(link|refresh)\t' "$log_file"; then
+  fail "dev refuses an incomplete checkout profile before linking or refreshing pacman" "$(cat "$log_file")"
+fi
+/usr/bin/mv "$test_tmp/apple-profile" "$package_root/default/regions/cn/pacman/aarch64-apple"
+touch "${cn_fragments[@]/#/$checkout/default/regions/cn/pacman/aarch64-apple/}"
+SUDO_TEST_PLATFORM=aarch64-apple OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev
+assert_log_line $'refresh\tedge' "dev proceeds on Apple Silicon with a checkout that has its own profile"
 
 current_channel() {
   OMARCHY_TEST_VERSION_CHANNEL="$1" \

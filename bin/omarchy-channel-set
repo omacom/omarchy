@@ -49,9 +49,9 @@ validate_dev_region() {
     *) fail "Unsupported region in $region_file: '$region' (expected global or cn)." ;;
   esac
 
-  # An ARM platform the profile has no directory for keeps its templates either way.
+  # An ARM platform neither profile has a directory for keeps its templates either way.
   local suffix=${templates#"$OMARCHY_PATH/default/pacman"}
-  if [[ -n $suffix && ! -d $OMARCHY_PATH/default/regions/$region/pacman$suffix ]]; then
+  if [[ -n $suffix && ! -d $OMARCHY_PATH/default/regions/$region/pacman$suffix && ! -d $checkout/default/regions/$region/pacman$suffix ]]; then
     return 0
   fi
 
