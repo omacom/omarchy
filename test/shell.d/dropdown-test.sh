@@ -31,5 +31,8 @@ output=$(HOME="$fixture/home" XDG_CONFIG_HOME="$fixture/home/.config" XDG_STATE_
   QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Basic \
   "$qml_test_runner" -import "$fixture" -input "$fixture" -o -,txt 2>&1) ||
   fail "dropdown popup fits short lists and preserves capped scrolling" "$output"
+if grep -q 'Binding loop' <<<"$output"; then
+  fail "dropdown and text field QML tests emit no binding loop warnings" "$output"
+fi
 printf '%s\n' "$output" | sed -n '/^Totals:/p'
 pass "dropdown popup fits short lists and preserves capped scrolling"
