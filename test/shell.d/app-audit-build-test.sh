@@ -766,6 +766,15 @@ grep -Fxq 'Icon=pomo' "$OUT_VALID/share/pomo.desktop" || fail "sanitized desktop
 grep -Fxq 'Terminal=false' "$OUT_VALID/share/pomo.desktop" || fail "sanitized desktop file forces Terminal=false"
 pass "build produces verified staging layout, abi.json, and sanitized desktop metadata"
 
+# Valid build under non-English locale (LANGUAGE=es) still parses readelf cleanly.
+OUT_LOCALE="$TMPDIR/out-locale"
+LANGUAGE=es run_mock_build valid "$VALID_APP" "$OUT_LOCALE"
+[[ -f $OUT_LOCALE/bin/pomo && -f $OUT_LOCALE/abi.json ]] ||
+  fail "build parses readelf output under non-English LANGUAGE=es"
+jq -e 'type == "array" and length > 0' "$OUT_LOCALE/abi.json" >/dev/null ||
+  fail "abi.json populated under non-English LANGUAGE=es"
+pass "build pins readelf locale (passes under LANGUAGE=es)"
+
 # GNUInstallDirs layout (share/icons/hicolor/scalable/apps + share/applications + licenses) normalizes cleanly.
 OUT_GNU="$TMPDIR/out-gnu"
 run_mock_build gnu-dirs "$VALID_APP" "$OUT_GNU"

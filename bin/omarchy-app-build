@@ -374,6 +374,7 @@ def run_readelf(args: list[str]) -> str:
     ["readelf", *args, "--", bin_src],
     capture_output=True,
     text=True,
+    env={**os.environ, "LC_ALL": "C", "LANGUAGE": "C"},
     check=False,
   )
   if proc.returncode != 0:
