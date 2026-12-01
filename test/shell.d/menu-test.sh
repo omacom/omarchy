@@ -537,7 +537,11 @@ for bad_case in \
   "select:--maxheight:abc" \
   "select:--height:abc" \
   "select:--width:-10" \
-  "select:--width:--multiple"; do
+  "select:--width:--multiple" \
+  "input:--width:0" \
+  "select:--width:0" \
+  "select:--maxheight:0" \
+  "select:--height:0"; do
   IFS=: read -r kind flag val <<<"$bad_case"
   rm -f "$select_tmp/bad-summon.json" "$select_tmp/bad.err"
   status=0
@@ -614,3 +618,15 @@ handler(rootScope, keybindingsRefreshTimer, { name: 'window-focus-changed' })
 assertEqual(restarts.length, 5, 'unrelated events restart nothing')
 pass('redundant layout events do not rerun the keybindings scan')
 JS
+
+# An empty XDG_STATE_HOME must not turn the titlebar flag into /omarchy/...
+titlebar_home=$(mktemp -d)
+mkdir -p "$titlebar_home/.local/state/omarchy/toggles/hypr"
+printf 'off\n' >"$titlebar_home/.local/state/omarchy/toggles/hypr/window-no-titlebars.lua"
+status=$(HOME="$titlebar_home" XDG_STATE_HOME= OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-hyprland-window-titlebars")
+[[ $status == off ]] || fail "an empty XDG_STATE_HOME still reads the titlebar flag under the home directory" "$status"
+rm -f "$titlebar_home/.local/state/omarchy/toggles/hypr/window-no-titlebars.lua"
+status=$(HOME="$titlebar_home" XDG_STATE_HOME= OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-hyprland-window-titlebars")
+[[ $status == on ]] || fail "a missing titlebar flag reads as on when XDG_STATE_HOME is empty" "$status"
+rm -rf "$titlebar_home"
+pass "an empty XDG_STATE_HOME keeps the titlebar flag under the home directory"

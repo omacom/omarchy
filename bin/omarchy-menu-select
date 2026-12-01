@@ -74,7 +74,7 @@ while (( $# > 0 )); do
             echo "omarchy-menu-select: --width requires a value" >&2
             exit 1
           fi
-          if [[ ! $1 =~ ^[0-9]+$ ]]; then
+          if [[ ! $1 =~ ^[1-9][0-9]*$ ]]; then
             echo "omarchy-menu-select: --width requires a numeric value" >&2
             exit 1
           fi
@@ -87,7 +87,7 @@ while (( $# > 0 )); do
             echo "omarchy-menu-select: $arg requires a value" >&2
             exit 1
           fi
-          if [[ ! $1 =~ ^[0-9]+$ ]]; then
+          if [[ ! $1 =~ ^[1-9][0-9]*$ ]]; then
             echo "omarchy-menu-select: $arg requires a numeric value" >&2
             exit 1
           fi
