@@ -168,6 +168,10 @@ Item {
   property bool reloading: false
   onArrivalChanged: {
     remaining = Number(row.duration || 0)
+    // Refill here, not only through aim: an update inside the first tick
+    // leaves remaining, and so aim, where it was.
+    drawnTimeLeft = timeLeft
+    aimTimeLeft()
     thumb.failed = 0
     reloading = true
     Qt.callLater(function() { card.reloading = false })
