@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "آئیے آپ کی مشین سیٹ اپ کریں...",
   "setupForm.passwordBlank": "آپ کا پاس ورڈ خالی نہیں ہو سکتا!",
   "setupForm.passwordMismatch": "پاس ورڈز آپس میں نہیں ملے!",
-  "setupForm.passwordPlaceholder": "صارف + روٹ، اور ڈسک خفیہ کاری کے لیے استعمال ہوتا ہے",
+  "setupForm.passwordPlaceholder": "صارف + root، اور ڈسک خفیہ کاری کے لیے استعمال ہوتا ہے",
   "setupForm.passwordPrompt": "پاس ورڈ> ",
   "setupForm.reviewChange": "نہیں، اسے بدلیں",
   "setupForm.reviewField": "فیلڈ",
