@@ -1,14 +1,19 @@
 #!/bin/bash
 
 # omarchy:summary=Browse the Omarchy release changelog
+# omarchy:args=[--text]
 
 set -euo pipefail
 
 data_mode=0
+text_mode=0
 for arg in "$@"; do
   case $arg in
     --data | data)
       data_mode=1
+      ;;
+    --text | text)
+      text_mode=1
       ;;
   esac
 done
@@ -205,11 +210,83 @@ print_data() {
   '
 }
 
-# The changelog itself is the omarchy.changelog overlay. A bare
-# `omarchy changelog` summons it, and the overlay reads its data back
-# through `--data`.
+# One release's notes as Markdown again, from its blocks in the --data JSON,
+# under the given heading: what the terminal changelog shows.
+release_markdown() {
+  jq -r --arg tag "$1" --arg heading "$2" '
+    first(.groups[].releases[] | select(.tag == $tag))
+    | "# \($heading)\n\n" + ([.blocks[]
+        | if .type == "heading" then ("#" * .level) + " " + .text
+          elif .type == "code" then "```\n" + .text + "\n```"
+          elif .type == "image" then "[" + (if .alt == "" then .src else .alt end) + "](" + .src + ")"
+          elif .type == "rule" then "---"
+          else .text end] | join("\n\n"))
+  '
+}
+
+# The changelog without the desktop: from a TTY or over SSH, or when the shell
+# isn't answering, say after an update that left the desktop broken, which is
+# when the release notes matter most. It opens straight on the installed
+# release's notes (the newest on edge and dev); q leads to every release,
+# newest first and grouped by feature release like the overlay's sidebar, to
+# read another, and Esc there leaves. Gum takes the theme's colors as
+# Omarchy's terminals do, and dates follow the Omarchy language.
+show_text() {
+  local data installed locale release tag date shown label choice current=0 i
+  local tags=() headings=() rows=()
+
+  source omarchy-restart-gum
+  data=$(print_data) || exit 1
+  if [[ $(jq -r '.offline' <<<"$data") == "true" ]]; then
+    echo "$(omarchy-i18n changelog.offline)" >&2
+  fi
+
+  locale=$(omarchy-language locale 2>/dev/null || true)
+  [[ -n $locale ]] && export LC_TIME=$locale
+
+  # A row per tag with its date; a feature release's name leads only its
+  # first tag's row, so the list reads in groups.
+  installed=$(jq -r '.installed' <<<"$data")
+  shown=""
+  while IFS=$'\t' read -r release tag date; do
+    if [[ -n $date ]]; then
+      date=$(date -d "$date" +%x 2>/dev/null || echo "${date%%T*}")
+    fi
+    label=""
+    [[ $release != "$shown" ]] && label=$release
+    shown=$release
+    [[ $tag == "$installed" ]] && current=${#tags[@]}
+    tags+=("$tag")
+    headings+=("$tag${date:+ — $date}")
+    rows+=("$(printf '%-5s %-12s %s' "$label" "$tag" "$date")")
+  done < <(jq -r '.groups[] | .release as $release | .releases[] | [$release, .tag, .date] | @tsv' <<<"$data")
+  (( ${#tags[@]} > 0 )) || exit 1
+
+  while true; do
+    release_markdown "${tags[current]}" "${headings[current]}" <<<"$data" | gum format | gum pager
+    choice=$(printf '%s\n' "${rows[@]}" |
+      gum choose --header "$(omarchy-i18n changelog.choose)" --selected "${rows[current]}") || return 0
+    [[ $choice =~ (v[0-9][^[:space:]]*) ]] || return 0
+    for i in "${!tags[@]}"; do
+      [[ ${tags[i]} == "${BASH_REMATCH[1]}" ]] && current=$i
+    done
+  done
+}
+
+# The changelog itself is the omarchy.changelog overlay, read back through
+# --data. Outside the graphical session (no Wayland display of its own, as on a
+# TTY or over SSH), with the shell not answering, or with --text, it is the
+# terminal changelog instead; from a TTY, omarchy-shell could still reach the
+# desktop's shell, but the reader is here.
 if (( data_mode )); then
   print_data
+elif (( text_mode )) || [[ -z ${WAYLAND_DISPLAY:-} ]] || ! omarchy-shell shell ping >/dev/null 2>&1; then
+  if [[ -t 0 && -t 1 ]]; then
+    show_text
+  else
+    echo "$(omarchy-i18n changelog.noShell)" >&2
+    exit 1
+  fi
 else
   omarchy-shell shell summon omarchy.changelog
 fi

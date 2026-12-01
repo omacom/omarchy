@@ -14,6 +14,8 @@ The same overlay opens any time from _Update > What's New_ in the Omarchy menu, 
 
 Move through the sidebar with `Ctrl+j`/`Ctrl+k` (or `Ctrl+↓`/`Ctrl+↑`), or click a release. A release that has both a tour and full notes switches between them with `Ctrl+h`/`Ctrl+l` (or `Ctrl+←`/`Ctrl+→`). In a tour, `h`/`l` (or `←`/`→`) turn the pages, `Enter` tries the feature, and the last page leads on to the full notes. In the notes, `j`/`k` (or `↓`/`↑`) scroll, `d`/`u` or `Ctrl+d`/`Ctrl+u` by half a page, `Space`/`b` or `Ctrl+f`/`Ctrl+b` by a page, and `g`/`G` jump to the top or bottom; click a link or an image to open it in your browser. Press `q` or `Esc` to close it. The last fetched notes are kept in `~/.cache/omarchy/`, and shown with a note saying so when GitHub can't be reached.
 
+Without the desktop, `omarchy changelog` works in the terminal: from a TTY (`Ctrl + Alt + F2`) or over SSH, or if an update left the desktop broken, it opens straight on the installed release's notes in a pager. `q` leads to every release, newest first with its date and grouped by feature release, to read another, and `Esc` leaves. `omarchy changelog --text` does the same from a terminal on the desktop.
+
 ### What an update does
 
 Omarchy itself is installed as regular pacman packages (pacman is Arch's package manager) from the [Omarchy Package Repository](https://github.com/omacom-io/omarchy-pkgs). An update:
