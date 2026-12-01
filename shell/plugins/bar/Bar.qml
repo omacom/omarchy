@@ -132,9 +132,16 @@ Item {
 
   // A theme change cross-fades the bar's colors. Cycling the background
   // between opaque, glassy and clear jumps, text color included.
-  Behavior on barForeground { enabled: root.foregroundAnimationEnabled; ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
-  Behavior on background { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
-  Behavior on urgent { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
+  //
+  // Everything on the bar that changes color with the theme or the wallpaper
+  // moves on this one fade: text, icons, fill and mist. Widgets take
+  // barForeground as it comes and add no fade of their own to it, which
+  // would chase this one and trail behind.
+  readonly property int colorFadeDuration: Style.duration(250)
+  readonly property int colorFadeEasing: Easing.OutCubic
+  Behavior on barForeground { enabled: root.foregroundAnimationEnabled; ColorAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+  Behavior on background { ColorAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+  Behavior on urgent { ColorAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
   property var tooltipTarget: null
   property var pendingTooltipTarget: null
   property string tooltipText: ""
@@ -1922,15 +1929,14 @@ Item {
   // softens only the wallpaper and never clouds tiled or floating windows.
   // Stays mapped (empty) while in clear mode so fading in never loses its
   // opening frames to a ~150ms Wayland layer-surface remap.
-  // How much of the mist is up, 0 to 1, and its color. As long as the
-  // wallpaper's own reveal, which the mist comes and goes with; one that
-  // stays through a theme change takes the new theme's color over the same
-  // time. A background switch's cover sits above the mist windows and draws
-  // the mist itself from these (BackgroundIntro).
+  // How much of the mist is up, 0 to 1, and its color. Both move with the
+  // text they sit behind, on the bar's one color fade. A background switch's
+  // cover sits above the mist windows and draws the mist itself from these
+  // (BackgroundIntro).
   property real mistLevel: barMist && !barHidden ? 1 : 0
-  Behavior on mistLevel { enabled: root.foregroundAnimationWanted; NumberAnimation { duration: Style.duration(420); easing.type: Easing.InOutQuad } }
+  Behavior on mistLevel { enabled: root.foregroundAnimationWanted; NumberAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
   property color mistTint: Commons.Color.bar.background
-  Behavior on mistTint { ColorAnimation { duration: Style.duration(420); easing.type: Easing.InOutQuad } }
+  Behavior on mistTint { ColorAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
   function mistDepthFor(screen) {
     return Math.round(thicknessFor(screen) * 1.5)
   }
