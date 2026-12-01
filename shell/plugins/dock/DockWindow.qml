@@ -95,10 +95,13 @@ PanelWindow {
   // its depth follows the slots, so its length is the room the dock has.
   readonly property int edgeRoom: (vertical ? height : width) - Style.gapsOut * 2
   readonly property int baseIconSize: Math.round(36 * Style.fontScale)
-  readonly property real fitScale: edgeRoom > 0
-    ? Math.min(1, edgeRoom / ((appRepeater.count + 1) * (baseIconSize + Style.spacing.md * 2)))
+  readonly property int slotPitch: baseIconSize + Style.spacing.md * 2
+  // A zero pitch (no icon size and no inset) must not divide. A short edge
+  // shrinks the icons, and never grows them past full size.
+  readonly property real fitScale: edgeRoom > 0 && slotPitch > 0
+    ? Math.min(1, edgeRoom / ((appRepeater.count + 1) * slotPitch))
     : 1
-  readonly property int iconSize: Math.floor(baseIconSize * fitScale)
+  readonly property int iconSize: Math.max(1, Math.floor(baseIconSize * fitScale))
   // Each app has a square slot with its icon in the middle, and the slots run
   // straight to the edge of the dock.
   readonly property int iconInset: Math.floor(Style.spacing.md * fitScale)

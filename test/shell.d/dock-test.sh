@@ -562,6 +562,17 @@ function makeShellHarness(opts) {
   assertEqual(dockClone.isAppsOpen(), false, 'dock clone app grid closes when cloned menu is summoned')
 }
 
+function dockFit(edgeRoom, count, baseIcon, inset) {
+  const slotPitch = baseIcon + inset * 2
+  const fitScale = edgeRoom > 0 && slotPitch > 0 ? Math.min(1, edgeRoom / ((count + 1) * slotPitch)) : 1
+  return { fitScale, iconSize: Math.max(1, Math.floor(baseIcon * fitScale)) }
+}
+assertEqual(dockFit(0, 8, 36, 8).fitScale, 1, 'a dock with no measured edge keeps full-size icons')
+assertEqual(dockFit(400, 8, 0, 0).fitScale, 1, 'a dock with no icon pitch does not divide by zero')
+assert(dockFit(200, 12, 36, 8).fitScale < 1, 'a short edge shrinks the dock icons')
+assertEqual(dockFit(4000, 2, 36, 8).fitScale, 1, 'a long edge does not grow the dock icons past full size')
+assert(dockFit(20, 12, 36, 8).iconSize >= 1, 'a very short edge still leaves an icon size')
+
 JS
 
 home="$TMPDIR/home"
