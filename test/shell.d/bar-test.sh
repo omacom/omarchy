@@ -11,7 +11,26 @@ export OMARCHY_PATH="$ROOT"
 
 run_node_test <<'JS'
 const fs = require('fs')
+const vm = require('vm')
 const bar = requireFromRoot('shell/plugins/bar/BarModel.js')
+
+const barQml = fs.readFileSync(root + '/shell/plugins/bar/Bar.qml', 'utf8')
+const updateBarHidden = barQml.match(/function updateBarHidden\(hidden\) \{[\s\S]*?\n  \}/)[0]
+const notifications = []
+const visibility = {
+  root: { barHidden: false, barVisibilityKnown: false },
+  Commons: { I18n: { t: key => key }, Util: { execArgv: args => notifications.push(args) } }
+}
+vm.runInNewContext(updateBarHidden, visibility)
+visibility.updateBarHidden(true)
+assertEqual(visibility.root.barHidden, true, 'the first probe applies a saved hidden state')
+assertEqual(notifications.length, 0, 'startup with the bar already hidden is quiet')
+visibility.updateBarHidden(false)
+assertEqual(notifications.length, 0, 'showing the bar is quiet')
+visibility.updateBarHidden(true)
+visibility.updateBarHidden(true)
+assertEqual(notifications.length, 1, 'the watch and explicit refresh announce the same hide only once')
+assertEqual(notifications[0][0], 'omarchy-notification-send', 'hiding the bar sends a recovery notification')
 
 // A widget's slot can be on the bar without being drawn (hidden by the
 // widget, or folded away by a drag), so panel routing has to pick the one
