@@ -73,7 +73,16 @@ cat >"$tmp_dir/stubs/busctl" <<'EOF'
 printf 'b false\n'
 EOF
 
-for stub in omarchy-restart-hyprctl omarchy-notification-send hyprctl; do
+cat >"$tmp_dir/stubs/hyprctl" <<'EOF'
+#!/bin/bash
+
+if [[ -e $STUB_WORLD/hypr-animations-on ]]; then
+  printf '{"bool":true}\n'
+fi
+exit 0
+EOF
+
+for stub in omarchy-restart-hyprctl omarchy-notification-send; do
   cat >"$tmp_dir/stubs/$stub" <<'EOF'
 #!/bin/bash
 exit 0
@@ -703,7 +712,7 @@ cpu_session
 write_user_preset lively $'animations=on\n'
 run_mode lively
 expect_eq "$T" "lively exit code" "$RC" "0"
-expect_eq "$T" "state animations" "$(jq -c .settings.animations "$STATE_FILE")" '{"prior":"auto","applied":"on"}'
+expect_eq "$T" "state animations" "$(jq -c .settings.animations "$STATE_FILE")" '{"prior":"default","applied":"on"}'
 [[ -f $WITHOUT_GPU_FLAG ]] || fail "$T" "without-gpu flag missing after lively"
 [[ ! -e $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag exists after lively"
 run_mode off
@@ -720,21 +729,103 @@ T="turning animations off from the automatic state is undone exactly"
 cpu_session
 run_mode travel
 expect_eq "$T" "travel exit code" "$RC" "0"
-expect_eq "$T" "state animations" "$(jq -c .settings.animations "$STATE_FILE")" '{"prior":"auto","applied":"off"}'
-[[ -f $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag missing after travel"
+expect_eq "$T" "state animations" "$(jq -c .settings.animations "$STATE_FILE")" '{"prior":"default","applied":"off"}'
+[[ ! -e $WITHOUT_GPU_FLAG ]] || fail "$T" "without-gpu flag exists after travel"
+[[ ! -e $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag exists after travel"
 run_mode status
 expect_eq "$T" "status exit code" "$RC" "0"
-printf '%s\n' "$OUT" | grep -Fxq "animations=off (was auto)" ||
-  fail "$T" "status missing 'animations=off (was auto)': $OUT"
+printf '%s\n' "$OUT" | grep -Fxq "animations=off (was default)" ||
+  fail "$T" "status missing 'animations=off (was default)': $OUT"
 run_mode off
 expect_eq "$T" "off exit code" "$RC" "0"
 [[ ! -e $WITHOUT_GPU_FLAG ]] || fail "$T" "without-gpu flag still exists after off"
 [[ ! -e $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag still exists after off"
 [[ ! -e $STATE_FILE ]] || fail "$T" "state file still exists after off"
-write_user_preset bad $'animations=auto\n'
+touch "$S/hypr-animations-on"
+write_user_preset still $'animations=off\n'
+run_mode still
+expect_eq "$T" "still exit code" "$RC" "0"
+[[ -f $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag missing after still"
+run_mode off
+expect_eq "$T" "still off exit code" "$RC" "0"
+[[ ! -e $WITHOUT_GPU_FLAG ]] || fail "$T" "without-gpu flag exists after still off"
+[[ ! -e $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag still exists after still off"
+[[ ! -e $STATE_FILE ]] || fail "$T" "state file still exists after still off"
+write_user_preset bad $'animations=default\n'
 run_mode bad
 expect_eq "$T" "bad exit code" "$RC" "2"
-[[ $ERR == *"auto is not a value for animations"* ]] ||
-  fail "$T" "stderr missing 'auto is not a value for animations': $ERR"
+[[ $ERR == *"default is not a value for animations"* ]] ||
+  fail "$T" "stderr missing 'default is not a value for animations': $ERR"
 gpu_session
+pass "$T"
+
+# 30. a restore that stopped half-way is finished by the next off
+reset_world
+T="a restore that stopped half-way is finished by the next off"
+if (( EUID == 0 )); then
+  skip "$T"
+else
+  omarchy-toggle animations-without-gpu on
+  write_user_preset still $'animations=off\n'
+  run_mode still
+  expect_eq "$T" "still exit code" "$RC" "0"
+  expect_eq "$T" "state animations after still" "$(jq -c .settings.animations "$STATE_FILE")" '{"prior":"on-without-gpu","applied":"off"}'
+  [[ -f $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag missing after still"
+  [[ ! -e $WITHOUT_GPU_FLAG ]] || fail "$T" "without-gpu flag exists after still"
+  chmod 555 "$HOME/.local/state/omarchy/toggles"
+  run_mode off
+  chmod 755 "$HOME/.local/state/omarchy/toggles"
+  expect_eq "$T" "first off exit code" "$RC" "1"
+  [[ $ERR == *"could not restore animations"* ]] ||
+    fail "$T" "stderr missing 'could not restore animations': $ERR"
+  expect_eq "$T" "state animations after first off" "$(jq -c .settings.animations "$STATE_FILE")" '{"prior":"on-without-gpu","applied":"on"}'
+  [[ ! -e $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag still exists after first off"
+  [[ ! -e $WITHOUT_GPU_FLAG ]] || fail "$T" "without-gpu flag exists after first off"
+  run_mode off
+  expect_eq "$T" "second off exit code" "$RC" "0"
+  [[ -f $WITHOUT_GPU_FLAG ]] || fail "$T" "without-gpu flag missing after second off"
+  [[ ! -e $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag exists after second off"
+  [[ ! -e $STATE_FILE ]] || fail "$T" "state file still exists after second off"
+  pass "$T"
+fi
+
+# 31. a mode puts both animation flag files back as they were
+T="a mode puts both animation flag files back as they were"
+reset_world
+omarchy-toggle animations-without-gpu on
+write_user_preset still $'animations=off\n'
+run_mode still
+expect_eq "$T" "case 1 still exit code" "$RC" "0"
+run_mode off
+expect_eq "$T" "case 1 off exit code" "$RC" "0"
+[[ -f $WITHOUT_GPU_FLAG ]] || fail "$T" "case 1 without-gpu flag missing after off"
+[[ ! -e $NO_ANIM_FLAG ]] || fail "$T" "case 1 no-animations flag exists after off"
+[[ ! -e $STATE_FILE ]] || fail "$T" "case 1 state file still exists after off"
+
+reset_world
+cpu_session
+omarchy-hyprland-toggle no-animations on >/dev/null
+omarchy-toggle animations-without-gpu on
+write_user_preset lively $'animations=on\n'
+run_mode lively
+expect_eq "$T" "case 2 lively exit code" "$RC" "0"
+expect_eq "$T" "case 2 state animations" "$(jq -c .settings.animations "$STATE_FILE")" '{"prior":"off-without-gpu","applied":"on"}'
+run_mode off
+expect_eq "$T" "case 2 off exit code" "$RC" "0"
+[[ -f $NO_ANIM_FLAG ]] || fail "$T" "case 2 no-animations flag missing after off"
+[[ -f $WITHOUT_GPU_FLAG ]] || fail "$T" "case 2 without-gpu flag missing after off"
+[[ ! -e $STATE_FILE ]] || fail "$T" "case 2 state file still exists after off"
+gpu_session
+
+reset_world
+omarchy-hyprland-toggle no-animations on >/dev/null
+write_user_preset lively $'animations=on\n'
+run_mode lively
+expect_eq "$T" "case 3 lively exit code" "$RC" "0"
+[[ ! -e $NO_ANIM_FLAG ]] || fail "$T" "case 3 no-animations flag exists after lively"
+run_mode off
+expect_eq "$T" "case 3 off exit code" "$RC" "0"
+[[ -f $NO_ANIM_FLAG ]] || fail "$T" "case 3 no-animations flag missing after off"
+[[ ! -e $WITHOUT_GPU_FLAG ]] || fail "$T" "case 3 without-gpu flag exists after off"
+[[ ! -e $STATE_FILE ]] || fail "$T" "case 3 state file still exists after off"
 pass "$T"
