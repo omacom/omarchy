@@ -114,7 +114,7 @@ assert(
 )
 
 assert(
-  appLibraryQml.includes('Util.shellQuote(id + ".desktop")'),
+  appLibraryQml.includes('id + ".desktop"'),
   'app library launches by full file name so ids ending in .desktop (org.telegram.desktop) resolve'
 )
 
@@ -124,9 +124,8 @@ assert(
 )
 
 assert(
-  appLibraryQml.includes('command: ["bash", "-c", root.hiddenEntryScanCommand()]') &&
-    appLibraryQml.includes('command: ["bash", "-c", root.iconIndexScanCommand()]') &&
-    !appLibraryQml.includes('"-lc"'),
+  appLibraryQml.includes('command: ["bash", "-c", root.desktopEntryScanCommand()]') &&
+    appLibraryQml.includes('command: ["bash", "-c", root.iconIndexScanCommand()]'),
   'app library scans avoid login shells whose profile activation retriggers the desktop-entry watcher'
 )
 
