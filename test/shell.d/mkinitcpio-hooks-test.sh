@@ -143,7 +143,7 @@ pass "a platform the detector cannot place stops the build"
 # and the asahi hook carries the firmware. The asahi hook marks such a root off
 # a Mac too. Busybox encrypt alone means nothing off Apple Silicon.
 legacy_encrypted="base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block encrypt asahi filesystems fsck"
-legacy_plain="base udev autodetect microcode modconf kms keyboard keymap consolefont block asahi filesystems fsck"
+legacy_plain="base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block asahi filesystems fsck"
 for legacy in "$legacy_encrypted" "$legacy_plain" "${legacy_encrypted/ asahi / }"; do
   new_etc
   sed -i "s/^HOOKS=.*/HOOKS=($legacy)/" "$etc/mkinitcpio.conf"
@@ -152,6 +152,18 @@ done
 new_etc
 sed -i "s/^HOOKS=.*/HOOKS=($legacy_plain)/" "$etc/mkinitcpio.conf"
 assert_hooks "an asahi root keeps its HOOKS off a Mac" aarch64 "$legacy_plain"
+# Asahi's own mkinitcpio.conf carries no Plymouth, which omarchy_hooks.conf put
+# in up to 4.5. Such a Mac still gets Omarchy's unlock prompt: Plymouth right
+# after udev.
+for legacy in "$legacy_encrypted" "$legacy_plain"; do
+  without=${legacy/ plymouth / }
+  new_etc
+  sed -i "s/^HOOKS=.*/HOOKS=($without)/" "$etc/mkinitcpio.conf"
+  assert_hooks "a Mac without Plymouth in HOOKS=($without) gets it after udev" aarch64-apple "$legacy"
+  new_etc
+  sed -i "s/^HOOKS=.*/HOOKS=($without)/" "$etc/mkinitcpio.conf"
+  assert_hooks "an asahi root without Plymouth gets it off a Mac too" aarch64 "$legacy"
+done
 # A legacy GRUB Mac has the asahi hook right after base, where Asahi's images
 # put it, and may run a runtime older than the detector.
 legacy_grub="base asahi udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block encrypt filesystems fsck"
@@ -161,6 +173,14 @@ for platform in aarch64-apple no-detector; do
     sed -i "s/^HOOKS=.*/HOOKS=($legacy)/" "$etc/mkinitcpio.conf"
     assert_hooks "a legacy GRUB Mac keeps HOOKS=($legacy) ($platform)" "$platform" "$legacy"
   done
+done
+# The line Asahi's installer writes, as an encrypted M2 from 2026-08 still has
+# it: no Plymouth, keyboard after autodetect.
+asahi_stock="base asahi udev autodetect microcode modconf kms keyboard keymap consolefont block encrypt filesystems fsck"
+for platform in aarch64-apple no-detector; do
+  new_etc
+  sed -i "s/^HOOKS=.*/HOOKS=($asahi_stock)/" "$etc/mkinitcpio.conf"
+  assert_hooks "Asahi's stock line gets Plymouth after udev ($platform)" "$platform" "${asahi_stock/ udev / udev plymouth }"
 done
 new_etc
 sed -i "s/^HOOKS=.*/HOOKS=(base udev autodetect modconf block encrypt filesystems fsck)/" "$etc/mkinitcpio.conf"
