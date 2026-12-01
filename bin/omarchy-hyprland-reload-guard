@@ -101,8 +101,8 @@ resume_instance() {
       "hl.config({ debug = { suppress_errors = $suppress_errors } })" \
       >/dev/null 2>&1 || true
 
-    # A dictation bridge the old config started holds a reload in pclose forever (#20857).
-    pkill -f 'superwhisper.* shortcut-bridge' >/dev/null 2>&1 || true
+    # A dictation bridge the old config started holds a reload in pclose forever (#20857). It blocks SIGTERM.
+    pkill -KILL -f '^/[^ ]*/superwhisper shortcut-bridge$' >/dev/null 2>&1 || true
     hyprctl_instance "$runtime_dir" "$signature" reload >/dev/null 2>&1 || true
 
     hyprctl_instance "$runtime_dir" "$signature" eval \

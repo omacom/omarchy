@@ -83,7 +83,7 @@ grep -F -- '--instance test-signature reload' "$hyprctl_log" >/dev/null || fail 
 grep -F 'hl.config({ misc = { disable_autoreload = false }, debug = { suppress_errors = false } })' "$hyprctl_log" >/dev/null || fail "reload guard restores previous Hyprland reload settings"
 pass "reload guard resumes live Hyprland reloads"
 
-bridge_line=$(grep -n -F 'superwhisper.* shortcut-bridge' "$hyprctl_log" | cut -d: -f1)
+bridge_line=$(grep -n -F -- '-KILL -f ^/[^ ]*/superwhisper shortcut-bridge$' "$hyprctl_log" | cut -d: -f1)
 reload_line=$(grep -n -F -- '--instance test-signature reload' "$hyprctl_log" | cut -d: -f1)
 [[ -n $bridge_line && $bridge_line -lt $reload_line ]] || fail "reload guard stops a dictation bridge before the reload that would wait on it"
 pass "reload guard stops a dictation bridge before reloading"
