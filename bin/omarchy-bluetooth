@@ -77,7 +77,6 @@ FUNCTIONAL_PROFILE_UUIDS = frozenset({
 class DeviceRecord(NamedTuple):
     info: dict
     fast_pair_beacon: bool
->>>>>>> 2b92682a6 (Filter duplicate Bluetooth Fast Pair beacons in omarchy-bluetooth)
 
 
 class UsageError(Exception):
@@ -322,7 +321,6 @@ def _read_device_record(address: str, fallback_name: str = "") -> DeviceRecord |
     return DeviceRecord(info=info, fast_pair_beacon=is_fast_pair_beacon(info, uuids))
 
 
-<<<<<<< HEAD
 # bluetoothctl only sees its default controller, so a device that belongs to a
 # second adapter (a USB dongle next to the built-in one) is invisible to it.
 # Those devices are read and driven over D-Bus instead. The default controller
