@@ -62,7 +62,7 @@ is_allowed_value() {
   local key="$1" value="$2" allowed
 
   while IFS= read -r allowed; do
-    if [[ $allowed == "$value" ]]; then
+    if [[ $value == $allowed ]]; then
       return 0
     fi
   done < <(setting_allowed_values "$key")
@@ -125,7 +125,7 @@ setting_write() {
 
   case $key in
     dnd)
-      if output=$(omarchy-shell notifications setDnd "$value" 2>/dev/null) && [[ $output == "$value" ]]; then
+      if output=$(omarchy-shell notifications setDnd "$value" 2>/dev/null) && [[ $output == $value ]]; then
         omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1
         return 0
       else
@@ -169,7 +169,7 @@ acquire_lock() {
   fi
 
   if ! flock "$LOCK_FD" 2>/dev/null; then
-    exec {LOCK_FD}>&- 2>/dev/null
+    { exec {LOCK_FD}>&-; } 2>/dev/null
     LOCK_FD=""
     warn "could not lock $STATE_DIR"
     return 1
@@ -180,7 +180,7 @@ acquire_lock() {
 
 release_lock() {
   if [[ -n $LOCK_FD ]]; then
-    exec {LOCK_FD}>&- 2>/dev/null
+    { exec {LOCK_FD}>&-; } 2>/dev/null
     LOCK_FD=""
   fi
 }
@@ -188,17 +188,20 @@ release_lock() {
 validate_state_raw() {
   local raw="$1"
 
-  # Slurping catches empty files and trailing JSON values as well as bad types.
+  # Slurping catches empty files and trailing JSON values; rejecting control
+  # characters lets parse_state_raw split fields on NUL safely.
   jq -se '
+    def no_ctrl: type == "string" and (explode | all(. >= 32));
     length == 1
     and (.[0] | type == "object")
-    and (.[0].mode | type == "string")
-    and (.[0].since | type == "string")
+    and (.[0].mode | no_ctrl)
+    and (.[0].since | no_ctrl)
     and (.[0].settings | type == "object")
     and (.[0].settings | to_entries | all(
-      (.value | type == "object")
-      and (.value.prior | type == "string")
-      and (.value.applied | type == "string")
+      (.key | no_ctrl)
+      and (.value | type == "object")
+      and (.value.prior | no_ctrl)
+      and (.value.applied | no_ctrl)
     ))
   ' <<<"$raw" >/dev/null 2>&1
 }
@@ -312,7 +315,7 @@ resolve_preset() {
 
 parse_preset() {
   local path="$1"
-  local line="" key="" value=""
+  local line="" key="" value="" err="" fd=""
   local line_num=0
   local tab=$'\t'
   local kv_re='^([abcdefghijklmnopqrstuvwxyz][abcdefghijklmnopqrstuvwxyz-]*)=([abcdefghijklmnopqrstuvwxyz][abcdefghijklmnopqrstuvwxyz-]*)$'
@@ -320,12 +323,17 @@ parse_preset() {
   PRESET_KEYS=()
   PRESET_VALUES=()
 
+  if ! { exec {fd}<"$path"; } 2>/dev/null; then
+    warn "$path: cannot be read"
+    return 2
+  fi
+
   while IFS= read -r line || [[ -n $line ]]; do
     line_num=$(( line_num + 1 ))
 
     if [[ $line == *$'\r'* ]]; then
-      warn "$path:$line_num: not a key=value line"
-      return 2
+      err="$path:$line_num: not a key=value line"
+      break
     elif [[ -z ${line//[ $tab]/} ]]; then
       continue
     elif [[ $line == "#"* ]]; then
@@ -334,25 +342,30 @@ parse_preset() {
       key=${BASH_REMATCH[1]}
       value=${BASH_REMATCH[2]}
       if ! is_known_setting "$key"; then
-        warn "$path:$line_num: unknown setting $key"
-        return 2
+        err="$path:$line_num: unknown setting $key"
+        break
       elif ! is_allowed_value "$key" "$value"; then
-        warn "$path:$line_num: $value is not a value for $key"
-        return 2
+        err="$path:$line_num: $value is not a value for $key"
+        break
       elif [[ -n ${PRESET_VALUES[$key]:-} ]]; then
-        warn "$path:$line_num: $key is set twice"
-        return 2
+        err="$path:$line_num: $key is set twice"
+        break
       else
         PRESET_KEYS+=("$key")
         PRESET_VALUES["$key"]="$value"
       fi
     else
-      warn "$path:$line_num: not a key=value line"
-      return 2
+      err="$path:$line_num: not a key=value line"
+      break
     fi
-  done <"$path"
+  done <&"$fd"
 
-  if (( ${#PRESET_KEYS[@]} == 0 )); then
+  { exec {fd}<&-; } 2>/dev/null
+
+  if [[ -n $err ]]; then
+    warn "$err"
+    return 2
+  elif (( ${#PRESET_KEYS[@]} == 0 )); then
     warn "$path: no settings"
     return 2
   else
@@ -389,11 +402,11 @@ restore_entry() {
     return 1
   fi
 
-  if [[ $current != "$applied" ]]; then
+  if [[ $current != $applied ]]; then
     return 0
   fi
 
-  if [[ $current == "$prior" ]]; then
+  if [[ $current == $prior ]]; then
     return 0
   fi
 
@@ -567,7 +580,7 @@ cmd_apply() {
       preset_class["$key"]="skip"
     elif [[ -n ${OLD_INDEX[$key]:-} ]]; then
       old_idx=${OLD_INDEX[$key]}
-      if [[ $current == "${STATE_APPLIEDS[$old_idx]}" && ${PRESET_VALUES[$key]} == "${STATE_APPLIEDS[$old_idx]}" ]]; then
+      if [[ ${STATE_APPLIEDS[$old_idx]} == $current && ${STATE_APPLIEDS[$old_idx]} == ${PRESET_VALUES[$key]} ]]; then
         preset_class["$key"]="carried"
         carried_keys["$key"]=1
         carried_count=$(( carried_count + 1 ))
@@ -629,7 +642,7 @@ cmd_apply() {
   fi
 
   for (( i = 0; i < ${#fresh_keys[@]}; i++ )); do
-    if [[ ${fresh_priors[$i]} != "${fresh_applieds[$i]}" ]]; then
+    if [[ ${fresh_priors[$i]} != ${fresh_applieds[$i]} ]]; then
       if ! setting_write "${fresh_keys[$i]}" "${fresh_applieds[$i]}"; then
         warn "could not set ${fresh_keys[$i]}"
         had_failure=1
