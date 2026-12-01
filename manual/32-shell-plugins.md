@@ -29,6 +29,41 @@ Enabled state is stored in `~/.config/omarchy/shell.json`, and the rule differs 
 
 A full bar plugin has no off state at all. There's always exactly one bar, so you replace it by enabling another one. Bar widget placement is covered in [the top bar](05-the-top-bar.md).
 
+## When a plugin breaks the shell
+
+If a third-party plugin starts crashing `omarchy-shell`, the shell falls back to safe mode automatically after repeated crashes instead of leaving you without a desktop. Safe mode holds back every third-party plugin and leaves your configuration untouched while built-in plugins run as you had them: any built-in you switched off yourself stays off, and the spot of a bar widget you replaced with a clone stays empty.
+
+When safe mode kicks in after crashes, a notification tells you that third-party plugins are off and offers buttons to disable or remove the faulty plugin. You can also check what was held back from a terminal:
+
+```
+omarchy plugin list
+```
+
+Any configured third-party plugin that safe mode kept from loading shows `withheld` in the status column.
+
+To recover, disable or remove the offending plugin, then restart the shell normally:
+
+```
+omarchy plugin disable acme.weather
+omarchy plugin remove acme.weather
+omarchy restart shell
+```
+
+If the broken plugin is a replacement bar, switch back to the built-in bar instead of disabling it (a bar has no off state):
+
+```
+omarchy plugin enable omarchy.bar
+omarchy restart shell
+```
+
+You can also enter safe mode on purpose whenever you want to test whether a problem comes from a third-party plugin:
+
+```
+omarchy restart shell --safe-mode
+```
+
+Safe mode lasts until your next normal `omarchy restart shell` or login, unless your session exports `OMARCHY_SHELL_SAFE_MODE=1` in the environment, in which case it stays in safe mode until you remove that variable.
+
 ## Adding a plugin from git
 
 A third-party plugin is just a git repo with a `manifest.json` at its root.
