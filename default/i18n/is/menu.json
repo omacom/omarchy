@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Afvirkja Dock"
+  },
+  "update.process.browser": {
+    "label": "Vafri"
+  },
+  "setup.region.edition": {
+    "label": "Útgáfa",
+    "description": "Kínversk eða alþjóðleg forrit, flýtilyklar og speglar"
+  },
+  "setup.region.edition.global": {
+    "label": "Alþjóðleg"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kína"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

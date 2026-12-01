@@ -165,6 +165,58 @@ case " $(cat /proc/cmdline) " in
   *" omarchy.splash.debug "*) debug=--debug ;;
 esac
 
+# simpledrm reports no EDID, so sway defaults to scale 1 even on HiDPI panels.
+# Pick scale 2 from the framebuffer's shorter side and chassis type while on
+# firmware, and record "W H SCALE" for shell/startup-cover.qml so the handoff
+# matches only monitors at that mode. Clear both on native KMS.
+write_output_conf() {
+  local card=${devices%%:*} modes mode="" w="" h="" short=0 chassis="" scale=1
+  >"$run/output.conf"
+  rm -f /run/omarchy-splash-scale
+  [ "$devices" = "$firmware" ] || return 0
+  for modes in /sys/class/drm/"${card##*/}"-*/modes; do
+    read -r mode 2>/dev/null <"$modes" && [ -n "$mode" ] && break
+  done
+  case $mode in
+    *x*)
+      w=${mode%x*}
+      h=${mode#*x}
+      ;;
+    *)
+      if read -r mode 2>/dev/null </sys/class/graphics/fb0/virtual_size; then
+        case $mode in *,*)
+          w=${mode%,*}
+          h=${mode#*,}
+          ;;
+        esac
+      fi
+      ;;
+  esac
+  case $w:$h in
+    *[!0-9:]* | :* | *:) return 0 ;;
+  esac
+  if [ "$w" -le "$h" ]; then
+    short=$w
+  else
+    short=$h
+  fi
+  [ "$short" -gt 0 ] || return 0
+  if [ "$short" -ge 2560 ]; then
+    scale=2
+  elif [ "$short" -gt 1440 ]; then
+    read -r chassis 2>/dev/null </sys/class/dmi/id/chassis_type ||
+      read -r chassis 2>/dev/null </sys/firmware/devicetree/base/chassis-type || true
+    case $chassis in
+      8 | 9 | 10 | 11 | 14 | 30 | 31 | 32 | laptop | tablet | convertible | handset)
+        scale=2
+        ;;
+    esac
+  fi
+  [ "$scale" = 2 ] && echo "output * scale 2" >"$run/output.conf"
+  echo "$w $h $scale" >/run/omarchy-splash-scale
+  chmod 0644 /run/omarchy-splash-scale
+}
+
 # seatd puts the console into graphics mode and turns its keyboard off, so
 # keys typed into the prompt never reach the tty behind it.
 #
@@ -175,10 +227,12 @@ esac
 # Quickshell picks up the pending request. Escape ($run/dismissed) and stop
 # ($run/stopping) end it for good.
 while :; do
+  write_output_conf
   seatd-launch -- sway $debug --config /usr/lib/omarchy-splash/sway.conf
   status=$?
   rm -f "$run/ready"
   if [ -e "$run/stopping" ] || [ -e "$run/dismissed" ] || [ "$devices" != "$firmware" ]; then
+    [ -e "$run/dismissed" ] && rm -f /run/omarchy-splash-scale
     exit "$status"
   fi
   wait_native 30
@@ -186,16 +240,16 @@ while :; do
   # seatd-launch returns before its seatd has let go of the seat, and a second
   # seatd refuses to start while the first's socket is there.
   i=0
-  while pidof seatd >/dev/null && [ "$i" -lt 30 ]; do
+  while [ ! -e "$run/stopping" ] && pidof seatd >/dev/null && [ "$i" -lt 30 ]; do
     sleep 0.1
     i=$((i + 1))
   done
+  # stop, if it came during those waits, found no sway to end.
+  [ ! -e "$run/stopping" ] || exit "$status"
   if pidof seatd >/dev/null; then
     killall -9 seatd
     rm -f /run/seatd.sock
   fi
-  # stop, if it came during those waits, found no sway to end.
-  [ ! -e "$run/stopping" ] || exit "$status"
   devices=$native
   export WLR_DRM_DEVICES="$devices"
   echo "omarchy-splash: the GPU's own driver took the display; drawing on $devices"

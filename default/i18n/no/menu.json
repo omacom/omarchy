@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Deaktiver Dock"
+  },
+  "update.process.browser": {
+    "label": "Nettleser"
+  },
+  "setup.region.edition": {
+    "label": "Utgave",
+    "description": "Kina eller globale apper, hurtigtaster og speil"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

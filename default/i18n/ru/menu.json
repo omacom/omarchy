@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Отключить док"
+  },
+  "update.process.browser": {
+    "label": "Браузер"
+  },
+  "setup.region.edition": {
+    "label": "Издание",
+    "description": "Китайские или глобальные приложения, горячие клавиши и зеркала"
+  },
+  "setup.region.edition.global": {
+    "label": "Глобальное"
+  },
+  "setup.region.edition.cn": {
+    "label": "Китайское"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }
