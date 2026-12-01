@@ -610,7 +610,7 @@ for _ in {1..80}; do
   kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited before bar widget spans settled"
   sleep 0.1
 done
-[[ $spans =~ ^[01]\.[0-9]{3}-[01]\.[0-9]{3}(,[01]\.[0-9]{3}-[01]\.[0-9]{3})+$ ]] ||
+[[ $spans =~ ^[01]\.[0-9]{2}-[01]\.[0-9]{2}(,[01]\.[0-9]{2}-[01]\.[0-9]{2})+$ ]] ||
   fail_with_log "default bar reports the stretches that hold its widgets: '$spans'"
 awk -v spans="$spans" 'BEGIN {
   n = split(spans, list, ",")

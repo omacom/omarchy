@@ -431,7 +431,7 @@ Item {
           // Not over the startup cover, which the bar's own mist maps above.
           visible: !!bar && !root.cover && bar.requestedTransparent && !bar.barHidden && bar.mistLevel > 0 && outgoingFrame.status === Image.Ready
           opacity: bar ? bar.mistLevel : 0
-          tint: bar ? bar.mistTint : "black"
+          tint: bar ? bar.background : "black"
           edge: bar ? bar.position : "top"
           x: edge === "right" ? parent.width - width : 0
           y: edge === "bottom" ? parent.height - height : 0

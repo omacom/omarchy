@@ -118,12 +118,8 @@ Item {
   // moves.
   readonly property bool consoleFading: consoleBlendAnimation.running || consoleBlend !== (consoleShown ? 1 : 0)
 
-  // Alpha included, so translucent theme text stays translucent.
-  function mixColor(a, b, t) {
-    return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t)
-  }
-
-  property color barForeground: useTransparentForeground ? mixColor(transparentForeground, themeForeground, consoleBlend) : themeForeground
+  // Alpha is mixed too, so translucent theme text stays translucent.
+  property color barForeground: useTransparentForeground ? Util.mix(transparentForeground, themeForeground, consoleBlend) : themeForeground
   property bool foregroundAnimationWanted: true
   readonly property bool foregroundAnimationEnabled: foregroundAnimationWanted && !consoleFading
   property color background: Commons.Color.bar.background
@@ -1536,15 +1532,18 @@ Item {
   readonly property bool backgroundCovered: !!shell && !!shell.bootIntro && shell.bootIntro.themeToken !== ""
   onBackgroundCoveredChanged: settleTransparentForeground()
 
-  // What an answer depends on: the theme's colors, the bar's edge and
-  // widgets, and the wallpaper, counted by its changes. An answer is used
-  // only while all of it still stands (settleTransparentForeground).
+  // What an answer is for: the theme's colors, the bar's edge, and the
+  // wallpaper, counted by its changes. An answer is used only while all of
+  // it still stands (settleTransparentForeground). Widgets that shift while
+  // it is worked out do not void it: it is used, and refined by asking again
+  // (widgetSpansTimer), so a widget that never rests cannot hold the bar up.
   property int wallpaperSerial: 0
   function sampleKey() {
-    return [colorHex(themeForeground), colorHex(themeContrastForeground), position, widgetSpans(), wallpaperSerial].join(" ")
+    return [colorHex(themeForeground), colorHex(themeContrastForeground), position, wallpaperSerial].join(" ")
   }
-  // The key last asked with, and the answer to it once it is in.
+  // The key and widget stretches last asked with, and the answer once in.
   property string sampledKey: ""
+  property string sampledSpans: ""
   property string sampledAnswer: ""
 
   // Uses the answer in hand once the wallpaper it is for is on screen, or
@@ -1554,8 +1553,8 @@ Item {
   // then.
   function settleTransparentForeground() {
     if (backgroundCovered || !requestedTransparent) return
-    if (sampledAnswer && sampledKey === sampleKey()) applyTransparentForeground(sampledAnswer)
-    else refreshTransparentForeground()
+    if (sampledKey !== sampleKey()) refreshTransparentForeground()
+    else if (sampledAnswer) applyTransparentForeground(sampledAnswer)
   }
 
   // The stretches of the bar that hold widgets, as "start-end" fractions of
@@ -1581,12 +1580,7 @@ Item {
       else if (!sameScreen(win.screen, screen)) continue
       var length = vertical ? win.height : win.width
       if (length <= 0) continue
-      var point
-      try {
-        point = slot.mapToItem(null, 0, 0)
-      } catch (e) {
-        continue
-      }
+      var point = slot.mapToItem(null, 0, 0)
       var start = (vertical ? point.y : point.x) / length
       var end = start + (vertical ? slot.height : slot.width) / length
       if (end <= start || end <= 0 || start >= 1) continue
@@ -1599,7 +1593,9 @@ Item {
       if (last && spans[j][0] - last[1] <= 0.02) last[1] = Math.max(last[1], spans[j][1])
       else joined.push(spans[j])
     }
-    return joined.map(function(span) { return span[0].toFixed(3) + "-" + span[1].toFixed(3) }).join(",")
+    // To a hundredth of the bar: its windows are a tenth of it wide, and a
+    // widget a few pixels wider is not worth asking again for.
+    return joined.map(span => span[0].toFixed(2) + "-" + span[1].toFixed(2)).join(",")
   }
 
   // Widgets load and settle after the color is first asked for, and come,
@@ -1619,7 +1615,7 @@ Item {
     id: widgetSpansTimer
     interval: 300
     onTriggered: {
-      if (root.requestedTransparent && !root.trayDrawerOut() && root.sampleKey() !== root.sampledKey) root.scheduleTransparentForegroundRefresh()
+      if (root.requestedTransparent && !root.trayDrawerOut() && root.widgetSpans() !== root.sampledSpans) root.scheduleTransparentForegroundRefresh()
     }
   }
 
@@ -1633,6 +1629,7 @@ Item {
     transparentForegroundTimer.stop()
 
     sampledKey = sampleKey()
+    sampledSpans = widgetSpans()
     sampledAnswer = ""
     transparentForegroundProc.command = [
       "omarchy-bar-text-color",
@@ -1641,7 +1638,7 @@ Item {
       colorHex(root.themeForeground),
       colorHex(root.themeContrastForeground),
       "--spans",
-      widgetSpans()
+      sampledSpans
     ]
     transparentForegroundProc.running = true
   }
@@ -1898,14 +1895,12 @@ Item {
   // softens only the wallpaper and never clouds tiled or floating windows.
   // Stays mapped (empty) while in clear mode so fading in never loses its
   // opening frames to a ~150ms Wayland layer-surface remap.
-  // How much of the mist is up, 0 to 1, and its color. Both move with the
-  // text they sit behind, on the bar's one color fade. A background switch's
-  // cover sits above the mist windows and draws the mist itself from these
-  // (BackgroundIntro).
+  // How much of the mist is up, 0 to 1, moving with the text it sits behind
+  // on the bar's one color fade. It is tinted with the bar's fill color. A
+  // background switch's cover sits above the mist windows and draws the mist
+  // itself from these (BackgroundIntro).
   property real mistLevel: barMist && !barHidden ? 1 : 0
-  Behavior on mistLevel { enabled: root.foregroundAnimationWanted; NumberAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
-  property color mistTint: Commons.Color.bar.background
-  Behavior on mistTint { ColorAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+  Behavior on mistLevel { NumberAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
   function mistDepthFor(screen) {
     return Math.round(thicknessFor(screen) * 1.5)
   }
@@ -1938,7 +1933,7 @@ Item {
       visible: root.mistLevel > 0
       anchors.fill: parent
       opacity: root.mistLevel
-      tint: root.mistTint
+      tint: root.background
       edge: root.position
     }
   }

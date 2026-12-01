@@ -135,10 +135,7 @@ Item {
     // one chases it, leaving the clock and workspace numbers trailing behind
     // the icons, which take the bar's color as it comes.
     property real activeBlend: root.active && root.useActiveColor ? 1 : 0
-    color: Qt.rgba(root.foreground.r + (root.activeColor.r - root.foreground.r) * activeBlend,
-                   root.foreground.g + (root.activeColor.g - root.foreground.g) * activeBlend,
-                   root.foreground.b + (root.activeColor.b - root.foreground.b) * activeBlend,
-                   root.foreground.a + (root.activeColor.a - root.foreground.a) * activeBlend)
+    color: Util.mix(root.foreground, root.activeColor, activeBlend)
     font.family: root.fontFamily
     font.pixelSize: root.fontSize
     renderType: Text.NativeRendering

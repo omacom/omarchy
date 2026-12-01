@@ -189,7 +189,7 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
   # Contrast of the chosen colour at a sample, by its place along and across the bar.
   function text_cr(along, across, i) {
     i = major == "y" ? along * w + across + 1 : across * w + along + 1
-    return best_color == bg ? bg_raw[i] : fg_raw[i]
+    return best_color == bg ? bg_cr[i] : fg_cr[i]
   }
   function ratio(l1, l2, t) {
     if (l1 < l2) {
@@ -223,27 +223,25 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
       l = rgb_luminance(tokens[idx + 1] / maxval, tokens[idx + 2] / maxval, tokens[idx + 3] / maxval)
       fg_cr[i] = ratio(fg_lum, l)
       bg_cr[i] = ratio(bg_lum, l)
-      fg_raw[i] = fg_cr[i]
-      bg_raw[i] = bg_cr[i]
       fg_sum += fg_cr[i]
       bg_sum += bg_cr[i]
     }
 
-    asort(fg_cr)
-    asort(bg_cr)
+    asort(fg_cr, fg_sorted)
+    asort(bg_cr, bg_sorted)
 
     p10 = int(n * 0.10) + 1
     p50 = int(n * 0.50) + 1
-    fg_p10 = fg_cr[p10]
-    bg_p10 = bg_cr[p10]
+    fg_p10 = fg_sorted[p10]
+    bg_p10 = bg_sorted[p10]
 
     if (bg_p10 > fg_p10 || (bg_p10 == fg_p10 && bg_sum > fg_sum)) {
       best_p10 = bg_p10
-      best_p50 = bg_cr[p50]
+      best_p50 = bg_sorted[p50]
       best_color = bg
     } else {
       best_p10 = fg_p10
-      best_p50 = fg_cr[p50]
+      best_p50 = fg_sorted[p50]
       best_color = fg
     }
 
