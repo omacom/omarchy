@@ -24,6 +24,11 @@ Item {
   property bool useFallback: false
   property real coverOpacity: 0
 
+  readonly property string logoUrl: {
+    var path = Quickshell.env("OMARCHY_PATH")
+    return path ? Util.fileUrl(path + "/default/splash/ui/Logo.qml") : ""
+  }
+
   // Mirror plymouth 26.134's ply_guess_device_scale / get_device_scale (libply
   // ply-utils.c) so the icon renders at the physical pixel size Plymouth picks.
   function plymouthDeviceScale(width, height, mmWidth, mmHeight) {
@@ -98,15 +103,14 @@ Item {
     else coverOpacity = 1
   }
 
-  // Full-screen transition rather than a repeated UI control; matches
-  // startup-cover.qml's 420 ms fade-out (agents/skills/motion.md).
+  // Full-screen transition kept under 300 ms per the shell motion guide.
   NumberAnimation {
     id: fadeIn
     target: root
     property: "coverOpacity"
     from: 0
     to: 1
-    duration: Style.duration(400)
+    duration: Style.duration(250)
     easing.type: Easing.OutCubic
   }
 
@@ -125,8 +129,10 @@ Item {
       id: panel
       required property var modelData
       readonly property real imageUnit: root.imageUnitFor(Hyprland.monitorFor(modelData), modelData)
-      readonly property bool imageReady: shutdownImage.status === Image.Ready ||
-        (shutdownImage.status === Image.Error && (root.useFallback || !root.fallbackImageUrl))
+      readonly property bool ttfxReady: ttfxLoader.status === Loader.Ready && !!ttfxLoader.item && ttfxLoader.item.ttfxReady
+      readonly property bool ttfxPending: ttfxLoader.status === Loader.Loading
+      readonly property bool imageReady: !ttfxPending && (ttfxReady || shutdownImage.status === Image.Ready ||
+        (shutdownImage.status === Image.Error && (root.useFallback || !root.fallbackImageUrl)))
 
       screen: modelData
       // Keep the window surface transparent and animate opacity on the inner
@@ -153,12 +159,31 @@ Item {
 
       Rectangle {
         anchors.fill: parent
-        color: "#000000"
+        color: panel.ttfxReady ? Color.splashBackground : "#000000"
         opacity: root.coverOpacity
         clip: true
 
+        Loader {
+          id: ttfxLoader
+          // Match Plymouth's ttfx-plymouth.so geometry (826x200 in Plymouth
+          // logical units at y = (H - h) * 9 / 20) so the handoff has zero jump.
+          width: Math.min(826 * panel.imageUnit, Math.max(0, parent.width - 80))
+          height: Math.round(width * 20 / (162 * 0.51))
+          x: Math.round((parent.width - width) / 2)
+          y: Math.round((parent.height - height) * 9 / 20)
+          source: root.logoUrl
+          onLoaded: {
+            item.color = Qt.binding(() => Color.splashAccent)
+            item.background = Qt.binding(() => Color.splashBackground)
+            item.phase = "settled"
+            root.startFadeIfReady()
+          }
+          onStatusChanged: root.startFadeIfReady()
+        }
+
         Image {
           id: shutdownImage
+          visible: !panel.ttfxPending && !panel.ttfxReady
           anchors.centerIn: parent
           width: implicitWidth * panel.imageUnit
           height: implicitHeight * panel.imageUnit

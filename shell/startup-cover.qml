@@ -41,6 +41,44 @@ ShellRoot {
   property real finish: 0
   readonly property real progress: fakeProgress + (1 - fakeProgress) * finish
   property real coverOpacity: 1
+  property real logoOpacity: 1
+  property real barOpacity: 1
+  property string logoPhase: "settled"
+  property bool ttfxActive: false
+  property bool revealing: false
+  property bool reverseDone: false
+  property bool fadeDone: false
+
+  function startReveal() {
+    if (revealing) return
+    revealing = true
+    if (ttfxActive && !setupPicture && !Style.reduceMotion) {
+      barReveal.start()
+      logoPhase = "reverse"
+      ttfxBackdropFade.start()
+      reverseFallback.start()
+      quitFallback.start()
+    } else {
+      reveal.start()
+    }
+  }
+
+  function onLogoReversed() {
+    if (!revealing || reverseDone) return
+    reverseDone = true
+    reverseFallback.stop()
+    maybeQuitReveal()
+  }
+
+  function onFadeFinished() {
+    if (!revealing || fadeDone) return
+    fadeDone = true
+    maybeQuitReveal()
+  }
+
+  function maybeQuitReveal() {
+    if (reverseDone && fadeDone) Qt.quit()
+  }
 
   // The mode and scale ("W H SCALE") the boot splash used while drawing on a
   // firmware framebuffer (default/splash/session), or null on native KMS.
@@ -101,8 +139,8 @@ ShellRoot {
     running: !Style.reduceMotion
   }
 
-  SequentialAnimation {
-    id: reveal
+  ParallelAnimation {
+    id: barReveal
 
     NumberAnimation {
       target: root
@@ -114,10 +152,71 @@ ShellRoot {
 
     NumberAnimation {
       target: root
+      property: "barOpacity"
+      to: 0
+      duration: root.barShown ? Style.duration(220) : 0
+      easing.type: Easing.OutQuad
+    }
+  }
+
+  SequentialAnimation {
+    id: ttfxBackdropFade
+
+    PauseAnimation {
+      duration: Style.duration(100)
+    }
+
+    NumberAnimation {
+      target: root
       property: "coverOpacity"
       to: 0
-      duration: Style.duration(420)
+      duration: Style.duration(250)
       easing.type: Easing.OutCubic
+    }
+
+    onFinished: root.onFadeFinished()
+  }
+
+  Timer {
+    id: reverseFallback
+    interval: 950
+    onTriggered: root.onLogoReversed()
+  }
+
+  // Hard ceiling so the invisible overlay can never linger and hide the cursor.
+  Timer {
+    id: quitFallback
+    interval: 1500
+    onTriggered: Qt.quit()
+  }
+
+  SequentialAnimation {
+    id: reveal
+
+    NumberAnimation {
+      target: root
+      property: "finish"
+      to: 1
+      duration: root.barShown ? Style.duration(200) : 0
+      easing.type: Easing.OutQuad
+    }
+
+    ParallelAnimation {
+      NumberAnimation {
+        target: root
+        property: "coverOpacity"
+        to: 0
+        duration: Style.duration(420)
+        easing.type: Easing.OutCubic
+      }
+
+      NumberAnimation {
+        target: root
+        property: "logoOpacity"
+        to: 0
+        duration: Style.duration(420)
+        easing.type: Easing.OutCubic
+      }
     }
 
     ScriptAction {
@@ -183,6 +282,13 @@ ShellRoot {
           smooth: false
           cache: false
         }
+      }
+
+      // Sibling above the backdrop so a transparent TTFX logo can dissolve in
+      // reverse directly over the emerging desktop video with no opaque box.
+      Item {
+        anchors.fill: parent
+        opacity: root.logoOpacity
 
         Loader {
           id: logo
@@ -191,11 +297,21 @@ ShellRoot {
           width: Math.min(810, Math.max(0, parent.width / cover.splashUnit - 80)) * cover.splashUnit
           height: width * 19 / 81
           source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Logo.qml")
-          onLoaded: item.color = Qt.binding(() => Commons.Color.splashAccent)
+          onLoaded: {
+            item.color = Qt.binding(() => Commons.Color.splashAccent)
+            item.background = Qt.binding(() => Commons.Color.splashBackground)
+            item.phase = Qt.binding(() => root.logoPhase)
+            if (item.ttfxReady) root.ttfxActive = true
+            item.ttfxReadyChanged.connect(() => {
+              if (item && item.ttfxReady) root.ttfxActive = true
+            })
+            item.reverseFinished.connect(() => root.onLogoReversed())
+          }
         }
 
         Rectangle {
           visible: root.barShown
+          opacity: root.barOpacity
           width: 300 * cover.splashUnit
           height: 10 * cover.splashUnit
           x: (parent.width - width) / 2
@@ -218,7 +334,7 @@ ShellRoot {
     handler: Socket {
       parser: SplitParser {
         onRead: data => {
-          if (data === "reveal") reveal.start()
+          if (data === "reveal") root.startReveal()
         }
       }
     }
@@ -227,6 +343,6 @@ ShellRoot {
   Timer {
     running: true
     interval: 10000
-    onTriggered: reveal.start()
+    onTriggered: root.startReveal()
   }
 }
