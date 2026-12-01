@@ -97,10 +97,7 @@ Panel {
     var device = UPower.displayDevice
     return device && device.isPresent && device.state === UPowerDeviceState.FullyCharged && !root.chargeThresholdActive
   }
-  // The battery's own state, not UPower.onBattery: upowerd ANDs that with its
-  // cached AC-online state, so a missed AC uevent leaves it false after unplug
-  // while the battery already reports Discharging. The display device is the
-  // composite of the batteries alone, so its state has no such dependency.
+  // The battery's own state; OnBattery can stay stale when an AC unplug is missed.
   readonly property bool discharging: Model.isDischarging(UPower.displayDevice, UPower.onBattery, upowerStates())
   // False from the moment external power arrives until the battery has had
   // time to report a charge rate measured with it. Some batteries refresh

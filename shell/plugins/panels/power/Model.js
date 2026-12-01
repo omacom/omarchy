@@ -49,10 +49,7 @@ function batteryFraction(device) {
   return device && device.isPresent ? Math.max(0, Math.min(1, device.percentage)) : 0
 }
 
-// upowerd computes OnBattery as "the composite battery state is discharging
-// and no AC supply is online", so a missed AC uevent can leave it false after
-// unplug while the battery already reports Discharging. Read the battery's own
-// state and fall back to OnBattery only when it reports no state at all.
+// Read the battery's state; OnBattery can stay stale when an AC unplug is missed.
 function isDischarging(device, onBattery, states) {
   var d = device || {}
   var s = states || {}
