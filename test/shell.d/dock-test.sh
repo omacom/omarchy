@@ -261,6 +261,14 @@ if omarchy_dock visibility sometimes 2>/dev/null; then
   fail "dock visibility rejects anything but always, first-app, hidden, and off"
 fi
 omarchy_dock visibility first-app >/dev/null
+
+[[ $(omarchy_dock backdrop) == "none" ]] || fail "dock backdrop defaults to none"
+omarchy_dock backdrop shelf >/dev/null
+[[ $(omarchy_dock backdrop) == "shelf" ]] || fail "dock backdrop reads back"
+if omarchy_dock backdrop fog 2>/dev/null; then
+  fail "dock backdrop rejects anything but none, blur, pill, and shelf"
+fi
+omarchy_dock backdrop none >/dev/null
 pass "dock visibility is set and read through omarchy-dock"
 
 default_pins=$(jq -r '.dock.pinned[]' "$ROOT/config/omarchy/shell.json" | paste -sd " ")
@@ -364,6 +372,14 @@ omarchy_dock visibility off >/dev/null
 minimize
 [[ ! -s $TMPDIR/hyprctl.log ]] || fail "minimize leaves windows alone while the dock is off" "$(cat "$TMPDIR/hyprctl.log")"
 omarchy_dock visibility first-app >/dev/null
+
+[[ $(omarchy_dock backdrop) == "none" ]] || fail "dock backdrop defaults to none"
+omarchy_dock backdrop shelf >/dev/null
+[[ $(omarchy_dock backdrop) == "shelf" ]] || fail "dock backdrop reads back"
+if omarchy_dock backdrop fog 2>/dev/null; then
+  fail "dock backdrop rejects anything but none, blur, pill, and shelf"
+fi
+omarchy_dock backdrop none >/dev/null
 pass "minimize works only while the dock is on"
 
 cat >"$mock_bin/hyprctl" <<STUB
@@ -378,6 +394,14 @@ omarchy_dock visibility off >/dev/null
 [[ $(cat "$TMPDIR/hyprctl.log") == 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xabc" })' ]] ||
   fail "turning the dock off returns minimized windows to their workspaces" "$(cat "$TMPDIR/hyprctl.log")"
 omarchy_dock visibility first-app >/dev/null
+
+[[ $(omarchy_dock backdrop) == "none" ]] || fail "dock backdrop defaults to none"
+omarchy_dock backdrop shelf >/dev/null
+[[ $(omarchy_dock backdrop) == "shelf" ]] || fail "dock backdrop reads back"
+if omarchy_dock backdrop fog 2>/dev/null; then
+  fail "dock backdrop rejects anything but none, blur, pill, and shelf"
+fi
+omarchy_dock backdrop none >/dev/null
 pass "turning the dock off brings minimized windows back"
 
 require_quickshell "app grid context menu test"

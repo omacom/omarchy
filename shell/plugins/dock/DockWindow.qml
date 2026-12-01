@@ -61,10 +61,7 @@ PanelWindow {
     }
     return false
   }
-  // Whether the dock comes out over windows: tiles run to the screen edges,
-  // and so does a maximized window. A floating workspace's windows go where
-  // they are put, mostly clear of it.
-  readonly property bool overWindows: fullscreenMode === 1 || (!floating && occupied)
+  readonly property string backdrop: dock ? dock.backdrop : "none"
   readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
   readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
@@ -251,7 +248,7 @@ PanelWindow {
     id: submenuTimer
     interval: 200
     onTriggered: {
-      var row = window.pendingSubmenu === "position" ? positionRow : window.pendingSubmenu === "layout" ? layoutRow : visibilityRow
+      var row = window.pendingSubmenu === "position" ? positionRow : window.pendingSubmenu === "layout" ? layoutRow : window.pendingSubmenu === "backdrop" ? backdropRow : visibilityRow
       if (row.hovered) window.openSubmenu = window.pendingSubmenu
     }
   }
@@ -423,19 +420,39 @@ PanelWindow {
     onCleared: window.closeMenu()
   }
 
-  // The dock slides out over windows, where bare icons land on their content
-  // and borders. A mist stands behind them, easing out to nothing through
-  // the tops of the icons and toward both ends, with no outline. It does only
-  // what is needed, and which kind comes from what the dock already knows, so
-  // it costs nothing to decide. It stays put and clears as the dock tucks
-  // away.
-  //
-  // Over windows the mist is what it stands on, out of focus: the windows
-  // under the dock, blurred, and no color of its own. A mist of any one color
-  // is a cloud on whatever is not that color; a blur takes nothing away but
-  // the edges the icons would tangle with, and it stays low, clear of the
-  // page just above the icons. Over the wallpaper there is nothing to
-  // tangle with, and it is a shade of the theme's background at half strength.
+  // The dock's icons stand bare on whatever is under them, unless a backdrop
+  // is chosen: a blur of the windows under the dock, or solid ground of the
+  // theme's background, as a pill around the dock or a shelf out of the
+  // screen edge. The dock does not pick one by what it is over: any choice it
+  // made was wrong on some window.
+
+  // The solid ones belong to the dock, and slide and dim with it.
+  Rectangle {
+    readonly property bool shelf: window.backdrop === "shelf"
+    // How far it runs past the dock: along it, inward of it, and toward the
+    // screen edge, where a shelf goes on past the edge and takes its rounded
+    // corners with it.
+    readonly property int pad: shelf ? Style.spacing.lg : Style.spacing.xl
+    readonly property int lift: shelf ? Style.spacing.sm : Style.spacing.xxs
+    readonly property int corner: Math.round(window.slotSize * 0.25)
+    readonly property int tail: shelf ? window.gap + corner : Style.spacing.xxs
+
+    visible: (shelf || window.backdrop === "pill") && window.present && body.tuck < window.slotSize + window.gap
+    opacity: body.opacity
+    color: shelf ? Commons.Color.background : Util.alpha(Commons.Color.background, 0.94)
+    radius: shelf ? corner : Math.min(width, height) / 2
+    x: window.position === "left" ? body.x - tail : window.position === "right" ? body.x - lift : body.x - pad
+    y: window.position === "top" ? body.y - tail : window.position === "bottom" ? body.y - lift : body.y - pad
+    width: window.vertical ? body.width + lift + tail : body.width + pad * 2
+    height: window.vertical ? body.height + pad * 2 : body.height + lift + tail
+  }
+
+  // The blur is what the dock stands on, out of focus, and no color of its
+  // own: a mist of any one color is a cloud on whatever is not that color.
+  // It takes nothing away but the edges the icons would tangle with, and
+  // stays low, easing out through the tops of the icons and toward both ends
+  // with no outline. It stays put and clears as the dock tucks away. This
+  // is its shape alone: what fills it is laid over below.
   Canvas {
     id: mist
 
@@ -445,19 +462,11 @@ PanelWindow {
     // Whole numbers, so the columns it is painted in meet on a pixel.
     readonly property int reach: Math.round(window.slotSize * 0.75)
     readonly property int dissolve: Math.round(window.slotSize * 1.75)
-    readonly property int depth: Math.round(window.gap + window.slotSize * (dense ? 1.4 : 1.9))
-    // The share of the depth, from the screen edge, the blur holds its full
-    // cover over: to past the middle of the icons, falling away through
-    // their tops.
+    readonly property int depth: Math.round(window.gap + window.slotSize * 1.4)
+    // The share of the depth, from the screen edge, it holds its full cover
+    // over: to past the middle of the icons, falling away through their tops.
     readonly property real ground: (window.gap + window.slotSize * 0.6) / depth
-    // Held as it was under a fullscreen window, like the dock's place.
-    property bool dense: false
-    function placeDense() {
-      if (!window.covered()) dense = window.overWindows
-    }
-    Component.onCompleted: placeDense()
 
-    // The shape alone: what fills it is laid over below.
     visible: false
     layer.enabled: true
     x: window.vertical ? (window.position === "left" ? 0 : window.width - width) : body.x - reach
@@ -465,18 +474,11 @@ PanelWindow {
     width: window.vertical ? depth : body.width + reach * 2
     height: window.vertical ? body.height + reach * 2 : depth
 
-    // Painted before the frame that shows it: a dock arriving with a switch
-    // of workspace is out at once, and a mist painted a frame behind would
-    // flash the one for the workspace just left.
-    renderStrategy: Canvas.Immediate
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
-    onDenseChanged: requestPaint()
     Connections {
       target: window
       function onPositionChanged() { mist.requestPaint() }
-      function onOverWindowsChanged() { mist.placeDense() }
-      function onShownChanged() { mist.placeDense() }
     }
 
     // The cover falls away across the depth and toward both ends, each along
@@ -505,19 +507,17 @@ PanelWindow {
       }
       var stops = 24
       var length = window.vertical ? height : width
-      var covers = []
-      for (var i = 0; i <= stops; i++) {
-        var t = i / stops
-        // A blur covers in full: anything less shows the page sharp through it.
-        covers.push(mist.dense ? 1 - ease((t - mist.ground) / (1 - mist.ground)) : 0.5 * (1 - ease(t)))
-      }
       // The columns from each of the given places, as wide as given, at the
-      // share of the cover the ends leave at the first of them.
+      // share of the cover the ends leave at the first of them. The cover is
+      // full where it holds: anything less shows the page sharp through it.
       function columns(across, places) {
         var at = places[0] + across / 2
         var share = ease(at / mist.dissolve) * ease((length - at) / mist.dissolve)
         var fall = ctx.createLinearGradient(0, mist.depth, 0, 0)
-        for (var j = 0; j <= stops; j++) fall.addColorStop(j / stops, "rgba(0,0,0," + uncurve(covers[j] * share).toFixed(4) + ")")
+        for (var i = 0; i <= stops; i++) {
+          var cover = 1 - ease((i / stops - mist.ground) / (1 - mist.ground))
+          fall.addColorStop(i / stops, "rgba(0,0,0," + uncurve(cover * share).toFixed(4) + ")")
+        }
         ctx.fillStyle = fall
         for (var k = 0; k < places.length; k++) ctx.fillRect(places[k], 0, across, mist.depth)
       }
@@ -533,12 +533,13 @@ PanelWindow {
   // whatever changes under it: a switch of workspace, another edge, a window
   // opening. The stills are whole windows of pixels, so there are none until
   // the dock comes out and none once it is off the screen again. One that
-  // does not come leaves the icons bare over that window. Never shown: the
-  // fill draws the strip under the mist out of them.
+  // does not come leaves the icons bare over that window, and what a window
+  // shows after its still is taken is not in it. Never shown: the fill draws
+  // the strip under the mist out of them.
   Item {
     id: beneath
 
-    readonly property bool wanted: mist.dense && window.shown && body.tuck < window.slotSize + window.gap
+    readonly property bool wanted: window.backdrop === "blur" && window.shown && body.tuck < window.slotSize + window.gap
     // Where the mist lies among the windows, which Hyprland places across
     // all screens.
     readonly property point origin: {
@@ -595,20 +596,11 @@ PanelWindow {
     }
   }
 
-  Rectangle {
-    id: plain
-    visible: false
-    layer.enabled: true
-    width: 4
-    height: 4
-    color: Commons.Color.background
-  }
-
   MultiEffect {
     // A still lands a frame or two after the dock is out, and the blur
     // comes in over those rather than popping; it is gone at once when the
     // stills are, so one workspace's never shows on the next.
-    property real presence: !mist.dense || beneath.taken ? 1 : 0
+    property real presence: beneath.taken ? 1 : 0
     Behavior on presence {
       enabled: beneath.taken
       NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
@@ -620,17 +612,16 @@ PanelWindow {
     y: mist.y
     width: mist.width
     height: mist.height
-    source: mist.dense ? beneath : plain
+    source: beneath
     // The blur stays inside the mask it is cut to.
     autoPaddingEnabled: false
-    blurEnabled: mist.dense
+    blurEnabled: true
     blur: 1
     blurMax: 32
     maskEnabled: true
     maskSource: mist
     maskThresholdMin: 0.5
     maskSpreadAtMin: 1
-    onVisibleChanged: if (visible) mist.requestPaint()
   }
 
   Item {
@@ -1110,6 +1101,17 @@ PanelWindow {
       }
 
       PopupMenuRow {
+        id: backdropRow
+        visible: window.settingsMenu
+        text: Commons.I18n.t("dock.backdrop")
+        submenu: true
+        submenuBefore: window.submenuBefore
+        highlighted: window.openSubmenu === "backdrop"
+        onHoveredChanged: if (hovered) window.hoverSubmenu("backdrop")
+        onTriggered: window.openSubmenu = "backdrop"
+      }
+
+      PopupMenuRow {
         visible: menu.hasEntry && menu.running
         text: Commons.I18n.t("dock.newWindow")
         onTriggered: {
@@ -1155,6 +1157,7 @@ PanelWindow {
     readonly property Item row: window.openSubmenu === "position" ? positionRow
       : window.openSubmenu === "layout" ? layoutRow
       : window.openSubmenu === "visibility" ? visibilityRow
+      : window.openSubmenu === "backdrop" ? backdropRow
       : null
 
     visible: menu.visible && window.settingsMenu && !!row
@@ -1220,6 +1223,22 @@ PanelWindow {
           checked: !!window.dock && window.dock.visibility === modelData[0]
           onTriggered: {
             Util.execDetached("omarchy-dock visibility " + modelData[0])
+            window.closeMenu()
+          }
+        }
+      }
+
+      Repeater {
+        model: [["none", Commons.I18n.t("dock.backdropNone")], ["blur", Commons.I18n.t("dock.backdropBlur")], ["pill", Commons.I18n.t("dock.backdropPill")], ["shelf", Commons.I18n.t("dock.backdropShelf")]]
+
+        delegate: PopupMenuRow {
+          required property var modelData
+
+          visible: window.openSubmenu === "backdrop"
+          text: modelData[1]
+          checked: window.backdrop === modelData[0]
+          onTriggered: {
+            Util.execDetached("omarchy-dock backdrop " + modelData[0])
             window.closeMenu()
           }
         }

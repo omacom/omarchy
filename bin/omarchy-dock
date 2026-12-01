@@ -4,6 +4,7 @@
 # omarchy:group=dock
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
+# omarchy:subcommand=backdrop [none|blur|pill|shelf] — What stands behind the dock's icons: nothing, a blur of the windows under it, a pill around it, or a shelf out of the screen edge; prints the setting when given none
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
 # omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
@@ -25,6 +26,11 @@ Usage: omarchy dock <command> [args...]
                                        workspace has a window, only while the
                                        pointer is at its edge, or never; prints
                                        the setting when given none
+  backdrop [none|blur|pill|shelf]      What stands behind the icons: nothing, a
+                                       blur of the windows under the dock, a
+                                       pill around it, or a shelf out of the
+                                       screen edge; prints the setting when
+                                       given none
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
                                        them one per line when given none
   pin <desktop-id>                     Keep an app in the dock
@@ -116,6 +122,19 @@ cmd_unpin() {
   echo "Unpinned $id from the dock"
 }
 
+cmd_backdrop() {
+  if (( $# == 0 )); then
+    jq -r '.dock.backdrop // "none"' "$(source_file)"
+    return
+  fi
+
+  local backdrop="$1"
+  (( $# == 1 )) || fail "backdrop takes a single value"
+  [[ $backdrop =~ ^(none|blur|pill|shelf)$ ]] || fail "backdrop must be none, blur, pill, or shelf"
+  commit "$NORMALIZE | .dock.backdrop = \$backdrop" --arg backdrop "$backdrop"
+  echo "Dock backdrop set to $backdrop"
+}
+
 cmd_defaults() {
   (( $# == 0 )) || fail "defaults does not take arguments"
   commit "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
@@ -128,6 +147,7 @@ command="${1:-}"
 case "$command" in
   position) cmd_position "$@" ;;
   visibility) cmd_visibility "$@" ;;
+  backdrop) cmd_backdrop "$@" ;;
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;
   unpin) cmd_unpin "$@" ;;
