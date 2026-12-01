@@ -30,6 +30,18 @@
         "install/**"
       ],
       "severity": "high"
+    },
+    {
+      "id": "hyprland-no-blocking-startup",
+      "rule": "Hyprland evaluates Lua config on its main thread at login and on every reload. A child that keeps a pipe open or does not exit blocks read, pipe close (pclose), or finalization and freezes the entire desktop. Flag changes that add, extend, or make reachable synchronous subprocess waits during startup or reload, including io.popen, os.execute, o.shell_succeeds, and blocking work in called helpers. Follow helpers and callbacks that run then, including hyprland.start, config.reloaded, eager o.bind arguments, and the reload path in o.bind_hold. Also flag newly executed third-party or app-generated Lua (dofile, loadfile, or require) unless configuration-only behavior is enforced: a later app update can block the main thread. External helpers and daemons must launch without waiting, via hl.exec_cmd, o.exec_on_start, o.launch_on_start, a systemd user unit, or legacy Hyprlang exec-once. Leave an existing wait alone only when the diff does not change its reachability or blocking behavior. Do not flag first-party config includes that add no waits, pure config data, regular-file io.open reads, keypress-only callbacks, declarative keybindings, or non-waiting launches.",
+      "scope": [
+        "default/hypr/**",
+        "config/hypr/**",
+        "themes/*/hyprland.lua",
+        "default/themed/hyprland.lua.tpl",
+        "default/themed/gum_env.lua.tpl"
+      ],
+      "severity": "high"
     }
   ]
 }
