@@ -20,6 +20,16 @@
         "manual/*/**"
       ],
       "severity": "medium"
+    },
+    {
+      "id": "migrations-always-finish",
+      "rule": "A migration that exits non-zero stays pending and holds back every later migration for that user; 75 does not skip it. Migrations are frozen once shipped, while packages keep changing, and a machine may run one months late after skipping releases. Follow every non-zero path in a changed migration and in the commands and install scripts it calls, including failures under set -euo pipefail, and name the ordinary update or login that later makes it pass. Report a path that a healthy machine can stay on for good. (1) A wait must accept every later release: wait for a file, package or config line to be present or absent, or for a minimum version of one package with vercmp. Report an exact version, and any comparison of two packages' versions, even when one PKGBUILD builds both today: a pkgrel suffix, epoch or separate rebuild of one of them breaks it. The dependency the package declares is what to read. (2) Where the state can never arrive, exit 0 before any wait: another architecture, kernel or boot loader; a package the user removed or their channel does not carry; a file or setting the user deleted or overrides; a feature turned off. (3) Installs must survive a conflicting package the user chose, such as an AUR build, because pacman --noconfirm refuses conflicts. Before reporting, read the code called and the PKGBUILD in omacom/omarchy-pkgs, and give the line, the healthy machine state and why no later update clears it. Do not report a wait that the next update or login clears, a file this repository ships today being dropped one day, packages held with IgnorePkg, network failures, damaged systems, or packages that lag a development checkout.",
+      "scope": [
+        "migrations/**",
+        "bin/**",
+        "install/**"
+      ],
+      "severity": "high"
     }
   ]
 }
