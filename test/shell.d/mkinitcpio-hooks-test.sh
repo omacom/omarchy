@@ -316,3 +316,9 @@ pass "a non-Latin layout stays out of the Mac image"
 printf 'KEYMAP=us\nXKBLAYOUT=us\n' >"$vconsole"
 mac_etc "$legacy_encrypted"
 KERNEL_MODULES="" assert_hooks "a busybox encrypt Mac keeps its own line with the Apple drop-ins" aarch64-apple "$legacy_encrypted"
+
+# Non-Btrfs installs without btrfs-progs omit the Btrfs snapshot hooks so mkinitcpio does not fail.
+new_etc
+rm -f "$test_tmp/tools/btrfs"
+omarchy_hooks_no_btrfs=${omarchy_hooks% omarchy-snapshot-overlay omarchy-restore}
+assert_hooks "a non-Btrfs install omits snapshot overlay and restore hooks" aarch64 "$omarchy_hooks_no_btrfs"
