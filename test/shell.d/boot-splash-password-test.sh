@@ -4,6 +4,64 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+
+sed -e "s|/run/omarchy-splash|$test_tmp/run|g" -e 's|/usr/lib/omarchy-splash/stop|:|g' \
+  -e 's|/dev/console|/dev/fd/0|g' \
+  "$ROOT/default/splash/plymouth" >"$test_tmp/plymouth"
+printf '%s' '  test\pass  ' >"$test_tmp/expected"
+
+ash=(bash)
+if command -v ash >/dev/null; then
+  ash=(ash)
+elif command -v busybox >/dev/null; then
+  ash=(busybox ash)
+fi
+
+description="console fallback reads a hidden passphrase and submits it on Enter"
+python3 - "$test_tmp" "${ash[@]}" <<'PY' || fail "$description"
+import os
+import pty
+import select
+import subprocess
+import sys
+import termios
+import time
+
+work, *shell = sys.argv[1:]
+master, slave = pty.openpty()
+original = termios.tcgetattr(slave)
+prompt = b"Unlock the root volume: "
+for prompt_args in (["--prompt=" + prompt[:-2].decode()], ["--prompt", prompt[:-2].decode()]):
+    with subprocess.Popen(
+        [*shell, work + "/plymouth", "ask-for-password", *prompt_args,
+         "--command=cmp -s - " + work + "/expected", "--number-of-tries=2"],
+        stdin=slave, stdout=slave, stderr=slave,
+    ) as process:
+        try:
+            for line in (b"wrong\n", b"  test\\pass  \n"):
+                output = b""
+                deadline = time.monotonic() + 2
+                while prompt not in output:
+                    assert select.select([master], [], [], max(0, deadline - time.monotonic()))[0], (
+                        "No password prompt on the console"
+                    )
+                    output += os.read(master, 4096)
+                while termios.tcgetattr(slave)[3] & termios.ECHO:
+                    assert time.monotonic() < deadline, "Console echo stayed on"
+                    time.sleep(0.01)
+                os.write(master, line)
+            assert process.wait(timeout=2) == 0, "Unlock did not receive the exact passphrase"
+            assert termios.tcgetattr(slave) == original, "Console settings were not restored"
+            if select.select([master], [], [], 0)[0]:
+                assert os.read(master, 4096).strip() == b"", "Unexpected output after unlock"
+        finally:
+            if process.poll() is None:
+                process.kill()
+PY
+pass "$description"
+
 # default/splash/ui/Password.qml edits the password at the boot unlock and the
 # login screen alike.
 
@@ -13,9 +71,6 @@ if [[ ! -x $qml_test_runner ]]; then
   skip "qt6 qmltestrunner not found; skipping the splash's password editing"
   exit 0
 fi
-
-test_tmp=$(mktemp -d)
-trap 'rm -rf "$test_tmp"' EXIT
 
 cat >"$test_tmp/tst_password.qml" <<QML
 import QtQuick
