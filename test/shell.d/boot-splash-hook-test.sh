@@ -30,6 +30,7 @@ build_hook() {
     error() { echo "error: $*"; }
     map() { echo "added: $*"; exit 0; }
     source "$ROOT/etc/initcpio/install/omarchy-splash"
+    omarchy_splash_icu_stub() { :; }
     build
   )
 }
@@ -70,6 +71,7 @@ build_full_hook() {
       echo "file: $1 -> $dst (${3:-})"
     }
     source "$test_tmp/omarchy-splash"
+    omarchy_splash_icu_stub() { :; }
     build
   )
 }
@@ -84,3 +86,25 @@ if grep -Fq "/usr/lib/omarchy-splash/no-kms" <<<"$output"; then
   fail "no-kms marker must be omitted by default" "$output"
 fi
 pass "omits no-kms marker by default"
+
+# The empty ICU data library stands in for the real one: Quickshell resolves
+# ICU's data symbol from it, and starts.
+if ! command -v quickshell >/dev/null || ! command -v gcc >/dev/null || ! command -v genccode >/dev/null; then
+  skip "quickshell, gcc or ICU's tools are missing; skipping the empty ICU data library"
+else
+  mkdir -p "$test_tmp/image"
+  output=$(
+    warning() { echo "warning: $*"; }
+    add_file() { cp "$1" "$test_tmp/image/${2##*/}"; }
+    source "$test_tmp/omarchy-splash"
+    omarchy_splash_icu_stub 2>&1
+  ) || true
+  stub=$(find "$test_tmp/image" -name 'libicudata.so.*')
+  [[ -n $stub ]] || fail "builds an empty ICU data library" "$output"
+  (( $(stat -c %s "$stub") < 65536 )) || fail "the ICU data library left out the data" "$(ls -l "$stub")"
+  LD_LIBRARY_PATH="$test_tmp/image" ldd "$(command -v quickshell)" | grep -Fq "=> $stub " ||
+    fail "Quickshell loads the empty ICU data library" "$(LD_LIBRARY_PATH="$test_tmp/image" ldd "$(command -v quickshell)")"
+  output=$(LD_LIBRARY_PATH="$test_tmp/image" quickshell --version 2>&1) ||
+    fail "Quickshell starts with the empty ICU data library" "$output"
+  pass "builds an empty ICU data library Quickshell starts with"
+fi
