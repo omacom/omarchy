@@ -28,11 +28,12 @@ chmod +x "$tmp_dir/bin/powerprofilesctl"
 cat >"$tmp_dir/bin/busctl" <<'EOF'
 #!/bin/bash
 
-if [[ ${ON_BATTERY:-0} == "1" ]]; then
-  echo "b true"
-else
-  echo "b false"
-fi
+# Autodetect reads the battery's state; OnBattery is answered separately so a
+# test can leave it stale while the battery reports discharging.
+case "${!#}" in
+  State) printf 'u %s\n' "${BATTERY_STATE:-1}" ;;
+  OnBattery) printf 'b %s\n' "${ON_BATTERY:-false}" ;;
+esac
 EOF
 chmod +x "$tmp_dir/bin/busctl"
 
@@ -63,12 +64,18 @@ pass "power profile stores battery preference separately"
 [[ $(tail -n 1 "$tmp_dir/calls") == "balanced" ]] || fail "battery preference does not replace AC preference"
 pass "power profile keeps AC and battery preferences separate"
 
-ON_BATTERY=1 "$ROOT/bin/omarchy-powerprofiles-set"
+BATTERY_STATE=2 "$ROOT/bin/omarchy-powerprofiles-set"
 [[ $(tail -n 1 "$tmp_dir/calls") == "performance" ]] || fail "autodetect restores battery preference"
 pass "power profile autodetect restores battery preference"
 
+# upowerd can keep OnBattery false after unplug while the battery reports
+# discharging; autodetect must follow the battery.
+BATTERY_STATE=2 ON_BATTERY=false "$ROOT/bin/omarchy-powerprofiles-set"
+[[ $(tail -n 1 "$tmp_dir/calls") == "performance" ]] || fail "autodetect follows the battery over a stale OnBattery"
+pass "power profile autodetect follows the battery over a stale OnBattery"
+
 rm "$tmp_dir/state/ac"
-ON_BATTERY=0 "$ROOT/bin/omarchy-powerprofiles-set"
+BATTERY_STATE=1 "$ROOT/bin/omarchy-powerprofiles-set"
 [[ $(tail -n 1 "$tmp_dir/calls") == "performance" ]] || fail "power profile uses performance as AC default"
 pass "power profile retains performance as AC default"
 
