@@ -20,7 +20,8 @@ LOGOS="$OMARCHY_PATH/shell/plugins/agents/assets"
 PREFIX="omarchy-models-"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-local"
 FALLBACK_ICONS="$STATE/icons"
-CURRENT_ICONS="$HOME/.local/state/omarchy/current/icons"
+CURRENT="$HOME/.local/state/omarchy/current"
+CURRENT_ICONS="$CURRENT/icons"
 
 shopt -s nullglob
 
@@ -57,7 +58,7 @@ SVG
   mv -f "$target.tmp" "$target"
 }
 
-mkdir -p "$APPLICATIONS" "$ICONS" "$STATE" "$FALLBACK_ICONS"
+mkdir -p "$APPLICATIONS" "$ICONS" "$STATE" "$FALLBACK_ICONS" "$CURRENT"
 
 # omarchy-models and the shell can both run this after the same
 # setup or removal. Each removes what isn't in its own reading of the models,
@@ -78,6 +79,11 @@ mapfile -t models < <(jq -r '
   | select(.value.unit != "installing" and .value.unit != "removing")
   | select((.value.kind // "text") == "text")
   | [.key, (.value.name // .key | gsub("[[:cntrl:]]"; " ")), (.value.vendor // "local")] | @tsv' <<<"$status")
+
+# Share .icons.lock with omarchy-theme-set-icons while checking, linking, and
+# pruning hicolor icon links so a concurrent icon-set switch cannot race.
+exec 7>"$CURRENT/.icons.lock"
+flock 7
 
 declare -A entries=() icons=()
 
