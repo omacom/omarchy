@@ -93,7 +93,9 @@ o.universal_paste = function()
 end
 o.bind("SUPER + V", "Universal paste", or_win_chord_in_rdp("V", o.universal_paste))
 o.bind("SUPER + X", "Universal cut", or_win_chord_in_rdp("X", send_shortcut_once("CTRL", "X")))
-o.bind("SUPER + CTRL + V", "Clipboard manager", function()
+o.clipboard_manager = function()
   release_super_in_rdp()
   hl.dispatch(hl.dsp.global("omarchy:panel.omarchy.clipboard"))
-end)
+end
+o.bind_expressions[o.clipboard_manager] = "o.clipboard_manager"
+o.bind("SUPER + CTRL + V", "Clipboard manager", o.clipboard_manager)
