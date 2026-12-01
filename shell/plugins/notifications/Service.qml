@@ -976,6 +976,7 @@ Item {
     var at = rowIndexFor(key)
     var actions = Security.parseExecActions(at >= 0 ? toasts.get(at).execActions : "")
     if (!actions || index < 0 || index >= actions.length) return
+    raiseUntil = 0
     Util.execArgv(actions[index].argv)
     closeToast(key, "activated")
   }
@@ -1160,6 +1161,8 @@ Item {
   // A click: Omarchy's own --exec command first, then the sender's default
   // action, then its window, then its site.
   function activate(key, instant) {
+    // A newer choice outranks the answer still owed to an older one.
+    raiseUntil = 0
     var at = rowIndexFor(key)
     var row = at >= 0 ? toasts.get(at) : null
     var argv = Security.parseExecArgv(row ? row.execArgv : "")
