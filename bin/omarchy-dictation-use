@@ -26,6 +26,7 @@ if [[ -n $previous && $previous != "$1" ]] && omarchy-cmd-present "omarchy-dicta
     exit 1
   fi
 fi
+rm -f "${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-dictation-recording"
 
 temporary=$(mktemp "$config.XXXXXX")
 trap 'rm -f "$temporary"' EXIT

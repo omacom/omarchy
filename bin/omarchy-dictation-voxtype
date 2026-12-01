@@ -3,13 +3,38 @@
 # omarchy:summary=Record dictation using Voxtype
 # omarchy:args=<start|stop|toggle|cancel>
 
+# Voxtype stops on a signal and reports it a moment later. Wait for that, so a
+# cancel queued behind the stop doesn't find the recording running and discard it.
+settle() {
+  local i
+  for ((i = 0; i < 20; i++)); do
+    [[ $(voxtype status) != "recording" ]] && return 0
+    sleep 0.05
+  done
+}
+
 case "${1:-}" in
-  start|toggle) voxtype record "$1" ;;
-  stop|cancel)
+  start) voxtype record start ;;
+  toggle)
+    if [[ $(voxtype status) == "recording" ]]; then
+      voxtype record toggle && settle
+    else
+      voxtype record toggle
+    fi
+    ;;
+  stop)
     if omarchy-cmd-missing voxtype || [[ $(voxtype status) == "stopped" ]]; then
       exit 0
     else
-      voxtype record "$1"
+      voxtype record stop && settle
+    fi
+    ;;
+  cancel)
+    # Voxtype's cancel also discards a transcription, so cancel only a recording.
+    if omarchy-cmd-missing voxtype || [[ $(voxtype status) != "recording" ]]; then
+      exit 0
+    else
+      voxtype record cancel
     fi
     ;;
   *) echo "Usage: omarchy dictation voxtype <start|stop|toggle|cancel>" >&2; exit 1 ;;

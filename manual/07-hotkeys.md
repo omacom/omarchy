@@ -206,7 +206,7 @@ Usually on Linux, you need `Ctrl + Shift + C/V` to copy'n'paste in the terminal 
 | `Alt + Shift + D` | Download the video on the current page to `~/Videos` |
 | `Alt + Space` | Start/stop dictation (requires _Setup > Defaults > Dictation_) |
 | `Right Alt` | Hold to dictate (requires _Setup > Defaults > Dictation_) |
-| `Escape` | Cancel dictation while recording |
+| `Escape` | Cancel a dictation started with these keys while it is recording |
 
 With screenrecordings, the hotkey first asks which audio you want, then starts recording. Hit it again to stop. See [screenshots and recording](12-screenshots-recording.md) for the details.
 

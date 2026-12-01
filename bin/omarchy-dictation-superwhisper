@@ -5,11 +5,21 @@
 
 case "${1:-}" in
   start) superwhisper start ;;
-  stop|cancel)
+  stop)
     if omarchy-cmd-missing superwhisper || ! systemctl --user is-active --quiet superwhisper.service; then
       exit 0
     else
-      superwhisper "$1"
+      superwhisper stop
+    fi
+    ;;
+  cancel)
+    # Cancelling after the recording ends would discard its transcription.
+    if omarchy-cmd-missing superwhisper || ! systemctl --user is-active --quiet superwhisper.service; then
+      exit 0
+    elif [[ $(superwhisper status | jq -r '.phase') != "recording" ]]; then
+      exit 0
+    else
+      superwhisper cancel
     fi
     ;;
   toggle) superwhisper record ;;

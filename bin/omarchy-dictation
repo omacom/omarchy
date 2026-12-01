@@ -24,8 +24,9 @@ if omarchy-cmd-missing "$adapter"; then
   exit 1
 fi
 
-# Escape cancels only while this marks a recording that may be running. A toggle
-# may have stopped one, which costs that Escape a cancel with nothing to cancel.
+# Escape asks for a cancel only while this marks a recording that may be running,
+# and adapters cancel only what is still recording. A toggle that stopped one
+# leaves the mark, so the next Escape spends a cancel that does nothing.
 recording="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-dictation-recording"
 if [[ $1 == "start" || $1 == "toggle" ]]; then
   touch "$recording"
@@ -33,3 +34,8 @@ else
   rm -f "$recording"
 fi
 "$adapter" "$1" 9>&-
+result=$?
+if (( result != 0 )) && [[ $1 == "start" || $1 == "toggle" ]]; then
+  rm -f "$recording"
+fi
+exit "$result"

@@ -60,16 +60,20 @@ stop() {
   return "$result"
 }
 
-# Discards the recording; Hex not running has nothing to cancel.
+# Discards the recording, leaving any transcription to finish. Like stop, it
+# succeeds when Hex isn't running or confirms nothing is recording.
 cancel() {
+  local error result
   if omarchy-cmd-missing hex; then
     return 0
   fi
-  hex dictation cancel
-  local result=$?
-  if (( result == not_running )); then
+  error=$(hex dictation cancel 2>&1 >/dev/null)
+  result=$?
+  if (( result == 0 || result == not_running )) || hex_idle; then
     return 0
   else
+    printf '%s
+' "$error" >&2
     return "$result"
   fi
 }

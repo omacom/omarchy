@@ -31,6 +31,7 @@ for backend in voxtype superwhisper; do
   cat > "$test_tmp/bin/$backend" <<'SH'
 #!/bin/bash
 printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
+if [[ ${0##*/} == "superwhisper" && $1 == "status" ]]; then echo "{\"phase\":\"${SUPERWHISPER_PHASE:-idle}\"}"; exit 0; fi
 if [[ $1 == "status" ]]; then echo "${VOXTYPE_STATUS:-idle}"; exit 0; fi
 if [[ -n ${FAIL_SETUP_STEP:-} && $* == "$FAIL_SETUP_STEP" ]]; then exit 7; fi
 if [[ ${0##*/} == "superwhisper" && $1 == "shortcuts" && ${DICTATION_EXIT:-0} == 0 ]]; then
@@ -73,6 +74,10 @@ elif [[ $* == "status --json" ]]; then
 elif [[ $* == "dictation start" ]]; then
   echo dictating > "$HEX_STATE"
 elif [[ $* == "dictation cancel" ]]; then
+  if [[ $(< "$HEX_STATE") != "dictating" ]]; then
+    echo "hex: dictation isn't recording; nothing to cancel" >&2
+    exit 1
+  fi
   echo idle > "$HEX_STATE"
 elif [[ $* == "dictation stop --print" ]]; then
   if [[ $(< "$HEX_STATE") != "dictating" ]]; then
@@ -137,15 +142,28 @@ for backend in voxtype superwhisper hex; do
   : > "$DICTATION_LOG"
   for action in start stop cancel toggle; do omarchy dictation "$action"; done
   if [[ $backend == "voxtype" ]]; then
-    expected=$'voxtype record start\nvoxtype status\nvoxtype record stop\nvoxtype status\nvoxtype record cancel\nvoxtype record toggle'
+    expected=$'voxtype record start\nvoxtype status\nvoxtype record stop\nvoxtype status\nvoxtype status\nvoxtype status\nvoxtype record toggle'
   elif [[ $backend == "superwhisper" ]]; then
-    expected=$'superwhisper start\nsuperwhisper stop\nsuperwhisper cancel\nsuperwhisper record'
+    expected=$'superwhisper start\nsuperwhisper stop\nsuperwhisper status\nsuperwhisper record'
   else
     expected=$'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello\nhex dictation cancel\nhex dictation start'
   fi
   [[ $(cat "$DICTATION_LOG") == "$expected" ]] || fail "adapter dispatches recording for $backend" "$(cat "$DICTATION_LOG")"
 done
 pass "built-in adapters implement start stop toggle and cancel"
+
+# A stopped recording is still transcribing, and cancelling it would discard the dictation.
+printf '%s\n' voxtype > "$config"
+: > "$DICTATION_LOG"
+VOXTYPE_STATUS=recording omarchy-dictation cancel
+VOXTYPE_STATUS=transcribing omarchy-dictation cancel
+[[ $(cat "$DICTATION_LOG") == $'voxtype status\nvoxtype record cancel\nvoxtype status' ]] || fail "Voxtype cancels only a recording" "$(cat "$DICTATION_LOG")"
+printf '%s\n' superwhisper > "$config"
+: > "$DICTATION_LOG"
+for phase in recording stopping transcribing; do SUPERWHISPER_PHASE=$phase omarchy-dictation cancel; done
+[[ $(cat "$DICTATION_LOG") == $'superwhisper status\nsuperwhisper cancel\nsuperwhisper status\nsuperwhisper status' ]] || fail "Superwhisper cancels only a recording" "$(cat "$DICTATION_LOG")"
+printf '%s\n' hex > "$config"
+pass "cancel discards only a recording, never a dictation being transcribed"
 
 : > "$DICTATION_LOG"
 omarchy-dictation-hex toggle
@@ -155,6 +173,7 @@ omarchy-dictation-hex start
 HEX_STATUS_LAG=1 omarchy-dictation-hex stop
 [[ $(cat "$DICTATION_LOG") == $'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello' ]] || fail "a quick push-to-talk tap stops Hex before its status reports the recording"
 output=$(omarchy-dictation-hex stop 2>&1) && [[ -z $output ]] || fail "stopping an idle Hex succeeds quietly"
+output=$(omarchy-dictation-hex cancel 2>&1) && [[ -z $output ]] || fail "cancelling an idle Hex succeeds quietly, like stopping it" "$output"
 if HEX_STATUS_EXIT=5 omarchy-dictation-hex stop 2>/dev/null; then
   fail "a failed stop is reported when Hex can't confirm nothing is recording"
 fi
@@ -178,6 +197,13 @@ omarchy-dictation cancel
 omarchy-dictation toggle
 omarchy-dictation stop
 [[ ! -e $recording ]] || fail "stopping clears the recording mark"
+printf '%s\n' superwhisper > "$config"
+DICTATION_EXIT=7 omarchy-dictation start || true
+[[ ! -e $recording ]] || fail "a failed start leaves no recording mark"
+omarchy-dictation start
+omarchy-dictation-use voxtype
+[[ ! -e $recording ]] || fail "switching backends clears the recording mark"
+printf '%s\n' hex > "$config"
 pass "omarchy-dictation marks a recording while one may be running"
 
 cat > "$test_tmp/bin/omarchy-dictation-future-backend" <<'SH'
@@ -255,7 +281,7 @@ pass "Voxtype retries incomplete model and service setup without replacing confi
 if DICTATION_EXIT=7 omarchy-dictation-use superwhisper > "$test_tmp/output" 2>&1; then fail "failed stop must prevent switching"; fi
 [[ $(cat "$config") == "voxtype" ]] || fail "failed stop preserves selection"
 omarchy-dictation-use superwhisper
-[[ $(cat "$DICTATION_LOG") == $'voxtype status\nvoxtype record stop\nvoxtype status\nvoxtype record stop' ]] || fail "switch stops the previous backend"
+[[ $(cat "$DICTATION_LOG") == $'voxtype status\nvoxtype record stop\nvoxtype status\nvoxtype record stop\nvoxtype status' ]] || fail "switch stops the previous backend"
 [[ $(cat "$config") == "superwhisper" ]] || fail "successful stop permits switching"
 : > "$DICTATION_LOG"
 omarchy-dictation-use superwhisper
@@ -294,8 +320,11 @@ lua - <<'LUA' || fail "dictation shortcuts require a selection without limiting 
 local root = os.getenv("ROOT")
 local cfg = os.getenv("XDG_CONFIG_HOME") .. "/omarchy/defaults/dictation"
 package.path = root .. "/?.lua;" .. package.path
-local selected, installed, bindings, ran = nil, true, {}, {}
-hl = { exec_cmd = function(command) table.insert(ran, command) end }
+local selected, installed, bindings, ran, on_key = nil, true, {}, {}, nil
+hl = {
+  exec_cmd = function(command) table.insert(ran, command) end,
+  on = function(event, handler) if event == "input.keyboard.key" then on_key = handler end end,
+}
 local function set_selected(value)
   selected = value
   if value then
@@ -337,8 +366,13 @@ os.remove(recording)
 escape[3]()
 assert(#ran == 0, "Escape spawns nothing while no recording is marked")
 assert(io.open(recording, "w")):close()
+on_key(133, 0, 1)
 escape[3]()
-assert(ran[1] == "omarchy-dictation cancel" and #ran == 1, "Escape cancels a marked recording")
+assert(#ran == 0, "Super + Escape opens the System menu and cancels nothing")
+on_key(133, 0, 0)
+on_key(108, 0, 1)
+escape[3]()
+assert(ran[1] == "omarchy-dictation cancel" and #ran == 1, "Escape cancels a marked recording, with Right Alt held to dictate")
 assert(o.dictation_installed(), "personal dictation keys see the installed backend")
 bindings, installed = {}, false
 dofile(root .. "/default/hypr/bindings/dictation.lua")
@@ -357,6 +391,7 @@ push_to_talk() {
   lua - <<'LUA'
 local root = os.getenv("ROOT")
 package.path = root .. "/?.lua;" .. package.path
+hl = { on = function() end }
 o = {
   cmd_missing = function() return false end,
   bind = function() end,

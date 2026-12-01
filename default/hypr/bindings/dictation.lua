@@ -46,11 +46,17 @@ if o.dictation_installed() then
     o.bind_hold(key, "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop", hold)
   end
 
-  -- Escape still reaches the app, and cancels only while omarchy-dictation marks
-  -- a recording, so it spawns nothing the rest of the time.
+  -- Escape always reaches the app and cancels only while omarchy-dictation marks a recording.
+  -- Held Shift, Ctrl, Left Alt or Super make it another shortcut, like the System menu.
   local recording = (os.getenv("XDG_RUNTIME_DIR") or "") .. "/omarchy-dictation-recording"
+  local modifiers, held = { [37] = true, [50] = true, [62] = true, [64] = true, [105] = true, [133] = true, [134] = true }, {}
+  hl.on("input.keyboard.key", function(code, _, state)
+    if modifiers[code] then
+      held[code] = state ~= 0 or nil
+    end
+  end)
   local function cancel()
-    local marker = io.open(recording, "r")
+    local marker = next(held) == nil and io.open(recording, "r")
     if marker then
       marker:close()
       hl.exec_cmd("omarchy-dictation cancel")
