@@ -227,3 +227,20 @@ LUA
 else
   skip "lua is not installed"
 fi
+
+# Squircle corners and inactive dimming are both window choices. Neither row
+# may drop the other when the menu files are merged.
+node - "$ROOT" <<'JS'
+const root = process.argv[2]
+const menu = require(root + "/shell/plugins/menu/MenuModel.js")
+const fs = require("fs")
+const items = menu.parseMenuJsonc(fs.readFileSync(root + "/default/omarchy/omarchy-menu.jsonc", "utf8"))
+const ids = new Set(items.map(item => item.id))
+for (const id of ["appearance.windows.corners.squircle", "appearance.windows.focus.dim", "appearance.windows.dim-borders-on"]) {
+  if (!ids.has(id)) {
+    console.error("missing " + id)
+    process.exit(1)
+  }
+}
+JS
+pass "squircle corners, dimmed borders, and inactive dimming all stay in the window menu"
