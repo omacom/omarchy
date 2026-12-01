@@ -93,12 +93,13 @@ PanelWindow {
     releaseLauncherHover(point)
     return launcherHoverLocked
   }
+  readonly property bool fullyTucked: window.tucked && !tuckMotion.running && body.tuckTarget > 0 && body.tuck >= body.tuckTarget - 0.5
   readonly property bool pinsHeldOpen: pinsExpanded || dragging || externalDropActive
   property bool pinPressActive: false
   property real pressedPinsProgress: 0
   property real pinsProgress: pinPressActive ? pressedPinsProgress : (!collapsePins || pinsHeldOpen ? 1 : 0)
   Behavior on pinsProgress {
-    enabled: window.shown && !window.pinPressActive
+    enabled: window.shown && !window.pinPressActive && !window.fullyTucked
     NumberAnimation {
       id: pinsMotion
       duration: Style.duration(window.pinsHeldOpen ? 250 : 170)
@@ -110,11 +111,15 @@ PanelWindow {
     id: collapseTimer
     interval: 225
     onTriggered: {
-      if (!pinsHover.hovered && !bodyHover.hovered && !pinGapHover.hovered && !window.dragging && !window.menuOpen && window.insertIndex < 0)
+      // Let an auto-hiding dock slide straight off the edge before folding its
+      // pins; collapsing while tucking shifts the centered dock sideways.
+      if (!window.tucked && (!window.autohide || edgeHover.hovered)
+          && !pinsHover.hovered && !bodyHover.hovered && !pinGapHover.hovered
+          && !window.dragging && !window.menuOpen && window.insertIndex < 0)
         window.pinsExpanded = false
     }
   }
-  onContentShownChanged: if (!contentShown) pinsExpanded = false
+  onFullyTuckedChanged: if (fullyTucked) pinsExpanded = false
   onCollapsePinsChanged: pinsExpanded = false
 
   readonly property int gap: Style.spacing.xs
@@ -302,6 +307,7 @@ PanelWindow {
     closeMenu()
     endMove()
     window.revealed = false
+    window.pinsExpanded = false
   }
   Component.onCompleted: if (dock) dock.readMode(workspaceId)
 
