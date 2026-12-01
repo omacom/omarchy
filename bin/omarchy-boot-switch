@@ -114,10 +114,19 @@ boot_order() {
   efibootmgr | sed -n 's/^BootOrder: //p'
 }
 
+esp_partuuid() {
+  local source partuuid
+  source=$(findmnt -n -o SOURCE --mountpoint "$ESP") || return 1
+  [[ -n $source ]] || return 1
+  partuuid=$(lsblk -no PARTUUID "$source") || return 1
+  [[ -n $partuuid ]] || return 1
+  printf '%s\n' "$partuuid"
+}
+
 # The NVRAM entry whose loader is on this ESP at the given path.
 boot_entry_for() {
   local path=$1 partuuid
-  partuuid=$(lsblk -no PARTUUID "$(findmnt -n -o SOURCE --mountpoint "$ESP")")
+  partuuid=$(esp_partuuid) || return 0
   # Through ENVIRON: awk -v would read the backslashes in the path as escapes.
   [[ -n $partuuid ]] || return 0
   # awk reads to the end: leaving early could kill efibootmgr with SIGPIPE,
@@ -131,6 +140,19 @@ boot_entry_for() {
 
 started_by_systemd_boot() {
   [[ $(efivar_string LoaderInfo) == systemd-boot* ]]
+}
+
+# True when systemd-boot reported running from this ESP at LOADER_PATH. Used in
+# trial confirmation when firmware honours BootNext but leaves BootCurrent stale
+# (observed as 0000 on Dell XPS 16 BIOS 1.12.0).
+started_our_loader() {
+  local partuuid loader_partuuid image expected
+  partuuid=$(esp_partuuid) || return 1
+  loader_partuuid=$(efivar_string LoaderDevicePartUUID)
+  image=$(efivar_string LoaderImageIdentifier)
+  image=${image#\\}
+  expected=${LOADER_PATH#\\}
+  [[ -n $partuuid && ${loader_partuuid,,} == "${partuuid,,}" && ${image,,} == "${expected,,}" ]]
 }
 
 # --- preflight -----------------------------------------------------------------
@@ -529,11 +551,13 @@ confirm() {
   [[ -f $STORE/state ]] || return 0
   local loader_entry current
   loader_entry=$(state_get loader_entry)
-  current=$(boot_current)
 
   case $(phase) in
   trial)
-    if started_by_systemd_boot && [[ $current == "$loader_entry" ]] && live_root && omarchy-boot-sync verify >/dev/null; then
+    current=$(boot_current)
+    if started_by_systemd_boot && [[ -n $loader_entry && -n $current ]] &&
+      { [[ $current == "$loader_entry" ]] || started_our_loader; } &&
+      live_root && omarchy-boot-sync verify >/dev/null; then
       loader_first "$loader_entry"
       state_set phase promoted
       notice trialUp
@@ -543,7 +567,8 @@ confirm() {
     fi
     ;;
   promoted)
-    if started_by_systemd_boot && [[ $current == "$loader_entry" ]] && live_root; then
+    current=$(boot_current)
+    if started_by_systemd_boot && [[ -n $loader_entry && $current == "$loader_entry" ]] && live_root; then
       finalize
     elif ! started_by_systemd_boot && [[ -n $(state_get final_step) ]]; then
       # The finish has begun removing Limine, so falling back to it can't hold.
