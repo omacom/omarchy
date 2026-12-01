@@ -407,16 +407,16 @@ PanelWindow {
   // Along a side it is as wide as the slots: icons are as wide as they get
   // more often than as tall, and a slim shelf pinches them.
   Rectangle {
-    readonly property int inset: window.vertical ? 0 : window.iconInset - Style.spacing.sm
+    readonly property int inset: window.iconInset - Style.spacing.sm
     readonly property int past: Style.spacing.xxs
 
     visible: window.backdrop && window.present && body.tuck < window.slotSize + window.gap
     opacity: body.opacity
     color: Util.alpha(Commons.Color.background, 0.35)
     radius: Math.round(window.slotSize * 0.2)
-    x: window.vertical ? body.x + inset : body.x - past
+    x: window.vertical ? body.x : body.x - past
     y: window.vertical ? body.y - past : body.y + inset
-    width: window.vertical ? body.width - inset * 2 : body.width + past * 2
+    width: window.vertical ? body.width : body.width + past * 2
     height: window.vertical ? body.height + past * 2 : body.height - inset * 2
   }
 
