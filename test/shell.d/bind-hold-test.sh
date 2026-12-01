@@ -9,8 +9,11 @@ require_command lua
 HOME="$(mktemp -d)" OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "hold bindings pair each release with its press"
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 
-local binds, ran = {}, {}
+local binds, ran, on_key = {}, {}, nil
 hl = setmetatable({
+  on = function(event, handler)
+    if event == "input.keyboard.key" then on_key = handler end
+  end,
   dsp = setmetatable({}, {
     __index = function(_, name)
       return function(arg) return { dsp = name, arg = arg } end
@@ -67,6 +70,25 @@ o.bind_hold("SUPER + Z", "Start", hl.dsp.exec_cmd("start-dsp"), "Stop", function
 assert(ran_since(binds[3].dispatcher) == "exec_cmd start-dsp", "dispatchers are dispatched")
 assert(ran_since(binds[4].dispatcher) == "stop-fn", "functions are called")
 assert(ran_since(binds[2].dispatcher) == "", "each hold binding tracks its own press")
+
+-- Hyprland skips the release bind while the screen is locked or an app
+-- inhibits shortcuts, so the held key's own raw release ends the hold too.
+local function key(code, state) return function() on_key(code, 0, state) end end
+o.bind_hold("ALT + Alt_R", "Start", "start-cmd", "Stop", "stop-cmd")
+local alt_press, alt_release = binds[#binds - 1], binds[#binds]
+key(108, 1)()
+assert(ran_since(alt_press.dispatcher) == "start-cmd", "the hold starts on its press")
+assert(ran_since(function() key(38, 1)() key(38, 0)() end) == "", "another key typed during the hold ends nothing")
+assert(ran_since(key(108, 0)) == "stop-cmd", "the held key's own release ends the hold without its release bind")
+assert(ran_since(alt_release.dispatcher) == "", "a release bind firing after it runs nothing more")
+assert(ran_since(function() key(108, 1)() key(108, 0)() end) == "", "a release whose press bind never ran, like AltGr typing, ends nothing")
+
+o.bind_hold("SUPER + mouse:275", "Start", "start-cmd", "Stop", "stop-cmd")
+local mouse_press, mouse_release = binds[#binds - 1], binds[#binds]
+key(133, 1)()
+ran_since(mouse_press.dispatcher)
+assert(ran_since(key(133, 0)) == "", "a key released during a mouse hold doesn't end it")
+assert(ran_since(mouse_release.dispatcher) == "stop-cmd", "a mouse hold ends on its release bind")
 LUA
 pass "hold bindings pair each release with its press"
 

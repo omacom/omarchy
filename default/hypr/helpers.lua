@@ -266,6 +266,29 @@ local function hold_marker(keys)
   return runtime .. "/hypr/" .. signature .. "/omarchy-held-" .. keys:gsub("[^%w]", "_")
 end
 
+-- A held key's raw release runs the releases of the holds it started. Hyprland
+-- hands Lua each key event before any bind, so a press bind sees its key here.
+local last_key, held_keys = nil, nil
+
+local function watch_held_keys()
+  if held_keys then
+    return
+  end
+
+  held_keys = {}
+  hl.on("input.keyboard.key", function(code, _, state)
+    if state == 1 then
+      last_key = code
+    elseif state == 0 and held_keys[code] then
+      local releases = held_keys[code]
+      held_keys[code] = nil
+      for release in pairs(releases) do
+        release()
+      end
+    end
+  end)
+end
+
 -- Bind one action to a key's press and another to its release, as for
 -- push-to-talk. Hyprland skips a plain release bind once another key or mouse
 -- button is released during the hold, or once the modifiers have changed, so
@@ -274,10 +297,17 @@ end
 -- did, so letting go of the key without the rest of the chord does nothing. It
 -- is also non-consuming: a release bind that ignores modifiers would otherwise
 -- take the key from apps whenever it is pressed with other modifiers, such as
--- Shift+F9, or without them, such as a plain x for SUPER + X.
+-- Shift+F9, or without them, such as a plain x for SUPER + X. Hyprland still
+-- skips that half while the screen is locked or an app inhibits shortcuts, so
+-- the key's raw release ends the hold too, and whichever comes first runs once.
 function o.bind_hold(keys, press_description, press, release_description, release, options)
   local held = false
   local marker = hold_marker(keys)
+  -- A mouse button sends no key event, so only the release bind ends its hold.
+  local keyboard = not keys:find("mouse:", 1, true)
+  if keyboard then
+    watch_held_keys()
+  end
   press, release = command_from(press, press_description), command_from(release, release_description)
 
   local function run(dispatcher)
@@ -294,8 +324,14 @@ function o.bind_hold(keys, press_description, press, release_description, releas
     run(release)
   end
 
+  local on_release
+
   local function on_press()
     held = true
+    if keyboard and last_key then
+      held_keys[last_key] = held_keys[last_key] or {}
+      held_keys[last_key][on_release] = true
+    end
     if marker then
       local file = io.open(marker, "w")
       if file then
@@ -305,7 +341,7 @@ function o.bind_hold(keys, press_description, press, release_description, releas
     run(press)
   end
 
-  local function on_release()
+  function on_release()
     if held then
       held = false
       if marker then
