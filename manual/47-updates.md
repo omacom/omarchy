@@ -8,15 +8,11 @@ When a new release is out, a circle arrow icon appears to the right of your cloc
 
 ### What's new
 
-After an update into a new release, that icon turns into a sparkle. Click it for a short tour of what changed: one page per new feature, with its hotkey and a button to try it, ending on a link to the full release post. Arrow keys move through it, Enter tries the feature, and Esc closes the tour. Once you've closed it or reached the end, the sparkle goes away, and the tour stays under _Update > What's New_ in the Omarchy menu (or `omarchy update whats new` in the terminal).
+After an update into a new release, that icon turns into a sparkle. Click it to see what changed. A release that comes with a tour opens on it: one page per new feature, with its hotkey and a button to try it. Otherwise you get the release's full notes. Once you close it, the sparkle goes away.
 
-### Changelog
+The same overlay opens any time from _Update > What's New_ in the Omarchy menu, `omarchy update whats new`, or `omarchy changelog`. A sidebar on the left lists every Omarchy release, newest first, each with its tags (including release candidates and patch releases). Releases marked with a sparkle have a tour; every tag opens its full release notes, fetched from the [Omarchy releases](https://github.com/omacom/omarchy/releases) page.
 
-_Update > Changelog_ opens the release notes for every Omarchy version, fetched from the [Omarchy releases](https://github.com/omacom/omarchy/releases) page when you open it.
-
-The last fetched copy is kept in `~/.cache/omarchy/`. Releases are grouped one feature version per tab, newest first, and the changelog opens straight onto the newest version.
-
-Switch versions with `←`/`→` (or `h`/`l`) or by clicking a tab. Scroll with `j`/`k`, `d`/`u` for half a page, `Space`/`b` for a full page, and `g`/`G` to jump to the top or bottom. Press `q` or `Esc` to close it. Click a link or an image to open it in your browser. When GitHub can't be reached, the last fetched copy is shown with a note saying so.
+Move through the sidebar with `Ctrl+j`/`Ctrl+k` (or `Ctrl+↓`/`Ctrl+↑`), or click a release. A release that has both a tour and full notes switches between them with `Ctrl+h`/`Ctrl+l` (or `Ctrl+←`/`Ctrl+→`). In a tour, `h`/`l` (or `←`/`→`) turn the pages, `Enter` tries the feature, and the last page leads on to the full notes. In the notes, `j`/`k` (or `↓`/`↑`) scroll, `d`/`u` or `Ctrl+d`/`Ctrl+u` by half a page, `Space`/`b` or `Ctrl+f`/`Ctrl+b` by a page, and `g`/`G` jump to the top or bottom; click a link or an image to open it in your browser. Press `q` or `Esc` to close it. The last fetched notes are kept in `~/.cache/omarchy/`, and shown with a note saying so when GitHub can't be reached.
 
 ### What an update does
 

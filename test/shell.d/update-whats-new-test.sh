@@ -64,11 +64,9 @@ if TEST_PACKAGE=omarchy-dev notes --pending >/dev/null; then
 fi
 pass "edge and dev, on omarchy-dev, are not prompted"
 
-if TEST_VERSION=4.6.0-1 notes --pending >/dev/null; then
-  fail "a release without notes of its own offers nothing"
-fi
-[[ $(TEST_VERSION=4.6.0-1 notes | jq -r .release) == "4.5" ]] || fail "the menu falls back to the newest notes"
-pass "a release without notes offers nothing, and the menu shows the newest"
+[[ $(TEST_VERSION=4.6.0-1 notes --pending) == "4.6" ]] || fail "a release without notes is offered, for its full release notes"
+[[ $(TEST_VERSION=4.6.0-1 notes | jq -r .release) == "4.5" ]] || fail "asked for none, a release without notes shows the newest notes"
+pass "a release without notes is offered for its full notes, and asked for none shows the newest"
 
 shown=$(notes)
 expect "$(jq -c '[.release, .pending, (.items | map(.title))]' <<<"$shown")" '["4.5",true,["Hotkeys moved","Elsewhen"]]' \
@@ -92,6 +90,31 @@ if notes ../4.5 >/dev/null 2>&1 || notes 4.9 >/dev/null 2>&1; then
 fi
 pass "only a release with notes can be named"
 
+# The overlay's data: one group per feature release, newest first, each saying
+# whether it ships a summary. A summary with no published notes yet is a group
+# of its own, and the installed package names its tag, RCs included.
+cat >"$stub_bin/curl" <<'STUB'
+#!/bin/bash
+cat "$TEST_RELEASES"
+STUB
+chmod +x "$stub_bin/curl"
+cat >"$test_tmp/releases.json" <<'JSON'
+[
+  { "tag_name": "v4.6.0-rc1", "prerelease": true, "published_at": "2026-11-27T00:58:21Z", "body": "Text\n<img src=\"https://example.com/a.png\" width=\"10\" height=\"5\">\n\n---\nMore\n## Fixes ##\n```\nomarchy update\n```" },
+  { "tag_name": "v4.4.1", "body": "Fix" },
+  { "tag_name": "v4.4.0", "body": "New" },
+  { "tag_name": "nightly", "body": "Skipped" }
+]
+JSON
+data=$(TEST_RELEASES="$test_tmp/releases.json" TEST_VERSION=4.6.0rc1-1 HOME="$test_tmp/home" OMARCHY_PATH="$tree" \
+  PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-changelog" --data)
+expect "$(jq -c '[.installed, .pending, (.groups | map([.release, .summary, (.releases | map(.tag))]))]' <<<"$data")" \
+  '["v4.6.0-rc1","4.6",[["4.6",false,["v4.6.0-rc1"]],["4.5",true,[]],["4.4",true,["v4.4.1","v4.4.0"]]]]' \
+  "the changelog groups tags by feature release, marks summaries, and names the installed tag"
+expect "$(jq -c '.groups[0].releases[0] | [.prerelease, (.blocks | map(.type)), (.blocks[4] | [.level, .text]), .blocks[5].text]' <<<"$data")" \
+  '[true,["markdown","image","rule","markdown","heading","code"],[2,"Fixes"],"omarchy update"]' \
+  "release notes split into text, image, rule, heading and code blocks"
+
 # Every shipped notes file parses, and every command a Try button starts with
 # still exists.
 for file in "$ROOT"/default/omarchy/whats-new/*.jsonc; do
@@ -104,3 +127,21 @@ for file in "$ROOT"/default/omarchy/whats-new/*.jsonc; do
   done < <(sed '/^[[:space:]]*\/\//d' "$file" | jq -r '.items[].try.action // empty | split(" ")[0] | select(startswith("omarchy-"))')
   pass "the shipped $release notes parse and their Try commands exist"
 done
+
+# Qt paints Markdown links in the platform palette's colour and code in the
+# system's fixed font, so the overlay rewrites both as HTML in the shell's:
+# every kind of link, and code spans, but nothing inside a code span or fence.
+run_node_test <<'JS'
+const qml = require('fs').readFileSync(path.join(root, 'shell/plugins/changelog/Changelog.qml'), 'utf8')
+const themed = new Function('markdown', 'color', 'family', /function themedMarkdown\(markdown, color, family\) \{([\s\S]*?)\n  \}\n/.exec(qml)[1])
+const md = (text) => themed(text, { r: 1, g: 0, b: 0 }, 'monospace')
+const a = (url, label) => `<a href="${url}" style="color:#ff0000">${label}</a>`
+const code = (text) => `<span style="font-family:'monospace'; background-color:rgba(255,255,255,0.08)">${text}</span>`
+assertEqual(md('[Quattro](https://o.org/q "t"), <https://g.com/x> and https://o.org/n/.'),
+  `${a('https://o.org/q', 'Quattro')}, ${a('https://g.com/x', 'https://g.com/x')} and ${a('https://o.org/n/', 'https://o.org/n/')}.`,
+  'Markdown links, autolinks and bare URLs take the theme colour')
+assertEqual(md('[[shot](https://i/x.png)](https://i/x.png)'), a('https://i/x.png', 'shot'), 'a linked image keeps one link')
+assertEqual(md('run `curl *x* https://e.com <y>` now'), `run ${code('curl \\*x\\* https://e\\.com &lt;y&gt;')} now`,
+  'a code span keeps its text as written, links and emphasis included')
+assertEqual(md("it`s\n```\nhttps://f.com\n```"), "it`s\n```\nhttps://f.com\n```", 'a lone backtick and a fence stay as written')
+JS

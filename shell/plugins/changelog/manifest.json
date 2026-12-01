@@ -4,7 +4,7 @@
   "name": "Changelog",
   "version": "1.0.0",
   "author": "Omarchy",
-  "description": "Browse the Omarchy release changelog",
+  "description": "What's new in Omarchy, and every release's notes",
   "kinds": [
     "overlay"
   ],

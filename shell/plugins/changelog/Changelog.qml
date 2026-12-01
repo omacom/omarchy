@@ -2,10 +2,24 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
+import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
+// Omarchy's releases, floating on the same heavy scrim as the Wi-Fi QR and
+// speed test overlays, with no card around them. A sidebar lists every release
+// tag under its feature release. A feature release that ships a what's-new
+// summary (default/omarchy/whats-new/, see docs/whats-new.md) opens on it: a
+// short tour, one feature a page, with its hotkey and a button to try it. Every
+// tag opens on its full release notes from GitHub.
+//
+// Summoned by `omarchy changelog`, and by omarchy-update-whats-new from the
+// update icon, the menu or a terminal with {"release": "4.5"}. It opens on the
+// named release, or else on the installed one. The update icon offers the
+// installed release until it has been seen: closing the overlay after looking
+// at that release marks it seen. Trying a feature closes it without that, so
+// the icon stays to come back to.
 Item {
   id: root
 
@@ -14,42 +28,64 @@ Item {
   property var manifest: null
 
   property bool opened: false
-  property var groups: []
-  // The chip the user has selected, and the group whose notes are on screen.
-  // They differ only while a switch is waiting to be committed.
-  property int currentIndex: 0
-  property int renderedIndex: -1
-  property bool linkHovered: false
   property bool loading: false
   property bool failed: false
   property bool offline: false
+  property string installedTag: ""
+  property string pendingRelease: ""
+  property string requestedRelease: ""
+  // Looking at the pending release is what marks it seen on close.
+  property bool sawPending: false
 
-  readonly property var renderedGroup: renderedIndex >= 0 && renderedIndex < groups.length ? groups[renderedIndex] : []
+  // One row per selectable thing in the sidebar: a feature release's header,
+  // which opens its summary, and each of its tags, which open their notes.
+  property var groups: []
+  property var rows: []
+  // The row the user has selected, and the row on screen. They differ only
+  // while a switch is waiting to be committed.
+  property int currentRow: -1
+  property int renderedRow: -1
 
-  // Shares the [menu] surface tokens, like the other overlays. Links and the
-  // selected chip take the menu's selected text (the theme accent by
-  // default); dates, rules and placeholders take the theme's muted color.
-  property color background: Commons.Color.menu.background
-  property color foreground: Commons.Color.menu.text
-  property color border: Commons.Color.menu.border
-  property var borderSpec: Border.surfaceSpec("menu", "border", border, Math.max(1, Style.space(2)))
-  property color scrim: Commons.Color.menu.scrim
-  property color selectedBackground: Commons.Color.menu.selectedBackground
-  property color selectedText: Commons.Color.menu.selectedText
-  property color muted: Commons.Color.muted
-  property color placeholder: Qt.rgba(foreground.r, foreground.g, foreground.b, 0.06)
-  readonly property int cornerRadius: Style.cornerRadius
-  property string fontFamily: Style.font.menuFamily
-  property int contentMargin: Style.spacing.panelPadding
-  property int headerHeight: Math.max(Style.space(34), Style.font.title + Style.spacing.controlPaddingY * 2)
-  property int contentSpacing: Style.spacing.md
-  property int cardWidth: Math.min(Style.space(980), panel.width - Style.gapsOut * 2)
-  property int cardHeight: Math.min(Style.space(760), panel.height - Style.gapsOut * 2)
-  readonly property int lineStep: Math.max(18, Style.font.body + Style.space(2))
+  // Summaries by feature release, as omarchy-update-whats-new-notes prints
+  // them: undefined while not asked for, null when they couldn't be read.
+  property var summaries: ({})
+  property string summaryLoading: ""
 
-  // Laying out a version's notes is the expensive part, and holding an arrow
-  // key would otherwise lay out every version it passes. The chip follows the
-  // key at once; the notes follow once the selection has settled.
+  // The tour of the summary on screen.
+  property int page: 0
+  // Which way the last page turn went, for the slide in: 1 forward, -1 back.
+  property int direction: 1
+  property bool linkHovered: false
+
+  readonly property var shownRow: renderedRow >= 0 && renderedRow < rows.length ? rows[renderedRow] : null
+  readonly property bool showingSummary: !!shownRow && shownRow.kind === "release"
+  readonly property var shownRelease: shownRow && shownRow.kind === "tag" ? groups[shownRow.group].releases[shownRow.tag] : null
+  readonly property var summary: showingSummary ? summaries[shownRow.release] : undefined
+  readonly property var items: summary && summary.items ? summary.items : []
+  readonly property int pageCount: summary ? items.length + 1 : 0
+  readonly property bool onLastPage: page >= items.length
+  readonly property var item: summary && !onLastPage ? items[page] : null
+  readonly property var shownGroup: shownRow ? groups[shownRow.group] : null
+  // A release that has both a summary and notes switches between them.
+  readonly property bool canSwitch: !!shownGroup && shownGroup.summary === true && shownGroup.releases.length > 0
+  readonly property int notesRow: showingSummary ? notesRowFor(shownRow.group) : -1
+
+  // The scrim is a fixed near-black regardless of theme, so text on it needs
+  // a fixed light palette, not the themed foreground.
+  readonly property color onScrim: "white"
+  readonly property color onScrimDim: Qt.rgba(1, 1, 1, 0.55)
+  readonly property color onScrimFaint: Qt.rgba(1, 1, 1, 0.22)
+  readonly property color onScrimUrgent: "#ff6b6b"
+  readonly property color placeholder: Qt.rgba(1, 1, 1, 0.06)
+  readonly property string fontFamily: Style.font.family
+  // Release notes read at the tour's text size, a step above the shell's
+  // control text; both follow the theme's [font] base-size.
+  readonly property int readingSize: Style.font.title
+  readonly property int lineStep: Math.max(18, readingSize + Style.space(2))
+
+  // Laying out a release's notes is the expensive part, and holding an arrow
+  // key would otherwise lay out every release it passes. The sidebar follows
+  // the key at once; the notes follow once the selection has settled.
   Timer {
     id: renderTimer
     interval: 120
@@ -57,15 +93,26 @@ Item {
   }
 
   function open(payloadJson) {
-    root.opened = true
+    var payload = {}
+    try { payload = JSON.parse(payloadJson || "{}") || {} } catch (e) {}
+    root.requestedRelease = payload.release !== undefined ? String(payload.release) : ""
     root.groups = []
-    root.currentIndex = 0
-    root.renderedIndex = -1
+    root.rows = []
+    root.currentRow = -1
+    root.renderedRow = -1
+    root.summaries = ({})
+    root.sawPending = false
     root.loading = true
     root.failed = false
     root.offline = false
+    root.opened = true
     fetchProc.running = true
-    Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    // The window is instantiated hidden, so the content's `focus: true` is
+    // evaluated before the surface is mapped and Escape would land nowhere.
+    // Re-acquire after mapping.
+    Qt.callLater(function() {
+      if (root.opened) keyCatcher.forceActiveFocus()
+    })
   }
 
   function close() {
@@ -73,10 +120,19 @@ Item {
     root.opened = false
   }
 
-  function dismiss() {
-    root.close()
+  function hide() {
     if (root.shell && typeof root.shell.hide === "function")
       root.shell.hide((root.manifest && root.manifest.id) || "omarchy.changelog")
+    else close()
+  }
+
+  // Closing after looking at the pending release is having seen it.
+  function dismiss() {
+    if (root.sawPending && root.pendingRelease !== "") {
+      Util.execArgv([root.omarchyPath + "/bin/omarchy-update-whats-new-seen", root.pendingRelease])
+      root.pendingRelease = ""
+    }
+    hide()
   }
 
   function toggle() {
@@ -84,28 +140,243 @@ Item {
     else root.open("{}")
   }
 
-  function selectVersion(index) {
-    if (index < 0 || index >= root.groups.length) return
-    root.currentIndex = index
-    versionScroller.positionViewAtIndex(index, ListView.Contain)
+  function finishFetch(text) {
+    root.loading = false
+    var parsed = null
+    try { parsed = JSON.parse(text || "") } catch (e) {}
+    if (!parsed || !Array.isArray(parsed.groups) || parsed.groups.length === 0) {
+      root.failed = true
+      return
+    }
+    root.offline = parsed.offline === true
+    root.installedTag = String(parsed.installed || "")
+    root.pendingRelease = String(parsed.pending || "")
+    root.groups = parsed.groups
+    root.rows = buildRows(parsed.groups)
+    var start = startRow()
+    root.currentRow = start
+    sidebar.positionViewAtIndex(Math.max(0, start), ListView.Contain)
+    root.renderSelected()
+  }
+
+  function buildRows(groups) {
+    var rows = []
+    for (var g = 0; g < groups.length; g++) {
+      var group = groups[g]
+      rows.push({ kind: "release", group: g, release: group.release, summary: group.summary === true, first: g === 0 })
+      for (var t = 0; t < group.releases.length; t++)
+        rows.push({ kind: "tag", group: g, tag: t, release: group.release, label: group.releases[t].tag })
+    }
+    return rows
+  }
+
+  function selectable(index) {
+    var row = root.rows[index]
+    return !!row && (row.kind === "tag" || row.summary)
+  }
+
+  function headerRowOf(group) {
+    for (var i = 0; i < root.rows.length; i++) {
+      if (root.rows[i].kind === "release" && root.rows[i].group === group) return i
+    }
+    return -1
+  }
+
+  // A summary's notes are its feature release's own: the vX.Y.0 tag. Before
+  // that is out, the installed tag when it belongs to the release, else the
+  // newest one.
+  function notesRowFor(group) {
+    var release = "v" + root.groups[group].release + ".0"
+    var installed = -1
+    var newest = -1
+    for (var i = 0; i < root.rows.length; i++) {
+      var row = root.rows[i]
+      if (row.kind !== "tag" || row.group !== group) continue
+      if (row.label === release) return i
+      if (row.label === root.installedTag) installed = i
+      if (newest < 0) newest = i
+    }
+    return installed >= 0 ? installed : newest
+  }
+
+  function showView(view) {
+    if (root.canSwitch && (view === "summary") !== root.showingSummary) switchView()
+  }
+
+  function switchView() {
+    if (!root.canSwitch) return
+    var target = root.showingSummary ? root.notesRow : headerRowOf(root.shownRow.group)
+    if (target < 0) return
+    selectRow(target)
+    renderSelected()
+  }
+
+  // The named release, else the one the update icon is offering, else the
+  // installed one: its summary when it has one, otherwise the installed tag
+  // when it belongs to it, otherwise its newest tag.
+  function startRow() {
+    var installedRelease = (root.installedTag.match(/^v(\d+\.\d+)/) || [])[1] || ""
+    var wanted = root.requestedRelease || root.pendingRelease || installedRelease
+    var header = -1
+    for (var i = 0; i < root.rows.length; i++) {
+      if (root.rows[i].kind === "release" && root.rows[i].release === wanted) { header = i; break }
+    }
+    if (header < 0) return nextSelectable(-1, 1)
+    if (root.rows[header].summary) return header
+    for (var j = header + 1; j < root.rows.length && root.rows[j].kind === "tag"; j++) {
+      if (root.rows[j].label === root.installedTag) return j
+    }
+    return nextSelectable(header, 1)
+  }
+
+  function nextSelectable(from, step) {
+    for (var i = from + step; i >= 0 && i < root.rows.length; i += step) {
+      if (selectable(i)) return i
+    }
+    return -1
+  }
+
+  function selectRow(index) {
+    if (!selectable(index)) return
+    root.currentRow = index
+    sidebar.positionViewAtIndex(index, ListView.Contain)
     renderTimer.restart()
   }
 
-  function switchVersion(delta) {
-    if (root.groups.length === 0) return
-    root.selectVersion((root.currentIndex + delta + root.groups.length) % root.groups.length)
+  function moveSelection(step) {
+    var next = nextSelectable(root.currentRow, step)
+    if (next >= 0) selectRow(next)
   }
 
   function renderSelected() {
-    if (root.renderedIndex === root.currentIndex) return
+    renderTimer.stop()
+    if (root.renderedRow === root.currentRow) return
     root.linkHovered = false
-    root.renderedIndex = root.currentIndex
+    root.renderedRow = root.currentRow
+    root.page = 0
     contentFlick.contentY = 0
+    var row = root.shownRow
+    if (row && row.release === root.pendingRelease) root.sawPending = true
+    loadSummary()
   }
 
-  function versionLabel(group) {
-    var first = group && group.length ? group[0] : null
-    return first ? "v" + first.major + "." + first.minor : ""
+  function loadSummary() {
+    if (!root.showingSummary || notesProc.running) return
+    var release = root.shownRow.release
+    if (root.summaries[release] !== undefined) return
+    root.summaryLoading = release
+    notesProc.command = [root.omarchyPath + "/bin/omarchy-update-whats-new-notes", release]
+    notesProc.running = true
+  }
+
+  // The output lands before the run is reported finished, so wait a turn
+  // before deciding nothing came.
+  function settleSummary() {
+    Qt.callLater(function() {
+      if (notesProc.running) return
+      if (root.summaryLoading !== "" && root.summaries[root.summaryLoading] === undefined)
+        root.storeSummary(root.summaryLoading, null)
+      root.loadSummary()
+    })
+  }
+
+  function storeSummary(release, value) {
+    var next = Object.assign({}, root.summaries)
+    next[release] = value
+    root.summaries = next
+  }
+
+  function go(next) {
+    if (root.pageCount === 0) return
+    var target = Math.max(0, Math.min(root.pageCount - 1, next))
+    if (target === root.page) return
+    root.direction = target > root.page ? 1 : -1
+    root.page = target
+    pageIn.restart()
+  }
+
+  function tryItem() {
+    if (!root.item || !root.item.try) return
+    var action = String(root.item.try.action || "")
+    // Out of the way first: the overlay holds the keyboard above everything
+    // the action could open.
+    hide()
+    if (action !== "") Util.execDetached(action)
+  }
+
+  function openPost() {
+    var post = root.summary ? String(root.summary.post || "") : ""
+    dismiss()
+    if (post !== "") Util.execArgv(["omarchy-launch-webapp", post])
+  }
+
+  function activate() {
+    if (!root.showingSummary || !root.summary) return
+    if (!root.onLastPage) {
+      if (root.item.try) tryItem()
+      else go(root.page + 1)
+    } else if (root.notesRow >= 0) root.switchView()
+    else if (root.summary.post) openPost()
+    else dismiss()
+  }
+
+  // Qt's Markdown importer paints links in the Qt application palette's link
+  // colour and ignores Text.linkColor, and sets inline code in the system's
+  // fixed font at its own size (see qtextmarkdownimporter.cpp), so neither
+  // would follow the shell. It inserts inline HTML as HTML, so every link
+  // becomes an anchor in `color` (Markdown links, <autolinks>, bare URLs),
+  // and every code span a span in `family` at the text's own size, on a faint
+  // tint. Code fences arrive as blocks of their own (see print_data in
+  // bin/omarchy-changelog), but are left alone here too.
+  function themedMarkdown(markdown, color, family) {
+    var hex = "#" + [color.r, color.g, color.b].map(function(v) {
+      return ("0" + Math.round(v * 255).toString(16)).slice(-2)
+    }).join("")
+    function escaped(text) {
+      return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    }
+    function anchor(url, label) {
+      return '<a href="' + url.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '" style="color:' + hex + '">' + escaped(label) + "</a>"
+    }
+    // Backslashes keep Markdown from reading the code's punctuation as
+    // emphasis or links on its way into the span.
+    function codeSpan(code) {
+      return '<span style="font-family:\'' + String(family).replace(/'/g, "") + '\'; background-color:rgba(255,255,255,0.08)">'
+        + escaped(code.replace(/[\\`*_{}\[\]()#+\-.!|~]/g, "\\$&")) + "</span>"
+    }
+    function rewrite(text) {
+      var anchors = []
+      function hold(html) {
+        anchors.push(html)
+        return "\u0000" + (anchors.length - 1) + "\u0000"
+      }
+      text = text.replace(/\[([^\[\]]+)\]\((https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\)/g, function(match, label, url) { return hold(anchor(url, label)) })
+      // A linked image arrives as a link inside a link (see inline_image_links
+      // in bin/omarchy-changelog): keep the inner one.
+      text = text.replace(/\[(\u0000\d+\u0000)\]\(https?:\/\/[^)\s]+\)/g, "$1")
+      text = text.replace(/<(https?:\/\/[^>\s]+)>/g, function(match, url) { return hold(anchor(url, url)) })
+      text = text.replace(/(^|[\s(])(https?:\/\/[^\s<>()\u0000]*[^\s<>().,;:!?'"\u0000])/g, function(match, lead, url) { return lead + hold(anchor(url, url)) })
+      return text.replace(/\u0000(\d+)\u0000/g, function(match, index) { return anchors[Number(index)] })
+    }
+    var fence = false
+    return String(markdown).split("\n").map(function(line) {
+      if (/^\s{0,3}(```|~~~)/.test(line)) {
+        fence = !fence
+        return line
+      }
+      if (fence) return line
+      // Split on backticks, every other piece is a code span; a backtick
+      // without a partner is left as written.
+      var pieces = line.split("`")
+      var paired = pieces.length % 2 ? pieces.length : pieces.length - 1
+      var out = rewrite(pieces[0])
+      for (var i = 1; i < pieces.length; i++) {
+        if (i % 2 && i < paired) out += codeSpan(pieces[i])
+        else if (i % 2) out += "`" + rewrite(pieces[i])
+        else out += rewrite(pieces[i])
+      }
+      return out
+    }).join("\n")
   }
 
   function formatDate(value) {
@@ -125,26 +396,6 @@ Item {
     contentFlick.contentY = Math.max(0, Math.min(maxScroll, contentFlick.contentY + delta))
   }
 
-  function finishFetch(text) {
-    root.loading = false
-    var parsed = null
-    try {
-      parsed = JSON.parse(text || "")
-    } catch (e) {
-      parsed = null
-    }
-    if (!parsed || !Array.isArray(parsed.groups) || parsed.groups.length === 0) {
-      root.failed = true
-      return
-    }
-    root.failed = false
-    root.offline = parsed.offline === true
-    root.groups = parsed.groups
-    root.currentIndex = 0
-    root.renderSelected()
-    versionScroller.positionViewAtBeginning()
-  }
-
   Process {
     id: fetchProc
     command: [root.omarchyPath + "/bin/omarchy-changelog", "--data"]
@@ -160,6 +411,23 @@ Item {
     }
   }
 
+  Process {
+    id: notesProc
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var parsed = null
+        try { parsed = JSON.parse(String(text || "")) } catch (e) {}
+        if (parsed && Array.isArray(parsed.items)) root.storeSummary(String(parsed.release), parsed)
+      }
+    }
+    // A run that ends, or never starts, without printing usable output
+    // couldn't read the summary. Either way, catch up with a selection made
+    // meanwhile.
+    onExited: root.settleSummary()
+    onRunningChanged: if (!running) root.settleSummary()
+  }
+
   OverlayWindow {
     id: panel
     shown: root.opened
@@ -167,163 +435,452 @@ Item {
 
     Rectangle {
       anchors.fill: parent
-      color: root.scrim
-    }
+      color: Qt.rgba(0, 0, 0, 0.78)
 
-    MouseArea {
-      anchors.fill: parent
-      onClicked: root.dismiss()
-    }
-
-    BorderSurface {
-      id: card
-      width: root.cardWidth
-      height: root.cardHeight
-      radius: root.cornerRadius
-      anchors.centerIn: parent
-      color: root.background
-      borderSpec: root.borderSpec
-      padding: root.contentMargin
-
-      MouseArea { anchors.fill: parent; onClicked: {} }
-
-      Item {
-        id: keyCatcher
+      MouseArea {
         anchors.fill: parent
-        focus: true
+        onClicked: root.dismiss()
+      }
+    }
 
-        Keys.priority: Keys.BeforeItem
-        Keys.onPressed: function(event) {
-          var key = Util.readingKey(event)
-          var handled = true
+    Item {
+      id: keyCatcher
+      anchors.fill: parent
+      focus: true
 
-          if (event.key === Qt.Key_Escape || event.text === "q")
-            root.dismiss()
-          else if (key === Qt.Key_Left || event.text === "h")
-            root.switchVersion(-1)
-          else if (key === Qt.Key_Right || event.text === "l")
-            root.switchVersion(1)
-          else if (event.text === "j" || event.key === Qt.Key_Down)
-            root.scrollBy(root.lineStep)
-          else if (event.text === "k" || event.key === Qt.Key_Up)
-            root.scrollBy(-root.lineStep)
-          else if (event.text === "d")
-            root.scrollBy(contentFlick.height / 2)
-          else if (event.text === "u")
-            root.scrollBy(-contentFlick.height / 2)
-          else if (event.text === " " || event.key === Qt.Key_PageDown)
-            root.scrollBy(contentFlick.height)
-          else if (event.text === "b" || event.key === Qt.Key_PageUp)
-            root.scrollBy(-contentFlick.height)
-          else if (event.text === "g" || event.key === Qt.Key_Home)
-            contentFlick.contentY = 0
-          else if (event.text === "G" || event.key === Qt.Key_End)
-            root.scrollBy(contentFlick.contentHeight)
+      Keys.priority: Keys.BeforeItem
+      // Ctrl moves between things: Ctrl+j/k (or Ctrl+Down/Up) through the
+      // sidebar's releases, and Ctrl+h/l (or Ctrl+Left/Right) between a
+      // release's summary and its notes. Without Ctrl, keys move within what
+      // is on screen: h/l turn a summary's pages, and j/k scroll the notes,
+      // with d/u and Ctrl+d/u by half a page and Space/b and Ctrl+f/b by a
+      // page. Letters are matched by key, not text: with Ctrl held, Qt
+      // reports Ctrl+j as a newline and Ctrl+h as a backspace.
+      Keys.onPressed: function(event) {
+        var key = Util.readingKey(event, true)
+        var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
+        var handled = true
+
+        if (event.key === Qt.Key_Escape || (!ctrl && event.text === "q"))
+          root.dismiss()
+        else if (ctrl && (event.key === Qt.Key_J || event.key === Qt.Key_Down))
+          root.moveSelection(1)
+        else if (ctrl && (event.key === Qt.Key_K || event.key === Qt.Key_Up))
+          root.moveSelection(-1)
+        else if (ctrl && key === Qt.Key_Left)
+          root.showView("summary")
+        else if (ctrl && key === Qt.Key_Right)
+          root.showView("notes")
+        else if (!ctrl && event.text === "s")
+          root.switchView()
+        else if (root.showingSummary) {
+          if (ctrl)
+            handled = false
+          else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+            root.activate()
+          else if (key === Qt.Key_Right || key === Qt.Key_Tab || event.text === " ")
+            root.go(root.page + 1)
+          else if (key === Qt.Key_Left || key === Qt.Key_Backtab)
+            root.go(root.page - 1)
+          else if (event.key === Qt.Key_Home || event.text === "g")
+            root.go(0)
+          else if (event.key === Qt.Key_End || event.text === "G")
+            root.go(root.pageCount - 1)
           else
             handled = false
+        } else if (ctrl) {
+          if (event.key === Qt.Key_D)
+            root.scrollBy(contentFlick.height / 2)
+          else if (event.key === Qt.Key_U)
+            root.scrollBy(-contentFlick.height / 2)
+          else if (event.key === Qt.Key_F)
+            root.scrollBy(contentFlick.height)
+          else if (event.key === Qt.Key_B)
+            root.scrollBy(-contentFlick.height)
+          else
+            handled = false
+        } else if (event.text === "j" || event.key === Qt.Key_Down)
+          root.scrollBy(root.lineStep)
+        else if (event.text === "k" || event.key === Qt.Key_Up)
+          root.scrollBy(-root.lineStep)
+        else if (event.text === "d")
+          root.scrollBy(contentFlick.height / 2)
+        else if (event.text === "u")
+          root.scrollBy(-contentFlick.height / 2)
+        else if (event.text === " " || event.key === Qt.Key_PageDown)
+          root.scrollBy(contentFlick.height)
+        else if (event.text === "b" || event.key === Qt.Key_PageUp)
+          root.scrollBy(-contentFlick.height)
+        else if (event.text === "g" || event.key === Qt.Key_Home)
+          contentFlick.contentY = 0
+        else if (event.text === "G" || event.key === Qt.Key_End)
+          root.scrollBy(contentFlick.contentHeight)
+        else
+          handled = false
 
-          event.accepted = handled
-        }
+        event.accepted = handled
       }
 
-      Column {
-        anchors.fill: parent
-        anchors.topMargin: card.contentTopInset
-        anchors.rightMargin: card.contentRightInset
-        anchors.bottomMargin: card.contentBottomInset
-        anchors.leftMargin: card.contentLeftInset
-        spacing: root.contentSpacing
+      Item {
+        id: frame
+        anchors.centerIn: parent
+        width: Math.min(Style.space(1040), keyCatcher.width - Style.space(64))
+        height: Math.min(Style.space(720), keyCatcher.height - Style.space(64))
 
-        Item {
-          width: parent.width
-          height: root.headerHeight
+        // Swallow clicks so only the scrim outside the content dismisses.
+        MouseArea { anchors.fill: parent; onClicked: {} }
 
-          Text {
-            id: titleLabel
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            textFormat: Text.PlainText
-            text: I18n.t("changelog.title")
-            color: root.foreground
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.title
-            font.bold: true
-          }
+        Text {
+          anchors.centerIn: parent
+          visible: root.loading || root.failed
+          textFormat: Text.PlainText
+          text: root.loading ? I18n.t("changelog.loading") : I18n.t("changelog.failed")
+          color: root.failed ? root.onScrimUrgent : root.onScrimDim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.body
+        }
 
-          Text {
-            id: countLabel
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            textFormat: Text.PlainText
-            text: root.groups.length > 0 ? I18n.tn("changelog.versions", root.groups.length).arg(I18n.formatNumber(root.groups.length)) : ""
-            color: root.muted
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.caption
-          }
+        ListView {
+          id: sidebar
+          visible: root.rows.length > 0
+          anchors.left: parent.left
+          anchors.top: parent.top
+          anchors.bottom: hint.top
+          anchors.bottomMargin: Style.space(16)
+          width: Style.space(180)
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
+          model: root.rows
 
-          ListView {
-            id: versionScroller
-            anchors.left: titleLabel.right
-            anchors.right: countLabel.left
-            anchors.leftMargin: root.contentSpacing
-            anchors.rightMargin: root.contentSpacing
-            anchors.verticalCenter: parent.verticalCenter
-            height: Math.min(parent.height, Style.space(30))
-            orientation: ListView.Horizontal
-            spacing: Style.space(6)
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            model: root.groups
+          delegate: Item {
+            id: row
 
-            delegate: Rectangle {
-              required property int index
-              required property var modelData
+            required property int index
+            required property var modelData
 
-              readonly property bool selected: index === root.currentIndex
+            readonly property bool header: modelData.kind === "release"
+            readonly property bool selected: index === root.currentRow
+            readonly property bool canSelect: root.selectable(index)
 
-              width: chipLabel.implicitWidth + Style.space(16)
-              height: ListView.view.height
-              radius: Style.cornerRadius
-              color: selected ? root.selectedBackground : Qt.rgba(root.border.r, root.border.g, root.border.b, 0.25)
+            width: ListView.view.width
+            height: Style.space(header ? (modelData.first ? 28 : 44) : 26)
 
-              Text {
-                id: chipLabel
-                anchors.centerIn: parent
-                textFormat: Text.PlainText
-                text: root.versionLabel(modelData)
-                color: parent.selected ? root.selectedText : root.foreground
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-                font.bold: parent.selected
-              }
+            Rectangle {
+              visible: row.selected
+              anchors.left: parent.left
+              anchors.bottom: parent.bottom
+              anchors.bottomMargin: Style.space(3)
+              width: Style.space(2)
+              height: Style.space(row.header ? 22 : 20)
+              radius: width / 2
+              color: Commons.Color.accent
+            }
 
-              MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.selectVersion(index)
-              }
+            Text {
+              anchors.left: parent.left
+              anchors.leftMargin: Style.space(row.header ? 12 : 24)
+              anchors.bottom: parent.bottom
+              anchors.bottomMargin: Style.space(row.header ? 6 : 5)
+              textFormat: Text.PlainText
+              text: row.header ? I18n.t("changelog.version").arg(row.modelData.release).toUpperCase() : row.modelData.label
+              color: row.selected ? root.onScrim : row.header && !row.canSelect ? root.onScrimFaint : root.onScrimDim
+              font.family: root.fontFamily
+              font.pixelSize: row.header ? Style.font.caption : Style.font.bodySmall
+              font.bold: row.header || row.selected
+              font.letterSpacing: row.header ? 1.5 : 0
+            }
+
+            // A release that ships a summary carries the update icon's
+            // sparkle; it opens on the summary.
+            Text {
+              visible: row.header && row.modelData.summary
+              anchors.right: parent.right
+              anchors.rightMargin: Style.space(8)
+              anchors.bottom: parent.bottom
+              anchors.bottomMargin: Style.space(5)
+              textFormat: Text.PlainText
+              text: "\u{f0674}"
+              color: row.selected ? Commons.Color.accent : root.onScrimDim
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.bodySmall
+            }
+
+            MouseArea {
+              anchors.fill: parent
+              enabled: row.canSelect
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.selectRow(row.index)
             }
           }
         }
 
-        Item {
-          width: parent.width
-          height: parent.height - root.headerHeight - root.contentSpacing
+        Rectangle {
+          id: divider
+          visible: sidebar.visible
+          anchors.left: sidebar.right
+          anchors.leftMargin: Style.space(24)
+          anchors.top: sidebar.top
+          anchors.bottom: sidebar.bottom
+          width: 1
+          color: root.onScrimFaint
+        }
 
-          Text {
-            anchors.centerIn: parent
-            visible: root.loading || root.failed
-            textFormat: Text.PlainText
-            text: root.loading ? I18n.t("changelog.loading") : I18n.t("changelog.failed")
-            color: root.foreground
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.body
+        Item {
+          id: pane
+          visible: sidebar.visible
+          anchors.left: divider.right
+          anchors.leftMargin: Style.space(40)
+          anchors.right: parent.right
+          anchors.top: parent.top
+          anchors.bottom: sidebar.bottom
+
+          ButtonGroup {
+            id: viewSwitch
+            visible: root.canSwitch
+            anchors.top: parent.top
+            anchors.right: parent.right
+            focusable: false
+            options: [
+              { value: "summary", label: I18n.t("changelog.viewSummary") },
+              { value: "notes", label: I18n.t("changelog.viewNotes") }
+            ]
+            value: root.showingSummary ? "summary" : "notes"
+            foreground: root.onScrim
+            background: Qt.rgba(1, 1, 1, 0.08)
+            accent: Commons.Color.accent
+            fontSize: Style.font.bodySmall
+            onChanged: function(picked) {
+              if ((picked === "summary") !== root.showingSummary) root.switchView()
+            }
           }
 
+          // The summary: the what's-new tour.
+          Item {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.top: viewSwitch.visible ? viewSwitch.bottom : parent.top
+            anchors.topMargin: viewSwitch.visible ? Style.space(16) : 0
+            visible: root.showingSummary
+
+            Text {
+              anchors.centerIn: parent
+              visible: root.summary === null || root.summary === undefined
+              textFormat: Text.PlainText
+              text: root.summary === null ? I18n.t("whatsNew.unavailable") : I18n.t("changelog.loading")
+              color: root.summary === null ? root.onScrimUrgent : root.onScrimDim
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.body
+            }
+
+            ColumnLayout {
+              anchors.centerIn: parent
+              width: Math.min(Style.space(520), parent.width)
+              spacing: Style.space(20)
+              visible: !!root.summary
+
+              Text {
+                textFormat: Text.PlainText
+                text: root.showingSummary ? I18n.t("whatsNew.heading").arg(root.shownRow.release).toUpperCase() : ""
+                color: root.onScrimDim
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                font.bold: true
+                font.letterSpacing: 2
+                Layout.alignment: Qt.AlignHCenter
+              }
+
+              // One page. Its own column, so a page turn slides and fades it as
+              // a whole while the heading and the dots stay put.
+              Item {
+                id: pageFrame
+                Layout.fillWidth: true
+                // Room for most pages, so the dots below stay put as the pages
+                // turn; a longer page pushes them down rather than under it.
+                Layout.preferredHeight: Math.max(Style.space(300), tourPage.implicitHeight)
+
+                ColumnLayout {
+                  id: tourPage
+                  width: parent.width
+                  anchors.verticalCenter: parent.verticalCenter
+                  spacing: Style.space(12)
+
+                  Text {
+                    textFormat: Text.PlainText
+                    text: root.item ? String(root.item.icon || "") : "\u{f05e0}"
+                    color: Commons.Color.accent
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.space(44)
+                    Layout.alignment: Qt.AlignHCenter
+                  }
+
+                  Text {
+                    textFormat: Text.PlainText
+                    text: root.item ? root.item.title : I18n.t("whatsNew.doneTitle")
+                    color: root.onScrim
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.display
+                    font.bold: true
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignHCenter
+                    Layout.fillWidth: true
+                  }
+
+                  Text {
+                    textFormat: Text.PlainText
+                    visible: !!(root.item && root.item.changed)
+                    text: I18n.t("whatsNew.changed").toUpperCase()
+                    color: Commons.Color.accent
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.caption
+                    font.bold: true
+                    font.letterSpacing: 1.5
+                    Layout.alignment: Qt.AlignHCenter
+                  }
+
+                  Text {
+                    textFormat: Text.PlainText
+                    text: root.item ? root.item.body : root.showingSummary ? I18n.t("whatsNew.doneBody").arg(root.shownRow.release) : ""
+                    color: root.onScrimDim
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.title
+                    lineHeight: 1.25
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignHCenter
+                    Layout.fillWidth: true
+                  }
+
+                  // The feature's hotkey, one keycap per key.
+                  Row {
+                    visible: keycaps.count > 0
+                    spacing: Style.space(6)
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: Style.space(4)
+
+                    Repeater {
+                      id: keycaps
+                      model: root.item && root.item.keys ? String(root.item.keys).split(" + ") : []
+
+                      Rectangle {
+                        required property string modelData
+                        width: Math.max(height, keyLabel.implicitWidth + Style.space(16))
+                        height: keyLabel.implicitHeight + Style.space(8)
+                        radius: Style.cornerRadius
+                        color: Qt.rgba(1, 1, 1, 0.08)
+                        border.width: 1
+                        border.color: root.onScrimFaint
+
+                        Text {
+                          id: keyLabel
+                          anchors.centerIn: parent
+                          textFormat: Text.PlainText
+                          text: parent.modelData
+                          color: root.onScrim
+                          font.family: root.fontFamily
+                          font.pixelSize: Style.font.bodySmall
+                          font.bold: true
+                        }
+                      }
+                    }
+                  }
+
+                  // A feature's Try button; on the last page, the way on to
+                  // the release's full notes and its post.
+                  Row {
+                    spacing: Style.space(8)
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: Style.space(8)
+
+                    Button {
+                      readonly property string label: root.item
+                        ? (root.item.try ? String(root.item.try.label || "") : "")
+                        : (root.notesRow >= 0 ? I18n.t("changelog.fullNotes") : "")
+                      visible: label !== ""
+                      text: label
+                      bordered: true
+                      foreground: root.onScrim
+                      fontFamily: root.fontFamily
+                      fontSize: Style.font.body
+                      horizontalPadding: Style.space(16)
+                      verticalPadding: Style.space(6)
+                      onClicked: root.activate()
+                    }
+
+                    Button {
+                      visible: root.onLastPage && !!(root.summary && root.summary.post)
+                      text: I18n.t("whatsNew.readPost")
+                      bordered: true
+                      foreground: root.onScrimDim
+                      fontFamily: root.fontFamily
+                      fontSize: Style.font.body
+                      horizontalPadding: Style.space(16)
+                      verticalPadding: Style.space(6)
+                      onClicked: root.openPost()
+                    }
+                  }
+                }
+
+                // Slides in from the side the reader is heading to, so a page
+                // turn reads as moving through the release rather than a swap.
+                ParallelAnimation {
+                  id: pageIn
+                  NumberAnimation {
+                    target: tourPage; property: "x"
+                    from: Style.space(24) * root.direction * (I18n.rightToLeft ? -1 : 1); to: 0
+                    duration: Style.duration(200)
+                    easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut
+                  }
+                  NumberAnimation {
+                    target: tourPage; property: "opacity"
+                    from: 0; to: 1
+                    duration: Style.duration(200)
+                    easing.type: Easing.OutCubic
+                  }
+                }
+              }
+
+              // Where you are in the tour; any dot jumps to its page.
+              Row {
+                visible: root.pageCount > 1
+                spacing: Style.space(4)
+                Layout.alignment: Qt.AlignHCenter
+
+                Repeater {
+                  model: root.pageCount
+
+                  Item {
+                    required property int index
+                    width: Style.space(14)
+                    height: Style.space(14)
+
+                    Rectangle {
+                      anchors.centerIn: parent
+                      width: index === root.page ? Style.space(8) : Style.space(6)
+                      height: width
+                      radius: width / 2
+                      color: index === root.page ? root.onScrim : root.onScrimFaint
+                    }
+
+                    MouseArea {
+                      anchors.fill: parent
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: root.go(index)
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          // A tag: its full release notes.
           Flickable {
             id: contentFlick
-            anchors.fill: parent
-            visible: !root.loading && !root.failed
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.top: viewSwitch.visible ? viewSwitch.bottom : parent.top
+            anchors.topMargin: viewSwitch.visible ? Style.space(16) : 0
+            visible: !!root.shownRelease
             contentWidth: width
             contentHeight: notes.height + Style.space(12)
             flickableDirection: Flickable.VerticalFlick
@@ -338,26 +895,40 @@ Item {
               cursorShape: root.linkHovered ? Qt.PointingHandCursor : Qt.ArrowCursor
             }
 
-            // Every release is a column of blocks from `omarchy-changelog
-            // --data`, rebuilt whenever the version changes: the Repeaters drop
-            // the old delegates when they get a new array, so no long-lived
-            // Text has a large document swapped and reflowed in place under the
-            // render thread. Images are their own items, never inline in the
-            // Markdown (see print_data in bin/omarchy-changelog).
+            // The release is a column of blocks from `omarchy-changelog
+            // --data`, rebuilt whenever the tag changes: the Repeater drops the
+            // old delegates when it gets a new array, so no long-lived Text has
+            // a large document swapped and reflowed in place under the render
+            // thread. Images are their own items, never inline in the Markdown
+            // (see print_data in bin/omarchy-changelog).
             Column {
               id: notes
               width: contentFlick.width
-              spacing: root.contentSpacing
-              visible: root.renderedGroup.length > 0
+              spacing: Style.spacing.md
 
-              Text {
+              Row {
                 width: parent.width
-                textFormat: Text.PlainText
-                text: I18n.t("changelog.version").arg(root.versionLabel(root.renderedGroup))
-                color: root.foreground
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.display
-                font.bold: true
+                spacing: Style.spacing.md
+
+                Text {
+                  id: releaseTag
+                  textFormat: Text.PlainText
+                  text: root.shownRelease ? root.shownRelease.tag : ""
+                  color: root.onScrim
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.display
+                  font.bold: true
+                }
+
+                Text {
+                  id: releaseDate
+                  anchors.baseline: releaseTag.baseline
+                  textFormat: Text.PlainText
+                  text: root.shownRelease ? root.formatDate(root.shownRelease.date) : ""
+                  color: root.onScrimDim
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.body
+                }
               }
 
               Text {
@@ -365,68 +936,44 @@ Item {
                 width: parent.width
                 textFormat: Text.PlainText
                 text: I18n.t("changelog.offline")
-                color: root.muted
+                color: root.onScrimDim
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption
                 wrapMode: Text.Wrap
               }
 
               Repeater {
-                model: root.renderedGroup
+                model: root.shownRelease ? root.shownRelease.blocks || [] : []
 
-                Column {
-                  id: release
-
-                  required property int index
+                // The loaded block reads its data as `parent.block`.
+                Loader {
                   required property var modelData
 
                   width: notes.width
-                  spacing: root.contentSpacing
-
-                  Rule { visible: release.index > 0 }
-
-                  Row {
-                    width: parent.width
-                    spacing: root.contentSpacing
-
-                    Text {
-                      anchors.baseline: releaseDate.baseline
-                      textFormat: Text.PlainText
-                      text: release.modelData.tag || ""
-                      color: root.foreground
-                      font.family: root.fontFamily
-                      font.pixelSize: Style.font.title
-                      font.bold: true
-                    }
-
-                    Text {
-                      id: releaseDate
-                      textFormat: Text.PlainText
-                      text: root.formatDate(release.modelData.date)
-                      color: root.muted
-                      font.family: root.fontFamily
-                      font.pixelSize: Style.font.body
-                    }
-                  }
-
-                  Repeater {
-                    model: release.modelData.blocks || []
-
-                    // The loaded block reads its data as `parent.block`.
-                    Loader {
-                      required property var modelData
-
-                      width: release.width
-                      property var block: modelData
-                      sourceComponent: modelData.type === "image" ? imageBlock
-                        : modelData.type === "rule" ? ruleBlock
-                        : markdownBlock
-                    }
-                  }
+                  property var block: modelData
+                  sourceComponent: modelData.type === "image" ? imageBlock
+                    : modelData.type === "rule" ? ruleBlock
+                    : modelData.type === "heading" ? headingBlock
+                    : modelData.type === "code" ? codeBlock
+                    : markdownBlock
                 }
               }
             }
           }
+        }
+
+        Text {
+          id: hint
+          anchors.bottom: parent.bottom
+          anchors.horizontalCenter: parent.horizontalCenter
+          visible: sidebar.visible
+          textFormat: Text.PlainText
+          text: (root.showingSummary ? I18n.t("changelog.hintSummary") : I18n.t("changelog.hintNotes"))
+            + (root.canSwitch ? "  ·  " + I18n.t("changelog.hintSwitch") : "")
+          color: root.onScrimDim
+          opacity: 0.8
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
         }
       }
     }
@@ -435,17 +982,67 @@ Item {
   component Rule: Rectangle {
     width: parent ? parent.width : 0
     height: 1
-    color: root.muted
-    opacity: 0.6
+    color: root.onScrimFaint
   }
 
   Component {
     id: ruleBlock
 
     Item {
-      height: root.contentSpacing
+      height: Style.spacing.md
 
       Rule { anchors.verticalCenter: parent.verticalCenter }
+    }
+  }
+
+  // A heading in the shell's type scale: the release's sections (level 1
+  // and 2) a step above the text, anything deeper at the text's size, bold.
+  Component {
+    id: headingBlock
+
+    Text {
+      readonly property var block: parent ? parent.block : ({})
+
+      topPadding: Style.space(8)
+      textFormat: Text.MarkdownText
+      text: root.themedMarkdown(block.text || "", Commons.Color.accent, root.fontFamily)
+      color: root.onScrim
+      font.family: root.fontFamily
+      font.pixelSize: (block.level || 1) <= 2 ? Style.font.heading : root.readingSize
+      font.bold: true
+      wrapMode: Text.Wrap
+      onLinkHovered: function(link) {
+        root.linkHovered = link !== ""
+      }
+      onLinkActivated: function(url) {
+        root.openLink(url)
+      }
+    }
+  }
+
+  // A code fence, as written, in the shell's font on a faint tint.
+  Component {
+    id: codeBlock
+
+    Rectangle {
+      readonly property var block: parent ? parent.block : ({})
+
+      height: code.implicitHeight + Style.space(16)
+      radius: Style.cornerRadius
+      color: Qt.rgba(1, 1, 1, 0.06)
+
+      Text {
+        id: code
+        x: Style.space(12)
+        y: Style.space(8)
+        width: parent.width - Style.space(24)
+        textFormat: Text.PlainText
+        text: parent.block.text || ""
+        color: root.onScrim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.body
+        wrapMode: Text.WrapAnywhere
+      }
     }
   }
 
@@ -456,12 +1053,11 @@ Item {
       readonly property var block: parent ? parent.block : ({})
 
       textFormat: Text.MarkdownText
-      text: block.text || ""
-      color: root.foreground
+      text: root.themedMarkdown(block.text || "", Commons.Color.accent, root.fontFamily)
+      color: root.onScrim
       font.family: root.fontFamily
-      font.pixelSize: Style.font.body
+      font.pixelSize: root.readingSize
       wrapMode: Text.Wrap
-      linkColor: root.selectedText
       onLinkHovered: function(link) {
         root.linkHovered = link !== ""
       }
@@ -475,7 +1071,7 @@ Item {
   // both. A GIF plays only while it is on screen and the overlay is open, and
   // frames are decoded as they play rather than all held in memory. The size
   // the notes declare reserves the space before the image arrives, so the text
-  // below it doesn't jump; an image wider than the card is scaled down to fit.
+  // below it doesn't jump; an image wider than the pane is scaled down to fit.
   Component {
     id: imageBlock
 
@@ -503,7 +1099,7 @@ Item {
         visible: !imageItem.broken && picture.status !== AnimatedImage.Ready
         width: picture.width
         height: parent.height
-        radius: root.cornerRadius
+        radius: Style.cornerRadius
         color: root.placeholder
       }
 
@@ -533,9 +1129,9 @@ Item {
         width: parent.width
         textFormat: Text.PlainText
         text: imageItem.block.alt || imageItem.block.src || ""
-        color: root.selectedText
+        color: Commons.Color.accent
         font.family: root.fontFamily
-        font.pixelSize: Style.font.body
+        font.pixelSize: root.readingSize
         font.underline: true
         wrapMode: Text.WrapAnywhere
 
