@@ -112,10 +112,10 @@ announce_safe_mode() {
   job=$!
   wait "$job" || return 0
   omarchy-notification-send --sticky --transient \
-    "Shell started in safe mode" \
-    "Third-party plugins are off after repeated crashes. Disable the faulty one, then run: omarchy restart shell" \
-    --action "Disable a plugin" omarchy-menu-plugin disable \
-    --action "Remove a plugin" omarchy-menu-plugin remove &
+    "$(omarchy-i18n safeMode.title)" \
+    "$(omarchy-i18n safeMode.body)" \
+    --action "$(omarchy-i18n safeMode.disablePlugin)" omarchy-menu-plugin disable \
+    --action "$(omarchy-i18n safeMode.removePlugin)" omarchy-menu-plugin remove &
   job=$!
   wait "$job"
 }
@@ -166,6 +166,7 @@ stop() {
   return 0
 }
 trap stop HUP INT TERM
+trap cancel_announcement EXIT
 
 # The startup cover now runs in-process inside omarchy-shell (BackgroundIntro.qml),
 # avoiding a second Qt6/Quickshell process competing for CPU, memory, and Wayland
@@ -191,18 +192,12 @@ window_started=$SECONDS
 
 while true; do
   # A signal during the backoff only reaches the trap once the sleep is over.
-  if (( terminating )); then
-    cancel_announcement
-    exit 0
-  fi
+  (( terminating )) && exit 0
 
   run_shell
   status=$?
 
-  if (( terminating )); then
-    cancel_announcement
-    exit 0
-  fi
+  (( terminating )) && exit 0
   (( status == 0 )) && exit 0
 
   # Relaunching into a session already tearing down burns the attempt budget.
