@@ -3462,7 +3462,7 @@ Panel {
           outlined: true
           anchors.verticalCenter: parent.verticalCenter
           visible: section.engaged && !section.makesOpen && root.removable(section.provider)
-          iconText: "󰅙"
+          iconText: "󰅚"
           tooltipText: section.local && section.local.host !== ""
             ? Commons.I18n.t("agents.unlink")
             : Commons.I18n.t("common.delete")
