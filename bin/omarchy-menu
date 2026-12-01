@@ -609,8 +609,9 @@ show_install_ai_menu() {
 }
 
 show_install_gaming_menu() {
-  case $(menu "Install" "  Steam\n󰯉  RetroArch\n󰍳  Minecraft\n󰢹  NVIDIA GeForce NOW\n  Xbox Cloud Gaming\n󰂯  Xbox Controller\n󰍹  Moonlight (GameStream)\n  Lutris (Battle.net)\n󱓟  Epic Games\n󰯉  RetroArch Game Launcher") in
+  case $(menu "Install" "  Steam\n󱓟  Epic Games\n󰯉  RetroArch\n󰍳  Minecraft\n󰢹  NVIDIA GeForce NOW\n  Xbox Cloud Gaming\n󰂯  Xbox Controller\n󰍹  Moonlight (GameStream)\n  Lutris (Battle.net)\n󰯉  RetroArch Game Launcher") in
   *Steam*) present_terminal omarchy-install-gaming-steam ;;
+  *Epic*) present_terminal omarchy-install-gaming-epic ;;
   *"RetroArch Game Launcher"*) omarchy-games-retro-install ;;
   *RetroArch*) present_terminal omarchy-install-gaming-retroarch ;;
   *Minecraft*) install_and_launch "Minecraft" "minecraft-launcher" "minecraft-launcher" ;;
@@ -618,7 +619,6 @@ show_install_gaming_menu() {
   *"Xbox Cloud"*) present_terminal omarchy-install-gaming-xbox-cloud ;;
   *Xbox*) present_terminal omarchy-install-gaming-xbox-controllers ;;
   *Lutris*) present_terminal omarchy-install-gaming-lutris ;;
-  *Epic*) present_terminal omarchy-install-gaming-epic ;;
   *Moonlight*) present_terminal omarchy-install-gaming-moonlight ;;
   *) show_install_menu ;;
   esac
@@ -729,8 +729,9 @@ show_remove_browser_menu() {
 }
 
 show_remove_gaming_menu() {
-  case $(menu "Remove" "  Steam\n  RetroArch\n󰍳  Minecraft\n󰢹  NVIDIA GeForce NOW\n  Xbox Cloud Gaming\n󰖺  Xbox Controller (󰂯)\n󰍹  Moonlight (GameStream)\n  Lutris (Battle.net)\n󱓟  Epic Games\n󱓟  Heroic") in
+  case $(menu "Remove" "  Steam\n󱓟  Epic Games\n  RetroArch\n󰍳  Minecraft\n󰢹  NVIDIA GeForce NOW\n  Xbox Cloud Gaming\n󰖺  Xbox Controller (󰂯)\n󰍹  Moonlight (GameStream)\n  Lutris (Battle.net)\n󱓟  Heroic") in
   *Steam*) present_terminal omarchy-remove-gaming-steam ;;
+  *Epic*) present_terminal omarchy-remove-gaming-epic ;;
   *RetroArch*) present_terminal omarchy-remove-gaming-retroarch ;;
   *Minecraft*) present_terminal omarchy-remove-gaming-minecraft ;;
   *GeForce*) present_terminal omarchy-remove-gaming-geforce-now ;;
@@ -738,7 +739,6 @@ show_remove_gaming_menu() {
   *Xbox*) present_terminal omarchy-remove-gaming-xbox-controllers ;;
   *Moonlight*) present_terminal omarchy-remove-gaming-moonlight ;;
   *Lutris*) present_terminal omarchy-remove-gaming-lutris ;;
-  *Epic*) present_terminal omarchy-remove-gaming-epic ;;
   *Heroic*) present_terminal omarchy-remove-gaming-heroic ;;
   *) show_remove_menu ;;
   esac
