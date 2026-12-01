@@ -6,14 +6,16 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 # omarchy-boot-rebuild on systemd-boot builds an initramfs per installed kernel
 # and stores it as a boot image. --initramfs PKGBASE=FILE stores a given one
-# for that kernel instead (the installer's, from its root image); every other
-# kernel still builds, and so does that one when the file is missing.
-# omarchy-boot-switch install passes the option through.
+# for that kernel instead (the installer's, from its root image) and touches
+# $STORE/prebuilt-initramfs so --prebuilt rebuilds it in the background after
+# the first boot; every other kernel still builds, and so does that one when the
+# file is missing. omarchy-boot-switch install passes --initramfs through, and
+# confirm schedules --prebuilt on active live boots.
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
-mkdir -p "$test_tmp/bin" "$test_tmp/hooks"
+mkdir -p "$test_tmp/bin" "$test_tmp/hooks" "$test_tmp/store" "$test_tmp/pacman-local"
 cat >"$test_tmp/bin/mkinitcpio" <<'SH'
 #!/bin/bash
 while (($#)); do
@@ -56,6 +58,8 @@ rebuild() {
   : >"$test_tmp/calls"
   env PATH="$test_tmp/bin:$PATH" CALLS="$test_tmp/calls" OMARCHY_BOOT_MODULES="$test_tmp/modules" \
     OMARCHY_BOOT_MKINITCPIO="$test_tmp/bin/mkinitcpio" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
+    OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_REBUILD_LOCK="$test_tmp/rebuild.lock" \
+    OMARCHY_PACMAN_LOCK="$test_tmp/pacman.lck" OMARCHY_PACMAN_LOCAL_DB="$test_tmp/pacman-local" \
     bash "$ROOT/bin/omarchy-boot-rebuild" "$@" >"$test_tmp/out" 2>&1
 }
 
@@ -147,3 +151,70 @@ if install_fresh_with --initramfs linux-omarchy 2>/dev/null; then
   fail "an install refuses --initramfs without a file"
 fi
 pass "omarchy-boot-switch install passes --initramfs to the rebuild"
+
+# Importing a pre-built initramfs touches $STORE/prebuilt-initramfs; --prebuilt
+# rebuilds and clears the marker, and is a no-op once cleared or while pacman runs.
+rm -f "$test_tmp/store/prebuilt-initramfs"
+rebuild --initramfs "linux-omarchy=$test_tmp/prebuilt.img" || fail "rebuild with pre-built initramfs runs" "$(cat "$test_tmp/out")"
+[[ -e $test_tmp/store/prebuilt-initramfs ]] || fail "importing a pre-built initramfs creates the marker"
+touch "$test_tmp/pacman.lck"
+rebuild --prebuilt || fail "--prebuilt defers cleanly while pacman holds db.lck" "$(cat "$test_tmp/out")"
+[[ ! -s $test_tmp/calls && -e $test_tmp/store/prebuilt-initramfs ]] ||
+  fail "--prebuilt skips rebuild and preserves marker while pacman runs" "$(cat "$test_tmp/calls")"
+rm -f "$test_tmp/pacman.lck"
+rebuild --prebuilt || fail "--prebuilt rebuilds when marker is present" "$(cat "$test_tmp/out")"
+[[ ! -e $test_tmp/store/prebuilt-initramfs ]] || fail "--prebuilt clears marker after rebuilding"
+rebuild --prebuilt || fail "--prebuilt is a no-op once marker is cleared" "$(cat "$test_tmp/out")"
+[[ ! -s $test_tmp/calls ]] || fail "--prebuilt skips work when marker is absent" "$(cat "$test_tmp/calls")"
+pass "pre-built initramfs marker is set on import, deferred on pacman, and cleared by --prebuilt"
+
+# If a pacman transaction starts while mkinitcpio runs, --prebuilt discards the
+# image without importing and keeps the marker for the next boot.
+touch "$test_tmp/store/prebuilt-initramfs"
+cat >"$test_tmp/bin/mkinitcpio-overlap" <<SH
+#!/bin/bash
+touch "$test_tmp/pacman.lck"
+exec "$test_tmp/bin/mkinitcpio" "\$@"
+SH
+chmod +x "$test_tmp/bin/mkinitcpio-overlap"
+: >"$test_tmp/calls"
+env PATH="$test_tmp/bin:$PATH" CALLS="$test_tmp/calls" OMARCHY_BOOT_MODULES="$test_tmp/modules" \
+  OMARCHY_BOOT_MKINITCPIO="$test_tmp/bin/mkinitcpio-overlap" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
+  OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_REBUILD_LOCK="$test_tmp/rebuild.lock" \
+  OMARCHY_PACMAN_LOCK="$test_tmp/pacman.lck" OMARCHY_PACMAN_LOCAL_DB="$test_tmp/pacman-local" \
+  bash "$ROOT/bin/omarchy-boot-rebuild" --prebuilt >"$test_tmp/out" 2>&1 ||
+  fail "--prebuilt defers cleanly when pacman starts mid-build" "$(cat "$test_tmp/out")"
+rm -f "$test_tmp/pacman.lck"
+! grep -q '^import ' "$test_tmp/calls" && [[ -e $test_tmp/store/prebuilt-initramfs ]] ||
+  fail "--prebuilt discards build and preserves marker when pacman overlaps mkinitcpio" "$(cat "$test_tmp/calls")"
+pass "--prebuilt discards build and keeps marker when pacman overlaps mkinitcpio"
+
+# confirm() schedules a background rebuild on the first live boot when the
+# pre-built marker is present, and skips snapshots and unprovisioned roots.
+run_confirm() {
+  local is_live=$1 prov_key=$2
+  rm -f "$test_tmp/scheduled"
+  IS_LIVE=$is_live PROV_KEY=$prov_key bash -c '
+    set -euo pipefail
+    source "$1/functions"
+    dir=$1
+    STORE=$1/store
+    OMARCHY_PROVISIONING_KEY=$PROV_KEY
+    live_root() { ((IS_LIVE)); }
+    omarchy-boot-sync() { :; }
+    systemd-run() { printf "%s\n" "$*" >"$dir/scheduled"; }
+    confirm
+  ' _ "$test_tmp"
+}
+
+printf 'phase=active\n' >"$test_tmp/store/state"
+touch "$test_tmp/store/prebuilt-initramfs"
+run_confirm 0 "$test_tmp/no-key"
+[[ ! -e $test_tmp/scheduled ]] || fail "snapshot boots do not schedule pre-built initramfs rebuild" "$(cat "$test_tmp/scheduled")"
+touch "$test_tmp/prov-key"
+run_confirm 1 "$test_tmp/prov-key"
+[[ ! -e $test_tmp/scheduled ]] || fail "unprovisioned roots do not schedule pre-built initramfs rebuild" "$(cat "$test_tmp/scheduled")"
+run_confirm 1 "$test_tmp/no-key"
+grep -q -- '/usr/bin/omarchy-boot-rebuild --prebuilt' "$test_tmp/scheduled" ||
+  fail "active live boot schedules background --prebuilt rebuild" "$(cat "$test_tmp/scheduled" 2>/dev/null || true)"
+pass "omarchy-boot-switch confirm schedules background rebuild for pre-built initramfs"
