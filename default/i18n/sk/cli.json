@@ -501,6 +501,7 @@
   "tui.windowStyle": "Štýl okna",
   "update.alreadyRunning": "Aktualizácia Omarchy už prebieha.",
   "update.aur": "Aktualizovať balíčky AUR",
+  "update.aurFailed": "Niektoré balíčky AUR sa nepodarilo aktualizovať. Skontrolujte chyby vyššie a skúste to znova spustením %1.",
   "update.aurUnavailable": "AUR je nedostupné (aktualizácie sa preto preskakujú)",
   "update.bootNotVerified": "Zavádzacie súbory neboli overené. Tento počítač predchádza zavádzaciemu balíčku svojej platformy; aktualizácie ich overia po jeho nainštalovaní.",
   "update.bootUnverified": "Aktualizácia nie je dokončená: jej zavádzacie súbory neprešli overením (pozri vyššie). Nereštartujte, kým sa nedokončí %1.",

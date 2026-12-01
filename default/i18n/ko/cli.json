@@ -487,6 +487,7 @@
   "tui.windowStyle": "창 스타일",
   "update.alreadyRunning": "Omarchy 업데이트가 이미 실행 중입니다.",
   "update.aur": "AUR 패키지 업데이트",
+  "update.aurFailed": "일부 AUR 패키지를 업데이트할 수 없습니다. 위 오류를 확인하고 %1을 실행해 다시 시도하세요.",
   "update.aurUnavailable": "AUR를 사용할 수 없어 업데이트를 건너뜁니다",
   "update.bootNotVerified": "부팅 파일이 검증되지 않았습니다. 이 컴퓨터는 플랫폼의 부팅 패키지보다 이전 모델입니다. 해당 패키지를 설치하면 업데이트 시 부팅 파일이 검증됩니다.",
   "update.bootUnverified": "업데이트가 완료되지 않았습니다: 부트 파일이 검증을 통과하지 못했습니다 (위 참조). %1이 완료될 때까지 재부팅하지 마세요.",

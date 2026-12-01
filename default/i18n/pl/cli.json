@@ -508,6 +508,7 @@
   "tui.windowStyle": "Styl okna",
   "update.alreadyRunning": "Aktualizacja Omarchy jest już w toku.",
   "update.aur": "Aktualizacja pakietów AUR",
+  "update.aurFailed": "Nie udało się zaktualizować niektórych pakietów AUR. Przejrzyj błędy powyżej i uruchom %1, aby ponowić próbę.",
   "update.aurUnavailable": "AUR niedostępny (pomijanie aktualizacji)",
   "update.bootNotVerified": "Pliki rozruchowe nie zostały zweryfikowane. Ten komputer powstał przed pakietem rozruchowym swojej platformy; aktualizacje zweryfikują je po jego zainstalowaniu.",
   "update.bootUnverified": "Aktualizacja nie jest zakończona: jej pliki rozruchowe nie przeszły weryfikacji (zobacz powyżej). Nie uruchamiaj ponownie systemu, dopóki %1 się nie zakończy.",

@@ -494,6 +494,7 @@
   "tui.windowStyle": "Vensterstijl",
   "update.alreadyRunning": "Er wordt al een Omarchy-update uitgevoerd.",
   "update.aur": "AUR-pakketten bijwerken",
+  "update.aurFailed": "Sommige AUR-pakketten konden niet worden bijgewerkt. Controleer de fouten hierboven en voer %1 uit om het opnieuw te proberen.",
   "update.aurUnavailable": "AUR is niet beschikbaar (updates worden dus overgeslagen)",
   "update.bootNotVerified": "De opstartbestanden zijn niet geverifieerd. Deze machine dateert van vóór het opstartpakket van het platform; updates verifiëren ze zodra het is geïnstalleerd.",
   "update.bootUnverified": "De update is niet voltooid: de opstartbestanden zijn niet door de verificatie gekomen (zie hierboven). Herstart niet totdat %1 is voltooid.",

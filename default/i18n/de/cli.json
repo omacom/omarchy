@@ -494,6 +494,7 @@
   "tui.windowStyle": "Fensterstil",
   "update.alreadyRunning": "Ein Omarchy-Update läuft bereits.",
   "update.aur": "AUR-Pakete aktualisieren",
+  "update.aurFailed": "Einige AUR-Pakete konnten nicht aktualisiert werden. Prüfe die Fehler oben und führe %1 aus, um es erneut zu versuchen.",
   "update.aurUnavailable": "AUR ist nicht verfügbar (Updates werden daher übersprungen)",
   "update.bootNotVerified": "Die Bootdateien wurden nicht verifiziert. Dieser Rechner stammt noch aus der Zeit vor dem Boot-Paket seiner Plattform; Updates verifizieren sie, sobald es installiert ist.",
   "update.bootUnverified": "Das Update ist nicht abgeschlossen: Die Boot-Dateien haben die Prüfung nicht bestanden (siehe oben). Starte nicht neu, bis %1 abgeschlossen ist.",

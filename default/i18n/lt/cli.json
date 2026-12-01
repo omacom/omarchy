@@ -501,6 +501,7 @@
   "tui.windowStyle": "Lango stilius",
   "update.alreadyRunning": "Omarchy atnaujinimas jau vyksta.",
   "update.aur": "Atnaujinti AUR paketus",
+  "update.aurFailed": "Kai kurių AUR paketų nepavyko atnaujinti. Peržiūrėkite aukščiau pateiktas klaidas ir paleiskite %1, kad bandytumėte dar kartą.",
   "update.aurUnavailable": "AUR nepasiekiamas (atnaujinimai praleidžiami)",
   "update.bootNotVerified": "Įkrovos failai nepatikrinti. Šis kompiuteris senesnis už platformos įkrovos paketą; jį įdiegus, atnaujinimai juos patikrins.",
   "update.bootUnverified": "Atnaujinimas nebaigtas: paleidimo failai nepraėjo patikros (žr. aukščiau). Nepaleiskite iš naujo, kol nesibaigs %1.",

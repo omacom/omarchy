@@ -501,6 +501,7 @@
   "tui.windowStyle": "Stil fereastră",
   "update.alreadyRunning": "O actualizare Omarchy rulează deja.",
   "update.aur": "Se actualizează pachetele AUR",
+  "update.aurFailed": "Unele pachete AUR nu au putut fi actualizate. Verifică erorile de mai sus și rulează %1 pentru a reîncerca.",
   "update.aurUnavailable": "AUR nu este disponibil (se sar actualizările)",
   "update.bootNotVerified": "Fișierele de pornire nu au fost verificate. Acest computer este mai vechi decât pachetul de pornire al platformei sale; actualizările le vor verifica după instalarea acestuia.",
   "update.bootUnverified": "Actualizarea nu s-a încheiat: fișierele de boot nu au trecut verificarea (vezi mai sus). Nu reporni până nu se încheie %1.",

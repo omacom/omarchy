@@ -494,6 +494,7 @@
   "tui.windowStyle": "Gluggastíll",
   "update.alreadyRunning": "Uppfærsla á Omarchy er þegar í gangi.",
   "update.aur": "Uppfæra AUR-pakka",
+  "update.aurFailed": "Suma AUR-pakka var ekki hægt að uppfæra. Farðu yfir villurnar hér að ofan og keyrðu %1 til að reyna aftur.",
   "update.aurUnavailable": "AUR er ekki tiltækt (sleppi uppfærslum)",
   "update.bootNotVerified": "Ræsingarskrárnar voru ekki sannreyndar. Þessi vél er eldri en ræsispakki kerfisins; uppfærslur sannreyna þær eftir að hann hefur verið settur upp.",
   "update.bootUnverified": "Uppfærslunni er ekki lokið: ræsiskrár hennar stóðust ekki sannprófun (sjá hér að ofan). Ekki endurræsa fyrr en %1 er lokið.",

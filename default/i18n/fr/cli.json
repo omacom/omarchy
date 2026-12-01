@@ -501,6 +501,7 @@
   "tui.windowStyle": "Style de fenêtre",
   "update.alreadyRunning": "Une mise à jour d’Omarchy est déjà en cours.",
   "update.aur": "Mise à jour des paquets AUR",
+  "update.aurFailed": "Certains paquets AUR n’ont pas pu être mis à jour. Examinez les erreurs ci-dessus et exécutez %1 pour réessayer.",
   "update.aurUnavailable": "AUR est indisponible (mises à jour ignorées)",
   "update.bootNotVerified": "Les fichiers de démarrage n’ont pas été vérifiés. Cette machine est antérieure au paquet de démarrage de sa plateforme ; les mises à jour les vérifieront une fois celui-ci installé.",
   "update.bootUnverified": "La mise à jour n’est pas terminée : ses fichiers de démarrage n’ont pas passé la vérification (voir ci-dessus). Ne redémarrez pas tant que %1 n’est pas terminé.",

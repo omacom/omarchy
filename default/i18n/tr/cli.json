@@ -494,6 +494,7 @@
   "tui.windowStyle": "Pencere stili",
   "update.alreadyRunning": "Bir Omarchy güncellemesi zaten çalışıyor.",
   "update.aur": "AUR paketleri güncelleniyor",
+  "update.aurFailed": "Bazı AUR paketleri güncellenemedi. Yukarıdaki hataları inceleyin ve yeniden denemek için %1 komutunu çalıştırın.",
   "update.aurUnavailable": "AUR kullanılamıyor (bu nedenle güncellemeler atlanıyor)",
   "update.bootNotVerified": "Önyükleme dosyaları doğrulanmadı. Bu makine, platformunun önyükleme paketinden öncesine ait; paket kurulduktan sonra güncellemeler bunları doğrulayacaktır.",
   "update.bootUnverified": "Güncelleme tamamlanmadı: önyükleme dosyaları doğrulamadan geçemedi (yukarıya bakın). %1 tamamlanmadan yeniden başlatmayın.",

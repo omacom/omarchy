@@ -494,6 +494,7 @@
   "tui.windowStyle": "Fönsterstil",
   "update.alreadyRunning": "En Omarchy-uppdatering körs redan.",
   "update.aur": "Uppdatera AUR-paket",
+  "update.aurFailed": "Vissa AUR-paket kunde inte uppdateras. Granska felen ovan och kör %1 för att försöka igen.",
   "update.aurUnavailable": "AUR är inte tillgängligt (hoppar över uppdateringar)",
   "update.bootNotVerified": "Startfilerna verifierades inte. Den här datorn är äldre än plattformens startpaket; uppdateringar verifierar dem när det är installerat.",
   "update.bootUnverified": "Uppdateringen är inte klar: dess startfiler klarade inte verifieringen (se ovan). Starta inte om förrän %1 är klar.",
