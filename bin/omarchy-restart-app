@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Restart an application by killing it and relaunching via uwsm.
+# omarchy:summary=Restart an application without restoring its previous window placement
 # omarchy:args=<application-name> [application-args...]
 
 pkill -x -- "$1"
