@@ -20,5 +20,19 @@ pkg_names=$(yay -Qqe | fzf "${fzf_args[@]}")
 if [[ -n $pkg_names ]]; then
   # Convert newline-separated selections to space-separated for yay
   echo "$pkg_names" | tr '\n' ' ' | xargs sudo pacman -Rns --noconfirm
-  omarchy-show-done $?
+  status=$?
+
+  # Omarchy copies these launchers into the user's applications dir, so pacman leaves them behind
+  if (( status == 0 )); then
+    while read -r pkg; do
+      case "$pkg" in
+      alacritty) rm -f ~/.local/share/applications/Alacritty.desktop ;;
+      foot) rm -f ~/.local/share/applications/foot.desktop ;;
+      esac
+    done <<<"$pkg_names"
+
+    update-desktop-database ~/.local/share/applications &>/dev/null || true
+  fi
+
+  omarchy-show-done $status
 fi
