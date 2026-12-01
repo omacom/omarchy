@@ -510,6 +510,7 @@
   "update.hyprlandReboot": "Hyprland আপডেট হয়েছে। রিবুট করবেন?",
   "update.keepingOrphans": "অনাথ প্যাকেজগুলো রাখা হচ্ছে।",
   "update.kernelReboot": "Linux কার্নেল আপডেট হয়েছে। রিবুট করবেন?",
+  "update.keyringUnavailable": "সতর্কতা: %2-এ %1 বাদ দেওয়া হচ্ছে: কোনো কনফিগার করা রিপোজিটরিতে এটি নেই",
   "update.keysCorrect": "কীগুলো সঠিক আছে",
   "update.migration": "মাইগ্রেশন চলছে (%1)",
   "update.migrationDeferred": "মাইগ্রেশন %1 একটি প্যাকেজ আপডেটের জন্য অপেক্ষা করছে; এটি এবং এর পরের মাইগ্রেশনগুলো পরের আপডেট বা লগইনে চলবে।",

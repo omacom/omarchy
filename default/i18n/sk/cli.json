@@ -517,6 +517,7 @@
   "update.hyprlandReboot": "Hyprland bol aktualizovaný. Reštartovať?",
   "update.keepingOrphans": "Osirelé balíčky sa ponechávajú.",
   "update.kernelReboot": "Linuxové jadro bolo aktualizované. Reštartovať?",
+  "update.keyringUnavailable": "Varovanie: preskakuje sa %1 v %2: žiadny nakonfigurovaný repozitár ho neobsahuje",
   "update.keysCorrect": "Kľúče sú správne",
   "update.migration": "Spúšťa sa migrácia (%1)",
   "update.migrationDeferred": "Migrácia %1 čaká na aktualizáciu balíčkov; táto aj migrácie po nej sa spustia pri ďalšej aktualizácii alebo prihlásení.",

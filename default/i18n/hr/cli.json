@@ -517,6 +517,7 @@
   "update.hyprlandReboot": "Hyprland je ažuriran. Ponovno pokrenuti?",
   "update.keepingOrphans": "Zadržavaju se osirotjeli paketi.",
   "update.kernelReboot": "Linux kernel je ažuriran. Ponovno pokrenuti?",
+  "update.keyringUnavailable": "Upozorenje: preskakanje %1 u %2: nijedno konfigurirano spremište ga ne sadrži",
   "update.keysCorrect": "Ključevi su ispravni",
   "update.migration": "Pokretanje migracije (%1)",
   "update.migrationDeferred": "Migracija %1 čeka ažuriranje paketa; ona i migracije nakon nje pokrenut će se pri sljedećem ažuriranju ili prijavi.",

@@ -510,6 +510,7 @@
   "update.hyprlandReboot": "Hyprland on uuendatud. Taaskäivitada?",
   "update.keepingOrphans": "Orvuks jäänud paketid jäetakse alles.",
   "update.kernelReboot": "Linuxi tuum on uuendatud. Taaskäivitada?",
+  "update.keyringUnavailable": "Hoiatus: %1 jäetakse %2-s vahele: ükski seadistatud hoidla seda ei sisalda",
   "update.keysCorrect": "Võtmed on õiged",
   "update.migration": "Käivitan migratsiooni (%1)",
   "update.migrationDeferred": "Migratsioon %1 ootab paketi uuendamist; see ja sellele järgnevad migratsioonid käivituvad järgmisel uuendamisel või sisselogimisel.",

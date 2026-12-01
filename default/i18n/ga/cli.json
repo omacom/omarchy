@@ -531,6 +531,7 @@
   "update.hyprlandReboot": "Tá Hyprland nuashonraithe. Aththosú?",
   "update.keepingOrphans": "Pacáistí dílleachta á gcoimeád.",
   "update.kernelReboot": "Tá eithne Linux nuashonraithe. Aththosú?",
+  "update.keyringUnavailable": "Rabhadh: ag scipeáil %1 i %2: níl sé in aon stór cumraithe",
   "update.keysCorrect": "Tá na heochracha ceart",
   "update.migration": "Ag rith aistrithe (%1)",
   "update.migrationDeferred": "Tá aistriú %1 ag fanacht le nuashonrú pacáiste; rithfear é agus na haistrithe ina dhiaidh ag an gcéad nuashonrú nó logáil isteach eile.",

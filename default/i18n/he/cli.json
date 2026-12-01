@@ -517,6 +517,7 @@
   "update.hyprlandReboot": "Hyprland עודכן. להפעיל מחדש?",
   "update.keepingOrphans": "משאירים את החבילות היתומות.",
   "update.kernelReboot": "ליבת Linux עודכנה. להפעיל מחדש?",
+  "update.keyringUnavailable": "אזהרה: מדלגים על %1 ב־%2: אף מאגר מוגדר אינו מכיל אותו",
   "update.keysCorrect": "המפתחות תקינים",
   "update.migration": "מפעיל מיגרציה (%1)",
   "update.migrationDeferred": "מיגרציה %1 ממתינה לעדכון חבילה; היא והמיגרציות שאחריה יופעלו בעדכון הבא או בהתחברות הבאה.",

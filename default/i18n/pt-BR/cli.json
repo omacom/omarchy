@@ -517,6 +517,7 @@
   "update.hyprlandReboot": "Hyprland foi atualizado. Reiniciar?",
   "update.keepingOrphans": "Mantendo pacotes órfãos.",
   "update.kernelReboot": "O kernel Linux foi atualizado. Reiniciar?",
+  "update.keyringUnavailable": "Aviso: pulando %1 em %2: nenhum repositório configurado o contém",
   "update.keysCorrect": "Chaves corretas",
   "update.migration": "Executando migração (%1)",
   "update.migrationDeferred": "A migração %1 está aguardando uma atualização de pacote; ela e as migrações seguintes serão executadas na próxima atualização ou no próximo login.",

@@ -503,6 +503,7 @@
   "update.hyprlandReboot": "Hyprland 已更新。要重新啟動嗎？",
   "update.keepingOrphans": "保留孤立套件。",
   "update.kernelReboot": "Linux 核心已更新。要重新啟動嗎？",
+  "update.keyringUnavailable": "警告：跳過 %2 中的 %1：沒有已設定的套件庫收錄它",
   "update.keysCorrect": "金鑰正確",
   "update.migration": "正在執行遷移（%1）",
   "update.migrationDeferred": "遷移 %1 正在等待套件更新；它與後續遷移將於下次更新或登入時執行。",

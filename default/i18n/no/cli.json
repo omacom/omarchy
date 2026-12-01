@@ -510,6 +510,7 @@
   "update.hyprlandReboot": "Hyprland er oppdatert. Start på nytt?",
   "update.keepingOrphans": "Beholder foreldreløse pakker.",
   "update.kernelReboot": "Linux-kjernen er oppdatert. Start på nytt?",
+  "update.keyringUnavailable": "Advarsel: hopper over %1 i %2: ingen konfigurert pakkebrønn inneholder den",
   "update.keysCorrect": "Nøklene er korrekte",
   "update.migration": "Kjører migrering (%1)",
   "update.migrationDeferred": "Migrering %1 venter på en pakkeoppdatering; den og migreringene etter den vil kjøre ved neste oppdatering eller innlogging.",

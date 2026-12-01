@@ -503,6 +503,7 @@
   "update.hyprlandReboot": "Hyprland อัปเดตแล้ว รีบูตไหม?",
   "update.keepingOrphans": "เก็บแพ็กเกจกำพร้าไว้",
   "update.kernelReboot": "เคอร์เนล Linux อัปเดตแล้ว รีบูตไหม?",
+  "update.keyringUnavailable": "คำเตือน: กำลังข้าม %1 ใน %2: ไม่มี repository ที่กำหนดค่าไว้รองรับ",
   "update.keysCorrect": "คีย์ถูกต้องแล้ว",
   "update.migration": "กำลังเรียกใช้ไมเกรชัน (%1)",
   "update.migrationDeferred": "ไมเกรชัน %1 กำลังรอการอัปเดตแพ็กเกจ ไมเกรชันนี้และไมเกรชันถัดไปจะทำงานในการอัปเดตหรือการเข้าสู่ระบบครั้งถัดไป",

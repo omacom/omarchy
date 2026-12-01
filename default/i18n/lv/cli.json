@@ -517,6 +517,7 @@
   "update.hyprlandReboot": "Hyprland atjaunināts. Pārstartēt?",
   "update.keepingOrphans": "Patur bāreņpakotnes.",
   "update.kernelReboot": "Linux kodols atjaunināts. Pārstartēt?",
+  "update.keyringUnavailable": "Brīdinājums: izlaiž %1 iekš %2: neviens konfigurētais repozitorijs to nesatur",
   "update.keysCorrect": "Atslēgas ir pareizas",
   "update.migration": "Palaiž migrāciju (%1)",
   "update.migrationDeferred": "Migrācija %1 gaida pakotnes atjaunināšanu; tā un visas migrācijas pēc tās tiks palaistas nākamajā atjaunināšanas vai pieteikšanās reizē.",

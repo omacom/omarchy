@@ -510,6 +510,7 @@
   "update.hyprlandReboot": "Hyprland is bijgewerkt. Herstarten?",
   "update.keepingOrphans": "Verweesde pakketten behouden.",
   "update.kernelReboot": "Linux-kernel is bijgewerkt. Herstarten?",
+  "update.keyringUnavailable": "Waarschuwing: %1 in %2 wordt overgeslagen: geen enkele geconfigureerde repository bevat het",
   "update.keysCorrect": "Sleutels zijn correct",
   "update.migration": "Migratie uitvoeren (%1)",
   "update.migrationDeferred": "Migratie %1 wacht op een pakketupdate; deze en de daaropvolgende migraties worden uitgevoerd bij de volgende update of aanmelding.",

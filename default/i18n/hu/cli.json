@@ -510,6 +510,7 @@
   "update.hyprlandReboot": "A Hyprland frissült. Újraindítod?",
   "update.keepingOrphans": "Árva csomagok megtartása.",
   "update.kernelReboot": "A Linux-kernel frissült. Újraindítod?",
+  "update.keyringUnavailable": "Figyelmeztetés: %1 kihagyása itt: %2: egyetlen beállított tároló sem tartalmazza",
   "update.keysCorrect": "A kulcsok megfelelőek",
   "update.migration": "Migráció futtatása (%1)",
   "update.migrationDeferred": "A %1 migráció csomagfrissítésre vár; ez és az azt követő migrációk a következő frissítéskor vagy bejelentkezéskor futnak majd.",

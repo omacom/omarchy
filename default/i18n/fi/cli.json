@@ -510,6 +510,7 @@
   "update.hyprlandReboot": "Hyprland on päivitetty. Käynnistetäänkö uudelleen?",
   "update.keepingOrphans": "Säilytetään orpopaketit.",
   "update.kernelReboot": "Linux-ydin on päivitetty. Käynnistetäänkö uudelleen?",
+  "update.keyringUnavailable": "Varoitus: ohitetaan %1 kohteessa %2: mikään määritetty pakettivarasto ei sisällä sitä",
   "update.keysCorrect": "Avaimet ovat oikein",
   "update.migration": "Suoritetaan migraatiota (%1)",
   "update.migrationDeferred": "Migraatio %1 odottaa pakettipäivitystä; se ja sitä seuraavat migraatiot suoritetaan seuraavan päivityksen tai kirjautumisen yhteydessä.",

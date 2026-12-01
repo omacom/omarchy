@@ -503,6 +503,7 @@
   "update.hyprlandReboot": "Hyprland đã được cập nhật. Khởi động lại?",
   "update.keepingOrphans": "Giữ lại các gói mồ côi.",
   "update.kernelReboot": "Nhân Linux đã được cập nhật. Khởi động lại?",
+  "update.keyringUnavailable": "Cảnh báo: bỏ qua %1 trong %2: không kho lưu trữ đã cấu hình nào chứa nó",
   "update.keysCorrect": "Khóa đã đúng",
   "update.migration": "Đang chạy di trú (%1)",
   "update.migrationDeferred": "Di trú %1 đang chờ cập nhật gói; nó và các di trú sau đó sẽ chạy ở lần cập nhật hoặc đăng nhập tiếp theo.",

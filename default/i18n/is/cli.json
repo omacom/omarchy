@@ -510,6 +510,7 @@
   "update.hyprlandReboot": "Hyprland hefur verið uppfært. Endurræsa?",
   "update.keepingOrphans": "Held munaðarlausum pökkum.",
   "update.kernelReboot": "Linux-kjarninn hefur verið uppfærður. Endurræsa?",
+  "update.keyringUnavailable": "Viðvörun: sleppi %1 í %2: engin stillt pakkageymsla býr yfir því",
   "update.keysCorrect": "Lyklar eru réttir",
   "update.migration": "Keyri flutning (%1)",
   "update.migrationDeferred": "Flutningur %1 bíður eftir pakkauppfærslu; hann og flutningarnir á eftir honum munu keyra við næstu uppfærslu eða innskráningu.",
