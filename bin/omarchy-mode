@@ -54,6 +54,13 @@ setting_allowed_values() {
   esac
 }
 
+setting_state_values() {
+  case $1 in
+    animations) printf '%s\n' on off auto ;;
+    *) setting_allowed_values "$1" ;;
+  esac
+}
+
 is_known_setting() {
   setting_allowed_values "$1" >/dev/null
 }
@@ -66,6 +73,18 @@ is_allowed_value() {
       return 0
     fi
   done < <(setting_allowed_values "$key")
+
+  return 1
+}
+
+is_state_value() {
+  local key="$1" value="$2" allowed
+
+  while IFS= read -r allowed; do
+    if [[ $value == $allowed ]]; then
+      return 0
+    fi
+  done < <(setting_state_values "$key")
 
   return 1
 }
@@ -100,8 +119,10 @@ setting_read() {
       return 0
       ;;
     animations)
-      if omarchy-hyprland-animations-off >/dev/null 2>&1; then
+      if omarchy-hyprland-toggle-enabled no-animations >/dev/null 2>&1; then
         printf 'off\n'
+      elif omarchy-hyprland-animations-off >/dev/null 2>&1; then
+        printf 'auto\n'
       else
         printf 'on\n'
       fi
@@ -147,13 +168,47 @@ setting_write() {
       fi
       ;;
     animations)
-      omarchy-toggle-animations "$value" >/dev/null 2>&1
+      if [[ $value == "auto" ]]; then
+        omarchy-toggle animations-without-gpu off >/dev/null 2>&1 &&
+          omarchy-hyprland-toggle no-animations off >/dev/null 2>&1
+      elif [[ $value == "on" || $value == "off" ]]; then
+        omarchy-toggle-animations "$value" >/dev/null 2>&1
+      else
+        return 1
+      fi
       ;;
     power-profile)
       omarchy-powerprofiles-set autodetect "$value" >/dev/null 2>&1
       ;;
     *) return 1 ;;
   esac
+}
+
+setting_apply() {
+  local key="${1:-}" value="${2:-}" actual=""
+
+  if [[ -z $value ]]; then
+    return 1
+  fi
+
+  if ! setting_write "$key" "$value"; then
+    return 1
+  fi
+
+  if [[ $key == "animations" && $value == "auto" ]]; then
+    # In a GPU session both flags are absent and setting_read returns on,
+    # so verify neither override flag remains instead of re-reading.
+    if ! omarchy-toggle-enabled animations-without-gpu >/dev/null 2>&1 &&
+      ! omarchy-hyprland-toggle-enabled no-animations >/dev/null 2>&1; then
+      return 0
+    else
+      return 1
+    fi
+  elif actual=$(setting_read "$key") && [[ $actual == $value ]]; then
+    return 0
+  else
+    return 1
+  fi
 }
 
 acquire_lock() {
@@ -392,7 +447,7 @@ restore_entry() {
     return 0
   fi
 
-  if ! is_allowed_value "$key" "$prior" || ! is_allowed_value "$key" "$applied"; then
+  if ! is_state_value "$key" "$prior" || ! is_state_value "$key" "$applied"; then
     warn "dropping invalid entry $key"
     return 0
   fi
@@ -410,7 +465,7 @@ restore_entry() {
     return 0
   fi
 
-  if setting_write "$key" "$prior"; then
+  if setting_apply "$key" "$prior"; then
     return 0
   else
     warn "could not restore $key"
@@ -643,7 +698,7 @@ cmd_apply() {
 
   for (( i = 0; i < ${#fresh_keys[@]}; i++ )); do
     if [[ ${fresh_priors[$i]} != ${fresh_applieds[$i]} ]]; then
-      if ! setting_write "${fresh_keys[$i]}" "${fresh_applieds[$i]}"; then
+      if ! setting_apply "${fresh_keys[$i]}" "${fresh_applieds[$i]}"; then
         warn "could not set ${fresh_keys[$i]}"
         had_failure=1
       fi
