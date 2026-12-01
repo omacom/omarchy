@@ -110,7 +110,7 @@ XML
 # Clean up legacy monospace rule in ~/.config/fontconfig/fonts.conf so it does not
 # override the new drop-in (fontconfig evaluates user fonts.conf after conf.d)
 legacy_fonts_conf="$HOME/.config/fontconfig/fonts.conf"
-if [[ -f "$legacy_fonts_conf" ]]; then
+if [[ -f $legacy_fonts_conf ]]; then
   python3 -c '
 import os, re, sys
 path = sys.argv[1]
