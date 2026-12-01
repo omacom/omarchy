@@ -2456,6 +2456,14 @@ refresh_current_theme_after_upgrade() {
     warn "Could not apply browser theme colour. Run 'omarchy theme set \"$theme_name\"' after reboot if Chromium's theme looks stale."
 }
 
+warn_legacy_hyprland_bindings() {
+  local bindings="$target_home/.config/hypr/bindings.conf"
+  if run_as_user test -f "$bindings" &&
+    run_as_user grep -Eq '^[[:space:]]*(bind[a-z]*|unbind)[[:space:]]*=' "$bindings"; then
+    warn 'Quattro will no longer load ~/.config/hypr/bindings.conf after reboot. Port any custom bindings to ~/.config/hypr/bindings.lua.'
+  fi
+}
+
 # Everything below mutates the system, so a non-zero exit from here on leaves a
 # half-upgraded machine that must not be rebooted.
 upgrade_started=1
@@ -2503,6 +2511,7 @@ refresh_current_theme_after_upgrade
 restore_hyprland_config_reload
 
 upgrade_completed=1
+warn_legacy_hyprland_bindings
 
 cat <<EOF
 
