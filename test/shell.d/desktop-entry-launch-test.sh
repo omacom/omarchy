@@ -14,6 +14,10 @@ mkdir -p "$mock_bin" "$test_home"
 cat >"$mock_bin/omarchy-pkg-add" <<'SH'
 #!/bin/bash
 printf 'pkg:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
+if [[ ${OMARCHY_TEST_PKG_STATUS:-0} == 0 && " $* " == *" vulkan-swrast "* ]]; then
+  mkdir -p "$OMARCHY_VULKAN_ICD_DIR"
+  touch "$OMARCHY_VULKAN_ICD_DIR/lvp_icd.x86_64.json"
+fi
 exit "${OMARCHY_TEST_PKG_STATUS:-0}"
 SH
 
@@ -91,6 +95,7 @@ assert_detached_installer_launch omarchy-install-gaming-heroic heroic
 assert_detached_installer_launch omarchy-install-gaming-steam steam
 
 export XDG_DATA_HOME="$test_tmp/user data" XDG_DATA_DIRS="$test_tmp/system data"
+export OMARCHY_VULKAN_ICD_DIR="$test_tmp/icd.d"
 mkdir -p "$XDG_DATA_DIRS/applications"
 cat >"$XDG_DATA_DIRS/applications/dev.zed.Zed.desktop" <<'DESKTOP'
 [Desktop Entry]
@@ -112,7 +117,7 @@ grep -Fxq 'pkg:zed omazed' "$OMARCHY_TEST_LOG" && [[ ! -e $zed_entry ]] ||
 OMARCHY_TEST_VM_STATUS=0 assert_detached_installer_launch omarchy-install-editor-zed dev.zed.Zed
 grep -Fxq 'pkg:vulkan-swrast zed omazed' "$OMARCHY_TEST_LOG" ||
   fail "Zed installs lavapipe with Zed on GPU-less VMs"
-zed_exec='Exec=env ZED_ALLOW_EMULATED_GPU=1 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json zeditor'
+zed_exec="Exec=env ZED_ALLOW_EMULATED_GPU=1 VK_ICD_FILENAMES=$OMARCHY_VULKAN_ICD_DIR/lvp_icd.x86_64.json zeditor"
 grep -Fxq "$zed_exec %U" "$zed_entry" &&
   grep -Fxq "$zed_exec --new %U" "$zed_entry" ||
   fail "Zed's VM desktop entry uses lavapipe for both its main launch and new workspace action"
