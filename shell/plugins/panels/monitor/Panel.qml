@@ -33,6 +33,7 @@ Panel {
   property string monitorScale: ""
   property string displaysJson: ""
   property var displays: []
+  property bool stateUnavailable: false
 
   // The display the panel is showing. Each open starts on the focused one.
   property string selectedName: ""
@@ -444,20 +445,19 @@ Panel {
   // shown here. The list itself is only taken when something besides
   // brightness changed: a new one rebuilds the picker and the layout, which
   // would drop a hover or a drag in progress on each poll.
-  function updateDisplays(displaysJson) {
-    var parsed = Model.parseDisplays(displaysJson)
+  function updateDisplays(displays) {
     var levels = {}
-    for (var i = 0; i < parsed.displays.length; i++) {
-      var display = parsed.displays[i]
+    for (var i = 0; i < displays.length; i++) {
+      var display = displays[i]
       if (display && display.enabled && typeof display.brightness === "number")
         levels[display.name] = display.brightness
     }
     root.brightnessLevels = levels
 
-    var shape = JSON.stringify(parsed.displays, function(key, value) { return key === "brightness" ? undefined : value })
+    var shape = JSON.stringify(displays, function(key, value) { return key === "brightness" ? undefined : value })
     if (shape === root.displaysJson) return
     root.displaysJson = shape
-    root.displays = parsed.displays
+    root.displays = displays
   }
 
   // One display command at a time, in the order asked: a second key press or
@@ -704,34 +704,40 @@ Panel {
       }
     }
     stdout: StdioCollector {
+      id: stateOutput
       waitForEnd: true
-      onStreamFinished: {
-        var lines = String(text || "").split("\n")
-        var brightness = String(lines[0] || "").trim()
-        root.brightnessAvailable = brightness !== "unavailable" && brightness !== ""
-        root.brightnessPercent = root.brightnessAvailable ? Math.max(0, Math.min(100, parseInt(brightness, 10))) : 0
-        root.internalMonitor = String(lines[1] || "").trim()
-        root.externalMonitor = String(lines[2] || "").trim()
-        root.internalEnabled = String(lines[3] || "").trim() !== ""
-        root.focusedMonitor = String(lines[5] || "").trim()
-        root.monitorScale = root.normalizeScale(String(lines[6] || "").trim())
-        root.updateDisplays(String(lines[7] || "[]").trim())
-        // A queued move waits for a read that started after the last command;
-        // an older one reads again once this process has stopped.
-        if (root.awaitingFreshState) {
-          if (root.readAfterActions === root.actionsDone) root.placeQueuedLayout()
-          else root.rereadState = true
-        }
-        // A mirror switch has landed once a read shows it; until then, look
-        // again shortly instead of waiting for the next regular read.
-        if (root.pendingMirror !== "" && !root.actionBusy) {
-          if (root.mirroredNow === (root.pendingMirror === "on")) root.pendingMirror = ""
-          else mirrorRecheck.restart()
-        }
-        // The move has landed once a read after it comes back.
-        if (!root.actionBusy) root.pendingRects = null
-        root.mirrorManaged = String(lines[8] || "").trim() === "on"
+    }
+    onExited: function(exitCode, exitStatus) {
+      var lines = stateOutput.text.split("\n")
+      var parsed = exitCode === 0 && exitStatus === 0 && lines.length >= 9
+        ? Model.parseDisplays(lines[7], true) : null
+      root.stateUnavailable = parsed === null
+      if (root.stateUnavailable) return
+
+      var brightness = lines[0].trim()
+      root.brightnessAvailable = brightness !== "unavailable" && brightness !== ""
+      root.brightnessPercent = root.brightnessAvailable ? Math.max(0, Math.min(100, parseInt(brightness, 10))) : 0
+      root.internalMonitor = lines[1].trim()
+      root.externalMonitor = lines[2].trim()
+      root.internalEnabled = lines[3].trim() !== ""
+      root.focusedMonitor = lines[5].trim()
+      root.monitorScale = root.normalizeScale(lines[6].trim())
+      root.updateDisplays(parsed.displays)
+      // A queued move waits for a read that started after the last command;
+      // an older one reads again once this process has stopped.
+      if (root.awaitingFreshState) {
+        if (root.readAfterActions === root.actionsDone) root.placeQueuedLayout()
+        else root.rereadState = true
       }
+      // A mirror switch has landed once a read shows it; until then, look
+      // again shortly instead of waiting for the next regular read.
+      if (root.pendingMirror !== "" && !root.actionBusy) {
+        if (root.mirroredNow === (root.pendingMirror === "on")) root.pendingMirror = ""
+        else mirrorRecheck.restart()
+      }
+      // The move has landed once a read after it comes back.
+      if (!root.actionBusy) root.pendingRects = null
+      root.mirrorManaged = lines[8].trim() === "on"
     }
   }
 
@@ -1009,6 +1015,33 @@ Panel {
                   }
                 }
               }
+            }
+          }
+
+          PanelSeparator {
+            visible: root.stateUnavailable
+            foreground: root.bar.foreground
+          }
+
+          Column {
+            visible: root.stateUnavailable
+            width: parent.width
+            spacing: Style.space(6)
+
+            PanelSectionHeader {
+              text: Commons.I18n.t("monitor.displays")
+              foreground: root.bar.foreground
+              fontFamily: root.bar.fontFamily
+            }
+
+            Text {
+              width: parent.width
+              wrapMode: Text.WordWrap
+              textFormat: Text.PlainText
+              text: root.displaysJson === "" ? Commons.I18n.t("monitor.stateUnavailable") : Commons.I18n.t("monitor.stateStale")
+              color: root.bar.foreground
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.body
             }
           }
 
