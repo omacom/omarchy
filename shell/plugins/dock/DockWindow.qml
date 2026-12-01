@@ -423,24 +423,31 @@ PanelWindow {
   }
 
   // The dock slides out over windows, where bare icons land on their content
-  // and borders. A mist of the theme's background stands behind them, easing
-  // out to nothing just past the icons and toward both ends, with no outline.
-  // It does only what is needed: over windows it is close to solid through
-  // the icons, so nothing beneath tangles with them; over the wallpaper, where
-  // that would be a slab, it is a shade at half strength. Which one comes from
-  // what the dock already knows, so it costs nothing to decide. It stays put
-  // and clears as the dock tucks away.
+  // and borders. A mist of the theme's background stands behind them, with no
+  // outline. It does only what is needed. Over windows it is close to solid,
+  // so nothing beneath tangles with the icons, and it hugs them: a slab from
+  // the screen edge to just past the dock, feathered over a short stretch. A
+  // dark cloud drifting well clear of the icons is a smudge on a light window.
+  // Over the wallpaper, where a slab would be a slab, it is a shade at half
+  // strength that eases out to nothing past the icons and toward both ends.
+  // Which one comes from what the dock already knows, so it costs nothing to
+  // decide. It stays put and clears as the dock tucks away.
   Canvas {
     id: mist
 
-    // How far past the dock's ends it runs and how far inward. It dissolves
-    // toward each end over a longer stretch than it overruns, starting under
-    // the last icons, so it ends softly without standing clear of the stack.
-    readonly property real reach: window.slotSize * 0.75
+    // The slab: how far it stays solid past the dock, the stretch it feathers
+    // out over, and the rounding of its corners. Whole numbers, so the pieces
+    // it is painted in meet on a pixel.
+    readonly property int pad: window.gap
+    readonly property int feather: Math.round(window.slotSize * 0.25)
+    readonly property int corner: Math.round(window.slotSize * 0.25)
+    // The shade: how far past the dock's ends it runs and how far inward. It
+    // dissolves toward each end over a longer stretch than it overruns,
+    // starting under the last icons, so it ends softly without standing clear
+    // of the stack.
+    readonly property real reach: dense ? pad + feather : window.slotSize * 0.75
     readonly property real dissolve: window.slotSize * 1.75
-    readonly property real depth: window.gap + window.slotSize * 1.9
-    // The share of the depth, from the screen edge, the icons stand in.
-    readonly property real ground: (window.gap + window.slotSize * 0.8) / depth
+    readonly property real depth: dense ? window.gap + window.slotSize + pad + feather : window.gap + window.slotSize * 1.9
     // Held as it was under a fullscreen window, like the dock's place.
     property bool dense: false
     function placeDense() {
@@ -472,9 +479,8 @@ PanelWindow {
       function onShownChanged() { mist.placeDense() }
     }
 
-    // One gradient across the depth, then both ends dissolved out of it, each
-    // along an eased curve in many stops: a few straight segments would show
-    // as bands, and strips painted side by side as stripes.
+    // Every fade runs along an eased curve in many stops: a few straight
+    // segments would show as bands, and strips painted side by side as stripes.
     onPaint: {
       var ctx = getContext("2d")
       if (!ctx || width <= 0 || height <= 0) return
@@ -486,32 +492,65 @@ PanelWindow {
       }
       var stops = 24
       var near = window.position === "left" || window.position === "top"
+      var length = window.vertical ? height : width
 
+      if (mist.dense) {
+        // Painted as for a dock at the bottom, the screen edge at mist.depth,
+        // and turned to the edge the dock is on. The slab is solid inside its
+        // rounded outline and fades with the distance from it: straight off
+        // the top and the ends, and around each corner.
+        if (window.position === "top") ctx.transform(1, 0, 0, -1, 0, mist.depth)
+        else if (window.position === "left") ctx.transform(0, 1, -1, 0, mist.depth, 0)
+        else if (window.position === "right") ctx.transform(0, 1, 1, 0, 0, 0)
+
+        var span = mist.corner + mist.feather
+        function fade(gradient) {
+          for (var k = 0; k <= stops; k++) {
+            var past = k / stops * span - mist.corner
+            gradient.addColorStop(k / stops, rgb + (0.9 * (1 - ease(past / mist.feather))).toFixed(4) + ")")
+          }
+          return gradient
+        }
+        ctx.fillStyle = rgb + "0.9)"
+        ctx.fillRect(span, span, length - span * 2, mist.depth - span)
+        ctx.fillStyle = fade(ctx.createLinearGradient(0, span, 0, 0))
+        ctx.fillRect(span, 0, length - span * 2, span)
+        for (var end = 0; end < 2; end++) {
+          var inner = end === 0 ? span : length - span
+          var outer = end === 0 ? 0 : length
+          var low = Math.min(inner, outer)
+          ctx.fillStyle = fade(ctx.createLinearGradient(inner, 0, outer, 0))
+          ctx.fillRect(low, span, span, mist.depth - span)
+          ctx.fillStyle = fade(ctx.createRadialGradient(inner, span, 0, inner, span, span))
+          ctx.fillRect(low, 0, span, span)
+        }
+        return
+      }
+
+      // One gradient across the depth, then both ends dissolved out of it.
       var across = window.vertical
         ? ctx.createLinearGradient(near ? 0 : width, 0, near ? width : 0, 0)
         : ctx.createLinearGradient(0, near ? 0 : height, 0, near ? height : 0)
       for (var i = 0; i <= stops; i++) {
         var t = i / stops
-        var cover = mist.dense ? 0.9 * (1 - ease((t - mist.ground) / (1 - mist.ground))) : 0.5 * (1 - ease(t))
-        across.addColorStop(t, rgb + cover.toFixed(4) + ")")
+        across.addColorStop(t, rgb + (0.5 * (1 - ease(t))).toFixed(4) + ")")
       }
       ctx.fillStyle = across
       ctx.fillRect(0, 0, width, height)
 
       ctx.globalCompositeOperation = "destination-out"
-      var length = window.vertical ? height : width
       for (var side = 0; side < 2; side++) {
         var from = side === 0 ? 0 : length
         var to = side === 0 ? mist.dissolve : length - mist.dissolve
-        var fade = window.vertical ? ctx.createLinearGradient(0, from, 0, to) : ctx.createLinearGradient(from, 0, to, 0)
+        var out = window.vertical ? ctx.createLinearGradient(0, from, 0, to) : ctx.createLinearGradient(from, 0, to, 0)
         for (var j = 0; j <= stops; j++) {
           var u = j / stops
-          fade.addColorStop(u, "rgba(0,0,0," + (1 - ease(u)).toFixed(4) + ")")
+          out.addColorStop(u, "rgba(0,0,0," + (1 - ease(u)).toFixed(4) + ")")
         }
-        ctx.fillStyle = fade
-        var low = Math.min(from, to)
-        if (window.vertical) ctx.fillRect(0, low, width, mist.dissolve)
-        else ctx.fillRect(low, 0, mist.dissolve, height)
+        ctx.fillStyle = out
+        var start = Math.min(from, to)
+        if (window.vertical) ctx.fillRect(0, start, width, mist.dissolve)
+        else ctx.fillRect(start, 0, mist.dissolve, height)
       }
     }
   }
