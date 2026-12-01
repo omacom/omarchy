@@ -147,9 +147,8 @@ Item {
   property int dividerHeight: Style.space(17)
   property bool searchDivider: false
   property int layoutSerial: 0
-  // Menus whose rows carry long labels (font names, kernel packages, snapshot
-  // titles) get the wide card.
-  readonly property var wideMenus: ({ "trigger.capture.screenrecord": true, "appearance.font": true, "update.kernel": true, "system.snapshots": true })
+  // Menus whose rows carry long labels get the wide card.
+  readonly property var wideMenus: ({ "trigger.capture.screenrecord": true, "appearance.font": true, "update.kernel": true })
   property int cardWidth: Math.min(root.dmenuActive ? Style.space(root.dmenuWidth) : (root.wideMenus[root.activeMenu] === true ? Style.space(520) : Style.space(300)), panel.width - Style.gapsOut * 2)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
@@ -192,10 +191,16 @@ Item {
     Util.execDetached(command)
   }
 
-  // Menu rows only surface their detail while a search is narrowing them;
-  // dmenu rows carry caller-supplied subtext that must always be visible.
-  function rowHeightForDetail(detail) {
-    return (root.filterText || root.dmenuActive) && detail ? root.detailRowHeight : root.baseRowHeight
+  function isSnapshotRow(itemId) {
+    return itemId.startsWith("system.snapshots.")
+  }
+
+  function showsDetail(itemId, detail) {
+    return !!detail && (root.filterText || root.dmenuActive || root.isSnapshotRow(itemId))
+  }
+
+  function rowHeightForDetail(itemId, detail) {
+    return root.showsDetail(itemId, detail) ? root.detailRowHeight : root.baseRowHeight
   }
 
   // Height the card can devote to rows before running off the screen — or
@@ -241,7 +246,7 @@ Item {
       var row = rows[i]
       if (i > 0) total += root.rowSpacing
       if (row.section === "drilldown" && previousSection !== "drilldown") total += root.dividerHeight
-      total += root.rowHeightForDetail(row.detail)
+      total += root.rowHeightForDetail(row.itemId, row.detail)
       previousSection = row.section
       totals.push(total)
     }
@@ -261,7 +266,7 @@ Item {
     var total = 0
     for (var i = 0; i < rows.length; i++) {
       if (i > 0) total += root.rowSpacing
-      total += root.rowHeightForDetail(rows[i].detail)
+      total += root.rowHeightForDetail(rows[i].itemId, rows[i].detail)
       totals.push(total)
     }
 
@@ -380,6 +385,13 @@ Item {
       script: "[[ $(omarchy-boot-backend) == systemd-boot ]] || exit 0; omarchy-snapshot list 2>/dev/null | while IFS=$'\\t' read -r n title; do [[ -z $n ]] && continue; printf '%s\\t%s\\t\\n' \"$title\" \"$n\"; done",
       icon: "\udb80\udc6f",
       volatile: true,
+      titleParts: function(title) {
+        var match = /^(Snapshot [0-9]+) \((.+)\)$/.exec(title)
+        if (!match) return [title, ""]
+        var separator = match[2].lastIndexOf(" · ")
+        if (separator < 0) return [match[1], match[2]]
+        return [match[1], match[2].slice(separator + 3) + " · " + match[2].slice(0, separator)]
+      },
       actionFor: function(value) { return "omarchy-launch-floating-terminal-with-presentation omarchy-snapshot boot " + Util.shellQuote(value) }
     },
     // Rows carry a fourth field (the English name) so searching "danish"
@@ -473,7 +485,8 @@ Item {
       if (!line) continue
       var parts = line.split("\t")
       var rawLabel = parts[0] || ""
-      var label = spec.labelFor ? spec.labelFor(rawLabel) : rawLabel
+      var titleParts = spec.titleParts ? spec.titleParts(rawLabel) : [rawLabel, ""]
+      var label = spec.labelFor ? spec.labelFor(titleParts[0]) : titleParts[0]
       var value = parts[1] || parts[0] || ""
       var current = parts[2] || ""
       if (!label) continue
@@ -492,7 +505,7 @@ Item {
         label: label,
         title: "",
         target: "",
-        description: "",
+        description: titleParts[1],
         action: spec.actionFor(value),
         provider: "",
         aliases: [],
@@ -770,7 +783,7 @@ Item {
         if (!root.isDescendantOf(entry.id, active)) continue
         if (!root.matchesQuery(entry, query)) continue
 
-        var detail = root.parentPathFor(entry.id)
+        var detail = root.isSnapshotRow(entry.id) && entry.description ? entry.description : root.parentPathFor(entry.id)
         var row = root.displayRow(entry, detail, root.searchScore(entry, query))
         if (entry.parent === active) currentRows.push(row)
         else drilldownRows.push(row)
@@ -1708,7 +1721,7 @@ Item {
               readonly property bool hasIcon: row.icon.length > 0 || row.isApp
 
               width: ListView.view.width
-              height: root.rowHeightForDetail(row.detail)
+              height: root.rowHeightForDetail(row.itemId, row.detail)
               // Faded: the row is here to say the software is already
               // installed, not to be picked.
               opacity: row.disabled ? 0.4 : 1
@@ -1769,8 +1782,8 @@ Item {
                 id: contentColumn
                 anchors.left: row.hasIcon ? iconText.right : parent.left
                 anchors.leftMargin: row.hasIcon ? Style.space(6) : root.rowReservedBorderLeft + Style.space(18)
-                anchors.right: row.isApp ? uninstallButton.left : trail.left
-                anchors.rightMargin: Style.space(6)
+                anchors.right: row.isApp ? uninstallButton.left : (root.isSnapshotRow(row.itemId) ? parent.right : trail.left)
+                anchors.rightMargin: root.isSnapshotRow(row.itemId) ? root.rowReservedBorderRight + Style.space(8) : Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.space(3)
 
@@ -1791,9 +1804,9 @@ Item {
                   width: parent.width
                   // A parent path's separator points along the reading direction.
                   text: Commons.I18n.rightToLeft && row.kind !== "dmenu" ? row.detail.replace(/ › /g, " ‹ ") : row.detail
-                  visible: (root.filterText || row.kind === "dmenu") && row.detail.length > 0
+                  visible: root.showsDetail(row.itemId, row.detail)
                   color: root.foreground
-                  opacity: 0.52
+                  opacity: root.isSnapshotRow(row.itemId) ? 0.85 : 0.52
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.bodySmall
                   elide: Text.ElideRight
