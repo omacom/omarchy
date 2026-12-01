@@ -39,6 +39,8 @@ The pipeline:
 
 ## The switch
 
+Update > Secure Bootloader (`omarchy-update-secure-bootloader`) is how a person starts it: a one-way warning, then `--check`, one confirmation and `--yes`. The row shows only where `omarchy-boot-switch --available` passes, which asks without root what the machine is (platform, UEFI, Intel Mac, Limine through `limine-entry-tool`, the btrfs `@` root, the ESP, snapper). What has to settle first (owner setup, a running transaction, this version's initramfs hooks, free space) is left to `--check`, so the row doesn't vanish over something an update fixes.
+
 `omarchy-boot-switch` records its phase in `$STORE/state`.
 
 - **`staged`.**
