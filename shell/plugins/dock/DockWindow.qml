@@ -432,13 +432,14 @@ PanelWindow {
   // already knows, so it costs nothing to decide. It stays put and clears as
   // the dock tucks away.
   //
-  // Over windows the mist is made of what it stands on: a still of the screen
-  // beneath it, softened until nothing in it can be read. A mist of the
-  // theme's background is a dark cloud on a light page and a pale one on a
-  // dark page; this one is white on white and black on black. The still is
-  // taken as the dock is called, while it is off the screen, and the slide
-  // waits the frame or two it takes. A dock that is already out has nothing
-  // clean to take, and keeps the theme's background, as the shade does.
+  // Over windows the mist is what it stands on, out of focus: a still of the
+  // screen beneath it, blurred, and no color of its own. A mist of any one
+  // color is a cloud on whatever is not that color; a blur takes nothing
+  // away but the edges the icons would tangle with, and it stays low, clear
+  // of the page just above the icons. The still is taken as the dock is
+  // called, while it is off the screen, and the slide waits the frame or two
+  // it takes. A dock that is already out has nothing clean to take, and
+  // keeps the theme's background, as the shade does.
   Canvas {
     id: mist
 
@@ -448,9 +449,10 @@ PanelWindow {
     // Whole numbers, so the columns it is painted in meet on a pixel.
     readonly property int reach: Math.round(window.slotSize * 0.75)
     readonly property int dissolve: Math.round(window.slotSize * 1.75)
-    readonly property int depth: Math.round(window.gap + window.slotSize * 1.9)
-    // The share of the depth, from the screen edge, the icons stand in.
-    readonly property real ground: (window.gap + window.slotSize * 0.8) / depth
+    readonly property int depth: Math.round(window.gap + window.slotSize * (dense ? 1.4 : 1.9))
+    // The share of the depth, from the screen edge, it holds its full cover
+    // over: to past the middle of the icons, falling away through their tops.
+    readonly property real ground: (window.gap + window.slotSize * 0.6) / depth
     // Held as it was under a fullscreen window, like the dock's place.
     property bool dense: false
     function placeDense() {
@@ -464,7 +466,6 @@ PanelWindow {
     property bool looking: false
     function look() {
       if (!dense || !window.shown || !window.screen || body.tuck < window.slotSize + window.gap) return
-      grounded = false
       looking = true
       lookLimit.restart()
       beneath.captureSource = window.screen
@@ -474,7 +475,7 @@ PanelWindow {
     // longer than that takes.
     function lookDone(taken) {
       lookLimit.stop()
-      if (looking && taken) grounded = true
+      grounded = looking && taken
       looking = false
       if (!grounded) release()
     }
@@ -485,6 +486,7 @@ PanelWindow {
       if (!dense) grounded = false
       requestPaint()
     }
+    onGroundedChanged: requestPaint()
 
     // The shape alone: what fills it is laid over below.
     visible: false
@@ -538,7 +540,8 @@ PanelWindow {
         var fall = ctx.createLinearGradient(0, mist.depth, 0, 0)
         for (var i = 0; i <= stops; i++) {
           var t = i / stops
-          var cover = mist.dense ? 0.9 * (1 - ease((t - mist.ground) / (1 - mist.ground))) : 0.5 * (1 - ease(t))
+          // A blur covers in full: anything less shows the page sharp through it.
+          var cover = mist.dense ? (mist.grounded ? 1 : 0.9) * (1 - ease((t - mist.ground) / (1 - mist.ground))) : 0.5 * (1 - ease(t))
           fall.addColorStop(t, "rgba(0,0,0," + uncurve(cover * share).toFixed(4) + ")")
         }
         ctx.fillStyle = fall
@@ -585,30 +588,16 @@ PanelWindow {
     onTriggered: mist.lookDone(false)
   }
 
-  // The strip under the mist, drawn small, so each of its pixels is an
-  // average of many on the screen, and then stretched back over the mist:
-  // text and edges come out as soft ground of the same color.
+  // The strip under the mist, cut out of the still.
   ShaderEffectSource {
     id: strip
     visible: false
     sourceItem: beneath
     sourceRect: Qt.rect(beneath.windowX + mist.x, beneath.windowY + mist.y, mist.width, mist.height)
-    textureSize: Qt.size(Math.max(1, mist.width), Math.max(1, mist.height))
-    mipmap: true
-    smooth: true
     live: false
-    width: Math.max(1, Math.ceil(mist.width / (window.vertical ? 8 : 16)))
-    height: Math.max(1, Math.ceil(mist.height / (window.vertical ? 16 : 8)))
+    width: mist.width
+    height: mist.height
     onScheduledUpdateCompleted: if (beneath.hasContent) mist.release()
-  }
-
-  ShaderEffectSource {
-    id: softened
-    visible: false
-    sourceItem: strip
-    smooth: true
-    width: strip.width
-    height: strip.height
   }
 
   Rectangle {
@@ -627,7 +616,10 @@ PanelWindow {
     y: mist.y
     width: mist.width
     height: mist.height
-    source: mist.grounded ? softened : plain
+    source: mist.grounded ? strip : plain
+    blurEnabled: mist.grounded
+    blur: 1
+    blurMax: 32
     maskEnabled: true
     maskSource: mist
     maskThresholdMin: 0.5
