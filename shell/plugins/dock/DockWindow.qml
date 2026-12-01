@@ -424,22 +424,18 @@ PanelWindow {
   }
 
   // The dock slides out over windows, where bare icons land on their content
-  // and borders. A mist stands behind them, easing out to nothing just past
-  // the icons and toward both ends, with no outline. It does only what is
-  // needed: over windows it is close to solid through the icons, so nothing
-  // beneath tangles with them; over the wallpaper, where that would be a
-  // slab, it is a shade at half strength. Which one comes from what the dock
-  // already knows, so it costs nothing to decide. It stays put and clears as
-  // the dock tucks away.
+  // and borders. A mist stands behind them, easing out to nothing through
+  // the tops of the icons and toward both ends, with no outline. It does only
+  // what is needed, and which kind comes from what the dock already knows, so
+  // it costs nothing to decide. It stays put and clears as the dock tucks
+  // away.
   //
-  // Over windows the mist is what it stands on, out of focus: a still of the
-  // screen beneath it, blurred, and no color of its own. A mist of any one
-  // color is a cloud on whatever is not that color; a blur takes nothing
-  // away but the edges the icons would tangle with, and it stays low, clear
-  // of the page just above the icons. The still is taken as the dock is
-  // called, while it is off the screen, and the slide waits the frame or two
-  // it takes. A dock that is already out has nothing clean to take, and
-  // keeps the theme's background, as the shade does.
+  // Over windows the mist is what it stands on, out of focus: the windows
+  // under the dock, blurred, and no color of its own. A mist of any one color
+  // is a cloud on whatever is not that color; a blur takes nothing away but
+  // the edges the icons would tangle with, and it stays low, clear of the
+  // page just above the icons. Over the wallpaper there is nothing to
+  // tangle with, and it is a shade of the theme's background at half strength.
   Canvas {
     id: mist
 
@@ -450,8 +446,9 @@ PanelWindow {
     readonly property int reach: Math.round(window.slotSize * 0.75)
     readonly property int dissolve: Math.round(window.slotSize * 1.75)
     readonly property int depth: Math.round(window.gap + window.slotSize * (dense ? 1.4 : 1.9))
-    // The share of the depth, from the screen edge, it holds its full cover
-    // over: to past the middle of the icons, falling away through their tops.
+    // The share of the depth, from the screen edge, the blur holds its full
+    // cover over: to past the middle of the icons, falling away through
+    // their tops.
     readonly property real ground: (window.gap + window.slotSize * 0.6) / depth
     // Held as it was under a fullscreen window, like the dock's place.
     property bool dense: false
@@ -459,61 +456,6 @@ PanelWindow {
       if (!window.covered()) dense = window.overWindows
     }
     Component.onCompleted: placeDense()
-
-    // Whether the still is of what the dock is out over now, and whether one
-    // is being taken.
-    property bool grounded: false
-    property bool looking: false
-    // Whether the dock slides out once the still is in, or is there at once.
-    property bool sliding: true
-    function look() {
-      if (!dense || !window.shown || !window.screen || body.tuck < window.slotSize + window.gap) return
-      sliding = true
-      looking = true
-      take()
-    }
-    function take() {
-      lookLimit.restart()
-      beneath.captureSource = window.screen
-    }
-    // A dock that is out over windows it has no still of: put on another
-    // edge, kept out through a switch of workspace, or out as a window opens
-    // under it. The still it has is of somewhere else, and the dock is in the
-    // way of a new one. So it goes off the screen at once and comes back as
-    // it does when called, once what changed has settled on the screen: with
-    // a slide at a new edge, and at once on a workspace, where a dock sliding
-    // in after the windows says nothing about where either went.
-    function arrive(slide) {
-      grounded = false
-      if (!dense || window.tucked || !window.shown || !window.screen || window.covered()) return
-      sliding = slide
-      looking = true
-      body.hideAtOnce()
-      arriving.restart()
-    }
-    function arriveLater() {
-      Qt.callLater(function () { mist.arrive(false) })
-    }
-
-    // The fill turns to the still as soon as it is in, which is what has the
-    // strip drawn out of it. The still is a whole screen of pixels, kept no
-    // longer than that takes.
-    function lookDone(taken) {
-      lookLimit.stop()
-      grounded = looking && taken
-      looking = false
-      if (!sliding) body.catchUpTuck()
-      if (!grounded) release()
-    }
-    function release() {
-      Qt.callLater(function () { beneath.captureSource = null })
-    }
-    onDenseChanged: {
-      if (dense) arriveLater()
-      else grounded = false
-      requestPaint()
-    }
-    onGroundedChanged: requestPaint()
 
     // The shape alone: what fills it is laid over below.
     visible: false
@@ -529,17 +471,12 @@ PanelWindow {
     renderStrategy: Canvas.Immediate
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
+    onDenseChanged: requestPaint()
     Connections {
       target: window
-      function onPositionChanged() {
-        mist.requestPaint()
-        mist.arrive(true)
-      }
+      function onPositionChanged() { mist.requestPaint() }
       function onOverWindowsChanged() { mist.placeDense() }
       function onShownChanged() { mist.placeDense() }
-      function onTuckedChanged() { if (!window.tucked) mist.look() }
-      function onWorkspaceIdChanged() { mist.arriveLater() }
-      function onPresentChanged() { mist.arriveLater() }
     }
 
     // The cover falls away across the depth and toward both ends, each along
@@ -571,7 +508,7 @@ PanelWindow {
         for (var i = 0; i <= stops; i++) {
           var t = i / stops
           // A blur covers in full: anything less shows the page sharp through it.
-          var cover = mist.dense ? (mist.grounded ? 1 : 0.9) * (1 - ease((t - mist.ground) / (1 - mist.ground))) : 0.5 * (1 - ease(t))
+          var cover = mist.dense ? 1 - ease((t - mist.ground) / (1 - mist.ground)) : 0.5 * (1 - ease(t))
           fall.addColorStop(t, "rgba(0,0,0," + uncurve(cover * share).toFixed(4) + ")")
         }
         ctx.fillStyle = fall
@@ -586,54 +523,74 @@ PanelWindow {
     }
   }
 
-  // The screen as it is with the dock off it. Never shown: only the strip
-  // under the mist is drawn out of it.
-  ScreencopyView {
+  // The windows under the mist, each a still of the window by itself, laid
+  // where the window lies. A still of the screen would have the dock in it;
+  // a window's never does, so it can be taken with the dock out: as it
+  // comes, on a switch of workspace, on another edge, as a window opens. The
+  // stills are whole windows of pixels, held only while the dock is out.
+  // Never shown: the fill draws the strip out of them.
+  Item {
     id: beneath
 
+    readonly property bool wanted: mist.dense && window.shown && !window.tucked
     readonly property var reserved: window.monitor && window.monitor.lastIpcObject && window.monitor.lastIpcObject.reserved ? window.monitor.lastIpcObject.reserved : [0, 0, 0, 0]
-    // Where the dock's window lies on the screen: against its edges, inside
-    // what the bar keeps.
-    readonly property real windowX: window.position === "right" ? width - (reserved[2] || 0) - window.width : (reserved[0] || 0)
-    readonly property real windowY: window.position === "bottom" ? height - (reserved[3] || 0) - window.height : (reserved[1] || 0)
+    // Where the mist lies among the windows, which Hyprland places across
+    // all screens: the dock's window is against the edges of its own,
+    // inside what the bar keeps.
+    readonly property real originX: (window.monitor ? window.monitor.x : 0) + (window.position === "right" ? window.screen.width - (reserved[2] || 0) - window.width : (reserved[0] || 0)) + mist.x
+    readonly property real originY: (window.monitor ? window.monitor.y : 0) + (window.position === "bottom" ? window.screen.height - (reserved[3] || 0) - window.height : (reserved[1] || 0)) + mist.y
+    // Whether the mist has its stills. Kept as it was once the dock tucks,
+    // so the mist clears with the slide and not ahead of it.
+    property bool taken: false
+    function check() {
+      if (!wanted) return
+      var any = false
+      for (var i = 0; i < stills.count; i++) {
+        var still = stills.itemAt(i)
+        if (still && still.under && still.hasContent) any = true
+      }
+      taken = any
+    }
+    onWantedChanged: check()
 
     visible: false
-    captureSource: null
-    live: false
-    paintCursor: false
-    width: window.screen ? window.screen.width : 0
-    height: window.screen ? window.screen.height : 0
-    onHasContentChanged: {
-      if (!hasContent) return
-      strip.scheduleUpdate()
-      mist.lookDone(true)
+    width: mist.width
+    height: mist.height
+
+    Repeater {
+      id: stills
+      model: Hyprland.toplevels
+
+      ScreencopyView {
+        required property var modelData
+        readonly property var ipc: modelData.lastIpcObject
+        readonly property bool placed: !!modelData.workspace && modelData.workspace.id === window.workspaceId && !!ipc && !!ipc.at && !!ipc.size
+        readonly property bool under: placed && x < beneath.width && y < beneath.height && x + width > 0 && y + height > 0
+
+        x: placed ? ipc.at[0] - beneath.originX : 0
+        y: placed ? ipc.at[1] - beneath.originY : 0
+        // The window focused last lies over the others.
+        z: placed ? -(ipc.focusHistoryID || 0) : 0
+        width: placed ? ipc.size[0] : 0
+        height: placed ? ipc.size[1] : 0
+        captureSource: beneath.wanted && under ? modelData.wayland : null
+        live: false
+        paintCursor: false
+        onHasContentChanged: beneath.check()
+        onUnderChanged: beneath.check()
+      }
     }
-    onStopped: if (mist.looking) mist.lookDone(false)
   }
 
-  Timer {
-    id: arriving
-    interval: 50
-    onTriggered: mist.take()
-  }
-
-  // A reveal never waits on a still that does not come.
-  Timer {
-    id: lookLimit
-    interval: 120
-    onTriggered: mist.lookDone(false)
-  }
-
-  // The strip under the mist, cut out of the still.
+  // The strip under the mist, cut out of the stills. It keeps its last
+  // picture once the dock tucks and the stills are let go.
   ShaderEffectSource {
     id: strip
     visible: false
     sourceItem: beneath
-    sourceRect: Qt.rect(beneath.windowX + mist.x, beneath.windowY + mist.y, mist.width, mist.height)
-    live: false
+    live: beneath.wanted
     width: mist.width
     height: mist.height
-    onScheduledUpdateCompleted: if (beneath.hasContent) mist.release()
   }
 
   Rectangle {
@@ -646,14 +603,25 @@ PanelWindow {
   }
 
   MultiEffect {
+    id: fill
+
+    // A still lands a frame or two after the dock is out, and the blur
+    // comes in over those rather than popping; it is gone at once when the
+    // stills are, so one workspace's never shows on the next.
+    property real presence: !mist.dense || beneath.taken ? 1 : 0
+    Behavior on presence {
+      enabled: beneath.taken
+      NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+    }
+
     visible: window.present && opacity > 0
-    opacity: 1 - body.tuck / (window.slotSize + window.gap)
+    opacity: (1 - body.tuck / (window.slotSize + window.gap)) * presence
     x: mist.x
     y: mist.y
     width: mist.width
     height: mist.height
-    source: mist.grounded ? strip : plain
-    blurEnabled: mist.grounded
+    source: mist.dense ? strip : plain
+    blurEnabled: mist.dense
     blur: 1
     blurMax: 32
     maskEnabled: true
@@ -682,9 +650,7 @@ PanelWindow {
     // one arriving with a switch of workspace, is where it belongs at once.
     // Switching happens all day, and a dock sliding off as the windows come
     // in says nothing about where either went.
-    // A dock called out over windows waits for the mist to see what it is
-    // coming out over, which it can only while the dock is off the screen.
-    readonly property real tuckTarget: window.tucked || mist.looking ? window.slotSize + window.gap : 0
+    readonly property real tuckTarget: window.tucked ? window.slotSize + window.gap : 0
     property real tuck: 0
     // The workspace the dock has been placed on. It follows a switch only
     // once everything the switch changes has settled, so whatever comes of
@@ -705,11 +671,6 @@ PanelWindow {
       } else {
         tuck = tuckTarget
       }
-    }
-
-    function hideAtOnce() {
-      tuckMotion.stop()
-      tuck = window.slotSize + window.gap
     }
 
     function catchUpTuck() {
