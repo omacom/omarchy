@@ -510,6 +510,7 @@
   "update.hyprlandReboot": "Hyprland wurde aktualisiert. Neustarten?",
   "update.keepingOrphans": "Verwaiste Pakete werden behalten.",
   "update.kernelReboot": "Linux-Kernel wurde aktualisiert. Neustarten?",
+  "update.keyringUnavailable": "Warnung: %1 in %2 wird übersprungen: Kein konfiguriertes Repository enthält es",
   "update.keysCorrect": "Schlüssel sind korrekt",
   "update.migration": "Migration wird ausgeführt (%1)",
   "update.migrationDeferred": "Migration %1 wartet auf ein Paket-Update; sie und die folgenden Migrationen werden beim nächsten Update oder bei der nächsten Anmeldung ausgeführt.",

@@ -524,6 +524,7 @@
   "update.hyprlandReboot": "Hyprland je posodobljen. Znova zagnati?",
   "update.keepingOrphans": "Ohranjanje osirotelih paketov.",
   "update.kernelReboot": "Jedro Linuxa je posodobljeno. Znova zagnati?",
+  "update.keyringUnavailable": "Opozorilo: preskakovanje %1 v %2: nobeno konfigurirano skladišče ga ne vsebuje",
   "update.keysCorrect": "Ključi so pravilni",
   "update.migration": "Izvajanje migracije (%1)",
   "update.migrationDeferred": "Migracija %1 čaka na posodobitev paketa; ta in naslednje migracije se bodo izvedle ob naslednji posodobitvi ali prijavi.",

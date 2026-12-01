@@ -503,6 +503,7 @@
   "update.hyprlandReboot": "Hyprland が更新されました。再起動しますか？",
   "update.keepingOrphans": "孤立したパッケージを保持します。",
   "update.kernelReboot": "Linux カーネルが更新されました。再起動しますか？",
+  "update.keyringUnavailable": "警告: %2 で %1 をスキップします: 設定されたリポジトリに含まれていません",
   "update.keysCorrect": "キーは正常です",
   "update.migration": "マイグレーションを実行中 (%1)",
   "update.migrationDeferred": "マイグレーション %1 はパッケージ更新待ちです。これと後続のマイグレーションは、次回の更新またはログイン時に実行されます。",

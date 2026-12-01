@@ -517,6 +517,7 @@
   "update.hyprlandReboot": "Hyprland a été mis à jour. Redémarrer ?",
   "update.keepingOrphans": "Conservation des paquets orphelins.",
   "update.kernelReboot": "Le noyau Linux a été mis à jour. Redémarrer ?",
+  "update.keyringUnavailable": "Avertissement : %1 ignoré dans %2 : aucun dépôt configuré ne le propose",
   "update.keysCorrect": "Les clés sont correctes",
   "update.migration": "Exécution de la migration (%1)",
   "update.migrationDeferred": "La migration %1 attend une mise à jour des paquets ; elle et les suivantes s’exécuteront lors de la prochaine mise à jour ou connexion.",

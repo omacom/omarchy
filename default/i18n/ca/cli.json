@@ -517,6 +517,7 @@
   "update.hyprlandReboot": "Hyprland s'ha actualitzat. Reiniciar?",
   "update.keepingOrphans": "Es conserven els paquets orfes.",
   "update.kernelReboot": "El nucli de Linux s'ha actualitzat. Reiniciar?",
+  "update.keyringUnavailable": "Avís: s'omet %1 a %2: cap repositori configurat el conté",
   "update.keysCorrect": "Les claus són correctes",
   "update.migration": "Executant la migració (%1)",
   "update.migrationDeferred": "La migració %1 està esperant una actualització de paquets; aquesta i les migracions posteriors s'executaran en la propera actualització o inici de sessió.",

@@ -538,6 +538,7 @@
   "update.hyprlandReboot": "تم تحديث Hyprland. إعادة التشغيل؟",
   "update.keepingOrphans": "الاحتفاظ بالحزم اليتيمة.",
   "update.kernelReboot": "تم تحديث نواة Linux. إعادة التشغيل؟",
+  "update.keyringUnavailable": "تحذير: تخطّي %1 في %2: لا يحمله أي مستودع مُهيّأ",
   "update.keysCorrect": "المفاتيح صحيحة",
   "update.migration": "تشغيل الترحيل (%1)",
   "update.migrationDeferred": "الترحيل %1 بانتظار تحديث حزمة؛ سيتم تشغيله والترحيلات التي تليه في التحديث القادم أو عند تسجيل الدخول التالي.",

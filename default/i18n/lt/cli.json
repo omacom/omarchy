@@ -517,6 +517,7 @@
   "update.hyprlandReboot": "Hyprland atnaujinta. Paleisti iš naujo?",
   "update.keepingOrphans": "Našlaitiniai paketai paliekami.",
   "update.kernelReboot": "Linux branduolys atnaujintas. Paleisti iš naujo?",
+  "update.keyringUnavailable": "Įspėjimas: praleidžiama %1 iš %2: jokia sukonfigūruota saugykla jo neturi",
   "update.keysCorrect": "Raktai teisingi",
   "update.migration": "Vykdoma migracija (%1)",
   "update.migrationDeferred": "Migracija %1 laukia paketų atnaujinimo; ji ir po jos sekančios migracijos bus vykdomos kito atnaujinimo arba prisijungimo metu.",

@@ -510,6 +510,7 @@
   "update.hyprlandReboot": "Hyprland imesasishwa. Anzisha upya?",
   "update.keepingOrphans": "Kuhifadhi vifurushi yatima.",
   "update.kernelReboot": "Kernel ya Linux imesasishwa. Anzisha upya?",
+  "update.keyringUnavailable": "Onyo: kuruka %1 katika %2: hakuna hazina iliyosanidiwa inayoibeba",
   "update.keysCorrect": "Funguo ni sahihi",
   "update.migration": "Inaendesha uhamiaji (%1)",
   "update.migrationDeferred": "Uhamiaji %1 unasubiri sasisho la kifurushi; huo na uhamiaji unaofuata utaendeshwa kwenye sasisho lijalo au utakapoingia mara ijayo.",

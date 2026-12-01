@@ -510,6 +510,7 @@
   "update.hyprlandReboot": "Hyprland er blevet opdateret. Genstart?",
   "update.keepingOrphans": "Beholder forældreløse pakker.",
   "update.kernelReboot": "Linux-kernen er blevet opdateret. Genstart?",
+  "update.keyringUnavailable": "Advarsel: springer %1 i %2 over: intet konfigureret repository indeholder det",
   "update.keysCorrect": "Nøglerne er korrekte",
   "update.migration": "Kører migration (%1)",
   "update.migrationDeferred": "Migration %1 venter på en pakkeopdatering; den og de efterfølgende migrationer køres ved næste opdatering eller login.",

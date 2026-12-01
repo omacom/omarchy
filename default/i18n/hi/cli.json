@@ -510,6 +510,7 @@
   "update.hyprlandReboot": "Hyprland अपडेट हो गया है। रीबूट करें?",
   "update.keepingOrphans": "अनाथ पैकेज रखे जा रहे हैं।",
   "update.kernelReboot": "Linux कर्नेल अपडेट हो गया है। रीबूट करें?",
+  "update.keyringUnavailable": "चेतावनी: %2 में %1 छोड़ा जा रहा है: कोई कॉन्फ़िगर की गई रिपॉज़िटरी इसे नहीं रखती",
   "update.keysCorrect": "कुंजियाँ सही हैं",
   "update.migration": "माइग्रेशन चल रहा है (%1)",
   "update.migrationDeferred": "माइग्रेशन %1 पैकेज अपडेट की प्रतीक्षा कर रहा है; यह और इसके बाद के माइग्रेशन अगले अपडेट या लॉगिन पर चलेंगे।",

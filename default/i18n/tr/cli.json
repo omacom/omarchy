@@ -510,6 +510,7 @@
   "update.hyprlandReboot": "Hyprland güncellendi. Yeniden başlatılsın mı?",
   "update.keepingOrphans": "Yetim paketler korunuyor.",
   "update.kernelReboot": "Linux çekirdeği güncellendi. Yeniden başlatılsın mı?",
+  "update.keyringUnavailable": "Uyarı: %2 içinde %1 atlanıyor: yapılandırılmış hiçbir depo bunu içermiyor",
   "update.keysCorrect": "Anahtarlar doğru",
   "update.migration": "Geçiş çalıştırılıyor (%1)",
   "update.migrationDeferred": "%1 geçişi bir paket güncellemesini bekliyor; bu geçiş ve sonrakiler bir sonraki güncellemede veya oturum açışta çalıştırılacak.",

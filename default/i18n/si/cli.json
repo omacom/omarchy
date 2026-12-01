@@ -510,6 +510,7 @@
   "update.hyprlandReboot": "Hyprland යාවත්කාලීනයි. නැවත ආරම්භ කරමුද?",
   "update.keepingOrphans": "අනාථ පැකේජ තබා ගනියි.",
   "update.kernelReboot": "Linux kernel යාවත්කාලීනයි. නැවත ආරම්භ කරමුද?",
+  "update.keyringUnavailable": "අවවාදය: %2 හි %1 මඟ හරියි: වින්‍යාස කළ කිසිදු repository එකක එය නොමැත",
   "update.keysCorrect": "යතුරු නිවැරදියි",
   "update.migration": "Migration ධාවනය කරමින් (%1)",
   "update.migrationDeferred": "Migration %1 පැකේජ යාවත්කාලීනයක් සඳහා රැඳී සිටියි; එය සහ එයින් පසු migrations ඊළඟ යාවත්කාලීනයේදී හෝ පිවිසුමේදී ධාවනය වේ.",

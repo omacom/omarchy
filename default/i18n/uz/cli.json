@@ -510,6 +510,7 @@
   "update.hyprlandReboot": "Hyprland yangilandi. Qayta yuklansinmi?",
   "update.keepingOrphans": "Yetim paketlar qoldirilmoqda.",
   "update.kernelReboot": "Linux yadrosi yangilandi. Qayta yuklansinmi?",
+  "update.keyringUnavailable": "Ogohlantirish: %1 %2 da oʻtkazib yuborilmoqda: hech bir sozlangan repozitoriyda mavjud emas",
   "update.keysCorrect": "Kalitlar toʻgʻri",
   "update.migration": "Migratsiya bajarilmoqda (%1)",
   "update.migrationDeferred": "%1 migratsiyasi paket yangilanishini kutmoqda; u va undan keyingi migratsiyalar keyingi yangilanish yoki kirishda bajariladi.",

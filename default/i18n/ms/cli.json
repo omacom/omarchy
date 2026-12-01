@@ -503,6 +503,7 @@
   "update.hyprlandReboot": "Hyprland telah dikemas kini. Mulakan semula?",
   "update.keepingOrphans": "Mengekalkan pakej yatim.",
   "update.kernelReboot": "Kernel Linux telah dikemas kini. Mulakan semula?",
+  "update.keyringUnavailable": "Amaran: melangkau %1 dalam %2: tiada repositori yang dikonfigurasikan menyediakannya",
   "update.keysCorrect": "Kunci betul",
   "update.migration": "Menjalankan migrasi (%1)",
   "update.migrationDeferred": "Migrasi %1 sedang menunggu kemas kini pakej; ia dan migrasi selepasnya akan dijalankan pada kemas kini atau log masuk seterusnya.",

@@ -503,6 +503,7 @@
   "update.hyprlandReboot": "Hyprland가 업데이트되었습니다. 재부팅할까요?",
   "update.keepingOrphans": "고아 패키지를 유지합니다.",
   "update.kernelReboot": "Linux 커널이 업데이트되었습니다. 재부팅할까요?",
+  "update.keyringUnavailable": "경고: %2에서 %1 건너뜀: 설정된 저장소 중 이를 제공하는 곳이 없습니다",
   "update.keysCorrect": "키가 올바릅니다",
   "update.migration": "마이그레이션 실행 중 (%1)",
   "update.migrationDeferred": "마이그레이션 %1이 패키지 업데이트를 기다리고 있습니다. 해당 마이그레이션과 이후 마이그레이션은 다음 업데이트나 로그인 때 실행됩니다.",

@@ -524,6 +524,7 @@
   "update.hyprlandReboot": "Hyprland zaktualizowany. Uruchomić ponownie?",
   "update.keepingOrphans": "Zachowywanie osieroconych pakietów.",
   "update.kernelReboot": "Jądro Linux zaktualizowane. Uruchomić ponownie?",
+  "update.keyringUnavailable": "Ostrzeżenie: pomijanie %1 w %2: żadne skonfigurowane repozytorium go nie zawiera",
   "update.keysCorrect": "Klucze są poprawne",
   "update.migration": "Uruchamianie migracji (%1)",
   "update.migrationDeferred": "Migracja %1 oczekuje na aktualizację pakietu; ona i kolejne migracje zostaną uruchomione przy następnej aktualizacji lub logowaniu.",

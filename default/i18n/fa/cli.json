@@ -510,6 +510,7 @@
   "update.hyprlandReboot": "Hyprland به‌روز شد. راه‌اندازی مجدد؟",
   "update.keepingOrphans": "بسته‌های بدون متولی نگه داشته می‌شوند.",
   "update.kernelReboot": "هسته Linux به‌روز شد. راه‌اندازی مجدد؟",
+  "update.keyringUnavailable": "هشدار: %1 در %2 رد می‌شود: هیچ مخزن پیکربندی‌شده‌ای آن را ندارد",
   "update.keysCorrect": "کلیدها درست‌اند",
   "update.migration": "در حال اجرای مهاجرت (%1)",
   "update.migrationDeferred": "مهاجرت %1 در انتظار به‌روزرسانی بسته است؛ این مهاجرت و مهاجرت‌های پس از آن در به‌روزرسانی یا ورود بعدی اجرا خواهند شد.",

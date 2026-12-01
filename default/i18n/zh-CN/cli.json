@@ -503,6 +503,7 @@
   "update.hyprlandReboot": "Hyprland 已更新。重启？",
   "update.keepingOrphans": "保留孤立软件包。",
   "update.kernelReboot": "Linux 内核已更新。重启？",
+  "update.keyringUnavailable": "警告：在 %2 中跳过 %1：没有已配置的仓库包含它",
   "update.keysCorrect": "密钥正确",
   "update.migration": "正在运行迁移 (%1)",
   "update.migrationDeferred": "迁移 %1 正在等待软件包更新；它及其后的迁移将在下次更新或登录时运行。",

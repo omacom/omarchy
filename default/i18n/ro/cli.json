@@ -517,6 +517,7 @@
   "update.hyprlandReboot": "Hyprland a fost actualizat. Repornești?",
   "update.keepingOrphans": "Se păstrează pachetele orfane.",
   "update.kernelReboot": "Kernelul Linux a fost actualizat. Repornești?",
+  "update.keyringUnavailable": "Avertisment: se sare peste %1 în %2: niciun depozit configurat nu îl conține",
   "update.keysCorrect": "Cheile sunt corecte",
   "update.migration": "Se rulează migrarea (%1)",
   "update.migrationDeferred": "Migrarea %1 așteaptă o actualizare de pachet; aceasta și migrările următoare vor rula la următoarea actualizare sau autentificare.",
