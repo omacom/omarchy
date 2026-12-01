@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Nền Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Tắt nền"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Bật nền"
+  },
+  "update.bootloader": {
+    "label": "Bootloader an toàn",
+    "description": "Chuyển sang systemd-boot để dùng Secure Boot"
   }
 }

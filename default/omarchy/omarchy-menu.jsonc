@@ -95,6 +95,9 @@
   "appearance.dock.visibility.first-app": {"icon":"󰖯","label":"Hide Dock on App","checked":"[[ $(omarchy-dock visibility) == \"first-app\" ]]","action":"omarchy-dock visibility first-app"},
   "appearance.dock.visibility.hidden": {"icon":"󰈉","label":"Hide Dock","checked":"[[ $(omarchy-dock visibility) == \"hidden\" ]]","action":"omarchy-dock visibility hidden"},
   "appearance.dock.visibility.off": {"icon":"󰅖","label":"Disable Dock","checked":"[[ $(omarchy-dock visibility) == \"off\" ]]","action":"omarchy-dock visibility off"},
+  "appearance.dock.backdrop": {"icon":"󰂵","label":"Dock Backdrop"},
+  "appearance.dock.backdrop.on": {"icon":"󰂵","label":"Backdrop On","checked":"[[ $(omarchy-dock backdrop) == \"on\" ]]","action":"omarchy-dock backdrop on"},
+  "appearance.dock.backdrop.off": {"icon":"󰝣","label":"Backdrop Off","checked":"[[ $(omarchy-dock backdrop) == \"off\" ]]","action":"omarchy-dock backdrop off"},
   "appearance.dock.position": {"icon":"","label":"Dock Position"},
   "appearance.dock.position.top": {"icon":"󰁝","label":"Top Dock","when":"[[ $(omarchy-bar position) != \"top\" ]] || omarchy-toggle-enabled bar-off","checked":"[[ $(omarchy-dock position) == \"top\" ]]","action":"omarchy-dock position top"},
   "appearance.dock.position.bottom": {"icon":"󰁅","label":"Bottom Dock","when":"[[ $(omarchy-bar position) != \"bottom\" ]] || omarchy-toggle-enabled bar-off","checked":"[[ $(omarchy-dock position) == \"bottom\" ]]","action":"omarchy-dock position bottom"},
@@ -500,6 +503,7 @@
 
   // Update
   "update.omarchy": {"icon":"","iconFont":"omarchy","label":"Omarchy","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update"},
+  "update.bootloader": {"icon":"󰒃","label":"Secure Bootloader","description":"Move to systemd-boot for Secure Boot","when":"[[ $(omarchy-boot-backend) == \"limine\" ]] && omarchy-boot-switch --available","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-secure-bootloader"},
   "update.channel": {"icon":"󰔫","label":"Channel"},
   "update.kernel": {"icon":"","label":"Kernel","when":"(( $(omarchy-kernel list | wc -l) > 1 ))","provider":"kernels"},
   "update.config": {"icon":"","label":"Config","title":"Reset to default"},

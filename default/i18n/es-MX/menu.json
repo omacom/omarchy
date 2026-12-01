@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Fondo del Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Fondo desactivado"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Fondo activado"
+  },
+  "update.bootloader": {
+    "label": "Arranque seguro",
+    "description": "Cambia a systemd-boot para el arranque seguro"
   }
 }

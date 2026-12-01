@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dockbakgrund"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Bakgrund av"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Bakgrund på"
+  },
+  "update.bootloader": {
+    "label": "Säker starthanterare",
+    "description": "Byt till systemd-boot för Secure Boot"
   }
 }

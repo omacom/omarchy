@@ -134,8 +134,9 @@ hl.config({
     anr_missed_pings = 3,
     on_focus_under_fullscreen = 1,
     initial_workspace_tracking = 0,
-    -- Fullscreen-only VRR so the desktop stays free of refresh-rate flicker.
-    vrr = 2,
+    -- Keep VRR off: fullscreen VRR blanked some Intel and AMD displays on every
+    -- fullscreen toggle and bounced fullscreen video back out.
+    vrr = 0,
     -- Let a fresh shell re-acquire the session lock after the lock client
     -- died, so omarchy-restart-shell can recover the LOCK failsafe.
     allow_session_lock_restore = true,
