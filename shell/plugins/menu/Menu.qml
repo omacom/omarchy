@@ -192,7 +192,8 @@ Item {
   }
 
   function isSnapshotRow(itemId) {
-    return itemId.startsWith("system.snapshots.")
+    var entry = root.item(itemId)
+    return !!(entry && entry.snapshotTitle)
   }
 
   function showsDetail(itemId, detail) {
@@ -385,13 +386,6 @@ Item {
       script: "[[ $(omarchy-boot-backend) == systemd-boot ]] || exit 0; omarchy-snapshot list 2>/dev/null | while IFS=$'\\t' read -r n title; do [[ -z $n ]] && continue; printf '%s\\t%s\\t\\n' \"$title\" \"$n\"; done",
       icon: "\udb80\udc6f",
       volatile: true,
-      titleParts: function(title) {
-        var match = /^(Snapshot [0-9]+) \((.+)\)$/.exec(title)
-        if (!match) return [title, ""]
-        var separator = match[2].lastIndexOf(" · ")
-        if (separator < 0) return [match[1], match[2]]
-        return [match[1], match[2].slice(separator + 3) + " · " + match[2].slice(0, separator)]
-      },
       actionFor: function(value) { return "omarchy-launch-floating-terminal-with-presentation omarchy-snapshot boot " + Util.shellQuote(value) }
     },
     // Rows carry a fourth field (the English name) so searching "danish"
@@ -485,7 +479,7 @@ Item {
       if (!line) continue
       var parts = line.split("\t")
       var rawLabel = parts[0] || ""
-      var titleParts = spec.titleParts ? spec.titleParts(rawLabel) : [rawLabel, ""]
+      var titleParts = providerKey === "snapshots" ? MenuModel.snapshotTitleParts(rawLabel) : [rawLabel, ""]
       var label = spec.labelFor ? spec.labelFor(titleParts[0]) : titleParts[0]
       var value = parts[1] || parts[0] || ""
       var current = parts[2] || ""
@@ -506,6 +500,7 @@ Item {
         title: "",
         target: "",
         description: titleParts[1],
+        snapshotTitle: providerKey === "snapshots" ? rawLabel : "",
         action: spec.actionFor(value),
         provider: "",
         aliases: [],
