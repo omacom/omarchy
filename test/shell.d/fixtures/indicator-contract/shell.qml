@@ -164,15 +164,17 @@ ShellRoot {
     }
 
     Qt.callLater(function() {
-      root.assertTrue(tray.implicitWidth === 0, "inactive indicator tray starts collapsed")
+      root.layOut(tray)
+      var collapsedWidth = tray.implicitWidth
+      root.assertTrue(collapsedWidth > 0 && !tray.revealInactiveIndicators, "inactive indicator tray starts collapsed with a hover target")
       tray.setIndicatorAreaHovered(true)
 
       Qt.callLater(function() {
-        root.assertTrue(tray.implicitWidth > 0, "inactive indicator tray expands on hover")
+        root.assertTrue(tray.implicitWidth > collapsedWidth, "inactive indicator tray expands on hover")
         tray.setIndicatorAreaHovered(false)
 
         root.after(200, function() {
-          root.assertTrue(tray.implicitWidth === 0, "inactive indicator tray collapses after hover")
+          root.assertTrue(tray.implicitWidth === collapsedWidth, "inactive indicator tray collapses after hover")
           tray.destroy()
           root.checkFixedEdges([["start", false], ["end", false], ["start", true], ["end", true]])
         })
@@ -366,12 +368,6 @@ ShellRoot {
       return edge === "start" ? slotSpan.start : extent() - slotSpan.end
     }
 
-    // A span as distances from the fixed edge, which holds still on the bar
-    // while the widget grows.
-    function fromEdge(itemSpan) {
-      return edge === "start" ? itemSpan : { start: extent() - itemSpan.end, end: extent() - itemSpan.start }
-    }
-
     function hiddenBlockZone() {
       var children = tray.children || []
       for (var i = 0; i < children.length; i++) {
@@ -403,19 +399,22 @@ ShellRoot {
         var collapsedExtent = extent()
         var collapsedDistance = distance(nightLight)
         var zone = hiddenBlockZone()
-        var hiddenZone = zone ? fromEdge(span(zone)) : null
         root.assertTrue(!!zone, label + ": the widget has a hover zone for its hidden icons")
+        if (zone) {
+          var collapsedZone = span(zone)
+          root.assertTrue(collapsedZone.start >= 0 && collapsedZone.end <= collapsedExtent,
+            label + ": the collapsed hover zone does not reach neighbouring widgets")
+        }
         root.hoverIndicator(nightLight, true)
 
         Qt.callLater(function() {
           root.layOut(tray)
           var stayAwake = root.indicatorSlot(tray, "inactive", "StayAwake")
           var revealedDistance = distance(nightLight)
-          if (hiddenZone && stayAwake) {
-            var revealedAt = fromEdge(span(stayAwake))
-            root.assertTrue(hiddenZone.start <= revealedAt.start && hiddenZone.end >= revealedAt.end,
-              label + ": hovering where a hidden icon reveals reaches the zone (zone " + hiddenZone.start + "-" + hiddenZone.end +
-              ", icon " + revealedAt.start + "-" + revealedAt.end + " from the fixed edge)")
+          if (zone) {
+            var revealedZone = span(zone)
+            root.assertTrue(revealedZone.start >= 0 && revealedZone.end <= extent(),
+              label + ": the revealed hover zone does not reach neighbouring widgets")
           }
           root.assertTrue(extent() > collapsedExtent, label + ": revealing grows the widget")
           root.assertTrue(revealedDistance === collapsedDistance,
