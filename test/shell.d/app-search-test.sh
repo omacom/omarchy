@@ -109,7 +109,7 @@ assert(
 
 assert(
   /function launch\(desktopId, name\) \{[\s\S]*?uwsm-app[\s\S]*?\n  \}/.test(appLibraryQml) &&
-    appLibraryQml.includes('Util.execDetached("uwsm-app -- gtk-launch "'),
+    appLibraryQml.includes('Util.execArgv(["uwsm-app", "--", "gtk-launch", "--", id + ".desktop"])'),
   'app library launches desktop entries through gtk-launch in their own scope'
 )
 
