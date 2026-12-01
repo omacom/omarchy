@@ -20,5 +20,5 @@ if ! sudo omarchy-boot-rebuild; then
   exit 1
 fi
 
-sudo install -Dm644 /dev/null "$done_marker"
 omarchy-state set reboot-required
+sudo install -Dm644 /dev/null "$done_marker"
