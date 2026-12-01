@@ -219,6 +219,33 @@ try {
   });
   assert.match(delayedAdded, /"delayed-game"/);
 
+  // Duplicate and delete endpoints enforce slug validation and never delete shipped games.
+  r = await req(shellUrl.port, 'POST', '/api/game/duplicate', {
+    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
+    Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+  }, JSON.stringify({ game: 'demo-test', name: 'demo-test-2' }));
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(r.body).game, 'demo-test-2');
+
+  r = await req(shellUrl.port, 'POST', '/api/game/duplicate', {
+    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
+    Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+  }, JSON.stringify({ game: 'demo-test', name: '../escape' }));
+  assert.equal(r.status, 400);
+
+  r = await req(shellUrl.port, 'POST', '/api/game/delete', {
+    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
+    Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+  }, JSON.stringify({ game: 'demo-test-2' }));
+  assert.equal(r.status, 200);
+  assert.equal(fs.existsSync(path.join(tmpHome, 'Games', 'vibes', 'demo-test-2')), false);
+
+  r = await req(shellUrl.port, 'POST', '/api/game/delete', {
+    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
+    Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+  }, JSON.stringify({ game: 'checkmate' }));
+  assert.equal(r.status, 400, 'shipped games must never be deletable');
+
   // Music mute preference persists server-side across restarts (different shell ports).
   r = await req(shellUrl.port, 'POST', '/api/prefs', {
     Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
