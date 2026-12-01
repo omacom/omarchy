@@ -1112,19 +1112,19 @@ SH
 chmod +x "$main_test/bin/"*
 
 for vt in /dev/tty1 /dev/tty12; do
-  PATH="$main_test/bin:$PATH" FAKE_TTY=$vt bash -c 'source "$1" && use_kmscon' _ "$main_test/main.sh" ||
+  PATH="$main_test/bin:$ROOT/bin:$PATH" FAKE_TTY=$vt bash -c 'source "$1" && use_kmscon' _ "$main_test/main.sh" ||
     fail "use_kmscon enables kmscon on numbered Linux VT $vt"
 done
 for non_vt in /dev/ttyAMA0 /dev/ttyS0 /dev/hvc0 /dev/pts/0 /dev/tty0 ""; do
-  ! PATH="$main_test/bin:$PATH" FAKE_TTY=$non_vt bash -c 'source "$1" && use_kmscon' _ "$main_test/main.sh" ||
+  ! PATH="$main_test/bin:$ROOT/bin:$PATH" FAKE_TTY=$non_vt bash -c 'source "$1" && use_kmscon' _ "$main_test/main.sh" ||
     fail "use_kmscon skips kmscon on non-VT console '${non_vt:-not a tty}'"
 done
-! PATH="$main_test/bin:$PATH" FAKE_TTY=/dev/tty1 OMARCHY_KMSCON=1 bash -c 'source "$1" && use_kmscon' _ "$main_test/main.sh" ||
+! PATH="$main_test/bin:$ROOT/bin:$PATH" FAKE_TTY=/dev/tty1 OMARCHY_KMSCON=1 bash -c 'source "$1" && use_kmscon' _ "$main_test/main.sh" ||
   fail "use_kmscon does not nest when OMARCHY_KMSCON=1"
 ! (
-  export PATH="$main_test/bin:$PATH" FAKE_TTY=/dev/tty1
-  # shellcheck disable=SC2329 # shadows command lookup for this probe
-  command() { [[ $1 == -v && $2 == kmscon ]] && return 1; builtin command "$@"; }
+  export PATH="$main_test/bin:$ROOT/bin:$PATH" FAKE_TTY=/dev/tty1
+  # shellcheck disable=SC2329 # shadows omarchy-cmd-present for this probe
+  omarchy-cmd-present() { [[ $1 == kmscon ]] && return 1; command omarchy-cmd-present "$@"; }
   # shellcheck source=/dev/null
   source "$main_test/main.sh"
   use_kmscon
@@ -1265,7 +1265,7 @@ run_main_case() {
   if [[ -n $state_queue ]]; then
     printf '%b' "$state_queue" >"$case_dir/sys-queue"
   fi
-  PATH="$main_test/bin:$PATH" \
+  PATH="$main_test/bin:$ROOT/bin:$PATH" \
     MAIN_SH=$main_test/main.sh \
     PROVISIONING_DIR=$case_dir/prov \
     KMSCON_STATE=$case_dir/state \
@@ -1334,7 +1334,7 @@ mkdir -p "$main_test/retry-shell/prov" "$main_test/retry-shell/state"
 touch "$main_test/retry-shell/prov/pending" "$main_test/retry-shell/state/shell"
 : >"$main_test/retry-shell/trace"
 : >"$main_test/retry-shell/log"
-PATH="$main_test/bin:$PATH" \
+PATH="$main_test/bin:$ROOT/bin:$PATH" \
   MAIN_SH=$main_test/main.sh \
   PROVISIONING_DIR=$main_test/retry-shell/prov \
   KMSCON_STATE=$main_test/retry-shell/state \

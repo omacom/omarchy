@@ -1611,7 +1611,7 @@ fi
 use_kmscon() {
   local tty
   [[ ${OMARCHY_KMSCON:-} != 1 ]] || return 1
-  command -v kmscon >/dev/null 2>&1 || return 1
+  omarchy-cmd-present kmscon || return 1
   tty=$(tty 2>/dev/null) || return 1
   [[ $tty =~ ^/dev/tty[1-9][0-9]*$ ]]
 }
