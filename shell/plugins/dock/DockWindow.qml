@@ -227,30 +227,6 @@ PanelWindow {
   // Whether the submenu opens on the near side of the menu, for the rows'
   // marks to point that way.
   readonly property bool submenuBefore: submenu.x < menu.x
-  property string pendingSubmenu: ""
-
-  // The first submenu opens as the pointer arrives. With one open, the way to
-  // its choices can cross another row, so a row has to hold the pointer a
-  // moment before it takes over; one only passed over changes nothing.
-  function hoverSubmenu(name) {
-    if (name === window.openSubmenu) {
-      submenuTimer.stop()
-    } else if (window.openSubmenu === "") {
-      window.openSubmenu = name
-    } else {
-      window.pendingSubmenu = name
-      submenuTimer.restart()
-    }
-  }
-
-  Timer {
-    id: submenuTimer
-    interval: 200
-    onTriggered: {
-      var row = window.pendingSubmenu === "position" ? positionRow : window.pendingSubmenu === "layout" ? layoutRow : window.pendingSubmenu === "backdrop" ? backdropRow : visibilityRow
-      if (row.hovered) window.openSubmenu = window.pendingSubmenu
-    }
-  }
 
   onWorkspaceIdChanged: if (dock) dock.readMode(workspaceId)
   onShownChanged: {
@@ -305,7 +281,6 @@ PanelWindow {
   function closeMenu() {
     window.menuItem = null
     window.settingsMenu = false
-    submenuTimer.stop()
     window.openSubmenu = ""
     window.menuSlot = null
     if (window.autohide) hideTimer.restart()
@@ -895,7 +870,7 @@ PanelWindow {
         submenu: true
         submenuBefore: window.submenuBefore
         highlighted: window.openSubmenu === "position"
-        onHoveredChanged: if (hovered) window.hoverSubmenu("position")
+        onHoveredChanged: if (hovered) window.openSubmenu = "position"
         onTriggered: window.openSubmenu = "position"
       }
 
@@ -906,7 +881,7 @@ PanelWindow {
         submenu: true
         submenuBefore: window.submenuBefore
         highlighted: window.openSubmenu === "layout"
-        onHoveredChanged: if (hovered) window.hoverSubmenu("layout")
+        onHoveredChanged: if (hovered) window.openSubmenu = "layout"
         onTriggered: window.openSubmenu = "layout"
       }
 
@@ -917,7 +892,7 @@ PanelWindow {
         submenu: true
         submenuBefore: window.submenuBefore
         highlighted: window.openSubmenu === "visibility"
-        onHoveredChanged: if (hovered) window.hoverSubmenu("visibility")
+        onHoveredChanged: if (hovered) window.openSubmenu = "visibility"
         onTriggered: window.openSubmenu = "visibility"
       }
 
@@ -928,7 +903,7 @@ PanelWindow {
         submenu: true
         submenuBefore: window.submenuBefore
         highlighted: window.openSubmenu === "backdrop"
-        onHoveredChanged: if (hovered) window.hoverSubmenu("backdrop")
+        onHoveredChanged: if (hovered) window.openSubmenu = "backdrop"
         onTriggered: window.openSubmenu = "backdrop"
       }
 
