@@ -8,6 +8,8 @@ APP_DIR="${1:-$HOME/.local/share/applications}"
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 OLD_ICON_DIR="$HOME/.local/share/applications/icons"
 
+source "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/omarchy-user-icon-functions"
+
 echo "Scanning for web apps in $APP_DIR..."
 
 webapp_desktop_files=()
@@ -22,12 +24,17 @@ if (( ${#webapp_desktop_files[@]} == 0 )); then
   exit 0
 fi
 
+removed_apps=()
 for file in "${webapp_desktop_files[@]}"; do
-  app_name=$(basename "$file" .desktop)
-  icon_name=$(printf '%s\n' "$app_name" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
+  app_name=$(basename -- "$file" .desktop)
   echo "Removing web app: $app_name"
   rm -f "$file"
-  rm -f "$ICON_DIR/$icon_name.png" "$ICON_DIR/$app_name.png" "$OLD_ICON_DIR/$app_name.png"
+  removed_apps+=("$app_name")
+done
+
+for app_name in "${removed_apps[@]}"; do
+  icon_name=$(safe_icon_name "$app_name")
+  remove_user_app_icons "$app_name" "$icon_name" "$APP_DIR"
 done
 
 if omarchy-cmd-present update-desktop-database; then

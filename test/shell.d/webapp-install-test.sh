@@ -176,4 +176,84 @@ install_webapp "Foo-Bar" "https://example.org" "basecamp" >"$tmpdir/out" 2>"$tmp
 grep -Fxq 'Icon=foo-bar' "$(desktop_for "Foo Bar")" &&
   grep -Fxq 'Icon=basecamp' "$(desktop_for "Foo-Bar")" ||
   fail "webapp install keeps each launcher's own Icon entry"
+
+# Extensionless icon files under a dot-containing directory default to .png
+# instead of taking a slash-bearing substring from the directory name.
+dot_dir="$tmpdir/v1.0"
+mkdir -p "$dot_dir"
+cp "$png_icon" "$dot_dir/myicon"
+install_webapp "Dot Dir App" "https://example.com" "$dot_dir/myicon" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp install accepts an extensionless icon in a dot-containing directory" "$(cat "$tmpdir/err")"
+[[ -f "$icons_dir/dot-dir-app.png" ]] ||
+  fail "webapp install defaults extensionless icons in dot directories to png"
+(cd "$dot_dir" && install_webapp "Dot Dir App" "https://example.com" "./myicon") >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp install accepts a relative extensionless icon path (./myicon)" "$(cat "$tmpdir/err")"
+[[ -f "$icons_dir/dot-dir-app.png" ]] ||
+  fail "webapp install keeps png extension for relative ./myicon"
+
+# Nested launchers under ~/.local/share/applications also protect shared icons.
+mkdir -p "$home/.local/share/applications/nested"
+cat >"$home/.local/share/applications/nested/Nested Ref.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Nested Ref
+Exec=true
+Type=Application
+Icon=nested-app
+DESKTOP
+install_webapp "Nested App" "https://example.com" "$svg_icon" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp install stores an SVG icon for Nested App" "$(cat "$tmpdir/err")"
+install_webapp "Nested App" "https://example.com" "basecamp" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp reinstall switches Nested App to a bundled icon" "$(cat "$tmpdir/err")"
+[[ -f "$icons_dir/nested-app.svg" ]] ||
+  fail "webapp install preserves an icon referenced by a nested launcher"
 pass "webapp install removes stale user icons without breaking other launchers"
+
+# Uninstalling a web app removes unreferenced non-PNG user icons and preserves
+# shared icon stems still referenced by another launcher.
+HOME="$home" PATH="$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-webapp-remove" "Foo-Bar" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp remove succeeds for Foo-Bar" "$(cat "$tmpdir/err")"
+[[ ! -e $(desktop_for "Foo-Bar") && -f "$icons_dir/foo-bar.png" ]] ||
+  fail "webapp remove preserves a shared icon stem still referenced by Foo Bar"
+
+HOME="$home" PATH="$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-webapp-remove" "Foo Bar" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp remove succeeds for Foo Bar" "$(cat "$tmpdir/err")"
+[[ ! -e $(desktop_for "Foo Bar") && ! -e "$icons_dir/foo-bar.png" ]] ||
+  fail "webapp remove deletes the user icon once no launcher references it"
+
+install_webapp "Remove Svg" "https://example.com" "$svg_icon" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp install stores a local SVG icon before removal" "$(cat "$tmpdir/err")"
+[[ -f "$icons_dir/remove-svg.svg" ]] ||
+  fail "webapp install writes remove-svg.svg"
+HOME="$home" PATH="$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-webapp-remove" "Remove Svg" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp remove succeeds for Remove Svg" "$(cat "$tmpdir/err")"
+[[ ! -e $(desktop_for "Remove Svg") && ! -e "$icons_dir/remove-svg.svg" ]] ||
+  fail "webapp remove deletes unreferenced non-PNG user icons"
+
+bulk_home="$tmpdir/bulk-home"
+bulk_apps="$bulk_home/.local/share/applications"
+bulk_icons="$bulk_home/.local/share/icons/hicolor/256x256/apps"
+mkdir -p "$bulk_apps"
+HOME="$bulk_home" PATH="$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-webapp-install" "Bulk Svg" "https://example.com" "$svg_icon" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp install stores Bulk Svg icon" "$(cat "$tmpdir/err")"
+HOME="$bulk_home" PATH="$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-webapp-install" "Shared Web" "https://example.org" "$svg_icon" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp install stores Shared Web icon" "$(cat "$tmpdir/err")"
+cat >"$bulk_apps/Other Launcher.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Other Launcher
+Exec=true
+Type=Application
+Icon=shared-web
+DESKTOP
+HOME="$bulk_home" PATH="$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-webapp-remove-all" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp remove-all succeeds" "$(cat "$tmpdir/err")"
+[[ ! -e "$bulk_apps/Bulk Svg.desktop" && ! -e "$bulk_icons/bulk-svg.svg" ]] ||
+  fail "webapp remove-all deletes unreferenced non-PNG user icons"
+[[ ! -e "$bulk_apps/Shared Web.desktop" && -f "$bulk_icons/shared-web.svg" ]] ||
+  fail "webapp remove-all preserves icons still referenced by another launcher"
+pass "webapp remove and remove-all clean up unreferenced user icons safely"

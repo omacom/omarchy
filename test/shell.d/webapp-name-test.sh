@@ -216,7 +216,55 @@ HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
 grep -Fxq 'Icon=foo-bar' "$apps_dir/Foo Bar.desktop" &&
   grep -Fxq 'Icon=basecamp' "$apps_dir/Foo-Bar.desktop" ||
   fail "tui install keeps each launcher's own Icon entry"
-pass "tui install removes stale user icons without breaking other launchers"
+
+tui_dot_dir="$tmp_dir/v1.0"
+mkdir -p "$tui_dot_dir"
+cp "$tui_png" "$tui_dot_dir/icon"
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "Tui Dot" "btop" tile "$tui_dot_dir/icon" >/dev/null
+[[ -f "$icons_dir/tui-dot.png" ]] ||
+  fail "tui install defaults extensionless icons in dot directories to png"
+
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-tui-remove" "Foo-Bar" >/dev/null
+[[ ! -e "$apps_dir/Foo-Bar.desktop" && -f "$icons_dir/foo-bar.png" ]] ||
+  fail "tui remove preserves a shared icon stem still referenced by Foo Bar"
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-tui-remove" "Foo Bar" >/dev/null
+[[ ! -e "$apps_dir/Foo Bar.desktop" && ! -e "$icons_dir/foo-bar.png" ]] ||
+  fail "tui remove deletes the user icon once no launcher references it"
+
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "Tui Svg" "btop" tile "$tui_svg" >/dev/null
+[[ -f "$icons_dir/tui-svg.svg" ]] ||
+  fail "tui install stores a local SVG icon before removal"
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-tui-remove" "Tui Svg" >/dev/null
+[[ ! -e "$apps_dir/Tui Svg.desktop" && ! -e "$icons_dir/tui-svg.svg" ]] ||
+  fail "tui remove deletes unreferenced non-PNG user icons"
+
+tui_bulk_home="$tmp_dir/tui-bulk-home"
+tui_bulk_apps="$tui_bulk_home/.local/share/applications"
+tui_bulk_icons="$tui_bulk_home/.local/share/icons/hicolor/256x256/apps"
+mkdir -p "$tui_bulk_apps"
+HOME="$tui_bulk_home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "Tui Bulk" "btop" tile "$tui_svg" >/dev/null
+HOME="$tui_bulk_home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "Tui Shared" "btop" tile "$tui_svg" >/dev/null
+cat >"$tui_bulk_apps/Other App.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Other App
+Exec=true
+Type=Application
+Icon=tui-shared
+DESKTOP
+HOME="$tui_bulk_home" PATH="$tmp_dir/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-remove-all" >/dev/null
+[[ ! -e "$tui_bulk_apps/Tui Bulk.desktop" && ! -e "$tui_bulk_icons/tui-bulk.svg" ]] ||
+  fail "tui remove-all deletes unreferenced non-PNG user icons"
+[[ ! -e "$tui_bulk_apps/Tui Shared.desktop" && -f "$tui_bulk_icons/tui-shared.svg" ]] ||
+  fail "tui remove-all preserves icons still referenced by another launcher"
+pass "tui install and remove clean up stale user icons without breaking other launchers"
 
 # RetroArch launcher escapes special characters in ROM paths and resolves relative paths.
 rom_dir="$tmp_dir/roms"

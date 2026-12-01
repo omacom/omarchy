@@ -9,6 +9,8 @@ ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 OLD_ICON_DIR="$HOME/.local/share/applications/icons"
 DESKTOP_DIR="$HOME/.local/share/applications/"
 
+source "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/omarchy-user-icon-functions"
+
 TUIS=()
 TUI_PATHS=()
 while IFS= read -r -d '' file; do
@@ -51,24 +53,9 @@ if [[ -z $desktop_file && ( $APP_NAME == */* || $APP_NAME == "." || $APP_NAME ==
   exit 1
 fi
 
-safe_icon_name() {
-  local name
-  name=$(printf '%s\n' "$1" \
-    | tr '[:upper:]' '[:lower:]' \
-    | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
-  if [[ -n $name ]]; then
-    printf '%s\n' "$name"
-  else
-    printf 'tui-%s\n' "$(printf '%s' "$1" | sha256sum | cut -c1-12)"
-  fi
-}
-
-icon_name=$(safe_icon_name "$APP_NAME")
+icon_name=$(safe_icon_name "$APP_NAME" tui)
 rm -f "${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
-rm -f "$ICON_DIR/$icon_name.png"
-if [[ $APP_NAME != */* && $APP_NAME != "." && $APP_NAME != ".." ]]; then
-  rm -f "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
-fi
+remove_user_app_icons "$APP_NAME" "$icon_name" "$DESKTOP_DIR"
 if [[ ${OMARCHY_REMOVE_NOTIFY:-true} != "false" ]]; then
   omarchy-notification-send -g  "$(omarchy-i18n tui.removed)" "$APP_NAME"
 fi

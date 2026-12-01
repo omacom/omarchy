@@ -8,11 +8,7 @@ set -e
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 DESKTOP_DIR="$HOME/.local/share/applications"
 
-safe_icon_name() {
-  printf '%s\n' "$1" \
-    | tr '[:upper:]' '[:lower:]' \
-    | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//'
-}
+source "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/omarchy-user-icon-functions"
 
 require_plain_name() {
   # The name becomes a filename. A slash would turn it into directory levels, so
@@ -23,75 +19,6 @@ require_plain_name() {
   if [[ $1 == */* ]]; then
     echo "App name cannot contain '/': $1"
     exit 1
-  fi
-}
-
-icon_name_from_ref() {
-  local ref="$1"
-  local name
-  name=$(basename "$ref")
-
-  if [[ $name == *.* ]]; then
-    safe_icon_name "${name%.*}"
-  else
-    printf '%s\n' "$name"
-  fi
-}
-
-install_user_icon() {
-  local source="$1"
-  local name="$2"
-  local ext="${source##*.}"
-
-  [[ $ext == "$source" ]] && ext="png"
-  mkdir -p "$ICON_DIR"
-  cp "$source" "$ICON_DIR/$name.$ext"
-  gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
-  printf '%s\n' "$name"
-}
-
-icon_referenced_by_other_launcher() {
-  local icon_name="$1"
-  local icon_file="$2"
-  local current_desktop="$3"
-  local icon_base="${icon_file##*/}"
-  local desktop line icon_val
-
-  for desktop in "$DESKTOP_DIR"/*.desktop; do
-    [[ -f $desktop && -r $desktop ]] || continue
-    [[ $desktop == "$current_desktop" ]] && continue
-    while IFS= read -r line || [[ -n $line ]]; do
-      line=${line%$'\r'}
-      [[ $line == Icon=* ]] || continue
-      icon_val="${line#Icon=}"
-      if [[ $icon_val == "$icon_name" || $icon_val == "$icon_file" || $icon_val == "$icon_base" ]]; then
-        return 0
-      fi
-    done <"$desktop"
-  done
-
-  return 1
-}
-
-remove_stale_user_icons() {
-  local name="$1"
-  local keep="${2:-}"
-  local current_desktop="${3:-}"
-  local file
-  local removed=false
-
-  [[ -n $name ]] || return 0
-  for file in "$ICON_DIR/$name".*; do
-    [[ -e $file ]] || continue
-    [[ -n $keep && $file == "$ICON_DIR/$keep" ]] && continue
-    if icon_referenced_by_other_launcher "$name" "$file" "$current_desktop"; then
-      continue
-    fi
-    rm -f "$file"
-    removed=true
-  done
-  if [[ $removed == "true" ]]; then
-    gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
   fi
 }
 
@@ -243,10 +170,8 @@ elif [[ $ICON_REF =~ ^https?:// ]]; then
   USER_ICON_FILE="$ICON_VALUE.png"
   gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
 elif [[ -f $ICON_REF ]]; then
-  ICON_VALUE=$(install_user_icon "$ICON_REF" "$(safe_icon_name "$APP_NAME")")
-  ext="${ICON_REF##*.}"
-  [[ $ext == "$ICON_REF" ]] && ext="png"
-  USER_ICON_FILE="$ICON_VALUE.$ext"
+  ICON_VALUE=$(safe_icon_name "$APP_NAME")
+  USER_ICON_FILE=$(install_user_icon "$ICON_REF" "$ICON_VALUE")
 else
   # Bundled Omarchy icons are package-owned under /usr/share/icons/hicolor.
   # Accept either "HEY" or the historical "HEY.png" argument form.
@@ -295,7 +220,7 @@ if [[ -n $APP_URL ]]; then
 fi
 
 chmod +x "$DESKTOP_FILE"
-remove_stale_user_icons "$(safe_icon_name "$APP_NAME")" "$USER_ICON_FILE" "$DESKTOP_FILE"
+remove_stale_user_icons "$(safe_icon_name "$APP_NAME")" "$USER_ICON_FILE" "$DESKTOP_FILE" "$DESKTOP_DIR"
 
 if [[ $INTERACTIVE_MODE == "true" ]]; then
   echo -e "You can now find $APP_NAME using the app launcher (SUPER + SPACE)\n"
