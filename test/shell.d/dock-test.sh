@@ -293,6 +293,24 @@ omarchy_dock pinned signal chromium.desktop signal >/dev/null
   fail "dock pin order is set in one go" "$(cat "$home/.config/omarchy/shell.json")"
 pass "dock pin order is set through omarchy-dock pinned"
 
+(
+  home="$TMPDIR/sparse-home"
+  mkdir -p "$home/.config/omarchy"
+  config="$home/.config/omarchy/shell.json"
+  printf '%s\n' '{"version":1,"dock":{"pinned":["foot"]}}' >"$config"
+
+  omarchy_dock pin signal >/dev/null
+  jq -e '.dock.pinned == ["foot", "signal"] and (has("bar") | not)' "$config" >/dev/null ||
+    fail "pinning keeps the shell's fallback bar" "$(cat "$config")"
+  omarchy_dock unpin foot >/dev/null
+  jq -e '.dock.pinned == ["signal"] and (has("bar") | not)' "$config" >/dev/null ||
+    fail "unpinning keeps the shell's fallback bar" "$(cat "$config")"
+  omarchy_dock pinned foot signal >/dev/null
+  jq -e '.dock.pinned == ["foot", "signal"] and (has("bar") | not)' "$config" >/dev/null ||
+    fail "saving pin order keeps the shell's fallback bar" "$(cat "$config")"
+)
+pass "dock pin edits keep the shell's fallback bar"
+
 dotfiles="$TMPDIR/dotfiles"
 mkdir -p "$dotfiles"
 mv "$home/.config/omarchy/shell.json" "$dotfiles/shell.json"
