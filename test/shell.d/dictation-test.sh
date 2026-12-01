@@ -361,52 +361,11 @@ cp "$ROOT/config/omarchy/defaults/dictation" "$config"
 printf '%s\n' voxtype > "$config"
 pass "fresh users get Superwhisper as their default backend"
 
-lua - <<'LUA' || fail "desktop integration follows the selected backend without personal Hyprland config"
-local root = os.getenv("ROOT")
-package.path = root .. "/?.lua;" .. package.path
-package.loaded["default.hypr.paths"] = { config_home = "/config" }
-local selected, available, loaded = "superwhisper", true, {}
-local missing = false
-o = { cmd_missing = function() return missing end }
-local real_open, real_dofile = io.open, dofile
-io.open = function(path)
-  if path == "/config/omarchy/defaults/dictation" then
-    if selected then return { read = function() return selected end, close = function() end } end
-    return nil
-  end
-  assert(path == "/config/" .. selected .. "/shortcuts.lua")
-  if available then return { close = function() end } end
-end
-dofile = function(path) table.insert(loaded, path) end
-local function load_backend()
-  package.loaded["default.hypr.dictation-backend"] = nil
-  require("default.hypr.dictation-backend")
-end
-load_backend()
-assert(loaded[1] == "/config/superwhisper/shortcuts.lua")
-selected, available = "voxtype", false
-load_backend()
-assert(#loaded == 1, "a backend with no integration should need no config")
-selected, available = "future-backend", true
-load_backend()
-assert(loaded[2] == "/config/future-backend/shortcuts.lua", "integration must not be limited to named providers")
-missing = true
-load_backend()
-assert(#loaded == 2, "an uninstalled backend must not load a stale bridge")
-missing = false
-dofile = function() error("broken generated bridge") end
-load_backend()
-assert(#loaded == 2, "a broken bridge must not abort the desktop configuration")
-dofile = function(path) table.insert(loaded, path) end
-selected = "../../outside"
-load_backend()
-assert(#loaded == 2, "a backend must not escape the config directory")
-selected = nil
-load_backend()
-assert(#loaded == 2, "no installed backend must leave configuration usable")
-io.open, dofile = real_open, real_dofile
-LUA
-pass "desktop integration follows the selected backend without personal Hyprland config"
+# A backend's own Hyprland integration starts long-lived children from the config, and a reload then waits on them forever (#20857).
+if grep -rn -e 'shortcuts\.lua' -e 'dofile' "$ROOT/default/hypr"; then
+  fail "Hyprland's config must not load a dictation backend's own integration"
+fi
+pass "Hyprland's config loads no dictation backend integration"
 
 cat > "$test_tmp/bin/systemctl" <<'SH'
 #!/bin/bash
