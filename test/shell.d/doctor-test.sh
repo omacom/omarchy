@@ -4,7 +4,7 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-unset DF_PERCENT SHELL_PING QS_LIST BUSCTL_REPLY BUSCTL_STATUS SYSTEMCTL_STATUS FAILED_UNITS
+unset DF_PERCENT SHELL_PING QS_LIST BUSCTL_REPLY BUSCTL_STATUS SYSTEMCTL_STATUS FAILED_UNITS MIGRATE_OUT MIGRATE_STATUS
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -29,7 +29,9 @@ SH
 
 cat >"$stub_bin/quickshell" <<'SH'
 #!/bin/bash
-printf '%b' "${QS_LIST:-}"
+if (( $# == 2 )) && [[ $1 == "list" && $2 == "-a" ]]; then
+  printf '%b' "${QS_LIST:-}"
+fi
 SH
 
 cat >"$stub_bin/busctl" <<'SH'
@@ -98,7 +100,8 @@ new_tree() {
     "$fake/omarchy/bin" "$fake/omarchy/migrations" "$fake/etc" "$fake/proc"
   touch "$fake/run/wayland-0.lock" "$fake/run/wayland-1" "$fake/run/wayland-1.lock"
   printf '#!/bin/bash\n' >"$fake/omarchy/bin/omarchy"
-  chmod +x "$fake/omarchy/bin/omarchy"
+  printf '#!/bin/bash\n' >"$fake/omarchy/bin/omarchy-launch-shell"
+  chmod +x "$fake/omarchy/bin/omarchy" "$fake/omarchy/bin/omarchy-launch-shell"
   printf 'export OMARCHY_PATH="%s"\n' "$fake/omarchy" >"$fake/etc/omarchy.conf"
   touch "$fake/home/.local/state/omarchy/current/theme/colors.toml"
   printf 'ristretto\n' >"$fake/home/.local/state/omarchy/current/theme.name"
@@ -241,16 +244,91 @@ new_tree
 expect "9: shell fails when ping exits non-zero" "fail: not answering" "$(SHELL_PING=1 outcome shell)"
 expect "9: shell failure hint suggests restarting shell" "Run: omarchy restart shell" "$(SHELL_PING=1 hint_of shell)"
 
+qs_instance() {
+  local pid=$1 config_path=$2 display=$3
+  printf 'Instance inst-%s:\n  Process ID: %s\n  Shell ID: 2ccd0973d86f3fbc931cfeefa353cba9\n  Config path: %s\n  Display connection: %s\n  Launch time: 2026-11-30 18:58:01 (running for 1 hours, 32 minutes, 41 seconds)\n' \
+    "$pid" "$pid" "$config_path" "$display"
+}
+
+qs_list=$(
+  qs_instance 101 "$fake/omarchy/shell/shell.qml" "wayland/wayland-1"
+  qs_instance 102 "$fake/omarchy/shell/shell.qml" "wayland/wayland-1"
+)
 expect "10: two shell instances on one display fail" "fail: 2 instances on one display" \
-  "$(QS_LIST='Instance 1\n  Display connection: wayland/wayland-1\nInstance 2\n  Display connection: wayland/wayland-1\n' outcome shell)"
+  "$(QS_LIST=$qs_list outcome shell)"
 expect "10: duplicate shell instances hint suggests restarting shell" "Run: omarchy restart shell" \
-  "$(QS_LIST='Instance 1\n  Display connection: wayland/wayland-1\nInstance 2\n  Display connection: wayland/wayland-1\n' hint_of shell)"
+  "$(QS_LIST=$qs_list hint_of shell)"
 
+new_tree
+mkdir -p "$fake/other/bin"
+printf '#!/bin/bash\n' >"$fake/other/bin/omarchy-launch-shell"
+chmod +x "$fake/other/bin/omarchy-launch-shell"
+qs_list=$(
+  qs_instance 101 "$fake/omarchy/shell/shell.qml" "wayland/wayland-1"
+  qs_instance 102 "$fake/other/shell/shell.qml" "wayland/wayland-1"
+)
+expect "10a: two shell instances from different Omarchy trees on one display fail" "fail: 2 instances on one display" \
+  "$(QS_LIST=$qs_list outcome shell)"
+expect "10a: duplicate shell instances across trees hint suggests restarting shell" "Run: omarchy restart shell" \
+  "$(QS_LIST=$qs_list hint_of shell)"
+
+new_tree
+mkdir -p "$fake/proc/4242"
+printf 'HOME=/x\0OMARCHY_PATH=%s\0' "$fake/gone" >"$fake/proc/4242/environ"
+qs_list=$(
+  qs_instance 101 "$fake/omarchy/shell/shell.qml" "wayland/wayland-1"
+  qs_instance 4242 "$fake/gone/shell/shell.qml" "wayland/wayland-1"
+)
+expect "10b: deleted tree shell matched by OMARCHY_PATH in proc environ counts" "fail: 2 instances on one display" \
+  "$(QS_LIST=$qs_list outcome shell)"
+
+printf 'HOME=/x\0OMARCHY_PATH=%s\0' "$fake/gone-too" >"$fake/proc/4242/environ"
+expect "10c: OMARCHY_PATH prefix in proc environ does not match deleted tree" "pass: answering" \
+  "$(QS_LIST=$qs_list outcome shell)"
+
+new_tree
+qs_list=$(
+  qs_instance 101 "$fake/omarchy/shell/shell.qml" "wayland/wayland-1"
+  qs_instance 102 "$fake/home/.config/quickshell/shell.qml" "wayland/wayland-1"
+)
+expect "10d: non-Omarchy quickshell config path is not counted" "pass: answering" \
+  "$(QS_LIST=$qs_list outcome shell)"
+
+new_tree
+mkdir -p "$fake/mine/shell"
+qs_list=$(
+  qs_instance 101 "$fake/omarchy/shell/shell.qml" "wayland/wayland-1"
+  qs_instance 102 "$fake/mine/shell/shell.qml" "wayland/wayland-1"
+)
+expect "10e: directory ending in /shell/shell.qml without launcher or environ is not counted" "pass: answering" \
+  "$(QS_LIST=$qs_list outcome shell)"
+
+new_tree
+mkdir -p "$fake/my tree/bin"
+printf '#!/bin/bash\n' >"$fake/my tree/bin/omarchy-launch-shell"
+chmod +x "$fake/my tree/bin/omarchy-launch-shell"
+qs_list=$(
+  qs_instance 101 "$fake/omarchy/shell/shell.qml" "wayland/wayland-1"
+  qs_instance 102 "$fake/my tree/shell/shell.qml" "wayland/wayland-1"
+)
+expect "10f: Omarchy tree path containing spaces is counted" "fail: 2 instances on one display" \
+  "$(QS_LIST=$qs_list outcome shell)"
+
+new_tree
+qs_list=$(
+  qs_instance 101 "$fake/omarchy/shell/shell.qml" "wayland/wayland-1"
+  qs_instance 102 "$fake/omarchy/shell/shell.qml" "wayland/wayland-2"
+)
 expect "11: two shell instances on different displays pass" "pass: answering" \
-  "$(QS_LIST='Instance 1\n  Display connection: wayland/wayland-1\nInstance 2\n  Display connection: wayland/wayland-2\n' outcome shell)"
+  "$(QS_LIST=$qs_list outcome shell)"
 
+qs_list=$(
+  qs_instance 101 "$fake/omarchy/shell/shell.qml" "wayland/wayland-2"
+  qs_instance 102 "$fake/omarchy/shell/shell.qml" "wayland/wayland-1"
+  qs_instance 103 "$fake/omarchy/shell/shell.qml" "wayland/wayland-2"
+)
 expect "11a: non-adjacent duplicate display instances fail" "fail: 2 instances on one display" \
-  "$(QS_LIST='Instance 1\n  Display connection: wayland/wayland-2\nInstance 2\n  Display connection: wayland/wayland-1\nInstance 3\n  Display connection: wayland/wayland-2\n' outcome shell)"
+  "$(QS_LIST=$qs_list outcome shell)"
 
 expect "12: empty quickshell list passes when ping answers" "pass: answering" "$(outcome shell)"
 
@@ -307,6 +385,26 @@ expect "21: migrations hint suggests omarchy migrate" "Run: omarchy migrate" "$(
 
 rm "$fake/home/.local/state/omarchy/migrations/1.sh"
 expect "22: migrations fails with 2 pending when no markers exist" "fail: 2 pending" "$(outcome migrations)"
+
+migrate_stub_bin="$test_tmp/migrate-bin"
+mkdir -p "$migrate_stub_bin"
+cat >"$migrate_stub_bin/omarchy-migrate" <<'SH'
+#!/bin/bash
+printf '%b' "${MIGRATE_OUT:-}"
+exit "${MIGRATE_STATUS:-0}"
+SH
+chmod +x "$migrate_stub_bin/omarchy-migrate"
+
+new_tree
+migrate_path="$migrate_stub_bin:$stub_bin:$ROOT/bin:$PATH"
+expect "22a: migrations skips when omarchy-migrate times out" "skip: omarchy-migrate did not answer" \
+  "$(MIGRATE_STATUS=124 outcome --env "PATH=$migrate_path" migrations)"
+expect "22b: migrations skips when omarchy-migrate fails to launch" "skip: omarchy-migrate did not answer" \
+  "$(MIGRATE_STATUS=127 outcome --env "PATH=$migrate_path" migrations)"
+expect "22c: migrations skips on timeout even with partial output" "skip: omarchy-migrate did not answer" \
+  "$(MIGRATE_OUT='1.sh\n' MIGRATE_STATUS=124 outcome --env "PATH=$migrate_path" migrations)"
+expect "22d: migrations skips when omarchy-migrate exits 0 with no output" "skip: omarchy-migrate did not answer" \
+  "$(MIGRATE_STATUS=0 outcome --env "PATH=$migrate_path" migrations)"
 
 # restarts
 new_tree
