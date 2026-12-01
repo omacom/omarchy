@@ -119,8 +119,10 @@ fi
 # The binary replaces the old one in a rename, so a launch running meanwhile
 # keeps the copy it started with and never sees a half-written file. The staging
 # copy is made beside it for that: a rename across filesystems is a copy, which
-# would put a half-written command where a launch can find it.
-staging="$command_path.new"
+# would put a half-written command where a launch can find it. Its name is the
+# run's own, so a second install started while this one runs stages elsewhere
+# rather than renaming a file this run is still writing.
+staging=$(mktemp "$command_path.XXXXXX")
 install -m 0755 "$work/afk" "$staging"
 mv -f "$staging" "$command_path"
 

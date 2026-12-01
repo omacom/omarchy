@@ -916,7 +916,59 @@ if grep -q "install-ai-cli" <<<"$(tr '\0' ' ' <"$terminal_log")"; then
 fi
 printf '%s\n' claude >"$agent_file"
 
-# Each local model that is set up gets a launcher of its own, and the warm-up
+# AFK can be asked for twice at once - a keypress and a panel click while the
+# command is missing - and both installers stage the command beside it before
+# renaming it into place. Each run stages under its own name, so neither renames
+# a file the other is still writing, or deletes it on the way out.
+installer_bin="$test_tmp/installer-bin"
+installer_home="$test_tmp/installer-home"
+mkdir -p "$installer_bin" "$installer_home"
+payload="$test_tmp/payload"
+mkdir -p "$payload"
+printf '#!/bin/bash\n[[ $1 == "--version" ]] && echo 9.9.9\n' >"$payload/afk"
+chmod +x "$payload/afk"
+tar czf "$test_tmp/asset.tar.gz" -C "$payload" afk
+asset_sha=$(sha256sum "$test_tmp/asset.tar.gz" | cut -d' ' -f1)
+cat >"$installer_bin/curl" <<'SH'
+#!/bin/bash
+out=""
+while (($#)); do
+  case "$1" in
+  -o) out="$2"; shift 2 ;;
+  *) url="$1"; shift ;;
+  esac
+done
+case "${url:-}" in
+*releases/latest) echo '{"tag_name":"9.9.9"}' ;;
+*.sha256) printf '%s  afk-linux-amd64.tar.gz\n' "$AFK_TEST_SHA" >"$out" ;;
+*) cp "$AFK_TEST_ASSET" "$out" ;;
+esac
+SH
+# The copy into place is what two runs race on, so it is slowed to guarantee
+# they overlap there rather than passing by timing.
+cat >"$installer_bin/install" <<'SH'
+#!/bin/bash
+sleep 0.5
+exec /usr/bin/install "$@"
+SH
+chmod +x "$installer_bin/curl" "$installer_bin/install"
+installer_path="$installer_bin:$ROOT/bin:/usr/bin:/bin"
+export AFK_TEST_SHA="$asset_sha" AFK_TEST_ASSET="$test_tmp/asset.tar.gz"
+pids=()
+for run in 1 2; do
+  HOME="$installer_home" PATH="$installer_path" bash "$ROOT/bin/omarchy-install-afk-cli" --now \
+    >"$test_tmp/install-$run.log" 2>&1 &
+  pids+=($!)
+done
+for pid in "${pids[@]}"; do
+  wait "$pid" || fail "one of two AFK installs started at once failed" "$(cat "$test_tmp"/install-*.log)"
+done
+[[ $("$installer_home/.local/bin/afk" --version) == 9.9.9 ]] ||
+  fail "two AFK installs started at once leave a command that runs"
+[[ -z $(find "$installer_home/.local/bin" -name 'afk.*' 2>/dev/null) ]] ||
+  fail "two AFK installs started at once leave a staging copy behind"
+pass "two AFK installs started at once agree on one command"
+
 # behind it starts a stopped model before its agent opens.
 applications="$HOME/.local/share/applications"
 icons="$HOME/.local/share/icons/hicolor/scalable/apps"
