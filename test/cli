@@ -326,6 +326,32 @@ pass "font set preserves alacritty size"
 grep -qx 'font-size = 12' "$FONT_TMPDIR/.config/ghostty/config" || fail "font set preserves ghostty size"
 pass "font set preserves ghostty size"
 
+# Bar scale round-trips through shell.json: a set writes the multiplier, a bare
+# call prints it, and resetting to the normal size drops the key again.
+make_tmpdir BAR_SCALE_TMPDIR
+scale_env=(OMARCHY_PATH="$ROOT" HOME="$BAR_SCALE_TMPDIR")
+env "${scale_env[@]}" "$ROOT/bin/omarchy-bar" scale 2 >/dev/null
+jq -e '.bar.scale == 2' "$BAR_SCALE_TMPDIR/.config/omarchy/shell.json" >/dev/null ||
+  fail "omarchy bar scale writes the multiplier to shell.json"
+pass "omarchy bar scale writes the multiplier to shell.json"
+
+output=$(env "${scale_env[@]}" "$ROOT/bin/omarchy-bar" scale)
+[[ $output == "2" ]] || fail "omarchy bar scale prints the current multiplier"
+pass "omarchy bar scale prints the current multiplier"
+
+env "${scale_env[@]}" "$ROOT/bin/omarchy-bar" scale 1 >/dev/null
+jq -e '.bar | has("scale") | not' "$BAR_SCALE_TMPDIR/.config/omarchy/shell.json" >/dev/null ||
+  fail "omarchy bar scale 1 drops the key so a default bar stays clean"
+pass "omarchy bar scale 1 drops the key so a default bar stays clean"
+
+if env "${scale_env[@]}" "$ROOT/bin/omarchy-bar" scale 9 >/dev/null 2>&1; then
+  fail "omarchy bar scale rejects an out-of-range multiplier"
+fi
+pass "omarchy bar scale rejects an out-of-range multiplier"
+
+output=$("$CLI" bar --help)
+assert_output_contains "bar help documents the scale command" "$output" "scale [1|2|<n>]"
+
 make_tmpdir PI_TMPDIR
 NEXT_THEME="$PI_TMPDIR/.local/state/omarchy/current/next-theme"
 CURRENT_THEME="$PI_TMPDIR/.local/state/omarchy/current/theme"
