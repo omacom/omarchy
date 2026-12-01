@@ -3,6 +3,14 @@
 # omarchy:summary=Install and start the Dropbox service. Must then be authenticated via the web.
 # omarchy:requires-sudo=true
 
+# Dropbox ships its Linux client for x86_64 only. ARM runs it under box64, which
+# needs 4K pages: on Apple Silicon's 16K pages it segfaults as it starts.
+page_size=$(getconf PAGESIZE)
+if (( page_size != 4096 )); then
+  echo "Dropbox can't run on this machine: its client needs 4K memory pages, and this kernel uses $(( page_size / 1024 ))K." >&2
+  exit 1
+fi
+
 echo "Installing all dependencies..."
 omarchy-pkg-add dropbox dropbox-cli libappindicator python-gpgme
 

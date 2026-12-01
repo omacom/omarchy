@@ -200,6 +200,29 @@ ARCH_X86=1 GPU="Advanced Micro Devices, Inc. [AMD/ATI] Navi 31" PATH="$gpu_bin:$
 [[ ! -e $tmp/calls ]] || fail "aarch64 installs no 32-bit driver" "$(cat "$tmp/calls")"
 pass "32-bit drivers: aarch64 adds none, even with a supported GPU"
 
+# ── Dropbox ──────────────────────────────────────────────────────────────────
+
+# The menu hides Dropbox where pages are not 4K, but the command also runs on
+# its own, where it would install a client that only segfaults.
+dropbox_bin=$tmp/dropbox-bin
+mkdir -p "$dropbox_bin"
+printf '#!/bin/bash\necho "${PAGE_SIZE:?}"\n' >"$dropbox_bin/getconf"
+for command in omarchy-pkg-add omarchy-plugin-enable uwsm-app; do
+  printf '#!/bin/bash\necho "%s $*" >>"%s"\n' "$command" "$tmp/calls" >"$dropbox_bin/$command"
+done
+chmod +x "$dropbox_bin"/*
+for page_size in 16384 65536; do
+  rm -f "$tmp/calls"
+  ! PAGE_SIZE=$page_size PATH="$dropbox_bin:$PATH" bash "$ROOT/bin/omarchy-install-service-dropbox" >"$tmp/output" 2>&1 ||
+    fail "Dropbox refuses to install on ${page_size}-byte pages" "$(cat "$tmp/output")"
+  [[ ! -e $tmp/calls ]] || fail "Dropbox changes nothing on ${page_size}-byte pages" "$(cat "$tmp/calls")"
+done
+rm -f "$tmp/calls"
+PAGE_SIZE=4096 PATH="$dropbox_bin:$PATH" bash "$ROOT/bin/omarchy-install-service-dropbox" >"$tmp/output" 2>&1 ||
+  fail "Dropbox installs on 4K pages" "$(cat "$tmp/output")"
+grep -q '^omarchy-pkg-add dropbox ' "$tmp/calls" || fail "Dropbox installs its packages on 4K pages" "$(cat "$tmp/calls")"
+pass "Dropbox installs on 4K pages and refuses larger ones before installing anything"
+
 # ── Hybrid GPU Integrated-mode hints ─────────────────────────────────────────
 
 printf '{\n  "mode": "Integrated"\n}\n' >"$tmp/supergfxd-integrated.conf"
