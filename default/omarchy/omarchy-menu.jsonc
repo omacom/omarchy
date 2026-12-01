@@ -501,6 +501,7 @@
 
   // Update
   "update.omarchy": {"icon":"","iconFont":"omarchy","label":"Omarchy","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update"},
+  "update.bootloader": {"icon":"󰒃","label":"Secure Bootloader","description":"Move to systemd-boot for Secure Boot","when":"[[ $(omarchy-boot-backend) == \"limine\" ]] && omarchy-boot-switch --available","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-secure-bootloader"},
   "update.channel": {"icon":"󰔫","label":"Channel"},
   "update.kernel": {"icon":"","label":"Kernel","when":"(( $(omarchy-kernel list | wc -l) > 1 ))","provider":"kernels"},
   "update.config": {"icon":"","label":"Config","title":"Reset to default"},
