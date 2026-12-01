@@ -74,7 +74,7 @@ while (( attempt < max_tries )); do
   fi
   echo
 
-  if sudo_err=$(printf '%s\n' "$sudo_password" | sudo -S -p "" -v 2>&1); then
+  if sudo_err=$(printf '%s\n' "$sudo_password" | LC_ALL=C sudo -S -p "" -v 2>&1); then
     unset sudo_password
     exit 0
   else
@@ -86,8 +86,11 @@ while (( attempt < max_tries )); do
     exit 130
   fi
 
-  if [[ $sudo_err == *"not in the sudoers file"* || $sudo_err == *"account is locked"* ]]; then
-    printf '%s\n' "$sudo_err" >&2
+  if [[ $sudo_err == *"account is locked"* ]] ||
+    [[ $sudo_err != *"Sorry, try again."* && $sudo_err != *"incorrect password attempt"* ]]; then
+    if [[ -n $sudo_err ]]; then
+      printf '%s\n' "$sudo_err" >&2
+    fi
     exit "$sudo_status"
   fi
 

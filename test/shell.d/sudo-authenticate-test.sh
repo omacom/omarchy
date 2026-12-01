@@ -57,6 +57,13 @@ if [[ $1 == "-n" && $2 == "true" ]]; then
   exit 1
 fi
 if [[ $1 == "-S" ]]; then
+  if [[ -n ${TEST_SUDO_S_LOG:-} ]]; then
+    printf '%s\n' "${LC_ALL:-}" >>"$TEST_SUDO_S_LOG"
+  fi
+  if [[ -n ${TEST_SUDO_S_ERROR:-} ]]; then
+    printf '%s\n' "$TEST_SUDO_S_ERROR" >&2
+    exit "${TEST_SUDO_S_STATUS:-1}"
+  fi
   IFS= read -r pw || pw=""
   if [[ $pw == "correct" ]]; then
     : >"$TEST_SUDO_CACHED"
@@ -163,6 +170,11 @@ try:
                         break
                     buf.extend(chunk)
             os.write(master, b"wrong\n")
+    elif action == "single-attempt":
+        if not wait_for(b"[sudo] password for "):
+            sys.stderr.write("never saw password prompt; output=%r\n" % bytes(buf))
+            sys.exit(99)
+        os.write(master, b"wrong\n")
     elif action == "none":
         pass
 
@@ -246,7 +258,35 @@ else
   [[ ! -s $calls ]] || fail "exhausting password tries starts no package command" "$(<"$calls")"
   pass "exhausting password tries exits 1 without starting pacman"
 
-  # 4. Fingerprint and FIDO2 PAM configs delegate straight to sudo -v without a password prompt.
+  # 4. Non-password sudo errors print the real error and exit on the first attempt without retrying.
+  calls="$test_tmp/calls-sudoers-error"
+  cached="$test_tmp/cached-sudoers-error"
+  attempts="$test_tmp/attempts-sudoers-error"
+  : >"$calls"
+  : >"$attempts"
+  rm -f "$cached"
+  status=0
+  out=$(PATH="$mock_bin:$ROOT/bin:$PATH" TEST_CALLS="$calls" TEST_SUDO_CACHED="$cached" \
+    TEST_SUDO_S_LOG="$attempts" \
+    TEST_SUDO_S_ERROR="sudo: parse error in /etc/sudoers near line 1" \
+    TEST_SUDO_S_STATUS=1 \
+    OMARCHY_SUDO_PAM_FILE="$pam_dir/sudo-password" OMARCHY_SUDO_PASSWD_TRIES=3 \
+    run_pty single-attempt "$ROOT/bin/omarchy-pkg-add" demo-pkg 2>&1) || status=$?
+  (( status == 1 )) || fail "non-password sudo failure exits with sudo status" "status=$status out=$out"
+  [[ $out == *"sudo: parse error in /etc/sudoers near line 1"* ]] ||
+    fail "non-password sudo failure prints the real sudo error" "$out"
+  [[ $out != *"Sorry, try again."* ]] ||
+    fail "non-password sudo failure does not print retry message" "$out"
+  [[ $out != *"incorrect password attempts"* ]] ||
+    fail "non-password sudo failure does not report incorrect password attempts" "$out"
+  (( $(wc -l <"$attempts") == 1 )) ||
+    fail "non-password sudo failure exits on the first attempt without retrying" "$(<"$attempts")"
+  [[ $(<"$attempts") == "C" ]] ||
+    fail "sudo -S runs under LC_ALL=C so error matching is locale-independent" "$(<"$attempts")"
+  [[ ! -s $calls ]] || fail "non-password sudo failure starts no package command" "$(<"$calls")"
+  pass "non-password sudo failure prints the real error and exits on the first attempt"
+
+  # 5. Fingerprint and FIDO2 PAM configs delegate straight to sudo -v without a password prompt.
   for kind in fprintd fido2; do
     calls="$test_tmp/calls-$kind"
     cached="$test_tmp/cached-$kind"
@@ -264,7 +304,7 @@ else
   done
   pass "fingerprint and FIDO2 PAM configs reach device auth without a password prompt"
 
-  # 5. Fingerprint with closed lid (clamshell gate) falls back to the shell password prompt.
+  # 6. Fingerprint with closed lid (clamshell gate) falls back to the shell password prompt.
   calls="$test_tmp/calls-closed"
   cached="$test_tmp/cached-closed"
   : >"$calls"
@@ -278,7 +318,7 @@ else
   pass "clamshell-gated fingerprint falls back to the shell password prompt"
 fi
 
-# 6. Sourcing omarchy-sudo-keepalive cancels cleanly on Ctrl-C without running later steps.
+# 7. Sourcing omarchy-sudo-keepalive cancels cleanly on Ctrl-C without running later steps.
 calls="$test_tmp/calls-keepalive"
 cached="$test_tmp/cached-keepalive"
 : >"$calls"
