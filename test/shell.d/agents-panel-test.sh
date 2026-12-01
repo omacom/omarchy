@@ -59,7 +59,7 @@ const fs = require('fs')
 const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
 const panelRoot = { nowMs: Date.now() }
 const start = source.indexOf('function windowIsLong')
-const end = source.indexOf('// The window that decides')
+const end = source.indexOf('function resetMsFor')
 assert(start > 0 && end > start, 'agents panel exposes its limit-window helpers')
 eval(source.slice(start, end).replaceAll('root.nowMs', 'panelRoot.nowMs'))
 
@@ -103,6 +103,26 @@ assertDeepEqual(
     { title: 'Opus Monthly', percent: 0.5, resetAt: '', scoped: [] }
   ],
   'agents panel shows a model-scoped window under the window it runs on'
+)
+
+// A spent model allowance leaves the plan usable, so it never decides how
+// much room is left; a row that is the only one for its window still does.
+assertDeepEqual(
+  bindingWindow({ limits: [
+    { label: 'Session (5-hour)', title: 'Session', percent: 0.11, resetsAt: '' },
+    { label: 'Weekly (7-day)', title: 'Weekly', percent: 0.6, resetsAt: '' },
+    { label: 'Claude/GPT Weekly', title: 'Claude/GPT Weekly', percent: 1, resetsAt: '' }
+  ] }),
+  { title: 'Weekly', percent: 0.6, resetAt: '', scoped: [{ title: 'Claude/GPT', percent: 1, resetAt: '' }] },
+  'agents panel judges room by the rows, not a model-scoped allowance under one'
+)
+assertEqual(
+  bindingWindow({ limits: [
+    { label: 'Session (5-hour)', percent: 0.2, resetsAt: '' },
+    { label: 'Opus Monthly', title: 'Opus Monthly', percent: 0.95, resetsAt: '' }
+  ] }).title,
+  'Opus Monthly',
+  'agents panel still judges by a model-scoped window that is a row of its own'
 )
 JS
 

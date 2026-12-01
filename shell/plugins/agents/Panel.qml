@@ -1645,10 +1645,11 @@ Panel {
     return out
   }
 
-  // The window that decides how much room is left — the fullest one, since
-  // that is what stops the next prompt.
+  // The window that decides how much room is left: the fullest of the rows,
+  // since that stops the next prompt. A model-scoped allowance only stops that
+  // model, so it rides its row without deciding.
   function bindingWindow(p) {
-    var windows = limitWindows(p)
+    var windows = displayWindows(p)
     var best = null
     for (var i = 0; i < windows.length; i++) {
       if (!best || windows[i].percent > best.percent) best = windows[i]
