@@ -1739,12 +1739,32 @@ Item {
           // Over every card, it takes a press on a close mark, or any press
           // during a run of closes, and closes the card under it. Anything
           // else goes on to the cards. Being the deck's, not a card's, it does
-          // not vanish with the card it closes, nor follow the next one up.
+          // not vanish with the card it closes, nor follow the next one up,
+          // and so it also sees the release: held down, it keeps closing,
+          // a little faster each time, until the button comes up.
           MouseArea {
             id: closeCatcher
             z: 5001
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton
+            // On top, it decides the pointer: every card is clickable.
+            cursorShape: Qt.PointingHandCursor
+
+            Timer {
+              id: holdRepeat
+              repeat: true
+              onTriggered: {
+                var under = closeCatcher.cardAt(closeCatcher.mouseX, closeCatcher.mouseY)
+                var key = under ? String(under.row.key) : service.newestLive()
+                if (!closeCatcher.pressed || !service.closeByHand(key)) {
+                  stop()
+                  return
+                }
+                interval = Math.max(25, Math.round(Math.min(interval, 200) * 0.8))
+              }
+            }
+            onReleased: holdRepeat.stop()
+            onCanceled: holdRepeat.stop()
 
             // The live card under a point, the frontmost where they overlap.
             function cardAt(x, y) {
@@ -1769,6 +1789,9 @@ Item {
               }
               service.stopKeyboard()
               service.closeByHand(key)
+              // The first repeat waits long enough that a click stays one close.
+              holdRepeat.interval = 350
+              holdRepeat.restart()
             }
           }
 
