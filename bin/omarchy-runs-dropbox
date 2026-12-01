@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Check whether Dropbox is installed and running
+# omarchy:summary=Returns true if Dropbox is running.
 # omarchy:hidden=true
 
 set -euo pipefail

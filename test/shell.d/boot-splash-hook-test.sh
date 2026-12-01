@@ -4,10 +4,8 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-# etc/initcpio/install/omarchy-splash builds no image for systemd-boot, which
-# the splash is untested with: not on a machine that boots it, nor on one
-# switching to it, whose omarchy-boot-backend still says limine until the
-# switch is promoted while --managed names both.
+# etc/initcpio/install/omarchy-splash builds an image on Limine, on
+# systemd-boot, and while switching between them.
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -36,19 +34,13 @@ build_hook() {
   )
 }
 
-for backends in "systemd-boot" "limine systemd-boot"; do
+for backends in "limine" "systemd-boot" "limine systemd-boot"; do
   # shellcheck disable=SC2086 # one backend per word
-  if output=$(build_hook $backends); then
-    fail "no image for systemd-boot ($backends)" "$output"
-  fi
-  [[ $output == "error: omarchy-splash does not support systemd-boot yet" ]] ||
-    fail "no image for systemd-boot ($backends)" "$output"
+  output=$(build_hook $backends) || fail "an image for $backends" "$output"
+  [[ $output == "added: add_binary sway seatd seatd-launch quickshell" ]] ||
+    fail "an image for $backends" "$output"
 done
-pass "no image on a machine that boots systemd-boot or is switching to it"
-
-output=$(build_hook limine) || fail "an image for Limine" "$output"
-[[ $output == "added: add_binary sway seatd seatd-launch quickshell" ]] || fail "an image for Limine" "$output"
-pass "an image for Limine"
+pass "builds an image on Limine, systemd-boot, and during a switch"
 
 # Runs build() end-to-end with stubbed mkinitcpio helpers to verify that
 # OMARCHY_SPLASH_NO_KMS=1 adds /usr/lib/omarchy-splash/no-kms via add_file /dev/null
@@ -67,6 +59,7 @@ build_full_hook() {
     warning() { :; }
     map() { :; }
     add_binary() { :; }
+    add_checked_modules() { :; }
     add_full_dir() { :; }
     add_udev_rule() { :; }
     add_symlink() { :; }

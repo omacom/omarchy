@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "تعطيل الإرساء"
+  },
+  "update.process.browser": {
+    "label": "متصفح"
+  },
+  "setup.region.edition": {
+    "label": "الإصدار",
+    "description": "تطبيقات ومفاتيح اختصار ومرايا صينية أو عالمية"
+  },
+  "setup.region.edition.global": {
+    "label": "عالمي"
+  },
+  "setup.region.edition.cn": {
+    "label": "الصين"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

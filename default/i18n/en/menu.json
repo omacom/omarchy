@@ -484,6 +484,16 @@
   "setup.region.timezone": {
     "label": "Timezone"
   },
+  "setup.region.edition": {
+    "label": "Edition",
+    "description": "China or global apps, hotkeys and mirrors"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
   "setup.network": {
     "label": "Network"
   },
@@ -718,6 +728,9 @@
   },
   "install.style.font.iosevka": {
     "label": "Iosevka"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   },
   "install.gaming": {
     "label": "Gaming"
@@ -1434,6 +1447,9 @@
   },
   "update.channel.dev": {
     "label": "Dev"
+  },
+  "update.process.browser": {
+    "label": "Browser"
   },
   "update.process.hyprsunset": {
     "label": "Hyprsunset"

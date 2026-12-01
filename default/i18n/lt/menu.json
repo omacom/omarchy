@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Išjungti doką"
+  },
+  "update.process.browser": {
+    "label": "Naršyklė"
+  },
+  "setup.region.edition": {
+    "label": "Versija",
+    "description": "Kinijos arba pasaulinės programos, spartieji klavišai ir veidrodžiai"
+  },
+  "setup.region.edition.global": {
+    "label": "Pasaulinė"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kinija"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }
