@@ -257,3 +257,39 @@ HOME="$bulk_home" PATH="$ROOT/bin:$PATH" \
 [[ ! -e "$bulk_apps/Shared Web.desktop" && -f "$bulk_icons/shared-web.svg" ]] ||
   fail "webapp remove-all preserves icons still referenced by another launcher"
 pass "webapp remove and remove-all clean up unreferenced user icons safely"
+
+# Dotted icon stems (e.g. foo.bar.svg) must not be deleted when sweeping foo
+# during reinstall or removal, whether referenced by another launcher or not.
+old_icons_dir="$home/.local/share/applications/icons"
+mkdir -p "$icons_dir" "$old_icons_dir"
+cp "$svg_icon" "$icons_dir/foo.bar.svg"
+cp "$svg_icon" "$icons_dir/foo.baz.svg"
+cp "$png_icon" "$old_icons_dir/foo.bar.png"
+cat >"$home/.local/share/applications/Dotted Ref.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Dotted Ref
+Exec=true
+Type=Application
+Icon=foo.bar
+DESKTOP
+
+install_webapp "foo" "https://example.com" "$svg_icon" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp install stores a local SVG icon for foo" "$(cat "$tmpdir/err")"
+[[ -f "$icons_dir/foo.svg" ]] ||
+  fail "webapp install writes foo.svg"
+
+install_webapp "foo" "https://example.com" "basecamp" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp reinstall switches foo to a bundled icon" "$(cat "$tmpdir/err")"
+[[ ! -e "$icons_dir/foo.svg" && -f "$icons_dir/foo.bar.svg" && -f "$icons_dir/foo.baz.svg" ]] ||
+  fail "webapp reinstall removes only foo's icon and preserves dotted-stem icons"
+
+install_webapp "foo" "https://example.com" "$svg_icon" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp reinstall restores foo.svg before removal" "$(cat "$tmpdir/err")"
+HOME="$home" PATH="$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-webapp-remove" "foo" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  fail "webapp remove succeeds for foo" "$(cat "$tmpdir/err")"
+[[ ! -e $(desktop_for "foo") && ! -e "$icons_dir/foo.svg" ]] ||
+  fail "webapp remove deletes foo's launcher and foo.svg"
+[[ -f "$icons_dir/foo.bar.svg" && -f "$icons_dir/foo.baz.svg" && -f "$old_icons_dir/foo.bar.png" ]] ||
+  fail "webapp remove preserves dotted-stem icons in current and legacy icon dirs"
+pass "webapp reinstall and remove preserve dotted-stem user icons"
