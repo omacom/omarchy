@@ -1502,13 +1502,15 @@
   let pickerIndex = 0;
   let pickerFiltered = [];
 
-  function renderPicker() {
+  function renderPicker({ scroll = false } = {}) {
+    const grid = $('picker-grid');
+    const prevScroll = grid.scrollTop;
     const q = $('picker-search').value.trim().toLowerCase();
     pickerFiltered = GAMES.filter(g => !q || g.title.toLowerCase().includes(q) || g.name.toLowerCase().includes(q) || (g.blurb || '').toLowerCase().includes(q));
     if (pickerIndex >= pickerFiltered.length) pickerIndex = Math.max(0, pickerFiltered.length - 1);
     $('picker-count').textContent = `(${pickerFiltered.length}/${GAMES.length})`;
     $('picker-hint').textContent = pickerFiltered.length ? `${pickerFiltered.length} matching` : 'No matching games';
-    $('picker-grid').innerHTML = pickerFiltered.map((g, i) => {
+    grid.innerHTML = pickerFiltered.map((g, i) => {
       const idx = GAMES.indexOf(g);
       const src = g.icon ? `/icons/${g.name}.svg?v=${reloadSeq}` : invader(g, hueOf(idx)).toDataURL();
       const tag = g.shipped ? '<span class="picker-tag shipped">Shipped</span>' : (g.overridesShipped ? '<span class="picker-tag">Modified</span>' : '<span class="picker-tag">Custom</span>');
@@ -1522,7 +1524,8 @@
         <button class="picker-vibe" data-pick-vibe="${esc(g.name)}" title="Open in Vibe Studio">✦</button>
       </div>`;
     }).join('');
-    $('picker-grid').querySelector('.picker-item.active')?.scrollIntoView({ block: 'nearest' });
+    if (scroll) grid.querySelector('.picker-item.active')?.scrollIntoView({ block: 'nearest' });
+    else grid.scrollTop = prevScroll;
   }
 
   function openPicker() {
@@ -1531,7 +1534,7 @@
     const cur = mode === 'studio' && activeGame && activeGame !== '__new__' ? GAMES.findIndex(g => g.name === activeGame) : selected;
     pickerIndex = Math.max(0, cur);
     $('picker-modal').classList.remove('hidden');
-    renderPicker();
+    renderPicker({ scroll: true });
     $('picker-search').focus();
   }
 
@@ -1547,7 +1550,7 @@
   $('picker-close').addEventListener('click', closePicker);
   $('picker-new').addEventListener('click', () => { closePicker(); openNewGame(); });
   $('picker-modal').addEventListener('click', e => { if (e.target === $('picker-modal')) closePicker(); });
-  $('picker-search').addEventListener('input', () => { pickerIndex = 0; renderPicker(); });
+  $('picker-search').addEventListener('input', () => { pickerIndex = 0; renderPicker({ scroll: true }); });
   $('picker-grid').addEventListener('click', e => {
     const vibeBtn = e.target.closest('[data-pick-vibe]');
     if (vibeBtn) {
@@ -1566,8 +1569,8 @@
   });
   $('picker-search').addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePicker(); }
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); if (pickerFiltered.length) { pickerIndex = (pickerIndex + 1) % pickerFiltered.length; renderPicker(); } }
-    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); if (pickerFiltered.length) { pickerIndex = (pickerIndex - 1 + pickerFiltered.length) % pickerFiltered.length; renderPicker(); } }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); if (pickerFiltered.length) { pickerIndex = (pickerIndex + 1) % pickerFiltered.length; renderPicker({ scroll: true }); } }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); if (pickerFiltered.length) { pickerIndex = (pickerIndex - 1 + pickerFiltered.length) % pickerFiltered.length; renderPicker({ scroll: true }); } }
     else if (e.key === 'Enter' && pickerFiltered[pickerIndex]) {
       e.preventDefault();
       const slug = pickerFiltered[pickerIndex].name;
