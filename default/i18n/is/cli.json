@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "Setjum upp tölvuna þína...",
   "setupForm.passwordBlank": "Lykilorðið má ekki vera autt!",
   "setupForm.passwordMismatch": "Lykilorðin pössuðu ekki saman!",
-  "setupForm.passwordPlaceholder": "Fyrir notanda, root og dulkóðun disks ef hún er virk",
+  "setupForm.passwordPlaceholder": "Notað fyrir notanda + root og diskdulkóðun",
   "setupForm.passwordPrompt": "Lykilorð> ",
   "setupForm.reviewChange": "Nei, breyta því",
   "setupForm.reviewField": "Reitur",

@@ -387,7 +387,7 @@
   "setupForm.machineIntro": "Configuriamo il tuo computer...",
   "setupForm.passwordBlank": "La password non può essere vuota!",
   "setupForm.passwordMismatch": "Le password non coincidono!",
-  "setupForm.passwordPlaceholder": "Per utente e root, e per la cifratura del disco se attiva",
+  "setupForm.passwordPlaceholder": "Usata per utente + root e crittografia del disco",
   "setupForm.passwordPrompt": "Password> ",
   "setupForm.reviewChange": "No, modificalo",
   "setupForm.reviewField": "Campo",

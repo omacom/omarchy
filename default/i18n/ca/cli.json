@@ -387,7 +387,7 @@
   "setupForm.machineIntro": "Configurem el teu ordinador...",
   "setupForm.passwordBlank": "La contrasenya no pot estar buida!",
   "setupForm.passwordMismatch": "Les contrasenyes no coincideixen!",
-  "setupForm.passwordPlaceholder": "Per a l'usuari, root i el xifratge del disc si està activat",
+  "setupForm.passwordPlaceholder": "S'usa per a l'usuari + root i el xifratge del disc",
   "setupForm.passwordPrompt": "Contrasenya> ",
   "setupForm.reviewChange": "No, canviar-ho",
   "setupForm.reviewField": "Camp",

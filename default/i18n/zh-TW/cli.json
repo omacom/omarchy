@@ -375,7 +375,7 @@
   "setupForm.machineIntro": "來設定你的裝置...",
   "setupForm.passwordBlank": "密碼不可空白！",
   "setupForm.passwordMismatch": "密碼不一致！",
-  "setupForm.passwordPlaceholder": "用於使用者 + root，及啟用時的磁碟加密",
+  "setupForm.passwordPlaceholder": "供使用者 + root 及磁碟加密使用",
   "setupForm.passwordPrompt": "密碼> ",
   "setupForm.reviewChange": "不，更改",
   "setupForm.reviewField": "欄位",

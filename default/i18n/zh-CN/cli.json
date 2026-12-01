@@ -375,7 +375,7 @@
   "setupForm.machineIntro": "来设置你的电脑...",
   "setupForm.passwordBlank": "密码不能为空！",
   "setupForm.passwordMismatch": "密码不匹配！",
-  "setupForm.passwordPlaceholder": "用于用户 + root，启用时也用于磁盘加密",
+  "setupForm.passwordPlaceholder": "用于用户 + root 和磁盘加密",
   "setupForm.passwordPrompt": "密码> ",
   "setupForm.reviewChange": "不，修改",
   "setupForm.reviewField": "字段",

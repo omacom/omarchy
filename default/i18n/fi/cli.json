@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "Määritetään koneesi...",
   "setupForm.passwordBlank": "Salasana ei voi olla tyhjä!",
   "setupForm.passwordMismatch": "Salasanat eivät täsmänneet!",
-  "setupForm.passwordPlaceholder": "Käyttäjälle, rootille ja levyn salaukselle, jos se on käytössä",
+  "setupForm.passwordPlaceholder": "Käytetään käyttäjälle, rootille ja levyn salaukseen",
   "setupForm.passwordPrompt": "Salasana> ",
   "setupForm.reviewChange": "Ei, muuta sitä",
   "setupForm.reviewField": "Kenttä",

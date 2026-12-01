@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "بیایید دستگاه شما را راه‌اندازی کنیم...",
   "setupForm.passwordBlank": "گذرواژه نمی‌تواند خالی باشد!",
   "setupForm.passwordMismatch": "گذرواژه‌ها مطابقت ندارند!",
-  "setupForm.passwordPlaceholder": "برای کاربر + root و در صورت فعال بودن، رمزگذاری دیسک استفاده می‌شود",
+  "setupForm.passwordPlaceholder": "برای کاربر + root و رمزنگاری دیسک استفاده می‌شود",
   "setupForm.passwordPrompt": "گذرواژه> ",
   "setupForm.reviewChange": "نه، آن را تغییر دهید",
   "setupForm.reviewField": "فیلد",

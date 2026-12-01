@@ -387,7 +387,7 @@
   "setupForm.machineIntro": "Vamos configurar a tua máquina...",
   "setupForm.passwordBlank": "A palavra-passe não pode estar vazia!",
   "setupForm.passwordMismatch": "As palavras-passe não coincidem!",
-  "setupForm.passwordPlaceholder": "Para o utilizador, root e a encriptação do disco, se ativa",
+  "setupForm.passwordPlaceholder": "Usada para utilizador + root e encriptação do disco",
   "setupForm.passwordPrompt": "Palavra-passe> ",
   "setupForm.reviewChange": "Não, alterar",
   "setupForm.reviewField": "Campo",

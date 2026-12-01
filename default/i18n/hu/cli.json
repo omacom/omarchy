@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "Állítsuk be a gépedet...",
   "setupForm.passwordBlank": "A jelszó nem lehet üres!",
   "setupForm.passwordMismatch": "A jelszavak nem egyeznek!",
-  "setupForm.passwordPlaceholder": "A felhasználóhoz, a roothoz és a lemeztitkosításhoz, ha be van kapcsolva",
+  "setupForm.passwordPlaceholder": "Felhasználóhoz, roothoz és lemeztitkosításhoz",
   "setupForm.passwordPrompt": "Jelszó> ",
   "setupForm.reviewChange": "Nem, módosítom",
   "setupForm.reviewField": "Mező",

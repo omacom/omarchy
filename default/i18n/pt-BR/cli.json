@@ -387,7 +387,7 @@
   "setupForm.machineIntro": "Vamos configurar seu computador...",
   "setupForm.passwordBlank": "A senha não pode ficar em branco!",
   "setupForm.passwordMismatch": "As senhas não conferem!",
-  "setupForm.passwordPlaceholder": "Para o usuário, o root e a criptografia do disco, se ativada",
+  "setupForm.passwordPlaceholder": "Usada para usuário + root e criptografia de disco",
   "setupForm.passwordPrompt": "Senha> ",
   "setupForm.reviewChange": "Não, alterar",
   "setupForm.reviewField": "Campo",
