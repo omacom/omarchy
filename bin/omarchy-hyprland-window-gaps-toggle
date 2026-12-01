@@ -2,7 +2,9 @@
 
 # omarchy:summary=Toggles the window gaps globally between no gaps and the default.
 
-case $(omarchy-hyprland-toggle window-no-gaps) in
+state=$(omarchy-hyprland-toggle window-no-gaps) || exit $?
+
+case $state in
   on) echo "off" ;;
   off) echo "on" ;;
 esac
