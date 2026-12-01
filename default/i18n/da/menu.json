@@ -1483,5 +1483,14 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock-baggrund"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Baggrund fra"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Baggrund til"
   }
 }

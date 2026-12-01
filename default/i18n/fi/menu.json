@@ -1483,5 +1483,14 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dockin tausta"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Tausta pois"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Tausta päällä"
   }
 }
