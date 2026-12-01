@@ -240,6 +240,18 @@ Item {
     closeToast(key, "dismissed")
     return true
   }
+  // What a press on the deck closes: the card under it when the press is on
+  // its close mark or a run is on; mid-run, in a gap, the newest. "" lets the
+  // press through to the cards.
+  function closeTargetFor(underKey, onMark) {
+    if (underKey) return onMark || closingByHand ? underKey : ""
+    return closingByHand ? newestLive() : ""
+  }
+  // A held close mark repeats after a pause, so a click stays one close, then
+  // a little faster each time.
+  function nextHoldInterval(ms) {
+    return Math.max(25, Math.round(Math.min(ms, 200) * 0.8))
+  }
   property string openDeck: ""
   property string hoverKey: ""     // the card under the pointer, when open
   property real hoverX: -1         // where it is, in the deck's coordinates
@@ -1776,12 +1788,12 @@ Item {
               repeat: true
               onTriggered: {
                 var under = closeCatcher.cardAt(closeCatcher.mouseX, closeCatcher.mouseY)
-                var key = under ? String(under.row.key) : service.newestLive()
+                var key = service.closeTargetFor(under ? String(under.row.key) : "", true) || service.newestLive()
                 if (!closeCatcher.pressed || !service.closeByHand(key)) {
                   stop()
                   return
                 }
-                interval = Math.max(25, Math.round(Math.min(interval, 200) * 0.8))
+                interval = service.nextHoldInterval(interval)
               }
             }
             onReleased: holdRepeat.stop()
@@ -1802,9 +1814,8 @@ Item {
             onPressed: function(mouse) {
               var under = cardAt(mouse.x, mouse.y)
               var onMark = under && under.closeMarkAt(closeCatcher.mapToItem(under, mouse.x, mouse.y))
-              // Between cards mid-run, the newest goes: the press was a close.
-              var key = under ? String(under.row.key) : (service.closingByHand ? service.newestLive() : "")
-              if (!key || !(onMark || service.closingByHand)) {
+              var key = service.closeTargetFor(under ? String(under.row.key) : "", onMark)
+              if (!key) {
                 mouse.accepted = false
                 return
               }
