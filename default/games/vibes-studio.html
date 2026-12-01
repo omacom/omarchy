@@ -809,7 +809,19 @@
     try {
       const data = await api('GET', `/api/models?agent=${encodeURIComponent(agent)}`);
       const entry = { models: Array.isArray(data.models) ? data.models : [], defaultModel: data.defaultModel || '' };
-      if (entry.models.length) modelsByAgent.set(agent, entry);
+      if (entry.models.length) {
+        modelsByAgent.set(agent, entry);
+      } else if (agent === 'pi' && AGENTS.some(a => a.id === 'pi')) {
+        // Configured Pi yielded no usable models (e.g. broken or expired auth); drop it
+        // so Studio falls over to another agent or displays the no-models blank slate.
+        AGENTS = AGENTS.filter(a => a.id !== 'pi');
+        populateAgentSelect();
+        if (mode === 'studio') {
+          updateStudioChrome();
+          renderChat();
+        }
+        return;
+      }
       if (selectedAgent === agent) renderModelSelect(agent, entry);
     } catch {
       if (selectedAgent === agent) renderModelSelect(agent, null);
@@ -852,25 +864,42 @@
     loadModelsForAgent(selectedAgent);
   }
 
+  let refreshAgentsInFlight = null;
+  let refreshSeq = 0;
+
   async function refreshAgents({ notifyIfEmpty = false } = {}) {
-    try {
-      const data = await api('GET', '/api/agents');
-      const next = Array.isArray(data.agents) ? data.agents : [];
-      const changed = JSON.stringify(next) !== JSON.stringify(AGENTS);
-      AGENTS = next;
-      if (data.agent) BOOT.agent = data.agent;
-      if (changed || !AGENTS.length) {
-        modelsByAgent.clear();
-        populateAgentSelect();
-        if (mode === 'studio') {
-          updateStudioChrome();
-          renderChat();
-        }
-      }
-      if (notifyIfEmpty && !AGENTS.length) {
-        showToast('No models found yet');
-      }
-    } catch {}
+    if (!refreshAgentsInFlight) {
+      const seq = ++refreshSeq;
+      refreshAgentsInFlight = api('GET', '/api/agents')
+        .then(data => {
+          if (seq !== refreshSeq) return { ok: true };
+          const hadAgent = AGENTS.length > 0;
+          const next = Array.isArray(data.agents) ? data.agents : [];
+          const changed = JSON.stringify(next) !== JSON.stringify(AGENTS);
+          AGENTS = next;
+          if (data.agent) BOOT.agent = data.agent;
+          if (changed || !AGENTS.length) {
+            modelsByAgent.clear();
+            populateAgentSelect();
+            if (mode === 'studio') {
+              updateStudioChrome();
+              renderChat();
+              if (!hadAgent && AGENTS.length && vibeOpen) {
+                setTimeout(() => $('prompt-input').focus(), 30);
+              }
+            }
+          }
+          return { ok: true };
+        })
+        .catch(() => ({ ok: false }))
+        .finally(() => { refreshAgentsInFlight = null; });
+    }
+    const res = await refreshAgentsInFlight;
+    if (notifyIfEmpty && res.ok && !AGENTS.length) {
+      showToast('No models found yet');
+    } else if (notifyIfEmpty && !res.ok) {
+      showToast('Could not check models');
+    }
   }
 
   // Studio UI state
@@ -1318,7 +1347,8 @@
       if (Array.isArray(ev.games)) { GAMES = ev.games; rebuildIcons(); if (pickerOpen) renderPicker(); }
       if (Array.isArray(ev.agents)) {
         AGENTS = ev.agents;
-        if (!ev.agent) populateAgentSelect();
+        modelsByAgent.clear();
+        if (!(ev.agent && AGENTS.some(a => a.id === ev.agent))) populateAgentSelect();
       }
       if (ev.agent || ev.model) applyRequestedTarget(ev.agent, ev.model);
       if (ev.newGame) {
@@ -1630,15 +1660,16 @@
     renderQueue();
   });
 
-  $('chat-log').addEventListener('click', e => {
+  $('studio-view').addEventListener('click', e => {
     if (e.target.closest('[data-open-agents]')) {
       api('POST', '/api/agents/open', {}).catch(() => {});
       return;
     }
     if (e.target.closest('[data-recheck-agents]')) {
       refreshAgents({ notifyIfEmpty: true });
-      return;
     }
+  });
+  $('chat-log').addEventListener('click', e => {
     const qp = e.target.closest('[data-quick]');
     if (qp) return sendPrompt(qp.dataset.quick);
     if (e.target.closest('[data-focus-game]')) {
@@ -1649,14 +1680,6 @@
     if (!AGENTS.length) refreshAgents();
   });
   $('new-game-stage').addEventListener('click', e => {
-    if (e.target.closest('[data-open-agents]')) {
-      api('POST', '/api/agents/open', {}).catch(() => {});
-      return;
-    }
-    if (e.target.closest('[data-recheck-agents]')) {
-      refreshAgents({ notifyIfEmpty: true });
-      return;
-    }
     const chip = e.target.closest('[data-idea]');
     if (chip) sendPrompt(chip.dataset.idea);
   });
