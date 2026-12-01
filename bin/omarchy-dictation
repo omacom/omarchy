@@ -26,16 +26,17 @@ fi
 
 # Escape asks for a cancel only while this marks a recording that may be running,
 # and adapters cancel only what is still recording. A toggle that stopped one
-# leaves the mark, so the next Escape spends a cancel that does nothing.
+# leaves the mark, so the next Escape spends a cancel that does nothing. A stop
+# clears it first, so an Escape queued behind it can't cancel the next recording,
+# and a failed stop or cancel puts it back to be retried.
 recording="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-dictation-recording"
-if [[ $1 == "start" || $1 == "toggle" ]]; then
-  touch "$recording"
-else
-  rm -f "$recording"
-fi
+starting=false had=false
+[[ $1 == "start" || $1 == "toggle" ]] && starting=true
+[[ -e $recording ]] && had=true
+if $starting; then touch "$recording"; else rm -f "$recording"; fi
 "$adapter" "$1" 9>&-
 result=$?
-if (( result != 0 )) && [[ $1 == "start" || $1 == "toggle" ]]; then
-  rm -f "$recording"
+if (( result != 0 )); then
+  if $starting; then rm -f "$recording"; elif $had; then touch "$recording"; fi
 fi
 exit "$result"

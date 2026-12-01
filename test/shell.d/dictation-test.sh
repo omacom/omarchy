@@ -200,7 +200,22 @@ omarchy-dictation stop
 printf '%s\n' superwhisper > "$config"
 DICTATION_EXIT=7 omarchy-dictation start || true
 [[ ! -e $recording ]] || fail "a failed start leaves no recording mark"
+cat > "$test_tmp/bin/omarchy-dictation-flaky" <<'SH'
+#!/bin/bash
+exit "${DICTATION_EXIT:-0}"
+SH
+chmod +x "$test_tmp/bin/omarchy-dictation-flaky"
+printf '%s\n' flaky > "$config"
 omarchy-dictation start
+DICTATION_EXIT=7 omarchy-dictation cancel || true
+[[ -e $recording ]] || fail "a failed cancel keeps the recording mark so Escape can retry"
+omarchy-dictation cancel
+[[ ! -e $recording ]] || fail "a cancel that succeeds clears the recording mark"
+rm "$test_tmp/bin/omarchy-dictation-flaky"
+printf '%s\n' superwhisper > "$config"
+omarchy-dictation start
+omarchy-dictation-use superwhisper
+[[ -e $recording ]] || fail "reselecting the same backend keeps the recording mark"
 omarchy-dictation-use voxtype
 [[ ! -e $recording ]] || fail "switching backends clears the recording mark"
 printf '%s\n' hex > "$config"
