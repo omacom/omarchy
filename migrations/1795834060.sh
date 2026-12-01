@@ -7,14 +7,6 @@ if [[ ! -e /etc/initcpio/install/omarchy-splash ]]; then
   exit 75
 fi
 
-# The splash is untested with systemd-boot, whether the machine boots it or is
-# switching to it (etc/initcpio/install/omarchy-splash): stop before changing
-# anything.
-if omarchy-boot-backend --managed | grep -qx systemd-boot; then
-  echo "The Omarchy boot splash does not support systemd-boot yet" >&2
-  exit 1
-fi
-
 # The boot splash's runtime and patched wlroots, beside Quickshell, and the
 # login screen's daemon. These ship together in the Omarchy package update.
 omarchy-pkg-add sway seatd wlroots0.20 greetd
@@ -32,7 +24,7 @@ fi
 
 # The login screen and the boot splash take their colors from the theme. A
 # failure shouldn't stop the update: the next theme change tries again.
-omarchy-theme-set-login || echo "Could not color the boot splash and login screen; the next theme change tries again" >&2
+omarchy-theme-set-splash || echo "Could not color the boot splash and login screen; the next theme change tries again" >&2
 
 # An N1x lights its panel for the LUKS prompt with a hook placed after
 # plymouth's; place it after the splash's too.

@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Απενεργοποίηση Dock"
+  },
+  "update.process.browser": {
+    "label": "Πρόγραμμα περιήγησης"
+  },
+  "setup.region.edition": {
+    "label": "Έκδοση",
+    "description": "Εφαρμογές Κίνας ή παγκόσμιες, συντομεύσεις και mirrors"
+  },
+  "setup.region.edition.global": {
+    "label": "Παγκόσμια"
+  },
+  "setup.region.edition.cn": {
+    "label": "Κίνα"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }
