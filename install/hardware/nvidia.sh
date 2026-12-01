@@ -9,7 +9,9 @@ elif omarchy-hw-nvidia; then
   # (omarchy-install-gaming-gpu-lib32). Installed with the driver, they and
   # the multilib packages they pull in were 305 MB of the ISO's offline
   # mirror, for every machine.
+  has_gsp=0
   if omarchy-hw-nvidia-gsp; then
+    has_gsp=1
     PACKAGES=(linux-omarchy-nvidia-open nvidia-utils libva-nvidia-driver)
   elif omarchy-hw-nvidia-without-gsp; then
     PACKAGES=(nvidia-580xx-dkms nvidia-580xx-utils)
@@ -25,7 +27,19 @@ elif omarchy-hw-nvidia; then
   # container toolkit writes.
   PACKAGES+=(nvidia-container-toolkit)
 
-  omarchy-pkg-add "${PACKAGES[@]}"
+  OMARCHY_PKG_DEFER=1 omarchy-pkg-add "${PACKAGES[@]}"
+
+  # Dynamic Boost raises mobile RTX power ceilings above the firmware fallback
+  # (e.g. 95 W -> 175 W); NVDA0820 is the ACPI NVPCF device it talks to, so
+  # gating on it keeps nvidia-powerd off desktops and unsupported laptops.
+  if (( has_gsp )) && omarchy-battery-present &&
+    compgen -G "/sys/bus/acpi/devices/NVDA0820:*" >/dev/null; then
+    if [[ -n ${OMARCHY_PKG_QUEUE_FILE:-} && -n ${OMARCHY_SERVICE_QUEUE_FILE:-} ]]; then
+      printf '%s\n' nvidia-powerd.service >>"$OMARCHY_SERVICE_QUEUE_FILE"
+    else
+      systemctl enable nvidia-powerd.service
+    fi
+  fi
 
   # Per-session Hyprland NVIDIA env vars are handled by default/hypr/nvidia.lua.
 

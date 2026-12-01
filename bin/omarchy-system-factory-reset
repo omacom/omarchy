@@ -55,6 +55,8 @@ fi
 # than via `sudo -E`, so styling survives even under an env_reset sudoers.
 # Always elevate the packaged copy, including when invoked from a dev checkout.
 if (( EUID != 0 )); then
+  echo "Preparing factory reset..."
+  echo ""
   mapfile -d '' -t gum_env < <(env -0 | grep -z '^GUM_[A-Za-z0-9_]*=' || true)
   exec sudo env -- "${gum_env[@]}" "$PACKAGED_PATH" "$@"
 fi
@@ -418,6 +420,18 @@ reset_luks_slot() {
     grep -o 'Key slot [0-9]* unlocked' | grep -o '[0-9]*' | head -1 || true
 }
 
+# Minimal PBKDF cost for the throwaway provisioning slot: it is a random
+# high-entropy keyfile stored in the initramfs and retired on first boot.
+reset_throwaway_pbkdf_args() {
+  local dump
+  dump=$(LC_ALL=C cryptsetup luksDump "$1" 2>/dev/null) || return 0
+  if grep -q '^Keyslots:' <<<"$dump"; then
+    printf '%s\n' --pbkdf=pbkdf2 --pbkdf-force-iterations=1000
+  elif grep -q '^Key Slot [0-9]' <<<"$dump"; then
+    printf '%s\n' --pbkdf-force-iterations=1000
+  fi
+}
+
 # Add the throwaway slot where the platform's boot package owns the unlock.
 # Called once reset-verify passed, so a failed rebuild adds no credential.
 # reset-commit writes the boot-time key only once the factory root is active:
@@ -426,9 +440,11 @@ reset_luks_slot() {
 add_reset_luks_slot() {
   local -
   set +x
+  local -a pbkdf_args=()
   [[ -n ${RESET_LUKS_DEVICE:-} && -n ${RESET_LUKS_AUTH:-} && -n ${RESET_THROWAWAY:-} ]] || fail "the reset is missing its throwaway passphrase"
+  mapfile -t pbkdf_args < <(reset_throwaway_pbkdf_args "$RESET_LUKS_DEVICE")
   RESET_LUKS_ADDED=1
-  { cryptsetup luksAddKey --key-file <(printf '%s' "$RESET_LUKS_AUTH") "$RESET_LUKS_DEVICE" <(printf '%s' "$RESET_THROWAWAY") ; } 2>>"$LOG_FILE" ||
+  { cryptsetup luksAddKey "${pbkdf_args[@]}" --key-file <(printf '%s' "$RESET_LUKS_AUTH") "$RESET_LUKS_DEVICE" <(printf '%s' "$RESET_THROWAWAY") ; } 2>>"$LOG_FILE" ||
     fail "could not add the throwaway LUKS keyslot"
   RESET_LUKS_SLOT=$(reset_luks_slot)
   [[ -n $RESET_LUKS_SLOT ]] || fail "could not identify the throwaway LUKS keyslot"
@@ -480,8 +496,10 @@ stage_luks_rekey() {
   RESET_THROWAWAY=$passphrase
   if [[ $RESET_BOOT == "generic" ]]; then
     # Revoked like the platform's slot if the reset fails before activation.
+    local -a pbkdf_args=()
+    mapfile -t pbkdf_args < <(reset_throwaway_pbkdf_args "$device")
     RESET_LUKS_ADDED=1
-    cryptsetup luksAddKey --key-file <(printf '%s' "$current") "$device" <(printf '%s' "$passphrase")
+    cryptsetup luksAddKey "${pbkdf_args[@]}" --key-file <(printf '%s' "$current") "$device" <(printf '%s' "$passphrase")
   fi
 
   install -d -m 755 "$next$PROVISIONING_DIR"
@@ -844,6 +862,16 @@ scrub_factory_accounts() {
   rm -f "$root/etc/"{shadow-,gshadow-,passwd-,group-,subuid-,subgid-}
 }
 
+# Who the login screen signs in, and its autologin: greetd's, or SDDM's on a
+# snapshot from before greetd.
+forget_login() {
+  local root="$1"
+  rm -f "$root/var/lib/sddm/state.conf" "$root/etc/sddm.conf.d/autologin.conf"
+  if [[ -f $root/etc/greetd/config.toml ]]; then
+    omarchy-system-login --root "$root" --reset
+  fi
+}
+
 # Remove the seller's account material and machine identity from the retained
 # @factory baseline so it can neither be mounted for recovery nor restore the
 # seller's account on a future reset. Idempotent (a scrubbed baseline has no
@@ -859,7 +887,7 @@ sanitize_factory_baseline() {
   rm -f "$factory"/etc/ssh/ssh_host_*
   rm -f "$factory"/etc/NetworkManager/system-connections/*
   rm -rf "$factory"/var/lib/NetworkManager/* "$factory/var/lib/tailscale" "$factory/var/lib/iwd"
-  rm -f "$factory/var/lib/sddm/state.conf" "$factory/etc/sddm.conf.d/autologin.conf"
+  forget_login "$factory"
   : >"$factory/etc/machine-id"
 
   btrfs property set -ts "$factory" ro true
@@ -881,7 +909,7 @@ stage_full_reset() {
   rm -f "$next"/etc/ssh/ssh_host_*
   rm -f "$next"/etc/NetworkManager/system-connections/*
   rm -rf "$next"/var/lib/NetworkManager/* "$next/var/lib/tailscale" "$next/var/lib/iwd"
-  rm -f "$next/var/lib/sddm/state.conf" "$next/etc/sddm.conf.d/autologin.conf"
+  forget_login "$next"
 
   # A factory snapshot from a normal install contains the original
   # user account; first-boot setup must start from none. A leftover account
