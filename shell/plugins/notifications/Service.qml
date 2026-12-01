@@ -643,11 +643,20 @@ Item {
     }
     var card = Store.normalise({
       key: key, app: row.app, appIcon: row.appIcon, source: row.source,
-      summary: I18n.tn("notifications.flooded", count).arg(I18n.formatNumber(count)),
+      summary: "", flood: count,
       urgency: NotificationUrgency.Normal, ts: Date.now() / 1000
     })
     card.duration = normalDuration
     card.restored = true
+    if (service.holding() && service.rowIndexFor(key) < 0) {
+      var pending = liveKeys[key]
+      pending.row = card
+      if (!pending.held) {
+        pending.held = true
+        service.held = service.held.concat([key])
+      }
+      return
+    }
     showRow(card)
   }
 
