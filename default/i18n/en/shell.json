@@ -213,6 +213,8 @@
   "bar.dayLight": "Day Light",
   "bar.disablePasswordlessLogin": "Disable Passwordless Login",
   "bar.disablePasswordlessSudo": "Disable Passwordless Sudo",
+  "bar.hidden": "Menu bar hidden",
+  "bar.hiddenBody": "To restore it, open the Omarchy menu and choose Appearance → Menu Bar → Show Bar.",
   "bar.microphoneInUse": "Microphone in use",
   "bar.microphoneLive": "Microphone live",
   "bar.microphoneMuted": "Microphone muted",
