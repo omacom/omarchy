@@ -41,6 +41,7 @@ PACKAGED_PATH=/usr/bin/omarchy-system-factory-reset
 export OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
 TOP_MNT=/run/omarchy-system-factory-reset/top
 ESP_MNT=/run/omarchy-system-factory-reset/esp
+XBOOTLDR_MNT=/run/omarchy-system-factory-reset/xbootldr
 NEXT_NAME=@omarchy-reset-next
 LOG_FILE=/var/log/omarchy-system-factory-reset.log
 
@@ -349,14 +350,15 @@ cleanup() {
   # the old kernel back under the factory root.
   # errexit still applies in this trap, so nothing here may stop the cleanup.
   if [[ -n ${esp_restore:-} && -d $TOP_MNT/$NEXT_NAME ]]; then
-    if restore_esp "$esp_restore" "$esp_backup" "${esp_new_id:-}"; then
+    if restore_esp "$esp_restore" "$esp_backup" "${esp_new_id:-}" "${esp_paths:-}" &&
+      { [[ -z ${xbootldr_backup:-} ]] || restore_esp "$xbootldr_mnt" "$xbootldr_backup" ""; }; then
       log "Restored this system's boot files" || true
-      rm -rf "$esp_backup" || true
+      rm -rf "$esp_backup" ${xbootldr_backup:+"$xbootldr_backup"} || true
     else
-      log "Could not restore this system's boot files; copies are in $esp_backup" || true
+      log "Could not restore this system's boot files; copies are in $esp_backup${xbootldr_backup:+ and $xbootldr_backup}" || true
     fi
   elif [[ -n ${esp_backup:-} ]]; then
-    rm -rf "$esp_backup" || true
+    rm -rf "$esp_backup" ${xbootldr_backup:+"$xbootldr_backup"} || true
   fi
 
   # A boot entry for Limine this attempt added goes too, so the machine keeps
@@ -366,10 +368,13 @@ cleanup() {
     [[ -z ${limine_boot_order:-} ]] || efibootmgr --quiet --bootorder "$limine_boot_order" >/dev/null 2>&1 || true
   fi
 
-  if mountpoint -q "$ESP_MNT" 2>/dev/null; then
-    umount -R "$ESP_MNT" 2>/dev/null || true
-  fi
-  rmdir "$ESP_MNT" 2>/dev/null || true
+  local mnt
+  for mnt in "$ESP_MNT" ${xbootldr_mnt:+"$xbootldr_mnt"}; do
+    if mountpoint -q "$mnt" 2>/dev/null; then
+      umount -R "$mnt" 2>/dev/null || true
+    fi
+    rmdir "$mnt" 2>/dev/null || true
+  done
 
   if [[ ${next_store_mounted:-0} == 1 ]]; then
     umount "$TOP_MNT/$NEXT_NAME/var/lib/omarchy/boot" 2>/dev/null || true
@@ -608,15 +613,20 @@ reset_limine_config() {
 # and the UKIs carry one name across machine identities, so the rebuild
 # overwrites the running system's own. Copy them all, so that a staging that
 # fails before its entry verifies leaves this system booting as it did, and a
-# retry starts again from this system's own entry.
+# retry starts again from this system's own entry. Of Windows' ESP, beside an
+# XBOOTLDR partition, only systemd-boot's own files are Omarchy's to touch.
 esp_boot_paths() {
-  printf '%s\n' limine.conf EFI/Linux EFI/limine EFI/BOOT EFI/systemd loader
+  if [[ ${1:-} == "loader" ]]; then
+    printf '%s\n' EFI/systemd loader
+  else
+    printf '%s\n' limine.conf EFI/Linux EFI/limine EFI/BOOT EFI/systemd loader
+  fi
 }
 
 backup_esp() {
-  local esp="$1" backup="$2" path
+  local esp="$1" backup="$2" paths="${3:-}" path
   install -d "$backup/EFI"
-  for path in $(esp_boot_paths); do
+  for path in $(esp_boot_paths "$paths"); do
     if [[ -e $esp/$path ]]; then
       cp -r "$esp/$path" "$backup/$path"
     fi
@@ -627,9 +637,9 @@ backup_esp() {
 # snapshot has, goes first: on a nearly full ESP the originals need its space.
 # Plain cp: FAT keeps no owners, so preserving them would fail.
 restore_esp() {
-  local esp="$1" backup="$2" new_id="$3" path
+  local esp="$1" backup="$2" new_id="$3" paths="${4:-}" path
   local -a present
-  mapfile -t present < <(cd "$esp" && find $(esp_boot_paths) 2>/dev/null)
+  mapfile -t present < <(cd "$esp" && find $(esp_boot_paths "$paths") 2>/dev/null)
   for path in "${present[@]}"; do
     if [[ ! -e $backup/$path ]]; then
       rm -rf "${esp:?}/$path" || return 1
@@ -682,6 +692,29 @@ verify_limine_hashes() {
   ((checked > 0)) || fail "limine.conf has no rebuilt boot entry for this system"
 }
 
+fstab_device() {
+  case $1 in
+  UUID=*) echo "/dev/disk/by-uuid/${1#UUID=}" ;;
+  PARTUUID=*) echo "/dev/disk/by-partuuid/${1#PARTUUID=}" ;;
+  *) echo "$1" ;;
+  esac
+}
+
+# The ESP a root's fstab mounts, /efi first, and the XBOOTLDR partition at /boot
+# beside one at /efi, as omarchy-boot-partitions decides on a running system.
+next_boot_partitions() {
+  local fstab="$1" esp_source esp_mount xbootldr=""
+  read -r esp_source esp_mount < <(awk '$3 == "vfat" && $2 ~ /^\/(boot|efi)/ { print ($2 == "/efi" ? 0 : 1), $1, $2 }' "$fstab" |
+    sort -s -n -k1,1 | cut -d' ' -f2- | sed -n 1p) || return 0
+  if [[ $esp_mount == /efi ]]; then
+    xbootldr=$(fstab_device "$(awk '$3 == "vfat" && $2 == "/boot" { print $1; exit }' "$fstab")")
+    if [[ -z $xbootldr || $(lsblk -dno PARTTYPE "$xbootldr" 2>/dev/null) != bc13c2ff-59e6-4262-a352-b275fd6f7172 ]]; then
+      xbootldr=""
+    fi
+  fi
+  echo "$esp_source $esp_mount $xbootldr"
+}
+
 # Rebuild the UKI from inside the next root so the deployed kernel/initramfs
 # match the factory root's modules (the seller may have updated kernels since
 # install) and embed the auto-unlock keyfile on encrypted machines.
@@ -694,23 +727,27 @@ rebuild_next_boot() {
     return
   fi
 
-  local esp_source esp_mount
-  esp_mount=$(awk '$3 == "vfat" && $2 ~ /^\/(boot|efi)/ { print $2; exit }' "$next/etc/fstab")
-  esp_source=$(awk '$3 == "vfat" && $2 ~ /^\/(boot|efi)/ { print $1; exit }' "$next/etc/fstab")
+  local esp_source="" esp_mount="" xbootldr_device=""
+  read -r esp_source esp_mount xbootldr_device < <(next_boot_partitions "$next/etc/fstab") || true
   [[ -n $esp_mount && -n $esp_source ]] || fail "could not find the ESP in $next/etc/fstab"
 
-  esp_device=$esp_source
-  if [[ $esp_source == UUID=* ]]; then
-    esp_device="/dev/disk/by-uuid/${esp_source#UUID=}"
-  fi
+  esp_device=$(fstab_device "$esp_source")
   [[ -e $esp_device ]] || fail "ESP device $esp_device not found"
 
   # The ESP stays mounted outside the staged root until the root switch, so
   # the cleanup trap can still restore it after the bind into the chroot is
-  # gone.
+  # gone. So does an XBOOTLDR partition, which then holds the boot images.
   mkdir -p "$ESP_MNT"
   mount "$esp_device" "$ESP_MNT"
   mount --bind "$ESP_MNT" "$next$esp_mount"
+  if [[ -n $xbootldr_device ]]; then
+    [[ -e $xbootldr_device ]] || fail "boot partition $xbootldr_device not found"
+    xbootldr_mnt=$XBOOTLDR_MNT
+    mkdir -p "$xbootldr_mnt"
+    mount "$xbootldr_device" "$xbootldr_mnt"
+    mount --bind "$xbootldr_mnt" "$next/boot"
+    esp_paths=loader
+  fi
 
   local dir
   for dir in proc sys dev run; do
@@ -754,7 +791,11 @@ rebuild_next_boot() {
   # From here until the factory root takes over, the cleanup trap restores
   # this copy of the ESP's boot files on any failure.
   esp_backup=$(mktemp -d /var/tmp/omarchy-system-factory-reset-esp.XXXXXX)
-  backup_esp "$ESP_MNT" "$esp_backup"
+  backup_esp "$ESP_MNT" "$esp_backup" "${esp_paths:-}"
+  if [[ -n ${xbootldr_mnt:-} ]]; then
+    xbootldr_backup=$(mktemp -d /var/tmp/omarchy-system-factory-reset-xbootldr.XXXXXX)
+    backup_esp "$xbootldr_mnt" "$xbootldr_backup"
+  fi
   esp_restore=$ESP_MNT
 
   if boots_systemd_boot "$next"; then
@@ -777,6 +818,7 @@ rebuild_next_boot() {
     umount -R "$next/$dir" 2>/dev/null || true
   done
   umount "$next$esp_mount"
+  [[ -z ${xbootldr_mnt:-} ]] || umount "$next/boot"
 }
 
 # A factory root installed with systemd-boot gets a boot store of its own, which
@@ -794,8 +836,12 @@ rebuild_next_boot_systemd() {
   mount --bind "$store" "$next/var/lib/omarchy/boot"
   next_store_mounted=1
 
+  # Named rather than detected in the chroot, so the build agrees with the backup.
+  local -a partitions=()
+  [[ -z ${xbootldr_mnt:-} ]] || partitions=(OMARCHY_BOOT_ESP=/efi OMARCHY_BOOT_XBOOTLDR=/boot)
+
   log "Rebuilding boot files from the factory system (this can take a minute)"
-  if ! chroot "$next" env OMARCHY_PATH=/usr/share/omarchy OMARCHY_BOOT_DEFER_DEFAULT=1 \
+  if ! chroot "$next" env OMARCHY_PATH=/usr/share/omarchy OMARCHY_BOOT_DEFER_DEFAULT=1 "${partitions[@]}" \
     /usr/bin/omarchy-boot-switch install --no-efi-register >>"$LOG_FILE" 2>&1; then
     fail "building the factory system's boot images failed (see $LOG_FILE)"
   fi
@@ -829,10 +875,10 @@ commit_next_boot() {
     commit_systemd_boot_return || true
   elif [[ -d $TOP_MNT/@omarchy-boot-next ]]; then
     # The factory root is in place: its default goes into loader.conf, then
-    # the old owner's images leave the ESP.
-    local default
+    # the old owner's images leave the ESP, or the XBOOTLDR partition beside it.
+    local default images=${xbootldr_mnt:-$ESP_MNT}
     default=$(cat "$TOP_MNT/@omarchy-boot-next/pending-default" 2>/dev/null || true)
-    if [[ -n $default && -f $ESP_MNT/EFI/Linux/$default ]]; then
+    if [[ -n $default && -f $images/EFI/Linux/$default ]]; then
       { grep -v '^default ' "$ESP_MNT/loader/loader.conf" 2>/dev/null || true; echo "default $default"; } >"$ESP_MNT/loader/loader.conf.new" &&
         mv -f "$ESP_MNT/loader/loader.conf.new" "$ESP_MNT/loader/loader.conf"
       rm -f "$TOP_MNT/@omarchy-boot-next/pending-default"
@@ -840,11 +886,12 @@ commit_next_boot() {
       log "The factory system's boot default is missing; systemd-boot picks the first entry"
     fi
     if [[ ${esp_old_id:-} =~ ^[0-9a-f]{32}$ && $esp_old_id != "${esp_new_id:-}" ]]; then
-      rm -f "$ESP_MNT"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-*.efi
+      rm -f "$images"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-*.efi
     fi
   fi
   commit_esp_staging "$ESP_MNT" "${esp_old_id:-}" "${esp_new_id:-}" || true
   umount "$ESP_MNT" 2>/dev/null || true
+  [[ -z ${xbootldr_mnt:-} ]] || umount "$xbootldr_mnt" 2>/dev/null || true
 }
 
 # Both the staged system and the retained baseline must lose the old hashes.

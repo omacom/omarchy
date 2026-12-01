@@ -325,3 +325,22 @@ for bad_case in \
     fail "stale BootCurrent with $bad_label must not promote" "$(cat "$test_tmp/store/state") $(cat "$test_tmp/efi.log")"
 done
 pass "stale BootCurrent does not promote another ESP, the fallback loader, or missing loader variables"
+
+# An install beside an XBOOTLDR partition puts systemd-boot on Windows' ESP and
+# never takes the firmware's fallback path there, even where it is empty.
+new_esp
+rm -rf "$test_tmp/xbootldr"
+mkdir -p "$test_tmp/xbootldr"
+printf 'systemd-boot\n' >"$test_tmp/systemd-bootx64.efi"
+run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_XBOOTLDR=$1/xbootldr OMARCHY_BOOT_STORE=$STORE
+  eval "$(sed -n "/^set -euo pipefail\$/,/^die() {\$/p" "$ROOT/bin/omarchy-boot-switch" | sed "\$d")"
+  LOADER_SOURCE=$1/systemd-bootx64.efi
+  findmnt() { :; }; stat() { echo btrfs; }; mountpoint() { return 1; }
+  omarchy-boot-backend() { echo systemd-boot; }
+  create_store() { :; }; adopt_cmdline() { :; }; systemctl() { :; }; systemd-detect-virt() { return 1; }
+  install_loader() { install -Dm644 "$LOADER_SOURCE" "$ESP/EFI/systemd/systemd-bootx64.efi"; }
+  omarchy-boot-rebuild() { :; }
+  omarchy-boot-sync() { echo "$*" >>"$STORE/sync"; }
+  install_fresh --no-efi-register' || fail "the install runs beside an XBOOTLDR partition"
+[[ ! -e $test_tmp/esp/EFI/BOOT ]] || fail "the fallback path on Windows' ESP stays untouched" "$(find "$test_tmp/esp")"
+pass "an install beside an XBOOTLDR partition leaves Windows' fallback loader path alone"

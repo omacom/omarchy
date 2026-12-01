@@ -11,6 +11,15 @@ New UEFI x86 installs boot systemd-boot; older x86 installs boot Limine until `o
 
 Call those, never `limine-mkinitcpio`, `limine-update` or `mkinitcpio -P` directly.
 
+## Partitions
+
+systemd-boot starts from an ESP and reads `loader/loader.conf` there. It lists the boot images (UKIs under `EFI/Linux/`) on that ESP and on an Extended Boot Loader partition (XBOOTLDR, GPT type `bc13c2ff-59e6-4262-a352-b275fd6f7172`) on the same disk. Omarchy calls the partition its images go on `$BOOT`, as the Boot Loader Specification does.
+
+- **One ESP.** Every machine that switched from Limine, and most installs: the ESP at `/boot`, or at `/efi` where an unencrypted free-space install put it, holds the loader, `loader.conf` and the images.
+- **Beside Windows.** Windows' ESP (100–260 MB) is too small for several 80 MB images, so a free-space install next to Windows boots from Windows' ESP, mounted at `/efi`, and keeps its images on its own vfat XBOOTLDR partition, mounted at `/boot`. Omarchy writes only `EFI/systemd/systemd-boot<arch>.efi` and `loader/loader.conf` on Windows' ESP, never `EFI/Microsoft` and never the firmware's fallback path `EFI/BOOT/BOOT<ARCH>.EFI`. Everything else, every image, the space checks, cleanup and the splash colors credential that systemd-stub reads beside the image it starts, is on the XBOOTLDR partition.
+
+`omarchy-boot-partitions` decides, printing the ESP and `$BOOT`: the split layout where `/efi` is a vfat mount and `/boot` is a vfat XBOOTLDR partition, mounted or named in `/etc/fstab` (so an unmounted `/boot` stops the writers rather than sending images to Windows' ESP); one ESP otherwise. `omarchy-boot-sync`, `omarchy-boot-switch`, `omarchy snapshot boot` and the splash colors all ask it. `OMARCHY_BOOT_ESP` names the ESP instead, and `OMARCHY_BOOT_XBOOTLDR` the XBOOTLDR partition beside it; with only the first set, the ESP holds the images too.
+
 ## Boot images
 
 On systemd-boot, every kernel build is a boot image.
@@ -19,13 +28,13 @@ On systemd-boot, every kernel build is a boot image.
 - **The boot store.** A top-level btrfs subvolume, `@omarchy-boot`, mounted from `/etc/fstab`. A snapshot restore never rolls it back, and it sits on the encrypted root. Every writer checks it is really mounted there first.
 - **The command line.** `/etc/kernel/cmdline`, then Omarchy's defaults (`default/boot/cmdline-defaults.conf`, unless `/etc/cmdline.d/omarchy-defaults.conf` replaces them), then `/etc/cmdline.d/*.conf` in name order. `omarchy-boot-sync cmdline` prints the result.
 
-`omarchy-boot-sync` builds one UKI per image with `ukify` and publishes it as `$ESP/EFI/Linux/omarchy-<machine-id[0:8]>-<pkgbase>-<hash>.efi`.
+`omarchy-boot-sync` builds one UKI per image with `ukify` and publishes it as `$BOOT/EFI/Linux/omarchy-<machine-id[0:8]>-<pkgbase>-<hash>.efi` (see Partitions).
 
 - **Profiles.** The live system and every snapshot pinned to that image are profiles inside it. systemd-boot lists each profile as its own entry. A snapshot profile's command line points `rootflags=subvol=` at `@/.snapshots/N/snapshot` and adds `noresume`.
 - **Entry IDs.** Profile 0 is named after the file. The others are `<file>@<profile ID>`.
 - **Titles and order.** Each profile's `.osrel` carries the menu title (`PRETTY_NAME="Snapshot 12"`, `TITLE=<description> · <date>`) and its order (`IMAGE_VERSION`: the live system on top, then snapshots newest first).
-- **Published state.** `$STORE/entries` maps profile IDs to entry IDs. The sync sets `loader.conf`'s `default` to the preferred kernel's live entry (`omarchy-boot-sync prefer PKGBASE`, used by `omarchy-kernel set`).
-- **Writing and cleanup.** Images are written beside the old file and renamed over it, after checking ESP space. The sync deletes only its own namespace's files, and never the image a pending one-shot boot points at.
+- **Published state.** `$STORE/entries` maps profile IDs to entry IDs. The sync sets `loader.conf`'s `default`, on the ESP, to the preferred kernel's live entry (`omarchy-boot-sync prefer PKGBASE`, used by `omarchy-kernel set`).
+- **Writing and cleanup.** Images are written beside the old file and renamed over it, after checking the space on `$BOOT`. The sync deletes only its own namespace's files, and never the image a pending one-shot boot points at.
 
 A snapshot is pinned to the image that was current when it was taken (`/.snapshots/N/omarchy-boot-image`), not just to a kernel version. Rolling back from a broken kernel, initramfs or command-line change therefore boots the old ones. Images stay while a pin, the current pointer, the backup or a pending restore needs them.
 
@@ -39,7 +48,7 @@ The pipeline:
 
 ## The switch
 
-Update > Secure Bootloader (`omarchy-update-secure-bootloader`) is how a person starts it: a one-way warning, then `--check`, one confirmation and `--yes`. The row shows only where `omarchy-boot-switch --available` passes, which asks without root what the machine is: its platform, UEFI, not an Intel Mac, not already switched, Limine through `limine-entry-tool`, a btrfs root. Everything that can be put right first (booted into a snapshot, the ESP, snapper, owner setup, a running transaction, this version's initramfs hooks, free space) is left to `--check`, so the row never vanishes over something with a remedy and the terminal says what it is.
+Update > Secure Bootloader (`omarchy-update-secure-bootloader`) is how a person starts it: a one-way warning, then `--check`, one confirmation and `--yes`. The row shows only where `omarchy-boot-switch --available` passes, which asks without root what the machine is: its platform, UEFI, not an Intel Mac, not already switched, Limine through `limine-entry-tool`, a btrfs root. The switch moves machines that boot from one ESP, as Limine does. Everything that can be put right first (booted into a snapshot, the ESP, snapper, owner setup, a running transaction, this version's initramfs hooks, free space) is left to `--check`, so the row never vanishes over something with a remedy and the terminal says what it is.
 
 `omarchy-boot-switch` records its phase in `$STORE/state`.
 
@@ -68,11 +77,13 @@ Update > Secure Bootloader (`omarchy-update-secure-bootloader`) is how a person 
 
 - creates the store and its fstab line;
 - takes `/etc/kernel/cmdline` (or `/etc/default/limine`'s command line, if that's all there is) and moves any drop-ins written in Limine's format to `/etc/cmdline.d/`;
-- copies systemd-boot and `loader.conf` to the ESP, builds and verifies the images, and takes the fallback path unless told not to or another system's loader is there;
+- copies systemd-boot and `loader.conf` to the ESP, builds and verifies the images on `$BOOT`, and takes the fallback path unless told not to, another system's loader is there, or the ESP is Windows' beside an XBOOTLDR partition;
 - with `--initramfs PKGBASE=FILE`, stores FILE as that kernel's initramfs instead of running mkinitcpio for it (`omarchy-boot-rebuild --initramfs`). The ISO passes the generic initramfs its root image carries, built without autodetect or early KMS, when nothing on the machine changed what the initramfs is built from. A missing file or a kernel that isn't installed builds as usual. An import touches `$STORE/prebuilt-initramfs`, and `omarchy-boot-confirm.service` schedules a background `omarchy-boot-rebuild --prebuilt` 30 seconds after the first live boot so subsequent boots get an autodetected early-KMS initramfs without waiting for a kernel update; if a package transaction overlaps or the rebuild fails, the marker stays for the next boot;
-- registers and puts first the NVRAM entry, unless the caller does.
+- registers and puts first the NVRAM entry, for the loader on the ESP, unless the caller does.
 
-`omarchy-boot-backend` recognises such a machine by `omarchy-boot-systemd`'s snapper plugin, even where the store isn't mounted (a factory clone). A factory reset of it runs the same install in the clone, into a fresh `@omarchy-boot-next` store that replaces the old owner's `@omarchy-boot` once the clone is at `@`; the old owner's images leave the ESP then too. BIOS installs keep Limine: systemd-boot can't start on BIOS firmware. `OMARCHY_ISO_BOOT_LOADER=limine` keeps a UEFI install on Limine.
+An install beside Windows mounts Windows' ESP at `/efi` and the XBOOTLDR partition, on the same disk, at `/boot`, with both in the new root's `/etc/fstab`, before running it; `omarchy-boot-partitions` finds the layout from there, and `OMARCHY_BOOT_ESP=/efi OMARCHY_BOOT_XBOOTLDR=/boot` names it outright.
+
+`omarchy-boot-backend` recognises such a machine by `omarchy-boot-systemd`'s snapper plugin, even where the store isn't mounted (a factory clone). A factory reset of it runs the same install in the clone, into a fresh `@omarchy-boot-next` store that replaces the old owner's `@omarchy-boot` once the clone is at `@`; the old owner's images leave `$BOOT` then too. Beside Windows, the reset reads both partitions from the clone's fstab, mounts both, and names them to the install; of Windows' ESP it backs up and, if the reset fails, puts back only `EFI/systemd` and `loader`. BIOS installs keep Limine: systemd-boot can't start on BIOS firmware. `OMARCHY_ISO_BOOT_LOADER=limine` keeps a UEFI install on Limine.
 
 Update > Secure Bootloader offers the switch to anyone who looks for it; no update prompts for it. Once the Microsoft-signed shim ships, an update will offer it as "Upgrade to Secure Boot", together with the shim and Omarchy-signed kernels. `omarchy-boot-notify`, a user service at login, shows what the root side recorded (`notice_*` in the state).
 

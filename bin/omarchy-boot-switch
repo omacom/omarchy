@@ -28,14 +28,19 @@
 #
 # install sets up a machine that never had Limine: the installer and a factory
 # reset run it inside the new root, with omarchy-boot-systemd installed and the
-# ESP mounted. It goes straight to active, with no trial.
+# ESP, and any XBOOTLDR partition, mounted. It goes straight to active, with no
+# trial.
 
 set -euo pipefail
 
 STORE=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}
-# The EFI system partition: /efi where an install put it there (an
-# unencrypted install into free space), /boot everywhere else.
-ESP=${OMARCHY_BOOT_ESP:-$([[ $(findmnt -n -o FSTYPE --mountpoint /efi 2>/dev/null) == "vfat" ]] && echo /efi || echo /boot)}
+# The ESP systemd-boot starts from, with loader.conf, and $BOOT, where the
+# boot images go: an XBOOTLDR partition beside Windows' ESP, or the same ESP.
+if [[ -n ${OMARCHY_BOOT_ESP:-} ]]; then
+  ESP=$OMARCHY_BOOT_ESP BOOT=${OMARCHY_BOOT_XBOOTLDR:-$OMARCHY_BOOT_ESP}
+else
+  IFS=$'\t' read -r ESP BOOT < <(omarchy-boot-partitions)
+fi
 # The EFI architecture names the loader and the firmware's fallback path.
 if omarchy-hw-aarch64; then
   EFI_ARCH=aa64
@@ -45,6 +50,8 @@ fi
 LOADER_SOURCE=/usr/lib/systemd/boot/efi/systemd-boot$EFI_ARCH.efi
 LOADER_PATH="\\EFI\\systemd\\systemd-boot$EFI_ARCH.efi"
 FALLBACK=EFI/BOOT/BOOT${EFI_ARCH^^}.EFI
+# Beside an XBOOTLDR partition the ESP is Windows', whose fallback stays its own.
+[[ $BOOT == "$ESP" ]] || FALLBACK=""
 LOADER_LABEL="Omarchy Boot"
 # Runs as root from a system unit, a pacman hook and the installer's chroot,
 # none of which has the session's OMARCHY_PATH, like omarchy-apply-system.
@@ -257,6 +264,8 @@ preflight() {
     problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
   fi
   [[ $(findmnt -n -o FSTYPE --mountpoint "$ESP") == "vfat" ]] || problem "The EFI system partition isn't mounted at $ESP."
+  # Limine boots from one ESP, and the switch, its space check and revert keep to it.
+  [[ $BOOT == "$ESP" ]] || problem "An XBOOTLDR partition is mounted at $BOOT; the switch moves only machines that boot from one ESP."
   [[ -f /etc/snapper/configs/root ]] || problem "Snapper isn't set up, so there would be no snapshots to boot."
   [[ -f $LOADER_SOURCE ]] || problem "systemd-boot isn't installed ($LOADER_SOURCE)."
   [[ ! -e ${OMARCHY_PROVISIONING_KEY:-/etc/omarchy/provisioning.key} ]] || problem "Finish setting up the machine's owner first."
@@ -428,19 +437,20 @@ install_loader() {
   if [[ ! -f $ESP/loader/loader.conf ]] || ! grep -q omarchy-boot-switch "$ESP/loader/loader.conf"; then
     cp "$BOOT_DEFAULTS/loader.conf" "$ESP/loader/loader.conf"
   fi
-  # Carry the saved boot splash colors onto systemd-boot's ESP so switching onto
-  # a different ESP than Limine used keeps the theme's splash colors. Best-effort
-  # so a cosmetic color copy never aborts installing the boot loader.
+  # Carry the saved boot splash colors beside the boot images, where
+  # systemd-stub reads credentials, so switching onto a different ESP than
+  # Limine used keeps the theme's splash colors. Best-effort so a cosmetic color
+  # copy never aborts installing the boot loader.
   local splash_colors cred_tmp=""
   if [[ -f /var/lib/omarchy/login/colors ]] &&
     splash_colors=$(grep -E '^(background|foreground|accent|error)=#[0-9a-f]{6}$' /var/lib/omarchy/login/colors) &&
     [[ -n $splash_colors ]]; then
-    if mkdir -p "$ESP/loader/credentials" &&
-      cred_tmp=$(mktemp "$ESP/loader/credentials/.omarchy-splash.cred.XXXXXX") &&
+    if mkdir -p "$BOOT/loader/credentials" &&
+      cred_tmp=$(mktemp "$BOOT/loader/credentials/.omarchy-splash.cred.XXXXXX") &&
       printf '%s\n' "$splash_colors" >"$cred_tmp" &&
       { sync "$cred_tmp" 2>/dev/null || true; } &&
-      mv -f "$cred_tmp" "$ESP/loader/credentials/omarchy-splash.cred"; then
-      sync "$ESP/loader/credentials" 2>/dev/null || true
+      mv -f "$cred_tmp" "$BOOT/loader/credentials/omarchy-splash.cred"; then
+      sync "$BOOT/loader/credentials" 2>/dev/null || true
     else
       rm -f "${cred_tmp:-}"
     fi
@@ -768,7 +778,7 @@ install_fresh() {
   omarchy-boot-rebuild "${rebuild[@]}" || die "Building the boot images failed."
   omarchy-boot-sync verify || die "The boot images don't match the installed kernels."
   # The firmware's fallback loader, unless another system put its own there.
-  if ((fallback)) && { [[ ! -f $ESP/$FALLBACK ]] || grep -qaE 'systemd-boot|[Ll]imine' "$ESP/$FALLBACK"; }; then
+  if ((fallback)) && [[ -n $FALLBACK ]] && { [[ ! -f $ESP/$FALLBACK ]] || grep -qaE 'systemd-boot|[Ll]imine' "$ESP/$FALLBACK"; }; then
     install -Dm644 "$LOADER_SOURCE" "$ESP/$FALLBACK"
   fi
 

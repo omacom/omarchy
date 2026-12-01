@@ -99,7 +99,8 @@ publish_shutdown_icon() {
 
 # Resolves the ESP where the UKIs and so systemd-stub live. On systemd-boot
 # this matches omarchy-boot-switch and omarchy-boot-sync (/efi where a vfat
-# free-space ESP is mounted, otherwise /boot); on Limine it follows ESP_PATH in
+# free-space ESP is mounted, otherwise /boot, and an XBOOTLDR partition at /boot
+# beside /efi, per omarchy-boot-partitions); on Limine it follows ESP_PATH in
 # /etc/default/limine (defaulting to /boot). A machine whose boot chain has no
 # such ESP (a platform that boots its own way) has no splash credential to write.
 resolve_esp() {
@@ -107,6 +108,7 @@ resolve_esp() {
   if [[ $backend == "systemd-boot" ]]; then
     if [[ $(findmnt -n -o FSTYPE --mountpoint /efi 2>/dev/null) == "vfat" ]]; then
       esp=/efi
+      [[ $(omarchy-boot-partitions 2>/dev/null) != $'/efi\t/boot' ]] || esp=/boot
     fi
   elif [[ -f $limine_conf ]]; then
     configured=$(sed -n \

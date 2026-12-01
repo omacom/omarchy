@@ -56,7 +56,7 @@ esac
 SH
 cat >"$test_tmp/bin/lsblk" <<'SH'
 #!/bin/bash
-case $2 in PARTUUID) echo "$PARTUUID" ;; PKNAME) echo nvme0n1 ;; PARTN) echo 1 ;; esac
+case $2 in PARTUUID) echo "$PARTUUID" ;; PKNAME) echo nvme0n1 ;; PARTN) echo 1 ;; PARTTYPE) echo "${PARTTYPE:-}" ;; esac
 SH
 # limine-install lays Limine's binary down as the real one does, and with the
 # factory root's ENABLE_LIMINE_FALLBACK=yes makes it the fallback loader,
@@ -220,3 +220,63 @@ out=$(run_reset_main)
 [[ $out != *"Omarchy Secure Boot is enabled"* ]] || fail "factory reset must not block non-opted-in users" "$out"
 rm -rf "$test_tmp/store"
 pass "factory reset refuses only when Omarchy secure_boot=enabled"
+
+# Installed beside Windows, the factory root's fstab mounts Windows' ESP at
+# /efi and an XBOOTLDR partition at /boot. The reset finds both, whichever
+# comes first, and only a partition of XBOOTLDR's type holds the boot images.
+xbootldr_type=bc13c2ff-59e6-4262-a352-b275fd6f7172
+printf 'UUID=R / btrfs subvol=/@ 0 0\nUUID=B /boot vfat umask=0077 0 2\nUUID=E /efi vfat umask=0077 0 2\n' >"$test_tmp/fstab-split"
+[[ $(PARTTYPE=$xbootldr_type run_reset 'next_boot_partitions "$1/fstab-split"') == "UUID=E /efi /dev/disk/by-uuid/B" ]] ||
+  fail "the ESP is /efi and the XBOOTLDR partition /boot" "$(PARTTYPE=$xbootldr_type run_reset 'next_boot_partitions "$1/fstab-split"')"
+[[ $(PARTTYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b run_reset 'next_boot_partitions "$1/fstab-split"') == "UUID=E /efi " ]] ||
+  fail "a /boot that isn't an XBOOTLDR partition holds no boot images"
+printf 'UUID=R / btrfs subvol=/@ 0 0\nUUID=X /boot vfat umask=0077 0 2\n' >"$test_tmp/fstab-single"
+[[ $(run_reset 'next_boot_partitions "$1/fstab-single"') == "UUID=X /boot " ]] || fail "one ESP at /boot is the ESP"
+pass "the reset finds the ESP and an XBOOTLDR partition beside it in the factory root's fstab"
+
+# Windows' ESP and the XBOOTLDR partition beside it.
+new_split() {
+  rm -rf "$test_tmp/esp" "$test_tmp/xbootldr" "$test_tmp/top"
+  mkdir -p "$test_tmp/esp/EFI/Microsoft/Boot" "$test_tmp/esp/EFI/BOOT" "$test_tmp/esp/EFI/systemd" "$test_tmp/esp/loader" \
+    "$test_tmp/xbootldr/EFI/Linux" "$test_tmp/top/@omarchy-boot-next"
+  printf 'windows\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
+  printf 'windows\n' >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+  printf 'old\n' >"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi"
+  printf 'timeout 0\ndefault omarchy-11111111-linux-omarchy-abc.efi\n' >"$test_tmp/esp/loader/loader.conf"
+  printf 'old\n' >"$test_tmp/xbootldr/EFI/Linux/omarchy-11111111-linux-omarchy-abc.efi"
+}
+split_reset() {
+  run_reset 'xbootldr_mnt=$1/xbootldr TOP_MNT=$1/top NEXT_NAME=@omarchy-reset-next
+    esp_paths=loader esp_new_id=22222222222222222222222222222222
+    umount() { :; }
+    rm -rf "$esp_backup"; backup_esp "$ESP_MNT" "$esp_backup" loader
+    xbootldr_backup=$1/xbootldr-backup; rm -rf "$xbootldr_backup"; backup_esp "$xbootldr_mnt" "$xbootldr_backup"
+    esp_restore=$ESP_MNT
+    # What the install in the factory root writes.
+    printf "new\n" >"$ESP_MNT/EFI/systemd/systemd-bootx64.efi"
+    printf "new\n" >"$xbootldr_mnt/EFI/Linux/omarchy-22222222-linux-omarchy-def.efi"
+    echo omarchy-22222222-linux-omarchy-def.efi >"$TOP_MNT/@omarchy-boot-next/pending-default"
+    '"$1"
+}
+
+new_split
+split_reset 'commit_next_boot' || fail "the reset commits beside an XBOOTLDR partition"
+[[ $(sed -n 's/^default //p' "$test_tmp/esp/loader/loader.conf") == omarchy-22222222-linux-omarchy-def.efi ]] ||
+  fail "the factory system's default goes into the ESP's loader.conf" "$(cat "$test_tmp/esp/loader/loader.conf")"
+[[ ! -e $test_tmp/xbootldr/EFI/Linux/omarchy-11111111-linux-omarchy-abc.efi && -f $test_tmp/xbootldr/EFI/Linux/omarchy-22222222-linux-omarchy-def.efi ]] ||
+  fail "the old owner's images leave the XBOOTLDR partition" "$(ls "$test_tmp/xbootldr/EFI/Linux")"
+[[ $(<"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi") == windows && $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == windows ]] ||
+  fail "Windows' files on its ESP are untouched"
+pass "a reset beside an XBOOTLDR partition hands the factory system its images there and its default on the ESP"
+
+# A reset that fails before the switch puts both partitions back, and of
+# Windows' ESP only systemd-boot's files: a Windows file that changed meanwhile stays.
+new_split
+split_reset 'printf "updated\n" >"$ESP_MNT/EFI/BOOT/BOOTX64.EFI"
+  mkdir -p "$TOP_MNT/$NEXT_NAME"; reset_committed=0
+  cleanup' || fail "the cleanup trap runs beside an XBOOTLDR partition"
+[[ $(<"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi") == old ]] || fail "this system's systemd-boot comes back on the ESP"
+[[ -f $test_tmp/xbootldr/EFI/Linux/omarchy-11111111-linux-omarchy-abc.efi && ! -e $test_tmp/xbootldr/EFI/Linux/omarchy-22222222-linux-omarchy-def.efi ]] ||
+  fail "the XBOOTLDR partition gets this system's images back" "$(ls "$test_tmp/xbootldr/EFI/Linux")"
+[[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == updated ]] || fail "Windows' fallback loader isn't rewritten"
+pass "a reset that fails beside an XBOOTLDR partition restores both partitions and leaves Windows' files alone"

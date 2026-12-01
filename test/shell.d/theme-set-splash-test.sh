@@ -398,6 +398,8 @@ printf 'ESP_PATH=/first\nESP_PATH=/second\n' >"$test_tmp/limine-dup.conf"
 [[ $(resolve_esp_case "" limine "$test_tmp/limine-dup.conf") == /second ]] || fail "limine uses the last ESP_PATH entry"
 [[ $(resolve_esp_case vfat limine "$test_tmp/missing") == /boot ]] || fail "limine without config defaults ESP to /boot"
 [[ $(resolve_esp_case vfat none "$test_tmp/missing") == /boot ]] || fail "backend none without config defaults ESP to /boot"
+split_esp=$(bash -c 'source "$1"; findmnt() { echo vfat; }; omarchy-boot-partitions() { printf "/efi\t/boot\n"; }; resolve_esp systemd-boot "$2"' _ "$test_tmp/resolve_esp.sh" "$test_tmp/missing")
+[[ $split_esp == /boot ]] || fail "systemd-boot writes beside the images on an XBOOTLDR partition next to Windows' ESP" "$split_esp"
 pass "omarchy-theme-set-splash-colors resolves the ESP on both Limine and systemd-boot"
 
 # Exercise the actual ESP writer loop: two managed backends pointing at distinct

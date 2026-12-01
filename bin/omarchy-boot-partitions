@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# omarchy:summary=Print the EFI system partition systemd-boot starts from and the partition its boot images go on
+# omarchy:hidden=true
+
+# One line: the ESP systemd-boot starts from, a tab, and $BOOT, where the boot
+# images go. Beside Windows' ESP at /efi, too small for them, an XBOOTLDR
+# partition at /boot holds them; otherwise both are one ESP, at /efi where an
+# install put it there and /boot everywhere else.
+
+XBOOTLDR_TYPE=bc13c2ff-59e6-4262-a352-b275fd6f7172
+
+esp=/boot
+boot=""
+if [[ $(findmnt -n -o FSTYPE --mountpoint /efi 2>/dev/null) == "vfat" ]]; then
+  esp=/efi
+  # fstab answers while /boot isn't mounted, so the images never fall back onto
+  # Windows' ESP; the writers then find /boot isn't the vfat they need.
+  read -r source fstype < <(findmnt -n -o SOURCE,FSTYPE --mountpoint /boot 2>/dev/null || findmnt -s -e -n -o SOURCE,FSTYPE --mountpoint /boot 2>/dev/null)
+  if [[ $fstype == "vfat" && $(lsblk -dno PARTTYPE "${source%%\[*}" 2>/dev/null) == "$XBOOTLDR_TYPE" ]]; then
+    boot=/boot
+  fi
+fi
+printf '%s\t%s\n' "$esp" "${boot:-$esp}"

@@ -9,7 +9,7 @@
 # build is a boot image: kernel, initramfs and the command line in effect when
 # it was built, kept on the encrypted root in the boot store, a top-level btrfs
 # subvolume mounted at /var/lib/omarchy/boot so a snapshot restore never rolls
-# it back. Each boot image becomes one Unified Kernel Image on the ESP, and the
+# it back. Each boot image becomes one Unified Kernel Image in $BOOT, and the
 # live system and every snapshot taken on that image are profiles inside it:
 #
 #   omarchy-<machine>-<pkgbase>-<hash>.efi
@@ -29,9 +29,13 @@
 set -euo pipefail
 
 STORE=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}
-# The EFI system partition: /efi where an install put it there (an
-# unencrypted install into free space), /boot everywhere else.
-ESP=${OMARCHY_BOOT_ESP:-$([[ $(findmnt -n -o FSTYPE --mountpoint /efi 2>/dev/null) == "vfat" ]] && echo /efi || echo /boot)}
+# The ESP systemd-boot starts from, with loader.conf, and $BOOT, where the
+# boot images go: an XBOOTLDR partition beside Windows' ESP, or the same ESP.
+if [[ -n ${OMARCHY_BOOT_ESP:-} ]]; then
+  ESP=$OMARCHY_BOOT_ESP BOOT=${OMARCHY_BOOT_XBOOTLDR:-$OMARCHY_BOOT_ESP}
+else
+  IFS=$'\t' read -r ESP BOOT < <(omarchy-boot-partitions)
+fi
 TOP=${OMARCHY_BOOT_TOP:-/run/omarchy-boot/top}
 LOCK=${OMARCHY_BOOT_LOCK:-/run/omarchy-boot.lock}
 # ukify picks the stub for the machine's architecture. The image itself reads
@@ -127,6 +131,7 @@ check_store() {
 check_esp() {
   [[ ${OMARCHY_BOOT_TEST:-} == "1" ]] && return 0
   [[ $(stat -f -c %T "$ESP" 2>/dev/null) == "msdos" ]] || die "the EFI system partition is not mounted at $ESP"
+  [[ $(stat -f -c %T "$BOOT" 2>/dev/null) == "msdos" ]] || die "the boot partition is not mounted at $BOOT"
 }
 
 # The btrfs top level, where @, its snapshots and the store live side by side.
@@ -472,12 +477,12 @@ build_uki() {
   ukify "${args[@]}" --output="$work/uki.efi" >/dev/null || die "ukify could not build $image"
   [[ -s $work/uki.efi ]] || die "ukify wrote no image for $image"
 
-  # Stage on the ESP and rename over the old file, so a crash never leaves a
+  # Stage beside the old file and rename over it, so a crash never leaves a
   # half-written image as the entry the machine boots.
   local free need
-  free=$(df --output=avail -B1 "$ESP" | tail -1)
+  free=$(df --output=avail -B1 "$BOOT" | tail -1)
   need=$(($(stat -c %s "$work/uki.efi") + 8 * 1024 * 1024))
-  ((free > need)) || die "the ESP has $((free / 1024 / 1024)) MB free, $((need / 1024 / 1024)) MB needed; keeping the published images"
+  ((free > need)) || die "$BOOT has $((free / 1024 / 1024)) MB free, $((need / 1024 / 1024)) MB needed; keeping the published images"
   cp "$work/uki.efi" "$out.new"
   sync "$out.new"
   mv -f "$out.new" "$out"
@@ -742,7 +747,7 @@ cmd_sync() {
   check_store
   check_esp
   mount_top
-  mkdir -p "$STORE/tmp" "$STORE/published" "$ESP/EFI/Linux"
+  mkdir -p "$STORE/tmp" "$STORE/published" "$BOOT/EFI/Linux"
   rm -rf "$STORE"/tmp/build.*
   # Boot images no longer carry a splash; a store from before keeps none.
   rm -f "$STORE/splash.bmp"
@@ -822,8 +827,8 @@ cmd_sync() {
         uki_inputs
       } | sha256sum | cut -c1-64
     )
-    if [[ ! -s $ESP/EFI/Linux/$file || $(cat "$STORE/published/$file.key" 2>/dev/null) != "$key" ]]; then
-      build_uki "$image" "$sorted" "$ESP/EFI/Linux/$file"
+    if [[ ! -s $BOOT/EFI/Linux/$file || $(cat "$STORE/published/$file.key" 2>/dev/null) != "$key" ]]; then
+      build_uki "$image" "$sorted" "$BOOT/EFI/Linux/$file"
       echo "$key" >"$STORE/published/$file.key"
       log "wrote $file"
     fi
@@ -843,7 +848,7 @@ cmd_sync() {
   oneshot=$(efivar_string LoaderEntryOneShot)
   [[ -n $oneshot ]] && wanted[${oneshot%%@*}]=1
 
-  for file in "$ESP"/EFI/Linux/omarchy-"$ns"-*.efi "$ESP"/EFI/Linux/omarchy-"$ns"-*.efi.new; do
+  for file in "$BOOT"/EFI/Linux/omarchy-"$ns"-*.efi "$BOOT"/EFI/Linux/omarchy-"$ns"-*.efi.new; do
     [[ -e $file ]] || continue
     if [[ -z ${wanted[$(basename "$file")]:-} ]]; then
       rm -f "$file" "$STORE/published/$(basename "$file").key"
@@ -1045,7 +1050,7 @@ cmd_verify() {
       echo "The boot image for $pkgbase is $(image_get "$image" KVER), but $kver is installed" >&2
       status=1
     else
-      file=$ESP/EFI/Linux/omarchy-$ns-$image.efi
+      file=$BOOT/EFI/Linux/omarchy-$ns-$image.efi
       [[ -s $file ]] || { echo "$file is missing" >&2; status=1; }
     fi
   done < <(root_kernels "$vroot")

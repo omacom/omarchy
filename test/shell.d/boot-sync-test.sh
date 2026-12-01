@@ -397,11 +397,12 @@ SH
 chmod +x "$test_tmp/bin/sudo" "$test_tmp/bin/bootctl" "$test_tmp/bin/omarchy-boot-backend" \
   "$test_tmp/bin/gum" "$test_tmp/bin/findmnt" "$test_tmp/bin/snapper"
 : >"$test_tmp/bootctl.log"
-sed "s|esp=/boot|esp=$test_tmp/esp|" "$ROOT/bin/omarchy-snapshot" >"$test_tmp/omarchy-snapshot"
-chmod +x "$test_tmp/omarchy-snapshot"
-env PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_BOOT_STORE="$test_tmp/store" \
-  BOOTCTL_LOG="$test_tmp/bootctl.log" "$test_tmp/omarchy-snapshot" boot 12 >/dev/null ||
+printf '#!/bin/bash\nprintf "%%s\\t%%s\\n" "$TEST_ESP" "$TEST_ESP"\n' >"$test_tmp/bin/omarchy-boot-partitions"
+chmod +x "$test_tmp/bin/omarchy-boot-partitions"
+env PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_BOOT_STORE="$test_tmp/store" TEST_ESP="$test_tmp/esp" \
+  BOOTCTL_LOG="$test_tmp/bootctl.log" "$ROOT/bin/omarchy-snapshot" boot 12 >/dev/null ||
   fail "omarchy snapshot boot works with Type 1 entry"
+rm -f "$test_tmp/bin/omarchy-boot-partitions"
 grep -qx "set-oneshot omarchy-$ns-snap_signed-snapshot-12.conf" "$test_tmp/bootctl.log" ||
   fail "bootctl set-oneshot armed Type 1 snapshot entry"
 pass "omarchy snapshot boot arms Type 1 snapshot entries"
@@ -500,3 +501,20 @@ chmod +x "$test_tmp/top/@/.snapshots/15/snapshot/usr/bin/sbverify"
 out=$(run_sb_sync restore-stage 15 2>&1 || true)
 [[ $out == *"lacks a trusted signed systemd-boot loader"* ]] || fail "restore-stage refused snapshot missing signed loader" "$out"
 pass "restore-stage refuses restoring a snapshot that lacks a trusted signed loader"
+
+# Beside Windows' ESP, too small for them, the images go on the XBOOTLDR
+# partition: everything published, checked and cleaned up is there, and the
+# ESP gets loader.conf alone.
+new_machine
+rm -rf "$test_tmp/xbootldr"
+mkdir -p "$test_tmp/xbootldr/EFI/Linux" "$test_tmp/esp/EFI/Microsoft/Boot"
+printf 'windows\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
+printf 'stale\n' >"$test_tmp/xbootldr/EFI/Linux/$(file_of gone)"
+sync_boot env OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr"
+[[ -s $test_tmp/xbootldr/EFI/Linux/$(file_of live) && ! -e $test_tmp/esp/EFI/Linux ]] ||
+  fail "the image is published on the XBOOTLDR partition, not the ESP" "$(find "$test_tmp/esp" "$test_tmp/xbootldr")"
+[[ ! -e $test_tmp/xbootldr/EFI/Linux/$(file_of gone) ]] || fail "a stale image leaves the XBOOTLDR partition"
+[[ $(<"$test_tmp/esp/loader/loader.conf") == "default $(file_of live)" && ! -e $test_tmp/xbootldr/loader/loader.conf ]] ||
+  fail "loader.conf is on the ESP systemd-boot starts from" "$(find "$test_tmp/esp" "$test_tmp/xbootldr")"
+[[ $(<"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi") == windows ]] || fail "Windows' boot manager is untouched"
+pass "beside an XBOOTLDR partition the images go there and loader.conf stays on the ESP"
