@@ -49,6 +49,26 @@ function batteryFraction(device) {
   return device && device.isPresent ? Math.max(0, Math.min(1, device.percentage)) : 0
 }
 
+// upowerd computes OnBattery as "the composite battery state is discharging
+// and no AC supply is online", so a missed AC uevent can leave it false after
+// unplug while the battery already reports Discharging. Read the battery's own
+// state and fall back to OnBattery only when it reports no state at all.
+function isDischarging(device, onBattery, states) {
+  var d = device || {}
+  var s = states || {}
+  if (!d.isPresent) return false
+  if (d.state === undefined || d.state === s.Unknown) return !!onBattery
+  return d.state === s.Discharging
+}
+
+function isCharging(device, onBattery, states) {
+  var d = device || {}
+  var s = states || {}
+  if (!d.isPresent) return false
+  if (d.state === undefined || d.state === s.Unknown) return !onBattery
+  return d.state === s.Charging
+}
+
 // rateFresh is false while the charge rate still dates from before external
 // power arrived. A battery that reports its rate every half minute reads
 // "charging at 0 W" until then, which is not a threshold holding it.
@@ -230,6 +250,8 @@ if (typeof module !== "undefined") {
     parseProfiles: parseProfiles,
     profileIcon: profileIcon,
     batteryFraction: batteryFraction,
+    isDischarging: isDischarging,
+    isCharging: isCharging,
     chargeThresholdActive: chargeThresholdActive,
     batteryIcon: batteryIcon,
     modeLabel: modeLabel,
