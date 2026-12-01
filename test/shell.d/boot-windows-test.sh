@@ -66,9 +66,11 @@ grep -qx 'default omarchy-0123-linux-omarchy-abc.efi' <(conf) || fail "Omarchy s
 pass "Windows on an ESP of its own is copied into systemd-boot's menu"
 
 before=$(stat -c %i:%Y "$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi")
+loader_before=$(stat -c %i:%Y "$test_tmp/esp/loader/loader.conf" "$test_tmp/esp/loader")
 sleep 1
 sync_windows
 [[ $(stat -c %i:%Y "$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi") == "$before" ]] || fail "an unchanged Windows writes nothing to the ESP"
+[[ $(stat -c %i:%Y "$test_tmp/esp/loader/loader.conf" "$test_tmp/esp/loader") == "$loader_before" ]] || fail "an unchanged menu writes nothing to the ESP"
 printf 'bootmgr-2\n' >"$test_tmp/windows/EFI/Microsoft/Boot/bootmgfw.efi"
 sync_windows
 [[ $(<"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi") == bootmgr-2 && ! -e $test_tmp/esp/EFI/.omarchy-windows-old ]] ||
