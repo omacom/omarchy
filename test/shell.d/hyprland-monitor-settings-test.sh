@@ -184,3 +184,44 @@ run_lua "apple = false $wide_gamut_rules"'
 check(applied[1].cm == nil and applied[2].cm == nil, "changes no rule off Apple Silicon")
 ' || fail "monitors keep sRGB off Apple Silicon"
 pass "monitors get EDID color only on Apple Silicon"
+
+# The reported MacBookPro14,3 EDID; an eDP output without usable primaries
+# must not get the same default.
+mkdir -p "$tmpdir/drm/card1-eDP-1" "$tmpdir/drm/card1-eDP-2"
+printf '%b' \
+  '\x00\xff\xff\xff\xff\xff\xff\x00\x06\x10\x30\xa0\x00\x00\x00\x00' \
+  '\x26\x19\x01\x04\xb5\x21\x15\x78\x02\x0f\x55\xae\x52\x43\xb0\x26' \
+  '\x0e\x4f\x54\x00\x00\x00\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01' \
+  '\x01\x01\x01\x01\x01\x01\x7c\x80\x40\x50\xb0\x08\x34\x70\x08\x20' \
+  '\x68\x08\x4b\xcf\x10\x00\x00\x1a\x00\x00\x00\x10\x00\x00\x00\x00' \
+  '\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xfc\x00\x43' \
+  '\x6f\x6c\x6f\x72\x20\x4c\x43\x44\x0a\x20\x20\x20\x00\x00\x00\x10' \
+  '\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xfd' >"$tmpdir/drm/card1-eDP-1/edid"
+cp "$tmpdir/drm/card1-eDP-1/edid" "$tmpdir/drm/card1-eDP-2/edid"
+printf '\x00%.0s' {1..10} | dd of="$tmpdir/drm/card1-eDP-2/edid" bs=1 seek=25 conv=notrunc status=none
+run_lua '
+local drm = os.getenv("XDG_STATE_HOME") .. "/../drm"
+local open, popen = io.open, io.popen
+io.open = function(path, mode) return open((path:gsub("/sys/class/drm", drm)), mode) end
+io.popen = function(command, mode) return popen((command:gsub("/sys/class/drm", drm)), mode) end
+o.shell_quote = function(value) return value end
+o.shell_succeeds = function(command)
+  local pattern = command:match("/bin/omarchy%-hw%-match (.+)$")
+  return pattern ~= nil and ("MacBookPro14,3"):match(pattern) ~= nil
+end
+require("default.hypr.wide-gamut")
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+check(applied[1].output == "" and applied[1].cm == nil, "leaves the catch-all rule unchanged")
+check(#applied == 2 and applied[2].output == "eDP-1" and applied[2].cm == "edid"
+  and applied[2].mode == "preferred" and applied[2].bitdepth == nil, "defaults only the internal P3 panel to EDID color")
+hl.monitor({ output = "DP-1", scale = 2 })
+hl.monitor({ output = "eDP-2", scale = 2 })
+hl.monitor({ output = "eDP-1", scale = 2 })
+check(applied[3].cm == nil and applied[4].cm == nil and applied[5].cm == "edid",
+  "keeps EDID for panel settings without changing other outputs")
+plug("eDP-1", "", { description = "Apple Computer Inc Color LCD" })
+hl.monitor({ output = "desc:Apple Computer Inc Color LCD", cm = "srgb" })
+hl.monitor({ output = "eDP-1", scale = 1.5 })
+check(applied[#applied].cm == "srgb", "keeps a user color choice when applying panel settings")
+' || fail "Intel MacBook Pro P3 panels get EDID color"
+pass "Intel MacBook Pro P3 panels get EDID color"

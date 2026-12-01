@@ -6,7 +6,8 @@
 -- nothing on an sRGB display. A PC signals sRGB and the display maps it, so
 -- doing this there would convert twice and wash the colors out.
 --
--- A workaround for the Asahi display driver: remove it once that handles color.
+-- Intel MacBook Pros with P3 panels also send the built-in panel its native
+-- gamut. Map that eDP output only, and only if the EDID has usable primaries.
 --
 -- Every monitor rule goes through hl.monitor, from the config and from the
 -- bin/ commands' hyprctl eval alike, and a rule without cm puts the display
@@ -38,19 +39,103 @@ local function chosen_for(output)
   return chosen[""]
 end
 
-if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64-apple")) then
-  local monitor = hl.monitor
+local function has_primaries(edid)
+  if not edid or #edid < 128 or edid:sub(1, 8) ~= "\0\255\255\255\255\255\255\0" then
+    return false
+  end
 
-  hl.monitor = function(rule)
-    if type(rule) == "table" then
-      local output = rule.output or ""
-      if rule.cm ~= nil then
-        chosen[output] = rule.cm
-      else
-        rule.cm = chosen_for(output) or "edid"
+  -- EDID base block: each chromaticity coordinate has eight high bits and
+  -- two packed low bits. Reject degenerate triangles, which can't map color.
+  local function coordinate(high, low, shift)
+    return (edid:byte(high) * 4 + ((edid:byte(low) >> shift) & 3)) / 1024
+  end
+  local rx, ry = coordinate(28, 26, 6), coordinate(29, 26, 4)
+  local gx, gy = coordinate(30, 26, 2), coordinate(31, 26, 0)
+  local bx, by = coordinate(32, 27, 6), coordinate(33, 27, 4)
+  return math.abs((gx - rx) * (by - ry) - (gy - ry) * (bx - rx)) / 2 > 0.01
+end
+
+local function p3_ports()
+  local ports = {}
+  -- DRM exposes the EDID even before Hyprland has created its monitors.
+  local files = io.popen("printf '%s\\n' /sys/class/drm/card*-eDP-*/edid")
+  if files then
+    for path in files:lines() do
+      local port = path:match("/card%d+%-(eDP%-%d+)/edid$")
+      local file = port and io.open(path, "rb")
+      if file then
+        local edid = file:read(128)
+        file:close()
+        if has_primaries(edid) then
+          ports[port] = true
+        end
       end
     end
+    files:close()
+  end
+  return ports
+end
 
-    return monitor(rule)
+local apple_silicon = o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64-apple"))
+-- The Intel MacBook Pro families with P3 panels span late 2016 through 2020.
+if apple_silicon
+    or o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-match")
+      .. " " .. o.shell_quote("^MacBookPro1[3-6],[0-9]$")) then
+  local monitor = hl.monitor
+  local ports = not apple_silicon and p3_ports() or {}
+  local named = {}
+
+  local function names_panel(output)
+    if ports[output] then
+      named[output] = true
+      return true
+    end
+
+    local prefix = output:match("^desc:%s*(.-)%s*$")
+    if prefix then
+      local panel, other = false, false
+      for _, connected in ipairs(hl.get_monitors()) do
+        if (connected.description or ""):sub(1, #prefix) == prefix then
+          if ports[connected.name] then
+            named[connected.name] = true
+            panel = true
+          else
+            other = true
+          end
+        end
+      end
+      return panel and not other
+    end
+  end
+
+  hl.monitor = function(rule)
+    if type(rule) ~= "table" then
+      return monitor(rule)
+    end
+
+    local output = rule.output or ""
+    local use_edid = apple_silicon or names_panel(output)
+    if rule.cm ~= nil then
+      chosen[output] = rule.cm
+    elseif use_edid then
+      rule.cm = chosen_for(output) or "edid"
+    end
+
+    local result = monitor(rule)
+    if output == "" then
+      -- Keep the catch-all intact for external displays and copy its options
+      -- only for panels that don't already have a more specific rule.
+      for port in pairs(ports) do
+        if not named[port] then
+          local panel_rule = {}
+          for key, value in pairs(rule) do
+            panel_rule[key] = value
+          end
+          panel_rule.output, panel_rule.cm = port, chosen[""] or "edid"
+          monitor(panel_rule)
+        end
+      end
+    end
+    return result
   end
 end
