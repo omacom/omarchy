@@ -1,6 +1,5 @@
-// What's new in Omarchy 4.5, shown once to everyone who updates into a 4.5
-// release, then kept under Update > What's New. docs/whats-new.md covers the
-// fields and when in the release train this file is written.
+// What's new in Omarchy 4.5. docs/whats-new.md covers the fields, who sees
+// the tour and when, and agents/skills/release-notes.md how to draft it.
 {
   "post": "https://omarchy.org/news/2026/11/omarchy-4-5/",
   "items": [
