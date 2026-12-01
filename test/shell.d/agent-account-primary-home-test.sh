@@ -28,6 +28,8 @@ pass "a moved Claude primary is where added accounts link"
 
 [[ $(CLAUDE_CONFIG_DIR='$HOME/.config/claude' $state primary claude) == "$HOME/.config/claude" ]] ||
   fail "the moved primary is expanded"
+[[ $(CLAUDE_CONFIG_DIR='.config/claude' $state primary claude) == "$HOME/.config/claude" ]] ||
+  fail "a relative home is anchored at the home directory"
 [[ $(CODEX_HOME="$HOME/.config/codex" $state primary codex) == "$HOME/.config/codex" ]] ||
   fail "CODEX_HOME moves the Codex primary"
 [[ $(GROK_HOME="$HOME/.config/grok" $state primary grok) == "$HOME/.config/grok" ]] ||
@@ -67,6 +69,8 @@ sys.dont_write_bytecode = True
 loader.exec_module(state)
 home = Path.home()
 
+assert state.claude_account_file(home / ".claude") == home / ".claude.json"
+os.environ["CLAUDE_CONFIG_DIR"] = str(home / ".claude")
 assert state.claude_account_file(home / ".claude") == home / ".claude.json"
 os.environ["CLAUDE_CONFIG_DIR"] = str(home / ".config/claude")
 assert state.claude_account_file(home / ".config/claude") == home / ".config/claude/.claude.json"

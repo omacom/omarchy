@@ -114,7 +114,13 @@ def configured_home(provider: str) -> Path | None:
   if f"OMARCHY_AGENT_{provider.upper()}_HOME" in os.environ:
     return None
   value = os.environ.get(PROVIDERS[provider]["home_env"], "")
-  return Path(os.path.expandvars(os.path.expanduser(value))) if value else None
+  if not value:
+    return None
+  path = Path(os.path.expandvars(os.path.expanduser(value)))
+  # A relative home would follow the caller's cwd and move shared links.
+  if not path.is_absolute():
+    path = Path.home() / path
+  return path
 
 
 def primary_home(provider: str) -> Path:
@@ -130,7 +136,11 @@ def account_home(provider: str, account: dict[str, Any]) -> Path:
 # (~/.claude.json) and inside it for any other, a primary moved by
 # CLAUDE_CONFIG_DIR included.
 def claude_account_file(home: Path) -> Path:
-  if home == primary_home("claude") and configured_home("claude") is None:
+  default = Path.home() / ".claude"
+  configured = configured_home("claude")
+  # Claude Code keeps ~/.claude.json beside the stock directory. Naming that
+  # same directory with CLAUDE_CONFIG_DIR does not move the file inside it.
+  if home == default and (configured is None or configured == default):
     return Path.home() / ".claude.json"
   return home / ".claude.json"
 
