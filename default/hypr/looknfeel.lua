@@ -1,5 +1,7 @@
 -- Refer to https://wiki.hypr.land/Configuring/Basics/Variables/
 
+local paths = require("default.hypr.paths")
+
 local active_border_color = { colors = { "rgba(33ccffee)", "rgba(00ff99ee)" }, angle = 45 }
 local inactive_border_color = "rgba(595959aa)"
 
@@ -154,8 +156,11 @@ hl.config({
     -- left SDR content looking washed out on the Pro Display XDR.
     cm_auto_hdr = 0,
     -- Scan out all fullscreen windows directly; 2 (auto) misses games that
-    -- don't set Wayland's game content-type hint.
-    direct_scanout = 1,
+    -- don't set Wayland's game content-type hint. Not on Apple Silicon: its
+    -- display controller rejects the GPU's tiled buffers, and Hyprland shows a
+    -- black screen for as long as a window stays fullscreen instead of
+    -- compositing it. Remove that once Hyprland falls back on a failed import.
+    direct_scanout = o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64-apple")) and 0 or 1,
   },
 
   binds = {

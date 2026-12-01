@@ -5,8 +5,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 require_command lua
 
 for newer_options in false true; do
-  OMARCHY_NEWER_OPTIONS="$newer_options" lua - <<'LUA' || fail "look and feel loads before and after a Hyprland upgrade"
+  OMARCHY_NEWER_OPTIONS="$newer_options" OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "look and feel loads before and after a Hyprland upgrade"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 local supported = os.getenv("OMARCHY_NEWER_OPTIONS") == "true"
+o = { shell_quote = function(value) return value end, shell_succeeds = function() return false end }
 local newer = { ["misc.bell_sound"] = "default", ["misc.startup_hold_layer"] = "", ["cursor.hide_at_startup"] = false }
 local set = {}
 hl = {
@@ -34,6 +36,43 @@ assert(set["cursor.hide_at_startup"] == (supported or nil))
 LUA
 done
 pass "look and feel mutes bells, holds the splash's frame and hides the startup cursor only when the running compositor supports them"
+
+# Apple's display controller can't scan out the GPU's tiled buffers, so a
+# fullscreen window went black there for as long as it stayed fullscreen.
+for apple in false true; do
+  OMARCHY_APPLE="$apple" OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "look and feel scans out fullscreen windows directly except on Apple Silicon"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local apple = os.getenv("OMARCHY_APPLE") == "true"
+local probed
+o = {
+  shell_quote = function(value) return value end,
+  shell_succeeds = function(command)
+    if command:match("/bin/omarchy%-hw%-aarch64%-apple$") then
+      probed = true
+      return apple
+    end
+    return false
+  end,
+}
+local set = {}
+hl = {
+  get_config = function() return nil end,
+  config = function(config)
+    for section, options in pairs(config) do
+      for option, value in pairs(options) do
+        set[section .. "." .. option] = value
+      end
+    end
+  end,
+  curve = function() end,
+  animation = function() end,
+}
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/looknfeel.lua")
+assert(probed, "asks whether this is Apple Silicon")
+assert(set["render.direct_scanout"] == (apple and 0 or 1), tostring(set["render.direct_scanout"]))
+LUA
+done
+pass "look and feel scans out fullscreen windows directly except on Apple Silicon"
 
 run_application_bindings() {
   local home="$1"
