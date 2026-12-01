@@ -77,13 +77,15 @@ pause_instance() {
 # A transaction that upgraded Hyprland replaced the binary under the running
 # compositor, which the kernel then reports as deleted. That compositor predates
 # the config the transaction installed and errors on keys added since.
+instance_pid() {
+  XDG_RUNTIME_DIR="$1" "$hyprctl_bin" -j instances 2>/dev/null |
+    jq -r --arg signature "$2" '.[] | select(.instance == $signature) | .pid' 2>/dev/null
+}
+
 running_replaced_binary() {
-  local runtime_dir="$1"
-  local signature="$2"
   local pid
 
-  pid=$(XDG_RUNTIME_DIR="$runtime_dir" "$hyprctl_bin" -j instances 2>/dev/null |
-    jq -r --arg signature "$signature" '.[] | select(.instance == $signature) | .pid' 2>/dev/null) || return 1
+  pid=$(instance_pid "$1" "$2") || return 1
   [[ -n $pid && $(readlink "$proc_root/$pid/exe" 2>/dev/null) == *" (deleted)" ]]
 }
 
@@ -102,7 +104,9 @@ resume_instance() {
       >/dev/null 2>&1 || true
 
     # A dictation bridge the old config started holds a reload in pclose forever (#20857). It blocks SIGTERM.
-    pkill -KILL -f '^/[^ ]*/superwhisper shortcut-bridge$' >/dev/null 2>&1 || true
+    local pid
+    pid=$(instance_pid "$runtime_dir" "$signature") || pid=""
+    [[ $pid =~ ^[0-9]+$ ]] && pkill -KILL -P "$pid" -f '^([^ ]*/)?superwhisper shortcut-bridge$' >/dev/null 2>&1  || true
     hyprctl_instance "$runtime_dir" "$signature" reload >/dev/null 2>&1 || true
 
     hyprctl_instance "$runtime_dir" "$signature" eval \
