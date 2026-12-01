@@ -366,6 +366,23 @@ agent_path=$(PATH="$dispatchers:$PATH:$dispatchers" OMARCHY_TEST_SHOW_PATH=1 "$d
   fail "an agent's own subprocesses dispatch too" "$agent_path"
 pass "account dispatch follows the active account"
 
+# Another home's dispatchers on PATH, its name ending in a slash or not, are
+# never taken for the CLI.
+foreign="$test_tmp/other-home/.local/share/omarchy/agent-accounts/bin"
+mkdir -p "$foreign"
+cp "$dispatchers"/{claude,grok} "$foreign/"
+[[ $(PATH="$foreign/:$foreign:$cli_only_path" timeout 10 "$foreign/claude" --version) == "claude home=default args=--version" ]] ||
+  fail "another home's dispatcher runs the real CLI"
+mv "$mock_bin/grok" "$test_tmp/grok-aside"
+if PATH="$foreign/:$foreign:$cli_only_path" omarchy-install-ai-cli --check grok; then
+  fail "another home's dispatcher doesn't make its CLI installed"
+fi
+PATH="$foreign/:$foreign:$cli_only_path" omarchy-agent-account-dispatch grok
+[[ ! -e $dispatchers/grok ]] || fail "another home's dispatcher doesn't get a CLI a dispatcher"
+mv "$test_tmp/grok-aside" "$mock_bin/grok"
+PATH=$cli_only_path omarchy-agent-account-dispatch grok
+pass "another home's dispatchers are never taken for the CLI"
+
 [[ $(OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent --inline) == "claude home=default args=--permission-mode auto" ]] ||
   fail "omarchy-agent starts Claude in ~/.claude"
 omarchy-agent-account-use codex side >/dev/null
