@@ -2926,8 +2926,8 @@ Item {
       window: centerRoot.window
       pool: centerRoot.pool
       active: centerRoot.drawn
+      concealed: centerRoot.sectionsHidden
       opacity: centerRoot.sectionsHidden ? 0 : 1
-      enabled: !centerRoot.sectionsHidden
     }
   }
 
@@ -2945,6 +2945,15 @@ Item {
     // shows nothing.
     property bool active: true
     property bool besideRight: false
+    property bool concealed: false
+    // A covered center section stays enabled while it owns the active drag.
+    readonly property bool dragSourceHere: {
+      var source = root.barDragSource
+      return !!source && !!sections.window && root.sameWindow(source.window, sections.window) &&
+        (source.region === "centerBegin" || source.region === "center" || source.region === "centerEnd")
+    }
+
+    enabled: !concealed || dragSourceHere
 
     implicitWidth: root.vertical ? root.barSize : beginList.width + centerBox.width + endList.width
     implicitHeight: root.vertical ? beginList.height + centerBox.height + endList.height : root.barSize
@@ -2956,6 +2965,7 @@ Item {
       pool: sections.pool
       region: "centerBegin"
       fixedEdge: "end"
+      concealed: sections.concealed
       x: root.vertical ? Math.round((sections.width - width) / 2) : centerBox.x - width
       y: root.vertical ? centerBox.y - height : Math.round((sections.height - height) / 2)
     }
@@ -2967,6 +2977,7 @@ Item {
       pool: sections.pool
       region: "centerEnd"
       fixedEdge: sections.besideRight ? "end" : "start"
+      concealed: sections.concealed
       x: root.vertical ? Math.round((sections.width - width) / 2) : centerBox.x + centerBox.width
       y: root.vertical ? centerBox.y + centerBox.height : Math.round((sections.height - height) / 2)
     }
@@ -2976,6 +2987,7 @@ Item {
       window: sections.window
       pool: sections.pool
       active: sections.active
+      concealed: sections.concealed
       fixedEdge: sections.besideRight ? "end" : "center"
       crossSize: root.vertical ? sections.width : sections.height
       x: root.vertical ? 0 : (sections.besideRight ? beginList.width : Math.round((sections.width - width) / 2))
@@ -2995,6 +3007,7 @@ Item {
     property var window: null
     property var pool: null
     property bool active: true
+    property bool concealed: false
     property string fixedEdge: "center"
     // The bar's thickness: the least length along the bar a drop into the
     // box reaches.
@@ -3018,6 +3031,7 @@ Item {
       fixedEdge: box.fixedEdge
       firstEdge: box.fixedEdge === "center" ? "end" : ""
       lastEdge: box.fixedEdge === "center" ? "start" : ""
+      concealed: box.concealed
       x: Math.round((box.width - width) / 2)
       y: Math.round((box.height - height) / 2)
     }
@@ -3211,10 +3225,16 @@ Item {
     // draw through the drawer. The bar's own background shows instead. Keep it
     // laid out: collapsing it would move the drawer coverage and flicker.
     property bool concealed: false
+    // A covered section stays clickable while it owns the active drag, so
+    // blanking the drawer cannot cancel the drag before its drop.
+    readonly property bool dragSourceHere: {
+      var source = root.barDragSource
+      return !!source && !!window && root.sameWindow(root.barDragWindow, window) && keys.indexOf(source.widgetKey) !== -1
+    }
 
     visible: listRows.length > 0
     opacity: concealed ? 0 : 1
-    enabled: !concealed
+    enabled: !concealed || dragSourceHere
     flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
     rowSpacing: 0
     columnSpacing: 0
@@ -3250,6 +3270,7 @@ Item {
             fixedEdge: BarModel.slotEdge(moduleListRoot.keys.length, moduleListRoot.keys.indexOf(modelData.key), moduleListRoot.fixedEdge, moduleListRoot.firstEdge, moduleListRoot.lastEdge)
             pool: moduleListRoot.pool
             window: moduleListRoot.window
+            listConcealed: moduleListRoot.concealed
           }
         }
       }
@@ -3569,6 +3590,9 @@ Item {
     property var pool: null
     // The bar surface its section is drawn on.
     property var window: null
+    // The list is blanked under an open drawer; a slot outside the active
+    // drag source must not take input through it.
+    property bool listConcealed: false
     // A widget folded off a side section sits in the tray drawer without
     // being a tray-section entry; it stays clickable, but a drag out of the
     // drawer would write it into the tray's own layout, so it cannot reorder.
@@ -3589,6 +3613,7 @@ Item {
     readonly property var activeItem: host ? host.activeItem : null
     readonly property bool hovered: moduleHover.hovered
     readonly property bool dragSource: root.barDragSource === slot
+    enabled: !listConcealed || dragSource
     // A widget let go of past the removal threshold leaves the bar the
     // moment its poof starts, though its entry stays in the layout until
     // the poof has played.
