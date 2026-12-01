@@ -511,7 +511,12 @@ if [[ -z $integration ]]; then
   *) home_env="" ;;
   esac
 fi
-if [[ -n $home_env ]]; then
+# A declared harness names its own config directory, but it is not one of
+# Omarchy's accounts: omarchy-agent-account-home knows only claude, codex and
+# grok, and asking it for anything else prints a usage error over a launch that
+# works. So its variable is forwarded when the caller set one, and left unset
+# otherwise.
+if [[ -z $integration && -n $home_env ]]; then
   account_pin="OMARCHY_AGENT_${agent^^}_HOME"
   if [[ $account_home_overridden == "true" ]]; then
     account_env=(env -u "$home_env" "$account_pin=$account_home_override")
@@ -531,6 +536,8 @@ if [[ -n $home_env ]]; then
       command=(env "$home_env=${!home_env}" "${command[@]}")
     fi
   fi
+elif [[ -n $home_env && -n ${!home_env:-} && $inline != "true" ]]; then
+  command=(env "$home_env=${!home_env}" "${command[@]}")
 fi
 
 # Agents that never set a window title of their own get a proper name instead
