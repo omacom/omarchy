@@ -503,7 +503,7 @@ verify_ca_cert() {
 # PCR 9 and PCR 12 at boot), matching standard desktop Linux Secure Boot.
 verify_signed_efi() {
   local file=$1
-  command -v sbverify >/dev/null 2>&1 || die "sbsigntools is required to verify Secure Boot binaries (sbverify not found)"
+  omarchy-cmd-present sbverify || die "sbsigntools is required to verify Secure Boot binaries (sbverify not found)"
   [[ -s $file ]] || return 1
   verify_ca_cert || return 1
   sbverify --cert "$CA_PEM" "$file" >/dev/null 2>&1 || return 1
