@@ -195,24 +195,85 @@ run_sync sync >/dev/null
 [[ ! -d $test_tmp/esp/omarchy-$ns ]] || fail "Type 1 kernel directory cleaned up"
 pass "disabling secure_boot preserves deferred Type 1 entries and cleans up after default switches"
 
-# 9. Factory reset refuses when secure_boot=enabled in state or SecureBoot=1 in efivars
+# 9. Factory reset refuses when Omarchy secure_boot=enabled, and does not block non-opted-in users
 awk '/^[a-z_]+\(\) \{/ { c = 1 } c { print } /^}/ { c = 0 }' "$ROOT/bin/omarchy-system-factory-reset" >"$test_tmp/reset-funcs"
 run_reset_main() {
   (
     source "$test_tmp/reset-funcs"
     boot_store() { echo "$test_tmp/store"; }
+    omarchy-cmd-present() { return 1; }
     gum() { printf "%s\n" "$*"; }
-    export OMARCHY_RESET_EFIVARS="$test_tmp/efivars"
     export LOG_FILE="$test_tmp/reset.log"
     main
   ) 2>&1 || true
 }
 printf 'phase=active\nsecure_boot=enabled\n' >"$test_tmp/store/state"
 out=$(run_reset_main)
-[[ $out == *"Secure Boot is enabled"* ]] || fail "factory reset refused when secure_boot=enabled (got: $out)"
+[[ $out == *"Omarchy Secure Boot is enabled"* ]] || fail "factory reset refused when secure_boot=enabled (got: $out)"
 
 printf 'phase=active\n' >"$test_tmp/store/state"
-printf '\x06\x00\x00\x00\x01' >"$test_tmp/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 out=$(run_reset_main)
-[[ $out == *"Secure Boot is enabled"* ]] || fail "factory reset refused when SecureBoot=1 efivar is set (got: $out)"
-pass "factory reset refuses while Secure Boot is enabled in state or firmware"
+[[ $out != *"Omarchy Secure Boot is enabled"* ]] || fail "factory reset must not block non-opted-in users (got: $out)"
+pass "factory reset refuses only when Omarchy secure_boot=enabled"
+
+# 10. omarchy snapshot boot checks loader/entries/*.conf for Type 1 entries
+setup_machine
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+mkdir -p "$test_tmp/top/@/.snapshots/12/snapshot"
+add_image snap_signed linux-omarchy 7.3.6-6 1
+echo snap_signed >"$test_tmp/top/@/.snapshots/12/omarchy-boot-image"
+printf '<snapshot><description>signed</description><date>2026-12-01 10:00:00</date></snapshot>\n' >"$test_tmp/top/@/.snapshots/12/info.xml"
+run_sync sync >/dev/null
+cat >"$test_tmp/bin/sudo" <<'EOF'
+#!/bin/bash
+"$@"
+EOF
+cat >"$test_tmp/bin/bootctl" <<'EOF'
+#!/bin/bash
+echo "$*" >>"$BOOTCTL_LOG"
+EOF
+cat >"$test_tmp/bin/omarchy-boot-backend" <<'EOF'
+#!/bin/bash
+echo "systemd-boot"
+EOF
+cat >"$test_tmp/bin/gum" <<'EOF'
+#!/bin/bash
+exit 1
+EOF
+cat >"$test_tmp/bin/findmnt" <<'EOF'
+#!/bin/bash
+exit 1
+EOF
+cat >"$test_tmp/bin/snapper" <<'EOF'
+#!/bin/bash
+exit 0
+EOF
+chmod +x "$test_tmp/bin/sudo" "$test_tmp/bin/bootctl" "$test_tmp/bin/omarchy-boot-backend" "$test_tmp/bin/gum" "$test_tmp/bin/findmnt" "$test_tmp/bin/snapper"
+: >"$test_tmp/bootctl.log"
+sed "s|esp=/boot|esp=$test_tmp/esp|" "$ROOT/bin/omarchy-snapshot" >"$test_tmp/omarchy-snapshot"
+chmod +x "$test_tmp/omarchy-snapshot"
+env PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_BOOT_STORE="$test_tmp/store"   BOOTCTL_LOG="$test_tmp/bootctl.log" "$test_tmp/omarchy-snapshot" boot 12 >/dev/null || fail "omarchy snapshot boot works with Type 1 entry"
+grep -qx "set-oneshot omarchy-$ns-snap_signed-snapshot-12.conf" "$test_tmp/bootctl.log" || fail "bootctl set-oneshot armed Type 1 snapshot entry"
+pass "omarchy snapshot boot arms Type 1 snapshot entries"
+
+# 11. restore-stage refuses a snapshot whose omarchy-boot-sync predates Secure Boot support
+mkdir -p "$test_tmp/top/@/.snapshots/12/snapshot/usr/lib/modules/7.3.6-6"   "$test_tmp/top/@/.snapshots/12/snapshot/usr/bin"
+printf '#!/bin/bash\necho old-sync\n' >"$test_tmp/top/@/.snapshots/12/snapshot/usr/bin/omarchy-boot-sync"
+cat >"$test_tmp/bin/lsinitcpio" <<'EOF'
+#!/bin/bash
+echo "hooks/omarchy-restore"
+EOF
+chmod +x "$test_tmp/bin/lsinitcpio"
+out=$(run_sync restore-stage 12 2>&1 || true)
+[[ $out == *"predates Secure Boot support"* ]] || fail "restore-stage refused pre-Secure-Boot snapshot (got: $out)"
+pass "restore-stage refuses restoring a snapshot that predates Secure Boot support"
+
+# 12. Missing sbverify fails with a clear sbsigntools message
+setup_machine
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+rm -f "$test_tmp/bin/sbverify"
+out=$(env PATH="$test_tmp/bin:/usr/bin:/bin" UKIFY_LOG="$test_tmp/ukify.log" OMARCHY_BOOT_TEST=1   OMARCHY_PATH="$ROOT"   OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top"   OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id"   OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf"   OMARCHY_BOOT_SIGNED_LOADER="$test_tmp/loader.efi"   OMARCHY_BOOT_CA_PEM="$ca_pem"   OMARCHY_BOOT_EFIVARS="$test_tmp/efivars"   OMARCHY_BOOT_CMDLINE_ROOT="$test_tmp/top/@"   bash "$ROOT/bin/omarchy-boot-sync" sync 2>&1 || true)
+if ! command -v sbverify >/dev/null 2>&1; then
+  [[ $out == *"sbsigntools is required"* ]] || fail "missing sbverify reported clear sbsigntools error (got: $out)"
+fi
+pass "missing sbsigntools is reported clearly"

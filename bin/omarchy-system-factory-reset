@@ -157,12 +157,6 @@ boot_state() {
   sed -n "s/^$1=//p" "$(boot_store)/state" 2>/dev/null | tail -1
 }
 
-secure_boot_firmware_enabled() {
-  local var="${OMARCHY_RESET_EFIVARS:-/sys/firmware/efi/efivars}/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
-  [[ -r $var ]] || return 1
-  [[ $(od -An -tx1 -j4 -N1 "$var" 2>/dev/null | tr -d ' 	
-') == "01" ]]
-}
 
 # The NVRAM entry starting a loader at a path on the ESP being reset. awk reads
 # to the end, so efibootmgr is never cut off under pipefail.
@@ -1002,8 +996,8 @@ main() {
   if [[ $(sed -n 's/^STATE=//p' "$(boot_store)/restore/journal" 2>/dev/null) =~ ^(pending|swapping|swapped)$ ]]; then
     fail "$(omarchy-i18n reset.restorePending)"
   fi
-  if [[ $(boot_state secure_boot) == "enabled" ]] || secure_boot_firmware_enabled; then
-    fail "Secure Boot is enabled. Disable Secure Boot in firmware and run omarchy-boot-secure disable before factory resetting."
+  if [[ $(boot_state secure_boot) == "enabled" ]]; then
+    fail "Omarchy Secure Boot is enabled. Disable Secure Boot in firmware and run omarchy-boot-secure disable before factory resetting."
   fi
 
   omarchy-cmd-present btrfs || { echo "Error: btrfs-progs is required" >&2; exit 1; }

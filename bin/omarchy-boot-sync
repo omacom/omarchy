@@ -503,6 +503,7 @@ verify_ca_cert() {
 # PCR 9 and PCR 12 at boot), matching standard desktop Linux Secure Boot.
 verify_signed_efi() {
   local file=$1
+  command -v sbverify >/dev/null 2>&1 || die "sbsigntools is required to verify Secure Boot binaries (sbverify not found)"
   [[ -s $file ]] || return 1
   verify_ca_cert || return 1
   sbverify --cert "$CA_PEM" "$file" >/dev/null 2>&1 || return 1
@@ -544,9 +545,9 @@ set_loader_editor_no() {
   if cmp -s "$tmp" "$conf"; then
     rm -f "$tmp"
   else
-    sync "$tmp"
+    sync "$tmp" 2>/dev/null || true
     mv -f "$tmp" "$conf"
-    sync "$(dirname "$conf")"
+    sync "$(dirname "$conf")" 2>/dev/null || true
   fi
 }
 
@@ -924,9 +925,9 @@ set_loader_default() {
   if cmp -s "$tmp" "$conf"; then
     rm -f "$tmp"
   else
-    sync "$tmp"
+    sync "$tmp" 2>/dev/null || true
     mv -f "$tmp" "$conf"
-    sync "$(dirname "$conf")"
+    sync "$(dirname "$conf")" 2>/dev/null || true
   fi
 }
 
@@ -1129,6 +1130,15 @@ cmd_restore_stage() {
     die "the boot image cannot apply restores yet; run omarchy-boot-rebuild first"
 
   if [[ $(state_get secure_boot) == "enabled" ]]; then
+    local target_sync=""
+    for candidate in "$source_path/usr/bin/omarchy-boot-sync" "$source_path/usr/share/omarchy/bin/omarchy-boot-sync"; do
+      if [[ -r $candidate ]]; then
+        target_sync=$candidate
+        break
+      fi
+    done
+    [[ -n $target_sync ]] && grep -q "effective_secure_boot" "$target_sync" ||
+      die "$source predates Secure Boot support; disable Secure Boot before restoring it"
     verify_signed_efi "$(image_dir "$image")/vmlinuz" ||
       die "$source uses an unsigned kernel ($image) and cannot be restored while Secure Boot is enabled"
     verify_signed_efi "$(image_dir "$live")/vmlinuz" ||
