@@ -11,7 +11,7 @@ if (( $# > 0 )); then
     echo "Usage: omarchy-update-whats-new [release]" >&2
     exit 2
   fi
-  omarchy-shell shell summon omarchy.whats-new "$(jq -cn --arg release "$1" '{release: $release}')"
+  omarchy-shell shell summon omarchy.changelog "$(jq -cn --arg release "$1" '{release: $release}')"
 else
-  omarchy-shell shell summon omarchy.whats-new
+  omarchy-shell shell summon omarchy.changelog
 fi

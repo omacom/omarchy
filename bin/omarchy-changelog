@@ -53,31 +53,67 @@ fetch_releases() {
   rm -f "$pages"
 }
 
-# Print the changelog for the overlay as {offline, groups}. Releases are
-# grouped by feature version, so every tab holds one vMAJOR.MINOR line with all
-# of its patch and RC releases; the releases endpoint answers newest first, and
-# the index keeps that order stable through the grouping sort.
+# The tag the installed omarchy package was built from: v4.5.2 for 4.5.2-1 and
+# v4.5.0-rc3 for 4.5.0rc3-1. Edge and dev run omarchy-dev, which has no tag.
+installed_tag() {
+  local version
+
+  version=$(pacman -Q omarchy 2>/dev/null | awk '{ print $2 }')
+  version=${version%-*}
+  [[ $version =~ ^[0-9]+\.[0-9]+ ]] || return 1
+  echo "v${version/rc/-rc}"
+}
+
+# The feature releases that ship a what's-new summary, as a JSON array.
+summary_releases() {
+  local file
+
+  for file in "$OMARCHY_PATH"/default/omarchy/whats-new/*.jsonc; do
+    if [[ -f $file ]]; then
+      basename "$file" .jsonc
+    fi
+  done | jq -Rsc 'split("\n") | map(select(. != ""))'
+}
+
+# Print the changelog for the overlay as {offline, installed, pending, groups}.
+# Releases are grouped by feature version, newest first: one group per
+# MAJOR.MINOR holds every patch and RC release of that line, newest first (the
+# releases endpoint answers in that order, and the index keeps it through the
+# grouping sort). A group says whether the release ships a what's-new summary,
+# which the overlay shows ahead of the full notes; a release with a summary but
+# no published notes yet (or none fetched) is a group of its own.
 #
 # Each release body is split into blocks the overlay lays out one by one:
-# Markdown text, images, and horizontal rules. Images stay out of the Markdown
+# Markdown text, headings, code, images, and horizontal rules. Headings and
+# code are split out so the overlay sets them in the shell's type scale and
+# font: Qt sizes Markdown headings from a point size the overlay doesn't use,
+# and sets code in the system's fixed font. Images stay out of the Markdown
 # because Qt's text engine fetches them asynchronously and re-lays the whole
 # document out as each one lands, and a version switch during those loads
 # crashed the shell's render thread. Rules are split out so the overlay can
 # draw them in theme colors; Qt draws Markdown rules in its own palette. An
 # image sharing a line with text becomes a link.
 print_data() {
-  local offline=false
+  local offline=false summaries installed pending
 
+  summaries=$(summary_releases)
   if ! fetch_releases; then
-    if [[ -s $cache_file ]]; then
-      offline=true
-    else
+    offline=true
+    # Nothing fetched, ever: the shipped summaries are all there is.
+    if [[ ! -s $cache_file && $summaries == "[]" ]]; then
       echo "Could not fetch the Omarchy changelog from GitHub." >&2
       exit 1
     fi
   fi
+  installed=$(installed_tag || true)
+  pending=$(omarchy-update-whats-new-notes --pending 2>/dev/null || true)
 
-  jq --argjson offline "$offline" '
+  if [[ -s $cache_file ]]; then
+    cat "$cache_file"
+  else
+    echo "[]"
+  fi | jq --argjson offline "$offline" --argjson summaries "$summaries" \
+    --arg installed "$installed" --arg pending "$pending" '
     def attr($name):
       (capture("\\b" + $name + "=\"(?<v>[^\"]*)\"") | .v) // "";
 
@@ -115,11 +151,19 @@ print_data() {
     def blocks:
       gsub("\r"; "")
       | split("\n")
-      | reduce .[] as $line ({ blocks: [], text: [], fence: false, blank: true };
+      | reduce .[] as $line ({ blocks: [], text: [], code: [], fence: false, blank: true };
           if ($line | test("^\\s{0,3}(```|~~~)")) then
-            .fence = (.fence | not) | .text += [$line]
+            if .fence then
+              .blocks += [{ type: "code", text: (.code | join("\n")) }] | .fence = false
+            else
+              flush | .fence = true | .code = []
+            end
           elif .fence then
-            .text += [$line]
+            .code += [$line]
+          elif ($line | test("^\\s{0,3}#{1,6}\\s")) then
+            flush
+            | .blocks += [$line | capture("^\\s{0,3}(?<hashes>#{1,6})\\s+(?<text>.*?)(\\s+#+)?\\s*$")
+                | { type: "heading", level: (.hashes | length), text: (.text | inline_image_links) }]
           elif ($line | image_block) != null then
             flush | .blocks += [$line | image_block]
           elif .blank and ($line | test("^\\s{0,3}(-{3,}|\\*{3,}|_{3,})\\s*$")) then
@@ -129,26 +173,36 @@ print_data() {
           end
           | .blank = ($line | test("^\\s*$")))
       | flush
+      | if .fence then .blocks += [{ type: "code", text: (.code | join("\n")) }] else . end
       | .blocks;
 
-    { offline: $offline,
-      groups: (
-        to_entries
-        | map(select(.value.tag_name | test("^v[0-9]+\\.[0-9]+")))
-        | map(
-            (.value.tag_name | ltrimstr("v") | split("-")[0] | split(".")) as $parts
-            | { i: .key,
-                tag: .value.tag_name,
-                date: (.value.published_at // ""),
-                blocks: (.value.body // "" | blocks),
-                major: ($parts[0] | tonumber),
-                minor: ($parts[1] | tonumber) })
-        | sort_by(.major, .minor)
-        | group_by(.major, .minor)
-        | reverse
-        | map(sort_by(.i))) }
+    ( to_entries
+      | map(select(.value.tag_name | test("^v[0-9]+\\.[0-9]+")))
+      | map(
+          (.value.tag_name | ltrimstr("v") | split("-")[0] | split(".")) as $parts
+          | { i: .key,
+              release: ($parts[0] + "." + $parts[1]),
+              tag: .value.tag_name,
+              date: (.value.published_at // ""),
+              prerelease: (.value.prerelease == true),
+              blocks: (.value.body // "" | blocks) }) ) as $tagged
+    | { offline: $offline,
+        installed: $installed,
+        pending: $pending,
+        groups: (
+          ($tagged | map(.release)) + $summaries
+          | unique
+          | map(. as $release
+              | (split(".") | map(tonumber)) as $parts
+              | { release: $release,
+                  major: $parts[0],
+                  minor: $parts[1],
+                  summary: ($summaries | index($release) != null),
+                  releases: ($tagged | map(select(.release == $release)) | sort_by(.i) | map(del(.i, .release))) })
+          | sort_by(.major, .minor)
+          | reverse) }
     | if (.groups | length) == 0 then error("No Omarchy releases found.") else . end
-  ' "$cache_file"
+  '
 }
 
 # The changelog itself is the omarchy.changelog overlay. A bare

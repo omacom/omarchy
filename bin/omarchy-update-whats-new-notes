@@ -7,13 +7,14 @@
 # Each feature release ships its notes in
 # $OMARCHY_PATH/default/omarchy/whats-new/<major>.<minor>.jsonc (see
 # docs/whats-new.md). With a release, or the current one when none is named,
-# this prints them for the omarchy.whats-new overlay: items whose `when` guard
+# this prints them for the omarchy.changelog overlay: items whose `when` guard
 # fails are dropped, and the text is in the Omarchy language where
 # default/i18n/<code>/whats-new.json has it.
 #
 # --pending prints the release to show unasked and exits 0, or exits 1 when
-# there is none. That is the installed release, once its notes exist and the
-# user hasn't been through them yet.
+# there is none. That is the installed release, until the user has been through
+# it. A release without notes of its own is offered too: the overlay shows its
+# full release notes instead.
 
 set -euo pipefail
 
@@ -36,7 +37,6 @@ pending_release() {
   local release
 
   release=$(installed_release) || return 1
-  [[ -f $notes_dir/$release.jsonc ]] || return 1
   if omarchy-done check "whats-new-$release"; then
     return 1
   fi
