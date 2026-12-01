@@ -183,13 +183,17 @@ run_sync sync >/dev/null
 [[ ! -e $test_tmp/esp/loader/entries/omarchy-$ns-snap_unsigned-snapshot-13.conf ]] || fail "unsigned snapshot omitted"
 pass "signed snapshots publish as Type 1 entries and unsigned snapshots are omitted"
 
-# 8. Disabling secure_boot removes Type 1 entries and restores stock UKI cleanly
+# 8. Disabling secure_boot keeps Type 1 entries while default is deferred or oneshot, then cleans up
 printf 'phase=active\npreferred=linux-omarchy\n' >"$test_tmp/store/state"
+OMARCHY_BOOT_DEFER_DEFAULT=1 run_sync sync >/dev/null
+[[ -f $test_tmp/esp/EFI/Linux/omarchy-$ns-live.efi ]] || fail "UKI staged while default deferred"
+[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live.conf ]] || fail "Type 1 entry preserved while default deferred"
+[[ -f $test_tmp/esp/omarchy-$ns/live/vmlinuz ]] || fail "Type 1 kernel preserved while default deferred"
 run_sync sync >/dev/null
 [[ -f $test_tmp/esp/EFI/Linux/omarchy-$ns-live.efi ]] || fail "UKI restored after disabling secure_boot"
 [[ -z $(ls -A "$test_tmp/esp/loader/entries") ]] || fail "Type 1 entries removed after disabling secure_boot"
 [[ ! -d $test_tmp/esp/omarchy-$ns ]] || fail "Type 1 kernel directory cleaned up"
-pass "disabling secure_boot removes Type 1 entries and restores UKI cleanly"
+pass "disabling secure_boot preserves deferred Type 1 entries and cleans up after default switches"
 
 # 9. Factory reset refuses when secure_boot=enabled in state or SecureBoot=1 in efivars
 awk '/^[a-z_]+\(\) \{/ { c = 1 } c { print } /^}/ { c = 0 }' "$ROOT/bin/omarchy-system-factory-reset" >"$test_tmp/reset-funcs"

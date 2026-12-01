@@ -866,17 +866,33 @@ cmd_sync() {
     fi
   fi
 
-  # Clean up any leftover Type 1 Secure Boot entries after UKIs are in place.
-  for file in "$ESP"/loader/entries/omarchy-"$ns"-*.conf "$ESP"/loader/entries/omarchy-"$ns"-*.conf.new; do
-    [[ -e $file ]] || continue
-    rm -f "$file"
-    log "removed $(basename "$file")"
-  done
-  [[ ! -d $ESP/omarchy-$ns ]] || rm -rf "$ESP/omarchy-$ns"
-
   local live
   live=$(current_image "$preferred")
   [[ -n $live ]] && set_loader_default "omarchy-$ns-$live.efi"
+
+  # Clean up leftover Type 1 entries only after the default has moved to the UKI
+  # (never while OMARCHY_BOOT_DEFER_DEFAULT=1 keeps loader.conf on Type 1), and
+  # keep any Type 1 entry still armed as LoaderEntryOneShot.
+  if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
+    local keep_dir=""
+    if [[ $oneshot == omarchy-"$ns"-*.conf ]]; then
+      keep_dir=$(type1_conf_image_dir "$ns" "$ESP/loader/entries/$oneshot")
+    fi
+    for file in "$ESP"/loader/entries/omarchy-"$ns"-*.conf "$ESP"/loader/entries/omarchy-"$ns"-*.conf.new; do
+      [[ -e $file ]] || continue
+      [[ -n $oneshot && $(basename "$file") == "$oneshot" ]] && continue
+      rm -f "$file"
+      log "removed $(basename "$file")"
+    done
+    if [[ -d $ESP/omarchy-$ns ]]; then
+      for file in "$ESP"/omarchy-"$ns"/*; do
+        [[ -e $file ]] || continue
+        [[ -n $keep_dir && $(basename "$file") == "$keep_dir" ]] && continue
+        rm -rf "$file"
+      done
+      rmdir "$ESP/omarchy-$ns" 2>/dev/null || true
+    fi
+  fi
 
   gc_images
 }
