@@ -26,6 +26,8 @@ The design goal is:
 | `/tmp/omarchy-update.log` | user | Transcript of `omarchy update`, used by `omarchy-update-analyze-logs`. |
 | `~/.local/state/omarchy/current/` | user | Generated active theme, selected theme name, and current background symlink. |
 | `~/.local/state/omarchy/migrations/` | user | Per-user migration markers. |
+| `~/.local/state/omarchy/migrations-receipts/<machine-id>/` | user | Per-user receipts: a root record was written for this migration on this machine. |
+| `/var/lib/omarchy/migration-records/<uid>/` | user | Root records of completed migrations, on the root filesystem so a snapshot restore takes them back. Created with `sudo -n` by a migration run that inherited the update lock. |
 | `~/.local/state/omarchy/reboot-required` | user | Optional reboot marker checked by `omarchy-update-restart`. |
 | `~/.local/state/omarchy/restart-*-required` | user | Optional service/app restart markers checked by `omarchy-update-restart`. The shell needs no marker: it is restarted unconditionally after every update. |
 
@@ -56,6 +58,8 @@ Every user gets a chance to run every migration. Migrations run as the user;
 privileged work should invoke the appropriate helper or privilege prompt.
 Migrations must be idempotent; if one user already applied a machine-wide repair,
 the migration should no-op for other users.
+
+A snapshot restore of the root filesystem leaves those markers in place, so the runner also keeps a root record of each completed migration and a receipt for it in the home directory. A migration whose receipt is there while its root record is gone was rolled back by a restore and runs again; [`migrations.md`](../agents/skills/migrations.md) has the paths and the rules.
 
 When invoked by the update, migrations share its single sudo authorization. The standalone migration runner has its own security changes in the migration-boundary PR; this update change does not establish that standalone boundary. Historical migrations remain strictly ordered.
 
