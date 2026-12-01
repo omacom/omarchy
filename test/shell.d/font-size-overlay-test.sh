@@ -437,6 +437,28 @@ PY
   fail "a commented [font] header receives the size" "$(cat "$font_comment/.config/alacritty/local.toml")"
 pass "a commented Alacritty [font] header stays one table"
 
+# A dotted font.size key is still the size. Appending [font] would
+# make the overlay invalid TOML.
+dotted="$tmpdir/dotted-font-home"
+mkdir -p "$dotted/.config/alacritty"
+cat >"$dotted/.config/alacritty/local.toml" <<'EOF'
+# Machine-local Alacritty overrides. Not part of the shared desktop config.
+font.size = 11
+EOF
+run_size "$dotted" "$dotted/.config" --quiet --only alacritty 12 >/dev/null
+grep -qx 'font.size = 12' "$dotted/.config/alacritty/local.toml" ||
+  fail "a dotted font.size key is updated in place" "$(cat "$dotted/.config/alacritty/local.toml")"
+! grep -q '^\[font\]' "$dotted/.config/alacritty/local.toml" ||
+  fail "a dotted font.size key does not gain a [font] table" "$(cat "$dotted/.config/alacritty/local.toml")"
+python3 - "$dotted/.config/alacritty/local.toml" <<'PY' ||
+import sys, tomllib
+font = tomllib.load(open(sys.argv[1], "rb")).get("font", {})
+if font.get("size") != 12:
+    raise SystemExit(repr(font))
+PY
+  fail "a dotted font.size overlay stays valid TOML" "$(cat "$dotted/.config/alacritty/local.toml")"
+pass "a dotted Alacritty font.size key is updated in place"
+
 # --- Alacritty import: trailing comma, [general] table, and no import ---
 comma="$tmpdir/comma-home"
 mkdir -p "$comma/.config/alacritty"
