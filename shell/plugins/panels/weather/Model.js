@@ -1,8 +1,10 @@
 // weather.json holds {"name": ..., "latitude": ..., "longitude": ...} (see
 // omarchy-weather-location, which owns the format). Missing, blank, or
 // unparseable means the location is auto-detected (see isAutoLocation).
+// The country (geo.omarchy.org's ISO code, "AT") is optional: it settles
+// Celsius or Fahrenheit before wttr.in, slow and often down, names one.
 function parseLocationFile(raw) {
-  var unset = { name: "", latitude: null, longitude: null }
+  var unset = { name: "", latitude: null, longitude: null, country: "" }
   try {
     var data = JSON.parse(String(raw || ""))
     if (!data || typeof data !== "object") return unset
@@ -13,7 +15,8 @@ function parseLocationFile(raw) {
     return {
       name: typeof data.name === "string" ? data.name.replace(/^\s+|\s+$/g, "") : "",
       latitude: hasCoordinates ? latitude : null,
-      longitude: hasCoordinates ? longitude : null
+      longitude: hasCoordinates ? longitude : null,
+      country: typeof data.country === "string" ? data.country.replace(/^\s+|\s+$/g, "") : ""
     }
   } catch (e) {
     return unset
@@ -126,8 +129,9 @@ function countryUsesImperial(countryName) {
     .replace(/[._-]+/g, " ")
     .toLowerCase()
   if (!country) return null
+  // wttr.in names the country ("United States"), geo.omarchy.org gives its code.
   if (country === "us" || country === "usa" || country === "united states" || country === "united states of america") return true
-  if (country === "liberia" || country === "myanmar" || country === "burma") return true
+  if (country === "lr" || country === "liberia" || country === "mm" || country === "myanmar" || country === "burma") return true
   return false
 }
 
