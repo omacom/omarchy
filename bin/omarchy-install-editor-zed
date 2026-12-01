@@ -3,7 +3,25 @@
 # omarchy:summary=Install Zed Editor and configure it with the current Omarchy theme
 
 echo "Installing Zed Editor..."
-omarchy-pkg-add zed omazed
+if omarchy-hw-vm && ! omarchy-hw-pci --class 03 '8086:*' '1002:*' '10de:*' '106b:*'; then
+  omarchy-pkg-add vulkan-swrast zed omazed || exit 1
+
+  desktop_id=dev.zed.Zed.desktop
+  applications="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  if [[ ! -e $applications/$desktop_id && ! -L $applications/$desktop_id ]]; then
+    IFS=: read -ra data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+    for dir in "${data_dirs[@]}"; do
+      if [[ -r $dir/applications/$desktop_id ]]; then
+        mkdir -p "$applications" || exit 1
+        sed 's|^Exec=|Exec=env ZED_ALLOW_EMULATED_GPU=1 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json |' \
+          "$dir/applications/$desktop_id" >"$applications/$desktop_id" || exit 1
+        break
+      fi
+    done
+  fi
+else
+  omarchy-pkg-add zed omazed || exit 1
+fi
 
 # Apply Omarchy theme to Zed
 omazed setup
