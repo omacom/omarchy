@@ -27,6 +27,20 @@ pass "native boot cleanup removes grants while routine tmpfiles preserves them"
 )
 pass "managed sudoers drop-in sorts after letter-prefixed files in ASCII order"
 
+# Regression: existing legacy 99- permanent and timed grants remain inspectable
+# and revocable after upgrading to the zz- prefix.
+(
+  source "$library"
+  reset_grant
+  printf 'audituser ALL=(ALL) NOPASSWD: ALL\n' >"$test_tmp/etc/sudoers.d/99-omarchy-permanent-nopasswd-1000"
+  chmod 0440 "$test_tmp/etc/sudoers.d/99-omarchy-permanent-nopasswd-1000"
+  read_grant 1000 || fail "read_grant missed legacy 99- permanent grant"
+  [[ $GRANT_NAME == "audituser" && -z $GRANT_DEADLINE ]] || fail "unexpected legacy permanent grant state"
+  cleanup_uid_locked 1000 || fail "cleanup_uid_locked failed to remove legacy 99- permanent grant"
+  [[ ! -e $test_tmp/etc/sudoers.d/99-omarchy-permanent-nopasswd-1000 ]] || fail "legacy 99- permanent grant stayed behind"
+)
+pass "legacy 99- permanent grants remain inspectable and revocable"
+
 # Keep real package scripts in the contract: source and packaging share the
 # same lock and blocker, including the legacy scriptlet fallback.
 if ! find_omarchy_pkgs; then
