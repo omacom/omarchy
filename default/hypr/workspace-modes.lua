@@ -583,9 +583,9 @@ local function titlebars()
   -- it, which shows as a box wherever the window isn't fully opaque.
   for _, button in ipairs({
     { icon = "×", shape = "close", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
-    -- Tiling takes the titlebar away unless the titlebars mode keeps them on
-    -- tiled windows, so Super + T is the way back.
-    { icon = "◫", shape = "tile", action = "omarchy-hyprland-window-tile %WINDOW%" },
+    -- In floating-only mode, tiling takes the button away; Super + T is the
+    -- way back.
+    { icon = "◫", shape = "tile", action = "omarchy-hyprland-window-float-toggle %WINDOW%" },
     { icon = "□", shape = "maximize", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
     -- Minimized windows wait in the dock, which brings them back.
     { icon = "−", shape = "minimize", action = "omarchy-hyprland-window-minimize %WINDOW%" },

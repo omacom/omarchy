@@ -753,6 +753,13 @@ for _, button in ipairs(s.buttons) do
   assert(button.shape and button.icon, "a titlebar button is not drawn as a shape, with text for a plugin that draws none")
 end
 assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme foreground")
+local toggle_button
+for _, button in ipairs(s.buttons) do
+  if button.shape == "tile" then
+    toggle_button = button
+  end
+end
+assert(toggle_button and toggle_button.action == "omarchy-hyprland-window-float-toggle %WINDOW%", "the titlebar tile button does not toggle floating")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
   fail "titlebars load when a workspace floats and follow the theme"
 fi
@@ -840,34 +847,34 @@ fi
 rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-off.lua"
 pass "the off mode disables titlebars"
 
-# A tiled window has no titlebar to float it again from, so the tile button
-# says which key does, the first time only.
+# In floating-only mode, tiling removes the titlebar toggle, so it says which
+# key does, the first time only.
 reset_logs
 mkdir -p "$tmpdir/down"
 printf '#!/bin/bash\nexit 1\n' >"$tmpdir/down/hyprctl"
 chmod +x "$tmpdir/down/hyprctl"
-run env PATH="$tmpdir/down:$stub_dir:$ROOT/bin:$PATH" omarchy-hyprland-window-tile 0xabc || true
+run env PATH="$tmpdir/down:$stub_dir:$ROOT/bin:$PATH" omarchy-hyprland-window-float-toggle 0xabc || true
 [[ ! -s $fake/commands.log ]] ||
-  fail "a tile that failed keeps the hint for one that works" "$(cat "$fake/commands.log")"
-run omarchy-hyprland-window-tile 0xabc
-run omarchy-hyprland-window-tile 0xabc
-[[ $(grep -cF 'dispatch hl.dsp.window.float({ action = "off", window = "address:0xabc" })' "$fake/hyprctl.log") == 2 ]] ||
-  fail "the tile button tiles its window" "$(cat "$fake/hyprctl.log")"
+  fail "a toggle that failed keeps the hint for one that works" "$(cat "$fake/commands.log")"
+run omarchy-hyprland-window-float-toggle 0xabc
+run omarchy-hyprland-window-float-toggle 0xabc
+[[ $(grep -cF 'dispatch hl.dsp.window.float({ action = "toggle", window = "address:0xabc" })' "$fake/hyprctl.log") == 2 ]] ||
+  fail "the titlebar button toggles the target window" "$(cat "$fake/hyprctl.log")"
 [[ $(grep -c "omarchy-notification-send" "$fake/commands.log") == 1 ]] ||
-  fail "the tile button's hint shows once" "$(cat "$fake/commands.log")"
-pass "the tile button tiles its window and explains the way back once"
+  fail "the toggle's hint shows once" "$(cat "$fake/commands.log")"
+pass "the titlebar button toggles the window and explains the way back once"
 
-# With titlebars on all windows, a tiled window has one, so the tile button
-# has nothing to explain.
+# With titlebars on all windows, the toggle remains visible, so nothing needs
+# explaining.
 rm -f "$state_home/omarchy/window-tile-hinted"
 mkdir -p "$state_home/omarchy/toggles/hypr"
 : >"$state_home/omarchy/toggles/hypr/window-titlebars-on.lua"
 reset_logs
-run omarchy-hyprland-window-tile 0xabc
+run omarchy-hyprland-window-float-toggle 0xabc
 [[ ! -s $fake/commands.log ]] ||
-  fail "the tile button explains a titlebar a tiled window has" "$(cat "$fake/commands.log")"
+  fail "the toggle explains a titlebar a tiled window has" "$(cat "$fake/commands.log")"
 rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-on.lua"
-pass "the tile button stays quiet with titlebars on all windows"
+pass "the toggle stays quiet with titlebars on all windows"
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 
 # A theme whose raised surface is its background would hide the titlebar again,
