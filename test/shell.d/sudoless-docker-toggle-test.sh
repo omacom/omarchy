@@ -115,3 +115,32 @@ fi
 [[ ! -f $reboot_called ]] || fail "failed NordVPN install does not offer the reboot"
 nordvpn 0 1 || fail "NordVPN install declined at the reboot prompt exits zero"
 pass "NordVPN install reports a failed package step and succeeds when the reboot is declined"
+
+cat >"$stub_bin/systemctl" <<'STUB'
+#!/bin/bash
+exit "${SYSTEMCTL_STATUS:-0}"
+STUB
+cat >"$stub_bin/once" <<'STUB'
+#!/bin/bash
+touch "${ONCE_CALLED:?}"
+STUB
+chmod +x "$stub_bin/systemctl" "$stub_bin/once"
+
+once_called="$test_dir/once-called"
+run_once_install() { # PKG_STATUS SYSTEMCTL_STATUS
+  rm -f "$once_called"
+  env HOME="$home" PKG_STATUS="$1" SYSTEMCTL_STATUS="$2" ONCE_CALLED="$once_called" \
+    PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-install-service-once" >/dev/null 2>&1
+}
+
+if run_once_install 1 0; then
+  fail "ONCE install exits non-zero when its package step fails"
+fi
+[[ ! -f $once_called ]] || fail "failed ONCE package install does not launch ONCE"
+if run_once_install 0 1; then
+  fail "ONCE install exits non-zero when enabling its service fails"
+fi
+[[ ! -f $once_called ]] || fail "failed ONCE service enable does not launch ONCE"
+run_once_install 0 0 || fail "ONCE install exits zero when all steps succeed"
+[[ -f $once_called ]] || fail "ONCE install launches ONCE after package and service setup succeed"
+pass "ONCE install stops on package or service failure and launches on success"

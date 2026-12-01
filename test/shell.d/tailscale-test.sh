@@ -364,3 +364,33 @@ HOME="$test_tmp/home" OMARCHY_TEST_WEBAPP_LOG="$test_tmp/webapp.log" PATH="$test
 [[ $(<"$test_tmp/webapp.log") == "Tailscale" ]] ||
   fail "tailscale install adds the admin console web app when the bar plugin cannot be enabled"
 pass "tailscale install finishes without a desktop session"
+
+for command in omarchy-plugin-disable omarchy-webapp-remove; do
+  printf '#!/bin/bash\nexit 0\n' >"$test_tmp/bin/$command"
+done
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/omarchy-pkg-drop"
+chmod +x "$test_tmp/bin"/*
+
+if output=$(HOME="$test_tmp/home" PATH="$test_tmp/bin:$PATH" bash "$ROOT/bin/omarchy-remove-service-tailscale" 2>&1); then
+  fail "omarchy-remove-service-tailscale exits non-zero when its package step fails"
+fi
+if grep -Fq "Tailscale has been removed." <<<"$output"; then
+  fail "omarchy-remove-service-tailscale does not claim removal succeeded when package drop fails"
+fi
+pass "tailscale removal reports a failed package step"
+
+# Removing Tailscale still drops the package when services and the bar plugin are inactive.
+for command in tailscale systemctl sudo omarchy-plugin-disable omarchy-webapp-remove; do
+  printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/$command"
+done
+printf '#!/bin/bash\necho "$*" >>"$OMARCHY_TEST_PKG_DROP_LOG"\n' >"$test_tmp/bin/omarchy-pkg-drop"
+chmod +x "$test_tmp/bin"/*
+
+output=$(HOME="$test_tmp/home" OMARCHY_TEST_PKG_DROP_LOG="$test_tmp/pkg-drop.log" PATH="$test_tmp/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-remove-service-tailscale" 2>&1) ||
+  fail "tailscale removal exits zero when optional cleanup steps fail"
+[[ $(<"$test_tmp/pkg-drop.log") == "tailscale" ]] ||
+  fail "tailscale removal drops the tailscale package when optional cleanup steps fail"
+grep -Fq "Tailscale has been removed." <<<"$output" ||
+  fail "tailscale removal prints confirmation after package drop succeeds"
+pass "tailscale removal finishes without active services or desktop session"
