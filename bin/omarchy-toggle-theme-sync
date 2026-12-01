@@ -2,7 +2,7 @@
 
 # omarchy:summary=Toggle mirroring theme changes to and from your herdr machines
 
-if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
   echo "Usage: omarchy-toggle-theme-sync"
   exit 0
 fi

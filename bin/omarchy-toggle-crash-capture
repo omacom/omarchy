@@ -2,7 +2,7 @@
 
 # omarchy:summary=Toggle crash capture notifications
 
-if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
   echo "Usage: omarchy-toggle-crash-capture"
   exit 0
 fi

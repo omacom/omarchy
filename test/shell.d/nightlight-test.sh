@@ -159,7 +159,7 @@ for help_arg in -h --help; do
 done
 pass "nightlight -h and --help print usage without changing state"
 
-for bad_args in "bogus" "--status bogus"; do
+for bad_args in "bogus" "--status bogus" "--help bogus"; do
   read -r -a args <<<"$bad_args"
   status=0
   nightlight_cli "${args[@]}" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?

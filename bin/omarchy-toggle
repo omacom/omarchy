@@ -3,13 +3,20 @@
 # omarchy:summary=Toggle Omarchy features between enabled and disabled
 # omarchy:args=<flag-name> [toggle|on|off]
 
-if (($# < 1)); then
-  echo "Usage: omarchy-toggle <flag-name> [toggle|on|off]" >&2
+usage="Usage: omarchy-toggle <flag-name> [toggle|on|off]"
+
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "$usage"
+  exit 0
+fi
+
+if (( $# < 1 || $# > 2 )) || [[ -z $1 || $1 == "-h" || $1 == "--help" ]]; then
+  echo "$usage" >&2
   exit 1
 fi
 
 FLAG_NAME="$1"
-ACTION="${2:-toggle}"
+ACTION="${2-toggle}"
 FLAG="$HOME/.local/state/omarchy/toggles/$FLAG_NAME"
 
 enable() {
@@ -22,7 +29,7 @@ disable() {
 }
 
 case "$ACTION" in
-  toggle|"")
+  toggle)
     if [[ -f $FLAG ]]; then
       disable
     else
@@ -36,7 +43,7 @@ case "$ACTION" in
     disable
     ;;
   *)
-    echo "Usage: omarchy-toggle <flag-name> [toggle|on|off]" >&2
+    echo "$usage" >&2
     exit 1
     ;;
 esac

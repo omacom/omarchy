@@ -4,7 +4,30 @@
 # omarchy:args=[toggle|on|off]
 # omarchy:examples=omarchy toggle bar | omarchy toggle bar off | omarchy toggle bar on
 
-omarchy-toggle bar-off "${1:-toggle}"
+set -e
+
+usage="Usage: omarchy-toggle-bar [toggle|on|off]"
+
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "$usage"
+  exit 0
+fi
+
+if (( $# > 1 )); then
+  echo "$usage" >&2
+  exit 1
+fi
+
+ACTION="${1-toggle}"
+case "$ACTION" in
+  toggle | on | off) ;;
+  *)
+    echo "$usage" >&2
+    exit 1
+    ;;
+esac
+
+omarchy-toggle bar-off "$ACTION"
 
 # The shell's watch on the toggles directory can miss flag changes that land in
 # quick succession, stranding the bar off screen until the shell restarts.

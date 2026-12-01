@@ -136,15 +136,24 @@ for virt in vm none; do
 done
 pass "a VM install starts without animations and with opaque windows"
 
-# Argument-less toggle commands show usage on -h/--help and reject any other
-# argument before touching toggle flags, systemd, the shell, or notifications.
+# Toggle commands show usage on -h/--help and reject unsupported or trailing
+# arguments before touching toggle/indicator state, systemd, Hyprland, hardware
+# probes, the shell, or notifications.
 guard_home="$TMPDIR/guard-home"
 guard_bin="$TMPDIR/guard-bin"
 side_effects="$TMPDIR/guard-side-effects"
 mkdir -p "$guard_home" "$guard_bin"
 : >"$side_effects"
 
-for helper in systemctl omarchy-shell omarchy-notification-send; do
+for helper in \
+  systemctl \
+  omarchy-shell \
+  omarchy-notification-send \
+  hyprctl \
+  omarchy-hyprland-toggle \
+  omarchy-hw-touchpad \
+  omarchy-hw-touchscreen \
+  omarchy-osd; do
   cat >"$guard_bin/$helper" <<'SH'
 #!/bin/bash
 printf '%s %s\n' "$(basename -- "$0")" "$*" >>"$GUARD_SIDE_EFFECTS"
@@ -152,34 +161,102 @@ SH
   chmod +x "$guard_bin/$helper"
 done
 
-for cmd in \
-  omarchy-toggle-crash-capture \
-  omarchy-toggle-notification-silencing \
-  omarchy-toggle-screensaver \
-  omarchy-toggle-suspend \
-  omarchy-toggle-theme-sync; do
+assert_toggle_help() {
+  local cmd=$1
+  local expected_usage=$2
+  local help_arg status
+
   for help_arg in -h --help; do
     status=0
     HOME="$guard_home" OMARCHY_SLEEP_CONFIG_DIR="$TMPDIR/no-sleep-config" \
       GUARD_SIDE_EFFECTS="$side_effects" PATH="$guard_bin:$ROOT/bin:$PATH" \
       "$ROOT/bin/$cmd" "$help_arg" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
     (( status == 0 )) || fail "$cmd $help_arg exits 0" "exit $status"
-    [[ $(<"$TMPDIR/out") == "Usage: $cmd" ]] ||
+    [[ $(<"$TMPDIR/out") == "$expected_usage" ]] ||
       fail "$cmd $help_arg prints usage to stdout" "$(<"$TMPDIR/out")"
     [[ ! -s $TMPDIR/err ]] || fail "$cmd $help_arg writes nothing to stderr" "$(<"$TMPDIR/err")"
-    [[ ! -e $guard_home/.local/state/omarchy/toggles && ! -s $side_effects ]] ||
+    [[ ! -e $guard_home/.local/state && ! -s $side_effects ]] ||
       fail "$cmd $help_arg leaves state unchanged"
   done
+}
 
-  status=0
+assert_toggle_rejected() {
+  local cmd=$1
+  local expected_usage=$2
+  shift 2
+  local status=0
+
   HOME="$guard_home" OMARCHY_SLEEP_CONFIG_DIR="$TMPDIR/no-sleep-config" \
     GUARD_SIDE_EFFECTS="$side_effects" PATH="$guard_bin:$ROOT/bin:$PATH" \
-    "$ROOT/bin/$cmd" bogus >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
-  (( status == 1 )) || fail "$cmd bogus exits 1" "exit $status"
-  [[ ! -s $TMPDIR/out ]] || fail "$cmd bogus writes nothing to stdout" "$(<"$TMPDIR/out")"
-  [[ $(<"$TMPDIR/err") == "Usage: $cmd" ]] ||
-    fail "$cmd bogus prints usage to stderr" "$(<"$TMPDIR/err")"
-  [[ ! -e $guard_home/.local/state/omarchy/toggles && ! -s $side_effects ]] ||
-    fail "$cmd bogus leaves state unchanged"
+    "$ROOT/bin/$cmd" "$@" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  (( status == 1 )) || fail "$cmd $* exits 1" "exit $status"
+  [[ ! -s $TMPDIR/out ]] || fail "$cmd $* writes nothing to stdout" "$(<"$TMPDIR/out")"
+  [[ $(<"$TMPDIR/err") == "$expected_usage" ]] ||
+    fail "$cmd $* prints usage to stderr" "$(<"$TMPDIR/err")"
+  [[ ! -e $guard_home/.local/state && ! -s $side_effects ]] ||
+    fail "$cmd $* leaves state unchanged"
+}
+
+for cmd in \
+  omarchy-toggle-crash-capture \
+  omarchy-toggle-notification-silencing \
+  omarchy-toggle-screensaver \
+  omarchy-toggle-suspend \
+  omarchy-toggle-theme-sync; do
+  assert_toggle_help "$cmd" "Usage: $cmd"
+  assert_toggle_rejected "$cmd" "Usage: $cmd" bogus
+  assert_toggle_rejected "$cmd" "Usage: $cmd" --help bogus
 done
 pass "argument-less toggle commands handle help and reject bogus arguments without changing state"
+
+assert_toggle_help omarchy-toggle "Usage: omarchy-toggle <flag-name> [toggle|on|off]"
+assert_toggle_rejected omarchy-toggle "Usage: omarchy-toggle <flag-name> [toggle|on|off]" --help bogus
+assert_toggle_rejected omarchy-toggle "Usage: omarchy-toggle <flag-name> [toggle|on|off]" --help on
+assert_toggle_rejected omarchy-toggle "Usage: omarchy-toggle <flag-name> [toggle|on|off]" myflag on bogus
+assert_toggle_rejected omarchy-toggle "Usage: omarchy-toggle <flag-name> [toggle|on|off]" myflag bogus
+
+assert_toggle_help omarchy-toggle-enabled "Usage: omarchy-toggle-enabled <flag-name>"
+assert_toggle_rejected omarchy-toggle-enabled "Usage: omarchy-toggle-enabled <flag-name>" --help bogus
+assert_toggle_rejected omarchy-toggle-enabled "Usage: omarchy-toggle-enabled <flag-name>" myflag bogus
+
+for cmd in \
+  omarchy-toggle-bar \
+  omarchy-toggle-animations \
+  omarchy-toggle-fullscreen-desktop; do
+  assert_toggle_help "$cmd" "Usage: $cmd [toggle|on|off]"
+  assert_toggle_rejected "$cmd" "Usage: $cmd [toggle|on|off]" --help bogus
+  assert_toggle_rejected "$cmd" "Usage: $cmd [toggle|on|off]" on bogus
+  assert_toggle_rejected "$cmd" "Usage: $cmd [toggle|on|off]" bogus
+done
+
+assert_toggle_help omarchy-toggle-idle "Usage: omarchy-toggle-idle [toggle|stay-awake|allow-idle|status]"
+assert_toggle_rejected omarchy-toggle-idle "Usage: omarchy-toggle-idle [toggle|stay-awake|allow-idle|status]" --help bogus
+assert_toggle_rejected omarchy-toggle-idle "Usage: omarchy-toggle-idle [toggle|stay-awake|allow-idle|status]" status bogus
+assert_toggle_rejected omarchy-toggle-idle "Usage: omarchy-toggle-idle [toggle|stay-awake|allow-idle|status]" stay-awake bogus
+assert_toggle_rejected omarchy-toggle-idle "Usage: omarchy-toggle-idle [toggle|stay-awake|allow-idle|status]" bogus
+
+assert_toggle_help omarchy-toggle-input-device "Usage: omarchy-toggle-input-device <touchpad|touchscreen> [on|off|toggle|cycle]"
+assert_toggle_rejected omarchy-toggle-input-device "Usage: omarchy-toggle-input-device <touchpad|touchscreen> [on|off|toggle|cycle]" --help bogus
+assert_toggle_rejected omarchy-toggle-input-device "Usage: omarchy-toggle-input-device <touchpad|touchscreen> [on|off|toggle|cycle]" touchpad on bogus
+assert_toggle_rejected omarchy-toggle-input-device "Usage: omarchy-toggle-input-device <touchpad|touchscreen> [on|off|toggle|cycle]" touchpad bogus
+assert_toggle_rejected omarchy-toggle-input-device "Usage: omarchy-toggle-input-device <touchpad|touchscreen> [on|off|toggle|cycle]" bogus
+pass "toggle sibling commands handle help and reject trailing or invalid arguments without changing state"
+
+bar_fail_bin="$TMPDIR/bar-fail-bin"
+bar_shell_log="$TMPDIR/bar-shell-log"
+mkdir -p "$bar_fail_bin"
+: >"$bar_shell_log"
+printf '#!/bin/bash\nexit 1\n' >"$bar_fail_bin/omarchy-toggle"
+cat >"$bar_fail_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$BAR_SHELL_LOG"
+SH
+chmod +x "$bar_fail_bin/omarchy-toggle" "$bar_fail_bin/omarchy-shell"
+
+status=0
+HOME="$guard_home" BAR_SHELL_LOG="$bar_shell_log" PATH="$bar_fail_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-toggle-bar" on >/dev/null 2>&1 || status=$?
+(( status != 0 )) || fail "omarchy-toggle-bar propagates omarchy-toggle failure" "exit $status"
+[[ ! -s $bar_shell_log ]] ||
+  fail "omarchy-toggle-bar does not nudge the shell when omarchy-toggle fails" "$(<"$bar_shell_log")"
+pass "omarchy-toggle-bar propagates omarchy-toggle failure without nudging the shell"
