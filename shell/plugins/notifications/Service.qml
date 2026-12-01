@@ -11,14 +11,12 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import Quickshell.Services.Notifications
 import qs.Commons
-import qs.Commons as Commons
 
 import "Store.js" as Store
 import "Security.js" as Security
 import "Layout.js" as Layout
 import "Markup.js" as Markup
 import "Delivery.js" as Delivery
-import "Icons.js" as Icons
 
 Item {
   id: service
@@ -81,7 +79,9 @@ Item {
   //
   // Hyprland refuses direct scanout while any overlay-layer surface exists on
   // a monitor, so an idle canvas makes fullscreen games composite each frame.
-  // It steps aside under a fullscreen window until a card arrives.
+  // It steps aside under a fullscreen window. Ordinary notifications are
+  // silenced there (`quietReason`), so it maps only for cards that get
+  // through quiet.
   // Bumped after Hyprland's window snapshot refreshes, so fullscreenOn() re-evaluates.
   property int hyprRevision: 0
 
@@ -104,7 +104,22 @@ Item {
     for (var s = 0; s < Quickshell.screens.length; s++)
       if (String(Quickshell.screens[s].name) === name) screen = Quickshell.screens[s]
     var monitor = screen ? Hyprland.monitorFor(screen) : null
-    var workspace = monitor ? monitor.activeWorkspace : null
+    if (!monitor) return false
+    // A special workspace covers the active workspace beneath it, so check
+    // only the visible workspace's windows (mirroring BarModel.fullscreenOn).
+    var special = monitor.lastIpcObject ? monitor.lastIpcObject.specialWorkspace : null
+    var specialName = special && special.name ? String(special.name) : ""
+    if (specialName) {
+      var all = Hyprland.toplevels ? Hyprland.toplevels.values : []
+      for (var t = 0; t < all.length; t++) {
+        var toplevel = all[t]
+        if (!toplevel || !toplevel.workspace || toplevel.workspace.name !== specialName) continue
+        var topIpc = toplevel.lastIpcObject || {}
+        if ((Number(topIpc.fullscreen) & 2) !== 0) return true
+      }
+      return false
+    }
+    var workspace = monitor.activeWorkspace
     if (!workspace || !workspace.hasFullscreen) return false
     var windows = workspace.toplevels ? workspace.toplevels.values : []
     for (var i = 0; i < windows.length; i++) {
@@ -120,8 +135,12 @@ Item {
     target: Hyprland
     function onRawEvent(event) {
       switch (event.name) {
+      case "urgent":
+        service.raiseUrgent(String(event.data || ""))
+        break
       case "fullscreen": case "openwindow": case "closewindow": case "movewindowv2":
       case "activewindowv2": case "workspacev2": case "focusedmonv2": case "changefloatingmode":
+      case "activespecial": case "activespecialv2":
         hyprRefresh.restart()
       }
     }
@@ -130,7 +149,7 @@ Item {
   Timer {
     id: hyprRefresh
     interval: 100
-    onTriggered: { Hyprland.refreshToplevels(); hyprSettle.restart() }
+    onTriggered: { Hyprland.refreshMonitors(); Hyprland.refreshWorkspaces(); Hyprland.refreshToplevels(); hyprSettle.restart() }
   }
   Timer {
     id: hyprSettle
@@ -528,7 +547,7 @@ Item {
   // A move started after the jump settles on its own finish instead.
   function landed() { if (t >= 1) settled() }
 
-  readonly property var layout: { layoutRevision; return layoutWith(expanded, openDeck) }
+  readonly property var layout: { const _ = layoutRevision; return layoutWith(expanded, openDeck) }
 
   // The deck as it would stand with this deck open; the keyboard asks before
   // it moves.
@@ -629,10 +648,16 @@ Item {
       try { previous.tracked = false } catch (e) {}
     }
 
-    // Quiet still records it (unless ephemeral), straight to history.
-    var muted = Delivery.quietReason(row, doNotDisturb)
+    // Quiet (manual Do Not Disturb or a fullscreen window on the target display)
+    // still records it (unless ephemeral), straight to history.
+    var muted = Delivery.quietReason(row, doNotDisturb, fullscreenOn(targetDisplayName))
     if (muted) {
-      if (!Delivery.isEphemeral(row)) storeRecord(row, muted)
+      if (!Delivery.isEphemeral(row)) {
+        storeRecord(row, muted)
+        // Drop any earlier live snapshot so closing a superseded visible card
+        // cannot overwrite this newer update in history.
+        storeDrop(key)
+      }
       release(key)
       // A replacement for a card already on screen leaves that card as it was;
       // one still waiting to be shown is gone, and so is its saved row.
@@ -951,6 +976,7 @@ Item {
     var at = rowIndexFor(key)
     var actions = Security.parseExecActions(at >= 0 ? toasts.get(at).execActions : "")
     if (!actions || index < 0 || index >= actions.length) return
+    raiseUntil = 0
     Util.execArgv(actions[index].argv)
     closeToast(key, "activated")
   }
@@ -960,10 +986,38 @@ Item {
     if (!ref || !ref.actions) return false
     for (var i = 0; i < Math.min(ref.actions.length, Security.MAX_ACTIONS); i++) {
       if (String(ref.actions[i].identifier) === identifier) {
-        try { ref.actions[i].invoke(); return true } catch (e) { return false }
+        try { ref.actions[i].invoke() } catch (e) { return false }
+        // Copied: the row goes with its card, before the sender answers.
+        var at = rowIndexFor(key)
+        var row = at >= 0 ? toasts.get(at) : {}
+        raiseFor = { pid: Number(row.senderPid || 0), source: String(row.source || ""), app: String(row.app || "") }
+        raiseUntil = Date.now() + 3000
+        return true
       }
     }
     return false
+  }
+
+  // The sender answers an action by raising its window, which Hyprland only
+  // marks urgent: the click that asked for it landed here, so the sender has
+  // no input of its own to show. That click is the consent, so a window of
+  // the sender's going urgent right after an action is focused. Anyone else's
+  // is left alone, and leaves the sender's still to come.
+  property double raiseUntil: 0
+  property var raiseFor: null
+
+  function raiseUrgent(address) {
+    if (Date.now() > raiseUntil || !raiseFor) return
+    var want = "0x" + address
+    var pid = raiseFor.pid
+    var own = windowsForSource(raiseFor.source).concat(windowsForSource(raiseFor.app))
+    if (pid) own = own.concat(openWindows().filter(function(w) { return w.pid === pid }))
+    for (var i = 0; i < own.length; i++) {
+      if (own[i].address !== want) continue
+      raiseUntil = 0
+      focusWindow(own[i])
+      return
+    }
   }
 
   // ------------------------------------------------------- source routing
@@ -1046,9 +1100,12 @@ Item {
     return best
   }
 
-  function windowForSource(source) {
+  function windowForSource(source) { return mostRecent(windowsForSource(source)) }
+
+  // Every window showing the source, by the most telling match there is.
+  function windowsForSource(source) {
     var name = String(source || "").toLowerCase()
-    if (!name) return null
+    if (!name) return []
     var windows = openWindows()
     var i
 
@@ -1056,7 +1113,7 @@ Item {
     if (name.indexOf(".") > 0) {
       for (i = 0; i < windows.length; i++)
         if (windows[i].wmClass.toLowerCase().indexOf(name) >= 0) found.push(windows[i])
-      if (found.length) return mostRecent(found)
+      if (found.length) return found
 
       // A browser tab, then. Browsers only: "slack" in an editor's title is a filename.
       var brands = brandsOf(name)
@@ -1067,15 +1124,15 @@ Item {
           var title = windows[i].title.toLowerCase().replace(browserSuffix, "")
           if (wordIn(title, brands[b])) found.push(windows[i])
         }
-        if (found.length) return mostRecent(found)
+        if (found.length) return found
       }
-      return null
+      return []
     }
 
     // Not a host (an app name, say "Signal"): match whole web-app host
     // labels and native classes, never shorter than four characters.
     var slug = name.replace(/[^a-z0-9]+/g, "")
-    if (slug.length < 4) return null
+    if (slug.length < 4) return []
     // Several words also match a class ending in them: "Telegram Desktop" is
     // org.telegram.desktop, "Brave Browser" brave-browser.
     var words = name.split(/[^a-z0-9]+/).filter(function(w) { return w })
@@ -1091,7 +1148,7 @@ Item {
       for (var l = 0; l < labels.length; l++)
         if (labels[l] === slug) { found.push(windows[i]); break }
     }
-    return mostRecent(found)
+    return found
   }
 
   // By address, because a class is not an identity.
@@ -1104,6 +1161,8 @@ Item {
   // A click: Omarchy's own --exec command first, then the sender's default
   // action, then its window, then its site.
   function activate(key, instant) {
+    // A newer choice outranks the answer still owed to an older one.
+    raiseUntil = 0
     var at = rowIndexFor(key)
     var row = at >= 0 ? toasts.get(at) : null
     var argv = Security.parseExecArgv(row ? row.execArgv : "")
@@ -1551,7 +1610,9 @@ Item {
       color: "transparent"
 
       WlrLayershell.namespace: "omarchy-notifications"
-      WlrLayershell.layer: WlrLayer.Overlay
+      // Below the boot cover, which is also an overlay, until it has gone.
+      WlrLayershell.layer: service.shell && service.shell.bootIntro && service.shell.bootIntro.startupPending
+        ? WlrLayer.Top : WlrLayer.Overlay
       readonly property bool takesKeyboard: service.keyboardMode && service.targetDisplayName === String(modelData.name)
       WlrLayershell.keyboardFocus: takesKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
       exclusionMode: ExclusionMode.Ignore
@@ -1598,6 +1659,7 @@ Item {
             hoverEnabled: true
             acceptedButtons: Qt.NoButton
             propagateComposedEvents: true
+            cursorShape: containsMouse && !service.keyboardMode && service.hoverKey !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor
 
             // The cards cannot see hover under this region, so they are told.
             function hoverAt(x, y) {

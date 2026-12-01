@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Io
 
 // The theme's colors for the splash and the login screen, as
-// omarchy-theme-set-login-colors writes them, with the default theme's (Tokyo
+// omarchy-theme-set-splash-colors writes them, with the default theme's (Tokyo
 // Night's) for any it leaves out. The boot splash's copy comes off the unencrypted ESP,
 // so anything but a known key with a #rrggbb value is ignored.
 Scope {
@@ -14,8 +14,8 @@ Scope {
   readonly property var colors: {
     const result = {
       background: "#1a1b26",
-      foreground: "#a9b1d6",
-      accent: "#7aa2f7",
+      foreground: "#c0caf5",
+      accent: "#a8cd76",
       error: "#f7768e"
     }
     for (const line of file.text().split("\n")) {

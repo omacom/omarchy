@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "டாக்"
   },
-  "appearance.dock.autohide": {
-    "label": "தானாக மறையும் Dock"
-  },
-  "appearance.dock.always-on": {
-    "label": "எப்போதும் தெரியும் Dock"
-  },
   "appearance.dock.position": {
     "label": "Dock நிலை"
   },
@@ -1438,5 +1432,65 @@
   },
   "setup.security.passwordless-login": {
     "label": "கடவுச்சொல்லற்ற உள்நுழைவு"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock தெரிவுநிலை"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "டாக்கைக் காட்டு"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "பயன்பாட்டில் டாக்கை மறை"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "டாக்கை மறை"
+  },
+  "install.gaming.tools": {
+    "label": "விளையாட்டு கருவிகள்",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "விளையாட்டு கருவிகள்",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "டாக்"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "டாக்கை முடக்கு"
+  },
+  "update.process.browser": {
+    "label": "உலாவி"
+  },
+  "setup.region.edition": {
+    "label": "பதிப்பு",
+    "description": "சீனா அல்லது உலகளாவிய செயலிகள், விரைவு விசைகள், மிர்ரர்கள்"
+  },
+  "setup.region.edition.global": {
+    "label": "உலகளாவிய"
+  },
+  "setup.region.edition.cn": {
+    "label": "சீனா"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock பின்னணி"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "பின்னணி முடக்கு"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "பின்னணி இயக்கு"
   }
 }

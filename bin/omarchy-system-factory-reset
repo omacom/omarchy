@@ -420,6 +420,18 @@ reset_luks_slot() {
     grep -o 'Key slot [0-9]* unlocked' | grep -o '[0-9]*' | head -1 || true
 }
 
+# Minimal PBKDF cost for the throwaway provisioning slot: it is a random
+# high-entropy keyfile stored in the initramfs and retired on first boot.
+reset_throwaway_pbkdf_args() {
+  local dump
+  dump=$(LC_ALL=C cryptsetup luksDump "$1" 2>/dev/null) || return 0
+  if grep -q '^Keyslots:' <<<"$dump"; then
+    printf '%s\n' --pbkdf=pbkdf2 --pbkdf-force-iterations=1000
+  elif grep -q '^Key Slot [0-9]' <<<"$dump"; then
+    printf '%s\n' --pbkdf-force-iterations=1000
+  fi
+}
+
 # Add the throwaway slot where the platform's boot package owns the unlock.
 # Called once reset-verify passed, so a failed rebuild adds no credential.
 # reset-commit writes the boot-time key only once the factory root is active:
@@ -428,9 +440,11 @@ reset_luks_slot() {
 add_reset_luks_slot() {
   local -
   set +x
+  local -a pbkdf_args=()
   [[ -n ${RESET_LUKS_DEVICE:-} && -n ${RESET_LUKS_AUTH:-} && -n ${RESET_THROWAWAY:-} ]] || fail "the reset is missing its throwaway passphrase"
+  mapfile -t pbkdf_args < <(reset_throwaway_pbkdf_args "$RESET_LUKS_DEVICE")
   RESET_LUKS_ADDED=1
-  { cryptsetup luksAddKey --key-file <(printf '%s' "$RESET_LUKS_AUTH") "$RESET_LUKS_DEVICE" <(printf '%s' "$RESET_THROWAWAY") ; } 2>>"$LOG_FILE" ||
+  { cryptsetup luksAddKey "${pbkdf_args[@]}" --key-file <(printf '%s' "$RESET_LUKS_AUTH") "$RESET_LUKS_DEVICE" <(printf '%s' "$RESET_THROWAWAY") ; } 2>>"$LOG_FILE" ||
     fail "could not add the throwaway LUKS keyslot"
   RESET_LUKS_SLOT=$(reset_luks_slot)
   [[ -n $RESET_LUKS_SLOT ]] || fail "could not identify the throwaway LUKS keyslot"
@@ -482,8 +496,10 @@ stage_luks_rekey() {
   RESET_THROWAWAY=$passphrase
   if [[ $RESET_BOOT == "generic" ]]; then
     # Revoked like the platform's slot if the reset fails before activation.
+    local -a pbkdf_args=()
+    mapfile -t pbkdf_args < <(reset_throwaway_pbkdf_args "$device")
     RESET_LUKS_ADDED=1
-    cryptsetup luksAddKey --key-file <(printf '%s' "$current") "$device" <(printf '%s' "$passphrase")
+    cryptsetup luksAddKey "${pbkdf_args[@]}" --key-file <(printf '%s' "$current") "$device" <(printf '%s' "$passphrase")
   fi
 
   install -d -m 755 "$next$PROVISIONING_DIR"

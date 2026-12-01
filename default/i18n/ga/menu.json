@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "Duga"
   },
-  "appearance.dock.autohide": {
-    "label": "Uathfholaigh duga"
-  },
-  "appearance.dock.always-on": {
-    "label": "Duga i gcónaí air"
-  },
   "appearance.dock.position": {
     "label": "Suíomh duga"
   },
@@ -1438,5 +1432,65 @@
   },
   "setup.security.passwordless-login": {
     "label": "Logáil Isteach Gan Pasfhocal"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Infheictheacht an Duga"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Taispeáin an Duga"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Folaigh an Duga ar Aip"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Folaigh an Duga"
+  },
+  "install.gaming.tools": {
+    "label": "Uirlisí Cluichí",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Uirlisí Cluichí",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Duga"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Díchumasaigh an Duga"
+  },
+  "update.process.browser": {
+    "label": "Brabhsálaí"
+  },
+  "setup.region.edition": {
+    "label": "Eagrán",
+    "description": "Aipeanna, aicearraí agus scátháin na Síne nó domhanda"
+  },
+  "setup.region.edition.global": {
+    "label": "Domhanda"
+  },
+  "setup.region.edition.cn": {
+    "label": "An tSín"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Cúlra an Duga"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Cúlra As"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Cúlra Ar"
   }
 }

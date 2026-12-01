@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Dock auto-ausblenden"
-  },
-  "appearance.dock.always-on": {
-    "label": "Dock immer sichtbar"
-  },
   "appearance.dock.position": {
     "label": "Dock-Position"
   },
@@ -1438,5 +1432,65 @@
   },
   "setup.security.passwordless-login": {
     "label": "Passwortlose Anmeldung"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock-Sichtbarkeit"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Dock anzeigen"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Dock bei App ausblenden"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Dock ausblenden"
+  },
+  "install.gaming.tools": {
+    "label": "Gaming-Tools",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Gaming-Tools",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Dock deaktivieren"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Edition",
+    "description": "Apps, Tastaturkürzel und Spiegelserver für China oder weltweit"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock-Hintergrund"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Hintergrund aus"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Hintergrund ein"
   }
 }
