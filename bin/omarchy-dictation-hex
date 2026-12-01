@@ -72,8 +72,7 @@ cancel() {
   if (( result == 0 || result == not_running )) || hex_idle; then
     return 0
   else
-    printf '%s
-' "$error" >&2
+    [[ -n $error ]] && printf '%s\n' "$error" >&2
     return "$result"
   fi
 }

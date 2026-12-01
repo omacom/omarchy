@@ -434,6 +434,9 @@ status=0
 grep -v -e '^--' -e '^hl\.layer_rule(' -e '^$' "$overlays" || status=$?
 ((status == 1)) || fail "apps/superwhisper.lua must hold only layer rules (grep status $status)"
 status=0
+grep -n -E 'dofile|loadfile|loadstring|load\(|require|io\.|os\.|package\.' "$overlays" || status=$?
+((status == 1)) || fail "apps/superwhisper.lua must not load or run anything (grep status $status)"
+status=0
 grep -rlPz "io\.popen\((?:[^()]|\([^()]*\))*,\s*[\"']w" "$ROOT/default/hypr" "$ROOT/config/hypr" || status=$?
 ((status == 1)) || fail "Hyprland's config must not keep a write pipe open (grep status $status)"
 pass "Hyprland's config loads no dictation backend integration and keeps no write pipe open"

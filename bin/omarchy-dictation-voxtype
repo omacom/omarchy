@@ -11,6 +11,7 @@ settle() {
     [[ $(voxtype status) != "recording" ]] && return 0
     sleep 0.05
   done
+  return 0
 }
 
 case "${1:-}" in
