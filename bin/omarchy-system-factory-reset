@@ -231,6 +231,9 @@ commit_systemd_boot_return() {
         log "Could not make Limine the fallback boot loader"
     fi
   done
+  # Limine starts Windows from its own ESP, so systemd-boot's copy goes.
+  [[ ! -f $ESP_MNT/EFI/Microsoft/.omarchy-copy ]] || rm -rf "${ESP_MNT:?}/EFI/Microsoft"
+  rm -rf "$ESP_MNT/EFI/.omarchy-windows-new" "$ESP_MNT/EFI/.omarchy-windows-old" "$ESP_MNT"/loader/omarchy-windows* "$ESP_MNT"/loader/loader.conf.??????
   rm -rf "${ESP_MNT:?}/EFI/systemd" "$ESP_MNT/loader/loader.conf"
   if ((other_install)); then
     cp -a "$(boot_store)/backup/esp/systemd" "$ESP_MNT/EFI/systemd" || log "Could not put back the other installation's systemd-boot"

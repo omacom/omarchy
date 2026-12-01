@@ -254,11 +254,12 @@ preflight() {
   ((free > 2 * 1024 * 1024 * 1024)) || problem "The root filesystem needs 2 GB free for boot images."
 
   # Other operating systems Limine starts. systemd-boot finds Windows on this
-  # ESP by itself; anything else moves to the firmware's boot menu.
+  # ESP by itself, and omarchy-boot-windows brings it over from one of its own;
+  # anything else moves to the firmware's boot menu.
   local entry
   while IFS= read -r entry; do
     [[ -n $entry ]] || continue
-    if [[ $entry == *Windows* && -f $ESP/EFI/Microsoft/Boot/bootmgfw.efi ]]; then
+    if [[ $entry == *Windows* ]] && { [[ -f $ESP/EFI/Microsoft/Boot/bootmgfw.efi ]] || omarchy-boot-windows found; }; then
       note "Windows stays in the boot menu."
     else
       note "\"$entry\" won't be in systemd-boot's menu; start it from the firmware's boot menu instead."

@@ -1,0 +1,350 @@
+#!/bin/bash
+
+# omarchy:summary=Keep Windows in systemd-boot's menu when it boots from an EFI system partition of its own
+# omarchy:args=sync | found | status
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# systemd-boot lists only what is on the ESP it starts from, and finds Windows
+# by EFI/Microsoft/Boot/bootmgfw.efi there. Windows installed before Omarchy
+# keeps an ESP of its own, too small for Omarchy's boot images, so its
+# EFI/Microsoft is copied onto Omarchy's, refreshed at every boot when Windows
+# changed it, and removed once Windows is gone. Only a copy this made, marked
+# .omarchy-copy, is ever replaced or removed.
+
+set -euo pipefail
+
+STORE=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}
+# The EFI system partition: /efi where an install put it there (an
+# unencrypted install into free space), /boot everywhere else.
+ESP=${OMARCHY_BOOT_ESP:-$([[ $(findmnt -n -o FSTYPE --mountpoint /efi 2>/dev/null) == "vfat" ]] && echo /efi || echo /boot)}
+LOCK=${OMARCHY_BOOT_LOCK:-/run/omarchy-boot.lock}
+EFIVARS=${OMARCHY_BOOT_EFIVARS:-/sys/firmware/efi/efivars}
+EFI_GLOBAL=8be4df61-93ca-11d2-aa0d-00e098032b8c
+ESP_TYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+COPY=$ESP/EFI/Microsoft
+MARKER=$COPY/.omarchy-copy
+STAGING=$ESP/EFI/.omarchy-windows-new
+OLD=$ESP/EFI/.omarchy-windows-old
+# What this changed in loader.conf, kept beside it so the two move together.
+RECORD=$ESP/loader/omarchy-windows
+# The menu shows this long while Windows is in it, where it was Omarchy's
+# hidden default; a timeout the user chose is left alone.
+WINDOWS_TIMEOUT=5
+MOUNT=""
+SOURCE=""
+WINDOWS_DEVICE=""
+# Set when an ESP couldn't be read, so Windows may still be there.
+UNREADABLE=0
+
+cleanup() {
+  if [[ -n $MOUNT ]]; then
+    umount "$MOUNT" 2>/dev/null || true
+    rmdir "$MOUNT" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
+
+log() {
+  echo "omarchy-boot-windows: $*"
+}
+
+state_phase() {
+  sed -n 's/^phase=//p' "$STORE/state" 2>/dev/null | tail -1
+}
+
+record_get() {
+  sed -n "s/^$1=//p" "$RECORD" 2>/dev/null | tail -1
+}
+
+record_set() {
+  { grep -v "^$1=" "$RECORD" 2>/dev/null || true; [[ -z $2 ]] || echo "$1=$2"; } >"$RECORD.new"
+  if [[ -s $RECORD.new ]]; then
+    mv -f "$RECORD.new" "$RECORD"
+  else
+    rm -f "$RECORD.new" "$RECORD"
+  fi
+}
+
+# ESPs other than Omarchy's own on fixed drives, the copy's source first, then
+# those on Omarchy's disk, then the rest.
+candidate_esps() {
+  local own own_disk previous
+  own=$(findmnt -n -o SOURCE --mountpoint "$ESP" 2>/dev/null || true)
+  own_disk=$(lsblk -no PKNAME "$own" 2>/dev/null || true)
+  previous=$(sed -n 's/^source=//p' "$MARKER" 2>/dev/null || true)
+  # Key="value" pairs, since -r drops empty columns. A filesystem type udev
+  # hasn't probed yet is left for the vfat mount to decide.
+  lsblk -Ppno PATH,PARTTYPE,FSTYPE,PARTUUID,PKNAME,RM,HOTPLUG 2>/dev/null |
+    awk -v own="$own" -v disk="${own_disk:+/dev/$own_disk}" -v previous="$previous" -v type="$ESP_TYPE" '
+      {
+        split("", f); s = $0
+        while (match(s, /[A-Z]+="[^"]*"/)) {
+          kv = substr(s, RSTART, RLENGTH); eq = index(kv, "=")
+          f[substr(kv, 1, eq - 1)] = substr(kv, eq + 2, length(kv) - eq - 2)
+          s = substr(s, RSTART + RLENGTH)
+        }
+        if (tolower(f["PARTTYPE"]) != type || (f["FSTYPE"] != "vfat" && f["FSTYPE"] != "") || f["PATH"] == own ||
+          f["RM"] != "0" || f["HOTPLUG"] != "0") next
+        rank = (f["PARTUUID"] != "" && f["PARTUUID"] == previous) ? 0 : (f["PKNAME"] == disk ? 1 : 2)
+        print rank, f["PATH"]
+      }' | sort -k1,1n -s | cut -d' ' -f2
+}
+
+# The first candidate holding Windows Boot Manager, read where its root is
+# already mounted or mounted read-only at $MOUNT; its EFI/Microsoft goes in
+# $SOURCE. When the copy's own source can't be read, or a mount won't let go,
+# it stops there with UNREADABLE set, so the copy is neither replaced nor removed.
+find_windows() {
+  local device where previous candidates
+  previous=$(sed -n 's/^source=//p' "$MARKER" 2>/dev/null || true)
+  if ! candidates=$(candidate_esps); then
+    UNREADABLE=1
+    return 1
+  fi
+  for device in $candidates; do
+    # findmnt -r writes a space in a mountpoint as \x20.
+    where=$(findmnt -rn -o TARGET,FSROOT --source "$device" 2>/dev/null | awk '$2 == "/" { print $1; exit }' || true)
+    where=$(printf '%b' "$where")
+    if [[ -z $where ]]; then
+      [[ -n $MOUNT ]] || MOUNT=$(mktemp -d /run/omarchy-boot-windows.XXXXXX)
+      if ! mount -t vfat -o ro,nodev,nosuid,noexec "$device" "$MOUNT" 2>/dev/null; then
+        UNREADABLE=1
+        [[ -z $previous || $(lsblk -no PARTUUID "$device" 2>/dev/null) != "$previous" ]] || return 1
+        continue
+      fi
+      where=$MOUNT
+    fi
+    if [[ -f $where/EFI/Microsoft/Boot/bootmgfw.efi ]]; then
+      SOURCE=$where/EFI/Microsoft
+      WINDOWS_DEVICE=$device
+      return 0
+    fi
+    if [[ $where == "$MOUNT" ]] && ! umount "$MOUNT"; then
+      UNREADABLE=1
+      return 1
+    fi
+  done
+  return 1
+}
+
+# Every file under a directory with its checksum, the copy's marker aside.
+manifest() {
+  (cd "$1" && find . -type f ! -name .omarchy-copy -print0 | sort -z | xargs -0 -r sha256sum)
+}
+
+largest_boot_image() {
+  local file size largest=$((80 * 1024 * 1024))
+  for file in "$ESP"/EFI/Linux/*.efi; do
+    [[ -f $file ]] || continue
+    size=$(stat -c %s "$file")
+    ((size > largest)) && largest=$size
+  done
+  echo "$largest"
+}
+
+# Copies Windows' EFI/Microsoft beside the old copy and swaps it in by renames,
+# only when Windows changed it, so an ordinary boot writes nothing to the ESP.
+# Room for two boot images stays free, so the copy never starves a kernel update.
+# Every step is checked by hand: the caller's || turns errexit off in here.
+copy_windows() {
+  local want have="" need free spare
+  [[ ! -e $OLD ]] || return 1
+  rm -rf "$STAGING"
+  want=$(manifest "$SOURCE")
+  [[ ! -f $MARKER ]] || have=$(manifest "$COPY")
+  [[ $want != "$have" ]] || return 0
+
+  # The staged copy sits beside the old one until the swap, each file taking
+  # up to a cluster more on Omarchy's ESP than its bytes.
+  local bytes files cluster
+  bytes=$(du -s -b "$SOURCE" | cut -f1) && files=$(find "$SOURCE" | wc -l) && cluster=$(stat -f -c %S "$ESP") &&
+    [[ $bytes =~ ^[0-9]+$ && $files =~ ^[0-9]+$ && $cluster =~ ^[0-9]+$ ]] || { log "couldn't size Windows' boot files"; return 1; }
+  need=$((bytes + (files + 1) * cluster))
+  free=$(df --output=avail -B1 "$ESP" | tail -1)
+  spare=$((2 * $(largest_boot_image) + 64 * 1024 * 1024))
+  if ((free - need < spare)); then
+    log "the ESP has no room for Windows' boot files beside Omarchy's boot images"
+    return 1
+  fi
+
+  if ! cp -r --preserve=timestamps "$SOURCE" "$STAGING" ||
+    ! printf 'source=%s\n' "$(lsblk -no PARTUUID "$WINDOWS_DEVICE" 2>/dev/null)" >"$STAGING/.omarchy-copy" ||
+    [[ $(manifest "$STAGING") != "$want" ]]; then
+    rm -rf "$STAGING"
+    log "copying Windows' boot files failed"
+    return 1
+  fi
+  if ! sync -f "$STAGING"; then
+    rm -rf "$STAGING"
+    log "the copy of Windows' boot files didn't reach the disk"
+    return 1
+  fi
+  if [[ -d $COPY ]] && ! mv "$COPY" "$OLD"; then
+    rm -rf "$STAGING"
+    return 1
+  fi
+  if ! mv "$STAGING" "$COPY"; then
+    [[ ! -d $OLD ]] || mv "$OLD" "$COPY"
+    rm -rf "$STAGING"
+    return 1
+  fi
+  # The new copy is on disk before the old one goes.
+  if ! sync -f "$COPY"; then
+    log "the new copy of Windows' boot files didn't reach the disk; the old one stays"
+    return 1
+  fi
+  rm -rf "$OLD"
+  log "copied Windows Boot Manager from $WINDOWS_DEVICE"
+}
+
+# A swap cut short by a power loss left the last good copy aside: put it back.
+recover_copy() {
+  if [[ -d $OLD && ! -e $COPY ]]; then
+    mv "$OLD" "$COPY"
+  elif [[ -d $OLD ]] && sync -f "$COPY"; then
+    rm -rf "$OLD"
+  fi
+  rm -rf "$STAGING"
+}
+
+remove_copy() {
+  [[ -f $MARKER ]] || return 0
+  rm -rf "$COPY"
+  sync -f "$ESP" 2>/dev/null || sync
+  log "Windows is gone, so its copied boot files went too"
+}
+
+# systemd-boot 262's reboot-for-bitlocker refuses to start Windows at all
+# unless it finds a TPM, a BitLocker drive and a "Windows Boot Manager" in
+# BootOrder, so it is only turned on where all three are there.
+bitlocker_through_firmware() {
+  [[ -e /sys/class/tpm/tpm0 ]] || return 1
+  bitlocker_drive || return 1
+  windows_in_boot_order
+}
+
+# A drive with the signature systemd-boot looks for, -FVE-FS- at byte 3, which
+# BitLocker To Go doesn't carry.
+bitlocker_drive() {
+  local device
+  for device in $(blkid -t TYPE=BitLocker -o device 2>/dev/null); do
+    [[ $(dd if="$device" bs=1 skip=3 count=8 status=none 2>/dev/null) != "-FVE-FS-" ]] || return 0
+  done
+  return 1
+}
+
+# A Boot#### in BootOrder whose description is exactly "Windows Boot Manager",
+# read from the variables as systemd-boot reads them: the description is the
+# UTF-16 string after the variable's attributes, the option's attributes and
+# its device path length. systemd-boot asks for Boot%04x, lower case, which
+# case-sensitive firmware only finds for a number without letters.
+windows_in_boot_order() {
+  local num var want
+  [[ -r $EFIVARS/BootOrder-$EFI_GLOBAL ]] || return 1
+  # The description's UTF-16 bytes and its terminating NUL, compared raw.
+  want=$({ printf 'Windows Boot Manager' | iconv -f UTF-8 -t UTF-16LE; printf '\0\0'; } | od -An -tx1 -v | tr -d ' \n')
+  for num in $(tail -c +5 "$EFIVARS/BootOrder-$EFI_GLOBAL" | od -An -tx2 -v); do
+    [[ $num =~ ^[0-9]{4}$ ]] || continue
+    var=$EFIVARS/Boot$num-$EFI_GLOBAL
+    [[ -r $var ]] || continue
+    [[ $(tail -c +11 "$var" | head -c $((${#want} / 2)) | od -An -tx1 -v | tr -d ' \n') != "$want" ]] || return 0
+  done
+  return 1
+}
+
+# loader.conf shows the menu while Windows is in it, and sends BitLocker
+# through the firmware where systemd-boot can; what this changed is recorded in
+# the boot store, so it never undoes a setting the user made.
+loader_menu() {
+  local windows=$1 conf=$ESP/loader/loader.conf tmp
+  [[ -f $conf ]] || return 0
+  # A change is recorded before loader.conf carries it and forgotten only
+  # after loader.conf has let it go, so nothing it set is ever left unowned.
+  local forget=()
+  tmp=$(mktemp "$conf.XXXXXX")
+  cp "$conf" "$tmp"
+  if ((windows)) && grep -qx 'timeout 0' "$tmp"; then
+    record_set raised_timeout 1
+    sed -i "s/^timeout 0$/timeout $WINDOWS_TIMEOUT/" "$tmp"
+  elif ((!windows)) && [[ $(record_get raised_timeout) == 1 ]]; then
+    sed -i "s/^timeout $WINDOWS_TIMEOUT$/timeout 0/" "$tmp"
+    forget+=(raised_timeout)
+  fi
+  if ((windows)) && bitlocker_through_firmware; then
+    if ! grep -q '^[[:space:]]*reboot-for-bitlocker[[:space:]]' "$tmp"; then
+      record_set bitlocker 1
+      echo "reboot-for-bitlocker yes" >>"$tmp"
+    fi
+  elif [[ $(record_get bitlocker) == 1 ]]; then
+    sed -i '/^reboot-for-bitlocker yes$/d' "$tmp"
+    forget+=(bitlocker)
+  fi
+  if cmp -s "$tmp" "$conf"; then
+    rm -f "$tmp"
+  else
+    if ! sync -f "$tmp"; then
+      rm -f "$tmp"
+      return 1
+    fi
+    mv -f "$tmp" "$conf"
+  fi
+  # On disk, whether this run or an earlier one wrote it, before it is forgotten.
+  if ((${#forget[@]})); then
+    sync -f "$conf" || return 1
+  fi
+  local key
+  for key in "${forget[@]}"; do record_set "$key" ""; done
+}
+
+with_lock() {
+  mkdir -p "$(dirname "$LOCK")"
+  exec 9>"$LOCK"
+  flock -w "${OMARCHY_BOOT_LOCK_WAIT:-300}" 9 || { log "another boot image update is still running"; return 1; }
+}
+
+cmd_sync() {
+  # Only once the machine boots systemd-boot for good: mid-switch, the ESP's
+  # room belongs to the images the finish still has to publish.
+  [[ $(omarchy-boot-backend) == "systemd-boot" && $(state_phase) == "active" ]] || return 0
+  findmnt -n --mountpoint "$ESP" >/dev/null || { log "the ESP isn't mounted at $ESP"; return 1; }
+  with_lock
+  recover_copy
+
+  if [[ -d $COPY && ! -f $MARKER ]]; then
+    # Windows' own files on this ESP, which systemd-boot lists by itself.
+    :
+  elif find_windows; then
+    copy_windows || true
+  elif ((UNREADABLE)); then
+    log "an EFI system partition couldn't be read, so the copy of Windows' boot files stays"
+  else
+    remove_copy
+  fi
+  if [[ -f $COPY/Boot/bootmgfw.efi ]]; then
+    loader_menu 1
+  else
+    loader_menu 0
+  fi
+}
+
+cmd_status() {
+  if ((EUID != 0)); then exec sudo "$0" status; fi
+  if [[ -f $MARKER ]]; then
+    echo "Windows: copied from $(sed -n 's/^source=//p' "$MARKER")"
+  elif [[ -f $COPY/Boot/bootmgfw.efi ]]; then
+    echo "Windows: on this ESP"
+  else
+    echo "Windows: none"
+  fi
+}
+
+case ${1:-} in
+sync) cmd_sync ;;
+found) find_windows ;;
+status) cmd_status ;;
+*)
+  echo "Usage: omarchy-boot-windows sync | found | status" >&2
+  exit 2
+  ;;
+esac

@@ -62,6 +62,21 @@ Update > Secure Bootloader (`omarchy-update-secure-bootloader`) is how a person 
 
 `omarchy-boot-switch revert` undoes everything before `active`. Snapshots taken before the switch have no systemd-boot entry and can't be restored, since their roots expect Limine, so the finish deletes them. Factory reset is unaffected: it clones `@factory`, a top-level subvolume that is not a snapper snapshot.
 
+## Windows
+
+systemd-boot lists only what is on the ESP it starts from, and finds Windows by `EFI/Microsoft/Boot/bootmgfw.efi` there. Windows installed first keeps an ESP of its own, typically 100 to 260 MB, too small for Omarchy's boot images, so a dual-boot machine has two. `omarchy-boot-windows sync`, run at every boot by `omarchy-boot-confirm.service` after `confirm`:
+
+- runs only once the switch is `active`, never while the finish still needs the ESP's room;
+- looks at the other vfat ESPs on fixed drives, the copy's source first, then Omarchy's disk, reading one already mounted where it is and mounting the rest read-only;
+- copies Windows' `EFI/Microsoft` onto Omarchy's ESP when the files differ from the copy, by checksum, so an ordinary boot writes nothing; the new copy is staged and swapped in by renames, marked `.omarchy-copy`, and only taken when room for two boot images stays free;
+- never touches an `EFI/Microsoft` it didn't make, and removes its own once Windows is gone, but not when an ESP couldn't be read;
+- raises Omarchy's hidden `timeout 0` to 5 seconds while Windows is in the menu and puts it back after, never changing a timeout the user set;
+- sets `reboot-for-bitlocker yes` only where a TPM, a BitLocker drive and a "Windows Boot Manager" in `BootOrder` are all there. systemd-boot then sends Windows through that firmware entry to its own, current boot manager with the measurements BitLocker sealed; without all three, systemd-boot 262 refuses to start Windows at all with that option set.
+
+What it changed in `loader.conf` is recorded beside it in `loader/omarchy-windows`, so the two move together. A swap cut short by a power loss is undone at the next boot. A factory reset back to Limine removes the copy, since Limine starts Windows from its own ESP. Without BitLocker, Windows starts from the copy, which trails a Windows update until Omarchy next boots.
+
+`omarchy-boot-switch --check` says Windows stays in the menu when it will be copied.
+
 ## Installed with systemd-boot
 
 `omarchy-boot-switch install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]` sets up a machine that never had Limine, straight to `active`. The ISO runs it in the new root once every boot drop-in is written, after swapping the image's `omarchy-boot` for `omarchy-boot-systemd` and registering the "Omarchy Boot" entry itself. It:

@@ -9,6 +9,9 @@ ConditionPathExists=/var/lib/omarchy/boot/state
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/omarchy-boot-switch confirm
+# Then keep Windows on its own ESP in systemd-boot's menu, now that a switch
+# that just finished has made this machine one that boots it.
+ExecStart=-/usr/bin/omarchy-boot-windows sync
 
 [Install]
 WantedBy=multi-user.target

@@ -33,7 +33,9 @@ Confirm that everything looks good and wait for the install to finish like norma
 
 ## Adding Other Installs to the Bootloader
 
-When you finish your Omarchy install, you'll notice that the Limine bootloader is the default now. With this, you can also add options to Limine for your other installs such as Windows.
+When you finish your Omarchy install, its boot menu starts Omarchy by default. On a machine that boots systemd-boot, Windows is already in that menu: Omarchy finds it on its own partition, keeps it there through Windows updates, and shows the menu for five seconds at every start, so pick **Windows Boot Manager** with the arrow keys and Enter. With BitLocker on, picking Windows restarts once into Windows' own boot manager, so Windows doesn't ask for its recovery key. `omarchy-boot-backend` tells you which boot loader you have.
+
+On a machine that boots Limine, you can add options to Limine for your other installs such as Windows.
 
 To add other operating systems, run `limine-scan` and follow the prompts to add the entries you want to your Limine config. The boot menu stays hidden by default and starts Omarchy after one second. To choose Windows or another entry, press any key as soon as Limine starts; when the menu appears, use the arrow keys to select an entry and press Enter. If Omarchy starts before you press a key, restart and try again.
 
