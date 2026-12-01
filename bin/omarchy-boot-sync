@@ -1145,6 +1145,8 @@ cmd_restore_stage() {
       die "$source predates Secure Boot support; disable Secure Boot before restoring it"
     [[ -x $source_path/usr/bin/sbverify ]] ||
       die "$source lacks sbsigntools (sbverify); disable Secure Boot before restoring it"
+    verify_signed_efi "$source_path/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed" ||
+      die "$source lacks a trusted signed systemd-boot loader; disable Secure Boot before restoring it"
     verify_signed_efi "$(image_dir "$image")/vmlinuz" ||
       die "$source uses an unsigned kernel ($image) and cannot be restored while Secure Boot is enabled"
     verify_signed_efi "$(image_dir "$live")/vmlinuz" ||
@@ -1338,7 +1340,7 @@ cmd_secure_check() {
   local preferred live oneshot
   oneshot=$(efivar_string LoaderEntryOneShot)
   if [[ $oneshot == omarchy-"$(namespace)"-*.efi* ]]; then
-    die "a one-shot UKI boot entry ($oneshot) is armed; reboot or clear it with 'sudo bootctl set-oneshot ""' before enabling Secure Boot"
+    die "a one-shot UKI boot entry ($oneshot) is armed; reboot or run: sudo bootctl set-oneshot ''"
   fi
   preferred=$(preferred_kernel "$(live_root)")
   live=$(current_image "$preferred")
@@ -1354,6 +1356,7 @@ cmd_secure_enable() {
   OMARCHY_BOOT_DEFER_DEFAULT=1 MODE_OVERRIDE=enabled cmd_sync
   OMARCHY_BOOT_DEFER_DEFAULT=1 MODE_OVERRIDE=enabled cmd_verify
   rm -f "$STORE/pending-default"
+  sync_signed_loader
   state_set secure_boot enabled
   cmd_sync
   cmd_verify

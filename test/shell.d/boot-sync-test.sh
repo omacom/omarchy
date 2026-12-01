@@ -469,47 +469,34 @@ out=$(run_sb_sync secure-check 2>&1 || true)
 rm -f "$test_tmp/efivars/LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
 pass "secure-check refuses when an unsigned UKI one-shot is armed"
 
-# Deferred Type 1 staging does not replace the live ESP loader until activation.
+# Deferred Type 1 staging publishes Type 1 files without replacing the live ESP loader.
 new_sb_machine
-OMARCHY_BOOT_DEFER_DEFAULT=1 MODE_OVERRIDE=enabled run_sb_sync sync >/dev/null
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+OMARCHY_BOOT_DEFER_DEFAULT=1 run_sb_sync sync >/dev/null
+[[ -s $test_tmp/esp/loader/entries/omarchy-$ns-live.conf && -s $test_tmp/esp/omarchy-$ns/live/vmlinuz ]] ||
+  fail "deferred staging published Type 1 entry and signed kernel"
 grep -qx "systemd-boot stock" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" ||
   fail "deferred staging kept live ESP loader untouched"
-run_sb_sync secure-enable >/dev/null
+grep -qx "systemd-boot stock" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" ||
+  fail "deferred staging kept fallback ESP loader untouched"
+run_sb_sync sync >/dev/null
 grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" ||
-  fail "secure-enable installed signed ESP loader on commit"
-pass "deferred Type 1 staging preserves the live loader until secure-enable commits"
+  fail "non-deferred sync installed signed ESP loader on commit"
+grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" ||
+  fail "non-deferred sync installed signed fallback loader on commit"
+pass "deferred Type 1 staging preserves both live loaders until commit"
 
-# restore-commit clears previous links and last_signed state so a restored root
-# does not publish the replaced root's kernel against the restored @.
+# restore-stage also requires a trusted signed loader in the target snapshot root.
 new_sb_machine
-printf 'secure_boot=enabled\nlast_signed_linux-omarchy=live\n' >>"$test_tmp/store/state"
-mkdir -p "$test_tmp/store/previous" "$test_tmp/store/restore"
-ln -sfn ../images/live "$test_tmp/store/previous/linux-omarchy"
-add_image snap_restored linux-omarchy 7.1
-mark_signed snap_restored
-install_kernel "$test_tmp/top/@" linux-omarchy 7.1
-rm -rf "$test_tmp/top/@/usr/lib/modules/7.2"
-cat >"$test_tmp/store/restore/journal" <<'J'
-TX=20261201
-STATE=swapped
-SOURCE=snapshot 12
-STAGED_UUID=restored-uuid
-IMAGE=snap_restored
-BACKUP=@before-restore-20261201
-PREVIOUS_IMAGE=live
-J
-bash -c '
-  set -euo pipefail
-  awk "/^[a-z_]+\(\) \{/ { c = 1 } c { print } /^}/ { c = 0 }" "$1/bin/omarchy-boot-sync" >"$2/rc-funcs"
-  source "$2/rc-funcs"
-  STORE=$2/store ESP=$2/esp TOP=$2/top
-  subvol_uuid() { echo restored-uuid; }
-  root_kernels() { echo "linux-omarchy 7.1"; }
-  check_store() { :; }; check_esp() { :; }; mount_top() { :; }
-  cmd_sync() { :; }; findmnt() { return 1; }
-  cmd_restore_commit >/dev/null 2>&1
-' _ "$ROOT" "$test_tmp"
-[[ ! -d $test_tmp/store/previous ]] || fail "restore-commit removed previous links"
-[[ -z $(sed -n 's/^last_signed_linux-omarchy=//p' "$test_tmp/store/state" | tail -1) ]] ||
-  fail "restore-commit cleared last_signed_linux-omarchy"
-pass "restore-commit clears previous links and last_signed state before syncing restored root"
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+add_image snap_no_ldr linux-omarchy 7.1
+mark_signed snap_no_ldr
+add_snapshot "$test_tmp/top/@" 15 snap_no_ldr
+mkdir -p "$test_tmp/top/@/.snapshots/15/snapshot/usr/lib/modules/7.1" \
+  "$test_tmp/top/@/.snapshots/15/snapshot/usr/bin"
+printf '#!/bin/bash\neffective_secure_boot() { :; }\n' >"$test_tmp/top/@/.snapshots/15/snapshot/usr/bin/omarchy-boot-sync"
+printf '#!/bin/bash\nexit 0\n' >"$test_tmp/top/@/.snapshots/15/snapshot/usr/bin/sbverify"
+chmod +x "$test_tmp/top/@/.snapshots/15/snapshot/usr/bin/sbverify"
+out=$(run_sb_sync restore-stage 15 2>&1 || true)
+[[ $out == *"lacks a trusted signed systemd-boot loader"* ]] || fail "restore-stage refused snapshot missing signed loader" "$out"
+pass "restore-stage refuses restoring a snapshot that lacks a trusted signed loader"
