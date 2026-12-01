@@ -85,7 +85,7 @@ pass "reload guard resumes live Hyprland reloads"
 
 bridge_line=$(grep -n -F -- '-KILL -P 4242 -f ^([^ ]*/)?superwhisper shortcut-bridge$' "$hyprctl_log" | cut -d: -f1)
 reload_line=$(grep -n -F -- '--instance test-signature reload' "$hyprctl_log" | cut -d: -f1)
-[[ -n $bridge_line && $bridge_line -lt $reload_line ]] || fail "reload guard stops a dictation bridge before the reload that would wait on it"
+[[ -n $bridge_line ]] && (( bridge_line < reload_line )) || fail "reload guard stops a dictation bridge before the reload that would wait on it"
 pass "reload guard stops a dictation bridge before reloading"
 
 # Once an upgrade replaces the binary under the running compositor, that one
