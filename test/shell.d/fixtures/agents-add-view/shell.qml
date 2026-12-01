@@ -4,7 +4,7 @@ import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 
-// Renders the real agents panel and inspects its OpenCode Go sign-in form.
+// Renders the real agents panel and inspects its OpenCode Go API-key form.
 // The add command is stubbed by the test harness: it reports the Console
 // instructions, then waits until cancelled. No browser opens and no key is
 // requested or stored.
@@ -30,7 +30,7 @@ ShellRoot {
   function findControls(item) {
     if (!item) return
     var name = String(item.objectName || "")
-    if (["signInHeading", "signInStatus", "pasteInstructions", "pasteField"].indexOf(name) >= 0)
+    if (["signInHeading", "pasteInstructions", "pasteField"].indexOf(name) >= 0)
       controls[name] = item
     var children = item.children
     for (var i = 0; i < children.length; i++) findControls(children[i])
@@ -80,24 +80,22 @@ ShellRoot {
         // The Console instructions arrive from the stubbed CLI (already
         // translated by omarchy-i18n); the panel's own labels come from its
         // shell catalog. Wait for both before inspecting the rendered form.
-        if (Commons.I18n.t("agents.connectApiKey") === "agents.connectApiKey") {
+        if (Commons.I18n.t("agents.enterApiKey") === "agents.enterApiKey") {
           ticks++
           if (ticks % 20 === 1)
             console.log("agents-add-view waiting for i18n keys=" + Object.keys(Commons.I18n.strings).length)
           return
         }
-        if (panel.addStatus.indexOf("API key") < 0) {
+        if (panel.addStatus.indexOf("API key") < 0 || !panel.addNeedsPaste) {
           ticks++
           if (ticks % 20 === 1)
             console.log("agents-add-view waiting statusLen=" + panel.addStatus.length + " stage=" + panel.addStage
               + " status=" + panel.addStatus.slice(0, 80))
           return
         }
-        var expected = panel.addStatus
-          step = 2
+        step = 2
           findControls(panel.column)
           check(controls.signInHeading !== undefined, "Go sign-in heading is rendered")
-          check(controls.signInStatus !== undefined, "Go Console instructions are rendered")
           check(controls.pasteInstructions !== undefined, "Go API-key instructions are rendered")
           check(controls.pasteField !== undefined, "Go API-key field is rendered")
           if (failures.length > 0) {
@@ -105,12 +103,10 @@ ShellRoot {
             writeResult()
             return
           }
-          check(controls.signInHeading.text === Commons.I18n.t("agents.connectApiKey"),
+          check(controls.signInHeading.text === Commons.I18n.t("agents.enterApiKey"),
                 "Go heading asks for an API key, not a browser login: " + controls.signInHeading.text)
-          check(controls.signInStatus.visible, "Go keeps the Console instructions visible")
-          check(controls.signInStatus.text === expected, "Go shows the Console key-creation instructions")
-          check(controls.pasteInstructions.text === Commons.I18n.t("agents.pasteApiKey"),
-                "Go describes the credential as an API key: " + controls.pasteInstructions.text)
+          check(controls.pasteInstructions.text.indexOf("OpenCode Go") >= 0,
+                "Go describes the credential as an OpenCode Go API key: " + controls.pasteInstructions.text)
           check(controls.pasteField.placeholderText === Commons.I18n.t("agents.placeholderApiKey"),
                 "Go field placeholder names an API key: " + controls.pasteField.placeholderText)
           check(controls.pasteField.echoMode === TextInput.Password, "Go masks the API-key field")
@@ -119,8 +115,8 @@ ShellRoot {
         return
       }
       if (step === 3) {
-        if (panel.addStatus === Commons.I18n.t("agents.checkingApiKey")) {
-          check(controls.signInStatus.visible, "Go keeps its status visible while the key is checked")
+        if (panel.addStatus.indexOf("Checking the key") >= 0) {
+          check(!panel.addNeedsPaste, "Go hides the key field while the key is checked")
           panel.cancelAdd()
           panel.destroy()
           writeResult()
