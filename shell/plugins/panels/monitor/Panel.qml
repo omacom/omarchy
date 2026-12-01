@@ -477,20 +477,19 @@ Panel {
   // shown here. The list itself is only taken when something besides
   // brightness changed: a new one rebuilds the picker and the layout, which
   // would drop a hover or a drag in progress on each poll.
-  function updateDisplays(displaysJson) {
-    var parsed = Model.parseDisplays(displaysJson)
+  function updateDisplays(displays) {
     var levels = {}
-    for (var i = 0; i < parsed.displays.length; i++) {
-      var display = parsed.displays[i]
+    for (var i = 0; i < displays.length; i++) {
+      var display = displays[i]
       if (display && display.enabled && typeof display.brightness === "number")
         levels[display.name] = display.brightness
     }
     root.brightnessLevels = levels
 
-    var shape = JSON.stringify(parsed.displays, function(key, value) { return key === "brightness" ? undefined : value })
+    var shape = JSON.stringify(displays, function(key, value) { return key === "brightness" ? undefined : value })
     if (shape === root.displaysJson) return
     root.displaysJson = shape
-    root.displays = parsed.displays
+    root.displays = displays
   }
 
   // One display command at a time, in the order asked: a second key press or
@@ -737,6 +736,7 @@ Panel {
       }
     }
     stdout: StdioCollector {
+      id: stateOutput
       waitForEnd: true
       onStreamFinished: root.applyState(text)
     }
@@ -1016,6 +1016,33 @@ Panel {
                   }
                 }
               }
+            }
+          }
+
+          PanelSeparator {
+            visible: root.stateUnavailable
+            foreground: root.bar.foreground
+          }
+
+          Column {
+            visible: root.stateUnavailable
+            width: parent.width
+            spacing: Style.space(6)
+
+            PanelSectionHeader {
+              text: Commons.I18n.t("monitor.displays")
+              foreground: root.bar.foreground
+              fontFamily: root.bar.fontFamily
+            }
+
+            Text {
+              width: parent.width
+              wrapMode: Text.WordWrap
+              textFormat: Text.PlainText
+              text: root.displaysJson === "" ? Commons.I18n.t("monitor.stateUnavailable") : Commons.I18n.t("monitor.stateStale")
+              color: root.bar.foreground
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.body
             }
           }
 
