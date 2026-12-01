@@ -9,9 +9,13 @@ require_command socat
 test_tmp=$(mktemp -d)
 server_pid=""
 session_server_pid=""
+live_server_pid=""
+foreign_server_pid=""
 cleanup() {
   [[ -n $server_pid ]] && kill "$server_pid" 2>/dev/null || true
   [[ -n $session_server_pid ]] && kill "$session_server_pid" 2>/dev/null || true
+  [[ -n $live_server_pid ]] && kill "$live_server_pid" 2>/dev/null || true
+  [[ -n $foreign_server_pid ]] && kill "$foreign_server_pid" 2>/dev/null || true
   rm -rf "$test_tmp"
 }
 trap cleanup EXIT
@@ -388,7 +392,100 @@ quiet_out=$(session_call "$caller_root" -q notifications ping 2>&1) ||
 [[ -z $quiet_out && $(<"$calls") == "$expected_both" && $(<"$paths") == "$expected_paths" ]] ||
   fail "redirected quiet call tries both trees once and prints nothing" "out=$quiet_out calls=$(<"$calls") paths=$(<"$paths")"
 pass "redirect via session qs ipc and both-shells-down normal/-q handling target both trees once without looping"
-rm -f "$stub_bin/busctl"
+
+# 8) A live Omarchy shell from another tree on the same display and HOME (for
+#    example, a checkout shell left running after visual verification) still
+#    answers allowlisted session calls from the configured or session tree, via
+#    its socket first and qs ipc --pid when the socket or tree is gone, while
+#    scratch-HOME shells, other displays, and unconfigured callers stay isolated.
+worktree_root="$test_tmp/worktree root"
+mkdir -p "$worktree_root/shell"
+touch "$worktree_root/shell/shell.qml"
+worktree_socket=$(XDG_RUNTIME_DIR="$run_dir" WAYLAND_DISPLAY="$display" shell_ipc_socket "$worktree_root")
+
+OMARCHY_PATH="$worktree_root" WAYLAND_DISPLAY="$display" MODE="$mode" REQUESTS="$requests" \
+  socat UNIX-LISTEN:"$worktree_socket",fork SYSTEM:"$test_tmp/responder" 2>/dev/null &
+live_server_pid=$!
+for _ in $(seq 50); do [[ -S $worktree_socket ]] && break; sleep 0.05; done
+
+cat >"$stub_bin/quickshell" <<'SH3'
+#!/bin/bash
+if [[ $* == "list -a -j" ]]; then
+  printf '%s\n' "${QS_LIST_JSON:-[]}"
+fi
+SH3
+chmod +x "$stub_bin/quickshell"
+
+cat >"$stub_bin/qs" <<'SH4'
+#!/bin/bash
+printf '%s\n' "$*" >>"$QS_CALLS"
+if [[ $1 == "ipc" && $2 == "--pid" && $3 == "${QS_ACCEPT_PID:-}" ]]; then
+  printf 'from-pid %s\n' "$3"
+  exit 0
+fi
+printf 'No running instances for "%s/shell.qml"\n' "${4:-}"
+exit 255
+SH4
+chmod +x "$stub_bin/qs"
+
+live_json=$(jq -nc --argjson pid "$live_server_pid" --arg path "$worktree_root/shell/shell.qml" \
+  '[{"pid":$pid,"config_path":$path,"launch_time":"2026-11-30T20:02:30"}]')
+
+printf 'ok' >"$mode"
+: >"$requests"
+output=$(QS_LIST_JSON="$live_json" SESSION_OMARCHY_PATH="$caller_root" session_call "$caller_root" lock status)
+[[ $output == "answer to lock status" ]] ||
+  fail "configured caller reaches a live alternate-tree shell over its socket" "output=$output"
+output=$(QS_LIST_JSON="$live_json" SESSION_OMARCHY_PATH="$session_root" session_call "$session_root" lock lock)
+[[ $output == "answer to lock lock" ]] ||
+  fail "session caller reaches a live alternate-tree shell even when /etc/omarchy.conf points elsewhere" "output=$output"
+: >"$requests"
+output=$(QS_LIST_JSON="$live_json" SESSION_OMARCHY_PATH="$caller_root" session_call "$caller_root" lock unlock 2>&1) && status=0 || status=$?
+(( status != 0 )) && [[ $output == "omarchy-shell is not running" && ! -s $requests ]] ||
+  fail "non-allowlisted call never reaches a live alternate-tree shell" "status=$status output=$output"
+output=$(QS_LIST_JSON="$live_json" SESSION_OMARCHY_PATH="$caller_root" session_call "$scratch_root" lock status 2>&1) && status=0 || status=$?
+(( status != 0 )) && [[ $output == "omarchy-shell is not running" && ! -s $requests ]] ||
+  fail "unconfigured caller never reaches a live alternate-tree shell" "status=$status output=$output"
+pass "configured and session callers reach a live alternate-tree shell over its socket while unconfigured and unlisted calls stay isolated"
+
+# Remove the worktree and its socket: qs ipc --pid still reaches the running process.
+rm -rf "$worktree_root" "$worktree_socket"
+output=$(QS_LIST_JSON="$live_json" QS_ACCEPT_PID="$live_server_pid" SESSION_OMARCHY_PATH="$caller_root" session_call "$caller_root" lock status)
+[[ $output == "from-pid $live_server_pid" ]] ||
+  fail "deleted worktree shell is still reached by pid through qs ipc" "output=$output calls=$(<"$calls")"
+pass "deleted alternate-tree shell is still reached by pid through qs ipc"
+
+kill "$live_server_pid" 2>/dev/null || true
+wait "$live_server_pid" 2>/dev/null || true
+live_server_pid=""
+
+# Shells in a scratch HOME or on another display are ignored.
+foreign_root="$test_tmp/foreign-root"
+mkdir -p "$foreign_root/shell"
+touch "$foreign_root/shell/shell.qml"
+HOME="$test_tmp/scratch-home" OMARCHY_PATH="$foreign_root" WAYLAND_DISPLAY="$display" sleep 30 &
+foreign_server_pid=$!
+foreign_json=$(jq -nc --argjson pid "$foreign_server_pid" --arg path "$foreign_root/shell/shell.qml" \
+  '[{"pid":$pid,"config_path":$path,"launch_time":"2026-11-30T20:02:30"}]')
+output=$(QS_LIST_JSON="$foreign_json" QS_ACCEPT_PID="$foreign_server_pid" SESSION_OMARCHY_PATH="$caller_root" session_call "$caller_root" lock status 2>&1) && status=0 || status=$?
+(( status != 0 )) && [[ $output == "omarchy-shell is not running" ]] ||
+  fail "scratch-HOME shell is ignored by live alternate-tree fallback" "status=$status output=$output"
+kill "$foreign_server_pid" 2>/dev/null || true
+wait "$foreign_server_pid" 2>/dev/null || true
+
+OMARCHY_PATH="$foreign_root" WAYLAND_DISPLAY="other-display" sleep 30 &
+foreign_server_pid=$!
+foreign_json=$(jq -nc --argjson pid "$foreign_server_pid" --arg path "$foreign_root/shell/shell.qml" \
+  '[{"pid":$pid,"config_path":$path,"launch_time":"2026-11-30T20:02:30"}]')
+output=$(QS_LIST_JSON="$foreign_json" QS_ACCEPT_PID="$foreign_server_pid" SESSION_OMARCHY_PATH="$caller_root" session_call "$caller_root" lock status 2>&1) && status=0 || status=$?
+(( status != 0 )) && [[ $output == "omarchy-shell is not running" ]] ||
+  fail "other-display shell is ignored by live alternate-tree fallback" "status=$status output=$output"
+kill "$foreign_server_pid" 2>/dev/null || true
+wait "$foreign_server_pid" 2>/dev/null || true
+foreign_server_pid=""
+pass "scratch-HOME and other-display shells stay isolated from live alternate-tree fallback"
+
+rm -f "$stub_bin/busctl" "$stub_bin/quickshell"
 
 run_node_test <<'JS'
 const fs = require('fs')
