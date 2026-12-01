@@ -22,6 +22,7 @@ ShellRoot {
   // after the login screen, the bar starts empty, as the splash's does after
   // Enter.
   readonly property string splashBar: String(splashProgress.text() || "").trim()
+  readonly property bool plymouthHandoff: String(plymouthStateFile.text() || "").trim().length > 0
   readonly property bool barShown: !setupPicture && splashBar !== "none"
 
   // The first login after first-boot setup comes from setup's last frame, not
@@ -29,18 +30,75 @@ ShellRoot {
   // in place of the logo and bar (omarchy-provision-owner, omarchy-launch-shell).
   readonly property string setupPicture: Quickshell.env("OMARCHY_STARTUP_COVER_IMAGE") || ""
   readonly property real startProgress: Math.min(Math.max(Number(splashBar) || 0, 0), 0.95)
+  readonly property real fakeTarget: Math.max(startProgress, 0.90)
   // Fake progress, as nothing reports how far startup has got: from rest at
   // startProgress it picks up within half a second, then slows as it nears
-  // 95%, which only the reveal passes. The shell is often ready a second or
-  // so after this shows, by when the bar is near 90%.
+  // 90% (or holds startProgress if already above it), which only the reveal
+  // passes.
   readonly property real fakeProgress: {
-    const t = clock.elapsedTime / 0.5
-    return startProgress + (0.95 - startProgress) * (1 - (1 + t) * Math.exp(-t))
+    const t = clock.elapsedTime / 0.4
+    return startProgress + (fakeTarget - startProgress) * (1 - (1 + t) * Math.exp(-t))
   }
-  // How far the reveal has filled the rest of the bar.
+  // How far the reveal has filled the rest of the bar (non-TTFX fallback) and
+  // the explicit reveal progress for the two-stage TTFX finish (glide to 90%,
+  // crisp 90% -> 100% right into the reverse dissolve).
   property real finish: 0
-  readonly property real progress: fakeProgress + (1 - fakeProgress) * finish
+  property real revealProgress: 0
+  property bool ttfxBarFinishing: false
+  readonly property real progress: ttfxBarFinishing ? revealProgress : (fakeProgress + (1 - fakeProgress) * finish)
   property real coverOpacity: 1
+  property real logoOpacity: 1
+  property real barOpacity: 1
+  property string logoPhase: "settled"
+  property bool ttfxActive: false
+  property bool revealing: false
+  property bool reverseDone: false
+  property bool fadeDone: false
+
+  function beginTtfxReverse() {
+    barOpacity = 0
+    logoPhase = "reverse"
+    ttfxBackdropFade.start()
+    reverseFallback.start()
+    quitFallback.start()
+  }
+
+  function startReveal() {
+    if (revealing) return
+    revealing = true
+    if (ttfxActive && !setupPicture && !Style.reduceMotion) {
+      if (barShown) {
+        revealProgress = Math.min(Math.max(fakeProgress, startProgress), 0.99)
+        ttfxBarFinishing = true
+        barTo90.to = Math.max(revealProgress, 0.90)
+        barTo90.duration = revealProgress < 0.90
+          ? Style.duration(Math.min(280, Math.max(150, Math.round((0.90 - revealProgress) * 700))))
+          : 0
+        barFinish.start()
+      } else {
+        beginTtfxReverse()
+      }
+    } else {
+      reveal.start()
+    }
+  }
+
+  function onLogoReversed() {
+    if (!revealing || reverseDone) return
+    reverseDone = true
+    reverseFallback.stop()
+    maybeQuitReveal()
+  }
+
+  function onFadeFinished() {
+    if (!revealing || fadeDone) return
+    fadeDone = true
+    maybeQuitReveal()
+  }
+
+  function maybeQuitReveal() {
+    if (reverseDone && fadeDone) Qt.quit()
+  }
 
   // The mode and scale ("W H SCALE") the boot splash used while drawing on a
   // firmware framebuffer (default/splash/session), or null on native KMS.
@@ -96,9 +154,73 @@ ShellRoot {
     printErrors: false
   }
 
+  FileView {
+    id: plymouthStateFile
+    path: "/run/omarchy-plymouth-handoff.state"
+    blockLoading: true
+    watchChanges: false
+    printErrors: false
+  }
+
   FrameAnimation {
     id: clock
     running: !Style.reduceMotion
+  }
+
+  SequentialAnimation {
+    id: barFinish
+
+    NumberAnimation {
+      id: barTo90
+      target: root
+      property: "revealProgress"
+      to: 0.90
+      duration: Style.duration(260)
+      easing.type: Easing.Bezier
+      easing.bezierCurve: Style.easeOut
+    }
+
+    NumberAnimation {
+      target: root
+      property: "revealProgress"
+      to: 1.0
+      duration: Style.duration(160)
+      easing.type: Easing.Bezier
+      easing.bezierCurve: Style.easeOut
+    }
+
+    onFinished: root.beginTtfxReverse()
+  }
+
+  SequentialAnimation {
+    id: ttfxBackdropFade
+
+    PauseAnimation {
+      duration: Style.duration(60)
+    }
+
+    NumberAnimation {
+      target: root
+      property: "coverOpacity"
+      to: 0
+      duration: Style.duration(220)
+      easing.type: Easing.OutCubic
+    }
+
+    onFinished: root.onFadeFinished()
+  }
+
+  Timer {
+    id: reverseFallback
+    interval: 500
+    onTriggered: root.onLogoReversed()
+  }
+
+  // Hard ceiling so the invisible overlay can never linger and hide the cursor.
+  Timer {
+    id: quitFallback
+    interval: 900
+    onTriggered: Qt.quit()
   }
 
   SequentialAnimation {
@@ -112,12 +234,22 @@ ShellRoot {
       easing.type: Easing.OutQuad
     }
 
-    NumberAnimation {
-      target: root
-      property: "coverOpacity"
-      to: 0
-      duration: Style.duration(420)
-      easing.type: Easing.OutCubic
+    ParallelAnimation {
+      NumberAnimation {
+        target: root
+        property: "coverOpacity"
+        to: 0
+        duration: Style.duration(250)
+        easing.type: Easing.OutCubic
+      }
+
+      NumberAnimation {
+        target: root
+        property: "logoOpacity"
+        to: 0
+        duration: Style.duration(250)
+        easing.type: Easing.OutCubic
+      }
     }
 
     ScriptAction {
@@ -183,29 +315,89 @@ ShellRoot {
           smooth: false
           cache: false
         }
+      }
+
+      // Sibling above the backdrop so a transparent TTFX logo can dissolve in
+      // reverse directly over the emerging desktop video with no opaque box.
+      Item {
+        anchors.fill: parent
+        opacity: root.logoOpacity
 
         Loader {
           id: logo
           active: !root.setupPicture
-          anchors.centerIn: parent
-          width: Math.min(810, Math.max(0, parent.width / cover.splashUnit - 80)) * cover.splashUnit
-          height: width * 19 / 81
+          // When handing off from Plymouth (ttfx-plymouth.so), match Plymouth's
+          // exact 162x20 geometry (827px container -> integer cellHeight 10*dpr
+          // at y = floor((H - h) * 9 / 20)) so there is zero shift before the
+          // reverse dissolve. On omarchy-splash boots, keep Splash.qml's 810px
+          // centered geometry.
+          width: root.plymouthHandoff
+            ? Math.min(827 * cover.splashUnit, Math.max(0, parent.width - 80))
+            : Math.min(810, Math.max(0, parent.width / cover.splashUnit - 80)) * cover.splashUnit
+          height: root.plymouthHandoff
+            ? Math.min(Math.round(200 * cover.splashUnit), Math.round(width * 20 / (162 * 0.51)))
+            : width * 19 / 81
+          x: Math.round((parent.width - width) / 2)
+          y: root.plymouthHandoff
+            ? Math.floor((parent.height - height) * 9 / 20)
+            : Math.round((parent.height - height) / 2)
           source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Logo.qml")
-          onLoaded: item.color = Qt.binding(() => Commons.Color.splashAccent)
+          onLoaded: {
+            item.color = Qt.binding(() => Commons.Color.splashAccent)
+            item.background = Qt.binding(() => Commons.Color.splashBackground)
+            item.phase = Qt.binding(() => root.logoPhase)
+            item.reverseDuration = Qt.binding(() => Style.duration(280))
+            if (item.ttfxReady) root.ttfxActive = true
+            item.ttfxReadyChanged.connect(() => {
+              if (item && item.ttfxReady) root.ttfxActive = true
+            })
+            item.reverseFinished.connect(() => root.onLogoReversed())
+          }
         }
 
-        Rectangle {
-          visible: root.barShown
+        Item {
+          visible: root.barShown && root.barOpacity > 0
+          opacity: root.barOpacity
           width: 300 * cover.splashUnit
           height: 10 * cover.splashUnit
-          x: (parent.width - width) / 2
-          y: logo.y + logo.height + (40 + (48 - 10) / 2) * cover.splashUnit
-          color: Qt.tint(Commons.Color.splashBackground, Qt.alpha(Commons.Color.splashForeground, 0.1))
+          x: Math.round((parent.width - width) / 2)
+          y: logo.y + logo.height + ((root.plymouthHandoff ? 24 : 40) + (48 - 10) / 2) * cover.splashUnit
 
-          Rectangle {
+          Image {
+            id: plymouthBox
+            anchors.fill: parent
+            visible: root.plymouthHandoff && status === Image.Ready && plymouthBar.status === Image.Ready
+            source: root.plymouthHandoff ? Util.fileUrl("/usr/share/plymouth/themes/omarchy/progress_box.png") : ""
+            smooth: false
+            cache: false
+          }
+
+          Item {
+            visible: plymouthBox.visible
             width: Math.max(1, Math.round(300 * root.progress)) * cover.splashUnit
             height: parent.height
-            color: Commons.Color.splashForeground
+            clip: true
+
+            Image {
+              id: plymouthBar
+              width: parent.parent.width
+              height: parent.parent.height
+              source: root.plymouthHandoff ? Util.fileUrl("/usr/share/plymouth/themes/omarchy/progress_bar.png") : ""
+              smooth: false
+              cache: false
+            }
+          }
+
+          Rectangle {
+            anchors.fill: parent
+            visible: !plymouthBox.visible
+            color: Qt.tint(Commons.Color.splashBackground, Qt.alpha(Commons.Color.splashForeground, 0.1))
+
+            Rectangle {
+              width: Math.max(1, Math.round(300 * root.progress)) * cover.splashUnit
+              height: parent.height
+              color: Commons.Color.splashForeground
+            }
           }
         }
       }
@@ -218,7 +410,7 @@ ShellRoot {
     handler: Socket {
       parser: SplitParser {
         onRead: data => {
-          if (data === "reveal") reveal.start()
+          if (data === "reveal") root.startReveal()
         }
       }
     }
@@ -227,6 +419,6 @@ ShellRoot {
   Timer {
     running: true
     interval: 10000
-    onTriggered: reveal.start()
+    onTriggered: root.startReveal()
   }
 }
