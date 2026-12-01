@@ -13,8 +13,9 @@ else
   echo "⚠️ WARNING: This is a one-way street."
   echo ""
   echo "Omarchy moves this machine from the Limine boot loader to systemd-boot."
-  echo "Once systemd-boot has proved it starts the machine, Limine is removed,"
-  echo "and there is no going back to it."
+  echo "Once systemd-boot has proved it starts the machine, Limine is removed"
+  echo "and the switch can't be undone. Only a factory reset, which erases"
+  echo "everything, brings Limine back."
   echo ""
   echo "systemd-boot is the boot loader Secure Boot needs. Switching makes it"
   echo "possible to turn on Secure Boot in a future Omarchy release, and with it"
@@ -22,13 +23,16 @@ else
   echo ""
   echo "Snapshots taken before the switch can't be booted from systemd-boot, so"
   echo "they are deleted when it finishes. Systems other than Omarchy and Windows"
-  echo "leave the boot menu; start them from the firmware's boot menu instead."
+  echo "leave the boot menu: make sure the firmware's boot menu can start them"
+  echo "before you switch."
   echo ""
   echo "The first boot on systemd-boot is a trial: if it doesn't come up, a reset"
   echo "brings back Limine."
   echo ""
 
-  if omarchy-boot-switch --check && gum confirm "Switch to the secure bootloader? There is no going back."; then
+  if ! omarchy-boot-switch --check; then
+    exit 1
+  elif gum confirm "Switch to the secure bootloader? There is no going back."; then
     omarchy-boot-switch --yes
     if gum confirm "Reboot now to start the trial?"; then
       omarchy-system reboot

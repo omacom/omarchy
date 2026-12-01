@@ -191,8 +191,9 @@ esp_space_needed() {
   echo $(((kernels + 1) * uki_size + 32 * 1024 * 1024))
 }
 
-# What the machine is, as opposed to what has to settle before it can move:
-# --available asks only this, without root, so the menu can offer the switch.
+# What the machine is, as opposed to what can be put right before it moves:
+# --available asks only this, without root, so the menu offers the switch
+# wherever it could ever happen and --check explains the rest.
 machine_fits() {
   if omarchy-hw-aarch64-apple; then
     problem "Apple Silicon boots through m1n1 and its own platform package, not Limine."
@@ -209,16 +210,15 @@ machine_fits() {
   esac
   omarchy-cmd-present limine-entry-tool || problem "This machine doesn't boot Limine through limine-entry-tool, which the switch starts from."
 
-  local fstype fsroot
-  read -r fstype fsroot < <(findmnt -n -o FSTYPE,FSROOT --mountpoint /)
-  [[ $fstype == "btrfs" && $fsroot == /@ ]] || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
-  [[ $(findmnt -n -o FSTYPE --mountpoint "$ESP") == "vfat" ]] || problem "The EFI system partition isn't mounted at $ESP."
-  [[ -f /etc/snapper/configs/root ]] || problem "Snapper isn't set up, so there would be no snapshots to boot."
-  [[ -f $LOADER_SOURCE ]] || problem "systemd-boot isn't installed ($LOADER_SOURCE)."
+  [[ $(findmnt -n -o FSTYPE --mountpoint /) == "btrfs" ]] || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
 }
 
 preflight() {
   machine_fits
+  [[ $(findmnt -n -o FSROOT --mountpoint /) == /@ ]] || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
+  [[ $(findmnt -n -o FSTYPE --mountpoint "$ESP") == "vfat" ]] || problem "The EFI system partition isn't mounted at $ESP."
+  [[ -f /etc/snapper/configs/root ]] || problem "Snapper isn't set up, so there would be no snapshots to boot."
+  [[ -f $LOADER_SOURCE ]] || problem "systemd-boot isn't installed ($LOADER_SOURCE)."
   [[ ! -e /etc/omarchy/provisioning.key ]] || problem "Finish setting up the machine's owner first."
   [[ ! -e /var/lib/pacman/db.lck ]] || problem "A package transaction is running."
 
