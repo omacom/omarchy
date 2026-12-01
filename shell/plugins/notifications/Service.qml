@@ -226,6 +226,20 @@ Item {
   // Expansion follows the pointer, with a grace period for crossing gaps.
   property bool pointerIn: false
   property bool expanded: false
+
+  // Closing by hand starts a short run. A closing card stops taking clicks
+  // while it animates out, and the card behind slides up under a still
+  // pointer, so the next quick click on the same spot is meant for a close
+  // mark, not for the card that arrived there: during the run, every press on
+  // the deck closes one card and none opens.
+  Timer { id: closeRun; interval: 1500 }
+  readonly property bool closingByHand: closeRun.running
+  function closeByHand(key) {
+    if (!key) return false
+    closeRun.restart()
+    closeToast(key, "dismissed")
+    return true
+  }
   property string openDeck: ""
   property string hoverKey: ""     // the card under the pointer, when open
   property real hoverX: -1         // where it is, in the deck's coordinates
@@ -1722,7 +1736,44 @@ Item {
             }
           }
 
+          // Over every card, it takes a press on a close mark, or any press
+          // during a run of closes, and closes the card under it. Anything
+          // else goes on to the cards. Being the deck's, not a card's, it does
+          // not vanish with the card it closes, nor follow the next one up.
+          MouseArea {
+            id: closeCatcher
+            z: 5001
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton
+
+            // The live card under a point, the frontmost where they overlap.
+            function cardAt(x, y) {
+              var best = null
+              for (var i = 0; i < toastRepeater.count; i++) {
+                var item = toastRepeater.itemAt(i)
+                if (!item || !item.enabled || !item.visible) continue
+                var p = closeCatcher.mapToItem(item, x, y)
+                if (item.contains(p) && (!best || item.z > best.z)) best = item
+              }
+              return best
+            }
+
+            onPressed: function(mouse) {
+              var under = cardAt(mouse.x, mouse.y)
+              var onMark = under && under.closeMarkAt(closeCatcher.mapToItem(under, mouse.x, mouse.y))
+              // Between cards mid-run, the newest goes: the press was a close.
+              var key = under ? String(under.row.key) : (service.closingByHand ? service.newestLive() : "")
+              if (!key || !(onMark || service.closingByHand)) {
+                mouse.accepted = false
+                return
+              }
+              service.stopKeyboard()
+              service.closeByHand(key)
+            }
+          }
+
           Repeater {
+            id: toastRepeater
             model: toasts
 
             Toast {
@@ -1775,7 +1826,7 @@ Item {
 
               onExpired: service.closeToast(model.key, "expired")
               onActivated: { service.stopKeyboard(); service.activate(model.key) }
-              onDismissed: { service.stopKeyboard(); service.closeToast(model.key, "dismissed") }
+              onDismissed: { service.stopKeyboard(); service.closeByHand(model.key) }
             }
           }
         }
