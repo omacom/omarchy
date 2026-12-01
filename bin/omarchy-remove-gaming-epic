@@ -5,6 +5,14 @@
 
 set -e
 
+# Closing its window leaves the launcher running in the tray, where it would write its data back after the rm
+launcher='^/usr/lib/epic-games-launcher/EpicGamesLauncher'
+pkill -f "$launcher" || true
+for (( i = 0; i < 50; i++ )); do
+  pgrep -f "$launcher" >/dev/null || break
+  sleep 0.2
+done
+
 omarchy-pkg-drop epic-games-launcher-bin
 
 rm -rf \
