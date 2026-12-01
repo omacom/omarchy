@@ -1,0 +1,56 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle Hyprland keyboard passthrough mode for VMs and remote desktops.
+# omarchy:args=[toggle|on|off|notify <on|off>]
+
+notify_passthrough() {
+  local state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/passthrough-notification"
+  local last id
+  last=$(cat "$state" 2>/dev/null)
+  [[ $last =~ ^[0-9]+$ ]] || last=0
+
+  if [[ $1 == "on" ]]; then
+    id=$(omarchy-notification-send -u low -p -r "$last" -g 󰌌 "$(omarchy-i18n passthrough.enabled)" "$(omarchy-i18n passthrough.enabledHint)")
+  else
+    id=$(omarchy-notification-send -u low -p -r "$last" -g 󰌌 "$(omarchy-i18n passthrough.disabled)")
+  fi
+
+  if [[ $id =~ ^[0-9]+$ ]]; then
+    mkdir -p "$(dirname "$state")"
+    printf '%s\n' "$id" >"$state"
+  fi
+}
+
+set_submap() {
+  local target="$1"
+  local notify_state="$2"
+
+  if hyprctl dispatch "hl.dsp.submap(\"$target\")" >/dev/null; then
+    notify_passthrough "$notify_state"
+  fi
+}
+
+case "${1:-toggle}" in
+  on)
+    set_submap passthrough on
+    ;;
+  off)
+    set_submap reset off
+    ;;
+  toggle)
+    if [[ $(hyprctl submap 2>/dev/null) == "passthrough" ]]; then
+      set_submap reset off
+    else
+      set_submap passthrough on
+    fi
+    ;;
+  notify)
+    if [[ ${2:-} == "on" || ${2:-} == "off" ]]; then
+      notify_passthrough "$2"
+    fi
+    ;;
+  *)
+    echo "Usage: omarchy-hyprland-keyboard-passthrough [toggle|on|off|notify <on|off>]" >&2
+    exit 1
+    ;;
+esac

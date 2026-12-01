@@ -346,3 +346,167 @@ focus(other)
 assert(typing == false, "a user's own disable_while_typing = false should survive leaving a game")
 LUA
 pass "touchpad stays live while typing only while a game has focus"
+
+# windows-vm.lua tags the Windows VM RDP window with +passthrough, and
+# passthrough.lua enters the passthrough submap on focus, releases cleanly via
+# Super + Ctrl + Escape, resets on focus loss or window close, and never
+# clobbers an unrelated custom submap.
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "keyboard passthrough follows Windows VM focus and manual toggles safely"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local handlers, rules, submap_binds, default_binds, notifications = {}, {}, {}, {}, {}
+local current_submap, active_window, active_submap_def = "", nil, nil
+
+hl = {
+  window_rule = function(rule) table.insert(rules, rule) end,
+  on = function(event, fn) handlers[event] = fn end,
+  get_current_submap = function() return current_submap end,
+  get_active_window = function() return active_window end,
+  exec_cmd = function(cmd) table.insert(notifications, cmd) end,
+  dsp = {
+    exec_cmd = function(cmd) return { kind = "exec", arg = cmd } end,
+    submap = function(name) return { kind = "submap", name = name } end,
+  },
+  dispatch = function(cmd)
+    if cmd.kind == "submap" then
+      current_submap = cmd.name == "reset" and "" or cmd.name
+    end
+  end,
+  bind = function(keys, fn, opts)
+    local entry = { keys = keys, fn = fn, opts = opts or {} }
+    if active_submap_def then
+      submap_binds[active_submap_def] = submap_binds[active_submap_def] or {}
+      table.insert(submap_binds[active_submap_def], entry)
+    else
+      table.insert(default_binds, entry)
+    end
+  end,
+  define_submap = function(name, fn)
+    active_submap_def = name
+    fn()
+    active_submap_def = nil
+  end,
+}
+
+require("default.hypr.helpers")
+require("default.hypr.apps.windows-vm")
+require("default.hypr.bindings.passthrough")
+
+assert(#rules == 1 and rules[1].match.title == "^Windows VM - Omarchy$" and rules[1].tag == "+passthrough",
+  "windows-vm.lua should tag the Windows VM window with +passthrough")
+assert(#default_binds == 1 and default_binds[1].keys == "SUPER + CTRL + ESCAPE" and default_binds[1].opts.description == "Toggle keyboard passthrough",
+  "default submap should expose the passthrough toggle binding")
+assert(submap_binds.passthrough and #submap_binds.passthrough == 1 and submap_binds.passthrough[1].keys == "SUPER + CTRL + ESCAPE" and submap_binds.passthrough[1].opts.description == nil,
+  "passthrough submap should bind only the unnamed escape chord")
+
+local toggle_in_default = default_binds[1].fn
+local escape_in_submap = submap_binds.passthrough[1].fn
+local on_active = assert(handlers["window.active"])
+local on_update = assert(handlers["window.update_rules"])
+local on_close = assert(handlers["window.close"])
+local on_reload = assert(handlers["config.reloaded"])
+
+local vm = { address = "0xvm", title = "Windows VM - Omarchy", tags = { "passthrough*" } }
+local browser = { address = "0xbr", title = "Browser", tags = {} }
+local other_vm = { address = "0xqm", title = "QEMU", tags = {} }
+
+-- Focusing the Windows VM enters passthrough automatically.
+active_window = vm
+on_active(vm)
+assert(current_submap == "passthrough", "focusing Windows VM should enter passthrough")
+assert(notifications[#notifications] == "omarchy-hyprland-keyboard-passthrough notify on", "entering passthrough should notify")
+
+-- Pressing Super + Ctrl + Escape releases passthrough and stays released even
+-- if focus or rule events re-fire for the same VM window.
+escape_in_submap()
+assert(current_submap == "", "escape chord should reset passthrough")
+assert(notifications[#notifications] == "omarchy-hyprland-keyboard-passthrough notify off", "manual exit should notify")
+on_active(vm)
+on_update(vm)
+assert(current_submap == "", "released VM window should not immediately recapture focus")
+
+-- Re-entering manually while still on the VM works.
+toggle_in_default()
+assert(current_submap == "passthrough", "manual toggle should re-enter passthrough")
+
+-- Leaving the VM resets passthrough and clears the release flag so returning re-enters.
+active_window = browser
+on_active(browser)
+assert(current_submap == "", "focusing another window should exit passthrough")
+active_window = vm
+on_active(vm)
+assert(current_submap == "passthrough", "returning to Windows VM should re-enter passthrough")
+
+-- Closing the VM resets passthrough so the user is never trapped.
+active_window = nil
+on_close(vm)
+assert(current_submap == "", "closing Windows VM should reset passthrough")
+
+-- Manual passthrough on an untagged window stays active until focus leaves.
+active_window = other_vm
+toggle_in_default()
+assert(current_submap == "passthrough", "manual toggle should work on any window")
+on_active(other_vm)
+assert(current_submap == "passthrough", "same-window focus event should keep manual passthrough")
+active_window = browser
+on_active(browser)
+assert(current_submap == "", "switching away from a manually passed-through window should reset")
+
+-- An unrelated custom submap is never clobbered by focus changes.
+current_submap = "resize"
+active_window = vm
+on_active(vm)
+assert(current_submap == "resize", "custom submap should not be overwritten by VM focus")
+active_window = browser
+on_active(browser)
+assert(current_submap == "resize", "custom submap should not be reset on focus change")
+
+-- Config reload re-evaluates focus cleanly.
+current_submap = ""
+active_window = vm
+on_reload()
+assert(current_submap == "passthrough", "reload with VM focused should enter passthrough")
+LUA
+pass "keyboard passthrough follows Windows VM focus and manual toggles safely"
+
+passthrough_bin="$tmpdir/passthrough-bin"
+passthrough_state="$tmpdir/passthrough-state"
+mkdir -p "$passthrough_bin" "$passthrough_state"
+cat >"$passthrough_bin/hyprctl" <<'EOF'
+#!/bin/bash
+if [[ $1 == "submap" ]]; then
+  cat "$PASSTHROUGH_SUBMAP_FILE"
+elif [[ $1 == "dispatch" ]]; then
+  printf '%s\n' "$2" >>"$PASSTHROUGH_DISPATCH_LOG"
+  if [[ $2 == *'"passthrough"'* ]]; then
+    printf 'passthrough\n' >"$PASSTHROUGH_SUBMAP_FILE"
+  elif [[ $2 == *'"reset"'* ]]; then
+    printf 'default\n' >"$PASSTHROUGH_SUBMAP_FILE"
+  fi
+fi
+EOF
+cat >"$passthrough_bin/omarchy-notification-send" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >>"$PASSTHROUGH_NOTIFY_LOG"
+printf '42\n'
+EOF
+chmod +x "$passthrough_bin/hyprctl" "$passthrough_bin/omarchy-notification-send"
+printf 'default\n' >"$tmpdir/submap"
+
+PASSTHROUGH_SUBMAP_FILE="$tmpdir/submap" \
+PASSTHROUGH_DISPATCH_LOG="$tmpdir/dispatch.log" \
+PASSTHROUGH_NOTIFY_LOG="$tmpdir/notify.log" \
+XDG_STATE_HOME="$passthrough_state" \
+OMARCHY_PATH="$ROOT" \
+PATH="$passthrough_bin:$ROOT/bin:$PATH" \
+  bash -c '
+    omarchy-hyprland-keyboard-passthrough toggle
+    omarchy-hyprland-keyboard-passthrough toggle
+  ' || fail "omarchy-hyprland-keyboard-passthrough toggles submap on and off"
+
+grep -Fqx 'hl.dsp.submap("passthrough")' "$tmpdir/dispatch.log" || fail "passthrough toggle enters the passthrough submap"
+grep -Fqx 'hl.dsp.submap("reset")' "$tmpdir/dispatch.log" || fail "passthrough toggle resets the passthrough submap"
+grep -Fq 'Keyboard passthrough on' "$tmpdir/notify.log" || fail "passthrough toggle notifies when enabled"
+grep -Fq 'Press Super + Ctrl + Esc to return to Omarchy.' "$tmpdir/notify.log" || fail "passthrough enable notification includes escape hint"
+grep -Fq -- '-r 42' "$tmpdir/notify.log" || fail "passthrough notifications reuse the previous notification ID"
+grep -Fq 'Keyboard passthrough off' "$tmpdir/notify.log" || fail "passthrough toggle notifies when disabled"
+pass "omarchy-hyprland-keyboard-passthrough toggles submap and replaces notifications"

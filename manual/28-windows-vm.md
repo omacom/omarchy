@@ -14,6 +14,8 @@ Once it's installed, launch _Windows_ from the app launcher. That starts the VM 
 
 The RDP session carries sound, your microphone, and a shared clipboard, so copying text between Linux and Windows just works. The resolution follows your window, and Omarchy passes your display scaling through, so it's not a blurry mess on a HiDPI screen.
 
+While the Windows VM window has focus, Omarchy automatically turns on keyboard passthrough so Windows shortcuts like `Alt + Tab` and `Super` combos reach Windows instead of being intercepted by Hyprland. Press `Super + Ctrl + Escape` to release keyboard passthrough back to Omarchy (or press it again to re-enter passthrough, or use it with any other VM or remote desktop window). Focusing another window or closing the VM exits passthrough automatically.
+
 When you close the RDP window, the VM shuts down automatically. If you'd rather leave it running — say you've got something working away in there — launch it with `omarchy windows vm launch --keep-alive` instead.
 
 The rest of the controls are on the same command:
