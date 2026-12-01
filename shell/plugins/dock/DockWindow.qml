@@ -464,8 +464,11 @@ PanelWindow {
     // is being taken.
     property bool grounded: false
     property bool looking: false
+    // Whether the dock slides out once the still is in, or is there at once.
+    property bool sliding: true
     function look() {
       if (!dense || !window.shown || !window.screen || body.tuck < window.slotSize + window.gap) return
+      sliding = true
       looking = true
       take()
     }
@@ -473,17 +476,25 @@ PanelWindow {
       lookLimit.restart()
       beneath.captureSource = window.screen
     }
-    // A dock put on another edge has a still of the edge it left. It goes
-    // off the screen at once and comes out at the new edge as it does when
-    // called, once its window and the preview of the move have settled there.
-    function arrive() {
+    // A dock that is out over windows it has no still of: put on another
+    // edge, kept out through a switch of workspace, or out as a window opens
+    // under it. The still it has is of somewhere else, and the dock is in the
+    // way of a new one. So it goes off the screen at once and comes back as
+    // it does when called, once what changed has settled on the screen: with
+    // a slide at a new edge, and at once on a workspace, where a dock sliding
+    // in after the windows says nothing about where either went.
+    function arrive(slide) {
       grounded = false
-      requestPaint()
-      if (!dense || !window.shown || !window.screen) return
+      if (!dense || window.tucked || !window.shown || !window.screen || window.covered()) return
+      sliding = slide
       looking = true
       body.hideAtOnce()
       arriving.restart()
     }
+    function arriveLater() {
+      Qt.callLater(function () { mist.arrive(false) })
+    }
+
     // The fill turns to the still as soon as it is in, which is what has the
     // strip drawn out of it. The still is a whole screen of pixels, kept no
     // longer than that takes.
@@ -491,13 +502,15 @@ PanelWindow {
       lookLimit.stop()
       grounded = looking && taken
       looking = false
+      if (!sliding) body.catchUpTuck()
       if (!grounded) release()
     }
     function release() {
       Qt.callLater(function () { beneath.captureSource = null })
     }
     onDenseChanged: {
-      if (!dense) grounded = false
+      if (dense) arriveLater()
+      else grounded = false
       requestPaint()
     }
     onGroundedChanged: requestPaint()
@@ -518,12 +531,15 @@ PanelWindow {
     onHeightChanged: requestPaint()
     Connections {
       target: window
-      function onPositionChanged() { mist.arrive() }
+      function onPositionChanged() {
+        mist.requestPaint()
+        mist.arrive(true)
+      }
       function onOverWindowsChanged() { mist.placeDense() }
       function onShownChanged() { mist.placeDense() }
       function onTuckedChanged() { if (!window.tucked) mist.look() }
-      function onWorkspaceIdChanged() { mist.grounded = false }
-      function onPresentChanged() { mist.grounded = false }
+      function onWorkspaceIdChanged() { mist.arriveLater() }
+      function onPresentChanged() { mist.arriveLater() }
     }
 
     // The cover falls away across the depth and toward both ends, each along
