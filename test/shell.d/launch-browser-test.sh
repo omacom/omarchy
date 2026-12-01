@@ -338,3 +338,33 @@ HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PREWARM="$prewar
   bash "$ROOT/bin/omarchy-launch-browser-prewarm"
 [[ ! -e $prewarm_log ]] || fail "a wrapper standing in for the browser is not kept running" "$(cat "$prewarm_log")"
 pass "only the browser itself, not a wrapper in its place, is kept running hidden"
+
+# Stopping the service asks the browser to quit: the process that has left the
+# service's cgroup, which behind a vendor wrapper that doesn't pass signals on
+# is the wrapper's child. The fake cgroup.procs lists what stayed in the unit.
+own_cgroup=$(</proc/$$/cgroup)
+unit_procs="$test_tmp/cgroup/${own_cgroup#0::/}/cgroup.procs"
+mkdir -p "${unit_procs%/*}"
+stop_prewarm() { # <main-pid>
+  OMARCHY_CGROUP_ROOT="$test_tmp/cgroup" bash "$ROOT/bin/omarchy-cmd-browser-prewarm-stop" "$1"
+}
+wrapper_log="$test_tmp/wrapper"
+bash -c 'trap "echo signaled >>$0" TERM; sleep 30 & child=$!; while kill -0 $child 2>/dev/null; do wait $child; done; sleep 30' "$wrapper_log" 2>/dev/null &
+wrapper=$!
+for _ in {1..50}; do
+  browser=$(pgrep -P "$wrapper" sleep) && break
+  sleep 0.02
+done
+echo "$wrapper" >"$unit_procs"
+stop_prewarm "$wrapper"
+! kill -0 "$browser" 2>/dev/null || fail "the browser a vendor wrapper started is asked to quit"
+[[ ! -s $wrapper_log ]] || fail "the wrapper left in the service is not the one asked to quit"
+pkill -P "$wrapper" 2>/dev/null || true; kill "$wrapper" 2>/dev/null; wait "$wrapper" 2>/dev/null || true
+
+sleep 30 &
+browser=$!
+: >"$unit_procs"
+stop_prewarm "$browser"
+wait "$browser" 2>/dev/null || true
+! kill -0 "$browser" 2>/dev/null || fail "a browser the service started straight into is asked to quit"
+pass "stopping the hidden browser's service asks the browser itself to quit"
