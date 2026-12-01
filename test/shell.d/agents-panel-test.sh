@@ -328,6 +328,12 @@ assertEqual(short('q', 42, { unit: 'active', fits: false }), null, 'a running mo
 assertDeepEqual(short('r', 42, null), { needs: 42, free: 18 }, 'a recipe needing more than is free can\'t be set up')
 assertEqual(short('r', 8, null), null, 'a recipe that fits can be set up')
 assertEqual(short('r', 42, { unit: 'installing' }), null, 'one already being set up goes on')
+assertEqual(
+  source.includes('recipes[r].ram_gib != null ? recipes[r].ram_gib : recipes[r].memory_gib')
+    && source.includes('line.localModel.ram_gib != null ? line.localModel.ram_gib : line.localModel.memory_gib'),
+  true,
+  'discrete-GPU offers check host ram_gib against /proc/meminfo instead of VRAM memory_gib'
+)
 
 // Up and Down land on a line's last stop, so a model that isn't running
 // yet ends on Play, which Enter starts, rather than its mark.
