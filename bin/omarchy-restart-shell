@@ -1,7 +1,17 @@
 #!/bin/bash
 
 # omarchy:summary=Restart the Omarchy shell
-# omarchy:examples=omarchy restart shell
+# omarchy:args=[--safe-mode]
+# omarchy:examples=omarchy restart shell | omarchy restart shell --safe-mode
+
+if (( $# == 0 )); then
+  launch_cmd="omarchy-launch-shell"
+elif (( $# == 1 )) && [[ $1 == "--safe-mode" ]]; then
+  launch_cmd="omarchy-launch-shell --safe-mode"
+else
+  echo "Usage: omarchy restart shell [--safe-mode]" >&2
+  exit 1
+fi
 
 runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$UID}"
 
@@ -154,7 +164,7 @@ done
 
 # Spawn from Hyprland so the shell inherits the canonical session environment,
 # not transient variables from a terminal, SSH connection, or development tool.
-hyprctl dispatch 'hl.dsp.exec_cmd("omarchy-launch-shell")' >/dev/null
+hyprctl dispatch "hl.dsp.exec_cmd(\"$launch_cmd\")" >/dev/null
 
 shell_ready=0
 # The shell answers once its plugins have loaded, which on a large bar is

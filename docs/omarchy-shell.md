@@ -114,6 +114,20 @@ The clock's `WallClock` moves only on its next whole-minute tick (whole-second w
 
 Elsewhen (`omarchy.elsewhen`), the world clock, is a first-party plugin in `shell/plugins/panels/elsewhen/`; [`elsewhen.md`](elsewhen.md) covers how it works. It shipped as the separate `elsewhen` package under the id `omacom.elsewhen` until it moved in. New installs place it immediately after the clock, before Weather; the placement migration uses `omarchy bar put omarchy.elsewhen --after omarchy.clock`, which preserves an existing placement and uses Elsewhen's normal right-side placement if the clock is absent. With no shell to ask, as in an update from a TTY, it skips the placement rather than failing the update. A later migration renames existing `omacom.elsewhen` entries in `shell.json`, keeping their settings, and removes the retired package and any dev-checkout link to its `/usr/share/omarchy` path, leaving links and checkouts the user made alone.
 
+## Safe mode
+
+Safe mode starts `omarchy-shell` with third-party manifest plugins withheld so a broken plugin cannot lock a user out of the desktop. Activate it explicitly with `omarchy restart shell --safe-mode`, `omarchy-launch-shell --safe-mode`, or `OMARCHY_SHELL_SAFE_MODE=1` in the environment.
+
+When `OMARCHY_SHELL_SAFE_MODE=1` is set, the plugin registry still discovers and lists every installed plugin, but withholds all third-party plugins from loading. A selected third-party replacement bar falls back to the built-in `omarchy.bar`. A built-in plugin that had been disabled for a third-party clone runs again while its clone is withheld; a cloned bar widget's layout slot stays empty rather than rewriting the bar layout. `shell.json` is never modified.
+
+`listPlugins` includes a boolean `withheld` field on each entry so callers can distinguish withheld plugins from disabled ones while `enabled` keeps reflecting the configured state in `shell.json` (`omarchy plugin list` prints `withheld` for configured plugins held back by safe mode, and `omarchy-menu-plugin` can still target them).
+
+`omarchy-launch-shell` enters safe mode automatically when the shell crash-loops with any third-party manifest plugin installed under `~/.config/omarchy/plugins/`. The supervisor counts crashes inside a fixed budget window that restarts whenever a crash arrives more than 60 seconds after the window began (not a rolling 60-second window). On the third crash counted in the current window, the supervisor switches to `OMARCHY_SHELL_SAFE_MODE=1`, resets the attempt count and window, logs the transition to the journal, sends a one-time notification once the notification server is ready, and relaunches with its usual five-relaunch budget in safe mode (giving up on the sixth crash in a window).
+
+Safe mode entered automatically or via `--safe-mode` ends on the next shell restart or login without `--safe-mode`. A session that exports `OMARCHY_SHELL_SAFE_MODE=1` stays in safe mode across restarts until that variable is removed where it was set.
+
+Safe mode covers manifest plugins under `~/.config/omarchy/plugins/` only; inline custom bar modules (see [Custom bar modules](#custom-bar-modules)) keep running.
+
 ## IPC
 
 The shell exposes a `shell` target (the host also registers

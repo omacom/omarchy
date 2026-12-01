@@ -80,10 +80,12 @@ ShellRoot {
   }
 
   function runChecks() {
+    registry.safeMode = false
     var scan = ""
     scan += block("firstparty", "/first/widgets/clock", manifest("omarchy.first-widget", ["bar-widget"], { barWidget: "Widget.qml" }))
     scan += block("firstparty", "/first/bar", manifest("omarchy.bar", ["bar"], { bar: "Bar.qml" }))
     scan += block("firstparty", "/first/panels/grouped", manifest("omarchy.grouped-panel", ["panel"], { panel: "Panel.qml" }))
+    scan += block("firstparty", "/first/panels/uncloned", manifest("omarchy.uncloned-panel", ["panel"], { panel: "Panel.qml" }))
     scan += block("firstparty", "/first/hybrid", manifest("omarchy.hybrid", ["menu", "bar-widget"], { menu: "Menu.qml", barWidget: "Widget.qml" }))
     var futureAuth = manifest("omarchy.future-auth", ["service"], { service: "Service.qml" })
     futureAuth.omarchy = { capabilities: ["authentication"] }
@@ -153,6 +155,7 @@ ShellRoot {
       "omarchy.future-auth",
       "omarchy.grouped-panel",
       "omarchy.hybrid",
+      "omarchy.uncloned-panel",
       "third.bar",
       "third.begin-widget",
       "third.center-widget",
@@ -602,6 +605,124 @@ ShellRoot {
     }
     registry.setEnabled("third.widget", true)
     root.assertDeepEqual(root.config.bar.layout.left, [{ id: "third.widget" }], "a widget named as bar.id and already on the bar is not placed twice")
+
+    // Safe mode withholds third-party plugins without changing shell.json.
+    var preSafeModeConfig = JSON.parse(JSON.stringify(root.config))
+
+    // 1. entryPointUrl returns "" in safe mode for third-party panel, bar widget, and bar;
+    // first-party URL is unchanged; isWithheld handles edge inputs.
+    root.config = { version: 1, bar: { layout: { left: [], center: [], right: [] } }, plugins: [] }
+    var case1Snapshot = JSON.parse(JSON.stringify(root.config))
+    root.assertTrue(!registry.isWithheld(registry.installedPlugins["third.panel"]), "safe mode off: isWithheld is false for third-party manifest")
+    root.assertEqual(registry.entryPointUrl(registry.installedPlugins["third.panel"], "panel"), "file:///third/panel/Panel.qml", "safe mode off: third-party panel entryPointUrl resolves")
+    root.assertEqual(registry.entryPointUrl(registry.installedPlugins["third.widget"], "barWidget"), "file:///third/widget/Widget.qml", "safe mode off: third-party barWidget entryPointUrl resolves")
+    root.assertEqual(registry.entryPointUrl(registry.installedPlugins["third.bar"], "bar"), "file:///third/bar/Bar.qml", "safe mode off: third-party bar entryPointUrl resolves")
+    var firstPartyUrl = registry.entryPointUrl(registry.installedPlugins["omarchy.grouped-panel"], "panel")
+    root.assertEqual(firstPartyUrl, "file:///first/panels/grouped/Panel.qml", "safe mode off: first-party panel entryPointUrl resolves")
+    registry.safeMode = true
+    root.assertTrue(registry.isWithheld(registry.installedPlugins["third.panel"]), "safe mode: isWithheld is true for third-party manifest")
+    root.assertTrue(!registry.isWithheld(registry.installedPlugins["omarchy.grouped-panel"]), "safe mode: isWithheld is false for first-party manifest")
+    root.assertTrue(!registry.isWithheld(null), "safe mode: isWithheld is false for null")
+    root.assertTrue(!registry.isWithheld(undefined), "safe mode: isWithheld is false for undefined")
+    root.assertTrue(!registry.isWithheld("third.panel"), "safe mode: isWithheld is false for string")
+    root.assertEqual(registry.entryPointUrl(registry.installedPlugins["third.panel"], "panel"), "", "safe mode: third-party panel entryPointUrl is empty")
+    root.assertEqual(registry.entryPointUrl(registry.installedPlugins["third.widget"], "barWidget"), "", "safe mode: third-party barWidget entryPointUrl is empty")
+    root.assertEqual(registry.entryPointUrl(registry.installedPlugins["third.bar"], "bar"), "", "safe mode: third-party bar entryPointUrl is empty")
+    root.assertEqual(registry.entryPointUrl(registry.installedPlugins["omarchy.grouped-panel"], "panel"), firstPartyUrl, "safe mode: first-party entryPointUrl is unchanged")
+    root.assertDeepEqual(root.config, case1Snapshot, "safe mode case 1 leaves config untouched while active")
+    registry.safeMode = false
+    root.assertDeepEqual(root.config, case1Snapshot, "safe mode case 1 leaves config untouched after exit")
+
+    // 2. Third-party panel in plugins[] and widget in bar.layout are disabled in safe mode,
+    // enabled with it off, and remain present in config.
+    root.config = { version: 1, bar: { layout: { left: [], center: [], right: [] } }, plugins: [] }
+    registry.setEnabled("third.panel", true)
+    registry.setEnabled("third.widget", true)
+    var case2Snapshot = JSON.parse(JSON.stringify(root.config))
+    root.assertTrue(registry.isEnabled("third.panel"), "safe mode off: third-party panel in plugins[] is enabled")
+    root.assertTrue(registry.isEnabled("third.widget"), "safe mode off: third-party widget in bar.layout is enabled")
+    root.assertTrue(registry.findEntryLocation(root.config, "third.panel").found, "safe mode off: third-party panel is in config")
+    root.assertTrue(registry.findEntryLocation(root.config, "third.widget").found, "safe mode off: third-party widget is in config")
+    registry.safeMode = true
+    root.assertTrue(!registry.isEnabled("third.panel"), "safe mode: third-party panel in plugins[] is disabled")
+    root.assertTrue(!registry.isEnabled("third.panel"), "safe mode: repeated isEnabled on third-party panel stays false")
+    root.assertTrue(!registry.isEnabled("third.widget"), "safe mode: third-party widget in bar.layout is disabled")
+    root.assertTrue(registry.findEntryLocation(root.config, "third.panel").found, "safe mode: third-party panel stays in config")
+    root.assertTrue(registry.findEntryLocation(root.config, "third.widget").found, "safe mode: third-party widget stays in config")
+    root.assertDeepEqual(root.config, case2Snapshot, "safe mode case 2 leaves config untouched while active")
+    registry.safeMode = false
+    root.assertTrue(registry.isEnabled("third.panel"), "safe mode off again: third-party panel is enabled")
+    root.assertTrue(registry.isEnabled("third.widget"), "safe mode off again: third-party widget is enabled")
+    root.assertDeepEqual(root.config, case2Snapshot, "safe mode case 2 leaves config untouched after exit")
+
+    // 3. Third-party bar selected in bar.id falls back to omarchy.bar in safe mode,
+    // both for a plain third-party bar and a cloned bar.
+    var thirdPartyBars = ["third.bar", "local.bar"]
+    for (var bi = 0; bi < thirdPartyBars.length; bi++) {
+      var barId = thirdPartyBars[bi]
+      root.config = { version: 1, bar: { layout: { left: [], center: [], right: [] } }, plugins: [] }
+      registry.setEnabled(barId, true)
+      var case3Snapshot = JSON.parse(JSON.stringify(root.config))
+      root.assertTrue(registry.isEnabled(barId), "safe mode off: selected " + barId + " is enabled")
+      root.assertTrue(!registry.isEnabled("omarchy.bar"), "safe mode off: omarchy.bar is inactive when " + barId + " is selected")
+      registry.safeMode = true
+      root.assertTrue(registry.isEnabled("omarchy.bar"), "safe mode: omarchy.bar is enabled when " + barId + " is selected")
+      root.assertTrue(registry.isEnabled("omarchy.bar"), "safe mode: repeated isEnabled on omarchy.bar stays true")
+      root.assertTrue(!registry.isEnabled(barId), "safe mode: selected " + barId + " is disabled")
+      root.assertDeepEqual(root.config, case3Snapshot, "safe mode case 3 (" + barId + ") leaves config untouched while active")
+      registry.safeMode = false
+      root.assertTrue(registry.isEnabled(barId), "safe mode off again: selected " + barId + " is enabled")
+      root.assertTrue(!registry.isEnabled("omarchy.bar"), "safe mode off again: omarchy.bar is inactive for " + barId)
+      root.assertDeepEqual(root.config, case3Snapshot, "safe mode case 3 (" + barId + ") leaves config untouched after exit")
+    }
+
+    // 4. Withheld clone of omarchy.grouped-panel lets the built-in source run again in safe mode.
+    root.config = { version: 1, bar: { layout: { left: [], center: [], right: [] } }, plugins: [] }
+    registry.setEnabled("local.grouped-panel", true)
+    var case4Snapshot = JSON.parse(JSON.stringify(root.config))
+    root.assertTrue(!registry.isEnabled("omarchy.grouped-panel"), "safe mode off: cloned panel source is disabled")
+    root.assertEqual(registry.resolveEnabledId("omarchy.grouped-panel"), "local.grouped-panel", "safe mode off: resolveEnabledId returns clone")
+    registry.safeMode = true
+    root.assertTrue(!registry.heldOffByWithheldClone(null, "omarchy.grouped-panel"), "safe mode: heldOffByWithheldClone is false for non-object config")
+    root.assertTrue(!registry.heldOffByWithheldClone(root.config, ""), "safe mode: heldOffByWithheldClone is false for empty id")
+    root.assertTrue(registry.heldOffByWithheldClone(root.config, "omarchy.grouped-panel"), "safe mode: heldOffByWithheldClone is true for withheld clone")
+    root.assertTrue(registry.isEnabled("omarchy.grouped-panel"), "safe mode: cloned panel source is enabled")
+    root.assertTrue(registry.isEnabled("omarchy.grouped-panel"), "safe mode: repeated isEnabled on cloned panel source stays true")
+    root.assertEqual(registry.resolveEnabledId("omarchy.grouped-panel"), "omarchy.grouped-panel", "safe mode: resolveEnabledId returns built-in source")
+    root.assertDeepEqual(root.config, case4Snapshot, "safe mode case 4 leaves config untouched while active")
+    registry.safeMode = false
+    root.assertTrue(!registry.isEnabled("omarchy.grouped-panel"), "safe mode off again: cloned panel source is disabled")
+    root.assertEqual(registry.resolveEnabledId("omarchy.grouped-panel"), "local.grouped-panel", "safe mode off again: resolveEnabledId returns clone")
+    root.assertDeepEqual(root.config, case4Snapshot, "safe mode case 4 leaves config untouched after exit")
+
+    // 5a. A first-party plugin disabled directly by the user (no clone) stays disabled in safe mode.
+    root.config = { version: 1, bar: { layout: { left: [], center: [], right: [] } }, plugins: [] }
+    registry.setEnabled("omarchy.uncloned-panel", false)
+    var case5aSnapshot = JSON.parse(JSON.stringify(root.config))
+    root.assertTrue(!registry.isEnabled("omarchy.uncloned-panel"), "safe mode off: user-disabled uncloned first-party plugin is disabled")
+    registry.safeMode = true
+    root.assertTrue(!registry.isEnabled("omarchy.uncloned-panel"), "safe mode: user-disabled uncloned first-party plugin stays disabled")
+    root.assertDeepEqual(root.config, case5aSnapshot, "safe mode case 5a leaves config untouched while active")
+    registry.safeMode = false
+    root.assertTrue(!registry.isEnabled("omarchy.uncloned-panel"), "safe mode off again: user-disabled uncloned first-party plugin stays disabled")
+    root.assertDeepEqual(root.config, case5aSnapshot, "safe mode case 5a leaves config untouched after exit")
+
+    // 5b. A first-party plugin disabled by the user before its clone was enabled stays disabled in safe mode.
+    root.config = { version: 1, bar: { layout: { left: [], center: [], right: [] } }, plugins: [] }
+    registry.setEnabled("omarchy.grouped-panel", false)
+    registry.setEnabled("local.grouped-panel", true)
+    var case5bSnapshot = JSON.parse(JSON.stringify(root.config))
+    root.assertTrue(!registry.isEnabled("omarchy.grouped-panel"), "safe mode off: pre-disabled cloned source is disabled")
+    registry.safeMode = true
+    root.assertTrue(!registry.isEnabled("omarchy.grouped-panel"), "safe mode: pre-disabled cloned source stays disabled")
+    root.assertTrue(!registry.isEnabled("local.grouped-panel"), "safe mode: clone of pre-disabled source is withheld")
+    root.assertDeepEqual(root.config, case5bSnapshot, "safe mode case 5b leaves config untouched while active")
+    registry.safeMode = false
+    root.assertTrue(!registry.isEnabled("omarchy.grouped-panel"), "safe mode off again: pre-disabled cloned source stays disabled")
+    root.assertDeepEqual(root.config, case5bSnapshot, "safe mode case 5b leaves config untouched after exit")
+
+    registry.safeMode = false
+    root.config = preSafeModeConfig
 
     root.assertTrue(changeCount > 0, "registry emits change notifications")
     writeResult()

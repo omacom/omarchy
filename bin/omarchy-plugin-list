@@ -35,7 +35,7 @@ fi
 jq -r '
   .[] |
   [ .id,
-    (if .enabled then "enabled" else "disabled" end),
+    (if ((.withheld // false) and .enabled) then "withheld" elif .enabled then "enabled" else "disabled" end),
     (if .firstParty then "first-party" else "third-party" end),
     ((.kinds // []) | join(",")),
     (.name // "")

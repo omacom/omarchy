@@ -31,6 +31,12 @@
 # xdg-desktop-portal to come up. Save the caller's value in
 # OMARCHY_CHILD_QT_QPA_PLATFORMTHEME so Util.execDetached/execArgv restore it
 # for child GUI apps launched from the shell.
+#
+# Safe mode keeps a faulty third-party plugin from stranding the desktop: with
+# any third-party plugin installed, a third crash in the current attempt window
+# sets OMARCHY_SHELL_SAFE_MODE=1, resets the window, notifies the user once,
+# and relaunches with third-party plugins withheld. Passing --safe-mode or
+# setting OMARCHY_SHELL_SAFE_MODE=1 starts in safe mode without that notice.
 run_shell() {
   local startup_background cover_image="" no_intro=""
   local saved_platformtheme="${QT_QPA_PLATFORMTHEME:-}"
@@ -69,6 +75,7 @@ run_shell() {
     OMARCHY_CHILD_QT_QPA_PLATFORMTHEME="$saved_platformtheme" \
     QT_QPA_PLATFORMTHEME="" \
     QT_NO_XDG_DESKTOP_PORTAL=1 \
+    OMARCHY_SHELL_SAFE_MODE="$safe_mode" \
     MALLOC_CONF="${MALLOC_CONF:-narenas:2,tcache_max:4096,background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never}" \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
     systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &
@@ -85,6 +92,43 @@ run_shell() {
 
   shell_pid=""
   return $status
+}
+
+has_third_party_plugins() {
+  local dir
+
+  for dir in "$HOME/.config/omarchy/plugins"/*/; do
+    [[ -f ${dir}manifest.json ]] && return 0
+  done
+
+  return 1
+}
+
+announce_safe_mode() {
+  local job
+
+  trap 'kill "$job" 2>/dev/null; exit 0' TERM
+  omarchy-notification-wait 30 &
+  job=$!
+  wait "$job" || return 0
+  omarchy-notification-send --sticky --transient \
+    "Shell started in safe mode" \
+    "Third-party plugins are off after repeated crashes. Disable the faulty one, then run: omarchy restart shell" \
+    --action "Disable a plugin" omarchy-menu-plugin disable \
+    --action "Remove a plugin" omarchy-menu-plugin remove &
+  job=$!
+  wait "$job"
+}
+
+# A stop can land between the fallback and its announcement, before the trap
+# knows the pid, and a second signal interrupts wait: signal again, then wait
+# until it is really gone.
+cancel_announcement() {
+  [[ -n $announce_pid ]] || return 0
+  kill "$announce_pid" 2>/dev/null
+  while kill -0 "$announce_pid" 2>/dev/null; do
+    wait "$announce_pid" 2>/dev/null
+  done
 }
 
 # A compositor busy reconfiguring outputs can miss a query without being gone,
@@ -107,10 +151,18 @@ compositor_alive() {
 # session is going, and has to reach the shell the launcher used to exec.
 terminating=0
 shell_pid=""
+announce_pid=""
+
+if [[ ${1:-} == "--safe-mode" || ${OMARCHY_SHELL_SAFE_MODE:-} == "1" ]]; then
+  safe_mode=1
+else
+  safe_mode=0
+fi
 
 stop() {
   terminating=1
   [[ -n $shell_pid ]] && kill -TERM "$shell_pid" 2>/dev/null
+  [[ -n $announce_pid ]] && kill "$announce_pid" 2>/dev/null
   return 0
 }
 trap stop HUP INT TERM
@@ -139,12 +191,18 @@ window_started=$SECONDS
 
 while true; do
   # A signal during the backoff only reaches the trap once the sleep is over.
-  (( terminating )) && exit 0
+  if (( terminating )); then
+    cancel_announcement
+    exit 0
+  fi
 
   run_shell
   status=$?
 
-  (( terminating )) && exit 0
+  if (( terminating )); then
+    cancel_announcement
+    exit 0
+  fi
   (( status == 0 )) && exit 0
 
   # Relaunching into a session already tearing down burns the attempt budget.
@@ -155,11 +213,22 @@ while true; do
     window_started=$SECONDS
   fi
 
-  if (( ++attempts > 5 )); then
+  (( ++attempts ))
+  if (( safe_mode == 0 && attempts >= 3 )) && has_third_party_plugins; then
+    safe_mode=1
+    attempts=0
+    window_started=$SECONDS
+    logger -t omarchy-shell "Omarchy shell exited with status $status; falling back to safe mode without third-party plugins."
+    if (( ! terminating )); then
+      announce_safe_mode &
+      announce_pid=$!
+    fi
+  elif (( attempts > 5 )); then
     logger -t omarchy-shell "Giving up on the Omarchy shell after $attempts relaunches in under a minute."
     exit 1
+  else
+    logger -t omarchy-shell "Omarchy shell exited with status $status; relaunching."
   fi
 
-  logger -t omarchy-shell "Omarchy shell exited with status $status; relaunching."
   sleep 1
 done
