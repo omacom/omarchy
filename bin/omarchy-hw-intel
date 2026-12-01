@@ -2,4 +2,4 @@
 
 # omarchy:summary=Detect whether the computer has an Intel CPU.
 
-[[ $(grep -m1 "vendor_id" /proc/cpuinfo 2>/dev/null | cut -d: -f2 | tr -d ' ') == "GenuineIntel" ]]
+[[ $(grep -m1 "vendor_id" "${OMARCHY_CPUINFO_PATH:-/proc/cpuinfo}" 2>/dev/null | cut -d: -f2 | tr -d ' ') == "GenuineIntel" ]]
