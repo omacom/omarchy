@@ -67,7 +67,7 @@ Item {
         root.stateLoaded = false
         root.refresh()
       }
-      if (event && RemoteSessionModel.isCaptureEvent(event.name, event.data)) eventDebounce.restart()
+      if (RemoteSessionModel.isCaptureEvent(event ? event.name : "")) eventDebounce.restart()
     }
   }
 

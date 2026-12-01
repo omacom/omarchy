@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
@@ -421,205 +420,28 @@ PanelWindow {
   }
 
   // The dock's icons stand bare on whatever is under them, unless a backdrop
-  // is chosen: a blur of the windows under the dock, or solid ground of the
-  // theme's background, as a pill or a shelf around the dock. The dock does
-  // not pick one by what it is over: any choice it made was wrong on some
-  // window.
-
-  // The solid ones belong to the dock, and slide and dim with it. They wrap
-  // the icons and not the slots the icons sit in, so they are slim and stand
-  // clear of the screen edge: a shelf with the corners of a panel, a pill
-  // with round ends, which need more room past the last icon to clear it.
+  // is chosen: ground of the theme's background, as a pill or a shelf, or
+  // the same shelf seen through, which Hyprland blurs behind (the dock-glassy
+  // toggle, as for a glassy bar). The dock does not pick one by what it is
+  // over: any choice it made was wrong on some window.
+  //
+  // The backdrop belongs to the dock, and slides and dims with it. It wraps
+  // the icons and not the slots the icons sit in, so it is slim and stands
+  // clear of the screen edge. A pill's round ends need more room past the
+  // last icon to clear it.
   Rectangle {
-    readonly property bool shelf: window.backdrop === "shelf"
+    readonly property bool pill: window.backdrop === "pill"
     readonly property int inset: window.iconInset - Style.spacing.sm
-    readonly property int past: shelf ? -inset : Style.spacing.md
+    readonly property int past: pill ? Style.spacing.md : -inset
 
-    visible: (shelf || window.backdrop === "pill") && window.present && body.tuck < window.slotSize + window.gap
+    visible: window.backdrop !== "none" && window.present && body.tuck < window.slotSize + window.gap
     opacity: body.opacity
-    color: shelf ? Commons.Color.background : Util.alpha(Commons.Color.background, 0.94)
-    radius: shelf ? Math.round(window.slotSize * 0.2) : Math.min(width, height) / 2
+    color: Util.alpha(Commons.Color.background, window.backdrop === "blur" ? 0.35 : window.backdrop === "pill" ? 0.94 : 1)
+    radius: pill ? Math.min(width, height) / 2 : Math.round(window.slotSize * 0.2)
     x: window.vertical ? body.x + inset : body.x - past
     y: window.vertical ? body.y - past : body.y + inset
     width: window.vertical ? body.width - inset * 2 : body.width + past * 2
     height: window.vertical ? body.height + past * 2 : body.height - inset * 2
-  }
-
-  // The blur is what the dock stands on, out of focus, and no color of its
-  // own: a mist of any one color is a cloud on whatever is not that color.
-  // It takes nothing away but the edges the icons would tangle with, and
-  // stays low, easing out through the tops of the icons and toward both ends
-  // with no outline. It stays put and clears as the dock tucks away. This
-  // is its shape alone: what fills it is laid over below.
-  Canvas {
-    id: mist
-
-    // How far past the dock's ends it runs and how far inward. It dissolves
-    // toward each end over a longer stretch than it overruns, starting under
-    // the last icons, so it ends softly without standing clear of the stack.
-    // Whole numbers, so the columns it is painted in meet on a pixel.
-    readonly property int reach: Math.round(window.slotSize * 0.75)
-    readonly property int dissolve: Math.round(window.slotSize * 1.75)
-    readonly property int depth: Math.round(window.gap + window.slotSize * 1.4)
-    // The share of the depth, from the screen edge, it holds its full cover
-    // over: to past the middle of the icons, falling away through their tops.
-    readonly property real ground: (window.gap + window.slotSize * 0.6) / depth
-
-    visible: false
-    layer.enabled: true
-    x: window.vertical ? (window.position === "left" ? 0 : window.width - width) : body.x - reach
-    y: window.vertical ? body.y - reach : (window.position === "top" ? 0 : window.height - height)
-    width: window.vertical ? depth : body.width + reach * 2
-    height: window.vertical ? body.height + reach * 2 : depth
-
-    onWidthChanged: requestPaint()
-    onHeightChanged: requestPaint()
-    Connections {
-      target: window
-      function onPositionChanged() { mist.requestPaint() }
-    }
-
-    // The cover falls away across the depth and toward both ends, each along
-    // an eased curve in many stops: a few straight segments would show as
-    // bands. It is painted as for a dock at the bottom, the screen edge at
-    // mist.depth, and turned to the edge the dock is on: one gradient through
-    // the middle, and the ends a pair of columns at a time, since the curves
-    // multiply there. On a dock of an icon or two the ends meet, and each
-    // column still gets both. The fill takes this as its mask through a curve
-    // of its own, which uncurve() undoes, so the cover painted is the cover
-    // shown.
-    onPaint: {
-      var ctx = getContext("2d")
-      if (!ctx || width <= 0 || height <= 0) return
-      ctx.reset()
-      if (window.position === "top") ctx.transform(1, 0, 0, -1, 0, mist.depth)
-      else if (window.position === "left") ctx.transform(0, 1, -1, 0, mist.depth, 0)
-      else if (window.position === "right") ctx.transform(0, 1, 1, 0, 0, 0)
-
-      function ease(t) {
-        t = Math.max(0, Math.min(1, t))
-        return t * t * t * (t * (t * 6 - 15) + 10)
-      }
-      function uncurve(cover) {
-        return 0.5 - Math.sin(Math.asin(1 - 2 * cover) / 3)
-      }
-      var stops = 24
-      var length = window.vertical ? height : width
-      // The columns from each of the given places, as wide as given, at the
-      // share of the cover the ends leave at the first of them. The cover is
-      // full where it holds: anything less shows the page sharp through it.
-      function columns(across, places) {
-        var at = places[0] + across / 2
-        var share = ease(at / mist.dissolve) * ease((length - at) / mist.dissolve)
-        var fall = ctx.createLinearGradient(0, mist.depth, 0, 0)
-        for (var i = 0; i <= stops; i++) {
-          var cover = 1 - ease((i / stops - mist.ground) / (1 - mist.ground))
-          fall.addColorStop(i / stops, "rgba(0,0,0," + uncurve(cover * share).toFixed(4) + ")")
-        }
-        ctx.fillStyle = fall
-        for (var k = 0; k < places.length; k++) ctx.fillRect(places[k], 0, across, mist.depth)
-      }
-      var ends = Math.min(mist.dissolve, Math.floor(length / 2))
-      for (var step = 0; step < ends; step++) columns(1, [step, length - step - 1])
-      if (length > ends * 2) columns(length - ends * 2, [ends])
-    }
-  }
-
-  // The windows under the mist, each a still of the window by itself, laid
-  // where the window lies. A still of the screen would have the dock in it;
-  // a window's never does, so it is taken with the dock out, and follows
-  // whatever changes under it: a switch of workspace, another edge, a window
-  // opening. The stills are whole windows of pixels, so there are none until
-  // the dock comes out and none once it is off the screen again. One that
-  // does not come leaves the icons bare over that window, and what a window
-  // shows after its still is taken is not in it. Never shown: the fill draws
-  // the strip under the mist out of them.
-  Item {
-    id: beneath
-
-    readonly property bool wanted: window.backdrop === "blur" && window.shown && body.tuck < window.slotSize + window.gap
-    // Where the mist lies among the windows, which Hyprland places across
-    // all screens.
-    readonly property point origin: {
-      var at = window.origin()
-      return Qt.point((window.monitor ? window.monitor.x : 0) + at.x + mist.x, (window.monitor ? window.monitor.y : 0) + at.y + mist.y)
-    }
-    // A special workspace lies over the one the screen is on.
-    readonly property string special: window.monitor && window.monitor.lastIpcObject && window.monitor.lastIpcObject.specialWorkspace ? window.monitor.lastIpcObject.specialWorkspace.name || "" : ""
-    // Whether there is a still under the mist yet.
-    property bool taken: false
-    function check() {
-      for (var i = 0; i < stills.count; i++) {
-        var still = stills.itemAt(i)
-        if (still && still.under && still.hasContent) {
-          taken = true
-          return
-        }
-      }
-      taken = false
-    }
-
-    visible: false
-    layer.enabled: true
-    width: mist.width
-    height: mist.height
-
-    Repeater {
-      id: stills
-      model: beneath.wanted ? Hyprland.toplevels : null
-      onItemRemoved: beneath.check()
-
-      ScreencopyView {
-        required property var modelData
-        readonly property var ipc: modelData.lastIpcObject
-        readonly property bool raised: !!modelData.workspace && beneath.special !== "" && modelData.workspace.name === beneath.special
-        readonly property bool placed: !!modelData.workspace && (raised || modelData.workspace.id === window.workspaceId) && !!ipc && !!ipc.at && !!ipc.size
-        readonly property bool under: placed && x < beneath.width && y < beneath.height && x + width > 0 && y + height > 0
-
-        x: placed ? ipc.at[0] - beneath.origin.x : 0
-        y: placed ? ipc.at[1] - beneath.origin.y : 0
-        // The window focused last lies over the others.
-        z: placed ? (raised ? 1000 : 0) - (ipc.focusHistoryID || 0) : 0
-        width: placed ? ipc.size[0] : 0
-        height: placed ? ipc.size[1] : 0
-        captureSource: under ? modelData.wayland : null
-        live: false
-        paintCursor: false
-        onHasContentChanged: beneath.check()
-        onUnderChanged: beneath.check()
-        // A window resized under the dock would stretch the still it has.
-        onWidthChanged: if (hasContent) captureFrame()
-        onHeightChanged: if (hasContent) captureFrame()
-      }
-    }
-  }
-
-  MultiEffect {
-    // A still lands a frame or two after the dock is out, and the blur
-    // comes in over those rather than popping; it is gone at once when the
-    // stills are, so one workspace's never shows on the next.
-    property real presence: beneath.taken ? 1 : 0
-    Behavior on presence {
-      enabled: beneath.taken
-      NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
-    }
-
-    visible: window.present && opacity > 0
-    opacity: (1 - body.tuck / (window.slotSize + window.gap)) * presence
-    x: mist.x
-    y: mist.y
-    width: mist.width
-    height: mist.height
-    source: beneath
-    // The blur stays inside the mask it is cut to.
-    autoPaddingEnabled: false
-    blurEnabled: true
-    blur: 1
-    blurMax: 32
-    maskEnabled: true
-    maskSource: mist
-    maskThresholdMin: 0.5
-    maskSpreadAtMin: 1
   }
 
   Item {

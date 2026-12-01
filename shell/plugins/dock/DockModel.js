@@ -13,9 +13,8 @@ function normalizePosition(value) {
 // autohide instead, which hid it always.
 var VISIBILITIES = ["always", "first-app", "hidden", "off"]
 
-// What stands behind the icons: nothing, a blur of the windows under the
-// dock, or a solid ground of the theme's background, as a pill around the
-// dock or a shelf out of the screen edge.
+// What stands behind the icons: nothing, a blur of whatever is behind the
+// dock, or ground of the theme's background as a pill or a shelf.
 var BACKDROPS = ["none", "blur", "pill", "shelf"]
 
 function normalizeBackdrop(value) {
