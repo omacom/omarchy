@@ -43,34 +43,57 @@ def reply(entry_id, timestamp, model, usage):
   }
 
 
+def typed_prompt(entry_id, timestamp):
+  return {
+    "type": "message",
+    "id": entry_id,
+    "parentId": None,
+    "timestamp": timestamp,
+    "message": {"role": "user", "content": [], "meta": {"source": "user"}},
+  }
+
+
 first = reply(
   "entry-shared",
   iso_in(0),
   "model-one",
   {"inputTokens": 2, "outputTokens": 3, "cacheReadTokens": 5, "cacheWriteTokens": 7, "costUsd": 0.02},
 )
+tool_message = {
+  "type": "message",
+  "id": "tool-message",
+  "timestamp": iso_in(0),
+  "message": {"role": "user", "content": [], "meta": {"source": "tool"}},
+}
+second_reply = reply("entry-shared-step", iso_in(0), "model-one", {"outputTokens": 1})
 second = reply("entry-yesterday", iso_in(-86400), "model-two", {"inputTokens": 1, "outputTokens": 2})
+first_prompt = typed_prompt("user-one", iso_in(0))
+second_prompt = typed_prompt("user-two", iso_in(-86400))
 write_session("project-one", "session-one", [
   {"type": "session", "version": 3, "id": "session-one", "timestamp": "2026-03-10T11:00:00Z"},
-  {"type": "message", "id": "user-one", "timestamp": "2026-03-10T11:01:00Z", "message": {"role": "user", "content": []}},
+  first_prompt,
+  tool_message,
   first,
+  second_reply,
 ])
-write_session("project-one", "session-two", [second])
+write_session("project-one", "session-two", [second_prompt, second])
 
 # A fork copies old transcript entries. Its copy must not count the same
 # request a second time; the checkpoint sidecar is not a session transcript.
-write_session("project-two", "session-fork", [first])
-write_session("project-one", "session-one.checkpoints", [first])
+write_session("project-two", "session-fork", [first_prompt, first])
+write_session("project-one", "session-one.checkpoints.jsonl", [first])
 
 record = commandcode("--force")
-expect("assistant usage is counted once across forked transcript copies",
+expect("typed prompts and usage are deduplicated across forked transcripts",
        [record["ready"], record["hasLocalStats"], record["todayPrompts"], record["todaySessions"],
         record["todayTotalTokens"], record["totalPrompts"], record["totalSessions"]],
-       [True, True, 1, 1, 17, 2, 2], record)
+       [True, True, 1, 1, 18, 2, 2], record)
+expect("tool messages and additional assistant replies do not add prompts",
+       [record["todayPrompts"], record["totalPrompts"]], [1, 2], record)
 expect("usage is grouped by model and includes Command Code's cached tokens",
        record["modelUsage"],
        {
-         "model-one": {"inputTokens": 2, "outputTokens": 3, "cacheReadInputTokens": 5, "cacheCreationInputTokens": 7},
+         "model-one": {"inputTokens": 2, "outputTokens": 4, "cacheReadInputTokens": 5, "cacheCreationInputTokens": 7},
          "model-two": {"inputTokens": 1, "outputTokens": 2, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0},
        }, record)
 expect("persisted cost is exposed as local estimated spend",
@@ -80,13 +103,18 @@ expect("persisted cost is exposed as local estimated spend",
 # the next ordinary run must rescan rather than reuse an incomplete cache.
 bad_file = write_session("project-three", "session-three", [
   {"type": "session", "version": 3, "id": "session-three"},
+  typed_prompt("user-three", iso_in(0)),
 ])
 with bad_file.open("a", encoding="utf-8") as handle:
   handle.write("{broken json\n")
+# The earlier successful scan is unrelated to this incomplete-scan check;
+# remove it so the ordinary run must rely on the incomplete scan not caching.
+for cache_file in cache_root().glob("commandcode-scan-*.json"):
+  cache_file.unlink()
 commandcode("--force")
 with bad_file.open("a", encoding="utf-8") as handle:
   handle.write(json.dumps(reply("entry-three", iso_in(0), "model-three", {"inputTokens": 4})) + "\n")
 record = commandcode()
 expect("an incomplete scan is not cached",
-       [record["totalPrompts"], record["todayTotalTokens"]], [3, 21], record)
+       [record["totalPrompts"], record["todayPrompts"], record["todayTotalTokens"]], [3, 2, 22], record)
 PY
