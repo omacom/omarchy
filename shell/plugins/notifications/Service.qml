@@ -135,6 +135,9 @@ Item {
     target: Hyprland
     function onRawEvent(event) {
       switch (event.name) {
+      case "urgent":
+        service.raiseUrgent(String(event.data || ""))
+        break
       case "fullscreen": case "openwindow": case "closewindow": case "movewindowv2":
       case "activewindowv2": case "workspacev2": case "focusedmonv2": case "changefloatingmode":
       case "activespecial": case "activespecialv2":
@@ -982,10 +985,24 @@ Item {
     if (!ref || !ref.actions) return false
     for (var i = 0; i < Math.min(ref.actions.length, Security.MAX_ACTIONS); i++) {
       if (String(ref.actions[i].identifier) === identifier) {
-        try { ref.actions[i].invoke(); return true } catch (e) { return false }
+        try { ref.actions[i].invoke() } catch (e) { return false }
+        raiseUntil = Date.now() + 3000
+        return true
       }
     }
     return false
+  }
+
+  // The sender answers an action by raising its window, which Hyprland only
+  // marks urgent: the click that asked for it landed here, so the sender has
+  // no input of its own to show. That click is the consent, so the window
+  // going urgent right after an action is focused.
+  property double raiseUntil: 0
+
+  function raiseUrgent(address) {
+    if (Date.now() > raiseUntil) return
+    raiseUntil = 0
+    focusWindow({ address: "0x" + address })
   }
 
   // ------------------------------------------------------- source routing
