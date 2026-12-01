@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
@@ -423,41 +424,71 @@ PanelWindow {
   }
 
   // The dock slides out over windows, where bare icons land on their content
-  // and borders. A mist of the theme's background stands behind them, with no
-  // outline. It does only what is needed. Over windows it is close to solid,
-  // so nothing beneath tangles with the icons, and it hugs them: a slab from
-  // the screen edge to just past the dock, feathered over a short stretch. A
-  // dark cloud drifting well clear of the icons is a smudge on a light window.
-  // Over the wallpaper, where a slab would be a slab, it is a shade at half
-  // strength that eases out to nothing past the icons and toward both ends.
-  // Which one comes from what the dock already knows, so it costs nothing to
-  // decide. It stays put and clears as the dock tucks away.
+  // and borders. A mist stands behind them, easing out to nothing just past
+  // the icons and toward both ends, with no outline. It does only what is
+  // needed: over windows it is close to solid through the icons, so nothing
+  // beneath tangles with them; over the wallpaper, where that would be a
+  // slab, it is a shade at half strength. Which one comes from what the dock
+  // already knows, so it costs nothing to decide. It stays put and clears as
+  // the dock tucks away.
+  //
+  // Over windows the mist is made of what it stands on: a still of the screen
+  // beneath it, softened until nothing in it can be read. A mist of the
+  // theme's background is a dark cloud on a light page and a pale one on a
+  // dark page; this one is white on white and black on black. The still is
+  // taken as the dock is called, while it is off the screen, and the slide
+  // waits the frame or two it takes. A dock that is already out has nothing
+  // clean to take, and keeps the theme's background, as the shade does.
   Canvas {
     id: mist
 
-    // The slab: how far it stays solid past the dock, the stretch it feathers
-    // out over, and the rounding of its corners. Whole numbers, so the pieces
-    // it is painted in meet on a pixel.
-    readonly property int pad: window.gap
-    readonly property int feather: Math.round(window.slotSize * 0.25)
-    readonly property int corner: Math.round(window.slotSize * 0.25)
-    // The shade: how far past the dock's ends it runs and how far inward. It
-    // dissolves toward each end over a longer stretch than it overruns,
-    // starting under the last icons, so it ends softly without standing clear
-    // of the stack.
-    readonly property real reach: dense ? pad + feather : window.slotSize * 0.75
-    readonly property real dissolve: window.slotSize * 1.75
-    readonly property real depth: dense ? window.gap + window.slotSize + pad + feather : window.gap + window.slotSize * 1.9
+    // How far past the dock's ends it runs and how far inward. It dissolves
+    // toward each end over a longer stretch than it overruns, starting under
+    // the last icons, so it ends softly without standing clear of the stack.
+    // Whole numbers, so the columns it is painted in meet on a pixel.
+    readonly property int reach: Math.round(window.slotSize * 0.75)
+    readonly property int dissolve: Math.round(window.slotSize * 1.75)
+    readonly property int depth: Math.round(window.gap + window.slotSize * 1.9)
+    // The share of the depth, from the screen edge, the icons stand in.
+    readonly property real ground: (window.gap + window.slotSize * 0.8) / depth
     // Held as it was under a fullscreen window, like the dock's place.
     property bool dense: false
     function placeDense() {
       if (!window.covered()) dense = window.overWindows
     }
     Component.onCompleted: placeDense()
-    property color tint: Commons.Color.background
 
-    visible: window.present && opacity > 0
-    opacity: 1 - body.tuck / (window.slotSize + window.gap)
+    // Whether the still is of what the dock is out over now, and whether one
+    // is being taken.
+    property bool grounded: false
+    property bool looking: false
+    function look() {
+      if (!dense || !window.shown || !window.screen || body.tuck < window.slotSize + window.gap) return
+      grounded = false
+      looking = true
+      lookLimit.restart()
+      beneath.captureSource = window.screen
+    }
+    // The fill turns to the still as soon as it is in, which is what has the
+    // strip drawn out of it. The still is a whole screen of pixels, kept no
+    // longer than that takes.
+    function lookDone(taken) {
+      lookLimit.stop()
+      if (looking && taken) grounded = true
+      looking = false
+      if (!grounded) release()
+    }
+    function release() {
+      Qt.callLater(function () { beneath.captureSource = null })
+    }
+    onDenseChanged: {
+      if (!dense) grounded = false
+      requestPaint()
+    }
+
+    // The shape alone: what fills it is laid over below.
+    visible: false
+    layer.enabled: true
     x: window.vertical ? (window.position === "left" ? 0 : window.width - width) : body.x - reach
     y: window.vertical ? body.y - reach : (window.position === "top" ? 0 : window.height - height)
     width: window.vertical ? depth : body.width + reach * 2
@@ -469,90 +500,139 @@ PanelWindow {
     renderStrategy: Canvas.Immediate
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
-    onTintChanged: requestPaint()
-    onDenseChanged: requestPaint()
-    onVisibleChanged: if (visible) requestPaint()
     Connections {
       target: window
       function onPositionChanged() { mist.requestPaint() }
       function onOverWindowsChanged() { mist.placeDense() }
       function onShownChanged() { mist.placeDense() }
+      function onTuckedChanged() { if (!window.tucked) mist.look() }
+      function onWorkspaceIdChanged() { mist.grounded = false }
+      function onPresentChanged() { mist.grounded = false }
     }
 
-    // Every fade runs along an eased curve in many stops: a few straight
-    // segments would show as bands, and strips painted side by side as stripes.
+    // The cover falls away across the depth and toward both ends, each along
+    // an eased curve in many stops: a few straight segments would show as
+    // bands. It is painted as for a dock at the bottom, the screen edge at
+    // mist.depth, and turned to the edge the dock is on: one gradient through
+    // the middle, and each end a column at a time, since the two curves
+    // multiply there. The fill takes this as its mask through a curve of its
+    // own, which uncurve() undoes, so the cover painted is the cover shown.
     onPaint: {
       var ctx = getContext("2d")
       if (!ctx || width <= 0 || height <= 0) return
       ctx.reset()
-      var rgb = "rgba(" + Math.round(mist.tint.r * 255) + "," + Math.round(mist.tint.g * 255) + "," + Math.round(mist.tint.b * 255) + ","
+      if (window.position === "top") ctx.transform(1, 0, 0, -1, 0, mist.depth)
+      else if (window.position === "left") ctx.transform(0, 1, -1, 0, mist.depth, 0)
+      else if (window.position === "right") ctx.transform(0, 1, 1, 0, 0, 0)
+
       function ease(t) {
         t = Math.max(0, Math.min(1, t))
         return t * t * t * (t * (t * 6 - 15) + 10)
       }
+      function uncurve(cover) {
+        return 0.5 - Math.sin(Math.asin(1 - 2 * cover) / 3)
+      }
       var stops = 24
-      var near = window.position === "left" || window.position === "top"
       var length = window.vertical ? height : width
-
-      if (mist.dense) {
-        // Painted as for a dock at the bottom, the screen edge at mist.depth,
-        // and turned to the edge the dock is on. The slab is solid inside its
-        // rounded outline and fades with the distance from it: straight off
-        // the top and the ends, and around each corner.
-        if (window.position === "top") ctx.transform(1, 0, 0, -1, 0, mist.depth)
-        else if (window.position === "left") ctx.transform(0, 1, -1, 0, mist.depth, 0)
-        else if (window.position === "right") ctx.transform(0, 1, 1, 0, 0, 0)
-
-        var span = mist.corner + mist.feather
-        function fade(gradient) {
-          for (var k = 0; k <= stops; k++) {
-            var past = k / stops * span - mist.corner
-            gradient.addColorStop(k / stops, rgb + (0.9 * (1 - ease(past / mist.feather))).toFixed(4) + ")")
-          }
-          return gradient
+      function column(from, across, share) {
+        var fall = ctx.createLinearGradient(0, mist.depth, 0, 0)
+        for (var i = 0; i <= stops; i++) {
+          var t = i / stops
+          var cover = mist.dense ? 0.9 * (1 - ease((t - mist.ground) / (1 - mist.ground))) : 0.5 * (1 - ease(t))
+          fall.addColorStop(t, "rgba(0,0,0," + uncurve(cover * share).toFixed(4) + ")")
         }
-        ctx.fillStyle = rgb + "0.9)"
-        ctx.fillRect(span, span, length - span * 2, mist.depth - span)
-        ctx.fillStyle = fade(ctx.createLinearGradient(0, span, 0, 0))
-        ctx.fillRect(span, 0, length - span * 2, span)
-        for (var end = 0; end < 2; end++) {
-          var inner = end === 0 ? span : length - span
-          var outer = end === 0 ? 0 : length
-          var low = Math.min(inner, outer)
-          ctx.fillStyle = fade(ctx.createLinearGradient(inner, 0, outer, 0))
-          ctx.fillRect(low, span, span, mist.depth - span)
-          ctx.fillStyle = fade(ctx.createRadialGradient(inner, span, 0, inner, span, span))
-          ctx.fillRect(low, 0, span, span)
-        }
-        return
+        ctx.fillStyle = fall
+        ctx.fillRect(from, 0, across, mist.depth)
       }
-
-      // One gradient across the depth, then both ends dissolved out of it.
-      var across = window.vertical
-        ? ctx.createLinearGradient(near ? 0 : width, 0, near ? width : 0, 0)
-        : ctx.createLinearGradient(0, near ? 0 : height, 0, near ? height : 0)
-      for (var i = 0; i <= stops; i++) {
-        var t = i / stops
-        across.addColorStop(t, rgb + (0.5 * (1 - ease(t))).toFixed(4) + ")")
-      }
-      ctx.fillStyle = across
-      ctx.fillRect(0, 0, width, height)
-
-      ctx.globalCompositeOperation = "destination-out"
-      for (var side = 0; side < 2; side++) {
-        var from = side === 0 ? 0 : length
-        var to = side === 0 ? mist.dissolve : length - mist.dissolve
-        var out = window.vertical ? ctx.createLinearGradient(0, from, 0, to) : ctx.createLinearGradient(from, 0, to, 0)
-        for (var j = 0; j <= stops; j++) {
-          var u = j / stops
-          out.addColorStop(u, "rgba(0,0,0," + (1 - ease(u)).toFixed(4) + ")")
-        }
-        ctx.fillStyle = out
-        var start = Math.min(from, to)
-        if (window.vertical) ctx.fillRect(0, start, width, mist.dissolve)
-        else ctx.fillRect(start, 0, mist.dissolve, height)
+      column(mist.dissolve, length - mist.dissolve * 2, 1)
+      for (var step = 0; step < mist.dissolve; step++) {
+        var share = ease((step + 0.5) / mist.dissolve)
+        column(step, 1, share)
+        column(length - step - 1, 1, share)
       }
     }
+  }
+
+  // The screen as it is with the dock off it. Never shown: only the strip
+  // under the mist is drawn out of it.
+  ScreencopyView {
+    id: beneath
+
+    readonly property var reserved: window.monitor && window.monitor.lastIpcObject && window.monitor.lastIpcObject.reserved ? window.monitor.lastIpcObject.reserved : [0, 0, 0, 0]
+    // Where the dock's window lies on the screen: against its edges, inside
+    // what the bar keeps.
+    readonly property real windowX: window.position === "right" ? width - (reserved[2] || 0) - window.width : (reserved[0] || 0)
+    readonly property real windowY: window.position === "bottom" ? height - (reserved[3] || 0) - window.height : (reserved[1] || 0)
+
+    visible: false
+    captureSource: null
+    live: false
+    paintCursor: false
+    width: window.screen ? window.screen.width : 0
+    height: window.screen ? window.screen.height : 0
+    onHasContentChanged: {
+      if (!hasContent) return
+      strip.scheduleUpdate()
+      mist.lookDone(true)
+    }
+    onStopped: if (mist.looking) mist.lookDone(false)
+  }
+
+  // A reveal never waits on a still that does not come.
+  Timer {
+    id: lookLimit
+    interval: 120
+    onTriggered: mist.lookDone(false)
+  }
+
+  // The strip under the mist, drawn small, so each of its pixels is an
+  // average of many on the screen, and then stretched back over the mist:
+  // text and edges come out as soft ground of the same color.
+  ShaderEffectSource {
+    id: strip
+    visible: false
+    sourceItem: beneath
+    sourceRect: Qt.rect(beneath.windowX + mist.x, beneath.windowY + mist.y, mist.width, mist.height)
+    textureSize: Qt.size(Math.max(1, mist.width), Math.max(1, mist.height))
+    mipmap: true
+    smooth: true
+    live: false
+    width: Math.max(1, Math.ceil(mist.width / (window.vertical ? 8 : 16)))
+    height: Math.max(1, Math.ceil(mist.height / (window.vertical ? 16 : 8)))
+    onScheduledUpdateCompleted: if (beneath.hasContent) mist.release()
+  }
+
+  ShaderEffectSource {
+    id: softened
+    visible: false
+    sourceItem: strip
+    smooth: true
+    width: strip.width
+    height: strip.height
+  }
+
+  Rectangle {
+    id: plain
+    visible: false
+    layer.enabled: true
+    width: 4
+    height: 4
+    color: Commons.Color.background
+  }
+
+  MultiEffect {
+    visible: window.present && opacity > 0
+    opacity: 1 - body.tuck / (window.slotSize + window.gap)
+    x: mist.x
+    y: mist.y
+    width: mist.width
+    height: mist.height
+    source: mist.grounded ? softened : plain
+    maskEnabled: true
+    maskSource: mist
+    maskThresholdMin: 0.5
+    maskSpreadAtMin: 1
+    onVisibleChanged: if (visible) mist.requestPaint()
   }
 
   Item {
@@ -574,7 +654,9 @@ PanelWindow {
     // one arriving with a switch of workspace, is where it belongs at once.
     // Switching happens all day, and a dock sliding off as the windows come
     // in says nothing about where either went.
-    readonly property real tuckTarget: window.tucked ? window.slotSize + window.gap : 0
+    // A dock called out over windows waits for the mist to see what it is
+    // coming out over, which it can only while the dock is off the screen.
+    readonly property real tuckTarget: window.tucked || mist.looking ? window.slotSize + window.gap : 0
     property real tuck: 0
     // The workspace the dock has been placed on. It follows a switch only
     // once everything the switch changes has settled, so whatever comes of
