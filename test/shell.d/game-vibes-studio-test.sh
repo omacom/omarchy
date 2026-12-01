@@ -437,6 +437,63 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     srv3.kill('SIGTERM');
     fs.rmSync(localRoot, { recursive: true, force: true });
   }
+
+  // Unconfigured Pi (Omarchy's base package) and non-text local models must NOT count as available agents,
+  // while a configured Pi with models is offered and lists its models from `pi --list-models`.
+  const piRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-pi-root-'));
+  const piBin = path.join(piRoot, 'bin');
+  const piHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-pi-home-'));
+  fs.mkdirSync(piBin, { recursive: true });
+  fs.symlinkSync(path.join(root, 'default'), path.join(piRoot, 'default'));
+  fs.writeFileSync(path.join(piBin, 'omarchy-models'), `#!/bin/bash
+if [[ "$1" == "status" ]]; then
+  printf '{"models":{"flux-img":{"recipe":"flux-img","kind":"image","unit":"inactive"}}}\\n'
+fi
+`, { mode: 0o755 });
+  fs.writeFileSync(path.join(piBin, 'pi'), `#!/bin/bash
+if [[ "$1" == "--list-models" ]]; then
+  printf 'provider  model       context  max-out  thinking  images\\n'
+  printf 'openai    gpt-5.4     272K     128K     yes       yes\\n'
+fi
+`, { mode: 0o755 });
+  const srv4 = spawn(
+    process.execPath,
+    [path.join(piRoot, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
+    {
+      env: { OMARCHY_PATH: piRoot, HOME: piHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, PATH: piBin },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
+  let r4Line = '';
+  await new Promise((resolve, reject) => {
+    srv4.stdout.on('data', d => { r4Line += d; if (r4Line.includes('\n')) resolve(); });
+    srv4.on('exit', c => reject(new Error(`srv4 exited: ${c}`)));
+  });
+  try {
+    const r4 = JSON.parse(r4Line.trim());
+    const u4 = new URL(r4.shellOrigin);
+    const bp4 = new URL(r4.bootUrl).pathname + new URL(r4.bootUrl).search;
+    const boot4 = await req(u4.port, 'GET', bp4, { Host: u4.host });
+    const c4 = String(boot4.headers['set-cookie'] || '').split(';')[0];
+    const t4 = boot4.body.match(/"token":"([0-9a-f]{64})"/)[1];
+    const h4 = { Host: u4.host, Cookie: c4, 'X-Vibes-Token': t4, 'Sec-Fetch-Site': 'same-origin' };
+
+    let res4 = await req(u4.port, 'GET', '/api/agents', h4);
+    assert.deepEqual(JSON.parse(res4.body).agents, [], 'unconfigured pi and image-only local models must yield no agents');
+
+    // Once Pi has provider credentials, /api/agents includes pi and /api/models lists its models.
+    fs.mkdirSync(path.join(piHome, '.pi', 'agent'), { recursive: true });
+    fs.writeFileSync(path.join(piHome, '.pi', 'agent', 'auth.json'), JSON.stringify({ openai: { type: 'api_key', key: 'sk-test' } }));
+    res4 = await req(u4.port, 'GET', '/api/agents', h4);
+    assert.deepEqual(JSON.parse(res4.body).agents, [{ id: 'pi', label: 'Pi' }]);
+
+    res4 = await req(u4.port, 'GET', '/api/models?agent=pi', h4);
+    assert.deepEqual(JSON.parse(res4.body).models, [{ id: 'openai/gpt-5.4', label: 'openai/gpt-5.4' }]);
+  } finally {
+    srv4.kill('SIGTERM');
+    fs.rmSync(piRoot, { recursive: true, force: true });
+    fs.rmSync(piHome, { recursive: true, force: true });
+  }
 } finally {
   server.kill('SIGTERM');
   fs.rmSync(tmpHome, { recursive: true, force: true });
