@@ -1,22 +1,24 @@
 #!/bin/bash
 
-# omarchy:summary=Check whether the default route runs over connected Wi-Fi
+# omarchy:summary=Check whether the network carrier is connected Wi-Fi
 # omarchy:group=network
 # omarchy:hidden=true
 
 # The menu's Wi-Fi QR Code row asks this on every open. It answers what
-# omarchy-network-status reports as wifi -- the default-route device is
-# wireless and NetworkManager has it activated -- without the nmcli and iw
-# queries that only feed that status line's SSID, signal and frequency (~65ms
-# against ~3ms here). Keep the two agreeing.
+# omarchy-network-status reports as wifi -- the carrier is wireless and
+# NetworkManager has it activated -- without the nmcli and iw queries that
+# only feed that status line's SSID, signal and frequency (~65ms against ~3ms
+# here). A policy-routed tunnel is not the carrier; the shared lookup skips
+# it, or this row would hide while the status command still says wifi.
+
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=bin/omarchy-network-status
+source "$script_dir/omarchy-network-status"
 
 net_class_path="${OMARCHY_NET_CLASS_PATH:-/sys/class/net}"
+device=$(link_device "$(route_probe_device)")
 
-route=$(ip route get 1.1.1.1 2>/dev/null) || exit 1
-[[ $route =~ (^|[[:space:]])dev[[:space:]]+([^[:space:]]+) ]] || exit 1
-device=${BASH_REMATCH[2]}
-
-[[ -d $net_class_path/$device/wireless ]] || exit 1
+[[ -n $device && -d $net_class_path/$device/wireless ]] || exit 1
 
 # NM_DEVICE_STATE_ACTIVATED, the "100 (connected)" omarchy-network-status
 # matches in nmcli's GENERAL.STATE.
