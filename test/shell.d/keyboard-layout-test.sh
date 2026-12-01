@@ -160,6 +160,7 @@ assertEqual(model.eventKeyboardName({ parse: () => { throw new Error('unsupporte
 assertEqual(model.eventKeyboardName({}), '', 'an event with nothing in it names no keyboard')
 assertEqual(model.eventKeyboardName(rawEvent('asus-wmi-hotkeys,French')), '', 'vendor hotkeys cannot replace the last typed keyboard')
 assertEqual(model.eventKeyboardName(rawEvent('asus-wireless-radio-control,English (US)')), '', 'radio events are excluded from keyboard selection')
+assertEqual(model.eventKeyboardName(rawEvent('ego-(avrcp),English (US)')), '', 'headphones connecting cannot replace the last typed keyboard')
 {
   const widget = require('fs').readFileSync(path.join(root, 'shell/plugins/bar/widgets/KeyboardLayout.qml'), 'utf8')
   assert(!/Component\.onCompleted: \{[\s\S]*?briefsProc\.running = true/.test(widget), 'the xkb layout table is not read at startup')
