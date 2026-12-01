@@ -46,7 +46,7 @@ Only what someone updating can act on or would trip over belongs here, about a s
 
 ## When to write them
 
-`omarchy-release ship` tags the commit the last release candidate was cut from, so the notes have to be on `quattro` before that candidate: write them while the release candidates are being tested, alongside the release post. RC testers see the tour on each candidate, which is also how the notes get reviewed. Notes can also come later, for a release already out: they reach people with the next release that ships them, so they describe that release but must work in the Omarchy they ship with. [`agents/skills/release-notes.md`](../agents/skills/release-notes.md) is the procedure for drafting them from the release's tags with an agent. A patch release that adds something worth telling can extend its release's file on the patch branch.
+`omarchy-release ship` tags the commit the last release candidate was cut from, so the notes have to be on `quattro` before that candidate: write them while the release candidates are being tested, alongside the release post. RC testers see the tour on each candidate, which is also how the notes get reviewed. Notes can also come later, for a release already out. They describe that release but ship with a later one, so they must work in the Omarchy they ship with; and as the update icon only offers the installed feature release's notes, notes for an older release are read from the overlay rather than offered. [`agents/skills/release-notes.md`](../agents/skills/release-notes.md) is the procedure for drafting them from the release's tags with an agent. A patch release that adds something worth telling can extend its release's file on the patch branch.
 
 ## Who sees it, and when
 
