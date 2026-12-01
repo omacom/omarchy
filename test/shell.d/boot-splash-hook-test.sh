@@ -87,6 +87,24 @@ if grep -Fq "/usr/lib/omarchy-splash/no-kms" <<<"$output"; then
 fi
 pass "omits no-kms marker by default"
 
+# omarchy_splash_copy_dir bulk-copies static data directories and preserves
+# symlinked trees such as /usr/share/X11/xkb -> /usr/share/xkeyboard-config-2.
+mkdir -p "$test_tmp/copy/src/real/sub" "$test_tmp/copy/src/linkparent" "$test_tmp/copy/buildroot"
+printf 'xkb-data\n' >"$test_tmp/copy/src/real/sub/us"
+ln -s "$test_tmp/copy/src/real" "$test_tmp/copy/src/linkparent/xkb"
+(
+  BUILDROOT="$test_tmp/copy/buildroot"
+  add_dir() { mkdir -p "$BUILDROOT$1"; }
+  add_symlink() { ln -sfn "$2" "$BUILDROOT$1"; }
+  source "$test_tmp/omarchy-splash"
+  omarchy_splash_copy_dir "$test_tmp/copy/src/linkparent/xkb"
+)
+[[ -L "$test_tmp/copy/buildroot$test_tmp/copy/src/linkparent/xkb" ]] ||
+  fail "omarchy_splash_copy_dir preserves the directory symlink"
+[[ $(<"$test_tmp/copy/buildroot$test_tmp/copy/src/real/sub/us") == "xkb-data" ]] ||
+  fail "omarchy_splash_copy_dir copies target directory contents"
+pass "bulk-copies static splash data directories while preserving symlinks"
+
 # The empty ICU data library stands in for the real one: Quickshell resolves
 # ICU's data symbol from it, and starts.
 if ! command -v quickshell >/dev/null || ! command -v gcc >/dev/null || ! command -v genccode >/dev/null; then
