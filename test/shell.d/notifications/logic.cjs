@@ -294,7 +294,8 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   for (const [app, urgency, stays] of [
     ['Chromium', 2, 1], ['chromium', 2, 1], ['Google Chrome', 2, 1], ['Firefox', 2, 1],
     ['Mozilla Firefox', 2, 1], ['Brave', 2, 1], ['Brave Origin', 2, 1], ['Microsoft Edge', 2, 1],
-    ['Vivaldi', 2, 1], ['Zen Browser', 2, 1], ['Helium', 2, 1],
+    ['Vivaldi', 2, 1], ['Zen Browser', 2, 1], ['Helium', 2, 1], ['Opera', 2, 1],
+    ['LibreWolf', 2, 1], ['Ardia', 2, 1],
     ['Slack', 2, 2], ['notify-send', 2, 2], ['omarchy-action', 2, 2], [undefined, 2, 2],
     ['Google Chrome', 1, 1], ['Google Chrome', 0, 0],
   ]) assert.equal(Delivery.expiryUrgency(app === undefined ? {} : { app }, urgency), stays, JSON.stringify([app, urgency]))
@@ -1543,6 +1544,8 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   const beforeLeavingFlush = retargetCalls
   s.drainCallLater()
   assert.equal(retargetCalls, beforeLeavingFlush, 'queued size for a leaving card is dropped')
+}
+
 // --------------------------------------------------------------- flood control
 function withFloodClock(start, fn) {
   let clock = start

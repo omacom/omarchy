@@ -67,7 +67,7 @@ function bypassesQuiet(row) {
 // attention, and the urgency the page asked for never travels. That critical
 // asks to be seen, not to hold the screen, so for how long the card stays it
 // counts as normal. A sender's own critical still waits for you.
-var BROWSER_APPS = /\b(chrome|chromium|firefox|zen|brave|edge|vivaldi|helium)\b/
+var BROWSER_APPS = /\b(chrome|chromium|firefox|zen|brave|edge|vivaldi|helium|opera|librewolf|ardia)\b/
 
 // The urgency that decides a card's lifetime, not how it draws.
 function expiryUrgency(row, urgency) {
