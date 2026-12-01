@@ -88,7 +88,7 @@ OUT
     echo "alsa_output.speakers"
     ;;
   "get-sink-volume "*)
-    echo "Volume: front-left: 32768 /  50% / -18.06 dB"
+    echo "${SINK_VOLUME:-Volume: front-left: 32768 /  50% / -18.06 dB}"
     ;;
   "get-sink-mute "*)
     echo "Mute: no"
@@ -147,6 +147,15 @@ XDG_RUNTIME_DIR="$work" LC_ALL=en_US.UTF-8 omarchy-audio-output-volume mute-togg
 grep -qx 'C pactl get-sink-mute alsa_output.speakers' "$CALLS" ||
   fail 'audio-output-volume reads sink mute in the C locale' "$(calls)"
 pass 'audio-output-volume reads pactl outputs in the C locale'
+
+: >"$CALLS"
+SINK_VOLUME='Volume: front-left: 32768 /  50% / -18.06 dB,   front-right: 52428 /  80% / -5.81 dB' \
+  omarchy-audio-output-volume lower
+grep -q 'pactl set-sink-volume alsa_output.speakers 30720 49152$' "$CALLS" ||
+  fail 'audio-output-volume scales both channels from the louder one' "$(calls)"
+grep -qx 'omarchy-osd -i volume-high -p 75' "$CALLS" ||
+  fail 'audio-output-volume shows the new peak volume' "$(calls)"
+pass 'audio-output-volume preserves stereo balance'
 
 : >"$CALLS"
 (
