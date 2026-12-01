@@ -121,11 +121,15 @@ printf '#!/bin/bash\nexit 0\n' >"$stub_bin/hyprctl"
 pass "the animations toggle works in a session that renders on the CPU"
 
 # A VM install starts without animations; other machines keep them.
+proc_fixture=$(mktemp -d)
+printf 'MemTotal:       8388608 kB\n' >"$proc_fixture/meminfo"
+printf '#!/bin/bash\necho x86\n' >"$stub_bin/omarchy-hw-platform"
+chmod +x "$stub_bin/omarchy-hw-platform"
 for virt in vm none; do
   rm -rf "$test_home/.local/state/omarchy/toggles/hypr"
   printf '#!/bin/bash\n[[ %s == vm ]]\n' "$virt" >"$stub_bin/omarchy-hw-vm"
   chmod +x "$stub_bin/omarchy-hw-vm"
-  HOME="$test_home" OMARCHY_PATH="$ROOT" bash "$ROOT/install/user/hardware/vm-no-animations.sh" >/dev/null
+  HOME="$test_home" OMARCHY_PATH="$ROOT" OMARCHY_PROC_ROOT="$proc_fixture" bash "$ROOT/install/user/hardware/vm-no-animations.sh" >/dev/null
   if [[ $virt == "vm" ]]; then
     [[ -f $animations_flag ]] || fail "a VM install turns animations off"
     [[ -f ${animations_flag%/*}/window-opaque.lua ]] || fail "a VM install starts with opaque windows"
@@ -135,3 +139,24 @@ for virt in vm none; do
   fi
 done
 pass "a VM install starts without animations and with opaque windows"
+
+# A low-memory generic aarch64 board (<= 4 GiB) also starts without animations or transparency.
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/omarchy-hw-vm"
+chmod +x "$stub_bin/omarchy-hw-vm"
+for case_spec in "aarch64:4000000:off" "aarch64:8388608:on" "aarch64-apple:4000000:on"; do
+  IFS=: read -r plat mem_kb expected <<<"$case_spec"
+  rm -rf "$test_home/.local/state/omarchy/toggles/hypr"
+  printf '#!/bin/bash\necho %s\n' "$plat" >"$stub_bin/omarchy-hw-platform"
+  chmod +x "$stub_bin/omarchy-hw-platform"
+  printf 'MemTotal:       %s kB\n' "$mem_kb" >"$proc_fixture/meminfo"
+  HOME="$test_home" OMARCHY_PATH="$ROOT" OMARCHY_PROC_ROOT="$proc_fixture" bash "$ROOT/install/user/hardware/vm-no-animations.sh" >/dev/null
+  if [[ $expected == "off" ]]; then
+    [[ -f $animations_flag && -f ${animations_flag%/*}/window-opaque.lua ]] ||
+      fail "$plat (${mem_kb} kB) turns animations and transparency off"
+  else
+    [[ ! -f $animations_flag && ! -f ${animations_flag%/*}/window-opaque.lua ]] ||
+      fail "$plat (${mem_kb} kB) keeps animations and transparency on"
+  fi
+done
+rm -rf "$proc_fixture"
+pass "low-memory generic aarch64 devices start without animations and with opaque windows"
