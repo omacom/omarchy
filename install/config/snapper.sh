@@ -2,7 +2,7 @@ SNAPPER_CONFIG_PATH="${OMARCHY_SNAPPER_CONFIG_PATH:-/etc/snapper/configs/root}"
 SNAPPER_CONF_PATH="${OMARCHY_SNAPPER_CONF_PATH:-/etc/conf.d/snapper}"
 template="${OMARCHY_SNAPPER_TEMPLATE:-${OMARCHY_PATH:-/usr/share/omarchy}/default/snapper/root}"
 
-if [[ ${OMARCHY_SNAPPER_CONFIGURE_TEST:-0} != "1" ]] && { ! command -v snapper >/dev/null || [[ $(findmnt -n -o FSTYPE / 2>/dev/null) != "btrfs" ]]; }; then
+if [[ ${OMARCHY_SNAPPER_CONFIGURE_TEST:-0} != "1" ]] && { omarchy-cmd-missing snapper || [[ $(findmnt -n -o FSTYPE / 2>/dev/null) != "btrfs" ]]; }; then
   echo "Skipping Omarchy Snapper configuration (requires snapper on a Btrfs root)"
 else
   echo "Configuring Omarchy Snapper snapshot retention"
