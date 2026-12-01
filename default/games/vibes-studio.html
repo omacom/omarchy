@@ -758,7 +758,9 @@
 
   const modelsByAgent = new Map();
   let selectedModel = '';
-  let preferredModel = BOOT.initialModel || '';
+  let preferredModel = BOOT.initialModel
+    ? { agent: BOOT.initialAgent || '', model: BOOT.initialModel }
+    : null;
 
   function savedModelFor(agent) {
     try { return sessionStorage.getItem(`vibes-model:${agent}`) || ''; } catch { return ''; }
@@ -772,8 +774,10 @@
       return;
     }
     const models = [...(entry?.models || [])];
-    const override = preferredModel;
-    preferredModel = '';
+    const override = preferredModel && (!preferredModel.agent || preferredModel.agent === agent)
+      ? preferredModel.model
+      : '';
+    if (override) preferredModel = null;
     if (override && !models.some(m => m.id === override)) {
       models.unshift({ id: override, label: override });
     }
@@ -813,7 +817,10 @@
         modelsByAgent.set(agent, entry);
       } else if (agent === 'pi' && AGENTS.some(a => a.id === 'pi')) {
         // Configured Pi yielded no usable models (e.g. broken or expired auth); drop it
-        // so Studio falls over to another agent or displays the no-models blank slate.
+        // and any Pi-targeted model override before falling over to another agent.
+        if (preferredModel && (!preferredModel.agent || preferredModel.agent === 'pi')) {
+          preferredModel = null;
+        }
         AGENTS = AGENTS.filter(a => a.id !== 'pi');
         populateAgentSelect();
         if (mode === 'studio') {
@@ -829,12 +836,13 @@
   }
 
   function applyRequestedTarget(agent, model) {
-    if (model) preferredModel = model;
     if (agent && AGENTS.some(a => a.id === agent)) {
+      preferredModel = model ? { agent, model } : null;
       selectedAgent = agent;
       try { sessionStorage.setItem('vibes-agent', selectedAgent); } catch {}
       populateAgentSelect();
-    } else if (model && selectedAgent) {
+    } else if (!agent && model && selectedAgent) {
+      preferredModel = { agent: selectedAgent, model };
       loadModelsForAgent(selectedAgent);
     }
   }
