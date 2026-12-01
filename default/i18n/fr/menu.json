@@ -1480,5 +1480,21 @@
   },
   "setup.region.edition.cn": {
     "label": "Chine"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Arrière-plan du Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Arrière-plan désactivé"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Arrière-plan activé"
+  },
+  "update.bootloader": {
+    "label": "Chargeur sécurisé",
+    "description": "Basculer vers systemd-boot pour Secure Boot"
   }
 }

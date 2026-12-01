@@ -1480,5 +1480,21 @@
   },
   "setup.region.edition.cn": {
     "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock-achtergrond"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Achtergrond uit"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Achtergrond aan"
+  },
+  "update.bootloader": {
+    "label": "Beveiligde bootloader",
+    "description": "Stap over naar systemd-boot voor Secure Boot"
   }
 }

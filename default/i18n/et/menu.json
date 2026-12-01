@@ -1480,5 +1480,21 @@
   },
   "setup.region.edition.cn": {
     "label": "Hiina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Doki taust"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Taust väljas"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Taust sees"
+  },
+  "update.bootloader": {
+    "label": "Turvaline alglaadur",
+    "description": "Mine üle systemd-bootile Secure Booti jaoks"
   }
 }

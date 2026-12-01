@@ -1480,5 +1480,21 @@
   },
   "setup.region.edition.cn": {
     "label": "Cina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Sfondo Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Sfondo disattivato"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Sfondo attivato"
+  },
+  "update.bootloader": {
+    "label": "Bootloader sicuro",
+    "description": "Passa a systemd-boot per Secure Boot"
   }
 }

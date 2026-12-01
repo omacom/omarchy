@@ -463,6 +463,7 @@ var GUARD_READERS = [
   "omarchy-default-terminal",
   "omarchy-default-dictation",
   "omarchy-dns",
+  "omarchy-dock backdrop",
   "omarchy-dock position",
   "omarchy-dock visibility",
   "omarchy-hyprland-corners",

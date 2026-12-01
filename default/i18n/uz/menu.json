@@ -1480,5 +1480,21 @@
   },
   "setup.region.edition.cn": {
     "label": "Xitoy"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock foni"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Fon oʻchiq"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Fon yoniq"
+  },
+  "update.bootloader": {
+    "label": "Xavfsiz yuklagich",
+    "description": "Secure Boot uchun systemd-boot ga oʻting"
   }
 }

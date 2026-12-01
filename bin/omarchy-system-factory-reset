@@ -984,6 +984,13 @@ main() {
   # would leave the reset rebuilding a boot chain that is about to change.
   case $(boot_state phase) in
   staged | trial | trial-failed) fail "$(omarchy-i18n reset.switchPending)" ;;
+  promoted)
+    if [[ -n $(boot_state final_step) ]]; then
+      fail "$(omarchy-i18n reset.switchFinishing)"
+    else
+      fail "$(omarchy-i18n reset.switchPending)"
+    fi
+    ;;
   esac
   if [[ $(sed -n 's/^STATE=//p' "$(boot_store)/restore/journal" 2>/dev/null) =~ ^(pending|swapping|swapped)$ ]]; then
     fail "$(omarchy-i18n reset.restorePending)"

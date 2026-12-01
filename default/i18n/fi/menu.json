@@ -1480,5 +1480,21 @@
   },
   "setup.region.edition.cn": {
     "label": "Kiina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dockin tausta"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Tausta pois"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Tausta päällä"
+  },
+  "update.bootloader": {
+    "label": "Suojattu käynnistyslatain",
+    "description": "Siirry systemd-bootiin Secure Bootia varten"
   }
 }
