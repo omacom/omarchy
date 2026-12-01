@@ -64,10 +64,11 @@ let shellOrigin = '';
 let gamesHost = '';
 let gamesOrigin = '';
 
-// Active SSE clients, per-game agent state, snapshots for Undo, and watchers.
+// Active SSE clients, per-game agent state, multi-step Undo stacks, and watchers.
 const sseClients = new Set();
 const sessions = new Map();       // gameSlug | '__new__' -> { agent, sessionId, cwd }
-const snapshots = new Map();      // gameSlug -> Map<relPath, Buffer>
+const snapshots = new Map();      // gameSlug -> Array<Map<relPath, Buffer>> (capped stack)
+const MAX_UNDO_STEPS = 10;
 const activeTurns = new Map();    // key -> { proc, game, stopped }
 let idleTimer = null;
 let shuttingDown = false;
@@ -384,6 +385,7 @@ function isContainedDir(baseDir, slug) {
 
 function listGames() {
   const map = new Map();
+  const shippedSet = new Set();
   const scan = (baseDir, shipped) => {
     let entries = [];
     try { entries = fs.readdirSync(baseDir, { withFileTypes: true }); } catch { return; }
@@ -393,15 +395,19 @@ function listGames() {
       if (!dir) continue;
       const html = readFilePrefix(path.join(dir, 'index.html'), 8192);
       if (html === null) continue;
+      if (shipped) shippedSet.add(entry.name);
       const titleMatch = html.match(/<title>([^<]*)<\/title>/i);
       const blurbMatch = html.match(/<meta\s+name=["']description["']\s+content=["']([^"']*)["']/i);
+      const undoDepth = snapshots.get(entry.name)?.length || 0;
       map.set(entry.name, {
         name: entry.name,
         title: (titleMatch?.[1] || entry.name).trim(),
         blurb: (blurbMatch?.[1] || '').trim(),
         icon: fs.existsSync(path.join(dir, 'icon.svg')),
         shipped,
-        canUndo: snapshots.has(entry.name),
+        overridesShipped: !shipped && shippedSet.has(entry.name),
+        canUndo: undoDepth > 0,
+        undoDepth,
       });
     }
   };
@@ -445,15 +451,20 @@ function snapshotGame(slug) {
   };
   try {
     walk();
-    snapshots.set(slug, snap);
+    const stack = snapshots.get(slug) || [];
+    stack.push(snap);
+    if (stack.length > MAX_UNDO_STEPS) stack.shift();
+    snapshots.set(slug, stack);
   } catch {}
 }
 
 function restoreSnapshot(slug) {
-  const snap = snapshots.get(slug);
-  if (!snap) return false;
+  const stack = snapshots.get(slug);
+  if (!stack || !stack.length) return false;
   const dir = isContainedDir(VIBES_DIR, slug);
   if (!dir) return false;
+  const snap = stack.pop();
+  if (!stack.length) snapshots.delete(slug);
   for (const [rel, buf] of snap.entries()) {
     const parts = rel.split(path.sep).filter(Boolean);
     if (!parts.length || parts.some(p => p === '.' || p === '..' || p.startsWith('.'))) continue;
@@ -479,8 +490,51 @@ function restoreSnapshot(slug) {
       try { fs.unlinkSync(tmp); } catch {}
     }
   }
-  snapshots.delete(slug);
   return true;
+}
+
+function duplicateGame(slug, targetSlug) {
+  if (!SLUG_RE.test(slug) || !SLUG_RE.test(targetSlug)) return { error: 'Invalid game name (lowercase letters, digits, dashes only)' };
+  const resolved = resolveGameDir(slug);
+  if (!resolved) return { error: `No game called ${slug}` };
+  const dest = path.join(VIBES_DIR, targetSlug);
+  try { fs.lstatSync(dest); return { error: `A game called ${targetSlug} already exists` }; } catch {}
+  try {
+    execFileSync(path.join(OMARCHY_BIN, 'omarchy-games-vibes-copy'), [slug, targetSlug], {
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    const destDir = isContainedDir(VIBES_DIR, targetSlug);
+    if (destDir) {
+      const indexPath = path.join(destDir, 'index.html');
+      try {
+        const html = fs.readFileSync(indexPath, 'utf8');
+        const updated = html.replace(/(\b(?:const|let|var)\s+NAME\s*=\s*)(['"`])[^'"`]*\2/, `$1'${targetSlug}'`);
+        if (updated !== html) fs.writeFileSync(indexPath, updated, 'utf8');
+      } catch {}
+    }
+    knownUserGames.add(targetSlug);
+    return { ok: true, game: targetSlug };
+  } catch (err) {
+    return { error: err.stderr?.trim() || err.message || 'Failed to duplicate game' };
+  }
+}
+
+function deleteUserGame(slug) {
+  if (!SLUG_RE.test(slug)) return { error: 'Invalid game name' };
+  if (activeTurns.has(slug)) return { error: 'Stop the running agent before removing this game' };
+  const dir = isContainedDir(VIBES_DIR, slug);
+  if (!dir) return { error: 'Shipped games cannot be deleted' };
+  try {
+    fs.rmSync(dir, { recursive: true, force: true });
+    knownUserGames.delete(slug);
+    sessions.delete(slug);
+    snapshots.delete(slug);
+    const reverted = Boolean(isContainedDir(SHIPPED_DIR, slug));
+    return { ok: true, reverted };
+  } catch (err) {
+    return { error: err.message || 'Failed to delete game' };
+  }
 }
 
 function ensureEditableCopy(slug) {
@@ -708,6 +762,24 @@ function buildGamePrompt(slug, userPrompt, isFirstTurn, isNewGame) {
   ].join('\n');
 }
 
+function formatToolStatus(name, input) {
+  const tool = String(name || '').toLowerCase();
+  const filePath = input?.file_path || input?.path || input?.target_file || '';
+  const base = filePath ? path.basename(String(filePath)) : '';
+  if (tool.includes('read') || tool.includes('view')) return base ? `Reading ${base}` : 'Reading files';
+  if (tool.includes('write') || tool.includes('create')) return base ? `Writing ${base}` : 'Writing file';
+  if (tool.includes('edit') || tool.includes('replace')) return base ? `Editing ${base}` : 'Editing code';
+  if (tool.includes('bash') || tool.includes('command') || tool.includes('shell')) {
+    const cmd = String(input?.command || input?.cmd || '').trim();
+    if (cmd.includes('look page')) return 'Checking game in browser';
+    if (cmd.includes('magick')) return 'Rendering icon preview';
+    if (cmd.includes('cp ') && cmd.includes('template.html')) return 'Starting from template';
+    return 'Running check';
+  }
+  if (tool.includes('grep') || tool.includes('glob') || tool.includes('find') || tool.includes('search')) return 'Inspecting workspace';
+  return name ? `Running ${String(name).slice(0, 24)}` : '';
+}
+
 function parseAgentLine(format, line, ctx) {
   let obj;
   try { obj = JSON.parse(line); } catch {
@@ -721,6 +793,10 @@ function parseAgentLine(format, line, ctx) {
       const s = obj.step_update;
       if (s.conversation_id) ctx.setSession(s.conversation_id);
       if (s.step_type === 'agent_response' && s.text_delta) ctx.emitDelta(s.text_delta);
+      else if (s.tool_name || s.step_type?.includes('tool')) {
+        const status = formatToolStatus(s.tool_name || s.step_type, s.tool_input || s.args);
+        if (status) ctx.emitStatus(status);
+      }
     } else if (obj.event === 'result' && obj.result) {
       if (obj.result.conversation_id) ctx.setSession(obj.result.conversation_id);
       if (obj.result.response && !ctx.sawDelta) ctx.emitDelta(obj.result.response);
@@ -733,6 +809,10 @@ function parseAgentLine(format, line, ctx) {
     if (obj.type === 'assistant' && Array.isArray(obj.message?.content)) {
       for (const block of obj.message.content) {
         if (block.type === 'text' && block.text) ctx.emitBlock(block.text);
+        else if (block.type === 'tool_use') {
+          const status = formatToolStatus(block.name, block.input);
+          if (status) ctx.emitStatus(status);
+        }
       }
     } else if (obj.type === 'result' && obj.result && !ctx.sawDelta) {
       ctx.emitDelta(String(obj.result));
@@ -743,6 +823,8 @@ function parseAgentLine(format, line, ctx) {
   if (format === 'codex') {
     if (obj.thread_id) ctx.setSession(obj.thread_id);
     if (obj.item?.type === 'agent_message' && obj.item.text) ctx.emitBlock(obj.item.text);
+    else if (obj.item?.type === 'command_execution') ctx.emitStatus(formatToolStatus('bash', { command: obj.item.command }));
+    else if (obj.item?.type === 'file_change') ctx.emitStatus('Updating game files');
     return;
   }
 
@@ -750,6 +832,9 @@ function parseAgentLine(format, line, ctx) {
     if (obj.type === 'session' && obj.id) ctx.setSession(obj.id);
     if (obj.type === 'message_update' && obj.assistantMessageEvent?.type === 'text_delta' && obj.assistantMessageEvent.delta) {
       ctx.emitDelta(obj.assistantMessageEvent.delta);
+    } else if (obj.type === 'tool_execution_start') {
+      const status = formatToolStatus(obj.toolName || obj.name, obj.args || obj.input);
+      if (status) ctx.emitStatus(status);
     } else if (obj.type === 'message_end' && obj.message?.role === 'assistant' && !ctx.sawDelta && Array.isArray(obj.message.content)) {
       for (const block of obj.message.content) {
         if (block.type === 'text' && block.text) ctx.emitBlock(block.text);
@@ -847,6 +932,9 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
         const sep = responseText && !responseText.endsWith('\n') ? '\n\n' : '';
         ctx.emitDelta(sep + text);
       },
+      emitStatus(status) {
+        if (status) broadcast({ type: 'agent:status', game: turn.game, status });
+      },
     };
 
     proc.stdout.on('data', chunk => {
@@ -886,13 +974,14 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
       const games = listGames();
       broadcast({ type: 'games', games, added, ...(renamedFrom ? { from: renamedFrom } : {}) });
 
+      const undoDepth = snapshots.get(finalKey)?.length || 0;
       if (turn.stopped) {
-        broadcast({ type: 'agent:done', game: finalKey, ...(renamedFrom ? { from: renamedFrom } : {}), stopped: true, canUndo: snapshots.has(finalKey), durationMs: Date.now() - startedAt });
+        broadcast({ type: 'agent:done', game: finalKey, ...(renamedFrom ? { from: renamedFrom } : {}), stopped: true, canUndo: undoDepth > 0, undoDepth, durationMs: Date.now() - startedAt });
       } else if (code !== 0 && !responseText.trim()) {
         const msg = errBuf.trim().split('\n').slice(-4).join('\n') || `${spec.cmd} exited with code ${code}`;
         broadcast({ type: 'agent:error', game: finalKey, ...(renamedFrom ? { from: renamedFrom } : {}), message: msg });
       } else {
-        broadcast({ type: 'agent:done', game: finalKey, ...(renamedFrom ? { from: renamedFrom } : {}), stopped: false, canUndo: snapshots.has(finalKey), durationMs: Date.now() - startedAt });
+        broadcast({ type: 'agent:done', game: finalKey, ...(renamedFrom ? { from: renamedFrom } : {}), stopped: false, canUndo: undoDepth > 0, undoDepth, durationMs: Date.now() - startedAt });
       }
     });
   };
@@ -1302,7 +1391,27 @@ const shellServer = http.createServer(async (req, res) => {
       broadcast({ type: 'reload', game, file: 'index.html (restored)', at: Date.now() });
       broadcast({ type: 'games', games: listGames() });
     }
-    return sendJson(res, ok ? 200 : 404, { ok });
+    return sendJson(res, ok ? 200 : 404, { ok, undoDepth: snapshots.get(game)?.length || 0 });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/game/duplicate') {
+    const body = await readJsonBody(req).catch(() => ({}));
+    const game = typeof body.game === 'string' ? body.game.trim() : '';
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const result = duplicateGame(game, name);
+    if (result.error) return sendJson(res, 400, result);
+    broadcast({ type: 'games', games: listGames() });
+    return sendJson(res, 200, result);
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/game/delete') {
+    const body = await readJsonBody(req).catch(() => ({}));
+    const game = typeof body.game === 'string' ? body.game.trim() : '';
+    const result = deleteUserGame(game);
+    if (result.error) return sendJson(res, 400, result);
+    broadcast({ type: 'games', games: listGames() });
+    if (result.reverted) broadcast({ type: 'reload', game, file: 'reverted to shipped', at: Date.now() });
+    return sendJson(res, 200, result);
   }
 
   if (req.method === 'POST' && url.pathname === '/api/agents/open') {
@@ -1395,6 +1504,7 @@ function buildGameBridgeScript() {
     if (e.origin !== PARENT_ORIGIN || !e.data) return;
     if (e.data.type === 'vibes:palette' && e.data.palette) {
       for (var k in e.data.palette) document.documentElement.style.setProperty('--' + k, e.data.palette[k]);
+      try { window.dispatchEvent(new CustomEvent('vibes:palette', { detail: e.data.palette })); } catch (err) {}
     }
   });
 })();
