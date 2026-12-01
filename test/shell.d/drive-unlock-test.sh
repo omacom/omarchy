@@ -70,3 +70,20 @@ echo private >"$test_tmp/home/.ssh/id_ed25519"
 TEST_UUID=../../../.ssh/id_ed25519 run_unlock
 ! grep -q '^udisksctl' "$test_tmp/calls.log" || fail "a drive's UUID cannot name a keyfile outside drive-keys" "$(cat "$test_tmp/calls.log")"
 pass "a drive's UUID cannot name a keyfile outside drive-keys"
+
+# UDisks2 refuses to mount a freshly unlocked drive until it has recorded who
+# unlocked it, so omarchy-drive-automount retries that refusal.
+sed -n '/^mount_filesystem() {/,/^}/p' "$ROOT/bin/omarchy-drive-automount" >"$test_tmp/mount-filesystem.sh"
+cat >"$fake_bin/udisksctl" <<'STUB'
+#!/bin/bash
+printf 'udisksctl %s\n' "$*" >>"$TEST_LOG"
+if (( $(wc -l <"$TEST_LOG") < 3 )); then
+  echo "Error mounting $4: GDBus.Error:org.freedesktop.UDisks2.Error.NotAuthorizedCanObtain: Not authorized to perform operation" >&2
+  exit 1
+fi
+STUB
+: >"$test_tmp/calls.log"
+TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" bash -c 'sleep() { :; }; source "$1"; mount_filesystem /dev/dm-1' _ "$test_tmp/mount-filesystem.sh" &&
+  (( $(grep -cFx 'udisksctl mount --no-user-interaction -b /dev/dm-1' "$test_tmp/calls.log") == 3 )) ||
+  fail "a freshly unlocked drive is mounted once UDisks2 allows it" "$(cat "$test_tmp/calls.log")"
+pass "a freshly unlocked drive is mounted once UDisks2 allows it"
