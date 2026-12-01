@@ -23,7 +23,8 @@ o.bind("SUPER + CTRL + BACKSPACE", "Toggle single-window square aspect", "omarch
 o.bind_toggle("SUPER + CTRL + ALT + F", "Toggle full screen desktop", "fullscreen-desktop")
 
 -- Every key but the exit reaches the focused VM, remote desktop, or KVM window.
-local passthrough_on = o.notify("Keyboard passthrough on (Super + Ctrl + Escape to exit)")
+local passthrough_on = 'omarchy-notification-send -u low "$(omarchy-i18n passthrough.on)" "$(omarchy-i18n passthrough.onBody)"'
+local passthrough_off = 'omarchy-notification-send -u low "$(omarchy-i18n passthrough.off)"'
 
 local function start_keyboard_passthrough()
   hl.dispatch(hl.dsp.submap("passthrough"))
@@ -39,7 +40,7 @@ o.bind("SUPER + CTRL + ESCAPE", "Start keyboard passthrough", start_keyboard_pas
 hl.define_submap("passthrough", function()
   o.bind("SUPER + CTRL + ESCAPE", nil, function()
     hl.dispatch(hl.dsp.submap("reset"))
-    hl.exec_cmd(o.notify("Keyboard passthrough off"))
+    hl.exec_cmd(passthrough_off)
   end, { dont_inhibit = true, locked = true })
 end)
 
