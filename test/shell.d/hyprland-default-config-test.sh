@@ -312,3 +312,53 @@ assert(#check({ class = "steam_app_battlenet", pid = game_pid, floating = false,
 assert(#check({ class = "foot", pid = plain_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "non-Steam window should be ignored")
 LUA
 pass "native Linux Steam games fullscreen on open without affecting dialogs or other apps"
+
+# Oversized app-specific floating windows cap their fixed dimensions to the
+# monitor so they stay inside small or scaled displays.
+HOME="$fresh_home" OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "oversized floating app rules cap their size to the monitor"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local rules = {}
+hl = {
+  window_rule = function(rule) table.insert(rules, rule) end,
+  on = function() end,
+}
+require("default.hypr.helpers")
+require("default.hypr.apps.localsend")
+require("default.hypr.apps.captive-portal")
+require("default.hypr.apps.steam")
+
+local function sized_rule(predicate)
+  for _, rule in ipairs(rules) do
+    if rule.size and predicate(rule.match or {}) then
+      return rule.size
+    end
+  end
+end
+
+local expected = {
+  {
+    name = "localsend",
+    match = function(m) return m.class and m.class:find("localsend", 1, true) ~= nil end,
+    size = { "min(1100,monitor_w*0.64)", "min(700,monitor_h*0.68)" },
+  },
+  {
+    name = "captive-portal",
+    match = function(m) return m.class and m.class:find("ping\\.omacom\\.io", 1, true) ~= nil end,
+    size = { "min(900,monitor_w*0.64)", "min(760,monitor_h*0.68)" },
+  },
+  {
+    name = "steam friends list",
+    match = function(m) return m.class == "steam" and m.title == "Friends List" end,
+    size = { "min(460,monitor_w*0.64)", "min(800,monitor_h*0.68)" },
+  },
+}
+
+for _, case in ipairs(expected) do
+  local size = assert(sized_rule(case.match), case.name .. " size rule not found")
+  assert(
+    type(size) == "table" and size[1] == case.size[1] and size[2] == case.size[2],
+    case.name .. " size mismatch: " .. (type(size) == "table" and (tostring(size[1]) .. ", " .. tostring(size[2])) or tostring(size))
+  )
+end
+LUA
+pass "oversized floating app rules cap their size to the monitor"
