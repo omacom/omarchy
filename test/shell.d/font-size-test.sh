@@ -95,7 +95,7 @@ font-family = "JetBrainsMono Nerd Font"
 font-size = 14
 CONF
 HOME="$home" XDG_CONFIG_HOME="$home/.config" PATH="$tmpdir/bin:$ROOT/bin:$PATH" \
-  bash -euo pipefail "$ROOT/migrations/1796002828.sh" >/dev/null
+  bash -euo pipefail "$ROOT/migrations/1796134380.sh" >/dev/null
 if grep -q '^font-size' "$home/.config/ghostty/config"; then
   fail "migration strips font-size from the shared Ghostty config"
 fi

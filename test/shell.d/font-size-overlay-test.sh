@@ -24,7 +24,7 @@ run_size() {
 
 run_migration() {
   HOME="$1" XDG_CONFIG_HOME="$2" PATH="$bin:$ROOT/bin:$PATH" \
-    bash -euo pipefail "$ROOT/migrations/1796002828.sh" >/dev/null
+    bash -euo pipefail "$ROOT/migrations/1796134380.sh" >/dev/null
 }
 
 # --- Foot include lands in [main], not under the last section ---
