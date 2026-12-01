@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Nonaktifkan Dock"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Edisi",
+    "description": "Aplikasi, hotkey, dan mirror Tiongkok atau global"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Tiongkok"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

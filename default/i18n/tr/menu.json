@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Dock'u Kapat"
+  },
+  "update.process.browser": {
+    "label": "Tarayıcı"
+  },
+  "setup.region.edition": {
+    "label": "Sürüm",
+    "description": "Çin veya küresel uygulamalar, kısayol tuşları ve yansılar"
+  },
+  "setup.region.edition.global": {
+    "label": "Küresel"
+  },
+  "setup.region.edition.cn": {
+    "label": "Çin"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

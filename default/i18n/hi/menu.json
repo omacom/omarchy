@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "डॉक बंद करें"
+  },
+  "update.process.browser": {
+    "label": "ब्राउज़र"
+  },
+  "setup.region.edition": {
+    "label": "संस्करण",
+    "description": "चीन या वैश्विक ऐप्स, हॉटकीज़ और मिरर"
+  },
+  "setup.region.edition.global": {
+    "label": "वैश्विक"
+  },
+  "setup.region.edition.cn": {
+    "label": "चीन"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

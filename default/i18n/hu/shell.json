@@ -164,8 +164,6 @@
   "bar.microphoneLive": "Mikrofon él",
   "bar.microphoneMuted": "Mikrofon némítva",
   "bar.nightLight": "Éjszakai fény",
-  "bar.passwordlessLogin": "Jelszó nélküli bejelentkezés",
-  "bar.passwordlessSudo": "Jelszó nélküli sudo",
   "bar.passwordlessSudoDisableFailed": "A jelszó nélküli sudo letiltása sikertelen",
   "bar.passwordlessSudoDisableFailedBody": "Ellenőrizd a sudo konfigurációt, és próbáld újra.",
   "bar.pendingUpdates": "Függőben lévő Omarchy-frissítések",

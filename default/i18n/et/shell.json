@@ -164,8 +164,6 @@
   "bar.microphoneLive": "Mikrofon on aktiivne",
   "bar.microphoneMuted": "Mikrofon on vaigistatud",
   "bar.nightLight": "Öövalgus",
-  "bar.passwordlessLogin": "Paroolita sisselogimine",
-  "bar.passwordlessSudo": "Paroolita Sudo",
   "bar.passwordlessSudoDisableFailed": "Paroolita sudo keelamine ebaõnnestus",
   "bar.passwordlessSudoDisableFailedBody": "Kontrolli sudo seadistust ja proovi uuesti.",
   "bar.pendingUpdates": "Ootel Omarchy värskendused",

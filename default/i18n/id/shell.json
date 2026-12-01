@@ -156,8 +156,6 @@
   "bar.microphoneLive": "Mikrofon menyala",
   "bar.microphoneMuted": "Mikrofon dibisukan",
   "bar.nightLight": "Cahaya Malam",
-  "bar.passwordlessLogin": "Login Tanpa Kata Sandi",
-  "bar.passwordlessSudo": "Sudo Tanpa Kata Sandi",
   "bar.passwordlessSudoDisableFailed": "Tidak dapat menonaktifkan sudo tanpa kata sandi",
   "bar.passwordlessSudoDisableFailedBody": "Periksa konfigurasi sudo dan coba lagi.",
   "bar.pendingUpdates": "Pembaruan Omarchy Tertunda",

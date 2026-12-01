@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Onemogoči dok"
+  },
+  "update.process.browser": {
+    "label": "Brskalnik"
+  },
+  "setup.region.edition": {
+    "label": "Izdaja",
+    "description": "Kitajske ali globalne aplikacije, bližnjice in zrcala"
+  },
+  "setup.region.edition.global": {
+    "label": "Globalna"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kitajska"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "停用 Dock"
+  },
+  "update.process.browser": {
+    "label": "瀏覽器"
+  },
+  "setup.region.edition": {
+    "label": "版本",
+    "description": "中國或全球應用程式、快捷鍵與鏡像站"
+  },
+  "setup.region.edition.global": {
+    "label": "全球"
+  },
+  "setup.region.edition.cn": {
+    "label": "中國"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }
