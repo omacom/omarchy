@@ -25,7 +25,11 @@ assert(
 
 const delay = source.match(/id: launchDelay[\s\S]*?\n  \}/)
 assert(delay, 'launchDelay timer exists')
-assert(/duration: launchTimeout\.interval/.test(delay[0]), 'launch OSD self-hides at the launch deadline even if a close is lost')
+assert(/showLaunchOsd\(\)/.test(delay[0]), 'launchDelay shows the launch OSD through the tracked show call')
+const show = source.match(/function showLaunchOsd[\s\S]*?\n  \}/)
+assert(show, 'showLaunchOsd exists')
+assert(/duration: launchTimeout\.interval/.test(show[0]), 'launch OSD self-hides at the launch deadline even if a close is lost')
+assert(/launch: root\.launchSerial/.test(show[0]), 'launch OSD show carries the launch serial so a late show is dropped')
 
 const timeout = source.match(/Timer \{\s*id: launchTimeout[\s\S]*?onTriggered:.*?\n  \}/)
 assert(timeout, 'launchTimeout timer exists')

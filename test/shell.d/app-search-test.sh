@@ -75,6 +75,9 @@ assertEqual(acronymMatches[0], 'Google Contacts', 'short acronym matching still 
 const directMatches = search.sortedEntries(entries, 'obs').map(row => search.entryName(row.entry))
 assertEqual(directMatches[0], 'OBS Studio', 'direct app-name matching still works')
 
+const menuQml = fs.readFileSync(root + '/shell/plugins/menu/Menu.qml', 'utf8')
+const appLibraryQml = fs.readFileSync(root + '/shell/services/AppLibrary.qml', 'utf8')
+
 // The menu's Apps submenu is the launcher now: app rows launch and uninstall
 // through the shared app library instead of running commands themselves.
 const activateMatch = menuQml.match(/function activateIndex\(index, fromPointer\) \{([\s\S]*?)\n  \}/)
@@ -95,8 +98,8 @@ assert(
   'menu delete routes through the shared app library'
 )
 assert(
-  confirmDeleteMatch[1].includes('root.cancel()'),
-  'menu delete closes the menu after confirmation'
+  !confirmDeleteMatch[1].includes('root.cancel()'),
+  'menu delete leaves the menu open unless the uninstall needs a terminal'
 )
 
 assert(

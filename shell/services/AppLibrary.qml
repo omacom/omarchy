@@ -300,7 +300,7 @@ Item {
   function showLaunchOsd() {
     root.launchOsdOpen = true
     root.launchOsdShowPending = true
-    launchOsdShow.command = ["omarchy-shell", "osd", "show", JSON.stringify({ icon: "󱓞", message: root.launchOsdMessage, duration: launchTimeout.interval - launchDelay.interval, launch: root.launchSerial })]
+    launchOsdShow.command = ["omarchy-shell", "osd", "show", JSON.stringify({ icon: "󱓞", message: root.launchOsdMessage, duration: launchTimeout.interval, launch: root.launchSerial })]
     launchOsdShow.running = true
   }
 
