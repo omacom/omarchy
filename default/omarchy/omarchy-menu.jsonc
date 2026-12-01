@@ -96,6 +96,7 @@
   "appearance.dock.visibility.hidden": {"icon":"󰈉","label":"Hide Dock","checked":"[[ $(omarchy-dock visibility) == \"hidden\" ]]","action":"omarchy-dock visibility hidden"},
   "appearance.dock.visibility.off": {"icon":"󰅖","label":"Disable Dock","checked":"[[ $(omarchy-dock visibility) == \"off\" ]]","action":"omarchy-dock visibility off"},
   "appearance.dock.backdrop": {"icon":"󰂵","label":"Dock Backdrop"},
+  "appearance.dock.backdrop.auto": {"icon":"󰁨","label":"Backdrop Auto","checked":"[[ $(omarchy-dock backdrop) == \"auto\" ]]","action":"omarchy-dock backdrop auto"},
   "appearance.dock.backdrop.on": {"icon":"󰂵","label":"Backdrop On","checked":"[[ $(omarchy-dock backdrop) == \"on\" ]]","action":"omarchy-dock backdrop on"},
   "appearance.dock.backdrop.off": {"icon":"󰝣","label":"Backdrop Off","checked":"[[ $(omarchy-dock backdrop) == \"off\" ]]","action":"omarchy-dock backdrop off"},
   "appearance.dock.position": {"icon":"","label":"Dock Position"},

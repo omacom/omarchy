@@ -296,6 +296,7 @@
   "diskSpeedtest.read": "READ",
   "diskSpeedtest.write": "WRITE",
   "dock.backdrop": "Backdrop",
+  "dock.backdropAuto": "Auto",
   "dock.backdropOff": "Off",
   "dock.backdropOn": "On",
   "dock.keepInDock": "Keep in Dock",

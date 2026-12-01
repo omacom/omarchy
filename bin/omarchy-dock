@@ -4,7 +4,7 @@
 # omarchy:group=dock
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
-# omarchy:subcommand=backdrop [on|off] — Stand the dock's icons on a shelf that blurs what is behind it, or leave them bare; prints the setting when given none
+# omarchy:subcommand=backdrop [auto|on|off] — Stand the dock's icons on a shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
 # omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
@@ -26,9 +26,10 @@ Usage: omarchy dock <command> [args...]
                                        workspace has a window, only while the
                                        pointer is at its edge, or never; prints
                                        the setting when given none
-  backdrop [on|off]                    Stand the icons on a shelf that blurs
-                                       what is behind the dock, or leave them
-                                       bare; prints the setting when given
+  backdrop [auto|on|off]               Stand the icons on a shelf that blurs
+                                       what is behind the dock: once the
+                                       workspace has a window, always, or
+                                       never; prints the setting when given
                                        none
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
                                        them one per line when given none
@@ -122,13 +123,14 @@ cmd_unpin() {
 }
 
 # Hyprland blurs behind the dock only while the dock-glassy toggle is on, so it
-# follows the backdrop, reloading Hyprland only when it changes. The toggle
-# sits where Hyprland reads it, under XDG_STATE_HOME, as the bar's does.
+# follows the backdrop, reloading Hyprland only when it changes: on whenever
+# the dock may show its shelf. The toggle sits where Hyprland reads it, under
+# XDG_STATE_HOME, as the bar's does.
 sync_glass() {
   local dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
   local flag="$dir/dock-glassy.lua"
 
-  if [[ $(cmd_backdrop) == "on" ]]; then
+  if [[ $(cmd_backdrop) != "off" ]]; then
     [[ ! -f $flag ]] || return 0
     mkdir -p "$dir" && cp "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$flag" || return 1
   else
@@ -139,18 +141,20 @@ sync_glass() {
   omarchy-restart-hyprctl
 }
 
+# A shell.json from before auto said true or false; without a choice, the
+# shelf comes with the workspace's first window.
 cmd_backdrop() {
   if (( $# == 0 )); then
-    jq -r 'if .dock.backdrop == true then "on" else "off" end' "$(source_file)"
+    jq -r '.dock.backdrop | if . == true or . == "on" then "on" elif . == false or . == "off" then "off" else "auto" end' "$(source_file)"
     return
   fi
 
   local backdrop="$1"
   (( $# == 1 )) || fail "backdrop takes a single value"
-  [[ $backdrop =~ ^(on|off)$ ]] || fail "backdrop must be on or off"
-  commit "$NORMALIZE | .dock.backdrop = (\$backdrop == \"on\")" --arg backdrop "$backdrop"
+  [[ $backdrop =~ ^(auto|on|off)$ ]] || fail "backdrop must be auto, on, or off"
+  commit "$NORMALIZE | .dock.backdrop = \$backdrop" --arg backdrop "$backdrop"
   sync_glass
-  echo "Dock backdrop turned $backdrop"
+  echo "Dock backdrop set to $backdrop"
 }
 
 cmd_defaults() {

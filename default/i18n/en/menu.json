@@ -252,6 +252,9 @@
   "appearance.dock.backdrop": {
     "label": "Dock Backdrop"
   },
+  "appearance.dock.backdrop.auto": {
+    "label": "Backdrop Auto"
+  },
   "appearance.dock.backdrop.off": {
     "label": "Backdrop Off"
   },

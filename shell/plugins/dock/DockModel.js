@@ -19,6 +19,14 @@ function normalizeVisibility(value, autohide) {
   return autohide === true ? "hidden" : "first-app"
 }
 
+// Whether the icons stand on a blurred shelf: once the workspace has a window,
+// always, or never. A config from before auto said true or false.
+function normalizeBackdrop(value) {
+  if (value === true || value === "on") return "on"
+  if (value === false || value === "off") return "off"
+  return "auto"
+}
+
 // The screen edge a point is closest to, for the dock dragged by its apps
 // button. The bar's edge is left out: the dock would sit on top of the bar.
 function nearestEdge(x, y, width, height, excluded) {
@@ -285,6 +293,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
     normalizeVisibility: normalizeVisibility,
+    normalizeBackdrop: normalizeBackdrop,
     isVertical: isVertical,
     nearestEdge: nearestEdge,
     normalizeId: normalizeId,

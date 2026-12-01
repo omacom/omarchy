@@ -60,7 +60,7 @@ PanelWindow {
     }
     return false
   }
-  readonly property bool backdrop: !!dock && dock.backdrop
+  readonly property bool backdrop: !!dock && (dock.backdrop === "on" || (dock.backdrop === "auto" && occupied))
   readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
   readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
@@ -394,11 +394,12 @@ PanelWindow {
     onCleared: window.closeMenu()
   }
 
-  // The dock's icons stand bare on whatever is under them, unless the
-  // backdrop is on: a see-through shelf of the theme's background, which
-  // Hyprland blurs behind (the dock-glassy toggle, as for a glassy bar). The
-  // dock does not put one there by what it is over: any choice it made was
-  // wrong on some window.
+  // The dock's icons stand bare on the wallpaper of an empty workspace, and
+  // once the workspace has a window they get a backdrop: a see-through shelf
+  // of the theme's background, which Hyprland blurs behind (the dock-glassy
+  // toggle, as for a glassy bar). The shelf can also be kept always or never.
+  // It goes by the workspace having a window and not by what the dock is
+  // over: any choice made by that was wrong on some window.
   //
   // The shelf belongs to the dock, and slides and dims with it. It wraps the
   // icons and not the slots the icons sit in, so it is slim and stands clear
@@ -410,7 +411,28 @@ PanelWindow {
     readonly property int inset: window.iconInset - Style.spacing.sm
     readonly property int past: Style.spacing.xxs
 
-    visible: window.backdrop && window.present && body.tuck < window.slotSize + window.gap
+    id: shelf
+
+    // The window that brings the shelf can also send the dock off, and the
+    // shelf would flash onto it as it left. A dock on its way out stays as it
+    // was, and has the shelf the next time it comes. Asked once everything
+    // the window changes has settled, in whichever order the bindings update.
+    property bool on: false
+    readonly property bool leaving: window.tucked && body.tuck < body.tuckTarget
+
+    function place() {
+      if (!(window.backdrop && leaving)) on = window.backdrop
+    }
+
+    onLeavingChanged: place()
+    Component.onCompleted: place()
+
+    Connections {
+      target: window
+      function onBackdropChanged() { Qt.callLater(shelf.place) }
+    }
+
+    visible: on && window.present && body.tuck < window.slotSize + window.gap
     opacity: body.opacity
     color: Util.alpha(Commons.Color.background, 0.35)
     radius: Math.round(window.slotSize * 0.2)
@@ -1025,14 +1047,14 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["on", Commons.I18n.t("dock.backdropOn")], ["off", Commons.I18n.t("dock.backdropOff")]]
+        model: [["auto", Commons.I18n.t("dock.backdropAuto")], ["on", Commons.I18n.t("dock.backdropOn")], ["off", Commons.I18n.t("dock.backdropOff")]]
 
         delegate: PopupMenuRow {
           required property var modelData
 
           visible: window.openSubmenu === "backdrop"
           text: modelData[1]
-          checked: window.backdrop === (modelData[0] === "on")
+          checked: !!window.dock && window.dock.backdrop === modelData[0]
           onTriggered: {
             Util.execDetached("omarchy-dock backdrop " + modelData[0])
             window.closeMenu()
