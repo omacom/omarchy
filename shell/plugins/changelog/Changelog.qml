@@ -1099,13 +1099,11 @@ Item {
       readonly property real naturalHeight: picture.implicitHeight > 0 ? picture.implicitHeight : (imageItem.block.height || 0)
       readonly property bool sized: naturalWidth > 0 && naturalHeight > 0
       readonly property bool broken: picture.status === AnimatedImage.Error
-      readonly property bool inView: {
-        contentFlick.contentY
-        contentFlick.height
-        notes.height
-        var top = imageItem.mapToItem(notes, 0, 0).y
-        return top + imageItem.height > contentFlick.contentY && top < contentFlick.contentY + contentFlick.height
-      }
+      // The block's Loader sits in the notes column, so its y is where the
+      // image starts in the notes, and it follows the text above reflowing.
+      readonly property real top: parent ? parent.y : 0
+      readonly property bool inView: top + height > contentFlick.contentY
+        && top < contentFlick.contentY + contentFlick.height
 
       height: broken ? fallback.implicitHeight
         : sized ? picture.width * naturalHeight / naturalWidth
