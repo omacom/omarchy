@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Dock Sembunyi Otomatis"
-  },
-  "appearance.dock.always-on": {
-    "label": "Dock Selalu Tampil"
-  },
   "appearance.dock.position": {
     "label": "Posisi Dock"
   },
@@ -245,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Melayang"
-  },
-  "appearance.unlock": {
-    "label": "Buka Kunci"
   },
   "trigger.toggle": {
     "label": "Alihkan"
@@ -994,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1444,5 +1432,56 @@
   },
   "setup.security.passwordless-login": {
     "label": "Login Tanpa Kata Sandi"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Visibilitas Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Tampilkan Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Sembunyikan saat Aplikasi Dibuka"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Sembunyikan Dock"
+  },
+  "install.gaming.tools": {
+    "label": "Alat Gaming",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Alat Gaming",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Nonaktifkan Dock"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Edisi",
+    "description": "Aplikasi, hotkey, dan mirror Tiongkok atau global"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Tiongkok"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

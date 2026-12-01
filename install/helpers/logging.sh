@@ -55,8 +55,6 @@ omarchy_leaf_platform() {
       hardware/framework16.sh | \
       hardware/framework/qmk-hid.sh | \
       hardware/surface.sh | \
-      hardware/dell-xps13-ptl-speaker-firmware.sh | \
-      hardware/dell-xps13-sidecar-amps.sh | \
       hardware/asus/fix-asus-ptl-display-backlight.sh | \
       hardware/asus/fix-asus-ptl-b9406-display.sh | \
       hardware/asus/fix-asus-ptl-b9406-touchpad.sh | \
@@ -110,6 +108,7 @@ omarchy_leaf_platform() {
       hardware/lenovo/thinkpad-t14s-camera.sh | \
       hardware/lenovo/ideapad-slim-5x.sh | \
       hardware/microsoft/surface-pro-11.sh | \
+      hardware/microsoft/fix-surface-pro-11-boot.sh | \
       hardware/microsoft/surface-laptop-7.sh | \
       hardware/microsoft/surface-laptop8.sh | \
       hardware/samsung/galaxy-book4-edge-14.sh | \

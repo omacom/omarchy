@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "Telakka"
   },
-  "appearance.dock.autohide": {
-    "label": "Piilota Dock automaattisesti"
-  },
-  "appearance.dock.always-on": {
-    "label": "Dock aina näkyvissä"
-  },
   "appearance.dock.position": {
     "label": "Dockin sijainti"
   },
@@ -245,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Kelluva"
-  },
-  "appearance.unlock": {
-    "label": "Avaa lukitus"
   },
   "trigger.toggle": {
     "label": "Kytke"
@@ -994,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1444,5 +1432,56 @@
   },
   "setup.security.passwordless-login": {
     "label": "Salasanaton kirjautuminen"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dockin näkyvyys"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Näytä Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Piilota Dock sovelluksessa"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Piilota Dock"
+  },
+  "install.gaming.tools": {
+    "label": "Pelityökalut",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Pelityökalut",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Telakka"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Poista Dock käytöstä"
+  },
+  "update.process.browser": {
+    "label": "Selain"
+  },
+  "setup.region.edition": {
+    "label": "Versio",
+    "description": "Kiina- tai globaalit sovellukset, pikanäppäimet ja peilit"
+  },
+  "setup.region.edition.global": {
+    "label": "Globaali"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kiina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }
