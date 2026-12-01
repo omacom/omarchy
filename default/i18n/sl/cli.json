@@ -508,6 +508,7 @@
   "tui.windowStyle": "Slog okna",
   "update.alreadyRunning": "Posodobitev Omarchy že poteka.",
   "update.aur": "Posodobiti pakete AUR",
+  "update.aurFailed": "Nekaterih paketov AUR ni bilo mogoče posodobiti. Preglejte zgornje napake in za ponovni poskus zaženite %1.",
   "update.aurUnavailable": "AUR ni na voljo (posodobitve se zato preskočijo)",
   "update.bootNotVerified": "Zagonske datoteke niso bile preverjene. Ta naprava je starejša od zagonskega paketa svoje platforme; posodobitve jih bodo preverile, ko bo nameščen.",
   "update.bootUnverified": "Posodobitev ni končana: zagonske datoteke niso prestale preverjanja (glejte zgoraj). Računalnika ne zaganjajte znova, dokler se %1 ne konča.",

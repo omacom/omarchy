@@ -494,6 +494,7 @@
   "tui.windowStyle": "Oyna uslubi",
   "update.alreadyRunning": "Omarchy yangilanishi allaqachon bajarilmoqda.",
   "update.aur": "AUR paketlarini yangilash",
+  "update.aurFailed": "Baʼzi AUR paketlarini yangilab boʻlmadi. Yuqoridagi xatolarni koʻrib chiqing va qayta urinish uchun %1 ni ishga tushiring.",
   "update.aurUnavailable": "AUR mavjud emas (yangilanishlar oʻtkazib yuboriladi)",
   "update.bootNotVerified": "Yuklash fayllari tekshirilmadi. Bu qurilma platformasining yuklash paketi paydo boʻlishidan oldin chiqarilgan; paket oʻrnatilgach, yangilanishlar ularni tekshiradi.",
   "update.bootUnverified": "Yangilanish tugallanmadi: yuklash fayllari tekshiruvdan oʻtmadi (yuqoriga qarang). %1 yakunlanmaguncha qayta yuklamang.",

@@ -501,6 +501,7 @@
   "tui.windowStyle": "Estil de finestra",
   "update.alreadyRunning": "Ja s'està executant una actualització d'Omarchy.",
   "update.aur": "Actualitzar els paquets d'AUR",
+  "update.aurFailed": "Alguns paquets d'AUR no s'han pogut actualitzar. Revisa els errors anteriors i executa %1 per tornar-ho a provar.",
   "update.aurUnavailable": "AUR no està disponible (s'ometen les actualitzacions)",
   "update.bootNotVerified": "Els fitxers d'arrencada no s'han verificat. Aquest equip és anterior al paquet d'arrencada de la seva plataforma; les actualitzacions els verificaran un cop s'hagi instal·lat.",
   "update.bootUnverified": "L'actualització no ha acabat: els fitxers d'arrencada no han superat la verificació (mira-ho més amunt). No reiniciïs fins que %1 acabi.",

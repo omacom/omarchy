@@ -501,6 +501,7 @@
   "tui.windowStyle": "Loga stils",
   "update.alreadyRunning": "Omarchy atjaunināšana jau notiek.",
   "update.aur": "Atjaunināt AUR pakotnes",
+  "update.aurFailed": "Dažas AUR pakotnes neizdevās atjaunināt. Pārskati augstāk redzamās kļūdas un mēģini vēlreiz ar %1.",
   "update.aurUnavailable": "AUR nav pieejams (izlaiž atjauninājumus)",
   "update.bootNotVerified": "Sāknēšanas faili netika pārbaudīti. Šī ierīce ir vecāka par tās platformas sāknēšanas pakotni; atjauninājumi tos pārbaudīs, kad tā būs instalēta.",
   "update.bootUnverified": "Atjaunināšana nav pabeigta: sāknēšanas faili neizturēja pārbaudi (skatīt augstāk). Nepārstartē, līdz %1 beidz darbu.",
