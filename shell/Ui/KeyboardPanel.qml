@@ -74,6 +74,12 @@ PanelWindow {
   property bool popoutSwitchClosing: false
   property bool focusPrimed: false
 
+  // Whether a click on another monitor closes the panel. A panel meant to
+  // stay up while you work elsewhere, such as a media player, turns this off:
+  // clicks on other monitors then reach their windows and leave it open, and
+  // a click outside it on its own monitor still closes it.
+  property bool closeFromOtherScreens: true
+
   // A panel waiting on something that may open a window of its own, such as
   // a password manager asking to approve a key: the panel stays on show but
   // steps aside, so that window can take the keyboard and the pointer. Only
@@ -484,7 +490,7 @@ PanelWindow {
   // Keyboard focus is None: these must catch the pointer without taking focus
   // from the panel when the cursor merely crosses onto their output.
   Variants {
-    model: root.open && !root.yielding ? Quickshell.screens : []
+    model: root.open && !root.yielding && root.closeFromOtherScreens ? Quickshell.screens : []
 
     delegate: Component {
       PanelWindow {
