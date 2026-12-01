@@ -362,9 +362,10 @@ printf '%s\n' voxtype > "$config"
 pass "fresh users get Superwhisper as their default backend"
 
 # A child the config starts with a write pipe holds every later reload in pclose forever (#20857).
-if grep -rn -i -e 'shortcuts\.lua' -e 'superwhisper' "$ROOT/default/hypr" "$ROOT/config/hypr"; then
-  fail "Hyprland's config must not load a dictation backend's integration"
-fi
+# Naming Superwhisper's overlays is fine; reaching into its directories or a backend's shortcuts.lua is not.
+status=0
+grep -rn -i -e 'shortcuts\.lua' -e 'superwhisper/' "$ROOT/default/hypr" "$ROOT/config/hypr" || status=$?
+((status == 1)) || fail "Hyprland's config must not load a dictation backend's integration (grep status $status)"
 status=0
 grep -rlPz "io\.popen\((?:[^()]|\([^()]*\))*,\s*[\"']w" "$ROOT/default/hypr" "$ROOT/config/hypr" || status=$?
 ((status == 1)) || fail "Hyprland's config must not keep a write pipe open (grep status $status)"

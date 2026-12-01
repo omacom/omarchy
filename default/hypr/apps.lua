@@ -19,6 +19,7 @@ local modules = {
   "retroarch",
   "screenshot-selection",
   "steam",
+  "superwhisper",
   "system",
   "telegram",
   "terminals",
