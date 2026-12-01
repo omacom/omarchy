@@ -117,8 +117,8 @@ window_opened() {
 # server` exits 0 even when nothing is running, so the workspace list, which
 # fails until the server answers, is the probe.
 herdr_ready() {
-  local attempt
-  for ((attempt = 0; attempt < 100; attempt++)); do
+  local attempt deadline=$((SECONDS + 12))
+  for ((attempt = 0; attempt < 100 && SECONDS < deadline; attempt++)); do
     if timeout 1 herdr workspace list >/dev/null 2>&1; then
       return 0
     elif window_failed; then
@@ -220,9 +220,9 @@ case "$surface" in
     echo "No default agent yet. Choose one, then open the project again." >&2
     exit 1
   elif [[ -n $prompt ]]; then
-    start_window omarchy-agent --pick --prompt "$prompt"
+    start_window omarchy-agent --pick --here --prompt "$prompt"
   else
-    start_window omarchy-agent --pick
+    start_window omarchy-agent --pick --here
   fi
 
   if window_opened; then

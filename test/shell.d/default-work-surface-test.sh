@@ -127,7 +127,7 @@ start=$EPOCHREALTIME
 omarchy-launch-work-surface --prompt "Fix the tests" -- "$spaced"
 elapsed=$(awk -v a="$start" -v b="$EPOCHREALTIME" 'BEGIN { print int(b - a) }')
 ((elapsed < 3)) || fail "the launcher returns while the agent's terminal stays open" "took ${elapsed}s"
-assert_called "the agent gets the prompt" "omarchy-agent|--pick|--prompt|Fix the tests"
+assert_called "the agent gets the prompt, and keeps the folder even when it is home" "omarchy-agent|--pick|--here|--prompt|Fix the tests"
 assert_called "the agent starts in the project" "cwd=$spaced"
 pass "the default agent opens in the project with the prompt, and the launcher returns while it runs"
 
