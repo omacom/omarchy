@@ -19,6 +19,18 @@ Item {
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
 
+  readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle ? shell.shellConfig.idle : ({})
+  readonly property int defaultBlankSeconds: 5
+  // Seconds the unlock screen stays lit without input before the display
+  // blanks, validated the same way the idle service reads its timeouts. Like
+  // idle.screensaver and idle.lock, 0 turns it off: the lock stays lit.
+  readonly property int blankTimeoutSeconds: {
+    var seconds = Number(idleConfig.lockBlank)
+    return isFinite(seconds) && seconds >= 0 ? Math.floor(seconds) : defaultBlankSeconds
+  }
+  readonly property bool blankEnabled: blankTimeoutSeconds > 0
+  onBlankEnabledChanged: if (!blankEnabled) idleBlankTimer.stop()
+
   property bool lockRequested: false
   property bool pendingSessionLock: false
   property bool authenticatingPassword: false
@@ -258,6 +270,10 @@ Item {
   }
 
   function armBlankTimer(delayMs) {
+    if (!blankEnabled) {
+      idleBlankTimer.stop()
+      return
+    }
     idleBlankTimer.interval = delayMs || idleBlankTimer.idleMs
     idleBlankTimer.armedAt = Date.now()
     idleBlankTimer.restart()
@@ -842,7 +858,7 @@ Item {
 
   Timer {
     id: idleBlankTimer
-    readonly property int idleMs: 5000
+    readonly property int idleMs: root.blankTimeoutSeconds * 1000
     // A resume reaches this as soon as the kernel thaws, seconds before the
     // panel lights (on NVIDIA it waits out a VT switch and a modeset), so the
     // idle run-up blanked the lock just as it appeared.
@@ -871,8 +887,8 @@ Item {
   // pending, so the resume run-up is left alone.
   IdleMonitor {
     id: lockIdleMonitor
-    enabled: root.lockRequested
-    timeout: idleBlankTimer.idleMs / 1000
+    enabled: root.lockRequested && root.blankEnabled
+    timeout: Math.max(1, root.blankTimeoutSeconds)
     respectInhibitors: false
     onIsIdleChanged: {
       if (isIdle && root.lockRequested && !root.authenticatingPassword && !idleBlankTimer.running) root.runBlank()
