@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "הסתרת Dock אוטומטית"
-  },
-  "appearance.dock.always-on": {
-    "label": "Dock תמיד מוצג"
-  },
   "appearance.dock.position": {
     "label": "מיקום Dock"
   },
@@ -1438,5 +1432,56 @@
   },
   "setup.security.passwordless-login": {
     "label": "כניסה ללא סיסמה"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "נראות Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "הצג Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "הסתר Dock ביישום"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "הסתר Dock"
+  },
+  "install.gaming.tools": {
+    "label": "כלי משחקים",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "כלי משחקים",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "מעגן"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "השבת Dock"
+  },
+  "update.process.browser": {
+    "label": "דפדפן"
+  },
+  "setup.region.edition": {
+    "label": "מהדורה",
+    "description": "אפליקציות, מקשי קיצור ומראות מסין או גלובליות"
+  },
+  "setup.region.edition.global": {
+    "label": "גלובלי"
+  },
+  "setup.region.edition.cn": {
+    "label": "סין"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

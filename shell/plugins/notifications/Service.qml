@@ -11,14 +11,12 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import Quickshell.Services.Notifications
 import qs.Commons
-import qs.Commons as Commons
 
 import "Store.js" as Store
 import "Security.js" as Security
 import "Layout.js" as Layout
 import "Markup.js" as Markup
 import "Delivery.js" as Delivery
-import "Icons.js" as Icons
 
 Item {
   id: service
@@ -81,7 +79,9 @@ Item {
   //
   // Hyprland refuses direct scanout while any overlay-layer surface exists on
   // a monitor, so an idle canvas makes fullscreen games composite each frame.
-  // It steps aside under a fullscreen window until a card arrives.
+  // It steps aside under a fullscreen window. Ordinary notifications are
+  // silenced there (`quietReason`), so it maps only for cards that get
+  // through quiet.
   // Bumped after Hyprland's window snapshot refreshes, so fullscreenOn() re-evaluates.
   property int hyprRevision: 0
 
@@ -104,7 +104,22 @@ Item {
     for (var s = 0; s < Quickshell.screens.length; s++)
       if (String(Quickshell.screens[s].name) === name) screen = Quickshell.screens[s]
     var monitor = screen ? Hyprland.monitorFor(screen) : null
-    var workspace = monitor ? monitor.activeWorkspace : null
+    if (!monitor) return false
+    // A special workspace covers the active workspace beneath it, so check
+    // only the visible workspace's windows (mirroring BarModel.fullscreenOn).
+    var special = monitor.lastIpcObject ? monitor.lastIpcObject.specialWorkspace : null
+    var specialName = special && special.name ? String(special.name) : ""
+    if (specialName) {
+      var all = Hyprland.toplevels ? Hyprland.toplevels.values : []
+      for (var t = 0; t < all.length; t++) {
+        var toplevel = all[t]
+        if (!toplevel || !toplevel.workspace || toplevel.workspace.name !== specialName) continue
+        var topIpc = toplevel.lastIpcObject || {}
+        if ((Number(topIpc.fullscreen) & 2) !== 0) return true
+      }
+      return false
+    }
+    var workspace = monitor.activeWorkspace
     if (!workspace || !workspace.hasFullscreen) return false
     var windows = workspace.toplevels ? workspace.toplevels.values : []
     for (var i = 0; i < windows.length; i++) {
@@ -122,6 +137,7 @@ Item {
       switch (event.name) {
       case "fullscreen": case "openwindow": case "closewindow": case "movewindowv2":
       case "activewindowv2": case "workspacev2": case "focusedmonv2": case "changefloatingmode":
+      case "activespecial": case "activespecialv2":
         hyprRefresh.restart()
       }
     }
@@ -130,7 +146,7 @@ Item {
   Timer {
     id: hyprRefresh
     interval: 100
-    onTriggered: { Hyprland.refreshToplevels(); hyprSettle.restart() }
+    onTriggered: { Hyprland.refreshMonitors(); Hyprland.refreshWorkspaces(); Hyprland.refreshToplevels(); hyprSettle.restart() }
   }
   Timer {
     id: hyprSettle
@@ -528,7 +544,7 @@ Item {
   // A move started after the jump settles on its own finish instead.
   function landed() { if (t >= 1) settled() }
 
-  readonly property var layout: { layoutRevision; return layoutWith(expanded, openDeck) }
+  readonly property var layout: { const _ = layoutRevision; return layoutWith(expanded, openDeck) }
 
   // The deck as it would stand with this deck open; the keyboard asks before
   // it moves.
@@ -629,10 +645,16 @@ Item {
       try { previous.tracked = false } catch (e) {}
     }
 
-    // Quiet still records it (unless ephemeral), straight to history.
-    var muted = Delivery.quietReason(row, doNotDisturb)
+    // Quiet (manual Do Not Disturb or a fullscreen window on the target display)
+    // still records it (unless ephemeral), straight to history.
+    var muted = Delivery.quietReason(row, doNotDisturb, fullscreenOn(targetDisplayName))
     if (muted) {
-      if (!Delivery.isEphemeral(row)) storeRecord(row, muted)
+      if (!Delivery.isEphemeral(row)) {
+        storeRecord(row, muted)
+        // Drop any earlier live snapshot so closing a superseded visible card
+        // cannot overwrite this newer update in history.
+        storeDrop(key)
+      }
       release(key)
       // A replacement for a card already on screen leaves that card as it was;
       // one still waiting to be shown is gone, and so is its saved row.
@@ -1551,7 +1573,9 @@ Item {
       color: "transparent"
 
       WlrLayershell.namespace: "omarchy-notifications"
-      WlrLayershell.layer: WlrLayer.Overlay
+      // Below the boot cover, which is also an overlay, until it has gone.
+      WlrLayershell.layer: service.shell && service.shell.bootIntro && service.shell.bootIntro.startupPending
+        ? WlrLayer.Top : WlrLayer.Overlay
       readonly property bool takesKeyboard: service.keyboardMode && service.targetDisplayName === String(modelData.name)
       WlrLayershell.keyboardFocus: takesKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
       exclusionMode: ExclusionMode.Ignore
@@ -1598,6 +1622,7 @@ Item {
             hoverEnabled: true
             acceptedButtons: Qt.NoButton
             propagateComposedEvents: true
+            cursorShape: containsMouse && !service.keyboardMode && service.hoverKey !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor
 
             // The cards cannot see hover under this region, so they are told.
             function hoverAt(x, y) {

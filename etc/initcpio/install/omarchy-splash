@@ -18,13 +18,6 @@ build() {
     return 1
   fi
 
-  # Untested with systemd-boot, so no image for it, whether the machine boots
-  # it or is switching to it (--managed). Integrating the two is its own work.
-  if omarchy-boot-backend --managed 2>/dev/null | grep -qx systemd-boot; then
-    error "omarchy-splash does not support systemd-boot yet"
-    return 1
-  fi
-
   map add_binary sway seatd seatd-launch quickshell
 
   # What Qt and Quickshell load at run time, which no ELF dependency names.
@@ -62,6 +55,14 @@ build() {
   add_full_dir /usr/share/libinput
   add_udev_rule 60-input-id.rules
 
+  # Touchpads and pointers (the keyboard hook brings only USB HID,
+  # drivers/hid/hid-* and input/serio|keyboard): I2C HID, Intel THC, PS/2 and
+  # I2C mice/touchpads, Synaptics RMI4, the Intel LPSS (and idma64 DMA) and
+  # I2C/SMBus controllers they sit on, and Intel pinctrl for their GPIO IRQs.
+  # Combine into one pattern so all_modules scans /usr/lib/modules once.
+  add_checked_modules \
+    '/drivers/(hid/(i2c-hid|intel-thc-hid)/|input/(mouse|rmi4)/|mfd/intel-lpss|dma/idma64|i2c/busses/i2c-(designware|i801|piix4|amd-mp2|qcom-geni)|pinctrl/intel/)'
+
   # The font a shown password is drawn in (ui/Splash.qml), at its own path.
   if [[ -f $font ]]; then
     add_file "$font"
@@ -73,6 +74,13 @@ build() {
     add_file "$arrow"
   else
     warning "omarchy-splash: $arrow (adwaita-cursors) is missing; the pointer is drawn unscaled"
+  fi
+
+  # Images built without early KMS drivers (such as pre-built generic UKIs)
+  # can opt in with OMARCHY_SPLASH_NO_KMS=1 so session draws on simpledrm
+  # immediately instead of waiting 8 seconds for a native GPU driver.
+  if [[ -n ${OMARCHY_SPLASH_NO_KMS:-} ]]; then
+    add_file /dev/null /usr/lib/omarchy-splash/no-kms 644
   fi
 
   for script in answer plymouth power-button session stop ui-launch; do

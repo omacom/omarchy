@@ -59,7 +59,7 @@ const fs = require('fs')
 const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
 const panelRoot = { nowMs: Date.now() }
 const start = source.indexOf('function windowIsLong')
-const end = source.indexOf('// The window that decides')
+const end = source.indexOf('function resetMsFor')
 assert(start > 0 && end > start, 'agents panel exposes its limit-window helpers')
 eval(source.slice(start, end).replaceAll('root.nowMs', 'panelRoot.nowMs'))
 
@@ -103,6 +103,26 @@ assertDeepEqual(
     { title: 'Opus Monthly', percent: 0.5, resetAt: '', scoped: [] }
   ],
   'agents panel shows a model-scoped window under the window it runs on'
+)
+
+// A spent model allowance leaves the plan usable, so it never decides how
+// much room is left; a row that is the only one for its window still does.
+assertDeepEqual(
+  bindingWindow({ limits: [
+    { label: 'Session (5-hour)', title: 'Session', percent: 0.11, resetsAt: '' },
+    { label: 'Weekly (7-day)', title: 'Weekly', percent: 0.6, resetsAt: '' },
+    { label: 'Claude/GPT Weekly', title: 'Claude/GPT Weekly', percent: 1, resetsAt: '' }
+  ] }),
+  { title: 'Weekly', percent: 0.6, resetAt: '', scoped: [{ title: 'Claude/GPT', percent: 1, resetAt: '' }] },
+  'agents panel judges room by the rows, not a model-scoped allowance under one'
+)
+assertEqual(
+  bindingWindow({ limits: [
+    { label: 'Session (5-hour)', percent: 0.2, resetsAt: '' },
+    { label: 'Opus Monthly', title: 'Opus Monthly', percent: 0.95, resetsAt: '' }
+  ] }).title,
+  'Opus Monthly',
+  'agents panel still judges by a model-scoped window that is a row of its own'
 )
 JS
 
@@ -315,6 +335,16 @@ const lineStop = (launches, actions) => new Function('providers', 'launches', 'l
 assertEqual(lineStop(true, ['share', 'toggle']), 'providerLaunch', 'a running model lands on its terminal button')
 assertEqual(lineStop(false, ['update', 'toggle']), 'localToggle', 'a stopped model lands on its play button')
 assertEqual(lineStop(false, []), 'provider', 'a line with nothing to press lands on its mark')
+
+// Any launchable default agent keeps its prompt launcher icon visible at rest.
+const sectionLaunchVisibleExpr = source.match(/id: sectionLaunch[\s\S]*?visible: ([^\n]+)/)[1]
+const sectionLaunchVisible = (canLaunch, engaged, starred) =>
+  new Function('root', 'section', 'sectionStar', 'return (' + sectionLaunchVisibleExpr + ')')(
+    { launches: () => canLaunch }, { provider: {}, engaged }, { on: starred }
+  )
+assertEqual(sectionLaunchVisible(true, false, true), true, 'a default agent keeps its prompt launcher visible at rest')
+assertEqual(sectionLaunchVisible(true, false, false), true, 'a non-default agent shows its prompt launcher at rest')
+assertEqual(sectionLaunchVisible(false, false, true), false, 'a non-launchable default agent hides its prompt launcher')
 
 // A coding model set up on this machine always gets a line on the panel,
 // even when set up from the CLI and absent from local-models.json; paired
@@ -612,4 +642,37 @@ assertDeepEqual(
 )
 assertDeepEqual(cnPicker.addGroup('moreSubscriptions'), [], 'cn installs have no extra subscriptions behind More')
 assertDeepEqual(cnPicker.addGroup('moreProviders'), [], 'cn installs have no extra providers behind More')
+
+// Inline account rename returns focus only when still focused, closes any other
+// open rename before starting a new one, and saves only trimmed non-empty changes.
+const renameSrc = ['startRename', 'finishRename'].map(n => source.match(new RegExp('    function ' + n + '\\([^]*?\\n    \\}'))[0]).join('\n') + '\nreturn { startRename, finishRename }'
+let renameFocus = null, renameEvents = []
+const setRenameFocus = next => { const prev = renameFocus; renameFocus = next; if (prev && prev !== next) prev.onBlur() }
+const renameRoot = {
+  renaming: false,
+  focusKeys() { renameEvents.push('focusKeys'); setRenameFocus(null) },
+  renameAccount(p, a, v) { renameEvents.push(['rename', p.id, a.id, v]) }
+}
+const renameSection = (id, label) => {
+  let editing = false
+  const s = {
+    provider: { id }, account: { id }, accountLabel: label, renamedTo: '', root: renameRoot,
+    get editingName() { return editing }, set editingName(v) { editing = v; renameRoot.renaming = v },
+    nameField: { text: '', get activeFocus() { return renameFocus === this }, forceActiveFocus() { setRenameFocus(this) }, selectAll() {}, onBlur() { if (s.editingName) s.finishRename(false) } }
+  }
+  return Object.assign(s, new Function('with (this) { ' + renameSrc + ' }').call(s))
+}
+const secA = renameSection('claude', 'Work'), secB = renameSection('codex', 'Personal')
+secA.startRename(); renameEvents = []; secB.startRename()
+assert(!secA.editingName && secB.editingName && renameRoot.renaming, 'starting a second rename closes the first without clearing root.renaming')
+assertDeepEqual(renameEvents, ['focusKeys'], 'cross-account rename blurs the first before opening the second without stealing focus back')
+renameEvents = []; setRenameFocus({ onBlur() {} })
+assert(!secB.editingName && renameEvents.length === 0, 'blur-canceling an unfocused rename does not steal focus via root.focusKeys')
+secB.startRename(); renameEvents = []; secB.finishRename(false)
+assertDeepEqual(renameEvents, ['focusKeys'], 'canceling rename while focused restores focus to the panel')
+for (const [text, expected] of [['   ', ['focusKeys']], [' Personal ', ['focusKeys']], ['  Side  ', ['focusKeys', ['rename', 'codex', 'codex', 'Side']]]]) {
+  secB.startRename(); renameEvents = []; secB.nameField.text = text; secB.finishRename(true)
+  assertDeepEqual(renameEvents, expected, 'finishRename(true) with ' + JSON.stringify(text) + ' restores focus and saves only trimmed changes')
+}
+assertEqual(secB.renamedTo, 'Side', 'saving a changed rename updates renamedTo')
 JS

@@ -7,9 +7,11 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 restart_pid_one=""
 restart_pid_two=""
+restart_pid_three=""
 
 cleanup() {
   [[ -n $restart_pid_one ]] && kill "$restart_pid_one" 2>/dev/null || true
+  [[ -n $restart_pid_three ]] && kill "$restart_pid_three" 2>/dev/null || true
   [[ -n $restart_pid_two ]] && kill "$restart_pid_two" 2>/dev/null || true
   rm -rf "$test_tmp"
 }
@@ -58,9 +60,10 @@ SH
 cat >"$restart_bin/quickshell" <<'SH'
 #!/bin/bash
 
-# The startup cover, which the launcher starts beside a session's first shell:
-# this fake ignores it.
-[[ $* == *"/startup-cover.qml" ]] && exit 0
+# The startup cover, which the launcher starts beside a session's first shell,
+# and the restart cover, which a restart holds over the desktop: this fake
+# ignores both.
+[[ $* == *"/startup-cover.qml" || $* == *"/restart-cover.qml"* ]] && exit 0
 
 printf '%s\n' "$*" >>"$OMARCHY_TEST_QS_LOG"
 
@@ -71,19 +74,21 @@ case " $* " in
   *' list '*)
     [[ -f $strays ]] && jq -R -s -c 'split("\n") | map(select(length > 0) | split(" ") | {config_path: (.[0] + "/shell.qml"), pid: (.[1] | tonumber)})' "$strays"
     ;;
+  *' kill --pid '*)
+    awk -v pid="$3" '$2 == pid { found = 1 } END { exit !found }' "$strays" 2>/dev/null || exit 1
+    # The instance outlasts the client's timeout and exits a moment later.
+    # Several exit together, so each rewrite of the list holds a lock.
+    (
+      sleep 0.5
+      kill "$3" 2>/dev/null
+      flock 9
+      awk -v pid="$3" '$2 != pid' "$strays" >"$strays.next"
+      mv "$strays.next" "$strays"
+    ) 9>"$strays.lock" &
+    exit 124
+    ;;
   *' kill -p '*)
-    if [[ $3 != "$OMARCHY_TEST_SESSION_PATH/shell" ]]; then
-      pid=$(awk -v dir="$3" '$1 == dir { print $2; exit }' "$strays" 2>/dev/null)
-      [[ $pid =~ ^[0-9]+$ ]] || exit 1
-      # The instance outlasts the client's timeout and exits a moment later.
-      (
-        sleep 0.5
-        kill "$pid" 2>/dev/null
-        awk -v dir="$3" '$1 != dir' "$strays" >"$strays.next"
-        mv "$strays.next" "$strays"
-      ) &
-      exit 124
-    fi
+    [[ $3 == "$OMARCHY_TEST_SESSION_PATH/shell" ]] || exit 1
 
     pid=$(head -n 1 "$OMARCHY_TEST_QS_STATE")
     [[ $pid =~ ^[0-9]+$ ]] || exit 1
@@ -307,7 +312,13 @@ sleep 30 &
 restart_pid_one=$!
 sleep 30 &
 restart_pid_two=$!
-printf '%s %s\n%s %s\n' "$worktree_root/shell" "$restart_pid_one" "$other_root/shell" "$restart_pid_two" >"$test_tmp/strays"
+# A worktree deleted under its running shell: only the shell's environment
+# still names the tree.
+deleted_root="$test_tmp/deleted-worktree"
+OMARCHY_PATH="$deleted_root" sleep 30 &
+restart_pid_three=$!
+printf '%s %s\n%s %s\n%s %s\n' "$worktree_root/shell" "$restart_pid_one" "$other_root/shell" "$restart_pid_two" \
+  "$deleted_root/shell" "$restart_pid_three" >"$test_tmp/strays"
 printf '303\n' >"$restart_state"
 rm -f "$restart_state.locked" "$test_tmp/notification-checks"
 : >"$restart_log"
@@ -328,8 +339,12 @@ if kill -0 "$restart_pid_one" 2>/dev/null; then
   fail "restart stops a worktree's shell" "$(cat "$restart_log")"
 fi
 ! grep -q "^$worktree_root/shell " "$test_tmp/strays.at-launch" || fail "restart waits for a slow worktree shell to exit before launching"
+if kill -0 "$restart_pid_three" 2>/dev/null; then
+  fail "restart stops the shell of a deleted worktree" "$(cat "$restart_log")"
+fi
 kill -0 "$restart_pid_two" 2>/dev/null || fail "restart leaves a Quickshell config outside Omarchy running"
-wait "$restart_pid_one" 2>/dev/null || true
+wait "$restart_pid_one" "$restart_pid_three" 2>/dev/null || true
 restart_pid_one=""
+restart_pid_three=""
 [[ $(<"$restart_state") == 303 ]] || fail "restart with a worktree shell leaves one fresh session shell"
 pass "restart stops a worktree's shell and leaves other Quickshell configs alone"
