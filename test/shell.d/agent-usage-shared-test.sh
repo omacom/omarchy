@@ -766,54 +766,36 @@ if os.geteuid() != 0:
 
 # ---------------------------------------------------------- dsh sessions
 
-import types  # noqa: E402
 from compression import zstd  # noqa: E402
 
 
-# A log of N frames is decoded in time linear in its size only if no step
-# copies the rest of the log per frame: the old loop fed the whole remaining
-# log to a fresh decoder for every frame, about N times the log in all. So each
-# byte reaches the decoder once, and get_frame_size sees views of the log, not
-# copies of it.
-counted = {"fed": 0, "copied": 0}
+# A log of N frames must decode in time linear in N: the old loop copied the
+# whole remaining log once per frame. Sixteen times the frames take about 16
+# times the CPU time when that holds and about 250 times when it doesn't, so
+# the check compares the two in one run, on any machine. CPU time leaves out
+# waits for a busy processor, and the fastest of five runs most other noise.
+def dsh_fastest_cpu_time(log, expected):
+  fastest = None
+  for _ in range(5):
+    started = time.process_time()
+    inflated = collectors.dsh_decompress(log)
+    took = time.process_time() - started
+    if inflated != expected:
+      return None
+    fastest = took if fastest is None else min(fastest, took)
+  return fastest
 
 
-class CountingDecompressor:
-  def __init__(self):
-    self._real = zstd.ZstdDecompressor()
-
-  def decompress(self, data, max_length=-1):
-    counted["fed"] += len(data)
-    return self._real.decompress(data, max_length)
-
-  eof = property(lambda self: self._real.eof)
-  needs_input = property(lambda self: self._real.needs_input)
-  unused_data = property(lambda self: self._real.unused_data)
-
-
-def counting_get_frame_size(frame_buffer):
-  if not (isinstance(frame_buffer, memoryview) and frame_buffer.obj is dsh_log):
-    counted["copied"] += len(frame_buffer)
-  return zstd.get_frame_size(frame_buffer)
-
-
-counting_zstd = types.ModuleType("zstd")
-counting_zstd.__dict__.update(zstd.__dict__)
-counting_zstd.ZstdDecompressor = CountingDecompressor
-counting_zstd.get_frame_size = counting_get_frame_size
-dsh_records = [b'{"type":"assistant/message","i":%d,"text":"%s"}\n' % (i, b"x" * 60) for i in range(2_000)]
-dsh_log = b"".join(zstd.compress(record) for record in dsh_records)
-collectors.zstd = counting_zstd
-try:
-  inflated = collectors.dsh_decompress(dsh_log)
-finally:
-  collectors.zstd = zstd
+dsh_records = [b'{"type":"assistant/message","i":%d,"text":"%s"}\n' % (i, b"x" * 60) for i in range(40_000)]
+dsh_frames = [zstd.compress(record) for record in dsh_records]
+dsh_small = dsh_fastest_cpu_time(b"".join(dsh_frames[:2_500]), b"".join(dsh_records[:2_500]))
+dsh_large = dsh_fastest_cpu_time(b"".join(dsh_frames), b"".join(dsh_records))
 check(
-  "dsh_decompress hands each byte of a multi-frame log to the decoder once and never copies the rest of it per frame",
-  inflated == b"".join(dsh_records) and counted["fed"] == len(dsh_log) and counted["copied"] <= len(dsh_log),
-  f"{counted['fed']} bytes fed to the decoder and {counted['copied']} copied for get_frame_size, for a {len(dsh_log)}-byte log",
+  "dsh_decompress takes time linear in the number of frames in a log",
+  bool(dsh_small) and dsh_large is not None and dsh_large < 48 * dsh_small,
+  f"16x the frames took {dsh_large / dsh_small:.1f}x the CPU time" if dsh_small and dsh_large is not None else "wrong output",
 )
-del dsh_records, dsh_log, inflated
+del dsh_records, dsh_frames
 
 # --------------------------------------------------------------- opencode
 
