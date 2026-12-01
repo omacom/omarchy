@@ -33,7 +33,13 @@ Item {
   property double startedAt: 0
   readonly property bool starting: startedAt > 0
   readonly property bool learning: starting || progress.state === "running"
-  readonly property var agentNames: ({ claude: "Claude", codex: "Codex" })
+  property bool checkPending: false
+  readonly property bool checking: checkPending || (!!view.library && !!view.library.checking)
+  readonly property var agentNames: ({ claude: "Claude", codex: "Codex", opencode: "OpenCode", agy: "Gemini",
+    copilot: "Copilot", vibe: "Vibe" })
+  property string agentFilter: ""
+  readonly property var waitingSessions: library ? matchingSessions(library.waiting) : []
+  readonly property var recentSessions: library ? matchingSessions(library.recent) : []
   property string message: ""
   // The keyboard's row and the action on it. In a review nothing is chosen
   // until Left or Right picks, so a stray Return can't approve.
@@ -41,6 +47,18 @@ Item {
   property int choice: -1
 
   readonly property var rows: buildRows()
+
+  function matchingSessions(sessions) {
+    if (agentFilter === "") return sessions
+    return sessions.filter(function(session) { return session.agent === agentFilter })
+  }
+
+  function showAgent(agent) {
+    agentFilter = agent
+    cursor = 0
+    choice = -1
+    page.contentY = 0
+  }
 
   function buildRows() {
     if (!library) return []
@@ -53,7 +71,8 @@ Item {
       return list
     }
     list.push({ kind: "learn" })
-    for (var w = 0; w < library.waiting.length; w++) list.push({ kind: "waiting", session: library.waiting[w], heading: w === 0 ? "agents.skillsWaiting" : "" })
+    for (var w = 0; w < waitingSessions.length; w++) list.push({ kind: "waiting", session: waitingSessions[w], heading: w === 0 ? "agents.skillsWaiting" : "" })
+    for (var r = 0; r < recentSessions.length; r++) list.push({ kind: "recent", session: recentSessions[r], heading: r === 0 ? "agents.skillsRecent" : "" })
     for (var p = 0; p < library.proposals.length; p++) list.push({ kind: "proposal", item: library.proposals[p], heading: p === 0 ? "agents.skillsPending" : "" })
     for (var s = 0; s < library.skills.length; s++) list.push({ kind: "skill", item: library.skills[s], heading: s === 0 ? "agents.skillsInstalled" : "" })
     for (var l = 0; l < library.lessons.length; l++) list.push({ kind: "lesson", lesson: library.lessons[l], heading: l === 0 ? "agents.skillsLessons" : "" })
@@ -86,24 +105,43 @@ Item {
     if (row.kind === "allow") run(["consent"])
     else if (row.kind === "project") run(["exclude", row.folder].concat(library.excluded.indexOf(row.folder) === -1 ? [] : ["--remove"]))
     else if (row.kind === "learn") learn()
+    else if (row.kind === "waiting" || row.kind === "recent") learnOne(row.session.key)
     else if (row.kind === "proposal") open(row.item.id)
     else if (row.kind === "lesson") run(["pin", row.lesson.id])
     else if (row.kind === "skill" && action) run([action, row.item.name])
   }
 
   function learn() {
-    if (learning || !library || library.waiting.length === 0 && !library.regroup) return
+    if (learning || !library || waitingSessions.length === 0 && !(agentFilter === "" && library.regroup)) return
+    startScan(agentFilter === "" ? ["scan"] : ["scan", "--agent", agentFilter])
+  }
+
+  // One session, chosen by hand, whether or not anything in it proves itself.
+  function learnOne(key) {
+    if (learning || !library) return
+    startScan(["scan", "--session", key])
+    page.contentY = 0
+  }
+
+  function startScan(args) {
     message = ""
     startedAt = Date.now()
-    Quickshell.execDetached([helper, "scan"])
+    Quickshell.execDetached([helper].concat(args))
     startWatch.restart()
+  }
+
+  function kindLabel(kind) {
+    if (kind === "command") return Commons.I18n.t("agents.lessonCommand")
+    if (kind === "pitfall") return Commons.I18n.t("agents.lessonPitfall")
+    if (kind === "preference") return Commons.I18n.t("agents.lessonPreference")
+    return kind === "convention" ? Commons.I18n.t("agents.lessonConvention") : ""
   }
 
   function readStatus(text) {
     var next
     try { next = JSON.parse(text) } catch (error) { return }
     // The file still holds the last run's end until this one writes.
-    if (starting && next.state !== "running" && next.time * 1000 < startedAt - 1000) return
+    if (starting && next.time * 1000 < startedAt) return
     if (next.state === "idle" && starting) return
     var ended = progress.state === "running" && next.state !== "running" || starting && next.state !== "running"
     progress = next
@@ -122,6 +160,7 @@ Item {
     return signals.map(function(name) {
       return name === "fixed" ? Commons.I18n.t("agents.signalFixed")
         : name === "corrected" ? Commons.I18n.t("agents.signalCorrected")
+        : name === "instructed" ? Commons.I18n.t("agents.signalInstructed")
         : Commons.I18n.t("agents.signalCommitted")
     }).join(", ")
   }
@@ -141,7 +180,11 @@ Item {
     if (progress.state === "running" && progress.phase === "grouping") return Commons.I18n.t("agents.skillsGrouping")
     if (progress.state === "running") return Commons.I18n.t("agents.skillsReading").arg(number(progress.done + 1)).arg(number(progress.total))
     if (progress.state === "done") return Commons.I18n.t("agents.skillsDone").arg(number(progress.found)).arg(number(progress.done)).arg(number(progress.proposals))
-    if (progress.state === "error") return Commons.I18n.t("agents.skillsError").arg(progress.message)
+    if (progress.state === "error") {
+      var error = agentFilter === "" || progress.agent === agentFilter ? progress.message
+        : progress.errors ? progress.errors[agentFilter] : ""
+      return error ? Commons.I18n.t("agents.skillsError").arg(error) : ""
+    }
     if (progress.state === "stopped") return Commons.I18n.t("agents.skillsStopped")
     return ""
   }
@@ -214,9 +257,12 @@ Item {
 
   Keys.onPressed: function(event) { handleKey(event) }
   Component.onCompleted: {
+    checkPending = true
     refresh()
     // Local only: finds what changed since last time, and fills the scorecard.
-    checkProcess.running = true
+    // Detached so closing the panel doesn't abort a cold check mid-way.
+    Quickshell.execDetached([helper, "check", "--if-idle"])
+    checkGrace.restart()
     Qt.callLater(function() { view.forceActiveFocus() })
   }
 
@@ -229,11 +275,17 @@ Item {
       onStreamFinished: {
         try {
           view.library = JSON.parse(text)
+          if (view.library.checked || view.library.checking) {
+            view.checkPending = false
+            checkGrace.stop()
+          }
           // The file can't say its writer died; the command can.
           if (view.library.status.state === "stopped") view.progress = view.library.status
           if (view.openId !== "" && !view.proposal) view.close()
           view.cursor = Math.max(0, Math.min(view.cursor, view.rows.length - 1))
         } catch (error) {
+          view.checkPending = false
+          checkGrace.stop()
           view.message = Commons.I18n.t("agents.skillsActionFailed")
         }
         if (listProcess.again) {
@@ -252,10 +304,25 @@ Item {
     }
   }
 
-  Process {
-    id: checkProcess
-    command: [view.helper, "check"]
-    onExited: view.refresh()
+  Timer {
+    id: checkGrace
+    interval: 4000
+    onTriggered: view.checkPending = false
+  }
+
+  FileView {
+    id: checkedFile
+    path: view.library ? view.dataDir + "/checked.json" : ""
+    watchChanges: true
+    printErrors: false
+    onFileChanged: view.refresh()
+  }
+
+  Timer {
+    interval: 1500
+    repeat: true
+    running: view.checking
+    onTriggered: view.refresh()
   }
 
   // The scan runs on its own and says how far it is in this file.
@@ -338,9 +405,35 @@ Item {
     }
   }
 
+  Flow {
+    id: providerFilters
+    anchors.top: tabs.bottom
+    anchors.topMargin: visible ? Style.space(10) : 0
+    width: parent.width
+    height: visible ? implicitHeight : 0
+    visible: view.openId === "" && view.tab === "learn" && !!view.library && view.library.consent
+    spacing: Style.space(6)
+
+    Repeater {
+      model: [""].concat(Object.keys(view.agentNames))
+
+      Button {
+        required property string modelData
+        text: modelData === "" ? Commons.I18n.t("agents.sessionsAll") : view.agentNames[modelData]
+        selected: view.agentFilter === modelData
+        bordered: true
+        focusable: true
+        foreground: view.foreground
+        fontFamily: view.fontFamily
+        fontSize: Style.font.bodySmall
+        onClicked: view.showAgent(modelData)
+      }
+    }
+  }
+
   Flickable {
     id: page
-    anchors.top: tabs.bottom
+    anchors.top: providerFilters.bottom
     anchors.topMargin: Style.space(12)
     anchors.bottom: footer.top
     anchors.bottomMargin: Style.space(8)
@@ -369,7 +462,7 @@ Item {
 
       Text {
         width: parent.width
-        visible: view.tab === "learn" && view.openId === "" && (!view.library || checkProcess.running)
+        visible: view.tab === "learn" && view.openId === "" && (!view.library && listProcess.running || view.checking)
         textFormat: Text.PlainText
         text: Commons.I18n.t("agents.skillsChecking")
         color: view.dim
@@ -380,7 +473,7 @@ Item {
       // ---------- A run: where it is, and what it has learned ----------
       Column {
         width: parent.width
-        visible: view.tab === "learn" && view.openId === "" && view.progressTitle() !== ""
+        visible: view.tab === "learn" && view.openId === "" && !!view.library && view.library.consent && view.progressTitle() !== ""
         spacing: Style.space(6)
 
         Text {
@@ -454,8 +547,9 @@ Item {
             visible: !!entry.modelData.heading
             topPadding: Style.space(8)
             text: entry.modelData.heading === "agents.skillsPending" ? Commons.I18n.t("agents.skillsPending")
-              : entry.modelData.heading === "agents.skillsWaiting" ? Commons.I18n.t("agents.skillsWaiting").arg(view.number(view.library.waiting.length))
+              : entry.modelData.heading === "agents.skillsWaiting" ? Commons.I18n.t("agents.skillsWaiting").arg(view.number(view.waitingSessions.length))
               : entry.modelData.heading === "agents.skillsInstalled" ? Commons.I18n.t("agents.skillsInstalled")
+              : entry.modelData.heading === "agents.skillsRecent" ? Commons.I18n.t("agents.skillsRecent")
               : entry.modelData.heading ? Commons.I18n.t("agents.skillsLessons") : ""
             foreground: view.foreground
             fontFamily: view.fontFamily
@@ -469,8 +563,8 @@ Item {
             fontFamily: view.fontFamily
             text: entry.modelData.kind === "allow" ? Commons.I18n.t("agents.skillsAllow")
               : view.learning ? Commons.I18n.t("agents.skillsLearning")
-              : view.library && view.library.waiting.length > 0 ? Commons.I18n.t("agents.skillsLearn").arg(view.number(view.library.waiting.length))
-              : view.library && view.library.regroup ? Commons.I18n.t("agents.skillsRegroup")
+              : view.waitingSessions.length > 0 ? Commons.I18n.t("agents.skillsLearn").arg(view.number(view.waitingSessions.length))
+              : view.agentFilter === "" && view.library && view.library.regroup ? Commons.I18n.t("agents.skillsRegroup")
               : Commons.I18n.t("agents.skillsNothingNew")
             onClicked: view.activate(entry.index)
           }
@@ -524,10 +618,11 @@ Item {
                   if (row.kind === "project")
                     return view.library.excluded.indexOf(row.folder) !== -1 ? Commons.I18n.t("agents.skillsExcluded") : ""
                   if (row.session)
-                    return [row.session.project, view.agentNames[row.session.agent], view.signalNames(row.session.signals)].join(" · ")
+                    return [row.session.project, view.agentNames[row.session.agent] || row.session.agent,
+                            view.signalNames(row.session.signals) || Commons.I18n.t("agents.skillsClickLearn")].join(" · ")
                   if (row.lesson)
-                    return [row.lesson.category, row.lesson.project, row.lesson.agent,
-                            Commons.I18n.t("agents.skillPin")].join(" · ")
+                    return [view.kindLabel(row.lesson.kind), view.kindName(row.lesson.category), row.lesson.project, row.lesson.agent,
+                            Commons.I18n.t("agents.skillPin")].filter(function(part) { return !!part }).join(" · ")
                   if (!row.item) return ""
                   if (row.kind === "proposal")
                     return [row.item.new ? Commons.I18n.t("agents.skillNew") : Commons.I18n.t("agents.skillUpdate"),
@@ -540,6 +635,18 @@ Item {
                 elide: Text.ElideRight
                 font.family: view.fontFamily
                 font.pixelSize: Style.font.bodySmall
+              }
+
+              Text {
+                width: parent.width
+                visible: !!entry.modelData.lesson && !!entry.modelData.lesson.why
+                textFormat: Text.PlainText
+                text: visible ? entry.modelData.lesson.why : ""
+                color: view.dim
+                wrapMode: Text.WordWrap
+                font.family: view.fontFamily
+                font.pixelSize: Style.font.bodySmall
+                font.italic: true
               }
 
               Row {
@@ -572,7 +679,9 @@ Item {
         width: parent.width
         visible: view.tab === "score" && view.openId === ""
         textFormat: Text.PlainText
-        text: !view.library || (!view.library.checked && checkProcess.running) ? Commons.I18n.t("agents.skillsChecking")
+        text: !view.library ? (listProcess.running ? Commons.I18n.t("agents.skillsChecking") : "")
+          : view.checking && view.library.checkTotal > 0 ? Commons.I18n.t("agents.skillsChecking") + " (" + view.number(view.library.checkDone) + "/" + view.number(view.library.checkTotal) + ")"
+          : view.checking ? Commons.I18n.t("agents.skillsChecking")
           : view.library.scores.length === 0 ? Commons.I18n.t("agents.scoreEmpty")
           : Commons.I18n.t("agents.scoreNote")
         color: view.dim

@@ -175,3 +175,118 @@ preview=$(skills scan --dry-run)
 [[ $preview == *"===== grouping"* && $preview != *"$key"* && $preview != *"my own line"* ]] ||
   fail "an edited skill is not sent, and the preview shows the grouping request" "$preview"
 pass "an edited skill is not sent, and the preview shows the grouping request"
+
+# A session that proves nothing waits to be picked by hand.
+python3 - "$home/.claude/projects/p/chat.jsonl" "$project" <<'PY'
+import json, sys
+base = {"cwd": sys.argv[2], "entrypoint": "cli", "origin": {"kind": "human"}, "type": "user"}
+open(sys.argv[1], "w").write("".join(json.dumps(dict(base, message={"content": text})) + "\n" for text in ("look around", "PICKEDPROMPT please")))
+PY
+skills check
+[[ $(skills list | jq -r '[.recent[].key] | index("claude/chat") != null') == "true" &&
+  $(skills list | jq -r '[.waiting[].key] | index("claude/chat")') == "null" ]] || fail "an unproven session waits to be picked"
+: >"$tmp/sent"
+skills scan --session claude/chat >/dev/null
+[[ $(jq -r .input "$tmp/sent" | head -c 100000) == *PICKEDPROMPT* && $(skills list | jq '[.recent[].key] | index("claude/chat")') == "null" ]] ||
+  fail "a picked session is learned from" "$(<"$tmp/sent")"
+pass "a session picked by hand is learned from"
+
+mkdir -p "$home/.codex"
+python3 - "$home/.codex" "$project" <<'PY'
+import json, sqlite3, sys
+from pathlib import Path
+
+home, project = sys.argv[1:]
+with sqlite3.connect(Path(home) / "state_5.sqlite") as db:
+  db.execute("create table threads (id, title, cwd, preview, source, archived, recency_at_ms, updated_at_ms)")
+  db.execute("insert into threads values ('picked', 'Codex pick', ?, 'CODEXPICK', 'cli', 0, 1, 1)", (project,))
+with sqlite3.connect(Path(home) / "thread_history_1.sqlite") as db:
+  db.execute("create table thread_turns (thread_id, turn_id, status, rollout_ordinal)")
+  db.execute("create table thread_items (thread_id, turn_id, item_type, item_json, rollout_ordinal)")
+  db.execute("insert into thread_turns values ('picked', 'turn', 'completed', 1)")
+  db.execute("insert into thread_items values ('picked', 'turn', 'userMessage', ?, 2)",
+             (json.dumps({"content": [{"type": "text", "text": "CODEXPICK"}]}),))
+PY
+cat >"$tmp/bin/codex" <<'PY'
+#!/usr/bin/python3
+import json, os, sys
+from pathlib import Path
+
+request = sys.stdin.read()
+with open(os.environ["SENT"] + "-codex", "a") as log:
+  log.write(json.dumps(request) + "\n")
+schema = json.loads(Path(sys.argv[sys.argv.index("--output-schema") + 1]).read_text())
+field = schema["required"][0]
+reply = {"lessons": [{"category": "testing", "kind": "command", "lesson": "Run npm test in webshop.", "why": "It checks the cart."}],
+         "skills": []}
+Path(sys.argv[sys.argv.index("--output-last-message") + 1]).write_text(json.dumps({field: reply[field]}))
+PY
+chmod +x "$tmp/bin/codex"
+skills check
+: >"$tmp/sent"
+MODE=tools skills scan --session codex/picked >/dev/null
+[[ ! -s $tmp/sent && $(wc -l <"$tmp/sent-codex") == 2 ]] &&
+  grep -q CODEXPICK "$tmp/sent-codex" &&
+  jq -e '.lessons[] | select(.session == "codex/picked")' "$data/state.json" >/dev/null &&
+  jq -e '.state == "done"' "$data/status.json" >/dev/null ||
+  fail "a Codex session uses Codex to extract and group its lessons"
+pass "a Codex session uses Codex to extract and group its lessons"
+
+python3 - "$ROOT" "$home" <<'PY' || fail "Lessons reads the other four providers without the handoff feature"
+import json, os, runpy, sqlite3, sys
+from pathlib import Path
+
+root, home = sys.argv[1:]
+os.environ.update(OMARCHY_PATH=root, HOME=home, OPENCODE_DB=home + "/opencode.db")
+tool = runpy.run_path(root + "/bin/omarchy-agent-skills")
+prompt = "Always run npm test first."
+with sqlite3.connect(os.environ["OPENCODE_DB"]) as db:
+  db.execute("create table session_message (session_id, seq, type, data)")
+  db.execute("insert into session_message values ('picked', 1, 'user', ?)", (json.dumps({"text": prompt}),))
+for relative, entry in (
+    (".copilot/session-state/picked/events.jsonl", {"type": "user.message", "data": {"content": prompt}}),
+    (".gemini/antigravity-cli/brain/picked/.system_generated/logs/transcript_full.jsonl",
+     {"type": "USER_INPUT", "content": f"<USER_REQUEST>{prompt}</USER_REQUEST>"}),
+    (".vibe/logs/session/unified/picked/chunks/1.json", [{"type": "message", "role": "user", "content": prompt}])):
+  path = Path(home) / relative
+  path.parent.mkdir(parents=True, exist_ok=True)
+  path.write_text(json.dumps(entry) + "\n")
+for agent in ("opencode", "agy", "copilot", "vibe"):
+  assert tool["EVENTS"][agent]({"id": "picked"}) == [("prompt", prompt)], agent
+PY
+pass "Lessons reads the other four providers without the handoff feature"
+
+python3 - "$ROOT" "$home" <<'PY' || fail "rules the user lays down and checks inside scripts count"
+import os, runpy, sys
+root, home = sys.argv[1:]
+os.environ.update(OMARCHY_PATH=root, HOME=home)
+tool = runpy.run_path(root + "/bin/omarchy-agent-skills")
+item = {"cwd": "/p"}
+found = tool["evidence"](item, [("prompt", "always run the build first"), ("edit", "/p/a.js")])
+assert found and [proof["kind"] for proof in found["proof"]] == ["instructed"], found
+script = "cd /p\nfor t in a b; do bash test/shell.d/$t-test.sh; done"
+assert tool["VERIFY"].search(script) and tool["verdict"](script, True, "ok - fine") is True
+assert tool["verdict"](script, True, "not ok - broken") is False and tool["verdict"](script, True, "hello") is None
+json = tool["read_json"]
+PY
+pass "rules the user lays down and checks inside scripts count"
+
+# Concurrent check --if-idle skips without blocking, and 0 sessions still marks checked=true.
+python3 - "$ROOT" "$home" "$data" <<'PY' || fail "check lock and empty-session checked state work"
+import fcntl, json, os, subprocess, sys
+root, home, data = sys.argv[1:]
+env = {k: v for k, v in os.environ.items() if k not in ("XDG_CACHE_HOME", "XDG_DATA_HOME")}
+env.update(OMARCHY_PATH=root, HOME=home)
+with open(os.path.join(data, ".check.lock"), "a") as lock:
+  fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+  assert subprocess.run([root + "/bin/omarchy-agent-skills", "check", "--if-idle"], env=env, timeout=5).returncode == 0
+  listed = json.loads(subprocess.check_output([root + "/bin/omarchy-agent-skills", "list"], env=env, text=True))
+  assert listed["checking"] is True, listed
+empty = home + "-empty"
+os.makedirs(empty, exist_ok=True)
+env["HOME"] = empty
+assert subprocess.run([root + "/bin/omarchy-agent-skills", "check"], env=env).returncode == 0
+listed_empty = json.loads(subprocess.check_output([root + "/bin/omarchy-agent-skills", "list"], env=env, text=True))
+assert listed_empty["checked"] is True and listed_empty["checking"] is False and listed_empty["scores"] == [], listed_empty
+PY
+pass "check lock and empty-session checked state work"
