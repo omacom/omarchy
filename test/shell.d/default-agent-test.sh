@@ -892,8 +892,8 @@ entry=$(<"$applications/omarchy-models-qwen-fast.desktop")
 [[ $entry == *$'\nName=Qwen3.8 Flash Next\n'* ]] || fail "the launcher carries the model's name" "$entry"
 [[ $entry == *$'\nExec=omarchy-agent --local-model qwen-fast --app-id=org.omarchy.local.qwen-fast\n'* ]] ||
   fail "the launcher opens an agent on its model" "$entry"
-[[ $entry == *$'\nIcon=omarchy-models-qwen\n'* && $entry == *$'\nStartupWMClass=org.omarchy.local.qwen-fast\n'* ]] ||
-  fail "the launcher has its vendor's icon and a window class of its own" "$entry"
+[[ $entry == *$'\nIcon=omarchy-models-qwen\n'* && $entry == *$'\nX-Omarchy-Titlebar-Icon=omarchy-models-qwen-logo\n'* && $entry == *$'\nStartupWMClass=org.omarchy.local.qwen-fast\n'* ]] ||
+  fail "the launcher has its vendor's icon, titlebar logo, and a window class of its own" "$entry"
 pass "each local model that is set up gets a launcher of its own"
 
 # An image model gets no launcher, and loses the one an earlier Omarchy gave
@@ -943,6 +943,25 @@ echo '{"models":{}}' >"$status_file"
 omarchy-models-launchers
 [[ $(launchers) == "omarchy-models-*.desktop" ]] || fail "the last model removed leaves no launcher" "$(launchers)"
 pass "removing a local model removes its launcher"
+
+# A themed icon set takes precedence over the generated fallback tile, and
+# syncing or removing local models never clobbers or deletes icon-set links.
+mkdir -p "$HOME/.local/state/omarchy/current/icons"
+printf '<svg>themed-qwen</svg>\n' >"$HOME/.local/state/omarchy/current/icons/omarchy-models-qwen.svg"
+printf '<svg>themed-zai</svg>\n' >"$HOME/.local/state/omarchy/current/icons/omarchy-models-zai.svg"
+ln -sfn "$HOME/.local/state/omarchy/current/icons/omarchy-models-qwen.svg" "$icons/omarchy-models-qwen.svg"
+ln -sfn "$HOME/.local/state/omarchy/current/icons/omarchy-models-zai.svg" "$icons/omarchy-models-zai.svg"
+write_status "$(model qwen-fast "Qwen3.8 Flash Next" qwen inactive)"
+omarchy-models-launchers
+[[ -L $icons/omarchy-models-qwen.svg && $(readlink "$icons/omarchy-models-qwen.svg") == "$HOME/.local/state/omarchy/current/icons/omarchy-models-qwen.svg" ]] ||
+  fail "syncing local models keeps the active icon set's link" "$(readlink "$icons/omarchy-models-qwen.svg" 2>&1)"
+[[ -L $icons/omarchy-models-zai.svg && $(readlink "$icons/omarchy-models-zai.svg") == "$HOME/.local/state/omarchy/current/icons/omarchy-models-zai.svg" ]] ||
+  fail "pruning local models leaves other vendors' icon-set links alone" "$(ls -la "$icons")"
+[[ -f $HOME/.local/state/omarchy/agent-local/icons/omarchy-models-qwen.svg ]] ||
+  fail "syncing local models still seeds the fallback tile for Original"
+rm -f "$icons/omarchy-models-qwen.svg" "$icons/omarchy-models-zai.svg"
+rm -rf "$HOME/.local/state/omarchy/current/icons"
+pass "local model launchers preserve icon-set symlinks while seeding fallbacks"
 
 # A reading that fails says nothing about which models are gone, so it leaves
 # every launcher where it was and says so.

@@ -189,6 +189,18 @@ icons icons-set Original
 [[ $(icons icons-current --id) == "original" ]] || fail "a refused icon set leaves the current one in use"
 pass "the Original icon set shows every app's own icon"
 
+# Local-model fallback links are replaced by a set that draws the vendor and
+# restored when switching to Original.
+mkdir -p "$home/.local/state/omarchy/agent-local/icons"
+printf '<svg>fallback-qwen</svg>\n' >"$home/.local/state/omarchy/agent-local/icons/omarchy-models-qwen.svg"
+ln -sfn "$home/.local/state/omarchy/agent-local/icons/omarchy-models-qwen.svg" "$apps/omarchy-models-qwen.svg"
+icons icons-set Papercraft
+[[ $(readlink "$apps/omarchy-models-qwen.svg") == "$state/icons/omarchy-models-qwen.svg" ]] || fail "the active icon set replaces a local-model fallback link"
+icons icons-set Original
+[[ $(readlink "$apps/omarchy-models-qwen.svg") == "$home/.local/state/omarchy/agent-local/icons/omarchy-models-qwen.svg" ]] || fail "switching to Original restores a local-model fallback link"
+rm -rf "$home/.local/state/omarchy/agent-local" "$apps/omarchy-models-qwen.svg"
+pass "icon switches swap local-model icons between the active set and fallback"
+
 # Every set Omarchy ships draws its own icons with all of their colors resolved.
 for set in "$ROOT"/icons/*/; do
   set=${set%/}
