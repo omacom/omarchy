@@ -1533,38 +1533,35 @@ Item {
   // belong to what is on screen, so they keep to the old wallpaper until the
   // reveal and move to the new one's with it, in one motion. Two wallpapers
   // that both want the mist never see it leave.
-  readonly property var backgroundIntro: shell && shell.bootIntro ? shell.bootIntro : null
-  readonly property bool backgroundCovered: !!backgroundIntro && backgroundIntro.themeToken !== ""
-  // The answer that came in under the cover, and the theme colors it was
-  // worked out for. A background change keeps the theme, so its answer is
-  // ready the moment the reveal starts. A theme change brings new colors at
-  // the reveal, and has to ask again.
-  property var heldForeground: null
-  property string sampledKey: ""
+  readonly property bool backgroundCovered: !!shell && !!shell.bootIntro && shell.bootIntro.themeToken !== ""
+  onBackgroundCoveredChanged: settleTransparentForeground()
+
+  // What an answer depends on: the theme's colors, the bar's edge and
+  // widgets, and the wallpaper, counted by its changes. An answer is used
+  // only while all of it still stands (settleTransparentForeground).
+  property int wallpaperSerial: 0
   function sampleKey() {
-    return [colorHex(themeForeground), colorHex(themeContrastForeground), position, widgetSpans()].join(" ")
+    return [colorHex(themeForeground), colorHex(themeContrastForeground), position, widgetSpans(), wallpaperSerial].join(" ")
   }
-  onBackgroundCoveredChanged: {
-    if (backgroundCovered) {
-      heldForeground = null
-      return
-    }
-    if (!requestedTransparent) return
-    var held = heldForeground
-    heldForeground = null
-    if (held && held.key === sampleKey() && !transparentForegroundProc.running && !transparentForegroundTimer.running && !transparentForegroundRefreshPending) {
-      applyTransparentForeground(held.value)
-      return
-    }
-    transparentForegroundTimer.stop()
-    refreshTransparentForeground()
+  // The key last asked with, and the answer to it once it is in.
+  property string sampledKey: ""
+  property string sampledAnswer: ""
+
+  // Uses the answer in hand once the wallpaper it is for is on screen, or
+  // asks again where it has been overtaken. A background change keeps the
+  // theme, so the answer worked out under the cover is ready the moment the
+  // reveal starts. A theme change brings new colors at the reveal, and asks
+  // then.
+  function settleTransparentForeground() {
+    if (backgroundCovered || !requestedTransparent) return
+    if (sampledAnswer && sampledKey === sampleKey()) applyTransparentForeground(sampledAnswer)
+    else refreshTransparentForeground()
   }
 
   // The stretches of the bar that hold widgets, as "start-end" fractions of
   // its length, neighbours joined. omarchy-bar-text-color checks the wallpaper
   // behind each on its own, so a busy patch under the clock gets the mist
   // though the strip as a whole reads fine.
-  property string widgetSpansSampled: ""
   function widgetSpans() {
     var spans = []
     // The wallpaper is sampled as one screen shows it, so the widgets are
@@ -1615,19 +1612,14 @@ Item {
   // and a mist that came and went with it would be a flicker. Shutting moves
   // the widgets again, back to where they were asked about.
   function trayDrawerOut() {
-    for (var i = 0; i < moduleSlots.length; i++) {
-      var item = moduleSlots[i] ? moduleSlots[i].activeItem : null
-      if (item && item.revealExtent > 0) return true
-    }
-    return false
+    return moduleSlots.some(slot => slot && slot.activeItem && slot.activeItem.revealExtent > 0)
   }
   onModuleSlotsChanged: noteWidgetsMoved()
   Timer {
     id: widgetSpansTimer
     interval: 300
     onTriggered: {
-      if (!root.requestedTransparent || root.trayDrawerOut()) return
-      if (root.widgetSpans() !== root.widgetSpansSampled) root.scheduleTransparentForegroundRefresh()
+      if (root.requestedTransparent && !root.trayDrawerOut() && root.sampleKey() !== root.sampledKey) root.scheduleTransparentForegroundRefresh()
     }
   }
 
@@ -1638,9 +1630,10 @@ Item {
       return
     }
     transparentForegroundRefreshPending = false
+    transparentForegroundTimer.stop()
 
-    widgetSpansSampled = widgetSpans()
     sampledKey = sampleKey()
+    sampledAnswer = ""
     transparentForegroundProc.command = [
       "omarchy-bar-text-color",
       root.position,
@@ -1648,7 +1641,7 @@ Item {
       colorHex(root.themeForeground),
       colorHex(root.themeContrastForeground),
       "--spans",
-      widgetSpansSampled
+      widgetSpans()
     ]
     transparentForegroundProc.running = true
   }
@@ -1681,22 +1674,8 @@ Item {
         var useMist = value === "mist"
         if (!useMist && !/^#[0-9A-Fa-f]{6}$/.test(value)) return
 
-        // Held while a switch has the old wallpaper up as its cover: the
-        // answer is for the new one, and goes on with its reveal.
-        // An answer overtaken while it was worked out, by new theme colors,
-        // a moved bar or wallpaper, or widgets that shifted, is for a bar
-        // that is gone. The newer question is asked once this run exits.
-        if (root.transparentForegroundRefreshPending) return
-        if (root.sampledKey !== root.sampleKey()) {
-          root.transparentForegroundRefreshPending = true
-          return
-        }
-        if (root.backgroundCovered) {
-          root.heldForeground = { value: value, key: root.sampledKey }
-          return
-        }
-        root.heldForeground = null
-        root.applyTransparentForeground(value)
+        root.sampledAnswer = value
+        root.settleTransparentForeground()
       }
     }
     onExited: {
@@ -1715,22 +1694,12 @@ Item {
     var animateForeground = root.transparent && !root.starting
     root.starting = false
     if (!animateForeground) root.foregroundAnimationWanted = false
-    if (useMist) {
-      root.transparentForeground = root.themeForeground
-      if (root.requestedTransparent) {
-        root.glassy = false
-        root.barMist = true
-        root.useTransparentForeground = false
-        root.transparent = true
-      }
-    } else {
-      root.transparentForeground = value
-      if (root.requestedTransparent) {
-        root.glassy = false
-        root.barMist = false
-        root.useTransparentForeground = true
-        root.transparent = true
-      }
+    root.transparentForeground = useMist ? root.themeForeground : value
+    if (root.requestedTransparent) {
+      root.glassy = false
+      root.barMist = useMist
+      root.useTransparentForeground = !useMist
+      root.transparent = true
     }
     if (!animateForeground) root.restoreForegroundAnimation()
   }
@@ -1742,7 +1711,7 @@ Item {
     watchChanges: true
     printErrors: false
     onFileChanged: {
-      root.heldForeground = null
+      root.wallpaperSerial += 1
       root.scheduleTransparentForegroundRefresh()
     }
   }
