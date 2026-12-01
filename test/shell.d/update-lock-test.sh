@@ -12,7 +12,7 @@ runtime_dir="/run/user/$(id -u)"
 test_run_id="test-$BASHPID-$RANDOM"
 update_lock_name="omarchy-update-$test_run_id.lock"
 stay_awake_dir_name="omarchy-update-stay-awake-$test_run_id"
-trap 'rm -rf -- "$runtime_dir/$stay_awake_dir_name"; rm -f -- "$runtime_dir/$update_lock_name"; rm -rf -- "$boundary_tmp"' EXIT
+trap 'rm -rf -- "$runtime_dir/$stay_awake_dir_name"; rm -f -- "$runtime_dir/$update_lock_name" "/tmp/omarchy-$(id -u)/$update_lock_name"; rm -rf -- "$boundary_tmp"' EXIT
 for command in omarchy-update omarchy-update-lock omarchy-update-stay-awake; do
   rm -f "$SUDO_TEST_ROOT/bin/$command"
   copy_boundary_file "bin/$command"
@@ -66,6 +66,7 @@ for command in \
   omarchy-update-system-pkgs \
   omarchy-migrate \
   omarchy-update-aur-pkgs \
+  omarchy-restart-browser \
   omarchy-update-mise \
   omarchy-update-orphan-pkgs \
   omarchy-update-boot \
@@ -77,6 +78,7 @@ for command in \
   write_stub "$command" 'exit 0'
 done
 write_stub omarchy-update-available 'exit 1'
+write_stub omarchy-done 'exit 0'
 write_stub pkexec 'exec "$@"'
 ln -s ../bin/pkexec "$SUDO_TEST_ROOT/mock/pkexec"
 write_stub systemd-inhibit 'while [[ $1 == --* ]]; do shift; done; exec "$@"'
@@ -107,6 +109,19 @@ wait "$update_pid"
 grep -q "already running" "$test_tmp/update-second.out" || fail "second omarchy-update reports held update lock"
 [[ ! -f $test_tmp/update-second-snapshot-started ]] || fail "second omarchy-update did not snapshot while lock was held"
 pass "omarchy-update prevents overlapping top-level updates"
+
+# The PID is only a diagnostic; flock still decides whether the lock is held.
+# In particular, a rejected contender must leave the recorded PID intact.
+read -r owner_pid <"$runtime_dir/$update_lock_name"
+[[ $owner_pid =~ ^[0-9]+$ ]] || fail "update lock records an acquiring PID"
+grep -q "Update lock acquired by PID $owner_pid\." "$test_tmp/update-second.out" ||
+  fail "contender reports the holder without overwriting its PID"
+# A stale PID in the file must not prevent the next acquisition.
+printf '999999999\n' >"$runtime_dir/$update_lock_name"
+run_with_lock_env "$stub_bin/omarchy-update-lock" run /bin/bash -c \
+  'read -r owner <"$XDG_RUNTIME_DIR/'"$update_lock_name"'"; [[ $owner == "$$" ]]' ||
+  fail "free flock replaces a stale diagnostic PID"
+pass "update lock PID is diagnostic and survives rejected contenders"
 
 # The sleep inhibitor deliberately outlives the step that starts it, so it must
 # not inherit the update lock. An update killed before restore_update_inhibitors
@@ -177,10 +192,12 @@ SH
   run_with_lock_env "$SUDO_TEST_ROOT/bin/omarchy-update-stay-awake" stop
   pass "terminal updates use sudo instead of Polkit for sleep inhibition"
 
+  # A loaded CI VM can take seconds to spawn the helper's processes, so these
+  # waits end on the event, with a long bound only for a run that hangs.
   wait_for_process_exit() {
     local process_pid="$1"
 
-    for _ in {1..100}; do
+    for _ in {1..500}; do
       kill -0 "$process_pid" 2>/dev/null || return 0
       [[ $(awk '{ print $3 }' "/proc/$process_pid/stat" 2>/dev/null || true) == "Z" ]] && return 0
       sleep 0.02
@@ -188,9 +205,26 @@ SH
     return 1
   }
 
+  # Report reaching the launch window, or the helper dying before it does.
+  wait_for_delayed_launch() {
+    local helper_pid_file="$1"
+    local driver_pid="$2"
+
+    for _ in {1..500}; do
+      [[ -s $delayed_marker && -s $helper_pid_file ]] && return 0
+      kill -0 "$driver_pid" 2>/dev/null || break
+      sleep 0.02
+    done
+    [[ -s $delayed_marker && -s $helper_pid_file ]]
+  }
+
+  # The held child waits while the hold file exists, and the test removes it
+  # only once the signalled helper has exited, so its rollback always runs
+  # before the child could publish. Removing test_tmp releases it too.
   delayed_marker="$test_tmp/delayed-inhibitor"
+  delayed_hold="$test_tmp/delayed-hold"
   delayed_helper_pid_file="$test_tmp/delayed-helper-pid"
-  write_stub systemd-inhibit 'echo "$$" >"$DELAYED_MARKER"; sleep 0.4; while [[ $1 == --* ]]; do shift; done; exec "$@"'
+  write_stub systemd-inhibit 'echo "$$" >"$DELAYED_MARKER"; for _ in {1..1500}; do [[ -e $DELAYED_HOLD ]] || break; sleep 0.02; done; while [[ $1 == --* ]]; do shift; done; exec "$@"'
 
   # Keep the start helper's stdin attached to the private PTY so it takes the
   # sudo -b branch, then signal only that helper before the held child publishes.
@@ -205,16 +239,27 @@ wait "$helper_pid"
 exit $?
 SH
   chmod +x "$delayed_terminal_driver"
-  DELAYED_MARKER="$delayed_marker" DELAYED_HELPER_PID_FILE="$delayed_helper_pid_file" \
+  release_and_fail() {
+    rm -f "$delayed_hold"
+    fail "$@"
+  }
+  : >"$delayed_hold"
+  DELAYED_MARKER="$delayed_marker" DELAYED_HOLD="$delayed_hold" DELAYED_HELPER_PID_FILE="$delayed_helper_pid_file" \
     run_with_lock_env script -qefc "$delayed_terminal_driver" /dev/null >"$test_tmp/delayed-terminal.out" 2>&1 &
   delayed_terminal_driver_pid=$!
-  for _ in {1..100}; do
-    [[ -s $delayed_marker && -s $delayed_helper_pid_file ]] && break
-    sleep 0.02
-  done
-  [[ -s $delayed_marker && -s $delayed_helper_pid_file ]] || fail "terminal cancellation reaches the delayed launch window"
-  kill -TERM "$(<"$delayed_helper_pid_file")"
+  wait_for_delayed_launch "$delayed_helper_pid_file" "$delayed_terminal_driver_pid" ||
+    release_and_fail "terminal cancellation reaches the delayed launch window" "$(<"$test_tmp/delayed-terminal.out")"
+  delayed_terminal_helper_pid=$(<"$delayed_helper_pid_file")
+  kill -TERM "$delayed_terminal_helper_pid" ||
+    release_and_fail "terminal cancellation signals the helper while it waits" "$(<"$test_tmp/delayed-terminal.out")"
+  # The held child keeps the PTY open, so release it before script drains.
+  wait_for_process_exit "$delayed_terminal_helper_pid" ||
+    release_and_fail "terminal cancellation stops the helper" "$(<"$test_tmp/delayed-terminal.out")"
+  rm -f "$delayed_hold"
   wait "$delayed_terminal_driver_pid" || true
+  # Its own readiness timeout rolls back too, which would pass unsignalled.
+  ! grep -q "did not become ready" "$test_tmp/delayed-terminal.out" ||
+    fail "terminal cancellation lands before the helper's readiness timeout" "$(<"$test_tmp/delayed-terminal.out")"
   delayed_inhibitor_pid=$(<"$delayed_marker")
   wait_for_process_exit "$delayed_inhibitor_pid" || fail "terminal cancellation leaves no delayed inhibitor"
   [[ ! -e $runtime_dir/$stay_awake_dir_name ]] || fail "terminal cancellation leaves no launch state"
@@ -222,6 +267,7 @@ SH
 
   # With redirected stdin the same helper takes the graphical pkexec branch.
   : >"$delayed_marker"
+  : >"$delayed_hold"
   delayed_graphical_helper_pid_file="$test_tmp/delayed-graphical-helper-pid"
   delayed_graphical_driver="$test_tmp/delayed-graphical-stay-awake"
   cat >"$delayed_graphical_driver" <<'SH'
@@ -230,17 +276,19 @@ echo "$$" >"$DELAYED_HELPER_PID_FILE"
 exec omarchy-update-stay-awake start </dev/null
 SH
   chmod +x "$delayed_graphical_driver"
-  DELAYED_MARKER="$delayed_marker" DELAYED_HELPER_PID_FILE="$delayed_graphical_helper_pid_file" \
+  DELAYED_MARKER="$delayed_marker" DELAYED_HOLD="$delayed_hold" DELAYED_HELPER_PID_FILE="$delayed_graphical_helper_pid_file" \
     run_with_lock_env "$delayed_graphical_driver" >"$test_tmp/delayed-graphical.out" 2>&1 &
   delayed_graphical_driver_pid=$!
-  for _ in {1..100}; do
-    [[ -s $delayed_marker && -s $delayed_graphical_helper_pid_file ]] && break
-    sleep 0.02
-  done
-  [[ -s $delayed_marker && -s $delayed_graphical_helper_pid_file ]] || fail "graphical cancellation reaches the delayed launch window"
+  wait_for_delayed_launch "$delayed_graphical_helper_pid_file" "$delayed_graphical_driver_pid" ||
+    release_and_fail "graphical cancellation reaches the delayed launch window" "$(<"$test_tmp/delayed-graphical.out")"
   delayed_graphical_helper_pid=$(<"$delayed_graphical_helper_pid_file")
-  kill -TERM "$delayed_graphical_helper_pid"
+  kill -TERM "$delayed_graphical_helper_pid" ||
+    release_and_fail "graphical cancellation signals the helper while it waits" "$(<"$test_tmp/delayed-graphical.out")"
+  # The driver execs the helper, so its exit means the rollback has finished.
   wait "$delayed_graphical_driver_pid" || true
+  rm -f "$delayed_hold"
+  ! grep -q "did not become ready" "$test_tmp/delayed-graphical.out" ||
+    fail "graphical cancellation lands before the helper's readiness timeout" "$(<"$test_tmp/delayed-graphical.out")"
   delayed_inhibitor_pid=$(<"$delayed_marker")
   wait_for_process_exit "$delayed_inhibitor_pid" || fail "graphical cancellation leaves no delayed inhibitor"
   [[ ! -e $runtime_dir/$stay_awake_dir_name ]] || fail "graphical cancellation leaves no launch state"
@@ -342,3 +390,109 @@ kill "$unrelated_pid"
 wait "$unrelated_pid" 2>/dev/null || true
 pass "stale inhibitor state does not terminate a reused PID"
 
+# Without XDG_RUNTIME_DIR, the update lock lives in a private 0700 per-UID
+# directory instead of directly in world-writable /tmp, and refuses symlinks.
+env -u XDG_RUNTIME_DIR "$stub_bin/omarchy-update-lock" run /bin/bash -c \
+  '[[ -f "/tmp/omarchy-$EUID/'"$update_lock_name"'" ]] && [[ $(stat -Lc %a "/tmp/omarchy-$EUID") == "700" ]]' ||
+  fail "update lock falls back to a private 0700 per-UID directory when XDG_RUNTIME_DIR is unset"
+pass "update lock falls back to a private 0700 per-UID directory when XDG_RUNTIME_DIR is unset"
+
+symlink_runtime="$test_tmp/symlink-runtime"
+mkdir -m 700 "$symlink_runtime"
+ln -s "$test_tmp/symlink-target" "$symlink_runtime/$update_lock_name"
+if XDG_RUNTIME_DIR="$symlink_runtime" "$stub_bin/omarchy-update-lock" run true >/dev/null 2>&1; then
+  fail "update lock refuses a symlinked lock path"
+fi
+[[ ! -e $test_tmp/symlink-target ]] || fail "update lock does not create symlink targets"
+pass "update lock refuses a symlinked lock path"
+
+# A planted FIFO must be refused promptly rather than hanging or acting as a lock.
+rm -f "$symlink_runtime/$update_lock_name"
+mkfifo "$symlink_runtime/$update_lock_name"
+fifo_status=0
+timeout 5 env XDG_RUNTIME_DIR="$symlink_runtime" "$stub_bin/omarchy-update-lock" run true >/dev/null 2>&1 || fifo_status=$?
+(( fifo_status == 1 )) || fail "update lock refuses a FIFO without hanging" "status $fifo_status"
+pass "update lock refuses a FIFO promptly"
+
+# XDG_RUNTIME_DIR itself must be a private, non-symlink directory.
+shared_runtime="$test_tmp/shared-runtime"
+mkdir -m 777 "$shared_runtime"
+chmod 777 "$shared_runtime"
+if XDG_RUNTIME_DIR="$shared_runtime" "$stub_bin/omarchy-update-lock" run true >/dev/null 2>&1; then
+  fail "update lock rejects a world-writable runtime directory"
+fi
+[[ ! -e $shared_runtime/$update_lock_name ]] || fail "rejected runtime directory receives no lock file"
+chmod 700 "$shared_runtime"
+linked_runtime="$test_tmp/linked-runtime"
+ln -s "$shared_runtime" "$linked_runtime"
+if XDG_RUNTIME_DIR="$linked_runtime" "$stub_bin/omarchy-update-lock" run true >/dev/null 2>&1; then
+  fail "update lock rejects a symlinked runtime directory"
+fi
+pass "update lock requires a private non-symlink runtime directory"
+
+# A notification action has no terminal. During an update, a terminal opened
+# for the switch would cover the updater's reboot prompt, so the offer goes back
+# up instead, and the terminal opens only once no update holds the lock.
+write_stub omarchy-launch-floating-terminal-with-presentation 'touch "$CHROME_SWITCH_LAUNCHED"'
+write_stub omarchy-notification-wait 'exit 0'
+write_stub omarchy-notification-send 'printf "%s\n" "$*" >>"$CHROME_SWITCH_NOTIFIED"'
+write_stub omarchy-i18n 'printf "%s\n" "$1"'
+PATH="$stub_bin:$PATH" ROOT="$ROOT" python3 - "$test_tmp" <<'PY'
+import fcntl
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+scratch = Path(sys.argv[1])
+runtime = scratch / 'chrome-runtime'
+runtime.mkdir(mode=0o700)
+launched = scratch / 'chrome-terminal'
+notified = scratch / 'chrome-notified'
+env = dict(os.environ, XDG_RUNTIME_DIR=str(runtime), CHROME_SWITCH_LAUNCHED=str(launched), CHROME_SWITCH_NOTIFIED=str(notified))
+
+def switch():
+    return subprocess.run(
+        [os.environ['ROOT'] + '/bin/omarchy-default-browser-switch-to-chrome'],
+        stdin=subprocess.DEVNULL, capture_output=True, env=env, timeout=5,
+    )
+
+with (runtime / 'omarchy-update.lock').open('w') as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    held = switch()
+    assert held.returncode == 0, held.stderr.decode()
+    assert not launched.exists(), 'Chrome switch opened a terminal over the running update'
+    sent = notified.read_text().splitlines() if notified.exists() else []
+    assert len(sent) == 2, f'expected the running-update notice and the offer, got {sent}'
+    assert 'update.alreadyRunning' in sent[0] and '--transient' in sent[0], 'the running-update notice must not come back after the reboot'
+    assert '--sticky' in sent[1] and 'default.chromeOffer' in sent[1], 'the offer did not go back up as a sticky card'
+    assert 'omarchy-default-browser-switch-to-chrome' in sent[1], 'the restored offer cannot start the switch'
+    fcntl.flock(lock, fcntl.LOCK_UN)
+
+notified.unlink()
+free = switch()
+assert free.returncode == 0, free.stderr.decode()
+assert launched.exists(), 'Chrome switch did not open its terminal with no update running'
+assert not notified.exists(), 'Chrome switch re-offered with no update running'
+PY
+pass "Chrome notification action re-offers during an update instead of covering it"
+
+# The offer queued for the login after the update shows the switch card only
+# while Chromium is still the default, and fails, so it stays queued, while the
+# notification server is not up yet.
+offer_default="$test_tmp/offer-default"
+write_stub omarchy-cmd-default-browser "cat \"$offer_default\""
+write_stub omarchy-notification-wait "[[ ! -e \"$test_tmp/offer-no-server\" ]]"
+offer_sent="$test_tmp/offer-sent"
+offer() { CHROME_SWITCH_NOTIFIED="$offer_sent" PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-default-browser-offer-chrome"; }
+echo google-chrome.desktop >"$offer_default"
+offer || fail "the queued offer finishes when Chromium is no longer the default"
+[[ ! -e $offer_sent ]] || fail "the queued offer leaves a browser chosen since alone"
+echo chromium.desktop >"$offer_default"
+touch "$test_tmp/offer-no-server"
+offer && fail "the queued offer stays queued while the notification server is not up"
+rm "$test_tmp/offer-no-server"
+offer || fail "the queued offer finishes once shown"
+grep -q -- '--sticky' "$offer_sent" && grep -q 'omarchy-default-browser-switch-to-chrome' "$offer_sent" ||
+  fail "the queued offer is the sticky card that starts the switch"
+pass "the queued Chrome offer shows the switch card only while Chromium is still the default"
