@@ -361,11 +361,12 @@ cp "$ROOT/config/omarchy/defaults/dictation" "$config"
 printf '%s\n' voxtype > "$config"
 pass "fresh users get Superwhisper as their default backend"
 
-# A backend's own Hyprland integration starts long-lived children from the config, and a reload then waits on them forever (#20857).
-if grep -rn -e 'shortcuts\.lua' -e 'dofile' "$ROOT/default/hypr"; then
-  fail "Hyprland's config must not load a dictation backend's own integration"
+# A child the config starts with a write pipe holds every later reload in pclose forever (#20857).
+if grep -rn -i -e 'shortcuts\.lua' -e 'superwhisper' "$ROOT/default/hypr" ||
+  grep -rlPz "io\.popen\((?:[^()]|\([^()]*\))*,\s*[\"']w" "$ROOT/default/hypr"; then
+  fail "Hyprland's config must not load a dictation backend's integration or keep a write pipe open"
 fi
-pass "Hyprland's config loads no dictation backend integration"
+pass "Hyprland's config loads no dictation backend integration and keeps no write pipe open"
 
 cat > "$test_tmp/bin/systemctl" <<'SH'
 #!/bin/bash

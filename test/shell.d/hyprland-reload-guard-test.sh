@@ -61,9 +61,18 @@ pass "reload guard pauses live Hyprland reloads"
 [[ ! -s $test_tmp/pause-stderr ]] || fail "reload guard pauses dead Hyprland instances quietly" "$(cat "$test_tmp/pause-stderr")"
 pass "reload guard skips dead Hyprland instances quietly"
 
+mkdir -p "$test_tmp/bin"
+cat >"$test_tmp/bin/pkill" <<'BASH'
+#!/bin/bash
+printf 'pkill\t%s\n' "$*" >>"$FAKE_HYPRCTL_LOG"
+exit 1
+BASH
+chmod 0755 "$test_tmp/bin/pkill"
+
 : >"$hyprctl_log"
 FAKE_HYPRCTL_LOG="$hyprctl_log" \
   HYPRCTL="$fake_hyprctl" \
+  PATH="$test_tmp/bin:$PATH" \
   OMARCHY_HYPRLAND_RELOAD_GUARD_RUN_ROOT="$run_root" \
   OMARCHY_HYPRLAND_RELOAD_GUARD_STATE_DIR="$state_dir" \
   OMARCHY_HYPRLAND_RELOAD_GUARD_PROC_ROOT="$test_tmp/proc" \
@@ -73,6 +82,11 @@ FAKE_HYPRCTL_LOG="$hyprctl_log" \
 grep -F -- '--instance test-signature reload' "$hyprctl_log" >/dev/null || fail "reload guard forces one Hyprland reload after package transaction"
 grep -F 'hl.config({ misc = { disable_autoreload = false }, debug = { suppress_errors = false } })' "$hyprctl_log" >/dev/null || fail "reload guard restores previous Hyprland reload settings"
 pass "reload guard resumes live Hyprland reloads"
+
+bridge_line=$(grep -n -F 'superwhisper.* shortcut-bridge' "$hyprctl_log" | cut -d: -f1)
+reload_line=$(grep -n -F -- '--instance test-signature reload' "$hyprctl_log" | cut -d: -f1)
+[[ -n $bridge_line && $bridge_line -lt $reload_line ]] || fail "reload guard stops a dictation bridge before the reload that would wait on it"
+pass "reload guard stops a dictation bridge before reloading"
 
 # Once an upgrade replaces the binary under the running compositor, that one
 # predates the new config, so reloading would show it errors for new keys.
