@@ -210,12 +210,16 @@ machine_fits() {
   esac
   omarchy-cmd-present limine-entry-tool || problem "This machine doesn't boot Limine through limine-entry-tool, which the switch starts from."
 
-  [[ $(findmnt -n -o FSTYPE --mountpoint /) == "btrfs" ]] || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
+  local fstype fsroot
+  read -r fstype fsroot < <(findmnt -n -o FSTYPE,FSROOT --mountpoint /)
+  [[ $fstype == "btrfs" ]] || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
 }
 
 preflight() {
   machine_fits
-  [[ $(findmnt -n -o FSROOT --mountpoint /) == /@ ]] || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
+  local fstype fsroot
+  read -r fstype fsroot < <(findmnt -n -o FSTYPE,FSROOT --mountpoint /)
+  [[ $fstype != "btrfs" || $fsroot == /@ ]] || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
   [[ $(findmnt -n -o FSTYPE --mountpoint "$ESP") == "vfat" ]] || problem "The EFI system partition isn't mounted at $ESP."
   [[ -f /etc/snapper/configs/root ]] || problem "Snapper isn't set up, so there would be no snapshots to boot."
   [[ -f $LOADER_SOURCE ]] || problem "systemd-boot isn't installed ($LOADER_SOURCE)."
