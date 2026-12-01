@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Pozadina Docka"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Pozadina isključena"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Pozadina uključena"
+  },
+  "update.bootloader": {
+    "label": "Sigurni pokretač",
+    "description": "Prijeđite na systemd-boot za Secure Boot"
   }
 }

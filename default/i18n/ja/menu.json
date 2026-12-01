@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock バックドロップ"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "バックドロップ オフ"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "バックドロップ オン"
+  },
+  "update.bootloader": {
+    "label": "セキュアブートローダー",
+    "description": "Secure Boot のために systemd-boot へ移行"
   }
 }

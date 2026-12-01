@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Bakgrunnur Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Bakgrunnur slökktur"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Bakgrunnur kveiktur"
+  },
+  "update.bootloader": {
+    "label": "Öruggur ræsistjóri",
+    "description": "Skiptu yfir í systemd-boot fyrir Secure Boot"
   }
 }

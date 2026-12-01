@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock háttér"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Háttér ki"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Háttér be"
+  },
+  "update.bootloader": {
+    "label": "Biztonságos rendszerbetöltő",
+    "description": "Áttérés systemd-bootra a Secure Boot érdekében"
   }
 }

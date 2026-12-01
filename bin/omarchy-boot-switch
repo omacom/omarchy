@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Move this machine from the Limine boot loader to systemd-boot, the boot loader Secure Boot needs
-# omarchy:args=[--check] [--yes] | status | revert | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]
+# omarchy:args=[--available] [--check] [--yes] | status | revert | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]
 # omarchy:examples=omarchy-boot-switch --check | omarchy-boot-switch | omarchy-boot-switch status
 # omarchy:requires-sudo=true
 
@@ -191,7 +191,10 @@ esp_space_needed() {
   echo $(((kernels + 1) * uki_size + 32 * 1024 * 1024))
 }
 
-preflight() {
+# What the machine is, as opposed to what can be put right before it moves:
+# --available asks only this, without root, so the menu offers the switch
+# wherever it could ever happen and --check explains the rest.
+machine_fits() {
   if omarchy-hw-aarch64-apple; then
     problem "Apple Silicon boots through m1n1 and its own platform package, not Limine."
   elif ! omarchy-hw-x86 && ! omarchy-hw-aarch64; then
@@ -207,9 +210,25 @@ preflight() {
   esac
   omarchy-cmd-present limine-entry-tool || problem "This machine doesn't boot Limine through limine-entry-tool, which the switch starts from."
 
+  # A snapshot boot mounts / as an overlay; its btrfs root is still underneath.
   local fstype fsroot
   read -r fstype fsroot < <(findmnt -n -o FSTYPE,FSROOT --mountpoint /)
-  [[ $fstype == "btrfs" && $fsroot == /@ ]] || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
+  [[ $fstype == "btrfs" ]] || snapshot_boot || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
+}
+
+snapshot_boot() {
+  grep -qE '(^| )rootflags=([^ ]*,)?subvol=/?@/[.]snapshots/[0-9]+/snapshot( |,|$)' /proc/cmdline
+}
+
+preflight() {
+  machine_fits
+  local fstype fsroot
+  read -r fstype fsroot < <(findmnt -n -o FSTYPE,FSROOT --mountpoint /)
+  if snapshot_boot; then
+    problem "This boot is a snapshot. Start the live system to switch."
+  elif [[ $fstype == "btrfs" && $fsroot != /@ ]]; then
+    problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
+  fi
   [[ $(findmnt -n -o FSTYPE --mountpoint "$ESP") == "vfat" ]] || problem "The EFI system partition isn't mounted at $ESP."
   [[ -f /etc/snapper/configs/root ]] || problem "Snapper isn't set up, so there would be no snapshots to boot."
   [[ -f $LOADER_SOURCE ]] || problem "systemd-boot isn't installed ($LOADER_SOURCE)."
@@ -501,6 +520,11 @@ live_root() {
   [[ $(findmnt -n -o FSROOT --mountpoint /) == /@ ]]
 }
 
+# The "Omarchy Boot" entry first, the machine's other entries after it in their order.
+loader_first() {
+  efibootmgr --quiet --bootorder "$1$(boot_order | tr ',' '\n' | grep -vx "$1" | sed 's/^/,/' | tr -d '\n')"
+}
+
 confirm() {
   [[ -f $STORE/state ]] || return 0
   local loader_entry current
@@ -510,7 +534,7 @@ confirm() {
   case $(phase) in
   trial)
     if started_by_systemd_boot && [[ $current == "$loader_entry" ]] && live_root && omarchy-boot-sync verify >/dev/null; then
-      efibootmgr --quiet --bootorder "$loader_entry$(boot_order | tr ',' '\n' | grep -vx "$loader_entry" | sed 's/^/,/' | tr -d '\n')"
+      loader_first "$loader_entry"
       state_set phase promoted
       notice trialUp
     elif ! started_by_systemd_boot; then
@@ -521,6 +545,10 @@ confirm() {
   promoted)
     if started_by_systemd_boot && [[ $current == "$loader_entry" ]] && live_root; then
       finalize
+    elif ! started_by_systemd_boot && [[ -n $(state_get final_step) ]]; then
+      # The finish has begun removing Limine, so falling back to it can't hold.
+      loader_first "$loader_entry"
+      notice finishInterrupted
     elif ! started_by_systemd_boot; then
       efibootmgr --quiet --bootorder "$(state_get boot_order)"
       state_set phase trial-failed
@@ -783,6 +811,10 @@ run_preflight() {
 }
 
 case ${1:-} in
+--available)
+  machine_fits
+  ((${#problems[@]} == 0))
+  ;;
 --check)
   if ((EUID != 0)); then exec sudo "$0" --check; fi
   run_preflight && say "This machine can move to systemd-boot."
@@ -850,7 +882,7 @@ EOF
   fi
   ;;
 *)
-  echo "Usage: omarchy-boot-switch [--check] [--yes] | status | revert | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]" >&2
+  echo "Usage: omarchy-boot-switch [--available] [--check] [--yes] | status | revert | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]" >&2
   exit 2
   ;;
 esac

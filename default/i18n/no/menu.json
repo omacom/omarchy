@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock-bakgrunn"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Bakgrunn av"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Bakgrunn på"
+  },
+  "update.bootloader": {
+    "label": "Sikker oppstartslaster",
+    "description": "Bytt til systemd-boot for Secure Boot"
   }
 }

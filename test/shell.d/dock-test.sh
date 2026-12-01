@@ -239,8 +239,9 @@ mkdir -p "$home/.config/omarchy"
 mock_bin="$TMPDIR/bin"
 mkdir -p "$mock_bin"
 printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-shell"
-chmod +x "$mock_bin/omarchy-shell"
-omarchy_dock() { HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-dock "$@"; }
+cp "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl"
+chmod +x "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl"
+omarchy_dock() { HOME="$home" XDG_STATE_HOME="$home/state" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-dock "$@"; }
 
 [[ $(omarchy_dock position) == "bottom" ]] || fail "dock position defaults to bottom"
 omarchy_dock position left >/dev/null
@@ -261,6 +262,16 @@ if omarchy_dock visibility sometimes 2>/dev/null; then
   fail "dock visibility rejects anything but always, first-app, hidden, and off"
 fi
 omarchy_dock visibility first-app >/dev/null
+
+[[ $(omarchy_dock backdrop) == "off" ]] || fail "dock backdrop defaults to off"
+omarchy_dock backdrop on >/dev/null
+[[ $(omarchy_dock backdrop) == "on" ]] || fail "dock backdrop reads back"
+[[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "the backdrop turns on Hyprland's blur behind the dock, where Hyprland reads it"
+if omarchy_dock backdrop fog 2>/dev/null; then
+  fail "dock backdrop rejects anything but on and off"
+fi
+omarchy_dock backdrop off >/dev/null
+[[ ! -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "turning the backdrop off turns the blur behind the dock off"
 pass "dock visibility is set and read through omarchy-dock"
 
 default_pins=$(jq -r '.dock.pinned[]' "$ROOT/config/omarchy/shell.json" | paste -sd " ")

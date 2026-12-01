@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Фон Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Фон вимкнено"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Фон увімкнено"
+  },
+  "update.bootloader": {
+    "label": "Безпечний завантажувач",
+    "description": "Перейти на systemd-boot для Secure Boot"
   }
 }

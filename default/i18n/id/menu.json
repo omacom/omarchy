@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Latar Belakang Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Latar Belakang Mati"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Latar Belakang Nyala"
+  },
+  "update.bootloader": {
+    "label": "Bootloader Aman",
+    "description": "Beralih ke systemd-boot untuk Secure Boot"
   }
 }
