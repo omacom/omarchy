@@ -27,6 +27,7 @@ STATE_KEYS=()
 STATE_PRIORS=()
 STATE_APPLIEDS=()
 declare -A OLD_INDEX=()
+RESTORE_KEPT_APPLIED=""
 
 warn() {
   printf 'omarchy-mode: %s\n' "$1" >&2
@@ -54,9 +55,9 @@ setting_allowed_values() {
   esac
 }
 
-setting_state_values() {
+setting_snapshot_values() {
   case $1 in
-    animations) printf '%s\n' on off auto ;;
+    animations) printf '%s\n' default off on-without-gpu off-without-gpu ;;
     *) setting_allowed_values "$1" ;;
   esac
 }
@@ -77,14 +78,14 @@ is_allowed_value() {
   return 1
 }
 
-is_state_value() {
+is_snapshot_value() {
   local key="$1" value="$2" allowed
 
   while IFS= read -r allowed; do
     if [[ $value == $allowed ]]; then
       return 0
     fi
-  done < <(setting_state_values "$key")
+  done < <(setting_snapshot_values "$key")
 
   return 1
 }
@@ -119,10 +120,8 @@ setting_read() {
       return 0
       ;;
     animations)
-      if omarchy-hyprland-toggle-enabled no-animations >/dev/null 2>&1; then
+      if omarchy-hyprland-animations-off >/dev/null 2>&1; then
         printf 'off\n'
-      elif omarchy-hyprland-animations-off >/dev/null 2>&1; then
-        printf 'auto\n'
       else
         printf 'on\n'
       fi
@@ -139,6 +138,31 @@ setting_read() {
       ;;
     *) return 1 ;;
   esac
+}
+
+setting_snapshot() {
+  local key="${1:-}" has_p=0 has_w=0
+
+  if [[ $key == "animations" ]]; then
+    if omarchy-hyprland-toggle-enabled no-animations >/dev/null 2>&1; then
+      has_p=1
+    fi
+    if omarchy-toggle-enabled animations-without-gpu >/dev/null 2>&1; then
+      has_w=1
+    fi
+    if (( has_p && has_w )); then
+      printf 'off-without-gpu\n'
+    elif (( has_p )); then
+      printf 'off\n'
+    elif (( has_w )); then
+      printf 'on-without-gpu\n'
+    else
+      printf 'default\n'
+    fi
+    return 0
+  else
+    setting_read "$key"
+  fi
 }
 
 setting_write() {
@@ -168,10 +192,7 @@ setting_write() {
       fi
       ;;
     animations)
-      if [[ $value == "auto" ]]; then
-        omarchy-toggle animations-without-gpu off >/dev/null 2>&1 &&
-          omarchy-hyprland-toggle no-animations off >/dev/null 2>&1
-      elif [[ $value == "on" || $value == "off" ]]; then
+      if [[ $value == "on" || $value == "off" ]]; then
         omarchy-toggle-animations "$value" >/dev/null 2>&1
       else
         return 1
@@ -182,6 +203,32 @@ setting_write() {
       ;;
     *) return 1 ;;
   esac
+}
+
+setting_restore() {
+  local key="${1:-}" snapshot="${2:-}" w_action="" p_action="" rc=0
+
+  if [[ $key == "animations" ]]; then
+    case $snapshot in
+      default) w_action="off"; p_action="off" ;;
+      off) w_action="off"; p_action="on" ;;
+      on-without-gpu) w_action="on"; p_action="off" ;;
+      off-without-gpu) w_action="on"; p_action="on" ;;
+      *) return 1 ;;
+    esac
+
+    # Update the without-gpu flag before the Hyprland toggle reloads Hyprland,
+    # and run the second step even when the first fails.
+    if ! omarchy-toggle animations-without-gpu "$w_action" >/dev/null 2>&1; then
+      rc=1
+    fi
+    if ! omarchy-hyprland-toggle no-animations "$p_action" >/dev/null 2>&1; then
+      rc=1
+    fi
+    return "$rc"
+  else
+    setting_write "$key" "$snapshot"
+  fi
 }
 
 setting_apply() {
@@ -195,16 +242,25 @@ setting_apply() {
     return 1
   fi
 
-  if [[ $key == "animations" && $value == "auto" ]]; then
-    # In a GPU session both flags are absent and setting_read returns on,
-    # so verify neither override flag remains instead of re-reading.
-    if ! omarchy-toggle-enabled animations-without-gpu >/dev/null 2>&1 &&
-      ! omarchy-hyprland-toggle-enabled no-animations >/dev/null 2>&1; then
-      return 0
-    else
-      return 1
-    fi
-  elif actual=$(setting_read "$key") && [[ $actual == $value ]]; then
+  if actual=$(setting_read "$key") && [[ $actual == $value ]]; then
+    return 0
+  else
+    return 1
+  fi
+}
+
+setting_put_back() {
+  local key="${1:-}" snapshot="${2:-}" actual=""
+
+  if [[ -z $snapshot ]]; then
+    return 1
+  fi
+
+  if ! setting_restore "$key" "$snapshot"; then
+    return 1
+  fi
+
+  if actual=$(setting_snapshot "$key") && [[ $actual == $snapshot ]]; then
     return 0
   else
     return 1
@@ -437,17 +493,19 @@ preset_summary() {
   fi
 }
 
-# Returns 0 when done, 1 when the entry must be kept.
+# Returns 0 when done, 1 when the entry must be kept (with RESTORE_KEPT_APPLIED set).
 restore_entry() {
   local key="$1" prior="$2" applied="$3"
-  local current=""
+  local current="" snapshot="" after=""
+
+  RESTORE_KEPT_APPLIED="$applied"
 
   if ! is_known_setting "$key"; then
     warn "dropping unknown setting $key"
     return 0
   fi
 
-  if ! is_state_value "$key" "$prior" || ! is_state_value "$key" "$applied"; then
+  if ! is_snapshot_value "$key" "$prior" || ! is_allowed_value "$key" "$applied"; then
     warn "dropping invalid entry $key"
     return 0
   fi
@@ -461,14 +519,22 @@ restore_entry() {
     return 0
   fi
 
-  if [[ $current == $prior ]]; then
+  if ! snapshot=$(setting_snapshot "$key"); then
+    warn "$key is unavailable, not restored"
+    return 1
+  fi
+
+  if [[ $snapshot == $prior ]]; then
     return 0
   fi
 
-  if setting_apply "$key" "$prior"; then
+  if setting_put_back "$key" "$prior"; then
     return 0
   else
     warn "could not restore $key"
+    if after=$(setting_read "$key"); then
+      RESTORE_KEPT_APPLIED="$after"
+    fi
     return 1
   fi
 }
@@ -557,7 +623,7 @@ cmd_off() {
 
   for (( i = 0; i < ${#STATE_KEYS[@]}; i++ )); do
     if ! restore_entry "${STATE_KEYS[$i]}" "${STATE_PRIORS[$i]}" "${STATE_APPLIEDS[$i]}"; then
-      kept_entries+=("${STATE_KEYS[$i]}" "${STATE_PRIORS[$i]}" "${STATE_APPLIEDS[$i]}")
+      kept_entries+=("${STATE_KEYS[$i]}" "${STATE_PRIORS[$i]}" "$RESTORE_KEPT_APPLIED")
     fi
   done
 
@@ -584,17 +650,18 @@ cmd_off() {
 cmd_apply() {
   local name="$1"
   local preset_path="" rc=0
-  local key="" current="" prior="" applied="" since=""
-  local old_idx=0 i=0
-  local carried_count=0 fresh_count=0 had_failure=0
+  local key="" current="" snapshot="" prior="" applied="" after="" since=""
+  local old_idx=0 entry_idx=0 i=0
+  local carried_count=0 fresh_count=0 had_failure=0 write_failed=0
   local -A preset_class=()
   local -A carried_keys=()
   local -A kept_keys=()
   local -a kept_entries=()
   local -a new_entries=()
   local -a fresh_keys=()
-  local -a fresh_priors=()
+  local -a fresh_values=()
   local -a fresh_applieds=()
+  local -a fresh_entry_indices=()
   local -a all_entries=()
 
   if ! is_valid_mode_name "$name"; then
@@ -661,7 +728,7 @@ cmd_apply() {
       continue
     fi
     if ! restore_entry "$key" "${STATE_PRIORS[$i]}" "${STATE_APPLIEDS[$i]}"; then
-      kept_entries+=("$key" "${STATE_PRIORS[$i]}" "${STATE_APPLIEDS[$i]}")
+      kept_entries+=("$key" "${STATE_PRIORS[$i]}" "$RESTORE_KEPT_APPLIED")
       if [[ -n $key ]]; then
         kept_keys["$key"]=1
       fi
@@ -676,13 +743,15 @@ cmd_apply() {
     elif [[ ${preset_class[$key]} == "fresh" ]]; then
       if [[ -n ${kept_keys[$key]:-} ]]; then
         warn "$key is still held by the previous mode, skipping"
-      elif current=$(setting_read "$key"); then
-        prior="$current"
+      elif current=$(setting_read "$key") && snapshot=$(setting_snapshot "$key"); then
+        prior="$snapshot"
         applied=${PRESET_VALUES[$key]}
+        entry_idx=$(( ${#kept_entries[@]} + ${#new_entries[@]} ))
         new_entries+=("$key" "$prior" "$applied")
         fresh_keys+=("$key")
-        fresh_priors+=("$prior")
+        fresh_values+=("$current")
         fresh_applieds+=("$applied")
+        fresh_entry_indices+=("$entry_idx")
       else
         warn "$key is unavailable, skipping"
       fi
@@ -697,13 +766,24 @@ cmd_apply() {
   fi
 
   for (( i = 0; i < ${#fresh_keys[@]}; i++ )); do
-    if [[ ${fresh_priors[$i]} != ${fresh_applieds[$i]} ]]; then
+    if [[ ${fresh_values[$i]} != ${fresh_applieds[$i]} ]]; then
       if ! setting_apply "${fresh_keys[$i]}" "${fresh_applieds[$i]}"; then
         warn "could not set ${fresh_keys[$i]}"
         had_failure=1
+        write_failed=1
+        if after=$(setting_read "${fresh_keys[$i]}"); then
+          all_entries[$(( fresh_entry_indices[$i] + 2 ))]="$after"
+        fi
       fi
     fi
   done
+
+  if (( write_failed )); then
+    if ! write_state "$name" "$since" "${all_entries[@]}"; then
+      release_lock
+      return 1
+    fi
+  fi
 
   release_lock
   omarchy-hook mode-set "$name" >/dev/null
