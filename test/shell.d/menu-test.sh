@@ -449,6 +449,13 @@ const missingGlyphs = fontGlyphRows
   .filter(({ code }) => !fontRanges.some(([start, end = start]) => code >= start && code <= end))
   .map(({ id, code }) => `${id} U+${code.toString(16)}`)
 assertDeepEqual(missingGlyphs, [], 'every menu glyph drawn in the Omarchy font is one the font carries')
+
+// Minified SVGs run arc flags into the next number, in repeated arcs too.
+const arcTokens = JSON.parse(require('child_process').execFileSync('python3', ['-I', '-c', `
+import json, runpy, sys
+print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.433 1 1 0 11.5.5')))
+`, path.join(root, 'bin/omarchy-dev-font')], { encoding: 'utf8' }))
+assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
 JS
 
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully
