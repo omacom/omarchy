@@ -26,7 +26,8 @@ if omarchy-hw-vm && ! omarchy-hw-pci --class 03 '8086:*' '1002:*' '10de:*' '106b
     for dir in "${data_dirs[@]}"; do
       if [[ -r $dir/applications/$desktop_id ]]; then
         mkdir -p "$applications" || exit 1
-        sed "s|^Exec=|Exec=env ZED_ALLOW_EMULATED_GPU=1 VK_ICD_FILENAMES=$lavapipe_icd |" \
+        sed -e '/^\[Desktop Entry\]$/a X-Omarchy-Package-Override=true' \
+          -e "s|^Exec=|Exec=env ZED_ALLOW_EMULATED_GPU=1 VK_ICD_FILENAMES=$lavapipe_icd |" \
           "$dir/applications/$desktop_id" >"$applications/$desktop_id" || exit 1
         break
       fi

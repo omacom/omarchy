@@ -121,6 +121,8 @@ zed_exec="Exec=env ZED_ALLOW_EMULATED_GPU=1 VK_ICD_FILENAMES=$OMARCHY_VULKAN_ICD
 grep -Fxq "$zed_exec %U" "$zed_entry" &&
   grep -Fxq "$zed_exec --new %U" "$zed_entry" ||
   fail "Zed's VM desktop entry uses lavapipe for both its main launch and new workspace action"
+grep -Fxq 'X-Omarchy-Package-Override=true' "$zed_entry" ||
+  fail "Zed marks the generated VM desktop entry for package removal"
 pass "Zed installs and launches with software Vulkan on GPU-less VMs only"
 
 bash "$ROOT/bin/omarchy-install-and-launch" "Example App" "alpha beta" "Disk Usage"
