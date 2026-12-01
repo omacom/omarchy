@@ -4,7 +4,7 @@ Omarchy isn't just for _pRoDUcTiVItY_, it's also for having fun, and what's more
 
 Thanks to Valve's incredible work on [the proton compatibility layer](https://en.wikipedia.org/wiki/Proton_(software)), there are now tens of thousands of playable modern games on Linux. Oh, and did you know that the [Steam Deck](https://store.steampowered.com/steamdeck/) actually runs Arch!
 
-All gaming installers live under _Install > Gaming_ in the Omarchy menu (`Super + Space`). If you ever want to undo one, use _Remove > Gaming_. Epic Games, Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris, and Heroic are offered on x86 machines only.
+All gaming installers live under _Install > Gaming_ in the Omarchy menu (`Super + Space`). If you ever want to undo one, use _Remove > Gaming_. Epic Games Launcher, Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris, and Heroic are offered on x86 machines only.
 
 ## Steam
 
@@ -18,7 +18,7 @@ Note that Steam can take 10-20 seconds to start up, and it's not going to provid
 
 ## Epic Games
 
-Install the [Epic Games Launcher](https://launcher.epicgames.com/) by selecting _Install > Gaming > Epic Games_ from the Omarchy menu (`Super + Space`). This is Epic's own native Linux launcher, still in preview, and it sets up Proton by itself the first time a Windows game needs it. Games that rely on anti-cheat, like Fortnite, don't run on Linux yet.
+Install the [Epic Games Launcher](https://launcher.epicgames.com/) by selecting _Install > Gaming > Epic Games Launcher_ from the Omarchy menu (`Super + Space`). This is Epic's own native Linux launcher, still in preview, and it sets up Proton by itself the first time a Windows game needs it. Games that rely on anti-cheat, like Fortnite, don't run on Linux yet.
 
 ## RetroArch
 
