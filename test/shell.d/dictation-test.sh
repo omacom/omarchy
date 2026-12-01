@@ -5,9 +5,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
-export HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/config" OMARCHY_PATH="$ROOT"
+export HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/config" OMARCHY_PATH="$ROOT" XDG_RUNTIME_DIR="$test_tmp/runtime"
 export DICTATION_LOG="$test_tmp/calls" DICTATION_INSTALLED="voxtype superwhisper hex"
-mkdir -p "$test_tmp/bin" "$XDG_CONFIG_HOME/omarchy/defaults"
+mkdir -p "$test_tmp/bin" "$XDG_CONFIG_HOME/omarchy/defaults" "$XDG_RUNTIME_DIR"
 export PATH="$test_tmp/bin:$ROOT/bin:$PATH"
 config="$XDG_CONFIG_HOME/omarchy/defaults/dictation"
 
@@ -72,6 +72,8 @@ elif [[ $* == "status --json" ]]; then
   fi
 elif [[ $* == "dictation start" ]]; then
   echo dictating > "$HEX_STATE"
+elif [[ $* == "dictation cancel" ]]; then
+  echo idle > "$HEX_STATE"
 elif [[ $* == "dictation stop --print" ]]; then
   if [[ $(< "$HEX_STATE") != "dictating" ]]; then
     echo "hex: dictation isn't recording; nothing to print" >&2
@@ -133,17 +135,17 @@ for backend in voxtype superwhisper hex; do
   printf '%s\n' "$backend" > "$config"
   [[ $(omarchy-default-dictation) == "$backend" ]] || fail "configured backend is readable"
   : > "$DICTATION_LOG"
-  for action in start stop toggle; do omarchy dictation "$action"; done
+  for action in start stop cancel toggle; do omarchy dictation "$action"; done
   if [[ $backend == "voxtype" ]]; then
-    expected=$'voxtype record start\nvoxtype status\nvoxtype record stop\nvoxtype record toggle'
+    expected=$'voxtype record start\nvoxtype status\nvoxtype record stop\nvoxtype status\nvoxtype record cancel\nvoxtype record toggle'
   elif [[ $backend == "superwhisper" ]]; then
-    expected=$'superwhisper start\nsuperwhisper stop\nsuperwhisper record'
+    expected=$'superwhisper start\nsuperwhisper stop\nsuperwhisper cancel\nsuperwhisper record'
   else
-    expected=$'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello\nhex dictation start'
+    expected=$'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello\nhex dictation cancel\nhex dictation start'
   fi
-  [[ $(cat "$DICTATION_LOG") == "$expected" ]] || fail "adapter dispatches recording for $backend"
+  [[ $(cat "$DICTATION_LOG") == "$expected" ]] || fail "adapter dispatches recording for $backend" "$(cat "$DICTATION_LOG")"
 done
-pass "built-in adapters implement start stop and toggle"
+pass "built-in adapters implement start stop toggle and cancel"
 
 : > "$DICTATION_LOG"
 omarchy-dictation-hex toggle
@@ -166,6 +168,17 @@ omarchy-dictation-hex stop || fail "stopping Hex succeeds when it is not running
 omarchy-dictation-hex start
 [[ $(cat "$DICTATION_LOG") == $'hex dictation start\nhex start\nhex dictation start' ]] || fail "starting launches a stopped Hex, then records"
 pass "Hex pastes its transcript itself, stops quietly when idle, and starts Hex to record"
+
+# Escape acts only while this marks a recording that may be running.
+recording="$XDG_RUNTIME_DIR/omarchy-dictation-recording"
+omarchy-dictation start
+[[ -e $recording ]] || fail "starting marks a recording for Escape to cancel"
+omarchy-dictation cancel
+[[ ! -e $recording ]] || fail "cancelling clears the recording mark"
+omarchy-dictation toggle
+omarchy-dictation stop
+[[ ! -e $recording ]] || fail "stopping clears the recording mark"
+pass "omarchy-dictation marks a recording while one may be running"
 
 cat > "$test_tmp/bin/omarchy-dictation-future-backend" <<'SH'
 #!/bin/bash
@@ -281,7 +294,8 @@ lua - <<'LUA' || fail "dictation shortcuts require a selection without limiting 
 local root = os.getenv("ROOT")
 local cfg = os.getenv("XDG_CONFIG_HOME") .. "/omarchy/defaults/dictation"
 package.path = root .. "/?.lua;" .. package.path
-local selected, installed, bindings = nil, true, {}
+local selected, installed, bindings, ran = nil, true, {}, {}
+hl = { exec_cmd = function(command) table.insert(ran, command) end }
 local function set_selected(value)
   selected = value
   if value then
@@ -302,6 +316,7 @@ o = {
     table.insert(bindings, { keys, false, press })
     table.insert(bindings, { keys, false, release })
   end,
+  bind_commands = {},
 }
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 assert(#bindings == 0, "unconfigured dictation leaves application keys available")
@@ -312,17 +327,25 @@ local function binds(keys, command)
     if binding[1] == keys and binding[3] == command then return true end
   end
 end
-assert(#bindings == 3, "any installed backend receives Alt + Space and Right Alt, and nothing else")
+assert(#bindings == 4, "any installed backend receives Alt + Space, Right Alt and Escape, and nothing else")
 assert(binds("ALT + SPACE", "omarchy-dictation toggle"), "Alt + Space toggles dictation")
 assert(binds("ALT + Alt_R", "omarchy-dictation start") and binds("ALT + Alt_R", "omarchy-dictation stop"),
   "Right Alt starts dictation on press and stops it on release")
+local escape, recording = bindings[4], os.getenv("XDG_RUNTIME_DIR") .. "/omarchy-dictation-recording"
+assert(escape[1] == "Escape" and escape[4].non_consuming and escape[4].ignore_mods, "Escape always reaches apps, modifiers held or not")
+os.remove(recording)
+escape[3]()
+assert(#ran == 0, "Escape spawns nothing while no recording is marked")
+assert(io.open(recording, "w")):close()
+escape[3]()
+assert(ran[1] == "omarchy-dictation cancel" and #ran == 1, "Escape cancels a marked recording")
 assert(o.dictation_installed(), "personal dictation keys see the installed backend")
 bindings, installed = {}, false
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 assert(#bindings == 0, "a selected backend that is not installed leaves application keys available")
 assert(not o.dictation_installed(), "personal dictation keys release their keys once the backend is gone")
 LUA
-pass "Alt + Space toggles dictation and Right Alt records while held, once a backend is installed"
+pass "Alt + Space toggles dictation, Right Alt records while held, and Escape cancels a recording, once a backend is installed"
 
 # Hyprland resolves binds against the first layout, so Right Alt is Alt_R when
 # US leads and ISO_Level3_Shift when an AltGr layout does. Where any layout
@@ -341,6 +364,7 @@ o = {
     local alone = options.long_press and options.non_consuming
     print(keys .. (alone and " hold" or ""))
   end,
+  bind_commands = {},
 }
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 LUA

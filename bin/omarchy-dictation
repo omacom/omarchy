@@ -1,11 +1,11 @@
 #!/bin/bash
 
 # omarchy:summary=Record dictation with the configured backend
-# omarchy:args=<start|stop|toggle>
-# omarchy:examples=omarchy dictation start | omarchy dictation toggle
+# omarchy:args=<start|stop|toggle|cancel>
+# omarchy:examples=omarchy dictation start | omarchy dictation toggle | omarchy dictation cancel
 
-if (($# != 1)) || [[ $1 != "start" && $1 != "stop" && $1 != "toggle" ]]; then
-  echo "Usage: omarchy dictation <start|stop|toggle>" >&2
+if (($# != 1)) || [[ $1 != "start" && $1 != "stop" && $1 != "toggle" && $1 != "cancel" ]]; then
+  echo "Usage: omarchy dictation <start|stop|toggle|cancel>" >&2
   exit 1
 fi
 
@@ -22,5 +22,14 @@ adapter="omarchy-dictation-$backend"
 if omarchy-cmd-missing "$adapter"; then
   echo "The selected dictation backend ($backend) is not installed." >&2
   exit 1
+fi
+
+# Escape cancels only while this marks a recording that may be running. A toggle
+# may have stopped one, which costs that Escape a cancel with nothing to cancel.
+recording="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-dictation-recording"
+if [[ $1 == "start" || $1 == "toggle" ]]; then
+  touch "$recording"
+else
+  rm -f "$recording"
 fi
 "$adapter" "$1" 9>&-

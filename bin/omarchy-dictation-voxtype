@@ -1,16 +1,16 @@
 #!/bin/bash
 
 # omarchy:summary=Record dictation using Voxtype
-# omarchy:args=<start|stop|toggle>
+# omarchy:args=<start|stop|toggle|cancel>
 
 case "${1:-}" in
   start|toggle) voxtype record "$1" ;;
-  stop)
+  stop|cancel)
     if omarchy-cmd-missing voxtype || [[ $(voxtype status) == "stopped" ]]; then
       exit 0
     else
-      voxtype record stop
+      voxtype record "$1"
     fi
     ;;
-  *) echo "Usage: omarchy dictation voxtype <start|stop|toggle>" >&2; exit 1 ;;
+  *) echo "Usage: omarchy dictation voxtype <start|stop|toggle|cancel>" >&2; exit 1 ;;
 esac

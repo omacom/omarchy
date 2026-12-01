@@ -45,4 +45,17 @@ if o.dictation_installed() then
   for _, key in ipairs(keys) do
     o.bind_hold(key, "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop", hold)
   end
+
+  -- Escape still reaches the app, and cancels only while omarchy-dictation marks
+  -- a recording, so it spawns nothing the rest of the time.
+  local recording = (os.getenv("XDG_RUNTIME_DIR") or "") .. "/omarchy-dictation-recording"
+  local function cancel()
+    local marker = io.open(recording, "r")
+    if marker then
+      marker:close()
+      hl.exec_cmd("omarchy-dictation cancel")
+    end
+  end
+  o.bind_commands[cancel] = "omarchy-dictation cancel"
+  o.bind("Escape", "Cancel dictation", cancel, { non_consuming = true, ignore_mods = true })
 end
