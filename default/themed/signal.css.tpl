@@ -244,6 +244,12 @@
 }
 
 ::selection {
-  background-color: {{ selection_background }};
-  color: {{ selection_foreground }};
+  background-color: {{ accent }};
+  color: var(--omarchy-on-accent);
+}
+
+:root body .module-message__container--outgoing:not([class*="--outgoing-"]) ::selection,
+:root body .module-message__container--outgoing-ultramarine ::selection {
+  background-color: var(--omarchy-on-accent);
+  color: {{ accent }};
 }
