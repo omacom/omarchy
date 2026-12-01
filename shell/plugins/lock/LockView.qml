@@ -203,10 +203,17 @@ Item {
     }
 
     MouseArea {
+      property var lastHoverPosition: null
+
       anchors.fill: parent
       hoverEnabled: true
       onClicked: { root.disarmPower(); root.wakeRequested(); root.forcePasswordFocus() }
-      onPositionChanged: root.wakeRequested()
+      onExited: lastHoverPosition = null
+      onPositionChanged: function(mouse) {
+        var previous = lastHoverPosition
+        lastHoverPosition = Qt.point(mouse.x, mouse.y)
+        if (previous && (previous.x !== mouse.x || previous.y !== mouse.y)) root.wakeRequested()
+      }
     }
 
     BorderSurface {
@@ -271,7 +278,8 @@ Item {
         }
 
         onTextChanged: {
-          if (!root.syncingPasswordText) root.passwordTextEdited(text)
+          if (root.syncingPasswordText) return
+          root.passwordTextEdited(text)
           if (text.length > 0) {
             root.wakeRequested()
           }
