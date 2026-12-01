@@ -243,6 +243,17 @@ Item {
     if (!delta) return
     if (fromPixels) delta *= 120 / root.wheelPixelStep
 
+    // A swipe across axes starts the accumulator fresh so one gesture's
+    // leftover travel never pays for the other — in RTL the two gestures
+    // point opposite ways. Reset happens before the step math so an old
+    // vertical remainder can't combine with a new horizontal delta into a
+    // step neither gesture earned.
+    var axis = horizontal ? "horizontal" : "vertical"
+    if (axis !== root.wheelAxis) {
+      root.wheelAccumulator = 0
+      root.wheelAxis = axis
+    }
+
     var step = Util.wheelSteps(root.wheelAccumulator, delta)
     root.wheelAccumulator = step.remainder
     if (step.steps === 0) return
@@ -252,6 +263,10 @@ Item {
     var forward = delta > 0 ? -1 : 1
     if (horizontal && Commons.I18n.rightToLeft) forward = -forward
 
+    // Dismiss any pending pointer scrub so a scroll after pointer movement
+    // doesn't jump back toward the pre-scroll selection on the next small
+    // pointer move — same guard the arrow keys take through selectFromKeyboard.
+    disarmPointer()
     for (var i = 0; i < Math.abs(step.steps); i++) root.selectAdjacent(forward)
   }
 

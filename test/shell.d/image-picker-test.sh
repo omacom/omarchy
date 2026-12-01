@@ -442,6 +442,7 @@ assertEqual(bgLoadRoot.initialBackgroundSelection, '/bg/first.png', 'cold backgr
 // touchpad's smaller deltas, and the states where nothing may move.
 const wheelFns = [
   imagePickerQml.match(/function wheelSelect\(wheel\) \{[\s\S]*?\n  \}/)[0],
+  imagePickerQml.match(/function disarmPointer\(\) \{[\s\S]*?\n  \}/)[0],
   fs.readFileSync(path.join(root, 'shell/Commons/Util.qml'), 'utf8').match(/function wheelSteps\(accumulator, delta\) \{[\s\S]*?\n  \}/)[0]
 ].join('\n')
 const pixelStep = Number(imagePickerQml.match(/property real wheelPixelStep: (\d+)/)[1])
@@ -452,6 +453,9 @@ function wheelContext(rightToLeft) {
     deleteConfirmOpen: false,
     wheelAccumulator: 0,
     wheelPixelStep: pixelStep,
+    wheelAxis: "",
+    scrubAnchor: { x: 100 },
+    pointerGate: { reset() {} },
     moves: [],
     selectAdjacent(direction) { this.moves.push(direction) },
     Commons: { I18n: { rightToLeft: !!rightToLeft } }
@@ -479,6 +483,18 @@ assertDeepEqual(scrolling.moves, [], 'a touchpad nudge under a step moves nothin
 scrolling.wheelSelect({ pixelDelta: { y: -pixelStep / 2, x: 0 }, angleDelta: { y: 0, x: 0 } })
 assertDeepEqual(scrolling.moves, [1], "touchpad deltas add up to one step")
 
+// Switching axes discards the other axis's pending travel: half a vertical
+// flick then a horizontal swipe must not combine into a step — in a
+// right-to-left layout the two gestures point opposite ways.
+scrolling = wheelContext()
+scrolling.wheelSelect({ pixelDelta: { y: -pixelStep / 2, x: 0 }, angleDelta: { y: 0, x: 0 } })
+assertDeepEqual(scrolling.moves, [], 'half a vertical step moves nothing yet')
+scrolling.wheelSelect({ pixelDelta: { y: 0, x: -pixelStep / 2 }, angleDelta: { y: 0, x: 0 } })
+assertDeepEqual(scrolling.moves, [], 'a horizontal swipe spends no vertical travel left pending')
+assertEqual(scrolling.wheelAccumulator, -60, 'the axis switch starts the accumulator fresh; half a step is 60 units')
+scrolling.wheelSelect({ pixelDelta: { y: 0, x: -pixelStep / 2 }, angleDelta: { y: 0, x: 0 } })
+assertDeepEqual(scrolling.moves, [1], 'the swipe completes on its own axis')
+
 scrolling = wheelContext()
 scrolling.deleteConfirmOpen = true
 scrolling.wheelSelect(notch)
@@ -498,4 +514,13 @@ assertDeepEqual(swipe.moves, [-1], 'a rightward swipe selects the previous image
 swipe = wheelContext(true)
 swipe.wheelSelect({ pixelDelta: { y: 0, x: 0 }, angleDelta: { y: 0, x: 120 } })
 assertDeepEqual(swipe.moves, [1], 'a rightward swipe runs the other way in a right-to-left layout')
+
+// Wheel must clear the pointer scrub anchor like the arrow keys do through
+// selectFromKeyboard: otherwise a small pointer move after scrolling jumps
+// back toward the pre-scroll selection.
+scrolling = wheelContext()
+scrolling.scrubAnchor = { x: 100 }
+scrolling.wheelSelect(notch)
+assertEqual(scrolling.scrubAnchor, null, 'wheel clears the pointer scrub anchor')
+assertDeepEqual(scrolling.moves, [1], 'wheel still steps after clearing the pointer anchor')
 JS
