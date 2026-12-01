@@ -2,7 +2,7 @@
 
 # omarchy:summary=Configure the bar and its widget layout
 # omarchy:group=bar
-# omarchy:args=use <id> | reset | defaults | position [top|bottom|left|right] | background [opaque|glassy|none|cycle] | put <id> [placement] | move <id> [placement] | set <id> <key> <value> [--json] [placement] | get <id> <key>
+# omarchy:args=use <id> | reset | defaults | position [top|bottom|left|right] | scale [1|2|<n>] | background [opaque|glassy|none|cycle] | put <id> [placement] | move <id> [placement] | set <id> <key> <value> [--json] [placement] | get <id> <key>
 # omarchy:examples=omarchy bar use local.neon-bar | omarchy bar put omarchy.keyboard-layout --after omarchy.clock | omarchy bar move omarchy.weather --section centerBegin --index 0 | omarchy bar set omarchy.clock format HH:mm
 
 set -euo pipefail
@@ -18,6 +18,9 @@ Usage: omarchy bar <command> [args...]
   defaults                             Restore the default bar and service widgets
   position [top|bottom|left|right]     Bar position; prints the current one
                                        when given none
+  scale [1|2|<n>]                      Bar size multiplier: 1 is normal, 2 is
+                                       double; prints the current one when
+                                       given none
   background [opaque|glassy|none|cycle]
                                        Bar background: glassy shows what is
                                        behind the bar blurred, cycle steps
@@ -217,6 +220,25 @@ cmd_position() {
   [[ $position =~ ^(top|bottom|left|right)$ ]] || fail "position must be top, bottom, left, or right"
   commit "$NORMALIZE | .bar.position = \$position" --arg position "$position"
   echo "Bar position set to $position"
+}
+
+# The bar size multiplier. 1 is the normal size and is stored as the absence
+# of the key, so a default bar's config stays clean; 2 doubles the bar and
+# its widgets. The shell clamps the live value to the same 1..3 range.
+cmd_scale() {
+  if (( $# == 0 )); then
+    jq -r '.bar.scale // 1' "$(source_file)"
+    return
+  fi
+
+  local scale="$1"
+  (( $# == 1 )) || fail "scale takes a single value"
+  [[ $scale =~ ^[0-9]+(\.[0-9]+)?$ ]] || fail "scale must be a positive number"
+  [[ $(awk -v v="$scale" 'BEGIN { print (v >= 1 && v <= 3) ? "ok" : "no" }') == "ok" ]] ||
+    fail "scale must be between 1 and 3"
+  commit "$NORMALIZE | if (\$scale | tonumber) == 1 then del(.bar.scale) else .bar.scale = (\$scale | tonumber) end" \
+    --arg scale "$scale"
+  echo "Bar scale set to $scale"
 }
 
 # The bar background is opaque, glassy, or none. A shell.json from before it
@@ -469,6 +491,9 @@ case "$command" in
     ;;
   position)
     cmd_position "$@"
+    ;;
+  scale)
+    cmd_scale "$@"
     ;;
   transparent)
     cmd_transparent "$@"

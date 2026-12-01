@@ -812,3 +812,35 @@ put_output=$(PATH="$put_tmp/bin:$ROOT/bin:$PATH" \
   fail "put places a widget through a ready shell" "$put_output"
 [[ $put_output == "omarchy.keyboard-layout is on the bar" ]] || fail "put reports the placed widget" "$put_output"
 pass "put places a widget through a ready shell"
+
+# --- Bar size (right-click 2x zoom) ---
+
+# The whole bar renders in its base coordinate space and is scaled up as one,
+# so the zoom doubles the thickness and every widget together rather than each
+# redrawing at a new size.
+if ! rg -q 'scale: root\.barScale' "$ROOT/shell/plugins/bar/Bar.qml"; then
+  fail "bar content is magnified by the bar scale as a single transform"
+fi
+pass "bar content is magnified by the bar scale as a single transform"
+
+# The surface thickness grows with the scale so the exclusion zone and anything
+# that clears the bar follow the zoomed size.
+if ! rg -q 'root\.barSize \* root\.barScale' "$ROOT/shell/plugins/bar/Bar.qml"; then
+  fail "bar thickness scales with the bar scale"
+fi
+pass "bar thickness scales with the bar scale"
+
+# A right-click on the bar opens the size menu.
+if ! perl -0ne 'exit(/mouse\.button === Qt\.RightButton\s*\)\s*\{[^}]*openBarScaleMenu/s ? 0 : 1)' \
+  "$ROOT/shell/plugins/bar/Bar.qml"; then
+  fail "a right-click on the bar opens the size menu"
+fi
+pass "a right-click on the bar opens the size menu"
+
+# Picking a size persists through shell.json, like the bar position does, so it
+# survives a restart instead of living only in the running shell.
+if ! perl -0ne 'exit(/function setBarScale[\s\S]*?mutateShellConfig[\s\S]*?config\.bar\.scale = next/s ? 0 : 1)' \
+  "$ROOT/shell/plugins/bar/Bar.qml"; then
+  fail "choosing a bar size persists through shell.json"
+fi
+pass "choosing a bar size persists through shell.json"

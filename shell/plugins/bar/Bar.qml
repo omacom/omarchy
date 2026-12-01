@@ -72,6 +72,16 @@ Item {
   property bool centerHoverRevealSuppressed: false
   property int barConfigSerial: 0
   property string position: "top"
+  // A whole-bar zoom the user picks by right-clicking the bar. 1 is the normal
+  // size; 2 doubles the bar's thickness and every widget, glyph, and gap along
+  // with it. Persisted in shell.json under bar.scale (absent means 1).
+  property real barScale: 1
+  // The per-window scale menu: which bar surface shows it, and where on that
+  // surface's content it opens (window-local coordinates).
+  property var barScaleMenuWindow: null
+  property real barScaleMenuX: 0
+  property real barScaleMenuY: 0
+  property bool barScaleMenuShown: false
   // Resolves through fontconfig at paint time (Style.font.family defaults
   // to "monospace"), so changing the system font (via `omarchy-font-set`)
   // updates the bar without a reload.
@@ -628,6 +638,45 @@ Item {
     }
   }
 
+  // A sane zoom: a positive number, floored at the normal size and capped so
+  // the bar can't swallow the screen. Anything unreadable is the normal size.
+  function normalizeScale(value) {
+    var n = Number(value)
+    if (!isFinite(n) || n <= 0) return 1
+    return Math.max(1, Math.min(3, n))
+  }
+
+  function setBarScale(value) {
+    var next = normalizeScale(value)
+    if (root.shell && typeof root.shell.mutateShellConfig === "function") {
+      root.shell.mutateShellConfig(function(config) {
+        if (!Util.isPlainObject(config.bar)) config.bar = {}
+        // The normal size is the absence of the key, so a default bar's config
+        // stays clean.
+        if (next === 1) delete config.bar.scale
+        else config.bar.scale = next
+      })
+    } else {
+      root.barScale = next
+    }
+  }
+
+  // Opens the scale menu on the bar surface the pointer is on, at the click,
+  // mapping the scene point into that surface's content coordinates.
+  function openBarScaleMenu(window, scenePoint) {
+    if (!window || !window.contentItem) return
+    var point = window.contentItem.mapFromItem(null, scenePoint.x, scenePoint.y)
+    barScaleMenuWindow = window
+    barScaleMenuX = Math.round(point.x)
+    barScaleMenuY = Math.round(point.y)
+    barScaleMenuShown = true
+  }
+
+  function closeBarScaleMenu() {
+    barScaleMenuShown = false
+    barScaleMenuWindow = null
+  }
+
   // A copy of the widget for its ghost and its room to show. A widget that
   // changes size mid-drag is copied again, keeping the last copy until then.
   function captureBarDragGhost(slot) {
@@ -705,8 +754,8 @@ Item {
   // the cutout is this panel's minimum sensible top-bar height. An
   // intentionally taller bar still wins.
   function thicknessFor(screen) {
-    if (root.vertical || !screen) return root.barSize
-    return Math.max(root.barSize, BarModel.notchFloor(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, root.panelModeFor(screen), Style.bar.notchHeight))
+    if (root.vertical || !screen) return Math.round(root.barSize * root.barScale)
+    return Math.round(Math.max(root.barSize, BarModel.notchFloor(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, root.panelModeFor(screen), Style.bar.notchHeight)) * root.barScale)
   }
 
   // Each screen's bar thickness, by screen name: barSize, or more where a notch
@@ -737,6 +786,7 @@ Item {
     var config = Util.isPlainObject(barConfig) ? barConfig : fallbackBarConfig
 
     position = normalizePosition(config.position)
+    barScale = normalizeScale(config.scale)
     // opaque, glassy or none; a config from before background says
     // transparent instead.
     var look = config.background || (config.transparent === true ? "none" : "opaque")
@@ -1590,18 +1640,35 @@ Item {
     WlrLayershell.namespace: "omarchy-bar"
     WlrLayershell.layer: WlrLayer.Top
 
-    Loader {
+    Item {
       anchors.fill: parent
-      sourceComponent: root.vertical ? verticalBar : horizontalBar
 
-      // A child of the loader, not a sibling of the sections: an ancestor stays
-      // hovered while the pointer is over a widget, where a sibling would lose
-      // hover to the section the pointer entered.
-      HoverHandler {
-        onHoveredChanged: root.setBarHovered(hovered)
-        // Unplugging a monitor destroys its bar without a leave event, which
-        // would strand this surface's tally and hold the peek open for good.
-        Component.onDestruction: if (hovered) root.setBarHovered(false)
+      // The whole bar is laid out in its base coordinate space and scaled up as
+      // one, so a 2× bar doubles its thickness and every widget, glyph, and gap
+      // with it instead of each needing to redraw at a new size. The inner item
+      // is sized to the base space (the surface divided by the scale) and
+      // magnified back to fill the surface from its top-left corner.
+      Item {
+        id: barScaler
+        transformOrigin: Item.TopLeft
+        scale: root.barScale
+        width: root.barScale > 0 ? parent.width / root.barScale : parent.width
+        height: root.barScale > 0 ? parent.height / root.barScale : parent.height
+
+        Loader {
+          anchors.fill: parent
+          sourceComponent: root.vertical ? verticalBar : horizontalBar
+
+          // A child of the loader, not a sibling of the sections: an ancestor stays
+          // hovered while the pointer is over a widget, where a sibling would lose
+          // hover to the section the pointer entered.
+          HoverHandler {
+            onHoveredChanged: root.setBarHovered(hovered)
+            // Unplugging a monitor destroys its bar without a leave event, which
+            // would strand this surface's tally and hold the peek open for good.
+            Component.onDestruction: if (hovered) root.setBarHovered(false)
+          }
+        }
       }
     }
 
@@ -1665,6 +1732,102 @@ Item {
           font.pixelSize: Style.font.body
           horizontalAlignment: Text.AlignHCenter
           verticalAlignment: Text.AlignVCenter
+        }
+      }
+    }
+
+    // The bar size menu, opened by a right-click on the bar. One per surface;
+    // only the one on the surface the click landed on shows. Outside clicks
+    // dismiss it through Hyprland's focus grab, as the widget popups do.
+    PopupWindow {
+      id: scaleMenuWindow
+
+      readonly property var options: [
+        { label: Commons.I18n.t("bar.scaleNormal"), value: 1 },
+        { label: Commons.I18n.t("bar.scaleDouble"), value: 2 }
+      ]
+
+      visible: root.barScaleMenuShown && root.barScaleMenuWindow === barWindow
+      color: "transparent"
+      implicitWidth: Math.ceil(scaleMenuCard.implicitWidth)
+      implicitHeight: Math.ceil(scaleMenuCard.implicitHeight)
+
+      anchor {
+        window: barWindow
+        adjustment: PopupAdjustment.Slide
+        edges: Edges.Top | Edges.Left
+        gravity: Edges.Bottom | Edges.Right
+        rect.width: 1
+        rect.height: 1
+        rect.x: Math.round(root.barScaleMenuX)
+        rect.y: Math.round(root.barScaleMenuY)
+      }
+
+      HyprlandFocusGrab {
+        active: scaleMenuWindow.visible
+        windows: [scaleMenuWindow, barWindow]
+        onCleared: root.closeBarScaleMenu()
+      }
+
+      BorderSurface {
+        id: scaleMenuCard
+        implicitWidth: Math.max(scaleMenuColumn.implicitWidth + Style.space(16), Style.space(140))
+        implicitHeight: scaleMenuColumn.implicitHeight + Style.space(12)
+        color: Commons.Color.popups.background
+        borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
+        radius: Style.cornerRadius
+
+        Column {
+          id: scaleMenuColumn
+          anchors.fill: parent
+          anchors.margins: Style.space(6)
+          spacing: Style.space(2)
+
+          Text {
+            text: Commons.I18n.t("bar.scaleMenuTitle")
+            color: Commons.Color.popups.text
+            opacity: 0.7
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.caption
+            leftPadding: Style.space(6)
+            topPadding: Style.space(2)
+            bottomPadding: Style.space(2)
+          }
+
+          Repeater {
+            model: scaleMenuWindow.options
+
+            delegate: Rectangle {
+              required property var modelData
+              readonly property bool selected: Math.abs(root.barScale - modelData.value) < 0.01
+
+              width: scaleMenuColumn.width
+              height: scaleRowLabel.implicitHeight + Style.space(10)
+              radius: Style.cornerRadius
+              color: scaleRowHover.hovered ? Style.hoverFill : (selected ? Style.selectedFill : "transparent")
+
+              Text {
+                id: scaleRowLabel
+                anchors.verticalCenter: parent.verticalCenter
+                x: Style.space(8)
+                text: modelData.label
+                color: Commons.Color.popups.text
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body
+              }
+
+              HoverHandler { id: scaleRowHover }
+
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                  root.setBarScale(modelData.value)
+                  root.closeBarScaleMenu()
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -2061,7 +2224,7 @@ Item {
     property real pressedY: 0
     readonly property real dragThreshold: Style.space(4)
 
-    acceptedButtons: Qt.LeftButton
+    acceptedButtons: Qt.LeftButton | Qt.RightButton
     cursorShape: dragging ? Qt.ClosedHandCursor : Qt.ArrowCursor
     pressAndHoldInterval: 200
 
@@ -2084,6 +2247,9 @@ Item {
       // A widget above us propagates its composed press-and-hold down here without
       // ever handing over the grab, so we'd get no release or cancel to end the move.
       if (!gestureArea.pressed) return
+      // Only a left-button hold moves the bar; a right-button hold is on its
+      // way to opening the scale menu.
+      if (!(gestureArea.pressedButtons & Qt.LeftButton)) return
       startDrag(mouse.x, mouse.y)
     }
 
@@ -2118,6 +2284,13 @@ Item {
     onClicked: function(mouse) {
       if (suppressClick) {
         suppressClick = false
+        mouse.accepted = true
+        return
+      }
+      // Right-click anywhere on the bar's empty space opens the size menu.
+      if (mouse.button === Qt.RightButton) {
+        var scenePoint = gestureArea.mapToItem(null, mouse.x, mouse.y)
+        root.openBarScaleMenu(root.targetWindow(gestureArea), scenePoint)
         mouse.accepted = true
       }
     }
