@@ -25,6 +25,7 @@ for command in setsid omarchy-launch-floating-terminal-with-presentation; do
   cat >"$mock_bin/$command" <<'MOCK'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_LAUNCH"
+printf '%s\0' "$@" >>"$OMARCHY_TEST_LAUNCH_ARGV"
 MOCK
 done
 chmod +x "$mock_bin"/*
@@ -36,6 +37,7 @@ sed "s|/usr/bin/spotify|$spotify_binary|g" "$ROOT/bin/omarchy-launch-spotify" >"
 
 dispatch_log="$test_tmp/dispatch"
 launch_log="$test_tmp/launch"
+launch_argv="$test_tmp/launch-argv"
 stderr_log="$test_tmp/stderr"
 
 run_launcher() {
@@ -45,9 +47,10 @@ run_launcher() {
   if [[ $launcher == "$ROOT/bin/omarchy-launch-spotify" ]]; then
     launcher="$test_tmp/launch-spotify"
   fi
-  rm -f "$dispatch_log" "$launch_log"
+  rm -f "$dispatch_log" "$launch_log" "$launch_argv"
   PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_CLIENTS_JSON="$clients_json" \
     OMARCHY_TEST_FOCUS_DISPATCH="$dispatch_log" OMARCHY_TEST_LAUNCH="$launch_log" \
+    OMARCHY_TEST_LAUNCH_ARGV="$launch_argv" \
     bash "$launcher" "$@" 2>"$stderr_log" || fail "launcher succeeds" "$(cat "$stderr_log")"
   [[ ! -s $stderr_log ]] || fail "launcher emits no errors" "$(cat "$stderr_log")"
 }
@@ -150,6 +153,12 @@ run_launcher omarchy-launch-or-focus '[{"address":"0xtui","class":"terminal","ti
 assert_focus 0xtui "generic launcher preserves TUI title matching"
 run_launcher omarchy-launch-or-focus '[{"address":"0xother","class":"mycalendar","title":"Today"}]' calendar
 assert_launch "uwsm-app -- calendar" "generic launcher preserves word boundaries and default launch command"
+
+run_launcher omarchy-launch-or-focus '[{"address":"0xbrowser","class":"chromium","title":"Calendar"}]' \
+  --class-only Calendar -- calendar-launch-command 'calendar with spaces'
+cmp -s "$launch_argv" <(printf '%s\0' calendar-launch-command 'calendar with spaces') ||
+  fail "preserves launch argument boundaries after --class-only and --"
+assert_launch 'calendar-launch-command calendar with spaces' "class-only skips a title match and launches with explicit arguments"
 
 OMARCHY_TEST_FOCUS_FALLBACK=1 run_launcher omarchy-launch-or-focus '[{"address":"0xapp","class":"Calendar","title":"Today"}]' Calendar
 assert_focus 0xapp "generic launcher preserves fallback focus"

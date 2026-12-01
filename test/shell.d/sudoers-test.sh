@@ -16,11 +16,14 @@ trap 'rm -rf "$test_tmp"' EXIT
 # (which sudoers reads as "any arguments"), widens a grant and fails here. A new
 # drop-in needs a row: the grant it carries is reviewed here or nowhere.
 declare -A expected=(
-  [omarchy-dns]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-dns Cloudflare, /usr/bin/omarchy-dns Google, /usr/bin/omarchy-dns DHCP'
-  [omarchy-locale-generate]="%wheel ALL=(root) NOPASSWD: $(jq -r 'keys | sort | map("/usr/bin/omarchy-locale-generate " + .) | join(", ")' "$registry")"
+  [omarchy-chromium-claude]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-install-chromium-claude ""'
+  [omarchy-dns]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-dns Cloudflare, /usr/bin/omarchy-dns Google, /usr/bin/omarchy-dns AliDNS, /usr/bin/omarchy-dns DHCP'
+  [omarchy-locale-generate]="%wheel ALL=(root) NOPASSWD: $(jq -rs 'add | keys | map("/usr/bin/omarchy-locale-generate " + .) | join(", ")' "$registry" "$ROOT/default/i18n/regions.json")"
   [omarchy-passwd-tries]='Defaults passwd_tries=10'
+  [omarchy-sudo-no-lecture]='Defaults lecture=never'
   [omarchy-sudo-timeout]='Defaults timestamp_timeout=10'
   [omarchy-theme-browser]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-browser-policy [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
+  [omarchy-theme-splash]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-splash-colors [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
   [omarchy-tzupdate]='%wheel ALL=(root) NOPASSWD: /usr/bin/timedatectl ^set-timezone [A-Za-z0-9_+][A-Za-z0-9_+.-]*(/[A-Za-z0-9_+][A-Za-z0-9_+.-]*)*$'
 )
 
@@ -59,7 +62,8 @@ fi
 # Mirrors how sudoers matches one NOPASSWD command list against an invocation:
 # the command path must be equal; an entry without arguments admits any; an
 # argument spec wrapped in ^...$ is an extended regex and anything else an
-# fnmatch glob, either one matched against the arguments joined by spaces.
+# fnmatch glob, either one matched against the arguments joined by spaces; and
+# "" admits only no arguments at all.
 sudoers_permits() {
   local dropin=$1 command=$2 args="${*:3}" spec entry pattern
   local -a entries
@@ -71,7 +75,9 @@ sudoers_permits() {
       return 0
     elif [[ $entry == "$command "* ]]; then
       pattern=${entry#"$command "}
-      if [[ $pattern == "^"*'$' ]]; then
+      if [[ $pattern == '""' ]]; then
+        [[ -z $args ]] && return 0
+      elif [[ $pattern == "^"*'$' ]]; then
         [[ $args =~ $pattern ]] && return 0
       else
         # shellcheck disable=SC2053 # the rule's argument is a glob
@@ -101,8 +107,12 @@ omarchy-tzupdate|refuse|/usr/bin/timedatectl|set-timezone /etc/localtime
 omarchy-tzupdate|refuse|/usr/bin/timedatectl|set-timezone America//New_York
 omarchy-tzupdate|refuse|/usr/bin/timedatectl|set-ntp false
 omarchy-tzupdate|refuse|/usr/bin/tzupdate|
+omarchy-chromium-claude|permit|/usr/bin/omarchy-install-chromium-claude|
+omarchy-chromium-claude|refuse|/usr/bin/omarchy-install-chromium-claude|--anything
+omarchy-chromium-claude|refuse|/usr/bin/omarchy-install-chromium-claude|/etc/shadow
 ROWS
 pass "the timezone rule admits zone names and refuses everything else"
+pass "the Claude extension rule admits the helper with no arguments and nothing else"
 
 # --- Root halves resolve helpers from a trusted PATH ---
 
@@ -292,12 +302,36 @@ while IFS='|' read -r dropin command arg want; do
 done <<'ROWS'
 omarchy-dns|omarchy-dns|Cloudflare|sudo /usr/bin/omarchy-dns Cloudflare
 omarchy-dns|omarchy-dns|Google|sudo /usr/bin/omarchy-dns Google
+omarchy-dns|omarchy-dns|AliDNS|sudo /usr/bin/omarchy-dns AliDNS
 omarchy-dns|omarchy-dns|DHCP|sudo /usr/bin/omarchy-dns DHCP
 omarchy-dns|omarchy-dns|cloudflare|sudo /usr/bin/omarchy-dns Cloudflare
 omarchy-dns|omarchy-dns|Custom|pkexec /usr/bin/omarchy-dns Custom
 omarchy-theme-browser|omarchy-theme-set-browser-policy|1c2027|sudo /usr/bin/omarchy-theme-set-browser-policy 1c2027
 ROWS
 pass "helpers take the passwordless sudo grant where it reaches and polkit elsewhere"
+
+# The Claude extension installer takes no arguments and exits before elevating
+# once this machine already has the extension seeded, so it is only probed
+# where it would still elevate.
+claude_extension_elevation() {
+  : >"$test_tmp/elevation"
+  STUB_DROPIN="${1:+$sudoers_dir/$1}" ELEVATION_LOG="$test_tmp/elevation" PATH="$stub_bin:$PATH" \
+    bash "$ROOT/bin/omarchy-install-chromium-claude" </dev/null >/dev/null 2>&1 || true
+  cat "$test_tmp/elevation"
+}
+if [[ -f /usr/share/chromium/extensions/fcoeoabgfenejglbffodgkkbkcdhcgfn.json &&
+  -f /usr/share/google-chrome/extensions/fcoeoabgfenejglbffodgkkbkcdhcgfn.json &&
+  -f /usr/share/microsoft-edge/extensions/fcoeoabgfenejglbffodgkkbkcdhcgfn.json ]]; then
+  skip "the Claude extension is already seeded here; skipping its elevation check"
+else
+  got=$(claude_extension_elevation omarchy-chromium-claude)
+  [[ $got == "sudo /usr/bin/omarchy-install-chromium-claude" ]] ||
+    fail "the Claude extension installer takes the passwordless grant without a terminal" "got: $got"
+  got=$(claude_extension_elevation "")
+  [[ $got == "pkexec /usr/bin/omarchy-install-chromium-claude" ]] ||
+    fail "the Claude extension installer falls back to polkit without the grant" "got: $got"
+  pass "the Claude extension installer takes the passwordless grant and polkit elsewhere"
+fi
 
 # expect_rejected <drop-in> <command> [args...]
 expect_rejected() {
