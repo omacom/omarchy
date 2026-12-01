@@ -1179,7 +1179,7 @@
         ? (() => { const s = Math.max(0, Math.floor((Date.now() - chat.startedAt) / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; })()
         : '';
       const statusLine = m.running
-        ? `<div class="msg-working"><span class="dot busy"></span> ${esc(m.status || 'Working…')}${elapsed ? ` · ${elapsed}` : ''}</div>`
+        ? `<div class="msg-working"><span class="dot busy"></span> <span class="msg-status">${esc(m.status || 'Working…')}</span><span class="msg-elapsed">${elapsed ? ` · ${elapsed}` : ''}</span></div>`
         : '';
       const reply = m.text
         ? `<div class="msg-reply">${formatReply(m.text)}</div>${statusLine}`
@@ -1196,7 +1196,11 @@
   setInterval(() => {
     if (mode !== 'studio' || !vibeOpen || !activeGame) return;
     const chat = chats.get(activeGame);
-    if (chat?.running) renderChat();
+    if (!chat?.running || !chat.startedAt) return;
+    const el = $('chat-log').querySelector('.msg-elapsed');
+    if (!el) return;
+    const s = Math.max(0, Math.floor((Date.now() - chat.startedAt) / 1000));
+    el.textContent = ` · ${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   }, 1000);
 
   function renderQueue() {
@@ -1270,6 +1274,7 @@
       GAMES = ev.games;
       rebuildIcons();
       if (selected >= GAMES.length) selected = Math.max(0, GAMES.length - 1);
+      if (pickerOpen) renderPicker();
       if (ev.from === '__new__' && Array.isArray(ev.added) && ev.added.length) {
         adoptNewChat(ev.added[0]);
       }
@@ -1285,7 +1290,7 @@
       return;
     }
     if (ev.type === 'open') {
-      if (Array.isArray(ev.games)) { GAMES = ev.games; rebuildIcons(); }
+      if (Array.isArray(ev.games)) { GAMES = ev.games; rebuildIcons(); if (pickerOpen) renderPicker(); }
       if (Array.isArray(ev.agents)) AGENTS = ev.agents;
       if (ev.agent || ev.model) applyRequestedTarget(ev.agent, ev.model);
       if (ev.newGame) {
@@ -1330,7 +1335,11 @@
       chat.status = ev.status || '';
       if (chat.currentTurn) chat.currentTurn.status = ev.status || '';
       making.bump(0.65);
-      if (ev.game === activeGame) renderChat();
+      if (ev.game === activeGame) {
+        const el = $('chat-log').querySelector('.msg-status');
+        if (el) el.textContent = ev.status || 'Working…';
+        else renderChat();
+      }
       return;
     }
     if (ev.type === 'agent:delta') {
@@ -1513,6 +1522,7 @@
         <button class="picker-vibe" data-pick-vibe="${esc(g.name)}" title="Open in Vibe Studio">✦</button>
       </div>`;
     }).join('');
+    $('picker-grid').querySelector('.picker-item.active')?.scrollIntoView({ block: 'nearest' });
   }
 
   function openPicker() {

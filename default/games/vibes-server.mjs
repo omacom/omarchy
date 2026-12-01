@@ -504,6 +504,15 @@ function duplicateGame(slug, targetSlug) {
       encoding: 'utf8',
       timeout: 10000,
     });
+    const destDir = isContainedDir(VIBES_DIR, targetSlug);
+    if (destDir) {
+      const indexPath = path.join(destDir, 'index.html');
+      try {
+        const html = fs.readFileSync(indexPath, 'utf8');
+        const updated = html.replace(/(\b(?:const|let|var)\s+NAME\s*=\s*)(['"`])[^'"`]*\2/, `$1'${targetSlug}'`);
+        if (updated !== html) fs.writeFileSync(indexPath, updated, 'utf8');
+      } catch {}
+    }
     knownUserGames.add(targetSlug);
     return { ok: true, game: targetSlug };
   } catch (err) {

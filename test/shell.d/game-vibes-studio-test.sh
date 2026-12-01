@@ -219,13 +219,19 @@ try {
   });
   assert.match(delayedAdded, /"delayed-game"/);
 
-  // Duplicate and delete endpoints enforce slug validation and never delete shipped games.
+  // Duplicate and delete endpoints enforce slug validation, isolate fork NAME saves, and never delete shipped games.
+  fs.writeFileSync(
+    path.join(demoDir, 'index.html'),
+    '<!doctype html><html><head><title>Demo Test v2</title></head><body><script>const NAME = \'demo-test\';</script></body></html>'
+  );
   r = await req(shellUrl.port, 'POST', '/api/game/duplicate', {
     Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
     Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
   }, JSON.stringify({ game: 'demo-test', name: 'demo-test-2' }));
   assert.equal(r.status, 200);
   assert.equal(JSON.parse(r.body).game, 'demo-test-2');
+  const forkedHtml = fs.readFileSync(path.join(tmpHome, 'Games', 'vibes', 'demo-test-2', 'index.html'), 'utf8');
+  assert.match(forkedHtml, /const NAME = 'demo-test-2';/, 'forked game must receive its own NAME save namespace');
 
   r = await req(shellUrl.port, 'POST', '/api/game/duplicate', {
     Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
