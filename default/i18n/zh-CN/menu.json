@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock 背景"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "关闭背景"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "开启背景"
+  },
+  "update.bootloader": {
+    "label": "安全引导加载程序",
+    "description": "切换到 systemd-boot 以支持 Secure Boot"
   }
 }

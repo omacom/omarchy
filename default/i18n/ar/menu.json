@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "خلفية Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "إيقاف الخلفية"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "تشغيل الخلفية"
+  },
+  "update.bootloader": {
+    "label": "مُحمّل الإقلاع الآمن",
+    "description": "الانتقال إلى systemd-boot للإقلاع الآمن"
   }
 }

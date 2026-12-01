@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock 배경"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "배경 끄기"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "배경 켜기"
+  },
+  "update.bootloader": {
+    "label": "보안 부트로더",
+    "description": "Secure Boot를 위해 systemd-boot로 전환"
   }
 }

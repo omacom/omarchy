@@ -18,6 +18,8 @@ build() {
     return 1
   fi
 
+  # First, so add_binary finds ICU's data library already in the image.
+  omarchy_splash_icu_stub
   map add_binary sway seatd seatd-launch quickshell
 
   # What Qt and Quickshell load at run time, which no ELF dependency names.
@@ -95,6 +97,29 @@ build() {
   done
 
   add_runscript
+}
+
+# Qt links ICU, whose data library is 32 MiB of collation, locale and codec
+# tables the splash never reads: it runs in the C locale, and Qt draws and
+# upper-cases text with its own Unicode tables. An empty data package under the
+# same soname, as ICU's own stubdata builds, takes its place (#21107). Without
+# gcc (base-devel) the real one comes along instead.
+omarchy_splash_icu_stub() {
+  local data soname tmp
+
+  data=$(ldd "$(type -P quickshell)" | awk '$1 ~ /^libicudata\.so\.[0-9]+$/ { print $3; exit }')
+  [[ $data == /* ]] || return 0
+  soname=${data##*/}
+  tmp=$(mktemp -d) || { warning "omarchy-splash: no temporary directory; the image carries ICU's full data"; return 0; }
+
+  if icupkg new "$tmp/empty.dat" &&
+    genccode -q -a gcc -e "icudt${soname##*.}" -d "$tmp" "$tmp/empty.dat" &&
+    gcc -shared -nostdlib -Wl,-soname,"$soname" -o "$tmp/$soname" "$tmp/empty_dat.S"; then
+    add_file "$tmp/$soname" "$data" 755
+  else
+    warning "omarchy-splash: cannot build an empty $soname; the image carries ICU's full data"
+  fi
+  rm -rf "$tmp"
 }
 
 help() {

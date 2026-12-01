@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "ڈاک بیک ڈراپ"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "بیک ڈراپ بند"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "بیک ڈراپ چالو"
+  },
+  "update.bootloader": {
+    "label": "محفوظ بوٹ لوڈر",
+    "description": "Secure Boot کے لیے systemd-boot پر منتقل ہوں"
   }
 }

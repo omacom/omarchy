@@ -249,6 +249,15 @@
   "appearance.dock": {
     "label": "Dock"
   },
+  "appearance.dock.backdrop": {
+    "label": "Dock Backdrop"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Backdrop Off"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Backdrop On"
+  },
   "appearance.dock.position": {
     "label": "Dock Position"
   },
@@ -1399,6 +1408,10 @@
   },
   "update.omarchy": {
     "label": "Omarchy"
+  },
+  "update.bootloader": {
+    "label": "Secure Bootloader",
+    "description": "Move to systemd-boot for Secure Boot"
   },
   "update.channel": {
     "label": "Channel"

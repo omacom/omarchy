@@ -534,6 +534,7 @@ Panel {
           decode_tok_s: model.decode_tok_s != null ? model.decode_tok_s : recipe.decode_tok_s,
           context: model.ctx != null ? model.ctx : recipe.context,
           memory_gib: recipe.memory_gib,
+          ram_gib: recipe.ram_gib,
           best: recipe.best === true
         }
       })
@@ -583,7 +584,7 @@ Panel {
       targetList.push({ target: line.localModel.target, name: line.providerName, vendor: line.iconId,
                         host: line.localModel.host, facts: line.localModel,
                         best: line.localModel.host === "" && line.localModel.best === true,
-                        shortfall: memoryShort(line.localModel.target, line.localModel.memory_gib, model) })
+                        shortfall: memoryShort(line.localModel.target, line.localModel.ram_gib != null ? line.localModel.ram_gib : line.localModel.memory_gib, model) })
     }
     lines.filter(function(line) { return line.localModel.host !== "" }).forEach(function(line) { offerLine(offers, line) })
     var network = localModelsService ? localModelsService.networkModels || {} : {}
@@ -602,7 +603,7 @@ Panel {
     for (var r = 0; r < recipes.length; r++)
       localOffers.push({ target: String(recipes[r].id), name: recipes[r].name || String(recipes[r].id), vendor: recipes[r].vendor || "local",
                          host: "", facts: recipes[r], recipe: recipes[r], best: recipes[r].best === true,
-                         shortfall: memoryShort(String(recipes[r].id), recipes[r].memory_gib, null) })
+                         shortfall: memoryShort(String(recipes[r].id), recipes[r].ram_gib != null ? recipes[r].ram_gib : recipes[r].memory_gib, null) })
     offers = offers.concat(sortLocalOffers(localOffers))
     var link = localModelsService && localModelsService.localModel ? localModelsService.localModel.link : null
     if (link && link.state === "available")
@@ -1645,10 +1646,11 @@ Panel {
     return out
   }
 
-  // The window that decides how much room is left — the fullest one, since
-  // that is what stops the next prompt.
+  // The window that decides how much room is left: the fullest of the rows,
+  // since that stops the next prompt. A model-scoped allowance only stops that
+  // model, so it rides its row without deciding.
   function bindingWindow(p) {
-    var windows = limitWindows(p)
+    var windows = displayWindows(p)
     var best = null
     for (var i = 0; i < windows.length; i++) {
       if (!best || windows[i].percent > best.percent) best = windows[i]
@@ -3461,7 +3463,7 @@ Panel {
           outlined: true
           anchors.verticalCenter: parent.verticalCenter
           visible: section.engaged && !section.makesOpen && root.removable(section.provider)
-          iconText: "󰅙"
+          iconText: "󰅚"
           tooltipText: section.local && section.local.host !== ""
             ? Commons.I18n.t("agents.unlink")
             : Commons.I18n.t("common.delete")

@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Ozadje Docka"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Ozadje izklopljeno"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Ozadje vklopljeno"
+  },
+  "update.bootloader": {
+    "label": "Varni zagonski nalagalnik",
+    "description": "Preklopite na systemd-boot za Secure Boot"
   }
 }

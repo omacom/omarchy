@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Usuli wa Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Zima Usuli"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Washa Usuli"
+  },
+  "update.bootloader": {
+    "label": "Kianzishi Salama",
+    "description": "Badili kwenda systemd-boot kwa Secure Boot"
   }
 }

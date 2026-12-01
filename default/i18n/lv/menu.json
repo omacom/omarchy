@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Doka fons"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Fons izslēgts"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Fons ieslēgts"
+  },
+  "update.bootloader": {
+    "label": "Drošs sāknētājs",
+    "description": "Pārejiet uz systemd-boot, lai izmantotu Secure Boot"
   }
 }

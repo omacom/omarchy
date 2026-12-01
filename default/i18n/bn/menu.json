@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock ব্যাকড্রপ"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "ব্যাকড্রপ বন্ধ"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "ব্যাকড্রপ চালু"
+  },
+  "update.bootloader": {
+    "label": "নিরাপদ বুটলোডার",
+    "description": "Secure Boot-এর জন্য systemd-boot-এ যান"
   }
 }
