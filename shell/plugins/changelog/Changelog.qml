@@ -50,6 +50,9 @@ Item {
   // them: undefined while not asked for, null when they couldn't be read.
   property var summaries: ({})
   property string summaryLoading: ""
+  // Summaries arrive translated, so a language change drops them for new
+  // ones; a read already under way when it changes is in the old language.
+  property int summaryGeneration: 0
 
   // The tour of the summary on screen.
   property int page: 0
@@ -265,6 +268,7 @@ Item {
     var release = root.shownRow.release
     if (root.summaries[release] !== undefined) return
     root.summaryLoading = release
+    notesProc.generation = root.summaryGeneration
     notesProc.command = [root.omarchyPath + "/bin/omarchy-update-whats-new-notes", release]
     notesProc.running = true
   }
@@ -274,7 +278,8 @@ Item {
   function settleSummary() {
     Qt.callLater(function() {
       if (notesProc.running) return
-      if (root.summaryLoading !== "" && root.summaries[root.summaryLoading] === undefined)
+      if (notesProc.generation === root.summaryGeneration
+          && root.summaryLoading !== "" && root.summaries[root.summaryLoading] === undefined)
         root.storeSummary(root.summaryLoading, null)
       root.loadSummary()
     })
@@ -411,11 +416,22 @@ Item {
     }
   }
 
+  Connections {
+    target: I18n
+    function onLanguageChanged() {
+      root.summaryGeneration++
+      root.summaries = ({})
+      root.loadSummary()
+    }
+  }
+
   Process {
     id: notesProc
+    property int generation: 0
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
+        if (notesProc.generation !== root.summaryGeneration) return
         var parsed = null
         try { parsed = JSON.parse(String(text || "")) } catch (e) {}
         if (parsed && Array.isArray(parsed.items)) root.storeSummary(String(parsed.release), parsed)

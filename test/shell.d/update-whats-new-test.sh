@@ -125,7 +125,12 @@ for file in "$ROOT"/default/omarchy/whats-new/*.jsonc; do
   while read -r command; do
     [[ -x $ROOT/bin/$command ]] || fail "the $release notes' Try button runs $command, which exists"
   done < <(sed '/^[[:space:]]*\/\//d' "$file" | jq -r '.items[].try.action // empty | split(" ")[0] | select(startswith("omarchy-"))')
-  pass "the shipped $release notes parse and their Try commands exist"
+  # omarchy-menu falls back to the root menu for an id it doesn't know.
+  while read -r menu; do
+    grep -q "^[[:space:]]*\"$menu\":" "$ROOT/default/omarchy/omarchy-menu.jsonc" ||
+      fail "the $release notes' Try button opens the $menu menu, which exists"
+  done < <(sed '/^[[:space:]]*\/\//d' "$file" | jq -r '.items[].try.action // empty | capture("^omarchy-menu summon (?<id>[^ ]+)").id')
+  pass "the shipped $release notes parse and their Try commands and menus exist"
 done
 
 # Qt paints Markdown links in the platform palette's colour and code in the
