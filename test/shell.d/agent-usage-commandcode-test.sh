@@ -117,4 +117,27 @@ with bad_file.open("a", encoding="utf-8") as handle:
 record = commandcode()
 expect("an incomplete scan is not cached",
        [record["totalPrompts"], record["todayPrompts"], record["todayTotalTokens"]], [3, 2, 22], record)
+
+# The shared cache contract grows local usage between normal, near-limit, and
+# forced runs, and checks stale, future, and other-day scan timestamps.
+sandbox()
+projects = home() / ".commandcode" / "projects"
+growth = [0]
+
+
+def grow_commandcode_session():
+  growth[0] += 1
+  index = growth[0]
+  write_session("cache-contract", f"session-{index}", [
+    typed_prompt(f"prompt-{index}", today_stamp()),
+    reply(f"reply-{index}", today_stamp(), "model-cache", {"inputTokens": index}),
+  ])
+
+
+adapter = Adapter(
+  "commandcode",
+  grow=grow_commandcode_session,
+  measure=lambda usage: (usage["totalPrompts"], usage["totalSessions"], usage["todayTotalTokens"]),
+)
+check_scan_cache(adapter)
 PY
