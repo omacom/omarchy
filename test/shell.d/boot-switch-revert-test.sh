@@ -343,4 +343,5 @@ run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_XBOOTLDR=$1/xbootldr OMARCHY_BOOT_STOR
   omarchy-boot-sync() { echo "$*" >>"$STORE/sync"; }
   install_fresh --no-efi-register' || fail "the install runs beside an XBOOTLDR partition"
 [[ ! -e $test_tmp/esp/EFI/BOOT ]] || fail "the fallback path on Windows' ESP stays untouched" "$(find "$test_tmp/esp")"
+grep -qx windows "$test_tmp/store/sync" || fail "the install shows Windows in the menu from the first boot" "$(cat "$test_tmp/store/sync")"
 pass "an install beside an XBOOTLDR partition leaves Windows' fallback loader path alone"

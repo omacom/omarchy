@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Build and publish the boot images systemd-boot starts, with a menu entry per snapshot
-# omarchy:args=sync | import PKGBASE KVER VMLINUZ INITRAMFS | pin NUMBER | prefer PKGBASE | preferred | cmdline | verify | status | restore-stage SNAPSHOT|backup | restore-commit | restore-cancel
+# omarchy:args=sync | import PKGBASE KVER VMLINUZ INITRAMFS | pin NUMBER | prefer PKGBASE | preferred | windows | cmdline | verify | status | restore-stage SNAPSHOT|backup | restore-commit | restore-cancel
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -940,6 +940,86 @@ set_loader_default() {
   fi
 }
 
+# --- Windows ---------------------------------------------------------------------------
+
+EFIVARS=${OMARCHY_BOOT_EFIVARS:-/sys/firmware/efi/efivars}
+EFI_GLOBAL=8be4df61-93ca-11d2-aa0d-00e098032b8c
+# loader.conf's comment that this changed the line it names, read back to undo
+# it: kept in the file itself, the change and its record are one write.
+LOADER_MARK="# omarchy-boot-sync set for Windows:"
+# How long the menu shows while Windows is in it, where it was hidden.
+WINDOWS_TIMEOUT=5
+
+# systemd-boot 262 refuses to start Windows at all with reboot-for-bitlocker
+# set unless it finds a TPM, a BitLocker drive and Windows in BootOrder.
+bitlocker_through_firmware() {
+  [[ -e ${OMARCHY_BOOT_TPM:-/sys/class/tpm/tpm0} ]] || return 1
+  bitlocker_drive || return 1
+  windows_in_boot_order
+}
+
+# A drive with the signature systemd-boot looks for, -FVE-FS- at byte 3, which
+# BitLocker To Go doesn't carry.
+bitlocker_drive() {
+  local device
+  for device in $(blkid -t TYPE=BitLocker -o device 2>/dev/null); do
+    [[ $(dd if="$device" bs=1 skip=3 count=8 status=none 2>/dev/null) != "-FVE-FS-" ]] || return 0
+  done
+  return 1
+}
+
+# Read as systemd-boot reads it: the UTF-16 description after 10 bytes of
+# attributes and path length, from Boot%04x, which firmware finds only for digits.
+windows_in_boot_order() {
+  local num var want
+  [[ -r $EFIVARS/BootOrder-$EFI_GLOBAL ]] || return 1
+  want=$({ printf 'Windows Boot Manager' | iconv -f UTF-8 -t UTF-16LE; printf '\0\0'; } | od -An -tx1 -v | tr -d ' \n')
+  for num in $(tail -c +5 "$EFIVARS/BootOrder-$EFI_GLOBAL" | od -An -tx2 -v); do
+    [[ $num =~ ^[0-9]{4}$ ]] || continue
+    var=$EFIVARS/Boot$num-$EFI_GLOBAL
+    [[ -r $var ]] || continue
+    [[ $(tail -c +11 "$var" | head -c $((${#want} / 2)) | od -An -tx1 -v | tr -d ' \n') != "$want" ]] || return 0
+  done
+  return 1
+}
+
+# systemd-boot lists Windows on its own ESP by itself; while it does, the hidden
+# menu shows. A setting the user made is never changed.
+cmd_windows() {
+  local conf=$ESP/loader/loader.conf windows=0 tmp
+  [[ $(state_get phase) == "active" && -f $conf ]] || return 0
+  [[ -f $ESP/EFI/Microsoft/Boot/bootmgfw.efi ]] && windows=1
+  tmp=$(mktemp)
+  cp "$conf" "$tmp"
+  if ((windows)) && ! grep -qxF "$LOADER_MARK timeout" "$tmp" && grep -qx 'timeout 0' "$tmp"; then
+    sed -i "s/^timeout 0\$/timeout $WINDOWS_TIMEOUT/" "$tmp"
+    echo "$LOADER_MARK timeout" >>"$tmp"
+  elif ((!windows)) && grep -qxF "$LOADER_MARK timeout" "$tmp"; then
+    { grep -vxF "$LOADER_MARK timeout" "$tmp" || true; } | sed "s/^timeout $WINDOWS_TIMEOUT\$/timeout 0/" >"$tmp.new"
+    mv -f "$tmp.new" "$tmp"
+  fi
+  if ((windows)) && bitlocker_through_firmware; then
+    if ! grep -q '^[[:space:]]*reboot-for-bitlocker[[:space:]]' "$tmp"; then
+      printf '%s reboot-for-bitlocker\nreboot-for-bitlocker yes\n' "$LOADER_MARK" >>"$tmp"
+    fi
+  elif grep -qxF "$LOADER_MARK reboot-for-bitlocker" "$tmp"; then
+    { grep -vxF -e "$LOADER_MARK reboot-for-bitlocker" -e 'reboot-for-bitlocker yes' "$tmp" || true; } >"$tmp.new"
+    mv -f "$tmp.new" "$tmp"
+  fi
+  if cmp -s "$tmp" "$conf"; then
+    rm -f "$tmp"
+    return 0
+  fi
+  # Staged on the ESP, so the rename over loader.conf stays on one filesystem.
+  local staged
+  staged=$(mktemp "$conf.XXXXXX")
+  cat "$tmp" >"$staged"
+  rm -f "$tmp"
+  sync "$staged" 2>/dev/null || true
+  mv -f "$staged" "$conf"
+  sync "$(dirname "$conf")" 2>/dev/null || true
+}
+
 # Images kept: current ones, any a snapshot is pinned to (listed or not), the
 # backup's, and a pending restore's.
 gc_images() {
@@ -1406,6 +1486,7 @@ import) shift; with_lock; check_store; cmd_import "$@" ;;
 pin) shift; with_lock; check_store; mount_top; cmd_pin "$@" ;;
 cmdline) assemble_cmdline "${OMARCHY_BOOT_CMDLINE_ROOT:-/}" ; echo ;;
 prefer) shift; with_lock; check_store; cmd_prefer "$@" ;;
+windows) with_lock; cmd_windows ;;
 preferred) preferred_kernel "$([[ ${OMARCHY_BOOT_TEST:-} == "1" ]] && live_root || echo /)" ;;
 secure-check) with_lock; cmd_secure_check ;;
 secure-enable) with_lock; cmd_secure_enable ;;
@@ -1415,5 +1496,5 @@ status) cmd_status ;;
 restore-stage) shift; with_lock; cmd_restore_stage "$@" ;;
 restore-cancel) with_lock; cmd_restore_cancel ;;
 restore-commit) with_lock; cmd_restore_commit ;;
-*) die "usage: omarchy-boot-sync sync | import PKGBASE KVER VMLINUZ INITRAMFS | pin NUMBER | verify | status | restore-stage SNAPSHOT|backup | restore-cancel | restore-commit" ;;
+*) die "usage: omarchy-boot-sync sync | import PKGBASE KVER VMLINUZ INITRAMFS | pin NUMBER | windows | verify | status | restore-stage SNAPSHOT|backup | restore-cancel | restore-commit" ;;
 esac

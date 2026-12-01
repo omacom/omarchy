@@ -792,6 +792,8 @@ install_fresh() {
   fi
   state_set phase active
   state_set installed "$(date +%s)"
+  # Windows on this ESP shows in the menu from the first boot.
+  omarchy-boot-sync windows || true
 
   # In the installer's chroot nothing may stay mounted inside the new root; it
   # mounts the store from fstab when it boots.

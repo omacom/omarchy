@@ -20,6 +20,12 @@ systemd-boot starts from an ESP and reads `loader/loader.conf` there. It lists t
 
 `omarchy-boot-partitions` decides, printing the ESP and `$BOOT`: the split layout where `/efi` is a vfat mount and `/boot` is a vfat XBOOTLDR partition, mounted or named in `/etc/fstab` (so an unmounted `/boot` stops the writers rather than sending images to Windows' ESP); one ESP otherwise. `omarchy-boot-sync`, `omarchy-boot-switch`, `omarchy snapshot boot` and the splash colors all ask it. `OMARCHY_BOOT_ESP` names the ESP instead, and `OMARCHY_BOOT_XBOOTLDR` the XBOOTLDR partition beside it; with only the first set, the ESP holds the images too.
 
+**Windows in the menu.** systemd-boot lists Windows by itself when `EFI/Microsoft/Boot/bootmgfw.efi` is on the ESP it starts from, whichever layout. `omarchy-boot-sync windows` runs at every boot after the switch is `active` (from `omarchy-boot-confirm.service`, and once at the end of an install):
+
+- while Windows is there, `loader.conf`'s `timeout 0` becomes `timeout 5`, so the menu shows; a timeout the user set is left alone;
+- `reboot-for-bitlocker yes` goes in only where systemd-boot 262 can act on it, checked again at each boot: a TPM, a drive with BitLocker's `-FVE-FS-` signature at byte 3, and a `Boot####` with an all-digit number in `BootOrder` whose description is exactly "Windows Boot Manager". Without all three, systemd-boot refuses to start Windows at all with that option set. A `reboot-for-bitlocker` line the user wrote is left alone;
+- each line it changes is recorded by a `# omarchy-boot-sync set for Windows:` comment in `loader.conf` itself, so the change and its record are one write, and what it set goes again once Windows (or a BitLocker condition) has.
+
 ## Boot images
 
 On systemd-boot, every kernel build is a boot image.
@@ -79,7 +85,8 @@ Update > Secure Bootloader (`omarchy-update-secure-bootloader`) is how a person 
 - takes `/etc/kernel/cmdline` (or `/etc/default/limine`'s command line, if that's all there is) and moves any drop-ins written in Limine's format to `/etc/cmdline.d/`;
 - copies systemd-boot and `loader.conf` to the ESP, builds and verifies the images on `$BOOT`, and takes the fallback path unless told not to, another system's loader is there, or the ESP is Windows' beside an XBOOTLDR partition;
 - with `--initramfs PKGBASE=FILE`, stores FILE as that kernel's initramfs instead of running mkinitcpio for it (`omarchy-boot-rebuild --initramfs`). The ISO passes the generic initramfs its root image carries, built without autodetect or early KMS, when nothing on the machine changed what the initramfs is built from. A missing file or a kernel that isn't installed builds as usual. An import touches `$STORE/prebuilt-initramfs`, and `omarchy-boot-confirm.service` schedules a background `omarchy-boot-rebuild --prebuilt` 30 seconds after the first live boot so subsequent boots get an autodetected early-KMS initramfs without waiting for a kernel update; if a package transaction overlaps or the rebuild fails, the marker stays for the next boot;
-- registers and puts first the NVRAM entry, for the loader on the ESP, unless the caller does.
+- registers and puts first the NVRAM entry, for the loader on the ESP, unless the caller does;
+- shows the menu if Windows is on the ESP (`omarchy-boot-sync windows`).
 
 An install beside Windows mounts Windows' ESP at `/efi` and the XBOOTLDR partition, on the same disk, at `/boot`, with both in the new root's `/etc/fstab`, before running it; `omarchy-boot-partitions` finds the layout from there, and `OMARCHY_BOOT_ESP=/efi OMARCHY_BOOT_XBOOTLDR=/boot` names it outright.
 

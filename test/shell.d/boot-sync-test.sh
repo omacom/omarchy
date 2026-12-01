@@ -518,3 +518,73 @@ sync_boot env OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr"
   fail "loader.conf is on the ESP systemd-boot starts from" "$(find "$test_tmp/esp" "$test_tmp/xbootldr")"
 [[ $(<"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi") == windows ]] || fail "Windows' boot manager is untouched"
 pass "beside an XBOOTLDR partition the images go there and loader.conf stays on the ESP"
+
+# While Windows is on the ESP, the menu Omarchy hides shows and BitLocker goes
+# through the firmware where systemd-boot 262 can send it there; a setting the
+# user made is never changed, and what this set goes again with Windows.
+efi_global=8be4df61-93ca-11d2-aa0d-00e098032b8c
+boot_option() { # number, description
+  { printf '\7\0\0\0\1\0\0\0\4\0'; printf '%s' "$2" | iconv -f UTF-8 -t UTF-16LE; printf '\0\0\177\377\4\0'; } >"$test_tmp/efivars/Boot$1-$efi_global"
+  { printf '\7\0\0\0'; printf '%b' "\\x${1:2:2}\\x${1:0:2}"; } >"$test_tmp/efivars/BootOrder-$efi_global"
+}
+new_windows() {
+  rm -rf "$test_tmp/esp" "$test_tmp/efivars" "$test_tmp/tpm0"
+  mkdir -p "$test_tmp/esp/EFI/Microsoft/Boot" "$test_tmp/esp/loader" "$test_tmp/efivars"
+  printf 'windows\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
+  printf 'timeout 0\neditor no\ndefault omarchy.efi\n' >"$test_tmp/esp/loader/loader.conf"
+  echo phase=active >"$test_tmp/store/state"
+  printf 'xyz-FVE-FS-\n' >"$test_tmp/bitlocker"
+  printf '#!/bin/bash\necho "$BITLOCKER"\n' >"$test_tmp/bin/blkid"
+  chmod +x "$test_tmp/bin/blkid"
+}
+windows() {
+  env PATH="$test_tmp/bin:$PATH" BITLOCKER="$test_tmp/bitlocker" OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" \
+    OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_EFIVARS="$test_tmp/efivars" OMARCHY_BOOT_TPM="$test_tmp/tpm0" \
+    bash "$ROOT/bin/omarchy-boot-sync" windows >>"$test_tmp/sync.log" 2>&1 || fail "windows runs" "$(cat "$test_tmp/sync.log")"
+}
+conf() { cat "$test_tmp/esp/loader/loader.conf"; }
+
+new_windows
+windows
+grep -qx 'timeout 5' <(conf) && ! grep -q '^timeout 0' <(conf) && ! grep -q '^reboot-for-bitlocker' <(conf) ||
+  fail "Windows raises the hidden menu's timeout, and no BitLocker without a TPM" "$(conf)"
+raised=$(conf)
+windows
+[[ $(conf) == "$raised" ]] || fail "a second boot changes nothing" "$(conf)"
+rm -rf "$test_tmp/esp/EFI/Microsoft"
+windows
+[[ $(conf) == $'timeout 0\neditor no\ndefault omarchy.efi' ]] || fail "Windows gone, loader.conf is as it was" "$(conf)"
+
+new_windows
+printf 'timeout 3\ndefault omarchy.efi\n' >"$test_tmp/esp/loader/loader.conf"
+windows
+[[ $(conf) == $'timeout 3\ndefault omarchy.efi' ]] || fail "a timeout the user set stays" "$(conf)"
+pass "Windows on the ESP shows the menu until it is gone, never over the user's timeout"
+
+new_windows
+touch "$test_tmp/tpm0"
+boot_option 0001 "Windows Boot Manager"
+windows
+grep -qx 'reboot-for-bitlocker yes' <(conf) || fail "a TPM, a BitLocker drive and Windows in BootOrder turn reboot-for-bitlocker on" "$(conf)"
+boot_option 000A "Windows Boot Manager"
+windows
+! grep -q 'reboot-for-bitlocker' <(conf) || fail "Windows' entry under a number with letters turns it off again" "$(conf)"
+boot_option 0001 "Windows Boot Manager"
+printf 'BitLocker To Go\n' >"$test_tmp/bitlocker"
+windows
+! grep -q 'reboot-for-bitlocker' <(conf) || fail "a drive without the -FVE-FS- signature keeps it off" "$(conf)"
+printf 'xyz-FVE-FS-\n' >"$test_tmp/bitlocker"
+boot_option 0001 "Windows Boot Manager (old)"
+windows
+! grep -q 'reboot-for-bitlocker' <(conf) || fail "another description keeps it off" "$(conf)"
+boot_option 0001 "Windows Boot Manager"
+printf 'timeout 0\nreboot-for-bitlocker no\n' >"$test_tmp/esp/loader/loader.conf"
+windows
+grep -qx 'reboot-for-bitlocker no' <(conf) && ! grep -q 'reboot-for-bitlocker yes' <(conf) || fail "the user's reboot-for-bitlocker stays" "$(conf)"
+pass "reboot-for-bitlocker is on only where systemd-boot can start Windows with it"
+
+new_windows
+echo phase=trial >"$test_tmp/store/state"
+windows
+[[ $(conf) == $'timeout 0\neditor no\ndefault omarchy.efi' ]] || fail "loader.conf isn't changed before the switch is finished" "$(conf)"
+pass "Windows' menu waits for the switch to finish"
