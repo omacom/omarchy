@@ -69,7 +69,7 @@ Tell the user which action was replaced. Use `hl.unbind(...)` to remove a bindin
 Common appearance changes have commands, which save the choice so `looknfeel.lua` needn't be edited:
 
 ```bash
-omarchy hyprland corners [theme|sharp|rounded]                 # Window corners
+omarchy hyprland corners [theme|sharp|rounded|squircle]        # Window corners
 omarchy hyprland window transparency [opaque|transparent|glassy]
 omarchy hyprland window gaps toggle                            # No gaps <-> default gaps
 omarchy hyprland window borders dim toggle                     # Dimmed focused border <-> theme color
