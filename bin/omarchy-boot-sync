@@ -208,12 +208,19 @@ current_image() {
   return 0
 }
 
-# Installed kernels of a root, by package name.
+# Installed kernels of a root: those whose modules.builtin the root's database says a package
+# owns, not the copy kernel-modules-hook restores. Nothing owned means it can't tell: keep all.
 root_kernels() {
-  local root=$1 pkgbase
-  for pkgbase in "$root"/usr/lib/modules/*/pkgbase; do
-    if [[ -f $pkgbase ]]; then printf '%s %s\n' "$(<"$pkgbase")" "$(basename "$(dirname "$pkgbase")")"; fi
-  done | sort -u
+  local root=$1 pkgbase dir all=() owned=() db=()
+  [[ ${root%/} == "" ]] || db=(--dbpath "${root%/}/var/lib/pacman")
+  for pkgbase in "${root%/}"/usr/lib/modules/*/pkgbase; do
+    [[ -f $pkgbase ]] || continue
+    dir=${pkgbase%/pkgbase}
+    all+=("$(<"$pkgbase") ${dir##*/}")
+    if pacman --root "$root" "${db[@]}" -Qo -- "$dir/modules.builtin" &>/dev/null; then owned+=("${all[-1]}"); fi
+  done
+  ((${#owned[@]})) || owned=("${all[@]}")
+  ((${#owned[@]} == 0)) || printf '%s\n' "${owned[@]}" | sort -u
 }
 
 preferred_kernel() {
