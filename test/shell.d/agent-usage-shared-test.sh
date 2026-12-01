@@ -764,6 +764,99 @@ if os.geteuid() != 0:
     json.dumps([row._asdict() for row in rows]),
   )
 
+# ---------------------------------------------------------- dsh sessions
+
+import struct  # noqa: E402
+import tracemalloc  # noqa: E402
+from compression import zstd  # noqa: E402
+
+
+def r(i, width=60):
+  return b'{"type":"assistant/message","i":%d,"text":"%s"}\n' % (i, b"x" * width)
+
+
+def skip(payload, magic=0x184D2A50):
+  return struct.pack("<II", magic, len(payload)) + payload
+
+
+r1, r2, r3 = r(1), r(2), r(3)
+check(
+  "dsh_decompress joins every frame of a multi-frame log",
+  collectors.dsh_decompress(zstd.compress(r1) + zstd.compress(r2) + zstd.compress(r3)) == r1 + r2 + r3,
+)
+check(
+  "dsh_decompress gives empty, blank and non-Zstandard input as no bytes",
+  [collectors.dsh_decompress(x) for x in (b"", b" \n", b"not zstd\n")] == [b""] * 3,
+)
+check(
+  "dsh_decompress keeps a frame that repeats",
+  collectors.dsh_decompress(zstd.compress(r1) * 2) == r1 * 2,
+)
+check(
+  "dsh_decompress steps over skippable frames wherever they sit",
+  collectors.dsh_decompress(skip(b"meta") + zstd.compress(r1) + skip(b"x" * 10, 0x184D2A5F) + zstd.compress(r2) + skip(b"")) == r1 + r2,
+)
+check(
+  "dsh_decompress keeps the complete frames before a torn final frame",
+  collectors.dsh_decompress(zstd.compress(r1) + zstd.compress(r2) + zstd.compress(r3)[:-3]) == r1 + r2,
+)
+checked = zstd.ZstdCompressor(options={zstd.CompressionParameter.checksum_flag: 1})
+bad_raw = checked.compress(r3) + checked.flush()
+bad = bad_raw[:-1] + bytes([bad_raw[-1] ^ 0xFF])
+check(
+  "dsh_decompress stops at a frame that fails its checksum, keeping the frames before it",
+  collectors.dsh_decompress(zstd.compress(r1) + bad + zstd.compress(r2)) == r1,
+)
+
+cap = 1 << 20
+saved_cap = collectors.DSH_MAX_LOG_BYTES
+collectors.DSH_MAX_LOG_BYTES = cap
+try:
+  check(
+    "dsh_decompress returns a log that inflates to exactly the cap",
+    collectors.dsh_decompress(zstd.compress(bytes(cap))) == bytes(cap),
+  )
+  check(
+    "dsh_decompress refuses a log that inflates one byte past the cap",
+    collectors.dsh_decompress(zstd.compress(bytes(cap + 1))) is None,
+  )
+  check(
+    "dsh_decompress counts the cap across frames",
+    collectors.dsh_decompress(zstd.compress(bytes(cap // 2 + 1)) * 2) is None,
+  )
+  compressor = zstd.ZstdCompressor()
+  bomb = b"".join(compressor.compress(bytes(1 << 20)) for _ in range(256)) + compressor.flush()
+  tracemalloc.stop()
+  tracemalloc.start()
+  try:
+    bombed = collectors.dsh_decompress(bomb)
+    peak = tracemalloc.get_traced_memory()[1]
+  finally:
+    tracemalloc.stop()
+  check(
+    "dsh_decompress stops a hostile frame at the cap without inflating it",
+    bombed is None and peak < 3 << 20,
+    f"peak {peak} bytes",
+  )
+  check(
+    "dsh_decompress refuses a log that reaches the cap and then goes on",
+    collectors.dsh_decompress(zstd.compress(bytes(cap)) + zstd.compress(b"x")) is None,
+  )
+finally:
+  collectors.DSH_MAX_LOG_BYTES = saved_cap
+
+records = [r(i, 200) for i in range(80_000)]
+blob = b"".join(zstd.compress(x) for x in records)
+started = time.perf_counter()
+out = collectors.dsh_decompress(blob)
+elapsed = time.perf_counter() - started
+check(
+  "dsh_decompress inflates 80,000 frames in linear time",
+  elapsed < 3.0 and out == b"".join(records),
+  f"{elapsed:.2f} s",
+)
+del records, blob, out
+
 # --------------------------------------------------------------- opencode
 
 db = home / ".local" / "share" / "opencode" / "opencode.db"
