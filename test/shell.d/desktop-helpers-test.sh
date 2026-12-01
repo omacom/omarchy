@@ -89,17 +89,29 @@ HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/b
   fail "omarchy-display-text-size preserves symlinked configs"
 grep -Fxq 'base-size = 16' "$tmp/dots/shell.toml" ||
   fail "omarchy-display-text-size writes through symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
-grep -Fxq 'size = 12' "$tmp/dots/alacritty.toml" ||
-  fail "omarchy-display-text-size writes through symlinked alacritty.toml" "$(<"$tmp/dots/alacritty.toml")"
-grep -Fxq 'font-size = 12' "$tmp/dots/ghostty.conf" ||
-  fail "omarchy-display-text-size writes through symlinked ghostty config" "$(<"$tmp/dots/ghostty.conf")"
-grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=12' "$tmp/dots/foot.ini" ||
-  fail "omarchy-display-text-size writes through symlinked foot.ini" "$(<"$tmp/dots/foot.ini")"
+grep -Fxq 'size = 12' "$tmp/home/.config/alacritty/local.toml" ||
+  fail "omarchy-display-text-size writes the Alacritty overlay" "$(<"$tmp/home/.config/alacritty/local.toml" 2>/dev/null || true)"
+grep -Fxq 'size = 9' "$tmp/dots/alacritty.toml" ||
+  fail "omarchy-display-text-size leaves the shared Alacritty size" "$(<"$tmp/dots/alacritty.toml")"
+grep -Fxq 'font-size = 12' "$tmp/home/.config/ghostty/local" ||
+  fail "omarchy-display-text-size writes the Ghostty overlay" "$(<"$tmp/home/.config/ghostty/local" 2>/dev/null || true)"
+grep -Fxq 'font-size = 9' "$tmp/dots/ghostty.conf" ||
+  fail "omarchy-display-text-size leaves the shared Ghostty size" "$(<"$tmp/dots/ghostty.conf")"
+grep -q 'ghostty/local' "$tmp/dots/ghostty.conf" ||
+  fail "omarchy-display-text-size writes the Ghostty include through the symlink" "$(<"$tmp/dots/ghostty.conf")"
+grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=12' "$tmp/home/.config/foot/local.ini" ||
+  fail "omarchy-display-text-size writes the Foot overlay" "$(<"$tmp/home/.config/foot/local.ini" 2>/dev/null || true)"
+grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=11' "$tmp/dots/foot.ini" ||
+  fail "omarchy-display-text-size leaves the shared Foot size" "$(<"$tmp/dots/foot.ini")"
+grep -q 'foot/local.ini' "$tmp/dots/foot.ini" ||
+  fail "omarchy-display-text-size writes the Foot include through the symlink" "$(<"$tmp/dots/foot.ini")"
 HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" reset >/dev/null
 [[ -L "$tmp/home/.config/omarchy/shell.toml" ]] ||
   fail "omarchy-display-text-size reset preserves symlinked shell.toml"
 ! grep -q 'base-size' "$tmp/dots/shell.toml" ||
   fail "omarchy-display-text-size reset clears base-size in symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
+grep -Fxq 'size = 9' "$tmp/home/.config/alacritty/local.toml" ||
+  fail "omarchy-display-text-size reset returns the Alacritty overlay to 9" "$(<"$tmp/home/.config/alacritty/local.toml")"
 pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
 
 # Clipboard helpers fail cleanly on missing --history-index value instead of looping.
