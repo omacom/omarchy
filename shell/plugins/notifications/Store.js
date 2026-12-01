@@ -86,7 +86,7 @@ function isOrphanedProgress(hints, knownKey) {
 var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "glyph", "transient", "sticky", "progress", "app", "appIcon", "summary", "body", "rawBody", "plainBody", "bodyRich",
              "bodyLine", "source", "groupKey", "image", "urgency",
              "expireTimeout", "duration", "ts",
-             "code", "codes", "link"]
+             "code", "codes", "link", "flood"]
 
 function applyTo(model, index, row) {
   var current = model.get(index)
@@ -124,7 +124,7 @@ var SHAPE = {
   key: "", originalId: 0, senderPid: 0, execArgv: "", execActions: "", glyph: "", transient: false, sticky: false, progress: -1, app: "", appIcon: "", summary: "", body: "", plainBody: false,
   bodyRich: "", bodyLine: "", rawBody: "", source: "", groupKey: "", image: "",
   code: "", codes: "", link: "",
-  urgency: 1, expireTimeout: 0, duration: 0, ts: 0,
+  urgency: 1, expireTimeout: 0, duration: 0, ts: 0, flood: 0,
   restored: false
 }
 
