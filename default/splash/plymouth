@@ -36,15 +36,18 @@ wait_ready() {
   done
 }
 
-# What Plymouth's client does without its daemon: run the command on the
-# console and let it prompt, as many times as the tries allow.
 console() {
-  local command=$1 tries=$2 status
+  local command=$1 tries=$2 prompt=$3 password status
 
   /usr/lib/omarchy-splash/stop
   while :; do
+    status=0
+    IFS= read -r -s -p "${prompt:-Password}: " password </dev/console 2>/dev/console || status=$?
+    printf '\n' >/dev/console
+    [ "$status" -eq 0 ] || return "$status"
+
     # Unquoted on purpose: Plymouth splits the command on spaces.
-    if $command; then
+    if printf '%s' "$password" | $command; then
       return 0
     else
       status=$?
@@ -57,7 +60,7 @@ console() {
 }
 
 ask_for_password() {
-  local command="" tries=0 id status reply answer
+  local command="" tries=0 prompt="" id status reply answer
 
   while [ $# -gt 0 ]; do
     case $1 in
@@ -65,7 +68,8 @@ ask_for_password() {
       --command) shift; command=$1 ;;
       --number-of-tries=*) tries=${1#--number-of-tries=} ;;
       --number-of-tries) shift; tries=$1 ;;
-      --prompt) shift ;;
+      --prompt=*) prompt=${1#--prompt=} ;;
+      --prompt) shift; prompt=$1 ;;
     esac
     shift
   done
@@ -76,7 +80,7 @@ ask_for_password() {
   # A console keymap the splash cannot type with (see session) leaves the
   # password to the console, as with Plymouth.
   if ! wait_ready || [ -e "$run/console-keys" ]; then
-    console "$command" "$tries"
+    console "$command" "$tries" "$prompt"
     return
   fi
 
@@ -108,7 +112,7 @@ ask_for_password() {
       elif ! alive "$run/session.pid" && ! answering "$id"; then
         exec 3>&-
         rm -f "$run/request" "$run/result" "$run/answering"
-        console "$command" "$tries"
+        console "$command" "$tries" "$prompt"
         return
       fi
     done
