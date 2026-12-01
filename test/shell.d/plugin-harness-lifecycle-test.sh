@@ -238,6 +238,36 @@ if OMARCHY_PATH="$ROOT" omarchy-agent --agent runnable-agent --check --session s
 fi
 pass "a declared harness refuses a session it has no way to resume"
 
+# A declared harness names its own config directory. It is not one of Omarchy's
+# accounts, so the account helper must not be asked about it: it knows only
+# claude, codex and grok, and answers anything else with a usage error over a
+# launch that works.
+mkdir -p "$plugins/acme.homed"
+write_manifest "$plugins/acme.homed" "homed-agent"
+jq '.agentHarness.launch.homeEnv = "TEST_HARNESS_HOME"' \
+  "$plugins/acme.homed/manifest.json" >"$plugins/acme.homed/next.json"
+mv "$plugins/acme.homed/next.json" "$plugins/acme.homed/manifest.json"
+cat >"$mock_bin/omarchy-launch-tui" <<'SH'
+#!/bin/bash
+env >"$TEST_LAUNCH_ENV"
+SH
+chmod +x "$mock_bin/omarchy-launch-tui"
+
+# Unset is the case that used to break: a set variable was forwarded without
+# asking the helper, so only an ordinary launch reached it.
+launch_output=$(env -u TEST_HARNESS_HOME TEST_LAUNCH_ENV="$test_tmp/launch-env" \
+  omarchy-agent --agent homed-agent 2>&1) || true
+[[ $launch_output != *"omarchy-agent-account-home"* ]] ||
+  fail "a declared harness asks no account helper" "$launch_output"
+
+launch_output=$(TEST_LAUNCH_ENV="$test_tmp/launch-env" TEST_HARNESS_HOME="$test_tmp/harness-home" \
+  omarchy-agent --agent homed-agent 2>&1) || true
+[[ $launch_output != *"omarchy-agent-account-home"* ]] ||
+  fail "a declared harness asks no account helper" "$launch_output"
+grep -Fx "TEST_HARNESS_HOME=$test_tmp/harness-home" "$test_tmp/launch-env" >/dev/null ||
+  fail "a declared harness carries its own config directory into the launch"
+pass "a declared harness forwards its own config directory and asks no account helper"
+
 if omarchy-default-agent --installed no-such-harness >/dev/null 2>&1; then
   fail "omarchy-default-agent accepts a harness nothing declares"
 fi
