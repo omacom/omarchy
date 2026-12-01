@@ -44,6 +44,8 @@ add_netdev enp1s0 1 333 444
 printf '2500\n' >"$fake_sys/enp1s0/speed"
 printf 'full\n' >"$fake_sys/enp1s0/duplex"
 
+add_netdev ppp0 512 555 666
+
 cat >"$fixture/addr-wlp0s20f3.json" <<'JSON'
 [{"addr_info":[{"family":"inet","local":"192.168.0.82","prefixlen":24}]}]
 JSON
@@ -251,6 +253,39 @@ assert_value "$verbose" ip 100.64.0.6 "tunnel alone reports the tunnel address"
 assert_value "$verbose" type ethernet "tunnel alone keeps the ethernet kind"
 assert_absent "$verbose" speed "tunnel alone does not report a placeholder speed"
 assert_absent "$verbose" duplex "tunnel alone does not report a placeholder duplex"
+
+# A point-to-point physical default has a source and no gateway. An empty
+# field must stay empty, or the source address is reported as the gateway.
+write_route_get tun0 "" 100.64.0.6
+cat >"$fixture/route-all.json" <<'JSON'
+[
+  {"dst":"default","dev":"tun0"},
+  {"dst":"default","dev":"wlp0s20f3","prefsrc":"192.168.0.82","metric":600}
+]
+JSON
+NM_DEVICES=""
+verbose=$(run_main main --verbose)
+assert_value "$verbose" iface wlp0s20f3 "gateway-less default stays on wifi"
+assert_value "$verbose" ip 192.168.0.82 "gateway-less default keeps the source address"
+assert_value "$verbose" gateway "" "gateway-less default does not invent a gateway"
+
+# PPP is the uplink for PPPoE and mobile. Another connected Wi-Fi route
+# must not replace it, and the lookup must not walk every table.
+write_route_get ppp0 100.64.0.1 100.64.0.2
+cat >"$fixture/route-all.json" <<'JSON'
+[
+  {"dst":"default","dev":"ppp0","gateway":"100.64.0.1","prefsrc":"100.64.0.2","metric":10},
+  {"dst":"default","dev":"wlp0s20f3","gateway":"192.168.0.1","prefsrc":"192.168.0.82","metric":600}
+]
+JSON
+verbose=$(run_main main --verbose)
+assert_value "$verbose" iface ppp0 "ppp stays the reported uplink"
+assert_value "$verbose" ip 100.64.0.2 "ppp reports its own address"
+assert_value "$verbose" gateway 100.64.0.1 "ppp reports its own gateway"
+if grep -q "table all" "$ip_log"; then
+  fail "ppp does not scan every routing table" "$(cat "$ip_log")"
+fi
+pass "ppp does not scan every routing table"
 
 status=0
 run_main main --nope >/dev/null 2>&1 || status=$?

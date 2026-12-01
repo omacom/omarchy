@@ -10,12 +10,17 @@ net_sysfs() {
 }
 
 internet_probe=1.1.1.1
+# A tab is IFS whitespace, so `read` would collapse an empty gateway and
+# take the source address as the gateway. Unit separator is not whitespace.
+route_sep=$'\x1f'
 
 # tun/tap expose tun_flags (tap is ARPHRD_ETHER, so the type list misses it).
-# The other values are the tunnel hardware types a default route shows up on:
-# ppp, ipip, ip6ip6, sit, gre, gre6, and ARPHRD_NONE (tun and wireguard).
-# Each of those has no wireless directory and a made-up sysfs speed, so the
-# panel would call the tunnel Ethernet and print that speed as "10gbit".
+# The other values are tunnel hardware types a default route shows up on:
+# ipip, ip6ip6, sit, gre, gre6, and ARPHRD_NONE (tun and wireguard).
+# PPP (512) is not in that list. PPPoE and mobile uplinks are PPP, and
+# skipping one would report some other connected device as the link.
+# Each tunnel has no wireless directory and a made-up sysfs speed, so the
+# panel would call it Ethernet and print that speed as "10gbit".
 tunnel_device() {
   local dev=$1 type_file type
 
@@ -27,7 +32,7 @@ tunnel_device() {
   type=$(<"$type_file") || return 1
 
   case $type in
-    512|768|769|776|778|823|65534) return 0 ;;
+    768|769|776|778|823|65534) return 0 ;;
   esac
 
   return 1
@@ -50,18 +55,18 @@ physical_default() {
   json=$(ip -4 -j route show table all 2>/dev/null || true)
   [[ -n $json ]] || return 0
 
-  while IFS=$'\t' read -r dev gw src; do
+  while IFS=$route_sep read -r dev gw src; do
     [[ -n $dev ]] || continue
     tunnel_device "$dev" && continue
-    printf '%s\t%s\t%s\n' "$dev" "$gw" "$src"
+    printf '%s%s%s%s%s\n' "$dev" "$route_sep" "$gw" "$route_sep" "$src"
     return 0
-  done < <(jq -r '
+  done < <(jq -r --arg sep "$route_sep" '
     [ .[]
       | select(.dst == "default" and .dev != null and .dev != "lo" and .type != "blackhole") ]
     | sort_by(.metric // 0)
     | .[]
     | [ .dev, (.gateway // ""), (.prefsrc // "") ]
-    | @tsv
+    | join($sep)
   ' <<<"$json" 2>/dev/null || true)
 
   return 0
@@ -94,7 +99,7 @@ link_device() {
     return 0
   fi
 
-  physical=$(physical_default | awk -F'\t' '{ print $1; exit }') || true
+  physical=$(physical_default | awk -F"$route_sep" '{ print $1; exit }') || true
   if [[ -n $physical ]]; then
     printf '%s\n' "$physical"
     return 0
@@ -193,7 +198,7 @@ print_verbose() {
     iface=""
     gw=""
     src=""
-    IFS=$'\t' read -r iface gw src < <(physical_default) || true
+    IFS=$route_sep read -r iface gw src < <(physical_default) || true
 
     if [[ -z $iface ]]; then
       iface=$(nm_connected_device) || true
