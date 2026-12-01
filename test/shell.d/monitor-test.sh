@@ -251,7 +251,7 @@ const goodDisplays = '[{"name":"eDP-1","enabled":true,"focused":false,"width":19
 const goodState = ['42', 'eDP-1', 'DP-1', 'eDP-1', '', 'DP-1', '1.5', goodDisplays, ''].join('\n') + '\n'
 assertDeepEqual(monitor.stateLines(goodState), ['42', 'eDP-1', 'DP-1', 'eDP-1', '', 'DP-1', '1.5', goodDisplays, ''], 'monitor takes a full state read')
 assertEqual(monitor.stateLines(''), null, 'monitor rejects an empty state read')
-assertEqual(monitor.stateLines(goodState.split('\n').slice(0, 7).join('\n') + '\n'), null, 'monitor rejects a state read cut short')
+assertEqual(monitor.stateLines(goodState.split('\n').slice(0, 8).join('\n') + '\n'), null, 'monitor rejects a state read cut short')
 assertEqual(monitor.stateLines(goodState + 'extra\n'), null, 'monitor rejects a state read with an extra line')
 assertEqual(monitor.stateLines(goodState.replace(goodDisplays, '{')), null, 'monitor rejects a state read whose display list is not JSON')
 assertEqual(monitor.stateLines(goodState.replace(goodDisplays, '{}')), null, 'monitor rejects a state read whose display list is not a list')
