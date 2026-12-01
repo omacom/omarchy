@@ -60,7 +60,7 @@ PanelWindow {
     }
     return false
   }
-  readonly property string backdrop: dock ? dock.backdrop : "none"
+  readonly property bool backdrop: !!dock && dock.backdrop
   readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
   readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
@@ -394,8 +394,8 @@ PanelWindow {
     onCleared: window.closeMenu()
   }
 
-  // The dock's icons stand bare on whatever is under them, unless the shelf
-  // is chosen: a see-through ground of the theme's background, which
+  // The dock's icons stand bare on whatever is under them, unless the
+  // backdrop is on: a see-through shelf of the theme's background, which
   // Hyprland blurs behind (the dock-glassy toggle, as for a glassy bar). The
   // dock does not put one there by what it is over: any choice it made was
   // wrong on some window.
@@ -410,7 +410,7 @@ PanelWindow {
     readonly property int inset: window.vertical ? 0 : window.iconInset - Style.spacing.sm
     readonly property int past: Style.spacing.xxs
 
-    visible: window.backdrop === "shelf" && window.present && body.tuck < window.slotSize + window.gap
+    visible: window.backdrop && window.present && body.tuck < window.slotSize + window.gap
     opacity: body.opacity
     color: Util.alpha(Commons.Color.background, 0.35)
     radius: Math.round(window.slotSize * 0.2)
@@ -1025,14 +1025,14 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["none", Commons.I18n.t("dock.backdropNone")], ["shelf", Commons.I18n.t("dock.backdropShelf")]]
+        model: [["on", Commons.I18n.t("dock.backdropOn")], ["off", Commons.I18n.t("dock.backdropOff")]]
 
         delegate: PopupMenuRow {
           required property var modelData
 
           visible: window.openSubmenu === "backdrop"
           text: modelData[1]
-          checked: window.backdrop === modelData[0]
+          checked: window.backdrop === (modelData[0] === "on")
           onTriggered: {
             Util.execDetached("omarchy-dock backdrop " + modelData[0])
             window.closeMenu()

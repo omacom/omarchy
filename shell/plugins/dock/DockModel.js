@@ -13,15 +13,6 @@ function normalizePosition(value) {
 // autohide instead, which hid it always.
 var VISIBILITIES = ["always", "first-app", "hidden", "off"]
 
-// What stands behind the icons: nothing, or a shelf that blurs whatever is
-// behind the dock.
-var BACKDROPS = ["none", "shelf"]
-
-function normalizeBackdrop(value) {
-  var backdrop = String(value || "").trim().toLowerCase()
-  return BACKDROPS.indexOf(backdrop) >= 0 ? backdrop : "none"
-}
-
 function normalizeVisibility(value, autohide) {
   var visibility = String(value || "").trim().toLowerCase()
   if (VISIBILITIES.indexOf(visibility) >= 0) return visibility
@@ -294,7 +285,6 @@ if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
     normalizeVisibility: normalizeVisibility,
-    normalizeBackdrop: normalizeBackdrop,
     isVertical: isVertical,
     nearestEdge: nearestEdge,
     normalizeId: normalizeId,

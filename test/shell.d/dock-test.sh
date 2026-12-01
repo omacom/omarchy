@@ -263,15 +263,15 @@ if omarchy_dock visibility sometimes 2>/dev/null; then
 fi
 omarchy_dock visibility first-app >/dev/null
 
-[[ $(omarchy_dock backdrop) == "none" ]] || fail "dock backdrop defaults to none"
-omarchy_dock backdrop shelf >/dev/null
-[[ $(omarchy_dock backdrop) == "shelf" ]] || fail "dock backdrop reads back"
-[[ -f $home/.local/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "the shelf turns on Hyprland's blur behind the dock"
+[[ $(omarchy_dock backdrop) == "off" ]] || fail "dock backdrop defaults to off"
+omarchy_dock backdrop on >/dev/null
+[[ $(omarchy_dock backdrop) == "on" ]] || fail "dock backdrop reads back"
+[[ -f $home/.local/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "the backdrop turns on Hyprland's blur behind the dock"
 if omarchy_dock backdrop fog 2>/dev/null; then
-  fail "dock backdrop rejects anything but none and shelf"
+  fail "dock backdrop rejects anything but on and off"
 fi
-omarchy_dock backdrop none >/dev/null
-[[ ! -f $home/.local/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "no backdrop turns the blur behind the dock off"
+omarchy_dock backdrop off >/dev/null
+[[ ! -f $home/.local/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "turning the backdrop off turns the blur behind the dock off"
 pass "dock visibility is set and read through omarchy-dock"
 
 default_pins=$(jq -r '.dock.pinned[]' "$ROOT/config/omarchy/shell.json" | paste -sd " ")
