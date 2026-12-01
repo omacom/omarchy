@@ -409,6 +409,16 @@ Item {
     function onActiveToplevelChanged() { root.maybeFinishLaunchFeedback() }
   }
 
+  // A launch can answer with a bar panel, as Agent does before an agent is set
+  // up, and the OSD has no business over an open panel either way.
+  Connections {
+    target: root.shell ? root.shell.bar : null
+    ignoreUnknownSignals: true
+    function onActivePopoutChanged() {
+      if (root.shell.bar.activePopout) root.closeLaunchFeedback(root.launchSerial)
+    }
+  }
+
   Timer {
     id: launchDelay
     interval: 2000

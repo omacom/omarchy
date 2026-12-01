@@ -182,7 +182,7 @@ cmd_defaults() {
   local optional_widgets="[]"
   local service widget
   for service in dropbox tailscale; do
-    if "omarchy-installed-service-$service"; then
+    if "omarchy-runs-$service"; then
       widget=$(jq -cn \
         --arg id "omarchy.$service" \
         --arg section "$(bar_widget_default_section "omarchy.$service")" \

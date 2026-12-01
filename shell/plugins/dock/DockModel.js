@@ -8,10 +8,10 @@ function normalizePosition(value) {
   return POSITIONS.indexOf(position) >= 0 ? position : "bottom"
 }
 
-// When the dock is out: always, until the workspace has a window, or only
-// while the pointer is at its edge. A config from before this setting said
+// When the dock is out: always, until the workspace has a window, only while
+// the pointer is at its edge, or never. A config from before this setting said
 // autohide instead, which hid it always.
-var VISIBILITIES = ["always", "first-app", "hidden"]
+var VISIBILITIES = ["always", "first-app", "hidden", "off"]
 
 function normalizeVisibility(value, autohide) {
   var visibility = String(value || "").trim().toLowerCase()
@@ -91,6 +91,23 @@ function claimingEntryId(appId, entries) {
   for (var j = 0; j < list.length; j++) {
     var program = String((list[j].command || [])[0] || "")
     if (list[j].runInTerminal && program.slice(program.lastIndexOf("/") + 1) === command) return list[j].id
+  }
+  return ""
+}
+
+// A web app's window is named after the address it opened at, and its launcher
+// names only the window the app starts at. One opened further into the app,
+// such as HEY's compose window from an email link or a Zoom meeting, is no
+// entry's class, so the entry whose own window is on the same host claims it.
+// Entries are { id, startupClass }.
+function webAppEntryId(appId, entries) {
+  var id = String(appId || "")
+  var end = id.indexOf("__")
+  if (id.indexOf("chrome-") !== 0 || end <= "chrome-".length) return ""
+  var host = id.slice(0, end + 2)
+  var list = entries || []
+  for (var i = 0; i < list.length; i++) {
+    if (String(list[i].startupClass || "").indexOf(host) === 0) return list[i].id
   }
   return ""
 }
@@ -184,6 +201,18 @@ function orderItems(items, order) {
   return result
 }
 
+// Whether the session order still shows the pins in the order they are saved
+// in. Pins set from outside the dock, such as a reset to the defaults, can
+// disagree with it.
+function orderKeepsPins(order, pins) {
+  var items = (pins || []).map(function(key) { return { key: key } })
+  var shown = orderItems(items, order)
+  for (var i = 0; i < shown.length; i++) {
+    if (shown[i].key !== pins[i]) return false
+  }
+  return true
+}
+
 // The order with key moved to index, counted once key has left its old slot.
 function orderWithKeyAt(order, key, index) {
   var keys = (order || []).filter(function(other) { return other !== key })
@@ -263,10 +292,12 @@ if (typeof module !== "undefined") {
     isDockWindow: isDockWindow,
     isMinimizedWorkspace: isMinimizedWorkspace,
     claimingEntryId: claimingEntryId,
+    webAppEntryId: webAppEntryId,
     iconCandidates: iconCandidates,
     standInKey: standInKey,
     buildItems: buildItems,
     orderItems: orderItems,
+    orderKeepsPins: orderKeepsPins,
     orderWithKeyAt: orderWithKeyAt,
     dropIndex: dropIndex,
     pinsInOrder: pinsInOrder,

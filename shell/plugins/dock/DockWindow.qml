@@ -9,10 +9,13 @@ import "DockModel.js" as DockModel
 
 // One screen's dock. Mapped only while this screen is on a workspace that has
 // one, so a session with the tiled dock turned off holds no live layer surface
-// and dmabuf swapchain on its tiled workspaces.
+// and dmabuf swapchain on its tiled workspaces. Under a fullscreen window it
+// stays mapped and as it was, since the compositor keeps it out of sight:
+// mapping it again would bring the dock in several frames late on the way
+// back to a workspace that shows it.
 PanelWindow {
   id: window
-  visible: window.shown
+  visible: window.present
   // Right-to-left languages read this window mirrored.
   Binding { target: window.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
   Binding { target: window.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
@@ -27,7 +30,9 @@ PanelWindow {
   readonly property int workspaceId: workspace ? workspace.id : -1
   // The most fullscreen window on the workspace, as Hyprland counts it: 1 is
   // maximized, and 2 or 3 fullscreen.
-  readonly property int fullscreenMode: {
+  readonly property int fullscreenMode: currentFullscreenMode()
+
+  function currentFullscreenMode() {
     var mode = 0
     var toplevels = Hyprland.toplevels.values
     for (var i = 0; i < toplevels.length; i++) {
@@ -37,6 +42,13 @@ PanelWindow {
       mode = Math.max(mode, ipc && ipc.fullscreen ? ipc.fullscreen : 0)
     }
     return mode
+  }
+
+  // Whether a fullscreen window is over the dock, worked out afresh: asked in
+  // the middle of a switch of workspace, the properties above may not have
+  // caught up with it yet.
+  function covered() {
+    return currentFullscreenMode() >= 2
   }
   readonly property bool floating: !!dock && dock.isFloating(workspaceId)
   // Whether the workspace has a window on it. One minimized to the dock waits
@@ -48,11 +60,9 @@ PanelWindow {
     }
     return false
   }
-  // Whether the dock comes out over windows: tiles run to the screen edges,
-  // and so does a maximized window. A floating workspace's windows go where
-  // they are put, mostly clear of it.
-  readonly property bool overWindows: fullscreenMode === 1 || (!floating && occupied)
-  readonly property bool shown: !!dock && (floating || (dock.tiling && !!workspace)) && fullscreenMode < 2
+  readonly property bool backdrop: !!dock && dock.backdrop
+  readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
+  readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
   // stays while the pointer, a menu, or a drag still needs it. As it comes, the
   // dock stays out on an empty workspace, where it is the way to start
@@ -217,30 +227,6 @@ PanelWindow {
   // Whether the submenu opens on the near side of the menu, for the rows'
   // marks to point that way.
   readonly property bool submenuBefore: submenu.x < menu.x
-  property string pendingSubmenu: ""
-
-  // The first submenu opens as the pointer arrives. With one open, the way to
-  // its choices can cross another row, so a row has to hold the pointer a
-  // moment before it takes over; one only passed over changes nothing.
-  function hoverSubmenu(name) {
-    if (name === window.openSubmenu) {
-      submenuTimer.stop()
-    } else if (window.openSubmenu === "") {
-      window.openSubmenu = name
-    } else {
-      window.pendingSubmenu = name
-      submenuTimer.restart()
-    }
-  }
-
-  Timer {
-    id: submenuTimer
-    interval: 200
-    onTriggered: {
-      var row = window.pendingSubmenu === "position" ? positionRow : window.pendingSubmenu === "layout" ? layoutRow : visibilityRow
-      if (row.hovered) window.openSubmenu = window.pendingSubmenu
-    }
-  }
 
   onWorkspaceIdChanged: if (dock) dock.readMode(workspaceId)
   onShownChanged: {
@@ -295,7 +281,6 @@ PanelWindow {
   function closeMenu() {
     window.menuItem = null
     window.settingsMenu = false
-    submenuTimer.stop()
     window.openSubmenu = ""
     window.menuSlot = null
     if (window.autohide) hideTimer.restart()
@@ -377,16 +362,22 @@ PanelWindow {
     }
   }
 
-  // The strip along the screen edge that brings an auto-hidden dock back.
+  // The zone that brings an auto-hidden dock back and keeps it out. Tucked, it
+  // is a strip along the screen edge, running past both ends of the dock so a
+  // pointer aimed at the last icon still lands in it. Out, it reaches around
+  // the dock by half its depth, so a pointer straying just off the icons does
+  // not send the dock away.
   Item {
     id: edgeTrigger
 
-    readonly property int depth: window.gap + Style.spacing.xxs
+    readonly property int margin: Math.round((window.slotSize + window.gap) / 2)
+    readonly property int depth: window.tucked ? (window.gap + Style.spacing.xxs) * 2 : window.gap + window.slotSize + margin
+    readonly property int length: (window.vertical ? body.height : body.width) + margin * 2
 
-    x: window.position === "left" ? 0 : window.position === "right" ? window.width - depth : body.x
-    y: window.position === "top" ? 0 : window.position === "bottom" ? window.height - depth : body.y
-    width: window.vertical ? depth : body.width
-    height: window.vertical ? body.height : depth
+    x: window.position === "left" ? 0 : window.position === "right" ? window.width - depth : body.x - margin
+    y: window.position === "top" ? 0 : window.position === "bottom" ? window.height - depth : body.y - margin
+    width: window.vertical ? depth : length
+    height: window.vertical ? length : depth
 
     HoverHandler {
       id: edgeHover
@@ -403,88 +394,30 @@ PanelWindow {
     onCleared: window.closeMenu()
   }
 
-  // The dock slides out over windows, where bare icons land on their content
-  // and borders. A mist of the theme's background stands behind them, easing
-  // out to nothing just past the icons and toward both ends, with no outline.
-  // It does only what is needed: over windows it is close to solid through
-  // the icons, so nothing beneath tangles with them; over the wallpaper, where
-  // that would be a slab, it is a shade at half strength. Which one comes from
-  // what the dock already knows, so it costs nothing to decide. It stays put
-  // and clears as the dock tucks away.
-  Canvas {
-    id: mist
+  // The dock's icons stand bare on whatever is under them, unless the
+  // backdrop is on: a see-through shelf of the theme's background, which
+  // Hyprland blurs behind (the dock-glassy toggle, as for a glassy bar). The
+  // dock does not put one there by what it is over: any choice it made was
+  // wrong on some window.
+  //
+  // The shelf belongs to the dock, and slides and dims with it. It wraps the
+  // icons and not the slots the icons sit in, so it is slim and stands clear
+  // of the screen edge, with more room past the ends than across: equal
+  // room looks tighter at the ends, where the icons' own shapes fall away.
+  // Along a side it is as wide as the slots: icons are as wide as they get
+  // more often than as tall, and a slim shelf pinches them.
+  Rectangle {
+    readonly property int inset: window.iconInset - Style.spacing.sm
+    readonly property int past: Style.spacing.xxs
 
-    // How far past the dock's ends it runs and how far inward. It dissolves
-    // toward each end over a longer stretch than it overruns, starting under
-    // the last icons, so it ends softly without standing clear of the stack.
-    readonly property real reach: window.slotSize * 0.75
-    readonly property real dissolve: window.slotSize * 1.75
-    readonly property real depth: window.gap + window.slotSize * 1.9
-    // The share of the depth, from the screen edge, the icons stand in.
-    readonly property real ground: (window.gap + window.slotSize * 0.8) / depth
-    readonly property bool dense: window.overWindows
-    property color tint: Commons.Color.background
-
-    visible: window.shown && opacity > 0
-    opacity: 1 - body.tuck / (window.slotSize + window.gap)
-    x: window.vertical ? (window.position === "left" ? 0 : window.width - width) : body.x - reach
-    y: window.vertical ? body.y - reach : (window.position === "top" ? 0 : window.height - height)
-    width: window.vertical ? depth : body.width + reach * 2
-    height: window.vertical ? body.height + reach * 2 : depth
-
-    renderStrategy: Canvas.Cooperative
-    onWidthChanged: requestPaint()
-    onHeightChanged: requestPaint()
-    onTintChanged: requestPaint()
-    onDenseChanged: requestPaint()
-    onVisibleChanged: if (visible) requestPaint()
-    Connections {
-      target: window
-      function onPositionChanged() { mist.requestPaint() }
-    }
-
-    // One gradient across the depth, then both ends dissolved out of it, each
-    // along an eased curve in many stops: a few straight segments would show
-    // as bands, and strips painted side by side as stripes.
-    onPaint: {
-      var ctx = getContext("2d")
-      if (!ctx || width <= 0 || height <= 0) return
-      ctx.reset()
-      var rgb = "rgba(" + Math.round(mist.tint.r * 255) + "," + Math.round(mist.tint.g * 255) + "," + Math.round(mist.tint.b * 255) + ","
-      function ease(t) {
-        t = Math.max(0, Math.min(1, t))
-        return t * t * t * (t * (t * 6 - 15) + 10)
-      }
-      var stops = 24
-      var near = window.position === "left" || window.position === "top"
-
-      var across = window.vertical
-        ? ctx.createLinearGradient(near ? 0 : width, 0, near ? width : 0, 0)
-        : ctx.createLinearGradient(0, near ? 0 : height, 0, near ? height : 0)
-      for (var i = 0; i <= stops; i++) {
-        var t = i / stops
-        var cover = mist.dense ? 0.9 * (1 - ease((t - mist.ground) / (1 - mist.ground))) : 0.5 * (1 - ease(t))
-        across.addColorStop(t, rgb + cover.toFixed(4) + ")")
-      }
-      ctx.fillStyle = across
-      ctx.fillRect(0, 0, width, height)
-
-      ctx.globalCompositeOperation = "destination-out"
-      var length = window.vertical ? height : width
-      for (var side = 0; side < 2; side++) {
-        var from = side === 0 ? 0 : length
-        var to = side === 0 ? mist.dissolve : length - mist.dissolve
-        var fade = window.vertical ? ctx.createLinearGradient(0, from, 0, to) : ctx.createLinearGradient(from, 0, to, 0)
-        for (var j = 0; j <= stops; j++) {
-          var u = j / stops
-          fade.addColorStop(u, "rgba(0,0,0," + (1 - ease(u)).toFixed(4) + ")")
-        }
-        ctx.fillStyle = fade
-        var low = Math.min(from, to)
-        if (window.vertical) ctx.fillRect(0, low, width, mist.dissolve)
-        else ctx.fillRect(low, 0, mist.dissolve, height)
-      }
-    }
+    visible: window.backdrop && window.present && body.tuck < window.slotSize + window.gap
+    opacity: body.opacity
+    color: Util.alpha(Commons.Color.background, 0.35)
+    radius: Math.round(window.slotSize * 0.2)
+    x: window.vertical ? body.x : body.x - past
+    y: window.vertical ? body.y - past : body.y + inset
+    width: window.vertical ? body.width : body.width + past * 2
+    height: window.vertical ? body.height + past * 2 : body.height - inset * 2
   }
 
   Item {
@@ -502,21 +435,64 @@ PanelWindow {
     width: slots.implicitWidth
     height: slots.implicitHeight
     // How far the dock is tucked past its edge. Auto-hide slides it, but only
-    // while the dock is on screen: a dock that was not shown appears where it
-    // belongs at once. Between a tiled workspace and a floating one with the
-    // dock always out, it is on screen throughout, so it slides.
-    property real tuck: window.tucked ? window.slotSize + window.gap : 0
+    // on the workspace it was already out on: a dock that was not shown, or
+    // one arriving with a switch of workspace, is where it belongs at once.
+    // Switching happens all day, and a dock sliding off as the windows come
+    // in says nothing about where either went.
+    readonly property real tuckTarget: window.tucked ? window.slotSize + window.gap : 0
+    property real tuck: 0
+    // The workspace the dock has been placed on. It follows a switch only
+    // once everything the switch changes has settled, so whatever comes of
+    // the switch finds the two apart, in whichever order the bindings update.
+    property int tuckWorkspace: -1
+
+    // Under a fullscreen window the dock is out of sight and stays where it
+    // was on the workspace before. The compositor brings a layer it hid back
+    // as last drawn, some frames before the shell can draw it again, and the
+    // workspace gone back to is most often the one just left: tucked here, the
+    // wallpaper would stand without its dock for those frames.
+    function placeTuck() {
+      if (window.covered()) return
+      tuckMotion.stop()
+      if (window.present && tuckWorkspace === window.workspaceId) {
+        tuckMotion.to = tuckTarget
+        tuckMotion.start()
+      } else {
+        tuck = tuckTarget
+      }
+    }
+
+    function catchUpTuck() {
+      if (window.covered()) return
+      tuckMotion.stop()
+      tuck = tuckTarget
+    }
+
+    function settleWorkspace() {
+      tuckWorkspace = window.workspaceId
+    }
+
+    onTuckTargetChanged: placeTuck()
+    Component.onCompleted: {
+      settleWorkspace()
+      tuck = tuckTarget
+    }
+
+    Connections {
+      target: window
+      function onWorkspaceIdChanged() { Qt.callLater(body.settleWorkspace) }
+      function onShownChanged() { body.catchUpTuck() }
+    }
 
     // Tucking away is quicker than coming back, though not so quick that the
     // dock seems to vanish rather than slide off. A gentler curve than
     // Style.easeOut, which crosses the short slide in a frame or two.
-    Behavior on tuck {
+    NumberAnimation {
       id: tuckMotion
-      enabled: window.shown
-      NumberAnimation {
-        duration: Style.duration(tuckMotion.targetValue > 0 ? 156 : 180)
-        easing.type: Easing.OutCubic
-      }
+      target: body
+      property: "tuck"
+      duration: Style.duration(tuckMotion.to > 0 ? 156 : 180)
+      easing.type: Easing.OutCubic
     }
 
     x: window.position === "left" ? window.gap - tuck
@@ -894,7 +870,7 @@ PanelWindow {
         submenu: true
         submenuBefore: window.submenuBefore
         highlighted: window.openSubmenu === "position"
-        onHoveredChanged: if (hovered) window.hoverSubmenu("position")
+        onHoveredChanged: if (hovered) window.openSubmenu = "position"
         onTriggered: window.openSubmenu = "position"
       }
 
@@ -905,7 +881,7 @@ PanelWindow {
         submenu: true
         submenuBefore: window.submenuBefore
         highlighted: window.openSubmenu === "layout"
-        onHoveredChanged: if (hovered) window.hoverSubmenu("layout")
+        onHoveredChanged: if (hovered) window.openSubmenu = "layout"
         onTriggered: window.openSubmenu = "layout"
       }
 
@@ -916,8 +892,19 @@ PanelWindow {
         submenu: true
         submenuBefore: window.submenuBefore
         highlighted: window.openSubmenu === "visibility"
-        onHoveredChanged: if (hovered) window.hoverSubmenu("visibility")
+        onHoveredChanged: if (hovered) window.openSubmenu = "visibility"
         onTriggered: window.openSubmenu = "visibility"
+      }
+
+      PopupMenuRow {
+        id: backdropRow
+        visible: window.settingsMenu
+        text: Commons.I18n.t("dock.backdrop")
+        submenu: true
+        submenuBefore: window.submenuBefore
+        highlighted: window.openSubmenu === "backdrop"
+        onHoveredChanged: if (hovered) window.openSubmenu = "backdrop"
+        onTriggered: window.openSubmenu = "backdrop"
       }
 
       PopupMenuRow {
@@ -966,6 +953,7 @@ PanelWindow {
     readonly property Item row: window.openSubmenu === "position" ? positionRow
       : window.openSubmenu === "layout" ? layoutRow
       : window.openSubmenu === "visibility" ? visibilityRow
+      : window.openSubmenu === "backdrop" ? backdropRow
       : null
 
     visible: menu.visible && window.settingsMenu && !!row
@@ -1003,7 +991,7 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["dwindle", Commons.I18n.t("dock.layoutTiling")], ["scrolling", Commons.I18n.t("dock.layoutScrolling")], ["floating", Commons.I18n.t("dock.layoutFloating")]]
+        model: [["dwindle", Commons.I18n.t("dock.layoutTiling")], ["floating", Commons.I18n.t("dock.layoutFloating")], ["scrolling", Commons.I18n.t("dock.layoutScrolling")]]
 
         delegate: PopupMenuRow {
           required property var modelData
@@ -1031,6 +1019,22 @@ PanelWindow {
           checked: !!window.dock && window.dock.visibility === modelData[0]
           onTriggered: {
             Util.execDetached("omarchy-dock visibility " + modelData[0])
+            window.closeMenu()
+          }
+        }
+      }
+
+      Repeater {
+        model: [["on", Commons.I18n.t("dock.backdropOn")], ["off", Commons.I18n.t("dock.backdropOff")]]
+
+        delegate: PopupMenuRow {
+          required property var modelData
+
+          visible: window.openSubmenu === "backdrop"
+          text: modelData[1]
+          checked: window.backdrop === (modelData[0] === "on")
+          onTriggered: {
+            Util.execDetached("omarchy-dock backdrop " + modelData[0])
             window.closeMenu()
           }
         }
