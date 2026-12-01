@@ -37,6 +37,8 @@ Item {
   // (full: the reader already holds all ten fingers)
   property string phase: "idle"
   property string finger: ""
+  // Set when the menu picked a finger. Empty keeps the next free one.
+  property string requestedFinger: ""
   property int stage: 0
   property int stages: 0
   property string hint: ""
@@ -53,7 +55,12 @@ Item {
   // "line", "terminal" or "log" once a run has failed: see the model.
   readonly property string failureKind: phase === "failed" ? Model.failureKind(failure) : ""
 
-  // Registers the next free finger: reads what the reader holds, then starts.
+  function requestFinger(name) {
+    requestedFinger = Model.FINGERS.indexOf(name) !== -1 ? name : ""
+  }
+
+  // Registers the requested finger, or the next free one: reads what the
+  // reader holds, then starts.
   function begin() {
     if (busy) return
     // A cancelled helper that pkexec made root ends in its own time, and a
@@ -84,7 +91,7 @@ Item {
 
   function start() {
     if (run.running) return
-    finger = Model.suggestFinger(enrolled)
+    finger = Model.chooseFinger(enrolled, requestedFinger)
     if (finger === "") {
       phase = "full"
       return

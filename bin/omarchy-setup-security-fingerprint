@@ -1,18 +1,81 @@
 #!/bin/bash
 
 # omarchy:summary=Set up fingerprint authentication for sudo, polkit, and lock screen
-# omarchy:args=[--terminal]
+# omarchy:args=[--finger <name>] [--terminal]
 # omarchy:requires-sudo=true
 
 set -e
+
+# fprintd's finger names, in the order the panel registers them. --finger
+# refuses anything else, so the name can be put into a command line.
+fingers=(right-index-finger left-index-finger right-thumb left-thumb right-middle-finger
+  left-middle-finger right-ring-finger left-ring-finger right-little-finger left-little-finger)
+
+valid_finger() {
+  local candidate
+  for candidate in "${fingers[@]}"; do
+    [[ $candidate == "$1" ]] && return 0
+  done
+  return 1
+}
+
+# 0 when this finger is already enrolled, or when the list can't be read: a
+# failed read is not an empty reader, and setup would delete a print it
+# couldn't see. 1 when fprintd isn't installed yet, or the list shows it free.
+finger_set() {
+  local listed
+  if ! omarchy-cmd-present fprintd-list; then
+    return 1
+  fi
+  if ! listed=$(fprintd-list "$USER" 2>/dev/null); then
+    return 0
+  fi
+  if grep -q "^ - #[0-9]*: ${1}$" <<<"$listed"; then
+    return 0
+  fi
+  return 1
+}
+
+finger=
+if [[ ${1:-} == "--finger" ]]; then
+  finger=${2:-}
+  if ! valid_finger "$finger"; then
+    echo "Usage: omarchy-setup-security-fingerprint [--finger <name>] [--terminal]" >&2
+    exit 1
+  fi
+  shift 2
+fi
+
+# fprintd deletes an enrolled finger when setup starts, and only saves the new
+# one if enrollment finishes. Ask before that, on a terminal the answer can be
+# typed on. Declining leaves the print where it is.
+if [[ -n $finger ]] && finger_set "$finger"; then
+  if [[ ! -t 0 ]]; then
+    relaunch="omarchy-setup-security-fingerprint --finger $finger"
+    [[ ${1:-} == "--terminal" ]] && relaunch+=" --terminal"
+    exec omarchy-launch-floating-terminal-with-presentation "$relaunch"
+  fi
+  echo "Your ${finger//-/ } is already enrolled."
+  echo "Starting setup and stopping before it says Enrolled deletes it from the system."
+  read -r -p "Continue? [y/N] " answer
+  [[ $answer == [yY] ]] || exit 0
+fi
 
 # On the desktop the setup is the full-screen fingerprint panel, which does
 # all of this in the background behind one authorization prompt. --terminal,
 # or a session whose shell doesn't answer (SSH, a console), runs it right here.
 # The menu and the first-run invitation start this with no terminal, so with
 # the panel unavailable (its plugin disabled, say) it opens one for itself.
+# --finger names the finger the panel registers; without it, the panel picks
+# the next free one.
 if [[ ${1:-} != "--terminal" ]]; then
-  if [[ $(omarchy-shell shell summon omarchy.fingerprint 2>/dev/null) == "ok" ]]; then
+  if [[ -n $finger ]]; then
+    if [[ $(omarchy-shell shell summon omarchy.fingerprint "{\"finger\":\"$finger\"}" 2>/dev/null) == "ok" ]]; then
+      exit 0
+    elif [[ ! -t 0 ]]; then
+      exec omarchy-launch-floating-terminal-with-presentation "omarchy-setup-security-fingerprint --finger $finger --terminal"
+    fi
+  elif [[ $(omarchy-shell shell summon omarchy.fingerprint 2>/dev/null) == "ok" ]]; then
     exit 0
   elif [[ ! -t 0 ]]; then
     exec omarchy-launch-floating-terminal-with-presentation "omarchy-setup-security-fingerprint --terminal"
@@ -166,7 +229,11 @@ if [[ -n $enable_hook ]]; then
   authenticate "Confirm it's you again."
 fi
 
-echo -e "\e[32m\nLet's set up your right index finger as the first fingerprint.\e[0m"
+if [[ -n $finger ]]; then
+  echo -e "\e[32m\nLet's set up your ${finger//-/ }.\e[0m"
+else
+  echo -e "\e[32m\nLet's set up your right index finger as the first fingerprint.\e[0m"
+fi
 # A press sensor needs a touch for each sample; a swipe sensor a moving finger.
 # When fprintd can't say which, the prompts name neither. Each line stays short,
 # since the setup terminal wraps a long one mid-word.
@@ -196,7 +263,11 @@ if [[ $(fingerprint_reader name) == "Apple secure enclave fingerprint sensor" ]]
   duplicate_check=1
 fi
 # The filters only print; the exit status is fprintd's.
-sudo fprintd-enroll "$USER" | enroll_progress "$again" "$duplicate_check"
+if [[ -n $finger ]]; then
+  sudo fprintd-enroll -f "$finger" "$USER" | enroll_progress "$again" "$duplicate_check"
+else
+  sudo fprintd-enroll "$USER" | enroll_progress "$again" "$duplicate_check"
+fi
 enroll_status=${PIPESTATUS[0]}
 if (( enroll_status == 0 )); then
   echo -e "\e[32m\nFingerprint enrolled successfully!\e[0m"

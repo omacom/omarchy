@@ -39,6 +39,10 @@ assertEqual(model.progress('verify', 0, 0), 1, 'the print is full while verifyin
 assertEqual(model.suggestFinger([]), 'right-index-finger', 'the first finger is the right index')
 assertEqual(model.suggestFinger(['right-index-finger']), 'left-index-finger', 'an enrolled finger is passed over')
 assertEqual(model.suggestFinger(model.FINGERS), '', 'ten enrolled fingers leave none to register')
+assertEqual(model.chooseFinger([], 'left-thumb'), 'left-thumb', 'a named finger is the one registered')
+assertEqual(model.chooseFinger(['left-thumb'], 'left-thumb'), 'left-thumb', 'a named finger is registered even when it is already enrolled')
+assertEqual(model.chooseFinger(['right-index-finger'], 'nose'), 'left-index-finger', 'an unknown name falls through to the next free finger')
+assertEqual(model.chooseFinger([], ''), 'right-index-finger', 'no named finger keeps the next free one')
 JS
 
 pass "fingerprint panel event model"

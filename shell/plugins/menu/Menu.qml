@@ -147,9 +147,9 @@ Item {
   property int dividerHeight: Style.space(17)
   property bool searchDivider: false
   property int layoutSerial: 0
-  // Menus whose rows carry long labels (font names, kernel packages, snapshot
-  // titles) get the wide card.
-  readonly property var wideMenus: ({ "trigger.capture.screenrecord": true, "appearance.font": true, "update.kernel": true, "system.snapshots": true })
+  // Menus whose rows or heading run long (font names, kernel packages, snapshot
+  // titles, the fingerprint wipe warning) get the wide card.
+  readonly property var wideMenus: ({ "trigger.capture.screenrecord": true, "appearance.font": true, "update.kernel": true, "system.snapshots": true, "setup.security.fingerprint": true })
   property int cardWidth: Math.min(root.dmenuActive ? Style.space(root.dmenuWidth) : (root.wideMenus[root.activeMenu] === true ? Style.space(520) : Style.space(300)), panel.width - Style.gapsOut * 2)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
@@ -390,6 +390,28 @@ Item {
       icon: "\uf1ab",
       volatile: true,
       actionFor: function(value) { return "omarchy-language " + Util.shellQuote(value) }
+    },
+    // The ten fingers, in the order the panel registers them. A row's third
+    // field is its own id when that finger is already enrolled, so it gets the
+    // check. fprintd deletes that print as soon as setup starts.
+    "fingers": {
+      script: "enrolled=$(fprintd-list \"$(id -un)\" 2>/dev/null || true); for f in right-index-finger left-index-finger right-thumb left-thumb right-middle-finger left-middle-finger right-ring-finger left-ring-finger right-little-finger left-little-finger; do mark=; grep -q \"^ - #[0-9]*: ${f}$\" <<<\"$enrolled\" && mark=$f; printf '%s\\t%s\\t%s\\n' \"$f\" \"$f\" \"$mark\"; done",
+      icon: "󰈷",
+      volatile: true,
+      labelFor: function(value) {
+        if (value === "right-index-finger") return Commons.I18n.t("menu.fingerRightIndex")
+        if (value === "left-index-finger") return Commons.I18n.t("menu.fingerLeftIndex")
+        if (value === "right-thumb") return Commons.I18n.t("menu.fingerRightThumb")
+        if (value === "left-thumb") return Commons.I18n.t("menu.fingerLeftThumb")
+        if (value === "right-middle-finger") return Commons.I18n.t("menu.fingerRightMiddle")
+        if (value === "left-middle-finger") return Commons.I18n.t("menu.fingerLeftMiddle")
+        if (value === "right-ring-finger") return Commons.I18n.t("menu.fingerRightRing")
+        if (value === "left-ring-finger") return Commons.I18n.t("menu.fingerLeftRing")
+        if (value === "right-little-finger") return Commons.I18n.t("menu.fingerRightLittle")
+        if (value === "left-little-finger") return Commons.I18n.t("menu.fingerLeftLittle")
+        return value
+      },
+      actionFor: function(value) { return "omarchy-setup-security-fingerprint --finger " + Util.shellQuote(value) }
     }
   })
 

@@ -646,7 +646,8 @@
     "label": "Config"
   },
   "setup.security.fingerprint": {
-    "label": "Fingerprint"
+    "label": "Fingerprint",
+    "title": "Stopping early wipes a set finger"
   },
   "setup.security.fido2": {
     "label": "Fido2"
