@@ -39,6 +39,7 @@ LOCK=${OMARCHY_BOOT_LOCK:-/run/omarchy-boot.lock}
 # (omarchy-update-qualcomm-device-trees); profiles read nothing, so the trees
 # are carried once rather than copied into every profile.
 UKI_CONFIG=${OMARCHY_BOOT_UKI_CONFIG:-/etc/kernel/uki.conf}
+HWIDS=${OMARCHY_BOOT_HWIDS:-/usr/lib/systemd/boot/hwids}
 MAX_SNAPSHOTS=${OMARCHY_BOOT_MAX_SNAPSHOTS:-6}
 MACHINE_ID_FILE=${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}
 LOADER_GUID=4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
@@ -367,8 +368,8 @@ osrel() { # pretty-name order
 # file it names, such as a Snapdragon machine's device trees. Part of the
 # published image's key, so a changed tree reaches the next boot.
 uki_inputs() {
-  local path hwids=/usr/lib/systemd/boot/hwids/x64
-  omarchy-hw-aarch64 && hwids=/usr/lib/systemd/boot/hwids/aa64
+  local path hwids=$HWIDS/x64
+  omarchy-hw-aarch64 && hwids=$HWIDS/aa64
   # ukify reads the hardware IDs here even when uki.conf doesn't name them.
   if [[ -d $hwids ]]; then find -L "$hwids" -type f -exec sha256sum {} + | sort; fi
   [[ -r $UKI_CONFIG ]] || return 0
