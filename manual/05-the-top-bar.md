@@ -110,6 +110,8 @@ omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
+To see CPU and memory usage alongside upload (↑) and download (↓) speeds, run `omarchy plugin enable omarchy.system-stats --after omarchy.workspaces`. The widget updates once a second. Its columns stay the same width as the numbers change, and it uses two rows on narrower horizontal bars.
+
 ## Hiding the bar
 
 `Super + Shift + Space` toggles the bar off and back on without killing the shell — panels and hotkeys keep working, you just get the pixels back. It's also in the menu under **Appearance → Menu Bar → Hide Bar**.

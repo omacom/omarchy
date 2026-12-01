@@ -1,0 +1,2 @@
+module SystemStats
+singleton Samples 1.0 Samples.qml
