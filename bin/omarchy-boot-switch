@@ -148,11 +148,16 @@ started_by_systemd_boot() {
 started_our_loader() {
   local partuuid loader_partuuid image expected
   partuuid=$(esp_partuuid) || return 1
+  [[ $partuuid =~ ^[0-9a-fA-F-]+$ ]] || return 1
   loader_partuuid=$(efivar_string LoaderDevicePartUUID)
   image=$(efivar_string LoaderImageIdentifier)
+  [[ $image != */* ]] || return 1
   image=${image#\\}
   expected=${LOADER_PATH#\\}
-  [[ -n $partuuid && ${loader_partuuid,,} == "${partuuid,,}" && ${image,,} == "${expected,,}" ]]
+  image=${image//\\//}
+  expected=${expected//\\//}
+  # shellcheck disable=SC2053 # AGENTS.md keeps variables unquoted in [[ ]]; RHS values are glob-free
+  [[ ${loader_partuuid,,} == ${partuuid,,} && ${image,,} == ${expected,,} ]]
 }
 
 # --- preflight -----------------------------------------------------------------

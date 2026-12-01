@@ -300,6 +300,8 @@ pass "a failed efibootmgr read stops trial confirmation without falling back"
 for bad_case in \
   '11111111-2222-3333-4444-555555555555|\EFI\systemd\systemd-bootx64.efi|another ESP' \
   'afb14d5f-1582-4ec5-8a76-a32bc3d163d5|\EFI\BOOT\BOOTX64.EFI|fallback loader' \
+  'afb14d5f-1582-4ec5-8a76-a32bc3d163d5|/EFI/systemd/systemd-bootx64.efi|leading forward-slash loader path' \
+  'afb14d5f-1582-4ec5-8a76-a32bc3d163d5|EFI/systemd/systemd-bootx64.efi|forward-slash loader path' \
   '||missing loader variables'; do
   IFS="|" read -r bad_uuid bad_image bad_label <<<"$bad_case"
   new_esp
