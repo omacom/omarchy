@@ -57,6 +57,7 @@ if [[ -n $notice_id && $(cat "$seen_file" 2>/dev/null) != "$notice_id" ]]; then
   restoreFailed) title=$(omarchy-i18n boot.notice.restoreFailed.title) body=$(omarchy-i18n boot.notice.restoreFailed.body "$arg") ;;
   finishNoPackage) title=$(omarchy-i18n boot.notice.finishNoPackage.title) body=$(omarchy-i18n boot.notice.finishNoPackage.body) ;;
   finishInstallFailed) title=$(omarchy-i18n boot.notice.finishInstallFailed.title) body=$(omarchy-i18n boot.notice.finishInstallFailed.body) ;;
+  finishInterrupted) title=$(omarchy-i18n boot.notice.finishInterrupted.title) body=$(omarchy-i18n boot.notice.finishInterrupted.body) ;;
   finishNoRecoveryEntry) title=$(omarchy-i18n boot.notice.finishNoRecoveryEntry.title) body=$(omarchy-i18n boot.notice.finishNoRecoveryEntry.body "$arg") ;;
   switched) title=$(omarchy-i18n boot.notice.switched.title) body=$(omarchy-i18n boot.notice.switched.body) ;;
   esac

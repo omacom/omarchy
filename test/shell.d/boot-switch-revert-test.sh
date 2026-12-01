@@ -191,3 +191,28 @@ state_line=$(grep -n 'store/state\.' "$test_tmp/sync.log" | cut -d: -f1 | head -
   ((backup_loader_line < state_line && backup_conf_line < state_line && backup_esp_dir_line < state_line && backup_dir_line < state_line)) ||
   fail "backup_esp syncs the backup files and directories before writing esp_backed_up" "$(cat "$test_tmp/sync.log")"
 pass "backup_esp flushes loader backups before recording esp_backed_up"
+
+# A Limine boot while promoted fails the switch back to Limine, unless the
+# finish has begun removing Limine: then systemd-boot goes first again.
+mkdir -p "$test_tmp/bin"
+printf '#!/bin/bash\necho "$*" >>"$EFI_LOG"\n' >"$test_tmp/bin/efibootmgr"
+chmod +x "$test_tmp/bin/efibootmgr"
+for final_step in "" packages; do
+  new_esp
+  : >"$test_tmp/efi.log"
+  run 'export PATH='"$test_tmp/bin"':$PATH EFI_LOG='"$test_tmp/efi.log"'
+    state_set phase promoted; state_set loader_entry 0004; state_set boot_order 0001,0002
+    [[ -z "'"$final_step"'" ]] || state_set final_step "'"$final_step"'"
+    started_by_systemd_boot() { return 1; }; boot_current() { echo 0001; }; boot_order() { echo 0001,0004,0002; }
+    confirm' || fail "confirm runs on a Limine boot while promoted (final_step=$final_step)"
+  phase=$(sed -n 's/^phase=//p' "$test_tmp/store/state" | tail -1)
+  notice=$(sed -n 's/^notice_key=//p' "$test_tmp/store/state" | tail -1)
+  if [[ -z $final_step ]]; then
+    [[ $phase == trial-failed && $notice == firmwareKeptLimine ]] || fail "before the finish, a Limine boot fails the switch" "$phase $notice"
+    grep -qx -- '--quiet --bootorder 0001,0002' "$test_tmp/efi.log" || fail "the machine's boot order comes back" "$(cat "$test_tmp/efi.log")"
+  else
+    [[ $phase == promoted && $notice == finishInterrupted ]] || fail "after the finish began, the switch stays promoted" "$phase $notice"
+    grep -qx -- '--quiet --bootorder 0004,0001,0002' "$test_tmp/efi.log" || fail "systemd-boot goes first again" "$(cat "$test_tmp/efi.log")"
+  fi
+done
+pass "a Limine boot while promoted fails the switch only before the finish began removing Limine"

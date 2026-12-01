@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock fonas"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Fonas išjungtas"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Fonas įjungtas"
+  },
+  "update.bootloader": {
+    "label": "Saugus įkroviklis",
+    "description": "Pereiti prie systemd-boot dėl Secure Boot"
   }
 }

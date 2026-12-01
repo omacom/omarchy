@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "پس‌زمینهٔ Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "پس‌زمینه خاموش"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "پس‌زمینه روشن"
+  },
+  "update.bootloader": {
+    "label": "بوت‌لودر امن",
+    "description": "تغییر به systemd-boot برای Secure Boot"
   }
 }

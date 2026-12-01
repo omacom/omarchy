@@ -38,11 +38,16 @@ cat >"$test_tmp/bin/omarchy-boot-backend" <<'SH'
 #!/bin/bash
 echo systemd-boot
 SH
+cat >"$test_tmp/bin/pacman" <<'SH'
+#!/bin/bash
+[[ $1 == "-Qo" && $2 == "--" && $3 == */modules.builtin && -f ${3%modules.builtin}.owned ]]
+SH
 chmod +x "$test_tmp/bin/"*
 
 for kernel in linux-omarchy:7.2.1 linux-lts:6.12.9; do
   mkdir -p "$test_tmp/modules/${kernel#*:}"
   echo "${kernel%%:*}" >"$test_tmp/modules/${kernel#*:}/pkgbase"
+  touch "$test_tmp/modules/${kernel#*:}/.owned"
   printf 'k\n' >"$test_tmp/modules/${kernel#*:}/vmlinuz"
 done
 printf 'from the image\n' >"$test_tmp/prebuilt.img"
@@ -89,6 +94,15 @@ for bad in "" linux-omarchy "=$test_tmp/prebuilt.img" "linux-omarchy="; do
   fi
 done
 pass "--initramfs needs PKGBASE=FILE"
+
+mkdir -p "$test_tmp/modules/7.2.2"
+echo linux-omarchy >"$test_tmp/modules/7.2.2/pkgbase"
+printf 'old kernel\n' >"$test_tmp/modules/7.2.2/vmlinuz"
+rebuild --pacman-install <<<"usr/lib/modules/7.2.1/vmlinuz" ||
+  fail "the pacman rebuild runs after a kernel downgrade" "$(cat "$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == $(printf '%s\n' "mkinitcpio 7.2.1" "import linux-omarchy 7.2.1 built for 7.2.1" sync) ]] ||
+  fail "the pacman rebuild imports only the installed version, not the restored running kernel" "$(cat "$test_tmp/calls")"
+pass "the pacman rebuild imports only the installed kernel after a downgrade"
 
 # omarchy-boot-switch install hands its --initramfs options to the rebuild.
 awk '

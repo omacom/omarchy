@@ -1483,5 +1483,18 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Cúlra an Duga"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Cúlra As"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Cúlra Ar"
+  },
+  "update.bootloader": {
+    "label": "Lódálaí Tosaithe Slán",
+    "description": "Aistrigh go systemd-boot le haghaidh Secure Boot"
   }
 }
