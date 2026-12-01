@@ -152,12 +152,8 @@ assert(
   'app library still restarts the launch delay on each beginLaunchFeedback'
 )
 assert(
-  beginLaunchMatch[1].includes('if (!launchTimeout.running) launchTimeout.start()'),
-  'app library starts launchTimeout only when it is not already running'
-)
-assert(
-  !beginLaunchMatch[1].includes('launchTimeout.restart()'),
-  'app library does not restart launchTimeout (avoids pushing the 15s safety-net forever)'
+  beginLaunchMatch[1].includes('if (!launchTimeout.running || !sameApp) launchTimeout.restart()'),
+  'app library restarts the launch deadline only when it is stopped or the app changed'
 )
 
 const openMatch = menuQml.match(/function openExistingMenu\(initialMenu\) \{([\s\S]*?)\n  \}/)
