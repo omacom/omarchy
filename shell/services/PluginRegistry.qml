@@ -31,6 +31,7 @@ QtObject {
   property bool scanning: false
   property bool rescanQueued: false
   property bool destroying: false
+  property bool safeMode: Quickshell.env("OMARCHY_SHELL_SAFE_MODE") === "1"
   property string lastEnableError: ""
 
   signal pluginsChanged()
@@ -124,8 +125,13 @@ QtObject {
     }
   }
 
+  function isWithheld(manifest) {
+    return safeMode && Util.isPlainObject(manifest) && manifest.__isFirstParty !== true
+  }
+
   function entryPointUrl(manifest, kind) {
     if (!Util.isPlainObject(manifest)) return ""
+    if (isWithheld(manifest)) return ""
     var ep = manifest.entryPoints ? manifest.entryPoints[kind] : null
     if (!ep) return ""
     var dir = manifest.__sourceDir || ""
@@ -159,14 +165,15 @@ QtObject {
     var manifest = installedPlugins[key]
     var config = shellConfigProvider ? shellConfigProvider() : null
     if (manifest) {
+      if (isWithheld(manifest)) return false
       if (Array.isArray(manifest.kinds) && manifest.kinds.indexOf("bar") !== -1) {
         var selectedBar = ""
         if (Util.isPlainObject(config) && Util.isPlainObject(config.bar))
           selectedBar = Util.canonicalWidgetId(String(config.bar.id || ""))
-        if (!selectedBar) selectedBar = "omarchy.bar"
+        if (!selectedBar || isWithheld(installedPlugins[selectedBar])) selectedBar = "omarchy.bar"
         return selectedBar === key
       }
-      if (isDisabled(config, key)) return false
+      if (isDisabled(config, key) && !heldOffByWithheldClone(config, key)) return false
       if (manifest.__isFirstParty) return true
     }
     return findEntryLocation(config, key).found
@@ -175,6 +182,21 @@ QtObject {
   function isDisabled(config, id) {
     return Util.isPlainObject(config) && Array.isArray(config.disabledPlugins)
       && config.disabledPlugins.indexOf(Util.canonicalWidgetId(String(id))) !== -1
+  }
+
+  function heldOffByWithheldClone(config, id) {
+    if (!Util.isPlainObject(config)) return false
+    var key = Util.canonicalWidgetId(String(id || ""))
+    if (!key) return false
+    for (var candidate in installedPlugins) {
+      var manifest = installedPlugins[candidate]
+      if (!isWithheld(manifest)) continue
+      var metadata = Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+      if (!metadata) continue
+      if (Util.canonicalWidgetId(String(metadata.clonedFrom || "")) !== key) continue
+      if (cloneShouldRestoreSource(config, candidate)) return true
+    }
+    return false
   }
 
   function resolveEnabledId(id) {

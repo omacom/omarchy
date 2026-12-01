@@ -6,6 +6,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
 launch_pid=""
+wait_pids="$test_tmp/wait.pids"
+send_pids="$test_tmp/send.pids"
 
 # A supervisor that fails to stop would hang the run instead of failing it.
 cleanup() {
@@ -14,6 +16,14 @@ cleanup() {
     kill -KILL "$launch_pid" 2>/dev/null || true
     wait "$launch_pid" 2>/dev/null || true
   fi
+  local pid_file pid
+  for pid_file in "$wait_pids" "$send_pids"; do
+    if [[ -f $pid_file ]]; then
+      while IFS= read -r pid; do
+        [[ $pid =~ ^[0-9]+$ ]] && kill -TERM "$pid" 2>/dev/null || true
+      done <"$pid_file"
+    fi
+  done
   rm -rf "$test_tmp"
 }
 trap cleanup EXIT
@@ -53,6 +63,7 @@ printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s background=%
   "${QS_DISABLE_CRASH_HANDLER:-unset}" "${QT_QPA_PLATFORMTHEME-unset}" \
   "${QT_NO_XDG_DESKTOP_PORTAL:-unset}" "${OMARCHY_STARTUP_BACKGROUND:-unset}" \
   "${OMARCHY_STARTUP_COVER_IMAGE-unset}" >>"$OMARCHY_TEST_QS_ENV_LOG"
+printf '%s\n' "${OMARCHY_SHELL_SAFE_MODE-unset}" >>"${OMARCHY_TEST_QS_SAFE_MODE_LOG:-/dev/null}"
 
 launches=$(wc -l <"$OMARCHY_TEST_QS_LOG")
 status=$(awk -v n="$launches" 'NR == n { print; found = 1 } END { if (!found) print "0" }' <<<"$OMARCHY_TEST_QS_STATUSES")
@@ -97,45 +108,126 @@ cat >"$fake_bin/logger" <<'SH'
 
 shift 2
 printf '%s\n' "$*" >>"$OMARCHY_TEST_LOGGER_LOG"
+if [[ ${OMARCHY_TEST_TERM_ON_FALLBACK:-0} == "1" && $* == *"safe mode"* ]]; then
+  kill -TERM "$PPID"
+fi
 SH
 
-chmod +x "$fake_bin/quickshell" "$fake_bin/systemd-cat" "$fake_bin/hyprctl" "$fake_bin/logger"
+cat >"$fake_bin/omarchy-notification-wait" <<'SH'
+#!/bin/bash
+
+printf '%s\n' "$*" >>"${OMARCHY_TEST_WAIT_LOG:-/dev/null}"
+[[ -n ${OMARCHY_TEST_ANNOUNCE_ORDER_LOG:-} ]] && printf 'wait\n' >>"$OMARCHY_TEST_ANNOUNCE_ORDER_LOG"
+[[ -n ${OMARCHY_TEST_WAIT_PIDS:-} ]] && printf '%s\n' "$$" >>"$OMARCHY_TEST_WAIT_PIDS"
+
+if [[ -n ${OMARCHY_TEST_WAIT_GATE:-} ]]; then
+  deadline=$((SECONDS + 10))
+  while (( SECONDS < deadline )) && [[ ! -e $OMARCHY_TEST_WAIT_GATE ]]; do
+    sleep 0.05
+  done
+fi
+
+exit "${OMARCHY_TEST_WAIT_STATUS:-0}"
+SH
+
+cat >"$fake_bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+
+if [[ -n ${OMARCHY_TEST_SEND_GATE:-} ]]; then
+  [[ -n ${OMARCHY_TEST_SEND_PIDS:-} ]] && printf '%s\n' "$$" >>"$OMARCHY_TEST_SEND_PIDS"
+  deadline=$((SECONDS + 10))
+  while (( SECONDS < deadline )) && [[ ! -e $OMARCHY_TEST_SEND_GATE ]]; do
+    sleep 0.05
+  done
+fi
+
+printf '%s\n' "$*" >>"${OMARCHY_TEST_SEND_LOG:-/dev/null}"
+[[ -n ${OMARCHY_TEST_ANNOUNCE_ORDER_LOG:-} ]] && printf 'send\n' >>"$OMARCHY_TEST_ANNOUNCE_ORDER_LOG"
+exit "${OMARCHY_TEST_SEND_STATUS:-0}"
+SH
+
+chmod +x "$fake_bin/quickshell" "$fake_bin/systemd-cat" "$fake_bin/hyprctl" "$fake_bin/logger" \
+  "$fake_bin/omarchy-notification-wait" "$fake_bin/omarchy-notification-send"
 
 qs_log="$test_tmp/quickshell.log"
 qs_env_log="$test_tmp/quickshell-env.log"
+qs_safe_mode_log="$test_tmp/quickshell-safe-mode.log"
 logger_log="$test_tmp/logger.log"
+wait_log="$test_tmp/wait.log"
+send_log="$test_tmp/send.log"
+announce_order_log="$test_tmp/announce-order.log"
 qs_terminated="$test_tmp/quickshell-terminated"
 hyprctl_misses="$test_tmp/hyprctl-misses"
 cover_log="$test_tmp/cover.log"
 cover_env_log="$test_tmp/cover-env.log"
 
 launch_shell() {
+  local statuses="$1"
+  local compositor_gone="${2:-0}"
+  local misses="${3:-0}"
+  shift $(( $# < 3 ? $# : 3 ))
+
   : >"$qs_log"
   : >"$qs_env_log"
+  : >"$qs_safe_mode_log"
   : >"$logger_log"
+  : >"$wait_log"
+  : >"$send_log"
+  : >"$announce_order_log"
   : >"$cover_log"
   : >"$cover_env_log"
 
-  PATH="$fake_bin:$PATH" \
-  HOME="$launch_home" \
-  XDG_RUNTIME_DIR="$launch_runtime" \
-  OMARCHY_PATH="$shell_root" \
-  OMARCHY_SESSION_ID=test-session \
-  OMARCHY_TEST_COVER_LOG="$cover_log" \
-  OMARCHY_TEST_COVER_ENV_LOG="$cover_env_log" \
-  OMARCHY_TEST_QS_LOG="$qs_log" \
-  OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
-  OMARCHY_TEST_QS_STATUSES="$1" \
-  OMARCHY_TEST_COMPOSITOR_GONE="${2:-0}" \
-  OMARCHY_TEST_LOGGER_LOG="$logger_log" \
-  OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
-  OMARCHY_TEST_HYPRCTL_MISSES="${3:-0}" \
-  OMARCHY_TEST_HYPRCTL_MISS_COUNT="$hyprctl_misses" \
-    timeout 30 "$launch_shell_bin"
+  env -u OMARCHY_SHELL_SAFE_MODE \
+    PATH="$fake_bin:$PATH" \
+    HOME="$launch_home" \
+    XDG_RUNTIME_DIR="$launch_runtime" \
+    OMARCHY_PATH="$shell_root" \
+    OMARCHY_SESSION_ID=test-session \
+    OMARCHY_TEST_COVER_LOG="$cover_log" \
+    OMARCHY_TEST_COVER_ENV_LOG="$cover_env_log" \
+    OMARCHY_TEST_QS_LOG="$qs_log" \
+    OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
+    OMARCHY_TEST_QS_SAFE_MODE_LOG="$qs_safe_mode_log" \
+    OMARCHY_TEST_QS_STATUSES="$statuses" \
+    OMARCHY_TEST_COMPOSITOR_GONE="$compositor_gone" \
+    OMARCHY_TEST_LOGGER_LOG="$logger_log" \
+    OMARCHY_TEST_WAIT_LOG="$wait_log" \
+    OMARCHY_TEST_SEND_LOG="$send_log" \
+    OMARCHY_TEST_ANNOUNCE_ORDER_LOG="$announce_order_log" \
+    OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
+    OMARCHY_TEST_HYPRCTL_MISSES="$misses" \
+    OMARCHY_TEST_HYPRCTL_MISS_COUNT="$hyprctl_misses" \
+    timeout 30 "$launch_shell_bin" "$@"
 }
 
 launches() {
   wc -l <"$qs_log" | tr -d ' '
+}
+
+safe_mode_values() {
+  tr '\n' ' ' <"$qs_safe_mode_log" | sed 's/ $//'
+}
+
+wait_for_nonempty() {
+  local file="$1"
+  local steps="${2:-100}"
+  local waited
+
+  for (( waited = 0; waited < steps; waited++ )); do
+    [[ -s $file ]] && return 0
+    sleep 0.05
+  done
+
+  [[ -s $file ]]
+}
+
+install_plugin_fixture() {
+  mkdir -p "$launch_home/.config/omarchy/plugins/crashy"
+  printf '{}\n' >"$launch_home/.config/omarchy/plugins/crashy/manifest.json"
+}
+
+remove_plugin_fixture() {
+  rm -rf "$launch_home/.config/omarchy/plugins"
 }
 
 launch_shell '0' || fail "a clean launch succeeds"
@@ -214,16 +306,24 @@ pass "a compositor too busy to answer is not mistaken for one that is gone"
 # A signal mid-backoff only reaches the trap once the sleep is over.
 : >"$qs_log"
 : >"$qs_env_log"
+: >"$qs_safe_mode_log"
 : >"$logger_log"
 
-PATH="$fake_bin:$PATH" \
-OMARCHY_PATH="$shell_root" \
-OMARCHY_TEST_QS_LOG="$qs_log" \
-OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
-OMARCHY_TEST_QS_STATUSES=$'255\n0' \
-OMARCHY_TEST_COMPOSITOR_GONE=0 \
-OMARCHY_TEST_LOGGER_LOG="$logger_log" \
-OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
+env -u OMARCHY_SHELL_SAFE_MODE \
+  PATH="$fake_bin:$PATH" \
+  HOME="$launch_home" \
+  XDG_RUNTIME_DIR="$launch_runtime" \
+  OMARCHY_PATH="$shell_root" \
+  OMARCHY_SESSION_ID=test-session \
+  OMARCHY_TEST_QS_LOG="$qs_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
+  OMARCHY_TEST_QS_SAFE_MODE_LOG="$qs_safe_mode_log" \
+  OMARCHY_TEST_QS_STATUSES=$'255\n0' \
+  OMARCHY_TEST_COMPOSITOR_GONE=0 \
+  OMARCHY_TEST_LOGGER_LOG="$logger_log" \
+  OMARCHY_TEST_WAIT_LOG="$wait_log" \
+  OMARCHY_TEST_SEND_LOG="$send_log" \
+  OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
   "$launch_shell_bin" &
 launch_pid=$!
 
@@ -242,17 +342,25 @@ pass "a signal during backoff stops the supervisor before it relaunches"
 # Stopping the launcher used to stop the shell, back when it exec'd Quickshell.
 : >"$qs_log"
 : >"$qs_env_log"
+: >"$qs_safe_mode_log"
 : >"$logger_log"
 rm -f "$qs_terminated"
 
-PATH="$fake_bin:$PATH" \
-OMARCHY_PATH="$shell_root" \
-OMARCHY_TEST_QS_LOG="$qs_log" \
-OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
-OMARCHY_TEST_QS_STATUSES='run' \
-OMARCHY_TEST_COMPOSITOR_GONE=0 \
-OMARCHY_TEST_LOGGER_LOG="$logger_log" \
-OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
+env -u OMARCHY_SHELL_SAFE_MODE \
+  PATH="$fake_bin:$PATH" \
+  HOME="$launch_home" \
+  XDG_RUNTIME_DIR="$launch_runtime" \
+  OMARCHY_PATH="$shell_root" \
+  OMARCHY_SESSION_ID=test-session \
+  OMARCHY_TEST_QS_LOG="$qs_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
+  OMARCHY_TEST_QS_SAFE_MODE_LOG="$qs_safe_mode_log" \
+  OMARCHY_TEST_QS_STATUSES='run' \
+  OMARCHY_TEST_COMPOSITOR_GONE=0 \
+  OMARCHY_TEST_LOGGER_LOG="$logger_log" \
+  OMARCHY_TEST_WAIT_LOG="$wait_log" \
+  OMARCHY_TEST_SEND_LOG="$send_log" \
+  OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
   "$launch_shell_bin" &
 launch_pid=$!
 
@@ -274,3 +382,328 @@ launch_pid=""
 [[ -f $qs_terminated ]] || fail "the running shell is signalled when the supervisor is"
 [[ $(launches) == 1 ]] || fail "the signalled shell is not relaunched" "$(<"$qs_log")"
 pass "stopping the supervisor stops the shell it is watching"
+
+# Two crashes are below the threshold even when plugins are installed.
+install_plugin_fixture
+launch_shell $'255\n255\n0' || fail "two crashes recover without safe mode"
+[[ $(launches) == 3 ]] || fail "two crashes take three launches" "$(<"$qs_log")"
+[[ $(safe_mode_values) == "0 0 0" ]] || fail "two crashes stay out of safe mode" "$(safe_mode_values)"
+wait_for_nonempty "$send_log" 10 && fail "two crashes send no safe mode announcement" "$(<"$send_log")"
+pass "two crashes with third-party plugins installed stay out of safe mode"
+
+# Safe mode: three crashes with a third-party plugin installed switch to safe
+# mode and announce it once.
+launch_shell $'255\n255\n255\n0' || fail "a crash loop with third-party plugins recovers in safe mode"
+[[ $(launches) == 4 ]] || fail "safe mode triggers on the fourth launch after three crashes" "$(<"$qs_log")"
+[[ $(safe_mode_values) == "0 0 0 1" ]] || fail "safe mode turns on only for the fourth launch" "$(safe_mode_values)"
+grep -F 'safe mode' "$logger_log" >/dev/null || fail "entering safe mode is recorded in the journal" "$(<"$logger_log")"
+pass "a crash loop with third-party plugins installed falls back to safe mode"
+
+wait_for_nonempty "$send_log" 100 || fail "safe mode sends a notification" "$(<"$wait_log")"
+[[ $(wc -l <"$send_log" | tr -d ' ') == 1 ]] || fail "safe mode sends exactly one notification" "$(<"$send_log")"
+send_line=$(<"$send_log")
+[[ $send_line == *"--sticky"* ]] || fail "safe mode notification is sticky" "$send_line"
+[[ $send_line == *"--transient"* ]] || fail "safe mode notification is transient" "$send_line"
+[[ $send_line == *"Shell started in safe mode"* ]] || fail "safe mode notification names safe mode" "$send_line"
+[[ $send_line == *"--action Disable a plugin omarchy-menu-plugin disable"* ]] || fail "safe mode notification offers disabling a plugin" "$send_line"
+[[ $send_line == *"--action Remove a plugin omarchy-menu-plugin remove"* ]] || fail "safe mode notification offers removing a plugin" "$send_line"
+[[ -s $wait_log ]] || fail "safe mode waits for the notification server"
+[[ $(tr '\n' ' ' <"$announce_order_log" | sed 's/ $//') == "wait send" ]] ||
+  fail "safe mode waits for notifications before sending" "$(<"$announce_order_log")"
+pass "safe mode is announced once"
+
+# A shell that keeps crashing even in safe mode exhausts the safe-mode budget.
+launch_shell $'255\n255\n255\n255\n255\n255\n255\n255\n255\n255\n255\n255' && fail "a shell that keeps dying in safe mode must exit non-zero"
+[[ $(launches) == 9 ]] || fail "safe mode gets its own five-relaunch budget" "$(<"$qs_log")"
+[[ $(safe_mode_values) == "0 0 0 1 1 1 1 1 1" ]] || fail "launches 4 through 9 run in safe mode" "$(safe_mode_values)"
+grep -F 'Giving up' "$logger_log" >/dev/null || fail "giving up in safe mode is recorded in the journal" "$(<"$logger_log")"
+wait_for_nonempty "$send_log" 40 || true
+(( $(wc -l <"$send_log") <= 1 )) || fail "safe mode is announced at most once even if it keeps dying" "$(<"$send_log")"
+pass "a shell that keeps dying in safe mode is given up on"
+remove_plugin_fixture
+
+# Without a valid third-party manifest, safe mode never engages.
+assert_no_safe_mode_fallback() {
+  local label="$1"
+  launch_shell $'255\n255\n255\n255\n255\n255\n255\n255' && fail "$label: keeps dying must exit non-zero"
+  [[ $(launches) == 6 ]] || fail "$label: stops after 6 launches" "$(<"$qs_log")"
+  [[ $(safe_mode_values) == "0 0 0 0 0 0" ]] || fail "$label: every launch stays out of safe mode" "$(safe_mode_values)"
+  [[ ! -s $send_log ]] || fail "$label: sends no safe mode notification" "$(<"$send_log")"
+  ! grep -F 'safe mode' "$logger_log" >/dev/null || fail "$label: logs no safe mode transition" "$(<"$logger_log")"
+}
+
+remove_plugin_fixture
+assert_no_safe_mode_fallback "no plugin dir"
+
+mkdir -p "$launch_home/.config/omarchy/plugins/.staging"
+printf '{}\n' >"$launch_home/.config/omarchy/plugins/.staging/manifest.json"
+assert_no_safe_mode_fallback "hidden plugin dir"
+
+remove_plugin_fixture
+mkdir -p "$launch_home/.config/omarchy/plugins/broken/manifest.json"
+assert_no_safe_mode_fallback "directory manifest.json"
+remove_plugin_fixture
+pass "a crash loop without third-party plugins never enters safe mode"
+
+# Explicit --safe-mode or OMARCHY_SHELL_SAFE_MODE=1 starts in safe mode without
+# announcing; any other inherited value stays at 0.
+remove_plugin_fixture
+launch_shell '0' 0 0 --safe-mode || fail "--safe-mode launch succeeds"
+[[ $(launches) == 1 ]] || fail "--safe-mode launches once" "$(<"$qs_log")"
+[[ $(safe_mode_values) == "1" ]] || fail "--safe-mode passes OMARCHY_SHELL_SAFE_MODE=1" "$(safe_mode_values)"
+wait_for_nonempty "$send_log" 10 && fail "--safe-mode must not send an announcement" "$(<"$send_log")"
+
+run_with_inherited_safe_mode() {
+  local inherited="$1"
+  : >"$qs_log"
+  : >"$qs_env_log"
+  : >"$qs_safe_mode_log"
+  : >"$logger_log"
+  : >"$wait_log"
+  : >"$send_log"
+  : >"$announce_order_log"
+
+  OMARCHY_SHELL_SAFE_MODE="$inherited" \
+    PATH="$fake_bin:$PATH" \
+    HOME="$launch_home" \
+    XDG_RUNTIME_DIR="$launch_runtime" \
+    OMARCHY_PATH="$shell_root" \
+    OMARCHY_SESSION_ID=test-session \
+    OMARCHY_TEST_COVER_LOG="$cover_log" \
+    OMARCHY_TEST_COVER_ENV_LOG="$cover_env_log" \
+    OMARCHY_TEST_QS_LOG="$qs_log" \
+    OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
+    OMARCHY_TEST_QS_SAFE_MODE_LOG="$qs_safe_mode_log" \
+    OMARCHY_TEST_QS_STATUSES='0' \
+    OMARCHY_TEST_COMPOSITOR_GONE=0 \
+    OMARCHY_TEST_LOGGER_LOG="$logger_log" \
+    OMARCHY_TEST_WAIT_LOG="$wait_log" \
+    OMARCHY_TEST_SEND_LOG="$send_log" \
+    OMARCHY_TEST_ANNOUNCE_ORDER_LOG="$announce_order_log" \
+    OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
+    timeout 30 "$launch_shell_bin"
+}
+
+run_with_inherited_safe_mode "1" || fail "inherited OMARCHY_SHELL_SAFE_MODE=1 succeeds"
+[[ $(launches) == 1 ]] || fail "inherited 1 launches once" "$(<"$qs_log")"
+[[ $(safe_mode_values) == "1" ]] || fail "inherited OMARCHY_SHELL_SAFE_MODE=1 enables safe mode" "$(safe_mode_values)"
+wait_for_nonempty "$send_log" 10 && fail "inherited OMARCHY_SHELL_SAFE_MODE=1 must not send an announcement" "$(<"$send_log")"
+
+for non_one in "0" "true" "" " "; do
+  run_with_inherited_safe_mode "$non_one" || fail "inherited OMARCHY_SHELL_SAFE_MODE='$non_one' succeeds"
+  [[ $(launches) == 1 ]] || fail "inherited '$non_one' launches once" "$(<"$qs_log")"
+  [[ $(safe_mode_values) == "0" ]] || fail "inherited OMARCHY_SHELL_SAFE_MODE='$non_one' stays out of safe mode" "$(safe_mode_values)"
+done
+pass "--safe-mode starts the shell in safe mode without an announcement"
+
+# The background announcement never delays or fails the supervisor.
+install_plugin_fixture
+wait_gate_7a="$test_tmp/wait-gate-7a"
+rm -f "$wait_gate_7a"
+: >"$wait_pids"
+OMARCHY_TEST_WAIT_GATE="$wait_gate_7a" OMARCHY_TEST_WAIT_PIDS="$wait_pids" \
+  launch_shell $'255\n255\n255\n0' || fail "blocked waiter must not fail the supervisor"
+[[ $(launches) == 4 ]] || fail "blocked waiter must not stop relaunches" "$(<"$qs_log")"
+[[ ! -s $send_log ]] || fail "send waits for the waiter gate" "$(<"$send_log")"
+touch "$wait_gate_7a"
+wait_for_nonempty "$send_log" 100 || fail "unblocked waiter delivers the announcement" "$(<"$wait_log")"
+[[ $(wc -l <"$send_log" | tr -d ' ') == 1 ]] || fail "unblocked waiter sends one line" "$(<"$send_log")"
+
+OMARCHY_TEST_WAIT_STATUS=1 \
+  launch_shell $'255\n255\n255\n0' || fail "failed waiter must not fail the supervisor"
+[[ $(launches) == 4 ]] || fail "failed waiter still completes 4 launches" "$(<"$qs_log")"
+wait_for_nonempty "$wait_log" 100 || fail "failed waiter was invoked"
+wait_for_nonempty "$send_log" 10 && fail "failed waiter must send nothing" "$(<"$send_log")"
+
+OMARCHY_TEST_SEND_STATUS=1 \
+  launch_shell $'255\n255\n255\n0' || fail "failed notification send must not fail the supervisor"
+[[ $(launches) == 4 ]] || fail "failed notification send still completes 4 launches" "$(<"$qs_log")"
+wait_for_nonempty "$send_log" 100 || fail "failed notification send was attempted"
+[[ $(wc -l <"$send_log" | tr -d ' ') == 1 ]] || fail "failed notification send logged one attempt" "$(<"$send_log")"
+pass "the safe mode announcement never holds up or fails the supervisor"
+
+# Stopping the supervisor cancels a pending announcement and stops its waiter.
+wait_gate_8="$test_tmp/wait-gate-8"
+rm -f "$wait_gate_8" "$qs_terminated"
+: >"$qs_log"
+: >"$qs_env_log"
+: >"$qs_safe_mode_log"
+: >"$logger_log"
+: >"$wait_log"
+: >"$send_log"
+: >"$announce_order_log"
+: >"$wait_pids"
+
+env -u OMARCHY_SHELL_SAFE_MODE \
+  PATH="$fake_bin:$PATH" \
+  HOME="$launch_home" \
+  XDG_RUNTIME_DIR="$launch_runtime" \
+  OMARCHY_PATH="$shell_root" \
+  OMARCHY_SESSION_ID=test-session \
+  OMARCHY_TEST_QS_LOG="$qs_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
+  OMARCHY_TEST_QS_SAFE_MODE_LOG="$qs_safe_mode_log" \
+  OMARCHY_TEST_QS_STATUSES=$'255\n255\n255\nrun' \
+  OMARCHY_TEST_COMPOSITOR_GONE=0 \
+  OMARCHY_TEST_LOGGER_LOG="$logger_log" \
+  OMARCHY_TEST_WAIT_LOG="$wait_log" \
+  OMARCHY_TEST_WAIT_PIDS="$wait_pids" \
+  OMARCHY_TEST_WAIT_GATE="$wait_gate_8" \
+  OMARCHY_TEST_SEND_LOG="$send_log" \
+  OMARCHY_TEST_ANNOUNCE_ORDER_LOG="$announce_order_log" \
+  OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
+  "$launch_shell_bin" &
+launch_pid=$!
+
+for (( waited = 0; waited < 100; waited++ )); do
+  [[ $(launches) == 4 ]] && break
+  sleep 0.05
+done
+[[ $(launches) == 4 ]] || fail "safe mode shell launched before TERM" "$(<"$qs_log")"
+
+wait_for_nonempty "$wait_pids" 100 || fail "notification waiter recorded its pid before TERM"
+waiter_pid=$(tail -n 1 "$wait_pids")
+
+kill -TERM "$launch_pid"
+for (( waited = 0; waited < 100; waited++ )); do
+  kill -0 "$launch_pid" 2>/dev/null || break
+  sleep 0.05
+done
+kill -0 "$launch_pid" 2>/dev/null && fail "signalled supervisor exited promptly with a pending announcement"
+wait "$launch_pid" 2>/dev/null || true
+launch_pid=""
+
+for (( waited = 0; waited < 40; waited++ )); do
+  kill -0 "$waiter_pid" 2>/dev/null || break
+  sleep 0.05
+done
+kill -0 "$waiter_pid" 2>/dev/null && fail "stopping the supervisor stops its pending notification waiter"
+
+touch "$wait_gate_8"
+wait_for_nonempty "$send_log" 20 && fail "cancelled announcement must not send after gate opens" "$(<"$send_log")"
+remove_plugin_fixture
+pass "stopping the supervisor cancels a pending safe mode announcement"
+
+# A stop arriving during the fallback transition does not leave an uncancelled
+# announcement behind.
+install_plugin_fixture
+wait_gate_9="$test_tmp/wait-gate-9"
+rm -f "$wait_gate_9" "$qs_terminated"
+: >"$qs_log"
+: >"$qs_env_log"
+: >"$qs_safe_mode_log"
+: >"$logger_log"
+: >"$wait_log"
+: >"$send_log"
+: >"$announce_order_log"
+: >"$wait_pids"
+
+env -u OMARCHY_SHELL_SAFE_MODE \
+  PATH="$fake_bin:$PATH" \
+  HOME="$launch_home" \
+  XDG_RUNTIME_DIR="$launch_runtime" \
+  OMARCHY_PATH="$shell_root" \
+  OMARCHY_SESSION_ID=test-session \
+  OMARCHY_TEST_QS_LOG="$qs_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
+  OMARCHY_TEST_QS_SAFE_MODE_LOG="$qs_safe_mode_log" \
+  OMARCHY_TEST_QS_STATUSES=$'255\n255\n255\nrun' \
+  OMARCHY_TEST_COMPOSITOR_GONE=0 \
+  OMARCHY_TEST_LOGGER_LOG="$logger_log" \
+  OMARCHY_TEST_TERM_ON_FALLBACK=1 \
+  OMARCHY_TEST_WAIT_LOG="$wait_log" \
+  OMARCHY_TEST_WAIT_PIDS="$wait_pids" \
+  OMARCHY_TEST_WAIT_GATE="$wait_gate_9" \
+  OMARCHY_TEST_SEND_LOG="$send_log" \
+  OMARCHY_TEST_ANNOUNCE_ORDER_LOG="$announce_order_log" \
+  OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
+  "$launch_shell_bin" &
+launch_pid=$!
+
+for (( waited = 0; waited < 60; waited++ )); do
+  kill -0 "$launch_pid" 2>/dev/null || break
+  sleep 0.05
+done
+kill -0 "$launch_pid" 2>/dev/null && fail "stop during fallback exits within deadline"
+wait "$launch_pid" || fail "stop during fallback exits cleanly"
+launch_pid=""
+
+[[ $(launches) == 3 ]] || fail "stop during fallback does not launch a fourth shell" "$(<"$qs_log")"
+[[ $(safe_mode_values) == "0 0 0" ]] || fail "stop during fallback never launches safe mode" "$(safe_mode_values)"
+
+touch "$wait_gate_9"
+wait_for_nonempty "$send_log" 20 && fail "stop during fallback sends no announcement" "$(<"$send_log")"
+while IFS= read -r pid; do
+  [[ $pid =~ ^[0-9]+$ ]] || continue
+  kill -0 "$pid" 2>/dev/null && fail "stop during fallback leaves no waiter running"
+done <"$wait_pids"
+remove_plugin_fixture
+pass "a stop during the fallback starts no announcement"
+
+# A second stop signal while reaping the announcement must not leave the
+# announcement running after the supervisor exits.
+install_plugin_fixture
+send_gate_10="$test_tmp/send-gate-10"
+rm -f "$send_gate_10" "$qs_terminated"
+: >"$qs_log"
+: >"$qs_env_log"
+: >"$qs_safe_mode_log"
+: >"$logger_log"
+: >"$wait_log"
+: >"$send_log"
+: >"$announce_order_log"
+: >"$send_pids"
+
+env -u OMARCHY_SHELL_SAFE_MODE \
+  PATH="$fake_bin:$PATH" \
+  HOME="$launch_home" \
+  XDG_RUNTIME_DIR="$launch_runtime" \
+  OMARCHY_PATH="$shell_root" \
+  OMARCHY_SESSION_ID=test-session \
+  OMARCHY_TEST_QS_LOG="$qs_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
+  OMARCHY_TEST_QS_SAFE_MODE_LOG="$qs_safe_mode_log" \
+  OMARCHY_TEST_QS_STATUSES=$'255\n255\n255\nrun' \
+  OMARCHY_TEST_COMPOSITOR_GONE=0 \
+  OMARCHY_TEST_LOGGER_LOG="$logger_log" \
+  OMARCHY_TEST_WAIT_LOG="$wait_log" \
+  OMARCHY_TEST_SEND_LOG="$send_log" \
+  OMARCHY_TEST_SEND_PIDS="$send_pids" \
+  OMARCHY_TEST_SEND_GATE="$send_gate_10" \
+  OMARCHY_TEST_ANNOUNCE_ORDER_LOG="$announce_order_log" \
+  OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
+  "$launch_shell_bin" &
+launch_pid=$!
+
+for (( waited = 0; waited < 100; waited++ )); do
+  [[ $(launches) == 4 ]] && break
+  sleep 0.05
+done
+[[ $(launches) == 4 ]] || fail "safe mode shell launched before double TERM" "$(<"$qs_log")"
+
+wait_for_nonempty "$send_pids" 100 || fail "notification sender recorded its pid before double TERM"
+sender_pid=$(tail -n 1 "$send_pids")
+
+kill -TERM "$launch_pid"
+sleep 0.2
+kill -TERM "$launch_pid" 2>/dev/null || true
+
+for (( waited = 0; waited < 60; waited++ )); do
+  kill -0 "$launch_pid" 2>/dev/null || break
+  sleep 0.05
+done
+kill -0 "$launch_pid" 2>/dev/null && fail "double TERM exits supervisor within deadline"
+wait "$launch_pid" 2>/dev/null || true
+launch_pid=""
+
+for (( waited = 0; waited < 40; waited++ )); do
+  kill -0 "$sender_pid" 2>/dev/null || break
+  sleep 0.05
+done
+kill -0 "$sender_pid" 2>/dev/null && fail "double TERM stops the pending notification sender"
+[[ ! -s $send_log ]] || fail "double TERM cancels notification before send" "$(<"$send_log")"
+
+touch "$send_gate_10"
+wait_for_nonempty "$send_log" 20 && fail "cancelled sender must not send after gate opens" "$(<"$send_log")"
+remove_plugin_fixture
+pass "a second stop signal still reaps the announcement"
