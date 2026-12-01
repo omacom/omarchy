@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "चलिए आपकी मशीन सेट अप करें...",
   "setupForm.passwordBlank": "आपका पासवर्ड खाली नहीं हो सकता!",
   "setupForm.passwordMismatch": "पासवर्ड मेल नहीं खाए!",
-  "setupForm.passwordPlaceholder": "उपयोगकर्ता + root, और सक्षम होने पर डिस्क एन्क्रिप्शन के लिए उपयोग होता है",
+  "setupForm.passwordPlaceholder": "उपयोगकर्ता + root, और डिस्क एन्क्रिप्शन के लिए",
   "setupForm.passwordPrompt": "पासवर्ड> ",
   "setupForm.reviewChange": "नहीं, इसे बदलें",
   "setupForm.reviewField": "फ़ील्ड",

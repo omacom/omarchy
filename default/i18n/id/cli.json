@@ -375,7 +375,7 @@
   "setupForm.machineIntro": "Mari atur komputer Anda...",
   "setupForm.passwordBlank": "Kata sandi tidak boleh kosong!",
   "setupForm.passwordMismatch": "Kata sandi tidak cocok!",
-  "setupForm.passwordPlaceholder": "Untuk pengguna + root, dan enkripsi disk jika aktif",
+  "setupForm.passwordPlaceholder": "Dipakai untuk pengguna + root, dan enkripsi disk",
   "setupForm.passwordPrompt": "Kata sandi> ",
   "setupForm.reviewChange": "Tidak, ubah",
   "setupForm.reviewField": "Kolom",

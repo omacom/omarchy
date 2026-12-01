@@ -387,7 +387,7 @@
   "setupForm.machineIntro": "Configurons votre machine...",
   "setupForm.passwordBlank": "Le mot de passe ne peut pas être vide !",
   "setupForm.passwordMismatch": "Les mots de passe ne correspondent pas !",
-  "setupForm.passwordPlaceholder": "Pour l'utilisateur, root et le chiffrement du disque s'il est activé",
+  "setupForm.passwordPlaceholder": "Utilisé pour l'utilisateur + root, et le chiffrement du disque",
   "setupForm.passwordPrompt": "Mot de passe> ",
   "setupForm.reviewChange": "Non, le modifier",
   "setupForm.reviewField": "Champ",

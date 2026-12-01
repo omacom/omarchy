@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "Hebu tusanidi kompyuta yako...",
   "setupForm.passwordBlank": "Nenosiri haliwezi kuwa tupu!",
   "setupForm.passwordMismatch": "Manenosiri hayalingani!",
-  "setupForm.passwordPlaceholder": "Kwa mtumiaji, root, na usimbaji fiche wa diski ukiwashwa",
+  "setupForm.passwordPlaceholder": "Inatumika kwa mtumiaji + root, na usimbaji fiche wa diski",
   "setupForm.passwordPrompt": "Nenosiri> ",
   "setupForm.reviewChange": "Hapana, badilisha",
   "setupForm.reviewField": "Sehemu",

@@ -387,7 +387,7 @@
   "setupForm.machineIntro": "Postavimo vaše računalo...",
   "setupForm.passwordBlank": "Lozinka ne smije biti prazna!",
   "setupForm.passwordMismatch": "Lozinke se ne podudaraju!",
-  "setupForm.passwordPlaceholder": "Za korisnika, root i šifriranje diska ako je uključeno",
+  "setupForm.passwordPlaceholder": "Za korisnika + root i šifriranje diska",
   "setupForm.passwordPrompt": "Lozinka> ",
   "setupForm.reviewChange": "Ne, promijeni to",
   "setupForm.reviewField": "Polje",

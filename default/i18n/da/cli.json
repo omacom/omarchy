@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "Lad os sætte din maskine op...",
   "setupForm.passwordBlank": "Adgangskoden må ikke være tom!",
   "setupForm.passwordMismatch": "Adgangskoderne var ikke ens!",
-  "setupForm.passwordPlaceholder": "Bruges til bruger, root og diskkryptering, hvis den er slået til",
+  "setupForm.passwordPlaceholder": "Bruges til bruger + root og diskkryptering",
   "setupForm.passwordPrompt": "Adgangskode> ",
   "setupForm.reviewChange": "Nej, ret det",
   "setupForm.reviewField": "Felt",

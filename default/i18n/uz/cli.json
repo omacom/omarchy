@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "Keling, kompyuteringizni sozlaymiz...",
   "setupForm.passwordBlank": "Parol bo‘sh bo‘lishi mumkin emas!",
   "setupForm.passwordMismatch": "Parollar mos kelmadi!",
-  "setupForm.passwordPlaceholder": "Foydalanuvchi + root uchun, yoqilgan bo‘lsa disk shifrlash uchun ham",
+  "setupForm.passwordPlaceholder": "Foydalanuvchi + root va diskni shifrlash uchun ishlatiladi",
   "setupForm.passwordPrompt": "Parol> ",
   "setupForm.reviewChange": "Yo‘q, o‘zgartiring",
   "setupForm.reviewField": "Maydon",

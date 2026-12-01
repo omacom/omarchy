@@ -387,7 +387,7 @@
   "setupForm.machineIntro": "בואו נגדיר את המחשב שלך...",
   "setupForm.passwordBlank": "הסיסמה לא יכולה להיות ריקה!",
   "setupForm.passwordMismatch": "הסיסמאות לא תואמות!",
-  "setupForm.passwordPlaceholder": "משמשת למשתמש + root, ולהצפנת דיסק כשמופעלת",
+  "setupForm.passwordPlaceholder": "למשתמש + root ולהצפנת הדיסק",
   "setupForm.passwordPrompt": "סיסמה> ",
   "setupForm.reviewChange": "לא, שנה את זה",
   "setupForm.reviewField": "שדה",

@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "உங்கள் கணினியை அமைப்போம்...",
   "setupForm.passwordBlank": "உங்கள் கடவுச்சொல் காலியாக இருக்கக் கூடாது!",
   "setupForm.passwordMismatch": "கடவுச்சொற்கள் பொருந்தவில்லை!",
-  "setupForm.passwordPlaceholder": "பயனர் + root-க்கும், இயக்கப்பட்டால் வட்டு குறியாக்கத்திற்கும் பயன்படும்",
+  "setupForm.passwordPlaceholder": "பயனர் + root மற்றும் வட்டு குறியாக்கத்திற்குப் பயன்படும்",
   "setupForm.passwordPrompt": "கடவுச்சொல்> ",
   "setupForm.reviewChange": "இல்லை, மாற்றவும்",
   "setupForm.reviewField": "புலம்",

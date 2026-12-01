@@ -387,7 +387,7 @@
   "setupForm.machineIntro": "Vamos a configurar tu equipo...",
   "setupForm.passwordBlank": "¡La contraseña no puede estar vacía!",
   "setupForm.passwordMismatch": "¡Las contraseñas no coinciden!",
-  "setupForm.passwordPlaceholder": "Para el usuario, root y el cifrado del disco si está activo",
+  "setupForm.passwordPlaceholder": "Usada para usuario + root y cifrado de disco",
   "setupForm.passwordPrompt": "Contraseña> ",
   "setupForm.reviewChange": "No, cambiarlo",
   "setupForm.reviewField": "Campo",
