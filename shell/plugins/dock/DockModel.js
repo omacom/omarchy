@@ -13,9 +13,9 @@ function normalizePosition(value) {
 // autohide instead, which hid it always.
 var VISIBILITIES = ["always", "first-app", "hidden", "off"]
 
-// What stands behind the icons: nothing, a blur of whatever is behind the
-// dock, or ground of the theme's background as a pill or a shelf.
-var BACKDROPS = ["none", "blur", "pill", "shelf"]
+// What stands behind the icons: nothing, or a shelf that blurs whatever is
+// behind the dock.
+var BACKDROPS = ["none", "shelf"]
 
 function normalizeBackdrop(value) {
   var backdrop = String(value || "").trim().toLowerCase()

@@ -239,8 +239,9 @@ mkdir -p "$home/.config/omarchy"
 mock_bin="$TMPDIR/bin"
 mkdir -p "$mock_bin"
 printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-shell"
-chmod +x "$mock_bin/omarchy-shell"
-omarchy_dock() { HOME="$home" XDG_STATE_HOME="$home/.local/state" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-dock "$@"; }
+cp "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl"
+chmod +x "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl"
+omarchy_dock() { HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-dock "$@"; }
 
 [[ $(omarchy_dock position) == "bottom" ]] || fail "dock position defaults to bottom"
 omarchy_dock position left >/dev/null
@@ -265,10 +266,12 @@ omarchy_dock visibility first-app >/dev/null
 [[ $(omarchy_dock backdrop) == "none" ]] || fail "dock backdrop defaults to none"
 omarchy_dock backdrop shelf >/dev/null
 [[ $(omarchy_dock backdrop) == "shelf" ]] || fail "dock backdrop reads back"
+[[ -f $home/.local/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "the shelf turns on Hyprland's blur behind the dock"
 if omarchy_dock backdrop fog 2>/dev/null; then
-  fail "dock backdrop rejects anything but none, blur, pill, and shelf"
+  fail "dock backdrop rejects anything but none and shelf"
 fi
 omarchy_dock backdrop none >/dev/null
+[[ ! -f $home/.local/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "no backdrop turns the blur behind the dock off"
 pass "dock visibility is set and read through omarchy-dock"
 
 default_pins=$(jq -r '.dock.pinned[]' "$ROOT/config/omarchy/shell.json" | paste -sd " ")
@@ -372,14 +375,6 @@ omarchy_dock visibility off >/dev/null
 minimize
 [[ ! -s $TMPDIR/hyprctl.log ]] || fail "minimize leaves windows alone while the dock is off" "$(cat "$TMPDIR/hyprctl.log")"
 omarchy_dock visibility first-app >/dev/null
-
-[[ $(omarchy_dock backdrop) == "none" ]] || fail "dock backdrop defaults to none"
-omarchy_dock backdrop shelf >/dev/null
-[[ $(omarchy_dock backdrop) == "shelf" ]] || fail "dock backdrop reads back"
-if omarchy_dock backdrop fog 2>/dev/null; then
-  fail "dock backdrop rejects anything but none, blur, pill, and shelf"
-fi
-omarchy_dock backdrop none >/dev/null
 pass "minimize works only while the dock is on"
 
 cat >"$mock_bin/hyprctl" <<STUB
@@ -394,14 +389,6 @@ omarchy_dock visibility off >/dev/null
 [[ $(cat "$TMPDIR/hyprctl.log") == 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xabc" })' ]] ||
   fail "turning the dock off returns minimized windows to their workspaces" "$(cat "$TMPDIR/hyprctl.log")"
 omarchy_dock visibility first-app >/dev/null
-
-[[ $(omarchy_dock backdrop) == "none" ]] || fail "dock backdrop defaults to none"
-omarchy_dock backdrop shelf >/dev/null
-[[ $(omarchy_dock backdrop) == "shelf" ]] || fail "dock backdrop reads back"
-if omarchy_dock backdrop fog 2>/dev/null; then
-  fail "dock backdrop rejects anything but none, blur, pill, and shelf"
-fi
-omarchy_dock backdrop none >/dev/null
 pass "turning the dock off brings minimized windows back"
 
 require_quickshell "app grid context menu test"

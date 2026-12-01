@@ -4,7 +4,7 @@
 # omarchy:group=dock
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
-# omarchy:subcommand=backdrop [none|blur|pill|shelf] — What stands behind the dock's icons: nothing, a blur of what is behind it, or a pill or a shelf in the theme's background; prints the setting when given none
+# omarchy:subcommand=backdrop [none|shelf] — What stands behind the dock's icons: nothing, or a shelf that blurs what is behind it; prints the setting when given none
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
 # omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
@@ -26,11 +26,10 @@ Usage: omarchy dock <command> [args...]
                                        workspace has a window, only while the
                                        pointer is at its edge, or never; prints
                                        the setting when given none
-  backdrop [none|blur|pill|shelf]      What stands behind the icons: nothing, a
-                                       blur of what is behind the dock, or a
-                                       pill or a shelf in the theme's
-                                       background; prints the setting when
-                                       given none
+  backdrop [none|shelf]                What stands behind the icons: nothing,
+                                       or a shelf that blurs what is behind
+                                       the dock; prints the setting when given
+                                       none
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
                                        them one per line when given none
   pin <desktop-id>                     Keep an app in the dock
@@ -129,7 +128,7 @@ sync_glass() {
   local dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
   local flag="$dir/dock-glassy.lua"
 
-  if [[ $(cmd_backdrop) == "blur" ]]; then
+  if [[ $(cmd_backdrop) == "shelf" ]]; then
     [[ ! -f $flag ]] || return 0
     mkdir -p "$dir" && cp "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$flag" || return 1
   else
@@ -142,13 +141,13 @@ sync_glass() {
 
 cmd_backdrop() {
   if (( $# == 0 )); then
-    jq -r '.dock.backdrop // "none"' "$(source_file)"
+    jq -r 'if .dock.backdrop == "shelf" then "shelf" else "none" end' "$(source_file)"
     return
   fi
 
   local backdrop="$1"
   (( $# == 1 )) || fail "backdrop takes a single value"
-  [[ $backdrop =~ ^(none|blur|pill|shelf)$ ]] || fail "backdrop must be none, blur, pill, or shelf"
+  [[ $backdrop =~ ^(none|shelf)$ ]] || fail "backdrop must be none or shelf"
   commit "$NORMALIZE | .dock.backdrop = \$backdrop" --arg backdrop "$backdrop"
   sync_glass
   echo "Dock backdrop set to $backdrop"

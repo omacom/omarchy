@@ -419,25 +419,24 @@ PanelWindow {
     onCleared: window.closeMenu()
   }
 
-  // The dock's icons stand bare on whatever is under them, unless a backdrop
-  // is chosen: ground of the theme's background, as a pill or a shelf, or
-  // the same shelf seen through, which Hyprland blurs behind (the dock-glassy
-  // toggle, as for a glassy bar). The dock does not pick one by what it is
-  // over: any choice it made was wrong on some window.
+  // The dock's icons stand bare on whatever is under them, unless the shelf
+  // is chosen: a see-through ground of the theme's background, which
+  // Hyprland blurs behind (the dock-glassy toggle, as for a glassy bar). The
+  // dock does not put one there by what it is over: any choice it made was
+  // wrong on some window.
   //
-  // The backdrop belongs to the dock, and slides and dims with it. It wraps
-  // the icons and not the slots the icons sit in, so it is slim and stands
-  // clear of the screen edge. A pill's round ends need more room past the
-  // last icon to clear it.
+  // The shelf belongs to the dock, and slides and dims with it. It wraps the
+  // icons and not the slots the icons sit in, so it is slim and stands clear
+  // of the screen edge, with more room past the ends than across: equal
+  // room looks tighter at the ends, where the icons' own shapes fall away.
   Rectangle {
-    readonly property bool pill: window.backdrop === "pill"
     readonly property int inset: window.iconInset - Style.spacing.sm
-    readonly property int past: pill ? Style.spacing.md : -inset
+    readonly property int past: Style.spacing.xxs
 
-    visible: window.backdrop !== "none" && window.present && body.tuck < window.slotSize + window.gap
+    visible: window.backdrop === "shelf" && window.present && body.tuck < window.slotSize + window.gap
     opacity: body.opacity
-    color: Util.alpha(Commons.Color.background, window.backdrop === "blur" ? 0.35 : window.backdrop === "pill" ? 0.94 : 1)
-    radius: pill ? Math.min(width, height) / 2 : Math.round(window.slotSize * 0.2)
+    color: Util.alpha(Commons.Color.background, 0.35)
+    radius: Math.round(window.slotSize * 0.2)
     x: window.vertical ? body.x + inset : body.x - past
     y: window.vertical ? body.y - past : body.y + inset
     width: window.vertical ? body.width - inset * 2 : body.width + past * 2
@@ -1049,7 +1048,7 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["none", Commons.I18n.t("dock.backdropNone")], ["blur", Commons.I18n.t("dock.backdropBlur")], ["pill", Commons.I18n.t("dock.backdropPill")], ["shelf", Commons.I18n.t("dock.backdropShelf")]]
+        model: [["none", Commons.I18n.t("dock.backdropNone")], ["shelf", Commons.I18n.t("dock.backdropShelf")]]
 
         delegate: PopupMenuRow {
           required property var modelData
