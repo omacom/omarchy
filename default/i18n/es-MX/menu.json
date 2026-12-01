@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock en mosaico"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock solo en flotante"
-  },
   "appearance.dock.visibility": {
     "label": "Visibilidad del Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Siempre visible"
+    "label": "Mostrar Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Ocultar con la primera app"
+    "label": "Ocultar Dock en app"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Siempre oculto"
+    "label": "Ocultar Dock"
   },
   "install.gaming.tools": {
     "label": "Herramientas gaming",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Herramientas gaming",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Desactivar Dock"
+  },
+  "update.process.browser": {
+    "label": "Navegador"
+  },
+  "setup.region.edition": {
+    "label": "Edición",
+    "description": "Apps, atajos y mirrors de China o globales"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

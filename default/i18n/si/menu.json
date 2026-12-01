@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "ටයිල් කළ සැකසුමේ Dock"
-  },
-  "appearance.dock.floating-only": {
-    "label": "පාවෙන සැකසුමේ පමණක් Dock"
-  },
   "appearance.dock.visibility": {
     "label": "Dock දෘශ්‍යතාව"
   },
   "appearance.dock.visibility.always": {
-    "label": "සැමවිටම දිස්වේ"
+    "label": "ඩොක් එක පෙන්වන්න"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "පළමු යෙදුමෙන් සැඟවේ"
+    "label": "යෙදුමේදී ඩොක් එක සඟවන්න"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "සැමවිටම සැඟවී"
+    "label": "ඩොක් එක සඟවන්න"
   },
   "install.gaming.tools": {
     "label": "ක්‍රීඩා මෙවලම්",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "ක්‍රීඩා මෙවලම්",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "ඩොක්"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "ඩොක් එක අක්‍රිය කරන්න"
+  },
+  "update.process.browser": {
+    "label": "බ්‍රවුසරය"
+  },
+  "setup.region.edition": {
+    "label": "සංස්කරණය",
+    "description": "චීන හෝ ගෝලීය යෙදුම්, කෙටිමං යතුරු සහ දර්පණ"
+  },
+  "setup.region.edition.global": {
+    "label": "ගෝලීය"
+  },
+  "setup.region.edition.cn": {
+    "label": "චීනය"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

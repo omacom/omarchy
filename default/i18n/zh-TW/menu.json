@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "平鋪時顯示 Dock"
-  },
-  "appearance.dock.floating-only": {
-    "label": "僅在浮動時顯示 Dock"
-  },
   "appearance.dock.visibility": {
     "label": "Dock 顯示方式"
   },
   "appearance.dock.visibility.always": {
-    "label": "永遠顯示"
+    "label": "顯示 Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "開啟首個應用程式時隱藏"
+    "label": "App 開啟時隱藏"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "永遠隱藏"
+    "label": "隱藏 Dock"
   },
   "install.gaming.tools": {
     "label": "遊戲工具",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "遊戲工具",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "停用 Dock"
+  },
+  "update.process.browser": {
+    "label": "瀏覽器"
+  },
+  "setup.region.edition": {
+    "label": "版本",
+    "description": "中國或全球應用程式、快捷鍵與鏡像站"
+  },
+  "setup.region.edition.global": {
+    "label": "全球"
+  },
+  "setup.region.edition.cn": {
+    "label": "中國"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Док при мозаечна подредба"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Док само при плаваща подредба"
-  },
   "appearance.dock.visibility": {
     "label": "Видимост на дока"
   },
   "appearance.dock.visibility.always": {
-    "label": "Винаги видима"
+    "label": "Покажи док"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Първото приложение скрива"
+    "label": "Скрий при приложение"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Винаги скрита"
+    "label": "Скрий док"
   },
   "install.gaming.tools": {
     "label": "Игрови инструменти",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Игрови инструменти",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Док"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Изключи док"
+  },
+  "update.process.browser": {
+    "label": "Браузър"
+  },
+  "setup.region.edition": {
+    "label": "Издание",
+    "description": "Китайски или глобални приложения, бързи клавиши и огледални сървъри"
+  },
+  "setup.region.edition.global": {
+    "label": "Глобално"
+  },
+  "setup.region.edition.cn": {
+    "label": "Китай"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

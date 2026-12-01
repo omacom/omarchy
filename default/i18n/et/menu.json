@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dokk plaatmisel"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dokk ainult hõljumisel"
-  },
   "appearance.dock.visibility": {
     "label": "Doki nähtavus"
   },
   "appearance.dock.visibility.always": {
-    "label": "Alati nähtav"
+    "label": "Näita dokki"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Esimene rakendus peidab"
+    "label": "Peida dokk rakenduses"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Alati peidetud"
+    "label": "Peida dokk"
   },
   "install.gaming.tools": {
     "label": "Mängutööriistad",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Mängutööriistad",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dokk"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Keela dokk"
+  },
+  "update.process.browser": {
+    "label": "Brauser"
+  },
+  "setup.region.edition": {
+    "label": "Väljaanne",
+    "description": "Hiina või globaalsed rakendused, kiirklahvid ja peeglid"
+  },
+  "setup.region.edition.global": {
+    "label": "Globaalne"
+  },
+  "setup.region.edition.cn": {
+    "label": "Hiina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock במצב ריצוף"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock רק במצב צף"
-  },
   "appearance.dock.visibility": {
     "label": "נראות Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "תמיד גלוי"
+    "label": "הצג Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "הסתרה באפליקציה ראשונה"
+    "label": "הסתר Dock ביישום"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "תמיד מוסתר"
+    "label": "הסתר Dock"
   },
   "install.gaming.tools": {
     "label": "כלי משחקים",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "כלי משחקים",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "מעגן"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "השבת Dock"
+  },
+  "update.process.browser": {
+    "label": "דפדפן"
+  },
+  "setup.region.edition": {
+    "label": "מהדורה",
+    "description": "אפליקציות, מקשי קיצור ומראות מסין או גלובליות"
+  },
+  "setup.region.edition.global": {
+    "label": "גלובלי"
+  },
+  "setup.region.edition.cn": {
+    "label": "סין"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

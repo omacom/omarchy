@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock ในโหมดเรียงไทล์"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock เฉพาะโหมดลอยตัว"
-  },
   "appearance.dock.visibility": {
     "label": "การแสดงผล Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "แสดงตลอด"
+    "label": "แสดง Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "ซ่อนเมื่อเปิดแอปแรก"
+    "label": "ซ่อน Dock เมื่อเปิดแอป"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "ซ่อนตลอด"
+    "label": "ซ่อน Dock"
   },
   "install.gaming.tools": {
     "label": "เครื่องมือเกม",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "เครื่องมือเกม",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "ปิดใช้งาน Dock"
+  },
+  "update.process.browser": {
+    "label": "เบราว์เซอร์"
+  },
+  "setup.region.edition": {
+    "label": "รุ่น",
+    "description": "แอป ปุ่มลัด และมิเรอร์ของจีนหรือทั่วโลก"
+  },
+  "setup.region.edition.global": {
+    "label": "ทั่วโลก"
+  },
+  "setup.region.edition.cn": {
+    "label": "จีน"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

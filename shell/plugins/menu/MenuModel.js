@@ -464,11 +464,11 @@ var GUARD_READERS = [
   "omarchy-default-dictation",
   "omarchy-dns",
   "omarchy-dock position",
-  "omarchy-dock tiling",
   "omarchy-dock visibility",
   "omarchy-hyprland-corners",
   "omarchy-hyprland-window-transparency",
   "omarchy-hyprland-workspace-layout-default",
+  "omarchy-region",
   "omarchy-shell notifications isDnd",
   "omarchy-toggle-nightlight --status"
 ]

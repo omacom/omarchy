@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Döşemede Dock"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Yalnızca Yüzende Dock"
-  },
   "appearance.dock.visibility": {
     "label": "Dock Görünürlüğü"
   },
   "appearance.dock.visibility.always": {
-    "label": "Her Zaman Görünür"
+    "label": "Dock'u Göster"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "İlk Uygulamada Gizlenir"
+    "label": "Uygulamada Dock'u Gizle"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Her Zaman Gizli"
+    "label": "Dock'u Gizle"
   },
   "install.gaming.tools": {
     "label": "Oyun Araçları",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Oyun Araçları",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Dock'u Kapat"
+  },
+  "update.process.browser": {
+    "label": "Tarayıcı"
+  },
+  "setup.region.edition": {
+    "label": "Sürüm",
+    "description": "Çin veya küresel uygulamalar, kısayol tuşları ve yansılar"
+  },
+  "setup.region.edition.global": {
+    "label": "Küresel"
+  },
+  "setup.region.edition.cn": {
+    "label": "Çin"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

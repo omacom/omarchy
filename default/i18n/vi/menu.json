@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock khi xếp lát"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock chỉ khi nổi"
-  },
   "appearance.dock.visibility": {
     "label": "Hiển thị Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Luôn hiện"
+    "label": "Hiện Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Ẩn khi có ứng dụng đầu tiên"
+    "label": "Ẩn khi mở ứng dụng"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Luôn ẩn"
+    "label": "Ẩn Dock"
   },
   "install.gaming.tools": {
     "label": "Công cụ game",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Công cụ game",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Tắt Dock"
+  },
+  "update.process.browser": {
+    "label": "Trình duyệt"
+  },
+  "setup.region.edition": {
+    "label": "Phiên bản",
+    "description": "Ứng dụng, phím tắt và gương Trung Quốc hoặc toàn cầu"
+  },
+  "setup.region.edition.global": {
+    "label": "Toàn cầu"
+  },
+  "setup.region.edition.cn": {
+    "label": "Trung Quốc"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock pada Jubin"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock Sahaja pada Terapung"
-  },
   "appearance.dock.visibility": {
     "label": "Keterlihatan Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Sentiasa Terlihat"
+    "label": "Papar Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Apl Pertama Menyembunyikan"
+    "label": "Sembunyi Dock pada App"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Sentiasa Tersembunyi"
+    "label": "Sembunyi Dock"
   },
   "install.gaming.tools": {
     "label": "Alat Permainan",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Alat Permainan",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dok"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Lumpuhkan Dock"
+  },
+  "update.process.browser": {
+    "label": "Penyemak Imbas"
+  },
+  "setup.region.edition": {
+    "label": "Edisi",
+    "description": "Apl China atau global, kekunci pintas dan cermin"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

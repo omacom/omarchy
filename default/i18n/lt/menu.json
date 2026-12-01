@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock plyteliniame"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock tik plaukiojančiame"
-  },
   "appearance.dock.visibility": {
     "label": "Dock matomumas"
   },
   "appearance.dock.visibility.always": {
-    "label": "Visada matomas"
+    "label": "Rodyti doką"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Pirmoji programa slepia"
+    "label": "Slėpti doką paleidus programą"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Visada paslėptas"
+    "label": "Slėpti doką"
   },
   "install.gaming.tools": {
     "label": "Žaidimų įrankiai",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Žaidimų įrankiai",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dokas"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Išjungti doką"
+  },
+  "update.process.browser": {
+    "label": "Naršyklė"
+  },
+  "setup.region.edition": {
+    "label": "Versija",
+    "description": "Kinijos arba pasaulinės programos, spartieji klavišai ir veidrodžiai"
+  },
+  "setup.region.edition.global": {
+    "label": "Pasaulinė"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kinija"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

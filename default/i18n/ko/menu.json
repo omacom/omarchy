@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "타일링에서 Dock"
-  },
-  "appearance.dock.floating-only": {
-    "label": "플로팅에서만 Dock"
-  },
   "appearance.dock.visibility": {
     "label": "Dock 표시"
   },
   "appearance.dock.visibility.always": {
-    "label": "항상 표시"
+    "label": "독 표시"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "첫 앱 실행 시 숨김"
+    "label": "앱 실행 시 독 숨기기"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "항상 숨김"
+    "label": "독 숨기기"
   },
   "install.gaming.tools": {
     "label": "게임 도구",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "게임 도구",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "독"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "독 끄기"
+  },
+  "update.process.browser": {
+    "label": "브라우저"
+  },
+  "setup.region.edition": {
+    "label": "에디션",
+    "description": "중국 또는 글로벌 앱, 단축키, 미러"
+  },
+  "setup.region.edition.global": {
+    "label": "글로벌"
+  },
+  "setup.region.edition.cn": {
+    "label": "중국"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

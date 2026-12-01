@@ -442,6 +442,30 @@ pass "off a virtual console the layout is persisted and checked without loadkeys
   [[ ! -s "$tmp/finish-started" ]] ||
     fail "progress_icon_finish spawns no stty or sed" "$(cat "$tmp/finish-started")"
   pass "progress_icon_finish completes swiftly in bounded frames without spawning helpers"
+
+  # The startup cover redraws the finished icon where kmscon drew it, so its
+  # pixels are measured as kmscon lays out cells: whole ones, centered. A
+  # 1280 x 800 console of 160 x 42 cells (8 x 19) draws it at 520,210.
+  progress_icon_term_size() { echo "42 160"; }
+  progress_icon_cell_size() { echo "8 16"; }
+  progress_icon_layout /dev/null 78
+  [[ $(progress_icon_pixels 1280 800) == "520 210 16 19" ]] ||
+    fail "the icon's pixels on a 1280 x 800 kmscon console" "$(progress_icon_pixels 1280 800)"
+  # At scale 3 a grid row is three half cells, here 28.5 pixels.
+  progress_icon_term_size() { echo "60 200"; }
+  progress_icon_layout /dev/null 78
+  (( ICON_SCALE == 3 )) && [[ $(progress_icon_pixels 2000 1140) == *" 28.5" ]] ||
+    fail "a grid row of three half cells keeps its half pixel" "scale=$ICON_SCALE $(progress_icon_pixels 2000 1140)"
+  ! progress_icon_pixels 100 30 >/dev/null || fail "a console smaller than its grid has no pixels to give"
+  # A 3840 x 2160 console of 45 rows of 47-pixel cells leaves 45 pixels over,
+  # which the size alone would take for a 48th pixel a row: kmscon's own cell
+  # puts the icon where kmscon drew it.
+  progress_icon_term_size() { echo "45 160"; }
+  progress_icon_layout /dev/null 78
+  [[ $(progress_icon_pixels 3840 2160 24 47) == "1560 586 48 47" ]] ||
+    fail "kmscon's cell places the icon on a tall console" "$(progress_icon_pixels 3840 2160 24 47)"
+  ! progress_icon_pixels 3840 2160 24 49 >/dev/null || fail "a cell the console has no room for has no pixels to give"
+  pass "the finished icon's place is measured in kmscon's pixels"
 )
 
 # The steps around the keyboard: the language first boot opens in and applies,
@@ -960,8 +984,9 @@ source "$ROOT/install/provisioning/kmscon.sh"
 [[ $(omarchy_keymap_xkb ge) == "us,ge pc105 - terminate:ctrl_alt_bksp,grp:shifts_toggle" &&
   $(omarchy_keymap_xkb il) == "us,il pc105 - terminate:ctrl_alt_bksp,grp:shifts_toggle" ]] ||
   fail "a non-Latin layout without US or a toggle gains both" "$(omarchy_keymap_xkb ge) / $(omarchy_keymap_xkb il)"
-[[ $(omarchy_keymap_xkb sr-latin) == "us,rs pc105 ,latin terminate:ctrl_alt_bksp,grp:shifts_toggle" ]] ||
-  fail "Serbian Latin starts in US, as every prompt after kmscon does" "$(omarchy_keymap_xkb sr-latin)"
+[[ $(omarchy_keymap_xkb sr-latin) == "rs pc105 latin terminate:ctrl_alt_bksp" &&
+  $(omarchy_keymap_xkb sr-cy) == "us,rs pc105 - terminate:ctrl_alt_bksp,grp:shifts_toggle" ]] ||
+  fail "Serbian Latin stays native while Serbian Cyrillic starts in US" "$(omarchy_keymap_xkb sr-latin) / $(omarchy_keymap_xkb sr-cy)"
 [[ $(bash -c 'source "$1" && omarchy_keymap_xkb de_CH-latin1' bash "$ROOT/install/provisioning/kmscon.sh") == "ch - - -" ]] ||
   fail "kmscon.sh resolves extra keymaps when sourced on its own"
 [[ $(omarchy_keymap_xkb no-such-keymap) == "us - - -" ]] || fail "an unknown keymap types US" "$(omarchy_keymap_xkb no-such-keymap)"
@@ -1002,11 +1027,13 @@ PATH="$kms/bin:$PATH" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
 grep -qx -- '--palette-light-red=247, 118, 142' "$kms/args" || fail "without an OEM colour bright red is Tokyo Night's" "$(cat "$kms/args")"
 pass "kmscon is started under the keymap's layout, in the language's font and an OEM's colour"
 
-PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=msmdrmfb omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
-grep -qx -- '--no-drm' "$kms/args" || fail "msmdrmfb passes --no-drm to kmscon" "$(cat "$kms/args")"
+for fb_name in msmdrmfb i915drmfb; do
+  PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=$fb_name omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+  grep -qx -- '--no-drm' "$kms/args" || fail "$fb_name passes --no-drm to kmscon" "$(cat "$kms/args")"
+done
 PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=simpledrmdrmfb omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
-! grep -qx -- '--no-drm' "$kms/args" || fail "non-msm framebuffer keeps DRM enabled" "$(cat "$kms/args")"
-pass "kmscon falls back to --no-drm on msmdrmfb and keeps DRM elsewhere"
+! grep -qx -- '--no-drm' "$kms/args" || fail "other framebuffers keep DRM enabled" "$(cat "$kms/args")"
+pass "kmscon falls back to --no-drm on msmdrmfb and i915drmfb and keeps DRM elsewhere"
 
 sed -n '/^keyboard_form() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" >"$kms/keyboard.sh"
 cat >"$kms/form.sh" <<SH
@@ -1102,3 +1129,59 @@ status=0
 FONT_BUILD_FAIL=1 omarchy_console_font "$font_tty" || status=$?
 (( status == 1 )) && ! grep -q '^set ' "$FONT_CALLS" || fail "a font that cannot be built fails without applying it"
 pass "console font reports a failed build without calling setfont"
+
+# The cell kmscon logs at each start, its last start's when setup restarted it.
+kmscon_log=$tmp/kmscon.log
+printf '%s\n' "log: kmscon Revision v10.1.0" "font_pango: Using [JetBrainsMono Nerd Font 14] size 14 -> cell size 8x19" \
+  "font_pango: Using [JetBrainsMono Nerd Font 27] size 27 -> cell size 16x36" "terminal: Resized terminal to 160x42" >"$kmscon_log"
+[[ $(omarchy_kmscon_cell_size "$kmscon_log") == "16 36" ]] || fail "kmscon's cell is read from its log" "$(omarchy_kmscon_cell_size "$kmscon_log")"
+[[ -z $(omarchy_kmscon_cell_size "$tmp/no-such-log") ]] || fail "no log, no cell"
+pass "kmscon's cell is read from the last start it logged"
+
+# The owner's first login adopts the picture setup painted, in the boot that
+# ran setup, until its first shell takes it.
+env_home=$tmp/env-home
+mkdir -p "$env_home/.local/state/omarchy"
+adopts() {
+  HOME=$env_home sh -c '. "$1"; echo "${AQ_SPLASH_ADOPT:-}"' sh <(sed 's|/run/omarchy-provision-owner|'"$tmp/provision-run"'|; s|/run/omarchy-splash-hold/adopt|'"$tmp/no-hold"'|' "$ROOT/default/uwsm/env.d/10-omarchy")
+}
+[[ -z $(adopts) ]] || fail "an ordinary login adopts nothing"
+touch "$env_home/.local/state/omarchy/setup-cover.png"
+[[ -z $(adopts) ]] || fail "a picture left from an earlier boot is not adopted"
+mkdir -p "$tmp/provision-run"
+[[ $(adopts) == 1 ]] || fail "the first login after setup adopts the picture setup painted"
+rm "$env_home/.local/state/omarchy/setup-cover.png"
+[[ -z $(adopts) ]] || fail "a later login adopts nothing"
+pass "only the first login after setup adopts the picture setup painted"
+
+# Setup tells the painter where it drew the icon: the console's visible size,
+# the icon's place in kmscon's cells, and whose first login gets the picture.
+# It runs in a subshell so its stubs and the icon's layout stay out of the
+# tests after it.
+(
+  # shellcheck disable=SC1091
+  source "$ROOT/install/provisioning/progress-icon.sh"
+  fb=$tmp/fb0
+  mkdir -p "$fb"
+  source <(sed -n '/^record_finished_icon() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" | sed "s|/sys/class/graphics/fb0|$fb|g")
+  KMSCON_STATE=$tmp/kmscon-state FINISHED_ICON=$tmp/kmscon-state/finished-icon username=owner
+  mkdir -p "$KMSCON_STATE"
+  progress_icon_term_size() { echo "42 160"; }
+  progress_icon_cell_size() { echo "8 16"; }
+  progress_icon_layout /dev/null 78
+  echo "font_pango: Using [JetBrainsMono Nerd Font 14] size 14 -> cell size 8x19" >"$KMSCON_STATE/kmscon.log"
+  # The visible mode, not the framebuffer, which can be allocated taller.
+  echo "U:1280x800p-0" >"$fb/modes"
+  echo "1280,1600" >"$fb/virtual_size"
+  record_finished_icon
+  [[ $(<"$FINISHED_ICON") == "1280 800 520 210 16 19 owner" ]] ||
+    fail "the painter is told where setup drew the icon, and for whom" "$(cat "$FINISHED_ICON" 2>&1)"
+  [[ ! -e $FINISHED_ICON.new ]] || fail "the painter's file is moved into place whole"
+  pass "setup tells the painter where it drew the icon, and for whom"
+
+  # No framebuffer to measure, nothing recorded, and setup carries on.
+  rm -f "$FINISHED_ICON" "$fb/modes" "$fb/virtual_size"
+  ( set -euo pipefail; record_finished_icon ) || fail "a machine without a framebuffer still finishes setup"
+  [[ ! -e $FINISHED_ICON ]] || fail "a machine without a framebuffer records no icon"
+  pass "a machine without a framebuffer records no icon and finishes setup"
+)

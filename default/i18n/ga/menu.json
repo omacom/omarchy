@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Duga ar tíleáil"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Duga ar snámh amháin"
-  },
   "appearance.dock.visibility": {
     "label": "Infheictheacht an Duga"
   },
   "appearance.dock.visibility.always": {
-    "label": "Infheicthe i gcónaí"
+    "label": "Taispeáin an Duga"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Folaíonn an chéad aip"
+    "label": "Folaigh an Duga ar Aip"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "I gcónaí i bhfolach"
+    "label": "Folaigh an Duga"
   },
   "install.gaming.tools": {
     "label": "Uirlisí Cluichí",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Uirlisí Cluichí",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Duga"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Díchumasaigh an Duga"
+  },
+  "update.process.browser": {
+    "label": "Brabhsálaí"
+  },
+  "setup.region.edition": {
+    "label": "Eagrán",
+    "description": "Aipeanna, aicearraí agus scátháin na Síne nó domhanda"
+  },
+  "setup.region.edition.global": {
+    "label": "Domhanda"
+  },
+  "setup.region.edition.cn": {
+    "label": "An tSín"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

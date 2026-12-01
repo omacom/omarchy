@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock în modul mozaic"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock doar în modul flotant"
-  },
   "appearance.dock.visibility": {
     "label": "Vizibilitate Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Mereu vizibil"
+    "label": "Afișează Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Se ascunde la prima aplicație"
+    "label": "Ascunde Dock la aplicație"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Mereu ascuns"
+    "label": "Ascunde Dock"
   },
   "install.gaming.tools": {
     "label": "Instrumente gaming",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Instrumente gaming",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Dezactivează Dock"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Ediție",
+    "description": "Aplicații, scurtături și oglinzi pentru China sau globale"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock sa Tiling"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock Lang sa Floating"
-  },
   "appearance.dock.visibility": {
     "label": "Pagiging Nakikita ng Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Laging Nakikita"
+    "label": "Ipakita ang Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Nagtatago sa Unang App"
+    "label": "Itago ang Dock sa App"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Laging Nakatago"
+    "label": "Itago ang Dock"
   },
   "install.gaming.tools": {
     "label": "Kagamitang Panglaro",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Kagamitang Panglaro",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "I-disable ang Dock"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Edisyon",
+    "description": "Apps, hotkey at mirror ng Tsina o global"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Tsina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

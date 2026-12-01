@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock در کاشی‌کاری"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock فقط در شناور"
-  },
   "appearance.dock.visibility": {
     "label": "نمایش Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "همیشه نمایان"
+    "label": "نمایش داک"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "پنهان با اولین برنامه"
+    "label": "مخفی‌سازی با برنامه"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "همیشه پنهان"
+    "label": "پنهان‌کردن داک"
   },
   "install.gaming.tools": {
     "label": "ابزارهای بازی",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "ابزارهای بازی",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "داک"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "غیرفعال‌کردن داک"
+  },
+  "update.process.browser": {
+    "label": "مرورگر"
+  },
+  "setup.region.edition": {
+    "label": "نسخه",
+    "description": "برنامه‌ها، میانبرها و آینه‌های چین یا جهانی"
+  },
+  "setup.region.edition.global": {
+    "label": "جهانی"
+  },
+  "setup.region.edition.cn": {
+    "label": "چین"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

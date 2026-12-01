@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "टाइलिंग पर Dock"
-  },
-  "appearance.dock.floating-only": {
-    "label": "केवल फ्लोटिंग पर Dock"
-  },
   "appearance.dock.visibility": {
     "label": "Dock दृश्यता"
   },
   "appearance.dock.visibility.always": {
-    "label": "हमेशा दृश्यमान"
+    "label": "डॉक दिखाएँ"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "पहला ऐप छिपाए"
+    "label": "ऐप पर डॉक छिपाएँ"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "हमेशा छिपा हुआ"
+    "label": "डॉक छिपाएँ"
   },
   "install.gaming.tools": {
     "label": "गेमिंग टूल्स",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "गेमिंग टूल्स",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "डॉक"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "डॉक बंद करें"
+  },
+  "update.process.browser": {
+    "label": "ब्राउज़र"
+  },
+  "setup.region.edition": {
+    "label": "संस्करण",
+    "description": "चीन या वैश्विक ऐप्स, हॉटकीज़ और मिरर"
+  },
+  "setup.region.edition.global": {
+    "label": "वैश्विक"
+  },
+  "setup.region.edition.cn": {
+    "label": "चीन"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

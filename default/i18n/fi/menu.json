@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock laatoituksessa"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock vain kelluvassa"
-  },
   "appearance.dock.visibility": {
     "label": "Dockin näkyvyys"
   },
   "appearance.dock.visibility.always": {
-    "label": "Aina näkyvissä"
+    "label": "Näytä Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Ensimmäinen sovellus piilottaa"
+    "label": "Piilota Dock sovelluksessa"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Aina piilotettu"
+    "label": "Piilota Dock"
   },
   "install.gaming.tools": {
     "label": "Pelityökalut",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Pelityökalut",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Telakka"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Poista Dock käytöstä"
+  },
+  "update.process.browser": {
+    "label": "Selain"
+  },
+  "setup.region.edition": {
+    "label": "Versio",
+    "description": "Kiina- tai globaalit sovellukset, pikanäppäimet ja peilit"
+  },
+  "setup.region.edition.global": {
+    "label": "Globaali"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kiina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock στην πλακιδωτή"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock μόνο στην αιωρούμενη"
-  },
   "appearance.dock.visibility": {
     "label": "Ορατότητα Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Πάντα ορατό"
+    "label": "Εμφάνιση Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Κρύβεται με την πρώτη εφαρμογή"
+    "label": "Απόκρυψη Dock σε εφαρμογή"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Πάντα κρυφό"
+    "label": "Απόκρυψη Dock"
   },
   "install.gaming.tools": {
     "label": "Εργαλεία παιχνιδιών",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Εργαλεία παιχνιδιών",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Απενεργοποίηση Dock"
+  },
+  "update.process.browser": {
+    "label": "Πρόγραμμα περιήγησης"
+  },
+  "setup.region.edition": {
+    "label": "Έκδοση",
+    "description": "Εφαρμογές Κίνας ή παγκόσμιες, συντομεύσεις και mirrors"
+  },
+  "setup.region.edition.global": {
+    "label": "Παγκόσμια"
+  },
+  "setup.region.edition.cn": {
+    "label": "Κίνα"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

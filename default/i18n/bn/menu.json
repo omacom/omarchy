@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "টাইলিংয়ে Dock"
-  },
-  "appearance.dock.floating-only": {
-    "label": "শুধু ভাসমানে Dock"
-  },
   "appearance.dock.visibility": {
     "label": "Dock দৃশ্যমানতা"
   },
   "appearance.dock.visibility.always": {
-    "label": "সবসময় চালু"
+    "label": "ডক দেখান"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "প্রথম অ্যাপে লুকায়"
+    "label": "অ্যাপে ডক লুকান"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "সবসময় লুকানো"
+    "label": "ডক লুকান"
   },
   "install.gaming.tools": {
     "label": "গেমিং টুলস",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "গেমিং টুলস",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "ডক"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "ডক বন্ধ করুন"
+  },
+  "update.process.browser": {
+    "label": "ব্রাউজার"
+  },
+  "setup.region.edition": {
+    "label": "সংস্করণ",
+    "description": "চীন বা বৈশ্বিক অ্যাপ, হটকি ও মিরর"
+  },
+  "setup.region.edition.global": {
+    "label": "বৈশ্বিক"
+  },
+  "setup.region.edition.cn": {
+    "label": "চীন"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

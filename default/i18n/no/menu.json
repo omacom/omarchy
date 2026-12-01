@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock i flislagt modus"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock kun i flytende modus"
-  },
   "appearance.dock.visibility": {
     "label": "Dock-synlighet"
   },
   "appearance.dock.visibility.always": {
-    "label": "Alltid på"
+    "label": "Vis Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Første app skjuler"
+    "label": "Skjul Dock ved app"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Alltid skjult"
+    "label": "Skjul Dock"
   },
   "install.gaming.tools": {
     "label": "Spillverktøy",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Spillverktøy",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dokk"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Deaktiver Dock"
+  },
+  "update.process.browser": {
+    "label": "Nettleser"
+  },
+  "setup.region.edition": {
+    "label": "Utgave",
+    "description": "Kina eller globale apper, hurtigtaster og speil"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "タイリング時の Dock"
-  },
-  "appearance.dock.floating-only": {
-    "label": "フローティングのみ Dock"
-  },
   "appearance.dock.visibility": {
     "label": "Dock の表示"
   },
   "appearance.dock.visibility.always": {
-    "label": "常に表示"
+    "label": "ドックを表示"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "最初のアプリで隠す"
+    "label": "アプリでドックを隠す"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "常に非表示"
+    "label": "ドックを隠す"
   },
   "install.gaming.tools": {
     "label": "ゲーミングツール",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "ゲーミングツール",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "ドックを無効化"
+  },
+  "update.process.browser": {
+    "label": "ブラウザ"
+  },
+  "setup.region.edition": {
+    "label": "エディション",
+    "description": "中国またはグローバル向けのアプリ、ホットキー、ミラー"
+  },
+  "setup.region.edition.global": {
+    "label": "グローバル"
+  },
+  "setup.region.edition.cn": {
+    "label": "中国"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

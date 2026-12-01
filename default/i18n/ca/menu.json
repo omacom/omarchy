@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock en mosaic"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock només en flotant"
-  },
   "appearance.dock.visibility": {
     "label": "Visibilitat del Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Sempre visible"
+    "label": "Mostra el Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "S'amaga amb la primera aplicació"
+    "label": "Amaga el Dock amb apps"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Sempre amagat"
+    "label": "Amaga el Dock"
   },
   "install.gaming.tools": {
     "label": "Eines de joc",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Eines de joc",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Desactiva el Dock"
+  },
+  "update.process.browser": {
+    "label": "Navegador"
+  },
+  "setup.region.edition": {
+    "label": "Edició",
+    "description": "Aplicacions, dreceres i rèpliques de la Xina o globals"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Xina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

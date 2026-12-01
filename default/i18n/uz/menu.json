@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock plitkali rejimda"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock faqat suzuvchi rejimda"
-  },
   "appearance.dock.visibility": {
     "label": "Dock koʻrinishi"
   },
   "appearance.dock.visibility.always": {
-    "label": "Doim koʻrinadi"
+    "label": "Dockni ko‘rsat"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Birinchi ilova yashiradi"
+    "label": "Ilovada yashir"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Doim yashirin"
+    "label": "Dockni yashir"
   },
   "install.gaming.tools": {
     "label": "O‘yin vositalari",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "O‘yin vositalari",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dok"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Dockni o‘chir"
+  },
+  "update.process.browser": {
+    "label": "Brauzer"
+  },
+  "setup.region.edition": {
+    "label": "Nashr",
+    "description": "Xitoy yoki global ilovalar, tezkor tugmalar va mirrorlar"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Xitoy"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

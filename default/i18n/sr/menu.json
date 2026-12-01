@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Док у поплочаном"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Док само у плутајућем"
-  },
   "appearance.dock.visibility": {
     "label": "Видљивост дока"
   },
   "appearance.dock.visibility.always": {
-    "label": "Увек видљив"
+    "label": "Прикажи док"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Прва апликација сакрива"
+    "label": "Сакриј док при апликацији"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Увек сакривен"
+    "label": "Сакриј док"
   },
   "install.gaming.tools": {
     "label": "Алати за игре",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Алати за игре",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Док"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Искључи док"
+  },
+  "update.process.browser": {
+    "label": "Прегледач"
+  },
+  "setup.region.edition": {
+    "label": "Издање",
+    "description": "Апликације, пречице и огледала за Кину или глобално"
+  },
+  "setup.region.edition.global": {
+    "label": "Глобално"
+  },
+  "setup.region.edition.cn": {
+    "label": "Кина"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock v dlaždicovom režime"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock len v plávajúcom režime"
-  },
   "appearance.dock.visibility": {
     "label": "Viditeľnosť Docku"
   },
   "appearance.dock.visibility.always": {
-    "label": "Vždy viditeľný"
+    "label": "Zobraziť dok"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Skryje sa pri prvej aplikácii"
+    "label": "Skryť dok pri aplikácii"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Vždy skrytý"
+    "label": "Skryť dok"
   },
   "install.gaming.tools": {
     "label": "Herné nástroje",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Herné nástroje",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Vypnúť dok"
+  },
+  "update.process.browser": {
+    "label": "Prehliadač"
+  },
+  "setup.region.edition": {
+    "label": "Edícia",
+    "description": "Čínske alebo globálne aplikácie, skratky a zrkadlá"
+  },
+  "setup.region.edition.global": {
+    "label": "Globálna"
+  },
+  "setup.region.edition.cn": {
+    "label": "Čína"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

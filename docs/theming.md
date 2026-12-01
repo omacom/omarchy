@@ -8,7 +8,7 @@ Omarchy themes live under `themes/<name>/` in the source tree (installed at
 
 Beyond `colors.toml` and hand-written config overrides, a first-party theme can ship `backgrounds/` (users overlay their own via `~/.config/omarchy/backgrounds/<name>/`; the active image is the `~/.local/state/omarchy/current/background` symlink), `preview.png` for the theme switcher, `keyboard.rgb`, and a `light.mode` marker file.
 
-The boot splash, with its drive-unlock prompt, and the login screen take the theme's `background`, `foreground`, `accent` and `red` (or optional `splash_background`, `splash_foreground`, `splash_accent` and `splash_error` overrides in `colors.toml`), not images it ships ([boot-splash.md](boot-splash.md#colors)). Apple Silicon keeps Plymouth, in Omarchy's default look, for its drive unlock.
+The boot splash, with its drive-unlock prompt, the login screen, and the shutdown icon take the theme's `background`, `foreground`, `accent` and `red` (or optional `splash_background`, `splash_foreground`, `splash_accent` and `splash_error` overrides in `colors.toml`), not images it ships ([boot-splash.md](boot-splash.md#colors)). Apple Silicon keeps Plymouth, in Omarchy's default look, for its drive unlock.
 
 The built-in themes' stills live in [omacom/omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds), not in this repository, and ship as the `omarchy-themes-backgrounds` package into `/usr/share/omarchy/themes/<name>/backgrounds/`. `omarchy-theme-set` copies that packaged `backgrounds/` (stills, intros and loops) into the theme it stages without overwriting what the theme ships, so a dev-linked checkout gets them too. A theme left with no backgrounds at all, its own or the user's, gets one drawn from its colors: `omarchy-theme-bg-generate` writes `backgrounds/omarchy.png`, the Omarchy mark in the theme's `accent` centered on its `background`.
 
@@ -406,6 +406,8 @@ Each file in a set is named after the `Icon=` of the desktop entry it is for, so
 - `<icon name>.svg` is a finished drawing, used as it is under every theme.
 
 Print Settings asks for the `printer` device icon, so its file is `printer.svg.tpl`; it shows in the launcher and dock, while GTK apps keep reading the icon theme's printer.
+
+A titlebar shows the icon its window's desktop entry names in `X-Omarchy-Titlebar-Icon` in place of its `Icon=`, when the entry has one and that icon is installed (`omarchy-hyprland-titlebars` reads it). It is for an icon drawn as a window of its own, which on a titlebar is a window inside a window: an agent's launcher icon is its logo in a terminal window, so `omarchy-agent-claude.desktop` names `omarchy-agent-claude-logo`, the logo alone, and Herdr names `herdr-app`, the ram its desktop app already has. A set draws such an icon as it does any other, in a file named after it (`omarchy-agent-claude-logo.svg.tpl`); under a set that doesn't draw it the titlebar shows the entry's `Icon=`. The launcher and dock never read the key. A new agent launcher gets a `-logo` drawing in each built-in set beside its framed one.
 
 | Set | Where | What it draws |
 |-----|-------|---------------|

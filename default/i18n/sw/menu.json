@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock kwenye Vigae"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock kwenye Inayoelea tu"
-  },
   "appearance.dock.visibility": {
     "label": "Mwonekano wa Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Daima inaonekana"
+    "label": "Onyesha Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Programu ya kwanza huficha"
+    "label": "Ficha Dock kwenye Programu"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Daima imefichwa"
+    "label": "Ficha Dock"
   },
   "install.gaming.tools": {
     "label": "Zana za Michezo",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Zana za Michezo",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Doki"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Zima Dock"
+  },
+  "update.process.browser": {
+    "label": "Kivinjari"
+  },
+  "setup.region.edition": {
+    "label": "Toleo",
+    "description": "Programu za China au za kimataifa, mikato ya kibodi na vioo"
+  },
+  "setup.region.edition.global": {
+    "label": "Kimataifa"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

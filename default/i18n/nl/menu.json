@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock bij tegelen"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock alleen bij zwevend"
-  },
   "appearance.dock.visibility": {
     "label": "Dock-zichtbaarheid"
   },
   "appearance.dock.visibility.always": {
-    "label": "Altijd zichtbaar"
+    "label": "Dock tonen"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Eerste app verbergt"
+    "label": "Dock verbergen bij app"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Altijd verborgen"
+    "label": "Dock verbergen"
   },
   "install.gaming.tools": {
     "label": "Gamingtools",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Gamingtools",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Dock uitschakelen"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Editie",
+    "description": "Apps, sneltoetsen en mirrors voor China of wereldwijd"
+  },
+  "setup.region.edition.global": {
+    "label": "Wereldwijd"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

@@ -249,12 +249,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock on Tiling"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock Only on Floating"
-  },
   "appearance.dock.position": {
     "label": "Dock Position"
   },
@@ -274,13 +268,16 @@
     "label": "Dock Visibility"
   },
   "appearance.dock.visibility.always": {
-    "label": "Always On"
+    "label": "Show Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "First App Hides"
+    "label": "Hide Dock on App"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Always Hidden"
+    "label": "Hide Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Disable Dock"
   },
   "appearance.workspace-layout": {
     "label": "Workspace Layout",
@@ -289,11 +286,11 @@
   "appearance.workspace-layout.dwindle": {
     "label": "Tiling"
   },
-  "appearance.workspace-layout.scrolling": {
-    "label": "Scrolling"
-  },
   "appearance.workspace-layout.floating": {
     "label": "Floating"
+  },
+  "appearance.workspace-layout.scrolling": {
+    "label": "Scrolling"
   },
   "appearance.animations-on": {
     "label": "Animations On"
@@ -486,6 +483,16 @@
   },
   "setup.region.timezone": {
     "label": "Timezone"
+  },
+  "setup.region.edition": {
+    "label": "Edition",
+    "description": "China or global apps, hotkeys and mirrors"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
   },
   "setup.network": {
     "label": "Network"
@@ -721,6 +728,9 @@
   },
   "install.style.font.iosevka": {
     "label": "Iosevka"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   },
   "install.gaming": {
     "label": "Gaming"
@@ -1438,6 +1448,9 @@
   "update.channel.dev": {
     "label": "Dev"
   },
+  "update.process.browser": {
+    "label": "Browser"
+  },
   "update.process.hyprsunset": {
     "label": "Hyprsunset"
   },
@@ -1455,6 +1468,9 @@
   },
   "update.config.shell": {
     "label": "Shell"
+  },
+  "update.config.dock": {
+    "label": "Dock"
   },
   "update.hardware.audio": {
     "label": "Audio"

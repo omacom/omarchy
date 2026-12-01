@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Doks mozaīkas režīmā"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Doks tikai peldošajā režīmā"
-  },
   "appearance.dock.visibility": {
     "label": "Doka redzamība"
   },
   "appearance.dock.visibility.always": {
-    "label": "Vienmēr redzams"
+    "label": "Rādīt doku"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Pirmā lietotne slēpj"
+    "label": "Slēpt doku lietotnē"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Vienmēr slēpts"
+    "label": "Slēpt doku"
   },
   "install.gaming.tools": {
     "label": "Spēļu rīki",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Spēļu rīki",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Doks"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Atspējot doku"
+  },
+  "update.process.browser": {
+    "label": "Pārlūks"
+  },
+  "setup.region.edition": {
+    "label": "Izdevums",
+    "description": "Ķīnas vai globālās lietotnes, īsinājumtaustiņi un spoguļi"
+  },
+  "setup.region.edition.global": {
+    "label": "Globālais"
+  },
+  "setup.region.edition.cn": {
+    "label": "Ķīna"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

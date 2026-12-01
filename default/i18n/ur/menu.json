@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock ٹائلنگ پر"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock صرف فلوٹنگ پر"
-  },
   "appearance.dock.visibility": {
     "label": "ڈاک کی نمائش"
   },
   "appearance.dock.visibility.always": {
-    "label": "ہمیشہ دکھائیں"
+    "label": "ڈاک دکھائیں"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "پہلی ایپ چھپائے"
+    "label": "ایپ پر ڈاک چھپائیں"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "ہمیشہ چھپائیں"
+    "label": "ڈاک چھپائیں"
   },
   "install.gaming.tools": {
     "label": "گیمنگ ٹولز",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "گیمنگ ٹولز",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "ڈاک"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "ڈاک بند کریں"
+  },
+  "update.process.browser": {
+    "label": "براؤزر"
+  },
+  "setup.region.edition": {
+    "label": "ایڈیشن",
+    "description": "چین یا عالمی ایپس، ہاٹ کیز اور مررز"
+  },
+  "setup.region.edition.global": {
+    "label": "عالمی"
+  },
+  "setup.region.edition.cn": {
+    "label": "چین"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

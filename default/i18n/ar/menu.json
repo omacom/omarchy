@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock في وضع التبليط"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock في الوضع العائم فقط"
-  },
   "appearance.dock.visibility": {
     "label": "ظهور Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "ظاهر دائمًا"
+    "label": "إظهار الإرساء"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "يختفي مع أول تطبيق"
+    "label": "إخفاء الإرساء عند فتح تطبيق"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "مخفي دائمًا"
+    "label": "إخفاء الإرساء"
   },
   "install.gaming.tools": {
     "label": "أدوات الألعاب",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "أدوات الألعاب",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "المرسى"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "تعطيل الإرساء"
+  },
+  "update.process.browser": {
+    "label": "متصفح"
+  },
+  "setup.region.edition": {
+    "label": "الإصدار",
+    "description": "تطبيقات ومفاتيح اختصار ومرايا صينية أو عالمية"
+  },
+  "setup.region.edition.global": {
+    "label": "عالمي"
+  },
+  "setup.region.edition.cn": {
+    "label": "الصين"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

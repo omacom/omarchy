@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock í flísaham"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock aðeins í fljótandi ham"
-  },
   "appearance.dock.visibility": {
     "label": "Sýnileiki Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Alltaf sýnilegt"
+    "label": "Sýna Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Fyrsta forrit felur"
+    "label": "Fela Dock við forrit"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Alltaf falið"
+    "label": "Fela Dock"
   },
   "install.gaming.tools": {
     "label": "Leikjatól",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Leikjatól",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Afvirkja Dock"
+  },
+  "update.process.browser": {
+    "label": "Vafri"
+  },
+  "setup.region.edition": {
+    "label": "Útgáfa",
+    "description": "Kínversk eða alþjóðleg forrit, flýtilyklar og speglar"
+  },
+  "setup.region.edition.global": {
+    "label": "Alþjóðleg"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kína"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

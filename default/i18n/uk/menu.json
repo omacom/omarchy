@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock у плитковому режимі"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock лише у плаваючому режимі"
-  },
   "appearance.dock.visibility": {
     "label": "Видимість Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Завжди видно"
+    "label": "Показати док"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Ховається при першому застосунку"
+    "label": "Ховати док у застосунку"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Завжди приховано"
+    "label": "Сховати док"
   },
   "install.gaming.tools": {
     "label": "Ігрові інструменти",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Ігрові інструменти",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Док"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Вимкнути док"
+  },
+  "update.process.browser": {
+    "label": "Браузер"
+  },
+  "setup.region.edition": {
+    "label": "Видання",
+    "description": "Китайські чи глобальні застосунки, гарячі клавіші й дзеркала"
+  },
+  "setup.region.edition.global": {
+    "label": "Глобальне"
+  },
+  "setup.region.edition.cn": {
+    "label": "Китайське"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

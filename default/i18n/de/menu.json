@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock im Kachelmodus"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock nur im Schwebemodus"
-  },
   "appearance.dock.visibility": {
     "label": "Dock-Sichtbarkeit"
   },
   "appearance.dock.visibility.always": {
-    "label": "Immer sichtbar"
+    "label": "Dock anzeigen"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Erste App blendet aus"
+    "label": "Dock bei App ausblenden"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Immer ausgeblendet"
+    "label": "Dock ausblenden"
   },
   "install.gaming.tools": {
     "label": "Gaming-Tools",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "Gaming-Tools",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Dock deaktivieren"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Edition",
+    "description": "Apps, Tastaturkürzel und Spiegelserver für China oder weltweit"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock அடுக்கில்"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock மிதவையில் மட்டும்"
-  },
   "appearance.dock.visibility": {
     "label": "Dock தெரிவுநிலை"
   },
   "appearance.dock.visibility.always": {
-    "label": "எப்போதும் தெரியும்"
+    "label": "டாக்கைக் காட்டு"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "முதல் செயலி மறைக்கும்"
+    "label": "பயன்பாட்டில் டாக்கை மறை"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "எப்போதும் மறைந்திருக்கும்"
+    "label": "டாக்கை மறை"
   },
   "install.gaming.tools": {
     "label": "விளையாட்டு கருவிகள்",
@@ -1467,5 +1461,27 @@
   "remove.gaming.tools": {
     "label": "விளையாட்டு கருவிகள்",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "டாக்"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "டாக்கை முடக்கு"
+  },
+  "update.process.browser": {
+    "label": "உலாவி"
+  },
+  "setup.region.edition": {
+    "label": "பதிப்பு",
+    "description": "சீனா அல்லது உலகளாவிய செயலிகள், விரைவு விசைகள், மிர்ரர்கள்"
+  },
+  "setup.region.edition.global": {
+    "label": "உலகளாவிய"
+  },
+  "setup.region.edition.cn": {
+    "label": "சீனா"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }
