@@ -7,6 +7,10 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+fake_proc="$test_tmp/empty-proc"
+fake_sys="$test_tmp/empty-sys"
+mkdir -p "$fake_proc" "$fake_sys"
+
 make_cpuinfo() {
   local path=$1 vendor=$2 model=$3
   printf 'vendor_id\t: %s\nmodel\t\t: %s\n' "$vendor" "$model" >"$path"
@@ -22,6 +26,8 @@ make_battery() {
 run_thermald_leaf() {
   local vendor_file=$1 cpuinfo_file=$2 ps_dir=$3 acpi_dir=$4 conf_dir=$5
   PATH="$ROOT/bin:$PATH" \
+    OMARCHY_PROC_ROOT="$fake_proc" \
+    OMARCHY_SYS_ROOT="$fake_sys" \
     OMARCHY_DMI_VENDOR_PATH="$vendor_file" \
     OMARCHY_CPUINFO_PATH="$cpuinfo_file" \
     OMARCHY_POWER_SUPPLY_PATH="$ps_dir" \
