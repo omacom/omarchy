@@ -169,6 +169,19 @@ sync_boot
 [[ ! -e $test_tmp/store/splash.bmp ]] || fail "an old splash leaves the store"
 pass "boot images carry no splash"
 
+new_machine
+echo signing=required >"$test_tmp/store/state"
+mkdir -p "$test_tmp/store/keys"
+touch "$test_tmp/store/keys/db.key" "$test_tmp/store/keys/db.crt"
+sync_boot
+[[ $(<"$test_tmp/ukify.log") == *" --signtool=systemd-sbsign "* &&
+   $(<"$test_tmp/ukify.log") == *" --secureboot-private-key=$test_tmp/store/keys/db.key "* &&
+   $(<"$test_tmp/ukify.log") == *" --secureboot-certificate=$test_tmp/store/keys/db.crt "* &&
+   $(<"$test_tmp/ukify.log") == *" --no-sign-kernel "* &&
+   -s $test_tmp/esp/EFI/Linux/$(file_of live) ]] ||
+  fail "required signing requests signing for the UKI, not the embedded kernel" "$(<"$test_tmp/ukify.log")"
+pass "required signing requests signing for the UKI, not the embedded kernel"
+
 # A pending restore keeps the live image it replaces: the commit records it
 # as "Before restore".
 new_machine

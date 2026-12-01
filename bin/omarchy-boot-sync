@@ -466,7 +466,7 @@ build_uki() {
   if [[ $(state_get signing) == "required" ]]; then
     local key=$STORE/keys/db.key cert=$STORE/keys/db.crt
     [[ -f $key && -f $cert ]] || die "signing is required but $STORE/keys has no key; keeping the published images"
-    args+=(--signtool=systemd-sbsign --secureboot-private-key="$key" --secureboot-certificate="$cert")
+    args+=(--signtool=systemd-sbsign --no-sign-kernel --secureboot-private-key="$key" --secureboot-certificate="$cert")
   fi
 
   ukify "${args[@]}" --output="$work/uki.efi" >/dev/null || die "ukify could not build $image"
