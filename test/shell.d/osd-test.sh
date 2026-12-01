@@ -61,20 +61,28 @@ assert_valid() {
     fail "omarchy-osd forwards expected payload for $*" "got: $(<"$calls")"
 }
 
-for bad_progress in 150 -1 abc 1000 0100 50.5; do
+for flag in -i --icon -m --message -p --progress -d --duration; do
+  assert_invalid "Missing value for $flag" "$flag"
+done
+pass "omarchy-osd rejects options with missing values before calling omarchy-shell"
+
+for bad_progress in "" 150 -1 abc 1000 00 000 050 0100 50.5; do
   assert_invalid "Invalid --progress value: $bad_progress (expected a number from 0 to 100)" --progress "$bad_progress"
 done
 assert_invalid "Invalid --progress value: 101 (expected a number from 0 to 100)" -p 101
+assert_invalid "Invalid --progress value:  (expected a number from 0 to 100)" --progress 50 --progress ""
 pass "omarchy-osd rejects invalid --progress values before calling omarchy-shell"
 
-for bad_duration in -500 -1 abc 1.5; do
-  assert_invalid "Invalid --duration value: $bad_duration (expected a non-negative number of milliseconds)" --duration "$bad_duration"
+for bad_duration in "" -500 -1 abc 1.5 00 0500 2147483648 99999999999999999999; do
+  assert_invalid "Invalid --duration value: $bad_duration (expected a number from 0 to 2147483647 ms)" --duration "$bad_duration"
 done
-assert_invalid "Invalid --duration value: -10 (expected a non-negative number of milliseconds)" -d -10
+assert_invalid "Invalid --duration value: -10 (expected a number from 0 to 2147483647 ms)" -d -10
+assert_invalid "Invalid --duration value:  (expected a number from 0 to 2147483647 ms)" --duration 1200 --duration ""
 pass "omarchy-osd rejects invalid --duration values before calling omarchy-shell"
 
 assert_valid '{"icon":"","message":"","value":"0","progressText":"0%","max":"100","duration":""}' --progress 0
 assert_valid '{"icon":"","message":"","value":"100","progressText":"100%","max":"100","duration":""}' --progress 100
 assert_valid '{"icon":"","message":"","value":"","progressText":"","max":"100","duration":"0"}' --duration 0
+assert_valid '{"icon":"","message":"","value":"","progressText":"","max":"100","duration":"2147483647"}' --duration 2147483647
 assert_valid '{"icon":"brightness","message":"Display","value":"50","progressText":"50%","max":"100","duration":"2500"}' -i brightness -m Display -p 50 -d 2500
 pass "omarchy-osd forwards valid progress and duration boundary values to omarchy-shell"

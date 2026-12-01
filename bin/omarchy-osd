@@ -12,31 +12,45 @@ progress=""
 progress_text=""
 max="100"
 duration=""
+max_duration=2147483647
+
+die() {
+  printf '%s\n' "$1" >&2
+  echo "Usage: omarchy osd [-i|--icon <icon>] [-m|--message <text>] [-p|--progress <0-100>] [-d|--duration <ms>]" >&2
+  exit 1
+}
 
 while (($#)); do
   case $1 in
-    -i|--icon) icon="${2:-}"; shift 2 ;;
-    -m|--message) message="${2:-}"; shift 2 ;;
-    -p|--progress) progress="${2:-}"; shift 2 ;;
-    -d|--duration) duration="${2:-}"; shift 2 ;;
+    -i|--icon)
+      (( $# >= 2 )) || die "Missing value for $1"
+      icon="$2"
+      shift 2
+      ;;
+    -m|--message)
+      (( $# >= 2 )) || die "Missing value for $1"
+      message="$2"
+      shift 2
+      ;;
+    -p|--progress)
+      (( $# >= 2 )) || die "Missing value for $1"
+      [[ $2 =~ ^(100|[1-9]?[0-9])$ ]] ||
+        die "Invalid --progress value: $2 (expected a number from 0 to 100)"
+      progress="$2"
+      shift 2
+      ;;
+    -d|--duration)
+      (( $# >= 2 )) || die "Missing value for $1"
+      if [[ ! $2 =~ ^(0|[1-9][0-9]*)$ ]] || (( ${#2} > 10 || 10#$2 > max_duration )); then
+        die "Invalid --duration value: $2 (expected a number from 0 to $max_duration ms)"
+      fi
+      duration="$2"
+      shift 2
+      ;;
     -h|--help) omarchy osd --help; exit 0 ;;
-    *) echo "Unknown OSD option: $1" >&2; exit 1 ;;
+    *) die "Unknown OSD option: $1" ;;
   esac
 done
-
-if [[ -n $progress ]]; then
-  if [[ ! $progress =~ ^[0-9]+$ ]] || (( ${#progress} > 3 || 10#$progress > 100 )); then
-    echo "Invalid --progress value: $progress (expected a number from 0 to 100)" >&2
-    echo "Usage: omarchy osd [-i|--icon <icon>] [-m|--message <text>] [-p|--progress <0-100>] [-d|--duration <ms>]" >&2
-    exit 1
-  fi
-fi
-
-if [[ -n $duration && ! $duration =~ ^[0-9]+$ ]]; then
-  echo "Invalid --duration value: $duration (expected a non-negative number of milliseconds)" >&2
-  echo "Usage: omarchy osd [-i|--icon <icon>] [-m|--message <text>] [-p|--progress <0-100>] [-d|--duration <ms>]" >&2
-  exit 1
-fi
 
 if [[ -n $progress ]]; then
   # Shown as given, so the number takes the language's digits here.
