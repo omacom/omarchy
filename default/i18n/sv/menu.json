@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Bakgrund på"
+  },
+  "update.bootloader": {
+    "label": "Säker starthanterare",
+    "description": "Byt till systemd-boot för Secure Boot"
   }
 }

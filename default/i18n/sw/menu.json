@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Washa Usuli"
+  },
+  "update.bootloader": {
+    "label": "Kianzishi Salama",
+    "description": "Badili kwenda systemd-boot kwa Secure Boot"
   }
 }

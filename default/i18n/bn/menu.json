@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "ব্যাকড্রপ চালু"
+  },
+  "update.bootloader": {
+    "label": "নিরাপদ বুটলোডার",
+    "description": "Secure Boot-এর জন্য systemd-boot-এ যান"
   }
 }

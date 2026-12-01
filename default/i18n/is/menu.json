@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Bakgrunnur kveiktur"
+  },
+  "update.bootloader": {
+    "label": "Öruggur ræsistjóri",
+    "description": "Skiptu yfir í systemd-boot fyrir Secure Boot"
   }
 }

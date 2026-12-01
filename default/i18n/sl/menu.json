@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Ozadje vklopljeno"
+  },
+  "update.bootloader": {
+    "label": "Varni zagonski nalagalnik",
+    "description": "Preklopite na systemd-boot za Secure Boot"
   }
 }

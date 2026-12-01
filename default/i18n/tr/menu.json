@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Arka Plan Açık"
+  },
+  "update.bootloader": {
+    "label": "Güvenli Önyükleyici",
+    "description": "Secure Boot için systemd-boot'a geçin"
   }
 }

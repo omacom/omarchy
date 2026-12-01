@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Arrière-plan activé"
+  },
+  "update.bootloader": {
+    "label": "Chargeur sécurisé",
+    "description": "Basculer vers systemd-boot pour Secure Boot"
   }
 }

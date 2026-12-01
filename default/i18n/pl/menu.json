@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Tło włączone"
+  },
+  "update.bootloader": {
+    "label": "Bezpieczny bootloader",
+    "description": "Przejdź na systemd-boot, aby używać Secure Boot"
   }
 }

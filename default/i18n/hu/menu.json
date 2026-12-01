@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Háttér be"
+  },
+  "update.bootloader": {
+    "label": "Biztonságos rendszerbetöltő",
+    "description": "Áttérés systemd-bootra a Secure Boot érdekében"
   }
 }

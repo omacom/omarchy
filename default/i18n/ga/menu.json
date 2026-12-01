@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Cúlra Ar"
+  },
+  "update.bootloader": {
+    "label": "Lódálaí Tosaithe Slán",
+    "description": "Aistrigh go systemd-boot le haghaidh Secure Boot"
   }
 }

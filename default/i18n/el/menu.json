@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Φόντο ενεργό"
+  },
+  "update.bootloader": {
+    "label": "Ασφαλής εκκινητής",
+    "description": "Μετάβαση σε systemd-boot για Secure Boot"
   }
 }

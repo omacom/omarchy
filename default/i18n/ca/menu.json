@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Fons activat"
+  },
+  "update.bootloader": {
+    "label": "Gestor d'arrencada segur",
+    "description": "Passa a systemd-boot per a l'arrencada segura"
   }
 }

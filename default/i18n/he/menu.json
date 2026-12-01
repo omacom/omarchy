@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "רקע מופעל"
+  },
+  "update.bootloader": {
+    "label": "מטען אתחול מאובטח",
+    "description": "עברו ל-systemd-boot כדי לאפשר Secure Boot"
   }
 }
