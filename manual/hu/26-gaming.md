@@ -1,85 +1,89 @@
-# Játékok
+# Játék
 
-Az Omarchy nem csak a _tErMeLéKeNySéGrE_ való, hanem szórakozásra is, és mi lehetne szórakoztatóbb, mint játszani? Az Omarchy a játékos lehetőségek egész készletét hozza el — Steam és RetroArch natív és retró játékhoz, Battle.net-, Lutris- és Heroic nem steam-boltokhoz, Moonlight PC-s streaminghez, Xbox Cloud Gaming + NVIDIA GeForce NOW felhőz, valamint az örökzöld Minecraft.
+Az Omarchy nem csak a _tErMeLéKeNySéG_ miatt van, hanem a szórakozás miatt is, és mi lehet szórakoztatóbb a játéknál? Az Omarchy a játéklehetőségek egész csomagjával érkezik — Steam és RetroArch a natív és retró játékhoz, az Epic Games Launcher, a Battle.net, a Lutris és a Heroic a nem Steam áruházakhoz, a Moonlight PC-s streameléshez, az Xbox Cloud Gaming + NVIDIA GeForce NOW a felhőhöz, plusz az örökzöld Minecraft.
 
-A Valve [a proton kompatibilitási rétegen](https://en.wikipedia.org/wiki/Proton_(software)) végzett hihetetlen munkájának köszönhetően ma már több tízezer modern játék játszható Linuxon. És tudtad, hogy a [Steam Deck](https://store.steampowered.com/steamdeck/) tulajdonképpen Archot futtat!
+A Valve hihetetlen munkájának köszönhetően a [proton kompatibilitási rétegen](https://en.wikipedia.org/wiki/Proton_(software)) ma már több tízezer játszható modern játék van Linuxon. Ó, és tudtad, hogy a [Steam Deck](https://store.steampowered.com/steamdeck/) valójában Archot futtat!
 
-Minden játékos telepítő az Omarchy menü (`Super + Space`) _Install > Gaming_ pontjában található. Ha valaha is vissza szeretnél vonni egyet, használd az _Remove > Gaming_ pontot.
+Minden játéktelepítő a _Telepítés > Játék_ alatt található az Omarchy menüben (`Super + Space`). Ha valaha vissza akarod vonni valamelyiket, használd az _Eltávolítás > Játék_ lehetőséget. Az Epic Games, a Minecraft, az NVIDIA GeForce NOW, a Battle.net, a Lutris és a Heroic csak x86-os gépeken érhető el.
 
 ## Steam
 
-Telepítsd a [Steamet](https://store.steampowered.com/) az Omarchy menü (`Super + Space`) _Install > Gaming > Steam_ pontjának kiválasztásával.
+Telepítsd a [Steam](https://store.steampowered.com/) alkalmazást az Omarchy menüben (`Super + Space`) a _Telepítés > Játék > Steam_ kiválasztásával.
 
-A telepítés után a `Super + Space` kombinációval indíthatod a Steamet.
+Miután telepítetted, a Steamet a `Super + Space` billentyűkombinációval tudod elindítani.
 
-Megjegyzés: a Steam indulása 10–20 másodpercig tarthat, és semmilyen vizuális visszajelzést nem fog adni arról, hogy betöltődik.
+Ne feledd, hogy a Steam indulása 10-20 másodpercet is igénybe vehet, és semmilyen vizuális visszajelzést nem fog adni arról, hogy éppen betölt.
 
  ![gaming-steam](images/gaming-steam.webp)
 
+## Epic Games
+
+Telepítsd az [Epic Games Launcher](https://launcher.epicgames.com/) alkalmazást az Omarchy menüben (`Super + Space`) a _Telepítés > Játék > Epic Games_ kiválasztásával. Ez az Epic saját natív Linux indítója, még előzetesben van, és magától beállítja a Protont, amikor egy Windows-játéknak először szüksége van rá. Az anti-cheatre támaszkodó játékok, mint a Fortnite, még nem futnak Linuxon.
+
 ## RetroArch
 
-Telepítsd a [RetroArchot](https://www.retroarch.com/) az Omarchy menü (`Super + Space`) _Install > Gaming > RetroArch_ pontjának kiválasztásával. A libretro-magok teljes készletét tartalmazza, így minden klasszikus rendszer le van fedve.
+Telepítsd a [RetroArch](https://www.retroarch.com/) alkalmazást az Omarchy menüben (`Super + Space`) a _Telepítés > Játék > RetroArch_ kiválasztásával. A libretro magok teljes készletével érkezik, így minden klasszikus rendszer le van fedve.
 
-A RetroArch teljesen előre konfigurált a gyönyörű CRT Royale shadervel a tökéletes retró megjelenésért.
+A RetroArch teljesen előre be van állítva a gyönyörű CRT Royale shaderrel a tökéletes retró megjelenéshez.
 
-Kezdéshez:
+A kezdéshez:
 
-1. Dobja be a BIOS-fájljait a `~/Games/bios` mappába, ROM-jait pedig a `~/Games/roms` mappába.
-2. Indítsd a RetroArchot a `Super + Space` kombinációval, és írd be, hogy `retro`.
-3. Vizsgáld át a `~/Games/roms` könyvtárat, és készen állsz a játékra.
+1. Dobd a BIOS-fájljaidat a `~/Games/bios` mappába, a ROM-jaidat pedig a `~/Games/roms` mappába.
+2. Indítsd el a RetroArchot a `Super + Space` billentyűkombinációval, és gépeld be: `retro`.
+3. Olvasd be a `~/Games/roms` könyvtárat, és már játszhatsz is.
 
-Kedvenc játékodnak saját bejegyzést is adhatsz az alkalmazásindítóban az _Install > Gaming > RetroArch Game Launcher_ eszközzel, amely lehetővé teszi egy mag és egy ROM kiválasztását, és közvetlenül a játékba ugorhatsz a `Super + Space` kombinációval.
+Kedvenc játékodnak saját bejegyzést is adhatsz az alkalmazásindítóban a _Telepítés > Játék > RetroArch Game Launcher_ lehetőséggel, amellyel kiválaszthatsz egy magot és egy ROM-ot, és egyenesen a játékba ugorhatsz a `Super + Space` billentyűkombinációból.
 
  ![gaming-retroarch](images/gaming-retroarch.webp)
 
 ## Xbox Cloud Gaming
 
-Telepítsd az Xbox Cloud Gaming webalkalmazást az Omarchy menü (`Super + Space`) _Install > Gaming > Xbox Cloud Gaming_ pontjának kiválasztásával. „Csak” a szolgáltatás egy webalkalmazása, de gyorsan indul, és 1080p-n kiválóan fut.
+Telepítsd az Xbox Cloud Gaming webalkalmazást az Omarchy menüben (`Super + Space`) a _Telepítés > Játék > Xbox Cloud Gaming_ kiválasztásával. Ez „csak” a szolgáltatás webalkalmazása, de gyorsan indul, és 1080p-ben nagyszerűen fut.
 
-Ha már van Xbox Game Passod, ez egy szilárd lehetőség a Fortnite és más olyan címek lejátszására, amelyeket nem tudsz natívan futtatni Linuxon.
+Ha már van Xbox Game Pass előfizetésed, ez egy megbízható módja annak, hogy Fortnite-tal és más olyan címekkel játssz, amelyeket natívan nem tudsz futtatni Linuxon.
 
  ![gaming-xbox-cloud](images/gaming-xbox-cloud.webp)
 
 ## NVIDIA GeForce Now
 
-Telepítsd a felhőjáték-szolgáltatást, az [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) szolgáltatást az Omarchy menü (`Super + Space`) _Install > Gaming > NVIDIA GeForce NOW_ pontjának kiválasztásával. További nagyszerű lehetőség olyan címek lejátszására, amelyek nem érhetők el natívan Linuxon.
+Telepítsd az [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) felhőalapú játékszolgáltatást az Omarchy menüben (`Super + Space`) a _Telepítés > Játék > NVIDIA GeForce NOW_ kiválasztásával. Egy másik nagyszerű módja annak, hogy olyan címekkel játssz, amelyek natívan nem érhetők el Linuxon.
 
  ![gaming-geforce-now](images/gaming-geforce-now.webp)
 
 ## Minecraft
 
-Telepítsd a Minecraftot az Omarchy menü (`Super + Space`) _Install > Gaming > Minecraft_ pontjának kiválasztásával.
+Telepítsd a Minecraftot az Omarchy menüben (`Super + Space`) a _Telepítés > Játék > Minecraft_ kiválasztásával.
 
-Akárcsak a Steam esetében, vedd figyelembe, hogy a bejelentkezés vagy indítás után sokáig tarthat, amíg megjelenik a következő képernyő, és várakozás közben semmilyen visszajelzést nem kapsz.
+A Steamhez hasonlóan vedd figyelembe, hogy bejelentkezés vagy indulás után eltarthat egy ideig, amíg megjelenik a következő képernyő, és várakozás közben semmilyen visszajelzést nem kapsz.
 
  ![gaming-minecraft](images/gaming-minecraft.webp)
 
-## Xbox-kontrollerek
+## Xbox kontrollerek
 
-Telepítsd a Bluetooth Xbox kontrollerek támogatását az Omarchy menü (`Super + Space`) _Install > Gaming > Xbox Controllers_ pontjának kiválasztásával. Párosítsd a kontrollerekat Bluetoothon (`Super + Ctrl + B`) keresztül, és működni fognak minden játékodban. Erre nincs szükséged, ha a kontrollert csak USB-C kábellel keményen csatlakoztatod.
+Telepítsd a Bluetooth Xbox kontrollerek támogatását az Omarchy menüben (`Super + Space`) a _Telepítés > Játék > Xbox Controllers_ kiválasztásával. Párosítsd a kontrollereket Bluetoothon keresztül (`Super + Ctrl + B`), és minden játékodban működni fognak. Erre nincs szükséged, ha csak USB-C kábellel kötöd be a kontrollert.
 
-## Moonlight (Játék-streaming PC-ről)
+## Moonlight (Játékstreamelés PC-ről)
 
-A [Moonlight kliens](https://github.com/moonlight-stream/moonlight-qt) előre telepítve van az Omarchyval, így azonnal streamelhetsz játékokat egy [Sunshine](https://app.lizardbyte.dev/Sunshine/) rendszert futtató Windows PC-ről. Indítsd a Moonlightot a `Super + Space` kombinációval.
+Telepítsd a [Moonlight klienst](https://github.com/moonlight-stream/moonlight-qt) az Omarchy menüben (`Super + Space`) a _Telepítés > Játék > Moonlight_ kiválasztásával, és streamelhetsz játékokat egy [Sunshine](https://app.lizardbyte.dev/Sunshine/) alkalmazást futtató Windows PC-ről.
 
-Ha mind az Omarchy géped, mind a távoli játékos PC-d kábeles, az élmény megkülönböztethetetlen a helyben történő játéktól. Törd fel a felbontást natívra, állítsd a frissítési gyakoriságot 120 Hz-re, és maximalizáld az átviteli sebességet — ez a legjobb mód a versenyszintű FPS-játékok, mint a Fortnite, Linuxon történő lejátszására.
+Ha mind az Omarchy géped, mind a távoli játék-PC vezetékkel csatlakozik, az élmény megkülönböztethetetlen a helyi játéktól. Tekerd fel a felbontást natívra, állítsd a frissítést 120Hz-re, és maxold ki a bitrátát — ez a legjobb módja annak, hogy kompetitív lövöldözős játékokkal, mint a Fortnite, játssz Linuxon.
 
-Az Omarchy-gépet gazdagéppé is teheted az `omarchy install service sunshine` paranccsal, amely telepíti a Sunshine-t, és megnyitja a Moonlight streaming portjait a LAN és a Tailscale felé.
+Egy Omarchy gépből hosztot is csinálhatsz az `omarchy install service sunshine` futtatásával, amely telepíti a Sunshine-t, és megnyitja a Moonlight streamelési portjait a LAN-od és a Tailscale számára.
 
 ## Battle.net
 
-Telepítsd a [Battle.netet](https://eu.shop.battle.net/en-us) az Omarchy menü (`Super + Space`) _Install > Gaming > Battle.net_ pontjának kiválasztásával. Így olyan játékok érhetők el, mint a Diablo, a Starcraft és a World of Warcraft önálló telepítésként GE-Proton alatt — Steamre, Lutrisra vagy Heroicra nincs szükség.
+Telepítsd a [Battle.net](https://eu.shop.battle.net/en-us) alkalmazást az Omarchy menüben (`Super + Space`) a _Telepítés > Játék > Battle.net_ kiválasztásával. Ez olyan címeket ad neked, mint a Diablo, a Starcraft és a World of Warcraft, önálló telepítésként, GE-Proton alatt futtatva — nincs szükség Steamre, Lutrisra vagy Heroicra.
 
  ![gaming-starcraft](images/gaming-starcraft.webp)
 
 ## Lutris (Windows-játékok)
 
-Telepítsd a [Lutrist](https://lutris.net/) az Omarchy menü (`Super + Space`) _Install > Gaming > Lutris_ pontjának kiválasztásával. A Lutris az a mód, ahogyan olyan boltokból származó Windows-játékokat játszhatsz, mint az EA és az Ubisoft Connect, amelyeknek nincs saját telepítőjük fent.
+Telepítsd a [Lutris](https://lutris.net/) alkalmazást az Omarchy menüben (`Super + Space`) a _Telepítés > Játék > Lutris_ kiválasztásával. A Lutris a módja annak, hogy Windows-játékokkal játssz olyan áruházakból, mint az EA és a Ubisoft Connect, amelyeknek nincs saját telepítőjük fent.
 
-A telepítés kissé döcögős, és néha úgy tűnik, mintha semmi sem történne — kérjük, légy türelmes, a háttérben működik.
+A telepítés egy kicsit döcögős, és néha úgy néz ki, mintha semmi sem történne — csak légy türelmes, a háttérben dolgozik.
 
-## Heroic Launcher (Epic Games)
+## Heroic Launcher
 
-Telepítsd a [Heroic Launchert](https://heroicgameslauncher.com/) az Omarchy menü (`Super + Space`) _Install > Gaming > Heroic (Epic Games)_ pontjának kiválasztásával. A Heroic lehetővé teszi Epic Games-játékok futtatását, mint az OddSparks, amelyek nem használják az anti-cheatet — plusz a GOG és az Amazon Prime Gaming játékait is. Sajnos ez azt jelenti, hogy nincs Fortnite és nincs Rocket League — amíg Tim Sweeney nem érkezik meg Linuxra, ez van a legközelebb, amit kaphatsz.
+Telepítsd a [Heroic Launcher](https://heroicgameslauncher.com/) alkalmazást az Omarchy menüben (`Super + Space`) a _Telepítés > Játék > Heroic Launcher_ kiválasztásával. A Heroic egy nyílt forráskódú indító a GOG és az Amazon Prime Gaming játékaihoz, és az Epic Games könyvtáradat is tudja futtatni.
 
-Akárcsak a Lutrisnál, a játékok telepítése közben is lassúnak és döcögősnek érződhet. Adj neki időt.
+A Lutrishoz hasonlóan játékok telepítése közben lassúnak és döcögősnek érződhet. Adj neki időt.
