@@ -483,9 +483,11 @@ PanelWindow {
     // an eased curve in many stops: a few straight segments would show as
     // bands. It is painted as for a dock at the bottom, the screen edge at
     // mist.depth, and turned to the edge the dock is on: one gradient through
-    // the middle, and each end a column at a time, since the two curves
-    // multiply there. The fill takes this as its mask through a curve of its
-    // own, which uncurve() undoes, so the cover painted is the cover shown.
+    // the middle, and the ends a pair of columns at a time, since the curves
+    // multiply there. On a dock of an icon or two the ends meet, and each
+    // column still gets both. The fill takes this as its mask through a curve
+    // of its own, which uncurve() undoes, so the cover painted is the cover
+    // shown.
     onPaint: {
       var ctx = getContext("2d")
       if (!ctx || width <= 0 || height <= 0) return
@@ -503,94 +505,94 @@ PanelWindow {
       }
       var stops = 24
       var length = window.vertical ? height : width
-      function column(from, across, share) {
+      var covers = []
+      for (var i = 0; i <= stops; i++) {
+        var t = i / stops
+        // A blur covers in full: anything less shows the page sharp through it.
+        covers.push(mist.dense ? 1 - ease((t - mist.ground) / (1 - mist.ground)) : 0.5 * (1 - ease(t)))
+      }
+      // The columns from each of the given places, as wide as given, at the
+      // share of the cover the ends leave at the first of them.
+      function columns(across, places) {
+        var at = places[0] + across / 2
+        var share = ease(at / mist.dissolve) * ease((length - at) / mist.dissolve)
         var fall = ctx.createLinearGradient(0, mist.depth, 0, 0)
-        for (var i = 0; i <= stops; i++) {
-          var t = i / stops
-          // A blur covers in full: anything less shows the page sharp through it.
-          var cover = mist.dense ? 1 - ease((t - mist.ground) / (1 - mist.ground)) : 0.5 * (1 - ease(t))
-          fall.addColorStop(t, "rgba(0,0,0," + uncurve(cover * share).toFixed(4) + ")")
-        }
+        for (var j = 0; j <= stops; j++) fall.addColorStop(j / stops, "rgba(0,0,0," + uncurve(covers[j] * share).toFixed(4) + ")")
         ctx.fillStyle = fall
-        ctx.fillRect(from, 0, across, mist.depth)
+        for (var k = 0; k < places.length; k++) ctx.fillRect(places[k], 0, across, mist.depth)
       }
-      column(mist.dissolve, length - mist.dissolve * 2, 1)
-      for (var step = 0; step < mist.dissolve; step++) {
-        var share = ease((step + 0.5) / mist.dissolve)
-        column(step, 1, share)
-        column(length - step - 1, 1, share)
-      }
+      var ends = Math.min(mist.dissolve, Math.floor(length / 2))
+      for (var step = 0; step < ends; step++) columns(1, [step, length - step - 1])
+      if (length > ends * 2) columns(length - ends * 2, [ends])
     }
   }
 
   // The windows under the mist, each a still of the window by itself, laid
   // where the window lies. A still of the screen would have the dock in it;
-  // a window's never does, so it can be taken with the dock out: as it
-  // comes, on a switch of workspace, on another edge, as a window opens. The
-  // stills are whole windows of pixels, held only while the dock is out.
-  // Never shown: the fill draws the strip out of them.
+  // a window's never does, so it is taken with the dock out, and follows
+  // whatever changes under it: a switch of workspace, another edge, a window
+  // opening. The stills are whole windows of pixels, so there are none until
+  // the dock comes out and none once it is off the screen again. One that
+  // does not come leaves the icons bare over that window. Never shown: the
+  // fill draws the strip under the mist out of them.
   Item {
     id: beneath
 
-    readonly property bool wanted: mist.dense && window.shown && !window.tucked
-    readonly property var reserved: window.monitor && window.monitor.lastIpcObject && window.monitor.lastIpcObject.reserved ? window.monitor.lastIpcObject.reserved : [0, 0, 0, 0]
+    readonly property bool wanted: mist.dense && window.shown && body.tuck < window.slotSize + window.gap
     // Where the mist lies among the windows, which Hyprland places across
-    // all screens: the dock's window is against the edges of its own,
-    // inside what the bar keeps.
-    readonly property real originX: (window.monitor ? window.monitor.x : 0) + (window.position === "right" ? window.screen.width - (reserved[2] || 0) - window.width : (reserved[0] || 0)) + mist.x
-    readonly property real originY: (window.monitor ? window.monitor.y : 0) + (window.position === "bottom" ? window.screen.height - (reserved[3] || 0) - window.height : (reserved[1] || 0)) + mist.y
-    // Whether the mist has its stills. Kept as it was once the dock tucks,
-    // so the mist clears with the slide and not ahead of it.
+    // all screens.
+    readonly property point origin: {
+      var at = window.origin()
+      return Qt.point((window.monitor ? window.monitor.x : 0) + at.x + mist.x, (window.monitor ? window.monitor.y : 0) + at.y + mist.y)
+    }
+    // A special workspace lies over the one the screen is on.
+    readonly property string special: window.monitor && window.monitor.lastIpcObject && window.monitor.lastIpcObject.specialWorkspace ? window.monitor.lastIpcObject.specialWorkspace.name || "" : ""
+    // Whether there is a still under the mist yet.
     property bool taken: false
     function check() {
-      if (!wanted) return
-      var any = false
       for (var i = 0; i < stills.count; i++) {
         var still = stills.itemAt(i)
-        if (still && still.under && still.hasContent) any = true
+        if (still && still.under && still.hasContent) {
+          taken = true
+          return
+        }
       }
-      taken = any
+      taken = false
     }
-    onWantedChanged: check()
 
     visible: false
+    layer.enabled: true
     width: mist.width
     height: mist.height
 
     Repeater {
       id: stills
-      model: Hyprland.toplevels
+      model: beneath.wanted ? Hyprland.toplevels : null
+      onItemRemoved: beneath.check()
 
       ScreencopyView {
         required property var modelData
         readonly property var ipc: modelData.lastIpcObject
-        readonly property bool placed: !!modelData.workspace && modelData.workspace.id === window.workspaceId && !!ipc && !!ipc.at && !!ipc.size
+        readonly property bool raised: !!modelData.workspace && beneath.special !== "" && modelData.workspace.name === beneath.special
+        readonly property bool placed: !!modelData.workspace && (raised || modelData.workspace.id === window.workspaceId) && !!ipc && !!ipc.at && !!ipc.size
         readonly property bool under: placed && x < beneath.width && y < beneath.height && x + width > 0 && y + height > 0
 
-        x: placed ? ipc.at[0] - beneath.originX : 0
-        y: placed ? ipc.at[1] - beneath.originY : 0
+        x: placed ? ipc.at[0] - beneath.origin.x : 0
+        y: placed ? ipc.at[1] - beneath.origin.y : 0
         // The window focused last lies over the others.
-        z: placed ? -(ipc.focusHistoryID || 0) : 0
+        z: placed ? (raised ? 1000 : 0) - (ipc.focusHistoryID || 0) : 0
         width: placed ? ipc.size[0] : 0
         height: placed ? ipc.size[1] : 0
-        captureSource: beneath.wanted && under ? modelData.wayland : null
+        captureSource: under ? modelData.wayland : null
         live: false
         paintCursor: false
         onHasContentChanged: beneath.check()
         onUnderChanged: beneath.check()
+        // A window resized under the dock would stretch the still it has.
+        onWidthChanged: if (hasContent) captureFrame()
+        onHeightChanged: if (hasContent) captureFrame()
       }
     }
-  }
-
-  // The strip under the mist, cut out of the stills. It keeps its last
-  // picture once the dock tucks and the stills are let go.
-  ShaderEffectSource {
-    id: strip
-    visible: false
-    sourceItem: beneath
-    live: beneath.wanted
-    width: mist.width
-    height: mist.height
   }
 
   Rectangle {
@@ -603,8 +605,6 @@ PanelWindow {
   }
 
   MultiEffect {
-    id: fill
-
     // A still lands a frame or two after the dock is out, and the blur
     // comes in over those rather than popping; it is gone at once when the
     // stills are, so one workspace's never shows on the next.
@@ -620,7 +620,9 @@ PanelWindow {
     y: mist.y
     width: mist.width
     height: mist.height
-    source: mist.dense ? strip : plain
+    source: mist.dense ? beneath : plain
+    // The blur stays inside the mask it is cut to.
+    autoPaddingEnabled: false
     blurEnabled: mist.dense
     blur: 1
     blurMax: 32

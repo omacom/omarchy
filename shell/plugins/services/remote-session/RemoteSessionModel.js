@@ -2,9 +2,11 @@
 // covers gliff-server (ext-image-copy-capture) as well as screen recorders
 // and browser screen shares, so the event is only a cue to re-probe. The
 // matching screencastv2 event always accompanies it and is left alone so one
-// transition costs one probe.
-function isCaptureEvent(name) {
-  return String(name || "") === "screencast"
+// transition costs one probe. A capture of a single window is not a session:
+// gliff-server takes the screen, and the dock takes a still of each window
+// under it every time it comes out.
+function isCaptureEvent(name, data) {
+  return String(name || "") === "screencast" && !/,window$/.test(String(data || ""))
 }
 
 // Parses the probe output: one "<pid> [peer]" line per running gliff-server,

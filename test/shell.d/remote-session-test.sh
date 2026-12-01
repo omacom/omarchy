@@ -7,6 +7,7 @@ run_node_test <<'JS'
 const model = requireFromRoot('shell/plugins/services/remote-session/RemoteSessionModel.js')
 
 assert(model.isCaptureEvent('screencast'), 'the screencast event triggers a probe')
+assert(model.isCaptureEvent('screencast', '1,monitor') && !model.isCaptureEvent('screencast', '1,window'), 'a capture of one window, as the dock takes for its mist, is not a session')
 assert(!model.isCaptureEvent('screencastv2'), 'the paired screencastv2 event does not double the probe')
 assert(!model.isCaptureEvent('openwindow') && !model.isCaptureEvent(''), 'unrelated Hyprland events are ignored')
 
