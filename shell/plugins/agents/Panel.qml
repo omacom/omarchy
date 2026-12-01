@@ -1619,6 +1619,10 @@ Panel {
     var e = entry || {}
     var stated = explicitSpanMs(e)
     if (stated > 0) return stated
+    // A duration in the label ("5h", "Session (5-hour)") is the window even
+    // when the title says Monthly or Weekly.
+    var fromLabel = windowSpanMs(e.label)
+    if (fromLabel > 0) return fromLabel
     var text = (String(e.label || "") + " " + String(e.title || "")).toLowerCase()
     if (text.indexOf("month") >= 0 || text.indexOf("billing") >= 0 || text.indexOf("30-day") >= 0) {
       var end = new Date(String(e.resetsAt || ""))
@@ -1635,8 +1639,6 @@ Panel {
       return 30 * 24 * 3600 * 1000
     }
     if (text.indexOf("daily") >= 0 || text.indexOf("24h") >= 0 || text.indexOf("24-hour") >= 0) return 24 * 3600 * 1000
-    var fromLabel = windowSpanMs(e.label)
-    if (fromLabel > 0) return fromLabel
     if (text.indexOf("session") >= 0) return 5 * 3600 * 1000
     return windowSpanMs(e.title)
   }

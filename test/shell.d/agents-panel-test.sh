@@ -121,6 +121,10 @@ assertEqual(behind.band, 'behind', 'using less than the elapsed share of the win
 assertEqual(paceOf(0.4, 0, left), null, 'a window of unknown length has no pace')
 assertEqual(paceOf(0.4, span, 0), null, 'a window with no time left has no pace')
 assertEqual(paceOf(-1, span, left), null, 'an unknown percentage has no pace')
+assertEqual(paceSpanMs({ label: 'Session (5-hour)', title: 'Monthly' }), 5 * 3600 * 1000,
+  'a duration in the label beats a monthly title')
+assertEqual(paceSpanMs({ label: '5h window', title: 'Weekly' }), 5 * 3600 * 1000,
+  'an abbreviated duration beats a weekly title')
 JS
 
 # The saved order keeps agents where they were put, including ones hidden now.
