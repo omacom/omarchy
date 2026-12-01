@@ -416,7 +416,6 @@ function newCapacityScope() {
     Quickshell: { screens: [] }, Hyprland: { monitorFor: screen => screen.monitor },
     lowDuration: 5000, normalDuration: 8000, maxDuration: 30000,
     Security: S, Delivery, Store, Markup: M,
-    I18n: { tn: (key, count) => ({ arg: n => key + ':' + n }), formatNumber: n => String(n) },
     NotificationUrgency: { Critical: 2, Normal: 1, Low: 0 },
     Qt: { callLater: f => later.push(f),
       md5: value => require('node:crypto').createHash('md5').update(value).digest('hex') },
@@ -1426,7 +1425,8 @@ function newFloodedState(clk) {
     const summaryKey = s.floodSummaryKey({ app: 'Fixture', source: admittedRow.source, urgency: 1 })
     const summaryRows = s.toasts.rows.filter(r => r.key === summaryKey)
     assert.equal(summaryRows.length, 1)
-    assert.equal(summaryRows[0].summary, 'notifications.flooded:3')
+    assert.equal(summaryRows[0].flood, 3)
+    assert.equal(summaryRows[0].summary, '')
     assert.equal(admittedRow.ts, clk.now / 1000)
     assert.equal(summaryRows[0].ts, clk.now / 1000)
     for (const f of fakes.slice(0, 10)) {
@@ -1462,7 +1462,9 @@ function newFloodedState(clk) {
     web.admit(...Array.from({ length: 11 }, (_, i) => siteFake(i + 1, 'app.slack.com', 'Slack ' + (i + 1))))
     assert.equal(web.toasts.count, 11)
     const slackSummaryKey = web.floodSummaryKey({ app: 'Google Chrome', source: 'app.slack.com', urgency: 1 })
-    assert.equal(web.toasts.rows.find(r => r.key === slackSummaryKey).summary, 'notifications.flooded:1')
+    const slackSummary = web.toasts.rows.find(r => r.key === slackSummaryKey)
+    assert.equal(slackSummary.flood, 1)
+    assert.equal(slackSummary.summary, '')
     assert.equal(web.historyEntries.filter(e => e.closed_reason === 'flooded').length, 1)
 
     const mail = siteFake(20, 'mail.google.com', 'Gmail 1')
@@ -1495,9 +1497,12 @@ function newFloodedState(clk) {
     assert.equal(s.toasts.count, 22)
     const critSummary = s.toasts.rows.find(r => r.key === critSummaryKey)
     assert.ok(critSummary)
-    assert.equal(critSummary.summary, 'notifications.flooded:1')
+    assert.equal(critSummary.flood, 1)
+    assert.equal(critSummary.summary, '')
     assert.equal(critSummary.urgency, 1)
-    assert.equal(s.toasts.rows.find(r => r.key === normSummaryKey).summary, 'notifications.flooded:3')
+    const normSummary = s.toasts.rows.find(r => r.key === normSummaryKey)
+    assert.equal(normSummary.flood, 3)
+    assert.equal(normSummary.summary, '')
     assert.equal(s.historyEntries.filter(e => e.closed_reason === 'flooded').length, 4)
   })
 }
@@ -1528,7 +1533,9 @@ function newFloodedState(clk) {
         s.admit(eleventh)
         assert.equal(eleventh.closeAttempts, 1)
         assert.equal(s.toasts.count, 11)
-        assert.equal(s.toasts.rows.find(r => r.key === summaryKey).summary, 'notifications.flooded:1')
+        const summaryRow = s.toasts.rows.find(r => r.key === summaryKey)
+        assert.equal(summaryRow.flood, 1)
+        assert.equal(summaryRow.summary, '')
       }
 
       // (b) word-for-word duplicate copy
@@ -1558,7 +1565,9 @@ function newFloodedState(clk) {
         d.admit(eleventh)
         assert.equal(eleventh.closeAttempts, 1)
         assert.equal(d.toasts.count, 11)
-        assert.equal(d.toasts.rows.find(r => r.key === dupSummaryKey).summary, 'notifications.flooded:1')
+        const dupSummary = d.toasts.rows.find(r => r.key === dupSummaryKey)
+        assert.equal(dupSummary.flood, 1)
+        assert.equal(dupSummary.summary, '')
       }
     }
 
@@ -1579,7 +1588,9 @@ function newFloodedState(clk) {
       const extra = s.fakeNotification(11, 'Extra')
       s.admit(extra)
       assert.equal(extra.closeAttempts, 1)
-      assert.equal(s.toasts.rows.find(r => r.key === summaryKey).summary, 'notifications.flooded:1')
+      const summaryRow = s.toasts.rows.find(r => r.key === summaryKey)
+      assert.equal(summaryRow.flood, 1)
+      assert.equal(summaryRow.summary, '')
     }
     {
       const s = clk.scope()
@@ -1602,7 +1613,9 @@ function newFloodedState(clk) {
       const extra = s.fakeNotification(12, 'Extra')
       s.admit(extra)
       assert.equal(extra.closeAttempts, 1)
-      assert.equal(s.toasts.rows.find(r => r.key === summaryKey).summary, 'notifications.flooded:1')
+      const summaryRow = s.toasts.rows.find(r => r.key === summaryKey)
+      assert.equal(summaryRow.flood, 1)
+      assert.equal(summaryRow.summary, '')
     }
   })
 }
@@ -1637,7 +1650,9 @@ function newFloodedState(clk) {
     assert.equal(eleventh.closeAttempts, 1)
     assert.equal(s.toasts.count, 13)
     const summaryKey = s.floodSummaryKey({ app: 'Fixture', source: 'Fixture', urgency: 1 })
-    assert.equal(s.toasts.rows.find(r => r.key === summaryKey).summary, 'notifications.flooded:1')
+    const summaryRow = s.toasts.rows.find(r => r.key === summaryKey)
+    assert.equal(summaryRow.flood, 1)
+    assert.equal(summaryRow.summary, '')
 
     // Also with no token left (ten admissions)
     const empty = clk.scope()
@@ -1654,9 +1669,11 @@ function newFloodedState(clk) {
   withFloodClock(1700000000000, clk => {
     const { s } = newFloodedState(clk)
     const summaryKey = s.floodSummaryKey({ app: 'Fixture', source: 'Fixture', urgency: 1 })
-    const mimic = Object.assign(s.fakeNotification(30, 'notifications.flooded:3'), { body: '', actions: [] })
+    const mimic = Object.assign(s.fakeNotification(30, ''), { body: '', actions: [] })
     s.admit(mimic)
-    assert.equal(s.toasts.rows.find(r => r.key === summaryKey).summary, 'notifications.flooded:4')
+    const summaryRow = s.toasts.rows.find(r => r.key === summaryKey)
+    assert.equal(summaryRow.flood, 4)
+    assert.equal(summaryRow.summary, '')
     assert.equal(s.refs[summaryKey], undefined)
     assert.ok(s.liveEntries.every(e => e.key !== summaryKey))
     assert.equal(mimic.closeAttempts, 1)
@@ -1675,7 +1692,9 @@ function newFloodedState(clk) {
     assert.equal(refilled.tracked, true)
     assert.equal(excess4.closeAttempts, 1)
     assert.equal(s.toasts.count, 12)
-    assert.equal(s.toasts.rows.find(r => r.key === summaryKey).summary, 'notifications.flooded:4')
+    let summaryRow = s.toasts.rows.find(r => r.key === summaryKey)
+    assert.equal(summaryRow.flood, 4)
+    assert.equal(summaryRow.summary, '')
 
     // Dismiss without instant: excess arriving while leaving does not revive it.
     s.snapshot = () => ({ [summaryKey]: { y: 0, scale: 1, opacity: 1, height: 58 } })
@@ -1684,7 +1703,9 @@ function newFloodedState(clk) {
     const whileLeaving = s.fakeNotification(22, 'While leaving')
     s.admit(whileLeaving)
     assert.equal(s.leaving[summaryKey], 'dismissed')
-    assert.equal(s.toasts.rows.find(r => r.key === summaryKey).summary, 'notifications.flooded:4')
+    summaryRow = s.toasts.rows.find(r => r.key === summaryKey)
+    assert.equal(summaryRow.flood, 4)
+    assert.equal(summaryRow.summary, '')
     assert.ok(s.historyEntries.some(e => e.summary === 'While leaving' && e.closed_reason === 'flooded'))
 
     // Finish departure, then next excess starts a new summary card at 1.
@@ -1694,7 +1715,9 @@ function newFloodedState(clk) {
     assert.ok(s.historyEntries.every(e => e.key !== summaryKey))
     const afterGone = s.fakeNotification(23, 'After gone')
     s.admit(afterGone)
-    assert.equal(s.toasts.rows.find(r => r.key === summaryKey).summary, 'notifications.flooded:1')
+    summaryRow = s.toasts.rows.find(r => r.key === summaryKey)
+    assert.equal(summaryRow.flood, 1)
+    assert.equal(summaryRow.summary, '')
 
     // Repeat leaving check with instant flag before draining.
     s.closeToast(summaryKey, 'dismissed', true)
@@ -1702,14 +1725,18 @@ function newFloodedState(clk) {
     const duringInstant = s.fakeNotification(24, 'During instant')
     s.handleNotification(duringInstant)
     assert.equal(s.leaving[summaryKey], 'dismissed')
-    assert.equal(s.toasts.rows.find(r => r.key === summaryKey).summary, 'notifications.flooded:1')
+    summaryRow = s.toasts.rows.find(r => r.key === summaryKey)
+    assert.equal(summaryRow.flood, 1)
+    assert.equal(summaryRow.summary, '')
     assert.ok(s.historyEntries.some(e => e.summary === 'During instant' && e.closed_reason === 'flooded'))
     s.drainCallLater()
     assert.equal(s.rowIndexFor(summaryKey), -1)
     assert.equal(s.liveKeys[summaryKey], undefined)
     assert.ok(s.historyEntries.every(e => e.key !== summaryKey))
     s.admit(s.fakeNotification(25, 'Restarted after instant'))
-    assert.equal(s.toasts.rows.find(r => r.key === summaryKey).summary, 'notifications.flooded:1')
+    summaryRow = s.toasts.rows.find(r => r.key === summaryKey)
+    assert.equal(summaryRow.flood, 1)
+    assert.equal(summaryRow.summary, '')
 
     // Other order (excess queued before dismiss), for both instant=false and instant=true.
     for (const instant of [false, true]) {
@@ -1726,7 +1753,9 @@ function newFloodedState(clk) {
       assert.ok(q.historyEntries.every(e => e.key !== qKey))
       assert.ok(q.historyEntries.every(e => e.closed_reason === 'flooded'))
       q.admit(q.fakeNotification(31, 'Fresh after queued dismiss'))
-      assert.equal(q.toasts.rows.find(r => r.key === qKey).summary, 'notifications.flooded:1')
+      const qSummary = q.toasts.rows.find(r => r.key === qKey)
+      assert.equal(qSummary.flood, 1)
+      assert.equal(qSummary.summary, '')
     }
   })
 }
@@ -1743,7 +1772,9 @@ function newFloodedState(clk) {
       s.admit(...fakes)
       assert.equal(s.toasts.count, 11, form.appName)
       const summaryKey = s.floodSummaryKey({ app: form.appName, source: form.appName, urgency: 1 })
-      assert.equal(s.toasts.rows.find(r => r.key === summaryKey).summary, 'notifications.flooded:3', form.appName)
+      const summaryRow = s.toasts.rows.find(r => r.key === summaryKey)
+      assert.equal(summaryRow.flood, 3, form.appName)
+      assert.equal(summaryRow.summary, '', form.appName)
       assert.equal(s.historyEntries.filter(e => e.closed_reason === 'flooded').length, 0, form.appName)
     }
   })
@@ -1787,6 +1818,89 @@ function newFloodedState(clk) {
     assert.equal(s.rowIndexFor(summaryKey), -1)
     assert.equal(s.historyEntries.filter(e => e.closed_reason === 'flooded').length, 0)
     assert.equal(s.floodCounts[summaryKey], undefined)
+  })
+}
+
+{ // 13. the count is data and the card translates it
+  withFloodClock(1700000000000, clk => {
+    const { s } = newFloodedState(clk)
+    const summaryKey = s.floodSummaryKey({ app: 'Fixture', source: 'Fixture', urgency: 1 })
+    const summaryRow = s.toasts.rows.find(r => r.key === summaryKey)
+    assert.equal(summaryRow.flood, 3)
+    assert.equal(summaryRow.summary, '')
+    assert.ok(!('flood' in Store.persistable(summaryRow)))
+    assert.equal(Store.normalise({ flood: 'x' }).flood, 0)
+    assert.equal(Store.normalise({}).flood, 0)
+  })
+
+  const toast = fs.readFileSync(load.dir + '/Toast.qml', 'utf8')
+  let lang = 'en'
+  const scope = {
+    card: { row: { flood: 3, summary: '' }, redacted: false },
+    I18n: {
+      tn: (key, n) => ({ arg: v => lang + ':' + key + ':' + v }),
+      t: key => lang + ':' + key,
+      formatNumber: n => '#' + n,
+    },
+  }
+  vm.createContext(scope)
+  vm.runInContext(fn('headline', toast), scope)
+  assert.equal(scope.headline(), 'en:notifications.flooded:#3')
+  lang = 'da'
+  assert.equal(scope.headline(), 'da:notifications.flooded:#3')
+  scope.card = { row: { flood: 0, summary: 'Hello' }, redacted: false }
+  assert.equal(scope.headline(), 'Hello')
+  lang = 'en'
+  scope.card = { row: { flood: 3, summary: '' }, redacted: true }
+  assert.equal(scope.headline(), 'en:notifications.redactedSummary')
+  scope.card = { row: { summary: 'Stored summary' }, redacted: false }
+  assert.equal(scope.headline(), 'Stored summary')
+}
+
+{ // 14. a new summary card waits while the deck is held
+  withFloodClock(1700000000000, clk => {
+    const s = clk.scope()
+    s.admit(...Array.from({ length: 10 }, (_, i) => s.fakeNotification(i + 1, 'Held ' + (i + 1))))
+    assert.equal(s.toasts.count, 10)
+    const summaryKey = s.floodSummaryKey({ app: 'Fixture', source: 'Fixture', urgency: 1 })
+
+    s.pointerHolding = true
+    s.admit(s.fakeNotification(11, 'Excess 1'))
+    assert.equal(s.toasts.count, 10)
+    assert.equal(s.held.filter(k => k === summaryKey).length, 1)
+    assert.equal(s.liveKeys[summaryKey].row.flood, 1)
+    assert.ok(s.historyEntries.some(e => e.summary === 'Excess 1' && e.closed_reason === 'flooded'))
+
+    s.admit(s.fakeNotification(12, 'Excess 2'))
+    assert.equal(s.toasts.count, 10)
+    assert.equal(s.held.filter(k => k === summaryKey).length, 1)
+    assert.equal(s.liveKeys[summaryKey].row.flood, 2)
+    assert.ok(s.historyEntries.some(e => e.summary === 'Excess 2' && e.closed_reason === 'flooded'))
+
+    s.pointerHolding = false
+    s.releaseHeld()
+    s.drainCallLater()
+    assert.equal(s.toasts.count, 11)
+    const summaryRow = s.toasts.rows.find(r => r.key === summaryKey)
+    assert.equal(summaryRow.flood, 2)
+    assert.equal(summaryRow.summary, '')
+    assert.equal(s.held.length, 0)
+  })
+}
+
+{ // 15. a summary card on screen updates in place while the deck is held
+  withFloodClock(1700000000000, clk => {
+    const { s } = newFloodedState(clk)
+    const summaryKey = s.floodSummaryKey({ app: 'Fixture', source: 'Fixture', urgency: 1 })
+    assert.equal(s.toasts.rows.find(r => r.key === summaryKey).flood, 3)
+
+    s.pointerHolding = true
+    s.admit(s.fakeNotification(20, 'Excess on screen'))
+    assert.equal(s.toasts.count, 11)
+    const summaryRow = s.toasts.rows.find(r => r.key === summaryKey)
+    assert.equal(summaryRow.flood, 4)
+    assert.equal(summaryRow.summary, '')
+    assert.ok(!s.held.includes(summaryKey))
   })
 }
 
