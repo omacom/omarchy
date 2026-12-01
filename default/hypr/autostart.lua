@@ -3,7 +3,9 @@ hl.on("hyprland.start", function()
   -- starting session services.
   hl.exec_cmd("dbus-update-activation-environment --systemd --all")
 
-  hl.exec_cmd("omarchy-launch-shell")
+  -- Starts the native Plymouth splash's continuity client, when it left a
+  -- frame, ahead of the shell (default/hypr/plymouth-handoff.lua).
+  hl.exec_cmd("omarchy-plymouth-handoff --launch-shell")
   hl.exec_cmd("omarchy-provision-first-run")
   -- The hidden browser keeps the environment it starts with all session, and a
   -- queued command may need the browser closed, so it starts after both and
