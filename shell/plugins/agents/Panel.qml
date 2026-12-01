@@ -430,7 +430,7 @@ Panel {
     { providerId: "grok", providerName: "Grok", group: "subscription" },
     { providerId: "agy", providerName: "Gemini", group: "subscription" },
     { providerId: "muse", providerName: "Muse", group: "subscription", printsPage: true },
-    { providerId: "cursor", providerName: "Cursor", group: "subscription" },
+    { providerId: "cursor", providerName: "Grok Build", group: "subscription" },
     { providerId: "copilot", providerName: "Copilot", group: "subscription", limitsElsewhere: true },
     { providerId: "more-subscriptions", providerName: Commons.I18n.t("agents.more"), group: "subscription", more: "moreSubscriptions" },
     { providerId: "fireworks", providerName: "Fireworks", group: "provider" },
