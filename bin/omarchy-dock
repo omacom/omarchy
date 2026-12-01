@@ -121,24 +121,7 @@ cmd_unpin() {
   echo "Unpinned $id from the dock"
 }
 
-# Hyprland blurs behind the dock only while the dock-glassy toggle is on, so it
-# follows the backdrop, reloading Hyprland only when it changes. The toggle
-# sits where Hyprland reads it, under XDG_STATE_HOME.
-sync_glass() {
-  local dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
-  local flag="$dir/dock-glassy.lua"
-
-  if [[ $(cmd_backdrop) == "on" ]]; then
-    [[ ! -f $flag ]] || return 0
-    mkdir -p "$dir" && cp "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$flag" || return 1
-  else
-    [[ -f $flag ]] || return 0
-    rm -f "$flag" || return 1
-  fi
-
-  omarchy-restart-hyprctl
-}
-
+# Hyprland blurs behind the dock only while the dock-glassy toggle is on.
 cmd_backdrop() {
   if (( $# == 0 )); then
     jq -r 'if .dock.backdrop == true then "on" else "off" end' "$(source_file)"
@@ -149,14 +132,14 @@ cmd_backdrop() {
   (( $# == 1 )) || fail "backdrop takes a single value"
   [[ $backdrop =~ ^(on|off)$ ]] || fail "backdrop must be on or off"
   commit "$NORMALIZE | .dock.backdrop = (\$backdrop == \"on\")" --arg backdrop "$backdrop"
-  sync_glass
+  omarchy-hyprland-toggle dock-glassy "$backdrop"
   echo "Dock backdrop turned $backdrop"
 }
 
 cmd_defaults() {
   (( $# == 0 )) || fail "defaults does not take arguments"
   commit "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
-  sync_glass
+  omarchy-hyprland-toggle dock-glassy "$(cmd_backdrop)"
   echo "Dock restored to defaults"
 }
 

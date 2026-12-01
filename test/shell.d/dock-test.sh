@@ -241,7 +241,7 @@ mkdir -p "$mock_bin"
 printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-shell"
 cp "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl"
 chmod +x "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl"
-omarchy_dock() { HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-dock "$@"; }
+omarchy_dock() { HOME="$home" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-dock "$@"; }
 
 [[ $(omarchy_dock position) == "bottom" ]] || fail "dock position defaults to bottom"
 omarchy_dock position left >/dev/null
