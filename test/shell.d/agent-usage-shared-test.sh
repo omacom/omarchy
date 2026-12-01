@@ -770,17 +770,20 @@ import types  # noqa: E402
 from compression import zstd  # noqa: E402
 
 
-# A log of N frames is decoded in time linear in its size only if each byte
-# reaches the decoder once: the old loop fed the whole remaining log to a fresh
-# decoder per frame, about N times the log in all.
-class CountingDecompressor:
-  fed = 0
+# A log of N frames is decoded in time linear in its size only if no step
+# copies the rest of the log per frame: the old loop fed the whole remaining
+# log to a fresh decoder for every frame, about N times the log in all. So each
+# byte reaches the decoder once, and get_frame_size sees views of the log, not
+# copies of it.
+counted = {"fed": 0, "copied": 0}
 
+
+class CountingDecompressor:
   def __init__(self):
     self._real = zstd.ZstdDecompressor()
 
   def decompress(self, data, max_length=-1):
-    CountingDecompressor.fed += len(data)
+    counted["fed"] += len(data)
     return self._real.decompress(data, max_length)
 
   eof = property(lambda self: self._real.eof)
@@ -788,9 +791,16 @@ class CountingDecompressor:
   unused_data = property(lambda self: self._real.unused_data)
 
 
+def counting_get_frame_size(frame_buffer):
+  if not (isinstance(frame_buffer, memoryview) and frame_buffer.obj is dsh_log):
+    counted["copied"] += len(frame_buffer)
+  return zstd.get_frame_size(frame_buffer)
+
+
 counting_zstd = types.ModuleType("zstd")
 counting_zstd.__dict__.update(zstd.__dict__)
 counting_zstd.ZstdDecompressor = CountingDecompressor
+counting_zstd.get_frame_size = counting_get_frame_size
 dsh_records = [b'{"type":"assistant/message","i":%d,"text":"%s"}\n' % (i, b"x" * 60) for i in range(2_000)]
 dsh_log = b"".join(zstd.compress(record) for record in dsh_records)
 collectors.zstd = counting_zstd
@@ -799,9 +809,9 @@ try:
 finally:
   collectors.zstd = zstd
 check(
-  "dsh_decompress hands each byte of a multi-frame log to the decoder once",
-  inflated == b"".join(dsh_records) and CountingDecompressor.fed == len(dsh_log),
-  f"{CountingDecompressor.fed} bytes fed for a {len(dsh_log)}-byte log",
+  "dsh_decompress hands each byte of a multi-frame log to the decoder once and never copies the rest of it per frame",
+  inflated == b"".join(dsh_records) and counted["fed"] == len(dsh_log) and counted["copied"] <= len(dsh_log),
+  f"{counted['fed']} bytes fed to the decoder and {counted['copied']} copied for get_frame_size, for a {len(dsh_log)}-byte log",
 )
 del dsh_records, dsh_log, inflated
 
