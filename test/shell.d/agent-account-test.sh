@@ -614,8 +614,8 @@ sqlite3.connect = connect
     database = case / "credentials.db"
     if existing:
       with sqlite3.connect(database) as conn:
-        conn.execute("CREATE TABLE credential (id text, integration_id text, active integer, time_updated integer, value text)")
-        conn.execute("INSERT INTO credential VALUES ('old', 'opencode-go', 1, 1, ?)",
+        conn.execute("CREATE TABLE credential (id text PRIMARY KEY, integration_id text, label text NOT NULL, value text NOT NULL, connector_id text, method_id text, active integer, time_created integer NOT NULL, time_updated integer NOT NULL)")
+        conn.execute("INSERT INTO credential VALUES ('old', 'opencode-go', 'OpenCode Go', ?, NULL, NULL, 1, 1, 1)",
                      (json.dumps({"type": "key", "key": "old-fixture-key"}),))
       database.chmod(0o644)
     proof = case / "insert-proof"
@@ -630,8 +630,9 @@ sqlite3.connect = connect
     assert proof.read_text() == "private", "The key INSERT was not observed"
     assert stat.S_IMODE(database.stat().st_mode) == 0o600
     with sqlite3.connect(database) as conn:
-      active = conn.execute("SELECT value FROM credential WHERE active = 1").fetchall()
-    assert [json.loads(row[0])["key"] for row in active] == ["replacement-fixture-key"], active
+      active = conn.execute("SELECT label, value, time_created, time_updated FROM credential WHERE active = 1").fetchall()
+    assert len(active) == 1 and active[0][0] == "OpenCode Go" and active[0][2] > 0 and active[0][3] > 0, active
+    assert json.loads(active[0][1])["key"] == "replacement-fixture-key", active
 PY
 pass "Go sign-in secures existing and new credential databases before saving the key"
 
@@ -659,8 +660,9 @@ with tempfile.TemporaryDirectory() as temporary:
   assert database.is_file(), (database, result.stdout, result.stderr)
   assert not (data_home / "opencode" / "opencode.db").exists()
   with sqlite3.connect(database) as conn:
-    active = conn.execute("SELECT value FROM credential WHERE active = 1").fetchall()
-  assert "nested-fixture-key" in active[0][0], active
+    active = conn.execute("SELECT label, value, time_created, time_updated FROM credential WHERE active = 1").fetchall()
+  assert len(active) == 1 and active[0][0] == "OpenCode Go" and active[0][2] > 0 and active[0][3] > 0, active
+  assert "nested-fixture-key" in active[0][1], active
 PY
 pass "Go sign-in preserves a nested relative database path"
 

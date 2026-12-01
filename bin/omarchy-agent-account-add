@@ -476,12 +476,12 @@ try:
 finally:
     os.close(store_fd)
 with sqlite3.connect(store_path) as conn:
-    conn.execute("CREATE TABLE IF NOT EXISTS credential (id text, integration_id text, active integer, time_updated integer, value text)")
+    conn.execute("CREATE TABLE IF NOT EXISTS credential (id text PRIMARY KEY, integration_id text, label text NOT NULL, value text NOT NULL, connector_id text, method_id text, active integer, time_created integer NOT NULL, time_updated integer NOT NULL)")
     now_ms = int(time.time() * 1000)
     conn.execute("UPDATE credential SET active = 0 WHERE integration_id = 'opencode-go' AND active = 1")
     conn.execute(
-        "INSERT INTO credential (id, integration_id, active, time_updated, value) VALUES (?, 'opencode-go', 1, ?, ?)",
-        ("omarchy-go-%d" % now_ms, now_ms, json.dumps({"type": "key", "key": os.environ["OPENCODE_GO_KEY"]})),
+        "INSERT INTO credential (id, integration_id, label, value, connector_id, method_id, active, time_created, time_updated) VALUES (?, 'opencode-go', 'OpenCode Go', ?, NULL, NULL, 1, ?, ?)",
+        ("omarchy-go-%d" % now_ms, json.dumps({"type": "key", "key": os.environ["OPENCODE_GO_KEY"]}), now_ms, now_ms),
     )
 EOF
 

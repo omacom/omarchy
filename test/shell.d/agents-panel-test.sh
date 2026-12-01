@@ -690,6 +690,8 @@ if [[ " $* " == *" --check "* ]]; then
 fi
 printf '@@omarchy key It is checked with OpenCode Go, then saved in OpenCode.\n'
 printf '@@omarchy status The OpenCode Console is open. Create a personal API key and paste it here.\n'
+read -r key
+printf '@@omarchy status Checking the key with the OpenCode gateway…\n'
 sleep 30
 SH
 chmod +x "$QML_FIXTURE_TMP/bin/omarchy-agent-account-add"
