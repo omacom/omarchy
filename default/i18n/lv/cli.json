@@ -387,7 +387,7 @@
   "setupForm.machineIntro": "Iestatīsim tavu datoru...",
   "setupForm.passwordBlank": "Parole nevar būt tukša!",
   "setupForm.passwordMismatch": "Paroles nesakrīt!",
-  "setupForm.passwordPlaceholder": "Lietotājam + root, kā arī diska šifrēšanai, ja tā ieslēgta",
+  "setupForm.passwordPlaceholder": "Lietotājam + root un diska šifrēšanai",
   "setupForm.passwordPrompt": "Parole> ",
   "setupForm.reviewChange": "Nē, mainīt",
   "setupForm.reviewField": "Lauks",

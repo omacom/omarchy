@@ -375,7 +375,7 @@
   "setupForm.machineIntro": "Hãy thiết lập máy của bạn...",
   "setupForm.passwordBlank": "Mật khẩu không được để trống!",
   "setupForm.passwordMismatch": "Mật khẩu không khớp!",
-  "setupForm.passwordPlaceholder": "Dùng cho người dùng + root, và mã hóa đĩa khi được bật",
+  "setupForm.passwordPlaceholder": "Dùng cho người dùng + root, và mã hóa đĩa",
   "setupForm.passwordPrompt": "Mật khẩu> ",
   "setupForm.reviewChange": "Không, sửa lại",
   "setupForm.reviewField": "Trường",

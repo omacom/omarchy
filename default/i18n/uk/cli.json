@@ -393,7 +393,7 @@
   "setupForm.machineIntro": "Налаштуймо ваш комп'ютер...",
   "setupForm.passwordBlank": "Пароль не може бути порожнім!",
   "setupForm.passwordMismatch": "Паролі не збігаються!",
-  "setupForm.passwordPlaceholder": "Для користувача, root і шифрування диска, якщо його ввімкнено",
+  "setupForm.passwordPlaceholder": "Для користувача, root і шифрування диска",
   "setupForm.passwordPrompt": "Пароль> ",
   "setupForm.reviewChange": "Ні, змінити",
   "setupForm.reviewField": "Поле",

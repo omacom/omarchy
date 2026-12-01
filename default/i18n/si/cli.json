@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "ඔබේ යන්ත්‍රය සකසමු...",
   "setupForm.passwordBlank": "ඔබේ මුරපදය හිස් විය නොහැක!",
   "setupForm.passwordMismatch": "මුරපද නොගැලපේ!",
-  "setupForm.passwordPlaceholder": "පරිශීලක + root සඳහාත්, සක්‍රිය විට තැටි සංකේතනය සඳහාත් භාවිත වේ",
+  "setupForm.passwordPlaceholder": "පරිශීලක + root සහ තැටි සංකේතනය සඳහා භාවිත වේ",
   "setupForm.passwordPrompt": "මුරපදය> ",
   "setupForm.reviewChange": "නැත, වෙනස් කරන්න",
   "setupForm.reviewField": "ක්ෂේත්‍රය",

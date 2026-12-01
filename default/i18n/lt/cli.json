@@ -387,7 +387,7 @@
   "setupForm.machineIntro": "Nustatykime jūsų kompiuterį...",
   "setupForm.passwordBlank": "Slaptažodis negali būti tuščias!",
   "setupForm.passwordMismatch": "Slaptažodžiai nesutampa!",
-  "setupForm.passwordPlaceholder": "Naudotojui + root, o įjungus ir disko šifravimui",
+  "setupForm.passwordPlaceholder": "Naudojamas naudotojui + root ir disko šifravimui",
   "setupForm.passwordPrompt": "Slaptažodis> ",
   "setupForm.reviewChange": "Ne, keisti",
   "setupForm.reviewField": "Laukas",

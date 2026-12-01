@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "Laten we je computer instellen...",
   "setupForm.passwordBlank": "Je wachtwoord mag niet leeg zijn!",
   "setupForm.passwordMismatch": "De wachtwoorden komen niet overeen!",
-  "setupForm.passwordPlaceholder": "Voor gebruiker + root, en voor schijfversleuteling indien aan",
+  "setupForm.passwordPlaceholder": "Gebruikt voor gebruiker + root, en schijfversleuteling",
   "setupForm.passwordPrompt": "Wachtwoord> ",
   "setupForm.reviewChange": "Nee, wijzig het",
   "setupForm.reviewField": "Veld",

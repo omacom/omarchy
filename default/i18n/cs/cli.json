@@ -387,7 +387,7 @@
   "setupForm.machineIntro": "Pojďme nastavit váš počítač...",
   "setupForm.passwordBlank": "Heslo nesmí být prázdné!",
   "setupForm.passwordMismatch": "Hesla se neshodují!",
-  "setupForm.passwordPlaceholder": "Pro uživatele, root a šifrování disku, pokud je zapnuté",
+  "setupForm.passwordPlaceholder": "Pro uživatele + root a šifrování disku",
   "setupForm.passwordPrompt": "Heslo> ",
   "setupForm.reviewChange": "Ne, změnit",
   "setupForm.reviewField": "Pole",

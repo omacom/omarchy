@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "Nu konfigurerar vi din dator...",
   "setupForm.passwordBlank": "Lösenordet får inte vara tomt!",
   "setupForm.passwordMismatch": "Lösenorden matchade inte!",
-  "setupForm.passwordPlaceholder": "Används för användare, root och diskkryptering när den är på",
+  "setupForm.passwordPlaceholder": "Används för användare + root och diskkryptering",
   "setupForm.passwordPrompt": "Lösenord> ",
   "setupForm.reviewChange": "Nej, ändra det",
   "setupForm.reviewField": "Fält",

@@ -375,7 +375,7 @@
   "setupForm.machineIntro": "マシンを設定しましょう...",
   "setupForm.passwordBlank": "パスワードを空欄にできません！",
   "setupForm.passwordMismatch": "パスワードが一致しません！",
-  "setupForm.passwordPlaceholder": "ユーザーとroot、および有効時のディスク暗号化に使用します",
+  "setupForm.passwordPlaceholder": "ユーザーとroot、ディスク暗号化に使用",
   "setupForm.passwordPrompt": "パスワード> ",
   "setupForm.reviewChange": "いいえ、変更する",
   "setupForm.reviewField": "項目",

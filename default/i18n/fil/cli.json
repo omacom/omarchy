@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "I-setup natin ang makina mo...",
   "setupForm.passwordBlank": "Hindi puwedeng blangko ang password mo!",
   "setupForm.passwordMismatch": "Hindi magkatugma ang mga password!",
-  "setupForm.passwordPlaceholder": "Para sa user + root, at disk encryption kapag naka-on",
+  "setupForm.passwordPlaceholder": "Gagamitin para sa user + root, at disk encryption",
   "setupForm.passwordPrompt": "Password> ",
   "setupForm.reviewChange": "Hindi, palitan ito",
   "setupForm.reviewField": "Field",

@@ -375,7 +375,7 @@
   "setupForm.machineIntro": "컴퓨터를 설정해 보겠습니다...",
   "setupForm.passwordBlank": "비밀번호는 비워 둘 수 없습니다!",
   "setupForm.passwordMismatch": "비밀번호가 일치하지 않습니다!",
-  "setupForm.passwordPlaceholder": "사용자 + root, 활성화 시 디스크 암호화에 사용됨",
+  "setupForm.passwordPlaceholder": "사용자 + root 및 디스크 암호화에 사용",
   "setupForm.passwordPrompt": "비밀번호> ",
   "setupForm.reviewChange": "아니요, 변경하기",
   "setupForm.reviewField": "항목",

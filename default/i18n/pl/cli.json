@@ -393,7 +393,7 @@
   "setupForm.machineIntro": "Skonfigurujmy Twój komputer...",
   "setupForm.passwordBlank": "Hasło nie może być puste!",
   "setupForm.passwordMismatch": "Hasła się nie zgadzają!",
-  "setupForm.passwordPlaceholder": "Dla użytkownika, roota i szyfrowania dysku, jeśli włączone",
+  "setupForm.passwordPlaceholder": "Dla użytkownika + root i szyfrowania dysku",
   "setupForm.passwordPrompt": "Hasło> ",
   "setupForm.reviewChange": "Nie, zmień to",
   "setupForm.reviewField": "Pole",

@@ -399,7 +399,7 @@
   "setupForm.machineIntro": "Socraímis do ríomhaire...",
   "setupForm.passwordBlank": "Ní féidir leis an bpasfhocal a bheith folamh!",
   "setupForm.passwordMismatch": "Níl na pasfhocail mar an gcéanna!",
-  "setupForm.passwordPlaceholder": "Don úsáideoir, do root, agus do chriptiú diosca má tá sé ar siúl",
+  "setupForm.passwordPlaceholder": "Úsáidtear é don úsáideoir + root, agus do chriptiú diosca",
   "setupForm.passwordPrompt": "Pasfhocal> ",
   "setupForm.reviewChange": "Ní hea, athraigh é",
   "setupForm.reviewField": "Réimse",

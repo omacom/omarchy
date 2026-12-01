@@ -405,7 +405,7 @@
   "setupForm.machineIntro": "لنُعدّ جهازك...",
   "setupForm.passwordBlank": "لا يمكن أن تكون كلمة المرور فارغة!",
   "setupForm.passwordMismatch": "كلمتا المرور غير متطابقتين!",
-  "setupForm.passwordPlaceholder": "تُستخدم للمستخدم وroot، وتشفير القرص عند تفعيله",
+  "setupForm.passwordPlaceholder": "يُستخدم للمستخدم + root، وتشفير القرص",
   "setupForm.passwordPrompt": "كلمة المرور> ",
   "setupForm.reviewChange": "لا، غيّره",
   "setupForm.reviewField": "الحقل",

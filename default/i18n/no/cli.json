@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "La oss sette opp maskinen din...",
   "setupForm.passwordBlank": "Passordet kan ikke være tomt!",
   "setupForm.passwordMismatch": "Passordene var ikke like!",
-  "setupForm.passwordPlaceholder": "Brukes for bruker, root og diskkryptering når den er på",
+  "setupForm.passwordPlaceholder": "Brukes for bruker + root og diskkryptering",
   "setupForm.passwordPrompt": "Passord> ",
   "setupForm.reviewChange": "Nei, endre det",
   "setupForm.reviewField": "Felt",

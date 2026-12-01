@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "Seadistame sinu arvuti...",
   "setupForm.passwordBlank": "Parool ei tohi olla tühi!",
   "setupForm.passwordMismatch": "Paroolid ei kattunud!",
-  "setupForm.passwordPlaceholder": "Kasutajale, rootile ja kettakrüpteeringule, kui see on sees",
+  "setupForm.passwordPlaceholder": "Kasutaja + root ja ketta krüptimiseks",
   "setupForm.passwordPrompt": "Parool> ",
   "setupForm.reviewChange": "Ei, muuda seda",
   "setupForm.reviewField": "Väli",

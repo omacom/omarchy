@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "Bilgisayarınızı kuralım...",
   "setupForm.passwordBlank": "Parola boş olamaz!",
   "setupForm.passwordMismatch": "Parolalar eşleşmedi!",
-  "setupForm.passwordPlaceholder": "Kullanıcı + root için, açıksa disk şifrelemesi için de kullanılır",
+  "setupForm.passwordPlaceholder": "Kullanıcı + root ve disk şifreleme için kullanılır",
   "setupForm.passwordPrompt": "Parola> ",
   "setupForm.reviewChange": "Hayır, değiştir",
   "setupForm.reviewField": "Alan",

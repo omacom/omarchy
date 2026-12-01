@@ -393,7 +393,7 @@
   "setupForm.machineIntro": "Nastavimo vaš računalnik...",
   "setupForm.passwordBlank": "Geslo ne sme biti prazno!",
   "setupForm.passwordMismatch": "Gesli se ne ujemata!",
-  "setupForm.passwordPlaceholder": "Za uporabnika, root in šifriranje diska, če je vklopljeno",
+  "setupForm.passwordPlaceholder": "Za uporabnika + root in šifriranje diska",
   "setupForm.passwordPrompt": "Geslo> ",
   "setupForm.reviewChange": "Ne, spremeni",
   "setupForm.reviewField": "Polje",

@@ -387,7 +387,7 @@
   "setupForm.machineIntro": "Hai să-ți configurezi calculatorul...",
   "setupForm.passwordBlank": "Parola nu poate fi goală!",
   "setupForm.passwordMismatch": "Parolele nu se potrivesc!",
-  "setupForm.passwordPlaceholder": "Pentru utilizator, root și criptarea discului, dacă e activă",
+  "setupForm.passwordPlaceholder": "Pentru utilizator + root și criptarea discului",
   "setupForm.passwordPrompt": "Parolă> ",
   "setupForm.reviewChange": "Nu, modifică",
   "setupForm.reviewField": "Câmp",

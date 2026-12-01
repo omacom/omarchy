@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "Richten wir deinen Rechner ein...",
   "setupForm.passwordBlank": "Dein Passwort darf nicht leer sein!",
   "setupForm.passwordMismatch": "Die Passwörter stimmen nicht überein!",
-  "setupForm.passwordPlaceholder": "Für Benutzer und root, bei Verschlüsselung auch für die Festplatte",
+  "setupForm.passwordPlaceholder": "Für Benutzer + root und Festplattenverschlüsselung",
   "setupForm.passwordPrompt": "Passwort> ",
   "setupForm.reviewChange": "Nein, ändern",
   "setupForm.reviewField": "Feld",

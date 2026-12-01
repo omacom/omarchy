@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "চলুন আপনার মেশিন সেট আপ করি...",
   "setupForm.passwordBlank": "আপনার পাসওয়ার্ড খালি রাখা যাবে না!",
   "setupForm.passwordMismatch": "পাসওয়ার্ড মিলছে না!",
-  "setupForm.passwordPlaceholder": "ব্যবহারকারী + root-এর জন্য, এবং সক্রিয় থাকলে ডিস্ক এনক্রিপশনের জন্য ব্যবহৃত হয়",
+  "setupForm.passwordPlaceholder": "ব্যবহারকারী + root ও ডিস্ক এনক্রিপশনের জন্য ব্যবহৃত",
   "setupForm.passwordPrompt": "পাসওয়ার্ড> ",
   "setupForm.reviewChange": "না, পরিবর্তন করুন",
   "setupForm.reviewField": "ফিল্ড",

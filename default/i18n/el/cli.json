@@ -381,7 +381,7 @@
   "setupForm.machineIntro": "Ας ρυθμίσουμε τον υπολογιστή σου...",
   "setupForm.passwordBlank": "Ο κωδικός δεν μπορεί να είναι κενός!",
   "setupForm.passwordMismatch": "Οι κωδικοί δεν ταιριάζουν!",
-  "setupForm.passwordPlaceholder": "Για τον χρήστη, τον root και την κρυπτογράφηση δίσκου αν είναι ενεργή",
+  "setupForm.passwordPlaceholder": "Για χρήστη + root και κρυπτογράφηση δίσκου",
   "setupForm.passwordPrompt": "Κωδικός> ",
   "setupForm.reviewChange": "Όχι, άλλαξέ το",
   "setupForm.reviewField": "Πεδίο",

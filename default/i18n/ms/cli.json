@@ -375,7 +375,7 @@
   "setupForm.machineIntro": "Mari sediakan komputer anda...",
   "setupForm.passwordBlank": "Kata laluan tidak boleh kosong!",
   "setupForm.passwordMismatch": "Kata laluan tidak sepadan!",
-  "setupForm.passwordPlaceholder": "Untuk pengguna + root, dan penyulitan cakera jika didayakan",
+  "setupForm.passwordPlaceholder": "Digunakan untuk pengguna + root, dan penyulitan cakera",
   "setupForm.passwordPrompt": "Kata laluan> ",
   "setupForm.reviewChange": "Tidak, ubahnya",
   "setupForm.reviewField": "Medan",
