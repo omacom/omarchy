@@ -27,9 +27,11 @@ for path in "$test_tmp/sys/module/" "$test_tmp/run/" "$test_tmp/kmsg" "$test_tmp
 done
 pass "the hook's system paths point into the fixture"
 
-# A swap area whose first page ends in signature $2.
+# A swap area whose first page ends in signature $2, at this machine's page
+# size, which the hook reads too (16 KiB on Apple Silicon, 64 KiB on GB10).
+page_size=$(getconf PAGESIZE)
 swap() {
-  head -c 4086 /dev/zero >"$1"
+  head -c $((page_size - 10)) /dev/zero >"$1"
   printf '%s' "$2" >>"$1"
 }
 
