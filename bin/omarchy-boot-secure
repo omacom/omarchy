@@ -1,0 +1,441 @@
+#!/bin/bash
+
+# omarchy:summary=Enable, disable, or inspect Omarchy Secure Boot (x86_64)
+# omarchy:subcommand=enable [--yes] — Enroll Omarchy Root CA and switch boot entries to Secure Boot
+# omarchy:subcommand=disable [--yes] [--force] — Switch back to standard boot entries without Secure Boot switches
+# omarchy:subcommand=status — Check live Secure Boot, TPM 2.0, IOMMU, and kernel posture
+# omarchy:subcommand=--check — Check Secure Boot preconditions without changing the system
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+STORE=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}
+ESP=${OMARCHY_BOOT_ESP:-$([[ $(findmnt -n -o FSTYPE --mountpoint /efi 2>/dev/null) == "vfat" ]] && echo /efi || echo /boot)}
+MODULES=${OMARCHY_BOOT_MODULES:-/usr/lib/modules}
+SYS=${OMARCHY_BOOT_SYS:-/sys}
+DEV=${OMARCHY_BOOT_DEV:-/dev}
+EFIVARS=${OMARCHY_BOOT_EFIVARS:-$SYS/firmware/efi/efivars}
+MACHINE_ID_FILE=${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}
+ARCH=${OMARCHY_BOOT_ARCH:-$(uname -m)}
+BOOT_DEFAULTS=${OMARCHY_PATH:-/usr/share/omarchy}/default/boot
+CA_PEM=${OMARCHY_BOOT_CA_PEM:-$BOOT_DEFAULTS/omarchy-secure-boot-ca.pem}
+CA_DER=${OMARCHY_BOOT_CA_DER:-$BOOT_DEFAULTS/omarchy-secure-boot-ca.der}
+SIGNED_LOADER=${OMARCHY_BOOT_SIGNED_LOADER:-/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed}
+SBCTL_KEYS=${SBCTL_KEYS_DIR:-/var/lib/sbctl/keys}
+EFI_GLOBAL_GUID=8be4df61-93ca-11d2-aa0d-00e098032b8c
+EFI_SECDB_GUID=d719b2cb-3d3a-4596-a3bc-dad00e67656f
+
+die() {
+  echo "omarchy-boot-secure: $*" >&2
+  exit 1
+}
+
+kv_get() {
+  [[ -f $1 ]] || return 0
+  sed -n "s/^$2=//p" "$1" | tail -1
+}
+
+state_get() { kv_get "$STORE/state" "$1"; }
+
+namespace() {
+  local id
+  id=$(<"$MACHINE_ID_FILE")
+  echo "${id:0:8}"
+}
+
+efivar_byte() {
+  local file=$EFIVARS/$1-$2
+  [[ -r $file ]] || return 1
+  od -An -j4 -N1 -tu1 "$file" 2>/dev/null | tr -d ' \n'
+}
+
+ca_in_db() {
+  local db_file=$EFIVARS/db-$EFI_SECDB_GUID ca_hex
+  [[ -r $db_file && -r $CA_DER ]] || return 1
+  ca_hex=$(od -An -tx1 -v "$CA_DER" | tr -d ' \n')
+  od -An -tx1 -v "$db_file" | tr -d ' \n' | grep -Fq "$ca_hex"
+}
+
+has_extra_signature() {
+  local file=$1
+  [[ -s $file ]] || return 1
+  sbverify --list "$file" 2>/dev/null | grep -qx 'signature 2'
+}
+
+verify_signed_efi() {
+  local file=$1
+  [[ -s $file && -r $CA_PEM ]] || return 1
+  sbverify --cert "$CA_PEM" "$file" >/dev/null 2>&1 || return 1
+  ! has_extra_signature "$file"
+}
+
+stored_preferred_vmlinuz() {
+  local preferred link target
+  preferred=$(omarchy-boot-sync preferred 2>/dev/null || true)
+  [[ -n $preferred ]] || preferred=linux-omarchy
+  link=$STORE/current/$preferred
+  if [[ -L $link ]]; then
+    target=$(basename "$(readlink "$link")")
+    if [[ -f $STORE/images/$target/vmlinuz ]]; then
+      echo "$STORE/images/$target/vmlinuz"
+      return 0
+    fi
+  fi
+  return 1
+}
+
+has_iommu_hw() {
+  local grp
+  for grp in "$SYS"/kernel/iommu_groups/*; do
+    [[ -d $grp ]] && return 0
+  done
+  [[ -e $SYS/firmware/acpi/tables/DMAR || -e $SYS/firmware/acpi/tables/IVRS ]]
+}
+
+check_preflight() {
+  local problems=() vmlinuz dkms_out journal=$STORE/restore/journal
+
+  if [[ $ARCH != "x86_64" ]]; then
+    problems+=("Secure Boot setup is supported on x86_64 only (found $ARCH).")
+  fi
+  if [[ ! -d $SYS/firmware/efi ]]; then
+    problems+=("This machine booted in BIOS mode; UEFI firmware is required.")
+  fi
+  if [[ $(omarchy-boot-backend) != "systemd-boot" ]]; then
+    problems+=("This machine does not boot systemd-boot. Switch first with omarchy-update-secure-bootloader.")
+  elif [[ $(state_get phase) != "active" ]]; then
+    problems+=("The switch to systemd-boot is not finished yet (phase=$(state_get phase)).")
+  fi
+  if [[ -f $journal ]] && [[ $(kv_get "$journal" STATE) =~ ^(pending|swapping|swapped)$ ]]; then
+    problems+=("A snapshot restore is pending; finish or cancel it before enabling Secure Boot.")
+  fi
+  if grep -qi apple "$SYS/class/dmi/id/sys_vendor" 2>/dev/null || omarchy-pkg-present linux-t2; then
+    problems+=("Intel and T2 Macs are not supported for Omarchy Secure Boot.")
+  fi
+  if omarchy-hw-match "ZBook Ultra G3a 16"; then
+    problems+=("HP ZBook Ultra G3a 16 requires IOMMU passthrough and is not supported for Omarchy Secure Boot.")
+  fi
+  if grep -qi valve "$SYS/class/dmi/id/sys_vendor" 2>/dev/null &&
+    grep -qiE "jupiter|galileo" "$SYS/class/dmi/id/product_name" 2>/dev/null; then
+    problems+=("Steam Deck has no standard firmware Secure Boot toggle and is not supported.")
+  fi
+  if [[ ! -e $DEV/tpmrm0 ]] || [[ $(cat "$SYS/class/tpm/tpm0/tpm_version_major" 2>/dev/null || true) != "2" ]]; then
+    problems+=("No TPM 2.0 device found ($DEV/tpmrm0).")
+  fi
+  if ! has_iommu_hw; then
+    problems+=("Hardware IOMMU (Intel VT-d or AMD-Vi) is not enabled in firmware.")
+  fi
+  if [[ ! -r $CA_PEM || ! -r $CA_DER ]]; then
+    problems+=("Omarchy Secure Boot Root CA is missing from $BOOT_DEFAULTS.")
+  fi
+
+  vmlinuz=$(stored_preferred_vmlinuz || true)
+  if [[ -z $vmlinuz ]]; then
+    problems+=("No stored boot image found in $STORE/current; run omarchy-boot-rebuild first.")
+  elif has_extra_signature "$vmlinuz"; then
+    problems+=("Stored kernel image has an extra signature (likely re-signed by sbctl): $vmlinuz. Untrack it from sbctl, reinstall linux-omarchy, and run omarchy-boot-rebuild.")
+  elif ! verify_signed_efi "$vmlinuz"; then
+    problems+=("Stored kernel image is not signed by the Omarchy Secure Boot Root CA ($vmlinuz).")
+  fi
+
+  if [[ ! -s $SIGNED_LOADER ]]; then
+    problems+=("Signed systemd-boot loader is missing ($SIGNED_LOADER).")
+  elif has_extra_signature "$SIGNED_LOADER"; then
+    problems+=("Signed systemd-boot loader has an extra signature (likely re-signed by sbctl): $SIGNED_LOADER. Untrack it from sbctl and reinstall omarchy-boot-systemd.")
+  elif ! verify_signed_efi "$SIGNED_LOADER"; then
+    problems+=("Signed systemd-boot loader is not signed by the Omarchy Secure Boot Root CA ($SIGNED_LOADER).")
+  fi
+
+  if command -v dkms >/dev/null 2>&1; then
+    if ! dkms_out=$(dkms status 2>&1); then
+      problems+=("Could not inspect DKMS status: $dkms_out")
+    else
+      local dkms_mods
+      dkms_mods=$(grep -E 'installed|built' <<<"$dkms_out" | cut -d, -f1 | sort -u | paste -sd, - || true)
+      if [[ -n $dkms_mods ]]; then
+        problems+=("Active DKMS modules ($dkms_mods) cannot load under lockdown=integrity.")
+      fi
+    fi
+  fi
+
+  if ((${#problems[@]} > 0)); then
+    echo "Omarchy Secure Boot cannot be enabled on this machine:" >&2
+    local p
+    for p in "${problems[@]}"; do
+      echo "  - $p" >&2
+    done
+    return 1
+  fi
+  return 0
+}
+
+# efivarfs rejects lseek (SEEK_DATA/SEEK_HOLE used by GNU cp), so copy sequentially with cat.
+backup_efivars() {
+  local stamp dir var dst copied=0
+  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  install -d -m 0700 "$STORE/efivars-backup"
+  dir=$(mktemp -d "$STORE/efivars-backup/${stamp}.XXXXXX")
+  chmod 0700 "$dir"
+  for var in \
+    "$EFIVARS"/PK-* \
+    "$EFIVARS"/KEK-* \
+    "$EFIVARS"/db-* \
+    "$EFIVARS"/dbx-*; do
+    [[ -e $var ]] || continue
+    [[ -r $var ]] || die "EFI variable $var exists but is not readable"
+    dst=$dir/$(basename "$var")
+    cat "$var" >"$dst" || die "Failed to back up $var"
+    chmod 0600 "$dst"
+    sync "$dst"
+    copied=$((copied + 1))
+  done
+  sync "$dir"
+  echo "Backed up $copied EFI Secure Boot variable(s) to $dir"
+}
+
+enroll_ca() {
+  install -d -m 0755 "$SBCTL_KEYS/custom/db"
+  install -m 0644 "$CA_DER" "$SBCTL_KEYS/custom/db/omarchy-secure-boot-ca.der"
+
+  if ca_in_db; then
+    echo "Omarchy Secure Boot Root CA is already enrolled in firmware db."
+    return 0
+  fi
+
+  local setup_mode
+  setup_mode=$(efivar_byte SetupMode "$EFI_GLOBAL_GUID" || echo 0)
+
+  if [[ $setup_mode == "1" ]]; then
+    if [[ ! -f $SBCTL_KEYS/PK/PK.key ]]; then
+      sbctl create-keys || die "sbctl create-keys failed."
+    else
+      echo "Keeping existing sbctl keys in $SBCTL_KEYS."
+    fi
+    local enroll_args=(--microsoft --custom) skip_builtin=0
+    if grep -qiE 'asus|gigabyte' "$SYS/class/dmi/id/board_vendor" "$SYS/class/dmi/id/sys_vendor" 2>/dev/null; then
+      skip_builtin=1
+    fi
+    if ((!skip_builtin)) && { [[ ${OMARCHY_BOOT_TEST:-} == "1" ]] || compgen -G "$EFIVARS/dbDefault-*" >/dev/null || compgen -G "$EFIVARS/KEKDefault-*" >/dev/null; }; then
+      enroll_args+=(--firmware-builtin)
+    fi
+    if ! sbctl enroll-keys "${enroll_args[@]}"; then
+      die "sbctl enroll-keys failed. If an EFI variable is immutable, clear Secure Boot keys in UEFI firmware settings and retry."
+    fi
+  elif [[ -f $SBCTL_KEYS/KEK/KEK.key ]]; then
+    echo "Existing sbctl keys found in User Mode; appending Omarchy Root CA to db without replacing PK/KEK."
+    local db_var=$EFIVARS/db-$EFI_SECDB_GUID
+    if [[ -e $db_var ]] && command -v chattr >/dev/null 2>&1; then
+      chattr -i "$db_var" 2>/dev/null || true
+    fi
+    if ! sbctl enroll-keys --custom --append --partial db --ignore-immutable; then
+      die "sbctl enroll-keys --append failed. Existing keys were not modified."
+    fi
+  else
+    die "Firmware is not in Secure Boot Setup Mode. Enter UEFI firmware settings, clear Secure Boot keys (Setup Mode), and re-run omarchy-boot-secure enable."
+  fi
+
+  if ! ca_in_db; then
+    die "sbctl enroll-keys exited 0, but the Omarchy Root CA was not found in firmware db on readback."
+  fi
+}
+
+sbctl_tracked_omarchy_paths() {
+  local files_json=${SBCTL_FILES_JSON:-/var/lib/sbctl/files.json}
+  [[ -r $files_json ]] || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+  local esp_esc=${ESP%/} store_esc=${STORE%/} mod_esc=${MODULES%/} unsigned_loader=${SIGNED_LOADER%.signed}
+  local ns fallback fallback_ours=0 key file out path dir matched
+  ns=$(namespace)
+  fallback=$esp_esc/EFI/BOOT/BOOTX64.EFI
+  if [[ -f $fallback ]] && grep -qaE 'systemd-boot|[Ll]imine' "$fallback"; then
+    fallback_ours=1
+  fi
+  while IFS=$'\t' read -r key file out; do
+    [[ -n $key ]] || continue
+    matched=0
+    for path in "$key" "$file" "$out"; do
+      [[ -n $path ]] || continue
+      if [[ $path == "$esp_esc/omarchy-$ns/"* || $path == "$esp_esc/EFI/systemd/systemd-bootx64.efi" || $path == "$SIGNED_LOADER" || $path == "$unsigned_loader" ]]; then
+        matched=1
+      elif ((fallback_ours)) && [[ $path == "$fallback" ]]; then
+        matched=1
+      elif [[ $path == "$store_esc/images/"*"/vmlinuz" ]]; then
+        matched=1
+      elif [[ $path == "$mod_esc/"*"/vmlinuz" ]]; then
+        dir=$(dirname "$path")
+        if [[ -r $dir/pkgbase ]] && [[ $(<"$dir/pkgbase") == "linux-omarchy" ]]; then
+          matched=1
+        fi
+      fi
+    done
+    ((matched)) && echo "$key"
+  done < <(jq -r 'to_entries[] | [.key, (.value.file // ""), (.value.output_file // "")] | @tsv' "$files_json" 2>/dev/null | sort -u)
+}
+untrack_sbctl_paths() {
+  local path removed=0
+  while IFS= read -r path; do
+    [[ -n $path ]] || continue
+    if sbctl remove-file "$path" >/dev/null 2>&1; then
+      removed=$((removed + 1))
+      echo "Untracked $path from sbctl so Omarchy signatures stay intact."
+    fi
+  done < <(sbctl_tracked_omarchy_paths)
+  if ((removed > 0)); then
+    echo "Restoring clean Omarchy signatures on the ESP."
+  fi
+}
+
+cmd_enable() {
+  local yes=0
+  [[ ${1:-} == "--yes" ]] && yes=1
+
+  check_preflight
+  omarchy-boot-sync secure-check || die "Boot store or ESP is not ready for Secure Boot."
+
+  if ((!yes)); then
+    echo ""
+    echo "Before enabling Omarchy Secure Boot:"
+    echo "  - Hibernation stops working under lockdown=integrity."
+    echo "  - If you dual-boot Windows with BitLocker, save your recovery key and suspend it in Windows first:"
+    echo "      manage-bde -protectors -disable C: -RebootCount 0"
+    echo "    Re-enable after booting Windows: manage-bde -protectors -enable C:"
+    echo "  - Existing snapshots taken before Secure Boot are unsigned and cannot boot while Secure Boot is on."
+    echo ""
+    if command -v gum >/dev/null 2>&1; then
+      gum confirm "Enroll Omarchy Secure Boot Root CA and switch boot entries?" || { echo "Aborted."; exit 0; }
+    else
+      local reply
+      read -r -p "Enroll Omarchy Secure Boot Root CA and switch boot entries? [y/N] " reply
+      [[ $reply =~ ^[Yy]$ ]] || { echo "Aborted."; exit 0; }
+    fi
+  fi
+
+  command -v sbctl >/dev/null 2>&1 || die "sbctl is required; install sbctl first."
+  command -v sbverify >/dev/null 2>&1 || die "sbverify (sbsigntools) is required; install sbsigntools first."
+
+  omarchy-boot-sync secure-stage || die "Failed to stage and verify Secure Boot entries; firmware keys were not modified."
+  backup_efivars
+  enroll_ca
+  untrack_sbctl_paths
+  omarchy-boot-sync secure-enable || die "Failed to activate Secure Boot entries."
+  echo "Omarchy Secure Boot is configured. Reboot and verify with: omarchy-boot-secure status"
+  echo "Note: do not sign Omarchy's kernel or systemd-boot with sbctl; they are already signed by Omarchy."
+}
+
+cmd_disable() {
+  local yes=0 force=0 arg
+  for arg in "$@"; do
+    case $arg in
+    --yes) yes=1 ;;
+    --force) force=1 ;;
+    *) die "Unknown option: $arg" ;;
+    esac
+  done
+
+  if ((!force)) && [[ $(state_get signing) != "required" ]]; then
+    local sb sm
+    sb=$(efivar_byte SecureBoot "$EFI_GLOBAL_GUID") ||
+      die "Could not read UEFI SecureBoot state ($EFIVARS). Confirm Secure Boot is off in firmware or pass --force."
+    sm=$(efivar_byte SetupMode "$EFI_GLOBAL_GUID") ||
+      die "Could not read UEFI SetupMode state ($EFIVARS). Confirm Secure Boot is off in firmware or pass --force."
+    if [[ $sb == "1" && $sm == "0" ]]; then
+      die "Secure Boot is still enabled in UEFI firmware. Turn Secure Boot off in firmware settings, boot Omarchy, and then run omarchy-boot-secure disable (or pass --force if your UKIs are signed)."
+    fi
+  fi
+
+  if ((!yes)); then
+    if command -v gum >/dev/null 2>&1; then
+      gum confirm "Disable Omarchy Secure Boot entries and remove Secure Boot kernel switches?" || { echo "Aborted."; exit 0; }
+    else
+      local reply
+      read -r -p "Disable Omarchy Secure Boot entries and remove Secure Boot kernel switches? [y/N] " reply
+      [[ $reply =~ ^[Yy]$ ]] || { echo "Aborted."; exit 0; }
+    fi
+  fi
+
+  omarchy-boot-sync secure-disable || die "Failed to restore standard boot entries."
+  echo "Omarchy Secure Boot entries removed."
+}
+
+cmd_status() {
+  local fail=0 sb sm cmdline tpm_ver kver vmlinuz
+  check_line() {
+    local ok=$1 label=$2 detail=$3
+    if ((ok)); then
+      printf 'PASS  %-22s %s\n' "$label" "$detail"
+    else
+      printf 'FAIL  %-22s %s\n' "$label" "$detail"
+      fail=1
+    fi
+  }
+
+  local state_val
+  state_val=$(state_get secure_boot | grep -x enabled || echo off)
+  check_line "$([[ $state_val == "enabled" ]] && echo 1 || echo 0)" "omarchy config" "secure_boot=$state_val"
+
+  sb=$(efivar_byte SecureBoot "$EFI_GLOBAL_GUID" || echo 0)
+  sm=$(efivar_byte SetupMode "$EFI_GLOBAL_GUID" || echo 1)
+  check_line "$([[ $sb == "1" && $sm == "0" ]] && echo 1 || echo 0)" "firmware secure boot" "SecureBoot=$sb SetupMode=$sm"
+
+  check_line "$(ca_in_db && echo 1 || echo 0)" "omarchy CA in db" "SHA-256 $(sha256sum "$CA_DER" 2>/dev/null | awk '{print substr($1,1,16)}')..."
+
+  tpm_ver=$(cat "$SYS/class/tpm/tpm0/tpm_version_major" 2>/dev/null || echo none)
+  check_line "$([[ -e $DEV/tpmrm0 && $tpm_ver == "2" ]] && echo 1 || echo 0)" "TPM 2.0" "version=$tpm_ver"
+
+  local iommu_cnt=0 dma_cnt=0 g
+  if [[ -d $SYS/kernel/iommu_groups ]]; then
+    for g in "$SYS"/kernel/iommu_groups/*; do
+      [[ -d $g ]] || continue
+      iommu_cnt=$((iommu_cnt + 1))
+      if [[ -r $g/type ]] && grep -q '^DMA' "$g/type"; then
+        dma_cnt=$((dma_cnt + 1))
+      fi
+    done
+  fi
+  check_line "$((iommu_cnt > 0 && dma_cnt == iommu_cnt))" "IOMMU" "$dma_cnt/$iommu_cnt DMA groups"
+
+  cmdline=$(cat /proc/cmdline 2>/dev/null || true)
+  check_line "$(grep -q '\[integrity\]' "$SYS/kernel/security/lockdown" 2>/dev/null && [[ " $cmdline " == *" lockdown=integrity "* ]] && echo 1 || echo 0)" "lockdown" "integrity"
+  check_line "$([[ $(cat /proc/sys/kernel/kexec_load_disabled 2>/dev/null || echo 0) == "1" ]] && echo 1 || echo 0)" "kexec disabled" "sysctl=$(cat /proc/sys/kernel/kexec_load_disabled 2>/dev/null || echo 0)"
+  check_line "$(grep -qw bpf "$SYS/kernel/security/lsm" 2>/dev/null && [[ -r $SYS/kernel/btf/vmlinux ]] && echo 1 || echo 0)" "BPF LSM + BTF" "$(cat "$SYS/kernel/security/lsm" 2>/dev/null || echo none)"
+
+  kver=$(uname -r)
+  vmlinuz=$MODULES/$kver/vmlinuz
+  check_line "$(verify_signed_efi "$vmlinuz" && echo 1 || echo 0)" "running kernel" "$kver"
+  check_line "$([[ $(cat /proc/sys/kernel/tainted 2>/dev/null || echo 1) == "0" ]] && echo 1 || echo 0)" "kernel taint" "tainted=$(cat /proc/sys/kernel/tainted 2>/dev/null || echo unknown)"
+
+  local ns esp_loader esp_kernel tracked_list
+  ns=$(namespace)
+  esp_loader=$ESP/EFI/systemd/systemd-bootx64.efi
+  check_line "$([[ -s $SIGNED_LOADER ]] && cmp -s "$SIGNED_LOADER" "$esp_loader" && verify_signed_efi "$esp_loader" && echo 1 || echo 0)" "ESP loader" "$esp_loader"
+
+  local stored_vmlinuz live_id
+  stored_vmlinuz=$(stored_preferred_vmlinuz || true)
+  if [[ -n $stored_vmlinuz ]]; then
+    live_id=$(basename "$(dirname "$stored_vmlinuz")")
+    esp_kernel=$ESP/omarchy-$ns/$live_id/vmlinuz
+    check_line "$(cmp -s "$stored_vmlinuz" "$esp_kernel" && verify_signed_efi "$esp_kernel" && echo 1 || echo 0)" "ESP kernel" "$esp_kernel"
+  else
+    check_line 0 "ESP kernel" "no stored preferred boot image"
+  fi
+
+  tracked_list=$(sbctl_tracked_omarchy_paths | paste -sd, - || true)
+  if [[ -z $tracked_list ]]; then
+    check_line 1 "sbctl tracking" "none of Omarchy's Secure Boot binaries are tracked by sbctl"
+  else
+    check_line 0 "sbctl tracking" "tracked by sbctl (re-run omarchy-boot-secure enable --yes to untrack/restore): $tracked_list"
+  fi
+
+  return "$fail"
+}
+
+case ${1:-} in
+--check) check_preflight ;;
+enable) shift; cmd_enable "$@" ;;
+disable) shift; cmd_disable "$@" ;;
+status) cmd_status ;;
+*)
+  echo "Usage: omarchy-boot-secure --check | enable [--yes] | disable [--yes] [--force] | status" >&2
+  exit 2
+  ;;
+esac
