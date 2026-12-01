@@ -11,6 +11,8 @@ source "$SHELL_TEST_DIR/agent-usage-helpers.sh"
 agent_sandbox
 
 python3 - <<'PY'
+import sqlite3
+
 from agent_usage_fixtures import *
 
 TIER = "v1internal:loadCodeAssist"
@@ -149,22 +151,27 @@ expect("agy CLI auth failure reports Sign-in expired, keeps cached limits stale,
        ("Sign-in expired", True, 3, []), record)
 
 # A local agy CLI failure still lets a lapsed omp sign-in renew and answer.
-import sqlite3
-omp_db = home() / ".omp" / "agent" / "agent.db"
-omp_db.parent.mkdir(parents=True, exist_ok=True)
-conn = sqlite3.connect(omp_db)
-conn.execute("CREATE TABLE auth_credentials (provider TEXT, credential_type TEXT, disabled_cause TEXT, data TEXT)")
-conn.execute("INSERT INTO auth_credentials VALUES ('google-antigravity', 'oauth', NULL, ?)", (json.dumps({
-  "type": "oauth", "access": "omp-lapsed", "refresh": "omp-refresh", "expires": 1, "email": "me@example.com",
-}),))
-conn.commit()
-conn.close()
 omp_payload = json.dumps({"reports": [{"provider": "google-antigravity", "metadata": {"email": "me@example.com"}, "limits": [
   {"label": "Gemini Models", "window": {"id": "weekly", "resetsAt": reset_week}, "amount": {"usedFraction": 0.4}},
 ]}]})
-omp_bin = home() / "bin" / "omp"
-omp_bin.write_text(f"#!/bin/bash\nprintf '%s\\n' '{omp_payload}'\n")
-omp_bin.chmod(0o755)
+
+
+def omp_signin():
+  omp_db = home() / ".omp" / "agent" / "agent.db"
+  omp_db.parent.mkdir(parents=True, exist_ok=True)
+  conn = sqlite3.connect(omp_db)
+  conn.execute("CREATE TABLE auth_credentials (provider TEXT, credential_type TEXT, disabled_cause TEXT, data TEXT)")
+  conn.execute("INSERT INTO auth_credentials VALUES ('google-antigravity', 'oauth', NULL, ?)", (json.dumps({
+    "type": "oauth", "access": "omp-lapsed", "refresh": "omp-refresh", "expires": 1, "email": "me@example.com",
+  }),))
+  conn.commit()
+  conn.close()
+  omp_bin = home() / "bin" / "omp"
+  omp_bin.write_text(f"#!/bin/bash\nprintf '%s\\n' '{omp_payload}'\n")
+  omp_bin.chmod(0o755)
+
+
+omp_signin()
 agy_bin.write_text('#!/bin/bash\nprintf "garbage"\nexit 1\n')
 agy_bin.chmod(0o755)
 record, http = agy({})
@@ -202,13 +209,42 @@ expect("a locked sign-in keeps retrying behind a lapsed pi sign-in",
 
 # agy itself unlocks the login collection before it looks, as gh does, so
 # with only its sign-in file found and that collection locked, it doesn't run
-# and its file token isn't asked of Google either.
-busctl.write_text("#!/bin/bash\n[[ $* == *SearchItems* ]] && echo '{\"type\":\"aoao\",\"data\":[[],[]]}'\n"
-                  "[[ $* == *'aliases/default org.freedesktop.Secret.Collection Locked' ]] && echo 'b true'\ntrue\n")
+# and its file token isn't asked of Google either. The file still names the
+# account, so the limits agy gave last show stale meanwhile.
+def default_collection(state):
+  busctl.write_text("#!/bin/bash\n[[ $* == *SearchItems* ]] && echo '{\"type\":\"aoao\",\"data\":[[],[]]}'\n"
+                    f"[[ $* == *'aliases/default org.freedesktop.Secret.Collection Locked' ]] && echo 'b {state}'\ntrue\n")
+
+
 write_json(home() / "agy" / "antigravity-oauth-token",
            {"token": {"access_token": "file-token", "refresh_token": "r", "expiry": iso_in(3600)}})
+agy_bin = home() / "bin" / "agy"
+agy_bin.write_text(f"#!/bin/bash\nprintf '%s\\n' '{agy_payload}'\n")
+default_collection("false")
+agy({})
+agy_bin.write_text('#!/bin/bash\necho run >>"$HOME/agy.log"\n')
+default_collection("true")
 record, http = agy({})
-expect("a locked login collection keeps agy from running beside its sign-in file",
-       [(home() / "agy.log").exists(), http.requests, record["retryAdvised"], "keyring" in record["authHelpText"]],
-       [False, [], True, True], record)
+expect("a locked login collection keeps agy from running beside its sign-in file, its kept limits shown stale",
+       [(home() / "agy.log").exists(), http.requests, record["retryAdvised"], "keyring" in record["authHelpText"],
+        len(record["limits"]), record["limitsStale"], record["usageStatusText"]],
+       [False, [], True, True, 3, True, ""], record)
+
+# A lapsed pi sign-in can't answer, and agy's sign-in is the one that will
+# once the keyring is unlocked, so agy's kept limits and keyring help show.
+write_json(home() / ".pi" / "agent" / "auth.json",
+           {"google-antigravity": {"type": "oauth", "access": "pi-token", "refresh": "r-pi", "expires": 1, "email": "other@example.com"}})
+record, http = agy({})
+expect("a lapsed pi sign-in doesn't hide a locked agy sign-in's kept limits",
+       [http.requests, record["retryAdvised"], "keyring" in record["authHelpText"],
+        len(record["limits"]), record["limitsStale"], record["usageStatusText"]],
+       [[], True, True, 3, True, ""], record)
+(home() / ".pi" / "agent" / "auth.json").unlink()
+
+# A lapsed omp sign-in still renews and answers while agy waits on the keyring.
+omp_signin()
+record, http = agy({})
+expect("a lapsed omp sign-in answers while agy waits on the keyring",
+       ([(w["title"], round(w["percent"], 2)) for w in record["limits"]], record["limitsStale"], record["retryAdvised"], http.requests),
+       ([("Weekly", 0.4)], False, False, []), record)
 PY

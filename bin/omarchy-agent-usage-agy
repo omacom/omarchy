@@ -454,9 +454,12 @@ def collect_limits(entries, force, locked):
   agy_bin = find_command("agy") if any(e["source"] == "agy" for e in entries) else None
   # agy reads its sign-in from the keyring itself and, like gh, unlocks the
   # login collection before it looks, so either lock would prompt. With agy
-  # installed, its sign-in is never asked of Google directly either.
+  # installed, its sign-in is never asked of Google directly either, though
+  # its sign-in file still names the account whose limits were kept.
+  held = None
   if agy_bin and (locked or secret_service_locked()):
     locked, agy_bin = True, None
+    held = next(e for e in entries if e["source"] == "agy")
     entries = [e for e in entries if e["source"] != "agy"]
   # Each harness refreshes its own token while it runs, so the one lapsing
   # last was refreshed most recently. A token of unknown expiry comes after
@@ -487,15 +490,21 @@ def collect_limits(entries, force, locked):
     result.update(limits=limits, tierLabel=tier, accountName=str((entry or {}).get("email") or ""), live=True, fetchedAtMs=fetched)
     return result
 
-  keep(lead)
+  def failed(info):
+    entry, help_text, transport = info
+    keep(entry)
+    result.update(authHelpText=help_text, retryAdvised=transport)
+    if not result["limits"]:
+      result["usageStatusText"] = "Gemini limits unavailable"
+    return result
+
   if not lead or (not lead["accessToken"] and not agy_entries):
     if locked:
-      result.update(authHelpText=KEYRING_HELP, retryAdvised=True)
-      if not result["limits"]:
-        result["usageStatusText"] = "Gemini limits unavailable"
-    else:
-      result.update(usageStatusText="Waiting for auth", authHelpText=AUTH_HELP)
+      return failed((held or lead, KEYRING_HELP, True))
+    keep(lead)
+    result.update(usageStatusText="Waiting for auth", authHelpText=AUTH_HELP)
     return result
+  keep(lead)
 
   # A panel that is opened and shut repeatedly must not turn into a request
   # per flick; --force is a person asking for fresh numbers.
@@ -558,14 +567,6 @@ def collect_limits(entries, force, locked):
       break
     return answered(entry, tier, limits)
 
-  def failed(info):
-    entry, help_text, transport = info
-    keep(entry)
-    result.update(authHelpText=help_text, retryAdvised=transport)
-    if not result["limits"]:
-      result["usageStatusText"] = "Gemini limits unavailable"
-    return result
-
   if failure:
     return failed(failure)
 
@@ -583,6 +584,10 @@ def collect_limits(entries, force, locked):
     keep(refused[0])
     result.update(usageStatusText="Sign-in expired", authHelpText=refused_help(refused[0]))
     return result
+
+  # agy's own sign-in will answer once its keyring is unlocked.
+  if held:
+    return failed((held, KEYRING_HELP, True))
 
   # Every harness refreshes its token while it runs; one left to lapse can't
   # be used until that harness starts again, which needs no new sign-in
