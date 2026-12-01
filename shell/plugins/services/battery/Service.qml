@@ -14,7 +14,6 @@ Item {
   // 20 is UPower's own PercentageLow, so a pack that cuts out above 10% still gets a warning.
   readonly property var batteryThresholds: [20, 10]
   readonly property int lowBatteryWarningRecoveryThreshold: 20
-  property bool notifiedLowBattery: false
   property string pendingPowerSource: ""
   // A warning that came due while the last one's hooks were still running.
   property int pendingWarningLevel: -1
