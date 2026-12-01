@@ -15,7 +15,7 @@ from agent_usage_fixtures import *
 
 
 def commandcode(*args):
-  return collect("commandcode", *(args or ("--force",)))
+  return collect("commandcode", *args)
 
 
 projects = home() / ".commandcode" / "projects"
