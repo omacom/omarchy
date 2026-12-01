@@ -1594,8 +1594,9 @@ Item {
       else joined.push(spans[j])
     }
     // To a hundredth of the bar: its windows are a tenth of it wide, and a
-    // widget a few pixels wider is not worth asking again for.
-    return joined.map(span => span[0].toFixed(2) + "-" + span[1].toFixed(2)).join(",")
+    // widget a few pixels wider is not worth asking again for. Rounded
+    // outward, so a small widget on a wide bar keeps a stretch of its own.
+    return joined.map(span => (Math.floor(span[0] * 100) / 100).toFixed(2) + "-" + (Math.ceil(span[1] * 100) / 100).toFixed(2)).join(",")
   }
 
   // Widgets load and settle after the color is first asked for, and come,
