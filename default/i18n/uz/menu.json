@@ -1467,5 +1467,34 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Dockni o‘chir"
+  },
+  "update.process.browser": {
+    "label": "Brauzer"
+  },
+  "setup.region.edition": {
+    "label": "Nashr",
+    "description": "Xitoy yoki global ilovalar, tezkor tugmalar va mirrorlar"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Xitoy"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock foni"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Fon oʻchiq"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Fon yoniq"
+  },
+  "update.bootloader": {
+    "label": "Xavfsiz yuklagich",
+    "description": "Secure Boot uchun systemd-boot ga oʻting"
   }
 }

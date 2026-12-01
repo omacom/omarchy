@@ -39,6 +39,7 @@ LOCK=${OMARCHY_BOOT_LOCK:-/run/omarchy-boot.lock}
 # (omarchy-update-qualcomm-device-trees); profiles read nothing, so the trees
 # are carried once rather than copied into every profile.
 UKI_CONFIG=${OMARCHY_BOOT_UKI_CONFIG:-/etc/kernel/uki.conf}
+HWIDS=${OMARCHY_BOOT_HWIDS:-/usr/lib/systemd/boot/hwids}
 MAX_SNAPSHOTS=${OMARCHY_BOOT_MAX_SNAPSHOTS:-6}
 MACHINE_ID_FILE=${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}
 LOADER_GUID=4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
@@ -207,12 +208,19 @@ current_image() {
   return 0
 }
 
-# Installed kernels of a root, by package name.
+# Installed kernels of a root: those whose modules.builtin the root's database says a package
+# owns, not the copy kernel-modules-hook restores. Nothing owned means it can't tell: keep all.
 root_kernels() {
-  local root=$1 pkgbase
-  for pkgbase in "$root"/usr/lib/modules/*/pkgbase; do
-    if [[ -f $pkgbase ]]; then printf '%s %s\n' "$(<"$pkgbase")" "$(basename "$(dirname "$pkgbase")")"; fi
-  done | sort -u
+  local root=$1 pkgbase dir all=() owned=() db=()
+  [[ ${root%/} == "" ]] || db=(--dbpath "${root%/}/var/lib/pacman")
+  for pkgbase in "${root%/}"/usr/lib/modules/*/pkgbase; do
+    [[ -f $pkgbase ]] || continue
+    dir=${pkgbase%/pkgbase}
+    all+=("$(<"$pkgbase") ${dir##*/}")
+    if pacman --root "$root" "${db[@]}" -Qo -- "$dir/modules.builtin" &>/dev/null; then owned+=("${all[-1]}"); fi
+  done
+  ((${#owned[@]})) || owned=("${all[@]}")
+  ((${#owned[@]} == 0)) || printf '%s\n' "${owned[@]}" | sort -u
 }
 
 preferred_kernel() {
@@ -367,11 +375,18 @@ osrel() { # pretty-name order
 # file it names, such as a Snapdragon machine's device trees. Part of the
 # published image's key, so a changed tree reaches the next boot.
 uki_inputs() {
+  local path hwids=$HWIDS/x64
+  omarchy-hw-aarch64 && hwids=$HWIDS/aa64
+  # ukify reads the hardware IDs here even when uki.conf doesn't name them.
+  if [[ -d $hwids ]]; then find -L "$hwids" -type f -exec sha256sum {} + | sort; fi
   [[ -r $UKI_CONFIG ]] || return 0
   cat "$UKI_CONFIG"
-  local file
-  while read -r file; do
-    if [[ -f $file ]]; then sha256sum "$file"; fi
+  while read -r path; do
+    if [[ -f $path ]]; then
+      sha256sum "$path"
+    elif [[ -d $path ]]; then
+      find -L "$path" -type f -exec sha256sum {} + | sort
+    fi
   done < <(sed -n 's/^[^#=]*=//p' "$UKI_CONFIG" | grep -o '/[^[:space:]]*' || true)
 }
 build_work_dir() {

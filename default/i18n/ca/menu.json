@@ -1467,5 +1467,34 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Desactiva el Dock"
+  },
+  "update.process.browser": {
+    "label": "Navegador"
+  },
+  "setup.region.edition": {
+    "label": "Edició",
+    "description": "Aplicacions, dreceres i rèpliques de la Xina o globals"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Xina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Fons del Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Fons desactivat"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Fons activat"
+  },
+  "update.bootloader": {
+    "label": "Gestor d'arrencada segur",
+    "description": "Passa a systemd-boot per a l'arrencada segura"
   }
 }

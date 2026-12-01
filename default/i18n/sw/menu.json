@@ -1467,5 +1467,34 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Zima Dock"
+  },
+  "update.process.browser": {
+    "label": "Kivinjari"
+  },
+  "setup.region.edition": {
+    "label": "Toleo",
+    "description": "Programu za China au za kimataifa, mikato ya kibodi na vioo"
+  },
+  "setup.region.edition.global": {
+    "label": "Kimataifa"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Usuli wa Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Zima Usuli"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Washa Usuli"
+  },
+  "update.bootloader": {
+    "label": "Kianzishi Salama",
+    "description": "Badili kwenda systemd-boot kwa Secure Boot"
   }
 }

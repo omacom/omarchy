@@ -1467,5 +1467,34 @@
   },
   "appearance.dock.visibility.off": {
     "label": "ปิดใช้งาน Dock"
+  },
+  "update.process.browser": {
+    "label": "เบราว์เซอร์"
+  },
+  "setup.region.edition": {
+    "label": "รุ่น",
+    "description": "แอป ปุ่มลัด และมิเรอร์ของจีนหรือทั่วโลก"
+  },
+  "setup.region.edition.global": {
+    "label": "ทั่วโลก"
+  },
+  "setup.region.edition.cn": {
+    "label": "จีน"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "ฉากหลัง Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "ปิดฉากหลัง"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "เปิดฉากหลัง"
+  },
+  "update.bootloader": {
+    "label": "บูตโหลดเดอร์ปลอดภัย",
+    "description": "เปลี่ยนไปใช้ systemd-boot สำหรับ Secure Boot"
   }
 }

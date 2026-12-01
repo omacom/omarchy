@@ -82,17 +82,62 @@ Item {
   property color themeContrastForeground: Commons.Color.background
   property color transparentForeground: Commons.Color.bar.text
   property color foreground: themeForeground
-  property color barForeground: useTransparentForeground ? transparentForeground : themeForeground
-  property bool foregroundAnimationEnabled: true
+  // While the Quake console is down, a clear or glassy bar fills in with the
+  // theme background so it reads as the top of the console panel rather than a
+  // strip of dimmed wallpaper, and its text goes back to the theme color. Every
+  // screen's bar fills: the text color is one for the whole bar, like the
+  // wallpaper-contrast color it replaces, so a screen left clear would show
+  // theme text over its wallpaper.
+  //
+  // The monitor the console is open on, from Hyprland's activespecial events,
+  // which land the moment it starts to slide. Moving it between screens can
+  // report the open before the close, so a close only counts for its monitor.
+  property string consoleMonitor: ""
+  readonly property bool consoleShown: consoleMonitor !== ""
+
+  function noteSpecial(workspace, monitorName) {
+    if (workspace === "special:qconsole") consoleMonitor = monitorName
+    else if (monitorName === consoleMonitor) consoleMonitor = ""
+  }
+
+  // 0 with the console up, 1 with it down, on the console's own slide timing
+  // (qconsole.lua: specialWorkspaceIn speed 3, Out speed 2, easeOutQuint, which
+  // Style.easeOut matches). The fill and the text both follow it, with the
+  // bar's and every label's own color fades held off meanwhile: stacked, those
+  // chase each other and leave text trailing well behind the icons.
+  property real consoleBlend: consoleShown ? 1 : 0
+  Behavior on consoleBlend {
+    NumberAnimation {
+      id: consoleBlendAnimation
+      duration: Style.duration(root.consoleShown ? 300 : 200)
+      easing.type: Easing.Bezier
+      easing.bezierCurve: Style.easeOut
+    }
+  }
+  // A binding, so it is already true when the console flips, before any color
+  // moves.
+  readonly property bool consoleFading: consoleBlendAnimation.running || consoleBlend !== (consoleShown ? 1 : 0)
+
+  // Alpha is mixed too, so translucent theme text stays translucent.
+  property color barForeground: useTransparentForeground ? Util.mix(transparentForeground, themeForeground, consoleBlend) : themeForeground
+  property bool foregroundAnimationWanted: true
+  readonly property bool foregroundAnimationEnabled: foregroundAnimationWanted && !consoleFading
   property color background: Commons.Color.bar.background
   readonly property color glassBackground: Qt.rgba(background.r, background.g, background.b, Math.min(background.a, 0.35))
   property color urgent: Commons.Color.bar.active
 
   // A theme change cross-fades the bar's colors. Cycling the background
   // between opaque, glassy and clear jumps, text color included.
-  Behavior on barForeground { enabled: root.foregroundAnimationEnabled; ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
-  Behavior on background { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
-  Behavior on urgent { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
+  //
+  // Everything on the bar that changes color with the theme or the wallpaper
+  // moves on this one fade: text, icons, fill and mist. Widgets take
+  // barForeground as it comes and add no fade of their own to it, which
+  // would chase this one and trail behind.
+  readonly property int colorFadeDuration: Style.duration(250)
+  readonly property int colorFadeEasing: Easing.OutCubic
+  Behavior on barForeground { enabled: root.foregroundAnimationEnabled; ColorAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+  Behavior on background { ColorAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+  Behavior on urgent { ColorAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
   property var tooltipTarget: null
   property var pendingTooltipTarget: null
   property string tooltipText: ""
@@ -1450,7 +1495,7 @@ Item {
     var nextTransparent = value === true
     requestedTransparent = nextTransparent
     if (!nextTransparent) {
-      foregroundAnimationEnabled = false
+      foregroundAnimationWanted = false
       useTransparentForeground = false
       barMist = false
       transparent = false
@@ -1464,7 +1509,7 @@ Item {
 
   function restoreForegroundAnimation() {
     Qt.callLater(function() {
-      Qt.callLater(function() { root.foregroundAnimationEnabled = true })
+      Qt.callLater(function() { root.foregroundAnimationWanted = true })
     })
   }
 
@@ -1478,6 +1523,103 @@ Item {
 
   property bool transparentForegroundRefreshPending: false
 
+  // A theme or background switch holds a still of the outgoing wallpaper over
+  // the desktop while the new one loads underneath, then reveals it, on its
+  // first intro frame where it has an intro. The bar's text color and mist
+  // belong to what is on screen, so they keep to the old wallpaper until the
+  // reveal and move to the new one's with it, in one motion. Two wallpapers
+  // that both want the mist never see it leave.
+  readonly property bool backgroundCovered: !!shell && !!shell.bootIntro && shell.bootIntro.themeToken !== ""
+  onBackgroundCoveredChanged: settleTransparentForeground()
+
+  // What an answer is for: the theme's colors, the bar's edge, and the
+  // wallpaper, counted by its changes. An answer is used only while all of
+  // it still stands (settleTransparentForeground). Widgets that shift while
+  // it is worked out do not void it: it is used, and refined by asking again
+  // (widgetSpansTimer), so a widget that never rests cannot hold the bar up.
+  property int wallpaperSerial: 0
+  function sampleKey() {
+    return [colorHex(themeForeground), colorHex(themeContrastForeground), position, wallpaperSerial].join(" ")
+  }
+  // The key and widget stretches last asked with, and the answer once in.
+  property string sampledKey: ""
+  property string sampledSpans: ""
+  property string sampledAnswer: ""
+
+  // Uses the answer in hand once the wallpaper it is for is on screen, or
+  // asks again where it has been overtaken. A background change keeps the
+  // theme, so the answer worked out under the cover is ready the moment the
+  // reveal starts. A theme change brings new colors at the reveal, and asks
+  // then.
+  function settleTransparentForeground() {
+    if (backgroundCovered || !requestedTransparent) return
+    if (sampledKey !== sampleKey()) refreshTransparentForeground()
+    else if (sampledAnswer) applyTransparentForeground(sampledAnswer)
+  }
+
+  // The stretches of the bar that hold widgets, as "start-end" fractions of
+  // its length, neighbours joined. omarchy-bar-text-color checks the wallpaper
+  // behind each on its own, so a busy patch under the clock gets the mist
+  // though the strip as a whole reads fine.
+  function widgetSpans() {
+    var spans = []
+    // The wallpaper is sampled as one screen shows it, so the widgets are
+    // read from one screen's bar: another's may be laid out differently.
+    var screen = null
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var slot = moduleSlots[i]
+      if (!slot || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
+      // Widgets in the tray's drawer are covered by the tray's own slot
+      // while it is open, and clipped away while it is shut.
+      if (slot.region === "tray") continue
+      var win = slotWindow(slot)
+      // A bar turning between horizontal and vertical keeps its old surface
+      // for a moment, and its length then is not the bar's.
+      if (!win || win.surfaceVertical !== vertical) continue
+      if (!screen) screen = win.screen
+      else if (!sameScreen(win.screen, screen)) continue
+      var length = vertical ? win.height : win.width
+      if (length <= 0) continue
+      var point = slot.mapToItem(null, 0, 0)
+      var start = (vertical ? point.y : point.x) / length
+      var end = start + (vertical ? slot.height : slot.width) / length
+      if (end <= start || end <= 0 || start >= 1) continue
+      spans.push([Math.max(0, start), Math.min(1, end)])
+    }
+    spans.sort(function(a, b) { return a[0] - b[0] })
+    var joined = []
+    for (var j = 0; j < spans.length; j++) {
+      var last = joined[joined.length - 1]
+      if (last && spans[j][0] - last[1] <= 0.02) last[1] = Math.max(last[1], spans[j][1])
+      else joined.push(spans[j])
+    }
+    // To a hundredth of the bar: its windows are a tenth of it wide, and a
+    // widget a few pixels wider is not worth asking again for. Rounded
+    // outward, so a small widget on a wide bar keeps a stretch of its own.
+    return joined.map(span => (Math.floor(span[0] * 100) / 100).toFixed(2) + "-" + (Math.ceil(span[1] * 100) / 100).toFixed(2)).join(",")
+  }
+
+  // Widgets load and settle after the color is first asked for, and come,
+  // go and change size afterwards. Each such change (noteWidgetsMoved) waits
+  // for the layout to come to rest, then asks anew if the stretches moved.
+  function noteWidgetsMoved() {
+    if (requestedTransparent) widgetSpansTimer.restart()
+  }
+  // A tray drawer slid open widens its section only until the pointer leaves,
+  // and a mist that came and went with it would be a flicker. Shutting moves
+  // the widgets again, back to where they were asked about.
+  function trayDrawerOut() {
+    return moduleSlots.some(slot => slot && slot.activeItem && slot.activeItem.revealExtent > 0)
+  }
+  onModuleSlotsChanged: noteWidgetsMoved()
+  Timer {
+    id: widgetSpansTimer
+    interval: 300
+    onTriggered: {
+      if (root.requestedTransparent && !root.trayDrawerOut() && root.widgetSpans() !== root.sampledSpans) root.scheduleTransparentForegroundRefresh()
+    }
+  }
+
   function refreshTransparentForeground() {
     if (!requestedTransparent) return
     if (transparentForegroundProc.running) {
@@ -1485,13 +1627,19 @@ Item {
       return
     }
     transparentForegroundRefreshPending = false
+    transparentForegroundTimer.stop()
 
+    sampledKey = sampleKey()
+    sampledSpans = widgetSpans()
+    sampledAnswer = ""
     transparentForegroundProc.command = [
       "omarchy-bar-text-color",
       root.position,
       String(root.barSize),
       colorHex(root.themeForeground),
-      colorHex(root.themeContrastForeground)
+      colorHex(root.themeContrastForeground),
+      "--spans",
+      sampledSpans
     ]
     transparentForegroundProc.running = true
   }
@@ -1524,30 +1672,8 @@ Item {
         var useMist = value === "mist"
         if (!useMist && !/^#[0-9A-Fa-f]{6}$/.test(value)) return
 
-        // Jump when entering clear mode from opaque/glassy or at startup, but
-        // cross-fade when switching wallpapers on an already-clear bar so the
-        // text color glides with the mist fade.
-        var animateForeground = root.transparent && !root.starting
-        root.starting = false
-        if (!animateForeground) root.foregroundAnimationEnabled = false
-        if (useMist) {
-          root.transparentForeground = root.themeForeground
-          if (root.requestedTransparent) {
-            root.glassy = false
-            root.barMist = true
-            root.useTransparentForeground = false
-            root.transparent = true
-          }
-        } else {
-          root.transparentForeground = value
-          if (root.requestedTransparent) {
-            root.glassy = false
-            root.barMist = false
-            root.useTransparentForeground = true
-            root.transparent = true
-          }
-        }
-        if (!animateForeground) root.restoreForegroundAnimation()
+        root.sampledAnswer = value
+        root.settleTransparentForeground()
       }
     }
     onExited: {
@@ -1558,13 +1684,34 @@ Item {
     }
   }
 
+  function applyTransparentForeground(value) {
+    var useMist = value === "mist"
+    // Jump when entering clear mode from opaque/glassy or at startup, but
+    // cross-fade when switching wallpapers on an already-clear bar so the
+    // text color glides with the mist fade.
+    var animateForeground = root.transparent && !root.starting
+    root.starting = false
+    if (!animateForeground) root.foregroundAnimationWanted = false
+    root.transparentForeground = useMist ? root.themeForeground : value
+    if (root.requestedTransparent) {
+      root.glassy = false
+      root.barMist = useMist
+      root.useTransparentForeground = !useMist
+      root.transparent = true
+    }
+    if (!animateForeground) root.restoreForegroundAnimation()
+  }
+
   // FileView also fires for any change in its path's parent directory, so watch
   // a path inside current/: every plugin writes to ~/.local/state/omarchy.
   FileView {
     path: root.stateHome + "/omarchy/current/theme"
     watchChanges: true
     printErrors: false
-    onFileChanged: root.scheduleTransparentForegroundRefresh()
+    onFileChanged: {
+      root.wallpaperSerial += 1
+      root.scheduleTransparentForegroundRefresh()
+    }
   }
 
   function runProcess(process) {
@@ -1676,6 +1823,9 @@ Item {
         Hyprland.refreshToplevels()
         Hyprland.refreshWorkspaces()
       } else if (name === "activespecial") {
+        var data = String(event.data || "")
+        var comma = data.lastIndexOf(",")
+        root.noteSpecial(data.slice(0, comma), data.slice(comma + 1))
         Hyprland.refreshMonitors()
       }
     }
@@ -1746,18 +1896,20 @@ Item {
   // softens only the wallpaper and never clouds tiled or floating windows.
   // Stays mapped (empty) while in clear mode so fading in never loses its
   // opening frames to a ~150ms Wayland layer-surface remap.
+  // How much of the mist is up, 0 to 1, moving with the text it sits behind
+  // on the bar's one color fade. It is tinted with the bar's fill color. A
+  // background switch's cover sits above the mist windows and draws the mist
+  // itself from these (BackgroundIntro).
+  property real mistLevel: barMist && !barHidden ? 1 : 0
+  Behavior on mistLevel { NumberAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+  function mistDepthFor(screen) {
+    return Math.round(thicknessFor(screen) * 1.5)
+  }
+
   component BarMistPanel: PanelWindow {
     id: mistWindow
 
-    readonly property int depth: Math.round(root.thicknessFor(screen) * 1.5)
-    readonly property bool shown: root.barMist && !root.barHidden
-    property real mistOpacity: shown ? 1 : 0
-    Behavior on mistOpacity {
-      NumberAnimation {
-        duration: Style.duration(mistWindow.shown ? 180 : 156)
-        easing.type: Easing.OutCubic
-      }
-    }
+    readonly property int depth: root.mistDepthFor(screen)
 
     visible: root.requestedTransparent && !root.barHidden
     color: "transparent"
@@ -1778,28 +1930,20 @@ Item {
     implicitWidth: root.vertical ? depth : 0
     implicitHeight: root.vertical ? 0 : depth
 
-    Rectangle {
-      id: mistFill
-      visible: mistWindow.mistOpacity > 0
+    EdgeMist {
+      visible: root.mistLevel > 0
       anchors.fill: parent
-      opacity: mistWindow.mistOpacity
-      readonly property bool near: root.position === "top" || root.position === "left"
-      gradient: Gradient {
-        orientation: root.vertical ? Gradient.Horizontal : Gradient.Vertical
-        GradientStop { position: 0.00; color: Util.alpha(root.background, mistFill.near ? 0.62 : 0.00) }
-        GradientStop { position: 0.14; color: Util.alpha(root.background, mistFill.near ? 0.61 : 0.02) }
-        GradientStop { position: 0.28; color: Util.alpha(root.background, mistFill.near ? 0.54 : 0.10) }
-        GradientStop { position: 0.42; color: Util.alpha(root.background, mistFill.near ? 0.40 : 0.24) }
-        GradientStop { position: 0.58; color: Util.alpha(root.background, mistFill.near ? 0.24 : 0.40) }
-        GradientStop { position: 0.72; color: Util.alpha(root.background, mistFill.near ? 0.10 : 0.54) }
-        GradientStop { position: 0.86; color: Util.alpha(root.background, mistFill.near ? 0.02 : 0.61) }
-        GradientStop { position: 1.00; color: Util.alpha(root.background, mistFill.near ? 0.00 : 0.62) }
-      }
+      opacity: root.mistLevel
+      tint: root.background
+      edge: root.position
     }
   }
 
   component BarPanel: PanelWindow {
     id: barWindow
+
+    onWidthChanged: root.noteWidgetsMoved()
+    onHeightChanged: root.noteWidgetsMoved()
 
     // Hiding parks the bar just past its screen edge instead of unmapping it.
     // Unmapping frees the layer surface and the whole scene graph, so every
@@ -2026,6 +2170,16 @@ Item {
       Rectangle {
         anchors.fill: parent
         color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)
+      }
+
+      // Fills a clear or glassy bar with the theme background while the Quake
+      // console is down, along the same blend as the text (consoleBlend), so
+      // the bar settles as the panel lands and clears as it retracts.
+      Rectangle {
+        anchors.fill: parent
+        color: root.background
+        visible: opacity > 0 && (root.transparent || root.glassy)
+        opacity: root.consoleBlend
       }
 
       Loader {
@@ -2917,6 +3071,8 @@ Item {
     parent: owner ? owner.widgetHolder : pool
     width: widgetWidth
     height: widgetHeight
+    onWidgetWidthChanged: root.noteWidgetsMoved()
+    onWidgetHeightChanged: root.noteWidgetsMoved()
 
     Component.onCompleted: {
       if (pool) pool.addHost(host)
@@ -2930,6 +3086,7 @@ Item {
     // Waiting in the pool, it keeps the edge it had, so a widget handed from
     // one section to another hears only of the edge it lands with.
     onOwnerChanged: {
+      root.noteWidgetsMoved()
       if (!owner) {
         unplaced.restart()
         return

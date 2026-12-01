@@ -1467,5 +1467,34 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Atspējot doku"
+  },
+  "update.process.browser": {
+    "label": "Pārlūks"
+  },
+  "setup.region.edition": {
+    "label": "Izdevums",
+    "description": "Ķīnas vai globālās lietotnes, īsinājumtaustiņi un spoguļi"
+  },
+  "setup.region.edition.global": {
+    "label": "Globālais"
+  },
+  "setup.region.edition.cn": {
+    "label": "Ķīna"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Doka fons"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Fons izslēgts"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Fons ieslēgts"
+  },
+  "update.bootloader": {
+    "label": "Drošs sāknētājs",
+    "description": "Pārejiet uz systemd-boot, lai izmantotu Secure Boot"
   }
 }

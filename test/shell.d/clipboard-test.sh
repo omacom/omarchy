@@ -188,11 +188,8 @@ const qmlFns = [
   clipboardQml.match(/function loadHistory\(raw\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function saveHistory\(\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function addClipboardEntry\(entry\) \{[\s\S]*?\n  \}/)[0],
-  clipboardQml.match(/function resetEmptyWatchers\(\) \{[\s\S]*?\n  \}/)[0],
-  clipboardQml.match(/function clearSuppressedPersist\(\) \{[\s\S]*?\n  \}/)[0],
-  clipboardQml.match(/function cancelPersist\(suppressPending\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function inHistory\(key\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function persistEntry\(entry\) \{[\s\S]*?\n  \}/)[0],
-  clipboardQml.match(/function finishPersist\(key, exitCode\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function handleWatcherEmpty\(source\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function addClipboardJson\(line\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function confirmClearHistory\(\) \{[\s\S]*?\n  \}/)[0]
@@ -201,15 +198,12 @@ const qmlFns = [
 const savedWrites = []
 const removedCalls = []
 const persistRuns = []
-let persistCancelCount = 0
-let suppressTimerActive = false
 const ctx = {
   history: [],
   historyLoaded: false,
   pendingEntries: [],
   persistableEntry: null,
   expectingPersistedKey: '',
-  suppressedPersistedKey: '',
   textWatcherEmpty: false,
   imageWatcherEmpty: false,
   historyLimit: 2,
@@ -225,24 +219,12 @@ const ctx = {
   textWatchProc: { running: true },
   imageWatchProc: { running: true },
   persistProc: {
-    _running: false,
-    activeKey: '',
     command: [],
     payload: '',
-    sendStdin: false,
     stdinEnabled: false,
-    get running() { return this._running },
-    set running(v) {
-      if (this._running && !v) persistCancelCount++
-      this._running = v
-      if (v) {
-        persistRuns.push({ command: this.command.slice(), payload: this.payload, sendStdin: this.sendStdin })
-      }
-    }
-  },
-  suppressPersistTimer: {
-    restart() { suppressTimerActive = true },
-    stop() { suppressTimerActive = false }
+    busy: false,
+    get running() { return this.busy },
+    set running(v) { persistRuns.push({ command: this.command.slice(), payload: this.payload }) }
   },
   Qt: { callLater() {} },
   keyCatcher: { forceActiveFocus() {} },
@@ -312,10 +294,8 @@ try {
 savedWrites.length = 0
 removedCalls.length = 0
 persistRuns.length = 0
-persistCancelCount = 0
 ctx.history = []
 ctx.historyLimit = 10
-ctx.cancelPersist(false)
 
 // 1. Copy text, close source app (image watcher sees empty before text watcher
 // finishes capturing): waits for both watchers, then restores the new text.
@@ -327,14 +307,11 @@ assertEqual(persistRuns.length, 0, 'clipboard does not persist while text watche
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 assertEqual(persistRuns.length, 1, 'clipboard persists latest text once both watchers report empty')
 assertEqual(persistRuns[0].payload, JSON.stringify('closing\0app'), 'clipboard persists latest text including NUL bytes')
-ctx.persistProc._running = false
 
-// 2. Echo from our own wl-copy clears expectingPersistedKey without re-arming
-// or rewriting history, so a subsequent nil event leaves the clipboard empty.
-const writesBeforeEcho = savedWrites.length
+// 2. Echo from our own wl-copy clears expectingPersistedKey without re-arming,
+// so a subsequent nil event leaves the clipboard empty.
 const runsBeforeEcho = persistRuns.length
 ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'closing\0app' }))
-assertEqual(savedWrites.length, writesBeforeEcho, 'clipboard skips redundant history save on its own persisted text echo')
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
 assertEqual(persistRuns.length, runsBeforeEcho, 'clipboard does not re-persist after an already persisted selection is cleared')
@@ -345,7 +322,6 @@ ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'closing\0app' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
 assertEqual(persistRuns.length, runsBeforeRecopy + 1, 'clipboard re-arms persistence when the same text is copied again later')
-ctx.persistProc._running = false
 ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'closing\0app' }))
 
 // 4. Sensitive copy disarms persistence so closing the password manager never
@@ -384,55 +360,44 @@ ctx.addClipboardJson(JSON.stringify({ type: 'image', path: `${imageDir}/shot.png
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
 assertEqual(persistRuns.length, runsBeforeImage + 1, 'clipboard persists image once both watchers report empty')
 assertDeepEqual(persistRuns[persistRuns.length - 1].command, ['/omarchy/shell/plugins/clipboard/persist.sh', 'image', 'image/png', `${imageDir}/shot.png`], 'clipboard passes image mime and path to persist script')
-ctx.persistProc._running = false
 ctx.addClipboardJson(JSON.stringify({ type: 'image', path: `${imageDir}/shot.png`, mime: 'image/png', inode: '11', gen: 2 }))
 assertEqual(ctx.history[0].inode, '11', 'clipboard updates image inode on its own persisted image echo')
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
 assertEqual(persistRuns.length, runsBeforeImage + 1, 'clipboard does not re-persist image after persisted echo clears')
 
-// 7. Clearing history while a restore is in flight cancels persistProc and
-// ignores any returned echo already on its way.
-ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'to-be-cleared' }))
+// 7. An entry deleted before its app closes is not restored, whatever else
+// history still holds.
+const runsBeforeDelete = persistRuns.length
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'kept' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'deleted' }))
+ctx.history = clipboard.removeEntryAt(ctx.history, 0)
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
-assert(ctx.persistProc.running, 'clipboard restore stays running until process exits')
-const cancelsBeforeClear = persistCancelCount
+assertEqual(persistRuns.length, runsBeforeDelete, 'clipboard does not restore an entry deleted from history')
+
+// 8. Clearing history while a restore is in flight cannot stop a wl-copy that
+// already started, so its echo is dropped instead: the entry stays out of
+// history, is not re-armed, and an image's re-captured file is pruned.
+ctx.addClipboardJson(JSON.stringify({ type: 'image', path: `${ctx.imageDir}/cleared.png`, mime: 'image/png', inode: '20', gen: 3 }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+assertEqual(persistRuns.length, runsBeforeDelete + 1, 'clipboard restores an image still in history')
 ctx.confirmClearHistory()
-assertEqual(persistCancelCount, cancelsBeforeClear + 1, 'clearing history cancels an in-flight restore process')
-assert(suppressTimerActive, 'clearing history arms echo suppression timer for an in-flight restore')
-ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'to-be-cleared' }))
-assertEqual(ctx.history.length, 0, 'clearing history drops a late echo from a cancelled restore')
-assert(!suppressTimerActive, 'late echo consumes and stops echo suppression timer')
+ctx.addClipboardJson(JSON.stringify({ type: 'image', path: `${ctx.imageDir}/cleared.png`, mime: 'image/png', inode: '21', gen: 4 }))
+assertEqual(ctx.history.length, 0, 'clipboard drops the echo of an image cleared during its restore')
+assertEqual(ctx.persistableEntry, null, 'clipboard does not re-arm an image cleared during its restore')
+assertDeepEqual(removedCalls[removedCalls.length - 1].slice(-2), [`${ctx.imageDir}/cleared.png`, '21'], 'clipboard prunes the re-captured file of an image cleared during its restore')
 
-// 8. When a cancelled or skipped restore exits non-zero (never ran wl-copy),
-// suppression and expected-echo state clear immediately so a fresh copy of the
-// same text is recorded and armed normally.
-ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'recopied-after-cancel' }))
+// 9. A restore requested while the previous one is still running is not
+// started, and leaves no echo key behind for a wl-copy that never runs.
+const runsBeforeBusy = persistRuns.length
+ctx.persistProc.busy = true
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'copied-meanwhile' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
-const cancelledKey = ctx.persistProc.activeKey
-ctx.confirmClearHistory()
-ctx.finishPersist(cancelledKey, 143)
-assert(!suppressTimerActive && ctx.suppressedPersistedKey === '', 'cancelled restore exiting non-zero clears echo suppression immediately')
-ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'recopied-after-cancel' }))
-assertEqual(ctx.history.length, 1, 'fresh matching copy after a cancelled restore is recorded in history')
-assertEqual(ctx.persistableEntry && ctx.persistableEntry.text, 'recopied-after-cancel', 'fresh matching copy after a cancelled restore is armed for persistence')
-
-ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
-ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
-const skippedKey = ctx.persistProc.activeKey
-ctx.persistProc._running = false
-ctx.finishPersist(skippedKey, 2)
-assertEqual(ctx.expectingPersistedKey, '', 'skipped restore clears expectingPersistedKey when clipboard was not empty')
-
-// 9. A newer copy arriving while a restore is in flight cancels persistProc.
-ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'older-inflight' }))
-ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
-ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
-const cancelsBeforeNewCopy = persistCancelCount
-ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'newer-copy' }))
-assertEqual(persistCancelCount, cancelsBeforeNewCopy + 1, 'a newer copy cancels an in-flight restore process')
+assert(persistRuns.length === runsBeforeBusy && ctx.expectingPersistedKey === '', 'clipboard starts no second restore while one is still running')
+ctx.persistProc.busy = false
 
 // 10. Single running watcher still persists when the other watcher is down.
 const runsBeforeSolo = persistRuns.length
@@ -440,9 +405,7 @@ ctx.imageWatchProc.running = false
 ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'solo-watcher' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 assertEqual(persistRuns.length, runsBeforeSolo + 1, 'clipboard persists when all currently running watchers report empty')
-ctx.persistProc._running = false
 ctx.imageWatchProc.running = true
-ctx.cancelPersist(false)
 
 const utilQml = fs.readFileSync(path.join(root, 'shell/Commons/Util.qml'), 'utf8')
 const utilCtx = { Style: { touchpadScrollFactor: 2.5 } }
@@ -471,14 +434,11 @@ assert(wheel(0, 0) && flick.contentY === 80, 'Util.wheelScroll leaves contentY u
 
 const rows = [], positioned = [], deferred = []
 const scrollList = { originY: 0, height: 100, contentHeight: 0, contentY: 0, positionViewAtIndex(i, m) { positioned.push([i, m, this.contentY]) } }
-const cancelCalls = []
 const scrollCtx = {
   history: ['a', 'b', 'c', 'd', 'e', 'f'].map(text => ({ type: 'text', text })),
   filterText: '', selectedIndex: 4, cursorActive: true, resultList: scrollList,
-  persistableEntry: null, expectingPersistedKey: '',
   ClipboardHistory: clipboard, Util: utilCtx, ListView: { Contain: 1 }, Commons: { I18n: {} },
   Qt: { callLater(fn) { deferred.push(fn) } }, pruneRemovedImages() {}, saveHistory() {}, disarmPointer() {},
-  cancelPersist(suppressPending) { cancelCalls.push(suppressPending) },
   displayModel: {
     get count() { return rows.length }, get(i) { return rows[i] },
     clear() { rows.length = 0; scrollList.contentY = scrollList.contentHeight = 0 },
@@ -496,10 +456,9 @@ scrollList.contentY = 180; scrollCtx.removeDisplayIndex(4); flush()
 assertDeepEqual(positioned, [[4, 1, 150]], 'clipboard removeDisplayIndex preserves and clamps scroll before positioning selection')
 scrollList.contentY = 120; scrollCtx.rebuildDisplay(); flush()
 assertDeepEqual(positioned, [[4, 1, 0]], 'clipboard rebuildDisplay without preserveScroll does not restore prior scroll')
-scrollCtx.history = [{ type: 'text', text: 'last' }]; scrollCtx.expectingPersistedKey = 'text:last'; scrollCtx.rebuildDisplay(); flush()
+scrollCtx.history = [{ type: 'text', text: 'last' }]; scrollCtx.rebuildDisplay(); flush()
 scrollCtx.removeDisplayIndex(0); flush()
 assert(rows.length === 0 && !scrollCtx.cursorActive && positioned.length === 0, 'clipboard removeDisplayIndex skips positioning on empty list')
-assertDeepEqual(cancelCalls, [true], 'clipboard removeDisplayIndex cancels and suppresses an in-flight restore for the deleted entry')
 JS
 
 TMPDIR=$(mktemp -d)

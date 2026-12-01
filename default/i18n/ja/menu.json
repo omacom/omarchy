@@ -1467,5 +1467,34 @@
   },
   "appearance.dock.visibility.off": {
     "label": "ドックを無効化"
+  },
+  "update.process.browser": {
+    "label": "ブラウザ"
+  },
+  "setup.region.edition": {
+    "label": "エディション",
+    "description": "中国またはグローバル向けのアプリ、ホットキー、ミラー"
+  },
+  "setup.region.edition.global": {
+    "label": "グローバル"
+  },
+  "setup.region.edition.cn": {
+    "label": "中国"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock バックドロップ"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "バックドロップ オフ"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "バックドロップ オン"
+  },
+  "update.bootloader": {
+    "label": "セキュアブートローダー",
+    "description": "Secure Boot のために systemd-boot へ移行"
   }
 }

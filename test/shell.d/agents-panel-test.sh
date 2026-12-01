@@ -59,7 +59,7 @@ const fs = require('fs')
 const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
 const panelRoot = { nowMs: Date.now() }
 const start = source.indexOf('function windowIsLong')
-const end = source.indexOf('// The window that decides')
+const end = source.indexOf('function resetMsFor')
 assert(start > 0 && end > start, 'agents panel exposes its limit-window helpers')
 eval(source.slice(start, end).replaceAll('root.nowMs', 'panelRoot.nowMs'))
 
@@ -103,6 +103,26 @@ assertDeepEqual(
     { title: 'Opus Monthly', percent: 0.5, resetAt: '', scoped: [] }
   ],
   'agents panel shows a model-scoped window under the window it runs on'
+)
+
+// A spent model allowance leaves the plan usable, so it never decides how
+// much room is left; a row that is the only one for its window still does.
+assertDeepEqual(
+  bindingWindow({ limits: [
+    { label: 'Session (5-hour)', title: 'Session', percent: 0.11, resetsAt: '' },
+    { label: 'Weekly (7-day)', title: 'Weekly', percent: 0.6, resetsAt: '' },
+    { label: 'Claude/GPT Weekly', title: 'Claude/GPT Weekly', percent: 1, resetsAt: '' }
+  ] }),
+  { title: 'Weekly', percent: 0.6, resetAt: '', scoped: [{ title: 'Claude/GPT', percent: 1, resetAt: '' }] },
+  'agents panel judges room by the rows, not a model-scoped allowance under one'
+)
+assertEqual(
+  bindingWindow({ limits: [
+    { label: 'Session (5-hour)', percent: 0.2, resetsAt: '' },
+    { label: 'Opus Monthly', title: 'Opus Monthly', percent: 0.95, resetsAt: '' }
+  ] }).title,
+  'Opus Monthly',
+  'agents panel still judges by a model-scoped window that is a row of its own'
 )
 JS
 
@@ -308,6 +328,31 @@ assertEqual(short('q', 42, { unit: 'active', fits: false }), null, 'a running mo
 assertDeepEqual(short('r', 42, null), { needs: 42, free: 18 }, 'a recipe needing more than is free can\'t be set up')
 assertEqual(short('r', 8, null), null, 'a recipe that fits can be set up')
 assertEqual(short('r', 42, { unit: 'installing' }), null, 'one already being set up goes on')
+const ownOffersBody = source.match(/readonly property var ownModelOffers: \{([\s\S]*?)\n  \}/)[1]
+const evalOffers = (localRecipes, memoryFreeGib) => new Function(
+  'localModelLines', 'usage', 'settingUpLocal', 'localModelsService', 'Commons',
+  fn('localSettingUp') + fn('localModelState') + fn('memoryShort') + fn('sortLocalOffers') + '\n' + ownOffersBody
+)(
+  [],
+  { localModelAdded: () => true },
+  '',
+  { memoryFreeGib, localRecipes, networkModels: {}, localModel: {} },
+  { I18n: { t: k => k } }
+)
+const discreteOffers = evalOffers([
+  { id: 'inkling-cuda', name: 'Inkling 2 Mini', kind: 'text', available: true, memory_gib: 23.3, ram_gib: 4, best: true },
+  { id: 'big-unified', name: 'Big Unified', kind: 'text', available: true, memory_gib: 41 }
+], 12)
+assertEqual(discreteOffers[0].shortfall, null, 'a discrete-GPU recipe checks host ram_gib against free RAM')
+assertEqual(discreteOffers[0].facts.memory_gib, 23.3, 'a discrete-GPU offer keeps VRAM memory_gib for display')
+assertDeepEqual(discreteOffers[1].shortfall, { needs: 41, free: 12 }, 'a recipe without ram_gib falls back to memory_gib')
+const builtDiscrete = build(
+  { d: { recipe: 'd', kind: 'text', unit: 'inactive' } },
+  [],
+  {},
+  [{ id: 'd', memory_gib: 23.3, ram_gib: 4, best: true }]
+)
+assertDeepEqual([builtDiscrete[0].localModel.memory_gib, builtDiscrete[0].localModel.ram_gib], [23.3, 4], 'local model lines carry both memory_gib and ram_gib')
 
 // Up and Down land on a line's last stop, so a model that isn't running
 // yet ends on Play, which Enter starts, rather than its mark.
@@ -315,6 +360,16 @@ const lineStop = (launches, actions) => new Function('providers', 'launches', 'l
 assertEqual(lineStop(true, ['share', 'toggle']), 'providerLaunch', 'a running model lands on its terminal button')
 assertEqual(lineStop(false, ['update', 'toggle']), 'localToggle', 'a stopped model lands on its play button')
 assertEqual(lineStop(false, []), 'provider', 'a line with nothing to press lands on its mark')
+
+// Any launchable default agent keeps its prompt launcher icon visible at rest.
+const sectionLaunchVisibleExpr = source.match(/id: sectionLaunch[\s\S]*?visible: ([^\n]+)/)[1]
+const sectionLaunchVisible = (canLaunch, engaged, starred) =>
+  new Function('root', 'section', 'sectionStar', 'return (' + sectionLaunchVisibleExpr + ')')(
+    { launches: () => canLaunch }, { provider: {}, engaged }, { on: starred }
+  )
+assertEqual(sectionLaunchVisible(true, false, true), true, 'a default agent keeps its prompt launcher visible at rest')
+assertEqual(sectionLaunchVisible(true, false, false), true, 'a non-default agent shows its prompt launcher at rest')
+assertEqual(sectionLaunchVisible(false, false, true), false, 'a non-launchable default agent hides its prompt launcher')
 
 // A coding model set up on this machine always gets a line on the panel,
 // even when set up from the CLI and absent from local-models.json; paired

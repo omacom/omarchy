@@ -1467,5 +1467,34 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Изключи док"
+  },
+  "update.process.browser": {
+    "label": "Браузър"
+  },
+  "setup.region.edition": {
+    "label": "Издание",
+    "description": "Китайски или глобални приложения, бързи клавиши и огледални сървъри"
+  },
+  "setup.region.edition.global": {
+    "label": "Глобално"
+  },
+  "setup.region.edition.cn": {
+    "label": "Китай"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Фон на дока"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Фон изключен"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Фон включен"
+  },
+  "update.bootloader": {
+    "label": "Защитен буутлоудър",
+    "description": "Преминаване към systemd-boot за Secure Boot"
   }
 }

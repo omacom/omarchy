@@ -1467,5 +1467,34 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Desativar Dock"
+  },
+  "update.process.browser": {
+    "label": "Navegador"
+  },
+  "setup.region.edition": {
+    "label": "Edição",
+    "description": "Aplicações, atalhos e espelhos da China ou globais"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Fundo da Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Fundo desativado"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Fundo ativado"
+  },
+  "update.bootloader": {
+    "label": "Bootloader Seguro",
+    "description": "Mudar para o systemd-boot para Secure Boot"
   }
 }

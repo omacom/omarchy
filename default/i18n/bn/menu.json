@@ -1467,5 +1467,34 @@
   },
   "appearance.dock.visibility.off": {
     "label": "ডক বন্ধ করুন"
+  },
+  "update.process.browser": {
+    "label": "ব্রাউজার"
+  },
+  "setup.region.edition": {
+    "label": "সংস্করণ",
+    "description": "চীন বা বৈশ্বিক অ্যাপ, হটকি ও মিরর"
+  },
+  "setup.region.edition.global": {
+    "label": "বৈশ্বিক"
+  },
+  "setup.region.edition.cn": {
+    "label": "চীন"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock ব্যাকড্রপ"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "ব্যাকড্রপ বন্ধ"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "ব্যাকড্রপ চালু"
+  },
+  "update.bootloader": {
+    "label": "নিরাপদ বুটলোডার",
+    "description": "Secure Boot-এর জন্য systemd-boot-এ যান"
   }
 }

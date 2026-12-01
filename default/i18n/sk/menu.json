@@ -1467,5 +1467,34 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Vypnúť dok"
+  },
+  "update.process.browser": {
+    "label": "Prehliadač"
+  },
+  "setup.region.edition": {
+    "label": "Edícia",
+    "description": "Čínske alebo globálne aplikácie, skratky a zrkadlá"
+  },
+  "setup.region.edition.global": {
+    "label": "Globálna"
+  },
+  "setup.region.edition.cn": {
+    "label": "Čína"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Pozadie Docku"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Pozadie vypnuté"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Pozadie zapnuté"
+  },
+  "update.bootloader": {
+    "label": "Zabezpečený zavádzač",
+    "description": "Prejsť na systemd-boot pre Secure Boot"
   }
 }

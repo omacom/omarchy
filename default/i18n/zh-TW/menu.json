@@ -1467,5 +1467,34 @@
   },
   "appearance.dock.visibility.off": {
     "label": "停用 Dock"
+  },
+  "update.process.browser": {
+    "label": "瀏覽器"
+  },
+  "setup.region.edition": {
+    "label": "版本",
+    "description": "中國或全球應用程式、快捷鍵與鏡像站"
+  },
+  "setup.region.edition.global": {
+    "label": "全球"
+  },
+  "setup.region.edition.cn": {
+    "label": "中國"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock 背景"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "關閉背景"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "開啟背景"
+  },
+  "update.bootloader": {
+    "label": "安全開機載入程式",
+    "description": "改用 systemd-boot 以支援安全開機"
   }
 }

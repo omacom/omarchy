@@ -164,12 +164,12 @@ shred() {
 }
 
 fake_cryptsetup() {
-  local op=$1 key_file="" token_type="" target="" extra="" requested="" material slot next
+  echo "$*" >>"$TMP/cryptsetup-calls"
+  local op=$1 key_file="" token_type="" target="" extra="" material slot next
   shift
   while (( $# )); do
     case $1 in
       --key-file) key_file=$2; shift 2 ;;
-      --key-slot) requested=$2; shift 2 ;;
       --token-type) token_type=$2; shift 2 ;;
       -*) shift ;;
       *)
@@ -212,13 +212,9 @@ fake_cryptsetup() {
   case $op in
     open) echo "Key slot $slot unlocked." ;;
     luksAddKey)
-      next=$requested
-      if [[ -z $next ]]; then
-        for (( next = 0; next < 32; next++ )); do
-          awk '{ print $1 }' "$TMP/slots" | grep -qx "$next" || break
-        done
-      fi
-      ! awk '{ print $1 }' "$TMP/slots" | grep -qx "$next" || return 1
+      for (( next = 0; next < 32; next++ )); do
+        awk '{ print $1 }' "$TMP/slots" | grep -qx "$next" || break
+      done
       printf '%s %s\n' "$next" "$(cat "$extra")" >>"$TMP/slots"
       ;;
     *) return 1 ;;
@@ -292,6 +288,7 @@ attempt() {
   render_setup_static() { :; }
   render_setup_dynamic() { :; }
   render_setup_finish() { :; }
+  record_finished_icon() { :; }
   SHOW_CURSOR=""
   run_setup
 }
@@ -350,7 +347,7 @@ slot_count() {
 fixture() {
   local format=${1:-luks2}
   rm -rf "$tmp/provisioning" "$tmp/etc" "$tmp/boot" "$tmp/log" "$tmp/output" "$tmp/trace" "$tmp/rebuilds" "$tmp/adds" "$tmp/rebuild-fail" "$tmp/kill-noop" \
-    "$tmp/prepare-fail" "$tmp/screen" "$tmp/stale" "$tmp/token-slot" "$tmp/slot-record" "$tmp/record-fail"
+    "$tmp/prepare-fail" "$tmp/screen" "$tmp/stale" "$tmp/token-slot" "$tmp/slot-record" "$tmp/record-fail" "$tmp/cryptsetup-calls"
   mkdir -p "$tmp/provisioning"
   chmod 755 "$tmp/provisioning"
   touch "$tmp/provisioning/pending"
@@ -975,3 +972,43 @@ run rekey "$owner_password" || fail "the re-key beside an earlier recovery slot 
 [[ -z $(opens "$staged_key") && -z $(opens "$seller_key") && -z $(opens recovery-key) && -n $(opens "$owner_password") && $(slot_count) == 1 ]] ||
   fail "every slot but the owner's is retired" "$(cat "$tmp/slots")"
 pass "the re-key retires every slot but the owner's, an earlier recovery slot included"
+
+# A fresh single-slot OEM install reuses validated LUKS calibration parameters
+# and skips the redundant negative Argon2id probe after retirement.
+fixture
+printf '0 %s\n' "$staged_key" >"$tmp/slots"
+printf 'MemTotal:        8388608 kB\nMemAvailable:    4194304 kB\n' >"$tmp/meminfo"
+cpus=$(python3 -c 'import os; print(os.cpu_count())')
+printf '{"schema":1,"iter_time":2000,"key_size":512,"iterations":12,"memory":1048576,"parallel":4,"cpus":%s}\n' "$cpus" \
+  >"$tmp/provisioning/luks-calibration.json"
+chmod 600 "$tmp/provisioning/luks-calibration.json"
+OMARCHY_MEMINFO_PATH="$tmp/meminfo" run provision "$owner_password" || fail "fresh OEM re-key with calibration completes" "$(cat "$tmp/log" "$tmp/output")"
+assert_provisioned "fresh OEM re-key with calibration" "$owner_password"
+[[ ! -e $tmp/provisioning/luks-calibration.json ]] || fail "provisioning cleans up luks-calibration.json"
+grep -q '^luksAddKey .*--pbkdf=argon2id --pbkdf-force-iterations=12 --pbkdf-memory=1048576 --pbkdf-parallel=4 ' "$tmp/cryptsetup-calls" ||
+  fail "luksAddKey uses cached calibration" "$(cat "$tmp/cryptsetup-calls")"
+! awk '/^luksKillSlot /{seen=1; next} seen && /^open /{found=1} END{exit !found}' "$tmp/cryptsetup-calls" ||
+  fail "luks_rekey_verify skips redundant negative open after retirement" "$(cat "$tmp/cryptsetup-calls")"
+pass "fresh single-slot re-key applies validated calibration and skips redundant verify probe"
+
+fixture
+printf '0 %s\n' "$staged_key" >"$tmp/slots"
+printf 'MemTotal:        8388608 kB\nMemAvailable:     524288 kB\n' >"$tmp/meminfo-low"
+printf '{"schema":1,"iter_time":2000,"key_size":512,"iterations":12,"memory":1048576,"parallel":4,"cpus":%s}\n' "$cpus" \
+  >"$tmp/provisioning/luks-calibration.json"
+chmod 600 "$tmp/provisioning/luks-calibration.json"
+OMARCHY_MEMINFO_PATH="$tmp/meminfo-low" run rekey "$owner_password" || fail "re-key under low memory still completes" "$(cat "$tmp/log")"
+assert_finished "low-memory calibration fallback" "$owner_password"
+! grep -q -- '--pbkdf-force-iterations=' "$tmp/cryptsetup-calls" ||
+  fail "low available memory ignores cached 1 GiB calibration" "$(cat "$tmp/cryptsetup-calls")"
+
+fixture
+printf '0 %s\n' "$staged_key" >"$tmp/slots"
+printf '{"schema":1,"iter_time":2000,"key_size":512,"iterations":12,"memory":1048576,"parallel":4,"cpus":%s}\n' "$((cpus + 1))" \
+  >"$tmp/provisioning/luks-calibration.json"
+chmod 600 "$tmp/provisioning/luks-calibration.json"
+OMARCHY_MEMINFO_PATH="$tmp/meminfo" run rekey "$owner_password" || fail "re-key with mismatched calibration still completes" "$(cat "$tmp/log")"
+assert_finished "mismatched calibration" "$owner_password"
+! grep -q -- '--pbkdf-force-iterations=' "$tmp/cryptsetup-calls" ||
+  fail "mismatched CPU calibration is ignored" "$(cat "$tmp/cryptsetup-calls")"
+pass "mismatched, low-memory, or untrusted LUKS calibration is ignored"
