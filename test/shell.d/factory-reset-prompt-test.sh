@@ -93,4 +93,13 @@ for phase in trial promoted; do
   grep -Fq "omarchy-boot-switch revert" "$tmp/screen" || fail "the refusal says how to finish or undo the switch ($phase)" "$(cat "$tmp/screen")"
   [[ ! -e $tmp/reset.log && ! -e $tmp/top ]] || fail "the refusal comes before the reset logs or mounts anything ($phase)"
 done
+# Once the finish has begun, revert refuses, so the advice is to reboot.
+printf 'phase=promoted\nfinal_step=packages\n' >"$tmp/boot-store/state"
+: >"$tmp/screen"
+status=0
+unshare -Ur env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" OMARCHY_BOOT_STORE="$tmp/boot-store" \
+  OMARCHY_LANGUAGE_FILE="$OMARCHY_LANGUAGE_FILE" SCREEN="$tmp/screen" \
+  "$tmp/reset-main" >/dev/null 2>"$tmp/errors" || status=$?
+(( status == 1 )) || fail "factory reset refuses a switch that is finishing" "$(cat "$tmp/errors")"
+grep -Fq "Reboot to let it finish" "$tmp/screen" || fail "the refusal says to reboot while the switch finishes" "$(cat "$tmp/screen")"
 pass "factory reset refuses a machine halfway through the switch to systemd-boot"

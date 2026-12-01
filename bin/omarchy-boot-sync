@@ -367,11 +367,18 @@ osrel() { # pretty-name order
 # file it names, such as a Snapdragon machine's device trees. Part of the
 # published image's key, so a changed tree reaches the next boot.
 uki_inputs() {
+  local path hwids=/usr/lib/systemd/boot/hwids/x64
+  omarchy-hw-aarch64 && hwids=/usr/lib/systemd/boot/hwids/aa64
+  # ukify reads the hardware IDs here even when uki.conf doesn't name them.
+  if [[ -d $hwids ]]; then find -L "$hwids" -type f -exec sha256sum {} + | sort; fi
   [[ -r $UKI_CONFIG ]] || return 0
   cat "$UKI_CONFIG"
-  local file
-  while read -r file; do
-    if [[ -f $file ]]; then sha256sum "$file"; fi
+  while read -r path; do
+    if [[ -f $path ]]; then
+      sha256sum "$path"
+    elif [[ -d $path ]]; then
+      find -L "$path" -type f -exec sha256sum {} + | sort
+    fi
   done < <(sed -n 's/^[^#=]*=//p' "$UKI_CONFIG" | grep -o '/[^[:space:]]*' || true)
 }
 build_work_dir() {

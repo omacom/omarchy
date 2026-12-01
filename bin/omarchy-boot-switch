@@ -501,6 +501,11 @@ live_root() {
   [[ $(findmnt -n -o FSROOT --mountpoint /) == /@ ]]
 }
 
+# The "Omarchy Boot" entry first, the machine's other entries after it in their order.
+loader_first() {
+  efibootmgr --quiet --bootorder "$1$(boot_order | tr ',' '\n' | grep -vx "$1" | sed 's/^/,/' | tr -d '\n')"
+}
+
 confirm() {
   [[ -f $STORE/state ]] || return 0
   local loader_entry current
@@ -510,7 +515,7 @@ confirm() {
   case $(phase) in
   trial)
     if started_by_systemd_boot && [[ $current == "$loader_entry" ]] && live_root && omarchy-boot-sync verify >/dev/null; then
-      efibootmgr --quiet --bootorder "$loader_entry$(boot_order | tr ',' '\n' | grep -vx "$loader_entry" | sed 's/^/,/' | tr -d '\n')"
+      loader_first "$loader_entry"
       state_set phase promoted
       notice trialUp
     elif ! started_by_systemd_boot; then
@@ -521,6 +526,10 @@ confirm() {
   promoted)
     if started_by_systemd_boot && [[ $current == "$loader_entry" ]] && live_root; then
       finalize
+    elif ! started_by_systemd_boot && [[ -n $(state_get final_step) ]]; then
+      # The finish has begun removing Limine, so falling back to it can't hold.
+      loader_first "$loader_entry"
+      notice finishInterrupted
     elif ! started_by_systemd_boot; then
       efibootmgr --quiet --bootorder "$(state_get boot_order)"
       state_set phase trial-failed
