@@ -361,7 +361,7 @@
   "setupForm.machineIntro": "Let's setup your machine...",
   "setupForm.passwordBlank": "Your password can't be blank!",
   "setupForm.passwordMismatch": "Passwords didn't match!",
-  "setupForm.passwordPlaceholder": "Used for user + root, and disk encryption when enabled",
+  "setupForm.passwordPlaceholder": "Used for user + root, and disk encryption",
   "setupForm.passwordPrompt": "Password> ",
   "setupForm.reviewChange": "No, change it",
   "setupForm.reviewField": "Field",
