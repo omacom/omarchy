@@ -54,6 +54,27 @@ if PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" TEST_REMOVE_STATUS=1 \
 fi
 pass "package removal propagates transaction failures"
 
+# omarchy-pkg-remove deletes the launchers Omarchy copied for removed terminals,
+# and only once pacman removed the packages.
+remove_bin="$test_tmp/pkg-remove-bin"
+remove_apps="$test_tmp/pkg-remove-home/.local/share/applications"
+mkdir -p "$remove_bin" "$remove_apps"
+printf '#!/bin/bash\nprintf "%%s\\n" alacritty foot\n' >"$remove_bin/yay"
+printf '#!/bin/bash\ncat >/dev/null\necho alacritty\n' >"$remove_bin/fzf"
+printf '#!/bin/bash\nexit "${TEST_REMOVE_STATUS:-0}"\n' >"$remove_bin/sudo"
+printf '#!/bin/bash\n' >"$remove_bin/update-desktop-database"
+printf '#!/bin/bash\n' >"$remove_bin/omarchy-show-done"
+chmod +x "$remove_bin"/*
+touch "$remove_apps/Alacritty.desktop" "$remove_apps/foot.desktop"
+
+PATH="$remove_bin:$PATH" HOME="$test_tmp/pkg-remove-home" TEST_REMOVE_STATUS=1 "$ROOT/bin/omarchy-pkg-remove"
+[[ -e $remove_apps/Alacritty.desktop ]] || fail "failed package removal must keep the launcher"
+
+PATH="$remove_bin:$PATH" HOME="$test_tmp/pkg-remove-home" "$ROOT/bin/omarchy-pkg-remove"
+[[ ! -e $remove_apps/Alacritty.desktop ]] || fail "removing alacritty must delete its copied launcher"
+[[ -e $remove_apps/foot.desktop ]] || fail "removing alacritty must keep launchers of packages still installed"
+pass "package removal deletes copied terminal launchers only after a successful removal"
+
 # omarchy-pkg-add queues packages when OMARCHY_PKG_DEFER=1 with a queue file,
 # skips already-installed queued packages on flush, and folds queued packages
 # into the next immediate install.
