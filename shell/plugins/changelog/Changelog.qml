@@ -268,7 +268,7 @@ Item {
     var release = root.shownRow.release
     if (root.summaries[release] !== undefined) return
     root.summaryLoading = release
-    notesProc.generation = root.summaryGeneration
+    notesProc.readGeneration = root.summaryGeneration
     notesProc.command = [root.omarchyPath + "/bin/omarchy-update-whats-new-notes", release]
     notesProc.running = true
   }
@@ -278,7 +278,7 @@ Item {
   function settleSummary() {
     Qt.callLater(function() {
       if (notesProc.running) return
-      if (notesProc.generation === root.summaryGeneration
+      if (notesProc.readGeneration === root.summaryGeneration
           && root.summaryLoading !== "" && root.summaries[root.summaryLoading] === undefined)
         root.storeSummary(root.summaryLoading, null)
       root.loadSummary()
@@ -427,11 +427,11 @@ Item {
 
   Process {
     id: notesProc
-    property int generation: 0
+    property int readGeneration: 0
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        if (notesProc.generation !== root.summaryGeneration) return
+        if (notesProc.readGeneration !== root.summaryGeneration) return
         var parsed = null
         try { parsed = JSON.parse(String(text || "")) } catch (e) {}
         if (parsed && Array.isArray(parsed.items)) root.storeSummary(String(parsed.release), parsed)
