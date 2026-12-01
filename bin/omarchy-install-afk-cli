@@ -17,6 +17,7 @@
 set -euo pipefail
 
 mode=${1:-}
+repo="https://git.mooglest.com/mooglest/public"
 api="https://git.mooglest.com/api/v1/repos/mooglest/public"
 command_path="$HOME/.local/bin/afk"
 
@@ -65,7 +66,9 @@ fi
 # Updating in place is the same work as installing over an older one, so --now
 # always replaces the command with the release that is current.
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+# The half-written command beside the real one, if the run ends mid-replace.
+staging=""
+trap 'rm -rf "$work" ${staging:+"$staging"}' EXIT
 
 release=$(curl -fsSL --max-time 60 "$api/releases/latest" | jq -r '.tag_name // empty')
 if [[ -z $release ]]; then
@@ -74,7 +77,9 @@ if [[ -z $release ]]; then
   exit 1
 fi
 
-url="$api/releases/download/$release/$asset"
+# The API reads the release; the asset is served from the repository's
+# download route, which sits outside /api/v1 and answers 404 under it.
+url="$repo/releases/download/$release/$asset"
 echo "Downloading AFK $release..."
 if ! curl -fsSL --max-time 900 -o "$work/$asset" "$url"; then
   echo "Could not download $asset for AFK $release." >&2
@@ -112,9 +117,12 @@ if [[ -L $command_path || (-e $command_path && ! -f $command_path) ]]; then
 fi
 
 # The binary replaces the old one in a rename, so a launch running meanwhile
-# keeps the copy it started with and never sees a half-written file.
-install -m 0755 "$work/afk" "$work/afk.new"
-mv -f "$work/afk.new" "$command_path"
+# keeps the copy it started with and never sees a half-written file. The staging
+# copy is made beside it for that: a rename across filesystems is a copy, which
+# would put a half-written command where a launch can find it.
+staging="$command_path.new"
+install -m 0755 "$work/afk" "$staging"
+mv -f "$staging" "$command_path"
 
 if ! afk_runs "$command_path"; then
   echo "AFK $release was installed at $command_path, but it does not run here." >&2

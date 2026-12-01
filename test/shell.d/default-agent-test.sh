@@ -898,6 +898,24 @@ mapfile -d '' -t inline_args <"$inline_log"
   fail "installing AFK opens it in the browser"
 pass "installing AFK fetches its release and opens it"
 
+# AFK has an installer of its own, so a saved AFK default whose command has
+# gone brings it back through that, where omarchy-install-ai-cli has no package
+# to offer and would leave the launch refused.
+: >"$stub_log"
+: >"$launch_log"
+: >"$terminal_log"
+printf '%s\n' afk >"$agent_file"
+OMARCHY_TEST_MISSING_COMMAND=afk omarchy-agent </dev/null >/dev/null 2>&1 || true
+[[ $(tr '\0' ' ' <"$terminal_log") == "omarchy-install-afk-cli --now && omarchy-agent " ]] ||
+  fail "launching an AFK that isn't installed installs its release first" "$(tr '\0' ' ' <"$terminal_log")"
+[[ ! -s $launch_log ]] || fail "an AFK that isn't installed opens no window before it is"
+pass "a missing AFK reinstalls through its own release, then opens"
+
+if grep -q "install-ai-cli" <<<"$(tr '\0' ' ' <"$terminal_log")"; then
+  fail "a missing AFK never asks omarchy-install-ai-cli for a package"
+fi
+printf '%s\n' claude >"$agent_file"
+
 # Each local model that is set up gets a launcher of its own, and the warm-up
 # behind it starts a stopped model before its agent opens.
 applications="$HOME/.local/share/applications"
