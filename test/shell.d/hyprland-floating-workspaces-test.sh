@@ -544,6 +544,41 @@ assert(alone.size.x == 1100, "a window alone on its workspace floated at the siz
 fi
 pass "a workspace floated all at once keeps its windows where they were tiled"
 
+# A window that already has a titlebar while tiled keeps its content where it
+# was when its workspace floats: the bar is not made room for a second time.
+mkdir -p "$state_home/omarchy/toggles/hypr"
+touch "$state_home/omarchy/toggles/hypr/window-titlebars-on.lua"
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+local left = window("0x1", 1, { at = { x = 10, y = 40 }, size = { x = 1265, y = 1390 } })
+o.workspace_mode({ workspace = "1", mode = "floating" })
+assert(left.floating, "the tiled window was not floated")
+assert(left.at.y == 50, "a titled window was lowered again for its titlebar: " .. tostring(left.at.y))
+assert(left.size.y == 1370, "a titled window made room for a second titlebar: " .. tostring(left.size.y))
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-on.lua"
+  fail "a window already carrying a titlebar keeps its place when floated"
+fi
+rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-on.lua"
+pass "a window already carrying a titlebar keeps its place when floated"
+
+# With titlebars off, floating a window gains it none, so there is no strip to
+# leave empty above it either.
+touch "$state_home/omarchy/toggles/hypr/window-titlebars-off.lua"
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+local left = window("0x1", 1, { at = { x = 10, y = 40 }, size = { x = 1265, y = 1390 } })
+o.workspace_mode({ workspace = "1", mode = "floating" })
+assert(left.floating, "the tiled window was not floated")
+assert(left.at.y == 50, "a window with titlebars off left room for one: " .. tostring(left.at.y))
+assert(left.size.y == 1370, "a window with titlebars off shrank for a titlebar: " .. tostring(left.size.y))
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-off.lua"
+  fail "titlebars off leaves no room above a floated window"
+fi
+rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-off.lua"
+pass "titlebars off leaves no room above a floated window"
+
 # A maximized window on a floating workspace comes back to its own size when
 # another window opens there, and one on a tiled workspace is left maximized.
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
@@ -750,6 +785,61 @@ assert(state().plugin_loads == 1 and #state().buttons == buttons, "titlebars wer
 fi
 pass "floating windows get titlebars on any workspace"
 
+# The titlebars mode is a three-way choice saved as a pair of flag files: on
+# and off are explicit, and neither means floating only.
+[[ $(run omarchy-hyprland-window-titlebars) == "floating" ]] || fail "titlebars start on floating windows only"
+reset_logs
+run omarchy-hyprland-window-titlebars on
+[[ $(run omarchy-hyprland-window-titlebars) == "on" ]] || fail "the on mode is reported"
+[[ -f $state_home/omarchy/toggles/hypr/window-titlebars-on.lua ]] || fail "the on mode is saved as a toggle"
+grep -qx 'reload' "$fake/hyprctl.log" || fail "a new titlebars mode reloads Hyprland"
+grep -q "omarchy-notification-send" "$fake/commands.log" || fail "a new titlebars mode says so"
+reset_logs
+run omarchy-hyprland-window-titlebars off
+[[ $(run omarchy-hyprland-window-titlebars) == "off" ]] || fail "the off mode is reported"
+[[ ! -e $state_home/omarchy/toggles/hypr/window-titlebars-on.lua ]] || fail "off replaces on"
+[[ -f $state_home/omarchy/toggles/hypr/window-titlebars-off.lua ]] || fail "the off mode is saved as a toggle"
+run omarchy-hyprland-window-titlebars floating
+[[ $(run omarchy-hyprland-window-titlebars) == "floating" ]] || fail "floating only is reported"
+[[ ! -e $state_home/omarchy/toggles/hypr/window-titlebars-on.lua && ! -e $state_home/omarchy/toggles/hypr/window-titlebars-off.lua ]] ||
+  fail "floating only drops the titlebar overrides"
+if run omarchy-hyprland-window-titlebars sideways 2>/dev/null; then
+  fail "an unknown titlebars mode is refused"
+fi
+pass "the titlebars mode is on, floating only, or off"
+
+# The on mode leaves the workspace tag unset, which is what lets the plugin
+# draw each window's bar whether it floats or tiles.
+touch "$state_home/omarchy/toggles/hypr/window-titlebars-on.lua"
+if ! run_lua '
+window("0x1", 3)
+require("default.hypr.workspace-layouts")
+local s = state()
+assert(s.titlebar_config and s.titlebar_config.enabled, "titlebars were not turned on for all windows")
+assert(s.titlebar_config.workspace_tag == "", "titlebars are still limited to floating windows: " .. tostring(s.titlebar_config.workspace_tag))
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-on.lua"
+  fail "the on mode puts titlebars on tiled windows"
+fi
+rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-on.lua"
+pass "the on mode puts titlebars on tiled windows"
+
+# The off mode disables the plugin entirely, so neither floating nor tiled
+# windows get a bar.
+touch "$state_home/omarchy/toggles/hypr/window-titlebars-off.lua"
+if ! run_lua '
+window("0x1", 3)
+require("default.hypr.workspace-layouts")
+local s = state()
+assert(s.titlebar_config, "the titlebars were not configured in the off mode")
+assert(s.titlebar_config.enabled == false, "titlebars are still enabled in the off mode")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-off.lua"
+  fail "the off mode disables titlebars"
+fi
+rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-off.lua"
+pass "the off mode disables titlebars"
+
 # A tiled window has no titlebar to float it again from, so the tile button
 # says which key does, the first time only.
 reset_logs
@@ -766,6 +856,18 @@ run omarchy-hyprland-window-tile 0xabc
 [[ $(grep -c "omarchy-notification-send" "$fake/commands.log") == 1 ]] ||
   fail "the tile button's hint shows once" "$(cat "$fake/commands.log")"
 pass "the tile button tiles its window and explains the way back once"
+
+# With titlebars on all windows, a tiled window has one, so the tile button
+# has nothing to explain.
+rm -f "$state_home/omarchy/window-tile-hinted"
+mkdir -p "$state_home/omarchy/toggles/hypr"
+: >"$state_home/omarchy/toggles/hypr/window-titlebars-on.lua"
+reset_logs
+run omarchy-hyprland-window-tile 0xabc
+[[ ! -s $fake/commands.log ]] ||
+  fail "the tile button explains a titlebar a tiled window has" "$(cat "$fake/commands.log")"
+rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-on.lua"
+pass "the tile button stays quiet with titlebars on all windows"
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 
 # A theme whose raised surface is its background would hide the titlebar again,
