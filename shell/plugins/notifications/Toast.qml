@@ -533,6 +533,11 @@ Item {
                   text: "✕"
                   color: shut.hot ? Commons.Color.notifications.text : card.dimColor
                   font.pixelSize: Math.round(Style.font.caption * 1.44)
+                  // Grows under the pointer, so it is an easy target.
+                  scale: shut.hot ? 1.8 : 1
+                  Behavior on scale {
+                    NumberAnimation { duration: Style.duration(120); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+                  }
                 }
               }
             }
