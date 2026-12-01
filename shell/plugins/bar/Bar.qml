@@ -3422,8 +3422,6 @@ Item {
     parent: owner ? owner.widgetHolder : pool
     width: widgetWidth
     height: widgetHeight
-    onWidgetWidthChanged: root.noteWidgetsMoved()
-    onWidgetHeightChanged: root.noteWidgetsMoved()
 
     Component.onCompleted: {
       if (pool) pool.addHost(host)
@@ -3452,10 +3450,12 @@ Item {
       Qt.callLater(injectProps)
     }
     onWidgetWidthChanged: {
+      root.noteWidgetsMoved()
       rememberSideLength()
       if (pool) pool.hostSizeChanged()
     }
     onWidgetHeightChanged: {
+      root.noteWidgetsMoved()
       rememberSideLength()
       if (pool) pool.hostSizeChanged()
     }
