@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "I-disable ang Dock"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Edisyon",
+    "description": "Apps, hotkey at mirror ng Tsina o global"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Tsina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

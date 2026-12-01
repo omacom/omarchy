@@ -1,0 +1,25 @@
+{
+  "context": {
+    "repos": [
+      "omacom/omarchy-iso",
+      "omacom/omarchy-pkgs",
+      "omacom/omarchy-mac-pkgs"
+    ]
+  },
+  "rules": [
+    {
+      "id": "verify-cross-repo-claims",
+      "rule": "The ISO installer lives in omacom/omarchy-iso, packages and kernels in omacom/omarchy-pkgs, and Apple Silicon boot and first-boot disk encryption in omacom/omarchy-mac-pkgs. Before posting a finding that rests on an assumption about what one of them does, check that code there and cite its path; if it cannot be read, drop the assumption and post only what this repository's code and docs prove. Code in this repository that handles a state, such as an unencrypted disk, may only serve machines installed by an older release; it does not show that current installs can reach that state. If a finding holds only for older installs, say so. Those repositories show their default branch, which can be ahead of the release a pull request targets.",
+      "severity": "medium"
+    },
+    {
+      "id": "translations-follow-english",
+      "rule": "Catalogs under default/i18n other than en, and manual chapters in a language directory, translate English text that was reviewed in its own pull request. Compare them with that English text and docs/i18n.md: flag changed meaning, lost or reverted translations, wrong names, placeholders or formatting. Do not flag a translation for faithfully following the English wording.",
+      "scope": [
+        "default/i18n/**",
+        "manual/*/**"
+      ],
+      "severity": "medium"
+    }
+  ]
+}

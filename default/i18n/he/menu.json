@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "השבת Dock"
+  },
+  "update.process.browser": {
+    "label": "דפדפן"
+  },
+  "setup.region.edition": {
+    "label": "מהדורה",
+    "description": "אפליקציות, מקשי קיצור ומראות מסין או גלובליות"
+  },
+  "setup.region.edition.global": {
+    "label": "גלובלי"
+  },
+  "setup.region.edition.cn": {
+    "label": "סין"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }

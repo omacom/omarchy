@@ -54,12 +54,16 @@ cleanup_shell_config_tmp() {
 trap cleanup_shell_config_tmp EXIT
 
 commit() {
-  local program="$1"
+  local program="$1" target
   shift
   mkdir -p "$(dirname "$CONFIG_FILE")"
-  _SHELL_CONFIG_TMP=$(mktemp)
+  # A shell.json linked from dotfiles is written where it points, so it stays a link,
+  # unless the link is dangling or read-only, when it is replaced as before.
+  target=$(readlink -f "$CONFIG_FILE" 2>/dev/null) || target=""
+  [[ -n $target && -w $(dirname "$target") ]] || target="$CONFIG_FILE"
+  _SHELL_CONFIG_TMP=$(mktemp "$target.XXXXXX")
   jq -S -e "$@" "$program" "$(source_file)" >"$_SHELL_CONFIG_TMP" || fail "could not update shell config"
-  mv "$_SHELL_CONFIG_TMP" "$CONFIG_FILE"
+  mv "$_SHELL_CONFIG_TMP" "$target"
   _SHELL_CONFIG_TMP=""
   refresh_shell_config
 }

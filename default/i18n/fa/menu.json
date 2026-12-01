@@ -1467,5 +1467,21 @@
   },
   "appearance.dock.visibility.off": {
     "label": "غیرفعال‌کردن داک"
+  },
+  "update.process.browser": {
+    "label": "مرورگر"
+  },
+  "setup.region.edition": {
+    "label": "نسخه",
+    "description": "برنامه‌ها، میانبرها و آینه‌های چین یا جهانی"
+  },
+  "setup.region.edition.global": {
+    "label": "جهانی"
+  },
+  "setup.region.edition.cn": {
+    "label": "چین"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   }
 }
