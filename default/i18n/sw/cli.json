@@ -494,6 +494,7 @@
   "tui.windowStyle": "Mtindo wa dirisha",
   "update.alreadyRunning": "Sasisho la Omarchy tayari linaendelea.",
   "update.aur": "Sasisha vifurushi vya AUR",
+  "update.aurFailed": "Baadhi ya vifurushi vya AUR havikuweza kusasishwa. Angalia hitilafu hapo juu na uendeshe %1 ili kujaribu tena.",
   "update.aurUnavailable": "AUR haipatikani (kwa hivyo masasisho yamerukwa)",
   "update.bootNotVerified": "Faili za kuwasha hazikuhakikiwa. Mashine hii ni ya zamani kuliko kifurushi cha kuwasha cha jukwaa lake; masasisho yatahakiki faili hizo kitakaposakinishwa.",
   "update.bootUnverified": "Sasisho halijakamilika: faili zake za kuwasha hazikufaulu uhakiki (tazama hapo juu). Usianzisha upya hadi %1 ikamilike.",

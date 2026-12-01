@@ -501,6 +501,7 @@
   "tui.windowStyle": "Stil prozora",
   "update.alreadyRunning": "Ažuriranje sustava Omarchy već je u tijeku.",
   "update.aur": "Ažuriranje AUR paketa",
+  "update.aurFailed": "Neki AUR paketi nisu se mogli ažurirati. Pregledajte pogreške iznad i pokrenite %1 za ponovni pokušaj.",
   "update.aurUnavailable": "AUR je nedostupan (pa se ažuriranja preskaču)",
   "update.bootNotVerified": "Datoteke za pokretanje nisu provjerene. Ovo je računalo starije od paketa za pokretanje svoje platforme; ažuriranja će ih provjeriti nakon što se paket instalira.",
   "update.bootUnverified": "Ažuriranje nije završeno: datoteke za pokretanje nisu prošle provjeru (vidi iznad). Nemojte ponovno pokretati sustav dok %1 ne završi.",

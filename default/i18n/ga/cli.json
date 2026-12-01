@@ -515,6 +515,7 @@
   "tui.windowStyle": "Stíl fuinneoige",
   "update.alreadyRunning": "Tá nuashonrú Omarchy ar siúl cheana.",
   "update.aur": "Nuashonraigh pacáistí AUR",
+  "update.aurFailed": "Níorbh fhéidir roinnt pacáistí AUR a nuashonrú. Athbhreithnigh na hearráidí thuas agus rith %1 chun triail eile a bhaint.",
   "update.aurUnavailable": "Níl AUR ar fáil (ag fágáil nuashonruithe ar lár)",
   "update.bootNotVerified": "Níor fíoraíodh na comhaid tosaithe. Tá an meaisín seo níos sine ná pacáiste tosaithe a ardáin; fíoróidh nuashonruithe iad nuair a bheidh sé suiteáilte.",
   "update.bootUnverified": "Níl an nuashonrú críochnaithe: níor éirigh lena chomhaid tosaithe an fíorú a rith (féach thuas). Ná haththosaigh go dtí go mbeidh %1 críochnaithe.",

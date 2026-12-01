@@ -487,6 +487,7 @@
   "tui.windowStyle": "窗口样式",
   "update.alreadyRunning": "Omarchy 更新已在运行中。",
   "update.aur": "更新 AUR 软件包",
+  "update.aurFailed": "部分 AUR 软件包无法更新。请查看上方错误，并运行 %1 重试。",
   "update.aurUnavailable": "AUR 不可用（跳过更新）",
   "update.bootNotVerified": "启动文件未验证。此设备早于其平台的启动软件包；安装后，更新将验证这些文件。",
   "update.bootUnverified": "更新未完成：引导文件未通过验证（见上方）。在 %1 完成前请勿重启。",

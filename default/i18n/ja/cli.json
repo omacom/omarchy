@@ -487,6 +487,7 @@
   "tui.windowStyle": "ウィンドウスタイル",
   "update.alreadyRunning": "Omarchy の更新はすでに実行中です。",
   "update.aur": "AUR パッケージを更新",
+  "update.aurFailed": "一部の AUR パッケージを更新できませんでした。上記のエラーを確認し、%1 を実行して再試行してください。",
   "update.aurUnavailable": "AUR を利用できないため、更新をスキップします",
   "update.bootNotVerified": "ブートファイルは検証されませんでした。このマシンはプラットフォームのブートパッケージより古いため、インストール後は更新時に検証されます。",
   "update.bootUnverified": "更新は完了していません: ブートファイルが検証に合格しませんでした（上記参照）。%1 が完了するまで再起動しないでください。",

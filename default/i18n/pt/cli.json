@@ -501,6 +501,7 @@
   "tui.windowStyle": "Estilo da janela",
   "update.alreadyRunning": "Já está a decorrer uma atualização do Omarchy.",
   "update.aur": "Atualizar pacotes AUR",
+  "update.aurFailed": "Alguns pacotes AUR não puderam ser atualizados. Revê os erros acima e executa %1 para tentar novamente.",
   "update.aurUnavailable": "O AUR está indisponível (a ignorar atualizações)",
   "update.bootNotVerified": "Os ficheiros de arranque não foram verificados. Esta máquina é anterior ao pacote de arranque da sua plataforma; as atualizações verificam-nos assim que for instalado.",
   "update.bootUnverified": "A atualização não está concluída: os ficheiros de arranque não passaram na verificação (vê acima). Não reinicies até %1 terminar.",

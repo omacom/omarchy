@@ -487,6 +487,7 @@
   "tui.windowStyle": "Kiểu cửa sổ",
   "update.alreadyRunning": "Một bản cập nhật Omarchy đang chạy.",
   "update.aur": "Cập nhật gói AUR",
+  "update.aurFailed": "Một số gói AUR không thể cập nhật. Hãy xem lỗi bên trên và chạy %1 để thử lại.",
   "update.aurUnavailable": "AUR không khả dụng (bỏ qua cập nhật)",
   "update.bootNotVerified": "Các tệp khởi động chưa được xác minh. Máy này ra đời trước gói khởi động của nền tảng; các bản cập nhật sẽ xác minh chúng sau khi gói đó được cài đặt.",
   "update.bootUnverified": "Cập nhật chưa hoàn tất: các tệp khởi động chưa qua kiểm tra xác minh (xem bên trên). Đừng khởi động lại cho đến khi %1 hoàn tất.",

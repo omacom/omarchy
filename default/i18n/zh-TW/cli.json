@@ -487,6 +487,7 @@
   "tui.windowStyle": "視窗樣式",
   "update.alreadyRunning": "Omarchy 更新已在進行中。",
   "update.aur": "更新 AUR 套件",
+  "update.aurFailed": "部分 AUR 套件無法更新。請查看上方錯誤並執行 %1 重試。",
   "update.aurUnavailable": "AUR 無法使用（略過更新）",
   "update.bootNotVerified": "開機檔案未經驗證。此電腦早於平台的開機套件問世；安裝該套件後，更新時將加以驗證。",
   "update.bootUnverified": "更新尚未完成：開機檔案未通過驗證（見上方）。在 %1 完成前請勿重新開機。",

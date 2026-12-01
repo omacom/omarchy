@@ -494,6 +494,7 @@
   "tui.windowStyle": "Vindusstil",
   "update.alreadyRunning": "En Omarchy-oppdatering kjører allerede.",
   "update.aur": "Oppdater AUR-pakker",
+  "update.aurFailed": "Noen AUR-pakker kunne ikke oppdateres. Se feilene ovenfor og kjør %1 for å prøve på nytt.",
   "update.aurUnavailable": "AUR er utilgjengelig (hopper over oppdateringer)",
   "update.bootNotVerified": "Oppstartsfilene ble ikke verifisert. Denne maskinen er fra før plattformens oppstartspakke; oppdateringer verifiserer dem når den er installert.",
   "update.bootUnverified": "Oppdateringen er ikke fullført: oppstartsfilene bestod ikke verifiseringen (se ovenfor). Ikke start på nytt før %1 er fullført.",
