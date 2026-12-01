@@ -410,6 +410,42 @@ function o.workspace_mode(spec)
   update_input()
 end
 
+-- A workspace given another number keeps the mode it has on screen, which moves
+-- to the new number, saved file included, over any mode of an empty workspace
+-- there. One without a mode of its own takes the new number's, so that what
+-- shows is what the saved files say.
+function o.renumber_workspace_mode(from, to)
+  from, to = tostring(from), tostring(to)
+  local mode = modes[from]
+
+  if mode then
+    local dir = paths.state_home .. "/omarchy/workspace-layouts/"
+    local file = io.open(dir .. from .. ".lua", "r")
+    if file then
+      file:close()
+      local moved = io.open(dir .. to .. ".lua", "w")
+      if moved then
+        -- The saved file names its workspace, so it is written out again.
+        moved:write(string.format('o.workspace_mode({ workspace = "%s", mode = "%s" })\n', to, mode))
+        moved:close()
+        os.remove(dir .. from .. ".lua")
+      end
+    end
+
+    -- A workspace opened later under the old number follows the default.
+    modes[from] = nil
+    local layout = hl.get_config("general.layout")
+    if mode ~= "floating" and layout then
+      hl.workspace_rule({ workspace = from, layout = layout })
+    end
+  end
+
+  mode = mode or modes[to]
+  if mode then
+    o.workspace_mode({ workspace = to, mode = mode })
+  end
+end
+
 local function theme_colors()
   local colors = {}
   -- omarchy-theme-set writes the current theme under ~/.local/state whatever

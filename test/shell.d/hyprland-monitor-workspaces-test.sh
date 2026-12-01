@@ -22,11 +22,15 @@ cat >"$tmpdir/fake.lua" <<'LUA'
 package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
 
 -- Neighbours map a monitor to the one in each direction, l, r, u or d.
-world = { monitors = {}, workspaces = {}, windows = {}, neighbours = {}, focused = nil, active_window = nil, swaps = 0, handlers = {}, timers = {}, calls = 0 }
+world = { monitors = {}, workspaces = {}, windows = {}, neighbours = {}, focused = nil, active_window = nil, swaps = 0, layouts = {}, handlers = {}, timers = {}, calls = 0 }
 
 o = {
   bind_expressions = {},
   shell_quote = function(value) return "'" .. value .. "'" end,
+  renumber_workspace_mode = function(from, to)
+    world.layouts[to] = world.layouts[from] or world.layouts[to]
+    world.layouts[from] = nil
+  end,
 }
 
 local monitor_object, workspace_object
@@ -754,3 +758,50 @@ world.handlers["config.reloaded"]()
 check(on(world.windows["0xc"].workspace) == "DP-2" and world.windows["0xc"].workspace > 10, "turned off, DP-2 workspaces go back into its block")
 ' || fail "turning shared workspaces on merges each block's workspace N into workspace N, and off returns the blocks"
 pass "turning shared workspaces on merges each block's workspace N into workspace N, and off returns the blocks"
+
+run_lua shared_layouts "$share_lua"'
+plug("DP-1", 0, "LG", 1)
+plug("DP-2", 1, "XENEON", 11)
+world.focused = "DP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+window("0xd", 3)
+world.focused = "DP-2"
+window("0xb", 12)
+window("0xc", 13)
+world.layouts = { [12] = "floating", [13] = "scrolling" }
+
+share(true)
+world.handlers["config.reloaded"]()
+check(world.windows["0xb"].workspace == 2 and world.layouts[2] == "floating", "workspace 12 takes its layout along to 2")
+check(world.layouts[12] == nil, "the old number keeps no layout")
+check(world.layouts[3] == nil, "a merge leaves the layout of the workspace joined alone")
+
+share(false)
+world.handlers["config.reloaded"]()
+check(world.windows["0xb"].workspace == 12 and world.layouts[12] == "floating", "turned off, the layout goes back to 12")
+check(world.layouts[2] == nil, "workspace 2 is left without one")
+' || fail "a workspace renumbered by the shared-workspaces toggle keeps its layout"
+pass "a workspace renumbered by the shared-workspaces toggle keeps its layout"
+
+run_lua shared_full "$share_lua"'
+plug("DP-1", 0, "LG", 10)
+plug("DP-2", 1, "XENEON", 11)
+world.focused = "DP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+for id = 1, 10 do
+  window("0x" .. id, id)
+end
+hl.dispatch(hl.dsp.focus({ workspace = "10" }))
+world.focused = "DP-2"
+window("0xb", 11)
+
+share(true)
+world.handlers["config.reloaded"]()
+check(world.windows["0xb"].workspace == 1, "workspace 11 merges into 1")
+check(shows("DP-1") == 10, "the other monitor keeps showing 10, not " .. shows("DP-1"))
+check(shows("DP-2") == 9 and on(9) == "DP-2", "the emptied monitor takes a hidden workspace, not " .. shows("DP-2"))
+' || fail "turning shared workspaces on leaves what other monitors show alone"
+pass "turning shared workspaces on leaves what other monitors show alone"

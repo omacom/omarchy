@@ -35,6 +35,10 @@ fi
 # for the new mode, and the bar reads the flag again.
 omarchy-restart-hyprctl
 
+# A workspace's layout moves to its new number after the reload's own refresh.
+omarchy-shell -q omarchy.workspaces refresh
+omarchy-shell -q omarchy.dock refresh
+
 if [[ -f $flag ]]; then
   omarchy-notification-send -g 󰍺 "$(omarchy-i18n workspaces.shared)"
 else

@@ -299,6 +299,18 @@ local function renumber(workspace, id)
   end
 end
 
+-- Renumber a workspace for good, rather than while its monitor is unplugged, so
+-- the layout chosen for it moves along.
+local function renumber_with_layout(workspace, id)
+  local old = workspace.id
+  renumber(workspace, id)
+
+  -- A hyprland.lua of the user's own may not load the workspace modes.
+  if o.renumber_workspace_mode then
+    o.renumber_workspace_mode(old, id)
+  end
+end
+
 local function owner(id, monitors, by_connector)
   if id < 1 then
     return nil
@@ -387,8 +399,9 @@ local function reclaim(monitor, id)
 end
 
 -- Renumber a workspace into a block, keeping its slot when that one is free and
--- taking the first free one otherwise. False when all ten are taken.
-local function adopt(workspace, block)
+-- taking the first free one otherwise. False when all ten are taken. The
+-- layout saved for it stays behind unless `renumber_to` takes it along.
+local function adopt(workspace, block, renumber_to)
   local wanted = block * SLOTS + (workspace.id - 1) % SLOTS + 1
   local candidates = { wanted }
   for slot = 1, SLOTS do
@@ -397,7 +410,7 @@ local function adopt(workspace, block)
 
   for _, id in ipairs(candidates) do
     if not hl.get_workspace(id) then
-      renumber(workspace, id)
+      (renumber_to or renumber)(workspace, id)
       return true
     end
   end
@@ -604,7 +617,7 @@ function M.reconcile(added, gone)
         local home_monitor = owner(workspace.id, monitors, by_connector)
         if home_monitor and home_monitor.name ~= workspace.monitor.name then
           local here = by_connector[workspace.monitor.name]
-          if added or not here or not adopt(workspace, here) then
+          if added or not here or not adopt(workspace, here, renumber_with_layout) then
             hl.dispatch(hl.dsp.workspace.move({ workspace = tostring(workspace.id), monitor = home_monitor.name }))
           end
           changed = true
@@ -704,6 +717,43 @@ function M.reconcile(added, gone)
   end
 end
 
+-- What a monitor shows once shared workspaces emptied the one it was on: the
+-- lowest of its own, or a new one, or with all ten in use a hidden one from
+-- another monitor. One another monitor shows is taken only when all ten are.
+local function shared_home(monitor)
+  local own = nil
+  for _, workspace in ipairs(hl.get_workspaces()) do
+    if regular(workspace) and workspace.id <= SLOTS and workspace.monitor
+      and workspace.monitor.name == monitor.name and (not own or workspace.id < own) then
+      own = workspace.id
+    end
+  end
+  if own then
+    return own
+  end
+
+  for id = 1, SLOTS do
+    if not hl.get_workspace(id) then
+      return id
+    end
+  end
+
+  local visible = {}
+  for _, other in ipairs(connected()) do
+    if other.active_workspace then
+      visible[other.active_workspace.id] = true
+    end
+  end
+
+  for id = SLOTS, 1, -1 do
+    if not visible[id] then
+      return id
+    end
+  end
+
+  return SLOTS
+end
+
 -- With shared workspaces, numbers above ten are only left over from per-monitor
 -- blocks, so each comes down to its slot in 1-10: Super + 3 on any monitor was
 -- the same workspace 3 to its owner, so blocks' workspaces with the same slot
@@ -741,29 +791,14 @@ function M.reconcile_shared()
         end
       end
     else
-      renumber(workspace, slot)
+      renumber_with_layout(workspace, slot)
     end
   end
 
   for _, monitor in ipairs(connected()) do
     local active = monitor.active_workspace
     if regular(active) and active.id > SLOTS then
-      local best = nil
-      for _, workspace in ipairs(hl.get_workspaces()) do
-        if regular(workspace) and workspace.id <= SLOTS and workspace.monitor
-          and workspace.monitor.name == monitor.name and (not best or workspace.id < best) then
-          best = workspace.id
-        end
-      end
-
-      if not best then
-        best = 1
-        while best < SLOTS and hl.get_workspace(best) do
-          best = best + 1
-        end
-      end
-
-      show(monitor, best)
+      show(monitor, shared_home(monitor))
     end
   end
 
