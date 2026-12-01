@@ -429,8 +429,10 @@ PanelWindow {
   // icons and not the slots the icons sit in, so it is slim and stands clear
   // of the screen edge, with more room past the ends than across: equal
   // room looks tighter at the ends, where the icons' own shapes fall away.
+  // Along a side it is as wide as the slots: icons are as wide as they get
+  // more often than as tall, and a slim shelf pinches them.
   Rectangle {
-    readonly property int inset: window.iconInset - Style.spacing.sm
+    readonly property int inset: window.vertical ? 0 : window.iconInset - Style.spacing.sm
     readonly property int past: Style.spacing.xxs
 
     visible: window.backdrop === "shelf" && window.present && body.tuck < window.slotSize + window.gap
