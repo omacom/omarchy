@@ -316,7 +316,7 @@ Item {
       anchors.top: inputField.bottom
       anchors.topMargin: 18
       anchors.horizontalCenter: inputField.horizontalCenter
-      visible: root.multipleKeyboardLayouts && root.keyboardLayout.length > 0
+      visible: root.multipleKeyboardLayouts && root.keyboardLayout.length > 0 && !touchKeyboard.visible
       text: "󰌌  " + root.keyboardLayout
       color: Commons.Color.lock.placeholder
       font.family: Style.font.family

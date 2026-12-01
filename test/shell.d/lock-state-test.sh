@@ -354,3 +354,10 @@ lock.secure = true
 lock.fireSecure()
 assertEqual(lock.armed, 1, 'the lock turning secure re-arms the blank it held back')
 JS
+
+# The on-screen keyboard sits under the password field and covers the layout
+# name. The name comes back when the keyboard is dismissed.
+grep -q 'multipleKeyboardLayouts && root.keyboardLayout.length > 0 && !touchKeyboard.visible' \
+  "$ROOT/shell/plugins/lock/LockView.qml" ||
+  fail "the lock layout name hides while the touch keyboard is open"
+pass "the lock layout name hides while the touch keyboard is open"
