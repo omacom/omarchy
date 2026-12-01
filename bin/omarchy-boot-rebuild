@@ -30,7 +30,8 @@ declare -A PREBUILT=()
 installed_kernels() {
   local pkgbase
   for pkgbase in "$MODULES"/*/pkgbase; do
-    [[ -f $pkgbase ]] && printf '%s %s\n' "$(<"$pkgbase")" "$(basename "$(dirname "$pkgbase")")"
+    [[ -f $pkgbase ]] && pacman -Qo -- "$pkgbase" &>/dev/null || continue
+    printf '%s %s\n' "$(<"$pkgbase")" "$(basename "$(dirname "$pkgbase")")"
   done
   return 0
 }

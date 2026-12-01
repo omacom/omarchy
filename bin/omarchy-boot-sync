@@ -207,11 +207,12 @@ current_image() {
   return 0
 }
 
-# Installed kernels of a root, by package name.
+# Installed kernels of a root, excluding copies kept by kernel-modules-hook.
 root_kernels() {
   local root=$1 pkgbase
-  for pkgbase in "$root"/usr/lib/modules/*/pkgbase; do
-    if [[ -f $pkgbase ]]; then printf '%s %s\n' "$(<"$pkgbase")" "$(basename "$(dirname "$pkgbase")")"; fi
+  for pkgbase in "${root%/}"/usr/lib/modules/*/pkgbase; do
+    [[ -f $pkgbase ]] && pacman --root "$root" -Qo -- "$pkgbase" &>/dev/null || continue
+    printf '%s %s\n' "$(<"$pkgbase")" "$(basename "$(dirname "$pkgbase")")"
   done | sort -u
 }
 
