@@ -609,7 +609,7 @@ show_install_ai_menu() {
 }
 
 show_install_gaming_menu() {
-  case $(menu "Install" "  Steam\n󰯉  RetroArch\n󰍳  Minecraft\n󰢹  NVIDIA GeForce NOW\n  Xbox Cloud Gaming\n󰂯  Xbox Controller\n󰍹  Moonlight (GameStream)\n  Lutris (Battle.net)\n󱓟  Heroic (Epic Games)\n󰯉  RetroArch Game Launcher") in
+  case $(menu "Install" "  Steam\n󰯉  RetroArch\n󰍳  Minecraft\n󰢹  NVIDIA GeForce NOW\n  Xbox Cloud Gaming\n󰂯  Xbox Controller\n󰍹  Moonlight (GameStream)\n  Lutris (Battle.net)\n󱓟  Epic Games\n󰯉  RetroArch Game Launcher") in
   *Steam*) present_terminal omarchy-install-gaming-steam ;;
   *"RetroArch Game Launcher"*) omarchy-games-retro-install ;;
   *RetroArch*) present_terminal omarchy-install-gaming-retroarch ;;
@@ -618,7 +618,7 @@ show_install_gaming_menu() {
   *"Xbox Cloud"*) present_terminal omarchy-install-gaming-xbox-cloud ;;
   *Xbox*) present_terminal omarchy-install-gaming-xbox-controllers ;;
   *Lutris*) present_terminal omarchy-install-gaming-lutris ;;
-  *Heroic*) present_terminal omarchy-install-gaming-heroic ;;
+  *Epic*) present_terminal omarchy-install-gaming-epic ;;
   *Moonlight*) present_terminal omarchy-install-gaming-moonlight ;;
   *) show_install_menu ;;
   esac
@@ -729,7 +729,7 @@ show_remove_browser_menu() {
 }
 
 show_remove_gaming_menu() {
-  case $(menu "Remove" "  Steam\n  RetroArch\n󰍳  Minecraft\n󰢹  NVIDIA GeForce NOW\n  Xbox Cloud Gaming\n󰖺  Xbox Controller (󰂯)\n󰍹  Moonlight (GameStream)\n  Lutris (Battle.net)\n󱓟  Heroic (Epic Games)") in
+  case $(menu "Remove" "  Steam\n  RetroArch\n󰍳  Minecraft\n󰢹  NVIDIA GeForce NOW\n  Xbox Cloud Gaming\n󰖺  Xbox Controller (󰂯)\n󰍹  Moonlight (GameStream)\n  Lutris (Battle.net)\n󱓟  Epic Games\n󱓟  Heroic") in
   *Steam*) present_terminal omarchy-remove-gaming-steam ;;
   *RetroArch*) present_terminal omarchy-remove-gaming-retroarch ;;
   *Minecraft*) present_terminal omarchy-remove-gaming-minecraft ;;
@@ -738,6 +738,7 @@ show_remove_gaming_menu() {
   *Xbox*) present_terminal omarchy-remove-gaming-xbox-controllers ;;
   *Moonlight*) present_terminal omarchy-remove-gaming-moonlight ;;
   *Lutris*) present_terminal omarchy-remove-gaming-lutris ;;
+  *Epic*) present_terminal omarchy-remove-gaming-epic ;;
   *Heroic*) present_terminal omarchy-remove-gaming-heroic ;;
   *) show_remove_menu ;;
   esac

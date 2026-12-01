@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Remove the Epic Games Launcher and its settings, sign-in, caches, and game prefixes.
+# omarchy:requires-sudo=true
+
+set -e
+
+omarchy-pkg-drop epic-games-launcher-bin
+
+rm -rf \
+  "${XDG_DATA_HOME:-$HOME/.local/share}/com.epicgames.eglv2" \
+  "${XDG_CACHE_HOME:-$HOME/.cache}/com.epicgames.eglv2" \
+  "$HOME/.config/autostart/epic-games-launcher.desktop" \
+  "$HOME/.config/autostart/eglv2.desktop"
+
+echo ""
+echo "The Epic Games Launcher and its data have been removed."
+echo "Installed games were left where you put them (by default under ~/Games)."

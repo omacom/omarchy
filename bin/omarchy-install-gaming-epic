@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# omarchy:summary=Install the Epic Games Launcher with graphics drivers.
+# omarchy:requires-sudo=true
+
+set -e
+
+echo "Installing Epic Games Launcher..."
+omarchy-pkg-add epic-games-launcher-bin
+omarchy-install-gaming-gpu-lib32
+
+setsid gtk-launch epic-games-launcher >/dev/null 2>&1 &
