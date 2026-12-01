@@ -105,8 +105,25 @@ check_runtime_dir() {
   fi
 }
 
+is_omarchy_shell() {
+  local pid=$1 config_path=$2 tree
+
+  [[ $config_path == *"/shell/shell.qml" ]] || return 1
+  tree=${config_path%/shell/shell.qml}
+
+  if [[ -f $tree/bin/omarchy-launch-shell && -x $tree/bin/omarchy-launch-shell ]]; then
+    return 0
+  elif [[ $pid =~ ^[0-9]+$ && -r $root/proc/$pid/environ ]] &&
+    tr '\0' '\n' 2>/dev/null <"$root/proc/$pid/environ" | grep -Fx "OMARCHY_PATH=$tree" >/dev/null; then
+    return 0
+  else
+    return 1
+  fi
+}
+
 check_shell() {
-  local max_instances
+  local line pid="" config_path="" display="" in_block=false count max_instances=0
+  local -A counts=()
 
   if ! has_session; then
     echo "no desktop session"
@@ -119,17 +136,33 @@ check_shell() {
     return $FAIL
   fi
 
-  max_instances=$(
-    LC_ALL=C timeout --kill-after=1s 2s quickshell list -p "${OMARCHY_PATH:-}/shell" --any-display 2>/dev/null |
-      awk '
-        /^  Display connection: / {
-          display = substr($0, 23)
-          count[display]++
-          if (count[display] > max) max = count[display]
-        }
-        END { print max + 0 }
-      '
-  )
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line == "Instance "* ]]; then
+      if [[ $in_block == "true" && -n $display ]] && is_omarchy_shell "$pid" "$config_path"; then
+        count=$(( ${counts[$display]:-0} + 1 ))
+        counts[$display]=$count
+        (( count > max_instances )) && max_instances=$count
+      fi
+      in_block=true
+      pid=""
+      config_path=""
+      display=""
+    elif [[ $in_block == "true" ]]; then
+      if [[ $line == "  Process ID: "* ]]; then
+        pid=${line#"  Process ID: "}
+      elif [[ $line == "  Config path: "* ]]; then
+        config_path=${line#"  Config path: "}
+      elif [[ $line == "  Display connection: "* ]]; then
+        display=${line#"  Display connection: "}
+      fi
+    fi
+  done < <(LC_ALL=C timeout --kill-after=1s 2s quickshell list -a 2>/dev/null)
+
+  if [[ $in_block == "true" && -n $display ]] && is_omarchy_shell "$pid" "$config_path"; then
+    count=$(( ${counts[$display]:-0} + 1 ))
+    counts[$display]=$count
+    (( count > max_instances )) && max_instances=$count
+  fi
 
   if (( max_instances > 1 )); then
     echo "$max_instances instances on one display"
@@ -187,18 +220,22 @@ check_user_services() {
 }
 
 check_migrations() {
-  local pending n
+  local pending status n
 
-  pending=$(timeout --kill-after=1s 5s omarchy-migrate --pending 2>/dev/null) || true
+  pending=$(timeout --kill-after=1s 5s omarchy-migrate --pending 2>/dev/null)
+  status=$?
   n=$(awk 'NF { count++ } END { print count + 0 }' <<<"$pending")
 
-  if (( n == 0 )); then
-    echo "none pending"
-    return $PASS
-  else
+  if (( status == 0 && n > 0 )); then
     echo "$n pending"
     echo "Run: omarchy migrate"
     return $FAIL
+  elif (( status == 1 )); then
+    echo "none pending"
+    return $PASS
+  else
+    echo "omarchy-migrate did not answer"
+    return $SKIP
   fi
 }
 
