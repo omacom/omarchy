@@ -332,7 +332,7 @@ pass "use moves the chosen login into ~/.claude, so running sessions follow"
 [[ $(omarchy-agent-account-exec codex) == "codex home=default args=" ]] || fail "codex stays on its primary until switched"
 # A dispatcher exists only while its CLI is installed: no claude command before
 # Claude Code is.
-dispatchers="$HOME/.local/share/omarchy/agent-accounts/bin"
+dispatchers="$HOME/.local/state/omarchy/agent-accounts/bin"
 # Only the mocks, never a real agent CLI the machine running the test has: its
 # own commands come from a copy of /usr/bin without them.
 system_bin="$test_tmp/system-bin"
@@ -356,6 +356,16 @@ mv "$test_tmp/grok-aside" "$mock_bin/grok"
 PATH=$cli_only_path omarchy-agent-account-dispatch grok
 [[ -x $dispatchers/grok ]] || fail "installing a CLI gives it a dispatcher"
 pass "a dispatcher exists only while its CLI is installed"
+
+# An install upgraded from Omarchy 3 has ~/.local/share/omarchy as a link into
+# root's package tree, so dispatchers stay out of it.
+mkdir -p "$test_tmp/package-tree" "$HOME/.local/share"
+ln -sT "$test_tmp/package-tree" "$HOME/.local/share/omarchy"
+PATH=$cli_only_path omarchy-agent-account-dispatch
+[[ -z $(ls -A "$test_tmp/package-tree") ]] ||
+  fail "dispatchers stay out of the linked package tree" "$(ls -A "$test_tmp/package-tree")"
+rm "$HOME/.local/share/omarchy"
+pass "dispatchers stay out of the linked package tree"
 
 # Started through its dispatcher, the CLI is the one past it on PATH, and the
 # dispatchers stay first for whatever the agent runs, once.
@@ -748,7 +758,7 @@ pass "an added account that can't be selected says so"
 lazy_data="$test_tmp/lazy-mise"
 lazy_bin="$test_tmp/lazy-bin"
 lazy_pkexec="$test_tmp/lazy-pkexec"
-lazy_path="$lazy_pkexec:$pkg_bin:$HOME/.local/share/omarchy/agent-accounts/bin:$lazy_bin:$ROOT/bin:$system_bin"
+lazy_path="$lazy_pkexec:$pkg_bin:$HOME/.local/state/omarchy/agent-accounts/bin:$lazy_bin:$ROOT/bin:$system_bin"
 mkdir -p "$lazy_bin" "$lazy_pkexec"
 for helper in omarchy-notification-send omarchy-agent-usage-update omarchy-default-agent omarchy-launch-browser; do
   ln -s "$mock_bin/$helper" "$lazy_bin/$helper"
