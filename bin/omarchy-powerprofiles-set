@@ -15,9 +15,14 @@ usage() {
 
 case "$action" in
   autodetect)
-    # Use the same signal as the shell (UPower.onBattery) so every entry point
-    # saves and restores the profile under the same ac/battery key.
-    if [[ $(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery 2>/dev/null) == "b true" ]]; then
+    # Follow the battery's own state, like the shell's power panel, so every
+    # entry point saves and restores the profile under the same ac/battery key.
+    # UPower.OnBattery ANDs the composite state with its cached AC-online
+    # state, so a missed AC uevent leaves it false after unplug while the
+    # battery already reports discharging. The display device's State comes
+    # from the batteries alone, so it has no such dependency.
+    state=$(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower/devices/DisplayDevice org.freedesktop.UPower.Device State 2>/dev/null)
+    if [[ $state == "u 2" ]]; then
       action=battery
     else
       action=ac
