@@ -2137,6 +2137,12 @@ ShellRoot {
       return JSON.stringify(shell.bar && shell.bar.debugBarGeometry ? shell.bar.debugBarGeometry() : [])
     }
 
+    // The stretches of the bar that hold widgets, as the clear bar's text
+    // color check is handed them (Bar.widgetSpans).
+    function debugBarWidgetSpans(): string {
+      return shell.bar && shell.bar.widgetSpans ? shell.bar.widgetSpans() : ""
+    }
+
     function summon(id: string, payloadJson: string): string {
       return shell.summon(id, payloadJson) ? "ok" : "unknown"
     }
