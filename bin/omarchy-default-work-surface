@@ -1,0 +1,55 @@
+#!/bin/bash
+
+# omarchy:summary=Set the agentic work surface that projects open in
+# omarchy:args=[terminal|herdr|t3code|<id>]
+# omarchy:examples=omarchy default work-surface | omarchy default work-surface herdr | omarchy default work-surface t3code
+
+installing=false
+if [[ ${1:-} == "--install" ]]; then
+  installing=true
+  shift
+fi
+
+surface_file="$HOME/.config/omarchy/defaults/work-surface"
+
+if (($# == 0)); then
+  if [[ -f $surface_file ]]; then
+    read -r surface <"$surface_file"
+  fi
+
+  # Silent when unset, as the default agent is: nobody chose one, and what an
+  # unset choice opens is omarchy-launch-work-surface's to decide.
+  [[ -n ${surface:-} ]] && echo "$surface"
+  exit 0
+fi
+
+installed=false
+case "$1" in
+terminal) surface="terminal"; name="Terminal"; installed=true ;;
+herdr) surface="herdr"; name="Herdr"; installed=true ;;
+t3code | t3) surface="t3code"; name="T3 Code"; [[ -f $HOME/.local/share/t3code/T3-Code.AppImage ]] && installed=true ;;
+*)
+  # Every other surface brings its own launcher, so Omarchy never has to know
+  # about it: an omarchy-launch-work-surface-<id> on PATH makes <id> selectable.
+  if [[ $1 =~ ^[a-z0-9][a-z0-9-]*$ ]] && omarchy-cmd-present "omarchy-launch-work-surface-$1"; then
+    surface=$1
+    name=$1
+    installed=true
+  else
+    echo "Usage: omarchy-default-work-surface <terminal|herdr|t3code>" >&2
+    echo "Or any <id> with an omarchy-launch-work-surface-<id> command on PATH." >&2
+    exit 1
+  fi
+  ;;
+esac
+
+if [[ $installed == "false" && $installing == "false" ]]; then
+  exec omarchy-launch-floating-terminal-with-presentation omarchy-default-work-surface --install "$surface"
+elif [[ $installed == "false" ]]; then
+  omarchy-install-ai-t3-code stable --no-launch || exit 1
+fi
+
+mkdir -p "$(dirname "$surface_file")"
+printf '%s\n' "$surface" >"$surface_file"
+
+omarchy-notification-send -g 󰙅 "$(omarchy-i18n default.workSurfaceSet "$name")"
