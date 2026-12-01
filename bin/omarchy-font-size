@@ -241,6 +241,10 @@ write_terminal() {
           "size = $size"
       elif grep -qE '^[[:space:]]*size[[:space:]]*=' "$alacritty_local"; then
         upsert_line "$alacritty_local" '^[[:space:]]*size[[:space:]]*=' "size = $size"
+      elif grep -qE '^[[:space:]]*font\.size[[:space:]]*=' "$alacritty_local"; then
+        # font.size = 11 is the same key as [font] / size. Appending
+        # another [font] table makes the overlay invalid TOML.
+        upsert_line "$alacritty_local" '^[[:space:]]*font\.size[[:space:]]*=' "font.size = $size"
       elif grep -qE '^\[font\][[:space:]]*(#.*)?$' "$alacritty_local"; then
         # "[font] # laptop" is still the font table. A second [font]
         # makes the overlay invalid TOML.
@@ -338,34 +342,34 @@ text = file.read_text()
 lines = text.splitlines()
 
 def resolve(token):
-    token = token.strip().strip('"').strip("'")
-    if token.startswith("~/"):
-        return home + "/" + token[2:]
-    if token == "~":
-        return home
-    if token.startswith("~"):
-        return home + token[1:]
-    return token
+  token = token.strip().strip('"').strip("'")
+  if token.startswith("~/"):
+    return home + "/" + token[2:]
+  if token == "~":
+    return home
+  if token.startswith("~"):
+    return home + token[1:]
+  return token
 
 include_re = re.compile(r"\s*include\s*=\s*(.*?)\s*$")
 
 def include_value(line):
-    match = include_re.match(line)
-    return match.group(1) if match else None
+  match = include_re.match(line)
+  return match.group(1) if match else None
 
 def is_local(line):
-    value = include_value(line)
-    if value is None:
-        return False
-    raw = value.strip().strip('"').strip("'")
-    return resolve(value) == overlay or raw.endswith("foot/local.ini") or "foot/local.ini" in raw
+  value = include_value(line)
+  if value is None:
+    return False
+  raw = value.strip().strip('"').strip("'")
+  return resolve(value) == overlay or raw.endswith("foot/local.ini") or "foot/local.ini" in raw
 
 def section_end(start):
-    for index in range(start + 1, len(lines)):
-        stripped = lines[index].strip()
-        if stripped.startswith("[") and stripped.endswith("]"):
-            return index
-    return len(lines)
+  for index in range(start + 1, len(lines)):
+    stripped = lines[index].strip()
+    if stripped.startswith("[") and stripped.endswith("]"):
+      return index
+  return len(lines)
 
 desired = f"include={written}"
 changed = False
@@ -374,36 +378,36 @@ main = next((i for i, line in enumerate(lines) if line.strip() == "[main]"), Non
 # Foot applies a later font= over an earlier include, so the overlay include
 # has to come after the shared font line or the saved size never wins.
 if main is not None:
-    end = section_end(main)
-    font_at = [i for i in range(main + 1, end) if re.match(r"\s*font\s*=", lines[i])]
-    threshold = font_at[-1] if font_at else main
-    inside = [i for i in range(main + 1, end) if is_local(lines[i])]
-    outside = [i for i, line in enumerate(lines) if is_local(line) and not (main < i < end)]
-    if (
-        not outside
-        and len(inside) == 1
-        and inside[0] > threshold
-        and lines[inside[0]].strip() == desired
-    ):
-        raise SystemExit(0)
+  end = section_end(main)
+  font_at = [i for i in range(main + 1, end) if re.match(r"\s*font\s*=", lines[i])]
+  threshold = font_at[-1] if font_at else main
+  inside = [i for i in range(main + 1, end) if is_local(lines[i])]
+  outside = [i for i, line in enumerate(lines) if is_local(line) and not (main < i < end)]
+  if (
+    not outside
+    and len(inside) == 1
+    and inside[0] > threshold
+    and lines[inside[0]].strip() == desired
+  ):
+    raise SystemExit(0)
 
 kept = [line for line in lines if not is_local(line)]
 if len(kept) != len(lines):
-    changed = True
+  changed = True
 lines = kept
 
 main = next((i for i, line in enumerate(lines) if line.strip() == "[main]"), None)
 if main is None:
-    if lines and lines[-1] != "":
-        lines.append("")
-    lines.extend(["[main]", desired])
-    changed = True
+  if lines and lines[-1] != "":
+    lines.append("")
+  lines.extend(["[main]", desired])
+  changed = True
 else:
-    lines.insert(section_end(main), desired)
-    changed = True
+  lines.insert(section_end(main), desired)
+  changed = True
 
 if not changed:
-    raise SystemExit(0)
+  raise SystemExit(0)
 file.write_text("\n".join(lines) + "\n")
 PY
 }
@@ -425,56 +429,56 @@ text = file.read_text()
 needle = f'"{written}"'
 
 def resolve(token):
-    token = token.strip()
-    if len(token) >= 2 and token[0] == token[-1] and token[0] in "\"'":
-        token = token[1:-1]
-    if token.startswith("~/"):
-        return home + "/" + token[2:]
-    if token == "~":
-        return home
-    if token.startswith("~"):
-        return home + token[1:]
-    return token
+  token = token.strip()
+  if len(token) >= 2 and token[0] == token[-1] and token[0] in "\"'":
+    token = token[1:-1]
+  if token.startswith("~/"):
+    return home + "/" + token[2:]
+  if token == "~":
+    return home
+  if token.startswith("~"):
+    return home + token[1:]
+  return token
 
 def tokens(inner):
-    return [part.strip() for part in inner.split(",") if part.strip()]
+  return [part.strip() for part in inner.split(",") if part.strip()]
 
 def already(parts):
-    return any(resolve(part) == overlay for part in parts)
+  return any(resolve(part) == overlay for part in parts)
 
 def with_overlay(parts):
-    kept = [
-        part
-        for part in parts
-        if "alacritty/local.toml" not in part or resolve(part) == overlay
-    ]
-    if not already(kept):
-        kept.append(needle)
-    return ", ".join(kept)
+  kept = [
+    part
+    for part in parts
+    if "alacritty/local.toml" not in part or resolve(part) == overlay
+  ]
+  if not already(kept):
+    kept.append(needle)
+  return ", ".join(kept)
 
 def finish(parts, span_start, span_end):
-    if already(parts):
-        raise SystemExit(0)
-    if mode == "check":
-        raise SystemExit(1)
-    file.write_text(text[:span_start] + with_overlay(parts) + text[span_end:])
+  if already(parts):
     raise SystemExit(0)
+  if mode == "check":
+    raise SystemExit(1)
+  file.write_text(text[:span_start] + with_overlay(parts) + text[span_end:])
+  raise SystemExit(0)
 
 dotted = re.search(r"general\.import\s*=\s*\[(.*?)\]", text, re.S)
 if dotted:
-    finish(tokens(dotted.group(1)), dotted.start(1), dotted.end(1))
+  finish(tokens(dotted.group(1)), dotted.start(1), dotted.end(1))
 
 header = re.search(r"(?m)^\[general\][^\n]*\n", text)
 if header:
-    start = header.end()
-    nxt = re.search(r"(?m)^\[", text[start:])
-    end = start + nxt.start() if nxt else len(text)
-    body = text[start:end]
-    imported = re.search(r"import\s*=\s*\[(.*?)\]", body, re.S)
-    if imported:
-        abs_start = start + imported.start(1)
-        abs_end = start + imported.end(1)
-        finish(tokens(imported.group(1)), abs_start, abs_end)
+  start = header.end()
+  nxt = re.search(r"(?m)^\[", text[start:])
+  end = start + nxt.start() if nxt else len(text)
+  body = text[start:end]
+  imported = re.search(r"import\s*=\s*\[(.*?)\]", body, re.S)
+  if imported:
+    abs_start = start + imported.start(1)
+    abs_end = start + imported.end(1)
+    finish(tokens(imported.group(1)), abs_start, abs_end)
 
 raise SystemExit(0 if mode == "apply" else 1)
 PY
