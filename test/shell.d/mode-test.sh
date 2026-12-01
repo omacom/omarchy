@@ -368,6 +368,24 @@ check_bad_preset "only comment" $'# nothing\n'
 check_bad_preset "leading space" $' dnd=on\n'
 check_bad_preset "spaces around equals" $'dnd = on\n'
 
+if (( EUID != 0 )); then
+  write_user_preset bad $'dnd=on\n'
+  chmod 000 "$USER_MODES_DIR/bad.conf"
+  run_mode bad
+  chmod 644 "$USER_MODES_DIR/bad.conf"
+  expect_eq "$T" "unreadable preset exit code" "$RC" "2"
+  mapfile -t err_lines <<<"$ERR"
+  expect_eq "$T" "unreadable preset stderr line count" "${#err_lines[@]}" "1"
+  [[ ${err_lines[0]} == "omarchy-mode: "* ]] ||
+    fail "$T" "unreadable preset stderr missing prefix: $ERR"
+  [[ ${err_lines[0]} == *"cannot be read"* ]] ||
+    fail "$T" "unreadable preset stderr missing 'cannot be read': $ERR"
+  [[ ${err_lines[0]} == *"$USER_MODES_DIR/bad.conf"* ]] ||
+    fail "$T" "unreadable preset stderr missing path: $ERR"
+  expect_eq "$T" "unreadable preset dnd" "$(<"$S/dnd")" "off"
+  [[ ! -e $STATE_FILE ]] || fail "$T" "unreadable preset created state file"
+fi
+
 write_user_preset ok $'# ok\n  \ndnd=on\n'
 run_mode ok
 expect_eq "$T" "ok exit code" "$RC" "0"
@@ -496,6 +514,7 @@ check_corrupt_state "not json" "not json"
 check_corrupt_state "missing settings and since" '{"mode":"x"}'
 check_corrupt_state "missing since" '{"mode":"x","settings":{}}'
 check_corrupt_state "empty file" ""
+check_corrupt_state "control char in state" '{"mode":"present","since":"2026-01-01T00:00:00+00:00","settings":{"bar":{"prior":"shown\u0000bad","applied":"hidden"},"dnd":{"prior":"off","applied":"on"}}}'
 pass "$T"
 
 # 20. off drops a state entry for an unknown setting
@@ -557,6 +576,21 @@ expect_eq "$T" "focus exit code" "$RC" "1"
 expect_eq "$T" "dnd unchanged" "$(<"$S/dnd")" "off"
 [[ ! -e $S/setdnd.log ]] || fail "$T" "setdnd.log exists after failed state write"
 [[ ! -e $STATE_FILE ]] || fail "$T" "state file exists after failed state write"
+
+reset_world
+mkdir -p "$tmp_dir/bad-flock"
+cat >"$tmp_dir/bad-flock/flock" <<'EOF'
+#!/bin/bash
+exit 1
+EOF
+chmod +x "$tmp_dir/bad-flock/flock"
+saved_path=$PATH
+export PATH="$tmp_dir/bad-flock:$PATH"
+run_mode focus
+export PATH="$saved_path"
+expect_eq "$T" "flock failure exit code" "$RC" "1"
+expect_eq "$T" "flock failure stderr" "$ERR" "omarchy-mode: could not lock $HOME/.local/state/omarchy"
+expect_eq "$T" "flock failure dnd" "$(<"$S/dnd")" "off"
 pass "$T"
 
 # 24. off keeps an entry whose restore write failed
