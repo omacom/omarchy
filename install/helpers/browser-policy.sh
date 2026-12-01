@@ -120,8 +120,9 @@ browser_policy_install_defaults() {
   fi
 }
 
-# Recommended policy sits beside managed and stays editable in Settings. Any
-# explicit startup choice also stops Chrome's "Continue where you left off" bar.
+# Recommended policy sits beside managed and stays editable in Settings. Opening
+# the New Tab page is an explicit startup choice, so Chrome's "Continue where you
+# left off" bar has nothing to ask.
 browser_policy_install_recommended() {
   local managed_dir=$1
   local policies=${2:-$OMARCHY_PATH/default/chromium/policies/omarchy-recommended.json}
