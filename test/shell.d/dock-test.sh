@@ -181,6 +181,25 @@ assertEqual(dispatches.length, 4, 'dock bringForward restores minimized windows 
 assertDeepEqual(unsets, ['0xabcd'], 'dock bringForward schedules no_anim unset after restoring a minimized window')
 
 const appLibraryQml = fs.readFileSync(path.join(root, 'shell/services/AppLibrary.qml'), 'utf8')
+const launchFn = appLibraryQml.match(/function launch\(desktopId, name\) \{[\s\S]*?\n  \}/)[0]
+const launches = []
+const launchCtx = {
+  root: { beginLaunchFeedback() {}, terminalCommand: () => [] },
+  DesktopEntries: { byId: () => null },
+  Util: { execArgv: argv => launches.push(argv) }
+}
+vm.runInNewContext(launchFn, launchCtx)
+launchCtx.launch('libreoffice-writer', 'Writer')
+launchCtx.launch('org.gnome.Nautilus', 'Files')
+assertDeepEqual(
+  launches,
+  [
+    ['uwsm-app', '--', 'env', 'SAL_USE_VCLPLUGIN=qt6', 'gtk-launch', '--', 'libreoffice-writer.desktop'],
+    ['uwsm-app', '--', 'gtk-launch', '--', 'org.gnome.Nautilus.desktop']
+  ],
+  'app launcher gives LibreOffice Qt6 without passing that preference to other apps'
+)
+
 const iconSourceFn = appLibraryQml.match(/function iconSource\(icon\) \{[\s\S]*?\n  \}/)[0]
 const iconForFn = dockQml.match(/function iconFor\(item\) \{[\s\S]*?\n  \}/)[0]
 const libState = {

@@ -145,7 +145,12 @@ Item {
     // inherit wayland-wm@.service. Keeping gtk-launch as the desktop-entry
     // resolver supports IDs with spaces and entries that UWSM rejects.
     // Keep the .desktop suffix or ids like org.telegram.desktop won't resolve.
-    Util.execArgv(["uwsm-app", "--", "gtk-launch", "--", id + ".desktop"])
+    var desktopCommand = ["gtk-launch", "--", id + ".desktop"]
+    // Keep Qt6 theming for LibreOffice desktop launches without forcing the
+    // graphical backend on headless conversions from the session.
+    if (/^libreoffice-(base|calc|draw|impress|math|startcenter|writer|xsltfilter)$/.test(id))
+      desktopCommand = ["env", "SAL_USE_VCLPLUGIN=qt6"].concat(desktopCommand)
+    Util.execArgv(["uwsm-app", "--"].concat(desktopCommand))
   }
 
   // The command a terminal entry runs, without the field codes it leaves for a
