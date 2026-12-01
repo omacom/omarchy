@@ -328,7 +328,9 @@ fi
 printf 'warmup:%s\\n' "$1" >> "${warmupLog}"
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(localBin, 'pi'), `#!/bin/bash
-printf 'pi:%s\\n' "$*" >> "${warmupLog}"
+printf 'pi:%s:%s\\n' "$PWD" "$*" >> "${warmupLog}"
+mkdir -p "$HOME/Games/vibes/pong-local"
+printf '<!doctype html><title>Pong</title>' > "$HOME/Games/vibes/pong-local/index.html"
 printf '{"type":"session","version":3,"id":"pi-sess-1"}\\n'
 printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"Built with local model."}}\\n'
 `, { mode: 0o755 });
@@ -352,7 +354,11 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     const boot3 = await req(u3.port, 'GET', bp3, { Host: u3.host });
     const c3 = String(boot3.headers['set-cookie'] || '').split(';')[0];
     const t3 = boot3.body.match(/"token":"([0-9a-f]{64})"/)[1];
-    const piStream = await new Promise((resolve, reject) => {
+    const apiHeaders3 = {
+      Host: u3.host, Cookie: c3, 'X-Vibes-Token': t3,
+      Origin: r3.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+    };
+    const runTurn3 = body => new Promise((resolve, reject) => {
       const sse3 = http.request({
         hostname: '127.0.0.1', port: u3.port, method: 'GET', path: '/api/events',
         headers: { Host: u3.host, Cookie: c3, 'X-Vibes-Token': t3, 'Sec-Fetch-Site': 'same-origin' },
@@ -360,23 +366,40 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
         let b = '';
         res.on('data', chunk => {
           b += chunk.toString();
-          if (b.includes('"type":"agent:done"')) { sse3.destroy(); resolve(b); }
+          if (b.includes('"type":"agent:done"') || b.includes('"type":"agent:error"')) { sse3.destroy(); resolve(b); }
         });
         setTimeout(() => {
-          req(u3.port, 'POST', '/api/vibe', {
-            Host: u3.host, Cookie: c3, 'X-Vibes-Token': t3,
-            Origin: r3.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
-          }, JSON.stringify({ newGame: true, prompt: 'pong', agent: 'local', model: 'stopped-demo' }));
+          req(u3.port, 'POST', '/api/vibe', apiHeaders3, JSON.stringify(body));
         }, 100);
       });
       sse3.on('error', () => {});
       sse3.end();
       setTimeout(() => reject(new Error('Timed out waiting for local warmup + pi turn')), 5000);
     });
+
+    const piStream = await runTurn3({ newGame: true, prompt: 'pong', agent: 'local', model: 'stopped-demo' });
     assert.match(piStream, /Built with local model\./, 'pi JSONL text_delta events must stream to Studio');
+
+    // Follow-up turn on the newly adopted game must resume the session in the original cwd.
+    await runTurn3({ game: 'pong-local', prompt: 'give it a cool malibu background', agent: 'local', model: 'stopped-demo' });
+
+    // After resetting chat ("New chat"), the next turn starts a fresh session inside the game dir.
+    const resetRes = await req(u3.port, 'POST', '/api/vibe/reset', apiHeaders3, JSON.stringify({ game: 'pong-local' }));
+    assert.equal(resetRes.status, 200);
+    await runTurn3({ game: 'pong-local', prompt: 'make paddles wider', agent: 'local', model: 'stopped-demo' });
+
     const lines = fs.readFileSync(warmupLog, 'utf8').trim().split('\n');
+    const vibesDir = path.join(tmpHome, 'Games', 'vibes');
+    const pongDir = path.join(vibesDir, 'pong-local');
     assert.equal(lines[0], 'warmup:stopped-demo', 'stopped local model must be warmed up first');
-    assert.match(lines[1] || '', /^pi:.*--model stopped-demo/, 'pi must run after warmup with the model overlay');
+    const piLines = lines.filter(l => l.startsWith('pi:'));
+    assert.equal(piLines.length, 3);
+    assert.ok(piLines[0].startsWith(`pi:${vibesDir}:`), `new game turn must run in vibes dir (${vibesDir}), got: ${piLines[0]}`);
+    assert.match(piLines[0], /--model stopped-demo/, 'pi must run after warmup with the model overlay');
+    assert.ok(piLines[1].startsWith(`pi:${vibesDir}:`), `resumed session must keep original cwd (${vibesDir}), got: ${piLines[1]}`);
+    assert.match(piLines[1], /--session pi-sess-1/, 'follow-up turn must resume adopted session');
+    assert.ok(piLines[2].startsWith(`pi:${pongDir}:`), `fresh session after reset must run in game dir (${pongDir}), got: ${piLines[2]}`);
+    assert.ok(!piLines[2].includes('--session'), 'fresh session after reset must not pass --session');
   } finally {
     srv3.kill('SIGTERM');
     fs.rmSync(localRoot, { recursive: true, force: true });

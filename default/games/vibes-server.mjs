@@ -66,7 +66,7 @@ let gamesOrigin = '';
 
 // Active SSE clients, per-game agent state, snapshots for Undo, and watchers.
 const sseClients = new Set();
-const sessions = new Map();       // gameSlug | '__new__' -> { agent, sessionId }
+const sessions = new Map();       // gameSlug | '__new__' -> { agent, sessionId, cwd }
 const snapshots = new Map();      // gameSlug -> Map<relPath, Buffer>
 const activeTurns = new Map();    // key -> { proc, game, stopped }
 let idleTimer = null;
@@ -800,11 +800,15 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
     }
   }
 
-  let sess = sessions.get(targetKey) || { agent, sessionId: null };
-  if (sess.agent !== agent) {
-    sess = { agent, sessionId: null };
+  let sess = sessions.get(targetKey) || { agent, sessionId: null, cwd: null };
+  if (sess.agent !== agent || (sess.cwd && !fs.existsSync(sess.cwd))) {
+    sess = { agent, sessionId: null, cwd: null };
     sessions.set(targetKey, sess);
   }
+  // Keep a resumed session in the cwd where it started (e.g. a __new__ game
+  // session adopted from ~/Games/vibes), since agents like pi and claude scope
+  // session lookup by project directory.
+  if (sess.sessionId && sess.cwd) cwd = sess.cwd;
   const fullPrompt = buildGamePrompt(targetKey, promptText, !sess.sessionId, isNewGame);
   const warmupRecipe = agent === 'local' ? getLocalModelWarmupRecipe(requestedModel) : null;
   const initialSpec = warmupRecipe ? null : buildAgentCommand(agent, fullPrompt, sess.sessionId, requestedModel);
@@ -831,6 +835,7 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
       sawDelta: false,
       setSession(id) {
         sess.sessionId = id;
+        sess.cwd = cwd;
         sessions.set(turn.game, sess);
       },
       emitDelta(text) {
