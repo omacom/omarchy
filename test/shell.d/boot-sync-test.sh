@@ -20,7 +20,12 @@ done
 [[ " $* " != *" --linux="* ]] || echo "$*" >>"$UKIFY_LOG"
 printf 'uki\n' >"$out"
 SH
-chmod +x "$test_tmp/bin/ukify"
+cat >"$test_tmp/bin/pacman" <<'SH'
+#!/bin/bash
+path=${@: -1}
+[[ $1 == "--root" && " $* " == *" --dbpath ${2%/}/var/lib/pacman -Qo -- "* && $path == "$2"/usr/lib/modules/*/modules.builtin && -f ${path%modules.builtin}.owned ]]
+SH
+chmod +x "$test_tmp/bin/ukify" "$test_tmp/bin/pacman"
 
 ns=01234567
 file_of() { echo "omarchy-$ns-$1.efi"; }
@@ -37,6 +42,7 @@ add_image() {
 install_kernel() {
   mkdir -p "$1/usr/lib/modules/$3"
   echo "$2" >"$1/usr/lib/modules/$3/pkgbase"
+  touch "$1/usr/lib/modules/$3/.owned"
 }
 
 # A snapshot of a root, pinned to an image.
@@ -80,6 +86,29 @@ sync_boot
   fail "loader.conf points at a published image of an installed kernel" "$(cat "$test_tmp/esp/loader/loader.conf"; ls "$test_tmp/esp/EFI/Linux")"
 [[ ! -d $test_tmp/store/images/lts ]] || fail "the removed kernel's unpinned image goes"
 pass "a kernel that is no longer installed leaves the default and the store"
+
+new_machine
+sync_boot
+add_snapshot "$test_tmp/top/@" 12 live
+add_image replacement linux-omarchy 7.1
+ln -sfn ../images/replacement "$test_tmp/store/current/linux-omarchy"
+rm "$test_tmp/top/@/usr/lib/modules/7.2/.owned"
+install_kernel "$test_tmp/top/@" linux-omarchy 7.1
+sync_boot
+[[ $(<"$test_tmp/esp/loader/loader.conf") == "default $(file_of replacement)" ]] ||
+  fail "loader.conf follows the installed kernel, not the snapshot-only image" "$(cat "$test_tmp/esp/loader/loader.conf")"
+[[ $(awk '$1 == "omarchy" { print $2 }' "$test_tmp/store/entries") == "$(file_of replacement)" ]] ||
+  fail "the replacement image has exactly one live entry" "$(cat "$test_tmp/store/entries")"
+pass "a restored running kernel does not keep the loader default on the old image"
+
+# A database that owns no kernel at all can't tell installed from restored, so
+# every kernel stays rather than none.
+new_machine
+rm "$test_tmp/top/@/usr/lib/modules/7.2/.owned"
+sync_boot
+[[ $(<"$test_tmp/esp/loader/loader.conf") == "default $(file_of live)" ]] ||
+  fail "a root whose database owns no kernel keeps its kernel" "$(cat "$test_tmp/esp/loader/loader.conf")"
+pass "a root whose database owns no kernel keeps every kernel"
 
 # A root that shows no kernels is a mount gone wrong: nothing is dropped.
 new_machine
@@ -130,8 +159,8 @@ sync_boot
 rm -f "$test_tmp/uki.conf"
 pass "a published image is rebuilt when a device tree it carries changes"
 
-# Boot images carry no splash: the firmware hands over straight to Plymouth's
-# unlock screen. A splash a store kept from before goes.
+# Boot images carry no splash: the firmware hands over straight to the boot
+# splash's unlock screen. A splash a store kept from before goes.
 new_machine
 printf 'BM-old-splash\n' >"$test_tmp/store/splash.bmp"
 sync_boot
@@ -179,3 +208,39 @@ sync_boot env OMARCHY_BOOT_EFIVARS="$test_tmp/efivars"
 [[ ! -e $test_tmp/bootctl.log ]] || fail "a snapshot boot the user chose stays armed" "$(cat "$test_tmp/bootctl.log")"
 rm -f "$test_tmp/bin/bootctl"
 pass "a pending restore's maintenance boot follows the rebuilt live image"
+
+# import clones kernel/initramfs with --reflink=auto and neither import nor sync
+# calls sync -f (whole-filesystem syncfs).
+new_machine
+cat >"$test_tmp/bin/cp" <<'SH'
+#!/bin/bash
+echo "cp $*" >>"$OP_LOG"
+exec /usr/bin/cp "$@"
+SH
+cat >"$test_tmp/bin/sync" <<'SH'
+#!/bin/bash
+echo "sync $*" >>"$OP_LOG"
+exec /usr/bin/sync "$@"
+SH
+chmod +x "$test_tmp/bin/cp" "$test_tmp/bin/sync"
+printf 'k2\n' >"$test_tmp/vmlinuz"
+printf 'i2\n' >"$test_tmp/initramfs.img"
+mkdir -p "$test_tmp/root/etc/kernel"
+printf 'root=UUID=1 rootflags=subvol=@ rw\n' >"$test_tmp/root/etc/kernel/cmdline"
+: >"$test_tmp/op.log"
+env PATH="$test_tmp/bin:$PATH" OP_LOG="$test_tmp/op.log" OMARCHY_BOOT_TEST=1 \
+  OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
+  OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" \
+  OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" \
+  OMARCHY_BOOT_CMDLINE_ROOT="$test_tmp/root" OMARCHY_BOOT_CMDLINE_DEFAULTS=/dev/null \
+  bash "$ROOT/bin/omarchy-boot-sync" import linux-omarchy 7.2 "$test_tmp/vmlinuz" "$test_tmp/initramfs.img" >>"$test_tmp/sync.log" 2>&1 ||
+  fail "import runs" "$(cat "$test_tmp/sync.log")"
+grep -qx 'CMDLINE=root=UUID=1 rootflags=subvol=@ rw' "$test_tmp/store/current/linux-omarchy/manifest" ||
+  fail "import reads the controlled command line fixture" "$(cat "$test_tmp/store/current/linux-omarchy/manifest")"
+sync_boot env OP_LOG="$test_tmp/op.log"
+grep -q '^cp --reflink=auto .*/initramfs\.img$' "$test_tmp/op.log" ||
+  fail "import copies initramfs with --reflink=auto" "$(cat "$test_tmp/op.log")"
+! grep -q '^sync -f ' "$test_tmp/op.log" ||
+  fail "neither import nor sync calls whole-filesystem sync -f" "$(cat "$test_tmp/op.log")"
+rm -f "$test_tmp/bin/cp" "$test_tmp/bin/sync"
+pass "import uses --reflink=auto and boot-sync avoids whole-filesystem sync -f"

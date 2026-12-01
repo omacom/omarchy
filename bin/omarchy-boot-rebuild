@@ -27,12 +27,18 @@ MODULES=${OMARCHY_BOOT_MODULES:-/usr/lib/modules}
 MKINITCPIO=${OMARCHY_BOOT_MKINITCPIO:-/usr/bin/mkinitcpio}
 declare -A PREBUILT=()
 
+# Only the kernel package owns modules.builtin (pkgbase may be the aarch64 shim's, the directory
+# also the headers'); the copy kernel-modules-hook restores has no owner. Nothing owned: keep all.
 installed_kernels() {
-  local pkgbase
+  local pkgbase dir all=() owned=()
   for pkgbase in "$MODULES"/*/pkgbase; do
-    [[ -f $pkgbase ]] && printf '%s %s\n' "$(<"$pkgbase")" "$(basename "$(dirname "$pkgbase")")"
+    [[ -f $pkgbase ]] || continue
+    dir=${pkgbase%/pkgbase}
+    all+=("$(<"$pkgbase") ${dir##*/}")
+    if pacman -Qo -- "$dir/modules.builtin" &>/dev/null; then owned+=("${all[-1]}"); fi
   done
-  return 0
+  ((${#owned[@]})) || owned=("${all[@]}")
+  ((${#owned[@]} == 0)) || printf '%s\n' "${owned[@]}"
 }
 
 rebuild_limine() {
