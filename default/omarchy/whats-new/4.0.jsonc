@@ -1,0 +1,84 @@
+// What's new in Omarchy 4.0. docs/whats-new.md covers the fields, who sees
+// the tour and when, and agents/skills/release-notes.md how to draft it.
+{
+  "items": [
+    {
+      "changed": true,
+      "icon": "󰀻",
+      "title": "One menu for apps and commands",
+      "body": "Super + Space opens the Omarchy menu, which also searches your apps, so there is no separate launcher. Super + Alt + Space, which used to open the menu, opens your apps alone.",
+      "keys": "Super + Space",
+      "try": {
+        "label": "Open the menu",
+        "action": "omarchy-menu summon"
+      }
+    },
+    {
+      "changed": true,
+      "icon": "󰏫",
+      "title": "Omawrite replaces Typora",
+      "body": "Omawrite is Omarchy's own Markdown writing app, with no vaults and no plugins. It takes the Super + Shift + W that opened Typora, and it opens your Markdown files.",
+      "keys": "Super + Shift + W",
+      "when": "[[ ! -f $HOME/.local/state/omarchy/preinstalls-removed ]]",
+      "try": {
+        "label": "Open Omawrite",
+        "action": "uwsm-app -- omawrite"
+      }
+    },
+    {
+      "changed": true,
+      "icon": "",
+      "title": "Control panels replace terminal apps",
+      "body": "Super + Ctrl + A opens Audio, Super + Ctrl + B Bluetooth, Super + Ctrl + N Network, Super + Ctrl + D Display and Super + Ctrl + P Power. They take the place of the terminal apps for Wi-Fi, Bluetooth and audio."
+    },
+    {
+      "icon": "󰸌",
+      "title": "Pick a theme from previews",
+      "body": "Browse every installed theme as a row of previews, and type to filter them.",
+      "keys": "Super + Ctrl + T",
+      "try": {
+        "label": "Open themes",
+        "action": "omarchy-menu summon appearance.theme"
+      }
+    },
+    {
+      "icon": "",
+      "title": "Pick a background from previews",
+      "body": "Flip through the current theme's backgrounds, and any you've added, as a row of previews.",
+      "keys": "Super + Ctrl + W",
+      "try": {
+        "label": "Pick a background",
+        "action": "omarchy-menu summon appearance.background"
+      }
+    },
+    {
+      "icon": "󱚣",
+      "title": "Your coding agent on one key",
+      "body": "Star an agent in the agents panel to make it your default, and Super + Shift + Ctrl + A starts it in a window of its own. Until you have picked one, the key opens the panel.",
+      "keys": "Super + Shift + Ctrl + A",
+      "try": {
+        "label": "Open agents",
+        "action": "omarchy-shell shell summon omarchy.agents"
+      }
+    },
+    {
+      "icon": "󰍜",
+      "title": "Drag the bar to any edge",
+      "body": "Drag an empty stretch of the bar toward a screen edge to dock it there, and double-click empty space in the middle to cycle its background from clear to glassy to opaque.",
+      "try": {
+        "label": "Open Menu Bar",
+        "action": "omarchy-menu summon appearance.top-bar"
+      }
+    },
+    {
+      "icon": "󰍹",
+      "title": "Text size in one slider",
+      "body": "The Display panel has a text size slider that scales the shell, GTK apps and terminals together. omarchy display text size 14 sets it from a terminal.",
+      "keys": "Super + Ctrl + D",
+      "try": {
+        "label": "Open Display",
+        "action": "omarchy-shell shell summon omarchy.monitor"
+      }
+    }
+  ]
+}
