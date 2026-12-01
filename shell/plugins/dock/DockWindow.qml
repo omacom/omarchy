@@ -422,29 +422,27 @@ PanelWindow {
 
   // The dock's icons stand bare on whatever is under them, unless a backdrop
   // is chosen: a blur of the windows under the dock, or solid ground of the
-  // theme's background, as a pill around the dock or a shelf out of the
-  // screen edge. The dock does not pick one by what it is over: any choice it
-  // made was wrong on some window.
+  // theme's background, as a pill or a shelf around the dock. The dock does
+  // not pick one by what it is over: any choice it made was wrong on some
+  // window.
 
-  // The solid ones belong to the dock, and slide and dim with it.
+  // The solid ones belong to the dock, and slide and dim with it. They wrap
+  // the icons and not the slots the icons sit in, so they are slim and stand
+  // clear of the screen edge: a shelf with the corners of a panel, a pill
+  // with round ends, which need more room past the last icon to clear it.
   Rectangle {
     readonly property bool shelf: window.backdrop === "shelf"
-    // How far it runs past the dock: along it, inward of it, and toward the
-    // screen edge, where a shelf goes on past the edge and takes its rounded
-    // corners with it.
-    readonly property int pad: shelf ? Style.spacing.lg : Style.spacing.xl
-    readonly property int lift: shelf ? Style.spacing.sm : Style.spacing.xxs
-    readonly property int corner: Math.round(window.slotSize * 0.25)
-    readonly property int tail: shelf ? window.gap + corner : Style.spacing.xxs
+    readonly property int inset: window.iconInset - Style.spacing.sm
+    readonly property int past: shelf ? -inset : Style.spacing.md
 
     visible: (shelf || window.backdrop === "pill") && window.present && body.tuck < window.slotSize + window.gap
     opacity: body.opacity
     color: shelf ? Commons.Color.background : Util.alpha(Commons.Color.background, 0.94)
-    radius: shelf ? corner : Math.min(width, height) / 2
-    x: window.position === "left" ? body.x - tail : window.position === "right" ? body.x - lift : body.x - pad
-    y: window.position === "top" ? body.y - tail : window.position === "bottom" ? body.y - lift : body.y - pad
-    width: window.vertical ? body.width + lift + tail : body.width + pad * 2
-    height: window.vertical ? body.height + pad * 2 : body.height + lift + tail
+    radius: shelf ? Math.round(window.slotSize * 0.2) : Math.min(width, height) / 2
+    x: window.vertical ? body.x + inset : body.x - past
+    y: window.vertical ? body.y - past : body.y + inset
+    width: window.vertical ? body.width - inset * 2 : body.width + past * 2
+    height: window.vertical ? body.height + past * 2 : body.height - inset * 2
   }
 
   // The blur is what the dock stands on, out of focus, and no color of its
