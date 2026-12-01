@@ -1,17 +1,18 @@
 #!/bin/bash
 
-# omarchy:summary=Remove the Epic Games Launcher and its settings, caches, and game Wine prefixes.
+# omarchy:summary=Remove the Epic Games Launcher and its settings, caches, and game Wine prefixes (with any saves kept only there).
 # omarchy:requires-sudo=true
 
 set -e
 
 # Closing its window leaves the launcher running in the tray, where it would write its data back after the rm
 launcher='^/usr/lib/epic-games-launcher/EpicGamesLauncher'
-pkill -f "$launcher" || true
+pkill -u "$USER" -f "$launcher" || true
 for (( i = 0; i < 50; i++ )); do
-  pgrep -f "$launcher" >/dev/null || break
+  pgrep -u "$USER" -f "$launcher" >/dev/null || break
   sleep 0.2
 done
+pkill -KILL -u "$USER" -f "$launcher" || true
 
 omarchy-pkg-drop epic-games-launcher-bin
 
