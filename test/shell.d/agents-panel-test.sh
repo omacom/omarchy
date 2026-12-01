@@ -684,11 +684,10 @@ keyState.focusFirstChoice()
 assertDeepEqual(keyCalls, [], 'focusFirstChoice skips pointing if the panel closed before the timer fired')
 JS
 
-if compositor_reachable && command -v quickshell >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
-  run_qml_fixture agents-panel-teardown "tearing down the agents panel completes cleanly" Ui Commons
-  if grep -qE 'QQmlVMEMetaObject: Internal error|exception occurred during delayed function evaluation' "$QML_FIXTURE_LOG"; then
-    sed -n '1,220p' "$QML_FIXTURE_LOG" >&2
-    fail "tearing down the agents panel leaves no delayed QML exception"
-  fi
-  pass "tearing down the agents panel leaves no delayed QML exception"
+require_quickshell "agents panel teardown fixture"
+run_qml_fixture agents-panel-teardown "tearing down the agents panel completes cleanly" Ui Commons
+if grep -qE 'QQmlVMEMetaObject: Internal error|exception occurred during delayed function evaluation' "$QML_FIXTURE_LOG"; then
+  sed -n '1,220p' "$QML_FIXTURE_LOG" >&2
+  fail "tearing down the agents panel leaves no delayed QML exception"
 fi
+pass "tearing down the agents panel leaves no delayed QML exception"

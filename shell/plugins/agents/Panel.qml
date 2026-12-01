@@ -2009,8 +2009,14 @@ Panel {
   // needs.
   property Item pasteFieldItem: null
   readonly property Item openFocusItem: addStage === "running" && addNeedsPaste && pasteFieldItem ? pasteFieldItem : panel.loadedContent
+  Timer {
+    id: openFocusTimer
+    interval: 0
+    onTriggered: if (root.opened && root.openFocusItem) root.openFocusItem.forceActiveFocus()
+  }
   onOpenedChanged: if (!opened) {
     focusChoiceTimer.stop()
+    openFocusTimer.stop()
     openRefresh.stop()
     resetProviderDrag()
     makesOpenIndex = -1
@@ -2033,7 +2039,7 @@ Panel {
     // freed since lets it start, so it's judged again.
     if (Object.keys(localModels).some(function(id) { return localModels[id].fits === false }))
       Util.execArgv(["omarchy-models", "status", "--write"])
-    Qt.callLater(function() { if (root.openFocusItem) root.openFocusItem.forceActiveFocus() })
+    openFocusTimer.restart()
   }
 
   Timer {
