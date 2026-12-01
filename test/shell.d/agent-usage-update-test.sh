@@ -275,7 +275,7 @@ PID_FILES+=("$TERM_TREE/pids" "$TERM_TREE/stubborn")
 
 rm -rf "$usage_dir"
 env HOME="$TEST_HOME" OMARCHY_PATH="$TERM_TREE" XDG_STATE_HOME="" \
-  "$ROOT/bin/omarchy-agent-usage-update" 2>/dev/null &
+  "$ROOT/bin/omarchy-agent-usage-update" >/dev/null 2>&1 &
 updater_pid=$!
 EXTRA_PIDS+=("$updater_pid")
 
