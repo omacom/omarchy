@@ -175,12 +175,48 @@ export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 # Plymouth composed dead keys with the C locale's table.
 unset LANG LC_ALL LC_CTYPE
 
+# omarchy.splash.timeout=<seconds> (or <N>s / <N>m) powers the machine off
+# after that many idle seconds at the unlock prompt. Last occurrence wins so a
+# boot-time override can adjust or disable (0) a configured default; non-zero
+# values are clamped to 10..86400 seconds.
+parse_timeout() {
+  local token value="" mult=1
+  for token in $1; do
+    case $token in
+      omarchy.splash.timeout=*) value=${token#omarchy.splash.timeout=} ;;
+    esac
+  done
+  case $value in
+    *s) value=${value%s} ;;
+    *m) value=${value%m}; mult=60 ;;
+  esac
+  case $value in
+    "" | *[!0-9]*) return 0 ;;
+  esac
+  while [ "${value#0}" != "$value" ]; do
+    value=${value#0}
+  done
+  [ -n "$value" ] || return 0
+  if [ "${#value}" -gt 5 ]; then
+    value=86400
+  else
+    value=$((value * mult))
+    [ "$value" -gt 86400 ] && value=86400
+  fi
+  [ "$value" -lt 10 ] && value=10
+  printf '%s\n' "$value"
+}
+
 # omarchy.splash.debug on the kernel command line puts sway's debug log in
-# session.log.
+# session.log; omarchy.splash.timeout=<N> sets the unlock prompt's idle
+# poweroff deadline (ui/shell.qml).
+cmdline=$(cat /proc/cmdline)
 debug=""
-case " $(cat /proc/cmdline) " in
+case " $cmdline " in
   *" omarchy.splash.debug "*) debug=--debug ;;
 esac
+OMARCHY_SPLASH_TIMEOUT=$(parse_timeout "$cmdline")
+export OMARCHY_SPLASH_TIMEOUT
 
 # simpledrm reports no EDID, so sway defaults to scale 1 even on HiDPI panels.
 # Pick scale 2 from the framebuffer's shorter side and chassis type while on

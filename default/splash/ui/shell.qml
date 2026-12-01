@@ -43,6 +43,25 @@ ShellRoot {
   // A boot hook's message, such as a snapshot restore's (see plymouth).
   property string message: ""
 
+  // Idle poweroff while waiting at the unlock prompt, enabled by
+  // omarchy.splash.timeout=<seconds> on the kernel command line (session).
+  readonly property IdlePoweroff idle: IdlePoweroff {
+    timeoutSeconds: parseInt(Quickshell.env("OMARCHY_SPLASH_TIMEOUT") ?? "0", 10) || 0
+    active: root.phase === "password"
+    onExpired: poweroff.running = true
+  }
+  readonly property string idleWarning: idle.warningText
+  readonly property bool idleUrgent: idle.urgent
+
+  function touchActivity() {
+    idle.touch()
+  }
+
+  Process {
+    id: poweroff
+    command: ["/usr/lib/omarchy-splash/power-button"]
+  }
+
   // The theme's colors, which systemd-stub handed over from the ESP.
   readonly property var colors: theme.colors
 
