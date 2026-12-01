@@ -376,12 +376,27 @@ function runIn(scope, ...names) {
   // The decoy was focused last, so it would win any match it wrongly made.
   const windows = ['telegram-desktop-notes', 'org.telegram.desktop', 'brave-browser', 'desktop']
     .map((c, i) => ({ lastIpcObject: { class: c, title: '', address: '0x' + (i + 1), pid: 0, focusHistoryID: i } }))
-  const s = runIn({ Hyprland: { toplevels: { values: windows } } }, 'openWindows', 'mostRecent', 'windowForSource')
+  const s = runIn({ Hyprland: { toplevels: { values: windows } } }, 'openWindows', 'mostRecent', 'windowsForSource', 'windowForSource')
   const at = name => (s.windowForSource(name) || {}).wmClass
   assert.equal(at('Telegram Desktop'), 'org.telegram.desktop')
   assert.equal(at('Brave Browser'), 'brave-browser')
   assert.equal(at('Desktop'), 'desktop')
   assert.equal(at('Notes Desktop'), undefined)
+}
+
+{ // After an action the sender's window going urgent is focused, once; another
+  // app's is not, and does not spend the sender's turn.
+  const windows = ['google-chrome', 'signal']
+    .map((c, i) => ({ lastIpcObject: { class: c, title: '', address: '0x' + (i + 10).toString(16), pid: 0, focusHistoryID: i } }))
+  const calls = []
+  const s = runIn({ Hyprland: { toplevels: { values: windows }, dispatch: x => calls.push(x) },
+    raiseUntil: Date.now() + 3000, raiseFor: { pid: 0, source: '', app: 'Google Chrome' } },
+    'openWindows', 'windowsForSource', 'focusWindow', 'raiseUrgent')
+  s.raiseUrgent('b')
+  assert.equal(calls.length, 0)
+  s.raiseUrgent('a')
+  s.raiseUrgent('a')
+  assert.deepEqual(calls, ['hl.dsp.focus({window = hl.get_window("address:0xa")})'])
 }
 
 // Admission, close and replay run for real; only the ListModel, QObject
