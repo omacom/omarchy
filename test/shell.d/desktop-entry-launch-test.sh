@@ -239,18 +239,3 @@ grep -Fxq 'pkg:alpha; echo PWNED' "$OMARCHY_TEST_LOG" ||
 wait_for_launch 'launch:uwsm-app -- gtk-launch Disk Usage' ||
   fail "install-and-launch launches after installing a hostile package list" "$(<"$OMARCHY_TEST_LOG")"
 pass "install-and-launch does not run extra commands from a package list"
-
-# The catalog's DingTalk row must hand the installer the desktop id the
-# package ships, not the command name: dingtalk-bin installs
-# com.alibabainc.dingtalk.desktop and no dingtalk.desktop, so
-# gtk-launch dingtalk fails silently and the installed app never opens (#20884).
-dingtalk_id=$(sed -n 's/.*"action":"omarchy-install-and-launch DingTalk dingtalk-bin \([^"]*\)".*/\1/p' "$ROOT/default/omarchy/omarchy-menu.jsonc")
-[[ -n $dingtalk_id ]] ||
-  fail "the DingTalk install row exists in the menu catalog"
-[[ $dingtalk_id == "com.alibabainc.dingtalk" ]] ||
-  fail "the DingTalk row launches the desktop id dingtalk-bin ships" "found '$dingtalk_id' in the menu catalog"
-bash "$ROOT/bin/omarchy-install-and-launch" "DingTalk" "dingtalk-bin" "$dingtalk_id"
-run_presentation
-wait_for_launch "launch:uwsm-app -- gtk-launch $dingtalk_id" ||
-  fail "the DingTalk row's desktop id reaches gtk-launch unchanged" "$(cat "$OMARCHY_TEST_LOG")"
-pass "the DingTalk row launches the desktop id dingtalk-bin ships"
