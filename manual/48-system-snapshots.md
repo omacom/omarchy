@@ -48,7 +48,9 @@ A Limine install moves to systemd-boot when you run _Setup > Security > Secure B
 Because `/home` isn't rolled back, two things can surprise you after a restore:
 
 - **Your `~/.config` directory is kept as-is.** If you're rolling back to an earlier version of a library or application that stores its configuration files in a newer format, you'll have to sort that out manually.
-- **Omarchy's record of which migrations have run is kept too.** It lives in your home directory, so migrations that ran after the snapshot was taken stay marked as done, even though the changes they made to the root filesystem have been rolled back, and the next `omarchy update` won't run them again. So if you update again after a restore and something an earlier update had set up is still missing, that's the likely reason.
+- **Omarchy's list of which migrations have run is kept too.** It lives in your home directory, so it survives the restore. To notice that, Omarchy also keeps a record on the root filesystem of the migrations run during `omarchy update`, and a note in your home directory that it did. When a restore takes the record away and the note is still there, that migration runs again at the next `omarchy update` or `omarchy-migrate`, and says it is running again after a snapshot restore.
+
+  This does not cover a migration for which Omarchy could not write both the record and the note: one run by an older version of Omarchy, one run by hand before the first update with this feature, or one where the write failed. Those stay marked as done, even though the changes they made to the root filesystem have been rolled back. So if you update again after a restore and something an earlier update had set up is still missing, that's the likely reason.
 
 ## Snapshots are not backups
 
