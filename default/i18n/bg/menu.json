@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Фон включен"
+  },
+  "update.bootloader": {
+    "label": "Защитен буутлоудър",
+    "description": "Преминаване към systemd-boot за Secure Boot"
   }
 }

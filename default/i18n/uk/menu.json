@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Фон увімкнено"
+  },
+  "update.bootloader": {
+    "label": "Безпечний завантажувач",
+    "description": "Перейти на systemd-boot для Secure Boot"
   }
 }

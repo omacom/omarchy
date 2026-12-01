@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Hintergrund ein"
+  },
+  "update.bootloader": {
+    "label": "Sicherer Bootloader",
+    "description": "Für Secure Boot zu systemd-boot wechseln"
   }
 }

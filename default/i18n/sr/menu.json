@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Укључи позадину"
+  },
+  "update.bootloader": {
+    "label": "Безбедни покретач",
+    "description": "Пређите на systemd-boot за Secure Boot"
   }
 }

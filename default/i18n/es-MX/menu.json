@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Fondo activado"
+  },
+  "update.bootloader": {
+    "label": "Arranque seguro",
+    "description": "Cambia a systemd-boot para el arranque seguro"
   }
 }

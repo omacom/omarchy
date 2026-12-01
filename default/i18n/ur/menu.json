@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "بیک ڈراپ چالو"
+  },
+  "update.bootloader": {
+    "label": "محفوظ بوٹ لوڈر",
+    "description": "Secure Boot کے لیے systemd-boot پر منتقل ہوں"
   }
 }

@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Fundo ligado"
+  },
+  "update.bootloader": {
+    "label": "Bootloader seguro",
+    "description": "Migrar para o systemd-boot para Secure Boot"
   }
 }

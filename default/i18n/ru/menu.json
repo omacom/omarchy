@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Подложка включена"
+  },
+  "update.bootloader": {
+    "label": "Безопасный загрузчик",
+    "description": "Перейти на systemd-boot для Secure Boot"
   }
 }

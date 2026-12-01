@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Bật nền"
+  },
+  "update.bootloader": {
+    "label": "Bootloader an toàn",
+    "description": "Chuyển sang systemd-boot để dùng Secure Boot"
   }
 }

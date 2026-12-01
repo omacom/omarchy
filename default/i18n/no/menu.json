@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Bakgrunn på"
+  },
+  "update.bootloader": {
+    "label": "Sikker oppstartslaster",
+    "description": "Bytt til systemd-boot for Secure Boot"
   }
 }

@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Pozadie zapnuté"
+  },
+  "update.bootloader": {
+    "label": "Zabezpečený zavádzač",
+    "description": "Prejsť na systemd-boot pre Secure Boot"
   }
 }

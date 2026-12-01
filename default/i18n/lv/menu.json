@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Fons ieslēgts"
+  },
+  "update.bootloader": {
+    "label": "Drošs sāknētājs",
+    "description": "Pārejiet uz systemd-boot, lai izmantotu Secure Boot"
   }
 }

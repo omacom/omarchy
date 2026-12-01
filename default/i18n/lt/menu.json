@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Fonas įjungtas"
+  },
+  "update.bootloader": {
+    "label": "Saugus įkroviklis",
+    "description": "Pereiti prie systemd-boot dėl Secure Boot"
   }
 }

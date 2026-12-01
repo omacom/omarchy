@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Fon yoniq"
+  },
+  "update.bootloader": {
+    "label": "Xavfsiz yuklagich",
+    "description": "Secure Boot uchun systemd-boot ga oʻting"
   }
 }

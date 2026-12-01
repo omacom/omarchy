@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "Fundal activat"
+  },
+  "update.bootloader": {
+    "label": "Bootloader securizat",
+    "description": "Treci la systemd-boot pentru Secure Boot"
   }
 }

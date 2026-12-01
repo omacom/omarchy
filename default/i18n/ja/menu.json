@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "バックドロップ オン"
+  },
+  "update.bootloader": {
+    "label": "セキュアブートローダー",
+    "description": "Secure Boot のために systemd-boot へ移行"
   }
 }

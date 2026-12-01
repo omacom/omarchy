@@ -1492,5 +1492,9 @@
   },
   "appearance.dock.backdrop.on": {
     "label": "تشغيل الخلفية"
+  },
+  "update.bootloader": {
+    "label": "مُحمّل الإقلاع الآمن",
+    "description": "الانتقال إلى systemd-boot للإقلاع الآمن"
   }
 }
