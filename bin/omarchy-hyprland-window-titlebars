@@ -7,7 +7,10 @@
 set -euo pipefail
 
 FLAG=window-no-titlebars
-FLAG_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr/$FLAG.lua"
+# An empty XDG_STATE_HOME is unset, not a root-relative state directory.
+state_root="${XDG_STATE_HOME:-$HOME/.local/state}"
+[[ -n $state_root ]] || state_root="$HOME/.local/state"
+FLAG_FILE="$state_root/omarchy/toggles/hypr/$FLAG.lua"
 FLAG_SOURCE="$OMARCHY_PATH/default/hypr/toggles/$FLAG.lua"
 
 # The flag is the negative, so a missing file means titlebars are on.
