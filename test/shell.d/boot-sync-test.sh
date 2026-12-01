@@ -20,7 +20,12 @@ done
 [[ " $* " != *" --linux="* ]] || echo "$*" >>"$UKIFY_LOG"
 printf 'uki\n' >"$out"
 SH
-chmod +x "$test_tmp/bin/ukify"
+cat >"$test_tmp/bin/pacman" <<'SH'
+#!/bin/bash
+path=${@: -1}
+[[ $1 == "--root" && " $* " == *" --dbpath ${2%/}/var/lib/pacman -Qo -- "* && $path == "$2"/usr/lib/modules/*/modules.builtin && -f ${path%modules.builtin}.owned ]]
+SH
+chmod +x "$test_tmp/bin/ukify" "$test_tmp/bin/pacman"
 
 ns=01234567
 file_of() { echo "omarchy-$ns-$1.efi"; }
@@ -37,6 +42,7 @@ add_image() {
 install_kernel() {
   mkdir -p "$1/usr/lib/modules/$3"
   echo "$2" >"$1/usr/lib/modules/$3/pkgbase"
+  touch "$1/usr/lib/modules/$3/.owned"
 }
 
 # A snapshot of a root, pinned to an image.
@@ -80,6 +86,29 @@ sync_boot
   fail "loader.conf points at a published image of an installed kernel" "$(cat "$test_tmp/esp/loader/loader.conf"; ls "$test_tmp/esp/EFI/Linux")"
 [[ ! -d $test_tmp/store/images/lts ]] || fail "the removed kernel's unpinned image goes"
 pass "a kernel that is no longer installed leaves the default and the store"
+
+new_machine
+sync_boot
+add_snapshot "$test_tmp/top/@" 12 live
+add_image replacement linux-omarchy 7.1
+ln -sfn ../images/replacement "$test_tmp/store/current/linux-omarchy"
+rm "$test_tmp/top/@/usr/lib/modules/7.2/.owned"
+install_kernel "$test_tmp/top/@" linux-omarchy 7.1
+sync_boot
+[[ $(<"$test_tmp/esp/loader/loader.conf") == "default $(file_of replacement)" ]] ||
+  fail "loader.conf follows the installed kernel, not the snapshot-only image" "$(cat "$test_tmp/esp/loader/loader.conf")"
+[[ $(awk '$1 == "omarchy" { print $2 }' "$test_tmp/store/entries") == "$(file_of replacement)" ]] ||
+  fail "the replacement image has exactly one live entry" "$(cat "$test_tmp/store/entries")"
+pass "a restored running kernel does not keep the loader default on the old image"
+
+# A database that owns no kernel at all can't tell installed from restored, so
+# every kernel stays rather than none.
+new_machine
+rm "$test_tmp/top/@/usr/lib/modules/7.2/.owned"
+sync_boot
+[[ $(<"$test_tmp/esp/loader/loader.conf") == "default $(file_of live)" ]] ||
+  fail "a root whose database owns no kernel keeps its kernel" "$(cat "$test_tmp/esp/loader/loader.conf")"
+pass "a root whose database owns no kernel keeps every kernel"
 
 # A root that shows no kernels is a mount gone wrong: nothing is dropped.
 new_machine

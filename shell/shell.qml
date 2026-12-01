@@ -49,7 +49,7 @@ ShellRoot {
     },
     bar: {
       position: "top",
-      background: "opaque",
+      background: "none",
       layout: {
         left: [{ id: "omarchy.menu" }, { id: "omarchy.workspaces" }],
         centerBegin: [],
@@ -1986,6 +1986,13 @@ ShellRoot {
       return "ok"
     }
 
+    // ping answers while the bar and wallpaper are still loading; a restart
+    // keeps its cover up until they are there to fade into. A bar plugin that
+    // doesn't say whether it has drawn counts as drawn.
+    function desktopReady(): bool {
+      return shell.bootIntro.desktopReady && !shell.bootIntro.cover && (typeof shell.bar.drawn !== "function" || shell.bar.drawn())
+    }
+
     function applyTheme(colorsB64: string, shellB64: string): string {
       if (shell.bootIntro) shell.bootIntro.cancelTheme()
       var background = shell.firstPartyServiceFor("omarchy.background")
@@ -2128,6 +2135,12 @@ ShellRoot {
 
     function debugBarGeometry(): string {
       return JSON.stringify(shell.bar && shell.bar.debugBarGeometry ? shell.bar.debugBarGeometry() : [])
+    }
+
+    // The stretches of the bar that hold widgets, as the clear bar's text
+    // color check is handed them (Bar.widgetSpans).
+    function debugBarWidgetSpans(): string {
+      return shell.bar && shell.bar.widgetSpans ? shell.bar.widgetSpans() : ""
     }
 
     function summon(id: string, payloadJson: string): string {

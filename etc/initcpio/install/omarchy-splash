@@ -18,13 +18,8 @@ build() {
     return 1
   fi
 
-  # Untested with systemd-boot, so no image for it, whether the machine boots
-  # it or is switching to it (--managed). Integrating the two is its own work.
-  if omarchy-boot-backend --managed 2>/dev/null | grep -qx systemd-boot; then
-    error "omarchy-splash does not support systemd-boot yet"
-    return 1
-  fi
-
+  # First, so add_binary finds ICU's data library already in the image.
+  omarchy_splash_icu_stub
   map add_binary sway seatd seatd-launch quickshell
 
   # What Qt and Quickshell load at run time, which no ELF dependency names.
@@ -66,13 +61,9 @@ build() {
   # drivers/hid/hid-* and input/serio|keyboard): I2C HID, Intel THC, PS/2 and
   # I2C mice/touchpads, Synaptics RMI4, the Intel LPSS (and idma64 DMA) and
   # I2C/SMBus controllers they sit on, and Intel pinctrl for their GPIO IRQs.
-  map add_checked_modules \
-    '/drivers/hid/(i2c-hid|intel-thc-hid)/' \
-    '/drivers/input/(mouse|rmi4)/' \
-    '/drivers/mfd/intel-lpss' \
-    '/drivers/dma/idma64' \
-    '/drivers/i2c/busses/i2c-(designware|i801|piix4|amd-mp2|qcom-geni)' \
-    '/drivers/pinctrl/intel/'
+  # Combine into one pattern so all_modules scans /usr/lib/modules once.
+  add_checked_modules \
+    '/drivers/(hid/(i2c-hid|intel-thc-hid)/|input/(mouse|rmi4)/|mfd/intel-lpss|dma/idma64|i2c/busses/i2c-(designware|i801|piix4|amd-mp2|qcom-geni)|pinctrl/intel/)'
 
   # The font a shown password is drawn in (ui/Splash.qml), at its own path.
   if [[ -f $font ]]; then
@@ -106,6 +97,29 @@ build() {
   done
 
   add_runscript
+}
+
+# Qt links ICU, whose data library is 32 MiB of collation, locale and codec
+# tables the splash never reads: it runs in the C locale, and Qt draws and
+# upper-cases text with its own Unicode tables. An empty data package under the
+# same soname, as ICU's own stubdata builds, takes its place (#21107). Without
+# gcc (base-devel) the real one comes along instead.
+omarchy_splash_icu_stub() {
+  local data soname tmp
+
+  data=$(ldd "$(type -P quickshell)" | awk '$1 ~ /^libicudata\.so\.[0-9]+$/ { print $3; exit }')
+  [[ $data == /* ]] || return 0
+  soname=${data##*/}
+  tmp=$(mktemp -d) || { warning "omarchy-splash: no temporary directory; the image carries ICU's full data"; return 0; }
+
+  if icupkg new "$tmp/empty.dat" &&
+    genccode -q -a gcc -e "icudt${soname##*.}" -d "$tmp" "$tmp/empty.dat" &&
+    gcc -shared -nostdlib -Wl,-soname,"$soname" -o "$tmp/$soname" "$tmp/empty_dat.S"; then
+    add_file "$tmp/$soname" "$data" 755
+  else
+    warning "omarchy-splash: cannot build an empty $soname; the image carries ICU's full data"
+  fi
+  rm -rf "$tmp"
 }
 
 help() {
