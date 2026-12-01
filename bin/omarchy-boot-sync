@@ -616,7 +616,11 @@ render_secure_boot_entries() {
   [[ -n $live && -d $(image_dir "$live") ]] || die "no boot image stored for $preferred; run omarchy-boot-rebuild"
   verify_signed_efi "$(image_dir "$live")/vmlinuz" ||
     die "refusing to publish unsigned kernel $(image_dir "$live")/vmlinuz while Secure Boot is enabled"
-  sync_signed_loader
+  verify_signed_efi "$SIGNED_LOADER" ||
+    die "signed systemd-boot loader is missing or not trusted by $CA_PEM ($SIGNED_LOADER)"
+  if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
+    sync_signed_loader
+  fi
 
   # Render every planned profile whose image is signed by our CA; fail closed if
   # a pending restore's image is unsigned.
@@ -1007,11 +1011,6 @@ cmd_verify() {
     cmp -s "$src_dir/vmlinuz" "$ESP/omarchy-$ns/$live/vmlinuz" || { echo "Published vmlinuz differs from stored image $live" >&2; status=1; }
     cmp -s "$src_dir/initramfs.img" "$ESP/omarchy-$ns/$live/initramfs.img" || { echo "Published initramfs differs from stored image $live" >&2; status=1; }
     verify_signed_efi "$ESP/omarchy-$ns/$live/vmlinuz" || { echo "Published vmlinuz is not signed by $CA_PEM" >&2; status=1; }
-    cmp -s "$SIGNED_LOADER" "$ESP/EFI/systemd/systemd-bootx64.efi" || { echo "Published systemd-bootx64.efi differs from $SIGNED_LOADER" >&2; status=1; }
-    verify_signed_efi "$ESP/EFI/systemd/systemd-bootx64.efi" || { echo "Published systemd-bootx64.efi is not cleanly signed by $CA_PEM" >&2; status=1; }
-    if [[ -f $ESP/EFI/BOOT/BOOTX64.EFI ]] && grep -qaE 'systemd-boot|[Ll]imine' "$ESP/EFI/BOOT/BOOTX64.EFI"; then
-      cmp -s "$SIGNED_LOADER" "$ESP/EFI/BOOT/BOOTX64.EFI" || { echo "Published BOOTX64.EFI differs from $SIGNED_LOADER" >&2; status=1; }
-    fi
     if [[ -r $conf_path ]]; then
       grep -qx "linux   /omarchy-$ns/$live/vmlinuz" "$conf_path" || { echo "$conf_path has wrong linux path" >&2; status=1; }
       grep -qx "initrd  /omarchy-$ns/$live/initramfs.img" "$conf_path" || { echo "$conf_path has wrong initrd path" >&2; status=1; }
@@ -1021,6 +1020,11 @@ cmd_verify() {
       done
     fi
     if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
+      cmp -s "$SIGNED_LOADER" "$ESP/EFI/systemd/systemd-bootx64.efi" || { echo "Published systemd-bootx64.efi differs from $SIGNED_LOADER" >&2; status=1; }
+      verify_signed_efi "$ESP/EFI/systemd/systemd-bootx64.efi" || { echo "Published systemd-bootx64.efi is not cleanly signed by $CA_PEM" >&2; status=1; }
+      if [[ -f $ESP/EFI/BOOT/BOOTX64.EFI ]] && grep -qaE 'systemd-boot|[Ll]imine' "$ESP/EFI/BOOT/BOOTX64.EFI"; then
+        cmp -s "$SIGNED_LOADER" "$ESP/EFI/BOOT/BOOTX64.EFI" || { echo "Published BOOTX64.EFI differs from $SIGNED_LOADER" >&2; status=1; }
+      fi
       if ! { [[ $(grep -c '^editor ' "$ESP/loader/loader.conf" 2>/dev/null || echo 0) == "1" ]] && grep -qx 'editor no' "$ESP/loader/loader.conf" 2>/dev/null; }; then
         echo "$ESP/loader/loader.conf does not cleanly set editor no" >&2
         status=1
@@ -1139,6 +1143,8 @@ cmd_restore_stage() {
     done
     [[ -n $target_sync ]] && grep -q "effective_secure_boot" "$target_sync" ||
       die "$source predates Secure Boot support; disable Secure Boot before restoring it"
+    [[ -x $source_path/usr/bin/sbverify ]] ||
+      die "$source lacks sbsigntools (sbverify); disable Secure Boot before restoring it"
     verify_signed_efi "$(image_dir "$image")/vmlinuz" ||
       die "$source uses an unsigned kernel ($image) and cannot be restored while Secure Boot is enabled"
     verify_signed_efi "$(image_dir "$live")/vmlinuz" ||
@@ -1293,6 +1299,11 @@ cmd_restore_commit() {
   state_set backup "$backup"
   state_set backup_image "$(kv_get "$journal" PREVIOUS_IMAGE)"
   state_set backup_date "$(date '+%b %-d %H:%M')"
+  rm -rf "$STORE/previous"
+  local k
+  for k in $(sed -n 's/^\(last_signed_[^=]*\)=.*/\1/p' "$STORE/state" 2>/dev/null); do
+    state_set "$k" ""
+  done
 
   # The restored root's entry is published before the journal says done: a
   # power loss or a failed publish leaves it swapped, and the next boot's
@@ -1324,7 +1335,11 @@ check_secure_transition_ready() {
 
 cmd_secure_check() {
   check_secure_transition_ready
-  local preferred live
+  local preferred live oneshot
+  oneshot=$(efivar_string LoaderEntryOneShot)
+  if [[ $oneshot == omarchy-"$(namespace)"-*.efi* ]]; then
+    die "a one-shot UKI boot entry ($oneshot) is armed; reboot or clear it with 'sudo bootctl set-oneshot ""' before enabling Secure Boot"
+  fi
   preferred=$(preferred_kernel "$(live_root)")
   live=$(current_image "$preferred")
   [[ -n $live && -d $(image_dir "$live") ]] || die "no stored boot image for $preferred; run omarchy-boot-rebuild first"
@@ -1332,17 +1347,13 @@ cmd_secure_check() {
   verify_signed_efi "$SIGNED_LOADER" || die "signed loader $SIGNED_LOADER is missing or untrusted"
 }
 
-cmd_secure_stage() {
+cmd_secure_enable() {
   cmd_secure_check
-  # Stage and verify Type 1 files + signed loader on ESP without touching loader.conf,
-  # existing UKIs, or state (runs before NVRAM key enrollment).
+  # Stage and verify Type 1 files without touching loader.conf, the live ESP
+  # loader, existing UKIs, or state; then commit all of them together.
   OMARCHY_BOOT_DEFER_DEFAULT=1 MODE_OVERRIDE=enabled cmd_sync
   OMARCHY_BOOT_DEFER_DEFAULT=1 MODE_OVERRIDE=enabled cmd_verify
   rm -f "$STORE/pending-default"
-}
-
-cmd_secure_enable() {
-  cmd_secure_stage
   state_set secure_boot enabled
   cmd_sync
   cmd_verify
@@ -1389,7 +1400,6 @@ cmdline) assemble_cmdline "${OMARCHY_BOOT_CMDLINE_ROOT:-/}" ; echo ;;
 prefer) shift; with_lock; check_store; cmd_prefer "$@" ;;
 preferred) preferred_kernel "$([[ ${OMARCHY_BOOT_TEST:-} == "1" ]] && live_root || echo /)" ;;
 secure-check) with_lock; cmd_secure_check ;;
-secure-stage) with_lock; cmd_secure_stage ;;
 secure-enable) with_lock; cmd_secure_enable ;;
 secure-disable) with_lock; cmd_secure_disable ;;
 verify) cmd_verify ;;
