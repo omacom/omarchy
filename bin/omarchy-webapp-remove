@@ -5,6 +5,20 @@
 
 set -e
 
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  cat <<'USAGE'
+Usage: omarchy-webapp-remove [name]
+
+Remove a web app desktop launcher
+
+Arguments:
+  [name]
+
+Without a name, lets you pick a web app to remove interactively.
+USAGE
+  exit 0
+fi
+
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 OLD_ICON_DIR="$HOME/.local/share/applications/icons"
 DESKTOP_DIR="$HOME/.local/share/applications/"
