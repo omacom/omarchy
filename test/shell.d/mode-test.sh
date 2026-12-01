@@ -92,6 +92,7 @@ export PATH="$tmp_dir/stubs:$ROOT/bin:$PATH"
 
 STATE_FILE="$HOME/.local/state/omarchy/mode.json"
 NO_ANIM_FLAG="$HOME/.local/state/omarchy/toggles/hypr/no-animations.lua"
+WITHOUT_GPU_FLAG="$HOME/.local/state/omarchy/toggles/animations-without-gpu"
 BAR_FLAG="$HOME/.local/state/omarchy/toggles/bar-off"
 STAY_AWAKE_FILE="$HOME/.local/state/omarchy/indicators/stay-awake"
 USER_MODES_DIR="$HOME/.config/omarchy/modes"
@@ -112,7 +113,19 @@ run_mode() {
   ERR=$(<"$err_file")
 }
 
+cpu_session() {
+  export HYPRLAND_INSTANCE_SIGNATURE=modetest
+  mkdir -p "$XDG_RUNTIME_DIR/hypr/modetest"
+  : >"$XDG_RUNTIME_DIR/hypr/modetest/omarchy-software-rendering"
+}
+
+gpu_session() {
+  unset HYPRLAND_INSTANCE_SIGNATURE
+  rm -rf "$XDG_RUNTIME_DIR/hypr"
+}
+
 reset_world() {
+  gpu_session
   rm -rf "$HOME/.local/state/omarchy" "$HOME/.config/omarchy" "$HOME/hook.log"
   rm -rf "$S"/* "$S"/.[!.]* "$S"/..?* 2>/dev/null || true
   printf 'off\n' >"$S/dnd"
@@ -631,4 +644,97 @@ run_mode off
 expect_eq "$T" "off exit code" "$RC" "0"
 expect_eq "$T" "dnd after off" "$(<"$S/dnd")" "off"
 [[ ! -e $STATE_FILE ]] || fail "$T" "state file still exists after off"
+pass "$T"
+
+# 26. a write that changed nothing keeps its entry
+reset_world
+T="a write that changed nothing keeps its entry"
+if (( EUID == 0 )); then
+  skip "$T"
+else
+  run_mode present
+  expect_eq "$T" "present exit code" "$RC" "0"
+  expect_eq "$T" "dnd after present" "$(<"$S/dnd")" "on"
+  [[ -f $STAY_AWAKE_FILE ]] || fail "$T" "stay-awake file missing after present"
+  [[ -f $BAR_FLAG ]] || fail "$T" "bar flag missing after present"
+  chmod 555 "$HOME/.local/state/omarchy/indicators"
+  run_mode off
+  chmod 755 "$HOME/.local/state/omarchy/indicators"
+  expect_eq "$T" "first off exit code" "$RC" "1"
+  [[ $ERR == *"could not restore stay-awake"* ]] ||
+    fail "$T" "stderr missing 'could not restore stay-awake': $ERR"
+  expect_eq "$T" "state settings" "$(jq -c .settings "$STATE_FILE")" '{"stay-awake":{"prior":"off","applied":"on"}}'
+  expect_eq "$T" "dnd after first off" "$(<"$S/dnd")" "off"
+  [[ ! -e $BAR_FLAG ]] || fail "$T" "bar flag still exists after first off"
+  [[ -f $STAY_AWAKE_FILE ]] || fail "$T" "stay-awake file missing after first off"
+  run_mode off
+  expect_eq "$T" "second off exit code" "$RC" "0"
+  [[ ! -e $STAY_AWAKE_FILE ]] || fail "$T" "stay-awake file still exists after second off"
+  [[ ! -e $STATE_FILE ]] || fail "$T" "state file still exists after second off"
+  pass "$T"
+fi
+
+# 27. a set that changed nothing is reported
+reset_world
+T="a set that changed nothing is reported"
+if (( EUID == 0 )); then
+  skip "$T"
+else
+  mkdir -p "$HOME/.local/state/omarchy/indicators"
+  chmod 555 "$HOME/.local/state/omarchy/indicators"
+  write_user_preset awake $'stay-awake=on\n'
+  run_mode awake
+  chmod 755 "$HOME/.local/state/omarchy/indicators"
+  expect_eq "$T" "awake exit code" "$RC" "1"
+  [[ $ERR == *"could not set stay-awake"* ]] ||
+    fail "$T" "stderr missing 'could not set stay-awake': $ERR"
+  expect_eq "$T" "state mode" "$(jq -r .mode "$STATE_FILE")" "awake"
+  [[ ! -e $STAY_AWAKE_FILE ]] || fail "$T" "stay-awake file exists after failed set"
+  run_mode off
+  expect_eq "$T" "off exit code" "$RC" "0"
+  [[ ! -e $STATE_FILE ]] || fail "$T" "state file still exists after off"
+  pass "$T"
+fi
+
+# 28. leaving a mode restores automatic animations without the permanent toggle
+reset_world
+T="leaving a mode restores automatic animations without the permanent toggle"
+cpu_session
+write_user_preset lively $'animations=on\n'
+run_mode lively
+expect_eq "$T" "lively exit code" "$RC" "0"
+expect_eq "$T" "state animations" "$(jq -c .settings.animations "$STATE_FILE")" '{"prior":"auto","applied":"on"}'
+[[ -f $WITHOUT_GPU_FLAG ]] || fail "$T" "without-gpu flag missing after lively"
+[[ ! -e $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag exists after lively"
+run_mode off
+expect_eq "$T" "off exit code" "$RC" "0"
+[[ ! -e $WITHOUT_GPU_FLAG ]] || fail "$T" "without-gpu flag still exists after off"
+[[ ! -e $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag exists after off"
+[[ ! -e $STATE_FILE ]] || fail "$T" "state file still exists after off"
+gpu_session
+pass "$T"
+
+# 29. turning animations off from the automatic state is undone exactly
+reset_world
+T="turning animations off from the automatic state is undone exactly"
+cpu_session
+run_mode travel
+expect_eq "$T" "travel exit code" "$RC" "0"
+expect_eq "$T" "state animations" "$(jq -c .settings.animations "$STATE_FILE")" '{"prior":"auto","applied":"off"}'
+[[ -f $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag missing after travel"
+run_mode status
+expect_eq "$T" "status exit code" "$RC" "0"
+printf '%s\n' "$OUT" | grep -Fxq "animations=off (was auto)" ||
+  fail "$T" "status missing 'animations=off (was auto)': $OUT"
+run_mode off
+expect_eq "$T" "off exit code" "$RC" "0"
+[[ ! -e $WITHOUT_GPU_FLAG ]] || fail "$T" "without-gpu flag still exists after off"
+[[ ! -e $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag still exists after off"
+[[ ! -e $STATE_FILE ]] || fail "$T" "state file still exists after off"
+write_user_preset bad $'animations=auto\n'
+run_mode bad
+expect_eq "$T" "bad exit code" "$RC" "2"
+[[ $ERR == *"auto is not a value for animations"* ]] ||
+  fail "$T" "stderr missing 'auto is not a value for animations': $ERR"
+gpu_session
 pass "$T"
