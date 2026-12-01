@@ -123,8 +123,10 @@ def read_pi_key(path: Path) -> str:
   if not isinstance(entry, dict):
     return ""
   if entry.get("type") == "oauth":
-    return str(entry.get("access") or "").strip()
-  key = str(entry.get("key") or "").strip()
+    key = str(entry.get("access") or "").strip()
+  else:
+    key = str(entry.get("key") or "").strip()
+  # `$VAR` and `!command` are resolved by pi, not by this collector.
   return "" if key.startswith(("!", "$")) else key
 
 

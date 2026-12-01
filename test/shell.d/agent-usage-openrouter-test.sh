@@ -17,7 +17,6 @@ agent_sandbox
 python3 - <<'PY'
 from agent_usage_fixtures import *
 
-<<<<<<< HEAD
 KEY_URL = "https://openrouter.ai/api/v1/key"
 CREDITS_URL = "https://openrouter.ai/api/v1/credits"
 OAUTH_KEY = "sk-or-v1-" + "a" * 64
@@ -116,6 +115,8 @@ for label, entry in [
   ("$VAR key reference", {"type": "api_key", "key": "$OPENROUTER_API_KEY"}),
   ("!command key lookup", {"type": "api_key", "key": "!pass openrouter"}),
   ("empty OAuth access", {"type": "oauth", "access": "  ", "refresh": "", "key": LITERAL_KEY}),
+  ("OAuth access that is a $VAR", {"type": "oauth", "access": "$OPENROUTER_API_KEY", "refresh": ""}),
+  ("OAuth access that is a !command", {"type": "oauth", "access": "!pass openrouter", "refresh": ""}),
 ]:
   sandbox()
   write_pi_session()
