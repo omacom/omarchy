@@ -154,9 +154,6 @@ hl.config({
     -- Keep HDR displays in SDR when a window goes fullscreen. Auto-switching
     -- left SDR content looking washed out on the Pro Display XDR.
     cm_auto_hdr = 0,
-    -- Scan out all fullscreen windows directly; 2 (auto) misses games that
-    -- don't set Wayland's game content-type hint.
-    direct_scanout = 1,
   },
 
   binds = {
