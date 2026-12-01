@@ -38,7 +38,7 @@
       "title": "Dictation moved to Alt + Space",
       "body": "Tap Alt + Space to start and stop, or hold Right Alt to talk. F9 and Super + Ctrl + X keep working.",
       "keys": "Alt + Space",
-      "when": "omarchy-default-dictation >/dev/null 2>&1"
+      "when": "omarchy-cmd-present \"$(omarchy-default-dictation 2>/dev/null)\""
     },
     {
       "changed": true,
@@ -88,7 +88,7 @@
       "body": "The menus, the desktop and notifications switch right away, and apps follow as you open them.",
       "try": {
         "label": "Pick a language",
-        "action": "omarchy-menu summon setup.language"
+        "action": "omarchy-menu summon setup.region.language"
       }
     },
     {
