@@ -37,7 +37,7 @@ configure() {
   OMARCHY_PATH="$ROOT" \
   OMARCHY_SNAPPER_CONFIG_PATH="$test_tmp/etc/snapper/configs/root" \
   OMARCHY_SNAPPER_CONF_PATH="$test_tmp/etc/conf.d/snapper" \
-    bash -euo pipefail "$ROOT/install/config/snapper.sh" >/dev/null
+    "$BASH" -euo pipefail "$ROOT/install/config/snapper.sh" >/dev/null
 }
 
 configure
@@ -53,3 +53,20 @@ BOOT_BACKEND=systemd-boot configure
 grep -Fx 'systemctl enable --now snapper-cleanup.timer' "$test_tmp/calls.log" >/dev/null ||
   fail "on systemd-boot, snapshot configure enables cleanup without Limine snapshot sync" "$(cat "$test_tmp/calls.log")"
 pass "on systemd-boot, Limine snapshot sync stays off"
+
+# When snapper is not installed (e.g. non-Btrfs installs), skip cleanly instead of aborting system setup.
+no_snapper_bin="$test_tmp/no-snapper-bin"
+mkdir -p "$no_snapper_bin"
+ln -s /usr/bin/findmnt "$no_snapper_bin/findmnt"
+cp "$fake_bin/systemctl" "$no_snapper_bin/systemctl"
+: >"$test_tmp/calls.log"
+TEST_LOG="$test_tmp/calls.log" \
+PATH="$no_snapper_bin" \
+OMARCHY_SNAPPER_CONFIGURE_TEST=0 \
+OMARCHY_PATH="$ROOT" \
+OMARCHY_SNAPPER_CONFIG_PATH="$test_tmp/skip/etc/snapper/configs/root" \
+OMARCHY_SNAPPER_CONF_PATH="$test_tmp/skip/etc/conf.d/snapper" \
+  "$BASH" -euo pipefail "$ROOT/install/config/snapper.sh" >/dev/null
+[[ ! -e "$test_tmp/skip/etc/snapper/configs/root" ]] || fail "missing snapper does not write a Snapper config"
+[[ ! -s "$test_tmp/calls.log" ]] || fail "missing snapper does not enable Snapper services" "$(cat "$test_tmp/calls.log")"
+pass "missing snapper skips configuration cleanly"
