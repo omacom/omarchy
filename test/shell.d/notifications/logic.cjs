@@ -341,15 +341,18 @@ function runIn(scope, ...names) {
   const toast = fs.readFileSync(load.dir + '/Toast.qml', 'utf8')
   const library = { iconIndex: {}, themeRevision: 0, userIconsPath: '/user/icons/' }
   const scope = { card: { scene: { shell: { appLibrary: library } } }, root: library,
-    Quickshell: { iconPath: name => ['existing', 'application-x-executable'].includes(name) ? 'image://icon/' + name : '' },
+    Quickshell: { iconPath: name => ['existing', 'slack', 'application-x-executable'].includes(name) ? 'image://icon/' + name : '' },
     Util: { fileUrl: name => 'file://' + name } }
   vm.createContext(scope)
   vm.runInContext(fn('entryIcon', toast) + '\n' + fn('iconSource', fs.readFileSync(load.dir + '/../../services/AppLibrary.qml', 'utf8')), scope)
   library.iconSource = scope.iconSource
   assert.equal(scope.entryIcon('late'), '')
-  library.iconIndex = { late: '/icons/late.png', existing: '/icons/other.png' }
+  library.iconIndex = { late: '/icons/late.png', existing: '/icons/other.png', slack: '/user/icons/hicolor/scalable/apps/slack.svg' }
   assert.equal(scope.entryIcon('late'), 'file:///icons/late.png')
-  assert.equal(scope.entryIcon('existing'), 'image://icon/existing', 'the active theme still wins')
+  assert.equal(scope.entryIcon('existing'), 'image://icon/existing', 'the active theme still wins for system icons')
+  assert.equal(scope.entryIcon('slack'), 'file:///user/icons/hicolor/scalable/apps/slack.svg?theme=0', 'user icon sets override cached themed lookup')
+  library.themeRevision = 2
+  assert.equal(scope.entryIcon('slack'), 'file:///user/icons/hicolor/scalable/apps/slack.svg?theme=2', 'user icon sets bust cache on theme switch')
   assert.equal(scope.entryIcon('missing'), '', 'missing icons retain the letter/glyph fallback')
   for (const name of ['constructor', 'toString', '__proto__']) assert.equal(scope.entryIcon(name), '', name)
   assert.equal(scope.entryIcon('/icons/absolute.png'), 'file:///icons/absolute.png')

@@ -1645,10 +1645,11 @@ Panel {
     return out
   }
 
-  // The window that decides how much room is left — the fullest one, since
-  // that is what stops the next prompt.
+  // The window that decides how much room is left: the fullest of the rows,
+  // since that stops the next prompt. A model-scoped allowance only stops that
+  // model, so it rides its row without deciding.
   function bindingWindow(p) {
-    var windows = limitWindows(p)
+    var windows = displayWindows(p)
     var best = null
     for (var i = 0; i < windows.length; i++) {
       if (!best || windows[i].percent > best.percent) best = windows[i]
@@ -3289,13 +3290,12 @@ Panel {
         spacing: Style.space(6)
 
         // Opens the coding agent made for this subscription: Codex for OpenAI,
-        // Claude Code for Anthropic. The default's line shows its star here
-        // instead until it's engaged.
+        // Claude Code for Anthropic.
         PanelActionButton {
           outlined: true
           id: sectionLaunch
           anchors.verticalCenter: parent.verticalCenter
-          visible: root.launches(section.provider) && (section.engaged || !sectionStar.on)
+          visible: root.launches(section.provider)
           iconText: "󰞷"
           tooltipText: Commons.I18n.t("agents.launchHarness").arg(root.lineName(section.provider))
           foreground: root.foreground
@@ -3439,9 +3439,9 @@ Panel {
           anchors.verticalCenter: parent.verticalCenter
           visible: root.defaultIdFor(section.provider) !== "" && !(on && section.engaged)
           readonly property bool on: root.starred(section.provider, section.account)
-          // The default's star shows only at rest, in place of its buttons;
-          // another shows when it's engaged, and keeps its place either way so
-          // the terminal button doesn't move.
+          // The default's star shows only at rest; another shows when it's
+          // engaged, and keeps its place either way so the terminal button
+          // doesn't move.
           readonly property bool shown: on || section.engaged
           opacity: shown ? 1 : 0
           enabled: shown
@@ -3462,7 +3462,7 @@ Panel {
           outlined: true
           anchors.verticalCenter: parent.verticalCenter
           visible: section.engaged && !section.makesOpen && root.removable(section.provider)
-          iconText: "󰅙"
+          iconText: "󰅚"
           tooltipText: section.local && section.local.host !== ""
             ? Commons.I18n.t("agents.unlink")
             : Commons.I18n.t("common.delete")
