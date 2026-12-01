@@ -167,7 +167,7 @@ out_ctrlc=$({
   printf 'echo DONE rc=$?\n'
   command sleep 0.3
   printf 'exit\n'
-} | script -qec "bash --rcfile '$fake_dir/rcfile' -i" /dev/null | tr -d '\r')
+} | HOME="$fake_dir" HISTFILE="$fake_dir/bash_history" script -qec "bash --rcfile '$fake_dir/rcfile' -i" /dev/null | tr -d '\r')
 
 for pid in "${worker_pids[@]}"; do
   wait "$pid" || fail "parallel ssh-reconnect worker exited cleanly"
