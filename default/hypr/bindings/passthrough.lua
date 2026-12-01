@@ -85,6 +85,16 @@ local function toggle_passthrough()
   end
 end
 
+o.passthrough = {
+  enable = function()
+    enter_passthrough(true)
+  end,
+  disable = function()
+    exit_passthrough(true)
+  end,
+  toggle = toggle_passthrough,
+}
+
 o.bind_commands[toggle_passthrough] = "omarchy-hyprland-keyboard-passthrough toggle"
 o.bind(CHORD, "Toggle keyboard passthrough", toggle_passthrough)
 

@@ -30,19 +30,35 @@ set_submap() {
   fi
 }
 
+run_passthrough() {
+  local action="$1"
+
+  if hyprctl eval "assert(o and o.passthrough and o.passthrough.$action)()" >/dev/null 2>&1; then
+    return 0
+  fi
+
+  case "$action" in
+    enable) set_submap passthrough on ;;
+    disable) set_submap reset off ;;
+    toggle)
+      if [[ $(hyprctl submap 2>/dev/null) == "passthrough" ]]; then
+        set_submap reset off
+      else
+        set_submap passthrough on
+      fi
+      ;;
+  esac
+}
+
 case "${1:-toggle}" in
   on)
-    set_submap passthrough on
+    run_passthrough enable
     ;;
   off)
-    set_submap reset off
+    run_passthrough disable
     ;;
   toggle)
-    if [[ $(hyprctl submap 2>/dev/null) == "passthrough" ]]; then
-      set_submap reset off
-    else
-      set_submap passthrough on
-    fi
+    run_passthrough toggle
     ;;
   notify)
     if [[ ${2:-} == "on" || ${2:-} == "off" ]]; then

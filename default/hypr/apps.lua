@@ -23,6 +23,7 @@ local modules = {
   "telegram",
   "terminals",
   "webcam-overlay",
+  "windows-vm",
 }
 
 for _, name in ipairs(modules) do
