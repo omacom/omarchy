@@ -1483,5 +1483,14 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Backdrop ng Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Naka-off ang Backdrop"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Naka-on ang Backdrop"
   }
 }
