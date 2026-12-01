@@ -5,6 +5,8 @@
 
 set -e
 
+echo "Removing Epic Games Launcher..."
+
 # Closing its window leaves the launcher running in the tray, where it would write its data back after the rm
 launcher='^/usr/lib/epic-games-launcher/EpicGamesLauncher'
 pkill -u "$USER" -f "$launcher" || true
