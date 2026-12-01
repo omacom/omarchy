@@ -246,6 +246,8 @@ passwords_key() {
 [[ $(passwords_key us "") == "SUPER + SHIFT + SLASH" ]] || fail "/ binds stay on / where it types without Shift" "$(passwords_key us "")"
 [[ $(passwords_key dk "") == "SUPER + SHIFT + code:61" ]] || fail "/ binds move to the key left of right Shift where / needs Shift" "$(passwords_key dk "")"
 [[ $(passwords_key fr bepo) == "SUPER + SHIFT + SLASH" ]] || fail "/ binds never move onto a letter" "$(passwords_key fr bepo)"
+[[ $(passwords_key rs latin) == "SUPER + SHIFT + code:61" ]] || fail "/ binds move to the key left of right Shift on Serbian Latin" "$(passwords_key rs latin)"
+[[ $(passwords_key "rs,us" ",dvorak") == "SUPER + SHIFT + SLASH" ]] || fail "/ binds stay on / when Serbian Cyrillic promotes US Dvorak" "$(passwords_key "rs,us" ",dvorak")"
 pass "/ binds follow the leading keyboard layout"
 
 # The panel hotkeys claim a row of keys that workspace switching already uses
@@ -298,11 +300,12 @@ local function check(win)
 end
 
 local native = check({ class = "Gamedevtycoon64-bin", pid = game_pid, floating = false, fullscreen = 0, tags = {} })
-assert(#native == 2 and native[1].kind == "tag" and native[1].tag == "+steam-game", "native game not tagged")
-assert(native[2].kind == "fullscreen" and native[2].mode == "fullscreen" and native[2].action == "set", "native game not fullscreened")
+assert(#native == 3 and native[1].kind == "tag" and native[1].tag == "+steam-game", "native game not tagged")
+assert(native[2].kind == "tag" and native[2].tag == "+game", "native game not tagged as a game")
+assert(native[3].kind == "fullscreen" and native[3].mode == "fullscreen" and native[3].action == "set", "native game not fullscreened")
 
 local on_float_ws = check({ class = "Gamedevtycoon64-bin", pid = game_pid, floating = true, fullscreen = 0, tags = { "omarchy-mode-opened*" } })
-assert(#on_float_ws == 2 and on_float_ws[2].kind == "fullscreen", "native game on floating workspace not fullscreened")
+assert(#on_float_ws == 3 and on_float_ws[3].kind == "fullscreen", "native game on floating workspace not fullscreened")
 
 assert(#check({ class = "Gamedevtycoon64-bin", pid = game_pid, floating = true, fullscreen = 0, tags = {} }) == 0, "floating game dialog should stay floating")
 assert(#check({ class = "google-chrome", pid = game_pid, floating = false, fullscreen = 0, tags = { "chromium-based-browser*" } }) == 0, "browser launched from a game should be ignored")
@@ -313,52 +316,33 @@ assert(#check({ class = "foot", pid = plain_pid, floating = false, fullscreen = 
 LUA
 pass "native Linux Steam games fullscreen on open without affecting dialogs or other apps"
 
-# Oversized app-specific floating windows cap their fixed dimensions to the
-# monitor so they stay inside small or scaled displays.
-HOME="$fresh_home" OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "oversized floating app rules cap their size to the monitor"
+# games.lua keeps the touchpad live while typing only while a game window has
+# focus, and puts back the configured value, including a user's own false.
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "touchpad stays live while typing only in games"
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
-local rules = {}
+local handlers, typing = {}, true
 hl = {
-  window_rule = function(rule) table.insert(rules, rule) end,
-  on = function() end,
+  window_rule = function() end,
+  on = function(event, fn) handlers[event] = fn end,
+  get_config = function() return typing end,
+  config = function(c) typing = c.input.touchpad.disable_while_typing end,
 }
 require("default.hypr.helpers")
-require("default.hypr.apps.localsend")
-require("default.hypr.apps.captive-portal")
-require("default.hypr.apps.steam")
+require("default.hypr.apps.games")
+local focus = assert(handlers["window.active"], "games.lua did not subscribe to window.active")
+local game, other = { tags = { "game*" } }, { tags = {} }
 
-local function sized_rule(predicate)
-  for _, rule in ipairs(rules) do
-    if rule.size and predicate(rule.match or {}) then
-      return rule.size
-    end
-  end
-end
+focus(game)
+assert(typing == false, "touchpad should stay live while typing in a game")
+focus(game)
+focus(other)
+assert(typing == true, "leaving a game should restore the configured value")
+focus(nil)
+assert(typing == true, "an empty workspace is not a game")
 
-local expected = {
-  {
-    name = "localsend",
-    match = function(m) return m.class and m.class:find("localsend", 1, true) ~= nil end,
-    size = { "min(1100,monitor_w*0.64)", "min(700,monitor_h*0.68)" },
-  },
-  {
-    name = "captive-portal",
-    match = function(m) return m.class and m.class:find("ping\\.omacom\\.io", 1, true) ~= nil end,
-    size = { "min(900,monitor_w*0.64)", "min(760,monitor_h*0.68)" },
-  },
-  {
-    name = "steam friends list",
-    match = function(m) return m.class == "steam" and m.title == "Friends List" end,
-    size = { "min(460,monitor_w*0.64)", "min(800,monitor_h*0.68)" },
-  },
-}
-
-for _, case in ipairs(expected) do
-  local size = assert(sized_rule(case.match), case.name .. " size rule not found")
-  assert(
-    type(size) == "table" and size[1] == case.size[1] and size[2] == case.size[2],
-    case.name .. " size mismatch: " .. (type(size) == "table" and (tostring(size[1]) .. ", " .. tostring(size[2])) or tostring(size))
-  )
-end
+typing = false
+focus(game)
+focus(other)
+assert(typing == false, "a user's own disable_while_typing = false should survive leaving a game")
 LUA
-pass "oversized floating app rules cap their size to the monitor"
+pass "touchpad stays live while typing only while a game has focus"

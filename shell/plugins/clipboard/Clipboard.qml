@@ -20,10 +20,15 @@ Item {
   property bool historyReady: false
   property bool historyLoaded: false
   property var pendingEntries: []
+  property var persistableEntry: null
+  property string expectingPersistedKey: ""
+  property bool textWatcherEmpty: false
+  property bool imageWatcherEmpty: false
 
   property string historyPath: Quickshell.env("HOME") + "/.local/state/omarchy/clipboard-history.json"
   readonly property string imageDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy/clipboard-images"
   property string captureScript: root.omarchyPath + "/shell/plugins/clipboard/capture.sh"
+  property string persistScript: root.omarchyPath + "/shell/plugins/clipboard/persist.sh"
   property string sweepScript: root.omarchyPath + "/shell/plugins/clipboard/sweep.sh"
   // Shares the [menu] surface tokens — themes that style the menu also
   // style the clipboard. Selected-row colors composed in the
@@ -145,8 +150,77 @@ Item {
     if (root.opened) root.rebuildDisplay()
   }
 
+  function inHistory(key) {
+    return root.history.some(function(entry) { return ClipboardHistory.entryKey(entry) === key })
+  }
+
+  // Text goes over stdin as JSON so it stays out of argv and keeps its NUL bytes.
+  function persistEntry(entry) {
+    var isText = entry.type === "text"
+    root.expectingPersistedKey = ClipboardHistory.entryKey(entry)
+    persistProc.payload = isText ? JSON.stringify(entry.text) : ""
+    persistProc.stdinEnabled = isText
+    persistProc.command = isText ? [root.persistScript, "text"] : [root.persistScript, "image", entry.mime, entry.path]
+    persistProc.running = true
+  }
+
+  function handleWatcherEmpty(source) {
+    if (source === "text") root.textWatcherEmpty = true
+    else if (source === "image") root.imageWatcherEmpty = true
+    else return
+
+    if ((textWatchProc.running && !root.textWatcherEmpty) ||
+        (imageWatchProc.running && !root.imageWatcherEmpty)) {
+      return
+    }
+
+    root.textWatcherEmpty = false
+    root.imageWatcherEmpty = false
+
+    // An entry deleted since it was copied is not brought back by its app closing,
+    // and a restore cannot start while one is running, so it must not expect an echo.
+    var entry = root.persistableEntry
+    root.persistableEntry = null
+    if (entry && !persistProc.running && root.inHistory(ClipboardHistory.entryKey(entry))) root.persistEntry(entry)
+  }
+
   function addClipboardJson(line) {
-    root.addClipboardEntry(ClipboardHistory.parseEntryJson(line))
+    var raw = String(line || "").trim()
+    if (!raw) return
+
+    var parsed
+    try { parsed = JSON.parse(raw) } catch (e) { return }
+    if (!parsed || typeof parsed !== "object") return
+
+    if (parsed.type === "empty") {
+      root.handleWatcherEmpty(parsed.source)
+      return
+    }
+
+    // A sensitive, blank or failed copy is not an entry, and leaves nothing to restore.
+    var normalized = ClipboardHistory.normalizeEntry(parsed)
+    if (!normalized) {
+      root.persistableEntry = null
+      return
+    }
+
+    var key = ClipboardHistory.entryKey(normalized)
+    if (normalized.type === "text") root.textWatcherEmpty = false
+    else if (normalized.type === "image") root.imageWatcherEmpty = false
+
+    // Our own wl-copy comes back through the watchers: it must not re-arm, and an
+    // entry deleted while its restore was in flight must not come back into history.
+    var isPersistedEcho = key === root.expectingPersistedKey
+    root.expectingPersistedKey = ""
+
+    if (!isPersistedEcho) {
+      root.persistableEntry = normalized
+    } else if (!root.inHistory(key)) {
+      root.pruneRemovedImages([normalized], root.history)
+      return
+    }
+
+    root.addClipboardEntry(normalized)
   }
 
   function requestClearHistory() {
@@ -377,7 +451,10 @@ Item {
   Process {
     id: textWatchProc
     command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "text", "--watch", root.captureScript, "text"]
-    onExited: watchRestartTimer.restart()
+    onExited: {
+      root.textWatcherEmpty = false
+      watchRestartTimer.restart()
+    }
     stdout: SplitParser {
       onRead: function(data) { root.addClipboardJson(data) }
     }
@@ -386,10 +463,29 @@ Item {
   Process {
     id: imageWatchProc
     command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "image/png", "--watch", root.captureScript, "image/png"]
-    onExited: watchRestartTimer.restart()
+    onExited: {
+      root.imageWatcherEmpty = false
+      watchRestartTimer.restart()
+    }
     stdout: SplitParser {
       onRead: function(data) { root.addClipboardJson(data) }
     }
+  }
+
+  // Re-offers the dropped selection via persist.sh after the source app exits,
+  // only when the live Wayland clipboard is still empty. A restore that was
+  // skipped or failed has no echo to wait for.
+  Process {
+    id: persistProc
+    property string payload: ""
+    onStarted: {
+      if (stdinEnabled) {
+        write(payload)
+        payload = ""
+        stdinEnabled = false
+      }
+    }
+    onExited: function(exitCode) { if (exitCode !== 0) root.expectingPersistedKey = "" }
   }
 
   // A watcher that dies takes clipboard history with it, silently: copying still
