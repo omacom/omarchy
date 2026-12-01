@@ -494,6 +494,7 @@ function newCapacityScope() {
     Style: { space: n => n, duration: n => n },
     departureDeadline: { running: false, start() {}, restart() {} },
     holding: () => s.pointerHolding === true,
+    playArrivalSound: () => {},
     snapshot: () => ({}), deckHeight: 0, retarget: () => {}, land: () => {}, layout: { placements: {} }, layoutWith: () => ({ placements: {} }),
   }
   // Bare QML properties and service-qualified accesses are the same object.
@@ -847,7 +848,8 @@ const summaries = rows => Array.from(rows, row => row.summary)
   const other = s.fakeNotification(9, 'Other app')
   other.appName = 'Other'
   s.admit(other, ...[1, 2, 3, 4, 5].map(id => s.fakeNotification(id, 'Card ' + id)))
-  Object.assign(s, { Layout, gap: 6, targetDisplayName: 'fixture-display', marginsFor: () => ({ top: 10, right: 10, bottom: 10, left: 10 }),
+  s.focusedDisplayName = 'fixture-display'
+  Object.assign(s, { Layout, gap: 6, marginsFor: () => ({ top: 10, right: 10, bottom: 10, left: 10 }),
     Quickshell: { screens: [{ name: 'fixture-display', height: 300 }] }, keyboardMode: true, keyboardRejected: {} })
   runIn(s, 'layoutWith', 'liveRows', 'reachable', 'moveSelection', 'keepSelectionInReach', 'keyboardOrder')
   for (const row of s.toasts.rows) s.heights[row.key] = 100
@@ -1442,7 +1444,7 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
     settled() {},
     keepSelectionInReach() {},
   })
-  runIn(s, 'at', 'layoutWith', 'snapshot', 'commit', 'retarget', 'land', 'landed', 'queueSize', 'flushSizes', 'applySizes', 'noteSize')
+  runIn(s, 'at', 'liveRows', 'layoutWith', 'snapshot', 'commit', 'retarget', 'land', 'landed', 'queueSize', 'flushSizes', 'applySizes', 'noteSize')
   let notifyingPlacements = false, reentrantReads = 0, rev = 0, retargetCalls = 0
   const baseRetarget = s.retarget
   s.retarget = function(...args) { retargetCalls++; return baseRetarget.apply(this, args) }

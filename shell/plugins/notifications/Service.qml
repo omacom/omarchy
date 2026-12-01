@@ -551,7 +551,7 @@ Item {
   }
 
   function at(key, what) {
-    var target = placements[key]
+    var target = service.placements[key]
     if (!target) return 0
     var to = target[what]
     if (t >= 1) return to
@@ -567,7 +567,7 @@ Item {
   // the new target, so "was" and "to" would match and nothing would move.
   function snapshot() {
     var snap = {}
-    for (var key in placements)
+    for (var key in service.placements)
       snap[key] = { y: at(key, "y"), scale: at(key, "scale"),
                     opacity: at(key, "opacity"), height: at(key, "height"),
                     width: at(key, "width") }
