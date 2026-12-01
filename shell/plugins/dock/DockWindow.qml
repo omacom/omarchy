@@ -467,8 +467,22 @@ PanelWindow {
     function look() {
       if (!dense || !window.shown || !window.screen || body.tuck < window.slotSize + window.gap) return
       looking = true
+      take()
+    }
+    function take() {
       lookLimit.restart()
       beneath.captureSource = window.screen
+    }
+    // A dock put on another edge has a still of the edge it left. It goes
+    // off the screen at once and comes out at the new edge as it does when
+    // called, once its window and the preview of the move have settled there.
+    function arrive() {
+      grounded = false
+      requestPaint()
+      if (!dense || !window.shown || !window.screen) return
+      looking = true
+      body.hideAtOnce()
+      arriving.restart()
     }
     // The fill turns to the still as soon as it is in, which is what has the
     // strip drawn out of it. The still is a whole screen of pixels, kept no
@@ -504,7 +518,7 @@ PanelWindow {
     onHeightChanged: requestPaint()
     Connections {
       target: window
-      function onPositionChanged() { mist.requestPaint() }
+      function onPositionChanged() { mist.arrive() }
       function onOverWindowsChanged() { mist.placeDense() }
       function onShownChanged() { mist.placeDense() }
       function onTuckedChanged() { if (!window.tucked) mist.look() }
@@ -579,6 +593,12 @@ PanelWindow {
       mist.lookDone(true)
     }
     onStopped: if (mist.looking) mist.lookDone(false)
+  }
+
+  Timer {
+    id: arriving
+    interval: 50
+    onTriggered: mist.take()
   }
 
   // A reveal never waits on a still that does not come.
@@ -669,6 +689,11 @@ PanelWindow {
       } else {
         tuck = tuckTarget
       }
+    }
+
+    function hideAtOnce() {
+      tuckMotion.stop()
+      tuck = window.slotSize + window.gap
     }
 
     function catchUpTuck() {
