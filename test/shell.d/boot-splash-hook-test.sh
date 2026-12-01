@@ -107,4 +107,60 @@ else
   output=$(LD_LIBRARY_PATH="$test_tmp/image" quickshell --version 2>&1) ||
     fail "Quickshell starts with the empty ICU data library" "$output"
   pass "builds an empty ICU data library Quickshell starts with"
+
+  # The splash's own password field, in the C locale the splash runs in, with
+  # the empty data: typing, case mapping and line breaking stay Qt's own.
+  qml_test_runner=/usr/lib/qt6/bin/qmltestrunner
+  if [[ ! -x $qml_test_runner ]]; then
+    skip "qt6 qmltestrunner not found; skipping the splash's text with the empty ICU data library"
+  else
+    LD_LIBRARY_PATH="$test_tmp/image" ldd "$qml_test_runner" | grep -Fq "=> $stub " ||
+      fail "qmltestrunner loads the empty ICU data library" "$(LD_LIBRARY_PATH="$test_tmp/image" ldd "$qml_test_runner")"
+    cat >"$test_tmp/tst_icu.qml" <<QML
+import QtQuick
+import QtTest
+import "file://$ROOT/default/splash/ui"
+
+TestCase {
+  name: "EmptyIcuData"
+  when: windowShown
+
+  Password { id: password; editable: true }
+
+  TextInput {
+    id: input
+    width: 200
+    height: 20
+    focus: true
+    echoMode: TextInput.Password
+    onTextChanged: {
+      if (text === "") return
+      password.append(text)
+      text = ""
+    }
+  }
+
+  Text {
+    id: words
+    width: 120
+    wrapMode: Text.WordWrap
+    text: "pässwörd ПАРОЛЬ 密码密码密码 كلمة المرور Ελληνικά"
+  }
+
+  function test_text() {
+    input.forceActiveFocus()
+    keyClick(Qt.Key_A)
+    keyClick(Qt.Key_B)
+    password.append("ö密ж")
+    compare(password.text, "abö密ж")
+    compare("ärger ελλάδα".toUpperCase(), "ÄRGER ΕΛΛΆΔΑ")
+    verify(words.lineCount > 1, "multilingual text wraps")
+    verify(words.implicitWidth > 0, "multilingual text lays out")
+  }
+}
+QML
+    output=$(env -u ICU_DATA LD_LIBRARY_PATH="$test_tmp/image" LC_ALL=C QT_QPA_PLATFORM=offscreen "$qml_test_runner" -input "$test_tmp/tst_icu.qml" -o -,txt 2>&1) ||
+      fail "the splash's password field types, case-maps and wraps text with the empty ICU data library" "$output"
+    pass "the splash's password field types, case-maps and wraps text with the empty ICU data library"
+  fi
 fi
