@@ -389,6 +389,8 @@ if cmd[:1] == ["devices"]:
         print("Device AA:BB:CC:DD:EE:03 JBL Go 3")
     if not filt:
         print("Device AA:BB:CC:DD:EE:04 AA-BB-CC-DD-EE-04")
+        print("Device AA:BB:CC:DD:EE:05 JBL Go 3")
+        print("Device AA:BB:CC:DD:EE:06 Lone Tracker")
     raise SystemExit(0)
 
 if cmd[:1] == ["info"] and len(cmd) >= 2:
@@ -432,6 +434,26 @@ if cmd[:1] == ["info"] and len(cmd) >= 2:
         print("\tPaired: no")
         print("\tTrusted: no")
         print("\tConnected: no")
+        raise SystemExit(0)
+    if mac == "AA:BB:CC:DD:EE:05":
+        print("Device AA:BB:CC:DD:EE:05 (random)")
+        print("\tName: JBL Go 3")
+        print("\tAlias: JBL Go 3")
+        print("\tPaired: no")
+        print("\tBonded: no")
+        print("\tTrusted: no")
+        print("\tConnected: no")
+        print("\tUUID: Google (0000fe2c-0000-1000-8000-00805f9b34fb)")
+        raise SystemExit(0)
+    if mac == "AA:BB:CC:DD:EE:06":
+        print("Device AA:BB:CC:DD:EE:06 (random)")
+        print("\tName: Lone Tracker")
+        print("\tAlias: Lone Tracker")
+        print("\tPaired: no")
+        print("\tBonded: no")
+        print("\tTrusted: no")
+        print("\tConnected: no")
+        print("\tUUID: Google (0000fe2c-0000-1000-8000-00805f9b34fb)")
         raise SystemExit(0)
     print(f"Device {mac} not available")
     raise SystemExit(1)
@@ -584,13 +606,15 @@ out=$(bt_cli list --json)
 python3 - "$out" <<'PY'
 import json, sys
 devs = json.loads(sys.argv[1])
-assert [d["label"] for d in devs] == ["AirPods Pro", "MX Master 3S", "JBL Go 3"], devs
+assert [d["label"] for d in devs] == ["AirPods Pro", "MX Master 3S", "JBL Go 3", "Lone Tracker"], devs
+assert "AA:BB:CC:DD:EE:05" not in {d["address"] for d in devs}, devs
 PY
 out=$(bt_cli list --all --json)
 python3 - "$out" <<'PY'
 import json, sys
 devs = json.loads(sys.argv[1])
-assert len(devs) == 4 and any(d["address"] == "AA:BB:CC:DD:EE:04" for d in devs), devs
+addrs = {d["address"] for d in devs}
+assert len(devs) == 6 and "AA:BB:CC:DD:EE:04" in addrs and "AA:BB:CC:DD:EE:05" in addrs, devs
 PY
 out=$(bt_cli list --connected --json)
 python3 - "$out" <<'PY'

@@ -22,6 +22,7 @@ import re
 import subprocess
 import sys
 import time
+from typing import NamedTuple
 
 USAGE = """\
 Usage: omarchy bluetooth [--json] <command> [args...]
@@ -46,7 +47,37 @@ scan uses the default adapter.
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
 DEVICE_PATH_RE = re.compile(r"^/org/bluez/hci[0-9]+/dev_([0-9A-F]{2}_){5}[0-9A-F]{2}$")
-UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+UUID_PATTERN = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+UUID_RE = re.compile(rf"^{UUID_PATTERN}$")
+UUID_IN_PARENS_RE = re.compile(rf"\(({UUID_PATTERN})\)\s*$")
+
+FAST_PAIR_UUID = "0000fe2c-0000-1000-8000-00805f9b34fb"
+FUNCTIONAL_PROFILE_UUIDS = frozenset({
+    "00001108-0000-1000-8000-00805f9b34fb",  # Headset (HSP)
+    "0000110a-0000-1000-8000-00805f9b34fb",  # Audio Source (A2DP)
+    "0000110b-0000-1000-8000-00805f9b34fb",  # Audio Sink (A2DP)
+    "0000110c-0000-1000-8000-00805f9b34fb",  # A/V Remote Control Target (AVRCP)
+    "0000110e-0000-1000-8000-00805f9b34fb",  # A/V Remote Control (AVRCP)
+    "0000111e-0000-1000-8000-00805f9b34fb",  # Handsfree (HFP)
+    "00001124-0000-1000-8000-00805f9b34fb",  # Classic HID
+    "00001812-0000-1000-8000-00805f9b34fb",  # BLE HID (HOGP)
+    "0000184e-0000-1000-8000-00805f9b34fb",  # Audio Stream Control (ASCS)
+    "0000184f-0000-1000-8000-00805f9b34fb",  # Broadcast Audio Scan (BASS)
+    "00001850-0000-1000-8000-00805f9b34fb",  # Published Audio Capabilities (PACS)
+    "00001851-0000-1000-8000-00805f9b34fb",  # Basic Audio Announcement (BAP)
+    "00001852-0000-1000-8000-00805f9b34fb",  # Broadcast Audio Announcement (BAP)
+    "00001853-0000-1000-8000-00805f9b34fb",  # Common Audio Service (CAS)
+    "00001854-0000-1000-8000-00805f9b34fb",  # Hearing Access Service (HAS)
+    "00001855-0000-1000-8000-00805f9b34fb",  # Telephony and Media Audio (TMAS)
+    "00001856-0000-1000-8000-00805f9b34fb",  # Public Broadcast Profile (PBP)
+    "0000fdf0-0000-1000-8000-00805f9b34fb",  # Audio Streaming for Hearing Aids (ASHA)
+})
+
+
+class DeviceRecord(NamedTuple):
+    info: dict
+    fast_pair_beacon: bool
+>>>>>>> 2b92682a6 (Filter duplicate Bluetooth Fast Pair beacons in omarchy-bluetooth)
 
 
 class UsageError(Exception):
@@ -219,7 +250,15 @@ def wait_powered_off() -> None:
         time.sleep(0.15)
 
 
-def read_device_info(address: str, fallback_name: str = "") -> dict | None:
+def is_fast_pair_beacon(info: dict, uuids: set[str]) -> bool:
+    if info["connected"] or info["paired"] or info["bonded"] or info["trusted"]:
+        return False
+    if info["icon"]:
+        return False
+    return FAST_PAIR_UUID in uuids and not (uuids & FUNCTIONAL_PROFILE_UUIDS)
+
+
+def _read_device_record(address: str, fallback_name: str = "") -> DeviceRecord | None:
     addr = normalize_mac(address)
     proc = bt_cmd(["info", addr], timeout=5)
     text = strip_ansi(proc.stdout)
@@ -240,6 +279,7 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
         "battery": None,
         "profiles": [],
     }
+    uuids: set[str] = set()
     for line in text.splitlines():
         s = line.strip()
         if ":" not in s:
@@ -268,6 +308,9 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
         elif k == "Battery Percentage":
             info["battery"] = parse_paren_int(v)
         elif k == "UUID":
+            m_uuid = UUID_IN_PARENS_RE.search(v)
+            if m_uuid:
+                uuids.add(m_uuid.group(1).lower())
             prof = re.sub(r"\s*\([0-9a-fA-F-]+\)\s*$", "", v).strip()
             if prof and prof not in info["profiles"]:
                 info["profiles"].append(prof)
@@ -276,9 +319,10 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
     if not info["alias"]:
         info["alias"] = info["name"] or fallback_name or addr
     info["label"] = info["name"] or info["alias"] or addr
-    return info
+    return DeviceRecord(info=info, fast_pair_beacon=is_fast_pair_beacon(info, uuids))
 
 
+<<<<<<< HEAD
 # bluetoothctl only sees its default controller, so a device that belongs to a
 # second adapter (a USB dongle next to the built-in one) is invisible to it.
 # Those devices are read and driven over D-Bus instead. The default controller
@@ -426,6 +470,11 @@ def list_devices(**kwargs) -> list[dict]:
     return [info for info, _path in collect_devices(**kwargs)]
 
 
+def read_device_info(address: str, fallback_name: str = "") -> dict | None:
+    record = _read_device_record(address, fallback_name=fallback_name)
+    return record.info if record is not None else None
+
+
 def collect_devices(
     *,
     include_unnamed: bool = False,
@@ -447,16 +496,18 @@ def collect_devices(
             seen.add(addr)
             fallback_name = (m.group(2) or "").strip()
             try:
-                info = read_device_info(addr, fallback_name=fallback_name)
+                record = _read_device_record(addr, fallback_name=fallback_name)
             except RuntimeError:
                 if strict:
                     raise
-                info = None
-            if info is None:
+                record = None
+            if record is None:
                 continue
+            info = record.info
             known = info["connected"] or info["paired"] or info["trusted"]
             if not include_unnamed and not known and not has_human_name(info["name"], info["alias"]):
                 continue
+            info["_fast_pair"] = record.fast_pair_beacon
             devices.append((info, None))
 
     by_address = {d["address"]: i for i, (d, _p) in enumerate(devices)}
@@ -473,6 +524,13 @@ def collect_devices(
         elif device_rank(info) > device_rank(devices[existing][0]):
             devices[existing] = (info, path)
 
+    if not include_unnamed:
+        named = {d["label"].lower() for d, _p in devices if not d.get("_fast_pair")}
+        devices = [
+            entry for entry in devices
+            if not (entry[0].get("_fast_pair") and entry[0]["label"].lower() in named)
+        ]
+
     devices.sort(
         key=lambda entry: (
             not entry[0]["connected"],
@@ -482,6 +540,13 @@ def collect_devices(
         )
     )
     return devices
+
+
+def _narrow_matches(matches: list[DeviceRecord]) -> list[DeviceRecord]:
+    if len(matches) <= 1:
+        return matches
+    non_beacons = [r for r in matches if not r.fast_pair_beacon]
+    return non_beacons if non_beacons else matches
 
 
 def resolve_device(query: str) -> tuple[dict, bool, str | None]:
