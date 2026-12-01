@@ -415,3 +415,26 @@ echo "Valve" >"$test_tmp/sys/class/dmi/id/sys_vendor"
 echo "Jupiter" >"$test_tmp/sys/class/dmi/id/product_name"
 ! run_secure --check >/dev/null 2>&1 || fail "Steam Deck refused in preflight"
 pass "Steam Deck is refused in preflight"
+
+# 19. enable installs mkinitcpio /etc/initcpio/post/sbctl guard skipping Omarchy-signed kernels and delegating others; disable removes it
+setup_machine
+mkdir -p "$test_tmp/etc-post" "$test_tmp/usr-post"
+cat >"$test_tmp/usr-post/sbctl" <<'EOF'
+#!/bin/bash
+echo "DELEGATED $1" >>"$SBCTL_POST_LOG"
+EOF
+chmod +x "$test_tmp/usr-post/sbctl"
+OMARCHY_BOOT_INITCPIO_POST_DIR="$test_tmp/etc-post" OMARCHY_BOOT_USR_SBCTL_POST="$test_tmp/usr-post/sbctl"   run_secure enable --yes >/dev/null || fail "enable installs mkinitcpio sbctl guard"
+[[ -x $test_tmp/etc-post/sbctl ]] || fail "mkinitcpio sbctl post guard exists"
+# Running guard on Omarchy-signed kernel must NOT delegate to /usr/lib/initcpio/post/sbctl
+PATH="$test_tmp/bin:$PATH" SBCTL_POST_LOG="$test_tmp/post.log" "$test_tmp/etc-post/sbctl" "$test_tmp/store/images/live/vmlinuz" "" "" ||
+  fail "guard exits 0 on signed kernel"
+[[ ! -s $test_tmp/post.log ]] || fail "guard skipped sbctl signing for Omarchy-signed kernel" "$(cat "$test_tmp/post.log")"
+# Running guard on unsigned/other kernel MUST delegate so existing sbctl owners keep signing their other kernels
+printf 'OTHER-KERNEL\n' >"$test_tmp/other-vmlinuz"
+PATH="$test_tmp/bin:$PATH" SBCTL_POST_LOG="$test_tmp/post.log" "$test_tmp/etc-post/sbctl" "$test_tmp/other-vmlinuz" "" "" ||
+  fail "guard delegates for non-Omarchy kernel"
+grep -q "^DELEGATED $test_tmp/other-vmlinuz$" "$test_tmp/post.log" || fail "guard delegated non-Omarchy kernel"
+OMARCHY_BOOT_INITCPIO_POST_DIR="$test_tmp/etc-post" OMARCHY_BOOT_USR_SBCTL_POST="$test_tmp/usr-post/sbctl"   run_secure disable --yes >/dev/null || fail "disable cleans up mkinitcpio sbctl guard"
+[[ ! -e $test_tmp/etc-post/sbctl ]] || fail "disable removed managed mkinitcpio sbctl guard"
+pass "mkinitcpio sbctl post hook skips Omarchy-signed kernels, delegates others, and cleans up on disable"

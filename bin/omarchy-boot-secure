@@ -22,6 +22,8 @@ CA_PEM=${OMARCHY_BOOT_CA_PEM:-$BOOT_DEFAULTS/omarchy-secure-boot-ca.pem}
 CA_DER=${OMARCHY_BOOT_CA_DER:-$BOOT_DEFAULTS/omarchy-secure-boot-ca.der}
 SIGNED_LOADER=${OMARCHY_BOOT_SIGNED_LOADER:-/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed}
 SBCTL_KEYS=${SBCTL_KEYS_DIR:-/var/lib/sbctl/keys}
+INITCPIO_POST_DIR=${OMARCHY_BOOT_INITCPIO_POST_DIR:-/etc/initcpio/post}
+USR_SBCTL_POST=${OMARCHY_BOOT_USR_SBCTL_POST:-/usr/lib/initcpio/post/sbctl}
 EFI_GLOBAL_GUID=8be4df61-93ca-11d2-aa0d-00e098032b8c
 EFI_SECDB_GUID=d719b2cb-3d3a-4596-a3bc-dad00e67656f
 
@@ -285,6 +287,41 @@ untrack_sbctl_paths() {
   fi
 }
 
+install_sbctl_post_guard() {
+  [[ -e $USR_SBCTL_POST ]] || return 0
+  install -d -m 0755 "$INITCPIO_POST_DIR"
+  local guard=$INITCPIO_POST_DIR/sbctl tmp
+  tmp=$(mktemp "$guard.XXXXXX")
+  cat >"$tmp" <<EOF
+#!/usr/bin/bash
+# managed by omarchy-boot-secure
+KERNEL_FILE="\$1"
+UKI_FILE="\$3"
+IMAGE_FILE="\$KERNEL_FILE"
+if [[ -n \${KERNELDESTINATION:-} && -f \${KERNELDESTINATION:-} ]]; then
+  IMAGE_FILE="\$KERNELDESTINATION"
+fi
+if [[ -n \$UKI_FILE ]]; then
+  IMAGE_FILE="\$UKI_FILE"
+fi
+if [[ -n \$IMAGE_FILE && -s \$IMAGE_FILE && -r "$CA_PEM" ]] && sbverify --cert "$CA_PEM" "\$IMAGE_FILE" >/dev/null 2>&1; then
+  exit 0
+fi
+if [[ -x "$USR_SBCTL_POST" ]]; then
+  exec "$USR_SBCTL_POST" "\$@"
+fi
+EOF
+  chmod 0755 "$tmp"
+  mv -f "$tmp" "$guard"
+}
+
+remove_sbctl_post_guard() {
+  local guard=$INITCPIO_POST_DIR/sbctl
+  if [[ -f $guard ]] && grep -qx "# managed by omarchy-boot-secure" "$guard" 2>/dev/null; then
+    rm -f "$guard"
+  fi
+}
+
 cmd_enable() {
   local yes=0
   [[ ${1:-} == "--yes" ]] && yes=1
@@ -317,6 +354,7 @@ cmd_enable() {
   backup_efivars
   enroll_ca
   untrack_sbctl_paths
+  install_sbctl_post_guard
   omarchy-boot-sync secure-enable || die "Failed to activate Secure Boot entries."
   echo "Omarchy Secure Boot is configured. Reboot and verify with: omarchy-boot-secure status"
   echo "Note: do not sign Omarchy's kernel or systemd-boot with sbctl; they are already signed by Omarchy."
@@ -354,6 +392,7 @@ cmd_disable() {
   fi
 
   omarchy-boot-sync secure-disable || die "Failed to restore standard boot entries."
+  remove_sbctl_post_guard
   echo "Omarchy Secure Boot entries removed."
 }
 
@@ -402,7 +441,10 @@ cmd_status() {
   kver=$(uname -r)
   vmlinuz=$MODULES/$kver/vmlinuz
   check_line "$(verify_signed_efi "$vmlinuz" && echo 1 || echo 0)" "running kernel" "$kver"
-  check_line "$([[ $(cat /proc/sys/kernel/tainted 2>/dev/null || echo 1) == "0" ]] && echo 1 || echo 0)" "kernel taint" "tainted=$(cat /proc/sys/kernel/tainted 2>/dev/null || echo unknown)"
+  local taint
+  taint=$(cat /proc/sys/kernel/tainted 2>/dev/null || echo 8192)
+  # Bit 13 (8192) is TAINT_UNSIGNED_MODULE; bit 12 (4096, TAINT_OOT_MODULE) is set by our own signed NVIDIA/IPU7/v4l2loopback/OpenRazer modules.
+  check_line "$(((taint & 8192) == 0))" "unsigned modules" "tainted=$taint"
 
   local ns esp_loader esp_kernel tracked_list
   ns=$(namespace)
@@ -424,6 +466,15 @@ cmd_status() {
     check_line 1 "sbctl tracking" "none of Omarchy's Secure Boot binaries are tracked by sbctl"
   else
     check_line 0 "sbctl tracking" "tracked by sbctl (re-run omarchy-boot-secure enable --yes to untrack/restore): $tracked_list"
+  fi
+
+  if [[ -e $USR_SBCTL_POST ]]; then
+    local guard=$INITCPIO_POST_DIR/sbctl
+    if [[ -x $guard ]] && grep -qx "# managed by omarchy-boot-secure" "$guard" 2>/dev/null; then
+      check_line 1 "mkinitcpio sbctl hook" "guarded ($guard skips Omarchy-signed kernels)"
+    else
+      check_line 0 "mkinitcpio sbctl hook" "unguarded ($USR_SBCTL_POST would re-sign kernels on rebuild; run omarchy-boot-secure enable --yes)"
+    fi
   fi
 
   return "$fail"
