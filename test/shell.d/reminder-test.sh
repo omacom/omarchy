@@ -96,4 +96,10 @@ run_args=$(<"$OMARCHY_TEST_ARGS")
 [[ $run_args == *"--on-calendar=2026-03-09 02:30:00"* ]] || fail "a skipped clock time rolls over to tomorrow" "$run_args"
 [[ $run_args != *"--on-active"* ]] || fail "a clock time schedules on the calendar, not a countdown" "$run_args"
 
+# The timer carries the text in its own arguments, so scheduling without a
+# custom message must not leave an .at file behind in the shared fallback dir.
+if compgen -G "$test_tmp/runtime/omarchy-reminders/*.at" >/dev/null; then
+  fail "clock-time reminders leave no .at files" "$(compgen -G "$test_tmp/runtime/omarchy-reminders/*.at")"
+fi
+
 pass "a clock time in the skipped hour rolls over to tomorrow"

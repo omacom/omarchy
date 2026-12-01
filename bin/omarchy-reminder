@@ -209,6 +209,7 @@ clear_reminders() {
     xargs -r systemctl --user stop <<<"$units" || true
   fi
 
+  # The *.at glob only sweeps files left by older versions; nothing writes .at files anymore.
   rm -f "$reminder_dir"/omarchy-reminder-*.message "$reminder_dir"/omarchy-reminder-*.at 2>/dev/null || true
   refresh_indicator
   omarchy-notification-send -g 󰢌 "$(omarchy-i18n reminder.cleared)"
@@ -274,7 +275,6 @@ if is_clock_time "$first"; then
   unit="omarchy-reminder-at${clock//:/}-$now"
   reminder_dir="${XDG_RUNTIME_DIR:-/tmp}/omarchy-reminders"
   message_file="$reminder_dir/$unit.message"
-  at_file="$reminder_dir/$unit.at"
 
   if [[ -z $message ]]; then
     message=$(omarchy-i18n reminder.atUp "$clock")
@@ -290,15 +290,13 @@ if is_clock_time "$first"; then
     confirmation_title=$(omarchy-i18n reminder.customAtTime "$custom_message" "$clock")
   fi
 
-  mkdir -p "$reminder_dir"
-  printf "%s" "$target" >"$at_file"
-
   if [[ -n $custom_message ]]; then
+    mkdir -p "$reminder_dir"
     printf "%s" "$custom_message" >"$message_file"
   fi
 
   systemd-run --user --quiet --collect --on-calendar="$calendar" --unit="$unit" \
-    bash -c 'omarchy-notification-send -g 󰢌 "$(omarchy-i18n reminder.title)" "$1"; rm -f "$2" "$3"; omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1 || true' bash "$message" "$message_file" "$at_file"
+    bash -c 'omarchy-notification-send -g 󰢌 "$(omarchy-i18n reminder.title)" "$1"; rm -f "$2"; omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1 || true' bash "$message" "$message_file"
 
   refresh_indicator
   omarchy-notification-send -g 󰢌 "$confirmation_title" "$confirmation"
