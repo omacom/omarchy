@@ -40,14 +40,14 @@ echo systemd-boot
 SH
 cat >"$test_tmp/bin/pacman" <<'SH'
 #!/bin/bash
-[[ $1 == "-Qo" && $2 == "--" && -f $3.owned ]]
+[[ $1 == "-Qo" && $2 == "--" && $3 == */modules.builtin && -f ${3%modules.builtin}.owned ]]
 SH
 chmod +x "$test_tmp/bin/"*
 
 for kernel in linux-omarchy:7.2.1 linux-lts:6.12.9; do
   mkdir -p "$test_tmp/modules/${kernel#*:}"
   echo "${kernel%%:*}" >"$test_tmp/modules/${kernel#*:}/pkgbase"
-  touch "$test_tmp/modules/${kernel#*:}/pkgbase.owned"
+  touch "$test_tmp/modules/${kernel#*:}/.owned"
   printf 'k\n' >"$test_tmp/modules/${kernel#*:}/vmlinuz"
 done
 printf 'from the image\n' >"$test_tmp/prebuilt.img"
