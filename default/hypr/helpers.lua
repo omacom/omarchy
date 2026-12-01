@@ -266,7 +266,7 @@ local function hold_marker(keys)
   return runtime .. "/hypr/" .. signature .. "/omarchy-held-" .. keys:gsub("[^%w]", "_")
 end
 
--- A held key's raw release runs the releases of the holds it started. Hyprland
+-- Each running hold's release, by the key whose raw release ends it. Hyprland
 -- hands Lua each key event before any bind, so a press bind sees its key here.
 local last_key, held_keys = nil, nil
 
@@ -279,11 +279,11 @@ local function watch_held_keys()
   hl.on("input.keyboard.key", function(code, _, state)
     if state == 1 then
       last_key = code
-    elseif state == 0 and held_keys[code] then
-      local releases = held_keys[code]
-      held_keys[code] = nil
-      for release in pairs(releases) do
-        release()
+    elseif state == 0 then
+      for release, key in pairs(held_keys) do
+        if key == code then
+          release()
+        end
       end
     end
   end)
@@ -303,8 +303,8 @@ end
 function o.bind_hold(keys, press_description, press, release_description, release, options)
   local held = false
   local marker = hold_marker(keys)
-  -- A mouse button sends no key event, so only the release bind ends its hold.
-  local keyboard = not keys:find("mouse:", 1, true)
+  -- Mouse buttons and switches send no key event, so only the release bind ends those.
+  local keyboard = not keys:find("mouse", 1, true) and not keys:find("switch:", 1, true)
   if keyboard then
     watch_held_keys()
   end
@@ -328,9 +328,8 @@ function o.bind_hold(keys, press_description, press, release_description, releas
 
   local function on_press()
     held = true
-    if keyboard and last_key then
-      held_keys[last_key] = held_keys[last_key] or {}
-      held_keys[last_key][on_release] = true
+    if keyboard then
+      held_keys[on_release] = last_key
     end
     if marker then
       local file = io.open(marker, "w")
@@ -342,6 +341,9 @@ function o.bind_hold(keys, press_description, press, release_description, releas
   end
 
   function on_release()
+    if keyboard then
+      held_keys[on_release] = nil
+    end
     if held then
       held = false
       if marker then

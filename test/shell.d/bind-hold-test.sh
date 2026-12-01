@@ -83,6 +83,16 @@ assert(ran_since(key(108, 0)) == "stop-cmd", "the held key's own release ends th
 assert(ran_since(alt_release.dispatcher) == "", "a release bind firing after it runs nothing more")
 assert(ran_since(function() key(108, 1)() key(108, 0)() end) == "", "a release whose press bind never ran, like AltGr typing, ends nothing")
 
+-- A press filed under the wrong key, as when a deferred press bind fires after
+-- another key went down, must not end a later hold of the same binding.
+key(38, 1)()
+ran_since(alt_press.dispatcher)
+assert(ran_since(alt_release.dispatcher) == "stop-cmd", "the release bind ends a misfiled hold")
+key(108, 1)()
+assert(ran_since(alt_press.dispatcher) == "start-cmd", "the next hold starts")
+assert(ran_since(function() key(38, 0)() end) == "", "the earlier misfiled key's release doesn't end the later hold")
+assert(ran_since(key(108, 0)) == "stop-cmd", "the later hold ends on its own key")
+
 o.bind_hold("SUPER + mouse:275", "Start", "start-cmd", "Stop", "stop-cmd")
 local mouse_press, mouse_release = binds[#binds - 1], binds[#binds]
 key(133, 1)()
