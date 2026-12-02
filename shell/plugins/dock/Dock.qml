@@ -23,7 +23,13 @@ Item {
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
   // Glassy unless set to none, or turned off as the backdrop it used to be.
-  readonly property bool glassy: (dockConfig.background || (dockConfig.backdrop === false ? "none" : "glassy")) === "glassy"
+  readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : "glassy")
+  readonly property bool glassy: background === "glassy"
+  // Hyprland blurs behind the dock only while its toggle follows a glassy dock
+  // that is turned on, so whatever wrote shell.json, the shell brings it along,
+  // from its first start onwards.
+  readonly property bool blurred: glassy && visibility !== "off"
+  onBlurredChanged: Util.execDetached("omarchy-dock sync-glass")
 
   // A dock being dragged by its apps button: the screen it is on, the edge it
   // would land on, and its size, for the outline that previews the move.
@@ -385,6 +391,7 @@ Item {
   Component.onCompleted: {
     refresh()
     syncItemModel()
+    Util.execDetached("omarchy-dock sync-glass")
   }
 
   Process {

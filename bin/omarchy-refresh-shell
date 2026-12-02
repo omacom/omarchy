@@ -7,6 +7,5 @@ set -euo pipefail
 
 omarchy-refresh-config omarchy/shell.json
 omarchy-bar defaults
-omarchy-dock defaults
 
 omarchy-restart-shell

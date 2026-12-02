@@ -81,6 +81,7 @@ cmd_visibility() {
   [[ $visibility =~ ^(always|first-app|hidden|off)$ ]] || fail "visibility must be always, first-app, hidden, or off"
   commit "$NORMALIZE | .dock.visibility = \$visibility | del(.dock.autohide)" --arg visibility "$visibility"
   [[ $visibility != "off" ]] || restore_minimized
+  sync_glass
   echo "Dock visibility set to $visibility"
 }
 
@@ -123,13 +124,17 @@ cmd_unpin() {
 }
 
 # Hyprland blurs behind the dock only while the dock-glassy toggle is on, so it
-# follows the background, reloading Hyprland only when it changes. The toggle
-# sits where Hyprland reads it, under XDG_STATE_HOME, as the bar's does.
+# follows a glassy dock that is turned on, reloading Hyprland only when it
+# changes. The toggle sits where Hyprland reads it, under XDG_STATE_HOME, as the
+# bar's does. A shell.json that can't be read changes nothing.
 sync_glass() {
   local dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
   local flag="$dir/dock-glassy.lua"
+  local background visibility
 
-  if [[ $(cmd_background) == "glassy" ]]; then
+  background=$(cmd_background) && visibility=$(cmd_visibility) || return 1
+  [[ -n $background && -n $visibility ]] || return 1
+  if [[ $background == "glassy" && $visibility != "off" ]]; then
     [[ ! -f $flag ]] || return 0
     mkdir -p "$dir" && cp "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$flag" || return 1
   else
@@ -171,6 +176,7 @@ case "$command" in
   position) cmd_position "$@" ;;
   visibility) cmd_visibility "$@" ;;
   background) cmd_background "$@" ;;
+  sync-glass) sync_glass || fail "could not change the blur behind the dock" ;;
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;
   unpin) cmd_unpin "$@" ;;
