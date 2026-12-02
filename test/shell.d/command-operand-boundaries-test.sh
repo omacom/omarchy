@@ -129,9 +129,32 @@ cat >"$service_mock_bin/omarchy-plugin-enable" <<'STUB'
 echo "omarchy-plugin-enable $*" >>"$OMARCHY_TEST_PACKAGE_CALLS"
 exit "${OMARCHY_TEST_PLUGIN_ENABLE_STATUS:-0}"
 STUB
-for helper in omarchy-system omarchy-webapp-install systemctl tailscale ufw usermod uwsm-app; do
+for helper in omarchy-system omarchy-webapp-install systemctl ufw usermod uwsm-app; do
   printf '#!/bin/bash\n\necho "%s $*" >>"$OMARCHY_TEST_PACKAGE_CALLS"\n' "$helper" >"$service_mock_bin/$helper"
 done
+cat >"$service_mock_bin/tailscale" <<'STUB'
+#!/bin/bash
+
+echo "tailscale $*" >>"$OMARCHY_TEST_PACKAGE_CALLS"
+# Under sudo, tailscale up rejects omitting --operator when a non-root operator is already saved.
+if [[ -n ${OMARCHY_TEST_TAILSCALE_OPERATOR:-} && ${1:-} == "up" ]]; then
+  matched=0
+  shift
+  while (( $# > 0 )); do
+    if [[ $1 == "--operator=$OMARCHY_TEST_TAILSCALE_OPERATOR" ]]; then
+      matched=1
+      break
+    elif [[ $1 == "--operator" && ${2:-} == "$OMARCHY_TEST_TAILSCALE_OPERATOR" ]]; then
+      matched=1
+      break
+    fi
+    shift
+  done
+  if (( matched == 0 )); then
+    exit 1
+  fi
+fi
+STUB
 cat >"$service_mock_bin/omarchy-i18n" <<'STUB'
 #!/bin/bash
 
@@ -218,6 +241,20 @@ grep -Fx 'omarchy-plugin-enable omarchy.tailscale' "$package_calls" >/dev/null |
 grep -F 'omarchy-webapp-install Tailscale ' "$package_calls" >/dev/null ||
   fail "a headless omarchy-plugin-enable failure must not prevent installing the Tailscale web app" "$(<"$package_calls")"
 pass "a headless omarchy-plugin-enable failure does not abort the Tailscale install"
+
+: >"$package_calls"
+status=0
+PATH="$service_mock_bin:$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
+  OMARCHY_TEST_TAILSCALE_OPERATOR=tester USER=tester \
+  "$ROOT/bin/omarchy-install-service-tailscale" >/dev/null 2>&1 || status=$?
+(( status == 0 )) || fail "retrying the Tailscale install with a saved operator must succeed" "status=$status"
+grep -Fx 'tailscale up --accept-routes --operator=tester' "$package_calls" >/dev/null ||
+  fail "the Tailscale install passes the operator to tailscale up" "$(<"$package_calls")"
+grep -Fx 'systemctl --user enable --now omarchy-tailscale-receive.service' "$package_calls" >/dev/null ||
+  fail "retrying the Tailscale install with a saved operator must still enable Taildrop" "$(<"$package_calls")"
+grep -F 'omarchy-webapp-install Tailscale ' "$package_calls" >/dev/null ||
+  fail "retrying the Tailscale install with a saved operator must still install the Tailscale web app" "$(<"$package_calls")"
+pass "retrying the Tailscale install with a saved operator passes --operator and finishes setup"
 
 for outcome in cancelled:130 refused:1; do
   : >"$package_calls"
