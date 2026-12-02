@@ -302,7 +302,8 @@ pass "replayed port rules keep every field"
 # A rule for every monitor stays a fallback for the panel and the Apple
 # displays: their own rules stand alone, in either order, as Hyprland keeps
 # them, and still get EDID color. A panel connected after the rules loaded
-# gets the copy then, ahead of its own rule.
+# gets the copy then, ahead of its own rule: at startup every panel does,
+# since Hyprland loads the config before it adds any output.
 run_lua "apple = true $wide_gamut"'
 hl.monitor({ output = "", disabled = true })
 hl.monitor({ output = "eDP-1", mode = "preferred", scale = 2 })

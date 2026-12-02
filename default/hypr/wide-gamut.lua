@@ -88,7 +88,12 @@ local function user_output(output)
 end
 
 -- The built-in panel is copied to by its description, known once it's
--- connected; a panel that arrives later gets its copy then.
+-- connected; a panel that arrives later gets its copy then. At startup that's
+-- every panel: Hyprland 0.57.2 loads the config before it adds any output
+-- (Config::mgr()->init() in CCompositor::initManagers(STAGE_PRIORITY), while
+-- outputs wait in pendingOutputs until the end of CCompositor::initServer,
+-- src/Compositor.cpp), then CMonitor::onConnect fires monitor.added for each
+-- (src/output/Monitor.cpp). On a reload, the panel is already listed.
 local function panel_outputs()
   local outputs = {}
   for _, monitor in ipairs(hl.get_monitors()) do
