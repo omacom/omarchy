@@ -80,7 +80,7 @@ const KEY_REPEAT = false;                 // true: a held move key repeats, for 
 // =============================================================================
 // THE FRAME, PART ONE: what the game builds on. Keep it; change only ACTIONS, the camera,
 // the lights and the fog. The game may use: renderer, scene, camera, sun, fitCamera, saved,
-// random, isHeld, wasPressed, pointer, wasClicked, pick, pickPlane, sound, noise,
+// FIXED_SEED, random, isHeld, wasPressed, pointer, wasClicked, pick, pickPlane, sound, noise,
 // score, best, state, shake, $. Names starting with _ are the frame's alone.
 // =============================================================================
 
@@ -107,9 +107,11 @@ for (const [key, value] of Object.entries(PALETTE)) document.documentElement.sty
 const saved = {
   get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`omarchy-game:${NAME}:${key}`)); return v ?? fallback; } catch { return fallback; } },
   set(key, value) { try { localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {} },
+  remove(key) { try { localStorage.removeItem(`omarchy-game:${NAME}:${key}`); } catch {} },
 };
 
 // Seeded randomness, so #seed=1 plays the same round on every run.
+const FIXED_SEED = launchParam('seed') !== null;
 let _seed = Number(launchParam('seed') ?? Date.now()) >>> 0;
 function random() {
   _seed = (_seed + 0x6d2b79f5) >>> 0;

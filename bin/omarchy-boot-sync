@@ -39,12 +39,19 @@ LOCK=${OMARCHY_BOOT_LOCK:-/run/omarchy-boot.lock}
 # (omarchy-update-qualcomm-device-trees); profiles read nothing, so the trees
 # are carried once rather than copied into every profile.
 UKI_CONFIG=${OMARCHY_BOOT_UKI_CONFIG:-/etc/kernel/uki.conf}
+HWIDS=${OMARCHY_BOOT_HWIDS:-/usr/lib/systemd/boot/hwids}
 MAX_SNAPSHOTS=${OMARCHY_BOOT_MAX_SNAPSHOTS:-6}
 MACHINE_ID_FILE=${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}
 LOADER_GUID=4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
 
 # Bumped when the image layout changes, so published images get rebuilt.
 FORMAT=4
+CA_PEM=${OMARCHY_BOOT_CA_PEM:-${OMARCHY_PATH:-/usr/share/omarchy}/default/boot/omarchy-secure-boot-ca.pem}
+CA_SHA256=${OMARCHY_BOOT_CA_SHA256:-b9b3aef73dd1b80336f2ecd768a96d7697decbc1e22e23c6f9311c069c997307}
+CA_VERIFIED=0
+SIGNED_LOADER=${OMARCHY_BOOT_SIGNED_LOADER:-/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed}
+SECURE_BOOT_SWITCHES="lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1"
+MODE_OVERRIDE=""
 
 BUILD_WORK=""
 cleanup_work() {
@@ -85,6 +92,14 @@ kv_set() {
 
 state_get() { kv_get "$STORE/state" "$1"; }
 state_set() { kv_set "$STORE/state" "$1" "$2"; }
+
+effective_secure_boot() {
+  if [[ -n $MODE_OVERRIDE ]]; then
+    echo "$MODE_OVERRIDE"
+  else
+    state_get secure_boot
+  fi
+}
 
 namespace() {
   local id
@@ -196,6 +211,15 @@ cmdline_without() {
   echo "${out[*]}"
 }
 
+cmdline_with_secure_boot() {
+  local cmdline=$1
+  cmdline=$(cmdline_without "$cmdline" lockdown)
+  cmdline=$(cmdline_without "$cmdline" iommu.passthrough)
+  cmdline=$(cmdline_without "$cmdline" intel_iommu)
+  cmdline=$(cmdline_without "$cmdline" sysctl.kernel.kexec_load_disabled)
+  echo "$cmdline $SECURE_BOOT_SWITCHES"
+}
+
 # --- images ----------------------------------------------------------------------
 
 image_dir() { echo "$STORE/images/$1"; }
@@ -207,12 +231,25 @@ current_image() {
   return 0
 }
 
-# Installed kernels of a root, by package name.
+previous_image() {
+  local link=$STORE/previous/$1
+  [[ -L $link ]] && basename "$(readlink "$link")"
+  return 0
+}
+
+# Installed kernels of a root: those whose modules.builtin the root's database says a package
+# owns, not the copy kernel-modules-hook restores. Nothing owned means it can't tell: keep all.
 root_kernels() {
-  local root=$1 pkgbase
-  for pkgbase in "$root"/usr/lib/modules/*/pkgbase; do
-    if [[ -f $pkgbase ]]; then printf '%s %s\n' "$(<"$pkgbase")" "$(basename "$(dirname "$pkgbase")")"; fi
-  done | sort -u
+  local root=$1 pkgbase dir all=() owned=() db=()
+  [[ ${root%/} == "" ]] || db=(--dbpath "${root%/}/var/lib/pacman")
+  for pkgbase in "${root%/}"/usr/lib/modules/*/pkgbase; do
+    [[ -f $pkgbase ]] || continue
+    dir=${pkgbase%/pkgbase}
+    all+=("$(<"$pkgbase") ${dir##*/}")
+    if pacman --root "$root" "${db[@]}" -Qo -- "$dir/modules.builtin" &>/dev/null; then owned+=("${all[-1]}"); fi
+  done
+  ((${#owned[@]})) || owned=("${all[@]}")
+  ((${#owned[@]} == 0)) || printf '%s\n' "${owned[@]}" | sort -u
 }
 
 preferred_kernel() {
@@ -367,11 +404,18 @@ osrel() { # pretty-name order
 # file it names, such as a Snapdragon machine's device trees. Part of the
 # published image's key, so a changed tree reaches the next boot.
 uki_inputs() {
+  local path hwids=$HWIDS/x64
+  omarchy-hw-aarch64 && hwids=$HWIDS/aa64
+  # ukify reads the hardware IDs here even when uki.conf doesn't name them.
+  if [[ -d $hwids ]]; then find -L "$hwids" -type f -exec sha256sum {} + | sort; fi
   [[ -r $UKI_CONFIG ]] || return 0
   cat "$UKI_CONFIG"
-  local file
-  while read -r file; do
-    if [[ -f $file ]]; then sha256sum "$file"; fi
+  while read -r path; do
+    if [[ -f $path ]]; then
+      sha256sum "$path"
+    elif [[ -d $path ]]; then
+      find -L "$path" -type f -exec sha256sum {} + | sort
+    fi
   done < <(sed -n 's/^[^#=]*=//p' "$UKI_CONFIG" | grep -o '/[^[:space:]]*' || true)
 }
 build_work_dir() {
@@ -442,6 +486,256 @@ build_uki() {
   BUILD_WORK=""
 }
 
+# --- secure boot (Type 1) --------------------------------------------------------------
+
+verify_ca_cert() {
+  ((CA_VERIFIED)) && return 0
+  [[ -r $CA_PEM && $CA_SHA256 =~ ^[0-9a-f]{64}$ ]] || return 1
+  local got
+  got=$(openssl x509 -in "$CA_PEM" -outform DER 2>/dev/null | sha256sum | awk '{print $1}')
+  # shellcheck disable=SC2053 # CA_SHA256 is validated 64-char hex above.
+  [[ $got == $CA_SHA256 ]] || return 1
+  CA_VERIFIED=1
+}
+
+# Type 1 Secure Boot signs the loader and kernel with the pinned Omarchy Root CA.
+# The locally built initramfs and entry options stay separate (measured into TPM
+# PCR 9 and PCR 12 at boot), matching standard desktop Linux Secure Boot.
+verify_signed_efi() {
+  local file=$1
+  omarchy-cmd-present sbverify || die "sbsigntools is required to verify Secure Boot binaries (sbverify not found)"
+  [[ -s $file ]] || return 1
+  verify_ca_cert || return 1
+  sbverify --cert "$CA_PEM" "$file" >/dev/null 2>&1 || return 1
+  ! sbverify --list "$file" 2>/dev/null | grep -qx 'signature 2'
+}
+
+install_esp_file() {
+  local src=$1 dst=$2 dir free need
+  dir=$(dirname "$dst")
+  mkdir -p "$dir"
+  if [[ -f $dst ]] && cmp -s "$src" "$dst"; then
+    return 0
+  fi
+  free=$(df --output=avail -B1 "$ESP" | tail -1)
+  need=$(($(stat -c %s "$src") + 8 * 1024 * 1024))
+  ((free > need)) || die "the ESP has $((free / 1024 / 1024)) MB free, $((need / 1024 / 1024)) MB needed; keeping the published images"
+  cp "$src" "$dst.new"
+  sync "$dst.new"
+  mv -f "$dst.new" "$dst"
+  sync "$dir"
+}
+
+sync_signed_loader() {
+  verify_signed_efi "$SIGNED_LOADER" ||
+    die "signed systemd-boot loader is missing or not trusted by $CA_PEM ($SIGNED_LOADER)"
+  install_esp_file "$SIGNED_LOADER" "$ESP/EFI/systemd/systemd-bootx64.efi"
+  local fallback=$ESP/EFI/BOOT/BOOTX64.EFI
+  if [[ ! -f $fallback ]] || grep -qaE 'systemd-boot|[Ll]imine' "$fallback"; then
+    install_esp_file "$SIGNED_LOADER" "$fallback"
+  fi
+}
+
+set_loader_editor_no() {
+  [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} == "1" ]] && return 0
+  local conf=$ESP/loader/loader.conf tmp
+  mkdir -p "$(dirname "$conf")"
+  tmp=$(mktemp "$conf.XXXXXX")
+  { grep -v '^editor ' "$conf" 2>/dev/null || true; echo "editor no"; } >"$tmp"
+  if cmp -s "$tmp" "$conf"; then
+    rm -f "$tmp"
+  else
+    sync "$tmp" 2>/dev/null || true
+    mv -f "$tmp" "$conf"
+    sync "$(dirname "$conf")" 2>/dev/null || true
+  fi
+}
+
+type1_conf_name() {
+  local ns=$1 image=$2 pid=$3
+  if [[ $pid == "omarchy" ]]; then
+    echo "omarchy-$ns-$image.conf"
+  else
+    echo "omarchy-$ns-$image-$pid.conf"
+  fi
+}
+
+type1_conf_image_dir() {
+  local ns=$1 conf=$2
+  [[ -r $conf ]] || return 0
+  sed -nE "s|^linux[[:space:]]+/omarchy-$ns/([^/]+)/vmlinuz$|\1|p" "$conf" | sed -n 1p
+}
+
+publish_type1_image() {
+  local ns=$1 image=$2
+  local src_dir dst_dir
+  src_dir=$(image_dir "$image")
+  dst_dir=$ESP/omarchy-$ns/$image
+  install_esp_file "$src_dir/vmlinuz" "$dst_dir/vmlinuz"
+  install_esp_file "$src_dir/initramfs.img" "$dst_dir/initramfs.img"
+}
+
+publish_type1_conf() {
+  local ns=$1 image=$2 pid=$3 title=$4 kver=$5 cmdline=$6
+  local name conf tmp content
+  name=$(type1_conf_name "$ns" "$image" "$pid")
+  conf=$ESP/loader/entries/$name
+  mkdir -p "$ESP/loader/entries"
+  content=$(
+    printf 'title   %s
+' "$title"
+    printf 'version %s
+' "$kver"
+    printf 'linux   /omarchy-%s/%s/vmlinuz
+' "$ns" "$image"
+    printf 'initrd  /omarchy-%s/%s/initramfs.img
+' "$ns" "$image"
+    printf 'options %s
+' "$cmdline"
+  )
+  if [[ -f $conf ]] && cmp -s <(printf '%s
+' "$content") "$conf"; then
+    return 0
+  fi
+  tmp=$(mktemp "$conf.XXXXXX")
+  printf '%s
+' "$content" >"$tmp"
+  sync "$tmp"
+  mv -f "$tmp" "$conf"
+  sync "$ESP/loader/entries"
+  log "wrote Type 1 entry $name"
+}
+
+render_secure_boot_entries() {
+  local ns=$1 preferred=$2 restoring=$3
+  local live next_prev last_pub image sorted pid pretty ptitle cmdline kver conf_name file id
+  local -A wanted_img=() wanted_conf=()
+  local entries=()
+
+  live=$(current_image "$preferred")
+  [[ -n $live && -d $(image_dir "$live") ]] || die "no boot image stored for $preferred; run omarchy-boot-rebuild"
+  verify_signed_efi "$(image_dir "$live")/vmlinuz" ||
+    die "refusing to publish unsigned kernel $(image_dir "$live")/vmlinuz while Secure Boot is enabled"
+  verify_signed_efi "$SIGNED_LOADER" ||
+    die "signed systemd-boot loader is missing or not trusted by $CA_PEM ($SIGNED_LOADER)"
+  if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
+    sync_signed_loader
+  fi
+
+  # Render every planned profile whose image is signed by our CA; fail closed if
+  # a pending restore's image is unsigned.
+  for image in "${!profiles[@]}"; do
+    if ! verify_signed_efi "$(image_dir "$image")/vmlinuz"; then
+      if ((restoring)) && grep -qE $'^omarchy-restore(d)?' <<<"${profiles[$image]}"; then
+        die "refusing to publish unsigned restore image $image while Secure Boot is enabled"
+      fi
+      continue
+    fi
+    publish_type1_image "$ns" "$image"
+    wanted_img[$image]=1
+    kver=$(image_get "$image" KVER)
+    sorted=$(printf '%s' "${profiles[$image]}" | sort -t$'' -k4,4nr)
+    while IFS=$'' read -r pid pretty ptitle _ cmdline; do
+      [[ -n $pid ]] || continue
+      conf_name=$(type1_conf_name "$ns" "$image" "$pid")
+      publish_type1_conf "$ns" "$image" "$pid" "${pretty}${ptitle:+ ($ptitle)}" "$kver" "$(cmdline_with_secure_boot "$cmdline")"
+      wanted_conf[$conf_name]=1
+      entries+=("$(printf '%s	%s	%s%s' "$pid" "$conf_name" "$pretty" "${ptitle:+ ($ptitle)}")")
+    done <<<"$sorted"
+  done
+
+  # Determine fallback signed kernel (either last successfully published live
+  # image or existing previous link) and publish it BEFORE rotating state.
+  last_pub=$(state_get "last_signed_$preferred")
+  next_prev=$(previous_image "$preferred")
+  if [[ -n $last_pub && $last_pub != "$live" && -d $(image_dir "$last_pub") ]] && verify_signed_efi "$(image_dir "$last_pub")/vmlinuz"; then
+    next_prev=$last_pub
+  fi
+  if [[ -n $next_prev && $next_prev != "$live" && -d $(image_dir "$next_prev") ]] && verify_signed_efi "$(image_dir "$next_prev")/vmlinuz"; then
+    publish_type1_image "$ns" "$next_prev"
+    wanted_img[$next_prev]=1
+    kver=$(image_get "$next_prev" KVER)
+    conf_name=$(type1_conf_name "$ns" "$next_prev" "previous")
+    publish_type1_conf "$ns" "$next_prev" "previous" "Omarchy (previous)" "$kver" "$(cmdline_with_secure_boot "$(image_get "$next_prev" CMDLINE)")"
+    wanted_conf[$conf_name]=1
+    entries+=("$(printf 'omarchy-previous	%s	Omarchy (previous — %s)' "$conf_name" "$kver")")
+  fi
+
+  printf '%s
+' "${entries[@]}" | sort >"$STORE/entries.new"
+  mv -f "$STORE/entries.new" "$STORE/entries"
+
+  # Update restore journal / one-shot and loader.conf BEFORE deleting old entries
+  # or rotating previous/last_signed state.
+  local oneshot
+  oneshot=$(efivar_string LoaderEntryOneShot)
+  if ((restoring)); then
+    local journal=$STORE/restore/journal
+    id=$(entry_id omarchy-restored)
+    if [[ -n $id && $id != "$(kv_get "$journal" ONESHOT)" ]]; then
+      kv_set "$journal" ONESHOT "$id"
+    fi
+    id=$(entry_id omarchy-restore)
+    if [[ $(kv_get "$journal" STATE) == "pending" && -n $id && $oneshot == *omarchy-restore* && $oneshot != "$id" ]]; then
+      bootctl set-oneshot "$id" >/dev/null 2>&1 || log "could not arm the restore's maintenance boot ($id)" >&2
+    fi
+  fi
+
+  set_loader_editor_no
+  set_loader_default "$(type1_conf_name "$ns" "$live" omarchy)"
+
+  # Commit fallback rotation and cleanup only when not staging a deferred/override transition.
+  if [[ -z $MODE_OVERRIDE ]]; then
+    if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
+      if [[ -n $next_prev && $next_prev != "$live" && -d $(image_dir "$next_prev") ]]; then
+        mkdir -p "$STORE/previous"
+        ln -sfn "../images/$next_prev" "$STORE/previous/.$preferred.new"
+        mv -T "$STORE/previous/.$preferred.new" "$STORE/previous/$preferred"
+        sync "$STORE/previous"
+      fi
+      state_set "last_signed_$preferred" "$live"
+    fi
+
+    local cur_default="" keep_conf keep_dir
+    if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} == "1" ]]; then
+      cur_default=$(sed -n 's/^default //p' "$ESP/loader/loader.conf" 2>/dev/null | tail -1 || true)
+    fi
+    for keep_conf in "$oneshot" "$cur_default"; do
+      [[ $keep_conf == omarchy-"$ns"-*.conf ]] || continue
+      wanted_conf[$keep_conf]=1
+      keep_dir=$(type1_conf_image_dir "$ns" "$ESP/loader/entries/$keep_conf")
+      [[ -n $keep_dir ]] && wanted_img[$keep_dir]=1
+    done
+
+    for file in "$ESP"/loader/entries/omarchy-"$ns"-*.conf "$ESP"/loader/entries/omarchy-"$ns"-*.conf.*; do
+      [[ -e $file ]] || continue
+      if [[ -z ${wanted_conf[$(basename "$file")]:-} ]]; then
+        rm -f "$file"
+        log "removed $(basename "$file")"
+      fi
+    done
+    for file in "$ESP"/omarchy-"$ns"/*; do
+      [[ -e $file ]] || continue
+      if [[ -z ${wanted_img[$(basename "$file")]:-} ]]; then
+        rm -rf "$file"
+        log "removed Type 1 directory $(basename "$file")"
+      fi
+    done
+    for file in "$ESP"/EFI/Linux/omarchy-"$ns"-*.efi "$ESP"/EFI/Linux/omarchy-"$ns"-*.efi.new; do
+      [[ -e $file ]] || continue
+      if [[ -n $oneshot && $(basename "$file") == "${oneshot%%@*}" ]]; then
+        continue
+      fi
+      if [[ -n $cur_default && $(basename "$file") == "${cur_default%%@*}" ]]; then
+        continue
+      fi
+      rm -f "$file" "$STORE/published/$(basename "$file").key"
+      log "removed $(basename "$file")"
+    done
+    gc_images
+  fi
+}
+
 # --- sync ------------------------------------------------------------------------------
 
 cmd_sync() {
@@ -510,6 +804,11 @@ cmd_sync() {
       "$(cmdline_with_subvol "$(cmdline_without "$(image_get "$backup_image" CMDLINE)" resume) noresume" "$backup")")$'\n'
   fi
 
+  if [[ $(effective_secure_boot) == "enabled" ]]; then
+    render_secure_boot_entries "$ns" "$preferred" "$restoring"
+    return 0
+  fi
+
   # Live first inside each image: profile 0 is the entry named after the file.
   for image in "${!profiles[@]}"; do
     local sorted key
@@ -576,6 +875,30 @@ cmd_sync() {
   live=$(current_image "$preferred")
   [[ -n $live ]] && set_loader_default "omarchy-$ns-$live.efi"
 
+  # Clean up leftover Type 1 entries only after the default has moved to the UKI
+  # (never while OMARCHY_BOOT_DEFER_DEFAULT=1 keeps loader.conf on Type 1), and
+  # keep any Type 1 entry still armed as LoaderEntryOneShot.
+  if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
+    local keep_dir=""
+    if [[ $oneshot == omarchy-"$ns"-*.conf ]]; then
+      keep_dir=$(type1_conf_image_dir "$ns" "$ESP/loader/entries/$oneshot")
+    fi
+    for file in "$ESP"/loader/entries/omarchy-"$ns"-*.conf "$ESP"/loader/entries/omarchy-"$ns"-*.conf.new; do
+      [[ -e $file ]] || continue
+      [[ -n $oneshot && $(basename "$file") == "$oneshot" ]] && continue
+      rm -f "$file"
+      log "removed $(basename "$file")"
+    done
+    if [[ -d $ESP/omarchy-$ns ]]; then
+      for file in "$ESP"/omarchy-"$ns"/*; do
+        [[ -e $file ]] || continue
+        [[ -n $keep_dir && $(basename "$file") == "$keep_dir" ]] && continue
+        rm -rf "$file"
+      done
+      rmdir "$ESP/omarchy-$ns" 2>/dev/null || true
+    fi
+  fi
+
   gc_images
 }
 
@@ -620,6 +943,11 @@ gc_images() {
   for image in "$STORE"/current/*; do
     [[ -L $image ]] && keep[$(basename "$(readlink "$image")")]=1
   done
+  if [[ $(state_get secure_boot) == "enabled" ]]; then
+    for image in "$STORE"/previous/*; do
+      [[ -L $image ]] && keep[$(basename "$(readlink "$image")")]=1
+    done
+  fi
   for pin in "$(snapshots_dir)"/*/omarchy-boot-image; do
     [[ -f $pin ]] && keep[$(<"$pin")]=1
   done
@@ -645,6 +973,12 @@ gc_images() {
 cmd_prefer() {
   (($# == 1)) || die "usage: prefer PKGBASE"
   [[ -L $STORE/current/$1 ]] || die "no boot image is stored for $1"
+  if [[ $(state_get secure_boot) == "enabled" ]]; then
+    local img
+    img=$(current_image "$1")
+    verify_signed_efi "$(image_dir "$img")/vmlinuz" ||
+      die "cannot prefer unsigned kernel $1 ($img) while Secure Boot is enabled"
+  fi
   state_set preferred "$1"
   cmd_sync
 }
@@ -652,8 +986,56 @@ cmd_prefer() {
 cmd_verify() {
   check_store
   check_esp
-  local ns pkgbase kver image file status=0
+  local ns pkgbase kver image file status=0 vroot=/
+  [[ ${OMARCHY_BOOT_TEST:-} == "1" ]] && vroot=$(live_root)
   ns=$(namespace)
+  if [[ $(effective_secure_boot) == "enabled" ]]; then
+    local preferred live installed_kver conf_name conf_path opts_line sw src_dir
+    preferred=$(preferred_kernel "$vroot")
+    live=$(current_image "$preferred")
+    if [[ -z $live ]]; then
+      echo "No boot image for $preferred" >&2
+      return 1
+    fi
+    src_dir=$(image_dir "$live")
+    installed_kver=$(root_kernels "$vroot" | awk -v p="$preferred" '$1 == p { print $2; exit }')
+    if [[ -n $installed_kver && $(image_get "$live" KVER) != "$installed_kver" ]]; then
+      echo "The boot image for $preferred is $(image_get "$live" KVER), but $installed_kver is installed" >&2
+      status=1
+    fi
+    conf_name=$(type1_conf_name "$ns" "$live" omarchy)
+    conf_path=$ESP/loader/entries/$conf_name
+    for file in "$ESP/omarchy-$ns/$live/vmlinuz" "$ESP/omarchy-$ns/$live/initramfs.img" "$conf_path"; do
+      [[ -s $file ]] || { echo "$file is missing" >&2; status=1; }
+    done
+    cmp -s "$src_dir/vmlinuz" "$ESP/omarchy-$ns/$live/vmlinuz" || { echo "Published vmlinuz differs from stored image $live" >&2; status=1; }
+    cmp -s "$src_dir/initramfs.img" "$ESP/omarchy-$ns/$live/initramfs.img" || { echo "Published initramfs differs from stored image $live" >&2; status=1; }
+    verify_signed_efi "$ESP/omarchy-$ns/$live/vmlinuz" || { echo "Published vmlinuz is not signed by $CA_PEM" >&2; status=1; }
+    if [[ -r $conf_path ]]; then
+      grep -qx "linux   /omarchy-$ns/$live/vmlinuz" "$conf_path" || { echo "$conf_path has wrong linux path" >&2; status=1; }
+      grep -qx "initrd  /omarchy-$ns/$live/initramfs.img" "$conf_path" || { echo "$conf_path has wrong initrd path" >&2; status=1; }
+      opts_line=$(grep '^options ' "$conf_path" | tail -1 || true)
+      for sw in $SECURE_BOOT_SWITCHES; do
+        [[ " $opts_line " == *" $sw "* ]] || { echo "$conf_path options line missing $sw" >&2; status=1; }
+      done
+    fi
+    if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
+      cmp -s "$SIGNED_LOADER" "$ESP/EFI/systemd/systemd-bootx64.efi" || { echo "Published systemd-bootx64.efi differs from $SIGNED_LOADER" >&2; status=1; }
+      verify_signed_efi "$ESP/EFI/systemd/systemd-bootx64.efi" || { echo "Published systemd-bootx64.efi is not cleanly signed by $CA_PEM" >&2; status=1; }
+      if [[ -f $ESP/EFI/BOOT/BOOTX64.EFI ]] && grep -qaE 'systemd-boot|[Ll]imine' "$ESP/EFI/BOOT/BOOTX64.EFI"; then
+        cmp -s "$SIGNED_LOADER" "$ESP/EFI/BOOT/BOOTX64.EFI" || { echo "Published BOOTX64.EFI differs from $SIGNED_LOADER" >&2; status=1; }
+      fi
+      if ! { [[ $(grep -c '^editor ' "$ESP/loader/loader.conf" 2>/dev/null || echo 0) == "1" ]] && grep -qx 'editor no' "$ESP/loader/loader.conf" 2>/dev/null; }; then
+        echo "$ESP/loader/loader.conf does not cleanly set editor no" >&2
+        status=1
+      fi
+      if ! { [[ $(grep -c '^default ' "$ESP/loader/loader.conf" 2>/dev/null || echo 0) == "1" ]] && grep -qx "default $conf_name" "$ESP/loader/loader.conf" 2>/dev/null; }; then
+        echo "$ESP/loader/loader.conf does not cleanly default to $conf_name" >&2
+        status=1
+      fi
+    fi
+    return "$status"
+  fi
   while read -r pkgbase kver; do
     image=$(current_image "$pkgbase")
     if [[ -z $image ]]; then
@@ -666,7 +1048,7 @@ cmd_verify() {
       file=$ESP/EFI/Linux/omarchy-$ns-$image.efi
       [[ -s $file ]] || { echo "$file is missing" >&2; status=1; }
     fi
-  done < <(root_kernels /)
+  done < <(root_kernels "$vroot")
   return "$status"
 }
 
@@ -675,6 +1057,7 @@ cmd_status() {
   echo "backend: $(state_get backend)"
   echo "phase: $(state_get phase)"
   echo "signing: $(state_get signing)"
+  echo "secure_boot: $(state_get secure_boot | grep -x enabled || echo off)"
   echo "preferred kernel: $(preferred_kernel /)"
   echo "images:"
   local image
@@ -749,6 +1132,26 @@ cmd_restore_stage() {
   live=$(current_image "$(preferred_kernel "$(live_root)")")
   lsinitcpio "$(image_dir "$live")/initramfs.img" 2>/dev/null | grep -q 'hooks/omarchy-restore$' ||
     die "the boot image cannot apply restores yet; run omarchy-boot-rebuild first"
+
+  if [[ $(state_get secure_boot) == "enabled" ]]; then
+    local target_sync=""
+    for candidate in "$source_path/usr/bin/omarchy-boot-sync" "$source_path/usr/share/omarchy/bin/omarchy-boot-sync"; do
+      if [[ -r $candidate ]]; then
+        target_sync=$candidate
+        break
+      fi
+    done
+    [[ -n $target_sync ]] && grep -q "effective_secure_boot" "$target_sync" ||
+      die "$source predates Secure Boot support; disable Secure Boot before restoring it"
+    [[ -x $source_path/usr/bin/sbverify ]] ||
+      die "$source lacks sbsigntools (sbverify); disable Secure Boot before restoring it"
+    verify_signed_efi "$source_path/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed" ||
+      die "$source lacks a trusted signed systemd-boot loader; disable Secure Boot before restoring it"
+    verify_signed_efi "$(image_dir "$image")/vmlinuz" ||
+      die "$source uses an unsigned kernel ($image) and cannot be restored while Secure Boot is enabled"
+    verify_signed_efi "$(image_dir "$live")/vmlinuz" ||
+      die "the live boot image ($live) is unsigned and cannot stage a restore while Secure Boot is enabled"
+  fi
 
   tx=$(date +%Y%m%d%H%M%S)
   staged=@restore-$tx
@@ -898,6 +1301,11 @@ cmd_restore_commit() {
   state_set backup "$backup"
   state_set backup_image "$(kv_get "$journal" PREVIOUS_IMAGE)"
   state_set backup_date "$(date '+%b %-d %H:%M')"
+  rm -rf "$STORE/previous"
+  local k
+  for k in $(sed -n 's/^\(last_signed_[^=]*\)=.*/\1/p' "$STORE/state" 2>/dev/null); do
+    state_set "$k" ""
+  done
 
   # The restored root's entry is published before the journal says done: a
   # power loss or a failed publish leaves it swapped, and the next boot's
@@ -916,13 +1324,87 @@ cmd_restore_commit() {
   echo "restored: $(kv_get "$STORE/restore/done-$tx" SOURCE)"
 }
 
+check_secure_transition_ready() {
+  check_store
+  check_esp
+  mount_top
+  [[ $(state_get phase) == "active" ]] || die "systemd-boot phase is not active"
+  local journal=$STORE/restore/journal
+  if [[ -f $journal ]] && [[ $(kv_get "$journal" STATE) =~ ^(pending|swapping|swapped)$ ]]; then
+    die "a snapshot restore is pending; finish or cancel it before changing Secure Boot mode"
+  fi
+}
+
+cmd_secure_check() {
+  check_secure_transition_ready
+  local preferred live oneshot
+  oneshot=$(efivar_string LoaderEntryOneShot)
+  if [[ $oneshot == omarchy-"$(namespace)"-*.efi* ]]; then
+    die "a one-shot UKI boot entry ($oneshot) is armed; reboot or run: sudo bootctl set-oneshot ''"
+  fi
+  preferred=$(preferred_kernel "$(live_root)")
+  live=$(current_image "$preferred")
+  [[ -n $live && -d $(image_dir "$live") ]] || die "no stored boot image for $preferred; run omarchy-boot-rebuild first"
+  verify_signed_efi "$(image_dir "$live")/vmlinuz" || die "stored boot image $live is not signed by $CA_PEM"
+  verify_signed_efi "$SIGNED_LOADER" || die "signed loader $SIGNED_LOADER is missing or untrusted"
+}
+
+cmd_secure_enable() {
+  cmd_secure_check
+  # Stage and verify Type 1 files without touching loader.conf, the live ESP
+  # loader, existing UKIs, or state; then commit all of them together.
+  OMARCHY_BOOT_DEFER_DEFAULT=1 MODE_OVERRIDE=enabled cmd_sync
+  OMARCHY_BOOT_DEFER_DEFAULT=1 MODE_OVERRIDE=enabled cmd_verify
+  rm -f "$STORE/pending-default"
+  sync_signed_loader
+  state_set secure_boot enabled
+  cmd_sync
+  cmd_verify
+}
+
+cmd_secure_disable() {
+  check_secure_transition_ready
+  local ns oneshot keep_dir="" file
+  ns=$(namespace)
+  oneshot=$(efivar_string LoaderEntryOneShot)
+  # Stage and verify UKI entries FIRST while loader.conf, Type 1 files, and previous links stay intact.
+  OMARCHY_BOOT_DEFER_DEFAULT=1 MODE_OVERRIDE=off cmd_sync
+  OMARCHY_BOOT_DEFER_DEFAULT=1 MODE_OVERRIDE=off cmd_verify
+  rm -f "$STORE/pending-default"
+
+  state_set secure_boot off
+  cmd_sync
+  cmd_verify
+  rm -rf "$STORE/previous"
+  if [[ $oneshot == omarchy-"$ns"-*.conf ]]; then
+    keep_dir=$(type1_conf_image_dir "$ns" "$ESP/loader/entries/$oneshot")
+  fi
+  for file in "$ESP"/loader/entries/omarchy-"$ns"-*.conf "$ESP"/loader/entries/omarchy-"$ns"-*.conf.*; do
+    [[ -e $file ]] || continue
+    [[ -n $oneshot && $(basename "$file") == "$oneshot" ]] && continue
+    rm -f "$file"
+    log "removed $(basename "$file")"
+  done
+  for file in "$ESP"/omarchy-"$ns"/*; do
+    [[ -e $file ]] || continue
+    [[ -n $keep_dir && $(basename "$file") == "$keep_dir" ]] && continue
+    rm -rf "$file"
+    log "removed Type 1 directory $(basename "$file")"
+  done
+  rmdir "$ESP/omarchy-$ns" 2>/dev/null || true
+  gc_images
+}
+
 case ${1:-} in
 sync) with_lock; cmd_sync ;;
 import) shift; with_lock; check_store; cmd_import "$@" ;;
 pin) shift; with_lock; check_store; mount_top; cmd_pin "$@" ;;
 cmdline) assemble_cmdline "${OMARCHY_BOOT_CMDLINE_ROOT:-/}" ; echo ;;
 prefer) shift; with_lock; check_store; cmd_prefer "$@" ;;
-preferred) preferred_kernel / ;;
+preferred) preferred_kernel "$([[ ${OMARCHY_BOOT_TEST:-} == "1" ]] && live_root || echo /)" ;;
+secure-check) with_lock; cmd_secure_check ;;
+secure-enable) with_lock; cmd_secure_enable ;;
+secure-disable) with_lock; cmd_secure_disable ;;
 verify) cmd_verify ;;
 status) cmd_status ;;
 restore-stage) shift; with_lock; cmd_restore_stage "$@" ;;
