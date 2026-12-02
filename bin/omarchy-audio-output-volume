@@ -97,41 +97,8 @@ read_pending() {
   fi
 }
 
-runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
-
-if [[ $action == "mute-toggle" ]]; then
-  debounce_file="$runtime_dir/omarchy-audio-output-volume-mute-toggle.last"
-  now_us=${EPOCHREALTIME//[!0-9]/}
-  now=$(( 10#$now_us / 1000 ))
-  last=0
-  [[ -r $debounce_file ]] && read -r last <"$debounce_file" || true
-  if ((now - last < 250)); then
-    exit 0
-  fi
-  printf '%s\n' "$now" >"$debounce_file"
-
-  pactl set-sink-mute "$sink" toggle
-  emit_osd
-elif [[ $action =~ ^([+-])([0-9]+)$ ]]; then
-  action="${BASH_REMATCH[1]}$((10#${BASH_REMATCH[2]}))"
-  # Key repeat starts runs faster than one finishes, and each run reads the
-  # volume and writes it back. So every run adds its step to a pending total,
-  # and only the run holding the apply lock reads and writes the volume. It
-  # lets the lock go only once the total is empty, both under the pending lock,
-  # so no step is left behind. Each output keeps its own total, so a step
-  # always lands on the output it was pressed for. Do not add another
-  # non-blocking lock on these files: a busy lock would drop the steps.
-  state="$runtime_dir/omarchy-audio-output-volume.${sink//[^A-Za-z0-9._-]/_}"
-  pending_file="$state.pending"
-  exec {pending_fd}>"$state.pending.lock" {apply_fd}>"$state.apply.lock"
-
-  applying=false
-  flock "$pending_fd"
-  pending=$(read_pending)
-  printf '%s\n' $((pending + action)) >"$pending_file"
-  flock -n "$apply_fd" && applying=true
-  flock -u "$pending_fd"
-
+drain_pending() {
+  local applying=true step current next
   while [[ $applying == "true" ]]; do
     flock "$pending_fd"
     step=$(read_pending)
@@ -167,6 +134,45 @@ elif [[ $action =~ ^([+-])([0-9]+)$ ]]; then
       emit_osd
     fi
   done
+}
+
+runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
+
+if [[ $action == "mute-toggle" ]]; then
+  debounce_file="$runtime_dir/omarchy-audio-output-volume-mute-toggle.last"
+  now_us=${EPOCHREALTIME//[!0-9]/}
+  now=$(( 10#$now_us / 1000 ))
+  last=0
+  [[ -r $debounce_file ]] && read -r last <"$debounce_file" || true
+  if ((now - last < 250)); then
+    exit 0
+  fi
+  printf '%s\n' "$now" >"$debounce_file"
+
+  pactl set-sink-mute "$sink" toggle
+  emit_osd
+elif [[ $action =~ ^([+-])([0-9]+)$ ]]; then
+  action="${BASH_REMATCH[1]}$((10#${BASH_REMATCH[2]}))"
+  # Key repeat starts runs faster than one finishes, and each run reads the
+  # volume and writes it back. So every run adds its step to a pending total,
+  # and only the run holding the apply lock reads and writes the volume. It
+  # lets the lock go only once the total is empty, both under the pending lock,
+  # so no step is left behind. Each output keeps its own total, so a step
+  # always lands on the output it was pressed for. Do not add another
+  # non-blocking lock on these files: a busy lock would drop the steps.
+  state="$runtime_dir/omarchy-audio-output-volume.${sink//[^A-Za-z0-9._-]/_}"
+  pending_file="$state.pending"
+  exec {pending_fd}>"$state.pending.lock" {apply_fd}>"$state.apply.lock"
+
+  applying=false
+  flock "$pending_fd"
+  pending=$(read_pending)
+  printf '%s\n' $((pending + action)) >"$pending_file"
+  flock -n "$apply_fd" && applying=true
+  flock -u "$pending_fd"
+
+  if [[ $applying == "true" ]]; then drain_pending; fi
+
 elif [[ $action =~ ^([0-9]+)%?$ ]]; then
   next=$((10#${BASH_REMATCH[1]}))
   ((next <= 100)) || next=100
@@ -175,13 +181,15 @@ elif [[ $action =~ ^([0-9]+)%?$ ]]; then
   # Absolute panel writes share the same apply lock as queued relative steps.
   # A relative read/write already in flight must finish before this choice.
   state="$runtime_dir/omarchy-audio-output-volume.${sink//[^A-Za-z0-9._-]/_}"
-  exec {apply_fd}>"$state.apply.lock"
+  pending_file="$state.pending"
+  exec {pending_fd}>"$state.pending.lock" {apply_fd}>"$state.apply.lock"
   flock "$apply_fd"
   if [[ $preserve_mute != true ]]; then
     pactl set-sink-mute "$sink" 0
   fi
   pactl set-sink-volume "$sink" "${next}%"
   emit_osd
+  drain_pending
 else
   echo "Unknown volume action: $action"
   exit 1

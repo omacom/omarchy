@@ -555,6 +555,10 @@ case "$1 $2" in
     printf 'Mute: %s\n' "$mute"
     ;;
   "set-sink-volume "*)
+    if [[ -n ${TEST_HOLD_WRITE:-} ]]; then
+      touch "$TEST_HOLD_WRITE"
+      while [[ ! -e $TEST_RELEASE_WRITE ]]; do sleep 0.01; done
+    fi
     vol_arg="$3"
     vol_num="${vol_arg%\%}"
     printf '%s\n' "$vol_num" >"$TEST_DATA/volume"
@@ -758,3 +762,19 @@ done
 for pid in "${pids[@]}"; do wait "$pid"; done
 [[ $(<"$TEST_DATA/volume") == "60" ]] || fail "every overlapping volume step reaches the output"
 pass "overlapping relative adjustments retain every pending step"
+
+# A relative key press arriving during a panel write must apply without another key.
+rm -f "$test_home/release-write"
+TEST_HOLD_WRITE="$test_home/write-ready" TEST_RELEASE_WRITE="$test_home/release-write" run_volume --no-osd 30% &
+absolute_pid=$!
+for (( attempt = 0; attempt < 1000; attempt++ )); do
+  [[ -e $test_home/write-ready ]] && break
+  sleep 0.01
+done
+[[ -e $test_home/write-ready ]] || fail "the absolute adjustment holds its write"
+run_volume --no-osd +5
+# The key writer has queued its step and exited while the panel still holds the lock.
+touch "$test_home/release-write"
+wait "$absolute_pid"
+[[ $(<"$TEST_DATA/volume") == "35" ]] || fail "the absolute writer drains a key step queued during its write"
+pass "volume key steps do not remain stranded behind an absolute write"
