@@ -80,6 +80,16 @@ local function lowest_free()
   return id
 end
 
+local function first_window_on(id)
+  local first = nil
+  for address, entry in pairs(world.windows) do
+    if entry.workspace == id and (not first or address < first) then
+      first = address
+    end
+  end
+  return first
+end
+
 local function move_workspace(workspace, target)
   local old = monitor_named(workspace.monitor)
   if old and old.active == workspace.id then
@@ -198,6 +208,7 @@ hl = {
           end
           activate(workspace)
           world.focused = workspace.monitor
+          world.active_window = first_window_on(workspace.id)
         end
         cleanup()
       end
@@ -745,7 +756,7 @@ hl.dispatch(m.focus(5))
 world.active_window = "0xc"
 hl.dispatch(m.move_all_windows(6))
 check(world.windows["0xa"].workspace == 16 and world.windows["0xb"].workspace == 16 and world.windows["0xd"].workspace == 16, "windows followed to slot 6")
-check(shows("DP-1") == 16 and world.focused == "DP-1" and world.active_window == "0xc", "unmoved active window did not steal workspace focus")
+check(shows("DP-1") == 16 and world.focused == "DP-1" and world.active_window == "0xa", "unmoved active window did not steal workspace focus")
 check(o.bind_expressions[m.move_all_windows(3)] == "o.workspaces.move_all_windows(3)", "the menu can replay move_all_windows")
 check(o.bind_expressions[m.move_all_windows(3, false)] == "o.workspaces.move_all_windows(3, false)", "the menu can replay a silent move_all_windows")
 ' || fail "moving all windows acts on the active workspace of the focused monitor"
