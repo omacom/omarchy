@@ -729,5 +729,41 @@
   "dock.background": "Background",
   "dock.backgroundAuto": "Auto",
   "dock.backgroundClear": "Clear",
-  "dock.backgroundGlassy": "Glassy"
+  "dock.backgroundGlassy": "Glassy",
+  "menu.answer.days": {
+    "one": "%1 day",
+    "other": "%1 days"
+  },
+  "menu.answer.weeks": {
+    "one": "%1 week",
+    "other": "%1 weeks"
+  },
+  "menu.answer.hours": {
+    "one": "%1 hour",
+    "other": "%1 hours"
+  },
+  "menu.answer.minutes": "%1 min",
+  "menu.answer.hoursAndMinutes": "%1 %2",
+  "menu.answer.weeksAndDays": "%1, %2",
+  "menu.answer.dateAndSpan": "%1  ·  %2",
+  "menu.answer.inDays": "in %1",
+  "menu.answer.daysAgo": "%1 ago",
+  "menu.answer.today": "Today",
+  "menu.answer.nextDay": "%1 (next day)",
+  "menu.answer.previousDay": "%1 (day before)",
+  "menu.answer.zoneWithAbbr": "%1 (%2)",
+  "menu.answer.yourTime": "Your time (%1)",
+  "menu.answer.sameTime": "Same time",
+  "menu.answer.ahead": "%1 ahead of %2",
+  "menu.answer.behind": "%1 behind %2",
+  "menu.answer.aheadOfYou": "%1 ahead of you",
+  "menu.answer.behindYou": "%1 behind you",
+  "menu.answer.hint.any": "Math, units, dates, time zones…",
+  "menu.answer.hint.number": "Keep typing the calculation…",
+  "menu.answer.hint.unit": "Convert to… (km, lb, °C, cups)",
+  "menu.answer.hint.place": "A city, country or time zone…",
+  "menu.answer.hint.date": "A date, weekday or holiday…",
+  "menu.answer.hint.color": "A hex color like #ff8800…",
+  "menu.answer.copyHint": "Tab to copy",
+  "menu.answer.copied": "Copied"
 }

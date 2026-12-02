@@ -147,6 +147,69 @@ Adding a provider means adding an entry to the `providers` map in `Menu.qml`
 (script, icon, `actionFor`, optionally `volatile`) and pointing a submenu at
 it with `provider:`.
 
+## Instant answers
+
+Typing a question into the menu's search line ("8 + 3", "5 mi in km",
+"days until christmas", "time in tokyo", "#ff8800") shows the answer in a
+small card just above the menu. The rows below filter exactly as before.
+Tab or Ctrl+Enter copies the answer and closes the menu; Enter still opens
+the selected row. The built-in answers live in `shell/plugins/menu/Answers.js`,
+plain JavaScript that Node can test, and never touch the network.
+
+### Answer providers
+
+Not to be confused with the row providers above: an answer provider fills
+the answer card, not a submenu. Any plugin can add answers. Declare an `answers` entry point:
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "example.dice-answers",
+  "name": "Dice answers",
+  "version": "1.0.0",
+  "kinds": ["answers"],
+  "entryPoints": { "answers": "Answers.qml" }
+}
+```
+
+The entry point is a QML object with an `answer(query)` function and,
+optionally, `pending(query)`:
+
+```qml
+import QtQuick
+
+QtObject {
+  // Return null when the query isn't yours, or
+  // { text, detail (optional), copy (optional, defaults to text) }.
+  function answer(query) {
+    var m = /^roll (\d{0,2})d(\d{1,3})$/i.exec(query)
+    if (!m) return null
+    var count = Math.max(1, Number(m[1] || 1)), sides = Number(m[2]), rolls = []
+    for (var i = 0; i < count; i++) rolls.push(1 + Math.floor(Math.random() * sides))
+    return { text: String(rolls.reduce(function(a, b) { return a + b }, 0)), detail: rolls.join(" + ") }
+  }
+
+  // Optional: true, or a short placeholder string, while a question is still
+  // being typed, so the card doesn't pop in only at the last keystroke.
+  function pending(query) {
+    return /^roll( \d{0,2}d?)?$/i.test(query) ? "Dice, like 2d6" : null
+  }
+}
+```
+
+Rules:
+
+- Built-in answers come first; then enabled providers in plugin-id order.
+  The first non-null answer wins.
+- Both functions run on every keystroke, so they must be synchronous and
+  quick. Anything slow or networked belongs in a service the provider reads
+  from, not in `answer()`.
+- Providers are created without a parent and receive only the query string,
+  no shell objects.
+- A provider that throws is skipped (and logged once); a result without a
+  non-empty string `text` is ignored. Text is limited to 200 characters.
+- Providers are reloaded when plugins are installed, enabled or disabled.
+
 ## Driving the menu from the CLI
 
 `bin/omarchy-menu` is a thin wrapper over the standard plugin IPC surface:
