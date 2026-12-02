@@ -6,7 +6,16 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
 const power = requireFromRoot('shell/plugins/panels/power/Model.js')
+const battery = requireFromRoot('shell/Commons/BatteryChargeModel.js')
 const states = { Charging: 1, Discharging: 2, FullyCharged: 3, PendingCharge: 4 }
+
+function batteryIcon(device, onBattery, states, rateFresh, limitState) {
+  return power.batteryIcon(device, onBattery, states, battery.chargeThresholdActive(device, onBattery, states, rateFresh, limitState))
+}
+
+function modeLabel(device, onBattery, states, tr, rateFresh, limitState) {
+  return power.modeLabel(device, onBattery, battery.chargeThresholdActive(device, onBattery, states, rateFresh, limitState), tr)
+}
 
 assertEqual(power.selectProfileIndex(0, 1, ['balanced', 'performance']), 1, 'power advances profile selection')
 assertEqual(power.selectProfileIndex(1, 1, ['balanced', 'performance']), 1, 'power clamps profile selection')
@@ -21,84 +30,129 @@ assertDeepEqual(
 assert(power.profileIcon('performance').length > 0, 'power maps profile icons')
 assertEqual(power.batteryFraction({ isPresent: true, percentage: 1.5 }), 1, 'power clamps battery fraction')
 
-assert(power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.PendingCharge }, false, states), 'power detects threshold by pending charge state')
-assert(power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0.1, timeToFull: 120 }, false, states), 'power detects threshold by stalled charging')
-assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 1.0, timeToFull: 120 }, false, states), 'power does not flag active charging as threshold')
-assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.5, state: states.Discharging }, false, states), 'power does not flag discharging as threshold')
-assertEqual(power.modeLabel({ isPresent: true, percentage: 1, state: states.FullyCharged }, false, states, false), 'Fully charged', 'power labels full battery')
+assert(battery.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.PendingCharge }, false, states), 'power detects threshold by pending charge state')
+assert(battery.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0.1, timeToFull: 120 }, false, states), 'power detects threshold by stalled charging')
+assert(!battery.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 1.0, timeToFull: 120 }, false, states), 'power does not flag active charging as threshold')
+assert(!battery.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0, timeToFull: 0 }, false, states, false), 'power does not read a rate from before the charger arrived as a threshold')
+assert(battery.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0, timeToFull: 0 }, false, states, true), 'power detects threshold by stalled charging once the rate is fresh')
+assert(battery.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.PendingCharge }, false, states, false), 'power detects threshold by pending charge state before the rate is fresh')
+assertEqual(
+  batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging, changeRate: 0, timeToFull: 0 }, false, states, false),
+  batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging, changeRate: 1.0, timeToFull: 120 }, false, states),
+  'power shows charging icon while the charge rate is not fresh yet'
+)
+assertEqual(modeLabel({ isPresent: true, percentage: 0.4, state: states.Charging, changeRate: 0 }, false, states, undefined, false), 'Charging', 'power labels charging while the charge rate is not fresh yet')
+assert(!battery.chargeThresholdActive({ isPresent: true, percentage: 0.5, state: states.Discharging }, false, states), 'power does not flag discharging as threshold')
+assertEqual(modeLabel({ isPresent: true, percentage: 1, state: states.FullyCharged }, false, states), 'Fully charged', 'power labels full battery')
 assertEqual(power.localizeReading('13.1W'), '13.1W', 'power keeps battery readings in English digits by default')
 assertEqual(power.localizeReading('75-80%', function(v, d) { return '<' + v + '>' }), '<75>-<80>%', 'power localizes every number in a battery reading')
 assertEqual(power.localizeReading('13.10W', function(v, d) { return v.toFixed(d).replace('.', ',') }), '13,10W', 'power keeps a reading\'s decimals when localizing')
 assertEqual(power.localizeReading(undefined), '', 'power reads a missing battery field as empty')
-assertEqual(power.modeLabel({ isPresent: true, percentage: 0.5, state: states.Discharging }, true, states, false), 'On battery', 'power labels battery mode')
-assertEqual(power.modeLabel({ isPresent: true, percentage: 0.5, state: states.Discharging }, false, states, false), 'Charging', 'power treats external power as newer than stale discharging state')
-assertEqual(power.modeLabel({ isPresent: true, percentage: 0.8, state: states.Charging }, false, states, true), 'Threshold', 'power labels a confirmed threshold hold regardless of device state')
-assert(power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging }, false, states, false).length > 0, 'power maps battery icons')
+assertEqual(modeLabel({ isPresent: true, percentage: 0.5, state: states.Discharging }, true, states), 'On battery', 'power labels battery mode')
+assertEqual(modeLabel({ isPresent: true, percentage: 0.5, state: states.Discharging }, false, states), 'Charging', 'power treats external power as newer than stale discharging state')
+assert(batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging }, false, states).length > 0, 'power maps battery icons')
 assertEqual(
-  power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Discharging }, false, states, false),
-  power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging, changeRate: 1.0, timeToFull: 120 }, false, states, false),
+  batteryIcon({ isPresent: true, percentage: 0.4, state: states.Discharging }, false, states),
+  batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging, changeRate: 1.0, timeToFull: 120 }, false, states),
   'power shows charging icon when external power is present before battery state refreshes'
 )
 assertEqual(
-  power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging }, true, states, false),
-  power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Discharging }, true, states, false),
+  batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging }, true, states),
+  batteryIcon({ isPresent: true, percentage: 0.4, state: states.Discharging }, true, states),
   'power shows battery icon when unplugged before battery state refreshes'
 )
 
-// FullyCharged can glitch at an arbitrary percentage right after an AC transition.
+const staleFull = { isPresent: true, percentage: 0.51, state: states.FullyCharged }
+const charging = { isPresent: true, percentage: 0.51, state: states.Charging, changeRate: 10 }
+const discharging = { isPresent: true, percentage: 0.51, state: states.Discharging }
+assertEqual(power.batteryIcon(staleFull, false, states, false), batteryIcon(charging, false, states), 'power keeps the charging icon for a stale full reading during confirmation')
+assertEqual(power.batteryIcon(staleFull, true, states, false), batteryIcon(discharging, true, states), 'power shows the reported percentage for a stale full reading on battery')
+assertEqual(power.batteryIcon({ ...staleFull, percentage: 1 }, true, states, false), '󰂅', 'power shows the full-battery glyph at genuine full charge')
+assertEqual(power.batteryIcon(charging, false, states, true), batteryIcon(discharging, true, states), 'power shows a plain glyph once a threshold is confirmed')
+assertEqual(power.modeLabel(charging, false, true), 'Threshold', 'power uses the confirmed threshold for its label')
+
+assert(!battery.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0, timeToFull: 0 }, false, states, true, 'off'), 'power does not flag stalled charging as threshold when limit is off')
+assert(!battery.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0, timeToFull: 0 }, false, states, true, 'once'), 'power does not flag stalled charging as threshold during a one-time top-up')
+assert(battery.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0, timeToFull: 0 }, false, states, true, 'on'), 'power flags stalled charging as threshold when limit is on')
 assertEqual(
-  power.batteryIcon({ isPresent: true, percentage: 0.51, state: states.FullyCharged }, false, states, false),
-  power.batteryIcon({ isPresent: true, percentage: 0.51, state: states.Charging }, false, states, false),
-  'power does not show the full-battery glyph for a FullyCharged reading below 99%'
+  batteryIcon({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0, timeToFull: 0 }, false, states, true, 'off'),
+  batteryIcon({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 1.0, timeToFull: 120 }, false, states, true, 'off'),
+  'power keeps charging icon when limit is off and charge rate is low'
 )
 assertEqual(
-  power.batteryIcon({ isPresent: true, percentage: 0.51, state: states.FullyCharged }, true, states, false),
-  power.batteryIcon({ isPresent: true, percentage: 0.51, state: states.Discharging }, true, states, false),
-  'power does not show the full-battery glyph for a stale FullyCharged reading on battery'
+  modeLabel({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0, timeToFull: 0 }, false, states, undefined, true, 'once'),
+  'Charging',
+  'power keeps charging label during a one-time top-up when charge rate is low'
+)
+
+assertEqual(power.chargeLimitFraction({ limit_mode: 'threshold', limit_end: '80' }), 0.8, 'power computes numeric charge limit fraction for the bar tick')
+assertEqual(power.chargeLimitFraction({ limit_mode: 'firmware', limit_end: '80' }), 0, 'power omits bar tick for firmware-only conservation mode')
+assertEqual(power.chargeLimitLabel({ limit_mode: 'threshold', limit_end: '80' }), 'Charge to only 80%', 'power formats charge limit label with cap percentage')
+assertEqual(power.chargeLimitLabel({ limit_mode: 'firmware' }), 'Charge limit', 'power omits percentage on firmware-only charge limit label')
+
+assertEqual(
+  power.formatSleepShort({ sleep_duration: '8h 12m', sleep_drain_pct_hr: '0.4%/h', sleep_drain_w: '0.3W', sleep_mode: 's2idle', sleep_s0ix: '97%' }),
+  '0.4%/h',
+  'power keeps grid sleep reading compact'
 )
 assertEqual(
-  power.batteryIcon({ isPresent: true, percentage: 1, state: states.FullyCharged }, true, states, false),
-  '󰂅',
-  'power shows the full-battery glyph at genuine full charge'
+  power.formatSleepTooltip({ sleep_duration: '8h 12m', sleep_drain_pct: '3.3%', sleep_drain_pct_hr: '0.4%/h', sleep_drain_w: '0.3W', sleep_mode: 's2idle', sleep_s0ix: '97%' }),
+  '8h 12m · −3.3% · 0.4%/h · 0.3W · S0ix 97%',
+  'power puts full sleep drain breakdown and S0ix in tooltip'
 )
-
-// A confirmed threshold hold overrides device state entirely.
 assertEqual(
-  power.batteryIcon({ isPresent: true, percentage: 0.8, state: states.Charging }, false, states, true),
-  power.batteryIcon({ isPresent: true, percentage: 0.8, state: states.Discharging }, true, states, false),
-  'power shows the non-charging glyph whenever threshold-hold is confirmed, regardless of device state'
+  power.formatSleepTooltip({ sleep_duration: '3h', sleep_drain_pct_hr: '0.2%/h', sleep_mode: 'deep' }),
+  '3h · 0.2%/h',
+  'power omits S0ix for non-s2idle sleeps'
 )
+assertEqual(power.formatSleepShort({}), '', 'power hides sleep reading when empty')
+assert(power.isLowS0ix({ sleep_mode: 's2idle', sleep_s0ix: '64%' }), 'power flags low S0ix residency under 80%')
+assert(!power.isLowS0ix({ sleep_mode: 's2idle', sleep_s0ix: '97%' }), 'power does not flag healthy S0ix residency')
+assert(!power.isLowS0ix({ sleep_mode: 'deep', sleep_s0ix: '0%' }), 'power ignores S0ix outside s2idle')
 
-var confirmDelay = 30000
+assertDeepEqual(
+  power.moveFocus('profile', 1, 0, -1, true, false, 3),
+  { focusRow: 'limit', profileIndex: 1 },
+  'power moves keyboard focus up from profile row to charge limit toggle'
+)
+assertDeepEqual(
+  power.moveFocus('profile', 1, 0, -1, true, true, 3),
+  { focusRow: 'topup', profileIndex: 1 },
+  'power moves keyboard focus up from profile row to top-up button when visible'
+)
+assertDeepEqual(
+  power.moveFocus('topup', 1, 0, -1, true, true, 3),
+  { focusRow: 'limit', profileIndex: 1 },
+  'power moves keyboard focus up from top-up button to charge limit toggle'
+)
+assertDeepEqual(
+  power.moveFocus('limit', 1, 0, 1, true, true, 3),
+  { focusRow: 'topup', profileIndex: 1 },
+  'power moves keyboard focus down from charge limit toggle to top-up button'
+)
+assertDeepEqual(
+  power.moveFocus('limit', 1, 1, 0, true, false, 3),
+  { focusRow: 'limit', profileIndex: 1 },
+  'power leaves profile index untouched on sideways key while on charge limit toggle'
+)
+assertDeepEqual(
+  power.moveFocus('profile', 0, 0, 1, false, false, 3),
+  { focusRow: 'profile', profileIndex: 1 },
+  'power keeps profile-row vertical movement when charge limit is unsupported'
+)
+const hour = 3600
+const now = 500 * hour + 120
+const chart = power.usageChart({
+  [497 * hour]: { screen: 1800, plugged: 0, level: 60 },
+  [500 * hour]: { screen: 120, plugged: 3600, level: 90 },
+  [470 * hour]: { screen: 3600, plugged: 0, level: 10 }
+}, now)
+assertEqual(chart.columns.length, 24, 'power charts the last 24 hours')
+assertEqual(chart.columns[23].start, 500 * hour, 'power ends the chart at the current hour')
+assertEqual(chart.columns[19].level, -1, 'power leaves hours before the first reading empty')
+assertDeepEqual(chart.columns.slice(21).map(c => [c.level, c.measured]), [[70, false], [80, false], [90, true]], 'power draws unmeasured hours on the line between readings')
+assertEqual(chart.screen, 1920, 'power totals screen-on time within the window')
+assertEqual(chart.columns[23].change, 10, 'power reports the change against the hour before')
+assertEqual(power.usageChart({ [499 * hour]: { level: 60, used: 5 }, [500 * hour]: { level: 60, used: 15 }, [470 * hour]: { used: 9 } }, now).used, 20, 'power totals the battery used within the window')
 
-var start = power.nextChargeThresholdState(true, null, 0, confirmDelay)
-assertDeepEqual(start, { activeSince: 0, confirmed: false }, 'threshold confirmation starts the window on the first true reading')
-
-var almostThere = power.nextChargeThresholdState(true, start.activeSince, confirmDelay - 1, confirmDelay)
-assert(!almostThere.confirmed, 'threshold confirmation is not granted a moment before the delay elapses')
-
-var confirmedNow = power.nextChargeThresholdState(true, almostThere.activeSince, confirmDelay, confirmDelay)
-assert(confirmedNow.confirmed, 'threshold confirmation is granted once the delay fully elapses')
-
-// Literal sequence captured live on a T2 MacBook replug; none of it may confirm.
-var replugTrace = [
-  { raw: true, t: 0 },     // fully-charged glitch at 51% charge
-  { raw: true, t: 1000 },  // charging, but rate still stuck at 0W
-  { raw: false, t: 2000 }, // discharging (stale) glitch resets the window
-  { raw: true, t: 2100 }   // charging, rate still 0W
-]
-var replugState = { activeSince: null, confirmed: false }
-replugTrace.forEach(function(sample) {
-  replugState = power.nextChargeThresholdState(sample.raw, replugState.activeSince, sample.t, confirmDelay)
-})
-assert(!replugState.confirmed, 'threshold confirmation never fires during a noisy sub-30s replug burst')
-assert(!power.nextChargeThresholdState(true, replugState.activeSince, 2100 + confirmDelay - 1, confirmDelay).confirmed, 'threshold confirmation restarts its window after a false reading')
-assert(power.nextChargeThresholdState(true, replugState.activeSince, 2100 + confirmDelay, confirmDelay).confirmed, 'threshold confirmation counts from the last reset')
-
-// Exit is instant and unconditional, even from an already-confirmed state.
-var held = power.nextChargeThresholdState(true, null, 0, confirmDelay)
-held = power.nextChargeThresholdState(true, held.activeSince, confirmDelay, confirmDelay)
-assert(held.confirmed, 'sanity: threshold hold was confirmed before testing exit')
-var released = power.nextChargeThresholdState(false, held.activeSince, confirmDelay + 1, confirmDelay)
-assertDeepEqual(released, { activeSince: null, confirmed: false }, 'threshold confirmation clears instantly on exit')
 JS
