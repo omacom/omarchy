@@ -1498,9 +1498,9 @@
     "description": "Für Secure Boot zu systemd-boot wechseln"
   },
   "install.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   },
   "remove.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   }
 }

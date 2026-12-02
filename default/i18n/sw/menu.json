@@ -1498,9 +1498,9 @@
     "description": "Badili kwenda systemd-boot kwa Secure Boot"
   },
   "install.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   },
   "remove.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   }
 }
