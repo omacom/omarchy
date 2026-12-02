@@ -241,11 +241,14 @@ main() {
     fi
     x=$(jq -r '.x' <<<"$coords")
     y=$(jq -r '.y' <<<"$coords")
-    local across down position_key="capture.eyesScreenPosition"
-    if (( region )); then position_key="capture.eyesRegionPosition"; fi
+    local across down
     across=$(awk -v x="$x" 'BEGIN { printf "%.0f", x / 10 }')
     down=$(awk -v y="$y" 'BEGIN { printf "%.0f", y / 10 }')
-    answer=$(omarchy-i18n "$position_key" "$across" "$down")
+    if (( region )); then
+      answer=$(omarchy-i18n capture.eyesRegionPosition "$across" "$down")
+    else
+      answer=$(omarchy-i18n capture.eyesScreenPosition "$across" "$down")
+    fi
     printf '%s: %s\n' "${words[*]}" "$answer"
   else
     printf '%s\n' "$answer"
