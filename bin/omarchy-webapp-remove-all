@@ -34,4 +34,9 @@ if omarchy-cmd-present update-desktop-database; then
   update-desktop-database "$APP_DIR" &>/dev/null || true
 fi
 
+# The site names omarchy-webapp-site-icon gave the removed icons now lead nowhere.
+if [[ -d $ICON_DIR ]]; then
+  find "$ICON_DIR" -maxdepth 1 -xtype l ! -lname '*/*' -delete
+fi
+
 echo "Web apps removed successfully."
