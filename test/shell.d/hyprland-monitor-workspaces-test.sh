@@ -197,6 +197,10 @@ hl = {
     for _, address in ipairs(addresses) do
       list[#list + 1] = setmetatable({}, { __index = function(_, key)
         if key == "address" then return address end
+        if key == "pinned" then
+          local win = world.windows[address]
+          return win and win.pinned == true or false
+        end
         if key == "workspace" then
           local win = world.windows[address]
           return win and workspace_object(workspace_numbered(win.workspace)) or nil
@@ -361,9 +365,13 @@ function unplug(name)
   if world.focused == name then world.focused = world.monitors[1].name end
 end
 
-function window(address, id, group)
+function window(address, id, third)
   if not workspace_numbered(id) then create(id, world.focused) end
-  world.windows[address] = { workspace = id, group = group }
+  if type(third) == "table" then
+    world.windows[address] = { workspace = id, group = third.group, pinned = third.pinned == true }
+  else
+    world.windows[address] = { workspace = id, group = third }
+  end
 end
 
 function group_members(group)
@@ -1349,3 +1357,59 @@ check(shows("DP-3") == 11 and shows("eDP-1") == 1 and world.active_window == "0x
   "monitors, focus, and cleanup stayed clean")
 ' || fail "restoring into empty persistent workspaces preserves groups with group_on_movetoworkspace enabled"
 pass "restoring into empty persistent workspaces preserves groups with group_on_movetoworkspace enabled"
+
+run_lua move_all '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "DP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 11)
+window("0xb", 11)
+window("0xc", 2)
+window("0xp", 11, { pinned = true })
+world.active_window = "0xb"
+
+hl.dispatch(m.move_all_windows(3))
+check(world.windows["0xa"].workspace == 13 and world.windows["0xb"].workspace == 13, "all workspace windows moved to the focused monitor'"'"'s slot 3")
+check(world.windows["0xc"].workspace == 2, "windows on other monitors stayed put")
+check(world.windows["0xp"].workspace == 11, "pinned windows were left alone")
+check(shows("DP-1") == 13 and world.focused == "DP-1" and world.active_window == "0xb", "focus followed to slot 3 on the active window")
+check(shows("eDP-1") == 1, "the other monitor stayed where it was")
+
+-- Moving to the workspace already in view is a no-op (only the outer test hl.dispatch call increments world.calls).
+local calls = world.calls
+hl.dispatch(m.move_all_windows(3))
+check(world.calls == calls + 1 and world.windows["0xa"].workspace == 13 and shows("DP-1") == 13, "moving to the active workspace did nothing")
+
+-- An empty workspace does nothing and stays put.
+hl.dispatch(m.focus(4))
+check(shows("DP-1") == 14, "slot 4 is empty")
+calls = world.calls
+hl.dispatch(m.move_all_windows(5))
+check(world.calls == calls + 1 and shows("DP-1") == 14 and on(15) == nil, "an empty workspace stays put")
+
+-- Silent moves leave focus behind, even when reclaiming a straggler from another monitor.
+hl.dispatch(m.focus(3))
+window("0xd", 15)
+world.workspaces[#world.workspaces].monitor = "eDP-1"
+monitor_named("eDP-1").active = 15
+world.swaps = 0
+world.focused = "DP-1"
+world.active_window = "0xc"
+hl.dispatch(m.move_all_windows(5, false))
+check(world.swaps == 0 and on(15) == "DP-1", "silent move reclaims destination without swapping")
+check(world.windows["0xa"].workspace == 15 and world.windows["0xb"].workspace == 15 and world.windows["0xd"].workspace == 15, "all windows landed on slot 5")
+check(shows("DP-1") == 13 and world.focused == "DP-1", "silent move kept focus on the source workspace")
+check(shows("eDP-1") >= 1 and shows("eDP-1") <= 10, "the other monitor settled back onto its own block")
+
+-- An active window outside the moved set does not pull focus away on a following move.
+hl.dispatch(m.focus(5))
+world.active_window = "0xc"
+hl.dispatch(m.move_all_windows(6))
+check(world.windows["0xa"].workspace == 16 and world.windows["0xb"].workspace == 16 and world.windows["0xd"].workspace == 16, "windows followed to slot 6")
+check(shows("DP-1") == 16 and world.focused == "DP-1" and world.active_window == "0xc", "unmoved active window did not steal workspace focus")
+check(o.bind_expressions[m.move_all_windows(3)] == "o.workspaces.move_all_windows(3)", "the menu can replay move_all_windows")
+check(o.bind_expressions[m.move_all_windows(3, false)] == "o.workspaces.move_all_windows(3, false)", "the menu can replay a silent move_all_windows")
+' || fail "moving all windows acts on the active workspace of the focused monitor"
+pass "moving all windows acts on the active workspace of the focused monitor"
