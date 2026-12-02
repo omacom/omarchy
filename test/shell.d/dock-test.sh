@@ -263,17 +263,19 @@ if omarchy_dock visibility sometimes 2>/dev/null; then
 fi
 omarchy_dock visibility first-app >/dev/null
 
+jq 'del(.dock.background) | .dock.backdrop = false' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+[[ $(omarchy_dock background) == "none" ]] || fail "a dock whose backdrop was turned off stays clear"
 jq 'del(.dock.backdrop)' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
-[[ $(omarchy_dock backdrop) == "on" ]] || fail "a dock that never chose a backdrop has one"
-omarchy_dock backdrop off >/dev/null
-[[ $(omarchy_dock backdrop) == "off" ]] || fail "dock backdrop turns off and reads back"
-if omarchy_dock backdrop fog 2>/dev/null; then
-  fail "dock backdrop rejects anything but on and off"
+[[ $(omarchy_dock background) == "glassy" ]] || fail "a dock that never chose a background is glassy"
+omarchy_dock background none >/dev/null
+[[ $(omarchy_dock background) == "none" ]] || fail "dock background turns clear and reads back"
+if omarchy_dock background fog 2>/dev/null; then
+  fail "dock background rejects anything but glassy and none"
 fi
-omarchy_dock backdrop on >/dev/null
-[[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "the backdrop turns on Hyprland's blur behind the dock, where Hyprland reads it"
-omarchy_dock backdrop off >/dev/null
-[[ ! -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "turning the backdrop off turns the blur behind the dock off"
+omarchy_dock background glassy >/dev/null
+[[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "a glassy dock turns on Hyprland's blur behind it, where Hyprland reads it"
+omarchy_dock background none >/dev/null
+[[ ! -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "a clear dock turns the blur behind it off"
 pass "dock visibility is set and read through omarchy-dock"
 
 default_pins=$(jq -r '.dock.pinned[]' "$ROOT/config/omarchy/shell.json" | paste -sd " ")

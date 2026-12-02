@@ -60,7 +60,7 @@ PanelWindow {
     }
     return false
   }
-  readonly property bool backdrop: !!dock && dock.backdrop
+  readonly property bool glassy: !!dock && dock.glassy
   readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
   readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
@@ -394,9 +394,9 @@ PanelWindow {
     onCleared: window.closeMenu()
   }
 
-  // The dock's icons stand bare on whatever is under them, unless the
-  // backdrop is on: a see-through shelf of the theme's background, which
-  // Hyprland blurs behind (the dock-glassy toggle, as for a glassy bar). The
+  // A glassy dock stands its icons on a see-through shelf of the theme's
+  // background, which Hyprland blurs behind (the dock-glassy toggle, as for a
+  // glassy bar); a clear one leaves them bare on whatever is under them. The
   // dock does not put one there by what it is over: any choice it made was
   // wrong on some window.
   //
@@ -410,7 +410,7 @@ PanelWindow {
     readonly property int inset: window.iconInset - Style.spacing.sm
     readonly property int past: Style.spacing.xxs
 
-    visible: window.backdrop && window.present && body.tuck < window.slotSize + window.gap
+    visible: window.glassy && window.present && body.tuck < window.slotSize + window.gap
     opacity: body.opacity
     color: Util.alpha(Commons.Color.background, 0.35)
     radius: Math.round(window.slotSize * 0.2)
@@ -897,14 +897,14 @@ PanelWindow {
       }
 
       PopupMenuRow {
-        id: backdropRow
+        id: backgroundRow
         visible: window.settingsMenu
-        text: Commons.I18n.t("dock.backdrop")
+        text: Commons.I18n.t("dock.background")
         submenu: true
         submenuBefore: window.submenuBefore
-        highlighted: window.openSubmenu === "backdrop"
-        onHoveredChanged: if (hovered) window.openSubmenu = "backdrop"
-        onTriggered: window.openSubmenu = "backdrop"
+        highlighted: window.openSubmenu === "background"
+        onHoveredChanged: if (hovered) window.openSubmenu = "background"
+        onTriggered: window.openSubmenu = "background"
       }
 
       PopupMenuRow {
@@ -953,7 +953,7 @@ PanelWindow {
     readonly property Item row: window.openSubmenu === "position" ? positionRow
       : window.openSubmenu === "layout" ? layoutRow
       : window.openSubmenu === "visibility" ? visibilityRow
-      : window.openSubmenu === "backdrop" ? backdropRow
+      : window.openSubmenu === "background" ? backgroundRow
       : null
 
     visible: menu.visible && window.settingsMenu && !!row
@@ -1025,16 +1025,16 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["on", Commons.I18n.t("dock.backdropOn")], ["off", Commons.I18n.t("dock.backdropOff")]]
+        model: [["glassy", Commons.I18n.t("dock.backgroundGlassy")], ["none", Commons.I18n.t("dock.backgroundClear")]]
 
         delegate: PopupMenuRow {
           required property var modelData
 
-          visible: window.openSubmenu === "backdrop"
+          visible: window.openSubmenu === "background"
           text: modelData[1]
-          checked: window.backdrop === (modelData[0] === "on")
+          checked: window.glassy === (modelData[0] === "glassy")
           onTriggered: {
-            Util.execDetached("omarchy-dock backdrop " + modelData[0])
+            Util.execDetached("omarchy-dock background " + modelData[0])
             window.closeMenu()
           }
         }

@@ -1,8 +1,8 @@
-echo "Stand the dock on its blurred backdrop unless it was turned off"
+echo "Make the dock glassy unless its backdrop was turned off"
 
-# A shell.json that never chose a backdrop now reads as on, so give Hyprland the
-# blur behind the dock to match. An explicit off is left alone.
-[[ $(omarchy-dock backdrop) == "on" ]] || exit 0
+# A shell.json that never chose a dock background now reads as glassy, so give
+# Hyprland the blur behind the dock to match. A backdrop turned off stays clear.
+[[ $(omarchy-dock background) == "glassy" ]] || exit 0
 
 toggles="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
 [[ ! -f $toggles/dock-glassy.lua ]] || exit 0

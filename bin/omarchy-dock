@@ -4,7 +4,7 @@
 # omarchy:group=dock
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
-# omarchy:subcommand=backdrop [on|off] — Stand the dock's icons on a shelf that blurs what is behind it, or leave them bare; prints the setting when given none
+# omarchy:subcommand=background [glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it, or leave them clear; prints the setting when given none
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
 # omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
@@ -26,9 +26,10 @@ Usage: omarchy dock <command> [args...]
                                        workspace has a window, only while the
                                        pointer is at its edge, or never; prints
                                        the setting when given none
-  backdrop [on|off]                    Stand the icons on a shelf that blurs
-                                       what is behind the dock, or leave them
-                                       bare; prints the setting when given
+  background [glassy|none]             Dock background: glassy stands the
+                                       icons on a shelf that blurs what is
+                                       behind the dock, none leaves them
+                                       clear; prints the setting when given
                                        none
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
                                        them one per line when given none
@@ -122,13 +123,13 @@ cmd_unpin() {
 }
 
 # Hyprland blurs behind the dock only while the dock-glassy toggle is on, so it
-# follows the backdrop, reloading Hyprland only when it changes. The toggle
+# follows the background, reloading Hyprland only when it changes. The toggle
 # sits where Hyprland reads it, under XDG_STATE_HOME, as the bar's does.
 sync_glass() {
   local dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
   local flag="$dir/dock-glassy.lua"
 
-  if [[ $(cmd_backdrop) == "on" ]]; then
+  if [[ $(cmd_background) == "glassy" ]]; then
     [[ ! -f $flag ]] || return 0
     mkdir -p "$dir" && cp "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$flag" || return 1
   else
@@ -139,19 +140,21 @@ sync_glass() {
   omarchy-restart-hyprctl
 }
 
-# A shell.json that never chose a backdrop has one; only an explicit off goes without.
-cmd_backdrop() {
+# The dock background is glassy or none, and glassy when never chosen. A
+# shell.json from before it had one may say backdrop false instead, which is
+# none, and setting a background drops it.
+cmd_background() {
   if (( $# == 0 )); then
-    jq -r 'if .dock.backdrop == false then "off" else "on" end' "$(source_file)"
+    jq -r '.dock.background // (if .dock.backdrop == false then "none" else "glassy" end)' "$(source_file)"
     return
   fi
 
-  local backdrop="$1"
-  (( $# == 1 )) || fail "backdrop takes a single value"
-  [[ $backdrop =~ ^(on|off)$ ]] || fail "backdrop must be on or off"
-  commit "$NORMALIZE | .dock.backdrop = (\$backdrop == \"on\")" --arg backdrop "$backdrop"
+  local background="$1"
+  (( $# == 1 )) || fail "background takes a single value"
+  [[ $background =~ ^(glassy|none)$ ]] || fail "background must be glassy or none"
+  commit "$NORMALIZE | .dock.background = \$background | del(.dock.backdrop)" --arg background "$background"
   sync_glass
-  echo "Dock backdrop turned $backdrop"
+  echo "Dock background set to $background"
 }
 
 cmd_defaults() {
@@ -167,7 +170,7 @@ command="${1:-}"
 case "$command" in
   position) cmd_position "$@" ;;
   visibility) cmd_visibility "$@" ;;
-  backdrop) cmd_backdrop "$@" ;;
+  background) cmd_background "$@" ;;
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;
   unpin) cmd_unpin "$@" ;;

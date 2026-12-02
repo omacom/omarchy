@@ -249,14 +249,14 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock Backdrop"
+  "appearance.dock.background": {
+    "label": "Dock Background"
   },
-  "appearance.dock.backdrop.off": {
-    "label": "Backdrop Off"
+  "appearance.dock.background.clear": {
+    "label": "Clear Dock"
   },
-  "appearance.dock.backdrop.on": {
-    "label": "Backdrop On"
+  "appearance.dock.background.glassy": {
+    "label": "Glassy Dock"
   },
   "appearance.dock.position": {
     "label": "Dock Position"
