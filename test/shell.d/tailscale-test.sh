@@ -456,8 +456,8 @@ status=0
 PLUGIN_FAIL=1 run_remove || status=$?
 (( status == 0 )) || fail "plugin disable failure still removes Tailscale" "status=$status"
 grep -qx "plugin-disable omarchy.tailscale" "$test_tmp/calls" || fail "removal attempts to disable the plugin"
-grep -qx "pkg-drop tailscale" "$test_tmp/calls" || fail "plugin disable failure does not stop the package drop"
-pass "plugin disable failure does not strand a half-removed Tailscale"
+grep -qx "webapp-remove Tailscale" "$test_tmp/calls" || fail "plugin disable failure does not stop web app cleanup"
+pass "plugin disable failure does not stop desktop cleanup"
 
 status=0
 UNIT_MISSING=1 run_remove || status=$?
@@ -471,10 +471,13 @@ if PKG_DROP_FAIL=1 run_remove; then
   fail "a failed package drop must make Tailscale removal fail"
 fi
 grep -qx 'pkg-drop tailscale' "$test_tmp/calls" || fail "removal reaches the failing package drop"
+if grep -Eq '^(plugin-disable|webapp-remove) ' "$test_tmp/calls"; then
+  fail "a failed package drop must preserve desktop integrations" "$(<"$test_tmp/calls")"
+fi
 if grep -qx 'Tailscale has been removed.' "$test_tmp/out"; then
   fail "a failed package drop must not print a success message"
 fi
-pass "Tailscale removal reports a failed package drop"
+pass "Tailscale removal reports a failed package drop and preserves desktop integrations"
 
 status=0
 DAEMON_DISABLE_FAIL=1 run_remove || status=$?
