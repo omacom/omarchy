@@ -77,6 +77,28 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
 done
 pass "theme templates render every built-in template"
 
+# A quota-limited temporary table must fail the renderer before it writes
+# partially themed files that could be installed as the current theme.
+quota_home="$test_tmp/quota-home"
+quota_next="$quota_home/.local/state/omarchy/current/next-theme"
+quota_tmp="$test_tmp/quota-tmp"
+mkdir -p "$quota_next" "$quota_tmp"
+cp "$next/colors.toml" "$quota_next/colors.toml"
+for index in {1..100}; do
+  printf 'quota_%s = "#112233"\n' "$index" >>"$quota_next/colors.toml"
+done
+if (
+  ulimit -f 1
+  HOME="$quota_home" TMPDIR="$quota_tmp" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-theme-set-templates"
+) >"$test_tmp/quota.stdout" 2>"$test_tmp/quota.stderr"; then
+  fail "theme template rendering aborts when its temporary color table hits a quota"
+fi
+grep -qF "failed to write temporary template data; check available space and quota." "$test_tmp/quota.stderr" ||
+  fail "theme template rendering reports a temporary table write failure" "$(cat "$test_tmp/quota.stderr")"
+[[ ! -e $quota_next/kitty.conf ]] || fail "quota failure does not leave a partial Kitty theme config"
+pass "theme template rendering stops cleanly when temporary storage is exhausted"
+
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"
 

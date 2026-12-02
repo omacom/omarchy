@@ -171,15 +171,26 @@ shell_gradient_value() {
 
 # The value table holds token, unit separator, value lines for the renderer to
 # substitute. Tokens may contain tabs, so a tab cannot delimit them.
+template_table_write_error() {
+  echo "omarchy-theme-set-templates: failed to write temporary template data; check available space and quota." >&2
+  return 1
+}
+
 add_template_value() {
   local key="$1"
   local value="$2"
 
-  printf '{{ %s }}\037%s\n{{ %s_strip }}\037%s\n' "$key" "$value" "$key" "${value#\#}" >>"$value_table"
+  if ! printf '{{ %s }}\037%s\n{{ %s_strip }}\037%s\n' "$key" "$value" "$key" "${value#\#}" >>"$value_table"; then
+    template_table_write_error
+    return 1
+  fi
 
   if [[ $value =~ ^#[0-9A-Fa-f]{6}$ ]]; then
     hex_to_rgb "$value"
-    printf '{{ %s_rgb }}\037%s\n' "$key" "$REPLY" >>"$value_table"
+    if ! printf '{{ %s_rgb }}\037%s\n' "$key" "$REPLY" >>"$value_table"; then
+      template_table_write_error
+      return 1
+    fi
   fi
 }
 
@@ -196,10 +207,13 @@ add_mix_value() {
   start="${THEME_COLORS[$start_key]:-}"
   end="${THEME_COLORS[$end_key]:-}"
 
-  [[ $start =~ ^#[0-9A-Fa-f]{6}$ && $end =~ ^#[0-9A-Fa-f]{6}$ ]] || return
-  [[ $fn == "mix" || $fn == "mix_strip" || $fn == "mix_rgb" ]] || return
+  [[ $start =~ ^#[0-9A-Fa-f]{6}$ && $end =~ ^#[0-9A-Fa-f]{6}$ ]] || return 0
+  [[ $fn == "mix" || $fn == "mix_strip" || $fn == "mix_rgb" ]] || return 0
 
-  printf 'mix\037%s\037%s\037%s\037%s\037%s\n' "$token" "$fn" "$start" "$end" "$amount" >>"$mix_table"
+  if ! printf 'mix\037%s\037%s\037%s\037%s\037%s\n' "$token" "$fn" "$start" "$end" "$amount" >>"$mix_table"; then
+    template_table_write_error
+    return 1
+  fi
 }
 
 add_gradient_function_value() {
@@ -225,7 +239,10 @@ add_gradient_function_value() {
       ;;
   esac
 
-  printf '%s\037%s\n' "$token" "$REPLY" >>"$value_table"
+  if ! printf '%s\037%s\n' "$token" "$REPLY" >>"$value_table"; then
+    template_table_write_error
+    return 1
+  fi
 }
 
 # Scan every template once for function tokens, instead of a grep per template
@@ -234,16 +251,16 @@ add_function_values() {
   local token
   local -A seen=()
 
-  (( ${#template_files[@]} > 0 )) || return
+  (( ${#template_files[@]} > 0 )) || return 0
 
   while IFS= read -r token; do
     [[ -n ${seen[$token]:-} ]] && continue
     seen[$token]=1
 
     if [[ $token =~ ^$MIX_TOKEN_PATTERN$ ]]; then
-      add_mix_value "$token"
+      add_mix_value "$token" || return 1
     else
-      add_gradient_function_value "$token"
+      add_gradient_function_value "$token" || return 1
     fi
   done < <(grep -hEo "$MIX_TOKEN_PATTERN|$GRADIENT_TOKEN_PATTERN" "${template_files[@]}" 2>/dev/null || true)
 }
@@ -343,7 +360,7 @@ render_templates() {
     fi
   done
 
-  (( ${#pairs[@]} > 0 )) || return
+  (( ${#pairs[@]} > 0 )) || return 0
 
   awk -v value_table="$value_table" -v mix_table="$mix_table" '
     function hex_value(char) {
@@ -439,8 +456,18 @@ render_templates() {
 
 # Only generate dynamic templates for themes with a colors.toml definition
 if [[ -f $COLORS_FILE ]]; then
-  value_table=$(mktemp)
-  mix_table=$(mktemp)
+  value_table=$(mktemp) || {
+    echo "omarchy-theme-set-templates: failed to create temporary template data; check available space and quota." >&2
+    exit 1
+  }
+  mix_table=$(mktemp) || {
+    echo "omarchy-theme-set-templates: failed to create temporary template data; check available space and quota." >&2
+    rm -f "$value_table"
+    exit 1
+  }
+  # Turn a file-size limit into a write error the renderer can report instead
+  # of letting Bash terminate before it aborts the theme switch.
+  trap ':' XFSZ
   declare -A rendered=()
 
   shopt -s nullglob
@@ -475,11 +502,21 @@ if [[ -f $COLORS_FILE ]]; then
   fi
 
   for key in "${!THEME_COLORS[@]}"; do
-    add_template_value "$key" "${THEME_COLORS[$key]}"
+    if ! add_template_value "$key" "${THEME_COLORS[$key]}"; then
+      rm -f "$value_table" "$mix_table"
+      exit 1
+    fi
   done
 
-  add_function_values
-  render_templates
+  if ! add_function_values; then
+    rm -f "$value_table" "$mix_table"
+    exit 1
+  fi
+  if ! render_templates; then
+    echo "omarchy-theme-set-templates: failed to render themed files; check writable space and quota." >&2
+    rm -f "$value_table" "$mix_table"
+    exit 1
+  fi
 
   rm "$value_table" "$mix_table"
 fi

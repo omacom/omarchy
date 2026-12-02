@@ -500,7 +500,10 @@ if [[ $THEME_HEADLESS != "1" && $OMARCHY_THEME_SKIP_BACKGROUND != "1" ]]; then
 fi
 
 # Generate dynamic configs
-omarchy-theme-set-templates
+if ! omarchy-theme-set-templates; then
+  echo "omarchy-theme-set: theme config generation failed; keeping the current theme." >&2
+  exit 1
+fi
 
 # Replacing the theme's still can cancel an active OWE intro even before the
 # background link changes. Present its cover before replacing either path.
