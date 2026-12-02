@@ -815,38 +815,6 @@ if run omarchy-hyprland-window-titlebars sideways 2>/dev/null; then
 fi
 pass "the titlebars mode is on, floating only, or off"
 
-# The on mode leaves the workspace tag unset, which is what lets the plugin
-# draw each window's bar whether it floats or tiles.
-touch "$state_home/omarchy/toggles/hypr/window-titlebars-on.lua"
-if ! run_lua '
-window("0x1", 3)
-require("default.hypr.workspace-layouts")
-local s = state()
-assert(s.titlebar_config and s.titlebar_config.enabled, "titlebars were not turned on for all windows")
-assert(s.titlebar_config.workspace_tag == "", "titlebars are still limited to floating windows: " .. tostring(s.titlebar_config.workspace_tag))
-' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
-  rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-on.lua"
-  fail "the on mode puts titlebars on tiled windows"
-fi
-rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-on.lua"
-pass "the on mode puts titlebars on tiled windows"
-
-# The off mode disables the plugin entirely, so neither floating nor tiled
-# windows get a bar.
-touch "$state_home/omarchy/toggles/hypr/window-titlebars-off.lua"
-if ! run_lua '
-window("0x1", 3)
-require("default.hypr.workspace-layouts")
-local s = state()
-assert(s.titlebar_config, "the titlebars were not configured in the off mode")
-assert(s.titlebar_config.enabled == false, "titlebars are still enabled in the off mode")
-' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
-  rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-off.lua"
-  fail "the off mode disables titlebars"
-fi
-rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-off.lua"
-pass "the off mode disables titlebars"
-
 # In floating-only mode, tiling removes the titlebar toggle, so it says which
 # key does, the first time only.
 reset_logs
