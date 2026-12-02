@@ -1,85 +1,89 @@
-# Jocs
+# Videojocs
 
-Omarchy no és només per a la _pRoDUcTiVItAt_, també és per divertir-se, i què hi ha més divertit que jugar? Omarchy ve amb tot un conjunt d'opcions per jugar — Steam i RetroArch per al joc natiu i retro, Battle.net, Lutris i Heroic per a botigues fora de Steam, Moonlight per a la transmissió des de PC, Xbox Cloud Gaming + NVIDIA GeForce NOW per al núvol, a més del perenne Minecraft.
+Omarchy no és només per a la _pRoDUcTiVItAt_, també és per divertir-se, i què hi ha més divertit que jugar? Omarchy inclou tot un conjunt d'opcions per jugar — Steam i RetroArch per a joc natiu i retro, el Epic Games Launcher, Battle.net, Lutris i Heroic per a botigues alienes a Steam, Moonlight per a la transmissió des del PC, Xbox Cloud Gaming + NVIDIA GeForce NOW per al núvol, a més de l'etern Minecraft.
 
-Gràcies a la feina increïble de Valve en [la capa de compatibilitat Proton](https://en.wikipedia.org/wiki/Proton_(software)), ara hi ha desenes de milers de jocs moderns jugables a Linux. Ah, i sabies que la [Steam Deck](https://store.steampowered.com/steamdeck/) en realitat executa Arch!
+Gràcies a la increïble feina de Valve a [la capa de compatibilitat Proton](https://en.wikipedia.org/wiki/Proton_(software)), ara hi ha desenes de milers de jocs moderns jugables a Linux. Ah, i sabies que la [Steam Deck](https://store.steampowered.com/steamdeck/) funciona en realitat amb Arch?
 
-Tots els instal·ladors de jocs viuen a _Instal·la > Jocs_ al menú d'Omarchy (`Super + Space`). Si mai en vols desfer un, fes servir _Elimina > Jocs_.
+Tots els instal·ladors de jocs es troben a _Install > Gaming_ al menú d'Omarchy (`Super + Space`). Si mai en vols desfer un, utilitza _Remove > Gaming_. Epic Games, Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris i Heroic s'ofereixen només en màquines x86.
 
 ## Steam
 
-Instal·la [Steam](https://store.steampowered.com/) seleccionant _Instal·la > Jocs > Steam_ des del menú d'Omarchy (`Super + Space`).
+Instal·la [Steam](https://store.steampowered.com/) seleccionant _Install > Gaming > Steam_ al menú d'Omarchy (`Super + Space`).
 
-Un cop l'hagis instal·lat, podràs llançar Steam amb `Super + Space`.
+Un cop l'hagis instal·lat, podràs iniciar Steam amb `Super + Space`.
 
-Tingues en compte que Steam pot trigar 10-20 segons a engegar-se, i no et donarà cap indici visual que s'està carregant.
+Tingues en compte que Steam pot trigar 10-20 segons a iniciar-se, i no et donarà cap indicació visual que s'està carregant.
 
  ![gaming-steam](images/gaming-steam.webp)
 
+## Epic Games
+
+Instal·la el [Epic Games Launcher](https://launcher.epicgames.com/) seleccionant _Install > Gaming > Epic Games_ al menú d'Omarchy (`Super + Space`). És el llançador natiu per a Linux de la mateixa Epic, encara en vista prèvia, i configura Proton per si mateix la primera vegada que un joc de Windows ho necessita. Els jocs que depenen d'un sistema antitampes, com Fortnite, encara no funcionen a Linux.
+
 ## RetroArch
 
-Instal·la [RetroArch](https://www.retroarch.com/) seleccionant _Instal·la > Jocs > RetroArch_ des del menú d'Omarchy (`Super + Space`). Ve amb tot el conjunt de nuclis libretro, de manera que tots els sistemes clàssics hi són coberts.
+Instal·la [RetroArch](https://www.retroarch.com/) seleccionant _Install > Gaming > RetroArch_ al menú d'Omarchy (`Super + Space`). Inclou el conjunt complet de nuclis libretro, així que tots els sistemes clàssics hi són inclosos.
 
-RetroArch ve totalment preconfigurat amb el bonic shader CRT Royale per a aquell aspecte retro perfecte.
+RetroArch ve totalment preconfigurat amb el preciós shader CRT Royale per a aquest aspecte retro perfecte.
 
 Per començar:
 
-1. Deixa els fitxers de BIOS a `~/Games/bios` i les ROM a `~/Games/roms`.
-2. Llança RetroArch amb `Super + Space` i escrivint `retro`.
-3. Escaneja el directori `~/Games/roms` i ja estàs a punt per jugar.
+1. Deixa els teus fitxers BIOS a `~/Games/bios` i les teves ROMs a `~/Games/roms`.
+2. Inicia RetroArch amb `Super + Space` i escrivint `retro`.
+3. Escaneja el directori `~/Games/roms` i ja estaràs a punt per jugar.
 
-També pots donar a un joc preferit la seva pròpia entrada al llançador d'aplicacions amb _Instal·la > Jocs > RetroArch Game Launcher_, que et permet triar un nucli i una ROM i saltar directament al joc des de `Super + Space`.
+També pots donar a un joc preferit la seva pròpia entrada al llançador d'aplicacions amb _Install > Gaming > RetroArch Game Launcher_, que et permet triar un nucli i una ROM, i saltar directament al joc des de `Super + Space`.
 
  ![gaming-retroarch](images/gaming-retroarch.webp)
 
 ## Xbox Cloud Gaming
 
-Instal·la l'aplicació web de Xbox Cloud Gaming seleccionant _Instal·la > Jocs > Xbox Cloud Gaming_ des del menú d'Omarchy (`Super + Space`). És «només» una aplicació web per al servei, però s'engega ràpid i funciona de meravella a 1080p.
+Instal·la l'aplicació web Xbox Cloud Gaming seleccionant _Install > Gaming > Xbox Cloud Gaming_ al menú d'Omarchy (`Super + Space`). És "només" una aplicació web per al servei, però s'inicia ràpid i funciona molt bé a 1080p.
 
-Si ja tens Xbox Game Pass, aquesta és una manera sòlida de jugar a Fortnite i a altres títols que no pots executar de manera nativa a Linux.
+Si ja tens Xbox Game Pass, aquesta és una bona manera de jugar a Fortnite i a altres títols que no pots executar nativament a Linux.
 
  ![gaming-xbox-cloud](images/gaming-xbox-cloud.webp)
 
 ## NVIDIA GeForce Now
 
-Instal·la el servei de jocs al núvol [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) seleccionant _Instal·la > Jocs > NVIDIA GeForce NOW_ des del menú d'Omarchy (`Super + Space`). Una altra manera fantàstica de jugar a títols que no estan disponibles de manera nativa a Linux.
+Instal·la el servei de jocs al núvol [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) seleccionant _Install > Gaming > NVIDIA GeForce NOW_ al menú d'Omarchy (`Super + Space`). Una altra bona manera de jugar a títols que no estan disponibles nativament a Linux.
 
  ![gaming-geforce-now](images/gaming-geforce-now.webp)
 
 ## Minecraft
 
-Instal·la Minecraft seleccionant _Instal·la > Jocs > Minecraft_ des del menú d'Omarchy (`Super + Space`).
+Instal·la Minecraft seleccionant _Install > Gaming > Minecraft_ al menú d'Omarchy (`Super + Space`).
 
-Com amb Steam, tingues en compte que pot trigar una estona després d'iniciar sessió o d'engegar-se fins que aparegui la pantalla següent, i no rebràs cap indici mentre esperes.
+Com amb Steam, tingues en compte que pot trigar una estona després d'iniciar sessió o d'arrencar perquè aparegui la pantalla següent, i no rebràs cap indicació mentre esperes.
 
  ![gaming-minecraft](images/gaming-minecraft.webp)
 
-## Comandaments de Xbox
+## Comandaments d'Xbox
 
-Instal·la el suport per als comandaments de Xbox per Bluetooth seleccionant _Instal·la > Jocs > Xbox Controllers_ des del menú d'Omarchy (`Super + Space`). Aparella els comandaments per Bluetooth (`Super + Ctrl + B`) i funcionaran en tots els teus jocs. No ho necessites si simplement connectes el comandament amb un cable USB-C.
+Instal·la el suport per a comandaments d'Xbox per Bluetooth seleccionant _Install > Gaming > Xbox Controllers_ al menú d'Omarchy (`Super + Space`). Vincula els comandaments via Bluetooth (`Super + Ctrl + B`) i funcionaran en tots els teus jocs. No et cal això si simplement connectes el comandament per cable amb un cable USB-C.
 
-## Moonlight (transmissió de jocs des d'un PC)
+## Moonlight (Transmissió de jocs des d'un PC)
 
-El [client Moonlight](https://github.com/moonlight-stream/moonlight-qt) ve preinstal·lat amb Omarchy, de manera que pots transmetre jocs des d'un PC amb Windows que executi [Sunshine](https://app.lizardbyte.dev/Sunshine/) immediatament. Llança Moonlight amb `Super + Space`.
+Instal·la el [client Moonlight](https://github.com/moonlight-stream/moonlight-qt) seleccionant _Install > Gaming > Moonlight_ al menú d'Omarchy (`Super + Space`), i podràs transmetre jocs des d'un PC amb Windows que executi [Sunshine](https://app.lizardbyte.dev/Sunshine/).
 
-Si tant la teva màquina Omarchy com el PC de jocs remot estan connectats per cable, l'experiència és indistingible de jugar en local. Apuja la resolució a la nativa, posa la freqüència d'actualització a 120Hz i puja la taxa de bits al màxim: aquesta és la millor manera de jugar a jocs de trets competitius com Fortnite a Linux.
+Si tant la teva màquina Omarchy com el PC de jocs remot estan connectats per cable, l'experiència és indistingible de jugar localment. Puja la resolució fins a la nativa, estableix la freqüència d'actualització a 120Hz i posa la taxa de bits al màxim — aquesta és la millor manera de jugar a shooters competitius com Fortnite a Linux.
 
 També pots convertir una màquina Omarchy en l'amfitrió executant `omarchy install service sunshine`, que instal·la Sunshine i obre els ports de transmissió de Moonlight per a la teva LAN i Tailscale.
 
 ## Battle.net
 
-Instal·la [Battle.net](https://eu.shop.battle.net/en-us) seleccionant _Instal·la > Jocs > Battle.net_ des del menú d'Omarchy (`Super + Space`). Això et dona títols com Diablo, Starcraft i World of Warcraft com a instal·lació autònoma que s'executa sota GE-Proton — sense necessitar Steam, Lutris ni Heroic.
+Instal·la [Battle.net](https://eu.shop.battle.net/en-us) seleccionant _Install > Gaming > Battle.net_ al menú d'Omarchy (`Super + Space`). Això et dona títols com Diablo, Starcraft i World of Warcraft com una instal·lació independent que s'executa amb GE-Proton — sense necessitat de Steam, Lutris ni Heroic.
 
  ![gaming-starcraft](images/gaming-starcraft.webp)
 
-## Lutris (jocs de Windows)
+## Lutris (Jocs de Windows)
 
-Instal·la [Lutris](https://lutris.net/) seleccionant _Instal·la > Jocs > Lutris_ des del menú d'Omarchy (`Super + Space`). Lutris és la manera de jugar a jocs de Windows de botigues com EA i Ubisoft Connect que no tenen el seu propi instal·lador a dalt.
+Instal·la [Lutris](https://lutris.net/) seleccionant _Install > Gaming > Lutris_ al menú d'Omarchy (`Super + Space`). Lutris és la manera de jugar a jocs de Windows de botigues com EA i Ubisoft Connect que no tenen el seu propi instal·lador més amunt.
 
-La instal·lació és una mica matussera i de vegades sembla que no estigui passant res: tingues paciència, està treballant en segon pla.
+La instal·lació és una mica precària i de vegades sembla que no passa res — tingues paciència, està treballant en segon pla.
 
-## Heroic Launcher (Epic Games)
+## Heroic Launcher
 
-Instal·la el [Heroic Launcher](https://heroicgameslauncher.com/) seleccionant _Instal·la > Jocs > Heroic (Epic Games)_ des del menú d'Omarchy (`Super + Space`). Heroic et permet executar títols d'Epic Games, com OddSparks, que no depenen d'antitrucs — a més de jocs de GOG i Amazon Prime Gaming. Malauradament, això vol dir que no hi ha Fortnite ni Rocket League — fins que Tim Sweeney vingui a Linux, això és el més a prop que s'hi pot arribar.
+Instal·la el [Heroic Launcher](https://heroicgameslauncher.com/) seleccionant _Install > Gaming > Heroic Launcher_ al menú d'Omarchy (`Super + Space`). Heroic és un llançador de codi obert per a jocs de GOG i Amazon Prime Gaming, i també pot executar la teva biblioteca d'Epic Games.
 
-Com Lutris, pot semblar lent i matusser mentre instal·la jocs. Dona-li temps.
+Com Lutris, pot semblar lent i precari mentre instal·la jocs. Dona-li temps.

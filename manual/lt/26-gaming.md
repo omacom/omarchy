@@ -1,85 +1,89 @@
 # Žaidimai
 
-Omarchy skirta ne tik _pRoDUcTiVItY_, bet ir pramogoms, o kas smagiau nei žaidimai? Omarchy pristatoma su visu žaidimų pasirinkimų rinkiniu — Steam ir RetroArch native ir retro žaidimui, Battle.net, Lutris ir Heroic ne Steam parduotuvėms, Moonlight PC srautiniam perdavimui, Xbox Cloud Gaming + NVIDIA GeForce NOW debesiui, plius niekada nesenstančiu Minecraft.
+Omarchy skirta ne tik _pRoDUkTyVUmUi_, bet ir pramogoms, o kas gali būti smagiau už žaidimus? Omarchy pateikiama su visu žaidimų parinkčių rinkiniu — Steam ir RetroArch vietiniams ir retro žaidimams, Epic Games Launcher, Battle.net, Lutris ir Heroic parduotuvėms už Steam ribų, Moonlight žaidimų transliavimui iš kompiuterio, Xbox Cloud Gaming + NVIDIA GeForce NOW debesies žaidimams ir dar amžinai žaliu Minecraft.
 
-Valve neįtikėtino darbo su [proton suderinamumo sluoksniu](https://en.wikipedia.org/wiki/Proton_(software)) dėka dabar Linux galima žaisti dešimtis tūkstančių šiuolaikinių žaidimų. O, ir ar žinojai, kad [Steam Deck](https://store.steampowered.com/steamdeck/) iš tikrųjų veikia su Arch!
+Dėl neįtikėtino Valve darbo kuriant [„Proton“ suderinamumo sluoksnį](https://en.wikipedia.org/wiki/Proton_(software)) dabar Linux sistemoje galima žaisti dešimtis tūkstančių šiuolaikinių žaidimų. O, ir ar žinojote, kad [Steam Deck](https://store.steampowered.com/steamdeck/) iš tikrųjų veikia su Arch!
 
-Visi žaidimų diegikliai gyvena Omarchy meniu skiltyje _Įdiegti > Gaming_ (`Super + Space`). Jei kada norėsi atšaukti vieną iš jų, naudok _Pašalinti > Gaming_.
+Visi žaidimų diegimo įrankiai yra Omarchy meniu skiltyje _Install > Gaming_ (`Super + Space`). Jei kada nors norėsite kurį nors pašalinti, naudokite _Remove > Gaming_. Epic Games, Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris ir Heroic siūlomi tik x86 kompiuteriuose.
 
 ## Steam
 
-Įdiek [Steam](https://store.steampowered.com/) pasirinkdamas _Įdiegti > Gaming > Steam_ iš Omarchy meniu (`Super + Space`).
+Įdiekite [Steam](https://store.steampowered.com/) Omarchy meniu (`Super + Space`) pasirinkdami _Install > Gaming > Steam_.
 
-Kai jį įdiegsi, Steam galėsi paleisti su `Super + Space`.
+Įdiegę galėsite paleisti Steam paspaudę `Super + Space`.
 
-Atmink, kad Steam gali užtrukti 10-20 sekundžių, kol pasileis, ir jis neteiks jokio vaizdinio grįžtamojo ryšio, kad kraunasi.
+Atminkite, kad Steam paleidimas gali užtrukti 10-20 sekundžių ir negausite jokio vaizdinio patvirtinimo, kad ji kraunasi.
 
  ![gaming-steam](images/gaming-steam.webp)
 
+## Epic Games
+
+Įdiekite [Epic Games Launcher](https://launcher.epicgames.com/) Omarchy meniu (`Super + Space`) pasirinkdami _Install > Gaming > Epic Games_. Tai pačios Epic Games vietinė Linux paleidyklė, vis dar esanti peržiūros stadijoje, ir ji pati nustato Proton pirmą kartą, kai Windows žaidimui jo prireikia. Žaidimai, kurie remiasi apsauga nuo sukčiavimo, pavyzdžiui, Fortnite, Linux sistemoje dar neveikia.
+
 ## RetroArch
 
-Įdiek [RetroArch](https://www.retroarch.com/) pasirinkdamas _Įdiegti > Gaming > RetroArch_ iš Omarchy meniu (`Super + Space`). Jis pristatomas su pilnu libretro branduolių rinkiniu, tad visos klasikinės sistemos aprėptos.
+Įdiekite [RetroArch](https://www.retroarch.com/) Omarchy meniu (`Super + Space`) pasirinkdami _Install > Gaming > RetroArch_. Ji pateikiama su visu libretro branduolių rinkiniu, todėl palaikomos visos klasikinės sistemos.
 
-RetroArch yra pilnai iš anksto sukonfigūruotas su gražiuoju CRT Royale shader tobulai retro išvaizdai.
+RetroArch yra visiškai iš anksto sukonfigūruota su gražiu CRT Royale šeideriu, kad retro vaizdas būtų tobulas.
 
-Kad pradėtum:
+Norėdami pradėti:
 
-1. Numesk savo BIOS failus į `~/Games/bios`, o ROM į `~/Games/roms`.
-2. Paleisk RetroArch su `Super + Space` ir įvedęs `retro`.
-3. Nuskaityk katalogą `~/Games/roms` ir esi pasiruošęs žaisti.
+1. Įkelkite BIOS failus į `~/Games/bios`, o ROM failus į `~/Games/roms`.
+2. Paleiskite RetroArch paspaudę `Super + Space` ir įvedę `retro`.
+3. Nuskaitykite katalogą `~/Games/roms` ir galite žaisti.
 
-Taip pat gali mėgstamam žaidimui suteikti atskirą įrašą programų paleidimo priemonėje su _Įdiegti > Gaming > RetroArch Game Launcher_, kuris leidžia pasirinkti branduolį ir ROM bei šokti tiesiai į žaidimą iš `Super + Space`.
+Mėgstamam žaidimui taip pat galite suteikti atskirą įrašą programų paleidyklėje naudodami _Install > Gaming > RetroArch Game Launcher_ — taip galėsite pasirinkti branduolį ir ROM failą bei pereiti tiesiai į žaidimą paspaudę `Super + Space`.
 
  ![gaming-retroarch](images/gaming-retroarch.webp)
 
 ## Xbox Cloud Gaming
 
-Įdiek Xbox Cloud Gaming žiniatinklio programą pasirinkdamas _Įdiegti > Gaming > Xbox Cloud Gaming_ iš Omarchy meniu (`Super + Space`). Tai "tiesiog" paslaugos žiniatinklio programa, bet ji greitai paleidžiama ir puikiai veikia 1080p.
+Įdiekite Xbox Cloud Gaming žiniatinklio programą Omarchy meniu (`Super + Space`) pasirinkdami _Install > Gaming > Xbox Cloud Gaming_. Tai „tik“ paslaugos žiniatinklio programa, bet ji greitai paleidžiama ir puikiai veikia 1080p raiška.
 
-Jei jau turi Xbox Game Pass, tai solidus būdas žaisti Fortnite ir kitus pavadinimus, kurių negali paleisti native Linux.
+Jei jau turite Xbox Game Pass, tai puikus būdas žaisti Fortnite ir kitus žaidimus, kurių negalite paleisti vietoje Linux sistemoje.
 
  ![gaming-xbox-cloud](images/gaming-xbox-cloud.webp)
 
 ## NVIDIA GeForce Now
 
-Įdiek debesies žaidimų paslaugą [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) pasirinkdamas _Įdiegti > Gaming > NVIDIA GeForce NOW_ iš Omarchy meniu (`Super + Space`). Dar vienas puikus būdas žaisti pavadinimus, kurie neprieinami native Linux.
+Įdiekite debesies žaidimų paslaugą [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) Omarchy meniu (`Super + Space`) pasirinkdami _Install > Gaming > NVIDIA GeForce NOW_. Dar vienas puikus būdas žaisti žaidimus, kurių nėra vietoje Linux sistemoje.
 
  ![gaming-geforce-now](images/gaming-geforce-now.webp)
 
 ## Minecraft
 
-Įdiek Minecraft pasirinkdamas _Įdiegti > Gaming > Minecraft_ iš Omarchy meniu (`Super + Space`).
+Įdiekite Minecraft Omarchy meniu (`Super + Space`) pasirinkdami _Install > Gaming > Minecraft_.
 
-Kaip ir Steam, atmink, kad po prisijungimo ar paleidimo gali užtrukti, kol pasirodys kitas ekranas, ir kol lauksi, negausi jokio grįžtamojo ryšio.
+Kaip ir Steam atveju, atminkite, kad prisijungus ar paleidus gali praeiti šiek tiek laiko, kol pasirodys kitas ekranas, ir laukdami negausite jokio patvirtinimo.
 
  ![gaming-minecraft](images/gaming-minecraft.webp)
 
-## Xbox valdikliai
+## Xbox Controllers
 
-Įdiek Bluetooth Xbox valdiklių palaikymą pasirinkdamas _Įdiegti > Gaming > Xbox Controllers_ iš Omarchy meniu (`Super + Space`). Suporuok valdiklius per Bluetooth (`Super + Ctrl + B`) ir jie veiks visuose tavo žaidimuose. Tau to nereikia, jei valdiklis tiesiog prijungtas USB-C laidu.
+Įdiekite Bluetooth Xbox valdiklių palaikymą Omarchy meniu (`Super + Space`) pasirinkdami _Install > Gaming > Xbox Controllers_. Susiekite valdiklius per Bluetooth (`Super + Ctrl + B`) ir jie veiks visuose jūsų žaidimuose. To nereikia, jei valdiklį tiesiog prijungiate USB-C kabeliu.
 
-## Moonlight (žaidimų srautinis perdavimas iš PC)
+## Moonlight (Game streaming from a PC)
 
-[Moonlight klientas](https://github.com/moonlight-stream/moonlight-qt) pristatomas iš anksto įdiegtas su Omarchy, tad gali iškart srautiniu būdu perduoti žaidimus iš Windows PC, kuriame veikia [Sunshine](https://app.lizardbyte.dev/Sunshine/). Paleisk Moonlight per `Super + Space`.
+Įdiekite [Moonlight klientą](https://github.com/moonlight-stream/moonlight-qt) Omarchy meniu (`Super + Space`) pasirinkdami _Install > Gaming > Moonlight_ ir galėsite transliuoti žaidimus iš Windows kompiuterio, kuriame veikia [Sunshine](https://app.lizardbyte.dev/Sunshine/).
 
-Jei ir tavo Omarchy mašina, ir nuotolinis žaidimų PC yra laidiniai, patirtis neatskiriama nuo žaidimo vietoje. Pakelk raišką iki native, nustatyk atnaujinimą 120Hz ir maksimalų bitrate — tai geriausias būdas žaisti varžybinius šaudyklų žaidimus, pavyzdžiui, Fortnite, Linux sistemoje.
+Jei tiek jūsų Omarchy kompiuteris, tiek nuotolinis žaidimų kompiuteris yra prijungti laidu, patirtis bus neatskiriama nuo žaidimo vietoje. Padidinkite raišką iki vietinės, nustatykite atnaujinimo dažnį į 120Hz ir nustatykite maksimalią bitų spartą — tai geriausias būdas žaisti konkurencinius šaudyklių žaidimus, tokius kaip Fortnite, Linux sistemoje.
 
-Taip pat gali Omarchy mašiną paversti šeimininke paleidęs `omarchy install service sunshine`, kuris įdiegia Sunshine ir atveria Moonlight srautinio perdavimo portus tavo LAN ir Tailscale.
+Omarchy kompiuterį taip pat galite paversti pagrindiniu kompiuteriu paleidę `omarchy install service sunshine` — tai įdiegs Sunshine ir atvers Moonlight transliavimo prievadus jūsų LAN ir Tailscale tinklams.
 
 ## Battle.net
 
-Įdiek [Battle.net](https://eu.shop.battle.net/en-us) pasirinkdamas _Įdiegti > Gaming > Battle.net_ iš Omarchy meniu (`Super + Space`). Tai suteikia tokius pavadinimus kaip Diablo, Starcraft ir World of Warcraft kaip savarankišką diegimą, veikiantį su GE-Proton — nereikia Steam, Lutris ar Heroic.
+Įdiekite [Battle.net](https://eu.shop.battle.net/en-us) Omarchy meniu (`Super + Space`) pasirinkdami _Install > Gaming > Battle.net_. Taip gausite tokius žaidimus kaip Diablo, Starcraft ir World of Warcraft kaip atskirą diegimą, veikiantį su GE-Proton — nereikia nei Steam, nei Lutris, nei Heroic.
 
  ![gaming-starcraft](images/gaming-starcraft.webp)
 
-## Lutris (Windows žaidimai)
+## Lutris (Windows games)
 
-Įdiek [Lutris](https://lutris.net/) pasirinkdamas _Įdiegti > Gaming > Lutris_ iš Omarchy meniu (`Super + Space`). Lutris yra būdas žaisti Windows žaidimus iš parduotuvių, pavyzdžiui, EA ir Ubisoft Connect, kurios neturi savo diegiklio aukščiau.
+Įdiekite [Lutris](https://lutris.net/) Omarchy meniu (`Super + Space`) pasirinkdami _Install > Gaming > Lutris_. Lutris yra būdas žaisti Windows žaidimus iš parduotuvių, tokių kaip EA ir Ubisoft Connect, kurios neturi savo diegimo programos, nurodytos aukščiau.
 
-Diegimas yra šiek tiek netobulas ir kartais atrodo, kad niekas nevyksta — tiesiog būk kantrus, tai veikia fone.
+Diegimas yra šiek tiek gremėzdiškas ir kartais atrodo, kad nieko nevyksta — tiesiog būkite kantrūs, ji veikia fone.
 
-## Heroic Launcher (Epic Games)
+## Heroic Launcher
 
-Įdiek [Heroic Launcher](https://heroicgameslauncher.com/) pasirinkdamas _Įdiegti > Gaming > Heroic (Epic Games)_ iš Omarchy meniu (`Super + Space`). Heroic leidžia paleisti Epic Games pavadinimus, pavyzdžiui, OddSparks, kurie nesiremia anti-cheat — plius žaidimus iš GOG ir Amazon Prime Gaming. Deja, tai reiškia jokio Fortnite ir jokio Rocket League — kol Tim Sweeney neateis į Linux, tai arčiausiai, kiek galima.
+Įdiekite [Heroic Launcher](https://heroicgameslauncher.com/) Omarchy meniu (`Super + Space`) pasirinkdami _Install > Gaming > Heroic Launcher_. Heroic yra atvirojo kodo paleidyklė, skirta žaidimams iš GOG ir Amazon Prime Gaming, ir ji taip pat gali paleisti jūsų Epic Games biblioteką.
 
-Kaip ir Lutris, diegiant žaidimus jis gali atrodyti lėtas ir netobulas. Duok jam laiko.
+Kaip ir Lutris, diegiant žaidimus ji gali atrodyti lėta ir gremėzdiška. Duokite jai laiko.

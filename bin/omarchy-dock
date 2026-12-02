@@ -1,9 +1,15 @@
 #!/bin/bash
 
-# omarchy:summary=Configure the dock shown on floating workspaces
+# omarchy:summary=Configure the app dock
 # omarchy:group=dock
-# omarchy:args=position [top|bottom|left|right] | autohide [on|off|toggle] | pinned [<desktop-id>...] | pin <desktop-id> | unpin <desktop-id>
-# omarchy:examples=omarchy dock position left | omarchy dock pin org.gnome.Nautilus
+# omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
+# omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
+# omarchy:subcommand=backdrop [on|off] — Stand the dock's icons on a shelf that blurs what is behind it, or leave them bare; prints the setting when given none
+# omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
+# omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
+# omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
+# omarchy:subcommand=defaults — Restore the default dock settings and pinned apps
+# omarchy:examples=omarchy dock position left | omarchy dock visibility always | omarchy dock pin folio
 
 set -euo pipefail
 
@@ -15,13 +21,21 @@ Usage: omarchy dock <command> [args...]
 
   position [top|bottom|left|right]     Dock position; prints the current one
                                        when given none
-  autohide [on|off|toggle]             Hide the dock until the pointer reaches
-                                       its edge; prints on or off when given
+  visibility [always|first-app|hidden|off]
+                                       When the dock is out: always, until the
+                                       workspace has a window, only while the
+                                       pointer is at its edge, or never; prints
+                                       the setting when given none
+  backdrop [on|off]                    Stand the icons on a shelf that blurs
+                                       what is behind the dock, or leave them
+                                       bare; prints the setting when given
                                        none
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
                                        them one per line when given none
   pin <desktop-id>                     Keep an app in the dock
   unpin <desktop-id>                   Remove an app from the dock
+  defaults                             Restore the default dock settings and
+                                       pinned apps
 USAGE
 }
 
@@ -42,28 +56,31 @@ cmd_position() {
   echo "Dock position set to $position"
 }
 
-current_autohide() {
-  jq -r 'if .dock.autohide == true then "on" else "off" end' "$(source_file)"
+# Minimized windows wait for the dock to bring them back, so with it turned off
+# they return to the workspaces they left.
+restore_minimized() {
+  local address workspace
+  while read -r address workspace; do
+    hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", follow = false, window = \"address:$address\" })" >/dev/null
+  done < <(hyprctl clients -j 2>/dev/null | jq -r '.[]
+    | select(.workspace.name == "special:minimized")
+    | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")))"')
 }
 
-cmd_autohide() {
+# A shell.json from before this setting said autohide, which hid the dock
+# always; without either, the dock hides once its workspace has a window.
+cmd_visibility() {
   if (( $# == 0 )); then
-    current_autohide
+    jq -r '.dock.visibility // (if .dock.autohide == true then "hidden" else "first-app" end)' "$(source_file)"
     return
   fi
 
-  local value="$1"
-  (( $# == 1 )) || fail "autohide takes a single value"
-  if [[ $value == "toggle" ]]; then
-    if [[ $(current_autohide) == "on" ]]; then
-      value=off
-    else
-      value=on
-    fi
-  fi
-  [[ $value =~ ^(on|off)$ ]] || fail "autohide must be on, off, or toggle"
-  commit "$NORMALIZE | .dock.autohide = (\$value == \"on\")" --arg value "$value"
-  echo "Dock auto-hide turned $value"
+  local visibility="$1"
+  (( $# == 1 )) || fail "visibility takes a single value"
+  [[ $visibility =~ ^(always|first-app|hidden|off)$ ]] || fail "visibility must be always, first-app, hidden, or off"
+  commit "$NORMALIZE | .dock.visibility = \$visibility | del(.dock.autohide)" --arg visibility "$visibility"
+  [[ $visibility != "off" ]] || restore_minimized
+  echo "Dock visibility set to $visibility"
 }
 
 cmd_pinned() {
@@ -104,15 +121,56 @@ cmd_unpin() {
   echo "Unpinned $id from the dock"
 }
 
+# Hyprland blurs behind the dock only while the dock-glassy toggle is on, so it
+# follows the backdrop, reloading Hyprland only when it changes. The toggle
+# sits where Hyprland reads it, under XDG_STATE_HOME, as the bar's does.
+sync_glass() {
+  local dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
+  local flag="$dir/dock-glassy.lua"
+
+  if [[ $(cmd_backdrop) == "on" ]]; then
+    [[ ! -f $flag ]] || return 0
+    mkdir -p "$dir" && cp "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$flag" || return 1
+  else
+    [[ -f $flag ]] || return 0
+    rm -f "$flag" || return 1
+  fi
+
+  omarchy-restart-hyprctl
+}
+
+cmd_backdrop() {
+  if (( $# == 0 )); then
+    jq -r 'if .dock.backdrop == true then "on" else "off" end' "$(source_file)"
+    return
+  fi
+
+  local backdrop="$1"
+  (( $# == 1 )) || fail "backdrop takes a single value"
+  [[ $backdrop =~ ^(on|off)$ ]] || fail "backdrop must be on or off"
+  commit "$NORMALIZE | .dock.backdrop = (\$backdrop == \"on\")" --arg backdrop "$backdrop"
+  sync_glass
+  echo "Dock backdrop turned $backdrop"
+}
+
+cmd_defaults() {
+  (( $# == 0 )) || fail "defaults does not take arguments"
+  commit "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
+  sync_glass
+  echo "Dock restored to defaults"
+}
+
 command="${1:-}"
 (( $# > 0 )) && shift
 
 case "$command" in
   position) cmd_position "$@" ;;
-  autohide) cmd_autohide "$@" ;;
+  visibility) cmd_visibility "$@" ;;
+  backdrop) cmd_backdrop "$@" ;;
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;
   unpin) cmd_unpin "$@" ;;
+  defaults) cmd_defaults "$@" ;;
   -h | --help | help) usage ;;
   *)
     usage >&2
