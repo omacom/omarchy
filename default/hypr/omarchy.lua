@@ -35,3 +35,8 @@ require_optional.module("omarchy.current.theme.hyprland")
 
 -- Lighter defaults for a session that renders on the CPU, over the theme's.
 require("default.hypr.software-rendering")
+
+-- Adaptive single-column mobile windowing when running on a mobile form factor.
+if _G.omarchy_form_factor == "mobile" then
+  require("default.hypr.modes.mobile")
+end
