@@ -23,7 +23,7 @@ def machine(agy_script=None, expiry=None):
   sandbox()
   stub = home() / "bin" / "secret-tool"
   stub.parent.mkdir(parents=True, exist_ok=True)
-  stub.write_text('#!/bin/bash\n/usr/bin/cat "$HOME/keyring.json" 2>/dev/null\n')
+  stub.write_text('#!/bin/bash\n[[ -r "$HOME/keyring.json" ]] && printf \'%s\\n\' "$(<"$HOME/keyring.json")"\n')
   stub.chmod(0o755)
   if agy_script is not None:
     agy_bin = home() / "bin" / "agy"
@@ -148,6 +148,47 @@ expect("agy CLI auth failure reports Sign-in expired, keeps cached limits stale,
        (record["usageStatusText"], record["limitsStale"], len(record["limits"]), http.requests),
        ("Sign-in expired", True, 3, []), record)
 
+# When agy cannot use the saved sign-in and tries to launch a browser via
+# xdg-open / $BROWSER and wait for a login code, the collector blocks every
+# browser launch, stops immediately without advising retries, and preserves
+# cached limits as stale.
+launch_log = home() / "browser-launches.log"
+for spy_name in ("xdg-open", "spy-browser"):
+  spy = home() / "bin" / spy_name
+  spy.write_text(f"#!/bin/bash\nprintf '%s %s\\n' '{spy_name}' \"$*\" >> '{launch_log}'\n")
+  spy.chmod(0o755)
+agy_bin.write_text(
+  f"#!{sys.executable}\n"
+  "import os, subprocess, time\n"
+  "subprocess.run(['xdg-open', 'https://accounts.google.com/o/oauth2/auth?client_id=test'], check=False)\n"
+  "browser = os.environ.get('BROWSER')\n"
+  "if browser:\n"
+  "  subprocess.run([browser, 'https://accounts.google.com/o/oauth2/auth?via=browser'], check=False)\n"
+  "print('Waiting for login code...', flush=True)\n"
+  "time.sleep(30)\n"
+)
+agy_bin.chmod(0o755)
+saved_display_env = {k: os.environ.get(k) for k in ("BROWSER", "DISPLAY", "WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP")}
+os.environ.update(
+  BROWSER=str(home() / "bin" / "spy-browser"),
+  DISPLAY=":0",
+  WAYLAND_DISPLAY="wayland-1",
+  XDG_CURRENT_DESKTOP="Hyprland",
+)
+try:
+  started = time.monotonic()
+  record, http = agy({TIER: {}, SUMMARY: {}})
+  elapsed = time.monotonic() - started
+finally:
+  for key, value in saved_display_env.items():
+    if value is None:
+      os.environ.pop(key, None)
+    else:
+      os.environ[key] = value
+expect("agy interactive sign-in triggers zero browser launches, preserves cached limits, and advises no retry",
+       (launch_log.exists(), record["usageStatusText"], record["retryAdvised"], record["limitsStale"], len(record["limits"]), http.requests, elapsed < 10),
+       (False, "Sign-in expired", False, True, 3, [], True), record)
+
 # A local agy CLI failure still lets a lapsed omp sign-in renew and answer.
 import sqlite3
 omp_db = home() / ".omp" / "agent" / "agent.db"
@@ -171,4 +212,56 @@ record, http = agy({})
 expect("local agy failure falls back to omp usage when a lapsed omp sign-in is available",
        ([(w["title"], round(w["percent"], 2), w["resetsAt"]) for w in record["limits"]], record["limitsStale"]),
        ([("Weekly", 0.4, reset_week)], False), record)
+
+# Even without calling xdg-open (headless fallback) or having cached limits,
+# an interactive OAuth URL / login-code wait stops immediately as Sign-in
+# expired with retryAdvised false and zero browser launches.
+machine(agy_script=(
+  f"#!{sys.executable}\n"
+  "import sys, time\n"
+  "print('Open this URL to sign in: https://accounts.google.com/o/oauth2/auth', file=sys.stderr, flush=True)\n"
+  "print('Enter login code:', file=sys.stderr, flush=True)\n"
+  "time.sleep(30)\n"
+), expiry=iso_in(-3600))
+launch_log = home() / "browser-launches.log"
+spy = home() / "bin" / "xdg-open"
+spy.write_text(f"#!/bin/bash\nprintf '%s\\n' \"$*\" >> '{launch_log}'\n")
+spy.chmod(0o755)
+started = time.monotonic()
+record, http = agy({})
+elapsed = time.monotonic() - started
+expect("headless agy login prompt without cache reports Sign-in expired with retryAdvised false",
+       (launch_log.exists(), record["usageStatusText"], record["retryAdvised"], record["limits"], record["limitsStale"], elapsed < 10),
+       (False, "Sign-in expired", False, [], False, True), record)
+
+# If agy calls xdg-open and exits immediately with no auth text, the blocked
+# browser launch alone classifies the probe as Sign-in expired without retry.
+agy_bin = home() / "bin" / "agy"
+agy_bin.write_text(
+  f"#!{sys.executable}\n"
+  "import subprocess, sys\n"
+  "subprocess.run(['xdg-open', 'https://accounts.google.com/o/oauth2/auth'], check=False)\n"
+  "sys.exit(1)\n"
+)
+agy_bin.chmod(0o755)
+record, http = agy({})
+expect("blocked xdg-open before silent non-zero exit still reports Sign-in expired without retry",
+       (launch_log.exists(), record["usageStatusText"], record["retryAdvised"]),
+       (False, "Sign-in expired", False), record)
+
+# A genuine silent timeout (no browser launch, no auth prompt) still advises a
+# retry as a transport failure.
+agy_bin.write_text(
+  f"#!{sys.executable}\n"
+  "import time\n"
+  "time.sleep(30)\n"
+)
+agy_bin.chmod(0o755)
+mod = load_collector("agy")
+mod.AGY_USAGE_TIMEOUT = 0.25
+with FakeHttp({}) as http:
+  record = run_main(mod, "--force")
+expect("genuine silent agy timeout still reports Gemini limits unavailable with retryAdvised true",
+       (launch_log.exists(), record["usageStatusText"], record["retryAdvised"]),
+       (False, "Gemini limits unavailable", True), record)
 PY

@@ -26,10 +26,13 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from datetime import datetime, timezone
@@ -389,30 +392,135 @@ def post(endpoint, token, body=None):
   return open_json(request, timeout=8)
 
 
+AGY_USAGE_TIMEOUT = 20
+AGY_AUTH_HINTS = (
+  "auth", "login", "sign in", "sign-in", "signin",
+  "unauthenticated", "unauthorized", "accounts.google.com", "401", "403",
+)
+AGY_INTERACTIVE_HINTS = (
+  "accounts.google.com", "login code", "authorization code", "verification code",
+  "paste the code", "enter the code", "open this url", "open the following url",
+)
+AGY_TRANSPORT_HINTS = (
+  "timeout", "timed out", "connection", "dial", "lookup", "dns", "network", "unreachable", "eof",
+)
+BROWSER_OPENERS = ("xdg-open", "omarchy-launch-browser", "sensible-browser", "x-www-browser", "www-browser")
+
+
+def read_text(path):
+  try:
+    return path.read_text(encoding="utf-8", errors="replace")
+  except OSError:
+    return ""
+
+
+def stop_process(proc):
+  if proc.poll() is not None:
+    return
+  for sig, wait in ((signal.SIGTERM, 1), (signal.SIGKILL, 1)):
+    try:
+      os.killpg(proc.pid, sig)
+    except OSError:
+      try:
+        proc.terminate() if sig == signal.SIGTERM else proc.kill()
+      except OSError:
+        pass
+    try:
+      proc.wait(timeout=wait)
+      return
+    except subprocess.TimeoutExpired:
+      continue
+
+
+def classify_agy_error(text):
+  lower = text.lower()
+  if any(word in lower for word in AGY_AUTH_HINTS):
+    return "auth"
+  if any(word in lower for word in AGY_TRANSPORT_HINTS):
+    return "transport"
+  return "error"
+
+
 # Ask agy's own headless /usage command so the official CLI handles auth,
 # token refresh, and Google's API itself without calling private endpoints
-# directly with agy's OAuth token.
+# directly with agy's OAuth token. A saved sign-in agy cannot use can start
+# an interactive OAuth flow that calls xdg-open and waits for a login code
+# even with stdin closed, so block every browser launcher and stop the probe
+# immediately as an auth failure instead of opening tabs or advising retries.
 def agy_usage(agy_bin):
   try:
-    proc = subprocess.run(
-      [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"],
-      stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
-    )
-    payload = json.loads(proc.stdout) if proc.stdout.strip() else None
-  except subprocess.TimeoutExpired:
-    return None, "transport"
-  except (OSError, ValueError, subprocess.SubprocessError):
+    with tempfile.TemporaryDirectory(prefix="omarchy-agy-usage-") as tmpdir:
+      tmp = Path(tmpdir)
+      bin_dir = tmp / "bin"
+      bin_dir.mkdir()
+      marker = tmp / "browser-launch"
+      stdout_path = tmp / "stdout"
+      stderr_path = tmp / "stderr"
+
+      blocker = bin_dir / "xdg-open"
+      blocker.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {shlex.quote(str(marker))}\nexit 1\n")
+      blocker.chmod(0o755)
+      for name in BROWSER_OPENERS[1:]:
+        (bin_dir / name).symlink_to("xdg-open")
+
+      env = os.environ.copy()
+      env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}" if env.get("PATH") else str(bin_dir)
+      env["BROWSER"] = str(blocker)
+      for var in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "DESKTOP_SESSION"):
+        env.pop(var, None)
+
+      with stdout_path.open("wb") as out_file, stderr_path.open("wb") as err_file:
+        proc = subprocess.Popen(
+          [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"],
+          stdin=subprocess.DEVNULL, stdout=out_file, stderr=err_file,
+          env=env, start_new_session=True,
+        )
+        deadline = time.monotonic() + AGY_USAGE_TIMEOUT
+        timed_out = False
+        browser_blocked = False
+        interactive_prompt = False
+        try:
+          while proc.poll() is None:
+            if marker.exists():
+              browser_blocked = True
+              break
+            if stdout_path.stat().st_size or stderr_path.stat().st_size:
+              combined = (read_text(stdout_path) + "\n" + read_text(stderr_path)).lower()
+              if any(hint in combined for hint in AGY_INTERACTIVE_HINTS):
+                interactive_prompt = True
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+              timed_out = True
+              break
+            try:
+              proc.wait(timeout=min(0.05, remaining))
+              break
+            except subprocess.TimeoutExpired:
+              pass
+        finally:
+          stop_process(proc)
+
+      stdout = read_text(stdout_path)
+      stderr = read_text(stderr_path)
+      if browser_blocked or interactive_prompt or marker.exists():
+        return None, "auth"
+      if timed_out:
+        err = f"{stdout}\n{stderr}"
+        return None, "auth" if classify_agy_error(err) == "auth" else "transport"
+  except (OSError, subprocess.SubprocessError):
     return None, "error"
+
+  try:
+    payload = json.loads(stdout) if stdout.strip() else None
+  except ValueError:
+    payload = None
   if not isinstance(payload, dict):
-    return None, "error"
+    return None, classify_agy_error(f"{stdout}\n{stderr}")
   status = str(payload.get("status") or "").upper()
   if proc.returncode != 0 or (status and status != "SUCCESS"):
-    err = f"{payload.get('error') or ''} {payload.get('response') or ''} {proc.stderr or ''}".lower()
-    if any(word in err for word in ("auth", "login", "sign in", "sign-in", "unauthenticated", "unauthorized", "401", "403")):
-      return None, "auth"
-    if any(word in err for word in ("timeout", "timed out", "connection", "dial", "lookup", "dns", "network", "unreachable", "eof")):
-      return None, "transport"
-    return None, "error"
+    err = f"{payload.get('error') or ''} {payload.get('response') or ''} {stderr}"
+    return None, classify_agy_error(err)
   command = payload.get("command")
   data = command.get("data") if isinstance(command, dict) else None
   if not isinstance(data, dict):
