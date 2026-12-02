@@ -1,3 +1,7 @@
+function translator(tr) {
+  return typeof tr === "function" ? tr : function(key, english) { return english }
+}
+
 function normalizeBattery(value) {
   if (value === null || value === undefined || value === "") return null
   var num = Number(value)
@@ -5,7 +9,8 @@ function normalizeBattery(value) {
   return Math.max(0, Math.min(100, Math.round(num)))
 }
 
-function parseDaemonState(raw) {
+function parseDaemonState(raw, tr) {
+  var t = translator(tr)
   var text = String(raw || "").trim()
   if (!text) return []
   var parsed
@@ -21,7 +26,7 @@ function parseDaemonState(raw) {
     var item = parsed.controllers[i]
     if (!item || typeof item !== "object") continue
     var name = String(item.name || "").trim()
-    if (!name) name = "Controller"
+    if (!name) name = t("gamepad.defaultName", "Controller")
     var transport = String(item.transport || "other").toLowerCase()
     if (transport !== "usb" && transport !== "bluetooth") transport = "other"
     result.push({
@@ -35,7 +40,8 @@ function parseDaemonState(raw) {
   return result
 }
 
-function upowerGamingControllers(devices, gamingInputType, chargingState) {
+function upowerGamingControllers(devices, gamingInputType, chargingState, tr) {
+  var t = translator(tr)
   if (!devices || !devices.length) return []
   var result = []
   for (var i = 0; i < devices.length; i++) {
@@ -48,7 +54,8 @@ function upowerGamingControllers(devices, gamingInputType, chargingState) {
       var n = Number(pct)
       battery = normalizeBattery(n <= 1 ? n * 100 : n)
     }
-    var name = String(d.model || d.nativePath || "Controller").trim()
+    var name = String(d.model || d.nativePath || "").trim()
+    if (!name) name = t("gamepad.defaultName", "Controller")
     var charging = d.state === chargingState
     result.push({
       id: "upower:" + String(d.nativePath || i),

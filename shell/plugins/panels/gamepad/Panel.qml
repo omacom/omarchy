@@ -36,12 +36,13 @@ BarWidget {
     path: root.statePath
   }
 
-  readonly property var daemonControllers: Model.parseDaemonState(stateFile.text)
+  readonly property var daemonControllers: Model.parseDaemonState(stateFile.text, Commons.I18n.t)
   readonly property var upowerDevices: UPower.devices ? UPower.devices.values : []
   readonly property var upowerControllers: Model.upowerGamingControllers(
     upowerDevices,
     UPowerDeviceType.GamingInput,
-    UPowerDeviceState.Charging
+    UPowerDeviceState.Charging,
+    Commons.I18n.t
   )
   readonly property var controllers: previewMode
     ? previewControllers

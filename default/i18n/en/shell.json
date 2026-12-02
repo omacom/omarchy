@@ -735,6 +735,7 @@
     "one": "%1 controller connected",
     "other": "%1 controllers connected"
   },
+  "gamepad.defaultName": "Controller",
   "gamepad.launchBigPicture": "Open Steam Big Picture",
   "gamepad.lowBattery": "Low battery",
   "gamepad.title": "Controllers",

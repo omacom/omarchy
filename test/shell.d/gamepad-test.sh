@@ -29,6 +29,16 @@ assertEqual(parsed[1].name, 'Controller', 'defaults blank controller names')
 assertEqual(parsed[1].transport, 'other', 'normalizes unknown transports')
 assertEqual(parsed[1].battery, null, 'keeps null battery when unreported')
 
+const translatedDaemon = Model.parseDaemonState(JSON.stringify({
+  controllers: [{ id: 'event9', name: '', transport: 'usb', battery: null }]
+}), (key) => key === 'gamepad.defaultName' ? 'Kontroller' : key)
+assertEqual(translatedDaemon[0].name, 'Kontroller', 'uses translation callback for unnamed daemon controllers')
+
+const translatedUpower = Model.upowerGamingControllers([
+  { type: 12, isPresent: true, model: '', nativePath: '', percentage: 0.5, state: 2 }
+], 12, 1, (key) => key === 'gamepad.defaultName' ? 'Kontroller' : key)
+assertEqual(translatedUpower[0].name, 'Kontroller', 'uses translation callback for unnamed UPower controllers')
+
 const upower = Model.upowerGamingControllers([
   { type: 12, isPresent: true, model: 'Steam Controller', nativePath: 'hid-steam', percentage: 0.74, state: 2 },
   { type: 2, isPresent: true, model: 'Laptop Battery', nativePath: 'BAT0', percentage: 0.50, state: 2 }
