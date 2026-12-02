@@ -4,19 +4,7 @@
 # omarchy:args=[toggle|on|off]
 # omarchy:examples=omarchy toggle animations | omarchy toggle animations off | omarchy toggle animations on
 
-usage="Usage: omarchy-toggle-animations [toggle|on|off]"
-
-if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
-  echo "$usage"
-  exit 0
-fi
-
-if (( $# > 1 )); then
-  echo "$usage" >&2
-  exit 1
-fi
-
-case ${1-toggle} in
+case ${1:-toggle} in
 toggle)
   if omarchy-hyprland-animations-off; then
     animations=on
@@ -26,7 +14,7 @@ toggle)
   ;;
 on | off) animations=$1 ;;
 *)
-  echo "$usage" >&2
+  echo "Usage: omarchy-toggle-animations [toggle|on|off]" >&2
   exit 1
   ;;
 esac

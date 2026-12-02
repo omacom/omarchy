@@ -4,34 +4,18 @@
 # omarchy:args=<touchpad|touchscreen> [on|off|toggle|cycle]
 # omarchy:hidden=true
 
-usage="Usage: omarchy-toggle-input-device <touchpad|touchscreen> [on|off|toggle|cycle]"
+KIND="${1:-}"
+ACTION="${2:-toggle}"
 
-if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
-  echo "$usage"
-  exit 0
-fi
-
-if (( $# < 1 || $# > 2 )); then
-  echo "$usage" >&2
-  exit 1
-fi
-
-KIND="$1"
-ACTION="${2-toggle}"
+usage() {
+  echo "Usage: omarchy-toggle-input-device <touchpad|touchscreen> [on|off|toggle|cycle]" >&2
+}
 
 case "$KIND" in
   touchpad) ICON="touchpad" ;;
   touchscreen) ICON="touch" ;;
   *)
-    echo "$usage" >&2
-    exit 1
-    ;;
-esac
-
-case "$ACTION" in
-  on | off | cycle | toggle) ;;
-  *)
-    echo "$usage" >&2
+    usage
     exit 1
     ;;
 esac
@@ -104,4 +88,8 @@ case "$ACTION" in
   off) disable ;;
   cycle) cycle ;;
   toggle) if [[ -f $NAME_FILE ]]; then enable; else disable; fi ;;
+  *)
+    usage
+    exit 1
+    ;;
 esac

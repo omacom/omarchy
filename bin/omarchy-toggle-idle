@@ -5,18 +5,6 @@
 # omarchy:args=[toggle|stay-awake|allow-idle|status]
 # omarchy:examples=omarchy toggle idle | omarchy toggle idle stay-awake | omarchy-toggle-idle --status
 
-usage="Usage: omarchy-toggle-idle [toggle|stay-awake|allow-idle|status]"
-
-if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
-  echo "$usage"
-  exit 0
-fi
-
-if (( $# > 1 )); then
-  echo "$usage" >&2
-  exit 1
-fi
-
 STATE_DIR="$HOME/.local/state/omarchy/indicators"
 STATE_FILE="$STATE_DIR/stay-awake"
 
@@ -52,7 +40,7 @@ apply_state() {
   esac
 }
 
-case "${1-toggle}" in
+case "${1:-toggle}" in
   toggle)
     if stay_awake_enabled; then
       apply_state allow-idle
@@ -73,7 +61,7 @@ case "${1-toggle}" in
     print_status
     ;;
   *)
-    echo "$usage" >&2
+    echo "Usage: omarchy-toggle-idle [toggle|stay-awake|allow-idle|status]" >&2
     exit 1
     ;;
 esac
