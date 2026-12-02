@@ -29,6 +29,11 @@ SH
 [[ "\${1:-}" == "ThinkCentre M90n-1" ]] && exit $match_model
 exit 1
 SH
+  cat >"$dir/omarchy-boot-backend" <<'SH'
+#!/bin/bash
+echo "${OMARCHY_TEST_BOOT_BACKEND:-limine}"
+SH
+  chmod +x "$dir/omarchy-boot-backend"
   chmod +x "$dir/omarchy-hw-x86" "$dir/omarchy-hw-match"
 }
 
@@ -37,7 +42,7 @@ case1="$test_tmp/match"
 make_pci_tree "$case1/pci" 8086 15be 020000
 make_stubs "$case1/bin" 0 0
 OMARCHY_PCI_DEVICES_PATH="$case1/pci" \
-  OMARCHY_THINKCENTRE_M90N_LIMINE_CONFIG_DIR="$case1/limine" \
+  OMARCHY_BOOT_LIMINE_DROPINS="$case1/limine" \
   PATH="$case1/bin:$ROOT/bin:$PATH" \
   bash -euo pipefail "$script"
 
@@ -52,7 +57,7 @@ case2="$test_tmp/other-model"
 make_pci_tree "$case2/pci" 8086 15be 020000
 make_stubs "$case2/bin" 0 1
 OMARCHY_PCI_DEVICES_PATH="$case2/pci" \
-  OMARCHY_THINKCENTRE_M90N_LIMINE_CONFIG_DIR="$case2/limine" \
+  OMARCHY_BOOT_LIMINE_DROPINS="$case2/limine" \
   PATH="$case2/bin:$ROOT/bin:$PATH" \
   bash -euo pipefail "$script"
 
@@ -65,10 +70,19 @@ case3="$test_tmp/other-nic"
 make_pci_tree "$case3/pci" 8086 15b8 020000
 make_stubs "$case3/bin" 0 0
 OMARCHY_PCI_DEVICES_PATH="$case3/pci" \
-  OMARCHY_THINKCENTRE_M90N_LIMINE_CONFIG_DIR="$case3/limine" \
+  OMARCHY_BOOT_LIMINE_DROPINS="$case3/limine" \
   PATH="$case3/bin:$ROOT/bin:$PATH" \
   bash -euo pipefail "$script"
 
 [[ ! -e "$case3/limine/lenovo-thinkcentre-m90n-ethernet.conf" ]] ||
   fail "machines without 8086:15be do not receive pcie_aspm=off"
 pass "machines without Intel I219-V (8086:15be) are not modified"
+
+# The same hardware group must reach systemd-boot images as a plain cmdline drop-in.
+OMARCHY_PCI_DEVICES_PATH="$case1/pci" \
+  OMARCHY_BOOT_CMDLINE_DIR="$case1/cmdline" \
+  OMARCHY_TEST_BOOT_BACKEND=systemd-boot \
+  PATH="$case1/bin:$ROOT/bin:$PATH" \
+  bash -euo pipefail "$script"
+[[ $(<"$case1/cmdline/lenovo-thinkcentre-m90n-ethernet.conf") == "pcie_aspm=off" ]] || fail "systemd-boot receives the ethernet kernel option"
+pass "matching hardware writes the systemd-boot command line too"
