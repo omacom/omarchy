@@ -628,3 +628,13 @@ output=$(lua_scan) || fail "Lua bind scan ends an indexed walk over a stub colle
 [[ $output != *"lua bind scan failed"* ]] || fail "Lua bind scan does not abort on an indexed walk over a stub collection ($output)"
 grep -qF $'64\tKeybindings menu\tK\texec\tomarchy-menu keybindings' <<<"$output" || fail "Lua bind scan reports binds declared after an indexed walk (got: $output)"
 pass "Lua bind scan ends an indexed walk over a stub collection and keeps the binds after it"
+
+cat >"$scan_home/.config/hypr/hyprland.lua" <<'LUA'
+local binding = hl.bind("SUPER + K", hl.dsp.exec_cmd("old-command"), { description = "Old default" })
+binding:set_enabled(false)
+hl.bind("SUPER + K", hl.dsp.exec_cmd("personal-command"), { description = "Personal binding" })
+LUA
+output=$(lua_scan) || fail "Lua bind scan records disabled handles"
+[[ $output == *$'Old default\tK\t__disabled'* ]] || fail "disabled defaults are marked for exclusion" "$output"
+[[ $output == *$'Personal binding\tK\texec\tpersonal-command'* ]] || fail "personal overrides remain available" "$output"
+pass "Lua bind scan keeps the enabled state of individual binding handles"

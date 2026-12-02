@@ -120,3 +120,14 @@ LUA
 else
   skip "lua is not installed"
 fi
+
+# The setter, menu guard, and loader share the XDG state location.
+for action in on off; do
+  HOME="$home_dir" XDG_STATE_HOME="$state_home" OMARCHY_PATH="$ROOT" PATH="$stub_dir:$ROOT/bin:$PATH" omarchy-hyprland-toggle window-dim-borders "$action"
+  if HOME="$home_dir" XDG_STATE_HOME="$state_home" PATH="$ROOT/bin:$PATH" omarchy-hyprland-toggle-enabled window-dim-borders; then
+    [[ $action == "on" ]] || fail "dim border guard sees an off flag"
+  else
+    [[ $action == "off" ]] || fail "dim border guard misses an on flag"
+  fi
+done
+pass "dim border setters and guards share the loader's XDG state directory"

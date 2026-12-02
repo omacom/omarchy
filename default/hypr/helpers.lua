@@ -194,7 +194,9 @@ local function binding_signature(keys, keycode_map)
   end
 
   for index, modifier in ipairs(parts) do
-    parts[index] = modifier:upper()
+    local name = modifier:upper()
+    local aliases = { CONTROL = "CTRL", MOD1 = "ALT", WIN = "SUPER", LOGO = "SUPER", MOD4 = "SUPER", META = "SUPER" }
+    parts[index] = aliases[name] or name
   end
   table.sort(parts)
   table.insert(parts, key:upper())
@@ -206,14 +208,16 @@ local function active_keycode_keysyms()
   local keyboard = require("default.hypr.keyboard")
   local layout = hl.get_config and hl.get_config("input.kb_layout")
   local variant = hl.get_config and hl.get_config("input.kb_variant")
+  local options = hl.get_config and hl.get_config("input.kb_options")
 
   if type(layout) ~= "string" or layout == "" then
     local selected = keyboard.selected()
     layout = selected.XKBLAYOUT or "us"
     variant = selected.XKBVARIANT or ""
+    options = options or selected.XKBOPTIONS or ""
   end
 
-  return keyboard.keycode_keysyms(layout, variant)
+  return keyboard.keycode_keysyms(layout, variant, options)
 end
 
 -- Chords bound while loading Omarchy's defaults. The first personal o.bind on
@@ -258,7 +262,10 @@ local function clear_default_binding(keys)
     collect(default_bindings[resolved_sig])
   end
   for default_keys in pairs(default_code_bindings) do
-    if binding_signature(default_keys, keycode_map) == resolved_sig then
+    local incoming_code = keys:match("[Cc][Oo][Dd][Ee]:(%d+)%s*$")
+    local default_code = default_keys:match("[Cc][Oo][Dd][Ee]:(%d+)%s*$")
+    if not (incoming_code and default_code and incoming_code ~= default_code)
+      and binding_signature(default_keys, keycode_map) == resolved_sig then
       matched[default_keys] = true
     end
   end
@@ -271,15 +278,17 @@ local function clear_default_binding(keys)
     local sig = binding_signature(default_keys)
     local entries = default_bindings[sig]
     if entries then
+      -- Disabling these handles preserves personal bindings in other submaps;
+      -- both hl.unbind and a handle's remove method remove every matching chord.
+      for _, binding in ipairs(entries[default_keys] or {}) do
+        binding:set_enabled(false)
+      end
       entries[default_keys] = nil
       if next(entries) == nil then
         default_bindings[sig] = nil
       end
     end
     default_code_bindings[default_keys] = nil
-    if hl.unbind then
-      hl.unbind(default_keys)
-    end
   end
 
   return matched
@@ -298,19 +307,22 @@ function o.bind(keys, description, dispatcher, options)
     dispatcher = hl.dsp.exec_cmd(dispatcher)
   end
 
+  if not recording_defaults then
+    clear_default_binding(keys)
+  end
+
+  local binding = hl.bind(keys, dispatcher, opts)
   if recording_defaults then
     local exact_sig = binding_signature(keys)
     default_bindings[exact_sig] = default_bindings[exact_sig] or {}
-    default_bindings[exact_sig][keys] = true
+    default_bindings[exact_sig][keys] = default_bindings[exact_sig][keys] or {}
+    table.insert(default_bindings[exact_sig][keys], binding)
 
     if keys:match("[Cc][Oo][Dd][Ee]:%d+%s*$") then
       default_code_bindings[keys] = true
     end
-  else
-    clear_default_binding(keys)
   end
-
-  hl.bind(keys, dispatcher, opts)
+  return binding
 end
 
 function o.rebind(keys, description, dispatcher, options)

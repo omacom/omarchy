@@ -34,11 +34,14 @@ hl = setmetatable({
   dsp = proxy(),
   bind = function(keys, dispatcher, opts)
     opts = opts or {}
-    table.insert(bindings, {
+    local binding = {
       keys = keys,
       description = opts.description or "(no description)",
       release = opts.release == true,
-    })
+      enabled = true,
+    }
+    table.insert(bindings, binding)
+    return { set_enabled = function(_, enabled) binding.enabled = enabled end }
   end,
   unbind = function(keys)
     for index = #bindings, 1, -1 do
@@ -79,14 +82,7 @@ end
 
 -- X11 keycodes are evdev codes plus 8. Only the rows Omarchy binds by code
 -- need naming; anything else keeps its code: form and still compares exactly.
-local keycode_keysyms = {
-  [10] = "1", [11] = "2", [12] = "3", [13] = "4", [14] = "5",
-  [15] = "6", [16] = "7", [17] = "8", [18] = "9", [19] = "0",
-  [20] = "MINUS", [21] = "EQUAL",
-  [34] = "BRACKETLEFT", [35] = "BRACKETRIGHT",
-  [47] = "SEMICOLON", [48] = "APOSTROPHE", [49] = "GRAVE", [51] = "BACKSLASH",
-  [59] = "COMMA", [60] = "PERIOD", [61] = "SLASH",
-}
+local keycode_keysyms = require("default.hypr.keyboard").keycode_keysyms("us", "")
 
 local function signature(binding)
   local parts = {}
@@ -113,7 +109,9 @@ local function signature(binding)
 end
 
 for _, binding in ipairs(bindings) do
-  print(signature(binding) .. "\t" .. binding.keys .. "\t" .. binding.description)
+  if binding.enabled then
+    print(signature(binding) .. "\t" .. binding.keys .. "\t" .. binding.description)
+  end
 end
 LUA
 }
@@ -270,3 +268,18 @@ fi
 grep -Fq $'\tSUPER + minus\tCustom minus' <<<"$de_minus" ||
   fail "on a German layout, personal SUPER + minus is registered" "$de_minus"
 pass "non-US layouts resolve physical keycodes against the active keyboard layout"
+
+letter=$(PATH="$stub_bin:$PATH" list_bindings "$home" 'o.bind("SUPER + code:41", "Custom F", "true")' | awk -F'\t' '$1 == "SUPER+F"')
+[[ $letter == $'SUPER+F\tSUPER + code:41\tCustom F' ]] || fail "letter keycodes replace named defaults" "$letter"
+alias=$(PATH="$stub_bin:$PATH" list_bindings "$home" 'o.bind("WIN + F", "Custom alias", "true")' | awk -F'\t' '$2 == "SUPER + F" || $2 == "WIN + F"')
+[[ $alias == $'WIN+F\tWIN + F\tCustom alias' ]] || fail "equivalent modifier names replace the same default" "$alias"
+preserved=$(PATH="$stub_bin:$PATH" list_bindings "$home" 'hl.bind("SUPER + F", {}, {description = "Personal resize"}); o.bind("SUPER + F", "Custom global", "true")' | awk -F'\t' '$1 == "SUPER+F"')
+[[ $preserved == *"Personal resize"* && $preserved == *"Custom global"* && $preserved != *"Fullscreen"* ]] || fail "replacing a default preserves independent personal bindings" "$preserved"
+pass "physical letters, modifier aliases, and unrelated personal bindings retain their intended actions"
+
+options_home="$tmpdir/options-home"
+mkdir -p "$options_home/.config/omarchy"
+printf 'XKBLAYOUT=us\nXKBOPTIONS=caps:escape\n' >"$options_home/.config/omarchy/keyboard-layouts"
+remapped=$(PATH="$stub_bin:$PATH" list_bindings "$options_home" 'o.bind("SUPER + code:66", "Remapped escape", "true")' | awk -F'\t' '$2 == "SUPER + ESCAPE"')
+[[ -z $remapped ]] || fail "effective XKB options replace the remapped Escape default" "$remapped"
+pass "keycode overrides use the effective XKB options"

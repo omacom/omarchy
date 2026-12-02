@@ -138,6 +138,11 @@ end
 local us_keycode_keysyms = {
   [10] = "1", [11] = "2", [12] = "3", [13] = "4", [14] = "5",
   [15] = "6", [16] = "7", [17] = "8", [18] = "9", [19] = "0",
+  [9] = "ESCAPE", [22] = "BACKSPACE", [23] = "TAB", [36] = "RETURN",
+  [65] = "SPACE", [66] = "CAPS_LOCK",
+  [24] = "Q", [25] = "W", [26] = "E", [27] = "R", [28] = "T", [29] = "Y", [30] = "U", [31] = "I", [32] = "O", [33] = "P",
+  [38] = "A", [39] = "S", [40] = "D", [41] = "F", [42] = "G", [43] = "H", [44] = "J", [45] = "K", [46] = "L",
+  [52] = "Z", [53] = "X", [54] = "C", [55] = "V", [56] = "B", [57] = "N", [58] = "M",
   [20] = "MINUS", [21] = "EQUAL",
   [34] = "BRACKETLEFT", [35] = "BRACKETRIGHT",
   [47] = "SEMICOLON", [48] = "APOSTROPHE", [49] = "GRAVE", [51] = "BACKSLASH",
@@ -146,18 +151,20 @@ local us_keycode_keysyms = {
 
 local keycode_keysym_cache = {}
 
-function keyboard.keycode_keysyms(layout, variant)
+function keyboard.keycode_keysyms(layout, variant, options)
   layout = (type(layout) == "string" and layout or ""):match("^%s*([^,%s]*)") or ""
   variant = (type(variant) == "string" and variant or ""):match("^%s*([^,%s]*)") or ""
   if layout == "" then
     layout = "us"
   end
 
-  if layout == "us" and variant == "" then
+  options = type(options) == "string" and options or ""
+
+  if layout == "us" and variant == "" and options == "" then
     return us_keycode_keysyms
   end
 
-  local cache_key = layout .. "\0" .. variant
+  local cache_key = layout .. "\0" .. variant .. "\0" .. options
   if keycode_keysym_cache[cache_key] then
     return keycode_keysym_cache[cache_key]
   end
@@ -165,11 +172,11 @@ function keyboard.keycode_keysyms(layout, variant)
   local map = {}
   keycode_keysym_cache[cache_key] = map
 
-  if not layout:match("^[%w_]+$") or not variant:match("^[%w_-]*$") then
+  if not layout:match("^[%w_]+$") or not variant:match("^[%w_-]*$") or not options:match("^[%w_:,%-]*$") then
     return map
   end
 
-  local pipe = io.popen("xkbcli compile-keymap --layout " .. layout .. " --variant '" .. variant .. "' </dev/null 2>/dev/null", "r")
+  local pipe = io.popen("xkbcli compile-keymap --layout " .. layout .. " --variant '" .. variant .. "' --options '" .. options .. "' </dev/null 2>/dev/null", "r")
   if not pipe then
     return map
   end

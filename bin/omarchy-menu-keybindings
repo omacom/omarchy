@@ -8,6 +8,7 @@
 # still show and dispatch those bindings.
 declare -A LUA_BIND_KEY_MAP
 declare -A LUA_BIND_DISPATCHER_MAP
+declare -A LUA_BIND_DISABLED_MAP
 declare -A LUA_BIND_ARG_MAP
 
 # A platform package can name keys the way its keyboards print them: one
@@ -144,6 +145,7 @@ build_lua_bind_cache() {
 
     LUA_BIND_KEY_MAP["$modmask,$description"]="$key"
     cache_key="$modmask,$description,$key"
+    LUA_BIND_DISABLED_MAP["$cache_key"]="${dispatcher:-}"
     LUA_BIND_DISPATCHER_MAP["$cache_key"]="$dispatcher"
     LUA_BIND_ARG_MAP["$cache_key"]="$arg"
   done < <(
@@ -328,6 +330,7 @@ function ipairs(list)
   return raw_ipairs(list)
 end
 
+local scanned_bindings = {}
 hl = setmetatable({
   dsp = dsp_proxy("hl.dsp"),
   bind = function(keys, bind_dispatcher, opts)
@@ -352,7 +355,9 @@ hl = setmetatable({
         arg = o.bind_expressions[bind_dispatcher]
       end
 
-      print(table.concat({ tostring(modmask), opts.description, key, kind, arg }, "\t"))
+      local binding = { enabled = true, modmask = modmask, description = opts.description, key = key, kind = kind, arg = arg }
+      table.insert(scanned_bindings, binding)
+      return { set_enabled = function(_, enabled) binding.enabled = enabled end }
     end
 
     return noop
@@ -381,6 +386,9 @@ if file then
   if not ok and os.getenv("DEBUG") == "1" then
     io.stderr:write("[DEBUG] lua bind scan failed: " .. tostring(err) .. "\n")
   end
+end
+for _, binding in ipairs(scanned_bindings) do
+  print(table.concat({ tostring(binding.modmask), binding.description, binding.key, binding.enabled and binding.kind or "__disabled", binding.arg }, "\t"))
 end
 LUA
   )
@@ -444,6 +452,9 @@ dynamic_bindings() {
       if [[ -z $key && -n $description ]]; then
         key="${LUA_BIND_KEY_MAP["$modmask,$description"]}"
       fi
+
+      cache_key="$modmask,$description,$key"
+      [[ ${LUA_BIND_DISABLED_MAP["$cache_key"]:-} == "__disabled" ]] && continue
 
       lua_bind=false
       [[ $dispatcher == "__lua" || $dispatcher == HL.Dispatcher\(*\) || $dispatcher == "function: 0x"* ]] && lua_bind=true
