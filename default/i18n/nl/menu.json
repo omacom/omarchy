@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automatisch Dock"
+  },
+  "system.tiny": {
+    "label": "Herstart in Tiny",
+    "description": "Alleen Hyprland met een terminal, voor weinig geheugen of als noodtoegang. Niets vergrendelt bij slaapstand. Totdat je omarchy system reboot tiny off uitvoert"
   }
 }
