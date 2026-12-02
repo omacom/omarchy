@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-source "$(dirname "$0")/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 migration="$ROOT/migrations/1790539777.sh"
 test_dir=$(mktemp -d)
