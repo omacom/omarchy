@@ -16,6 +16,42 @@ set -uo pipefail
 
 EYES_URL="${OMARCHY_EYES_URL:-http://127.0.0.1:11434}"
 EYES_MODEL="${OMARCHY_EYES_MODEL:-moondream}"
+notify=0
+work=""
+freeze_pid=""
+child_pid=""
+
+stop_freeze() {
+  if [[ -n $freeze_pid ]]; then
+    kill "$freeze_pid" 2>/dev/null || true
+    wait "$freeze_pid" 2>/dev/null || true
+    freeze_pid=""
+  fi
+}
+
+cleanup() {
+  if [[ -n $child_pid ]]; then
+    kill "$child_pid" 2>/dev/null || true
+    wait "$child_pid" 2>/dev/null || true
+  fi
+  stop_freeze
+  if [[ -n $work ]]; then
+    rm -rf "$work"
+  fi
+}
+
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+report() {
+  local message=$1
+  printf '%s\n' "$message" >&2
+  if (( notify )); then
+    omarchy-notification-send "$(omarchy-i18n capture.eyesTitle)" "$message" || true
+  fi
+}
 
 usage() {
   cat <<USAGE
@@ -32,16 +68,19 @@ USAGE
 }
 
 active_class() {
-  hyprctl activewindow -j 2>/dev/null | jq -r '.class // ""' 2>/dev/null || true
+  hyprctl activewindow -j 2>/dev/null | jq -er '.class | strings | select(length > 0)' 2>/dev/null
 }
 
 refuse_near_secrets() {
   local class lower
-  class=$(active_class)
+  if ! class=$(active_class); then
+    report "$(omarchy-i18n capture.eyesUnknownWindow)"
+    return 1
+  fi
   lower=$(printf '%s' "$class" | tr '[:upper:]' '[:lower:]')
   case "$lower" in
     *1password* | *bitwarden* | *keepass* | *authy* | *password* | *secret* | *gcr-prompter* | *pinentry*)
-      echo "eyes stays shut near $class. switch to the window you want described first" >&2
+      report "$(omarchy-i18n capture.eyesRefused "$class")"
       return 1
       ;;
   esac
@@ -56,8 +95,7 @@ require_model() {
   if model_answering; then
     return 0
   fi
-  echo "no local vision model is answering at $EYES_URL" >&2
-  echo "set one up with: omarchy capture eyes setup" >&2
+  report "$(omarchy-i18n capture.eyesSetupHint "$EYES_URL")"
   return 1
 }
 
@@ -94,14 +132,17 @@ main() {
   case "$verb" in
     -h | --help | help) usage; return 0 ;;
     setup) eyes_setup; return $? ;;
-    describe | ask | locate) shift ;;
+    describe | ask | locate)
+      if (( $# )); then shift; fi
+      ;;
+    --*) verb="describe" ;;
     *)
       # Bare words with no verb are treated as a question.
       verb="ask"
       ;;
   esac
 
-  local region=0 copy=0 notify=0 arg
+  local region=0 copy=0 arg
   local -a words=()
   for arg in "$@"; do
     case "$arg" in
@@ -119,14 +160,14 @@ main() {
       ;;
     ask)
       if (( ${#words[@]} == 0 )); then
-        echo "ask needs a question: omarchy capture eyes ask \"what does this error mean\"" >&2
+        report "$(omarchy-i18n capture.eyesQuestionRequired)"
         return 1
       fi
       prompt="${words[*]}. Answer based only on what is visible in the image, and say so if the image does not show the answer."
       ;;
     locate)
       if (( ${#words[@]} == 0 )); then
-        echo "locate needs a thing: omarchy capture eyes locate \"the export button\"" >&2
+        report "$(omarchy-i18n capture.eyesThingRequired)"
         return 1
       fi
       prompt="Find: ${words[*]}. Reply with only a JSON object {\"x\": <number>, \"y\": <number>} giving the center of that element as coordinates from 0 to 1000 across the image width and height. If it is not visible, reply {\"x\": -1, \"y\": -1}."
@@ -136,26 +177,31 @@ main() {
   refuse_near_secrets || return 1
   require_model || return 1
 
-  local work image b64 payload response answer
+  local image b64 payload response answer
   work=$(mktemp -d)
-  trap 'rm -rf "$work"' RETURN
   image="$work/screen.png"
 
   if (( region )); then
-    local selection freeze_pid=""
+    local selection
     # Freeze the screen while selecting, like capture text does, so the
     # region is picked from what was there when eyes was invoked.
     hyprpicker -r -z >/dev/null 2>&1 &
     freeze_pid=$!
     sleep 0.1
-    selection=$(slurp 2>/dev/null || true)
-    [[ -n $freeze_pid ]] && kill "$freeze_pid" 2>/dev/null
+    slurp >"$work/selection" 2>/dev/null &
+    child_pid=$!
+    wait "$child_pid" || true
+    child_pid=""
+    selection=$(cat "$work/selection")
     if [[ -z $selection ]]; then
       return 0
     fi
-    grim -g "$selection" "$image" || { echo "could not capture that region" >&2; return 1; }
+    refuse_near_secrets || return 1
+    grim -g "$selection" "$image" || { report "$(omarchy-i18n capture.eyesRegionFailed)"; return 1; }
+    stop_freeze
   else
-    grim "$image" || { echo "could not capture the screen" >&2; return 1; }
+    refuse_near_secrets || return 1
+    grim "$image" || { report "$(omarchy-i18n capture.eyesCaptureFailed)"; return 1; }
   fi
 
   base64 <"$image" | tr -d '\n' >"$work/image.b64"
@@ -164,29 +210,42 @@ main() {
   jq -n --arg model "$EYES_MODEL" --arg prompt "$prompt" --rawfile image "$b64" \
     '{model: $model, prompt: $prompt, images: [$image], stream: false}' >"$payload"
 
-  response=$(curl -fsS --max-time 120 "$EYES_URL/api/generate" -d @"$payload") || {
-    echo "the vision model did not answer" >&2
-    return 1
-  }
-
-  if jq -e '.error' >/dev/null 2>&1 <<<"$response"; then
-    echo "the vision model said: $(jq -r '.error' <<<"$response")" >&2
-    echo "if the model is missing, run: ollama pull $EYES_MODEL" >&2
+  refuse_near_secrets || return 1
+  curl -fsS --max-time 120 "$EYES_URL/api/generate" -d @"$payload" >"$work/response.json" &
+  child_pid=$!
+  if wait "$child_pid"; then
+    child_pid=""
+    response=$(cat "$work/response.json")
+  else
+    child_pid=""
+    report "$(omarchy-i18n capture.eyesNoAnswer)"
     return 1
   fi
 
-  answer=$(jq -r '.response // ""' <<<"$response")
+  if jq -e '.error' >/dev/null 2>&1 <<<"$response"; then
+    report "$(omarchy-i18n capture.eyesModelError "$(jq -r '.error' <<<"$response")" "$EYES_MODEL")"
+    return 1
+  fi
+
+  answer=$(jq -er '.response | strings | select(length > 0)' <<<"$response" 2>/dev/null) || {
+    report "$(omarchy-i18n capture.eyesNoAnswer)"
+    return 1
+  }
 
   if [[ $verb == "locate" ]]; then
     local coords x y
     coords=$(printf '%s' "$answer" | grep -o '{[^}]*}' | head -n 1 || true)
-    x=$(jq -r '.x // -1' <<<"$coords" 2>/dev/null || printf -- '-1')
-    y=$(jq -r '.y // -1' <<<"$coords" 2>/dev/null || printf -- '-1')
-    if [[ $x == "-1" || $y == "-1" ]]; then
-      echo "not visible: ${words[*]}"
+    if ! jq -e 'type == "object" and (.x | type == "number") and (.y | type == "number") and .x >= 0 and .x <= 1000 and .y >= 0 and .y <= 1000' <<<"$coords" >/dev/null 2>&1 || [[ -z $coords ]]; then
+      report "$(omarchy-i18n capture.eyesNotVisible "${words[*]}")"
       return 0
     fi
-    answer=$(awk -v x="$x" -v y="$y" 'BEGIN { printf "around %.0f%% across, %.0f%% down the screen", x / 10, y / 10 }')
+    x=$(jq -r '.x' <<<"$coords")
+    y=$(jq -r '.y' <<<"$coords")
+    local across down position_key="capture.eyesScreenPosition"
+    if (( region )); then position_key="capture.eyesRegionPosition"; fi
+    across=$(awk -v x="$x" 'BEGIN { printf "%.0f", x / 10 }')
+    down=$(awk -v y="$y" 'BEGIN { printf "%.0f", y / 10 }')
+    answer=$(omarchy-i18n "$position_key" "$across" "$down")
     printf '%s: %s\n' "${words[*]}" "$answer"
   else
     printf '%s\n' "$answer"
