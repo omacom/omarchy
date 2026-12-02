@@ -16,6 +16,8 @@
 #   omarchy_kmscon_face <lang>       the font family Han characters are drawn in
 #   omarchy_kmscon <log> <keymap> <lang> <#rrggbb or ""> <command...>
 #       run command in kmscon on this VT; returns when kmscon ends
+#   omarchy_kmscon_cell_size <log>   "<width> <height>" of the cell kmscon
+#                                    last started with, in pixels, or nothing
 #
 # omarchy_keymap_xkb reads the XKB layouts of the form's keymaps that systemd's
 # kbd-model-map lacks from omarchy_keymap_xkb_extra in setup-form.sh, sourcing
@@ -97,6 +99,12 @@ omarchy_kmscon_font_size() {
   printf '%s' "$size"
 }
 
+# kmscon logs the cell its font makes each time it starts ("font_pango: Using
+# [...] size 14 -> cell size 8x19"); the terminal it runs can't ask.
+omarchy_kmscon_cell_size() {
+  sed -n 's/.* cell size \([1-9][0-9]*\)x\([1-9][0-9]*\)$/\1 \2/p' "$1" 2>/dev/null | tail -n 1
+}
+
 omarchy_kmscon() {
   local log=$1 keymap=$2 language=$3 color=${4#\#}
   local layout model variant options bright_red="247, 118, 142"
@@ -124,14 +132,15 @@ omarchy_kmscon() {
     # On Qualcomm Snapdragon (msm DRM), kmscon's atomic DRM backend fails
     # with EINVAL (-22) when switching a plane across CRTCs when an external
     # display is attached, leaving the external screen blank and spamming
-    # adreno_request_fw. Fall back to fbdev (--no-drm) on msmdrmfb, where
-    # kmscon renders cleanly across both panels.
+    # adreno_request_fw. On Intel it draws in two buffers and, when the GPU is
+    # too busy to show a frame, leaves one with the old screen, so the two
+    # flicker. Fall back to fbdev (--no-drm), which has one buffer.
     local fb_name=${OMARCHY_KMSCON_FB_NAME-}
     if [[ -z $fb_name && -r /sys/class/graphics/fb0/name ]]; then
       read -r fb_name </sys/class/graphics/fb0/name 2>/dev/null || true
     fi
     local -a drm_args=()
-    if [[ $fb_name == "msmdrmfb" ]]; then
+    if [[ $fb_name == "msmdrmfb" || $fb_name == "i915drmfb" ]]; then
       drm_args=(--no-drm)
     fi
 
