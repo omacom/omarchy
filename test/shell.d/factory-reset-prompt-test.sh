@@ -98,6 +98,8 @@ for phase in switching promoted reverting trial; do
   refused "format=2\nphase=$phase\n" "unavailable until the switch to systemd-boot has finished"
 done
 refused "phase=promoted\nfinal_step=packages\n" "unavailable until the switch to systemd-boot has finished"
+# Finished, but still tidying: the rebuilt image's own boot is pending.
+refused "format=2\nphase=active\ncleanup_step=retired\n" "unavailable until the switch to systemd-boot has finished"
 # Stopped before it was armed: the person finishes or undoes it.
 for phase in staging staged trial-failed; do
   refused "phase=$phase\n" "omarchy-boot-switch revert"

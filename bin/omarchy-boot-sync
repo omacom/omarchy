@@ -819,15 +819,16 @@ cmd_sync() {
   local -A profiles=() wanted=()
   local entries=()
   ns=$(namespace)
-  prune_current "$(live_root)"
   # From the switch's package handoff until it finishes, the image that booted
-  # is the only one: a different live image isn't published.
+  # is the only one: a different live image isn't published, and nothing is
+  # pruned before that is known.
   if switch_finishing; then
     local frozen
     frozen=$(live_generation_key "$(current_image "$(preferred_kernel "$(live_root)")")")
     [[ -z $frozen || $frozen == "$(state_get proved_key)" ]] ||
       die "the switch to systemd-boot is finishing; reboot first, and the new boot image is published after"
   fi
+  prune_current "$(live_root)"
   # Limine's route goes back first when the live image is about to change.
   if switch_pending && [[ -z ${OMARCHY_BOOT_SWITCH_SYNC:-} ]]; then
     OMARCHY_BOOT_SYNC_HELD=1 omarchy-boot-switch withhold || die "the switch to systemd-boot couldn't take its untried image out of the boot order; keeping the published images"
@@ -979,7 +980,7 @@ cmd_sync() {
   fi
 
   gc_images
-  if switch_pending && [[ -z ${OMARCHY_BOOT_SWITCH_SYNC:-} ]]; then
+  if { switch_pending || live_trial_waiting; } && [[ -z ${OMARCHY_BOOT_SWITCH_SYNC:-} ]]; then
     OMARCHY_BOOT_SYNC_HELD=1 omarchy-boot-switch retrial || log "the switch to systemd-boot arms its trial of the new image at the next boot" >&2
   fi
 }
@@ -1596,6 +1597,12 @@ switch_pending() {
 # image that booted is the only one: nothing imports, prefers or publishes
 # another. A rebuilt live image that failed its own boot frees that, so an
 # update can bring one that gets a boot of its own.
+# A finished switch whose rebuilt live image failed its own boot: a new one
+# gets a boot of its own as soon as it is published.
+live_trial_waiting() {
+  [[ $(state_get format) == "2" && $(state_get phase) == "active" && -z $(state_get tidy) && -n $(state_get live_trial_failed) ]]
+}
+
 switch_finishing() {
   [[ $(state_get format) == "2" && -n $(state_get cleanup_step) ]] || return 1
   case $(state_get phase) in

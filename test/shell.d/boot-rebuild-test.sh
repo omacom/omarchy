@@ -110,6 +110,10 @@ printf 'format=2\nphase=active\ncleanup_step=retired\n' >"$test_tmp/store/state"
 ! rebuild || fail "a rebuild before the finished switch has tidied is refused"
 printf 'format=2\nphase=active\ncleanup_step=retired\ntidy=1\n' >"$test_tmp/store/state"
 rebuild || fail "a rebuild after the switch has tidied runs" "$(cat "$test_tmp/out")"
+# A rebuilt live image that failed its own boot waits for a new one, which a
+# rebuild brings.
+printf 'format=2\nphase=active\ncleanup_step=retired\nlive_trial_failed=1\n' >"$test_tmp/store/state"
+rebuild || fail "a rebuild after the rebuilt live image failed its own boot runs" "$(cat "$test_tmp/out")"
 rm -f "$test_tmp/store/state"
 pass "no rebuild runs from the switch's handoff until it has tidied"
 

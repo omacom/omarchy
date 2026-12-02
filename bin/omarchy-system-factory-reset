@@ -1048,7 +1048,10 @@ main() {
     fail "$(omarchy-i18n reset.switchFinishing)"
   fi
   case $(boot_state phase) in
-  "" | active) ;;
+  "") ;;
+  # A finished switch still tidying (the rebuilt image's own boot) holds its
+  # proved image as the default.
+  active) [[ $(boot_state format) != "2" || -z $(boot_state cleanup_step) || -n $(boot_state tidy) ]] || fail "$(omarchy-i18n reset.switchFinishing)" ;;
   # Finishes by itself at the next boots, an older switch's trial included.
   switching | promoted | reverting | trial) fail "$(omarchy-i18n reset.switchFinishing)" ;;
   # Stopped before arming (staging, an older staged or trial-failed): waits for the person.

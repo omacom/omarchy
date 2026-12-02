@@ -423,6 +423,8 @@ reboot() { # [pick]
 # packages, and an entry 0003 on another disk.
 new_machine() {
   rm -rf "$test_tmp"/{esp,store,fw,snapshots,rollback,notice,etc,efivars,lock,defaults,syshooks,modules}
+  mkdir -p "$test_tmp/defaults/systemd/system"
+  cp "$ROOT/default/systemd/system/omarchy-boot-attempt.service" "$test_tmp/defaults/systemd/system/"
   mkdir -p "$test_tmp"/modules/{7.3.6,7.3.7}
   mkdir -p "$test_tmp"/{fw,store/backup/esp,store/packages,snapshots,etc/default,etc/limine-entry-tool.d,etc/pacman.d/hooks,etc/cmdline.d,etc/kernel}
   mkdir -p "$test_tmp"/esp/{EFI/Linux,EFI/limine,EFI/BOOT,EFI/systemd,loader,$mid/limine_history}
@@ -1189,19 +1191,36 @@ reboot
 [[ -z $(st tidy) && $(st repair) == *"didn't prove itself"* && -f $test_tmp/esp/EFI/Linux/$proved ]] && grep -qx "default $proved" "$test_tmp/esp/loader/loader.conf" ||
   fail "a rebuilt image that didn't boot leaves the proved copy the default" "$(st repair) $(cat "$test_tmp/esp/loader/loader.conf")"
 run 'hold_pacman' || fail "and releases the hold, so an update can bring a new image"
+[[ ! -e $test_tmp/etc/sysctl.d/90-omarchy-boot-switch.conf && ! -e $test_tmp/etc/systemd/sleep.conf.d/90-omarchy-boot-switch.conf && ! -e $test_tmp/etc/systemd/system/omarchy-boot-attempt.service ]] ||
+  fail "and gives up the kexec and hibernation blocks and the attempt recorder, the proved copy being the default for good"
 reboot
 ! confirm 2>/dev/null || true
 [[ $(st live_trial_failed) == 1 && ! -f $test_tmp/efivars/LoaderEntryOneShot-$LOADER_GUID ]] ||
   fail "the same image isn't tried again"
+# boot-sync publishing a new image asks the switch at once.
 printf 'ours, rebuilt\n' >"$test_tmp/esp/EFI/Linux/$LIVE"
-reboot
-confirm
-[[ -z $(st live_trial_failed) && $(tail -c +5 "$test_tmp/efivars/LoaderEntryOneShot-$LOADER_GUID" 2>/dev/null | tr -d '\0') == "$LIVE" ]] ||
-  fail "a new live image gets its own one-time boot" "$(cat "$test_tmp/store/state")"
+run 'retrial' 2>>"$test_tmp/fw/confirm.log"
+[[ -z $(st live_trial_failed) && $(st live_trial_armed) == 1 && $(tail -c +5 "$test_tmp/efivars/LoaderEntryOneShot-$LOADER_GUID" 2>/dev/null | tr -d '\0') == "$LIVE" ]] ||
+  fail "a new live image gets its own one-time boot as soon as it is published" "$(grep -E "^(live_trial|repair)" "$test_tmp/store/state"; tail -4 "$test_tmp/fw/confirm.log")"
+[[ -e $test_tmp/etc/sysctl.d/90-omarchy-boot-switch.conf && -e $test_tmp/etc/systemd/system/omarchy-boot-attempt.service ]] || fail "with what its proof needs back"
+grep -q 'switch_pending || live_trial_waiting' "$ROOT/bin/omarchy-boot-sync" || fail "boot-sync asks the switch after publishing while it waits for a new image"
 tidy_boot
 [[ $(st tidy) == 1 && ! -e $test_tmp/esp/EFI/Linux/$proved ]] && grep -qx "default $LIVE" "$test_tmp/esp/loader/loader.conf" ||
   fail "and once it proves itself, it is the default and the proved copy goes" "$(st repair) $(cat "$test_tmp/esp/loader/loader.conf")"
 pass "the rebuilt live image becomes the default only after a boot of its own proves it; one that fails leaves the proved copy the default"
+
+# A cut after the rebuilt image's boot was recorded but before its one-time
+# boot was armed: the next boot arms it again rather than failing it.
+promoted_machine
+run 'arm_live() { local entry=$1; state_set live_trial_entry "$entry"; state_set live_trial_digest "$(sha "$BOOT/EFI/Linux/$entry")"; state_set live_trial_boot "$(boot_id)"; exit 1; }; confirm' 2>/dev/null || true
+[[ $(st live_trial_entry) == "$LIVE" && -z $(st live_trial_armed) && ! -f $test_tmp/efivars/LoaderEntryOneShot-$LOADER_GUID ]] || fail "the cut leaves the image recorded, unarmed" "$(grep live_trial "$test_tmp/store/state")"
+reboot
+confirm
+[[ -z $(st live_trial_failed) && $(st live_trial_armed) == 1 && $(tail -c +5 "$test_tmp/efivars/LoaderEntryOneShot-$LOADER_GUID" 2>/dev/null | tr -d '\0') == "$LIVE" ]] ||
+  fail "the next boot arms it again, not failing it" "$(st repair) $(grep live_trial "$test_tmp/store/state")"
+tidy_boot
+[[ $(st tidy) == 1 ]] && grep -qx "default $LIVE" "$test_tmp/esp/loader/loader.conf" || fail "and its own boot then proves it" "$(st repair)"
+pass "a cut before the rebuilt image's one-time boot was armed arms it again at the next boot"
 
 # A live image that changed in the handoff window anyway (a transaction run
 # around the hold) goes back to the proved image while it and its kernel's
@@ -2269,11 +2288,32 @@ promoted_machine
 grep -vx limine-snapper-sync "$test_tmp/fw/pkgs" >"$test_tmp/fw/pkgs.new"; mv "$test_tmp/fw/pkgs.new" "$test_tmp/fw/pkgs"
 : >"$test_tmp/fw/pacman.log"
 confirm
-[[ -z $(st cleanup_step) && $(st repair) == *"changed before the handoff"* ]] && ! grep -q 'pacman -U' "$test_tmp/fw/pacman.log" || fail "a first handoff from a partial Limine is refused" "$(st repair)"
+[[ -z $(st cleanup_step) && $(st repair) == *"packages changed"* ]] && ! grep -q 'pacman -U' "$test_tmp/fw/pacman.log" || fail "a first handoff from a partial Limine is refused" "$(st repair)"
+# Back behind Limine, nothing held, so the reinstall the reason asks for runs.
+[[ $(st phase) == switching && $(fwfile order | cut -d, -f1) == 0001 ]] && run 'hold_pacman' 2>/dev/null || fail "and the switch goes back behind Limine, holding nothing" "$(st phase) $(fwfile order)"
 new_machine
 echo something-else >"$test_tmp/etc/pacman.d/hooks/90-mkinitcpio-install.hook"
 [[ $(run 'mkinitcpio_hook_problem') == *"isn't limine-mkinitcpio-hook's"* ]] || fail "a mkinitcpio hook that isn't Limine's is refused"
 pass "the first handoff needs Limine whole, and preflight needs Limine's mkinitcpio hook to be its own"
+
+# Limine changed while the trial was pending (a transaction is allowed then):
+# a trial that proves itself isn't promoted, nothing is held, and the trial
+# is armed again only once Limine is whole; revert still works meanwhile.
+new_machine
+grep -vx limine-snapper-sync "$test_tmp/fw/pkgs" >"$test_tmp/fw/pkgs.new"; mv "$test_tmp/fw/pkgs.new" "$test_tmp/fw/pkgs"
+reboot
+confirm
+[[ $(st phase) == switching && -z $(st proved_file) && -z $(st armed) && $(st repair) == *"packages changed"* ]] || fail "a trial over a changed Limine isn't promoted" "$(st phase) $(st repair)"
+run 'hold_pacman' 2>/dev/null || fail "and holds nothing"
+reboot
+[[ $(fwfile current) == 0001 ]] || fail "the next boot is Limine's"
+confirm
+[[ -f $test_tmp/store/state && $(st phase) == switching && -z $(st armed) ]] || fail "a Limine boot then waits rather than rolling back or arming" "$(st phase) $(st armed)"
+echo limine-snapper-sync >>"$test_tmp/fw/pkgs"
+reboot
+confirm
+[[ $(st phase) == switching && $(st armed) == 1 ]] || fail "once Limine is whole, the trial is armed again" "$(st phase) $(st repair)"
+pass "a trial that proves itself over a changed Limine isn't promoted, holds nothing, and is armed again once Limine is whole"
 
 # A BootOrder slot naming no entry is left out of every order the switch
 # writes, so firmware that refuses it doesn't stop arming or revert.
@@ -2334,9 +2374,26 @@ run 'put_order_back() { exit 1; }; confirm' 2>/dev/null || true
 run 'kv_set "$ROLLBACK/record" step entry'
 echo 0003,0010 >"$test_tmp/fw/order"
 confirm || true
-grep -q '^0010 ' "$test_tmp/fw/entries" && [[ $(st repair) == *"isn't active in the boot order"* ]] ||
-  fail "a rollback resumed at the entry step keeps Omarchy Boot while Limine's route is out of the order" "$(st repair) $(fwfile order)"
-pass "an interrupted rollback keeps Limine's old route recorded, gives it an entry, and removes Omarchy Boot only with Limine's route in the order"
+[[ ! -e $test_tmp/store/state && ,$(fwfile order), == *,0001,* ]] && ! grep -q '^0010 ' "$test_tmp/fw/entries" ||
+  fail "a rollback resumed at the entry step puts Limine's route back in the order before Omarchy Boot goes" "$(fwfile order) $(cat "$test_tmp/fw/entries")"
+# The same resume after the firmware reused Limine's slot for something else:
+# the slot doesn't pass for Limine's route, and Limine gets an entry again.
+new_machine
+reboot
+echo boot-limine >"$test_tmp/fw/boot-id"
+echo 0001 >"$test_tmp/fw/current"; set_var BootCurrent 0001 "$GLOBAL_GUID"
+limine_vars
+set_var LoaderDevicePartUUID "${PARTUUID^^}"
+run 'record_attempt' 2>/dev/null
+run 'put_order_back() { exit 1; }; confirm' 2>/dev/null || true
+run 'kv_set "$ROLLBACK/record" step entry'
+mkdir -p "$test_tmp/esp/EFI/Microsoft/Boot"; printf 'Windows Boot Manager\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
+sed -i 's/^0001 .*/0001 '"$PARTUUID"' \\EFI\\Microsoft\\Boot\\bootmgfw.efi Windows Boot Manager/' "$test_tmp/fw/entries"
+confirm || true
+num=$(grep 'limine_x64.efi Limine' "$test_tmp/fw/entries" | cut -d' ' -f1)
+[[ ! -e $test_tmp/store/state && -n $num && ,$(fwfile order), == *,$num,* ]] && ! grep -q '^0010 ' "$test_tmp/fw/entries" ||
+  fail "a reused slot doesn't pass for Limine's route; Limine gets an entry before Omarchy Boot goes" "$(fwfile order) / $(cat "$test_tmp/fw/entries") / $(tail -3 "$test_tmp/fw/confirm.log")"
+pass "an interrupted rollback keeps Limine's old route recorded, repairs it again when resumed, and removes Omarchy Boot only with Limine's verified route in the order"
 
 # systemd-boot chain-loaded from Limine's menu writes every value a boot
 # through Omarchy Boot would: BootCurrent naming Limine's entry says it wasn't,
@@ -2386,6 +2443,52 @@ order=$(sed -n '/^stage() {/,/^}/p' "$ROOT/bin/omarchy-boot-switch" | grep -n 's
 [[ $(head -1 <<<"$order") == *"state_set tx"* && $(sed -n 2p <<<"$order") == *"hold.hook"* && $(tail -1 <<<"$order") == *"OMARCHY_BOOT_HANDOFF="*"stage_package"* ]] ||
   fail "the hold goes in right after the transaction is named, before staging's own transactions" "$order"
 pass "staging installs the hold before anything else it does"
+
+# Staging's own install of systemd-ukify runs under the hold it just put in
+# place, as pacman run by the switch with its transaction named; omarchy-pkg-add
+# (through sudo, which resets the environment) would be held.
+new_machine
+run 'state_set phase staging; state_set tx tx1; transition_lock
+  pacman() { if [[ $1 == -S && $* == *systemd-ukify* ]]; then hold_pacman && hold_while_busy || exit 9; echo "$*" >>"$FW/ukify"; return 0; fi; command pacman "$@"; }
+  omarchy-pkg-add() { (unset OMARCHY_BOOT_HANDOFF OMARCHY_BOOT_TRANSITION; pacman -S --noconfirm "$@"); }
+  OMARCHY_BOOT_HANDOFF=tx1 stage_package' >/dev/null 2>&1 || fail "the hold doesn't stop staging's own install of systemd-ukify"
+grep -q systemd-ukify "$test_tmp/fw/ukify" 2>/dev/null || fail "systemd-ukify is installed"
+pass "staging's own install of systemd-ukify passes the hold"
+
+# Staging keeps the staged systemd-boot out of Limine's menu (limine-install
+# adds one with FIND_BOOTLOADERS=yes, Omarchy's default); a menu that has one
+# anyway qualifies cleanup only when the firmware's BootCurrent names Omarchy
+# Boot, since its variables can't tell a chain-load from Limine apart.
+stage_body=$(sed -n '/^stage() {/,/^}/p' "$ROOT/bin/omarchy-boot-switch")
+[[ $stage_body == *'FIND_BOOTLOADERS=no'*'limine-entry-tool.d/zz-omarchy-boot-switch.conf'* ]] || fail "staging turns off limine-install's search for other loaders"
+grep -q 'limine-entry-tool.d/zz-omarchy-boot-switch.conf' <<<"$(sed -n '/^remove_transition_files() {/,/^}/p' "$ROOT/bin/omarchy-boot-switch")" || fail "and the override goes with the transition files"
+[[ zz-omarchy-boot-switch.conf > omarchy-defaults.conf ]] || fail "after Omarchy's defaults, which limine-entry-tool reads in order"
+promoted_machine
+cat >>"$test_tmp/esp/limine.conf" <<'CONF'
+
+/Systemd-boot
+comment: Systemd bootloader
+protocol: efi
+path: boot():/EFI/systemd/systemd-bootx64.efi
+CONF
+echo 0000 >"$test_tmp/fw/current"; set_var BootCurrent 0000 "$GLOBAL_GUID"
+confirm || true
+[[ -z $(st cleanup_step) ]] || fail "with Limine's menu offering systemd-boot, a stale BootCurrent doesn't qualify cleanup" "$(st cleanup_step)"
+echo 0010 >"$test_tmp/fw/current"; set_var BootCurrent 0010 "$GLOBAL_GUID"
+echo boot-again >"$test_tmp/fw/boot-id"
+run 'record_attempt' 2>/dev/null
+confirm
+[[ $(st phase) == active ]] || fail "BootCurrent naming Omarchy Boot does" "$(st phase) $(st repair) $(tail -3 "$test_tmp/fw/confirm.log")"
+pass "systemd-boot stays out of Limine's menu during the switch, and a menu offering it needs BootCurrent to name Omarchy Boot"
+
+# The fallback becomes the loader staging wrote and the trial booted, not
+# whatever a package update has since put under /usr/lib.
+promoted_machine
+printf 'systemd-boot, updated\n' >"$test_tmp/systemd-bootx64.efi"
+confirm
+cmp -s "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" && ! cmp -s "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" "$test_tmp/systemd-bootx64.efi" ||
+  fail "the fallback is the staged loader" "$(cat "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI")"
+pass "the fallback is populated from the staged loader that booted"
 
 # A promotion a cut stopped resumes only while what it stood on holds;
 # otherwise the trial runs again.
