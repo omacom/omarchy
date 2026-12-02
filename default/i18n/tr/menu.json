@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Otomatik Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny ile Yeniden Başlat",
+    "description": "Az bellek olduğunda veya sisteme geri dönmek için, yalnızca Hyprland ve bir terminal. Uyku moduna geçildiğinde hiçbir şey kilitlenmez. omarchy system reboot tiny off komutuna kadar."
   }
 }

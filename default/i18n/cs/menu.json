@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automatický dok"
+  },
+  "system.tiny": {
+    "label": "Restart do Tiny",
+    "description": "Samotný Hyprland s terminálem, pro málo paměti nebo jako cesta zpět do systému. Při uspání se obrazovka nezamyká. Platí do omarchy system reboot tiny off"
   }
 }

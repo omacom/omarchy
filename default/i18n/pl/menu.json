@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automatyczny Dock"
+  },
+  "system.tiny": {
+    "label": "Restart do Tiny",
+    "description": "Sam Hyprland z terminalem, przy małej pamięci lub jako awaryjny powrót. Bez blokady po uśpieniu. Do czasu: omarchy system reboot tiny off"
   }
 }

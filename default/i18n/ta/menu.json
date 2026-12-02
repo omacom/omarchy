@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "தானியங்கு Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny மறுதொடக்கம்",
+    "description": "குறைந்த நினைவகத்திற்கு அல்லது மீண்டும் உள்நுழைய, டெர்மினலுடன் Hyprland மட்டும். உறக்கத்தில் எதுவும் பூட்டாது. omarchy system reboot tiny off வரை"
   }
 }

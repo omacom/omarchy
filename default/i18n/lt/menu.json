@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automatinis Dock"
+  },
+  "system.tiny": {
+    "label": "Perkrauti į Tiny",
+    "description": "Tik Hyprland su terminalu, kai trūksta atminties arba kaip būdas grįžti. Miego režime niekas neužsirakina. Iki omarchy system reboot tiny off"
   }
 }

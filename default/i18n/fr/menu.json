@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock auto"
+  },
+  "system.tiny": {
+    "label": "Redémarrer en Tiny",
+    "description": "Hyprland seul avec un terminal, utile avec peu de mémoire ou pour reprendre la main. Aucun verrouillage en veille. Jusqu'à omarchy system reboot tiny off"
   }
 }

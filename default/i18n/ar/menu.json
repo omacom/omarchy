@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock تلقائي"
+  },
+  "system.tiny": {
+    "label": "إعادة التشغيل إلى Tiny",
+    "description": "Hyprland وحده مع طرفية، لذاكرة محدودة أو كطريقة للعودة. لا يُقفل أي شيء عند السكون. حتى omarchy system reboot tiny off"
   }
 }

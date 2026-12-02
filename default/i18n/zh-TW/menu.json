@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "自動 Dock"
+  },
+  "system.tiny": {
+    "label": "重新開機進入 Tiny",
+    "description": "僅 Hyprland 加終端機，適合低記憶體或作為救援進入方式。睡眠時不會鎖定。直到 omarchy system reboot tiny off"
   }
 }

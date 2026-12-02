@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock Otomatis"
+  },
+  "system.tiny": {
+    "label": "Mulai Ulang ke Tiny",
+    "description": "Hyprland saja dengan terminal, untuk memori terbatas atau sebagai jalan masuk kembali. Tidak terkunci saat tidur. Sampai omarchy system reboot tiny off"
   }
 }

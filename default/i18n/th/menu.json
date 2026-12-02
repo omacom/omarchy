@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock อัตโนมัติ"
+  },
+  "system.tiny": {
+    "label": "รีบูตเข้า Tiny",
+    "description": "Hyprland อย่างเดียวพร้อมเทอร์มินัล สำหรับหน่วยความจำน้อย หรือใช้เป็นทางกลับเข้ามา ไม่ล็อกเมื่อพักเครื่อง จนกว่าจะใช้ omarchy system reboot tiny off"
   }
 }

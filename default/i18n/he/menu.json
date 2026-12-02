@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock אוטומטי"
+  },
+  "system.tiny": {
+    "label": "הפעלה מחדש ל-Tiny",
+    "description": "Hyprland בלבד עם מסוף, כשיש מעט זיכרון או כדרך לחזור פנימה. אין נעילה במצב שינה. עד omarchy system reboot tiny off"
   }
 }

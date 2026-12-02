@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "خودکار Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny میں ری بوٹ کریں",
+    "description": "صرف Hyprland مع ٹرمینل، کم میموری کے لیے یا واپسی کے راستے کے طور پر۔ سلیپ پر کچھ بھی لاک نہیں ہوگا۔ جب تک omarchy system reboot tiny off نہ چلائیں"
   }
 }

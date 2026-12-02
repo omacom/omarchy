@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automatisk Dock"
+  },
+  "system.tiny": {
+    "label": "Starta om till Tiny",
+    "description": "Endast Hyprland med en terminal, för lite minne eller som väg tillbaka in. Inget låses vid viloläge. Fram till omarchy system reboot tiny off"
   }
 }

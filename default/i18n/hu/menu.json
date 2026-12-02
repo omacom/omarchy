@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automatikus Dock"
+  },
+  "system.tiny": {
+    "label": "Újraindítás Tiny módba",
+    "description": "Csak Hyprland és egy terminál, kevés memóriához vagy visszaútként. Alváskor semmi sem zárol. Kikapcsolás: omarchy system reboot tiny off"
   }
 }
