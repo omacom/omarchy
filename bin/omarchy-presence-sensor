@@ -1,0 +1,229 @@
+#!/usr/bin/python3 -I
+# omarchy:summary=Publish HID human presence sensor transitions for Omarchy idle handling
+# omarchy:hidden=true
+"""Publish Linux IIO HID human presence readings to /run/omarchy-presence/state."""
+from contextlib import ExitStack
+import fcntl
+import os
+from pathlib import Path
+import re
+import signal
+import struct
+import sys
+
+DEFAULT_DISTANCE_MM = 1200
+USAGE_PAGE_SENSORS = 0x20
+USAGE_HUMAN_PRESENCE_THRESH_LOW = 0x74B1
+IIO_DIR = Path(os.environ.get("OMARCHY_IIO_DIR", "/sys/bus/iio/devices"))
+CONF_PATH = Path(os.environ.get("OMARCHY_PRESENCE_CONF", "/etc/omarchy/presence.conf"))
+STATE_PATH = Path(os.environ.get("OMARCHY_PRESENCE_STATE", "/run/omarchy-presence/state"))
+
+
+def configured_distance_mm(conf_path=CONF_PATH):
+  distance = DEFAULT_DISTANCE_MM
+  try:
+    for line in Path(conf_path).read_text().splitlines():
+      match = re.fullmatch(r'\s*DETECTION_DISTANCE_MM=("?)([0-9]+)\1\s*', line)
+      if match:
+        value = int(match.group(2))
+        if 50 <= value <= 60000:
+          distance = value
+  except OSError:
+    pass
+  return distance
+
+
+def find_presence_threshold_field(descriptor):
+  """Locate standard HID usage 0x20:0x74b1 in a FEATURE report.
+
+  Returns (report_id, payload_bytes, byte_offset, bit_size, logical_min, logical_max)
+  or None if the descriptor does not advertise a byte-aligned 16/32-bit threshold.
+  """
+  i = 0
+  usage_page = 0
+  report_id = 0
+  report_size = 0
+  report_count = 0
+  log_min = 0
+  log_max = 0
+  usages = []
+  feature_bits = {}
+  found = None
+
+  def signed(val, nbytes):
+    if nbytes == 0:
+      return 0
+    bits = nbytes * 8
+    return val - (1 << bits) if val & (1 << (bits - 1)) else val
+
+  while i < len(descriptor):
+    byte = descriptor[i]
+    i += 1
+    size_code = byte & 0x03
+    size = 4 if size_code == 3 else size_code
+    item_type = (byte >> 2) & 0x03
+    tag = (byte >> 4) & 0x0F
+    raw = descriptor[i : i + size]
+    i += size
+    uval = int.from_bytes(raw, "little") if size else 0
+    sval = signed(uval, size)
+    if item_type == 1:
+      if tag == 0:
+        usage_page = uval
+      elif tag == 1:
+        log_min = sval
+      elif tag == 2:
+        log_max = sval
+      elif tag == 7:
+        report_size = uval
+      elif tag == 8:
+        report_id = uval
+      elif tag == 9:
+        report_count = uval
+    elif item_type == 2:
+      if tag == 0:
+        usages.append((usage_page, uval))
+    elif item_type == 0:
+      if tag == 11:
+        pos = feature_bits.get(report_id, 0)
+        total = report_size * report_count
+        if (
+          found is None
+          and (USAGE_PAGE_SENSORS, USAGE_HUMAN_PRESENCE_THRESH_LOW) in usages
+          and report_count == 1
+          and report_size in (16, 32)
+          and pos % 8 == 0
+        ):
+          # Unsigned 16-bit logical max (e.g. 0xfffe) may be encoded as signed short.
+          umax = log_max & ((1 << report_size) - 1) if log_max < 0 else log_max
+          found = (report_id, pos // 8, report_size, max(0, log_min), umax)
+        feature_bits[report_id] = pos + total
+        usages = []
+      elif tag in (8, 9, 10, 12):
+        usages = []
+
+  if found is None:
+    return None
+  rid, byte_offset, bit_size, lmin, lmax = found
+  payload_bytes = (feature_bits[rid] + 7) // 8
+  return (rid, payload_bytes, byte_offset, bit_size, lmin, lmax)
+
+
+def hidioc_feature(nr, length):
+  # Linux _IOWR('H', nr, length): dir=3 (RW) << 30 | len << 16 | 'H' << 8 | nr
+  return (3 << 30) | (length << 16) | (ord("H") << 8) | nr
+
+
+def hidraw_threshold(device, field, value=None):
+  report_id, payload_bytes, byte_offset, bit_size, lmin, lmax = field
+  fmt = "<H" if bit_size == 16 else "<I"
+  total_len = payload_bytes + 1
+  offset = byte_offset + 1
+  report = bytearray(total_len)
+  report[0] = report_id
+  fcntl.ioctl(device, hidioc_feature(0x07, total_len), report)
+  if value is None:
+    return struct.unpack_from(fmt, report, offset)[0]
+  clamped = max(lmin, min(lmax, value)) if lmax > lmin else value
+  struct.pack_into(fmt, report, offset, clamped)
+  fcntl.ioctl(device, hidioc_feature(0x06, total_len), report)
+  if hidraw_threshold(device, field) != clamped:
+    raise RuntimeError("Presence threshold readback failed")
+  return clamped
+
+
+def find_sensor(iio_dir=IIO_DIR):
+  for sensor in sorted(Path(iio_dir).glob("iio:device*")):
+    name_file = sensor / "name"
+    chan_file = sensor / "scan_elements/in_proximity0_en"
+    if name_file.is_file() and chan_file.exists() and name_file.read_text().strip() == "prox":
+      return sensor
+  return None
+
+
+def find_sibling_hidraw(sensor):
+  # Typical sysfs hierarchy: .../0003:VID:PID.XXXX/HID-SENSOR-200011.N.auto/iio:deviceM
+  resolved = sensor.resolve()
+  for parent in (resolved.parent, resolved.parent.parent, resolved.parent.parent.parent):
+    hidraw_dir = parent / "hidraw"
+    if hidraw_dir.is_dir():
+      for node in sorted(hidraw_dir.glob("hidraw*")):
+        desc_path = parent / "report_descriptor"
+        if desc_path.is_file():
+          return node.name, desc_path
+  return None, None
+
+
+def configure_threshold(cleanup, sensor, distance_mm):
+  sysfs_thresh = sensor / "events/in_proximity0_thresh_falling_value"
+  if sysfs_thresh.is_file():
+    original = sysfs_thresh.read_text().strip()
+    sysfs_thresh.write_text(f"{distance_mm}\n")
+    cleanup.callback(sysfs_thresh.write_text, f"{original}\n")
+    return "sysfs"
+
+  hidraw_name, desc_path = find_sibling_hidraw(sensor)
+  if not hidraw_name or not desc_path:
+    return "default"
+
+  field = find_presence_threshold_field(desc_path.read_bytes())
+  if field is None:
+    return "default"
+
+  raw = cleanup.enter_context(open(f"/dev/{hidraw_name}", "r+b", buffering=0))
+  original = hidraw_threshold(raw, field)
+  hidraw_threshold(raw, field, distance_mm)
+  cleanup.callback(hidraw_threshold, raw, field, original)
+  return "hidraw"
+
+
+def publish(state, state_path=STATE_PATH):
+  state_path.parent.mkdir(parents=True, exist_ok=True)
+  pending = state_path.with_suffix(".tmp")
+  pending.write_text(f"{state}\n")
+  pending.replace(state_path)
+
+
+def monitor(sensor, distance_mm):
+  enabled = sensor / "buffer/enable"
+  channels = sensor / "scan_elements"
+  if enabled.read_text().strip() != "0":
+    raise RuntimeError("IIO buffer already in use")
+
+  with ExitStack() as cleanup:
+    cleanup.callback(publish, "inactive")
+    configure_threshold(cleanup, sensor, distance_mm)
+    samples = cleanup.enter_context(open(f"/dev/{sensor.name}", "rb", buffering=0))
+    for channel in sorted(channels.glob("*_en")):
+      old = channel.read_text().strip()
+      cleanup.callback(channel.write_text, old)
+      channel.write_text("1" if channel.name == "in_proximity0_en" else "0")
+    enabled.write_text("1")
+    cleanup.callback(enabled.write_text, "0")
+
+    previous = None
+    while True:
+      data = samples.read(4)
+      if len(data) != 4:
+        raise RuntimeError("Incomplete IIO presence sample")
+      (value,) = struct.unpack("<i", data)
+      if value in (0, 1) and value != previous:
+        publish("present" if value else "absent")
+        previous = value
+
+
+def stop(*_):
+  raise SystemExit(0)
+
+
+def main():
+  signal.signal(signal.SIGTERM, stop)
+  signal.signal(signal.SIGINT, stop)
+  sensor = find_sensor()
+  if sensor is None:
+    raise SystemExit("No HID human presence sensor available")
+  monitor(sensor, configured_distance_mm())
+
+
+if __name__ == "__main__":
+  main()

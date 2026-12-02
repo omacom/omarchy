@@ -24,10 +24,28 @@ function delayAfterFirstIdle(timeoutSeconds, firstIdleSeconds) {
   return delay > 0 ? delay : 0
 }
 
+function parsePresenceState(text) {
+  var value = String(text || "").trim()
+  if (value === "present" || value === "absent") return value
+  return ""
+}
+
+function presenceDimDelay(dimSeconds, lockSeconds) {
+  if (!(dimSeconds > 0) || !(lockSeconds > dimSeconds)) return 0
+  return dimSeconds
+}
+
+function shouldPresenceLock(state, seenPresent, walkAwayEnabled, idleEnabled, lockEnabled, compositorIdle) {
+  return state === "absent" && !!seenPresent && !!walkAwayEnabled && !!idleEnabled && !!lockEnabled && !!compositorIdle
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     secondsFromConfig: secondsFromConfig,
     firstIdleTimeout: firstIdleTimeout,
-    delayAfterFirstIdle: delayAfterFirstIdle
+    delayAfterFirstIdle: delayAfterFirstIdle,
+    parsePresenceState: parsePresenceState,
+    presenceDimDelay: presenceDimDelay,
+    shouldPresenceLock: shouldPresenceLock
   }
 }

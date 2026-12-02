@@ -22,6 +22,15 @@ Item {
   readonly property int lockTimeoutSeconds: secondsFromConfig(idleConfig.lock, defaultLockSeconds)
   readonly property bool screensaverEnabled: screensaverTimeoutSeconds > 0
   readonly property bool lockEnabled: lockTimeoutSeconds > 0
+  readonly property string presenceStateDir: "/run/omarchy-presence"
+  readonly property string presenceStatePath: presenceStateDir + "/state"
+  readonly property int defaultPresenceLockSeconds: 15
+  readonly property int defaultPresenceDimSeconds: 10
+  readonly property int presenceLockSeconds: secondsFromConfig(idleConfig.presenceLock, defaultPresenceLockSeconds)
+  readonly property int presenceDimSeconds: secondsFromConfig(idleConfig.presenceDim, defaultPresenceDimSeconds)
+  readonly property int presenceDimDelaySeconds: IdleModel.presenceDimDelay(presenceDimSeconds, presenceLockSeconds)
+  readonly property bool presenceWalkAwayEnabled: presenceLockSeconds > 0
+  readonly property bool presenceWakeEnabled: idleConfig.presenceWake !== false
   readonly property bool idleTimersEnabled: screensaverEnabled || lockEnabled
   readonly property int firstIdleTimeoutSeconds: IdleModel.firstIdleTimeout(screensaverTimeoutSeconds, lockTimeoutSeconds)
   readonly property int screensaverDelaySeconds: IdleModel.delayAfterFirstIdle(screensaverTimeoutSeconds, firstIdleTimeoutSeconds)
@@ -55,6 +64,11 @@ Item {
   // stay-awake without writing the user's stay-awake toggle.
   property var appInhibitors: []
   readonly property bool appInhibited: appInhibitors.length > 0
+  property string presenceState: ""
+  property bool presenceSeen: false
+  property bool presenceDimmed: false
+  property bool presenceLockDue: false
+  readonly property bool presenceAbsent: presenceState === "absent" && presenceSeen
 
   function secondsFromConfig(value, fallback) {
     return IdleModel.secondsFromConfig(value, fallback)
@@ -193,6 +207,14 @@ Item {
         lock: lockTimer.running,
         screensaverLaunchGrace: screensaverLaunchGraceTimer.running
       },
+      presence: {
+        state: root.presenceState || "inactive",
+        seenPresent: root.presenceSeen,
+        dimmed: root.presenceDimmed,
+        lockSeconds: root.presenceLockSeconds,
+        dimSeconds: root.presenceDimDelaySeconds,
+        wakeEnabled: root.presenceWakeEnabled
+      },
       processes: {
         screensaver: screensaverProcess.running,
         lock: lockProcess.running,
@@ -201,6 +223,90 @@ Item {
       lastEvent: root.lastEvent,
       lastEventAt: root.lastEventAt
     })
+  }
+
+  function restorePresenceDim(reason) {
+    if (!root.presenceDimmed) return
+    root.presenceDimmed = false
+    logEvent("presence-dim-restore", reason || "requested")
+    runProcess(presenceRestoreProcess, "presence-restore", "dev=$(omarchy-hw-display 2>/dev/null) && [[ -n $dev ]] && brightnessctl -d \"$dev\" -q r || true")
+  }
+
+  function cancelPresenceCycle(reason) {
+    presenceDimTimer.stop()
+    presenceLockTimer.stop()
+    root.presenceLockDue = false
+    if (root.presenceDimmed) restorePresenceDim(reason)
+  }
+
+  function dimForPresenceAbsence() {
+    if (!IdleModel.shouldPresenceLock(root.presenceState, root.presenceSeen, root.presenceWalkAwayEnabled, root.idleEnabled, root.lockEnabled, presenceInhibitMonitor.isIdle)) return
+    if (root.presenceDimmed || presenceDimProcess.running) return
+    logEvent("presence-dim", "absence=" + root.presenceDimDelaySeconds + "s")
+    presenceDimProcess.command = [
+      "bash", "-lc",
+      "[[ -n ${XDG_SESSION_ID:-} && $(loginctl show-session \"$XDG_SESSION_ID\" -p Active --value 2>/dev/null) == \"yes\" ]] && ! omarchy-hw-laptop-closed && [[ $(omarchy-shell lock isLocked 2>/dev/null) != \"true\" ]] && dev=$(omarchy-hw-display 2>/dev/null) && [[ -n $dev ]] && brightnessctl -d \"$dev\" -q s && brightnessctl -d \"$dev\" -q set 20%"
+    ]
+    presenceDimProcess.running = true
+  }
+
+  function attemptPresenceLock() {
+    if (!IdleModel.shouldPresenceLock(root.presenceState, root.presenceSeen, root.presenceWalkAwayEnabled, root.idleEnabled, root.lockEnabled, presenceInhibitMonitor.isIdle)) {
+      if (!presenceInhibitMonitor.isIdle && root.presenceDimmed) restorePresenceDim("inhibited-or-active")
+      return
+    }
+    root.presenceLockDue = false
+    presenceDimTimer.stop()
+    presenceLockTimer.stop()
+    logEvent("presence-lock", "absence=" + root.presenceLockSeconds + "s")
+    var restorePrefix = ""
+    if (root.presenceDimmed) {
+      root.presenceDimmed = false
+      restorePrefix = "(dev=$(omarchy-hw-display 2>/dev/null) && [[ -n $dev ]] && brightnessctl -d \"$dev\" -q r || true); "
+    }
+    runProcess(
+      lockProcess,
+      "presence-lock",
+      "[[ -n ${XDG_SESSION_ID:-} && $(loginctl show-session \"$XDG_SESSION_ID\" -p Active --value 2>/dev/null) == \"yes\" ]] && ! omarchy-hw-laptop-closed && { " + restorePrefix + "omarchy-system-lock; }"
+    )
+  }
+
+  function applyPresenceState(rawText) {
+    var next = IdleModel.parsePresenceState(rawText)
+    var prev = root.presenceState
+    if (next === prev) return
+
+    root.presenceState = next
+    if (next === "") {
+      root.presenceSeen = false
+      cancelPresenceCycle("sensor-inactive")
+      return
+    }
+
+    logEvent("presence", next)
+    if (next === "present") {
+      var wasAbsent = prev === "absent" && root.presenceSeen
+      root.presenceSeen = true
+      cancelPresenceCycle("present")
+      if (wasAbsent && root.presenceWakeEnabled) {
+        runProcess(
+          wakeProcess,
+          "presence-wake",
+          "[[ -n ${XDG_SESSION_ID:-} && $(loginctl show-session \"$XDG_SESSION_ID\" -p Active --value 2>/dev/null) == \"yes\" ]] && ! omarchy-hw-laptop-closed && omarchy-system-wake"
+        )
+      }
+      return
+    }
+
+    if (next === "absent" && root.presenceSeen && root.presenceWalkAwayEnabled && root.idleEnabled && root.lockEnabled) {
+      root.presenceLockDue = false
+      if (root.presenceDimDelaySeconds > 0) {
+        presenceDimTimer.interval = root.presenceDimDelaySeconds * 1000
+        presenceDimTimer.restart()
+      }
+      presenceLockTimer.interval = root.presenceLockSeconds * 1000
+      presenceLockTimer.restart()
+    }
   }
 
   function persistStayAwake(value) {
@@ -269,6 +375,7 @@ Item {
 
   // With both timeouts at 0 the monitor stops reporting, so nothing else would end a running cycle.
   onIdleTimersEnabledChanged: if (!idleTimersEnabled) cancelIdleCycle("idle-timers-disabled")
+  onIdleEnabledChanged: if (!idleEnabled) cancelPresenceCycle("idle-disabled")
 
   IdleMonitor {
     id: idleMonitor
@@ -384,6 +491,67 @@ Item {
     watchChanges: true
     printErrors: false
     onFileChanged: root.refreshStayAwakeState()
+  }
+
+  // Gates walk-away dim/lock on both native Wayland idle-inhibit-v1 inhibitors
+  // and real user inactivity (typing/mousing overrides a false-absent reading).
+  IdleMonitor {
+    id: presenceInhibitMonitor
+    enabled: root.presenceAbsent && root.presenceWalkAwayEnabled && root.idleEnabled && root.lockEnabled
+    timeout: 1
+    respectInhibitors: true
+    onIsIdleChanged: {
+      if (!isIdle && root.presenceDimmed) root.restorePresenceDim("activity")
+      else if (isIdle && root.presenceLockDue) root.attemptPresenceLock()
+    }
+  }
+
+  Timer {
+    id: presenceDimTimer
+    repeat: false
+    onTriggered: root.dimForPresenceAbsence()
+  }
+
+  Timer {
+    id: presenceLockTimer
+    repeat: false
+    onTriggered: {
+      root.presenceLockDue = true
+      root.attemptPresenceLock()
+    }
+  }
+
+  Process {
+    id: presenceDimProcess
+    onExited: function(exitCode, exitStatus) {
+      root.logEvent("process-exit", "presence-dim exitCode=" + exitCode + " status=" + exitStatus)
+      if (exitCode === 0 && root.presenceAbsent) root.presenceDimmed = true
+    }
+  }
+
+  Process {
+    id: presenceRestoreProcess
+    onExited: function(exitCode, exitStatus) {
+      root.logEvent("process-exit", "presence-restore exitCode=" + exitCode + " status=" + exitStatus)
+    }
+  }
+
+  FileView {
+    id: presenceStateFile
+    path: root.presenceStatePath
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.applyPresenceState(text())
+    onLoadFailed: root.applyPresenceState("")
+    onFileChanged: reload()
+  }
+
+  FileView {
+    id: presenceStateDirWatcher
+    path: root.presenceStateDir
+    watchChanges: true
+    printErrors: false
+    onFileChanged: presenceStateFile.reload()
   }
 
   Component.onCompleted: {

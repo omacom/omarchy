@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# omarchy:summary=Returns true when a HID human presence sensor is present
+# omarchy:hidden=true
+
+iio_dir="${OMARCHY_IIO_DIR:-/sys/bus/iio/devices}"
+
+shopt -s nullglob
+for device in "$iio_dir"/iio:device*; do
+  [[ -r $device/name && -e $device/scan_elements/in_proximity0_en ]] || continue
+  [[ $(<"$device/name") == "prox" ]] && exit 0
+done
+
+exit 1
