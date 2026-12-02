@@ -58,7 +58,7 @@ oom_app_name() {
 
   # Fallback terminal launches run through xdg-terminal-exec, so UWSM names
   # the scope after the wrapper rather than the terminal itself.
-  if [[ $id == xdg-terminal-exec ]]; then
+  if [[ $id == "xdg-terminal-exec" ]]; then
     terminal_id=$(xdg-terminal-exec --print-id 2>/dev/null || true)
     [[ -n $terminal_id ]] && id=${terminal_id%.desktop}
   fi
@@ -124,7 +124,7 @@ oom_unit_survived() {
     esac
   done < <(systemctl --user show --property=OOMPolicy --property=ActiveState -- "$unit" 2>/dev/null)
 
-  [[ $policy == continue && $state == active ]]
+  [[ $policy == "continue" && $state == "active" ]]
 }
 
 announce_oom() {
