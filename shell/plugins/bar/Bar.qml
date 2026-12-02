@@ -316,7 +316,7 @@ Item {
     if (!window || !window.contentItem) return false
     for (var i = clickTargets.length - 1; i >= 0; i--) {
       var target = clickTargets[i]
-      if (!target || typeof target.triggerPress !== "function" || target.visible === false || target.opacity === 0 || !target.mapToItem) continue
+      if (!root.moduleTargetClickable(target) || !target.mapToItem) continue
       if (!root.targetBelongsToWindow(target, window)) continue
       if (Util.itemContainsPoint(target, window.contentItem, x, y)) {
         target.triggerPress(button)

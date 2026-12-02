@@ -522,6 +522,8 @@ assertEqual(
     panelSource.match(/function forwardBarClick\(px, py, button\) \{([\s\S]*?)\n    \}/)[1])
   const hostForward = new Function('root', 'clickTargets', 'Util', 'Qt', 'pluginId', 'window', 'x', 'y', 'button',
     barSource.match(/function forwardPluginBarClick\(pluginId, window, x, y, button\) \{([\s\S]*?)\n  \}/)[1])
+  const targetClickable = new Function('target',
+    barSource.match(/function moduleTargetClickable\(target\) \{([\s\S]*?)\n  \}/)[1])
   const Qt = { LeftButton: 1, RightButton: 2, MiddleButton: 4 }
   const barWindow = { contentItem: {} }
   const pressed = []
@@ -530,7 +532,8 @@ assertEqual(
   const host = {
     activePopout: panelOwner,
     pluginOwnsBarObject: (id, target) => id === 'user.audio' && target === panelOwner,
-    targetBelongsToWindow: (target, window) => window === barWindow
+    targetBelongsToWindow: (target, window) => window === barWindow,
+    moduleTargetClickable: targetClickable
   }
   const facade = {
     forwardBarClick: (window, x, y, button) =>
@@ -539,6 +542,15 @@ assertEqual(
   const clickBar = () => panelForward({ anchorWindow: barWindow, bar: facade }, Qt, () => null,
     (x, y) => ({ x, y }), 210, 12, Qt.LeftButton)
   assert(clickBar() && pressed.length === 1, 'third-party panel hands a bar click to another module')
+  network.interactive = false
+  assert(!clickBar() && pressed.length === 1, 'host skips non-interactive targets when forwarding a plugin click')
+  network.interactive = true
+  network.pressable = false
+  assert(!clickBar() && pressed.length === 1, 'host skips non-pressable targets when forwarding a plugin click')
+  network.pressable = true
+  network.concealed = true
+  assert(!clickBar() && pressed.length === 1, 'host skips concealed targets when forwarding a plugin click')
+  network.concealed = false
   host.activePopout = {}
   assert(!clickBar() && pressed.length === 1, 'host forwards a plugin click only while its panel is open')
 }
