@@ -190,6 +190,8 @@ hl.monitor({ output = "", mode = "preferred", scale = "auto" })
 check(rule_for("eDP-1", panel).cm == "edid", "gives the built-in panel EDID color")
 check(rule_for("DP-1", xdr).cm == "edid" and rule_for("DP-1", xdr).scale == "auto", "gives a Pro Display XDR EDID color and the shared settings")
 check(rule_for("DP-4", studio).cm == "edid", "gives a Studio Display EDID color")
+check(rule_for("DP-5", "Apple Computer Inc Studio XDR 0x1234").cm == "edid" and rule_for("DP-6", "Apple Inc Studio XDR 0x1234").cm == "edid",
+  "gives a Studio XDR EDID color")
 check(rule_for("DP-2", lg).cm ~= "edid", "leaves another monitor on sRGB")
 ' || fail "Apple displays get EDID color, other monitors keep sRGB"
 pass "Apple displays get EDID color, other monitors keep sRGB"

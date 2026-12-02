@@ -1,8 +1,8 @@
 -- On Apple Silicon, Apple's wide-gamut displays show sRGB oversaturated: the
--- built-in panel, the Pro Display XDR and the Studio Display. macOS matches
--- colors to them itself, so the Mac's display controller sends their native
--- gamut, and Asahi's driver has no Colorspace property to say the signal is
--- sRGB. Have Hyprland map sRGB into the gamut their EDID reports. Other
+-- built-in panel, the Pro Display XDR, the Studio Display and the Studio XDR.
+-- macOS matches colors to them itself, so the Mac's display controller sends
+-- their native gamut, and Asahi's driver has no Colorspace property to say the
+-- signal is sRGB. Have Hyprland map sRGB into the gamut their EDID reports. Other
 -- monitors get sRGB, Hyprland's default: they map the signal themselves, and
 -- mapping it twice washes the colors out.
 --
@@ -24,8 +24,10 @@ local paths = require("default.hypr.paths")
 -- covers a display that reports the newer name.
 local apple_displays = {
   "Apple Computer Inc ProDisplayXDR",
+  "Apple Computer Inc Studio XDR",
   "Apple Computer Inc StudioDisplay",
   "Apple Inc ProDisplayXDR",
+  "Apple Inc Studio XDR",
   "Apple Inc StudioDisplay",
 }
 
