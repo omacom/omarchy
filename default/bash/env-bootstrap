@@ -31,7 +31,7 @@ fi
 # directory is dropped wherever an older session left it. mise's shims go just
 # ahead of the system directories, as in the uwsm session, so a version pinned
 # with mise wins in login shells too while anything a parent put first stays first.
-omarchy_wrapper_dir="$HOME/.local/share/omarchy/agent-accounts/bin"
+omarchy_wrapper_dir="$HOME/.local/state/omarchy/agent-accounts/bin"
 omarchy_old_wrapper_dir="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/command-wrappers/bin"
 omarchy_shims_dir="$HOME/.local/share/mise/shims"
 omarchy_wrapper_path=$omarchy_wrapper_dir

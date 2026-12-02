@@ -28,7 +28,7 @@ run_shell() {
   local startup_background
   startup_background=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null)
   OMARCHY_STARTUP_BACKGROUND="$startup_background" \
-    MALLOC_CONF="narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never" \
+    MALLOC_CONF="${MALLOC_CONF:-narenas:2,tcache_max:4096,background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never}" \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
     systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &
   shell_pid=$!
@@ -81,9 +81,21 @@ trap stop HUP INT TERM
 # (omarchy-theme-bg-boot-intro), and a restart has no startup to cover. Started
 # once: a shell relaunched before that mark reports to it in the same way, and
 # one relaunched after it leaves the cover to its 10 seconds.
+#
+# The first login after first-boot setup covers it with the picture setup left
+# on screen in place of the boot logo (omarchy-provision-owner), in the boot
+# that ran setup, as only then is it what was on screen. It is taken here
+# whether or not a cover starts, so no later login shows or adopts it.
 session_marker=$HOME/.local/state/omarchy/background-intro.session-id
+setup_cover=$HOME/.local/state/omarchy/setup-cover.png
+setup_picture=""
+if [[ -f $setup_cover && -d /run/omarchy-provision-owner ]]; then
+  mv -f "$setup_cover" "$XDG_RUNTIME_DIR/omarchy-setup-cover.png" && setup_picture=$XDG_RUNTIME_DIR/omarchy-setup-cover.png
+fi
+rm -f "$setup_cover"
 if [[ ! -f $session_marker || $(<"$session_marker") != "${OMARCHY_SESSION_ID:-$HYPRLAND_INSTANCE_SIGNATURE}" ]]; then
-  QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
+  OMARCHY_STARTUP_COVER_IMAGE="$setup_picture" \
+    QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
     systemd-cat -t omarchy-startup-cover -- quickshell -n -p "$OMARCHY_PATH/shell/startup-cover.qml" &
 fi
 
