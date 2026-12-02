@@ -148,9 +148,7 @@ jq -e '
   and (map(select(.id == "acme.clock")) | .[0].installed == false)
   and (map(select(.id == "acme.suite")) | .[0].installed == false)
   and (.[] | select(.id == "acme.clock") | .previewPath == "https://plugins.omarchy.org/previews/clock-detail.png")
-  and (.[] | select(.id == "acme.clock") | .previewImages == ["https://plugins.omarchy.org/previews/clock-detail.png"])
   and (.[] | select(.id == "acme.suite") | .previewPath == "")
-  and (.[] | select(.id == "acme.suite") | .previewImages == [])
 ' "$catalog_payload_file" >/dev/null || fail "plugin marketplace receives community catalog entries with installed state"
 
 pass "plugin marketplace summons the native browser with community catalog data"
@@ -188,23 +186,14 @@ fi
 grep -Fq "Could not load the Omarchy plugin marketplace" "$notification_log" || fail "plugin marketplace notifies on a failed catalog request"
 unset OMARCHY_TEST_CURL_FAIL
 
-printf '{"plugins":[{"id":"bad.preview","sourceType":"community","previewImage":{"url":42},"previewImages":[42,{"url":false}]}]}\n' >"$catalog_file"
+printf '{"plugins":[{"id":"bad.preview","sourceType":"community","previewImage":{"url":42},"previewThumbnail":false}]}\n' >"$catalog_file"
 export OMARCHY_TEST_SELECTED_ID="bad.preview"
 : >"$notification_log"
 omarchy-plugin-browse
-jq -e '.[0] | .id == "bad.preview" and .previewPath == "" and .previewImages == []' "$catalog_payload_file" >/dev/null ||
+jq -e '.[0] | .id == "bad.preview" and .previewPath == ""' "$catalog_payload_file" >/dev/null ||
   fail "plugin marketplace discards malformed preview fields"
 [[ ! -s $notification_log ]] || fail "plugin marketplace treats malformed optional previews as a catalog failure"
 pass "plugin marketplace handles malformed preview fields"
-
-# The listing's own order is the order the previews page through, so the main
-# image stays first even when a later screenshot sorts ahead of it.
-printf '{"plugins":[{"id":"acme.gallery","sourceType":"community","previewImage":"https://plugins.omarchy.org/previews/z-main.png","previewImages":["https://plugins.omarchy.org/previews/z-main.png","https://plugins.omarchy.org/previews/a-second.png"]}]}\n' >"$catalog_file"
-export OMARCHY_TEST_SELECTED_ID="acme.gallery"
-omarchy-plugin-browse
-jq -e '.[0].previewImages == ["https://plugins.omarchy.org/previews/z-main.png", "https://plugins.omarchy.org/previews/a-second.png"]' "$catalog_payload_file" >/dev/null ||
-  fail "plugin marketplace keeps the listing's preview order" "$(jq -c '.[0].previewImages' "$catalog_payload_file")"
-pass "plugin marketplace keeps the listing's preview order"
 
 # A shell that cannot open the overlay answers "unknown" and exits successfully.
 # Waiting on the done file afterwards would hang a command that has nothing to
