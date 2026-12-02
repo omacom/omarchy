@@ -15,6 +15,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from urllib.parse import urlsplit
 
 
@@ -142,6 +143,13 @@ try:
           terminal += ["-e", *argv]
         command = "[workspace name:" + workspace + " silent] " + shlex.join(terminal)
         dispatch("hl.dsp.exec_cmd(" + lua_str(command) + ")", "exec", command)
+      # Keep the recipe lock through compositor admission. The dispatch reply
+      # only acknowledges starting the terminal, not creating its window.
+      for _ in range(100):
+        appeared = json.loads(run(["hyprctl", "clients", "-j"], capture_output=True, text=True).stdout)
+        if any(client.get("workspace", {}).get("name") == workspace for client in appeared):
+          break
+        time.sleep(0.05)
       for url in urls:
         run(["omarchy-launch-browser", url])
     else:

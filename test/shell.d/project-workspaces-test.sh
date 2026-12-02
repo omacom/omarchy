@@ -10,6 +10,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 
 root = Path(sys.argv[1])
 with tempfile.TemporaryDirectory(prefix="omarchy projects ") as temporary:
@@ -28,10 +29,16 @@ with open(os.environ["TEST_CALLS"], "a") as log:
 if sys.argv[1] == "clients":
   print(pathlib.Path(os.environ["TEST_CLIENTS"]).read_text())
 if len(sys.argv) == 3 and sys.argv[1] == "dispatch" and sys.argv[2].startswith("hl.dsp."):
+  if os.environ.get("TEST_DELAY_WINDOW") and sys.argv[2].startswith("hl.dsp.exec_cmd("):
+    subprocess = __import__('subprocess')
+    code = 'import json,pathlib,sys,time;time.sleep(.2);pathlib.Path(sys.argv[1]).write_text(json.dumps([dict(workspace=dict(name="project-demo"))]))'
+    subprocess.Popen([sys.executable, '-c', code, os.environ["TEST_CLIENTS"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
   if os.environ.get("TEST_LEGACY_DISPATCH") or (os.environ.get("TEST_FAIL_EXEC") and sys.argv[2].startswith("hl.dsp.exec_cmd(")):
     sys.exit(1)
 if sys.argv[1:3] == ["dispatch", "exec"] and os.environ.get("TEST_FAIL_EXEC"):
   sys.exit(1)
+if sys.argv[1] == "dispatch" and not os.environ.get("TEST_DELAY_WINDOW"):
+  pathlib.Path(os.environ["TEST_CLIENTS"]).write_text('[{"workspace":{"name":"project-demo"}}]')
 ''')
   (mocks / "omarchy-launch-browser").write_text('''#!/usr/bin/env python3
 import json, os, sys
@@ -75,6 +82,7 @@ with open(os.environ["TEST_CALLS"], "a") as log:
   assert not (base / "INJECTED").exists()
   assert ["browser", recipe["urls"][0]] in calls
   log.write_text("")
+  clients.write_text("[]")
   call("open", "demo", override={"TEST_LEGACY_DISPATCH": "1"})
   legacy_calls = [json.loads(line) for line in log.read_text().splitlines()]
   assert ["dispatch", "workspace", "name:project-demo"] in legacy_calls
@@ -101,6 +109,14 @@ with open(os.environ["TEST_CALLS"], "a") as log:
   call("open", "demo", "--launch")
   recipe_path.write_text(json.dumps(dict(recipe, terminals=[["missing-omarchy-test-command"]])))
   call("open", "demo") # Focusing existing windows does not require reinstalling their commands.
+  recipe_path.write_text(json.dumps(dict(recipe, terminals=[[]], urls=[])))
+  clients.write_text("[]"); log.write_text("")
+  delayed_env = env | {"TEST_DELAY_WINDOW":"1"}
+  first = subprocess.Popen(["bash", str(root/"bin/omarchy-project"), "open", "demo"], env=delayed_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+  time.sleep(.05)
+  second = subprocess.Popen(["bash", str(root/"bin/omarchy-project"), "open", "demo"], env=delayed_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+  assert first.wait(timeout=10) == 0 and second.wait(timeout=10) == 0
+  assert sum('hl.dsp.exec_cmd(' in row for row in log.read_text().splitlines()) == 1, 'quick opens launched the recipe twice before its window appeared'
   recipe_path.write_text(json.dumps(recipe))
   call("open", "demo", "--launch", success=False, override={"TEST_FAIL_EXEC": "1"})
 print("ok - project recipes preserve paths and literal argv, reject invalid input before launch, focus existing workspaces, support the picker, and report dispatch failure")
