@@ -252,8 +252,8 @@
   "appearance.dock.background": {
     "label": "Dock Background"
   },
-  "appearance.dock.background.autovision": {
-    "label": "Autovision Dock"
+  "appearance.dock.background.auto": {
+    "label": "Auto Dock"
   },
   "appearance.dock.background.clear": {
     "label": "Clear Dock"

@@ -60,9 +60,9 @@ PanelWindow {
     }
     return false
   }
-  // An autovision dock is glassy once its workspace has a window, and clear on
+  // An auto dock is glassy once its workspace has a window, and clear on
   // the wallpaper of an empty one.
-  readonly property bool glassy: !!dock && (dock.background === "glassy" || (dock.background === "autovision" && occupied))
+  readonly property bool glassy: !!dock && (dock.background === "glassy" || (dock.background === "auto" && occupied))
   readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
   readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
@@ -399,7 +399,7 @@ PanelWindow {
   // A glassy dock stands its icons on a see-through shelf of the theme's
   // background, which Hyprland blurs behind (the dock-glassy toggle, as for a
   // glassy bar); a clear one leaves them bare on whatever is under them. An
-  // autovision dock goes by its workspace having a window and not by what the
+  // auto dock goes by its workspace having a window and not by what the
   // dock is over: any choice made by that was wrong on some window.
   //
   // The shelf belongs to the dock, and slides and dims with it. It wraps the
@@ -414,7 +414,7 @@ PanelWindow {
 
     id: shelf
 
-    // The window that makes an autovision dock glassy can also send the dock
+    // The window that makes an auto dock glassy can also send the dock
     // off, and the shelf would flash onto it as it left. A dock on its way out
     // stays as it was, and has the shelf the next time it comes. Asked once
     // everything the window changes has settled, in whichever order the
@@ -1049,7 +1049,7 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["autovision", Commons.I18n.t("dock.backgroundAutovision")], ["glassy", Commons.I18n.t("dock.backgroundGlassy")], ["none", Commons.I18n.t("dock.backgroundClear")]]
+        model: [["auto", Commons.I18n.t("dock.backgroundAuto")], ["glassy", Commons.I18n.t("dock.backgroundGlassy")], ["none", Commons.I18n.t("dock.backgroundClear")]]
 
         delegate: PopupMenuRow {
           required property var modelData

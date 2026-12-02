@@ -4,7 +4,7 @@
 # omarchy:group=dock
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
-# omarchy:subcommand=background [autovision|glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
+# omarchy:subcommand=background [auto|glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
 # omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
@@ -26,11 +26,11 @@ Usage: omarchy dock <command> [args...]
                                        workspace has a window, only while the
                                        pointer is at its edge, or never; prints
                                        the setting when given none
-  background [autovision|glassy|none]  Dock background: glassy stands the
+  background [auto|glassy|none]        Dock background: glassy stands the
                                        icons on a shelf that blurs what is
                                        behind the dock, none leaves them
-                                       clear, and autovision is clear until
-                                       the workspace has a window; prints the
+                                       clear, and auto is clear until the
+                                       workspace has a window; prints the
                                        setting when given none
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
                                        them one per line when given none
@@ -148,18 +148,18 @@ sync_glass() {
   OMARCHY_RELOAD_SKIP_REPLACED=1 omarchy-restart-hyprctl
 }
 
-# The dock background is autovision, glassy or none, and autovision when never
+# The dock background is auto, glassy or none, and auto when never
 # chosen. A shell.json from before it had one may say backdrop true or false
 # instead, which is glassy or none, and setting a background drops it.
 cmd_background() {
   if (( $# == 0 )); then
-    jq -r '.dock.background // (if .dock.backdrop == false then "none" elif .dock.backdrop == true then "glassy" else "autovision" end)' "$(source_file)"
+    jq -r '.dock.background // (if .dock.backdrop == false then "none" elif .dock.backdrop == true then "glassy" else "auto" end)' "$(source_file)"
     return
   fi
 
   local background="$1"
   (( $# == 1 )) || fail "background takes a single value"
-  [[ $background =~ ^(autovision|glassy|none)$ ]] || fail "background must be autovision, glassy, or none"
+  [[ $background =~ ^(auto|glassy|none)$ ]] || fail "background must be auto, glassy, or none"
   commit "$NORMALIZE | .dock.background = \$background | del(.dock.backdrop)" --arg background "$background"
   sync_glass
   echo "Dock background set to $background"
