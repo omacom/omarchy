@@ -425,8 +425,8 @@ Panel {
   }
 
   function showBrightnessOsd(percent) {
-    if (!bar || !bar.shell) return
-    bar.shell.summon("omarchy.osd", JSON.stringify({
+    if (!root.effectiveShell) return
+    root.effectiveShell.summon("omarchy.osd", JSON.stringify({
       icon: "brightness",
       value: percent
     }))
@@ -830,6 +830,7 @@ Panel {
 
   BarIconButton {
     id: button
+    visible: root.hasBar
     anchors.fill: parent
     bar: root.bar
     text: Quickshell.screens.length > 1 ? "󰍺" : "󰍹"
@@ -846,7 +847,7 @@ Panel {
 
   KeyboardPanel {
     id: panel
-    anchorItem: button
+    anchorItem: root.hasBar ? button : null
     owner: root
     bar: root.bar
     open: root.opened
@@ -920,8 +921,8 @@ Panel {
               id: heroIcon
               textFormat: Text.PlainText
               text: root.displayGlyph(root.current)
-              color: root.bar.foreground
-              font.family: root.bar.fontFamily
+              color: root.panelForeground
+              font.family: root.panelFontFamily
               font.pixelSize: Style.font.display
               anchors.left: parent.left
               anchors.verticalCenter: parent.verticalCenter
@@ -939,8 +940,8 @@ Panel {
               Text {
                 text: root.current ? root.current.title : Commons.I18n.t("monitor.display")
                 textFormat: Text.PlainText
-                color: root.bar.foreground
-                font.family: root.bar.fontFamily
+                color: root.panelForeground
+                font.family: root.panelFontFamily
                 font.pixelSize: Style.font.title
                 font.bold: true
                 elide: Text.ElideRight
@@ -953,8 +954,8 @@ Panel {
                 visible: text !== ""
                 textFormat: Text.PlainText
                 text: root.current ? root.current.specs : ""
-                color: Qt.darker(root.bar.foreground, 1.4)
-                font.family: root.bar.fontFamily
+                color: Qt.darker(root.panelForeground, 1.4)
+                font.family: root.panelFontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
                 font.letterSpacing: 1.2
@@ -989,8 +990,8 @@ Panel {
 
                   text: root.displayGlyph(modelData)
                   textFormat: Text.PlainText
-                  color: current ? Commons.Color.accent : (hot ? root.bar.foreground : Qt.darker(root.bar.foreground, 1.55))
-                  font.family: root.bar.fontFamily
+                  color: current ? Commons.Color.accent : (hot ? root.panelForeground : Qt.darker(root.panelForeground, 1.55))
+                  font.family: root.panelFontFamily
                   font.pixelSize: Style.font.icon
 
                   MouseArea {
@@ -1015,7 +1016,7 @@ Panel {
           // ---------- Brightness ----------
           PanelSeparator {
             visible: root.currentBrightness >= 0
-            foreground: root.bar.foreground
+            foreground: root.panelForeground
           }
 
           Column {
@@ -1030,8 +1031,8 @@ Panel {
               PanelSectionHeader {
                 id: brightnessHeader
                 text: Commons.I18n.t("monitor.brightness")
-                foreground: root.bar.foreground
-                fontFamily: root.bar.fontFamily
+                foreground: root.panelForeground
+                fontFamily: root.panelFontFamily
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
               }
@@ -1040,8 +1041,8 @@ Panel {
                 id: brightnessPercent
                 textFormat: Text.PlainText
                 text: Commons.I18n.formatNumber(Math.round(brightnessSlider.dragging ? brightnessSlider.liveValue : root.currentBrightness)) + "%"
-                color: Qt.darker(root.bar.foreground, 1.4)
-                font.family: root.bar.fontFamily
+                color: Qt.darker(root.panelForeground, 1.4)
+                font.family: root.panelFontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
                 anchors.right: parent.right
@@ -1056,7 +1057,7 @@ Panel {
               height: brightnessSlider.implicitHeight + Style.spacing.controlGap
               hasCursor: root.cursorActive && root.focusSection === "brightness" && root.selectedIndex === -1
               onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(brightnessRow)
-              foreground: root.bar.foreground
+              foreground: root.panelForeground
               outline: true
 
               PanelSlider {
@@ -1085,7 +1086,7 @@ Panel {
 
           // ---------- Text size ----------
           PanelSeparator {
-            foreground: root.bar.foreground
+            foreground: root.panelForeground
           }
 
           Column {
@@ -1099,8 +1100,8 @@ Panel {
               PanelSectionHeader {
                 id: textSizeHeader
                 text: Commons.I18n.t("monitor.textSize")
-                foreground: root.bar.foreground
-                fontFamily: root.bar.fontFamily
+                foreground: root.panelForeground
+                fontFamily: root.panelFontFamily
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
               }
@@ -1111,8 +1112,8 @@ Panel {
                 text: Commons.I18n.formatNumber(textSizeSlider.dragging
                        ? root.textSizeStops[Math.round(textSizeSlider.liveValue)]
                        : root.displayedTextPx()) + "px"
-                color: Qt.darker(root.bar.foreground, 1.4)
-                font.family: root.bar.fontFamily
+                color: Qt.darker(root.panelForeground, 1.4)
+                font.family: root.panelFontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
                 anchors.right: parent.right
@@ -1127,7 +1128,7 @@ Panel {
               height: textSizeSlider.implicitHeight + Style.spacing.controlGap
               hasCursor: root.cursorActive && root.focusSection === "textsize" && root.selectedIndex === -1
               onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(textSizeRow)
-              foreground: root.bar.foreground
+              foreground: root.panelForeground
               outline: true
 
               PanelSlider {
@@ -1154,7 +1155,7 @@ Panel {
           // ---------- Scale ----------
           PanelSeparator {
             visible: root.current !== null && root.current.scales.length > 0
-            foreground: root.bar.foreground
+            foreground: root.panelForeground
           }
 
           Column {
@@ -1165,8 +1166,8 @@ Panel {
 
             PanelSectionHeader {
               text: Commons.I18n.t("monitor.scale")
-              foreground: root.bar.foreground
-              fontFamily: root.bar.fontFamily
+              foreground: root.panelForeground
+              fontFamily: root.panelFontFamily
             }
 
             Grid {
@@ -1195,7 +1196,7 @@ Panel {
           // ---------- Resolution ----------
           PanelSeparator {
             visible: root.current !== null && root.current.resolutions.length > 0
-            foreground: root.bar.foreground
+            foreground: root.panelForeground
           }
 
           // The pills only carry short names, so the exact mode sits by the header.
@@ -1212,8 +1213,8 @@ Panel {
               PanelSectionHeader {
                 id: resolutionHeader
                 text: Commons.I18n.t("monitor.resolution")
-                foreground: root.bar.foreground
-                fontFamily: root.bar.fontFamily
+                foreground: root.panelForeground
+                fontFamily: root.panelFontFamily
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
               }
@@ -1222,8 +1223,8 @@ Panel {
                 id: resolutionCurrent
                 textFormat: Text.PlainText
                 text: root.current ? root.current.current.replace("x", "×") : ""
-                color: Qt.darker(root.bar.foreground, 1.4)
-                font.family: root.bar.fontFamily
+                color: Qt.darker(root.panelForeground, 1.4)
+                font.family: root.panelFontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
                 anchors.right: parent.right
@@ -1258,7 +1259,7 @@ Panel {
           // ---------- Refresh rate ----------
           PanelSeparator {
             visible: root.current !== null && root.current.refreshes.length > 0
-            foreground: root.bar.foreground
+            foreground: root.panelForeground
           }
 
           Column {
@@ -1274,8 +1275,8 @@ Panel {
               PanelSectionHeader {
                 id: refreshHeader
                 text: Commons.I18n.t("monitor.refreshRate")
-                foreground: root.bar.foreground
-                fontFamily: root.bar.fontFamily
+                foreground: root.panelForeground
+                fontFamily: root.panelFontFamily
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
               }
@@ -1284,8 +1285,8 @@ Panel {
                 id: refreshCurrent
                 textFormat: Text.PlainText
                 text: root.current ? Commons.I18n.formatNumber(Math.round(root.current.refreshRate)) + " Hz" : ""
-                color: Qt.darker(root.bar.foreground, 1.4)
-                font.family: root.bar.fontFamily
+                color: Qt.darker(root.panelForeground, 1.4)
+                font.family: root.panelFontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
                 anchors.right: parent.right
@@ -1320,7 +1321,7 @@ Panel {
           // ---------- Layout ----------
           PanelSeparator {
             visible: root.layoutShown
-            foreground: root.bar.foreground
+            foreground: root.panelForeground
           }
 
           Column {
@@ -1335,8 +1336,8 @@ Panel {
               PanelSectionHeader {
                 id: layoutHeader
                 text: Commons.I18n.t("monitor.layout")
-                foreground: root.bar.foreground
-                fontFamily: root.bar.fontFamily
+                foreground: root.panelForeground
+                fontFamily: root.panelFontFamily
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
               }
@@ -1396,8 +1397,8 @@ Panel {
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
               text: root.layoutMovable ? Commons.I18n.t("monitor.layoutHint") : Commons.I18n.t("monitor.rotateHint")
-              color: Qt.darker(root.bar.foreground, 1.55)
-              font.family: root.bar.fontFamily
+              color: Qt.darker(root.panelForeground, 1.55)
+              font.family: root.panelFontFamily
               font.pixelSize: Style.font.caption
               opacity: shown ? 1 : 0
             }
@@ -1468,8 +1469,8 @@ Panel {
 
     text: root.current ? Commons.I18n.formatNumber(Model.cleanScale(scaleValue, root.current.width, root.current.height)) + "x" : ""
     fontSize: Style.font.caption
-    foreground: root.bar.foreground
-    fontFamily: root.bar.fontFamily
+    foreground: root.panelForeground
+    fontFamily: root.panelFontFamily
     horizontalPadding: Style.spacing.sm
     verticalPadding: Style.spacing.controlPaddingY
     bordered: true
@@ -1489,8 +1490,8 @@ Panel {
 
     text: Model.resolutionLabel(resolution)
     fontSize: Style.font.caption
-    foreground: root.bar.foreground
-    fontFamily: root.bar.fontFamily
+    foreground: root.panelForeground
+    fontFamily: root.panelFontFamily
     horizontalPadding: Style.spacing.sm
     verticalPadding: Style.spacing.controlPaddingY
     bordered: true
@@ -1511,8 +1512,8 @@ Panel {
 
     text: Commons.I18n.formatNumber(Number(option.label))
     fontSize: Style.font.caption
-    foreground: root.bar.foreground
-    fontFamily: root.bar.fontFamily
+    foreground: root.panelForeground
+    fontFamily: root.panelFontFamily
     horizontalPadding: Style.spacing.sm
     verticalPadding: Style.spacing.controlPaddingY
     bordered: true
@@ -1541,8 +1542,8 @@ Panel {
 
     text: mode === "mirror" ? Commons.I18n.t("monitor.mirror") : Commons.I18n.t("monitor.extend")
     textFormat: Text.PlainText
-    color: current ? Commons.Color.accent : (hot ? root.bar.foreground : Qt.darker(root.bar.foreground, 1.55))
-    font.family: root.bar.fontFamily
+    color: current ? Commons.Color.accent : (hot ? root.panelForeground : Qt.darker(root.panelForeground, 1.55))
+    font.family: root.panelFontFamily
     font.pixelSize: Style.font.caption
     font.bold: current || hot
     font.underline: current && picked
@@ -1621,10 +1622,10 @@ Panel {
         z: dragging ? 1 : 0
         radius: Style.cornerRadius > 0 ? Style.space(3) : 0
         color: isCurrent
-          ? Style.selectedFillFor(root.bar.foreground, Commons.Color.accent)
-          : Style.hoverFillFor(root.bar.foreground, Commons.Color.accent)
+          ? Style.selectedFillFor(root.panelForeground, Commons.Color.accent)
+          : Style.hoverFillFor(root.panelForeground, Commons.Color.accent)
         border.width: isCurrent && map.hasCursor ? 2 : 1
-        border.color: isCurrent ? Commons.Color.accent : Qt.darker(root.bar.foreground, 1.6)
+        border.color: isCurrent ? Commons.Color.accent : Qt.darker(root.panelForeground, 1.6)
 
         // The fill is translucent, so back it with the panel's own surface
         // to keep the cards behind from showing through.
@@ -1649,12 +1650,12 @@ Panel {
             radius: screenRect.radius
             color: Commons.Color.popups.background
             border.width: 1
-            border.color: Qt.darker(root.bar.foreground, 1.6)
+            border.color: Qt.darker(root.panelForeground, 1.6)
 
             Rectangle {
               anchors.fill: parent
               radius: parent.radius
-              color: Style.hoverFillFor(root.bar.foreground, Commons.Color.accent)
+              color: Style.hoverFillFor(root.panelForeground, Commons.Color.accent)
             }
           }
         }
@@ -1665,8 +1666,8 @@ Panel {
           horizontalAlignment: Text.AlignHCenter
           textFormat: Text.PlainText
           text: [screenRect.modelData.name].concat(root.mirroredBy[screenRect.modelData.name] || []).join(" + ")
-          color: root.bar.foreground
-          font.family: root.bar.fontFamily
+          color: root.panelForeground
+          font.family: root.panelFontFamily
           font.pixelSize: Style.font.caption
           font.bold: screenRect.isCurrent
           elide: Text.ElideRight

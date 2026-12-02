@@ -85,8 +85,8 @@ Panel {
 
   // Guarded so the widget renders before the bar is injected (the bar-widget
   // contract instantiates it bare).
-  readonly property color contentForeground: bar ? bar.foreground : Commons.Color.foreground
-  readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
+  readonly property color contentForeground: root.panelForeground
+  readonly property string contentFontFamily: root.panelFontFamily
 
   readonly property int cellWidth: Style.space(52)
   readonly property int cellHeight: Style.space(34)
@@ -157,8 +157,8 @@ Panel {
 
     root.settings = entry
     if (root.hostWidget && "settings" in root.hostWidget) root.hostWidget.settings = entry
-    if (root.bar && root.bar.shell && typeof root.bar.shell.updateEntryInline === "function")
-      root.bar.shell.updateEntryInline(root.moduleName, entry)
+    if (root.effectiveShell && typeof root.effectiveShell.updateEntryInline === "function")
+      root.effectiveShell.updateEntryInline(root.moduleName, entry)
   }
 
   function setWeekStart(day) {

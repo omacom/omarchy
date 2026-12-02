@@ -316,8 +316,8 @@ Panel {
   // `selectedIndex`). Mouse hover and keyboard nav both mutate this state
   // at the root; items never read containsMouse for visuals. See
   // CursorSurface for the shared chrome shared by rows and pills.
-  readonly property color hoverFill: bar ? Style.hoverFillFor(bar.foreground, Commons.Color.accent) : "transparent"
-  readonly property color selectedFill: bar ? Style.selectedFillFor(bar.foreground, Commons.Color.accent) : "transparent"
+  readonly property color hoverFill: Style.hoverFillFor(panelForeground, Commons.Color.accent)
+  readonly property color selectedFill: Style.selectedFillFor(panelForeground, Commons.Color.accent)
 
   // scannerEnabled lives on the shared WifiDevice, which has no reference
   // counting, and a bar widget is instantiated once per monitor. Tracking the
@@ -536,7 +536,7 @@ Panel {
   }
 
   function copyToClipboard(value) {
-    if (!value || !root.bar) return
+    if (!value) return
     Quickshell.execDetached(["bash", "-c", "printf %s " + Util.shellQuote(value) + " | wl-copy"])
   }
 
@@ -659,7 +659,7 @@ Panel {
       payload.iface = info.iface
       if (info.ssid) payload.ssid = info.ssid
     }
-    bar.shell.summon("omarchy.wifiqr", JSON.stringify(payload))
+    if (root.effectiveShell) root.effectiveShell.summon("omarchy.wifiqr", JSON.stringify(payload))
   }
 
   function refresh(scanWifi) {
@@ -871,7 +871,7 @@ Panel {
     var connection = ""
     if (info.type === "wifi") connection = info.ssid || "Wi-Fi"
     else if (info.type === "ethernet") connection = Commons.I18n.t("network.ethernet")
-    bar.shell.summon("omarchy.speedtest", connection ? JSON.stringify({ connection: connection }) : "{}")
+    if (root.effectiveShell) root.effectiveShell.summon("omarchy.speedtest", connection ? JSON.stringify({ connection: connection }) : "{}")
   }
 
   function dnsCommand(provider) {
@@ -881,11 +881,11 @@ Panel {
   }
 
   function setDns(provider) {
-    if (!root.bar || !provider || actionProc.running) return
+    if (!provider || actionProc.running) return
 
     if (provider === "Custom") {
       var launcher = "omarchy-launch-floating-terminal-with-presentation"
-      root.bar.run(launcher + " " + Util.shellQuote(root.dnsCommand(provider)))
+      root.runCommand(launcher + " " + Util.shellQuote(root.dnsCommand(provider)))
       root.close()
       return
     }
@@ -1329,6 +1329,7 @@ Panel {
 
   BarIconButton {
     id: button
+    visible: root.hasBar
     anchors.fill: parent
     bar: root.bar
     text: root.icon
@@ -1354,7 +1355,7 @@ Panel {
   // here is the wifi-specific UI inside.
   KeyboardPanel {
     id: panel
-    anchorItem: button
+    anchorItem: root.hasBar ? button : null
     owner: root
     bar: root.bar
     open: root.opened
@@ -1486,8 +1487,8 @@ Panel {
           id: heroIcon
           textFormat: Text.PlainText
           text: root.icon
-          color: root.restricted ? root.bar.urgent : root.bar.foreground
-          font.family: root.bar.fontFamily
+          color: root.restricted ? root.panelUrgent : root.panelForeground
+          font.family: root.panelFontFamily
           font.pixelSize: Style.font.display
           opacity: root.networkManagerAvailable ? 1.0 : 0.5
           anchors.left: parent.left
@@ -1508,8 +1509,8 @@ Panel {
             enabled: root.canShareWifi
             iconText: "󰐲"
             tooltipText: Commons.I18n.t("network.showQrCode")
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
+            foreground: root.panelForeground
+            fontFamily: root.panelFontFamily
             fontSize: Style.font.subtitle * 1.5
             hasCursor: root.qrHeaderHasCursor
             Layout.alignment: Qt.AlignVCenter
@@ -1523,8 +1524,8 @@ Panel {
             enabled: root.canRunSpeedTest
             iconText: "󰓅"
             tooltipText: Commons.I18n.t("network.runSpeedTest")
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
+            foreground: root.panelForeground
+            fontFamily: root.panelFontFamily
             fontSize: Style.font.subtitle * 1.5
             hasCursor: root.speedHeaderHasCursor
             Layout.alignment: Qt.AlignVCenter
@@ -1537,7 +1538,7 @@ Panel {
             visible: root.canToggleWifi
             checked: Networking.wifiEnabled
             hasCursor: root.toggleHeaderHasCursor
-            foreground: root.bar.foreground
+            foreground: root.panelForeground
             Layout.alignment: Qt.AlignVCenter
             onHovered: function(on) { if (on) root.setHeaderCursor(root.toggleHeaderIndex) }
             onToggled: root.toggleNetwork()
@@ -1545,7 +1546,7 @@ Panel {
             PanelToolTip {
               visible: powerSwitch.containsMouse
               text: root.toggleHint
-              fontFamily: root.bar.fontFamily
+              fontFamily: root.panelFontFamily
             }
           }
         }
@@ -1578,8 +1579,8 @@ Panel {
             readonly property string detail: root.switchingNetwork ? "" : root.headerDetail()
 
             text: heroSsid.detail !== "" ? heroSsid.title + " (" + heroSsid.detail + ")" : heroSsid.title
-            color: root.bar.foreground
-            font.family: root.bar.fontFamily
+            color: root.panelForeground
+            font.family: root.panelFontFamily
             font.pixelSize: Style.font.title
             font.bold: true
             elide: Text.ElideRight
@@ -1604,8 +1605,8 @@ Panel {
               return ""
             }
             visible: text !== ""
-            color: root.restricted ? root.bar.urgent : Qt.darker(root.bar.foreground, 1.4)
-            font.family: root.bar.fontFamily
+            color: root.restricted ? root.panelUrgent : Qt.darker(root.panelForeground, 1.4)
+            font.family: root.panelFontFamily
             font.pixelSize: Style.font.caption
             font.bold: true
             font.letterSpacing: 1.2
@@ -1621,9 +1622,9 @@ Panel {
         width: parent.width
         text: Commons.I18n.t("network.openCaptivePortal")
         iconText: "󰏌"
-        foreground: root.bar.urgent
-        accent: root.bar.urgent
-        fontFamily: root.bar.fontFamily
+        foreground: root.panelUrgent
+        accent: root.panelUrgent
+        fontFamily: root.panelFontFamily
         verticalPadding: Style.space(10)
         bordered: true
         active: true
@@ -1658,12 +1659,12 @@ Panel {
           InfoLabel { text: Commons.I18n.t("network.ping") }
           DetailValue {
             text: root.formatPingLatency(root.internetPingLatency)
-            color: root.hasInternetPing && root.internetPingPacketLoss > 0 ? root.bar.urgent : root.bar.foreground
+            color: root.hasInternetPing && root.internetPingPacketLoss > 0 ? root.panelUrgent : root.panelForeground
           }
           InfoLabel { text: Commons.I18n.t("network.packetLoss") }
           DetailValue {
             text: root.formatPacketLoss(root.internetPingPacketLoss)
-            color: root.hasInternetPing && root.internetPingPacketLoss > 0 ? root.bar.urgent : root.bar.foreground
+            color: root.hasInternetPing && root.internetPingPacketLoss > 0 ? root.panelUrgent : root.panelForeground
           }
 
           InfoLabel { text: Commons.I18n.t("network.receiving") }
@@ -1695,7 +1696,7 @@ Panel {
       // on more than one band -- a single-band AP has nothing to toggle.
       PanelSeparator {
         visible: root.canSelectBand
-        foreground: root.bar.foreground
+        foreground: root.panelForeground
       }
 
       Column {
@@ -1713,8 +1714,8 @@ Panel {
           PanelSectionHeader {
             id: bandHeader
             text: root.bandSectionTitle
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
+            foreground: root.panelForeground
+            fontFamily: root.panelFontFamily
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
           }
@@ -1728,8 +1729,8 @@ Panel {
             PanelSectionHeader {
               id: bandAutoLabel
               text: Commons.I18n.t("network.automatic")
-              foreground: root.bar.foreground
-              fontFamily: root.bar.fontFamily
+              foreground: root.panelForeground
+              fontFamily: root.panelFontFamily
               anchors.verticalCenter: parent.verticalCenter
             }
 
@@ -1747,7 +1748,7 @@ Panel {
               checked: !root.bandPinned
               busy: root.bandBusy
               hasCursor: root.cursorActive && root.focusSection === "band" && root.bandAutoFocused
-              foreground: root.bar.foreground
+              foreground: root.panelForeground
               onToggled: root.toggleBandAuto()
 
               onHovered: function(isHovered) {
@@ -1762,7 +1763,7 @@ Panel {
                 text: root.bandPinned
                   ? Commons.I18n.t("network.bandAutoTooltip")
                   : Commons.I18n.t("network.stayOnBand").arg(root.bandLabel(root.bandCurrent))
-                fontFamily: root.bar.fontFamily
+                fontFamily: root.panelFontFamily
               }
             }
           }
@@ -1824,7 +1825,7 @@ Panel {
 
       // DNS provider selection.
       PanelSeparator {
-        foreground: root.bar.foreground
+        foreground: root.panelForeground
       }
 
       Column {
@@ -1833,8 +1834,8 @@ Panel {
 
         PanelSectionHeader {
           text: Commons.I18n.t("network.dnsProvider")
-          foreground: root.bar.foreground
-          fontFamily: root.bar.fontFamily
+          foreground: root.panelForeground
+          fontFamily: root.panelFontFamily
         }
 
         Row {
@@ -1865,14 +1866,14 @@ Panel {
       // Wi-Fi networks (only if a Wi-Fi station is available).
       PanelSeparator {
         visible: root.wifiStationAvailable
-        foreground: root.bar.foreground
+        foreground: root.panelForeground
       }
 
       PanelSectionHeader {
         visible: root.wifiStationAvailable && root.scanning
         text: Commons.I18n.t("network.scanningWifi")
-        foreground: root.bar.foreground
-        fontFamily: root.bar.fontFamily
+        foreground: root.panelForeground
+        fontFamily: root.panelFontFamily
       }
 
       // Scrollable network list — cap the height so a busy neighbourhood
@@ -1924,8 +1925,8 @@ Panel {
             PanelSectionHeader {
               visible: sectionTitle !== ""
               text: sectionTitle
-              foreground: root.bar.foreground
-              fontFamily: root.bar.fontFamily
+              foreground: root.panelForeground
+              fontFamily: root.panelFontFamily
               height: visible ? implicitHeight : 0
             }
 
@@ -1954,8 +1955,8 @@ Panel {
     text: root.bandLabel(band)
     tooltipText: root.bandTooltip(band)
     fontSize: Style.font.bodySmall
-    foreground: root.bar.foreground
-    fontFamily: root.bar.fontFamily
+    foreground: root.panelForeground
+    fontFamily: root.panelFontFamily
     horizontalPadding: Style.spacing.controlPaddingX
     verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
     bordered: true
@@ -1986,8 +1987,8 @@ Panel {
 
     text: provider === "Custom" ? Commons.I18n.t("network.dnsCustom") : provider
     fontSize: Style.font.bodySmall
-    foreground: root.bar.foreground
-    fontFamily: root.bar.fontFamily
+    foreground: root.panelForeground
+    fontFamily: root.panelFontFamily
     horizontalPadding: Style.spacing.controlPaddingX
     verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
     bordered: true
@@ -2028,7 +2029,7 @@ Panel {
 
     hasCursor: root.cursorActive && isSelected && !root.wifiActionFocused
     current: isConnected
-    foreground: root.bar.foreground
+    foreground: root.panelForeground
     fill: root.hoverFill
     currentFill: root.selectedFill
     // Gate on the matching *Kind/*Reason being non-empty so a hidden-SSID
@@ -2068,11 +2069,11 @@ Panel {
     }
 
     readonly property color statusColor: {
-      if (isFailed) return root.bar.urgent
-      if (isBusy) return root.bar.foreground
-      if (isConnected && root.kind === "wifi" && root.hasCaptivePortal) return root.bar.urgent
-      if (isConnected) return root.bar.foreground
-      return Qt.darker(root.bar.foreground, 1.5)
+      if (isFailed) return root.panelUrgent
+      if (isBusy) return root.panelForeground
+      if (isConnected && root.kind === "wifi" && root.hasCaptivePortal) return root.panelUrgent
+      if (isConnected) return root.panelForeground
+      return Qt.darker(root.panelForeground, 1.5)
     }
 
     implicitHeight: rowBody.implicitHeight + (isPasswordOpen ? passwordPanel.implicitHeight + Style.spacing.md : 0)
@@ -2136,7 +2137,7 @@ Panel {
         text: row.net ? Model.connectionIcon("wifi", row.net.signal,
           row.isConnected && root.kind === "wifi" ? root.connectivity : "") : ""
         color: row.statusColor
-        font.family: root.bar.fontFamily
+        font.family: root.panelFontFamily
         font.pixelSize: Style.font.title
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
@@ -2161,16 +2162,16 @@ Panel {
           anchors.verticalCenter: parent.verticalCenter
           horizontalAlignment: Text.AlignHCenter
           text: row.forgetVisible ? "󰅙" : "󰌾"
-          color: row.forgetVisible ? root.bar.urgent : Qt.darker(root.bar.foreground, 1.4)
-          font.family: root.bar.fontFamily
+          color: row.forgetVisible ? root.panelUrgent : Qt.darker(root.panelForeground, 1.4)
+          font.family: root.panelFontFamily
           font.pixelSize: Style.font.subtitle
         }
 
         BorderSurface {
           anchors.fill: parent
           visible: row.forgetFocused
-          color: Style.hoverFillFor(root.bar.urgent, root.bar.urgent)
-          borderSpec: Border.controlSpec("hover-cursor", root.bar.urgent, root.bar.urgent)
+          color: Style.hoverFillFor(root.panelUrgent, root.panelUrgent)
+          borderSpec: Border.controlSpec("hover-cursor", root.panelUrgent, root.panelUrgent)
           radius: Style.cornerRadius
           z: -1
         }
@@ -2189,7 +2190,7 @@ Panel {
         PanelToolTip {
           visible: rightMouse.containsMouse || row.forgetFocused
           text: Commons.I18n.t("network.forgetNetwork")
-          fontFamily: root.bar.fontFamily
+          fontFamily: root.panelFontFamily
         }
       }
 
@@ -2205,8 +2206,8 @@ Panel {
         Text {
           textFormat: Text.PlainText
           text: row.net ? (row.net.ssid || Commons.I18n.t("network.hidden")) : ""
-          color: root.bar.foreground
-          font.family: root.bar.fontFamily
+          color: root.panelForeground
+          font.family: root.panelFontFamily
           font.pixelSize: Style.font.body
           elide: Text.ElideRight
           width: parent.width
@@ -2222,7 +2223,7 @@ Panel {
           visible: row.statusText !== ""
           height: visible ? implicitHeight : 0
           color: row.statusColor
-          font.family: root.bar.fontFamily
+          font.family: root.panelFontFamily
           font.pixelSize: Style.font.caption
           elide: Text.ElideRight
           width: parent.width
@@ -2277,7 +2278,7 @@ Panel {
         placeholderText: Commons.I18n.t("network.identity")
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        foreground: root.bar.foreground
+        foreground: root.panelForeground
         horizontalPadding: Style.spacing.controlGap
         verticalPadding: Style.spacing.controlPaddingY
         enabled: !row.isBusy
@@ -2304,7 +2305,7 @@ Panel {
         placeholderText: Commons.I18n.t("network.passphrase")
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        foreground: root.bar.foreground
+        foreground: root.panelForeground
         horizontalPadding: Style.spacing.controlGap
         verticalPadding: Style.spacing.controlPaddingY
         enabled: !row.isBusy
@@ -2325,8 +2326,8 @@ Panel {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         height: Style.spacing.controlHeight
-        color: Style.normalFillFor(root.bar.foreground)
-        borderSpec: Border.controlSpec("normal", root.bar.foreground, Commons.Color.accent)
+        color: Style.normalFillFor(root.panelForeground)
+        borderSpec: Border.controlSpec("normal", root.panelForeground, Commons.Color.accent)
         radius: Style.cornerRadius
 
         Text {
@@ -2335,8 +2336,8 @@ Panel {
           horizontalAlignment: Text.AlignHCenter
           verticalAlignment: Text.AlignVCenter
           text: row.isFailed ? Commons.I18n.t("network.wrongPassword") : Commons.I18n.t("network.connecting")
-          color: row.isFailed ? root.bar.urgent : root.bar.foreground
-          font.family: root.bar.fontFamily
+          color: row.isFailed ? root.panelUrgent : root.panelForeground
+          font.family: root.panelFontFamily
           font.pixelSize: Style.font.bodySmall
         }
       }
@@ -2352,8 +2353,8 @@ Panel {
         PanelActionButton {
           iconText: passwordPanel.revealed ? "󰈉" : "󰈈"
           tooltipText: passwordPanel.revealed ? Commons.I18n.t("network.hidePassword") : Commons.I18n.t("network.showPassword")
-          foreground: root.bar.foreground
-          fontFamily: root.bar.fontFamily
+          foreground: root.panelForeground
+          fontFamily: root.panelFontFamily
           onClicked: passwordPanel.revealed = !passwordPanel.revealed
         }
 
@@ -2361,8 +2362,8 @@ Panel {
           enabled: row.net && pwField.text.length > 0 && (!row.isEnterprise || idField.text.length > 0)
           iconText: "󰄬"
           tooltipText: Commons.I18n.t("network.connect")
-          foreground: root.bar.foreground
-          fontFamily: root.bar.fontFamily
+          foreground: root.panelForeground
+          fontFamily: root.panelFontFamily
           onClicked: row.submitCredentials()
         }
 
@@ -2370,8 +2371,8 @@ Panel {
           iconText: "✕"
           fontSize: Style.font.bodySmall
           tooltipText: Commons.I18n.t("common.cancel")
-          foreground: root.bar.foreground
-          fontFamily: root.bar.fontFamily
+          foreground: root.panelForeground
+          fontFamily: root.panelFontFamily
           onClicked: root.cancelPasswordPrompt()
         }
       }
@@ -2398,22 +2399,22 @@ Panel {
     PanelToolTip {
       visible: valueMouse.enabled && valueMouse.containsMouse
       text: tooltipText
-      fontFamily: root.bar.fontFamily
+      fontFamily: root.panelFontFamily
     }
   }
 
   component InfoLabel: Text {
     textFormat: Text.PlainText
-    color: root.bar.foreground
+    color: root.panelForeground
     opacity: 0.6
-    font.family: root.bar.fontFamily
+    font.family: root.panelFontFamily
     font.pixelSize: Style.font.bodySmall
   }
 
   component InfoValue: Text {
     textFormat: Text.PlainText
-    color: root.bar.foreground
-    font.family: root.bar.fontFamily
+    color: root.panelForeground
+    font.family: root.panelFontFamily
     font.pixelSize: Style.font.bodySmall
   }
 }
