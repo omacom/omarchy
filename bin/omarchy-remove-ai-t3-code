@@ -11,11 +11,15 @@ t3_home="$HOME/.t3"
 unit=t3code.service
 unit_file="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$unit"
 [[ -e $unit_file ]] || unit_file="$HOME/.config/systemd/user/$unit"
+fragment=$(systemctl --user show --property=FragmentPath --value "$unit" 2>/dev/null) || fragment=
+if [[ -n $fragment ]]; then
+  unit_file=$fragment
+fi
 owned_unit=false
 
-# T3 installs one service per user even with several T3 homes. Only touch a
-# generated service whose runtime belongs to the home this remover deletes.
-if [[ ! -L $t3_home && -f $unit_file && ! -L $unit_file ]]; then
+# T3 installs into the user manager's unit path, which can differ from this shell's XDG config.
+# Only touch a generated service whose runtime belongs to the T3 home being removed.
+if [[ -f $unit_file && -O $unit_file && ! -L $unit_file ]]; then
   escaped_home=${t3_home//%/%%}
   exec_start=$(grep '^ExecStart=' "$unit_file" || true)
   if grep -Fxq 'Description=T3 Code server' "$unit_file" &&
@@ -23,7 +27,7 @@ if [[ ! -L $t3_home && -f $unit_file && ! -L $unit_file ]]; then
     [[ $exec_start == "ExecStart=$escaped_home/runtime/versions/"* ||
       $exec_start == "ExecStart=\"$escaped_home/runtime/versions/"* ]]; then
     owned_unit=true
-    if ! fragment=$(systemctl --user show --property=FragmentPath --value "$unit") || [[ ! $fragment -ef $unit_file ]]; then
+    if [[ -z $fragment ]]; then
       echo "Could not verify the loaded T3 Code service; T3 Code was not removed." >&2
       exit 1
     fi
