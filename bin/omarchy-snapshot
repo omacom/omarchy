@@ -99,13 +99,19 @@ boot)
   # Only arm an entry whose image is on the ESP.
   esp=/boot
   [[ $(findmnt -n -o FSTYPE --mountpoint /efi 2>/dev/null) == vfat ]] && esp=/efi
-  sudo test -s "$esp/EFI/Linux/${entry%%@*}" || { echo "$(omarchy-i18n snapshot.bootImageMissing "$number")" >&2; exit 1; }
+  echo "Setting snapshot $number for next boot..."
+  if [[ $entry == *.conf ]]; then
+    sudo test -s "$esp/loader/entries/$entry" || { echo "$(omarchy-i18n snapshot.bootImageMissing "$number")" >&2; exit 1; }
+  else
+    sudo test -s "$esp/EFI/Linux/${entry%%@*}" || { echo "$(omarchy-i18n snapshot.bootImageMissing "$number")" >&2; exit 1; }
+  fi
   sudo bootctl set-oneshot "$entry"
   echo "$(omarchy-i18n snapshot.bootNext "$number")"
   confirm_reboot "$(omarchy-i18n snapshot.rebootIntoConfirm "$number")"
   ;;
 restore)
   if [[ $backend != systemd-boot ]]; then
+    echo "Restoring system snapshot..."
     sudo limine-snapper-restore
     exit
   fi

@@ -2,7 +2,7 @@
 
 The Omarchy ISO can install itself with nobody at the keyboard. If the installer finds a second drive labeled `cidata` carrying its configuration files, it copies them off, skips the setup wizard entirely, and reboots into the finished system on its own. No special ISO build, no extra boot menu entry — with no such drive attached, nothing changes and you get the normal wizard.
 
-This makes Omarchy great as a base image for disposable dev environments: create a VM in Proxmox or with Packer, boot it, walk away, SSH in. `cidata` is the cloud-init `NoCloud` label, so all the common virtualization tooling already knows how to attach such a drive.
+This makes Omarchy great as a base image for disposable dev environments: create a VM in Proxmox or with Packer, boot it, type the disk password once it restarts, SSH in. `cidata` is the cloud-init `NoCloud` label, so all the common virtualization tooling already knows how to attach such a drive.
 
 ## The configuration files
 
@@ -11,9 +11,8 @@ The files are exactly what the installer's own wizard writes, so the easiest way
 | File | Required | Purpose |
 |------|----------|---------|
 | `user_configuration.json` | Yes | Disk, hostname, timezone, keyboard |
-| `user_credentials.json` | Yes, unless using `defer-provisioning` | Username and password hash, and the LUKS passphrase for an encrypted install |
+| `user_credentials.json` | Yes, unless using `defer-provisioning` | Username and password hash, and the LUKS passphrase |
 | `defer-provisioning` | Alternative to credentials | Empty file that defers user setup to first boot |
-| `user_encrypt_installation.txt` | No | `true` when the configuration carries a `disk_encryption` block |
 | `authorized_keys` | No | SSH public keys, one per line |
 | `tailscale_authkey` | No | Tailscale auth key for joining your tailnet on first boot |
 
@@ -31,20 +30,18 @@ When `tailscale_authkey` is present, the machine joins your tailnet on first boo
 
 ## Building the cidata drive
 
-Any filesystem with the right label works. A tiny ISO is the easy way:
+Any filesystem with the right label works. A tiny ISO is the easy way. Before running these commands, put `user_configuration.json` and at least one of `user_credentials.json` and `defer-provisioning` in your working directory. Start in a directory without an existing `cidata/` so the new image contains only the files you select.
 
 ```bash
 mkdir cidata
 cp user_configuration.json cidata/
-for file in user_credentials.json defer-provisioning user_encrypt_installation.txt authorized_keys tailscale_authkey; do
+for file in user_credentials.json defer-provisioning authorized_keys tailscale_authkey; do
   if [[ -f $file ]]; then
     cp "$file" cidata/
   fi
 done
 genisoimage -output cidata.iso -volid cidata -joliet -rock cidata/
 ```
-
-Create either `user_credentials.json` or `defer-provisioning` before running these commands. The other files are copied only when present.
 
 Then attach it to the VM alongside the Omarchy ISO. Here's a full Proxmox example:
 
@@ -66,4 +63,6 @@ The boot order lists the disk first on purpose: the empty disk falls through to 
 
 ## Two caveats
 
-Encrypted unattended installs aren't fully unattended — someone still has to type the LUKS passphrase at the first boot. And that passphrase goes at the top level of `user_credentials.json` as `encryption_password` — archinstall reads it there, not from the `disk_encryption` block in `user_configuration.json` — so treat a cidata drive built from an encrypted install as the secret it is.
+Every install is encrypted, so unattended installs aren't fully unattended — someone still has to type the LUKS passphrase at every boot. A machine that must boot with nobody there can turn on [Passwordless login](48-security.md#passwordless-login) after its first boot. With `defer-provisioning`, the first boot unlocks itself for setup, and the password chosen there unlocks the drive from then on.
+
+The passphrase goes at the top level of `user_credentials.json` as `encryption_password` — archinstall reads it there, not from the `disk_encryption` block in `user_configuration.json` — so treat the cidata drive as the secret it is. Without the passphrase, unless provisioning is deferred, the install stops before it touches a disk.
