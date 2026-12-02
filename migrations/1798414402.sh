@@ -15,7 +15,7 @@ fi
 conf=/etc/NetworkManager/conf.d/20-omarchy-dns.conf
 hook=/etc/NetworkManager/dispatcher.d/90-omarchy-dns
 
-if [[ -f $conf ]] || { [[ ! -L $hook ]] && [[ $(omarchy-dns) != "DHCP" ]]; }; then
+if [[ -f $conf ]] || { [[ ! -L $hook ]] && [[ $(/usr/bin/omarchy-dns) != "DHCP" ]]; }; then
   sudo ln -sfn /usr/bin/omarchy-dns-dispatch "$hook"
   sudo rm -f "$conf"
 fi
@@ -25,11 +25,11 @@ fi
 if systemctl is-active --quiet NetworkManager.service; then
   sudo nmcli general reload conf
 
-  # Profiles created after the provider was chosen relied on the drop-in and
-  # are not pinned. The hook only runs on the next up, so pin the active ones now.
+  # Pin profiles that relied on the drop-in before their next up event.
+  # Use the packaged command even when sudo prefers a dev-linked checkout.
   while IFS=: read -r uuid device; do
     [[ -n $uuid ]] || continue
-    sudo omarchy-dns --pin-connection "$uuid" "$device"
+    sudo /usr/bin/omarchy-dns --pin-connection "$uuid" "$device"
   done < <(nmcli -t -f UUID,DEVICE connection show --active)
 
   sudo nmcli general reload dns-full
