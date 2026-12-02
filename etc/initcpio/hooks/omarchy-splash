@@ -3,13 +3,16 @@
 # for the real root to take down.
 
 run_hook() {
-  local run=/run/omarchy-splash
+  local run=/run/omarchy-splash unit
 
   # The plymouth package stays installed for a systemd initramfs and draws the
-  # shutdown splash, but its boot splash would start again in the real root
-  # after the switch. Mask that for this boot: /run moves into the real root.
+  # shutdown splash, but its boot units would still run in the real root after
+  # the switch. Mask those for this boot while leaving the shutdown units
+  # untouched: /run moves into the real root.
   mkdir -p /run/systemd/system
-  ln -sf /dev/null /run/systemd/system/plymouth-start.service
+  for unit in plymouth-start.service plymouth-read-write.service plymouth-quit.service plymouth-quit-wait.service; do
+    ln -sf /dev/null "/run/systemd/system/$unit"
+  done
 
   [ "$(getarg splash)" = "y" ] || return 0
   # Plymouth's switch for the text console turns the splash off too.
@@ -58,8 +61,8 @@ run_latehook() {
   # died before coming up) is taken down instead of stalling the boot.
   if [ ! -e "$run/ready" ] && [ -e "$run/starting" ]; then
     i=0
-    while [ ! -e "$run/ready" ] && kill -0 "$session" 2>/dev/null && [ "$i" -lt 50 ]; do
-      sleep 0.1
+    while [ ! -e "$run/ready" ] && kill -0 "$session" 2>/dev/null && [ "$i" -lt 500 ]; do
+      sleep 0.01
       i=$((i + 1))
     done
   fi
