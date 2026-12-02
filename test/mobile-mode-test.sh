@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# Host tests for default/hypr/modes/mobile.lua, drive-automount autostart guard, and omarchy-toggle-mobile-mode.
+set -euo pipefail
+
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+
+pass() { printf 'ok - %s\n' "$1"; }
+fail() { printf 'not ok - %s\n' "$1" >&2; exit 1; }
+
+command -v lua >/dev/null 2>&1 || fail "lua is required to run mobile-mode tests"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# 1. Execute default/hypr/modes/mobile.lua with a mock Hyprland Lua runtime.
+lua - "$ROOT" <<'LUA'
+local root = arg[1]
+package.path = root .. "/?.lua;" .. package.path
+
+local configs = {}
+local envs = {}
+local anims = {}
+local unbinds = {}
+local layer_rules = {}
+local window_rules = {}
+local listeners = {}
+local focused_mon = { width = 1080, height = 2340, scale = 3, transform = 0 } -- 360x780 compact portrait display
+
+_G.hl = {
+  config = function(tbl) configs[#configs + 1] = tbl end,
+  env = function(k, v) envs[k] = v end,
+  animation = function(tbl) anims[tbl.leaf] = tbl end,
+  unbind = function(k) unbinds[k] = true end,
+  layer_rule = function(pat, opts) layer_rules[pat] = opts end,
+  window_rule = function(rule) window_rules[#window_rules + 1] = rule end,
+  get_focused_monitor = function() return focused_mon end,
+  on = function(ev, fn) listeners[ev] = fn end,
+}
+
+local M = require("default.hypr.modes.mobile")
+
+-- Verify Hyprland layout, touch/DPMS, env, animations, and laptop key unbinds.
+assert(#configs == 1, "expected 1 hl.config call")
+local cfg = configs[1]
+assert(cfg.general.gaps_in == 0 and cfg.general.gaps_out == 0 and cfg.general.border_size == 0)
+assert(cfg.general.layout == "scrolling" and cfg.scrolling.column_width == 1.0)
+assert(cfg.misc.key_press_enables_dpms == false and cfg.misc.mouse_move_enables_dpms == false)
+assert(cfg.cursor.hide_on_touch == true)
+assert(envs["GDK_SCALE"] == "1", "expected GDK_SCALE=1")
+assert(anims["windows"].enabled == false and anims["layersIn"].enabled == true)
+assert(unbinds["switch:on:Lid Switch"] and unbinds["XF86TouchpadToggle"])
+assert(layer_rules["^omarchy-mobile-"].no_anim == true)
+
+-- Verify floating dialogs are clamped inside a 360x780 logical compact display.
+local lw, lh = M.logical_size(focused_mon)
+assert(lw == 360 and lh == 780, string.format("got %dx%d", lw, lh))
+assert(M.is_compact_monitor(focused_mon) == true)
+local dw, dh = M.dialog_size(focused_mon, 875, 600)
+assert(dw <= 360 and dh <= 780 and dw == 338 and dh == 600, string.format("compact dialog %dx%d", dw, dh))
+
+-- Verify taller compact display (1224x2700 @ scale 3 -> 408x900 logical).
+local tall_compact = { width = 1224, height = 2700, scale = 3, transform = 0 }
+local tdw, tdh = M.dialog_size(tall_compact, 875, 600)
+assert(tdw == 383 and tdh == 600, string.format("tall compact dialog %dx%d", tdw, tdh))
+
+-- Verify portrait-rotated monitor (transform=1 swaps 2340x1080 -> 360x780 logical).
+local rot = { width = 2340, height = 1080, scale = 3, transform = 1 }
+local rw, rh = M.logical_size(rot)
+assert(rw == 360 and rh == 780, string.format("rotated logical %dx%d", rw, rh))
+
+-- Verify docked 4K external monitor (3840x2160 @ scale 2 -> 1920x1080 logical) keeps desktop bounds.
+local desk = { width = 3840, height = 2160, scale = 2, transform = 0 }
+assert(M.is_compact_monitor(desk) == false)
+local dkw, dkh = M.dialog_size(desk, 875, 600)
+assert(dkw == 875 and dkh == 600, string.format("desktop dialog %dx%d", dkw, dkh))
+
+-- Verify monitor.focused callback updates rules dynamically when docking.
+assert(type(listeners["monitor.focused"]) == "function")
+local before_rules = #window_rules
+listeners["monitor.focused"](desk)
+assert(#window_rules > before_rules, "expected updated floating rules on dock")
+LUA
+pass "default/hypr/modes/mobile.lua configures scrolling mode, touch settings, and dynamic dialog clamping"
+
+# 2. Verify default/hypr/autostart.lua guards omarchy-drive-automount on mobile form factor and udisksctl presence.
+lua - "$ROOT" <<'LUA'
+local root = arg[1]
+package.path = root .. "/?.lua;" .. package.path
+
+local function run_autostart(form_factor, has_udisksctl)
+  local cmds = {}
+  local start_cb = nil
+  _G.omarchy_form_factor = form_factor
+  _G.hl = {
+    on = function(ev, fn) if ev == "hyprland.start" then start_cb = fn end end,
+    exec_cmd = function(cmd) cmds[#cmds + 1] = cmd end,
+  }
+  _G.o = {
+    launch = function(cmd) return "uwsm-app -- " .. cmd end,
+    cmd_present = function(name) return name == "udisksctl" and has_udisksctl end,
+  }
+  package.loaded["default.hypr.autostart"] = nil
+  require("default.hypr.autostart")
+  assert(start_cb, "expected hyprland.start listener")
+  start_cb()
+  for _, c in ipairs(cmds) do
+    if c:find("omarchy-drive-automount", 1, true) then return true end
+  end
+  return false
+end
+
+assert(run_autostart(nil, false) == false, "drive automount must not launch when udisksctl is absent")
+assert(run_autostart("mobile", true) == false, "drive automount must not launch on mobile form factor")
+assert(run_autostart(nil, true) == true, "drive automount must still launch on desktop when udisksctl is present")
+LUA
+pass "default/hypr/autostart.lua guards omarchy-drive-automount on mobile and missing udisksctl"
+
+# 3. Verify omarchy-toggle-mobile-mode toggles ~/.local/state/omarchy/toggles/hypr/mobile-mode.lua.
+mkdir -p "$work/home" "$work/stub"
+cat > "$work/stub/hyprctl" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+chmod +x "$work/stub/hyprctl"
+
+env HOME="$work/home" OMARCHY_PATH="$ROOT" PATH="$work/stub:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-toggle-mobile-mode" on
+flag="$work/home/.local/state/omarchy/toggles/hypr/mobile-mode.lua"
+[ -f "$flag" ] || fail "mobile-mode on must create toggle flag"
+grep -q 'default.hypr.modes.mobile' "$flag" || fail "toggle flag must require default.hypr.modes.mobile"
+pass "omarchy-toggle-mobile-mode on installs mobile-mode.lua flag"
+
+env HOME="$work/home" OMARCHY_PATH="$ROOT" PATH="$work/stub:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-toggle-mobile-mode" off
+[ ! -e "$flag" ] || fail "mobile-mode off must remove toggle flag"
+pass "omarchy-toggle-mobile-mode off removes mobile-mode.lua flag"
+
+set +e
+env HOME="$work/home" OMARCHY_PATH="$ROOT" PATH="$work/stub:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-toggle-mobile-mode" bogus 2>/dev/null
+rc=$?
+set -e
+[ "$rc" -eq 1 ] || fail "invalid argument must exit 1 (got $rc)"
+pass "omarchy-toggle-mobile-mode rejects invalid arguments"

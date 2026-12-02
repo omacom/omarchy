@@ -1,0 +1,19 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle mobile single-column window mode and touch ergonomics
+# omarchy:args=[toggle|on|off]
+# omarchy:examples=omarchy toggle mobile mode | omarchy toggle mobile mode on | omarchy toggle mobile mode off
+
+set -euo pipefail
+
+ACTION="${1:-toggle}"
+
+case $ACTION in
+  toggle|on|off) ;;
+  *)
+    echo "Usage: omarchy-toggle-mobile-mode [toggle|on|off]" >&2
+    exit 1
+    ;;
+esac
+
+omarchy-hyprland-toggle mobile-mode "$ACTION"
