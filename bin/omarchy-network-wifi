@@ -418,7 +418,7 @@ def cleanup_cancelled_connection(
             if release:
                 try:
                     blocks_forget, blocks_disconnect = iwd_cleanup_blocks(ssid, key_mgmt, con_uuid, target_iface)
-                except _IwdLookupError:
+                except (_IwdLookupError, RuntimeError):
                     blocks_forget, blocks_disconnect = True, True
                 if not blocks_forget:
                     forget_iwd_known_network(ssid, key_mgmt)

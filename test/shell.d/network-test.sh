@@ -1470,3 +1470,19 @@ env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u al
   "$ROOT/bin/omarchy-network-public-ip" --lang en >/dev/null 2>&1 || status=$?
 (( status == 1 )) || fail "public-ip CLI exits 1 when all endpoints fail" "got $status"
 pass "public-ip CLI parses responses, falls back on invalid data, and respects proxy settings"
+
+# A timed-out saved-profile lookup must not bypass NetworkManager rollback.
+python3 - "$ROOT" <<'PYTEST'
+import runpy, sys
+ns = runpy.run_path(sys.argv[1] + "/bin/omarchy-network-wifi")
+fn = ns["cleanup_cancelled_connection"]
+g = fn.__globals__
+calls = []
+def timed_out(*args):
+  raise RuntimeError("saved-profile check timed out")
+g.update(run_cmd=lambda argv, **kwargs: calls.append(argv), adapter_uses_iwd=lambda iface: True,
+         iwd_cleanup_blocks=timed_out)
+fn("failed-profile", delete_profile=True, ssid="Cafe", key_mgmt="wpa-psk", target_iface="wlan0", release_iwd=True)
+assert ["nmcli", "connection", "delete", "uuid", "failed-profile"] in calls
+print("ok - a timed-out iwd profile check still removes the failed NetworkManager profile")
+PYTEST

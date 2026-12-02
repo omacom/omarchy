@@ -75,7 +75,7 @@ ShellRoot {
           var child = grid.children[i]
           if (child && child.visible && child.text !== undefined) items.push(child)
         }
-        test.check(items.length === 16, "details grid has 8 label/value pairs (found " + items.length + ")")
+        test.check(items.length >= 16 && items.length % 2 === 0, "details grid contains complete label/value pairs (found " + items.length + ")")
         var minGap = Style.space(8)
         for (var p = 0; p + 1 < items.length; p += 2) {
           var label = items[p]

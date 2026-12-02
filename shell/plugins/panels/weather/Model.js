@@ -140,10 +140,12 @@ function measurementLocale(lcAll, lcMeasurement, fallbackLocale) {
   return String(lcAll || lcMeasurement || fallbackLocale || "").replace(/^\s+|\s+$/g, "")
 }
 
-function shouldUseImperial(unitOverride, localeName, countryName) {
+function shouldUseImperial(unitOverride, localeName, countryName, measurementOverride) {
   var unit = normalizedUnit(unitOverride)
   if (unit === "imperial") return true
   if (unit === "metric") return false
+
+  if (String(measurementOverride || "").trim()) return localeUsesImperial(measurementOverride)
 
   var countryPreference = countryUsesImperial(countryName)
   if (countryPreference !== null) return countryPreference
