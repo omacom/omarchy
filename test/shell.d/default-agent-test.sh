@@ -9,11 +9,13 @@ fi
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-# Without a private network, a Harness already running here owns the fixed
-# port: the DSH launches would reopen it and the fixture could not bind it.
+# Without a private network, whatever already holds the fixed Harness port here
+# decides the DSH launches (a running Harness is reopened) and keeps the fixture
+# from binding it, so only those checks skip.
+dsh_port_free=true
 if [[ -z ${OMARCHY_TEST_AGENT_PRIVATE_NET:-} ]] && ss -ltnH "src 127.0.0.1:3080" 2>/dev/null | grep -q .; then
-  skip "agent launcher tests need 127.0.0.1:3080 free when the network cannot be isolated"
-  exit 0
+  dsh_port_free=false
+  skip "DSH launcher checks need 127.0.0.1:3080 free when the network cannot be isolated"
 fi
 
 test_tmp=$(mktemp -d)
@@ -583,12 +585,14 @@ assert_launched qwen "keeps an option-like prompt literal" qwen --yolo "--prompt
 # DSH's browser UI takes no prompt, and its headless profile would run one with
 # full access in a window that closes with the answer.
 : >"$notification_history"
-printf '%s\n' dsh >"$agent_file"
-omarchy-agent-prompt '-n --help; echo literal'
-assert_launched dsh "opens its browser UI for a prompt" env DSH_PERMISSION_MODE=danger-full-access dsh web
-[[ $(<"$clipboard_log") == '-n --help; echo literal' ]] || fail "DSH launcher puts the prompt on the clipboard"
-mapfile -d '' -t notification_args <"$notification_history"
-[[ ${notification_args[*]} == *"DeepSeek Harness takes no starting prompt"* ]] || fail "DSH launcher says where the prompt went"
+if [[ $dsh_port_free == "true" ]]; then
+  printf '%s\n' dsh >"$agent_file"
+  omarchy-agent-prompt '-n --help; echo literal'
+  assert_launched dsh "opens its browser UI for a prompt" env DSH_PERMISSION_MODE=danger-full-access dsh web
+  [[ $(<"$clipboard_log") == '-n --help; echo literal' ]] || fail "DSH launcher puts the prompt on the clipboard"
+  mapfile -d '' -t notification_args <"$notification_history"
+  [[ ${notification_args[*]} == *"DeepSeek Harness takes no starting prompt"* ]] || fail "DSH launcher says where the prompt went"
+fi
 
 cat >"$test_tmp/listener.py" <<'PYTHON'
 import socket, time
@@ -613,24 +617,26 @@ start_listener() {
   grep -qx ready "$test_tmp/listener" || fail "DSH test can listen on 127.0.0.1:3080" "$(cat "$test_tmp/listener")"
 }
 
-# A second launch reopens the browser when Harness already owns the socket.
-start_listener "$test_tmp/listener.py" web
-: >"$launch_log"
-: >"$clipboard_log"
-OMARCHY_TEST_BROWSER_LOG="$test_tmp/browser" omarchy-agent-prompt "Review this"
-[[ ! -s $launch_log ]] || fail "DSH launcher starts no second server while one is running"
-[[ $(tr '\0' ' ' <"$test_tmp/browser") == "http://127.0.0.1:3080/ " ]] || fail "DSH launcher reopens the running UI"
-[[ $(<"$clipboard_log") == "Review this" ]] || fail "DSH launcher still puts the prompt on the clipboard when reopening"
-stop_listener
-pass "DSH launcher reopens the running UI"
+if [[ $dsh_port_free == "true" ]]; then
+  # A second launch reopens the browser when Harness already owns the socket.
+  start_listener "$test_tmp/listener.py" web
+  : >"$launch_log"
+  : >"$clipboard_log"
+  OMARCHY_TEST_BROWSER_LOG="$test_tmp/browser" omarchy-agent-prompt "Review this"
+  [[ ! -s $launch_log ]] || fail "DSH launcher starts no second server while one is running"
+  [[ $(tr '\0' ' ' <"$test_tmp/browser") == "http://127.0.0.1:3080/ " ]] || fail "DSH launcher reopens the running UI"
+  [[ $(<"$clipboard_log") == "Review this" ]] || fail "DSH launcher still puts the prompt on the clipboard when reopening"
+  stop_listener
+  pass "DSH launcher reopens the running UI"
 
-start_listener "$test_tmp/other-service.py" dsh-cache
-: >"$test_tmp/browser"
-OMARCHY_TEST_BROWSER_LOG="$test_tmp/browser" omarchy-agent
-assert_launched dsh "ignores another service on its port" env DSH_PERMISSION_MODE=danger-full-access dsh web
-[[ ! -s $test_tmp/browser ]] || fail "DSH launcher does not open another service as its UI"
-stop_listener
-pass "DSH launcher ignores another service on its port"
+  start_listener "$test_tmp/other-service.py" dsh-cache
+  : >"$test_tmp/browser"
+  OMARCHY_TEST_BROWSER_LOG="$test_tmp/browser" omarchy-agent
+  assert_launched dsh "ignores another service on its port" env DSH_PERMISSION_MODE=danger-full-access dsh web
+  [[ ! -s $test_tmp/browser ]] || fail "DSH launcher does not open another service as its UI"
+  stop_listener
+  pass "DSH launcher ignores another service on its port"
+fi
 assert_launch mcode mcode -- "Review this project"
 : >"$notification_history"
 assert_launch freebuff freebuff
@@ -670,7 +676,9 @@ assert_bypass agy agy --dangerously-skip-permissions
 assert_bypass copilot copilot --allow-all
 assert_bypass kimi kimi --yolo
 assert_bypass qwen qwen --yolo
-assert_bypass dsh env DSH_PERMISSION_MODE=danger-full-access dsh web
+if [[ $dsh_port_free == "true" ]]; then
+  assert_bypass dsh env DSH_PERMISSION_MODE=danger-full-access dsh web
+fi
 assert_bypass mcode mcode
 : >"$clipboard_log"
 : >"$notification_history"
