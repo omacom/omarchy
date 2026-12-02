@@ -101,6 +101,30 @@ grep -Fx 'pacman <-Q> <--> <--hookdir=/tmp/hooks>' "$package_calls" >/dev/null |
   fail "pkg-add verifies an option-shaped package name literally" "$(<"$package_calls")"
 pass "pkg-add keeps option-shaped package names out of pacman option parsing"
 
+dropbox_bin="$test_tmp/dropbox-bin"
+mkdir -p "$dropbox_bin"
+cat >"$dropbox_bin/omarchy-plugin-enable" <<'STUB'
+#!/bin/bash
+
+printf 'plugin <%s>\n' "$*" >&3
+exit 1
+STUB
+cat >"$dropbox_bin/uwsm-app" <<'STUB'
+#!/bin/bash
+
+printf 'launch <%s>\n' "$*" >&3
+STUB
+chmod +x "$dropbox_bin/omarchy-plugin-enable" "$dropbox_bin/uwsm-app"
+
+# The background launch keeps the capture pipe open on fd 3.
+dropbox_calls=$(
+  PATH="$dropbox_bin:$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
+    "$ROOT/bin/omarchy-install-service-dropbox" 3>&1 >/dev/null
+) || fail "Dropbox setup succeeds when its optional bar plugin cannot be enabled"
+[[ $dropbox_calls == $'plugin <omarchy.dropbox>\nlaunch <-- dropbox-cli start>' ]] ||
+  fail "Dropbox attempts bar setup and still starts the client" "$dropbox_calls"
+pass "Dropbox starts when its optional bar plugin cannot be enabled"
+
 : >"$package_calls"
 PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
   "$ROOT/bin/omarchy-pkg-aur-add" --hookdir=/tmp/hooks
