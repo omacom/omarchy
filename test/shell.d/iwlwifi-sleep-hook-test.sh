@@ -260,7 +260,13 @@ cat >"$mig_dir/bin/sudo" <<'SH'
 echo "sudo $*" >>"$CALLS_FILE"
 exec "$@"
 SH
-chmod +x "$mig_dir/bin/sudo"
+cat >"$mig_dir/bin/stat" <<'SH'
+#!/bin/bash
+# The install fixture drops owner flags, so model root ownership but read the real mode.
+mode=$(/usr/bin/stat -c '%a' -- "${@: -1}") || exit
+printf '0:0:%s\n' "$mode"
+SH
+chmod +x "$mig_dir/bin/"{sudo,stat}
 
 run_migration() {
   local pci_info="$1"
@@ -276,7 +282,7 @@ run_migration() {
 # Affected install copies hook
 run_migration "$be200_pci"
 [[ -f $mig_dir/system-sleep/iwlwifi-reset ]] || fail "migration copies iwlwifi-reset hook for BE200"
-grep -q '^sudo install -D -m 0755 -o root -g root ' "$mig_dir/calls" || fail "migration publishes the hook root-owned"
+grep -q '^sudo install -D -T -m 0755 -o root -g root ' "$mig_dir/calls" || fail "migration publishes the hook root-owned"
 pass "migration installs iwlwifi-reset hook for BE200"
 
 # Up-to-date no-op skips sudo copy
