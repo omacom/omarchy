@@ -252,6 +252,9 @@
   "appearance.dock.background": {
     "label": "Dock Background"
   },
+  "appearance.dock.background.auto": {
+    "label": "Auto Dock"
+  },
   "appearance.dock.background.clear": {
     "label": "Clear Dock"
   },

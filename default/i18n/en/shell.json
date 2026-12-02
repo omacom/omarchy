@@ -727,6 +727,7 @@
   "camera.warmth": "Warmth",
   "wifiqr.showPassword": "Show password",
   "dock.background": "Background",
+  "dock.backgroundAuto": "Auto",
   "dock.backgroundClear": "Clear",
   "dock.backgroundGlassy": "Glassy"
 }

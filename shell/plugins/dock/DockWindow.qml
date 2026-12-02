@@ -60,7 +60,9 @@ PanelWindow {
     }
     return false
   }
-  readonly property bool glassy: !!dock && dock.glassy
+  // An auto dock is glassy once its workspace has a window, and clear on
+  // the wallpaper of an empty one.
+  readonly property bool glassy: !!dock && (dock.background === "glassy" || (dock.background === "auto" && occupied))
   readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
   readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
@@ -396,9 +398,9 @@ PanelWindow {
 
   // A glassy dock stands its icons on a see-through shelf of the theme's
   // background, which Hyprland blurs behind (the dock-glassy toggle, as for a
-  // glassy bar); a clear one leaves them bare on whatever is under them. The
-  // dock does not put one there by what it is over: any choice it made was
-  // wrong on some window.
+  // glassy bar); a clear one leaves them bare on whatever is under them. An
+  // auto dock goes by its workspace having a window and not by what the
+  // dock is over: any choice made by that was wrong on some window.
   //
   // The shelf belongs to the dock, and slides and dims with it. It wraps the
   // icons and not the slots the icons sit in, so it is slim and stands clear
@@ -410,7 +412,29 @@ PanelWindow {
     readonly property int inset: window.iconInset - Style.spacing.sm
     readonly property int past: Style.spacing.xxs
 
-    visible: window.glassy && window.present && body.tuck < window.slotSize + window.gap
+    id: shelf
+
+    // The window that makes an auto dock glassy can also send the dock
+    // off, and the shelf would flash onto it as it left. A dock on its way out
+    // stays as it was, and has the shelf the next time it comes. Asked once
+    // everything the window changes has settled, in whichever order the
+    // bindings update.
+    property bool on: false
+    readonly property bool leaving: window.tucked && body.tuck < body.tuckTarget
+
+    function place() {
+      if (!(window.glassy && leaving)) on = window.glassy
+    }
+
+    onLeavingChanged: place()
+    Component.onCompleted: place()
+
+    Connections {
+      target: window
+      function onGlassyChanged() { Qt.callLater(shelf.place) }
+    }
+
+    visible: on && window.present && body.tuck < window.slotSize + window.gap
     opacity: body.opacity
     color: Util.alpha(Commons.Color.background, 0.35)
     radius: Math.round(window.slotSize * 0.2)
@@ -1025,14 +1049,14 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["glassy", Commons.I18n.t("dock.backgroundGlassy")], ["none", Commons.I18n.t("dock.backgroundClear")]]
+        model: [["auto", Commons.I18n.t("dock.backgroundAuto")], ["glassy", Commons.I18n.t("dock.backgroundGlassy")], ["none", Commons.I18n.t("dock.backgroundClear")]]
 
         delegate: PopupMenuRow {
           required property var modelData
 
           visible: window.openSubmenu === "background"
           text: modelData[1]
-          checked: window.glassy === (modelData[0] === "glassy")
+          checked: !!window.dock && window.dock.background === modelData[0]
           onTriggered: {
             Util.execDetached("omarchy-dock background " + modelData[0])
             window.closeMenu()
