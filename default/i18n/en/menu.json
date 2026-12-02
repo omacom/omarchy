@@ -249,6 +249,15 @@
   "appearance.dock": {
     "label": "Dock"
   },
+  "appearance.dock.backdrop": {
+    "label": "Dock Backdrop"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Backdrop Off"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Backdrop On"
+  },
   "appearance.dock.position": {
     "label": "Dock Position"
   },
@@ -483,6 +492,16 @@
   },
   "setup.region.timezone": {
     "label": "Timezone"
+  },
+  "setup.region.edition": {
+    "label": "Edition",
+    "description": "China or global apps, hotkeys and mirrors"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
   },
   "setup.network": {
     "label": "Network"
@@ -719,6 +738,9 @@
   "install.style.font.iosevka": {
     "label": "Iosevka"
   },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
   "install.gaming": {
     "label": "Gaming"
   },
@@ -950,6 +972,9 @@
   "install.gaming.steam": {
     "label": "Steam"
   },
+  "install.gaming.epic": {
+    "label": "Epic Games Launcher"
+  },
   "install.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -978,7 +1003,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch Game Launcher"
@@ -1284,6 +1309,9 @@
   "remove.gaming.steam": {
     "label": "Steam"
   },
+  "remove.gaming.epic": {
+    "label": "Epic Games Launcher"
+  },
   "remove.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -1309,7 +1337,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.gaming.vibes": {
     "label": "Game Vibes Game"
@@ -1387,6 +1415,10 @@
   "update.omarchy": {
     "label": "Omarchy"
   },
+  "update.bootloader": {
+    "label": "Secure Bootloader",
+    "description": "Move to systemd-boot for Secure Boot"
+  },
   "update.channel": {
     "label": "Channel"
   },
@@ -1434,6 +1466,9 @@
   },
   "update.channel.dev": {
     "label": "Dev"
+  },
+  "update.process.browser": {
+    "label": "Browser"
   },
   "update.process.hyprsunset": {
     "label": "Hyprsunset"

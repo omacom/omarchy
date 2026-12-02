@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch játékindító"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1467,5 +1467,40 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Dokk letiltása"
+  },
+  "update.process.browser": {
+    "label": "Böngésző"
+  },
+  "setup.region.edition": {
+    "label": "Kiadás",
+    "description": "Kínai vagy globális alkalmazások, gyorsbillentyűk és tükrök"
+  },
+  "setup.region.edition.global": {
+    "label": "Globális"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kína"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock háttér"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Háttér ki"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Háttér be"
+  },
+  "update.bootloader": {
+    "label": "Biztonságos rendszerbetöltő",
+    "description": "Áttérés systemd-bootra a Secure Boot érdekében"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games Launcher"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games Launcher"
   }
 }

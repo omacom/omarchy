@@ -138,8 +138,14 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   omarchy-update-mise || mise_updated=0
 
   # AUR packages build against the upgraded system, so they go after it, and
-  # share the update's one authorization like every step before them.
-  omarchy-update-aur-pkgs
+  # share the update's one authorization like every step before them. One
+  # broken AUR package must not skip boot verification or the reboot prompt.
+  aur_updated=1
+  omarchy-update-aur-pkgs || aur_updated=0
+
+  # A hidden browser would otherwise run the version it started with until logout.
+  # Optional too: a browser slow to close must not skip boot verification.
+  omarchy-restart-browser --quiet || true
 
   # The last sudo-capable step: the boot files every package step left, AUR
   # packages' initramfs rebuilds included, must be shown to boot the updated
@@ -157,6 +163,10 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
 
   if (( mise_updated == 0 )); then
     echo -e "\e[33m\n$(omarchy-i18n update.miseFailed "'omarchy update mise'")\e[0m" >&2
+  fi
+
+  if (( aur_updated == 0 )); then
+    echo -e "\e[33m\n$(omarchy-i18n update.aurFailed "'omarchy update aur pkgs'")\e[0m" >&2
   fi
 
   if (( boot_verified )); then

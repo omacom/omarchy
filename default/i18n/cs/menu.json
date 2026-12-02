@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Spouštěč her RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1467,5 +1467,40 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Vypnout dok"
+  },
+  "update.process.browser": {
+    "label": "Prohlížeč"
+  },
+  "setup.region.edition": {
+    "label": "Edice",
+    "description": "Čínské nebo globální aplikace, klávesové zkratky a zrcadla"
+  },
+  "setup.region.edition.global": {
+    "label": "Globální"
+  },
+  "setup.region.edition.cn": {
+    "label": "Čína"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Pozadí doku"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Pozadí vypnuto"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Pozadí zapnuto"
+  },
+  "update.bootloader": {
+    "label": "Bezpečný zavaděč",
+    "description": "Přejít na systemd-boot pro Secure Boot"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games Launcher"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games Launcher"
   }
 }

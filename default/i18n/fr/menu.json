@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Lanceur de jeux RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1467,5 +1467,40 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Désactiver le dock"
+  },
+  "update.process.browser": {
+    "label": "Navigateur"
+  },
+  "setup.region.edition": {
+    "label": "Édition",
+    "description": "Applications, raccourcis et miroirs Chine ou monde"
+  },
+  "setup.region.edition.global": {
+    "label": "Mondiale"
+  },
+  "setup.region.edition.cn": {
+    "label": "Chine"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Arrière-plan du Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Arrière-plan désactivé"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Arrière-plan activé"
+  },
+  "update.bootloader": {
+    "label": "Chargeur sécurisé",
+    "description": "Basculer vers systemd-boot pour Secure Boot"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games Launcher"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games Launcher"
   }
 }
