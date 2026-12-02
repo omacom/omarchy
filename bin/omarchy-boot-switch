@@ -4108,8 +4108,8 @@ machine starts) or from System > Snapshots, and restore it from there.
 
 The switch finishes by itself after the next reboot. If systemd-boot can't
 start the machine, Omarchy goes back to Limine on its own and says why.
-Snapshots taken before the switch can no longer be booted, so they are deleted
-when it finishes.
+Snapshots taken before the switch stay on disk, but systemd-boot's menu can't
+boot them.
 
 EOF
     as_root "$0" --check || exit 1

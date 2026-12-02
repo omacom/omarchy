@@ -906,6 +906,27 @@ out=$(env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1 OMARCHY_BOOT_STORE="$te
 [[ $out == *refused* && -z $(ls -d "$test_tmp"/store/images/-* 2>/dev/null) ]] || fail "a source without PKGBASE derives nothing" "$out $(ls "$test_tmp/store/images")"
 pass "a derived image's manifest is read whole and always names its kernel package"
 
+# A snapshot taken while the finishing switch's live image is armed for its
+# own boot: that image stays the bytes it was armed with, its entries as they
+# were, until the boot is checked; the next sync after the switch has tidied
+# adds the snapshot.
+new_machine
+sync_boot
+live=$(file_of live)
+key=$(bs generation | cut -d' ' -f2)
+digest=$(sha256sum <"$test_tmp/esp/EFI/Linux/$live" | cut -d' ' -f1)
+published=$(cat "$test_tmp/store/published/$live.key")
+printf 'format=2\nphase=active\ncleanup_step=retired\nproved_key=%s\nlive_trial_entry=%s\nlive_trial_digest=%s\nlive_trial_armed=1\n' "$key" "$live" "$digest" >"$test_tmp/store/state"
+add_snapshot "$test_tmp/top/@" 21 live
+sync_boot
+[[ $(cat "$test_tmp/store/published/$live.key") == "$published" && $(sha256sum <"$test_tmp/esp/EFI/Linux/$live" | cut -d' ' -f1) == "$digest" ]] && ! grep -q 'snapshot-21' "$test_tmp/store/entries" &&
+  grep -q "^omarchy	$live	" "$test_tmp/store/entries" || fail "the armed live image and its entries stay as they were armed" "$(cat "$test_tmp/store/entries")"
+printf 'format=2\nphase=active\ncleanup_step=retired\ntidy=1\n' >"$test_tmp/store/state"
+sync_boot
+[[ $(cat "$test_tmp/store/published/$live.key") != "$published" ]] && grep -q 'snapshot-21' "$test_tmp/store/entries" ||
+  fail "once the switch has tidied, the snapshot is added" "$(cat "$test_tmp/store/entries")"
+pass "the live image armed for its own boot keeps its bytes until that boot is checked, and gains new snapshots after"
+
 # Every image's digest is journaled before it is published, for a rolled-back
 # switch to recognise it by its bytes; pruning drops the journal with it.
 new_machine
