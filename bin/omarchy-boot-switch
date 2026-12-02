@@ -677,7 +677,6 @@ drop_unbootable_snapshots() {
 
 finalize() {
   local step hooks_dir=${PACMAN_HOOKS_DIR:-/etc/pacman.d/hooks}
-  local boot_defaults=${BOOT_DEFAULTS:-${OMARCHY_PATH:-/usr/share/omarchy}/default/boot}
   step=$(state_get final_step)
 
   if [[ -z $step || $step == "packages-started" ]]; then
@@ -687,16 +686,11 @@ finalize() {
     # Recorded before the transaction: once it has started, Limine may be
     # gone, and revert must not run.
     state_set final_step packages-started
-    # Remove the trial hook before pacman installs omarchy-boot-systemd's
-    # 90-mkinitcpio-install.hook; otherwise removing limine-mkinitcpio-hook
-    # triggers both hooks in the same transaction and rebuilds every kernel twice.
-    rm -f "$hooks_dir/95-omarchy-boot-trial.hook"
     # Installing it removes the Limine packages it conflicts with; their
-    # pacman hook is replaced by the one this package owns.
+    # pacman hook is replaced by the one this package owns. Keep the trial hook
+    # on disk until pacman finishes so an interrupted install never leaves a
+    # Limine fallback without it.
     if ! pacman -U --noconfirm --ask=4 "$package"; then
-      if ! omarchy-pkg-present omarchy-boot-systemd && [[ -f $boot_defaults/pacman/95-omarchy-boot-trial.hook ]]; then
-        install -Dm644 "$boot_defaults/pacman/95-omarchy-boot-trial.hook" "$hooks_dir/95-omarchy-boot-trial.hook" || true
-      fi
       notice finishInstallFailed
       return 1
     fi
