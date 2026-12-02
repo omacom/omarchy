@@ -27,7 +27,12 @@ def tr(key, count, *args):
 def text_of(row):
   return " ".join(str(row.get(key) or "") for key in ("app", "summary", "body"))
 
-def classify(text):
+def classify(text, app=""):
+  source = app.lower()
+  if re.search(r"\b(slack|discord|signal|matrix|telegram)\b", source):
+    return "chat"
+  if re.search(r"\b(mail|gmail|thunderbird)\b", source):
+    return "mail"
   lowered = text.lower()
   if re.search(r"\b(mail|email|inbox|gmail|thunderbird)\b", lowered):
     return "mail"
@@ -68,7 +73,7 @@ groups = {"ci": [], "mail": [], "chat": []}
 for row in rows:
   if str(row.get("app") or "") == "omarchy-ml-digest":
     continue
-  kind = classify(text_of(row))
+  kind = classify(text_of(row), str(row.get("app") or ""))
   if kind in groups:
     groups[kind].append(row)
 

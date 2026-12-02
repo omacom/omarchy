@@ -65,7 +65,7 @@ import torch
 want = os.environ["OMARCHY_ML_WANT"]
 index = os.environ["OMARCHY_ML_TORCH_INDEX"]
 if want == "cuda" and not torch.cuda.is_available():
-    sys.exit(f"torch is the CPU build. Reinstall from {index}")
+  sys.exit(f"torch is the CPU build. Reinstall from {index}")
 device = "cuda" if torch.cuda.is_available() else "cpu"
 tensor = torch.ones(2, device=device)
 print(f"ok {torch.__version__} {tensor.device} index {index}")
