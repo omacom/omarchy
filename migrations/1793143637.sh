@@ -30,7 +30,7 @@ read_backend_dropin() {
         printf '%s\n' "__MISSING__"
         return
       fi
-      [[ -f $file && -r $file ]] || { printf '%s\n' "__CUSTOM__"; return; }
+      [[ ! -L $file && -f $file && -r $file ]] || { printf '%s\n' "__CUSTOM__"; return; }
       { grep -v '^[[:space:]]*#' "$file" || true; } | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//'
       ;;
     limine)
@@ -39,7 +39,7 @@ read_backend_dropin() {
         printf '%s\n' "__MISSING__"
         return
       fi
-      [[ -f $file && -r $file ]] || { printf '%s\n' "__CUSTOM__"; return; }
+      [[ ! -L $file && -f $file && -r $file ]] || { printf '%s\n' "__CUSTOM__"; return; }
       active_lines=$(grep -cvE '^[[:space:]]*(#.*)?$' "$file") || true
       if (( active_lines != 1 )); then
         printf '%s\n' "__CUSTOM__"
@@ -57,7 +57,7 @@ read_backend_dropin() {
 # rewrite. Replace only when every managed file is absent or holds a known
 # Omarchy-written value (pre-7.3-3 1790984600 drop-in, post-7.3-3 n1x.sh
 # default, or already ProArt). Preserve any administrator override, including
-# emptied/commented opt-out files, custom entries, or dual-loader divergence.
+# emptied/commented opt-out files, symlinks, or custom entries.
 needs_write=false
 has_legacy_usb4_release=false
 
@@ -105,13 +105,13 @@ if [[ $has_legacy_usb4_release == "true" ]]; then
 fi
 
 if [[ $needs_write == "true" ]]; then
-  sudo env PATH="$PATH" omarchy-boot-cmdline set 00-omarchy-n1x-usb4 "$proart_params"
+  sudo omarchy-boot-cmdline set 00-omarchy-n1x-usb4 "$proart_params"
 fi
 
 # The bus numbers and windows are kernel parameters, so rebuild once. The
 # marker keeps another user's run from repeating it, while a missing marker
 # still retries an interrupted rebuild.
-if ! sudo env PATH="$PATH" omarchy-boot-rebuild; then
+if ! sudo omarchy-boot-rebuild; then
   echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
   exit 1
 fi
