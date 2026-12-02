@@ -898,4 +898,3 @@ if grep -qE 'QQmlVMEMetaObject: Internal error|exception occurred during delayed
   fail "tearing down the agents panel leaves no delayed QML exception"
 fi
 pass "tearing down the agents panel leaves no delayed QML exception"
-
