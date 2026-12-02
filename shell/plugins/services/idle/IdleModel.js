@@ -6,10 +6,11 @@ function secondsFromConfig(value, fallback) {
 
 // 0 means the action is disabled, not "fire immediately". min(0, 300) would
 // otherwise make IdleMonitor report idle as soon as an inhibitor is released.
-function firstIdleTimeout(screensaverSeconds, lockSeconds) {
+function firstIdleTimeout(screensaverSeconds, lockSeconds, suspendSeconds) {
   var times = []
   if (screensaverSeconds > 0) times.push(screensaverSeconds)
   if (lockSeconds > 0) times.push(lockSeconds)
+  if (suspendSeconds > 0) times.push(suspendSeconds)
   if (times.length === 0) return 0
   var min = times[0]
   for (var i = 1; i < times.length; i++) {
