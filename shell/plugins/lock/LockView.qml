@@ -479,8 +479,13 @@ Item {
       cursorShape: Qt.PointingHandCursor
       // Hover stops here, so the pointer over a button counts as activity
       // the same as over the background.
-      onEntered: root.wakeRequested()
-      onPositionChanged: root.wakeRequested()
+      property var lastHoverPosition: null
+      onExited: lastHoverPosition = null
+      onPositionChanged: function(mouse) {
+        var previous = lastHoverPosition
+        lastHoverPosition = Qt.point(mouse.x, mouse.y)
+        if (previous && (previous.x !== mouse.x || previous.y !== mouse.y)) root.wakeRequested()
+      }
       onClicked: root.requestPower(button.action)
     }
   }

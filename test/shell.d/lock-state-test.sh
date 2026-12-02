@@ -75,6 +75,27 @@ assertEqual(lock.fingerprintPaused, false, 'a real wake resumes fingerprint')
 blankThenReturn()
 assertEqual(lock.idleBlankTimer.running, true, 'a real wake restores the one reblank allowance')
 
+// A refused logind action keeps update reminders; acceptance clears them.
+const powerBlock = serviceQml.match(/id: powerProcess[\s\S]*?stderr: StdioCollector/)[0]
+const powerCommand = powerBlock.match(/: (\["bash", "-c",[^\n]+\])/)[1]
+const scratch = fs.mkdtempSync(path.join(require('os').tmpdir(), 'lock-power-'))
+try {
+  const bin = path.join(scratch, 'bin')
+  const state = path.join(scratch, '.local/state/omarchy')
+  fs.mkdirSync(bin)
+  fs.mkdirSync(state, { recursive: true })
+  fs.writeFileSync(path.join(bin, 'systemctl'), '#!/bin/bash\nexit "${POWER_EXIT:-0}"\n', { mode: 0o755 })
+  const command = require('vm').runInNewContext(powerCommand, { action: 'reboot' })
+  for (const status of ['1', '0']) {
+    for (const name of ['reboot-required', 'restart-network-required']) fs.writeFileSync(path.join(state, name), '')
+    require('child_process').spawnSync(command[0], Array.from(command).slice(1), {
+      env: { ...process.env, HOME: scratch, POWER_EXIT: status, PATH: bin + ':' + path.join(root, 'bin') + ':' + process.env.PATH }
+    })
+    assertEqual(fs.existsSync(path.join(state, 'reboot-required')), status === '1', 'reboot reminder is kept only when the power action fails')
+    assertEqual(fs.existsSync(path.join(state, 'restart-network-required')), status === '1', 'service restart reminder is kept only when the power action fails')
+  }
+} finally { fs.rmSync(scratch, { recursive: true, force: true }) }
+
 const lockViewQml = fs.readFileSync(path.join(root, 'shell/plugins/lock/LockView.qml'), 'utf8')
 const positionHandler = lockViewQml.match(/onPositionChanged: (function\(mouse\) \{[\s\S]*?\n      \}|[^\n]+)/)[1]
 const hover = { lastHoverPosition: null, Qt: { point: (x, y) => ({ x, y }) }, wakes: 0 }
@@ -88,6 +109,17 @@ position({ x: 40, y: 40 })
 assertEqual(hover.wakes, 0, 'initial and repeated positions on a rebuilt surface do not wake the lock')
 position({ x: 41, y: 40 })
 assertEqual(hover.wakes, 1, 'pointer movement on the lock surface still wakes the lock')
+
+const buttonBlock = lockViewQml.slice(lockViewQml.indexOf('id: buttonMouse'))
+const buttonHandler = buttonBlock.match(/onPositionChanged: (function\(mouse\) \{[\s\S]*?\n      \}|[^\n]+)/)[1]
+const buttonHover = { lastHoverPosition: null, Qt: hover.Qt, root: hover.root }
+const buttonPosition = require('vm').runInNewContext(`(${buttonHandler})`, buttonHover)
+buttonPosition({ x: 10, y: 10 })
+buttonPosition({ x: 10, y: 10 })
+assertEqual(hover.wakes, 1, 'a stationary pointer over a rebuilt power button does not wake the lock')
+buttonPosition({ x: 11, y: 10 })
+assertEqual(hover.wakes, 2, 'moving over a power button wakes the lock')
+hover.wakes = 1
 
 const textChanged = lockViewQml.match(/onTextChanged: \{([\s\S]*?)\n        \}/)[1]
 const textChange = require('vm').runInNewContext(`(function(text) {${textChanged}})`, { root: hover.root })

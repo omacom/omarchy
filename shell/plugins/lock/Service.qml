@@ -936,14 +936,14 @@ Item {
 
   // Never a password prompt: the polkit agent cannot show through the lock,
   // so an action logind would ask for fails here instead of hanging. The
-  // reboot-required state is cleared on the way out as omarchy-system does,
-  // before the session can be stopped under this process.
+  // Restart reminders stay until logind accepts the action. A refused action
+  // must leave the pending reminders intact.
   Process {
     id: powerProcess
     property string action: ""
     command: action === "suspend"
       ? ["systemctl", "suspend", "--no-ask-password"]
-      : ["bash", "-c", "omarchy-state clear 're*-required'; exec systemctl \"$1\" --no-wall --no-ask-password", "_", action === "reboot" ? "reboot" : "poweroff"]
+      : ["bash", "-c", "systemctl \"$1\" --no-wall --no-ask-password && omarchy-state clear 're*-required'", "_", action === "reboot" ? "reboot" : "poweroff"]
     stderr: StdioCollector { id: powerStderr; waitForEnd: true }
     onExited: function(exitCode) {
       if (root.powerAction !== action) return
