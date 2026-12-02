@@ -877,6 +877,7 @@ rm -f "$accounts/claude/events/.credentials.json"
 OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
   omarchy-agent-account-add --events --reauth events claude </dev/null >"$test_tmp/reauth-output"
 grep -qx "@@omarchy done Signed in to Claude again." "$test_tmp/reauth-output" || fail "--reauth reports the sign-in" "$(cat "$test_tmp/reauth-output")"
+grep "ready again" "$notifications" | grep -qv -- "--exec" || fail "--reauth of an account sessions don't use offers no click to start the agent" "$(cat "$notifications")"
 [[ -s $accounts/claude/events/.credentials.json ]] || fail "--reauth signs in to the account's own home"
 [[ $(omarchy-agent-account-list claude --json | jq '.[0].accounts | length') == "$before" ]] || fail "--reauth adds no account"
 grep -qx -- "--private https://claude.com/oauth/authorize" "$OMARCHY_TEST_BROWSER_LOG" || fail "--reauth of an added account uses a private window"

@@ -125,8 +125,8 @@ default_if_unset() {
 }
 
 # A first sign-in announces the agent as ready, an added account that it's
-# ready for more, and signing in again that it's ready again; clicking any of
-# them starts one. An added account that sessions couldn't switch to says so.
+# ready for more, and signing in again that it's ready again; clicking one
+# starts the agent. An added account that sessions couldn't switch to says so.
 # Each stays up until it's clicked or closed: the sign-in finishes in the
 # browser, where a toast that leaves on its own goes unseen.
 finish() {
@@ -151,9 +151,14 @@ finish() {
         "$(omarchy-i18n agents.readyForMore "$ready_name")" "$(omarchy-i18n agents.readyForMoreBody "$3")" \
         --exec omarchy-agent --agent "$harness" --app-id="org.omarchy.$harness"
     elif [[ ${2:-} == "again" ]]; then
+      # A click starts the agent only when sessions use the renewed account;
+      # otherwise it would start on another one.
+      start=()
+      if [[ $3 == "1" ]]; then
+        start=(--exec omarchy-agent --agent "$harness" --app-id="org.omarchy.$harness")
+      fi
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
-        "$(omarchy-i18n agents.readyAgain "$ready_name")" "$(omarchy-i18n agents.readyAgainBody)" \
-        --exec omarchy-agent --agent "$harness" --app-id="org.omarchy.$harness"
+        "$(omarchy-i18n agents.readyAgain "$ready_name")" "$(omarchy-i18n agents.readyAgainBody)" "${start[@]}"
     else
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.addedNotSelectedTitle "$3")" "$(omarchy-i18n agents.addedNotSelectedBody)"
@@ -463,7 +468,7 @@ if [[ -n $reauth ]]; then
   fi
 
   omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 &
-  finish "$(omarchy-i18n agents.signedInAgain "$name")" again
+  finish "$(omarchy-i18n agents.signedInAgain "$name")" again "$(cut -f3 <<<"$found")"
   exit 0
 fi
 
