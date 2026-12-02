@@ -4,8 +4,8 @@
 # omarchy:requires-sudo=true
 
 set -euo pipefail
-echo "Removing Tailscale..."
 
+echo "Removing Tailscale..."
 
 # Authenticate before any teardown, with a command: sudo -v prompts even under passwordless sudo.
 # Keep actual Ctrl+C distinct from authentication or sudo-policy failures.
@@ -19,7 +19,10 @@ daemon_load=$(systemctl show --property=LoadState --value tailscaled.service)
 
 tailscale down 2>/dev/null || true
 systemctl --user disable --now omarchy-tailscale-receive.service 2>/dev/null || true
-if [[ $daemon_load != not-found ]]; then
+if [[ $daemon_load == "not-found" ]]; then
+  # Disable can remove a stale enablement link even when there is no unit to stop.
+  sudo systemctl disable tailscaled.service 2>/dev/null || true
+else
   sudo systemctl disable --now tailscaled.service
 fi
 omarchy-plugin-disable omarchy.tailscale || true

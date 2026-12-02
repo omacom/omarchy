@@ -20,6 +20,9 @@ fi
 if [[ ${DAEMON_DISABLE_FAIL:-} == 1 && $* == "systemctl disable --now tailscaled.service" ]]; then
   exit 2
 fi
+if [[ ${UNIT_MISSING:-} == 1 && $* == "systemctl disable tailscaled.service" ]]; then
+  exit 1
+fi
 if [[ ${SUDO_FAIL:-} == 1 ]]; then
   exit 1
 fi
@@ -58,6 +61,7 @@ EOF
 cat >"$mock_path/omarchy-pkg-drop" <<'EOF'
 #!/bin/bash
 printf 'pkg-drop %s\n' "$*" >>"$TEST_TMP/calls"
+[[ ${PKG_DROP_FAIL:-} != 1 ]]
 EOF
 
 chmod +x "$mock_path"/*
@@ -101,11 +105,20 @@ pass "plugin disable failure does not strand a half-removed Tailscale"
 status=0
 UNIT_MISSING=1 run_remove || status=$?
 (( status == 0 )) || fail "missing daemon unit must not block removal" "status=$status"
-if grep -q 'sudo systemctl disable' "$test_tmp/calls"; then
-  fail "missing daemon unit must not be disabled"
+if grep -q 'sudo systemctl disable --now' "$test_tmp/calls"; then
+  fail "removal must not try to stop a missing daemon unit"
 fi
+grep -qx 'sudo systemctl disable tailscaled.service' "$test_tmp/calls" || fail "removal still tries to clear stale enablement"
 grep -qx 'pkg-drop tailscale' "$test_tmp/calls" || fail "missing daemon unit must still remove the package"
 pass "a missing daemon unit still permits full removal"
+
+if PKG_DROP_FAIL=1 run_remove; then
+  fail "a failed package drop must make Tailscale removal fail"
+fi
+if grep -qx 'Tailscale has been removed.' "$test_tmp/out"; then
+  fail "a failed package drop must not print a success message"
+fi
+pass "Tailscale removal reports a failed package drop"
 
 status=0
 DAEMON_DISABLE_FAIL=1 run_remove || status=$?
