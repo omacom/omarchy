@@ -99,15 +99,38 @@ validate_browser_override() {
   esac
 }
 
-profile_owner() {
-  local marker="$1/.omarchy-profile" line
+profile_field() {
+  local marker="$1/.omarchy-profile" key="$2" line
   [[ -r $marker ]] || return 1
   while IFS= read -r line || [[ -n $line ]]; do
-    if [[ $line == owner=* ]]; then
-      printf '%s' "${line#owner=}"
+    if [[ $line == "${key}="* ]]; then
+      printf '%s' "${line#"${key}="}"
       return 0
     fi
   done <"$marker"
+  return 1
+}
+
+profile_matches_owner() {
+  local profile_dir=$1 app_name=$2 browser_key=$3 owner="" recorded_browser=""
+  owner=$(profile_field "$profile_dir" "owner" || true)
+  [[ $owner == "$app_name" ]] || return 1
+  recorded_browser=$(profile_field "$profile_dir" "browser" || true)
+  if [[ -n $recorded_browser && -n $browser_key && $recorded_browser != "$browser_key" ]]; then
+    return 1
+  fi
+  return 0
+}
+
+profile_from_desktop() {
+  local file=$1 exec_line
+  [[ -f $file ]] || return 1
+  exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
+  if [[ $exec_line == *omarchy-launch-webapp* ]] &&
+    [[ $exec_line =~ --profile(=|[[:space:]]+)\"?([a-z0-9][a-z0-9-]*)\"?([[:space:]]|$) ]]; then
+    printf '%s' "${BASH_REMATCH[2]}"
+    return 0
+  fi
   return 1
 }
 
@@ -132,13 +155,41 @@ profile_used_by_other_launcher() {
 }
 
 allocate_isolated_profile() {
-  local base_slug=$1 app_name=$2 data_dir=$3 own_desktop=$4
-  local default_profile="" candidate=$base_slug suffix=2 owner=""
+  local base_slug=$1 app_name=$2 data_dir=$3 browser_key=$4 own_desktop=$5
+  local default_profile="" existing="" dir="" name="" candidate=$base_slug suffix=2
 
   if [[ -r $DEFAULT_PROFILE_FILE ]]; then
     read -r default_profile <"$DEFAULT_PROFILE_FILE" || true
   fi
 
+  # 1. Reuse the profile already pinned on this app's existing launcher if this
+  # app owns it and no other launcher or default-profile setting shares it.
+  if [[ -n $data_dir ]] && existing=$(profile_from_desktop "$own_desktop"); then
+    if [[ $existing != "default" && $existing != "${default_profile:-}" && -d "$data_dir/$existing" ]] &&
+      profile_matches_owner "$data_dir/$existing" "$app_name" "$browser_key" &&
+      ! profile_used_by_other_launcher "$existing" "$own_desktop"; then
+      printf '%s' "$existing"
+      return 0
+    fi
+  fi
+
+  # 2. Otherwise reuse any existing profile in this browser's data dir already
+  # owned by this app (e.g. a previous collision-suffixed profile like work-2).
+  if [[ -n $data_dir && -d $data_dir ]]; then
+    for dir in "$data_dir"/*/; do
+      [[ -d $dir ]] || continue
+      name=$(basename "$dir")
+      [[ $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || continue
+      [[ $name == "default" || $name == "${default_profile:-}" ]] && continue
+      if profile_matches_owner "$dir" "$app_name" "$browser_key" &&
+        ! profile_used_by_other_launcher "$name" "$own_desktop"; then
+        printf '%s' "$name"
+        return 0
+      fi
+    done
+  fi
+
+  # 3. No existing owned profile: allocate the first collision-free slug.
   while true; do
     local conflict=false
 
@@ -147,8 +198,7 @@ allocate_isolated_profile() {
     elif profile_used_by_other_launcher "$candidate" "$own_desktop"; then
       conflict=true
     elif [[ -n $data_dir && -e "$data_dir/$candidate" ]]; then
-      owner=$(profile_owner "$data_dir/$candidate" || true)
-      if [[ $owner != "$app_name" ]]; then
+      if ! profile_matches_owner "$data_dir/$candidate" "$app_name" "$browser_key"; then
         conflict=true
       fi
     fi
@@ -350,17 +400,20 @@ fi
 
 DESKTOP_FILE="$DESKTOP_DIR/$APP_NAME.desktop"
 webapp_data_dir=""
+webapp_browser_key=""
 if [[ $ISOLATED == "true" || -n $PROFILE ]]; then
   if [[ -n $BROWSER_OVERRIDE ]]; then
     webapp_data_dir=$(omarchy-cmd-webapp-browser --data-dir "$BROWSER_OVERRIDE" 2>/dev/null || true)
+    webapp_browser_key=$(omarchy-cmd-webapp-browser --key "$BROWSER_OVERRIDE" 2>/dev/null || true)
   else
     webapp_data_dir=$(omarchy-cmd-webapp-browser --data-dir 2>/dev/null || true)
+    webapp_browser_key=$(omarchy-cmd-webapp-browser --key 2>/dev/null || true)
   fi
 fi
 
 if [[ $ISOLATED == "true" ]]; then
   base_slug=$(normalize_profile_name "$APP_NAME")
-  PROFILE=$(allocate_isolated_profile "$base_slug" "$APP_NAME" "$webapp_data_dir" "$DESKTOP_FILE")
+  PROFILE=$(allocate_isolated_profile "$base_slug" "$APP_NAME" "$webapp_data_dir" "$webapp_browser_key" "$DESKTOP_FILE")
 elif [[ -n $PROFILE ]]; then
   PROFILE=$(normalize_profile_name "$PROFILE")
 fi
@@ -410,7 +463,10 @@ fi
 if [[ -n $PROFILE && -n $webapp_data_dir ]]; then
   mkdir -p "$webapp_data_dir/$PROFILE"
   if [[ $ISOLATED == "true" ]]; then
-    printf 'owner=%s\n' "$APP_NAME" >"$webapp_data_dir/$PROFILE/.omarchy-profile"
+    {
+      printf 'owner=%s\n' "$APP_NAME"
+      [[ -n $webapp_browser_key ]] && printf 'browser=%s\n' "$webapp_browser_key"
+    } >"$webapp_data_dir/$PROFILE/.omarchy-profile"
   elif [[ ! -f "$webapp_data_dir/$PROFILE/.omarchy-profile" ]]; then
     : >"$webapp_data_dir/$PROFILE/.omarchy-profile"
   fi

@@ -9,15 +9,36 @@ ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 OLD_ICON_DIR="$HOME/.local/share/applications/icons"
 DEFAULT_PROFILE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/webapp-profile"
 
-profile_owner() {
-  local marker="$1/.omarchy-profile" line
+profile_field() {
+  local marker="$1/.omarchy-profile" key="$2" line
   [[ -r $marker ]] || return 1
   while IFS= read -r line || [[ -n $line ]]; do
-    if [[ $line == owner=* ]]; then
-      printf '%s' "${line#owner=}"
+    if [[ $line == "${key}="* ]]; then
+      printf '%s' "${line#"${key}="}"
       return 0
     fi
   done <"$marker"
+  return 1
+}
+
+profile_still_referenced() {
+  local wanted="$1" dir file exec_line
+  local dirs=("$APP_DIR")
+  local home_apps="$HOME/.local/share/applications"
+  local xdg_apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  [[ $home_apps != "${APP_DIR%/}" ]] && dirs+=("$home_apps")
+  [[ $xdg_apps != "${APP_DIR%/}" && $xdg_apps != "$home_apps" ]] && dirs+=("$xdg_apps")
+
+  for dir in "${dirs[@]}"; do
+    [[ -d $dir ]] || continue
+    while IFS= read -r -d '' file; do
+      exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
+      if [[ $exec_line == *omarchy-launch-webapp* ]] &&
+        [[ $exec_line =~ --profile(=|[[:space:]]+)\"?${wanted}\"?([[:space:]]|$) ]]; then
+        return 0
+      fi
+    done < <(find "$dir" -name '*.desktop' -print0 2>/dev/null)
+  done
   return 1
 }
 
@@ -40,6 +61,12 @@ if [[ -r $DEFAULT_PROFILE_FILE ]]; then
   read -r default_profile <"$DEFAULT_PROFILE_FILE" || true
 fi
 
+candidate_apps=()
+candidate_profiles=()
+candidate_browsers=()
+
+# Remove all launchers first so reference checks accurately reflect any
+# remaining launchers in nested directories, custom wrappers, or other XDG dirs.
 for file in "${webapp_desktop_files[@]}"; do
   app_name=$(basename "$file" .desktop)
   icon_name=$(printf '%s\n' "$app_name" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
@@ -58,19 +85,39 @@ for file in "${webapp_desktop_files[@]}"; do
   [[ -n $icon_name ]] && rm -f "$ICON_DIR/$icon_name.png"
   rm -f "$ICON_DIR/$app_name.png" "$OLD_ICON_DIR/$app_name.png"
 
-  if [[ -n $app_profile && $app_profile != "default" && $app_profile != "${default_profile:-}" && $app_profile =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
-    if [[ -n $app_browser ]]; then
-      data_dir=$(omarchy-cmd-webapp-browser --data-dir "$app_browser" 2>/dev/null || true)
-    else
-      data_dir=$(omarchy-cmd-webapp-browser --data-dir 2>/dev/null || true)
-    fi
+  if [[ -n $app_profile ]]; then
+    candidate_apps+=("$app_name")
+    candidate_profiles+=("$app_profile")
+    candidate_browsers+=("$app_browser")
+  fi
+done
 
-    profile_dir="$data_dir/$app_profile"
-    if [[ -n $data_dir && -d $profile_dir ]]; then
-      owner=$(profile_owner "$profile_dir" || true)
-      if [[ $owner == "$app_name" ]]; then
-        rm -rf "$profile_dir"
-      fi
+for i in "${!candidate_profiles[@]}"; do
+  app_name=${candidate_apps[$i]}
+  app_profile=${candidate_profiles[$i]}
+  app_browser=${candidate_browsers[$i]}
+
+  if [[ $app_profile == "default" || $app_profile == "${default_profile:-}" || ! $app_profile =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+    continue
+  fi
+  if profile_still_referenced "$app_profile"; then
+    continue
+  fi
+
+  if [[ -n $app_browser ]]; then
+    data_dir=$(omarchy-cmd-webapp-browser --data-dir "$app_browser" 2>/dev/null || true)
+    browser_key=$(omarchy-cmd-webapp-browser --key "$app_browser" 2>/dev/null || true)
+  else
+    data_dir=$(omarchy-cmd-webapp-browser --data-dir 2>/dev/null || true)
+    browser_key=$(omarchy-cmd-webapp-browser --key 2>/dev/null || true)
+  fi
+
+  profile_dir="$data_dir/$app_profile"
+  if [[ -n $data_dir && -d $profile_dir ]]; then
+    owner=$(profile_field "$profile_dir" "owner" || true)
+    recorded_browser=$(profile_field "$profile_dir" "browser" || true)
+    if [[ $owner == "$app_name" && (-z $recorded_browser || $recorded_browser == "$browser_key") ]]; then
+      rm -rf "$profile_dir"
     fi
   fi
 done

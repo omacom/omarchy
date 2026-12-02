@@ -265,9 +265,23 @@ grep -Fxq 'Exec=omarchy-launch-webapp "https://app.example.com/" --profile="work
   fail "isolated app colliding with existing shared profile allocates a distinct slug" "$(cat "$work_iso_desktop")"
 grep -Fxq 'owner=Work' "$expected_data/work-2/.omarchy-profile" ||
   fail "allocated isolated profile records its app owner"
+grep -Fxq 'browser=brave-origin' "$expected_data/work-2/.omarchy-profile" ||
+  fail "allocated isolated profile records its browser key"
+
+# Reinstalling "Work" after the unused shared "work" profile is deleted must
+# reuse its existing owned "work-2" profile instead of switching to "work".
+OMARCHY_REMOVE_NOTIFY=false run_cmd omarchy-webapp-profile remove work
+run_cmd omarchy-webapp-install --isolated "Work" "https://app.example.com/" webapp >/dev/null
+grep -Fxq 'Exec=omarchy-launch-webapp "https://app.example.com/" --profile="work-2"' "$work_iso_desktop" ||
+  fail "reinstalling an isolated app reuses its existing owned profile" "$(cat "$work_iso_desktop")"
+[[ ! -d "$expected_data/work" ]] ||
+  fail "reinstalling an isolated app does not create a fresh competing profile"
 OMARCHY_REMOVE_NOTIFY=false run_cmd omarchy-webapp-remove "Work"
 [[ ! -d "$expected_data/work-2" ]] || fail "removing isolated Work cleans up work-2"
-[[ -d "$expected_data/work" ]] || fail "removing isolated Work preserves shared work profile"
+
+# Recreate shared work profile for subsequent tests.
+mkdir -p "$expected_data/work"
+: >"$expected_data/work/.omarchy-profile"
 
 # Two isolated apps whose names slugify identically ("My Mail" and "My+Mail")
 # must get distinct profiles so they never share sign-ins.
@@ -333,12 +347,22 @@ OMARCHY_REMOVE_NOTIFY=false run_cmd omarchy-webapp-profile remove my-work
 [[ ! -d "$expected_data/work" && ! -d "$expected_data/my-work" ]] || fail "explicit profile remove deletes unused profiles"
 pass "default profile transitions keep StartupWMClass aligned and protect active defaults"
 
-# --- 9. remove-all preserves shared profiles while cleaning isolated ones ---
+# --- 9. remove-all preserves shared and still-referenced profiles while cleaning unused isolated ones ---
 
 run_cmd omarchy-webapp-install --profile=shared "Docs Shared" "https://docs.google.com/" webapp >/dev/null
 run_cmd omarchy-webapp-install --isolated "Notes Solo" "https://keep.google.com/" webapp >/dev/null
-[[ -d "$expected_data/shared" && -d "$expected_data/notes-solo" ]] ||
-  fail "both shared and isolated profile directories exist before remove-all"
+run_cmd omarchy-webapp-install --isolated "Notes Referenced" "https://keep.google.com/" webapp >/dev/null
+[[ -d "$expected_data/shared" && -d "$expected_data/notes-solo" && -d "$expected_data/notes-referenced" ]] ||
+  fail "shared and isolated profile directories exist before remove-all"
+
+# A launcher outside APP_DIR (in XDG_DATA_HOME/applications) referencing
+# notes-referenced must protect it during bulk removal of HOME/.local/share/applications.
+cat >"$xdg_data/applications/Notes Extra.desktop" <<'EOF'
+[Desktop Entry]
+Name=Notes Extra
+Exec=omarchy-launch-webapp "https://keep.google.com/" --profile="notes-referenced"
+Type=Application
+EOF
 
 run_cmd omarchy-webapp-remove-all "$home/.local/share/applications" >/dev/null
 [[ ! -e "$home/.local/share/applications/Docs Shared.desktop" ]] ||
@@ -348,5 +372,8 @@ run_cmd omarchy-webapp-remove-all "$home/.local/share/applications" >/dev/null
 [[ -d "$expected_data/shared" ]] ||
   fail "remove-all preserves shared named profiles"
 [[ ! -d "$expected_data/notes-solo" ]] ||
-  fail "remove-all cleans up isolated per-app profiles"
-pass "omarchy-webapp-remove-all cleans isolated profiles and preserves shared profiles"
+  fail "remove-all cleans up unreferenced isolated per-app profiles"
+[[ -d "$expected_data/notes-referenced" ]] ||
+  fail "remove-all preserves isolated profile still referenced by a remaining launcher"
+rm -f "$xdg_data/applications/Notes Extra.desktop"
+pass "omarchy-webapp-remove-all cleans only unreferenced isolated profiles and preserves shared or referenced ones"

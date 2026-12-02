@@ -44,12 +44,12 @@ extract_exec_flag() {
   fi
 }
 
-profile_owner() {
-  local marker="$1/.omarchy-profile" line
+profile_field() {
+  local marker="$1/.omarchy-profile" key="$2" line
   [[ -r $marker ]] || return 1
   while IFS= read -r line || [[ -n $line ]]; do
-    if [[ $line == owner=* ]]; then
-      printf '%s' "${line#owner=}"
+    if [[ $line == "${key}="* ]]; then
+      printf '%s' "${line#"${key}="}"
       return 0
     fi
   done <"$marker"
@@ -122,14 +122,17 @@ if [[ -n $app_profile && $app_profile != "default" && $app_profile =~ ^[a-z0-9][
   if [[ ${default_profile:-} != "$app_profile" ]] && ! profile_still_referenced "$app_profile"; then
     if [[ -n $app_browser ]]; then
       data_dir=$(omarchy-cmd-webapp-browser --data-dir "$app_browser" 2>/dev/null || true)
+      browser_key=$(omarchy-cmd-webapp-browser --key "$app_browser" 2>/dev/null || true)
     else
       data_dir=$(omarchy-cmd-webapp-browser --data-dir 2>/dev/null || true)
+      browser_key=$(omarchy-cmd-webapp-browser --key 2>/dev/null || true)
     fi
 
     profile_dir="$data_dir/$app_profile"
     if [[ -n $data_dir && -d $profile_dir ]]; then
-      owner=$(profile_owner "$profile_dir" || true)
-      if [[ $owner == "$APP_NAME" ]]; then
+      owner=$(profile_field "$profile_dir" "owner" || true)
+      recorded_browser=$(profile_field "$profile_dir" "browser" || true)
+      if [[ $owner == "$APP_NAME" && (-z $recorded_browser || $recorded_browser == "$browser_key") ]]; then
         rm -rf "$profile_dir"
       fi
     fi
