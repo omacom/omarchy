@@ -230,6 +230,14 @@ rendered=$(keybindings "$menu" "$tmpdir/cache-first")
 rm "$stub_bin/devices.json"
 grep -q 'SUPER + K  *→ Keybindings' <<<"$rendered" ||
   fail "the first layout still names its own keys" "$rendered"
+
+# Two keyboards on different groups: which one is typed on is unknown, so the
+# letters keep their Latin names.
+echo '{"keyboards": [{"name": "laptop-keyboard", "main": true, "layout": "us,gr", "variant": "", "active_layout_index": 0}, {"name": "usb-keyboard", "main": false, "layout": "us,gr", "variant": "", "active_layout_index": 1}]}' >"$stub_bin/devices.json"
+rendered=$(keybindings "$menu" "$tmpdir/cache-disagree")
+rm "$stub_bin/devices.json"
+grep -q 'SUPER + K  *→ Keybindings' <<<"$rendered" ||
+  fail "keyboards on different layouts leave the letters Latin" "$rendered"
 pass "a letter chord is named after the active layout"
 
 # A chord refused for width opens a row of its own, and the next chord tries

@@ -15,6 +15,9 @@ declare -A LUA_BIND_ARG_MAP
 # fixed platform root, which no environment variable moves.
 key_names_file=/usr/share/omarchy-platform/key-names
 
+# The active layout, read once per run by output_binding_records.
+active_layout=""
+
 # The leading layout and variant, which Hyprland resolves bindings against.
 # Only names XKB could know pass, since they end up on a command line.
 leading_keyboard() {
@@ -690,8 +693,8 @@ dedupe_binding_records() {
 # binds are matched by symbol: then a letter chord follows the active layout
 # and the leading layout is the one that names it. Like the bar's layout
 # indicator, leave out the virtual keyboard and the buttons Hyprland reports as
-# keyboards, and read the one furthest along, since only the one being typed on
-# advances through the list.
+# keyboards. When the keyboards left disagree on the group, which one is being
+# typed on is unknown, so name nothing after it.
 active_keyboard() {
   local by_symbol layout variant
 
@@ -703,7 +706,7 @@ active_keyboard() {
   IFS=$'\t' read -r layout variant < <(
     hyprctl -j devices 2>/dev/null | jq -r '
       [.keyboards[] | select(.name | test("^(hl-virtual-keyboard|power-button|sleep-button|lid-switch|video-bus)|(-wmi-hotkeys|-wireless-radio-control)(-[0-9]+)?$") | not)]
-      | max_by(.active_layout_index // 0) | select(. != null)
+      | select(length > 0 and ([.[].active_layout_index // 0] | unique | length) == 1) | .[0]
       | .active_layout_index as $group | select($group > 0)
       | [(.layout | split(",")[$group] // ""), (.variant | split(",")[$group] // "")] | @tsv
     ' 2>/dev/null
@@ -725,7 +728,9 @@ display_active_layout() {
   local lead_layout lead_variant layout variant
 
   { read -r lead_layout; read -r lead_variant; } < <(leading_keyboard)
-  IFS=$'\t' read -r layout variant < <(active_keyboard)
+  # Read once per run in output_binding_records, so the cache key and the
+  # labels saved under it come from the same layout.
+  IFS=$'\t' read -r layout variant <<<"$active_layout"
 
   if [[ -z $layout ]]; then
     cat
@@ -820,7 +825,7 @@ keybindings_cache_key() {
   read -r hash _ < <(
     {
       printf 'v24\n'
-      active_keyboard
+      printf '%s\n' "$active_layout"
       printf '%s\n' "$lang"
       [[ -n $lang ]] && cat "$OMARCHY_PATH/default/i18n/$lang/keybindings.json" 2>/dev/null
       cat "$key_names_file" 2>/dev/null
@@ -866,6 +871,7 @@ refresh_keybindings_cache() {
 output_binding_records() {
   local cache_dir cache_file cache_name
 
+  active_layout=$(active_keyboard)
   cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy"
   cache_name="keybindings-$(keybindings_cache_key).records"
   cache_file="$cache_dir/$cache_name"
