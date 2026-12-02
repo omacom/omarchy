@@ -433,14 +433,20 @@ render_templates() {
       return out line
     }
 
+    function read_error(path) {
+      printf "omarchy-theme-set-templates: failed to read %s: %s\n", path, ERRNO > "/dev/stderr"
+      exit 1
+    }
+
     BEGIN {
-      while ((getline row < value_table) > 0) {
+      while ((status = (getline row < value_table)) > 0) {
         sep = index(row, "\037")
         values[substr(row, 1, sep - 1)] = substr(row, sep + 1)
       }
+      if (status < 0) read_error(value_table)
       close(value_table)
 
-      while ((getline row < mix_table) > 0) {
+      while ((status = (getline row < mix_table)) > 0) {
         split(row, field, "\037")
         value = mix_color(field[4], field[5], field[6])
         if (field[3] == "mix_strip") {
@@ -450,6 +456,7 @@ render_templates() {
         }
         values[field[2]] = value
       }
+      if (status < 0) read_error(mix_table)
       close(mix_table)
 
       for (i = 1; i < ARGC; i += 2) {
@@ -457,7 +464,10 @@ render_templates() {
         output = ARGV[i + 1]
         # RT holds the terminator each line was read with, so a template that
         # ends without a newline renders without one, as sed left it.
-        while ((getline line < template) > 0) printf "%s%s", render(line), RT > output
+        while ((status = (getline line < template)) > 0) {
+          printf "%s%s", render(line), RT > output
+        }
+        if (status < 0) read_error(template)
         close(template)
         close(output)
         # A template with no lines still leaves its output file behind.
