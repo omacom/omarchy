@@ -10,7 +10,7 @@ marker=/var/lib/omarchy/migrations/numlock-initramfs
 if ! grep -q 'omarchy-numlock.*encrypt' /etc/mkinitcpio.conf.d/00-omarchy-hooks.conf 2>/dev/null; then
   exit 0
 fi
-if [[ ! -f /usr/lib/initcpio/hooks/omarchy-numlock || ! -f /usr/lib/initcpio/install/omarchy-numlock ]]; then
+if [[ ! -f /etc/initcpio/hooks/omarchy-numlock || ! -f /etc/initcpio/install/omarchy-numlock ]]; then
   echo "Waiting for the packaged Num Lock initramfs hook"
   exit 75
 fi
