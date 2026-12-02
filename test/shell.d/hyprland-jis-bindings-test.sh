@@ -110,13 +110,36 @@ assert_fires "the JIS + key zooms the Obsidian Flatpak in with Ctrl + ^" \
 # Fcitx never toggles on it (configure --defaults removes it from its keys), so
 # a terminal can always return to direct input first.
 prefix="CTRL + SPACE"
-direct=$'non_consuming\nexec timeout 0.3 fcitx5-remote --check -c'
+direct=$'non_consuming\nexec timeout -s KILL 0.3 fcitx5-remote --check -c'
 assert_fires "the terminal prefix switches to direct input" "$direct" "$prefix" "com.mitchellh.ghostty" "terminal*"
 assert_fires "the prefix leaves input alone outside terminals" "non_consuming" "$prefix" "chromium" "browser"
 for layout in us kr; do
   TEST_LAYOUT="$layout" assert_fires "the terminal prefix works with $layout keyboards too" "$direct" "$prefix" "foot" "terminal"
 done
 TEST_KEYBOARD_ONLY=true assert_fires "keyboard-only profiles use the same prefix bind" "$direct" "$prefix" "foot" "terminal"
+
+# Hyprland blocks SIGTERM and its Lua children inherit that, so the prefix bind
+# must still give up on a hung Fcitx instead of freezing the compositor.
+mkdir -p "$test_dir/bin"
+printf '#!/bin/bash\nexec sleep 30\n' >"$test_dir/bin/fcitx5-remote"
+chmod +x "$test_dir/bin/fcitx5-remote"
+started=$EPOCHREALTIME
+PATH="$test_dir/bin:$PATH" OMARCHY_PATH="$ROOT" timeout -s KILL 5 env --block-signal=TERM lua - 2>/dev/null <<'LUA' ||
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+require("default.hypr.helpers")
+
+local binds = {}
+o.bind = function(keys, description, dispatcher) binds[keys] = dispatcher end
+hl = { get_active_window = function() return { tags = { "terminal" } } end }
+
+require("default.hypr.bindings.input-method")
+binds["CTRL + SPACE"]()
+LUA
+  fail "the terminal prefix gives up on a hung Fcitx with SIGTERM blocked" "the bind never returned"
+elapsed_ms=$(( (${EPOCHREALTIME/./} - ${started/./}) / 1000 ))
+(( elapsed_ms < 2000 )) ||
+  fail "the terminal prefix gives up on a hung Fcitx with SIGTERM blocked" "took ${elapsed_ms}ms"
+pass "the terminal prefix gives up on a hung Fcitx with SIGTERM blocked"
 
 assert_fires "Super + I cycles configured input independently of custom Fcitx keys" \
   "exec omarchy-input-method cycle" "SUPER + I" "chromium"

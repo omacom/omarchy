@@ -38,6 +38,9 @@ end
 
 -- Hyprland reaps its own children, so os.execute() can't retrieve an exit status
 -- from inside the compositor. Read a marker off stdout instead.
+--
+-- The command blocks Hyprland until it exits and inherits the compositor's
+-- blocked SIGTERM, so a timeout around it must use `timeout -s KILL`.
 function o.shell_succeeds(command)
   -- Subshell, so the redirection covers every command rather than binding to
   -- the last one and letting an earlier one write its own OK into the pipe.
