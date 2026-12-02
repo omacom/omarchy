@@ -10,7 +10,19 @@ Item {
   property string label: ""
 
   readonly property string widgetId: manifest?.id ?? "omarchy.gpu"
-  readonly property bool inBar: shell?.pluginRegistry?.inBar(widgetId) ?? false
+  readonly property bool inBar: isPlaced(shell?.barConfig, widgetId)
+
+  function isPlaced(config, id) {
+    var layout = config?.layout || {}
+    for (var section in layout) {
+      var entries = layout[section]
+      if (!Array.isArray(entries)) continue
+      for (var i = 0; i < entries.length; i++) {
+        if (String(typeof entries[i] === "string" ? entries[i] : entries[i]?.id || "") === id) return true
+      }
+    }
+    return false
+  }
 
   function refresh() {
     if (!statusProc.running) statusProc.running = true

@@ -7,7 +7,7 @@ BarWidget {
   id: root
   moduleName: "omarchy.gpu"
 
-  readonly property var gpuService: bar?.shell?.firstPartyServiceFor("omarchy.gpu")
+  readonly property var gpuService: bar?.shell?.serviceFor(root.moduleName)
   readonly property string label: gpuService ? gpuService.label : ""
 
   visible: label !== ""

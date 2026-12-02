@@ -242,3 +242,12 @@ about=$("$ROOT/bin/omarchy-ml-intent" --print "about system")
 [[ $about == "omarchy-launch-about-custom" ]] ||
   fail "a menu override replaces the shipped action" "$about"
 pass "menu and keys are wired up"
+
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(root + '/shell/plugins/panels/gpu/Service.qml', 'utf8')
+const functionText = source.match(/function isPlaced\([^]*?\n  \}/)[0]
+const isPlaced = new Function(functionText + '; return isPlaced')()
+assert(isPlaced({layout: {right: [{id: 'local.gpu'}]}}, 'local.gpu'), 'a scoped clone detects its own bar placement')
+assert(!isPlaced({layout: {right: [{id: 'omarchy.gpu'}]}}, 'local.gpu'), 'a removed clone does not keep polling')
+JS
