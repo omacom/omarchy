@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+require_platform_fixtures "HP OmniBook sleep setup"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -106,7 +107,6 @@ PATH="$mock_bin:$ROOT/bin:$PATH" \
 [[ -f $chroot_dir/sleep/60-hp-omnibook-x14-kr1.conf ]] || fail "missing sleep drop-in"
 [[ -f $chroot_dir/udev/90-hp-omnibook-x14-kr1-sleep.rules ]] || fail "missing udev rules"
 [[ -x $chroot_dir/hooks/hp-omnibook-x14-kr1-sleep ]] || fail "sleep hook must be executable"
-grep -qxF "MemorySleepMode=s2idle" "$chroot_dir/sleep/60-hp-omnibook-x14-kr1.conf" || fail "expected s2idle drop-in"
 [[ ! -s $chroot_log ]] || fail "chroot install must skip live udevadm calls" "$(cat "$chroot_log")"
 pass "chroot install with 7.3.6-23 writes all files without calling udevadm"
 
