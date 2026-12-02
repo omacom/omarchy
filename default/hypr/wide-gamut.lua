@@ -62,19 +62,29 @@ local function wide_gamut(output, description)
   return false
 end
 
--- The output a copy goes to. Hyprland merges calls for the same output into
--- one rule, so a copy sent to a name from hypr/monitors.lua, like eDP-1, would
--- become part of that rule: a disabled or transform for every monitor would
--- stay on the panel after its own rule. The space after "desc:" gives the copy
--- a name no rule of the user's has but matches the same displays. This rests
--- on two things Hyprland 0.57.2 does: it trims the space when it matches a
--- description (CMonitor::matchesStaticSelector, src/output/Monitor.cpp), and
--- it merges and replaces rules by their exact name (hlMonitor in
+-- The output a copy goes to, and the one a rule of the user's goes to.
+-- Hyprland merges calls for the same output into one rule, so a copy sent to
+-- a name a rule of the user's also has, like eDP-1 or a desc: rule for an
+-- Apple display, would become part of that rule: a disabled or transform for
+-- every monitor would stay on that display after its own rule. So a copy goes
+-- to "desc:" and the description, and every desc: rule of the user's goes out
+-- with one more space after "desc:": no rule of the user's can then have a
+-- copy's name, and each still matches the same displays. This rests on two
+-- things Hyprland 0.57.2 does: it trims whitespace around the description it
+-- matches (CMonitor::matchesStaticSelector, src/output/Monitor.cpp), and it
+-- merges and replaces rules by their exact name (hlMonitor in
 -- src/config/lua/bindings/LuaBindingsConfigRules.cpp, and
--- CMonitorRuleManager::add). If it stops trimming, the Apple displays fall
--- back to sRGB; if it matches names loosely, the merged fields leak again.
+-- CMonitorRuleManager::add). If it stops trimming, the user's desc: rules stop
+-- matching; if it matches names loosely, the merged fields leak again.
 local function copy_output(description)
-  return "desc: " .. description
+  return "desc:" .. description
+end
+
+local function user_output(output)
+  if output:match("^desc:") then
+    return "desc: " .. output:sub(6)
+  end
+  return output
 end
 
 -- The built-in panel is copied to by its description, known once it's
@@ -172,11 +182,11 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64
     local output = rule.output or ""
     if rule.cm ~= nil then
       chosen[output] = rule.cm
-      return monitor(copy(rule, output, rule.cm, false))
+      return monitor(copy(rule, user_output(output), rule.cm, false))
     end
     local cm, edid_default = cm_for(output)
     given[output] = edid_default and "default" or cm
-    return monitor(copy(rule, output, cm, edid_default))
+    return monitor(copy(rule, user_output(output), cm, edid_default))
   end
 
   -- Copies the rules for every monitor, merged as Hyprland merges them.
