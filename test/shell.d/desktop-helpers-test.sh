@@ -60,11 +60,29 @@ printf 'font-family = "Old"\n' >"$tmp/headless-home/.config/ghostty/config"
 printf 'font_family Old\n' >"$tmp/headless-home/.config/kitty/kitty.conf"
 HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN"
 grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty/config" &&
-  grep -Fxq 'font_family Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" &&
-  grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/headless-home/.config/fontconfig/fonts.conf" ||
-  fail "a headless font set writes the terminal configs and the monospace default"
+  grep -Fxq 'font_family Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" ||
+  fail "a headless font set writes the terminal configs"
 [[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
-pass "omarchy-font-set headless writes the font and touches no session"
+pass "omarchy-font-set headless writes the terminal configs and touches no session"
+
+cat >"$tmp/fonts-order.conf" <<XML
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <include>$ROOT/default/fontconfig/conf.avail/50-omarchy.conf</include>
+  <include>$tmp/headless-home/.config/fontconfig/fonts.conf</include>
+</fontconfig>
+XML
+monospace_family=$(FONTCONFIG_FILE="$tmp/fonts-order.conf" fc-pattern -c monospace -f '%{family[0]}')
+[[ $monospace_family == "Maple Mono NF CN" ]] ||
+  fail "the chosen font leads monospace after the package default" "$monospace_family"
+pass "the chosen font leads monospace after the package default"
+
+# 48-guessfamily.conf adds monospace after the family's explicit name.
+named_family=$(FONTCONFIG_FILE="$tmp/fonts-order.conf" fc-pattern -c 'Liberation Mono,monospace' -f '%{family[0]}')
+[[ $named_family == "Liberation Mono" ]] ||
+  fail "an explicitly named family leads its monospace fallback" "$named_family"
+pass "an explicitly named family leads its monospace fallback"
 
 # The picker lists dual-width fonts (spacing 90), as Maple Mono NF CN reports,
 # beside single-width ones, each once.
