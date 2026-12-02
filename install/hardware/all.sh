@@ -63,6 +63,7 @@ run_logged "$OMARCHY_INSTALL/hardware/apple/fix-suspend-nvme.sh"
 run_logged "$OMARCHY_INSTALL/hardware/apple/fix-t2.sh"
 run_logged "$OMARCHY_INSTALL/hardware/apple/fix-brcmfmac-supplicant.sh"
 run_logged "$OMARCHY_INSTALL/hardware/apple/fix-facetimehd.sh"
+run_logged "$OMARCHY_INSTALL/hardware/apple/fix-mbp16-1-gpu-order.sh"
 
 # These write boot settings and build nothing, like n1x.sh: the installer's
 # final limine-update builds the UKIs, and an image's first boot rebuilds once
@@ -90,6 +91,7 @@ run_logged "$OMARCHY_INSTALL/hardware/lenovo/yoga-slim7x.sh"
 run_logged "$OMARCHY_INSTALL/hardware/lenovo/thinkpad-t14s-camera.sh"
 run_logged "$OMARCHY_INSTALL/hardware/lenovo/ideapad-slim-5x.sh"
 run_logged "$OMARCHY_INSTALL/hardware/microsoft/surface-pro-11.sh"
+run_logged "$OMARCHY_INSTALL/hardware/microsoft/fix-surface-pro-11-boot.sh"
 run_logged "$OMARCHY_INSTALL/hardware/microsoft/surface-laptop-7.sh"
 run_logged "$OMARCHY_INSTALL/hardware/microsoft/surface-laptop8.sh"
 run_logged "$OMARCHY_INSTALL/hardware/samsung/galaxy-book4-edge-14.sh"

@@ -18,6 +18,8 @@ build() {
     return 1
   fi
 
+  # First, so add_binary finds ICU's data library already in the image.
+  omarchy_splash_icu_stub
   map add_binary sway seatd seatd-launch quickshell
 
   # What Qt and Quickshell load at run time, which no ELF dependency names.
@@ -50,10 +52,14 @@ build() {
     return 1
   fi
   printf '%s\n' "$keyboard" | add_file - /usr/lib/omarchy-splash/vconsole.conf 644
-  add_full_dir /usr/share/X11/xkb
-  add_full_dir /usr/share/X11/locale
-  add_full_dir /usr/share/libinput
+  add_omarchy_splash_dir /usr/share/X11/xkb
+  add_omarchy_splash_dir /usr/share/X11/locale
+  add_omarchy_splash_dir /usr/share/libinput
   add_udev_rule 60-input-id.rules
+
+  # Hot-pluggable USB pointer drivers the stock keyboard hook omits (stays
+  # unfiltered even though omarchy-splash runs after autodetect).
+  add_module 'synaptics_usb?'
 
   # Touchpads and pointers (the keyboard hook brings only USB HID,
   # drivers/hid/hid-* and input/serio|keyboard): I2C HID, Intel THC, PS/2 and
@@ -95,6 +101,58 @@ build() {
   done
 
   add_runscript
+}
+
+# Bulk-copy a static data directory into $BUILDROOT instead of mkinitcpio's
+# add_full_dir, which forks cp once per file (500+ files across xkb, locale
+# and libinput). Named add_* so mkinitcpio's RETURN trap counts any copy error
+# in _builderrors, and points symlinked directories at their resolved target so
+# chained relative symlinks never dangle inside the image.
+add_omarchy_splash_dir() {
+  local src=$1 real
+
+  [[ -d $src ]] || return 0
+  if [[ -z ${BUILDROOT:-} ]]; then
+    add_full_dir "$src"
+    return
+  fi
+  if [[ -L $src ]]; then
+    real=$(realpath -- "$src") || return
+    add_dir "${src%/*}" || return
+    add_symlink "$src" "$real" || return
+    src=$real
+  fi
+  add_dir "$src" || return
+  if ! command cp -a -- "$src/." "${BUILDROOT}${src}/"; then
+    error "omarchy-splash: failed to copy '%s'" "$src"
+    # Bash's RETURN trap reads $? from the last command before return, not
+    # return's argument, so fail explicitly before returning.
+    false
+    return
+  fi
+}
+
+# Qt links ICU, whose data library is 32 MiB of collation, locale and codec
+# tables the splash never reads: it runs in the C locale, and Qt draws and
+# upper-cases text with its own Unicode tables. An empty data package under the
+# same soname, as ICU's own stubdata builds, takes its place (#21107). Without
+# gcc (base-devel) the real one comes along instead.
+omarchy_splash_icu_stub() {
+  local data soname tmp
+
+  data=$(ldd "$(type -P quickshell)" | awk '$1 ~ /^libicudata\.so\.[0-9]+$/ { print $3; exit }')
+  [[ $data == /* ]] || return 0
+  soname=${data##*/}
+  tmp=$(mktemp -d) || { warning "omarchy-splash: no temporary directory; the image carries ICU's full data"; return 0; }
+
+  if icupkg new "$tmp/empty.dat" &&
+    genccode -q -a gcc -e "icudt${soname##*.}" -d "$tmp" "$tmp/empty.dat" &&
+    gcc -shared -nostdlib -Wl,-soname,"$soname" -o "$tmp/$soname" "$tmp/empty_dat.S"; then
+    add_file "$tmp/$soname" "$data" 755
+  else
+    warning "omarchy-splash: cannot build an empty $soname; the image carries ICU's full data"
+  fi
+  rm -rf "$tmp"
 }
 
 help() {

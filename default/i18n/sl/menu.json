@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Zaganjalnik iger RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1483,24 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Ozadje Docka"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Ozadje izklopljeno"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Ozadje vklopljeno"
+  },
+  "update.bootloader": {
+    "label": "Varni zagonski nalagalnik",
+    "description": "Preklopite na systemd-boot za Secure Boot"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
   }
 }

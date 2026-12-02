@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Tosaitheoir cluichí RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1483,24 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Cúlra an Duga"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Cúlra As"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Cúlra Ar"
+  },
+  "update.bootloader": {
+    "label": "Lódálaí Tosaithe Slán",
+    "description": "Aistrigh go systemd-boot le haghaidh Secure Boot"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
   }
 }

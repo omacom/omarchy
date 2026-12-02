@@ -1,41 +1,118 @@
 # Drošība
 
-Omarchy drošību uztver ārkārtīgi nopietni. Tai jābūt operētājsistēmai, ar kuru varat paveikt _Īstu Darbu_ _Īstajā Pasaulē_. Kur klēpjdatora pazaudēšana nevar pārvērsties drošības ārkārtas situācijā. Lūk, ko mēs darām:
+Omarchy drošību uztver ārkārtīgi nopietni. Šī ir domāta kā operētājsistēma, ko vari izmantot, lai veiktu _Īstu Darbu_ _Īstajā Pasaulē_. Kur klēpjdatora pazaudēšana nevar pārvērsties drošības ārkārtas situācijā. Lūk, ko mēs darām:
 
-1. *Pilna diska šifrēšana ir vienmēr ieslēgta*: Šis ir vissvarīgākais solis jūsu datu fiziskajai aizsardzībai. Ja jūsu dators tiek pazaudēts vai nozagts, dati ir pilnībā šifrēti, izmantojot standarta LUKS (Linux Unified Key Setup).
-2. *Ugunsmūris ir iespējots pēc noklusējuma*: Visa ienākošā datplūsma pēc noklusējuma ir bloķēta, ar dažiem izņēmumiem: ports 53317 [LocalSend](https://localsend.org/) vajadzībām; DNS pieprasījumi datora paša resolverim Docker tilta adresē (172.17.0.1), kas tiek pieņemti no privāto adrešu diapazoniem, ko Docker piešķir saviem konteineriem; un multicast DNS (ports 5353), kas ļauj printeriem un citām ierīcēm jūsu tīklā atrast vienai otru un arī paziņo tur jūsu datora nosaukumu. Papildus tiem ugunsmūris saglabā UFW standarta atļaujas ping, adreses iegūšanai no jūsu maršrutētāja (DHCP) un UPnP atklāšanai. Pat ssh ir izslēgts, līdz to ieslēdzat sadaļā _Setup > Security > SSHD_, kas autorizē jūsu SSH atslēgu, izslēdz pieteikšanos ar paroli un tikai tad atver portu 22 (ar ātruma ierobežojumu pret brute force uzbrukumiem). Mēs pat ierobežojam Docker piekļuvi, izmantojot [ufw-docker](https://github.com/chaifeng/ufw-docker) iestatījumu, lai jūsu konteineri nejauši netiktu atklāti pasaulei.
-3. *Arch vienmēr ir jaunākie atjauninājumi*: Arch, pamatā esošā distributīva, uz kuras ir būvēta Omarchy, ir rolling distribution. Tas nozīmē, ka jebkura drošības ievainojamība, kas tiek atklāta un izlabota jebkurā paketē, ir ātri pieejama instalēšanai, izmantojot `omarchy-update`. Tādējādi jūs vienmēr izmantojat visjaunākās, visdrošākās visu programmu versijas.
-4. *Omarchy uztur savas paketes un spoguli*: Omarchy pēc noklusējuma paļaujas tikai uz paketēm no Arch paša core/extra/multilib repozitorijiem (Arch Linux ARM repozitorijiem ARM ierīcēs, kā arī Asahi ALARM Apple Silicon ierīcēs) un sava Omarchy Package Repository. Jūs varat instalēt programmatūru tieši no AUR, bet bāzes instalācija to nedara — tikai dažas izvēles instalācijas, piemēram, trešo pušu pārlūkprogrammas, izmanto AUR.
-5. *Cloudflare mūs aizsargā pret DDoS*: Omarchy izplatīšanas infrastruktūra — ISO, Omarchy paketes, Arch spogulis — ir aizsargāta aiz Cloudflare iespaidīgā DDoS vairoga un mitināta viņu CDN. Tas nodrošina izcilu pieejamību.
+1. *Pilna diska šifrēšana vienmēr ir ieslēgta*: Šis ir vissvarīgākais solis tavu datu fiziskajai aizsardzībai. Ja dators tiek pazaudēts vai nozagts, dati ir pilnībā šifrēti, izmantojot standarta LUKS (Linux Unified Key Setup).
+2. *Ugunsmūris pēc noklusējuma ir iespējots*: Visa ienākošā datplūsma pēc noklusējuma tiek bloķēta, ar dažiem izņēmumiem: ports 53317 [LocalSend](https://localsend.org/) vajadzībām; DNS pieprasījumi datora paša resolverim Docker tilta adresē (172.17.0.1), kas tiek pieņemti no privāto adrešu diapazoniem, ko Docker piešķir saviem konteineriem; un multicast DNS (ports 5353), kas ļauj printeriem un citām ierīcēm tavā tīklā atrast vienai otru un arī paziņo tur tava datora nosaukumu. Papildus tiem ugunsmūris saglabā UFW standarta atļaujas ping, adreses saņemšanai no maršrutētāja (DHCP) un UPnP atklāšanai. Pat ssh ir izslēgts, līdz tu to ieslēdz sadaļā _Setup > Security > SSHD_, kas autorizē tavu SSH atslēgu, izslēdz pieteikšanos ar paroli un tikai tad atver 22. portu (ar ātruma ierobežojumu pret brutāla spēka uzbrukumiem). Mēs pat ierobežojam Docker piekļuvi, izmantojot [ufw-docker](https://github.com/chaifeng/ufw-docker) iestatījumu, lai tavi konteineri nejauši netiktu pakļauti pasaulei.
+3. *Arch vienmēr ir jaunākie atjauninājumi*: Arch, pamatdistributīvs, uz kura balstīta Omarchy, ir rolling distributīvs. Tas nozīmē, ka jebkura drošības ievainojamība, kas tiek atklāta un izlabota jebkurā pakotnē, ātri kļūst pieejama instalēšanai, izmantojot `omarchy-update`. Tādā veidā tu vienmēr izmanto jaunākās, visdrošākās visa versijas.
+4. *Omarchy uztur savas pakotnes un spoguli*: Omarchy pēc noklusējuma paļaujas tikai uz pakotnēm no Arch paša core/extra/multilib repozitorijiem (ARM datoros — Arch Linux ARM) un sava Omarchy Package Repository. Tu vari instalēt programmatūru tieši no AUR, bet bāzes instalācija to nedara — tikai dažas papildu instalācijas, piemēram, trešo pušu pārlūkprogrammas, izmanto AUR.
+5. *Cloudflare mūs aizsargā no DDoS*: Omarchy izplatīšanas infrastruktūru — ISO, Omarchy pakotnes, Arch spoguli — aizsargā Cloudflare iespaidīgais DDoS vairogs, un tā tiek mitināta viņu CDN. Tas nodrošina izcilu pieejamību.
 
-## Paroļu maiņa
+## Paroļu mainīšana
 
-Šifrētā instalācijā jums ir divas paroles: viena, kas sāknēšanas laikā atbloķē disku, un otra, ar kuru piesakāties un izmantojat `sudo`. Iestatīšana padara tās vienādas. Sadaļa _Update > Password_ Omarchy izvēlnē maina abas vienlaikus, lai tās paliktu vienādas: tā pieprasa pašreizējo diska paroli, pēc tam jauno, maina diska paroli un pēc tam iestata tai atbilstošu jūsu pieteikšanās paroli. Bez diska šifrēšanas tā maina tikai jūsu pieteikšanās paroli. Ja maiņa tiek pārtraukta, palaidiet _Update > Password_ vēlreiz: tā pieprasīs paroli, kas tagad atbloķē disku, pabeigs maiņu un iestatīs tai atbilstošu jūsu pieteikšanās paroli. Lai mainītu cita šifrēta diska paroli, terminālī palaidiet `omarchy-drive-password`.
+Šifrētā instalācijā tev ir divas paroles: viena, kas sāknēšanas laikā atbloķē disku, un otra, ar kuru tu piesakies un izmanto `sudo`. Iestatīšana tās padara vienādas. _Update > Password_ Omarchy izvēlnē maina abas vienlaikus, tāpēc tās paliek vienādas: tā prasa pašreizējo diska paroli, pēc tam jauno, maina diska paroli un pēc tam iestata tavu pieteikšanās paroli atbilstoši tai. Bez diska šifrēšanas tā maina tikai tavu pieteikšanās paroli. Ja maiņa tiek pārtraukta, palaid _Update > Password_ vēlreiz: tā prasīs paroli, kas tagad atbloķē disku, pabeigs maiņu un iestatīs tavu pieteikšanās paroli atbilstoši tai. Lai mainītu cita šifrēta diska paroli, terminālī palaid `omarchy-drive-password`.
 
-## Jau lietotas ierīces nodošana citam
+## Nododot tālāk datoru, ko jau esi izmantojis
 
-Ja nododat savu ierīci kādam citam, jums tā nav jāinstalē no jauna. Omarchy izvēlnē palaidiet _Remove > Factory Reset_, ierakstiet `reset`, lai apstiprinātu, ievadiet diska šifrēšanas paroli, ja tā tiek pieprasīta, un pārstartējiet. Tas izdzēš katru lietotāja kontu un visu, kas atrodas `/home`, atmet visas paketes un sistēmas izmaiņas, ko esat veicis kopš instalēšanas, un notīra ierīces identitāti — tīkla savienojumus, host keys un visu pārējo. Pēc tam atkal parādās pirmās sāknēšanas iestatīšanas vednis, gatavs jaunajam īpašniekam ievadīt savu vārdu, paroli un šifrēšanas paroli.
+Ja tu nodod savu datoru kādam citam, tev tas nav jāpārinstalē. Omarchy izvēlnē palaid _Remove > Factory Reset_, ieraksti `reset`, lai apstiprinātu, ievadi diska šifrēšanas paroli, ja tiek prasīts, un pārstartē. Tas izdzēš katru lietotāja kontu un visu mapē `/home`, atmet visas pakotnes un sistēmas izmaiņas, ko esi veicis kopš instalēšanas, un notīra datora identitāti — tīkla savienojumus, hosta atslēgas un visu. Pēc tam atkal parādās iestatīšanas vednis no pirmās sāknēšanas, gatavs, lai jaunais īpašnieks ievadītu savu vārdu un paroli, kas arī atbloķē disku, ja tas ir šifrēts.
 
-Tas darbojas, atjaunojot bāzes momentuzņēmumu, ko uzņem instalētājs, tāpēc tas ir pieejams tikai ierīcēs, kas instalētas no Omarchy ISO. Un diskā, kas instalēts bez šifrēšanas, kā to pieļāva vecāki instalētāji, atiestatīšana ir dzēšana, nevis droša dzēšana, tāpēc, ja dati bija sensitīvi, tā vietā veiciet jaunu instalēšanu.
+Tas darbojas, atjaunojot bāzes momentuzņēmumu, ko uzņem instalētājs, tāpēc tas ir pieejams tikai datoros, kas instalēti no Omarchy ISO. Un diskā, kas instalēts bez šifrēšanas, kā to ļāva vecāki instalētāji, atiestatīšana ir dzēšana, nevis droša izdzēšana, tāpēc, ja dati bija sensitīvi, tā vietā veic svaigu instalēšanu.
 
-## sudo bez paroles
+## Sudo bez paroles
 
-Dažreiz vēlaties, lai `sudo` pārstātu prasīt paroli, visbiežāk tad, kad AI aģents jūsu vietā veic ilgu sistēmas darbu. Sadaļa _Setup > Security > Passwordless Sudo_ jautā, cik ilgi atļaut piekļuvi: **15 minūtes**, **1 stunda**, **1 diena** vai **Pastāvīgi**. Kamēr piekļuve ir aktīva, blakus citiem izvēlnes joslas indikatoriem parādās sarkana brīdinājuma ikona. Noklikšķiniet uz tās vai palaidiet komandu vēlreiz, lai piekļuvi izslēgtu. Varat arī norādīt savu minūšu skaitu (no 1 līdz 1440) ar `omarchy-sudo-passwordless 30` vai izmantot `omarchy-sudo-passwordless permanent`.
+Dažreiz tu vēlies, lai `sudo` pārstātu prasīt paroli, visbiežāk tad, kad AI aģents tavā vietā veic ilgu sistēmas darbu. _Setup > Security > Passwordless Sudo_ jautā, cik ilgi atļaut piekļuvi: **15 minūtes**, **1 stunda**, **1 diena** vai **Pastāvīgi**. Kamēr piekļuve ir aktīva, blakus pārējiem izvēlnes joslas indikatoriem parādās sarkana brīdinājuma ikona. Noklikšķini uz tās vai palaid komandu vēlreiz, lai izslēgtu piekļuvi. Tu vari arī norādīt savu minūšu skaitu (no 1 līdz 1440) ar `omarchy-sudo-passwordless 30` vai izmantot `omarchy-sudo-passwordless permanent`.
 
-Piekļuve ar laika ierobežojumu beidzas automātiski, tostarp tūlīt pēc atgriešanās no miega režīma, kas šķērsojis termiņu. Datora pārstartēšana to izbeidz agrāk. Pastāvīga piekļuve saglabājas pēc pārstartēšanas un paliek iespējota, līdz to atspējojat.
+Piekļuve ar laika ierobežojumu beidzas automātiski, tostarp tūlīt pēc atsākšanas no apturēšanas, kas šķērsoja termiņu. Datora restartēšana to beidz priekšlaicīgi. Pastāvīga piekļuve saglabājas pēc pārstartēšanas un paliek iespējota, līdz tu to atspējo.
 
-Omarchy iestatījumu paketes atjaunināšana vai noņemšana izbeidz jebkuru pagaidu piešķiršanu, pirms mainās tās termiņa beigu atbalsts. Ja komanda ziņo par autorizācijas vai tīrīšanas kļūdu, novērsiet to, pirms mēģināt iespējot citu piešķiršanu; kļūda nenozīmē, ka piekļuve bez paroles ir neaktīva.
+Omarchy iestatījumu pakotnes atjaunināšana vai noņemšana beidz jebkuru pagaidu piešķīrumu, pirms mainās tā termiņa beigu atbalsts. Ja komanda ziņo par autorizācijas vai tīrīšanas kļūdu, novērs to, pirms mēģini iespējot citu piešķīrumu; kļūda nenozīmē, ka piekļuve bez paroles ir neaktīva.
 
-Skatieties uz šo ar skaidrām acīm: kamēr tā ir ieslēgta, jebkas, kas darbojas ar jūsu lietotāju, var bez jautāšanas darīt jebko kā root. Tā ir visa jēga, un tas ir arī viss risks.
+Esi skaidrs par šo: kamēr tā ir ieslēgta, jebkas, kas darbojas kā tavs lietotājs, var darīt jebko kā root, netiekot prasīts. Tā ir visa būtība, un tas ir arī viss risks.
 
 ## Pieteikšanās bez paroles
 
-Dažām ierīcēm jāsāk darboties, kad tur nav neviena, kas ievadītu diska paroli: attālinātai ierīcei, mājas serverim vai tādai, ko esat nodevis aģentam. Sadaļa _Setup > Security > Passwordless Login_ ievieto atslēgu, kas atbloķē disku, sāknēšanas attēlā, lai ierīce sāknētos tieši uz jūsu darbvirsmu **Nākamajai sāknēšanai**, **Nākamajām 3 sāknēšanām** vai **Vienmēr**. Arī pamodināšana no miega režīma vairs neprasa jūsu paroli. Palaidiet to vēlreiz, lai izslēgtu, kas noņem atslēgu no diska.
+Dažiem datoriem ir jāsākas, kad klāt nav neviena, kas ievadītu diska paroli: attālināts dators, mājas serveris vai dators, ko esi nodevis aģentam. _Setup > Security > Passwordless Login_ ievieto atslēgu, kas atbloķē disku, sāknēšanas attēlā, tāpēc dators sāknējas tieši tavā darbvirsmā, uz **Nākamo sāknēšanu**, **Nākamajām 3 sāknēšanām** vai **Vienmēr**. Pamodināšana no miega režīma arī pārstāj prasīt tavu paroli. Palaid to vēlreiz, lai to izslēgtu, kas noņem atslēgu no diska.
 
-Kamēr tā ir ieslēgta, šifrēšana vairs neaizsargā ierīci pret kādu, kurš to paņem: atslēga ceļo tai līdzi. Ieslēdziet to tikai uz tik ilgu laiku, cik nepieciešams.
+Kamēr tā ir ieslēgta, šifrēšana vairs neaizsargā datoru pret kādu, kurš to paņem: atslēga ceļo kopā ar to. Ieslēdz to tikai tik ilgi, cik tev tas ir nepieciešams.
+
+## Secure Boot
+
+Omarchy piedāvā izvēles UEFI Secure Boot uz x86_64 ar Omarchy parakstītiem sāknēšanas ielādētājiem un kodoliem. Tu neradi, neglabā un nerotē kodola parakstīšanas atslēgas savā datorā: Omarchy centralizēti paraksta sāknēšanas ielādētāju un kodolu, un `omarchy-boot-secure` reģistrē Omarchy publisko Root CA līdzās Microsoft atslēgām.
+
+Pirms Secure Boot iespējošanas pārliecinies, ka tavs dators atbilst šīm prasībām:
+
+- **x86_64 UEFI programmaparatūra** ar **TPM 2.0** un **aparatūras IOMMU** (Intel VT-d vai AMD-Vi), kas iespējota UEFI iestatījumos. BIOS/legacy sāknēšana, Intel un T2 Mac datori, Steam Deck, HP ZBook Ultra G3a 16 un ARM (`aarch64`) pašlaik netiek atbalstīti.
+- **`systemd-boot` aktīvs:** pārbaudi ar `omarchy-boot-backend`. Ja tavs dators izmanto Limine, vispirms pārslēdzies ar _Update > Secure Bootloader_ (`omarchy-update-secure-bootloader`), kam nepieciešamas divas veiksmīgas sāknēšanas, lai pabeigtu, un apstiprini `Switch: active` ar `omarchy-boot-switch status`. Pārslēgšanās noņem Limine momentuzņēmumus un var izdzēst citas OS ierakstus no sāknēšanas izvēlnes.
+- **Nav aktīvu DKMS moduļu:** kodola lockdown režīmā lokāli veidoti neparakstīti DKMS moduļi nevar ielādēties. Noņem visas `*-dkms` pakotnes un atlikušos kokus mapē `/var/lib/dkms` vai pārslēdzies uz iepriekš veidotām Omarchy draiveru pakotnēm (`linux-omarchy-nvidia-open`, `linux-omarchy-nvidia-580xx`, `linux-omarchy-ipu7`, `linux-omarchy-v4l2loopback`, `linux-omarchy-openrazer`).
+- **UEFI Setup Mode (vai esošas `sbctl` atslēgas):** tavai programmaparatūrai ir jāļauj tev notīrīt Secure Boot atslēgas iestatīšanas režīmā, lai `omarchy-boot-secure` varētu reģistrēt Omarchy Root CA. Klēpjdatori, kuru programmaparatūra slēpj Secure Boot atslēgu pārvaldību (piemēram, daudzi Razer Blade modeļi), nevar reģistrēt pielāgotas CA, līdz Omarchy piegādās Microsoft parakstītu shim.
+- **Hibernācijas kompromiss:** kodola lockdown bloķē nepārbaudītu hibernācijas attēlu atsākšanu, tāpēc hibernācija nav pieejama, kamēr Secure Boot ir iespējots.
+
+### Secure Boot iespējošana
+
+1. Palaid `omarchy update` un pārstartē, ja tika instalēts jauns kodols.
+
+2. Instalē iestatīšanas rīku un pārbaudi savu datoru, pirms pieskaries UEFI iestatījumiem:
+
+   ```bash
+   omarchy-pkg-add omarchy-boot-secure
+   sudo omarchy-boot-secure --check
+   ```
+
+3. Ja tu veic duālo sāknēšanu ar Windows ar **BitLocker**, apturi BitLocker paaugstinātu tiesību Windows PowerShell, **pirms** maini jebkuras Secure Boot atslēgas vai iestatījumus (tostarp User Mode atslēgu atjauninājumus), un turi pa rokai savu 48 ciparu BitLocker atkopšanas atslēgu:
+
+   ```powershell
+   Suspend-BitLocker -MountPoint C: -RebootCount 0
+   ```
+
+4. **Ieej UEFI Setup Mode (vienreizējs BIOS solis).** Izlaid šo soli, ja tu jau pārvaldi atslēgas ar `sbctl` User Mode režīmā vai ja Omarchy Root CA jau ir reģistrēta. Dublē visas pielāgotās atslēgas, ko vēlies saglabāt, pārstartē UEFI iestatījumos ar `systemctl reboot --firmware-setup` un notīri **visas** Secure Boot atslēgas (neizvēlies _Restore Factory Keys_, Dell _Reset All Keys_ vai _Reset BIOS Defaults_):
+
+   | Programmaparatūra / ražotājs | Kur pāriet iestatīšanas režīmā |
+   |---|---|
+   | **Framework (InsydeH2O)** | _Security > Secure Boot > Erase all Secure Boot Settings_ (saglabā _Enforce Secure Boot_ iespējotu). |
+   | **Dell** | _Boot Configuration > Secure Boot > Expert Key Management > Enable Custom Mode > Delete All Keys_. Atstāj _Custom Mode_ iespējotu un izvairies no _Reset All Keys_. Dell XPS galddatoros ar diskrētām GPU (piemēram, XPS 8950/8960) pārslēdz monitoru uz integrēto displeja izvadi, ja POST pēc atslēgu dzēšanas kļūst tukšs. |
+   | **ThinkPad / Lenovo** | Izmanto modelim specifisko opciju sadaļā _Security > Secure Boot_, kas notīra **visas** Secure Boot atslēgas. Tikai `PK` notīrīšana var atstāt `KEK` un `db` nemaināmus. |
+   | **AMI Aptio (ASUS, MSI, Gigabyte, galddatori)** | _Security_ vai _Boot > Secure Boot > Secure Boot Mode: Custom > Key Management > Clear Secure Boot Keys_ (vai _Delete all Secure Boot variables_). |
+
+5. Sāknē atpakaļ Omarchy un iespējo Secure Boot:
+
+   ```bash
+   sudo omarchy-boot-secure enable
+   ```
+
+6. Pārstartē. Daudzas plates pēc reģistrēšanas ieslēdz Secure Boot automātiski; ja tavējā atstāj to izslēgtu, atver UEFI iestatījumus un iestati **Secure Boot** uz **Enabled**. Pēc sāknēšanas atpakaļ Omarchy pārbaudi, vai visas 14 pārbaudes iziet:
+
+   ```bash
+   sudo omarchy-boot-secure status
+   ```
+
+7. Ja tu veic duālo sāknēšanu ar Windows, sāknē Windows, izmantojot programmaparatūras sāknēšanas izvēlni, lai apstiprinātu, ka tā startē tīri. Ja BitLocker tika apturēts 3. solī, pārbaudi, vai `Confirm-SecureBootUEFI` atgriež `True` paaugstinātu tiesību PowerShell, un atsāc BitLocker, lai tas atkal noblombētos pret atjaunināto Secure Boot datubāzi:
+
+   ```powershell
+   Resume-BitLocker -MountPoint C:
+   ```
+
+Nekad nepalaid `sbctl sign` uz Omarchy kodola vai `systemd-boot` — abi pienāk iepriekš parakstīti no Omarchy, un `omarchy-boot-secure` noraida lokāli pārparakstītas kopijas.
+
+### Secure Boot atspējošana
+
+1. Ja tu veic duālo sāknēšanu ar Windows ar BitLocker, apturi BitLocker (`Suspend-BitLocker -MountPoint C: -RebootCount 0`), pirms maini UEFI Secure Boot iestatījumus vai atjauno rūpnīcas atslēgas.
+2. Pārstartē UEFI programmaparatūras iestatījumos un iestati **Secure Boot** uz **Disabled**.
+3. Sāknē atpakaļ Omarchy un palaid:
+
+   ```bash
+   sudo omarchy-boot-secure disable
+   ```
+
+`omarchy-boot-secure disable` atsakās darboties, kamēr programmaparatūra joprojām ziņo, ka Secure Boot ir iespējots, tāpēc tu nevari nejauši atstāt savu datoru nesāknējamu. Kad tas ir atspējots, tu vari pēc izvēles atjaunot rūpnīcas atslēgas BIOS un pēc tam sāknēt Windows, lai atsāktu BitLocker.
+
+### Problēmu novēršana
+
+- **`Active DKMS modules (...) cannot load under lockdown=integrity`:** Noņem norādīto `*-dkms` pakotni un atlikušo direktoriju mapē `/var/lib/dkms` vai pārslēdzies uz iepriekš veidotu parakstītu pakotni, piemēram, `linux-omarchy-nvidia-open` vai `linux-omarchy-nvidia-580xx`, pēc tam palaid vēlreiz `sudo omarchy-boot-secure --check`.
+- **`File is immutable: .../KEK-...` vai `db-...`:** Tika notīrīts tikai `PK`. Izmanto programmaparatūras opciju, kas notīra **visas** Secure Boot atslēgas, pārstartē un mēģini vēlreiz `sudo omarchy-boot-secure enable`.
+- **`Stored kernel image has an extra signature` vai `Signed systemd-boot loader has an extra signature`:** Pārstāj izsekot norādīto ceļu ar `sudo sbctl remove-file <path>`, pārinstalē `linux-omarchy` vai `systemd-boot-omarchy-signed`, palaid `sudo omarchy-boot-rebuild` un mēģini vēlreiz.
+- **`Omarchy Secure Boot is enabled` rūpnīcas atiestatīšanas vai veca momentuzņēmuma atjaunošanas laikā:** Vispirms izslēdz Secure Boot programmaparatūrā un palaid `sudo omarchy-boot-secure disable`.
 
 ## Parakstīšanas atslēgas
 
-Visu ISO parakstu un Omarchy repo paketes publiskā atslēga ir `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([pārbaudīt vietnē openpgp.org](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). Pakete `omarchy/omarchy-keyring` to arī satur un tiks izmantota, lai bez aizķeršanās ieviestu jebkādus iespējamos atjauninājumus.
+Visu ISO parakstu un Omarchy repo pakotņu publiskā atslēga ir `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([pārbaudi vietnē openpgp.org](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). Pakotne `omarchy/omarchy-keyring` satur arī šo atslēgu un tiks izmantota, lai bez problēmām ieviestu jebkādus iespējamos atjauninājumus.
 
-Jebkuras ISO relīzes parakstu varat atrast, pievienojot tās URL `.sig`, piemēram, `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` vai `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`.
+Jebkura ISO laidiena parakstu tu vari atrast, pievienojot tā URL `.sig`, piemēram, `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` vai `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`.

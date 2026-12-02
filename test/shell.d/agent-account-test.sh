@@ -99,6 +99,11 @@ cat >"$mock_bin/omarchy-agent-usage-update" <<'SH'
 #!/bin/bash
 SH
 
+cat >"$mock_bin/omarchy-install-chromium-claude" <<'SH'
+#!/bin/bash
+echo "$(basename "$0") $*" >>"$OMARCHY_TEST_EXTENSION_LOG"
+SH
+
 cat >"$mock_bin/omarchy-default-agent" <<'SH'
 #!/bin/bash
 echo "${OMARCHY_TEST_DEFAULT_AGENT-claude}"
@@ -142,6 +147,7 @@ export PATH="$pkg_bin:$mock_bin:$ROOT/bin:$PATH"
 export OMARCHY_PATH="$ROOT"
 export OMARCHY_TEST_NOTIFICATIONS="$notifications"
 export OMARCHY_TEST_BROWSER_LOG="$test_tmp/browser"
+export OMARCHY_TEST_EXTENSION_LOG="$test_tmp/extension"
 export OMARCHY_TEST_BAR_LOG="$test_tmp/bar" OMARCHY_TEST_LOGOUTS="$test_tmp/logouts" OMARCHY_TEST_KEYRING="$test_tmp/keyring"
 # A session started by an account launch pins its home through these, and
 # a run from inside one (an agent working on Omarchy) must not inherit it.
@@ -179,7 +185,10 @@ grep -q "Added Work (work@example.com)" "$test_tmp/add-output" || fail "adding a
 grep -q "private window that opens" "$test_tmp/add-output" || fail "adding an account says to sign in within the private window"
 [[ $(head -1 "$OMARCHY_TEST_BROWSER_LOG") == "--private https://claude.com/oauth/authorize" ]] ||
   fail "a Claude login opens in a private window" "$(cat "$OMARCHY_TEST_BROWSER_LOG")"
+[[ $(cat "$OMARCHY_TEST_EXTENSION_LOG") == "omarchy-install-chromium-claude " ]] ||
+  fail "signing in to Claude installs the Claude browser extension" "$(cat "$OMARCHY_TEST_EXTENSION_LOG" 2>/dev/null)"
 pass "adding an account signs in through the CLI's own login"
+pass "signing in to Claude installs the Claude browser extension"
 
 work="$accounts/claude/work"
 parked="$accounts/claude/.primary"
@@ -262,8 +271,11 @@ omarchy-agent-account-remove claude next-2 </dev/null >/dev/null
   fail "removing the seated account moves sessions to the primary, then forgets it" "$(cat "$accounts/claude.json")"
 pass "removing the account sessions use hands them to another first"
 
+: >"$OMARCHY_TEST_EXTENSION_LOG"
 OMARCHY_TEST_LOGIN_UUID=acct-1 OMARCHY_TEST_LOGIN_EMAIL=me@example.com \
   omarchy-agent-account-add codex </dev/null >"$test_tmp/first-codex"
+[[ ! -s $OMARCHY_TEST_EXTENSION_LOG ]] ||
+  fail "only Claude sign-ins install the Claude browser extension" "$(cat "$OMARCHY_TEST_EXTENSION_LOG")"
 [[ -f $HOME/.codex/auth.json && ! -d $accounts/codex ]] || fail "the first Codex account signs in to ~/.codex itself"
 grep -qx "default https://auth.openai.com/oauth/authorize" "$OMARCHY_TEST_BROWSER_LOG" ||
   fail "the first Codex account signs in through the normal browser" "$(cat "$OMARCHY_TEST_BROWSER_LOG")"

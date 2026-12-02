@@ -272,7 +272,7 @@ OMARCHY_SESSION_ID=framepoll-test-session \
 OMARCHY_QML_TEST_OWE_LOG="$owe_poll_log" \
 OMARCHY_QML_TEST_SNAPSHOT="$cover_snapshot" \
 OMARCHY_QML_TEST_SNAPSHOT_NEXT="$cover_snapshot_next" \
-  run_qml_fixture background-intro "BackgroundIntro stops framePoll after persistent owe failures and does not cache cover snapshots" services Commons
+  run_qml_fixture background-intro "BackgroundIntro stops framePoll after persistent owe failures and does not cache cover snapshots" services Commons Ui
 
 poll_count=$(grep -c '^render-status$' "$owe_poll_log" || true)
 (( poll_count == 5 )) || fail "BackgroundIntro stops polling owe after 5 consecutive failures" "expected 5, got $poll_count"

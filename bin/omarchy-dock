@@ -4,6 +4,7 @@
 # omarchy:group=dock
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
+# omarchy:subcommand=backdrop [on|off] — Stand the dock's icons on a shelf that blurs what is behind it, or leave them bare; prints the setting when given none
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
 # omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
@@ -25,6 +26,10 @@ Usage: omarchy dock <command> [args...]
                                        workspace has a window, only while the
                                        pointer is at its edge, or never; prints
                                        the setting when given none
+  backdrop [on|off]                    Stand the icons on a shelf that blurs
+                                       what is behind the dock, or leave them
+                                       bare; prints the setting when given
+                                       none
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
                                        them one per line when given none
   pin <desktop-id>                     Keep an app in the dock
@@ -116,9 +121,42 @@ cmd_unpin() {
   echo "Unpinned $id from the dock"
 }
 
+# Hyprland blurs behind the dock only while the dock-glassy toggle is on, so it
+# follows the backdrop, reloading Hyprland only when it changes. The toggle
+# sits where Hyprland reads it, under XDG_STATE_HOME, as the bar's does.
+sync_glass() {
+  local dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
+  local flag="$dir/dock-glassy.lua"
+
+  if [[ $(cmd_backdrop) == "on" ]]; then
+    [[ ! -f $flag ]] || return 0
+    mkdir -p "$dir" && cp "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$flag" || return 1
+  else
+    [[ -f $flag ]] || return 0
+    rm -f "$flag" || return 1
+  fi
+
+  omarchy-restart-hyprctl
+}
+
+cmd_backdrop() {
+  if (( $# == 0 )); then
+    jq -r 'if .dock.backdrop == true then "on" else "off" end' "$(source_file)"
+    return
+  fi
+
+  local backdrop="$1"
+  (( $# == 1 )) || fail "backdrop takes a single value"
+  [[ $backdrop =~ ^(on|off)$ ]] || fail "backdrop must be on or off"
+  commit "$NORMALIZE | .dock.backdrop = (\$backdrop == \"on\")" --arg backdrop "$backdrop"
+  sync_glass
+  echo "Dock backdrop turned $backdrop"
+}
+
 cmd_defaults() {
   (( $# == 0 )) || fail "defaults does not take arguments"
   commit "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
+  sync_glass
   echo "Dock restored to defaults"
 }
 
@@ -128,6 +166,7 @@ command="${1:-}"
 case "$command" in
   position) cmd_position "$@" ;;
   visibility) cmd_visibility "$@" ;;
+  backdrop) cmd_backdrop "$@" ;;
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;
   unpin) cmd_unpin "$@" ;;

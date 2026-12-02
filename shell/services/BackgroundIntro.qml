@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui
 
 // Keep startup and theme covers alive across background service handoffs.
 Item {
@@ -380,31 +381,62 @@ Item {
         color: Commons.Color.background
       }
 
-      Image {
-        id: outgoingFrame
+      // The outgoing wallpaper as it stood: with the bar's mist over it where
+      // the bar had one. This window sits above the bar's own mist, so a mist
+      // left to that one would drop out for as long as the cover is up.
+      Item {
+        id: outgoing
         anchors.fill: parent
-        source: root.themeBackground ? Util.fileUrl(root.themeBackground) : ""
-        sourceSize: {
-          var w = Math.ceil((parent.width || modelData.width) * modelData.devicePixelRatio)
-          var h = Math.ceil((parent.height || modelData.height) * modelData.devicePixelRatio)
-          var native = root.themeNativeSize
-          return native && (native.width < w || native.height < h) ? Qt.size(native.width, native.height) : Qt.size(w, h)
-        }
-        fillMode: Image.PreserveAspectCrop
         opacity: root.themeOpacity
-        // Start decoding while the remaining theme configs render.
-        asynchronous: true
-        // One-shot cover snapshots are unlinked once settled; keep them out of QQuickPixmapCache.
-        cache: false
-        onStatusChanged: panel.coverFrames = 0
-        layer.enabled: root.themeCut && root.themeCutProgress > 0
+        // Fading, the still and its mist go as one picture: faded each on
+        // its own, the mist over them would thin halfway through and thicken
+        // again.
+        layer.enabled: (root.themeCut && root.themeCutProgress > 0) || (coverMist.visible && root.themeOpacity < 1)
         layer.smooth: true
-        layer.effect: MultiEffect {
-          maskEnabled: true
-          maskInverted: true
-          maskSource: cutMask
-          maskThresholdMin: 0.5
-          maskSpreadAtMin: 0.02
+        layer.effect: root.themeCut ? cutEffect : null
+
+        Component {
+          id: cutEffect
+          MultiEffect {
+            maskEnabled: true
+            maskInverted: true
+            maskSource: cutMask
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 0.02
+          }
+        }
+
+        Image {
+          id: outgoingFrame
+          anchors.fill: parent
+          source: root.themeBackground ? Util.fileUrl(root.themeBackground) : ""
+          sourceSize: {
+            var w = Math.ceil((parent.width || modelData.width) * modelData.devicePixelRatio)
+            var h = Math.ceil((parent.height || modelData.height) * modelData.devicePixelRatio)
+            var native = root.themeNativeSize
+            return native && (native.width < w || native.height < h) ? Qt.size(native.width, native.height) : Qt.size(w, h)
+          }
+          fillMode: Image.PreserveAspectCrop
+          // Start decoding while the remaining theme configs render.
+          asynchronous: true
+          // One-shot cover snapshots are unlinked once settled; keep them out of QQuickPixmapCache.
+          cache: false
+          onStatusChanged: panel.coverFrames = 0
+        }
+
+        EdgeMist {
+          id: coverMist
+          readonly property var bar: root.host && root.host.bar && typeof root.host.bar.mistDepthFor === "function" ? root.host.bar : null
+          readonly property int depth: bar ? bar.mistDepthFor(panel.screen) : 0
+          // Not over the startup cover, which the bar's own mist maps above.
+          visible: !!bar && !root.cover && bar.requestedTransparent && !bar.barHidden && bar.mistLevel > 0 && outgoingFrame.status === Image.Ready
+          opacity: bar ? bar.mistLevel : 0
+          tint: bar ? bar.background : "black"
+          edge: bar ? bar.position : "top"
+          x: edge === "right" ? parent.width - width : 0
+          y: edge === "bottom" ? parent.height - height : 0
+          width: vertical ? depth : parent.width
+          height: vertical ? parent.height : depth
         }
       }
 

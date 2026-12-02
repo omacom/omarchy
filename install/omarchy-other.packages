@@ -13,6 +13,7 @@ vulkan-intel
 vulkan-radeon
 linux-omarchy-nvidia-open
 nvidia-utils
+linux-omarchy-nvidia-580xx
 nvidia-580xx-dkms
 nvidia-580xx-utils
 nvidia-container-toolkit

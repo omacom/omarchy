@@ -372,8 +372,9 @@ It is the exact complement of the provider collectors: a provider id another col
 ## Interactions
 
 - Bar icon: left = panel, right = launch agent, middle = refresh. It turns
-  urgent when any account new sessions use is at 90% of a window, or a
-  prepaid balance is down to its last 10%.
+  urgent when any account new sessions use is at 90% of one of its rows, or
+  a prepaid balance is down to its last 10%. A model-scoped allowance drawn
+  as a tick on a row (Antigravity's Claude/GPT Weekly) never lights it.
 - Panel: the arrows (or `h`/`j`/`k`/`l`) walk a cursor over everything that
   does something, row by row: the hero's button, each line's star, a local
   model's update, share, and play or pause, sparkles (or make icons once

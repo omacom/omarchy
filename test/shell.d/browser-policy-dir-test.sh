@@ -118,14 +118,14 @@ browser_policy_setup_dir "$recommended_root/managed"
   fail "policy setup replaces a planted recommended symlink with a directory"
 [[ ! -e $test_tmp/recommended-attacker/omarchy.json ]] ||
   fail "policy setup does not write through a planted recommended symlink"
-[[ $(jq '.RestoreOnStartup' "$recommended_root/recommended/omarchy.json") == "1" ]] ||
-  fail "policy setup recommends continuing where the browser left off"
+[[ $(jq '.RestoreOnStartup' "$recommended_root/recommended/omarchy.json") == "5" ]] ||
+  fail "policy setup recommends opening the New Tab page, not the last session"
 for managed_policy in "$recommended_root"/managed/*.json; do
   if jq -e 'has("RestoreOnStartup")' "$managed_policy" >/dev/null; then
     fail "the restore-on-startup default is never mandatory" "$managed_policy"
   fi
 done
-pass "policy setup recommends restoring the last session, beside the managed policy"
+pass "policy setup recommends starting on the New Tab page, beside the managed policy"
 
 owned=$test_tmp/not-root
 mkdir -p "$owned"

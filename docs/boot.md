@@ -1,6 +1,6 @@
 # Booting with systemd-boot
 
-New UEFI x86 installs boot systemd-boot; older x86 installs boot Limine until `omarchy-boot-switch` moves them. Secure Boot on stock hardware needs a Microsoft-signed shim, and shim review's established second stages are GRUB and systemd-boot. This page is the reference for the systemd-boot side. BIOS installs stay on Limine, and Apple Silicon on its own platform package.
+New full-disk UEFI x86 installs default to systemd-boot; older x86 installs, Intel Macs, and interactive free-space UEFI installs default to Limine until `omarchy-boot-switch` moves them. Secure Boot on stock hardware needs a Microsoft-signed shim, and shim review's established second stages are GRUB and systemd-boot. This page is the reference for the systemd-boot side. BIOS installs stay on Limine, and Apple Silicon on its own platform package.
 
 ## Which loader a machine boots
 
@@ -19,7 +19,7 @@ On systemd-boot, every kernel build is a boot image.
 - **The boot store.** A top-level btrfs subvolume, `@omarchy-boot`, mounted from `/etc/fstab`. A snapshot restore never rolls it back, and it sits on the encrypted root. Every writer checks it is really mounted there first.
 - **The command line.** `/etc/kernel/cmdline`, then Omarchy's defaults (`default/boot/cmdline-defaults.conf`, unless `/etc/cmdline.d/omarchy-defaults.conf` replaces them), then `/etc/cmdline.d/*.conf` in name order. `omarchy-boot-sync cmdline` prints the result.
 
-`omarchy-boot-sync` builds one UKI per image with `ukify` and publishes it as `$ESP/EFI/Linux/omarchy-<machine-id[0:8]>-<pkgbase>-<hash>.efi`.
+When Secure Boot is off, `omarchy-boot-sync` builds one UKI per image with `ukify` and publishes it as `$ESP/EFI/Linux/omarchy-<machine-id[0:8]>-<pkgbase>-<hash>.efi`. With opt-in Secure Boot enabled, `omarchy-boot-sync` publishes Type 1 entries that reference signed kernels instead (see [`docs/secure-boot.md`](secure-boot.md)); the UKI profile and entry-ID layout below applies when Secure Boot is off:
 
 - **Profiles.** The live system and every snapshot pinned to that image are profiles inside it. systemd-boot lists each profile as its own entry. A snapshot profile's command line points `rootflags=subvol=` at `@/.snapshots/N/snapshot` and adds `noresume`.
 - **Entry IDs.** Profile 0 is named after the file. The others are `<file>@<profile ID>`.
@@ -38,6 +38,8 @@ The pipeline:
 - **kernel-install.** Its `50-mkinitcpio` and `90-uki-copy` plugins are masked in `/etc/kernel/install.d/`, so nothing else publishes UKIs.
 
 ## The switch
+
+Update > Secure Bootloader (`omarchy-update-secure-bootloader`) is how a person starts it: a one-way warning, then `--check`, one confirmation and `--yes`. The row shows only where `omarchy-boot-switch --available` passes, which asks without root what the machine is: its platform, UEFI, not an Intel Mac, not already switched, Limine through `limine-entry-tool`, a btrfs root. Everything that can be put right first (booted into a snapshot, the ESP, snapper, owner setup, a running transaction, this version's initramfs hooks, free space) is left to `--check`, so the row never vanishes over something with a remedy and the terminal says what it is.
 
 `omarchy-boot-switch` records its phase in `$STORE/state`.
 
@@ -67,12 +69,12 @@ The pipeline:
 - creates the store and its fstab line;
 - takes `/etc/kernel/cmdline` (or `/etc/default/limine`'s command line, if that's all there is) and moves any drop-ins written in Limine's format to `/etc/cmdline.d/`;
 - copies systemd-boot and `loader.conf` to the ESP, builds and verifies the images, and takes the fallback path unless told not to or another system's loader is there;
-- with `--initramfs PKGBASE=FILE`, stores FILE as that kernel's initramfs instead of running mkinitcpio for it (`omarchy-boot-rebuild --initramfs`). The ISO passes the generic initramfs its root image carries, built without autodetect, when nothing on the machine changed what the initramfs is built from. A missing file or a kernel that isn't installed builds as usual, and the first kernel update builds the machine's own with autodetect;
+- with `--initramfs PKGBASE=FILE`, stores FILE as that kernel's initramfs instead of running mkinitcpio for it (`omarchy-boot-rebuild --initramfs`). The ISO passes the generic initramfs its root image carries, built without autodetect or early KMS, when nothing on the machine changed what the initramfs is built from. A missing file or a kernel that isn't installed builds as usual. An import touches `$STORE/prebuilt-initramfs`, and `omarchy-boot-confirm.service` schedules a background `omarchy-boot-rebuild --prebuilt` 30 seconds after the first live boot so subsequent boots get an autodetected early-KMS initramfs without waiting for a kernel update; if a package transaction overlaps or the rebuild fails, the marker stays for the next boot;
 - registers and puts first the NVRAM entry, unless the caller does.
 
 `omarchy-boot-backend` recognises such a machine by `omarchy-boot-systemd`'s snapper plugin, even where the store isn't mounted (a factory clone). A factory reset of it runs the same install in the clone, into a fresh `@omarchy-boot-next` store that replaces the old owner's `@omarchy-boot` once the clone is at `@`; the old owner's images leave the ESP then too. BIOS installs keep Limine: systemd-boot can't start on BIOS firmware. `OMARCHY_ISO_BOOT_LOADER=limine` keeps a UEFI install on Limine.
 
-Nothing offers the switch yet: no update prompt and no menu entry. `omarchy-boot-switch` runs it for anyone who asks. Once the Microsoft-signed shim ships, an update will offer it as "Upgrade to Secure Boot", together with the shim and Omarchy-signed kernels. `omarchy-boot-notify`, a user service at login, shows what the root side recorded (`notice_*` in the state).
+Update > Secure Bootloader offers the switch to anyone who looks for it; no update prompts for it. Once the Microsoft-signed shim ships, an update will offer it as "Upgrade to Secure Boot", together with the shim and Omarchy-signed kernels. `omarchy-boot-notify`, a user service at login, shows what the root side recorded (`notice_*` in the state).
 
 ## Restore
 
@@ -107,6 +109,6 @@ The `omarchy-snapshot-overlay` hook boots read-only snapshots with a tmpfs overl
 
 ## Not yet
 
-- **Turning on Secure Boot.** Needs the Microsoft-signed Omarchy shim, `CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT`, module signing (DKMS/NVIDIA) and MOK enrollment. `signing=required` in the state is where a signing key gets enforced: a missing key or a failed signature keeps the published images.
+- **Out-of-the-box Secure Boot via Microsoft-signed shim.** Opt-in x86_64 Secure Boot with Omarchy's hardware-backed Root CA, signed `systemd-boot`, signed `linux-omarchy`, kernel lockdown, and Type 1 BLS entries is documented in [`docs/secure-boot.md`](secure-boot.md). Factory Secure Boot without entering Setup Mode awaits the Microsoft-signed Omarchy shim.
 - **ARM hardware tests.** aarch64 machines (generic UEFI, Snapdragon, N1x, GB10) take the same path with the aa64 loader, Snapdragon's device trees from `/etc/kernel/uki.conf` in every image, and N1x's console parameters in `/etc/cmdline.d`. None has been booted on real hardware yet. The DGX Spark's Limine workaround (no UKI) isn't applied on systemd-boot, which doesn't claim the memory Limine frees.
-- **Factory reset** on a machine that switched returns it to Limine, which the factory root was installed with. The reset runs `limine-install --no-efi-register` in the factory root and gives Limine a boot entry behind systemd-boot. Once the factory root is at `@`, it puts Limine first, makes Limine the fallback loader again if systemd-boot had taken it, and removes systemd-boot's entry and files, the old system's boot images, the boot store and any `@backup-*`/`@restore-*` roots. A reset that fails earlier leaves systemd-boot booting. The reset refuses while a switch is staged or on trial, and while a snapshot restore waits for its reboot.
+- **Factory reset** on a machine that switched returns it to Limine, which the factory root was installed with. The reset runs `limine-install --no-efi-register` in the factory root and gives Limine a boot entry behind systemd-boot. Once the factory root is at `@`, it puts Limine first, makes Limine the fallback loader again if systemd-boot had taken it, and removes systemd-boot's entry and files, the old system's boot images, the boot store and any `@backup-*`/`@restore-*` roots. A reset that fails earlier leaves systemd-boot booting. The reset refuses while a switch is staged or on trial, while a snapshot restore waits for its reboot, and while Secure Boot is enabled in boot state (`secure_boot=enabled`).

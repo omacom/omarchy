@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch গেম লঞ্চার"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1483,24 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock ব্যাকড্রপ"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "ব্যাকড্রপ বন্ধ"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "ব্যাকড্রপ চালু"
+  },
+  "update.bootloader": {
+    "label": "নিরাপদ বুটলোডার",
+    "description": "Secure Boot-এর জন্য systemd-boot-এ যান"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
   }
 }

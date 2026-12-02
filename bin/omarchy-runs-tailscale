@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Check whether Tailscale is installed and running
+# omarchy:summary=Returns true if Tailscale is running.
 # omarchy:hidden=true
 
 set -euo pipefail

@@ -157,6 +157,7 @@ boot_state() {
   sed -n "s/^$1=//p" "$(boot_store)/state" 2>/dev/null | tail -1
 }
 
+
 # The NVRAM entry starting a loader at a path on the ESP being reset. awk reads
 # to the end, so efibootmgr is never cut off under pipefail.
 efi_entry_for() {
@@ -984,9 +985,19 @@ main() {
   # would leave the reset rebuilding a boot chain that is about to change.
   case $(boot_state phase) in
   staged | trial | trial-failed) fail "$(omarchy-i18n reset.switchPending)" ;;
+  promoted)
+    if [[ -n $(boot_state final_step) ]]; then
+      fail "$(omarchy-i18n reset.switchFinishing)"
+    else
+      fail "$(omarchy-i18n reset.switchPending)"
+    fi
+    ;;
   esac
   if [[ $(sed -n 's/^STATE=//p' "$(boot_store)/restore/journal" 2>/dev/null) =~ ^(pending|swapping|swapped)$ ]]; then
     fail "$(omarchy-i18n reset.restorePending)"
+  fi
+  if [[ $(boot_state secure_boot) == "enabled" ]]; then
+    fail "Omarchy Secure Boot is enabled. Disable Secure Boot in firmware and run omarchy-boot-secure disable before factory resetting."
   fi
 
   omarchy-cmd-present btrfs || { echo "Error: btrfs-progs is required" >&2; exit 1; }

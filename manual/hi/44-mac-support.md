@@ -2,9 +2,9 @@
 
 ## Apple Silicon के लिए Omarchy
 
-Apple Silicon के लिए Omarchy एक आधिकारिक Omacom समाधान है, जिसे पहली बार Omarchy 4.5 के साथ जारी किया गया था। यह macOS के साथ-साथ इंस्टॉल होता है, और जब आपका Mac शुरू होता है तो आप दोनों में से एक चुनते हैं।
+Omarchy for Apple Silicon एक आधिकारिक Omacom समाधान है, जो पहली बार Omarchy 4.5 के साथ जारी किया गया था। यह macOS के साथ-साथ इंस्टॉल होता है, और जब आपका Mac शुरू होता है तो आप दोनों में से एक चुनते हैं।
 
-Omarchy Mac के बारे में कोई सूचना मिली है? [Omarchy Mac से आना](#coming-from-omarchy-mac) पर जाएं।
+Omarchy Mac के बारे में कोई सूचना मिली है? [Omarchy Mac से आ रहे हैं](#coming-from-omarchy-mac) पर जाएँ।
 
 यह इन Mac पर चलता है:
 
@@ -18,15 +18,15 @@ Omarchy Mac के बारे में कोई सूचना मिली
 | iMac | M1, M3 |
 | Mac Pro | M2 Ultra |
 
-M4 और नए Mac अभी समर्थित नहीं हैं। M4 समर्थन edge channel पर परीक्षण में है और अगला आएगा। इंस्टॉलर कुछ भी बदलने से पहले आपके Mac की जांच करता है।
+M4 और नए Mac अभी समर्थित नहीं हैं। M4 समर्थन edge channel पर परीक्षण में है और अगला आएगा। इंस्टॉलर कुछ भी बदलने से पहले आपके Mac की जाँच करता है।
 
-किसी भी Apple Silicon Mac पर, M4 और नए सहित, आप [Try Omarchy](https://github.com/omacom/try-omarchy) के साथ वर्चुअल मशीन में Omarchy चला सकते हैं।
+किसी भी Apple Silicon Mac पर, M4 और नए समेत, आप [Try Omarchy](https://github.com/omacom/try-omarchy) के साथ वर्चुअल मशीन में Omarchy चला सकते हैं।
 
 ### आपको क्या चाहिए
 
 - macOS 15 Sequoia या बाद का संस्करण, और एक administrator खाता
-- Omarchy के लिए खाली disk स्थान। इंस्टॉलर एक आकार सुझाता है और आपको इसे बदलने देता है।
-- आपके Mac का backup, power, और एक internet कनेक्शन। इंस्टॉल कई gigabytes डाउनलोड करता है।
+- Omarchy के लिए खाली डिस्क स्थान। इंस्टॉलर एक आकार सुझाता है और आपको उसे बदलने देता है।
+- आपके Mac का बैकअप, पावर, और एक इंटरनेट कनेक्शन। इंस्टॉल कई गीगाबाइट डाउनलोड करता है।
 
 ### इंस्टॉल करना
 
@@ -36,92 +36,92 @@ M4 और नए Mac अभी समर्थित नहीं हैं। M
 brew install omacom/mac/omarchy
 ```
 
-या सबसे नया Omarchy Installer इसके [रिलीज़ पेज](https://github.com/omacom/omarchy-mac-installer/releases) से डाउनलोड करें और इसे खोलें।
+या [omarchy.org](https://omarchy.org/#install) से Omarchy Installer डाउनलोड करें और उसे खोलें।
 
-इंस्टॉलर आपके Mac की जांच करता है, आपको योजना दिखाता है, और macOS partition को छोटा करके Omarchy के लिए जगह बनाता है। macOS disk पर रहता है और किसी USB drive की आवश्यकता नहीं होती। जब पहला चरण पूरा हो जाता है, तो यह आपको macOS Recovery में सेटअप पूरा करने के बारे में बताता है: बंद करें, power button को तब तक दबाए रखें जब तक "Loading startup options" दिखाई न दे, Omarchy चुनें, और चरणों का पालन करें।
+इंस्टॉलर आपके Mac की जाँच करता है, आपको योजना दिखाता है, और macOS विभाजन को छोटा करके Omarchy के लिए जगह बनाता है। macOS डिस्क पर बना रहता है और किसी USB ड्राइव की ज़रूरत नहीं है। जब पहला चरण पूरा हो जाता है, तो यह आपको macOS Recovery में सेटअप पूरा करने के चरण बताता है: बंद करें, पावर बटन को तब तक दबाकर रखें जब तक "Loading startup options" दिखाई न दे, Omarchy चुनें, और चरणों का पालन करें।
 
-पहली बार boot होने पर, Omarchy एक password मांगता है जो इसकी disk को encrypt करता है। कोई recovery key नहीं है: यदि आप password भूल जाते हैं, तो आपकी Omarchy फ़ाइलें पुनर्प्राप्त नहीं की जा सकतीं।
+पहली बार बूट होने पर, Omarchy एक पासवर्ड माँगता है जो इसकी डिस्क को एन्क्रिप्ट करता है। कोई recovery key नहीं है: यदि आप पासवर्ड भूल जाते हैं, तो आपकी Omarchy फ़ाइलें पुनर्प्राप्त नहीं की जा सकतीं।
 
-बाद में Omarchy और macOS के बीच स्विच करने के लिए, बंद करें, फिर power button को तब तक दबाए रखें जब तक startup विकल्प दिखाई न दें और एक चुनें।
+बाद में Omarchy और macOS के बीच स्विच करने के लिए, बंद करें, फिर पावर बटन को तब तक दबाकर रखें जब तक startup options दिखाई न दें और एक चुनें।
 
-### Omarchy Mac से आना
+### Omarchy Mac से आ रहे हैं
 
-Omarchy Mac अब Apple Silicon के लिए Omarchy का हिस्सा है, और हर Mac जिसने इसे चलाया वह समर्थित है। आपका वर्तमान इंस्टॉल चलता रहेगा, और इसके system packages अभी भी update होते रहेंगे, लेकिन इसे और Omarchy updates नहीं मिलेंगे। कोई समय सीमा नहीं है और कोई in-place upgrade नहीं है: आप backup लेते हैं, पुराना इंस्टॉल हटाते हैं, नया इंस्टॉल करते हैं, और restore करते हैं। चरण 2 से 5 macOS में होते हैं, इसलिए restart करने से पहले इस पेज को अपने phone पर खोल लें।
+Omarchy Mac अब Omarchy for Apple Silicon का हिस्सा है, और हर वह Mac समर्थित है जिस पर यह चला था। आपकी वर्तमान इंस्टॉल चलती रहती है, और इसके सिस्टम पैकेज अभी भी अपडेट होते हैं, लेकिन इसे अब और Omarchy अपडेट नहीं मिलते। कोई समय-सीमा नहीं है और कोई इन-प्लेस अपग्रेड नहीं है: आप बैकअप लेते हैं, पुरानी इंस्टॉल हटाते हैं, नई इंस्टॉल करते हैं, और पुनर्स्थापित करते हैं। चरण 2 से 5 macOS में होते हैं, इसलिए पुनरारंभ करने से पहले इस पेज को अपने फोन पर खोल लें।
 
-1. **Omarchy से, Mac से बाहर backup लें।** पुराना इंस्टॉल हटाने से यह मिट जाता है, और macOS Omarchy disk को नहीं पढ़ सकता। अपने home folder को किसी external drive या दूसरे computer पर copy करें, जिसमें SSH और GPG keys, browser profiles और unpushed work शामिल हों। `pacman -Qqe > ~/packages.txt` के साथ अपनी package list सहेजें। macOS का भी backup लें, क्योंकि हटाने और इंस्टॉल करने दोनों से ही इसकी disk का आकार बदलता है।
-2. **अपना Mac macOS में शुरू करें।** बंद करें, power button को तब तक दबाए रखें जब तक startup विकल्प दिखाई न दें, और macOS चुनें।
+1. **Omarchy से, Mac से बाहर बैकअप लें।** पुरानी इंस्टॉल हटाने से वह मिट जाती है, और macOS Omarchy डिस्क को नहीं पढ़ सकता। अपने होम फ़ोल्डर को किसी बाहरी ड्राइव या दूसरे कंप्यूटर पर कॉपी करें, जिसमें SSH और GPG कुंजियाँ, ब्राउज़र प्रोफ़ाइल और अनपुश किया गया काम शामिल है। `pacman -Qqe > ~/packages.txt` के साथ अपनी पैकेज सूची सहेजें। macOS का भी बैकअप लें, क्योंकि हटाने और इंस्टॉल करने दोनों ही इसकी डिस्क का आकार बदलते हैं।
+2. **अपने Mac को macOS में शुरू करें।** बंद करें, पावर बटन को तब तक दबाकर रखें जब तक startup options दिखाई न दें, और macOS चुनें।
 3. **Omarchy Installer इंस्टॉल करें** जैसा [इंस्टॉल करना](#installing) में दिखाया गया है।
-4. **पुराना इंस्टॉल हटाएं।** Omarchy Installer खोलें और Installation > Remove Omarchy चुनें। यह दिखाता है कि यह क्या delete करेगा और स्थान macOS को लौटा देता है। यदि यह आपके इंस्टॉल को नहीं पहचानता, तो यह disk बदले बिना रुक जाता है। हाथ से partitions delete करने के बजाय [Discord](https://discord.gg/tXFUdasqhY) में मदद मांगें, जिससे macOS मिट सकता है।
-5. **इंस्टॉलर के साथ Apple Silicon के लिए Omarchy इंस्टॉल करें।**
-6. **अपनी फ़ाइलें restore करें।** पूरे `~/.config` को नए defaults पर copy करने के बजाय अपनी settings को एक-एक करके वापस लाएं, क्योंकि पुरानी settings उन्हें override कर सकती हैं।
+4. **पुरानी इंस्टॉल हटाएँ।** Omarchy Installer खोलें और Installation > Remove Omarchy चुनें। यह दिखाता है कि यह क्या हटाएगा और स्थान macOS को वापस लौटा देता है। यदि यह आपकी इंस्टॉल को नहीं पहचानता है, तो यह डिस्क को बदले बिना रुक जाता है। विभाजनों को हाथ से हटाने के बजाय [Discord](https://discord.gg/tXFUdasqhY) में मदद माँगें, जिससे macOS मिट सकता है।
+5. **Omarchy for Apple Silicon इंस्टॉल करें** इंस्टॉलर के साथ।
+6. **अपनी फ़ाइलें पुनर्स्थापित करें।** पूरे `~/.config` को नई डिफ़ॉल्ट सेटिंग्स पर कॉपी करने के बजाय अपनी सेटिंग्स एक-एक करके वापस लाएँ, क्योंकि पुरानी सेटिंग्स उन्हें ओवरराइड कर सकती हैं।
 
-### जानना अच्छा रहेगा
+### जानने योग्य बातें
 
-- M1 और M2 MacBooks पर, ढक्कन खोलकर या power button दबाकर sleep से जगाएं।
-- प्रश्न या समस्याएं: हमारे [Discord](https://discord.gg/tXFUdasqhY) में पूछें।
+- M1 और M2 MacBooks पर, ढक्कन खोलकर या पावर बटन दबाकर sleep से जगाएँ।
+- प्रश्न या समस्याएँ: हमारे [Discord](https://discord.gg/tXFUdasqhY) में पूछें।
 
-[इंस्टॉलर का README](https://github.com/omacom/omarchy-mac-installer#readme) release channels, इंस्टॉलर को update करने और Omarchy हटाने के बारे में बताता है।
+[इंस्टॉलर का README](https://github.com/omacom/omarchy-mac-installer#readme) रिलीज़ चैनलों, इंस्टॉलर को अपडेट करने और Omarchy हटाने के बारे में बताता है।
 
 ## Intel Macs
 
-एक साधारण परीक्षण में, हम केवल Omarchy इंस्टॉल करके 2019 MacBook Pro पर 36% प्रदर्शन लाभ प्राप्त करने में सक्षम थे।
+एक साधारण परीक्षण में, हम केवल Omarchy इंस्टॉल करके 2019 MacBook Pro पर 36% प्रदर्शन वृद्धि हासिल कर सके।
 
  ![macbook-omarchy](images/macbook-omarchy.webp)
 
 ### Mac पर Omarchy इंस्टॉल करना
 
-Omarchy फिलहाल एकमात्र इंस्टॉल किया गया OS होने का ही समर्थन करता है। इंस्टॉलेशन के दौरान, drive मिटा दी जाएगी और MacOS अब bootable नहीं रहेगा।
+Omarchy फिलहाल **केवल** OS के रूप में इंस्टॉल होने का ही समर्थन करता है। इंस्टॉलेशन के दौरान, ड्राइव मिटा दी जाएगी और MacOS अब बूट करने योग्य नहीं रहेगा।
 
-यदि आप चाहें तो बाद में भी Internet Recovery के माध्यम से इसे restore कर सकते हैं।
+यदि आप चाहें तो आप बाद में भी Internet Recovery के माध्यम से इसे पुनर्स्थापित कर सकते हैं।
 
-इस भाग के लिए, हम मान लेंगे कि आपने पहले ही [शुरुआत करना](02-getting-started.md) देख लिया है और आपकी USB drive तैयार है। यदि नहीं है, तो आगे बढ़ें और अभी वह कर लें।
+इस भाग के लिए, हम मान लेंगे कि आपने पहले ही [शुरुआत करना](02-getting-started.md) की समीक्षा कर ली है और आपकी USB ड्राइव तैयार है। यदि नहीं, तो आगे बढ़ें और अभी वह कर लें।
 
 #### Secure Boot अक्षम करें
 
-bootable USB, साथ ही OS को boot करने के लिए Apple के Secure Boot को अक्षम करना आवश्यक है। इसे अक्षम करने के लिए, निम्नलिखित करें:
+बूट करने योग्य USB, साथ ही OS को बूट करने के लिए Apple के Secure Boot को अक्षम करना आवश्यक है। इसे अक्षम करने के लिए, निम्न कार्य करें:
 
 1. अपना Mac बंद करें
-2. इसे चालू करें और _तुरंत_ Command-R दबाकर रखें जब तक आपको loading screen दिखाई न दे
-3. अपना user चुनें और संकेत मिलने पर अपना password दर्ज करें
+2. इसे चालू करें और _तुरंत_ Command-R दबाकर तब तक रखें जब तक आपको लोडिंग स्क्रीन दिखाई न दे
+3. अपना उपयोगकर्ता चुनें और संकेत मिलने पर अपना पासवर्ड डालें
 4. recovery screen में आने के बाद, menubar से **Utilities > Startup Security Utility** चुनें
-5. प्रमाणित करने के लिए संकेत मिलने पर अपना password दर्ज करें
+5. प्रमाणित करने के लिए संकेत मिलने पर अपना पासवर्ड डालें
 6. Secure Boot विकल्पों में से "No Security" चुनें
 7. External Boot विकल्पों में से "Allow booting from external or removable media" चुनें
 
 #### इंस्टॉलेशन शुरू करें
 
-1. USB drive डालें
-2. अपना Mac restart करें और _तुरंत_ Option दबाकर रखें जब तक आपको boot devices की screen दिखाई न दे
-3. नारंगी EFI Boot device चुनें
-4. [सामान्य रूप से इंस्टॉल](02-getting-started.md) के साथ आगे बढ़ें
+1. USB ड्राइव डालें
+2. अपने Mac को पुनरारंभ करें और _तुरंत_ Option दबाकर तब तक रखें जब तक आपको बूट डिवाइसों की स्क्रीन दिखाई न दे
+3. नारंगी EFI Boot डिवाइस चुनें
+4. [सामान्य रूप से इंस्टॉल करें](02-getting-started.md) के अनुसार आगे बढ़ें
 
-इंस्टॉलर Mac hardware का पता लगाता है और आवश्यक सुधार स्वचालित रूप से लागू करता है: Broadcom Wi-Fi drivers और firmware, Broadcom 1570 वाली मशीनों पर FaceTime HD camera driver (Mac के online होते ही इसका firmware Apple से डाउनलोड किया जाता है, क्योंकि इंस्टॉलर offline काम करता है), उन MacBook models पर SPI keyboard driver जिन्हें इसकी आवश्यकता होती है, और उन्हीं models के लिए एक NVMe suspend सुधार।
+इंस्टॉलर Mac हार्डवेयर का पता लगाता है और आवश्यक सुधार अपने आप लागू करता है: Broadcom Wi-Fi ड्राइवर और फर्मवेयर, Broadcom 1570 वाली मशीनों पर FaceTime HD कैमरा ड्राइवर (इसका फर्मवेयर Mac के ऑनलाइन होने के बाद Apple से डाउनलोड किया जाता है, क्योंकि इंस्टॉलर ऑफ़लाइन काम करता है), उन MacBook मॉडलों पर SPI कीबोर्ड ड्राइवर जिन्हें इसकी ज़रूरत है, और उन्हीं मॉडलों के लिए एक NVMe suspend सुधार।
 
-### ज्ञात सीमाएं
+### ज्ञात सीमाएँ
 
-समुदाय के सदस्य इन चुनौतियों के समाधान पर लगातार काम कर रहे हैं, इसलिए यदि ये आपके लिए समस्याजनक हैं, तो हमारे [Discord](https://discord.gg/tXFUdasqhY) में #omarchy-on-other से जुड़ें और देखें कि इन्हें हल करने के कोई अद्यतन तरीके हैं या नहीं।
+समुदाय के सदस्य इन चुनौतियों के समाधान पर लगातार काम कर रहे हैं, इसलिए यदि ये आपके लिए समस्याजनक हैं, तो हमारे [Discord](https://discord.gg/tXFUdasqhY) में #omarchy-on-other से जुड़ें और देखें कि इन्हें हल करने के लिए कोई अद्यतन तरीका है या नहीं।
 
 #### FaceTime HD Camera
 
-Camera driver मशीन को hang कर देता है यदि Mac के hibernate होने पर यह loaded हो, इसलिए इसे पहले unload किया जाता है। जब किसी app ने camera खोल रखा हो तो इसे unload नहीं किया जा सकता, इसलिए hibernation एक notification के साथ रद्द कर दिया जाता है जिसमें app का नाम होता है: इसे बंद करें और फिर से hibernate करें। इसमें critical battery पर स्वचालित रूप से hibernate होना, और suspend-then-hibernate शामिल है, जिसे suspend होने से पहले ही अस्वीकार कर दिया जाता है। सामान्य suspend को driver स्वयं ही अस्वीकार कर देता है जब camera खुला हो, बिना किसी notification के।
+कैमरा ड्राइवर मशीन को हैंग कर देता है यदि Mac के hibernate होने पर यह लोड हो, इसलिए इसे पहले अनलोड किया जाता है। जब कोई ऐप कैमरा खोले हुए हो तो इसे अनलोड नहीं किया जा सकता, इसलिए ऐप का नाम बताने वाली एक सूचना के साथ hibernation रद्द कर दिया जाता है: इसे बंद करें और फिर से hibernate करें। इसमें क्रिटिकल बैटरी पर अपने आप hibernate होना, और suspend-then-hibernate शामिल है, जिसे suspend होने से पहले अस्वीकार कर दिया जाता है। कैमरा खुला होने पर साधारण suspend को ड्राइवर स्वयं अस्वीकार कर देता है, बिना किसी सूचना के।
 
-Camera का firmware Apple से डाउनलोड किया जाता है, इसलिए camera तभी काम करता है जब Mac एक बार online हो चुका हो। डाउनलोड boot पर शुरू होता है और जब तक network समस्या है, हर 15 मिनट में फिर से प्रयास किया जाता है; यदि Apple की फ़ाइल बदल गई है, तो यह रुक जाता है और Omarchy update की प्रतीक्षा करता है। यदि camera दिखाई नहीं देता, तो `journalctl -u facetimehd-firmware-fetcher` बताता है कि क्यों, `sudo systemctl restart facetimehd-firmware-fetcher` फिर से प्रयास करता है, और यदि डाउनलोड पूरा हो गया है लेकिन camera अभी भी नहीं है, तो reboot driver को load करता है।
+कैमरे का फर्मवेयर Apple से डाउनलोड किया जाता है, इसलिए कैमरा केवल तभी काम करता है जब Mac ऑनलाइन हो चुका हो। डाउनलोड बूट पर शुरू होता है और जब नेटवर्क समस्या हो तो हर 15 मिनट में पुनः प्रयास किया जाता है; यदि Apple की फ़ाइल बदल गई है, तो यह रुक जाता है और Omarchy अपडेट का इंतज़ार करता है। यदि कैमरा दिखाई नहीं देता है, तो `journalctl -u facetimehd-firmware-fetcher` बताता है कि क्यों, `sudo systemctl restart facetimehd-firmware-fetcher` फिर से प्रयास करता है, और यदि डाउनलोड पूरा हो गया है लेकिन कैमरा अभी भी नहीं है तो रीबूट ड्राइवर को लोड करता है।
 
-#### T1 Chip वाले Devices
+#### T1 Chip वाले डिवाइस
 
-Apple T1 chip को 2016 के अंत में पेश किया गया था और इसका उपयोग विशेष रूप से Touch Bar वाले पहली पीढ़ी के MacBook Pro models में किया गया था।
+Apple T1 chip 2016 के अंत में पेश की गई थी और केवल Touch Bar वाले पहली पीढ़ी के MacBook Pro मॉडलों में उपयोग की गई थी।
 - MacBook Pro 13-inch (2016, two Thunderbolt 3 ports) – Model: A1706
 - MacBook Pro 13-inch (2016, four Thunderbolt 3 ports) – Model: A1708
 - MacBook Pro 15-inch (2016) – Model: A1707
 
-#### ज्ञात समस्याएं
+#### ज्ञात समस्याएँ
 
-- Touch Bar काम नहीं करता
+- Touch Bar कार्यात्मक नहीं है
 - ध्वनि काम नहीं कर रही है
 
-#### T2 Chip वाले Devices
+#### T2 Chip वाले डिवाइस
 
-Apple T2 Security Chip को 2017 में पेश किया गया था। 2020 से शुरू हुए Apple silicon (M-series chips) में परिवर्तन के साथ T2 chip को बंद कर दिया गया था।
+Apple T2 Security Chip 2017 में पेश किया गया था। 2020 से शुरू हुए Apple silicon (M-series chips) की ओर संक्रमण के साथ T2 chip बंद कर दी गई थी।
 
 - iMac Pro (2017) – Model: A1862
 - MacBook Pro 13-inch (2018, four Thunderbolt 3 ports) – Model: A1989
@@ -135,7 +135,7 @@ Apple T2 Security Chip को 2017 में पेश किया गया �
 - MacBook Pro 13-inch (2020, two Thunderbolt 3 ports) – Model: A2265
 - MacBook Pro 15-inch (2020) – Model: A1990
 
-इन models पर, इंस्टॉलर स्वचालित रूप से patched `linux-t2` kernel, T2 audio configuration, Apple का Broadcom Wi-Fi/Bluetooth firmware, और `t2fanrd` के माध्यम से fan control सेट अप करता है। Touch Bar kernel के अंतर्निहित Boot Camp-शैली समर्थन पर चलता है।
+इन मॉडलों पर, इंस्टॉलर अपने आप पैच किया गया `linux-t2` कर्नेल, T2 ऑडियो कॉन्फ़िगरेशन, Apple का Broadcom Wi-Fi/Bluetooth फर्मवेयर, और `t2fanrd` के माध्यम से पंखा नियंत्रण सेट अप करता है। Touch Bar कर्नेल के अंतर्निहित Boot Camp-शैली समर्थन पर चलती है।
 
 #### iMac Retina 5K (2017)
 
@@ -143,11 +143,11 @@ Apple T2 Security Chip को 2017 में पेश किया गया �
 
 - iMac (Retina 5K, 27-inch, 2017) – Model: A1419
 
-#### ज्ञात समस्याएं
+#### ज्ञात समस्याएँ
 
-- Display अपने मूल 5120×2880 पर नहीं चलता: panel दो tiles का है, और stock driver केवल एक को ही जलाता है
+- डिस्प्ले अपने मूल 5120×2880 पर नहीं चलता: पैनल दो टाइलों वाला है, और स्टॉक ड्राइवर केवल एक को ही روشن करता है
 - ध्वनि काम नहीं कर रही है
-- brightness control का कोई प्रभाव नहीं पड़ता
-- Sleep मशीन को hang कर देता है; केवल power cycle ही इसे ठीक करता है
+- चमक नियंत्रण का कोई प्रभाव नहीं है
+- Sleep मशीन को हैंग कर देता है; केवल पावर साइकल ही इसे ठीक करता है
 
-इस model के लिए एक community patcher display, ध्वनि और brightness को ठीक करता है: [omarchy-imac18-3](https://github.com/ahmadtv/omarchy-imac18-3)।
+इस मॉडल के लिए एक सामुदायिक पैचर डिस्प्ले, ध्वनि और चमक को ठीक करता है: [omarchy-imac18-3](https://github.com/ahmadtv/omarchy-imac18-3)।

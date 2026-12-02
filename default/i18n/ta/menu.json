@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch விளையாட்டு தொடக்கி"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1483,24 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock பின்னணி"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "பின்னணி முடக்கு"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "பின்னணி இயக்கு"
+  },
+  "update.bootloader": {
+    "label": "பாதுகாப்பான Bootloader",
+    "description": "Secure Boot-க்காக systemd-boot-க்கு மாறவும்"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
   }
 }

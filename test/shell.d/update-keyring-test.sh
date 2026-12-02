@@ -66,6 +66,13 @@ if [[ $1 == "pacman" && $* == *archlinuxarm-keyring* && $(cat "$trust_file" 2>/d
   echo "${KEYRING_TEST_ALARM_FIX:-f}" >"$trust_file"
 fi
 
+if [[ $1 == "pacman" && $2 == -Sy* ]]; then
+  if [[ $2 == "-Sy" && ${3:-} == "--noconfirm" && $# == 3 && ${KEYRING_TEST_SYNC_STATUS:-0} != 0 ]]; then
+    exit "$KEYRING_TEST_SYNC_STATUS"
+  fi
+  touch "$KEYRING_TEST_DIR/synced"
+fi
+
 if [[ $1 == "pacman-key" && $2 == "--list-keys" ]]; then
   calls_file="$KEYRING_TEST_DIR/list-calls"
   calls=$(( $(cat "$calls_file" 2>/dev/null || echo 0) + 1 ))
@@ -116,6 +123,22 @@ cat >"$stub_bin/omarchy-pkg-present" <<'SH'
 SH
 chmod +x "$stub_bin/omarchy-pkg-present"
 
+# KEYRING_TEST_SYNC: the keyrings the sync databases carry once synced (default:
+# the installed ones). Before a sync there are no databases to carry anything.
+cat >"$stub_bin/pacman" <<'SH'
+#!/bin/bash
+
+printf 'pacman' >>"$KEYRING_TEST_LOG"
+printf '\t%s' "$@" >>"$KEYRING_TEST_LOG"
+printf '\n' >>"$KEYRING_TEST_LOG"
+if ! (( $# == 3 )) || [[ $1 != "-Si" || $2 != "--" || -z $3 ]]; then
+  echo "unexpected: pacman $*" >>"$KEYRING_TEST_DIR/unexpected"
+  exit 99
+fi
+[[ -f $KEYRING_TEST_DIR/synced ]] && [[ " ${KEYRING_TEST_SYNC-${KEYRING_TEST_INSTALLED:-}} " == *" $3 "* ]]
+SH
+chmod +x "$stub_bin/pacman"
+
 cat >"$stub_bin/omarchy-hw-aarch64" <<'SH'
 #!/bin/bash
 
@@ -153,6 +176,7 @@ chmod +x "$test_tmp/omarchy-update-keyring"
 
 run_keyring() {
   printf '%s\n' "${KEYRING_TEST_ALARM_TRUST-f}" >"$test_tmp/alarm-trust"
+  rm -f "$test_tmp/synced"
   KEYRING_TEST_LOG="$log_file" \
     KEYRING_TEST_DIR="$test_tmp" \
     OMARCHY_PATH="$ROOT" \
@@ -173,6 +197,8 @@ pass "update-keyring reports success when the keyring is healthy"
 
 grep -Eq $'^sudo\tpacman\t-Sy\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy-keyring$' "$log_file" ||
   fail "update-keyring refreshes the Arch and Omarchy keyrings, installing only newer ones" "$(cat "$log_file")"
+! grep -Eq $'^(sudo\tpacman\t-Sy(\t--noconfirm)?$|pacman\t)' "$log_file" ||
+  fail "update-keyring syncs and looks up nothing more without platform keyrings" "$(cat "$log_file")"
 pass "update-keyring refreshes the Arch and Omarchy keyrings, installing only newer ones"
 
 if grep -F "is up to date" "$test_tmp/ok.err" >/dev/null || ! grep -Fx "warning: some other warning" "$test_tmp/ok.err" >/dev/null; then
@@ -197,30 +223,72 @@ grep -Eq $'^sudo\tpacman\t-Sy\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy
   fail "x86 refreshes only Arch's keyring, even with Arch Linux ARM's installed" "$(cat "$log_file")"
 pass "aarch64 machines also refresh Arch Linux ARM's keyring where it is installed, x86 never"
 
-# The platform package's list adds the installed keyrings it names: Apple
-# Silicon's [asahi-alarm], with no platform branch here.
-printf '%s\n' '# Asahi' '' asahi-alarm-keyring archlinuxarm-keyring other-keyring asahi-alarm-keyring >"$platform_keyrings"
-printf 'asahi-alarm-keyring' >>"$platform_keyrings"
+# The platform package's list adds the installed keyrings it names, such as a
+# platform repository's own, with no platform branch here.
+printf '%s\n' '# Example' '' example-keyring archlinuxarm-keyring other-keyring example-keyring >"$platform_keyrings"
+printf 'final-keyring' >>"$platform_keyrings"
 : >"$log_file"
 rm -f "$test_tmp/list-calls"
-KEYRING_TEST_ARM=1 KEYRING_TEST_PLATFORM=aarch64-apple KEYRING_TEST_INSTALLED=asahi-alarm-keyring run_keyring >"$test_tmp/platform.out"
-grep -Eq $'^sudo\tpacman\t-Sy\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy-keyring\tarchlinuxarm-keyring\tasahi-alarm-keyring$' "$log_file" ||
+KEYRING_TEST_ARM=1 KEYRING_TEST_PLATFORM=aarch64-apple KEYRING_TEST_INSTALLED="example-keyring final-keyring" KEYRING_TEST_SYNC="example-keyring final-keyring other-keyring archlinuxarm-keyring" run_keyring >"$test_tmp/platform.out"
+grep -Eq $'^sudo\tpacman\t-S\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy-keyring\tarchlinuxarm-keyring\texample-keyring\tfinal-keyring$' "$log_file" ||
   fail "update-keyring refreshes the installed keyrings the platform names, once each" "$(cat "$log_file")"
 pass "update-keyring refreshes the installed keyrings the platform names, once each"
 
-for listed in 'asahi-alarm-keyring;reboot' '../asahi-alarm-keyring' 'asahi-alarm' '-Syu-keyring' 'asahi-alarm-keyring extra'; do
-  printf '%s\n%s\n' "$listed" asahi-alarm-keyring >"$platform_keyrings"
+for listed in 'example-keyring;reboot' '../example-keyring' 'example' '-Syu-keyring' 'example-keyring extra'; do
+  printf '%s\n%s\n' "$listed" example-keyring >"$platform_keyrings"
   : >"$log_file"
   rm -f "$test_tmp/list-calls"
-  KEYRING_TEST_INSTALLED=asahi-alarm-keyring run_keyring >"$test_tmp/invalid.out" 2>&1 ||
+  KEYRING_TEST_INSTALLED=example-keyring run_keyring >"$test_tmp/invalid.out" 2>&1 ||
     fail "update-keyring carries on past a platform list line naming $listed" "$(cat "$test_tmp/invalid.out")"
   grep -qF "skipping $listed" "$test_tmp/invalid.out" ||
     fail "update-keyring warns about $listed" "$(cat "$test_tmp/invalid.out")"
-  grep -Eq $'^sudo\tpacman\t-Sy\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy-keyring\tasahi-alarm-keyring$' "$log_file" ||
+  grep -Eq $'^sudo\tpacman\t-S\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy-keyring\texample-keyring$' "$log_file" ||
     fail "update-keyring skips $listed and still refreshes the valid keyrings, and nothing else" "$(cat "$log_file")"
 done
-rm -f "$platform_keyrings"
 pass "update-keyring skips a platform list line naming anything but a keyring package, with a warning"
+
+# A pacman.conf that dropped a platform repository before the platform package
+# caught up leaves its installed keyring with nothing to install it from.
+printf '%s\n' retired-keyring example-keyring >"$platform_keyrings"
+: >"$log_file"
+rm -f "$test_tmp/list-calls"
+KEYRING_TEST_INSTALLED="example-keyring retired-keyring" KEYRING_TEST_SYNC=example-keyring run_keyring >"$test_tmp/retired.out" 2>&1 ||
+  fail "update-keyring carries on past an installed keyring no repository carries" "$(cat "$test_tmp/retired.out")"
+grep -qF "Warning: skipping retired-keyring in $platform_keyrings: no configured repository carries it" "$test_tmp/retired.out" ||
+  fail "update-keyring warns about a keyring no repository carries" "$(cat "$test_tmp/retired.out")"
+grep -Eq $'^sudo\tpacman\t-S\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy-keyring\texample-keyring$' "$log_file" ||
+  fail "update-keyring refreshes only the platform keyrings a repository carries" "$(cat "$log_file")"
+sync_line=$(grep -m1 -n $'^sudo\tpacman\t-Sy\t--noconfirm$' "$log_file" | cut -d: -f1 || true)
+lookup_line=$(grep -m1 -n $'^pacman\t-Si' "$log_file" | cut -d: -f1 || true)
+[[ -n $sync_line && -n $lookup_line ]] && (( sync_line < lookup_line )) ||
+  fail "update-keyring syncs the databases before looking up a platform keyring" "$(cat "$log_file")"
+(( $(grep -c $'^sudo\tpacman\t-Sy' "$log_file" || true) == 1 )) ||
+  fail "update-keyring syncs the databases once when platform keyrings are checked" "$(cat "$log_file")"
+
+# Every platform keyring retired: only Arch's and Omarchy's are refreshed.
+: >"$log_file"
+rm -f "$test_tmp/list-calls"
+KEYRING_TEST_INSTALLED="example-keyring retired-keyring" KEYRING_TEST_SYNC="" run_keyring >"$test_tmp/retired-all.out" 2>&1 ||
+  fail "update-keyring carries on when no repository carries any platform keyring" "$(cat "$test_tmp/retired-all.out")"
+grep -Eq $'^sudo\tpacman\t-S\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy-keyring$' "$log_file" ||
+  fail "update-keyring refreshes Arch's and Omarchy's keyrings when every platform keyring is retired" "$(cat "$log_file")"
+
+# A failed pre-sync stops before any platform keyring lookup or install.
+: >"$log_file"
+rm -f "$test_tmp/list-calls"
+sync_fail_status=0
+KEYRING_TEST_INSTALLED="example-keyring" KEYRING_TEST_SYNC_STATUS=23 run_keyring >"$test_tmp/sync-fail.out" 2>&1 || sync_fail_status=$?
+(( sync_fail_status == 23 )) ||
+  fail "update-keyring propagates failure when the pre-lookup database sync fails" "status=$sync_fail_status"
+grep -Eq $'^sudo\tpacman\t-Sy\t--noconfirm$' "$log_file" ||
+  fail "update-keyring attempts the pre-lookup database sync before failing" "$(cat "$log_file")"
+! grep -Eq $'^(pacman\t-Si|sudo\tpacman\t-Sy?\t--needed)' "$log_file" ||
+  fail "update-keyring stops before lookup or install when pre-sync fails" "$(cat "$log_file")"
+if grep -F "Keys are correct" "$test_tmp/sync-fail.out" >/dev/null; then
+  fail "update-keyring does not report success when pre-sync fails" "$(cat "$test_tmp/sync-fail.out")"
+fi
+rm -f "$platform_keyrings"
+pass "update-keyring skips an installed platform keyring no configured repository carries, with a warning"
 
 # Key and package missing: the full populate path runs and verifies at the end,
 # even when stopping the lookup's gpg daemons fails.
@@ -348,3 +416,6 @@ if grep -F "Keys are correct" "$test_tmp/arm-untrusted.out" >/dev/null; then
   fail "update-keyring fails while the Arch Linux ARM key is untrusted" "$(cat "$test_tmp/arm-untrusted.out")"
 fi
 pass "update-keyring fails while the Arch Linux ARM key is untrusted"
+
+[[ ! -s $test_tmp/unexpected ]] || fail "update-keyring calls pacman only to look up a platform keyring" "$(cat "$test_tmp/unexpected")"
+pass "update-keyring calls pacman only to look up a platform keyring, after a sync"
