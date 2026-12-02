@@ -132,6 +132,24 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'XDG_DA
   with patch.object(m, 'query', side_effect=[before, before + [unrelated, opened]]), patch.object(m, 'execute'), patch.object(m.socket, 'socket', return_value=MagicMock()):
     check(m.launch_window({'argv': web_argv, 'class': app_class}, {'0xexisting'}, 8)['address'] == '0xapp', 'forwarded web-app restores select only a new window of the exact app/profile, leaving existing browser windows alone')
 
+# Colliding web-app launchers with the same StartupWMClass are rejected instead of reopening the wrong URL.
+with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'XDG_DATA_HOME': directory, 'XDG_DATA_DIRS': directory + '/system'}):
+  applications = Path(directory) / 'applications'
+  applications.mkdir()
+  app_class = 'chrome-example.org__-Default'
+  web_window = {'class': app_class, 'title': 'Example app', 'pid': 42}
+  process = {'argv': ['chromium', '--user-data-dir=/unused']}
+  (applications / 'Work.desktop').write_text('[Desktop Entry]\nType=Application\nStartupWMClass=' + app_class + '\nExec=omarchy-launch-webapp https://example.org/?project=work\n')
+  (applications / 'WorkCopy.desktop').write_text('[Desktop Entry]\nType=Application\nStartupWMClass=' + app_class + '\nExec=omarchy-launch-webapp https://example.org/?project=work\n')
+  check(m.command_for(web_window, process) == ['chromium', '--user-data-dir=/unused', '--profile-directory=Default', '--app=https://example.org/?project=work'], 'duplicate launchers for the same web-app command remain unambiguous')
+  (applications / 'Personal.desktop').write_text('[Desktop Entry]\nType=Application\nStartupWMClass=' + app_class + '\nExec=omarchy-launch-webapp https://example.org/?project=personal\n')
+  for call in (lambda: m.command_for(web_window, process), lambda: m.capture_app_state(web_window, process, {})):
+    try:
+      call()
+      check(False, 'colliding web-app launchers with different URLs must fail instead of picking an arbitrary launcher')
+    except m.WorkspaceError as error:
+      check('multiple' in str(error).lower(), 'colliding web-app launchers explain why the window cannot be saved')
+
 # Desktop-entry escaping and launcher options survive web-app recovery.
 with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'XDG_DATA_HOME': directory, 'XDG_DATA_DIRS': directory + '/system'}):
   applications = Path(directory) / 'applications';applications.mkdir()

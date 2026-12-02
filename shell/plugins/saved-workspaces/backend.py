@@ -514,6 +514,7 @@ def chromium_webapp_argv(window, info):
   data_dirs = [Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share"))]
   data_dirs += [Path(p) for p in os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":") if p]
   seen = set()
+  matches = {}
   for directory in data_dirs:
     for path in sorted((directory / "applications").glob("*.desktop")):
       if path.name in seen:
@@ -548,10 +549,12 @@ def chromium_webapp_argv(window, info):
           result.append("--profile-directory=" + profile)
         if Path(command[0]).name == "omarchy-launch-webapp":
           result.append("--app=" + url)
-        return result
+        matches.setdefault(tuple(result), result)
       except (OSError, UnicodeError, ValueError, KeyError, configparser.Error):
         continue
-  return None
+  if len(matches) > 1:
+    raise WorkspaceError("Multiple installed web apps match this window, so Scenes cannot tell which one to reopen.")
+  return next(iter(matches.values()), None)
 
 
 def chromium_window_argv(window, argv):
