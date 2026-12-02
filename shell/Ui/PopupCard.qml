@@ -106,21 +106,20 @@ PopupWindow {
       var target = root.anchorItem
       var popupWidth = root.implicitWidth
       var popupHeight = root.implicitHeight
-      var localX = target.width / 2 - popupWidth / 2
-      var localY = target.height + root.margin
-
-      if (root.bar.position === "bottom") {
-        localY = -popupHeight - root.margin
-      } else if (root.bar.position === "left") {
-        localX = target.width + root.margin
-        localY = target.height / 2 - popupHeight / 2
-      } else if (root.bar.position === "right") {
-        localX = -popupWidth - root.margin
-        localY = target.height / 2 - popupHeight / 2
-      }
-
       var window = target.QsWindow.window
       if (!window) return
+      var bounds = window.contentItem.mapFromItem(target, 0, 0, target.width, target.height)
+      var point = { x: bounds.x + (bounds.width - popupWidth) / 2, y: bounds.y + bounds.height + root.margin }
+
+      if (root.bar.position === "bottom") {
+        point.y = bounds.y - popupHeight - root.margin
+      } else if (root.bar.position === "left") {
+        point.x = bounds.x + bounds.width + root.margin
+        point.y = bounds.y + (bounds.height - popupHeight) / 2
+      } else if (root.bar.position === "right") {
+        point.x = bounds.x - popupWidth - root.margin
+        point.y = bounds.y + (bounds.height - popupHeight) / 2
+      }
 
       if (root.centerOnBar) {
         var cx = 0;
@@ -145,8 +144,6 @@ PopupWindow {
         // qmllint enable unresolved-type
         return
       }
-
-      var point = window.contentItem.mapFromItem(target, localX, localY)
 
       if (root.bar.position === "top" || root.bar.position === "bottom") {
         point.x = Math.max(root.margin, Math.min(point.x, window.width - popupWidth - root.margin))

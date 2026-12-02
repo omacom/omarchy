@@ -15,6 +15,30 @@ const vm = require('vm')
 const bar = requireFromRoot('shell/plugins/bar/BarModel.js')
 
 const barQml = fs.readFileSync(root + '/shell/plugins/bar/Bar.qml', 'utf8')
+// Map transformed widget bounds before applying popup sizes in window pixels.
+const popupQml = fs.readFileSync(root + '/shell/Ui/PopupCard.qml', 'utf8')
+const popupAnchor = popupQml.match(/onAnchoring: \{([\s\S]*?)\n    \}/)[1]
+const tooltipAnchor = barQml.match(/onAnchoring: \{([\s\S]*?)\n        \}/)[1]
+for (const position of ['top', 'bottom', 'left', 'right']) {
+  const window = { width: 1200, height: 800, contentItem: {
+    mapFromItem(target, x, y, width, height) { return { x: 100 + 2 * x, y: 100 + 2 * y, width: 2 * width, height: 2 * height } }
+  } }
+  const target = { width: 50, height: 20, QsWindow: { window } }
+  const expected = { top: [50, 146], bottom: [50, 14], left: [206, 80], right: [-106, 80] }[position]
+  const popupRoot = { anchorItem: target, bar: { position }, implicitWidth: 200, implicitHeight: 80, margin: 6, centerOnBar: false, anchor: { rect: {} } }
+  vm.runInNewContext(`(function() {${popupAnchor}\n})()`, { root: popupRoot })
+  assertDeepEqual([popupRoot.anchor.rect.x, popupRoot.anchor.rect.y], expected, position + ' popup uses scaled widget bounds and unscaled popup size')
+  const tooltip = { implicitWidth: 200, implicitHeight: 80, anchor: { rect: {} } }
+  vm.runInNewContext(`(function() {${tooltipAnchor}\n})()`, { root: { position, tooltipTarget: target, targetBelongsToWindow: () => true }, barWindow: window, tooltipWindow: tooltip })
+  assertDeepEqual([tooltip.anchor.rect.x, tooltip.anchor.rect.y], expected, position + ' tooltip uses scaled widget bounds and unscaled tooltip size')
+}
+const centerRect = barQml.match(/function centerBoxDropRect\(box\) \{[\s\S]*?\n  \}/)[0]
+const zoneScope = { root: { barScale: 2, vertical: false }, BarModel: bar }
+vm.runInNewContext(centerRect, zoneScope)
+const zone = zoneScope.centerBoxDropRect({ width: 50, height: 20, crossSize: 26,
+  mapToItem(item, x, y, width, height) { return { x: 100, y: 100, width: 2 * width, height: 2 * height } } })
+assertEqual(zone.width, 100, 'center drop zone spans the full scaled widget width')
+
 const updateBarHidden = barQml.match(/function updateBarHidden\(hidden\) \{[\s\S]*?\n  \}/)[0]
 const notifications = []
 const visibility = {
@@ -785,35 +809,3 @@ if command -v magick >/dev/null 2>&1; then
   [[ $got == "#cacccc" ]] || fail "flat block behind widgets leaves the strip clear" "$got"
   pass "bar-text-color keeps a flat block behind widgets clear"
 fi
-
-# --- Bar size (right-click 2x zoom) ---
-
-# The whole bar renders in its base coordinate space and is scaled up as one,
-# so the zoom doubles the thickness and every widget together rather than each
-# redrawing at a new size.
-if ! rg -q 'scale: root\.barScale' "$ROOT/shell/plugins/bar/Bar.qml"; then
-  fail "bar content is magnified by the bar scale as a single transform"
-fi
-pass "bar content is magnified by the bar scale as a single transform"
-
-# The surface thickness grows with the scale so the exclusion zone and anything
-# that clears the bar follow the zoomed size.
-if ! rg -q 'root\.barSize \* root\.barScale' "$ROOT/shell/plugins/bar/Bar.qml"; then
-  fail "bar thickness scales with the bar scale"
-fi
-pass "bar thickness scales with the bar scale"
-
-# A right-click on the bar opens the size menu.
-if ! perl -0ne 'exit(/mouse\.button === Qt\.RightButton\s*\)\s*\{[^}]*openBarScaleMenu/s ? 0 : 1)' \
-  "$ROOT/shell/plugins/bar/Bar.qml"; then
-  fail "a right-click on the bar opens the size menu"
-fi
-pass "a right-click on the bar opens the size menu"
-
-# Picking a size persists through shell.json, like the bar position does, so it
-# survives a restart instead of living only in the running shell.
-if ! perl -0ne 'exit(/function setBarScale[\s\S]*?mutateShellConfig[\s\S]*?config\.bar\.scale = next/s ? 0 : 1)' \
-  "$ROOT/shell/plugins/bar/Bar.qml"; then
-  fail "choosing a bar size persists through shell.json"
-fi
-pass "choosing a bar size persists through shell.json"

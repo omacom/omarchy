@@ -565,8 +565,9 @@ Item {
   function centerBoxDropRect(box) {
     if (!box) return null
     try {
-      var point = box.mapToItem(null, 0, 0)
-      return BarModel.centerDropZone({ x: point.x, y: point.y, width: box.width, height: box.height }, box.crossSize, root.vertical)
+      var rect = box.mapToItem(null, 0, 0, box.width, box.height)
+      var crossSize = box.crossSize * root.barScale
+      return BarModel.centerDropZone(rect, crossSize, root.vertical)
     } catch (e) {
       return null
     }
@@ -1131,19 +1132,19 @@ Item {
       if (slot.region === "tray" && !intoTraySection) continue
       if (intoTraySection && slot.hostsTraySection) traySlot = slot
 
-      var slotPoint = { x: slot.x, y: slot.y }
+      var slotRect = { x: slot.x, y: slot.y, width: slot.width, height: slot.height }
       try {
-        slotPoint = slot.mapToItem(null, 0, 0)
+        slotRect = slot.mapToItem(null, 0, 0, slot.width, slot.height)
       } catch (e) {
       }
 
       candidates.push({
         slot: slot,
         region: slot.region,
-        x: slotPoint.x,
-        y: slotPoint.y,
-        width: slot.width,
-        height: slot.height
+        x: slotRect.x,
+        y: slotRect.y,
+        width: slotRect.width,
+        height: slotRect.height
       })
     }
 
@@ -2299,20 +2300,18 @@ Item {
 
           var popupWidth = tooltipWindow.implicitWidth
           var popupHeight = tooltipWindow.implicitHeight
-          var localX = target.width / 2 - popupWidth / 2
-          var localY = target.height + 6
+          var bounds = barWindow.contentItem.mapFromItem(target, 0, 0, target.width, target.height)
+          var point = { x: bounds.x + (bounds.width - popupWidth) / 2, y: bounds.y + bounds.height + 6 }
 
           if (root.position === "bottom") {
-            localY = -popupHeight - 6
+            point.y = bounds.y - popupHeight - 6
           } else if (root.position === "left") {
-            localX = target.width + 6
-            localY = target.height / 2 - popupHeight / 2
+            point.x = bounds.x + bounds.width + 6
+            point.y = bounds.y + (bounds.height - popupHeight) / 2
           } else if (root.position === "right") {
-            localX = -popupWidth - 6
-            localY = target.height / 2 - popupHeight / 2
+            point.x = bounds.x - popupWidth - 6
+            point.y = bounds.y + (bounds.height - popupHeight) / 2
           }
-
-          var point = barWindow.contentItem.mapFromItem(target, localX, localY)
           // qmllint disable unresolved-type
           tooltipWindow.anchor.rect.x = Math.round(point.x)
           tooltipWindow.anchor.rect.y = Math.round(point.y)
@@ -2354,6 +2353,18 @@ Item {
         { label: Commons.I18n.t("bar.scaleDouble"), value: 2 }
       ]
 
+      FontMetrics {
+        id: scaleMenuMetrics
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.body
+      }
+      readonly property real optionWidth: {
+        var widest = Style.space(124)
+        for (var i = 0; i < options.length; i++)
+          widest = Math.max(widest, scaleMenuMetrics.advanceWidth(options[i].label) + Style.space(16))
+        return Math.ceil(widest)
+      }
+
       visible: root.barScaleMenuShown && root.barScaleMenuWindow === barWindow
       color: "transparent"
       implicitWidth: Math.ceil(scaleMenuCard.implicitWidth)
@@ -2378,7 +2389,7 @@ Item {
 
       BorderSurface {
         id: scaleMenuCard
-        implicitWidth: Math.max(scaleMenuColumn.implicitWidth + Style.space(16), Style.space(140))
+        implicitWidth: Math.max(scaleMenuTitle.implicitWidth, scaleMenuWindow.optionWidth) + Style.space(16)
         implicitHeight: scaleMenuColumn.implicitHeight + Style.space(12)
         color: Commons.Color.popups.background
         borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
@@ -2391,6 +2402,7 @@ Item {
           spacing: Style.space(2)
 
           Text {
+            id: scaleMenuTitle
             text: Commons.I18n.t("bar.scaleMenuTitle")
             textFormat: Text.PlainText
             color: Commons.Color.popups.text
@@ -2409,6 +2421,7 @@ Item {
               required property var modelData
               readonly property bool selected: Math.abs(root.barScale - modelData.value) < 0.01
 
+              implicitWidth: scaleRowLabel.implicitWidth + Style.space(16)
               width: scaleMenuColumn.width
               height: scaleRowLabel.implicitHeight + Style.space(10)
               radius: Style.cornerRadius
