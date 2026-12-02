@@ -1,3 +1,4 @@
+import errno
 import contextlib
 import io
 from pathlib import Path
@@ -74,6 +75,20 @@ class TranscribeTest(unittest.TestCase):
       self.run_app(["--output", str(self.output)])
     self.assertEqual(self.output.read_text(), "precious")
     self.assertEqual(self.calls, [])
+
+  def test_output_without_hard_links(self):
+    with patch("os.link", side_effect=OSError(errno.EOPNOTSUPP, "no hard links")):
+      self.run_app(["--output", str(self.output)])
+    self.assertEqual(self.output.read_text(), "Spoken words\n")
+    self.assertEqual(self.output.stat().st_mode & 0o777, 0o600)
+
+  def test_fallback_preserves_a_concurrent_output(self):
+    def no_links(*args):
+      self.output.write_text("concurrent result")
+      raise OSError(errno.EPERM, "no hard links")
+    with patch("os.link", side_effect=no_links), self.assertRaises(FileExistsError):
+      self.run_app(["--output", str(self.output)])
+    self.assertEqual(self.output.read_text(), "concurrent result")
 
   def test_empty_transcript_does_not_publish(self):
     with self.assertRaises(ValueError):

@@ -4,6 +4,8 @@
 # omarchy:examples=omarchy transcode transcribe meeting.m4a --model ~/Models/ggml-base.bin | omarchy transcode transcribe clip.mp4 --model ~/Models/ggml-base.bin --format srt --output clip.srt
 
 import argparse
+import errno
+import shutil
 import os
 from pathlib import Path
 import subprocess
@@ -42,7 +44,20 @@ def main():
       raise ValueError("No speech was transcribed; no output file was created.")
     if output:
       os.chmod(transcript, 0o600)
-      os.link(transcript, output)
+      try:
+        os.link(transcript, output)
+      except OSError as error:
+        if error.errno not in (errno.EPERM, errno.EOPNOTSUPP, errno.ENOSYS, errno.EXDEV):
+          raise
+        # Removable filesystems can lack hard links. Exclusive creation still
+        # protects a destination created since the initial existence check.
+        fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+          with os.fdopen(fd, "wb") as target, transcript.open("rb") as source:
+            shutil.copyfileobj(source, target)
+        except BaseException:
+          output.unlink()
+          raise
       print(output)
     else:
       print(text, end="" if text.endswith("\n") else "\n")
