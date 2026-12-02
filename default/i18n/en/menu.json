@@ -979,7 +979,7 @@
     "label": "Epic Games"
   },
   "install.gaming.handheld": {
-    "label": "ROG Ally Handheld"
+    "label": "Ally Handheld"
   },
   "install.gaming.retroarch": {
     "label": "RetroArch"
@@ -1319,7 +1319,7 @@
     "label": "Epic Games"
   },
   "remove.gaming.handheld": {
-    "label": "ROG Ally Handheld"
+    "label": "Ally Handheld"
   },
   "remove.gaming.retroarch": {
     "label": "RetroArch"
