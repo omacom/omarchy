@@ -89,7 +89,7 @@ emit_osd() {
 read_pending() {
   local value
 
-  read -r value <"$pending_file" 2>/dev/null || true
+  read -r value 2>/dev/null <"$pending_file" || true
   if [[ $value =~ ^-?(0|[1-9][0-9]*)$ ]]; then
     echo "$value"
   else
@@ -112,7 +112,8 @@ if [[ $action == "mute-toggle" ]]; then
 
   pactl set-sink-mute "$sink" toggle
   emit_osd
-elif [[ $action =~ ^[+-][0-9]+$ ]]; then
+elif [[ $action =~ ^([+-])([0-9]+)$ ]]; then
+  action="${BASH_REMATCH[1]}$((10#${BASH_REMATCH[2]}))"
   # Key repeat starts runs faster than one finishes, and each run reads the
   # volume and writes it back. So every run adds its step to a pending total,
   # and only the run holding the apply lock reads and writes the volume. It
@@ -171,6 +172,11 @@ elif [[ $action =~ ^([0-9]+)%?$ ]]; then
   ((next <= 100)) || next=100
   ((next >= 0)) || next=0
 
+  # Absolute panel writes share the same apply lock as queued relative steps.
+  # A relative read/write already in flight must finish before this choice.
+  state="$runtime_dir/omarchy-audio-output-volume.${sink//[^A-Za-z0-9._-]/_}"
+  exec {apply_fd}>"$state.apply.lock"
+  flock "$apply_fd"
   if [[ $preserve_mute != true ]]; then
     pactl set-sink-mute "$sink" 0
   fi
