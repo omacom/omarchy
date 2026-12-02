@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+unset PI_CODING_AGENT_DIR OPENCODE_CONFIG_DIR COPILOT_HOME QWEN_HOME MINIMAX_DATA_DIR
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -1141,5 +1142,15 @@ HOME="$instructions_home" omarchy-agent-instructions >"$test_tmp/instructions.ou
   fail "omarchy-agent-instructions unnamed run succeeds" "$(<"$test_tmp/instructions.err")"
 [[ -L $instructions_home/.config/AGENTS.md && ! -s $test_tmp/instructions.err ]] ||
   fail "omarchy-agent-instructions unnamed run still links ~/.config/AGENTS.md"
+
+instructions_existing_home="$test_tmp/instructions-existing-home"
+mkdir -p "$instructions_existing_home/.codex" "$instructions_existing_home/.config"
+printf '%s\n' 'Existing Codex instructions' >"$instructions_existing_home/.codex/AGENTS.md"
+printf '%s\n' 'Existing shared config instructions' >"$instructions_existing_home/.config/AGENTS.md"
+HOME="$instructions_existing_home" omarchy-agent-instructions >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err" ||
+  fail "omarchy-agent-instructions links existing instructions" "$(<"$test_tmp/instructions.err")"
+[[ $(<"$instructions_existing_home/.agents/AGENTS.md") == 'Existing Codex instructions' && $(<"$instructions_existing_home/.config/AGENTS.md.bak") == 'Existing shared config instructions' ]] ||
+  fail "omarchy-agent-instructions preserves which file supplies existing shared instructions"
+
 rm "$mock_bin/omarchy-launch-editor"
 pass "omarchy-agent-instructions refuses unknown harnesses and accepts every known one"

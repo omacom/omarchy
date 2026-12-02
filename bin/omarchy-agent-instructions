@@ -37,6 +37,7 @@ config="${XDG_CONFIG_HOME:-$HOME/.config}"
 # GROK_HOME select an added account: each account home links that file back
 # to the primary one (omarchy-agent-account-state's shared_files).
 declare -A links=(
+  [config]="$config/AGENTS.md"
   [claude]="$HOME/.claude/CLAUDE.md"
   [codex]="$HOME/.codex/AGENTS.md"
   [pi]="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/AGENTS.md"
@@ -93,9 +94,9 @@ if (($#)); then
   for harness in "$@"; do
     case "$harness" in
     omp | kimi | dsh | devin | muse | openclaw | hermes | cursor-agent | ori | local) ;;
-    crush | amp) targets+=("$config/AGENTS.md") ;;
+    crush | amp) targets+=("${links[config]}") ;;
     *)
-      if [[ -n $harness && -n ${links[$harness]:-} ]]; then
+      if [[ -n $harness && $harness != "config" && -n ${links[$harness]:-} ]]; then
         targets+=("${links[$harness]}")
       else
         echo "Unknown harness: $harness" >&2
@@ -117,9 +118,6 @@ if (($#)); then
     link "$target"
   done
 else
-  if [[ -d $config ]]; then
-    link "$config/AGENTS.md"
-  fi
   for harness in "${!links[@]}"; do
     target=${links[$harness]}
     if [[ $harness == "freebuff" ]]; then
