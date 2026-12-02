@@ -38,12 +38,21 @@ local function starts_with(text, prefix)
   return text:sub(1, #prefix) == prefix
 end
 
+-- The description a desc: rule matches, read as Hyprland reads it: it trims
+-- the space after "desc:".
+local function desc_prefix(output)
+  local prefix = output:match("^desc:%s*(.-)%s*$")
+  if prefix ~= nil and prefix ~= "" then
+    return prefix
+  end
+end
+
 local function wide_gamut(output, description)
   if output:match("^eDP%-") then
     return true
   end
 
-  local desc = output:match("^desc:(.+)$")
+  local desc = desc_prefix(output)
   for _, prefix in ipairs(apple_displays) do
     if starts_with(description, prefix) or (desc and starts_with(desc, prefix)) then
       return true
@@ -56,9 +65,14 @@ end
 -- The output a copy goes to. Hyprland merges calls for the same output into
 -- one rule, so a copy sent to a name from hypr/monitors.lua, like eDP-1, would
 -- become part of that rule: a disabled or transform for every monitor would
--- stay on the panel after its own rule. Hyprland trims the space after "desc:"
--- when it matches a description, so this matches the same displays under a
--- name no rule of the user's has.
+-- stay on the panel after its own rule. The space after "desc:" gives the copy
+-- a name no rule of the user's has but matches the same displays. This rests
+-- on two things Hyprland 0.57.2 does: it trims the space when it matches a
+-- description (CMonitor::matchesStaticSelector, src/output/Monitor.cpp), and
+-- it merges and replaces rules by their exact name (hlMonitor in
+-- src/config/lua/bindings/LuaBindingsConfigRules.cpp, and
+-- CMonitorRuleManager::add). If it stops trimming, the Apple displays fall
+-- back to sRGB; if it matches names loosely, the merged fields leak again.
 local function copy_output(description)
   return "desc: " .. description
 end
@@ -97,7 +111,7 @@ local shared
 -- The connected monitors a rule is for: the one on its port, or every one
 -- whose description starts with the rule's.
 local function monitors_for(output)
-  local prefix = output:match("^desc:(.+)$")
+  local prefix = desc_prefix(output)
   local found = {}
   for _, monitor in ipairs(hl.get_monitors()) do
     local description = monitor.description or ""
@@ -123,7 +137,7 @@ local function cm_for(output)
   local by_port = not output:match("^desc:")
   for _, monitor in ipairs(by_port and matched or {}) do
     for key, cm in pairs(chosen) do
-      local prefix = key:match("^desc:(.+)$")
+      local prefix = desc_prefix(key)
       if prefix and starts_with(monitor.description, prefix) then
         return cm
       end
@@ -232,7 +246,7 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64
       end
     end
     for _, rule in ipairs(named) do
-      local prefix = rule.output:match("^desc:(.+)$")
+      local prefix = desc_prefix(rule.output)
       local matches = rule.output == name or (prefix and starts_with(description, prefix))
       if changed or (matches and rule.cm == nil and decided(rule.output) ~= given[rule.output]) then
         changed = true

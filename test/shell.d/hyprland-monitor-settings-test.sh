@@ -275,6 +275,19 @@ check(rule_for("DP-4", studio).cm == "edid", "keeps one display'"'"'s cm off a b
 ' || fail "description rules are rechecked on hotplug and yield to port rules"
 pass "description rules are rechecked on hotplug and yield to port rules"
 
+# A description rule written with a space after "desc:" is read the way
+# Hyprland reads it, which trims the space.
+run_lua "apple = true $wide_gamut"'
+plug("DP-2", "", { description = xdr })
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "desc: Apple Computer Inc Pro", scale = 2 })
+check(rule_for("DP-2", xdr).cm == "edid" and rule_for("DP-2", xdr).scale == 2, "gives a spaced description rule EDID color")
+hl.monitor({ output = "desc: Apple Computer Inc ProDisplay", cm = "srgb" })
+hl.monitor({ output = "DP-2", scale = 2 })
+check(rule_for("DP-2", xdr).cm == "srgb", "keeps the cm chosen for a spaced description")
+' || fail "spaced description rules are read as Hyprland reads them"
+pass "spaced description rules are read as Hyprland reads them"
+
 # The replay keeps every field of a port rule, as Hyprland merges them.
 run_lua "apple = true $wide_gamut"'
 hl.monitor({ output = "", mode = "preferred", scale = "auto" })
