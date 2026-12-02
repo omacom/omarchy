@@ -94,10 +94,11 @@ assert_detached_installer_launch omarchy-install-gaming-epic epic-games-launcher
 assert_detached_installer_launch omarchy-install-gaming-heroic heroic
 assert_detached_installer_launch omarchy-install-gaming-steam steam
 
-export XDG_DATA_HOME="$test_tmp/user data" XDG_DATA_DIRS="$test_tmp/system data"
-export OMARCHY_VULKAN_ICD_DIR="$test_tmp/icd.d"
-mkdir -p "$XDG_DATA_DIRS/applications"
-cat >"$XDG_DATA_DIRS/applications/dev.zed.Zed.desktop" <<'DESKTOP'
+(
+  export XDG_DATA_HOME="$test_tmp/user data" XDG_DATA_DIRS="$test_tmp/system data"
+  export OMARCHY_VULKAN_ICD_DIR="$test_tmp/icd.d"
+  mkdir -p "$XDG_DATA_DIRS/applications"
+  cat >"$XDG_DATA_DIRS/applications/dev.zed.Zed.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
 Name=Zed
@@ -109,21 +110,22 @@ Name=Open a new workspace
 Exec=zeditor --new %U
 DESKTOP
 
-zed_entry="$XDG_DATA_HOME/applications/dev.zed.Zed.desktop"
-OMARCHY_TEST_VM_STATUS=0 OMARCHY_TEST_GPU_STATUS=0 assert_detached_installer_launch omarchy-install-editor-zed dev.zed.Zed
-grep -Fxq 'pkg:zed omazed' "$OMARCHY_TEST_LOG" && [[ ! -e $zed_entry ]] ||
-  fail "Zed leaves GPU-equipped VMs unchanged"
+  zed_entry="$XDG_DATA_HOME/applications/dev.zed.Zed.desktop"
+  OMARCHY_TEST_VM_STATUS=0 OMARCHY_TEST_GPU_STATUS=0 assert_detached_installer_launch omarchy-install-editor-zed dev.zed.Zed
+  grep -Fxq 'pkg:zed omazed' "$OMARCHY_TEST_LOG" && [[ ! -e $zed_entry ]] ||
+    fail "Zed leaves GPU-equipped VMs unchanged"
 
-OMARCHY_TEST_VM_STATUS=0 assert_detached_installer_launch omarchy-install-editor-zed dev.zed.Zed
-grep -Fxq 'pkg:vulkan-swrast zed omazed' "$OMARCHY_TEST_LOG" ||
-  fail "Zed installs lavapipe with Zed on GPU-less VMs"
-zed_exec="Exec=env ZED_ALLOW_EMULATED_GPU=1 VK_ICD_FILENAMES=$OMARCHY_VULKAN_ICD_DIR/lvp_icd.x86_64.json zeditor"
-grep -Fxq "$zed_exec %U" "$zed_entry" &&
-  grep -Fxq "$zed_exec --new %U" "$zed_entry" ||
-  fail "Zed's VM desktop entry uses lavapipe for both its main launch and new workspace action"
-grep -Fxq 'X-Omarchy-Package-Override=true' "$zed_entry" ||
-  fail "Zed marks the generated VM desktop entry for package removal"
-pass "Zed installs and launches with software Vulkan on GPU-less VMs only"
+  OMARCHY_TEST_VM_STATUS=0 assert_detached_installer_launch omarchy-install-editor-zed dev.zed.Zed
+  grep -Fxq 'pkg:vulkan-swrast zed omazed' "$OMARCHY_TEST_LOG" ||
+    fail "Zed installs lavapipe with Zed on GPU-less VMs"
+  zed_exec="Exec=env ZED_ALLOW_EMULATED_GPU=1 VK_ICD_FILENAMES=$OMARCHY_VULKAN_ICD_DIR/lvp_icd.x86_64.json zeditor"
+  grep -Fxq "$zed_exec %U" "$zed_entry" &&
+    grep -Fxq "$zed_exec --new %U" "$zed_entry" ||
+    fail "Zed's VM desktop entry uses lavapipe for both its main launch and new workspace action"
+  grep -Fxq 'X-Omarchy-Package-Override=true' "$zed_entry" ||
+    fail "Zed marks the generated VM desktop entry for package removal"
+  pass "Zed installs and launches with software Vulkan on GPU-less VMs only"
+)
 
 bash "$ROOT/bin/omarchy-install-and-launch" "Example App" "alpha beta" "Disk Usage"
 presentation_command=$(<"$OMARCHY_TEST_PRESENTATION")
