@@ -227,3 +227,42 @@ printf '2880,1920\n' >"$scale_root/sys/class/graphics/fb0/virtual_size"
 [[ $(run_output_conf /dev/dri/card1 2880x1920 10) == "|" && ! -e "$scale_root/omarchy-splash-scale" ]] ||
   fail "write_output_conf clears output.conf and scale file on native KMS"
 pass "write_output_conf scales HiDPI displays on simpledrm, records W H SCALE, and clears on native KMS"
+
+# If stop writes $run/stopping while session is waiting for seatd to exit
+# after simpledrm is unbound, session exits immediately instead of stalling
+# omarchy-splash-stop.service for 3 seconds.
+sed -n '/^  # seatd-launch returns before/,/^  devices=\$native/p' "$ROOT/default/splash/session" |
+  sed '$d' >"$test_tmp/seatd-wait.sh"
+grep -qF 'pidof seatd' "$test_tmp/seatd-wait.sh" || fail "extracted seatd wait loop from session"
+seatd_run=$test_tmp/seatd-run
+mkdir -p "$seatd_run"
+result=$(sh -c '
+  run="$1"; status=0; sleeps=0; killed=0
+  pidof() { return 0; }
+  killall() { killed=1; }
+  sleep() { sleeps=$((sleeps + 1)); [ "$sleeps" -eq 1 ] && touch "$run/stopping"; }
+  exited() { printf "%s|%s\n" "$sleeps" "$killed"; }
+  trap exited EXIT
+  . "$2"
+' sh "$seatd_run" "$test_tmp/seatd-wait.sh")
+[[ $result == "1|0" ]] || fail "seatd wait loop exits as soon as stopping is set" "got: $result"
+pass "seatd wait loop exits immediately when stop sets stopping"
+
+# After switch_root the session's root is the emptied initramfs, where $run is
+# gone and stopping can't be seen. It ends instead of waiting for a GPU, which
+# holds omarchy-splash-stop.service until the stop kills it.
+rm -rf "$drm" "$dri"
+for gone_at in 0 1; do
+  mkdir -p "$test_tmp/gone"
+  result=$(sh -c '
+    run="$1"; gone_at="$2"; sleeps=0
+    sleep() { sleeps=$((sleeps + 1)); rm -rf "$run"; }
+    . "$3"
+    sleeps=0
+    [ "$gone_at" != 0 ] || rm -rf "$run"
+    wait_native 30
+    echo "$sleeps"
+  ' sh "$test_tmp/gone" "$gone_at" <(sed '/^if \[ -e/,$d' "$test_tmp/wait-nokms.sh"))
+  [[ $result == "$gone_at" ]] || fail "the wait for a GPU ends once the session's /run is gone" "got: $result"
+done
+pass "the wait for a GPU ends once the session's /run is gone"

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Move this machine from the Limine boot loader to systemd-boot, the boot loader Secure Boot needs
-# omarchy:args=[--check] [--yes] | status | revert | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]
+# omarchy:args=[--available] [--check] [--yes] | status | revert | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]
 # omarchy:examples=omarchy-boot-switch --check | omarchy-boot-switch | omarchy-boot-switch status
 # omarchy:requires-sudo=true
 
@@ -114,10 +114,19 @@ boot_order() {
   efibootmgr | sed -n 's/^BootOrder: //p'
 }
 
+esp_partuuid() {
+  local source partuuid
+  source=$(findmnt -n -o SOURCE --mountpoint "$ESP") || return 1
+  [[ -n $source ]] || return 1
+  partuuid=$(lsblk -no PARTUUID "$source") || return 1
+  [[ -n $partuuid ]] || return 1
+  printf '%s\n' "$partuuid"
+}
+
 # The NVRAM entry whose loader is on this ESP at the given path.
 boot_entry_for() {
   local path=$1 partuuid
-  partuuid=$(lsblk -no PARTUUID "$(findmnt -n -o SOURCE --mountpoint "$ESP")")
+  partuuid=$(esp_partuuid) || return 0
   # Through ENVIRON: awk -v would read the backslashes in the path as escapes.
   [[ -n $partuuid ]] || return 0
   # awk reads to the end: leaving early could kill efibootmgr with SIGPIPE,
@@ -131,6 +140,24 @@ boot_entry_for() {
 
 started_by_systemd_boot() {
   [[ $(efivar_string LoaderInfo) == systemd-boot* ]]
+}
+
+# True when systemd-boot reported running from this ESP at LOADER_PATH. Used in
+# trial confirmation when firmware honours BootNext but leaves BootCurrent stale
+# (observed as 0000 on Dell XPS 16 BIOS 1.12.0).
+started_our_loader() {
+  local partuuid loader_partuuid image expected
+  partuuid=$(esp_partuuid) || return 1
+  [[ $partuuid =~ ^[0-9a-fA-F-]+$ ]] || return 1
+  loader_partuuid=$(efivar_string LoaderDevicePartUUID)
+  image=$(efivar_string LoaderImageIdentifier)
+  [[ $image != */* ]] || return 1
+  image=${image#\\}
+  expected=${LOADER_PATH#\\}
+  image=${image//\\//}
+  expected=${expected//\\//}
+  # shellcheck disable=SC2053 # AGENTS.md keeps variables unquoted in [[ ]]; RHS values are glob-free
+  [[ ${loader_partuuid,,} == ${partuuid,,} && ${image,,} == ${expected,,} ]]
 }
 
 # --- preflight -----------------------------------------------------------------
@@ -191,7 +218,10 @@ esp_space_needed() {
   echo $(((kernels + 1) * uki_size + 32 * 1024 * 1024))
 }
 
-preflight() {
+# What the machine is, as opposed to what can be put right before it moves:
+# --available asks only this, without root, so the menu offers the switch
+# wherever it could ever happen and --check explains the rest.
+machine_fits() {
   if omarchy-hw-aarch64-apple; then
     problem "Apple Silicon boots through m1n1 and its own platform package, not Limine."
   elif ! omarchy-hw-x86 && ! omarchy-hw-aarch64; then
@@ -207,13 +237,29 @@ preflight() {
   esac
   omarchy-cmd-present limine-entry-tool || problem "This machine doesn't boot Limine through limine-entry-tool, which the switch starts from."
 
+  # A snapshot boot mounts / as an overlay; its btrfs root is still underneath.
   local fstype fsroot
   read -r fstype fsroot < <(findmnt -n -o FSTYPE,FSROOT --mountpoint /)
-  [[ $fstype == "btrfs" && $fsroot == /@ ]] || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
+  [[ $fstype == "btrfs" ]] || snapshot_boot || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
+}
+
+snapshot_boot() {
+  grep -qE '(^| )rootflags=([^ ]*,)?subvol=/?@/[.]snapshots/[0-9]+/snapshot( |,|$)' /proc/cmdline
+}
+
+preflight() {
+  machine_fits
+  local fstype fsroot
+  read -r fstype fsroot < <(findmnt -n -o FSTYPE,FSROOT --mountpoint /)
+  if snapshot_boot; then
+    problem "This boot is a snapshot. Start the live system to switch."
+  elif [[ $fstype == "btrfs" && $fsroot != /@ ]]; then
+    problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
+  fi
   [[ $(findmnt -n -o FSTYPE --mountpoint "$ESP") == "vfat" ]] || problem "The EFI system partition isn't mounted at $ESP."
   [[ -f /etc/snapper/configs/root ]] || problem "Snapper isn't set up, so there would be no snapshots to boot."
   [[ -f $LOADER_SOURCE ]] || problem "systemd-boot isn't installed ($LOADER_SOURCE)."
-  [[ ! -e /etc/omarchy/provisioning.key ]] || problem "Finish setting up the machine's owner first."
+  [[ ! -e ${OMARCHY_PROVISIONING_KEY:-/etc/omarchy/provisioning.key} ]] || problem "Finish setting up the machine's owner first."
   [[ ! -e /var/lib/pacman/db.lck ]] || problem "A package transaction is running."
 
   if ! grep -q 'omarchy-restore' /etc/mkinitcpio.conf.d/00-omarchy-hooks.conf 2>/dev/null; then
@@ -501,16 +547,38 @@ live_root() {
   [[ $(findmnt -n -o FSROOT --mountpoint /) == /@ ]]
 }
 
+# The "Omarchy Boot" entry first, the machine's other entries after it in their order.
+loader_first() {
+  efibootmgr --quiet --bootorder "$1$(boot_order | tr ',' '\n' | grep -vx "$1" | sed 's/^/,/' | tr -d '\n')"
+}
+
+# Rebuild an imported generic no-KMS initramfs in the background after the first
+# live boot so subsequent boots get autodetected early KMS without waiting for a
+# kernel update.
+schedule_prebuilt_rebuild() {
+  [[ -e $STORE/prebuilt-initramfs ]] || return 0
+  live_root || return 0
+  [[ ! -e ${OMARCHY_PROVISIONING_KEY:-/etc/omarchy/provisioning.key} ]] || return 0
+  systemd-run --quiet --no-block --collect \
+    --unit=omarchy-boot-prebuilt-rebuild \
+    --description="Rebuild pre-built initramfs for this machine" \
+    --property=Nice=10 \
+    --on-active=30s \
+    /usr/bin/omarchy-boot-rebuild --prebuilt 2>/dev/null || true
+}
+
 confirm() {
   [[ -f $STORE/state ]] || return 0
   local loader_entry current
   loader_entry=$(state_get loader_entry)
-  current=$(boot_current)
 
   case $(phase) in
   trial)
-    if started_by_systemd_boot && [[ $current == "$loader_entry" ]] && live_root && omarchy-boot-sync verify >/dev/null; then
-      efibootmgr --quiet --bootorder "$loader_entry$(boot_order | tr ',' '\n' | grep -vx "$loader_entry" | sed 's/^/,/' | tr -d '\n')"
+    current=$(boot_current)
+    if started_by_systemd_boot && [[ -n $loader_entry && -n $current ]] &&
+      { [[ $current == "$loader_entry" ]] || started_our_loader; } &&
+      live_root && omarchy-boot-sync verify >/dev/null; then
+      loader_first "$loader_entry"
       state_set phase promoted
       notice trialUp
     elif ! started_by_systemd_boot; then
@@ -519,8 +587,13 @@ confirm() {
     fi
     ;;
   promoted)
-    if started_by_systemd_boot && [[ $current == "$loader_entry" ]] && live_root; then
+    current=$(boot_current)
+    if started_by_systemd_boot && [[ -n $loader_entry && $current == "$loader_entry" ]] && live_root; then
       finalize
+    elif ! started_by_systemd_boot && [[ -n $(state_get final_step) ]]; then
+      # The finish has begun removing Limine, so falling back to it can't hold.
+      loader_first "$loader_entry"
+      notice finishInterrupted
     elif ! started_by_systemd_boot; then
       efibootmgr --quiet --bootorder "$(state_get boot_order)"
       state_set phase trial-failed
@@ -534,6 +607,7 @@ confirm() {
     restored:*) notice restored "${result#restored: }" ;;
     failed:*) notice restoreFailed "${result#failed: }" ;;
     esac
+    schedule_prebuilt_rebuild
     ;;
   esac
 }
@@ -783,6 +857,10 @@ run_preflight() {
 }
 
 case ${1:-} in
+--available)
+  machine_fits
+  ((${#problems[@]} == 0))
+  ;;
 --check)
   if ((EUID != 0)); then exec sudo "$0" --check; fi
   run_preflight && say "This machine can move to systemd-boot."
@@ -850,7 +928,7 @@ EOF
   fi
   ;;
 *)
-  echo "Usage: omarchy-boot-switch [--check] [--yes] | status | revert | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]" >&2
+  echo "Usage: omarchy-boot-switch [--available] [--check] [--yes] | status | revert | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]" >&2
   exit 2
   ;;
 esac
