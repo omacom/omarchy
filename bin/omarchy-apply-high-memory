@@ -10,10 +10,9 @@
 # Writes /run/systemd/user/app-graphical.slice.d/10-omarchy-high-memory.conf at
 # boot, reserving 11 GiB (8 GiB worst-case uncompressed zram + ~3 GiB for
 # session.slice, system.slice, and kernel reserves) outside app-graphical.slice
-# and capping its swap at 4 GiB (half of the 8 GiB zram cap). Without
-# MemorySwapMax, hitting MemoryMax spills unbounded pages into zram instead of
-# firing kernel cgroup OOM, tripping systemd-oomd's 90% swap kill across whole
-# scopes instead of letting the kernel kill only the offending process.
+# and capping its total swap at 4 GiB, including any hibernation swapfile.
+# This leaves zram headroom so pressure in the slice can trigger a kernel cgroup
+# OOM before systemd-oomd kills a whole scope based on system-wide swap use.
 # Targets app-graphical.slice rather than app.slice so sibling app-models.slice
 # (omarchy-local-ai models such as DeepSeek V4.1 Flash on DGX Spark) stays
 # uncapped and isolated in its own OOM domain. User services in app.slice and
