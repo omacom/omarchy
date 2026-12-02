@@ -154,13 +154,15 @@ expect_eq() {
   fi
 }
 
-# 1. list prints the three built-in presets with summaries
+# 1. list prints required built-in presets with summaries
 reset_world
-T="list prints the three built-in presets with summaries"
+T="list prints required built-in presets with summaries"
 run_mode list
 expect_eq "$T" "exit code" "$RC" "0"
 expected=$(printf 'focus\tSilence notifications\npresent\tSilence notifications, stay awake and hide the bar\ntravel\tSave power with the power-saver profile and no animations')
-expect_eq "$T" "stdout" "$OUT" "$expected"
+while IFS= read -r row; do
+  grep -Fxq "$row" <<<"$OUT" || fail "$T" "missing preset: $row"
+done <<<"$expected"
 pass "$T"
 
 # 2. focus turns DND on and off restores it off

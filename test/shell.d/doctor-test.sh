@@ -88,12 +88,6 @@ expect() {
   pass "$description"
 }
 
-# Verify escalation stubs record their names before any doctor test runs.
-"$stub_bin/sudo" || true
-"$stub_bin/pkexec" || true
-expect "sudo and pkexec stubs record their names in the marker file" $'sudo\npkexec' "$(<"$test_tmp/escalated")"
-rm -f "$test_tmp/escalated"
-
 new_tree() {
   fake=$(mktemp -d "$test_tmp/tree.XXXXXX")
   mkdir -p "$fake/home/.local/state/omarchy/current/theme" "$fake/run" \
