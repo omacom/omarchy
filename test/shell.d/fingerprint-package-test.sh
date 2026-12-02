@@ -181,8 +181,8 @@ pass "missing hardware performs no package operations"
 account=$(id -un)
 USER=omarchy-fixture-account OMARCHY_PATH="$scratch" ENROLL_STATUS=0 VERIFY_STATUS=0 \
   "$setup_script" --terminal > "$scratch/output" 2>&1 || fail "successful enrollment configures authentication"
-[[ $(grep -E '^(enroll|verify|apply-lock)$' "$CALL_LOG") == $'enroll\nverify\napply-lock' ]] ||
-  fail "setup configures lock recovery once, after enrollment and verification"
+[[ $(grep -E '^(enroll|verify|pam apply|apply-lock)$' "$CALL_LOG") == $'enroll\nverify\npam apply\napply-lock' ]] ||
+  fail "setup configures PAM and lock recovery after enrollment and verification"
 [[ $(<"$CALL_LOG.enroll-account") == "$account" && $(<"$CALL_LOG.lock-account") == "$account" ]] ||
   fail "enrollment and lock setup use the current account"
 pass "setup reuses apply-lock for the account it enrolled and verified"
