@@ -163,10 +163,12 @@ ShellRoot {
       return
     }
 
+    var originalSpacingScale = Commons.Style.spacingScale
     Qt.callLater(function() {
+      Commons.Style.spacingScale = 0
       root.layOut(tray)
       var collapsedWidth = tray.implicitWidth
-      root.assertTrue(collapsedWidth > 0 && !tray.revealInactiveIndicators, "inactive indicator tray starts collapsed with a hover target")
+      root.assertTrue(collapsedWidth > 0 && !tray.revealInactiveIndicators, "inactive indicator tray starts collapsed with a hover target at zero spacing")
       tray.setIndicatorAreaHovered(true)
 
       Qt.callLater(function() {
@@ -175,6 +177,7 @@ ShellRoot {
 
         root.after(200, function() {
           root.assertTrue(tray.implicitWidth === collapsedWidth, "inactive indicator tray collapses after hover")
+          Commons.Style.spacingScale = originalSpacingScale
           tray.destroy()
           root.checkFixedEdges([["start", false], ["end", false], ["start", true], ["end", true]])
         })
@@ -351,7 +354,10 @@ ShellRoot {
     tray.fixedEdge = edge
     tray.bar = mockBar
     tray.moduleName = "omarchy.indicators"
-    tray.settings = { items: ["NightLight", "StayAwake"] }
+    tray.settings = { items: ["NightLight", "StayAwake", "Dnd"] }
+    var originalSpacingScale = Commons.Style.spacingScale
+    // Make the empty hover strip wider than a single active icon.
+    Commons.Style.spacingScale = 4
 
     function extent() {
       return vertical ? tray.height : tray.width
@@ -377,6 +383,7 @@ ShellRoot {
     }
 
     function finish() {
+      Commons.Style.spacingScale = originalSpacingScale
       mockBar.vertical = false
       idleService.setIdleEnabled(true)
       tray.destroy()

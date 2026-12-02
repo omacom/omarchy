@@ -204,7 +204,12 @@ BarWidget {
 
   // Give hidden icons a hover target even with no active icons, without
   // borrowing space from neighbouring widgets.
-  readonly property real peekLength: orientationLoader.item ? Math.min(Style.space(8), orientationLoader.item.inactiveLength) : 0
+  readonly property real peekLength: {
+    var item = orientationLoader.item
+    if (!item || (root.vertical ? item.implicitHeight : item.implicitWidth) > 0) return 0
+    // Zero theme spacing still needs a pointer target.
+    return Math.min(Style.space(8) || 8, item.inactiveLength)
+  }
   implicitWidth: orientationLoader.item ? Math.max(orientationLoader.item.implicitWidth, root.vertical ? 0 : peekLength) : 0
   implicitHeight: orientationLoader.item ? Math.max(orientationLoader.item.implicitHeight, root.vertical ? peekLength : 0) : 0
 
