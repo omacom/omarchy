@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Γυάλινο Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Αυτόματο Dock"
   }
 }

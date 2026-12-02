@@ -262,6 +262,7 @@
   "diskSpeedtest.read": "ČÍTANIE",
   "diskSpeedtest.write": "ZÁPIS",
   "dock.background": "Pozadie",
+  "dock.backgroundAuto": "Automatické",
   "dock.backgroundClear": "Priehľadné",
   "dock.backgroundGlassy": "Sklenené",
   "dock.keepInDock": "Ponechať v Docku",

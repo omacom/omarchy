@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Dock sticlos"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock automat"
   }
 }

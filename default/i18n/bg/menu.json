@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Стъклен док"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Автоматичен док"
   }
 }

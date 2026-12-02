@@ -244,6 +244,7 @@
   "diskSpeedtest.read": "読み取り",
   "diskSpeedtest.write": "書き込み",
   "dock.background": "背景",
+  "dock.backgroundAuto": "自動",
   "dock.backgroundClear": "クリア",
   "dock.backgroundGlassy": "ガラス風",
   "dock.keepInDock": "Dock に残す",

@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Glassaktig Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatisk Dock"
   }
 }

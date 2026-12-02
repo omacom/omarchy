@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "유리 질감 Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "자동 Dock"
   }
 }

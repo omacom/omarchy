@@ -262,6 +262,7 @@
   "diskSpeedtest.read": "LECTURA",
   "diskSpeedtest.write": "ESCRIPTURA",
   "dock.background": "Fons",
+  "dock.backgroundAuto": "Automàtic",
   "dock.backgroundClear": "Transparent",
   "dock.backgroundGlassy": "Vidriós",
   "dock.keepInDock": "Mantén al Dock",

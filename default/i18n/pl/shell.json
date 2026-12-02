@@ -271,6 +271,7 @@
   "diskSpeedtest.read": "ODCZYT",
   "diskSpeedtest.write": "ZAPIS",
   "dock.background": "Tło",
+  "dock.backgroundAuto": "Automatyczne",
   "dock.backgroundClear": "Przezroczyste",
   "dock.backgroundGlassy": "Szkliste",
   "dock.keepInDock": "Zachowaj w Docku",

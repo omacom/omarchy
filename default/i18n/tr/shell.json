@@ -253,6 +253,7 @@
   "diskSpeedtest.read": "OKUMA",
   "diskSpeedtest.write": "YAZMA",
   "dock.background": "Arka Plan",
+  "dock.backgroundAuto": "Otomatik",
   "dock.backgroundClear": "Şeffaf",
   "dock.backgroundGlassy": "Camsı",
   "dock.keepInDock": "Dock'ta Tut",

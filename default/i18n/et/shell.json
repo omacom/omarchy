@@ -253,6 +253,7 @@
   "diskSpeedtest.read": "LUGEMINE",
   "diskSpeedtest.write": "KIRJUTAMINE",
   "dock.background": "Taust",
+  "dock.backgroundAuto": "Automaatne",
   "dock.backgroundClear": "Läbipaistev",
   "dock.backgroundGlassy": "Klaasjas",
   "dock.keepInDock": "Hoia dokis",

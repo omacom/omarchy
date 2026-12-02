@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Stiklinis Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatinis Dock"
   }
 }

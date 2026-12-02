@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Steklen Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Samodejni Dock"
   }
 }

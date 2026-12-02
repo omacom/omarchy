@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Mala-salaming Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Awtomatikong Dock"
   }
 }

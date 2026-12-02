@@ -262,6 +262,7 @@
   "diskSpeedtest.read": "LEITURA",
   "diskSpeedtest.write": "ESCRITA",
   "dock.background": "Fundo",
+  "dock.backgroundAuto": "Automático",
   "dock.backgroundClear": "Transparente",
   "dock.backgroundGlassy": "Vítreo",
   "dock.keepInDock": "Manter no Dock",

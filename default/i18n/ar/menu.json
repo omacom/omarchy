@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Dock زجاجي"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock تلقائي"
   }
 }
