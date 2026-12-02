@@ -53,8 +53,8 @@ if omarchy-pkg-present nvidia-open-dkms linux-omarchy; then
     fi
   done
 
-  sudo pacman -S --noconfirm --ask 4 "${target_pkg[@]}"
   sudo install -Dm644 /dev/null "$pending"
+  sudo pacman -S --noconfirm --ask 4 "${target_pkg[@]}"
   sudo omarchy-boot-rebuild
   omarchy-state set reboot-required
   sudo rm -f "$pending"
