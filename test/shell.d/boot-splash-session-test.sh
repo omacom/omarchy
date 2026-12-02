@@ -14,14 +14,14 @@ trap 'rm -rf "$test_tmp"' EXIT
 drm=$test_tmp/sys/class/drm
 dri=$test_tmp/dev/dri
 drivers=$test_tmp/sys/bus/platform/drivers
-sed -n '/^find_cards() {/,/^}/p; /^has_connectors() {/,/^}/p' "$ROOT/default/splash/session" |
+sed -n '/^find_cards() {/,/^}/p; /^has_connectors() {/,/^}/p; /^has_connected_output() {/,/^}/p' "$ROOT/default/splash/session" |
   sed -e "s|/sys/class/drm|$drm|g" -e "s|/dev/dri|$dri|g" >"$test_tmp/find-cards.sh"
 if ! grep -qF "$drm/card" "$test_tmp/find-cards.sh" || ! grep -qF "$dri/" "$test_tmp/find-cards.sh"; then
   fail "find_cards reads its DRM cards from the fixture"
 fi
 
 # A card with a display connector and a device node, bound to driver $2, or to
-# none while its driver is being unbound.
+# none while its driver is being unbound. Optional $3 sets connector status.
 card() {
   mkdir -p "$drm/$1/device" "$drm/$1-eDP-1" "$dri"
   touch "$dri/$1"
@@ -29,29 +29,45 @@ card() {
     mkdir -p "$drivers/$2"
     ln -s "$drivers/$2" "$drm/$1/device/driver"
   fi
+  if [[ -n ${3:-} ]]; then
+    printf '%s\n' "$3" >"$drm/$1-eDP-1/status"
+  fi
 }
 
-# The displays find_cards finds, as native|firmware.
+# The displays find_cards finds, as native|native_connected|firmware.
 cards() {
-  sh -c '. "$1"; find_cards; printf "%s|%s\n" "$native" "$firmware"' sh "$test_tmp/find-cards.sh"
+  sh -c '. "$1"; find_cards; printf "%s|%s|%s\n" "$native" "$native_connected" "$firmware"' sh "$test_tmp/find-cards.sh"
 }
 
 # The native driver binding takes the firmware framebuffer away: for a moment
 # its card keeps a connector and a device node, but no driver.
 card card0 none
 found=$(cards)
-[[ $found == "|" ]] || fail "a card whose driver is being unbound is not a display to draw on" "found: $found"
+[[ $found == "||" ]] || fail "a card whose driver is being unbound is not a display to draw on" "found: $found"
 pass "a card whose driver is being unbound is not a display to draw on"
 
 # simpledrm, efidrm and vesadrm.
 for firmware in simple-framebuffer efi-framebuffer vesa-framebuffer; do
   rm -rf "$drm" "$dri"
   card card0 "$firmware"
-  card card1 msm_dpu
+  card card1 msm_dpu connected
+  card card2 i915 disconnected
   found=$(cards)
-  [[ $found == "$dri/card1|$dri/card0" ]] || fail "the firmware framebuffer and the GPU's own driver are told apart" "$firmware found: $found"
+  [[ $found == "$dri/card1:$dri/card2|1|$dri/card0" ]] || fail "the firmware framebuffer and the GPU's own driver are told apart" "$firmware found: $found"
 done
 pass "the firmware framebuffer and the GPU's own driver are told apart"
+
+# Only connected native outputs mark native_connected; disconnected or unknown
+# connectors keep waiting for a real display.
+rm -rf "$drm" "$dri"
+card card0 simple-framebuffer connected
+card card1 i915 disconnected
+found=$(cards)
+[[ $found == "$dri/card1||$dri/card0" ]] || fail "disconnected native output is not marked connected" "found: $found"
+printf '%s\n' unknown >"$drm/card1-eDP-1/status"
+found=$(cards)
+[[ $found == "$dri/card1||$dri/card0" ]] || fail "unknown native connector status is not marked connected" "found: $found"
+pass "disconnected and unknown native connectors do not end the native wait"
 
 # The late hook takes the splash down for a volume in the real root's crypttab
 # that asks for its passphrase on the console, and only for one.
@@ -163,7 +179,60 @@ picked=$(sh -c '
   printf "%s|%s\n" "$devices" "$sleeps"
 ' sh "$test_tmp" "$test_tmp/wait-nokms.sh")
 [[ $picked == "$dri/card0|0" ]] || fail "no-kms marker selects simpledrm without sleeping" "got: $picked"
+card card1 i915 disconnected
+picked=$(sh -c '
+  run="$1"; sleeps=0
+  sleep() { sleeps=$((sleeps + 1)); }
+  . "$2"
+  printf "%s|%s\n" "$devices" "$sleeps"
+' sh "$test_tmp" "$test_tmp/wait-nokms.sh")
+[[ $picked == "$dri/card0|0" ]] || fail "no-kms keeps simpledrm immediately when native outputs are disconnected" "got: $picked"
 pass "no-kms marker draws on the firmware framebuffer immediately without sleeping"
+
+# When native outputs stay disconnected and firmware framebuffer exists, the
+# wait falls back to firmware; when firmware is already unbound mid-probe on a
+# hybrid laptop, wait_native keeps waiting until a connected native card appears.
+rm -f "$nokms_marker"
+rm -rf "$drm" "$dri"
+card card0 simple-framebuffer connected
+card card1 nvidia disconnected
+picked=$(sh -c '
+  run="$1"; sleeps=0
+  sleep() { sleeps=$((sleeps + 1)); }
+  . "$2"
+  printf "%s|%s\n" "$devices" "$sleeps"
+' sh "$test_tmp" "$test_tmp/wait-nokms.sh")
+[[ $picked == "$dri/card0|80" ]] || fail "disconnected native card falls back to firmware after wait" "got: $picked"
+
+rm -rf "$drm" "$dri"
+card card1 nvidia disconnected
+picked=$(sh -c '
+  run="$1"; drm="$3"; dri="$4"; drivers="$5"; sleeps=0
+  sleep() {
+    sleeps=$((sleeps + 1))
+    if [ "$sleeps" -eq 2 ]; then
+      mkdir -p "$drm/card2/device" "$drm/card2-eDP-1" "$drivers/i915"
+      touch "$dri/card2"
+      ln -s "$drivers/i915" "$drm/card2/device/driver"
+      printf "1\n" >"$drm/card2/device/boot_vga"
+      printf "connected\n" >"$drm/card2-eDP-1/status"
+    fi
+  }
+  . "$2"
+  printf "%s|%s\n" "$devices" "$sleeps"
+' sh "$test_tmp" "$test_tmp/wait-nokms.sh" "$drm" "$dri" "$drivers")
+[[ $picked == "$dri/card2:$dri/card1|2" ]] || fail "wait_native waits past disconnected card when simpledrm is unbound mid-probe" "got: $picked"
+
+rm -rf "$drm" "$dri"
+card card1 i915 disconnected
+picked=$(sh -c '
+  run="$1"; sleeps=0
+  sleep() { sleeps=$((sleeps + 1)); }
+  . "$2"
+  printf "%s|%s\n" "$devices" "$sleeps"
+' sh "$test_tmp" "$test_tmp/wait-nokms.sh")
+[[ $picked == "$dri/card1|80" ]] || fail "disconnected native card stays available for hotplug when no firmware remains" "got: $picked"
+pass "wait_native waits for a connected native output and preserves firmware and hotplug fallbacks"
 
 # simpledrm has no EDID, so write_output_conf picks scale 2 for HiDPI laptop
 # panels (shorter side >1440 px, from DMI or device-tree) and 5K/6K displays
