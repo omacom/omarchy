@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "רקע Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "רקע כבוי"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "רקע מופעל"
-  },
   "update.bootloader": {
     "label": "מטען אתחול מאובטח",
     "description": "עברו ל-systemd-boot כדי לאפשר Secure Boot"
@@ -1502,5 +1493,14 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "רקע ה-Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock שקוף"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock זכוכיתי"
   }
 }

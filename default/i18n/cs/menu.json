@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Pozadí doku"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Pozadí vypnuto"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Pozadí zapnuto"
-  },
   "update.bootloader": {
     "label": "Bezpečný zavaděč",
     "description": "Přejít na systemd-boot pro Secure Boot"
@@ -1502,5 +1493,14 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Pozadí doku"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Průhledný dok"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Skleněný dok"
   }
 }

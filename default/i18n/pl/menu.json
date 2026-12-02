@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Tło Docka"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Tło wyłączone"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Tło włączone"
-  },
   "update.bootloader": {
     "label": "Bezpieczny bootloader",
     "description": "Przejdź na systemd-boot, aby używać Secure Boot"
@@ -1502,5 +1493,14 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Tło Docka"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Przezroczysty Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Szklisty Dock"
   }
 }
