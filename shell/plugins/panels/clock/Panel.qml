@@ -743,6 +743,11 @@ Panel {
               anchors.horizontalCenter: parent.horizontalCenter
               width: gridColumn.width
               height: monthLabel.implicitHeight + Style.space(10)
+              // How far the chevrons reach past the grid: their own padding
+              // when the popup has room, only what is free beside the grid
+              // when it does not, so neither button is clipped at the edge.
+              readonly property real chevronOverhang: Math.min(Style.space(8),
+                Math.max(0, Math.floor((parent.width - width) / 2)))
 
               Text {
                 id: monthLabel
@@ -764,7 +769,7 @@ Panel {
                 // Pulled out by the button's own padding so the glyph, not
                 // its hit box, lines up with the "2026" on the year rail.
                 anchors.left: parent.left
-                anchors.leftMargin: -Style.space(8)
+                anchors.leftMargin: -monthNav.chevronOverhang
                 anchors.verticalCenter: parent.verticalCenter
                 // Previous points back along the reading direction.
                 iconText: Commons.I18n.rightToLeft ? "󰅂" : "󰅁"
@@ -776,7 +781,7 @@ Panel {
 
               PanelActionButton {
                 anchors.right: parent.right
-                anchors.rightMargin: -Style.space(8)
+                anchors.rightMargin: -monthNav.chevronOverhang
                 anchors.verticalCenter: parent.verticalCenter
                 iconText: Commons.I18n.rightToLeft ? "󰅁" : "󰅂"
                 tooltipText: Commons.I18n.t("clock.nextMonth")
