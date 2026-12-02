@@ -3,6 +3,7 @@
 # omarchy:summary=Configure the app dock
 # omarchy:group=dock
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
+# omarchy:subcommand=align [start|center|end] — Set where the dock sits along its edge: the left or top end, the middle, or the right or bottom end; prints the setting when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
 # omarchy:subcommand=background [auto|glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
@@ -21,6 +22,10 @@ Usage: omarchy dock <command> [args...]
 
   position [top|bottom|left|right]     Dock position; prints the current one
                                        when given none
+  align [start|center|end]             Where the dock sits along its edge:
+                                       the left or top end, the middle, or
+                                       the right or bottom end; prints the
+                                       setting when given none
   visibility [always|first-app|hidden|off]
                                        When the dock is out: always, until the
                                        workspace has a window, only while the
@@ -44,6 +49,21 @@ USAGE
 # A shell.json without pins of its own uses the default pins, so pinning or
 # unpinning starts from those rather than from an empty dock.
 PINNED='(.dock.pinned // $defaults[0].dock.pinned // [])'
+
+# Read as the shell reads it: case and surrounding space aside, a missing or
+# unknown alignment is center.
+cmd_align() {
+  if (( $# == 0 )); then
+    jq -r '(.dock.align | if type == "string" then ascii_downcase | gsub("^\\s+|\\s+$"; "") else "" end) as $align | if $align == "start" or $align == "end" then $align else "center" end' "$(source_file)"
+    return
+  fi
+
+  local align="$1"
+  (( $# == 1 )) || fail "align takes a single value"
+  [[ $align =~ ^(start|center|end)$ ]] || fail "align must be start, center, or end"
+  commit "$NORMALIZE | .dock.align = \$align" --arg align "$align"
+  echo "Dock alignment set to $align"
+}
 
 cmd_position() {
   if (( $# == 0 )); then
@@ -170,6 +190,7 @@ command="${1:-}"
 
 case "$command" in
   position) cmd_position "$@" ;;
+  align) cmd_align "$@" ;;
   visibility) cmd_visibility "$@" ;;
   background) cmd_background "$@" ;;
   sync-glass) sync_glass || fail "could not change the blur behind the dock" ;;
