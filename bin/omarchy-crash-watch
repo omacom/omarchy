@@ -60,6 +60,7 @@ oom_app_name() {
   # the scope after the wrapper rather than the terminal itself.
   if [[ $id == "xdg-terminal-exec" ]]; then
     terminal_id=$(xdg-terminal-exec --print-id 2>/dev/null || true)
+    terminal_id=${terminal_id%%:*}
     [[ -n $terminal_id ]] && id=${terminal_id%.desktop}
   fi
 

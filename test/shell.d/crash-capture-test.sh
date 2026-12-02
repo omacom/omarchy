@@ -457,7 +457,7 @@ DESKTOP
 reset_entries
 oom_entry 'app-Hyprland-xdg\x2dterminal\x2dexec-fa6c45a1.scope' fe6faa94e7774663a0da52717891d8ef
 oom_entry 'app-Hyprland-xdg\x2dterminal\x2dexec-fa6c45a1.scope' d989611b15e44c9dbf31e3c81256e4ed
-FAKE_TERMINAL_ID=com.mitchellh.ghostty.desktop \
+FAKE_TERMINAL_ID=com.mitchellh.ghostty.desktop:new-window \
   FAKE_OOM_POLICY=continue FAKE_ACTIVE_STATE=active \
   XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
 grep -Fq "Stopped a process in Ghostty to free memory" "$NOTIFY_LOG" ||
