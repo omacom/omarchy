@@ -8,9 +8,9 @@ All the muscle memory you've built around Cmd or the Windows key transfers to on
 
 Your Spotlight or Raycast or Start-menu reflex becomes `Super + Space`. That opens the Omarchy menu, which launches apps, changes settings, installs software, captures the screen — just about everything. Start typing to filter. `Super + Alt + Space` shows every app on one grid, the way Launchpad does. See [navigation](04-navigation.md).
 
-### No desktop icons, and the dock stays out of the way
+### Desktop icons and the dock
 
-No icons to arrange on the desktop, and the dock hides once a workspace has a window, until you push the pointer to its edge of the screen, the bottom one unless you move it (see [navigation](04-navigation.md)). Apps start from a hotkey (`Super + Return` for the terminal, `Super + Shift + Return` for the browser, and `Super + K` for a list of everything that's mapped) or from the menu. The one persistent piece of UI is [the top bar](05-the-top-bar.md), which covers what the menu bar, system tray, and Notification Center did for you before — and nearly every widget on it does something on left, right, and middle click.
+Floating workspaces show the items in your desktop folder. Tiling and scrolling workspaces keep the wallpaper clear. By default, the dock hides when you open a window. Move the pointer to its edge to show it again. See [navigation](04-navigation.md#desktop-icons). Apps start from a hotkey (`Super + Return` for the terminal, `Super + Shift + Return` for the browser, and `Super + K` for a list of everything that's mapped) or from the menu. The one persistent piece of UI is [the top bar](05-the-top-bar.md), which covers what the menu bar, system tray, and Notification Center did for you before — and nearly every widget on it does something on left, right, and middle click.
 
 ### Windows place themselves
 
