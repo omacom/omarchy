@@ -14,6 +14,7 @@ const status = JSON.stringify({
   connected: ['laptop'],
   circle: {
     up: true,
+    name: 'desk',
     peers: [
       { name: 'mini', online: false, nearby: false },
       { name: 'laptop', online: true, nearby: true },
@@ -136,4 +137,10 @@ assertDeepEqual(
   ['mini', 'desk', 'laptop'],
   'reach trims a machine as it is added, and does not rename this one'
 )
+// Installed and running come from systemd, not from the state file, which is
+// gone after a reboot with Reach turned off.
+assertDeepEqual(reach.parseUnitState('LoadState=loaded\nActiveState=active\n'), { installed: true, running: true }, 'reach is installed and running')
+assertDeepEqual(reach.parseUnitState('ActiveState=inactive\nLoadState=loaded\n'), { installed: true, running: false }, 'reach is installed but off, in either order')
+assertDeepEqual(reach.parseUnitState('LoadState=not-found\nActiveState=inactive\n'), { installed: false, running: false }, 'reach is not installed')
+assertDeepEqual(reach.parseUnitState(''), { installed: false, running: false }, 'reach reads nothing as not installed')
 JS
