@@ -328,7 +328,8 @@ Item {
   function runWake(delayMs) {
     displayBlanked = false
     blanksSinceWake = 0
-    if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
+    if (lockRequested && fingerprintPaused && fingerprintResumeTimer
+        && fingerprintResumeTimer.running
         && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
       fingerprintResumeTimer.stop()
       fingerprintSleptWhilePaused = true

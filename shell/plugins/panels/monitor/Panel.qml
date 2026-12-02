@@ -477,7 +477,9 @@ Panel {
   // shown here. The list itself is only taken when something besides
   // brightness changed: a new one rebuilds the picker and the layout, which
   // would drop a hover or a drag in progress on each poll.
-  function updateDisplays(displays) {
+  function updateDisplays(displaysJson) {
+    var parsed = Model.parseDisplays(displaysJson)
+    var displays = parsed ? parsed.displays : []
     var levels = {}
     for (var i = 0; i < displays.length; i++) {
       var display = displays[i]
