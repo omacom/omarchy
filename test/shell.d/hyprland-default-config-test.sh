@@ -170,12 +170,12 @@ grep -Fq $'SUPER + SHIFT + Y	Bilibili' <<<"$region_output" || fail "China binds 
 for binding in $'SUPER + SHIFT + A	ChatGPT' $'SUPER + SHIFT + E	Email' $'SUPER + SHIFT + Y	YouTube' $'SUPER + SHIFT + M	Music' $'SUPER + SHIFT + G	Signal'; do
   if grep -Fq "$binding" <<<"$region_output"; then fail "China binds none of the global web app hotkeys" "$binding"; fi
 done
-# region_bindings_on <machine>: China's bindings with uname reporting <machine>.
+# region_bindings_on <machine>: China's bindings with the kernel reporting
+# <machine>. The config reads the architecture as a file, never through a
+# command Hyprland would wait on while loading it.
 region_bindings_on() {
-  mkdir -p "$tmpdir/uname-$1"
-  printf '#!/bin/bash\necho %s\n' "$1" >"$tmpdir/uname-$1/uname"
-  chmod +x "$tmpdir/uname-$1/uname"
-  PATH="$tmpdir/uname-$1:$PATH" OMARCHY_REGION_FILE="$tmpdir/region-cn" run_application_bindings "$fresh_home"
+  printf '%s\n' "$1" >"$tmpdir/arch-$1"
+  OMARCHY_ARCH_FILE="$tmpdir/arch-$1" OMARCHY_REGION_FILE="$tmpdir/region-cn" run_application_bindings "$fresh_home"
 }
 grep -Fq $'SUPER + SHIFT + G	WeChat' <<<"$(region_bindings_on x86_64)" || fail "China binds WeChat on x86"
 arm_output=$(region_bindings_on aarch64)
