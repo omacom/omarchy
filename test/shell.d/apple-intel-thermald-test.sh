@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+require_platform_fixtures "the Apple Intel thermald fixtures"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -57,6 +58,12 @@ printf '<custom/>\n' >"$conf"
 run_thermald_leaf "$apple_dir/sys_vendor" "$apple_dir/cpuinfo" "$apple_dir/ps" "$apple_dir/acpi" "$apple_dir/conf"
 [[ $(<"$conf") == "<custom/>" ]] || fail "existing thermal-conf.xml must be preserved"
 pass "existing thermal-conf.xml is preserved"
+
+rm "$conf"
+ln -s "$apple_dir/missing-custom.xml" "$conf"
+run_thermald_leaf "$apple_dir/sys_vendor" "$apple_dir/cpuinfo" "$apple_dir/ps" "$apple_dir/acpi" "$apple_dir/conf"
+[[ -L $conf ]] || fail "administrator-managed thermal-conf.xml symlink must be preserved"
+pass "administrator-managed thermal-conf.xml symlink is preserved even when its target is absent"
 
 # 3. Non-Apple Intel laptop is skipped.
 non_apple="$test_tmp/non-apple"

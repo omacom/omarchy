@@ -9,13 +9,30 @@ if [[ $sys_vendor != Apple* ]]; then
   exit 0
 fi
 
-if [[ -e /etc/thermald/thermal-conf.xml ]] || ! omarchy-pkg-present thermald; then
+config=/etc/thermald/thermal-conf.xml
+restart_pending=/var/lib/omarchy/migrations/1796157039-thermald-restart
+if [[ ! -e $restart_pending && ( -e $config || -L $config ) ]] || ! omarchy-pkg-present thermald; then
   exit 0
 fi
 
 sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -c '
-  source "$OMARCHY_PATH/install/hardware/apple/fix-thermald.sh"
-  if [[ -f /etc/thermald/thermal-conf.xml ]] && systemctl is-active --quiet thermald.service; then
-    systemctl restart thermald.service
+  config=$1
+  restart_pending=$2
+  exec 9>/run/lock/omarchy-thermald-migration.lock
+  flock 9
+
+  if [[ ! -e $config && ! -L $config ]]; then
+    # Keep the restart pending until it succeeds, even if the config is already on disk.
+    if systemctl is-active --quiet thermald.service; then
+      install -Dm644 /dev/null "$restart_pending"
+    fi
+    source "$OMARCHY_PATH/install/hardware/apple/fix-thermald.sh"
   fi
-'
+
+  if [[ -e $restart_pending ]]; then
+    if [[ -f $config ]]; then
+      systemctl restart thermald.service
+    fi
+    rm -f "$restart_pending"
+  fi
+' bash "$config" "$restart_pending"
