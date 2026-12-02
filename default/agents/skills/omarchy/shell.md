@@ -15,7 +15,8 @@ $OMARCHY_PATH/config/omarchy/shell.json  # Canonical defaults
 ```
 
 The shell hot-reloads `shell.json` on save — no restart needed for layout
-changes. `idle.screensaver` and `idle.lock` are seconds since user idle began.
+changes. `idle.screensaver`, `idle.lock` and `idle.suspend` are seconds since
+user idle began.
 
 **Commands:** `omarchy restart shell`, `omarchy refresh shell`
 
@@ -79,3 +80,6 @@ automatically. If a change somehow fails to apply, force a reload with
 Set `idle.screensaver` and `idle.lock` in `~/.config/omarchy/shell.json`,
 in seconds since user idle began. Example: "lock after ten minutes" means
 setting `idle.lock` to `600`.
+
+`idle.suspend` works the same way and is off (`0`) unless set. Example:
+"sleep after half an hour idle" means setting `idle.suspend` to `1800`.
