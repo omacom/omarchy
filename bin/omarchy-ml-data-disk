@@ -63,36 +63,11 @@ UV_CACHE_DIR=$root/uv
 OLLAMA_MODELS=$root/models/ollama
 EOF
 
-chmod 755 "$root/models" "$root/models/ollama"
-if id ollama >/dev/null 2>&1; then
-  if ! chown ollama:ollama "$root/models/ollama" 2>/dev/null && [[ -z ${OMARCHY_OLLAMA_DROPIN:-} ]]; then
-    sudo chown ollama:ollama "$root/models/ollama"
-  fi
-fi
-
-system_dropin() {
-  cat <<'EOF'
-[Service]
-Environment=OLLAMA_MODELS=/data/models/ollama
-EOF
-}
-
 if [[ -n ${OMARCHY_OLLAMA_DROPIN:-} ]]; then
   mkdir -p "$(dirname "$OMARCHY_OLLAMA_DROPIN")"
   printf '[Service]\nEnvironment=OLLAMA_MODELS=%s/models/ollama\n' "$root" > "$OMARCHY_OLLAMA_DROPIN"
 else
-  dropin="/etc/systemd/system/ollama.service.d/omarchy-models.conf"
-  if (( EUID == 0 )); then
-    mkdir -p "$(dirname "$dropin")"
-    system_dropin > "$dropin"
-    systemctl daemon-reload
-    systemctl try-restart ollama || true
-  else
-    sudo mkdir -p "$(dirname "$dropin")"
-    system_dropin | sudo tee "$dropin" >/dev/null
-    sudo systemctl daemon-reload
-    sudo systemctl try-restart ollama || true
-  fi
+  omarchy-ml-ollama-models "$root/models/ollama"
 fi
 
 echo "Caches will use $root. Ollama reads $root/models/ollama after its service restarts."
