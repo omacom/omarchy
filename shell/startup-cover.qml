@@ -54,16 +54,30 @@ ShellRoot {
     return { width, height, scale }
   }
 
+  // The scale of each monitor the desktop handed the boot splash, by its
+  // description (omarchy-hyprland-monitor-login), which the splash's sway set
+  // on the GPU's own driver (default/splash/session).
+  readonly property var loginScales: {
+    const scales = {}
+    for (const line of String(loginMonitorsFile.text() || "").split("\n")) {
+      const fields = /^[0-7]\t-?\d+\t-?\d+\t(\d+(?:\.\d+)?)\t(.+)$/.exec(line)
+      if (fields && Number(fields[1]) > 0) scales[fields[2]] = Number(fields[1])
+    }
+    return scales
+  }
+
   // The scale the boot splash's sway gave a monitor. On firmware (simpledrm),
   // use the scale session wrote for a monitor at the firmware framebuffer's
-  // mode; every other monitor (and native KMS) mirrors sway's default
-  // (compute_default_scale, sway/config/output.c): 2 for a mode at least
-  // 1200 px tall at over 192 DPI both ways, else 1.
+  // mode; on native KMS, the scale handed over for the monitor. Every other
+  // monitor mirrors sway's default (compute_default_scale,
+  // sway/config/output.c): 2 for a mode at least 1200 px tall at over 192 DPI
+  // both ways, else 1.
   function splashScale(monitor) {
     const info = monitor.lastIpcObject
     if (firmwareSplash && info.width === firmwareSplash.width && info.height === firmwareSplash.height) {
       return firmwareSplash.scale
     }
+    if (!firmwareSplash && loginScales[info.description] > 0) return loginScales[info.description]
     const mmWidth = info.physicalWidth
     const mmHeight = info.physicalHeight
     // Sizes some panels report as their aspect ratio instead.
@@ -91,6 +105,14 @@ ShellRoot {
   FileView {
     id: splashScaleFile
     path: "/run/omarchy-splash-scale"
+    blockLoading: true
+    watchChanges: false
+    printErrors: false
+  }
+
+  FileView {
+    id: loginMonitorsFile
+    path: "/var/lib/omarchy/login/monitors"
     blockLoading: true
     watchChanges: false
     printErrors: false
