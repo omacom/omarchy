@@ -1,15 +1,35 @@
 #!/bin/bash
 
 # omarchy:summary=Record dictation with whisper.cpp and type it
-# omarchy:args=<start|stop|toggle>
+# omarchy:args=<start|stop|toggle|cancel>
 
 set -euo pipefail
 
-runtime="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/omarchy-whisper"
+if [[ -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR && -O $XDG_RUNTIME_DIR ]]; then
+  runtime="$XDG_RUNTIME_DIR/omarchy-whisper"
+else
+  runtime="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/whisper"
+fi
 model="${OMARCHY_WHISPER_MODEL:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/whisper/ggml-base.en.bin}"
 
-start_recording() {
+prepare_runtime() {
+  if [[ -L $runtime || ( -e $runtime && ( ! -d $runtime || ! -O $runtime ) ) ]]; then
+    echo "Dictation needs a private runtime directory." >&2
+    exit 1
+  fi
   mkdir -p "$runtime"
+  if [[ -L $runtime || ! -O $runtime ]]; then
+    echo "Dictation needs a private runtime directory." >&2
+    exit 1
+  fi
+  chmod 700 "$runtime"
+  for name in record.pid dictate.wav dictate.wav.txt; do
+    [[ ! -L $runtime/$name ]] || { echo "Refusing a linked dictation state file." >&2; exit 1; }
+  done
+}
+
+start_recording() {
+  prepare_runtime
   if [[ -f $runtime/record.pid ]] && kill -0 "$(<"$runtime/record.pid")" 2>/dev/null; then
     exit 0
   fi
@@ -25,12 +45,32 @@ start_recording() {
 }
 
 stop_recording() {
-  if [[ -f $runtime/record.pid ]]; then
-    local pid
-    pid=$(<"$runtime/record.pid")
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
+  prepare_runtime
+  if [[ ! -f $runtime/record.pid ]]; then
+    if [[ ${1:-} == "cancel" ]]; then rm -f "$runtime/dictate.wav" "$runtime/dictate.wav.txt"; fi
+    return 0
+  fi
+  local pid
+  pid=$(<"$runtime/record.pid")
+  if ! kill -0 "$pid" 2>/dev/null; then
     rm -f "$runtime/record.pid"
+    if [[ ${1:-} == "cancel" ]]; then rm -f "$runtime/dictate.wav" "$runtime/dictate.wav.txt"; fi
+    return 0
+  fi
+  kill "$pid" 2>/dev/null || true
+  local attempt
+  for (( attempt = 0; attempt < 100; attempt++ )); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    echo "The recorder has not stopped yet." >&2
+    exit 1
+  fi
+  rm -f "$runtime/record.pid"
+  if [[ ${1:-} == "cancel" ]]; then
+    rm -f "$runtime/dictate.wav" "$runtime/dictate.wav.txt"
+    return 0
   fi
   if [[ ! -f $runtime/dictate.wav ]]; then
     exit 0
@@ -41,11 +81,13 @@ stop_recording() {
   fi
   whisper-cli -m "$model" -f "$runtime/dictate.wav" -nt -np -otxt >/dev/null
   if [[ ! -s $runtime/dictate.wav.txt ]]; then
+    rm -f "$runtime/dictate.wav" "$runtime/dictate.wav.txt"
     exit 0
   fi
   local text
   text=$(tr '\n' ' ' < "$runtime/dictate.wav.txt")
   text=${text%" "}
+  rm -f "$runtime/dictate.wav" "$runtime/dictate.wav.txt"
   [[ -n $text ]] || exit 0
   wtype -- "$text"
 }
@@ -53,6 +95,7 @@ stop_recording() {
 case "${1:-}" in
   start) start_recording ;;
   stop) stop_recording ;;
+  cancel) stop_recording cancel ;;
   toggle)
     if [[ -f $runtime/record.pid ]] && kill -0 "$(<"$runtime/record.pid")" 2>/dev/null; then
       stop_recording
@@ -61,7 +104,7 @@ case "${1:-}" in
     fi
     ;;
   *)
-    echo "Usage: omarchy dictation whisper-cli <start|stop|toggle>" >&2
+    echo "Usage: omarchy dictation whisper-cli <start|stop|toggle|cancel>" >&2
     exit 1
     ;;
 esac

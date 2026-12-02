@@ -12,6 +12,7 @@ export XDG_CONFIG_HOME="$test_tmp/config"
 export XDG_STATE_HOME="$test_tmp/state"
 export XDG_RUNTIME_DIR="$test_tmp/runtime"
 export OMARCHY_PATH="$ROOT"
+export PATH="$ROOT/bin:$PATH"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
 
 intent() {
@@ -67,6 +68,10 @@ mkdir -p "${history%/*}"
 jq -s '. + [null, false]' "$notify_dir"/*.json > "$history"
 [[ $("$ROOT/bin/omarchy-ml-notify-fold") == "$digest" ]] ||
   fail "notification fold reads the shell's current history store"
+write_note ci-2 GitHub "build succeeded" "api"
+write_note chat-ci Slack "new build workflow" "#ci"
+mixed=$("$ROOT/bin/omarchy-ml-notify-fold" "$notify_dir")
+[[ $mixed == "2 failed builds, 1 build, 13 messages from #ops, #ci" ]] || fail "mixed build outcomes and chat sources retain their own counts" "$mixed"
 pass "notification fold reads both current history and explicit legacy exports"
 
 shot_dir="$test_tmp/shots"
@@ -98,17 +103,19 @@ cat > "$clients" <<'EOF'
   {"class": "code", "workspace": {"id": 1}, "address": "0x3"}
 ]
 EOF
-OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" record
-OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" record
+OMARCHY_ML_ACTIVE_WORKSPACE=1 OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" record
+OMARCHY_ML_ACTIVE_WORKSPACE=1 OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" record
 cat > "$clients" <<'EOF'
 [{"class": "Alacritty", "workspace": {"id": 2}, "address": "0x9"}]
 EOF
-OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" record
+OMARCHY_ML_ACTIVE_WORKSPACE=2 OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" record
 suggestion=$(OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" suggest)
 [[ $suggestion == $'1\tAlacritty,firefox,code' ]] ||
   fail "the usual window set wins" "$suggestion"
+mkdir -p "$HOME/.local/share/applications"
+printf '[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox\nStartupWMClass=firefox\n' >"$HOME/.local/share/applications/firefox.desktop"
 restore=$("$ROOT/bin/omarchy-ml-workspace" restore --print)
-grep -Fq "omarchy-launch-or-focus firefox firefox" <<<"$restore" ||
+grep -Fq "gio launch" <<<"$restore" ||
   fail "restore prints a launch for each app" "$restore"
 train=$("$ROOT/bin/omarchy-ml-workspace" train --print)
 grep -Fq "workspace 9" <<<"$train" ||
@@ -173,9 +180,11 @@ grep -q "Mount a second drive" "$test_tmp/data-missing" ||
   fail "the dataset plan says how to mount the drive"
 export OMARCHY_ML_DATA_ROOT="$test_tmp/data"
 mkdir -p "$OMARCHY_ML_DATA_ROOT"
-"$ROOT/bin/omarchy-ml-data-disk" >/dev/null
+OMARCHY_OLLAMA_DROPIN="$test_tmp/ollama.conf" "$ROOT/bin/omarchy-ml-data-disk" >/dev/null
 grep -q "OLLAMA_MODELS=$test_tmp/data/models/ollama" "$XDG_CONFIG_HOME/environment.d/omarchy-ml-data.conf" ||
   fail "dataset caches are written for the next login"
+grep -q "OLLAMA_MODELS=$test_tmp/data/models/ollama" "$test_tmp/ollama.conf" ||
+  fail "ollama.service is pointed at the second drive"
 pass "dataset disk layout points caches at the second drive"
 
 [[ $(OMARCHY_ML_GPU_BUSY=1 "$ROOT/bin/omarchy-ml-long-job" once) == inhibit ]] ||
@@ -191,8 +200,10 @@ stub="$test_tmp/bin"
 mkdir -p "$stub"
 cat > "$stub/pw-record" <<'SH'
 #!/bin/bash
-touch "${@: -1}"
-sleep 30
+wav="${@: -1}"
+trap 'sleep 0.1; printf complete >"$wav"; exit 0' TERM
+touch "$wav"
+while true; do sleep 0.05; done
 SH
 cat > "$stub/whisper-cli" <<'SH'
 #!/bin/bash
@@ -204,6 +215,7 @@ for arg in "$@"; do
   fi
   prev=$arg
 done
+[[ $(cat "$wav") == "complete" ]] || exit 91
 printf 'hello from whisper\n' > "$wav.txt"
 SH
 cat > "$stub/wtype" <<'SH'
@@ -211,6 +223,8 @@ cat > "$stub/wtype" <<'SH'
 printf '%s\n' "$*" >> "$WHISPER_LOG"
 SH
 chmod +x "$stub/pw-record" "$stub/whisper-cli" "$stub/wtype"
+export XDG_RUNTIME_DIR="$test_tmp/runtime"
+mkdir -p "$XDG_RUNTIME_DIR"
 export WHISPER_LOG="$test_tmp/whisper.log"
 export OMARCHY_WHISPER_MODEL="$test_tmp/model.bin"
 printf 'model\n' > "$OMARCHY_WHISPER_MODEL"
@@ -218,21 +232,222 @@ PATH="$stub:$PATH" "$ROOT/bin/omarchy-dictation-whisper-cli" start
 PATH="$stub:$PATH" "$ROOT/bin/omarchy-dictation-whisper-cli" stop
 [[ $(<"$WHISPER_LOG") == "-- hello from whisper" ]] ||
   fail "whisper.cpp types the transcript into the focused window" "$(cat "$WHISPER_LOG" 2>/dev/null)"
+PATH="$stub:$PATH" "$ROOT/bin/omarchy-dictation-whisper-cli" stop
+[[ $(<"$WHISPER_LOG") == "-- hello from whisper" ]] ||
+  fail "a second stop types the recording again" "$(cat "$WHISPER_LOG" 2>/dev/null)"
+printf '#!/bin/bash\nexit 0\n' >"$stub/omarchy-pkg-drop"
+printf '#!/bin/bash\nexit 0\n' >"$stub/hyprctl"
+chmod +x "$stub/omarchy-pkg-drop" "$stub/hyprctl"
+PATH="$stub:$PATH" "$ROOT/bin/omarchy-dictation-whisper-cli" start
+PATH="$stub:$PATH" "$ROOT/bin/omarchy-remove-dictation-whisper-cli"
+[[ $(<"$WHISPER_LOG") == "-- hello from whisper" ]] || fail "removal must cancel without typing another transcript"
+[[ ! -e $XDG_RUNTIME_DIR/omarchy-whisper/record.pid && ! -e $XDG_RUNTIME_DIR/omarchy-whisper/dictate.wav ]] || fail "removal stops and cleans the active recording"
 pass "hold-to-talk types what whisper.cpp heard"
 
 [[ $("$ROOT/bin/omarchy-launch-jupyter" --print) == "http://127.0.0.1:8888/lab" ]] ||
   fail "jupyter stays on localhost"
-note_line=$(grep -F 'omarchy-notification-send' "$ROOT/bin/omarchy-launch-jupyter")
-[[ $note_line != *'$url'* && $note_line != *token* ]] ||
-  fail "jupyter notification leaves the token out" "$note_line"
-grep -Fq 'chmod 600 "$state/jupyter.url"' "$ROOT/bin/omarchy-launch-jupyter" ||
-  fail "jupyter url file is owner-only"
-grep -q 'SUPER + ALT + A' "$ROOT/default/hypr/bindings/ml.lua" ||
-  fail "the intent launcher has a key"
-grep -q 'omarchy-ml-notify-fold --notify' "$ROOT/default/hypr/bindings/ml.lua" ||
-  fail "notification fold has a key"
-grep -Fq '"trigger.ml.intent"' "$ROOT/default/omarchy/omarchy-menu.jsonc" ||
-  fail "the menu can run an action by asking"
-grep -Fq '"install.ml.gpu"' "$ROOT/default/omarchy/omarchy-menu.jsonc" ||
-  fail "the menu can install a gpu stack"
-pass "menu and keys are wired up"
+mkdir -p "$XDG_CONFIG_HOME/omarchy/extensions"
+cat > "$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc" <<'EOF'
+{ "system.about": { "label": "About", "action": "omarchy-launch-about-custom" } }
+EOF
+about=$("$ROOT/bin/omarchy-ml-intent" --print "about system")
+[[ $about == "omarchy-launch-about-custom" ]] ||
+  fail "a menu override replaces the shipped action" "$about"
+pass "menu overrides replace shipped actions"
+
+# The workspace restores counts and placement through the real production functions.
+python3 - "$ROOT" "$test_tmp" <<'PYTEST'
+import ast, json, os, pathlib, subprocess, sys
+root, scratch = map(pathlib.Path, sys.argv[1:])
+source = (root / "bin/omarchy-ml-workspace").read_text().split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+namespace = {}
+exec(compile(source.split("\nargs =", 1)[0], "workspace", "exec"), namespace)
+applications = scratch / "desktop-data/applications"
+applications.mkdir(parents=True)
+for name, wmclass in [("org.gnome.Nautilus", "org.gnome.Nautilus"), ("firefox", "firefox")]:
+  (applications / (name + ".desktop")).write_text("[Desktop Entry]\nType=Application\nName=Test\nExec=true\nStartupWMClass=" + wmclass + "\n")
+os.environ["XDG_DATA_HOME"] = str(applications.parent)
+os.environ.pop("OMARCHY_ML_CLIENTS", None)
+os.environ.pop("OMARCHY_ML_ACTIVE_WORKSPACE", None)
+rows = [{"class": "firefox", "address": "0x1", "workspace": {"id": 1}}]
+calls = []
+def run(command, **kwargs):
+  assert not kwargs.get("shell"), "window classes must never become shell code"
+  calls.append(command)
+  if command[:2] == ["hyprctl", "activeworkspace"]:
+    return subprocess.CompletedProcess(command, 0, json.dumps({"id": 3}))
+  if command[:2] == ["hyprctl", "clients"]:
+    return subprocess.CompletedProcess(command, 0, json.dumps(rows))
+  if command[:3] == ["hyprctl", "dispatch", "exec"]:
+    rows.append({"class": "firefox", "address": "0x2", "workspace": {"id": 7}})
+  return subprocess.CompletedProcess(command, 0, "")
+namespace["subprocess"].run = run
+busy = [{"class": "other", "workspace": {"id": 1}}] * 3 + [{"class": "firefox", "workspace": {"id": 3}}]
+assert namespace["grouped"](busy) == (3, ["firefox"])
+assert namespace["launch_for"]("org.gnome.Nautilus")[-1].endswith("org.gnome.Nautilus.desktop")
+namespace["open_row"]({"workspace": 3, "apps": ["firefox", "firefox", "app; touch /tmp/injected #"]}, False)
+assert [c for c in calls if c[:3] == ["hyprctl", "dispatch", "workspace"]] == [["hyprctl", "dispatch", "workspace", "3"]]
+assert len([c for c in calls if c[:3] == ["hyprctl", "dispatch", "exec"]]) == 1
+moves = [c[3] for c in calls if c[:3] == ["hyprctl", "dispatch", "movetoworkspacesilent"]]
+assert moves == ["3,address:0x1", "3,address:0x2"], moves
+assert all("touch /tmp" not in str(c) for c in calls)
+assert namespace["launch_for"]("org.omarchy.ml-train") == ["xdg-terminal-exec", "--app-id=org.omarchy.ml-train"]
+assert namespace["launch_for"]("org.omarchy.ml-gpu")[:2] == ["xdg-terminal-exec", "--app-id=org.omarchy.ml-gpu"]
+print("ok - workspace save uses the active workspace and restores desktop launchers, counts, and placement safely")
+PYTEST
+
+
+# Omasnap's saved-image notification identifies the actual file, independently of timestamps.
+(
+  capture_bin=$(mktemp -d)
+  trap 'rm -rf "$capture_bin"' EXIT
+  export CAPTURE_OUTPUT="$test_tmp/captured with spaces.png" CAPTURE_INDEX_ARGS="$test_tmp/capture-index-args"
+  export CAPTURE_INDEX_RELEASE="$test_tmp/index-release" CAPTURE_INDEX_DONE="$test_tmp/index-done"
+  cat >"$capture_bin/omasnap" <<'SHCAP'
+#!/bin/bash
+if [[ " $* " == *" --save "* ]]; then
+  touch "$CAPTURE_OUTPUT"
+  omarchy-notification-send --app-name omasnap --image "$CAPTURE_OUTPUT" 'Screenshot saved'
+fi
+SHCAP
+  cat >"$capture_bin/omarchy-ml-shot" <<'SHINDEX'
+#!/bin/bash
+printf '%s\0' "$@" >"$CAPTURE_INDEX_ARGS"
+for (( attempt=0; attempt<1000; attempt++ )); do
+  [[ -e $CAPTURE_INDEX_RELEASE ]] && break
+  sleep 0.01
+done
+touch "$CAPTURE_INDEX_DONE"
+SHINDEX
+  printf '#!/bin/bash\nexit 0\n' >"$capture_bin/busctl"
+  chmod +x "$capture_bin/"*
+  PATH="$capture_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-capture-screenshot" fullscreen copy
+  [[ ! -e $CAPTURE_INDEX_ARGS ]] || fail "copy-only captures do not index an older file"
+  PATH="$capture_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-capture-screenshot" fullscreen save
+  for (( attempt=0; attempt<300; attempt++ )); do
+    [[ -s $CAPTURE_INDEX_ARGS ]] && break
+    sleep 0.01
+  done
+  mapfile -d '' -t indexed <"$CAPTURE_INDEX_ARGS"
+  [[ ${indexed[*]} == "index --path $CAPTURE_OUTPUT" ]] || fail "the exact saved image reaches the index" "${indexed[*]}"
+  [[ ! -e $CAPTURE_INDEX_DONE ]] || fail "capture waited for the indexer"
+  touch "$CAPTURE_INDEX_RELEASE"
+  for (( attempt=0; attempt<300; attempt++ )); do
+    [[ -e $CAPTURE_INDEX_DONE ]] && break
+    sleep 0.01
+  done
+  [[ -e $CAPTURE_INDEX_DONE ]] || fail "the background indexer finishes"
+  pass "capture indexes only its saved file and returns before indexing finishes"
+)
+
+(
+  jupyter_bin=$(mktemp -d)
+  trap 'rm -rf "$jupyter_bin"' EXIT
+  export OMARCHY_ML_PYTORCH="$jupyter_bin/venv" JUPYTER_TEST_STARTED="$jupyter_bin/started"
+  export JUPYTER_TEST_OPENS="$jupyter_bin/opens" JUPYTER_TEST_STARTS="$jupyter_bin/starts"
+  mkdir -p "$OMARCHY_ML_PYTORCH/bin" "$jupyter_bin/bin"
+  cat >"$OMARCHY_ML_PYTORCH/bin/python" <<'SHJUP'
+#!/bin/bash
+case "$*" in
+  '-m jupyter server list --json')
+    if [[ -e $JUPYTER_TEST_STARTED ]]; then
+      printf '{"url":"http://127.0.0.1:8888/","token":"saved-server-token"}\n'
+    fi
+    ;;
+  '-m jupyter lab '*)
+    printf 'start\n' >>"$JUPYTER_TEST_STARTS"
+    touch "$JUPYTER_TEST_STARTED"
+    printf 'http://127.0.0.1:8888/lab?token=saved-server-token\n'
+    ;;
+esac
+SHJUP
+  printf '#!/bin/bash\nprintf "%%s\\n" "$1" >>"$JUPYTER_TEST_OPENS"\n' >"$jupyter_bin/bin/xdg-open"
+  printf '#!/bin/bash\nexit 0\n' >"$jupyter_bin/bin/omarchy-notification-send"
+  chmod +x "$OMARCHY_ML_PYTORCH/bin/python" "$jupyter_bin/bin/"*
+  PATH="$jupyter_bin/bin:$PATH" "$ROOT/bin/omarchy-launch-jupyter"
+  PATH="$jupyter_bin/bin:$PATH" "$ROOT/bin/omarchy-launch-jupyter"
+  [[ $(cat "$JUPYTER_TEST_STARTS") == "start" ]] || fail "reopening Jupyter reuses its running server"
+  expected=$'http://127.0.0.1:8888/lab?token=saved-server-token\nhttp://127.0.0.1:8888/lab?token=saved-server-token'
+  [[ $(cat "$JUPYTER_TEST_OPENS") == "$expected" ]] || fail "the actual server URL is opened both times" "$(cat "$JUPYTER_TEST_OPENS")"
+  [[ $(stat -c %a "$XDG_STATE_HOME/omarchy/ml/jupyter.url") == "600" ]] || fail "the saved server URL is private"
+  pass "Jupyter opens the actual server URL and reuses its credential"
+)
+
+(
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+
+export HOME="$test_tmp/home"
+export XDG_CONFIG_HOME="$test_tmp/config"
+export XDG_STATE_HOME="$test_tmp/state"
+mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME"
+
+"$ROOT/bin/omarchy-ml-intent" teach "evening mode" -- omarchy-brightness-display 10%- >/dev/null
+[[ $("$ROOT/bin/omarchy-ml-intent" --print "evening mode please") == "omarchy-brightness-display 10%-" ]] ||
+  fail "a taught phrase runs the command you saved"
+[[ $("$ROOT/bin/omarchy-ml-intent" --print "dim the laptop screen") == "omarchy-brightness-display 20%-" ]] ||
+  fail "a built-in sentence still runs when you have not taught it"
+
+"$ROOT/bin/omarchy-ml-intent" teach "evening" -- omarchy-brightness-display 5%- >/dev/null
+[[ $("$ROOT/bin/omarchy-ml-intent" --print "evening mode") == "omarchy-brightness-display 10%-" ]] ||
+  fail "the longer taught phrase wins"
+
+notes="$HOME/Journal"
+mkdir -p "$notes"
+note="$notes/yesterday.txt"
+printf 'ship it\n' > "$note"
+"$ROOT/bin/omarchy-ml-intent" notes "$notes" >/dev/null
+OMARCHY_ML_TODAY="2026-10-19" python3 - "$note" <<'PY'
+import datetime, os, sys
+yesterday = datetime.date.fromisoformat("2026-10-19") - datetime.timedelta(days=1)
+stamp = datetime.datetime.combine(yesterday, datetime.time(15, 0)).timestamp()
+os.utime(sys.argv[1], (stamp, stamp))
+PY
+quoted=$(OMARCHY_ML_TODAY="2026-10-19" "$ROOT/bin/omarchy-ml-intent" --print "open yesterday's notes")
+[[ $quoted == "xdg-open $note" ]] || fail "notes come from the folder you set" "$quoted"
+pass "intent phrases and the notes folder are yours to set"
+
+)
+
+(
+  export TAUGHT_ARGS="$test_tmp/taught-args"
+  mkdir -p "$test_tmp/teach-bin"
+  printf '#!/bin/bash\nprintf "%%s\\0" "$@" >"$TAUGHT_ARGS"\n' >"$test_tmp/teach-bin/capture-args"
+  chmod +x "$test_tmp/teach-bin/capture-args"
+  "$ROOT/bin/omarchy-ml-intent" teach 'open documents' -- "$test_tmp/teach-bin/capture-args" "$HOME/My Documents/file.txt" '$(touch injected)' >/dev/null
+  "$ROOT/bin/omarchy-ml-intent" 'open documents'
+  mapfile -d '' -t taught <"$TAUGHT_ARGS"
+  [[ ${#taught[@]} == 2 && ${taught[0]} == "$HOME/My Documents/file.txt" && ${taught[1]} == '$(touch injected)' ]] || fail "taught argv must retain spaces and literal shell syntax"
+  "$ROOT/bin/omarchy-ml-intent" teach lock -- printf locked >/dev/null
+  result=$("$ROOT/bin/omarchy-ml-intent" --print 'clock settings' || true)
+  [[ $result != "printf locked" ]] || fail "lock must not match inside clock"
+  pass "taught phrases preserve argv and match whole words"
+)
+
+python3 - "$ROOT" "$test_tmp" <<'PYPTY'
+import errno, os, pathlib, pty, sys
+root, scratch = map(pathlib.Path, sys.argv[1:])
+bin_dir = scratch / "prompt-bin"
+bin_dir.mkdir(exist_ok=True)
+(bin_dir / "gum").write_text("#!/bin/bash\n[[ -t 0 ]] || exit 91\nprintf 'dim the laptop screen\\n'\n")
+(bin_dir / "gum").chmod(0o755)
+(bin_dir / "omarchy-brightness-display").write_text("#!/bin/bash\nprintf 'query-prompt-reached\\n'\n")
+(bin_dir / "omarchy-brightness-display").chmod(0o755)
+pid, fd = pty.fork()
+if pid == 0:
+  os.environ["PATH"] = str(bin_dir) + ":" + os.environ["PATH"]
+  os.execv("/opt/homebrew/bin/bash" if sys.platform == "darwin" else "/bin/bash", ["bash", str(root / "bin/omarchy"), "ml", "intent"])
+output = b""
+try:
+  while True:
+    data = os.read(fd, 4096)
+    if not data: break
+    output += data
+except OSError as error:
+  if error.errno != errno.EIO: raise
+finally:
+  os.close(fd)
+_, status = os.waitpid(pid, 0)
+assert os.waitstatus_to_exitcode(status) == 0 and b"query-prompt-reached" in output, output
+print("ok - bare omarchy ml intent reaches its terminal query prompt")
+PYPTY

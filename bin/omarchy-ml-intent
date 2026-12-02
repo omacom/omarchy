@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Run an existing menu action from a sentence
-# omarchy:args=[--print] [sentence...] | teach <sentence> -- <command> | notes [directory]
+# omarchy:args=[--print] [sentence...] [teach ...] [notes ...]
 # omarchy:examples=omarchy ml intent --print dim the laptop screen | omarchy ml intent teach "evening mode" -- omarchy-brightness-display 10%- | omarchy ml intent notes ~/Notes
 
 set -euo pipefail
@@ -13,7 +13,7 @@ intents_file() {
 prompt_line() {
   local placeholder=$1
   local value=""
-  if [[ -t 0 ]] && omarchy-cmd-present gum; then
+  if [[ -t 0 ]]; then
     value=$(gum input --placeholder "$placeholder")
   elif [[ ! -t 0 ]]; then
     IFS= read -r value || true
@@ -30,7 +30,11 @@ if [[ ${1:-} == "teach" ]]; then
   if [[ ${1:-} == "--" ]]; then
     shift
   fi
-  command="$*"
+  command=""
+  if (( $# )); then
+    printf -v command '%q ' "$@"
+    command=${command% }
+  fi
   if [[ -z $sentence ]]; then
     sentence=$(prompt_line "evening mode")
   fi
@@ -50,20 +54,20 @@ sentence, command, path = sys.argv[1:]
 os.makedirs(os.path.dirname(path), exist_ok=True)
 data = {"phrases": []}
 if os.path.isfile(path):
-    with open(path, encoding="utf-8") as handle:
-        loaded = json.load(handle)
-    if isinstance(loaded, dict):
-        data = loaded
+  with open(path, encoding="utf-8") as handle:
+    loaded = json.load(handle)
+  if isinstance(loaded, dict):
+    data = loaded
 phrases = []
 for row in data.get("phrases") or []:
-    if isinstance(row, dict) and str(row.get("match") or "").lower() == sentence.lower():
-        continue
-    phrases.append(row)
+  if isinstance(row, dict) and str(row.get("match") or "").lower() == sentence.lower():
+    continue
+  phrases.append(row)
 phrases.append({"match": sentence, "run": command})
 data["phrases"] = phrases
 with open(path, "w", encoding="utf-8") as handle:
-    json.dump(data, handle, indent=2)
-    handle.write("\n")
+  json.dump(data, handle, indent=2)
+  handle.write("\n")
 print(sentence)
 PY
   exit 0
@@ -88,14 +92,14 @@ directory, path = sys.argv[1:]
 os.makedirs(os.path.dirname(path), exist_ok=True)
 data = {}
 if os.path.isfile(path):
-    with open(path, encoding="utf-8") as handle:
-        loaded = json.load(handle)
-    if isinstance(loaded, dict):
-        data = loaded
+  with open(path, encoding="utf-8") as handle:
+    loaded = json.load(handle)
+  if isinstance(loaded, dict):
+    data = loaded
 data["notes"] = directory
 with open(path, "w", encoding="utf-8") as handle:
-    json.dump(data, handle, indent=2)
-    handle.write("\n")
+  json.dump(data, handle, indent=2)
+  handle.write("\n")
 print(directory)
 PY
   exit 0
@@ -109,7 +113,7 @@ fi
 
 if (($# == 0)); then
   query=""
-  if [[ -t 0 ]] && omarchy-cmd-present gum; then
+  if [[ -t 0 ]]; then
     query=$(gum input --placeholder "dim the laptop screen")
   elif [[ ! -t 0 ]]; then
     IFS= read -r query || true
@@ -131,155 +135,185 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 
 STOP = {"the", "a", "an", "to", "on", "of", "my", "me", "for", "and", "please", "that", "this", "from"}
 
 def load_menu(path):
-    if not path or not os.path.isfile(path):
-        return {}
-    lines = []
-    with open(path, encoding="utf-8") as handle:
-        for line in handle:
-            if line.lstrip().startswith("//"):
-                continue
-            lines.append(line)
-    text = re.sub(r",(\s*[}\]])", r"\1", "".join(lines))
-    return json.loads(text)
+  if not path or not os.path.isfile(path):
+    return {}
+  lines = []
+  with open(path, encoding="utf-8") as handle:
+    for line in handle:
+      if line.lstrip().startswith("//"):
+        continue
+      lines.append(line)
+  text = re.sub(r",(\s*[}\]])", r"\1", "".join(lines))
+  return json.loads(text)
+
+def shell_ok(script):
+  if not script:
+    return False
+  try:
+    result = subprocess.run(
+      ["bash", "-c", script],
+      stdout=subprocess.DEVNULL,
+      stderr=subprocess.DEVNULL,
+      timeout=2,
+    )
+  except subprocess.TimeoutExpired:
+    return False
+  return result.returncode == 0
 
 def menu_actions():
-    root = os.environ.get("OMARCHY_PATH", "")
-    menus = []
-    shipped = os.path.join(root, "default/omarchy/omarchy-menu.jsonc")
-    menus.append(load_menu(shipped))
-    home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    menus.append(load_menu(os.path.join(home, "omarchy/extensions/omarchy-menu.jsonc")))
-    actions = []
-    for menu in menus:
-        for key, value in menu.items():
-            if isinstance(value, dict) and value.get("action"):
-                actions.append((key, value.get("label") or key, value["action"]))
-    return actions
+  root = os.environ["OMARCHY_PATH"]
+  menus = []
+  shipped = os.path.join(root, "default/omarchy/omarchy-menu.jsonc")
+  menus.append(load_menu(shipped))
+  home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+  menus.append(load_menu(os.path.join(home, "omarchy/extensions/omarchy-menu.jsonc")))
+  merged = {}
+  order = []
+  for menu in menus:
+    for key, value in menu.items():
+      if not isinstance(value, dict) or not value.get("action"):
+        continue
+      if key in merged:
+        combined = dict(merged[key])
+        combined.update(value)
+        value = combined
+      else:
+        order.append(key)
+      merged[key] = value
+  actions = []
+  for key in order:
+    value = merged[key]
+    actions.append((key, value.get("label") or key, value["action"], value.get("when") or "", value.get("disabled") or ""))
+  return actions
 
 def tokens(text):
-    words = re.findall(r"[a-z0-9]+", text.lower())
-    extra = []
-    for word in words:
-        if word in {"dim", "darken", "darker"}:
-            extra.append("brightness")
-        elif word in {"shot", "screenshot"}:
-            extra.extend(["screenshot", "capture"])
-    return [word for word in words + extra if word not in STOP and len(word) > 1]
+  words = re.findall(r"[a-z0-9]+", text.lower())
+  extra = []
+  for word in words:
+    if word in {"dim", "darken", "darker"}:
+      extra.append("brightness")
+    elif word in {"shot", "screenshot"}:
+      extra.extend(["screenshot", "capture"])
+  return [word for word in words + extra if word not in STOP and len(word) > 1]
 
 def intents_path():
-    root = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    return os.path.join(root, "omarchy", "ml", "intents.json")
+  root = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+  return os.path.join(root, "omarchy", "ml", "intents.json")
 
 def load_intents():
-    path = intents_path()
-    if not os.path.isfile(path):
-        return {}
-    with open(path, encoding="utf-8") as handle:
-        data = json.load(handle)
-    return data if isinstance(data, dict) else {}
+  path = intents_path()
+  if not os.path.isfile(path):
+    return {}
+  with open(path, encoding="utf-8") as handle:
+    data = json.load(handle)
+  return data if isinstance(data, dict) else {}
 
 def user_phrase(query):
-    lowered = query.lower()
-    best = ""
-    best_len = 0
-    for row in load_intents().get("phrases") or []:
-        if not isinstance(row, dict):
-            continue
-        match = str(row.get("match") or "").strip()
-        run = str(row.get("run") or "").strip()
-        if not match or not run:
-            continue
-        if match.lower() in lowered and len(match) > best_len:
-            best = run
-            best_len = len(match)
-    return best
+  lowered = query.lower()
+  best = ""
+  best_len = 0
+  for row in load_intents().get("phrases") or []:
+    if not isinstance(row, dict):
+      continue
+    match = str(row.get("match") or "").strip()
+    run = str(row.get("run") or "").strip()
+    if not match or not run:
+      continue
+    if re.search(r"(?<!\w)" + re.escape(match.lower()) + r"(?!\w)", lowered) and len(match) > best_len:
+      best = run
+      best_len = len(match)
+  return best
 
 def yesterdays_note():
-    override = os.environ.get("OMARCHY_ML_NOTES")
-    if override:
-        root = override
-    else:
-        configured = load_intents().get("notes")
-        root = os.path.expanduser(str(configured)) if configured else os.path.join(os.path.expanduser("~"), "Notes")
-    if not os.path.isdir(root):
-        return None
-    today = os.environ.get("OMARCHY_ML_TODAY")
-    if today:
-        today = datetime.date.fromisoformat(today)
-    else:
-        today = datetime.date.today()
-    yesterday = today - datetime.timedelta(days=1)
-    best = None
-    best_mtime = -1
-    for dirpath, _, files in os.walk(root):
-        for name in files:
-            path = os.path.join(dirpath, name)
-            try:
-                mtime = os.path.getmtime(path)
-            except OSError:
-                continue
-            if datetime.date.fromtimestamp(mtime) != yesterday:
-                continue
-            if mtime > best_mtime:
-                best_mtime = mtime
-                best = path
-    return best
+  override = os.environ.get("OMARCHY_ML_NOTES")
+  if override:
+    root = override
+  else:
+    configured = load_intents().get("notes")
+    root = os.path.expanduser(str(configured)) if configured else os.path.join(os.path.expanduser("~"), "Notes")
+  if not os.path.isdir(root):
+    return None
+  today = os.environ.get("OMARCHY_ML_TODAY")
+  if today:
+    today = datetime.date.fromisoformat(today)
+  else:
+    today = datetime.date.today()
+  yesterday = today - datetime.timedelta(days=1)
+  best = None
+  best_mtime = -1
+  for dirpath, _, files in os.walk(root):
+    for name in files:
+      path = os.path.join(dirpath, name)
+      try:
+        mtime = os.path.getmtime(path)
+      except OSError:
+        continue
+      if datetime.date.fromtimestamp(mtime) != yesterday:
+        continue
+      if mtime > best_mtime:
+        best_mtime = mtime
+        best = path
+  return best
 
 def phrase_command(query):
-    text = query.lower()
-    if re.search(r"\b(dim|darken|darker)\b", text):
-        return "omarchy-brightness-display 20%-"
-    if re.search(r"\b(brighten|brighter)\b", text):
-        return "omarchy-brightness-display +20%"
-    if re.search(r"\b(shot|screenshot|capture)\b", text):
-        return "omarchy-capture-screenshot"
-    if re.search(r"\bnotes?\b", text):
-        path = yesterdays_note()
-        if not path:
-            print("No note from yesterday.", file=sys.stderr)
-            return None
-        return "xdg-open " + shlex.quote(path)
-    return ""
+  text = query.lower()
+  if re.search(r"\b(dim|darken|darker)\b", text):
+    return "omarchy-brightness-display 20%-"
+  if re.search(r"\b(brighten|brighter)\b", text):
+    return "omarchy-brightness-display +20%"
+  if re.search(r"\b(shot|screenshot|capture)\b", text):
+    return "omarchy-capture-screenshot"
+  if re.search(r"\bnotes?\b", text):
+    path = yesterdays_note()
+    if not path:
+      print("No note from yesterday.", file=sys.stderr)
+      return None
+    return "xdg-open " + shlex.quote(path)
+  return ""
 
 def best_action(query):
-    wanted = tokens(query)
-    best = None
-    best_score = 0
-    for key, label, action in menu_actions():
-        hay = tokens(label + " " + key.replace(".", " "))
-        score = sum(1 for word in wanted if word in hay)
-        if score > best_score:
-            best_score = score
-            best = action
-    if best_score < 1:
-        return None
-    return best
+  wanted = tokens(query)
+  ranked = []
+  for key, label, action, when, disabled in menu_actions():
+    hay = tokens(label + " " + key.replace(".", " "))
+    score = sum(1 for word in wanted if word in hay)
+    if score > 0:
+      ranked.append((score, len(ranked), action, when, disabled))
+  ranked.sort(key=lambda row: (-row[0], row[1]))
+  for score, _, action, when, disabled in ranked:
+    if when and not shell_ok(when):
+      continue
+    if disabled and shell_ok(disabled):
+      continue
+    return action
+  return None
 
 args = sys.argv[1:]
 print_only = False
 if args and args[0] == "--print":
-    print_only = True
-    args = args[1:]
+  print_only = True
+  args = args[1:]
 query = " ".join(args).strip()
 if not query:
-    print("Say what you want done.", file=sys.stderr)
-    sys.exit(1)
+  print("Say what you want done.", file=sys.stderr)
+  sys.exit(1)
 
 command = user_phrase(query) or phrase_command(query)
 if command is None:
-    sys.exit(1)
+  sys.exit(1)
 if command == "":
-    command = best_action(query)
+  command = best_action(query)
 if not command:
-    print("No matching action.", file=sys.stderr)
-    sys.exit(1)
+  print("No matching action.", file=sys.stderr)
+  sys.exit(1)
 if print_only:
-    print(command)
-    sys.exit(0)
+  print(command)
+  sys.exit(0)
 os.execvp("bash", ["bash", "-c", command])
 PY
