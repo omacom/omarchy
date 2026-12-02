@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Sync Omarchy theme to VS Code, VSCodium, and Cursor
+# omarchy:summary=Sync Omarchy theme to VS Code, VSCodium, and Grok Build
 # omarchy:hidden=true
 
 VS_CODE_THEME_DESCRIPTOR="$HOME/.local/state/omarchy/current/theme/vscode.json"
