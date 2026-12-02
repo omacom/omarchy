@@ -25,8 +25,3 @@ for arg in "$@"; do
 done
 
 omasnap "${omasnap_args[@]}"
-status=$?
-if [[ -n ${OMARCHY_PATH:-} && -x $OMARCHY_PATH/bin/omarchy-ml-shot ]]; then
-  "$OMARCHY_PATH/bin/omarchy-ml-shot" index-latest || true
-fi
-exit "$status"

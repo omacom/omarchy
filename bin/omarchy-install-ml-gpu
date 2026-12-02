@@ -17,7 +17,7 @@ choice="${1:-${OMARCHY_ML_GPU:-}}"
 if [[ -z $choice ]]; then
   if omarchy-cmd-present nvidia-smi || omarchy-hw-nvidia; then
     choice=nvidia
-  elif omarchy-cmd-present rocminfo || omarchy-cmd-present rocm-smi; then
+  elif omarchy-cmd-present rocminfo || omarchy-cmd-present rocm-smi || omarchy-hw-amd-gpu; then
     choice=rocm
   else
     echo "No NVIDIA or AMD GPU found." >&2
@@ -39,24 +39,24 @@ case "$choice" in
 esac
 
 if ((print_plan)); then
-  exit 0
-fi
-
-if [[ $choice == nvidia ]]; then
-  bash "$OMARCHY_PATH/install/hardware/nvidia.sh"
-  omarchy-pkg-add cuda nvidia-container-toolkit
-  if ! nvidia-smi; then
-    echo "nvidia-smi did not answer. The driver is not ready." >&2
-    exit 1
-  fi
-  echo "NVIDIA is answering."
+  : # The plan above is the complete print-only result.
 else
-  omarchy-pkg-add hip-runtime-amd rocm-smi-lib
-  if ! rocm-smi; then
-    echo "rocm-smi did not answer. ROCm is not ready." >&2
-    exit 1
+  if [[ $choice == "nvidia" ]]; then
+    sudo bash "$OMARCHY_PATH/install/hardware/nvidia.sh"
+    omarchy-pkg-add cuda nvidia-container-toolkit
+    if ! nvidia-smi; then
+      echo "nvidia-smi did not answer. The driver is not ready." >&2
+      exit 1
+    fi
+    echo "NVIDIA is answering."
+  else
+    omarchy-pkg-add hip-runtime-amd rocm-smi-lib
+    if ! rocm-smi; then
+      echo "rocm-smi did not answer. ROCm is not ready." >&2
+      exit 1
+    fi
+    echo "ROCm is answering."
   fi
-  echo "ROCm is answering."
-fi
 
-omarchy-plugin-enable omarchy.gpu --section center --before omarchy.system-update || true
+  omarchy-plugin-enable omarchy.gpu --section centerEnd --before omarchy.system-update || true
+fi

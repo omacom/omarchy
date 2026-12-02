@@ -29,4 +29,4 @@ fi
 
 omarchy-dictation-use whisper-cli
 hyprctl reload >/dev/null
-omarchy-notification-send -g  "$(omarchy-i18n ml.whisperReady)" "$(omarchy-i18n ml.whisperHold)" -t 10000
+omarchy-notification-send -g  "$(omarchy-i18n ml.whisperReady)" "$(omarchy-i18n dictation.hint)" -t 10000
