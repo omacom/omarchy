@@ -1752,6 +1752,18 @@ Item {
                 anchors.left: parent.left
                 anchors.leftMargin: root.rowReservedBorderLeft + Style.space(8)
                 y: contentColumn.y + labelText.y + (labelText.height - height) / 2
+
+                // Nerd Font icons overhang their advance to the right, so centre
+                // the ink instead, measured large as OpticalGlyph does.
+                TextMetrics {
+                  id: iconMetrics
+                  font.family: iconText.font.family
+                  font.pixelSize: iconText.font.pixelSize * 100
+                  text: iconText.text
+                }
+                transform: Translate {
+                  x: Math.round((iconMetrics.advanceWidth / 2 - (iconMetrics.tightBoundingRect.x + iconMetrics.tightBoundingRect.width / 2)) / 100)
+                }
               }
 
               Image {
