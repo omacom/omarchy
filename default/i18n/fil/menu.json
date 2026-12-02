@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Launcher ng RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1467,5 +1467,40 @@
   },
   "appearance.dock.visibility.off": {
     "label": "I-disable ang Dock"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Edisyon",
+    "description": "Apps, hotkey at mirror ng Tsina o global"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Tsina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Backdrop ng Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Naka-off ang Backdrop"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Naka-on ang Backdrop"
+  },
+  "update.bootloader": {
+    "label": "Ligtas na Bootloader",
+    "description": "Lumipat sa systemd-boot para sa Secure Boot"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
   }
 }

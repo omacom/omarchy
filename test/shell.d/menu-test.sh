@@ -9,6 +9,29 @@ const fs = require('fs')
 const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
 const defaultMenuJsonc = fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8')
 
+const snapshotTitle = 'Snapshot 12 (4.0.5-1 (255bb001a) · Dec 2 00:07)'
+const [snapshotLabel, snapshotDetail] = menu.snapshotTitleParts(snapshotTitle)
+assertDeepEqual(
+  [snapshotLabel, snapshotDetail],
+  ['Snapshot 12', 'Dec 2 00:07 · 4.0.5-1 (255bb001a)'],
+  'snapshot rows show the date before the version and nested commit hash'
+)
+assertDeepEqual(
+  menu.snapshotTitleParts('Snapshot 12 (update)'),
+  ['Snapshot 12', 'update'],
+  'snapshot titles without a date retain their description'
+)
+assertDeepEqual(
+  menu.snapshotTitleParts('Snapshot 12 (manual · update · Dec 2 00:07)'),
+  ['Snapshot 12', 'Dec 2 00:07 · manual · update'],
+  'snapshot descriptions can contain the separator before the date'
+)
+assertDeepEqual(
+  menu.matchesQuery({ id: 'recovery.12', label: snapshotLabel, description: snapshotDetail, snapshotTitle }, '4.0', true),
+  true,
+  'snapshot rows in custom menus remain searchable by version substring'
+)
+
 assertDeepEqual(
   menu.summonAction("omarchy-shell shell summon omarchy.speedtest"),
   { id: 'omarchy.speedtest', payload: '{}' },
@@ -426,6 +449,13 @@ const missingGlyphs = fontGlyphRows
   .filter(({ code }) => !fontRanges.some(([start, end = start]) => code >= start && code <= end))
   .map(({ id, code }) => `${id} U+${code.toString(16)}`)
 assertDeepEqual(missingGlyphs, [], 'every menu glyph drawn in the Omarchy font is one the font carries')
+
+// Minified SVGs run arc flags into the next number, in repeated arcs too.
+const arcTokens = JSON.parse(require('child_process').execFileSync('python3', ['-I', '-c', `
+import json, runpy, sys
+print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.433 1 1 0 11.5.5')))
+`, path.join(root, 'bin/omarchy-dev-font')], { encoding: 'utf8' }))
+assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
 JS
 
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully

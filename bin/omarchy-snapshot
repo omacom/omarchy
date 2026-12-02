@@ -100,7 +100,11 @@ boot)
   esp=/boot
   [[ $(findmnt -n -o FSTYPE --mountpoint /efi 2>/dev/null) == vfat ]] && esp=/efi
   echo "Setting snapshot $number for next boot..."
-  sudo test -s "$esp/EFI/Linux/${entry%%@*}" || { echo "$(omarchy-i18n snapshot.bootImageMissing "$number")" >&2; exit 1; }
+  if [[ $entry == *.conf ]]; then
+    sudo test -s "$esp/loader/entries/$entry" || { echo "$(omarchy-i18n snapshot.bootImageMissing "$number")" >&2; exit 1; }
+  else
+    sudo test -s "$esp/EFI/Linux/${entry%%@*}" || { echo "$(omarchy-i18n snapshot.bootImageMissing "$number")" >&2; exit 1; }
+  fi
   sudo bootctl set-oneshot "$entry"
   echo "$(omarchy-i18n snapshot.bootNext "$number")"
   confirm_reboot "$(omarchy-i18n snapshot.rebootIntoConfirm "$number")"
