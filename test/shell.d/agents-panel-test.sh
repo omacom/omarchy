@@ -69,20 +69,39 @@ assertEqual(byDay(local)[yesterday], 500, 'while the account history before it s
 assertEqual(local.modelUsage.m.inputTokens, 1000, 'as do the account totals')
 const account = aggregate.aggregateSnapshots([accountSnapshot('a', 100), accountSnapshot('b', 200)]).providers.openrouter
 assertEqual(account.todayTotalTokens, 200, 'a record without todayScope keeps merging today by widest value')
-// A machine that last synced yesterday still calls yesterday "today" in its
-// undated fields; only its dated history counts.
+const fallback = accountSnapshot('a', 100, { todayScope: 'device' })
+for (const [completed, tokens] of [
+  [accountSnapshot('b', 300, { todayScope: 'account' }), 300],
+  [accountSnapshot('b', 300), 300],
+  [accountSnapshot('b', 0, { todayScope: 'account' }), 0],
+  [accountSnapshot('b', 0), 100]
+]) {
+  for (const snapshots of [[fallback, completed], [completed, fallback]]) {
+    const mixed = aggregate.aggregateSnapshots(snapshots).providers.openrouter
+    const actual = [mixed.todayTotalTokens, mixed.todayTokensByModel.m || 0, byDay(mixed)[today]]
+    assertEqual(actual.join(','), [tokens, tokens, tokens].join(','),
+      'completed account rows take precedence over device fallback in either order')
+  }
+}
+// A snapshot can be written on a different date than its current usage row.
+// The dated row tells us which calendar day the hybrid counters belong to.
 // Noon on the previous calendar day is yesterday whatever the clocks do;
 // 24 hours back is still today on a 25-hour day when daylight saving ends.
 const writtenYesterday = new Date()
 writtenYesterday.setHours(12, 0, 0, 0)
 writtenYesterday.setDate(writtenYesterday.getDate() - 1)
 const stale = accountSnapshot('c', 400, { todayScope: 'device' })
-stale.updatedAt = writtenYesterday.toISOString()
+stale.updatedAt = new Date().toISOString()
 stale.providers.openrouter.recentDays = [{ date: yesterday, messageCount: 400 }]
+const completed = accountSnapshot('d', 300, { todayScope: 'account' })
+completed.updatedAt = writtenYesterday.toISOString()
+const withCompleted = aggregate.aggregateSnapshots([fallback, completed]).providers.openrouter
+assertEqual(withCompleted.todayTotalTokens, 300, 'the completed usage date wins across snapshot write dates')
+assertEqual(byDay(withCompleted)[today], 300, 'the chart uses the same completed account row')
 const withStale = aggregate.aggregateSnapshots([
   accountSnapshot('a', 100, { todayScope: 'device' }), accountSnapshot('b', 200, { todayScope: 'device' }), stale
 ]).providers.openrouter
-assertEqual(withStale.todayTotalTokens, 300, "a snapshot written yesterday adds nothing to today")
+assertEqual(withStale.todayTotalTokens, 300, "a previous day's counters stay out even after a snapshot rewrite")
 assertEqual(withStale.todayTokensByModel.m, 300, 'nor to its per-model split')
 assertEqual(byDay(withStale)[yesterday], 500, 'while its dated history still merges')
 assertEqual(withStale.deviceCount, 3, 'and the machine still counts as synced')

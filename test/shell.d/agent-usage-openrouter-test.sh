@@ -18,7 +18,7 @@ from agent_usage_fixtures import *
 freeze_today()
 
 API = "openrouter.ai/api/v1/"
-TODAY = fixture_now()
+TODAY = fixture_now().astimezone()
 TODAY_STR = TODAY.strftime("%Y-%m-%d")
 YESTERDAY_STR = (TODAY - timedelta(days=1)).strftime("%Y-%m-%d")
 METER = {"data": {"limit": 10, "limit_remaining": 4, "limit_reset": "monthly"}}
@@ -55,7 +55,7 @@ days = {day["date"]: day["messageCount"] for day in record["recentDays"]}
 expect("completed account row dated today is not overwritten with zero",
        [record["scope"], record.get("todayScope"), record["todayTotalTokens"],
         record["todayTokensByModel"], days[TODAY_STR], record["spend"]["days"][-1]],
-       ["account", None, 15, {"b": 15}, 15, 0.25], record)
+       ["account", "account", 15, {"b": 15}, 15, 0.25], record)
 
 # 3. Same UTC-completed row when this machine also has local usage today:
 # the account-wide completed row still stays intact.
@@ -66,7 +66,7 @@ days = {day["date"]: day["messageCount"] for day in record["recentDays"]}
 expect("completed account row dated today is not overwritten by local usage",
        [record["scope"], record.get("todayScope"), record["todayTotalTokens"],
         record["todayTokensByModel"], days[TODAY_STR], record["spend"]["days"][-1]],
-       ["account", None, 15, {"b": 15}, 15, 0.25], record)
+       ["account", "account", 15, {"b": 15}, 15, 0.25], record)
 
 # 4. A spend-only completed account row dated today (e.g. non-token endpoint)
 # also stays account-scoped instead of pairing account cost with local tokens.
@@ -77,5 +77,5 @@ days = {day["date"]: day["messageCount"] for day in record["recentDays"]}
 expect("spend-only account row dated today is not paired with local tokens",
        [record["scope"], record.get("todayScope"), record["todayTotalTokens"],
         days[TODAY_STR], record["spend"]["days"][-1]],
-       ["account", None, 0, 0, 0.25], record)
+       ["account", "account", 0, 0, 0.25], record)
 PY
