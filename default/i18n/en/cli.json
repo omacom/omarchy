@@ -234,6 +234,8 @@
   "nordvpn.rebootNow": "Reboot now to make NordVPN usable?",
   "oom.closed": "Closed %1 to free memory",
   "oom.closedGeneric": "Closed an app to free memory",
+  "oom.stoppedProcess": "Stopped a process in %1 to free memory",
+  "oom.stoppedProcessGeneric": "Stopped a process to free memory",
   "oom.title": "Out of memory",
   "openclaw.deleteData": "Also delete ~/.openclaw (%1: chats, memories, credentials, downloaded plugins, and OpenClaw itself)?",
   "ownerSetup.continuing": "Continuing setup for user: %1",
