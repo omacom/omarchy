@@ -371,9 +371,7 @@ cmd_run() {
   if [[ -n ${INVOCATION_ID:-} ]]; then
     # Passwordless login reaches graphical-session.target before Wi-Fi finishes
     # DHCP; wait briefly so the resumed agent does not fail its first request.
-    if command -v nm-online >/dev/null 2>&1; then
-      nm-online -q -t 30 || true
-    fi
+    nm-online -q -t 30 || true
     if [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
       local i
       for (( i = 0; i < 20; i++ )); do
