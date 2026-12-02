@@ -246,7 +246,11 @@
     color: var(--phosphor); font-size: 11px; font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase;
     margin: 4px 0 12px; animation: blink 1.2s steps(2, jump-none) infinite;
   }
+  .new-card .insert.warn { color: var(--warn); animation: none; }
   .new-card p { color: var(--foreground); font-size: 12.5px; margin-bottom: 18px; }
+  .blank-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+  .blank-actions .candy { padding: 6px 14px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .blank-actions .key:not(.candy) { padding: 6px 12px; font-size: 12px; }
   .idea-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 10px; }
   .idea-chip { padding: 8px 10px; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
   .idea-chip::before { content: "▸ "; }
@@ -572,7 +576,7 @@
     #splitter::after { box-shadow: -8px 0 0 var(--ink), 8px 0 0 var(--ink), 0 0 0 2px var(--plate), -8px 0 0 2px var(--plate), 8px 0 0 2px var(--plate); }
     #new-game-stage { padding: 14px; }
     .new-card { padding: 12px 16px 16px; }
-    .new-card p { display: none; }
+    .new-card:not(.blank-card) p { display: none; }
     .new-card .insert { margin-bottom: 10px; }
     .idea-chip { padding: 5px 8px; font-size: 11px; }
     #chat-log { padding: 10px 12px; }
@@ -634,7 +638,7 @@
       <div id="new-game-stage" class="hidden">
         <canvas id="making-screen" aria-label="Making game"></canvas>
         <button class="key" id="btn-making-mute" title="Toggle cracktro music (M)">♪ Music <span class="kbd k-magenta">M</span></button>
-        <div class="new-card">
+        <div class="new-card" id="new-game-card">
           <h2>NEW GAME</h2>
           <div class="insert">Insert idea · press start</div>
           <p>Describe your game in the Vibe deck, or slot in a starter cartridge. The moment the agent builds it, it boots live right here.</p>
@@ -645,6 +649,15 @@
             <button class="idea-chip key candy" data-idea="Make a 3D optical laser puzzle game with mirrors, prisms, portals, glowing bloom beams, and saved campaign progress">Laser Puzzle</button>
             <button class="idea-chip key candy" data-idea="Make a high-speed stylized 3D drift circuit racer with boost pads, turbo flames, rivals, and 3 sculpted tracks">Drift Racer</button>
             <button class="idea-chip key candy" data-idea="Make a full 3D arcade pinball table with ramps, bumpers, drop targets, multiball, and crisp mechanical sound">3D Pinball</button>
+          </div>
+        </div>
+        <div class="new-card blank-card hidden" id="no-models-card">
+          <h2>NO MODELS</h2>
+          <div class="insert warn">Install a model first</div>
+          <p>Vibe Studio needs a local model or a cloud coding agent (Antigravity, Claude Code, Codex, OpenCode, or Pi) to build and live-edit games. You can still play any existing game without one.</p>
+          <div class="blank-actions">
+            <button class="key candy" data-open-agents="1">Open Agents Panel</button>
+            <button class="key" data-recheck-agents="1">↻ Check again</button>
           </div>
         </div>
       </div>
@@ -666,7 +679,7 @@
           <span>◆</span>
           <select id="agent-select" aria-label="Coding agent"></select>
           <select id="model-select" aria-label="Model"></select>
-          <span id="no-agent-badge" class="no-agent-badge hidden">No agent set up</span>
+          <span id="no-agent-badge" class="no-agent-badge hidden">No models available</span>
         </div>
         <div class="side-actions">
           <button class="chip-btn key stop hidden" id="btn-stop" title="Stop current agent turn">■ Stop</button>
@@ -740,12 +753,14 @@
       if (saved && AGENTS.some(a => a.id === saved)) return saved;
     } catch {}
     if (BOOT.agent && AGENTS.some(a => a.id === BOOT.agent)) return BOOT.agent;
-    return AGENTS[0]?.id || BOOT.agent || '';
+    return AGENTS[0]?.id || '';
   })();
 
   const modelsByAgent = new Map();
   let selectedModel = '';
-  let preferredModel = BOOT.initialModel || '';
+  let preferredModel = BOOT.initialModel
+    ? { agent: BOOT.initialAgent || '', model: BOOT.initialModel }
+    : null;
 
   function savedModelFor(agent) {
     try { return sessionStorage.getItem(`vibes-model:${agent}`) || ''; } catch { return ''; }
@@ -759,8 +774,10 @@
       return;
     }
     const models = [...(entry?.models || [])];
-    const override = preferredModel;
-    preferredModel = '';
+    const override = preferredModel && (!preferredModel.agent || preferredModel.agent === agent)
+      ? preferredModel.model
+      : '';
+    if (override) preferredModel = null;
     if (override && !models.some(m => m.id === override)) {
       models.unshift({ id: override, label: override });
     }
@@ -796,7 +813,22 @@
     try {
       const data = await api('GET', `/api/models?agent=${encodeURIComponent(agent)}`);
       const entry = { models: Array.isArray(data.models) ? data.models : [], defaultModel: data.defaultModel || '' };
-      if (entry.models.length) modelsByAgent.set(agent, entry);
+      if (entry.models.length) {
+        modelsByAgent.set(agent, entry);
+      } else if (agent === 'pi' && AGENTS.some(a => a.id === 'pi')) {
+        // Configured Pi yielded no usable models (e.g. broken or expired auth); drop it
+        // and any Pi-targeted model override before falling over to another agent.
+        if (preferredModel && (!preferredModel.agent || preferredModel.agent === 'pi')) {
+          preferredModel = null;
+        }
+        AGENTS = AGENTS.filter(a => a.id !== 'pi');
+        populateAgentSelect();
+        if (mode === 'studio') {
+          updateStudioChrome();
+          renderChat();
+        }
+        return;
+      }
       if (selectedAgent === agent) renderModelSelect(agent, entry);
     } catch {
       if (selectedAgent === agent) renderModelSelect(agent, null);
@@ -804,12 +836,13 @@
   }
 
   function applyRequestedTarget(agent, model) {
-    if (model) preferredModel = model;
     if (agent && AGENTS.some(a => a.id === agent)) {
+      preferredModel = model ? { agent, model } : null;
       selectedAgent = agent;
       try { sessionStorage.setItem('vibes-agent', selectedAgent); } catch {}
       populateAgentSelect();
-    } else if (model && selectedAgent) {
+    } else if (!agent && model && selectedAgent) {
+      preferredModel = { agent: selectedAgent, model };
       loadModelsForAgent(selectedAgent);
     }
   }
@@ -839,21 +872,42 @@
     loadModelsForAgent(selectedAgent);
   }
 
-  async function refreshAgents() {
-    try {
-      const data = await api('GET', '/api/agents');
-      const next = Array.isArray(data.agents) ? data.agents : [];
-      const changed = JSON.stringify(next) !== JSON.stringify(AGENTS);
-      AGENTS = next;
-      if (data.agent) BOOT.agent = data.agent;
-      if (changed || !AGENTS.length) {
-        populateAgentSelect();
-        if (mode === 'studio') {
-          updateStudioChrome();
-          renderChat();
-        }
-      }
-    } catch {}
+  let refreshAgentsInFlight = null;
+  let refreshSeq = 0;
+
+  async function refreshAgents({ notifyIfEmpty = false } = {}) {
+    if (!refreshAgentsInFlight) {
+      const seq = ++refreshSeq;
+      refreshAgentsInFlight = api('GET', '/api/agents')
+        .then(data => {
+          if (seq !== refreshSeq) return { ok: true };
+          const hadAgent = AGENTS.length > 0;
+          const next = Array.isArray(data.agents) ? data.agents : [];
+          const changed = JSON.stringify(next) !== JSON.stringify(AGENTS);
+          AGENTS = next;
+          if (data.agent) BOOT.agent = data.agent;
+          if (changed || !AGENTS.length) {
+            modelsByAgent.clear();
+            populateAgentSelect();
+            if (mode === 'studio') {
+              updateStudioChrome();
+              renderChat();
+              if (!hadAgent && AGENTS.length && vibeOpen) {
+                setTimeout(() => $('prompt-input').focus(), 30);
+              }
+            }
+          }
+          return { ok: true };
+        })
+        .catch(() => ({ ok: false }))
+        .finally(() => { refreshAgentsInFlight = null; });
+    }
+    const res = await refreshAgentsInFlight;
+    if (notifyIfEmpty && res.ok && !AGENTS.length) {
+      showToast('No models found yet');
+    } else if (notifyIfEmpty && !res.ok) {
+      showToast('Could not check models');
+    }
   }
 
   // Studio UI state
@@ -1007,19 +1061,24 @@
 
     $('studio-view').classList.toggle('busy', Boolean(chat?.running));
 
+    const hasAgent = AGENTS.length > 0;
+    const showBlankStage = isNew && !hasAgent && !chat?.messages?.length;
+    const showSidebar = vibeOpen && !showBlankStage;
+
     $('topbar').classList.toggle('hidden', !vibeOpen);
     $('play-hover-zone').classList.toggle('hidden', vibeOpen);
     $('play-hover-bar').classList.toggle('hidden', vibeOpen);
     $('tab-play').classList.toggle('active', !vibeOpen);
     $('tab-vibe').classList.toggle('active', vibeOpen);
-    $('sidebar').classList.toggle('hidden', !vibeOpen);
-    $('splitter').classList.toggle('hidden', !vibeOpen);
+    $('sidebar').classList.toggle('hidden', !showSidebar);
+    $('splitter').classList.toggle('hidden', !showSidebar);
     $('new-game-stage').classList.toggle('hidden', !isNew);
+    $('new-game-card').classList.toggle('hidden', showBlankStage);
+    $('no-models-card').classList.toggle('hidden', !showBlankStage);
     making.sync();
     $('game-frame').classList.toggle('hidden', isNew);
     $('btn-reload').disabled = isNew;
 
-    const hasAgent = AGENTS.length > 0;
     $('agent-select').disabled = !hasAgent || Boolean(chat?.running);
     if (hasAgent) $('agent-select').value = selectedAgent;
     const cachedEntry = modelsByAgent.get(selectedAgent);
@@ -1046,7 +1105,7 @@
       : (game?.shipped ? `Shipped (${game.name}) · auto-copies to ~/Games/vibes` : `~/Games/vibes/${activeGame}`);
     $('prompt-input').disabled = !hasAgent;
     $('prompt-input').placeholder = !hasAgent
-      ? 'Set up a coding agent to start vibing…'
+      ? 'Install a local or cloud model to start vibing…'
       : (chat?.running
         ? 'Queue another prompt while the agent works…'
         : (isNew ? 'Describe the game you want to build…' : 'Change rules, speed, visuals, sound…'));
@@ -1084,7 +1143,10 @@
     $('studio-view').classList.remove('hidden');
     updateStudioChrome();
     renderChat();
-    setTimeout(() => $('prompt-input').focus(), 40);
+    setTimeout(() => {
+      if (AGENTS.length) $('prompt-input').focus();
+      else $('no-models-card').querySelector('[data-open-agents]')?.focus();
+    }, 40);
   }
 
   function focusLauncher() {
@@ -1145,8 +1207,8 @@
       if (!AGENTS.length) {
         log.innerHTML = `
           <div class="chat-empty">
-            <strong>No agent set up</strong>
-            Vibe Studio uses your coding agent (Antigravity, Claude Code, Codex, OpenCode, or Pi) to build and live-edit games. You can keep playing any game without one.
+            <strong>Install a model first</strong>
+            Vibe Studio needs a local model or a cloud coding agent (Antigravity, Claude Code, Codex, OpenCode, or Pi) to build and live-edit games. You can keep playing any game without one.
             <div class="setup-actions">
               <button class="key candy" data-open-agents="1">Open Agents Panel</button>
               <button class="key" data-recheck-agents="1">↻ Check again</button>
@@ -1291,7 +1353,11 @@
     }
     if (ev.type === 'open') {
       if (Array.isArray(ev.games)) { GAMES = ev.games; rebuildIcons(); if (pickerOpen) renderPicker(); }
-      if (Array.isArray(ev.agents)) AGENTS = ev.agents;
+      if (Array.isArray(ev.agents)) {
+        AGENTS = ev.agents;
+        modelsByAgent.clear();
+        if (!(ev.agent && AGENTS.some(a => a.id === ev.agent))) populateAgentSelect();
+      }
       if (ev.agent || ev.model) applyRequestedTarget(ev.agent, ev.model);
       if (ev.newGame) {
         openNewGame();
@@ -1602,15 +1668,16 @@
     renderQueue();
   });
 
-  $('chat-log').addEventListener('click', e => {
+  $('studio-view').addEventListener('click', e => {
     if (e.target.closest('[data-open-agents]')) {
       api('POST', '/api/agents/open', {}).catch(() => {});
       return;
     }
     if (e.target.closest('[data-recheck-agents]')) {
-      refreshAgents();
-      return;
+      refreshAgents({ notifyIfEmpty: true });
     }
+  });
+  $('chat-log').addEventListener('click', e => {
     const qp = e.target.closest('[data-quick]');
     if (qp) return sendPrompt(qp.dataset.quick);
     if (e.target.closest('[data-focus-game]')) {

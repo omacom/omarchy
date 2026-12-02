@@ -60,6 +60,7 @@ build_full_hook() {
     warning() { :; }
     map() { :; }
     add_binary() { :; }
+    add_module() { :; }
     add_checked_modules() { :; }
     add_full_dir() { :; }
     add_udev_rule() { :; }
@@ -86,6 +87,47 @@ if grep -Fq "/usr/lib/omarchy-splash/no-kms" <<<"$output"; then
   fail "no-kms marker must be omitted by default" "$output"
 fi
 pass "omits no-kms marker by default"
+
+# add_omarchy_splash_dir bulk-copies static data directories, points chained
+# relative directory symlinks at the resolved target so they never dangle in
+# the image, and triggers mkinitcpio's add_* build-error trap when cp fails.
+mkdir -p "$test_tmp/copy/opt/xkb/sub" "$test_tmp/copy/share/X11" "$test_tmp/copy/buildroot"
+printf 'xkb-data\n' >"$test_tmp/copy/opt/xkb/sub/us"
+ln -s "$test_tmp/copy/opt/xkb" "$test_tmp/copy/share/xkb-current"
+ln -s ../xkb-current "$test_tmp/copy/share/X11/xkb"
+(
+  BUILDROOT="$test_tmp/copy/buildroot"
+  add_dir() { mkdir -p "$BUILDROOT$1"; }
+  add_symlink() { ln -sfn "$2" "$BUILDROOT$1"; }
+  error() { echo "error: $*" >&2; }
+  source "$test_tmp/omarchy-splash"
+  add_omarchy_splash_dir "$test_tmp/copy/share/X11/xkb"
+)
+link_target=$(readlink "$test_tmp/copy/buildroot$test_tmp/copy/share/X11/xkb")
+[[ $link_target == "$test_tmp/copy/opt/xkb" ]] ||
+  fail "add_omarchy_splash_dir points chained symlinks at the resolved target" "$link_target"
+[[ $(<"$test_tmp/copy/buildroot$link_target/sub/us") == "xkb-data" ]] ||
+  fail "add_omarchy_splash_dir copies target directory contents"
+pass "bulk-copies static splash data directories and resolves chained symlinks"
+
+mkdir -p "$test_tmp/copy/failsrc" "$test_tmp/copy/failroot"
+printf 'data\n' >"$test_tmp/copy/failsrc/file"
+copy_errors=$(
+  set +e
+  set -o functrace
+  declare -i _builderrors=0
+  trap '(( $? )) && [[ ${FUNCNAME[0]:-} == add_* ]] && (( ++_builderrors ))' RETURN
+  BUILDROOT="$test_tmp/copy/failroot"
+  # Create a file where the destination directory should be so cp -a fails even as root.
+  add_dir() { mkdir -p "$(dirname "$BUILDROOT$1")" && : >"$BUILDROOT$1"; }
+  error() { :; }
+  source "$test_tmp/omarchy-splash"
+  add_omarchy_splash_dir "$test_tmp/copy/failsrc" 2>/dev/null
+  printf '%d\n' "$_builderrors"
+)
+(( copy_errors >= 1 )) ||
+  fail "add_omarchy_splash_dir increments mkinitcpio's _builderrors on copy failure" "errors=$copy_errors"
+pass "reports splash data copy failures to mkinitcpio"
 
 # The empty ICU data library stands in for the real one: Quickshell resolves
 # ICU's data symbol from it, and starts.
