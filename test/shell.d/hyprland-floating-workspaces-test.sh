@@ -220,6 +220,7 @@ lua_harness="$tmpdir/harness.lua"
 cat >"$lua_harness" <<'LUA'
 local all = {}
 local subscriptions = {}
+local mode_events = 0
 local plugin_loads = 0
 local titlebar_config = nil
 local buttons = {}
@@ -288,7 +289,10 @@ hl = {
   end,
   dispatch = function(action)
     local target = action.window
-    if action.kind == "place" then
+    if action.kind == "event" then
+      assert(action.data == "omarchy-workspace-mode")
+      mode_events = mode_events + 1
+    elseif action.kind == "place" then
       placed[target.address] = true
       if action.relative == false then
         target[action.geometry] = { x = action.x, y = action.y }
@@ -316,6 +320,7 @@ hl = {
     end
   end,
   dsp = {
+    event = function(data) return { kind = "event", data = data } end,
     window = {
       float = function(spec) return spec end,
       tag = function(spec) return spec end,
@@ -361,6 +366,7 @@ hl = {
 
 function state()
   return {
+    mode_events = mode_events,
     plugin_loads = plugin_loads,
     titlebar_config = titlebar_config,
     buttons = buttons,
@@ -394,6 +400,33 @@ run_lua() {
 }
 
 rm -rf "$modes_dir"
+
+if ! run_lua '
+local modes = require("default.hypr.workspace-modes")
+local left = { name = "DP-1", active_workspace = { id = 1, tiled_layout = "dwindle" } }
+local right = { name = "DP-2", active_workspace = { id = 2, tiled_layout = "scrolling" } }
+local mirror = { name = "DP-3", is_mirror = true, active_workspace = left.active_workspace }
+hl.get_monitors = function() return { left, right, mirror } end
+local function outputs() return table.concat(modes.floating_monitors(), ",") end
+assert(outputs() == "")
+o.workspace_mode({ default = "floating" })
+assert(outputs() == "DP-1,DP-2" and state().mode_events == 1)
+o.workspace_mode({ workspace = "2", mode = "scrolling" })
+assert(outputs() == "DP-1" and state().mode_events == 2)
+left.active_special_workspace = { id = -91 }
+assert(outputs() == "")
+left.active_special_workspace = nil
+left.active_workspace, right.active_workspace = right.active_workspace, left.active_workspace
+assert(outputs() == "DP-2")
+o.workspace_mode({ workspace = "1", mode = "dwindle" })
+assert(outputs() == "" and state().mode_events == 3)
+o.workspace_mode({ workspace = "1", mode = "floating" })
+hl.get_monitors = function() return { left } end
+assert(outputs() == "")
+'; then
+  fail "the shell can follow floating workspaces independently on each output"
+fi
+pass "the shell can follow floating workspaces independently on each output"
 
 # Nothing floats: no window changes. The titlebar plugin still loads, since a
 # dialog or a window floated with Super + T on a tiled workspace gets a titlebar.

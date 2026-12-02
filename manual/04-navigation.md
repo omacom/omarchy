@@ -60,6 +60,16 @@ Every workspace has a dock, with your pinned apps, everything that's running, an
 
 New workspaces, and any you haven't given a layout of their own with `Super + L`, use the default layout. Changing the default resets every workspace without windows to it, while one with windows on it keeps the layout it has. A window minimized to the dock still counts as a window on the workspace it left. Pick it under _Appearance > Workspace Layout_: Tiling, Floating, or Scrolling. `omarchy hyprland workspace layout default scrolling` sets it from a terminal.
 
+### Desktop icons
+
+On a floating workspace, the desktop shows files from your XDG desktop folder. If your desktop folder is your home directory, Omarchy uses `~/Desktop`. The tiling and scrolling layouts keep the background clear.
+
+Click an icon to select it. Double-click it or press Enter to open it with your default application. Press F2 to rename the selected file. Right-click an icon to rename it or show it in the file manager. Drag an icon to move it. Omarchy saves its position for that monitor.
+
+Right-click an application in the dock and select _Pin to Desktop_ to add a launcher. You can also run `omarchy desktop icons pin omacalc`.
+
+Use _Appearance > Desktop_ to turn desktop icons on or off. You can adjust the icon size and the space between items separately. If a name exceeds two lines, point to the icon to read the full name.
+
 ### Grouping windows
 
 Windows can be grouped using `Super + G`. Once you're in a group, every window you start while that's active will belong to the group. You can move between these grouped windows using `Super + Ctrl + Arrow Left/Right` or `Super + Alt + 1/2/3/4` to go directly to grouped windows in order.
