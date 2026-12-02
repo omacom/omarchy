@@ -117,8 +117,16 @@ mkdir -p "$launch_bin" "$launch_cfg" "$launch_data/applications"
 printf '#!/bin/bash\nexec "$@"\n' >"$launch_bin/setsid"
 cat >"$launch_bin/uwsm-app" <<'SH'
 #!/bin/bash
-[[ $1 == "--" ]] && shift
-printf 'PWD=%s ARGS=%s\n' "$PWD" "$*" >"$OMARCHY_TEST_LAUNCH_OUT"
+uwsm_opts=()
+while (($# > 0)); do
+  if [[ $1 == "--" ]]; then
+    shift
+    break
+  fi
+  uwsm_opts+=("$1")
+  shift
+done
+printf 'PWD=%s UWSM=%s ARGS=%s\n' "$PWD" "${uwsm_opts[*]}" "$*" >"$OMARCHY_TEST_LAUNCH_OUT"
 SH
 printf '#!/bin/bash\nexit 0\n' >"$launch_bin/foot"
 printf '#!/bin/bash\n[[ ${OMARCHY_TEST_FORBID_CWD:-0} == 1 ]] && exit 99\nprintf "%%s\\n" "%s"\n' "$work_dir" >"$launch_bin/omarchy-cmd-terminal-cwd"
@@ -143,16 +151,16 @@ run_launch() {
   cat "$launch_out"
 }
 
-[[ $(run_launch --pid="$terminal_pid") == *"ARGS=foot --working-directory=$work_dir" ]] ||
-  fail "plain terminal launch uses X-TerminalArgDir directly without xdg-terminal-exec" "$(cat "$launch_out")"
+[[ $(run_launch --pid="$terminal_pid") == *"UWSM=-p OOMPolicy=continue ARGS=foot --working-directory=$work_dir" ]] ||
+  fail "plain terminal launch uses X-TerminalArgDir directly with OOMPolicy=continue" "$(cat "$launch_out")"
 [[ $(run_launch --app-id=org.omarchy.herdr herdr) == *"ARGS=foot --working-directory=$work_dir --app-id=org.omarchy.herdr -e herdr" ]] ||
   fail "terminal launch with --app-id and command uses fast path directly" "$(cat "$launch_out")"
 [[ $(OMARCHY_TEST_FORBID_CWD=1 run_launch --dir="$downloads_dir" --app-id=org.omarchy.btop -e btop --utf-force) == *"ARGS=foot --working-directory=$downloads_dir --app-id=org.omarchy.btop -e btop --utf-force" ]] ||
   fail "terminal launch with --dir, --app-id, and -e uses fast path without running terminal-cwd" "$(cat "$launch_out")"
 [[ $(OMARCHY_TEST_FORBID_CWD=1 run_launch --app-id=org.omarchy.btop --dir="$downloads_dir" -e btop --utf-force) == *"ARGS=foot --working-directory=$downloads_dir --app-id=org.omarchy.btop -e btop --utf-force" ]] ||
   fail "terminal launch accepts --dir after --app-id without running terminal-cwd" "$(cat "$launch_out")"
-[[ $(run_launch --title=Custom herdr) == *"ARGS=xdg-terminal-exec --dir=$work_dir --title=Custom herdr" ]] ||
-  fail "terminal launch with unsupported options falls back to xdg-terminal-exec" "$(cat "$launch_out")"
+[[ $(run_launch --title=Custom herdr) == *"UWSM=-p OOMPolicy=continue ARGS=xdg-terminal-exec --dir=$work_dir --title=Custom herdr" ]] ||
+  fail "terminal launch fallback to xdg-terminal-exec also sets OOMPolicy=continue" "$(cat "$launch_out")"
 
 printf 'foot.desktop:New\nfoot.desktop\n' >"$launch_cfg/xdg-terminals.list"
 [[ $(run_launch) == *"ARGS=xdg-terminal-exec --dir=$work_dir" ]] ||
@@ -168,6 +176,6 @@ cat >"$launch_data/applications/foot.desktop" <<'EOF'
 TryExec=foot
 Exec=foot
 EOF
-[[ $(run_launch) == "PWD=$work_dir ARGS=foot" ]] ||
+[[ $(run_launch) == "PWD=$work_dir UWSM=-p OOMPolicy=continue ARGS=foot" ]] ||
   fail "terminal without X-TerminalArgDir changes directory before launching" "$(cat "$launch_out")"
-pass "plain terminal launch resolves xdg-terminals.list directly and falls back for complex entries"
+pass "plain terminal launch resolves xdg-terminals.list directly, falls back for complex entries, and sets OOMPolicy=continue"
