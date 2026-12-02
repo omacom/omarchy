@@ -10,22 +10,23 @@ QtObject {
   property bool on: false
   property bool active: false
 
-  function probe() {
-    if (!active || reader.running) return
-    reader.running = true
-  }
-
-  Process {
-    id: reader
+  // QtObject has no default property. A bare Process or Timer is rejected
+  // when this file loads, and greeter.qml creates it as the login screen opens.
+  readonly property Process reader: Process {
     command: ["/usr/share/omarchy/default/splash/caps-lock"]
     onExited: exitCode => caps.on = exitCode === 0
   }
 
-  Timer {
+  readonly property Timer poll: Timer {
     interval: 200
     repeat: true
     running: caps.active
     triggeredOnStart: true
     onTriggered: caps.probe()
+  }
+
+  function probe() {
+    if (!active || reader.running) return
+    reader.running = true
   }
 }

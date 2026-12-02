@@ -47,3 +47,43 @@ if "$probe" "$test_tmp"; then
   fail "a non-numeric brightness is caps lock off"
 fi
 pass "a non-numeric brightness is caps lock off"
+
+# greeter.qml creates CapsLock at startup. A bare child of its QtObject is
+# rejected with "Cannot assign to non-existent default property" and the
+# login screen never opens.
+if ! command -v quickshell >/dev/null 2>&1; then
+  skip "quickshell unavailable; skipping the caps lock object load"
+else
+  load=$test_tmp/load
+  mkdir -p "$load/home" "$load/runtime"
+  chmod 700 "$load/runtime"
+  cat >"$load/shell.qml" <<QML
+import QtQuick
+import Quickshell
+import "file://$ROOT/default/splash/ui" as SplashUi
+
+ShellRoot {
+  SplashUi.CapsLock {
+    id: caps
+    active: false
+  }
+
+  Component.onCompleted: console.log("CAPS_LOCK_LOADED", caps.on)
+
+  // Qt.quit() during completion has no receiver yet, so the shell stays up.
+  Timer {
+    interval: 0
+    running: true
+    onTriggered: Qt.quit()
+  }
+}
+QML
+
+  if ! HOME="$load/home" XDG_RUNTIME_DIR="$load/runtime" \
+    QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE= QT_QUICK_BACKEND=software \
+    timeout 15 quickshell -p "$load" --no-color >"$load/log" 2>&1 \
+    || ! grep -q 'CAPS_LOCK_LOADED' "$load/log"; then
+    fail "the caps lock object loads" "$(cat "$load/log")"
+  fi
+  pass "the caps lock object loads"
+fi
