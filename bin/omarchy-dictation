@@ -1,11 +1,11 @@
 #!/bin/bash
 
 # omarchy:summary=Record dictation with the configured backend
-# omarchy:args=<start|stop|toggle|cancel>
-# omarchy:examples=omarchy dictation start | omarchy dictation toggle | omarchy dictation cancel
+# omarchy:args=<start|stop|toggle|cancel|submit>
+# omarchy:examples=omarchy dictation start | omarchy dictation toggle | omarchy dictation cancel | omarchy dictation submit
 
-if (($# != 1)) || [[ $1 != "start" && $1 != "stop" && $1 != "toggle" && $1 != "cancel" ]]; then
-  echo "Usage: omarchy dictation <start|stop|toggle|cancel>" >&2
+if (($# != 1)) || [[ $1 != "start" && $1 != "stop" && $1 != "toggle" && $1 != "cancel" && $1 != "submit" ]]; then
+  echo "Usage: omarchy dictation <start|stop|toggle|cancel|submit>" >&2
   exit 1
 fi
 
@@ -26,9 +26,8 @@ fi
 
 # Escape asks for a cancel only while this marks a recording that may be running,
 # and adapters cancel only what is still recording. A toggle that stopped one
-# leaves the mark, so the next Escape spends a cancel that does nothing. A stop
-# clears it first, so an Escape queued behind it can't cancel the next recording,
-# and a failed stop or cancel puts it back to be retried.
+# leaves the mark, so the next Escape spends a cancel that does nothing. Stop,
+# cancel, and submit clear it first. If the action fails, put the mark back.
 recording="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-dictation-recording"
 starting=false had=false
 [[ $1 == "start" || $1 == "toggle" ]] && starting=true

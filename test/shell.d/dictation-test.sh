@@ -152,6 +152,24 @@ for backend in voxtype superwhisper hex; do
 done
 pass "built-in adapters implement start stop toggle and cancel"
 
+printf '%s\n' superwhisper > "$config"
+: > "$DICTATION_LOG"
+omarchy dictation submit || fail "submit routes to the selected Superwhisper adapter"
+[[ $(< "$DICTATION_LOG") == "superwhisper submit" ]] || fail "submit calls Superwhisper once"
+: > "$DICTATION_LOG"
+DICTATION_SERVICE_ACTIVE=0 omarchy-dictation submit || fail "submit succeeds when the service is inactive"
+DICTATION_INSTALLED="voxtype hex" omarchy-dictation submit || fail "submit succeeds when Superwhisper is missing"
+[[ ! -s $DICTATION_LOG ]] || fail "submit skips inactive or missing Superwhisper"
+for backend in voxtype hex; do
+  printf '%s\n' "$backend" > "$config"
+  if omarchy-dictation submit > "$test_tmp/output" 2>&1; then
+    fail "submit fails clearly for $backend"
+  fi
+  [[ $(< "$test_tmp/output") == *"does not support dictation submit"* ]] || fail "submit names the unsupported action for $backend"
+  [[ ! -s $DICTATION_LOG ]] || fail "unsupported submit does not interrupt $backend"
+done
+pass "submit reaches active Superwhisper and leaves other backends alone"
+
 # A stopped recording is still transcribing, and cancelling it would discard the dictation.
 printf '%s\n' voxtype > "$config"
 : > "$DICTATION_LOG"
@@ -214,6 +232,14 @@ omarchy-dictation cancel
 rm "$test_tmp/bin/omarchy-dictation-flaky"
 printf '%s\n' superwhisper > "$config"
 omarchy-dictation start
+result=0
+DICTATION_EXIT=7 omarchy-dictation submit || result=$?
+(( result == 7 )) || fail "a failed submit propagates the adapter's error"
+[[ -e $recording ]] || fail "a failed submit restores the recording mark"
+omarchy-dictation submit
+[[ ! -e $recording ]] || fail "a successful submit clears the recording mark"
+
+omarchy-dictation start
 omarchy-dictation-use superwhisper
 [[ -e $recording ]] || fail "reselecting the same backend keeps the recording mark"
 omarchy-dictation-use voxtype
@@ -237,8 +263,8 @@ omarchy-default-dictation future-backend
 [[ $(cat "$DICTATION_INSTALL_LOG") == "omarchy-install-dictation-future-backend" ]] || fail "third backend installer requires no selector changes"
 printf '%s\n' future-backend > "$config"
 : > "$DICTATION_LOG"
-for action in start stop toggle; do omarchy-dictation "$action"; done
-[[ $(cat "$DICTATION_LOG") == $'start\nstop\ntoggle' ]] || fail "third backend requires no dispatcher changes"
+for action in start stop toggle submit; do omarchy-dictation "$action"; done
+[[ $(cat "$DICTATION_LOG") == $'start\nstop\ntoggle\nsubmit' ]] || fail "third backend requires no dispatcher changes"
 result=0
 DICTATION_EXIT=7 omarchy-dictation start || result=$?
 (( result == 7 )) || fail "backend failures propagate"
@@ -368,7 +394,8 @@ set_selected("some-backend")
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 local function binds(keys, command)
   for _, binding in ipairs(bindings) do
-    if binding[1] == keys and binding[3] == command then return true end
+    local action = binding[3]
+    if binding[1] == keys and (action == command or o.bind_commands[action] == command) then return action end
   end
 end
 assert(#bindings == 4, "any installed backend receives Alt + Space, Right Alt and Escape, and nothing else")
@@ -389,6 +416,23 @@ on_key(108, 0, 1)
 escape[3]()
 assert(ran[1] == "omarchy-dictation cancel" and #ran == 1, "Escape cancels a marked recording, with Right Alt held to dictate")
 assert(o.dictation_installed(), "personal dictation keys see the installed backend")
+local toggle = binds("ALT + SPACE", "omarchy-dictation toggle")
+assert(type(toggle) == "function", "Alt + Space runs a callback registered for the toggle command")
+local calls, previous_hl = {}, hl
+hl = {
+  dsp = {
+    send_key_state = function(event)
+      assert(event.mods == "ALT" and event.key == "code:50", "the synthetic tap is Alt + Left Shift")
+      return event.state
+    end,
+  },
+  dispatch = function(state) table.insert(calls, state) end,
+  exec_cmd = function(command) table.insert(calls, command) end,
+}
+toggle()
+hl = previous_hl
+assert(table.concat(calls, ",") == "down,up,omarchy-dictation toggle",
+  "Alt + Space taps Shift before toggling dictation")
 bindings, installed = {}, false
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 assert(#bindings == 0, "a selected backend that is not installed leaves application keys available")
@@ -428,6 +472,126 @@ printf '[Groups/0/Items/0]\nName=keyboard-us\n[Groups/0/Items/1]\nName=keyboard-
 [[ $(push_to_talk us) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "Fcitx Swedish keeps AltGr for typing" "$(push_to_talk us)"
 rm -r "$XDG_CONFIG_HOME/fcitx5" "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
 pass "Right Alt records at once on US and once held alone where it is AltGr"
+
+printf 'XKBLAYOUT=us\n' > "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
+mkdir -p "$test_tmp/runtime/hypr/test-instance"
+XDG_RUNTIME_DIR="$test_tmp/runtime" HYPRLAND_INSTANCE_SIGNATURE=test-instance \
+  lua - <<'LUA' || fail "submit is available only during push-to-talk with a supported backend and a valid opt-in"
+local root = os.getenv("ROOT")
+package.path = root .. "/?.lua;" .. package.path
+local defaults = os.getenv("XDG_CONFIG_HOME") .. "/omarchy/defaults/"
+local binds, calls, key_events = {}, {}, {}
+hl = {
+  bind = function(keys, action, opts)
+    if keys == "spcae" then
+      return nil
+    end
+    local bind = { keys = keys, action = action, opts = opts, enabled = true, command = o.bind_commands[action] }
+    function bind:set_enabled(enabled)
+      self.enabled = enabled
+    end
+    binds[opts.description] = bind
+    return bind
+  end,
+  on = function(event, callback)
+    assert(event == "input.keyboard.key")
+    table.insert(key_events, callback)
+  end,
+  exec_cmd = function(command) table.insert(calls, command) end,
+  dsp = {
+    exec_cmd = function(command) return command end,
+    send_key_state = function(event) return "shift " .. event.state end,
+  },
+  dispatch = function(event) table.insert(calls, event) end,
+}
+local function write(name, value)
+  local file = assert(io.open(defaults .. name, "w"))
+  file:write(value)
+  file:close()
+end
+local function load_bindings(setting, backend, installed)
+  if setting then
+    write("dictation-send", setting)
+  else
+    os.remove(defaults .. "dictation-send")
+  end
+  write("dictation", backend .. "\n")
+  binds, calls, key_events = {}, {}, {}
+  dofile(root .. "/default/hypr/helpers.lua")
+  o.cmd_missing = function() return not installed end
+  dofile(root .. "/default/hypr/bindings/dictation.lua")
+  return binds["Submit dictation"]
+end
+
+assert(not load_bindings(nil, "superwhisper", true), "the send key is opt-in")
+local printed = {}
+local real_print = print
+print = function(message) table.insert(printed, message) end
+for _, invalid in ipairs({ "", "   ", "all\n", "CaTcHaLl", "ALT + all", "space\nspace\n", "space\r\n", "space\0",
+  "space ", "ALT + SPACE", "alt+F8", "SUPER + Return", "CTRL + F8", "space,all", "ALT_R", "ISO_Level3_Shift",
+  "Escape", "escape\n", "0xff1b", "0XFF1B\n", "0x0000ff1b", "0xffea", "0xfe03", "0x20", "U0020", "u20",
+  string.rep("a", 65) }) do
+  printed = {}
+  assert(not load_bindings(invalid, "superwhisper", true), "invalid opt-in creates no send bind")
+  assert(#printed == 1 and printed[1]:find(defaults .. "dictation-send", 1, true),
+    "invalid opt-in names the ignored file in the Hyprland log")
+end
+print = real_print
+for _, backend in ipairs({ "voxtype", "hex", "other" }) do
+  assert(not load_bindings("space\n", backend, true), "unsupported backends leave Space available")
+end
+assert(not load_bindings("space\n", "superwhisper", false), "missing provider leaves Space available")
+
+local send = assert(load_bindings("space\n", "superwhisper", true))
+assert(send.keys == "space" and send.opts.ignore_mods and not send.opts.non_consuming,
+  "the bare send key consumes Space even with Right Alt held")
+assert(not send.enabled, "Space starts disabled on config load")
+assert(send.command == "omarchy-dictation submit", "the keybindings menu sees the submit command during hl.bind")
+local toggle = binds["Toggle dictation"]
+local press = binds["Start dictation (push-to-talk)"]
+local release = binds["Stop dictation (push-to-talk)"]
+toggle.action()
+release.action()
+assert(not send.enabled, "an unmatched release leaves Space disabled")
+for _, callback in ipairs(key_events) do callback(108, 0, 1) end
+press.action()
+assert(send.enabled, "a push-to-talk press arms submit")
+toggle.action()
+for _, callback in ipairs(key_events) do callback(65, 0, 1) end
+send.action()
+for _, callback in ipairs(key_events) do callback(65, 0, 0) end
+assert(send.enabled, "releasing the send key keeps the hold armed")
+for _, callback in ipairs(key_events) do callback(108, 0, 0) end
+assert(not send.enabled and calls[#calls] == "omarchy-dictation stop",
+  "the physical release stops and disarms even if Hyprland suppresses its release bind")
+release.action()
+toggle.action()
+assert(table.concat(calls, "\n") == table.concat({
+  "shift down", "shift up", "omarchy-dictation toggle", "omarchy-dictation start",
+  "omarchy-dictation submit", "omarchy-dictation stop", "shift down", "shift up", "omarchy-dictation toggle",
+}, "\n"), "Alt + Space taps Shift and toggles outside the hold, and Space only submits during it")
+
+press.action()
+send = assert(load_bindings("space\n", "superwhisper", true))
+assert(not send.enabled and #calls == 1 and calls[1] == "omarchy-dictation stop",
+  "reload during a hold stops dictation and leaves the send key disabled")
+
+send = assert(load_bindings("F8", "superwhisper", true))
+assert(send.keys == "F8" and send.opts.ignore_mods, "another keysym works under the hold's modifier")
+for _, named in ipairs({ "0", "u", "Uacute" }) do
+  assert(load_bindings(named .. "\n", "superwhisper", true), "a keysym name is not mistaken for a numeric keysym")
+end
+
+assert(not load_bindings("spcae\n", "superwhisper", true), "a keysym Hyprland rejects creates no send bind")
+for _, cmd in pairs(o.bind_commands) do
+  assert(cmd ~= "omarchy-dictation submit", "a rejected send keysym leaves no stale submit command mapping")
+end
+assert(binds["Toggle dictation"] and binds["Cancel dictation"], "a rejected send keysym leaves Alt + Space and Escape bound")
+binds["Start dictation (push-to-talk)"].action()
+assert(calls[#calls] == "omarchy-dictation start", "a rejected send keysym leaves push-to-talk working")
+LUA
+pass "the consuming send key is opt-in, backend-gated, and active only during the hold"
+rm "$XDG_CONFIG_HOME/omarchy/defaults/dictation-send" "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
 
 # Fresh users receive the backend choice through the settings package's skel.
 cp "$ROOT/config/omarchy/defaults/dictation" "$config"
