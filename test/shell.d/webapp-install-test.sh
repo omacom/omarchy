@@ -449,6 +449,32 @@ TEST_HYPRCTL_CLIENTS='[{"class":"chrome-example.com__-my-work"}]' \
 rm -f "$profile_stubs/hyprctl"
 pass "open-window guard handles dash-prefixed paths, Default, and hyphenated profiles"
 
+# A running browser holding an open file inside a profile directory (such as a
+# full window opened via `profile open` or any app window whose class overlaps
+# another profile name) must block removal even without Hyprland class matching.
+mkdir -p "$expected_data/live-work" "$expected_data/foo-live-work"
+: >"$expected_data/live-work/.omarchy-profile"
+: >"$expected_data/foo-live-work/.omarchy-profile"
+sleep 30 <"$expected_data/live-work/.omarchy-profile" &
+fd_holder=$!
+ln -s "testhost-$fd_holder" "$expected_data/SingletonLock"
+
+if HYPRLAND_INSTANCE_SIGNATURE="" run_profile_cmd omarchy-webapp-profile remove live-work >/dev/null 2>&1; then
+  kill "$fd_holder" 2>/dev/null || true
+  fail "a browser process with open files in a profile blocks removing that profile"
+fi
+OMARCHY_REMOVE_NOTIFY=false HYPRLAND_INSTANCE_SIGNATURE="" run_profile_cmd omarchy-webapp-profile remove foo-live-work
+[[ ! -d $expected_data/foo-live-work ]] || {
+  kill "$fd_holder" 2>/dev/null || true
+  fail "open files in live-work must not block removing unused foo-live-work"
+}
+kill "$fd_holder" 2>/dev/null || true
+wait "$fd_holder" 2>/dev/null || true
+rm -f "$expected_data/SingletonLock"
+OMARCHY_REMOVE_NOTIFY=false HYPRLAND_INSTANCE_SIGNATURE="" run_profile_cmd omarchy-webapp-profile remove live-work
+[[ ! -d $expected_data/live-work ]] || fail "profile can be removed once its browser process exits"
+pass "SingletonLock open-FD guard blocks live profiles (including full browser windows) without false positives"
+
 run_profile_cmd omarchy-webapp-install --profile=shared "Docs Shared" "https://docs.google.com/" webapp >/dev/null
 run_profile_cmd omarchy-webapp-install --isolated "Notes Solo" "https://keep.google.com/" webapp >/dev/null
 run_profile_cmd omarchy-webapp-install --isolated "Notes Referenced" "https://keep.google.com/" webapp >/dev/null

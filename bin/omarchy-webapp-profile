@@ -264,8 +264,8 @@ remove)
       echo "Run 'omarchy webapp profile default none' first or pass --force." >&2
       exit 1
     fi
-    if webapp_profile_has_open_window "$profile" "$data_dir"; then
-      echo "Profile '$profile' has an open web app window. Close it first or pass --force." >&2
+    if webapp_profile_in_use "$profile" "$data_dir"; then
+      echo "Profile '$profile' is currently open in a browser window. Close it first or pass --force." >&2
       exit 1
     fi
     mapfile -t refs < <(webapp_profile_launchers "$profile")

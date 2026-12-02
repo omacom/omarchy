@@ -82,6 +82,36 @@ webapp_profile_referenced() {
   [[ -n $(webapp_profile_launchers "$@") ]]
 }
 
+# Return 0 when the running browser for $2 currently holds an open file inside
+# profile directory $1. This catches both --app windows (regardless of URL path
+# or overlapping profile names) and full browser windows opened via
+# `omarchy webapp profile open`.
+webapp_profile_has_open_files() {
+  local profile_dir=$1 data_dir=$2 lock_target="" main_pid="" real_dir pid fd target
+  local -a pids=()
+  [[ -d $profile_dir && -L $data_dir/SingletonLock ]] || return 1
+
+  lock_target=$(readlink "$data_dir/SingletonLock" 2>/dev/null) || return 1
+  main_pid=${lock_target##*-}
+  [[ $main_pid =~ ^[0-9]+$ ]] && kill -0 "$main_pid" 2>/dev/null || return 1
+
+  pids=("$main_pid")
+  while IFS= read -r pid; do
+    [[ -n $pid ]] && pids+=("$pid")
+  done < <(pgrep -P "$main_pid" 2>/dev/null || true)
+
+  real_dir=$(realpath -m "$profile_dir")
+  for pid in "${pids[@]}"; do
+    for fd in /proc/"$pid"/fd/*; do
+      target=$(readlink "$fd" 2>/dev/null) || continue
+      if [[ $target == "$real_dir"/* ]]; then
+        return 0
+      fi
+    done
+  done
+  return 1
+}
+
 # Return 0 when Hyprland has an open web app window belonging to profile $1.
 # Web app window classes have the form `<browser>-<host>__<path>-<profile>`
 # (where <path> may itself start with or contain `-`). Disambiguate against
@@ -127,4 +157,10 @@ webapp_profile_has_open_window() {
       ((($known | map(select(. as $p | $c | endswith("-" + $p))) | first) // "") == $slug)
     )
   ' >/dev/null 2>&1
+}
+
+webapp_profile_in_use() {
+  local slug=$1 data_dir=$2
+  webapp_profile_has_open_files "$data_dir/$slug" "$data_dir" ||
+    webapp_profile_has_open_window "$slug" "$data_dir"
 }
