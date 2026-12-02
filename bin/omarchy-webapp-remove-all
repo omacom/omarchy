@@ -7,6 +7,7 @@ set -e
 APP_DIR="${1:-$HOME/.local/share/applications}"
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 OLD_ICON_DIR="$HOME/.local/share/applications/icons"
+WEBAPPS_DATA_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/webapps"
 
 echo "Scanning for web apps in $APP_DIR..."
 
@@ -17,7 +18,7 @@ while IFS= read -r -d '' file; do
   fi
 done < <(find "$APP_DIR" -maxdepth 1 -name "*.desktop" -print0 2>/dev/null)
 
-if (( ${#webapp_desktop_files[@]} == 0 )); then
+if ((${#webapp_desktop_files[@]} == 0)); then
   echo "No web apps found."
   exit 0
 fi
@@ -25,9 +26,25 @@ fi
 for file in "${webapp_desktop_files[@]}"; do
   app_name=$(basename "$file" .desktop)
   icon_name=$(printf '%s\n' "$app_name" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
+  exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
+  app_profile=""
+  if [[ $exec_line =~ --profile(=|[[:space:]]+)\"?([a-z0-9][a-z0-9-]*)\"?([[:space:]]|$) ]]; then
+    app_profile=${BASH_REMATCH[2]}
+  fi
+
   echo "Removing web app: $app_name"
   rm -f "$file"
-  rm -f "$ICON_DIR/$icon_name.png" "$ICON_DIR/$app_name.png" "$OLD_ICON_DIR/$app_name.png"
+  [[ -n $icon_name ]] && rm -f "$ICON_DIR/$icon_name.png"
+  rm -f "$ICON_DIR/$app_name.png" "$OLD_ICON_DIR/$app_name.png"
+
+  if [[ -n $app_profile && $app_profile != "default" && $app_profile == "$icon_name" && $app_profile =~ ^[a-z0-9][a-z0-9-]*$ && -d $WEBAPPS_DATA_ROOT ]]; then
+    for browser_dir in "$WEBAPPS_DATA_ROOT"/*; do
+      profile_dir="$browser_dir/$app_profile"
+      if [[ -d $profile_dir && (-f "$profile_dir/.omarchy-profile" || -f "$profile_dir/Preferences") ]]; then
+        rm -rf "$profile_dir"
+      fi
+    done
+  fi
 done
 
 if omarchy-cmd-present update-desktop-database; then

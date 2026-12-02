@@ -8,11 +8,13 @@ set -e
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 OLD_ICON_DIR="$HOME/.local/share/applications/icons"
 DESKTOP_DIR="$HOME/.local/share/applications/"
+WEBAPPS_DATA_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/webapps"
 
 # Always index the launchers, so removal deletes the file that was found rather
 # than a path rebuilt from the displayed name. Installs predating the name
 # validation could nest the launcher inside directories, and those are exactly
 # the ones a reconstructed path cannot reach.
+WEB_APPS=()
 WEB_APP_PATHS=()
 while IFS= read -r -d '' file; do
   if grep -q '^Exec=.*\(omarchy-launch-webapp\|omarchy-webapp-handler\).*' "$file"; then
@@ -33,7 +35,29 @@ path_for_web_app() {
   done
 }
 
-if (( $# == 0 )); then
+profile_from_desktop() {
+  local file="$1" exec_line
+  [[ -f $file ]] || return 0
+  exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
+  if [[ $exec_line =~ --profile(=|[[:space:]]+)\"?([a-z0-9][a-z0-9-]*)\"?([[:space:]]|$) ]]; then
+    printf '%s\n' "${BASH_REMATCH[2]}"
+  fi
+}
+
+profile_still_referenced() {
+  local wanted="$1" file exec_line
+  [[ -d $DESKTOP_DIR ]] || return 1
+  while IFS= read -r -d '' file; do
+    exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
+    if [[ $exec_line == *omarchy-launch-webapp* ]] &&
+      [[ $exec_line =~ --profile(=|[[:space:]]+)\"?${wanted}\"?([[:space:]]|$) ]]; then
+      return 0
+    fi
+  done < <(find "$DESKTOP_DIR" -name '*.desktop' -print0 2>/dev/null)
+  return 1
+}
+
+if (($# == 0)); then
   if ((${#WEB_APPS[@]})); then
     mapfile -t SORTED_WEB_APPS < <(printf '%s\n' "${WEB_APPS[@]}" | sort)
     APP_NAME=$(omarchy-menu-select "$(omarchy-i18n webapp.selectRemove)" "${SORTED_WEB_APPS[@]}" -- --width 520 --maxheight 520)
@@ -51,16 +75,33 @@ if [[ -z $APP_NAME ]]; then
 fi
 
 desktop_file=$(path_for_web_app "$APP_NAME")
-if [[ -z $desktop_file && ( $APP_NAME == */* || $APP_NAME == "." || $APP_NAME == ".." ) ]]; then
+if [[ -z $desktop_file && ($APP_NAME == */* || $APP_NAME == "." || $APP_NAME == "..") ]]; then
   echo "Invalid web app name: $APP_NAME" >&2
   exit 1
 fi
 
+target_desktop="${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
+app_profile=$(profile_from_desktop "$target_desktop")
 icon_name=$(printf '%s\n' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
-rm -f "${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
+
+rm -f "$target_desktop"
 [[ -n $icon_name ]] && rm -f "$ICON_DIR/$icon_name.png"
 if [[ $APP_NAME != */* && $APP_NAME != "." && $APP_NAME != ".." ]]; then
   rm -f "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
+fi
+
+# Clean up a dedicated per-app profile when no other launcher references it.
+# Shared named profiles (such as "work" or "personal") are kept intact and
+# managed explicitly with `omarchy webapp profile remove`.
+if [[ -n $app_profile && $app_profile != "default" && $app_profile == "$icon_name" && $app_profile =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+  if ! profile_still_referenced "$app_profile" && [[ -d $WEBAPPS_DATA_ROOT ]]; then
+    for browser_dir in "$WEBAPPS_DATA_ROOT"/*; do
+      profile_dir="$browser_dir/$app_profile"
+      if [[ -d $profile_dir && (-f "$profile_dir/.omarchy-profile" || -f "$profile_dir/Preferences") ]]; then
+        rm -rf "$profile_dir"
+      fi
+    done
+  fi
 fi
 
 if [[ ${OMARCHY_REMOVE_NOTIFY:-true} != "false" ]]; then
