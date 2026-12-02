@@ -3,13 +3,14 @@
 # omarchy:summary=Install the NordVPN service with optional GUI.
 # omarchy:requires-sudo=true
 
+user=$(id -un) || exit 1
+
 echo "Installing NordVPN..."
 omarchy-pkg-add nordvpn-bin
 
 echo "Enabling NordVPN daemon..."
 sudo systemctl enable --now nordvpnd
 
-user=$(id -un)
 echo "Adding user to nordvpn group..."
 sudo usermod -aG nordvpn "$user"
 
