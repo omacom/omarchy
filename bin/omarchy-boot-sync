@@ -1658,7 +1658,7 @@ import) shift; switch_lock; with_lock; check_store; refuse_while_finishing "rebu
 pin) shift; with_lock; check_store; mount_top; cmd_pin "$@" ;;
 cmdline) assemble_cmdline "${OMARCHY_BOOT_CMDLINE_ROOT:-/}" ; echo ;;
 prefer) shift; switch_lock; with_lock; check_store; refuse_while_finishing "change the kernel"; cmd_prefer "$@" ;;
-windows) with_lock; cmd_windows ;;
+windows) switch_lock; with_lock; cmd_windows ;;
 preferred) preferred_kernel "$([[ ${OMARCHY_BOOT_TEST:-} == "1" ]] && live_root || echo /)" ;;
 secure-check) switch_lock; with_lock; cmd_secure_check ;;
 secure-enable) switch_lock; with_lock; cmd_secure_enable ;;

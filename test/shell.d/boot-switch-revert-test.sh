@@ -51,7 +51,7 @@ print(" / ".join(" ".join("%02x" % b for b in n) for n in nodes))
 ' "$@"
 }
 log() { echo "$*" >>"$fw/log"; }
-verbose=0 write=0 create=""
+verbose=0 write=0 create="" delete="" activate="" bootnum=""
 while (($#)); do
   case $1 in
   -v) verbose=1 ;;
@@ -62,13 +62,9 @@ while (($#)); do
     log "bootorder $2"; echo "$2" >"$fw/order"; shift ;;
   --bootnext) write=1; log "bootnext $2"; [[ -f $fw/drop-bootnext ]] || echo "$2" >"$fw/next"; shift ;;
   --delete-bootnext) write=1; log "delete-bootnext"; rm -f "$fw/next" ;;
-  --bootnum)
-    write=1
-    [[ ! -f $fw/refuse-delete ]] || exit 1
-    log "delete $2"
-    grep -v "^$2 " "$fw/entries" >"$fw/entries.new" || true; mv "$fw/entries.new" "$fw/entries"
-    tr ',' '\n' <"$fw/order" | grep -vx "$2" | paste -sd, - >"$fw/order.new" || true; mv "$fw/order.new" "$fw/order"
-    shift ;;
+  --delete-bootnum) delete=1 ;;
+  --active) activate=1 ;;
+  --bootnum) write=1; bootnum=$2; shift ;;
   --create-only) create=1 ;;
   --disk | --part) shift ;;
   --label) label=$2; shift ;;
@@ -76,6 +72,17 @@ while (($#)); do
   esac
   shift
 done
+if [[ -n $bootnum && -n $delete ]]; then
+  [[ ! -f $fw/refuse-delete ]] || exit 1
+  log "delete $bootnum"
+  grep -v "^$bootnum " "$fw/entries" >"$fw/entries.new" || true; mv "$fw/entries.new" "$fw/entries"
+  tr ',' '\n' <"$fw/order" | grep -vx "$bootnum" | paste -sd, - >"$fw/order.new" || true; mv "$fw/order.new" "$fw/order"
+fi
+# Entries listed in $fw/inactive aren't LOAD_OPTION_ACTIVE: no "*".
+if [[ -n $bootnum && -n $activate ]]; then
+  log "activate $bootnum"
+  { grep -vx "$bootnum" "$fw/inactive" 2>/dev/null || true; } >"$fw/inactive.new"; mv "$fw/inactive.new" "$fw/inactive"
+fi
 if [[ -n $create ]]; then
   num=$(printf '%04X' $(( $(wc -l <"$fw/entries") + 16 )))
   echo "$num $PARTUUID $loader $label" >>"$fw/entries"
@@ -83,6 +90,7 @@ if [[ -n $create ]]; then
   exit 0
 fi
 ((write)) && exit 0
+listing() {
 [[ -f $fw/current ]] && echo "BootCurrent: $(cat "$fw/current")"
 [[ -f $fw/next ]] && echo "BootNext: $(cat "$fw/next")"
 echo "BootOrder: $(cat "$fw/order")"
@@ -95,13 +103,17 @@ while read -r num uuid path label; do
     printf 'Boot%s* %s\tHD(1,GPT,%s,0x800,0x100000)/File(%s)\n' "$num" "$label" "$uuid" "${path#FILE:}"
   elif ((verbose)) && [[ $path == OPT:* ]]; then
     printf 'Boot%s* %s\tHD(1,GPT,%s,0x800,0x100000)/File(%s)RC\n' "$num" "$label" "$uuid" "${path#OPT:}"
-
   elif ((verbose)); then
     printf 'Boot%s* %s\tHD(1,GPT,%s,0x800,0x100000)/%s\n' "$num" "$label" "$uuid" "$path"
   else
     printf 'Boot%s* %s\n' "$num" "$label"
   fi
 done <"$fw/entries"
+}
+listing | while IFS= read -r line; do
+  if [[ $line =~ ^Boot([0-9A-F]{4})\* ]] && grep -qx "${BASH_REMATCH[1]}" "$fw/inactive" 2>/dev/null; then line=${line/\*/}; fi
+  printf '%s\n' "$line"
+done
 SH
 # pacman's local database and the packages' files under $PKG_ROOT, made to
 # match $PKGS: an entry and its payload for each package listed, gone for
@@ -363,6 +375,8 @@ reboot() { # [pick]
     [[ ,$(cat "$test_tmp/fw/order"), == *",$num,"* ]] || num=""
   fi
   for n in $num $(tr ',' ' ' <"$test_tmp/fw/order"); do
+    # An inactive entry is skipped in BootOrder, though BootNext still starts it.
+    [[ $n == "$num" ]] || ! grep -qx "$n" "$test_tmp/fw/inactive" 2>/dev/null || continue
     read -r _ uuid path label < <(grep "^$n " "$test_tmp/fw/entries") || continue
     [[ $path != DISK ]] || path='\EFI\BOOT\BOOTX64.EFI'
     path=${path#DISK:}; path=${path#FILE:}; path=${path#OPT:}
@@ -692,7 +706,7 @@ echo 0010 >"$test_tmp/fw/order"
 run 'put_order_back'
 [[ $(fwfile order) == 0001,0010 ]] || fail "an empty boot order gets Limine's route, Omarchy Boot behind it" "$(fwfile order)"
 run 'put_order_back drop'
-[[ $(fwfile order) == 0001 ]] || fail "and a rollback takes Omarchy Boot out" "$(fwfile order)"
+[[ $(fwfile order) == 0001,0003 ]] || fail "and a rollback puts back the order from before the switch, without Omarchy Boot" "$(fwfile order)"
 pass "taking Omarchy Boot out of a boot order of its own leaves Limine's route"
 
 new_machine
@@ -702,13 +716,18 @@ run 'roll_back manual' 2>/dev/null || fail "a manual rollback runs"
 [[ $(fwfile next) == 0003 && $(fwfile order) == 0001,0003 && ! -e $test_tmp/notice ]] || fail "another BootNext stays, and Limine's route goes back in front of what wasn't first before" "$(fwfile next) / $(fwfile order)"
 pass "a rollback keeps somebody else's BootNext and puts Limine's route back in front"
 
-# What was first before the switch may stay first; Limine's route is in the order.
+# While the switch is pending Limine's route is first, even ahead of what was
+# first before (Windows on a same-ESP dual boot), so a hung trial's reset
+# comes back to Limine; the other entries keep their order. A rollback puts
+# the person's own order back.
 new_machine
 run 'state_set boot_order 0003,0001'
 echo 0003,0010 >"$test_tmp/fw/order"
 run 'put_order_back'
-[[ $(fwfile order) == 0003,0001,0010 ]] || fail "the original first entry stays first and Limine's route is added" "$(fwfile order)"
-pass "putting the boot order back keeps what was first before the switch and adds Limine's route if it went"
+[[ $(fwfile order) == 0001,0003,0010 ]] || fail "Limine's route goes first, ahead of what was first before" "$(fwfile order)"
+run 'put_order_back drop'
+[[ $(fwfile order) == 0003,0001 ]] || fail "a rollback puts the person's order back" "$(fwfile order)"
+pass "while pending Limine's route is first whatever was first before, and a rollback puts the person's own order back"
 
 new_machine
 reboot
@@ -969,7 +988,7 @@ echo 0005,0010,0001,0003 >"$test_tmp/fw/order"
 echo 0010 >"$test_tmp/fw/next"
 reboot
 confirm
-[[ $(fwfile order) == 0010,0005,0001,0003 && $(st phase) == active ]] || fail "the verified order comes back and cleanup finishes" "$(fwfile order) $(st phase) $(st repair)"
+[[ $(fwfile order) == 0010,0001,0003,0005 && $(st phase) == active ]] || fail "the verified order comes back, cleanup finishes, and the order from before the switch settles with Omarchy Boot in Limine's place" "$(fwfile order) $(st phase) $(st repair)"
 grep -q '^0005 ' "$test_tmp/fw/entries" && [[ -f $test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi ]] || fail "Windows stays"
 pass "after the handoff, a proved boot picked from the firmware's menu puts Omarchy Boot first again ahead of Windows, and cleanup finishes"
 
@@ -1793,6 +1812,149 @@ run 'PARTITIONS_ERROR="the boot partitions can'"'"'t be told apart"; partitions_
   fail "a layout omarchy-boot-partitions can't decide is refused, with its reason"
 grep -q 'layout=$(partitions_problem)' "$ROOT/bin/omarchy-boot-switch" || fail "preflight asks it first"
 pass "the switch refuses an XBOOTLDR layout and one omarchy-boot-partitions can't decide"
+
+# --- review round: races, reservations, firmware identity -------------------------
+
+# While a switch is pending, a transaction waits for whatever holds the
+# switch's lock: cleanup may be between its last check and the handoff.
+new_machine
+exec 7>"$test_tmp/lock"
+flock 7
+! run 'hold_while_busy' 2>/dev/null || fail "a transaction while the switch holds its lock is refused"
+[[ $(run 'hold_while_busy' 2>&1 || true) == *busy* ]] || fail "and says the switch is busy"
+run 'OMARCHY_BOOT_HANDOFF=tx1 hold_while_busy' || fail "the switch's own transaction passes"
+flock -u 7; exec 7>&-
+run 'hold_while_busy' || fail "a transaction passes once the lock is free"
+grep -q 'hold_while_busy' <(sed -n '/^hold-pacman)/,/;;/p' "$ROOT/bin/omarchy-boot-switch") || fail "the hold hook asks it"
+grep -q -- '-Sw --noconfirm --ask=4' "$ROOT/bin/omarchy-boot-switch" || fail "the download answers the conflict question as the handoff does"
+pass "a transaction waits while the switch holds its lock, and the package download answers the conflict question"
+
+# A cut while the reservation was written leaves a pending record that owns
+# the zeros it got: the next attempt replaces it, and a rollback removes it.
+promoted_machine
+reserve=$test_tmp/esp/EFI/Linux/omarchy-$machine-recovery.reserve
+head -c 4096 /dev/zero >"$reserve"
+run 'state_set recovery_reserve "omarchy-'"$machine"'-recovery.reserve:99999999:pending"'
+run 'own_recovery_reserve' || fail "a pending reservation's zeros are the switch's"
+printf 'not zeros\n' >"$reserve"
+! run 'own_recovery_reserve' || fail "a pending reservation with other bytes isn't"
+head -c 4096 /dev/zero >"$reserve"
+confirm
+[[ $(st phase) == active && ! -e $reserve ]] || fail "the next boot completes past a pending reservation" "$(st phase) $(st repair)"
+new_machine
+head -c 4096 /dev/zero >"$reserve"
+run 'state_set recovery_reserve "omarchy-'"$machine"'-recovery.reserve:99999999:pending"'
+run 'revert' >/dev/null 2>&1 || fail "revert runs with a pending reservation"
+[[ ! -e $reserve ]] || fail "revert removes a pending reservation"
+pass "a reservation cut while it was written is the switch's to replace or remove"
+
+# A staging run cut before the Limine packages were recorded still rolls back,
+# on a machine with only some of them; revert fails while anything remains.
+new_machine
+grep -vx limine-snapper-sync "$test_tmp/fw/pkgs" >"$test_tmp/fw/pkgs.new"; mv "$test_tmp/fw/pkgs.new" "$test_tmp/fw/pkgs"
+run 'begin_staging_record; state_unset limine_packages'
+rm -rf "$test_tmp/store/manifests"
+confirm
+[[ ! -d $test_tmp/rollback && ! -e $test_tmp/store/state ]] || fail "a staging rollback doesn't wait on Limine's packages" "$(cat "$test_tmp/fw/confirm.log" | tail -3)"
+grep -q 'state_set limine_packages "$(pacman -Qq $LIMINE_PACKAGES' <(sed -n '/^stage() {/,/^}/p' "$ROOT/bin/omarchy-boot-switch") || fail "staging records Limine's packages before anything else"
+new_machine
+run 'begin_staging_record; sed -i "s/^root_uuid=.*/root_uuid=elsewhere/" "$ROLLBACK/record"'
+status=0
+run 'revert' >/dev/null 2>&1 || status=$?
+((status != 0)) || fail "revert fails while its rollback waits"
+pass "a staging rollback never waits on Limine's packages, and revert fails while anything is left"
+
+# Windows first on a same-ESP dual boot: Limine's route goes first while the
+# switch is pending, so a hung trial comes back to Limine, not Windows; a
+# rollback puts Windows first again.
+new_machine
+rm -f "$test_tmp/fw/next"
+mkdir -p "$test_tmp/esp/EFI/Microsoft/Boot"; printf 'Windows Boot Manager\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
+printf '0005 %s \\EFI\\Microsoft\\Boot\\bootmgfw.efi Windows Boot Manager\n' "$PARTUUID" >>"$test_tmp/fw/entries"
+echo 0005,0001,0003 >"$test_tmp/fw/order"
+run 'state_set boot_order 0005,0001,0003; arm_trial' 2>/dev/null
+[[ $(fwfile order) == 0001,0005,0003,0010 && $(fwfile next) == 0010 ]] || fail "arming puts Limine's route ahead of Windows" "$(fwfile order)"
+reboot
+run 'state_set attempt_boot boot-2'
+reboot
+[[ $(fwfile current) == 0001 ]] || fail "a reset after the trial comes back to Limine"
+confirm
+[[ ! -e $test_tmp/store/state && $(fwfile order) == 0005,0001,0003 ]] || fail "the rollback puts Windows first again" "$(fwfile order)"
+pass "with Windows first, a pending switch puts Limine's route first and a rollback restores the person's order"
+
+# BootCurrent stale on the Limine boot preflight runs in, naming Windows or
+# nothing: Limine's route is found by what it starts.
+fresh_firmware
+printf '0005 %s \\EFI\\Microsoft\\Boot\\bootmgfw.efi Windows Boot Manager\n' "$PARTUUID" >>"$test_tmp/fw/entries"
+for stale in 0005 0099; do
+  echo "$stale" >"$test_tmp/fw/current"
+  [[ $(run 'find_limine_route' 2>/dev/null) == 0001 ]] || fail "Limine's route is found with BootCurrent $stale"
+  ! fw_problems | grep -q "route to Limine" || fail "preflight passes with BootCurrent $stale" "$(fw_problems)"
+done
+pass "preflight finds Limine's route by what it starts when BootCurrent is stale"
+
+# No room for the proved copy: no promotion and nothing left on the ESP; a
+# staging copy a cut left is the switch's.
+new_machine
+reboot
+echo 1024 >"$test_tmp/fw/esp-free"
+confirm
+rm "$test_tmp/fw/esp-free"
+[[ $(st phase) == switching && -z $(st proved_file) && $(st repair) == *"no room"* ]] || fail "a proved copy that doesn't fit doesn't promote" "$(st phase) $(st repair)"
+! ls "$test_tmp"/esp/EFI/Linux/*proved* >/dev/null 2>&1 || fail "and leaves no copy" "$(ls "$test_tmp/esp/EFI/Linux")"
+touch "$test_tmp/esp/EFI/Linux/omarchy-$machine-proved-abc.efi.new"
+run 'remove_proved_copies'
+[[ ! -e $test_tmp/esp/EFI/Linux/omarchy-$machine-proved-abc.efi.new ]] || fail "a proved copy's staging file goes"
+pass "a proved copy that doesn't fit doesn't promote, and its staging file never stays"
+
+# Omarchy Boot's entry has to be active and start its loader before the
+# handoff: a disabled one picked from the firmware's menu doesn't qualify.
+promoted_machine
+echo 0010 >"$test_tmp/fw/inactive"
+echo 0010 >"$test_tmp/fw/next"
+reboot
+[[ $(fwfile current) == 0010 ]] || fail "the firmware's menu starts the disabled entry"
+confirm
+[[ $(st phase) == promoted && -z $(st cleanup_step) ]] && grep -qx limine-mkinitcpio-hook "$test_tmp/fw/pkgs" || fail "a disabled Omarchy Boot doesn't start cleanup"
+rm -f "$test_tmp/fw/inactive"
+pass "cleanup starts only with Omarchy Boot's entry active and starting its loader"
+
+# After the fallback became systemd-boot, a cut, and the firmware dropping
+# Omarchy Boot: the boot through the switch's own fallback copy proves itself,
+# the entry is created again and put first, and cleanup finishes.
+promoted_machine
+touch "$test_tmp/fw/verify-fails"
+confirm
+rm "$test_tmp/fw/verify-fails"
+[[ $(st cleanup_step) == retired ]] && cmp -s "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" "$test_tmp/systemd-bootx64.efi" || fail "cleanup stopped after retiring Limine" "$(st cleanup_step)"
+grep -v '^0010 ' "$test_tmp/fw/entries" >"$test_tmp/fw/entries.new"; mv "$test_tmp/fw/entries.new" "$test_tmp/fw/entries"
+echo 0001,0003 >"$test_tmp/fw/order"
+reboot
+[[ $(fwfile current) == 0001 ]] || fail "the firmware starts the fallback"
+confirm
+num=$(st loader_entry)
+[[ $(st phase) == active && $num != 0010 && $(fwfile order | cut -d, -f1) == "$num" ]] && grep -q "^$num .*systemd-bootx64.efi" "$test_tmp/fw/entries" ||
+  fail "the entry is created again, first, and cleanup finishes" "$(st phase) $(st repair) $num $(fwfile order)"
+pass "a boot through the switch's own fallback copy after a cut recreates Omarchy Boot's entry and finishes"
+
+# The firmware renumbers Limine's entry during the trial: the Limine boot is
+# still Limine's by what it starts, and rolls back.
+new_machine
+reboot
+sed -i 's/^0001 /0007 /' "$test_tmp/fw/entries"
+echo 0007,0003,0010 >"$test_tmp/fw/order"
+run 'state_set attempt_boot boot-2'
+reboot
+[[ $(fwfile current) == 0007 ]] || fail "the renumbered entry starts Limine"
+confirm
+[[ ! -e $test_tmp/store/state ]] && ! grep -q '^0010 ' "$test_tmp/fw/entries" && [[ $(fwfile order) == 0007,0003 ]] || fail "a renumbered Limine route still rolls back" "$(fwfile order) $(tail -3 "$test_tmp/fw/confirm.log")"
+pass "a Limine route the firmware renumbered is found again by what it starts, and the rollback finishes"
+
+# The DGX Spark's Limine boots its kernel directly: refused as not yet
+# supported, never as another system's.
+shared_dgx=$(shared 'sed -i "s#^  protocol: efi\$#  protocol: linux#" "$test_tmp/esp/limine.conf"')
+[[ $shared_dgx == *"DGX Spark"* && $shared_dgx != *"isn't this machine's"* ]] || fail "a direct-kernel Limine of this machine is refused as not yet supported" "$shared_dgx"
+pass "the DGX Spark's direct-kernel Limine is refused as not yet supported, not as another system"
 
 # --- unchanged pieces ---------------------------------------------------------------
 
