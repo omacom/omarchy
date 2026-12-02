@@ -4,46 +4,74 @@
 # omarchy:args=<ruby|node|bun|deno|go|php|laravel|symfony|python|elixir|phoenix|zig|rust|java|dotnet|ocaml|clojure|scala>
 # omarchy:requires-sudo=true
 
+set -e
+
 if [[ -z $1 ]]; then
   echo "Usage: omarchy-remove-dev-env <ruby|node|bun|deno|go|php|laravel|symfony|python|elixir|phoenix|zig|rust|java|dotnet|ocaml|clojure|scala>" >&2
   exit 1
 fi
 
+remove_mise_tool() {
+  local tool=$1
+  local installed
+  local status=0
+
+  if ! installed=$(mise ls --installed --no-header "$tool"); then
+    return 1
+  fi
+
+  if [[ -n $installed ]]; then
+    mise uninstall "$tool" --all || status=1
+  fi
+
+  mise rm -g "$tool" || status=1
+  return $status
+}
+
+remove_mise_tools() {
+  local status=0
+  local tool
+
+  for tool in "$@"; do
+    remove_mise_tool "$tool" || status=1
+  done
+
+  return $status
+}
+
 remove_php() {
-  mise uninstall php --all
-  mise rm -g php
-  mise tool-alias unset php
+  local status=0
+
+  remove_mise_tool php || status=1
+  mise tool-alias unset php || status=1
 
   # PHP from before it moved to mise
-  omarchy-pkg-drop php composer php-sqlite xdebug
+  omarchy-pkg-drop php composer php-sqlite xdebug || status=1
+
+  return $status
 }
 
 case "$1" in
 ruby)
   echo -e "Removing Ruby...\n"
-  mise uninstall ruby --all
-  mise rm -g ruby
+  remove_mise_tool ruby
   rm -f ~/.gemrc
   ;;
 node)
   echo -e "Removing Node.js...\n"
-  mise uninstall node --all
-  mise rm -g node
+  remove_mise_tool node
   ;;
 bun)
   echo -e "Removing Bun...\n"
-  mise uninstall bun --all
-  mise rm -g bun
+  remove_mise_tool bun
   ;;
 deno)
   echo -e "Removing Deno...\n"
-  mise uninstall deno --all
-  mise rm -g deno
+  remove_mise_tool deno
   ;;
 go)
   echo -e "Removing Go...\n"
-  mise uninstall go --all
-  mise rm -g go
+  remove_mise_tool go
   ;;
 php)
   echo -e "Removing PHP...\n"
@@ -61,22 +89,15 @@ symfony)
   ;;
 python)
   echo -e "Removing Python...\n"
-  mise uninstall python --all
-  mise rm -g python
+  remove_mise_tool python
   ;;
 elixir|phoenix)
   echo -e "Removing Elixir/Erlang...\n"
-  mise uninstall elixir --all
-  mise uninstall erlang --all
-  mise rm -g elixir
-  mise rm -g erlang
+  remove_mise_tools elixir erlang
   ;;
 zig)
   echo -e "Removing Zig...\n"
-  mise uninstall zig --all
-  mise uninstall zls --all
-  mise rm -g zig
-  mise rm -g zls
+  remove_mise_tools zig zls
   ;;
 rust)
   echo -e "Removing Rust...\n"
@@ -92,13 +113,11 @@ rust)
   ;;
 java)
   echo -e "Removing Java...\n"
-  mise uninstall java --all
-  mise rm -g java
+  remove_mise_tool java
   ;;
 dotnet)
   echo -e "Removing .NET...\n"
-  mise uninstall dotnet --all
-  mise rm -g dotnet
+  remove_mise_tool dotnet
   ;;
 ocaml)
   echo -e "Removing OCaml...\n"
@@ -111,15 +130,11 @@ ocaml)
   ;;
 clojure)
   echo -e "Removing Clojure...\n"
-  mise uninstall clojure --all
-  mise rm -g clojure
+  remove_mise_tool clojure
   ;;
 scala)
   echo -e "Removing Scala...\n"
-  mise uninstall scala --all
-  mise uninstall scala-cli --all
-  mise rm -g scala
-  mise rm -g scala-cli
+  remove_mise_tools scala scala-cli
   ;;
 *)
   echo "Unknown environment: $1"

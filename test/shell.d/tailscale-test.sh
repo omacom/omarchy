@@ -355,3 +355,141 @@ const goodUserCtx = makeServiceCtx({ userName: 'alice_1' })
 goodUserCtx.authorizeTailscaleOperator()
 assertDeepEqual(goodUserCtx.operatorProcess.command, ['pkexec', 'tailscale', 'set', '--operator=alice_1'], 'tailscale operator auth accepts valid username')
 JS
+
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+mkdir -p "$test_tmp/bin" "$test_tmp/home"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/omarchy-pkg-add"
+for command in sudo systemctl tailscale omarchy-plugin-enable omarchy-webapp-install; do
+  printf '#!/bin/bash\nexit 0\n' >"$test_tmp/bin/$command"
+done
+chmod +x "$test_tmp/bin"/*
+
+if HOME="$test_tmp/home" PATH="$test_tmp/bin:$PATH" bash "$ROOT/bin/omarchy-install-service-tailscale" >/dev/null 2>&1; then
+  fail "omarchy-install-service-tailscale exits non-zero when its package step fails"
+fi
+pass "tailscale install reports a failed package step"
+
+# Over SSH or a TTY there is no desktop session, so enabling the bar plugin fails.
+printf '#!/bin/bash\nexit 0\n' >"$test_tmp/bin/omarchy-pkg-add"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/omarchy-plugin-enable"
+printf '#!/bin/bash\necho "$1" >>"$OMARCHY_TEST_WEBAPP_LOG"\n' >"$test_tmp/bin/omarchy-webapp-install"
+HOME="$test_tmp/home" OMARCHY_TEST_WEBAPP_LOG="$test_tmp/webapp.log" PATH="$test_tmp/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-install-service-tailscale" >/dev/null 2>&1 ||
+  fail "tailscale install exits zero when the bar plugin cannot be enabled"
+[[ $(<"$test_tmp/webapp.log") == "Tailscale" ]] ||
+  fail "tailscale install adds the admin console web app when the bar plugin cannot be enabled"
+pass "tailscale install finishes without a desktop session"
+
+# Re-running with a saved non-root operator passes --operator="$USER" to tailscale up
+# so setup completes through Taildrop and web app installation.
+cat >"$test_tmp/bin/sudo" <<'STUB'
+#!/bin/bash
+if [[ $1 == "tailscale" && $2 == "up" ]]; then
+  for arg in "${@:3}"; do
+    [[ $arg == "--operator=$OMARCHY_TEST_TAILSCALE_OPERATOR" ]] && exit 0
+  done
+  exit 1
+fi
+exit 0
+STUB
+printf '#!/bin/bash\necho "systemctl $*" >>"$OMARCHY_TEST_INSTALL_LOG"\n' >"$test_tmp/bin/systemctl"
+printf '#!/bin/bash\necho "webapp $1" >>"$OMARCHY_TEST_INSTALL_LOG"\n' >"$test_tmp/bin/omarchy-webapp-install"
+chmod +x "$test_tmp/bin"/*
+: >"$test_tmp/install-operator.log"
+
+HOME="$test_tmp/home" USER=omarchy-test OMARCHY_TEST_TAILSCALE_OPERATOR=omarchy-test \
+  OMARCHY_TEST_INSTALL_LOG="$test_tmp/install-operator.log" PATH="$test_tmp/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-install-service-tailscale" >/dev/null 2>&1 ||
+  fail "tailscale install succeeds when a non-root operator is already saved"
+grep -Fxq "systemctl --user enable --now omarchy-tailscale-receive.service" "$test_tmp/install-operator.log" ||
+  fail "tailscale install enables Taildrop when a non-root operator is already saved" "$(<"$test_tmp/install-operator.log")"
+grep -Fxq "webapp Tailscale" "$test_tmp/install-operator.log" ||
+  fail "tailscale install adds the web app when a non-root operator is already saved" "$(<"$test_tmp/install-operator.log")"
+pass "tailscale install passes --operator to tailscale up for saved non-root operators"
+
+# Cancelling or failing sudo aborts before disconnecting Tailscale or tearing down services/UI.
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/sudo"
+for command in tailscale systemctl omarchy-pkg-drop omarchy-plugin-disable omarchy-webapp-remove; do
+  printf '#!/bin/bash\necho "%s $*" >>"$OMARCHY_TEST_REMOVE_LOG"\n' "$command" >"$test_tmp/bin/$command"
+done
+chmod +x "$test_tmp/bin"/*
+
+if output=$(HOME="$test_tmp/home" OMARCHY_TEST_REMOVE_LOG="$test_tmp/remove-sudo-fail.log" PATH="$test_tmp/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-remove-service-tailscale" 2>&1); then
+  fail "omarchy-remove-service-tailscale exits non-zero when sudo fails"
+fi
+if [[ -s $test_tmp/remove-sudo-fail.log ]]; then
+  fail "omarchy-remove-service-tailscale does not run teardown when sudo fails" "$(<"$test_tmp/remove-sudo-fail.log")"
+fi
+if grep -Fq "Tailscale has been removed." <<<"$output"; then
+  fail "omarchy-remove-service-tailscale does not claim removal succeeded when sudo fails"
+fi
+pass "tailscale removal aborts before teardown when sudo fails"
+
+# Failing package removal stops before disabling the bar plugin or removing the web app.
+printf '#!/bin/bash\n"$@"\n' >"$test_tmp/bin/sudo"
+for command in tailscale systemctl; do
+  printf '#!/bin/bash\nexit 0\n' >"$test_tmp/bin/$command"
+done
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/omarchy-pkg-drop"
+for command in omarchy-plugin-disable omarchy-webapp-remove; do
+  printf '#!/bin/bash\necho "%s $*" >>"$OMARCHY_TEST_AFTER_DROP_LOG"\n' "$command" >"$test_tmp/bin/$command"
+done
+chmod +x "$test_tmp/bin"/*
+
+if output=$(HOME="$test_tmp/home" OMARCHY_TEST_AFTER_DROP_LOG="$test_tmp/remove-after-drop.log" PATH="$test_tmp/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-remove-service-tailscale" 2>&1); then
+  fail "omarchy-remove-service-tailscale exits non-zero when its package step fails"
+fi
+if [[ -s $test_tmp/remove-after-drop.log ]]; then
+  fail "omarchy-remove-service-tailscale does not remove plugin or web app when package drop fails" "$(<"$test_tmp/remove-after-drop.log")"
+fi
+if grep -Fq "Tailscale has been removed." <<<"$output"; then
+  fail "omarchy-remove-service-tailscale does not claim removal succeeded when package drop fails"
+fi
+pass "tailscale removal reports a failed package step without tearing down UI"
+
+# When sudo and package removal succeed, full cleanup runs in order.
+printf '#!/bin/bash\necho "sudo $*" >>"$OMARCHY_TEST_REMOVE_LOG"\n"$@"\n' >"$test_tmp/bin/sudo"
+for command in tailscale systemctl omarchy-pkg-drop omarchy-plugin-disable omarchy-webapp-remove; do
+  printf '#!/bin/bash\necho "%s $*" >>"$OMARCHY_TEST_REMOVE_LOG"\n' "$command" >"$test_tmp/bin/$command"
+done
+chmod +x "$test_tmp/bin"/*
+
+output=$(HOME="$test_tmp/home" OMARCHY_TEST_REMOVE_LOG="$test_tmp/remove-full.log" PATH="$test_tmp/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-remove-service-tailscale" 2>&1) ||
+  fail "tailscale removal exits zero when all steps succeed"
+expected_remove_calls=$(cat <<'EOF'
+sudo true
+tailscale down
+systemctl --user disable --now omarchy-tailscale-receive.service
+sudo systemctl disable --now tailscaled.service
+systemctl disable --now tailscaled.service
+omarchy-pkg-drop tailscale
+omarchy-plugin-disable omarchy.tailscale
+omarchy-webapp-remove Tailscale
+EOF
+)
+[[ $(<"$test_tmp/remove-full.log") == "$expected_remove_calls" ]] ||
+  fail "tailscale removal runs full cleanup in order" "$(<"$test_tmp/remove-full.log")"
+grep -Fq "Tailscale has been removed." <<<"$output" ||
+  fail "tailscale removal prints confirmation after full cleanup succeeds"
+pass "tailscale removal runs full cleanup after sudo succeeds"
+
+# Removing Tailscale still drops the package when services and the bar plugin are inactive.
+printf '#!/bin/bash\n"$@"\n' >"$test_tmp/bin/sudo"
+for command in tailscale systemctl omarchy-plugin-disable omarchy-webapp-remove; do
+  printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/$command"
+done
+printf '#!/bin/bash\necho "$*" >>"$OMARCHY_TEST_PKG_DROP_LOG"\n' >"$test_tmp/bin/omarchy-pkg-drop"
+chmod +x "$test_tmp/bin"/*
+
+output=$(HOME="$test_tmp/home" OMARCHY_TEST_PKG_DROP_LOG="$test_tmp/pkg-drop.log" PATH="$test_tmp/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-remove-service-tailscale" 2>&1) ||
+  fail "tailscale removal exits zero when optional cleanup steps fail"
+[[ $(<"$test_tmp/pkg-drop.log") == "tailscale" ]] ||
+  fail "tailscale removal drops the tailscale package when optional cleanup steps fail"
+grep -Fq "Tailscale has been removed." <<<"$output" ||
+  fail "tailscale removal prints confirmation after package drop succeeds"
+pass "tailscale removal finishes without active services or desktop session"
