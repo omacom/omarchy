@@ -692,7 +692,10 @@ Panel {
   }
 
   // A different adapter has refused nothing yet.
-  onAdapterChanged: discoveryRetry.attempts = 0
+  onAdapterChanged: {
+    discoveryRetry.attempts = 0
+    if (!adapter) rfkillRead.running = true
+  }
 
   // A destroyed instance cannot wait for BlueZ confirmations, so it hands any
   // debt to a surviving sibling — whose declarative stop catches even a start
@@ -778,7 +781,6 @@ Panel {
   // switched back on. The block always comes first, so one read is enough, and
   // unblocking brings the adapter back on its own: nothing has to watch.
   property bool radioBlocked: false
-  onAdapterChanged: if (!adapter) rfkillRead.running = true
   Component.onCompleted: if (!adapter) rfkillRead.running = true
 
   Process {

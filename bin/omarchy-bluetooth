@@ -387,7 +387,7 @@ def remote_device_info(path: str, interfaces: dict) -> dict:
             profiles.append(prof)
     battery = dbus_value(interfaces.get("org.bluez.Battery1", {}), "Percentage")
     rssi = dbus_value(props, "RSSI")
-    return {
+    info = {
         "address": addr,
         "name": name,
         "alias": alias,
@@ -402,6 +402,9 @@ def remote_device_info(path: str, interfaces: dict) -> dict:
         "battery": int(battery) if isinstance(battery, int) else None,
         "profiles": profiles,
     }
+
+    info["_fast_pair"] = is_fast_pair_beacon(info, {str(uuid).lower() for uuid in dbus_value(props, "UUIDs", []) or []})
+    return info
 
 
 def remote_devices(objects: dict | None = None) -> list[tuple[dict, str]]:
@@ -473,6 +476,12 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
     return record.info if record is not None else None
 
 
+def without_duplicate_beacons(devices):
+    named = {d["label"].lower() for d, _p in devices if not d.get("_fast_pair")}
+    return [entry for entry in devices
+            if not (entry[0].get("_fast_pair") and entry[0]["label"].lower() in named)]
+
+
 def collect_devices(
     *,
     include_unnamed: bool = False,
@@ -523,11 +532,7 @@ def collect_devices(
             devices[existing] = (info, path)
 
     if not include_unnamed:
-        named = {d["label"].lower() for d, _p in devices if not d.get("_fast_pair")}
-        devices = [
-            entry for entry in devices
-            if not (entry[0].get("_fast_pair") and entry[0]["label"].lower() in named)
-        ]
+        devices = without_duplicate_beacons(devices)
 
     devices.sort(
         key=lambda entry: (
@@ -605,7 +610,7 @@ def resolve_device(query: str) -> tuple[dict, bool, str | None]:
         )
 
     q = raw.lower()
-    entries = collect_devices(include_unnamed=True, strict=True)
+    entries = without_duplicate_beacons(collect_devices(include_unnamed=True, strict=True))
     exact = [
         (d, p)
         for d, p in entries
@@ -834,9 +839,18 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
     if action == "pair":
         power_on()
         if not dev["paired"]:
-            device_call("pair", 20)
-            after_pair = reread()
-            if not after_pair or not after_pair["paired"]:
+            for attempt in range(2):
+                try:
+                    device_call("pair", 20)
+                except RuntimeError:
+                    if attempt == 1:
+                        raise
+                after_pair = reread()
+                if after_pair and after_pair["paired"]:
+                    break
+                if attempt == 0:
+                    time.sleep(1)
+            else:
                 raise RuntimeError(f"timed out pairing with {label} ({addr})")
         set_trust(True)
         device_call("connect", 20)

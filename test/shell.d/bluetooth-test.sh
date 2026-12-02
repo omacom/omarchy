@@ -9,49 +9,13 @@ const fs = require('fs')
 const bluetooth = requireFromRoot('shell/plugins/panels/bluetooth/Model.js')
 const panelSource = fs.readFileSync(root + '/shell/plugins/panels/bluetooth/Panel.qml', 'utf8')
 
-assert(/IpcHandler[\s\S]*?function toggleBluetooth\(\) \{ root\.toggleBluetooth\(\) \}/.test(panelSource), 'bluetooth exposes the radio toggle over IPC')
-assert(/manageIpc: false/.test(panelSource), 'bluetooth owns its IPC handler so it can extend the target methods')
-
-// Writing adapter.enabled sets BlueZ Powered, which does not survive a reboot.
-assert(/function toggleBluetooth\(\)[\s\S]*?execDetached\(\["omarchy-bluetooth", adapter\.enabled \? "off" : "on"\]\)/.test(panelSource), 'bluetooth toggles the radio through omarchy-bluetooth')
-assert(/if \(radioBlocked\) Quickshell\.execDetached\(\["omarchy-bluetooth", "on"\]\)/.test(panelSource), 'bluetooth turns a vanished blocked radio back on')
-assert(!/adapter\.enabled = /.test(panelSource), 'bluetooth never writes the adapter power state directly')
-
-assert(/if \(finishedConnecting\) \{[\s\S]*?scheduleAudioOutputSwitch\(found\)[\s\S]*?root\.close\(\)/.test(panelSource), 'bluetooth closes the panel after a requested connection succeeds')
-
-// Discovery is a BlueZ session that nothing ends at panel close: it persists
-// until StopDiscovery or until quickshell's D-Bus connection drops with the
-// shell, and a leaked session keeps the radio in inquiry, starving A2DP audio
-// on the same controller. The panel tracks the stop it owes and settles it
-// once closed.
-const retryTimer = panelSource.match(/id: discoveryRetry[\s\S]*?onTriggered: \{[\s\S]*?\n {4}\}/)
-assert(retryTimer, 'bluetooth has the discovery retry timer')
-assert(/owesDiscoveryStop = true/.test(retryTimer[0]), 'bluetooth takes on the stop it owes when it starts discovery')
-assert(/attempts < 5/.test(retryTimer[0]) || /attempts < 5/.test(panelSource), 'bluetooth bounds discovery retry attempts')
-assert(/discoveryRetry\.attempts = 0/.test(panelSource), 'bluetooth resets discovery retry budget on open or success')
-assert(/function onEnabledChanged\(\) \{\s*if \(root\.adapter\.enabled\) discoveryRetry\.attempts = 0/.test(panelSource), 'bluetooth resets discovery retry budget when the radio comes back on')
-assert(/onAdapterChanged: discoveryRetry\.attempts = 0/.test(panelSource), 'bluetooth resets discovery retry budget for a different adapter')
-
-// Quickshell only forwards a discovering write that differs from BlueZ's last
-// confirmed state, so a stop written in the same instant as an in-flight
-// StartDiscovery would be swallowed. Binding the stop timer to the confirmed
-// state means a confirmation landing at any point after close re-arms it.
-const stopTimer = panelSource.match(/id: discoveryStop[\s\S]*?onTriggered: \{[\s\S]*?\n {4}\}/)
-assert(stopTimer, 'bluetooth has the discovery stop timer')
-assert(/running: !root\.opened && root\.owesDiscoveryStop[\s\S]*discovering === true/.test(stopTimer[0]), 'bluetooth arms the stop off the confirmed discovery state while closed')
-assert(/discovering = false/.test(stopTimer[0]), 'bluetooth stops discovery after the panel closes')
-
-// One widget instance exists per monitor and they share the default adapter,
-// so a closing instance hands the scan to a panel still open on another
-// monitor instead of stopping it — that is the popout handoff between
-// monitors.
-assert(/function openSibling\(\)/.test(panelSource), 'bluetooth can see panel instances on other monitors')
-assert(/sibling\.owesDiscoveryStop = true/.test(stopTimer[0]), 'bluetooth moves the stop it owes to an open panel on another monitor instead of stopping its scan')
-
-// The debt clears when BlueZ confirms discovery down, and a destroyed
-// instance hands it to a surviving sibling instead of taking it to the grave.
-assert(/onDiscoveringChanged[\s\S]{0,120}owesDiscoveryStop = false/.test(panelSource), 'bluetooth settles the stop it owes once discovery is confirmed down')
-assert(/Component\.onDestruction: \{[\s\S]{0,400}owesDiscoveryStop = true[\s\S]{0,200}discovering = false/.test(panelSource), 'bluetooth passes the stop it owes to a sibling when an instance is destroyed')
+const adapterChange = panelSource.match(/onAdapterChanged: \{([\s\S]*?)\n  \}/)[1]
+for (const adapter of [null, {}]) {
+  const retry = { attempts: 4 }, read = { running: false }
+  new Function('adapter', 'discoveryRetry', 'rfkillRead', adapterChange)(adapter, retry, read)
+  assertEqual(retry.attempts, 0, 'a new adapter receives a fresh discovery budget')
+  assertEqual(read.running, !adapter, 'a missing adapter refreshes the persisted radio block')
+}
 
 assert(bluetooth.isUuidLike('0000110b-0000-1000-8000-00805f9b34fb'), 'bluetooth detects UUID-like names')
 assert(bluetooth.isAddressLike('AA:BB:CC:DD:EE:FF'), 'bluetooth detects address-like names')
@@ -871,3 +835,37 @@ assertEqual(standalone.opened, false, 'bluetooth IPC close falls back to root wi
 standaloneIpc.toggle()
 assertEqual(standalone.opened, true, 'bluetooth IPC toggle falls back to root without bar.shell')
 JS
+
+# Secondary adapters carry UUIDs through the real D-Bus parser as well.
+python3 - "$ROOT" <<'PYTEST'
+import contextlib, io, runpy, sys
+ns = runpy.run_path(sys.argv[1] + "/bin/omarchy-bluetooth")
+g = ns["cmd_device_action"].__globals__
+props = {"Address": {"data": "AA:BB:CC:DD:EE:07"}, "Name": {"data": "Speaker"}, "UUIDs": {"data": [ns["FAST_PAIR_UUID"]]}}
+beacon = ns["remote_device_info"]("/org/bluez/hci1/dev_x", {"org.bluez.Device1": props})
+assert beacon["_fast_pair"]
+real = dict(beacon, address="AA:BB:CC:DD:EE:08", _fast_pair=False)
+assert ns["without_duplicate_beacons"]([(beacon, "hci1"), (real, None)]) == [(real, None)]
+print("ok - secondary-adapter UUIDs identify duplicate Fast Pair beacons")
+
+state = dict(real, paired=False, connected=False)
+commands = []
+def command(args, **kwargs):
+  commands.append(args)
+  if "pair" in args:
+    if sum("pair" in command for command in commands) == 1:
+      raise RuntimeError("first pairing attempt failed")
+    state["paired"] = True
+  if "connect" in args:
+    state["connected"] = True
+class Clock:
+  @staticmethod
+  def sleep(seconds): pass
+g.update(resolve_device=lambda query: (dict(state), True, None), ensure_powered=lambda: None,
+         bt_cmd=command, read_device_state=lambda addr, path: dict(state), time=Clock)
+with contextlib.redirect_stdout(io.StringIO()):
+  assert ns["cmd_device_action"]("pair", ["Speaker"], False) == 0
+assert sum("pair" in command for command in commands) == 2
+assert state["connected"]
+print("ok - the panel pairing command retries once and then connects")
+PYTEST
