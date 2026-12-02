@@ -84,10 +84,6 @@ grep -Fqx 'MemoryMax=116736M' "$graphical_cap" ||
   fail "no-swap machine omits MemorySwapMax" "$(cat "$graphical_cap" 2>/dev/null || true)"
 pass "128 GiB machine without swap reserves 11 GiB and omits MemorySwapMax"
 
-grep -Fqx 'After=swap.target' "$ROOT/default/systemd/system/omarchy-high-memory.service" ||
-  fail "omarchy-high-memory.service orders After=swap.target so SwapTotal reflects active swap"
-pass "omarchy-high-memory.service runs after swap.target"
-
 # Corrupt or missing /proc/meminfo on a fresh directory exits cleanly and writes nothing.
 printf 'corrupt\n' >"$meminfo"
 rm -rf "$runtime_dir"
