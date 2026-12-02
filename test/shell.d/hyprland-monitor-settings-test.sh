@@ -275,6 +275,25 @@ check(rule_for("DP-4", studio).cm == "edid", "keeps one display'"'"'s cm off a b
 ' || fail "description rules are rechecked on hotplug and yield to port rules"
 pass "description rules are rechecked on hotplug and yield to port rules"
 
+# A description rule matching an Apple display and another monitor is one
+# rule, so both get EDID color; a later rule for the other monitor's port
+# puts it back on sRGB.
+run_lua "apple = true $wide_gamut"'
+thunderbolt = "Apple Computer Inc Thunderbolt Display 0x9227"
+plug("DP-2", "", { description = xdr })
+plug("DP-3", "", { description = thunderbolt })
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "desc:Apple Computer Inc", scale = 2 })
+check(rule_for("DP-2", xdr).cm == "edid" and rule_for("DP-2", xdr).supports_wide_color == -1, "gives the Apple display EDID color")
+check(rule_for("DP-3", thunderbolt).cm == "edid" and rule_for("DP-3", thunderbolt).supports_wide_color == -1,
+  "gives the other monitor the same rule")
+hl.monitor({ output = "DP-3", scale = 2 })
+check(rule_for("DP-3", thunderbolt).cm == "srgb" and rule_for("DP-3", thunderbolt).supports_wide_color == 0,
+  "puts the other monitor back on sRGB with a rule of its own")
+check(rule_for("DP-2", xdr).cm == "edid", "keeps the Apple display on EDID color")
+' || fail "a description rule matching mixed monitors gives them all EDID color"
+pass "a description rule matching mixed monitors gives them all EDID color"
+
 # A description rule written with a space after "desc:" is read the way
 # Hyprland reads it, which trims the space.
 run_lua "apple = true $wide_gamut"'
