@@ -198,3 +198,25 @@ grep -q $'^0003\tsystemd-boot' "$test_tmp/nvram/entries" || fail "the other inst
   fail "the other installation's systemd-boot comes back"
 rm -rf "$test_tmp/store"
 pass "the reset gives another installation back its systemd-boot"
+
+# Factory reset refuses when Omarchy Secure Boot is enabled, without blocking
+# non-opted-in users who enrolled their own keys.
+run_reset_main() {
+  (
+    source "$test_tmp/functions"
+    boot_store() { echo "$test_tmp/store"; }
+    omarchy-cmd-present() { return 1; }
+    gum() { printf "%s\n" "$*"; }
+    export LOG_FILE="$test_tmp/reset.log"
+    main
+  ) 2>&1 || true
+}
+mkdir -p "$test_tmp/store"
+printf 'phase=active\nsecure_boot=enabled\n' >"$test_tmp/store/state"
+out=$(run_reset_main)
+[[ $out == *"Omarchy Secure Boot is enabled"* ]] || fail "factory reset refused when secure_boot=enabled" "$out"
+printf 'phase=active\n' >"$test_tmp/store/state"
+out=$(run_reset_main)
+[[ $out != *"Omarchy Secure Boot is enabled"* ]] || fail "factory reset must not block non-opted-in users" "$out"
+rm -rf "$test_tmp/store"
+pass "factory reset refuses only when Omarchy secure_boot=enabled"
