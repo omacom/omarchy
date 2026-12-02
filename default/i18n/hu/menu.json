@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock háttér"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Háttér ki"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Háttér be"
-  },
   "update.bootloader": {
     "label": "Biztonságos rendszerbetöltő",
     "description": "Áttérés systemd-bootra a Secure Boot érdekében"
@@ -1502,5 +1493,14 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock háttere"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Átlátszó Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Üveges Dock"
   }
 }

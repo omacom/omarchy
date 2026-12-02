@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "ฉากหลัง Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "ปิดฉากหลัง"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "เปิดฉากหลัง"
-  },
   "update.bootloader": {
     "label": "บูตโหลดเดอร์ปลอดภัย",
     "description": "เปลี่ยนไปใช้ systemd-boot สำหรับ Secure Boot"
@@ -1502,5 +1493,14 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "พื้นหลัง Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock โปร่งใส"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock แบบกระจก"
   }
 }
