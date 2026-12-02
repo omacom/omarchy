@@ -292,6 +292,8 @@
   "common.search": "Search...",
   "common.uninstall": "Uninstall",
   "common.uninstallConfirm": "Do you want to uninstall %1?",
+  "desktopIcons.copyHere": "Copy Here",
+  "desktopIcons.moveHere": "Move Here",
   "desktopIcons.pin": "Pin to Desktop",
   "desktopIcons.rename": "Rename",
   "desktopIcons.reveal": "Show in Files",

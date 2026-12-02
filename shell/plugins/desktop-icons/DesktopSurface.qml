@@ -38,6 +38,8 @@ PanelWindow {
   property bool pointerDown: false
   property string editing: ""
   property string menuFor: ""
+  property var pendingDrop: null
+  property string dropFolder: ""
   property int menuIndex: -1
   property string errorText: ""
 
@@ -47,12 +49,13 @@ PanelWindow {
   exclusiveZone: 0
   WlrLayershell.namespace: "omarchy-desktop-icons"
   WlrLayershell.layer: WlrLayer.Bottom
-  WlrLayershell.keyboardFocus: selected ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+  WlrLayershell.keyboardFocus: selected || pendingDrop ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
   // Keep the background's mouse gestures and input to other surfaces. Only
   // mapped tiles, the active menu and the overflow buttons accept input here.
   mask: Region {
     id: inputMask
+    Region { item: win.desktop.draggingIcon ? keys : null }
     Region { item: menu.visible ? menu : null }
     Region { item: pager.visible ? pager : null }
     Region { item: feedback.visible ? feedback : null }
@@ -65,6 +68,7 @@ PanelWindow {
   function choose(name) {
     selected = name
     menuFor = ""
+    pendingDrop = null
     if (editing !== name) editing = ""
     errorText = ""
     if (name) keys.forceActiveFocus()
@@ -88,10 +92,78 @@ PanelWindow {
   }
   function showMenu(name, x, y, keyboard) {
     choose(name)
-    menu.x = Math.max(0, Math.min(width - menu.width, x))
-    menu.y = Math.max(0, Math.min(height - menu.height, y))
+    positionMenu(x, y)
     menuIndex = keyboard ? 0 : -1
     menuFor = name
+  }
+  function positionMenu(x, y) {
+    menu.x = Math.max(0, Math.min(width - menu.width, x))
+    menu.y = Math.max(0, Math.min(height - menu.height, y))
+  }
+
+  function finishTransfer(operation) {
+    const request = pendingDrop
+    pendingDrop = null
+    if (operation) desktop.transfer(output, request, operation)
+  }
+
+  function targetAt(x, y) {
+    for (let i = 0; i < tiles.count; i++) {
+      const tile = tiles.itemAt(i)
+      if (tile && x >= tile.x && x < tile.x + tile.width && y >= tile.y && y < tile.y + tile.height)
+        return tile.entry.kind === "folder" ? tile.name : ""
+    }
+    return ""
+  }
+
+  // This item outlives the source delegate. A file manager can move the file
+  // (and thereby remove its tile) before the native drag loop returns.
+  Item {
+    id: outgoing
+    property var preview: null
+    Drag.dragType: Drag.Automatic
+    Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
+    Drag.proposedAction: Qt.MoveAction
+    Drag.imageSource: preview ? preview.url : ""
+    Drag.onDragFinished: {
+      // On Wayland the receiving surface can get its drop after dragFinished.
+      // Keep the source name and hotspot until that drop or the next drag.
+      win.desktop.draggingIcon = false
+      win.pointerDown = false
+      preview = null
+    }
+  }
+
+  function startFileDrag(tile, hotspot) {
+    const uri = Util.fileUrl(desktop.directory + "/" + tile.name)
+    // Identify this native drag from its offered formats without reading from
+    // our own Wayland data pipe while the receiving surface handles the drop.
+    const format = "application/x-omarchy-desktop-icon-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2)
+    desktop.dragItem = { name: tile.name, directory: desktop.directory, hotspot, format }
+    desktop.draggingIcon = true
+    outgoing.Drag.hotSpot = hotspot
+    outgoing.Drag.mimeData = {"text/uri-list": uri + "\r\n", [format]: "1"}
+    outgoing.Drag.active = true
+  }
+
+  DropArea {
+    id: surfaceDrop
+    anchors.fill: parent
+    keys: ["text/uri-list"]
+    onEntered: drag => {
+      if (win.desktop.acceptDesktopDrop(drag) && !win.desktop.draggingIcon)
+        win.dropFolder = win.targetAt(drag.x, drag.y)
+    }
+    onPositionChanged: drag => {
+      if (win.desktop.acceptDesktopDrop(drag) && !win.desktop.draggingIcon)
+        win.dropFolder = win.targetAt(drag.x, drag.y)
+    }
+    onExited: win.dropFolder = ""
+    onDropped: drop => {
+      const target = win.targetAt(drop.x, drop.y)
+      win.dropFolder = ""
+      win.desktop.desktopDrop(win.output, target, surfaceDrop.mapToGlobal(drop.x, drop.y), drop)
+    }
   }
   function rename(name) {
     if (!name) return
@@ -113,6 +185,21 @@ PanelWindow {
 
   Connections {
     target: win.desktop
+    function onInternalDrop(screenName, name, position, hotspot) {
+      if (win.output !== screenName) return
+      const index = win.desktop.items.findIndex(item => item.name === name)
+      const point = keys.mapFromGlobal(position.x, position.y)
+      if (index >= 0) win.drop(index, point.x - hotspot.x, point.y - hotspot.y)
+    }
+    function onChooseTransfer(screenName, request, position) {
+      if (win.output !== screenName) return
+      win.choose("")
+      win.pendingDrop = request
+      win.menuIndex = 0
+      const point = keys.mapFromGlobal(position.x, position.y)
+      win.positionMenu(point.x, point.y)
+      keys.forceActiveFocus()
+    }
     function onDirectoryChanged() { win.page = 0; win.choose("") }
     function onRenamed(oldName, newName) {
       if (win.selected === oldName) win.selected = newName
@@ -137,12 +224,12 @@ PanelWindow {
     Keys.onPressed: event => {
       if (win.editing || (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) return
       const index = win.desktop.items.findIndex(item => item.name === win.selected)
-      if (win.menuFor) {
-        if (event.key === Qt.Key_Escape) win.menuFor = ""
+      if (win.menuFor || win.pendingDrop) {
+        if (event.key === Qt.Key_Escape) win.choose("")
         else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
           win.menuIndex = (win.menuIndex + (event.key === Qt.Key_Down ? 1 : 2) + 3) % 3
         else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
-          [openRow, renameRow, revealRow][Math.max(0, win.menuIndex)].triggered()
+          (win.pendingDrop ? [copyRow, moveRow, cancelRow] : [openRow, renameRow, revealRow])[Math.max(0, win.menuIndex)].triggered()
         else return
       } else if (index >= 0 && (event.key === Qt.Key_Menu ||
                  (event.key === Qt.Key_F10 && event.modifiers & Qt.ShiftModifier))) {
@@ -183,12 +270,11 @@ PanelWindow {
         readonly property bool editing: win.editing === name
         readonly property Region hitRegion: Region { item: tile.visible ? tile : null }
         property point pressedAt: Qt.point(0, 0)
-        property point delta: Qt.point(0, 0)
         property bool dragging: false
         width: win.tileW
         height: win.tileH
-        x: win.margin + Math.floor(cell / win.rows) * (width + win.gap) + delta.x
-        y: win.margin + (cell % win.rows) * (height + win.gap) + delta.y
+        x: win.margin + Math.floor(cell / win.rows) * (width + win.gap)
+        y: win.margin + (cell % win.rows) * (height + win.gap)
         z: dragging || editing ? 2 : 0
         Accessible.role: Accessible.Button
         Accessible.name: entry.label
@@ -197,9 +283,9 @@ PanelWindow {
         Rectangle {
           anchors.fill: parent
           radius: Style.cornerRadius
-          visible: mouse.containsMouse || win.selected === tile.name
+          visible: mouse.containsMouse || win.selected === tile.name || win.dropFolder === tile.name
           color: win.selected === tile.name ? Util.alpha(Commons.Color.background, 0.75) : Util.alpha(Commons.Color.background, 0.45)
-          border.width: win.selected === tile.name ? 1 : 0
+          border.width: win.selected === tile.name || win.dropFolder === tile.name ? 1 : 0
           border.color: Commons.Color.accent
         }
         Image {
@@ -243,26 +329,23 @@ PanelWindow {
           onPressed: event => {
             win.pointerDown = true
             win.choose(tile.name)
-            tile.pressedAt = mouse.mapToItem(keys, event.x, event.y)
+            tile.pressedAt = Qt.point(event.x, event.y)
             if (event.button === Qt.RightButton) {
-              win.showMenu(tile.name, tile.pressedAt.x, tile.pressedAt.y, false)
+              win.showMenu(tile.name, tile.x + event.x, tile.y + event.y, false)
+            } else {
+              outgoing.preview = null
+              tile.grabToImage(result => { if (mouse.pressed) outgoing.preview = result })
             }
           }
           onPositionChanged: event => {
-            if (!(pressedButtons & Qt.LeftButton)) return
-            const point = mouse.mapToItem(keys, event.x, event.y)
-            const dx = point.x - tile.pressedAt.x, dy = point.y - tile.pressedAt.y
-            if (Math.abs(dx) + Math.abs(dy) >= Qt.styleHints.startDragDistance) tile.dragging = true
-            if (tile.dragging) tile.delta = Qt.point(dx, dy)
+            if (!(pressedButtons & Qt.LeftButton) || tile.dragging) return
+            const dx = event.x - tile.pressedAt.x, dy = event.y - tile.pressedAt.y
+            if (Math.abs(dx) + Math.abs(dy) < Qt.styleHints.startDragDistance) return
+            tile.dragging = true
+            win.startFileDrag(tile, tile.pressedAt)
           }
-          onReleased: {
-            const moved = tile.dragging, x = tile.x, y = tile.y
-            tile.dragging = false
-            tile.delta = Qt.point(0, 0)
-            win.pointerDown = false
-            if (moved) win.drop(tile.modelData.index, x, y)
-          }
-          onCanceled: { win.pointerDown = false; tile.dragging = false; tile.delta = Qt.point(0, 0) }
+          onReleased: { win.pointerDown = false; tile.dragging = false }
+          onCanceled: { win.pointerDown = false; tile.dragging = false }
           onDoubleClicked: event => { if (event.button === Qt.LeftButton) win.open(tile.name) }
         }
         PanelToolTip {
@@ -294,8 +377,8 @@ PanelWindow {
 
   BorderSurface {
     id: menu
-    visible: win.menuFor !== ""
-    width: Math.max(Style.space(150), openRow.contentWidth, renameRow.contentWidth, revealRow.contentWidth) + contentLeftInset + contentRightInset
+    visible: win.menuFor !== "" || win.pendingDrop !== null
+    width: Math.max(Style.space(150), openRow.contentWidth, renameRow.contentWidth, revealRow.contentWidth, copyRow.contentWidth, moveRow.contentWidth, cancelRow.contentWidth) + contentLeftInset + contentRightInset
     height: menuRows.height + contentTopInset + contentBottomInset
     padding: Style.spacing.xs
     color: Commons.Color.popups.background
@@ -306,22 +389,27 @@ PanelWindow {
       x: menu.contentLeftInset
       y: menu.contentTopInset
       width: menu.width - menu.contentLeftInset - menu.contentRightInset
-      PopupMenuRow { id: openRow; highlighted: win.menuIndex === 0; text: Commons.I18n.t("common.open"); onTriggered: win.open(win.menuFor) }
-      PopupMenuRow { id: renameRow; highlighted: win.menuIndex === 1; text: Commons.I18n.t("desktopIcons.rename"); onTriggered: win.rename(win.menuFor) }
+      PopupMenuRow { id: openRow; visible: !win.pendingDrop; highlighted: win.menuIndex === 0; text: Commons.I18n.t("common.open"); onTriggered: win.open(win.menuFor) }
+      PopupMenuRow { id: renameRow; visible: !win.pendingDrop; highlighted: win.menuIndex === 1; text: Commons.I18n.t("desktopIcons.rename"); onTriggered: win.rename(win.menuFor) }
       PopupMenuRow {
         id: revealRow
+        visible: !win.pendingDrop
         highlighted: win.menuIndex === 2
         text: Commons.I18n.t("desktopIcons.reveal")
         onTriggered: { win.desktop.run(win.output, "reveal", win.menuFor); win.choose("") }
       }
+      PopupMenuRow { id: copyRow; visible: !!win.pendingDrop; highlighted: win.menuIndex === 0; text: Commons.I18n.t("desktopIcons.copyHere"); onTriggered: win.finishTransfer("copy") }
+      PopupMenuRow { id: moveRow; visible: !!win.pendingDrop; highlighted: win.menuIndex === 1; text: Commons.I18n.t("desktopIcons.moveHere"); onTriggered: win.finishTransfer("move") }
+      PopupMenuRow { id: cancelRow; visible: !!win.pendingDrop; highlighted: win.menuIndex === 2; text: Commons.I18n.t("common.cancel"); onTriggered: win.finishTransfer("") }
     }
   }
 
   HyprlandFocusGrab {
     // Give the wallpaper and applications their first click when the pointer leaves a tile.
-    active: win.selected !== "" && (win.pointerDown || win.hoveredName === win.selected || win.editing !== "" || win.menuFor !== "")
+    active: !!win.pendingDrop || (!win.desktop.draggingIcon && win.selected !== "" && (win.pointerDown || win.hoveredName === win.selected || win.editing !== "" || win.menuFor !== ""))
     windows: [win]
     onCleared: {
+      win.pendingDrop = null
       win.selected = ""
       win.menuFor = ""
       win.editing = ""

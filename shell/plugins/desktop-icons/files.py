@@ -7,6 +7,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from gi.repository import Gio, GioUnix, GLib
@@ -245,6 +246,115 @@ def rename_item(path, name):
   print(json.dumps(name))
 
 
+def transfer_source(uri):
+  parts = GLib.Uri.parse(uri, GLib.UriFlags.NONE)
+  path, host = GLib.filename_from_uri(uri)
+  if (host and host.lower() != "localhost") or parts.get_query() is not None or parts.get_fragment() is not None:
+    raise ValueError("Drop a local file or folder.")
+  source = Path(path)
+  return source.parent.resolve(strict=True) / basename(source.name)
+
+
+def file_stamp(path):
+  info = path.lstat()
+  return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def tree_stamps(source, source_mount):
+  entries = {}
+  pending = [source]
+  while pending:
+    path = pending.pop()
+    stamp = file_stamp(path)
+    entries[path] = stamp
+    if stat.S_ISDIR(stamp[2]):
+      if mount_id(path) != source_mount:
+        raise ValueError(f"{path} is a mount point. Move its contents separately.")
+      pending.extend(path.iterdir())
+  return entries
+
+
+def mount_id(directory):
+  # Bind mounts can have the same device number but reject a rename between them.
+  fd = os.open(directory, os.O_PATH | os.O_DIRECTORY)
+  try:
+    with open(f"/proc/self/fdinfo/{fd}") as info:
+      for line in info:
+        if line.startswith("mnt_id:"):
+          return int(line.split()[1])
+  finally:
+    os.close(fd)
+  raise OSError(f"Cannot identify the mount for {directory}.")
+
+
+def transfer_one(source, destination, action):
+  publish = ["mv", "-T", "--no-copy", "--update=none-fail", "--"]
+  entries = None
+  if action == "move":
+    source_mount = mount_id(source.parent)
+    if source_mount == mount_id(destination.parent):
+      subprocess.run([*publish, source, destination], check=True)
+      return
+    entries = tree_stamps(source, source_mount)
+  # A cross-volume move has a copy phase. Keep the source in place until the
+  # complete copy has a name at the destination, even if the volume fills up.
+  with tempfile.TemporaryDirectory(prefix=".omarchy-drop-", dir=destination.parent) as temp:
+    staged = Path(temp) / source.name
+    subprocess.run(["cp", "-aT", "--", source, staged], check=True)
+    if entries is not None and tree_stamps(source, source_mount) != entries:
+      raise ValueError(f"{source.name} changed during the transfer. Try again.")
+    subprocess.run([*publish, staged, destination], check=True)
+
+  if entries is not None:
+    # Remove only the entries that made up this copy, from the leaves upwards.
+    # New files keep their source directory nonempty, and rmdir preserves it.
+    for path, stamp in reversed(entries.items()):
+      now = file_stamp(path)
+      if stat.S_ISDIR(stamp[2]) and now[:3] == stamp[:3]:
+        path.rmdir()
+      # Removing another hard link in this transfer changes the inode ctime.
+      elif now[:5] == stamp[:5]:
+        path.unlink()
+      else:
+        raise ValueError(f"{path} changed. Its copy is in {destination}.")
+
+
+def transfer_files(directory, folder, action, uris):
+  if action not in ("copy", "move") or not uris:
+    raise ValueError("Select files to copy or move.")
+  target = (directory / basename(folder)).resolve(strict=True) if folder else directory
+  if not target.is_dir():
+    raise ValueError("Drop the files on a folder.")
+
+  # Check the whole selection before moving its first item. Preserve links,
+  # including dangling links, as a file manager does.
+  sources = dict.fromkeys(transfer_source(uri) for uri in uris)
+  folders = set()
+  jobs = {}
+  for source in sources:
+    mode = source.lstat().st_mode
+    if stat.S_ISDIR(mode):
+      if target.is_relative_to(source):
+        raise ValueError(f"Cannot put {source.name} inside itself.")
+      folders.add(source)
+    elif not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
+      raise ValueError(f"Cannot transfer {source.name}.")
+    destination = target / source.name
+    if source == destination and action == "move":
+      continue
+    if destination in jobs or os.path.lexists(destination):
+      raise FileExistsError(f"{source.name} already exists in the destination.")
+    jobs[destination] = source
+
+  if any(folders.intersection(source.parents) for source in sources):
+    raise ValueError("The selection contains a folder and one of its contents.")
+  for count, (destination, source) in enumerate(jobs.items()):
+    try:
+      transfer_one(source, destination, action)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+      raise ValueError(f"Could not {action} {source.name}. Completed {count} of {len(jobs)} items: {error}") from error
+
+
 def pin_app(directory, ident):
   basename(ident)
   if not ident.endswith(".desktop"):
@@ -285,7 +395,7 @@ def main(args):
     watch()
     return
   directory = desktop_directory(requested_directory())
-  if args and args[0] in ("open", "rename", "reveal"):
+  if args and args[0] in ("open", "rename", "reveal", "transfer"):
     # The visible item belongs to the last snapshot, even during an XDG change.
     if len(args) < 2 or args[1] != str(directory):
       raise ValueError("The desktop directory changed. Select the item again.")
@@ -300,10 +410,13 @@ def main(args):
       reveal_item(directory / basename(name))
     case ["rename", _, name, new_name]:
       rename_item(directory / basename(name), new_name)
+    case ["transfer", _, folder, action, *uris]:
+      transfer_files(directory, folder, action, uris)
     case ["pin", ident]:
       pin_app(directory, ident)
     case _:
-      raise ValueError("Use list, watch, open DIR NAME, reveal DIR NAME, rename DIR NAME NEW_NAME, or pin DESKTOP_ID.")
+      raise ValueError("Use list, watch, open DIR NAME, reveal DIR NAME, rename DIR NAME NEW_NAME, "
+                       "transfer DIR FOLDER ACTION URI..., or pin DESKTOP_ID.")
 
 
 if __name__ == "__main__":

@@ -152,3 +152,128 @@ assert json.loads(run("list"))["directory"] == str(home / "Bureau")
 PY
 
 pass "Desktop directory, live changes, safe rename and registered application shortcuts"
+
+export HOME=$work/transfer-home XDG_CONFIG_HOME=$work/transfer-config
+mkdir -p "$HOME/Desktop" "$XDG_CONFIG_HOME"
+cat >"$XDG_CONFIG_HOME/user-dirs.dirs" <<'DIRS'
+XDG_DESKTOP_DIR="$HOME/Desktop"
+DIRS
+
+python3 -B - "$ROOT/shell/plugins/desktop-icons/files.py" <<'PY'
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+home = Path.home()
+desktop = home / "Desktop"
+sources = home / "Files"
+sources.mkdir()
+folder = desktop / "Folder"
+folder.mkdir()
+
+
+def transfer(action, *paths, target="", shown=desktop, ok=True, env=None):
+  urls = [p.as_uri() if isinstance(p, Path) else p for p in paths]
+  args = [sys.executable, "-B", sys.argv[1], "transfer", str(shown), target, action, *urls]
+  result = subprocess.run(args, text=True, capture_output=True, timeout=10, env=env)
+  assert (result.returncode == 0) == ok, (args, result.stderr)
+  assert "Traceback" not in result.stderr, result.stderr
+  return result.stderr
+
+
+# The desktop accepts the URI list supplied by a file manager. Escaped names
+# map to the original file name, and a repeated URI represents one file.
+first = sources / "Résumé 100% #1.txt"
+second = sources / "-drafts"
+second.mkdir()
+(second / "child").write_text("contents")
+(second / "missing link").symlink_to("absent")
+first.write_text("original")
+first.chmod(0o750)
+transfer("copy", first, second, first)
+copied = desktop / first.name
+assert first.is_file() and copied.read_text() == "original" and copied.stat().st_mode & 0o777 == 0o750
+assert (desktop / second.name / "child").read_text() == "contents"
+assert (desktop / second.name / "missing link").readlink() == Path("absent")
+transfer("move", copied, desktop / second.name, target="Folder")
+assert not copied.exists() and not (desktop / second.name).exists()
+assert (folder / first.name).read_text() == "original"
+assert (folder / second.name / "missing link").is_symlink()
+transfer("move", folder / first.name, target="Folder")
+
+link = sources / "launcher.desktop"
+link.symlink_to(first)
+transfer("move", link)
+assert not link.is_symlink() and (desktop / link.name).readlink() == first
+
+# Check all conflicts up front. A directory cannot be moved into itself or a
+# descendant through an alternate path. Existing symlinks count as occupied.
+taken = desktop / "reserved"
+taken.symlink_to("missing")
+conflict = sources / taken.name
+conflict.write_text("do not remove")
+transfer("move", first, conflict, ok=False)
+assert first.exists() and not copied.exists() and conflict.read_text() == "do not remove"
+assert taken.is_symlink()
+transfer("copy", second / "child", folder / second.name / "child", ok=False)
+assert not (desktop / "child").exists()
+transfer("move", sources, second / "child", ok=False)
+assert sources.is_dir() and not (desktop / sources.name).exists()
+transfer("move", desktop, target=folder.name, ok=False)
+alias = desktop / "alias"
+alias.symlink_to(second)
+transfer("copy", sources, target=alias.name, ok=False)
+transfer("copy", first, target="../Files", ok=False)
+transfer("copy", first, target="missing", ok=False)
+transfer("copy", first, shown=home, ok=False)
+transfer("link", first, ok=False)
+for bad in ("https://example.invalid/report", "file://elsewhere/tmp/report", first.as_uri() + "?name=x",
+            first.as_uri() + "#fragment", "file:///tmp/one%2Ftwo", "file:///tmp/name%00"):
+  transfer("move", first, bad, ok=False)
+assert first.exists() and not copied.exists()
+
+# A failed or interrupted copy must not leave a partial visible file. A file
+# created after the preflight check must survive the final publication.
+wrappers = home / "test-tools"
+wrappers.mkdir()
+env = dict(os.environ, PATH=str(wrappers) + ":" + os.environ["PATH"])
+fake = wrappers / "cp"
+fake.write_text('#!/bin/bash\nlast=${!#}\nprintf incomplete >"$last"\nexit 1\n')
+fake.chmod(0o700)
+transfer("copy", first, env=env, ok=False)
+assert not copied.exists() and not list(desktop.glob(".omarchy-drop-*"))
+fake.unlink()
+fake = wrappers / "mv"
+fake.write_text('#!/bin/bash\nlast=${!#}\nprintf concurrent >"$last"\nexec /usr/bin/mv "$@"\n')
+fake.chmod(0o700)
+transfer("copy", first, env=env, ok=False)
+assert copied.read_text() == "concurrent" and first.read_text() == "original"
+assert not list(desktop.glob(".omarchy-drop-*"))
+copied.unlink()
+transfer("move", first, env=env, ok=False)
+assert copied.read_text() == "concurrent" and first.read_text() == "original"
+
+# /dev/shm supplies a separate filesystem on the stock system.
+ram = Path("/dev/shm")
+if ram.is_dir() and os.access(ram, os.W_OK) and ram.stat().st_dev != desktop.stat().st_dev:
+  with tempfile.TemporaryDirectory(dir=ram) as mount:
+    external = Path(mount) / "nested folder"
+    external.mkdir()
+    (external / "text").write_text("cross-device")
+    os.link(external / "text", external / "second link")
+    # Simulate the copy phase exhausting storage. The new path must stay absent.
+    fake = wrappers / "cp"
+    fake.write_text('#!/bin/bash\nlast=${!#}\nprintf incomplete >"$last"\nexit 1\n')
+    fake.chmod(0o700)
+    transfer("move", external, target=folder.name, env=env, ok=False)
+    assert (external / "text").read_text() == "cross-device" and not (folder / external.name).exists()
+    assert not list(folder.glob(".omarchy-drop-*"))
+    fake.unlink()
+    transfer("move", external, target=folder.name)
+    assert not external.exists() and (folder / "nested folder/text").read_text() == "cross-device"
+    assert (folder / "nested folder/second link").samefile(folder / "nested folder/text")
+PY
+
+pass "Desktop file drops copy or move files and folders without replacing existing items"

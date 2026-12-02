@@ -13,6 +13,10 @@ Item {
   property string directory: ""
   property var items: []
   property var positions: []
+  property var dragItem: null
+  property bool draggingIcon: false
+  signal internalDrop(string output, string name, point position, point hotspot)
+  signal chooseTransfer(string output, var request, point position)
   readonly property var directoryPositions: positions.filter(p => p.directory === directory)
   signal renamed(string oldName, string newName)
   signal failed(string output, string message)
@@ -70,6 +74,48 @@ Item {
     action.sourceDirectory = directory
     action.renameFrom = verb === "rename" ? name : ""
     action.command = helper.concat(verb === "rename" ? [verb, directory, name, newName] : [verb, directory, name])
+    action.running = true
+  }
+
+  function acceptDesktopDrop(event) {
+    if (action.running || !directory || !(event.supportedActions & Qt.CopyAction)) {
+      event.accepted = false
+      return false
+    }
+    // A transfer can fail after the drop returns. Keep source cleanup under
+    // the file helper's control until it has successfully moved the item.
+    event.accept(Qt.CopyAction)
+    return true
+  }
+
+  function desktopDrop(output, target, position, event) {
+    if (!acceptDesktopDrop(event)) return
+    // Native drags round-trip through Qt, which can spell the same URL
+    // differently when its file name contains spaces or non-ASCII characters.
+    if (dragItem && event.formats.includes(dragItem.format)) {
+      if (dragItem.directory === directory)
+        internalDrop(output, dragItem.name, position, dragItem.hotspot)
+      dragItem = null
+      return
+    }
+
+    const urls = event.getDataAsString("text/uri-list").split(/\r?\n/).filter(line => line && !line.startsWith("#"))
+    if (!urls.length || urls.some(url => !/^file:\/\/(?:localhost)?\//i.test(url))) {
+      event.accepted = false
+      return
+    }
+
+    // A local file manager may offer only Copy even when a file can be
+    // moved. Let the user choose before changing any local source path.
+    chooseTransfer(output, {directory, target, urls}, position)
+  }
+
+  function transfer(output, request, operation) {
+    if (action.running || !request) return
+    action.origin = output
+    action.sourceDirectory = request.directory
+    action.renameFrom = ""
+    action.command = helper.concat(["transfer", request.directory, request.target, operation], request.urls)
     action.running = true
   }
 

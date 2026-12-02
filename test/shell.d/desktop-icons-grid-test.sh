@@ -26,4 +26,44 @@ assertDeepEqual(grid.slots(items, duplicate, 'left', 2, 2), [0, 3, 1, 2, 4],
   'two saved positions cannot hide one icon behind another')
 assertDeepEqual(grid.slots(items, saved, 'left', 1, 2), [0, 1, 3, 4, 2],
   'shrinking the output reflows cells that no longer fit and keeps reachable cells')
+
+// Qt can expose spaces and accents decoded in event.urls, even though the
+// URI advertised by the source was fully encoded.
+const calls = []
+const desktop = {directory: '/Desktop'}
+const outgoing = {Drag: {}}
+const runtime = vm.createContext({
+  desktop, outgoing, win: {desktop}, directory: desktop.directory, Util: {fileUrl: p => 'file://' + encodeURI(p)},
+  internalDrop: (...args) => calls.push(args), chooseTransfer: (...args) => calls.push(args),
+  acceptDesktopDrop: () => true
+})
+for (const [component, method] of [['DesktopSurface', 'startFileDrag'], ['DesktopIcons', 'desktopDrop']]) {
+  const qml = fs.readFileSync(path.join(root, 'shell/plugins/desktop-icons', component + '.qml'), 'utf8')
+  vm.runInContext(qml.match(new RegExp('  function ' + method + '\\([^]*?\\n  \\}'))[0], runtime)
+  if (component === 'DesktopSurface')
+    vm.runInContext('function dragFinished() ' + qml.match(/Drag\.onDragFinished:\s*(\{[^]*?\n    \})/)[1], runtime)
+}
+const name = 'Résumé 1.txt'
+const position = {x: 100, y: 200}, hotspot = {x: 3, y: 4}
+runtime.startFileDrag({name}, hotspot)
+// Wayland can finish the source's native drag before it delivers the drop
+// to the same process on the wallpaper surface.
+runtime.dragFinished()
+assertEqual(desktop.draggingIcon, false, 'finishing a native drag releases the wallpaper input mask')
+runtime.dragItem = desktop.dragItem
+runtime.desktopDrop('left', '', position, {
+  formats: Object.keys(outgoing.Drag.mimeData),
+  urls: ['file:///Desktop/' + name], getDataAsString: format => outgoing.Drag.mimeData[format]
+})
+assertDeepEqual(calls, [['left', name, position, hotspot]], 'an escaped desktop file reorders on an internal drop')
+const previousFormats = Object.keys(outgoing.Drag.mimeData)
+runtime.startFileDrag({name}, hotspot)
+runtime.dragFinished()
+runtime.dragItem = desktop.dragItem
+const url = 'file:///Files/R%C3%A9sum%C3%A9%201.txt'
+runtime.desktopDrop('left', 'folder', position, {
+  formats: previousFormats, urls: ['file:///Files/' + name], getDataAsString: () => '# comment\r\n' + url + '\r\n'
+})
+assertDeepEqual(calls[1], ['left', {directory: '/Desktop', target: 'folder', urls: [url]}, position],
+  'an external drop keeps the encoded file name for the transfer')
 JS
