@@ -854,3 +854,15 @@ expect_eq "temporary power profile" "off exit code" "$RC" "0"
 expect_eq "temporary power profile" "saved ac" "$(<"$HOME/.local/state/omarchy/powerprofiles/ac")" "performance"
 expect_eq "temporary power profile" "saved battery" "$(<"$HOME/.local/state/omarchy/powerprofiles/battery")" "balanced"
 pass "power-source preferences survive a mode and unplugging"
+
+# Killing a later setting must not turn a mode's completed write into a user edit.
+reset_world
+touch "$S/hypr-animations-on" "$S/kill-on-setdnd"
+write_user_preset cut-flags $'animations=off\ndnd=on\n'
+setsid -w "$ROOT/bin/omarchy-mode" cut-flags >/dev/null 2>&1 || true
+[[ -f $NO_ANIM_FLAG ]] || fail "interrupted mode had applied animations"
+rm "$S/kill-on-setdnd"
+run_mode off
+expect_eq "interrupted animation apply" "off exit code" "$RC" "0"
+[[ ! -e $NO_ANIM_FLAG ]] || fail "interrupted mode restores animation flags"
+pass "an interruption in a later setting keeps animation restoration recoverable"

@@ -344,8 +344,8 @@ parse_state_raw() {
       STATE_KEYS+=("$key")
       STATE_PRIORS+=("$prior")
       STATE_APPLIEDS+=("$applied")
-      STATE_APPLIED_SNAPSHOTS["$key"]="$applied_snapshot"
       if [[ -n $key ]]; then
+        STATE_APPLIED_SNAPSHOTS["$key"]="$applied_snapshot"
         OLD_INDEX["$key"]=$idx
       fi
       idx=$(( idx + 1 ))
@@ -770,9 +770,9 @@ cmd_apply() {
         warn "$key is still held by the previous mode, skipping"
       elif current=$(setting_read "$key") && snapshot=$(setting_snapshot "$key"); then
         prior="$snapshot"
-        if [[ $key == "animations" ]]; then
-          STATE_APPLIED_SNAPSHOTS["$key"]="$snapshot"
-        fi
+        # No applied snapshot means this write is unfinished. Recovery must
+        # not mistake an interrupted mode's own flag changes for user edits.
+        unset 'STATE_APPLIED_SNAPSHOTS[$key]'
         applied=${PRESET_VALUES[$key]}
         entry_idx=$(( ${#kept_entries[@]} + ${#new_entries[@]} ))
         new_entries+=("$key" "$prior" "$applied")
@@ -804,12 +804,13 @@ cmd_apply() {
         fi
       fi
     fi
-  done
-
-  for key in "${fresh_keys[@]}"; do
+    key=${fresh_keys[$i]}
     if [[ $key == "animations" ]] && snapshot=$(setting_snapshot "$key"); then
       STATE_APPLIED_SNAPSHOTS["$key"]="$snapshot"
-      write_failed=1
+      if ! write_state "$name" "$since" "${all_entries[@]}"; then
+        release_lock
+        return 1
+      fi
     fi
   done
 
