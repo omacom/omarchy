@@ -16,20 +16,15 @@ media=$root/libexec/media
 keyboard=$root/libexec/keyboard
 
 require_handheld() {
-  local repair_hint="$(omarchy-i18n handheld.handheldNeedsRepairRunInstallFromTheVerifiedHandheldArchive)"
-  if [[ ! -f $session || ! -x $session ]]; then
-    printf '%s\n' "$repair_hint" >&2
-    return 1
-  fi
-  if env -u OMARCHY_HANDHELD_SYSFS "$hardware" identify >/dev/null 2>&1; then
-    return 0
-  else
-    if (( $? == 1 )); then
-      echo "$(omarchy-i18n handheld.thisReleaseSupportsTheOriginalAsusRogAllyRc71L)" >&2
-    else
-      printf '%s\n' "$repair_hint" >&2
+  if [[ -f $session && -x $session ]]; then
+    if env -u OMARCHY_HANDHELD_SYSFS "$hardware" identify >/dev/null 2>&1; then
+      return 0
+    elif (( $? == 1 )); then
+      printf '%s\n' "$(omarchy-i18n handheld.thisReleaseSupportsTheOriginalAsusRogAllyRc71L)" >&2
+      return 1
     fi
   fi
+  printf '%s\n' "$(omarchy-i18n handheld.handheldNeedsRepairRunInstallFromTheVerifiedHandheldArchive)" >&2
   return 1
 }
 
@@ -106,8 +101,9 @@ gpu_clock_menu() {
 
 restore_release() {
   local selection error
-  choose "$(omarchy-i18n handheld.undoHandheldUpdate)" "$(omarchy-i18n handheld.cancel)" "$(omarchy-i18n handheld.restoreHandheld)" || return
-  if [[ $selection == "$(omarchy-i18n handheld.restoreHandheld)" ]]; then
+  selection=$(pick_value "$(omarchy-i18n handheld.undoHandheldUpdate)" '' \
+    $'cancel\t'"$(omarchy-i18n handheld.cancel)" $'restore\t'"$(omarchy-i18n handheld.restoreHandheld)") || return
+  if [[ $selection == "restore" ]]; then
     if error=$("$root/install" --rollback 2>&1); then
       notify "$(omarchy-i18n handheld.handheldReleaseRestored)"
     else
@@ -118,19 +114,23 @@ restore_release() {
 }
 
 repair_menu() {
-  local selection download="$(omarchy-i18n handheld.downloadPackages)" cache="$(omarchy-i18n handheld.useSavedDownloads)" update="$(omarchy-i18n handheld.updateOmarchy)"
-  choose "$(omarchy-i18n handheld.repairHandheld)" "$download" "$cache" "$update" || return
+  local selection
+  selection=$(pick_value "$(omarchy-i18n handheld.repairHandheld)" '' \
+    $'download\t'"$(omarchy-i18n handheld.downloadPackages)" \
+    $'cache\t'"$(omarchy-i18n handheld.useSavedDownloads)" \
+    $'update\t'"$(omarchy-i18n handheld.updateOmarchy)") || return
   case "$selection" in
-  "$download") omarchy-launch-floating-terminal-with-presentation omarchy-handheld repair ;;
-  "$cache") omarchy-launch-floating-terminal-with-presentation omarchy-handheld repair --offline-cache ;;
-  "$update") omarchy-launch-floating-terminal-with-presentation omarchy-update ;;
+  download) omarchy-launch-floating-terminal-with-presentation omarchy-handheld repair ;;
+  cache) omarchy-launch-floating-terminal-with-presentation omarchy-handheld repair --offline-cache ;;
+  update) omarchy-launch-floating-terminal-with-presentation omarchy-update ;;
   esac
 }
 
 cancel_startup() {
   local selection
-  choose "$(omarchy-i18n handheld.cancelTheSteamLaunch)" "$(omarchy-i18n handheld.keepWaiting)" "$(omarchy-i18n handheld.cancelLaunch)" || return
-  if [[ $selection == "$(omarchy-i18n handheld.cancelLaunch)" ]]; then
+  selection=$(pick_value "$(omarchy-i18n handheld.cancelTheSteamLaunch)" '' \
+    $'wait\t'"$(omarchy-i18n handheld.keepWaiting)" $'cancel\t'"$(omarchy-i18n handheld.cancelLaunch)") || return
+  if [[ $selection == "cancel" ]]; then
     session_action "$(omarchy-i18n handheld.couldNotCancelLaunch)" cancel
   fi
 }
@@ -141,8 +141,9 @@ recovery_menu() {
     notify "$(omarchy-i18n handheld.steamRecoveryUnavailable)" "$invocation"
     return 1
   fi
-  choose "$(omarchy-i18n handheld.closeSteamAndGames)" "$(omarchy-i18n handheld.keepWaiting)" "$(omarchy-i18n handheld.closeSteam)" || return
-  if [[ $selection == "$(omarchy-i18n handheld.closeSteam)" ]]; then
+  selection=$(pick_value "$(omarchy-i18n handheld.closeSteamAndGames)" '' \
+    $'wait\t'"$(omarchy-i18n handheld.keepWaiting)" $'close\t'"$(omarchy-i18n handheld.closeSteam)") || return
+  if [[ $selection == "close" ]]; then
     session_action "$(omarchy-i18n handheld.couldNotCloseSteam)" recover "$invocation"
   else
     "$session" recovery-notice "$invocation" 2>/dev/null || :
@@ -218,6 +219,7 @@ pick_value() {
 
   (( ${#labels[@]} > 0 )) || return 0
   choose "$prompt" "${labels[@]}" || return
+  [[ -n $selection ]] || return 0
   for index in "${!labels[@]}"; do
     if [[ $selection == "${labels[index]}" ]]; then
       printf '%s\n' "${ids[index]}"
@@ -292,34 +294,30 @@ check_controller() {
 
 game_tools_menu() {
   local selection option saver=0 performance=0
-  local setup="$(omarchy-i18n handheld.installGameTools)" mode="$(omarchy-i18n handheld.copyGamemodeOption)" overlay="$(omarchy-i18n handheld.copyFpsOverlayOption)" both="$(omarchy-i18n handheld.copyBothOptions)"
-  local game_power="$(omarchy-i18n handheld.perGamePower)"
   local -a choices=()
   if "$tools" available gamemode; then
-    choices+=("$mode")
+    choices+=($'gamemode\t'"$(omarchy-i18n handheld.copyGamemodeOption)")
   fi
   if "$tools" available overlay; then
-    choices+=("$overlay")
+    choices+=($'overlay\t'"$(omarchy-i18n handheld.copyFpsOverlayOption)")
   fi
   if (( ${#choices[@]} == 2 )); then
-    choices+=("$both")
+    choices+=($'both\t'"$(omarchy-i18n handheld.copyBothOptions)")
   else
-    choices+=("$setup")
+    choices+=($'setup\t'"$(omarchy-i18n handheld.installGameTools)")
   fi
   if "$power" available game-power-saver; then saver=1; fi
   if "$power" available game-performance; then performance=1; fi
-  if (( saver || performance )); then choices+=("$game_power"); fi
+  if (( saver || performance )); then choices+=($'power\t'"$(omarchy-i18n handheld.perGamePower)"); fi
 
-  choose "$(omarchy-i18n handheld.gameTools)" "${choices[@]}" || return
+  selection=$(pick_value "$(omarchy-i18n handheld.gameTools)" '' "${choices[@]}") || return
   case "$selection" in
-  "$setup")
+  setup)
     omarchy-launch-floating-terminal-with-presentation omarchy-handheld tools setup
     return
     ;;
-  "$mode") option=gamemode ;;
-  "$overlay") option=overlay ;;
-  "$both") option=both ;;
-  "$game_power") game_power_menu "$saver" "$performance"; return ;;
+  gamemode | overlay | both) option=$selection ;;
+  power) game_power_menu "$saver" "$performance"; return ;;
   *) return 0 ;;
   esac
   copy_game_option "$option"
@@ -328,13 +326,10 @@ game_tools_menu() {
 game_power_menu() {
   local selection
   local -a choices=()
-  if (( $1 )); then choices+=("$(omarchy-i18n handheld.copyPowerSaver)"); fi
-  if (( $2 )); then choices+=("$(omarchy-i18n handheld.copyPerformance)"); fi
-  choose "$(omarchy-i18n handheld.perGamePower)" "${choices[@]}" || return
-  case "$selection" in
-  "$(omarchy-i18n handheld.copyPowerSaver)") copy_game_option power-saver ;;
-  "$(omarchy-i18n handheld.copyPerformance)") copy_game_option performance ;;
-  esac
+  if (( $1 )); then choices+=($'power-saver\t'"$(omarchy-i18n handheld.copyPowerSaver)"); fi
+  if (( $2 )); then choices+=($'performance\t'"$(omarchy-i18n handheld.copyPerformance)"); fi
+  selection=$(pick_value "$(omarchy-i18n handheld.perGamePower)" '' "${choices[@]}") || return
+  if [[ -n $selection ]]; then copy_game_option "$selection"; fi
 }
 
 copy_game_option() {
@@ -349,10 +344,13 @@ copy_game_option() {
 
 storage_menu() {
   local selection data state count bios controllers progress_id
-  choose "$(omarchy-i18n handheld.storageAndFirmware)" "$(omarchy-i18n handheld.openFiles)" "$(omarchy-i18n handheld.checkMicrosd)" "$(omarchy-i18n handheld.checkFirmware)" || return
+  selection=$(pick_value "$(omarchy-i18n handheld.storageAndFirmware)" '' \
+    $'files\t'"$(omarchy-i18n handheld.openFiles)" \
+    $'microsd\t'"$(omarchy-i18n handheld.checkMicrosd)" \
+    $'firmware\t'"$(omarchy-i18n handheld.checkFirmware)") || return
   case "$selection" in
-  "$(omarchy-i18n handheld.openFiles)") omarchy-launch-files ;;
-  "$(omarchy-i18n handheld.checkMicrosd)")
+  files) omarchy-launch-files ;;
+  microsd)
     if ! data=$("$media" status --json 2>/dev/null); then
       notify "$(omarchy-i18n handheld.couldNotCheckMicrosd)" "$(omarchy-i18n handheld.openFilesAndCheckForTheCard)"
       return 1
@@ -364,7 +362,7 @@ storage_menu() {
     *) notify "$(omarchy-i18n handheld.microsdReaderUnavailable)" "$(omarchy-i18n handheld.checkForTheCardInFiles)" ;;
     esac
     ;;
-  "$(omarchy-i18n handheld.checkFirmware)")
+  firmware)
     progress_id=$(notify --print-id "$(omarchy-i18n handheld.checkingFirmware)" "$(omarchy-i18n handheld.readingVersionsAndCachedUpdates)")
     if ! data=$("$media" firmware --json 2>/dev/null); then
       notify --replace-id "${progress_id:-0}" "$(omarchy-i18n handheld.couldNotCheckFirmware)" "$(omarchy-i18n handheld.openHandheldAndTryAgainFromTheDesktop)"
@@ -388,21 +386,23 @@ keyboard_change() {
 
 suspend_menu() {
   local selection error
-  choose "$(omarchy-i18n handheld.suspendNow)" "$(omarchy-i18n handheld.keepPlaying)" "$(omarchy-i18n handheld.suspend)" || return
-  if [[ $selection == "$(omarchy-i18n handheld.suspend)" ]] && ! error=$("$sleep_control" suspend 2>&1); then
+  selection=$(pick_value "$(omarchy-i18n handheld.suspendNow)" '' \
+    $'play\t'"$(omarchy-i18n handheld.keepPlaying)" $'suspend\t'"$(omarchy-i18n handheld.suspend)") || return
+  if [[ $selection == "suspend" ]] && ! error=$("$sleep_control" suspend 2>&1); then
     notify "$(omarchy-i18n handheld.couldNotSuspend)" "${error:-$(omarchy-i18n handheld.returnToTheOmarchyDesktopAndTryAgain)}"
     return 1
   fi
 }
 
 power_profile_menu() {
-  local data=$1 current requested option source title="$(omarchy-i18n handheld.systemPowerProfile)"
+  local data=$1 current requested option source title
   local -a rows=() expected=()
   current=$(jq -r '.profile.active' <<<"$data")
   source=$(jq -r '.power_source // ""' <<<"$data")
   case "$source" in
   ac) title="$(omarchy-i18n handheld.powerProfileAc)"; expected=(ac) ;;
   battery) title="$(omarchy-i18n handheld.powerProfileBattery)"; expected=(battery) ;;
+  *) title="$(omarchy-i18n handheld.systemPowerProfile)" ;;
   esac
   while IFS= read -r option; do
     case "$option" in
@@ -450,47 +450,50 @@ tdp_menu() {
 }
 
 device_controls_menu() {
-  local data=$1 selection control current value limit dim
-  local brightness="$(omarchy-i18n handheld.ringBrightness)" colour="$(omarchy-i18n handheld.ringColour)" thermal="$(omarchy-i18n handheld.asusThermalProfile)"
+  local data=$1 title control current value limit dim
+  local brightness colour thermal
+  brightness=$(omarchy-i18n handheld.ringBrightness)
+  colour=$(omarchy-i18n handheld.ringColour)
+  thermal=$(omarchy-i18n handheld.asusThermalProfile)
   local -a choices=() rows=()
   if jq -e '.ring.brightness_available' <<<"$data" >/dev/null; then
-    choices+=("$brightness")
+    choices+=($'ring-brightness\t'"$brightness")
   fi
   if jq -e '.ring.colour_available' <<<"$data" >/dev/null; then
-    choices+=("$colour")
+    choices+=($'ring-colour\t'"$colour")
   fi
   if jq -e '.fan.available' <<<"$data" >/dev/null; then
-    choices+=("$thermal")
+    choices+=($'fan-profile\t'"$thermal")
   fi
 
-  choose "$(omarchy-i18n handheld.lightsAndCooling)" "${choices[@]}" || return
-  case "$selection" in
-  "$brightness")
-    control=ring-brightness
+  control=$(pick_value "$(omarchy-i18n handheld.lightsAndCooling)" '' "${choices[@]}") || return
+  case "$control" in
+  ring-brightness)
+    title=$brightness
     read -r current limit < <(jq -r '.ring | [.brightness, .max_brightness] | @tsv' <<<"$data")
     rows=('0'$'\t'"$(omarchy-i18n handheld.off)")
     if (( limit > 1 )); then
       dim=$(( (limit + 1) / 2 ))
-      rows+=("$dim"''$'\t'"$(omarchy-i18n handheld.dim)")
+      rows+=("$dim"$'\t'"$(omarchy-i18n handheld.dim)")
       if (( current > 0 && current < limit && current != dim )); then
-        rows+=("$current"''$'\t'"$(omarchy-i18n handheld.currentLevel)")
+        rows+=("$current"$'\t'"$(omarchy-i18n handheld.currentLevel)")
       fi
     fi
-    rows+=("$limit"''$'\t'"$(omarchy-i18n handheld.bright)")
+    rows+=("$limit"$'\t'"$(omarchy-i18n handheld.bright)")
     ;;
-  "$colour")
-    control=ring-colour
+  ring-colour)
+    title=$colour
     current=$(jq -r '.ring.colour' <<<"$data")
     rows=('#ffffff'$'\t'"$(omarchy-i18n handheld.white)" '#40a0ff'$'\t'"$(omarchy-i18n handheld.blue)" '#a070ff'$'\t'"$(omarchy-i18n handheld.purple)" '#ff9c35'$'\t'"$(omarchy-i18n handheld.amber)")
     if [[ $current =~ ^#[[:xdigit:]]{6}$ ]]; then
       case "$current" in
       '#ffffff' | '#40a0ff' | '#a070ff' | '#ff9c35') ;;
-      *) rows+=("$current"''$'\t'"$(omarchy-i18n handheld.currentColour)") ;;
+      *) rows+=("$current"$'\t'"$(omarchy-i18n handheld.currentColour)") ;;
       esac
     fi
     ;;
-  "$thermal")
-    control=fan-profile
+  fan-profile)
+    title=$thermal
     current=$(jq -r '.fan.profile' <<<"$data")
     while IFS= read -r value; do
       case "$value" in
@@ -503,7 +506,7 @@ device_controls_menu() {
   *) return 0 ;;
   esac
 
-  value=$(pick_value "$selection" "$current" "${rows[@]}") || return
+  value=$(pick_value "$title" "$current" "${rows[@]}") || return
   if [[ -n $value && $value != "$current" ]]; then
     save_setting "$(omarchy-i18n handheld.settingApplied)" "$(omarchy-i18n handheld.couldNotChangeDeviceSetting)" "$device_controls" control "$control" "$value"
   fi
@@ -528,88 +531,78 @@ touch_swipe_menu() {
 
 settings_menu() {
   local selection power_data device_data keyboard_state touch_state controller_choice
-  local at_signin="$(omarchy-i18n handheld.atSignIn)" charge="$(omarchy-i18n handheld.batteryChargeLimit)" restore="$(omarchy-i18n handheld.undoHandheldUpdateLabel)"
-  local controller="$(omarchy-i18n handheld.controllerType)" setup="$(omarchy-i18n handheld.setUpController)" forget="$(omarchy-i18n handheld.forgetSavedType)" check_input="$(omarchy-i18n handheld.checkController)"
-  local profile="$(omarchy-i18n handheld.systemPowerProfile)" tdp="$(omarchy-i18n handheld.tdpLimit)" boost="$(omarchy-i18n handheld.cpuBoost)" gpu="$(omarchy-i18n handheld.gpuClock)"
-  local game_tools="$(omarchy-i18n handheld.gameTools)" hardware_controls="$(omarchy-i18n handheld.lightsAndCooling)"
-  local storage="$(omarchy-i18n handheld.storageAndFirmware)" show_keyboard="$(omarchy-i18n handheld.onScreenKeyboard)" setup_keyboard="$(omarchy-i18n handheld.setUpTouchKeyboard)"
-  local touch_swipe="$(omarchy-i18n handheld.touchWorkspaceSwipe)"
   local -a choices=()
   if [[ $("$startup" status) != "unavailable" ]]; then
-    choices+=("$at_signin")
+    choices+=($'startup\t'"$(omarchy-i18n handheld.atSignIn)")
   fi
   while IFS= read -r controller_choice; do
     case "$controller_choice" in
-      controller) choices+=("$controller") ;;
-      setup) choices+=("$setup") ;;
-      forget) choices+=("$forget") ;;
-      check) choices+=("$check_input") ;;
+      controller) choices+=($'controller\t'"$(omarchy-i18n handheld.controllerType)") ;;
+      setup) choices+=($'setup-controller\t'"$(omarchy-i18n handheld.setUpController)") ;;
+      forget) choices+=($'forget-controller\t'"$(omarchy-i18n handheld.forgetSavedType)") ;;
+      check) choices+=($'check-controller\t'"$(omarchy-i18n handheld.checkController)") ;;
     esac
   done < <("$input" menu)
   if power_data=$("$power" status --json); then
     if jq -e '.provider != null and .reason == null' <<<"$power_data" >/dev/null; then
-      choices+=("$profile")
+      choices+=($'profile\t'"$(omarchy-i18n handheld.systemPowerProfile)")
     fi
     if jq -e '.tdp.available == true' <<<"$power_data" >/dev/null; then
-      choices+=("$tdp")
+      choices+=($'tdp\t'"$(omarchy-i18n handheld.tdpLimit)")
     fi
     if jq -e '.cpu_boost.available == true' <<<"$power_data" >/dev/null; then
-      choices+=("$boost")
+      choices+=($'boost\t'"$(omarchy-i18n handheld.cpuBoost)")
     fi
     if jq -e '.gpu_clock | .available == true or .auto_available == true' <<<"$power_data" >/dev/null; then
-      choices+=("$gpu")
+      choices+=($'gpu\t'"$(omarchy-i18n handheld.gpuClock)")
     fi
   fi
   if "$hardware" available charge-limit; then
-    choices+=("$charge")
+    choices+=($'charge\t'"$(omarchy-i18n handheld.batteryChargeLimit)")
   fi
   if device_data=$("$device_controls" status --json) &&
     jq -e '.ring.brightness_available or .ring.colour_available or .fan.available' <<<"$device_data" >/dev/null; then
-    choices+=("$hardware_controls")
+    choices+=($'lights-cooling\t'"$(omarchy-i18n handheld.lightsAndCooling)")
   fi
   keyboard_state=$("$keyboard" status 2>/dev/null) || keyboard_state=unavailable
   case "$keyboard_state" in
-  visible) choices+=("$(omarchy-i18n handheld.hideKeyboard)") ;;
-  hidden) choices+=("$show_keyboard") ;;
-  missing) choices+=("$setup_keyboard") ;;
+  visible) choices+=($'hide-keyboard\t'"$(omarchy-i18n handheld.hideKeyboard)") ;;
+  hidden) choices+=($'show-keyboard\t'"$(omarchy-i18n handheld.onScreenKeyboard)") ;;
+  missing) choices+=($'setup-keyboard\t'"$(omarchy-i18n handheld.setUpTouchKeyboard)") ;;
   esac
   if touch_state=$("$session" touch-swipe status 2>/dev/null); then
-    choices+=("$touch_swipe")
+    choices+=($'swipe\t'"$(omarchy-i18n handheld.touchWorkspaceSwipe)")
   fi
-  choices+=("$storage" "$game_tools")
+  choices+=($'storage\t'"$(omarchy-i18n handheld.storageAndFirmware)" $'tools\t'"$(omarchy-i18n handheld.gameTools)")
   if "$root/install" --can-rollback; then
-    choices+=("$restore")
+    choices+=($'restore\t'"$(omarchy-i18n handheld.undoHandheldUpdateLabel)")
   fi
 
-  choose "$(omarchy-i18n handheld.handheldSettings)" "${choices[@]}" || return
+  selection=$(pick_value "$(omarchy-i18n handheld.handheldSettings)" '' "${choices[@]}") || return
   case "$selection" in
-  "$at_signin") startup_menu ;;
-  "$controller") controller_menu ;;
-  "$setup") omarchy-launch-floating-terminal-with-presentation omarchy-handheld controller setup inputplumber ;;
-  "$forget") clear_controller ;;
-  "$check_input") check_controller ;;
-  "$profile") power_profile_menu "$power_data" ;;
-  "$tdp") tdp_menu "$power_data" ;;
-  "$boost") cpu_boost_menu "$power_data" ;;
-  "$gpu") gpu_clock_menu "$power_data" ;;
-  "$charge") charge_limit ;;
-  "$hardware_controls") device_controls_menu "$device_data" ;;
-  "$restore") restore_release ;;
-  "$game_tools") game_tools_menu ;;
-  "$storage") storage_menu ;;
-  "$setup_keyboard") omarchy-launch-floating-terminal-with-presentation omarchy-handheld keyboard setup ;;
-  "$show_keyboard") keyboard_change show ;;
-  "$touch_swipe") touch_swipe_menu "$touch_state" ;;
-  "$(omarchy-i18n handheld.hideKeyboard)") keyboard_change hide ;;
+  startup) startup_menu ;;
+  controller) controller_menu ;;
+  setup-controller) omarchy-launch-floating-terminal-with-presentation omarchy-handheld controller setup inputplumber ;;
+  forget-controller) clear_controller ;;
+  check-controller) check_controller ;;
+  profile) power_profile_menu "$power_data" ;;
+  tdp) tdp_menu "$power_data" ;;
+  boost) cpu_boost_menu "$power_data" ;;
+  gpu) gpu_clock_menu "$power_data" ;;
+  charge) charge_limit ;;
+  lights-cooling) device_controls_menu "$device_data" ;;
+  restore) restore_release ;;
+  tools) game_tools_menu ;;
+  storage) storage_menu ;;
+  setup-keyboard) omarchy-launch-floating-terminal-with-presentation omarchy-handheld keyboard setup ;;
+  show-keyboard) keyboard_change show ;;
+  swipe) touch_swipe_menu "$touch_state" ;;
+  hide-keyboard) keyboard_change hide ;;
   esac
 }
 
 menu() {
   local state selection error
-  local steam="$(omarchy-i18n handheld.playInSteam)" gamescope="$(omarchy-i18n handheld.tryGamescope)" desktop="$(omarchy-i18n handheld.returnToDesktop)" signin="$(omarchy-i18n handheld.steamSignIn)"
-  local suspend="$(omarchy-i18n handheld.suspend)"
-  local cancel="$(omarchy-i18n handheld.cancelSteamLaunch)" recovery="$(omarchy-i18n handheld.recoveryOptions)"
-  local repair="$(omarchy-i18n handheld.repairHandheld)" settings="$(omarchy-i18n handheld.handheldSettings)"
   local -a choices=()
 
   if ! error=$(require_handheld 2>&1); then
@@ -625,34 +618,34 @@ menu() {
   case "$state" in
   desktop)
     if omarchy-pkg-present steam vulkan-radeon lib32-vulkan-radeon; then
-      choices+=("$steam")
+      choices+=($'steam\t'"$(omarchy-i18n handheld.playInSteam)")
       if omarchy-pkg-present gamescope; then
         if "$session" available nested; then
-          choices+=("$gamescope")
+          choices+=($'gamescope\t'"$(omarchy-i18n handheld.tryGamescope)")
         fi
       else
-        choices+=("$repair")
+        choices+=($'repair\t'"$(omarchy-i18n handheld.repairHandheld)")
       fi
-      choices+=("$signin")
+      choices+=($'signin\t'"$(omarchy-i18n handheld.steamSignIn)")
       if "$session" recoverable >/dev/null 2>&1; then
-        choices+=("$recovery")
+        choices+=($'recovery\t'"$(omarchy-i18n handheld.recoveryOptions)")
         if "$sleep_control" available; then
-          choices+=("$suspend")
+          choices+=($'suspend\t'"$(omarchy-i18n handheld.suspend)")
         fi
       fi
     else
-      choices+=("$repair")
+      choices+=($'repair\t'"$(omarchy-i18n handheld.repairHandheld)")
     fi
-    choices+=("$settings")
+    choices+=($'settings\t'"$(omarchy-i18n handheld.handheldSettings)")
     ;;
   nested-gamescope | fullscreen-steam)
-    choices=("$desktop" "$recovery")
+    choices=($'desktop\t'"$(omarchy-i18n handheld.returnToDesktop)" $'recovery\t'"$(omarchy-i18n handheld.recoveryOptions)")
     if "$sleep_control" available; then
-      choices+=("$suspend")
+      choices+=($'suspend\t'"$(omarchy-i18n handheld.suspend)")
     fi
     ;;
   starting)
-    choices=("$cancel" "$recovery")
+    choices=($'cancel\t'"$(omarchy-i18n handheld.cancelSteamLaunch)" $'recovery\t'"$(omarchy-i18n handheld.recoveryOptions)")
     ;;
   stopping)
     notify "$(omarchy-i18n handheld.returningToDesktop)" "$(omarchy-i18n handheld.steamMayBeFinishingUp)"
@@ -664,22 +657,22 @@ menu() {
     ;;
   esac
 
-  choose Handheld "${choices[@]}" || return
+  selection=$(pick_value Handheld '' "${choices[@]}") || return
 
   case "$selection" in
-  "$steam")
+  steam)
     session_action "$(omarchy-i18n handheld.couldNotOpenSteam)" start fullscreen
     ;;
-  "$signin") open_steam_signin ;;
-  "$gamescope") gamescope_menu ;;
-  "$desktop")
+  signin) open_steam_signin ;;
+  gamescope) gamescope_menu ;;
+  desktop)
     session_action "$(omarchy-i18n handheld.couldNotReturnToDesktop)" stop
     ;;
-  "$suspend") suspend_menu ;;
-  "$cancel") cancel_startup ;;
-  "$recovery") recovery_menu ;;
-  "$settings") settings_menu ;;
-  "$repair") repair_menu ;;
+  suspend) suspend_menu ;;
+  cancel) cancel_startup ;;
+  recovery) recovery_menu ;;
+  settings) settings_menu ;;
+  repair) repair_menu ;;
   esac
 }
 

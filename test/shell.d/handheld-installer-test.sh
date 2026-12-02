@@ -49,16 +49,21 @@ fi
 SH
 cat >"$release/libexec/session" <<'SH'
 #!/bin/bash
-[[ $1 == "status" ]] || exit 2
-printf '%s\n' "${TEST_MODE:-desktop}"
+case $1 in
+  status) printf '%s\n' "${TEST_MODE:-desktop}" ;;
+  recoverable) printf '%s\n' "$2" ;;
+  recover) printf '%s\n' "$2" >"$XDG_RUNTIME_DIR/recovered" ;;
+  *) exit 2 ;;
+esac
 SH
 cp -- "$ROOT/bin/omarchy-cmd-present" "$fixture/bin/"
 cp -- "$ROOT/bin/omarchy-update-lock" "$fixture/bin/"
+cp -- "$ROOT/bin/omarchy-i18n" "$fixture/bin/"
 cat >"$fixture/bin/omarchy" <<'SH'
 #!/bin/bash
 exit 0
 SH
-for helper in omarchy-hw-x86 omarchy-menu-select omarchy-shell omarchy-notification-send omarchy-i18n; do
+for helper in omarchy-hw-x86 omarchy-menu-select omarchy-shell omarchy-notification-send; do
   cp -- "$fixture/bin/omarchy" "$fixture/bin/$helper"
 done
 cat >"$fixture/bin/systemctl" <<'SH'
@@ -264,6 +269,25 @@ first=$(readlink -f -- "$store/current")
 [[ $(readlink -- "$desktop") == "$store/current/share/applications/omarchy-handheld.desktop" ]] || fail "desktop entry points elsewhere"
 "$launcher" status >"$fixture/out"
 grep -Fxq 'Mode: desktop' "$fixture/out" || fail "stable launcher did not invoke the installed release"
+
+# A language change while the confirmation is open must still act on the row the user saw.
+catalog=$fixture/localised/default/i18n
+mkdir -p "$catalog/fr"
+ln -s "$ROOT/default/i18n/"{en,locales.json,plural.jq} "$catalog/"
+printf '%s\n' '{"handheld.closeSteamAndGames":"Fermer Steam et les jeux ?","handheld.closeSteam":"Fermer Steam"}' >"$catalog/fr/cli.json"
+printf 'fr\n' >"$fixture/language"
+cat >"$fixture/bin/omarchy-menu-select" <<'SH'
+#!/bin/bash
+[[ $1 == "Fermer Steam et les jeux ?" && $3 == "Fermer Steam" ]] || { printf 'Unexpected recovery menu: %s\n' "$*" >&2; exit 2; }
+printf 'en\n' >"$OMARCHY_LANGUAGE_FILE"
+printf '%s\n' "$3"
+SH
+invocation=11111111222222223333333344444444
+OMARCHY_PATH="$fixture/localised" OMARCHY_LANGUAGE_FILE="$fixture/language" "$launcher" recover "$invocation" ||
+  fail "could not choose recovery in the French menu"
+[[ -f $XDG_RUNTIME_DIR/recovered && $(<"$XDG_RUNTIME_DIR/recovered") == "$invocation" ]] ||
+  fail "the translated recovery choice did not reach its Steam session"
+
 [[ -z $("$installer" --can-rollback 2>&1) ]] || fail "rollback probe produced output"
 if "$installer" --can-rollback; then
   fail "fresh installation offered rollback"

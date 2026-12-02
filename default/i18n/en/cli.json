@@ -733,5 +733,17 @@
   "handheld.openHandheldAndTryAgain": "Open Handheld and try again.",
   "handheld.openHandheldAndChoosePlayInSteam": "Open Handheld and choose Play in Steam.",
   "handheld.returnToTheOmarchyDesktopAndTryAgain": "Return to the Omarchy desktop and try again.",
-  "handheld.savedLabel": "%1 · Saved"
+  "handheld.savedLabel": "%1 · Saved",
+  "handheld.cannotCheckSteam": "Cannot determine whether Steam is running.",
+  "handheld.exitRunningSteam": "Steam is already running. Choose Steam menu > Exit, then try again.",
+  "handheld.savedControllerSkipped": "Saved controller type was skipped. Check Handheld settings.",
+  "handheld.openingSteam": "Opening Steam",
+  "handheld.recoveryHint": "Steam stuck? Tap for recovery.",
+  "handheld.openSteamDirectly": "Open Steam directly to keep playing.",
+  "handheld.couldNotCloseKeyboard": "The desktop keyboard could not be closed.",
+  "handheld.gamescopeClosed": "Gamescope closed",
+  "handheld.steamClosed": "Steam closed",
+  "handheld.fallbackHint": "%1. Open Handheld and choose Play in Steam.",
+  "handheld.reopenOnUnlockedDesktop": "Open Handheld again from your unlocked Omarchy desktop.",
+  "handheld.steamSetupHint": "Steam closed. Open Steam from the Omarchy menu to finish setup or try again."
 }

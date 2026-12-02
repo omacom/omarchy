@@ -195,7 +195,7 @@ find_missing_packages() {
 check_omarchy() {
   if ! type -P omarchy-cmd-present >/dev/null ||
     ! omarchy-cmd-present omarchy omarchy-hw-x86 omarchy-pkg-present pacman \
-      omarchy-menu-select omarchy-shell omarchy-notification-send; then
+      omarchy-menu-select omarchy-shell omarchy-notification-send omarchy-i18n; then
     die "This installer needs a working Omarchy installation. Run it from your Omarchy account."
   fi
 }

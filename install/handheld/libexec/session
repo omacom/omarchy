@@ -200,8 +200,8 @@ lock_session_action() {
 
 require_unused_steam() {
   local pids
-  pids=$(steam_pids) || fail 'Cannot determine whether Steam is running.'
-  [[ -z $pids ]] || fail 'Steam is already running. Choose Steam menu > Exit, then try again.'
+  pids=$(steam_pids) || fail "$(omarchy-i18n handheld.cannotCheckSteam)"
+  [[ -z $pids ]] || fail "$(omarchy-i18n handheld.exitRunningSteam)"
 }
 
 available_nested() {
@@ -243,7 +243,7 @@ prepare_controller() {
   # Both fresh Steam launch paths already hold the session lock. The input
   # helper rechecks that Steam is still closed and never opens a prompt here.
   if ! detail=$("$libexec/input" _apply-saved 2>&1); then
-    notify_failure 'Saved controller type was skipped. Check Handheld settings.' "$detail"
+    notify_failure "$(omarchy-i18n handheld.savedControllerSkipped)" "$detail"
   fi
 }
 
@@ -304,8 +304,8 @@ recovery_notice() {
   # Omarchy's own action cards can appear on a fullscreen display. Let this
   # one expire so the notification surface can step aside during play.
   timeout 2s omarchy-notification-send --app-name omarchy-action --transient -t 30000 -i input-gaming "$@" \
-    'Opening Steam' 'Steam stuck? Tap for recovery.' \
-    --action 'Recovery options' omarchy-handheld recover "$invocation" 2>/dev/null || :
+    "$(omarchy-i18n handheld.openingSteam)" "$(omarchy-i18n handheld.recoveryHint)" \
+    --action "$(omarchy-i18n handheld.recoveryOptions)" omarchy-handheld recover "$invocation" 2>/dev/null || :
 }
 
 recover_session() {
@@ -350,8 +350,8 @@ offer_fallback() (
     replacement=(--replace-id "$opening_notice")
   fi
   timeout 2s omarchy-notification-send --app-name omarchy-action --transient -t "$((fallback_lifetime * 1000))" -i input-gaming "${replacement[@]}" \
-    "$title" 'Open Steam directly to keep playing.' \
-    --action 'Play in Steam' omarchy-handheld fallback "$INVOCATION_ID" >/dev/null 2>&1
+    "$title" "$(omarchy-i18n handheld.openSteamDirectly)" \
+    --action "$(omarchy-i18n handheld.playInSteam)" omarchy-handheld fallback "$INVOCATION_ID" >/dev/null 2>&1
 )
 
 require_fallback() {
@@ -426,7 +426,7 @@ start_session() {
   clear_fallback || return 1
   prepare_controller
   if [[ -x $libexec/keyboard ]] && systemctl --user is-active --quiet omarchy-handheld-keyboard.service; then
-    "$libexec/keyboard" hide || notify_failure 'The desktop keyboard could not be closed.'
+    "$libexec/keyboard" hide || notify_failure "$(omarchy-i18n handheld.couldNotCloseKeyboard)"
   fi
 
   script=$(realpath -e -- "$0") || fail 'Omarchy Handheld changed during launch. Open it again.'
@@ -480,11 +480,11 @@ notify_failure() {
 }
 
 gamescope_failure() {
-  local detail=$1 opening_notice=$2 title=${3:-Gamescope closed}
+  local detail=$1 opening_notice=$2 title=${3:-$(omarchy-i18n handheld.gamescopeClosed)}
   if offer_fallback "$opening_notice" "$title" 2>/dev/null; then
     printf '%s\n' "$detail" >&2
   else
-    notify_failure "$title. Open Handheld and choose Play in Steam." "$detail"
+    notify_failure "$(omarchy-i18n handheld.fallbackHint "$title")" "$detail"
   fi
   return 1
 }
@@ -513,14 +513,14 @@ run_gamescope() (
     gamescope --backend wayland --expose-wayland --steam --fullscreen "${display_args[@]}" -- "$script" _steam "$steam_result"; then
     gamescope_failure 'Gamescope exited unsuccessfully.' "$opening_notice"
   elif [[ -s $steam_result ]]; then
-    gamescope_failure 'Steam exited unsuccessfully.' "$opening_notice" 'Steam closed'
+    gamescope_failure 'Steam exited unsuccessfully.' "$opening_notice" "$(omarchy-i18n handheld.steamClosed)"
   fi
 )
 
 run_session() {
   local mode=$1 preset=$2 script=$3 details opening_notice=
   if ! details=$(require_desktop 2>&1 && printf '%s\n' "$desktop_session"); then
-    notify_failure 'Open Handheld again from your unlocked Omarchy desktop.' "$details"
+    notify_failure "$(omarchy-i18n handheld.reopenOnUnlockedDesktop)" "$details"
     return 1
   fi
   desktop_session=$details
@@ -546,7 +546,7 @@ run_steam() {
   fi
   if ! steam -gamepadui; then
     if [[ -z $steam_result ]] || ! printf 'failed\n' >"$steam_result"; then
-      notify_failure 'Steam closed. Open Steam from the Omarchy menu to finish setup or try again.' 'Steam exited unsuccessfully.'
+      notify_failure "$(omarchy-i18n handheld.steamSetupHint)" 'Steam exited unsuccessfully.'
     fi
     return 1
   fi
