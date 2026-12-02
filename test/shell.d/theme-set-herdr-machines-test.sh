@@ -196,10 +196,11 @@ mkdir -p "$fallback_home/.config/omarchy/themes/lock-test"
 touch "$SYNC_TEST/background.png"
 exec 8>"$fallback_home/.local/state/omarchy/omarchy-theme-set.lock"
 flock 8
-for command in omarchy-theme-set omarchy-theme-bg-set omarchy-theme-set-herdr-app omarchy-hyprland-window-transparency; do
+mkdir -p "$fallback_home/.t3/userdata"
+for command in omarchy-theme-set omarchy-theme-bg-set omarchy-theme-set-herdr-app omarchy-theme-set-t3code omarchy-hyprland-window-transparency; do
   case $command in
     omarchy-theme-bg-set) arguments=("$SYNC_TEST/background.png") ;;
-    omarchy-theme-set-herdr-app) arguments=() ;;
+    omarchy-theme-set-herdr-app|omarchy-theme-set-t3code) arguments=() ;;
     omarchy-hyprland-window-transparency) arguments=(transparent) ;;
     *) arguments=(lock-test) ;;
   esac
