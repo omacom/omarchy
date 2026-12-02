@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Pelancar Permainan RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1484,13 +1484,23 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Latar Belakang Dock"
+  "update.bootloader": {
+    "label": "Pemuat But Selamat",
+    "description": "Beralih kepada systemd-boot untuk Secure Boot"
   },
-  "appearance.dock.backdrop.off": {
-    "label": "Latar Belakang Mati"
+  "install.gaming.epic": {
+    "label": "Epic Games"
   },
-  "appearance.dock.backdrop.on": {
-    "label": "Latar Belakang Hidup"
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Latar Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock Jernih"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock Berkaca"
   }
 }

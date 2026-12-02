@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Запуск игр RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1484,13 +1484,23 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Подложка Dock"
+  "update.bootloader": {
+    "label": "Безопасный загрузчик",
+    "description": "Перейти на systemd-boot для Secure Boot"
   },
-  "appearance.dock.backdrop.off": {
-    "label": "Подложка выключена"
+  "install.gaming.epic": {
+    "label": "Epic Games"
   },
-  "appearance.dock.backdrop.on": {
-    "label": "Подложка включена"
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Фон Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Прозрачный Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Стеклянный Dock"
   }
 }

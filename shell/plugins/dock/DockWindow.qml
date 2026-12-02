@@ -60,7 +60,9 @@ PanelWindow {
     }
     return false
   }
-  readonly property bool backdrop: !!dock && (dock.backdrop === "on" || (dock.backdrop === "auto" && occupied))
+  // An autovision dock is glassy once its workspace has a window, and clear on
+  // the wallpaper of an empty one.
+  readonly property bool glassy: !!dock && (dock.background === "glassy" || (dock.background === "autovision" && occupied))
   readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
   readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
@@ -394,12 +396,11 @@ PanelWindow {
     onCleared: window.closeMenu()
   }
 
-  // The dock's icons stand bare on the wallpaper of an empty workspace, and
-  // once the workspace has a window they get a backdrop: a see-through shelf
-  // of the theme's background, which Hyprland blurs behind (the dock-glassy
-  // toggle, as for a glassy bar). The shelf can also be kept always or never.
-  // It goes by the workspace having a window and not by what the dock is
-  // over: any choice made by that was wrong on some window.
+  // A glassy dock stands its icons on a see-through shelf of the theme's
+  // background, which Hyprland blurs behind (the dock-glassy toggle, as for a
+  // glassy bar); a clear one leaves them bare on whatever is under them. An
+  // autovision dock goes by its workspace having a window and not by what the
+  // dock is over: any choice made by that was wrong on some window.
   //
   // The shelf belongs to the dock, and slides and dims with it. It wraps the
   // icons and not the slots the icons sit in, so it is slim and stands clear
@@ -413,15 +414,16 @@ PanelWindow {
 
     id: shelf
 
-    // The window that brings the shelf can also send the dock off, and the
-    // shelf would flash onto it as it left. A dock on its way out stays as it
-    // was, and has the shelf the next time it comes. Asked once everything
-    // the window changes has settled, in whichever order the bindings update.
+    // The window that makes an autovision dock glassy can also send the dock
+    // off, and the shelf would flash onto it as it left. A dock on its way out
+    // stays as it was, and has the shelf the next time it comes. Asked once
+    // everything the window changes has settled, in whichever order the
+    // bindings update.
     property bool on: false
     readonly property bool leaving: window.tucked && body.tuck < body.tuckTarget
 
     function place() {
-      if (!(window.backdrop && leaving)) on = window.backdrop
+      if (!(window.glassy && leaving)) on = window.glassy
     }
 
     onLeavingChanged: place()
@@ -429,7 +431,7 @@ PanelWindow {
 
     Connections {
       target: window
-      function onBackdropChanged() { Qt.callLater(shelf.place) }
+      function onGlassyChanged() { Qt.callLater(shelf.place) }
     }
 
     visible: on && window.present && body.tuck < window.slotSize + window.gap
@@ -919,14 +921,14 @@ PanelWindow {
       }
 
       PopupMenuRow {
-        id: backdropRow
+        id: backgroundRow
         visible: window.settingsMenu
-        text: Commons.I18n.t("dock.backdrop")
+        text: Commons.I18n.t("dock.background")
         submenu: true
         submenuBefore: window.submenuBefore
-        highlighted: window.openSubmenu === "backdrop"
-        onHoveredChanged: if (hovered) window.openSubmenu = "backdrop"
-        onTriggered: window.openSubmenu = "backdrop"
+        highlighted: window.openSubmenu === "background"
+        onHoveredChanged: if (hovered) window.openSubmenu = "background"
+        onTriggered: window.openSubmenu = "background"
       }
 
       PopupMenuRow {
@@ -975,7 +977,7 @@ PanelWindow {
     readonly property Item row: window.openSubmenu === "position" ? positionRow
       : window.openSubmenu === "layout" ? layoutRow
       : window.openSubmenu === "visibility" ? visibilityRow
-      : window.openSubmenu === "backdrop" ? backdropRow
+      : window.openSubmenu === "background" ? backgroundRow
       : null
 
     visible: menu.visible && window.settingsMenu && !!row
@@ -1047,16 +1049,16 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["auto", Commons.I18n.t("dock.backdropAuto")], ["on", Commons.I18n.t("dock.backdropOn")], ["off", Commons.I18n.t("dock.backdropOff")]]
+        model: [["autovision", Commons.I18n.t("dock.backgroundAutovision")], ["glassy", Commons.I18n.t("dock.backgroundGlassy")], ["none", Commons.I18n.t("dock.backgroundClear")]]
 
         delegate: PopupMenuRow {
           required property var modelData
 
-          visible: window.openSubmenu === "backdrop"
+          visible: window.openSubmenu === "background"
           text: modelData[1]
-          checked: !!window.dock && window.dock.backdrop === modelData[0]
+          checked: !!window.dock && window.dock.background === modelData[0]
           onTriggered: {
-            Util.execDetached("omarchy-dock backdrop " + modelData[0])
+            Util.execDetached("omarchy-dock background " + modelData[0])
             window.closeMenu()
           }
         }

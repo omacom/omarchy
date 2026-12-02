@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "لانچر بازی RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1484,13 +1484,23 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "پس‌زمینهٔ Dock"
+  "update.bootloader": {
+    "label": "بوت‌لودر امن",
+    "description": "تغییر به systemd-boot برای Secure Boot"
   },
-  "appearance.dock.backdrop.off": {
-    "label": "پس‌زمینه خاموش"
+  "install.gaming.epic": {
+    "label": "Epic Games"
   },
-  "appearance.dock.backdrop.on": {
-    "label": "پس‌زمینه روشن"
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "پس‌زمینه Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock شفاف"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock شیشه‌ای"
   }
 }

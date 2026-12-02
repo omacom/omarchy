@@ -249,17 +249,17 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock Backdrop"
+  "appearance.dock.background": {
+    "label": "Dock Background"
   },
-  "appearance.dock.backdrop.auto": {
-    "label": "Backdrop Auto"
+  "appearance.dock.background.autovision": {
+    "label": "Autovision Dock"
   },
-  "appearance.dock.backdrop.off": {
-    "label": "Backdrop Off"
+  "appearance.dock.background.clear": {
+    "label": "Clear Dock"
   },
-  "appearance.dock.backdrop.on": {
-    "label": "Backdrop On"
+  "appearance.dock.background.glassy": {
+    "label": "Glassy Dock"
   },
   "appearance.dock.position": {
     "label": "Dock Position"
@@ -975,6 +975,9 @@
   "install.gaming.steam": {
     "label": "Steam"
   },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
   "install.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -1003,7 +1006,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch Game Launcher"
@@ -1309,6 +1312,9 @@
   "remove.gaming.steam": {
     "label": "Steam"
   },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
   "remove.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -1334,7 +1340,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.gaming.vibes": {
     "label": "Game Vibes Game"
@@ -1411,6 +1417,10 @@
   },
   "update.omarchy": {
     "label": "Omarchy"
+  },
+  "update.bootloader": {
+    "label": "Secure Bootloader",
+    "description": "Move to systemd-boot for Secure Boot"
   },
   "update.channel": {
     "label": "Channel"

@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch játékindító"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1484,13 +1484,23 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock háttér"
+  "update.bootloader": {
+    "label": "Biztonságos rendszerbetöltő",
+    "description": "Áttérés systemd-bootra a Secure Boot érdekében"
   },
-  "appearance.dock.backdrop.off": {
-    "label": "Háttér ki"
+  "install.gaming.epic": {
+    "label": "Epic Games"
   },
-  "appearance.dock.backdrop.on": {
-    "label": "Háttér be"
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock háttere"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Átlátszó Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Üveges Dock"
   }
 }

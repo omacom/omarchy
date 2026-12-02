@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Launcher ng RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1484,13 +1484,23 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Backdrop ng Dock"
+  "update.bootloader": {
+    "label": "Ligtas na Bootloader",
+    "description": "Lumipat sa systemd-boot para sa Secure Boot"
   },
-  "appearance.dock.backdrop.off": {
-    "label": "Naka-off ang Backdrop"
+  "install.gaming.epic": {
+    "label": "Epic Games"
   },
-  "appearance.dock.backdrop.on": {
-    "label": "Naka-on ang Backdrop"
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Background ng Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Malinaw na Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Mala-salaming Dock"
   }
 }
