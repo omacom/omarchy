@@ -35,11 +35,11 @@ tiny
 [[ -f $state/tiny ]] || fail "Tiny turns on"
 grep -qx "omarchy-system reboot" "$log" || fail "Tiny reboots into itself"
 tiny take || fail "take succeeds while Tiny is on"
-for unit in app-@autostart omarchy-fcitx5 omarchy-sleep-lock; do
+for unit in app-@autostart omarchy-fcitx5 omarchy-crash-watch omarchy-sleep-lock; do
   grep -qx 'ConditionPathExists=!%t/omarchy-tiny' "$test_tmp/run/systemd/user/$unit.service.d/omarchy-tiny.conf" ||
     fail "Tiny keeps $unit off"
 done
-pass "Tiny lasts across logins and keeps autostarts and lock-on-sleep off"
+pass "Tiny lasts across logins and keeps autostarts, the crash watcher and lock-on-sleep off"
 
 # off from Tiny reboots into the desktop; from the desktop it doesn't.
 : >"$log"
@@ -67,9 +67,18 @@ grep -qx "omarchy-system logout" "$log" || fail "locking in Tiny signs out" "$(c
 pass "locking in Tiny signs out to the login screen"
 
 # Tiny's Hyprland config disables animations, Xwayland, startup_hold_layer,
-# shell shortcuts and user start-ups, and starts only Tiny's own commands.
+# shell shortcuts, dictation and user start-ups, and starts only Tiny's own
+# commands. A chosen dictation backend is installed here, so only Tiny keeps
+# its keys and its own Hyprland integration out.
 require_command lua
-OMARCHY_TINY=1 OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" lua - <<'LUA'
+mkdir -p "$test_tmp/home/.config/omarchy/defaults" "$test_tmp/home/.config/fakedict"
+echo fakedict >"$test_tmp/home/.config/omarchy/defaults/dictation"
+echo 'dictation_backend_loaded = true' >"$test_tmp/home/.config/fakedict/shortcuts.lua"
+for cmd in fakedict omarchy-dictation-fakedict; do
+  printf '#!/bin/bash\n' >"$mock_bin/$cmd"
+done
+chmod +x "$mock_bin"/*
+OMARCHY_TINY=1 OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/home/.config" PATH="$mock_bin:$PATH" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 local configs, start_fns, ran, binds = {}, {}, {}, {}
 local function proxy()
@@ -112,6 +121,9 @@ assert(hold == "", "Tiny clears startup_hold_layer")
 
 for _, b in ipairs(binds) do
   assert(not (type(b.d) == "table" and b.d.global), "Tiny binds no shell global shortcuts")
+  assert(not (type(b.d) == "table" and tostring(b.d.exec):find("omarchy-dictation", 1, true)), "Tiny binds no dictation keys")
 end
+assert(not o.dictation_installed(), "Tiny has no dictation to bind keys to")
+assert(not dictation_backend_loaded, "Tiny does not load the dictation backend's Hyprland integration")
 LUA
-pass "Tiny's Hyprland config disables shell shortcuts, animations, Xwayland, and startup hold"
+pass "Tiny's Hyprland config disables shell shortcuts, dictation, animations, Xwayland, and startup hold"
