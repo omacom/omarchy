@@ -2392,6 +2392,7 @@ Item {
 
           Text {
             text: Commons.I18n.t("bar.scaleMenuTitle")
+            textFormat: Text.PlainText
             color: Commons.Color.popups.text
             opacity: 0.7
             font.family: root.fontFamily
@@ -2418,6 +2419,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 x: Style.space(8)
                 text: modelData.label
+                textFormat: Text.PlainText
                 color: Commons.Color.popups.text
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.body
