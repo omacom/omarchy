@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Record dictation using Hex
-# omarchy:args=<start|stop|toggle|cancel>
+# omarchy:args=<start|stop|toggle|cancel|submit>
 
 # Hex's control commands exit 3 when no Hex is running and never launch it.
 not_running=3
@@ -88,5 +88,9 @@ case "${1:-}" in
       start
     fi
     ;;
-  *) echo "Usage: omarchy dictation hex <start|stop|toggle|cancel>" >&2; exit 1 ;;
+  submit)
+    echo "Hex does not support dictation submit. Use 'omarchy dictation stop' to finish recording." >&2
+    exit 1
+    ;;
+  *) echo "Usage: omarchy dictation hex <start|stop|toggle|cancel|submit>" >&2; exit 1 ;;
 esac

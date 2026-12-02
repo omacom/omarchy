@@ -302,6 +302,7 @@ end
 -- the key's raw release ends the hold too, and whichever comes first runs once.
 function o.bind_hold(keys, press_description, press, release_description, release, options)
   local held = false
+  local on_hold = options and options.on_hold
   local marker = hold_marker(keys)
   -- Mouse buttons and switches send no key event, so only the release bind ends those.
   local keyboard = not keys:find("mouse", 1, true) and not keys:find("switch:", 1, true)
@@ -327,6 +328,9 @@ function o.bind_hold(keys, press_description, press, release_description, releas
   local on_release
 
   local function on_press()
+    if on_hold and not held then
+      on_hold(true)
+    end
     held = true
     if keyboard then
       held_keys[on_release] = last_key
@@ -346,6 +350,9 @@ function o.bind_hold(keys, press_description, press, release_description, releas
     end
     if held then
       held = false
+      if on_hold then
+        on_hold(false)
+      end
       if marker then
         os.remove(marker)
       end
@@ -362,7 +369,9 @@ function o.bind_hold(keys, press_description, press, release_description, releas
 
   local press_options, release_options = {}, {}
   for key, value in pairs(options or {}) do
-    press_options[key], release_options[key] = value, value
+    if key ~= "on_hold" then
+      press_options[key], release_options[key] = value, value
+    end
   end
   -- Options that change when the press half fires would break the release half.
   for _, key in ipairs({ "repeating", "long_press", "click", "drag" }) do

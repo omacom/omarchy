@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Record dictation using Voxtype
-# omarchy:args=<start|stop|toggle|cancel>
+# omarchy:args=<start|stop|toggle|cancel|submit>
 
 # Voxtype stops on a signal and reports it a moment later. Wait for that, so a
 # cancel queued behind the stop doesn't find the recording running and discard it.
@@ -38,5 +38,9 @@ case "${1:-}" in
       voxtype record cancel
     fi
     ;;
-  *) echo "Usage: omarchy dictation voxtype <start|stop|toggle|cancel>" >&2; exit 1 ;;
+  submit)
+    echo "Voxtype does not support dictation submit. Use 'omarchy dictation stop' to finish recording." >&2
+    exit 1
+    ;;
+  *) echo "Usage: omarchy dictation voxtype <start|stop|toggle|cancel|submit>" >&2; exit 1 ;;
 esac

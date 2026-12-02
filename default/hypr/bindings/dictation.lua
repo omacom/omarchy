@@ -25,21 +25,86 @@ function o.dictation_installed()
   return backend ~= nil and not o.cmd_missing(backend)
 end
 
-if o.dictation_installed() then
-  local left_shift = "code:50"
-  local function toggle_dictation()
-    -- A Shift tap under the held Alt stops apps focusing their menu bar on its release.
-    hl.dispatch(hl.dsp.send_key_state({ mods = "ALT", key = left_shift, state = "down" }))
-    hl.dispatch(hl.dsp.send_key_state({ mods = "ALT", key = left_shift, state = "up" }))
-    hl.exec_cmd("omarchy-dictation toggle")
+local function submit_supported(backend)
+  local file = io.open(paths.omarchy_path .. "/default/omarchy/dictation-submit", "r")
+  if not file then
+    return false
   end
 
-  o.bind_commands[toggle_dictation] = "omarchy-dictation toggle"
-  o.bind("ALT + SPACE", "Toggle dictation", toggle_dictation)
+  for name in file:lines() do
+    if name == backend then
+      file:close()
+      return true
+    end
+  end
+  file:close()
+  return false
+end
+
+local SEND_KEY_MAX = 64
+
+-- One keysym, since the hold key's own modifier is already in the mask.
+local function send_chord()
+  local path = paths.config_home .. "/omarchy/defaults/dictation-send"
+  local file = io.open(path, "r")
+  if not file then
+    return nil
+  end
+
+  local line = file:read(SEND_KEY_MAX + 1)
+  file:close()
+  local key = line and #line <= SEND_KEY_MAX and line:gsub("\n$", ""):match("^[A-Za-z0-9][A-Za-z0-9_]*$")
+  local upper = key and key:upper()
+  if not key or upper == "ALL" or upper == "CATCHALL" or upper == "ALT_R" or upper == "ISO_LEVEL3_SHIFT" then
+    print("Ignoring " .. path .. ": expected one keysym such as space, got " .. string.format("%q", line or ""))
+    return nil
+  end
+
+  return key
+end
+
+if o.dictation_installed() then
+  local space_held = false
+  local left_shift = "code:50"
+  local function toggle_dictation()
+    -- Hyprland can match both binds. While Space is armed, only submit.
+    if not space_held then
+      -- A Shift tap under the held Alt stops apps focusing their menu bar on its release.
+      hl.dispatch(hl.dsp.send_key_state({ mods = "ALT", key = left_shift, state = "down" }))
+      hl.dispatch(hl.dsp.send_key_state({ mods = "ALT", key = left_shift, state = "up" }))
+      hl.exec_cmd("omarchy-dictation toggle")
+    end
+  end
+
   -- A modifier's mask changes between its press and release. Match the keysym
   -- independently of that mask.
   local hold = { ignore_mods = true }
   local keys = { "ALT + Alt_R" }
+
+  local send_key = send_chord()
+  if send_key and submit_supported(default_dictation()) then
+    local submit = "omarchy-dictation submit"
+    local function send_action()
+      hl.exec_cmd(submit)
+    end
+    o.bind_commands[send_action] = submit
+    local send_bind = hl.bind(send_key, send_action, { description = "Submit dictation", ignore_mods = true })
+    send_bind:set_enabled(false)
+
+    local sends_with_space = send_key:upper() == "SPACE"
+    hold.on_hold = function(active)
+      -- Personal config can unbind the send key and expire its handle.
+      if tostring(send_bind) ~= "HL.Keybind(expired)" then
+        send_bind:set_enabled(active)
+        space_held = sends_with_space and active
+      else
+        space_held = false
+      end
+    end
+  end
+
+  o.bind_commands[toggle_dictation] = "omarchy-dictation toggle"
+  o.bind("ALT + SPACE", "Toggle dictation", toggle_dictation)
 
   -- Where Right Alt types characters as AltGr, it records only once held alone
   -- past the repeat delay, which any other key cancels. Hyprland resolves binds
