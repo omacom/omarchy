@@ -319,6 +319,37 @@ check(rule_for("eDP-1", panel).scale == 1.5 and rule_for("eDP-1", panel).cm == "
 ' || fail "a panel connected later gets EDID color"
 pass "a rule for every monitor stays a fallback for Apple displays"
 
+# EDID color the wrapper gives maps sRGB into the display'"'"'s gamut without
+# turning on wide-gamut signalling: Hyprland labels the edid preset BT.2020.
+# A cm or supports_wide_color set in monitors.lua is left as chosen, and a
+# display swapped off a port doesn'"'"'t leave its setting on the port'"'"'s rule.
+run_lua "apple = true $wide_gamut"'
+plug("DP-2", "", { description = xdr })
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "DP-2", scale = 2 })
+check(rule_for("eDP-1", panel).supports_wide_color == -1, "turns off wide-gamut signalling for the panel'"'"'s EDID color")
+check(rule_for("DP-2", xdr).supports_wide_color == -1, "turns it off for an Apple display'"'"'s port rule")
+check(rule_for("DP-1", studio).supports_wide_color == -1, "turns it off for an Apple display'"'"'s copy")
+check(rule_for("DP-3", lg).supports_wide_color ~= -1, "leaves it alone for another monitor")
+hl.monitor({ output = "eDP-1", scale = 2, cm = "edid" })
+check(rule_for("eDP-1", panel).supports_wide_color ~= -1, "leaves it alone for a cm chosen for the port")
+hl.monitor({ output = "DP-2", supports_wide_color = 1 })
+check(rule_for("DP-2", xdr).cm == "edid" and rule_for("DP-2", xdr).supports_wide_color == 1, "keeps a supports_wide_color chosen in monitors.lua")
+hl.monitor({ output = "", cm = "edid" })
+check(rule_for("DP-1", studio).cm == "edid" and rule_for("DP-1", studio).supports_wide_color ~= -1, "leaves it alone for a cm chosen for every monitor")
+' || fail "EDID color the wrapper gives keeps wide-gamut signalling off"
+run_lua "apple = true $wide_gamut"'
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "DP-2", scale = 2 })
+plug("DP-2", "", { description = xdr })
+handlers["monitor.added"]({ name = "DP-2" })
+check(rule_for("DP-2", xdr).supports_wide_color == -1, "turns it off once an Apple display arrives")
+monitors[#monitors].description = lg
+handlers["monitor.added"]({ name = "DP-2" })
+check(rule_for("DP-2", lg).cm == "srgb" and rule_for("DP-2", lg).supports_wide_color ~= -1, "puts it back for another monitor on the port")
+' || fail "EDID color the wrapper gives keeps wide-gamut signalling off"
+pass "EDID color the wrapper gives keeps wide-gamut signalling off"
+
 run_lua "apple = false $wide_gamut"'
 hl.monitor({ output = "", mode = "preferred", scale = "auto" })
 hl.monitor({ output = "DP-2", scale = 2 })
