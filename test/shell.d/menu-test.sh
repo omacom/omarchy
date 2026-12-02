@@ -630,3 +630,108 @@ status=$(HOME="$titlebar_home" XDG_STATE_HOME= OMARCHY_PATH="$ROOT" "$ROOT/bin/o
 [[ $status == on ]] || fail "a missing titlebar flag reads as on when XDG_STATE_HOME is empty" "$status"
 rm -rf "$titlebar_home"
 pass "an empty XDG_STATE_HOME keeps the titlebar flag under the home directory"
+
+(
+source "$SHELL_TEST_DIR/fixtures/menu-selector-model/runner.sh"
+
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+mkdir -p "$scratch/bin" "$scratch/qt6" "$scratch/probe"
+# A private PATH keeps this test independent of installed Qt.
+# The helper only needs cat; the runner executables below are private stubs.
+ln -s "$(command -v cat)" "$scratch/bin/cat"
+
+make_runner() {
+  local target="$1" major="$2" status="${3:-0}"
+  cat >"$target" <<SH
+#!/bin/bash
+printf '%s\\n' 'Config: Using QtTest library $major.0.0, Qt $major.0.0'
+exit $status
+SH
+  chmod +x "$target"
+}
+
+select_runner() {
+  PATH="$scratch/bin" find_qt6_qmltestrunner "$scratch/probe" "$scratch/qt6"
+}
+
+make_runner "$scratch/bin/qmltestrunner" 5
+make_runner "$scratch/bin/qmltestrunner6" 6
+selected=$(select_runner)
+[[ $selected == "$scratch/bin/qmltestrunner6" ]] || fail "versioned Qt 6 runner takes priority over unversioned Qt 5"
+pass "versioned Qt 6 runner takes priority over unversioned Qt 5"
+
+rm "$scratch/bin/qmltestrunner6"
+make_runner "$scratch/qt6/qmltestrunner" 6
+selected=$(select_runner)
+[[ $selected == "$scratch/qt6/qmltestrunner" ]] || fail "Qt 6 library-directory runner takes priority over unversioned Qt 5"
+pass "Qt 6 library-directory runner takes priority over unversioned Qt 5"
+
+rm "$scratch/qt6/qmltestrunner"
+make_runner "$scratch/bin/qmltestrunner" 6
+selected=$(select_runner)
+[[ $selected == "$scratch/bin/qmltestrunner" ]] || fail "unversioned runner is accepted when its Qt runtime is 6"
+pass "unversioned runner is accepted when its Qt runtime is 6"
+
+make_runner "$scratch/bin/qmltestrunner" 5
+if selected=$(select_runner); then
+  fail "Qt 5-only installations have no compatible runner" "$selected"
+fi
+pass "Qt 5-only installations have no compatible runner"
+
+make_runner "$scratch/bin/qmltestrunner6" 5
+make_runner "$scratch/bin/qmltestrunner" 6
+selected=$(select_runner)
+[[ $selected == "$scratch/bin/qmltestrunner" ]] || fail "a misleading versioned name is rejected by the runtime probe"
+pass "a misleading versioned name is rejected by the runtime probe"
+
+make_runner "$scratch/bin/qmltestrunner6" 6 1
+selected=$(select_runner)
+[[ $selected == "$scratch/bin/qmltestrunner" ]] || fail "an unloadable preferred runner falls through to a working Qt 6 runner"
+pass "an unloadable preferred runner falls through to a working Qt 6 runner"
+
+rm "$scratch/bin/qmltestrunner6" "$scratch/bin/qmltestrunner"
+if selected=$(select_runner); then
+  fail "missing optional Qt runners produce no selection" "$selected"
+fi
+pass "missing optional Qt runners produce no selection"
+
+)
+
+(
+
+fixture_dir=$(mktemp -d)
+trap 'rm -rf "$fixture_dir"' EXIT
+
+# Qt Quick Test is optional on headless CI; no Quickshell or compositor needed.
+source "$SHELL_TEST_DIR/fixtures/menu-selector-model/runner.sh"
+runner=$(find_qt6_qmltestrunner "$fixture_dir" || true)
+if [[ -z $runner ]]; then
+  skip "selector model runtime test requires optional Qt 6 qmltestrunner"
+  exit 0
+fi
+require_command node
+
+export SELECTOR_MODEL_FIXTURE_DIR="$fixture_dir"
+
+# Execute the production functions, rather than a copied JS implementation.
+# Only the desktop boundary (cursor reveal and result-file writing) is stubbed.
+node <<'JS'
+const fs = require('fs')
+const path = require('path')
+const source = fs.readFileSync(path.join(process.env.ROOT, 'shell/plugins/menu/Menu.qml'), 'utf8')
+const functions = ['rebuildDmenuDisplay', 'activateIndex', 'applyDmenuSelection'].map(name => {
+  const match = source.match(new RegExp(`^  function ${name}\\([^\\n]*\\) \\{[\\s\\S]*?^  \\}`, 'm'))
+  if (!match) throw new Error(`Cannot extract Menu.qml function ${name}`)
+  return match[0]
+}).join('\n\n')
+const template = fs.readFileSync(path.join(process.env.ROOT, 'test/shell.d/fixtures/menu-selector-model/tst_selector.qml'), 'utf8')
+fs.writeFileSync(path.join(process.env.SELECTOR_MODEL_FIXTURE_DIR, 'tst_selector.qml'), template.replace('// PRODUCTION_FUNCTIONS', functions))
+JS
+
+# The GTK platform theme can try to open a display even with offscreen selected.
+QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_QUICK_BACKEND=software \
+  "$runner" -input "$fixture_dir/tst_selector.qml"
+pass "selector production functions preserve Qt model rows, roles, selection, and batched signals"
+
+)

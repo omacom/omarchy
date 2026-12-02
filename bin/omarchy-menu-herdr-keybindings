@@ -265,7 +265,7 @@ END {
     if (output_mode == "records") {
       if (action == "switch_tab" && bindings[action] == "prefix+1..9") {
         for (tab = 1; tab <= 9; tab++) {
-          printf "%-32s → %s\t%d\t%s\n", tab, "Switch tab " tab, tab, bindings["prefix"]
+          printf "%-32s → %s\tprefix+%d\t%s\n", tab, "Switch tab " tab, tab, bindings["prefix"]
         }
         continue
       }

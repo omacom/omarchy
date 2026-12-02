@@ -640,6 +640,7 @@ cat <<'CONFIG'
 # prefix = "ctrl+b"
 # split_vertical = "prefix+v"
 # new_tab = "prefix+c"
+# switch_tab = "prefix+1..9"
 # navigate_pane_up = "k"
 CONFIG
 HERDR
@@ -665,6 +666,9 @@ CONFIG
 herdr_records=$(PATH="$herdr_stub_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --records --config "$herdr_config")
 [[ $herdr_records == *$'prefix+v\tctrl+space'* ]] || fail "Herdr records retain the configured prefix for dispatch" "$herdr_records"
 [[ $herdr_records != *navigate* ]] || fail "Herdr menu excludes navigation-only bindings" "$herdr_records"
+for tab in 1 9; do
+  [[ $herdr_records == *$'\tprefix+'"$tab"$'\tctrl+space'* ]] || fail "tab selection preserves the prefix" "$herdr_records"
+done
 herdr_selection=$(awk -F '\t' '$1 ~ /Split vertical$/ { print $1; exit }' <<<"$herdr_records")
 [[ -n $herdr_selection ]] || fail "Herdr menu exposes the split action as a selectable record" "$herdr_records"
 pass "Herdr menu records preserve configured chords and omit navigation-only actions"
