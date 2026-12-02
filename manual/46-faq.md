@@ -46,7 +46,7 @@ If _Print Settings_ asks you to unlock printer administration, use a local admin
 
 Choose _Add_, and give it a moment to look: a printer plugged in over USB, and most network printers, are found for you. If yours isn't in the list, pick _Network Printer > Internet Printing Protocol (ipp)_ and enter its address — the printer's own display or its web page will tell you what that is, usually something like `192.168.1.50` with a queue of `ipp/print`. _Forward_ then offers a driver, where a modern printer works best on the driverless _IPP Everywhere_ profile and an older one wants the model's own driver.
 
-If a discovered network printer fails to add with a CUPS error, make sure the printer is awake and try its direct device URI instead of the discovered entry. In _Add_, choose _Enter device URI_ and enter the protocol, hostname, port and queue path the printer advertises. Prefer a hostname that resolves, such as `printer.local`, over a numeric address that might change.
+If a discovered network printer fails to add with a CUPS error, make sure the printer is awake and try its direct device URI instead of the discovered entry. In _Add_, choose _Enter URI_ and paste the printer's full address into the _Enter device URI_ field. Prefer a hostname that resolves, such as `printer.local`, over a numeric address that might change.
 
 Keep `ipps://` when it works. If the printer's `ipps://` endpoint fails but you have confirmed that it also offers a working `ipp://` endpoint, you can use the latter on a trusted local network. Plain IPP does not guarantee encryption. If the wizard keeps selecting the failing discovered endpoint, you can add a modern IPP Everywhere printer directly from a terminal:
 
