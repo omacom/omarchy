@@ -365,6 +365,33 @@ HOME="$test_tmp/home" OMARCHY_TEST_WEBAPP_LOG="$test_tmp/webapp.log" PATH="$test
   fail "tailscale install adds the admin console web app when the bar plugin cannot be enabled"
 pass "tailscale install finishes without a desktop session"
 
+# Re-running with a saved non-root operator passes --operator="$USER" to tailscale up
+# so setup completes through Taildrop and web app installation.
+cat >"$test_tmp/bin/sudo" <<'STUB'
+#!/bin/bash
+if [[ $1 == "tailscale" && $2 == "up" ]]; then
+  for arg in "${@:3}"; do
+    [[ $arg == "--operator=$OMARCHY_TEST_TAILSCALE_OPERATOR" ]] && exit 0
+  done
+  exit 1
+fi
+exit 0
+STUB
+printf '#!/bin/bash\necho "systemctl $*" >>"$OMARCHY_TEST_INSTALL_LOG"\n' >"$test_tmp/bin/systemctl"
+printf '#!/bin/bash\necho "webapp $1" >>"$OMARCHY_TEST_INSTALL_LOG"\n' >"$test_tmp/bin/omarchy-webapp-install"
+chmod +x "$test_tmp/bin"/*
+: >"$test_tmp/install-operator.log"
+
+HOME="$test_tmp/home" USER=omarchy-test OMARCHY_TEST_TAILSCALE_OPERATOR=omarchy-test \
+  OMARCHY_TEST_INSTALL_LOG="$test_tmp/install-operator.log" PATH="$test_tmp/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-install-service-tailscale" >/dev/null 2>&1 ||
+  fail "tailscale install succeeds when a non-root operator is already saved"
+grep -Fxq "systemctl --user enable --now omarchy-tailscale-receive.service" "$test_tmp/install-operator.log" ||
+  fail "tailscale install enables Taildrop when a non-root operator is already saved" "$(<"$test_tmp/install-operator.log")"
+grep -Fxq "webapp Tailscale" "$test_tmp/install-operator.log" ||
+  fail "tailscale install adds the web app when a non-root operator is already saved" "$(<"$test_tmp/install-operator.log")"
+pass "tailscale install passes --operator to tailscale up for saved non-root operators"
+
 # Cancelling or failing sudo aborts before disconnecting Tailscale or tearing down services/UI.
 printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/sudo"
 for command in tailscale systemctl omarchy-pkg-drop omarchy-plugin-disable omarchy-webapp-remove; do
