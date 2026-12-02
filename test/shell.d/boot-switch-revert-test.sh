@@ -1290,6 +1290,29 @@ confirm || true
 [[ ! -e $test_tmp/store/state && $(cat "$test_tmp/etc/kernel/cmdline") == theirs ]] || fail "and the next run finishes it" "$(tail -3 "$test_tmp/fw/confirm.log")"
 pass "a write that doesn't sync isn't renamed or counted, and a rollback stops before its store goes"
 
+# A rollback that can't remove what the switch wrote (a read-only ESP) keeps
+# its records and resumes; boot-sync's loader.conf temporary a cut left goes
+# by its journal before the store does.
+limine_return() {
+  reboot
+  echo boot-limine >"$test_tmp/fw/boot-id"
+  echo 0001 >"$test_tmp/fw/current"; set_var BootCurrent 0001 "$GLOBAL_GUID"
+  limine_vars
+  set_var LoaderDevicePartUUID "${PARTUUID^^}"
+  run 'record_attempt' 2>/dev/null
+}
+new_machine
+limine_return
+: >"$test_tmp/esp/loader/loader.conf.Ab12Cd"
+echo "$test_tmp/esp/loader/loader.conf.Ab12Cd" >"$test_tmp/store/loader-conf-tmp"
+run 'rm() { [[ $* == *"$ESP/loader/loader.conf" ]] && return 1; command rm "$@"; }; confirm' >/dev/null 2>&1 || true
+[[ -f $test_tmp/store/state && -f $test_tmp/rollback/record && -f $test_tmp/esp/loader/loader.conf ]] ||
+  fail "a rollback that can't remove the switch's files keeps its store and record" "$(ls "$test_tmp" "$test_tmp/esp/loader")"
+confirm || true
+[[ ! -e $test_tmp/store/state && ! -e $test_tmp/esp/loader/loader.conf && ! -e $test_tmp/esp/loader/loader.conf.Ab12Cd ]] ||
+  fail "the next run finishes it, boot-sync's journaled temporary included" "$(ls -a "$test_tmp/esp/loader" 2>&1)"
+pass "a rollback that can't remove what the switch wrote resumes later, and removes boot-sync's journaled loader.conf temporary"
+
 # An update while the firmware refused the rebuilt image's one-time boot: the
 # new image (a new generation) is armed, proves itself, becomes the default
 # and the proved generation, and the switch tidies with pacman open.

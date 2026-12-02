@@ -607,30 +607,33 @@ fallback_ours() {
 # loader.conf becomes SOURCE's content through a temporary file beside it,
 # created fresh and named in the store before anything is written into it; a
 # cut's leftover goes at the next write. A sync that fails stops it.
+# Every step is checked by itself: callers use ||, which turns errexit off in
+# here, and a copy cut short on a full ESP must never replace a working one.
 commit_loader_conf() {
   local source=$1 conf=$ESP/loader/loader.conf tmp old journal=$STORE/loader-conf-tmp
   if [[ -f $journal ]]; then
-    old=$(<"$journal")
-    if [[ $old == "$conf".* ]]; then rm -f "$old"; fi
-    rm -f "$journal"
+    old=$(<"$journal") || return 1
+    if [[ $old == "$conf".* ]]; then rm -f "$old" || return 1; fi
+    rm -f "$journal" || return 1
   fi
   cmp -s "$source" "$conf" && return 0
-  mkdir -p "$(dirname "$conf")"
-  tmp=$(mktemp "$conf.XXXXXX")
-  echo "$tmp" >"$journal"
+  mkdir -p "$(dirname "$conf")" || return 1
+  tmp=$(mktemp "$conf.XXXXXX") || return 1
+  echo "$tmp" >"$journal" || return 1
   sync "$journal" || return 1
-  cat "$source" >"$tmp"
+  cat "$source" >"$tmp" || return 1
+  cmp -s "$source" "$tmp" || return 1
   sync "$tmp" || return 1
-  mv -f "$tmp" "$conf"
+  mv -f "$tmp" "$conf" || return 1
   sync "$(dirname "$conf")" || return 1
-  rm -f "$journal"
+  rm -f "$journal" || return 1
 }
 
 set_loader_editor_no() {
   [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} == "1" ]] && return 0
   local conf=$ESP/loader/loader.conf tmp
-  tmp=$(mktemp)
-  { grep -v '^editor ' "$conf" 2>/dev/null || true; echo "editor no"; } >"$tmp"
+  tmp=$(mktemp) || return 1
+  { grep -v '^editor ' "$conf" 2>/dev/null || true; echo "editor no"; } >"$tmp" || { rm -f "$tmp"; return 1; }
   commit_loader_conf "$tmp" || { rm -f "$tmp"; return 1; }
   rm -f "$tmp"
 }
@@ -807,6 +810,7 @@ render_secure_boot_entries() {
     done
     for file in "$BOOT"/EFI/Linux/omarchy-"$ns"-*.efi "$BOOT"/EFI/Linux/omarchy-"$ns"-*.efi.new; do
       [[ -e $file ]] || continue
+      [[ $file != *.new || -f $STORE/published/$(basename "${file%.new}").sha ]] || continue
       if [[ -n $oneshot && $(basename "$file") == "${oneshot%%@*}" ]]; then
         continue
       fi
@@ -942,6 +946,9 @@ cmd_sync() {
 
   for file in "$BOOT"/EFI/Linux/omarchy-"$ns"-*.efi "$BOOT"/EFI/Linux/omarchy-"$ns"-*.efi.new; do
     [[ -e $file ]] || continue
+    # A staging copy only where boot-sync journaled that image: anything else
+    # under a .new name (beside a proved copy, say) isn't its own.
+    [[ $file != *.new || -f $STORE/published/$(basename "${file%.new}").sha ]] || continue
     if [[ -z ${wanted[$(basename "$file")]:-} ]]; then
       rm -f "$file" "$STORE/published/$(basename "$file").key" "$STORE/published/$(basename "$file").sha"
       log "removed $(basename "$file")"
@@ -1029,8 +1036,8 @@ set_loader_default() {
     echo "$1" >"$STORE/pending-default"
     return 0
   fi
-  tmp=$(mktemp)
-  { grep -v '^default ' "$conf" 2>/dev/null || true; echo "default $1"; } >"$tmp"
+  tmp=$(mktemp) || return 1
+  { grep -v '^default ' "$conf" 2>/dev/null || true; echo "default $1"; } >"$tmp" || { rm -f "$tmp"; return 1; }
   commit_loader_conf "$tmp" || { rm -f "$tmp"; return 1; }
   rm -f "$tmp"
 }

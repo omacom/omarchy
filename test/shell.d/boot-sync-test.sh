@@ -853,7 +853,24 @@ out=$(env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1 OMARCHY_BOOT_STORE="$te
   bash -c 'source <(sed "/^case \${1:-} in\$/,\$d" "$1"); sync() { [[ $1 == */loader.conf.* ]] && return 1; command sync "$@"; }; set_loader_default bar.efi' _ "$ROOT/bin/omarchy-boot-sync" 2>&1) &&
   fail "a temporary loader.conf that doesn't sync stops the write"
 grep -qx 'default foo.efi' "$conf" || fail "and loader.conf stays as it was"
+# A copy cut short (a full ESP) never replaces a working loader.conf: the
+# callers use ||, so each step is checked by itself.
+out=$(env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1 OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
+  OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" \
+  bash -c 'source <(sed "/^case \${1:-} in\$/,\$d" "$1"); cat() { command head -c 5 "$@"; return 1; }; set_loader_default baz.efi || echo refused' _ "$ROOT/bin/omarchy-boot-sync" 2>&1)
+[[ $out == *refused* ]] && grep -qx 'default foo.efi' "$conf" || fail "a failed copy leaves loader.conf as it was" "$out $(cat "$conf")"
 pass "boot-sync writes loader.conf through a fresh temporary file it journals, and stops on a failed sync"
+
+# Handoff cleanup removes only staging copies boot-sync journaled: a .new
+# beside a proved copy isn't its own.
+new_machine
+sync_boot
+printf 'theirs\n' >"$test_tmp/esp/EFI/Linux/omarchy-$ns-proved-abc.efi.new"
+printf 'half\n' >"$test_tmp/esp/EFI/Linux/$(file_of live).new"
+sync_boot
+[[ -f $test_tmp/esp/EFI/Linux/omarchy-$ns-proved-abc.efi.new && ! -e $test_tmp/esp/EFI/Linux/$(file_of live).new ]] ||
+  fail "an unjournaled .new stays, a journaled one's staging copy goes" "$(ls "$test_tmp/esp/EFI/Linux")"
+pass "boot-sync removes only the staging copies it journaled"
 
 # Every image's digest is journaled before it is published, for a rolled-back
 # switch to recognise it by its bytes; pruning drops the journal with it.

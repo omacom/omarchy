@@ -480,7 +480,7 @@ own_recovery_reserve() {
 
 drop_recovery_reserve() {
   if own_recovery_reserve; then
-    rm -f "$(recovery_reserve)"
+    rm -f "$(recovery_reserve)" || return 1
   elif [[ -e $(recovery_reserve) ]]; then
     log "leaving $(recovery_reserve): it isn't the switch's reservation"
   fi
@@ -1451,21 +1451,22 @@ prune_rollback_dir() {
 replace_fallback() {
   local source=$1 dir tmp
   dir=$(dirname "$ESP/$FALLBACK")
-  drop_fallback_temp
+  drop_fallback_temp || return 1
   tmp=$(mktemp "$dir/omarchy-boot-switch.XXXXXX") || return 1
-  state_set fallback_tmp "$tmp"
+  state_set fallback_tmp "$tmp" || return 1
   cp "$source" "$tmp" || return 1
-  sync "$tmp" 2>/dev/null || true
+  cmp -s "$source" "$tmp" || return 1
+  sync "$tmp" || return 1
   # A rename that fails keeps the temporary file journaled for the next run.
   mv -f "$tmp" "$ESP/$FALLBACK" || return 1
-  sync "$dir" 2>/dev/null || true
+  sync "$dir" || return 1
   state_unset fallback_tmp
 }
 
 drop_fallback_temp() {
   local tmp
   tmp=$(state_get fallback_tmp)
-  [[ -n $tmp && $tmp == "$(dirname "$ESP/$FALLBACK")"/omarchy-boot-switch.* ]] && rm -f "$tmp"
+  if [[ -n $tmp && $tmp == "$(dirname "$ESP/$FALLBACK")"/omarchy-boot-switch.* ]]; then rm -f "$tmp" || return 1; fi
   state_unset fallback_tmp
 }
 
@@ -2179,7 +2180,7 @@ clear_stale_pacman_lock() { # [idle]
   ! pgrep -x pacman >/dev/null 2>&1 || return 1
   [[ -n $(state_get handoff_boot) ]] || return 1
   [[ ${1:-} == "idle" || $(state_get handoff_boot) != "$(boot_id)" ]] || return 1
-  rm -f "$PACMAN_LOCK"
+  rm -f "$PACMAN_LOCK" || return 1
   log "removed pacman's lock, left by the handoff's transaction, which a cut stopped"
 }
 
@@ -2462,7 +2463,7 @@ rollback_resume() {
     # Disabled while its unit file is still there to say what it enabled.
     drop_attempt_unit
     if [[ -f $STORE/state ]]; then
-      restore_owned_files || die "The rollback couldn't put back what the switch replaced; it resumes at the next boot."
+      restore_owned_files || die "The rollback couldn't put back or remove what the switch wrote; it resumes at the next boot."
     fi
     kv_set "$ROLLBACK/record" step store
     step=store
@@ -2824,8 +2825,8 @@ unprove() {
 
 set_default() {
   local conf=$ESP/loader/loader.conf
-  { grep -v '^default ' "$conf" 2>/dev/null || true; echo "default $1"; } >"$STORE/tmp-loader.conf"
-  put_file "$STORE/tmp-loader.conf" "$conf"
+  { grep -v '^default ' "$conf" 2>/dev/null || true; echo "default $1"; } >"$STORE/tmp-loader.conf" || die "loader.conf's new default couldn't be prepared."
+  put_file "$STORE/tmp-loader.conf" "$conf" || die "loader.conf couldn't be written."
   rm -f "$STORE/tmp-loader.conf"
   [[ $(effective_default) == "$1" ]] || die "loader.conf didn't keep its default."
 }
@@ -3047,11 +3048,11 @@ settle_and_forget() {
 remove_proved_copies() {
   local file name
   # Its copy in progress is journaled, and only that one goes.
-  drop_owned_temp
+  drop_owned_temp || return 1
   for file in "$BOOT"/EFI/Linux/omarchy-"$(head -c 8 "$MACHINE_ID_FILE")"-proved-*.efi; do
     [[ -f $file ]] || continue
     name=$(basename "$file" .efi)
-    [[ $(sha "$file") == "${name##*-proved-}"* ]] && rm -f "$file"
+    if [[ $(sha "$file") == "${name##*-proved-}"* ]]; then rm -f "$file" || return 1; fi
   done
   return 0
 }
@@ -3284,7 +3285,7 @@ write_owned() {
   else
     record_created "$path"
   fi
-  record_digest "$path" "$(sha "$source")"
+  record_digest "$path" "$(sha "$source")" || die "$path's digest couldn't be journaled."
   put_file "$source" "$path" || die "$path couldn't be written."
 }
 
@@ -3293,13 +3294,13 @@ write_owned() {
 # somebody else's file may already have. A cut's leftover goes by its record.
 put_file() { # source path
   local source=$1 path=$2 tmp
-  drop_owned_temp
-  mkdir -p "$(dirname "$path")"
+  drop_owned_temp || return 1
+  mkdir -p "$(dirname "$path")" || return 1
   tmp=$(mktemp "$(dirname "$path")/.omarchy-boot-switch.XXXXXX") || return 1
-  state_set owned_tmp "$tmp"
+  state_set owned_tmp "$tmp" || return 1
   if [[ -L $source ]]; then
     # A link (a /dev/null mask) replaces the reserved name as itself.
-    rm -f "$tmp"
+    rm -f "$tmp" || return 1
     cp -a "$source" "$tmp" || return 1
   elif [[ $path == "$ESP"/* || $path == "$BOOT"/* ]]; then
     # FAT keeps no owners or modes: a plain copy there.
@@ -3316,10 +3317,12 @@ put_file() { # source path
 }
 
 # A temporary file write_owned or replace_fallback journaled and a cut left.
+# These helpers are called under || and if, where errexit is off: each step
+# is checked by itself.
 drop_owned_temp() {
   local tmp
   tmp=$(state_get owned_tmp)
-  if [[ -n $tmp && $(basename "$tmp") == .omarchy-boot-switch.* ]]; then rm -f "$tmp"; fi
+  if [[ -n $tmp && $(basename "$tmp") == .omarchy-boot-switch.* ]]; then rm -f "$tmp" || return 1; fi
   state_unset owned_tmp
 }
 
@@ -3338,20 +3341,26 @@ mask_owned() {
 # publishing each, the proved copies by the digest in their names, then the
 # directories it left empty.
 restore_owned_files() {
-  local path digest copy key file
-  drop_owned_temp
-  drop_fallback_temp
+  local path digest copy key file old
+  drop_owned_temp || return 1
+  drop_fallback_temp || return 1
+  # boot-sync's loader.conf write a cut left, by its journal in the store.
+  if [[ -f $STORE/loader-conf-tmp ]]; then
+    old=$(<"$STORE/loader-conf-tmp") || return 1
+    if [[ $old == "$ESP/loader/loader.conf".* ]]; then rm -f "$old" || return 1; fi
+    rm -f "$STORE/loader-conf-tmp" || return 1
+  fi
   for path in $(state_get created_files); do
     [[ -e $path || -L $path ]] || continue
     digest=$(owned_digest "$path")
     if [[ -L $path ]]; then
-      [[ $(readlink "$path") == /dev/null ]] && rm -f "$path"
+      if [[ $(readlink "$path") == /dev/null ]]; then rm -f "$path" || return 1; fi
     elif [[ -z $digest ]]; then
       # Recorded, but the write never began: whatever is there isn't the
       # switch's.
       continue
     elif [[ $(sha "$path") == "$digest" ]] || { [[ $path == "$ESP/loader/loader.conf" ]] && grep -q '^# Written by omarchy-boot-switch' "$path"; }; then
-      rm -f "$path"
+      rm -f "$path" || return 1
     else
       log "leaving $path: it changed since the switch wrote it"
     fi
@@ -3372,7 +3381,7 @@ restore_owned_files() {
   for key in "$STORE"/published/omarchy-"$(head -c 8 "$MACHINE_ID_FILE")"-*.efi.sha; do
     [[ -f $key ]] || continue
     file=$(basename "$key" .sha)
-    rm -f "$BOOT/EFI/Linux/$file.new"
+    rm -f "$BOOT/EFI/Linux/$file.new" || return 1
     [[ -f $BOOT/EFI/Linux/$file ]] || continue
     # The journal names every version it may be: the one replaced, and the
     # one replacing it, until the replacement is in place.
@@ -3381,11 +3390,11 @@ restore_owned_files() {
     elif retained_by_limine "EFI/Linux/$file"; then
       log "leaving EFI/Linux/$file: Limine's menu names it"
     else
-      rm -f "$BOOT/EFI/Linux/$file"
+      rm -f "$BOOT/EFI/Linux/$file" || return 1
     fi
   done
-  remove_proved_copies
-  drop_recovery_reserve
+  remove_proved_copies || return 1
+  drop_recovery_reserve || return 1
   for path in "$ESP/EFI/systemd" "$BOOT/loader/credentials" "$BOOT/loader" "$ESP/loader"; do
     rmdir "$path" 2>/dev/null || true
   done
