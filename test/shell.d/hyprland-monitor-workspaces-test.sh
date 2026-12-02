@@ -173,6 +173,7 @@ hl = {
           world.active_window = spec.window:match("^address:(.+)$")
           world.focused = workspace_numbered(window.workspace).monitor
         elseif spec.workspace then
+          world.workspace_focuses = (world.workspace_focuses or 0) + 1
           local workspace = resolve(tonumber(spec.workspace))
           if spec.on_current_monitor and workspace.monitor ~= world.focused then
             local away = monitor_named(workspace.monitor)
@@ -339,7 +340,9 @@ world.handlers["hyprland.start"]()
 
 hl.dispatch(m.focus(3))
 check(shows("DP-1") == 13 and on(13) == "DP-1" and shows("eDP-1") == 1, "Super + 3 opens the focused monitor'"'"'s third workspace")
+local focus_requests = world.workspace_focuses
 hl.dispatch(m.focus(3))
+check(world.workspace_focuses == focus_requests, "a repeated workspace key sends no second focus request")
 check(shows("DP-1") == 13, "a repeated Super + 3 stays on the workspace it just opened")
 
 window("0xa", 13)

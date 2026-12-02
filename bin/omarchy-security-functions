@@ -60,6 +60,7 @@ omarchy_security_adopt_root() {
   local command_source
   command_source=$(/usr/bin/readlink -e -- "$1") || return 1
   case $command_source in
+    /usr/bin/*) OMARCHY_PATH="/usr/share/omarchy" ;;
     */bin/*) OMARCHY_PATH=${command_source%/bin/*} ;;
     *) return 1 ;;
   esac
