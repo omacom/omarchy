@@ -332,6 +332,27 @@ check(rule_for("eDP-1", panel).scale == 1.5 and rule_for("eDP-1", panel).cm == "
 ' || fail "a panel connected later gets EDID color"
 pass "a rule for every monitor stays a fallback for Apple displays"
 
+# A rule of the user's never shares a name with a copy, so neither merges into
+# the other: not one named exactly as a copy would be, in either order, nor
+# one with the space after "desc:".
+for output in "desc:Apple Computer Inc ProDisplayXDR" "desc: Apple Computer Inc ProDisplayXDR"; do
+  run_lua "apple = true $wide_gamut"'
+hl.monitor({ output = "", disabled = true })
+hl.monitor({ output = "'"$output"'", scale = 2 })
+hl.monitor({ output = "", transform = 1 })
+check(not rule_for("DP-2", xdr).disabled and rule_for("DP-2", xdr).transform == nil and rule_for("DP-2", xdr).scale == 2,
+  "keeps a rule loaded after the copy standing alone")
+check(rule_for("DP-1", studio).disabled and rule_for("DP-1", studio).transform == 1, "still copies the rule for every monitor")
+' || fail "a rule named like a copy stands alone when loaded after it ($output)"
+  run_lua "apple = true $wide_gamut"'
+hl.monitor({ output = "'"$output"'", scale = 2 })
+hl.monitor({ output = "", disabled = true, transform = 1 })
+check(not rule_for("DP-2", xdr).disabled and rule_for("DP-2", xdr).transform == nil and rule_for("DP-2", xdr).scale == 2,
+  "keeps a rule loaded before the copy standing alone")
+' || fail "a rule named like a copy stands alone when loaded before it ($output)"
+done
+pass "a rule of the user's never shares a name with a copy"
+
 # EDID color the wrapper gives maps sRGB into the display'"'"'s gamut without
 # turning on wide-gamut signalling: Hyprland labels the edid preset BT.2020.
 # A cm or supports_wide_color set in monitors.lua is left as chosen, and a
