@@ -1224,24 +1224,46 @@ tidy_boot
 [[ $(st tidy) == 1 ]] && grep -qx "default $LIVE" "$test_tmp/esp/loader/loader.conf" || fail "and its own boot then proves it" "$(st repair)"
 pass "a cut before the rebuilt image's one-time boot was armed arms it again at the next boot"
 
-# Firmware that won't take the rebuilt image's one-time boot fails it as its
-# boot would have: the proved copy stays the default, nothing is held, and an
-# update's new image gets a boot of its own; no boot retries the same write.
+# Firmware that won't take the rebuilt image's one-time boot hasn't failed
+# the image: the proved copy stays the default, nothing is held meanwhile, and
+# every boot arms it again; once the firmware takes it, its own boot proves it
+# and the switch tidies, with no new image needed.
 promoted_machine
 touch "$test_tmp/fw/oneshot-refused"
 confirm || true
 proved=$(st proved_file)
-[[ $(st phase) == active && $(st live_trial_failed) == 1 && $(st repair) == *"one-time boot"* ]] && grep -qx "default $proved" "$test_tmp/esp/loader/loader.conf" ||
-  fail "a refused one-time boot fails the rebuilt image" "$(st phase) $(st repair)"
-run 'hold_pacman' || fail "and holds nothing"
+[[ $(st phase) == active && $(st live_trial_refused) == 1 && -z $(st live_trial_failed) && -z $(st live_trial_armed) && $(st repair) == *"one-time boot"* ]] && grep -qx "default $proved" "$test_tmp/esp/loader/loader.conf" ||
+  fail "a refused one-time boot leaves the proved copy the default, the image not failed" "$(st phase) $(st repair)"
+run 'hold_pacman' || fail "and holds nothing meanwhile"
 reboot
 confirm || true
-[[ $(st live_trial_failed) == 1 && -z $(st live_trial_armed) ]] || fail "the next boot doesn't retry the same write"
+[[ $(st live_trial_refused) == 1 && -z $(st live_trial_failed) ]] || fail "a boot that wasn't the image's own doesn't fail it" "$(st repair)"
 rm "$test_tmp/fw/oneshot-refused"
-printf 'ours, rebuilt\n' >"$test_tmp/esp/EFI/Linux/$LIVE"
-run 'retrial' 2>/dev/null
-[[ $(st live_trial_armed) == 1 && -z $(st live_trial_failed) ]] || fail "an update's new image is armed" "$(st repair)"
-pass "a one-time boot the firmware refuses fails the rebuilt image, holding nothing, and an update retries"
+reboot
+confirm
+[[ $(st live_trial_armed) == 1 && -z $(st live_trial_refused) && -z $(st repair) ]] || fail "the next boot arms it again" "$(st repair)"
+tidy_boot
+[[ $(st tidy) == 1 ]] && grep -qx "default $LIVE" "$test_tmp/esp/loader/loader.conf" || fail "and its own boot proves it and the switch tidies" "$(st repair)"
+pass "a one-time boot the firmware refuses is armed again at later boots, holding nothing, and the same image then proves itself"
+
+# Every file the switch writes goes through a temporary file it creates fresh
+# and journals: the person's own PATH.new beside it survives, the Omarchy
+# defaults mask included.
+lroot=$test_tmp/limine-root2
+mkdir -p "$lroot/etc/default" "$lroot/etc/limine-entry-tool.d"
+printf 'KERNEL_CMDLINE[default]+=" quiet"\n' >"$lroot/etc/limine-entry-tool.d/omarchy-defaults.conf"
+printf 'KERNEL_CMDLINE[default]="root=PARTUUID=x rw"\n' >"$lroot/etc/default/limine"
+new_machine
+printf 'mine\n' >"$test_tmp/etc/cmdline.d/omarchy-defaults.conf.new"
+printf 'mine too\n' >"$test_tmp/etc/kernel/cmdline.new"
+OMARCHY_BOOT_LIMINE_ROOT=$lroot run 'limine-entry-tool() { echo "root=PARTUUID=x rw"; }; omarchy-boot-sync() { cat "$ETC/kernel/cmdline"; }; convert_cmdline' 2>/dev/null || fail "the conversion runs"
+[[ $(cat "$test_tmp/etc/cmdline.d/omarchy-defaults.conf.new") == mine && $(cat "$test_tmp/etc/kernel/cmdline.new") == "mine too" ]] &&
+  grep -q '^#' "$test_tmp/etc/cmdline.d/omarchy-defaults.conf" || fail "the person's .new files survive" "$(ls -a "$test_tmp/etc/cmdline.d")"
+[[ -z $(ls -a "$test_tmp/etc/cmdline.d" "$test_tmp/etc/kernel" | grep omarchy-boot-switch) && -z $(st owned_tmp) ]] || fail "and no temporary file stays"
+# One a cut left is removed by its record.
+run 'tmp=$(mktemp "$ETC/kernel/.omarchy-boot-switch.XXXXXX"); state_set owned_tmp "$tmp"; drop_owned_temp'
+[[ -z $(ls -a "$test_tmp/etc/kernel" | grep omarchy-boot-switch) ]] || fail "a cut's temporary file goes by its record"
+pass "the switch writes through fresh, journaled temporary files, never a fixed .new"
 
 # Everything that acts on the default or the one-time boot waits until the
 # switch has tidied, a failed rebuilt image included: snapshot restores,
@@ -2756,15 +2778,15 @@ pass "a rollback removes what the switch created, restores what it replaced, and
 # temporary copy, which goes too.
 new_esp
 run 'printf "ours\n" >"$1/new"
-  commit_new() { mv -f "$1.new" "$1"; [[ $1 == */owned-digests ]] || exit 1; }
+  mv() { command mv "$@"; [[ ${*: -1} == "$STORE"/* ]] || exit 1; }
   write_owned "$ESP/EFI/systemd/systemd-bootx64.efi" "$1/new"' 2>/dev/null || true
 [[ -f $test_tmp/esp/EFI/systemd/systemd-bootx64.efi ]] || fail "the cut came after the rename"
 run 'printf "ours\n" >"$1/new"
-  commit_new() { [[ $1 == */owned-digests ]] || exit 1; mv -f "$1.new" "$1"; }
+  mv() { [[ ${*: -1} == "$STORE"/* ]] || exit 1; command mv "$@"; }
   write_owned "$ESP/loader/loader.conf" "$1/new"' 2>/dev/null || true
-[[ -f $test_tmp/esp/loader/loader.conf.new ]] || fail "the cut came before the rename"
+[[ -n $(ls -a "$test_tmp/esp/loader" | grep '^\.omarchy-boot-switch\.') && ! -e $test_tmp/esp/loader/loader.conf ]] || fail "the cut came before the rename" "$(ls -a "$test_tmp/esp/loader")"
 run 'restore_owned_files' 2>/dev/null
-[[ ! -e $test_tmp/esp/EFI/systemd && ! -e $test_tmp/esp/loader/loader.conf.new ]] || fail "a rollback after either cut removes what the switch wrote" "$(cd "$test_tmp/esp" && find .)"
+[[ ! -e $test_tmp/esp/EFI/systemd && -z $(ls -a "$test_tmp/esp/loader" | grep '^\.omarchy-boot-switch\.') ]] || fail "a rollback after either cut removes what the switch wrote" "$(cd "$test_tmp/esp" && find .)"
 pass "a write cut before or after its rename is still recognised and removed by the rollback"
 
 # boot-sync's images go by the digest journaled before each was published;

@@ -1602,14 +1602,14 @@ switch_pending() {
 # A finished switch whose rebuilt live image failed its own boot: a new one
 # gets a boot of its own as soon as it is published.
 live_trial_waiting() {
-  [[ $(state_get format) == "2" && $(state_get phase) == "active" && -z $(state_get tidy) && -n $(state_get live_trial_failed) ]]
+  [[ $(state_get format) == "2" && $(state_get phase) == "active" && -z $(state_get tidy) && -n $(state_get live_trial_failed)$(state_get live_trial_refused) ]]
 }
 
 switch_finishing() {
   [[ $(state_get format) == "2" && -n $(state_get cleanup_step) ]] || return 1
   case $(state_get phase) in
   promoted) return 0 ;;
-  active) [[ -z $(state_get tidy) && -z $(state_get live_trial_failed) ]] ;;
+  active) [[ -z $(state_get tidy) && -z $(state_get live_trial_failed)$(state_get live_trial_refused) ]] ;;
   *) return 1 ;;
   esac
 }

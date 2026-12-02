@@ -59,7 +59,7 @@ refuse_while_finishing() {
   case $(switch_state phase) in
   promoted) ;;
   # A rebuilt live image that failed its own boot waits for a new one.
-  active) [[ -z $(switch_state tidy) && -z $(switch_state live_trial_failed) ]] || return 0 ;;
+  active) [[ -z $(switch_state tidy) && -z $(switch_state live_trial_failed)$(switch_state live_trial_refused) ]] || return 0 ;;
   *) return 0 ;;
   esac
   echo "The switch to systemd-boot is finishing. Reboot first, then rebuild." >&2

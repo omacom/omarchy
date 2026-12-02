@@ -1456,7 +1456,8 @@ replace_fallback() {
   state_set fallback_tmp "$tmp"
   cp "$source" "$tmp" || return 1
   sync "$tmp" 2>/dev/null || true
-  mv -f "$tmp" "$ESP/$FALLBACK"
+  # A rename that fails keeps the temporary file journaled for the next run.
+  mv -f "$tmp" "$ESP/$FALLBACK" || return 1
   sync "$dir" 2>/dev/null || true
   state_unset fallback_tmp
 }
@@ -2823,8 +2824,9 @@ unprove() {
 
 set_default() {
   local conf=$ESP/loader/loader.conf
-  { grep -v '^default ' "$conf" 2>/dev/null || true; echo "default $1"; } >"$conf.new"
-  commit_new "$conf"
+  { grep -v '^default ' "$conf" 2>/dev/null || true; echo "default $1"; } >"$STORE/tmp-loader.conf"
+  put_file "$STORE/tmp-loader.conf" "$conf"
+  rm -f "$STORE/tmp-loader.conf"
   [[ $(effective_default) == "$1" ]] || die "loader.conf didn't keep its default."
 }
 
@@ -2930,6 +2932,14 @@ housekeeping() {
       arm_live "$GEN_ENTRY"
       return 0
     fi
+    # Firmware that refused the one-time boot gets it again at every boot,
+    # holding nothing meanwhile, for whatever live image there is by then.
+    if [[ -n $(state_get live_trial_refused) ]]; then
+      OMARCHY_BOOT_SWITCH_SYNC=1 omarchy-boot-sync sync >/dev/null || return 1
+      read_generation && [[ -s $BOOT/EFI/Linux/$GEN_ENTRY ]] || return 1
+      arm_live "$GEN_ENTRY"
+      return 0
+    fi
     # Recorded, but a cut came before its one-time boot was armed and read back.
     if [[ -z $(state_get live_trial_armed) ]]; then
       arm_live "$entry"
@@ -2973,13 +2983,15 @@ arm_live() {
   [[ -z $(state_get live_trial_failed) ]] || proof_files_back
   state_unset live_trial_failed
   state_set live_trial_boot "$(boot_id)"
-  # A firmware that won't take the one-time boot fails the image as its boot
-  # would have: the proved copy stays the default and nothing is held, rather
-  # than every boot retrying the write with pacman held.
+  # Firmware that won't take or keep the one-time boot hasn't failed the
+  # image: it is armed again at the next boot, and nothing is held meanwhile.
   if ! bootctl set-oneshot "$entry" >/dev/null 2>&1 || [[ $(efivar_string LoaderEntryOneShot) != "$entry" ]]; then
-    fail_live "the firmware wouldn't keep a one-time boot of the live image $entry"
+    state_set live_trial_refused 1
+    state_set repair "the firmware wouldn't keep a one-time boot of the live image $entry; it is tried again at the next boot, and the image that booted before stays the default meanwhile"
+    log "$(state_get repair)"
     return 1
   fi
+  if [[ -n $(state_get live_trial_refused) ]]; then state_unset live_trial_refused repair; fi
   state_set live_trial_armed 1
   log "the live image $entry boots once at the next boot; the proved image stays the default until then"
 }
@@ -3001,7 +3013,7 @@ live_retry() {
 }
 
 live_trial_waiting() {
-  [[ $(state_get format) == "2" && $(phase) == "active" && -z $(state_get tidy) && -n $(state_get live_trial_failed) ]]
+  [[ $(state_get format) == "2" && $(phase) == "active" && -z $(state_get tidy) && -n $(state_get live_trial_failed)$(state_get live_trial_refused) ]]
 }
 
 # What a boot's proof needs from the boot before: kexec off from early in it,
@@ -3022,7 +3034,7 @@ drop_proof_files() {
 # verified, is active and holds nothing; then the switch's records go.
 settle_and_forget() {
   [[ -z $(state_get boot_order) ]] || settle_order || { state_set repair "the firmware didn't keep the boot order"; return 1; }
-  state_unset repair live_trial_entry live_trial_digest live_trial_kver live_trial_cmdline live_trial_boot live_trial_armed live_trial_failed boot_order limine_files limine_fallback limine_packages limine_route limine_route_was gen_kver gen_cmdline gen_key gen_digest init_boot promote_boot proved_key proved_digest proved_kver proved_cmdline proved_image handoff_boot armed attempt_boot kexec_boot fallback_needed
+  state_unset repair live_trial_entry live_trial_digest live_trial_kver live_trial_cmdline live_trial_boot live_trial_armed live_trial_failed live_trial_refused boot_order limine_files limine_fallback limine_packages limine_route limine_route_was gen_kver gen_cmdline gen_key gen_digest init_boot promote_boot proved_key proved_digest proved_kver proved_cmdline proved_image handoff_boot armed attempt_boot kexec_boot fallback_needed
 }
 
 # Proved copies are named after their own digest, so one is recognised by its
@@ -3269,9 +3281,40 @@ write_owned() {
     record_created "$path"
   fi
   record_digest "$path" "$(sha "$source")"
+  put_file "$source" "$path"
+}
+
+# SOURCE becomes PATH in one rename, through a file created fresh beside it
+# and journaled before it is written: never a fixed name (PATH.new) that
+# somebody else's file may already have. A cut's leftover goes by its record.
+put_file() { # source path
+  local source=$1 path=$2 tmp
+  drop_owned_temp
   mkdir -p "$(dirname "$path")"
-  cp "$source" "$path.new"
-  commit_new "$path"
+  tmp=$(mktemp "$(dirname "$path")/.omarchy-boot-switch.XXXXXX")
+  state_set owned_tmp "$tmp"
+  if [[ -L $source ]]; then
+    # A link (a /dev/null mask) replaces the reserved name as itself.
+    rm -f "$tmp"
+    cp -a "$source" "$tmp"
+  elif [[ $path == "$ESP"/* || $path == "$BOOT"/* ]]; then
+    # FAT keeps no owners or modes: a plain copy there.
+    cp "$source" "$tmp"
+  else
+    cp -a "$source" "$tmp"
+  fi
+  sync "$tmp" 2>/dev/null || true
+  mv -f "$tmp" "$path"
+  sync "$(dirname "$path")" 2>/dev/null || true
+  state_unset owned_tmp
+}
+
+# A temporary file write_owned or replace_fallback journaled and a cut left.
+drop_owned_temp() {
+  local tmp
+  tmp=$(state_get owned_tmp)
+  if [[ -n $tmp && $(basename "$tmp") == .omarchy-boot-switch.* ]]; then rm -f "$tmp"; fi
+  state_unset owned_tmp
 }
 
 # Creates a /dev/null mask, recorded first; one already there isn't the
@@ -3290,11 +3333,8 @@ mask_owned() {
 # directories it left empty.
 restore_owned_files() {
   local path digest copy key file
-  for path in $(state_get created_files) $(state_get replaced_files); do
-    digest=$(owned_digest "$path")
-    # Journaled before PATH.new was written, so it is this switch's copy.
-    [[ -f $path.new && -n $digest ]] && rm -f "$path.new"
-  done
+  drop_owned_temp
+  drop_fallback_temp
   for path in $(state_get created_files); do
     [[ -e $path || -L $path ]] || continue
     digest=$(owned_digest "$path")
@@ -3320,9 +3360,7 @@ restore_owned_files() {
       continue
     fi
     if [[ -e $copy || -L $copy ]]; then
-      # FAT keeps no owners or modes: a plain copy there.
-      if [[ $path == "$ESP"/* || $path == "$BOOT"/* ]]; then cp "$copy" "$path.new"; else cp -a "$copy" "$path.new"; fi
-      commit_new "$path"
+      put_file "$copy" "$path"
     fi
   done
   for key in "$STORE"/published/omarchy-"$(head -c 8 "$MACHINE_ID_FILE")"-*.efi.sha; do
@@ -3548,7 +3586,7 @@ hold_pacman() {
   # Promoted, the proved image boots first and the switch is one reboot from
   # handing over: a kernel transaction now would take its modules away.
   promoted) ;;
-  active) [[ -n $(state_get cleanup_step) && -z $(state_get tidy) && -z $(state_get live_trial_failed) ]] || return 0 ;;
+  active) [[ -n $(state_get cleanup_step) && -z $(state_get tidy) && -z $(state_get live_trial_failed)$(state_get live_trial_refused) ]] || return 0 ;;
   *) return 0 ;;
   esac
   [[ -z $(state_get tx) || ${OMARCHY_BOOT_HANDOFF:-} != "$(state_get tx)" ]] || return 0
