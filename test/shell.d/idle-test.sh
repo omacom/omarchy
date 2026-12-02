@@ -140,10 +140,16 @@ qml_fixture_scratch
 # The service runs its commands under `bash -lc`, and a login shell puts the
 # real ones back ahead of these stubs, which would lock and suspend this machine.
 printf '#!/bin/bash\n[[ ${1:-} == "-lc" ]] && shift && set -- -c "$@"\nexec /bin/bash "$@"\n' >"$QML_FIXTURE_TMP/bin/bash"
-for stub in systemctl omarchy-system-lock omarchy-system-wake omarchy-launch-screensaver pkill; do
+printf '#!/bin/bash\necho "$*" >>"$HOME/systemctl.log"\n' >"$QML_FIXTURE_TMP/bin/systemctl"
+printf '#!/bin/bash\necho false\n' >"$QML_FIXTURE_TMP/bin/omarchy-shell"
+for stub in omarchy-system-lock omarchy-system-wake omarchy-launch-screensaver pkill; do
   printf '#!/bin/bash\nexit 0\n' >"$QML_FIXTURE_TMP/bin/$stub"
 done
 chmod +x "$QML_FIXTURE_TMP/bin/"*
 
 # No session bus, so the inhibit helper leaves the desktop's own alone.
-DBUS_SESSION_BUS_ADDRESS="" run_qml_fixture idle-suspend "idle suspend outlives the lock and ends with the user's return" Commons
+DBUS_SESSION_BUS_ADDRESS="" run_qml_fixture idle-suspend "idle suspend outlives the lock, spares a returned user and re-arms after firing" Commons
+
+# Once from the deadline that fired after the lock; never from the one inside the screensaver grace.
+[[ $(<"$QML_FIXTURE_TMP/home/systemctl.log") == "suspend" ]] || fail "a fired suspend deadline runs systemctl suspend exactly once" "$(cat "$QML_FIXTURE_TMP/home/systemctl.log" 2>&1)"
+pass "a fired suspend deadline runs systemctl suspend exactly once"
