@@ -10,11 +10,11 @@
 --
 -- Every monitor rule goes through hl.monitor, from the config and from the
 -- bin/ commands' hyprctl eval alike, so wrap it. The rule for every monitor
--- ("") can't pick a cm per display, so it's copied for the built-in port and
--- the Apple displays' descriptions, which covers ones plugged in later.
--- Hyprland uses the last matching rule, so rules naming a monitor are
--- replayed after the copies and still win, and they're checked again when a
--- monitor they match is plugged in. A cm chosen in hypr/monitors.lua wins too:
+-- ("") can't pick a cm per display, so it's copied for the built-in panel's
+-- description and the Apple displays' descriptions, which covers ones plugged
+-- in later. Hyprland uses the last matching rule, so rules naming a monitor
+-- are replayed after the copies and still win, and they're checked again when
+-- a monitor they match is plugged in. A cm chosen in hypr/monitors.lua wins too:
 -- the panel's rules name the port and carry no cm, so they take the choice
 -- made for that port, for the monitor's description, or for every monitor.
 
@@ -48,17 +48,26 @@ local function wide_gamut(output, description)
   return false
 end
 
-local function built_in_ports()
-  local ports = {}
+-- The output a copy goes to. Hyprland merges calls for the same output into
+-- one rule, so a copy sent to a name from hypr/monitors.lua, like eDP-1, would
+-- become part of that rule: a disabled or transform for every monitor would
+-- stay on the panel after its own rule. Hyprland trims the space after "desc:"
+-- when it matches a description, so this matches the same displays under a
+-- name no rule of the user's has.
+local function copy_output(description)
+  return "desc: " .. description
+end
+
+-- The built-in panel is copied to by its description, known once it's
+-- connected; a panel that arrives later gets its copy then.
+local function panel_outputs()
+  local outputs = {}
   for _, monitor in ipairs(hl.get_monitors()) do
-    if (monitor.name or ""):match("^eDP%-") then
-      ports[#ports + 1] = monitor.name
+    if (monitor.name or ""):match("^eDP%-") and (monitor.description or "") ~= "" then
+      outputs[#outputs + 1] = copy_output(monitor.description)
     end
   end
-  if #ports == 0 then
-    ports[1] = "eDP-1"
-  end
-  return ports
+  return outputs
 end
 
 local function copy(rule, output, cm)
@@ -70,7 +79,8 @@ local function copy(rule, output, cm)
   return copied
 end
 
-local chosen, named, given = {}, {}, {}
+local chosen, named, given, copied = {}, {}, {}, {}
+local shared
 
 -- The connected monitors a rule is for: the one on its port, or every one
 -- whose description starts with the rule's.
@@ -135,6 +145,12 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64
     return monitor(copy(rule, rule.output, given[output]))
   end
 
+  -- Copies the rules for every monitor, merged as Hyprland merges them.
+  local function send_copy(output)
+    copied[output] = true
+    return monitor(copy(shared, output, shared.cm or "edid"))
+  end
+
   hl.monitor = function(rule)
     if type(rule) ~= "table" then
       return monitor(rule)
@@ -158,12 +174,16 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64
       return apply(entry)
     end
 
+    shared = shared or {}
+    for key, value in pairs(rule) do
+      shared[key] = value
+    end
     local result = apply(rule)
-    for _, port in ipairs(built_in_ports()) do
-      monitor(copy(rule, port, rule.cm or chosen[""] or "edid"))
+    for _, output in ipairs(panel_outputs()) do
+      send_copy(output)
     end
     for _, prefix in ipairs(apple_displays) do
-      monitor(copy(rule, "desc:" .. prefix, rule.cm or chosen[""] or "edid"))
+      send_copy(copy_output(prefix))
     end
     for _, earlier in ipairs(named) do
       apply(earlier)
@@ -174,7 +194,8 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64
   -- A rule loaded before its monitor was plugged in couldn't see which
   -- display it was for, so check again when one arrives. Hyprland moves a
   -- re-sent rule to the end, so once one changes, every rule after it is
-  -- re-sent too and the order that decides which wins stays the same.
+  -- re-sent too and the order that decides which wins stays the same. A
+  -- built-in panel connected after the rules loaded gets its copy first.
   hl.on("monitor.added", function(added)
     local name = added and added.name
     local description = ""
@@ -184,6 +205,12 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64
       end
     end
     local changed = false
+    for _, output in ipairs(shared and panel_outputs() or {}) do
+      if not copied[output] then
+        send_copy(output)
+        changed = true
+      end
+    end
     for _, rule in ipairs(named) do
       local prefix = rule.output:match("^desc:(.+)$")
       local matches = rule.output == name or (prefix and starts_with(description, prefix))

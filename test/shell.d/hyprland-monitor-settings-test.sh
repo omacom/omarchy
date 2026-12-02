@@ -152,7 +152,8 @@ pass "monitor settings leave monitors.lua alone until something is saved"
 # in; every other monitor gets Hyprland's default sRGB. A rule's own cm wins.
 # rule_for picks a monitor's rule the way Hyprland does: a call merges into the
 # output's existing rule, and the latest rule naming the port or matching the
-# description wins, else the latest rule for every monitor.
+# description wins, else the latest rule for every monitor. Like Hyprland, it
+# trims the description a rule matches.
 wide_gamut='
 o.shell_quote = function(value) return value end
 o.shell_succeeds = function() return apple end
@@ -170,7 +171,7 @@ function rule_for(name, description)
     rules[#rules + 1] = merged
   end
   for i = #rules, 1, -1 do
-    local desc = rules[i].output:match("^desc:(.+)$")
+    local desc = rules[i].output:match("^desc:%s*(.-)%s*$")
     if rules[i].output == name or (desc and description:sub(1, #desc) == desc) then return rules[i] end
   end
   for i = #rules, 1, -1 do
@@ -180,12 +181,13 @@ end
 xdr = "Apple Computer Inc ProDisplayXDR 0x0A110A08"
 studio = "Apple Computer Inc StudioDisplay 0x1114"
 lg = "LG Electronics LG HDR 4K 209NTUWDD710"
-plug("eDP-1", "", { description = "Apple Computer Inc Apple Panel 9201b950" })
+panel = "Apple Computer Inc Apple Panel 9201b950"
+plug("eDP-1", "", { description = panel })
 '
 run_lua "apple = true $wide_gamut"'
 hl.monitor({ output = "", mode = "preferred", scale = "auto" })
 -- Plugged in after the rules loaded, on any port.
-check(rule_for("eDP-1", "").cm == "edid", "gives the built-in panel EDID color")
+check(rule_for("eDP-1", panel).cm == "edid", "gives the built-in panel EDID color")
 check(rule_for("DP-1", xdr).cm == "edid" and rule_for("DP-1", xdr).scale == "auto", "gives a Pro Display XDR EDID color and the shared settings")
 check(rule_for("DP-4", studio).cm == "edid", "gives a Studio Display EDID color")
 check(rule_for("DP-2", lg).cm ~= "edid", "leaves another monitor on sRGB")
@@ -212,7 +214,7 @@ hl.monitor({ output = "desc:Apple Computer Inc ProDisplayXDR", cm = "dcip3" })
 hl.monitor({ output = "DP-2", scale = 2 })
 check(rule_for("DP-2", xdr).cm == "dcip3", "keeps the cm chosen for the description, got " .. tostring(rule_for("DP-2", xdr).cm))
 hl.monitor({ output = "", cm = "srgb" })
-check(rule_for("DP-1", studio).cm == "srgb" and rule_for("eDP-1", "").cm == "srgb", "keeps the cm chosen for every monitor")
+check(rule_for("DP-1", studio).cm == "srgb" and rule_for("eDP-1", panel).cm == "srgb", "keeps the cm chosen for every monitor")
 hl.monitor({ output = "", scale = 1.5 })
 check(rule_for("DP-1", studio).cm == "srgb", "keeps the cm chosen for every monitor through a later shared rule")
 ' || fail "port rules get EDID color only on Apple displays"
@@ -242,7 +244,7 @@ pass "port rules wait for their monitor"
 run_lua "apple = true $wide_gamut"'
 hl.monitor({ output = "", mode = "preferred", scale = "auto" })
 hl.monitor({ output = "desc:Apple Computer Inc Apple Panel", scale = 2 })
-check(rule_for("eDP-1", "Apple Computer Inc Apple Panel 9201b950").cm == "edid" and rule_for("eDP-1", "Apple Computer Inc Apple Panel 9201b950").scale == 2,
+check(rule_for("eDP-1", panel).cm == "edid" and rule_for("eDP-1", panel).scale == 2,
   "gives a description rule for the built-in panel EDID color")
 hl.monitor({ output = "desc:LG Electronics", scale = 1 })
 check(rule_for("DP-3", lg).cm == "srgb", "leaves a description rule for another monitor on sRGB")
@@ -277,10 +279,43 @@ hl.monitor({ output = "", mode = "preferred", scale = "auto" })
 hl.monitor({ output = "eDP-1", mode = "3456x2234@120" })
 hl.monitor({ output = "eDP-1", scale = 2 })
 hl.monitor({ output = "", mode = "preferred", scale = 1.5 })
-local rule = rule_for("eDP-1", "Apple Computer Inc Apple Panel 9201b950")
+local rule = rule_for("eDP-1", panel)
 check(rule.mode == "3456x2234@120" and rule.scale == 2 and rule.cm == "edid", "keeps an earlier mode through a later rule for every monitor")
 ' || fail "replayed port rules keep every field"
 pass "replayed port rules keep every field"
+
+# A rule for every monitor stays a fallback for the panel and the Apple
+# displays: their own rules stand alone, in either order, as Hyprland keeps
+# them, and still get EDID color. A panel connected after the rules loaded
+# gets the copy then, ahead of its own rule.
+run_lua "apple = true $wide_gamut"'
+hl.monitor({ output = "", disabled = true })
+hl.monitor({ output = "eDP-1", mode = "preferred", scale = 2 })
+check(not rule_for("eDP-1", panel).disabled and rule_for("eDP-1", panel).cm == "edid", "keeps the panel on with its own rule loaded after")
+hl.monitor({ output = "desc:Apple Computer Inc ProDisplayXDR", scale = 2 })
+hl.monitor({ output = "", transform = 1 })
+check(rule_for("eDP-1", panel).transform == nil and rule_for("eDP-1", panel).scale == 2, "keeps a later rule for every monitor off the panel'"'"'s rule")
+check(not rule_for("DP-2", xdr).disabled and rule_for("DP-2", xdr).transform == nil and rule_for("DP-2", xdr).cm == "edid",
+  "keeps an Apple display'"'"'s description rule standing alone")
+check(rule_for("DP-1", studio).disabled and rule_for("DP-1", studio).cm == "edid", "still copies the rule for every monitor to the Apple displays")
+' || fail "a rule for every monitor stays a fallback for Apple displays"
+run_lua "apple = true $wide_gamut"'
+monitors = {}
+hl.monitor({ output = "", mode = "preferred", scale = 1.5, transform = 1 })
+hl.monitor({ output = "eDP-1", scale = 2 })
+plug("eDP-1", "", { description = panel })
+handlers["monitor.added"]({ name = "eDP-1" })
+check(rule_for("eDP-1", panel).transform == nil and rule_for("eDP-1", panel).scale == 2 and rule_for("eDP-1", panel).cm == "edid",
+  "keeps the panel'"'"'s own rule ahead of a copy made when it arrives")
+' || fail "a panel connected later keeps its own rule standing alone"
+run_lua "apple = true $wide_gamut"'
+monitors = {}
+hl.monitor({ output = "", mode = "preferred", scale = 1.5 })
+plug("eDP-1", "", { description = panel })
+handlers["monitor.added"]({ name = "eDP-1" })
+check(rule_for("eDP-1", panel).scale == 1.5 and rule_for("eDP-1", panel).cm == "edid", "gives a panel connected later the copy with EDID color")
+' || fail "a panel connected later gets EDID color"
+pass "a rule for every monitor stays a fallback for Apple displays"
 
 run_lua "apple = false $wide_gamut"'
 hl.monitor({ output = "", mode = "preferred", scale = "auto" })
