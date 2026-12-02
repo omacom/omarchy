@@ -65,7 +65,7 @@ cat >"$tmp/bin/lsblk" <<'SH'
 awk -v d="${@: -1}" -v want="${*: -2:1}" '$1 == d { print (want == "PKNAME" ? $3 : $2) }' "$PARTS"
 SH
 chmod +x "$tmp/bin/findmnt" "$tmp/bin/lsblk"
-for tool in awk ls readlink; do
+for tool in awk ls readlink timeout; do
   ln -s "$(command -v "$tool")" "$tmp/sys/$tool"
 done
 esp_type=c12a7328-f81f-11d2-ba4b-00a0c93ec93b xbootldr_type=bc13c2ff-59e6-4262-a352-b275fd6f7172

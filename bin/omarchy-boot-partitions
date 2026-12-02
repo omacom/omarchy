@@ -58,8 +58,9 @@ resolve() {
   read -r ftype fspec < <(awk -v m="$mountpoint" '$1 !~ /^#/ && $2 == m { print $3, $1; exit }' "$fstab" 2>/dev/null) || true
   [[ -z $fspec ]] || fdev=$(spec_device "$fspec")
   if ((live)); then
-    # A path through an automount mounts it; one that stays autofs isn't mounted.
-    ls -d "$mountpoint/." >/dev/null 2>&1 || true
+    # A path through an automount mounts it; one that stays autofs isn't
+    # mounted, and one whose device never comes isn't waited on for long.
+    timeout 10 ls -d "$mountpoint/." >/dev/null 2>&1 || true
     read -r ltype lsource < <(findmnt -n -o FSTYPE,SOURCE --mountpoint "$mountpoint" 2>/dev/null | tail -n 1) || true
     [[ $ltype != "autofs" ]] || ltype=""
     [[ -z $ltype || -z $lsource ]] || ldev=$(readlink -f "${lsource%%\[*}")
