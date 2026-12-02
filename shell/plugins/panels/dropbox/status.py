@@ -39,6 +39,20 @@ def dropbox_account(info):
   return {}
 
 
+def folder_namespace(account):
+  """Namespace id of the synced folder, which the desktop client records in the
+  folder's own .dropbox file. It is what ties the folder to an API account."""
+  path = account.get("path")
+  if not isinstance(path, str) or not path:
+    return ""
+  try:
+    with (Path(path) / ".dropbox").open("r", encoding="utf-8") as handle:
+      namespace = json.load(handle).get("ns")
+  except (OSError, ValueError, AttributeError):
+    return ""
+  return str(namespace or "")
+
+
 def command_output(command):
   try:
     completed = subprocess.run(command, check=False, capture_output=True, text=True, timeout=4)
@@ -97,12 +111,12 @@ def scan_dropbox(path, limit):
   return total, rows
 
 
-def account_space(app_key, desktop_host=""):
+def account_space(app_key, desktop_namespace):
   """Quota fields from the Dropbox API, or {} when it cannot answer."""
   if not app_key:
     return {"spaceConnected": False, "spaceError": ""}
   try:
-    reading = dropbox_api.space_usage(app_key, desktop_host)
+    reading = dropbox_api.space_usage(app_key, desktop_namespace)
   except dropbox_api.NotConnected as error:
     message = str(error)
     return {"spaceConnected": False, "spaceError": "" if message == "not connected" else message}
@@ -119,12 +133,15 @@ def account_space(app_key, desktop_host=""):
 
 
 def run_authorize(app_key):
-  desktop_host = str(dropbox_account(read_info()).get("host") or "")
+  namespace = folder_namespace(dropbox_account(read_info()))
   if not app_key:
     print("Enter the Dropbox app key first", file=sys.stderr)
     return 2
+  if not namespace:
+    print("Log in to the Dropbox desktop client first", file=sys.stderr)
+    return 2
   try:
-    dropbox_api.authorize(app_key, emit=lambda url: print(url, flush=True), desktop_host=desktop_host)
+    dropbox_api.authorize(app_key, namespace, emit=lambda url: print(url, flush=True))
   except dropbox_api.ApiError as error:
     print(f"Dropbox authorization failed: {error}", file=sys.stderr)
     return 1
@@ -176,7 +193,7 @@ def main():
 
   status_only = "--status-only" in sys.argv
   used, files = scan_dropbox(account_path, limit) if authenticated and not status_only else (0, [])
-  space = account_space(app_key, str(account.get("host") or "")) if authenticated and not status_only else {"spaceConnected": False, "spaceError": ""}
+  space = account_space(app_key, folder_namespace(account)) if authenticated and not status_only else {"spaceConnected": False, "spaceError": ""}
   quota_source = "plan" if quota > 0 else ""
   if space.get("allocated"):
     # Account-wide numbers: the local scan misses selective-sync and online-only files.

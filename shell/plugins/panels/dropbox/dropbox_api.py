@@ -212,19 +212,19 @@ def _bearer(token):
   return {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
 
 
-def _fetch_space(app_key):
-  """(used, allocated). A rejected token is renewed once; if the renewed one is
-  rejected too, the authorization is gone and the connection is dropped."""
+def _call(app_key, url):
+  """An argument-less API call. A rejected token is renewed once; if the renewed
+  one is rejected too, the authorization is gone and the connection is dropped."""
   token = access_token(app_key)
   try:
-    return parse_space_usage(_post(SPACE_URL, b"null", _bearer(token)))
+    return _post(url, b"null", _bearer(token))
   except ApiError as error:
     if error.status != 401:
       raise
   _remove(state_dir() / "access_token.json")
   token = access_token(app_key)
   try:
-    return parse_space_usage(_post(SPACE_URL, b"null", _bearer(token)))
+    return _post(url, b"null", _bearer(token))
   except ApiError as error:
     if error.status != 401:
       raise
@@ -232,22 +232,53 @@ def _fetch_space(app_key):
   raise NotConnected("authorization revoked — connect again")
 
 
+def account_identity(reply):
+  """{"email", "namespaces"} from a get_current_account reply."""
+  if not isinstance(reply, dict):
+    raise ApiError("invalid account reply")
+  root = reply.get("root_info") or {}
+  namespaces = {str(root.get(key) or "") for key in ("root_namespace_id", "home_namespace_id")}
+  namespaces.discard("")
+  if not namespaces:
+    raise ApiError("no account namespace in Dropbox reply")
+  return {"email": str(reply.get("email") or ""), "namespaces": sorted(namespaces)}
+
+
+def require_same_account(identity, desktop_namespace):
+  if not desktop_namespace:
+    raise ApiError("can't tell which account the Dropbox folder belongs to")
+  if desktop_namespace not in identity["namespaces"]:
+    who = identity.get("email") or "the authorized account"
+    raise NotConnected(f"{who} is not the account Dropbox syncs here — connect that one")
+
+
 def linked_account():
-  """What authorization recorded: {"host", "email"} of the desktop and API account."""
+  """The identity of the account authorization was granted for."""
   return _read_json(state_dir() / "account.json")
 
 
-def space_usage(app_key, desktop_host="", max_age=SPACE_TTL_SEC):
+def _linked_identity(app_key):
+  linked = linked_account()
+  if linked.get("namespaces"):
+    return linked
+  identity = account_identity(_call(app_key, ACCOUNT_URL))
+  _write_private(state_dir() / "account.json", json.dumps(identity))
+  return identity
+
+
+def space_usage(app_key, desktop_namespace, max_age=SPACE_TTL_SEC):
   """{"used", "allocated", "fetchedAt", "stale", "error", "account"} or raises NotConnected.
 
-  A failed fetch falls back to the last good reading, marked stale. The reading
-  belongs to the account that was authorized, so it is dropped when the desktop
-  client is linked to a different one afterwards.
+  A failed fetch falls back to the last good reading, marked stale. Nothing is
+  returned unless the authorized account owns desktop_namespace, the folder the
+  desktop client syncs; a client since linked elsewhere drops the connection.
   """
-  linked = linked_account()
-  if desktop_host and linked.get("host") and linked["host"] != desktop_host:
+  linked = _linked_identity(app_key)
+  try:
+    require_same_account(linked, desktop_namespace)
+  except NotConnected:
     clear_tokens()
-    raise NotConnected("the linked Dropbox account changed — connect again")
+    raise
   account = str(linked.get("email") or "")
 
   cache_path = cache_dir() / "space.json"
@@ -258,7 +289,7 @@ def space_usage(app_key, desktop_host="", max_age=SPACE_TTL_SEC):
     return {**cached, "stale": False, "error": "", "account": account}
 
   try:
-    used, allocated = _fetch_space(app_key)
+    used, allocated = parse_space_usage(_call(app_key, SPACE_URL))
   except NotConnected:
     raise
   except ApiError as error:
@@ -279,7 +310,7 @@ def _pkce_pair():
   return verifier, challenge
 
 
-def authorize(app_key, emit=print, desktop_host=""):
+def authorize(app_key, desktop_namespace, emit=print):
   """Run the browser authorization flow, then store the refresh token.
 
   Prints the authorize URL (the panel opens the first URL it sees) and waits
@@ -303,7 +334,7 @@ def authorize(app_key, emit=print, desktop_host=""):
       self.send_response(200)
       self.send_header("Content-Type", "text/html; charset=utf-8")
       self.end_headers()
-      message = "Dropbox connected. You can close this tab." if ok else "Dropbox authorization failed: " + result["error"]
+      message = "Dropbox authorization received. You can close this tab; the panel shows the result." if ok else "Dropbox authorization failed: " + result["error"]
       self.wfile.write(f"<!doctype html><meta charset=utf-8><title>Dropbox</title><p>{message}</p>".encode("utf-8"))
       done.set()
 
@@ -356,21 +387,23 @@ def authorize(app_key, emit=print, desktop_host=""):
   refresh = reply.get("refresh_token") if isinstance(reply, dict) else None
   if not refresh:
     raise ApiError("no refresh token in Dropbox reply")
+  token = reply.get("access_token")
+  if not token:
+    raise ApiError("no access token in Dropbox reply")
+  _connect(app_key, desktop_namespace, refresh, token, int(reply.get("expires_in") or 3600))
+
+
+def _connect(app_key, desktop_namespace, refresh, token, expires_in):
+  """Keep a new authorization, only if it is for the account synced here."""
+  identity = account_identity(_post(ACCOUNT_URL, b"null", _bearer(token)))
+  require_same_account(identity, desktop_namespace)
   clear_tokens()
   store_refresh_token(refresh)
-  email = ""
-  if reply.get("access_token"):
-    try:
-      account = _post(ACCOUNT_URL, b"null", _bearer(reply["access_token"]))
-      email = str(account.get("email") or "") if isinstance(account, dict) else ""
-    except ApiError:
-      pass
-  # Remembered so the reading can be tied to the desktop account it was
-  # authorized for, and so the panel can say whose quota it shows.
-  _write_private(state_dir() / "account.json", json.dumps({"host": desktop_host, "email": email}))
-  if reply.get("access_token"):
-    _write_private(state_dir() / "access_token.json", json.dumps({
-      "appKey": app_key,
-      "token": reply["access_token"],
-      "expiresAt": time.time() + int(reply.get("expires_in") or 3600),
-    }))
+  # Remembered so every reading can be checked against the synced folder, and so
+  # the panel can say whose quota it shows.
+  _write_private(state_dir() / "account.json", json.dumps(identity))
+  _write_private(state_dir() / "access_token.json", json.dumps({
+    "appKey": app_key,
+    "token": token,
+    "expiresAt": time.time() + expires_in,
+  }))
