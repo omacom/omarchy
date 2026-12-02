@@ -2,11 +2,9 @@ import QtQuick
 import Quickshell
 import qs.Commons
 
-// The launch OSD's deadline: a second launch while it is up keeps the first
-// launch's deadline, and a launch after it expired gets a fresh one. The
-// library's 2s delay and 15s timeout are shortened to 100ms and 2s. The
-// checks compare when the OSD actually closed with when each launch began,
-// so a slow machine moves both together.
+// Repeating a launch keeps its deadline. A different app or a launch after
+// the deadline gets a fresh one. The library's 2s delay and 15s timeout are
+// shortened to 100ms and 2s so the test can check the real timers quickly.
 ShellRoot {
   id: root
 
@@ -19,6 +17,8 @@ ShellRoot {
   property real firstLaunch: 0
   property real secondLaunch: 0
   property real thirdLaunch: 0
+  property real fourthLaunch: 0
+  property real differentLaunch: 0
   property real openedAt: 0
   property real closedAt: 0
   property real deadline: 0
@@ -98,7 +98,7 @@ ShellRoot {
         if (!root.setUp()) return root.finish()
         root.deadline = now + 10000
         root.firstLaunch = now
-        root.library.beginLaunchFeedback("First")
+        root.library.beginLaunchFeedback("first-app", "First")
         root.phase = 1
         return
       }
@@ -110,25 +110,37 @@ ShellRoot {
       if (root.phase === 1 && root.openedAt > 0 && now - root.firstLaunch >= root.timeoutMs / 2) {
         // Halfway through the first deadline, launch again.
         root.secondLaunch = now
-        root.library.beginLaunchFeedback("Second")
+        root.library.beginLaunchFeedback("first-app", "First")
         root.phase = 2
       } else if (root.phase === 2 && root.closedAt > 0) {
         // Closed at the first launch's deadline, not the second's.
         var sinceFirst = root.closedAt - root.firstLaunch
         var sinceSecond = root.closedAt - root.secondLaunch
-        if (sinceSecond >= root.timeoutMs * 0.9)
-          root.fail("a second launch extended the first launch's deadline (closed " + sinceFirst + "ms after the first launch, " + sinceSecond + "ms after the second)")
+        if (sinceFirst < root.timeoutMs * 0.9 || sinceSecond >= root.timeoutMs * 0.9)
+          root.fail("a repeat launch did not keep the first deadline (closed " + sinceFirst + "ms after the first launch, " + sinceSecond + "ms after the second)")
         root.openedAt = 0
         root.closedAt = 0
         root.thirdLaunch = now
-        root.library.beginLaunchFeedback("Third")
+        root.library.beginLaunchFeedback("first-app", "First")
         root.phase = 3
       } else if (root.phase === 3 && root.closedAt > 0) {
-        // A launch after the deadline expired gets a whole deadline of its own.
-        if (root.openedAt === 0) root.fail("a launch after the deadline expired did not reopen the OSD")
-        var lasted = root.closedAt - root.thirdLaunch
+        var freshDuration = root.closedAt - root.thirdLaunch
+        if (root.openedAt === 0 || freshDuration < root.timeoutMs * 0.9)
+          root.fail("a launch after expiry did not get a fresh deadline (closed after " + freshDuration + "ms)")
+        root.openedAt = 0
+        root.closedAt = 0
+        root.fourthLaunch = now
+        root.library.beginLaunchFeedback("first-app", "First")
+        root.phase = 4
+      } else if (root.phase === 4 && root.openedAt > 0 && now - root.fourthLaunch >= root.timeoutMs * 0.75) {
+        // Distinct desktop entries can have the same display name.
+        root.differentLaunch = now
+        root.library.beginLaunchFeedback("second-app", "First")
+        root.phase = 5
+      } else if (root.phase === 5 && root.closedAt > 0) {
+        var lasted = root.closedAt - root.differentLaunch
         if (lasted < root.timeoutMs * 0.9)
-          root.fail("a launch after the deadline expired did not get a fresh deadline (closed after " + lasted + "ms)")
+          root.fail("a different app did not get a fresh deadline (closed after " + lasted + "ms)")
         root.finish()
       }
     }
