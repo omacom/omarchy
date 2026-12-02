@@ -107,7 +107,9 @@ end
 -- The rule sent for an output. Wide-gamut signalling is turned off only for
 -- EDID color the wrapper chose itself, and otherwise put back to Hyprland's
 -- default, auto, so it doesn't stay on a merged rule; one chosen in
--- hypr/monitors.lua stays.
+-- hypr/monitors.lua stays. In Hyprland 0.57.2, -1 forces it off and 0 is auto,
+-- the default (CMonitorRule::m_supportsWideColor,
+-- src/config/shared/monitor/MonitorRule.hpp).
 local function copy(rule, output, cm, edid_default)
   local sent = {}
   for key, value in pairs(rule) do
