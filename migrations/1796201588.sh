@@ -23,17 +23,17 @@ if [[ -z $kernel_pkg_ver ]]; then
   exit 0
 fi
 
+running_kernel=$(uname -r)
+if [[ $running_kernel != *-omarchy ]]; then
+  exit 0
+fi
+
 # Activating s2idle requires linux-omarchy >= 7.3.6-23 (gcc-glymur PCIe GDSC
 # collapse-voting and pipe clock retention fixes) both installed and running;
 # earlier linux-omarchy kernels suffer PS_HOLD resets during CX collapse.
 if (( $(vercmp "$kernel_pkg_ver" 7.3.6-23) < 0 )); then
   echo "Waiting for linux-omarchy >= 7.3.6-23 before configuring s2idle sleep"
   exit 75
-fi
-
-running_kernel=$(uname -r)
-if [[ $running_kernel != *-omarchy ]]; then
-  exit 0
 fi
 
 running_ver=${running_kernel%-omarchy}
