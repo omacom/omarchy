@@ -93,9 +93,10 @@ if len(groups["chat"]) >= 2:
     for name in channels(text_of(row)):
       if name not in names:
         names.append(name)
-  chat = tr("ml.messages", len(groups["chat"]))
   if names:
-    chat += subprocess.check_output(["omarchy-i18n", "ml.fromChannels", "#" + ", #".join(names)], text=True).rstrip("\n")
+    chat = tr("ml.messagesFrom", len(groups["chat"]), "#" + ", #".join(names))
+  else:
+    chat = tr("ml.messages", len(groups["chat"]))
   parts.append(chat)
 
 if not parts:

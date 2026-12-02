@@ -159,15 +159,39 @@ rocm_plan=$("$ROOT/bin/omarchy-install-ml-gpu" --print-plan rocm)
   fail "rocm install names the userland and the check" "$rocm_plan"
 pass "gpu install refuses to claim success before the card answers"
 
-"$ROOT/bin/omarchy-ml-models" >/dev/null
+model_bin="$test_tmp/model-bin"
+mkdir -p "$model_bin"
+export MODEL_SERVICE_CALLS="$test_tmp/model-service-calls"
+cat >"$model_bin/systemctl" <<'SHMODEL'
+#!/bin/bash
+printf 'systemctl %s\n' "$*" >>"$MODEL_SERVICE_CALLS"
+exit 0
+SHMODEL
+cat >"$model_bin/sudo" <<'SHMODEL'
+#!/bin/bash
+printf 'sudo %s\n' "$*" >>"$MODEL_SERVICE_CALLS"
+if [[ $1 == "tee" ]]; then cat >/dev/null; fi
+SHMODEL
+cat >"$model_bin/id" <<'SHMODEL'
+#!/bin/bash
+if [[ $1 == "ollama" ]]; then exit 0; fi
+exec /usr/bin/id "$@"
+SHMODEL
+chmod +x "$model_bin/"*
+models_run() {
+  PATH="$model_bin:$PATH" "$ROOT/bin/omarchy-ml-models" "$@"
+}
+models_run >/dev/null
 [[ -d $HOME/models ]] || fail "models directory is created"
 mkdir -p "$HOME/.cache/huggingface"
-if "$ROOT/bin/omarchy-ml-models" --link >"$test_tmp/link.err" 2>&1; then
+if models_run --link >"$test_tmp/link.err" 2>&1; then
   fail "linking refuses to hide a cache that already has a directory"
 fi
 grep -q "mv $HOME/.cache/huggingface" "$test_tmp/link.err" ||
   fail "the refusal tells you how to move the cache"
 [[ -L $HOME/.ollama/models ]] || fail "an empty ollama cache becomes a link into models"
+grep -q 'sudo systemctl daemon-reload' "$MODEL_SERVICE_CALLS" || fail "model links reload the service drop-in"
+grep -q 'sudo chown ollama:ollama' "$MODEL_SERVICE_CALLS" || fail "the service can write its model directory"
 pass "models stay out of the root disk when you ask"
 
 export OMARCHY_ML_DATA_ROOT="$test_tmp/missing-data"
