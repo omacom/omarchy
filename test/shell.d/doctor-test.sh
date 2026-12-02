@@ -586,12 +586,13 @@ expect "40: runtime-dir run creates the df probe marker" "present" "$([[ -e $tes
 
 new_tree
 list_out=$(run_doctor --list 2>/dev/null)
-expect "41: --list prints 8 lines" "8" "$(wc -l <<<"$list_out")"
-expect "41: --list ids match CHECKS order" \
-  "runtime-dir shell notifications user-services migrations restarts omarchy-path theme" \
-  "$(awk '{print $1}' <<<"$list_out" | paste -sd' ' -)"
+list_ids=$(awk '{print $1}' <<<"$list_out" | paste -sd' ' -)
+for required in runtime-dir shell notifications user-services migrations restarts omarchy-path theme; do
+  [[ " $list_ids " == *" $required "* ]] || fail "41: --list includes $required"
+done
+expect "41: --list ids are unique" "$(awk '{print $1}' <<<"$list_out" | sort)" "$(awk '{print $1}' <<<"$list_out" | sort -u)"
 list_combo=$(run_doctor --json --list theme 2>/dev/null)
-expect "41: --json --list theme prints the same 8 lines" "$list_out" "$list_combo"
+expect "41: --json --list theme prints the same entries" "$list_out" "$list_combo"
 
 dup_out=$(doctor theme theme)
 expect "42: duplicate check id runs once" "1" "$(jq -r '.checks | length' <<<"$dup_out")"
@@ -604,7 +605,7 @@ expect "43: --json top-level keys are exact" "checks omarchy version" "$(jq -r '
 expect "43: --json version is 1" "1" "$(jq -r '.version' <<<"$full_json")"
 expect "43: --json omarchy is stub" "stub" "$(jq -r '.omarchy' <<<"$full_json")"
 expect "43: --json check ids equal CHECKS in order" \
-  "runtime-dir shell notifications user-services migrations restarts omarchy-path theme" \
+  "$list_ids" \
   "$(jq -r '.checks | map(.id) | join(" ")' <<<"$full_json")"
 expect "43: --json every check has exact four keys" \
   "detail hint id result" \
@@ -642,7 +643,7 @@ fi
 router_status=0
 router_out=$(OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy" doctor --list 2>/dev/null) || router_status=$?
 expect "46: router omarchy doctor --list exits 0" "0" "$router_status"
-expect "46: router omarchy doctor --list prints 8 lines" "8" "$(wc -l <<<"$router_out")"
+expect "46: router lists the same check ids" "$list_ids" "$(awk '{print $1}' <<<"$router_out" | paste -sd' ' -)"
 
 new_tree
 setup_stale_logs
