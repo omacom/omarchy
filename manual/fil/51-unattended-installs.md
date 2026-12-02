@@ -1,36 +1,35 @@
 # Mga Pag-install na Walang Nagbabantay
 
-Kayang i-install ng Omarchy ISO ang sarili nito nang walang tao sa keyboard. Kung makakahanap ang installer ng pangalawang drive na may label na `cidata` na naglalaman ng mga configuration file nito, kokopyahin nito ang mga iyon, lalaktawan nang buo ang setup wizard, at magre-reboot papunta sa tapos nang system nang mag-isa. Walang espesyal na ISO build, walang dagdag na boot menu entry — kung walang ganoong drive na nakakabit, walang magbabago at makukuha mo ang normal na wizard.
+Kayang i-install ng Omarchy ISO ang sarili nito nang walang tao sa keyboard. Kung makakita ang installer ng pangalawang drive na may label na `cidata` na naglalaman ng mga configuration file nito, kokopyahin niya ang mga iyon, lalaktawan nang buo ang setup wizard, at magre-reboot nang kusa papasok sa natapos na sistema. Walang espesyal na ISO build, walang dagdag na boot menu entry — kung walang ganoong drive na nakakabit, walang magbabago at makukuha mo ang normal na wizard.
 
-Dahil dito, mahusay ang Omarchy bilang base image para sa mga disposable na dev environment: gumawa ng VM sa Proxmox o gamit ang Packer, i-boot ito, umalis, mag-SSH papasok. Ang `cidata` ay ang cloud-init `NoCloud` label, kaya alam na ng lahat ng karaniwang virtualization tooling kung paano magkabit ng ganoong drive.
+Dahil dito, mahusay ang Omarchy bilang base image para sa mga disposable na dev environment: gumawa ng VM sa Proxmox o gamit ang Packer, i-boot ito, i-type ang password ng disk kapag nag-restart ito, at mag-SSH papasok. Ang `cidata` ay ang cloud-init `NoCloud` label, kaya alam na ng lahat ng karaniwang virtualization tooling kung paano magkabit ng ganoong drive.
 
 ## Ang mga configuration file
 
-Ang mga file ay eksaktong isinusulat ng sariling wizard ng installer, kaya ang pinakamadaling paraan para makakuha ng panimulang set ay magpatakbo ng isang interactive na install (sa isang VM, halimbawa) at kopyahin ang isinulat nito sa `/root`:
+Ang mga file ay eksaktong isinusulat ng sariling wizard ng installer, kaya ang pinakamadaling paraan para makakuha ng panimulang set ay magpatakbo ng isang interactive na pag-install (sa isang VM, halimbawa) at kopyahin ang isinulat nito sa `/root`:
 
-| File | Kinakailangan | Layunin |
+| File | Kailangan | Layunin |
 |------|----------|---------|
 | `user_configuration.json` | Oo | Disk, hostname, timezone, keyboard |
-| `user_credentials.json` | Oo | Username at password hash |
-| `user_encrypt_installation.txt` | Hindi | `true` kapag may `disk_encryption` block ang configuration |
+| `user_credentials.json` | Oo | Username at hash ng password, at ang LUKS passphrase |
 | `authorized_keys` | Hindi | Mga SSH public key, isa bawat linya |
-| `tailscale_authkey` | Hindi | Tailscale auth key para sumali sa tailnet mo sa unang boot |
+| `tailscale_authkey` | Hindi | Tailscale auth key para sumali sa iyong tailnet sa unang boot |
 
-Buuin ang password hash para sa `user_credentials.json` gamit ang `openssl passwd -6 "yourpassword"`.
+Buuin ang hash ng password para sa `user_credentials.json` gamit ang `openssl passwd -6 "yourpassword"`.
 
-Ang pangalan at email para sa mga git commit ay hindi bahagi ng install. Itakda ang mga ito kapag tumatakbo na ang machine, sa SSH halimbawa, gamit ang `omarchy setup git --name "Jane Doe" --email jane@example.com`.
+Hindi bahagi ng pag-install ang pangalan at email para sa mga git commit. Itakda ang mga iyon kapag gumagana na ang makina, sa pamamagitan ng SSH halimbawa, gamit ang `omarchy setup git --name "Jane Doe" --email jane@example.com`.
 
-Maaari ka ring maglagay ng walang lamang file na pinangalanang `defer-provisioning` kapalit ng `user_credentials.json`. Pinapatakbo nito ang parehong [install na paghahanda para sa ibang may-ari](02-getting-started.md) na maaari mong paganahin nang interactive: nag-i-install ang machine nang walang personal na detalye, at kung sino ang unang mag-boot nito ang pipili ng kanilang keyboard at gagawa ng kanilang user. Iyon ang mode para sa mga imaging rig, kung saan hindi dapat magdala ang drive ng credentials ng kahit sino.
+Maaari ka ring maglagay ng walang lamang file na pinangalanang `defer-provisioning` kapalit ng `user_credentials.json`. Pinapatakbo niyon ang parehong [pag-install na paghahanda-para-sa-ibang-may-ari](02-getting-started.md) na maaari mong patakbuhin nang interactive: mai-install ang makina nang walang personal na detalye, at kung sino man ang unang mag-boot nito ang pipili ng kanilang keyboard at gagawa ng kanilang user. Iyon ang mode para sa mga imaging rig, kung saan hindi dapat magdala ang drive ng credentials ng kahit sino.
 
 ## Access sa SSH
 
-Kapag naroon ang `authorized_keys`, ise-setup ng install ang mga key bilang `~/.ssh/authorized_keys` ng user, ie-enable ang `sshd`, at bubuksan ang firewall para dito. (May kasamang openssh ang stock na Omarchy install na naka-disable ang service at sarado ang port, kaya hindi maaabot ang isang unattended na machine kung hindi.) Idinaragdag lang ng install ang mga key mo — hindi nito niluluwagan ang alinman sa iba pang authentication setting ng SSH daemon.
+Kapag naroon ang `authorized_keys`, ise-setup ng pag-install ang mga key bilang `~/.ssh/authorized_keys` ng user, ie-enable ang `sshd`, at bubuksan ang firewall para rito. (Ang karaniwang pag-install ng Omarchy ay may kasamang openssh na naka-disable ang serbisyo at sarado ang port, kaya kung hindi ay hindi maaabot ang isang makinang walang nagbabantay.) Idinaragdag lang ng pag-install ang iyong mga key — hindi nito niluluwagan ang alinman sa iba pang setting ng authentication ng SSH daemon.
 
-Kapag naroon ang `tailscale_authkey`, sasali sa halip ang machine sa tailnet mo sa unang boot: ii-install ang Tailscale mula sa mga bundled na package ng ISO, papayagan ng firewall ang tailnet interface, at magpapatakbo ang isang background job ng pagsali sa sandaling magkaroon talaga ng network ang machine, at uulit ito hanggang magtagumpay. Gumamit ng reusable, pre-authorized na key para makapagsilbi ang isang drive image sa maraming machine.
+Kapag naroon ang `tailscale_authkey`, sa halip ay sasali ang makina sa iyong tailnet sa unang boot: ii-install ang Tailscale mula sa mga bundled na package ng ISO, papayagan ng firewall ang tailnet interface, at patatakbuhin ng isang background job ang pagsali sa sandaling magkaroon talaga ng network ang makina, at uulit ito hanggang sa magtagumpay. Gumamit ng reusable at pre-authorized na key para makapagsilbi ang isang drive image sa maraming makina.
 
 ## Pagbuo ng cidata drive
 
-Gumagana ang anumang filesystem na may tamang label. Ang isang maliit na ISO ang madaling paraan:
+Gagana ang anumang filesystem na may tamang label. Ang isang maliit na ISO ang madaling paraan:
 
 ```bash
 mkdir cidata
@@ -38,7 +37,7 @@ cp user_configuration.json user_credentials.json authorized_keys cidata/
 genisoimage -output cidata.iso -volid cidata -joliet -rock cidata/
 ```
 
-Pagkatapos, ikabit ito sa VM kasama ng Omarchy ISO. Narito ang isang buong halimbawa sa Proxmox:
+Pagkatapos ay ikabit ito sa VM kasama ng Omarchy ISO. Narito ang isang buong halimbawa sa Proxmox:
 
 ```bash
 qm create 101 --name my-omarchy \
@@ -54,8 +53,10 @@ qm create 101 --name my-omarchy \
 qm start 101
 ```
 
-Sinasadyang unahin ng boot order ang disk: babagsak ang walang lamang disk papunta sa ISO sa unang boot, at magbu-boot mula sa disk ang naka-install na system magpakailanman pagkatapos noon.
+Sinadya na unahin ng boot order ang disk: dadaan lang ang walang lamang disk papunta sa ISO sa unang boot, at mula noon ay palaging magbu-boot mula sa disk ang na-install na sistema.
 
-## Dalawang babala
+## Dalawang paalala
 
-Hindi ganap na unattended ang mga naka-encrypt na unattended install — may kailangan pa ring mag-type ng LUKS passphrase sa unang boot. At dala ng `disk_encryption` block sa `user_configuration.json` ang passphrase na iyon sa plaintext, kaya ituring ang isang cidata drive na binuo mula sa isang naka-encrypt na install bilang ang sikreto na tunay na taglay nito.
+Naka-encrypt ang bawat pag-install, kaya hindi ganap na walang nagbabantay ang mga pag-install na walang nagbabantay — may kailangan pa ring mag-type ng LUKS passphrase sa bawat boot. Ang makinang kailangang mag-boot nang walang tao roon ay maaaring mag-enable ng [Passwordless login](48-security.md#passwordless-login) pagkatapos ng una nitong boot. Sa `defer-provisioning`, bubuksan ng unang boot ang sarili nito para sa setup, at ang password na pipiliin doon ang magbubukas sa drive mula noon.
+
+Mapupunta ang passphrase sa pinakamataas na antas ng `user_credentials.json` bilang `encryption_password` — doon ito binabasa ng archinstall, hindi mula sa `disk_encryption` block sa `user_configuration.json` — kaya ituring ang cidata drive bilang sikreto na tunay ngang taglay nito. Kung walang passphrase, maliban kung ipinagpaliban ang provisioning, hihinto ang pag-install bago pa nito galawin ang isang disk.

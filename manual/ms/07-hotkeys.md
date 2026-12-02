@@ -1,44 +1,44 @@
 # Kekunci Pintas
 
-Anda boleh melihat semua pengikatan papan kekunci utama dengan `Super + K` (pengikatan Tmux dengan `Super + Alt + K` dan pengikatan Herdr dengan `Super + Ctrl + K`).
+Anda boleh melihat semua ikatan papan kekunci utama dengan `Super + K` (ikatan Tmux dengan `Super + Alt + K` dan ikatan Herdr dengan `Super + Ctrl + K`).
 
 ## Bagaimana kekunci pintas disusun
 
-Setiap kekunci pintas terletak pada satu satah, yang ditetapkan oleh pengubahsuainya, dan setiap satah mempunyai satu tugas. Itulah yang menghalang kekunci pintas daripada bercampur aduk, dan ini bermakna anda biasanya boleh meneka di mana sesuatu itu berada.
+Setiap kekunci pintas berada pada satu satah, yang ditetapkan oleh pengubah suainya, dan setiap satah mempunyai satu tugas. Itulah yang menghalang kekunci pintas daripada bercampur aduk, dan ini bermakna anda biasanya boleh meneka di mana sesuatu itu berada.
 
-| Satah | Apa yang ada di situ | Contoh |
+| Satah | Apa yang berada di situ | Contoh |
 | --- | --- | --- |
 | `Super + key` | Sistem: tetingkap, ruang kerja, susun atur, dan menu teras | `Super + Space` menu Omarchy, `Super + W` tutup tetingkap, `Super + F` skrin penuh |
 | `Super + Shift + key` | Aplikasi | `Super + Shift + B` pelayar, `Super + Shift + E` e-mel, `Super + Shift + N` editor |
-| `Super + Ctrl + key` | Panel dan menu sistem | `Super + Ctrl + A` audio, `Super + Ctrl + N` rangkaian, `Super + Ctrl + C` menu tangkap |
+| `Super + Ctrl + key` | Panel dan menu sistem | `Super + Ctrl + A` audio, `Super + Ctrl + N` rangkaian, `Super + Ctrl + C` menu tangkapan |
 | `Super + Ctrl + Alt + key` | Tindakan pantas dan notis | `Super + Ctrl + Alt + T` tunjuk masa, `Super + Ctrl + Alt + B` bateri, `Super + Ctrl + Alt + C` tangkapan skrin |
 
-Menambah `Alt` pada kekunci pintas memberi anda varian bagi perkara yang sama, tidak sekali-kali sesuatu yang tidak berkaitan:
+Menambah `Alt` pada kekunci pintas memberikan anda varian bagi perkara yang sama, tidak pernah sesuatu yang tidak berkaitan:
 
 - `Super + Shift + B` membuka pelayar; `Super + Shift + Alt + B` membuka tetingkap peribadi
 - `Super + Shift + E` membuka e-mel; `Super + Shift + Alt + E` memulakan e-mel baharu
-- `Super + F` pergi ke skrin penuh; `Super + Alt + F` pergi ke lebar penuh
-- `Super + Ctrl + C` membuka menu tangkap; `Super + Ctrl + Alt + C` melangkau menu dan mengambil tangkapan skrin
+- `Super + F` menjadi skrin penuh; `Super + Alt + F` menjadi lebar penuh
+- `Super + Ctrl + C` membuka menu tangkapan; `Super + Ctrl + Alt + C` melangkau menu dan mengambil tangkapan skrin
 
 Apabila menambah kekunci pintas:
 
-1. Pilih satah berdasarkan apa yang dilakukannya, kemudian pilih kekunci.
-2. Jangan alihkan kekunci pintas sedia ada untuk memberi ruang. Cari kekunci yang kosong pada satah yang betul.
+1. Pilih satah berdasarkan fungsinya, kemudian pilih kekuncinya.
+2. Jangan alihkan kekunci pintas sedia ada untuk memberi ruang. Cari kekunci kosong pada satah yang betul.
 3. Hanya gunakan `Alt` untuk varian kekunci pintas tanpanya.
 
-Beberapa kekunci pintas melanggar peraturan ini kerana ia mudah. `Shift` dengan anak panah atau `Tab` mengalih atau mengundurkan dan bukannya membuka aplikasi, dan `Print`, kekunci media, `Alt + Tab`, dan `Ctrl + Alt + Del` berfungsi sebagaimana ia berfungsi di tempat lain. Ia adalah pengecualian, bukan corak untuk ditiru.
+Beberapa kekunci pintas melanggar peraturan ini kerana ia mudah digunakan. `Shift` bersama kekunci anak panah atau `Tab` mengalihkan atau membalikkan arah dan bukannya membuka aplikasi, dan `Print`, kekunci media, `Alt + Tab`, dan `Ctrl + Alt + Del` berfungsi sebagaimana ia berfungsi di tempat lain. Ia adalah pengecualian, bukan corak untuk ditiru.
 
-Jika tetapan lalai tidak sesuai dengan anda (katakan anda mahu `Super + Shift + S` untuk tangkapan skrin seperti di Windows), ikat semula dalam `~/.config/hypr/bindings.lua`.
+Jika tetapan lalai tidak sesuai dengan anda (contohnya anda mahu `Super + Shift + S` untuk tangkapan skrin seperti di Windows), ikat semula di `~/.config/hypr/bindings.lua`.
 
-## Navigasi
+## Menavigasi
 
 | Kekunci Pintas                  | Fungsi              |
 | ----------------------- | --------------------- |
 | `Super + Space`           | Menu Omarchy (aplikasi dan segala-galanya)    |
 | `Super + Alt + Space` | Grid aplikasi |
-| `Super + Escape` | Menu sistem (gantung, mulakan semula, dsb.)  |
+| `Super + Escape` | Menu sistem (gantung, mula semula, dll)  |
 | `Super + Ctrl + L` | Kunci komputer |
-| `Super + W` atau `Super + Q` | Tutup tetingkap             |
+| `Super + W` or `Super + Q` | Tutup tetingkap             |
 | `Ctrl + Alt + Del` | Tutup semua tetingkap |
 | `Super + K` | Tunjuk semua kekunci pintas |
 | `Super + Alt + K` | Tunjuk kekunci pintas tmux |
@@ -46,60 +46,59 @@ Jika tetapan lalai tidak sesuai dengan anda (katakan anda mahu `Super + Shift + 
 | `Super + M` | Minimumkan tetingkap ke dok |
 | `Super + T`               | Togol tetingkap antara jubin/terapung             |
 | `Super + J` | Togol kedudukan tetingkap (mendatar/menegak) |
-| `Super + O`               | Togol tetingkap timbul kepada melekat dan terapung |
-| `Super + L`               | Kitar melalui susun atur dwindle, scrolling, dan floating |
+| `Super + O`               | Togol tetingkap timbul menjadi sticky'n'floating |
+| `Super + L`               | Kitar melalui susun atur dwindle, floating, dan scrolling |
 | `Super + Alt + L`         | Kitar melalui susun atur secara terbalik |
-| `Super + P`               | Togol gaya tetingkap pseudo (semula jadi lwn regangan) |
-| `Super + F`                 | Pergi ke skrin penuh              |
-| `Super + Alt + F`                 | Pergi ke lebar penuh              |
-| `Super + Ctrl + F`                 | Pergi ke skrin penuh di dalam tetingkap              |
+| `Super + F`                 | Menjadi skrin penuh              |
+| `Super + Alt + F`                 | Menjadi lebar penuh              |
+| `Super + Ctrl + F`                 | Menjadi skrin penuh di dalam tetingkap              |
 | `Super + 1…9/0`         | Lompat ke ruang kerja tertentu (0 ialah 10) pada monitor yang difokuskan |
 | `Super + Tab` | Lompat ke ruang kerja seterusnya pada monitor yang difokuskan |
 | `Super + Shift + Tab` | Lompat ke ruang kerja sebelumnya pada monitor yang difokuskan |
 | `Super + Ctrl + Tab` | Lompat ke ruang kerja terdahulu pada monitor yang difokuskan |
 | `Super + Shift + 1…9/0` | Alihkan tetingkap ke ruang kerja pada monitor yang difokuskan |
-| `Super + Shift + Alt + 1…9/0` | Alihkan tetingkap ke ruang kerja pada monitor yang difokuskan tanpa mengikut |
+| `Super + Shift + Alt + 1…9/0` | Alihkan tetingkap ke ruang kerja pada monitor yang difokuskan tanpa mengikutinya |
 | `Super + S` | Togol scratchpad penuh |
 | `Super + Alt + S` | Alihkan tetingkap ke scratchpad penuh |
-| `Super + Grave` | Togol konsol Quake |
-| `Super + Shift + Grave` | Alihkan tetingkap ke konsol Quake |
-| `Super + Shift + Ctrl + Arrows` | Alihkan tetingkap ke monitor dalam arah itu |
-| `Super + Shift + Alt + Arrows` | Alihkan ruang kerja ke monitor dalam arah itu |
-| `Super + Arrow`  | Alihkan fokus ke tetingkap dalam arah anak panah, melintasi ke monitor di sisi itu di tepi skrin |
-| `Super + Shift + Arrow`  | Tukar tetingkap dengan tetingkap lain dalam arah anak panah, termasuk yang berada pada monitor di sisi itu |
+| `Super + the key above Tab` (grave on US layouts) | Togol konsol Quake |
+| `Super + Shift + the key above Tab` (grave on US layouts) | Alihkan tetingkap ke konsol Quake |
+| `Super + Shift + Ctrl + Arrows` | Alihkan tetingkap ke monitor ke arah tersebut |
+| `Super + Shift + Alt + Arrows` | Alihkan ruang kerja ke monitor ke arah tersebut |
+| `Super + Arrow`  | Alihkan fokus ke tetingkap ke arah anak panah, melintasi ke monitor di sisi tersebut di tepi skrin |
+| `Super + Shift + Arrow`  | Tukar tetingkap dengan tetingkap lain ke arah anak panah, termasuk yang berada pada monitor di sisi tersebut |
 | `Super + Minus` | Kembangkan tetingkap ke kiri |
 | `Super + Equal` | Kecilkan tetingkap ke kiri |
 | `Super + Shift + Minus` | Kecilkan tetingkap ke atas |
 | `Super + Shift + Equal` | Kembangkan tetingkap ke bawah |
-| `Super + Alt + Minus/Equal` | Pengubahan saiz yang sama dalam langkah yang lebih kecil |
-| `Super + Ctrl + Minus/Equal` | Pengubahan saiz yang sama dalam langkah yang lebih besar |
+| `Super + Alt + Minus/Equal` | Saiz semula yang sama dalam langkah lebih kecil |
+| `Super + Ctrl + Minus/Equal` | Saiz semula yang sama dalam langkah lebih besar |
 | `Super + Alt + Home` | Simpan lebar tetingkap |
 | `Super + Home` | Pulihkan lebar tetingkap yang disimpan |
 | `Super + Left Mouse` | Seret tetingkap ke sekeliling |
 | `Super + Right Mouse` | Ubah saiz tetingkap |
 | `Super + Scroll Wheel` | Tatal melalui ruang kerja pada monitor yang difokuskan |
 | `Super + G`               | Togol pengumpulan tetingkap      |
-| `Super + Alt + G`               | Alihkan tetingkap keluar daripada pengumpulan      |
-| `Super + Alt + Tab`               | Kitar antara tetingkap dalam pengumpulan      |
-| `Super + Alt + Shift + Tab`               | Kitar ke belakang antara tetingkap dalam pengumpulan      |
-| `Super + Alt + Scroll Wheel` | Kitar antara tetingkap dalam pengumpulan |
-| `Super + Alt + 1/2/3/4/5`               | Lompat ke tetingkap tertentu dalam pengumpulan      |
-| `Super + Alt + Arrow`  | Alihkan tetingkap ke dalam pengumpulan dalam arah anak panah, termasuk yang berada pada monitor di sisi itu |
+| `Super + Alt + G`               | Alihkan tetingkap keluar daripada kumpulan      |
+| `Super + Alt + Tab`               | Kitar antara tetingkap dalam kumpulan      |
+| `Super + Alt + Shift + Tab`               | Kitar ke belakang antara tetingkap dalam kumpulan      |
+| `Super + Alt + Scroll Wheel` | Kitar antara tetingkap dalam kumpulan |
+| `Super + Alt + 1/2/3/4/5`               | Lompat ke tetingkap tertentu dalam kumpulan      |
+| `Super + Alt + Arrow`  | Alihkan tetingkap ke dalam kumpulan ke arah anak panah, termasuk yang berada pada monitor di sisi tersebut |
 | `Super + Ctrl + Left/Right`  | Bergerak antara tetingkap di dalam kumpulan jubin |
-| `Super + Ctrl + Z` | Zum masuk pada skrin (ulang untuk zum yang lebih banyak) |
+| `Super + Ctrl + Z` | Zum masuk pada skrin (ulangi untuk lebih zum) |
 | `Super + Ctrl + Alt + Z` | Zum keluar sepenuhnya daripada skrin |
-| `Super + /` | Melangkah ke hadapan melalui pilihan penskalaan monitor |
-| `Super + Alt + /` | Melangkah ke belakang melalui pilihan penskalaan monitor |
+| `Super + /` | Maju selangkah melalui pilihan penskalaan monitor |
+| `Super + Alt + /` | Undur selangkah melalui pilihan penskalaan monitor |
 | `Alt + Tab` | Kitar ke hadapan melalui tetingkap pada ruang kerja aktif |
 | `Alt + Shift + Tab` | Kitar ke belakang melalui tetingkap pada ruang kerja aktif |
 | `Ctrl + Alt + Tab`| Kitar fokus ke hadapan melalui monitor |
 | `Ctrl + Alt + Shift + Tab`| Kitar fokus ke belakang melalui monitor |
 | `Super + I` | Tukar bahasa input (dengan lebih daripada satu susun atur atau kaedah input) |
-| `Super + Shift + I` | Tukar semula bahasa input |
+| `Super + Shift + I` | Tukar bahasa input kembali |
 
 Pada pad sentuh, leretan tiga dan empat jari menukar ruang kerja, mengalihkan tetingkap, dan membuka menu serta konsol Quake; lihat [papan kekunci, tetikus, dan pad sentuh](34-keyboard-mouse-trackpad.md) untuk gerak isyarat tersebut.
 
-Pintasan ubah saiz menggunakan kekunci fizikal `code:20` dan `code:21` (XKB `<AE11>` dan `<AE12>`), tanpa mengira aksara yang tercetak pada papan kekunci. Pada papan kekunci US, kekunci ini ialah `-` dan `=`; pada papan kekunci Jepun (JIS), ia ialah `-` dan `^`; pada papan kekunci Sepanyol, ia ialah `'` dan `¡`. Pada JIS, `Super + ^` ialah `Super + Equal`, manakala `Super + Shift + -` (yang menaip `=`) ialah `Super + Shift + Minus`.
+Saiz semula menggunakan dua kekunci di sebelah kanan 0, apa sahaja yang dicetak oleh papan kekunci anda padanya: `-` dan `=` pada papan kekunci AS, `+` dan `´` pada Denmark dan Sweden, `+` dan `\` pada Norway, `ß` dan `´` pada Jerman, `'` dan `¡` pada Sepanyol, dan `-` dan `^` pada Jepun (JIS). `Super + K` menyenaraikannya sebagaimana papan kekunci anda mencetaknya. Pada JIS, `Super + ^` ialah `Super + Equal`, manakala `Super + Shift + -` (yang menaip `=`) ialah `Super + Shift + Minus`. Penskalaan monitor dan pengurus kata laluan menggunakan `/`; pada susun atur yang hanya menaip `/` dengan Shift, seperti kebanyakan susun atur Eropah, ia menggunakan kekunci di sebelah kiri Shift kanan sebaliknya (`-` pada Denmark dan Jerman).
 
 ## Kawalan sistem
 
@@ -110,18 +109,17 @@ Pintasan ubah saiz menggunakan kekunci fizikal `code:20` dan `code:21` (XKB `<AE
 | `Super + Ctrl + N`           | Panel Wifi/rangkaian    |
 | `Super + Ctrl + D`           | Panel paparan    |
 | `Super + Ctrl + P`           | Panel kuasa    |
-| `Super + Ctrl + X`           | Panel ejen    |
-| `Super + Ctrl + Alt + X`           | Panel model setempat    |
+| `Super + Ctrl + X`           | Panel Agents    |
 | `Super + Ctrl + Alt + D`           | Panel kalendar    |
 | `Super + Ctrl + Alt + E`           | Panel jam dunia    |
 | `Super + Ctrl + 1-9`           | Togol panel bar mengikut kedudukan    |
 | `Super + Ctrl + S` | Menu kongsi (melalui LocalSend) |
-| `Super + Ctrl + C` | Kawalan tangkap (tangkapan skrin/-rakaman/pemilih) |
+| `Super + Ctrl + C` | Kawalan tangkapan (tangkapan skrin/-rakaman/pemilih) |
 | `Super + Ctrl + O` | Togol menu |
 | `Super + Ctrl + H` | Menu perkakasan |
 | `Super + Ctrl + E` | Pemilih emoji |
 | `Super + Ctrl + .` | Transkod media |
-| `Super + Shift + Ctrl + A` | Pilih ejen AI |
+| `Super + Shift + Ctrl + A` | Mulakan ejen lalai anda |
 | `Power` key | Menu sistem |
 | `Super + Shift + Copilot` key | Menu Omarchy |
 
@@ -135,7 +133,7 @@ Pintasan ubah saiz menggunakan kekunci fizikal `code:20` dan `code:21` (XKB `<AE
 | `Alt + Volume Up/Down` | Perubahan kelantangan 1% yang tepat |
 | `Keyboard Brightness Up/Down` | Lampu latar papan kekunci lebih cerah/malap |
 | `Keyboard Backlight` | Kitar tahap lampu latar papan kekunci |
-| `Ctrl + Brightness Up/Down` | Lampu latar papan kekunci lebih cerah/malap, pada papan kekunci tanpa kekunci khasnya sendiri |
+| `Ctrl + Brightness Up/Down` | Lampu latar papan kekunci lebih cerah/malap, pada papan kekunci tanpa kekuncinya sendiri |
 | `Mic Mute` | Senyapkan mikrofon |
 | `Shift + Mute` | Tukar output audio |
 | `Touchpad Toggle` | Hidupkan atau matikan pad sentuh |
@@ -150,14 +148,14 @@ Pintasan ubah saiz menggunakan kekunci fizikal `code:20` dan `code:21` (XKB `<AE
 | `Super + Return`           | Terminal    |
 | `Super + Alt + Return` | Terminal Tmux |
 | `Super + Ctrl + Return` | Herdr (pengurus ejen) |
-| `Super + Shift + Return` atau `Super + Shift + B`  | Pelayar    |
-| `Super + Shift + Alt + B`           | Pelayar (peribadi/inkognito)    |
+| `Super + Shift + Return` or `Super + Shift + B`  | Pelayar    |
+| `Super + Shift + Alt + B`           | Pelayar (peribadi/incognito)    |
 | `Super + Shift + F`           | Pengurus fail    |
 | `Super + Shift + Alt + F`           | Pengurus fail dalam cwd terminal    |
 | `Super + Shift + M`           | Muzik (Spotify)    |
 | `Super + Shift + Alt + M`           | Muzik (cliamp)    |
 | `Super + Shift + /`           | Pengurus kata laluan (1password)    |
-| `Super + Shift + Q` atau kekunci `Calculator`  | Kalkulator (Omacalc)    |
+| `Super + Shift + Q` or `Calculator` key  | Kalkulator (Omacalc)    |
 | `Super + Shift + D`           | Docker (lazydocker, setelah dipasang)    |
 | `Super + Shift + T`           | Aktiviti (btop)    |
 | `Super + Shift + N`           | Editor (Plain, atau pilihan lalai anda)  |
@@ -177,7 +175,7 @@ Pintasan ubah saiz menggunakan kekunci fizikal `code:20` dan `code:21` (XKB `<AE
 | `Super + Shift + Alt + X`           | X (siaran baharu) |
 | `Super + Shift + Y`           | YouTube |
 
-Tukar/tambah pengikatan dalam `~/.config/hypr/bindings.lua`.
+Tukar/tambah ikatan dalam `~/.config/hypr/bindings.lua`.
 
 ## Papan keratan universal
 
@@ -189,27 +187,27 @@ Tukar/tambah pengikatan dalam `~/.config/hypr/bindings.lua`.
 | `Super + V`           | Tampal    |
 | `Super + Ctrl + V`           | Pengurus papan keratan    |
 
-Biasanya di Linux, anda perlu `Ctrl + Shift + C/V` untuk menyalin dan menampal dalam terminal dan `Ctrl + C/V` untuk melakukannya di mana-mana tempat lain. Kekunci pintas papan keratan bersepadu Omarchy ini berfungsi di mana-mana sahaja.
+Biasanya di Linux, anda memerlukan `Ctrl + Shift + C/V` untuk menyalin dan menampal dalam terminal dan `Ctrl + C/V` untuk melakukannya di tempat lain. Kekunci pintas papan keratan bersepadu Omarchy ini berfungsi di mana-mana sahaja.
 
-## Tangkap
+## Tangkapan
 
 | Kekunci Pintas              | Fungsi                       |
 | ------------------- | ------------------------------ |
 | `Print Screen`            | Tangkapan skrin                      |
 | `Super + Ctrl + Alt + C`            | Tangkapan skrin (tangkapan yang sama, untuk papan kekunci tanpa kekunci Print Screen) |
-| `Super + Ctrl + C` | Menu tangkap |
+| `Super + Ctrl + C` | Menu tangkapan |
 | `Alt + Print Screen`            | Rakaman skrin                     |
-| `Super + Shift + Ctrl + Alt + C` | Rakaman skrin tanpa audio, melangkau menu (tekan sekali lagi untuk berhenti) |
+| `Super + Shift + Ctrl + Alt + C` | Rakaman skrin tanpa audio, melangkau menu (tekan lagi untuk berhenti) |
 | `Super + Print Screen` | Pemilih warna |
 | `Super + Ctrl + Print Screen` | Pengekstrakan teks ke papan keratan |
-| `Super + Alt + [` | Jadikan tindanan webcam lebih kecil semasa merakam |
-| `Super + Alt + ]` | Jadikan tindanan webcam lebih besar semasa merakam |
+| `Super + Alt + [` | Kecilkan tindanan webcam semasa merakam |
+| `Super + Alt + ]` | Besarkan tindanan webcam semasa merakam |
 | `Alt + Shift + L` | Salin URL semasa daripada aplikasi web atau pelayar |
 | `Alt + Shift + D` | Muat turun video pada halaman semasa ke `~/Videos` |
-| `Alt + Space` | Mula/hentikan imlak (memerlukan _Setup > Defaults > Dictation_) |
-| `Right Alt` | Tahan untuk mengimlak (memerlukan _Setup > Defaults > Dictation_) |
+| `Alt + Space` | Mulakan/hentikan imlak (memerlukan _Setup > Defaults > Dictation_) |
+| `Right Alt` | Tahan untuk imlak (memerlukan _Setup > Defaults > Dictation_) |
 
-Dengan rakaman skrin, kekunci pintas terlebih dahulu bertanya audio mana yang anda mahu, kemudian mula merakam. Tekannya sekali lagi untuk berhenti. Lihat [tangkapan skrin dan rakaman](12-screenshots-recording.md) untuk butirannya.
+Dengan rakaman skrin, kekunci pintas akan bertanya dahulu audio mana yang anda mahu, kemudian memulakan rakaman. Tekan lagi untuk berhenti. Lihat [tangkapan skrin dan rakaman](12-screenshots-recording.md) untuk butirannya.
 
 Semua pilihan tangkapan juga boleh diakses di bawah _Trigger > Capture_ dalam menu Omarchy (`Super + Space`).
 
@@ -217,7 +215,7 @@ Semua pilihan tangkapan juga boleh diakses di bawah _Trigger > Capture_ dalam me
 
 | Kekunci Pintas                  | Fungsi              |
 | ----------------------- | --------------------- |
-| `Super + ,` | Bertindak pada pemberitahuan terkini: bukanya atau tekan satu-satunya butangnya, pilih daripada pilihannya, atau abaikannya apabila ia tidak mempunyai sebarang pilihan  |
+| `Super + ,` | Bertindak pada pemberitahuan terkini: buka ia atau tekan satu-satunya butangnya, pilih daripada pilihannya, atau abaikannya apabila ia tiada pilihan  |
 | `Super + Shift + ,` | Abaikan semua pemberitahuan |
 | `Super + Ctrl + ,` | Kawal pemberitahuan dengan papan kekunci  |
 | `Super + Alt + ,` | Abaikan pemberitahuan terkini  |
@@ -233,7 +231,7 @@ Semua pilihan tangkapan juga boleh diakses di bawah _Trigger > Capture_ dalam me
 | `Super + Backspace` | Togol ketelusan pada tetingkap |
 | `Super + Ctrl + Backspace` | Togol aspek segi empat sama tetingkap tunggal |
 
-Imej latar belakang tambahan terdapat dalam `~/.config/omarchy/backgrounds/<theme name>`. Juga tersedia melalui _Install > Style > Background_ dalam menu Omarchy.
+Imej latar belakang tambahan berada dalam `~/.config/omarchy/backgrounds/<theme name>`. Juga tersedia melalui _Install > Style > Background_ dalam menu Omarchy.
 
 Semua pilihan gaya juga boleh diakses di bawah _Appearance_ dalam menu Omarchy (`Super + Space`).
 
@@ -245,8 +243,8 @@ Semua pilihan gaya juga boleh diakses di bawah _Appearance_ dalam menu Omarchy (
 | `Super + Ctrl + Delete` | Togol paparan komputer riba hidup/mati |
 | `Super + Ctrl + Alt + Delete` | Togol pencerminan paparan komputer riba |
 | `Super + Shift + Space` | Togol bar atas  |
-| `Shift + Mute` | Tukar kepada output audio seterusnya |
-| `Shift + Play` | Tukar kepada sumber media seterusnya |
+| `Shift + Mute` | Tukar ke output audio seterusnya |
+| `Shift + Play` | Tukar ke sumber media seterusnya |
 | `Super + Shift + Backspace` | Togol jurang tetingkap |
 | `Super + Ctrl + Alt + F` | Togol desktop skrin penuh (bar atas + jurang tetingkap) |
 
@@ -262,27 +260,27 @@ Semua pilihan gaya juga boleh diakses di bawah _Appearance_ dalam menu Omarchy (
 
 | Kekunci Pintas                  | Fungsi              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + Alt + T` | Tunjuk masa sebagai pemberitahuan  |
-| `Super + Ctrl + Alt + B` | Tunjuk bateri sebagai pemberitahuan  |
+| `Super + Ctrl + Alt + T` | Tunjukkan masa sebagai pemberitahuan  |
+| `Super + Ctrl + Alt + B` | Tunjukkan bateri sebagai pemberitahuan  |
 | `Super + Ctrl + Alt + W` | Togol cuaca sebagai pemberitahuan  |
 
 ## Tmux
 
-Kekunci awalan ialah `Ctrl + Space` (`Ctrl + B` juga berfungsi). Anda boleh menukar pengikatan ini dalam `~/.config/tmux/tmux.conf`.
+Kekunci awalan ialah `Ctrl + Space` (`Ctrl + B` juga berfungsi). Anda boleh menukar ikatan ini dalam `~/.config/tmux/tmux.conf`.
 
-### Panel
+### Pane
 
 | Kekunci Pintas                  | Fungsi              |
 | ----------------------- | --------------------- |
-| `Prefix + v` | Bahagikan panel di sebelah (menegak) |
-| `Prefix + h` | Bahagikan panel di bawah (mendatar) |
-| `Prefix + x` | Bunuh panel |
-| `Prefix + z` | Togol zum panel (skrin penuh) |
-| `Alt + Enter` | Bahagikan panel di bawah (tanpa awalan) |
-| `Alt + Shift + Enter` | Bahagikan panel di sebelah (tanpa awalan) |
-| `Alt + Escape` | Bunuh panel (tanpa awalan) |
-| `Ctrl + Alt + Arrows` | Bergerak antara panel |
-| `Ctrl + Alt + Shift + Arrows` | Ubah saiz panel |
+| `Prefix + v` | Belah pane di sebelah (menegak) |
+| `Prefix + h` | Belah pane di bawah (mendatar) |
+| `Prefix + x` | Bunuh pane |
+| `Prefix + z` | Togol zum pane (skrin penuh) |
+| `Alt + Enter` | Belah pane di bawah (tanpa awalan) |
+| `Alt + Shift + Enter` | Belah pane di sebelah (tanpa awalan) |
+| `Alt + Escape` | Bunuh pane (tanpa awalan) |
+| `Ctrl + Alt + Arrows` | Bergerak antara pane |
+| `Ctrl + Alt + Shift + Arrows` | Ubah saiz pane |
 
 ### Tetingkap
 
@@ -306,33 +304,33 @@ Kekunci awalan ialah `Ctrl + Space` (`Ctrl + B` juga berfungsi). Anda boleh menu
 | `Prefix + P` | Sesi sebelumnya |
 | `Alt + Arrow Up/Down` | Bergerak antara sesi |
 | `Prefix + s` | Senaraikan sesi |
-| `Prefix + d` | Pisahkan daripada sesi |
+| `Prefix + d` | Tanggalkan daripada sesi |
 
 ### Mod salin (gaya vi)
 
 | Kekunci Pintas                  | Fungsi              |
 | ----------------------- | --------------------- |
 | `Prefix + [` | Masuk mod salin |
-| `v` | Mula pemilihan (dalam mod salin) |
+| `v` | Mulakan pemilihan (dalam mod salin) |
 | `y` | Salin pemilihan (dalam mod salin) |
 
 ### Umum
 
 | Kekunci Pintas                  | Fungsi              |
 | ----------------------- | --------------------- |
-| `Prefix + q` | Muat semula konfigurasi |
-| `Prefix + ?` | Tunjuk pengikatan kekunci Tmux |
-| `Prefix + :` | Gesaan perintah |
+| `Prefix + q` | Muatkan semula konfigurasi |
+| `Prefix + ?` | Tunjukkan ikatan kekunci Tmux |
+| `Prefix + :` | Gesaan arahan |
 
 ### Fungsi susun atur Tmux
 
-Fungsi ini mesti dijalankan di dalam sesi Tmux.
+Fungsi-fungsi ini mesti dijalankan di dalam sesi Tmux.
 
-| Perintah | Fungsi |
+| Arahan | Fungsi |
 | ------- | -------- |
-| `tdl <ai> [<second_ai>]` | Cipta susun atur dev dengan editor, AI, dan terminal |
-| `tdlm <ai> [<second_ai>]` | Cipta susun atur dev bagi setiap subdirektori |
-| `tsl <count> <command>` | Cipta susun atur swarm berbilang panel |
+| `tdl <ai> [<second_ai>]` | Cipta susun atur pembangun dengan editor, AI, dan terminal |
+| `tdlm <ai> [<second_ai>]` | Cipta susun atur pembangun bagi setiap subdirektori |
+| `tsl <count> <command>` | Cipta susun atur swarm berbilang pane |
 
 ## Terminal Ghostty
 
@@ -356,19 +354,19 @@ Terminal Ghostty dipasang menggunakan _Install > Terminal_ melalui menu Omarchy.
 | Kekunci Pintas              | Fungsi                       |
 | ------------------- | ------------------------------ |
 | `Ctrl + L`            | Pergi ke laluan                     |
-| `Space`               | Pratonton fail (anak panah menavigasi) |
+| `Space`               | Pratonton fail (anak panah untuk menavigasi) |
 | `Alt + Up`       | Naik ke folder induk        |
 
-## Neovim (dengan lazyvim)
+## Neovim (w/ lazyvim)
 
 ### Navigasi
 
 | Kekunci Pintas                   | Fungsi                        |
 | ------------------------ | ------------------------------- |
-| `Space`                    | Tunjuk pilihan perintah            |
+| `Space`                    | Tunjukkan pilihan arahan            |
 | `Space Space`              | Buka fail melalui carian kabur      |
 | `Space E`                  | Togol bar sisi                  |
-| `Space G G`                | Tunjuk kawalan git               |
+| `Space G G`                | Tunjukkan kawalan git               |
 | `Space S G`                | Cari kandungan fail             |
 | `Ctrl + W W`               | Lompat antara bar sisi dan editor |
 | `Ctrl + Left/right arrow`  | Tukar saiz bar sisi          |
@@ -376,7 +374,7 @@ Terminal Ghostty dipasang menggunakan _Install > Terminal_ melalui menu Omarchy.
 | `Shift + L`                      | Pergi ke tab fail kanan            |
 | `Space B D`                | Tutup tab fail                  |
 
-### Semasa berada dalam bar sisi
+### Semasa dalam bar sisi
 
 | Kekunci Pintas                   | Fungsi                        |
 | ------------------------ | ------------------------------- |
@@ -385,13 +383,13 @@ Terminal Ghostty dipasang menggunakan _Install > Terminal_ melalui menu Omarchy.
 | `D`                        | Padam fail/direktori yang diserlahkan     |
 | `M`                        | Alihkan fail/direktori yang diserlahkan       |
 | `R`                        | Namakan semula fail/direktori yang diserlahkan     |
-| `?`                        | Tunjuk bantuan untuk semua perintah      |
+| `?`                        | Tunjukkan bantuan untuk semua arahan      |
 
 [Lihat semua kekunci pintas Neovim yang dikonfigurasikan oleh LazyVim](https://www.lazyvim.org/keymaps).
 
 ## Emoji Pantas
 
-Anda boleh menggunakan `Super + Ctrl + E` untuk menunjukkan pemilih emoji lengkap yang akan meletakkan pilihan pada papan keratan atau anda boleh menggunakan pilihan akses pantas ini.
+Anda boleh menggunakan `Super + Ctrl + E` untuk menunjukkan pemilih emoji lengkap yang akan meletakkan pilihan pada papan keratan atau anda boleh menggunakan pilihan capaian pantas ini.
 
 | Kekunci Pintas       | EM | Petunjuk       |
 | ------------ | -- | ---------- |
@@ -402,10 +400,10 @@ Anda boleh menggunakan `Super + Ctrl + E` untuk menunjukkan pemilih emoji lengka
 | `Shift + CapsLock M H` | ❤️ | hati      |
 | `Shift + CapsLock M Y` | 👍 | ya        |
 | `Shift + CapsLock M N` | 👎 | tidak         |
-| `Shift + CapsLock M F` | 🖕 | fuck       |
-| `Shift + CapsLock M W` | 🤞 | hasrat       |
+| `Shift + CapsLock M F` | 🖕 | makian       |
+| `Shift + CapsLock M W` | 🤞 | harapan       |
 | `Shift + CapsLock M R` | 🤘 | rock       |
-| `Shift + CapsLock M K` | 😘 | cium       |
+| `Shift + CapsLock M K` | 😘 | ciuman       |
 | `Shift + CapsLock M E` | 🙄 | putar mata    |
 | `Shift + CapsLock M I` | 😉 | kenyit mata       |
 | `Shift + CapsLock M P` | 🙏 | doa |
@@ -415,7 +413,7 @@ Anda boleh menggunakan `Super + Ctrl + E` untuk menunjukkan pemilih emoji lengka
 | `Shift + CapsLock M 1` | 💯 | 100%       |
 | `Shift + CapsLock M T` | 🥂 | bersulang      |
 | `Shift + CapsLock M O` |👌 | ok |
-| `Shift + CapsLock M G` |👋 | sapaan |
+| `Shift + CapsLock M G` |👋 | salam |
 | `Shift + CapsLock M A` |💪 | lengan |
 | `Shift + CapsLock M B` |🤯 | meletup |
 
@@ -423,8 +421,8 @@ Anda boleh menggunakan `Super + Ctrl + E` untuk menunjukkan pemilih emoji lengka
 
 | Kekunci Pintas       | Pelengkapan       |
 | ------------ |  ---------- |
-| `Shift + CapsLock Space Space` | — (sengkang panjang)   |
+| `Shift + CapsLock Space Space` | — (mdash)   |
 | `Shift + CapsLock Space N` | Nama anda (seperti yang dimasukkan semasa persediaan)  |
 | `Shift + CapsLock Space E` | E-mel anda (seperti yang dimasukkan semasa persediaan)  |
 
-Anda boleh menambah lagi pilihan anda sendiri dengan menyunting `~/.XCompose`, kemudian menjalankan `omarchy restart xcompose` dalam terminal untuk membolehkan perubahan diambil.
+Anda boleh menambah lebih banyak milik anda sendiri dengan mengedit `~/.XCompose`, kemudian menjalankan `omarchy restart xcompose` dalam terminal untuk memastikan perubahan tersebut digunakan.
