@@ -142,3 +142,13 @@ grep -Fxq 'systemctl --user restart voxtype.service' "$calls" || fail "the runni
 grep -qx 'model = "keep-this-model"' "$swedish" && grep -qx 'language = "keep-this-language"' "$swedish" ||
   fail "language setup preserves settings outside the whisper section"
 pass "the stock update downloads first, preserves other sections, and restarts the running daemon"
+
+# Updating stock settings follows managed dotfiles instead of replacing their link.
+mv "$test_tmp/home/.config/voxtype/config.toml" "$test_tmp/linked-config.toml"
+ln -s "$test_tmp/linked-config.toml" "$test_tmp/home/.config/voxtype/config.toml"
+# Restore stock content so apply-stock has work to perform.
+printf '[whisper]\nmodel = "base.en"\nlanguage = "en"\n' >"$test_tmp/linked-config.toml"
+run_stock_update 0
+[[ -L $test_tmp/home/.config/voxtype/config.toml ]] || fail "stock update retains the dotfiles symlink"
+grep -q 'model = "base"' "$test_tmp/linked-config.toml" || fail "stock update writes the symlink target"
+pass "stock updates preserve config symlinks and update their targets"
