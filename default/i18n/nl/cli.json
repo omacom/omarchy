@@ -260,6 +260,8 @@
   "nordvpn.rebootNow": "Nu opnieuw opstarten om NordVPN te kunnen gebruiken?",
   "oom.closed": "%1 gesloten om geheugen vrij te maken",
   "oom.closedGeneric": "Een app gesloten om geheugen vrij te maken",
+  "oom.stoppedProcess": "Een proces in %1 gestopt om geheugen vrij te maken",
+  "oom.stoppedProcessGeneric": "Een proces gestopt om geheugen vrij te maken",
   "oom.title": "Onvoldoende geheugen",
   "openclaw.deleteData": "Ook ~/.openclaw verwijderen (%1: chats, herinneringen, inloggegevens, gedownloade plugins en OpenClaw zelf)?",
   "ownerSetup.continuing": "Doorgaan met instellen voor gebruiker: %1",

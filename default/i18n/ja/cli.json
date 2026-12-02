@@ -258,6 +258,8 @@
   "nordvpn.rebootNow": "NordVPNを使用可能にするために今すぐ再起動しますか？",
   "oom.closed": "メモリを解放するため %1 を終了しました",
   "oom.closedGeneric": "メモリを解放するためアプリを終了しました",
+  "oom.stoppedProcess": "メモリを解放するため %1 のプロセスを停止しました",
+  "oom.stoppedProcessGeneric": "メモリを解放するためプロセスを停止しました",
   "oom.title": "メモリ不足",
   "openclaw.deleteData": "~/.openclaw（%1：チャット、メモリ、認証情報、ダウンロードしたプラグイン、OpenClaw自体）も削除しますか？",
   "ownerSetup.continuing": "ユーザー %1 のセットアップを続行中",

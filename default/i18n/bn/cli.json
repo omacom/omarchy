@@ -260,6 +260,8 @@
   "nordvpn.rebootNow": "NordVPN ব্যবহারযোগ্য করতে এখনই রিবুট করবেন?",
   "oom.closed": "মেমরি খালি করতে %1 বন্ধ করা হয়েছে",
   "oom.closedGeneric": "মেমরি খালি করতে একটি অ্যাপ বন্ধ করা হয়েছে",
+  "oom.stoppedProcess": "মেমরি খালি করতে %1-এ একটি প্রসেস থামানো হয়েছে",
+  "oom.stoppedProcessGeneric": "মেমরি খালি করতে একটি প্রসেস থামানো হয়েছে",
   "oom.title": "মেমরি শেষ",
   "openclaw.deleteData": "~/.openclaw-ও মুছবেন (%1: চ্যাট, স্মৃতি, ক্রেডেনশিয়াল, ডাউনলোড করা প্লাগইন এবং OpenClaw নিজেই)?",
   "ownerSetup.continuing": "ব্যবহারকারীর জন্য সেটআপ চলছে: %1",

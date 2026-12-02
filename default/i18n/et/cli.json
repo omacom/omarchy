@@ -260,6 +260,8 @@
   "nordvpn.rebootNow": "Taaskäivita kohe, et NordVPN oleks kasutatav?",
   "oom.closed": "Suleti %1 mälu vabastamiseks",
   "oom.closedGeneric": "Suleti rakendus mälu vabastamiseks",
+  "oom.stoppedProcess": "Peatati protsess %1 mälu vabastamiseks",
+  "oom.stoppedProcessGeneric": "Peatati protsess mälu vabastamiseks",
   "oom.title": "Mälu otsas",
   "openclaw.deleteData": "Kustutada ka ~/.openclaw (%1: vestlused, mälud, sisselogimisandmed, allalaaditud pluginad ja OpenClaw ise)?",
   "ownerSetup.continuing": "Jätkan kasutaja seadistamist: %1",

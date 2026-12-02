@@ -260,6 +260,8 @@
   "nordvpn.rebootNow": "I-reboot ngayon upang magamit ang NordVPN?",
   "oom.closed": "Isinara ang %1 para magbakante ng memorya",
   "oom.closedGeneric": "Isinara ang isang app para magbakante ng memorya",
+  "oom.stoppedProcess": "Itinigil ang proseso sa %1 para magbakante ng memorya",
+  "oom.stoppedProcessGeneric": "Itinigil ang isang proseso para magbakante ng memorya",
   "oom.title": "Naubusan ng memorya",
   "openclaw.deleteData": "Burahin din ang ~/.openclaw (%1: mga chat, memorya, kredensyal, na-download na plugin, at ang OpenClaw mismo)?",
   "ownerSetup.continuing": "Ipinagpapatuloy ang setup para sa user: %1",

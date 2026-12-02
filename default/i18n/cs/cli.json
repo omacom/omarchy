@@ -262,6 +262,8 @@
   "nordvpn.rebootNow": "Restartovat nyní a zprovoznit NordVPN?",
   "oom.closed": "Ukončeno %1 pro uvolnění paměti",
   "oom.closedGeneric": "Ukončena aplikace pro uvolnění paměti",
+  "oom.stoppedProcess": "Zastaven proces v %1 pro uvolnění paměti",
+  "oom.stoppedProcessGeneric": "Zastaven proces pro uvolnění paměti",
   "oom.title": "Nedostatek paměti",
   "openclaw.deleteData": "Smazat také ~/.openclaw (%1: chaty, vzpomínky, přihlašovací údaje, stažené pluginy a samotný OpenClaw)?",
   "ownerSetup.continuing": "Pokračování nastavení pro uživatele: %1",

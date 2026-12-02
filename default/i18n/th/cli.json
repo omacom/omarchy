@@ -258,6 +258,8 @@
   "nordvpn.rebootNow": "รีบูตตอนนี้เพื่อให้ใช้ NordVPN ได้หรือไม่?",
   "oom.closed": "ปิด %1 เพื่อคืนหน่วยความจำ",
   "oom.closedGeneric": "ปิดแอปเพื่อคืนหน่วยความจำ",
+  "oom.stoppedProcess": "หยุดกระบวนการใน %1 เพื่อคืนหน่วยความจำ",
+  "oom.stoppedProcessGeneric": "หยุดกระบวนการเพื่อคืนหน่วยความจำ",
   "oom.title": "หน่วยความจำหมด",
   "openclaw.deleteData": "ลบ ~/.openclaw ด้วยหรือไม่ (%1: แชท ความจำ ข้อมูลประจำตัว ปลั๊กอินที่ดาวน์โหลด และ OpenClaw เอง)?",
   "ownerSetup.continuing": "กำลังตั้งค่าต่อสำหรับผู้ใช้: %1",

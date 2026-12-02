@@ -260,6 +260,8 @@
   "nordvpn.rebootNow": "NordVPN'in kullanılabilir hale gelmesi için şimdi yeniden başlatılsın mı?",
   "oom.closed": "Belleği boşaltmak için %1 kapatıldı",
   "oom.closedGeneric": "Belleği boşaltmak için bir uygulama kapatıldı",
+  "oom.stoppedProcess": "Belleği boşaltmak için %1 içindeki bir işlem durduruldu",
+  "oom.stoppedProcessGeneric": "Belleği boşaltmak için bir işlem durduruldu",
   "oom.title": "Bellek yetersiz",
   "openclaw.deleteData": "~/.openclaw da silinsin mi (%1: sohbetler, anılar, kimlik bilgileri, indirilen eklentiler ve OpenClaw'ın kendisi)?",
   "ownerSetup.continuing": "Kullanıcı için kuruluma devam ediliyor: %1",

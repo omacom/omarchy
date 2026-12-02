@@ -262,6 +262,8 @@
   "nordvpn.rebootNow": "Reiniciar agora para poder usar o NordVPN?",
   "oom.closed": "Fechou %1 para liberar memória",
   "oom.closedGeneric": "Fechou um app para liberar memória",
+  "oom.stoppedProcess": "Encerrou um processo em %1 para liberar memória",
+  "oom.stoppedProcessGeneric": "Encerrou um processo para liberar memória",
   "oom.title": "Sem memória",
   "openclaw.deleteData": "Excluir também ~/.openclaw (%1: conversas, memórias, credenciais, plugins baixados e o próprio OpenClaw)?",
   "ownerSetup.continuing": "Continuando a configuração para o usuário: %1",

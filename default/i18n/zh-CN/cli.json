@@ -258,6 +258,8 @@
   "nordvpn.rebootNow": "立即重启以使 NordVPN 可用？",
   "oom.closed": "已关闭 %1 以释放内存",
   "oom.closedGeneric": "已关闭一个应用以释放内存",
+  "oom.stoppedProcess": "已停止 %1 中的进程以释放内存",
+  "oom.stoppedProcessGeneric": "已停止进程以释放内存",
   "oom.title": "内存不足",
   "openclaw.deleteData": "是否同时删除 ~/.openclaw（%1：聊天记录、记忆、凭据、已下载插件及 OpenClaw 本身）？",
   "ownerSetup.continuing": "正在继续为用户 %1 设置",
