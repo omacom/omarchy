@@ -447,6 +447,13 @@ function runIn(scope, ...names) {
   row.source = 'unmatched.example'
   s.activate('web')
   assert.match(calls.pop(), /address:0x1/, 'without a matching site window, retain the PID fallback')
+  windows.push({ lastIpcObject: { class: 'chromium', title: 'BBC News', address: '0x3', pid: 99, focusHistoryID: -1 } })
+  s.brandsOf = () => ['news']
+  s.wordIn = (title, word) => title.includes(word)
+  s.browserSuffix = /$/
+  row.source = 'news.ycombinator.com'
+  s.activate('news')
+  assert.match(calls.pop(), /address:0x1/, 'a loose browser title never overrides the known sender pid')
   row.source = 'Chromium'
   s.activate('native')
   assert.match(calls.pop(), /address:0x1/, 'native notifications retain PID targeting')
@@ -2008,3 +2015,31 @@ function newFloodedState(clk) {
 }
 
 console.log('notification logic: passed')
+
+// A first flood summary waits with ordinary arrivals while a deck is held.
+{
+  const s = newCapacityScope()
+  s.admit(s.fakeNotification(500, 'Reading this'))
+  const before = s.toasts.rows.map(row => row.key)
+  s.pointerHolding = true
+  const row = { app: 'Flood fixture', source: 'Flood fixture', urgency: 1 }
+  s.noteFlood(row)
+  s.noteFlood(row)
+  assert.deepEqual(s.toasts.rows.map(row => row.key), before)
+  assert.equal(s.held.length, 1)
+  s.pointerHolding = false
+  s.releaseHeld()
+  s.drainCallLater()
+  assert.equal(s.toasts.rows[0].summary, 'notifications.flooded:2')
+}
+
+// The clipped surface and hit-test deck must contain the widest measured card.
+{
+  const clipper = source.match(/id: clipper[\s\S]*?width: ([^]*?)\n        clip:/)[1]
+  const deck = source.match(/id: deck[\s\S]*?width: ([^\n]+)/)[1]
+  const scope = { service: { notificationWidth: 380, onLeft: true, layout: { width: 560 } }, surface: { maxCardWidth: 560, margins: { left: 10, right: 10 } }, motionInset: 8 }
+  assert.ok(vm.runInNewContext(clipper, scope) >= 578)
+  assert.equal(vm.runInNewContext(deck, scope), 560)
+  const toastX = source.match(/x: (service.onLeft \? 0 : deck.width - width)/)[1]
+  assert.equal(vm.runInNewContext(toastX, { service: { onLeft: true }, deck: { width: 560 }, width: 160 }), 0)
+}

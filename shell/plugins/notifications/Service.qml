@@ -744,7 +744,16 @@ Item {
     })
     card.duration = normalDuration
     card.restored = true
-    showRow(card)
+    if (holding() && rowIndexFor(key) < 0) {
+      var pending = liveKeys[key]
+      pending.row = card
+      if (!pending.held) {
+        pending.held = true
+        held = held.concat([key])
+      }
+    } else {
+      showRow(card)
+    }
   }
 
   // ------------------------------------------------------------- arrival
@@ -1221,7 +1230,7 @@ Item {
     return best
   }
 
-  function windowForSource(source) {
+  function windowForSource(source, exactHostOnly) {
     var name = String(source || "").toLowerCase()
     if (!name) return null
     var windows = openWindows()
@@ -1232,6 +1241,8 @@ Item {
       for (i = 0; i < windows.length; i++)
         if (windows[i].wmClass.toLowerCase().indexOf(name) >= 0) found.push(windows[i])
       if (found.length) return mostRecent(found)
+
+      if (exactHostOnly) return null
 
       // A browser tab, then. Browsers only: "slack" in an editor's title is a filename.
       var brands = brandsOf(name)
@@ -1296,7 +1307,7 @@ Item {
       // Slack notification, and that link is clickable in its text.
       // A browser process can own both ordinary windows and site-specific
       // web apps. Prefer the site's window before the shared sender PID.
-      var win = Markup.hostname(row.source) ? windowForSource(row.source) : null
+      var win = Markup.hostname(row.source) ? windowForSource(row.source, true) : null
       win = win || windowForPid(row.senderPid) || windowForSource(row.source)
       if (win) focusWindow(win)
       else if (Markup.hostname(row.source))
@@ -1762,7 +1773,7 @@ Item {
         anchors.bottomMargin: surface.margins.bottom
         // Room for the arrival's scale animation, and the gap from the edge.
         readonly property int motionInset: Style.spacing.sm
-        width: service.notificationWidth + motionInset
+        width: surface.maxCardWidth + motionInset
                + (service.onLeft ? surface.margins.left : surface.margins.right)
         clip: true
 
@@ -1770,7 +1781,7 @@ Item {
           id: deck
           x: service.onLeft ? surface.margins.left : clipper.motionInset
           y: service.growUp ? clipper.height - height : 0
-          width: service.notificationWidth
+          width: Math.max(service.notificationWidth, service.layout.width || 0)
           height: service.deckHeight
 
           // One hover region over the whole deck, so crossing between cards does
@@ -1859,7 +1870,7 @@ Item {
               scene: service
               // Positioned explicitly rather than anchored right: Toast mirrors
               // its own subtree in RTL locales, which would flip anchors.right.
-              x: deck.width - width
+              x: service.onLeft ? 0 : deck.width - width
               baseWidth: service.notificationWidth
               maxWidth: surface.maxCardWidth
               place: service.placements[model.key]
