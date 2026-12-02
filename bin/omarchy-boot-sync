@@ -963,100 +963,17 @@ set_loader_default() {
 
 # --- Windows ---------------------------------------------------------------------------
 
-EFIVARS=${OMARCHY_BOOT_EFIVARS:-/sys/firmware/efi/efivars}
-EFI_GLOBAL=8be4df61-93ca-11d2-aa0d-00e098032b8c
 # Each line this sets in loader.conf follows a comment of its own saying so, read
 # back to undo exactly that line: the change and its record are one write.
 TIMEOUT_MARK="# omarchy-boot-sync: the hidden menu shows while Windows is on this ESP"
-BITLOCKER_MARK="# omarchy-boot-sync: BitLocker's Windows starts through the firmware"
 # How long the menu shows while Windows is in it, where it was hidden.
 WINDOWS_TIMEOUT=5
-WINDOWS_LOADER='\EFI\Microsoft\Boot\bootmgfw.efi'
-
-# The bytes of an EFI variable after its 4 attribute bytes, as hex.
-efivar_hex() {
-  tail -c +5 "$1" 2>/dev/null | od -An -tx1 -v | tr -d ' \n'
-}
-
-# The little-endian 16-bit value at byte $2 of hex string $1.
-le16() {
-  echo $((16#${1:$(($2 * 2 + 2)):2}${1:$(($2 * 2)):2}))
-}
-
-# systemd-boot 262 with reboot-for-bitlocker set starts Windows through the
-# firmware: finding a TPM and any drive with BitLocker's -FVE-FS- signature, it
-# sets BootNext to the first "Windows Boot Manager" in BootOrder and resets, with
-# no way back to chainloading. So it's set only where that entry is the Windows
-# on this ESP and a BitLocker drive is on this ESP's disk. What only the
-# firmware can tell (its TPM, its view of the drive) is in docs/boot.md.
-bitlocker_through_firmware() {
-  local esp_dev disk partuuid
-  [[ -e ${OMARCHY_BOOT_TPM:-/sys/class/tpm/tpm0} ]] || return 1
-  esp_dev=$(findmnt -n -o SOURCE --mountpoint "$ESP" 2>/dev/null | tail -n 1)
-  esp_dev=${esp_dev%%\[*}
-  [[ -n $esp_dev ]] || return 1
-  disk=$(lsblk -dno PKNAME "$esp_dev" 2>/dev/null || true)
-  partuuid=$(lsblk -dno PARTUUID "$esp_dev" 2>/dev/null || true)
-  [[ -n $disk && -n $partuuid ]] || return 1
-  bitlocker_drive_on "$disk" || return 1
-  [[ $(firmware_windows_entry) == "${partuuid,,} ${WINDOWS_LOADER,,}" ]]
-}
-
-# A drive on disk $1 with the signature systemd-boot looks for, -FVE-FS- at
-# byte 3, which BitLocker To Go doesn't carry.
-bitlocker_drive_on() {
-  local device
-  for device in $(blkid -t TYPE=BitLocker -o device 2>/dev/null); do
-    [[ $(lsblk -dno PKNAME "$device" 2>/dev/null) == "$1" ]] || continue
-    [[ $(dd if="$device" bs=1 skip=3 count=8 status=none 2>/dev/null) != "-FVE-FS-" ]] || return 0
-  done
-  return 1
-}
-
-# The partition GUID and file path, lowercase, of the "Windows Boot Manager"
-# entry systemd-boot 262 picks, read as it reads them: a BootOrder of whole
-# 16-bit numbers or nothing, each looked up as Boot%04x (so firmware's Boot000A
-# is never found), the first whose description is exactly that name.
-firmware_windows_entry() {
-  local order var hex want i n num desc_end fplen pos type subtype len guid="" path="" c
-  order=$(efivar_hex "$EFIVARS/BootOrder-$EFI_GLOBAL")
-  ((${#order} > 0 && ${#order} % 4 == 0)) || return 0
-  want=$({ printf 'Windows Boot Manager' | iconv -f UTF-8 -t UTF-16LE; printf '\0\0'; } | od -An -tx1 -v | tr -d ' \n')
-  for ((i = 0; i < ${#order} / 2; i += 2)); do
-    printf -v num '%04x' "$(le16 "$order" "$i")"
-    var=$EFIVARS/Boot$num-$EFI_GLOBAL
-    [[ -f $var ]] || continue
-    hex=$(efivar_hex "$var")
-    ((${#hex} >= 16)) || continue
-    [[ ${hex:12:${#want}} == "$want" ]] || continue
-    # EFI_LOAD_OPTION: attributes, FilePathListLength, the description, then
-    # the device path, read up to its end node.
-    fplen=$(le16 "$hex" 4)
-    desc_end=$((6 + ${#want} / 2))
-    pos=$desc_end
-    while ((pos + 4 <= desc_end + fplen && pos * 2 + 8 <= ${#hex})); do
-      type=${hex:$((pos * 2)):2} subtype=${hex:$((pos * 2 + 2)):2} len=$(le16 "$hex" $((pos + 2)))
-      ((len >= 4)) || break
-      if [[ $type$subtype == 0401 ]] && ((len == 42)) && [[ ${hex:$(((pos + 41) * 2)):2} == 02 ]]; then
-        n=$(((pos + 24) * 2))
-        guid=${hex:$((n + 6)):2}${hex:$((n + 4)):2}${hex:$((n + 2)):2}${hex:n:2}-${hex:$((n + 10)):2}${hex:$((n + 8)):2}-${hex:$((n + 14)):2}${hex:$((n + 12)):2}-${hex:$((n + 16)):4}-${hex:$((n + 20)):12}
-      elif [[ $type$subtype == 0404 ]]; then
-        path=""
-        for ((n = pos + 4; n + 2 <= pos + len; n += 2)); do
-          c=$(le16 "$hex" "$n")
-          ((c != 0)) || break
-          ((c < 128)) || { path="?"; break; }
-          path+=$(printf "\\x$(printf %02x "$c")")
-        done
-      elif [[ $type == 7f ]]; then
-        break
-      fi
-      pos=$((pos + len))
-    done
-    echo "${guid,,} ${path,,}"
-    return 0
-  done
-}
+# Earlier versions set reboot-for-bitlocker themselves, after one of these.
+# What they set goes; one the user wrote never does (docs/boot.md).
+BITLOCKER_MARKS=(
+  "# omarchy-boot-sync: BitLocker's Windows starts through the firmware"
+  "# omarchy-boot-sync set for Windows: reboot-for-bitlocker"
+)
 
 # Prints file $1 with the line "$2" just before "$3" kept ($4 = keep) or turned
 # into the line $5, or dropped where $5 is empty ($4 = undo); a comment no
@@ -1081,14 +998,13 @@ marked() {
 }
 
 # systemd-boot lists Windows on its own ESP by itself; while it does, the hidden
-# menu shows. Only the one line each change set is ever changed back, and a
-# setting the user made is never changed.
+# menu shows. Only the one line this set is ever changed back, and a setting
+# the user made is never changed.
 cmd_windows() {
-  local conf=$ESP/loader/loader.conf windows=0 bitlocker=0 tmp
+  local conf=$ESP/loader/loader.conf windows=0 tmp mark
   [[ $(state_get phase) == "active" && -f $conf ]] || return 0
   check_esp
   [[ -f $ESP/EFI/Microsoft/Boot/bootmgfw.efi ]] && windows=1
-  ((windows)) && bitlocker_through_firmware && bitlocker=1
   tmp=$(mktemp)
   # A last line without its newline would take the next one onto it.
   cat "$conf" >"$tmp"
@@ -1105,15 +1021,9 @@ cmd_windows() {
   else
     edit_marked "$tmp" "$TIMEOUT_MARK" "timeout $WINDOWS_TIMEOUT" undo "timeout 0" >"$tmp.new" && mv -f "$tmp.new" "$tmp"
   fi
-
-  if ((bitlocker)); then
-    edit_marked "$tmp" "$BITLOCKER_MARK" "reboot-for-bitlocker yes" keep >"$tmp.new" && mv -f "$tmp.new" "$tmp"
-    if ! grep -qE '^[[:space:]]*reboot-for-bitlocker([[:space:]]|$)' "$tmp"; then
-      printf '%s\nreboot-for-bitlocker yes\n' "$BITLOCKER_MARK" >>"$tmp"
-    fi
-  else
-    edit_marked "$tmp" "$BITLOCKER_MARK" "reboot-for-bitlocker yes" undo >"$tmp.new" && mv -f "$tmp.new" "$tmp"
-  fi
+  for mark in "${BITLOCKER_MARKS[@]}"; do
+    edit_marked "$tmp" "$mark" "reboot-for-bitlocker yes" undo >"$tmp.new" && mv -f "$tmp.new" "$tmp"
+  done
 
   if cmp -s "$tmp" "$conf"; then
     rm -f "$tmp"

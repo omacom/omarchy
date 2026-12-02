@@ -9,8 +9,8 @@ ConditionPathExists=/var/lib/omarchy/boot/state
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/omarchy-boot-switch confirm
-# Then show the menu while Windows is on the ESP, and check BitLocker's
-# conditions again, now that a switch that just finished boots systemd-boot.
+# Then show the menu while Windows is on the ESP, now that a switch that just
+# finished boots systemd-boot.
 ExecStart=-/usr/bin/omarchy-boot-sync windows
 
 [Install]
