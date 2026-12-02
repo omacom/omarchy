@@ -60,6 +60,11 @@ source "$OMARCHY_PATH/install/provisioning/kmscon.sh"
 KMSCON_STATE=/run/omarchy-provision-owner
 KMSCON_RESUME=$KMSCON_STATE/resume
 KMSCON_RELAUNCH=75
+# Where the finished icon was drawn, for setup to paint it again as kmscon
+# goes (show_finished_icon), and there once kmscon has, for the painter not to
+# wait for it any longer.
+FINISHED_ICON=$KMSCON_STATE/finished-icon
+FINISHED_ICON_GO=$KMSCON_STATE/finished-icon-go
 # kmscon's fonts draw what the console's cannot.
 [[ ${OMARCHY_KMSCON:-} != 1 ]] || OMARCHY_FORM_CONSOLE_LANGUAGES+=" ja ko zh-CN zh-TW"
 
@@ -244,7 +249,6 @@ load_tips() {
     "$(omarchy_form_text ownerSetup.tip.update)"
   )
   SETUP_TIP_LINE=$(omarchy_form_text ownerSetup.tipLine)
-  SETUP_STATUS=$(omarchy_form_text ownerSetup.progress)
 }
 
 term_cols() {
@@ -405,12 +409,12 @@ render_setup_dynamic() {
   pm=$SETUP_POS
   (( pm > 999 )) && pm=999
   current_tip
-  progress_icon_frame "$pm" "$SETUP_STATUS" "$SETUP_TIP"
+  progress_icon_frame "$pm" "" "$SETUP_TIP"
 }
 
 render_setup_finish() {
   current_tip
-  progress_icon_finish "$SETUP_STATUS" "$SETUP_TIP"
+  progress_icon_finish "" "$SETUP_TIP"
 }
 
 # The first thing a new owner sees, shown once before the keyboard step:
@@ -1274,7 +1278,8 @@ reset_limine_config() {
 }
 
 cleanup_oem_state() {
-  rm -f "$PROVISIONING_DIR/pending" "$PROVISIONING_DIR/authorized_keys" "$PROVISIONING_DIR/setup-user" "$REKEY_STATE"
+  rm -f "$PROVISIONING_DIR/pending" "$PROVISIONING_DIR/authorized_keys" "$PROVISIONING_DIR/setup-user" \
+    "$PROVISIONING_DIR/luks-calibration.json" "$REKEY_STATE"
 
   rm -f /etc/systemd/system/multi-user.target.wants/omarchy-provision-owner.service
   systemctl daemon-reload 2>/dev/null || true
@@ -1437,6 +1442,8 @@ run_setup() {
   # mid-progress.
   echo done >"$STATE_FILE"
   render_setup_finish
+  # Ahead of the pause, so the picture is ready to follow kmscon at once.
+  [[ -f $FINALIZE_WARNING_FLAG ]] || record_finished_icon
   sleep 1
 
   if [[ -f $FINALIZE_WARNING_FLAG ]]; then
@@ -1455,6 +1462,132 @@ run_setup() {
   # Omarchy..." card would only add a flash of screen before the handoff.
 }
 
+# The finished icon is setup's last frame, and it stays on screen until the
+# desktop is up: setup paints it on the console as kmscon goes
+# (show_finished_icon), and leaves that picture for the owner's first login,
+# which adopts it (uwsm's env.d/10-omarchy) and shows it in its startup cover
+# until the desktop is ready (omarchy-launch-shell, shell/startup-cover.qml).
+# Only a nicety: nothing here may fail setup.
+record_finished_icon() {
+  local width height cell="" pixels mode=""
+  # The console's visible size: its mode, as "U:1280x800p-0", else its whole
+  # framebuffer, which can be allocated taller.
+  { read -r mode </sys/class/graphics/fb0/modes; } 2>/dev/null || true
+  if [[ $mode =~ ^[A-Z]:([0-9]+)x([0-9]+) ]]; then
+    width=${BASH_REMATCH[1]} height=${BASH_REMATCH[2]}
+  else
+    { IFS=, read -r width height </sys/class/graphics/fb0/virtual_size; } 2>/dev/null || return 0
+  fi
+  [[ $width =~ ^[0-9]+$ && $height =~ ^[0-9]+$ ]] || return 0
+  cell=$(omarchy_kmscon_cell_size "$KMSCON_STATE/kmscon.log") || true
+  # shellcheck disable=SC2086 # the cell's two numbers, or none
+  pixels=$(progress_icon_pixels "$width" "$height" $cell) || return 0
+  # Whole or not at all, as the painter reads it once it is there.
+  echo "$width $height $pixels $username" >"$FINISHED_ICON.new" && mv -f "$FINISHED_ICON.new" "$FINISHED_ICON" || true
+}
+
+# Once kmscon has gone, the console would show until the login takes the
+# display: paint the finished icon where kmscon drew it, in kmscon's colours
+# (install/provisioning/kmscon.sh) and without the text, straight onto the
+# framebuffer, with the console in graphics mode so its text never draws over
+# it. greetd leaves that mode as it is (omarchy-system-login). kmscon hands the
+# console back well before it exits, and the console draws itself then, so this
+# runs beside kmscon: it gets the picture ready once setup has recorded it
+# (record_finished_icon) and paints it the moment the console is back, or when
+# told kmscon has gone (FINISHED_ICON_GO). The same picture then goes to the
+# owner, as the one file their first login looks for.
+show_finished_icon() {
+  local console=$1 owner home
+  [[ -w /dev/fb0 && $console == /dev/tty* ]] || return 0
+  owner=$(python3 -I - "$console" "$FINISHED_ICON" "$FINISHED_ICON_GO" "${ICON_MASK[@]}" 2>>"$LOG_FILE" <<'PY'
+import fcntl, math, mmap, os, struct, sys, time, zlib
+
+tty, icon_file, go, mask = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+KDSETMODE, KDGETMODE, KD_TEXT, KD_GRAPHICS = 0x4B3A, 0x4B3B, 0, 1
+background, color = bytes.fromhex("1a1b26"), bytes.fromhex("9ece6a")
+
+# Setup's finished icon, which comes only once it has finished.
+while not os.path.exists(icon_file):
+  if os.path.exists(go):
+    sys.exit(1)
+  time.sleep(0.05)
+with open(icon_file) as f:
+  icon = f.read().split()
+os.unlink(icon_file)
+width, height, left, top, column, row = (float(n) for n in icon[:6])
+owner = icon[6]
+
+fb = os.open("/dev/fb0", os.O_RDWR)
+# fb_var_screeninfo: the resolution, the depth and where each channel sits.
+var = fcntl.ioctl(fb, 0x4600, bytes(160))  # FBIOGET_VSCREENINFO
+xres, yres = struct.unpack_from("II", var)
+bits, = struct.unpack_from("I", var, 24)
+red, green, blue = (struct.unpack_from("I", var, offset)[0] for offset in (32, 44, 56))
+if bits != 32 or (xres, yres) != (int(width), int(height)):
+  sys.exit(f"show_finished_icon: a {xres}x{yres} {bits}-bit framebuffer is not the {int(width)}x{int(height)} console kmscon drew on")
+with open("/sys/class/graphics/fb0/stride") as f:
+  stride = int(f.read())
+
+def edge(n):
+  return math.floor(n + 0.5)
+
+# The icon's squares as [x0, x1) x [y0, y1) rectangles of the console's pixels.
+squares = [(edge(left + x * column), edge(left + (x + 1) * column), edge(top + y * row), edge(top + (y + 1) * row))
+           for y, line in enumerate(mask) for x, filled in enumerate(line) if filled == "1"]
+
+def picture(back, fore, line_length):
+  image = bytearray(back * xres).ljust(line_length, b"\0") * yres
+  for x0, x1, y0, y1 in squares:
+    for y in range(y0, y1):
+      start = y * line_length + x0 * len(fore)
+      image[start:start + (x1 - x0) * len(fore)] = fore * (x1 - x0)
+  return image
+
+def pixel(rgb):
+  value = rgb[0] << red | rgb[1] << green | rgb[2] << blue
+  return struct.pack("<I", value | (0xFF << 24 if 24 not in (red, green, blue) else 0))
+
+frame = bytes(picture(pixel(background), pixel(color), stride))
+screen = mmap.mmap(fb, stride * yres)
+
+# The top left square's middle, in the icon's colour or not.
+probe = edge(top + row / 2) * stride + edge(left + column / 2) * 4
+channels = struct.pack("<I", 0xFF << red | 0xFF << green | 0xFF << blue)
+def shows_icon():
+  return all(a & m == b & m for a, b, m in zip(screen[probe:probe + 4], pixel(color), channels))
+
+# kmscon keeps the console in graphics mode until it lets go of it. Drawing on
+# /dev/fb0 itself (--no-drm), it clears the screen first, so the icon goes
+# back the moment it does; drawing through DRM, /dev/fb0 isn't on screen until
+# kmscon has gone, and painting it early shows nothing.
+console = os.open(tty, os.O_RDWR)
+mode = bytearray(4)
+while not os.path.exists(go):
+  fcntl.ioctl(console, KDGETMODE, mode)
+  if struct.unpack("i", mode)[0] == KD_TEXT:
+    break
+  if not shows_icon():
+    screen[:] = frame
+  time.sleep(0.002)
+fcntl.ioctl(console, KDSETMODE, KD_GRAPHICS)
+screen[:] = frame
+
+# The same picture as a PNG, for the owner's first login.
+rgb = picture(background, color, xres * 3)
+rows = b"".join(b"\0" + rgb[y * xres * 3:(y + 1) * xres * 3] for y in range(yres))
+def chunk(kind, body):
+  return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+with open(icon_file + ".png", "wb") as f:
+  f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", xres, yres, 8, 2, 0, 0, 0))
+          + chunk(b"IDAT", zlib.compress(rows, 1)) + chunk(b"IEND", b""))
+print(owner)
+PY
+  ) || return 0
+  home=$(getent passwd "$owner" | cut -d: -f6) && [[ -n $home ]] &&
+    runuser -u "$owner" -- install -D -m 644 "$FINISHED_ICON.png" "$home/.local/state/omarchy/setup-cover.png" || true
+  rm -f "$FINISHED_ICON.png"
+}
+
 # A failed first-boot setup must not strand the machine at a user-less login
 # screen. Each attempt runs as its own process — bash ignores errexit inside
 # `while !` conditions, but a child process keeps its own set -e — and failure
@@ -1465,7 +1598,7 @@ if [[ ${1:-} == "--attempt" ]]; then
 fi
 
 main() {
-  local status keymap
+  local status keymap painter
 
   # The whole of setup runs in kmscon on this VT, started again for as long as
   # setup is not done: an attempt asks for that with KMSCON_RESUME, and the
@@ -1480,7 +1613,13 @@ main() {
       initial_language
       # The keymap the console is in: the image's, or the one setup just set.
       keymap=$(. /etc/vconsole.conf 2>/dev/null; printf '%s' "${KEYMAP:-us}")
+      rm -f "$FINISHED_ICON" "$FINISHED_ICON_GO"
+      # In the background its input is not the console, so it is told which.
+      show_finished_icon "$(tty)" &
+      painter=$!
       omarchy_kmscon "$KMSCON_STATE/kmscon.log" "$keymap" "$language" "$OMARCHY_OEM_COLOR" "$0"
+      touch "$FINISHED_ICON_GO"
+      wait "$painter" || true
     done
     exit 0
   fi

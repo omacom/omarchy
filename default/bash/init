@@ -1,6 +1,6 @@
 _omarchy_prioritize_agent_accounts_path() {
   local rc=$?
-  local dir="$HOME/.local/share/omarchy/agent-accounts/bin"
+  local dir="$HOME/.local/state/omarchy/agent-accounts/bin"
   if [[ $PATH != "$dir":* && $PATH != "$dir" ]]; then
     local p=":$PATH:"
     p="${p//":$dir:"/:}"

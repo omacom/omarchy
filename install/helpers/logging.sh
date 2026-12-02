@@ -102,12 +102,14 @@ omarchy_leaf_platform() {
       hardware/asus/fix-asus-vivobook-s15-boot.sh | \
       hardware/asus/fix-asus-vivobook-s16-boot.sh | \
       hardware/hp/fix-hp-omnibook-3-speakers.sh | \
+      hardware/hp/fix-hp-omnibook-ultra-14-speakers.sh | \
       hardware/hp/fix-hp-omnibook-x14-boot.sh | \
       hardware/lenovo/fix-lenovo-ideacentre-mini-boot.sh | \
       hardware/lenovo/yoga-slim7x.sh | \
       hardware/lenovo/thinkpad-t14s-camera.sh | \
       hardware/lenovo/ideapad-slim-5x.sh | \
       hardware/microsoft/surface-pro-11.sh | \
+      hardware/microsoft/fix-surface-pro-11-boot.sh | \
       hardware/microsoft/surface-laptop-7.sh | \
       hardware/microsoft/surface-laptop8.sh | \
       hardware/samsung/galaxy-book4-edge-14.sh | \
