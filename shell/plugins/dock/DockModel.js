@@ -297,8 +297,15 @@ function realScreens(screens) {
   return result
 }
 
+function fitGeometry(edgeRoom, count, baseIcon, inset) {
+  var pitch = baseIcon + inset * 2
+  var scale = edgeRoom > 0 && pitch > 0 ? Math.min(1, edgeRoom / (count * pitch)) : 1
+  return { fitScale: scale, iconSize: Math.max(1, Math.floor(baseIcon * scale)), iconInset: Math.floor(inset * scale) }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
+    fitGeometry: fitGeometry,
     normalizePosition: normalizePosition,
     normalizeVisibility: normalizeVisibility,
     isVertical: isVertical,
