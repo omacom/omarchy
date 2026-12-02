@@ -164,6 +164,7 @@ def login_prompt(cmd, **kwargs):
   run(["xdg-open", "https://example.test/"], env=kwargs.get("env"), check=True)
   raise subprocess.TimeoutExpired(cmd, 20, stderr=b"Authentication required. Please visit the URL to log in:\n")
 
+agy_bin.write_text("#!/bin/bash\nexit 1\n")
 with patch.object(subprocess, "run", side_effect=login_prompt):
   record = collect("agy", "--force")
 check("the background agy probe does not hand the sign-in URL to the browser",
@@ -171,6 +172,13 @@ check("the background agy probe does not hand the sign-in URL to the browser",
 expect("an agy sign-in prompt at the deadline keeps stale limits without scheduling a retry",
        (record["usageStatusText"], record["limitsStale"], len(record["limits"]), record["retryAdvised"]),
        ("Sign-in expired", True, 3, False), record)
+
+# Unreadable CLI output keeps the previous limits instead of crashing the collector.
+agy_bin.write_text("#!/bin/bash\nprintf '\\377'\n")
+record, http = agy({})
+expect("invalid UTF-8 in agy output keeps cached limits stale",
+       (record["limitsStale"], len(record["limits"]), record["retryAdvised"], http.requests),
+       (True, 3, False, []), record)
 
 # A local agy CLI failure still lets a lapsed omp sign-in renew and answer.
 import sqlite3

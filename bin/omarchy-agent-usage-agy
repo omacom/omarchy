@@ -408,7 +408,7 @@ def agy_usage(agy_bin):
   except subprocess.TimeoutExpired as err:
     output = (err.stdout or b"") + (err.stderr or b"")
     return None, "auth" if auth_prompt.encode() in output.lower() else "transport"
-  except (OSError, subprocess.SubprocessError):
+  except (OSError, ValueError, subprocess.SubprocessError):
     return None, "error"
   if auth_prompt in (proc.stdout + proc.stderr).lower():
     return None, "auth"
