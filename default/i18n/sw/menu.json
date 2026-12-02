@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock Otomatiki"
+  },
+  "system.tiny": {
+    "label": "Anzisha upya Tiny",
+    "description": "Hyprland pekee na terminali, kwa kumbukumbu kidogo au kama njia ya kurudi. Hakuna kinachofunga usingizini. Hadi omarchy system reboot tiny off"
   }
 }

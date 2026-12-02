@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "自动 Dock"
+  },
+  "system.tiny": {
+    "label": "重启到 Tiny",
+    "description": "仅 Hyprland 和终端，内存占用低，也可作恢复入口。休眠不锁屏。直至 omarchy system reboot tiny off"
   }
 }

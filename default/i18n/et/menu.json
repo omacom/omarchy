@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automaatne dokk"
+  },
+  "system.tiny": {
+    "label": "Tiny taaskäivitus",
+    "description": "Ainult Hyprland koos terminaliga, vähese mälu korral või varuteena tagasi sisenemiseks. Uinumisel ei lukustu miski. Kuni omarchy system reboot tiny off"
   }
 }

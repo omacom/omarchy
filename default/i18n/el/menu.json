@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Αυτόματο Dock"
+  },
+  "system.tiny": {
+    "label": "Επανεκκίνηση σε Tiny",
+    "description": "Μόνο το Hyprland με ένα τερματικό, για λίγη μνήμη ή ως τρόπος επιστροφής. Τίποτα δεν κλειδώνει στην αναστολή. Μέχρι omarchy system reboot tiny off"
   }
 }
