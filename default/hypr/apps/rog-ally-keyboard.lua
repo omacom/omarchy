@@ -1,5 +1,28 @@
 local paths = require("default.hypr.paths")
-if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-rog-ally")) then
+
+local function read_file(path, format)
+  local file = io.open(path, "r")
+  if not file then return nil end
+  local value = file:read(format or "*l")
+  file:close()
+  return value
+end
+
+local function owned_keyboard_pid()
+  local runtime, display = os.getenv("XDG_RUNTIME_DIR"), os.getenv("WAYLAND_DISPLAY")
+  local session = display and display:match("([^/]+)$")
+  if not runtime or runtime == "" or not (session and session:match("^[%w_.-]+$")) then return nil end
+  local record = read_file(runtime .. "/omarchy-desktop-keyboard-" .. session .. "/process")
+  if not record then return nil end
+  local pid, started = record:match("^(%d+) (%d+) .+$")
+  if not pid then return nil end
+  -- Use the compositor's layer PID and verify when that process started.
+  local stat = read_file("/proc/" .. pid .. "/stat")
+  local current = stat and stat:match(".*%) " .. string.rep("%S+ ", 19) .. "(%d+) ")
+  return current == started and tonumber(pid) or nil
+end
+
+local function configure_keyboard_order()
   local panels = {}
   for _, namespace in ipairs({ "omarchy-menu", "omarchy-dock-apps" }) do
     panels[namespace] = hl.layer_rule({
@@ -8,28 +31,6 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-rog-all
       order = 1,
       enabled = false,
     })
-  end
-
-  local function first_line(path)
-    local file = io.open(path, "r")
-    if not file then return nil end
-    local line = file:read("*l")
-    file:close()
-    return line
-  end
-
-  local function owned_keyboard_pid()
-    local runtime, display = os.getenv("XDG_RUNTIME_DIR"), os.getenv("WAYLAND_DISPLAY")
-    local session = display and display:match("([^/]+)$")
-    if not runtime or runtime == "" or not (session and session:match("^[%w_.-]+$")) then return nil end
-    local record = first_line(runtime .. "/omarchy-desktop-keyboard-" .. session .. "/process")
-    if not record then return nil end
-    local pid, started = record:match("^(%d+) (%d+) .+$")
-    if not pid then return nil end
-    -- Use the compositor's layer PID and verify when that process started.
-    local stat = first_line("/proc/" .. pid .. "/stat")
-    local current = stat and stat:match(".*%) " .. string.rep("%S+ ", 19) .. "(%d+) ")
-    return current == started and tonumber(pid) or nil
   end
 
   local function keyboard_output(closing)
@@ -90,4 +91,21 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-rog-all
   hl.on("layer.closed", function(layer)
     if panel_or_keyboard(layer) then sync_keyboard_order(nil, layer) end
   end)
+end
+
+-- Only the Ally launcher passes --output. Use that decision for an open
+-- keyboard, including one that was already visible when Hyprland reloaded.
+local configured = false
+local function configure_for_keyboard(layer)
+  if configured or layer.namespace ~= "wvkbd" or layer.pid ~= owned_keyboard_pid() then return end
+  local args = read_file("/proc/" .. layer.pid .. "/cmdline", "*a")
+  if args and args:find("\0--output\0", 1, true) then
+    configured = true
+    configure_keyboard_order()
+  end
+end
+
+hl.on("layer.opened", configure_for_keyboard)
+for _, layer in ipairs(hl.get_layers({ namespace = "wvkbd" })) do
+  configure_for_keyboard(layer)
 end
