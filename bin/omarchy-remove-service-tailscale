@@ -20,8 +20,8 @@ daemon_load=$(systemctl show --property=LoadState --value tailscaled.service)
 tailscale down 2>/dev/null || true
 systemctl --user disable --now omarchy-tailscale-receive.service 2>/dev/null || true
 if [[ $daemon_load == "not-found" ]]; then
-  # Disable can remove a stale enablement link even when there is no unit to stop.
-  sudo systemctl disable tailscaled.service 2>/dev/null || true
+  # The unit file can be gone while its enablement link or running daemon remains.
+  sudo systemctl disable --now tailscaled.service 2>/dev/null || true
 else
   sudo systemctl disable --now tailscaled.service
 fi
