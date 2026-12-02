@@ -22,11 +22,11 @@ cat >"$stub_bin/hyprctl" <<'SH'
 if [[ $1 == "monitors" && $2 == "all" && $3 == "-j" ]]; then
   other=""
   [[ -n ${OMARCHY_TEST_OTHER_OUTPUT:-} ]] && other=$(printf ',{"name":"%s","disabled":false,"scale":1}' "$OMARCHY_TEST_OTHER_OUTPUT")
+  mode=""
+  [[ -n ${OMARCHY_TEST_INTERNAL_MODE:-} ]] && mode=",$OMARCHY_TEST_INTERNAL_MODE"
   if [[ ${OMARCHY_TEST_INTERNAL_DISABLED:-false} == "true" ]]; then
-    printf '[{"name":"eDP-1","disabled":true,"scale":null}%s]' "$other"
+    printf '[{"name":"eDP-1","disabled":true,"scale":null%s}%s]' "$mode" "$other"
   else
-    mode=""
-    [[ -n ${OMARCHY_TEST_INTERNAL_MODE:-} ]] && mode=",$OMARCHY_TEST_INTERNAL_MODE"
     printf '[{"name":"eDP-1","disabled":false,"scale":%s%s}%s]' "${OMARCHY_TEST_INTERNAL_SCALE:-2}" "$mode" "$other"
   fi
 elif [[ $1 == "eval" ]]; then
@@ -271,7 +271,7 @@ OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=HEADLESS-1 \
 
 # A scale re-sync on a panel that is on keeps the mode it runs at, so a refresh
 # rate picked below the preferred one isn't reset on every wake. A panel that is
-# off has no mode to keep and comes back at "preferred".
+# off comes back at "preferred", even when hyprctl still lists its last mode.
 OMARCHY_TEST_INTERNAL_MODE='"width":1344,"height":2992,"refreshRate":60.00000' \
   expect_sync "clamshell scale re-sync keeps the panel's current mode" 3.2 - \
   'mode = "1344x2992@60.00000", position = "0x0", scale = 1.25' <<<"$internal_config"
