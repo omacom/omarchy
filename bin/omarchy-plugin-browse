@@ -35,17 +35,8 @@ plugins=$(jq -c --argjson installed "$installed" --arg preview_base_url "$previe
    | . as $plugin
    | . + {
        installed: ($installed | any(.id == $plugin.id)),
-       previewPath: ((.previewImage // .previewThumbnail // "") | preview_url),
-       previewImages: (
-         ([.previewImage // empty]
-          + ((.previewImages // .previews // .screenshots // [])
-             | if type == "array" then . else [] end
-             | map(if type == "string" then . elif type == "object" then (.url // .src // .path // "") else "" end)))
-         | map(select(type == "string" and length > 0) | preview_url)
-         # Deduplicated without sorting: the order the listing supplies is the
-         # order the previews page through, and its main image comes first.
-         | reduce .[] as $url ([]; if index($url) then . else . + [$url] end)
-       )
+       # A listing carries one preview image, so the picker shows that one.
+       previewPath: ((.previewImage // .previewThumbnail // "") | preview_url)
      }]
 ' <<<"$catalog")
 

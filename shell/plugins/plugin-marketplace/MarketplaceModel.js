@@ -28,7 +28,6 @@ function normalize(catalog, installedIds) {
       verified: String(source.verificationStatus || "") === "verified",
       status: cleaned(source.status), license: cleaned(source.license), installNote: cleaned(source.installNote),
       repo: cleaned(source.repo), previewPath: cleaned(source.previewPath),
-      previewImages: Array.isArray(source.previewImages) ? source.previewImages.map(cleaned).filter(function(path) { return path !== "" }) : [],
       previewThumbnail: cleaned(source.previewThumbnail)
     })
   }

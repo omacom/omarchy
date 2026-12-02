@@ -23,7 +23,6 @@ Item {
   property string installed: ""
   property string sort: "relevance"
   property int selectedIndex: 0
-  property int previewIndex: 0
   property bool previewExpanded: false
   property color background: Commons.Color.menu.background
   property color foreground: Commons.Color.menu.text
@@ -58,8 +57,7 @@ Item {
     return text.join(" · ")
   }
   readonly property string primaryActionText: selectedPlugin ? marketplaceText(MarketplaceModel.primaryAction(selectedPlugin).labelKey) : ""
-  readonly property var selectedPreviewImages: selectedPlugin ? selectedPlugin.previewImages : []
-  readonly property string selectedPreview: selectedPreviewImages.length > 0 ? selectedPreviewImages[Math.max(0, Math.min(previewIndex, selectedPreviewImages.length - 1))] : (selectedPlugin ? selectedPlugin.previewPath : "")
+  readonly property string selectedPreview: selectedPlugin ? selectedPlugin.previewPath : ""
 
   function loadPlugins(value) {
     var rows = Array.isArray(value) ? value : []
@@ -142,13 +140,7 @@ Item {
   // row zero selected still changes which plugin that row is - so the preview
   // resets here rather than waiting for selectedIndex to change.
   function resetSelection() { selectedIndex = 0; resetPreview() }
-  function resetPreview() { previewIndex = 0; previewExpanded = false }
-  function previousPreview() {
-    if (selectedPreviewImages.length > 1) previewIndex = (previewIndex + selectedPreviewImages.length - 1) % selectedPreviewImages.length
-  }
-  function nextPreview() {
-    if (selectedPreviewImages.length > 1) previewIndex = (previewIndex + 1) % selectedPreviewImages.length
-  }
+  function resetPreview() { previewExpanded = false }
 
   onQueryChanged: resetSelection()
   onCategoryChanged: resetSelection()
@@ -202,8 +194,6 @@ Item {
         if (event.key === Qt.Key_Escape) { if (root.query) root.query = ""; else root.cancel(); event.accepted = true }
         else if (event.key === Qt.Key_Down) { root.move(1); event.accepted = true }
         else if (event.key === Qt.Key_Up) { root.move(-1); event.accepted = true }
-        else if (Util.readingKey(event) === Qt.Key_Left) { root.previousPreview(); event.accepted = true }
-        else if (Util.readingKey(event) === Qt.Key_Right) { root.nextPreview(); event.accepted = true }
         else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { root.choose(); event.accepted = true }
       }
 
@@ -340,14 +330,6 @@ Item {
                   Text { anchors.centerIn: parent; text: Commons.I18n.t("marketplace.noPreview"); textFormat: Text.PlainText; color: Qt.darker(root.foreground, 1.4); font.family: Style.font.family }
                 }
                 MouseArea { anchors.fill: parent; enabled: preview.visible; cursorShape: Qt.PointingHandCursor; onClicked: root.previewExpanded = true }
-                Button { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; visible: root.selectedPreviewImages.length > 1; focusable: true; text: "‹"; onClicked: root.previousPreview() }
-                Button { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; visible: root.selectedPreviewImages.length > 1; focusable: true; text: "›"; onClicked: root.nextPreview() }
-                Text {
-                  anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: Style.spacing.xs
-                  visible: root.selectedPreviewImages.length > 1
-                  text: Commons.I18n.t("marketplace.previewPosition").arg(Commons.I18n.formatNumber(root.previewIndex + 1, 0)).arg(Commons.I18n.formatNumber(root.selectedPreviewImages.length, 0))
-                  textFormat: Text.PlainText; color: root.foreground; font.family: Style.font.family; font.pixelSize: Style.font.caption
-                }
               }
               Text { width: parent.width; text: root.selectedPlugin ? root.selectedPlugin.description : ""; textFormat: Text.PlainText; color: root.foreground; font.family: Style.font.family; font.pixelSize: Style.font.body; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight }
               Text { width: parent.width; text: root.metadataLine; textFormat: Text.PlainText; color: Qt.darker(root.foreground, 1.35); font.family: Style.font.family; font.pixelSize: Style.font.caption; wrapMode: Text.Wrap }
@@ -391,8 +373,6 @@ Item {
         // sees these: taken here, Enter cannot reach the action underneath.
         Keys.onPressed: function(event) {
           if (event.key === Qt.Key_Escape) { root.previewExpanded = false; event.accepted = true }
-          else if (Util.readingKey(event) === Qt.Key_Left) { root.previousPreview(); event.accepted = true }
-          else if (Util.readingKey(event) === Qt.Key_Right) { root.nextPreview(); event.accepted = true }
         }
         Image {
           id: expandedPreview
@@ -401,14 +381,6 @@ Item {
           fillMode: Image.PreserveAspectFit
         }
         Button { anchors.top: parent.top; anchors.right: parent.right; focusable: true; text: Commons.I18n.t("marketplace.close"); onClicked: root.previewExpanded = false }
-        Button { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; visible: root.selectedPreviewImages.length > 1; text: "‹"; onClicked: root.previousPreview() }
-        Button { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; visible: root.selectedPreviewImages.length > 1; text: "›"; onClicked: root.nextPreview() }
-        Text {
-          anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: Style.spacing.sm
-          visible: root.selectedPreviewImages.length > 1
-          text: Commons.I18n.t("marketplace.previewPosition").arg(Commons.I18n.formatNumber(root.previewIndex + 1, 0)).arg(Commons.I18n.formatNumber(root.selectedPreviewImages.length, 0))
-          textFormat: Text.PlainText; color: root.foreground; font.family: Style.font.family; font.pixelSize: Style.font.caption
-        }
       }
     }
   }
