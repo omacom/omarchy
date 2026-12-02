@@ -231,8 +231,12 @@ Item {
   // Under the countdown the plate's own border fades back, so the drain reads.
   function quietBorder(spec) {
     if (!showsTimeLeft) return spec
-    var c = spec.color
-    return { color: Qt.rgba(c.r, c.g, c.b, c.a * 0.3), widths: spec.widths, gradient: null }
+    var gradient = spec.gradient
+    if (gradient && gradient.enabled) {
+      gradient = { colors: gradient.colors.map(function(c) { return Border.cssColor(c, 0.3) }),
+                   angle: gradient.angle, enabled: true }
+    }
+    return { color: Border.cssColor(spec.color, 0.3), widths: spec.widths, gradient: gradient }
   }
 
   // Single-line toasts without action buttons hug their text (within
@@ -327,7 +331,7 @@ Item {
       var ctx = getContext("2d")
       ctx.reset()
       var share = card.drawnTimeLeft
-      var wt = sides[0], wr = sides[1], wb = sides[2], wl = sides[3]
+      var wt = sides[0], wr = sides[mirrored ? 3 : 1], wb = sides[2], wl = sides[mirrored ? 1 : 3]
       var x0 = wl / 2, x1 = width - wr / 2, y0 = wt / 2, y1 = height - wb / 2
       var w = x1 - x0, h = y1 - y0
       if (share <= 0 || w <= 0 || h <= 0) return
