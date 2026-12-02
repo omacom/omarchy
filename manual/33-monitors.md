@@ -43,10 +43,12 @@ Hyprland works great with multiple screens. The monitor panel in the top bar dra
 
 Every monitor has workspaces 1 through 10 of its own, so `Super + 1` goes to the first workspace on the focused monitor. Hyprland numbers workspaces globally: block 0 contains IDs 1–10, block 1 contains IDs 11–20, and so on. Omarchy remembers which block belongs to each monitor, regardless of where you place it in the layout.
 
-If you have a [workspace rule](https://wiki.hypr.land/configuring/core/rules/workspace-rules/) that pins a numbered workspace to a monitor, check that the ID belongs to that monitor's block. Open `~/.local/state/omarchy/monitors/workspaces` (`~/.local/state/omarchy/monitor-workspaces` on 4.5.0) with the monitor connected. The first column is the block number and the second is the connector. Multiply the block number by 10 and add the slot number. For example, if `HDMI-A-1` has block 1, its first slot is workspace `11`, not `1`. In `~/.config/hypr/hyprland.lua` (or the file where you defined the rule), change the workspace ID and keep the rest of your rule:
+Omarchy already keeps the default shortcuts within each monitor's block. If that was the only reason you added a [workspace rule](https://wiki.hypr.land/configuring/core/rules/workspace-rules/) that pins a numbered workspace to a monitor, you can remove the rule. Keep rules that place workspaces created by a window rule or command, or that set workspace options.
+
+For rules you keep, check that the ID belongs to the monitor's block. Open `~/.local/state/omarchy/monitors/workspaces` (`~/.local/state/omarchy/monitor-workspaces` on 4.5.0) with the monitor connected. The first column is the block number and the second is the connector. Multiply the block number by 10 and add the slot number. `Super + 0` selects slot 10. For example, if `HDMI-A-1` has block 1, its third slot is workspace `13`. In `~/.config/hypr/hyprland.lua` (or the file where you defined the rule), update the workspace ID. If the rule names a connector, check that it still matches the monitor after a port or dock change. This example sets that slot as the default workspace on `HDMI-A-1`.
 
 ```lua
-hl.workspace_rule({ workspace = "11", monitor = "HDMI-A-1" })
+hl.workspace_rule({ workspace = "13", monitor = "HDMI-A-1", default = true })
 ```
 
 Use the same global ID in any window rule that targets that workspace. This doesn't change where the default shortcut goes: `Super + 1` still switches to slot 1 on whichever monitor is focused.
