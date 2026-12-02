@@ -81,7 +81,9 @@ prepare_theme_intro() {
 }
 
 animations_off() {
-  [[ $(hyprctl -j getoption animations:enabled 2>/dev/null | jq -r '.bool' 2>/dev/null) == "false" ]]
+  local out
+  out=$(hyprctl -j getoption animations:enabled 2>/dev/null) || return 1
+  [[ $out == *'"bool": false'* || $out == *'"bool":false'* || $out == *'"int": 0'* || $out == *'"int":0'* ]]
 }
 
 
@@ -125,12 +127,12 @@ printf '%s\n' "$session_id" >"$marker.staged"
 mv -f "$marker.staged" "$marker"
 exec 9>&-
 
-if [[ -f $toggle ]] || animations_off; then
+if [[ -f $toggle ]]; then
   exit 0
 fi
 
 intro=$(resolve_intro || true)
-if [[ -z $intro ]]; then
+if [[ -z $intro ]] || animations_off; then
   exit 0
 fi
 

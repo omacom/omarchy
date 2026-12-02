@@ -29,6 +29,10 @@ ConditionPathExists=/usr/bin/fcitx5
 [Service]
 Type=dbus
 BusName=org.fcitx.Fcitx5
+# Give the shell a clear window to paint the first desktop frame on initial
+# login before fcitx5 starts XWayland and the portal stack. Subsequent restarts
+# skip the delay.
+ExecStartPre=/bin/sh -c '[ -e "${XDG_RUNTIME_DIR}/omarchy-fcitx5-started" ] || { touch "${XDG_RUNTIME_DIR}/omarchy-fcitx5-started"; sleep 1; }'
 # notificationitem duplicates the tray entry omarchy already renders itself.
 # --replace takes the bus name from a fcitx5 started outside the unit (a user
 # autostart, say), which would otherwise make every restart exit on arrival.
