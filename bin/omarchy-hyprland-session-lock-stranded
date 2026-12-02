@@ -14,6 +14,18 @@
 # as a crash re-execs the shell in place.
 omarchy-hyprland-session-locked || exit
 
-if pgrep -u "$UID" -x 'quickshell|qs|hyprlock' | grep -qvxF "$1"; then
+# A Quickshell crash also starts a crash reporter: a second quickshell process
+# that only shows the report window, holds no lock, and stays until that window
+# is closed, which nobody can do behind the lock. Counted as a locker, it kept
+# the lock its own crash stranded undetermined for good. Quickshell hands the
+# reporter the crash dump in __QUICKSHELL_CRASH_DUMP_FD; the shell it relaunches
+# never gets it.
+crash_reporter() {
+  grep -qz '^__QUICKSHELL_CRASH_DUMP_FD=' "/proc/$1/environ" 2>/dev/null
+}
+
+for pid in $(pgrep -u "$UID" -x 'quickshell|qs|hyprlock'); do
+  [[ $pid == "$1" ]] && continue
+  crash_reporter "$pid" && continue
   exit 2
-fi
+done

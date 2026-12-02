@@ -117,3 +117,16 @@ assert_stranded 0 "$locked_monitors" "100" "the asking shell does not count as a
 assert_stranded 1 "$unlocked_monitors" "" "an unlocked session is not stranded"
 assert_stranded 2 '[]' "" "a compositor that cannot say leaves it undetermined" 1
 assert_stranded 2 "$locked_monitors" "100 200" "a lock another locker may hold is left undetermined, so it is never taken"
+
+# Quickshell's crash reporter is a quickshell process that holds no lock and
+# stays until its window is closed, which nobody can do behind the lock.
+sleep 60 &
+locker_pid=$!
+__QUICKSHELL_CRASH_DUMP_FD=3 sleep 60 &
+reporter_pid=$!
+trap 'kill "$locker_pid" "$reporter_pid" 2>/dev/null; rm -rf "$test_tmp"' EXIT
+
+assert_stranded 0 "$locked_monitors" "100 $reporter_pid" \
+  "a crash reporter left by the shell's own crash does not hold the lock"
+assert_stranded 2 "$locked_monitors" "100 $reporter_pid $locker_pid" \
+  "a live locker beside a crash reporter still leaves it undetermined"
