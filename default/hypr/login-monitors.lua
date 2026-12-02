@@ -18,27 +18,37 @@ local function carried(identity)
     and identity:match(" $") == nil
 end
 
+-- The copy's lines by identity, and whether the boot splash's copy is behind
+-- it: omarchy-system-login-monitors adds a comment line when the ESP did not
+-- take the lines, for the next run to write them again.
 local function published()
   local layouts = {}
   local file = io.open(COPY, "r")
   if not file then
-    return layouts
+    return layouts, false
   end
+  local retry = false
   for line in file:lines() do
     local transform, x, y, scale, identity = line:match("^([0-7])\t(%-?%d+)\t(%-?%d+)\t([%d.]+)\t(.+)$")
     if identity then
       layouts[identity] = { transform = tonumber(transform), x = tonumber(x), y = tonumber(y), scale = tonumber(scale) }
+    elseif line:match("^#") then
+      retry = true
     end
   end
   file:close()
-  return layouts
+  return layouts, retry
 end
 
--- Whether a running monitor is turned or placed otherwise than the copy says.
--- As omarchy-hyprland-monitor-login writes it, a monitor has a line when it is
--- turned or runs beside another, and a lone upright one has none.
+-- Whether a running monitor is turned or placed otherwise than the copy says,
+-- or the boot splash's copy is behind it. As omarchy-hyprland-monitor-login
+-- writes it, a monitor has a line when it is turned or runs beside another,
+-- and a lone upright one has none.
 function M.stale()
-  local layouts = published()
+  local layouts, retry = published()
+  if retry then
+    return true
+  end
   local running = {}
   for _, monitor in ipairs(hl.get_monitors()) do
     if not monitor.is_mirror then

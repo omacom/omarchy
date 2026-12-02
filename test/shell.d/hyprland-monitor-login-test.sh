@@ -123,7 +123,12 @@ printf '1\t3280\t1760\t1\t%s\n0\t2920\t3680\t1.333333\t%s\n' "$lenovo" "$dell" >
 [[ $(stale "0|0|0|1|$laptop") == 0 ]] || fail "a lone upright monitor with no line runs nothing"
 [[ $(stale "1|3280|1760|1|$lenovo" "0|2920|3680|1.333333|$dell" "1|0|0|1|Odd \"Monitor\"") == 0 ]] ||
   fail "a monitor that can't be carried never counts as out of date"
-pass "the handover runs only when a running monitor is turned or placed otherwise than the copy says"
+# A copy the boot splash's ESP did not take (omarchy-system-login-monitors'
+# comment line) runs the handover again, though the lines match.
+printf '1\t3280\t1760\t1\t%s\n0\t2920\t3680\t1.333333\t%s\n# The boot splash'"'"'s copy did not take these monitors.\n' "$lenovo" "$dell" >"$copy"
+[[ $(stale "1|3280|1760|1|$lenovo" "0|2920|3680|1.333333|$dell") == 1 ]] ||
+  fail "a copy the boot splash did not take runs the handover again"
+pass "the handover runs only when a running monitor is turned or placed otherwise than the copy says, or the ESP is behind"
 
 # The login screen turns, places and scales each monitor in the copy by its
 # description, from its first frame, and ignores lines out of shape.
