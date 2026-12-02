@@ -142,7 +142,9 @@ qml_fixture_scratch
 printf '#!/bin/bash\n[[ ${1:-} == "-lc" ]] && shift && set -- -c "$@"\nexec /bin/bash "$@"\n' >"$QML_FIXTURE_TMP/bin/bash"
 printf '#!/bin/bash\necho "$*" >>"$HOME/systemctl.log"\n' >"$QML_FIXTURE_TMP/bin/systemctl"
 printf '#!/bin/bash\necho false\n' >"$QML_FIXTURE_TMP/bin/omarchy-shell"
-for stub in omarchy-system-lock omarchy-system-wake omarchy-launch-screensaver pkill; do
+# A screensaver that exits at once ends the cycle itself, before a deadline in its launch grace can fire.
+printf '#!/bin/bash\nexec sleep 2\n' >"$QML_FIXTURE_TMP/bin/omarchy-launch-screensaver"
+for stub in omarchy-system-lock omarchy-system-wake pkill; do
   printf '#!/bin/bash\nexit 0\n' >"$QML_FIXTURE_TMP/bin/$stub"
 done
 chmod +x "$QML_FIXTURE_TMP/bin/"*
