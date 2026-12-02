@@ -380,8 +380,64 @@ omarchy_dock visibility off >/dev/null
 omarchy_dock visibility first-app >/dev/null
 pass "turning the dock off brings minimized windows back"
 
+SCRIPT="$ROOT/shell/services/AppLibrary.qml"
+
+
+
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(root + '/shell/services/AppLibrary.qml', 'utf8')
+
+const vm = require('vm')
+const functions = ['beginLaunchFeedback', 'showLaunchOsd', 'closeLaunchFeedback'].map(name =>
+  source.match(new RegExp('function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}'))[0]).join('\n')
+const calls = []
+const timer = () => ({ running: false, restarts: 0, interval: 15000,
+  restart() { this.running = true; this.restarts++ }, stop() { this.running = false } })
+const state = { launchName: '', launchSerial: 0, toplevelCount: () => 0,
+  ToplevelManager: { activeToplevel: null }, I18n: { t: key => ({ arg: name => name }) },
+  launchDelay: timer(), launchTimeout: timer(), launchOsdShow: {},
+  Quickshell: { execDetached: argv => calls.push(argv) } }
+state.root = state
+vm.runInNewContext(functions, state)
+state.beginLaunchFeedback('First')
+state.beginLaunchFeedback('First')
+assertEqual(state.launchTimeout.restarts, 1, 'retriggering the same app retains its deadline')
+state.beginLaunchFeedback('Second')
+assertEqual(state.launchTimeout.restarts, 2, 'a different app gets a fresh deadline')
+state.showLaunchOsd()
+const payload = JSON.parse(state.launchOsdShow.command[3])
+assertEqual(payload.duration, 15000, 'the launch OSD has its own bounded timeout')
+state.closeLaunchFeedback(state.launchSerial - 1)
+assert(state.launchOsdOpen, 'a stale close cannot hide the current launch')
+state.closeLaunchFeedback(state.launchSerial)
+assert(state.launchOsdCloseQueued, 'a close waits for an in-flight show')
+state.launchOsdShowPending = false
+state.launchOsdOpen = true
+state.closeLaunchFeedback(state.launchSerial)
+assertEqual(calls[0][2], 'closeLaunch', 'a settled show closes through the serial-aware method')
+pass('launch feedback preserves deadlines and orders serial-aware closes')
+JS
+
 require_quickshell "app grid context menu test"
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
 run_qml_fixture dock-menu "clicking another app dismisses the open context menu without launching" Ui Commons
 run_qml_fixture launch-panel "a bar panel opening ends the launch OSD and the dock pulse" Ui Commons
+
+# A slow `osd show` must not let the following `osd close` overtake it: the
+# launch OSD has no duration, so a close that lands first leaves it open.
+qml_fixture_scratch
+osd_log="$QML_FIXTURE_TMP/osd.log"
+cat >"$QML_FIXTURE_TMP/bin/omarchy-shell" <<'SH'
+#!/bin/bash
+[[ $2 == "show" ]] && sleep 0.5
+echo "$2" >>"$OSD_LOG"
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/omarchy-shell"
+
+OSD_LOG="$osd_log" run_qml_fixture launch-osd-order "launch OSD fixture runs" services Commons
+
+[[ $(cat "$osd_log" 2>/dev/null | tr '\n' ' ') == "show closeLaunch " ]] ||
+  fail "launch OSD close waits for show" "omarchy-shell calls: $(cat "$osd_log" 2>/dev/null | tr '\n' ' ')"
+pass "launch OSD close waits for show"
