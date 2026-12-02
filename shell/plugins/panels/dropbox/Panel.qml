@@ -422,7 +422,7 @@ Panel {
                 width: parent.width
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
-                text: Model.quotaNote(dropbox.quotaSource, dropbox.spaceApiConfigured, dropbox.spaceConnected, dropbox.spaceError, Commons.I18n.t)
+                text: Model.quotaNote(dropbox.quotaSource, dropbox.spaceApiConfigured, dropbox.spaceConnected, dropbox.spaceError, Commons.I18n.t, dropbox.spaceFetchedAt, dropbox.spaceAccount, Commons.I18n.formatNumber)
                 color: quotaMouse.containsMouse && canConnect ? root.foreground : root.dim
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption

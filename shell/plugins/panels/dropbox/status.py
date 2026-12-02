@@ -97,12 +97,12 @@ def scan_dropbox(path, limit):
   return total, rows
 
 
-def account_space(app_key):
+def account_space(app_key, desktop_host=""):
   """Quota fields from the Dropbox API, or {} when it cannot answer."""
   if not app_key:
     return {"spaceConnected": False, "spaceError": ""}
   try:
-    reading = dropbox_api.space_usage(app_key)
+    reading = dropbox_api.space_usage(app_key, desktop_host)
   except dropbox_api.NotConnected as error:
     message = str(error)
     return {"spaceConnected": False, "spaceError": "" if message == "not connected" else message}
@@ -111,17 +111,20 @@ def account_space(app_key):
   return {
     "spaceConnected": True,
     "spaceError": reading.get("error", ""),
+    "spaceFetchedAt": float(reading.get("fetchedAt") or 0),
+    "spaceAccount": reading.get("account", ""),
     "used": int(reading.get("used") or 0),
     "allocated": int(reading.get("allocated") or 0),
   }
 
 
 def run_authorize(app_key):
+  desktop_host = str(dropbox_account(read_info()).get("host") or "")
   if not app_key:
     print("Enter the Dropbox app key first", file=sys.stderr)
     return 2
   try:
-    dropbox_api.authorize(app_key, emit=lambda url: print(url, flush=True))
+    dropbox_api.authorize(app_key, emit=lambda url: print(url, flush=True), desktop_host=desktop_host)
   except dropbox_api.ApiError as error:
     print(f"Dropbox authorization failed: {error}", file=sys.stderr)
     return 1
@@ -173,7 +176,7 @@ def main():
 
   status_only = "--status-only" in sys.argv
   used, files = scan_dropbox(account_path, limit) if authenticated and not status_only else (0, [])
-  space = account_space(app_key) if authenticated and not status_only else {"spaceConnected": False, "spaceError": ""}
+  space = account_space(app_key, str(account.get("host") or "")) if authenticated and not status_only else {"spaceConnected": False, "spaceError": ""}
   quota_source = "plan" if quota > 0 else ""
   if space.get("allocated"):
     # Account-wide numbers: the local scan misses selective-sync and online-only files.
@@ -199,6 +202,8 @@ def main():
     "spaceApiConfigured": bool(app_key),
     "spaceConnected": space["spaceConnected"],
     "spaceError": space["spaceError"],
+    "spaceFetchedAt": space.get("spaceFetchedAt", 0),
+    "spaceAccount": space.get("spaceAccount", ""),
     "files": files,
   }))
 

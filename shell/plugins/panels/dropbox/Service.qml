@@ -38,6 +38,8 @@ Item {
   property string quotaSource: ""
   property bool spaceConnected: false
   property string spaceError: ""
+  property real spaceFetchedAt: 0
+  property string spaceAccount: ""
   property bool spaceAuthorizing: authProcess.running
   property var files: []
   property string actionStatus: ""
@@ -47,8 +49,7 @@ Item {
   readonly property string appKey: String(setting("appKey", "") || "").trim()
   readonly property bool spaceApiConfigured: appKey !== ""
   readonly property bool busy: statusProcess.running || loginProcess.running || controlProcess.running || authProcess.running
-  // This clone's own helper, not the built-in one under OMARCHY_PATH.
-  readonly property string helperPath: decodeURIComponent(Qt.resolvedUrl("status.py").toString().replace(/^file:\/\//, ""))
+  readonly property string helperPath: (omarchyPath || "") + "/shell/plugins/panels/dropbox/status.py"
 
   property string _statusOutput: ""
   property string _statusError: ""
@@ -113,6 +114,8 @@ Item {
       quotaSource = String(parsed.quotaSource || "")
       spaceConnected = parsed.spaceConnected === true
       spaceError = String(parsed.spaceError || "")
+      spaceFetchedAt = Number(parsed.spaceFetchedAt || 0)
+      spaceAccount = String(parsed.spaceAccount || "")
       files = parsed.files || []
     }
     lastError = ""

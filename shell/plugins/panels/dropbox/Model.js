@@ -155,10 +155,15 @@ function usageText(usedBytes, quotaBytes, quotaKnown, tr, fmt) {
 
 // Caption under the storage line: says when the quota is only the plan's base
 // allocation (which misses bonus space) and offers to connect the account.
-function quotaNote(quotaSource, apiConfigured, connected, error, tr) {
+// A reading kept through an outage says how old it is, then why it is old.
+function quotaNote(quotaSource, apiConfigured, connected, error, tr, fetchedAt, account, fmt, nowMs) {
   var t = translator(tr)
   if (quotaSource === "api") {
-    return error ? t("dropbox.quotaStale", "Account quota (last reading: %1)").replace("%1", error) : ""
+    if (error) {
+      var age = relativeTime(fetchedAt, nowMs, tr, fmt)
+      return t("dropbox.quotaStale", "Last account quota reading: %1 — %2").replace("%1", age).replace("%2", error)
+    }
+    return account ? t("dropbox.quotaAccount", "Account quota for %1").replace("%1", account) : ""
   }
   if (!apiConfigured) return quotaSource === "plan" ? t("dropbox.quotaPlanEstimate", "Plan estimate — enter a Dropbox app key to read the real quota") : ""
   if (connected) return error ? t("dropbox.quotaApiError", "Couldn't read account quota: %1").replace("%1", error) : ""

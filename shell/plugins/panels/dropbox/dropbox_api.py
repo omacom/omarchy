@@ -32,13 +32,16 @@ REDIRECT_URI = f"http://localhost:{REDIRECT_PORT}/"
 AUTHORIZE_URL = "https://www.dropbox.com/oauth2/authorize"
 TOKEN_URL = "https://api.dropboxapi.com/oauth2/token"
 SPACE_URL = "https://api.dropboxapi.com/2/users/get_space_usage"
+ACCOUNT_URL = "https://api.dropboxapi.com/2/users/get_current_account"
 SPACE_TTL_SEC = 600
 HTTP_TIMEOUT_SEC = 8
 AUTHORIZE_TIMEOUT_SEC = 300
 
 
 class ApiError(Exception):
-  pass
+  def __init__(self, message, status=None):
+    super().__init__(message)
+    self.status = status
 
 
 class NotConnected(ApiError):
@@ -69,11 +72,17 @@ def _read_json(path):
 
 def _write_private(path, text):
   path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-  tmp = path.with_name(path.name + ".tmp")
-  fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-  with os.fdopen(fd, "w", encoding="utf-8") as handle:
-    handle.write(text)
-  os.replace(tmp, path)
+  # One scratch file per write: every monitor runs its own helper, and two of
+  # them refreshing together must not truncate or rename each other's file.
+  tmp = path.with_name(f"{path.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp")
+  fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+  try:
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+      handle.write(text)
+    os.replace(tmp, path)
+  except BaseException:
+    _remove(tmp)
+    raise
 
 
 def _remove(path):
@@ -129,6 +138,7 @@ def clear_tokens():
       pass
   _remove(_token_file())
   _remove(state_dir() / "access_token.json")
+  _remove(state_dir() / "account.json")
   _remove(cache_dir() / "space.json")
 
 
@@ -146,7 +156,7 @@ def _post(url, data, headers=None):
       summary = detail.get("error_summary") or detail.get("error_description") or detail.get("error") or body
     except json.JSONDecodeError:
       summary = body
-    raise ApiError(f"HTTP {error.code}: {str(summary).strip()[:160]}") from None
+    raise ApiError(f"HTTP {error.code}: {str(summary).strip()[:160]}", error.code) from None
   except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as error:
     raise ApiError(f"network error: {getattr(error, 'reason', error)}") from None
   except json.JSONDecodeError:
@@ -198,32 +208,67 @@ def parse_space_usage(reply):
   return used, allocated
 
 
-def space_usage(app_key, max_age=SPACE_TTL_SEC):
-  """{"used", "allocated", "fetchedAt", "stale", "error"} or raises NotConnected.
+def _bearer(token):
+  return {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
 
-  A failed fetch falls back to the last good reading, marked stale.
+
+def _fetch_space(app_key):
+  """(used, allocated). A rejected token is renewed once; if the renewed one is
+  rejected too, the authorization is gone and the connection is dropped."""
+  token = access_token(app_key)
+  try:
+    return parse_space_usage(_post(SPACE_URL, b"null", _bearer(token)))
+  except ApiError as error:
+    if error.status != 401:
+      raise
+  _remove(state_dir() / "access_token.json")
+  token = access_token(app_key)
+  try:
+    return parse_space_usage(_post(SPACE_URL, b"null", _bearer(token)))
+  except ApiError as error:
+    if error.status != 401:
+      raise
+  clear_tokens()
+  raise NotConnected("authorization revoked — connect again")
+
+
+def linked_account():
+  """What authorization recorded: {"host", "email"} of the desktop and API account."""
+  return _read_json(state_dir() / "account.json")
+
+
+def space_usage(app_key, desktop_host="", max_age=SPACE_TTL_SEC):
+  """{"used", "allocated", "fetchedAt", "stale", "error", "account"} or raises NotConnected.
+
+  A failed fetch falls back to the last good reading, marked stale. The reading
+  belongs to the account that was authorized, so it is dropped when the desktop
+  client is linked to a different one afterwards.
   """
+  linked = linked_account()
+  if desktop_host and linked.get("host") and linked["host"] != desktop_host:
+    clear_tokens()
+    raise NotConnected("the linked Dropbox account changed — connect again")
+  account = str(linked.get("email") or "")
+
   cache_path = cache_dir() / "space.json"
   cached = _read_json(cache_path)
   if cached.get("appKey") != app_key:
     cached = {}
   if cached and time.time() - float(cached.get("fetchedAt", 0)) < max_age:
-    return {**cached, "stale": False, "error": ""}
+    return {**cached, "stale": False, "error": "", "account": account}
 
   try:
-    token = access_token(app_key)
-    reply = _post(SPACE_URL, b"null", {"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    used, allocated = parse_space_usage(reply)
+    used, allocated = _fetch_space(app_key)
   except NotConnected:
     raise
   except ApiError as error:
     if cached:
-      return {**cached, "stale": True, "error": str(error)}
+      return {**cached, "stale": True, "error": str(error), "account": account}
     raise
 
   reading = {"appKey": app_key, "used": used, "allocated": allocated, "fetchedAt": time.time()}
   _write_private(cache_path, json.dumps(reading))
-  return {**reading, "stale": False, "error": ""}
+  return {**reading, "stale": False, "error": "", "account": account}
 
 
 # --- Authorization (PKCE + loopback redirect) --------------------------------
@@ -234,7 +279,7 @@ def _pkce_pair():
   return verifier, challenge
 
 
-def authorize(app_key, emit=print):
+def authorize(app_key, emit=print, desktop_host=""):
   """Run the browser authorization flow, then store the refresh token.
 
   Prints the authorize URL (the panel opens the first URL it sees) and waits
@@ -313,6 +358,16 @@ def authorize(app_key, emit=print):
     raise ApiError("no refresh token in Dropbox reply")
   clear_tokens()
   store_refresh_token(refresh)
+  email = ""
+  if reply.get("access_token"):
+    try:
+      account = _post(ACCOUNT_URL, b"null", _bearer(reply["access_token"]))
+      email = str(account.get("email") or "") if isinstance(account, dict) else ""
+    except ApiError:
+      pass
+  # Remembered so the reading can be tied to the desktop account it was
+  # authorized for, and so the panel can say whose quota it shows.
+  _write_private(state_dir() / "account.json", json.dumps({"host": desktop_host, "email": email}))
   if reply.get("access_token"):
     _write_private(state_dir() / "access_token.json", json.dumps({
       "appKey": app_key,
