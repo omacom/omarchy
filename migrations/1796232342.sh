@@ -22,22 +22,23 @@ if [[ -n $hard_dependents ]]; then
 fi
 
 kernel_version=$(expac -Q '%v' linux-omarchy)
-installed_driver_version=$(expac -Q '%v' linux-omarchy-ipu7 2>/dev/null || true)
+# The driver package can have its own release number.
+driver_targets_installed_kernel() {
+  expac "$1" -l $'\n' '%D' linux-omarchy-ipu7 2>/dev/null | grep -Fx -- "linux-omarchy=$kernel_version" >/dev/null
+}
 
 reason_flag="--asdeps"
 if pacman -Qqe intel-ipu7-drivers-dkms &>/dev/null; then
   reason_flag="--asexplicit"
 fi
 
-# The signed split package is built at the same version as its kernel.
-if [[ $installed_driver_version != "$kernel_version" ]]; then
-  repo_driver_version=$(expac -S1 '%v' linux-omarchy-ipu7 2>/dev/null || true)
-  if [[ $repo_driver_version != "$kernel_version" ]]; then
+if ! driver_targets_installed_kernel -Q; then
+  if ! driver_targets_installed_kernel -S1; then
     echo "Waiting for linux-omarchy-ipu7 matching linux-omarchy $kernel_version"
     exit 75
   fi
 
-  sudo pacman -S --needed --noconfirm "$reason_flag" linux-omarchy-ipu7
+  sudo pacman -S --noconfirm "$reason_flag" linux-omarchy-ipu7
 elif [[ $reason_flag == "--asexplicit" ]] && ! pacman -Qqe linux-omarchy-ipu7 &>/dev/null; then
   sudo pacman -D --asexplicit linux-omarchy-ipu7
 fi
