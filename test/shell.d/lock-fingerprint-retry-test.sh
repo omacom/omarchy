@@ -208,4 +208,13 @@ assert(model.SCAN_TIMEOUT_MS >= 2000, 'the scan bound leaves a slow reader time 
 
 // A rejection shows long enough to be seen after the hand lifts.
 assert(model.REJECT_SHOW_MS >= 800, 'a rejection shows long enough to be seen after the hand lifts')
+
+// A bus restart or a missing gdbus backs off quick exits so a broken watch
+// cannot spin for the whole lock; the first misses wait a second.
+assertEqual(model.monitorRestartDelayMs(0), 1000, 'a monitor exit after a steady run restarts after a second')
+assertEqual(model.monitorRestartDelayMs(1), 1000, 'the first quick exit waits a second')
+assertEqual(model.monitorRestartDelayMs(4), 1000, 'quick exits within the grace stay at a second')
+assertEqual(model.monitorRestartDelayMs(5), 2000, 'quick exits past the grace double')
+assertEqual(model.monitorRestartDelayMs(6), 4000, 'consecutive quick exits keep doubling')
+assertEqual(model.monitorRestartDelayMs(20), model.MONITOR_RESTART_CAP_MS, 'quick exit backoff is capped')
 JS
