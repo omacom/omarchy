@@ -25,6 +25,8 @@ function o.dictation_installed()
   return backend ~= nil and not o.cmd_missing(backend)
 end
 
+-- Sample dictation-submit: one backend name per line.
+-- Hyprland's config names no backend, so this file lists the ones that submit.
 local function submit_supported(backend)
   local file = io.open(paths.omarchy_path .. "/default/omarchy/dictation-submit", "r")
   if not file then
@@ -43,6 +45,7 @@ end
 
 local SEND_KEY_MAX = 64
 
+-- Sample dictation-send: "space\n"
 -- One keysym, since the hold key's own modifier is already in the mask.
 local function send_chord()
   local path = paths.config_home .. "/omarchy/defaults/dictation-send"
@@ -87,18 +90,21 @@ if o.dictation_installed() then
     local function send_action()
       hl.exec_cmd(submit)
     end
-    o.bind_commands[send_action] = submit
+    -- Hyprland reports an unknown keysym and returns no bind.
     local send_bind = hl.bind(send_key, send_action, { description = "Submit dictation", ignore_mods = true })
-    send_bind:set_enabled(false)
+    if send_bind then
+      o.bind_commands[send_action] = submit
+      send_bind:set_enabled(false)
 
-    local sends_with_space = send_key:upper() == "SPACE"
-    hold.on_hold = function(active)
-      -- Personal config can unbind the send key and expire its handle.
-      if tostring(send_bind) ~= "HL.Keybind(expired)" then
-        send_bind:set_enabled(active)
-        space_held = sends_with_space and active
-      else
-        space_held = false
+      local sends_with_space = send_key:upper() == "SPACE"
+      hold.on_hold = function(active)
+        -- Personal config can unbind the send key and expire its handle.
+        if tostring(send_bind) ~= "HL.Keybind(expired)" then
+          send_bind:set_enabled(active)
+          space_held = sends_with_space and active
+        else
+          space_held = false
+        end
       end
     end
   end

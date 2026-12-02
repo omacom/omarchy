@@ -483,6 +483,9 @@ local defaults = os.getenv("XDG_CONFIG_HOME") .. "/omarchy/defaults/"
 local binds, calls, key_events = {}, {}, {}
 hl = {
   bind = function(keys, action, opts)
+    if keys == "spcae" then
+      return nil
+    end
     local bind = { keys = keys, action = action, opts = opts, enabled = true }
     function bind:set_enabled(enabled)
       self.enabled = enabled
@@ -574,6 +577,11 @@ assert(not send.enabled and #calls == 1 and calls[1] == "omarchy-dictation stop"
 
 send = assert(load_bindings("F8", "superwhisper", true))
 assert(send.keys == "F8" and send.opts.ignore_mods, "another keysym works under the hold's modifier")
+
+assert(not load_bindings("spcae\n", "superwhisper", true), "a keysym Hyprland rejects creates no send bind")
+assert(binds["Toggle dictation"] and binds["Cancel dictation"], "a rejected send keysym leaves Alt + Space and Escape bound")
+binds["Start dictation (push-to-talk)"].action()
+assert(calls[#calls] == "omarchy-dictation start", "a rejected send keysym leaves push-to-talk working")
 LUA
 pass "the consuming send key is opt-in, backend-gated, and active only during the hold"
 rm "$XDG_CONFIG_HOME/omarchy/defaults/dictation-send" "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
