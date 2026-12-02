@@ -136,6 +136,34 @@ QtObject {
     return Util.fileUrl(resolved)
   }
 
+  // Resolve a first-party-only view plugin for privileged authentication
+  // surfaces ("lock-view" -> entryPoints.lockView, "polkit-view" ->
+  // entryPoints.polkitView). Third-party and user-cloned plugins are strictly
+  // rejected regardless of manifest claims or enabled status.
+  function firstPartyViewUrl(kind, preferredId) {
+    var viewKind = String(kind || "")
+    var entryKey = ""
+    if (viewKind === "lock-view") entryKey = "lockView"
+    else if (viewKind === "polkit-view") entryKey = "polkitView"
+    else return ""
+
+    var preferred = String(preferredId || "").trim()
+    var candidates = []
+    for (var id in installedPlugins) {
+      var m = installedPlugins[id]
+      if (!m || m.__isFirstParty !== true) continue
+      if (!Array.isArray(m.kinds) || m.kinds.indexOf(viewKind) === -1) continue
+      if (!isEnabled(id)) continue
+      var url = entryPointUrl(m, entryKey)
+      if (!url) continue
+      if (preferred && id === preferred) return url
+      candidates.push({ id: id, url: url })
+    }
+    if (preferred) return ""
+    candidates.sort(function(a, b) { return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0) })
+    return candidates.length > 0 ? candidates[0].url : ""
+  }
+
   // Enabled = the plugin id is referenced somewhere in shell.json. That can
   // be either the active bar option in `bar.id`, a layout entry inside
   // `bar.layout.*` (bar widgets), or a top-level entry in `plugins[]` (panels,

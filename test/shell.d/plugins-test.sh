@@ -11,9 +11,11 @@ const pluginsDir = path.join(root, 'shell/plugins')
 const kindEntryPoints = {
   'bar': 'bar',
   'bar-widget': 'barWidget',
+  'lock-view': 'lockView',
   'menu': 'menu',
   'overlay': 'overlay',
   'panel': 'panel',
+  'polkit-view': 'polkitView',
   'service': 'service'
 }
 

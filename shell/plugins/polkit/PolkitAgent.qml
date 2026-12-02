@@ -7,9 +7,25 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "PolkitModel.js" as PolkitModel
+import "../lock/LockPolicy.js" as LockPolicy
 
 Item {
   id: root
+
+  property var shell: null
+  property var pluginRegistry: null
+  property string omarchyPath: ""
+  property string lockPolicyPath: "/etc/omarchy/lock-policy.json"
+  property var lockPolicy: LockPolicy.defaultPolicy()
+  property var activePolkitView: null
+
+  // Only root-owned first-party plugins may supply an alternate polkit-view.
+  // Third-party and cloned plugins are rejected inside PluginRegistry.
+  readonly property string customPolkitViewUrl: {
+    var revision = pluginRegistry ? pluginRegistry.registryRevision : 0
+    if (!pluginRegistry || typeof pluginRegistry.firstPartyViewUrl !== "function") return ""
+    return pluginRegistry.firstPartyViewUrl("polkit-view", lockPolicy.polkitViewPlugin)
+  }
 
   property string fontFamily: Style.font.menuFamily
   // Bound to the central [polkit] section in shell.toml via Commons.Color.qml.
@@ -130,6 +146,11 @@ Item {
     requestSerial++
   }
 
+  function clearActiveInput() {
+    if (activePolkitView && typeof activePolkitView.clearInput === "function")
+      activePolkitView.clearInput()
+  }
+
   function resetSnapshot() {
     currentMessage = ""
     currentLabel = ""
@@ -142,7 +163,7 @@ Item {
     errorFlash = false
     submitted = false
     hideCancel()
-    passwordInput.text = ""
+    clearActiveInput()
   }
 
   function syncFromFlow() {
@@ -205,7 +226,7 @@ Item {
     dismissed = false
     submitted = false
     hideCancel()
-    passwordInput.text = ""
+    clearActiveInput()
     refreshLidState()
     syncFromFlow()
     // Each request takes the label it was expected with, or none, so one
@@ -248,33 +269,37 @@ Item {
 
   function refocus() {
     if (!dialogVisible) return
-    // In fingerprint mode there is no field to type into — park focus on the
-    // key catcher so Escape still cancels; otherwise focus the password field.
-    if (fingerprintMode) keyCatcher.forceActiveFocus()
-    else passwordInput.forceActiveFocus()
+    if (activePolkitView && typeof activePolkitView.focusActiveInput === "function")
+      activePolkitView.focusActiveInput()
   }
 
-  function submitResponse() {
+  function submitResponse(responseText) {
+    var response = responseText !== undefined
+      ? String(responseText)
+      : (activePolkitView && typeof activePolkitView.currentInputText === "function"
+          ? String(activePolkitView.currentInputText() || "") : "")
     if (driveDevice !== "") {
       if (submitted) return
       submitted = true
       errorFlash = false
-      driveUnlock.secret = passwordInput.text
+      driveUnlock.secret = response
       driveUnlock.device = driveDevice
       driveUnlock.command = ["udisksctl", "unlock", "--no-user-interaction", "--block-device", driveDevice, "--key-file", "/dev/stdin"]
       driveUnlock.stdinEnabled = true
       driveUnlock.running = true
-      passwordInput.text = ""
-      keyCatcher.forceActiveFocus()
+      clearActiveInput()
+      if (activePolkitView && typeof activePolkitView.focusKeyCatcher === "function")
+        activePolkitView.focusKeyCatcher()
       return
     }
     var flow = polkitAgent.flow
     if (!flow || !flow.isResponseRequired) return
     submitted = true
     errorFlash = false
-    flow.submit(passwordInput.text)
-    passwordInput.text = ""
-    keyCatcher.forceActiveFocus()
+    flow.submit(response)
+    clearActiveInput()
+    if (activePolkitView && typeof activePolkitView.focusKeyCatcher === "function")
+      activePolkitView.focusKeyCatcher()
   }
 
   function cancelRequest() {
@@ -290,7 +315,7 @@ Item {
   function triggerFailureFeedback() {
     submitted = false
     errorFlash = true
-    passwordInput.text = ""
+    clearActiveInput()
     errorTimer.restart()
     shakeAnimation.restart()
     Qt.callLater(refocus)
@@ -315,6 +340,16 @@ Item {
     printErrors: false
     onLoaded: root.loadPamConfig(text())
     onLoadFailed: root.fingerprintConfigured = false
+    onFileChanged: reload()
+  }
+
+  FileView {
+    id: lockPolicyFile
+    path: root.lockPolicyPath
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.lockPolicy = LockPolicy.parsePolicy(text())
+    onLoadFailed: root.lockPolicy = LockPolicy.defaultPolicy()
     onFileChanged: reload()
   }
 
@@ -390,7 +425,7 @@ Item {
 
     function onIsResponseRequiredChanged() {
       root.syncFromFlow()
-      if (!polkitAgent.flow || !polkitAgent.flow.isResponseRequired) passwordInput.text = ""
+      if (!polkitAgent.flow || !polkitAgent.flow.isResponseRequired) root.clearActiveInput()
       Qt.callLater(root.refocus)
     }
 
@@ -428,6 +463,7 @@ Item {
     exclusionMode: ExclusionMode.Ignore
 
     HoverHandler {
+      enabled: !customPolkitViewLoader.ready
       onPointChanged: {
         if (hovered && !root.cancelRevealed && pointerGate.moved(panel.contentItem, point.position)) {
           root.cancelRevealed = true
@@ -435,267 +471,346 @@ Item {
       }
     }
 
-    Rectangle {
-      anchors.fill: parent
-      color: root.scrim
-    }
-
-    MouseArea {
-      anchors.fill: parent
-      onClicked: {
-        root.cancelRevealed = true
-        root.refocus()
-      }
-    }
-
-    BorderSurface {
-      id: card
-      width: root.cardWidth
-      height: root.cardHeight
-      radius: root.cornerRadius
-      anchors.centerIn: parent
-      anchors.horizontalCenterOffset: root.shakeOffset
-      color: root.background
-      borderSpec: root.borderSpec
-      padding: root.contentMargin
-
-      MouseArea { anchors.fill: parent; onClicked: root.refocus() }
+    Component {
+      id: builtinPolkitViewComponent
 
       Item {
-        id: keyCatcher
+        id: builtinView
         anchors.fill: parent
-        focus: true
 
-        Keys.priority: Keys.BeforeItem
-        Keys.onPressed: function(event) {
-          if (event.key === Qt.Key_Escape) {
-            root.cancelRequest()
-            event.accepted = true
-          } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            if (root.responseRequired) root.submitResponse()
-            event.accepted = true
-          }
+        function clearInput() { passwordInput.text = "" }
+        function currentInputText() { return passwordInput.text }
+        function focusKeyCatcher() { keyCatcher.forceActiveFocus() }
+        function focusActiveInput() {
+          if (root.fingerprintMode) keyCatcher.forceActiveFocus()
+          else passwordInput.forceActiveFocus()
         }
-      }
 
-      // Fingerprint mode shows just the sensor icon, centered and alone \u2014 no
-      // padlock, no field, no prompt text.
-      OpticalGlyph {
-        anchors.centerIn: parent
-        width: Math.round(root.fieldHeight * 0.7)
-        height: width
-        visible: root.fingerprintMode
-        text: "\udb80\ude37"
-        fontFamily: root.fontFamily
-        fontSize: Math.round(root.fieldHeight * 0.7)
-        color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
-      }
+        Rectangle {
+          anchors.fill: parent
+          color: root.scrim
+        }
 
-      Row {
-        id: cardRow
-        visible: !root.fingerprintMode
-        anchors.fill: parent
-        anchors.topMargin: card.contentTopInset
-        anchors.rightMargin: card.contentRightInset
-        anchors.bottomMargin: card.contentBottomInset
-        anchors.leftMargin: card.contentLeftInset
-        spacing: Style.space(14)
-
-        Item {
-          width: Style.space(26)
-          height: root.fieldHeight
-
-          Image {
-            id: agentMark
-            anchors.centerIn: parent
-            width: Style.font.iconLarge
-            height: width
-            source: root.agentMarkSource
-            sourceSize.width: width * 2
-            sourceSize.height: height * 2
-            fillMode: Image.PreserveAspectFit
-            visible: status === Image.Ready
-          }
-
-          Text {
-            anchors.fill: parent
-            visible: !agentMark.visible && !root.requesterPending
-            text: "\uf023"
-            color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.iconLarge
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
+        MouseArea {
+          anchors.fill: parent
+          onClicked: {
+            root.cancelRevealed = true
+            root.refocus()
           }
         }
 
-        Item {
-          width: parent.width - Style.space(40)
-          height: root.fieldHeight
+        BorderSurface {
+          id: card
+          width: root.cardWidth
+          height: root.cardHeight
+          radius: root.cornerRadius
+          anchors.centerIn: parent
+          anchors.horizontalCenterOffset: root.shakeOffset
+          color: root.background
+          borderSpec: root.borderSpec
+          padding: root.contentMargin
 
-          TextInput {
-            id: passwordInput
+          MouseArea { anchors.fill: parent; onClicked: root.refocus() }
+
+          Item {
+            id: keyCatcher
             anchors.fill: parent
-            verticalAlignment: TextInput.AlignVCenter
-            activeFocusOnPress: true
-            selectByMouse: true
-            clip: true
-            selectionColor: Util.alpha(root.accent, 0.45)
-            selectedTextColor: root.foreground
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.iconLarge
-            echoMode: root.responseVisible ? TextInput.Normal : TextInput.Password
-            passwordCharacter: "\u2022"
-            color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
-            cursorVisible: activeFocus && !root.submitted && !root.errorFlash
-            readOnly: root.submitted || root.errorFlash
-            enabled: root.dialogVisible
-            onAccepted: root.submitResponse()
-            onTextEdited: root.hideCancel()
+            focus: true
+
+            Keys.priority: Keys.BeforeItem
             Keys.onPressed: function(event) {
               if (event.key === Qt.Key_Escape) {
                 root.cancelRequest()
                 event.accepted = true
+              } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                if (root.responseRequired) root.submitResponse()
+                event.accepted = true
+              }
+            }
+          }
+
+          // Fingerprint mode shows just the sensor icon, centered and alone — no
+          // padlock, no field, no prompt text.
+          OpticalGlyph {
+            anchors.centerIn: parent
+            width: Math.round(root.fieldHeight * 0.7)
+            height: width
+            visible: root.fingerprintMode
+            text: "\udb80\ude37"
+            fontFamily: root.fontFamily
+            fontSize: Math.round(root.fieldHeight * 0.7)
+            color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
+          }
+
+          Row {
+            id: cardRow
+            visible: !root.fingerprintMode
+            anchors.fill: parent
+            anchors.topMargin: card.contentTopInset
+            anchors.rightMargin: card.contentRightInset
+            anchors.bottomMargin: card.contentBottomInset
+            anchors.leftMargin: card.contentLeftInset
+            spacing: Style.space(14)
+
+            Item {
+              width: Style.space(26)
+              height: root.fieldHeight
+
+              Image {
+                id: agentMark
+                anchors.centerIn: parent
+                width: Style.font.iconLarge
+                height: width
+                source: root.agentMarkSource
+                sourceSize.width: width * 2
+                sourceSize.height: height * 2
+                fillMode: Image.PreserveAspectFit
+                visible: status === Image.Ready
+              }
+
+              Text {
+                anchors.fill: parent
+                visible: !agentMark.visible && !root.requesterPending
+                text: "\uf023"
+                color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.iconLarge
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
               }
             }
 
-            HoverHandler {
-              enabled: !passwordInput.readOnly
-              cursorShape: Qt.IBeamCursor
+            Item {
+              width: parent.width - Style.space(40)
+              height: root.fieldHeight
+
+              TextInput {
+                id: passwordInput
+                anchors.fill: parent
+                verticalAlignment: TextInput.AlignVCenter
+                activeFocusOnPress: true
+                selectByMouse: true
+                clip: true
+                selectionColor: Util.alpha(root.accent, 0.45)
+                selectedTextColor: root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.iconLarge
+                echoMode: root.responseVisible ? TextInput.Normal : TextInput.Password
+                passwordCharacter: "\u2022"
+                color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
+                cursorVisible: activeFocus && !root.submitted && !root.errorFlash
+                readOnly: root.submitted || root.errorFlash
+                enabled: root.dialogVisible
+                onAccepted: root.submitResponse()
+                onTextEdited: root.hideCancel()
+                Keys.onPressed: function(event) {
+                  if (event.key === Qt.Key_Escape) {
+                    root.cancelRequest()
+                    event.accepted = true
+                  }
+                }
+
+                HoverHandler {
+                  enabled: !passwordInput.readOnly
+                  cursorShape: Qt.IBeamCursor
+                }
+              }
+
+              Text {
+                textFormat: Text.PlainText
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.errorFlash ? I18n.t("polkit.wrong") : (root.submitted ? I18n.t("polkit.checking") : I18n.t("polkit.enterPassword"))
+                color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
+                opacity: root.errorFlash ? 1 : 0.36
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.iconLarge
+                elide: Text.ElideRight
+                visible: passwordInput.text.length === 0
+              }
+
+              Rectangle {
+                width: Math.max(1, Style.space(2))
+                height: Style.space(24)
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
+                visible: passwordInput.visible && passwordInput.activeFocus && passwordInput.text.length === 0 && !root.submitted && !root.errorFlash
+              }
             }
           }
+        }
 
-          Text {
-            textFormat: Text.PlainText
+        Rectangle {
+          // Waits for the agent with the mark when its line names it, unless a
+          // label is already known.
+          visible: !root.requesterPending || PolkitModel.singleLine(root.currentLabel) !== ""
+          // Measured apart from the lines, whose width follows this one.
+          width: {
+            var labelWidth = Math.max(labelMetrics.advanceWidth, labelMetrics.boundingRect.width)
+            var programWidth = root.labelProgram !== "" ? Math.max(programMetrics.advanceWidth, programMetrics.boundingRect.width) : 0
+            var naturalWidth = Math.ceil(Math.max(labelWidth, programWidth)) + Style.space(24)
+            return panel.width > 0 ? Math.min(naturalWidth, Math.max(0, panel.width - Style.gapsOut * 2)) : naturalWidth
+          }
+          height: Math.max(Style.space(28), justificationLines.implicitHeight + Style.space(root.labelProgram !== "" ? 16 : 10))
+          anchors.horizontalCenter: card.horizontalCenter
+          anchors.bottom: card.top
+          anchors.bottomMargin: Style.space(10)
+          radius: root.cornerRadius
+          color: root.background
+          clip: true
+
+          TextMetrics { id: labelMetrics; font: justificationText.font; text: justificationText.text }
+          TextMetrics { id: programMetrics; font: programText.font; text: programText.text }
+
+          Column {
+            id: justificationLines
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            text: root.errorFlash ? I18n.t("polkit.wrong") : (root.submitted ? I18n.t("polkit.checking") : I18n.t("polkit.enterPassword"))
-            color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
-            opacity: root.errorFlash ? 1 : 0.36
+            anchors.leftMargin: Style.space(12)
+            anchors.rightMargin: Style.space(12)
+            spacing: Style.space(3)
+
+            Text {
+              id: justificationText
+              textFormat: Text.PlainText
+              width: parent.width
+              maximumLineCount: 1
+              text: root.authorizationLabel(root.currentMessage)
+              color: root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: root.labelProgram !== "" ? Style.font.body : Style.font.bodySmall
+              horizontalAlignment: Text.AlignHCenter
+              elide: root.labelProgram !== "" ? Text.ElideRight : Text.ElideMiddle
+            }
+
+            Text {
+              id: programText
+              textFormat: Text.PlainText
+              width: parent.width
+              maximumLineCount: 1
+              visible: text !== ""
+              text: root.labelProgram
+              color: root.foreground
+              opacity: 0.6
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.bodySmall
+              horizontalAlignment: Text.AlignHCenter
+              elide: Text.ElideMiddle
+            }
+          }
+        }
+
+        Rectangle {
+          id: cancelPill
+          property real shown: root.cancelRevealed ? 1 : 0
+          Behavior on shown {
+            id: cancelShowing
+            enabled: root.dialogVisible
+            NumberAnimation {
+              duration: Style.duration(cancelShowing.targetValue > 0 ? 180 : 120)
+              easing.type: Easing.Bezier
+              easing.bezierCurve: Style.easeOut
+            }
+          }
+          visible: shown > 0
+          opacity: shown
+          width: Math.ceil(cancelText.implicitWidth) + Style.space(24)
+          height: Math.max(Style.space(28), Math.ceil(cancelText.implicitHeight) + Style.space(10))
+          anchors.horizontalCenter: card.horizontalCenter
+          anchors.top: card.bottom
+          anchors.topMargin: Style.space(10)
+          radius: root.cornerRadius
+          color: cancelMouse.containsMouse ? Qt.tint(root.background, Style.hoverFillFor(root.foreground, root.accent)) : root.background
+          transform: Translate { y: -Style.space(4) * (1 - cancelPill.shown) }
+
+          Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.InOutQuad } }
+
+          Text {
+            id: cancelText
+            textFormat: Text.PlainText
+            anchors.centerIn: parent
+            text: I18n.t("common.cancel")
+            color: root.foreground
+            opacity: cancelMouse.containsMouse ? 1.0 : 0.72
             font.family: root.fontFamily
-            font.pixelSize: Style.font.iconLarge
-            elide: Text.ElideRight
-            visible: passwordInput.text.length === 0
+            font.pixelSize: Style.font.bodySmall
+            Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.InOutQuad } }
           }
 
-          Rectangle {
-            width: Math.max(1, Style.space(2))
-            height: Style.space(24)
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
-            visible: passwordInput.visible && passwordInput.activeFocus && passwordInput.text.length === 0 && !root.submitted && !root.errorFlash
+          MouseArea {
+            id: cancelMouse
+            anchors.fill: parent
+            enabled: root.cancelRevealed
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.cancelRequest()
           }
         }
       }
     }
 
-    Rectangle {
-      // Waits for the agent with the mark when its line names it, unless a
-      // label is already known.
-      visible: !root.requesterPending || PolkitModel.singleLine(root.currentLabel) !== ""
-      // Measured apart from the lines, whose width follows this one.
-      width: {
-        var labelWidth = Math.max(labelMetrics.advanceWidth, labelMetrics.boundingRect.width)
-        var programWidth = root.labelProgram !== "" ? Math.max(programMetrics.advanceWidth, programMetrics.boundingRect.width) : 0
-        var naturalWidth = Math.ceil(Math.max(labelWidth, programWidth)) + Style.space(24)
-        return panel.width > 0 ? Math.min(naturalWidth, Math.max(0, panel.width - Style.gapsOut * 2)) : naturalWidth
+    Loader {
+      id: customPolkitViewLoader
+      anchors.fill: parent
+      asynchronous: false
+      active: root.customPolkitViewUrl !== ""
+      source: active ? root.customPolkitViewUrl : ""
+      readonly property bool ready: active && status === Loader.Ready && !!item
+      onItemChanged: {
+        root.activePolkitView = ready ? item : builtinPolkitViewLoader.item
+        if (root.dialogVisible) Qt.callLater(root.refocus)
       }
-      height: Math.max(Style.space(28), justificationLines.implicitHeight + Style.space(root.labelProgram !== "" ? 16 : 10))
-      anchors.horizontalCenter: card.horizontalCenter
-      anchors.bottom: card.top
-      anchors.bottomMargin: Style.space(10)
-      radius: root.cornerRadius
-      color: root.background
-      clip: true
-
-      TextMetrics { id: labelMetrics; font: justificationText.font; text: justificationText.text }
-      TextMetrics { id: programMetrics; font: programText.font; text: programText.text }
-
-      Column {
-        id: justificationLines
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: Style.space(12)
-        anchors.rightMargin: Style.space(12)
-        spacing: Style.space(3)
-
-        Text {
-          id: justificationText
-          textFormat: Text.PlainText
-          width: parent.width
-          maximumLineCount: 1
-          text: root.authorizationLabel(root.currentMessage)
-          color: root.foreground
-          font.family: root.fontFamily
-          font.pixelSize: root.labelProgram !== "" ? Style.font.body : Style.font.bodySmall
-          horizontalAlignment: Text.AlignHCenter
-          elide: root.labelProgram !== "" ? Text.ElideRight : Text.ElideMiddle
+      onStatusChanged: {
+        if (status === Loader.Error) {
+          console.warn("omarchy polkit: first-party polkit-view failed to load, falling back to built-in dialog:", source)
         }
+      }
 
-        Text {
-          id: programText
-          textFormat: Text.PlainText
-          width: parent.width
-          maximumLineCount: 1
-          visible: text !== ""
-          text: root.labelProgram
-          color: root.foreground
-          opacity: 0.6
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.bodySmall
-          horizontalAlignment: Text.AlignHCenter
-          elide: Text.ElideMiddle
-        }
+      Binding { target: customPolkitViewLoader.item; property: "shell"; value: root.shell; when: customPolkitViewLoader.ready && ("shell" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "dialogVisible"; value: root.dialogVisible; when: customPolkitViewLoader.ready && ("dialogVisible" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "currentMessage"; value: root.currentMessage; when: customPolkitViewLoader.ready && ("currentMessage" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "authorizationLabelText"; value: root.authorizationLabel(root.currentMessage); when: customPolkitViewLoader.ready && ("authorizationLabelText" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "labelProgram"; value: root.labelProgram; when: customPolkitViewLoader.ready && ("labelProgram" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "currentPrompt"; value: root.currentPrompt; when: customPolkitViewLoader.ready && ("currentPrompt" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "currentSupplementary"; value: root.currentSupplementary; when: customPolkitViewLoader.ready && ("currentSupplementary" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "responseRequired"; value: root.responseRequired; when: customPolkitViewLoader.ready && ("responseRequired" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "responseVisible"; value: root.responseVisible; when: customPolkitViewLoader.ready && ("responseVisible" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "submitted"; value: root.submitted; when: customPolkitViewLoader.ready && ("submitted" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "failed"; value: root.failed; when: customPolkitViewLoader.ready && ("failed" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "errorFlash"; value: root.errorFlash; when: customPolkitViewLoader.ready && ("errorFlash" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "fingerprintMode"; value: root.fingerprintMode; when: customPolkitViewLoader.ready && ("fingerprintMode" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "fontFamily"; value: root.fontFamily; when: customPolkitViewLoader.ready && ("fontFamily" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "accent"; value: root.accent; when: customPolkitViewLoader.ready && ("accent" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "background"; value: root.background; when: customPolkitViewLoader.ready && ("background" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "foreground"; value: root.foreground; when: customPolkitViewLoader.ready && ("foreground" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "border"; value: root.border; when: customPolkitViewLoader.ready && ("border" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "borderError"; value: root.borderError; when: customPolkitViewLoader.ready && ("borderError" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "scrim"; value: root.scrim; when: customPolkitViewLoader.ready && ("scrim" in customPolkitViewLoader.item) }
+      Binding { target: customPolkitViewLoader.item; property: "cornerRadius"; value: root.cornerRadius; when: customPolkitViewLoader.ready && ("cornerRadius" in customPolkitViewLoader.item) }
+
+      Connections {
+        target: customPolkitViewLoader.ready ? customPolkitViewLoader.item : null
+        ignoreUnknownSignals: true
+        function onSubmitRequested(response) { root.submitResponse(response) }
+        function onCancelRequested() { root.cancelRequest() }
+        function onRefocusRequested() { root.refocus() }
       }
     }
 
-    Rectangle {
-      id: cancelPill
-      property real shown: root.cancelRevealed ? 1 : 0
-      Behavior on shown {
-        id: cancelShowing
-        enabled: root.dialogVisible
-        NumberAnimation {
-          duration: Style.duration(cancelShowing.targetValue > 0 ? 180 : 120)
-          easing.type: Easing.Bezier
-          easing.bezierCurve: Style.easeOut
+    Loader {
+      id: builtinPolkitViewLoader
+      anchors.fill: parent
+      asynchronous: false
+      active: !customPolkitViewLoader.ready
+      sourceComponent: builtinPolkitViewComponent
+      onItemChanged: {
+        if (!customPolkitViewLoader.ready) {
+          root.activePolkitView = item
+          if (root.dialogVisible) Qt.callLater(root.refocus)
         }
-      }
-      visible: shown > 0
-      opacity: shown
-      width: Math.ceil(cancelText.implicitWidth) + Style.space(24)
-      height: Math.max(Style.space(28), Math.ceil(cancelText.implicitHeight) + Style.space(10))
-      anchors.horizontalCenter: card.horizontalCenter
-      anchors.top: card.bottom
-      anchors.topMargin: Style.space(10)
-      radius: root.cornerRadius
-      color: cancelMouse.containsMouse ? Qt.tint(root.background, Style.hoverFillFor(root.foreground, root.accent)) : root.background
-      transform: Translate { y: -Style.space(4) * (1 - cancelPill.shown) }
-
-      Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.InOutQuad } }
-
-      Text {
-        id: cancelText
-        textFormat: Text.PlainText
-        anchors.centerIn: parent
-        text: I18n.t("common.cancel")
-        color: root.foreground
-        opacity: cancelMouse.containsMouse ? 1.0 : 0.72
-        font.family: root.fontFamily
-        font.pixelSize: Style.font.bodySmall
-        Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.InOutQuad } }
-      }
-
-      MouseArea {
-        id: cancelMouse
-        anchors.fill: parent
-        enabled: root.cancelRevealed
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.cancelRequest()
       }
     }
   }
