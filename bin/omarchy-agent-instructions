@@ -68,7 +68,8 @@ imports_managed_instructions() {
 
   local dir=$(dirname -- "$target")
   local fence_pattern='^[ ]{0,3}(`{3,}|~{3,})(.*)$'
-  local fence= line marker suffix ref resolved other
+  local import_pattern='^@((\\ |[^[:space:]])+)'
+  local fence= line marker suffix ref resolved harness
 
   while IFS= read -r line || [[ -n $line ]]; do
     line=${line%$'\r'}
@@ -82,13 +83,8 @@ imports_managed_instructions() {
       fi
       continue
     fi
-    [[ -n $fence || $line != @* ]] && continue
-
-    ref=${line#@}
-    while [[ $ref == *[[:space:]] ]]; do
-      ref=${ref%?}
-    done
-    [[ -n $ref ]] || continue
+    [[ -z $fence && $line =~ $import_pattern ]] || continue
+    ref=${BASH_REMATCH[1]//\\ / }
 
     if [[ $ref == "~/"* ]]; then
       resolved="$HOME/${ref#\~/}"
@@ -102,8 +98,8 @@ imports_managed_instructions() {
       echo "$ref"
       return 0
     fi
-    for other in "${links[@]}"; do
-      if [ "$other" != "$target" ] && [[ $resolved -ef $other ]]; then
+    for harness in "${!links[@]}"; do
+      if [[ $harness != "claude" && $resolved -ef ${links[$harness]} ]]; then
         echo "$ref"
         return 0
       fi

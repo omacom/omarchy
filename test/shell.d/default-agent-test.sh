@@ -1112,7 +1112,7 @@ run_instructions() {
 instr_first="$test_tmp/instr-claude-first"
 mkdir -p "$instr_first/.codex" "$instr_first/.claude"
 printf 'shared rules\n' >"$instr_first/.codex/AGENTS.md"
-printf '@../.codex/AGENTS.md\n\nclaude only\n' >"$instr_first/.claude/CLAUDE.md"
+printf '@../.codex/AGENTS.md shared rules\n\nclaude only\n' >"$instr_first/.claude/CLAUDE.md"
 run_instructions "$instr_first" claude >/dev/null 2>&1
 [[ ! -L $instr_first/.claude/CLAUDE.md && -f $instr_first/.claude/CLAUDE.md ]] ||
   fail "omarchy-agent-instructions claude skips CLAUDE.md when it @-imports codex AGENTS.md"
@@ -1121,7 +1121,7 @@ run_instructions "$instr_first" >/dev/null 2>&1
   fail "shared ~/.agents/AGENTS.md receives codex rules instead of CLAUDE.md wrapper"
 [[ -L $instr_first/.codex/AGENTS.md && $instr_first/.codex/AGENTS.md -ef $instr_first/.agents/AGENTS.md && ! -e $instr_first/.codex/AGENTS.md.bak ]] ||
   fail "codex AGENTS.md links to ~/.agents/AGENTS.md without being displaced to .bak"
-[[ ! -L $instr_first/.claude/CLAUDE.md && $(<"$instr_first/.claude/CLAUDE.md") == $'@../.codex/AGENTS.md\n\nclaude only' ]] ||
+[[ ! -L $instr_first/.claude/CLAUDE.md && $(<"$instr_first/.claude/CLAUDE.md") == $'@../.codex/AGENTS.md shared rules\n\nclaude only' ]] ||
   fail "CLAUDE.md keeps its @-import and Claude-only rules after linking all harnesses"
 pass "omarchy-agent-instructions keeps CLAUDE.md intact when claude is linked before all harnesses"
 
