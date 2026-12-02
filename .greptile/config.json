@@ -1,0 +1,47 @@
+{
+  "context": {
+    "repos": [
+      "omacom/omarchy-iso",
+      "omacom/omarchy-pkgs",
+      "omacom/omarchy-mac-pkgs"
+    ]
+  },
+  "rules": [
+    {
+      "id": "verify-cross-repo-claims",
+      "rule": "The ISO installer lives in omacom/omarchy-iso, packages and kernels in omacom/omarchy-pkgs, and Apple Silicon boot and first-boot disk encryption in omacom/omarchy-mac-pkgs. Before posting a finding that rests on an assumption about what one of them does, check that code there and cite its path; if it cannot be read, drop the assumption and post only what this repository's code and docs prove. Code in this repository that handles a state, such as an unencrypted disk, may only serve machines installed by an older release; it does not show that current installs can reach that state. If a finding holds only for older installs, say so. Those repositories show their default branch, which can be ahead of the release a pull request targets.",
+      "severity": "medium"
+    },
+    {
+      "id": "translations-follow-english",
+      "rule": "Catalogs under default/i18n other than en, and manual chapters in a language directory, translate English text that was reviewed in its own pull request. Compare them with that English text and docs/i18n.md: flag changed meaning, lost or reverted translations, wrong names, placeholders or formatting. Do not flag a translation for faithfully following the English wording.",
+      "scope": [
+        "default/i18n/**",
+        "manual/*/**"
+      ],
+      "severity": "medium"
+    },
+    {
+      "id": "migrations-always-finish",
+      "rule": "A migration that exits non-zero stays pending and holds back every later migration for that user; 75 does not skip it. Migrations are frozen once shipped, while packages keep changing, and a machine may run one months late after skipping releases. Follow every non-zero path in a changed migration and in the commands and install scripts it calls, including failures under set -euo pipefail, and name the ordinary update or login that later makes it pass. Report a path that a healthy machine can stay on for good. (1) A wait must accept every later release: wait for a file, package or config line to be present or absent, or for a minimum version of one package with vercmp. Report an exact version, and any comparison of two packages' versions, even when one PKGBUILD builds both today: a pkgrel suffix, epoch or separate rebuild of one of them breaks it. The dependency the package declares is what to read. (2) Where the state can never arrive, exit 0 before any wait: another architecture, kernel or boot loader; a package the user removed or their channel does not carry; a file or setting the user deleted or overrides; a feature turned off. (3) Installs must survive a conflicting package the user chose, such as an AUR build, because pacman --noconfirm refuses conflicts. Before reporting, read the code called and the PKGBUILD in omacom/omarchy-pkgs, and give the line, the healthy machine state and why no later update clears it. Do not report a wait that the next update or login clears, a file this repository ships today being dropped one day, packages held with IgnorePkg, network failures, damaged systems, or packages that lag a development checkout.",
+      "scope": [
+        "migrations/**",
+        "bin/**",
+        "install/**"
+      ],
+      "severity": "high"
+    },
+    {
+      "id": "hyprland-no-blocking-startup",
+      "rule": "Hyprland evaluates Lua config on its main thread at login and on every reload. A child that keeps a pipe open or does not exit blocks read, pipe close (pclose), or finalization and freezes the entire desktop. Flag changes that add, extend, or make reachable synchronous subprocess waits during startup or reload, including io.popen, os.execute, o.shell_succeeds, and blocking work in called helpers. Follow helpers and callbacks that run then, including hyprland.start, config.reloaded, eager o.bind arguments, and the reload path in o.bind_hold. Also flag newly executed third-party or app-generated Lua (dofile, loadfile, or require) unless configuration-only behavior is enforced: a later app update can block the main thread. External helpers and daemons must launch without waiting, via hl.exec_cmd, o.exec_on_start, o.launch_on_start, a systemd user unit, or legacy Hyprlang exec-once. Leave an existing wait alone only when the diff does not change its reachability or blocking behavior. Do not flag first-party config includes that add no waits, pure config data, regular-file io.open reads, keypress-only callbacks, declarative keybindings, or non-waiting launches.",
+      "scope": [
+        "default/hypr/**",
+        "config/hypr/**",
+        "themes/*/hyprland.lua",
+        "default/themed/hyprland.lua.tpl",
+        "default/themed/gum_env.lua.tpl"
+      ],
+      "severity": "high"
+    }
+  ]
+}

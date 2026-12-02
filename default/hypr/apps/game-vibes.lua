@@ -1,3 +1,5 @@
--- Game Vibes opens full screen, like a console. Its window is a web app of
--- ~/Games/vibes/index.html, named after that path.
+-- Game Vibes opens full screen, like a console. It runs either as the Studio
+-- local app (/game-vibes) or, in legacy/headless URL launches, from
+-- ~/Games/vibes/index.html.
+o.window("^chrome-127\\.0\\.0\\.1__game-vibes-Default$", { fullscreen = true })
 o.window("^chrome-_.*_Games_vibes_index\\.html-Default$", { fullscreen = true })

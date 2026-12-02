@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
@@ -14,7 +13,7 @@ import qs.Commons as Commons
 // load. The shell (BackgroundIntro.qml) says over the socket below when to
 // reveal the desktop; this fills its bar and fades out then, and quits, which
 // tells the shell the reveal is over. It fades out after 10 seconds whatever
-// the shell does.
+// the shell does. After first-boot setup it shows setup's last picture instead.
 ShellRoot {
   id: root
 
@@ -23,7 +22,12 @@ ShellRoot {
   // after the login screen, the bar starts empty, as the splash's does after
   // Enter.
   readonly property string splashBar: String(splashProgress.text() || "").trim()
-  readonly property bool barShown: splashBar !== "none"
+  readonly property bool barShown: !setupPicture && splashBar !== "none"
+
+  // The first login after first-boot setup comes from setup's last frame, not
+  // from the splash: the picture setup painted as it finished, which this shows
+  // in place of the logo and bar (omarchy-provision-owner, omarchy-launch-shell).
+  readonly property string setupPicture: Quickshell.env("OMARCHY_STARTUP_COVER_IMAGE") || ""
   readonly property real startProgress: Math.min(Math.max(Number(splashBar) || 0, 0), 0.95)
   // Fake progress, as nothing reports how far startup has got: from rest at
   // startProgress it picks up within half a second, then slows as it nears
@@ -38,12 +42,28 @@ ShellRoot {
   readonly property real progress: fakeProgress + (1 - fakeProgress) * finish
   property real coverOpacity: 1
 
-  // The scale the boot splash's sway gave a monitor. Its config sets none, so
-  // it is sway's default (compute_default_scale, sway/config/output.c): 2 for
-  // a mode at least 1200 px tall at over 192 DPI both ways, else 1. Hyprland
-  // reports the mode and the connector's size in mm that sway went by.
+  // The mode and scale ("W H SCALE") the boot splash used while drawing on a
+  // firmware framebuffer (default/splash/session), or null on native KMS.
+  readonly property var firmwareSplash: {
+    const parts = String(splashScaleFile.text() || "").trim().split(/\s+/)
+    if (parts.length !== 3) return null
+    const width = Number(parts[0])
+    const height = Number(parts[1])
+    const scale = Number(parts[2])
+    if (!(width > 0) || !(height > 0) || (scale !== 1 && scale !== 2)) return null
+    return { width, height, scale }
+  }
+
+  // The scale the boot splash's sway gave a monitor. On firmware (simpledrm),
+  // use the scale session wrote for a monitor at the firmware framebuffer's
+  // mode; every other monitor (and native KMS) mirrors sway's default
+  // (compute_default_scale, sway/config/output.c): 2 for a mode at least
+  // 1200 px tall at over 192 DPI both ways, else 1.
   function splashScale(monitor) {
     const info = monitor.lastIpcObject
+    if (firmwareSplash && info.width === firmwareSplash.width && info.height === firmwareSplash.height) {
+      return firmwareSplash.scale
+    }
     const mmWidth = info.physicalWidth
     const mmHeight = info.physicalHeight
     // Sizes some panels report as their aspect ratio instead.
@@ -63,6 +83,14 @@ ShellRoot {
   FileView {
     id: splashProgress
     path: "/run/omarchy-splash-progress"
+    blockLoading: true
+    watchChanges: false
+    printErrors: false
+  }
+
+  FileView {
+    id: splashScaleFile
+    path: "/run/omarchy-splash-scale"
     blockLoading: true
     watchChanges: false
     printErrors: false
@@ -145,28 +173,25 @@ ShellRoot {
         color: Commons.Color.splashBackground
         opacity: root.coverOpacity
 
+        // The console's size, which is this monitor's mode wherever setup
+        // painted it, so its pixels land on the screen's own.
         Image {
+          anchors.fill: parent
+          visible: !!root.setupPicture
+          source: root.setupPicture ? Util.fileUrl(root.setupPicture) : ""
+          fillMode: Image.PreserveAspectFit
+          smooth: false
+          cache: false
+        }
+
+        Loader {
           id: logo
+          active: !root.setupPicture
           anchors.centerIn: parent
           width: Math.min(810, Math.max(0, parent.width / cover.splashUnit - 80)) * cover.splashUnit
           height: width * 19 / 81
-          source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/logo.svg")
-          sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
-          sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
-          visible: false
-          layer.enabled: true
-        }
-
-        Rectangle {
-          anchors.fill: logo
-          color: Commons.Color.splashAccent
-          layer.enabled: true
-          layer.effect: MultiEffect {
-            maskEnabled: true
-            maskSource: logo
-            maskThresholdMin: 0.5
-            maskSpreadAtMin: 1.0
-          }
+          source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Logo.qml")
+          onLoaded: item.color = Qt.binding(() => Commons.Color.splashAccent)
         }
 
         Rectangle {

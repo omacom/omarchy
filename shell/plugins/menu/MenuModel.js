@@ -351,12 +351,20 @@ function leafIdFor(id) {
   return parts.length > 0 ? parts[parts.length - 1] : id
 }
 
+function snapshotTitleParts(title) {
+  var match = /^(Snapshot [0-9]+) \((.+)\)$/.exec(title)
+  if (!match) return [title, ""]
+  var separator = match[2].lastIndexOf(" · ")
+  if (separator < 0) return [match[1], match[2]]
+  return [match[1], match[2].slice(separator + 3) + " · " + match[2].slice(0, separator)]
+}
+
 function nameSearchText(entry) {
   if (!entry) return ""
   var aliases = []
   var values = (Array.isArray(entry.aliases) ? entry.aliases : []).concat(Array.isArray(entry.searchTerms) ? entry.searchTerms : [])
   for (var i = 0; i < values.length; i++) aliases.push(searchableToken(values[i]))
-  return [entry.label, searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ").toLowerCase()
+  return [entry.label, entry.snapshotTitle || "", searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ").toLowerCase()
 }
 
 function termInSearchWords(term, text) {
@@ -463,13 +471,14 @@ var GUARD_READERS = [
   "omarchy-default-terminal",
   "omarchy-default-dictation",
   "omarchy-dns",
+  "omarchy-dock background",
   "omarchy-dock position",
-  "omarchy-dock tiling",
   "omarchy-dock visibility",
   "omarchy-saved-workspaces status",
   "omarchy-hyprland-corners",
   "omarchy-hyprland-window-transparency",
   "omarchy-hyprland-workspace-layout-default",
+  "omarchy-region",
   "omarchy-shell notifications isDnd",
   "omarchy-toggle-nightlight --status"
 ]
@@ -772,6 +781,7 @@ if (typeof module !== "undefined") {
     labelFor: labelFor,
     searchableToken: searchableToken,
     leafIdFor: leafIdFor,
+    snapshotTitleParts: snapshotTitleParts,
     nameSearchText: nameSearchText,
     termInSearchWords: termInSearchWords,
     descriptionTextMatches: descriptionTextMatches,

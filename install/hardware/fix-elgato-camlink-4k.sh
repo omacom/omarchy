@@ -21,7 +21,7 @@ if omarchy-hw-elgato-camlink-4k; then
     v4l2_pkg=v4l2loopback-dkms
   fi
 
-  omarchy-pkg-add "$v4l2_pkg" v4l2loopback-utils v4l2-relayd
+  OMARCHY_PKG_DEFER=1 omarchy-pkg-add "$v4l2_pkg" v4l2loopback-utils v4l2-relayd
 
   sudo install -Dm644 "$OMARCHY_PATH/default/udev/elgato-camlink-4k.rules" /etc/udev/rules.d/71-elgato-camlink-4k.rules
   sudo install -Dm644 "$OMARCHY_PATH/default/v4l2-relayd/camlink.conf" /etc/v4l2-relayd.d/camlink.conf
