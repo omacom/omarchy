@@ -1779,7 +1779,7 @@ Item {
 
         Item {
           id: deck
-          x: service.onLeft ? surface.margins.left : clipper.motionInset
+          x: service.onLeft ? surface.margins.left : clipper.width - surface.margins.right - width
           y: service.growUp ? clipper.height - height : 0
           width: Math.max(service.notificationWidth, service.layout.width || 0)
           height: service.deckHeight

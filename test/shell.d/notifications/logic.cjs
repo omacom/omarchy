@@ -2043,3 +2043,12 @@ console.log('notification logic: passed')
   const toastX = source.match(/x: (service.onLeft \? 0 : deck.width - width)/)[1]
   assert.equal(vm.runInNewContext(toastX, { service: { onLeft: true }, deck: { width: 560 }, width: 160 }), 0)
 }
+
+// Narrow and expanded decks retain the same outer gap on the right.
+{
+  const x = source.match(/id: deck\s+x: ([^\n]+)/)[1]
+  for (const width of [380, 560]) {
+    const scope = { service: { onLeft: false }, surface: { margins: { right: 10 } }, clipper: { width: 578 }, width }
+    assert.equal(vm.runInNewContext(x, scope) + width, 568)
+  }
+}
