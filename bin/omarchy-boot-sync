@@ -142,6 +142,11 @@ check_esp() {
   # Named by the caller, the two must still be two filesystems.
   [[ $BOOT == "$ESP" || $(stat -c %d "$BOOT") != "$(stat -c %d "$ESP")" ]] ||
     die "$BOOT is the same filesystem as the ESP at $ESP, not an XBOOTLDR partition beside it"
+  # And what fstab, the mounts and the partition types say, as on a running
+  # system: an ESP at /efi or /boot, or one beside the XBOOTLDR partition on its disk.
+  if [[ $BOOT != "$ESP" || $ESP == /efi || $ESP == /boot ]]; then
+    omarchy-boot-partitions --expect "$ESP" "$BOOT" >/dev/null || die "the boot partitions aren't the ones named ($ESP, $BOOT)"
+  fi
 }
 
 # The btrfs top level, where @, its snapshots and the store live side by side.

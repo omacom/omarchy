@@ -767,12 +767,11 @@ install_fresh() {
     shift
   done
   [[ $(findmnt -n -o FSTYPE --mountpoint "$ESP" | tail -n 1) == "vfat" ]] || die "The ESP isn't mounted at $ESP."
-  # Before the loader or the splash credential is written: the XBOOTLDR
-  # partition is mounted, and isn't the ESP over again.
-  if [[ $BOOT != "$ESP" ]]; then
-    [[ $(findmnt -n -o FSTYPE --mountpoint "$BOOT" | tail -n 1) == "vfat" ]] || die "The XBOOTLDR partition isn't mounted at $BOOT."
-    [[ $(findmnt -n -o SOURCE --mountpoint "$BOOT" | tail -n 1) != "$(findmnt -n -o SOURCE --mountpoint "$ESP" | tail -n 1)" ]] ||
-      die "$BOOT is the ESP mounted again, not an XBOOTLDR partition."
+  # Before the loader or the splash credential is written, the partitions the
+  # caller named are the ones fstab, the mounts and the partition types say:
+  # one ESP at /efi or /boot, or the ESP and the XBOOTLDR partition on its disk.
+  if [[ $BOOT != "$ESP" || $ESP == /efi || $ESP == /boot ]]; then
+    omarchy-boot-partitions --expect "$ESP" "$BOOT" >/dev/null || die "The boot partitions aren't the ones named ($ESP, $BOOT)."
   fi
   # stat, not findmnt: in a factory reset's chroot / is no mount of its own.
   [[ $(stat -f -c %T /) == "btrfs" ]] || die "systemd-boot's boot images need the root on btrfs."

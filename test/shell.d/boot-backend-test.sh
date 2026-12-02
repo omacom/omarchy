@@ -51,26 +51,37 @@ pass "omarchy-boot-systemd marks a machine installed with systemd-boot"
 # would put the images on Windows' ESP. MOUNTS lists "mountpoint fstype
 # source", topmost last; PARTS lists "device type disk".
 mkdir -p "$tmp/dev" "$tmp/disk/by-uuid"
-for part in esp esp2 xbootldr far; do : >"$tmp/dev/$part"; done
-ln -s "$tmp/dev/esp" "$tmp/disk/by-uuid/E"
-ln -s "$tmp/dev/esp2" "$tmp/disk/by-uuid/S"
-ln -s "$tmp/dev/xbootldr" "$tmp/disk/by-uuid/X"
-ln -s "$tmp/dev/far" "$tmp/disk/by-uuid/F"
+# sda: Windows' ESP, a second ESP and the XBOOTLDR partition; sdb: an XBOOTLDR
+# partition elsewhere; sdc: a lone ESP; sdd: an ESP with two XBOOTLDR
+# partitions; and on sda a FAT partition that isn't an ESP, sharing the lone
+# ESP's FAT serial.
+for part in esp esp2 xbootldr far solo espd xa xb data; do : >"$tmp/dev/$part"; done
+for link in E:esp S:esp2 X:xbootldr F:far L:solo D:espd A:xa B:xb; do
+  ln -s "$tmp/dev/${link#*:}" "$tmp/disk/by-uuid/${link%%:*}"
+done
+mkdir -p "$tmp/disk/by-partuuid"
+ln -s "$tmp/dev/solo" "$tmp/disk/by-partuuid/solo-p"
 cat >"$tmp/bin/findmnt" <<'SH'
 #!/bin/bash
 awk -v m="${@: -1}" '$1 == m { print $2, $3; found = 1 } END { exit !found }' "$MOUNTS"
 SH
 cat >"$tmp/bin/lsblk" <<'SH'
 #!/bin/bash
-awk -v d="${@: -1}" -v want="${*: -2:1}" '$1 == d { print (want == "PKNAME" ? $3 : $2) }' "$PARTS"
+case "$*" in
+"-nro UUID") awk '{ print $4 }' "$PARTS" ;;
+"-nro PARTTYPE "*) awk -v d="${@: -1}" '"/dev/" $3 == d { print $2 }' "$PARTS" ;;
+*) awk -v d="${@: -1}" -v want="${*: -2:1}" '$1 == d { print (want == "PKNAME" ? $3 : $2) }' "$PARTS" ;;
+esac
 SH
 chmod +x "$tmp/bin/findmnt" "$tmp/bin/lsblk"
-for tool in awk ls readlink timeout; do
+for tool in awk ls readlink timeout grep; do
   ln -s "$(command -v "$tool")" "$tmp/sys/$tool"
 done
 esp_type=c12a7328-f81f-11d2-ba4b-00a0c93ec93b xbootldr_type=bc13c2ff-59e6-4262-a352-b275fd6f7172
-printf '%s\n' "$tmp/dev/esp $esp_type sda" "$tmp/dev/esp2 $esp_type sda" "$tmp/dev/xbootldr $xbootldr_type sda" \
-  "$tmp/dev/far $xbootldr_type sdb" >"$tmp/parts"
+basic_type=ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+printf '%s\n' "$tmp/dev/esp $esp_type sda E" "$tmp/dev/esp2 $esp_type sda S" "$tmp/dev/xbootldr $xbootldr_type sda X" \
+  "$tmp/dev/far $xbootldr_type sdb F" "$tmp/dev/solo $esp_type sdc L" "$tmp/dev/espd $esp_type sdd D" \
+  "$tmp/dev/xa $xbootldr_type sdd A" "$tmp/dev/xb $xbootldr_type sdd B" "$tmp/dev/data $basic_type sda L" >"$tmp/parts"
 partitions() {
   local mounts=$1 fstab=$2
   shift 2
@@ -83,11 +94,12 @@ split_fstab=$'UUID=E /efi vfat umask=0077 0 0\nUUID=X /boot vfat umask=0077 0 2'
 split_mounts=$'/efi vfat @esp\n/boot vfat @xbootldr'
 
 [[ $(partitions '/boot vfat @esp' 'UUID=E /boot vfat umask=0077 0 2') == "/boot /boot" ]] || fail "one ESP at /boot holds everything"
-[[ $(partitions '/efi vfat @esp' 'UUID=E /efi vfat umask=0077 0 2') == "/efi /efi" ]] || fail "one ESP at /efi holds everything"
+[[ $(partitions '/efi vfat @solo' 'PARTUUID=solo-p /efi vfat umask=0077 0 2') == "/efi /efi" ]] || fail "one ESP at /efi holds everything"
 [[ $(partitions "$split_mounts" "$split_fstab") == "/efi /boot" ]] || fail "an XBOOTLDR partition at /boot holds the images" "$(partitions "$split_mounts" "$split_fstab")"
 [[ $(partitions $'/efi vfat @esp\n/boot autofs systemd-1\n/boot vfat @xbootldr' "$split_fstab") == "/efi /boot" ]] ||
   fail "an automount that has mounted its volume counts as mounted"
-[[ $(partitions $'/efi vfat @esp\n/boot vfat @esp' 'UUID=E /efi vfat umask=0077 0 2') == "/efi /efi" ]] || fail "/boot bound to the ESP is that ESP"
+[[ $(partitions $'/efi vfat @solo\n/boot vfat @solo' 'PARTUUID=solo-p /efi vfat umask=0077 0 2') == "/efi /efi" ]] || fail "/boot bound to the ESP is that ESP"
+[[ $(partitions "$split_mounts" "$split_fstab" --expect /efi /boot) == "/efi /boot" ]] || fail "the layout an installer names, where it is that"
 [[ $(partitions '' "$split_fstab" --fstab "$tmp/fstab" --devices) == "/efi /boot $tmp/dev/esp $tmp/dev/xbootldr" ]] ||
   fail "another root's fstab alone names both partitions and their devices" "$(partitions '' "$split_fstab" --fstab "$tmp/fstab" --devices)"
 pass "omarchy-boot-partitions finds an XBOOTLDR partition beside the ESP on its disk"
@@ -102,9 +114,18 @@ for case in \
   "/efi vfat @esp|UUID=E /efi vfat umask=0077 0 2\nUUID=gone /boot vfat umask=0077 0 2|a /boot whose partition can't be found" \
   "/efi vfat @esp\n/boot vfat @far|UUID=E /efi vfat umask=0077 0 2\nUUID=F /boot vfat umask=0077 0 2|an XBOOTLDR partition on another disk" \
   "/efi vfat @esp\n/boot vfat @esp2|$split_fstab_line|a /boot mounted from another partition than fstab names" \
-  "/efi vfat @esp\n/boot btrfs @xbootldr|$split_fstab_line|a /boot mounted as another filesystem than fstab says"; do
+  "/efi vfat @esp\n/boot btrfs @xbootldr|$split_fstab_line|a /boot mounted as another filesystem than fstab says" \
+  "/efi vfat @esp|UUID=E /efi vfat umask=0077 0 0|a snapshot's fstab without /boot while the ESP's disk has an XBOOTLDR partition" \
+  "/efi vfat @esp\n/boot vfat @esp|UUID=E /efi vfat umask=0077 0 0|/boot bound to Windows' ESP while its disk has an XBOOTLDR partition" \
+  "/boot vfat @xbootldr|UUID=X /boot vfat umask=0077 0 2|a lone XBOOTLDR partition at /boot taken for the ESP" \
+  "/efi vfat @data\n/boot vfat @xbootldr|/efi vfat umask=0077 0 0\nUUID=X /boot vfat umask=0077 0 2|an /efi that isn't an ESP" \
+  "/efi vfat @espd\n/boot vfat @xa|UUID=D /efi vfat umask=0077 0 0\nUUID=A /boot vfat umask=0077 0 2|an ESP's disk with two XBOOTLDR partitions" \
+  "/efi vfat @solo|UUID=L /efi vfat umask=0077 0 2|a FAT serial two partitions share" \
+  "/efi vfat @esp\n/boot vfat @xbootldr|$split_fstab_line|ESP and images named the other way round (--expect /boot /efi)"; do
   IFS='|' read -r mounts fstab label <<<"$case"
   mounts=${mounts//\\n/$'\n'} fstab=${fstab//\\n/$'\n'}
-  [[ $(partitions "$mounts" "$fstab") == refused ]] || fail "omarchy-boot-partitions refuses $label" "$(partitions "$mounts" "$fstab")"
+  expect=()
+  [[ $label != *--expect* ]] || expect=(--expect /boot /efi)
+  [[ $(partitions "$mounts" "$fstab" "${expect[@]}") == refused ]] || fail "omarchy-boot-partitions refuses $label" "$(partitions "$mounts" "$fstab" "${expect[@]}")"
 done
 pass "omarchy-boot-partitions refuses what it can't be sure of instead of collapsing it into one ESP"

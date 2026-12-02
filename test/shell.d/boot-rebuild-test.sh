@@ -125,6 +125,7 @@ install_fresh_with() {
     stat() { echo btrfs; }
     mountpoint() { return 1; }
     omarchy-boot-backend() { echo systemd-boot; }
+    omarchy-boot-partitions() { :; }
     create_store() { :; }
     adopt_cmdline() { :; }
     install_loader() { :; }

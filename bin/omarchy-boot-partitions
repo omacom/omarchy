@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Print the EFI system partition systemd-boot starts from and the partition its boot images go on
-# omarchy:args=[--fstab FILE] [--devices]
+# omarchy:args=[--fstab FILE] [--devices] [--expect ESP BOOT]
 # omarchy:hidden=true
 
 # One line: the ESP systemd-boot starts from, a tab, and $BOOT, where the boot
@@ -14,19 +14,23 @@
 # What can't be told for certain (an autofs or unmounted volume, a /boot whose
 # type can't be read, an XBOOTLDR on another disk) is refused on stderr with
 # exit 1, so no writer guesses. Both volumes must be mounted, unless --fstab
-# reads another root's fstab alone, as a factory reset does.
+# reads another root's fstab alone, as a factory reset does. --expect checks
+# that the layout is the one a caller names, as the installer and a factory
+# reset name it to the boot tooling, before anything is written.
 
 set -euo pipefail
 
+ESP_TYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
 XBOOTLDR_TYPE=bc13c2ff-59e6-4262-a352-b275fd6f7172
 DISK_BY=${OMARCHY_BOOT_DISK_BY:-/dev/disk}
 
-fstab=${OMARCHY_BOOT_FSTAB:-/etc/fstab} live=1 devices=0
+fstab=${OMARCHY_BOOT_FSTAB:-/etc/fstab} live=1 devices=0 expect=""
 while (($#)); do
   case $1 in
   --fstab) fstab=${2:?--fstab needs a file}; live=0; shift ;;
   --devices) devices=1 ;;
-  *) echo "usage: omarchy-boot-partitions [--fstab FILE] [--devices]" >&2; exit 2 ;;
+  --expect) expect="${2:?--expect needs ESP and BOOT} ${3:?--expect needs ESP and BOOT}"; shift 2 ;;
+  *) echo "usage: omarchy-boot-partitions [--fstab FILE] [--devices] [--expect ESP BOOT]" >&2; exit 2 ;;
   esac
   shift
 done
@@ -36,12 +40,16 @@ refuse() {
   exit 1
 }
 
-# The device an fstab source names, or nothing when it isn't there.
+# The device an fstab source names, or nothing when it isn't there, or when a
+# FAT serial number names more than one partition.
 spec_device() {
   local link
+  if [[ $1 == UUID=* ]] && (($(lsblk -nro UUID 2>/dev/null | grep -cxF "${1#UUID=}" || true) > 1)); then
+    return 0
+  fi
   case $1 in
   UUID=*) link=$DISK_BY/by-uuid/${1#UUID=} ;;
-  PARTUUID=*) link=$DISK_BY/by-partuuid/${1#PARTUUID=}; link=${link,,} ;;
+  PARTUUID=*) link=${1#PARTUUID=}; link=$DISK_BY/by-partuuid/${link,,} ;;
   LABEL=*) link=$DISK_BY/by-label/${1#LABEL=} ;;
   PARTLABEL=*) link=$DISK_BY/by-partlabel/${1#PARTLABEL=} ;;
   /*) link=$1 ;;
@@ -57,6 +65,9 @@ resolve() {
   local role=$1 mountpoint=$2 ftype="" fspec="" fdev="" ltype="" lsource="" ldev=""
   read -r ftype fspec < <(awk -v m="$mountpoint" '$1 !~ /^#/ && $2 == m { print $3, $1; exit }' "$fstab" 2>/dev/null) || true
   [[ -z $fspec ]] || fdev=$(spec_device "$fspec")
+  if [[ $ftype == "vfat" && -z $fdev ]]; then
+    refuse "fstab's $fspec for $mountpoint names no one partition that can be found"
+  fi
   if ((live)); then
     # A path through an automount mounts it; one that stays autofs isn't
     # mounted, and one whose device never comes isn't waited on for long.
@@ -82,17 +93,36 @@ efi_type="" efi_dev="" efi_mounted=0 boot_type="" boot_dev="" boot_mounted=0
 resolve efi /efi
 resolve boot /boot
 
+# The XBOOTLDR partitions on the disk partition $1 is on.
+xbootldrs_beside() {
+  local disk
+  disk=$(lsblk -dno PKNAME "$1" 2>/dev/null || true)
+  [[ -z $disk ]] || lsblk -nro PARTTYPE "/dev/$disk" 2>/dev/null | grep -cxF "$XBOOTLDR_TYPE" || true
+}
+
 if [[ -z $efi_type && -z $boot_type ]]; then
   refuse "no vfat EFI system partition at /efi or /boot"
 elif [[ -z $efi_type ]]; then
+  # A lone XBOOTLDR partition isn't an ESP, whatever fstab forgot.
+  [[ $(lsblk -dno PARTTYPE "$boot_dev" 2>/dev/null) != "$XBOOTLDR_TYPE" ]] ||
+    refuse "/boot ($boot_dev) is an XBOOTLDR partition, but no ESP is at /efi"
   esp=/boot boot=/boot
 elif [[ -z $boot_type ]]; then
+  # An XBOOTLDR partition on the ESP's disk is a split layout missing its
+  # /boot (a snapshot's fstab without the row), not one ESP.
+  (($(xbootldrs_beside "$efi_dev") == 0)) ||
+    refuse "an XBOOTLDR partition is on the ESP's disk, but nothing names it at /boot"
   esp=/efi boot=/efi
 else
   [[ -n $efi_dev && -n $boot_dev ]] || refuse "/efi and /boot are both vfat, but which partitions they are can't be told"
   if [[ $efi_dev == "$boot_dev" ]]; then
+    (($(xbootldrs_beside "$efi_dev") == 0)) ||
+      refuse "/boot is the ESP at /efi again, though an XBOOTLDR partition is on its disk"
     esp=/efi boot=/efi
   else
+    efi_parttype=$(lsblk -dno PARTTYPE "$efi_dev" 2>/dev/null || true)
+    [[ $efi_parttype == "$ESP_TYPE" ]] ||
+      refuse "/efi ($efi_dev) isn't an EFI system partition (type ${efi_parttype:-unreadable})"
     parttype=$(lsblk -dno PARTTYPE "$boot_dev" 2>/dev/null || true)
     [[ $parttype == "$XBOOTLDR_TYPE" ]] ||
       refuse "/boot ($boot_dev) is vfat beside the ESP at /efi but isn't an XBOOTLDR partition (type ${parttype:-unreadable})"
@@ -100,6 +130,8 @@ else
     boot_disk=$(lsblk -dno PKNAME "$boot_dev" 2>/dev/null || true)
     [[ -n $efi_disk && $efi_disk == "$boot_disk" ]] ||
       refuse "the XBOOTLDR partition $boot_dev isn't on the same disk as the ESP $efi_dev, so systemd-boot wouldn't read it"
+    (($(xbootldrs_beside "$efi_dev") == 1)) ||
+      refuse "the ESP's disk has more than one XBOOTLDR partition, and systemd-boot reads only one"
     esp=/efi boot=/boot
   fi
 fi
@@ -110,6 +142,10 @@ if ((live)); then
     if [[ $mountpoint == /efi ]]; then mounted=$efi_mounted; else mounted=$boot_mounted; fi
     ((mounted)) || refuse "$mountpoint isn't mounted"
   done
+fi
+
+if [[ -n $expect && $expect != "$esp $boot" ]]; then
+  refuse "the boot tooling was told ESP and boot images at ${expect/ / and }, but fstab and the mounts say $esp and $boot"
 fi
 
 if ((devices)); then

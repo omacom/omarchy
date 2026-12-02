@@ -659,3 +659,23 @@ for fallback in absent stock; do
   run_sb_sync verify >/dev/null 2>&1 || fail "verify doesn't ask for a fallback beside Windows' boot manager ($fallback)"
 done
 pass "the signed fallback loader never goes onto an ESP with Windows' boot manager, however the layout read"
+
+# Named by the installer or a reset, the partitions still have to be the ones
+# fstab, the mounts and the partition types say before the sync writes.
+check_esp_with() { # ESP BOOT, refuse?
+  bash -c '
+    die() { echo "$*" >&2; exit 1; }
+    eval "$(sed -n "/^check_esp() {\$/,/^}\$/p" "$1")"
+    ESP=$2 BOOT=$3 REFUSE=$4 ASKED=$5
+    stat() { [[ $1 == -f ]] && echo msdos || echo "$RANDOM"; }
+    omarchy-boot-partitions() { echo "$*" >>"$ASKED"; [[ -z $REFUSE ]]; }
+    check_esp
+  ' _ "$ROOT/bin/omarchy-boot-sync" "$1" "$2" "${3:-}" "$test_tmp/asked"
+}
+: >"$test_tmp/asked"
+check_esp_with /efi /boot 2>/dev/null || fail "a split layout the helper agrees with passes"
+grep -qx -- '--expect /efi /boot' "$test_tmp/asked" || fail "the sync asks the helper about the named partitions" "$(cat "$test_tmp/asked")"
+! check_esp_with /efi /boot refuse 2>/dev/null || fail "the sync refuses partitions the helper refuses"
+! check_esp_with /boot /efi refuse 2>/dev/null || fail "the sync refuses roles named the other way round"
+check_esp_with /boot/efi /boot/efi refuse 2>/dev/null || fail "an ESP at another mountpoint keeps its old check"
+pass "the sync checks partitions the installer names before writing"

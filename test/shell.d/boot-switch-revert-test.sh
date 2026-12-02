@@ -336,7 +336,7 @@ run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_XBOOTLDR=$1/xbootldr OMARCHY_BOOT_STOR
   eval "$(sed -n "/^set -euo pipefail\$/,/^die() {\$/p" "$ROOT/bin/omarchy-boot-switch" | sed "\$d")"
   LOADER_SOURCE=$1/systemd-bootx64.efi
   findmnt() { [[ $* == *FSTYPE* ]] && echo vfat || echo "dev${*: -1}"; }; stat() { echo btrfs; }; mountpoint() { return 1; }
-  omarchy-boot-backend() { echo systemd-boot; }
+  omarchy-boot-backend() { echo systemd-boot; }; omarchy-boot-partitions() { [[ -z ${PARTITIONS_REFUSE:-} ]]; }
   create_store() { :; }; adopt_cmdline() { :; }; systemctl() { :; }; systemd-detect-virt() { return 1; }
   install_loader() { install -Dm644 "$LOADER_SOURCE" "$ESP/EFI/systemd/systemd-bootx64.efi"; }
   omarchy-boot-rebuild() { :; }
@@ -353,7 +353,7 @@ install_split() {
     eval "$(sed -n "/^set -euo pipefail\$/,/^die() {\$/p" "$ROOT/bin/omarchy-boot-switch" | sed "\$d")"
     LOADER_SOURCE=$1/systemd-bootx64.efi
     findmnt() { [[ $* == *FSTYPE* ]] && echo vfat || echo "dev${*: -1}"; }; stat() { echo btrfs; }; mountpoint() { return 1; }
-    omarchy-boot-backend() { echo systemd-boot; }
+    omarchy-boot-backend() { echo systemd-boot; }; omarchy-boot-partitions() { [[ -z ${PARTITIONS_REFUSE:-} ]]; }
     create_store() { :; }; adopt_cmdline() { :; }; systemctl() { :; }; systemd-detect-virt() { return 1; }
     install_loader() {
       install -Dm644 "$LOADER_SOURCE" "$ESP/EFI/systemd/systemd-bootx64.efi"
@@ -391,32 +391,28 @@ run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_STORE=$STORE
   eval "$(sed -n "/^set -euo pipefail\$/,/^die() {\$/p" "$ROOT/bin/omarchy-boot-switch" | sed "\$d")"
   LOADER_SOURCE=$1/systemd-bootx64.efi
   findmnt() { [[ $* == *FSTYPE* ]] && echo vfat || echo "dev${*: -1}"; }; stat() { echo btrfs; }; mountpoint() { return 1; }
-  omarchy-boot-backend() { echo systemd-boot; }
+  omarchy-boot-backend() { echo systemd-boot; }; omarchy-boot-partitions() { [[ -z ${PARTITIONS_REFUSE:-} ]]; }
   create_store() { :; }; adopt_cmdline() { :; }; systemctl() { :; }; systemd-detect-virt() { return 1; }
   install_loader() { :; }; omarchy-boot-rebuild() { :; }; omarchy-boot-sync() { :; }
   install_fresh --no-efi-register' >/dev/null || fail "the install runs on an ESP with Windows on it"
 [[ ! -e $test_tmp/esp/EFI/BOOT ]] || fail "no fallback loader goes onto an ESP with Windows' boot manager" "$(find "$test_tmp/esp")"
 pass "an install never writes the fallback loader onto an ESP with Windows' boot manager, however the layout read"
 
-# The install writes nothing until both partitions are mounted, and apart.
+# The install writes nothing until omarchy-boot-partitions agrees the named
+# partitions are the ESP and the XBOOTLDR partition beside it.
 new_esp
 rm -rf "$test_tmp/xbootldr"
 mkdir -p "$test_tmp/xbootldr"
-for mounts in 'vfat:dev$1/esp|btrfs:' 'vfat:same|vfat:same'; do
-  status=0
-  MOUNTS=$mounts run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_XBOOTLDR=$1/xbootldr OMARCHY_BOOT_STORE=$STORE
-    eval "$(sed -n "/^set -euo pipefail\$/,/^die() {\$/p" "$ROOT/bin/omarchy-boot-switch" | sed "\$d")"
-    LOADER_SOURCE=$1/systemd-bootx64.efi
-    findmnt() {
-      local esp=${MOUNTS%%|*} xbootldr=${MOUNTS#*|} entry
-      [[ ${*: -1} == "$ESP" ]] && entry=$esp || entry=$xbootldr
-      [[ $* == *FSTYPE* ]] && echo "${entry%%:*}" || echo "${entry#*:}"
-    }
-    stat() { echo btrfs; }; mountpoint() { return 1; }
-    omarchy-boot-backend() { echo systemd-boot; }
-    create_store() { :; }; adopt_cmdline() { :; }; systemctl() { :; }; systemd-detect-virt() { return 1; }
-    install_loader() { touch "$ESP/written"; }; omarchy-boot-rebuild() { :; }; omarchy-boot-sync() { :; }
-    install_fresh --no-efi-register' >/dev/null 2>&1 || status=$?
-  ((status != 0)) && [[ ! -e $test_tmp/esp/written ]] || fail "the install refuses before writing ($mounts)"
-done
-pass "an install beside an XBOOTLDR partition writes nothing until it is mounted, and not as the ESP again"
+status=0
+PARTITIONS_REFUSE=1 run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_XBOOTLDR=$1/xbootldr OMARCHY_BOOT_STORE=$STORE
+  eval "$(sed -n "/^set -euo pipefail\$/,/^die() {\$/p" "$ROOT/bin/omarchy-boot-switch" | sed "\$d")"
+  LOADER_SOURCE=$1/systemd-bootx64.efi
+  findmnt() { [[ $* == *FSTYPE* ]] && echo vfat || echo "dev${*: -1}"; }; stat() { echo btrfs; }; mountpoint() { return 1; }
+  omarchy-boot-backend() { echo systemd-boot; }
+  omarchy-boot-partitions() { echo "$*" >"$STORE/asked"; [[ -z ${PARTITIONS_REFUSE:-} ]]; }
+  create_store() { mkdir -p "$STORE"; }; adopt_cmdline() { :; }; systemctl() { :; }; systemd-detect-virt() { return 1; }
+  install_loader() { touch "$ESP/written"; }; omarchy-boot-rebuild() { :; }; omarchy-boot-sync() { :; }
+  install_fresh --no-efi-register' >/dev/null 2>&1 || status=$?
+((status != 0)) && [[ ! -e $test_tmp/esp/written ]] || fail "the install refuses before writing"
+[[ $(<"$test_tmp/store/asked") == "--expect $test_tmp/esp $test_tmp/xbootldr" ]] || fail "it asks about the partitions it was named" "$(cat "$test_tmp/store/asked")"
+pass "an install beside an XBOOTLDR partition writes nothing until the partitions named are the ones there"

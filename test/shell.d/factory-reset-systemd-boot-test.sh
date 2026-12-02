@@ -56,7 +56,21 @@ esac
 SH
 cat >"$test_tmp/bin/lsblk" <<'SH'
 #!/bin/bash
-case $2 in PARTUUID) echo "$PARTUUID" ;; PKNAME) echo nvme0n1 ;; PARTN) echo 1 ;; PARTTYPE) echo "${PARTTYPE:-}" ;; esac
+# The XBOOTLDR partition's type is $PARTTYPE, every other partition an ESP;
+# the disk lists both.
+esp=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+case $2 in
+PARTUUID) echo "$PARTUUID" ;;
+PKNAME) echo nvme0n1 ;;
+PARTN) echo 1 ;;
+PARTTYPE)
+  case ${@: -1} in
+  *xbootldr*) echo "${PARTTYPE:-}" ;;
+  /dev/nvme0n1) echo "$esp"; [[ -z ${PARTTYPE:-} ]] || echo "$PARTTYPE" ;;
+  *) echo "$esp" ;;
+  esac
+  ;;
+esac
 SH
 # limine-install lays Limine's binary down as the real one does, and with the
 # factory root's ENABLE_LIMINE_FALLBACK=yes makes it the fallback loader,
