@@ -5,7 +5,7 @@ import Quickshell.Io
 // Starts the real bar on a screen a described cutout panel may belong to,
 // before Hyprland has reported the screen's mode, so the bar waits for the
 // mode and maps once it arrives. That wait must end without a binding loop
-// (checked against the log by bar-cutout-test.sh) and leave the bar mapped.
+// (checked against the log by bar-drag-test.sh) and leave the bar mapped.
 ShellRoot {
   id: root
 
