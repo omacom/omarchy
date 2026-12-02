@@ -275,3 +275,25 @@ if command -v quickshell >/dev/null && command -v dbus-run-session >/dev/null; t
 else
   skip "Quickshell and dbus-run-session are needed for the charge-limit retry fixture"
 fi
+
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(root + '/shell/plugins/services/battery/Service.qml', 'utf8')
+const names = ['checkBattery', 'sendLowBatteryWarning', 'finishLowBatteryWarning']
+const functions = names.map(name => source.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]).join('\n')
+const device = { isPresent: true, state: 1, percentage: 0.09 }
+const warningProcess = { running: true }
+const warningDismissProcess = { running: false }
+const persisted = { lowBatteryWarningVisible: true }
+const state = { lowBatteryWarnedAt: 10, batteryThresholds: [20, 10], lowBatteryWarningRecoveryThreshold: 20, pendingWarningLevel: 9, warningDismissRearmRequested: false }
+const api = new Function('state', 'warningProcess', 'warningDismissProcess', 'persisted', 'UPower', 'UPowerDeviceState', 'BatteryModel', 'with(state) { ' + functions + '; return {checkBattery, finishLowBatteryWarning} }')(state, warningProcess, warningDismissProcess, persisted, {displayDevice: device}, {Discharging: 1}, requireFromRoot('shell/plugins/services/battery/BatteryModel.js'))
+warningProcess.running = false
+api.finishLowBatteryWarning()
+assertEqual(warningProcess.running, true, 'a queued threshold starts after the previous sender stops')
+device.state = 2
+api.checkBattery()
+assertEqual(warningDismissProcess.running, false, 'charging waits for the active warning sender before dismissing')
+warningProcess.running = false
+api.finishLowBatteryWarning()
+assertEqual(warningDismissProcess.running, true, 'sender completion rechecks charging and dismisses the posted warning')
+JS

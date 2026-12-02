@@ -102,7 +102,7 @@ Item {
     lowBatteryWarnedAt = state.warnedAt
     if (state.notify) sendLowBatteryWarning(state.level)
     var shouldDismissWarning = BatteryModel.shouldDismissLowBatteryWarning(UPower.displayDevice, UPowerDeviceState.Discharging, persisted.lowBatteryWarningVisible, lowBatteryWarningRecoveryThreshold)
-    if (shouldDismissWarning && !warningDismissProcess.running) {
+    if (shouldDismissWarning && !warningProcess.running && !warningDismissProcess.running) {
       warningDismissRearmRequested = warningDismissRearmRequested || BatteryModel.shouldRearmLowBatteryWarning(UPower.displayDevice, UPowerDeviceState.Discharging)
       warningDismissProcess.running = true
     }
@@ -120,6 +120,14 @@ Item {
     persisted.lowBatteryWarningVisible = true
     warningProcess.running = true
     return true
+  }
+
+  function finishLowBatteryWarning() {
+    var recovered = BatteryModel.shouldDismissLowBatteryWarning(UPower.displayDevice, UPowerDeviceState.Discharging, true, lowBatteryWarningRecoveryThreshold)
+    var level = pendingWarningLevel
+    pendingWarningLevel = -1
+    if (!recovered && level >= 0) sendLowBatteryWarning(level)
+    checkBattery()
   }
 
   function applyPowerProfile() {
@@ -200,12 +208,7 @@ Item {
 
   Process {
     id: warningProcess
-    onExited: {
-      if (root.pendingWarningLevel < 0) return
-      var level = root.pendingWarningLevel
-      root.pendingWarningLevel = -1
-      root.sendLowBatteryWarning(level)
-    }
+    onExited: Qt.callLater(root.finishLowBatteryWarning)
   }
 
   Process { id: chargerAnnounceProcess }

@@ -206,7 +206,7 @@ The `notifications` IPC target also answers `ping` (used by `omarchy-notificatio
 
 Everything goes through the same sender contract, so the pieces are small:
 
-- **Low battery** — `omarchy-battery-low` sends a normal toast that expires after 30 seconds (paused, like any card, while the deck is open) and runs the `battery-low` hook. Not critical: a critical toast never expires and comes back on every shell start, so the warning would outlive the charger going in. As an `omarchy-action` toast it still gets through Do Not Disturb.
+- **Low battery** — `omarchy-battery-low` sends a critical, transient warning at 20% and again at 10%, and runs the `battery-low` hook. Each warning remains until dismissed or until charging starts or the battery recovers above 20%; recovery waits for any active sender to finish before dismissing its card. Transient warnings are not restored from notification history after a shell restart; the battery service rechecks the current reading and warns again if needed. The warning gets through Do Not Disturb.
 - **Charger connected** — when line power arrives after the machine has been on battery, `omarchy-battery-plugged` sends a normal transient toast. A flip shorter than two seconds is ignored, so a USB-C renegotiation or a UPower reading that settles at startup does not announce a charger that was not just plugged in. A confirmation already earned survives a reconnect inside that window, and is dropped only if the machine stays on battery through it.
 - **Crash capture** — `omarchy-crash-watch` follows the systemd-coredump
   journal stream and announces each crashed program (deduped per minute) as a
