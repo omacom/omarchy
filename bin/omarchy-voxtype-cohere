@@ -76,12 +76,22 @@ if [[ $action == "enable" ]]; then
     fi
   }
 
-  if cp "$OMARCHY_PATH/default/voxtype/cohere-vulkan.service" "$service" &&
-    systemctl --user daemon-reload &&
+  backend_restart_attempted=0
+  voxtype_restart_attempted=0
+  activate_cohere() {
+    cp "$OMARCHY_PATH/default/voxtype/cohere-vulkan.service" "$service" &&
+      systemctl --user daemon-reload || return 1
+    backend_restart_attempted=1
     systemctl --user restart voxtype-cohere-vulkan.service &&
-    cp "$OMARCHY_PATH/default/voxtype/cohere-vulkan.conf" "$dropin" &&
-    systemctl --user daemon-reload &&
-    { (( ! voxtype_was_active )) || systemctl --user restart voxtype.service; }; then
+      cp "$OMARCHY_PATH/default/voxtype/cohere-vulkan.conf" "$dropin" &&
+      systemctl --user daemon-reload || return 1
+    if (( voxtype_was_active )); then
+      voxtype_restart_attempted=1
+      systemctl --user restart voxtype.service
+    fi
+  }
+
+  if activate_cohere; then
     exit 0
   fi
 
@@ -89,23 +99,24 @@ if [[ $action == "enable" ]]; then
   restore_file "$dropin" "$dropin_backup" || rollback_failed=1
   restore_file "$service" "$service_backup" || rollback_failed=1
   systemctl --user daemon-reload || rollback_failed=1
-  if (( backend_was_active )); then
+  if (( backend_restart_attempted && backend_was_active )); then
     systemctl --user restart voxtype-cohere-vulkan.service || rollback_failed=1
   fi
-  if (( voxtype_was_active )); then
-    if (( ! backend_was_active )); then
-      # The restored Wants can start Cohere again. Start the configured fallback
-      # explicitly for this recovery, then restore the drop-in for future starts.
-      printf '\n[Service]\nExecStart=\nExecStart=voxtype daemon\n' >>"$dropin" || rollback_failed=1
+  fallback_override=0
+  if (( voxtype_restart_attempted )); then
+    if (( ! backend_was_active )) && [[ -n $dropin_backup ]] &&
+      grep -Fxq 'ExecStart=omarchy-voxtype-daemon' "$dropin_backup"; then
+      # The restored Wants can start Cohere again. Change only the Omarchy daemon command for this restart.
+      fallback_override=1
+      sed 's/^ExecStart=omarchy-voxtype-daemon$/ExecStart=voxtype daemon/' "$dropin_backup" >"$dropin" || rollback_failed=1
       systemctl --user daemon-reload || rollback_failed=1
     fi
     systemctl --user restart voxtype.service || rollback_failed=1
   fi
-  # The temporary fallback cannot select the backend this stop removes.
-  if (( ! backend_was_active )); then
+  if (( backend_restart_attempted && ! backend_was_active )); then
     systemctl --user stop voxtype-cohere-vulkan.service || rollback_failed=1
   fi
-  if (( voxtype_was_active && ! backend_was_active )); then
+  if (( fallback_override )); then
     restore_file "$dropin" "$dropin_backup" || rollback_failed=1
     systemctl --user daemon-reload || rollback_failed=1
   fi

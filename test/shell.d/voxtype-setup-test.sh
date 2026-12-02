@@ -59,12 +59,17 @@ case $name in
     if [[ $* == *"is-active"* ]]; then exit 1; fi
     if [[ $* == "--user restart voxtype.service" && ${VOXTYPE_RESTART_FAILS:-0} == 1 ]]; then
       dropin="$HOME/.config/systemd/user/voxtype.service.d/40-omarchy-cohere.conf"
-      [[ -f $dropin ]] && grep -q '^# previous drop-in$' "$dropin" || exit 1
-      if grep -q '^Wants=voxtype-cohere-vulkan.service$' "$dropin"; then
+      if [[ ! -e $XDG_RUNTIME_DIR/test-voxtype-restart-attempted ]]; then
+        : >"$XDG_RUNTIME_DIR/test-voxtype-restart-attempted"
+        exit 1
+      fi
+      if [[ -f $dropin ]] && grep -q '^Wants=voxtype-cohere-vulkan.service$' "$dropin"; then
         : >"$XDG_RUNTIME_DIR/test-backend-active"
       fi
       if [[ ${RESTORE_RESTART_FAILURE:-0} == 0 ]]; then
-        if grep -q '^ExecStart=voxtype daemon$' "$dropin"; then
+        if [[ ! -f $dropin ]]; then
+          voxtype --engine whisper daemon
+        elif grep -q '^ExecStart=voxtype daemon$' "$dropin"; then
           voxtype daemon
         else
           HEALTH='{"ready":true,"backend":"vulkan","model":"cohere-transcribe-vulkan"}' omarchy-voxtype-daemon
@@ -97,7 +102,7 @@ reset_fixture() {
   rm -rf "$HOME/.config/voxtype" "$HOME/.config/systemd" "$HOME/.local/share/voxtype"
   : >"$VOXTYPE_TEST_LOG"
   printf 'idle\n' >"$XDG_RUNTIME_DIR/voxtype/state"
-  rm -f "$XDG_RUNTIME_DIR/test-backend-active"
+  rm -f "$XDG_RUNTIME_DIR/test-backend-active" "$XDG_RUNTIME_DIR/test-voxtype-restart-attempted"
   unset NO_VULKAN PACKAGE_FAILURE PROBE_FAILURE DOWNLOAD_FAILURE HASH_FAILURE SERVICE_FAILURE RECORD_DURING_PROBE VOXTYPE_INACTIVE VOXTYPE_RESTART_FAILS RESTORE_RESTART_FAILURE
 }
 
@@ -138,7 +143,7 @@ pass "failed activation preserves previous service and drop-in"
 for restore_status in 0 1; do
   reset_fixture
   mkdir -p "${dropin%/*}"
-  previous_dropin=$'# previous drop-in\n[Unit]\nWants=voxtype-cohere-vulkan.service'
+  previous_dropin=$(<"$ROOT/default/voxtype/cohere-vulkan.conf")
   printf '%s\n' "$previous_dropin" >"$dropin"
   printf 'previous service\n' >"$service"
   if output=$(VOXTYPE_INACTIVE=0 VOXTYPE_RESTART_FAILS=1 RESTORE_RESTART_FAILURE=$restore_status omarchy-voxtype-cohere enable 2>&1); then
@@ -159,6 +164,25 @@ for restore_status in 0 1; do
   fi
 done
 pass "Voxtype rollback restores files, stops the previously inactive backend, and reports restart failures"
+
+reset_fixture
+if output=$(VOXTYPE_INACTIVE=0 VOXTYPE_RESTART_FAILS=1 omarchy-voxtype-cohere enable 2>&1); then
+  fail "failed Voxtype restart rejects first-time activation"
+fi
+[[ ! -e $dropin ]] || fail "first-time rollback removes the Cohere drop-in"
+rg -q '^voxtype --engine whisper daemon$' "$VOXTYPE_TEST_LOG" || fail "first-time rollback starts Voxtype with the original command"
+[[ $output == *"the previous Voxtype setup was restored"* ]] || fail "first-time rollback reports restoration"
+pass "first-time rollback preserves the existing Voxtype service command"
+
+reset_fixture
+if output=$(VOXTYPE_INACTIVE=0 SERVICE_FAILURE=1 omarchy-voxtype-cohere enable 2>&1); then
+  fail "failed Cohere restart rejects activation"
+fi
+if rg -q '^systemctl --user restart voxtype.service$' "$VOXTYPE_TEST_LOG"; then
+  fail "failed Cohere restart leaves the running Voxtype process alone"
+fi
+[[ $output == *"the previous Voxtype setup was restored"* ]] || fail "failed Cohere restart reports restoration"
+pass "failed Cohere restart leaves the running Voxtype process alone"
 
 reset_fixture
 printf 'recording\n' >"$XDG_RUNTIME_DIR/voxtype/state"
