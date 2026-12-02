@@ -949,9 +949,6 @@
   "install.ai.cli.grok": {
     "label": "Grok Build TUI"
   },
-  "install.ai.cli.hoocode": {
-    "label": "Hoocode"
-  },
   "install.ai.cli.kilo": {
     "label": "Kilo"
   },
@@ -1288,9 +1285,6 @@
   },
   "remove.ai.cli.grok": {
     "label": "Grok Build TUI"
-  },
-  "remove.ai.cli.hoocode": {
-    "label": "Hoocode"
   },
   "remove.ai.cli.kilo": {
     "label": "Kilo"
