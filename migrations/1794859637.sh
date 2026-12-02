@@ -18,7 +18,9 @@ grep -qx "$old_repo" <<<"$repos" || exit 0
 # failed transaction leaves this migration pending with nothing removed.
 targets=()
 for pkg in "${t2_packages[@]}"; do
-  pacman -Q -- "$pkg" &>/dev/null || continue
+  # pacman -Q also answers for a package that only provides the name, like
+  # t2bce_audio-alsa-ucm-conf for apple-t2-audio-config; leave those alone.
+  [[ $(pacman -Qq -- "$pkg" 2>/dev/null) == "$pkg" ]] || continue
   if ! pacman -Si "omarchy/$pkg" &>/dev/null; then
     echo "omarchy/$pkg is not available on this channel yet; leaving the $old_repo repository in place" >&2
     exit 1
@@ -29,23 +31,64 @@ if (( ${#targets[@]} )); then
   sudo pacman -S --noconfirm "${targets[@]}"
 fi
 
-# Drop the section the way pacman reads headers: trimmed of whitespace and
-# carriage returns, a line in brackets starts a section.
-new_conf=$(sudo mktemp /etc/pacman.conf.XXXXXX)
-sudo chmod 644 "$new_conf"
-sudo awk -v drop="[$old_repo]" '
-  { header = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", header) }
-  header ~ /^\[.*\]$/ { skip = (header == drop) }
-  !skip
-' "$pacman_conf" | sudo tee "$new_conf" >/dev/null
+# The section can sit in pacman.conf or in a file it includes, as the
+# pre-refresh-pacman sample hook sets up with /etc/pacman.d/custom-repos.conf.
+# Read headers the way pacman does: trimmed of whitespace and carriage
+# returns, a line in brackets starts a section.
+header_awk='{ header = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", header) }'
+
+conf_files=("$pacman_conf")
+declare -A seen=(["$pacman_conf"]=1)
+for (( i = 0; i < ${#conf_files[@]}; i++ )); do
+  while IFS= read -r pattern; do
+    while IFS= read -r file; do
+      [[ -f $file && -z ${seen[$file]:-} ]] || continue
+      seen[$file]=1
+      conf_files+=("$file")
+    done < <(compgen -G "$pattern" || true)
+  done < <(awk '
+    { sub(/#.*/, "") }
+    /^[[:space:]]*Include[[:space:]]*=/ { sub(/^[^=]*=[[:space:]]*/, ""); sub(/[[:space:]]+$/, ""); print }
+  ' "${conf_files[i]}")
+done
+
+holders=()
+for file in "${conf_files[@]}"; do
+  if awk -v want="[$old_repo]" "$header_awk"' header == want { found = 1 } END { exit !found }' "$file"; then
+    holders+=("$file")
+  fi
+done
+
+# Swap in the rewritten files, keeping each original to put back when pacman
+# still lists the repository afterwards.
+originals=()
+for file in "${holders[@]}"; do
+  original=$(sudo mktemp)
+  sudo cp -p "$file" "$original"
+  originals+=("$original")
+  new_file=$(sudo mktemp "$file.XXXXXX")
+  sudo chmod --reference="$file" "$new_file"
+  sudo awk -v drop="[$old_repo]" "$header_awk"'
+    header ~ /^\[.*\]$/ { skip = (header == drop) }
+    !skip
+  ' "$file" | sudo tee "$new_file" >/dev/null
+  sudo mv -f "$new_file" "$file"
+done
 
 expected=$(grep -vx "$old_repo" <<<"$repos")
-if [[ $(pacman-conf --config "$new_conf" --repo-list) != "$expected" ]]; then
-  sudo rm -f "$new_conf"
-  echo "Could not remove [$old_repo] from $pacman_conf by itself; remove it by hand and rerun omarchy-migrate" >&2
+if [[ $(pacman-conf --repo-list) != "$expected" ]]; then
+  for (( i = 0; i < ${#holders[@]}; i++ )); do
+    sudo mv -f "${originals[i]}" "${holders[i]}"
+  done
+  echo "Could not remove [$old_repo] from ${conf_files[*]} by itself; remove it by hand and rerun omarchy-migrate" >&2
   exit 1
 fi
 
-[[ -e $pacman_conf.bak-t2 ]] || sudo cp -p "$pacman_conf" "$pacman_conf.bak-t2"
-sudo mv -f "$new_conf" "$pacman_conf"
+for (( i = 0; i < ${#holders[@]}; i++ )); do
+  if [[ -e ${holders[i]}.bak-t2 ]]; then
+    sudo rm -f "${originals[i]}"
+  else
+    sudo mv -f "${originals[i]}" "${holders[i]}.bak-t2"
+  fi
+done
 sudo install -Dm644 /dev/null "$marker"
