@@ -243,6 +243,7 @@ Item {
         ? root.shell.pluginShellForBarEntry("probe-media", "acme.media-clone") : null
       return JSON.stringify({
         entryFacade: !!entryFacade,
+        barState: !!(entryFacade && entryFacade.bar && typeof entryFacade.bar.barSizeFor === "function"),
         osdSummoned: entryFacade ? entryFacade.summon("omarchy.osd", "{}") : false,
         foreignSummoned: entryFacade ? entryFacade.summon("omarchy.lock", "{}") : false
       })
@@ -820,7 +821,7 @@ jq -e '.reachable == true and .enabled == true' <<<"$media_proxy_probe" >/dev/nu
 }
 
 media_summon_probe=$(scratch_ipc acme-review-bar probeMediaWidgetSummon)
-jq -e '.entryFacade == true and .osdSummoned == true and .foreignSummoned == false' \
+jq -e '.entryFacade == true and .barState == true and .osdSummoned == true and .foreignSummoned == false' \
   <<<"$media_summon_probe" >/dev/null || {
   printf 'Replacement-bar media summon probe: %s\n' "$media_summon_probe" >&2
   fail_with_log "replacement-bar clone facades retain only their auxiliary UI integration"

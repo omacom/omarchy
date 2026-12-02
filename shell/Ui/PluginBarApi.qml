@@ -51,8 +51,14 @@ QtObject {
   // barSize for a screen the bar reports none for. KeyboardPanel and
   // PopupCard hang their cards from this, so without it a third-party
   // widget's panel opens over the notch floor instead of below it.
+  //
+  // A bar cloned before barSizes existed never fills it, yet still loads this
+  // file, so a screen it has no size for is answered by shell.bar, which the
+  // shell fills from the active bar itself.
   function barSizeFor(screenName) {
-    return BarSizes.sizeFor(barSizes, screenName, barSize)
+    var state = shell ? shell.bar : null
+    var known = state && typeof state.barSizeFor === "function" ? Number(state.barSizeFor(screenName)) : 0
+    return BarSizes.sizeFor(barSizes, screenName, known > 0 ? known : barSize)
   }
 
   function showTooltip(target, text) {

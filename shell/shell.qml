@@ -732,6 +732,10 @@ ShellRoot {
 
     var api = pluginShellApiComponent.createObject(null, {
       pluginId: target,
+      // The same scalar bar state a widget gets under the built-in bar.
+      // PluginBarApi.barSizeFor() falls back to it under a bar cloned before
+      // the bar filled the widget facade's barSizes.
+      bar: shell.pluginBarStateFor(cacheKey, target),
       barConfig: shell.publicBarConfig(),
       _summon: function(requestedId, payloadJson) {
         if (!owns(requestedId)
