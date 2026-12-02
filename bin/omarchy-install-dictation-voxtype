@@ -23,7 +23,7 @@ if [[ ! -e $config_home/voxtype/config.toml ]]; then
   if omarchy-hw-vulkan && [[ -x $voxtype_lib_path/voxtype-vulkan ]]; then
     # voxtype rewrites /usr/bin/voxtype, so this step needs sudo.
     if ! sudo voxtype setup gpu --enable; then
-      echo "Warning: could not enable the Voxtype GPU backend; dictation will use the CPU build." >&2
+      echo "Warning: could not enable the Voxtype GPU backend." >&2
     fi
   fi
 fi
