@@ -49,6 +49,8 @@ elif [[ $installed == "false" ]]; then
   omarchy-install-ai-t3-code stable --no-launch || exit 1
 fi
 
+omarchy-agent-work-surface-integrate || exit 1
+
 mkdir -p "$(dirname "$surface_file")"
 printf '%s\n' "$surface" >"$surface_file"
 

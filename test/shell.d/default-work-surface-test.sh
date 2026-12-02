@@ -151,6 +151,12 @@ SH
 chmod +x "$mock_bin/omarchy-launch-work-surface-demo"
 omarchy-default-work-surface demo
 reset
+# A new user's selection installs the Files action without running migrations.
+mapfile -t folder_action < <(jq -r '.actions[0].command[]' "$HOME/.local/share/folio/plugins/omarchy-work-surface/manifest.json")
+"${folder_action[@]}" "$spaced"
+assert_called "the Files folder action opens the chosen work surface with an intact path" "demo|$spaced|prompt="
+[[ -f $HOME/.local/share/nautilus-python/extensions/work_surface.py ]] || fail "the optional Nautilus action is available for fresh users too"
+reset
 stdout=$(omarchy-launch-work-surface --prompt "Ship it" "$spaced" 2>/dev/null)
 assert_called "an outside surface gets the folder and the prompt" "demo|$spaced|prompt=Ship it"
 [[ -z $stdout ]] || fail "what an outside launcher prints stays off stdout" "$stdout"

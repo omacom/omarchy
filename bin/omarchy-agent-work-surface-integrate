@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# omarchy:summary=Install project folder actions for the chosen work surface
+# omarchy:hidden=true
+
+set -euo pipefail
+
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+plugin="$data_home/folio/plugins/omarchy-work-surface"
+install -Dm644 "$OMARCHY_PATH/default/folio/plugins/omarchy-work-surface/manifest.json" "$plugin/manifest.json"
+install -Dm644 "$OMARCHY_PATH/default/folio/plugins/omarchy-work-surface/i18n/en.json" "$plugin/i18n/en.json"
+install -Dm644 "$OMARCHY_PATH/default/nautilus-python/extensions/work_surface.py" "$data_home/nautilus-python/extensions/work_surface.py"
