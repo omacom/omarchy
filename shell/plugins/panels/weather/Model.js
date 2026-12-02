@@ -128,7 +128,7 @@ function normalizedUnit(value) {
 
 function localeUsesImperial(localeName) {
   var name = String(localeName || "").replace(".", "_")
-  return /^en[_-]US($|[_.-])/.test(name) || /^en[_-]LR($|[_.-])/.test(name) || /^my($|[_.-])/.test(name)
+  return /^[a-z]{2,3}[_-](US|LR|MM)($|[_.-])/i.test(name) || /^my($|[_.-])/i.test(name)
 }
 
 function countryUsesImperial(countryName) {

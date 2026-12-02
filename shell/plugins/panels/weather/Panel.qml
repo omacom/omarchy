@@ -61,6 +61,8 @@ Panel {
 
   // Parsed wttr.in j1 response. Kept on failure so stale data stays visible.
   property var report: null
+  property string reportQuery: ""
+  property string forecastRequestQuery: ""
   property var dailyForecastReport: null
 
   // Configured location, read from the weather.json state file (owned by
@@ -133,7 +135,7 @@ Panel {
   readonly property bool hasCoordinates: !isNaN(parseFloat(String(locationState.latitude))) && !isNaN(parseFloat(String(locationState.longitude)))
   readonly property var openMeteoCurrent: Model.openMeteoCurrentCondition(dailyForecastReport)
   readonly property var current: (hasCoordinates && openMeteoCurrent) ? openMeteoCurrent : ((report && report.current_condition && report.current_condition[0]) ? report.current_condition[0] : openMeteoCurrent)
-  readonly property var areaInfo: report && report.nearest_area && report.nearest_area[0] ? report.nearest_area[0] : null
+  readonly property var areaInfo: (report && reportQuery === locationQuery && report.nearest_area && report.nearest_area[0]) ? report.nearest_area[0] : null
   readonly property var forecastDays: buildForecastDays()
   readonly property string reportCountry: areaInfo && areaInfo.country && areaInfo.country[0] ? areaInfo.country[0].value : ""
 
@@ -141,7 +143,7 @@ Panel {
   // and geo.omarchy.org both carry, so a wttr.in failure cannot flip a foreign
   // location to US units. wttr.in's report answers next, then the locale.
   readonly property string unitCountry: String(locationState.country || "") || reportCountry
-  readonly property string unitLocale: Model.measurementLocale(Quickshell.env("LC_ALL"), Quickshell.env("LC_MEASUREMENT"), Qt.locale().name)
+  readonly property string unitLocale: Model.measurementLocale(Quickshell.env("LC_ALL"), Quickshell.env("LC_MEASUREMENT"), Quickshell.env("LANG") || Qt.locale().name)
 
   readonly property bool useImperial: Model.shouldUseImperial(setting("unit", ""), unitLocale, unitCountry)
 
@@ -171,7 +173,7 @@ Panel {
     // rather than have wttr.in look this machine up. Its answer, or its
     // failure, refreshes again.
     if (detectingLocation && locationQuery === "") return
-    if (!forecastProc.running) forecastProc.running = true
+    startForecast()
     // With coordinates this fetches open-meteo right away — no need to wait
     // for the slow wttr response. Without them it's a no-op until wttr
     // reports the area.
@@ -369,12 +371,22 @@ Panel {
     return Model.iconForCode(code, night)
   }
 
+  function startForecast() {
+    if (forecastProc.running) return
+    forecastRequestQuery = locationQuery
+    forecastProc.running = true
+  }
+
   Process {
     id: forecastProc
-    command: ["curl", "-fsS", "--max-time", "10", "https://wttr.in/" + root.locationQuery + "?format=j1"]
+    command: ["curl", "-fsS", "--max-time", "10", "https://wttr.in/" + root.forecastRequestQuery + "?format=j1"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
+        if (root.forecastRequestQuery !== root.locationQuery) {
+          Qt.callLater(root.startForecast)
+          return
+        }
         var raw = String(text || "").trim()
         if (!raw) {
           root.scheduleForecastRetry()
@@ -383,6 +395,7 @@ Panel {
         try {
           var parsed = JSON.parse(raw)
           root.report = parsed
+          root.reportQuery = root.forecastRequestQuery
           if (!root.hasConfiguredCoordinates)
             root.label = Model.provisionalCurrentIcon(parsed.current_condition && parsed.current_condition[0], root.label)
           root.forecastRetries = 0
@@ -412,7 +425,7 @@ Panel {
   Timer {
     id: forecastRetryTimer
     interval: 2500
-    onTriggered: if (!forecastProc.running) forecastProc.running = true
+    onTriggered: root.startForecast()
   }
 
   // With configured coordinates this fetch is the only thing that updates the

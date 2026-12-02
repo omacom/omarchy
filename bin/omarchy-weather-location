@@ -31,8 +31,9 @@ case "${1:-}" in
   [[ -n $name ]] && echo "$name"
   ;;
 --set)
-  shift
-  name=""
+  [[ -n ${2:-} && ${2} != --* ]] || { echo "$USAGE" >&2; exit 1; }
+  name=$2
+  shift 2
   coords=""
   country=""
   while (( $# > 0 )); do
@@ -43,10 +44,12 @@ case "${1:-}" in
         [[ $country =~ $COUNTRY_PATTERN ]] || { echo "Invalid country: $2 (expected a two-letter ISO 3166-1 code)" >&2; exit 1; }
         shift 2
         ;;
+      --*)
+        echo "$USAGE" >&2
+        exit 1
+        ;;
       *)
-        if [[ -z $name ]]; then
-          name=$1
-        elif [[ -z $coords ]]; then
+        if [[ -z $coords ]]; then
           coords=$1
         else
           echo "$USAGE" >&2
@@ -56,7 +59,6 @@ case "${1:-}" in
         ;;
     esac
   done
-  [[ -n $name ]] || { echo "$USAGE" >&2; exit 1; }
   if [[ -n $coords ]]; then
     [[ $coords =~ $COORDS_PATTERN ]] || { echo "Invalid coordinates: $coords (expected lat,lon)" >&2; exit 1; }
     location=$(jq -en --arg name "$name" --arg country "$country" --argjson latitude "${coords%,*}" --argjson longitude "${coords#*,}" \
