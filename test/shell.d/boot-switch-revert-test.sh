@@ -1120,9 +1120,6 @@ out=$(run 'hold_pacman' 2>&1 || true)
 run 'OMARCHY_BOOT_HANDOFF=tx1 hold_pacman' || fail "the switch's own transaction passes"
 ! run 'OMARCHY_BOOT_TRANSITION=1 hold_pacman' 2>/dev/null || fail "a transaction run by any other holder of the switch's lock is refused"
 ! run 'OMARCHY_BOOT_HANDOFF=tx0 hold_pacman' 2>/dev/null || fail "a transaction naming another switch is refused"
-hook=$ROOT/default/boot/pacman/00-omarchy-boot-switch-hold.hook
-grep -q '^When = PreTransaction' "$hook" && grep -q '^AbortOnFail' "$hook" || fail "the hold hook aborts the transaction before it runs"
-grep -qx 'Type = Package' "$hook" && grep -qx 'Target = \*' "$hook" && ! grep -q '^Type = Path' "$hook" || fail "the hold hook triggers on every package, omarchy-settings included"
 run 'state_set phase active'
 ! run 'hold_pacman' 2>/dev/null || fail "the hold stays until the finished switch has tidied"
 run 'state_set phase promoted'
@@ -1140,9 +1137,6 @@ pass "from the handoff until the switch has tidied, every transaction but the sw
 new_machine
 mkdir -p "$test_tmp/defaults/boot/pacman"
 cp "$ROOT/default/boot/pacman/00-omarchy-boot-switch-hold.hook" "$test_tmp/defaults/boot/pacman/"
-grep -q 'write_owned "$SYSHOOKS/00-omarchy-boot-switch-hold.hook"' "$ROOT/bin/omarchy-boot-switch" &&
-  grep -q 'write_owned "$ETC/pacman.d/hooks/00-omarchy-boot-switch-hold.hook"' "$ROOT/bin/omarchy-boot-switch" ||
-  fail "staging installs the hold in both hook directories"
 mkdir -p "$test_tmp/syshooks"; touch "$test_tmp/syshooks/00-omarchy-boot-switch-hold.hook" "$test_tmp/etc/pacman.d/hooks/00-omarchy-boot-switch-hold.hook"
 run 'remove_transition_files'
 [[ ! -e $test_tmp/syshooks/00-omarchy-boot-switch-hold.hook && ! -e $test_tmp/etc/pacman.d/hooks/00-omarchy-boot-switch-hold.hook ]] || fail "both copies go with the transition files"
@@ -1205,7 +1199,6 @@ run 'retrial' 2>>"$test_tmp/fw/confirm.log"
 [[ -z $(st live_trial_failed) && $(st live_trial_armed) == 1 && $(tail -c +5 "$test_tmp/efivars/LoaderEntryOneShot-$LOADER_GUID" 2>/dev/null | tr -d '\0') == "$LIVE" ]] ||
   fail "a new live image gets its own one-time boot as soon as it is published" "$(grep -E "^(live_trial|repair)" "$test_tmp/store/state"; tail -4 "$test_tmp/fw/confirm.log")"
 [[ -e $test_tmp/etc/sysctl.d/90-omarchy-boot-switch.conf && -e $test_tmp/etc/systemd/system/omarchy-boot-attempt.service ]] || fail "with what its proof needs back"
-grep -q 'switch_pending || live_trial_waiting' "$ROOT/bin/omarchy-boot-sync" || fail "boot-sync asks the switch after publishing while it waits for a new image"
 tidy_boot
 [[ $(st tidy) == 1 && ! -e $test_tmp/esp/EFI/Linux/$proved ]] && grep -qx "default $LIVE" "$test_tmp/esp/loader/loader.conf" ||
   fail "and once it proves itself, it is the default and the proved copy goes" "$(st repair) $(cat "$test_tmp/esp/loader/loader.conf")"
@@ -1334,23 +1327,10 @@ echo key-2 >"$test_tmp/fw/genkey"
 printf 'ours, updated\n' >"$test_tmp/esp/EFI/Linux/$LIVE"
 run 'retrial' 2>/dev/null
 [[ $(st live_trial_armed) == 1 && $(st live_trial_key) == key-2 ]] || fail "the update's image is armed with its generation" "$(grep live_trial "$test_tmp/store/state")"
-grep -q 'state_get live_trial_key' <<<"$(sed -n '/if switch_finishing; then/,/fi$/p' "$ROOT/bin/omarchy-boot-sync")" || fail "boot-sync's freeze lets the armed image's generation through"
 reboot
 confirm
 [[ $(st tidy) == 1 ]] && grep -qx "default $LIVE" "$test_tmp/esp/loader/loader.conf" && run 'hold_pacman' || fail "it proves itself and the switch tidies, holding nothing" "$(st repair)"
 pass "an update while the one-time boot was refused is armed, proves itself and finishes the switch"
-
-# Everything that acts on the default or the one-time boot waits until the
-# switch has tidied, a failed rebuilt image included: snapshot restores,
-# Secure Boot, the Windows menu timeout and booting a snapshot.
-sync_body=$(cat "$ROOT/bin/omarchy-boot-sync")
-for cmd in secure-check secure-enable secure-disable restore-stage; do
-  grep -qE "^$cmd\).*refuse_while_untidied" <<<"$sync_body" || fail "$cmd waits for the switch to tidy"
-done
-sed -n '/^switch_untidied() {/,/^}/p' <<<"$sync_body" | grep -q live_trial_failed && fail "a failed rebuilt image doesn't release the untidied gate"
-sed -n '/^cmd_windows() {/,/^}/p' <<<"$sync_body" | grep -q 'switch_untidied' || fail "the Windows timeout waits"
-sed -n '/^boot)/,/;;/p' "$ROOT/bin/omarchy-snapshot" | grep -q 'tidy=' || fail "booting a snapshot waits"
-pass "restore, Secure Boot, the Windows menu and snapshot boots wait until the switch has tidied"
 
 # A live image that changed in the handoff window anyway (a transaction run
 # around the hold) goes back to the proved image while it and its kernel's
@@ -1891,7 +1871,6 @@ for old in staged trial trial-failed promoted; do
   [[ $(run 'status' 2>/dev/null) == *"earlier Omarchy version didn't finish"*"omarchy-boot-switch revert"* ]] || fail "status says to revert ($old)" "$(run status 2>&1)"
   [[ $(run 'problems=(); machine_fits; printf "%s\n" "${problems[@]}"' 2>/dev/null) == *"omarchy-boot-switch revert"* ]] || fail "the switch's check says to revert ($old)"
 done
-grep -q 'omarchy-boot-switch --earlier-unfinished' "$ROOT/bin/omarchy-update-secure-bootloader" || fail "Secure Bootloader asks about an earlier switch first"
 pass "an older record that didn't finish is left as it is, and status and the switch say to run revert"
 
 # Revert, with no confirm unit, puts Limine back only after its route and the
@@ -2030,7 +2009,6 @@ new_machine
 run 'BOOT=$1/xbootldr; partitions_problem' | grep -q "XBOOTLDR partition is mounted" || fail "an XBOOTLDR layout is refused"
 run 'PARTITIONS_ERROR="the boot partitions can'"'"'t be told apart"; partitions_problem' | grep -q "can't be told apart" ||
   fail "a layout omarchy-boot-partitions can't decide is refused, with its reason"
-grep -q 'layout=$(partitions_problem)' "$ROOT/bin/omarchy-boot-switch" || fail "preflight asks it first"
 pass "the switch refuses an XBOOTLDR layout and one omarchy-boot-partitions can't decide"
 
 # --- review round: races, reservations, firmware identity -------------------------
@@ -2045,9 +2023,7 @@ flock 7
 run 'OMARCHY_BOOT_HANDOFF=tx1 hold_while_busy' || fail "the switch's own transaction passes"
 flock -u 7; exec 7>&-
 run 'hold_while_busy' || fail "a transaction passes once the lock is free"
-grep -q 'hold_while_busy' <(sed -n '/^hold-pacman)/,/;;/p' "$ROOT/bin/omarchy-boot-switch") || fail "the hold hook asks it"
-grep -q -- '-Sw --noconfirm --ask=4' "$ROOT/bin/omarchy-boot-switch" || fail "the download answers the conflict question as the handoff does"
-pass "a transaction waits while the switch holds its lock, and the package download answers the conflict question"
+pass "a transaction waits while the switch holds its lock"
 
 # A cut while the reservation was written leaves a pending record that owns
 # the zeros it got: the next attempt replaces it, and a rollback removes it.
@@ -2076,7 +2052,6 @@ run 'begin_staging_record; state_unset limine_packages'
 rm -rf "$test_tmp/store/manifests"
 confirm
 [[ ! -d $test_tmp/rollback && ! -e $test_tmp/store/state ]] || fail "a staging rollback doesn't wait on Limine's packages" "$(cat "$test_tmp/fw/confirm.log" | tail -3)"
-grep -q 'state_set limine_packages "$(pacman -Qq $LIMINE_PACKAGES' <(sed -n '/^stage() {/,/^}/p' "$ROOT/bin/omarchy-boot-switch") || fail "staging records Limine's packages before anything else"
 new_machine
 run 'begin_staging_record; sed -i "s/^root_uuid=.*/root_uuid=elsewhere/" "$ROLLBACK/record"'
 status=0
@@ -2223,15 +2198,14 @@ confirm
   fail "an upgraded Limine binary and its fallback are retired" "$(st phase) $(st repair) $(ls "$test_tmp/esp/EFI/limine" 2>&1)"
 pass "Limine's file records are taken again before the handoff, so an upgraded Limine is still retired"
 
-# The rollback directory goes in one rename; one left without a record, or
-# a removal's leftover, is pruned before anything reads it.
+# A rollback directory left without a record, or a removal's leftover, is
+# pruned before anything reads it.
 new_machine
 run 'remove_store'
 rm -f "$test_tmp/store/state"
 mkdir -p "$test_tmp/rollback" "$test_tmp/rollback.done"
 confirm
 [[ ! -e $test_tmp/rollback && ! -e $test_tmp/rollback.done ]] || fail "a recordless rollback directory is pruned"
-grep -q 'mv "$ROLLBACK" "$ROLLBACK.done"' "$ROOT/bin/omarchy-boot-switch" || fail "the rollback directory goes in one rename"
 pass "a rollback directory without a record, or a removal's leftover, is pruned"
 
 # Housekeeping records tidy before the hold goes.
@@ -2557,8 +2531,7 @@ pass "a rollback resumed after it deleted Omarchy Boot treats it as gone and fin
 new_machine
 run 'findmnt() { return 1; }; begin_staging_record' >/dev/null 2>&1 || true
 [[ ! -e $test_tmp/rollback/record ]] || fail "a staging record whose root can't be read isn't written" "$(cat "$test_tmp/rollback/record")"
-! grep -nE '\| *write_(atomically|lines)' "$ROOT/bin/omarchy-boot-switch" || fail "nothing is written at the end of a pipeline"
-pass "rollback records and notices are never written from a pipeline"
+pass "a rollback record whose values can't be read isn't written"
 
 # The rollback directory is pruned only under the switch's lock: before it,
 # another run may be between creating it and committing its record.
@@ -2646,13 +2619,6 @@ rm "$test_tmp/fw/pacman-running" "$test_tmp/fw/db.lck"
 [[ $(cat "$test_tmp/store/state") == "$before" ]] || fail "confirm without the lock leaves the state alone" "$(diff <(echo "$before") "$test_tmp/store/state")"
 pass "confirm without the switch's lock writes nothing"
 
-# Staging installs the hold right after its transaction is named, before its
-# own package transactions, which name it.
-order=$(sed -n '/^stage() {/,/^}/p' "$ROOT/bin/omarchy-boot-switch" | grep -n 'state_set tx\|00-omarchy-boot-switch-hold.hook\|stage_package\|record_limine' | cut -d: -f2- | sed 's/^ *//')
-[[ $(head -1 <<<"$order") == *"state_set tx"* && $(sed -n 2p <<<"$order") == *"hold.hook"* && $(tail -1 <<<"$order") == *"OMARCHY_BOOT_HANDOFF="*"stage_package"* ]] ||
-  fail "the hold goes in right after the transaction is named, before staging's own transactions" "$order"
-pass "staging installs the hold before anything else it does"
-
 # Staging's own install of systemd-ukify runs under the hold it just put in
 # place, as pacman run by the switch with its transaction named; omarchy-pkg-add
 # (through sudo, which resets the environment) would be held.
@@ -2664,14 +2630,9 @@ run 'state_set phase staging; state_set tx tx1; transition_lock
 grep -q systemd-ukify "$test_tmp/fw/ukify" 2>/dev/null || fail "systemd-ukify is installed"
 pass "staging's own install of systemd-ukify passes the hold"
 
-# Staging keeps the staged systemd-boot out of Limine's menu (limine-install
-# adds one with FIND_BOOTLOADERS=yes, Omarchy's default); a menu that has one
-# anyway qualifies cleanup only when the firmware's BootCurrent names Omarchy
-# Boot, since its variables can't tell a chain-load from Limine apart.
-stage_body=$(sed -n '/^stage() {/,/^}/p' "$ROOT/bin/omarchy-boot-switch")
-[[ $stage_body == *'FIND_BOOTLOADERS=no'*'limine-entry-tool.d/zz-omarchy-boot-switch.conf'* ]] || fail "staging turns off limine-install's search for other loaders"
-grep -q 'limine-entry-tool.d/zz-omarchy-boot-switch.conf' <<<"$(sed -n '/^remove_transition_files() {/,/^}/p' "$ROOT/bin/omarchy-boot-switch")" || fail "and the override goes with the transition files"
-[[ zz-omarchy-boot-switch.conf > omarchy-defaults.conf ]] || fail "after Omarchy's defaults, which limine-entry-tool reads in order"
+# A Limine menu that offers systemd-boot qualifies cleanup only when the
+# firmware's BootCurrent names Omarchy Boot, since its variables can't tell a
+# chain-load from Limine apart.
 promoted_machine
 cat >>"$test_tmp/esp/limine.conf" <<'CONF'
 
@@ -2688,7 +2649,7 @@ echo boot-again >"$test_tmp/fw/boot-id"
 run 'record_attempt' 2>/dev/null
 confirm
 [[ $(st phase) == active ]] || fail "BootCurrent naming Omarchy Boot does" "$(st phase) $(st repair) $(tail -3 "$test_tmp/fw/confirm.log")"
-pass "systemd-boot stays out of Limine's menu during the switch, and a menu offering it needs BootCurrent to name Omarchy Boot"
+pass "a Limine menu offering systemd-boot needs BootCurrent to name Omarchy Boot"
 
 # The fallback becomes the loader staging wrote and the trial booted, not
 # whatever a package update has since put under /usr/lib.

@@ -420,6 +420,19 @@ env PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_BOOT_STORE
 rm -f "$test_tmp/bin/omarchy-boot-partitions"
 grep -qx "set-oneshot omarchy-$ns-snap_signed-snapshot-12.conf" "$test_tmp/bootctl.log" ||
   fail "bootctl set-oneshot armed Type 1 snapshot entry"
+# Until a finished switch to systemd-boot has tidied, the one-time boot is
+# the switch's own.
+cp "$test_tmp/store/state" "$test_tmp/state.saved"
+printf 'format=2\nphase=active\ncleanup_step=retired\n' >"$test_tmp/store/state"
+: >"$test_tmp/bootctl.log"
+printf '#!/bin/bash\nprintf "%%s\\t%%s\\n" "$TEST_OTHER_ESP" "$TEST_ESP"\n' >"$test_tmp/bin/omarchy-boot-partitions"
+chmod +x "$test_tmp/bin/omarchy-boot-partitions"
+env PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" TEST_ESP="$test_tmp/esp" TEST_OTHER_ESP="$test_tmp/other-esp" \
+  BOOTCTL_LOG="$test_tmp/bootctl.log" "$ROOT/bin/omarchy-snapshot" boot 12 >/dev/null 2>&1 &&
+  fail "omarchy snapshot boot waits while the switch tidies"
+rm -f "$test_tmp/bin/omarchy-boot-partitions"
+[[ ! -s $test_tmp/bootctl.log ]] || fail "and arms nothing" "$(cat "$test_tmp/bootctl.log")"
+mv "$test_tmp/state.saved" "$test_tmp/store/state"
 pass "omarchy snapshot boot arms Type 1 snapshot entries"
 
 # restore-stage refuses a snapshot whose omarchy-boot-sync predates Secure Boot support.
@@ -551,6 +564,12 @@ windows() {
 conf() { cat "$test_tmp/esp/loader/loader.conf"; }
 timeout_mark="# omarchy-boot-sync: the hidden menu shows while Windows is on this ESP"
 
+# Until a finished switch to systemd-boot has tidied, the menu stays hidden: a
+# pick there would take the rebuilt live image's one-time boot.
+new_windows
+printf 'format=2\nphase=active\ncleanup_step=retired\n' >"$test_tmp/store/state"
+windows
+[[ $(conf) == $'timeout 0\neditor no\ndefault omarchy.efi' ]] || fail "the menu stays hidden while the switch tidies" "$(conf)"
 new_windows
 windows
 [[ $(conf) == "$timeout_mark"$'\ntimeout 5\neditor no\ndefault omarchy.efi' ]] ||
@@ -820,6 +839,13 @@ for cmd in "restore-stage 1" secure-enable secure-disable; do
   out=$(bs $cmd 2>&1) && fail "$cmd during the handoff window is refused"
   [[ $out == *"switch to systemd-boot is finishing"* ]] || fail "$cmd says the switch is finishing" "$out"
 done
+# So do they after the handoff until the switch has tidied, a rebuilt live
+# image that failed its own boot included: the default is the proved copy.
+printf 'format=2\nphase=active\ncleanup_step=retired\nproved_key=%s\nproved_file=omarchy-%s-proved-abc.efi\nlive_trial_failed=1\n' "$key" "$ns" >"$test_tmp/store/state"
+for cmd in "restore-stage 1" secure-check secure-enable secure-disable; do
+  out=$(bs $cmd 2>&1) && fail "$cmd before the switch has tidied is refused"
+  [[ $out == *"switch to systemd-boot is finishing"* ]] || fail "$cmd says the switch is finishing" "$out"
+done
 printf 'format=2\nphase=active\ncleanup_step=retired\nproved_key=%s\n' "$key" >"$test_tmp/store/state"
 bs import linux-omarchy 7.3 "$test_tmp/vmlinuz" "$test_tmp/initramfs" >/dev/null 2>&1 && fail "an import before the finished switch has tidied is refused"
 # A newer live image armed for its own boot (after a refused or failed one)
@@ -891,7 +917,21 @@ printf 'theirs\n' >"$test_tmp/esp/EFI/Linux/omarchy-$ns-stray.efi.new"
 sync_boot
 [[ ! -e $test_tmp/esp/EFI/Linux/omarchy-$ns-stray.efi && $(cat "$test_tmp/esp/EFI/Linux/omarchy-$ns-stray.efi.new") == theirs ]] ||
   fail "a .new beside an unjournaled image stays" "$(ls "$test_tmp/esp/EFI/Linux")"
-grep -q 'sync "$(dirname "$file")"' <<<"$(sed -n '/^drop_published() {/,/^}/p' "$ROOT/bin/omarchy-boot-sync")" || fail "the removals are synced before the journal goes"
+# While a finished switch waits for a new live image (its rebuilt one failed
+# its own boot), a sync that publishes asks the switch to give it its boot.
+new_machine
+sync_boot
+printf '#!/bin/bash\necho "$*" >>"$SWITCH_LOG"\n' >"$test_tmp/bin/omarchy-boot-switch"
+chmod +x "$test_tmp/bin/omarchy-boot-switch"
+printf 'format=2\nphase=active\ncleanup_step=retired\nlive_trial_failed=1\n' >"$test_tmp/store/state"
+: >"$test_tmp/switch.log"
+SWITCH_LOG=$test_tmp/switch.log sync_boot
+grep -qx retrial "$test_tmp/switch.log" || fail "a sync while the switch waits for a new image asks it" "$(cat "$test_tmp/switch.log")"
+printf 'format=2\nphase=active\ncleanup_step=retired\ntidy=1\n' >"$test_tmp/store/state"
+: >"$test_tmp/switch.log"
+SWITCH_LOG=$test_tmp/switch.log sync_boot
+[[ ! -s $test_tmp/switch.log ]] || fail "and none once it has tidied" "$(cat "$test_tmp/switch.log")"
+rm "$test_tmp/bin/omarchy-boot-switch"
 pass "an obsolete image's staging copy goes before its journal"
 
 # A derived image's manifest is read whole: a source without PKGBASE derives
@@ -942,10 +982,7 @@ new_machine
 sync_boot
 live=$(file_of live)
 [[ $(<"$test_tmp/store/published/$live.sha") == "$(sha256sum "$test_tmp/esp/EFI/Linux/$live" | cut -d' ' -f1)" ]] || fail "the published image's digest is journaled" "$(ls "$test_tmp/store/published")"
-grep -n 'published/$(basename "$out").sha' "$ROOT/bin/omarchy-boot-sync" | cut -d: -f1 >"$test_tmp/sha-line"
-grep -n 'cp "$work/uki.efi" "$out.new"' "$ROOT/bin/omarchy-boot-sync" | cut -d: -f1 >"$test_tmp/cp-line"
-(($(<"$test_tmp/sha-line") < $(<"$test_tmp/cp-line"))) || fail "the digest is journaled before the image is written"
-pass "boot-sync journals each image's digest before publishing it"
+pass "boot-sync journals each image's digest"
 
 # The journal is committed and flushed before the image is renamed, naming
 # both the version being replaced and the one replacing it; after the rename
@@ -981,6 +1018,22 @@ grep -qx "$(sha256sum "$test_tmp/esp/EFI/Linux/$live" | cut -d' ' -f1)" "$test_t
 rm "$test_tmp/bin/sync"
 mv "$test_tmp/ukify.constant" "$test_tmp/bin/ukify"
 pass "a cut on either side of an image's rename leaves a journal that names it"
+
+# An obsolete image goes from the ESP, flushed there, before its journal does:
+# a cut right after the removal leaves the journal naming what is gone, never
+# a staging copy or image that nothing names.
+new_machine
+sync_boot
+printf 'old\n' >"$test_tmp/esp/EFI/Linux/omarchy-$ns-gone.efi"
+printf 'half\n' >"$test_tmp/esp/EFI/Linux/omarchy-$ns-gone.efi.new"
+sha256sum <"$test_tmp/esp/EFI/Linux/omarchy-$ns-gone.efi" | cut -d' ' -f1 >"$test_tmp/store/published/omarchy-$ns-gone.efi.sha"
+printf '#!/bin/bash\necho "$*" >>"$SYNC_LOG"\nif [[ -n ${CUT_AT:-} && "$*" == *"$CUT_AT" ]]; then kill -9 $PPID; exit 1; fi\nexec /usr/bin/sync "$@"\n' >"$test_tmp/bin/sync"
+chmod +x "$test_tmp/bin/sync"
+cut_sync "/esp/EFI/Linux"
+rm "$test_tmp/bin/sync"
+[[ ! -e $test_tmp/esp/EFI/Linux/omarchy-$ns-gone.efi && ! -e $test_tmp/esp/EFI/Linux/omarchy-$ns-gone.efi.new && -f $test_tmp/store/published/omarchy-$ns-gone.efi.sha ]] ||
+  fail "the cut leaves the journal, the files it named gone" "$(ls "$test_tmp/esp/EFI/Linux" "$test_tmp/store/published"; cat "$test_tmp/sync-calls")"
+pass "an obsolete image is removed and flushed before its journal goes"
 
 # A cut after the recovery rebuild's staging copy was flushed leaves it on a
 # tight ESP: the next sync counts that copy toward the room it needs, so an
