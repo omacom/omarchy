@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Record dictation with whisper.cpp and type it
-# omarchy:args=<start|stop|toggle>
+# omarchy:args=<start|stop|toggle|cancel>
 
 set -euo pipefail
 
@@ -47,13 +47,15 @@ start_recording() {
 stop_recording() {
   prepare_runtime
   if [[ ! -f $runtime/record.pid ]]; then
-    exit 0
+    if [[ ${1:-} == "cancel" ]]; then rm -f "$runtime/dictate.wav" "$runtime/dictate.wav.txt"; fi
+    return 0
   fi
   local pid
   pid=$(<"$runtime/record.pid")
   if ! kill -0 "$pid" 2>/dev/null; then
     rm -f "$runtime/record.pid"
-    exit 0
+    if [[ ${1:-} == "cancel" ]]; then rm -f "$runtime/dictate.wav" "$runtime/dictate.wav.txt"; fi
+    return 0
   fi
   kill "$pid" 2>/dev/null || true
   local attempt
@@ -66,6 +68,10 @@ stop_recording() {
     exit 1
   fi
   rm -f "$runtime/record.pid"
+  if [[ ${1:-} == "cancel" ]]; then
+    rm -f "$runtime/dictate.wav" "$runtime/dictate.wav.txt"
+    return 0
+  fi
   if [[ ! -f $runtime/dictate.wav ]]; then
     exit 0
   fi
@@ -89,6 +95,7 @@ stop_recording() {
 case "${1:-}" in
   start) start_recording ;;
   stop) stop_recording ;;
+  cancel) stop_recording cancel ;;
   toggle)
     if [[ -f $runtime/record.pid ]] && kill -0 "$(<"$runtime/record.pid")" 2>/dev/null; then
       stop_recording
@@ -97,7 +104,7 @@ case "${1:-}" in
     fi
     ;;
   *)
-    echo "Usage: omarchy dictation whisper-cli <start|stop|toggle>" >&2
+    echo "Usage: omarchy dictation whisper-cli <start|stop|toggle|cancel>" >&2
     exit 1
     ;;
 esac

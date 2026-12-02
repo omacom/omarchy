@@ -235,6 +235,13 @@ PATH="$stub:$PATH" "$ROOT/bin/omarchy-dictation-whisper-cli" stop
 PATH="$stub:$PATH" "$ROOT/bin/omarchy-dictation-whisper-cli" stop
 [[ $(<"$WHISPER_LOG") == "-- hello from whisper" ]] ||
   fail "a second stop types the recording again" "$(cat "$WHISPER_LOG" 2>/dev/null)"
+printf '#!/bin/bash\nexit 0\n' >"$stub/omarchy-pkg-drop"
+printf '#!/bin/bash\nexit 0\n' >"$stub/hyprctl"
+chmod +x "$stub/omarchy-pkg-drop" "$stub/hyprctl"
+PATH="$stub:$PATH" "$ROOT/bin/omarchy-dictation-whisper-cli" start
+PATH="$stub:$PATH" "$ROOT/bin/omarchy-remove-dictation-whisper-cli"
+[[ $(<"$WHISPER_LOG") == "-- hello from whisper" ]] || fail "removal must cancel without typing another transcript"
+[[ ! -e $XDG_RUNTIME_DIR/omarchy-whisper/record.pid && ! -e $XDG_RUNTIME_DIR/omarchy-whisper/dictate.wav ]] || fail "removal stops and cleans the active recording"
 pass "hold-to-talk types what whisper.cpp heard"
 
 [[ $("$ROOT/bin/omarchy-launch-jupyter" --print) == "http://127.0.0.1:8888/lab" ]] ||
