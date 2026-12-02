@@ -336,7 +336,12 @@ Item {
   Timer {
     id: suspendTimer
     repeat: false
-    onTriggered: if (root.idleEnabled && root.suspendEnabled) root.suspendSystem("suspend-timeout")
+    onTriggered: {
+      if (!root.idleEnabled || !root.suspendEnabled) return
+      // A deadline inside the launch grace must not suspend a user who is already back.
+      if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && !idleMonitor.isIdle) root.userReturned()
+      else root.suspendSystem("suspend-timeout")
+    }
   }
 
   Timer {
