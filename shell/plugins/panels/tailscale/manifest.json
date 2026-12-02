@@ -7,10 +7,12 @@
   "license": "MIT",
   "description": "Tailscale status, connection switching, machine browsing, and quick copy actions in the Omarchy bar.",
   "kinds": [
-    "bar-widget"
+    "bar-widget",
+    "panel"
   ],
   "entryPoints": {
-    "barWidget": "Panel.qml"
+    "barWidget": "Panel.qml",
+    "panel": "Panel.qml"
   },
   "barWidget": {
     "displayName": "Tailscale",
