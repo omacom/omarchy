@@ -351,12 +351,20 @@ function leafIdFor(id) {
   return parts.length > 0 ? parts[parts.length - 1] : id
 }
 
+function snapshotTitleParts(title) {
+  var match = /^(Snapshot [0-9]+) \((.+)\)$/.exec(title)
+  if (!match) return [title, ""]
+  var separator = match[2].lastIndexOf(" · ")
+  if (separator < 0) return [match[1], match[2]]
+  return [match[1], match[2].slice(separator + 3) + " · " + match[2].slice(0, separator)]
+}
+
 function nameSearchText(entry) {
   if (!entry) return ""
   var aliases = []
   var values = (Array.isArray(entry.aliases) ? entry.aliases : []).concat(Array.isArray(entry.searchTerms) ? entry.searchTerms : [])
   for (var i = 0; i < values.length; i++) aliases.push(searchableToken(values[i]))
-  return [entry.label, searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ").toLowerCase()
+  return [entry.label, entry.snapshotTitle || "", searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ").toLowerCase()
 }
 
 function termInSearchWords(term, text) {
@@ -455,6 +463,7 @@ var GUARD_READERS = [
   "omarchy-bar get omarchy.clock format",
   "omarchy-bar get omarchy.clock verticalFormat",
   "omarchy-bar position",
+  "omarchy-boot-backend",
   "omarchy-channel-current",
   "omarchy-default-agent",
   "omarchy-default-browser",
@@ -462,11 +471,13 @@ var GUARD_READERS = [
   "omarchy-default-terminal",
   "omarchy-default-dictation",
   "omarchy-dns",
-  "omarchy-dock autohide",
+  "omarchy-dock background",
   "omarchy-dock position",
+  "omarchy-dock visibility",
   "omarchy-hyprland-corners",
   "omarchy-hyprland-window-transparency",
   "omarchy-hyprland-workspace-layout-default",
+  "omarchy-region",
   "omarchy-shell notifications isDnd",
   "omarchy-toggle-nightlight --status"
 ]
@@ -678,6 +689,32 @@ function toggleDmenuSelection(selected, value) {
     : selected.filter(function(item) { return item !== value })
 }
 
+// Parses tab-separated records from `omarchy-menu-keybindings --records`:
+// "<display>\t<dispatcher>\t<arg>". Keeps any literal tabs inside <arg>.
+function parseKeybindingsRecords(raw) {
+  var lines = String(raw || "").split("\n")
+  var entries = []
+  var options = []
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i]
+    if (!line) continue
+    var firstTab = line.indexOf("\t")
+    if (firstTab < 0) {
+      entries.push({ label: line, dispatcher: "", arg: "" })
+      options.push(line)
+      continue
+    }
+    var label = line.slice(0, firstTab)
+    var rest = line.slice(firstTab + 1)
+    var secondTab = rest.indexOf("\t")
+    var dispatcher = secondTab < 0 ? rest : rest.slice(0, secondTab)
+    var arg = secondTab < 0 ? "" : rest.slice(secondTab + 1)
+    entries.push({ label: label, dispatcher: dispatcher, arg: arg })
+    options.push(label)
+  }
+  return { entries: entries, options: options }
+}
+
 // Returns a copy of items with label/title/description replaced from a
 // translation catalog ({id: {label, title, description}}), as shipped in
 // default/i18n/<code>/menu.json. The English label stays searchable by
@@ -743,6 +780,7 @@ if (typeof module !== "undefined") {
     labelFor: labelFor,
     searchableToken: searchableToken,
     leafIdFor: leafIdFor,
+    snapshotTitleParts: snapshotTitleParts,
     nameSearchText: nameSearchText,
     termInSearchWords: termInSearchWords,
     descriptionTextMatches: descriptionTextMatches,
@@ -751,6 +789,7 @@ if (typeof module !== "undefined") {
     dmenuValue: dmenuValue,
     dmenuSelections: dmenuSelections,
     toggleDmenuSelection: toggleDmenuSelection,
+    parseKeybindingsRecords: parseKeybindingsRecords,
     displayRow: displayRow,
     applyTranslations: applyTranslations
   }

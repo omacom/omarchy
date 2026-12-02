@@ -28,7 +28,7 @@ The install process for Omarchy is effectively the same as normal. After you sel
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Confirm that everything looks good and wait for the install to finish like normal. This is also where you could elect to install unencrypted (not recommended) just like on a full-drive install.
+Confirm that everything looks good and wait for the install to finish like normal.
  ![dual-boot-6](images/dual-boot-6.webp)
 
 ## Adding Other Installs to the Bootloader
@@ -42,3 +42,7 @@ To add other operating systems, run `limine-scan` and follow the prompts to add 
 It's important to note that this install method is not compatible with Bitlocker as it encrypts the entire drive, not just the partition. If you encounter an error stating that Bitlocker is enabled, boot to Windows, go to **Settings -> Privacy & Security -> Device encryption** and toggle Bitlocker off. It may take some time to decrypt the drive.
 
  ![dual-boot-7](images/dual-boot-7.webp)
+
+## Reinstalling Windows
+
+If this computer shipped with Windows, its product key is stored in the firmware. Run `omarchy windows key` to print it, so you can activate Windows again if you ever reinstall it on this machine.
