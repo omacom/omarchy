@@ -80,6 +80,14 @@ BarWidget {
     queryProc.running = true
   }
 
+  function queryFailed() {
+    keyboardUnresolved = true
+    if (queryAnnounces && !layoutSwitched) {
+      layoutSwitched = true
+      switchedFrom = queryFrom
+    }
+  }
+
   function showLayoutOsd(layout) {
     if (!root.bar || !root.bar.shell) return
     root.bar.shell.summon("omarchy.osd", JSON.stringify({ icon: "keyboard", message: layout }))
@@ -174,7 +182,7 @@ BarWidget {
         try {
           listed = JSON.parse(text || "{}").keyboards
         } catch (e) {
-          root.keyboardUnresolved = true
+          root.queryFailed()
           return
         }
 
@@ -183,7 +191,7 @@ BarWidget {
         // Tell them apart by the list itself, so only a reading that reached
         // hyprctl gets to speak for the seat.
         if (!Array.isArray(listed)) {
-          root.keyboardUnresolved = true
+          root.queryFailed()
           return
         }
 
@@ -195,7 +203,7 @@ BarWidget {
           // there and none of them reports a keymap. Both leave the shape in
           // doubt, so keep asking rather than letting a count from before it
           // changed settle the poll.
-          root.keyboardUnresolved = true
+          root.queryFailed()
           if (typed.length === 0) {
             root.layoutFull = ""
             root.keyboardName = ""

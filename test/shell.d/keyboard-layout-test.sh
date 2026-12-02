@@ -181,8 +181,14 @@ assertEqual(model.eventKeyboardName(rawEvent('asus-wireless-radio-control,Englis
   assert(widget.includes('onNeedsBriefsChanged: loadBriefs()'), 'the table loads as soon as a label is needed')
 
   // Drive the real keyboard reading, then the needsBriefs binding, as QML would.
-  const reading = new Function('root', 'KeyboardLayoutModel', 'text',
+  const readResult = new Function('root', 'KeyboardLayoutModel', 'text',
     widget.match(/id: queryProc[\s\S]*?onStreamFinished: \{([\s\S]*?)\n      \}/)[1])
+  const queryFailed = new Function('root', widget.match(/function queryFailed\(\) \{([\s\S]*?)\n  \}/)[1]
+    .replace(/\b(keyboardUnresolved|queryAnnounces|layoutSwitched|switchedFrom|queryFrom)\b/g, 'root.$1'))
+  const reading = (root, model, text) => {
+    root.queryFailed = () => queryFailed(root)
+    return readResult(root, model, text)
+  }
   const needs = new Function('layoutsRead', 'multipleLayouts', 'multipleInputs',
     'return ' + widget.match(/readonly property bool needsBriefs: ([^\n]+)/)[1])
   const widgetState = layout => {
@@ -230,6 +236,16 @@ assertEqual(model.eventKeyboardName(rawEvent('asus-wireless-radio-control,Englis
   refreshed.land('Hebrew')
   refreshed.land('Hebrew')
   assertEqual(refreshed.shown.join(), 'Hebrew', 'a switch overlapping an earlier query still announces its layout')
+
+  for (const failed of ['', '{', '{"keyboards":[]}']) {
+    const retried = overlapped()
+    retried.switchTo('Hebrew')
+    reading(retried, model, failed)
+    retried.queryProc.running = false
+    retried.refresh()
+    retried.land('Hebrew')
+    assertEqual(retried.shown.join(), 'Hebrew', 'a failed or watchdog-stopped query preserves the pending layout announcement')
+  }
 
   const twice = overlapped()
   twice.switchTo('Hebrew')
