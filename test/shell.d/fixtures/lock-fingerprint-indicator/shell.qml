@@ -49,12 +49,14 @@ ShellRoot {
         var component = Qt.createComponent("file://" + root.rootPath + "/shell/plugins/lock/LockView.qml", Component.PreferSynchronous)
         if (component.status !== Component.Ready) {
           root.fail("LockView failed to load: " + component.errorString())
+          root.writeResult()
           return
         }
 
         var view = component.createObject(host, { width: 800, height: 600, loadBackground: false })
         if (!view) {
           root.fail("LockView failed to instantiate: " + component.errorString())
+          root.writeResult()
           return
         }
 
