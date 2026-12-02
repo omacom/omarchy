@@ -16,6 +16,9 @@ omarchy-pkg-add xpadneo-dkms
 echo blacklist xpad | sudo tee /etc/modprobe.d/blacklist-xpad.conf >/dev/null
 echo hid_xpadneo | sudo tee /etc/modules-load.d/xpadneo.conf >/dev/null
 
+# BLE controllers discard a pairing that doesn't include the host's identity key
+omarchy-apply-bluetooth-privacy
+
 # Ensure user is in the input group (controllers need it)
 needs_reboot=false
 if ! id -nG "$USER" | grep -qw input; then

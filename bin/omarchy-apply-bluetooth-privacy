@@ -1,0 +1,61 @@
+#!/bin/bash
+
+# omarchy:summary=Turn on BlueZ device privacy so Bluetooth LE controllers keep their pairing
+# omarchy:requires-sudo=true
+# omarchy:hidden=true
+
+set -e
+
+# Without host privacy, the kernel leaves the identity key (IRK and identity
+# address) out of the keys it distributes when pairing over Bluetooth LE. Xbox
+# Wireless Controllers on BLE firmware 5.x complete such a pairing but discard
+# it: the light keeps flashing, and every reconnect fails with "PIN or Key
+# Missing" until the controller is paired again. Windows, Android and SteamOS
+# distribute the identity key, which is why the same controller works there.
+# `Privacy = device` makes the kernel distribute it.
+#
+# An explicit privacy mode other than off is the administrator's choice and is
+# left alone; only a missing or `off` setting in [General] is changed.
+
+conf=/etc/bluetooth/main.conf
+
+as_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+current=$(awk '
+  /^[[:space:]]*\[/ { section = $0; gsub(/[[:space:]]/, "", section) }
+  section == "[General]" && /^[[:space:]]*Privacy[[:space:]]*=/ {
+    value = $0
+    sub(/^[^=]*=[[:space:]]*/, "", value)
+    sub(/[[:space:]]+$/, "", value)
+  }
+  END { print value }
+' "$conf")
+
+if [[ -n $current && $current != "off" ]]; then
+  echo "Bluetooth privacy is already enabled ($current)."
+else
+  echo "Enabling Bluetooth device privacy..."
+
+  updated=$(awk '
+    /^[[:space:]]*\[/ { section = $0; gsub(/[[:space:]]/, "", section) }
+    section == "[General]" && /^[[:space:]]*Privacy[[:space:]]*=/ { next }
+    { print }
+    section == "[General]" && !added && /^[[:space:]]*\[General\][[:space:]]*$/ {
+      print "Privacy = device"
+      added = 1
+    }
+    END { if (!added) printf "\n[General]\nPrivacy = device\n" }
+  ' "$conf")
+
+  printf '%s\n' "$updated" | as_root tee "$conf" >/dev/null
+
+  # Only a running daemon needs the restart; an inactive one reads the file
+  # when it starts.
+  as_root systemctl try-restart bluetooth.service
+fi
