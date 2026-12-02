@@ -642,6 +642,18 @@ grep -qx "default omarchy-$ns-live.conf" "$test_tmp/esp/loader/loader.conf" || f
 OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" run_sb_sync verify || fail "verify finds the Type 1 entry on the XBOOTLDR partition"
 pass "beside an XBOOTLDR partition Type 1 entries and kernels go there and the ESP gets only the signed loader and loader.conf"
 
+# Beside an XBOOTLDR partition the ESP isn't Omarchy's own, Windows' boot
+# manager on it or not: the split guard alone keeps the fallback off it.
+new_sb_machine
+rm -rf "$test_tmp/xbootldr" "$test_tmp/esp/loader/entries"
+mkdir -p "$test_tmp/xbootldr/EFI/Linux"
+rm -f "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" run_sb_sync sync >/dev/null || fail "the Type 1 sync runs beside an XBOOTLDR partition without Windows"
+[[ ! -e $test_tmp/esp/EFI/BOOT/BOOTX64.EFI && ! -e $test_tmp/esp/EFI/Microsoft ]] ||
+  fail "no signed fallback goes onto an ESP beside an XBOOTLDR partition" "$(find "$test_tmp/esp")"
+pass "the signed fallback loader never goes onto the ESP beside an XBOOTLDR partition, without Windows on it too"
+
 # Even read as one ESP, an ESP with Windows' boot manager on it never gets the
 # signed fallback loader, whether nothing or a systemd-boot is at that path.
 for fallback in absent stock; do
