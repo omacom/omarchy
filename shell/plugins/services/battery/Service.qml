@@ -13,6 +13,13 @@ Item {
 
   readonly property int batteryThreshold: 10
   property string pendingPowerSource: ""
+  readonly property string powerSource: {
+    var device = UPower.displayDevice
+    var known = device && device.isPresent && device.state !== undefined && device.state !== UPowerDeviceState.Unknown
+    return (known ? device.state === UPowerDeviceState.Discharging : UPower.onBattery) ? "battery" : "ac"
+  }
+  property bool powerSourceReady: false
+  onPowerSourceChanged: if (powerSourceReady) root.applyPowerProfile()
   // Follows power-profiles-daemon's change signals, so nothing polls it.
   // Quickshell never attaches that listener if the daemon failed when the
   // shell started, so a one-off read on startup, on a power source change and
@@ -106,7 +113,7 @@ Item {
   }
 
   function applyPowerProfile() {
-    pendingPowerSource = UPower.onBattery ? "battery" : "ac"
+    pendingPowerSource = powerSource
     if (!powerProfileProcess.running) runPendingPowerProfile()
   }
 
@@ -285,7 +292,6 @@ Item {
       root.lastOnBattery = UPower.onBattery
       root.recordUsage(true)
       root.checkBattery()
-      root.applyPowerProfile()
       root.refreshPowerProfile()
       if (root.topUpOnce) {
         if (!wasOnBattery && UPower.onBattery) topUpRearmDebounce.restart()
@@ -308,6 +314,8 @@ Item {
   }
 
   Component.onCompleted: {
+    root.powerSourceReady = true
+    root.applyPowerProfile()
     if (UPower.onBattery) root.chargerOnBatterySinceMs = Date.now()
     root.refreshPowerProfile()
     root.checkTopUpOnceRearm()

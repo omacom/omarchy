@@ -6,6 +6,18 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
 const battery = requireFromRoot('shell/plugins/services/battery/BatteryModel.js')
+const serviceQml = require('fs').readFileSync(path.join(root, 'shell/plugins/services/battery/Service.qml'), 'utf8')
+const powerSourceBody = serviceQml.match(/readonly property string powerSource: \{([\s\S]*?)\n  \}/)[1]
+function source(state, onBattery, present = true) {
+  return require('vm').runInNewContext(`(function() {${powerSourceBody}})()`, {
+    UPower: { displayDevice: { isPresent: present, state }, onBattery },
+    UPowerDeviceState: { Unknown: 0, Charging: 1, Discharging: 2 }
+  })
+}
+assertEqual(source(2, false), 'battery', 'automatic profiles follow discharging with a weak charger or stale on-battery flag')
+assertEqual(source(1, true), 'ac', 'automatic profiles follow charging over a stale on-battery flag')
+assertEqual(source(0, true), 'battery', 'unknown battery state falls back to on-battery')
+
 const discharging = 1
 const charging = 2
 

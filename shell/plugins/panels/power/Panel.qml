@@ -120,7 +120,7 @@ Panel {
   }
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
   // The charger's rating and how its power is shared between battery and system.
-  readonly property var chargerFlow: root.discharging ? null : Model.chargerFlow(root.batteryInfo)
+  readonly property var chargerFlow: Model.chargerFlow(root.batteryInfo)
   readonly property bool batteryFlowIdle: batteryFull || chargeThresholdActive
 
   // 0..1 charge level, used by the visual progress bar.
