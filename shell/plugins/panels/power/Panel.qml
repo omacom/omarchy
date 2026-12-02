@@ -44,6 +44,7 @@ Panel {
 
   function upowerStates() {
     return {
+      Unknown: UPowerDeviceState.Unknown,
       Charging: UPowerDeviceState.Charging,
       Discharging: UPowerDeviceState.Discharging,
       FullyCharged: UPowerDeviceState.FullyCharged,
