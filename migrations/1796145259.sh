@@ -5,6 +5,4 @@ if ! omarchy-hw-x86 || ! omarchy-hw-pci --class 03 1002:*; then
 fi
 
 packages=(rocm-hip-runtime amdsmi)
-if omarchy-pkg-missing "${packages[@]}"; then
-  omarchy-pkg-add "${packages[@]}"
-fi
+omarchy-pkg-add "${packages[@]}"
