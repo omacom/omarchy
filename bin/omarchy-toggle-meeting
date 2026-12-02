@@ -35,12 +35,14 @@ write_state() {
 }
 
 report() {
-  omarchy-notification-send -g "mic" "$(omarchy-i18n meeting.title)" "$(omarchy-i18n "$1")" || true
+  omarchy-notification-send -g "mic" "$(omarchy-i18n meeting.title)" "$1" || true
 }
 
 failed() {
-  report meeting.failed
-  omarchy-i18n meeting.failed >&2
+  local message
+  message=$(omarchy-i18n meeting.failed)
+  report "$message"
+  printf '%s\n' "$message" >&2
   return 1
 }
 
@@ -76,7 +78,7 @@ set_mic() {
 
 meeting_on() {
   if (( active )) && [[ $complete == "true" ]]; then
-    report meeting.alreadyOn
+    report "$(omarchy-i18n meeting.alreadyOn)"
     printf 'on\n'
     return 0
   fi
@@ -94,13 +96,13 @@ meeting_on() {
   complete=true
   write_state
   omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1 || true
-  report meeting.onBody
+  report "$(omarchy-i18n meeting.onBody)"
   printf 'on\n'
 }
 
 meeting_off() {
   if (( !active )); then
-    report meeting.alreadyOff
+    report "$(omarchy-i18n meeting.alreadyOff)"
     printf 'off\n'
     return 0
   fi
@@ -117,7 +119,7 @@ meeting_off() {
   fi
   rm -f "$state_file"
   omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1 || true
-  report meeting.offBody
+  report "$(omarchy-i18n meeting.offBody)"
   printf 'off\n'
 }
 
