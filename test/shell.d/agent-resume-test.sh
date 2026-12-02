@@ -124,7 +124,8 @@ env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME \
   OMARCHY_TEST_NM_ONLINE_LOG="$nm_online_log" \
   "$ROOT/bin/omarchy-agent-resume" run
 ! run_resume --active || fail "one-shot resume auto-disarms after run"
-[[ ! -e $state_file && ! -e $unit_file && ! -L $wants_link ]] || fail "state, unit, and wants symlink are removed after run"
+[[ ! -e $state_file && ! -L $wants_link ]] || fail "state and wants symlink are removed after run"
+[[ -f $unit_file ]] || fail "unit definition stays available for reloads during resume"
 [[ ! -s $systemctl_log ]] || fail "run must not call systemctl daemon-reload or disable while running" "$(cat "$systemctl_log")"
 grep -qxF -- "-q -t 30" "$nm_online_log" || fail "run waits for network via nm-online under systemd" "$(cat "$nm_online_log" 2>/dev/null || true)"
 tui_out=$(cat "$tui_log")

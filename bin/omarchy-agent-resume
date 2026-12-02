@@ -71,11 +71,9 @@ remove_unit_and_state() {
 }
 
 disarm_without_reload() {
-  # Deleting the unit file and calling daemon-reload while this service is
-  # running causes systemd to drop the loaded unit config and reset
-  # KillMode=process back to control-group, killing the detached uwsm-app
-  # launcher as soon as the oneshot exits.
-  rm -f "$unit_dir/graphical-session.target.wants/$unit_name" "$unit_file" "$state_file"
+  # Keep the unit file so a reload while this service is running preserves
+  # KillMode=process and the detached uwsm-app launcher survives its exit.
+  rm -f "$unit_dir/graphical-session.target.wants/$unit_name" "$state_file"
 }
 
 install_and_enable_unit() {
