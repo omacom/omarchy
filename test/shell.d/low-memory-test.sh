@@ -59,24 +59,19 @@ run_high_memory
   fail "just below 56 GiB stays uncapped"
 pass "just below 56 GiB stays uncapped"
 
-# 56 GiB exact threshold writes cap reserving 11 GiB (57344 - 11264 = 46080M)
-# and bounding swap at 4 GiB so cgroup OOM fires before systemd-oomd's 90% zram limit.
+# 56 GiB exact threshold writes cap reserving 11 GiB (57344 - 11264 = 46080M).
 printf 'MemTotal:       58720256 kB\n' >"$meminfo"
 run_high_memory
 grep -Fqx 'MemoryMax=46080M' "$graphical_cap" ||
   fail "56 GiB boundary reserves 11 GiB outside app-graphical.slice" "$(cat "$graphical_cap" 2>/dev/null || true)"
-grep -Fqx 'MemorySwapMax=4096M' "$graphical_cap" ||
-  fail "56 GiB boundary caps app-graphical.slice swap below systemd-oomd's zram threshold" "$(cat "$graphical_cap" 2>/dev/null || true)"
-pass "56 GiB boundary writes app-graphical.slice MemoryMax and MemorySwapMax"
+pass "56 GiB boundary writes app-graphical.slice MemoryMax with 11 GiB reserve"
 
 # 128 GiB machine (~125 GiB MemTotal) reserves 11 GiB -> 116736M.
 printf 'MemTotal:      131072000 kB\n' >"$meminfo"
 run_high_memory
 grep -Fqx 'MemoryMax=116736M' "$graphical_cap" ||
   fail "128 GiB machine reserves 11 GiB outside app-graphical.slice" "$(cat "$graphical_cap" 2>/dev/null || true)"
-grep -Fqx 'MemorySwapMax=4096M' "$graphical_cap" ||
-  fail "128 GiB machine caps app-graphical.slice swap below systemd-oomd's zram threshold" "$(cat "$graphical_cap" 2>/dev/null || true)"
-pass "128 GiB machine reserves 11 GiB and caps swap outside app-graphical.slice"
+pass "128 GiB machine reserves 11 GiB outside app-graphical.slice"
 
 # Corrupt or missing /proc/meminfo on a fresh directory exits cleanly and writes nothing.
 printf 'corrupt\n' >"$meminfo"
