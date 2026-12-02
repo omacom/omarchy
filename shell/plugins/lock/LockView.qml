@@ -41,8 +41,9 @@ Item {
   // The floor stops the shrink where the message stops being readable; past
   // that point elide is the honest answer.
   readonly property int statusMinFontSize: 10
+  // The 4px slack covers glyph advances not scaling exactly linearly with size.
   readonly property real statusTextScale: statusMetrics.advanceWidth > 0 && statusTextNode.width > 0
-    ? Math.min(1, statusTextNode.width / statusMetrics.advanceWidth)
+    ? Math.min(1, (statusTextNode.width - 4) / statusMetrics.advanceWidth)
     : 1
   readonly property int statusFontSize: Math.max(Math.min(statusMinFontSize, fieldFontSize), Math.floor(fieldFontSize * statusTextScale))
   // Space to keep clear on each side of the field for the fingerprint icon
