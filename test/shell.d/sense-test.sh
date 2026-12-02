@@ -31,6 +31,14 @@ elif [[ $1 == notifications && $2 == setDnd ]]; then
     exit 1
   fi
   if [[ $3 == on ]]; then touch "$state"; else rm -f "$state"; fi
+  (
+    sleep 0.25
+    quiet="$HOME/.local/state/omarchy/notifications/quiet.json"
+    mkdir -p "${quiet%/*}"
+    if [[ $3 == on ]]; then value=true; else value=false; fi
+    printf '{"dnd":%s}\n' "$value" >"$quiet.new"
+    mv "$quiet.new" "$quiet"
+  ) </dev/null >/dev/null 2>&1 &
 fi
 exit 0
 SH
@@ -163,7 +171,7 @@ saved=$(cut -f3 "$sense_state/guardian-dnd")
 [[ -n $saved ]] || fail "sense records the quiet file when it silences"
 printf '%s\n' '{"dnd":true}' >"$quiet"
 # A rewrite after the saved mtime is the user turning DND off and on again.
-touch -d "@$(( saved + 30 ))" "$quiet" 2>/dev/null || touch -t 202610211200 "$quiet"
+touch -d "2030-01-01" "$quiet" 2>/dev/null || touch -t 202610211200 "$quiet"
 sense_run 1760512400 disable >/dev/null
 [[ -f $sense_home/.sense-dnd ]] || fail "sense leaves dnd alone once the user has changed it"
 pass "sense leaves a later manual dnd setting alone"
@@ -171,3 +179,59 @@ pass "sense leaves a later manual dnd setting alone"
 sense_run 1760512400 forget >/dev/null
 [[ -f $sense_state/snapshots.tsv || -f $sense_state/events.tsv ]] && fail "sense forget deletes its history"
 pass "sense forgets on request"
+
+# A delayed persistence write belongs to Sense, rather than a manual override.
+sense_run 1760512300 enable >/dev/null
+: >"$sense_state/events.tsv"
+for i in 0 1 2 3 4 5 6 7; do printf '%s\tghostty\n' $(( 1760510000 + i * 30 )) >>"$sense_state/events.tsv"; done
+printf '1760512000\tghostty\n' >>"$sense_state/events.tsv"
+rm -f "$sense_home/.sense-dnd" "$sense_state/guardian-dnd"
+sense_run 1760512300 guard >/dev/null
+sleep 0.3
+sense_run 1760512400 disable >/dev/null
+[[ ! -e $sense_home/.sense-dnd && ! -e $sense_state/guardian-dnd ]] || fail "Sense must restore DND after its delayed save"
+pass "sense waits for its delayed DND save before tracking manual changes"
+
+# A silent compositor reader must not keep the watcher's lock after termination.
+python3 - "$ROOT" "$sense_home" "$sense_bin" "$sense_state" <<'PY'
+import os, pathlib, signal, socket, subprocess, sys, threading, time
+root, home, bin_dir, state = map(pathlib.Path, sys.argv[1:])
+runtime = home / 'run'
+sockpath = runtime / 'hypr/test-session/.socket2.sock'
+sockpath.parent.mkdir(parents=True, exist_ok=True)
+listener = socket.socket(socket.AF_UNIX)
+listener.bind(str(sockpath)); listener.listen()
+stop = threading.Event()
+def serve():
+  conn, _ = listener.accept()
+  stop.wait(10)
+  conn.close()
+thread = threading.Thread(target=serve, daemon=True); thread.start()
+reader = bin_dir / 'socat'
+reader.write_text('''#!/usr/bin/python3
+import os, pathlib, socket, sys
+pathlib.Path(os.environ['HOME'], 'reader.pid').write_text(str(os.getpid()))
+s = socket.socket(socket.AF_UNIX)
+s.connect(sys.argv[-1].split(':', 1)[1])
+s.recv(1)
+''')
+reader.chmod(0o755)
+(state / 'enabled').touch()
+env = dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(runtime), HYPRLAND_INSTANCE_SIGNATURE='test-session', OMARCHY_SENSE_STATE_DIR=str(state), PATH=str(bin_dir)+':'+os.environ['PATH'])
+watcher = subprocess.Popen([str(root/'bin/omarchy-sense'), 'watch'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+try:
+  for _ in range(300):
+    if (home/'reader.pid').exists(): break
+    time.sleep(.01)
+  assert (home/'reader.pid').exists(), 'socket reader did not start'
+  reader_pid = int((home/'reader.pid').read_text())
+  watcher.send_signal(signal.SIGTERM); watcher.wait(timeout=5)
+  assert subprocess.run(['flock','-n',str(runtime/'omarchy-sense.lock'),'true']).returncode == 0, 'reader retained watcher lock'
+  try: os.kill(reader_pid, 0)
+  except ProcessLookupError: pass
+  else: raise AssertionError('socket reader survived watcher termination')
+finally:
+  if watcher.poll() is None: watcher.kill(); watcher.wait()
+  stop.set(); listener.close()
+print('ok - stopping sense releases the watcher lock and socket reader')
+PY

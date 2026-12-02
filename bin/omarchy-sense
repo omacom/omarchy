@@ -318,11 +318,11 @@ quiet_mtime() {
   local file
   file=$(quiet_file)
   [[ -f $file ]] || return 0
-  stat -c %Y "$file" 2>/dev/null || stat -f %m "$file" 2>/dev/null || true
+  stat -c '%y:%i' "$file" 2>/dev/null || stat -f '%m:%c:%z' "$file" 2>/dev/null || true
 }
 
-# The marker is epoch, the dnd value to put back, and the quiet-file mtime
-# from just after we silenced. A later mtime means the user wrote DND
+# The marker is epoch, the dnd value to put back, and the quiet-file timestamp
+# after the shell has persisted our change. A later mtime means the user wrote DND
 # themselves (off, then on again still looks "on"). Leave that alone.
 user_owns_dnd() {
   local saved_mtime now_mtime
@@ -357,7 +357,7 @@ restore_guardian_dnd() {
 }
 
 guardian_guard() {
-  local state switches distinct last_class dwell top_class longest current_dnd
+  local state switches distinct last_class dwell top_class longest current_dnd before_quiet saved_quiet attempt
   sense_enabled || { printf 'sense is off\n'; return 0; }
   IFS="$(printf '\t')" read -r state switches distinct last_class dwell top_class longest <<<"$(flow_report)"
 
@@ -385,6 +385,7 @@ guardian_guard() {
     fi
     sense_enabled || return 0
     [[ -f $SENSE_DIR/stopping ]] && return 0
+    before_quiet=$(quiet_mtime)
     if ! omarchy-shell notifications setDnd on >/dev/null 2>&1; then
       printf 'in flow; silencing did not stick, will retry\n'
       return 0
@@ -392,7 +393,21 @@ guardian_guard() {
     # The marker is written only after silencing lands, so a failed call
     # is retried instead of looking like sense already owns DND.
     mkdir -p "$SENSE_DIR"
-    printf '%s\t%s\t%s\n' "$(now_epoch)" "$current_dnd" "$(quiet_mtime)" >"$GUARDIAN_FILE"
+    # setDnd acknowledges before the shell's debounced write. Wait only for
+    # this transition, rather than mistake that write for a manual change.
+    saved_quiet=""
+    for (( attempt=0; attempt<100; attempt++ )); do
+      saved_quiet=$(quiet_mtime)
+      if [[ $saved_quiet != "$before_quiet" ]] && jq -e '.dnd == true' "$(quiet_file)" >/dev/null 2>&1; then
+        break
+      fi
+      saved_quiet=""
+      sleep 0.02
+    done
+    printf '%s\t%s\t%s\n' "$(now_epoch)" "$current_dnd" "$saved_quiet" >"$GUARDIAN_FILE"
+    if [[ -z $saved_quiet ]]; then
+      printf 'in flow; waiting for the notification setting to be saved\n'
+    fi
     omarchy-notification-send "$(omarchy-i18n sense.inFlow)" "$(omarchy-i18n sense.silencing)" || true
     printf 'in flow; notifications silenced\n'
   else
@@ -461,6 +476,17 @@ scene_apply() {
   omarchy-notification-send "$(omarchy-i18n sense.sceneRestored)" "$(omarchy-i18n sense.sceneBack "$found")" || true
 }
 
+watcher_cleanup() {
+  if [[ -n ${reader_pid:-} ]]; then
+    kill "$reader_pid" 2>/dev/null || true
+    wait "$reader_pid" 2>/dev/null || true
+  fi
+  exec 3<&-
+  record_event "__away__"
+  rm -f "$SENSE_DIR/watcher.pid"
+  exec 9>&-
+}
+
 watch_events() {
   sense_enabled || return 0
 
@@ -475,12 +501,17 @@ watch_events() {
   printf '%s\n' "$$" >"$SENSE_DIR/watcher.pid"
   # A crash or disable ends the open stretch here, so the gap until the next
   # watcher is not counted as focused work in the last app.
-  trap 'record_event "__away__"; rm -f "$SENSE_DIR/watcher.pid"' EXIT
+  reader_pid=""
+  trap 'watcher_cleanup' EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
 
   record_snapshot
   local last_class="" event class rc now remain last_check
   last_check=$(now_epoch)
-  exec 3< <(socat -U - "UNIX-CONNECT:$socket" 2>/dev/null || true)
+  exec 3< <(exec 9>&-; exec socat -U - "UNIX-CONNECT:$socket" 2>/dev/null)
+  reader_pid=$!
   while true; do
     [[ -f $SENSE_DIR/stopping ]] && break
     sense_enabled || break
