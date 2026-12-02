@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Launch the default coding agent in a terminal
-# omarchy:args=[--inline] [--pick] [--local] [--local-model <recipe>] [--prefer-local] [--agent <id>] [--app-id=<app-id>]
+# omarchy:args=[--inline] [--pick] [--local] [--local-model <recipe>] [--prefer-local] [--agent <id>] [--app-id=<app-id>] [--cwd <directory>]
 # omarchy:examples=omarchy agent | omarchy agent --inline | omarchy agent --local | omarchy agent --agent codex
 
 inline=false
@@ -12,11 +12,16 @@ local_model=""
 agent_override=""
 app_id="org.omarchy.agent"
 launch_args=("$@")
+launch_cwd=""
 
 # Flags only. A bare prompt would shadow the subcommands under this group, so
 # prompts go through omarchy-agent-prompt, which passes one here as --prompt.
 while (($#)); do
   case "$1" in
+    --cwd)
+      launch_cwd=${2:?--cwd needs a directory}
+      shift 2
+      ;;
     --inline)
       inline=true
       shift
@@ -62,7 +67,11 @@ done
 
 # Agents refuse to remember trust for $HOME, so launches from the keybinding or
 # menu start in the work directory instead of re-asking on every session.
-[[ $PWD == "$HOME" && -d $HOME/Work ]] && cd "$HOME/Work"
+if [[ -n $launch_cwd ]]; then
+  cd -- "$launch_cwd" || exit 1
+elif [[ $PWD == "$HOME" && -d $HOME/Work ]]; then
+  cd "$HOME/Work" || exit 1
+fi
 
 # --agent launches a given agent instead of the default: the panel's terminal
 # button on each subscription opens the harness made for it, Codex for OpenAI.

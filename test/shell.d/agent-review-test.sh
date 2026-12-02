@@ -37,6 +37,8 @@ run --inline --staged
 python3 - <<'PY'
 import os
 args=open(os.environ['CAPTURE'],'rb').read().split(b'\0')
+assert args[0] == b'--cwd' and args[1].decode() == os.path.realpath('..')
+args = args[2:]
 assert args[:2] == [b'--inline',b'--prompt']
 assert b'+staged-change' in args[2]
 assert b'+unstaged-change' not in args[2]
@@ -50,6 +52,8 @@ run
 python3 - <<'PY'
 import os
 args=open(os.environ['CAPTURE'],'rb').read().split(b'\0')
+assert args[0] == b'--cwd' and args[1].decode() == os.path.realpath('..')
+args = args[2:]
 assert b'+unstaged-change' in args[1]
 assert b'+staged-change' not in args[1]
 assert not os.path.exists(os.environ['MARKER'])
@@ -66,3 +70,25 @@ if run 2>/dev/null; then fail 'reject oversized diff'; fi
 cd "$tmp"
 if run 2>/dev/null; then fail 'reject non-repository'; fi
 pass 'empty, oversized and unavailable diffs never launch an agent'
+
+# Use the real launcher for a repository at HOME, where its usual Work shortcut applies.
+review_home="$tmp/home-repo"
+mkdir -p "$review_home/Work" "$review_home/.config/omarchy/defaults"
+printf 'claude\n' >"$review_home/.config/omarchy/defaults/agent"
+cat >"$tmp/bin/claude" <<'MOCK'
+#!/bin/bash
+pwd -P >"$REVIEW_CWD"
+MOCK
+chmod +x "$tmp/bin/claude"
+cd "$review_home"
+git init -q
+git config user.name test
+git config user.email test@example.invalid
+printf 'initial\n' > tracked
+git add tracked
+git commit -qm initial
+printf 'review change\n' >> tracked
+HOME="$review_home" XDG_CONFIG_HOME="$review_home/.config" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$tmp/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-agent-review" --inline
+[[ $(cat "$REVIEW_CWD") == "$(pwd -P)" ]] || fail 'the real agent launcher must preserve the review repository at HOME'
+pass 'the real launcher preserves a HOME-rooted repository despite Work existing'

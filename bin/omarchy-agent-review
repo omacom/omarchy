@@ -38,4 +38,4 @@ not included. Report any verification you could not perform.
 
 $diff"
 cd -- "$root"
-exec omarchy-agent ${inline[@]+"${inline[@]}"} --prompt "$prompt"
+exec omarchy-agent --cwd "$root" ${inline[@]+"${inline[@]}"} --prompt "$prompt"
