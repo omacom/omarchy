@@ -249,13 +249,28 @@ def summarize_activity(items: list[Any], today: datetime) -> dict[str, Any]:
   return summary
 
 
-# /activity answers for completed UTC days only, so today is never in its
-# history and the panel would read zero for it all day. This machine's own
-# sessions stand in for today until the day is done and the account's numbers
-# take over. Today's numbers are then this machine's alone, so todayScope
-# tells the panel to add them across synced devices while the rest of the
-# account-wide record still merges by widest value.
+def has_account_today(stats: dict[str, Any], today: datetime) -> bool:
+  day = today.strftime("%Y-%m-%d")
+  spend_days = (stats.get("spend") or {}).get("days") or []
+  today_spend = dollars(spend_days[-1]) if spend_days else None
+  return (
+    number(stats.get("todayTotalTokens")) > 0
+    or day in (stats.get("activeDates") or [])
+    or bool(today_spend and today_spend > 0)
+  )
+
+
+# /activity answers for completed UTC days only, so today is usually absent
+# from its history and the panel would read zero for it all day. This machine's
+# own sessions stand in for today until /activity carries a row for today's
+# date (for example, west of UTC after UTC midnight once that UTC day has
+# completed), at which point the account's numbers — and its rated spend —
+# stay intact. When local sessions fill today, todayScope tells the panel to
+# add them across synced devices while the rest of the account-wide record
+# still merges by widest value.
 def with_local_today(stats: dict[str, Any], local: dict[str, Any], today: datetime) -> dict[str, Any]:
+  if has_account_today(stats, today):
+    return dict(stats)
   day = today.strftime("%Y-%m-%d")
   local_days = {entry.get("date"): entry.get("messageCount") for entry in local.get("recentDays") or [] if isinstance(entry, dict)}
   merged = dict(stats)
@@ -605,7 +620,8 @@ def scan(args: Any) -> dict[str, Any]:
     # synced device reports the same truth, so aggregation must merge them by
     # widest value, not sum them. Tier 1 is machine-local instead.
     stats["scope"] = "account"
-    stats = with_local_today(stats, cached_local_stats(max_age)[0], today)
+    if not has_account_today(stats, today):
+      stats = with_local_today(stats, cached_local_stats(max_age)[0], today)
   else:
     stats, complete = cached_local_stats(max_age)
     has_prompt_stats = True
