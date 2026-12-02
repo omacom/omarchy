@@ -211,11 +211,11 @@ cmd_set() {
     return 2
   fi
 
-  # A local model opens in pi, and a provider in OpenCode, whatever the
-  # default agent is (omarchy-agent), so they need no default.
-  if [[ -z $agent && -n $local_model ]]; then
+  # A local model opens in pi, and a provider in OpenCode, matching
+  # omarchy-agent so status and account lookup reflect the actual harness.
+  if [[ -n $local_model ]]; then
     agent=pi
-  elif [[ -z $agent && -n $provider ]]; then
+  elif [[ -n $provider ]]; then
     agent=opencode
   fi
   if [[ -z $agent ]]; then
@@ -227,9 +227,8 @@ cmd_set() {
   fi
 
   # "local" resolves to pi on the pinned (or last-used) local model, so status
-  # names it and later logins keep the same model. A provider overrides it, as
-  # in omarchy-agent.
-  if [[ $agent == "local" && -z $provider ]]; then
+  # names it and later logins keep the same model.
+  if [[ $agent == "local" ]]; then
     if [[ -z $local_model ]]; then
       local pinned=""
       pinned=$(cat "$HOME/.config/omarchy/defaults/local-model" 2>/dev/null || true)
