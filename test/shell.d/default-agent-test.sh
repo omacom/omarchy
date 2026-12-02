@@ -1119,7 +1119,7 @@ run_instructions "$instr_first" claude >/dev/null 2>&1
 run_instructions "$instr_first" >/dev/null 2>&1
 [[ $(<"$instr_first/.agents/AGENTS.md") == "shared rules" ]] ||
   fail "shared ~/.agents/AGENTS.md receives codex rules instead of CLAUDE.md wrapper"
-[[ $(readlink -f "$instr_first/.codex/AGENTS.md") == "$instr_first/.agents/AGENTS.md" && ! -e $instr_first/.codex/AGENTS.md.bak ]] ||
+[[ -L $instr_first/.codex/AGENTS.md && $instr_first/.codex/AGENTS.md -ef $instr_first/.agents/AGENTS.md && ! -e $instr_first/.codex/AGENTS.md.bak ]] ||
   fail "codex AGENTS.md links to ~/.agents/AGENTS.md without being displaced to .bak"
 [[ ! -L $instr_first/.claude/CLAUDE.md && $(<"$instr_first/.claude/CLAUDE.md") == $'@../.codex/AGENTS.md\n\nclaude only' ]] ||
   fail "CLAUDE.md keeps its @-import and Claude-only rules after linking all harnesses"
@@ -1128,11 +1128,13 @@ pass "omarchy-agent-instructions keeps CLAUDE.md intact when claude is linked be
 instr_all="$test_tmp/instr-all"
 mkdir -p "$instr_all/.codex" "$instr_all/.claude"
 printf 'shared rules\n' >"$instr_all/.codex/AGENTS.md"
-printf '@~/.codex/AGENTS.md\n\nclaude only\n' >"$instr_all/.claude/CLAUDE.md"
+printf -v instr_wrapper '%s\n' '  ~~~~markdown' '```' '  ~~~~~' '' '@~/.codex/AGENTS.md' '' 'claude only'
+printf '%s' "$instr_wrapper" >"$instr_all/.claude/CLAUDE.md"
 run_instructions "$instr_all" >/dev/null 2>&1
 [[ $(<"$instr_all/.agents/AGENTS.md") == "shared rules" ]] ||
   fail "unnamed run adopts codex AGENTS.md into ~/.agents/AGENTS.md"
-[[ ! -L $instr_all/.claude/CLAUDE.md && ! -e $instr_all/.claude/CLAUDE.md.bak && $(<"$instr_all/.claude/CLAUDE.md") == $'@~/.codex/AGENTS.md\n\nclaude only' ]] ||
+[[ ! -L $instr_all/.claude/CLAUDE.md && ! -e $instr_all/.claude/CLAUDE.md.bak ]] &&
+  cmp -s "$instr_all/.claude/CLAUDE.md" <(printf '%s' "$instr_wrapper") ||
   fail "unnamed run leaves CLAUDE.md with @~/.codex/AGENTS.md intact instead of backing it up"
 pass "omarchy-agent-instructions leaves CLAUDE.md with @~/... import intact on unnamed run"
 
@@ -1140,8 +1142,8 @@ instr_unrelated="$test_tmp/instr-unrelated"
 mkdir -p "$instr_unrelated/.codex" "$instr_unrelated/.claude"
 printf 'codex rules\n' >"$instr_unrelated/.codex/AGENTS.md"
 printf 'personal notes\n' >"$instr_unrelated/notes.md"
-printf '@~/notes.md\n\n```\n@../.codex/AGENTS.md\n```\n\nclaude rules\n' >"$instr_unrelated/.claude/CLAUDE.md"
+printf '%s\n' '@~/notes.md' '' '````markdown' '```' '@../.codex/AGENTS.md' '````' '' 'claude rules' >"$instr_unrelated/.claude/CLAUDE.md"
 run_instructions "$instr_unrelated" claude >/dev/null 2>&1
-[[ -L $instr_unrelated/.claude/CLAUDE.md && $(readlink -f "$instr_unrelated/.claude/CLAUDE.md") == "$instr_unrelated/.agents/AGENTS.md" ]] ||
+[[ -L $instr_unrelated/.claude/CLAUDE.md && $instr_unrelated/.claude/CLAUDE.md -ef $instr_unrelated/.agents/AGENTS.md ]] ||
   fail "CLAUDE.md with only unrelated or fenced @ lines still links normally"
 pass "omarchy-agent-instructions still links CLAUDE.md when @ lines do not import managed instructions"
