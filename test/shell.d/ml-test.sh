@@ -384,3 +384,12 @@ note_line=$(grep -F 'omarchy-notification-send' "$ROOT/bin/omarchy-launch-jupyte
 grep -Fq 'chmod 600 "$state/jupyter.url"' "$ROOT/bin/omarchy-launch-jupyter" ||
   fail "jupyter url file is owner-only"
 pass "jupyter stays local and keeps its token private"
+
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(root + '/shell/plugins/panels/gpu/Service.qml', 'utf8')
+const functionText = source.match(/function isPlaced\([^]*?\n  \}/)[0]
+const isPlaced = new Function(functionText + '; return isPlaced')()
+assert(isPlaced({layout: {right: [{id: 'local.gpu'}]}}, 'local.gpu'), 'a scoped clone detects its own bar placement')
+assert(!isPlaced({layout: {right: [{id: 'omarchy.gpu'}]}}, 'local.gpu'), 'a removed clone does not keep polling')
+JS
