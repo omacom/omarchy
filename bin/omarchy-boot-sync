@@ -65,8 +65,10 @@ SECURE_BOOT_SWITCHES="lockdown=integrity iommu.passthrough=0 intel_iommu=on sysc
 MODE_OVERRIDE=""
 
 BUILD_WORK=""
+WINDOWS_WORK=""
 cleanup_work() {
   [[ -z ${BUILD_WORK:-} ]] || rm -rf "$BUILD_WORK"
+  [[ -z ${WINDOWS_WORK:-} ]] || rm -rf "$WINDOWS_WORK"
 }
 trap cleanup_work EXIT
 
@@ -1012,6 +1014,7 @@ cmd_windows() {
   [[ -f $ESP/EFI/Microsoft/Boot/bootmgfw.efi ]] && windows=1
   # A private directory, so the edits' scratch files aren't guessable names in /tmp.
   work=$(mktemp -d)
+  WINDOWS_WORK=$work
   tmp=$work/loader.conf
   # A last line without its newline would take the next one onto it.
   cat "$conf" >"$tmp"
