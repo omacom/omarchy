@@ -15,6 +15,8 @@ Item {
   width: 96 * unit
 
   Shape {
+    preferredRendererType: Shape.CurveRenderer
+    antialiasing: true
     anchors.fill: parent
 
     ShapePath {
@@ -39,6 +41,8 @@ Item {
 
   // The stroke, set off from the eye by a cutout in the background's color.
   Shape {
+    preferredRendererType: Shape.CurveRenderer
+    antialiasing: true
     anchors.fill: parent
     visible: eye.crossed
 

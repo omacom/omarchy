@@ -44,6 +44,7 @@ Item {
       clip: true
 
       Shape {
+        preferredRendererType: Shape.CurveRenderer
         y: -parent.y
         width: logo.width
         height: logo.height
