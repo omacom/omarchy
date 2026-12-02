@@ -185,7 +185,7 @@ env -u XDG_RUNTIME_DIR HOME="$fallback_home" PATH="$fallback_bin:$PATH" \
   bash "$ROOT/bin/omarchy-theme-set-herdr-machines" >/dev/null
 [[ -e $fallback_home/.local/state/omarchy/omarchy-theme-set-herdr-machines.lock && ! -L $fallback_home/.local/state/omarchy/omarchy-theme-set-herdr-machines.lock ]] ||
   fail "herdr machine sync lock is kept in the private state dir"
-env -u XDG_RUNTIME_DIR HOME="$fallback_home" HERDR_APP_HOME="$fallback_home/.config/herdr-app" PATH="$fallback_bin:$PATH" \
+env -u XDG_RUNTIME_DIR HOME="$fallback_home" T3CODE_HOME="$fallback_home/.t3" HERDR_APP_HOME="$fallback_home/.config/herdr-app" PATH="$fallback_bin:$PATH" \
   bash "$ROOT/bin/omarchy-theme-set-herdr-app" >/dev/null
 [[ -e $fallback_home/.local/state/omarchy/omarchy-theme-set.lock && ! -L $fallback_home/.local/state/omarchy/omarchy-theme-set.lock ]] ||
   fail "herdr app theme lock is kept in the private state dir"
@@ -205,7 +205,7 @@ for command in omarchy-theme-set omarchy-theme-bg-set omarchy-theme-set-herdr-ap
     *) arguments=(lock-test) ;;
   esac
   set +e
-  env -u XDG_RUNTIME_DIR HOME="$fallback_home" HERDR_APP_HOME="$fallback_home/.config/herdr-app" \
+  env -u XDG_RUNTIME_DIR HOME="$fallback_home" T3CODE_HOME="$fallback_home/.t3" HERDR_APP_HOME="$fallback_home/.config/herdr-app" \
     OMARCHY_THEME_OFFLINE=1 PATH="$fallback_bin:$ROOT/bin:$PATH" \
     timeout 0.3 bash "$ROOT/bin/$command" "${arguments[@]}" 8>&- >"$SYNC_TEST/blocked" 2>&1
   status=$?
