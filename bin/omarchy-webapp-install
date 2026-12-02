@@ -113,7 +113,7 @@ allocate_isolated_profile() {
   # app owns it and no other launcher or default-profile setting shares it.
   if [[ -n $data_dir ]] && existing=$(webapp_profile_extract_flag "$own_desktop" "--profile"); then
     if webapp_profile_valid_slug "$existing" &&
-      [[ $existing != "default" && $existing != "${default_profile:-}" && -d "$data_dir/$existing" ]] &&
+      [[ $existing != "default" && $existing != "${default_profile:-}" && -d $data_dir/$existing ]] &&
       webapp_profile_matches_owner "$data_dir/$existing" "$app_name" "$browser_key" &&
       ! webapp_profile_referenced "$existing" "$own_desktop"; then
       printf '%s' "$existing"
@@ -145,7 +145,7 @@ allocate_isolated_profile() {
       conflict=true
     elif webapp_profile_referenced "$candidate" "$own_desktop"; then
       conflict=true
-    elif [[ -n $data_dir && -e "$data_dir/$candidate" ]]; then
+    elif [[ -n $data_dir && -e $data_dir/$candidate ]]; then
       if ! webapp_profile_matches_owner "$data_dir/$candidate" "$app_name" "$browser_key"; then
         conflict=true
       fi
@@ -415,7 +415,7 @@ if [[ -n $PROFILE && -n $webapp_data_dir ]]; then
       printf 'owner=%s\n' "$APP_NAME"
       [[ -n $webapp_browser_key ]] && printf 'browser=%s\n' "$webapp_browser_key"
     } >"$webapp_data_dir/$PROFILE/.omarchy-profile"
-  elif [[ ! -f "$webapp_data_dir/$PROFILE/.omarchy-profile" ]]; then
+  elif [[ ! -f $webapp_data_dir/$PROFILE/.omarchy-profile ]]; then
     : >"$webapp_data_dir/$PROFILE/.omarchy-profile"
   fi
 fi

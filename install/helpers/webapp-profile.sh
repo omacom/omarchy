@@ -82,9 +82,40 @@ webapp_profile_referenced() {
   [[ -n $(webapp_profile_launchers "$@") ]]
 }
 
+# Return 0 when Hyprland has an open web app window belonging to profile $1.
+# Root-URL windows carry `__-<profile>` (exact match). Path-URL windows carry
+# `__<path>-<profile>`, which is disambiguated against known profiles in $2
+# (longest suffix match wins) so an open `my-work` window never blocks `work`.
 webapp_profile_has_open_window() {
-  local slug=$1
+  local slug=$1 data_dir=${2:-} known_json="[]" dir name
+  local -a known=()
   [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || return 1
-  hyprctl clients -j 2>/dev/null |
-    jq -e --arg suffix "-$slug" 'any(.[]; (.class // "") | endswith($suffix))' >/dev/null 2>&1
+
+  known+=("$slug")
+  if [[ -n $data_dir && -d $data_dir ]]; then
+    for dir in "$data_dir"/*/; do
+      [[ -d $dir ]] || continue
+      name=$(basename "$dir")
+      if webapp_profile_valid_slug "$name" && [[ $name != "$slug" ]] && [[ -f $dir/.omarchy-profile || -f $dir/Preferences ]]; then
+        known+=("$name")
+      fi
+    done
+  fi
+  known_json=$(printf '%s\n' "${known[@]}" | jq -R . | jq -s 'sort_by(-(length))')
+
+  hyprctl clients -j 2>/dev/null | jq -e \
+    --arg slug "$slug" \
+    --argjson known "$known_json" '
+    any(.[]; (.class // "") as $c |
+      ($c | test("^(chrome|brave|msedge)-")) and (
+        if ($c | contains("__-")) then
+          ($c | split("__-")[1]) == $slug
+        elif ($c | contains("__")) then
+          (($known | map(select(. as $p | $c | endswith("-" + $p))) | first) // "") == $slug
+        else
+          false
+        end
+      )
+    )
+  ' >/dev/null 2>&1
 }

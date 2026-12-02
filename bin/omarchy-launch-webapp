@@ -114,7 +114,7 @@ if [[ $has_custom_dir_or_profile == "false" && -n $effective_profile ]]; then
     data_dir=$(omarchy-cmd-webapp-browser --data-dir)
   fi
   mkdir -p "$data_dir/$effective_profile"
-  [[ -f "$data_dir/$effective_profile/.omarchy-profile" ]] || : >"$data_dir/$effective_profile/.omarchy-profile"
+  [[ -f $data_dir/$effective_profile/.omarchy-profile ]] || : >"$data_dir/$effective_profile/.omarchy-profile"
   launch_args+=(--user-data-dir="$data_dir" --profile-directory="$effective_profile")
 fi
 

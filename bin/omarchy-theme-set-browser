@@ -99,7 +99,7 @@ for command in "${browsers_to_refresh[@]}"; do
 
   if [[ -n $webapp_key ]]; then
     webapp_dir="$webapps_root/$webapp_key"
-    if [[ -S "$webapp_dir/SingletonSocket" && -O "$webapp_dir/SingletonSocket" ]]; then
+    if [[ -S $webapp_dir/SingletonSocket && -O $webapp_dir/SingletonSocket ]]; then
       "$command" --user-data-dir="$webapp_dir" --refresh-platform-policy --no-startup-window &>/dev/null &
       refresh_pids+=("$!")
     fi

@@ -62,7 +62,7 @@ list_profiles_in_dir() {
     if ! webapp_profile_valid_slug "$name"; then
       continue
     fi
-    if [[ -f "$dir/.omarchy-profile" || -f "$dir/Preferences" ]]; then
+    if [[ -f $dir/.omarchy-profile || -f $dir/Preferences ]]; then
       printf '%s%s\n' "$prefix" "$name"
     fi
   done | sort -u
@@ -164,7 +164,7 @@ open)
   }
   data_dir=$(resolve_data_dir)
   mkdir -p "$data_dir/$profile"
-  [[ -f "$data_dir/$profile/.omarchy-profile" ]] || : >"$data_dir/$profile/.omarchy-profile"
+  [[ -f $data_dir/$profile/.omarchy-profile ]] || : >"$data_dir/$profile/.omarchy-profile"
 
   if ! omarchy-cmd-browser-handoff "$browser_exec" --user-data-dir="$data_dir" --profile-directory="$profile"; then
     exec setsid uwsm-app -- "$browser_exec" --user-data-dir="$data_dir" --profile-directory="$profile"
@@ -203,7 +203,7 @@ default)
 
   if data_dir=$(resolve_data_dir 2>/dev/null); then
     mkdir -p "$data_dir/$profile"
-    [[ -f "$data_dir/$profile/.omarchy-profile" ]] || : >"$data_dir/$profile/.omarchy-profile"
+    [[ -f $data_dir/$profile/.omarchy-profile ]] || : >"$data_dir/$profile/.omarchy-profile"
   fi
 
   sync_default_wmclasses "$prev_default" "$profile"
@@ -253,13 +253,18 @@ remove)
     read -r current_default <"$default_profile_file" || true
   fi
 
+  data_dir=$(resolve_data_dir) || {
+    echo "Could not resolve web app browser data directory." >&2
+    exit 1
+  }
+
   if [[ $force != "true" ]]; then
     if [[ ${current_default:-} == "$profile" ]]; then
       echo "Profile '$profile' is currently set as the default web app profile." >&2
       echo "Run 'omarchy webapp profile default none' first or pass --force." >&2
       exit 1
     fi
-    if webapp_profile_has_open_window "$profile"; then
+    if webapp_profile_has_open_window "$profile" "$data_dir"; then
       echo "Profile '$profile' has an open web app window. Close it first or pass --force." >&2
       exit 1
     fi
@@ -270,11 +275,6 @@ remove)
       exit 1
     fi
   fi
-
-  data_dir=$(resolve_data_dir) || {
-    echo "Could not resolve web app browser data directory." >&2
-    exit 1
-  }
 
   target="$data_dir/$profile"
   if [[ ! -d $target ]]; then

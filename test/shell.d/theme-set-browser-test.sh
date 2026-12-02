@@ -147,7 +147,7 @@ PY
 sock_pid=$!
 trap 'kill "$sock_pid" 2>/dev/null || true; rm -rf "$TMPDIR"' EXIT
 for _ in $(seq 50); do
-  [[ -S "$webapp_data/SingletonSocket" ]] && break
+  [[ -S $webapp_data/SingletonSocket ]] && break
   sleep 0.02
 done
 
