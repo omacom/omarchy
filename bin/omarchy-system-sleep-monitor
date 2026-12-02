@@ -10,52 +10,73 @@ consume_sleep_events() {
 
   while IFS= read -r line; do
     if [[ $line == *"boolean true"* ]]; then
-      "$sleep_lock"
+      # The monitor reads on after the wake, so keep the helper off the stream.
+      "$sleep_lock" </dev/null
       return 0
     fi
   done
 }
 
+# logind refuses a new delay inhibitor until the sleep operation is over, and
+# announces the end with PrepareForSleep(false).
+wait_for_wake() {
+  local line
+
+  while IFS= read -r line; do
+    if [[ $line == *"boolean false"* ]]; then
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+# A sleep that starts before the inhibitor is back gets it refused as well.
+# It comes moments after a wake, with the session as the last sleep left it,
+# so the monitor lets it pass. At startup a refusal fails the unit instead.
+preparing_for_sleep() {
+  [[ $(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 \
+    org.freedesktop.login1.Manager PreparingForSleep) == "b true" ]]
+}
+
 monitor_sleep_events() {
-  local monitor_fd monitor_pid status
+  local sleep_monitor="$OMARCHY_PATH/bin/omarchy-system-sleep-monitor" armed=0
 
   coproc SLEEP_EVENTS {
     exec dbus-monitor --system \
       "type='signal',sender='org.freedesktop.login1',interface='org.freedesktop.login1.Manager',member='PrepareForSleep'"
   }
-  monitor_fd=${SLEEP_EVENTS[0]}
-  monitor_pid=$SLEEP_EVENTS_PID
+  events_pid=$SLEEP_EVENTS_PID
+  # Bash closes a coprocess's descriptors once it exits, even with lines
+  # still unread, so the loop reads a copy that stays open to the end.
+  exec {events_fd}<&"${SLEEP_EVENTS[0]}"
+  trap stop_events EXIT
 
-  cleanup_monitor() {
-    kill "$monitor_pid" 2>/dev/null || true
-    wait "$monitor_pid" 2>/dev/null || true
-  }
-  trap cleanup_monitor EXIT
+  # The inhibited child locks on the next PrepareForSleep(true) and exits,
+  # which releases the delay so the suspend can go ahead. Taking the inhibitor
+  # again here, after the wake, keeps the process up across the sleep. A
+  # restart by systemd would land while logind still refuses the inhibitor.
+  while systemd-inhibit \
+    --what=sleep \
+    --mode=delay \
+    --who=Omarchy \
+    --why="Lock screen before suspend" \
+    "$sleep_monitor" --consume <&"$events_fd" ||
+    { (( armed )) && preparing_for_sleep; }; do
+    armed=1
+    wait_for_wake <&"$events_fd" || return 1
+  done
 
-  consume_sleep_events <&"$monitor_fd"
-  status=$?
-  cleanup_monitor
-  trap - EXIT
-
-  return "$status"
+  return 1
 }
 
-case ${1:-} in
-  --consume)
-    consume_sleep_events
-    exit 0
-    ;;
-  --inhibited)
-    monitor_sleep_events
-    exit 0
-    ;;
-esac
+stop_events() {
+  kill "$events_pid" 2>/dev/null
+  wait "$events_pid" 2>/dev/null
+}
 
-sleep_monitor="$OMARCHY_PATH/bin/omarchy-system-sleep-monitor"
-
-exec systemd-inhibit \
-  --what=sleep \
-  --mode=delay \
-  --who=Omarchy \
-  --why="Lock screen before suspend" \
-  "$sleep_monitor" --inhibited
+if [[ ${1:-} == "--consume" ]]; then
+  consume_sleep_events
+else
+  monitor_sleep_events
+fi
