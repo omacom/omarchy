@@ -209,11 +209,16 @@ run_hook pre suspend
 pass "pre suspend keeps the marker when opmode restore fails"
 
 # Test 11: installation script copies hook when BE200 is present
+installer_pci_device="$tmp_dir/pci/0000:00:00.0"
+mkdir -p "$installer_pci_device"
+printf '%s\n' '0x8086' >"$installer_pci_device/vendor"
+printf '%s\n' '0x272b' >"$installer_pci_device/device"
 inst_dir=$(mktemp -d)
 mkdir -p "$inst_dir/etc/modprobe.d" "$inst_dir/usr/lib/systemd/system-sleep"
 (
   export OMARCHY_PATH="$ROOT"
-  export PATH="$tmp_dir/bin:$PATH"
+  export OMARCHY_PCI_DEVICES_PATH="$tmp_dir/pci"
+  export PATH="$tmp_dir/bin:$ROOT/bin:$PATH"
   setup_env "" "$be200_pci"
   # Override paths to test install script in isolation
   sed -e "s|/etc/modprobe.d|$inst_dir/etc/modprobe.d|g" \
@@ -226,11 +231,13 @@ pass "hardware installer installs iwlwifi-reset hook for BE200"
 rm -rf "$inst_dir"
 
 # Test 11a: installation script keeps the EHT fix but not the hook on BE211
+printf '%s\n' '0xe440' >"$installer_pci_device/device"
 inst_dir=$(mktemp -d)
 mkdir -p "$inst_dir/etc/modprobe.d" "$inst_dir/usr/lib/systemd/system-sleep"
 (
   export OMARCHY_PATH="$ROOT"
-  export PATH="$tmp_dir/bin:$PATH"
+  export OMARCHY_PCI_DEVICES_PATH="$tmp_dir/pci"
+  export PATH="$tmp_dir/bin:$ROOT/bin:$PATH"
   setup_env "" "$be211_pci"
   sed -e "s|/etc/modprobe.d|$inst_dir/etc/modprobe.d|g" \
       -e "s|/usr/lib/systemd/system-sleep|$inst_dir/usr/lib/systemd/system-sleep|g" \
