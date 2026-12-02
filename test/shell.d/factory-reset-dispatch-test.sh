@@ -176,10 +176,14 @@ fixture() {
   : >"$tmp/reset.log"
 }
 
+# The real omarchy-boot-partitions reads the factory root's fstab, as on a machine.
+mkdir -p "$tmp/helpers"
+ln -sfn "$ROOT/bin/omarchy-boot-partitions" "$tmp/helpers/omarchy-boot-partitions"
+
 run() {
   local mode=$1 platform=$2
   TMP=$tmp ROOT=$ROOT MODE=$mode CURRENT=$current_password DEVICE=${DEVICE-$device} TEST_DISPATCH=${TEST_DISPATCH:-} \
-    OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_LIFECYCLE_ROOT=$lifecycle PATH="$tmp/$platform/bin:$PATH" \
+    OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_LIFECYCLE_ROOT=$lifecycle PATH="$tmp/$platform/bin:$tmp/helpers:$PATH" \
     bash "$tmp/reset" >"$tmp/out" 2>&1
 }
 

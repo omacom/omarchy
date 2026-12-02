@@ -222,54 +222,100 @@ rm -rf "$test_tmp/store"
 pass "factory reset refuses only when Omarchy secure_boot=enabled"
 
 # Installed beside Windows, the factory root's fstab mounts Windows' ESP at
-# /efi and an XBOOTLDR partition at /boot. The reset finds both, whichever
-# comes first, and only a partition of XBOOTLDR's type holds the boot images.
+# /efi and an XBOOTLDR partition at /boot. The reset reads them with the same
+# omarchy-boot-partitions a running system uses, mounts both apart, names them
+# to the install in the factory root, and stages its default on the ESP before
+# the root is activated. mount and chroot are recorded; the install writes
+# where the binds would have taken it.
+mkdir -p "$test_tmp/dev" "$test_tmp/disk/by-uuid"
+for part in esp xbootldr; do : >"$test_tmp/dev/$part"; done
+ln -sfn "$test_tmp/dev/esp" "$test_tmp/disk/by-uuid/E"
+ln -sfn "$test_tmp/dev/xbootldr" "$test_tmp/disk/by-uuid/B"
 xbootldr_type=bc13c2ff-59e6-4262-a352-b275fd6f7172
-printf 'UUID=R / btrfs subvol=/@ 0 0\nUUID=B /boot vfat umask=0077 0 2\nUUID=E /efi vfat umask=0077 0 2\n' >"$test_tmp/fstab-split"
-[[ $(PARTTYPE=$xbootldr_type run_reset 'next_boot_partitions "$1/fstab-split"') == "UUID=E /efi /dev/disk/by-uuid/B" ]] ||
-  fail "the ESP is /efi and the XBOOTLDR partition /boot" "$(PARTTYPE=$xbootldr_type run_reset 'next_boot_partitions "$1/fstab-split"')"
-[[ $(PARTTYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b run_reset 'next_boot_partitions "$1/fstab-split"') == "UUID=E /efi " ]] ||
-  fail "a /boot that isn't an XBOOTLDR partition holds no boot images"
-[[ $(PARTTYPE="" run_reset 'next_boot_partitions "$1/fstab-split"') == "UUID=E /efi /dev/disk/by-uuid/B" ]] ||
-  fail "a /boot whose type can't be read still holds the boot images, never Windows' ESP"
-printf 'UUID=R / btrfs subvol=/@ 0 0\nUUID=X /boot vfat umask=0077 0 2\n' >"$test_tmp/fstab-single"
-[[ $(run_reset 'next_boot_partitions "$1/fstab-single"') == "UUID=X /boot " ]] || fail "one ESP at /boot is the ESP"
-pass "the reset finds the ESP and an XBOOTLDR partition beside it in the factory root's fstab"
 
-# Windows' ESP and the XBOOTLDR partition beside it.
 new_split() {
-  rm -rf "$test_tmp/esp" "$test_tmp/xbootldr" "$test_tmp/top"
+  rm -rf "$test_tmp/esp" "$test_tmp/xbootldr" "$test_tmp/top" "$test_tmp/next"
   mkdir -p "$test_tmp/esp/EFI/Microsoft/Boot" "$test_tmp/esp/EFI/BOOT" "$test_tmp/esp/EFI/systemd" "$test_tmp/esp/loader" \
-    "$test_tmp/xbootldr/EFI/Linux" "$test_tmp/top/@omarchy-boot-next"
+    "$test_tmp/xbootldr/EFI/Linux" "$test_tmp/top" "$test_tmp/next/etc" "$test_tmp/next/usr/lib/snapper/plugins"
   printf 'windows\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
   printf 'windows\n' >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
   printf 'old\n' >"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi"
   printf 'timeout 0\ndefault omarchy-11111111-linux-omarchy-abc.efi\n' >"$test_tmp/esp/loader/loader.conf"
   printf 'old\n' >"$test_tmp/xbootldr/EFI/Linux/omarchy-11111111-linux-omarchy-abc.efi"
+  printf 'UUID=R / btrfs subvol=/@ 0 0\nUUID=B /boot vfat umask=0077 0 2\nUUID=E /efi vfat umask=0077 0 0\n' >"$test_tmp/next/etc/fstab"
+  : >"$test_tmp/next/usr/lib/snapper/plugins/20-omarchy-boot"
+  echo 22222222222222222222222222222222 >"$test_tmp/next/etc/machine-id"
+  : >"$test_tmp/mounts.log"
 }
+# rebuild_next_boot as the reset runs it, then $1.
 split_reset() {
-  run_reset 'xbootldr_mnt=$1/xbootldr TOP_MNT=$1/top NEXT_NAME=@omarchy-reset-next
-    esp_paths=loader esp_new_id=22222222222222222222222222222222
-    umount() { :; }
-    rm -rf "$esp_backup"; backup_esp "$ESP_MNT" "$esp_backup" loader
-    xbootldr_backup=$1/xbootldr-backup; rm -rf "$xbootldr_backup"; backup_esp "$xbootldr_mnt" "$xbootldr_backup"
-    esp_restore=$ESP_MNT
-    # What the install in the factory root writes.
-    printf "new\n" >"$ESP_MNT/EFI/systemd/systemd-bootx64.efi"
-    printf "new\n" >"$xbootldr_mnt/EFI/Linux/omarchy-22222222-linux-omarchy-def.efi"
-    echo omarchy-22222222-linux-omarchy-def.efi >"$TOP_MNT/@omarchy-boot-next/pending-default"
+  PARTTYPE=${PARTTYPE-$xbootldr_type} OMARCHY_BOOT_DISK_BY="$test_tmp/disk" BIN="$ROOT/bin" run_reset '
+    PATH=$BIN:$PATH T=$1
+    TOP_MNT=$1/top NEXT_NAME=@omarchy-reset-next XBOOTLDR_MNT=$1/xbootldr RESET_BOOT=efi
+    esp_old_id=11111111111111111111111111111111
+    mount() { echo "mount $*" >>"$T/mounts.log"; }
+    umount() { :; }; mountpoint() { return 1; }; swapoff() { :; }
+    btrfs() { [[ $2 == create ]] && mkdir -p "$3"; return 0; }
+    cat() { [[ $1 == /etc/machine-id ]] && echo "$esp_old_id" || command cat "$@"; }
+    chroot() {
+      echo "chroot $*" >>"$T/mounts.log"
+      # What omarchy-boot-switch install writes through the binds.
+      printf "new\n" >"$ESP_MNT/EFI/systemd/systemd-bootx64.efi"
+      printf "new\n" >"$xbootldr_mnt/EFI/Linux/omarchy-22222222-linux-omarchy-def.efi"
+      echo omarchy-22222222-linux-omarchy-def.efi >"$TOP_MNT/@omarchy-boot-next/pending-default"
+    }
+    rebuild_next_boot "$1/next"
     '"$1"
 }
 
 new_split
-split_reset 'commit_next_boot' || fail "the reset commits beside an XBOOTLDR partition"
-[[ $(sed -n 's/^default //p' "$test_tmp/esp/loader/loader.conf") == omarchy-22222222-linux-omarchy-def.efi ]] ||
-  fail "the factory system's default goes into the ESP's loader.conf" "$(cat "$test_tmp/esp/loader/loader.conf")"
+split_reset 'commit_next_boot' || fail "the reset runs beside an XBOOTLDR partition"
+grep -qx "mount $test_tmp/dev/esp $test_tmp/esp" "$test_tmp/mounts.log" &&
+  grep -qx "mount $test_tmp/dev/xbootldr $test_tmp/xbootldr" "$test_tmp/mounts.log" &&
+  grep -qx "mount --bind $test_tmp/esp $test_tmp/next/efi" "$test_tmp/mounts.log" &&
+  grep -qx "mount --bind $test_tmp/xbootldr $test_tmp/next/boot" "$test_tmp/mounts.log" ||
+  fail "the reset mounts Windows' ESP at /efi and the XBOOTLDR partition at /boot in the factory root" "$(cat "$test_tmp/mounts.log")"
+grep -q "chroot $test_tmp/next env .*OMARCHY_BOOT_ESP=/efi OMARCHY_BOOT_XBOOTLDR=/boot /usr/bin/omarchy-boot-switch install" "$test_tmp/mounts.log" ||
+  fail "the install in the factory root is told both partitions" "$(cat "$test_tmp/mounts.log")"
+[[ $(sed -n 's/^default //p' "$test_tmp/esp/loader/loader.conf") == omarchy-22222222-linux-omarchy-def.efi && ! -e $test_tmp/esp/loader/loader.conf.omarchy-reset ]] ||
+  fail "the factory system's staged default becomes the ESP's loader.conf" "$(cat "$test_tmp/esp/loader/loader.conf")"
+grep -qx 'timeout 0' "$test_tmp/esp/loader/loader.conf" || fail "the rest of loader.conf stays"
 [[ ! -e $test_tmp/xbootldr/EFI/Linux/omarchy-11111111-linux-omarchy-abc.efi && -f $test_tmp/xbootldr/EFI/Linux/omarchy-22222222-linux-omarchy-def.efi ]] ||
   fail "the old owner's images leave the XBOOTLDR partition" "$(ls "$test_tmp/xbootldr/EFI/Linux")"
+[[ ! -e $test_tmp/top/@omarchy-boot-next/pending-default ]] || fail "the pending default goes once loader.conf has it"
 [[ $(<"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi") == windows && $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == windows ]] ||
   fail "Windows' files on its ESP are untouched"
-pass "a reset beside an XBOOTLDR partition hands the factory system its images there and its default on the ESP"
+pass "a reset beside an XBOOTLDR partition mounts both, hands the factory system its images there and its default on the ESP"
+
+# An XBOOTLDR partition the reset can't be sure of stops it before anything is mounted.
+new_split
+status=0
+PARTTYPE="" split_reset ':' 2>/dev/null || status=$?
+((status != 0)) && [[ ! -s $test_tmp/mounts.log ]] || fail "a /boot whose type can't be read stops the reset before mounting" "$(cat "$test_tmp/mounts.log")"
+new_split
+status=0
+PARTTYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b split_reset ':' 2>/dev/null || status=$?
+((status != 0)) && [[ ! -s $test_tmp/mounts.log ]] || fail "a /boot that isn't an XBOOTLDR partition stops the reset"
+pass "the reset refuses a factory root whose boot partitions it can't be sure of"
+
+# A full ESP fails the reset while staging the default, before the root is
+# activated; and a default that doesn't take keeps the old images and the
+# pending default for the next attempt.
+new_split
+chmod 555 "$test_tmp/esp/loader"
+status=0
+split_reset ':' 2>/dev/null || status=$?
+chmod 755 "$test_tmp/esp/loader"
+chmod -R u+w "$test_tmp/esp-backup" 2>/dev/null || true
+((status != 0)) && [[ -f $test_tmp/xbootldr/EFI/Linux/omarchy-11111111-linux-omarchy-abc.efi ]] ||
+  fail "a default that can't be staged fails the reset before activation"
+new_split
+split_reset 'chmod 555 "$ESP_MNT/loader"; commit_next_boot; chmod 755 "$ESP_MNT/loader"' || fail "the commit runs when the rename fails"
+[[ -f $test_tmp/xbootldr/EFI/Linux/omarchy-11111111-linux-omarchy-abc.efi && -f $test_tmp/top/@omarchy-boot-next/pending-default ]] ||
+  fail "a default that didn't take keeps the old images and the pending default"
+[[ $(sed -n 's/^default //p' "$test_tmp/esp/loader/loader.conf") == omarchy-11111111-linux-omarchy-abc.efi ]] ||
+  fail "and loader.conf still boots this system"
+pass "the factory system's default is staged before activation, and the old images go only after it takes"
 
 # A reset that fails before the switch puts both partitions back, and of
 # Windows' ESP only systemd-boot's files: a Windows file that changed meanwhile stays.
@@ -277,7 +323,8 @@ new_split
 split_reset 'printf "updated\n" >"$ESP_MNT/EFI/BOOT/BOOTX64.EFI"
   mkdir -p "$TOP_MNT/$NEXT_NAME"; reset_committed=0
   cleanup' || fail "the cleanup trap runs beside an XBOOTLDR partition"
-[[ $(<"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi") == old ]] || fail "this system's systemd-boot comes back on the ESP"
+[[ $(<"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi") == old && ! -e $test_tmp/esp/loader/loader.conf.omarchy-reset ]] ||
+  fail "this system's systemd-boot and loader.conf come back on the ESP" "$(find "$test_tmp/esp/loader")"
 [[ -f $test_tmp/xbootldr/EFI/Linux/omarchy-11111111-linux-omarchy-abc.efi && ! -e $test_tmp/xbootldr/EFI/Linux/omarchy-22222222-linux-omarchy-def.efi ]] ||
   fail "the XBOOTLDR partition gets this system's images back" "$(ls "$test_tmp/xbootldr/EFI/Linux")"
 [[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == updated ]] || fail "Windows' fallback loader isn't rewritten"

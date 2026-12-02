@@ -692,33 +692,6 @@ verify_limine_hashes() {
   ((checked > 0)) || fail "limine.conf has no rebuilt boot entry for this system"
 }
 
-fstab_device() {
-  case $1 in
-  UUID=*) echo "/dev/disk/by-uuid/${1#UUID=}" ;;
-  PARTUUID=*) echo "/dev/disk/by-partuuid/${1#PARTUUID=}" ;;
-  *) echo "$1" ;;
-  esac
-}
-
-# The ESP a root's fstab mounts, /efi first, and the XBOOTLDR partition at /boot
-# beside one at /efi, as omarchy-boot-partitions decides on a running system.
-next_boot_partitions() {
-  local fstab="$1" esp_source esp_mount xbootldr="" parttype
-  read -r esp_source esp_mount < <(awk '$3 == "vfat" && $2 ~ /^\/(boot|efi)/ { print ($2 == "/efi" ? 0 : 1), $1, $2 }' "$fstab" |
-    sort -s -n -k1,1 | cut -d' ' -f2- | sed -n 1p) || return 0
-  if [[ $esp_mount == /efi ]]; then
-    xbootldr=$(awk '$3 == "vfat" && $2 == "/boot" { print $1; exit }' "$fstab")
-    [[ -z $xbootldr ]] || xbootldr=$(fstab_device "$xbootldr")
-    # Only a type read as something else rules it out: an unreadable one would
-    # otherwise send the images to Windows' ESP.
-    parttype=$(lsblk -dno PARTTYPE "$xbootldr" 2>/dev/null || true)
-    if [[ -n $parttype && $parttype != bc13c2ff-59e6-4262-a352-b275fd6f7172 ]]; then
-      xbootldr=""
-    fi
-  fi
-  echo "$esp_source $esp_mount $xbootldr"
-}
-
 # Rebuild the UKI from inside the next root so the deployed kernel/initramfs
 # match the factory root's modules (the seller may have updated kernels since
 # install) and embed the auto-unlock keyfile on encrypted machines.
@@ -731,11 +704,12 @@ rebuild_next_boot() {
     return
   fi
 
-  local esp_source="" esp_mount="" xbootldr_device=""
-  read -r esp_source esp_mount xbootldr_device < <(next_boot_partitions "$next/etc/fstab") || true
-  [[ -n $esp_mount && -n $esp_source ]] || fail "could not find the ESP in $next/etc/fstab"
-
-  esp_device=$(fstab_device "$esp_source")
+  # The factory root's partitions, decided as on a running system: an XBOOTLDR
+  # partition counts only on the ESP's disk, and what can't be told stops here.
+  local esp_mount="" boot_mount="" boot_device="" partitions
+  partitions=$(omarchy-boot-partitions --fstab "$next/etc/fstab" --devices 2>&1) ||
+    fail "could not tell the factory system's boot partitions from its fstab: ${partitions#omarchy-boot-partitions: }"
+  IFS=$'\t' read -r esp_mount boot_mount esp_device boot_device <<<"$partitions"
   [[ -e $esp_device ]] || fail "ESP device $esp_device not found"
 
   # The ESP stays mounted outside the staged root until the root switch, so
@@ -744,12 +718,12 @@ rebuild_next_boot() {
   mkdir -p "$ESP_MNT"
   mount "$esp_device" "$ESP_MNT"
   mount --bind "$ESP_MNT" "$next$esp_mount"
-  if [[ -n $xbootldr_device ]]; then
-    [[ -e $xbootldr_device ]] || fail "boot partition $xbootldr_device not found"
+  if [[ $boot_mount != "$esp_mount" ]]; then
+    [[ -e $boot_device ]] || fail "boot partition $boot_device not found"
     xbootldr_mnt=$XBOOTLDR_MNT
     mkdir -p "$xbootldr_mnt"
-    mount "$xbootldr_device" "$xbootldr_mnt"
-    mount --bind "$xbootldr_mnt" "$next/boot"
+    mount "$boot_device" "$xbootldr_mnt"
+    mount --bind "$xbootldr_mnt" "$next$boot_mount"
     esp_paths=loader
   fi
 
@@ -804,6 +778,7 @@ rebuild_next_boot() {
 
   if boots_systemd_boot "$next"; then
     rebuild_next_boot_systemd "$next"
+    stage_next_default
   else
     reset_limine_config "$next" "$esp_mount" "$esp_old_id"
     if systemd_boot_host; then
@@ -822,7 +797,26 @@ rebuild_next_boot() {
     umount -R "$next/$dir" 2>/dev/null || true
   done
   umount "$next$esp_mount"
-  [[ -z ${xbootldr_mnt:-} ]] || umount "$next/boot"
+  [[ -z ${xbootldr_mnt:-} ]] || umount "$next$boot_mount"
+}
+
+# The factory root's default, written beside loader.conf before that root is
+# activated, so making it current takes only a rename: a nearly full ESP fails
+# the reset here, while this system still boots, never after the switch.
+next_default() {
+  echo "$ESP_MNT/loader/loader.conf.omarchy-reset"
+}
+
+stage_next_default() {
+  local default images=${xbootldr_mnt:-$ESP_MNT}
+  default=$(cat "$TOP_MNT/@omarchy-boot-next/pending-default" 2>/dev/null || true)
+  if [[ -z $default || ! -f $images/EFI/Linux/$default ]]; then
+    log "The factory system's boot default is missing; systemd-boot picks the first entry"
+    return 0
+  fi
+  { grep -v '^default ' "$ESP_MNT/loader/loader.conf" 2>/dev/null || true; echo "default $default"; } >"$(next_default)" &&
+    sync "$(next_default)" ||
+    fail "could not stage the factory system's boot default on the EFI system partition (is it full?)"
 }
 
 # A factory root installed with systemd-boot gets a boot store of its own, which
@@ -878,19 +872,17 @@ commit_next_boot() {
   if [[ -n ${limine_entry:-} ]]; then
     commit_systemd_boot_return || true
   elif [[ -d $TOP_MNT/@omarchy-boot-next ]]; then
-    # The factory root is in place: its default goes into loader.conf, then
-    # the old owner's images leave the ESP, or the XBOOTLDR partition beside it.
-    local default images=${xbootldr_mnt:-$ESP_MNT}
-    default=$(cat "$TOP_MNT/@omarchy-boot-next/pending-default" 2>/dev/null || true)
-    if [[ -n $default && -f $images/EFI/Linux/$default ]]; then
-      { grep -v '^default ' "$ESP_MNT/loader/loader.conf" 2>/dev/null || true; echo "default $default"; } >"$ESP_MNT/loader/loader.conf.new" &&
-        mv -f "$ESP_MNT/loader/loader.conf.new" "$ESP_MNT/loader/loader.conf"
+    # The factory root is in place: its staged default becomes loader.conf,
+    # and only once that rename is on disk do the pending default and the old
+    # owner's images (on the ESP, or the XBOOTLDR partition beside it) go.
+    local images=${xbootldr_mnt:-$ESP_MNT}
+    if [[ -f $(next_default) ]] && mv -f "$(next_default)" "$ESP_MNT/loader/loader.conf" && sync "$ESP_MNT/loader"; then
       rm -f "$TOP_MNT/@omarchy-boot-next/pending-default"
+      if [[ ${esp_old_id:-} =~ ^[0-9a-f]{32}$ && $esp_old_id != "${esp_new_id:-}" ]]; then
+        rm -f "$images"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-*.efi
+      fi
     else
-      log "The factory system's boot default is missing; systemd-boot picks the first entry"
-    fi
-    if [[ ${esp_old_id:-} =~ ^[0-9a-f]{32}$ && $esp_old_id != "${esp_new_id:-}" ]]; then
-      rm -f "$images"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-*.efi
+      log "The factory system's boot default didn't take; this system's boot images stay until it does"
     fi
   fi
   commit_esp_staging "$ESP_MNT" "${esp_old_id:-}" "${esp_new_id:-}" || true
