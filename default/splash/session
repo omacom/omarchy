@@ -234,6 +234,58 @@ write_output_conf() {
   chmod 0644 /run/omarchy-splash-scale
 }
 
+# Each monitor turned and placed as the desktop has it, from the lines the hook
+# copied from the ESP: a transform (0-7, Hyprland's numbering), the position
+# and scale in Hyprland's layout, which sway's layout shares, and the monitor's
+# make, model and serial, which sway names an output by as Hyprland does. With
+# the positions the pointer crosses between monitors where it does on the
+# desktop. Sway's transform is the inverse of Hyprland's: a monitor Hyprland
+# turns with 1 (90) shows the splash upside down with sway's 90, so the quarter
+# turns swap, and the rest, each its own inverse, keep their names. The
+# credential is unauthenticated, so only lines of that exact shape, in a
+# character set with no quote, separator, comment or variable in it, become
+# config. The firmware framebuffer has no EDID to name a monitor by, so they
+# apply only on the GPU's own driver.
+digits_up_to() {
+  case $1 in "" | *[!0-9]*) return 1 ;; esac
+  [ "${#1}" -le "$2" ]
+}
+
+arrange_outputs() {
+  local tab transform x y scale identity
+  [ -r "$run/monitors" ] || return 0
+  tab=$(printf '\t')
+  while IFS="$tab" read -r transform x y scale identity; do
+    case $transform in
+      0) transform=normal ;;
+      1) transform=270 ;;
+      2) transform=180 ;;
+      3) transform=90 ;;
+      4) transform=flipped ;;
+      5) transform=flipped-90 ;;
+      6) transform=flipped-180 ;;
+      7) transform=flipped-270 ;;
+      *) continue ;;
+    esac
+    digits_up_to "${x#-}" 5 && digits_up_to "${y#-}" 5 || continue
+    case $scale in
+      *.*) digits_up_to "${scale%%.*}" 2 && digits_up_to "${scale#*.}" 6 || continue ;;
+      *) digits_up_to "$scale" 2 || continue ;;
+    esac
+    case $scale in *[1-9]*) ;; *) continue ;; esac
+    case $identity in
+      "" | " "* | *" " | *[!A-Za-z0-9\ ._\(\)+/-]*) continue ;;
+    esac
+    [ "${#identity}" -le 128 ] || continue
+    # Hyprland leaves a missing serial out of a monitor's name, where sway
+    # names it Unknown (a laptop panel often has none), so each line is set
+    # for both names; the one no output has does nothing.
+    for identity in "$identity" "$identity Unknown"; do
+      echo "output \"$identity\" position $x $y scale $scale transform $transform" >>"$run/output.conf"
+    done
+  done <"$run/monitors"
+}
+
 # seatd puts the console into graphics mode and turns its keyboard off, so
 # keys typed into the prompt never reach the tty behind it.
 #
@@ -245,6 +297,7 @@ write_output_conf() {
 # ($run/stopping) end it for good.
 while :; do
   write_output_conf
+  arrange_outputs
   seatd-launch -- sway $debug --config /usr/lib/omarchy-splash/sway.conf
   status=$?
   rm -f "$run/ready"

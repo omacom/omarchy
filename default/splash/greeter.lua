@@ -44,6 +44,30 @@ hl.config({
   },
 })
 
+-- Each monitor turned and arranged as the desktop has it: the desktop's rules
+-- live in its user's home, which the greeter can't read, so the desktop hands
+-- over a copy of each monitor's transform, position, scale and description
+-- (make, model and serial), as omarchy-hyprland-monitor-login sends them.
+-- Matched by the description, a monitor is turned and placed on whatever port
+-- it is plugged into, and from its first frame, before Hyprland lights it.
+local monitors = io.open(os.getenv("OMARCHY_LOGIN_MONITORS_PATH") or "/var/lib/omarchy/login/monitors", "r")
+if monitors then
+  for line in monitors:lines() do
+    local transform, x, y, scale, identity =
+      line:match("^([0-7])\t(%-?%d+)\t(%-?%d+)\t(%d+%.?%d*)\t([%w._()+/-][%w ._()+/-]*)$")
+    if identity and #identity <= 128 and tonumber(scale) and tonumber(scale) > 0 then
+      hl.monitor({
+        output = "desc:" .. identity,
+        mode = "preferred",
+        position = x .. "x" .. y,
+        scale = tonumber(scale),
+        transform = tonumber(transform),
+      })
+    end
+  end
+  monitors:close()
+end
+
 -- A monitor that took over the boot splash's last frame keeps it on screen
 -- until the greeter's window (ui/Splash.qml) is opaque, as the desktop session
 -- does for its startup cover (default/hypr/looknfeel.lua). A Hyprland without

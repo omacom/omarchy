@@ -1,0 +1,144 @@
+#!/bin/bash
+
+# The login screen and the boot splash turn and arrange the monitors as the
+# desktop does. omarchy-hyprland-monitor-login hands the layout over,
+# default/hypr/login-monitors.lua decides when, and default/splash/greeter.lua
+# places the login screen's monitors from it.
+
+set -euo pipefail
+
+source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
+
+require_command jq
+require_command lua
+
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT
+
+mkdir -p "$tmpdir/bin" "$tmpdir/run"
+copy="$tmpdir/monitors"
+sent="$tmpdir/sent"
+
+cat >"$tmpdir/bin/hyprctl" <<'SH'
+#!/bin/bash
+cat "$TEST_MONITORS"
+SH
+cat >"$tmpdir/bin/id" <<'SH'
+#!/bin/bash
+echo wheel
+SH
+# The listing that shows etc/sudoers.d/omarchy-login-monitors' grant, where
+# TEST_GRANT says it is installed.
+cat >"$tmpdir/bin/sudo" <<'SH'
+#!/bin/bash
+[[ -n ${TEST_GRANT:-} ]] && echo '    Options: !authenticate'
+echo "    $*"
+SH
+cat >"$tmpdir/bin/omarchy-system-login-monitors" <<'SH'
+#!/bin/bash
+cat >"$TEST_SENT"
+SH
+chmod +x "$tmpdir/bin/"*
+
+# monitor <name> <description> <transform> <x> <y> <scale> [disabled] [mirrorOf]
+monitor() {
+  jq -n --arg name "$1" --arg description "$2" --argjson transform "$3" \
+    --argjson x "$4" --argjson y "$5" --argjson scale "$6" \
+    --argjson disabled "${7:-false}" --arg mirror "${8:-none}" \
+    '{name: $name, description: $description, transform: $transform, x: $x, y: $y, scale: $scale, disabled: $disabled, mirrorOf: $mirror}'
+}
+
+run_login() {
+  rm -f "$sent"
+  jq -s . >"$tmpdir/monitors.json"
+  TEST_MONITORS="$tmpdir/monitors.json" TEST_SENT="$sent" TEST_GRANT=${grant-1} \
+    XDG_RUNTIME_DIR="$tmpdir/run" OMARCHY_LOGIN_MONITORS_PATH="$copy" PATH="$tmpdir/bin:$PATH" \
+    "$ROOT/bin/omarchy-hyprland-monitor-login" </dev/null 2>&1
+}
+
+lenovo="Lenovo Group Limited LEN T2454pA V1639907"
+dell="Dell Inc. DELL U2723QE 7RJ5HM3"
+laptop="Chimei Innolux Corporation 0x1735"
+
+# A portrait monitor above an upright one: both are placed, so the pointer
+# crosses between them where it does on the desktop, the scale cut to six
+# places; one not running now (unplugged, or switched off with the lid) keeps
+# its line; one whose description sway's config can't carry is left out.
+printf '0\t0\t0\t1\t%s\n' "$laptop" >"$copy"
+{
+  monitor HDMI-A-2 "$lenovo" 1 3280 1760 1
+  monitor DP-3 "$dell" 0 2920 3680 1.33333337306976
+  monitor eDP-1 "$laptop" 0 0 0 1 true
+  monitor DP-1 "Odd \"Monitor\"" 1 0 0 1
+} | run_login
+[[ $(<"$sent") == "$(printf '0\t0\t0\t1\t%s\n0\t2920\t3680\t1.333333\t%s\n1\t3280\t1760\t1\t%s' "$laptop" "$dell" "$lenovo")" ]] ||
+  fail "the desktop's rotations and arrangement reach the login screen, and monitors not running keep theirs" "sent: $(cat "$sent")"
+pass "the desktop's rotations and arrangement reach the login screen, and monitors not running keep theirs"
+
+# A lone upright monitor needs no line, so turning it upright again drops it.
+printf '1\t0\t0\t1\t%s\n' "$lenovo" >"$copy"
+monitor HDMI-A-2 "$lenovo" 0 0 0 1 | run_login
+[[ -e $sent && -z $(<"$sent") ]] || fail "a lone monitor turned upright again loses its line" "sent: $(cat "$sent" 2>/dev/null)"
+pass "a lone monitor turned upright again loses its line"
+
+# Nothing to write when the copy already says so, or when no monitor runs.
+monitor HDMI-A-2 "$lenovo" 1 0 0 1 | run_login
+[[ ! -e $sent ]] || fail "an up-to-date copy is left alone" "sent: $(cat "$sent")"
+monitor HDMI-A-2 "$lenovo" 0 0 0 1 true | run_login
+[[ ! -e $sent ]] || fail "a Hyprland with no running monitor changes nothing" "sent: $(cat "$sent")"
+pass "an up-to-date copy is left alone"
+
+# From the desktop, without the passwordless grant, nothing asks for a password.
+monitor HDMI-A-2 "$lenovo" 3 0 0 1 | grant="" run_login
+[[ ! -e $sent ]] || fail "without the grant, the desktop never raises a password prompt" "sent: $(cat "$sent")"
+pass "without the grant, the desktop never raises a password prompt"
+
+# login-monitors.lua runs the command only when a running monitor is turned or
+# placed otherwise than the copy says.
+stale() {
+  OMARCHY_LOGIN_MONITORS_PATH="$copy" ROOT="$ROOT" lua - "$@" <<'LUA'
+    package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
+    monitors, ran = {}, {}
+    hl = { get_monitors = function() return monitors end, on = function() end,
+      exec_cmd = function(cmd) ran[#ran + 1] = cmd end }
+    local login = require("default.hypr.login-monitors")
+    for _, spec in ipairs(arg) do
+      local transform, x, y, scale, description = spec:match("^(%d)|(%-?%d+)|(%-?%d+)|([%d.]+)|(.*)$")
+      monitors[#monitors + 1] = { description = description, transform = tonumber(transform),
+        x = tonumber(x), y = tonumber(y), scale = tonumber(scale), is_mirror = false }
+    end
+    login.sync()
+    io.write(#ran)
+LUA
+}
+printf '1\t3280\t1760\t1\t%s\n0\t2920\t3680\t1.333333\t%s\n' "$lenovo" "$dell" >"$copy"
+[[ $(stale "1|3280|1760|1|$lenovo" "0|2920|3680|1.33333337306976|$dell") == 0 ]] ||
+  fail "monitors turned and placed as the copy says run nothing"
+[[ $(stale "3|3280|1760|1|$lenovo" "0|2920|3680|1.333333|$dell") == 1 ]] || fail "a monitor turned another way runs the handover"
+[[ $(stale "1|3280|1760|1|$lenovo" "0|5200|1760|1.333333|$dell") == 1 ]] || fail "a monitor moved runs the handover"
+[[ $(stale "1|3280|1760|1.5|$lenovo" "0|2920|3680|1.333333|$dell") == 1 ]] || fail "a monitor scaled otherwise runs the handover"
+[[ $(stale "1|3280|1760|1|$lenovo" "0|2920|3680|1.333333|$dell" "0|0|0|1|$laptop") == 1 ]] ||
+  fail "a monitor plugged in beside the others runs the handover"
+[[ $(stale "0|0|0|1|$dell") == 1 ]] || fail "a lone upright monitor that still has a line runs the handover"
+[[ $(stale "0|0|0|1|$laptop") == 0 ]] || fail "a lone upright monitor with no line runs nothing"
+[[ $(stale "1|3280|1760|1|$lenovo" "0|2920|3680|1.333333|$dell" "1|0|0|1|Odd \"Monitor\"") == 0 ]] ||
+  fail "a monitor that can't be carried never counts as out of date"
+pass "the handover runs only when a running monitor is turned or placed otherwise than the copy says"
+
+# The login screen turns, places and scales each monitor in the copy by its
+# description, from its first frame, and ignores lines out of shape.
+printf '%s\n' $'1\t3280\t1760\t1\t'"$lenovo" $'0\t-1920\t0\t1.6\t'"$dell" $'1\t0\t0\t1\tOdd "Monitor"' \
+  $'1\t0\t0\t1\t' $'1\t0\t0\t0\tZero Scale' $'1\t0\t0\tx\tNo Scale' $'1\tUpright Monitor' >"$copy"
+rules=$(OMARCHY_LOGIN_MONITORS_PATH="$copy" lua - "$ROOT/default/splash/greeter.lua" <<'LUA'
+  hl = {
+    config = function() end,
+    get_config = function() return nil end,
+    on = function() end,
+    monitor = function(rule) io.write(rule.output, "|", rule.transform, "|", rule.position, "|", rule.scale, "|", rule.mode, "\n") end,
+  }
+  dofile(arg[1])
+LUA
+)
+[[ $rules == "desc:$lenovo|1|3280x1760|1|preferred"$'\n'"desc:$dell|0|-1920x0|1.6|preferred" ]] ||
+  fail "the login screen turns and places each monitor in the copy by its description" "rules: $rules"
+pass "the login screen turns and places each monitor in the copy by its description"

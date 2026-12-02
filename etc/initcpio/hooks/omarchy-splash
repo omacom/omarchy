@@ -23,6 +23,11 @@ run_hook() {
   if [ -r /.extra/global_credentials/omarchy-splash.cred ]; then
     head -c 4096 /.extra/global_credentials/omarchy-splash.cred >"$run/colors"
   fi
+  # The monitors the desktop turns, from the same place (session reads only
+  # well-formed lines of it into sway's config).
+  if [ -r /.extra/global_credentials/omarchy-splash-monitors.cred ]; then
+    head -c 4096 /.extra/global_credentials/omarchy-splash-monitors.cred >"$run/monitors"
+  fi
 
   /usr/lib/omarchy-splash/session </dev/null >"$run/session.log" 2>&1 &
   echo $! >"$run/session.pid"

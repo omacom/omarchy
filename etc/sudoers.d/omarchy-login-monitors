@@ -1,0 +1,8 @@
+# The desktop hands the login screen and boot splash how its monitors are
+# turned and arranged whenever that changes, from Hyprland with no terminal to
+# carry a password prompt, so this one write must not stop for a password. The
+# writer takes no arguments ("" admits none) and reads its lines on stdin,
+# accepting only a transform digit, a position and scale in digits, and a
+# monitor's make, model and serial in a narrow character set, and writes only
+# its own two fixed paths.
+%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-system-login-monitors ""
