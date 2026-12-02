@@ -46,7 +46,16 @@ hooks=$(bash -c 'source <(cat -- /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.c
 # line, is replaced by the packaged one pacman left beside it.
 pending=""
 if [[ -e /etc/mkinitcpio.conf.d/omarchy_hooks.conf.pacnew ]]; then
-  pending=$(bash -c 'files=(/etc/mkinitcpio.conf); for f in /etc/mkinitcpio.conf.d/*.conf; do [[ $f == */omarchy_hooks.conf ]] || files+=("$f"); done; source <(cat -- "${files[@]}" 2>/dev/null) && echo " ${HOOKS[*]} "')
+  pending=$(bash -c '
+    files=(/etc/mkinitcpio.conf)
+    for file in /etc/mkinitcpio.conf.d/*.conf; do
+      if [[ $file == */omarchy_hooks.conf ]]; then
+        file+=.pacnew
+      fi
+      files+=("$file")
+    done
+    source <(cat -- "${files[@]}" 2>/dev/null) && echo " ${HOOKS[*]} "
+  ')
 fi
 
 # Plymouth typed a KEYMAP-only layout through the console, and the splash types

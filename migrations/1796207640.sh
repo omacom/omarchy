@@ -9,7 +9,16 @@ marker=/var/lib/omarchy/migrations/1796207640
 hooks=$(bash -c 'source <(cat -- /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf 2>/dev/null) && echo " ${HOOKS[*]} "')
 pending=""
 if [[ -e /etc/mkinitcpio.conf.d/omarchy_hooks.conf.pacnew ]]; then
-  pending=$(bash -c 'files=(/etc/mkinitcpio.conf); for f in /etc/mkinitcpio.conf.d/*.conf; do [[ $f == */omarchy_hooks.conf ]] || files+=("$f"); done; source <(cat -- "${files[@]}" 2>/dev/null) && echo " ${HOOKS[*]} "')
+  pending=$(bash -c '
+    files=(/etc/mkinitcpio.conf)
+    for file in /etc/mkinitcpio.conf.d/*.conf; do
+      if [[ $file == */omarchy_hooks.conf ]]; then
+        file+=.pacnew
+      fi
+      files+=("$file")
+    done
+    source <(cat -- "${files[@]}" 2>/dev/null) && echo " ${HOOKS[*]} "
+  ')
 fi
 
 # Recorded before the lines go in, so a failed rebuild is retried once they are
