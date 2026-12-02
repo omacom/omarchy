@@ -769,7 +769,7 @@ Item {
               Repeater {
                 id: workspaceRepeater
                 model: root.displayWorkspaceEntries
-                delegate: BorderSurface {
+                delegate: Item {
                   id: wsCard
                   required property var modelData
                   required property int index
@@ -795,13 +795,6 @@ Item {
 
                   width: workspaceRow.cardWidth
                   height: workspaceRow.cardHeight
-                  radius: Style.cornerRadius
-                  antialiasing: true
-                  border.pixelAligned: false
-                  opacity: isReorderSource
-                    ? (isReorderTarget ? 0.55 : 0.25)
-                    : (isDropTarget || isViewed || isHovered || modelData.occupied ? 1.0 : 0.72)
-                  scale: isDropTarget ? 1.06 : (isReorderSource ? 0.96 : 1.0)
                   transform: Translate {
                     x: (workspaceRow.LayoutMirroring.enabled ? -1 : 1) * wsCard.reorderShiftSlots * (workspaceRow.cardWidth + workspaceRow.spacing)
                     Behavior on x {
@@ -809,100 +802,112 @@ Item {
                       NumberAnimation { duration: Style.duration(140); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
                     }
                   }
-                  Behavior on scale {
-                    NumberAnimation { duration: Style.duration(140); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
-                  }
-                  Behavior on opacity {
-                    NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
-                  }
-                  color: isDropTarget
-                    ? Util.alpha(Commons.Color.accent, 0.22)
-                    : isReorderTarget
-                      ? Util.alpha(Commons.Color.accent, 0.14)
-                      : isViewed
-                        ? Util.alpha(Commons.Color.accent, 0.10)
-                        : isHovered
-                          ? Util.alpha(Commons.Color.foreground, 0.08)
-                          : Commons.Color.popups.background
-                  borderSpec: isDropTarget || isReorderTarget
-                    ? Border.hyprlandActiveSpec(Commons.Color.accent, Math.max(2, Style.normalBorderWidth + 1))
-                    : isViewed
-                      ? Border.hyprlandActiveSpec(Commons.Color.accent, Style.normalBorderWidth)
-                      : isHovered
-                        ? Border.surfaceSpec("hyprland", "inactive-border", Commons.Color.foreground, Style.normalBorderWidth)
-                        : Border.surfaceSpec("hyprland", "inactive-border", Commons.Color.muted, Style.normalBorderWidth)
-                  clip: true
 
-                  MiniDesktopPreview {
+                  BorderSurface {
+                    id: wsCardSurface
                     anchors.fill: parent
-                    anchors.margins: Style.space(6)
-                    visible: !wsCard.isReorderSource
-                    rects: wsCard.miniRects
-                  }
-
-                  Text {
-                    anchors.centerIn: parent
-                    visible: !wsCard.isReorderSource && wsCard.wsWindows.length === 0
-                    text: (wsCard.modelData.isNewSlot || wsCard.isDropTarget) ? "+" : root.workspaceLabel(wsCard.modelData)
-                    textFormat: Text.PlainText
-                    color: wsCard.isDropTarget ? Commons.Color.accent : Commons.Color.muted
-                    opacity: wsCard.isDropTarget ? 1.0 : 0.65
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.heading
-                    font.bold: wsCard.isDropTarget
-                  }
-
-                  Rectangle {
-                    visible: !wsCard.isReorderSource
-                    anchors.left: parent.left; anchors.bottom: parent.bottom
-                    anchors.margins: Style.space(6)
-                    width: wsBadgeRow.implicitWidth + Style.space(10)
-                    height: wsBadgeRow.implicitHeight + Style.space(4)
-                    radius: Math.max(3, Style.cornerRadius)
+                    radius: Style.cornerRadius
+                    antialiasing: true
+                    border.pixelAligned: false
+                    opacity: wsCard.isReorderSource
+                      ? (wsCard.isReorderTarget ? 0.55 : 0.25)
+                      : (wsCard.isDropTarget || wsCard.isViewed || wsCard.isHovered || wsCard.modelData.occupied ? 1.0 : 0.72)
+                    scale: wsCard.isDropTarget ? 1.06 : (wsCard.isReorderSource ? 0.96 : 1.0)
+                    Behavior on scale {
+                      NumberAnimation { duration: Style.duration(140); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+                    }
+                    Behavior on opacity {
+                      NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
+                    }
                     color: wsCard.isDropTarget
-                      ? Commons.Color.accent
-                      : Util.alpha(Commons.Color.background, 0.82)
-                    Row {
-                      id: wsBadgeRow
+                      ? Util.alpha(Commons.Color.accent, 0.22)
+                      : wsCard.isReorderTarget
+                        ? Util.alpha(Commons.Color.accent, 0.14)
+                        : wsCard.isViewed
+                          ? Util.alpha(Commons.Color.accent, 0.10)
+                          : wsCard.isHovered
+                            ? Util.alpha(Commons.Color.foreground, 0.08)
+                            : Commons.Color.popups.background
+                    borderSpec: wsCard.isDropTarget || wsCard.isReorderTarget
+                      ? Border.hyprlandActiveSpec(Commons.Color.accent, Math.max(2, Style.normalBorderWidth + 1))
+                      : wsCard.isViewed
+                        ? Border.hyprlandActiveSpec(Commons.Color.accent, Style.normalBorderWidth)
+                        : wsCard.isHovered
+                          ? Border.surfaceSpec("hyprland", "inactive-border", Commons.Color.foreground, Style.normalBorderWidth)
+                          : Border.surfaceSpec("hyprland", "inactive-border", Commons.Color.muted, Style.normalBorderWidth)
+                    clip: true
+
+                    MiniDesktopPreview {
+                      anchors.fill: parent
+                      anchors.margins: Style.space(6)
+                      visible: !wsCard.isReorderSource
+                      rects: wsCard.miniRects
+                    }
+
+                    Text {
                       anchors.centerIn: parent
-                      spacing: Style.space(4)
-                      Rectangle {
-                        visible: wsCard.isCurrentDesktop
-                        width: Style.space(5); height: Style.space(5)
-                        radius: width / 2
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: wsCard.isDropTarget ? Commons.Color.background : Commons.Color.accent
-                      }
-                      Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: (wsCard.modelData.isNewSlot ? "+ " : "") + root.workspaceLabel(wsCard.modelData)
-                        textFormat: Text.PlainText
-                        color: wsCard.isDropTarget
-                          ? Commons.Color.background
-                          : wsCard.isViewed ? Commons.Color.accent : Commons.Color.foreground
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.caption
-                        font.bold: wsCard.isViewed || wsCard.isDropTarget
+                      visible: !wsCard.isReorderSource && wsCard.wsWindows.length === 0
+                      text: (wsCard.modelData.isNewSlot || wsCard.isDropTarget) ? "+" : root.workspaceLabel(wsCard.modelData)
+                      textFormat: Text.PlainText
+                      color: wsCard.isDropTarget ? Commons.Color.accent : Commons.Color.muted
+                      opacity: wsCard.isDropTarget ? 1.0 : 0.65
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.heading
+                      font.bold: wsCard.isDropTarget
+                    }
+
+                    Rectangle {
+                      visible: !wsCard.isReorderSource
+                      anchors.left: parent.left; anchors.bottom: parent.bottom
+                      anchors.margins: Style.space(6)
+                      width: wsBadgeRow.implicitWidth + Style.space(10)
+                      height: wsBadgeRow.implicitHeight + Style.space(4)
+                      radius: Math.max(3, Style.cornerRadius)
+                      color: wsCard.isDropTarget
+                        ? Commons.Color.accent
+                        : Util.alpha(Commons.Color.background, 0.82)
+                      Row {
+                        id: wsBadgeRow
+                        anchors.centerIn: parent
+                        spacing: Style.space(4)
+                        Rectangle {
+                          visible: wsCard.isCurrentDesktop
+                          width: Style.space(5); height: Style.space(5)
+                          radius: width / 2
+                          anchors.verticalCenter: parent.verticalCenter
+                          color: wsCard.isDropTarget ? Commons.Color.background : Commons.Color.accent
+                        }
+                        Text {
+                          anchors.verticalCenter: parent.verticalCenter
+                          text: (wsCard.modelData.isNewSlot ? "+ " : "") + root.workspaceLabel(wsCard.modelData)
+                          textFormat: Text.PlainText
+                          color: wsCard.isDropTarget
+                            ? Commons.Color.background
+                            : wsCard.isViewed ? Commons.Color.accent : Commons.Color.foreground
+                          font.family: Style.font.family
+                          font.pixelSize: Style.font.caption
+                          font.bold: wsCard.isViewed || wsCard.isDropTarget
+                        }
                       }
                     }
-                  }
 
-                  Rectangle {
-                    visible: !wsCard.isReorderSource && wsCard.modelData.windowCount > 0
-                    anchors.right: parent.right; anchors.bottom: parent.bottom
-                    anchors.margins: Style.space(6)
-                    width: wsCountText.implicitWidth + Style.space(8)
-                    height: wsCountText.implicitHeight + Style.space(4)
-                    radius: Math.max(3, Style.cornerRadius)
-                    color: Util.alpha(Commons.Color.background, 0.78)
-                    Text {
-                      id: wsCountText
-                      anchors.centerIn: parent
-                      text: Commons.I18n.formatNumber(wsCard.modelData.windowCount)
-                      textFormat: Text.PlainText
-                      color: Commons.Color.muted
-                      font.family: Style.font.family
-                      font.pixelSize: Style.font.caption
+                    Rectangle {
+                      visible: !wsCard.isReorderSource && wsCard.modelData.windowCount > 0
+                      anchors.right: parent.right; anchors.bottom: parent.bottom
+                      anchors.margins: Style.space(6)
+                      width: wsCountText.implicitWidth + Style.space(8)
+                      height: wsCountText.implicitHeight + Style.space(4)
+                      radius: Math.max(3, Style.cornerRadius)
+                      color: Util.alpha(Commons.Color.background, 0.78)
+                      Text {
+                        id: wsCountText
+                        anchors.centerIn: parent
+                        text: Commons.I18n.formatNumber(wsCard.modelData.windowCount)
+                        textFormat: Text.PlainText
+                        color: Commons.Color.muted
+                        font.family: Style.font.family
+                        font.pixelSize: Style.font.caption
+                      }
                     }
                   }
 
@@ -932,7 +937,7 @@ Item {
                     onCanceled: if (wsCard.wsDragMoved) root.cancelWorkspaceDrag()
                     onClicked: if (!wsCard.wsDragMoved && !root.dragActive && !root.wsDragActive) root.switchToWorkspace(wsCard.workspaceId)
                   }
-            }
+                }
           }
             }
           }
@@ -1036,7 +1041,7 @@ Item {
         readonly property real cellHeight: snap(Math.max(1, Math.min(cellWidth * 0.7, (availHeight - spacing * (rowCount - 1)) / rowCount)))
         Repeater {
           model: root.windows
-          delegate: BorderSurface {
+          delegate: Item {
             id: tile
             required property var modelData
             required property int index
@@ -1046,28 +1051,33 @@ Item {
 
             width: layout.cellWidth
             height: layout.cellHeight
-            radius: Style.cornerRadius
-            antialiasing: true
-            border.pixelAligned: false
-            opacity: beingDragged ? 0.28 : 1.0
-            scale: beingDragged ? 0.96 : 1.0
-            Behavior on opacity {
-              NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
-            }
-            Behavior on scale {
-              NumberAnimation { duration: Style.duration(120); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
-            }
-            color: Commons.Color.popups.background
-            borderSpec: index === root.selectedIndex
-              ? Border.hyprlandActiveSpec(Commons.Color.accent, Style.normalBorderWidth)
-              : Border.surfaceSpec("hyprland", "inactive-border", Commons.Color.muted, Style.normalBorderWidth)
-            clip: true
 
-            WindowCardContent {
+            BorderSurface {
               anchors.fill: parent
-              windowData: tile.modelData
-              liveCapture: root.shown
+              radius: Style.cornerRadius
+              antialiasing: true
+              border.pixelAligned: false
+              opacity: tile.beingDragged ? 0.28 : 1.0
+              scale: tile.beingDragged ? 0.96 : 1.0
+              Behavior on opacity {
+                NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+              }
+              Behavior on scale {
+                NumberAnimation { duration: Style.duration(120); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+              }
+              color: Commons.Color.popups.background
+              borderSpec: tile.index === root.selectedIndex
+                ? Border.hyprlandActiveSpec(Commons.Color.accent, Style.normalBorderWidth)
+                : Border.surfaceSpec("hyprland", "inactive-border", Commons.Color.muted, Style.normalBorderWidth)
+              clip: true
+
+              WindowCardContent {
+                anchors.fill: parent
+                windowData: tile.modelData
+                liveCapture: root.shown
+              }
             }
+
             MouseArea {
               anchors.fill: parent
               hoverEnabled: true
