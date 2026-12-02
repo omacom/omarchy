@@ -816,6 +816,10 @@ out=$(bs import linux-omarchy 7.3 "$test_tmp/vmlinuz" "$test_tmp/initramfs" 2>&1
 [[ $out == *"reboot first"* && $(readlink "$test_tmp/store/current/linux-omarchy") == "$before" ]] || fail "and the live image doesn't move" "$out"
 out=$(bs prefer linux-omarchy 2>&1) && fail "a kernel preference during the handoff window is refused"
 [[ $out == *"reboot first"* ]] || fail "the preference refusal says to reboot first" "$out"
+for cmd in "restore-stage 1" secure-enable secure-disable; do
+  out=$(bs $cmd 2>&1) && fail "$cmd during the handoff window is refused"
+  [[ $out == *"switch to systemd-boot is finishing"* ]] || fail "$cmd says the switch is finishing" "$out"
+done
 printf 'format=2\nphase=active\ncleanup_step=retired\nproved_key=%s\n' "$key" >"$test_tmp/store/state"
 bs import linux-omarchy 7.3 "$test_tmp/vmlinuz" "$test_tmp/initramfs" >/dev/null 2>&1 && fail "an import before the finished switch has tidied is refused"
 printf 'format=2\nphase=active\ncleanup_step=retired\ntidy=1\n' >"$test_tmp/store/state"

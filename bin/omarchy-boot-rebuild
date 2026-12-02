@@ -201,7 +201,9 @@ pacman_kernels() {
     fi
   done
   if ((!all)); then
-    printf '%s\n' "${kernels[@]}"
+    # Only kernels that are gone: nothing to build, but the published entries
+    # still change (a pending switch withholds and re-arms).
+    if ((${#kernels[@]})); then printf '%s\n' "${kernels[@]}"; else echo "-"; fi
   fi
 }
 
@@ -218,6 +220,11 @@ case ${1:-} in
   ;;
 --pacman-install)
   mapfile -t kernels < <(pacman_kernels)
+  if [[ ${kernels[*]} == "-" ]]; then
+    with_rebuild_lock || exit 1
+    omarchy-boot-sync sync
+    exit
+  fi
   rebuild_systemd_boot "${kernels[@]}"
   if ((${#kernels[@]} == 0)); then
     record_initcpio_state

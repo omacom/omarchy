@@ -84,7 +84,7 @@ if [[ -n $bootnum && -n $activate ]]; then
   { grep -vx "$bootnum" "$fw/inactive" 2>/dev/null || true; } >"$fw/inactive.new"; mv "$fw/inactive.new" "$fw/inactive"
 fi
 if [[ -n $create ]]; then
-  num=$(printf '%04X' $(( $(wc -l <"$fw/entries") + 16 )))
+  num=${bootnum:-$(printf '%04X' $(( $(wc -l <"$fw/entries") + 16 )))}
   echo "$num $PARTUUID $loader $label" >>"$fw/entries"
   log "create $num $loader"
   exit 0
@@ -165,7 +165,7 @@ case $1 in
   if grep -qx "$2" "$PKGS"; then echo "$2"
   elif [[ $2 == omarchy-boot ]] && grep -qx omarchy-boot-systemd "$PKGS"; then echo omarchy-boot-systemd
   else exit 1; fi ;;
--Qi) echo "Required By     : None" ;;
+-Qi) echo "Required By     : $(cat "$FW/limine-required" 2>/dev/null || echo None)" ;;
 -R) grep -vx "$3" "$PKGS" >"$PKGS.new" || true; mv "$PKGS.new" "$PKGS"; materialize-pkgs ;;
 *) exit 0 ;;
 esac
@@ -254,13 +254,15 @@ id=$2
 if [[ " $* " == *MESSAGE_ID=* ]]; then cat "$FW/journal-$id-failed" 2>/dev/null || true; fi
 if [[ " $* " == *UNIT=emergency.target* ]]; then cat "$FW/journal-$id-emergency" 2>/dev/null || true; fi
 SH
+# With $FW/automount the ESP sits behind systemd's automount: findmnt lists
+# the autofs mount under the vfat one.
 cat >"$test_tmp/bin/findmnt" <<'SH'
 #!/bin/bash
 case " $* " in
 *" FSROOT "*) cat "$FW/fsroot" ;;
 *" UUID "*) echo root-uuid ;;
-*" SOURCE "*) echo /dev/vda1 ;;
-*) echo vfat ;;
+*" SOURCE "*) [[ ! -f $FW/automount ]] || echo systemd-1; echo /dev/vda1 ;;
+*) [[ ! -f $FW/automount ]] || echo autofs; echo vfat ;;
 esac
 SH
 # bootctl: list reads the entries the published images carry; set-oneshot
@@ -275,6 +277,8 @@ esac
 SH
 cat >"$test_tmp/bin/lsblk" <<'SH'
 #!/bin/bash
+# One device per call, as lsblk reads it.
+[[ ${*: -1} != *$'\n'* ]] || { echo "lsblk: not a block device" >&2; exit 32; }
 case " $* " in
 *PKNAME*) echo vda ;;
 *PARTTYPE*) cat "$FW/parttypes" 2>/dev/null || echo c12a7328-f81f-11d2-ba4b-00a0c93ec93b ;;
@@ -315,7 +319,7 @@ run() {
     LEGACY_FINISHING="A switch to systemd-boot from an earlier Omarchy version is finishing; it completes by itself at the next boot."
     export OMARCHY_BOOT_TEST=1 OMARCHY_BOOT_ID_FILE=$1/fw/boot-id OMARCHY_BOOT_PROC_CMDLINE=$1/fw/cmdline OMARCHY_BOOT_SYSTEMD_MARKER=$1/fw/marker
     KEXEC_DISABLED=$1/fw/kexec-disabled KEXEC_LOADED=$1/fw/kexec-loaded
-    export OMARCHY_BOOT_SYSFS=$1/sys
+    export OMARCHY_BOOT_SYSFS=$1/sys OMARCHY_BOOT_PACMAN_WAIT=${OMARCHY_BOOT_PACMAN_WAIT:-1}
     mkdir -p "$STORE"
     eval "$2"
   ' _ "$test_tmp" "$1"
@@ -1612,12 +1616,17 @@ echo 0001,0003,0006 >"$test_tmp/fw/order"
 fresh_firmware
 printf '0007 %s \\EFI\\BOOT\\BOOTX64.EFI Fallback\n' "$PARTUUID" >>"$test_tmp/fw/entries"
 echo 0007,0001,0003 >"$test_tmp/fw/order"
-[[ $(fw_problems) == *"Boot0007 starts this disk's fallback loader ahead of Limine"*"efibootmgr -b 0007 -B"* ]] || fail "this ESP's fallback ahead of Limine's route is refused" "$(fw_problems)"
+# A second route that starts this same Limine (the fallback is Limine's) is
+# one more way back to it, not a stale route.
+[[ -z $(fw_problems) ]] || fail "a second working Limine route ahead of the first passes" "$(fw_problems)"
+printf 'other loader\n' >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+[[ $(fw_problems) == *"Boot0007"* ]] || fail "a fallback that isn't Limine, ahead of Limine's route, is refused" "$(fw_problems)"
+cp "$test_tmp/esp/EFI/limine/limine_x64.efi" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
 echo 0001,0007,0003 >"$test_tmp/fw/order"
 [[ -z $(fw_problems) ]] || fail "this ESP's fallback behind Limine's route passes" "$(fw_problems)"
 printf '0009 %s DISK Same disk again\n' "$PARTUUID" >>"$test_tmp/fw/entries"
 echo 0009,0001,0003 >"$test_tmp/fw/order"
-[[ $(fw_problems) == *"Boot0009 starts this disk's fallback loader ahead of Limine"* ]] || fail "a disk-only entry for this disk ahead of Limine's route is refused" "$(fw_problems)"
+[[ -z $(fw_problems) ]] || fail "a disk-only entry starting this same Limine ahead of the route passes" "$(fw_problems)"
 grep -v '^0009 ' "$test_tmp/fw/entries" >"$test_tmp/fw/entries.new"; mv "$test_tmp/fw/entries.new" "$test_tmp/fw/entries"
 printf '0008 other-disk \\EFI\\BOOT\\BOOTX64.EFI Other fallback\n' >>"$test_tmp/fw/entries"
 echo 0008,0001,0003 >"$test_tmp/fw/order"
@@ -1771,8 +1780,8 @@ new_machine
 run 'state_unset boot_order'
 echo 0001,0003 >"$test_tmp/fw/order"
 run 'put_order_back' 2>/dev/null
-[[ $(fwfile order) == 0001,0003 ]] || fail "an empty original boot order gains no trial entry" "$(fwfile order)"
-pass "the untried trial entry is appended once at the end of BootOrder with Limine first, and an empty original order is left alone"
+[[ $(fwfile order) == 0001,0003,0010 ]] || fail "an empty original boot order still gets the trial entry, for firmware that needs it there" "$(fwfile order)"
+pass "the untried trial entry is appended once at the end of BootOrder with Limine first, whatever the original order was"
 
 # A promoted switch finishes on a new boot proved by the loader's and the
 # stub's own variables, even with BootCurrent stuck at 0000; never in the boot
@@ -1955,6 +1964,112 @@ pass "a Limine route the firmware renumbered is found again by what it starts, a
 shared_dgx=$(shared 'sed -i "s#^  protocol: efi\$#  protocol: linux#" "$test_tmp/esp/limine.conf"')
 [[ $shared_dgx == *"DGX Spark"* && $shared_dgx != *"isn't this machine's"* ]] || fail "a direct-kernel Limine of this machine is refused as not yet supported" "$shared_dgx"
 pass "the DGX Spark's direct-kernel Limine is refused as not yet supported, not as another system"
+
+# --- review round two ----------------------------------------------------------------
+
+# After a limine upgrade the fallback path keeps an older Limine: still
+# Limine's, by its content, so preflight passes and the route verifies.
+shared_stale=$(shared 'printf "Limine 11 older\n" >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"')
+[[ -z $shared_stale ]] || fail "an older Limine at the fallback path passes" "$shared_stale"
+new_machine
+run 'state_unset limine_fallback'
+printf 'Limine 11 older\n' >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+run 'route_ok' || fail "a disk route through an older Limine fallback verifies"
+pass "an older Limine left at the fallback path by a limine upgrade is still Limine's"
+
+# /boot behind systemd's automount: the vfat mount on top is the ESP.
+new_machine
+touch "$test_tmp/fw/automount"
+[[ $(run 'esp_device') == /dev/vda1 && $(run 'esp_partuuid') == "$PARTUUID" ]] || fail "the ESP's device under an automount is the vfat one"
+run 'route_ok' || fail "and Limine's route verifies through it"
+rm "$test_tmp/fw/automount"
+pass "an ESP behind systemd's automount is read from its top mount"
+
+# A package other than Limine's own that needs limine is refused up front.
+new_machine
+echo foo-tool >"$test_tmp/fw/limine-required"
+[[ $(run 'limine_dependent_problems') == *"foo-tool needs the limine package"* ]] || fail "a package needing limine is refused"
+echo limine-snapper-sync >"$test_tmp/fw/limine-required"
+[[ -z $(run 'limine_dependent_problems') ]] || fail "Limine's own packages needing it pass"
+rm "$test_tmp/fw/limine-required"
+pass "a package outside Limine's own that needs limine is refused before the switch"
+
+# A limine upgrade before the handoff: the records of Limine's files are
+# taken again with its manifest, so the fallback is replaced and the new
+# binary retired.
+promoted_machine
+printf 'Limine 13\n' >"$test_tmp/esp/EFI/limine/limine_x64.efi"
+confirm
+[[ $(st phase) == active ]] && cmp -s "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" "$test_tmp/systemd-bootx64.efi" && [[ ! -e $test_tmp/esp/EFI/limine/limine_x64.efi ]] ||
+  fail "an upgraded Limine binary and its fallback are retired" "$(st phase) $(st repair) $(ls "$test_tmp/esp/EFI/limine" 2>&1)"
+pass "Limine's file records are taken again before the handoff, so an upgraded Limine is still retired"
+
+# The rollback directory goes in one rename; one left without a record, or
+# a removal's leftover, is pruned before anything reads it.
+new_machine
+run 'remove_store'
+rm -f "$test_tmp/store/state"
+mkdir -p "$test_tmp/rollback" "$test_tmp/rollback.done"
+confirm
+[[ ! -e $test_tmp/rollback && ! -e $test_tmp/rollback.done ]] || fail "a recordless rollback directory is pruned"
+grep -q 'mv "$ROLLBACK" "$ROLLBACK.done"' "$ROOT/bin/omarchy-boot-switch" || fail "the rollback directory goes in one rename"
+pass "a rollback directory without a record, or a removal's leftover, is pruned"
+
+# Housekeeping records tidy before the hold goes.
+promoted_machine
+confirm
+run 'state_unset tidy; remove_transition_files() { exit 1; }; housekeeping' 2>/dev/null || true
+[[ $(st tidy) == 1 ]] || fail "tidy is recorded before the transition files go"
+pass "housekeeping records tidy before it takes the hold away"
+
+# While anything about a switch is pending, a transaction waits for the lock
+# holder, in staging and while going back too.
+for ph in staging reverting; do
+  new_machine
+  run "state_set phase $ph"
+  exec 7>"$test_tmp/lock"; flock 7
+  ! run 'hold_while_busy' 2>/dev/null || fail "a transaction waits in $ph"
+  flock -u 7; exec 7>&-
+done
+new_machine
+run 'state_unset format phase'
+run 'begin_staging_record'
+exec 7>"$test_tmp/lock"; flock 7
+! run 'hold_while_busy' 2>/dev/null || fail "a transaction waits while a rollback record is there"
+flock -u 7; exec 7>&-
+# And confirm waits for a pacman that is running before it reads anything.
+new_machine
+reboot
+touch "$test_tmp/fw/pacman-running" "$test_tmp/fw/db.lck"
+( sleep 2; rm -f "$test_tmp/fw/pacman-running" "$test_tmp/fw/db.lck" ) &
+OMARCHY_BOOT_PACMAN_WAIT=10 confirm
+wait
+[[ $(st phase) == promoted ]] || fail "confirm waits for the running transaction, then promotes" "$(st phase) $(st repair)"
+pass "a transaction waits for the switch's lock in every pending phase, and confirm waits for a running transaction"
+
+# Rollback makes Limine's entry active before Omarchy Boot goes.
+new_machine
+echo 0001 >"$test_tmp/fw/inactive"
+run 'revert' >/dev/null 2>&1 || fail "revert runs with Limine's entry disabled" "$(run revert 2>&1)"
+[[ ! -e $test_tmp/store/state ]] && ! grep -qx 0001 "$test_tmp/fw/inactive" && ! grep -q '^0010 ' "$test_tmp/fw/entries" ||
+  fail "Limine's entry is active again before Omarchy Boot goes"
+rm -f "$test_tmp/fw/inactive"
+pass "a rollback makes Limine's entry active before it deletes Omarchy Boot"
+
+# The person's Windows-first order comes back only as the last step: a cut
+# before it leaves Omarchy Boot first, and the next boot settles it.
+promoted_machine
+mkdir -p "$test_tmp/esp/EFI/Microsoft/Boot"; printf 'Windows Boot Manager\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
+printf '0005 %s \\EFI\\Microsoft\\Boot\\bootmgfw.efi Windows Boot Manager\n' "$PARTUUID" >>"$test_tmp/fw/entries"
+run 'state_set boot_order 0005,0001,0003'
+echo 0010,0001,0003,0005 >"$test_tmp/fw/order"
+echo 2 >"$test_tmp/fw/refuse-bootorder"
+confirm
+[[ $(st phase) == active && $(st tidy) == 1 && $(fwfile order | cut -d, -f1) == 0010 && -n $(st boot_order) ]] || fail "a refused final order leaves the finished switch with Omarchy Boot first" "$(st phase) $(fwfile order)"
+reboot
+confirm
+[[ $(fwfile order) == 0005,0010,0001,0003 && -z $(st boot_order) ]] || fail "the next boot settles the person's order" "$(fwfile order)"
+pass "the person's own boot order comes back as the last step, after a cut too"
 
 # --- unchanged pieces ---------------------------------------------------------------
 
@@ -2139,14 +2254,24 @@ run 'boot_entry_for() { echo 0004; }
 pass "a boot entry another installation made isn't marked for deletion"
 
 new_esp
+# A created entry takes a number neither an entry nor BootOrder names: a
+# stale BootOrder slot (0000 here, with no entry) would otherwise put the
+# untried loader first.
 run 'created=$1/created
-  boot_entry_for() { [[ -f $created ]] && echo 0007 || true; }
+  rm -f "$created"
+  boot_entry_for() { cat "$created" 2>/dev/null || true; }
   findmnt() { echo /dev/nvme0n1p1; }
   lsblk() { case $2 in PKNAME) echo nvme0n1 ;; PARTN) echo 1 ;; esac; }
-  efibootmgr() { touch "$created"; }
-  [[ $(loader_entry) == 0007 ]]
-  [[ $(state_get loader_entry_created) == 1 ]]' || fail "a created entry is marked"
-pass "a boot entry the switch creates is marked as its own"
+  efibootmgr() {
+    if [[ " $* " == *" --create-only "* ]]; then
+      while (($#)); do [[ $1 == --bootnum ]] && echo "$2" >"$created"; shift; done
+    else
+      printf "BootOrder: 0000,0001\nBoot0001* Limine\n"
+    fi
+  }
+  [[ $(loader_entry) == 0002 ]]
+  [[ $(state_get loader_entry_creating) == 0002 && $(state_get loader_entry_created) == 1 ]]' || fail "a created entry takes a free number and is marked"
+pass "a boot entry the switch creates takes a number no entry or BootOrder slot names, and is marked as its own"
 
 MiB=$((1024 * 1024))
 # Measured from what will be written: Limine's 80 MB image of each kernel

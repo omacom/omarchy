@@ -1122,6 +1122,9 @@ gc_images() {
   done
   image=$(state_get backup_image)
   [[ -n $image ]] && keep[$image]=1
+  # The image a switch to systemd-boot proved, for it to go back to.
+  image=$(state_get proved_image)
+  [[ -n $image ]] && keep[$image]=1
   # A pending restore's image, and the live one it replaces, which becomes
   # "Before restore".
   for image in $(kv_get "$STORE/restore/journal" IMAGE) $(kv_get "$STORE/restore/journal" PREVIOUS_IMAGE); do
@@ -1660,12 +1663,12 @@ cmdline) assemble_cmdline "${OMARCHY_BOOT_CMDLINE_ROOT:-/}" ; echo ;;
 prefer) shift; switch_lock; with_lock; check_store; refuse_while_finishing "change the kernel"; cmd_prefer "$@" ;;
 windows) switch_lock; with_lock; cmd_windows ;;
 preferred) preferred_kernel "$([[ ${OMARCHY_BOOT_TEST:-} == "1" ]] && live_root || echo /)" ;;
-secure-check) switch_lock; with_lock; cmd_secure_check ;;
-secure-enable) switch_lock; with_lock; cmd_secure_enable ;;
-secure-disable) switch_lock; with_lock; cmd_secure_disable ;;
+secure-check) switch_lock; with_lock; refuse_while_finishing "turn on Secure Boot"; cmd_secure_check ;;
+secure-enable) switch_lock; with_lock; refuse_while_finishing "turn on Secure Boot"; cmd_secure_enable ;;
+secure-disable) switch_lock; with_lock; refuse_while_finishing "turn off Secure Boot"; cmd_secure_disable ;;
 verify) cmd_verify ;;
 status) cmd_status ;;
-restore-stage) shift; switch_lock; with_lock; cmd_restore_stage "$@" ;;
+restore-stage) shift; switch_lock; with_lock; refuse_while_finishing "restore a snapshot"; cmd_restore_stage "$@" ;;
 restore-cancel) switch_lock; with_lock; cmd_restore_cancel ;;
 restore-commit) switch_lock; with_lock; cmd_restore_commit ;;
 *) die "usage: omarchy-boot-sync sync | import PKGBASE KVER VMLINUZ INITRAMFS | pin NUMBER | windows | verify | status | restore-stage SNAPSHOT|backup | restore-cancel | restore-commit" ;;
