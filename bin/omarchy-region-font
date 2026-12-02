@@ -12,6 +12,11 @@ if [[ ! $region =~ ^[a-z]{2}$ ]]; then
   exit 1
 fi
 
+# Regional defaults seed an unconfigured home; rerunning setup keeps user choices.
+if [[ -e ${XDG_CONFIG_HOME:-$HOME/.config}/fontconfig/fonts.conf ]]; then
+  exit 0
+fi
+
 profile="$OMARCHY_PATH/default/regions/$region"
 if [[ -r $profile/font ]]; then
   font=$(<"$profile/font")

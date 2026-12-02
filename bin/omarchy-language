@@ -141,6 +141,9 @@ seed)
   if [[ -n $font && ! -e $HOME/.config/fontconfig/fonts.conf ]]; then
     OMARCHY_FONT_HEADLESS=1 omarchy-font-set "$font" || echo "Could not set $font, the font for $code" >&2
   fi
+  if [[ $code == "fa" ]]; then
+    omarchy-font-persian --seed on
+  fi
   echo "$code" >"$language_file"
   ;;
 locale)
