@@ -25,6 +25,8 @@ collect_dir() {
 
   [[ -d $dir ]] || return 0
 
+  # find -L counts entries linked in from a dotfiles checkout; a dangling link
+  # isn't a file, so it stays out, as it does in the launcher.
   while IFS= read -r -d '' file; do
     id=${file#"$dir"/}
     id=${id%.desktop}
@@ -41,7 +43,7 @@ collect_dir() {
     [[ $owner == "user" ]] && user_ids[$id]=1
     files+=("$file")
     ids+=("$id")
-  done < <(find "$dir" -type f -name '*.desktop' -print0 2>/dev/null | sort -z)
+  done < <(find -L "$dir" -type f -name '*.desktop' -print0 2>/dev/null | sort -z)
 }
 
 collect_dir "$HOME/.local/share/applications" user

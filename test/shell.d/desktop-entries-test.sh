@@ -33,6 +33,9 @@ entry "$scratch/system/applications/agent.desktop" 'X-Omarchy-Dock-Click=workspa
 entry "$scratch/system/applications/files.desktop" $'NoDisplay=true\nX-Omarchy-Dock-Click=workspace'
 entry "$scratch/ven[dor]*/applications/override.desktop" 'Name=Second packaged copy'
 entry "$HOME/.local/share/applications/user-only.desktop" 'Name=Visible user-only entry'
+entry "$scratch/dotfiles/linked.desktop" 'Name=Visible linked override'
+ln -s "$scratch/dotfiles/linked.desktop" "$HOME/.local/share/applications/linked.desktop"
+entry "$scratch/system/applications/linked.desktop" 'Name=Packaged linked entry'
 
 actual=$(bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy')
 hidden=$(awk -F'\t' '$1 == "hidden" { print $2 }' <<<"$actual")
@@ -45,7 +48,8 @@ clicks=$(awk -F'\t' '$1 == "dock-click" { print $2 " " $3 }' <<<"$actual")
 pass "dock click modes come from X-Omarchy-Dock-Click, with the user's entry winning"
 
 # launcher.hides targets packaged entries; a user entry with the same id
-# replaces one and must stay visible, while a user-only entry is not reported.
+# replaces one and must stay visible, linked in or not, while a user-only
+# entry is not reported.
 overrides=$(awk -F'\t' '$1 == "override" { print $2 }' <<<"$actual")
-[[ $overrides == $'agent\nkde-foo\noverride\nuser-hidden' ]] || fail "user entries replacing packaged ones are not reported once each: $overrides"
-pass "user entries that replace packaged ones are reported once, user-only entries are not"
+[[ $overrides == $'agent\nkde-foo\nlinked\noverride\nuser-hidden' ]] || fail "user entries replacing packaged ones, linked ones included, are not reported once each: $overrides"
+pass "user entries that replace packaged ones are reported once, linked ones included, user-only entries are not"
