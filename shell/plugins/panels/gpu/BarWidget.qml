@@ -7,7 +7,7 @@ BarWidget {
   id: root
   moduleName: "omarchy.gpu"
 
-  readonly property var gpu: root.bar && root.bar.shell ? root.bar.shell.serviceFor("omarchy.gpu") : null
+  readonly property var gpu: root.bar && root.bar.shell ? root.bar.shell.serviceFor(root.moduleName) : null
   readonly property string label: gpu && gpu.label ? gpu.label : ""
   readonly property bool iconOnly: root.bar && root.bar.vertical
 

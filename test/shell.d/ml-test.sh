@@ -393,3 +393,11 @@ const isPlaced = new Function(functionText + '; return isPlaced')()
 assert(isPlaced({layout: {right: [{id: 'local.gpu'}]}}, 'local.gpu'), 'a scoped clone detects its own bar placement')
 assert(!isPlaced({layout: {right: [{id: 'omarchy.gpu'}]}}, 'local.gpu'), 'a removed clone does not keep polling')
 JS
+
+run_node_test <<'JS'
+const fs = require('fs'), vm = require('vm')
+const source = fs.readFileSync(root + '/shell/plugins/panels/gpu/BarWidget.qml', 'utf8')
+const expression = source.match(/readonly property var (?:gpuService|gpu): ([^\n]+)/)[1]
+const state = {moduleName: 'local.gpu', bar: {shell: {serviceFor: id => id === 'local.gpu' ? {label: '45%'} : null}}}
+assertEqual(vm.runInNewContext(expression, {root: state, bar: state.bar}).label, '45%', 'the cloned widget reads its own scoped service')
+JS
