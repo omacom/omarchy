@@ -110,7 +110,9 @@ assert_fires "the JIS + key zooms the Obsidian Flatpak in with Ctrl + ^" \
 # Fcitx never toggles on it (configure --defaults removes it from its keys), so
 # a terminal can always return to direct input first.
 prefix="CTRL + SPACE"
-direct=$'non_consuming\nexec timeout 0.3 fcitx5-remote --check -c'
+# Hyprland masks SIGTERM in io.popen() children, so a bare `timeout` waits
+# forever on a hung fcitx5-remote; the bind needs an unmaskable signal.
+direct=$'non_consuming\nexec timeout -s KILL 0.3 fcitx5-remote --check -c'
 assert_fires "the terminal prefix switches to direct input" "$direct" "$prefix" "com.mitchellh.ghostty" "terminal*"
 assert_fires "the prefix leaves input alone outside terminals" "non_consuming" "$prefix" "chromium" "browser"
 for layout in us kr; do
