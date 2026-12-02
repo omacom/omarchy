@@ -110,7 +110,13 @@ pass "LM Studio removal refuses a pointer aimed at the home directory"
 cat >"$tmp_dir/bin/systemctl" <<'SCRIPT'
 #!/bin/bash
 case "$2" in
-show) printf '%s\n' "${TEST_T3_UNIT:-}" ;;
+show)
+  case "$3" in
+  --property=FragmentPath) printf '%s\n' "${TEST_T3_UNIT:-}" ;;
+  --property=ActiveState) printf '%s\n' "${TEST_T3_ACTIVE:-inactive}" ;;
+  *) exit 2 ;;
+  esac
+  ;;
 disable)
   [[ $* == "--user disable --now t3code.service" ]] || exit 2
   [[ -d $HOME/.t3/runtime && -f $TEST_T3_UNIT ]] || exit 2
@@ -209,6 +215,14 @@ ln -s "$tmp_dir/linked-t3-home" "$HOME/.t3"
 [[ ! -e $TEST_T3_UNIT && ! -L $HOME/.t3 && -d $tmp_dir/linked-t3-home/runtime ]] ||
   fail "T3 Code removal stops a service using a symlinked home and keeps the link target"
 pass "T3 Code removal stops a service using a symlinked home and keeps the link target"
+
+seed_t3_service "$tmp_dir/home/.t3"
+rm -f "$TEST_T3_UNIT"
+TEST_T3_ACTIVE=active "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null 2>&1 &&
+  fail "T3 Code removal must stop if its active service has no unit file"
+[[ -d $HOME/.t3/runtime && ! -s $TEST_LOG ]] ||
+  fail "T3 Code removal preserves the runtime when it cannot inspect the active unit"
+pass "T3 Code removal keeps the runtime when its active unit file is missing"
 
 seed_t3_service "$tmp_dir/home/.t3"
 TEST_T3_STOP_FAIL=1 "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null 2>&1 &&

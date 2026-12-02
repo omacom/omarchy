@@ -15,6 +15,12 @@ fragment=$(systemctl --user show --property=FragmentPath --value "$unit" 2>/dev/
 if [[ -n $fragment ]]; then
   unit_file=$fragment
 fi
+if [[ ! -f $fragment ]] &&
+  active_state=$(systemctl --user show --property=ActiveState --value "$unit" 2>/dev/null) &&
+  [[ -n $active_state && $active_state != "inactive" && $active_state != "failed" ]]; then
+  echo "Could not verify the running T3 Code service because its unit file is missing. Check the service before removing T3 Code." >&2
+  exit 1
+fi
 owned_unit=false
 
 # T3 installs into the user manager's unit path, which can differ from this shell's XDG config.
