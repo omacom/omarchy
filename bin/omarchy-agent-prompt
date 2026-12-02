@@ -44,10 +44,6 @@ if [[ $from_clipboard == "true" ]]; then
     echo "--clipboard cannot be combined with another prompt source" >&2
     exit 1
   fi
-  if ! omarchy-cmd-present wl-paste; then
-    echo "wl-paste is required for --clipboard" >&2
-    exit 1
-  fi
   if ! prompt=$(wl-paste --no-newline --type text); then
     echo "Unable to read clipboard" >&2
     exit 1
@@ -77,8 +73,8 @@ if [[ $from_clipboard == "true" ]]; then
 fi
 
 args=()
-[[ $inline == true ]] && args+=(--inline)
-if [[ $from_stdin == true ]]; then
+[[ $inline == "true" ]] && args+=(--inline)
+if [[ $from_stdin == "true" ]]; then
   exec omarchy-agent ${args[@]+"${args[@]}"} --prompt-fd 3 3<<<"$prompt"
 fi
 exec omarchy-agent ${args[@]+"${args[@]}"} --prompt "$prompt"
