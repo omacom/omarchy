@@ -65,7 +65,7 @@ new_machine() {
 sync_boot() {
   env PATH="$test_tmp/bin:$PATH" UKIFY_LOG="$test_tmp/ukify.log" OMARCHY_BOOT_TEST=1 \
     OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
-    OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" \
+    OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_SWITCH_LOCK="$test_tmp/switch.lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" \
     OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" \
     "$@" bash "$ROOT/bin/omarchy-boot-sync" sync >>"$test_tmp/sync.log" 2>&1 ||
     fail "the sync runs" "$(cat "$test_tmp/sync.log")"
@@ -414,7 +414,7 @@ chmod +x "$test_tmp/bin/sudo" "$test_tmp/bin/bootctl" "$test_tmp/bin/omarchy-boo
 mkdir -p "$test_tmp/other-esp"
 printf '#!/bin/bash\nprintf "%%s\\t%%s\\n" "$TEST_OTHER_ESP" "$TEST_ESP"\n' >"$test_tmp/bin/omarchy-boot-partitions"
 chmod +x "$test_tmp/bin/omarchy-boot-partitions"
-env PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_BOOT_STORE="$test_tmp/store" TEST_ESP="$test_tmp/esp" TEST_OTHER_ESP="$test_tmp/other-esp" \
+env PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" TEST_ESP="$test_tmp/esp" TEST_OTHER_ESP="$test_tmp/other-esp" \
   BOOTCTL_LOG="$test_tmp/bootctl.log" "$ROOT/bin/omarchy-snapshot" boot 12 >/dev/null ||
   fail "omarchy snapshot boot works with Type 1 entry"
 rm -f "$test_tmp/bin/omarchy-boot-partitions"
@@ -745,3 +745,200 @@ options root=UUID=1 rw foo--bar lockdown=integrity iommu.passthrough=0 intel_iom
 CONF
 run_sb_sync verify >/dev/null || fail "verify ignores -- embedded in a token and trailing --"
 pass "Secure Boot sync places switches before -- and verify enforces kernel-side switches"
+
+# While a switch to systemd-boot is under way, a sync takes the switch's lock
+# first, lets it put Limine's route back before anything is published, and
+# hands it the new image after. The switch's own syncs do neither.
+new_machine
+printf '#!/bin/bash\necho "$* ${OMARCHY_BOOT_SYNC_HELD:-} $(sed -n "s/^default //p" "%s/esp/loader/loader.conf" 2>/dev/null)" >>"%s/switch.log"\n' "$test_tmp" "$test_tmp" >"$test_tmp/bin/omarchy-boot-switch"
+chmod +x "$test_tmp/bin/omarchy-boot-switch"
+rm -f "$test_tmp/switch.log"
+printf 'format=2\nphase=switching\n' >"$test_tmp/store/state"
+sync_boot env OMARCHY_BOOT_SWITCH_LOCK="$test_tmp/switch.lock"
+# Both are told the sync holds its lock, so neither publishes again.
+[[ $(sed -n 1p "$test_tmp/switch.log") == "withhold 1 " && $(sed -n 2p "$test_tmp/switch.log") == "retrial 1 $(file_of live)" ]] ||
+  fail "a sync during a switch withholds before it publishes and hands over after" "$(cat "$test_tmp/switch.log")"
+rm -f "$test_tmp/switch.log"
+sync_boot env OMARCHY_BOOT_TRANSITION=1 OMARCHY_BOOT_SWITCH_LOCK="$test_tmp/switch.lock"
+[[ $(wc -l <"$test_tmp/switch.log") == 2 ]] || fail "the switch's own syncs still ask, without the lock"
+rm -f "$test_tmp/switch.log"
+echo phase=active >"$test_tmp/store/state"
+sync_boot
+[[ ! -e $test_tmp/switch.log ]] || fail "a finished switch has no generation to check"
+rm "$test_tmp/bin/omarchy-boot-switch"
+pass "a sync during a switch to systemd-boot withholds a new live image until the switch has put Limine's route back"
+
+# Until a switch finishes, the default is the image it proved: its own file,
+# never rebuilt or pruned here, while a new image is published beside it.
+new_machine
+printf '#!/bin/bash\nexit 0\n' >"$test_tmp/bin/omarchy-boot-switch"
+chmod +x "$test_tmp/bin/omarchy-boot-switch"
+sync_boot
+proved=omarchy-$ns-proved-0123456789ab.efi
+printf 'proved bytes\n' >"$test_tmp/esp/EFI/Linux/$proved"
+printf 'format=2\nphase=promoted\nproved_file=%s\n' "$proved" >"$test_tmp/store/state"
+add_image newer linux-omarchy 7.2
+ln -sfn ../images/newer "$test_tmp/store/current/linux-omarchy"
+sync_boot
+[[ $(<"$test_tmp/esp/loader/loader.conf") == "default $proved" && $(<"$test_tmp/esp/EFI/Linux/$proved") == "proved bytes" ]] ||
+  fail "the proved image stays the default, byte for byte" "$(cat "$test_tmp/esp/loader/loader.conf")"
+[[ -s $test_tmp/esp/EFI/Linux/$(file_of newer) ]] || fail "the new image is published beside it"
+rm "$test_tmp/bin/omarchy-boot-switch"
+pass "until a switch finishes, its proved image stays the default, untouched, and a new one waits beside it"
+
+# From the switch's package handoff until it finishes, a different live image
+# isn't published: the image that booted is the only one.
+new_machine
+printf '#!/bin/bash\nexit 0\n' >"$test_tmp/bin/omarchy-boot-switch"
+chmod +x "$test_tmp/bin/omarchy-boot-switch"
+sync_boot
+key=$(env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1 OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
+  OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" bash "$ROOT/bin/omarchy-boot-sync" generation | cut -d' ' -f2)
+printf 'format=2\nphase=promoted\ncleanup_step=handoff\nproved_key=%s\n' "$key" >"$test_tmp/store/state"
+sync_boot
+add_image newer linux-omarchy 7.2
+ln -sfn ../images/newer "$test_tmp/store/current/linux-omarchy"
+out=$(env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1 OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
+  OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" \
+  bash "$ROOT/bin/omarchy-boot-sync" sync 2>&1) && fail "a sync during the handoff window publishes nothing new"
+[[ $out == *"reboot first"* && ! -e $test_tmp/esp/EFI/Linux/$(file_of newer) ]] || fail "the refusal says to reboot first, and the new image isn't published" "$out"
+# Neither does anything import or prefer another image in that window, until
+# the finished switch has tidied: an import would move the live image before
+# the sync refused it.
+bs() {
+  env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1 OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
+    OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" \
+    OMARCHY_BOOT_CMDLINE_ROOT="$test_tmp/top/@" bash "$ROOT/bin/omarchy-boot-sync" "$@"
+}
+before=$(readlink "$test_tmp/store/current/linux-omarchy")
+printf 'k\n' >"$test_tmp/vmlinuz"; printf 'i\n' >"$test_tmp/initramfs"
+out=$(bs import linux-omarchy 7.3 "$test_tmp/vmlinuz" "$test_tmp/initramfs" 2>&1) && fail "an import during the handoff window is refused"
+[[ $out == *"reboot first"* && $(readlink "$test_tmp/store/current/linux-omarchy") == "$before" ]] || fail "and the live image doesn't move" "$out"
+out=$(bs prefer linux-omarchy 2>&1) && fail "a kernel preference during the handoff window is refused"
+[[ $out == *"reboot first"* ]] || fail "the preference refusal says to reboot first" "$out"
+printf 'format=2\nphase=active\ncleanup_step=retired\nproved_key=%s\n' "$key" >"$test_tmp/store/state"
+bs import linux-omarchy 7.3 "$test_tmp/vmlinuz" "$test_tmp/initramfs" >/dev/null 2>&1 && fail "an import before the finished switch has tidied is refused"
+printf 'format=2\nphase=active\ncleanup_step=retired\ntidy=1\n' >"$test_tmp/store/state"
+mkdir -p "$test_tmp/top/@/etc/kernel"; echo "root=UUID=x rw" >"$test_tmp/top/@/etc/kernel/cmdline"
+out=$(bs import linux-omarchy 7.3 "$test_tmp/vmlinuz" "$test_tmp/initramfs" 2>&1) || fail "an import after the switch has tidied runs" "$out"
+rm "$test_tmp/bin/omarchy-boot-switch"
+pass "between the switch's handoff and its end, boot-sync refuses to publish a different live image"
+
+# Every image's digest is journaled before it is published, for a rolled-back
+# switch to recognise it by its bytes; pruning drops the journal with it.
+new_machine
+sync_boot
+live=$(file_of live)
+[[ $(<"$test_tmp/store/published/$live.sha") == "$(sha256sum "$test_tmp/esp/EFI/Linux/$live" | cut -d' ' -f1)" ]] || fail "the published image's digest is journaled" "$(ls "$test_tmp/store/published")"
+grep -n 'published/$(basename "$out").sha' "$ROOT/bin/omarchy-boot-sync" | cut -d: -f1 >"$test_tmp/sha-line"
+grep -n 'cp "$work/uki.efi" "$out.new"' "$ROOT/bin/omarchy-boot-sync" | cut -d: -f1 >"$test_tmp/cp-line"
+(($(<"$test_tmp/sha-line") < $(<"$test_tmp/cp-line"))) || fail "the digest is journaled before the image is written"
+pass "boot-sync journals each image's digest before publishing it"
+
+# The journal is committed and flushed before the image is renamed, naming
+# both the version being replaced and the one replacing it; after the rename
+# it names the one in place. A cut on either side leaves a file it names.
+new_machine
+sync_boot
+live=$(file_of live)
+old=$(sha256sum "$test_tmp/esp/EFI/Linux/$live" | cut -d' ' -f1)
+add_snapshot "$test_tmp/top/@" 1 live
+cp "$test_tmp/bin/ukify" "$test_tmp/ukify.constant"
+# Every build its own bytes, so the version replaced and the one replacing
+# it differ.
+sed -i 's/^printf .uki.n. >"$out"$/date +%s%N >"$out"/' "$test_tmp/bin/ukify"
+printf '#!/bin/bash\necho "$*" >>"$SYNC_LOG"\nif [[ -n ${CUT_AT:-} && "$*" == *"$CUT_AT" ]]; then kill -9 $PPID; exit 1; fi\nexec /usr/bin/sync "$@"\n' >"$test_tmp/bin/sync"
+chmod +x "$test_tmp/bin/sync"
+cut_sync() {
+  : >"$test_tmp/sync-calls"
+  env PATH="$test_tmp/bin:$PATH" SYNC_LOG="$test_tmp/sync-calls" CUT_AT="$1" UKIFY_LOG="$test_tmp/ukify.log" OMARCHY_BOOT_TEST=1 \
+    OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
+    OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_SWITCH_LOCK="$test_tmp/switch.lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" \
+    OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" bash "$ROOT/bin/omarchy-boot-sync" sync >/dev/null 2>&1 || true
+}
+cut_sync ".efi.new"
+[[ -f $test_tmp/esp/EFI/Linux/$live.new ]] || fail "the cut came before the rename" "$(cat "$test_tmp/sync-calls")"
+new=$(sha256sum "$test_tmp/esp/EFI/Linux/$live.new" | cut -d' ' -f1)
+[[ $new != "$old" ]] || fail "the new build differs from the published one"
+grep -qx "$new" "$test_tmp/store/published/$live.sha" && grep -qx "$old" "$test_tmp/store/published/$live.sha" ||
+  fail "before the rename the journal names both versions" "$(cat "$test_tmp/store/published/$live.sha")"
+[[ $(grep -n "$live.sha.new" "$test_tmp/sync-calls" | head -1 | cut -d: -f1) -lt $(grep -n "$live.new" "$test_tmp/sync-calls" | grep -v sha | head -1 | cut -d: -f1) ]] ||
+  fail "the journal is flushed before the image is written" "$(cat "$test_tmp/sync-calls")"
+cut_sync "/esp/EFI/Linux"
+grep -qx "$(sha256sum "$test_tmp/esp/EFI/Linux/$live" | cut -d' ' -f1)" "$test_tmp/store/published/$live.sha" || fail "after the rename the journal names the image in place"
+rm "$test_tmp/bin/sync"
+mv "$test_tmp/ukify.constant" "$test_tmp/bin/ukify"
+pass "a cut on either side of an image's rename leaves a journal that names it"
+
+# A cut after the recovery rebuild's staging copy was flushed leaves it on a
+# tight ESP: the next sync counts that copy toward the room it needs, so an
+# ESP with 276 MB free and an 80 MB image, which fit before the cut, still
+# completes.
+new_machine
+cp "$test_tmp/bin/ukify" "$test_tmp/ukify.constant"
+sed -i 's/^printf .uki.n. >"$out"$/date +%s%N >"$out"; truncate -s 80M "$out"/' "$test_tmp/bin/ukify"
+# Free space on the ESP: a capacity less what its files take.
+printf '#!/bin/bash\nif [[ " $* " == *" %s/esp"* ]]; then echo Avail; echo $(( $(cat %s/esp-capacity) - $(du -sb --apparent-size %s/esp | cut -f1) )); else exec /usr/bin/df "$@"; fi\n' "$test_tmp" "$test_tmp" "$test_tmp" >"$test_tmp/bin/df"
+chmod +x "$test_tmp/bin/df"
+echo $(( $(du -sb --apparent-size "$test_tmp/esp" | cut -f1) + 276 * 1024 * 1024 )) >"$test_tmp/esp-capacity"
+sync_boot
+live=$(file_of live)
+cp --sparse=always "$test_tmp/esp/EFI/Linux/$live" "$test_tmp/esp/EFI/Linux/omarchy-$ns-proved-000000000000.efi"
+printf 'proved_file=omarchy-%s-proved-000000000000.efi\n' "$ns" >"$test_tmp/store/state"
+add_snapshot "$test_tmp/top/@" 1 live
+printf '#!/bin/bash\nif [[ -n ${CUT_AT:-} && "$*" == *"$CUT_AT" ]]; then kill -9 $PPID; exit 1; fi\nexec /usr/bin/sync "$@"\n' >"$test_tmp/bin/sync"
+chmod +x "$test_tmp/bin/sync"
+cut_sync ".efi.new"
+[[ -f $test_tmp/esp/EFI/Linux/$live.new ]] || fail "the cut left the staging copy"
+rm "$test_tmp/bin/sync"
+sync_boot
+[[ ! -e $test_tmp/esp/EFI/Linux/$live.new ]] && grep -q "^snapshot-1	" "$test_tmp/store/entries" || fail "the next sync completes the recovery write" "$(tail -3 "$test_tmp/sync.log")"
+rm "$test_tmp/bin/df" "$test_tmp/esp-capacity"
+mv "$test_tmp/ukify.constant" "$test_tmp/bin/ukify"
+pass "a recovery write cut after its staging copy was flushed completes at the next sync on an ESP it fit before"
+
+# A switch's recovery snapshot stays published beyond the profile cap.
+new_machine
+for n in 1 2 3; do add_snapshot "$test_tmp/top/@" "$n" live; done
+printf 'recovery_snapshot=1\n' >"$test_tmp/store/state"
+sync_boot env OMARCHY_BOOT_MAX_SNAPSHOTS=2
+grep -q '^snapshot-1	' "$test_tmp/store/entries" && grep -q '^snapshot-3	' "$test_tmp/store/entries" || fail "the recovery snapshot is published beyond the cap" "$(cat "$test_tmp/store/entries")"
+pass "a switch's recovery snapshot stays published whatever the profile cap"
+
+# The generation changes with what goes into the image under the same name.
+new_machine
+gen() {
+  env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1 OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
+    OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" \
+    bash "$ROOT/bin/omarchy-boot-sync" generation
+}
+first=$(gen)
+[[ ${first%% *} == "$(file_of live)" ]] || fail "the generation names the live image" "$first"
+mkdir -p "$test_tmp/dtbs"; echo tree >"$test_tmp/dtbs/a.dtb"
+echo "DeviceTree=$test_tmp/dtbs/a.dtb" >"$test_tmp/uki.conf"
+[[ $(gen) != "$first" ]] || fail "a device tree changes the generation"
+rm -f "$test_tmp/uki.conf"
+echo stub-a >"$test_tmp/stub"
+first=$(OMARCHY_BOOT_STUB="$test_tmp/stub" gen)
+echo stub-b >"$test_tmp/stub"
+[[ $(OMARCHY_BOOT_STUB="$test_tmp/stub" gen) != "$first" ]] || fail "a new stub changes the generation"
+# And the publication: the same inputs decide when the image is rebuilt.
+sync_boot env OMARCHY_BOOT_STUB="$test_tmp/stub"
+before=$(builds)
+echo stub-c >"$test_tmp/stub"
+sync_boot env OMARCHY_BOOT_STUB="$test_tmp/stub"
+(($(builds) > before)) || fail "a new stub rebuilds the published image"
+pass "the generation and the publication cover the same inputs, the stub included, not only the image's name"
+
+# The snapshot entries' command line is checked before a switch commits.
+check_cmdline() {
+  env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1 OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" \
+    bash "$ROOT/bin/omarchy-boot-sync" check-snapshot-cmdline >/dev/null 2>&1
+}
+new_machine
+check_cmdline || fail "a subvol= command line builds snapshot entries"
+sed -i 's/^CMDLINE=.*/CMDLINE=root=UUID=1 rootflags=subvolid=256 rw/' "$test_tmp/store/images/live/manifest"
+! check_cmdline || fail "a subvolid= command line fails the check"
+sed -i 's/^CMDLINE=.*/CMDLINE=root=UUID=1 rw/' "$test_tmp/store/images/live/manifest"
+! check_cmdline || fail "a command line without rootflags=subvol= fails the check"
+pass "a command line snapshot entries can't be built from fails before the switch commits"

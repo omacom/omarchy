@@ -4,7 +4,8 @@
 # omarchy:hidden=true
 
 # Runs once per login from omarchy-boot-notify.service. The root side
-# (omarchy-boot-switch confirm, at boot) leaves a notice in the boot store;
+# (omarchy-boot-switch confirm, at boot) leaves a notice in the boot store, or,
+# for a switch that went back to Limine and took the store with it, beside it;
 # this shows each notice once per user. Booted into a snapshot, it offers the
 # restore.
 
@@ -12,12 +13,19 @@ set -euo pipefail
 
 STORE=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}
 PROC_CMDLINE=${OMARCHY_PROC_CMDLINE:-/proc/cmdline}
+NOTICE_FILE=${OMARCHY_BOOT_NOTICE:-/var/lib/omarchy/boot-notice}
 seen_file=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/boot-notice-seen
+switch_seen_file=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/boot-switch-notice-seen
 
 # Empty, not a failure, where there is no boot store yet (a Limine machine).
 state_get() {
   [[ -f $STORE/state ]] || return 0
   sed -n "s/^$1=//p" "$STORE/state" | tail -1
+}
+
+outcome_get() {
+  [[ -f $NOTICE_FILE ]] || return 0
+  sed -n "s/^$1=//p" "$NOTICE_FILE" | tail -1
 }
 
 # omarchy-boot-confirm, a system service this user unit can't be ordered
@@ -36,8 +44,10 @@ done
 
 snapshot=$(sed -n 's#.*rootflags=[^ ]*subvol=[^ ,]*/\.snapshots/\([0-9]*\)/snapshot.*#\1#p' "$PROC_CMDLINE")
 notice_id=$(state_get notice_id)
+outcome_id=$(outcome_get notice_id)
 
-[[ -n $snapshot || (-n $notice_id && $(cat "$seen_file" 2>/dev/null) != "$notice_id") ]] || exit 0
+[[ -n $snapshot || (-n $notice_id && $(cat "$seen_file" 2>/dev/null) != "$notice_id") ||
+  (-n $outcome_id && $(cat "$switch_seen_file" 2>/dev/null) != "$outcome_id") ]] || exit 0
 
 omarchy-notification-wait || true
 
@@ -50,18 +60,29 @@ fi
 if [[ -n $notice_id && $(cat "$seen_file" 2>/dev/null) != "$notice_id" ]]; then
   arg=$(state_get notice_arg) title="" body=""
   case $(state_get notice_key) in
-  trialUp) title=$(omarchy-i18n boot.notice.trialUp.title) body=$(omarchy-i18n boot.notice.trialUp.body) ;;
-  trialFailed) title=$(omarchy-i18n boot.notice.trialFailed.title) body=$(omarchy-i18n boot.notice.trialFailed.body) ;;
-  firmwareKeptLimine) title=$(omarchy-i18n boot.notice.firmwareKeptLimine.title) body=$(omarchy-i18n boot.notice.firmwareKeptLimine.body) ;;
   restored) title=$(omarchy-i18n boot.notice.restored.title "$arg") body=$(omarchy-i18n boot.notice.restored.body) ;;
   restoreFailed) title=$(omarchy-i18n boot.notice.restoreFailed.title) body=$(omarchy-i18n boot.notice.restoreFailed.body "$arg") ;;
-  finishNoPackage) title=$(omarchy-i18n boot.notice.finishNoPackage.title) body=$(omarchy-i18n boot.notice.finishNoPackage.body) ;;
-  finishInstallFailed) title=$(omarchy-i18n boot.notice.finishInstallFailed.title) body=$(omarchy-i18n boot.notice.finishInstallFailed.body) ;;
-  finishInterrupted) title=$(omarchy-i18n boot.notice.finishInterrupted.title) body=$(omarchy-i18n boot.notice.finishInterrupted.body) ;;
-  finishNoRecoveryEntry) title=$(omarchy-i18n boot.notice.finishNoRecoveryEntry.title) body=$(omarchy-i18n boot.notice.finishNoRecoveryEntry.body "$arg") ;;
-  switched) title=$(omarchy-i18n boot.notice.switched.title) body=$(omarchy-i18n boot.notice.switched.body) ;;
   esac
   [[ -z $title ]] || omarchy-notification-send -g "󰋊" "$title" "$body"
   mkdir -p "$(dirname "$seen_file")"
   echo "$notice_id" >"$seen_file"
+fi
+
+# The switch to systemd-boot went back to Limine: why, and a way to report it
+# with the attempt's own journal.
+if [[ -n $outcome_id && $(cat "$switch_seen_file" 2>/dev/null) != "$outcome_id" ]]; then
+  case $(outcome_get notice_reason) in
+  failedUnit) body=$(omarchy-i18n boot.notice.backOnLimine.failedUnit "$(outcome_get notice_arg)") ;;
+  emergency) body=$(omarchy-i18n boot.notice.backOnLimine.emergency) ;;
+  neverReached) body=$(omarchy-i18n boot.notice.backOnLimine.neverReached) ;;
+  firmwareChoseLimine) body=$(omarchy-i18n boot.notice.backOnLimine.firmwareChoseLimine) ;;
+  *) body=$(omarchy-i18n boot.notice.backOnLimine.noDetails) ;;
+  esac
+  attempt=$(outcome_get notice_boot)
+  report=(omarchy-launch-floating-terminal-with-presentation omarchy-debug)
+  [[ $attempt =~ ^[0-9a-f]{32}$ ]] && report+=(--boot "$attempt")
+  omarchy-notification-send -u critical -g "󰋊" "$(omarchy-i18n boot.notice.backOnLimine.title)" "$body" \
+    --action "$(omarchy-i18n boot.notice.backOnLimine.report)" "${report[@]}"
+  mkdir -p "$(dirname "$switch_seen_file")"
+  echo "$outcome_id" >"$switch_seen_file"
 fi

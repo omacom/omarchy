@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Build and publish the boot images systemd-boot starts, with a menu entry per snapshot
-# omarchy:args=sync | import PKGBASE KVER VMLINUZ INITRAMFS | pin NUMBER | prefer PKGBASE | preferred | windows | cmdline | verify | status | restore-stage SNAPSHOT|backup | restore-commit | restore-cancel
+# omarchy:args=sync | import PKGBASE KVER VMLINUZ INITRAMFS | pin NUMBER | prefer PKGBASE | preferred | windows | cmdline | verify | generation | check-snapshot-cmdline | status | restore-stage SNAPSHOT|backup | restore-commit | restore-cancel
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -24,7 +24,7 @@
 # A snapshot is pinned to the boot image current when it was taken, so rolling
 # back from a broken kernel, initramfs or command line change boots the old
 # ones. Snapshots taken before the machine switched to systemd-boot have no pin
-# and are not offered; omarchy-boot-switch deletes them when it finishes.
+# and are not offered; omarchy-boot-switch deletes Limine's when it finishes.
 
 set -euo pipefail
 
@@ -406,12 +406,20 @@ info_field() {
 # Snapshot numbers with a pin whose image still exists, newest first.
 bootable_snapshots() {
   local dir num image
-  for dir in "$(snapshots_dir)"/*/; do
-    num=$(basename "$dir")
-    [[ $num =~ ^[0-9]+$ && -f $dir/omarchy-boot-image && -d $dir/snapshot ]] || continue
-    image=$(<"$dir/omarchy-boot-image")
-    [[ -d $(image_dir "$image") ]] && echo "$num"
-  done | sort -rn | head -n "$MAX_SNAPSHOTS"
+  {
+    for dir in "$(snapshots_dir)"/*/; do
+      num=$(basename "$dir")
+      [[ $num =~ ^[0-9]+$ && -f $dir/omarchy-boot-image && -d $dir/snapshot ]] || continue
+      image=$(<"$dir/omarchy-boot-image")
+      [[ -d $(image_dir "$image") ]] && echo "$num"
+    done | sort -rn | head -n "$MAX_SNAPSHOTS"
+    # A switch's recovery snapshot stays published whatever the cap.
+    num=$(state_get recovery_snapshot)
+    if [[ -n $num && -f $(snapshots_dir)/$num/omarchy-boot-image && -d $(snapshots_dir)/$num/snapshot ]]; then
+      image=$(<"$(snapshots_dir)/$num/omarchy-boot-image")
+      [[ -d $(image_dir "$image") ]] && echo "$num"
+    fi
+  } | sort -rnu
 }
 
 snapshot_details() {
@@ -507,13 +515,30 @@ build_uki() {
   # Stage beside the old file and rename over it, so a crash never leaves a
   # half-written image as the entry the machine boots.
   local free need
+  # A staging copy of this file a cut left behind is this write's own, and
+  # its room counts toward the space the write needs.
+  rm -f "$out.new"
   free=$(df --output=avail -B1 "$BOOT" | tail -1)
   need=$(($(stat -c %s "$work/uki.efi") + 8 * 1024 * 1024))
   ((free > need)) || die "$BOOT has $((free / 1024 / 1024)) MB free, $((need / 1024 / 1024)) MB needed; keeping the published images"
+  # Every version the file may be from here on, committed before it changes:
+  # the one it replaces and the one replacing it. A switch rolled back after
+  # a cut on either side of the rename recognises it by its bytes.
+  local published_sha
+  published_sha=$STORE/published/$(basename "$out").sha
+  mkdir -p "$STORE/published"
+  { sha256sum <"$work/uki.efi" | cut -d' ' -f1; [[ ! -f $out ]] || sha256sum <"$out" | cut -d' ' -f1; } >"$published_sha.new"
+  sync "$published_sha.new"
+  mv -f "$published_sha.new" "$published_sha"
+  sync "$STORE/published"
   cp "$work/uki.efi" "$out.new"
   sync "$out.new"
   mv -f "$out.new" "$out"
   sync "$(dirname "$out")"
+  sha256sum <"$out" | cut -d' ' -f1 >"$published_sha.new"
+  sync "$published_sha.new"
+  mv -f "$published_sha.new" "$published_sha"
+  sync "$STORE/published"
   rm -rf "$work"
   BUILD_WORK=""
 }
@@ -772,7 +797,7 @@ render_secure_boot_entries() {
       if [[ -n $cur_default && $(basename "$file") == "${cur_default%%@*}" ]]; then
         continue
       fi
-      rm -f "$file" "$STORE/published/$(basename "$file").key"
+      rm -f "$file" "$STORE/published/$(basename "$file").key" "$STORE/published/$(basename "$file").sha"
       log "removed $(basename "$file")"
     done
     gc_images
@@ -795,6 +820,18 @@ cmd_sync() {
   local entries=()
   ns=$(namespace)
   prune_current "$(live_root)"
+  # From the switch's package handoff until it finishes, the image that booted
+  # is the only one: a different live image isn't published.
+  if switch_finishing; then
+    local frozen
+    frozen=$(live_generation_key "$(current_image "$(preferred_kernel "$(live_root)")")")
+    [[ -z $frozen || $frozen == "$(state_get proved_key)" ]] ||
+      die "the switch to systemd-boot is finishing; reboot first, and the new boot image is published after"
+  fi
+  # Limine's route goes back first when the live image is about to change.
+  if switch_pending && [[ -z ${OMARCHY_BOOT_SWITCH_SYNC:-} ]]; then
+    OMARCHY_BOOT_SYNC_HELD=1 omarchy-boot-switch withhold || die "the switch to systemd-boot couldn't take its untried image out of the boot order; keeping the published images"
+  fi
   preferred=$(preferred_kernel "$(live_root)")
 
   # The live system: one profile per installed kernel with a stored image.
@@ -857,14 +894,7 @@ cmd_sync() {
     local sorted key
     sorted=$(printf '%s' "${profiles[$image]}" | sort -t$'\x1f' -k4,4nr)
     file=omarchy-$ns-$image.efi
-    key=$(
-      {
-        echo "format=$FORMAT signing=$(state_get signing)"
-        cat "$(image_dir "$image")/manifest"
-        echo "$sorted"
-        uki_inputs
-      } | sha256sum | cut -c1-64
-    )
+    key=$( { image_inputs "$image"; echo "$sorted"; } | sha256sum | cut -c1-64)
     if [[ ! -s $BOOT/EFI/Linux/$file || $(cat "$STORE/published/$file.key" 2>/dev/null) != "$key" ]]; then
       build_uki "$image" "$sorted" "$BOOT/EFI/Linux/$file"
       echo "$key" >"$STORE/published/$file.key"
@@ -881,6 +911,12 @@ cmd_sync() {
     done <<<"$sorted"
   done
 
+  # So does the proved image of a switch to systemd-boot that hasn't
+  # finished: its own file, never rebuilt here.
+  local proved
+  proved=$(state_get proved_file)
+  [[ -z $proved ]] || wanted[$proved]=1
+
   # The entry a pending one-shot boot points at stays until it has booted.
   local oneshot
   oneshot=$(efivar_string LoaderEntryOneShot)
@@ -889,7 +925,7 @@ cmd_sync() {
   for file in "$BOOT"/EFI/Linux/omarchy-"$ns"-*.efi "$BOOT"/EFI/Linux/omarchy-"$ns"-*.efi.new; do
     [[ -e $file ]] || continue
     if [[ -z ${wanted[$(basename "$file")]:-} ]]; then
-      rm -f "$file" "$STORE/published/$(basename "$file").key"
+      rm -f "$file" "$STORE/published/$(basename "$file").key" "$STORE/published/$(basename "$file").sha"
       log "removed $(basename "$file")"
     fi
   done
@@ -943,6 +979,9 @@ cmd_sync() {
   fi
 
   gc_images
+  if switch_pending && [[ -z ${OMARCHY_BOOT_SWITCH_SYNC:-} ]]; then
+    OMARCHY_BOOT_SYNC_HELD=1 omarchy-boot-switch retrial || log "the switch to systemd-boot arms its trial of the new image at the next boot" >&2
+  fi
 }
 
 # The published entry id for a profile id (omarchy-restore, snapshot-12, ...).
@@ -961,7 +1000,13 @@ efivar_string() {
 # OMARCHY_BOOT_DEFER_DEFAULT=1 leaves loader.conf alone and records the
 # default in the store, for the reset to write after activating the root.
 set_loader_default() {
-  local conf=$ESP/loader/loader.conf tmp
+  local conf=$ESP/loader/loader.conf tmp proved
+  # Until a switch to systemd-boot finishes, the default is the image it
+  # proved; a new one is a candidate beside it.
+  proved=$(state_get proved_file)
+  if [[ -n $proved && -s $BOOT/EFI/Linux/$proved ]]; then
+    set -- "$proved"
+  fi
   if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} == "1" ]]; then
     echo "$1" >"$STORE/pending-default"
     return 0
@@ -1526,21 +1571,102 @@ cmd_secure_disable() {
   gc_images
 }
 
+# Every image's snapshot entry command line, built the way cmd_sync builds
+# them, so a command line they can't come from fails before a switch commits.
+cmd_check_snapshot_cmdline() {
+  check_store
+  local link image
+  for link in "$STORE"/current/*; do
+    [[ -L $link ]] || continue
+    image=$(basename "$(readlink "$link")")
+    cmdline_with_subvol "$(cmdline_without "$(image_get "$image" CMDLINE)" resume) noresume" "@/.snapshots/0/snapshot" >/dev/null
+  done
+}
+
+# A switch to systemd-boot that hasn't finished yet trials every new live
+# image before the boot order may start it.
+switch_pending() {
+  [[ $(state_get format) == "2" && $(state_get phase) =~ ^(switching|promoted)$ ]]
+}
+
+# From the switch's package handoff until the finished switch has tidied, the
+# image that booted is the only one: nothing imports, prefers or publishes
+# another.
+switch_finishing() {
+  [[ $(state_get format) == "2" && -n $(state_get cleanup_step) ]] || return 1
+  case $(state_get phase) in
+  promoted) return 0 ;;
+  active) [[ -z $(state_get tidy) ]] ;;
+  *) return 1 ;;
+  esac
+}
+
+refuse_while_finishing() {
+  ! switch_finishing || die "the switch to systemd-boot is finishing; reboot first, then $1"
+}
+
+# Its lock comes before this one, so every path that publishes takes it first,
+# before reading the phase: a switch can start or move on between a read and
+# the publish. A holder of it (the switch itself, and what its rebuilds and
+# pacman run) exports OMARCHY_BOOT_TRANSITION and isn't waited for.
+switch_lock() {
+  [[ -z ${OMARCHY_BOOT_TRANSITION:-} ]] || return 0
+  # Tests run unprivileged and name a lock of their own when they need one.
+  [[ ${OMARCHY_BOOT_TEST:-} != "1" || -n ${OMARCHY_BOOT_SWITCH_LOCK:-} ]] || return 0
+  exec 8>"${OMARCHY_BOOT_SWITCH_LOCK:-/run/omarchy-boot-switch.lock}"
+  flock -w "${OMARCHY_BOOT_LOCK_WAIT:-600}" 8 || die "the switch to systemd-boot is busy"
+  export OMARCHY_BOOT_TRANSITION=1
+  SWITCH_LOCKED=1
+}
+
+# The live entry loader.conf will start, and a key over everything that goes
+# into it besides its name: the manifest (kernel, initramfs, command line),
+# the stub, the device trees and hardware IDs, and signing.
+live_generation() {
+  local preferred image
+  check_store
+  mount_top
+  preferred=$(preferred_kernel "$(live_root)")
+  image=$(current_image "$preferred")
+  [[ -n $image ]] || return 0
+  printf 'omarchy-%s-%s.efi %s\n' "$(namespace)" "$image" "$(live_generation_key "$image")"
+}
+
+live_generation_key() {
+  [[ -n $1 ]] || return 0
+  image_inputs "$1" | sha256sum | cut -c1-64
+}
+
+# Everything that goes into an image besides its profiles: the manifest
+# (kernel, initramfs, command line), signing, the stub, the device trees and
+# hardware IDs. The publication key and the switch's generation key both come
+# from it, so a change either sees, the other does too.
+image_inputs() {
+  local stub=/usr/lib/systemd/boot/efi/linuxx64.efi.stub
+  omarchy-hw-aarch64 && stub=/usr/lib/systemd/boot/efi/linuxaa64.efi.stub
+  echo "format=$FORMAT signing=$(state_get signing) image=$1"
+  cat "$(image_dir "$1")/manifest"
+  uki_inputs
+  sha256sum <"${OMARCHY_BOOT_STUB:-$stub}" 2>/dev/null || true
+}
+
 case ${1:-} in
-sync) with_lock; cmd_sync ;;
-import) shift; with_lock; check_store; cmd_import "$@" ;;
+sync) switch_lock; with_lock; cmd_sync ;;
+generation) live_generation ;;
+check-snapshot-cmdline) cmd_check_snapshot_cmdline ;;
+import) shift; switch_lock; with_lock; check_store; refuse_while_finishing "rebuild"; cmd_import "$@" ;;
 pin) shift; with_lock; check_store; mount_top; cmd_pin "$@" ;;
 cmdline) assemble_cmdline "${OMARCHY_BOOT_CMDLINE_ROOT:-/}" ; echo ;;
-prefer) shift; with_lock; check_store; cmd_prefer "$@" ;;
+prefer) shift; switch_lock; with_lock; check_store; refuse_while_finishing "change the kernel"; cmd_prefer "$@" ;;
 windows) with_lock; cmd_windows ;;
 preferred) preferred_kernel "$([[ ${OMARCHY_BOOT_TEST:-} == "1" ]] && live_root || echo /)" ;;
-secure-check) with_lock; cmd_secure_check ;;
-secure-enable) with_lock; cmd_secure_enable ;;
-secure-disable) with_lock; cmd_secure_disable ;;
+secure-check) switch_lock; with_lock; cmd_secure_check ;;
+secure-enable) switch_lock; with_lock; cmd_secure_enable ;;
+secure-disable) switch_lock; with_lock; cmd_secure_disable ;;
 verify) cmd_verify ;;
 status) cmd_status ;;
-restore-stage) shift; with_lock; cmd_restore_stage "$@" ;;
-restore-cancel) with_lock; cmd_restore_cancel ;;
-restore-commit) with_lock; cmd_restore_commit ;;
+restore-stage) shift; switch_lock; with_lock; cmd_restore_stage "$@" ;;
+restore-cancel) switch_lock; with_lock; cmd_restore_cancel ;;
+restore-commit) switch_lock; with_lock; cmd_restore_commit ;;
 *) die "usage: omarchy-boot-sync sync | import PKGBASE KVER VMLINUZ INITRAMFS | pin NUMBER | windows | verify | status | restore-stage SNAPSHOT|backup | restore-cancel | restore-commit" ;;
 esac

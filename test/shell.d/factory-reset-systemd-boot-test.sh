@@ -221,7 +221,7 @@ run_reset_main() {
     boot_store() { echo "$test_tmp/store"; }
     omarchy-cmd-present() { return 1; }
     gum() { printf "%s\n" "$*"; }
-    export LOG_FILE="$test_tmp/reset.log"
+    export LOG_FILE="$test_tmp/reset.log" OMARCHY_BOOT_SWITCH_LOCK="$test_tmp/switch.lock" OMARCHY_BOOT_ROLLBACK="$test_tmp/no-rollback"
     main
   ) 2>&1 || true
 }

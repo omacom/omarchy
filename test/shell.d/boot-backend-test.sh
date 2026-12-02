@@ -29,12 +29,21 @@ chmod +x "$tmp/bin/limine-entry-tool"
 [[ $(backend) == limine ]] || fail "a Limine machine has limine" "$(backend)"
 pass "a machine with Limine's entry tool and no switch boots Limine"
 
-echo 'phase=trial' >"$tmp/store/state"
-[[ $(backend) == limine && $(backend --managed) == "limine systemd-boot" ]] ||
-  fail "a switch on trial keeps both loaders current" "$(backend) / $(backend --managed)"
+for phase in staging switching promoted trial staged trial-failed; do
+  echo "phase=$phase" >"$tmp/store/state"
+  [[ $(backend) == limine && $(backend --managed) == "limine systemd-boot" ]] ||
+    fail "until the switch finishes ($phase), Limine owns the machine and both loaders stay current" "$(backend) / $(backend --managed)"
+done
+echo 'phase=reverting' >"$tmp/store/state"
+[[ $(backend) == limine && $(backend --managed) == limine ]] || fail "a switch going back to Limine keeps only Limine current" "$(backend --managed)"
+# Cleanup handed the packages over: whichever is installed decides.
 echo 'phase=promoted' >"$tmp/store/state"
-[[ $(backend) == systemd-boot && $(backend --managed) == "limine systemd-boot" ]] ||
-  fail "a promoted switch boots systemd-boot and keeps Limine, its fallback, current" "$(backend) / $(backend --managed)"
+rm "$tmp/bin/limine-entry-tool"
+touch "$tmp/marker"
+[[ $(backend) == systemd-boot && $(backend --managed) == systemd-boot ]] || fail "once the packages are handed over, systemd-boot owns the machine" "$(backend)"
+rm "$tmp/marker"
+printf '#!/bin/bash\n' >"$tmp/bin/limine-entry-tool"
+chmod +x "$tmp/bin/limine-entry-tool"
 echo 'phase=active' >"$tmp/store/state"
 [[ $(backend) == systemd-boot && $(backend --managed) == systemd-boot ]] || fail "a finished switch boots systemd-boot"
 pass "the switch's phase decides while there is one"

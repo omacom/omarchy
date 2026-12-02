@@ -148,8 +148,23 @@ set_kernel() {
     exit 1
   fi
 
-  # While a switch to systemd-boot is under way both loaders can start the
-  # machine, so the choice goes to each.
+  # A switch to systemd-boot under way proves one kernel's image at a time
+  # and rewrites Limine's config only when it finishes or rolls back: the
+  # choice waits for it. Root decides under the switch's lock, which it keeps
+  # while it writes, so no switch step starts in between.
+  local switch_lock=${OMARCHY_BOOT_SWITCH_LOCK:-/run/omarchy-boot-switch.lock}
+  if (( EUID == 0 )) && [[ -z ${OMARCHY_BOOT_TRANSITION:-} && -w $(dirname "$switch_lock") ]]; then
+    exec 7>"$switch_lock"
+    flock -w 60 7 || { echo "Error: the switch to systemd-boot is busy; try again in a minute." >&2; exit 1; }
+    export OMARCHY_BOOT_TRANSITION=1
+  fi
+  case $(sed -n 's/^phase=//p' "${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/state" 2>/dev/null | tail -1) in
+  staging | switching | promoted | reverting | staged | trial | trial-failed)
+    echo "Error: the switch to systemd-boot is under way; choose the kernel once it has finished." >&2
+    exit 1
+    ;;
+  esac
+
   if (( EUID == 0 )); then
     local backend
     for backend in $(omarchy-boot-backend --managed); do

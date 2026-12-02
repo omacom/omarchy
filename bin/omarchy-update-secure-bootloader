@@ -5,16 +5,20 @@
 
 set -euo pipefail
 
-if [[ $(omarchy-boot-backend) == "systemd-boot" ]]; then
-  # Finishes a switch that is waiting on its last boot, or says it's done.
+# A switch from an earlier Omarchy version that didn't finish says what to do
+# about it, and nothing else happens.
+if omarchy-boot-switch --earlier-unfinished; then
+  exit 0
+elif [[ $(omarchy-boot-backend) == "systemd-boot" ]]; then
+  # Says it's done, or that it finishes by itself.
   omarchy-boot-switch
 else
   echo ""
   echo "⚠️ WARNING: This is a one-way street."
   echo ""
   echo "Omarchy moves this machine from the Limine boot loader to systemd-boot."
-  echo "Once systemd-boot has proved it starts the machine, Limine is removed"
-  echo "and the switch can't be undone."
+  echo "Once systemd-boot has started the machine, Limine is removed and the"
+  echo "switch can't be undone."
   echo ""
   echo "systemd-boot is the boot loader Secure Boot needs. Switching makes it"
   echo "possible to turn on Secure Boot in a future Omarchy release, and with it"
@@ -25,15 +29,16 @@ else
   echo "leave the boot menu (the check below names them): make sure the firmware's"
   echo "boot menu can start them before you switch."
   echo ""
-  echo "The first boot on systemd-boot is a trial: if it doesn't come up, a reset"
-  echo "brings back Limine."
+  echo "The switch finishes by itself after a reboot. If systemd-boot can't start"
+  echo "this machine, Omarchy goes back to Limine on its own and tells you why."
+  echo "Snapshot restore and factory reset are unavailable until it has finished."
   echo ""
 
   if ! omarchy-boot-switch --check; then
     exit 1
   elif gum confirm "Switch to the secure bootloader? There is no going back."; then
     omarchy-boot-switch --yes
-    if gum confirm "Reboot now to start the trial?"; then
+    if gum confirm "Reboot now?"; then
       omarchy-system reboot
     fi
   else

@@ -132,3 +132,34 @@ grep -qF 'omarchy-snapshot create || (($? == 127))' "$ROOT/bin/omarchy-upgrade-t
 grep -qF 'Continuing the upgrade without a snapshot' "$ROOT/bin/omarchy-upgrade-to-quattro" ||
   fail "upgrade continues past a failed snapshot instead of aborting"
 pass "upgrade to quattro survives a failed snapshot without passing it off"
+
+# Until a switch to systemd-boot finishes, neither loader's restore runs: the
+# backend still says Limine, which would hand straight to limine-snapper-restore.
+cat >"$fake_bin/limine-snapper-restore" <<'STUB'
+#!/bin/bash
+echo limine-snapper-restore >>"$TEST_LOG"
+STUB
+cat >"$fake_bin/omarchy-boot-backend" <<'STUB'
+#!/bin/bash
+echo limine
+STUB
+cat >"$fake_bin/omarchy-cmd-missing" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
+chmod +x "$fake_bin/limine-snapper-restore" "$fake_bin/omarchy-boot-backend" "$fake_bin/omarchy-cmd-missing"
+mkdir -p "$test_tmp/pending-store"
+for phase in switching promoted staging; do
+  echo "phase=$phase" >"$test_tmp/pending-store/state"
+  : >"$test_tmp/calls.log"
+  if TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" OMARCHY_BOOT_STORE="$test_tmp/pending-store" OMARCHY_BOOT_ROLLBACK="$test_tmp/no-rollback" OMARCHY_BOOT_SWITCH_LOCK="$test_tmp/switch.lock" \
+    bash "$snapshot" restore >/dev/null 2>&1; then
+    fail "restore refuses while the switch is $phase"
+  fi
+  ! grep -q limine-snapper-restore "$test_tmp/calls.log" || fail "Limine's restore doesn't run while the switch is $phase"
+done
+rm "$test_tmp/pending-store/state"
+TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" OMARCHY_BOOT_STORE="$test_tmp/pending-store" OMARCHY_BOOT_ROLLBACK="$test_tmp/no-rollback" OMARCHY_BOOT_SWITCH_LOCK="$test_tmp/switch.lock" \
+  bash "$snapshot" restore >/dev/null 2>&1 || fail "restore runs on Limine with no switch"
+grep -q limine-snapper-restore "$test_tmp/calls.log" || fail "Limine's restore runs with no switch"
+pass "snapshot restore waits for a switch to systemd-boot to finish, on either loader"

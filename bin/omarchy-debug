@@ -1,12 +1,15 @@
 #!/bin/bash
 
 # omarchy:summary=Print debugging information
-# omarchy:args=[--no-sudo] [--print]
-# omarchy:examples=omarchy-debug --print --no-sudo
+# omarchy:args=[--no-sudo] [--print] [--boot BOOT_ID]
+# omarchy:examples=omarchy-debug --print --no-sudo | omarchy-debug --boot 0123456789abcdef0123456789abcdef
 # omarchy:requires-sudo=true
 
 NO_SUDO=false
 PRINT_ONLY=false
+# Another boot whose journal belongs in the log: the attempt a failed switch
+# to systemd-boot reports.
+BOOT_ID=""
 
 while (( $# > 0 )); do
   case "$1" in
@@ -18,9 +21,14 @@ while (( $# > 0 )); do
       PRINT_ONLY=true
       shift
       ;;
+    --boot)
+      [[ ${2:-} =~ ^[0-9a-f]{32}$ ]] || { echo "--boot needs a boot ID (journalctl --list-boots)"; exit 1; }
+      BOOT_ID=$2
+      shift 2
+      ;;
     *)
       echo "Unknown option: $1"
-      echo "Usage: omarchy-debug [--no-sudo] [--print]"
+      echo "Usage: omarchy-debug [--no-sudo] [--print] [--boot BOOT_ID]"
       exit 1
       ;;
   esac
@@ -61,6 +69,8 @@ $DMESG_OUTPUT
 JOURNALCTL (CURRENT BOOT, WARNINGS+ERRORS)
 =========================================
 $(journalctl -b -p 4..1)
+$(if [[ -n $BOOT_ID ]]; then printf '\n=========================================\nJOURNALCTL (BOOT %s, WARNINGS+ERRORS)\n=========================================\n' "$BOOT_ID"; journalctl -b "$BOOT_ID" -p 4..1 2>&1; fi)
+$(if [[ -n $BOOT_ID ]]; then printf '\n=========================================\nBOOT LOADER\n=========================================\n'; omarchy-boot-switch status 2>&1; efibootmgr 2>&1; fi)
 
 =========================================
 INSTALLED PACKAGES

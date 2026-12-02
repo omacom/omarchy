@@ -1,7 +1,8 @@
-# Omarchy switching to systemd-boot: while the switch is on trial, Limine's
-# hook keeps building its own images and this one keeps the staged
-# systemd-boot images current too. omarchy-boot-switch adds it at staging
-# and removes it when it finishes or reverts.
+# Omarchy switching to systemd-boot: until the switch finishes, Limine's hook
+# keeps building its own images and this one keeps systemd-boot's current too.
+# A new live image is untried, and omarchy-boot-sync sends it through a trial.
+# omarchy-boot-switch adds this at staging and removes it when it finishes or
+# rolls back.
 [Trigger]
 Type = Path
 Operation = Install
@@ -25,10 +26,12 @@ Target = usr/lib/modprobe.d/
 Target = boot/dtbs/*
 Target = usr/lib/systemd/boot/hwids/*
 
+# A removed kernel too: its live entry goes, and the generation may change.
 [Trigger]
 Type = Path
 Operation = Install
 Operation = Upgrade
+Operation = Remove
 Target = usr/lib/modules/*/vmlinuz
 
 [Trigger]

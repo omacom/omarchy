@@ -8,18 +8,28 @@
 if [[ $(omarchy-boot-backend) == systemd-boot ]]; then
   echo "This machine boots with systemd-boot, so there is no Limine config to reset"
 else
-  legacy_uki="/boot/EFI/Linux/$(cat /etc/machine-id)_linux.efi"
+  # Under the switch's lock, which every boot loader change takes: a switch
+  # to systemd-boot reads Limine's config and route while it runs, so a
+  # refresh waits for it, and refuses while one is under way.
+  sudo flock -w "${OMARCHY_BOOT_SWITCH_LOCK_WAIT:-600}" "${OMARCHY_BOOT_SWITCH_LOCK:-/run/omarchy-boot-switch.lock}" bash -c '
+    set -e
+    state=$2/state
+    if [[ -f $state ]] && [[ $(sed -n "s/^format=//p" "$state" | tail -1) == 2 ]] &&
+      [[ $(sed -n "s/^phase=//p" "$state" | tail -1) =~ ^(staging|switching|promoted|reverting)$ ]]; then
+      echo "The switch to systemd-boot is under way; Limine'\''s config stays as it is until it has finished." >&2
+      exit 1
+    fi
+    export OMARCHY_BOOT_TRANSITION=1
 
-  if sudo test -f /boot/EFI/Linux/omarchy_linux.efi && sudo test -f "$legacy_uki"; then
-    echo "Cleanup extra UKI"
-    sudo rm -f "$legacy_uki"
-  fi
-  echo "Resetting limine config"
-
-  sudo mv /boot/limine.conf /boot/limine.conf.bak
-
-  sudo cp "$OMARCHY_PATH/default/limine/limine.conf" /boot/limine.conf
-
-  sudo limine-update
-  sudo limine-snapper-sync
+    legacy_uki="/boot/EFI/Linux/$(cat /etc/machine-id)_linux.efi"
+    if [[ -f /boot/EFI/Linux/omarchy_linux.efi && -f $legacy_uki ]]; then
+      echo "Cleanup extra UKI"
+      rm -f "$legacy_uki"
+    fi
+    echo "Resetting limine config"
+    mv /boot/limine.conf /boot/limine.conf.bak
+    cp "$1/default/limine/limine.conf" /boot/limine.conf
+    limine-update
+    limine-snapper-sync
+  ' _ "$OMARCHY_PATH" "${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}"
 fi

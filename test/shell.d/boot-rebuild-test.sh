@@ -68,6 +68,51 @@ rebuild || fail "a rebuild runs" "$(cat "$test_tmp/out")"
   "mkinitcpio 6.12.9" "mkinitcpio 7.2.1" sync | sort) ]] || fail "every kernel builds and is imported" "$(cat "$test_tmp/calls")"
 pass "without --initramfs every installed kernel builds its initramfs"
 
+# The switch's lock comes before the rebuild's own: a rebuild never holds its
+# lock while it waits for a switch, and a switch's own rebuild doesn't wait.
+exec 6>"$test_tmp/switch.lock"
+flock 6
+status=0
+OMARCHY_BOOT_SWITCH_LOCK="$test_tmp/switch.lock" OMARCHY_BOOT_REBUILD_LOCK_WAIT=1 rebuild || status=$?
+((status != 0)) && grep -q "switch to systemd-boot is busy" "$test_tmp/out" || fail "a rebuild waits for a switch holding its lock" "$(cat "$test_tmp/out")"
+OMARCHY_BOOT_SWITCH_LOCK="$test_tmp/switch.lock" OMARCHY_BOOT_TRANSITION=1 OMARCHY_BOOT_REBUILD_LOCK_WAIT=1 rebuild || fail "the switch's own rebuild doesn't wait for the lock it holds" "$(cat "$test_tmp/out")"
+flock -u 6
+exec 6>&-
+pass "a rebuild takes the switch's lock before its own, and a switch's own rebuild doesn't wait"
+
+# Limine's rebuild too, before the backend is even chosen: it rewrites the
+# config and route the switch inventories.
+printf '#!/bin/bash\necho "limine-mkinitcpio $*" >>"$CALLS"\n' >"$test_tmp/bin/limine-mkinitcpio"
+chmod +x "$test_tmp/bin/limine-mkinitcpio"
+exec 6>"$test_tmp/switch.lock"
+flock 6
+status=0
+OMARCHY_BOOT_SWITCH_LOCK="$test_tmp/switch.lock" OMARCHY_BOOT_REBUILD_LOCK_WAIT=1 OMARCHY_BOOT_REBUILD_BACKENDS=limine rebuild || status=$?
+((status != 0)) && ! grep -q limine-mkinitcpio "$test_tmp/calls" || fail "Limine's rebuild waits for a switch holding its lock" "$(cat "$test_tmp/calls" "$test_tmp/out")"
+flock -u 6
+exec 6>&-
+OMARCHY_BOOT_SWITCH_LOCK="$test_tmp/switch.lock" OMARCHY_BOOT_REBUILD_BACKENDS=limine rebuild || fail "Limine's rebuild runs once the switch is done" "$(cat "$test_tmp/out")"
+grep -q limine-mkinitcpio "$test_tmp/calls" || fail "and calls limine-mkinitcpio"
+pass "Limine's rebuild takes the switch's lock before the backend is chosen"
+
+# From the switch's package handoff until it has tidied, no rebuild runs on
+# either backend, not even one started by a holder of the switch's lock.
+for backend in limine systemd-boot; do
+  printf 'format=2\nphase=promoted\ncleanup_step=handoff\n' >"$test_tmp/store/state"
+  status=0
+  OMARCHY_BOOT_TRANSITION=1 OMARCHY_BOOT_REBUILD_BACKENDS=$backend rebuild || status=$?
+  ((status != 0)) && [[ ! -s $test_tmp/calls ]] && grep -q "finishing" "$test_tmp/out" || fail "a $backend rebuild in the handoff window is refused" "$(cat "$test_tmp/calls" "$test_tmp/out")"
+done
+status=0
+rebuild --pacman-install <<<"usr/lib/modules/7.2.1/vmlinuz" || status=$?
+((status != 0)) && [[ ! -s $test_tmp/calls ]] || fail "a pacman hook's rebuild in the handoff window is refused" "$(cat "$test_tmp/calls")"
+printf 'format=2\nphase=active\ncleanup_step=retired\n' >"$test_tmp/store/state"
+! rebuild || fail "a rebuild before the finished switch has tidied is refused"
+printf 'format=2\nphase=active\ncleanup_step=retired\ntidy=1\n' >"$test_tmp/store/state"
+rebuild || fail "a rebuild after the switch has tidied runs" "$(cat "$test_tmp/out")"
+rm -f "$test_tmp/store/state"
+pass "no rebuild runs from the switch's handoff until it has tidied"
+
 rebuild --initramfs "linux-omarchy=$test_tmp/prebuilt.img" || fail "a rebuild with a pre-built initramfs runs" "$(cat "$test_tmp/out")"
 grep -qx "import linux-omarchy 7.2.1 from the image" "$test_tmp/calls" || fail "the given initramfs is stored for its kernel" "$(cat "$test_tmp/calls")"
 ! grep -qx "mkinitcpio 7.2.1" "$test_tmp/calls" || fail "the kernel with a given initramfs doesn't build one" "$(cat "$test_tmp/calls")"
@@ -199,7 +244,7 @@ run_confirm() {
     set -euo pipefail
     source "$1/functions"
     dir=$1
-    STORE=$1/store
+    STORE=$1/store SWITCH_LOCK=$1/switch.lock ROLLBACK=$1/rollback
     OMARCHY_PROVISIONING_KEY=$PROV_KEY
     live_root() { ((IS_LIVE)); }
     omarchy-boot-sync() { :; }

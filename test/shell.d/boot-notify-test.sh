@@ -52,9 +52,23 @@ pass "a waiting notice is shown once"
 
 # A login that beats omarchy-boot-confirm, still queued behind
 # graphical.target, waits for the notice it writes.
-printf 'notice_id=8\nnotice_key=switched\nnotice_arg=\n' >"$test_tmp/next-notice"
+printf 'notice_id=8\nnotice_key=restored\nnotice_arg=9\n' >"$test_tmp/next-notice"
 echo 1 >"$test_tmp/queued"
 : >"$test_tmp/calls"
 notify || fail "the notifier waits for a queued confirm"
-grep -q 'notification-send.*boot.notice.switched' "$test_tmp/calls" || fail "the notice confirm writes after the login is shown" "$(cat "$test_tmp/calls")"
+grep -q 'notification-send.*boot.notice.restored' "$test_tmp/calls" || fail "the notice confirm writes after the login is shown" "$(cat "$test_tmp/calls")"
 pass "a login before omarchy-boot-confirm ran still gets this boot's notice"
+
+# A switch that went back to Limine took the boot store with it: its notice
+# sits beside it, says why in the attempt's words, and reports with that
+# attempt's journal.
+rm -rf "$test_tmp/store"
+printf 'notice_id=9\nnotice_key=backOnLimine\nnotice_reason=failedUnit\nnotice_arg=systemd-cryptsetup@root.service\nnotice_boot=0123456789abcdef0123456789abcdef\nnotice_tx=t\n' >"$test_tmp/outcome"
+: >"$test_tmp/calls"
+OMARCHY_BOOT_NOTICE="$test_tmp/outcome" notify || fail "the notifier shows a rollback's notice"
+grep -q 'boot.notice.backOnLimine.title boot.notice.backOnLimine.failedUnit systemd-cryptsetup@root.service --action boot.notice.backOnLimine.report omarchy-launch-floating-terminal-with-presentation omarchy-debug --boot 0123456789abcdef0123456789abcdef' "$test_tmp/calls" ||
+  fail "the rollback's notice names the failure and reports the attempt" "$(cat "$test_tmp/calls")"
+: >"$test_tmp/calls"
+OMARCHY_BOOT_NOTICE="$test_tmp/outcome" notify || fail "the notifier runs again"
+! grep -q notification-send "$test_tmp/calls" || fail "a rollback's notice is shown once"
+pass "a switch that went back to Limine says why once, with a way to report it"

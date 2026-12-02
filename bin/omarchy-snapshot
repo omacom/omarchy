@@ -110,9 +110,30 @@ boot)
   confirm_reboot "$(omarchy-i18n snapshot.rebootIntoConfirm "$number")"
   ;;
 restore)
+  # Either loader's restore would put back a root the unfinished switch to
+  # systemd-boot doesn't expect.
+  case $(sed -n 's/^phase=//p' "$STORE/state" 2>/dev/null | tail -1) in
+  "" | active) ;;
+  *)
+    echo "$(omarchy-i18n snapshot.switchPending)" >&2
+    exit 1
+    ;;
+  esac
+  if [[ -d ${OMARCHY_BOOT_ROLLBACK:-/var/lib/omarchy/boot-rollback} ]]; then
+    echo "$(omarchy-i18n snapshot.switchPending)" >&2
+    exit 1
+  fi
   if [[ $backend != systemd-boot ]]; then
     echo "Restoring system snapshot..."
-    sudo limine-snapper-restore
+    # Under the switch's lock, checked again inside it, so a switch can't
+    # start between the check above and the restore.
+    sudo flock -w 30 "${OMARCHY_BOOT_SWITCH_LOCK:-/run/omarchy-boot-switch.lock}" bash -c '
+      case $(sed -n "s/^phase=//p" "$1/state" 2>/dev/null | tail -1) in "" | active) ;; *) exit 3 ;; esac
+      [[ ! -d $2 ]] || exit 3
+      exec limine-snapper-restore' _ "$STORE" "${OMARCHY_BOOT_ROLLBACK:-/var/lib/omarchy/boot-rollback}" || {
+      (($? != 3)) || echo "$(omarchy-i18n snapshot.switchPending)" >&2
+      exit 1
+    }
     exit
   fi
   target=${2:-}

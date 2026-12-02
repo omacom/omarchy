@@ -5,30 +5,29 @@
 # omarchy:hidden=true
 
 # systemd-boot once omarchy-boot-switch made it the loader the firmware starts,
-# or on a machine installed with it; limine on a machine still booting Limine. --managed prints every loader whose
-# boot images have to be kept current: both while a switch is on trial, when
-# the firmware still starts Limine but systemd-boot is staged next to it.
+# or on a machine installed with it; limine on a machine still booting Limine.
+# --managed prints every loader whose boot images have to be kept current: both
+# while a switch is under way, when the firmware still starts Limine but
+# systemd-boot is staged next to it.
 
 state=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/state
 phase=$(sed -n 's/^phase=//p' "$state" 2>/dev/null | tail -1)
 has_limine() { omarchy-cmd-present limine-entry-tool; }
+has_systemd_boot() { [[ -f ${OMARCHY_BOOT_SYSTEMD_MARKER:-/usr/lib/snapper/plugins/20-omarchy-boot} ]]; }
 
 case $phase in
 active)
   echo systemd-boot
   ;;
-promoted)
-  # systemd-boot starts the machine, and Limine stays its fallback until the
-  # switch finishes, so both are kept current.
-  [[ ${1:-} == "--managed" ]] && has_limine && echo limine
-  echo systemd-boot
-  ;;
-staged | trial | trial-failed)
-  if [[ ${1:-} == "--managed" ]]; then
-    has_limine && echo limine
-    echo systemd-boot
-  elif has_limine; then
+staging | switching | promoted | reverting | staged | trial | trial-failed)
+  # Until the switch finishes, Limine owns the machine as far as restore,
+  # reset and revert go, and both loaders' images are kept current. Once
+  # cleanup has handed the packages over, whichever is installed decides.
+  if has_limine; then
     echo limine
+    if [[ ${1:-} == "--managed" && $phase != "reverting" ]]; then echo systemd-boot; fi
+  elif has_systemd_boot; then
+    echo systemd-boot
   else
     echo none
   fi
@@ -37,7 +36,7 @@ staged | trial | trial-failed)
   # A machine installed with systemd-boot never switched: omarchy-boot-systemd,
   # whose snapper plugin is there, says so even in a root whose boot store
   # isn't mounted. (Its pacman hook can't: the installer masks it for a while.)
-  if [[ -f ${OMARCHY_BOOT_SYSTEMD_MARKER:-/usr/lib/snapper/plugins/20-omarchy-boot} ]]; then
+  if has_systemd_boot; then
     echo systemd-boot
   elif has_limine; then
     echo limine

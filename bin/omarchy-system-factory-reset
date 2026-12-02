@@ -847,7 +847,8 @@ rebuild_next_boot_systemd() {
   [[ -z ${xbootldr_mnt:-} ]] || partitions=(OMARCHY_BOOT_ESP=/efi OMARCHY_BOOT_XBOOTLDR=/boot)
 
   log "Rebuilding boot files from the factory system (this can take a minute)"
-  if ! chroot "$next" env OMARCHY_PATH=/usr/share/omarchy OMARCHY_BOOT_DEFER_DEFAULT=1 "${partitions[@]}" \
+  # The reset holds the switch's lock; what it runs in the chroot is its own.
+  if ! chroot "$next" env OMARCHY_PATH=/usr/share/omarchy OMARCHY_BOOT_DEFER_DEFAULT=1 OMARCHY_BOOT_TRANSITION=1 "${partitions[@]}" \
     /usr/bin/omarchy-boot-switch install --no-efi-register >>"$LOG_FILE" 2>&1; then
     fail "building the factory system's boot images failed (see $LOG_FILE)"
   fi
@@ -1039,16 +1040,19 @@ require_factory_snapshot() {
 
 main() {
   # Half a switch to systemd-boot, or a snapshot restore waiting for its reboot,
-  # would leave the reset rebuilding a boot chain that is about to change.
+  # would leave the reset rebuilding a boot chain that is about to change. The
+  # switch's own lock is held from here on, so no switch step runs meanwhile.
+  exec 8>"${OMARCHY_BOOT_SWITCH_LOCK:-/run/omarchy-boot-switch.lock}"
+  flock -w 60 8 || fail "$(omarchy-i18n reset.switchFinishing)"
+  if [[ -d ${OMARCHY_BOOT_ROLLBACK:-/var/lib/omarchy/boot-rollback} ]]; then
+    fail "$(omarchy-i18n reset.switchFinishing)"
+  fi
   case $(boot_state phase) in
-  staged | trial | trial-failed) fail "$(omarchy-i18n reset.switchPending)" ;;
-  promoted)
-    if [[ -n $(boot_state final_step) ]]; then
-      fail "$(omarchy-i18n reset.switchFinishing)"
-    else
-      fail "$(omarchy-i18n reset.switchPending)"
-    fi
-    ;;
+  "" | active) ;;
+  # Finishes by itself at the next boots, an older switch's trial included.
+  switching | promoted | reverting | trial) fail "$(omarchy-i18n reset.switchFinishing)" ;;
+  # Stopped before arming (staging, an older staged or trial-failed): waits for the person.
+  *) fail "$(omarchy-i18n reset.switchPending)" ;;
   esac
   if [[ $(sed -n 's/^STATE=//p' "$(boot_store)/restore/journal" 2>/dev/null) =~ ^(pending|swapping|swapped)$ ]]; then
     fail "$(omarchy-i18n reset.restorePending)"

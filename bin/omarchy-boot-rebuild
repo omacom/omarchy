@@ -34,7 +34,40 @@ PACMAN_LOCAL_DB=${OMARCHY_PACMAN_LOCAL_DB:-/var/lib/pacman/local}
 DEFER_ON_PACMAN=0
 declare -A PREBUILT=()
 
+# The switch to systemd-boot's lock comes first, as boot-sync takes it: a
+# rebuild never holds its own lock while it waits for the switch, which may be
+# waiting for it. A holder of the switch's lock exports OMARCHY_BOOT_TRANSITION,
+# and what it runs isn't waited for.
+with_switch_lock() {
+  [[ -z ${OMARCHY_BOOT_TRANSITION:-} ]] || return 0
+  local lock=${OMARCHY_BOOT_SWITCH_LOCK:-/run/omarchy-boot-switch.lock}
+  # Only root writes /run; anything else can't be racing a switch.
+  [[ -w $(dirname "$lock") ]] || return 0
+  exec 7>"$lock" || return 1
+  flock -w "${OMARCHY_BOOT_REBUILD_LOCK_WAIT:-300}" 7 || { echo "the switch to systemd-boot is busy" >&2; return 1; }
+  export OMARCHY_BOOT_TRANSITION=1
+}
+
+switch_state() { sed -n "s/^$1=//p" "$STORE/state" | tail -1; }
+
+# From the switch's package handoff until the finished switch has tidied, the
+# image that booted is the only one: a rebuild would replace what it was built
+# from, so none runs, on either backend.
+refuse_while_finishing() {
+  [[ -f $STORE/state ]] || return 0
+  [[ $(switch_state format) == "2" && -n $(switch_state cleanup_step) ]] || return 0
+  case $(switch_state phase) in
+  promoted) ;;
+  active) [[ -z $(switch_state tidy) ]] || return 0 ;;
+  *) return 0 ;;
+  esac
+  echo "The switch to systemd-boot is finishing. Reboot first, then rebuild." >&2
+  return 1
+}
+
 with_rebuild_lock() {
+  with_switch_lock || return 1
+  refuse_while_finishing || return 1
   if ! mkdir -p "$(dirname "$REBUILD_LOCK")" || ! exec 8>"$REBUILD_LOCK"; then
     echo "cannot open boot rebuild lock $REBUILD_LOCK" >&2
     return 1
@@ -210,7 +243,13 @@ case ${1:-} in
     shift
   done
   status=0
-  for backend in $(omarchy-boot-backend --managed); do
+  # Before the backend is chosen, and held through both: the switch reads the
+  # backend's state, and Limine's rebuild rewrites what it inventories.
+  with_switch_lock || exit 1
+  refuse_while_finishing || exit 1
+  # The switch to systemd-boot builds only its own, leaving Limine's exactly
+  # as they were.
+  for backend in ${OMARCHY_BOOT_REBUILD_BACKENDS:-$(omarchy-boot-backend --managed)}; do
     case $backend in
     limine) rebuild_limine "${kernels[@]}" || status=1 ;;
     systemd-boot) rebuild_systemd_boot "${kernels[@]}" || status=1 ;;

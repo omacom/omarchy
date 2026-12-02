@@ -1,0 +1,17 @@
+[Unit]
+Description=Record a boot that tries Omarchy's switch to systemd-boot
+# As early as the root and the boot store are writable, so a boot that fails
+# later still leaves its ID for the notice that explains it.
+DefaultDependencies=no
+After=local-fs.target systemd-journal-flush.service systemd-sysctl.service
+Before=sysinit.target shutdown.target
+Conflicts=shutdown.target
+RequiresMountsFor=/var/lib/omarchy/boot
+ConditionPathExists=/var/lib/omarchy/boot/state
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/omarchy-boot-switch attempt
+
+[Install]
+WantedBy=sysinit.target

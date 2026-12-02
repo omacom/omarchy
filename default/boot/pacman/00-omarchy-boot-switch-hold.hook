@@ -1,0 +1,20 @@
+# Omarchy switching to systemd-boot: from the package handoff until the switch
+# has finished tidying, the image that booted is the only one, so every package
+# transaction waits until after the next reboot. Any package can carry an input
+# of the image (settings files, firmware, hooks), so the hold names none.
+# omarchy-boot-switch hold-pacman decides, and lets the switch's own
+# transaction through. Staging installs this hook under the same name in
+# pacman's system hook directory, which --hookdir doesn't replace, and in
+# /etc/pacman.d/hooks; the finished switch removes both.
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = *
+
+[Action]
+Description = Checking the switch to systemd-boot...
+When = PreTransaction
+Exec = /usr/bin/omarchy-boot-switch hold-pacman
+AbortOnFail

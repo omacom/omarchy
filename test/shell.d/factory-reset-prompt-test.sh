@@ -81,25 +81,29 @@ sed \
   "$reset" >"$tmp/reset-main"
 chmod +x "$tmp/reset-main"
 mkdir -p "$tmp/boot-store"
-# promoted too: systemd-boot starts the machine but the finish hasn't run.
-for phase in trial promoted; do
-  printf 'phase=%s\n' "$phase" >"$tmp/boot-store/state"
+refused() { # state lines, text the refusal must contain
+  printf '%b' "$1" >"$tmp/boot-store/state"
   : >"$tmp/screen"
   status=0
   unshare -Ur env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" OMARCHY_BOOT_STORE="$tmp/boot-store" \
+    OMARCHY_BOOT_SWITCH_LOCK="$tmp/switch.lock" OMARCHY_BOOT_ROLLBACK="$tmp/rollback" \
     OMARCHY_LANGUAGE_FILE="$OMARCHY_LANGUAGE_FILE" SCREEN="$tmp/screen" \
     "$tmp/reset-main" >/dev/null 2>"$tmp/errors" || status=$?
-  (( status == 1 )) || fail "factory reset refuses a machine halfway through the switch ($phase)" "$(cat "$tmp/errors")"
-  grep -Fq "omarchy-boot-switch revert" "$tmp/screen" || fail "the refusal says how to finish or undo the switch ($phase)" "$(cat "$tmp/screen")"
-  [[ ! -e $tmp/reset.log && ! -e $tmp/top ]] || fail "the refusal comes before the reset logs or mounts anything ($phase)"
+  (( status == 1 )) || fail "factory reset refuses a switch in progress ($1)" "$(cat "$tmp/errors")"
+  grep -Fq "$2" "$tmp/screen" || fail "the refusal says what to do ($1)" "$(cat "$tmp/screen")"
+  [[ ! -e $tmp/reset.log && ! -e $tmp/top ]] || fail "the refusal comes before the reset logs or mounts anything ($1)"
+}
+# Under way, older trials included: it finishes by itself.
+for phase in switching promoted reverting trial; do
+  refused "format=2\nphase=$phase\n" "unavailable until the switch to systemd-boot has finished"
 done
-# Once the finish has begun, revert refuses, so the advice is to reboot.
-printf 'phase=promoted\nfinal_step=packages\n' >"$tmp/boot-store/state"
-: >"$tmp/screen"
-status=0
-unshare -Ur env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" OMARCHY_BOOT_STORE="$tmp/boot-store" \
-  OMARCHY_LANGUAGE_FILE="$OMARCHY_LANGUAGE_FILE" SCREEN="$tmp/screen" \
-  "$tmp/reset-main" >/dev/null 2>"$tmp/errors" || status=$?
-(( status == 1 )) || fail "factory reset refuses a switch that is finishing" "$(cat "$tmp/errors")"
-grep -Fq "Reboot to let it finish" "$tmp/screen" || fail "the refusal says to reboot while the switch finishes" "$(cat "$tmp/screen")"
+refused "phase=promoted\nfinal_step=packages\n" "unavailable until the switch to systemd-boot has finished"
+# Stopped before it was armed: the person finishes or undoes it.
+for phase in staging staged trial-failed; do
+  refused "phase=$phase\n" "omarchy-boot-switch revert"
+done
+# A rollback the boot store no longer records.
+mkdir -p "$tmp/rollback"
+refused "" "unavailable until the switch to systemd-boot has finished"
+rm -rf "$tmp/rollback"
 pass "factory reset refuses a machine halfway through the switch to systemd-boot"

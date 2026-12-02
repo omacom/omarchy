@@ -239,10 +239,13 @@ BOOT_BACKEND=systemd-boot as_root "$command" set linux
 cmp -s "$OMARCHY_KERNEL_LIMINE_CONF" "$scratch/original-limine" || fail "on systemd-boot, Limine's boot order is left alone"
 pass "on systemd-boot, the root half sets the preferred kernel through omarchy-boot-sync"
 
-# During a switch's trial Limine starts the machine and systemd-boot is staged
-# next to it: the kernel choice reaches both.
+# A switch to systemd-boot under way proves one kernel's image at a time: the
+# choice waits for it, and neither loader is touched.
 reset_fixture
-BOOT_MANAGED="limine systemd-boot" as_root "$command" set linux
-grep -q '^limine-mkinitcpio linux$' "$CALL_LOG" || fail "during a switch, Limine's boot order is updated" "$(<"$CALL_LOG")"
-grep -qx 'omarchy-boot-sync prefer linux' "$CALL_LOG" || fail "during a switch, systemd-boot prefers the kernel too" "$(<"$CALL_LOG")"
-pass "during a switch to systemd-boot, the kernel choice reaches both loaders"
+mkdir -p "$scratch/boot-store"
+echo phase=switching >"$scratch/boot-store/state"
+status=0
+OMARCHY_BOOT_STORE="$scratch/boot-store" BOOT_MANAGED="limine systemd-boot" as_root "$command" set linux 2>/dev/null || status=$?
+((status != 0)) && [[ ! -s $CALL_LOG ]] || fail "a kernel choice during a switch is refused before anything changes" "$(cat "$CALL_LOG" 2>/dev/null)"
+rm -rf "$scratch/boot-store"
+pass "a kernel choice waits for a switch to systemd-boot to finish"
