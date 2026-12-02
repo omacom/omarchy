@@ -869,3 +869,20 @@ sync_tight_esp env OMARCHY_BOOT_DEFER_DEFAULT=1 >/dev/null || fail "deferred syn
 [[ $(<"$test_tmp/esp/loader/loader.conf") == "default $(file_of live)" && $(<"$test_tmp/store/pending-default") == "$(file_of deferred_next)" ]] ||
   fail "deferred sync leaves loader.conf alone and records pending-default" "$(cat "$test_tmp/esp/loader/loader.conf"; cat "$test_tmp/store/pending-default")"
 pass "deferred sync keeps the active loader.conf default UKI on disk"
+
+# An unfinished switch keeps its recorded recovery_snapshot published even when
+# MAX_SNAPSHOTS newer pinned snapshots exist; once active, MAX_SNAPSHOTS applies.
+new_machine
+printf 'phase=promoted\nrecovery_snapshot=1\n' >"$test_tmp/store/state"
+for n in 1 2 3 4 5 6 7; do
+  add_snapshot "$test_tmp/top/@" "$n" live
+done
+esp_cap=$((100 * 1024 * 1024))
+sync_tight_esp >/dev/null || fail "sync runs with recovery_snapshot older than MAX_SNAPSHOTS"
+grep -q '^snapshot-1	' "$test_tmp/store/entries" ||
+  fail "recovery_snapshot stays published while phase is not active" "$(cat "$test_tmp/store/entries")"
+printf 'phase=active\nrecovery_snapshot=1\n' >"$test_tmp/store/state"
+sync_tight_esp >/dev/null || fail "sync runs once switch is active"
+! grep -q '^snapshot-1	' "$test_tmp/store/entries" ||
+  fail "once active, snapshot publishing returns to MAX_SNAPSHOTS" "$(cat "$test_tmp/store/entries")"
+pass "unfinished switch keeps recovery_snapshot published past MAX_SNAPSHOTS until active"

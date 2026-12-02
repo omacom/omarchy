@@ -566,7 +566,7 @@ pass "finalize restores 95-omarchy-boot-trial.hook if pacman -U fails before ins
 # recovery snapshot instead of creating duplicate snapshots.
 new_esp
 rm -rf "$test_tmp/snapshots"
-mkdir -p "$test_tmp/snapshots"
+mkdir -p "$test_tmp/snapshots" "$test_tmp/store/images/img"
 status=0
 run 'state_set final_step packages
   snapper() {
@@ -599,3 +599,33 @@ run 'snapper() {
 [[ $(wc -l <"$test_tmp/store/snapper.log") == 1 && $(<"$test_tmp/store/snapper.log") == "-c root create -c number -p -d Switched to systemd-boot" ]] ||
   fail "retrying finalize at step=packages reuses the existing recovery snapshot without re-creating or re-pinning" "$(cat "$test_tmp/store/snapper.log")"
 pass "retrying finalize at step=packages reuses its recorded recovery snapshot"
+
+# If a recorded recovery snapshot's pinned image is gone and re-pinning fails,
+# finalize creates a fresh recovery snapshot instead of getting stuck.
+new_esp
+rm -rf "$test_tmp/snapshots"
+mkdir -p "$test_tmp/snapshots/24/snapshot" "$test_tmp/store/images/fresh"
+printf 'gone-img\n' >"$test_tmp/snapshots/24/omarchy-boot-image"
+run 'state_set final_step packages
+  state_set recovery_snapshot 24
+  snapper() {
+    if [[ ${3:-} == create ]]; then
+      mkdir -p "$SNAPSHOTS/26/snapshot"
+      echo 26
+    fi
+  }
+  omarchy-boot-sync() {
+    case $1 in
+    pin)
+      if [[ $2 == 24 ]]; then return 1; fi
+      printf "fresh\n" >"$SNAPSHOTS/$2/omarchy-boot-image"
+      ;;
+    sync) printf "snapshot-26\tomarchy.efi@snapshot-26\tSnapshot 26\n" >"$STORE/entries" ;;
+    esac
+  }
+  boot_entry_for() { :; }
+  notice() { :; }
+  finalize' || fail "finalize replaces an unpinnable recovery snapshot with a fresh one"
+[[ $(sed -n "s/^recovery_snapshot=//p" "$test_tmp/store/state" | tail -1) == 26 ]] ||
+  fail "recovery_snapshot updates to the replacement snapshot" "$(cat "$test_tmp/store/state")"
+pass "finalize replaces a stale recovery snapshot whose image is gone and cannot be re-pinned"

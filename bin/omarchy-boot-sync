@@ -408,12 +408,25 @@ info_field() {
 # Snapshot numbers with a pin whose image still exists, newest first.
 bootable_snapshots() {
   local dir num image
-  for dir in "$(snapshots_dir)"/*/; do
-    num=$(basename "$dir")
-    [[ $num =~ ^[0-9]+$ && -f $dir/omarchy-boot-image && -d $dir/snapshot ]] || continue
-    image=$(<"$dir/omarchy-boot-image")
-    [[ -d $(image_dir "$image") ]] && echo "$num"
-  done | sort -rn | head -n "$MAX_SNAPSHOTS"
+  {
+    for dir in "$(snapshots_dir)"/*/; do
+      num=$(basename "$dir")
+      [[ $num =~ ^[0-9]+$ && -f $dir/omarchy-boot-image && -d $dir/snapshot ]] || continue
+      image=$(<"$dir/omarchy-boot-image")
+      if [[ -d $(image_dir "$image") ]]; then
+        echo "$num"
+      fi
+    done | sort -rn | awk -v max="$MAX_SNAPSHOTS" 'NR <= max'
+    # Keep an unfinished switch's recovery snapshot published across retries
+    # even if newer snapshots push it past MAX_SNAPSHOTS.
+    num=$(state_get recovery_snapshot)
+    if [[ $(state_get phase) != "active" && $num =~ ^[0-9]+$ && -f $(snapshots_dir)/$num/omarchy-boot-image && -d $(snapshots_dir)/$num/snapshot ]]; then
+      image=$(<"$(snapshots_dir)/$num/omarchy-boot-image")
+      if [[ -d $(image_dir "$image") ]]; then
+        echo "$num"
+      fi
+    fi
+  } | sort -rnu
 }
 
 snapshot_details() {

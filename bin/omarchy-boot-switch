@@ -711,14 +711,24 @@ finalize() {
 
   if [[ $step == "packages" ]]; then
     # A rollback point on the new loader before Limine's goes away.
-    local number
+    local number pin_image=""
     number=$(state_get recovery_snapshot)
-    if [[ ! $number =~ ^[0-9]+$ || ! -d $SNAPSHOTS/$number/snapshot ]]; then
+    if [[ $number =~ ^[0-9]+$ && -d $SNAPSHOTS/$number/snapshot ]]; then
+      if [[ -f $SNAPSHOTS/$number/omarchy-boot-image ]]; then
+        pin_image=$(<"$SNAPSHOTS/$number/omarchy-boot-image")
+      fi
+      if [[ -z $pin_image || ! -d $STORE/images/$pin_image ]]; then
+        omarchy-boot-sync pin "$number" || number=""
+      fi
+    else
+      number=""
+    fi
+    if [[ -z $number ]]; then
       number=$(snapper -c root create -c number -p -d "Switched to systemd-boot")
       state_set recovery_snapshot "$number"
-    fi
-    if [[ ! -f $SNAPSHOTS/$number/omarchy-boot-image ]]; then
-      omarchy-boot-sync pin "$number"
+      if [[ ! -f $SNAPSHOTS/$number/omarchy-boot-image ]]; then
+        omarchy-boot-sync pin "$number"
+      fi
     fi
     omarchy-boot-sync sync
     grep -q "^snapshot-$number	" "$STORE/entries" || {
