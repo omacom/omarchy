@@ -377,3 +377,66 @@ run_cmd omarchy-webapp-remove-all "$home/.local/share/applications" >/dev/null
   fail "remove-all preserves isolated profile still referenced by a remaining launcher"
 rm -f "$xdg_data/applications/Notes Extra.desktop"
 pass "omarchy-webapp-remove-all cleans only unreferenced isolated profiles and preserves shared or referenced ones"
+
+# --- 10. list --all, single-quoted launchers, open-window guard, and browser removal ---
+
+# list --all surfaces profiles across multiple browsers.
+all_listed=$(run_cmd omarchy-webapp-profile list --all)
+grep -Fxq 'brave-origin/shared' <<<"$all_listed" ||
+  fail "list --all includes active browser profiles" "$all_listed"
+grep -Fxq 'chromium/gmail-personal' <<<"$all_listed" ||
+  fail "list --all includes profiles from other browsers" "$all_listed"
+pass "omarchy-webapp-profile list --all reports profiles across all web app browsers"
+
+# Single-quoted --profile='...' in a hand-edited desktop file still protects the profile.
+cat >"$home/.local/share/applications/Hand Edited.desktop" <<'EOF'
+[Desktop Entry]
+Name=Hand Edited
+Exec=omarchy-launch-webapp 'https://example.com/' --profile='shared'
+Type=Application
+EOF
+if run_cmd omarchy-webapp-profile remove shared >/dev/null 2>&1; then
+  fail "single-quoted --profile='shared' prevents profile removal"
+fi
+rm -f "$home/.local/share/applications/Hand Edited.desktop"
+
+# An open Hyprland web app window for a profile blocks removal without --force.
+cat >"$stubs/hyprctl" <<'EOF'
+#!/bin/bash
+printf '[{"class":"chrome-example.com__-shared"}]\n'
+EOF
+chmod +x "$stubs/hyprctl"
+
+if HYPRLAND_INSTANCE_SIGNATURE=test run_cmd omarchy-webapp-profile remove shared >/dev/null 2>&1; then
+  fail "profile remove refuses while a Hyprland window for that profile is open"
+fi
+OMARCHY_REMOVE_NOTIFY=false HYPRLAND_INSTANCE_SIGNATURE=test run_cmd omarchy-webapp-profile remove --force shared
+[[ ! -d "$expected_data/shared" ]] ||
+  fail "profile remove --force overrides the open-window guard"
+rm -f "$stubs/hyprctl"
+pass "profile remove guards single-quoted launchers and open web app windows"
+
+# Removing the configured dedicated web app browser clears defaults/webapp-browser,
+# while removing another browser leaves it untouched.
+cat >"$stubs/omarchy-pkg-drop" <<'EOF'
+#!/bin/bash
+exit 0
+EOF
+cat >"$stubs/omarchy-pkg-missing" <<'EOF'
+#!/bin/bash
+exit 1
+EOF
+cat >"$stubs/sudo" <<'EOF'
+#!/bin/bash
+exit 0
+EOF
+chmod +x "$stubs/omarchy-pkg-drop" "$stubs/omarchy-pkg-missing" "$stubs/sudo"
+
+run_cmd omarchy-default-webapp-browser brave-origin
+run_cmd omarchy-remove-browser chromium >/dev/null
+[[ $(run_cmd omarchy-default-webapp-browser) == "brave-origin" ]] ||
+  fail "removing an unrelated browser keeps the configured webapp browser"
+run_cmd omarchy-remove-browser brave-origin >/dev/null
+[[ $(run_cmd omarchy-default-webapp-browser) == "default" ]] ||
+  fail "removing the configured webapp browser resets defaults/webapp-browser to default"
+pass "omarchy-remove-browser clears stale webapp-browser defaults"

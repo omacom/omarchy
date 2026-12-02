@@ -1,10 +1,12 @@
 #!/bin/bash
 
 # omarchy:summary=Manage isolated browser profiles for web apps
-# omarchy:args=[list|open|default|remove] [profile]
-# omarchy:examples=omarchy webapp profile list | omarchy webapp profile open work | omarchy webapp profile default personal | omarchy webapp profile remove work
+# omarchy:args=[list [--all]|open|default|remove] [profile]
+# omarchy:examples=omarchy webapp profile list | omarchy webapp profile list --all | omarchy webapp profile open work | omarchy webapp profile default personal | omarchy webapp profile remove work
 
 set -e
+
+source "$OMARCHY_PATH/install/helpers/webapp-profile.sh"
 
 browser_override=""
 while (($# > 0)); do
@@ -32,20 +34,7 @@ if (($# > 0)); then
   shift
 fi
 
-default_profile_file="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/webapp-profile"
-
-application_dirs() {
-  local primary="$HOME/.local/share/applications"
-  local xdg="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-  printf '%s\n' "$primary"
-  if [[ $xdg != "$primary" ]]; then
-    printf '%s\n' "$xdg"
-  fi
-}
-
-valid_profile_slug() {
-  [[ $1 =~ ^[a-z0-9][a-z0-9-]*$ ]]
-}
+default_profile_file=$(webapp_profile_default_file)
 
 resolve_data_dir() {
   if [[ -n $browser_override ]]; then
@@ -63,35 +52,38 @@ resolve_browser_exec() {
   fi
 }
 
-list_profiles() {
-  local data_dir dir name
-  data_dir=$(resolve_data_dir 2>/dev/null) || return 0
+list_profiles_in_dir() {
+  local data_dir=$1 prefix=${2:-} dir name
   [[ -d $data_dir ]] || return 0
 
   for dir in "$data_dir"/*/; do
     [[ -d $dir ]] || continue
     name=$(basename "$dir")
-    if ! valid_profile_slug "$name"; then
+    if ! webapp_profile_valid_slug "$name"; then
       continue
     fi
     if [[ -f "$dir/.omarchy-profile" || -f "$dir/Preferences" ]]; then
-      printf '%s\n' "$name"
+      printf '%s%s\n' "$prefix" "$name"
     fi
   done | sort -u
 }
 
-launchers_using_profile() {
-  local wanted=$1 app_dir file exec_line
-  while IFS= read -r app_dir; do
-    [[ -d $app_dir ]] || continue
-    while IFS= read -r -d '' file; do
-      exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
-      if [[ $exec_line == *omarchy-launch-webapp* ]] &&
-        [[ $exec_line =~ --profile(=|[[:space:]]+)\"?${wanted}\"?([[:space:]]|$) ]]; then
-        basename "${file%.desktop}"
-      fi
-    done < <(find "$app_dir" -name '*.desktop' -print0 2>/dev/null)
-  done < <(application_dirs) | sort -u
+list_profiles() {
+  local data_dir
+  data_dir=$(resolve_data_dir 2>/dev/null) || return 0
+  list_profiles_in_dir "$data_dir"
+}
+
+list_all_profiles() {
+  local root="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/webapps"
+  local browser_dir browser_key
+  [[ -d $root ]] || return 0
+
+  for browser_dir in "$root"/*/; do
+    [[ -d $browser_dir ]] || continue
+    browser_key=$(basename "$browser_dir")
+    list_profiles_in_dir "$browser_dir" "$browser_key/"
+  done | sort -u
 }
 
 # Keep StartupWMClass aligned on web app launchers that inherit the default
@@ -133,12 +125,16 @@ sync_default_wmclasses() {
     if [[ $changed == "true" ]] && command -v update-desktop-database >/dev/null 2>&1; then
       update-desktop-database "$app_dir" &>/dev/null || true
     fi
-  done < <(application_dirs)
+  done < <(webapp_profile_application_dirs)
 }
 
 case $action in
 list)
-  list_profiles
+  if [[ ${1:-} == "--all" ]]; then
+    list_all_profiles
+  else
+    list_profiles
+  fi
   ;;
 
 open)
@@ -156,7 +152,7 @@ open)
     exit 1
   fi
 
-  if ! valid_profile_slug "$profile"; then
+  if ! webapp_profile_valid_slug "$profile"; then
     echo "Invalid web app profile name: $profile (use lowercase letters, digits, and dashes)" >&2
     exit 1
   fi
@@ -179,7 +175,7 @@ default)
   prev_default="Default"
   if [[ -r $default_profile_file ]]; then
     read -r current <"$default_profile_file" || true
-    if valid_profile_slug "${current:-}"; then
+    if webapp_profile_valid_slug "${current:-}"; then
       prev_default=$current
     fi
   fi
@@ -197,7 +193,7 @@ default)
     exit 0
   fi
 
-  if ! valid_profile_slug "$profile"; then
+  if ! webapp_profile_valid_slug "$profile"; then
     echo "Invalid web app profile name: $profile (use lowercase letters, digits, and dashes)" >&2
     exit 1
   fi
@@ -218,7 +214,7 @@ sync-wmclasses)
   target="Default"
   if [[ -r $default_profile_file ]]; then
     read -r current <"$default_profile_file" || true
-    if valid_profile_slug "${current:-}"; then
+    if webapp_profile_valid_slug "${current:-}"; then
       target=$current
     fi
   fi
@@ -247,7 +243,7 @@ remove)
     exit 1
   fi
 
-  if ! valid_profile_slug "$profile"; then
+  if ! webapp_profile_valid_slug "$profile"; then
     echo "Invalid web app profile name: $profile" >&2
     exit 1
   fi
@@ -263,7 +259,11 @@ remove)
       echo "Run 'omarchy webapp profile default none' first or pass --force." >&2
       exit 1
     fi
-    mapfile -t refs < <(launchers_using_profile "$profile")
+    if webapp_profile_has_open_window "$profile"; then
+      echo "Profile '$profile' has an open web app window. Close it first or pass --force." >&2
+      exit 1
+    fi
+    mapfile -t refs < <(webapp_profile_launchers "$profile")
     if ((${#refs[@]} > 0)); then
       echo "Profile '$profile' is still used by: ${refs[*]}" >&2
       echo "Remove those web apps first or pass --force." >&2
@@ -295,7 +295,7 @@ remove)
   ;;
 
 *)
-  echo "Usage: omarchy-webapp-profile [list|open|default|remove] [profile]" >&2
+  echo "Usage: omarchy-webapp-profile [list [--all]|open|default|remove] [profile]" >&2
   exit 1
   ;;
 esac

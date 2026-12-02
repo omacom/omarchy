@@ -28,9 +28,11 @@ omarchy webapp install --isolated "YouTube" "https://youtube.com/" youtube
 Web app profiles share one lightweight browser instance per web app browser while keeping cookies, sign-ins, and site data completely separate from each other and from your main browser. Manage profiles with `omarchy webapp profile`:
 
 - `omarchy webapp profile open <name>` — open a full browser window in that profile to sign in, use 1Password, or install extensions.
-- `omarchy webapp profile list` — list existing web app profiles.
+- `omarchy webapp profile list` — list profiles for the active web app browser (add `--all` to list profiles across all web app browsers).
 - `omarchy webapp profile default <name|none>` — set a default isolated profile for all web apps (or `none` to return to your regular browser profile).
-- `omarchy webapp profile remove <name>` — remove an unused profile.
+- `omarchy webapp profile remove <name>` — remove an unused profile (pass `--force` to remove an active or still-referenced profile).
+
+Each Chromium-based web app browser keeps its own profile store so switching web app browsers never corrupts another browser's data.
 
 By default, Omarchy already ships with an assortment of default apps:
 

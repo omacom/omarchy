@@ -4,43 +4,12 @@
 
 set -e
 
+source "$OMARCHY_PATH/install/helpers/webapp-profile.sh"
+
 APP_DIR="${1:-$HOME/.local/share/applications}"
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 OLD_ICON_DIR="$HOME/.local/share/applications/icons"
-DEFAULT_PROFILE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/webapp-profile"
-
-profile_field() {
-  local marker="$1/.omarchy-profile" key="$2" line
-  [[ -r $marker ]] || return 1
-  while IFS= read -r line || [[ -n $line ]]; do
-    if [[ $line == "${key}="* ]]; then
-      printf '%s' "${line#"${key}="}"
-      return 0
-    fi
-  done <"$marker"
-  return 1
-}
-
-profile_still_referenced() {
-  local wanted="$1" dir file exec_line
-  local dirs=("$APP_DIR")
-  local home_apps="$HOME/.local/share/applications"
-  local xdg_apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-  [[ $home_apps != "${APP_DIR%/}" ]] && dirs+=("$home_apps")
-  [[ $xdg_apps != "${APP_DIR%/}" && $xdg_apps != "$home_apps" ]] && dirs+=("$xdg_apps")
-
-  for dir in "${dirs[@]}"; do
-    [[ -d $dir ]] || continue
-    while IFS= read -r -d '' file; do
-      exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
-      if [[ $exec_line == *omarchy-launch-webapp* ]] &&
-        [[ $exec_line =~ --profile(=|[[:space:]]+)\"?${wanted}\"?([[:space:]]|$) ]]; then
-        return 0
-      fi
-    done < <(find "$dir" -name '*.desktop' -print0 2>/dev/null)
-  done
-  return 1
-}
+DEFAULT_PROFILE_FILE=$(webapp_profile_default_file)
 
 echo "Scanning for web apps in $APP_DIR..."
 
@@ -70,15 +39,8 @@ candidate_browsers=()
 for file in "${webapp_desktop_files[@]}"; do
   app_name=$(basename "$file" .desktop)
   icon_name=$(printf '%s\n' "$app_name" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
-  exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
-  app_profile=""
-  app_browser=""
-  if [[ $exec_line =~ --profile(=|[[:space:]]+)\"?([^\"[:space:]]+)\"?([[:space:]]|$) ]]; then
-    app_profile=${BASH_REMATCH[2]}
-  fi
-  if [[ $exec_line =~ --browser(=|[[:space:]]+)\"?([^\"[:space:]]+)\"?([[:space:]]|$) ]]; then
-    app_browser=${BASH_REMATCH[2]}
-  fi
+  app_profile=$(webapp_profile_extract_flag "$file" "--profile" || true)
+  app_browser=$(webapp_profile_extract_flag "$file" "--browser" || true)
 
   echo "Removing web app: $app_name"
   rm -f "$file"
@@ -97,10 +59,10 @@ for i in "${!candidate_profiles[@]}"; do
   app_profile=${candidate_profiles[$i]}
   app_browser=${candidate_browsers[$i]}
 
-  if [[ $app_profile == "default" || $app_profile == "${default_profile:-}" || ! $app_profile =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+  if [[ $app_profile == "default" || $app_profile == "${default_profile:-}" ]] || ! webapp_profile_valid_slug "$app_profile"; then
     continue
   fi
-  if profile_still_referenced "$app_profile"; then
+  if webapp_profile_referenced "$app_profile" "" "$APP_DIR"; then
     continue
   fi
 
@@ -113,12 +75,8 @@ for i in "${!candidate_profiles[@]}"; do
   fi
 
   profile_dir="$data_dir/$app_profile"
-  if [[ -n $data_dir && -d $profile_dir ]]; then
-    owner=$(profile_field "$profile_dir" "owner" || true)
-    recorded_browser=$(profile_field "$profile_dir" "browser" || true)
-    if [[ $owner == "$app_name" && (-z $recorded_browser || $recorded_browser == "$browser_key") ]]; then
-      rm -rf "$profile_dir"
-    fi
+  if [[ -n $data_dir && -d $profile_dir ]] && webapp_profile_matches_owner "$profile_dir" "$app_name" "$browser_key"; then
+    rm -rf "$profile_dir"
   fi
 done
 

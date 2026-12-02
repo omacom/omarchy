@@ -21,10 +21,22 @@ set_fallback_default_browser() {
   fi
 }
 
+clear_webapp_browser_default() {
+  local config_file="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/webapp-browser"
+  local current=""
+  if [[ -r $config_file ]]; then
+    read -r current <"$config_file" || true
+    if [[ ${current:-} == "$1" ]]; then
+      rm -f "$config_file"
+    fi
+  fi
+}
+
 case $1 in
 chrome)
   echo "Removing Chrome..."
   set_fallback_default_browser google-chrome.desktop
+  clear_webapp_browser_default chrome
   omarchy-pkg-drop google-chrome
   rm -f ~/.config/chrome-flags.conf
   sudo rm -f /etc/opt/chrome/policies/managed/color.json /etc/opt/chrome/policies/managed/omarchy.json /etc/opt/chrome/policies/recommended/omarchy.json /etc/opt/chrome/policies/managed/omarchy-extensions.json
@@ -32,6 +44,7 @@ chrome)
 chromium)
   echo "Removing Chromium..."
   set_fallback_default_browser chromium.desktop
+  clear_webapp_browser_default chromium
   omarchy-pkg-drop chromium
   rm -f ~/.config/chromium-flags.conf
   sudo rm -f /etc/chromium/policies/managed/color.json /etc/chromium/policies/managed/omarchy.json /etc/chromium/policies/recommended/omarchy.json
@@ -39,6 +52,7 @@ chromium)
 edge)
   echo "Removing Edge..."
   set_fallback_default_browser microsoft-edge.desktop
+  clear_webapp_browser_default edge
   omarchy-pkg-drop microsoft-edge-stable-bin
   rm -f ~/.config/microsoft-edge-stable-flags.conf
   sudo rm -f /etc/opt/edge/policies/managed/color.json /etc/opt/edge/policies/managed/omarchy.json /etc/opt/edge/policies/recommended/omarchy.json
@@ -46,6 +60,7 @@ edge)
 brave)
   echo "Removing Brave..."
   set_fallback_default_browser brave-browser.desktop
+  clear_webapp_browser_default brave
   omarchy-pkg-drop brave-bin
   rm -f ~/.config/brave-flags.conf
 
@@ -56,6 +71,7 @@ brave)
 brave-origin)
   echo "Removing Brave Origin..."
   set_fallback_default_browser brave-origin.desktop
+  clear_webapp_browser_default brave-origin
   omarchy-pkg-drop brave-origin-bin
   rm -f ~/.config/brave-origin-flags.conf
 

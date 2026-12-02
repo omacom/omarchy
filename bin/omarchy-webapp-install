@@ -5,9 +5,11 @@
 
 set -e
 
+source "$OMARCHY_PATH/install/helpers/webapp-profile.sh"
+
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 DESKTOP_DIR="$HOME/.local/share/applications"
-DEFAULT_PROFILE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/webapp-profile"
+DEFAULT_PROFILE_FILE=$(webapp_profile_default_file)
 PROFILE=""
 ISOLATED=false
 BROWSER_OVERRIDE=""
@@ -99,61 +101,6 @@ validate_browser_override() {
   esac
 }
 
-profile_field() {
-  local marker="$1/.omarchy-profile" key="$2" line
-  [[ -r $marker ]] || return 1
-  while IFS= read -r line || [[ -n $line ]]; do
-    if [[ $line == "${key}="* ]]; then
-      printf '%s' "${line#"${key}="}"
-      return 0
-    fi
-  done <"$marker"
-  return 1
-}
-
-profile_matches_owner() {
-  local profile_dir=$1 app_name=$2 browser_key=$3 owner="" recorded_browser=""
-  owner=$(profile_field "$profile_dir" "owner" || true)
-  [[ $owner == "$app_name" ]] || return 1
-  recorded_browser=$(profile_field "$profile_dir" "browser" || true)
-  if [[ -n $recorded_browser && -n $browser_key && $recorded_browser != "$browser_key" ]]; then
-    return 1
-  fi
-  return 0
-}
-
-profile_from_desktop() {
-  local file=$1 exec_line
-  [[ -f $file ]] || return 1
-  exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
-  if [[ $exec_line == *omarchy-launch-webapp* ]] &&
-    [[ $exec_line =~ --profile(=|[[:space:]]+)\"?([a-z0-9][a-z0-9-]*)\"?([[:space:]]|$) ]]; then
-    printf '%s' "${BASH_REMATCH[2]}"
-    return 0
-  fi
-  return 1
-}
-
-profile_used_by_other_launcher() {
-  local wanted=$1 own_desktop=$2 app_dir file exec_line
-  local dirs=("$DESKTOP_DIR")
-  local xdg_apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-  [[ $xdg_apps != "$DESKTOP_DIR" ]] && dirs+=("$xdg_apps")
-
-  for app_dir in "${dirs[@]}"; do
-    [[ -d $app_dir ]] || continue
-    while IFS= read -r -d '' file; do
-      [[ $file == "$own_desktop" ]] && continue
-      exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
-      if [[ $exec_line == *omarchy-launch-webapp* ]] &&
-        [[ $exec_line =~ --profile(=|[[:space:]]+)\"?${wanted}\"?([[:space:]]|$) ]]; then
-        return 0
-      fi
-    done < <(find "$app_dir" -name '*.desktop' -print0 2>/dev/null)
-  done
-  return 1
-}
-
 allocate_isolated_profile() {
   local base_slug=$1 app_name=$2 data_dir=$3 browser_key=$4 own_desktop=$5
   local default_profile="" existing="" dir="" name="" candidate=$base_slug suffix=2
@@ -164,10 +111,11 @@ allocate_isolated_profile() {
 
   # 1. Reuse the profile already pinned on this app's existing launcher if this
   # app owns it and no other launcher or default-profile setting shares it.
-  if [[ -n $data_dir ]] && existing=$(profile_from_desktop "$own_desktop"); then
-    if [[ $existing != "default" && $existing != "${default_profile:-}" && -d "$data_dir/$existing" ]] &&
-      profile_matches_owner "$data_dir/$existing" "$app_name" "$browser_key" &&
-      ! profile_used_by_other_launcher "$existing" "$own_desktop"; then
+  if [[ -n $data_dir ]] && existing=$(webapp_profile_extract_flag "$own_desktop" "--profile"); then
+    if webapp_profile_valid_slug "$existing" &&
+      [[ $existing != "default" && $existing != "${default_profile:-}" && -d "$data_dir/$existing" ]] &&
+      webapp_profile_matches_owner "$data_dir/$existing" "$app_name" "$browser_key" &&
+      ! webapp_profile_referenced "$existing" "$own_desktop"; then
       printf '%s' "$existing"
       return 0
     fi
@@ -179,10 +127,10 @@ allocate_isolated_profile() {
     for dir in "$data_dir"/*/; do
       [[ -d $dir ]] || continue
       name=$(basename "$dir")
-      [[ $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || continue
+      webapp_profile_valid_slug "$name" || continue
       [[ $name == "default" || $name == "${default_profile:-}" ]] && continue
-      if profile_matches_owner "$dir" "$app_name" "$browser_key" &&
-        ! profile_used_by_other_launcher "$name" "$own_desktop"; then
+      if webapp_profile_matches_owner "$dir" "$app_name" "$browser_key" &&
+        ! webapp_profile_referenced "$name" "$own_desktop"; then
         printf '%s' "$name"
         return 0
       fi
@@ -195,10 +143,10 @@ allocate_isolated_profile() {
 
     if [[ $candidate == "default" || $candidate == "${default_profile:-}" ]]; then
       conflict=true
-    elif profile_used_by_other_launcher "$candidate" "$own_desktop"; then
+    elif webapp_profile_referenced "$candidate" "$own_desktop"; then
       conflict=true
     elif [[ -n $data_dir && -e "$data_dir/$candidate" ]]; then
-      if ! profile_matches_owner "$data_dir/$candidate" "$app_name" "$browser_key"; then
+      if ! webapp_profile_matches_owner "$data_dir/$candidate" "$app_name" "$browser_key"; then
         conflict=true
       fi
     fi
