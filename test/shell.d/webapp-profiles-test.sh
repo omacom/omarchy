@@ -222,34 +222,118 @@ grep -Fxq 'StartupWMClass=chrome-mail.google.com__-gmail-personal' "$personal_de
 [[ -f "$expected_data/gmail-personal/.omarchy-profile" ]] ||
   fail "isolated webapp pre-registers its profile marker"
 
-# `omarchy webapp profile remove` refuses while a launcher still references it.
-# Point XDG_DATA_HOME at $home/.local/share so applications_dir matches webapp-install.
-if HOME="$home" XDG_CONFIG_HOME="$xdg_config" XDG_DATA_HOME="$home/.local/share" XDG_DATA_DIRS="$xdg_data" \
-  OMARCHY_PATH="$ROOT" PATH="$stubs:$ROOT/bin:$PATH" \
-  "$ROOT/bin/omarchy-webapp-profile" remove work >/dev/null 2>&1; then
-  fail "profile remove refuses while a desktop launcher still references the profile"
+# `omarchy webapp profile remove` refuses while a launcher still references it —
+# even when XDG_DATA_HOME differs from $HOME/.local/share.
+if run_cmd omarchy-webapp-profile remove work >/dev/null 2>&1; then
+  fail "profile remove refuses while a launcher in HOME/.local/share/applications references the profile"
 fi
 
-# Removing a webapp that uses a shared profile ("work") must NOT delete the shared profile.
+# Removing an app named "Work" installed with --profile=work must NOT erase the
+# shared "work" profile (ownership is recorded only for --isolated profiles).
+run_cmd omarchy-webapp-install --profile=work "Work" "https://calendar.google.com/" webapp >/dev/null
 OMARCHY_REMOVE_NOTIFY=false run_cmd omarchy-webapp-remove "Gmail Work"
+OMARCHY_REMOVE_NOTIFY=false run_cmd omarchy-webapp-remove "Work"
 [[ ! -e $work_desktop ]] || fail "webapp remove deletes the desktop launcher"
-[[ -d "$expected_data/work" ]] || fail "removing an app with a shared profile preserves the shared profile"
+[[ -d "$expected_data/work" ]] || fail "removing an app named Work with --profile=work preserves the shared work profile"
 
-# Removing an isolated webapp deletes its unreferenced dedicated profile.
+# Launching an isolated app must preserve its owner= metadata so removal still
+# recognizes ownership.
+LAUNCH_LOG="$launch_log" run_cmd omarchy-launch-webapp "https://mail.google.com/" --profile=gmail-personal
+grep -Fxq 'owner=Gmail Personal' "$expected_data/gmail-personal/.omarchy-profile" ||
+  fail "launching an isolated webapp preserves owner metadata"
+
+# Removing an isolated webapp deletes only its owned profile in its browser dir,
+# never touching a same-named directory under another browser.
+other_browser_dir="$xdg_data/omarchy/webapps/chromium/gmail-personal"
+mkdir -p "$other_browser_dir"
+: >"$other_browser_dir/.omarchy-profile"
 OMARCHY_REMOVE_NOTIFY=false run_cmd omarchy-webapp-remove "Gmail Personal"
 [[ ! -e $personal_desktop ]] || fail "webapp remove deletes the isolated launcher"
 [[ ! -d "$expected_data/gmail-personal" ]] || fail "removing an isolated webapp cleans up its dedicated profile"
+[[ -d $other_browser_dir ]] || fail "removing an isolated webapp never deletes profiles belonging to another browser"
 
 # Removing a punctuation-only app name must never wipe the webapps data root.
 OMARCHY_REMOVE_NOTIFY=false run_cmd omarchy-webapp-remove "!!!"
 [[ -d "$expected_data/work" ]] || fail "punctuation-only remove name never touches webapps data root"
 
-# Now that no launcher uses "work", explicit profile remove succeeds.
-OMARCHY_REMOVE_NOTIFY=false run_cmd omarchy-webapp-profile remove work
-[[ ! -d "$expected_data/work" ]] || fail "explicit profile remove deletes unused profile"
-pass "install and remove preserve shared profiles while safely cleaning isolated profiles"
+# --- 6. Isolated profile collision avoidance ---
 
-# --- 6. remove-all preserves shared profiles while cleaning isolated ones ---
+# An isolated app named "Work" must not reuse the existing shared "work" profile.
+run_cmd omarchy-webapp-install --isolated "Work" "https://app.example.com/" webapp >/dev/null
+work_iso_desktop="$home/.local/share/applications/Work.desktop"
+grep -Fxq 'Exec=omarchy-launch-webapp "https://app.example.com/" --profile="work-2"' "$work_iso_desktop" ||
+  fail "isolated app colliding with existing shared profile allocates a distinct slug" "$(cat "$work_iso_desktop")"
+grep -Fxq 'owner=Work' "$expected_data/work-2/.omarchy-profile" ||
+  fail "allocated isolated profile records its app owner"
+OMARCHY_REMOVE_NOTIFY=false run_cmd omarchy-webapp-remove "Work"
+[[ ! -d "$expected_data/work-2" ]] || fail "removing isolated Work cleans up work-2"
+[[ -d "$expected_data/work" ]] || fail "removing isolated Work preserves shared work profile"
+
+# Two isolated apps whose names slugify identically ("My Mail" and "My+Mail")
+# must get distinct profiles so they never share sign-ins.
+run_cmd omarchy-webapp-install --isolated "My Mail" "https://mail.google.com/" webapp >/dev/null
+run_cmd omarchy-webapp-install --isolated "My+Mail" "https://mail.google.com/" webapp >/dev/null
+grep -Fxq 'Exec=omarchy-launch-webapp "https://mail.google.com/" --profile="my-mail"' "$home/.local/share/applications/My Mail.desktop" ||
+  fail "first isolated app takes base slug"
+grep -Fxq 'Exec=omarchy-launch-webapp "https://mail.google.com/" --profile="my-mail-2"' "$home/.local/share/applications/My+Mail.desktop" ||
+  fail "second isolated app with colliding slug allocates a distinct profile" "$(cat "$home/.local/share/applications/My+Mail.desktop")"
+OMARCHY_REMOVE_NOTIFY=false run_cmd omarchy-webapp-remove "My+Mail"
+[[ ! -d "$expected_data/my-mail-2" && -d "$expected_data/my-mail" ]] ||
+  fail "removing colliding isolated app deletes only its own profile"
+OMARCHY_REMOVE_NOTIFY=false run_cmd omarchy-webapp-remove "My Mail"
+[[ ! -d "$expected_data/my-mail" ]] || fail "removing My Mail deletes my-mail"
+
+# --- 7. Custom exec rejects incompatible profile/browser options ---
+
+for bad_flag in "--profile=work" "--isolated" "--browser=chromium"; do
+  if run_cmd omarchy-webapp-install "$bad_flag" "Custom App" "https://example.com/" webapp "omarchy-launch-webapp https://example.com/ --ignore-certificate-errors" >/dev/null 2>&1; then
+    fail "custom exec rejects $bad_flag"
+  fi
+  [[ ! -e "$home/.local/share/applications/Custom App.desktop" ]] ||
+    fail "rejected custom exec writes no desktop file"
+done
+pass "isolated collisions, ownership safety, and custom-exec validation work as expected"
+
+# --- 8. Default profile changes keep unprofiled launcher StartupWMClass synced ---
+
+cat >"$home/.local/share/applications/ChatGPT.desktop" <<'EOF'
+[Desktop Entry]
+Version=1.0
+Name=ChatGPT
+Exec=omarchy-launch-webapp https://chatgpt.com/
+StartupWMClass=chrome-chatgpt.com__-Default
+Type=Application
+EOF
+
+run_cmd omarchy-webapp-install --profile=work "Pinned Mail" "https://mail.google.com/" webapp >/dev/null
+
+run_cmd omarchy-webapp-profile default my-work
+grep -Fxq 'StartupWMClass=chrome-chatgpt.com__-my-work' "$home/.local/share/applications/ChatGPT.desktop" ||
+  fail "setting default profile updates StartupWMClass on unprofiled launchers" "$(cat "$home/.local/share/applications/ChatGPT.desktop")"
+grep -Fxq 'StartupWMClass=chrome-mail.google.com__-work' "$home/.local/share/applications/Pinned Mail.desktop" ||
+  fail "setting default profile leaves explicitly profiled launchers untouched" "$(cat "$home/.local/share/applications/Pinned Mail.desktop")"
+
+# Active default profile cannot be removed without --force.
+if run_cmd omarchy-webapp-profile remove my-work >/dev/null 2>&1; then
+  fail "profile remove refuses to delete the active default profile without --force"
+fi
+
+run_cmd omarchy-webapp-profile default none
+grep -Fxq 'StartupWMClass=chrome-chatgpt.com__-Default' "$home/.local/share/applications/ChatGPT.desktop" ||
+  fail "clearing default profile restores -Default StartupWMClass (including hyphenated profile names)" "$(cat "$home/.local/share/applications/ChatGPT.desktop")"
+grep -Fxq 'StartupWMClass=chrome-mail.google.com__-work' "$home/.local/share/applications/Pinned Mail.desktop" ||
+  fail "clearing default profile leaves explicitly profiled launchers untouched"
+
+OMARCHY_REMOVE_NOTIFY=false run_cmd omarchy-webapp-remove "Pinned Mail"
+rm -f "$home/.local/share/applications/ChatGPT.desktop"
+
+# Now that no launcher uses "work" or "my-work", explicit profile remove succeeds.
+OMARCHY_REMOVE_NOTIFY=false run_cmd omarchy-webapp-profile remove work
+OMARCHY_REMOVE_NOTIFY=false run_cmd omarchy-webapp-profile remove my-work
+[[ ! -d "$expected_data/work" && ! -d "$expected_data/my-work" ]] || fail "explicit profile remove deletes unused profiles"
+pass "default profile transitions keep StartupWMClass aligned and protect active defaults"
+
+# --- 9. remove-all preserves shared profiles while cleaning isolated ones ---
 
 run_cmd omarchy-webapp-install --profile=shared "Docs Shared" "https://docs.google.com/" webapp >/dev/null
 run_cmd omarchy-webapp-install --isolated "Notes Solo" "https://keep.google.com/" webapp >/dev/null

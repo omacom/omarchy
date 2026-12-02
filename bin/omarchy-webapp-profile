@@ -33,7 +33,15 @@ if (($# > 0)); then
 fi
 
 default_profile_file="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/webapp-profile"
-applications_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+
+application_dirs() {
+  local primary="$HOME/.local/share/applications"
+  local xdg="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  printf '%s\n' "$primary"
+  if [[ $xdg != "$primary" ]]; then
+    printf '%s\n' "$xdg"
+  fi
+}
 
 valid_profile_slug() {
   [[ $1 =~ ^[a-z0-9][a-z0-9-]*$ ]]
@@ -73,16 +81,59 @@ list_profiles() {
 }
 
 launchers_using_profile() {
-  local wanted=$1 file exec_line
-  [[ -d $applications_dir ]] || return 0
+  local wanted=$1 app_dir file exec_line
+  while IFS= read -r app_dir; do
+    [[ -d $app_dir ]] || continue
+    while IFS= read -r -d '' file; do
+      exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
+      if [[ $exec_line == *omarchy-launch-webapp* ]] &&
+        [[ $exec_line =~ --profile(=|[[:space:]]+)\"?${wanted}\"?([[:space:]]|$) ]]; then
+        basename "${file%.desktop}"
+      fi
+    done < <(find "$app_dir" -name '*.desktop' -print0 2>/dev/null)
+  done < <(application_dirs) | sort -u
+}
 
-  while IFS= read -r -d '' file; do
-    exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
-    if [[ $exec_line == *omarchy-launch-webapp* ]] &&
-      [[ $exec_line =~ --profile(=|[[:space:]]+)\"?${wanted}\"?([[:space:]]|$) ]]; then
-      basename "${file%.desktop}"
+# Keep StartupWMClass aligned on web app launchers that inherit the default
+# profile (no explicit --profile / --user-data-dir / --profile-directory) so
+# focus matching, titlebars, and the dock match the running window class.
+sync_default_wmclasses() {
+  local prev_suffix=${1:-Default} target_suffix=${2:-Default}
+  local app_dir file exec_line wm_line updated tmp
+  while IFS= read -r app_dir; do
+    [[ -d $app_dir ]] || continue
+    local changed=false
+    while IFS= read -r -d '' file; do
+      exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
+      if [[ ! $exec_line =~ ^Exec=.*(omarchy-launch-webapp|omarchy-webapp-handler) ]]; then
+        continue
+      fi
+      if [[ $exec_line == *--profile* || $exec_line == *--user-data-dir* ]]; then
+        continue
+      fi
+      wm_line=$(grep -m1 '^StartupWMClass=chrome-' "$file" 2>/dev/null || true)
+      [[ -n $wm_line ]] || continue
+
+      if [[ $wm_line == *-"$prev_suffix" ]]; then
+        updated="${wm_line%-"$prev_suffix"}-$target_suffix"
+      elif [[ $wm_line == *-Default ]]; then
+        updated="${wm_line%-Default}-$target_suffix"
+      else
+        continue
+      fi
+      [[ $updated == "$wm_line" ]] && continue
+
+      tmp=$(mktemp)
+      TARGET="$updated" awk '!done && /^StartupWMClass=chrome-/ { print ENVIRON["TARGET"]; done = 1; next } { print }' "$file" >"$tmp"
+      cat "$tmp" >"$file"
+      rm -f "$tmp"
+      changed=true
+    done < <(find "$app_dir" -name '*.desktop' -print0 2>/dev/null)
+
+    if [[ $changed == "true" ]] && command -v update-desktop-database >/dev/null 2>&1; then
+      update-desktop-database "$app_dir" &>/dev/null || true
     fi
-  done < <(find "$applications_dir" -name '*.desktop' -print0 2>/dev/null)
+  done < <(application_dirs)
 }
 
 case $action in
@@ -117,7 +168,7 @@ open)
   }
   data_dir=$(resolve_data_dir)
   mkdir -p "$data_dir/$profile"
-  : >"$data_dir/$profile/.omarchy-profile"
+  [[ -f "$data_dir/$profile/.omarchy-profile" ]] || : >"$data_dir/$profile/.omarchy-profile"
 
   if ! omarchy-cmd-browser-handoff "$browser_exec" --user-data-dir="$data_dir" --profile-directory="$profile"; then
     exec setsid uwsm-app -- "$browser_exec" --user-data-dir="$data_dir" --profile-directory="$profile"
@@ -125,19 +176,23 @@ open)
   ;;
 
 default)
-  if (($# == 0)); then
-    if [[ -r $default_profile_file ]]; then
-      read -r current <"$default_profile_file" || true
-      if valid_profile_slug "${current:-}"; then
-        printf '%s\n' "$current"
-      fi
+  prev_default="Default"
+  if [[ -r $default_profile_file ]]; then
+    read -r current <"$default_profile_file" || true
+    if valid_profile_slug "${current:-}"; then
+      prev_default=$current
     fi
+  fi
+
+  if (($# == 0)); then
+    [[ $prev_default != "Default" ]] && printf '%s\n' "$prev_default"
     exit 0
   fi
 
   profile=$1
   if [[ $profile == "none" || $profile == "clear" || $profile == "browser" ]]; then
     rm -f "$default_profile_file"
+    sync_default_wmclasses "$prev_default" "Default"
     omarchy-notification-send -g  "$(omarchy-i18n webapp.defaultProfileCleared)"
     exit 0
   fi
@@ -152,10 +207,22 @@ default)
 
   if data_dir=$(resolve_data_dir 2>/dev/null); then
     mkdir -p "$data_dir/$profile"
-    : >"$data_dir/$profile/.omarchy-profile"
+    [[ -f "$data_dir/$profile/.omarchy-profile" ]] || : >"$data_dir/$profile/.omarchy-profile"
   fi
 
+  sync_default_wmclasses "$prev_default" "$profile"
   omarchy-notification-send -g  "$(omarchy-i18n webapp.defaultProfileSet "$profile")"
+  ;;
+
+sync-wmclasses)
+  target="Default"
+  if [[ -r $default_profile_file ]]; then
+    read -r current <"$default_profile_file" || true
+    if valid_profile_slug "${current:-}"; then
+      target=$current
+    fi
+  fi
+  sync_default_wmclasses "Default" "$target"
   ;;
 
 remove)
@@ -185,7 +252,17 @@ remove)
     exit 1
   fi
 
+  current_default=""
+  if [[ -r $default_profile_file ]]; then
+    read -r current_default <"$default_profile_file" || true
+  fi
+
   if [[ $force != "true" ]]; then
+    if [[ ${current_default:-} == "$profile" ]]; then
+      echo "Profile '$profile' is currently set as the default web app profile." >&2
+      echo "Run 'omarchy webapp profile default none' first or pass --force." >&2
+      exit 1
+    fi
     mapfile -t refs < <(launchers_using_profile "$profile")
     if ((${#refs[@]} > 0)); then
       echo "Profile '$profile' is still used by: ${refs[*]}" >&2
@@ -207,11 +284,9 @@ remove)
 
   rm -rf "$target"
 
-  if [[ -r $default_profile_file ]]; then
-    read -r current <"$default_profile_file" || true
-    if [[ ${current:-} == "$profile" ]]; then
-      rm -f "$default_profile_file"
-    fi
+  if [[ ${current_default:-} == "$profile" ]]; then
+    rm -f "$default_profile_file"
+    sync_default_wmclasses "$profile" "Default"
   fi
 
   if [[ ${OMARCHY_REMOVE_NOTIFY:-true} != "false" ]]; then

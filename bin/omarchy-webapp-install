@@ -6,6 +6,8 @@
 set -e
 
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
+DESKTOP_DIR="$HOME/.local/share/applications"
+DEFAULT_PROFILE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/webapp-profile"
 PROFILE=""
 ISOLATED=false
 BROWSER_OVERRIDE=""
@@ -95,6 +97,70 @@ validate_browser_override() {
     exit 1
     ;;
   esac
+}
+
+profile_owner() {
+  local marker="$1/.omarchy-profile" line
+  [[ -r $marker ]] || return 1
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line == owner=* ]]; then
+      printf '%s' "${line#owner=}"
+      return 0
+    fi
+  done <"$marker"
+  return 1
+}
+
+profile_used_by_other_launcher() {
+  local wanted=$1 own_desktop=$2 app_dir file exec_line
+  local dirs=("$DESKTOP_DIR")
+  local xdg_apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  [[ $xdg_apps != "$DESKTOP_DIR" ]] && dirs+=("$xdg_apps")
+
+  for app_dir in "${dirs[@]}"; do
+    [[ -d $app_dir ]] || continue
+    while IFS= read -r -d '' file; do
+      [[ $file == "$own_desktop" ]] && continue
+      exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
+      if [[ $exec_line == *omarchy-launch-webapp* ]] &&
+        [[ $exec_line =~ --profile(=|[[:space:]]+)\"?${wanted}\"?([[:space:]]|$) ]]; then
+        return 0
+      fi
+    done < <(find "$app_dir" -name '*.desktop' -print0 2>/dev/null)
+  done
+  return 1
+}
+
+allocate_isolated_profile() {
+  local base_slug=$1 app_name=$2 data_dir=$3 own_desktop=$4
+  local default_profile="" candidate=$base_slug suffix=2 owner=""
+
+  if [[ -r $DEFAULT_PROFILE_FILE ]]; then
+    read -r default_profile <"$DEFAULT_PROFILE_FILE" || true
+  fi
+
+  while true; do
+    local conflict=false
+
+    if [[ $candidate == "default" || $candidate == "${default_profile:-}" ]]; then
+      conflict=true
+    elif profile_used_by_other_launcher "$candidate" "$own_desktop"; then
+      conflict=true
+    elif [[ -n $data_dir && -e "$data_dir/$candidate" ]]; then
+      owner=$(profile_owner "$data_dir/$candidate" || true)
+      if [[ $owner != "$app_name" ]]; then
+        conflict=true
+      fi
+    fi
+
+    if [[ $conflict == "false" ]]; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+
+    candidate="${base_slug}-${suffix}"
+    ((suffix++))
+  done
 }
 
 icon_name_from_ref() {
@@ -212,6 +278,11 @@ if [[ -n $BROWSER_OVERRIDE ]]; then
   validate_browser_override "$BROWSER_OVERRIDE"
 fi
 
+if [[ -n $PROFILE && $ISOLATED == "true" ]]; then
+  echo "Error: --profile and --isolated cannot be combined." >&2
+  exit 1
+fi
+
 if (($# < 3)); then
   echo -e "\e[32m$(omarchy-i18n webapp.intro)\n\e[0m"
   APP_NAME=$(gum input --prompt "$(omarchy-i18n tui.namePrompt)" --placeholder "$(omarchy-i18n webapp.namePlaceholder)")
@@ -272,8 +343,24 @@ fi
 
 require_plain_name "$APP_NAME"
 
+if [[ -n $CUSTOM_EXEC && (-n $PROFILE || $ISOLATED == "true" || -n $BROWSER_OVERRIDE) ]]; then
+  echo "Error: --profile, --isolated, and --browser cannot be combined with a custom exec command." >&2
+  exit 1
+fi
+
+DESKTOP_FILE="$DESKTOP_DIR/$APP_NAME.desktop"
+webapp_data_dir=""
+if [[ $ISOLATED == "true" || -n $PROFILE ]]; then
+  if [[ -n $BROWSER_OVERRIDE ]]; then
+    webapp_data_dir=$(omarchy-cmd-webapp-browser --data-dir "$BROWSER_OVERRIDE" 2>/dev/null || true)
+  else
+    webapp_data_dir=$(omarchy-cmd-webapp-browser --data-dir 2>/dev/null || true)
+  fi
+fi
+
 if [[ $ISOLATED == "true" ]]; then
-  PROFILE=$(normalize_profile_name "$APP_NAME")
+  base_slug=$(normalize_profile_name "$APP_NAME")
+  PROFILE=$(allocate_isolated_profile "$base_slug" "$APP_NAME" "$webapp_data_dir" "$DESKTOP_FILE")
 elif [[ -n $PROFILE ]]; then
   PROFILE=$(normalize_profile_name "$PROFILE")
 fi
@@ -318,22 +405,18 @@ else
 fi
 
 # Pre-register the profile marker so `omarchy webapp profile list` discovers it
-# before the first launch.
-if [[ -n $PROFILE ]]; then
-  if [[ -n $BROWSER_OVERRIDE ]]; then
-    webapp_data_dir=$(omarchy-cmd-webapp-browser --data-dir "$BROWSER_OVERRIDE" 2>/dev/null || true)
-  else
-    webapp_data_dir=$(omarchy-cmd-webapp-browser --data-dir 2>/dev/null || true)
-  fi
-  if [[ -n $webapp_data_dir ]]; then
-    mkdir -p "$webapp_data_dir/$PROFILE"
+# before the first launch. Isolated profiles record explicit owner metadata so
+# removal only ever auto-deletes profiles owned by that app.
+if [[ -n $PROFILE && -n $webapp_data_dir ]]; then
+  mkdir -p "$webapp_data_dir/$PROFILE"
+  if [[ $ISOLATED == "true" ]]; then
+    printf 'owner=%s\n' "$APP_NAME" >"$webapp_data_dir/$PROFILE/.omarchy-profile"
+  elif [[ ! -f "$webapp_data_dir/$PROFILE/.omarchy-profile" ]]; then
     : >"$webapp_data_dir/$PROFILE/.omarchy-profile"
   fi
 fi
 
 # Create application .desktop file
-DESKTOP_DIR="$HOME/.local/share/applications"
-DESKTOP_FILE="$DESKTOP_DIR/$APP_NAME.desktop"
 mkdir -p "$DESKTOP_DIR"
 
 name_field=$(desktop_string_escape "$APP_NAME")
@@ -362,10 +445,9 @@ fi
 # such as HEY's mailto handler, still opens the web app at this URL.
 if [[ -n $APP_URL ]]; then
   wm_profile=$PROFILE
-  if [[ -z $wm_profile ]]; then
-    default_profile_file="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/webapp-profile"
-    if [[ -r $default_profile_file ]]; then
-      read -r configured_profile <"$default_profile_file" || true
+  if [[ -z $wm_profile && $CUSTOM_EXEC != *--user-data-dir* && $CUSTOM_EXEC != *--profile-directory* && $CUSTOM_EXEC != *--profile* ]]; then
+    if [[ -r $DEFAULT_PROFILE_FILE ]]; then
+      read -r configured_profile <"$DEFAULT_PROFILE_FILE" || true
       if [[ ${configured_profile:-} =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
         wm_profile=$configured_profile
       fi

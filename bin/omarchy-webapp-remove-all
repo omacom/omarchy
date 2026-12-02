@@ -7,7 +7,19 @@ set -e
 APP_DIR="${1:-$HOME/.local/share/applications}"
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 OLD_ICON_DIR="$HOME/.local/share/applications/icons"
-WEBAPPS_DATA_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/webapps"
+DEFAULT_PROFILE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/webapp-profile"
+
+profile_owner() {
+  local marker="$1/.omarchy-profile" line
+  [[ -r $marker ]] || return 1
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line == owner=* ]]; then
+      printf '%s' "${line#owner=}"
+      return 0
+    fi
+  done <"$marker"
+  return 1
+}
 
 echo "Scanning for web apps in $APP_DIR..."
 
@@ -23,13 +35,22 @@ if ((${#webapp_desktop_files[@]} == 0)); then
   exit 0
 fi
 
+default_profile=""
+if [[ -r $DEFAULT_PROFILE_FILE ]]; then
+  read -r default_profile <"$DEFAULT_PROFILE_FILE" || true
+fi
+
 for file in "${webapp_desktop_files[@]}"; do
   app_name=$(basename "$file" .desktop)
   icon_name=$(printf '%s\n' "$app_name" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
   exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
   app_profile=""
-  if [[ $exec_line =~ --profile(=|[[:space:]]+)\"?([a-z0-9][a-z0-9-]*)\"?([[:space:]]|$) ]]; then
+  app_browser=""
+  if [[ $exec_line =~ --profile(=|[[:space:]]+)\"?([^\"[:space:]]+)\"?([[:space:]]|$) ]]; then
     app_profile=${BASH_REMATCH[2]}
+  fi
+  if [[ $exec_line =~ --browser(=|[[:space:]]+)\"?([^\"[:space:]]+)\"?([[:space:]]|$) ]]; then
+    app_browser=${BASH_REMATCH[2]}
   fi
 
   echo "Removing web app: $app_name"
@@ -37,13 +58,20 @@ for file in "${webapp_desktop_files[@]}"; do
   [[ -n $icon_name ]] && rm -f "$ICON_DIR/$icon_name.png"
   rm -f "$ICON_DIR/$app_name.png" "$OLD_ICON_DIR/$app_name.png"
 
-  if [[ -n $app_profile && $app_profile != "default" && $app_profile == "$icon_name" && $app_profile =~ ^[a-z0-9][a-z0-9-]*$ && -d $WEBAPPS_DATA_ROOT ]]; then
-    for browser_dir in "$WEBAPPS_DATA_ROOT"/*; do
-      profile_dir="$browser_dir/$app_profile"
-      if [[ -d $profile_dir && (-f "$profile_dir/.omarchy-profile" || -f "$profile_dir/Preferences") ]]; then
+  if [[ -n $app_profile && $app_profile != "default" && $app_profile != "${default_profile:-}" && $app_profile =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+    if [[ -n $app_browser ]]; then
+      data_dir=$(omarchy-cmd-webapp-browser --data-dir "$app_browser" 2>/dev/null || true)
+    else
+      data_dir=$(omarchy-cmd-webapp-browser --data-dir 2>/dev/null || true)
+    fi
+
+    profile_dir="$data_dir/$app_profile"
+    if [[ -n $data_dir && -d $profile_dir ]]; then
+      owner=$(profile_owner "$profile_dir" || true)
+      if [[ $owner == "$app_name" ]]; then
         rm -rf "$profile_dir"
       fi
-    done
+    fi
   fi
 done
 
