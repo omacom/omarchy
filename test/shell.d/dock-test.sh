@@ -204,8 +204,9 @@ fi
 pass "dock auto-hide is set through omarchy-dock autohide"
 
 [[ $(omarchy_dock launcher) == "grid" ]] || fail "the apps button opens the grid by default"
+before_position=$(omarchy_dock position)
 omarchy_dock launcher acme.start-menu >/dev/null
-jq -e '.dock.launcher == "acme.start-menu" and .dock.autohide == false' "$home/.config/omarchy/shell.json" >/dev/null ||
+jq -e --arg pos "$before_position" '.dock.launcher == "acme.start-menu" and .dock.position == $pos' "$home/.config/omarchy/shell.json" >/dev/null ||
   fail "dock launcher is saved" "$(cat "$home/.config/omarchy/shell.json")"
 [[ $(omarchy_dock launcher) == "acme.start-menu" ]] || fail "dock launcher reads back"
 if omarchy_dock launcher '../start menu' 2>/dev/null; then
