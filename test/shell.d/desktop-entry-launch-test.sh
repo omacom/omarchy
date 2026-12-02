@@ -227,6 +227,24 @@ if grep -q '^font:' "$OMARCHY_TEST_LOG"; then
 fi
 pass "install-font does not set the family after package installation failure"
 
+bash "$ROOT/bin/omarchy-install-font" "Example Font" "aur-pkg" "Example Family" aur
+presentation_command=$(<"$OMARCHY_TEST_PRESENTATION")
+[[ $presentation_command == *'omarchy-pkg-aur-add aur-pkg && sleep 2 && omarchy-font-set Example\ Family'* ]] ||
+  fail "install-font installs an AUR font with the AUR helper" "$presentation_command"
+: >"$OMARCHY_TEST_LOG"
+run_presentation
+grep -Fxq 'font:Example Family' "$OMARCHY_TEST_LOG" ||
+  fail "install-font sets the family after an AUR install" "$(<"$OMARCHY_TEST_LOG")"
+if grep -q '^pkg:' "$OMARCHY_TEST_LOG"; then
+  fail "install-font does not hand an AUR font to pacman" "$(<"$OMARCHY_TEST_LOG")"
+fi
+pass "install-font installs an AUR font with the AUR helper"
+
+if bash "$ROOT/bin/omarchy-install-font" "Example Font" "aur-pkg" "Example Family" repo >/dev/null 2>&1; then
+  fail "install-font rejects an unknown package source"
+fi
+pass "install-font rejects an unknown package source"
+
 bash "$ROOT/bin/omarchy-install-and-launch" "Example App" "alpha; echo PWNED" "Disk Usage"
 : >"$OMARCHY_TEST_LOG"
 run_presentation >"$test_tmp/launch-pkg-inject.out"
