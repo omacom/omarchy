@@ -189,9 +189,10 @@ Item {
     + (titleMarks.visible ? titleMarks.width + Style.space(7) : 0)
     + (rightSideReserved ? rightSide.width + Style.space(8) : 0)
   )
+  readonly property real effectiveBaseWidth: Math.min(baseWidth, maxWidth)
   readonly property real targetWidth: dynamicWidth
-      ? Math.min(maxWidth, Math.max(minWidth, naturalWidth))
-      : baseWidth
+      ? Math.min(maxWidth, Math.max(Math.min(minWidth, maxWidth), naturalWidth))
+      : effectiveBaseWidth
   property real drawnWidth: targetWidth
 
   width: drawnWidth > 0 ? drawnWidth : targetWidth

@@ -38,8 +38,8 @@ import qs.Commons as Commons
 PanelWindow {
   id: root
 
-  required property Item anchorItem
-  required property QtObject bar
+  property Item anchorItem: null
+  property QtObject bar: null
   property var owner: null
   property int margin: Style.gapsOut
   property int padding: Style.spacing.popupPadding
@@ -73,6 +73,18 @@ PanelWindow {
   property bool popoutSwitching: false
   property bool popoutSwitchClosing: false
   property bool focusPrimed: false
+
+  // Presentation adapts automatically: desktop panels with a bar anchor render
+  // as bar-anchored popovers; compact viewports or standalone panels (no bar /
+  // no anchor) render as edge-anchored sheets with a scrim and drag handle.
+  property string presentation: (Style.isCompact || !anchorItem || !bar) ? "sheet" : "popover"
+  readonly property bool isSheet: presentation === "sheet"
+  property string sheetEdge: "bottom"  // "bottom" | "top"
+  property real sheetMaxHeightRatio: 0.85
+  // Keep compact surfaces parked (mapped with a 0x0 input mask) while closed
+  // to avoid repeated EGL surface recreation on mobile GPUs.
+  property bool parkWhenClosed: Style.isCompact
+  property real dragOffset: 0
 
   // A panel waiting on something that may open a window of its own, such as
   // a password manager asking to approve a key: the panel stays on show but
@@ -136,8 +148,10 @@ PanelWindow {
 
   // --- screen + lifetime ---------------------------------------------------
 
-  screen: anchorWindow ? anchorWindow.screen : null
-  visible: open || card.opacity > 0 || popoutSwitching
+  readonly property bool _surfaceActive: open || card.opacity > 0 || popoutSwitching
+  screen: anchorWindow ? anchorWindow.screen
+    : (Quickshell.screens && Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
+  visible: _surfaceActive || (parkWhenClosed && screen !== null)
   color: "transparent"
   exclusionMode: ExclusionMode.Ignore
 
@@ -178,9 +192,9 @@ PanelWindow {
   // Yielding, only the card is: the rest reaches the windows beneath.
   readonly property real _barStripSize: bar ? barThickness + gap : 0
   mask: Region {
-    item: root.yielding ? card : null
-    width: root.screenW
-    height: root.screenH
+    item: root.yielding && root._surfaceActive ? card : null
+    width: root._surfaceActive ? root.screenW : 0
+    height: root._surfaceActive ? root.screenH : 0
   }
 
   // Track every layout change between the bar's contentItem and the
@@ -208,12 +222,21 @@ PanelWindow {
   readonly property real screenW: screen ? screen.width : 0
   readonly property real screenH: screen ? screen.height : 0
   readonly property real availableCardWidth: screenW > 0
-    ? Math.max(120, screenW - ((barPos === "left" || barPos === "right") ? barThickness + gap + margin : margin * 2))
+    ? (isSheet
+        ? Math.max(120, screenW)
+        : Math.max(120, screenW - ((barPos === "left" || barPos === "right") ? barThickness + gap + margin : margin * 2)))
     : 0
   readonly property real availableCardHeight: screenH > 0
-    ? Math.max(120, screenH - ((barPos === "top" || barPos === "bottom") ? barThickness + gap + margin : margin * 2))
+    ? (isSheet
+        ? Math.max(120, Math.round(screenH * sheetMaxHeightRatio))
+        : Math.max(120, screenH - ((barPos === "top" || barPos === "bottom") ? barThickness + gap + margin : margin * 2)))
     : 0
-  readonly property real verticalContentInset: padding * 2 + Border.top(borderSpec) + Border.bottom(borderSpec)
+  readonly property real sheetHandleInset: isSheet ? Style.space(18) : 0
+  readonly property real verticalContentInset: padding * 2 + sheetHandleInset + Border.top(borderSpec) + Border.bottom(borderSpec)
+  readonly property real effectiveCardWidth: isSheet && screenW > 0 ? screenW : contentWidth
+  readonly property real effectiveCardHeight: isSheet && availableCardHeight > 0
+    ? Math.min(drawnHeight, availableCardHeight)
+    : drawnHeight
 
   function fittedContentWidth(width, cap) {
     var desired = Math.max(1, Number(width) || 1)
@@ -255,6 +278,10 @@ PanelWindow {
   readonly property real barW: anchorWindow ? anchorWindow.width : screenW
   readonly property real barH: anchorWindow ? anchorWindow.height : 0
   readonly property point cardOrigin: {
+    if (isSheet) {
+      var sy = sheetEdge === "top" ? 0 : Math.max(0, screenH - effectiveCardHeight)
+      return Qt.point(0, Math.round(sy))
+    }
     if (!anchorItem || !bar) return Qt.point(margin, margin)
     var x = 0, y = 0
     if (centerOnBar && (barPos === "top" || barPos === "bottom")) {
@@ -298,6 +325,7 @@ PanelWindow {
   // Coordinate on `open`, not `visible`. `visible` lags into the fade-out
   // animation, which made ownership transfer to a sibling popup race.
   onOpenChanged: {
+    dragOffset = 0
     heightLive = false
     if (open) {
       heightSettle.restart()
@@ -397,6 +425,19 @@ PanelWindow {
 
   // --- outside-click dismissal --------------------------------------------
 
+  // Dimming backdrop shown behind edge-anchored compact sheets.
+  Rectangle {
+    id: sheetScrim
+    anchors.fill: parent
+    color: "#000000"
+    opacity: root.isSheet && root.open ? 0.45 : 0
+    visible: opacity > 0
+
+    Behavior on opacity {
+      NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic }
+    }
+  }
+
   // Catches clicks anywhere in the clickable region (i.e. everywhere on
   // screen except the bar strip, which is masked out). The card has its
   // own MouseArea below so clicks on it don't bubble up here. Disabled
@@ -412,6 +453,7 @@ PanelWindow {
     cursorShape: hoveringBar ? Qt.PointingHandCursor : Qt.ArrowCursor
 
     function inBarRegion(px, py) {
+      if (!root.bar || root.isSheet) return false
       if (root.barPos === "bottom") return py >= root.screenH - root._barStripSize
       if (root.barPos === "left") return px <= root._barStripSize
       if (root.barPos === "right") return px >= root.screenW - root._barStripSize
@@ -521,17 +563,22 @@ PanelWindow {
 
   BorderSurface {
     id: card
-    x: root.morphed(root.morphFrom.x, root.cardOrigin.x)
-    y: root.morphed(root.morphFrom.y, root.cardOrigin.y)
-    width: root.morphed(root.morphFrom.width, root.contentWidth)
-    height: root.morphed(root.morphFrom.height, root.drawnHeight)
+    x: root.isSheet ? root.cardOrigin.x : root.morphed(root.morphFrom.x, root.cardOrigin.x)
+    y: (root.isSheet ? root.cardOrigin.y : root.morphed(root.morphFrom.y, root.cardOrigin.y)) + (root.isSheet ? root.dragOffset : 0)
+    width: root.isSheet ? root.effectiveCardWidth : root.morphed(root.morphFrom.width, root.effectiveCardWidth)
+    height: root.isSheet ? root.effectiveCardHeight : root.morphed(root.morphFrom.height, root.effectiveCardHeight)
     // While it morphs or grows, the content keeps its own size and the card
     // crops it.
-    clip: root.morph < 1 || root.drawnHeight < root.contentHeight - 0.5
+    clip: root.morph < 1 || root.drawnHeight < root.contentHeight - 0.5 || root.isSheet
     color: Commons.Color.popups.background
     borderSpec: root.borderSpec
     padding: root.padding
     radius: Style.cornerRadius
+
+    Behavior on y {
+      enabled: root.isSheet && !sheetDragArea.pressed
+      NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic }
+    }
 
     // The card fades in as it grows out of the bar from just under full size,
     // toward the icon it hangs from, and goes in two thirds of the time. On a
@@ -553,8 +600,8 @@ PanelWindow {
     transform: Scale {
       origin.x: root.growOrigin.x
       origin.y: root.growOrigin.y
-      xScale: 0.97 + 0.03 * card.shown
-      yScale: 0.97 + 0.03 * card.shown
+      xScale: root.isSheet ? 1 : (0.97 + 0.03 * card.shown)
+      yScale: root.isSheet ? 1 : (0.97 + 0.03 * card.shown)
     }
 
     // Swallow clicks on the card so they don't bubble to the dismissal
@@ -564,17 +611,60 @@ PanelWindow {
       acceptedButtons: Qt.AllButtons
     }
 
+    // Compact sheet grab handle: swipe toward the anchored edge to dismiss
+    // without competing with ScrollViews inside contentHolder.
+    Item {
+      id: sheetHandle
+      visible: root.isSheet
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.top: root.sheetEdge === "top" ? undefined : parent.top
+      anchors.bottom: root.sheetEdge === "top" ? parent.bottom : undefined
+      anchors.topMargin: root.sheetEdge === "top" ? 0 : card.borderTop
+      anchors.bottomMargin: root.sheetEdge === "top" ? card.borderBottom : 0
+      height: root.sheetHandleInset
+      z: 2
+
+      Rectangle {
+        anchors.centerIn: parent
+        width: Style.space(36)
+        height: Style.space(4)
+        radius: height / 2
+        color: Util.alpha(Commons.Color.popups.text, 0.35)
+      }
+
+      MouseArea {
+        id: sheetDragArea
+        anchors.fill: parent
+        enabled: root.isSheet && root.open
+        property real pressY: 0
+        onPressed: function(mouse) { pressY = mouse.y }
+        onPositionChanged: function(mouse) {
+          if (!pressed) return
+          var dy = mouse.y - pressY
+          root.dragOffset = root.sheetEdge === "top" ? Math.min(0, dy) : Math.max(0, dy)
+        }
+        onReleased: {
+          var threshold = Math.min(Style.space(72), Math.max(Style.space(40), card.height * 0.25))
+          if (Math.abs(root.dragOffset) >= threshold) root.close()
+          root.dragOffset = 0
+        }
+        onCanceled: root.dragOffset = 0
+      }
+    }
+
     Item {
       id: contentHolder
       anchors.top: parent.top
       anchors.left: parent.left
-      width: root.contentWidth - card.contentLeftInset - card.contentRightInset
-      height: root.contentHeight - card.contentTopInset - card.contentBottomInset
+      width: root.effectiveCardWidth - card.contentLeftInset - card.contentRightInset
+      height: (root.isSheet ? root.effectiveCardHeight : root.contentHeight)
+        - card.contentTopInset - card.contentBottomInset - root.sheetHandleInset
       // Right-to-left languages read the card mirrored; the card itself
       // stays where the bar puts it.
       LayoutMirroring.enabled: Commons.I18n.rightToLeft
       LayoutMirroring.childrenInherit: true
-      anchors.topMargin: card.contentTopInset
+      anchors.topMargin: card.contentTopInset + (root.isSheet && root.sheetEdge !== "top" ? root.sheetHandleInset : 0)
       anchors.leftMargin: card.contentLeftInset
       // Fades in with the morph, done by the time the card has mostly landed.
       opacity: Math.min(1, root.morph * 1.6)

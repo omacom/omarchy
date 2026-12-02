@@ -1602,8 +1602,13 @@ Item {
       screen: modelData
       readonly property bool showingNotifications: service.showsOn(String(modelData.name))
       readonly property var margins: service.marginsFor(String(modelData.name))
-      readonly property int maxCardWidth: Math.min(service.maxNotificationWidth,
-          Math.max(service.notificationWidth, Math.round(screen.width * 0.6)))
+      readonly property int availableCardWidth: screen && screen.width > 0
+          ? Math.max(Style.space(160), Math.round(screen.width - margins.right * 2))
+          : service.notificationWidth
+      readonly property int baseCardWidth: Math.min(service.notificationWidth, availableCardWidth)
+      readonly property int maxCardWidth: Math.min(availableCardWidth,
+          Math.min(service.maxNotificationWidth,
+            Math.max(baseCardWidth, Math.round(screen.width * 0.6))))
       readonly property bool stepAside: service.fullscreenOn(String(modelData.name))
       readonly property bool hasSomethingToShow: showingNotifications && toasts.count > 0
       visible: !stepAside || hasSomethingToShow
@@ -1733,7 +1738,7 @@ Item {
               // Positioned explicitly rather than anchored right: Toast mirrors
               // its own subtree in RTL locales, which would flip anchors.right.
               x: deck.width - width
-              baseWidth: service.notificationWidth
+              baseWidth: surface.baseCardWidth
               maxWidth: surface.maxCardWidth
               place: service.placements[model.key]
                      || ({ y: 0, scale: 1, opacity: 0, z: 1, front: false, hidden: true })
