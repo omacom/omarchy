@@ -14,10 +14,32 @@ echo "Installing Steam..."
 # ahead of the drivers pulls the NVIDIA stack onto machines that have no NVIDIA
 # GPU.
 omarchy-install-gaming-gpu-lib32
-omarchy-pkg-add steam
+
+# Arch's steam package omits lib32-libxrandr, which the 32-bit bootstrapper
+# dlopens for its X11 update window. Without it, first launch falls back to
+# headless console mode and downloads silently with no window for ~30s.
+if omarchy-hw-x86; then
+  omarchy-pkg-add lib32-libxrandr steam
+else
+  omarchy-pkg-add steam
+fi
+
 omarchy-lifecycle-dispatch post-install steam
 
 echo ""
 echo "Steam will start automatically now. This might take a while..."
 
-setsid uwsm-app -- gtk-launch steam >/dev/null 2>&1 &
+# Arch's steam package still ships an older ubuntu12_32 bootstrapper that
+# downloads ~505 MB of the legacy 32-bit client first, then restarts to
+# download ~483 MB of the 64-bit steamrt64 client. On a fresh x86_64 install
+# with that older archive, skip straight to the current 64-bit client.
+steam_bootstrap="${OMARCHY_STEAM_BOOTSTRAP:-/usr/lib/steam/bootstraplinux_ubuntu12_32.tar.xz}"
+steam_data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+if omarchy-hw-x86 &&
+  [[ -f $steam_bootstrap && ! -e $steam_data_home/Steam && ! -e $HOME/.steam/steam && ! -x $HOME/Steam/steam.sh && ! -e $steam_data_home/applications/steam.desktop ]] &&
+  steam_sh=$(tar -xOf "$steam_bootstrap" steam.sh 2>/dev/null) &&
+  [[ $steam_sh != *"steam-disable-steamrt64-client"* ]]; then
+  setsid uwsm-app -- steam -forcemanifestsuffix steamrt64 >/dev/null 2>&1 &
+else
+  setsid uwsm-app -- gtk-launch steam >/dev/null 2>&1 &
+fi

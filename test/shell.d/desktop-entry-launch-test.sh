@@ -44,6 +44,7 @@ ln -s omarchy-pkg-add "$mock_bin/omarchy-pkg-add-curated"
 chmod +x "$mock_bin"/*
 
 export HOME="$test_home"
+export OMARCHY_STEAM_BOOTSTRAP="$test_tmp/no-bootstrap"
 export OMARCHY_TEST_LOG="$test_tmp/launch.log"
 export OMARCHY_TEST_PRESENTATION="$test_tmp/presentation"
 export PATH="$mock_bin:$PATH"

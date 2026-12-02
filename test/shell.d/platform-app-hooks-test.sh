@@ -41,9 +41,10 @@ cp "$ROOT/config/chromium-flags.conf" "$omarchy_path/config/"
 for command in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-drop omarchy-install-gaming-gpu-lib32; do
   printf '#!/bin/bash\nprintf "%%s %%s\\n" "%s" "$*" >>"%s"\n' "$command" "$tmp/calls" >"$stub_bin/$command"
 done
-for command in omarchy-install-chromium-copy-url omarchy-install-chromium-ytdlp omarchy-theme-set-browser setsid; do
+for command in omarchy-install-chromium-copy-url omarchy-install-chromium-ytdlp omarchy-theme-set-browser; do
   printf '#!/bin/bash\nexit 0\n' >"$stub_bin/$command"
 done
+printf '#!/bin/bash\n[[ -n ${OMARCHY_TEST_LAUNCH_LOG:-} ]] && printf "%%s\\n" "$*" >"$OMARCHY_TEST_LAUNCH_LOG"\nexit 0\n' >"$stub_bin/setsid"
 chmod +x "$stub_bin"/*
 
 run() {
@@ -52,8 +53,10 @@ run() {
   rm -f "$tmp/calls" "$tmp/flags-at-hook"
   rm -rf "$tmp/home"
   mkdir -p "$tmp/home"
-  HOME="$tmp/home" OMARCHY_PATH="$omarchy_path" OMARCHY_OPT_PATH="$tmp/opt" \
+  HOME="$tmp/home" XDG_DATA_HOME="$tmp/home/.local/share" \
+    OMARCHY_PATH="$omarchy_path" OMARCHY_OPT_PATH="$tmp/opt" \
     OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_LIFECYCLE_ROOT="$lifecycle" \
+    OMARCHY_STEAM_BOOTSTRAP="${OMARCHY_STEAM_BOOTSTRAP:-$tmp/no-bootstrap}" \
     PATH="$stub_bin:$tmp/$platform/bin:$ROOT/bin:$PATH" bash "$@" >"$tmp/output" 2>&1
 }
 
@@ -122,12 +125,88 @@ fi
 pass "apple: Steam's install and removal run their hooks in order, and fail with them"
 
 run x86 "$ROOT/bin/omarchy-install-gaming-steam" || fail "x86: Steam installs" "$(cat "$tmp/output")"
-[[ $(cat "$tmp/calls") == $'omarchy-install-gaming-gpu-lib32 \nomarchy-pkg-add steam' ]] ||
-  fail "x86: Steam installs as before" "$(cat "$tmp/calls")"
+[[ $(cat "$tmp/calls") == $'omarchy-install-gaming-gpu-lib32 \nomarchy-pkg-add lib32-libxrandr steam' ]] ||
+  fail "x86: Steam installs lib32-libxrandr alongside steam" "$(cat "$tmp/calls")"
 run x86 "$ROOT/bin/omarchy-remove-gaming-steam" || fail "x86: Steam is removed" "$(cat "$tmp/output")"
 [[ $(cat "$tmp/calls") == "omarchy-pkg-drop steam" ]] || fail "x86: Steam is removed as before" "$(cat "$tmp/calls")"
 rm -f "$tmp/fail"
-pass "x86: Steam installs and is removed as before, running no hook"
+pass "x86: Steam installs with lib32-libxrandr and is removed as before, running no hook"
+
+# Older x86 bootstrap archives launch Steam with -forcemanifestsuffix steamrt64
+# on fresh installs, and fall back to gtk-launch once Steam exists or the
+# archive already defaults to steamrt64.
+wait_for_steam_launch() {
+  local log_file=$1 expected=$2
+  for ((attempt = 0; attempt < 100; attempt++)); do
+    [[ -f $log_file && $(cat "$log_file") == "$expected" ]] && return 0
+    sleep 0.01
+  done
+  return 1
+}
+
+steam_fixture=$tmp/steam-fixture
+mkdir -p "$steam_fixture/base"
+printf '#!/bin/bash\necho old-steam\n' >"$steam_fixture/base/steam.sh"
+tar -cJf "$steam_fixture/bootstrap-old.tar.xz" -C "$steam_fixture/base" steam.sh
+
+OMARCHY_STEAM_BOOTSTRAP="$steam_fixture/bootstrap-old.tar.xz" \
+  OMARCHY_TEST_LAUNCH_LOG="$tmp/launch-fresh" \
+  run x86 "$ROOT/bin/omarchy-install-gaming-steam" || fail "x86: Steam installs with older bootstrap" "$(cat "$tmp/output")"
+wait_for_steam_launch "$tmp/launch-fresh" "uwsm-app -- steam -forcemanifestsuffix steamrt64" ||
+  fail "x86: fresh install with older bootstrap passes -forcemanifestsuffix steamrt64" "$(cat "$tmp/launch-fresh" 2>/dev/null)"
+
+mkdir -p "$tmp/home/.local/share/Steam"
+HOME="$tmp/home" XDG_DATA_HOME="$tmp/home/.local/share" \
+  OMARCHY_PATH="$omarchy_path" OMARCHY_OPT_PATH="$tmp/opt" \
+  OMARCHY_PROC_ROOT="$tmp/x86/proc" OMARCHY_LIFECYCLE_ROOT="$lifecycle" \
+  OMARCHY_STEAM_BOOTSTRAP="$steam_fixture/bootstrap-old.tar.xz" \
+  OMARCHY_TEST_LAUNCH_LOG="$tmp/launch-existing" \
+  PATH="$stub_bin:$tmp/x86/bin:$ROOT/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-install-gaming-steam" >"$tmp/output" 2>&1 || fail "x86: existing Steam install succeeds" "$(cat "$tmp/output")"
+wait_for_steam_launch "$tmp/launch-existing" "uwsm-app -- gtk-launch steam" ||
+  fail "x86: existing Steam install launches via gtk-launch" "$(cat "$tmp/launch-existing" 2>/dev/null)"
+
+rm -rf "$tmp/home/.local/share/Steam"
+mkdir -p "$tmp/home/Steam"
+printf '#!/bin/bash\n' >"$tmp/home/Steam/steam.sh"
+chmod +x "$tmp/home/Steam/steam.sh"
+HOME="$tmp/home" XDG_DATA_HOME="$tmp/home/.local/share" \
+  OMARCHY_PATH="$omarchy_path" OMARCHY_OPT_PATH="$tmp/opt" \
+  OMARCHY_PROC_ROOT="$tmp/x86/proc" OMARCHY_LIFECYCLE_ROOT="$lifecycle" \
+  OMARCHY_STEAM_BOOTSTRAP="$steam_fixture/bootstrap-old.tar.xz" \
+  OMARCHY_TEST_LAUNCH_LOG="$tmp/launch-legacy" \
+  PATH="$stub_bin:$tmp/x86/bin:$ROOT/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-install-gaming-steam" >"$tmp/output" 2>&1 || fail "x86: legacy Steam install succeeds" "$(cat "$tmp/output")"
+wait_for_steam_launch "$tmp/launch-legacy" "uwsm-app -- gtk-launch steam" ||
+  fail "x86: legacy ~/Steam install launches via gtk-launch" "$(cat "$tmp/launch-legacy" 2>/dev/null)"
+
+printf '#!/bin/bash\n# steam-disable-steamrt64-client\n' >"$steam_fixture/base/steam.sh"
+tar -cJf "$steam_fixture/bootstrap-new.tar.xz" -C "$steam_fixture/base" steam.sh
+OMARCHY_STEAM_BOOTSTRAP="$steam_fixture/bootstrap-new.tar.xz" \
+  OMARCHY_TEST_LAUNCH_LOG="$tmp/launch-modern" \
+  run x86 "$ROOT/bin/omarchy-install-gaming-steam" || fail "x86: Steam installs with modern bootstrap" "$(cat "$tmp/output")"
+wait_for_steam_launch "$tmp/launch-modern" "uwsm-app -- gtk-launch steam" ||
+  fail "x86: modern bootstrap launches via gtk-launch" "$(cat "$tmp/launch-modern" 2>/dev/null)"
+
+printf 'not-a-tarball\n' >"$steam_fixture/bootstrap-bad.tar.xz"
+OMARCHY_STEAM_BOOTSTRAP="$steam_fixture/bootstrap-bad.tar.xz" \
+  OMARCHY_TEST_LAUNCH_LOG="$tmp/launch-bad" \
+  run x86 "$ROOT/bin/omarchy-install-gaming-steam" || fail "x86: unreadable bootstrap falls back cleanly" "$(cat "$tmp/output")"
+wait_for_steam_launch "$tmp/launch-bad" "uwsm-app -- gtk-launch steam" ||
+  fail "x86: unreadable bootstrap launches via gtk-launch" "$(cat "$tmp/launch-bad" 2>/dev/null)"
+
+mkdir -p "$tmp/home/.local/share/applications"
+touch "$tmp/home/.local/share/applications/steam.desktop"
+HOME="$tmp/home" XDG_DATA_HOME="$tmp/home/.local/share" \
+  OMARCHY_PATH="$omarchy_path" OMARCHY_OPT_PATH="$tmp/opt" \
+  OMARCHY_PROC_ROOT="$tmp/x86/proc" OMARCHY_LIFECYCLE_ROOT="$lifecycle" \
+  OMARCHY_STEAM_BOOTSTRAP="$steam_fixture/bootstrap-old.tar.xz" \
+  OMARCHY_TEST_LAUNCH_LOG="$tmp/launch-override" \
+  PATH="$stub_bin:$tmp/x86/bin:$ROOT/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-install-gaming-steam" >"$tmp/output" 2>&1 || fail "x86: user steam.desktop override succeeds" "$(cat "$tmp/output")"
+wait_for_steam_launch "$tmp/launch-override" "uwsm-app -- gtk-launch steam" ||
+  fail "x86: user steam.desktop override launches via gtk-launch" "$(cat "$tmp/launch-override" 2>/dev/null)"
+pass "x86: Steam forces steamrt64 only on fresh installs with an older bootstrap archive"
 
 # ── 32-bit drivers ───────────────────────────────────────────────────────────
 
