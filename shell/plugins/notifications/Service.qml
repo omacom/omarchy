@@ -1388,11 +1388,46 @@ Item {
   // The last few come back as restored rows: no live sender, a short grace.
   readonly property int replayCount: 6
 
-  function replayHistory() {
-    var rows = currentHistory().slice(0, replayCount)
-    // Replaying nothing at all looks like a dead keybinding, so say so.
+  property var historyFoldInput: []
+
+  WatchedFile {
+    id: historyFoldRules
+    path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/omarchy/ml/fold.json"
+  }
+
+  function finishHistoryReplay(raw, original) {
+    var rows = original
+    try {
+      var folded = JSON.parse(raw)
+      if (Array.isArray(folded)) rows = folded
+    } catch (error) {}
     if (rows.length === 0) showPlaceholder(I18n.t("notifications.noneRecent"))
     else restoreRows(rows, true)
+  }
+
+  function replayHistory() {
+    if (historyFoldProcess.running) return
+    var rows = currentHistory().slice(0, replayCount)
+    if (!rows.length || !historyFoldRules.text.trim()) {
+      finishHistoryReplay("", rows)
+    } else {
+      historyFoldInput = rows
+      historyFoldProcess.stdinEnabled = true
+      historyFoldProcess.running = true
+    }
+  }
+
+  Process {
+    id: historyFoldProcess
+    command: ["omarchy-ml-notify-fold", "--history-json"]
+    onStarted: {
+      write(JSON.stringify(service.historyFoldInput))
+      stdinEnabled = false
+    }
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: service.finishHistoryReplay(text, service.historyFoldInput)
+    }
   }
 
   function showPlaceholder(summary) {

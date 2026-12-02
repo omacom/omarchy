@@ -2,11 +2,16 @@
 
 # omarchy:summary=Learn the window sets you reopen and put one back
 # omarchy:args=<record|suggest|restore|train|park> [--print]
-# omarchy:examples=omarchy ml workspace suggest | omarchy ml workspace restore --print | omarchy ml workspace train --print
+# omarchy:examples=omarchy ml workspace suggest | omarchy ml workspace restore --print
 
 set -euo pipefail
 
 exec python3 - "$@" <<'PY'
+from pathlib import Path
+import configparser
+import time
+import re
+import shlex
 import json
 import os
 import shutil
@@ -16,169 +21,246 @@ import sys
 TRAIN_WORKSPACE = "9"
 
 def state_dir():
-    root = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
-    path = os.path.join(root, "omarchy", "ml")
-    os.makedirs(path, exist_ok=True)
-    return path
+  root = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+  path = os.path.join(root, "omarchy", "ml")
+  os.makedirs(path, exist_ok=True)
+  return path
 
 def sessions_path():
-    return os.path.join(state_dir(), "sessions.jsonl")
+  return os.path.join(state_dir(), "sessions.jsonl")
 
 def clients():
-    raw = os.environ.get("OMARCHY_ML_CLIENTS")
-    if raw:
-        with open(raw, encoding="utf-8") as handle:
-            return json.load(handle)
-    result = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, check=True)
-    return json.loads(result.stdout)
+  raw = os.environ.get("OMARCHY_ML_CLIENTS")
+  if raw:
+    with open(raw, encoding="utf-8") as handle:
+      return json.load(handle)
+  result = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, check=True)
+  return json.loads(result.stdout)
 
 def workspace_id(client):
-    workspace = client.get("workspace") or {}
-    if isinstance(workspace, dict):
-        return workspace.get("id")
-    return workspace
+  workspace = client.get("workspace") or {}
+  if isinstance(workspace, dict):
+    return workspace.get("id")
+  return workspace
 
 def grouped(rows):
-    groups = {}
-    order = []
-    for client in rows:
-        wid = workspace_id(client)
-        if wid not in groups:
-            groups[wid] = []
-            order.append(wid)
-        name = client.get("class") or client.get("initialClass") or ""
-        if name:
-            groups[wid].append(name)
-    if not order:
-        return None, []
-    chosen = max(order, key=lambda wid: len(groups[wid]))
-    return chosen, groups[chosen]
+  groups = {}
+  order = []
+  for client in rows:
+    wid = workspace_id(client)
+    if wid not in groups:
+      groups[wid] = []
+      order.append(wid)
+    name = client.get("class") or client.get("initialClass") or ""
+    if name:
+      groups[wid].append(name)
+  if not order:
+    return None, []
+  active = os.environ.get("OMARCHY_ML_ACTIVE_WORKSPACE")
+  if not active:
+    result = subprocess.run(["hyprctl", "activeworkspace", "-j"], capture_output=True, text=True, check=True)
+    active = json.loads(result.stdout).get("id")
+  chosen = next((wid for wid in order if str(wid) == str(active)), active)
+  return chosen, groups.get(chosen, [])
 
 def record():
-    wid, apps = grouped(clients())
-    if not apps:
-        return
-    row = {"workspace": wid, "apps": apps}
-    with open(sessions_path(), "a", encoding="utf-8") as handle:
-        handle.write(json.dumps(row) + "\n")
+  wid, apps = grouped(clients())
+  if not apps:
+    return
+  row = {"workspace": wid, "apps": apps}
+  with open(sessions_path(), "a", encoding="utf-8") as handle:
+    handle.write(json.dumps(row) + "\n")
 
 def load_sessions():
-    path = sessions_path()
-    if not os.path.isfile(path):
-        return []
-    rows = []
-    with open(path, encoding="utf-8") as handle:
-        for line in handle:
-            line = line.strip()
-            if line:
-                rows.append(json.loads(line))
-    return rows
+  path = sessions_path()
+  if not os.path.isfile(path):
+    return []
+  rows = []
+  with open(path, encoding="utf-8") as handle:
+    for line in handle:
+      line = line.strip()
+      if line:
+        rows.append(json.loads(line))
+  return rows
 
 def suggestion():
-    rows = load_sessions()
-    if not rows:
-        return None
-    counts = {}
-    latest = {}
-    for index, row in enumerate(rows):
-        key = tuple(row.get("apps") or [])
-        counts[key] = counts.get(key, 0) + 1
-        latest[key] = index
-    best = max(counts, key=lambda key: (counts[key], latest[key]))
-    for row in reversed(rows):
-        if tuple(row.get("apps") or []) == best:
-            return row
+  rows = load_sessions()
+  if not rows:
     return None
+  counts = {}
+  latest = {}
+  for index, row in enumerate(rows):
+    key = tuple(row.get("apps") or [])
+    counts[key] = counts.get(key, 0) + 1
+    latest[key] = index
+  best = max(counts, key=lambda key: (counts[key], latest[key]))
+  for row in reversed(rows):
+    if tuple(row.get("apps") or []) == best:
+      return row
+  return None
 
 def launch_for(name):
-    lowered = name.lower()
-    if lowered in {"alacritty", "foot", "ghostty", "kitty", "org.omarchy.terminal"}:
-        command = "xdg-terminal-exec"
-    else:
-        command = name
-    return f"omarchy-launch-or-focus {name} {command}"
+  if not isinstance(name, str) or not name or "\0" in name:
+    return None
+  if name.lower() in {"alacritty", "foot", "ghostty", "kitty", "org.omarchy.terminal"}:
+    return ["xdg-terminal-exec"]
+  roots = [os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")]
+  roots += (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+  for root in roots:
+    directory = Path(root) / "applications"
+    if not directory.is_dir():
+      continue
+    for path in sorted(directory.rglob("*.desktop")):
+      entry = configparser.ConfigParser(interpolation=None, strict=False)
+      try:
+        entry.read(path, encoding="utf-8")
+        desktop = entry["Desktop Entry"]
+      except (OSError, UnicodeError, configparser.Error, KeyError):
+        continue
+      if desktop.get("Hidden", "false").lower() == "true":
+        continue
+      desktop_id = str(path.relative_to(directory)).replace(os.sep, "-")[:-8]
+      if name.lower() in {desktop_id.lower(), desktop.get("StartupWMClass", "").lower()}:
+        return ["uwsm-app", "--", "gio", "launch", str(path)]
+  if re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*", name) and shutil.which(name):
+    return ["uwsm-app", "--", name]
+  return None
 
-def run(lines, print_only):
-    if print_only:
-        print("\n".join(lines))
-        return
-    for line in lines:
-        subprocess.Popen(line, shell=True)
+def run(commands, print_only):
+  if print_only:
+    print("\n".join(shlex.join(command) for command in commands))
+    return
+  pending = list(commands)
+  if pending and pending[0][:3] == ["hyprctl", "dispatch", "workspace"]:
+    subprocess.run(pending.pop(0), check=False)
+  for command in pending:
+    if command[:2] == ["hyprctl", "dispatch"]:
+      subprocess.run(command, check=False)
+    else:
+      subprocess.Popen(command)
 
 def restore(print_only):
-    row = suggestion()
-    if not row:
-        print("No workspace to restore yet.", file=sys.stderr)
-        sys.exit(1)
-    lines = [f"hyprctl dispatch workspace {row.get('workspace') or 1}"]
-    lines.extend(launch_for(app) for app in row.get("apps") or [])
-    run(lines, print_only)
+  row = suggestion()
+  if not row:
+    print("No workspace to restore yet. Run omarchy ml workspace record first.", file=sys.stderr)
+    sys.exit(1)
+  open_row(row, print_only)
+
+def open_row(row, print_only):
+  workspace = str(row.get("workspace") or 1)
+  if not re.fullmatch(r"[1-9][0-9]*", workspace):
+    raise ValueError("The saved workspace must be a positive number")
+  run([["hyprctl", "dispatch", "workspace", workspace]], print_only)
+  available = clients() if not print_only else []
+  used = set()
+  for app in row.get("apps") or []:
+    if not isinstance(app, str):
+      continue
+    matches = [client for client in available if (client.get("class") or client.get("initialClass")) == app
+      and re.fullmatch(r"0x[0-9a-fA-F]+", str(client.get("address") or "")) and client["address"] not in used]
+    if matches:
+      client = matches[0]
+      used.add(client["address"])
+      run([["hyprctl", "dispatch", "movetoworkspacesilent", workspace + ",address:" + client["address"]]], print_only)
+      continue
+    launch = launch_for(app)
+    if not launch:
+      print("No desktop launcher for " + repr(app), file=sys.stderr)
+      continue
+    before = {client.get("address") for client in available}
+    run([["hyprctl", "dispatch", "exec", "[workspace " + workspace + " silent] " + shlex.join(launch)]], print_only)
+    if print_only:
+      continue
+    # A bounded one-shot wait places D-Bus-activated windows as well as child processes.
+    for attempt in range(100):
+      available = clients()
+      new = [client for client in available if client.get("address") not in before
+        and (client.get("class") or client.get("initialClass")) == app
+        and re.fullmatch(r"0x[0-9a-fA-F]+", str(client.get("address") or ""))]
+      if new:
+        used.add(new[0]["address"])
+        run([["hyprctl", "dispatch", "movetoworkspacesilent", workspace + ",address:" + new[0]["address"]]], False)
+        break
+      time.sleep(0.05)
+    else:
+      print("No new window appeared for " + repr(app), file=sys.stderr)
 
 def monitor():
-    return "nvtop" if shutil.which("nvtop") else "btop"
+  return "nvtop" if shutil.which("nvtop") else "btop"
 
-def train(print_only):
-    lines = [
-        f"hyprctl dispatch workspace {TRAIN_WORKSPACE}",
-        "xdg-terminal-exec --app-id=org.omarchy.ml-train",
-        f"xdg-terminal-exec --app-id=org.omarchy.ml-gpu {monitor()}",
-        "xdg-open http://127.0.0.1:8888",
-    ]
-    run(lines, print_only)
+def monitor():
+  return "nvtop" if shutil.which("nvtop") else "btop"
 
 def on_training_workspace(client):
-    workspace = client.get("workspace") or {}
-    name = workspace.get("name") if isinstance(workspace, dict) else ""
-    return str(workspace_id(client)) == TRAIN_WORKSPACE or name == "special:mltrain"
+  workspace = client.get("workspace") or {}
+  name = workspace.get("name") if isinstance(workspace, dict) else ""
+  return str(workspace_id(client)) == TRAIN_WORKSPACE or name == "special:mltrain"
+
+def train(print_only):
+  commands = [
+    ["hyprctl", "dispatch", "workspace", TRAIN_WORKSPACE],
+    ["xdg-terminal-exec", "--app-id=org.omarchy.ml-train"],
+    ["xdg-terminal-exec", f"--app-id=org.omarchy.ml-gpu", monitor()],
+    ["xdg-open", "http://127.0.0.1:8888"],
+  ]
+  run(commands, print_only)
+
+def on_training_workspace(client):
+  workspace = client.get("workspace") or {}
+  name = workspace.get("name") if isinstance(workspace, dict) else ""
+  return str(workspace_id(client)) == TRAIN_WORKSPACE or name == "special:mltrain"
 
 def park(print_only):
-    flag = os.path.join(state_dir(), "parked")
-    parked = os.path.isfile(flag)
-    destination = TRAIN_WORKSPACE if parked else "special:mltrain"
-    lines = []
-    for client in clients():
-        if not on_training_workspace(client):
-            continue
-        address = client.get("address")
-        if address:
-            lines.append(f"hyprctl dispatch movetoworkspacesilent {destination},address:{address}")
-        else:
-            lines.append(f"hyprctl dispatch movetoworkspacesilent {destination},class:{client.get('class')}")
-    if not lines:
-        print("Nothing on the training workspace.", file=sys.stderr)
-        sys.exit(1)
-    run(lines, print_only)
-    if print_only:
-        return
-    if parked:
-        os.remove(flag)
-    else:
-        open(flag, "w", encoding="utf-8").close()
+  flag = os.path.join(state_dir(), "parked")
+  parked = os.path.isfile(flag)
+  destination = TRAIN_WORKSPACE if parked else "special:mltrain"
+  lines = []
+  for client in clients():
+    if not on_training_workspace(client):
+      continue
+    address = str(client.get("address") or "")
+    if re.fullmatch(r"0x[0-9a-fA-F]+", address):
+      lines.append(["hyprctl", "dispatch", "movetoworkspacesilent", f"{destination},address:{address}"])
+      continue
+    name = str(client.get("class") or "")
+    if re.fullmatch(r"[A-Za-z0-9._:+-]+", name):
+      lines.append(["hyprctl", "dispatch", "movetoworkspacesilent", f"{destination},class:{name}"])
+  if not lines:
+    print("Nothing on the training workspace.", file=sys.stderr)
+    sys.exit(1)
+  run(lines, print_only)
+  if print_only:
+    return
+  if parked:
+    os.remove(flag)
+  else:
+    open(flag, "w", encoding="utf-8").close()
 
 def suggest():
-    row = suggestion()
-    if not row:
-        print("No workspace to restore yet.", file=sys.stderr)
-        sys.exit(1)
-    print(f"{row.get('workspace')}\t{','.join(row.get('apps') or [])}")
+  row = suggestion()
+  if not row:
+    print("No workspace to restore yet. Run omarchy ml workspace record first.", file=sys.stderr)
+    sys.exit(1)
+  print(f"{row.get('workspace')}\t{','.join(row.get('apps') or [])}")
 
 args = sys.argv[1:]
 if not args:
-    print("Usage: omarchy ml workspace <record|suggest|restore|train|park>", file=sys.stderr)
-    sys.exit(1)
+  print("Usage: omarchy ml workspace <record|suggest|restore|train|park>", file=sys.stderr)
+  sys.exit(1)
 command = args[0]
 print_only = "--print" in args[1:]
 if command == "record":
-    record()
+  record()
 elif command == "suggest":
-    suggest()
+  suggest()
 elif command == "restore":
-    restore(print_only)
+  restore(print_only)
 elif command == "train":
-    train(print_only)
+  train(print_only)
 elif command == "park":
-    park(print_only)
+  park(print_only)
+
 else:
-    print("Usage: omarchy ml workspace <record|suggest|restore|train|park>", file=sys.stderr)
-    sys.exit(1)
+  print("Usage: omarchy ml workspace <record|suggest|restore|train|park>", file=sys.stderr)
+  sys.exit(1)
 PY

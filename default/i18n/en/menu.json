@@ -1425,5 +1425,8 @@
   },
   "agent.make.game": {
     "label": "Make a game"
+  },
+  "trigger.ml.record": {
+    "label": "Record workspace for restore"
   }
 }

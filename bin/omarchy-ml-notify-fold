@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Collapse repeated chat, mail, and CI notifications into one line
-# omarchy:args=[--notify] [history-file-or-dir] | rule <add|drop|enable> [name] [--words word...] [--label text]
+# omarchy:args=[--notify] [history-file-or-dir] [rule ...]
 # omarchy:examples=omarchy ml notify fold rule add discord --words discord --label "discord messages" | omarchy ml notify fold rule drop mail
 
 set -euo pipefail
@@ -13,7 +13,7 @@ fold_file() {
 prompt_line() {
   local placeholder=$1
   local value=""
-  if [[ -t 0 ]] && omarchy-cmd-present gum; then
+  if [[ -t 0 ]] ; then
     value=$(gum input --placeholder "$placeholder")
   elif [[ ! -t 0 ]]; then
     IFS= read -r value || true
@@ -59,7 +59,7 @@ if [[ ${1:-} == "rule" ]]; then
   if [[ $verb == "add" && -z $name ]]; then
     name=$(prompt_line "discord")
   fi
-  if [[ $verb == "add" && ${#words[@]} -eq 0 ]]; then
+  if [[ $verb == "add" ]] && (( ${#words[@]} == 0 )); then
     raw=$(prompt_line "discord slack")
     read -r -a words <<<"$raw"
   fi
@@ -79,37 +79,46 @@ import os
 import sys
 
 verb, name, label, path = sys.argv[1:5]
+if verb == "add" and name in {"ci", "mail", "chat", "other"}:
+  print("Choose a group name other than ci, mail, chat, or other.", file=sys.stderr)
+  sys.exit(1)
 words = sys.argv[5:]
 os.makedirs(os.path.dirname(path), exist_ok=True)
 data = {"disabled": [], "groups": []}
 if os.path.isfile(path):
-    with open(path, encoding="utf-8") as handle:
-        loaded = json.load(handle)
-    if isinstance(loaded, dict):
-        data = loaded
+  with open(path, encoding="utf-8") as handle:
+    loaded = json.load(handle)
+  if isinstance(loaded, dict):
+    data = loaded
 disabled = [item for item in data.get("disabled") or [] if item != name]
 groups = [row for row in data.get("groups") or [] if not isinstance(row, dict) or row.get("id") != name]
 if verb == "drop":
-    if name in ("ci", "mail", "chat"):
-        disabled.append(name)
+  if name in ("ci", "mail", "chat"):
+    disabled.append(name)
 elif verb == "enable":
-    pass
+  pass
 elif verb == "add":
-    if not words or not label:
-        print("An added group needs words and a label.", file=sys.stderr)
-        sys.exit(1)
-    groups.append({"id": name, "words": words, "label": label})
-else:
-    print("Usage: omarchy ml notify fold rule <add|drop|enable> <name>", file=sys.stderr)
+  if not words or not label:
+    print("An added group needs words and a label.", file=sys.stderr)
     sys.exit(1)
+  groups.append({"id": name, "words": words, "label": label})
+else:
+  print("Usage: omarchy ml notify fold rule <add|drop|enable> <name>", file=sys.stderr)
+  sys.exit(1)
 data["disabled"] = disabled
 data["groups"] = groups
 with open(path, "w", encoding="utf-8") as handle:
-    json.dump(data, handle, indent=2)
-    handle.write("\n")
+  json.dump(data, handle, indent=2)
+  handle.write("\n")
 print(name)
 PY
   exit 0
+fi
+
+history_mode=0
+if [[ ${1:-} == "--history-json" ]]; then
+  history_mode=1
+  shift
 fi
 
 notify=0
@@ -120,114 +129,170 @@ fi
 
 dir="${1:-${OMARCHY_ML_NOTIFY_DIR:-$HOME/.local/state/omarchy/notifications/history.json}}"
 
-line=$(python3 - "$dir" <<'PY'
+line=$(python3 - "$dir" "$history_mode" 3<&0 <<'PY'
 import json
 import os
 import re
 import sys
+import subprocess
+
+def tr(key, count, *args):
+  command = ["omarchy-i18n", "--count", str(count), key, str(count), *map(str, args)]
+  return subprocess.check_output(command, text=True).strip()
 
 def text_of(row):
-    return " ".join(str(row.get(key) or "") for key in ("app", "summary", "body"))
+  return " ".join(str(row.get(key) or "") for key in ("app", "summary", "body"))
+
+def classify_builtin(text, app=""):
+  source = app.lower()
+  if re.search(r"\b(slack|discord|signal|matrix|telegram)\b", source):
+    return "chat"
+  if re.search(r"\b(mail|gmail|thunderbird)\b", source):
+    return "mail"
+  lowered = text.lower()
+  if re.search(r"\b(mail|email|inbox|gmail|thunderbird)\b", lowered):
+    return "mail"
+  if re.search(r"\b(slack|discord|signal|matrix|telegram)\b", lowered) or re.search(r"#[a-z0-9][a-z0-9_-]*", lowered):
+    return "chat"
+  if re.search(r"\b(failed|failure|build|pipeline|workflow)\b", lowered) or "github actions" in lowered or re.search(r"\bci\b", lowered):
+    return "ci"
+  return "other"
 
 def load_rules():
-    root = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    path = os.path.join(root, "omarchy", "ml", "fold.json")
-    if not os.path.isfile(path):
-        return {"disabled": [], "groups": []}
-    with open(path, encoding="utf-8") as handle:
-        data = json.load(handle)
-    return data if isinstance(data, dict) else {"disabled": [], "groups": []}
+  root = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+  path = os.path.join(root, "omarchy", "ml", "fold.json")
+  if not os.path.isfile(path):
+    return {"disabled": [], "groups": []}
+  with open(path, encoding="utf-8") as handle:
+    data = json.load(handle)
+  return data if isinstance(data, dict) else {"disabled": [], "groups": []}
 
 def word_hit(text, word):
-    if not word:
-        return False
-    return re.search(r"\b" + re.escape(word) + r"\b", text, re.I) is not None
+  if not word:
+    return False
+  return re.search(r"\b" + re.escape(word) + r"\b", text, re.I) is not None
 
-def classify(text, rules):
-    lowered = text.lower()
-    for group in rules.get("groups") or []:
-        if not isinstance(group, dict):
-            continue
-        if any(word_hit(lowered, word) for word in group.get("words") or []):
-            return str(group.get("id") or "")
-    disabled = set(rules.get("disabled") or [])
-    if "ci" not in disabled and (re.search(r"\b(failed|failure|build|pipeline|workflow)\b", lowered) or "github actions" in lowered or re.search(r"\bci\b", lowered)):
-        return "ci"
-    if "mail" not in disabled and re.search(r"\b(mail|email|inbox|gmail|thunderbird)\b", lowered):
-        return "mail"
-    if "chat" not in disabled and (re.search(r"\b(slack|discord|signal|matrix|telegram)\b", lowered) or re.search(r"#[a-z0-9][a-z0-9_-]*", lowered)):
-        return "chat"
-    return "other"
+def classify(text, rules, app=""):
+  lowered = text.lower()
+  for group in rules.get("groups") or []:
+    if not isinstance(group, dict):
+      continue
+    if any(word_hit(lowered, word) for word in group.get("words") or []):
+      return str(group.get("id") or "")
+  kind = classify_builtin(text, app)
+  return "other" if kind in set(rules.get("disabled") or []) else kind
 
 def channels(text):
-    found = []
-    for name in re.findall(r"#([a-z0-9][a-z0-9_-]*)", text.lower()):
-        if name not in found:
-            found.append(name)
-    return found
+  found = []
+  for name in re.findall(r"#([a-z0-9][a-z0-9_-]*)", text.lower()):
+    if name not in found:
+      found.append(name)
+  return found
 
 def read_json(path):
-    try:
-        with open(path, encoding="utf-8") as handle:
-            raw = handle.read(2 * 1024 * 1024 + 1)
-        if len(raw) <= 2 * 1024 * 1024:
-            return json.loads(raw)
-    except (OSError, UnicodeError, ValueError):
-        pass
-    return None
+  try:
+    with open(path, encoding="utf-8") as handle:
+      raw = handle.read(2 * 1024 * 1024 + 1)
+    if len(raw) <= 2 * 1024 * 1024:
+      return json.loads(raw)
+  except (OSError, UnicodeError, ValueError):
+    pass
+  return None
 
 
 history = sys.argv[1]
-if os.path.isdir(history):
-    # Explicit legacy exports still contain one notification per file.
-    rows = [read_json(os.path.join(history, name)) for name in sorted(os.listdir(history)) if name.endswith(".json")]
+if sys.argv[2] == "1":
+  data = json.loads(os.fdopen(3).read(2 * 1024 * 1024))
+  rows = data if isinstance(data, list) else []
+elif os.path.isdir(history):
+  # Explicit legacy exports still contain one notification per file.
+  rows = [read_json(os.path.join(history, name)) for name in sorted(os.listdir(history)) if name.endswith(".json")]
 else:
-    data = read_json(history)
-    rows = data if isinstance(data, list) else []
+  data = read_json(history)
+  rows = data if isinstance(data, list) else []
 rows = [row for row in rows if isinstance(row, dict)]
 
 rules = load_rules()
+custom_ids = {str(group.get("id") or "") for group in rules.get("groups") or [] if isinstance(group, dict)}
 groups = {"ci": [], "mail": [], "chat": []}
 extra = {}
 for row in rows:
-    kind = classify(text_of(row), rules)
-    if kind in groups:
-        groups[kind].append(row)
-    elif kind and kind != "other":
-        extra.setdefault(kind, []).append(row)
+  if str(row.get("app") or "") == "omarchy-ml-digest":
+    continue
+  kind = classify(text_of(row), rules, str(row.get("app") or ""))
+  if kind in groups:
+    groups[kind].append(row)
+  elif kind and kind != "other":
+    extra.setdefault(kind, []).append(row)
 
 parts = []
-if len(groups["ci"]) >= 2:
-    failed = any(re.search(r"fail", text_of(row), re.I) for row in groups["ci"])
-    parts.append(f"{len(groups['ci'])} failed builds" if failed else f"{len(groups['ci'])} builds")
-if len(groups["mail"]) >= 2:
-    parts.append(f"{len(groups['mail'])} emails")
-if len(groups["chat"]) >= 2:
-    names = []
-    for row in groups["chat"]:
-        for name in channels(text_of(row)):
-            if name not in names:
-                names.append(name)
-    chat = f"{len(groups['chat'])} messages"
-    if names:
-        chat += " from #" + ", #".join(names)
-    parts.append(chat)
+if "ci" not in custom_ids and len(groups["ci"]) >= 2:
+  failed = sum(bool(re.search(r"fail", text_of(row), re.I)) for row in groups["ci"])
+  if failed:
+    parts.append(tr("ml.failedBuilds", failed))
+  successful = len(groups["ci"]) - failed
+  if successful:
+    parts.append(tr("ml.builds", successful))
+if "mail" not in custom_ids and len(groups["mail"]) >= 2:
+  parts.append(tr("ml.emails", len(groups["mail"])))
+if "chat" not in custom_ids and len(groups["chat"]) >= 2:
+  names = []
+  for row in groups["chat"]:
+    for name in channels(text_of(row)):
+      if name not in names:
+        names.append(name)
+  chat = tr("ml.messages", len(groups["chat"]))
+  if names:
+    chat += subprocess.check_output(["omarchy-i18n", "ml.fromChannels", "#" + ", #".join(names)], text=True).rstrip("\n")
+  parts.append(chat)
+
 for group in rules.get("groups") or []:
-    if not isinstance(group, dict):
-        continue
-    name = str(group.get("id") or "")
-    rows_for = extra.get(name) or []
-    if name and len(rows_for) >= 2:
-        parts.append(f"{len(rows_for)} {group.get('label') or name}")
+  if not isinstance(group, dict):
+    continue
+  name = str(group.get("id") or "")
+  rows_for = extra.get(name) or groups.get(name) or []
+  if name and len(rows_for) >= 2:
+    parts.append(f"{len(rows_for)} {group.get('label') or name}")
+
+if sys.argv[2] == "1":
+  buckets = dict(groups, **extra)
+  labels = {str(group.get("id")): str(group.get("label") or group.get("id"))
+    for group in rules.get("groups") or [] if isinstance(group, dict)}
+  emitted = set()
+  replay = []
+  for row in rows:
+    kind = classify(text_of(row), rules, str(row.get("app") or ""))
+    bucket = buckets.get(kind) or []
+    if len(bucket) < 2 or kind == "other":
+      replay.append(row)
+      continue
+    if kind in emitted:
+      continue
+    emitted.add(kind)
+    count = len(bucket)
+    if kind in labels:
+      summary = str(count) + " " + labels[kind]
+    elif kind == "ci":
+      failed = sum(bool(re.search(r"fail", text_of(item), re.I)) for item in bucket)
+      phrases = []
+      if failed: phrases.append(tr("ml.failedBuilds", failed))
+      if count > failed: phrases.append(tr("ml.builds", count - failed))
+      summary = ", ".join(phrases)
+    else:
+      summary = tr("ml.emails" if kind == "mail" else "ml.messages", count)
+    replay.append({"key": "fold-" + kind, "app": "omarchy-ml-digest", "source": kind,
+      "summary": summary, "body": "", "ts": row.get("ts") or row.get("timestamp") or 0, "urgency": 1})
+  print(json.dumps(replay))
+  sys.exit(0)
 
 if not parts:
-    sys.exit(1)
+  sys.exit(1)
 print(", ".join(parts))
 PY
 )
 
 if ((notify)); then
-  omarchy-notification-send "$(omarchy-i18n ml.notifications)" "$line"
+  omarchy-notification-send --transient --app-name omarchy-ml-digest "$(omarchy-i18n ml.notifications)" "$line"
 else
   printf '%s\n' "$line"
 fi

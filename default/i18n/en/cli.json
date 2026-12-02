@@ -214,7 +214,6 @@
   "ml.jupyterOpen": "Lab is open on this machine",
   "ml.jupyterTitle": "Jupyter",
   "ml.notifications": "Notifications",
-  "ml.whisperHold": "Hold Right Alt or F9 to dictate (or toggle with Super + Ctrl + X).",
   "ml.whisperReady": "Whisper Dictation Ready",
   "monitor.laptopDisabled": "Laptop display disabled",
   "monitor.laptopEnabled": "Laptop display enabled",
@@ -482,5 +481,22 @@
   "windowsVm.ramHeader": "How much RAM would you like to allocate to Windows VM?",
   "windowsVm.usernameHeader": "Enter Windows username:",
   "windowsVm.usernamePlaceholder": "Username (Press enter to use default: %1)",
-  "xbox.rebootNeeded": "Reboot needed to finish setup. Reboot now?"
+  "xbox.rebootNeeded": "Reboot needed to finish setup. Reboot now?",
+  "ml.failedBuilds": {
+    "one": "%1 failed build",
+    "other": "%1 failed builds"
+  },
+  "ml.builds": {
+    "one": "%1 build",
+    "other": "%1 builds"
+  },
+  "ml.emails": {
+    "one": "%1 email",
+    "other": "%1 emails"
+  },
+  "ml.messages": {
+    "one": "%1 message",
+    "other": "%1 messages"
+  },
+  "ml.fromChannels": " from %1"
 }

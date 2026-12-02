@@ -7,7 +7,7 @@ set -euo pipefail
 
 busy() {
   if [[ -n ${OMARCHY_ML_GPU_BUSY+x} ]]; then
-    [[ $OMARCHY_ML_GPU_BUSY == 1 ]]
+    [[ $OMARCHY_ML_GPU_BUSY == "1" ]]
     return
   fi
   if omarchy-cmd-present nvidia-smi; then

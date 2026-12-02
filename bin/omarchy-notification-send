@@ -270,6 +270,12 @@ hint_count=$((${#hints[@]} / 3))
 # Signature susssasa{sv}i: app_name, replaces_id, app_icon, summary, body,
 # actions (empty), hints, expire_timeout. replaces_id (from -r) updates a toast
 # in place; -p prints the returned id so a caller can reuse it.
+# Omasnap supplies the exact saved image here. Copy-only captures and cancelled
+# overlays send no image notification, and indexing never delays capture.
+if [[ $app_name == "omasnap" && -n $image && -f $image ]]; then
+  omarchy-ml-shot index --path "$image" >/dev/null 2>&1 &
+fi
+
 notify_cmd=(
   busctl --user -- call
   org.freedesktop.Notifications /org/freedesktop/Notifications
