@@ -149,6 +149,20 @@ ShellRoot {
     printErrors: false
   }
 
+  // Records whether the splash showed a progress bar so default/splash/stop
+  // can skip spawning a cold `quickshell ipc` client on boots that never left
+  // the logo ("none"). When a progress bar is shown, stop queries live progress
+  // over IPC since switch_root moves /run out from under the initramfs splash.
+  FileView {
+    id: progressFile
+    path: root.run + "/progress"
+    preload: false
+    atomicWrites: true
+    printErrors: false
+  }
+
+  onPhaseChanged: progressFile.setText(phase === "progress" ? "progress\n" : "none\n")
+
   // Tells the session not to start the splash again (see session).
   FileView {
     id: dismissedFile
@@ -247,5 +261,8 @@ ShellRoot {
     }
   }
 
-  Component.onCompleted: readyFile.setText("1\n")
+  Component.onCompleted: {
+    progressFile.setText("none\n")
+    readyFile.setText("1\n")
+  }
 }

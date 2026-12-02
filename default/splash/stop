@@ -30,13 +30,18 @@ session=$(cat "$run/session.pid" 2>/dev/null)
 rm -f "$run/session.pid"
 if [ -n "$session" ] && [ "$(cat "/proc/$session/comm" 2>/dev/null)" = session ]; then
   # Where the progress bar is, for the startup cover's bar to start there
-  # (shell/startup-cover.qml): its value, or "none" while it shows none. Only
-  # the splash's Quickshell is in $run's runtime directory to answer. In the
-  # initramfs, whose busybox has no timeout, nothing answers, and no cover
-  # follows there.
-  for ui in $(pidof quickshell); do
-    progress=$(XDG_RUNTIME_DIR=$run/runtime timeout 1 quickshell ipc --pid "$ui" call splash progress 2>/dev/null) && break
-  done
+  # (shell/startup-cover.qml): its value, or "none" while it shows none.
+  # ui/shell.qml writes "none" when no progress bar was shown so stop avoids
+  # spawning a cold `quickshell ipc` client (~150-200ms). Once a progress bar
+  # is shown (LUKS unlock), query live progress over IPC because switch_root
+  # moves /run out from under the initramfs splash so path writes stop updating.
+  progress=$(cat "$run/progress" 2>/dev/null)
+  if [ "$progress" != "none" ]; then
+    progress=""
+    for ui in $(pidof quickshell); do
+      progress=$(XDG_RUNTIME_DIR=$run/runtime timeout 1 quickshell ipc --pid "$ui" call splash progress 2>/dev/null) && break
+    done
+  fi
   case $progress in
     none | [0-9]*) echo "$progress" >/run/omarchy-splash-progress ;;
   esac
@@ -44,8 +49,8 @@ if [ -n "$session" ] && [ "$(cat "/proc/$session/comm" 2>/dev/null)" = session ]
   touch "$run/stopping"
   signal_splash TERM sway
   i=0
-  while kill -0 "$session" 2>/dev/null && [ "$i" -lt 30 ]; do
-    sleep 0.1
+  while kill -0 "$session" 2>/dev/null && [ "$i" -lt 300 ]; do
+    sleep 0.01
     i=$((i + 1))
   done
   if kill -0 "$session" 2>/dev/null; then
