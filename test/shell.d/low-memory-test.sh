@@ -59,19 +59,34 @@ run_high_memory
   fail "just below 56 GiB stays uncapped"
 pass "just below 56 GiB stays uncapped"
 
-# 56 GiB exact threshold writes cap reserving 11 GiB (57344 - 11264 = 46080M).
-printf 'MemTotal:       58720256 kB\n' >"$meminfo"
+# 56 GiB exact threshold with default 8 GiB zram reserves 11 GiB RAM and caps swap at 50% (4096M).
+printf 'MemTotal:       58720256 kB\nSwapTotal:       8388608 kB\n' >"$meminfo"
 run_high_memory
 grep -Fqx 'MemoryMax=46080M' "$graphical_cap" ||
   fail "56 GiB boundary reserves 11 GiB outside app-graphical.slice" "$(cat "$graphical_cap" 2>/dev/null || true)"
-pass "56 GiB boundary writes app-graphical.slice MemoryMax with 11 GiB reserve"
+grep -Fqx 'MemorySwapMax=4096M' "$graphical_cap" ||
+  fail "8 GiB zram caps app-graphical.slice swap at 50% (4096M)" "$(cat "$graphical_cap" 2>/dev/null || true)"
+pass "56 GiB boundary with 8 GiB zram writes MemoryMax and 50% MemorySwapMax"
 
-# 128 GiB machine (~125 GiB MemTotal) reserves 11 GiB -> 116736M.
-printf 'MemTotal:      131072000 kB\n' >"$meminfo"
+# 64 GiB workstation with 8 GiB zram + 64 GiB hibernation swapfile (72 GiB SwapTotal) scales swap cap to 36864M.
+printf 'MemTotal:       65274880 kB\nSwapTotal:      75497472 kB\n' >"$meminfo"
+run_high_memory
+grep -Fqx 'MemorySwapMax=36864M' "$graphical_cap" ||
+  fail "72 GiB total swap scales MemorySwapMax to 50% (36864M)" "$(cat "$graphical_cap" 2>/dev/null || true)"
+pass "hibernation swapfile scales MemorySwapMax proportionally"
+
+# 128 GiB machine (~125 GiB MemTotal) with no swap reserves 11 GiB -> 116736M and omits MemorySwapMax.
+printf 'MemTotal:      131072000 kB\nSwapTotal:             0 kB\n' >"$meminfo"
 run_high_memory
 grep -Fqx 'MemoryMax=116736M' "$graphical_cap" ||
   fail "128 GiB machine reserves 11 GiB outside app-graphical.slice" "$(cat "$graphical_cap" 2>/dev/null || true)"
-pass "128 GiB machine reserves 11 GiB outside app-graphical.slice"
+! grep -Fq 'MemorySwapMax=' "$graphical_cap" ||
+  fail "no-swap machine omits MemorySwapMax" "$(cat "$graphical_cap" 2>/dev/null || true)"
+pass "128 GiB machine without swap reserves 11 GiB and omits MemorySwapMax"
+
+grep -Fqx 'After=swap.target' "$ROOT/default/systemd/system/omarchy-high-memory.service" ||
+  fail "omarchy-high-memory.service orders After=swap.target so SwapTotal reflects active swap"
+pass "omarchy-high-memory.service runs after swap.target"
 
 # Corrupt or missing /proc/meminfo on a fresh directory exits cleanly and writes nothing.
 printf 'corrupt\n' >"$meminfo"
