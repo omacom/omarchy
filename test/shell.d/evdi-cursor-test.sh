@@ -7,28 +7,38 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
-mkdir -p "$test_tmp/home/.config/hypr" "$test_tmp/evdi"
+OMARCHY_EVDI_MODULE_PATH="$test_tmp" lua - <<'LUA' || fail "DisplayLink cursor defaults follow driver availability"
+local path = os.getenv("ROOT") .. "/default/hypr/displaylink-cursor.lua"
+local initstate = os.getenv("OMARCHY_EVDI_MODULE_PATH") .. "/initstate"
+local events, software_cursors, reloads
 
-looknfeel="$test_tmp/home/.config/hypr/looknfeel.lua"
-printf '%s\n' '-- User look and feel' >"$looknfeel"
+local function load_config()
+  events, software_cursors, reloads = {}, nil, 0
+  hl = {
+    config = function(config) software_cursors = config.cursor.no_hardware_cursors end,
+    on = function(event, callback) events[event] = callback end,
+    exec_cmd = function() reloads = reloads + 1 end,
+  }
+  dofile(path)
+end
 
-run_fix() {
-  HOME="$test_tmp/home" \
-    OMARCHY_EVDI_MODULE_PATH="$1" \
-    bash -euo pipefail -c 'source "$ROOT/install/user/hardware/fix-evdi-cursor.sh"'
-}
+load_config()
+events["hyprland.start"]()
+events["monitor.added"]()
+assert(software_cursors == nil and reloads == 0)
 
-run_fix "$test_tmp/evdi" >/dev/null
-grep -F 'no_hardware_cursors = true' "$looknfeel" >/dev/null
-pass "evdi/DisplayLink setup enables software cursors"
+assert(io.open(initstate, "w")):close()
+events["monitor.added"]()
+events["monitor.added"]()
+assert(reloads == 1)
 
-run_fix "$test_tmp/evdi" >/dev/null
-(( $(grep -c 'no_hardware_cursors = true' "$looknfeel") == 1 )) || fail "evdi cursor setup is idempotent"
-pass "evdi cursor setup is idempotent"
+load_config()
+assert(software_cursors == true and reloads == 0)
 
-printf '%s\n' '-- User look and feel' >"$looknfeel"
-run_fix "$test_tmp/no-evdi" >/dev/null
-if grep -q 'no_hardware_cursors' "$looknfeel"; then
-  fail "evdi cursor setup ignores machines without evdi"
-fi
-pass "evdi cursor setup ignores machines without evdi"
+assert(os.remove(initstate))
+events["monitor.removed"]()
+assert(reloads == 1)
+load_config()
+assert(software_cursors == nil)
+LUA
+pass "DisplayLink cursor defaults follow driver availability"
