@@ -1,36 +1,35 @@
-# Installazioni senza intervento
+# Installazioni non presidiate
 
-L'ISO di Omarchy può installarsi da sola, senza nessuno alla tastiera. Se il programma di installazione trova una seconda unità etichettata `cidata` contenente i suoi file di configurazione, li copia, salta completamente la procedura guidata di configurazione e si riavvia da sola nel sistema finito. Nessuna build speciale dell'ISO, nessuna voce aggiuntiva nel menu di avvio: senza un'unità di questo tipo collegata, non cambia nulla e ottieni la normale procedura guidata.
+L'ISO di Omarchy può installarsi da sola senza nessuno alla tastiera. Se il programma di installazione trova una seconda unità etichettata `cidata` con i suoi file di configurazione, li copia, salta completamente la procedura guidata di configurazione e si riavvia da solo nel sistema finito. Nessuna build ISO speciale, nessuna voce extra nel menu di avvio: senza un'unità del genere collegata, non cambia nulla e ottieni la normale procedura guidata.
 
-Questo rende Omarchy ottima come immagine di base per ambienti di sviluppo usa e getta: crea una VM in Proxmox o con Packer, avviala, allontanati e accedi via SSH. `cidata` è l'etichetta `NoCloud` di cloud-init, quindi tutti gli strumenti di virtualizzazione più comuni sanno già come collegare un'unità di questo tipo.
+Questo rende Omarchy ottima come immagine di base per ambienti di sviluppo usa e getta: crea una VM in Proxmox o con Packer, avviala, digita la password del disco una volta che si riavvia, entra via SSH. `cidata` è l'etichetta `NoCloud` di cloud-init, quindi tutti gli strumenti di virtualizzazione più comuni sanno già come collegare un'unità del genere.
 
 ## I file di configurazione
 
-I file sono esattamente quelli scritti dalla procedura guidata del programma di installazione, quindi il modo più semplice per ottenere un set di partenza è eseguire un'installazione interattiva (in una VM, per esempio) e copiare ciò che ha scritto in `/root`:
+I file sono esattamente quelli che scrive la procedura guidata del programma di installazione, quindi il modo più semplice per ottenere un set di partenza è eseguire un'installazione interattiva (in una VM, ad esempio) e copiare ciò che ha scritto in `/root`:
 
 | File | Obbligatorio | Scopo |
 |------|----------|---------|
 | `user_configuration.json` | Sì | Disco, hostname, fuso orario, tastiera |
-| `user_credentials.json` | Sì | Nome utente e hash della password |
-| `user_encrypt_installation.txt` | No | `true` quando la configurazione contiene un blocco `disk_encryption` |
+| `user_credentials.json` | Sì | Nome utente e hash della password, e la passphrase LUKS |
 | `authorized_keys` | No | Chiavi pubbliche SSH, una per riga |
-| `tailscale_authkey` | No | Chiave di autenticazione Tailscale per collegare la macchina alla tua tailnet al primo avvio |
+| `tailscale_authkey` | No | Chiave di autenticazione Tailscale per unirsi alla tua tailnet al primo avvio |
 
 Genera l'hash della password per `user_credentials.json` con `openssl passwd -6 "yourpassword"`.
 
-Il nome e l'email per i commit git non fanno parte dell'installazione. Impostali una volta che la macchina è attiva, via SSH per esempio, con `omarchy setup git --name "Jane Doe" --email jane@example.com`.
+Il nome e l'email per i commit git non fanno parte dell'installazione. Impostali una volta che la macchina è attiva, via SSH ad esempio, con `omarchy setup git --name "Jane Doe" --email jane@example.com`.
 
-Puoi anche inserire un file vuoto chiamato `defer-provisioning` al posto di `user_credentials.json`. Questo esegue la stessa [installazione preparata per un altro proprietario](02-getting-started.md) che puoi avviare in modo interattivo: la macchina si installa senza alcun dettaglio personale, e chi la avvia per primo sceglie la propria tastiera e crea il proprio utente. È la modalità per le postazioni di imaging, dove l'unità non dovrebbe contenere le credenziali di nessuno.
+Puoi anche inserire un file vuoto chiamato `defer-provisioning` al posto di `user_credentials.json`. In questo modo viene eseguita la stessa [installazione prepare-for-another-owner](02-getting-started.md) che puoi attivare in modo interattivo: la macchina si installa senza dettagli personali, e chi la avvia per primo sceglie la tastiera e crea il proprio utente. È la modalità per le postazioni di imaging, dove l'unità non dovrebbe contenere le credenziali di nessuno.
 
 ## Accesso SSH
 
-Quando `authorized_keys` è presente, l'installazione configura le chiavi come `~/.ssh/authorized_keys` dell'utente, abilita `sshd` e apre il firewall per esso. (Un'installazione standard di Omarchy include openssh con il servizio disabilitato e la porta chiusa, quindi una macchina installata senza intervento sarebbe altrimenti irraggiungibile.) L'installazione aggiunge solo le tue chiavi: non allenta nessuna delle altre impostazioni di autenticazione del demone SSH.
+Quando `authorized_keys` è presente, l'installazione configura le chiavi come `~/.ssh/authorized_keys` dell'utente, abilita `sshd` e apre il firewall per esso. (Un'installazione Omarchy standard viene fornita con openssh con il servizio disabilitato e la porta chiusa, quindi una macchina non presidiata sarebbe altrimenti irraggiungibile.) L'installazione aggiunge solo le tue chiavi: non allenta nessuna delle altre impostazioni di autenticazione del daemon SSH.
 
-Quando `tailscale_authkey` è presente, la macchina si collega invece alla tua tailnet al primo avvio: Tailscale viene installato dai pacchetti inclusi nell'ISO, il firewall consente l'interfaccia della tailnet e un processo in background esegue il collegamento non appena la macchina dispone effettivamente di una rete, riprovando finché non riesce. Usa una chiave riutilizzabile e preautorizzata, così un'unica immagine dell'unità può servire molte macchine.
+Quando `tailscale_authkey` è presente, la macchina si unisce invece alla tua tailnet al primo avvio: Tailscale viene installato dai pacchetti inclusi nell'ISO, il firewall consente l'interfaccia tailnet e un processo in background esegue l'adesione non appena la macchina ha effettivamente una rete, riprovando finché non riesce. Usa una chiave riutilizzabile e preautorizzata, così una sola immagine dell'unità può servire molte macchine.
 
-## Creazione dell'unità cidata
+## Creare l'unità cidata
 
-Funziona qualsiasi filesystem con l'etichetta giusta. Una piccola ISO è il modo più semplice:
+Qualsiasi filesystem con l'etichetta giusta va bene. Una piccola ISO è il modo più semplice:
 
 ```bash
 mkdir cidata
@@ -38,7 +37,7 @@ cp user_configuration.json user_credentials.json authorized_keys cidata/
 genisoimage -output cidata.iso -volid cidata -joliet -rock cidata/
 ```
 
-Quindi collegala alla VM insieme all'ISO di Omarchy. Ecco un esempio completo per Proxmox:
+Poi collegala alla VM insieme all'ISO di Omarchy. Ecco un esempio completo per Proxmox:
 
 ```bash
 qm create 101 --name my-omarchy \
@@ -54,8 +53,10 @@ qm create 101 --name my-omarchy \
 qm start 101
 ```
 
-L'ordine di avvio elenca per primo il disco di proposito: il disco vuoto passa all'ISO al primo avvio, e da lì in poi il sistema installato si avvia sempre dal disco.
+L'ordine di avvio elenca volutamente il disco per primo: il disco vuoto passa all'ISO al primo avvio, e il sistema installato si avvia dal disco per sempre da lì in poi.
 
 ## Due avvertenze
 
-Le installazioni cifrate senza intervento non sono completamente senza intervento: qualcuno deve comunque digitare la passphrase LUKS al primo avvio. E il blocco `disk_encryption` in `user_configuration.json` contiene quella passphrase in chiaro, quindi tratta un'unità cidata creata da un'installazione cifrata per il segreto che è.
+Ogni installazione è crittografata, quindi le installazioni non presidiate non sono del tutto non presidiate: qualcuno deve comunque digitare la passphrase LUKS a ogni avvio. Una macchina che deve avviarsi senza nessuno presente può attivare l'[accesso senza password](48-security.md#passwordless-login) dopo il primo avvio. Con `defer-provisioning`, il primo avvio si sblocca da solo per la configurazione, e la password scelta lì sblocca l'unità da quel momento in poi.
+
+La passphrase va al livello superiore di `user_credentials.json` come `encryption_password` — archinstall la legge lì, non dal blocco `disk_encryption` in `user_configuration.json` — quindi tratta l'unità cidata come il segreto che è. Senza la passphrase, a meno che il provisioning non sia differito, l'installazione si ferma prima di toccare un disco.
