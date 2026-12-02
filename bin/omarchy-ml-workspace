@@ -142,7 +142,7 @@ def run(commands, print_only):
 def restore(print_only):
   row = suggestion()
   if not row:
-    print("No workspace to restore yet.", file=sys.stderr)
+    print("No workspace to restore yet. Run omarchy ml workspace record first.", file=sys.stderr)
     sys.exit(1)
   open_row(row, print_only)
 
@@ -320,7 +320,7 @@ def park(print_only):
 def suggest():
   row = suggestion()
   if not row:
-    print("No workspace to restore yet.", file=sys.stderr)
+    print("No workspace to restore yet. Run omarchy ml workspace record first.", file=sys.stderr)
     sys.exit(1)
   print(f"{row.get('workspace')}\t{','.join(row.get('apps') or [])}")
 
