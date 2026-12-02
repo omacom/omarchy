@@ -335,3 +335,21 @@ keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM when greetd's co
 login_calls=$(exercise_login no 0)
 keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM on a channel without greetd" "$login_calls"
 pass "Omarchy 4 upgrade switches to greetd only once its configuration is written"
+
+# Release candidates publish to the rc repository. An rc machine that took its
+# packages from edge got edge's builds, and a later move to the rc repository
+# left pacman asking rc for edge's versions.
+channel_detection=$(awk '/^if \[\[ -z \$channel_override \]\] && \(\( ! use_dev_packages \)\); then$/ { on = 1 } on { print } on && /^fi$/ { exit }' "$upgrade_to_quattro")
+channel_servers=$(awk '/^case "\$channel" in$/ { on = 1 } on { print } on && /^esac$/ { exit }' "$upgrade_to_quattro")
+[[ -n $channel_detection && -n $channel_servers ]] || fail "Omarchy 4 upgrade still chooses its channel and servers in one place each"
+detected=$(
+  detect_installed_channel() { echo rc; }
+  channel_override="" use_dev_packages=0
+  eval "$channel_detection"
+  channel=$channel_override
+  eval "$channel_servers"
+  printf '%s %s %s' "$channel_override" "$use_dev_packages" "$package_server"
+)
+[[ $detected == 'rc 0 https://pkgs.omarchy.org/rc/$arch' ]] ||
+  fail "Omarchy 4 upgrade lands an rc machine on the rc repository's production packages" "$detected"
+pass "Omarchy 4 upgrade lands an rc machine on the rc repository's production packages"

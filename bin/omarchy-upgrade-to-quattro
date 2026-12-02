@@ -117,27 +117,25 @@ case "$use_dev_packages" in
 esac
 
 # Land on the Quattro equivalent of wherever the machine already is, unless the
-# caller said otherwise. Stable machines get the production packages off the
-# stable channel. rc and edge machines stay on their own mirror, but take the
-# dev packages, because that is where Quattro lives until it ships.
+# caller said otherwise. Stable and rc machines get the production packages off
+# their own channel; edge takes the dev packages, the only ones edge ships.
 if [[ -z $channel_override ]] && (( ! use_dev_packages )); then
   case "$(detect_installed_channel || true)" in
     stable) channel_override=stable ;;
-    rc) channel_override=rc use_dev_packages=1 ;;
+    rc) channel_override=rc ;;
     edge) channel_override=edge use_dev_packages=1 ;;
   esac
 fi
 
 if (( use_dev_packages )); then
-  # The dev packages are only published to the edge package repo, which the rc
-  # and edge channels both point at; only stable is incompatible. rc keeps its
-  # own Arch mirror either way.
+  # The rc and edge package repos both publish the dev packages; stable's copy
+  # can be months old, so it is refused.
   if [[ -n $channel_override ]]; then
     if ! valid_channel "$channel_override"; then
       fail "Invalid channel '$channel_override'. Use stable, rc, or edge."
     fi
     if [[ $(normalize_channel "$channel_override") == stable ]]; then
-      fail "--dev needs the edge package repo; use --channel rc or --channel edge."
+      fail "--dev needs the rc or edge package repo; use --channel rc or --channel edge."
     fi
   else
     channel_override=edge
@@ -324,7 +322,7 @@ case "$channel" in
     ;;
   rc)
     mirror_server='https://rc-mirror.omarchy.org/$repo/os/$arch'
-    package_server='https://pkgs.omarchy.org/edge/$arch'
+    package_server='https://pkgs.omarchy.org/rc/$arch'
     ;;
   edge)
     mirror_server='https://mirror.omarchy.org/$repo/os/$arch'
@@ -405,8 +403,8 @@ configure_pacman_channel() {
 
   as_root cp -f /etc/pacman.conf "/etc/pacman.conf.omarchy-upgrade-to-quattro.$backup_suffix.bak"
 
-  # Replace the normal Omarchy package repository. Dev package mode uses the
-  # edge channel and resolves omarchy-dev / omarchy-settings-dev from [omarchy].
+  # Replace the normal Omarchy package repository. Dev package mode resolves
+  # omarchy-dev / omarchy-settings-dev from the same [omarchy] repository.
   local tmp
 
   tmp=$(mktemp)

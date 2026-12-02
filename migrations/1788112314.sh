@@ -8,5 +8,8 @@ echo "Point rc-channel installs at the rc package repository"
 if grep -q "https://rc-mirror.omarchy.org/" /etc/pacman.d/mirrorlist &&
   grep -q "^Server = https://pkgs.omarchy.org/edge/" /etc/pacman.conf; then
   sudo sed -i "s|^Server = https://pkgs.omarchy.org/edge/|Server = https://pkgs.omarchy.org/rc/|" /etc/pacman.conf
+  # pacman only replaces a sync database with a newer one, and edge's usually is
+  # newer than rc's, so without -yy later installs ask rc for edge's versions.
+  sudo pacman -Syy
   echo "Switched the [omarchy] repository to the rc channel to match this machine's rc mirror."
 fi
