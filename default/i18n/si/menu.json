@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch ක්‍රීඩා දියත්කය"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1467,5 +1467,43 @@
   },
   "appearance.dock.visibility.off": {
     "label": "ඩොක් එක අක්‍රිය කරන්න"
+  },
+  "update.process.browser": {
+    "label": "බ්‍රවුසරය"
+  },
+  "setup.region.edition": {
+    "label": "සංස්කරණය",
+    "description": "චීන හෝ ගෝලීය යෙදුම්, කෙටිමං යතුරු සහ දර්පණ"
+  },
+  "setup.region.edition.global": {
+    "label": "ගෝලීය"
+  },
+  "setup.region.edition.cn": {
+    "label": "චීනය"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "update.bootloader": {
+    "label": "ආරක්ෂිත Bootloader",
+    "description": "Secure Boot සඳහා systemd-boot වෙත මාරු වන්න"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock පසුබිම"
+  },
+  "appearance.dock.background.clear": {
+    "label": "විනිවිද Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "වීදුරුමය Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "ස්වයංක්‍රීය Dock"
   }
 }
