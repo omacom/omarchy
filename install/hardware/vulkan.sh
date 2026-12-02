@@ -1,5 +1,6 @@
 # Install Vulkan drivers matching detected GPU hardware
-# (NVIDIA Vulkan is handled by nvidia.sh via nvidia-utils)
+# (NVIDIA Vulkan is normally handled by nvidia.sh via its driver packages;
+# pre-Maxwell GPUs get the nouveau provider here)
 
 PACKAGES=()
 
@@ -16,6 +17,15 @@ fi
 # Adreno GPUs are platform devices, so lspci never sees them.
 if omarchy-hw-aarch64-qualcomm; then
   PACKAGES+=(vulkan-freedreno)
+fi
+
+# nvidia.sh covers Turing and newer (nvidia-utils) and Maxwell through Volta
+# (580xx-utils), but stops at device ID 0x1340. A pre-Maxwell GPU would have no
+# vulkan-driver provider, so the first --noconfirm consumer would pick
+# nvidia-580xx-utils and its nouveau blacklist would leave the machine on
+# simpledrm with no real display-off.
+if omarchy-hw-nvidia && ! omarchy-hw-nvidia-gsp && ! omarchy-hw-nvidia-without-gsp; then
+  PACKAGES+=(vulkan-nouveau)
 fi
 
 if (( ${#PACKAGES[@]} > 0 )); then
