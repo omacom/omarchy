@@ -65,6 +65,88 @@ assertDeepEqual(
 assertDeepEqual(clipboard.removeEntryAt(history, 10), history, 'clipboard removeEntryAt ignores invalid indexes')
 assertDeepEqual(clipboard.clearHistory(), [], 'clipboard clearHistory returns an empty history')
 
+// Pinning: pinned entries sit on top, survive new copies, the limit and clearing.
+assertDeepEqual(
+  clipboard.normalizeEntry({ type: 'text', text: 'keep', pinned: true }),
+  { type: 'text', text: 'keep', pinned: true },
+  'clipboard keeps the pinned flag'
+)
+assertDeepEqual(
+  clipboard.normalizeEntry({ type: 'text', text: 'keep', pinned: 'yes' }),
+  { type: 'text', text: 'keep' },
+  'clipboard only accepts a boolean pinned flag'
+)
+assertDeepEqual(
+  clipboard.parseHistory(JSON.stringify([{ type: 'text', text: 'a' }, { type: 'text', text: 'b', pinned: true }])).map(e => e.text),
+  ['b', 'a'],
+  'clipboard history parser puts pinned entries first'
+)
+
+const pinHistory = [
+  { type: 'text', text: 'one' },
+  { type: 'text', text: 'two' },
+  { type: 'text', text: 'three' }
+]
+const pinnedTwo = clipboard.togglePinAt(pinHistory, 1)
+assertDeepEqual(
+  pinnedTwo,
+  [{ type: 'text', text: 'two', pinned: true }, { type: 'text', text: 'one' }, { type: 'text', text: 'three' }],
+  'clipboard togglePinAt pins an entry and moves it to the top'
+)
+const pinnedThree = clipboard.togglePinAt(pinnedTwo, 2)
+assertDeepEqual(
+  pinnedThree.map(e => [e.text, !!e.pinned]),
+  [['three', true], ['two', true], ['one', false]],
+  'clipboard togglePinAt puts the newest pin above older pins'
+)
+assertDeepEqual(
+  clipboard.togglePinAt(pinnedThree, 0).map(e => [e.text, !!e.pinned]),
+  [['two', true], ['three', false], ['one', false]],
+  'clipboard togglePinAt unpins an entry to just below the pins'
+)
+assertDeepEqual(clipboard.togglePinAt(pinHistory, 9), pinHistory, 'clipboard togglePinAt ignores invalid indexes')
+assertEqual(clipboard.countPinned(pinnedThree), 2, 'clipboard countPinned counts pinned entries')
+
+assertDeepEqual(
+  clipboard.addEntry(pinnedTwo, 'fresh', 100).map(e => e.text),
+  ['two', 'fresh', 'one', 'three'],
+  'clipboard addEntry puts new copies below pinned entries'
+)
+assertDeepEqual(
+  clipboard.addEntry(pinnedThree, { type: 'text', text: 'two' }, 100).map(e => [e.text, !!e.pinned]),
+  [['three', true], ['two', true], ['one', false]],
+  'clipboard addEntry keeps a re-copied pinned entry pinned and in place'
+)
+assertDeepEqual(
+  clipboard.addEntry(pinnedThree, 'fresh', 1).map(e => e.text),
+  ['three', 'two', 'fresh'],
+  'clipboard history limit never evicts pinned entries'
+)
+assertDeepEqual(
+  clipboard.addEntry(pinnedTwo, 'fresh', 0).map(e => e.text),
+  ['two'],
+  'clipboard zero history limit still keeps pinned entries'
+)
+assertDeepEqual(
+  clipboard.limitHistory(pinnedTwo, 1).map(e => e.text),
+  ['two', 'one'],
+  'clipboard limitHistory bounds only unpinned entries'
+)
+assertDeepEqual(
+  clipboard.clearHistory(pinnedThree),
+  [{ type: 'text', text: 'three', pinned: true }, { type: 'text', text: 'two', pinned: true }],
+  'clipboard clearHistory keeps pinned entries'
+)
+assertDeepEqual(
+  clipboard.displayRows(pinnedTwo, '', 50).map(row => [row.previewText, row.pinned, row.index]),
+  [['two', true, 0], ['one', false, 1], ['three', false, 2]],
+  'clipboard display rows report pinned entries'
+)
+assert(
+  clipboard.displayRows([{ type: 'text', text: 'x'.repeat(10000), pinned: true }], '', 50)[0].pinned,
+  'clipboard display rows keep the pin on capped long entries'
+)
+
 assertDeepEqual(
   clipboard.displayRows(history, 'image', 50).map(row => ({ type: row.entryType, preview: row.previewText, mime: row.mime })),
   [{ type: 'image', preview: 'Image', mime: 'image/png' }],
@@ -104,6 +186,7 @@ assertDeepEqual(
     previewImage: '/home/dhh/Videos/screenrecording-2026-05-29_13-56-43-720p.gif',
     path: '/home/dhh/Videos/screenrecording-2026-05-29_13-56-43-720p.gif',
     mime: 'text/plain',
+    pinned: false,
     index: 0
   },
   'clipboard display rows show file uri entries as files'
