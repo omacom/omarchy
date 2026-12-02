@@ -5,10 +5,12 @@
 set -euo pipefail
 
 active=$(hyprctl activewindow -j)
-fullscreen=$(jq -r '.fullscreen // 0' <<<"$active")
+fullscreen_client=$(jq -r '.fullscreenClient // 0' <<<"$active")
 
-if [[ $fullscreen == "2" ]]; then
-  hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "unset" })'
+if [[ $fullscreen_client == "2" ]]; then
+  hyprctl dispatch 'hl.dsp.window.fullscreen_state({ internal = 0, client = 0 })' >/dev/null 2>&1 || \
+    hyprctl dispatch fullscreenstate 0 0 >/dev/null
 else
-  hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set" })'
+  hyprctl dispatch 'hl.dsp.window.fullscreen_state({ internal = 0, client = 2 })' >/dev/null 2>&1 || \
+    hyprctl dispatch fullscreenstate 0 2 >/dev/null
 fi

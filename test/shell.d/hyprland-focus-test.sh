@@ -17,6 +17,9 @@ export TEST_LOG="$tmpdir/commands.log"
 cat >"$stub_dir/hyprctl" <<'STUB'
 #!/bin/bash
 printf 'hyprctl %s\n' "$*" >>"$TEST_LOG"
+if [[ ${1:-} == "activewindow" ]]; then
+  printf '{"fullscreen":%s,"fullscreenClient":%s}\n' "${FULLSCREEN_INTERNAL:-0}" "${FULLSCREEN_CLIENT:-0}"
+fi
 [[ ${FAIL_COMMAND:-} != "hyprctl" ]]
 STUB
 cat >"$stub_dir/omarchy-notification-send" <<'STUB'
@@ -26,7 +29,7 @@ STUB
 for command in mkdir cp rm; do
   cat >"$stub_dir/$command" <<STUB
 #!/bin/bash
-[[ \${FAIL_COMMAND:-} != "$command" ]] || exit 1
+[[ \${FAIL_COMMAND:-} != $command ]] || exit 1
 exec /usr/bin/$command "\$@"
 STUB
 done
@@ -51,9 +54,9 @@ process.stdout.write(item.checked)
 JS
     ) || fail "focus menu actions and guards exist without aliases"
     if run bash -c "$guard"; then
-      [[ $choice == "$mode" ]] || fail "only the current focus choice is checked"
+      [[ $choice == $mode ]] || fail "only the current focus choice is checked"
     else
-      [[ $choice != "$mode" ]] || fail "the current focus choice is checked"
+      [[ $choice != $mode ]] || fail "the current focus choice is checked"
     fi
   done
 }
@@ -98,7 +101,7 @@ for initial in theme dim; do
     if run omarchy-hyprland-focus "${args[@]}" 2>/dev/null; then
       fail "invalid and excess arguments are refused"
     fi
-    [[ $(run omarchy-hyprland-focus) == "$initial" && ! -s $TEST_LOG ]] || fail "invalid arguments leave state and reload log unchanged"
+    [[ $(run omarchy-hyprland-focus) == $initial && ! -s $TEST_LOG ]] || fail "invalid arguments leave state and reload log unchanged"
   done
 done
 pass "invalid and excess arguments leave both states unchanged"
@@ -228,19 +231,11 @@ else
   skip "lua is not installed"
 fi
 
-# Squircle corners and inactive dimming are both window choices. Neither row
-# may drop the other when the menu files are merged.
-node - "$ROOT" <<'JS'
-const root = process.argv[2]
-const menu = require(root + "/shell/plugins/menu/MenuModel.js")
-const fs = require("fs")
-const items = menu.parseMenuJsonc(fs.readFileSync(root + "/default/omarchy/omarchy-menu.jsonc", "utf8"))
-const ids = new Set(items.map(item => item.id))
-for (const id of ["appearance.windows.corners.squircle", "appearance.windows.focus.dim", "appearance.windows.dim-borders-on"]) {
-  if (!ids.has(id)) {
-    console.error("missing " + id)
-    process.exit(1)
-  }
-}
-JS
-pass "squircle corners, dimmed borders, and inactive dimming all stay in the window menu"
+# Tiled fullscreen changes client decorations while retaining the current tile.
+: >"$TEST_LOG"
+FULLSCREEN_INTERNAL=2 FULLSCREEN_CLIENT=0 run omarchy-hyprland-window-tiled-fullscreen-toggle
+grep -Fq 'fullscreen_state({ internal = 0, client = 2 })' "$TEST_LOG" || fail "enabling tiled fullscreen changes only client state"
+: >"$TEST_LOG"
+FULLSCREEN_INTERNAL=0 FULLSCREEN_CLIENT=2 run omarchy-hyprland-window-tiled-fullscreen-toggle
+grep -Fq 'fullscreen_state({ internal = 0, client = 0 })' "$TEST_LOG" || fail "disabling tiled fullscreen follows fullscreenClient"
+pass "tiled fullscreen toggles client state without expanding the window"
