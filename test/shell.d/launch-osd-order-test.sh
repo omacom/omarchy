@@ -19,6 +19,6 @@ chmod +x "$QML_FIXTURE_TMP/bin/omarchy-shell"
 
 OSD_LOG="$osd_log" run_qml_fixture launch-osd-order "launch OSD fixture runs" services Commons
 
-[[ $(cat "$osd_log" 2>/dev/null | tr '\n' ' ') == "show close " ]] ||
+[[ $(cat "$osd_log" 2>/dev/null | tr '\n' ' ') == "show closeLaunch " ]] ||
   fail "launch OSD close waits for show" "omarchy-shell calls: $(cat "$osd_log" 2>/dev/null | tr '\n' ' ')"
 pass "launch OSD close waits for show"

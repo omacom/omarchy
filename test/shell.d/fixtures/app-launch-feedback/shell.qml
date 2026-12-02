@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import qs.Commons
 
-// The launch OSD's deadline: a second launch while it is up keeps the first
+// The launch OSD's deadline: a repeated launch of the same app while it is up keeps the first
 // launch's deadline, and a launch after it expired gets a fresh one. The
 // library's 2s delay and 15s timeout are shortened to 100ms and 2s. The
 // checks compare when the OSD actually closed with when each launch began,
@@ -110,7 +110,7 @@ ShellRoot {
       if (root.phase === 1 && root.openedAt > 0 && now - root.firstLaunch >= root.timeoutMs / 2) {
         // Halfway through the first deadline, launch again.
         root.secondLaunch = now
-        root.library.beginLaunchFeedback("Second")
+        root.library.beginLaunchFeedback("First")
         root.phase = 2
       } else if (root.phase === 2 && root.closedAt > 0) {
         // Closed at the first launch's deadline, not the second's.
