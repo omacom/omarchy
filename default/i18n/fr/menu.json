@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Lanceur de jeux RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1483,24 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Arrière-plan du Dock"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Arrière-plan désactivé"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Arrière-plan activé"
+  },
+  "update.bootloader": {
+    "label": "Chargeur sécurisé",
+    "description": "Basculer vers systemd-boot pour Secure Boot"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
   }
 }

@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch Oyun Başlatıcı"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1483,24 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "appearance.dock.backdrop": {
+    "label": "Dock Arka Planı"
+  },
+  "appearance.dock.backdrop.off": {
+    "label": "Arka Plan Kapalı"
+  },
+  "appearance.dock.backdrop.on": {
+    "label": "Arka Plan Açık"
+  },
+  "update.bootloader": {
+    "label": "Güvenli Önyükleyici",
+    "description": "Secure Boot için systemd-boot'a geçin"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
   }
 }
