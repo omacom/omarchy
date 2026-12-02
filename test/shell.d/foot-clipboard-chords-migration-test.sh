@@ -12,7 +12,7 @@ home="$test_dir/home"
 foot_config="$home/.config/foot/foot.ini"
 
 run_migration() {
-  HOME="$home" bash -euo pipefail "$migration" >/dev/null
+  HOME="$home" XDG_CONFIG_HOME= bash -euo pipefail "$migration" >/dev/null
 }
 
 reset_home() {
