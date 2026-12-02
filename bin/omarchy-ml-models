@@ -22,7 +22,12 @@ link_cache() {
   local dest=$2
   mkdir -p "$(dirname "$source")" "$(dirname "$dest")"
   if [[ -L $source ]]; then
-    return 0
+    if [[ $(realpath -m -- "$source") == "$(realpath -m -- "$dest")" ]]; then
+      return 0
+    else
+      echo "Leave the existing link $source unchanged, or point it at $dest before retrying." >&2
+      return 1
+    fi
   fi
   if [[ -e $source ]]; then
     echo "Leave $source where it is, or move it yourself:"
@@ -42,20 +47,6 @@ else
   failed=1
 fi
 if (( ollama_linked )) && systemctl cat ollama.service >/dev/null 2>&1; then
-  sudo mkdir -p /etc/systemd/system/ollama.service.d
-  printf '[Service]\nEnvironment=OLLAMA_MODELS=%s\n' "$models/ollama" |
-    sudo tee /etc/systemd/system/ollama.service.d/omarchy-models.conf >/dev/null
-  if id ollama >/dev/null 2>&1; then
-    sudo chown ollama:ollama "$models/ollama"
-    sudo chmod 755 "$models" "$models/ollama"
-    # A private home must let the system service traverse to its model store.
-    ancestor=$(dirname "$models")
-    while [[ $ancestor != "/" && $ancestor != "." ]]; do
-      sudo setfacl -m u:ollama:x "$ancestor"
-      ancestor=$(dirname "$ancestor")
-    done
-  fi
-  sudo systemctl daemon-reload
-  sudo systemctl try-reload-or-restart ollama.service || true
+  omarchy-ml-ollama-models "$models/ollama"
 fi
 exit "$failed"

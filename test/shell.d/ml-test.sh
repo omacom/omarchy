@@ -161,16 +161,25 @@ pass "gpu install refuses to claim success before the card answers"
 
 model_bin="$test_tmp/model-bin"
 mkdir -p "$model_bin"
-export MODEL_SERVICE_CALLS="$test_tmp/model-service-calls"
+export MODEL_SERVICE_CALLS="$test_tmp/model-service-calls" MODEL_SERVICE_STORE="$test_tmp/old-models"
+mkdir -p "$MODEL_SERVICE_STORE/blobs"
+printf 'saved model\n' >"$MODEL_SERVICE_STORE/blobs/sha256-existing"
 cat >"$model_bin/systemctl" <<'SHMODEL'
 #!/bin/bash
 printf 'systemctl %s\n' "$*" >>"$MODEL_SERVICE_CALLS"
+if [[ $1 == "show" ]]; then printf 'OLLAMA_MODELS=%s\n' "$MODEL_SERVICE_STORE"; fi
 exit 0
 SHMODEL
 cat >"$model_bin/sudo" <<'SHMODEL'
 #!/bin/bash
 printf 'sudo %s\n' "$*" >>"$MODEL_SERVICE_CALLS"
-if [[ $1 == "tee" ]]; then cat >/dev/null; fi
+case $1 in
+  tee) cat >"$2" ;;
+  mktemp) mktemp "${MODEL_SERVICE_CALLS}.stage.XXXXXX" ;;
+  mv) mv "$3" "$MODEL_SERVICE_CALLS.dropin" ;;
+  test | cp) exec "$@" ;;
+  mkdir) if [[ $* != *"/etc/systemd/"* ]]; then exec "$@"; fi ;;
+esac
 SHMODEL
 cat >"$model_bin/id" <<'SHMODEL'
 #!/bin/bash
@@ -191,7 +200,14 @@ grep -q "mv $HOME/.cache/huggingface" "$test_tmp/link.err" ||
   fail "the refusal tells you how to move the cache"
 [[ -L $HOME/.ollama/models ]] || fail "an empty ollama cache becomes a link into models"
 grep -q 'sudo systemctl daemon-reload' "$MODEL_SERVICE_CALLS" || fail "model links reload the service drop-in"
-grep -q 'sudo chown ollama:ollama' "$MODEL_SERVICE_CALLS" || fail "the service can write its model directory"
+grep -q 'sudo chown -R ollama:ollama' "$MODEL_SERVICE_CALLS" || fail "the service can write its model directory"
+[[ $(cat "$HOME/models/ollama/blobs/sha256-existing") == "saved model" ]] || fail "moving the service must preserve downloaded models"
+[[ -s $MODEL_SERVICE_STORE/blobs/sha256-existing ]] || fail "the original model store stays intact"
+rm "$HOME/.ollama/models"
+ln -s "$test_tmp/existing-elsewhere" "$HOME/.ollama/models"
+: >"$MODEL_SERVICE_CALLS"
+if models_run --link >"$test_tmp/link-other.err" 2>&1; then fail "a different existing model link must be rejected"; fi
+[[ ! -s $MODEL_SERVICE_CALLS ]] || fail "a conflicting model link must not reconfigure the service"
 pass "models stay out of the root disk when you ask"
 
 export OMARCHY_ML_DATA_ROOT="$test_tmp/missing-data"
