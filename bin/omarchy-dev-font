@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 # omarchy:summary=Add branded glyphs to the Omarchy icon font
-# omarchy:args=[list|add] <name> <svg-file-or-url> [--codepoint U+E9xx] [--font PATH]
+# omarchy:subcommand=list [--font PATH] — Show the marks the font carries
+# omarchy:subcommand=add <name> <svg-file-or-url> [--codepoint U+E9xx] [--font PATH] — Append a mark from a monochrome SVG
 # omarchy:examples=omarchy dev font list | omarchy dev font add ollama https://simpleicons.org/icons/ollama.svg
 """Append monochrome SVG marks to default/fonts/omarchy/omarchy.ttf.
 
@@ -39,14 +40,25 @@ CMD = re.compile(r'[MmZzLlHhVvCcSsQqTtAa]')
 
 def tokenize(d):
     out, i = [], 0
+    arc_arg = None  # index into the current arc's 7 arguments
     while i < len(d):
         c = d[i]
         if CMD.match(c):
             out.append(c)
+            arc_arg = 0 if c in 'Aa' else None
             i += 1
         elif c in ' ,\t\r\n':
             i += 1
+        elif arc_arg is not None and arc_arg % 7 in (3, 4):
+            # Arc flags are one character, so minifiers write "a1 1 0 00.5.5".
+            if c not in '01':
+                raise ValueError('bad arc flag at %d: %r' % (i, d[i:i + 20]))
+            out.append(float(c))
+            arc_arg += 1
+            i += 1
         else:
+            if arc_arg is not None:
+                arc_arg += 1
             m = NUM.match(d, i)
             if not m:
                 raise ValueError('bad path data at %d: %r' % (i, d[i:i + 20]))
