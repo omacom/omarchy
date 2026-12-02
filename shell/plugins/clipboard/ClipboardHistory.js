@@ -1,4 +1,10 @@
 function normalizeEntry(value) {
+  var entry = normalizeContent(value)
+  if (entry && value && typeof value === "object" && value.pinned === true) entry.pinned = true
+  return entry
+}
+
+function normalizeContent(value) {
   if (typeof value === "string")
     return value.trim().length > 0 ? { type: "text", text: value } : null
 
@@ -46,25 +52,62 @@ function parseHistory(raw) {
       var entry = normalizeEntry(parsed[i])
       if (entry) next.push(entry)
     }
-    return next
+    return pinnedFirst(next)
   } catch (e) {
     return []
   }
 }
 
-function addEntry(history, entry, limit) {
-  var normalized = normalizeEntry(entry)
+function isPinned(entry) {
+  return !!(entry && entry.pinned === true)
+}
+
+// Pinned entries sit above the rest, each group keeping its own order.
+function pinnedFirst(values) {
+  var pinned = []
+  var rest = []
+  for (var i = 0; i < values.length; i++) {
+    if (isPinned(values[i])) pinned.push(values[i])
+    else rest.push(values[i])
+  }
+  return pinned.concat(rest)
+}
+
+function historyLimit(limit) {
   var max = limit === undefined || limit === null ? 100 : Number(limit)
   if (isNaN(max)) max = 100
-  max = Math.max(0, max)
-  if (!normalized) return Array.isArray(history) ? history.slice(0, max) : []
-  if (max === 0) return []
+  return Math.max(0, max)
+}
+
+// The limit bounds unpinned entries only: a pinned entry is never pushed out
+// of history by new copies, only by unpinning or deleting it.
+function limitHistory(history, limit) {
+  var max = historyLimit(limit)
+  var values = Array.isArray(history) ? history : []
+  var next = []
+  var unpinned = 0
+  for (var i = 0; i < values.length; i++) {
+    if (isPinned(values[i])) {
+      next.push(values[i])
+    } else if (unpinned < max) {
+      next.push(values[i])
+      unpinned++
+    }
+  }
+  return next
+}
+
+function addEntry(history, entry, limit) {
+  var normalized = normalizeEntry(entry)
+  var max = historyLimit(limit)
+  var values = Array.isArray(history) ? history : []
+  if (!normalized) return limitHistory(values, max)
 
   var key = entryKey(normalized)
-  var next = [normalized]
-  var values = Array.isArray(history) ? history : []
+  var next = []
+  var pinnedIndex = -1
 
-  for (var i = 0; i < values.length && next.length < max; i++) {
+  for (var i = 0; i < values.length; i++) {
     var existing = normalizeEntry(values[i])
     if (!existing) continue
     if (entryKey(existing) === key) {
@@ -72,12 +115,55 @@ function addEntry(history, entry, limit) {
         normalized.gen = existing.gen
         if (existing.inode) normalized.inode = existing.inode
       }
+      if (isPinned(existing)) pinnedIndex = next.length
       continue
     }
     next.push(existing)
   }
 
-  return next
+  // Copying (or pasting) a pinned entry again keeps it pinned and in place,
+  // so pins hold a stable order instead of reshuffling on every use.
+  if (pinnedIndex >= 0) {
+    normalized.pinned = true
+    next.splice(pinnedIndex, 0, normalized)
+    return limitHistory(next, max)
+  }
+
+  delete normalized.pinned
+  var pinned = next.filter(isPinned)
+  var rest = next.filter(function(e) { return !isPinned(e) })
+  return limitHistory(pinned.concat([normalized], rest), max)
+}
+
+function countPinned(history) {
+  var values = Array.isArray(history) ? history : []
+  var count = 0
+  for (var i = 0; i < values.length; i++) if (isPinned(values[i])) count++
+  return count
+}
+
+// Pinning moves the entry to the top of the pinned group; unpinning moves it
+// to the top of the unpinned ones, right below the pins.
+function togglePinAt(history, index) {
+  var values = Array.isArray(history) ? history : []
+  var target = Number(index)
+  if (isNaN(target) || target < 0 || target >= values.length) return values.slice()
+
+  var entry = normalizeEntry(values[target])
+  if (!entry) return values.slice()
+
+  var rest = values.slice()
+  rest.splice(target, 1)
+  rest = pinnedFirst(rest)
+
+  if (isPinned(entry)) {
+    delete entry.pinned
+    rest.splice(countPinned(rest), 0, entry)
+  } else {
+    entry.pinned = true
+    rest.unshift(entry)
+  }
+  return rest
 }
 
 function removeEntryAt(history, index) {
@@ -90,8 +176,10 @@ function removeEntryAt(history, index) {
   return next
 }
 
-function clearHistory() {
-  return []
+// Clearing history keeps pinned entries: they are what the user chose to keep.
+function clearHistory(history) {
+  var values = Array.isArray(history) ? history : []
+  return values.filter(isPinned)
 }
 
 function removedImageEntries(previousHistory, nextHistory, imageDir) {
@@ -216,7 +304,9 @@ function cappedEntry(entry) {
 
   // Cut on a line break so a file:// URI never truncates into a bogus path.
   var cut = entry.text.lastIndexOf("\n", displayTextLimit)
-  return { type: "text", text: entry.text.slice(0, cut > 0 ? cut : displayTextLimit) }
+  var capped = { type: "text", text: entry.text.slice(0, cut > 0 ? cut : displayTextLimit) }
+  if (isPinned(entry)) capped.pinned = true
+  return capped
 }
 
 function displayRows(history, query, limit, tr, trn, fmt) {
@@ -245,6 +335,7 @@ function displayRows(history, query, limit, tr, trn, fmt) {
       previewImage: previewPath,
       path: isImage ? String(entry.path || "") : (isFile && paths.length === 1 ? paths[0] : ""),
       mime: isImage ? String(entry.mime || "image/png") : "text/plain",
+      pinned: isPinned(entry),
       index: i
     })
     if (rows.length >= max) break
@@ -261,6 +352,9 @@ if (typeof module !== "undefined") {
     addEntry: addEntry,
     removeEntryAt: removeEntryAt,
     clearHistory: clearHistory,
+    togglePinAt: togglePinAt,
+    countPinned: countPinned,
+    limitHistory: limitHistory,
     removedImageEntries: removedImageEntries,
     searchableText: searchableText,
     previewText: previewText,
