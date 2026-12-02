@@ -187,6 +187,10 @@ tui_svg="$tmp_dir/tui-icon.svg"
 tui_png="$tmp_dir/tui-icon.png"
 printf '<svg xmlns="http://www.w3.org/2000/svg"/>\n' >"$tui_svg"
 printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d >"$tui_png"
+export XDG_DATA_DIRS="$tmp_dir/system"
+system_icons="$XDG_DATA_DIRS/icons/hicolor/256x256/apps"
+mkdir -p "$system_icons"
+cp "$tui_png" "$system_icons/basecamp.png"
 
 HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
   "$ROOT/bin/omarchy-tui-install" "Tui App" "btop" tile "$tui_svg" >/dev/null

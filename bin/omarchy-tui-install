@@ -109,7 +109,7 @@ StartupNotify=true
 EOF
 
 chmod +x "$DESKTOP_FILE"
-remove_stale_user_icons "$(safe_icon_name "$APP_NAME" tui)" "$USER_ICON_FILE" "$DESKTOP_FILE" "$DESKTOP_DIR"
+remove_replaced_user_icons "$(safe_icon_name "$APP_NAME" tui)" "$USER_ICON_FILE" "$ICON_VALUE" "$DESKTOP_FILE" "$DESKTOP_DIR"
 
 if (( $# != 4 )); then
   echo -e "You can now find $APP_NAME using the app launcher (SUPER + SPACE)\n"

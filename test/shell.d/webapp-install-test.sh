@@ -147,6 +147,10 @@ svg_icon="$tmpdir/icon.svg"
 png_icon="$tmpdir/icon.png"
 printf '<svg xmlns="http://www.w3.org/2000/svg"/>\n' >"$svg_icon"
 printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d >"$png_icon"
+export XDG_DATA_DIRS="$tmpdir/system"
+system_icons="$XDG_DATA_DIRS/icons/hicolor/256x256/apps"
+mkdir -p "$system_icons"
+cp "$png_icon" "$system_icons/basecamp.png"
 
 install_webapp "Icon App" "https://example.com" "$svg_icon" >"$tmpdir/out" 2>"$tmpdir/err" ||
   fail "webapp install copies a local non-PNG user icon" "$(cat "$tmpdir/err")"
@@ -158,6 +162,12 @@ install_webapp "Icon App" "https://example.com" "$png_icon" >"$tmpdir/out" 2>"$t
 [[ -f "$icons_dir/icon-app.png" && ! -e "$icons_dir/icon-app.svg" ]] ||
   fail "webapp reinstall keeps the newly installed icon and removes the stale extension"
 
+invalid_icon="$tmpdir/not-an-image.svg"
+printf '<html>Download failed</html>\n' >"$invalid_icon"
+install_webapp "Icon App" "https://example.com" "$invalid_icon" || fail "webapp accepts the existing local file argument"
+[[ -f "$icons_dir/icon-app.png" ]] || fail "webapp preserves the previous icon when a replacement is not an image"
+rm -f "$icons_dir/icon-app.svg"
+
 install_webapp "Icon App" "https://example.com" "$svg_icon" >"$tmpdir/out" 2>"$tmpdir/err" ||
   fail "webapp reinstall restores a local non-PNG icon" "$(cat "$tmpdir/err")"
 install_webapp "Icon App" "https://example.com" "basecamp" >"$tmpdir/out" 2>"$tmpdir/err" ||
@@ -167,6 +177,19 @@ install_webapp "Icon App" "https://example.com" "basecamp" >"$tmpdir/out" 2>"$tm
 grep -Fxq 'Icon=basecamp' "$(desktop_for "Icon App")" ||
   fail "webapp reinstall writes the bundled icon name" "$(cat "$(desktop_for "Icon App")")"
 
+install_webapp "Icon App" "https://example.com" "$svg_icon" || fail "webapp installs a local icon"
+install_webapp "Icon App" "https://example.com" "basecam*" || fail "webapp accepts a bare icon name"
+[[ -f "$icons_dir/icon-app.svg" ]] || fail "webapp preserves the local icon when the new name does not resolve"
+XDG_DATA_DIRS="$home/.local/share:$XDG_DATA_DIRS" install_webapp "Icon App" "https://example.com" "icon-app" ||
+  fail "webapp reinstall accepts the existing icon by name"
+[[ -f "$icons_dir/icon-app.svg" ]] || fail "webapp reinstall preserves the only icon that matches its selection"
+cp "$png_icon" "$system_icons/icon-app.png"
+install_webapp "Icon App" "https://example.com" "icon-app" ||
+  fail "webapp reinstall accepts a bundled icon with the same name"
+[[ ! -e "$icons_dir/icon-app.svg" ]] || fail "webapp reinstall removes the local icon shadowing the bundled icon"
+
+mv "$home/.local/share/applications" "$tmpdir/linked-applications"
+ln -s "$tmpdir/linked-applications" "$home/.local/share/applications"
 install_webapp "Foo Bar" "https://example.com" "$png_icon" >"$tmpdir/out" 2>"$tmpdir/err" ||
   fail "webapp install stores a local icon for Foo Bar" "$(cat "$tmpdir/err")"
 install_webapp "Foo-Bar" "https://example.org" "basecamp" >"$tmpdir/out" 2>"$tmpdir/err" ||
@@ -226,11 +249,34 @@ install_webapp "Remove Svg" "https://example.com" "$svg_icon" >"$tmpdir/out" 2>"
   fail "webapp install stores a local SVG icon before removal" "$(cat "$tmpdir/err")"
 [[ -f "$icons_dir/remove-svg.svg" ]] ||
   fail "webapp install writes remove-svg.svg"
+printf 'design notes\n' >"$icons_dir/remove-svg.txt"
+printf 'failed download\n' >"$icons_dir/remove-svg.png"
 HOME="$home" PATH="$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
   "$ROOT/bin/omarchy-webapp-remove" "Remove Svg" >"$tmpdir/out" 2>"$tmpdir/err" ||
   fail "webapp remove succeeds for Remove Svg" "$(cat "$tmpdir/err")"
 [[ ! -e $(desktop_for "Remove Svg") && ! -e "$icons_dir/remove-svg.svg" ]] ||
   fail "webapp remove deletes unreferenced non-PNG user icons"
+[[ -f "$icons_dir/remove-svg.txt" ]] || fail "webapp remove preserves same-named non-image files"
+[[ ! -e "$icons_dir/remove-svg.png" ]] || fail "webapp remove cleans up a corrupt download at the expected PNG path"
+
+mkdir -p "$XDG_DATA_DIRS/applications"
+cat >"$XDG_DATA_DIRS/applications/system-app.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=System App
+Exec=true
+Type=Application
+Icon=system-app
+DESKTOP
+install_webapp "System App" "https://example.com" "$svg_icon" || fail "webapp installs a local system-app icon"
+HOME="$home" PATH="$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-webapp-remove" "System App" || fail "webapp removes the user launcher"
+[[ ! -e $(desktop_for "System App") && -f "$icons_dir/system-app.svg" ]] ||
+  fail "webapp remove preserves icons still referenced by a system launcher"
+cp "$png_icon" "$system_icons/system-app.png"
+install_webapp "System App" "https://example.com" "$svg_icon" || fail "webapp reinstalls the user launcher"
+HOME="$home" PATH="$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-webapp-remove" "System App" || fail "webapp removes the user launcher with a bundled fallback"
+[[ ! -e "$icons_dir/system-app.svg" ]] || fail "webapp removes a local icon when the system launcher has a bundled fallback"
 
 bulk_home="$tmpdir/bulk-home"
 bulk_apps="$bulk_home/.local/share/applications"
@@ -249,13 +295,16 @@ Exec=true
 Type=Application
 Icon=shared-web
 DESKTOP
+alternate_apps="$tmpdir/alternate-applications"
+mkdir -p "$alternate_apps"
+mv "$bulk_apps/Bulk Svg.desktop" "$bulk_apps/Shared Web.desktop" "$alternate_apps/"
 HOME="$bulk_home" PATH="$ROOT/bin:$PATH" \
-  "$ROOT/bin/omarchy-webapp-remove-all" >"$tmpdir/out" 2>"$tmpdir/err" ||
+  "$ROOT/bin/omarchy-webapp-remove-all" "$alternate_apps" >"$tmpdir/out" 2>"$tmpdir/err" ||
   fail "webapp remove-all succeeds" "$(cat "$tmpdir/err")"
-[[ ! -e "$bulk_apps/Bulk Svg.desktop" && ! -e "$bulk_icons/bulk-svg.svg" ]] ||
+[[ ! -e "$alternate_apps/Bulk Svg.desktop" && ! -e "$bulk_icons/bulk-svg.svg" ]] ||
   fail "webapp remove-all deletes unreferenced non-PNG user icons"
-[[ ! -e "$bulk_apps/Shared Web.desktop" && -f "$bulk_icons/shared-web.svg" ]] ||
-  fail "webapp remove-all preserves icons still referenced by another launcher"
+[[ ! -e "$alternate_apps/Shared Web.desktop" && -f "$bulk_icons/shared-web.svg" ]] ||
+  fail "webapp remove-all preserves icons referenced by a launcher in the usual applications directory"
 pass "webapp remove and remove-all clean up unreferenced user icons safely"
 
 # Dotted icon stems (e.g. foo.bar.svg) must not be deleted when sweeping foo
