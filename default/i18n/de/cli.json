@@ -260,6 +260,8 @@
   "nordvpn.rebootNow": "Jetzt neu starten, um NordVPN nutzbar zu machen?",
   "oom.closed": "%1 geschlossen, um Speicher freizugeben",
   "oom.closedGeneric": "Eine App geschlossen, um Speicher freizugeben",
+  "oom.stoppedProcess": "Prozess in %1 gestoppt, um Speicher freizugeben",
+  "oom.stoppedProcessGeneric": "Einen Prozess gestoppt, um Speicher freizugeben",
   "oom.title": "Nicht genügend Speicher",
   "openclaw.deleteData": "Auch ~/.openclaw löschen (%1: Chats, Erinnerungen, Zugangsdaten, heruntergeladene Plugins und OpenClaw selbst)?",
   "ownerSetup.continuing": "Einrichtung für Benutzer: %1 fortsetzen",

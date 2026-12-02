@@ -266,6 +266,8 @@
   "nordvpn.rebootNow": "Atosaigh anois chun go mbeidh NordVPN inúsáidte?",
   "oom.closed": "Dúnadh %1 chun cuimhne a shaoradh",
   "oom.closedGeneric": "Dúnadh aip chun cuimhne a shaoradh",
+  "oom.stoppedProcess": "Stopadh próiseas i %1 chun cuimhne a shaoradh",
+  "oom.stoppedProcessGeneric": "Stopadh próiseas chun cuimhne a shaoradh",
   "oom.title": "As cuimhne",
   "openclaw.deleteData": "Scrios ~/.openclaw freisin (%1: comhráite, cuimhní, dintiúir, forlíontáin íoslódáilte, agus OpenClaw féin)?",
   "ownerSetup.continuing": "Ag leanúint leis an socrú d'úsáideoir: %1",

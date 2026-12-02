@@ -260,6 +260,8 @@
   "nordvpn.rebootNow": "NordVPN قابل استعمال بنانے کے لیے ابھی ری بوٹ کریں؟",
   "oom.closed": "میموری خالی کرنے کے لیے %1 بند کر دیا گیا",
   "oom.closedGeneric": "میموری خالی کرنے کے لیے ایک ایپ بند کر دی گئی",
+  "oom.stoppedProcess": "میموری خالی کرنے کے لیے %1 میں ایک پروسیس روک دیا گیا",
+  "oom.stoppedProcessGeneric": "میموری خالی کرنے کے لیے ایک پروسیس روک دیا گیا",
   "oom.title": "میموری ختم",
   "openclaw.deleteData": "کیا ~/.openclaw بھی حذف کریں (%1: چیٹس، یادیں، اسناد، ڈاؤن لوڈ پلگ انز، اور OpenClaw خود)؟",
   "ownerSetup.continuing": "صارف کے لیے سیٹ اپ جاری ہے: %1",

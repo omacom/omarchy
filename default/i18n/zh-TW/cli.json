@@ -258,6 +258,8 @@
   "nordvpn.rebootNow": "立即重新啟動以使用 NordVPN？",
   "oom.closed": "已關閉 %1 以釋放記憶體",
   "oom.closedGeneric": "已關閉一個應用程式以釋放記憶體",
+  "oom.stoppedProcess": "已停止 %1 中的程序以釋放記憶體",
+  "oom.stoppedProcessGeneric": "已停止一個程序以釋放記憶體",
   "oom.title": "記憶體不足",
   "openclaw.deleteData": "也要刪除 ~/.openclaw（%1：聊天、記憶、憑證、已下載的外掛，以及 OpenClaw 本身）？",
   "ownerSetup.continuing": "繼續設定使用者：%1",

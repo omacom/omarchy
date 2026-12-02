@@ -260,6 +260,8 @@
   "nordvpn.rebootNow": "Käynnistetäänkö nyt uudelleen, jotta NordVPN toimii?",
   "oom.closed": "Suljettiin %1 muistin vapauttamiseksi",
   "oom.closedGeneric": "Suljettiin sovellus muistin vapauttamiseksi",
+  "oom.stoppedProcess": "Pysäytettiin prosessi kohteessa %1 muistin vapauttamiseksi",
+  "oom.stoppedProcessGeneric": "Pysäytettiin prosessi muistin vapauttamiseksi",
   "oom.title": "Muisti loppu",
   "openclaw.deleteData": "Poistetaanko myös ~/.openclaw (%1: keskustelut, muistit, tunnistetiedot, ladatut lisäosat ja itse OpenClaw)?",
   "ownerSetup.continuing": "Jatketaan asennusta käyttäjälle: %1",

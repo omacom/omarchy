@@ -268,6 +268,8 @@
   "nordvpn.rebootNow": "إعادة التشغيل الآن ليصبح NordVPN قابلًا للاستخدام؟",
   "oom.closed": "أُغلق %1 لتحرير الذاكرة",
   "oom.closedGeneric": "أُغلق تطبيق لتحرير الذاكرة",
+  "oom.stoppedProcess": "أُوقفت عملية في %1 لتحرير الذاكرة",
+  "oom.stoppedProcessGeneric": "أُوقفت عملية لتحرير الذاكرة",
   "oom.title": "نفدت الذاكرة",
   "openclaw.deleteData": "حذف ~/.openclaw أيضًا (%1: المحادثات، الذكريات، بيانات الاعتماد، الإضافات المنزّلة، وOpenClaw نفسه)؟",
   "ownerSetup.continuing": "متابعة الإعداد للمستخدم: %1",

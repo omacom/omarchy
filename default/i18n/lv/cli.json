@@ -262,6 +262,8 @@
   "nordvpn.rebootNow": "Pārstartēt tagad, lai varētu lietot NordVPN?",
   "oom.closed": "Lietotne %1 aizvērta, lai atbrīvotu atmiņu",
   "oom.closedGeneric": "Lietotne aizvērta, lai atbrīvotu atmiņu",
+  "oom.stoppedProcess": "Lietotnē %1 apturēts process, lai atbrīvotu atmiņu",
+  "oom.stoppedProcessGeneric": "Process apturēts, lai atbrīvotu atmiņu",
   "oom.title": "Nepietiek atmiņas",
   "openclaw.deleteData": "Dzēst arī ~/.openclaw (%1: sarakstes, atmiņas, akreditācijas dati, lejupielādētie spraudņi un pats OpenClaw)?",
   "ownerSetup.continuing": "Turpina iestatīšanu lietotājam: %1",

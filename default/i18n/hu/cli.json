@@ -260,6 +260,8 @@
   "nordvpn.rebootNow": "Újraindítod most, hogy a NordVPN használható legyen?",
   "oom.closed": "%1 bezárva a memória felszabadításához",
   "oom.closedGeneric": "Egy alkalmazás bezárva a memória felszabadításához",
+  "oom.stoppedProcess": "Egy folyamat leállítva %1-ben a memória felszabadításához",
+  "oom.stoppedProcessGeneric": "Egy folyamat leállítva a memória felszabadításához",
   "oom.title": "Elfogyott a memória",
   "openclaw.deleteData": "Törlöd a ~/.openclaw mappát is (%1: csevegések, emlékek, hitelesítő adatok, letöltött bővítmények és maga az OpenClaw)?",
   "ownerSetup.continuing": "%1 felhasználó beállításának folytatása",

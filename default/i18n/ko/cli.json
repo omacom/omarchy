@@ -258,6 +258,8 @@
   "nordvpn.rebootNow": "NordVPN을 사용할 수 있도록 지금 재부팅할까요?",
   "oom.closed": "메모리 확보를 위해 %1을 닫았습니다",
   "oom.closedGeneric": "메모리 확보를 위해 앱을 닫았습니다",
+  "oom.stoppedProcess": "메모리 확보를 위해 %1에서 프로세스를 중지했습니다",
+  "oom.stoppedProcessGeneric": "메모리 확보를 위해 프로세스를 중지했습니다",
   "oom.title": "메모리 부족",
   "openclaw.deleteData": "~/.openclaw (%1: 채팅, 메모리, 자격 증명, 다운로드한 플러그인 및 OpenClaw 자체)도 삭제할까요?",
   "ownerSetup.continuing": "사용자 %1 설정 계속 중",
