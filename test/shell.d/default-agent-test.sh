@@ -1077,13 +1077,14 @@ pass "launching an agent whose CLI isn't installed installs it, then opens it"
   export HOME="$test_tmp/remote-openclaw"
   export OMARCHY_TEST_REMOTE_LOG="$HOME/calls"
   export OMARCHY_TEST_REMOTE_ARGS="$HOME/args"
+  export OMARCHY_TEST_GATEWAY_MODE=remote
   export PATH="$HOME/bin:$PATH"
   mkdir -p "$HOME/bin" "$HOME/.openclaw"
   cat >"$HOME/bin/openclaw" <<'SH'
 #!/bin/bash
 printf 'openclaw:%s\n' "$*" >>"$OMARCHY_TEST_REMOTE_LOG"
 case "$*" in
-  "config get gateway.mode") echo remote ;;
+  "config get gateway.mode") printf '%s\n' "$OMARCHY_TEST_GATEWAY_MODE" ;;
   tui*) printf '%s\0' "$@" >"$OMARCHY_TEST_REMOTE_ARGS" ;;
   *) exit 1 ;;
 esac
@@ -1100,12 +1101,14 @@ SH
   printf '#!/bin/bash\n' >"$HOME/bin/sleep"
   chmod +x "$HOME/bin/"*
 
-  for format in json json5; do
-    if [[ $format == "json" ]]; then
-      printf '%s\n' '{"gateway":{"mode":"remote","remote":{"url":"wss://gateway.example","token":"keep-me"}}}'
-    else
-      printf '%s\n' '{ // remote client' 'gateway: {mode: "remote", remote: {url: "wss://gateway.example", token: "keep-me"},},}'
-    fi >"$HOME/.openclaw/openclaw.json"
+  printf '%s\n' '{"mode":"remote"}' >"$HOME/.openclaw/gateway.json"
+  for format in json json5 json-include json-variable; do
+    case "$format" in
+      json) printf '%s\n' '{"gateway":{"mode":"remote","remote":{"url":"wss://gateway.example","token":"keep-me"}}}' ;;
+      json5) printf '%s\n' '{ // remote client' 'gateway: {mode: "remote", remote: {url: "wss://gateway.example", token: "keep-me"},},}' ;;
+      json-include) printf '%s\n' '{"gateway":{"$include":"gateway.json"}}' ;;
+      json-variable) printf '%s\n' '{"gateway":{"mode":"${OMARCHY_TEST_GATEWAY_MODE}"}}' ;;
+    esac >"$HOME/.openclaw/openclaw.json"
 
     for launch in app tui; do
       : >"$OMARCHY_TEST_REMOTE_LOG"
