@@ -31,64 +31,95 @@ if (( ${#targets[@]} )); then
   sudo pacman -S --noconfirm "${targets[@]}"
 fi
 
-# The section can sit in pacman.conf or in a file it includes, as the
-# pre-refresh-pacman sample hook sets up with /etc/pacman.d/custom-repos.conf.
-# Read headers the way pacman does: trimmed of whitespace and carriage
-# returns, a line in brackets starts a section.
-header_awk='{ header = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", header) }'
-
-conf_files=("$pacman_conf")
-declare -A seen=(["$pacman_conf"]=1)
-for (( i = 0; i < ${#conf_files[@]}; i++ )); do
-  while IFS= read -r pattern; do
-    while IFS= read -r file; do
-      [[ -f $file && -z ${seen[$file]:-} ]] || continue
-      seen[$file]=1
-      conf_files+=("$file")
-    done < <(compgen -G "$pattern" || true)
-  done < <(awk '
-    { sub(/#.*/, "") }
-    /^[[:space:]]*Include[[:space:]]*=/ { sub(/^[^=]*=[[:space:]]*/, ""); sub(/[[:space:]]+$/, ""); print }
-  ' "${conf_files[i]}")
-done
-
+# Walk pacman.conf and its Include files (whole-line '#' comments only,
+# canonical paths) to find every file defining [arch-mact2].
+canon=$(realpath -e -- "$pacman_conf")
+conf_files=("$canon")
+declare -A seen=(["$canon"]=1)
 holders=()
-for file in "${conf_files[@]}"; do
-  if awk -v want="[$old_repo]" "$header_awk"' header == want { found = 1 } END { exit !found }' "$file"; then
+
+for (( i = 0; i < ${#conf_files[@]}; i++ )); do
+  file=${conf_files[i]}
+  if awk -v want="[$old_repo]" '{ h=$0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h) } h == want { found=1 } END { exit !found }' "$file"; then
     holders+=("$file")
   fi
+  includes=$(awk '/^[[:space:]]*#/ { next } /^[[:space:]]*Include[[:space:]]*=/ { sub(/^[^=]*=[[:space:]]*/, ""); sub(/[[:space:]]+$/, ""); print }' "$file")
+  while IFS= read -r pattern; do
+    [[ -n $pattern ]] || continue
+    mapfile -t matches < <(compgen -G "$pattern" || true)
+    for match in "${matches[@]}"; do
+      [[ -f $match ]] && canon=$(realpath -e -- "$match") && [[ -z ${seen[$canon]:-} ]] || continue
+      seen[$canon]=1
+      conf_files+=("$canon")
+    done
+  done <<<"$includes"
 done
 
-# Back up each file where no Include glob can reach it, then swap in the
-# rewritten files, keeping each original to put back when pacman still lists
-# the repository afterwards.
-backup_dir=/var/lib/omarchy/t2-repo-backup
-originals=()
-for file in "${holders[@]}"; do
-  if [[ ! -e $backup_dir$file ]]; then
-    sudo install -d "$backup_dir$(dirname "$file")"
-    sudo cp -p "$file" "$backup_dir$file"
-  fi
-  original=$(sudo mktemp)
-  sudo cp -p "$file" "$original"
-  originals+=("$original")
-  new_file=$(sudo mktemp "$file.XXXXXX")
-  sudo chmod --reference="$file" "$new_file"
-  sudo awk -v drop="[$old_repo]" "$header_awk"'
-    header ~ /^\[.*\]$/ { skip = (header == drop) }
-    !skip
-  ' "$file" | sudo tee "$new_file" >/dev/null
-  sudo mv -f "$new_file" "$file"
-done
-
-expected=$(grep -vx "$old_repo" <<<"$repos")
-if [[ $(pacman-conf --repo-list) != "$expected" ]]; then
-  for (( i = 0; i < ${#holders[@]}; i++ )); do
-    sudo mv -f "${originals[i]}" "${holders[i]}"
-  done
-  echo "Could not remove [$old_repo] from ${conf_files[*]} by itself; remove it by hand and rerun omarchy-migrate" >&2
+if (( ${#holders[@]} == 0 )); then
+  echo "Could not find [$old_repo] in ${conf_files[*]}; remove it by hand and rerun omarchy-migrate" >&2
   exit 1
 fi
 
-sudo rm -f "${originals[@]}"
-sudo install -Dm644 /dev/null "$marker"
+# Strip [arch-mact2] in one privileged pass with dot-prefixed temp files
+# (invisible to Include globs) and restore originals if pacman-conf disagrees.
+sudo bash -euo pipefail -s -- "$old_repo" "$marker" "${holders[@]}" <<'EOF'
+old_repo=$1 marker=$2; shift 2
+backup_dir=/var/lib/omarchy/t2-repo-backup
+saved=$(mktemp -d)
+targets=()
+tmp=""
+committed=0
+
+put_file() {
+  local src=$1 dst=$2 ref=$3 t
+  t=$(mktemp "$(dirname -- "$dst")/.$(basename -- "$dst").XXXXXX") || return 1
+  tmp=$t
+  if cat -- "$src" >"$t" && chown --reference="$ref" "$t" && chmod --reference="$ref" "$t" && mv -f -T -- "$t" "$dst"; then
+    tmp=""
+    return 0
+  fi
+  rm -f -- "$t"
+  tmp=""
+  return 1
+}
+
+cleanup() {
+  set +e
+  [[ -n $tmp ]] && rm -f -- "$tmp"
+  local ok=1 i
+  if (( !committed )); then
+    for i in "${!targets[@]}"; do
+      put_file "$saved/$i" "${targets[i]}" "$saved/$i" || ok=0
+    done
+  fi
+  if (( ok )); then
+    rm -rf -- "$saved"
+  else
+    echo "Warning: rollback failed; originals kept in $saved" >&2
+  fi
+}
+trap cleanup EXIT
+
+pacman-conf | awk -v drop="[$old_repo]" '/^\[.*\]$/ { skip = ($0 == drop) } !skip' >"$saved/expected"
+
+for file in "$@"; do
+  i=${#targets[@]}
+  cp -p -- "$file" "$saved/$i"
+  targets+=("$file")
+  awk -v drop="[$old_repo]" '{ h=$0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h) } h ~ /^\[.*\]$/ { skip = (h == drop) } !skip' "$saved/$i" >"$saved/$i.new"
+  put_file "$saved/$i.new" "$file" "$saved/$i"
+done
+
+if ! pacman-conf >"$saved/actual" || ! cmp -s -- "$saved/expected" "$saved/actual"; then
+  echo "Could not remove [$old_repo] from ${targets[*]} by itself; remove it by hand and rerun omarchy-migrate" >&2
+  exit 1
+fi
+
+for i in "${!targets[@]}"; do
+  dst="$backup_dir/${targets[i]#/}"
+  [[ -e $dst ]] || { install -d -- "$(dirname -- "$dst")"; cp -p -- "$saved/$i" "$dst"; }
+done
+
+install -Dm644 /dev/null "$marker"
+committed=1
+EOF
