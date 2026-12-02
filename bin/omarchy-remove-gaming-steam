@@ -25,11 +25,12 @@ fi
 
 omarchy-pkg-drop steam
 
-rm -rf \
-  "$HOME/.steam" \
-  "${XDG_DATA_HOME:-$HOME/.local/share}/Steam" \
-  "${XDG_CONFIG_HOME:-$HOME/.config}/steam" \
-  "${XDG_CACHE_HOME:-$HOME/.cache}/steam"
+# Keep the default locations in case XDG settings changed after Steam was installed.
+steam_dirs=("$HOME/.steam" "$HOME/.local/share/Steam" "$HOME/.config/steam" "$HOME/.cache/steam")
+[[ ${XDG_DATA_HOME:-} == /* ]] && steam_dirs+=("$XDG_DATA_HOME/Steam")
+[[ ${XDG_CONFIG_HOME:-} == /* ]] && steam_dirs+=("$XDG_CONFIG_HOME/steam")
+[[ ${XDG_CACHE_HOME:-} == /* ]] && steam_dirs+=("$XDG_CACHE_HOME/steam")
+rm -rf -- "${steam_dirs[@]}"
 
 echo ""
 echo "Steam and its data have been removed."
