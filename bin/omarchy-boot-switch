@@ -602,7 +602,8 @@ confirm() {
     local trial_boot_id current_boot_id
     trial_boot_id=$(state_get trial_boot_id)
     current_boot_id=$(boot_id)
-    if [[ -n $trial_boot_id && $trial_boot_id == "$current_boot_id" ]]; then
+    # shellcheck disable=SC2053 # AGENTS.md keeps variables unquoted in [[ ]]; boot IDs are UUIDs
+    if [[ -n $trial_boot_id && $trial_boot_id == $current_boot_id ]]; then
       return 0
     fi
     current=$(boot_current)
