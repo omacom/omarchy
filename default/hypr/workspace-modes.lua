@@ -551,7 +551,15 @@ local function titlebars()
   -- button has no face of its own: one in the bar's color is a second layer of
   -- it, which shows as a box wherever the window isn't fully opaque.
   for _, button in ipairs({
-    { icon = "×", shape = "close", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
+    -- Holding Alt turns it into a skull that force closes, like Super + Alt + W.
+    {
+      icon = "×",
+      shape = "close",
+      action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'",
+      alt_icon = "☠",
+      alt_shape = "skull",
+      alt_action = "hyprctl dispatch 'hl.dsp.window.kill({ " .. window .. " })'",
+    },
     -- Tiling takes the titlebar away, so Super + T is the way back.
     { icon = "◫", shape = "tile", action = "omarchy-hyprland-window-tile %WINDOW%" },
     { icon = "□", shape = "maximize", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
@@ -565,6 +573,9 @@ local function titlebars()
       icon = button.icon,
       shape = button.shape,
       action = button.action,
+      alt_icon = button.alt_icon,
+      alt_shape = button.alt_shape,
+      alt_action = button.alt_action,
     })
   end
 end
