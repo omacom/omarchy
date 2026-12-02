@@ -285,11 +285,13 @@ commit_new() {
   sync "$(dirname "$1")" 2>/dev/null || true
 }
 
-# Standard input replaces FILE in one rename. Never at the end of a pipeline:
-# a failure before it would still replace FILE.
-write_atomically() {
-  cat >"$1.new"
-  commit_new "$1"
+# FILE becomes the given lines in one rename, each computed before anything is
+# written: a value that can't be read fails without touching FILE.
+write_lines() { # file line...
+  local file=$1
+  shift
+  printf '%s\n' "$@" >"$file.new" || return 1
+  commit_new "$file"
 }
 
 sha() {
@@ -305,9 +307,11 @@ problem() { problems+=("$1"); }
 note() { notes+=("$1"); }
 
 # Every Limine-config line that touches the command line has to be the plain
-# KERNEL_CMDLINE[default]+="..." form; anything else (other entries, fallback
-# command lines, = instead of +=) is a configuration this switch can't carry
-# over faithfully, so it stops instead of guessing.
+# KERNEL_CMDLINE[default]+="..." form, or KERNEL_CMDLINE[default]="..." (as
+# the installer of v3.4.2 and earlier wrote it), which starts over and reads
+# as RESET:value; anything else (other entries, fallback command lines) is a
+# configuration this switch can't carry over faithfully, so it stops instead
+# of guessing.
 cmdline_values() {
   local file=$1 line
   [[ -f $file ]] || return 0
@@ -316,10 +320,38 @@ cmdline_values() {
     [[ $line =~ ^[[:space:]]*# ]] && continue
     if [[ $line =~ ^[[:space:]]*KERNEL_CMDLINE\[default\]\+=\"([^\"]*)\"[[:space:]]*$ ]]; then
       echo "${BASH_REMATCH[1]}"
+    elif [[ $line =~ ^[[:space:]]*KERNEL_CMDLINE\[default\]=\"([^\"]*)\"[[:space:]]*$ ]]; then
+      echo "RESET:${BASH_REMATCH[1]}"
     else
       echo "UNSUPPORTED: $line"
     fi
   done <"$file"
+}
+
+# Limine's command line as its config files make it, one "FILE<TAB>VALUE" per
+# part that survives: the files in limine-entry-tool's own order (/usr/share's
+# drop-ins, /etc/limine-entry-tool.conf, /etc's drop-ins, /etc/default/limine
+# last), += adding and = starting over. A line it can't read comes out as
+# "FILE<TAB>UNSUPPORTED: line". Whatever this makes is then checked against
+# limine-entry-tool --get-cmdline itself.
+limine_cmdline_parts() {
+  local root=${OMARCHY_BOOT_LIMINE_ROOT:-} file value parts=()
+  for file in "$root"/usr/share/limine-entry-tool.d/*.conf "$root"/etc/limine-entry-tool.conf "$root"/etc/limine-entry-tool.d/*.conf "$root"/etc/default/limine; do
+    [[ -f $file ]] || continue
+    while IFS= read -r value; do
+      if [[ $value == RESET:* ]]; then
+        parts=()
+        value=${value#RESET:}
+      fi
+      parts+=("$file"$'\t'"$value")
+    done < <(cmdline_values "$file")
+  done
+  ((${#parts[@]} == 0)) || printf '%s\n' "${parts[@]}"
+}
+
+# The parts of one file, as one line.
+cmdline_part_values() { # parts file
+  awk -F'\t' -v f="$2" '$1 == f { print $2 }' <<<"$1" | paste -sd' ' - | tr -s ' ' | sed 's/^ //; s/ $//'
 }
 
 # Equal as a set of parameters, and every parameter given more than once in
@@ -594,21 +626,13 @@ check_cmdline() {
     problem "This boot didn't start with Limine's current command line; reboot into Omarchy normally first."
   fi
 
-  base=$(cmdline_values /etc/default/limine)
-  for file in /usr/share/limine-entry-tool.d/*.conf /etc/limine-entry-tool.conf /etc/limine-entry-tool.d/*.conf; do
-    [[ -f $file ]] || continue
-    values=$(cmdline_values "$file")
-    [[ -n $values ]] || continue
-    stem=$(basename "$file" .conf)
-    converted+=("$stem")
-    base+=$'\n'"#$stem"$'\n'"$values"
-  done
-  if [[ $base == *UNSUPPORTED:* ]]; then
-    problem "Limine's config sets the command line in a way the switch can't carry over:"$'\n'"$(grep '^UNSUPPORTED: ' <<<"$base" | sed 's/^UNSUPPORTED: /  /')"
+  base=$(limine_cmdline_parts)
+  if grep -q $'\tUNSUPPORTED: ' <<<"$base"; then
+    problem "Limine's config sets the command line in a way the switch can't carry over:"$'\n'"$(grep $'\tUNSUPPORTED: ' <<<"$base" | sed 's/^.*\tUNSUPPORTED: /  /')"
     return
   fi
 
-  out=$(awk '/^#/ { next } { printf "%s ", $0 }' <<<"$base" | tr -s ' ' | sed 's/^ //; s/ $//')
+  out=$(cut -f2- <<<"$base" | paste -sd' ' - | tr -s ' ' | sed 's/^ //; s/ $//')
   cmdline_equivalent "$out" "$effective" ||
     problem "Limine's command line doesn't match its config files:"$'\n'"  Limine: $effective"$'\n'"  config: $out"
 }
@@ -985,13 +1009,15 @@ create_store() {
 }
 
 convert_cmdline() {
-  local file stem values
-  cmdline_values /etc/default/limine | paste -sd' ' - | tr -s ' ' | sed 's/^ //; s/ $//' >"$STORE/tmp-cmdline"
+  local root=${OMARCHY_BOOT_LIMINE_ROOT:-} file stem values parts defaults
+  parts=$(limine_cmdline_parts)
+  ! grep -q $'\tUNSUPPORTED: ' <<<"$parts" || die "Limine's config sets the command line in a way the switch can't carry over. Nothing changed."
+  cmdline_part_values "$parts" "$root/etc/default/limine" >"$STORE/tmp-cmdline"
   write_owned "$ETC/kernel/cmdline" "$STORE/tmp-cmdline"
 
-  for file in /usr/share/limine-entry-tool.d/*.conf /etc/limine-entry-tool.conf /etc/limine-entry-tool.d/*.conf; do
-    [[ -f $file ]] || continue
-    values=$(cmdline_values "$file" | paste -sd' ' - | tr -s ' ' | sed 's/^ //; s/ $//')
+  for file in $(cut -f1 <<<"$parts" | awk 'length && !seen[$0]++'); do
+    [[ $file != "$root/etc/default/limine" ]] || continue
+    values=$(cmdline_part_values "$parts" "$file")
     [[ -n $values ]] || continue
     stem=$(basename "$file" .conf)
     # Omarchy's own defaults come with the package (default/boot/cmdline-defaults.conf);
@@ -999,6 +1025,16 @@ convert_cmdline() {
     [[ $stem == "omarchy-defaults" ]] && continue
     printf '%s\n' "$values" >"$STORE/tmp-cmdline"
     write_owned "$ETC/cmdline.d/$stem.conf" "$STORE/tmp-cmdline"
+  done
+  # Omarchy's defaults reach systemd-boot's command line only where they
+  # reached Limine's: an = in /etc/default/limine, which an install that
+  # skipped migration 1774401148 still has, leaves them out.
+  for defaults in "$root"/usr/share/limine-entry-tool.d/omarchy-defaults.conf "$root"/etc/limine-entry-tool.d/omarchy-defaults.conf; do
+    if [[ -n $(cmdline_values "$defaults") ]] && ! cut -f1 <<<"$parts" | grep -qxF "$defaults"; then
+      printf '# Not on Limine'"'"'s command line, which /etc/default/limine sets with =.\n' >"$STORE/tmp-cmdline"
+      write_owned "$ETC/cmdline.d/omarchy-defaults.conf" "$STORE/tmp-cmdline"
+      break
+    fi
   done
   rm -f "$STORE/tmp-cmdline"
 
@@ -1272,7 +1308,9 @@ put_order_back() { # [drop]
       [[ $n != "$route" && $n != "$ours" ]] || continue
       order=${order:+$order,}$n
     done
-    [[ -z $ours ]] || order=${order:+$order,}$ours
+    # Only an Omarchy Boot that still exists: a cut after a rollback deleted
+    # it resumes here, and efibootmgr refuses an order naming a missing slot.
+    if [[ -n $ours && -n $(entry_line "$ours") ]]; then order=${order:+$order,}$ours; fi
   fi
   [[ -n $order ]] || die "The boot order would be empty, and Limine's route isn't recorded."
   if [[ $order != "$(boot_order)" ]]; then
@@ -1309,8 +1347,11 @@ arm_trial() {
 # The record staging runs under, with the root and ESP it is staging on: its
 # rollback, after a cut, waits for that root and ESP.
 begin_staging_record() {
+  local root esp
+  root=$(findmnt -n -o UUID --mountpoint /) && [[ -n $root ]] || die "The root filesystem's UUID can't be read. Nothing changed."
+  esp=$(esp_partuuid) && [[ -n $esp ]] || die "The EFI system partition's PARTUUID can't be read. Nothing changed."
   mkdir -p "$ROLLBACK"
-  printf 'step=route\nkind=staging\nroot_uuid=%s\nesp_partuuid=%s\n' "$(findmnt -n -o UUID --mountpoint /)" "$(esp_partuuid)" | write_atomically "$ROLLBACK/record"
+  write_lines "$ROLLBACK/record" step=route kind=staging "root_uuid=$root" "esp_partuuid=$esp"
 }
 
 # Staging runs under a rollback record, with the confirm unit that replays it
@@ -1402,6 +1443,29 @@ prune_rollback_dir() {
     rm -rf "$ROLLBACK"
   fi
   return 0
+}
+
+# The fallback path replaced through a file of the switch's own beside it,
+# created fresh and journaled before anything is written into it, so no file
+# already there is overwritten and a cut's leftover is known.
+replace_fallback() {
+  local source=$1 dir tmp
+  dir=$(dirname "$ESP/$FALLBACK")
+  drop_fallback_temp
+  tmp=$(mktemp "$dir/omarchy-boot-switch.XXXXXX") || return 1
+  state_set fallback_tmp "$tmp"
+  cp "$source" "$tmp" || return 1
+  sync "$tmp" 2>/dev/null || true
+  mv -f "$tmp" "$ESP/$FALLBACK"
+  sync "$dir" 2>/dev/null || true
+  state_unset fallback_tmp
+}
+
+drop_fallback_temp() {
+  local tmp
+  tmp=$(state_get fallback_tmp)
+  [[ -n $tmp && $tmp == "$(dirname "$ESP/$FALLBACK")"/omarchy-boot-switch.* ]] && rm -f "$tmp"
+  state_unset fallback_tmp
 }
 
 # --- proof (every boot) -------------------------------------------------------------
@@ -1657,21 +1721,11 @@ build_manifest() {
   commit_new "$out"
 }
 
-drop_limine_snapshots() {
-  local number numbers=() recovery
-  recovery=$(state_get recovery_snapshot)
-  for number in $(sed -n 's/^snapshot //p' "$STORE/limine-manifest"); do
-    [[ $number =~ ^[0-9]+$ && $number != "$recovery" && -d $SNAPSHOTS/$number/snapshot && ! -f $SNAPSHOTS/$number/omarchy-boot-image ]] && numbers+=("$number")
-  done
-  ((${#numbers[@]} == 0)) || snapper -c root delete "${numbers[@]}"
-}
-
 # Each item goes only while it is still what the manifest recorded and nothing
 # that stays names it.
 retire_limine() {
   local kind what digest dir line retained
   retained=$(retained_references) || { state_set repair "the firmware's boot entries can't be read"; return 1; }
-  drop_limine_snapshots
   while read -r kind what digest; do
     case $kind in
     entry)
@@ -1711,7 +1765,7 @@ package_state() {
   local package version wanted p any=0 all=1 hook=$ETC/pacman.d/hooks/90-mkinitcpio-install.hook
   package=$(cached_package)
   version=$(basename "$package" | sed -E 's/^omarchy-boot-systemd-(.*)-[^-]+\.pkg\.tar\..*$/\1/')
-  wanted=$(state_get limine_packages)
+  wanted=${PACKAGES_WANTED:-$(state_get limine_packages)}
   [[ -n $wanted ]] || wanted=$LIMINE_PACKAGES
   for p in $wanted; do
     if installed_exactly "$p"; then
@@ -1999,7 +2053,7 @@ cleanup() {
       [[ -n $(cached_package) ]] || { state_set repair "the omarchy-boot-systemd package isn't in the boot store"; return 1; }
       local resume=()
       if [[ -z $step ]]; then
-        reserve_recovery_space || { state_set repair "the EFI system partition has $(($(esp_free) / 1024 / 1024)) MB free and the rest of the switch needs $((${RESERVE_SIZE:-0} / 1024 / 1024)) MB; free some space there, and the switch carries on at the next boot"; return 1; }
+        reserve_recovery_space || { state_set repair "the EFI system partition has $(($(esp_free) / 1024 / 1024)) MB free and the rest of the switch needs $((${RESERVE_SIZE:-0} / 1024 / 1024)) MB; free some space there, and the switch carries on at the next boot, or run omarchy-boot-switch revert"; return 1; }
       fi
       # A swap a cut stopped halfway left some of the package's files on disk
       # that pacman doesn't know yet: they are the same package's.
@@ -2085,8 +2139,7 @@ cleanup() {
       # Journaled first: a boot through this copy after a cut, with Omarchy
       # Boot's entry gone, still proves itself.
       state_set fallback_systemd "$(sha "$staged")"
-      cp "$staged" "$ESP/$FALLBACK.new"
-      commit_new "$ESP/$FALLBACK"
+      replace_fallback "$staged" || { state_set repair "the fallback loader couldn't be written"; return 1; }
       cmp -s "$staged" "$ESP/$FALLBACK" || { state_set repair "the fallback loader didn't read back as systemd-boot"; return 1; }
     fi
     state_set cleanup_step fallback
@@ -2271,8 +2324,7 @@ outcome_notice() {
     fi
   fi
   mkdir -p "$(dirname "$NOTICE_FILE")"
-  printf 'notice_id=%s\nnotice_key=backOnLimine\nnotice_reason=%s\nnotice_arg=%s\nnotice_boot=%s\nnotice_tx=%s\n' \
-    "$(date +%s)" "$reason" "$unit" "${attempt//-/}" "$tx" | write_atomically "$NOTICE_FILE"
+  write_lines "$NOTICE_FILE" "notice_id=$(date +%s)" notice_key=backOnLimine "notice_reason=$reason" "notice_arg=$unit" "notice_boot=${attempt//-/}" "notice_tx=$tx"
 }
 
 # omarchy-boot-attempt.service, early in every boot while a switch is
@@ -2309,14 +2361,11 @@ roll_back() {
   mkdir -p "$ROLLBACK"
   if [[ ! -f $ROLLBACK/record ]]; then
     cp -a "$STORE/state" "$ROLLBACK/state"
-    {
-      echo "step=route"
-      echo "reason=$reason"
-      echo "attempt=$attempt"
-      echo "tx=$(state_get tx)"
-      echo "root_uuid=$(state_get root_uuid)"
-      echo "esp_partuuid=$(state_get esp_partuuid)"
-    } | write_atomically "$ROLLBACK/record"
+    local tx root esp
+    tx=$(state_get tx)
+    root=$(state_get root_uuid)
+    esp=$(state_get esp_partuuid)
+    write_lines "$ROLLBACK/record" step=route "reason=$reason" "attempt=$attempt" "tx=$tx" "root_uuid=$root" "esp_partuuid=$esp"
   fi
   state_set phase reverting
   rollback_resume
@@ -2747,6 +2796,8 @@ keep_proved() {
   fi
   [[ $(sha "$BOOT/EFI/Linux/$name") == "$digest" ]] || die "The proved image didn't read back."
   old=$(state_get proved_file)
+  local old_digest
+  old_digest=$(state_get proved_digest)
   state_set proved_file "$name"
   state_set proved_digest "$digest"
   state_set proved_kver "$kver"
@@ -2754,16 +2805,18 @@ keep_proved() {
   state_set proved_key "$key"
   state_set proved_image "$(image_of_entry "$entry")"
   set_default "$name"
-  [[ -z $old || $old == "$name" ]] || rm -f "$BOOT/EFI/Linux/$old"
+  # Only while it is still the copy the switch made.
+  if [[ -n $old && $old != "$name" && $(sha "$BOOT/EFI/Linux/$old") == "$old_digest" ]]; then rm -f "$BOOT/EFI/Linux/$old"; fi
 }
 
 # A promotion the firmware refused: the live image is the default again.
 unprove() {
-  local proved
+  local proved digest
   proved=$(state_get proved_file)
-  state_unset proved_file proved_digest proved_kver proved_cmdline proved_key promote_boot
+  digest=$(state_get proved_digest)
+  state_unset proved_file proved_digest proved_kver proved_cmdline proved_key promote_boot promoting
   set_default "$(state_get gen_entry)"
-  [[ -z $proved ]] || rm -f "$BOOT/EFI/Linux/$proved"
+  if [[ -n $proved && $(sha "$BOOT/EFI/Linux/$proved") == "$digest" ]]; then rm -f "$BOOT/EFI/Linux/$proved"; fi
   # A new trial measures its own recovery write.
   drop_recovery_reserve
 }
@@ -2885,11 +2938,7 @@ housekeeping() {
     [[ $(boot_id) != "$(state_get live_trial_boot)" ]] || return 0
     expect live
     if [[ $(prove_boot) != "good" ]]; then
-      # The proved copy, which booted, stays the default for good unless a
-      # new image proves itself; the switch stops holding anything for it.
-      state_set live_trial_failed 1
-      state_set repair "the rebuilt live image $entry didn't prove itself in a boot of its own; the image that booted before stays the default, and the next update's image gets a boot of its own"
-      drop_proof_files
+      fail_live "the rebuilt live image $entry didn't prove itself in a boot of its own"
       return 1
     fi
     [[ $(sha "$BOOT/EFI/Linux/$entry") == "$(state_get live_trial_digest)" ]] || die "The live boot image $entry changed after its own boot."
@@ -2924,10 +2973,24 @@ arm_live() {
   [[ -z $(state_get live_trial_failed) ]] || proof_files_back
   state_unset live_trial_failed
   state_set live_trial_boot "$(boot_id)"
-  bootctl set-oneshot "$entry" >/dev/null 2>&1 || die "systemd-boot wouldn't take a one-time boot of $entry."
-  [[ $(efivar_string LoaderEntryOneShot) == "$entry" ]] || die "The one-time boot of $entry didn't read back."
+  # A firmware that won't take the one-time boot fails the image as its boot
+  # would have: the proved copy stays the default and nothing is held, rather
+  # than every boot retrying the write with pacman held.
+  if ! bootctl set-oneshot "$entry" >/dev/null 2>&1 || [[ $(efivar_string LoaderEntryOneShot) != "$entry" ]]; then
+    fail_live "the firmware wouldn't keep a one-time boot of the live image $entry"
+    return 1
+  fi
   state_set live_trial_armed 1
   log "the live image $entry boots once at the next boot; the proved image stays the default until then"
+}
+
+# The live image doesn't become the default: the proved copy, which booted,
+# stays it for good unless a new image proves itself, and the switch stops
+# holding anything for it.
+fail_live() {
+  state_set live_trial_failed 1
+  state_set repair "$1; the image that booted before stays the default, and the next update's image gets a boot of its own"
+  drop_proof_files
 }
 
 # After a failed one, a new live image (an update let through) gets its own
@@ -2995,14 +3058,17 @@ schedule_prebuilt_rebuild() {
 # --- confirm (every boot) -----------------------------------------------------------
 
 confirm() {
-  prune_rollback_dir
-  [[ -f $STORE/state || -d $ROLLBACK ]] || return 0
+  # Read-only until the lock is held: another run may be between creating the
+  # rollback directory and committing its record.
+  [[ -f $STORE/state || -d $ROLLBACK || -d $ROLLBACK.done ]] || return 0
   if ! transition_lock_idle; then
     # Without the lock nothing is written: the transaction's own hooks may be
     # writing the state.
     log "a package transaction is still running; the switch waits for the next boot"
     return 0
   fi
+  prune_rollback_dir
+  [[ -f $STORE/state || -d $ROLLBACK ]] || return 0
 
   # A rollback a cut interrupted, or a staging run that never finished, is
   # undone before anything else.
@@ -3246,6 +3312,13 @@ restore_owned_files() {
   done
   for path in $(state_get replaced_files); do
     copy=$STORE/backup/files/${path#/}
+    # A file changed since the switch wrote it (a theme's splash credential)
+    # keeps the newer version.
+    digest=$(owned_digest "$path")
+    if [[ -f $path && -n $digest && $(sha "$path") != "$digest" ]] && ! cmp -s "$copy" "$path"; then
+      log "leaving $path: it changed since the switch wrote it"
+      continue
+    fi
     if [[ -e $copy || -L $copy ]]; then
       # FAT keeps no owners or modes: a plain copy there.
       if [[ $path == "$ESP"/* || $path == "$BOOT"/* ]]; then cp "$copy" "$path.new"; else cp -a "$copy" "$path.new"; fi
@@ -3577,8 +3650,7 @@ legacy_finish() {
     fi
     build_manifest
     if fallback_is_limine; then
-      cp "$LOADER_SOURCE" "$ESP/$FALLBACK.new"
-      commit_new "$ESP/$FALLBACK"
+      replace_fallback "$LOADER_SOURCE"
     fi
     retire_limine
     state_set final_step esp
@@ -3604,6 +3676,11 @@ legacy_restore_esp() {
 # route back and reads it back before systemd-boot's entry and files go.
 legacy_revert() {
   local entry loader_uuid line plugin file part pci
+  # The older switch recorded no package set, and an install from before the
+  # omarchy-boot metapackage has none: Limine's own packages are the set.
+  local PACKAGES_WANTED
+  PACKAGES_WANTED=$(pacman -Qq $LIMINE_PACKAGES 2>/dev/null | paste -sd' ' -) || true
+  [[ " $PACKAGES_WANTED " == *" limine "* && " $PACKAGES_WANTED " == *" limine-mkinitcpio-hook "* ]] || PACKAGES_WANTED=""
   [[ $(package_state) == "untouched" ]] || die "Limine's packages aren't all installed, so the earlier switch can't go back to Limine."
   live_root || die "This boot is a snapshot. Start the live system to revert."
   loader_uuid=$(efivar_string LoaderDevicePartUUID | lower)
@@ -3784,9 +3861,10 @@ install_fresh() {
 # By hand, for a switch that stopped before cleanup: the same rollback a
 # failed attempt gets at boot, without the notice.
 revert() {
-  prune_rollback_dir
   [[ -f $STORE/state || -d $ROLLBACK ]] || die "No switch to revert."
   transition_lock_idle || die "A package transaction is running; revert once it has finished."
+  prune_rollback_dir
+  [[ -f $STORE/state || -d $ROLLBACK ]] || die "No switch to revert."
   if [[ -f $ROLLBACK/record ]]; then
     rollback_resume
   else
@@ -3868,8 +3946,8 @@ case ${1:-} in
   ;;
 --apply)
   ((EUID == 0)) || die "--apply runs as root"
-  prune_rollback_dir
   transition_lock_idle || die "A package transaction is running; run the switch once it has finished."
+  prune_rollback_dir
   # A staging run a cut stopped is undone before a new one starts.
   if [[ $(kv_get "$ROLLBACK/record" kind) == "staging" ]]; then
     rollback_resume

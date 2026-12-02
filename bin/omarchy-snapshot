@@ -92,6 +92,11 @@ list)
   ;;
 boot)
   [[ $backend == systemd-boot ]] || { echo "$(omarchy-i18n snapshot.bootFromLimine)" >&2; exit 1; }
+  # Until the switch to systemd-boot has tidied, the one-time boot is its own.
+  if [[ -n $(sed -n 's/^cleanup_step=//p' "$STORE/state" 2>/dev/null) && -z $(sed -n 's/^tidy=//p' "$STORE/state" 2>/dev/null) ]]; then
+    echo "$(omarchy-i18n snapshot.bootSwitchPending)" >&2
+    exit 1
+  fi
   number=${2:-}
   [[ $number =~ ^[0-9]+$ ]] || { echo "$USAGE" >&2; exit 1; }
   entry=$(snapshot_entries | awk -F'\t' -v n="$number" '$1 == n { print $2 }' | sed -n 1p)

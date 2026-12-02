@@ -280,6 +280,8 @@ list)
   # More than a pipe holds after the entries, when a test asks.
   [[ ! -f $FW/bootctl-pad ]] || for ((i = 0; i < 2000; i++)); do printf '{"id":"padding-entry-%05d-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}\n' "$i"; done ;;
 set-oneshot)
+  # Firmware that won't take the variable, when a test asks.
+  [[ ! -f $FW/oneshot-refused ]] || exit 1
   { printf '\x06\x00\x00\x00'; printf '%s' "$2" | iconv -t UTF-16LE; printf '\x00\x00'; } >"$EFIVARS_DIR/LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f" ;;
 esac
 SH
@@ -806,7 +808,7 @@ cmp -s "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" "$test_tmp/systemd-bootx64.efi" || f
 [[ ! -e $test_tmp/esp/limine.conf && ! -e $test_tmp/esp/EFI/limine && ! -e $test_tmp/esp/EFI/Linux/omarchy_linux-omarchy.efi && ! -e $test_tmp/esp/$mid ]] ||
   fail "Limine's identified files go" "$(cd "$test_tmp/esp" && find .)"
 [[ -f $test_tmp/esp/EFI/Linux/$LIVE ]] || fail "systemd-boot's image stays"
-[[ ! -d $test_tmp/snapshots/7 && -d $test_tmp/snapshots/8 ]] || fail "only the Limine-only snapshot goes" "$(ls "$test_tmp/snapshots")"
+[[ -d $test_tmp/snapshots/7 && -d $test_tmp/snapshots/8 ]] && ! grep -q "delete" "$test_tmp/fw/snapper.log" || fail "the person's snapshots stay, Limine-only ones included" "$(ls "$test_tmp/snapshots"; cat "$test_tmp/fw/snapper.log")"
 recovery=$(st recovery_snapshot)
 [[ -n $recovery && -f $test_tmp/snapshots/$recovery/omarchy-boot-image ]] || fail "a recovery snapshot is pinned" "$recovery"
 grep -q "create.*--userdata omarchy-switch=tx1" "$test_tmp/fw/snapper.log" && ! grep -q 'create.*-c number' "$test_tmp/fw/snapper.log" ||
@@ -1221,6 +1223,37 @@ confirm
 tidy_boot
 [[ $(st tidy) == 1 ]] && grep -qx "default $LIVE" "$test_tmp/esp/loader/loader.conf" || fail "and its own boot then proves it" "$(st repair)"
 pass "a cut before the rebuilt image's one-time boot was armed arms it again at the next boot"
+
+# Firmware that won't take the rebuilt image's one-time boot fails it as its
+# boot would have: the proved copy stays the default, nothing is held, and an
+# update's new image gets a boot of its own; no boot retries the same write.
+promoted_machine
+touch "$test_tmp/fw/oneshot-refused"
+confirm || true
+proved=$(st proved_file)
+[[ $(st phase) == active && $(st live_trial_failed) == 1 && $(st repair) == *"one-time boot"* ]] && grep -qx "default $proved" "$test_tmp/esp/loader/loader.conf" ||
+  fail "a refused one-time boot fails the rebuilt image" "$(st phase) $(st repair)"
+run 'hold_pacman' || fail "and holds nothing"
+reboot
+confirm || true
+[[ $(st live_trial_failed) == 1 && -z $(st live_trial_armed) ]] || fail "the next boot doesn't retry the same write"
+rm "$test_tmp/fw/oneshot-refused"
+printf 'ours, rebuilt\n' >"$test_tmp/esp/EFI/Linux/$LIVE"
+run 'retrial' 2>/dev/null
+[[ $(st live_trial_armed) == 1 && -z $(st live_trial_failed) ]] || fail "an update's new image is armed" "$(st repair)"
+pass "a one-time boot the firmware refuses fails the rebuilt image, holding nothing, and an update retries"
+
+# Everything that acts on the default or the one-time boot waits until the
+# switch has tidied, a failed rebuilt image included: snapshot restores,
+# Secure Boot, the Windows menu timeout and booting a snapshot.
+sync_body=$(cat "$ROOT/bin/omarchy-boot-sync")
+for cmd in secure-check secure-enable secure-disable restore-stage; do
+  grep -qE "^$cmd\).*refuse_while_untidied" <<<"$sync_body" || fail "$cmd waits for the switch to tidy"
+done
+sed -n '/^switch_untidied() {/,/^}/p' <<<"$sync_body" | grep -q live_trial_failed && fail "a failed rebuilt image doesn't release the untidied gate"
+sed -n '/^cmd_windows() {/,/^}/p' <<<"$sync_body" | grep -q 'switch_untidied' || fail "the Windows timeout waits"
+sed -n '/^boot)/,/;;/p' "$ROOT/bin/omarchy-snapshot" | grep -q 'tidy=' || fail "booting a snapshot waits"
+pass "restore, Secure Boot, the Windows menu and snapshot boots wait until the switch has tidied"
 
 # A live image that changed in the handoff window anyway (a transaction run
 # around the hold) goes back to the proved image while it and its kernel's
@@ -1818,7 +1851,7 @@ reboot
 confirm
 [[ $(st phase) == active && -z $(st format) && ! -e $test_tmp/esp/limine.conf && ! -e $test_tmp/esp/EFI/limine && ! -e $test_tmp/esp/EFI/Linux/omarchy_linux-omarchy.efi ]] ||
   fail "an older finish completes" "$(cat "$test_tmp/store/state"; cat "$test_tmp/fw/confirm.log")"
-[[ -f $test_tmp/esp/EFI/Linux/omarchy_shared.efi && -d $test_tmp/snapshots/9 && ! -d $test_tmp/snapshots/7 ]] ||
+[[ -f $test_tmp/esp/EFI/Linux/omarchy_shared.efi && -d $test_tmp/snapshots/9 && -d $test_tmp/snapshots/7 ]] ||
   fail "only what this machine's Limine entries named goes" "$(ls "$test_tmp/esp/EFI/Linux" "$test_tmp/snapshots")"
 cmp -s "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" "$test_tmp/systemd-bootx64.efi" || fail "the fallback that was Limine becomes systemd-boot"
 pass "an older finish whose Limine packages are gone completes, retiring only what this machine's own Limine entries name"
@@ -2394,6 +2427,77 @@ num=$(grep 'limine_x64.efi Limine' "$test_tmp/fw/entries" | cut -d' ' -f1)
 [[ ! -e $test_tmp/store/state && -n $num && ,$(fwfile order), == *,$num,* ]] && ! grep -q '^0010 ' "$test_tmp/fw/entries" ||
   fail "a reused slot doesn't pass for Limine's route; Limine gets an entry before Omarchy Boot goes" "$(fwfile order) / $(cat "$test_tmp/fw/entries") / $(tail -3 "$test_tmp/fw/confirm.log")"
 pass "an interrupted rollback keeps Limine's old route recorded, repairs it again when resumed, and removes Omarchy Boot only with Limine's verified route in the order"
+
+# A cut after the rollback deleted Omarchy Boot, before it recorded the next
+# step: the resume repairs Limine's route without naming the deleted slot, and
+# finishes.
+new_machine
+reboot
+echo boot-limine >"$test_tmp/fw/boot-id"
+echo 0001 >"$test_tmp/fw/current"; set_var BootCurrent 0001 "$GLOBAL_GUID"
+limine_vars
+set_var LoaderDevicePartUUID "${PARTUUID^^}"
+run 'record_attempt' 2>/dev/null
+run 'put_order_back() { exit 1; }; confirm' 2>/dev/null || true
+run 'kv_set "$ROLLBACK/record" step entry'
+grep -v '^0010 ' "$test_tmp/fw/entries" >"$test_tmp/fw/entries.new"; mv "$test_tmp/fw/entries.new" "$test_tmp/fw/entries"
+echo 0001,0003 >"$test_tmp/fw/order"
+confirm || true
+[[ ! -e $test_tmp/store/state && ! -e $test_tmp/rollback && $(fwfile order) == 0001,0003 ]] ||
+  fail "a rollback resumed after Omarchy Boot was deleted finishes" "$(fwfile order) / $(tail -3 "$test_tmp/fw/confirm.log")"
+pass "a rollback resumed after it deleted Omarchy Boot treats it as gone and finishes"
+
+# Rollback records and notices are written whole or not at all: a value that
+# can't be read leaves no record.
+new_machine
+run 'findmnt() { return 1; }; begin_staging_record' >/dev/null 2>&1 || true
+[[ ! -e $test_tmp/rollback/record ]] || fail "a staging record whose root can't be read isn't written" "$(cat "$test_tmp/rollback/record")"
+! grep -nE '\| *write_(atomically|lines)' "$ROOT/bin/omarchy-boot-switch" || fail "nothing is written at the end of a pipeline"
+pass "rollback records and notices are never written from a pipeline"
+
+# The rollback directory is pruned only under the switch's lock: before it,
+# another run may be between creating it and committing its record.
+new_machine
+mkdir -p "$test_tmp/rollback"
+touch "$test_tmp/fw/pacman-running" "$test_tmp/fw/db.lck"
+confirm || true
+[[ -d $test_tmp/rollback ]] || fail "confirm without the lock leaves a recordless rollback directory alone"
+rm "$test_tmp/fw/pacman-running" "$test_tmp/fw/db.lck"
+confirm || true
+[[ ! -e $test_tmp/rollback ]] || fail "and prunes it once it holds the lock"
+pass "the rollback directory is pruned only under the switch's lock"
+
+# The fallback is replaced through a file of the switch's own, created fresh:
+# one already beside it under the old fixed name is left alone.
+promoted_machine
+printf 'somebody else\n' >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI.new"
+confirm
+[[ $(cat "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI.new") == "somebody else" ]] && cmp -s "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" ||
+  fail "the fallback is replaced without touching another file" "$(ls "$test_tmp/esp/EFI/BOOT")"
+[[ -z $(ls "$test_tmp/esp/EFI/BOOT" | grep omarchy-boot-switch) && -z $(st fallback_tmp) ]] || fail "and its own temporary file is gone"
+pass "the fallback is replaced through a fresh temporary file, never a fixed name"
+
+# Limine's command line from v3.4.2's installer: KERNEL_CMDLINE[default]="..."
+# in /etc/default/limine, read last, starts over, so drop-ins before it
+# (Omarchy's defaults among them) don't reach Limine's command line, and they
+# don't reach systemd-boot's either.
+lroot=$test_tmp/limine-root
+mkdir -p "$lroot/etc/default" "$lroot/etc/limine-entry-tool.d"
+printf 'KERNEL_CMDLINE[default]+=" quiet loglevel=0"\n' >"$lroot/etc/limine-entry-tool.d/omarchy-defaults.conf"
+printf 'KERNEL_CMDLINE[default]+=" fred=on"\n' >"$lroot/etc/limine-entry-tool.d/fred.conf"
+printf 'KERNEL_CMDLINE[default]="root=PARTUUID=x rw"\nKERNEL_CMDLINE[default]+=" quiet splash"\n' >"$lroot/etc/default/limine"
+parts=$(OMARCHY_BOOT_LIMINE_ROOT=$lroot run 'limine_cmdline_parts' | cut -f2- | paste -sd' ')
+[[ $parts == "root=PARTUUID=x rw  quiet splash" ]] || fail "= in /etc/default/limine starts Limine's command line over" "$parts"
+new_machine
+OMARCHY_BOOT_LIMINE_ROOT=$lroot run 'limine-entry-tool() { echo "root=PARTUUID=x rw quiet splash"; }; omarchy-boot-sync() { cat "$ETC/kernel/cmdline"; }; convert_cmdline' 2>"$test_tmp/convert.err" ||
+  fail "the converted command line matches Limine's" "$(cat "$test_tmp/convert.err")"
+[[ $(cat "$test_tmp/etc/kernel/cmdline") == "root=PARTUUID=x rw quiet splash" && ! -e $test_tmp/etc/cmdline.d/fred.conf ]] &&
+  ! grep -v '^#' "$test_tmp/etc/cmdline.d/omarchy-defaults.conf" | grep -q . ||
+  fail "only what reached Limine's command line is carried over, Omarchy's defaults left out" "$(ls "$test_tmp/etc/cmdline.d"; cat "$test_tmp/etc/kernel/cmdline")"
+printf 'KERNEL_CMDLINE[default]+="root=PARTUUID=x rw"\n' >"$lroot/etc/default/limine"
+parts=$(OMARCHY_BOOT_LIMINE_ROOT=$lroot run 'limine_cmdline_parts' | cut -f2- | paste -sd' ')
+[[ $parts == " fred=on  quiet loglevel=0 root=PARTUUID=x rw" ]] || fail "+= everywhere keeps every part, in Limine's order" "$parts"
+pass "Limine's command line is read with its own precedence, = in /etc/default/limine included"
 
 # systemd-boot chain-loaded from Limine's menu writes every value a boot
 # through Omarchy Boot would: BootCurrent naming Limine's entry says it wasn't,
