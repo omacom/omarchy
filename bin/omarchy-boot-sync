@@ -1309,7 +1309,7 @@ cmd_restore_stage() {
 
   local live
   live=$(current_image "$(preferred_kernel "$(live_root)")")
-  lsinitcpio "$(image_dir "$live")/initramfs.img" 2>/dev/null | grep -q 'hooks/omarchy-restore$' ||
+  lsinitcpio "$(image_dir "$live")/initramfs.img" 2>/dev/null | grep 'hooks/omarchy-restore$' >/dev/null ||
     die "the boot image cannot apply restores yet; run omarchy-boot-rebuild first"
 
   if [[ $(state_get secure_boot) == "enabled" ]]; then
@@ -1495,7 +1495,7 @@ cmd_restore_commit() {
   mv -f "$journal" "$STORE/restore/done-$tx"
 
   # The root before the previous restore. Never the one just replaced.
-  if [[ -n $old && $old != "$backup" && -d $TOP/$old ]] && ! findmnt -n -o FSROOT | grep -qx "/$old"; then
+  if [[ -n $old && $old != "$backup" && -d $TOP/$old ]] && ! findmnt -n -o FSROOT | grep -x "/$old" >/dev/null; then
     btrfs -q subvolume delete "$TOP/$old" >/dev/null || log "could not delete the older backup $old"
   fi
   cmd_sync >&2

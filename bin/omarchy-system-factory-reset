@@ -241,7 +241,7 @@ commit_systemd_boot_return() {
     fi
   fi
   drop_stale_limine_entries "$ESP_MNT/limine.conf" "$fallback_taken" || log "Could not tidy Limine's menu"
-  [[ -z ${esp_old_id:-} ]] || rm -f "$ESP_MNT"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-*.efi
+  [[ -z ${esp_old_id:-} ]] || rm -f "$ESP_MNT"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-*.efi "$ESP_MNT"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-*.efi.new "$ESP_MNT"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-recovery.reserve
 }
 
 # limine-update found systemd-boot, and the fallback loader it still was, on
@@ -887,7 +887,7 @@ commit_next_boot() {
     local images=${xbootldr_mnt:-$ESP_MNT}
     rm -f "$TOP_MNT/@omarchy-boot-next/pending-default"
     if [[ ${esp_old_id:-} =~ ^[0-9a-f]{32}$ && $esp_old_id != "${esp_new_id:-}" ]]; then
-      rm -f "$images"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-*.efi
+      rm -f "$images"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-*.efi "$images"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-*.efi.new "$images"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-recovery.reserve
     fi
   fi
   commit_esp_staging "$ESP_MNT" "${esp_old_id:-}" "${esp_new_id:-}" || true

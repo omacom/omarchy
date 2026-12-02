@@ -63,7 +63,7 @@ while (($#)); do
   --bootnext) write=1; log "bootnext $2"; [[ -f $fw/drop-bootnext ]] || echo "$2" >"$fw/next"; shift ;;
   --delete-bootnext) write=1; log "delete-bootnext"; rm -f "$fw/next" ;;
   --delete-bootnum) delete=1 ;;
-  --active) activate=1 ;;
+  --active) activate=1; [[ ! -f $fw/refuse-activate ]] || exit 1 ;;
   --bootnum) write=1; bootnum=$2; shift ;;
   --create-only) create=1 ;;
   --disk | --part) shift ;;
@@ -204,7 +204,10 @@ cat >"$test_tmp/bin/omarchy-boot-sync" <<'SH'
 #!/bin/bash
 echo "omarchy-boot-sync $*" >>"$FW/sync.log"
 case $1 in
-verify) [[ ! -f $FW/verify-fails ]] ;;
+verify)
+  [[ ! -f $FW/verify-fails ]] || exit 1
+  # Fails once Limine is retired: a cleanup cut at its last step.
+  ! { [[ -f $FW/verify-fails-after-retire ]] && grep -qx cleanup_step=retired "$STORE_DIR/state"; } ;;
 generation)
   # The store's current link, when something set one, names the live image.
   if [[ -L $STORE_DIR/current/linux-omarchy ]]; then
@@ -270,7 +273,10 @@ SH
 cat >"$test_tmp/bin/bootctl" <<'SH'
 #!/bin/bash
 case $1 in
-list) awk -F'\t' '{ printf "{\"id\":\"%s\"}\n", $2 }' "$STORE_DIR/entries" 2>/dev/null ;;
+list)
+  awk -F'\t' '{ printf "{\"id\":\"%s\"}\n", $2 }' "$STORE_DIR/entries" 2>/dev/null
+  # More than a pipe holds after the entries, when a test asks.
+  [[ ! -f $FW/bootctl-pad ]] || for ((i = 0; i < 2000; i++)); do printf '{"id":"padding-entry-%05d-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}\n' "$i"; done ;;
 set-oneshot)
   { printf '\x06\x00\x00\x00'; printf '%s' "$2" | iconv -t UTF-16LE; printf '\x00\x00'; } >"$EFIVARS_DIR/LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f" ;;
 esac
@@ -1517,7 +1523,7 @@ shared() { # setup
 # A sub-entry under this machine's own entry that limine-entry-tool didn't
 # write (no kernel-id of its own) is another system's, not this machine's.
 [[ -n $(shared 'sed -i "/^  \/\/linux-omarchy$/i\\  //Other Linux\\n  protocol: efi\\n  path: boot():/EFI/Linux/omarchy_other.efi" "$test_tmp/esp/limine.conf"') ]] || fail "an untagged sub-entry under this machine's entry is refused"
-[[ -n $(shared 'printf "other loader\n" >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"') ]] || fail "another fallback loader is refused"
+[[ -z $(shared 'printf "other loader\n" >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"') ]] || fail "another loader at the fallback path, which the switch leaves alone, passes"
 [[ -n $(shared 'printf "/Firmware entry\nprotocol: efi_boot_entry\nentry: 0005\n" >>"$test_tmp/esp/limine.conf"') ]] || fail "an efi_boot_entry entry, which names no path, is refused"
 [[ -n $(shared 'sed -i "s#path: boot():/EFI/Linux/omarchy_linux-omarchy.efi#path: uuid(aaaa-bbbb):/EFI/Linux/omarchy_linux-omarchy.efi#" "$test_tmp/esp/limine.conf"') ]] || fail "a partition-qualified path, even back to this ESP, is refused"
 [[ -n $(shared 'printf "/Arch\nprotocol: linux\npath: boot(2):/vmlinuz-linux\n" >>"$test_tmp/esp/limine.conf"') ]] || fail "a path on another partition is refused"
@@ -1620,7 +1626,7 @@ echo 0007,0001,0003 >"$test_tmp/fw/order"
 # one more way back to it, not a stale route.
 [[ -z $(fw_problems) ]] || fail "a second working Limine route ahead of the first passes" "$(fw_problems)"
 printf 'other loader\n' >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
-[[ $(fw_problems) == *"Boot0007"* ]] || fail "a fallback that isn't Limine, ahead of Limine's route, is refused" "$(fw_problems)"
+[[ $(fw_problems) != *Boot0007* ]] || fail "an entry ahead of Limine's route starting a fallback that isn't Limine isn't refused: Limine goes first while the switch is pending" "$(fw_problems)"
 cp "$test_tmp/esp/EFI/limine/limine_x64.efi" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
 echo 0001,0007,0003 >"$test_tmp/fw/order"
 [[ -z $(fw_problems) ]] || fail "this ESP's fallback behind Limine's route passes" "$(fw_problems)"
@@ -1932,9 +1938,9 @@ pass "cleanup starts only with Omarchy Boot's entry active and starting its load
 # Omarchy Boot: the boot through the switch's own fallback copy proves itself,
 # the entry is created again and put first, and cleanup finishes.
 promoted_machine
-touch "$test_tmp/fw/verify-fails"
+touch "$test_tmp/fw/verify-fails-after-retire"
 confirm
-rm "$test_tmp/fw/verify-fails"
+rm "$test_tmp/fw/verify-fails-after-retire"
 [[ $(st cleanup_step) == retired ]] && cmp -s "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" "$test_tmp/systemd-bootx64.efi" || fail "cleanup stopped after retiring Limine" "$(st cleanup_step)"
 grep -v '^0010 ' "$test_tmp/fw/entries" >"$test_tmp/fw/entries.new"; mv "$test_tmp/fw/entries.new" "$test_tmp/fw/entries"
 echo 0001,0003 >"$test_tmp/fw/order"
@@ -2070,6 +2076,122 @@ reboot
 confirm
 [[ $(fwfile order) == 0005,0010,0001,0003 && -z $(st boot_order) ]] || fail "the next boot settles the person's order" "$(fwfile order)"
 pass "the person's own boot order comes back as the last step, after a cut too"
+
+# --- review round three --------------------------------------------------------------
+
+# The lock order is pacman's, then the switch's: confirm waits for a running
+# transaction without the switch's lock, so the transaction's own hooks, which
+# take it, aren't left waiting on confirm.
+new_machine
+reboot
+touch "$test_tmp/fw/pacman-running" "$test_tmp/fw/db.lck"
+( OMARCHY_BOOT_PACMAN_WAIT=20 run 'confirm' 2>/dev/null ) &
+confirm_pid=$!
+sleep 1
+if flock -w 3 "$test_tmp/lock" true; then echo hook-ok >"$test_tmp/fw/hook"; else echo hook-timeout >"$test_tmp/fw/hook"; fi
+rm -f "$test_tmp/fw/pacman-running" "$test_tmp/fw/db.lck"
+wait "$confirm_pid"
+[[ $(fwfile hook) == hook-ok ]] || fail "a transaction's hook gets the switch's lock while confirm waits for the transaction"
+[[ $(st phase) == promoted ]] || fail "and confirm goes on once the transaction is done" "$(st phase)"
+pass "confirm waits for a running transaction before it takes the switch's lock, so the transaction's hooks never wait on it"
+
+# Before the handoff the proved kernel's modules are still there and the
+# published images match the installed kernels.
+promoted_machine
+rm -rf "$test_tmp/modules/7.3.6"
+confirm
+[[ -z $(st cleanup_step) ]] && grep -qx limine-mkinitcpio-hook "$test_tmp/fw/pkgs" || fail "no handoff once the proved kernel's modules are gone"
+promoted_machine
+touch "$test_tmp/fw/verify-fails"
+confirm
+rm "$test_tmp/fw/verify-fails"
+[[ -z $(st cleanup_step) ]] && grep -qx limine-mkinitcpio-hook "$test_tmp/fw/pkgs" || fail "no handoff while the images don't verify"
+pass "the handoff waits for the proved kernel's modules and images that verify"
+
+# Long output from bootctl or a Limine menu with many snapshots doesn't make
+# a check fail on its own SIGPIPE.
+promoted_machine
+touch "$test_tmp/fw/bootctl-pad"
+confirm
+rm "$test_tmp/fw/bootctl-pad"
+[[ $(st phase) == active ]] || fail "the recovery entry is found ahead of 64 KB more of bootctl's list" "$(st repair)"
+new_machine
+for ((i = 0; i < 400; i++)); do printf '     ///%d │ old\n     ////linux-omarchy\n     comment: kernel-id=linux-omarchy\n     protocol: efi\n     path: boot():/%s/limine_history/omarchy_linux-omarchy.efi_sha256_%d#%064d\n     cmdline: root=PARTUUID=x rootflags=subvol=/@/.snapshots/%d/snapshot rw\n' "$((100 + i))" "$mid" "$i" 0 "$((100 + i))"; done >>"$test_tmp/esp/limine.conf"
+run 'route_ok' || fail "the route verifies with a Limine menu longer than a pipe holds"
+pass "checks read long bootctl and Limine output to the end"
+
+# Limine listing the staged systemd-boot by itself (FIND_BOOTLOADERS=yes) is
+# the switch's own loader: no stall, and no refusal after a revert.
+promoted_machine
+printf '/Linux Boot Manager\nprotocol: efi\npath: boot():/EFI/systemd/systemd-bootx64.efi\n' >>"$test_tmp/esp/limine.conf"
+confirm
+[[ $(st phase) == active ]] || fail "Limine's entry for the staged systemd-boot doesn't stall cleanup" "$(st repair)"
+[[ -z $(shared 'printf "/Linux Boot Manager\nprotocol: efi\npath: boot():/EFI/systemd/systemd-bootx64.efi\n" >>"$test_tmp/esp/limine.conf"') ]] ||
+  fail "a leftover entry for systemd-boot after a revert doesn't refuse the next switch"
+pass "Limine's own entry for the staged systemd-boot is the switch's loader, not another system"
+
+# Windows at the fallback path, its boot manager serviced since: preflight
+# passes, and after the handoff cleanup leaves the fallback alone.
+promoted_machine
+mkdir -p "$test_tmp/esp/EFI/Microsoft/Boot"
+printf 'Windows Boot Manager 1\n' >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+printf 'Windows Boot Manager 2\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
+run 'state_unset limine_fallback fallback_needed'
+confirm
+[[ $(st phase) == active && $(cat "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == "Windows Boot Manager 1" ]] || fail "a serviced Windows fallback is left alone and cleanup finishes" "$(st phase) $(st repair)"
+pass "a Windows fallback that no longer matches its boot manager is left alone, before and after the handoff"
+
+# The firmware drops Omarchy Boot after the handoff, and the next boot is
+# Limine's: Omarchy Boot comes back first, and cleanup finishes after a boot
+# through it.
+promoted_machine
+touch "$test_tmp/fw/sync-fails"
+confirm
+rm "$test_tmp/fw/sync-fails"
+[[ $(st cleanup_step) == handoff ]] || fail "the cleanup stopped after the handoff"
+grep -v '^0010 ' "$test_tmp/fw/entries" >"$test_tmp/fw/entries.new"; mv "$test_tmp/fw/entries.new" "$test_tmp/fw/entries"
+echo 0001,0003 >"$test_tmp/fw/order"
+reboot
+[[ $(fwfile current) == 0001 ]] || fail "the firmware starts Limine"
+confirm
+num=$(st loader_entry)
+[[ $(fwfile order | cut -d, -f1) == "$num" && $num != 0010 && $(st phase) == promoted ]] || fail "Omarchy Boot is made again, first" "$(fwfile order) $(st repair)"
+reboot
+confirm
+[[ $(st phase) == active ]] || fail "and the next boot through it finishes" "$(st phase) $(st repair)"
+pass "Omarchy Boot dropped after the handoff comes back first from a Limine boot, and cleanup finishes after it proves itself"
+
+# A rollback whose Limine entry can't be made active keeps Omarchy Boot.
+new_machine
+echo 0001 >"$test_tmp/fw/inactive"
+touch "$test_tmp/fw/refuse-activate"
+! run 'revert' >/dev/null 2>&1 || fail "revert stops when Limine's entry can't be made active"
+grep -q '^0010 ' "$test_tmp/fw/entries" && [[ ,$(fwfile order), == *,0010,* ]] || fail "and Omarchy Boot stays, in the order" "$(fwfile order)"
+rm -f "$test_tmp/fw/inactive" "$test_tmp/fw/refuse-activate"
+pass "a rollback keeps Omarchy Boot until Limine's entry is active"
+
+# A Limine backup holding another system's entries stays.
+promoted_machine
+cp "$test_tmp/esp/limine.conf" "$test_tmp/esp/limine.conf.bak"
+printf '/Arch\nprotocol: efi\npath: boot():/EFI/arch/grubx64.efi\n' >>"$test_tmp/esp/limine.conf.bak"
+cp "$test_tmp/esp/limine.conf" "$test_tmp/esp/limine.conf.old"
+confirm
+[[ $(st phase) == active && -f $test_tmp/esp/limine.conf.bak && ! -e $test_tmp/esp/limine.conf.old ]] || fail "a mixed backup stays and a pure one goes" "$(ls "$test_tmp/esp")"
+pass "Limine's backups are read each by itself: one with another system's entries stays"
+
+# A Limine booting through the fallback path alone, with no entry and no
+# BootCurrent: its running fallback is the route, and staging gives it an
+# entry of its own before anything is armed.
+fresh_firmware
+grep -v '^0001 ' "$test_tmp/fw/entries" >"$test_tmp/fw/entries.new"; mv "$test_tmp/fw/entries.new" "$test_tmp/fw/entries"
+echo 0003 >"$test_tmp/fw/order"
+rm -f "$test_tmp/fw/current"
+! fw_problems | grep -q "route to Limine" || fail "a fallback-only Limine passes preflight" "$(fw_problems)"
+run 'establish_limine_route' 2>/dev/null || fail "staging gives Limine an entry"
+num=$(st limine_route)
+[[ -n $num && $(st limine_route_created) == 1 ]] && grep -q "^$num .*limine" "$test_tmp/fw/entries" || fail "the entry is Limine's, recorded as the switch's" "$num $(cat "$test_tmp/fw/entries")"
+run 'route_ok' || fail "and it verifies as the route"
+pass "a fallback-only Limine passes preflight, and staging gives it an entry of its own"
 
 # --- unchanged pieces ---------------------------------------------------------------
 

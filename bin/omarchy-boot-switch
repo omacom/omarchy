@@ -256,6 +256,28 @@ transition_lock() {
   export OMARCHY_BOOT_TRANSITION=1
 }
 
+# The lock order is pacman's, then the switch's: a running transaction's hooks
+# take the switch's lock, so nothing waits on pacman while holding it. The
+# transaction is waited for first, without the lock; under it, one that
+# started meanwhile gives the lock back and is waited for again.
+transition_lock_idle() {
+  local tries
+  [[ -z ${OMARCHY_BOOT_TRANSITION:-} ]] || return 0
+  for ((tries = 0; tries < 20; tries++)); do
+    wait_for_pacman || return 1
+    transition_lock
+    pacman_running || return 0
+    flock -u 8
+    exec 8>&-
+    unset OMARCHY_BOOT_TRANSITION
+  done
+  return 1
+}
+
+pacman_running() {
+  [[ -e ${PACMAN_LOCK:-/var/lib/pacman/db.lck} ]] && pgrep -x pacman >/dev/null 2>&1
+}
+
 # FILE.new, already written, replaces FILE in one rename.
 commit_new() {
   sync "$1.new" 2>/dev/null || true
@@ -603,7 +625,8 @@ secure_boot_off() {
 # EFI variables read: the firmware's boot order, and the loader that started
 # this boot.
 efi_readable() {
-  [[ -r $EFIVARS/BootOrder-$GLOBAL_GUID || -r $EFIVARS/BootCurrent-$GLOBAL_GUID ]] && [[ -n $(boot_current) ]]
+  # BootCurrent may be empty: firmware that booted the fallback path alone.
+  [[ -r $EFIVARS/BootOrder-$GLOBAL_GUID || -r $EFIVARS/BootCurrent-$GLOBAL_GUID ]] && efibootmgr >/dev/null 2>&1
 }
 
 # The root's LUKS volumes, "device uuid" per line, from the root's own device
@@ -705,9 +728,9 @@ esp_exclusive() {
   while IFS= read -r path; do
     [[ -z $path ]] || problem "$path"
   done < <(limine_menu_problems)
-  if [[ -f $ESP/$FALLBACK ]] && ! fallback_is_limine && ! fallback_is_windows && ! cmp -s "$ESP/$FALLBACK" "$LOADER_SOURCE"; then
-    problem "Another loader is the firmware's fallback ($FALLBACK)."
-  fi
+  # Any other loader at the fallback path stays where it is: the switch
+  # replaces only a Limine there, and a route that needs the fallback has to
+  # find Limine there anyway.
   # Windows first: Limine goes ahead of it until the switch has finished.
   if [[ $(entry_line "$(boot_order | cut -d, -f1)") == *'\efi\microsoft\'* ]]; then
     note "Windows starts first on this machine. Until the switch has finished, Limine goes first, so a first boot on systemd-boot that hangs comes back to Limine; Windows is first again after."
@@ -778,22 +801,9 @@ stale_firmware_entries() {
       problem "Firmware entry Boot$num starts systemd-boot. Remove it first: sudo efibootmgr -b $num -B"
     fi
   done <<<"$targets"
-  for num in ${order//,/ }; do
-    [[ $num != "$route" ]] || { ahead=0; continue; }
-    ((ahead)) || continue
-    read -r part file pci < <(awk -v n="${num^^}" '$1 == n { print $2, $3, $4 }' <<<"$targets") || continue
-    if [[ $part != "-" ]]; then
-      [[ -n $uuid && $part == "$uuid" && $file == "$fallback" ]] || continue
-    else
-      [[ $file == "-" || $file == "$fallback" ]] && disk_path_could_match "$pci" || continue
-    fi
-    # Windows Boot Manager at the fallback path stays where it is through
-    # the switch; ahead of Limine it is the Windows-first case below. A
-    # second route to this same Limine is one more way back to it.
-    fallback_is_windows && continue
-    entry_active "$num" && route_ok "$num" && continue
-    problem "Firmware entry Boot$num starts this disk's fallback loader ahead of Limine. Remove it first: sudo efibootmgr -b $num -B"
-  done
+  # An entry ahead of Limine's route starting the fallback, whatever is there,
+  # is behind Limine while the switch is pending: put_order_back puts
+  # Limine's route first.
 }
 
 # The handoff removes limine; a package other than Limine's own that needs it
@@ -834,7 +844,7 @@ firmware_clean() {
   stale_firmware_entries
   started_by_limine || problem "This boot wasn't started by Limine (LoaderInfo: $(efivar_string LoaderInfo))."
   [[ -n $(limine_loader_path) ]] || problem "Limine's loader isn't in EFI/limine on the EFI system partition."
-  [[ -n $(find_limine_route) ]] || problem "The firmware's route to Limine can't be verified."
+  [[ -n $(find_limine_route) ]] || fallback_only_limine || problem "The firmware's route to Limine can't be verified."
 }
 
 # Limine's route, found by what it starts rather than by number: BootCurrent
@@ -854,6 +864,27 @@ find_limine_route() {
     entry_active "$num" && route_ok "$num" && { echo "$num"; return 0; }
   done
   return 0
+}
+
+# Limine running from the fallback path with no entry of its own, its menu
+# booting this machine: the route preflight can verify without a number.
+fallback_only_limine() {
+  [[ -z $(find_limine_route) ]] && started_by_limine && [[ -n $FALLBACK ]] && limine_file_ok "$FALLBACK"
+}
+
+# An entry for Limine's own binary, created at a free number, recorded as the
+# switch's (retired with Limine at the end, deleted on rollback), and verified.
+establish_limine_route() {
+  local num binary
+  fallback_only_limine || return 1
+  binary=$(limine_loader_path)
+  [[ -n $binary ]] || return 1
+  num=$(free_boot_number) || return 1
+  state_set limine_route_creating "$num"
+  efibootmgr --quiet --create-only --bootnum "$num" --disk "/dev/$(lsblk -no PKNAME "$(esp_device)")" --part "$(lsblk -no PARTN "$(esp_device)")" --label "Limine" --loader "$binary" >/dev/null || return 1
+  state_set limine_route "$num"
+  state_set limine_route_created 1
+  route_ok "$num"
 }
 
 # Whether the firmware will start an entry: efibootmgr marks active ones "*".
@@ -1098,6 +1129,13 @@ route_ok() { # [NUM]
     route_disk_matches "$pci" || return 1
   fi
   [[ $file != "-" ]] || file=$FALLBACK
+  limine_file_ok "$file"
+}
+
+# A file on this ESP is Limine (its own binary, or the fallback that is
+# Limine) whose effective config's default boots this machine's live image.
+limine_file_ok() {
+  local file=$1 found conf path hash
   found=$(cd "$ESP" && find . -ipath "./$file" -type f 2>/dev/null | sed -n 1p) || true
   [[ -n $found ]] || return 1
   found=${found#./}
@@ -1108,7 +1146,7 @@ route_ok() { # [NUM]
   fi
   conf=$(limine_effective_config "$found") || return 1
   read -r path hash < <(limine_default_image "$ESP/$conf") || return 1
-  limine_entries "$ESP/$conf" | grep -qxF "own $path $hash" || return 1
+  limine_entries "$ESP/$conf" | grep -xF "own $path $hash" >/dev/null || return 1
   safe_esp_path "$path" && [[ -f $ESP/$path ]] || return 1
   [[ $hash == "-" || $(b2sum "$ESP/$path" | cut -d' ' -f1) == "$hash" ]]
 }
@@ -1248,6 +1286,9 @@ stage() {
   [[ -n $(state_get boot_order) ]] || state_set boot_order "$(boot_order)"
   state_set esp_partuuid "$(esp_partuuid)"
   [[ -n $(state_get limine_route) ]] || state_set limine_route "$(find_limine_route)"
+  # A Limine that boots through the fallback path alone, with no entry of its
+  # own, gets one, so a rollback has a route to put back.
+  [[ -n $(state_get limine_route) ]] || establish_limine_route || die "Couldn't give Limine a firmware entry. Nothing that boots has changed."
   # Before anything a rollback reads: the Limine packages this machine has.
   [[ -n $(state_get limine_packages) ]] || state_set limine_packages "$(pacman -Qq $LIMINE_PACKAGES 2>/dev/null | paste -sd' ' - || true)"
   state_set root_uuid "$(findmnt -n -o UUID --mountpoint /)"
@@ -1501,7 +1542,7 @@ cached_package() {
 # snapshots only those entries boot. Anything a retained entry names stays.
 # It fails, and nothing goes, when the references can't be read.
 build_manifest() {
-  local out=$STORE/limine-manifest conf kind path hash name want id num retained entries
+  local out=$STORE/limine-manifest conf kind path hash name want id num retained entries backup_entries
   [[ -f $out ]] && return 0
   id=$(cat "$MACHINE_ID_FILE")
   retained=$(retained_references) || { state_set repair "the firmware's boot entries can't be read"; return 1; }
@@ -1509,11 +1550,13 @@ build_manifest() {
     for conf in $(limine_configs); do
       [[ -r $ESP/$conf ]] || return 1
       entries=$(limine_entries "$ESP/$conf") || return 1
-      if ! grep -qE '^(foreign|error|unsupported) ' <<<"$entries"; then
-        for name in "$conf" "$conf.old" "$conf.bak"; do
-          [[ -f $ESP/$name ]] && grep -q "machine-id=$id" "$ESP/$name" && echo "file $name $(sha "$ESP/$name")"
-        done
-      fi
+      # Each copy goes only when it, read by itself, is this machine's alone: a
+      # backup can hold another system's entries the live menu no longer does.
+      for name in "$conf" "$conf.old" "$conf.bak"; do
+        [[ -f $ESP/$name ]] && grep -q "machine-id=$id" "$ESP/$name" || continue
+        backup_entries=$(limine_entries "$ESP/$name" 2>/dev/null) || continue
+        grep -qE '^(foreign|error|unsupported) ' <<<"$backup_entries" || echo "file $name $(sha "$ESP/$name")"
+      done
       while read -r kind path hash; do
         case $kind in
         snapshot) echo "snapshot $path" ;;
@@ -1798,7 +1841,7 @@ recovery_ok() {
   [[ $(esp_partuuid | lower) == "$(state_get esp_partuuid | lower)" ]] || return 1
   entry=$(awk -F'\t' -v id="snapshot-$number" '$1 == id { print $2; exit }' "$STORE/entries" 2>/dev/null)
   [[ -n $entry && -s $BOOT/EFI/Linux/${entry%%@*} ]] || return 1
-  bootctl list --json=short --no-pager 2>/dev/null | grep -qF "\"$entry\""
+  bootctl list --json=short --no-pager 2>/dev/null | grep -F "\"$entry\"" >/dev/null
 }
 
 # Everything cleanup needs to be true of this boot, before the handoff and
@@ -1810,6 +1853,11 @@ recovery_ok() {
 # isn't asked: some firmware (a Dell XPS 16 reports 0000) leaves it stale.
 cleanup_ready() {
   read_generation && [[ $GEN_KEY == "$(state_get proved_key)" ]] || { log "the live boot image isn't the proved one"; return 1; }
+  # The proved kernel's modules are still installed, and the published images
+  # match the installed kernels: a kernel transaction whose rebuild didn't run
+  # would hand over packages against a kernel that is gone.
+  [[ -n $(state_get proved_kver) && -d $MODULES/$(state_get proved_kver) ]] || { log "the proved kernel's modules are gone"; return 1; }
+  omarchy-boot-sync verify >/dev/null 2>&1 || { log "the boot images don't match the installed kernels"; return 1; }
   expect proved
   [[ $(prove_boot) == "good" ]] || return 1
   [[ $(boot_order | cut -d, -f1) == "$(state_get loader_entry)" ]] || { log "Omarchy Boot isn't first in the boot order"; return 1; }
@@ -1841,10 +1889,15 @@ cleanup() {
       [[ $state != "partial" ]] || resume=(--overwrite '*')
       # The baseline the transaction is compared against is what is there now.
       if [[ $state == "untouched" ]]; then
+        local dependents
+        dependents=$(limine_dependent_problems)
+        [[ -z $dependents ]] || { state_set repair "${dependents%.}"; return 1; }
         keep_limine_manifests retake
         # Limine's files as they are now: an upgrade since staging changed them.
         state_unset limine_files limine_fallback
         record_limine
+        # What the fallback is, decided before nothing can be undone.
+        if fallback_is_limine; then state_set fallback_disposition limine; else state_set fallback_disposition other; fi
       fi
       state_set cleanup_step handoff-started
       state_set handoff_boot "$(boot_id)"
@@ -1859,7 +1912,7 @@ cleanup() {
         fi
         return 1
       fi
-      if installed_exactly limine && LC_ALL=C pacman -Qi limine | grep -qx 'Required By *: None'; then
+      if installed_exactly limine && LC_ALL=C pacman -Qi limine | grep -x 'Required By *: None' >/dev/null; then
         OMARCHY_BOOT_HANDOFF=$(state_get tx) pacman -R --noconfirm limine >/dev/null
       fi
     fi
@@ -1903,17 +1956,17 @@ cleanup() {
     cleanup_ready || { state_set repair "this boot no longer proves the route; Limine's fallback stays"; return 1; }
     recovery_ok "$(state_get recovery_snapshot)" || { state_set repair "the recovery snapshot lost its boot entry; Limine's fallback stays"; return 1; }
     menu_unchanged
-    if [[ ! -f $ESP/$FALLBACK ]]; then
-      [[ -z $(state_get fallback_needed) ]] || { state_set repair "the fallback loader Limine's route needed is gone"; return 1; }
-    else
-      if fallback_is_limine; then
-        # Journaled first: a boot through this copy after a cut, with Omarchy
-        # Boot's entry gone, still proves itself.
-        state_set fallback_systemd "$(sha "$LOADER_SOURCE")"
-        cp "$LOADER_SOURCE" "$ESP/$FALLBACK.new"
-        commit_new "$ESP/$FALLBACK"
-      fi
-      fallback_is_windows || cmp -s "$LOADER_SOURCE" "$ESP/$FALLBACK" || { state_set repair "the fallback loader didn't read back as systemd-boot"; return 1; }
+    # Only a fallback recorded as Limine before the handoff, and still Limine,
+    # becomes systemd-boot, read back. Anything else there (Windows, however
+    # its boot manager was serviced since) is left as it is: Omarchy Boot is
+    # first in the boot order.
+    if [[ $(state_get fallback_disposition) == "limine" ]] && fallback_is_limine; then
+      # Journaled first: a boot through this copy after a cut, with Omarchy
+      # Boot's entry gone, still proves itself.
+      state_set fallback_systemd "$(sha "$LOADER_SOURCE")"
+      cp "$LOADER_SOURCE" "$ESP/$FALLBACK.new"
+      commit_new "$ESP/$FALLBACK"
+      cmp -s "$LOADER_SOURCE" "$ESP/$FALLBACK" || { state_set repair "the fallback loader didn't read back as systemd-boot"; return 1; }
     fi
     state_set cleanup_step fallback
     step=fallback
@@ -2012,6 +2065,24 @@ repair_loader_entry() {
   log "Omarchy Boot's firmware entry is Boot$num again"
 }
 
+# Omarchy Boot back, from a boot that isn't its own after the handoff: its
+# loader and the proved image still the bytes the switch wrote, its entry
+# found again or created, active and first, read back.
+recover_omarchy_boot() {
+  local loader=$ESP/EFI/systemd/systemd-boot$EFI_ARCH.efi num
+  [[ $(sha "$loader") == "$(owned_digest "$loader")" && -n $(owned_digest "$loader") ]] || { state_set repair "systemd-boot's loader on the ESP isn't the one the switch wrote"; return 0; }
+  [[ $(sha "$BOOT/EFI/Linux/$(state_get proved_file)") == "$(state_get proved_digest)" ]] || { state_set repair "the proved boot image isn't on the ESP any more"; return 0; }
+  repair_loader_entry
+  loader_entry_ok || { state_set repair "Omarchy Boot's firmware entry couldn't be made again"; return 0; }
+  num=$(state_get loader_entry)
+  if [[ $(boot_order | cut -d, -f1) != "$num" ]]; then
+    efibootmgr --quiet --bootorder "$num$(boot_order | tr ',' '\n' | grep -vxF "$num" | sed 's/^/,/' | tr -d '\n')" >/dev/null || { state_set repair "the firmware refused Omarchy Boot first in the boot order"; return 0; }
+  fi
+  [[ $(boot_order | cut -d, -f1) == "$num" ]] || { state_set repair "the firmware didn't keep Omarchy Boot first in the boot order"; return 0; }
+  state_set repair "Omarchy Boot wasn't what started this boot; it is first again, and the switch finishes after a boot through it"
+  log "Omarchy Boot is Boot$num and first again; cleanup resumes after it proves itself"
+}
+
 # At completion the person's own boot order comes back, with Omarchy Boot
 # where Limine's route was (first where it wasn't in it), entries gone since
 # left out, ones that appeared since after it; read back.
@@ -2037,7 +2108,7 @@ settle_order() {
 # so the switch waits for it instead (up to ten minutes).
 wait_for_pacman() {
   local waited=0
-  while [[ -e ${PACMAN_LOCK:-/var/lib/pacman/db.lck} ]] && pgrep -x pacman >/dev/null 2>&1; do
+  while pacman_running; do
     ((waited < ${OMARCHY_BOOT_PACMAN_WAIT:-600})) || { log "a package transaction is still running"; return 1; }
     ((waited++)) || true
     sleep 1
@@ -2164,10 +2235,12 @@ rollback_resume() {
         state_set repair "Limine's route doesn't verify; both boot loaders stay"
         die "Limine's route doesn't verify; both boot loaders stay."
       fi
-      put_order_back drop
-      # Limine's route has to be one the firmware will start before Omarchy
-      # Boot goes: active, and in the order read back.
+      # Limine's route made one the firmware will start, read back in the
+      # order, while Omarchy Boot is still there; only then does Omarchy Boot
+      # leave the order.
+      put_order_back
       limine_route_active || { state_set repair "Limine's firmware entry isn't active and couldn't be made so; both boot loaders stay"; die "Limine's firmware entry isn't active; both boot loaders stay."; }
+      put_order_back drop
     fi
     kv_set "$ROLLBACK/record" step entry
     step=entry
@@ -2675,8 +2748,7 @@ schedule_prebuilt_rebuild() {
 confirm() {
   prune_rollback_dir
   [[ -f $STORE/state || -d $ROLLBACK ]] || return 0
-  transition_lock
-  if ! wait_for_pacman; then
+  if ! transition_lock_idle; then
     [[ ! -f $STORE/state ]] || state_set repair "a package transaction is running; the switch waits for the next boot"
     return 0
   fi
@@ -2752,6 +2824,12 @@ confirm() {
             [[ -n $(state_get repair) ]] || state_set repair "cleanup stopped after its $(state_get cleanup_step) step; it resumes at the next boot"
             log "cleanup stopped: $(state_get repair)"
           fi
+        elif [[ -n $(state_get cleanup_step) && $verdict != "good" ]]; then
+          # After the handoff a boot that isn't Omarchy Boot's (the firmware
+          # dropped or skipped its entry) brings Omarchy Boot back first, from
+          # the files the switch journaled; cleanup resumes once a boot
+          # through it proves itself again.
+          recover_omarchy_boot
         else
           log "this boot can't qualify cleanup; the switch waits"
         fi
@@ -2934,6 +3012,8 @@ stage_loader() {
 #   snapshot N           a snapshot such an entry boots
 #   allowed TITLE|PATH   a top-level chainload of the firmware's fallback
 #                        loader or of Windows Boot Manager
+#   loader TITLE|PATH    a top-level chainload of this ESP's systemd-boot,
+#                        the switch's own loader, which Limine lists by itself
 #   unsupported TITLE|P  an entry limine-entry-tool wrote for this machine
 #                        that boots a kernel directly (protocol P, as with
 #                        ENABLE_UKI=no on the DGX Spark)
@@ -2967,6 +3047,9 @@ limine_entries() {
         } else {
           for (i = 1; i <= n; i++) {
             lp = tolower(paths[i])
+            # Limine finding the staged systemd-boot (FIND_BOOTLOADERS=yes)
+            # lists the switch loader itself.
+            if (depth == 1 && lp ~ /^efi\/systemd\/systemd-boot[^\/]*\.efi$/) { print "loader", title "|" paths[i]; continue }
             if (own && paths[i] !~ /^@/) print "own", paths[i], hashes[i]
             else if (depth == 1 && lp ~ /^(efi\/boot\/boot[^\/]*\.efi|@.*:\/efi\/microsoft\/boot\/bootmgfw\.efi|efi\/microsoft\/boot\/bootmgfw\.efi)$/) print "allowed", title "|" paths[i]
             else print "foreign", title "|" paths[i]
@@ -3247,8 +3330,9 @@ legacy_revert() {
   if [[ -n $entry && $(boot_next) == "$entry" ]]; then
     efibootmgr --quiet --delete-bootnext >/dev/null || die "The firmware refused to drop the one-time boot."
   fi
-  put_order_back drop
+  put_order_back
   limine_route_active || die "Limine's firmware entry isn't active and couldn't be made so. Nothing more changed."
+  put_order_back drop
   # An entry that was there before the switch belongs to another installation.
   if [[ -n $entry && -n $(state_get loader_entry_created) ]]; then
     line=$(entry_line "$entry")
@@ -3400,8 +3484,7 @@ install_fresh() {
 revert() {
   prune_rollback_dir
   [[ -f $STORE/state || -d $ROLLBACK ]] || die "No switch to revert."
-  transition_lock
-  wait_for_pacman || die "A package transaction is running; revert once it has finished."
+  transition_lock_idle || die "A package transaction is running; revert once it has finished."
   if [[ -f $ROLLBACK/record ]]; then
     rollback_resume
   else
@@ -3436,7 +3519,11 @@ status() {
   elif legacy_record; then
     echo "Switch: $LEGACY_UNFINISHED"
   else case $(phase) in
-  "" | active) ;;
+  "") ;;
+  active)
+    [[ $(state_get format) != "2" || -n $(state_get tidy) ]] ||
+      echo "Switch: finished; it tidies up at the next boot, and package updates wait until then."
+    ;;
   switching | promoted | reverting)
     echo "Switch: under way; it finishes by itself after the next reboot."
     echo "Snapshot restore and factory reset are unavailable until it has finished."
