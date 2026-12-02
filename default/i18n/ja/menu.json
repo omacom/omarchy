@@ -1498,9 +1498,9 @@
     "description": "Secure Boot のために systemd-boot へ移行"
   },
   "install.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   },
   "remove.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   }
 }

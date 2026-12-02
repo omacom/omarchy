@@ -1498,9 +1498,9 @@
     "description": "Prejsť na systemd-boot pre Secure Boot"
   },
   "install.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   },
   "remove.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   }
 }

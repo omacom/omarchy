@@ -1498,9 +1498,9 @@
     "description": "Secure Boot-এর জন্য systemd-boot-এ যান"
   },
   "install.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   },
   "remove.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   }
 }

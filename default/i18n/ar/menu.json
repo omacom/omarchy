@@ -1498,9 +1498,9 @@
     "description": "الانتقال إلى systemd-boot للإقلاع الآمن"
   },
   "install.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   },
   "remove.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   }
 }
