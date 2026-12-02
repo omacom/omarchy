@@ -925,6 +925,15 @@ printf 'format=2\nphase=active\ncleanup_step=retired\ntidy=1\n' >"$test_tmp/stor
 sync_boot
 [[ $(cat "$test_tmp/store/published/$live.key") != "$published" ]] && grep -q 'snapshot-21' "$test_tmp/store/entries" ||
   fail "once the switch has tidied, the snapshot is added" "$(cat "$test_tmp/store/entries")"
+# One whose boot failed is rebuilt as usual (a stub update, say, at the same
+# file name), so the update's bytes are published and get a boot of their own;
+# a state from before fail_live cleared armed included.
+printf 'format=2\nphase=active\ncleanup_step=retired\nproved_key=%s\nlive_trial_entry=%s\nlive_trial_digest=%s\nlive_trial_armed=1\nlive_trial_failed=1\n' "$key" "$live" "$(sha256sum <"$test_tmp/esp/EFI/Linux/$live" | cut -d' ' -f1)" >"$test_tmp/store/state"
+published=$(cat "$test_tmp/store/published/$live.key")
+add_snapshot "$test_tmp/top/@" 22 live
+sync_boot
+[[ $(cat "$test_tmp/store/published/$live.key") != "$published" ]] && grep -q 'snapshot-22' "$test_tmp/store/entries" ||
+  fail "a failed armed image is rebuilt at the same file name" "$(cat "$test_tmp/store/entries")"
 pass "the live image armed for its own boot keeps its bytes until that boot is checked, and gains new snapshots after"
 
 # Every image's digest is journaled before it is published, for a rolled-back

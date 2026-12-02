@@ -1192,7 +1192,7 @@ reboot
 ! confirm 2>/dev/null || true
 [[ -z $(st tidy) && $(st repair) == *"didn't prove itself"* && -f $test_tmp/esp/EFI/Linux/$proved ]] && grep -qx "default $proved" "$test_tmp/esp/loader/loader.conf" ||
   fail "a rebuilt image that didn't boot leaves the proved copy the default" "$(st repair) $(cat "$test_tmp/esp/loader/loader.conf")"
-run 'hold_pacman' || fail "and releases the hold, so an update can bring a new image"
+run 'hold_pacman' && [[ -z $(st live_trial_armed) ]] || fail "and releases the hold and the armed image, so an update can bring a new one"
 [[ ! -e $test_tmp/etc/sysctl.d/90-omarchy-boot-switch.conf && ! -e $test_tmp/etc/systemd/sleep.conf.d/90-omarchy-boot-switch.conf && ! -e $test_tmp/etc/systemd/system/omarchy-boot-attempt.service ]] ||
   fail "and gives up the kexec and hibernation blocks and the attempt recorder, the proved copy being the default for good"
 reboot

@@ -943,7 +943,10 @@ cmd_sync() {
   # systemd-boot) stays the bytes it was armed with until that boot is checked:
   # a profile added meanwhile (a new snapshot) waits for the sync after it.
   local armed=""
-  if [[ $(state_get format) == "2" && $(state_get phase) == "active" && -z $(state_get tidy) && -n $(state_get live_trial_armed) ]]; then
+  # One that failed (or whose one-time boot was refused) is rebuilt as usual,
+  # so an update can bring the image that gets a boot of its own next.
+  if [[ $(state_get format) == "2" && $(state_get phase) == "active" && -z $(state_get tidy) && -n $(state_get live_trial_armed) &&
+    -z $(state_get live_trial_failed)$(state_get live_trial_refused) ]]; then
     armed=$(state_get live_trial_entry)
     [[ -f $BOOT/EFI/Linux/$armed && $(sha256sum <"$BOOT/EFI/Linux/$armed" | cut -d' ' -f1) == "$(state_get live_trial_digest)" ]] || armed=""
   fi

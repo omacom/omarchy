@@ -3020,6 +3020,7 @@ arm_live() {
 # holding anything for it.
 fail_live() {
   state_set live_trial_failed 1
+  state_unset live_trial_armed
   state_set repair "$1; the image that booted before stays the default, and the next update's image gets a boot of its own"
   drop_proof_files
 }
