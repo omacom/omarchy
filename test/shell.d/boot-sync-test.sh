@@ -500,3 +500,44 @@ chmod +x "$test_tmp/top/@/.snapshots/15/snapshot/usr/bin/sbverify"
 out=$(run_sb_sync restore-stage 15 2>&1 || true)
 [[ $out == *"lacks a trusted signed systemd-boot loader"* ]] || fail "restore-stage refused snapshot missing signed loader" "$out"
 pass "restore-stage refuses restoring a snapshot that lacks a trusted signed loader"
+
+# Secure Boot publishing inserts switches before --, and verify rejects switches after --.
+new_sb_machine
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+printf 'PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw lockdown=none -- init-arg lockdown=keep\n' \
+  >"$test_tmp/store/images/live/manifest"
+run_sb_sync sync >/dev/null
+sb_conf=$test_tmp/esp/loader/entries/omarchy-$ns-live.conf
+expected_opts="options root=UUID=1 rootflags=subvol=@ rw lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1 -- init-arg lockdown=keep"
+grep -Fqx "$expected_opts" "$sb_conf" ||
+  fail "Type 1 options place Secure Boot switches before --" "$(cat "$sb_conf")"
+run_sb_sync verify >/dev/null || fail "verify accepts Secure Boot switches before --"
+
+cat >"$sb_conf" <<CONF
+title   Omarchy (7.2)
+version 7.2
+linux   /omarchy-$ns/live/vmlinuz
+initrd  /omarchy-$ns/live/initramfs.img
+options root=UUID=1 rw -- lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1
+CONF
+! run_sb_sync verify >/dev/null 2>&1 || fail "verify rejects Secure Boot switches after --"
+
+cat >"$sb_conf" <<CONF
+title   Omarchy (7.2)
+version 7.2
+linux   /omarchy-$ns/live/vmlinuz
+initrd  /omarchy-$ns/live/initramfs.img
+options root=UUID=1 rw --
+options lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1
+CONF
+! run_sb_sync verify >/dev/null 2>&1 || fail "verify rejects switches on a second options line after --"
+
+cat >"$sb_conf" <<CONF
+title   Omarchy (7.2)
+version 7.2
+linux   /omarchy-$ns/live/vmlinuz
+initrd  /omarchy-$ns/live/initramfs.img
+options root=UUID=1 rw foo--bar lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1 --
+CONF
+run_sb_sync verify >/dev/null || fail "verify ignores -- embedded in a token and trailing --"
+pass "Secure Boot sync places switches before -- and verify enforces kernel-side switches"
