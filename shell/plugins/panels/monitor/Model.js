@@ -298,10 +298,58 @@ function sameLayout(a, b) {
   return true
 }
 
-// What to call a display: the built-in panel by what it is, since laptops
-// report a panel code as its model, and any other by its model, else its make,
-// else its connector.
-function displayTitle(display, builtInLabel) {
+function nicknameKey(display) {
+  var description = String(display.description || "").trim()
+  var serial = String(display.serial || "").trim()
+  if (/^(eDP|LVDS|DSI)-/.test(display.name) && description)
+    return JSON.stringify(["built-in", description])
+  if (description && serial && !/^0+$/.test(serial))
+    return JSON.stringify(["display", description, serial])
+  // With no serial, two identical external displays can share a description.
+  return JSON.stringify(["connector", display.name, description])
+}
+
+var NICKNAME_LIMIT = 48
+
+function cleanNickname(value) {
+  if (typeof value !== "string") return ""
+  var singleLine = value.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").trim()
+  // Match surrogate pairs explicitly because QML's Array.from can split them.
+  var characters = singleLine.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]/g) || []
+  return characters.slice(0, NICKNAME_LIMIT).join("").trim()
+}
+
+function displayNickname(saved, connector, shared) {
+  if (!saved) return ""
+  if (saved.byConnector) return cleanNickname(saved.byConnector[connector])
+  return !shared || saved.connector === connector ? cleanNickname(saved.nickname) : ""
+}
+
+function updateNicknames(nicknames, key, connector, shared, nickname) {
+  var next = Object.assign({}, nicknames)
+  var saved = next[key] || {}
+
+  if (shared || saved.byConnector) {
+    // Once a hardware identity is shared, keep names separate by port even
+    // when only one of those displays is connected.
+    var byConnector = Object.assign(Object.create(null), saved.byConnector)
+    if (saved.nickname && saved.connector) byConnector[saved.connector] = saved.nickname
+    if (nickname) byConnector[connector] = nickname
+    else delete byConnector[connector]
+    if (Object.keys(byConnector).length > 0) next[key] = { byConnector: byConnector }
+    else delete next[key]
+  } else if (nickname) {
+    next[key] = { connector: connector, nickname: nickname }
+  } else {
+    delete next[key]
+  }
+
+  return next
+}
+
+// A nickname takes precedence over the built-in label or external model.
+function displayTitle(display, builtInLabel, nickname) {
+  if (nickname) return nickname
   var name = String((display && display.name) || "")
   if (/^(eDP|LVDS|DSI)-/.test(name)) return builtInLabel || "Built-in Display"
   var model = String(display.model || "").trim()
@@ -374,6 +422,10 @@ if (typeof module !== "undefined") {
     resolutionOptions: resolutionOptions,
     resolutionLabel: resolutionLabel,
     refreshOptions: refreshOptions,
+    nicknameKey: nicknameKey,
+    cleanNickname: cleanNickname,
+    displayNickname: displayNickname,
+    updateNicknames: updateNicknames,
     displayTitle: displayTitle,
     logicalRect: logicalRect,
     copyRects: copyRects,
