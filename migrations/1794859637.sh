@@ -59,10 +59,16 @@ for file in "${conf_files[@]}"; do
   fi
 done
 
-# Swap in the rewritten files, keeping each original to put back when pacman
-# still lists the repository afterwards.
+# Back up each file where no Include glob can reach it, then swap in the
+# rewritten files, keeping each original to put back when pacman still lists
+# the repository afterwards.
+backup_dir=/var/lib/omarchy/t2-repo-backup
 originals=()
 for file in "${holders[@]}"; do
+  if [[ ! -e $backup_dir$file ]]; then
+    sudo install -d "$backup_dir$(dirname "$file")"
+    sudo cp -p "$file" "$backup_dir$file"
+  fi
   original=$(sudo mktemp)
   sudo cp -p "$file" "$original"
   originals+=("$original")
@@ -84,11 +90,5 @@ if [[ $(pacman-conf --repo-list) != "$expected" ]]; then
   exit 1
 fi
 
-for (( i = 0; i < ${#holders[@]}; i++ )); do
-  if [[ -e ${holders[i]}.bak-t2 ]]; then
-    sudo rm -f "${originals[i]}"
-  else
-    sudo mv -f "${originals[i]}" "${holders[i]}.bak-t2"
-  fi
-done
+sudo rm -f "${originals[@]}"
 sudo install -Dm644 /dev/null "$marker"
