@@ -31,10 +31,17 @@ set -euo pipefail
 STORE=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}
 # The ESP systemd-boot starts from, with loader.conf, and $BOOT, where the
 # boot images go: an XBOOTLDR partition beside Windows' ESP, or the same ESP.
+# Where omarchy-boot-partitions can't tell (it says why), only what touches
+# neither partition runs.
 if [[ -n ${OMARCHY_BOOT_ESP:-} ]]; then
   ESP=$OMARCHY_BOOT_ESP BOOT=${OMARCHY_BOOT_XBOOTLDR:-$OMARCHY_BOOT_ESP}
+elif partitions=$(omarchy-boot-partitions); then
+  IFS=$'\t' read -r ESP BOOT <<<"$partitions"
 else
-  IFS=$'\t' read -r ESP BOOT < <(omarchy-boot-partitions)
+  case ${1:-} in
+  cmdline | preferred) ESP="" BOOT="" ;;
+  *) exit 1 ;;
+  esac
 fi
 TOP=${OMARCHY_BOOT_TOP:-/run/omarchy-boot/top}
 LOCK=${OMARCHY_BOOT_LOCK:-/run/omarchy-boot.lock}
@@ -132,6 +139,9 @@ check_esp() {
   [[ ${OMARCHY_BOOT_TEST:-} == "1" ]] && return 0
   [[ $(stat -f -c %T "$ESP" 2>/dev/null) == "msdos" ]] || die "the EFI system partition is not mounted at $ESP"
   [[ $(stat -f -c %T "$BOOT" 2>/dev/null) == "msdos" ]] || die "the boot partition is not mounted at $BOOT"
+  # Named by the caller, the two must still be two filesystems.
+  [[ $BOOT == "$ESP" || $(stat -c %d "$BOOT") != "$(stat -c %d "$ESP")" ]] ||
+    die "$BOOT is the same filesystem as the ESP at $ESP, not an XBOOTLDR partition beside it"
 }
 
 # The btrfs top level, where @, its snapshots and the store live side by side.
@@ -539,12 +549,17 @@ sync_signed_loader() {
   verify_signed_efi "$SIGNED_LOADER" ||
     die "signed systemd-boot loader is missing or not trusted by $CA_PEM ($SIGNED_LOADER)"
   install_esp_file "$SIGNED_LOADER" "$ESP/EFI/systemd/systemd-bootx64.efi"
-  # Beside an XBOOTLDR partition the ESP is Windows', whose fallback stays its own.
-  local fallback=$ESP/EFI/BOOT/BOOTX64.EFI
-  [[ $BOOT == "$ESP" ]] || return 0
-  if [[ ! -f $fallback ]] || grep -qaE 'systemd-boot|[Ll]imine' "$fallback"; then
-    install_esp_file "$SIGNED_LOADER" "$fallback"
+  if fallback_ours "$ESP/EFI/BOOT/BOOTX64.EFI"; then
+    install_esp_file "$SIGNED_LOADER" "$ESP/EFI/BOOT/BOOTX64.EFI"
   fi
+}
+
+# The firmware's fallback loader is Omarchy's only on an ESP of its own: never
+# beside an XBOOTLDR partition, never where Windows' boot manager is, whatever
+# decided the layout, and only over nothing or a systemd-boot or Limine there.
+fallback_ours() {
+  [[ $BOOT == "$ESP" && ! -e $ESP/EFI/Microsoft ]] || return 1
+  [[ ! -f $1 ]] || grep -qaE 'systemd-boot|[Ll]imine' "$1"
 }
 
 set_loader_editor_no() {
@@ -1113,7 +1128,7 @@ cmd_verify() {
     if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
       cmp -s "$SIGNED_LOADER" "$ESP/EFI/systemd/systemd-bootx64.efi" || { echo "Published systemd-bootx64.efi differs from $SIGNED_LOADER" >&2; status=1; }
       verify_signed_efi "$ESP/EFI/systemd/systemd-bootx64.efi" || { echo "Published systemd-bootx64.efi is not cleanly signed by $CA_PEM" >&2; status=1; }
-      if [[ $BOOT == "$ESP" && -f $ESP/EFI/BOOT/BOOTX64.EFI ]] && grep -qaE 'systemd-boot|[Ll]imine' "$ESP/EFI/BOOT/BOOTX64.EFI"; then
+      if [[ -f $ESP/EFI/BOOT/BOOTX64.EFI ]] && fallback_ours "$ESP/EFI/BOOT/BOOTX64.EFI"; then
         cmp -s "$SIGNED_LOADER" "$ESP/EFI/BOOT/BOOTX64.EFI" || { echo "Published BOOTX64.EFI differs from $SIGNED_LOADER" >&2; status=1; }
       fi
       if ! { [[ $(grep -c '^editor ' "$ESP/loader/loader.conf" 2>/dev/null || echo 0) == "1" ]] && grep -qx 'editor no' "$ESP/loader/loader.conf" 2>/dev/null; }; then

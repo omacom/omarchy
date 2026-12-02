@@ -36,10 +36,14 @@ set -euo pipefail
 STORE=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}
 # The ESP systemd-boot starts from, with loader.conf, and $BOOT, where the
 # boot images go: an XBOOTLDR partition beside Windows' ESP, or the same ESP.
+# Where omarchy-boot-partitions can't tell, nothing that writes runs.
+PARTITIONS_ERROR=""
 if [[ -n ${OMARCHY_BOOT_ESP:-} ]]; then
   ESP=$OMARCHY_BOOT_ESP BOOT=${OMARCHY_BOOT_XBOOTLDR:-$OMARCHY_BOOT_ESP}
+elif partitions=$(omarchy-boot-partitions 2>&1); then
+  IFS=$'\t' read -r ESP BOOT <<<"$partitions"
 else
-  IFS=$'\t' read -r ESP BOOT < <(omarchy-boot-partitions)
+  ESP="" BOOT="" PARTITIONS_ERROR=${partitions:-omarchy-boot-partitions failed}
 fi
 # The EFI architecture names the loader and the firmware's fallback path.
 if omarchy-hw-aarch64; then
@@ -256,6 +260,10 @@ snapshot_boot() {
 
 preflight() {
   machine_fits
+  if [[ -n $PARTITIONS_ERROR ]]; then
+    problem "$PARTITIONS_ERROR"
+    return 0
+  fi
   local fstype fsroot
   read -r fstype fsroot < <(findmnt -n -o FSTYPE,FSROOT --mountpoint /)
   if snapshot_boot; then
@@ -758,7 +766,14 @@ install_fresh() {
     esac
     shift
   done
-  findmnt -n --mountpoint "$ESP" >/dev/null || die "The ESP isn't mounted at $ESP."
+  [[ $(findmnt -n -o FSTYPE --mountpoint "$ESP" | tail -n 1) == "vfat" ]] || die "The ESP isn't mounted at $ESP."
+  # Before the loader or the splash credential is written: the XBOOTLDR
+  # partition is mounted, and isn't the ESP over again.
+  if [[ $BOOT != "$ESP" ]]; then
+    [[ $(findmnt -n -o FSTYPE --mountpoint "$BOOT" | tail -n 1) == "vfat" ]] || die "The XBOOTLDR partition isn't mounted at $BOOT."
+    [[ $(findmnt -n -o SOURCE --mountpoint "$BOOT" | tail -n 1) != "$(findmnt -n -o SOURCE --mountpoint "$ESP" | tail -n 1)" ]] ||
+      die "$BOOT is the ESP mounted again, not an XBOOTLDR partition."
+  fi
   # stat, not findmnt: in a factory reset's chroot / is no mount of its own.
   [[ $(stat -f -c %T /) == "btrfs" ]] || die "systemd-boot's boot images need the root on btrfs."
   [[ -f $LOADER_SOURCE ]] || die "systemd-boot isn't installed ($LOADER_SOURCE is missing)."
@@ -774,18 +789,18 @@ install_fresh() {
   adopt_cmdline
   [[ -z $prefer ]] || state_set preferred "$prefer"
 
-  # Windows' ESP may already carry another system's systemd-boot: kept before
-  # ours replaces its loader and loader.conf.
-  if [[ -f $ESP/loader/loader.conf ]] && ! grep -q omarchy-boot-switch "$ESP/loader/loader.conf" ||
-    [[ ! -f $ESP/loader/loader.conf && -d $ESP/EFI/systemd ]]; then
+  # Whatever systemd-boot this store finds on the ESP isn't this installation's,
+  # even another Omarchy's: kept before ours replaces its loader and loader.conf.
+  if [[ -z $(state_get esp_backed_up) && (-f $ESP/loader/loader.conf || -d $ESP/EFI/systemd) ]]; then
     backup_esp
     say "Kept the systemd-boot already on $ESP in $STORE/backup/esp."
   fi
   install_loader
   omarchy-boot-rebuild "${rebuild[@]}" || die "Building the boot images failed."
   omarchy-boot-sync verify || die "The boot images don't match the installed kernels."
-  # The firmware's fallback loader, unless another system put its own there.
-  if ((fallback)) && [[ -n $FALLBACK ]] && { [[ ! -f $ESP/$FALLBACK ]] || grep -qaE 'systemd-boot|[Ll]imine' "$ESP/$FALLBACK"; }; then
+  # The firmware's fallback loader, unless another system put its own there or
+  # Windows' boot manager is on this ESP, whatever decided the layout.
+  if ((fallback)) && [[ -n $FALLBACK && ! -e $ESP/EFI/Microsoft ]] && { [[ ! -f $ESP/$FALLBACK ]] || grep -qaE 'systemd-boot|[Ll]imine' "$ESP/$FALLBACK"; }; then
     install -Dm644 "$LOADER_SOURCE" "$ESP/$FALLBACK"
   fi
 
@@ -874,6 +889,10 @@ run_preflight() {
     return 1
   fi
 }
+
+case ${1:-} in
+confirm | revert | install | --apply) [[ -z $PARTITIONS_ERROR ]] || die "$PARTITIONS_ERROR" ;;
+esac
 
 case ${1:-} in
 --available)

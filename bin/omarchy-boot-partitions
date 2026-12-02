@@ -1,30 +1,120 @@
 #!/bin/bash
 
 # omarchy:summary=Print the EFI system partition systemd-boot starts from and the partition its boot images go on
+# omarchy:args=[--fstab FILE] [--devices]
 # omarchy:hidden=true
 
 # One line: the ESP systemd-boot starts from, a tab, and $BOOT, where the boot
-# images go. Beside Windows' ESP at /efi, too small for them, an XBOOTLDR
-# partition at /boot holds them; otherwise both are one ESP, at /efi where an
-# install put it there and /boot everywhere else.
+# images go; with --devices, then each one's device. Beside Windows' ESP at
+# /efi, too small for them, an XBOOTLDR partition at /boot on the same disk
+# holds them; otherwise both are one ESP, at /efi where an install put it there
+# and /boot everywhere else.
+#
+# Both roles come from fstab and the live mounts together, which must agree.
+# What can't be told for certain (an autofs or unmounted volume, a /boot whose
+# type can't be read, an XBOOTLDR on another disk) is refused on stderr with
+# exit 1, so no writer guesses. Both volumes must be mounted, unless --fstab
+# reads another root's fstab alone, as a factory reset does.
+
+set -euo pipefail
 
 XBOOTLDR_TYPE=bc13c2ff-59e6-4262-a352-b275fd6f7172
+DISK_BY=${OMARCHY_BOOT_DISK_BY:-/dev/disk}
 
-esp=/boot
-boot=""
-if [[ $(findmnt -n -o FSTYPE --mountpoint /efi 2>/dev/null) == "vfat" ]]; then
-  esp=/efi
-  # fstab answers while /boot isn't mounted, so the images never fall back onto
-  # Windows' ESP; the writers then find /boot isn't the vfat they need.
-  # The type first: findmnt -e prints an empty source for a device that isn't there.
-  read -r fstype source < <(findmnt -n -o FSTYPE,SOURCE --mountpoint /boot 2>/dev/null || findmnt -s -e -n -o FSTYPE,SOURCE --mountpoint /boot 2>/dev/null)
-  if [[ $fstype == "vfat" ]]; then
-    # A type that can't be read (no udev, a device not there yet) is no proof
-    # /boot is another ESP, and guessing one ESP would put the images on Windows'.
-    parttype=$(lsblk -dno PARTTYPE "${source%%\[*}" 2>/dev/null || true)
-    if [[ $parttype == "$XBOOTLDR_TYPE" || -z $parttype ]]; then
-      boot=/boot
-    fi
+fstab=${OMARCHY_BOOT_FSTAB:-/etc/fstab} live=1 devices=0
+while (($#)); do
+  case $1 in
+  --fstab) fstab=${2:?--fstab needs a file}; live=0; shift ;;
+  --devices) devices=1 ;;
+  *) echo "usage: omarchy-boot-partitions [--fstab FILE] [--devices]" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+refuse() {
+  echo "omarchy-boot-partitions: $*" >&2
+  exit 1
+}
+
+# The device an fstab source names, or nothing when it isn't there.
+spec_device() {
+  local link
+  case $1 in
+  UUID=*) link=$DISK_BY/by-uuid/${1#UUID=} ;;
+  PARTUUID=*) link=$DISK_BY/by-partuuid/${1#PARTUUID=}; link=${link,,} ;;
+  LABEL=*) link=$DISK_BY/by-label/${1#LABEL=} ;;
+  PARTLABEL=*) link=$DISK_BY/by-partlabel/${1#PARTLABEL=} ;;
+  /*) link=$1 ;;
+  *) return 0 ;;
+  esac
+  [[ ! -e $link ]] || readlink -f "$link"
+}
+
+# Sets <role>_type, <role>_dev and <role>_mounted for the mountpoint $2 from
+# fstab and, unless reading another root's fstab, the live mount there,
+# refusing where the two disagree.
+resolve() {
+  local role=$1 mountpoint=$2 ftype="" fspec="" fdev="" ltype="" lsource="" ldev=""
+  read -r ftype fspec < <(awk -v m="$mountpoint" '$1 !~ /^#/ && $2 == m { print $3, $1; exit }' "$fstab" 2>/dev/null) || true
+  [[ -z $fspec ]] || fdev=$(spec_device "$fspec")
+  if ((live)); then
+    # A path through an automount mounts it; one that stays autofs isn't mounted.
+    ls -d "$mountpoint/." >/dev/null 2>&1 || true
+    read -r ltype lsource < <(findmnt -n -o FSTYPE,SOURCE --mountpoint "$mountpoint" 2>/dev/null | tail -n 1) || true
+    [[ $ltype != "autofs" ]] || ltype=""
+    [[ -z $ltype || -z $lsource ]] || ldev=$(readlink -f "${lsource%%\[*}")
+  fi
+  if [[ -n $ftype && -n $ltype && $ftype != "$ltype" ]]; then
+    refuse "$mountpoint is mounted as $ltype, but fstab says $ftype"
+  fi
+  if [[ $ftype == "vfat" && -n $ltype && -n $fdev && $fdev != "$ldev" ]]; then
+    refuse "$mountpoint is mounted from $ldev, but fstab names $fdev"
+  fi
+  if [[ $ftype == "vfat" || $ltype == "vfat" ]]; then
+    printf -v "${role}_type" vfat
+    printf -v "${role}_dev" '%s' "${ldev:-$fdev}"
+    if [[ $ltype == "vfat" ]]; then printf -v "${role}_mounted" 1; fi
+  fi
+}
+
+efi_type="" efi_dev="" efi_mounted=0 boot_type="" boot_dev="" boot_mounted=0
+resolve efi /efi
+resolve boot /boot
+
+if [[ -z $efi_type && -z $boot_type ]]; then
+  refuse "no vfat EFI system partition at /efi or /boot"
+elif [[ -z $efi_type ]]; then
+  esp=/boot boot=/boot
+elif [[ -z $boot_type ]]; then
+  esp=/efi boot=/efi
+else
+  [[ -n $efi_dev && -n $boot_dev ]] || refuse "/efi and /boot are both vfat, but which partitions they are can't be told"
+  if [[ $efi_dev == "$boot_dev" ]]; then
+    esp=/efi boot=/efi
+  else
+    parttype=$(lsblk -dno PARTTYPE "$boot_dev" 2>/dev/null || true)
+    [[ $parttype == "$XBOOTLDR_TYPE" ]] ||
+      refuse "/boot ($boot_dev) is vfat beside the ESP at /efi but isn't an XBOOTLDR partition (type ${parttype:-unreadable})"
+    efi_disk=$(lsblk -dno PKNAME "$efi_dev" 2>/dev/null || true)
+    boot_disk=$(lsblk -dno PKNAME "$boot_dev" 2>/dev/null || true)
+    [[ -n $efi_disk && $efi_disk == "$boot_disk" ]] ||
+      refuse "the XBOOTLDR partition $boot_dev isn't on the same disk as the ESP $efi_dev, so systemd-boot wouldn't read it"
+    esp=/efi boot=/boot
   fi
 fi
-printf '%s\t%s\n' "$esp" "${boot:-$esp}"
+
+role_dev() { if [[ $1 == /efi ]]; then echo "$efi_dev"; else echo "$boot_dev"; fi; }
+if ((live)); then
+  for mountpoint in "$esp" "$boot"; do
+    if [[ $mountpoint == /efi ]]; then mounted=$efi_mounted; else mounted=$boot_mounted; fi
+    ((mounted)) || refuse "$mountpoint isn't mounted"
+  done
+fi
+
+if ((devices)); then
+  esp_dev=$(role_dev "$esp") images_dev=$(role_dev "$boot")
+  [[ -n $esp_dev && -n $images_dev ]] || refuse "the device of $esp or $boot can't be found"
+  printf '%s\t%s\t%s\t%s\n' "$esp" "$boot" "$esp_dev" "$images_dev"
+else
+  printf '%s\t%s\n' "$esp" "$boot"
+fi

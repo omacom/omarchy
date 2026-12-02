@@ -45,44 +45,66 @@ touch "$tmp/marker"
 pass "omarchy-boot-systemd marks a machine installed with systemd-boot"
 
 # omarchy-boot-partitions names the ESP systemd-boot starts from and where the
-# boot images go: an XBOOTLDR partition at /boot beside an ESP at /efi, by its
-# fstab line while it isn't mounted, so the images never land on that ESP.
-# MOUNTS and FSTAB list "mountpoint source fstype"; PARTTYPES "device type".
+# boot images go: an XBOOTLDR partition at /boot on the ESP's disk beside an ESP
+# at /efi. fstab and the live mounts must agree and both be mounted; anything
+# it can't be sure of is refused rather than collapsed into one ESP, which
+# would put the images on Windows' ESP. MOUNTS lists "mountpoint fstype
+# source", topmost last; PARTS lists "device type disk".
+mkdir -p "$tmp/dev" "$tmp/disk/by-uuid"
+for part in esp esp2 xbootldr far; do : >"$tmp/dev/$part"; done
+ln -s "$tmp/dev/esp" "$tmp/disk/by-uuid/E"
+ln -s "$tmp/dev/esp2" "$tmp/disk/by-uuid/S"
+ln -s "$tmp/dev/xbootldr" "$tmp/disk/by-uuid/X"
+ln -s "$tmp/dev/far" "$tmp/disk/by-uuid/F"
 cat >"$tmp/bin/findmnt" <<'SH'
 #!/bin/bash
-table=$MOUNTS evaluate=0
-[[ $1 == -s ]] && table=$FSTAB
-[[ $2 == -e ]] && evaluate=1
-mountpoint=${@: -1}
-want=${*: -3:1}
-# As findmnt -e does, a tag naming no device evaluates to an empty source.
-awk -v m="$mountpoint" -v want="$want" -v e="$evaluate" '$1 == m {
-  source = (e && $2 ~ /^UUID=/) ? "" : $2
-  print (want == "FSTYPE" ? $3 : want == "FSTYPE,SOURCE" ? $3 " " source : source " " $3); found = 1
-} END { exit !found }' "$table"
+awk -v m="${@: -1}" '$1 == m { print $2, $3; found = 1 } END { exit !found }' "$MOUNTS"
 SH
 cat >"$tmp/bin/lsblk" <<'SH'
 #!/bin/bash
-awk -v d="${@: -1}" '$1 == d { print $2 }' "$PARTTYPES"
+awk -v d="${@: -1}" -v want="${*: -2:1}" '$1 == d { print (want == "PKNAME" ? $3 : $2) }' "$PARTS"
 SH
 chmod +x "$tmp/bin/findmnt" "$tmp/bin/lsblk"
-ln -s "$(command -v awk)" "$tmp/sys/awk"
+for tool in awk ls readlink; do
+  ln -s "$(command -v "$tool")" "$tmp/sys/$tool"
+done
+esp_type=c12a7328-f81f-11d2-ba4b-00a0c93ec93b xbootldr_type=bc13c2ff-59e6-4262-a352-b275fd6f7172
+printf '%s\n' "$tmp/dev/esp $esp_type sda" "$tmp/dev/esp2 $esp_type sda" "$tmp/dev/xbootldr $xbootldr_type sda" \
+  "$tmp/dev/far $xbootldr_type sdb" >"$tmp/parts"
 partitions() {
-  printf '%s\n' "$1" >"$tmp/mounts"
-  printf '%s\n' "$2" >"$tmp/fstab"
-  env PATH="$tmp/bin:$tmp/sys" MOUNTS="$tmp/mounts" FSTAB="$tmp/fstab" PARTTYPES="$tmp/parttypes" \
-    "$ROOT/bin/omarchy-boot-partitions" | tr '\t' ' '
+  local mounts=$1 fstab=$2
+  shift 2
+  printf '%s\n' "${mounts//@/$tmp/dev/}" >"$tmp/mounts"
+  printf '%s\n' "$fstab" >"$tmp/fstab"
+  env PATH="$tmp/bin:$tmp/sys" MOUNTS="$tmp/mounts" PARTS="$tmp/parts" OMARCHY_BOOT_FSTAB="$tmp/fstab" \
+    OMARCHY_BOOT_DISK_BY="$tmp/disk" "$ROOT/bin/omarchy-boot-partitions" "$@" 2>/dev/null | tr '\t' ' ' || echo refused
 }
-printf '/dev/esp c12a7328-f81f-11d2-ba4b-00a0c93ec93b\n/dev/esp2 c12a7328-f81f-11d2-ba4b-00a0c93ec93b\n/dev/xbootldr bc13c2ff-59e6-4262-a352-b275fd6f7172\n' >"$tmp/parttypes"
+split_fstab=$'UUID=E /efi vfat umask=0077 0 0\nUUID=X /boot vfat umask=0077 0 2'
+split_mounts=$'/efi vfat @esp\n/boot vfat @xbootldr'
 
-[[ $(partitions '/boot /dev/esp vfat' '') == "/boot /boot" ]] || fail "one ESP at /boot holds everything"
-[[ $(partitions '/efi /dev/esp vfat' '') == "/efi /efi" ]] || fail "one ESP at /efi holds everything"
-[[ $(partitions $'/efi /dev/esp vfat\n/boot /dev/xbootldr vfat' '') == "/efi /boot" ]] ||
-  fail "an XBOOTLDR partition at /boot holds the images" "$(partitions $'/efi /dev/esp vfat\n/boot /dev/xbootldr vfat' '')"
-[[ $(partitions '/efi /dev/esp vfat' '/boot /dev/xbootldr vfat') == "/efi /boot" ]] ||
-  fail "an unmounted XBOOTLDR partition still holds the images"
-[[ $(partitions $'/efi /dev/esp vfat\n/boot /dev/esp2 vfat' '') == "/efi /efi" ]] ||
-  fail "a /boot that isn't an XBOOTLDR partition holds no images"
-[[ $(partitions '/efi /dev/esp vfat' '/boot UUID=gone vfat') == "/efi /boot" ]] ||
-  fail "a /boot whose type can't be read never sends the images to the ESP at /efi"
-pass "omarchy-boot-partitions finds an XBOOTLDR partition beside the ESP, mounted or not"
+[[ $(partitions '/boot vfat @esp' 'UUID=E /boot vfat umask=0077 0 2') == "/boot /boot" ]] || fail "one ESP at /boot holds everything"
+[[ $(partitions '/efi vfat @esp' 'UUID=E /efi vfat umask=0077 0 2') == "/efi /efi" ]] || fail "one ESP at /efi holds everything"
+[[ $(partitions "$split_mounts" "$split_fstab") == "/efi /boot" ]] || fail "an XBOOTLDR partition at /boot holds the images" "$(partitions "$split_mounts" "$split_fstab")"
+[[ $(partitions $'/efi vfat @esp\n/boot autofs systemd-1\n/boot vfat @xbootldr' "$split_fstab") == "/efi /boot" ]] ||
+  fail "an automount that has mounted its volume counts as mounted"
+[[ $(partitions $'/efi vfat @esp\n/boot vfat @esp' 'UUID=E /efi vfat umask=0077 0 2') == "/efi /efi" ]] || fail "/boot bound to the ESP is that ESP"
+[[ $(partitions '' "$split_fstab" --fstab "$tmp/fstab" --devices) == "/efi /boot $tmp/dev/esp $tmp/dev/xbootldr" ]] ||
+  fail "another root's fstab alone names both partitions and their devices" "$(partitions '' "$split_fstab" --fstab "$tmp/fstab" --devices)"
+pass "omarchy-boot-partitions finds an XBOOTLDR partition beside the ESP on its disk"
+
+# Cases are "mounts|fstab|what", with \n between lines.
+split_fstab_line='UUID=E /efi vfat umask=0077 0 0\nUUID=X /boot vfat umask=0077 0 2'
+for case in \
+  "/efi vfat @esp|$split_fstab_line|an XBOOTLDR partition in fstab that isn't mounted" \
+  "/efi vfat @esp\n/boot autofs systemd-1|$split_fstab_line|an automount at /boot that hasn't mounted" \
+  "/boot vfat @xbootldr|$split_fstab_line|an unmounted /efi, which would make the XBOOTLDR partition the ESP" \
+  "/efi vfat @esp\n/boot vfat @esp2|UUID=E /efi vfat umask=0077 0 2\nUUID=S /boot vfat umask=0077 0 2|a second ESP at /boot" \
+  "/efi vfat @esp|UUID=E /efi vfat umask=0077 0 2\nUUID=gone /boot vfat umask=0077 0 2|a /boot whose partition can't be found" \
+  "/efi vfat @esp\n/boot vfat @far|UUID=E /efi vfat umask=0077 0 2\nUUID=F /boot vfat umask=0077 0 2|an XBOOTLDR partition on another disk" \
+  "/efi vfat @esp\n/boot vfat @esp2|$split_fstab_line|a /boot mounted from another partition than fstab names" \
+  "/efi vfat @esp\n/boot btrfs @xbootldr|$split_fstab_line|a /boot mounted as another filesystem than fstab says"; do
+  IFS='|' read -r mounts fstab label <<<"$case"
+  mounts=${mounts//\\n/$'\n'} fstab=${fstab//\\n/$'\n'}
+  [[ $(partitions "$mounts" "$fstab") == refused ]] || fail "omarchy-boot-partitions refuses $label" "$(partitions "$mounts" "$fstab")"
+done
+pass "omarchy-boot-partitions refuses what it can't be sure of instead of collapsing it into one ESP"

@@ -397,9 +397,11 @@ SH
 chmod +x "$test_tmp/bin/sudo" "$test_tmp/bin/bootctl" "$test_tmp/bin/omarchy-boot-backend" \
   "$test_tmp/bin/gum" "$test_tmp/bin/findmnt" "$test_tmp/bin/snapper"
 : >"$test_tmp/bootctl.log"
-printf '#!/bin/bash\nprintf "%%s\\t%%s\\n" "$TEST_ESP" "$TEST_ESP"\n' >"$test_tmp/bin/omarchy-boot-partitions"
+# Distinct volumes: the entries are on $BOOT, and the ESP holds none of them.
+mkdir -p "$test_tmp/other-esp"
+printf '#!/bin/bash\nprintf "%%s\\t%%s\\n" "$TEST_OTHER_ESP" "$TEST_ESP"\n' >"$test_tmp/bin/omarchy-boot-partitions"
 chmod +x "$test_tmp/bin/omarchy-boot-partitions"
-env PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_BOOT_STORE="$test_tmp/store" TEST_ESP="$test_tmp/esp" \
+env PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_BOOT_STORE="$test_tmp/store" TEST_ESP="$test_tmp/esp" TEST_OTHER_ESP="$test_tmp/other-esp" \
   BOOTCTL_LOG="$test_tmp/bootctl.log" "$ROOT/bin/omarchy-snapshot" boot 12 >/dev/null ||
   fail "omarchy snapshot boot works with Type 1 entry"
 rm -f "$test_tmp/bin/omarchy-boot-partitions"
@@ -598,7 +600,8 @@ rm -rf "$test_tmp/xbootldr"
 mkdir -p "$test_tmp/xbootldr/EFI/Linux" "$test_tmp/esp/EFI/Microsoft/Boot"
 rm -rf "$test_tmp/esp/loader/entries"
 printf 'windows\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
-printf 'windows\n' >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+# No fallback loader at all, the one case the old guard let through.
+rm -f "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
 printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
 printf 'old\n' >"$test_tmp/xbootldr/EFI/Linux/$(file_of live)"
 OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" run_sb_sync sync >/dev/null || fail "the Type 1 sync runs beside an XBOOTLDR partition"
@@ -610,8 +613,26 @@ grep -q "^linux   /omarchy-$ns/live/vmlinuz$" "$sb_conf" || fail "the entry name
   fail "nothing of the Type 1 entries is on Windows' ESP" "$(find "$test_tmp/esp")"
 grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" || fail "the signed loader goes on the ESP"
 grep -qx "default omarchy-$ns-live.conf" "$test_tmp/esp/loader/loader.conf" || fail "loader.conf on the ESP defaults to the Type 1 entry"
-[[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == windows && $(<"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi") == windows ]] ||
-  fail "Windows' fallback loader and boot manager are untouched"
+[[ ! -e $test_tmp/esp/EFI/BOOT/BOOTX64.EFI && $(<"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi") == windows ]] ||
+  fail "no fallback loader goes onto Windows' ESP, and Windows' boot manager is untouched" "$(find "$test_tmp/esp")"
 [[ ! -e $test_tmp/xbootldr/EFI/Linux/$(file_of live) ]] || fail "the UKI leaves the XBOOTLDR partition once Type 1 is the default"
 OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" run_sb_sync verify || fail "verify finds the Type 1 entry on the XBOOTLDR partition"
 pass "beside an XBOOTLDR partition Type 1 entries and kernels go there and the ESP gets only the signed loader and loader.conf"
+
+# Even read as one ESP, an ESP with Windows' boot manager on it never gets the
+# signed fallback loader, whether nothing or a systemd-boot is at that path.
+for fallback in absent stock; do
+  new_sb_machine
+  mkdir -p "$test_tmp/esp/EFI/Microsoft/Boot"
+  printf 'windows\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
+  [[ $fallback == stock ]] || rm -f "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+  printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+  run_sb_sync sync >/dev/null || fail "the Type 1 sync runs on an ESP with Windows on it"
+  if [[ $fallback == absent ]]; then
+    [[ ! -e $test_tmp/esp/EFI/BOOT/BOOTX64.EFI ]] || fail "no signed fallback appears beside Windows' boot manager"
+  else
+    grep -qx "systemd-boot stock" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" || fail "the fallback beside Windows' boot manager is left as it was"
+  fi
+  run_sb_sync verify >/dev/null 2>&1 || fail "verify doesn't ask for a fallback beside Windows' boot manager ($fallback)"
+done
+pass "the signed fallback loader never goes onto an ESP with Windows' boot manager, however the layout read"

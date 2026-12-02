@@ -98,6 +98,7 @@ boot)
   [[ -n $entry ]] || { echo "$(omarchy-i18n snapshot.noBootEntry "$number")" >&2; exit 1; }
   # Only arm an entry whose image is published.
   boot=$(omarchy-boot-partitions | cut -f2)
+  [[ -n $boot ]] || exit 1
   echo "Setting snapshot $number for next boot..."
   if [[ $entry == *.conf ]]; then
     sudo test -s "$boot/loader/entries/$entry" || { echo "$(omarchy-i18n snapshot.bootImageMissing "$number")" >&2; exit 1; }
