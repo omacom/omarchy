@@ -280,6 +280,15 @@
   "appearance.dock.position.right": {
     "label": "Right Dock"
   },
+  "appearance.dock.workspaces": {
+    "label": "Dock Workspaces"
+  },
+  "appearance.dock.workspaces.all": {
+    "label": "All Workspaces"
+  },
+  "appearance.dock.workspaces.floating": {
+    "label": "Floating Only"
+  },
   "appearance.dock.visibility": {
     "label": "Dock Visibility"
   },

@@ -22,6 +22,15 @@ Item {
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
+  readonly property string workspaces: dockConfig.workspaces === "floating" ? "floating" : "all"
+  onWorkspacesChanged: syncMinimized()
+  onVisibilityChanged: syncMinimized()
+
+  function syncMinimized() {
+    if (visibility === "off" || workspaces === "floating")
+      Util.execDetached("omarchy-dock sync-minimized")
+  }
+
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.
   readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
@@ -375,6 +384,7 @@ Item {
   }
 
   function refresh() {
+    root.syncMinimized()
     root.readModes = ({})
     root.pendingModes = []
     root.modeGeneration++
