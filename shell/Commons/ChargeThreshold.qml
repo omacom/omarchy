@@ -1,13 +1,19 @@
+pragma Singleton
 import QtQuick
+import Quickshell
 import Quickshell.Services.UPower
 import "BatteryChargeModel.js" as BatteryChargeModel
 
-Item {
+Singleton {
   id: root
+
+  property var batteryDevice: UPower.displayDevice
+  property bool onBattery: UPower.onBattery
+  property int confirmationDelay: 30000
 
   property bool initialized: false
   readonly property bool hasBatteryReading: {
-    var device = UPower.displayDevice
+    var device = root.batteryDevice
     return !!(device && device.isPresent && device.state !== UPowerDeviceState.Unknown)
   }
   onHasBatteryReadingChanged: {
@@ -16,7 +22,7 @@ Item {
   property bool chargeRateFresh: true
   property bool chargeThresholdConfirmed: false
   readonly property bool chargeThresholdReported: BatteryChargeModel.chargeThresholdActive(
-    UPower.displayDevice, UPower.onBattery, root.upowerStates(), root.chargeRateFresh)
+    root.batteryDevice, root.onBattery, root.upowerStates(), root.chargeRateFresh)
   onChargeThresholdReportedChanged: if (initialized) root.confirmChargeThreshold()
 
   function upowerStates() {
@@ -30,14 +36,18 @@ Item {
 
   function active(limitState) {
     return chargeThresholdConfirmed && BatteryChargeModel.chargeThresholdActive(
-      UPower.displayDevice, UPower.onBattery, upowerStates(), chargeRateFresh, limitState)
+      root.batteryDevice, root.onBattery, upowerStates(), chargeRateFresh, limitState)
   }
 
-  // Let the first complete reading through when the shell starts on AC.
+  // On startup, a battery already waiting to charge can show its hold
+  // immediately. Confirm other readings after the device has settled.
   function initialize() {
     if (initialized || !hasBatteryReading) return
     initialized = true
-    chargeThresholdConfirmed = chargeThresholdReported
+    if (chargeThresholdReported && root.batteryDevice.state === UPowerDeviceState.PendingCharge)
+      chargeThresholdConfirmed = true
+    else
+      confirmChargeThreshold()
   }
 
   function confirmChargeThreshold() {
@@ -51,7 +61,7 @@ Item {
 
   Timer {
     id: chargeThresholdConfirmation
-    interval: 30000
+    interval: root.confirmationDelay
     onTriggered: root.chargeThresholdConfirmed = root.chargeThresholdReported
   }
 
@@ -62,20 +72,17 @@ Item {
     onTriggered: root.chargeRateFresh = true
   }
 
-  Connections {
-    target: UPower
-    function onOnBatteryChanged() {
-      root.chargeRateFresh = UPower.onBattery
-      if (UPower.onBattery) {
-        chargeRateSettle.stop()
-      } else {
-        root.initialized = true
-        root.chargeThresholdConfirmed = false
-        chargeThresholdConfirmation.stop()
-        chargeRateSettle.restart()
-      }
-      if (root.initialized) root.confirmChargeThreshold()
+  onOnBatteryChanged: {
+    root.chargeRateFresh = root.onBattery
+    if (root.onBattery) {
+      chargeRateSettle.stop()
+    } else {
+      root.initialized = true
+      root.chargeThresholdConfirmed = false
+      chargeThresholdConfirmation.stop()
+      chargeRateSettle.restart()
     }
+    if (root.initialized) root.confirmChargeThreshold()
   }
 
   Component.onCompleted: Qt.callLater(root.initialize)

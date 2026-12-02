@@ -156,3 +156,6 @@ assertEqual(chart.columns[23].change, 10, 'power reports the change against the 
 assertEqual(power.usageChart({ [499 * hour]: { level: 60, used: 5 }, [500 * hour]: { level: 60, used: 15 }, [470 * hour]: { used: 9 } }, now).used, 20, 'power totals the battery used within the window')
 
 JS
+
+require_quickshell "power charge confirmation"
+run_qml_fixture power-charge-confirmation "the power panel waits for a continuous hold and clears it on unplug" Commons

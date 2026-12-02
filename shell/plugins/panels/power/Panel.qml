@@ -100,16 +100,7 @@ Panel {
     var device = UPower.displayDevice
     return !!(device && device.isPresent && UPower.onBattery)
   }
-  // Fall back to a local copy if the battery service is disabled or overridden.
-  readonly property var sharedChargeThreshold: root.batteryService ? root.batteryService.chargeThreshold : null
-  Loader {
-    id: thresholdFallback
-    active: !root.sharedChargeThreshold
-    sourceComponent: Commons.ChargeThreshold {}
-  }
-
-  readonly property var chargeThreshold: root.sharedChargeThreshold || thresholdFallback.item
-  readonly property bool chargeThresholdActive: root.chargeThreshold ? root.chargeThreshold.active(root.activeChargeLimit) : false
+  readonly property bool chargeThresholdActive: Commons.ChargeThreshold.active(root.activeChargeLimit)
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
   readonly property bool batteryFlowIdle: batteryFull || chargeThresholdActive
 

@@ -168,6 +168,8 @@ ShellRoot {
   }
 
   Component.onCompleted: {
+    // Observe battery readings before widgets or cloned plugins are loaded.
+    Commons.ChargeThreshold.initialize()
     console.log("omarchy-shell paths",
       "omarchyPath=" + shell.omarchyPath,
       "shellDir=" + Quickshell.shellDir,

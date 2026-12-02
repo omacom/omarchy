@@ -24,10 +24,6 @@ Item {
   property int chargeLimitSignals: 0
   property bool lastOnBattery: UPower.onBattery
 
-  // New monitors use the same confirmation window as existing ones.
-  readonly property alias chargeThreshold: threshold
-  ChargeThreshold { id: threshold }
-
   readonly property string stateDir: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
     if (!stateHome) stateHome = Quickshell.env("HOME") + "/.local/state"
