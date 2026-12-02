@@ -94,3 +94,6 @@ else
 fi
 
 echo "Caches will use $root. Ollama reads $root/models/ollama after its service restarts."
+marker="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/ml/data-disk-ready"
+mkdir -p "${marker%/*}"
+printf '%s\n' "$root" >"$marker"

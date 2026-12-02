@@ -178,6 +178,13 @@ grep -q "OLLAMA_MODELS=$test_tmp/data/models/ollama" "$XDG_CONFIG_HOME/environme
   fail "dataset caches are written for the next login"
 grep -q "OLLAMA_MODELS=$test_tmp/data/models/ollama" "$test_tmp/ollama.conf" ||
   fail "ollama.service is pointed at the second drive"
+[[ -f $XDG_STATE_HOME/omarchy/ml/data-disk-ready ]] || fail "dataset setup records completion after configuring Ollama"
+rm -f "$XDG_STATE_HOME/omarchy/ml/data-disk-ready"
+touch "$test_tmp/not-a-directory"
+if OMARCHY_OLLAMA_DROPIN="$test_tmp/not-a-directory/ollama.conf" "$ROOT/bin/omarchy-ml-data-disk" >"$test_tmp/data-failed.log" 2>&1; then
+  fail "a failed Ollama drop-in write is reported"
+fi
+[[ ! -e $XDG_STATE_HOME/omarchy/ml/data-disk-ready ]] || fail "failed setup remains available for retry"
 pass "dataset disk layout points caches at the second drive"
 
 [[ $(OMARCHY_ML_GPU_BUSY=1 "$ROOT/bin/omarchy-ml-long-job" once) == inhibit ]] ||
