@@ -400,7 +400,7 @@ function newCapacityScope() {
   const later = []
   const s = {
     toasts, refs: {}, refsRevision: 0, keySeed: 0, liveKeys: Object.create(null),
-    maxLiveNotifications: 100, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, layoutRevision: 0,
+    maxLiveNotifications: 100, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, pendingSizes: {}, layoutRevision: 0,
     arriving: '', jumping: false, travel: 24, arriveDuration: 250, leaveDuration: 200, placements: {},
     notificationWidth: 380,
     held: [], doNotDisturb: false,
@@ -1438,12 +1438,35 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(s.widths[nextKey], 210)
   assert.equal(retargetCalls, 1, 'subsequent size change after a jump animates instead of jumping')
 
-  // Sizes queued for a card that closes or starts leaving before flush are dropped.
+  // Sizes queued for a card on its way out must not move the deck.
   s.queueSize(nextKey, 240, 110)
   s.closeToast(nextKey, 'dismissed', false)
   const beforeLeavingFlush = retargetCalls
   s.drainCallLater()
-  assert.equal(retargetCalls, beforeLeavingFlush, 'queued size for a leaving card is dropped')
+  assert.equal(retargetCalls, beforeLeavingFlush, 'a queued size does not move the deck during departure')
+}
+
+{ // Ending a hover during dismissal still supplies the size if the card comes back.
+  const s = newCapacityScope()
+  Object.assign(s, { expanded: false, jumpedSinceMove: false, sceneRun: { running: false } })
+  runIn(s, 'queueSize', 'flushSizes', 'applySizes', 'noteSize')
+  const note = s.fakeNotification(1, 'Compact toast')
+  note.body = ''
+  note.actions = []
+  s.admit(note)
+  const key = s.keyForOriginal(1)
+  s.widths[key] = 256
+  s.heights[key] = 58
+
+  s.closeToast(key, 'dismissed')
+  s.queueSize(key, 232, 58)
+  s.drainCallLater()
+  assert.equal(s.widths[key], 256, 'a departing card keeps its last drawn width')
+
+  note.replace({ expireTimeout: 14000 })
+  s.drainCallLater()
+  assert.ok(!s.leaving[key], 'the replacement revives the card at the same key')
+  assert.equal(s.widths[key], 232, 'the revived card uses its unhovered width')
 }
 
 console.log('notification logic: passed')

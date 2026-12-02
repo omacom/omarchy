@@ -451,9 +451,12 @@ Item {
     var queued = pendingSizes, instant = jumpedSinceMove
     pendingSizes = {}
     var entries = []
-    for (var key in queued)
-      if (liveKeys[key] && !leaving[key])
-        entries.push({ key: key, w: queued[key].width, h: queued[key].height })
+    for (var key in queued) {
+      if (!liveKeys[key]) continue
+      // A sender can revive a leaving card without changing its size again.
+      if (leaving[key]) pendingSizes[key] = queued[key]
+      else entries.push({ key: key, w: queued[key].width, h: queued[key].height })
+    }
     applySizes(entries, instant)
     jumpedSinceMove = false
   }
@@ -793,7 +796,10 @@ Item {
       if (at >= 0) {
         // A sender replacing a card on its way out gives it a fresh life:
         // it comes back, rather than leaving with the new words on it.
-        if (service.leaving[key]) service.unmarkLeaving(key)
+        if (service.leaving[key]) {
+          service.unmarkLeaving(key)
+          if (service.pendingSizes[key]) Qt.callLater(service.flushSizes)
+        }
         Store.applyTo(toasts, at, row)      // an update, in place
         service.retarget(snap, deckNow)
       } else {
@@ -920,6 +926,7 @@ Item {
 
   function finishClose(key, reason) {
     var at = rowIndexFor(key)
+    delete pendingSizes[key]
     if (!liveKeys[key]) { unmarkLeaving(key); return }
     // Remove the row before unmarking leaving so layout never briefly sees
     // the closing card as live and front again.
