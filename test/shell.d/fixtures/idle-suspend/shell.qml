@@ -75,9 +75,11 @@ ShellRoot {
     settle.restart()
   }
 
-  // Whether that deadline suspended shows in the stubbed systemctl's log, which
-  // idle-test.sh checks: later events overwrite anything the service could report.
+  // The screensaver is still running, so only the deadline firing can end the
+  // cycle. Whether it also suspended shows in the stubbed systemctl's log, which
+  // idle-test.sh checks.
   function startLockFirstService() {
+    check(!service.idledThisCycle, "a deadline inside the screensaver launch grace fires and ends the cycle for the returned user")
     service.destroy()
     service = createService({ screensaver: 0, lock: 600, suspend: 1800 })
     next()
