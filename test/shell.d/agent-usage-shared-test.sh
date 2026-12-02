@@ -1,6 +1,10 @@
 #!/bin/bash
 
-# Check the shared collector contract and quota handling.
+# The shared collector module, shell/plugins/agents/collectors.py, holds the
+# parts of the collector contract every collector shares. This test holds the
+# module's pieces to the contract directly, so a collector built on them
+# inherits it, and a collector's own test covers only its own sources,
+# credentials, and answer.
 
 set -euo pipefail
 
