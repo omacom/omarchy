@@ -43,9 +43,9 @@ rebuild_marker=/var/lib/omarchy/migrations/1795834060
 hooks=$(bash -c 'source <(cat -- /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf 2>/dev/null) && echo " ${HOOKS[*]} "')
 
 # Whether it will once an edited omarchy_hooks.conf, still setting Plymouth's
-# line, is replaced by the packaged one pacman left beside it.
+# busybox line, is replaced by the packaged one pacman left beside it.
 pending=""
-if [[ -e /etc/mkinitcpio.conf.d/omarchy_hooks.conf.pacnew ]]; then
+if [[ -e /etc/mkinitcpio.conf.d/omarchy_hooks.conf.pacnew && $hooks == *" udev "* && $hooks == *" plymouth "* && $hooks != *" systemd "* ]]; then
   pending=$(bash -c '
     files=(/etc/mkinitcpio.conf)
     for file in /etc/mkinitcpio.conf.d/*.conf; do
