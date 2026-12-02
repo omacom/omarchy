@@ -18,7 +18,7 @@ Item {
 
   property var configuredHiddenEntryIds: ({})
   property var desktopHiddenEntryIds: ({})
-  // Desktop ids whose entry in ~/.local/share/applications replaces a packaged
+  // Desktop ids whose entry in the user's data directory replaces a packaged
   // one. launcher.hides hides packaged entries, so the user's own stays visible.
   property var userOverrideEntryIds: ({})
   // Desktop id -> X-Omarchy-Dock-Click, which Quickshell doesn't parse.

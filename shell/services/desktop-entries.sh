@@ -33,7 +33,7 @@ collect_dir() {
     id=${id//\//-}
     if [[ -n ${seen_ids[$id]+set} ]]; then
       # Several system dirs can ship the same id; report the override once.
-      if [[ ${user_ids[$id]:-} == "1" ]]; then
+      if [[ $owner != "user" && ${user_ids[$id]:-} == "1" ]]; then
         overrides+=("$id")
         user_ids[$id]=reported
       fi
@@ -46,7 +46,7 @@ collect_dir() {
   done < <(find -L "$dir" -type f -name '*.desktop' -print0 2>/dev/null | sort -z)
 }
 
-collect_dir "$HOME/.local/share/applications" user
+collect_dir "${XDG_DATA_HOME:-$HOME/.local/share}/applications" user
 
 IFS=":" read -ra data_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 for data_dir in "${data_dirs[@]}"; do

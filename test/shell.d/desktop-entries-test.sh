@@ -7,6 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 export HOME="$scratch/home" XDG_DATA_DIRS="$scratch/system:$scratch/ven[dor]*" LC_ALL=C
+unset XDG_DATA_HOME
 
 entry() {
   local path=$1
@@ -33,6 +34,7 @@ entry "$scratch/system/applications/agent.desktop" 'X-Omarchy-Dock-Click=workspa
 entry "$scratch/system/applications/files.desktop" $'NoDisplay=true\nX-Omarchy-Dock-Click=workspace'
 entry "$scratch/ven[dor]*/applications/override.desktop" 'Name=Second packaged copy'
 entry "$HOME/.local/share/applications/user-only.desktop" 'Name=Visible user-only entry'
+entry "$HOME/.local/share/applications/user/only.desktop" 'Name=Same ID within the user directory'
 entry "$scratch/dotfiles/linked.desktop" 'Name=Visible linked override'
 ln -s "$scratch/dotfiles/linked.desktop" "$HOME/.local/share/applications/linked.desktop"
 entry "$scratch/system/applications/linked.desktop" 'Name=Packaged linked entry'
@@ -53,3 +55,10 @@ pass "dock click modes come from X-Omarchy-Dock-Click, with the user's entry win
 overrides=$(awk -F'\t' '$1 == "override" { print $2 }' <<<"$actual")
 [[ $overrides == $'agent\nkde-foo\nlinked\noverride\nuser-hidden' ]] || fail "user entries replacing packaged ones, linked ones included, are not reported once each: $overrides"
 pass "user entries that replace packaged ones are reported once, linked ones included, user-only entries are not"
+
+export XDG_DATA_HOME="$scratch/user-data"
+entry "$XDG_DATA_HOME/applications/linked.desktop" 'Name=Custom data home override'
+actual=$(bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy')
+overrides=$(awk -F'\t' '$1 == "override" { print $2 }' <<<"$actual")
+[[ $overrides == "linked" ]] || fail "overrides should come from XDG_DATA_HOME when it is set: $overrides"
+pass "overrides follow the active XDG user data directory"
