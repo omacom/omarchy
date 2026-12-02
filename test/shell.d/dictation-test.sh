@@ -529,7 +529,7 @@ local real_print = print
 print = function(message) table.insert(printed, message) end
 for _, invalid in ipairs({ "", "   ", "all\n", "CaTcHaLl", "ALT + all", "space\nspace\n", "space\r\n", "space\0",
   "space ", "ALT + SPACE", "alt+F8", "SUPER + Return", "CTRL + F8", "space,all", "ALT_R", "ISO_Level3_Shift",
-  string.rep("a", 65) }) do
+  "Escape", "escape\n", string.rep("a", 65) }) do
   printed = {}
   assert(not load_bindings(invalid, "superwhisper", true), "invalid opt-in creates no send bind")
   assert(#printed == 1 and printed[1]:find(defaults .. "dictation-send", 1, true),
