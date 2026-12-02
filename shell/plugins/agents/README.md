@@ -74,13 +74,13 @@ per local coding model added.
   starter tiles do with the default. They fold back when the line is left.
 - **Balance** — prepaid agents show a credit ledger instead of limits: a
   meter that fills as the funded credit is spent, and the remaining credit.
-- **Terminal button** — at the end of a line, it opens the harness made for
-  that subscription, switching to an account first when it isn't the one in
-  use. Pay-as-you-go providers have none of their own, so theirs opens
-  OpenCode, where their key is saved, through `omarchy agent --provider`,
-  always on one of that provider's models: the one OpenCode last used there,
-  so a switch made in a session sticks, else the one the section's record has
-  used most, else the first OpenCode lists.
+- **Terminal button** — at the end of a line (or double-clicking the line's
+  header), it opens the harness made for that subscription, switching to an
+  account first when it isn't the one in use. Pay-as-you-go providers have none
+  of their own, so theirs opens OpenCode, where their key is saved, through
+  `omarchy agent --provider`, always on one of that provider's models: the one
+  OpenCode last used there, so a switch made in a session sticks, else the one
+  the section's record has used most, else the first OpenCode lists.
 - **Desktop app** — on the line in use, a monitor icon beside the terminal
   button opens the subscription's desktop app when it's installed (Claude,
   ChatGPT for Codex, Grok Bot, Antigravity, Cursor, Hermes, OpenCode),
