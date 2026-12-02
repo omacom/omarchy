@@ -26,7 +26,12 @@ installed_version() {
 # Cloudflare from Install > CLI, and each coding agent from Install > AI > CLI,
 # so one of them becomes its package only if it was in use. The lists are read
 # first and installed in one go, with the terminal still on stdin for sudo.
-packages=(nodejs playwright-cli uv)
+packages=(playwright-cli uv)
+# A Node already there, like the nodejs-lts-jod bitwarden-cli needs, serves as
+# well, and the nodejs package would conflict with it.
+if omarchy-pkg-missing nodejs; then
+  packages+=(nodejs)
+fi
 retired=(playwright uv)
 while read -r tool package; do
   if from_omarchy "$tool"; then
@@ -42,8 +47,18 @@ npm:cf cloudflare-cli
 EOF
 while read -r tool agent; do
   if from_omarchy "$tool"; then
-    packages+=("$(omarchy-install-ai-cli --package "$agent")")
     retired+=("$tool")
+    # The AUR Grok Build packages already supply grok and conflict with
+    # grok-cli. Keep the user's package and retire only Omarchy's mise copy.
+    if [[ $agent == "grok" ]]; then
+      for aur_package in grok-build grok-build-bin grok-build-git; do
+        if omarchy-pkg-present "$aur_package"; then
+          echo "Keeping $aur_package instead of installing grok-cli"
+          continue 2
+        fi
+      done
+    fi
+    packages+=("$(omarchy-install-ai-cli --package "$agent")")
   fi
 done <<'EOF'
 amp amp
