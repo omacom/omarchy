@@ -892,8 +892,8 @@ entry=$(<"$applications/omarchy-models-qwen-fast.desktop")
 [[ $entry == *$'\nName=Qwen3.8 Flash Next\n'* ]] || fail "the launcher carries the model's name" "$entry"
 [[ $entry == *$'\nExec=omarchy-agent --local-model qwen-fast --app-id=org.omarchy.local.qwen-fast\n'* ]] ||
   fail "the launcher opens an agent on its model" "$entry"
-[[ $entry == *$'\nIcon=omarchy-models-qwen\n'* && $entry == *$'\nStartupWMClass=org.omarchy.local.qwen-fast\n'* ]] ||
-  fail "the launcher has its vendor's icon and a window class of its own" "$entry"
+[[ $entry == *$'\nIcon=omarchy-models-qwen\n'* && $entry == *$'\nX-Omarchy-Titlebar-Icon=omarchy-models-qwen-logo\n'* && $entry == *$'\nStartupWMClass=org.omarchy.local.qwen-fast\n'* ]] ||
+  fail "the launcher has its vendor's icon, titlebar logo, and a window class of its own" "$entry"
 pass "each local model that is set up gets a launcher of its own"
 
 # An image model gets no launcher, and loses the one an earlier Omarchy gave
@@ -943,6 +943,25 @@ echo '{"models":{}}' >"$status_file"
 omarchy-models-launchers
 [[ $(launchers) == "omarchy-models-*.desktop" ]] || fail "the last model removed leaves no launcher" "$(launchers)"
 pass "removing a local model removes its launcher"
+
+# A themed icon set takes precedence over the generated fallback tile, and
+# syncing or removing local models never clobbers or deletes icon-set links.
+mkdir -p "$HOME/.local/state/omarchy/current/icons"
+printf '<svg>themed-qwen</svg>\n' >"$HOME/.local/state/omarchy/current/icons/omarchy-models-qwen.svg"
+printf '<svg>themed-zai</svg>\n' >"$HOME/.local/state/omarchy/current/icons/omarchy-models-zai.svg"
+ln -sfn "$HOME/.local/state/omarchy/current/icons/omarchy-models-qwen.svg" "$icons/omarchy-models-qwen.svg"
+ln -sfn "$HOME/.local/state/omarchy/current/icons/omarchy-models-zai.svg" "$icons/omarchy-models-zai.svg"
+write_status "$(model qwen-fast "Qwen3.8 Flash Next" qwen inactive)"
+omarchy-models-launchers
+[[ -L $icons/omarchy-models-qwen.svg && $(readlink "$icons/omarchy-models-qwen.svg") == "$HOME/.local/state/omarchy/current/icons/omarchy-models-qwen.svg" ]] ||
+  fail "syncing local models keeps the active icon set's link" "$(readlink "$icons/omarchy-models-qwen.svg" 2>&1)"
+[[ -L $icons/omarchy-models-zai.svg && $(readlink "$icons/omarchy-models-zai.svg") == "$HOME/.local/state/omarchy/current/icons/omarchy-models-zai.svg" ]] ||
+  fail "pruning local models leaves other vendors' icon-set links alone" "$(ls -la "$icons")"
+[[ -f $HOME/.local/state/omarchy/agent-local/icons/omarchy-models-qwen.svg ]] ||
+  fail "syncing local models still seeds the fallback tile for Original"
+rm -f "$icons/omarchy-models-qwen.svg" "$icons/omarchy-models-zai.svg"
+rm -rf "$HOME/.local/state/omarchy/current/icons"
+pass "local model launchers preserve icon-set symlinks while seeding fallbacks"
 
 # A reading that fails says nothing about which models are gone, so it leaves
 # every launcher where it was and says so.
@@ -1051,3 +1070,29 @@ OMARCHY_TEST_MISSING_COMMAND=claude omarchy-agent </dev/null >/dev/null 2>&1
   fail "launching a claude that isn't installed installs it first" "$(tr '\0' ' ' <"$terminal_log")"
 [[ ! -s $launch_log ]] || fail "a claude that isn't installed opens no window before it is"
 pass "launching an agent whose CLI isn't installed installs it, then opens it"
+
+# Antigravity CLI's per-CLI installer runs via omarchy-install-ai-cli delegation
+# or directly, setting altScreenMode="always" without overwriting user choices
+# and writing through a symlinked dotfiles settings file.
+agy_bin="$test_tmp/agy-bin"
+mkdir -p "$agy_bin" "$test_tmp/agy-fresh" "$test_tmp/agy-theirs/.gemini/antigravity-cli" \
+  "$test_tmp/agy-linked/.gemini/antigravity-cli" "$test_tmp/agy-linked/dotfiles"
+printf '#!/bin/bash\nexit 0\n' >"$agy_bin/agy"
+printf '#!/bin/bash\nexit 0\n' >"$agy_bin/omarchy-pkg-present"
+chmod +x "$agy_bin/agy" "$agy_bin/omarchy-pkg-present"
+printf '{"trustedWorkspaces": ["/work"], "altScreenMode": "default"}\n' >"$test_tmp/agy-theirs/.gemini/antigravity-cli/settings.json"
+printf '{"trustedWorkspaces": ["/work"]}\n' >"$test_tmp/agy-linked/dotfiles/agy-settings.json"
+ln -s "$test_tmp/agy-linked/dotfiles/agy-settings.json" "$test_tmp/agy-linked/.gemini/antigravity-cli/settings.json"
+HOME="$test_tmp/agy-fresh" OMARCHY_PATH="$ROOT" PATH="$agy_bin:$ROOT/bin:/usr/bin:/bin" \
+  "$ROOT/bin/omarchy-install-ai-cli" agy || fail "omarchy-install-ai-cli delegates to omarchy-install-ai-cli-agy"
+for home in agy-theirs agy-linked; do
+  HOME="$test_tmp/$home" OMARCHY_PATH="$ROOT" PATH="$agy_bin:$ROOT/bin:/usr/bin:/bin" \
+    "$ROOT/bin/omarchy-install-ai-cli-agy" || fail "omarchy-install-ai-cli-agy configures agy in $home"
+done
+[[ $(jq -c '.altScreenMode' "$test_tmp/agy-fresh/.gemini/antigravity-cli/settings.json") == '"always"' ]] ||
+  fail "omarchy-install-ai-cli-agy enables altScreenMode by default"
+[[ $(jq -c '[.trustedWorkspaces, .altScreenMode]' "$test_tmp/agy-theirs/.gemini/antigravity-cli/settings.json") == '[["/work"],"default"]' ]] ||
+  fail "omarchy-install-ai-cli-agy keeps a user's own altScreenMode choice"
+[[ -L $test_tmp/agy-linked/.gemini/antigravity-cli/settings.json && $(jq -c '[.trustedWorkspaces, .altScreenMode]' "$test_tmp/agy-linked/dotfiles/agy-settings.json") == '[["/work"],"always"]' ]] ||
+  fail "omarchy-install-ai-cli-agy merges defaults through a symlinked settings file"
+pass "omarchy-install-ai-cli-agy sets altScreenMode without overwriting user choices"

@@ -247,3 +247,22 @@ result=$(sh -c '
 ' sh "$seatd_run" "$test_tmp/seatd-wait.sh")
 [[ $result == "1|0" ]] || fail "seatd wait loop exits as soon as stopping is set" "got: $result"
 pass "seatd wait loop exits immediately when stop sets stopping"
+
+# After switch_root the session's root is the emptied initramfs, where $run is
+# gone and stopping can't be seen. It ends instead of waiting for a GPU, which
+# holds omarchy-splash-stop.service until the stop kills it.
+rm -rf "$drm" "$dri"
+for gone_at in 0 1; do
+  mkdir -p "$test_tmp/gone"
+  result=$(sh -c '
+    run="$1"; gone_at="$2"; sleeps=0
+    sleep() { sleeps=$((sleeps + 1)); rm -rf "$run"; }
+    . "$3"
+    sleeps=0
+    [ "$gone_at" != 0 ] || rm -rf "$run"
+    wait_native 30
+    echo "$sleeps"
+  ' sh "$test_tmp/gone" "$gone_at" <(sed '/^if \[ -e/,$d' "$test_tmp/wait-nokms.sh"))
+  [[ $result == "$gone_at" ]] || fail "the wait for a GPU ends once the session's /run is gone" "got: $result"
+done
+pass "the wait for a GPU ends once the session's /run is gone"
