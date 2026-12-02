@@ -493,6 +493,10 @@ build_uki() {
 
 # --- secure boot (Type 1) --------------------------------------------------------------
 
+# Type 1 entries and the kernels they name go on $BOOT, as UKIs do: an entry's
+# paths are relative to the partition it is on (Boot Loader Specification), and
+# only the signed loader and loader.conf are the ESP's.
+
 verify_ca_cert() {
   ((CA_VERIFIED)) && return 0
   [[ -r $CA_PEM && $CA_SHA256 =~ ^[0-9a-f]{64}$ ]] || return 1
@@ -522,9 +526,9 @@ install_esp_file() {
   if [[ -f $dst ]] && cmp -s "$src" "$dst"; then
     return 0
   fi
-  free=$(df --output=avail -B1 "$ESP" | tail -1)
+  free=$(df --output=avail -B1 "$dir" | tail -1)
   need=$(($(stat -c %s "$src") + 8 * 1024 * 1024))
-  ((free > need)) || die "the ESP has $((free / 1024 / 1024)) MB free, $((need / 1024 / 1024)) MB needed; keeping the published images"
+  ((free > need)) || die "$dir has $((free / 1024 / 1024)) MB free, $((need / 1024 / 1024)) MB needed; keeping the published images"
   cp "$src" "$dst.new"
   sync "$dst.new"
   mv -f "$dst.new" "$dst"
@@ -535,7 +539,9 @@ sync_signed_loader() {
   verify_signed_efi "$SIGNED_LOADER" ||
     die "signed systemd-boot loader is missing or not trusted by $CA_PEM ($SIGNED_LOADER)"
   install_esp_file "$SIGNED_LOADER" "$ESP/EFI/systemd/systemd-bootx64.efi"
+  # Beside an XBOOTLDR partition the ESP is Windows', whose fallback stays its own.
   local fallback=$ESP/EFI/BOOT/BOOTX64.EFI
+  [[ $BOOT == "$ESP" ]] || return 0
   if [[ ! -f $fallback ]] || grep -qaE 'systemd-boot|[Ll]imine' "$fallback"; then
     install_esp_file "$SIGNED_LOADER" "$fallback"
   fi
@@ -575,7 +581,7 @@ publish_type1_image() {
   local ns=$1 image=$2
   local src_dir dst_dir
   src_dir=$(image_dir "$image")
-  dst_dir=$ESP/omarchy-$ns/$image
+  dst_dir=$BOOT/omarchy-$ns/$image
   install_esp_file "$src_dir/vmlinuz" "$dst_dir/vmlinuz"
   install_esp_file "$src_dir/initramfs.img" "$dst_dir/initramfs.img"
 }
@@ -584,8 +590,8 @@ publish_type1_conf() {
   local ns=$1 image=$2 pid=$3 title=$4 kver=$5 cmdline=$6
   local name conf tmp content
   name=$(type1_conf_name "$ns" "$image" "$pid")
-  conf=$ESP/loader/entries/$name
-  mkdir -p "$ESP/loader/entries"
+  conf=$BOOT/loader/entries/$name
+  mkdir -p "$BOOT/loader/entries"
   content=$(
     printf 'title   %s
 ' "$title"
@@ -607,7 +613,7 @@ publish_type1_conf() {
 ' "$content" >"$tmp"
   sync "$tmp"
   mv -f "$tmp" "$conf"
-  sync "$ESP/loader/entries"
+  sync "$BOOT/loader/entries"
   log "wrote Type 1 entry $name"
 }
 
@@ -708,25 +714,25 @@ render_secure_boot_entries() {
     for keep_conf in "$oneshot" "$cur_default"; do
       [[ $keep_conf == omarchy-"$ns"-*.conf ]] || continue
       wanted_conf[$keep_conf]=1
-      keep_dir=$(type1_conf_image_dir "$ns" "$ESP/loader/entries/$keep_conf")
+      keep_dir=$(type1_conf_image_dir "$ns" "$BOOT/loader/entries/$keep_conf")
       [[ -n $keep_dir ]] && wanted_img[$keep_dir]=1
     done
 
-    for file in "$ESP"/loader/entries/omarchy-"$ns"-*.conf "$ESP"/loader/entries/omarchy-"$ns"-*.conf.*; do
+    for file in "$BOOT"/loader/entries/omarchy-"$ns"-*.conf "$BOOT"/loader/entries/omarchy-"$ns"-*.conf.*; do
       [[ -e $file ]] || continue
       if [[ -z ${wanted_conf[$(basename "$file")]:-} ]]; then
         rm -f "$file"
         log "removed $(basename "$file")"
       fi
     done
-    for file in "$ESP"/omarchy-"$ns"/*; do
+    for file in "$BOOT"/omarchy-"$ns"/*; do
       [[ -e $file ]] || continue
       if [[ -z ${wanted_img[$(basename "$file")]:-} ]]; then
         rm -rf "$file"
         log "removed Type 1 directory $(basename "$file")"
       fi
     done
-    for file in "$ESP"/EFI/Linux/omarchy-"$ns"-*.efi "$ESP"/EFI/Linux/omarchy-"$ns"-*.efi.new; do
+    for file in "$BOOT"/EFI/Linux/omarchy-"$ns"-*.efi "$BOOT"/EFI/Linux/omarchy-"$ns"-*.efi.new; do
       [[ -e $file ]] || continue
       if [[ -n $oneshot && $(basename "$file") == "${oneshot%%@*}" ]]; then
         continue
@@ -886,21 +892,21 @@ cmd_sync() {
   if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
     local keep_dir=""
     if [[ $oneshot == omarchy-"$ns"-*.conf ]]; then
-      keep_dir=$(type1_conf_image_dir "$ns" "$ESP/loader/entries/$oneshot")
+      keep_dir=$(type1_conf_image_dir "$ns" "$BOOT/loader/entries/$oneshot")
     fi
-    for file in "$ESP"/loader/entries/omarchy-"$ns"-*.conf "$ESP"/loader/entries/omarchy-"$ns"-*.conf.new; do
+    for file in "$BOOT"/loader/entries/omarchy-"$ns"-*.conf "$BOOT"/loader/entries/omarchy-"$ns"-*.conf.new; do
       [[ -e $file ]] || continue
       [[ -n $oneshot && $(basename "$file") == "$oneshot" ]] && continue
       rm -f "$file"
       log "removed $(basename "$file")"
     done
-    if [[ -d $ESP/omarchy-$ns ]]; then
-      for file in "$ESP"/omarchy-"$ns"/*; do
+    if [[ -d $BOOT/omarchy-$ns ]]; then
+      for file in "$BOOT"/omarchy-"$ns"/*; do
         [[ -e $file ]] || continue
         [[ -n $keep_dir && $(basename "$file") == "$keep_dir" ]] && continue
         rm -rf "$file"
       done
-      rmdir "$ESP/omarchy-$ns" 2>/dev/null || true
+      rmdir "$BOOT/omarchy-$ns" 2>/dev/null || true
     fi
   fi
 
@@ -1089,13 +1095,13 @@ cmd_verify() {
       status=1
     fi
     conf_name=$(type1_conf_name "$ns" "$live" omarchy)
-    conf_path=$ESP/loader/entries/$conf_name
-    for file in "$ESP/omarchy-$ns/$live/vmlinuz" "$ESP/omarchy-$ns/$live/initramfs.img" "$conf_path"; do
+    conf_path=$BOOT/loader/entries/$conf_name
+    for file in "$BOOT/omarchy-$ns/$live/vmlinuz" "$BOOT/omarchy-$ns/$live/initramfs.img" "$conf_path"; do
       [[ -s $file ]] || { echo "$file is missing" >&2; status=1; }
     done
-    cmp -s "$src_dir/vmlinuz" "$ESP/omarchy-$ns/$live/vmlinuz" || { echo "Published vmlinuz differs from stored image $live" >&2; status=1; }
-    cmp -s "$src_dir/initramfs.img" "$ESP/omarchy-$ns/$live/initramfs.img" || { echo "Published initramfs differs from stored image $live" >&2; status=1; }
-    verify_signed_efi "$ESP/omarchy-$ns/$live/vmlinuz" || { echo "Published vmlinuz is not signed by $CA_PEM" >&2; status=1; }
+    cmp -s "$src_dir/vmlinuz" "$BOOT/omarchy-$ns/$live/vmlinuz" || { echo "Published vmlinuz differs from stored image $live" >&2; status=1; }
+    cmp -s "$src_dir/initramfs.img" "$BOOT/omarchy-$ns/$live/initramfs.img" || { echo "Published initramfs differs from stored image $live" >&2; status=1; }
+    verify_signed_efi "$BOOT/omarchy-$ns/$live/vmlinuz" || { echo "Published vmlinuz is not signed by $CA_PEM" >&2; status=1; }
     if [[ -r $conf_path ]]; then
       grep -qx "linux   /omarchy-$ns/$live/vmlinuz" "$conf_path" || { echo "$conf_path has wrong linux path" >&2; status=1; }
       grep -qx "initrd  /omarchy-$ns/$live/initramfs.img" "$conf_path" || { echo "$conf_path has wrong initrd path" >&2; status=1; }
@@ -1107,7 +1113,7 @@ cmd_verify() {
     if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
       cmp -s "$SIGNED_LOADER" "$ESP/EFI/systemd/systemd-bootx64.efi" || { echo "Published systemd-bootx64.efi differs from $SIGNED_LOADER" >&2; status=1; }
       verify_signed_efi "$ESP/EFI/systemd/systemd-bootx64.efi" || { echo "Published systemd-bootx64.efi is not cleanly signed by $CA_PEM" >&2; status=1; }
-      if [[ -f $ESP/EFI/BOOT/BOOTX64.EFI ]] && grep -qaE 'systemd-boot|[Ll]imine' "$ESP/EFI/BOOT/BOOTX64.EFI"; then
+      if [[ $BOOT == "$ESP" && -f $ESP/EFI/BOOT/BOOTX64.EFI ]] && grep -qaE 'systemd-boot|[Ll]imine' "$ESP/EFI/BOOT/BOOTX64.EFI"; then
         cmp -s "$SIGNED_LOADER" "$ESP/EFI/BOOT/BOOTX64.EFI" || { echo "Published BOOTX64.EFI differs from $SIGNED_LOADER" >&2; status=1; }
       fi
       if ! { [[ $(grep -c '^editor ' "$ESP/loader/loader.conf" 2>/dev/null || echo 0) == "1" ]] && grep -qx 'editor no' "$ESP/loader/loader.conf" 2>/dev/null; }; then
@@ -1462,21 +1468,21 @@ cmd_secure_disable() {
   cmd_verify
   rm -rf "$STORE/previous"
   if [[ $oneshot == omarchy-"$ns"-*.conf ]]; then
-    keep_dir=$(type1_conf_image_dir "$ns" "$ESP/loader/entries/$oneshot")
+    keep_dir=$(type1_conf_image_dir "$ns" "$BOOT/loader/entries/$oneshot")
   fi
-  for file in "$ESP"/loader/entries/omarchy-"$ns"-*.conf "$ESP"/loader/entries/omarchy-"$ns"-*.conf.*; do
+  for file in "$BOOT"/loader/entries/omarchy-"$ns"-*.conf "$BOOT"/loader/entries/omarchy-"$ns"-*.conf.*; do
     [[ -e $file ]] || continue
     [[ -n $oneshot && $(basename "$file") == "$oneshot" ]] && continue
     rm -f "$file"
     log "removed $(basename "$file")"
   done
-  for file in "$ESP"/omarchy-"$ns"/*; do
+  for file in "$BOOT"/omarchy-"$ns"/*; do
     [[ -e $file ]] || continue
     [[ -n $keep_dir && $(basename "$file") == "$keep_dir" ]] && continue
     rm -rf "$file"
     log "removed Type 1 directory $(basename "$file")"
   done
-  rmdir "$ESP/omarchy-$ns" 2>/dev/null || true
+  rmdir "$BOOT/omarchy-$ns" 2>/dev/null || true
   gc_images
 }
 

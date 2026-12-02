@@ -588,3 +588,30 @@ echo phase=trial >"$test_tmp/store/state"
 windows
 [[ $(conf) == $'timeout 0\neditor no\ndefault omarchy.efi' ]] || fail "loader.conf isn't changed before the switch is finished" "$(conf)"
 pass "Windows' menu waits for the switch to finish"
+
+# Secure Boot's Type 1 entries beside Windows' ESP go on the XBOOTLDR partition
+# with the kernels they name, whose paths are relative to it; the ESP gets the
+# signed loader and loader.conf, never a fallback loader, and the UKIs leave
+# the XBOOTLDR partition.
+new_sb_machine
+rm -rf "$test_tmp/xbootldr"
+mkdir -p "$test_tmp/xbootldr/EFI/Linux" "$test_tmp/esp/EFI/Microsoft/Boot"
+rm -rf "$test_tmp/esp/loader/entries"
+printf 'windows\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
+printf 'windows\n' >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+printf 'old\n' >"$test_tmp/xbootldr/EFI/Linux/$(file_of live)"
+OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" run_sb_sync sync >/dev/null || fail "the Type 1 sync runs beside an XBOOTLDR partition"
+sb_conf=$test_tmp/xbootldr/loader/entries/omarchy-$ns-live.conf
+[[ -f $sb_conf && -f $test_tmp/xbootldr/omarchy-$ns/live/vmlinuz && -f $test_tmp/xbootldr/omarchy-$ns/live/initramfs.img ]] ||
+  fail "the Type 1 entry and its kernel go on the XBOOTLDR partition" "$(find "$test_tmp/xbootldr")"
+grep -q "^linux   /omarchy-$ns/live/vmlinuz$" "$sb_conf" || fail "the entry names its kernel on its own partition"
+[[ ! -e $test_tmp/esp/loader/entries && ! -e $test_tmp/esp/omarchy-$ns ]] ||
+  fail "nothing of the Type 1 entries is on Windows' ESP" "$(find "$test_tmp/esp")"
+grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" || fail "the signed loader goes on the ESP"
+grep -qx "default omarchy-$ns-live.conf" "$test_tmp/esp/loader/loader.conf" || fail "loader.conf on the ESP defaults to the Type 1 entry"
+[[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == windows && $(<"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi") == windows ]] ||
+  fail "Windows' fallback loader and boot manager are untouched"
+[[ ! -e $test_tmp/xbootldr/EFI/Linux/$(file_of live) ]] || fail "the UKI leaves the XBOOTLDR partition once Type 1 is the default"
+OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" run_sb_sync verify || fail "verify finds the Type 1 entry on the XBOOTLDR partition"
+pass "beside an XBOOTLDR partition Type 1 entries and kernels go there and the ESP gets only the signed loader and loader.conf"
