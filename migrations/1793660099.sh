@@ -12,6 +12,10 @@ for setting in /sys/fs/btrfs/*/allocation/data/{dynamic,periodic}_reclaim; do
   fi
 done
 
-if [[ -f $conf ]] && (( needs_apply )); then
+if (( needs_apply )); then
+  if [[ ! -f $conf ]]; then
+    echo "Waiting for omarchy-settings to ship $conf"
+    exit 75
+  fi
   sudo systemd-tmpfiles --create "$conf"
 fi

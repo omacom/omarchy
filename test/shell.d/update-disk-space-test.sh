@@ -75,7 +75,12 @@ fi'
 
 write_stub lsblk 'printf "%s\n" "${TEST_DEVICE_BYTES:-0}"'
 
-write_stub btrfs 'cat "${TEST_BTRFS_DF_FILE:-/dev/null}"'
+write_stub btrfs '
+if [[ $2 == "usage" ]]; then
+  printf "Device size: %s\nDevice allocated: %s\n" "${TEST_DEVICE_BYTES:-0}" "${TEST_ALLOCATED_BYTES:-0}"
+else
+  cat "${TEST_BTRFS_DF_FILE:-/dev/null}"
+fi'
 
 write_stub gum '
 printf "%s\n" "$*" >>"$GUM_MARKER"
@@ -190,12 +195,14 @@ export TEST_ROOT_FSTYPE=btrfs
 export TEST_ROOT_SOURCE=/dev/sda1
 export TEST_BTRFS_DF_FILE="$btrfs_df_file"
 export TEST_DEVICE_BYTES=$((500 * gib))
+export TEST_ALLOCATED_BYTES=$((500 * gib))
 
-# A 500 GiB device fully allocated to chunks: 494 GiB of data, 5 GiB of
+# A 500 GiB device fully allocated physically, including DUP copies.
+# Logical chunk totals alone can undercount allocation: 489 GiB of data, 5 GiB of
 # metadata with only 550 MiB headroom, 8 MiB of system groups. Unallocated is
 # under 1 GiB, df's answer is not consulted here, so give it a healthy value.
 printf '%s\n' \
-  "Data, single: total=$((494 * gib)), used=$((480 * gib))" \
+  "Data, single: total=$((489 * gib)), used=$((480 * gib))" \
   "System, DUP: total=8388608, used=16384" \
   "Metadata, DUP: total=$((5 * gib)), used=$((5 * gib - 550 * 1024 * 1024))" \
   "GlobalReserve, single: total=110968832, used=0" >"$btrfs_df_file"
@@ -212,7 +219,9 @@ set -e
 pass "a fully allocated btrfs root with no metadata headroom stops the update"
 
 rm -f "$snapshot_marker"
-output=$(TEST_AVAILABLE_BYTES=$((100 * gib)) run_update -y)
+status=0
+output=$(TEST_AVAILABLE_BYTES=$((100 * gib)) run_update -y) || status=$?
+(( status == 1 )) || fail "an update on a fully allocated btrfs root exits with failure"
 [[ $output == *"no unallocated device space"* ]] || fail "the update surfaces the btrfs allocation failure"
 [[ ! -f $snapshot_marker ]] || fail "an update on a fully allocated btrfs root stops before snapshotting"
 pass "a whole update stops on a fully allocated btrfs root"
@@ -232,7 +241,7 @@ pass "unallocated device space keeps the update going"
 # still headroom on the boundary.
 export TEST_DEVICE_BYTES=$((500 * gib))
 printf '%s\n' \
-  "Data, single: total=$((494 * gib)), used=$((480 * gib))" \
+  "Data, single: total=$((489 * gib)), used=$((480 * gib))" \
   "System, DUP: total=8388608, used=16384" \
   "Metadata, DUP: total=$((5 * gib)), used=$((4 * gib))" \
   "GlobalReserve, single: total=110968832, used=0" >"$btrfs_df_file"
@@ -255,4 +264,4 @@ set -e
 (( status == 0 )) || fail "chunk accounting beyond the visible device does not block"
 pass "unmodellable chunk accounting keeps the update going"
 
-unset TEST_ROOT_FSTYPE TEST_ROOT_SOURCE TEST_DEVICE_BYTES TEST_BTRFS_DF_FILE
+unset TEST_ROOT_FSTYPE TEST_ROOT_SOURCE TEST_DEVICE_BYTES TEST_ALLOCATED_BYTES TEST_BTRFS_DF_FILE

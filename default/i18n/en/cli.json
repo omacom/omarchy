@@ -568,5 +568,9 @@
   "windowsVm.ramHeader": "How much RAM would you like to allocate to Windows VM?",
   "windowsVm.usernameHeader": "Enter Windows username:",
   "windowsVm.usernamePlaceholder": "Username (Press enter to use default: %1)",
-  "xbox.rebootNeeded": "Reboot needed to finish setup. Reboot now?"
+  "xbox.rebootNeeded": "Reboot needed to finish setup. Reboot now?",
+  "update.snapshotBootAdvice": "It looks like you are booted from a Btrfs snapshot. Reboot into the regular Omarchy entry, then update from there.",
+  "update.btrfsMetadataFull": "The btrfs root has almost no unallocated device space left, so no new metadata chunks can be created and the update can fail with ENOSPC even though df still shows space free.",
+  "update.btrfsReclaim": "Reclaim partly-used data chunks with: sudo btrfs balance start -dusage=50 /",
+  "snapshot.limineSyncFailed": "Snapshot created, but limine-snapper-sync could not add it to the boot menu. Check journalctl -t limine-snapper-sync."
 }

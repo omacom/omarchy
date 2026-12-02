@@ -101,7 +101,7 @@ create)
   elif sudo limine-snapper-sync; then
     echo "Snapshots can be selected during boot."
   else
-    echo -e "\e[33mSnapshot created, but limine-snapper-sync could not add it to the boot menu. Check journalctl -t limine-snapper-sync.\e[0m" >&2
+    echo -e "\e[33m$(omarchy-i18n snapshot.limineSyncFailed)\e[0m" >&2
   fi
   ;;
 list)
