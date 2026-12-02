@@ -75,12 +75,12 @@ const copies = [row(internal, 'eDP-1'), row(external, 'DP-1')]
 // A panel's requested output can differ from the effective QsWindow screen.
 // Slot 3 on the laptop must dispatch to the laptop, even if both Qt's screen
 // and compositor focus point to the external display.
-const barQml = fs.readFileSync(root + '/shell/plugins/bar/Bar.qml', 'utf8')
+const workspacesBarQml = fs.readFileSync(root + '/shell/plugins/bar/Bar.qml', 'utf8')
 const workspacesQml = fs.readFileSync(root + '/shell/plugins/bar/widgets/Workspaces.qml', 'utf8')
 const laptopScreen = { name: 'eDP-1' }
 const externalScreen = { name: 'DP-1' }
 const workspaceWidget = { barScreen: null, QsWindow: { window: { screen: externalScreen } } }
-const injectProps = new Function('activeItem', 'firstParty', 'host', 'Qt', barQml.match(/function injectProps\(\) \{([\s\S]*?)\n    \}/)[1])
+const injectProps = new Function('activeItem', 'firstParty', 'host', 'Qt', workspacesBarQml.match(/function injectProps\(\) \{([\s\S]*?)\n    \}/)[1])
 injectProps(workspaceWidget, true, { owner: { window: { outputScreen: laptopScreen } } }, { binding: callback => callback() })
 const hyprland = {
   focusedMonitor: externalScreen,

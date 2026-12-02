@@ -659,11 +659,11 @@ BarWidget {
     // for the fade to actually finish. Switching to a different tray item
     // still resets immediately, from openTrayMenu() itself.
     onVisibleChanged: {
-      if (!visible && !root.trayMenuOpen) {
-        root.resetTrayMenu()
-        // Release the root opener too, so closed menus stop fetching layout updates.
-        root.activeTrayItem = null
-      }
+      // Wait until the popup has finished closing. resetTrayMenu() drops the
+      // active tray item (so a hidden menu stops fetching layouts) and the
+      // submenu stack together. Skipping this while a menu is still opening
+      // keeps a switch from tearing down the item it just assigned.
+      if (!visible && !root.trayMenuOpen) root.resetTrayMenu()
     }
     padding: Style.space(8)
     borderColor: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
