@@ -368,7 +368,8 @@ set_selected("some-backend")
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 local function binds(keys, command)
   for _, binding in ipairs(bindings) do
-    if binding[1] == keys and binding[3] == command then return true end
+    local action = binding[3]
+    if binding[1] == keys and (action == command or o.bind_commands[action] == command) then return action end
   end
 end
 assert(#bindings == 4, "any installed backend receives Alt + Space, Right Alt and Escape, and nothing else")
@@ -389,6 +390,23 @@ on_key(108, 0, 1)
 escape[3]()
 assert(ran[1] == "omarchy-dictation cancel" and #ran == 1, "Escape cancels a marked recording, with Right Alt held to dictate")
 assert(o.dictation_installed(), "personal dictation keys see the installed backend")
+local toggle = binds("ALT + SPACE", "omarchy-dictation toggle")
+assert(type(toggle) == "function", "Alt + Space runs a callback registered for the toggle command")
+local calls, previous_hl = {}, hl
+hl = {
+  dsp = {
+    send_key_state = function(event)
+      assert(event.mods == "ALT" and event.key == "code:50", "the synthetic tap is Alt + Left Shift")
+      return event.state
+    end,
+  },
+  dispatch = function(state) table.insert(calls, state) end,
+  exec_cmd = function(command) table.insert(calls, command) end,
+}
+toggle()
+hl = previous_hl
+assert(table.concat(calls, ",") == "down,up,omarchy-dictation toggle",
+  "Alt + Space taps Shift before toggling dictation")
 bindings, installed = {}, false
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 assert(#bindings == 0, "a selected backend that is not installed leaves application keys available")

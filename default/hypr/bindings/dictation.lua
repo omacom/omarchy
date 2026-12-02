@@ -26,7 +26,16 @@ function o.dictation_installed()
 end
 
 if o.dictation_installed() then
-  o.bind("ALT + SPACE", "Toggle dictation", "omarchy-dictation toggle")
+  local left_shift = "code:50"
+  local function toggle_dictation()
+    -- A Shift tap under the held Alt stops apps focusing their menu bar on its release.
+    hl.dispatch(hl.dsp.send_key_state({ mods = "ALT", key = left_shift, state = "down" }))
+    hl.dispatch(hl.dsp.send_key_state({ mods = "ALT", key = left_shift, state = "up" }))
+    hl.exec_cmd("omarchy-dictation toggle")
+  end
+
+  o.bind_commands[toggle_dictation] = "omarchy-dictation toggle"
+  o.bind("ALT + SPACE", "Toggle dictation", toggle_dictation)
   -- A modifier's mask changes between its press and release. Match the keysym
   -- independently of that mask.
   local hold = { ignore_mods = true }
