@@ -219,6 +219,39 @@ try {
   });
   assert.match(delayedAdded, /"delayed-game"/);
 
+  // Duplicate and delete endpoints enforce slug validation, isolate fork NAME saves, and never delete shipped games.
+  fs.writeFileSync(
+    path.join(demoDir, 'index.html'),
+    '<!doctype html><html><head><title>Demo Test v2</title></head><body><script>const NAME = \'demo-test\';</script></body></html>'
+  );
+  r = await req(shellUrl.port, 'POST', '/api/game/duplicate', {
+    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
+    Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+  }, JSON.stringify({ game: 'demo-test', name: 'demo-test-2' }));
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(r.body).game, 'demo-test-2');
+  const forkedHtml = fs.readFileSync(path.join(tmpHome, 'Games', 'vibes', 'demo-test-2', 'index.html'), 'utf8');
+  assert.match(forkedHtml, /const NAME = 'demo-test-2';/, 'forked game must receive its own NAME save namespace');
+
+  r = await req(shellUrl.port, 'POST', '/api/game/duplicate', {
+    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
+    Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+  }, JSON.stringify({ game: 'demo-test', name: '../escape' }));
+  assert.equal(r.status, 400);
+
+  r = await req(shellUrl.port, 'POST', '/api/game/delete', {
+    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
+    Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+  }, JSON.stringify({ game: 'demo-test-2' }));
+  assert.equal(r.status, 200);
+  assert.equal(fs.existsSync(path.join(tmpHome, 'Games', 'vibes', 'demo-test-2')), false);
+
+  r = await req(shellUrl.port, 'POST', '/api/game/delete', {
+    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
+    Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+  }, JSON.stringify({ game: 'checkmate' }));
+  assert.equal(r.status, 400, 'shipped games must never be deletable');
+
   // Music mute preference persists server-side across restarts (different shell ports).
   r = await req(shellUrl.port, 'POST', '/api/prefs', {
     Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
@@ -403,6 +436,86 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
   } finally {
     srv3.kill('SIGTERM');
     fs.rmSync(localRoot, { recursive: true, force: true });
+  }
+
+  // Unconfigured Pi (Omarchy's base package) and non-text/installing/removing local models
+  // must NOT count as available agents, while a configured Pi lists its models from `pi --list-models`
+  // and drops cached models once credentials are removed.
+  const piRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-pi-root-'));
+  const piBin = path.join(piRoot, 'bin');
+  const piHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-pi-home-'));
+  const piModelsFlag = path.join(piRoot, 'pi-models-ready');
+  fs.mkdirSync(piBin, { recursive: true });
+  fs.symlinkSync(path.join(root, 'default'), path.join(piRoot, 'default'));
+  fs.writeFileSync(path.join(piBin, 'omarchy-models'), `#!/bin/bash
+if [[ "$1" == "status" ]]; then
+  printf '{"models":{"flux-img":{"recipe":"flux-img","kind":"image","unit":"inactive"},"dl-text":{"recipe":"dl-text","kind":"text","unit":"installing"},"rm-text":{"recipe":"rm-text","kind":"text","unit":"removing"}}}\\n'
+fi
+`, { mode: 0o755 });
+  fs.writeFileSync(path.join(piBin, 'pi'), `#!/bin/bash
+if [[ "$1" == "--list-models" ]]; then
+  if [[ -f "${piModelsFlag}" ]]; then
+    printf 'provider  model       context  max-out  thinking  images\\n'
+    printf 'openai    gpt-5.4     272K     128K     yes       yes\\n'
+  else
+    printf 'No models available.\\n'
+  fi
+fi
+`, { mode: 0o755 });
+  const srv4 = spawn(
+    process.execPath,
+    [path.join(piRoot, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit', '--agent', 'local', '--model', 'host/paired-qwen'],
+    {
+      env: { OMARCHY_PATH: piRoot, HOME: piHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, PATH: piBin },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
+  let r4Line = '';
+  await new Promise((resolve, reject) => {
+    srv4.stdout.on('data', d => { r4Line += d; if (r4Line.includes('\n')) resolve(); });
+    srv4.on('exit', c => reject(new Error(`srv4 exited: ${c}`)));
+  });
+  try {
+    const r4 = JSON.parse(r4Line.trim());
+    const u4 = new URL(r4.shellOrigin);
+    const bp4 = new URL(r4.bootUrl).pathname + new URL(r4.bootUrl).search;
+    const boot4 = await req(u4.port, 'GET', bp4, { Host: u4.host });
+    assert.match(boot4.body, /"agents":\[\{"id":"local","label":"Local Model"\}\]/, '--agent local --model <paired> must preserve local on boot');
+    const c4 = String(boot4.headers['set-cookie'] || '').split(';')[0];
+    const t4 = boot4.body.match(/"token":"([0-9a-f]{64})"/)[1];
+    const h4 = { Host: u4.host, Cookie: c4, 'X-Vibes-Token': t4, 'Sec-Fetch-Site': 'same-origin' };
+    const postH4 = { ...h4, Origin: r4.shellOrigin, 'Content-Type': 'application/json' };
+
+    let res4 = await req(u4.port, 'GET', '/api/agents', h4);
+    assert.deepEqual(JSON.parse(res4.body).agents, [], 'unconfigured pi and image/installing/removing local models must yield no agents');
+
+    // Failing local overlay returns an explicit configuration error instead of falling through to bare pi.
+    res4 = await req(u4.port, 'POST', '/api/vibe', postH4, JSON.stringify({ newGame: true, prompt: 'pong', agent: 'local' }));
+    assert.equal(res4.status, 400);
+    assert.match(JSON.parse(res4.body).error, /Failed to configure local model/);
+
+    // Configured Pi with an empty model list yields [] (not cached), then populates once models appear.
+    const piAuthPath = path.join(piHome, '.pi', 'agent', 'auth.json');
+    fs.mkdirSync(path.dirname(piAuthPath), { recursive: true });
+    fs.writeFileSync(piAuthPath, JSON.stringify({ openai: { type: 'api_key', key: 'sk-test' } }));
+    res4 = await req(u4.port, 'GET', '/api/agents', h4);
+    assert.deepEqual(JSON.parse(res4.body).agents, [{ id: 'pi', label: 'Pi' }]);
+
+    res4 = await req(u4.port, 'GET', '/api/models?agent=pi', h4);
+    assert.deepEqual(JSON.parse(res4.body).models, [], 'empty pi --list-models output must return []');
+
+    fs.writeFileSync(piModelsFlag, '1');
+    res4 = await req(u4.port, 'GET', '/api/models?agent=pi', h4);
+    assert.deepEqual(JSON.parse(res4.body).models, [{ id: 'openai/gpt-5.4', label: 'openai/gpt-5.4' }]);
+
+    // Removing credentials immediately drops cached Pi models even without calling /api/agents first.
+    fs.unlinkSync(piAuthPath);
+    res4 = await req(u4.port, 'GET', '/api/models?agent=pi', h4);
+    assert.deepEqual(JSON.parse(res4.body).models, [], 'removing pi credentials must invalidate cached pi models');
+  } finally {
+    srv4.kill('SIGTERM');
+    fs.rmSync(piRoot, { recursive: true, force: true });
+    fs.rmSync(piHome, { recursive: true, force: true });
   }
 } finally {
   server.kill('SIGTERM');

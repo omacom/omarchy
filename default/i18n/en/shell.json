@@ -725,5 +725,8 @@
   "camera.title": "Camera",
   "camera.tooltipActive": "Camera active — click to tune image",
   "camera.warmth": "Warmth",
-  "wifiqr.showPassword": "Show password"
+  "wifiqr.showPassword": "Show password",
+  "dock.background": "Background",
+  "dock.backgroundClear": "Clear",
+  "dock.backgroundGlassy": "Glassy"
 }

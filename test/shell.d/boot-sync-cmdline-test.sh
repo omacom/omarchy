@@ -57,3 +57,31 @@ image=$(derive "$derived") || fail "an image is derived"
 [[ $(sed -n 's/^CMDLINE=//p' "$tmp/store/images/$image/manifest") == "$derived" ]] ||
   fail "the derived image carries the command line verbatim" "$(cat "$tmp/store/images/$image/manifest")"
 pass "a derived image's manifest carries its command line verbatim"
+
+# Secure Boot switches belong in the kernel half before --, leaving init
+# arguments after -- untouched and never expanding shell globs.
+with_sb() {
+  bash -c '
+    set -euo pipefail
+    source <(sed -n "/^SECURE_BOOT_SWITCHES=/p; /^cmdline_with_secure_boot() {/,/^}/p" "$1")
+    cd "$2"
+    cmdline_with_secure_boot "$3"
+  ' _ "$ROOT/bin/omarchy-boot-sync" "$tmp/glob" "$1"
+}
+
+mkdir -p "$tmp/glob"
+touch "$tmp/glob/a" "$tmp/glob/foo=expanded"
+expected_sb="lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1"
+
+out=$(with_sb "root=UUID=1 rw lockdown=none iommu.passthrough=1 -- init-arg lockdown=keep")
+[[ $out == "root=UUID=1 rw $expected_sb -- init-arg lockdown=keep" ]] ||
+  fail "Secure Boot switches go before -- and leave init args intact" "$out"
+
+out=$(with_sb "")
+[[ $out == "$expected_sb" ]] ||
+  fail "empty command line emits Secure Boot switches without a leading space" "$out"
+
+out=$(with_sb "root=UUID=1 foo=* -- bar=?")
+[[ $out == "root=UUID=1 foo=* $expected_sb -- bar=?" ]] ||
+  fail "cmdline_with_secure_boot preserves glob characters verbatim" "$out"
+pass "cmdline_with_secure_boot inserts switches before -- without touching init args or expanding globs"
