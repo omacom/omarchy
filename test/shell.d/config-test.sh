@@ -515,4 +515,5 @@ jq -e '
   ([.bar.layout[]] | map(ids) | add | map(select(. == "omarchy.tailscale")) | length == 1)
 ' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null
 [[ -f $TMPDIR/home/.local/state/omarchy/restart-shell-called ]] || fail "shell refresh restarts shell"
+[[ -f $XDG_STATE_HOME/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "shell refresh blurs behind the default dock's backdrop"
 pass "shell refresh places optional service widgets when services are available"

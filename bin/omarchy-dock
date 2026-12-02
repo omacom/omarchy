@@ -139,9 +139,10 @@ sync_glass() {
   omarchy-restart-hyprctl
 }
 
+# A shell.json that never chose a backdrop has one; only an explicit off goes without.
 cmd_backdrop() {
   if (( $# == 0 )); then
-    jq -r 'if .dock.backdrop == true then "on" else "off" end' "$(source_file)"
+    jq -r 'if .dock.backdrop == false then "off" else "on" end' "$(source_file)"
     return
   fi
 

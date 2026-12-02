@@ -76,6 +76,7 @@
   },
   "dock": {
     "position": "bottom",
+    "backdrop": true,
     "pinned": [
       "folio",
       "omarchy-browser",

@@ -239,7 +239,7 @@ mkdir -p "$home/.config/omarchy"
 mock_bin="$TMPDIR/bin"
 mkdir -p "$mock_bin"
 printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-shell"
-cp "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl"
+printf '#!/bin/bash\necho "reload skip-replaced=${OMARCHY_RELOAD_SKIP_REPLACED:-}" >>"$HOME/hyprctl-reloads"\n' >"$mock_bin/omarchy-restart-hyprctl"
 chmod +x "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl"
 omarchy_dock() { HOME="$home" XDG_STATE_HOME="$home/state" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-dock "$@"; }
 
@@ -263,15 +263,47 @@ if omarchy_dock visibility sometimes 2>/dev/null; then
 fi
 omarchy_dock visibility first-app >/dev/null
 
-[[ $(omarchy_dock backdrop) == "off" ]] || fail "dock backdrop defaults to off"
-omarchy_dock backdrop on >/dev/null
-[[ $(omarchy_dock backdrop) == "on" ]] || fail "dock backdrop reads back"
-[[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "the backdrop turns on Hyprland's blur behind the dock, where Hyprland reads it"
+jq -e '.dock.backdrop == true' "$ROOT/config/omarchy/shell.json" >/dev/null || fail "the shipped dock has a backdrop"
+jq -e '.dock.backdrop == true' "$home/.config/omarchy/shell.json" >/dev/null ||
+  fail "a config written from the defaults keeps the backdrop" "$(cat "$home/.config/omarchy/shell.json")"
+forget_backdrop() { jq 'del(.dock.backdrop)' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"; }
+forget_backdrop
+[[ $(omarchy_dock backdrop) == "on" ]] || fail "a dock that never chose a backdrop has one"
+omarchy_dock backdrop off >/dev/null
+[[ $(omarchy_dock backdrop) == "off" ]] || fail "dock backdrop turns off and reads back"
 if omarchy_dock backdrop fog 2>/dev/null; then
   fail "dock backdrop rejects anything but on and off"
 fi
+omarchy_dock backdrop on >/dev/null
+[[ $(omarchy_dock backdrop) == "on" ]] || fail "dock backdrop turns on and reads back"
+[[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "the backdrop turns on Hyprland's blur behind the dock, where Hyprland reads it"
 omarchy_dock backdrop off >/dev/null
 [[ ! -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "turning the backdrop off turns the blur behind the dock off"
+
+run_backdrop_script() { HOME="$home" XDG_STATE_HOME="$home/state" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" "$@" bash -euo pipefail "$script" >/dev/null; }
+glass_flag="$home/state/omarchy/toggles/hypr/dock-glassy.lua"
+for script in "$ROOT/migrations/1796175558.sh" "$ROOT/install/user/dock.sh"; do
+  run_backdrop_script
+  [[ ! -f $glass_flag ]] || fail "${script#"$ROOT"/} leaves a backdrop that was turned off alone"
+  forget_backdrop
+  run_backdrop_script
+  [[ -f $glass_flag ]] || fail "${script#"$ROOT"/} blurs behind a dock that never chose a backdrop, where Hyprland reads it"
+  omarchy_dock backdrop off >/dev/null
+done
+script="$ROOT/migrations/1796175558.sh"
+forget_backdrop
+rm -f "$home/hyprctl-reloads"
+run_backdrop_script
+[[ $(cat "$home/hyprctl-reloads") == "reload skip-replaced=1" ]] || fail "updating reloads Hyprland once, past a replaced binary"
+rm -f "$home/hyprctl-reloads"
+run_backdrop_script
+[[ ! -f $home/hyprctl-reloads ]] || fail "updating does not reload Hyprland when the blur is already on"
+omarchy_dock backdrop off >/dev/null
+forget_backdrop
+rm -f "$home/hyprctl-reloads"
+run_backdrop_script env OMARCHY_UPGRADE_TO_QUATTRO_LIVE=1
+[[ -f $glass_flag && ! -f $home/hyprctl-reloads ]] || fail "the Quattro upgrade places the blur without reloading its half-swapped session"
+omarchy_dock backdrop off >/dev/null
 pass "dock visibility is set and read through omarchy-dock"
 
 default_pins=$(jq -r '.dock.pinned[]' "$ROOT/config/omarchy/shell.json" | paste -sd " ")

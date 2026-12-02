@@ -18,6 +18,10 @@ echo "Resetting Omarchy user configs to shipped defaults..."
 # Trailing dot copies dotfiles; the shell wouldn't glob them with /etc/skel/*.
 cp -af /etc/skel/. ~/
 
+# The shipped shell.json gives the dock a backdrop, and Hyprland blurs behind it
+# only once its toggle follows.
+omarchy-dock defaults
+
 omarchy-refresh-limine
 
 if omarchy-cmd-present omarchy-nvim-refresh; then
