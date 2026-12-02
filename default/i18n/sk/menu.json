@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Spúšťač hier RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1484,17 +1484,26 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Pozadie Docku"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Pozadie vypnuté"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Pozadie zapnuté"
-  },
   "update.bootloader": {
     "label": "Zabezpečený zavádzač",
     "description": "Prejsť na systemd-boot pre Secure Boot"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Pozadie Docku"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Priehľadný Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Sklenený Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatický Dock"
   }
 }
