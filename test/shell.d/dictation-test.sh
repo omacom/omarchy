@@ -529,7 +529,8 @@ local real_print = print
 print = function(message) table.insert(printed, message) end
 for _, invalid in ipairs({ "", "   ", "all\n", "CaTcHaLl", "ALT + all", "space\nspace\n", "space\r\n", "space\0",
   "space ", "ALT + SPACE", "alt+F8", "SUPER + Return", "CTRL + F8", "space,all", "ALT_R", "ISO_Level3_Shift",
-  "Escape", "escape\n", string.rep("a", 65) }) do
+  "Escape", "escape\n", "0xff1b", "0XFF1B\n", "0x0000ff1b", "0xffea", "0xfe03", "0x20", "U0020", "u20",
+  string.rep("a", 65) }) do
   printed = {}
   assert(not load_bindings(invalid, "superwhisper", true), "invalid opt-in creates no send bind")
   assert(#printed == 1 and printed[1]:find(defaults .. "dictation-send", 1, true),
@@ -577,6 +578,9 @@ assert(not send.enabled and #calls == 1 and calls[1] == "omarchy-dictation stop"
 
 send = assert(load_bindings("F8", "superwhisper", true))
 assert(send.keys == "F8" and send.opts.ignore_mods, "another keysym works under the hold's modifier")
+for _, named in ipairs({ "0", "u", "Uacute" }) do
+  assert(load_bindings(named .. "\n", "superwhisper", true), "a keysym name is not mistaken for a numeric keysym")
+end
 
 assert(not load_bindings("spcae\n", "superwhisper", true), "a keysym Hyprland rejects creates no send bind")
 assert(binds["Toggle dictation"] and binds["Cancel dictation"], "a rejected send keysym leaves Alt + Space and Escape bound")

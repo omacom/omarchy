@@ -58,7 +58,10 @@ local function send_chord()
   file:close()
   local key = line and #line <= SEND_KEY_MAX and line:gsub("\n$", ""):match("^[A-Za-z0-9][A-Za-z0-9_]*$")
   local upper = key and key:upper()
-  if not key or upper == "ALL" or upper == "CATCHALL" or upper == "ALT_R" or upper == "ISO_LEVEL3_SHIFT" or upper == "ESCAPE" then
+  -- Hyprland also resolves numeric keysyms, so 0xff1b would be Escape and U0020 Space under another name.
+  local numeric = upper and (upper:match("^0X") or upper:match("^U%x+$"))
+  if not key or numeric or upper == "ALL" or upper == "CATCHALL" or upper == "ALT_R" or upper == "ISO_LEVEL3_SHIFT"
+    or upper == "ESCAPE" then
     print("Ignoring " .. path .. ": expected one keysym such as space, got " .. string.format("%q", line or ""))
     return nil
   end
