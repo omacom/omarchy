@@ -83,39 +83,48 @@ webapp_profile_referenced() {
 }
 
 # Return 0 when Hyprland has an open web app window belonging to profile $1.
-# Root-URL windows carry `__-<profile>` (exact match). Path-URL windows carry
-# `__<path>-<profile>`, which is disambiguated against known profiles in $2
-# (longest suffix match wins) so an open `my-work` window never blocks `work`.
+# Web app window classes have the form `<browser>-<host>__<path>-<profile>`
+# (where <path> may itself start with or contain `-`). Disambiguate against
+# `"Default"` and every known profile on disk by longest `-<profile>` suffix so
+# an open `my-work` or `Default` window never blocks `work`, while dash-prefixed
+# paths like `https://example.com/-foo` in `work` still match `work`.
 webapp_profile_has_open_window() {
-  local slug=$1 data_dir=${2:-} known_json="[]" dir name
-  local -a known=()
+  local slug=$1 data_dir=${2:-} known_json="[]" dir browser_dir name
+  local webapps_root="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/webapps"
+  local -a known=("Default" "$slug")
+  local -a scan_dirs=()
   [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || return 1
 
-  known+=("$slug")
   if [[ -n $data_dir && -d $data_dir ]]; then
-    for dir in "$data_dir"/*/; do
-      [[ -d $dir ]] || continue
-      name=$(basename "$dir")
-      if webapp_profile_valid_slug "$name" && [[ $name != "$slug" ]] && [[ -f $dir/.omarchy-profile || -f $dir/Preferences ]]; then
-        known+=("$name")
+    scan_dirs+=("$data_dir")
+  fi
+  if [[ -d $webapps_root ]]; then
+    for browser_dir in "$webapps_root"/*/; do
+      [[ -d $browser_dir ]] || continue
+      browser_dir=${browser_dir%/}
+      if [[ $browser_dir != "${data_dir%/}" ]]; then
+        scan_dirs+=("$browser_dir")
       fi
     done
   fi
-  known_json=$(printf '%s\n' "${known[@]}" | jq -R . | jq -s 'sort_by(-(length))')
+
+  for browser_dir in "${scan_dirs[@]}"; do
+    for dir in "$browser_dir"/*/; do
+      [[ -d $dir ]] || continue
+      name=$(basename "$dir")
+      if webapp_profile_valid_slug "$name" && [[ -f $dir/.omarchy-profile || -f $dir/Preferences ]]; then
+        known+=("$name")
+      fi
+    done
+  done
+  known_json=$(printf '%s\n' "${known[@]}" | jq -R . | jq -s 'unique | sort_by(-(length))')
 
   hyprctl clients -j 2>/dev/null | jq -e \
     --arg slug "$slug" \
     --argjson known "$known_json" '
     any(.[]; (.class // "") as $c |
-      ($c | test("^(chrome|brave|msedge)-")) and (
-        if ($c | contains("__-")) then
-          ($c | split("__-")[1]) == $slug
-        elif ($c | contains("__")) then
-          (($known | map(select(. as $p | $c | endswith("-" + $p))) | first) // "") == $slug
-        else
-          false
-        end
-      )
+      ($c | test("^(chrome|brave|msedge)-.*__")) and
+      ((($known | map(select(. as $p | $c | endswith("-" + $p))) | first) // "") == $slug)
     )
   ' >/dev/null 2>&1
 }

@@ -421,21 +421,33 @@ pass "default profile transitions keep StartupWMClass aligned and protect active
 # Open window matching distinguishes `my-work` from `work` for both root and path URLs.
 cat >"$profile_stubs/hyprctl" <<'EOF'
 #!/bin/bash
-printf '[{"class":"chrome-example.com__-my-work"},{"class":"chrome-discord.com__channels_@me-my-work"}]\n'
+printf '%s\n' "${TEST_HYPRCTL_CLIENTS:?}"
 EOF
 chmod +x "$profile_stubs/hyprctl"
 
-OMARCHY_REMOVE_NOTIFY=false HYPRLAND_INSTANCE_SIGNATURE=test run_profile_cmd omarchy-webapp-profile remove work
+# A URL path beginning with `-` (e.g. https://example.com/-foo) in profile `work`
+# produces `chrome-example.com__-foo-work`, which must still block removing `work`.
+if TEST_HYPRCTL_CLIENTS='[{"class":"chrome-example.com__-foo-work"}]' \
+  HYPRLAND_INSTANCE_SIGNATURE=test run_profile_cmd omarchy-webapp-profile remove work >/dev/null 2>&1; then
+  fail "a dash-prefixed URL path in profile work still blocks removing work"
+fi
+
+# Open windows for `my-work` or `Default` (even when the URL path ends in `-work`)
+# must not block removing unused `work`.
+TEST_HYPRCTL_CLIENTS='[{"class":"chrome-example.com__-my-work"},{"class":"chrome-discord.com__channels_@me-my-work"},{"class":"chrome-example.com__-work-Default"}]' \
+  OMARCHY_REMOVE_NOTIFY=false HYPRLAND_INSTANCE_SIGNATURE=test run_profile_cmd omarchy-webapp-profile remove work
 [[ ! -d $expected_data/work ]] ||
-  fail "an open window for my-work must not block removing unused work"
-if HYPRLAND_INSTANCE_SIGNATURE=test run_profile_cmd omarchy-webapp-profile remove my-work >/dev/null 2>&1; then
+  fail "open windows for my-work or Default must not block removing unused work"
+if TEST_HYPRCTL_CLIENTS='[{"class":"chrome-example.com__-my-work"}]' \
+  HYPRLAND_INSTANCE_SIGNATURE=test run_profile_cmd omarchy-webapp-profile remove my-work >/dev/null 2>&1; then
   fail "an open window for my-work blocks removing my-work without --force"
 fi
-OMARCHY_REMOVE_NOTIFY=false HYPRLAND_INSTANCE_SIGNATURE=test run_profile_cmd omarchy-webapp-profile remove --force my-work
+TEST_HYPRCTL_CLIENTS='[{"class":"chrome-example.com__-my-work"}]' \
+  OMARCHY_REMOVE_NOTIFY=false HYPRLAND_INSTANCE_SIGNATURE=test run_profile_cmd omarchy-webapp-profile remove --force my-work
 [[ ! -d $expected_data/my-work ]] ||
   fail "profile remove --force overrides the open-window guard"
 rm -f "$profile_stubs/hyprctl"
-pass "open-window guard blocks only the matching profile and never unrelated hyphenated profiles"
+pass "open-window guard handles dash-prefixed paths, Default, and hyphenated profiles"
 
 run_profile_cmd omarchy-webapp-install --profile=shared "Docs Shared" "https://docs.google.com/" webapp >/dev/null
 run_profile_cmd omarchy-webapp-install --isolated "Notes Solo" "https://keep.google.com/" webapp >/dev/null
