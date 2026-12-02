@@ -13,10 +13,9 @@
 # The generic fix belongs in mkinitcpio's kms hook; this covers Omarchy installs
 # until it lands there.
 #
-# The MacBookPro16,1 is left out until someone tests it there. Its Radeon Pro
-# 5300M/5500M can hang once an accelerated session runs on it (#9609), and some
-# of those machines only reach a session today because amdgpu loses this race
-# and Hyprland renders on Intel. Loading apple-gmux early would end that.
+# The MacBookPro16,1 is left out here: fix-mbp16-1-gpu-order.sh loads
+# apple-gmux there together with i915 and apple_gmux.force_igd=1, which keeps
+# amdgpu off the panel (#9609).
 if omarchy-hw-apple-gmux && ! omarchy-hw-match "MacBookPro16,1"; then
   echo "Detected Apple gmux; loading apple-gmux from the initramfs"
 
