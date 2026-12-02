@@ -19,7 +19,7 @@ printf '%s\n' "$*" >>"$SHELL_CALLS"
 SH
 chmod +x "$stub_dir/omarchy-shell"
 
-usage="Usage: omarchy osd [-i|--icon <icon>] [-m|--message <text>] [-p|--progress <0-100>] [-d|--duration <ms>]"
+usage="Usage: omarchy osd [-i|--icon <icon>] [-m|--message <text>] [-p|--progress <percent>] [-d|--duration <ms>]"
 
 run_osd() {
   SHELL_CALLS="$calls" PATH="$stub_dir:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-osd" "$@"
@@ -66,14 +66,14 @@ for flag in -i --icon -m --message -p --progress -d --duration; do
 done
 pass "omarchy-osd rejects options with missing values before calling omarchy-shell"
 
-for bad_progress in "" 150 -1 abc 1000 00 000 050 0100 50.5; do
-  assert_invalid "Invalid --progress value: $bad_progress (expected a number from 0 to 100)" --progress "$bad_progress"
+for bad_progress in "" -1 -50 abc 00 000 050 0100 50.5 +50 2147483648 99999999999999999999; do
+  assert_invalid "Invalid --progress value: $bad_progress (expected a number from 0 to 2147483647)" --progress "$bad_progress"
 done
-assert_invalid "Invalid --progress value: 101 (expected a number from 0 to 100)" -p 101
-assert_invalid "Invalid --progress value:  (expected a number from 0 to 100)" --progress 50 --progress ""
+assert_invalid "Invalid --progress value: -1 (expected a number from 0 to 2147483647)" -p -1
+assert_invalid "Invalid --progress value:  (expected a number from 0 to 2147483647)" --progress 50 --progress ""
 pass "omarchy-osd rejects invalid --progress values before calling omarchy-shell"
 
-for bad_duration in "" -500 -1 abc 1.5 00 0500 2147483648 99999999999999999999; do
+for bad_duration in "" -500 -1 abc 1.5 +500 00 0500 2147483648 99999999999999999999; do
   assert_invalid "Invalid --duration value: $bad_duration (expected a number from 0 to 2147483647 ms)" --duration "$bad_duration"
 done
 assert_invalid "Invalid --duration value: -10 (expected a number from 0 to 2147483647 ms)" -d -10
@@ -82,7 +82,10 @@ pass "omarchy-osd rejects invalid --duration values before calling omarchy-shell
 
 assert_valid '{"icon":"","message":"","value":"0","progressText":"0%","max":"100","duration":""}' --progress 0
 assert_valid '{"icon":"","message":"","value":"100","progressText":"100%","max":"100","duration":""}' --progress 100
+assert_valid '{"icon":"volume-high","message":"","value":"125","progressText":"125%","max":"100","duration":""}' -i volume-high -p 125
+assert_valid '{"icon":"","message":"","value":"150","progressText":"150%","max":"100","duration":""}' --progress 150
+assert_valid '{"icon":"","message":"","value":"2147483647","progressText":"2147483647%","max":"100","duration":""}' --progress 2147483647
 assert_valid '{"icon":"","message":"","value":"","progressText":"","max":"100","duration":"0"}' --duration 0
 assert_valid '{"icon":"","message":"","value":"","progressText":"","max":"100","duration":"2147483647"}' --duration 2147483647
 assert_valid '{"icon":"brightness","message":"Display","value":"50","progressText":"50%","max":"100","duration":"2500"}' -i brightness -m Display -p 50 -d 2500
-pass "omarchy-osd forwards valid progress and duration boundary values to omarchy-shell"
+pass "omarchy-osd forwards valid progress (including boosted values) and duration boundary values to omarchy-shell"
