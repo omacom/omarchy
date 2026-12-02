@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Avto Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny rejimiga qayta yuklash",
+    "description": "Faqat Hyprland va terminal — xotira kam bo‘lganda yoki tizimga qaytish uchun. Uyquda ekran qulflanmaydi. omarchy system reboot tiny off buyrug‘igacha"
   }
 }

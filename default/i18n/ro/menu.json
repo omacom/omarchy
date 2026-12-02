@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock automat"
+  },
+  "system.tiny": {
+    "label": "Repornește în Tiny",
+    "description": "Doar Hyprland cu un terminal, pentru memorie puțină sau ca mod de revenire. Nimic nu se blochează la repaus. Până la omarchy system reboot tiny off"
   }
 }

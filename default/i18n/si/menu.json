@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "ස්වයංක්‍රීය Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny වෙත නැවත අරඹන්න",
+    "description": "අඩු මතකය සඳහා හෝ ආපසු ඇතුළු වීමට මාර්ගයක් ලෙස, ටර්මිනලය සමඟ Hyprland පමණක්. Sleep හිදී කිසිවක් අගුළු නොවැටේ. omarchy system reboot tiny off දක්වා"
   }
 }

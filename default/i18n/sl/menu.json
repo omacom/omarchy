@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Samodejni Dock"
+  },
+  "system.tiny": {
+    "label": "Znova zaženi v Tiny",
+    "description": "Samo Hyprland s terminalom, za malo pomnilnika ali kot pot nazaj. Med spanjem se nič ne zaklene. Do omarchy system reboot tiny off"
   }
 }

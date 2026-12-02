@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Автоматичен док"
+  },
+  "system.tiny": {
+    "label": "Рестартиране в Tiny",
+    "description": "Само Hyprland с терминал, за малко памет или като начин за връщане. При заспиване нищо не се заключва. До omarchy system reboot tiny off"
   }
 }

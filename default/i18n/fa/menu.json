@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock خودکار"
+  },
+  "system.tiny": {
+    "label": "راه‌اندازی مجدد در Tiny",
+    "description": "فقط Hyprland با یک ترمینال، برای حافظهٔ کم یا به‌عنوان راهی برای بازگشت. هنگام خواب هیچ‌چیز قفل نمی‌شود. تا omarchy system reboot tiny off"
   }
 }

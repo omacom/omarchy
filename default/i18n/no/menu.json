@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automatisk Dock"
+  },
+  "system.tiny": {
+    "label": "Omstart til Tiny",
+    "description": "Hyprland alene med en terminal, ved lite minne eller som en vei inn igjen. Ingenting låses ved hvile. Fram til omarchy system reboot tiny off"
   }
 }

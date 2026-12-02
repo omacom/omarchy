@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Duga Uathoibríoch"
+  },
+  "system.tiny": {
+    "label": "Atosaigh i Tiny",
+    "description": "Hyprland amháin le teirminéal, do chuimhne íseal nó mar shlí ar ais isteach. Ní ghlasálann aon rud ar chodladh. Go dtí omarchy system reboot tiny off"
   }
 }

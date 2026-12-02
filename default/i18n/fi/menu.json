@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automaattinen Dock"
+  },
+  "system.tiny": {
+    "label": "Käynnistä Tinyyn",
+    "description": "Vain Hyprland ja pääte – kevyeen muistinkäyttöön tai paluureitiksi. Ei lukitusta lepotilassa. Voimassa kunnes: omarchy system reboot tiny off"
   }
 }
