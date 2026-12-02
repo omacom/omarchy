@@ -104,9 +104,12 @@ resume_instance() {
       >/dev/null 2>&1 || true
 
     # A dictation bridge the old config started holds a reload in pclose forever (#20857). It blocks SIGTERM.
-    local pid
+    local pid uid="${runtime_dir##*/}"
     pid=$(instance_pid "$runtime_dir" "$signature") || pid=""
-    [[ $pid =~ ^[0-9]+$ ]] && pkill -KILL -P "$pid" -f '^([^ ]*/)?superwhisper shortcut-bridge$' >/dev/null 2>&1  || true
+    # Instance metadata is writable by the session user. Keep this root hook's signal within that UID.
+    if [[ $pid =~ ^[0-9]+$ && $uid =~ ^[0-9]+$ ]]; then
+      pkill -KILL -u "$uid" -U "$uid" -P "$pid" -f '^([^ ]*/)?superwhisper shortcut-bridge$' >/dev/null 2>&1 || true
+    fi
     hyprctl_instance "$runtime_dir" "$signature" reload >/dev/null 2>&1 || true
 
     hyprctl_instance "$runtime_dir" "$signature" eval \
