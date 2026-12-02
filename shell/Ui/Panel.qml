@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 
@@ -6,10 +7,17 @@ import qs.Commons as Commons
 // button plus a popup from one QML entry point; this base owns the shared
 // IPC-backed open/close lifecycle while implementations own button behavior,
 // keyboard navigation, and content.
+//
+// Panels can be mounted inside a bar (`bar !== null`, desktop popover mode) or
+// standalone via the shell panel loader (`bar === null`, `shell !== null`,
+// compact sheet mode). Use `panelForeground`, `panelFontFamily`, `panelUrgent`,
+// `effectiveShell`, and `runCommand()` so implementations work identically in
+// both modes.
 Item {
   id: root
 
   property QtObject bar: null
+  property var shell: null
   property string moduleName: ""
   property var settings: ({})
   property string ipcTarget: ""
@@ -19,9 +27,14 @@ Item {
   property bool popoutSwitchClosing: false
 
   readonly property bool opened: panelController.open
+  readonly property bool hasBar: bar !== null
+  readonly property var effectiveShell: bar && bar.shell ? bar.shell : shell
   readonly property color barForeground: bar ? bar.barForeground : Commons.Color.foreground
+  readonly property color panelForeground: bar ? bar.foreground : Commons.Color.popups.text
+  readonly property string panelFontFamily: bar ? bar.fontFamily : Style.font.family
+  readonly property color panelUrgent: bar ? bar.urgent : Commons.Color.urgent
 
-  function open() { panelController.show() }
+  function open(payload) { panelController.show() }
   function close() { panelController.hide() }
   function closeForPopoutSwitch() {
     popoutSwitchClosing = true
@@ -32,6 +45,16 @@ Item {
   function switchPanel(direction) {
     if (bar && typeof bar.switchPanelFrom === "function") return bar.switchPanelFrom(root, direction)
     return false
+  }
+  function runCommand(command) {
+    if (bar && typeof bar.run === "function") {
+      bar.run(command)
+      return true
+    }
+    var cmd = String(command || "").trim()
+    if (!cmd) return false
+    Quickshell.execDetached(["bash", "-c", cmd])
+    return true
   }
 
   // Read a single value from this panel's inline shell.json entry, with a

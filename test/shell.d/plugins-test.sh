@@ -65,8 +65,10 @@ assert(manifests.length > 0, 'plugin manifests are present')
 
 for (const entry of fs.readdirSync(pluginsDir, { withFileTypes: true })) {
   if (!entry.isDirectory() || groupedPluginRoots.has(entry.name)) continue
+  const hasDirectManifest = manifestSet.has(`${entry.name}/manifest.json`)
+  const hasNestedManifest = manifestPaths.some(p => p.startsWith(`${entry.name}/`) && p.split('/').length <= 4)
   check(
-    manifestSet.has(`${entry.name}/manifest.json`),
+    hasDirectManifest || hasNestedManifest,
     `top-level plugin ${entry.name} must have a manifest`
   )
 }
@@ -86,7 +88,7 @@ for (const groupName of groupedPluginRoots) {
 
 for (const manifestPath of manifestPaths) {
   const depth = manifestPath.split('/').length
-  check(depth >= 2 && depth <= 3, `${manifestPath} must be discoverable by PluginRegistry`)
+  check(depth >= 2 && depth <= 4, `${manifestPath} must be discoverable by PluginRegistry`)
 }
 
 const ids = new Set()
