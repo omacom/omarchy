@@ -328,6 +328,97 @@ for bad_case in \
 done
 pass "stale BootCurrent does not promote another ESP, the fallback loader, or missing loader variables"
 
+# An install beside an XBOOTLDR partition puts systemd-boot on Windows' ESP and
+# never takes the firmware's fallback path there, even where it is empty.
+new_esp
+rm -rf "$test_tmp/xbootldr"
+mkdir -p "$test_tmp/xbootldr"
+printf 'systemd-boot\n' >"$test_tmp/systemd-bootx64.efi"
+run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_XBOOTLDR=$1/xbootldr OMARCHY_BOOT_STORE=$STORE
+  eval "$(sed -n "/^set -euo pipefail\$/,/^die() {\$/p" "$ROOT/bin/omarchy-boot-switch" | sed "\$d")"
+  LOADER_SOURCE=$1/systemd-bootx64.efi
+  findmnt() { [[ $* == *FSTYPE* ]] && echo vfat || echo "dev${*: -1}"; }; stat() { echo btrfs; }; mountpoint() { return 1; }
+  omarchy-boot-backend() { echo systemd-boot; }; omarchy-boot-partitions() { [[ -z ${PARTITIONS_REFUSE:-} ]]; }
+  create_store() { :; }; adopt_cmdline() { :; }; systemctl() { :; }; systemd-detect-virt() { return 1; }
+  install_loader() { install -Dm644 "$LOADER_SOURCE" "$ESP/EFI/systemd/systemd-bootx64.efi"; }
+  omarchy-boot-rebuild() { :; }
+  omarchy-boot-sync() { echo "$*" >>"$STORE/sync"; }
+  install_fresh --no-efi-register' || fail "the install runs beside an XBOOTLDR partition"
+[[ ! -e $test_tmp/esp/EFI/BOOT ]] || fail "the fallback path on Windows' ESP stays untouched" "$(find "$test_tmp/esp")"
+grep -qx windows "$test_tmp/store/sync" || fail "the install shows Windows in the menu from the first boot" "$(cat "$test_tmp/store/sync")"
+pass "an install beside an XBOOTLDR partition leaves Windows' fallback loader path alone"
+
+# Another system's systemd-boot already on Windows' ESP is kept before the
+# install's loader and loader.conf replace it, once per installation.
+install_split() {
+  run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_XBOOTLDR=$1/xbootldr OMARCHY_BOOT_STORE=$STORE
+    eval "$(sed -n "/^set -euo pipefail\$/,/^die() {\$/p" "$ROOT/bin/omarchy-boot-switch" | sed "\$d")"
+    LOADER_SOURCE=$1/systemd-bootx64.efi
+    findmnt() { [[ $* == *FSTYPE* ]] && echo vfat || echo "dev${*: -1}"; }; stat() { echo btrfs; }; mountpoint() { return 1; }
+    omarchy-boot-backend() { echo systemd-boot; }; omarchy-boot-partitions() { [[ -z ${PARTITIONS_REFUSE:-} ]]; }
+    create_store() { :; }; adopt_cmdline() { :; }; systemctl() { :; }; systemd-detect-virt() { return 1; }
+    install_loader() {
+      install -Dm644 "$LOADER_SOURCE" "$ESP/EFI/systemd/systemd-bootx64.efi"
+      printf "# omarchy-boot-switch\ntimeout 0\n" >"$ESP/loader/loader.conf"
+    }
+    omarchy-boot-rebuild() { :; }; omarchy-boot-sync() { :; }
+    install_fresh --no-efi-register' >/dev/null
+}
+new_esp
+rm -rf "$test_tmp/xbootldr"
+mkdir -p "$test_tmp/xbootldr" "$test_tmp/esp/EFI/systemd" "$test_tmp/esp/loader"
+printf 'theirs\n' >"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi"
+printf 'default theirs\n' >"$test_tmp/esp/loader/loader.conf"
+install_split || fail "the install runs over another system's systemd-boot"
+[[ $(<"$test_tmp/store/backup/esp/systemd/systemd-bootx64.efi") == theirs && $(<"$test_tmp/store/backup/esp/loader.conf") == "default theirs" ]] ||
+  fail "another system's loader and loader.conf are kept" "$(find "$test_tmp/store")"
+# The same installation running again keeps the first backup, not its own files.
+install_split || fail "the install runs again in the same store"
+[[ $(<"$test_tmp/store/backup/esp/loader.conf") == "default theirs" ]] || fail "a second run doesn't back up the install's own loader.conf over the other system's"
+# Another Omarchy's loader.conf carries the same comment as this one's, but a
+# fresh store still keeps it: it's another installation's.
+rm -rf "$test_tmp/store"
+printf '# Written by omarchy-boot-switch\ndefault omarchy-89abcdef-linux.efi\n' >"$test_tmp/esp/loader/loader.conf"
+install_split || fail "the install runs over another Omarchy's systemd-boot"
+grep -qx 'default omarchy-89abcdef-linux.efi' "$test_tmp/store/backup/esp/loader.conf" ||
+  fail "another Omarchy installation's loader.conf is kept" "$(find "$test_tmp/store")"
+pass "an install over another system's systemd-boot on the ESP keeps it in the store, even another Omarchy's"
+
+# Windows' fallback is safe even where the layout reads as one ESP: an ESP with
+# Windows' boot manager on it never gets the firmware's fallback loader.
+new_esp
+mkdir -p "$test_tmp/esp/EFI/Microsoft/Boot"
+printf 'windows\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
+run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_STORE=$STORE
+  eval "$(sed -n "/^set -euo pipefail\$/,/^die() {\$/p" "$ROOT/bin/omarchy-boot-switch" | sed "\$d")"
+  LOADER_SOURCE=$1/systemd-bootx64.efi
+  findmnt() { [[ $* == *FSTYPE* ]] && echo vfat || echo "dev${*: -1}"; }; stat() { echo btrfs; }; mountpoint() { return 1; }
+  omarchy-boot-backend() { echo systemd-boot; }; omarchy-boot-partitions() { [[ -z ${PARTITIONS_REFUSE:-} ]]; }
+  create_store() { :; }; adopt_cmdline() { :; }; systemctl() { :; }; systemd-detect-virt() { return 1; }
+  install_loader() { :; }; omarchy-boot-rebuild() { :; }; omarchy-boot-sync() { :; }
+  install_fresh --no-efi-register' >/dev/null || fail "the install runs on an ESP with Windows on it"
+[[ ! -e $test_tmp/esp/EFI/BOOT ]] || fail "no fallback loader goes onto an ESP with Windows' boot manager" "$(find "$test_tmp/esp")"
+pass "an install never writes the fallback loader onto an ESP with Windows' boot manager, however the layout read"
+
+# The install writes nothing until omarchy-boot-partitions agrees the named
+# partitions are the ESP and the XBOOTLDR partition beside it.
+new_esp
+rm -rf "$test_tmp/xbootldr"
+mkdir -p "$test_tmp/xbootldr"
+status=0
+PARTITIONS_REFUSE=1 run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_XBOOTLDR=$1/xbootldr OMARCHY_BOOT_STORE=$STORE
+  eval "$(sed -n "/^set -euo pipefail\$/,/^die() {\$/p" "$ROOT/bin/omarchy-boot-switch" | sed "\$d")"
+  LOADER_SOURCE=$1/systemd-bootx64.efi
+  findmnt() { [[ $* == *FSTYPE* ]] && echo vfat || echo "dev${*: -1}"; }; stat() { echo btrfs; }; mountpoint() { return 1; }
+  omarchy-boot-backend() { echo systemd-boot; }
+  omarchy-boot-partitions() { echo "$*" >"$STORE/asked"; [[ -z ${PARTITIONS_REFUSE:-} ]]; }
+  create_store() { mkdir -p "$STORE"; }; adopt_cmdline() { :; }; systemctl() { :; }; systemd-detect-virt() { return 1; }
+  install_loader() { touch "$ESP/written"; }; omarchy-boot-rebuild() { :; }; omarchy-boot-sync() { :; }
+  install_fresh --no-efi-register' >/dev/null 2>&1 || status=$?
+((status != 0)) && [[ ! -e $test_tmp/esp/written ]] || fail "the install refuses before writing"
+[[ $(<"$test_tmp/store/asked") == "--expect $test_tmp/esp $test_tmp/xbootldr" ]] || fail "it asks about the partitions it was named" "$(cat "$test_tmp/store/asked")"
+pass "an install beside an XBOOTLDR partition writes nothing until the partitions named are the ones there"
+
 # register_trial keeps the original BootOrder first (Limine #1), appends the
 # trial entry once at the end so firmwares that ignore BootNext entries absent
 # from BootOrder still honour it, and leaves BootOrder untouched when empty.
