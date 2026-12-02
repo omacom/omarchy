@@ -774,6 +774,13 @@ install_fresh() {
   adopt_cmdline
   [[ -z $prefer ]] || state_set preferred "$prefer"
 
+  # Windows' ESP may already carry another system's systemd-boot: kept before
+  # ours replaces its loader and loader.conf.
+  if [[ -f $ESP/loader/loader.conf ]] && ! grep -q omarchy-boot-switch "$ESP/loader/loader.conf" ||
+    [[ ! -f $ESP/loader/loader.conf && -d $ESP/EFI/systemd ]]; then
+    backup_esp
+    say "Kept the systemd-boot already on $ESP in $STORE/backup/esp."
+  fi
   install_loader
   omarchy-boot-rebuild "${rebuild[@]}" || die "Building the boot images failed."
   omarchy-boot-sync verify || die "The boot images don't match the installed kernels."

@@ -50,11 +50,16 @@ pass "omarchy-boot-systemd marks a machine installed with systemd-boot"
 # MOUNTS and FSTAB list "mountpoint source fstype"; PARTTYPES "device type".
 cat >"$tmp/bin/findmnt" <<'SH'
 #!/bin/bash
-table=$MOUNTS
+table=$MOUNTS evaluate=0
 [[ $1 == -s ]] && table=$FSTAB
+[[ $2 == -e ]] && evaluate=1
 mountpoint=${@: -1}
 want=${*: -3:1}
-awk -v m="$mountpoint" -v want="$want" '$1 == m { print (want == "FSTYPE" ? $3 : $2 " " $3); found = 1 } END { exit !found }' "$table"
+# As findmnt -e does, a tag naming no device evaluates to an empty source.
+awk -v m="$mountpoint" -v want="$want" -v e="$evaluate" '$1 == m {
+  source = (e && $2 ~ /^UUID=/) ? "" : $2
+  print (want == "FSTYPE" ? $3 : want == "FSTYPE,SOURCE" ? $3 " " source : source " " $3); found = 1
+} END { exit !found }' "$table"
 SH
 cat >"$tmp/bin/lsblk" <<'SH'
 #!/bin/bash
@@ -68,7 +73,7 @@ partitions() {
   env PATH="$tmp/bin:$tmp/sys" MOUNTS="$tmp/mounts" FSTAB="$tmp/fstab" PARTTYPES="$tmp/parttypes" \
     "$ROOT/bin/omarchy-boot-partitions" | tr '\t' ' '
 }
-printf '/dev/esp c12a7328-f81f-11d2-ba4b-00a0c93ec93b\n/dev/xbootldr bc13c2ff-59e6-4262-a352-b275fd6f7172\n' >"$tmp/parttypes"
+printf '/dev/esp c12a7328-f81f-11d2-ba4b-00a0c93ec93b\n/dev/esp2 c12a7328-f81f-11d2-ba4b-00a0c93ec93b\n/dev/xbootldr bc13c2ff-59e6-4262-a352-b275fd6f7172\n' >"$tmp/parttypes"
 
 [[ $(partitions '/boot /dev/esp vfat' '') == "/boot /boot" ]] || fail "one ESP at /boot holds everything"
 [[ $(partitions '/efi /dev/esp vfat' '') == "/efi /efi" ]] || fail "one ESP at /efi holds everything"
@@ -78,4 +83,6 @@ printf '/dev/esp c12a7328-f81f-11d2-ba4b-00a0c93ec93b\n/dev/xbootldr bc13c2ff-59
   fail "an unmounted XBOOTLDR partition still holds the images"
 [[ $(partitions $'/efi /dev/esp vfat\n/boot /dev/esp2 vfat' '') == "/efi /efi" ]] ||
   fail "a /boot that isn't an XBOOTLDR partition holds no images"
+[[ $(partitions '/efi /dev/esp vfat' '/boot UUID=gone vfat') == "/efi /boot" ]] ||
+  fail "a /boot whose type can't be read never sends the images to the ESP at /efi"
 pass "omarchy-boot-partitions finds an XBOOTLDR partition beside the ESP, mounted or not"

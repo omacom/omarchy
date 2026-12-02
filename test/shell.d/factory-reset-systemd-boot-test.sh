@@ -230,6 +230,8 @@ printf 'UUID=R / btrfs subvol=/@ 0 0\nUUID=B /boot vfat umask=0077 0 2\nUUID=E /
   fail "the ESP is /efi and the XBOOTLDR partition /boot" "$(PARTTYPE=$xbootldr_type run_reset 'next_boot_partitions "$1/fstab-split"')"
 [[ $(PARTTYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b run_reset 'next_boot_partitions "$1/fstab-split"') == "UUID=E /efi " ]] ||
   fail "a /boot that isn't an XBOOTLDR partition holds no boot images"
+[[ $(PARTTYPE="" run_reset 'next_boot_partitions "$1/fstab-split"') == "UUID=E /efi /dev/disk/by-uuid/B" ]] ||
+  fail "a /boot whose type can't be read still holds the boot images, never Windows' ESP"
 printf 'UUID=R / btrfs subvol=/@ 0 0\nUUID=X /boot vfat umask=0077 0 2\n' >"$test_tmp/fstab-single"
 [[ $(run_reset 'next_boot_partitions "$1/fstab-single"') == "UUID=X /boot " ]] || fail "one ESP at /boot is the ESP"
 pass "the reset finds the ESP and an XBOOTLDR partition beside it in the factory root's fstab"

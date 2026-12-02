@@ -16,9 +16,15 @@ if [[ $(findmnt -n -o FSTYPE --mountpoint /efi 2>/dev/null) == "vfat" ]]; then
   esp=/efi
   # fstab answers while /boot isn't mounted, so the images never fall back onto
   # Windows' ESP; the writers then find /boot isn't the vfat they need.
-  read -r source fstype < <(findmnt -n -o SOURCE,FSTYPE --mountpoint /boot 2>/dev/null || findmnt -s -e -n -o SOURCE,FSTYPE --mountpoint /boot 2>/dev/null)
-  if [[ $fstype == "vfat" && $(lsblk -dno PARTTYPE "${source%%\[*}" 2>/dev/null) == "$XBOOTLDR_TYPE" ]]; then
-    boot=/boot
+  # The type first: findmnt -e prints an empty source for a device that isn't there.
+  read -r fstype source < <(findmnt -n -o FSTYPE,SOURCE --mountpoint /boot 2>/dev/null || findmnt -s -e -n -o FSTYPE,SOURCE --mountpoint /boot 2>/dev/null)
+  if [[ $fstype == "vfat" ]]; then
+    # A type that can't be read (no udev, a device not there yet) is no proof
+    # /boot is another ESP, and guessing one ESP would put the images on Windows'.
+    parttype=$(lsblk -dno PARTTYPE "${source%%\[*}" 2>/dev/null || true)
+    if [[ $parttype == "$XBOOTLDR_TYPE" || -z $parttype ]]; then
+      boot=/boot
+    fi
   fi
 fi
 printf '%s\t%s\n' "$esp" "${boot:-$esp}"

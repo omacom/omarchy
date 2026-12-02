@@ -345,3 +345,32 @@ run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_XBOOTLDR=$1/xbootldr OMARCHY_BOOT_STOR
 [[ ! -e $test_tmp/esp/EFI/BOOT ]] || fail "the fallback path on Windows' ESP stays untouched" "$(find "$test_tmp/esp")"
 grep -qx windows "$test_tmp/store/sync" || fail "the install shows Windows in the menu from the first boot" "$(cat "$test_tmp/store/sync")"
 pass "an install beside an XBOOTLDR partition leaves Windows' fallback loader path alone"
+
+# Another system's systemd-boot already on Windows' ESP is kept before the
+# install's loader and loader.conf replace it; Omarchy's own isn't.
+install_split() {
+  run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_XBOOTLDR=$1/xbootldr OMARCHY_BOOT_STORE=$STORE
+    eval "$(sed -n "/^set -euo pipefail\$/,/^die() {\$/p" "$ROOT/bin/omarchy-boot-switch" | sed "\$d")"
+    LOADER_SOURCE=$1/systemd-bootx64.efi
+    findmnt() { :; }; stat() { echo btrfs; }; mountpoint() { return 1; }
+    omarchy-boot-backend() { echo systemd-boot; }
+    create_store() { :; }; adopt_cmdline() { :; }; systemctl() { :; }; systemd-detect-virt() { return 1; }
+    install_loader() {
+      install -Dm644 "$LOADER_SOURCE" "$ESP/EFI/systemd/systemd-bootx64.efi"
+      printf "# omarchy-boot-switch\ntimeout 0\n" >"$ESP/loader/loader.conf"
+    }
+    omarchy-boot-rebuild() { :; }; omarchy-boot-sync() { :; }
+    install_fresh --no-efi-register' >/dev/null
+}
+new_esp
+rm -rf "$test_tmp/xbootldr"
+mkdir -p "$test_tmp/xbootldr" "$test_tmp/esp/EFI/systemd" "$test_tmp/esp/loader"
+printf 'theirs\n' >"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi"
+printf 'default theirs\n' >"$test_tmp/esp/loader/loader.conf"
+install_split || fail "the install runs over another system's systemd-boot"
+[[ $(<"$test_tmp/store/backup/esp/systemd/systemd-bootx64.efi") == theirs && $(<"$test_tmp/store/backup/esp/loader.conf") == "default theirs" ]] ||
+  fail "another system's loader and loader.conf are kept" "$(find "$test_tmp/store")"
+rm -rf "$test_tmp/store"
+install_split || fail "the install runs again over its own systemd-boot"
+[[ ! -e $test_tmp/store/backup/esp ]] || fail "Omarchy's own loader.conf isn't kept as another system's" "$(find "$test_tmp/store")"
+pass "an install over another system's systemd-boot on the ESP keeps it in the store"

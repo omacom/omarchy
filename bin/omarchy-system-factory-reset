@@ -703,12 +703,16 @@ fstab_device() {
 # The ESP a root's fstab mounts, /efi first, and the XBOOTLDR partition at /boot
 # beside one at /efi, as omarchy-boot-partitions decides on a running system.
 next_boot_partitions() {
-  local fstab="$1" esp_source esp_mount xbootldr=""
+  local fstab="$1" esp_source esp_mount xbootldr="" parttype
   read -r esp_source esp_mount < <(awk '$3 == "vfat" && $2 ~ /^\/(boot|efi)/ { print ($2 == "/efi" ? 0 : 1), $1, $2 }' "$fstab" |
     sort -s -n -k1,1 | cut -d' ' -f2- | sed -n 1p) || return 0
   if [[ $esp_mount == /efi ]]; then
-    xbootldr=$(fstab_device "$(awk '$3 == "vfat" && $2 == "/boot" { print $1; exit }' "$fstab")")
-    if [[ -z $xbootldr || $(lsblk -dno PARTTYPE "$xbootldr" 2>/dev/null) != bc13c2ff-59e6-4262-a352-b275fd6f7172 ]]; then
+    xbootldr=$(awk '$3 == "vfat" && $2 == "/boot" { print $1; exit }' "$fstab")
+    [[ -z $xbootldr ]] || xbootldr=$(fstab_device "$xbootldr")
+    # Only a type read as something else rules it out: an unreadable one would
+    # otherwise send the images to Windows' ESP.
+    parttype=$(lsblk -dno PARTTYPE "$xbootldr" 2>/dev/null || true)
+    if [[ -n $parttype && $parttype != bc13c2ff-59e6-4262-a352-b275fd6f7172 ]]; then
       xbootldr=""
     fi
   fi
