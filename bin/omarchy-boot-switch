@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Move this machine from the Limine boot loader to systemd-boot, the boot loader Secure Boot needs
-# omarchy:args=[--check] [--yes] | status | revert | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]
+# omarchy:args=[--available] [--check] [--yes] | status | revert | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]
 # omarchy:examples=omarchy-boot-switch --check | omarchy-boot-switch | omarchy-boot-switch status
 # omarchy:requires-sudo=true
 
@@ -23,8 +23,8 @@
 # confirm (run at every boot by omarchy-boot-confirm.service) moves trial to
 # promoted and promoted to active. revert puts Limine back up to active.
 #
-# Snapshots taken before the switch stay on disk but can't be booted from
-# systemd-boot: their roots expect Limine.
+# Snapshots taken before the switch can't be booted from systemd-boot: their
+# roots expect Limine. They are deleted when the switch finishes.
 #
 # install sets up a machine that never had Limine: the installer and a factory
 # reset run it inside the new root, with omarchy-boot-systemd installed and the
@@ -52,6 +52,8 @@ BOOT_DEFAULTS=${OMARCHY_PATH:-/usr/share/omarchy}/default/boot
 LOADER_GUID=4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
 TOP=/run/omarchy-boot/top
 MACHINE_ID_FILE=${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}
+BOOT_ID_FILE=${OMARCHY_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}
+SNAPSHOTS=/.snapshots
 
 die() {
   echo -e "\e[31m$*\e[0m" >&2
@@ -73,8 +75,9 @@ kv_set() {
   [[ -f $file ]] && { grep -v "^$key=" "$file" >"$tmp" || true; }
   printf '%s=%s\n' "$key" "$value" >>"$tmp"
   chmod 0644 "$tmp"
+  sync "$tmp" 2>/dev/null || true
   mv -f "$tmp" "$file"
-  sync -f "$file" 2>/dev/null || true
+  sync "$(dirname "$file")" 2>/dev/null || true
 }
 
 state_get() { kv_get "$STORE/state" "$1"; }
@@ -112,10 +115,19 @@ boot_order() {
   efibootmgr | sed -n 's/^BootOrder: //p'
 }
 
+esp_partuuid() {
+  local source partuuid
+  source=$(findmnt -n -o SOURCE --mountpoint "$ESP") || return 1
+  [[ -n $source ]] || return 1
+  partuuid=$(lsblk -no PARTUUID "$source") || return 1
+  [[ -n $partuuid ]] || return 1
+  printf '%s\n' "$partuuid"
+}
+
 # The NVRAM entry whose loader is on this ESP at the given path.
 boot_entry_for() {
   local path=$1 partuuid
-  partuuid=$(lsblk -no PARTUUID "$(findmnt -n -o SOURCE --mountpoint "$ESP")")
+  partuuid=$(esp_partuuid) || return 0
   # Through ENVIRON: awk -v would read the backslashes in the path as escapes.
   [[ -n $partuuid ]] || return 0
   # awk reads to the end: leaving early could kill efibootmgr with SIGPIPE,
@@ -129,6 +141,24 @@ boot_entry_for() {
 
 started_by_systemd_boot() {
   [[ $(efivar_string LoaderInfo) == systemd-boot* ]]
+}
+
+# True when systemd-boot reported running from this ESP at LOADER_PATH. Used in
+# trial and post-reboot promoted confirmation when firmware leaves BootCurrent
+# stale (observed as 0000 on Dell XPS 16 BIOS 1.12.0).
+started_our_loader() {
+  local partuuid loader_partuuid image expected
+  partuuid=$(esp_partuuid) || return 1
+  [[ $partuuid =~ ^[0-9a-fA-F-]+$ ]] || return 1
+  loader_partuuid=$(efivar_string LoaderDevicePartUUID)
+  image=$(efivar_string LoaderImageIdentifier)
+  [[ $image != */* ]] || return 1
+  image=${image#\\}
+  expected=${LOADER_PATH#\\}
+  image=${image//\\//}
+  expected=${expected//\\//}
+  # shellcheck disable=SC2053 # AGENTS.md keeps variables unquoted in [[ ]]; RHS values are glob-free
+  [[ ${loader_partuuid,,} == ${partuuid,,} && ${image,,} == ${expected,,} ]]
 }
 
 # --- preflight -----------------------------------------------------------------
@@ -189,7 +219,10 @@ esp_space_needed() {
   echo $(((kernels + 1) * uki_size + 32 * 1024 * 1024))
 }
 
-preflight() {
+# What the machine is, as opposed to what can be put right before it moves:
+# --available asks only this, without root, so the menu offers the switch
+# wherever it could ever happen and --check explains the rest.
+machine_fits() {
   if omarchy-hw-aarch64-apple; then
     problem "Apple Silicon boots through m1n1 and its own platform package, not Limine."
   elif ! omarchy-hw-x86 && ! omarchy-hw-aarch64; then
@@ -205,13 +238,29 @@ preflight() {
   esac
   omarchy-cmd-present limine-entry-tool || problem "This machine doesn't boot Limine through limine-entry-tool, which the switch starts from."
 
+  # A snapshot boot mounts / as an overlay; its btrfs root is still underneath.
   local fstype fsroot
   read -r fstype fsroot < <(findmnt -n -o FSTYPE,FSROOT --mountpoint /)
-  [[ $fstype == "btrfs" && $fsroot == /@ ]] || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
+  [[ $fstype == "btrfs" ]] || snapshot_boot || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
+}
+
+snapshot_boot() {
+  grep -qE '(^| )rootflags=([^ ]*,)?subvol=/?@/[.]snapshots/[0-9]+/snapshot( |,|$)' /proc/cmdline
+}
+
+preflight() {
+  machine_fits
+  local fstype fsroot
+  read -r fstype fsroot < <(findmnt -n -o FSTYPE,FSROOT --mountpoint /)
+  if snapshot_boot; then
+    problem "This boot is a snapshot. Start the live system to switch."
+  elif [[ $fstype == "btrfs" && $fsroot != /@ ]]; then
+    problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
+  fi
   [[ $(findmnt -n -o FSTYPE --mountpoint "$ESP") == "vfat" ]] || problem "The EFI system partition isn't mounted at $ESP."
   [[ -f /etc/snapper/configs/root ]] || problem "Snapper isn't set up, so there would be no snapshots to boot."
   [[ -f $LOADER_SOURCE ]] || problem "systemd-boot isn't installed ($LOADER_SOURCE)."
-  [[ ! -e /etc/omarchy/provisioning.key ]] || problem "Finish setting up the machine's owner first."
+  [[ ! -e ${OMARCHY_PROVISIONING_KEY:-/etc/omarchy/provisioning.key} ]] || problem "Finish setting up the machine's owner first."
   [[ ! -e /var/lib/pacman/db.lck ]] || problem "A package transaction is running."
 
   if ! grep -q 'omarchy-restore' /etc/mkinitcpio.conf.d/00-omarchy-hooks.conf 2>/dev/null; then
@@ -329,7 +378,12 @@ create_store() {
 
 convert_cmdline() {
   local file stem values
-  [[ -f $STORE/backup/kernel-cmdline ]] || cp -a /etc/kernel/cmdline "$STORE/backup/kernel-cmdline" 2>/dev/null || true
+  if [[ ! -f $STORE/backup/kernel-cmdline && -f /etc/kernel/cmdline ]]; then
+    cp -a /etc/kernel/cmdline "$STORE/backup/kernel-cmdline.new"
+    sync "$STORE/backup/kernel-cmdline.new"
+    mv -f "$STORE/backup/kernel-cmdline.new" "$STORE/backup/kernel-cmdline"
+    sync "$STORE/backup"
+  fi
 
   cmdline_values /etc/default/limine | paste -sd' ' - | tr -s ' ' | sed 's/^ //; s/ $//' >/etc/kernel/cmdline.new
   mv -f /etc/kernel/cmdline.new /etc/kernel/cmdline
@@ -375,6 +429,23 @@ install_loader() {
   if [[ ! -f $ESP/loader/loader.conf ]] || ! grep -q omarchy-boot-switch "$ESP/loader/loader.conf"; then
     cp "$BOOT_DEFAULTS/loader.conf" "$ESP/loader/loader.conf"
   fi
+  # Carry the saved boot splash colors onto systemd-boot's ESP so switching onto
+  # a different ESP than Limine used keeps the theme's splash colors. Best-effort
+  # so a cosmetic color copy never aborts installing the boot loader.
+  local splash_colors cred_tmp=""
+  if [[ -f /var/lib/omarchy/login/colors ]] &&
+    splash_colors=$(grep -E '^(background|foreground|accent|error)=#[0-9a-f]{6}$' /var/lib/omarchy/login/colors) &&
+    [[ -n $splash_colors ]]; then
+    if mkdir -p "$ESP/loader/credentials" &&
+      cred_tmp=$(mktemp "$ESP/loader/credentials/.omarchy-splash.cred.XXXXXX") &&
+      printf '%s\n' "$splash_colors" >"$cred_tmp" &&
+      { sync "$cred_tmp" 2>/dev/null || true; } &&
+      mv -f "$cred_tmp" "$ESP/loader/credentials/omarchy-splash.cred"; then
+      sync "$ESP/loader/credentials" 2>/dev/null || true
+    else
+      rm -f "${cred_tmp:-}"
+    fi
+  fi
 
   # kernel-install would publish UKIs of its own next to Omarchy's.
   mkdir -p /etc/kernel/install.d
@@ -392,6 +463,8 @@ backup_esp() {
   mkdir -p "$STORE/backup/esp"
   if [[ -d $ESP/EFI/systemd ]]; then cp -a "$ESP/EFI/systemd" "$STORE/backup/esp/systemd"; fi
   if [[ -f $ESP/loader/loader.conf ]]; then cp -a "$ESP/loader/loader.conf" "$STORE/backup/esp/loader.conf"; fi
+  find "$STORE/backup/esp" \( -type f -o -type d \) -exec sync {} +
+  sync "$STORE/backup"
   state_set esp_backed_up 1
 }
 
@@ -431,11 +504,14 @@ register_trial() {
   num=$(loader_entry) ||
     die "The firmware refused a new boot entry, or didn't keep it. Nothing that boots has changed; run omarchy-boot-switch revert to clean up."
   state_set loader_entry "$num"
-  # efibootmgr puts a new entry first. Until the trial has booted, the boot
-  # order stays the one the machine had, Limine first, also on a rerun after
-  # an interrupted one.
+  # efibootmgr puts a new entry first. Keep the machine's original boot order
+  # with Limine first, and append the trial entry at the end so firmwares that
+  # ignore BootNext entries absent from BootOrder still honour it.
   order=$(state_get boot_order)
-  [[ -n $order ]] && efibootmgr --quiet --bootorder "$order"
+  if [[ -n $order ]]; then
+    order=$(tr ',' '\n' <<<"$order" | awk -v n="$num" 'length($0) && ($0 "" != n "")' | paste -sd, -)
+    efibootmgr --quiet --bootorder "${order:+$order,}$num"
+  fi
   efibootmgr --quiet --bootnext "$num"
 }
 
@@ -475,16 +551,46 @@ live_root() {
   [[ $(findmnt -n -o FSROOT --mountpoint /) == /@ ]]
 }
 
+boot_id() {
+  [[ -r $BOOT_ID_FILE ]] || return 0
+  cat "$BOOT_ID_FILE"
+}
+
+# The "Omarchy Boot" entry first, the machine's other entries after it in their order.
+loader_first() {
+  efibootmgr --quiet --bootorder "$1$(boot_order | tr ',' '\n' | grep -vx "$1" | sed 's/^/,/' | tr -d '\n')"
+}
+
+# Rebuild an imported generic no-KMS initramfs in the background after the first
+# live boot so subsequent boots get autodetected early KMS without waiting for a
+# kernel update.
+schedule_prebuilt_rebuild() {
+  [[ -e $STORE/prebuilt-initramfs ]] || return 0
+  live_root || return 0
+  [[ ! -e ${OMARCHY_PROVISIONING_KEY:-/etc/omarchy/provisioning.key} ]] || return 0
+  systemd-run --quiet --no-block --collect \
+    --unit=omarchy-boot-prebuilt-rebuild \
+    --description="Rebuild pre-built initramfs for this machine" \
+    --property=Nice=10 \
+    --on-active=30s \
+    /usr/bin/omarchy-boot-rebuild --prebuilt 2>/dev/null || true
+}
+
 confirm() {
   [[ -f $STORE/state ]] || return 0
   local loader_entry current
   loader_entry=$(state_get loader_entry)
-  current=$(boot_current)
 
   case $(phase) in
   trial)
-    if started_by_systemd_boot && [[ $current == "$loader_entry" ]] && live_root && omarchy-boot-sync verify >/dev/null; then
-      efibootmgr --quiet --bootorder "$loader_entry$(boot_order | tr ',' '\n' | grep -vx "$loader_entry" | sed 's/^/,/' | tr -d '\n')"
+    local current_boot_id
+    current=$(boot_current)
+    if started_by_systemd_boot && [[ -n $loader_entry && -n $current ]] &&
+      { [[ $current == "$loader_entry" ]] || started_our_loader; } &&
+      live_root && omarchy-boot-sync verify >/dev/null; then
+      loader_first "$loader_entry"
+      current_boot_id=$(boot_id)
+      [[ -z $current_boot_id ]] || state_set trial_boot_id "$current_boot_id"
       state_set phase promoted
       notice trialUp
     elif ! started_by_systemd_boot; then
@@ -493,8 +599,22 @@ confirm() {
     fi
     ;;
   promoted)
-    if started_by_systemd_boot && [[ $current == "$loader_entry" ]] && live_root; then
+    local trial_boot_id current_boot_id
+    trial_boot_id=$(state_get trial_boot_id)
+    current_boot_id=$(boot_id)
+    # shellcheck disable=SC2053 # AGENTS.md keeps variables unquoted in [[ ]]; boot IDs are UUIDs
+    if [[ -n $trial_boot_id && $trial_boot_id == $current_boot_id ]]; then
+      return 0
+    fi
+    current=$(boot_current)
+    if started_by_systemd_boot && [[ -n $loader_entry && -n $current ]] &&
+      { [[ $current == "$loader_entry" ]] || { [[ -n $trial_boot_id && -n $current_boot_id ]] && started_our_loader; }; } &&
+      live_root; then
       finalize
+    elif ! started_by_systemd_boot && [[ -n $(state_get final_step) ]]; then
+      # The finish has begun removing Limine, so falling back to it can't hold.
+      loader_first "$loader_entry"
+      notice finishInterrupted
     elif ! started_by_systemd_boot; then
       efibootmgr --quiet --bootorder "$(state_get boot_order)"
       state_set phase trial-failed
@@ -508,6 +628,7 @@ confirm() {
     restored:*) notice restored "${result#restored: }" ;;
     failed:*) notice restoreFailed "${result#failed: }" ;;
     esac
+    schedule_prebuilt_rebuild
     ;;
   esac
 }
@@ -516,6 +637,23 @@ confirm() {
 # failure, when there is none.
 cached_package() {
   ls -t "$STORE"/packages/omarchy-boot-systemd-*.pkg.tar.* 2>/dev/null | grep -v '\.sig$' | sed -n 1p || true
+}
+
+# Snapshots without a boot image were taken while Limine booted the machine.
+# systemd-boot can't start them and they can't be restored, so they only hold
+# disk space. The recovery snapshot and any taken since are pinned and stay.
+drop_unbootable_snapshots() {
+  local dir number numbers=()
+  for dir in "$SNAPSHOTS"/*/; do
+    number=$(basename "$dir")
+    if [[ $number =~ ^[0-9]+$ && -d $dir/snapshot && ! -f $dir/omarchy-boot-image ]]; then
+      numbers+=("$number")
+    fi
+  done
+  if ((${#numbers[@]})); then
+    snapper -c root delete "${numbers[@]}" ||
+      echo "Could not delete the snapshots from before the switch: ${numbers[*]}" >&2
+  fi
 }
 
 finalize() {
@@ -559,6 +697,7 @@ finalize() {
   fi
 
   if [[ $step == "snapshot" ]]; then
+    drop_unbootable_snapshots
     rm -rf "$ESP/EFI/limine" "$ESP/limine.conf" "$ESP/limine.conf.old" "$ESP/limine.conf.bak" "$ESP/limine_history"
     # limine-snapper-sync's copies of boot files, per machine.
     rm -rf "$ESP/$(cat "$MACHINE_ID_FILE")/limine_history"
@@ -739,6 +878,10 @@ run_preflight() {
 }
 
 case ${1:-} in
+--available)
+  machine_fits
+  ((${#problems[@]} == 0))
+  ;;
 --check)
   if ((EUID != 0)); then exec sudo "$0" --check; fi
   run_preflight && say "This machine can move to systemd-boot."
@@ -792,8 +935,8 @@ machine starts) or from System > Snapshots, and restore it from there.
 
 The switch is careful about it: systemd-boot starts once on trial while Limine
 stays the fallback, and Limine is only removed after a second boot proves the
-firmware starts systemd-boot on its own. Snapshots taken before the switch stay
-on disk but can no longer be booted.
+firmware starts systemd-boot on its own. Snapshots taken before the switch can
+no longer be booted, so they are deleted once it finishes.
 
 EOF
     as_root "$0" --check || exit 1
@@ -806,7 +949,7 @@ EOF
   fi
   ;;
 *)
-  echo "Usage: omarchy-boot-switch [--check] [--yes] | status | revert | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]" >&2
+  echo "Usage: omarchy-boot-switch [--available] [--check] [--yes] | status | revert | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]" >&2
   exit 2
   ;;
 esac
