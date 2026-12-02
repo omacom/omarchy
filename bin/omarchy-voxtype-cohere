@@ -93,11 +93,21 @@ if [[ $action == "enable" ]]; then
     systemctl --user restart voxtype-cohere-vulkan.service || rollback_failed=1
   fi
   if (( voxtype_was_active )); then
+    if (( ! backend_was_active )); then
+      # The restored Wants can start Cohere again. Start the configured fallback
+      # explicitly for this recovery, then restore the drop-in for future starts.
+      printf '\n[Service]\nExecStart=\nExecStart=voxtype daemon\n' >>"$dropin" || rollback_failed=1
+      systemctl --user daemon-reload || rollback_failed=1
+    fi
     systemctl --user restart voxtype.service || rollback_failed=1
   fi
-  # The restored drop-in can start the backend as a dependency of Voxtype.
+  # The temporary fallback cannot select the backend this stop removes.
   if (( ! backend_was_active )); then
     systemctl --user stop voxtype-cohere-vulkan.service || rollback_failed=1
+  fi
+  if (( voxtype_was_active && ! backend_was_active )); then
+    restore_file "$dropin" "$dropin_backup" || rollback_failed=1
+    systemctl --user daemon-reload || rollback_failed=1
   fi
   if (( rollback_failed )); then
     echo "Cohere did not activate and the previous Voxtype setup could not be fully restored." >&2

@@ -63,6 +63,13 @@ case $name in
       if grep -q '^Wants=voxtype-cohere-vulkan.service$' "$dropin"; then
         : >"$XDG_RUNTIME_DIR/test-backend-active"
       fi
+      if [[ ${RESTORE_RESTART_FAILURE:-0} == 0 ]]; then
+        if grep -q '^ExecStart=voxtype daemon$' "$dropin"; then
+          voxtype daemon
+        else
+          HEALTH='{"ready":true,"backend":"vulkan","model":"cohere-transcribe-vulkan"}' omarchy-voxtype-daemon
+        fi
+      fi
       exit "${RESTORE_RESTART_FAILURE:-0}"
     fi
     if [[ $* == "--user stop voxtype-cohere-vulkan.service" ]]; then
@@ -146,6 +153,8 @@ for restore_status in 0 1; do
   if (( restore_status )); then
     [[ $output == *"could not be fully restored"* ]] || fail "a failed rollback restart is reported"
   else
+    rg -q '^voxtype daemon$' "$VOXTYPE_TEST_LOG" || fail "recovery selects the configured fallback before stopping Cohere"
+    if rg -q '^voxtype .*--whisper-mode remote' "$VOXTYPE_TEST_LOG"; then fail "recovery must not leave Voxtype on the stopped backend"; fi
     [[ $output == *"the previous Voxtype setup was restored"* ]] || fail "a successful rollback restart is reported"
   fi
 done
