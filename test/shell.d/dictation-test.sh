@@ -486,7 +486,7 @@ hl = {
     if keys == "spcae" then
       return nil
     end
-    local bind = { keys = keys, action = action, opts = opts, enabled = true }
+    local bind = { keys = keys, action = action, opts = opts, enabled = true, command = o.bind_commands[action] }
     function bind:set_enabled(enabled)
       self.enabled = enabled
     end
@@ -546,7 +546,7 @@ local send = assert(load_bindings("space\n", "superwhisper", true))
 assert(send.keys == "space" and send.opts.ignore_mods and not send.opts.non_consuming,
   "the bare send key consumes Space even with Right Alt held")
 assert(not send.enabled, "Space starts disabled on config load")
-assert(o.bind_commands[send.action] == "omarchy-dictation submit", "the keybindings menu sees the submit command")
+assert(send.command == "omarchy-dictation submit", "the keybindings menu sees the submit command during hl.bind")
 local toggle = binds["Toggle dictation"]
 local press = binds["Start dictation (push-to-talk)"]
 local release = binds["Stop dictation (push-to-talk)"]
@@ -583,6 +583,9 @@ for _, named in ipairs({ "0", "u", "Uacute" }) do
 end
 
 assert(not load_bindings("spcae\n", "superwhisper", true), "a keysym Hyprland rejects creates no send bind")
+for _, cmd in pairs(o.bind_commands) do
+  assert(cmd ~= "omarchy-dictation submit", "a rejected send keysym leaves no stale submit command mapping")
+end
 assert(binds["Toggle dictation"] and binds["Cancel dictation"], "a rejected send keysym leaves Alt + Space and Escape bound")
 binds["Start dictation (push-to-talk)"].action()
 assert(calls[#calls] == "omarchy-dictation start", "a rejected send keysym leaves push-to-talk working")

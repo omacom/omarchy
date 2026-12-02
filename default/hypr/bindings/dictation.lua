@@ -93,10 +93,11 @@ if o.dictation_installed() then
     local function send_action()
       hl.exec_cmd(submit)
     end
+    -- Register before hl.bind so the keybindings menu sees the command during config scan.
+    o.bind_commands[send_action] = submit
     -- Hyprland reports an unknown keysym and returns no bind.
     local send_bind = hl.bind(send_key, send_action, { description = "Submit dictation", ignore_mods = true })
     if send_bind then
-      o.bind_commands[send_action] = submit
       send_bind:set_enabled(false)
 
       local sends_with_space = send_key:upper() == "SPACE"
@@ -109,6 +110,8 @@ if o.dictation_installed() then
           space_held = false
         end
       end
+    else
+      o.bind_commands[send_action] = nil
     end
   end
 
