@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Tło Docka"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Tło wyłączone"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Tło włączone"
-  },
   "update.bootloader": {
     "label": "Bezpieczny bootloader",
     "description": "Przejdź na systemd-boot, aby używać Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Tło Docka"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Przezroczysty Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Szklisty Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatyczny Dock"
+  },
+  "system.tiny": {
+    "label": "Restart do Tiny",
+    "description": "Sam Hyprland z terminalem, przy małej pamięci lub jako awaryjny powrót. Bez blokady po uśpieniu. Do czasu: omarchy system reboot tiny off"
   }
 }

@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Cúlra an Duga"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Cúlra As"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Cúlra Ar"
-  },
   "update.bootloader": {
     "label": "Lódálaí Tosaithe Slán",
     "description": "Aistrigh go systemd-boot le haghaidh Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Cúlra an Duga"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Duga Soiléir"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Duga Gloineach"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Duga Uathoibríoch"
+  },
+  "system.tiny": {
+    "label": "Atosaigh i Tiny",
+    "description": "Hyprland amháin le teirminéal, do chuimhne íseal nó mar shlí ar ais isteach. Ní ghlasálann aon rud ar chodladh. Go dtí omarchy system reboot tiny off"
   }
 }

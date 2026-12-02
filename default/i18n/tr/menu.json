@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock Arka Planı"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Arka Plan Kapalı"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Arka Plan Açık"
-  },
   "update.bootloader": {
     "label": "Güvenli Önyükleyici",
     "description": "Secure Boot için systemd-boot'a geçin"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock Arka Planı"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Şeffaf Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Camsı Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Otomatik Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny ile Yeniden Başlat",
+    "description": "Az bellek olduğunda veya sisteme geri dönmek için, yalnızca Hyprland ve bir terminal. Uyku moduna geçildiğinde hiçbir şey kilitlenmez. omarchy system reboot tiny off komutuna kadar."
   }
 }

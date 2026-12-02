@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock-bakgrunn"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Bakgrunn av"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Bakgrunn på"
-  },
   "update.bootloader": {
     "label": "Sikker oppstartslaster",
     "description": "Bytt til systemd-boot for Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock-bakgrunn"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Gjennomsiktig Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glassaktig Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatisk Dock"
+  },
+  "system.tiny": {
+    "label": "Omstart til Tiny",
+    "description": "Hyprland alene med en terminal, ved lite minne eller som en vei inn igjen. Ingenting låses ved hvile. Fram til omarchy system reboot tiny off"
   }
 }

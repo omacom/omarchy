@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock fonas"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Fonas išjungtas"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Fonas įjungtas"
-  },
   "update.bootloader": {
     "label": "Saugus įkroviklis",
     "description": "Pereiti prie systemd-boot dėl Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock fonas"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Skaidrus Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Stiklinis Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatinis Dock"
+  },
+  "system.tiny": {
+    "label": "Perkrauti į Tiny",
+    "description": "Tik Hyprland su terminalu, kai trūksta atminties arba kaip būdas grįžti. Miego režime niekas neužsirakina. Iki omarchy system reboot tiny off"
   }
 }

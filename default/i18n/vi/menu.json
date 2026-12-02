@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Nền Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Tắt nền"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Bật nền"
-  },
   "update.bootloader": {
     "label": "Bootloader an toàn",
     "description": "Chuyển sang systemd-boot để dùng Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Nền Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock trong suốt"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock kính mờ"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock tự động"
+  },
+  "system.tiny": {
+    "label": "Khởi động lại vào Tiny",
+    "description": "Chỉ Hyprland với một terminal, cho máy ít bộ nhớ hoặc để vào lại hệ thống. Không khóa khi ngủ. Cho đến khi chạy omarchy system reboot tiny off"
   }
 }

@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock பின்னணி"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "பின்னணி முடக்கு"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "பின்னணி இயக்கு"
-  },
   "update.bootloader": {
     "label": "பாதுகாப்பான Bootloader",
     "description": "Secure Boot-க்காக systemd-boot-க்கு மாறவும்"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock பின்னணி"
+  },
+  "appearance.dock.background.clear": {
+    "label": "தெளிவான Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "கண்ணாடி Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "தானியங்கு Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny மறுதொடக்கம்",
+    "description": "குறைந்த நினைவகத்திற்கு அல்லது மீண்டும் உள்நுழைய, டெர்மினலுடன் Hyprland மட்டும். உறக்கத்தில் எதுவும் பூட்டாது. omarchy system reboot tiny off வரை"
   }
 }

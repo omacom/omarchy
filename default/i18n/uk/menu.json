@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Фон Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Фон вимкнено"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Фон увімкнено"
-  },
   "update.bootloader": {
     "label": "Безпечний завантажувач",
     "description": "Перейти на systemd-boot для Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Фон Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Прозорий Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Скляний Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Авто Dock"
+  },
+  "system.tiny": {
+    "label": "Перезавантажити в Tiny",
+    "description": "Тільки Hyprland і термінал — при малій пам’яті або як спосіб повернутися. Під час сну нічого не блокується. До omarchy system reboot tiny off"
   }
 }

@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock バックドロップ"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "バックドロップ オフ"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "バックドロップ オン"
-  },
   "update.bootloader": {
     "label": "セキュアブートローダー",
     "description": "Secure Boot のために systemd-boot へ移行"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock の背景"
+  },
+  "appearance.dock.background.clear": {
+    "label": "クリア Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "ガラス風 Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "自動 Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny で再起動",
+    "description": "ターミナル付きで Hyprland のみを起動します。メモリが少ないときや復旧用に。スリープではロックされません。omarchy system reboot tiny off を実行するまで有効です。"
   }
 }

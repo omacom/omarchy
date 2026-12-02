@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Позадина дока"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Искључи позадину"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Укључи позадину"
-  },
   "update.bootloader": {
     "label": "Безбедни покретач",
     "description": "Пређите на systemd-boot за Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Позадина дока"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Провидан док"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Стаклен док"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Аутоматски док"
+  },
+  "system.tiny": {
+    "label": "Поново покрени у Tiny",
+    "description": "Сам Hyprland са терминалом, за мало меморије или као пут назад. Ништа се не закључава при спавању. До omarchy system reboot tiny off"
   }
 }

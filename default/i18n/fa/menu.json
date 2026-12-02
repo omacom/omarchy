@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "پس‌زمینهٔ Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "پس‌زمینه خاموش"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "پس‌زمینه روشن"
-  },
   "update.bootloader": {
     "label": "بوت‌لودر امن",
     "description": "تغییر به systemd-boot برای Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "پس‌زمینه Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock شفاف"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock شیشه‌ای"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock خودکار"
+  },
+  "system.tiny": {
+    "label": "راه‌اندازی مجدد در Tiny",
+    "description": "فقط Hyprland با یک ترمینال، برای حافظهٔ کم یا به‌عنوان راهی برای بازگشت. هنگام خواب هیچ‌چیز قفل نمی‌شود. تا omarchy system reboot tiny off"
   }
 }

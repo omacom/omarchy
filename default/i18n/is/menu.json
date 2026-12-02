@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Bakgrunnur Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Bakgrunnur slökktur"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Bakgrunnur kveiktur"
-  },
   "update.bootloader": {
     "label": "Öruggur ræsistjóri",
     "description": "Skiptu yfir í systemd-boot fyrir Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Bakgrunnur Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Tært Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glerkennt Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Sjálfvirkt Dock"
+  },
+  "system.tiny": {
+    "label": "Endurræsa í Tiny",
+    "description": "Hyprland eitt sér með útstöð, fyrir lítið minni eða sem leið til baka inn. Ekkert læsist í svefni. Þar til omarchy system reboot tiny off"
   }
 }

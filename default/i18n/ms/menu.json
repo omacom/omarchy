@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Latar Belakang Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Latar Belakang Mati"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Latar Belakang Hidup"
-  },
   "update.bootloader": {
     "label": "Pemuat But Selamat",
     "description": "Beralih kepada systemd-boot untuk Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Latar Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock Jernih"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock Berkaca"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock Automatik"
+  },
+  "system.tiny": {
+    "label": "But Semula ke Tiny",
+    "description": "Hyprland sahaja dengan terminal, untuk memori rendah atau sebagai jalan masuk semula. Tiada kunci semasa tidur. Sehingga omarchy system reboot tiny off"
   }
 }

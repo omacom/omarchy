@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Фон на дока"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Фон изключен"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Фон включен"
-  },
   "update.bootloader": {
     "label": "Защитен буутлоудър",
     "description": "Преминаване към systemd-boot за Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Фон на дока"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Прозрачен док"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Стъклен док"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Автоматичен док"
+  },
+  "system.tiny": {
+    "label": "Рестартиране в Tiny",
+    "description": "Само Hyprland с терминал, за малко памет или като начин за връщане. При заспиване нищо не се заключва. До omarchy system reboot tiny off"
   }
 }
