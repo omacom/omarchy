@@ -42,8 +42,9 @@ fi
 
 # Deregister this home while the server and its credentials are still available.
 # Do not invoke an unrelated t3 from PATH or follow a symlinked data home.
-if [[ ! -L $t3_home && -d $t3_home/userdata && ! -L $t3_home/userdata ]]; then
-  if [[ ! -x $t3_home/bin/t3 ]] || ! timeout 20s "$t3_home/bin/t3" connect unlink --base-dir "$t3_home" </dev/null; then
+if [[ -d $t3_home/userdata ]]; then
+  if [[ -L $t3_home || -L $t3_home/userdata || ! -x $t3_home/bin/t3 ]] ||
+    ! timeout 20s "$t3_home/bin/t3" connect unlink --base-dir "$t3_home" </dev/null; then
     echo "Could not unlink T3 Connect. If this machine was linked, deregister it from your T3 Connect account." >&2
   fi
 fi

@@ -211,9 +211,14 @@ pass "T3 Code removal follows the manager's unit file and works without a CLI"
 seed_t3_service "$tmp_dir/home/.t3"
 mv "$HOME/.t3" "$tmp_dir/linked-t3-home"
 ln -s "$tmp_dir/linked-t3-home" "$HOME/.t3"
-"$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
+printf '#!/bin/bash\nprintf "linked-cli\\n" >>"$TEST_LOG"\n' >"$HOME/.t3/bin/t3"
+chmod +x "$HOME/.t3/bin/t3"
+"$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null 2>"$tmp_dir/t3-warning"
 [[ ! -e $TEST_T3_UNIT && ! -L $HOME/.t3 && -d $tmp_dir/linked-t3-home/runtime ]] ||
   fail "T3 Code removal stops a service using a symlinked home and keeps the link target"
+grep -q 'deregister it from your T3 Connect account' "$tmp_dir/t3-warning" &&
+  ! grep -qx 'linked-cli' "$TEST_LOG" ||
+  fail "T3 Code removal tells the user how to deregister without running the CLI in the linked home"
 pass "T3 Code removal stops a service using a symlinked home and keeps the link target"
 
 seed_t3_service "$tmp_dir/home/.t3"
