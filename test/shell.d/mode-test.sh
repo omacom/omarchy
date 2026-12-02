@@ -712,7 +712,7 @@ cpu_session
 write_user_preset lively $'animations=on\n'
 run_mode lively
 expect_eq "$T" "lively exit code" "$RC" "0"
-expect_eq "$T" "state animations" "$(jq -c .settings.animations "$STATE_FILE")" '{"prior":"default","applied":"on"}'
+expect_eq "$T" "state animations" "$(jq -c '.settings.animations | {prior, applied}' "$STATE_FILE")" '{"prior":"default","applied":"on"}'
 [[ -f $WITHOUT_GPU_FLAG ]] || fail "$T" "without-gpu flag missing after lively"
 [[ ! -e $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag exists after lively"
 run_mode off
@@ -729,7 +729,7 @@ T="turning animations off from the automatic state is undone exactly"
 cpu_session
 run_mode travel
 expect_eq "$T" "travel exit code" "$RC" "0"
-expect_eq "$T" "state animations" "$(jq -c .settings.animations "$STATE_FILE")" '{"prior":"default","applied":"off"}'
+expect_eq "$T" "state animations" "$(jq -c '.settings.animations | {prior, applied}' "$STATE_FILE")" '{"prior":"default","applied":"off"}'
 [[ ! -e $WITHOUT_GPU_FLAG ]] || fail "$T" "without-gpu flag exists after travel"
 [[ ! -e $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag exists after travel"
 run_mode status
@@ -769,7 +769,7 @@ else
   write_user_preset still $'animations=off\n'
   run_mode still
   expect_eq "$T" "still exit code" "$RC" "0"
-  expect_eq "$T" "state animations after still" "$(jq -c .settings.animations "$STATE_FILE")" '{"prior":"on-without-gpu","applied":"off"}'
+  expect_eq "$T" "state animations after still" "$(jq -c '.settings.animations | {prior, applied}' "$STATE_FILE")" '{"prior":"on-without-gpu","applied":"off"}'
   [[ -f $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag missing after still"
   [[ ! -e $WITHOUT_GPU_FLAG ]] || fail "$T" "without-gpu flag exists after still"
   chmod 555 "$HOME/.local/state/omarchy/toggles"
@@ -778,7 +778,7 @@ else
   expect_eq "$T" "first off exit code" "$RC" "1"
   [[ $ERR == *"could not restore animations"* ]] ||
     fail "$T" "stderr missing 'could not restore animations': $ERR"
-  expect_eq "$T" "state animations after first off" "$(jq -c .settings.animations "$STATE_FILE")" '{"prior":"on-without-gpu","applied":"on"}'
+  expect_eq "$T" "state animations after first off" "$(jq -c '.settings.animations | {prior, applied}' "$STATE_FILE")" '{"prior":"on-without-gpu","applied":"on"}'
   [[ ! -e $NO_ANIM_FLAG ]] || fail "$T" "no-animations flag still exists after first off"
   [[ ! -e $WITHOUT_GPU_FLAG ]] || fail "$T" "without-gpu flag exists after first off"
   run_mode off
@@ -809,7 +809,7 @@ omarchy-toggle animations-without-gpu on
 write_user_preset lively $'animations=on\n'
 run_mode lively
 expect_eq "$T" "case 2 lively exit code" "$RC" "0"
-expect_eq "$T" "case 2 state animations" "$(jq -c .settings.animations "$STATE_FILE")" '{"prior":"off-without-gpu","applied":"on"}'
+expect_eq "$T" "case 2 state animations" "$(jq -c '.settings.animations | {prior, applied}' "$STATE_FILE")" '{"prior":"off-without-gpu","applied":"on"}'
 run_mode off
 expect_eq "$T" "case 2 off exit code" "$RC" "0"
 [[ -f $NO_ANIM_FLAG ]] || fail "$T" "case 2 no-animations flag missing after off"
@@ -829,3 +829,28 @@ expect_eq "$T" "case 3 off exit code" "$RC" "0"
 [[ ! -e $WITHOUT_GPU_FLAG ]] || fail "$T" "case 3 without-gpu flag exists after off"
 [[ ! -e $STATE_FILE ]] || fail "$T" "case 3 state file still exists after off"
 pass "$T"
+
+# A persistent animation choice made during a no-op mode survives leaving it.
+reset_world
+cpu_session
+run_mode travel
+expect_eq "manual animation choice" "travel exit code" "$RC" "0"
+omarchy-toggle-animations off >/dev/null
+run_mode off
+expect_eq "manual animation choice" "off exit code" "$RC" "0"
+[[ -f $NO_ANIM_FLAG ]] || fail "manual animation choice survives leaving the mode"
+pass "manual animation choice survives leaving a no-op mode"
+
+# Temporary profiles never replace either saved power-source preference.
+reset_world
+mkdir -p "$HOME/.local/state/omarchy/powerprofiles"
+printf 'performance\n' >"$HOME/.local/state/omarchy/powerprofiles/ac"
+printf 'balanced\n' >"$HOME/.local/state/omarchy/powerprofiles/battery"
+run_mode travel
+expect_eq "temporary power profile" "travel exit code" "$RC" "0"
+printf 'balanced\n' >"$S/pp"
+run_mode off
+expect_eq "temporary power profile" "off exit code" "$RC" "0"
+expect_eq "temporary power profile" "saved ac" "$(<"$HOME/.local/state/omarchy/powerprofiles/ac")" "performance"
+expect_eq "temporary power profile" "saved battery" "$(<"$HOME/.local/state/omarchy/powerprofiles/battery")" "balanced"
+pass "power-source preferences survive a mode and unplugging"

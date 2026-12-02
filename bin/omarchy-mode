@@ -26,6 +26,7 @@ STATE_SINCE=""
 STATE_KEYS=()
 STATE_PRIORS=()
 STATE_APPLIEDS=()
+declare -A STATE_APPLIED_SNAPSHOTS=()
 declare -A OLD_INDEX=()
 RESTORE_KEPT_APPLIED=""
 
@@ -199,7 +200,10 @@ setting_write() {
       fi
       ;;
     power-profile)
-      omarchy-powerprofiles-set autodetect "$value" >/dev/null 2>&1
+      # Modes hold a temporary profile; saved AC/battery preferences belong to
+      # the user and must survive a power-source change while a mode is active.
+      powerprofilesctl set "$value" >/dev/null 2>&1 || return
+      omarchy-shell -q battery refreshPowerProfile >/dev/null 2>&1 || true
       ;;
     *) return 1 ;;
   esac
@@ -313,19 +317,21 @@ validate_state_raw() {
       and (.value | type == "object")
       and (.value.prior | no_ctrl)
       and (.value.applied | no_ctrl)
+      and ((.value.appliedSnapshot // "") | no_ctrl)
     ))
   ' <<<"$raw" >/dev/null 2>&1
 }
 
 parse_state_raw() {
   local raw="$1"
-  local key prior applied idx=0
+  local key prior applied applied_snapshot idx=0
 
   STATE_MODE=""
   STATE_SINCE=""
   STATE_KEYS=()
   STATE_PRIORS=()
   STATE_APPLIEDS=()
+  STATE_APPLIED_SNAPSHOTS=()
   OLD_INDEX=()
 
   {
@@ -333,10 +339,12 @@ parse_state_raw() {
     IFS= read -r -d '' STATE_SINCE
     while IFS= read -r -d '' key &&
       IFS= read -r -d '' prior &&
-      IFS= read -r -d '' applied; do
+      IFS= read -r -d '' applied &&
+      IFS= read -r -d '' applied_snapshot; do
       STATE_KEYS+=("$key")
       STATE_PRIORS+=("$prior")
       STATE_APPLIEDS+=("$applied")
+      STATE_APPLIED_SNAPSHOTS["$key"]="$applied_snapshot"
       if [[ -n $key ]]; then
         OLD_INDEX["$key"]=$idx
       fi
@@ -346,7 +354,7 @@ parse_state_raw() {
     jq -j '
       .mode, "\u0000",
       .since, "\u0000",
-      (.settings | to_entries[] | .key, "\u0000", .value.prior, "\u0000", .value.applied, "\u0000")
+      (.settings | to_entries[] | .key, "\u0000", .value.prior, "\u0000", .value.applied, "\u0000", (.value.appliedSnapshot // ""), "\u0000")
     ' <<<"$raw" 2>/dev/null
   )
 }
@@ -374,17 +382,25 @@ read_state_file() {
 }
 
 write_state() {
-  local mode="$1" since="$2"
+  local mode="$1" since="$2" key
+  local -a snapshots=()
   shift 2
+  for key in "${!STATE_APPLIED_SNAPSHOTS[@]}"; do
+    if [[ -n ${STATE_APPLIED_SNAPSHOTS[$key]} ]]; then
+      snapshots+=("$key" "${STATE_APPLIED_SNAPSHOTS[$key]}")
+    fi
+  done
+  local snapshots_json
+  snapshots_json=$(jq -cn '$ARGS.positional | . as $a | reduce range(0; length; 2) as $i ({}; .[$a[$i]] = $a[$i + 1])' --args "${snapshots[@]}") || return 1
 
   if ! {
-    jq -cn --arg mode "$mode" --arg since "$since" '
+    jq -cn --arg mode "$mode" --arg since "$since" --argjson snapshots "$snapshots_json" '
       ($ARGS.positional) as $a |
       {
         mode: $mode,
         since: $since,
         settings: (
-          reduce range(0; ($a | length); 3) as $i ({}; . + {($a[$i]): {prior: $a[$i + 1], applied: $a[$i + 2]}})
+          reduce range(0; ($a | length); 3) as $i ({}; . + {($a[$i]): {prior: $a[$i + 1], applied: $a[$i + 2]} + (if $snapshots[$a[$i]] then {appliedSnapshot: $snapshots[$a[$i]]} else {} end)})
         )
       }
     ' --args "$@" >"$STATE_TMP"
@@ -524,6 +540,10 @@ restore_entry() {
     return 1
   fi
 
+  if [[ -n ${STATE_APPLIED_SNAPSHOTS[$key]:-} && $snapshot != "${STATE_APPLIED_SNAPSHOTS[$key]}" ]]; then
+    return 0
+  fi
+
   if [[ $snapshot == $prior ]]; then
     return 0
   fi
@@ -534,6 +554,9 @@ restore_entry() {
     warn "could not restore $key"
     if after=$(setting_read "$key"); then
       RESTORE_KEPT_APPLIED="$after"
+      if [[ $key == "animations" ]]; then
+        STATE_APPLIED_SNAPSHOTS["$key"]=$(setting_snapshot "$key")
+      fi
     fi
     return 1
   fi
@@ -687,6 +710,7 @@ cmd_apply() {
   STATE_KEYS=()
   STATE_PRIORS=()
   STATE_APPLIEDS=()
+  STATE_APPLIED_SNAPSHOTS=()
   OLD_INDEX=()
 
   read_state_file
@@ -702,7 +726,8 @@ cmd_apply() {
       preset_class["$key"]="skip"
     elif [[ -n ${OLD_INDEX[$key]:-} ]]; then
       old_idx=${OLD_INDEX[$key]}
-      if [[ ${STATE_APPLIEDS[$old_idx]} == $current && ${STATE_APPLIEDS[$old_idx]} == ${PRESET_VALUES[$key]} ]]; then
+      if [[ ${STATE_APPLIEDS[$old_idx]} == $current && ${STATE_APPLIEDS[$old_idx]} == ${PRESET_VALUES[$key]} ]] &&
+        { [[ -z ${STATE_APPLIED_SNAPSHOTS[$key]:-} ]] || [[ $(setting_snapshot "$key") == "${STATE_APPLIED_SNAPSHOTS[$key]}" ]]; }; then
         preset_class["$key"]="carried"
         carried_keys["$key"]=1
         carried_count=$(( carried_count + 1 ))
@@ -745,6 +770,9 @@ cmd_apply() {
         warn "$key is still held by the previous mode, skipping"
       elif current=$(setting_read "$key") && snapshot=$(setting_snapshot "$key"); then
         prior="$snapshot"
+        if [[ $key == "animations" ]]; then
+          STATE_APPLIED_SNAPSHOTS["$key"]="$snapshot"
+        fi
         applied=${PRESET_VALUES[$key]}
         entry_idx=$(( ${#kept_entries[@]} + ${#new_entries[@]} ))
         new_entries+=("$key" "$prior" "$applied")
@@ -775,6 +803,13 @@ cmd_apply() {
           all_entries[$(( fresh_entry_indices[$i] + 2 ))]="$after"
         fi
       fi
+    fi
+  done
+
+  for key in "${fresh_keys[@]}"; do
+    if [[ $key == "animations" ]] && snapshot=$(setting_snapshot "$key"); then
+      STATE_APPLIED_SNAPSHOTS["$key"]="$snapshot"
+      write_failed=1
     fi
   done
 
