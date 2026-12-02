@@ -262,6 +262,7 @@
   "diskSpeedtest.read": "CITIRE",
   "diskSpeedtest.write": "SCRIERE",
   "dock.background": "Fundal",
+  "dock.backgroundAuto": "Automat",
   "dock.backgroundClear": "Transparent",
   "dock.backgroundGlassy": "Sticlos",
   "dock.keepInDock": "Păstrează în Dock",

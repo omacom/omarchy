@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Sklenený Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatický Dock"
   }
 }

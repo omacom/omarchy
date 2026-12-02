@@ -244,6 +244,7 @@
   "diskSpeedtest.read": "BACA",
   "diskSpeedtest.write": "TULIS",
   "dock.background": "Latar Belakang",
+  "dock.backgroundAuto": "Automatik",
   "dock.backgroundClear": "Jernih",
   "dock.backgroundGlassy": "Berkaca",
   "dock.keepInDock": "Kekalkan di Dock",

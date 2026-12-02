@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Stikla doks"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automātiskais doks"
   }
 }

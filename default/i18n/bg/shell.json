@@ -253,6 +253,7 @@
   "diskSpeedtest.read": "ЧЕТЕНЕ",
   "diskSpeedtest.write": "ЗАПИС",
   "dock.background": "Фон",
+  "dock.backgroundAuto": "Автоматичен",
   "dock.backgroundClear": "Прозрачен",
   "dock.backgroundGlassy": "Стъклен",
   "dock.keepInDock": "Запази в дока",

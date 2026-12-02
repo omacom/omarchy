@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Dock شیشه‌ای"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock خودکار"
   }
 }

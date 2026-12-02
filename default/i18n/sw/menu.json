@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Dock ya Kioo"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock Otomatiki"
   }
 }

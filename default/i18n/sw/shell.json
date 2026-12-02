@@ -253,6 +253,7 @@
   "diskSpeedtest.read": "SOMA",
   "diskSpeedtest.write": "ANDIKA",
   "dock.background": "Usuli",
+  "dock.backgroundAuto": "Otomatiki",
   "dock.backgroundClear": "Wazi",
   "dock.backgroundGlassy": "Kioo",
   "dock.keepInDock": "Weka kwenye Dock",

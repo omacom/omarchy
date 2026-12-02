@@ -253,6 +253,7 @@
   "diskSpeedtest.read": "ΑΝΑΓΝΩΣΗ",
   "diskSpeedtest.write": "ΕΓΓΡΑΦΗ",
   "dock.background": "Φόντο",
+  "dock.backgroundAuto": "Αυτόματο",
   "dock.backgroundClear": "Διαφανές",
   "dock.backgroundGlassy": "Γυάλινο",
   "dock.keepInDock": "Διατήρηση στο Dock",

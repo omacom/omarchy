@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Duga Gloineach"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Duga Uathoibríoch"
   }
 }

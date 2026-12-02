@@ -262,6 +262,7 @@
   "diskSpeedtest.read": "SKAITYMAS",
   "diskSpeedtest.write": "RAŠYMAS",
   "dock.background": "Fonas",
+  "dock.backgroundAuto": "Automatinis",
   "dock.backgroundClear": "Skaidrus",
   "dock.backgroundGlassy": "Stiklinis",
   "dock.keepInDock": "Palikti Dock",

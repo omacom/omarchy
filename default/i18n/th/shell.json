@@ -244,6 +244,7 @@
   "diskSpeedtest.read": "อ่าน",
   "diskSpeedtest.write": "เขียน",
   "dock.background": "พื้นหลัง",
+  "dock.backgroundAuto": "อัตโนมัติ",
   "dock.backgroundClear": "โปร่งใส",
   "dock.backgroundGlassy": "แบบกระจก",
   "dock.keepInDock": "เก็บไว้ใน Dock",

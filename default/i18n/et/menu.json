@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Klaasjas dokk"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automaatne dokk"
   }
 }

@@ -1502,5 +1502,8 @@
   },
   "appearance.dock.background.glassy": {
     "label": "কাচের Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "স্বয়ংক্রিয় Dock"
   }
 }
