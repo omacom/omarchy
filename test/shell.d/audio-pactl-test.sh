@@ -156,6 +156,14 @@ debounce="$fallback/state/omarchy/runtime/omarchy-audio-output-volume-mute-toggl
 [[ -s $debounce && ! -L $debounce ]] || fail 'mute debounce stamp is kept in the private state dir'
 pass 'mute debounce stamp stays out of /tmp'
 
+printf '%s\n' "$((EPOCHSECONDS * 1000 + 60000))" >"$debounce"
+: >"$CALLS"
+env -u XDG_RUNTIME_DIR HOME="$fallback/home" XDG_STATE_HOME="$fallback/state" \
+  omarchy-audio-output-volume mute-toggle >/dev/null
+grep -q ' pactl set-sink-mute alsa_output.speakers toggle$' "$CALLS" ||
+  fail 'mute toggle ignores a saved stamp ahead of the current clock' "$(calls)"
+pass 'mute toggle ignores a saved stamp ahead of the current clock'
+
 : >"$CALLS"
 (
   eval "$(sed -n '/^app_streams() {/,/^}/p' "$ROOT/bin/omarchy-audio-tuning")"
