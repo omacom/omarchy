@@ -800,9 +800,10 @@ rebuild_next_boot() {
   [[ -z ${xbootldr_mnt:-} ]] || umount "$next$boot_mount"
 }
 
-# The factory root's default, written beside loader.conf before that root is
-# activated, so making it current takes only a rename: a nearly full ESP fails
-# the reset here, while this system still boots, never after the switch.
+# The factory root's default, written beside loader.conf and read back before
+# that root is activated, so making it current takes only a rename: a missing
+# default or a nearly full ESP fails the reset here, while this system still
+# boots, never after the switch.
 next_default() {
   echo "$ESP_MNT/loader/loader.conf.omarchy-reset"
 }
@@ -810,13 +811,20 @@ next_default() {
 stage_next_default() {
   local default images=${xbootldr_mnt:-$ESP_MNT}
   default=$(cat "$TOP_MNT/@omarchy-boot-next/pending-default" 2>/dev/null || true)
-  if [[ -z $default || ! -f $images/EFI/Linux/$default ]]; then
-    log "The factory system's boot default is missing; systemd-boot picks the first entry"
-    return 0
-  fi
+  [[ -n $default && -f $images/EFI/Linux/$default ]] ||
+    fail "the factory system's install left no boot default to stage (see $LOG_FILE)"
   { grep -v '^default ' "$ESP_MNT/loader/loader.conf" 2>/dev/null || true; echo "default $default"; } >"$(next_default)" &&
     sync "$(next_default)" ||
     fail "could not stage the factory system's boot default on the EFI system partition (is it full?)"
+  [[ $(grep -c '^default ' "$(next_default)") == 1 && $(sed -n 's/^default //p' "$(next_default)") == "$default" ]] ||
+    fail "the factory system's staged boot default didn't read back"
+  next_default_staged=1
+}
+
+# Part of activating the factory root: its default becomes loader.conf, on disk.
+activate_next_default() {
+  [[ ${next_default_staged:-0} == 1 ]] || return 0
+  mv -f "$(next_default)" "$ESP_MNT/loader/loader.conf" && sync "$ESP_MNT/loader"
 }
 
 # A factory root installed with systemd-boot gets a boot store of its own, which
@@ -872,17 +880,13 @@ commit_next_boot() {
   if [[ -n ${limine_entry:-} ]]; then
     commit_systemd_boot_return || true
   elif [[ -d $TOP_MNT/@omarchy-boot-next ]]; then
-    # The factory root is in place: its staged default becomes loader.conf,
-    # and only once that rename is on disk do the pending default and the old
-    # owner's images (on the ESP, or the XBOOTLDR partition beside it) go.
+    # The factory root and its default are in place (activate_next_default):
+    # the pending default and the old owner's images (on the ESP, or the
+    # XBOOTLDR partition beside it) go.
     local images=${xbootldr_mnt:-$ESP_MNT}
-    if [[ -f $(next_default) ]] && mv -f "$(next_default)" "$ESP_MNT/loader/loader.conf" && sync "$ESP_MNT/loader"; then
-      rm -f "$TOP_MNT/@omarchy-boot-next/pending-default"
-      if [[ ${esp_old_id:-} =~ ^[0-9a-f]{32}$ && $esp_old_id != "${esp_new_id:-}" ]]; then
-        rm -f "$images"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-*.efi
-      fi
-    else
-      log "The factory system's boot default didn't take; this system's boot images stay until it does"
+    rm -f "$TOP_MNT/@omarchy-boot-next/pending-default"
+    if [[ ${esp_old_id:-} =~ ^[0-9a-f]{32}$ && $esp_old_id != "${esp_new_id:-}" ]]; then
+      rm -f "$images"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-*.efi
     fi
   fi
   commit_esp_staging "$ESP_MNT" "${esp_old_id:-}" "${esp_new_id:-}" || true
@@ -993,6 +997,16 @@ stage_full_reset() {
     # Neither root is at @. Keep the staged one as well for recovery.
     swap_done=1
     fail "could not activate the factory system or put the current root back; from a live USB, mount the Btrfs top level, rename $old to @, and rebuild its boot files if it does not boot"
+  fi
+  # The factory root boots only with its default current, so that rename is
+  # part of activating it: failing, the old root goes back to @, and the cleanup
+  # puts its boot files, loader.conf included, back before anything is retired.
+  if ! activate_next_default; then
+    if mv "$top/@" "$next" && mv "$top/$old" "$top/@"; then
+      fail "could not make the factory system's boot default current; the current root is back at @ (see $LOG_FILE)"
+    fi
+    swap_done=1
+    fail "could not make the factory system's boot default current or put the current root back; from a live USB, mount the Btrfs top level, rename $old to @, and rebuild its boot files if it does not boot"
   fi
   # From here the old root is gone, so the reset's unlock must survive.
   reset_committed=1

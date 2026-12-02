@@ -276,14 +276,14 @@ split_reset() {
       # What omarchy-boot-switch install writes through the binds.
       printf "new\n" >"$ESP_MNT/EFI/systemd/systemd-bootx64.efi"
       printf "new\n" >"$xbootldr_mnt/EFI/Linux/omarchy-22222222-linux-omarchy-def.efi"
-      echo omarchy-22222222-linux-omarchy-def.efi >"$TOP_MNT/@omarchy-boot-next/pending-default"
+      [[ -n ${NO_DEFAULT:-} ]] || echo omarchy-22222222-linux-omarchy-def.efi >"$TOP_MNT/@omarchy-boot-next/pending-default"
     }
     rebuild_next_boot "$1/next"
     '"$1"
 }
 
 new_split
-split_reset 'commit_next_boot' || fail "the reset runs beside an XBOOTLDR partition"
+split_reset 'activate_next_default && commit_next_boot' || fail "the reset runs beside an XBOOTLDR partition"
 grep -qx "mount $test_tmp/dev/esp $test_tmp/esp" "$test_tmp/mounts.log" &&
   grep -qx "mount $test_tmp/dev/xbootldr $test_tmp/xbootldr" "$test_tmp/mounts.log" &&
   grep -qx "mount --bind $test_tmp/esp $test_tmp/next/efi" "$test_tmp/mounts.log" &&
@@ -324,12 +324,17 @@ chmod -R u+w "$test_tmp/esp-backup" 2>/dev/null || true
 ((status != 0)) && [[ -f $test_tmp/xbootldr/EFI/Linux/omarchy-11111111-linux-omarchy-abc.efi ]] ||
   fail "a default that can't be staged fails the reset before activation"
 new_split
-split_reset 'chmod 555 "$ESP_MNT/loader"; commit_next_boot; chmod 755 "$ESP_MNT/loader"' || fail "the commit runs when the rename fails"
-[[ -f $test_tmp/xbootldr/EFI/Linux/omarchy-11111111-linux-omarchy-abc.efi && -f $test_tmp/top/@omarchy-boot-next/pending-default ]] ||
-  fail "a default that didn't take keeps the old images and the pending default"
-[[ $(sed -n 's/^default //p' "$test_tmp/esp/loader/loader.conf") == omarchy-11111111-linux-omarchy-abc.efi ]] ||
-  fail "and loader.conf still boots this system"
-pass "the factory system's default is staged before activation, and the old images go only after it takes"
+status=0
+NO_DEFAULT=1 split_reset ':' 2>/dev/null || status=$?
+((status != 0)) && [[ ! -e $test_tmp/esp/loader/loader.conf.omarchy-reset ]] ||
+  fail "an install that left no default fails the reset before activation"
+chmod -R u+w "$test_tmp/esp-backup" 2>/dev/null || true
+new_split
+split_reset ':' || fail "staging runs"
+[[ -f $test_tmp/esp/loader/loader.conf.omarchy-reset && $(sed -n 's/^default //p' "$test_tmp/esp/loader/loader.conf") == omarchy-11111111-linux-omarchy-abc.efi &&
+  -f $test_tmp/xbootldr/EFI/Linux/omarchy-11111111-linux-omarchy-abc.efi ]] ||
+  fail "until activation, loader.conf and the images still boot this system"
+pass "the factory system's default is staged and read back before activation, or the reset fails"
 
 # A reset that fails before the switch puts both partitions back, and of
 # Windows' ESP only systemd-boot's files: a Windows file that changed meanwhile stays.
