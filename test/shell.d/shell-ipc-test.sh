@@ -86,7 +86,15 @@ qs_mode=invalid-payload shell_call -q osd show --help >"$stdout_file" 2>"$stderr
 (( status == 0 )) && [[ ! -s $stdout_file && ! -s $stderr_file ]] ||
   fail "quiet qs ipc exits 0 silently on malformed OSD JSON" \
     "status=$status stdout=$(<"$stdout_file") stderr=$(<"$stderr_file")"
-pass "qs ipc fails on malformed OSD JSON and stays silent under -q"
+qs_mode=invalid-payload shell_call osd state >"$stdout_file" 2>"$stderr_file" && status=0 || status=$?
+(( status == 0 )) && [[ $(<"$stdout_file") == "invalid payload: state" && ! -s $stderr_file ]] ||
+  fail "qs ipc preserves invalid-payload-prefixed replies for other osd methods" \
+    "status=$status stdout=$(<"$stdout_file") stderr=$(<"$stderr_file")"
+qs_mode=invalid-payload shell_call shell show --help >"$stdout_file" 2>"$stderr_file" && status=0 || status=$?
+(( status == 0 )) && [[ $(<"$stdout_file") == "invalid payload: --help" && ! -s $stderr_file ]] ||
+  fail "qs ipc preserves invalid-payload-prefixed replies for other IPC targets" \
+    "status=$status stdout=$(<"$stdout_file") stderr=$(<"$stderr_file")"
+pass "qs ipc fails only osd show on invalid payload replies and stays silent under -q"
 
 shell_call shell ping >/dev/null
 [[ $(<"$calls") == "ipc -n -p $root_dir/shell call -- shell ping" ]] ||
@@ -179,7 +187,15 @@ shell_call -q osd show --help >"$stdout_file" 2>"$stderr_file" && status=0 || st
 (( status == 0 )) && [[ ! -s $stdout_file && ! -s $stderr_file && ! -s $calls ]] ||
   fail "quiet socket IPC exits 0 silently on malformed OSD JSON" \
     "status=$status stdout=$(<"$stdout_file") stderr=$(<"$stderr_file") calls=$(<"$calls")"
-pass "socket IPC fails on malformed OSD JSON and stays silent under -q"
+shell_call osd state >"$stdout_file" 2>"$stderr_file" && status=0 || status=$?
+(( status == 0 )) && [[ $(<"$stdout_file") == "invalid payload: state" && ! -s $stderr_file && ! -s $calls ]] ||
+  fail "socket IPC preserves invalid-payload-prefixed replies for other osd methods" \
+    "status=$status stdout=$(<"$stdout_file") stderr=$(<"$stderr_file") calls=$(<"$calls")"
+shell_call shell show --help >"$stdout_file" 2>"$stderr_file" && status=0 || status=$?
+(( status == 0 )) && [[ $(<"$stdout_file") == "invalid payload: --help" && ! -s $stderr_file && ! -s $calls ]] ||
+  fail "socket IPC preserves invalid-payload-prefixed replies for other IPC targets" \
+    "status=$status stdout=$(<"$stdout_file") stderr=$(<"$stderr_file") calls=$(<"$calls")"
+pass "socket IPC fails only osd show on invalid payload replies and stays silent under -q"
 
 printf 'skip' >"$mode"
 output=$(shell_call nosuch ping)
