@@ -2,7 +2,7 @@
 
 The Omarchy ISO can install itself with nobody at the keyboard. If the installer finds a second drive labeled `cidata` carrying its configuration files, it copies them off, skips the setup wizard entirely, and reboots into the finished system on its own. No special ISO build, no extra boot menu entry — with no such drive attached, nothing changes and you get the normal wizard.
 
-This makes Omarchy great as a base image for disposable dev environments: create a VM in Proxmox or with Packer, boot it, walk away, SSH in. `cidata` is the cloud-init `NoCloud` label, so all the common virtualization tooling already knows how to attach such a drive.
+This makes Omarchy great as a base image for disposable dev environments: create a VM in Proxmox or with Packer, boot it, type the disk password once it restarts, SSH in. `cidata` is the cloud-init `NoCloud` label, so all the common virtualization tooling already knows how to attach such a drive.
 
 ## The configuration files
 
@@ -11,8 +11,7 @@ The files are exactly what the installer's own wizard writes, so the easiest way
 | File | Required | Purpose |
 |------|----------|---------|
 | `user_configuration.json` | Yes | Disk, hostname, timezone, keyboard |
-| `user_credentials.json` | Yes | Username and password hash |
-| `user_encrypt_installation.txt` | No | `true` when the configuration carries a `disk_encryption` block |
+| `user_credentials.json` | Yes | Username and password hash, and the LUKS passphrase |
 | `authorized_keys` | No | SSH public keys, one per line |
 | `tailscale_authkey` | No | Tailscale auth key for joining your tailnet on first boot |
 
@@ -58,4 +57,6 @@ The boot order lists the disk first on purpose: the empty disk falls through to 
 
 ## Two caveats
 
-Encrypted unattended installs aren't fully unattended — someone still has to type the LUKS passphrase at the first boot. And the `disk_encryption` block in `user_configuration.json` carries that passphrase in plaintext, so treat a cidata drive built from an encrypted install as the secret it is.
+Every install is encrypted, so unattended installs aren't fully unattended — someone still has to type the LUKS passphrase at every boot. A machine that must boot with nobody there can turn on [Passwordless login](48-security.md#passwordless-login) after its first boot. With `defer-provisioning`, the first boot unlocks itself for setup, and the password chosen there unlocks the drive from then on.
+
+The passphrase goes at the top level of `user_credentials.json` as `encryption_password` — archinstall reads it there, not from the `disk_encryption` block in `user_configuration.json` — so treat the cidata drive as the secret it is. Without the passphrase, unless provisioning is deferred, the install stops before it touches a disk.
