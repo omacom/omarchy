@@ -498,5 +498,8 @@
     "one": "%1 message",
     "other": "%1 messages"
   },
-  "ml.fromChannels": " from %1"
+  "ml.messagesFrom": {
+    "one": "%1 message from %2",
+    "other": "%1 messages from %2"
+  }
 }
