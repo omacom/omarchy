@@ -45,12 +45,14 @@ printf '2500\n' >"$fake_sys/enp1s0/speed"
 printf 'full\n' >"$fake_sys/enp1s0/duplex"
 
 add_netdev ppp0 512 555 666
+add_netdev wwan0 65534 777 888
+add_netdev enp9s0 1 999 888
 
 cat >"$fixture/addr-wlp0s20f3.json" <<'JSON'
 [{"addr_info":[{"family":"inet","local":"192.168.0.82","prefixlen":24}]}]
 JSON
 cat >"$fixture/addr-enp1s0.json" <<'JSON'
-[{"addr_info":[{"family":"inet","local":"10.0.0.20","prefixlen":24}]}]
+[{"addr_info":[{"family":"inet","local":"10.0.0.20","prefixlen":24},{"family":"inet","local":"10.0.0.200","prefixlen":25}]}]
 JSON
 cat >"$fixture/addr-tun0.json" <<'JSON'
 [{"addr_info":[{"family":"inet","local":"100.64.0.6","prefixlen":32}]}]
@@ -77,6 +79,14 @@ if [[ $1 == "route" && $2 == "get" ]]; then
 fi
 if [[ $1 == "-4" && $2 == "-j" && $3 == "route" && $4 == "show" && $5 == "table" && $6 == "all" ]]; then
   cat "$FIXTURE_DIR/route-all.json"
+  exit 0
+fi
+if [[ $1 == "-j" && $2 == "-d" && $3 == "link" && $4 == "show" && $5 == "dev" ]]; then
+  if [[ $6 == "wg0" ]]; then
+    printf '[{"linkinfo":{"info_kind":"wireguard"}}]\n'
+  else
+    printf '[{}]\n'
+  fi
   exit 0
 fi
 echo "unexpected ip invocation: $*" >&2
@@ -220,6 +230,24 @@ assert_value "$verbose" speed 2500 "wireguard verbose reports the nic speed"
 assert_value "$verbose" duplex full "wireguard verbose reports duplex"
 assert_value "$verbose" rx_bytes 333 "wireguard verbose counts the ethernet interface"
 
+# An unplugged link and a lower metric in another table cannot displace
+# a live main-table default. Multipath routes carry devices on their next hops.
+cat >"$fixture/route-all.json" <<'JSON'
+[
+  {"dst":"default","dev":"enp9s0","flags":["linkdown"],"metric":50},
+  {"dst":"default","dev":"wlp0s20f3","table":"200"},
+  {"dst":"default","metric":100,"prefsrc":"10.0.0.200","nexthops":[
+    {"dev":"enp9s0","flags":["dead"]},
+    {"dev":"enp1s0","gateway":"10.0.0.129"}
+  ]}
+]
+JSON
+verbose=$(run_main main --verbose)
+assert_value "$verbose" iface enp1s0 "wireguard follows a live main-table next hop"
+assert_value "$verbose" gateway 10.0.0.129 "wireguard reports the selected next hop gateway"
+assert_value "$verbose" ip 10.0.0.200 "wireguard reports the route's preferred source"
+assert_value "$verbose" prefix 25 "wireguard reports the preferred source's prefix"
+
 # Tap is ARPHRD_ETHER plus tun_flags. The type alone would miss it and the
 # panel would show the tap's placeholder speed.
 write_route_get tap0 "" 10.8.0.2
@@ -286,6 +314,15 @@ if grep -q "table all" "$ip_log"; then
   fail "ppp does not scan every routing table" "$(cat "$ip_log")"
 fi
 pass "ppp does not scan every routing table"
+
+# Raw-IP modems have the same hardware type as WireGuard.
+write_route_get wwan0 "" 100.64.0.3
+verbose=$(run_main main --verbose)
+assert_value "$verbose" iface wwan0 "a raw-IP modem stays the reported uplink"
+if grep -q "table all" "$ip_log"; then
+  fail "raw-IP modem does not scan every routing table" "$(cat "$ip_log")"
+fi
+pass "raw-IP modem does not scan every routing table"
 
 status=0
 run_main main --nope >/dev/null 2>&1 || status=$?

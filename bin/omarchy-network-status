@@ -14,15 +14,10 @@ internet_probe=1.1.1.1
 # take the source address as the gateway. Unit separator is not whitespace.
 route_sep=$'\x1f'
 
-# tun/tap expose tun_flags (tap is ARPHRD_ETHER, so the type list misses it).
-# The other values are tunnel hardware types a default route shows up on:
-# ipip, ip6ip6, sit, gre, gre6, and ARPHRD_NONE (tun and wireguard).
-# PPP (512) is not in that list. PPPoE and mobile uplinks are PPP, and
-# skipping one would report some other connected device as the link.
-# Each tunnel has no wireless directory and a made-up sysfs speed, so the
-# panel would call it Ethernet and print that speed as "10gbit".
+# TUN and TAP expose tun_flags. WireGuard shares ARPHRD_NONE with raw-IP
+# cellular modems, so use the kernel link kind to distinguish them.
 tunnel_device() {
-  local dev=$1 type_file type
+  local dev=$1 type_file type kind
 
   [[ -n $dev ]] || return 1
   [[ -e $(net_sysfs "$dev")/tun_flags ]] && return 0
@@ -32,7 +27,12 @@ tunnel_device() {
   type=$(<"$type_file") || return 1
 
   case $type in
-    768|769|776|778|823|65534) return 0 ;;
+    768|769|776|778|823) return 0 ;;
+    65534)
+      kind=$(ip -j -d link show dev "$dev" 2>/dev/null | jq -r '.[0].linkinfo.info_kind // ""')
+      [[ $kind == "wireguard" ]]
+      return
+      ;;
   esac
 
   return 1
@@ -45,10 +45,8 @@ route_probe_device() {
   awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit } }' <<<"$line" || true
 }
 
-# The IPv4 default route that is still the real link. Policy routing sends
-# `ip route get` out the tunnel, but the Wi-Fi or Ethernet default stays in
-# another table (or in main, at a worse metric). Lowest metric wins, tunnels
-# and blackholes skipped.
+# Prefer a live default in main. Metrics order routes within one table,
+# so a lower metric in a separate policy table cannot outrank main.
 physical_default() {
   local json dev gw src
 
@@ -61,11 +59,15 @@ physical_default() {
     printf '%s%s%s%s%s\n' "$dev" "$route_sep" "$gw" "$route_sep" "$src"
     return 0
   done < <(jq -r --arg sep "$route_sep" '
+    def usable: ((.flags // []) | any(. == "dead" or . == "linkdown") | not);
     [ .[]
-      | select(.dst == "default" and .dev != null and .dev != "lo" and .type != "blackhole") ]
-    | sort_by(.metric // 0)
+      | select(.dst == "default" and (.type // "unicast") == "unicast" and usable) ]
+    | sort_by([(.table // "main" | IN("main", "254", 254) | not), (.metric // 0)])
     | .[]
-    | [ .dev, (.gateway // ""), (.prefsrc // "") ]
+    | . as $route
+    | (.nexthops // [$route])[]
+    | select(.dev != null and .dev != "lo" and usable)
+    | [ .dev, (.gateway // ""), ($route.prefsrc // "") ]
     | join($sep)
   ' <<<"$json" 2>/dev/null || true)
 
@@ -174,10 +176,12 @@ print_ping_samples() {
 }
 
 inet_field() {
-  local addr_json=$1 field=$2
+  local addr_json=$1 field=$2 address=${3:-}
 
-  jq -r --arg field "$field" '
-    [ .[0].addr_info[]? | select(.family == "inet") | .[$field] // empty ] | first // ""
+  jq -r --arg field "$field" --arg address "$address" '
+    [ .[0].addr_info[]?
+      | select(.family == "inet" and ($address == "" or .local == $address))
+      | .[$field] // empty ] | first // ""
   ' <<<"${addr_json:-[]}" 2>/dev/null || true
 }
 
@@ -217,7 +221,7 @@ print_verbose() {
 
   addr_json=$(ip -j addr show "$iface" 2>/dev/null || true)
   [[ -n $src ]] || src=$(inet_field "$addr_json" local)
-  prefix=$(inet_field "$addr_json" prefixlen)
+  prefix=$(inet_field "$addr_json" prefixlen "$src")
 
   printf 'iface\t%s\n' "$iface"
   printf 'ip\t%s\n' "$src"
