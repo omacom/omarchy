@@ -872,6 +872,19 @@ sync_boot
   fail "an unjournaled .new stays, a journaled one's staging copy goes" "$(ls "$test_tmp/esp/EFI/Linux")"
 pass "boot-sync removes only the staging copies it journaled"
 
+# An obsolete image a cut left with its staging copy beside it: the staging
+# copy goes while the journal still names it, then the image and the journal,
+# so none is left without the other.
+new_machine
+sync_boot
+printf 'old\n' >"$test_tmp/esp/EFI/Linux/omarchy-$ns-gone.efi"
+printf 'half\n' >"$test_tmp/esp/EFI/Linux/omarchy-$ns-gone.efi.new"
+sha256sum <"$test_tmp/esp/EFI/Linux/omarchy-$ns-gone.efi" | cut -d' ' -f1 >"$test_tmp/store/published/omarchy-$ns-gone.efi.sha"
+sync_boot
+[[ ! -e $test_tmp/esp/EFI/Linux/omarchy-$ns-gone.efi && ! -e $test_tmp/esp/EFI/Linux/omarchy-$ns-gone.efi.new && ! -e $test_tmp/store/published/omarchy-$ns-gone.efi.sha ]] ||
+  fail "an obsolete image, its staging copy and its journal all go" "$(ls "$test_tmp/esp/EFI/Linux" "$test_tmp/store/published")"
+pass "an obsolete image's staging copy goes before its journal"
+
 # Every image's digest is journaled before it is published, for a rolled-back
 # switch to recognise it by its bytes; pruning drops the journal with it.
 new_machine

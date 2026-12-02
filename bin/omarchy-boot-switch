@@ -123,36 +123,45 @@ kv_get() {
   sed -n "s/^$2=//p" "$1" | tail -1
 }
 
+# The journal's writes check every step themselves: they run wherever their
+# callers do, errexit or not, and a record half written is worse than none.
 kv_set() {
   local file=$1 key=$2 value=$3 tmp
-  tmp=$(mktemp "$file.XXXXXX")
-  [[ -f $file ]] && { grep -v "^$key=" "$file" >"$tmp" || true; }
-  printf '%s=%s\n' "$key" "$value" >>"$tmp"
-  chmod 0644 "$tmp"
-  sync "$tmp" 2>/dev/null || true
-  mv -f "$tmp" "$file"
-  sync "$(dirname "$file")" 2>/dev/null || true
+  tmp=$(mktemp "$file.XXXXXX") || return 1
+  if [[ -f $file ]]; then
+    # grep's 1 is only "nothing else in it".
+    grep -v "^$key=" "$file" >"$tmp" || (($? == 1)) || { rm -f "$tmp"; return 1; }
+  fi
+  printf '%s=%s\n' "$key" "$value" >>"$tmp" || { rm -f "$tmp"; return 1; }
+  chmod 0644 "$tmp" || { rm -f "$tmp"; return 1; }
+  sync "$tmp" || { rm -f "$tmp"; return 1; }
+  mv -f "$tmp" "$file" || { rm -f "$tmp"; return 1; }
+  sync "$(dirname "$file")" || return 1
 }
 
 kv_unset() {
   local file=$1 key tmp
   shift
   [[ -f $file ]] || return 0
-  tmp=$(mktemp "$file.XXXXXX")
-  cp "$file" "$tmp"
+  tmp=$(mktemp "$file.XXXXXX") || return 1
+  cp "$file" "$tmp" || { rm -f "$tmp"; return 1; }
   for key in "$@"; do
-    { grep -v "^$key=" "$tmp" || true; } >"$tmp.next"
-    mv -f "$tmp.next" "$tmp"
+    grep -v "^$key=" "$tmp" >"$tmp.next" || (($? == 1)) || { rm -f "$tmp" "$tmp.next"; return 1; }
+    mv -f "$tmp.next" "$tmp" || { rm -f "$tmp" "$tmp.next"; return 1; }
   done
-  chmod 0644 "$tmp"
-  sync "$tmp" 2>/dev/null || true
-  mv -f "$tmp" "$file"
-  sync "$(dirname "$file")" 2>/dev/null || true
+  chmod 0644 "$tmp" || { rm -f "$tmp"; return 1; }
+  sync "$tmp" || { rm -f "$tmp"; return 1; }
+  mv -f "$tmp" "$file" || { rm -f "$tmp"; return 1; }
+  sync "$(dirname "$file")" || return 1
 }
 
 state_get() { kv_get "$STORE/state" "$1"; }
-state_set() { kv_set "$STORE/state" "$1" "$2"; }
-state_unset() { kv_unset "$STORE/state" "$@"; }
+# The rollback's own record, likewise.
+record_step() { kv_set "$ROLLBACK/record" step "$1" || die "The rollback's record ($ROLLBACK/record) couldn't be written."; }
+
+# A state that can't be written stops the run wherever it is, errexit or not.
+state_set() { kv_set "$STORE/state" "$1" "$2" || die "The switch's state ($STORE/state) couldn't be written."; }
+state_unset() { kv_unset "$STORE/state" "$@" || die "The switch's state ($STORE/state) couldn't be written."; }
 phase() { state_get phase; }
 
 # A notice for the next login, as a cli.json key under boot.notice and an
@@ -250,8 +259,8 @@ started_by_limine() {
 # leaves the generation to it rather than waiting on the lock it holds.
 transition_lock() {
   [[ -z ${OMARCHY_BOOT_TRANSITION:-} ]] || return 0
-  mkdir -p "$(dirname "$SWITCH_LOCK")"
-  exec 8>"$SWITCH_LOCK"
+  mkdir -p "$(dirname "$SWITCH_LOCK")" || die "The switch's lock can't be created."
+  exec 8>"$SWITCH_LOCK" || die "The switch's lock can't be opened."
   flock -w "${OMARCHY_BOOT_SWITCH_LOCK_WAIT:-600}" 8 || die "Another boot loader change is still running."
   export OMARCHY_BOOT_TRANSITION=1
 }
@@ -267,8 +276,8 @@ transition_lock_idle() {
     wait_for_pacman || return 1
     transition_lock
     pacman_running || return 0
-    flock -u 8
-    exec 8>&-
+    flock -u 8 || true
+    exec 8>&- || true
     unset OMARCHY_BOOT_TRANSITION
   done
   return 1
@@ -280,9 +289,9 @@ pacman_running() {
 
 # FILE.new, already written, replaces FILE in one rename.
 commit_new() {
-  sync "$1.new" 2>/dev/null || true
-  mv -f "$1.new" "$1"
-  sync "$(dirname "$1")" 2>/dev/null || true
+  sync "$1.new" || return 1
+  mv -f "$1.new" "$1" || return 1
+  sync "$(dirname "$1")" || return 1
 }
 
 # FILE becomes the given lines in one rename, each computed before anything is
@@ -291,7 +300,7 @@ write_lines() { # file line...
   local file=$1
   shift
   printf '%s\n' "$@" >"$file.new" || return 1
-  commit_new "$file"
+  commit_new "$file" || return 1
 }
 
 sha() {
@@ -443,7 +452,7 @@ reserve_recovery_space() {
   if [[ -e $file ]]; then
     own_recovery_reserve || return 1
     [[ $(state_get recovery_reserve) != *:pending ]] && (($(stat -c %s "$file") >= RESERVE_SIZE)) && return 0
-    drop_recovery_reserve
+    drop_recovery_reserve || return 1
   fi
   # Recorded as pending before it exists, with the size it will have, and as
   # done only once all of it is allocated, read back from the file itself;
@@ -451,13 +460,15 @@ reserve_recovery_space() {
   # handoff waits. A cut while it is written leaves a pending record, which
   # owns whatever zeros it got.
   state_set recovery_reserve "$(basename "$file"):$RESERVE_SIZE:pending"
-  if { fallocate -l "$RESERVE_SIZE" "$file" 2>/dev/null || head -c "$RESERVE_SIZE" /dev/zero >"$file" 2>/dev/null; } &&
-    [[ $(stat -c %s "$file" 2>/dev/null) == "$RESERVE_SIZE" ]] &&
+  if ! fallocate -l "$RESERVE_SIZE" "$file" 2>/dev/null; then
+    head -c "$RESERVE_SIZE" /dev/zero >"$file" 2>/dev/null || true
+  fi
+  if [[ $(stat -c %s "$file" 2>/dev/null) == "$RESERVE_SIZE" ]] &&
     (($(stat -c '%b * %B' "$file" 2>/dev/null || echo 0) >= RESERVE_SIZE)) && sync "$file" 2>/dev/null; then
     state_set recovery_reserve "$(basename "$file"):$RESERVE_SIZE"
     return 0
   fi
-  rm -f "$file"
+  rm -f "$file" || return 1
   state_unset recovery_reserve
   return 1
 }
@@ -1930,9 +1941,9 @@ systemd_package_whole() {
   [[ -n $package ]] || return 1
   live=$(local_entry omarchy-boot-systemd) || return 1
   version=${live##*/omarchy-boot-systemd-}
-  tmp=$(mktemp)
+  tmp=$(mktemp) || return 1
   bsdtar -xOf "$package" .MTREE >"$tmp" 2>/dev/null && mtree_matches "$tmp" "$live/desc" "$live/files" omarchy-boot-systemd "$version" || status=1
-  rm -f "$tmp"
+  rm -f "$tmp" || true
   return "$status"
 }
 
@@ -2433,7 +2444,7 @@ rollback_resume() {
       limine_route_active || { state_set repair "Limine's firmware entry isn't active and couldn't be made so; both boot loaders stay"; die "Limine's firmware entry isn't active; both boot loaders stay."; }
       put_order_back drop
     fi
-    [[ $step == "entry" ]] || kv_set "$ROLLBACK/record" step entry
+    [[ $step == "entry" ]] || record_step entry
     step=entry
   fi
   if [[ $step == "entry" ]]; then
@@ -2456,7 +2467,7 @@ rollback_resume() {
         efibootmgr --quiet --delete-bootnum --bootnum "$num" >/dev/null || die "The firmware refused to delete Omarchy Boot."
       fi
     fi
-    kv_set "$ROLLBACK/record" step files
+    record_step files
     step=files
   fi
   if [[ $step == "files" ]]; then
@@ -2465,12 +2476,12 @@ rollback_resume() {
     if [[ -f $STORE/state ]]; then
       restore_owned_files || die "The rollback couldn't put back or remove what the switch wrote; it resumes at the next boot."
     fi
-    kv_set "$ROLLBACK/record" step store
+    record_step store
     step=store
   fi
   if [[ $step == "store" ]]; then
     remove_store
-    kv_set "$ROLLBACK/record" step done
+    record_step done
   fi
   drop_attempt_unit
   outcome_notice
@@ -2896,9 +2907,10 @@ restore_proved_image() {
   kver=$(kv_get "$STORE/images/$image/manifest" KVER)
   [[ -n $pkgbase && -d $MODULES/$kver ]] ||
     { state_set repair "the boot image changed after the packages handed over, and the kernel the one that booted needs ($kver) is gone; reinstall it"; return 1; }
-  mkdir -p "$STORE/current"
-  ln -sfn "../images/$image" "$STORE/current/.$pkgbase.new"
-  mv -T "$STORE/current/.$pkgbase.new" "$STORE/current/$pkgbase"
+  # Called under ||: each step checks itself.
+  mkdir -p "$STORE/current" || return 1
+  ln -sfn "../images/$image" "$STORE/current/.$pkgbase.new" || return 1
+  mv -T "$STORE/current/.$pkgbase.new" "$STORE/current/$pkgbase" || return 1
   if read_generation && [[ $GEN_KEY != "$(state_get proved_key)" && $(state_get preferred) != "$pkgbase" ]]; then
     state_set preferred "$pkgbase"
   fi
@@ -3253,9 +3265,9 @@ record_created() {
 record_replaced() {
   local copy=$STORE/backup/files/${1#/} list
   if [[ ! -e $copy && ! -L $copy ]]; then
-    mkdir -p "$(dirname "$copy")"
-    cp -a "$1" "$copy.new"
-    commit_new "$copy"
+    mkdir -p "$(dirname "$copy")" || die "$1 couldn't be backed up."
+    cp -a "$1" "$copy.new" || die "$1 couldn't be backed up."
+    commit_new "$copy" || die "$1 couldn't be backed up."
   fi
   list=$(state_get replaced_files)
   [[ " $list " == *" $1 "* ]] || state_set replaced_files "${list:+$list }$1"
@@ -3263,10 +3275,16 @@ record_replaced() {
 
 # The digest a path will have, journaled before it is written: a cut after the
 # rename still leaves a file the rollback recognises as its own.
+# The digest journal: a write that fails stops the run, as the state's do.
 record_digest() { # path [digest]
-  local digest=${2:-$(sha "$1")}
-  { awk -v p="$1" '$2 != p' "$STORE/owned-digests" 2>/dev/null || true; echo "$digest $1"; } >"$STORE/owned-digests.new"
-  commit_new "$STORE/owned-digests"
+  local digest=${2:-$(sha "$1")} new=$STORE/owned-digests.new
+  if [[ -f $STORE/owned-digests ]]; then
+    awk -v p="$1" '$2 != p' "$STORE/owned-digests" >"$new" || die "The switch's digest journal couldn't be read."
+  else
+    : >"$new" || die "The switch's digest journal couldn't be written."
+  fi
+  echo "$digest $1" >>"$new" || die "The switch's digest journal couldn't be written."
+  commit_new "$STORE/owned-digests" || die "The switch's digest journal couldn't be written."
 }
 
 # The digest journaled for a path; nothing when none was, including when the
@@ -3285,7 +3303,7 @@ write_owned() {
   else
     record_created "$path"
   fi
-  record_digest "$path" "$(sha "$source")" || die "$path's digest couldn't be journaled."
+  record_digest "$path" "$(sha "$source")"
   put_file "$source" "$path" || die "$path couldn't be written."
 }
 

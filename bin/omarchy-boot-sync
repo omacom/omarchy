@@ -90,21 +90,24 @@ kv_get() {
   sed -n "s/^$key=//p" "$file" | tail -1
 }
 
+# The journal's writes check every step themselves: they run wherever their
+# callers do, errexit or not, and a record half written is worse than none.
 kv_set() {
   local file=$1 key=$2 value=$3 tmp
-  tmp=$(mktemp "$file.XXXXXX")
+  tmp=$(mktemp "$file.XXXXXX") || return 1
   if [[ -f $file ]]; then
-    grep -v "^$key=" "$file" >"$tmp" || true
+    # grep's 1 is only "nothing else in it".
+    grep -v "^$key=" "$file" >"$tmp" || (($? == 1)) || { rm -f "$tmp"; return 1; }
   fi
-  printf '%s=%s\n' "$key" "$value" >>"$tmp"
-  chmod 0644 "$tmp"
-  sync "$tmp" 2>/dev/null || true
-  mv -f "$tmp" "$file"
-  sync "$(dirname "$file")" 2>/dev/null || true
+  printf '%s=%s\n' "$key" "$value" >>"$tmp" || { rm -f "$tmp"; return 1; }
+  chmod 0644 "$tmp" || { rm -f "$tmp"; return 1; }
+  sync "$tmp" || { rm -f "$tmp"; return 1; }
+  mv -f "$tmp" "$file" || { rm -f "$tmp"; return 1; }
+  sync "$(dirname "$file")" || return 1
 }
 
 state_get() { kv_get "$STORE/state" "$1"; }
-state_set() { kv_set "$STORE/state" "$1" "$2"; }
+state_set() { kv_set "$STORE/state" "$1" "$2" || die "the boot store's state couldn't be written"; }
 
 effective_secure_boot() {
   if [[ -n $MODE_OVERRIDE ]]; then
@@ -357,14 +360,16 @@ derive_image() {
   hash=$( { sha256sum <"$(image_dir "$source")/vmlinuz"; sha256sum <"$(image_dir "$source")/initramfs.img"; printf '%s' "$cmdline"; } | sha256sum | cut -c1-12)
   image=$(image_get "$source" PKGBASE)-$hash
   dir=$(image_dir "$image")
+  # Its caller reads the name through $(), where errexit is off: each step
+  # checks itself.
   if [[ ! -d $dir ]]; then
-    rm -rf "$dir.new"
-    mkdir -p "$dir.new"
-    cp --reflink=auto "$(image_dir "$source")/vmlinuz" "$(image_dir "$source")/initramfs.img" "$dir.new/"
-    { grep -v '^CMDLINE=' "$(image_dir "$source")/manifest" || true; printf 'CMDLINE=%s\n' "$cmdline"; } >"$dir.new/manifest"
-    sync "$dir.new/vmlinuz" "$dir.new/initramfs.img" "$dir.new/manifest" "$dir.new" 2>/dev/null || true
-    mv "$dir.new" "$dir"
-    sync "$(dirname "$dir")" 2>/dev/null || true
+    rm -rf "$dir.new" || return 1
+    mkdir -p "$dir.new" || return 1
+    cp --reflink=auto "$(image_dir "$source")/vmlinuz" "$(image_dir "$source")/initramfs.img" "$dir.new/" || return 1
+    { grep -v '^CMDLINE=' "$(image_dir "$source")/manifest" || true; printf 'CMDLINE=%s\n' "$cmdline"; } >"$dir.new/manifest" || return 1
+    sync "$dir.new/vmlinuz" "$dir.new/initramfs.img" "$dir.new/manifest" "$dir.new" || return 1
+    mv "$dir.new" "$dir" || return 1
+    sync "$(dirname "$dir")" || return 1
   fi
   echo "$image"
 }
@@ -607,6 +612,18 @@ fallback_ours() {
 # loader.conf becomes SOURCE's content through a temporary file beside it,
 # created fresh and named in the store before anything is written into it; a
 # cut's leftover goes at the next write. A sync that fails stops it.
+# A published image and its journal: its staging copy goes first, while the
+# journal still says it is boot-sync's, then the image, then the journal.
+drop_published() {
+  local file=$1
+  if [[ $file == *.new ]]; then
+    rm -f "$file"
+  else
+    rm -f "$file.new" "$file"
+    rm -f "$STORE/published/$(basename "$file").key" "$STORE/published/$(basename "$file").sha"
+  fi
+}
+
 # Every step is checked by itself: callers use ||, which turns errexit off in
 # here, and a copy cut short on a full ESP must never replace a working one.
 commit_loader_conf() {
@@ -817,7 +834,7 @@ render_secure_boot_entries() {
       if [[ -n $cur_default && $(basename "$file") == "${cur_default%%@*}" ]]; then
         continue
       fi
-      rm -f "$file" "$STORE/published/$(basename "$file").key" "$STORE/published/$(basename "$file").sha"
+      drop_published "$file"
       log "removed $(basename "$file")"
     done
     gc_images
@@ -950,7 +967,7 @@ cmd_sync() {
     # under a .new name (beside a proved copy, say) isn't its own.
     [[ $file != *.new || -f $STORE/published/$(basename "${file%.new}").sha ]] || continue
     if [[ -z ${wanted[$(basename "$file")]:-} ]]; then
-      rm -f "$file" "$STORE/published/$(basename "$file").key" "$STORE/published/$(basename "$file").sha"
+      drop_published "$file"
       log "removed $(basename "$file")"
     fi
   done
