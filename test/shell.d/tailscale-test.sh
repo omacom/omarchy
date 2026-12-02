@@ -277,7 +277,10 @@ if [[ -n $OMARCHY_TEST_TAILSCALE_OPERATOR && $1 == "tailscale" && $2 == "up" ]];
   exit 1
 fi
 SH
-printf '#!/bin/bash\nexit 0\n' >"$test_tmp/bin/systemctl"
+cat >"$test_tmp/bin/systemctl" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"${OMARCHY_TEST_SYSTEMCTL_LOG:-/dev/null}"
+SH
 printf '#!/bin/bash\nexit "${OMARCHY_TEST_PKG_STATUS:-0}"\n' >"$test_tmp/bin/omarchy-pkg-add"
 printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/omarchy-plugin-enable"
 cat >"$test_tmp/bin/omarchy-webapp-install" <<'SH'
@@ -297,6 +300,10 @@ PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_TEST_WEBAPP_LOG="$test_tmp/webapp" 
 [[ $(<"$test_tmp/webapp") == "Tailscale" ]] || fail "Tailscale still installs its admin web app without the bar plugin"
 pass "Tailscale completes installation when its optional bar plugin is unavailable"
 PATH="$test_tmp/bin:$ROOT/bin:$PATH" USER=omarchy-test OMARCHY_TEST_TAILSCALE_OPERATOR=omarchy-test \
-  OMARCHY_TEST_WEBAPP_LOG="$test_tmp/webapp" "$ROOT/bin/omarchy-install-service-tailscale" >"$test_tmp/output" 2>&1 ||
+  OMARCHY_TEST_SYSTEMCTL_LOG="$test_tmp/retry-systemctl" OMARCHY_TEST_WEBAPP_LOG="$test_tmp/retry-webapp" \
+  "$ROOT/bin/omarchy-install-service-tailscale" >"$test_tmp/output" 2>&1 ||
   fail "Tailscale install can retry with an existing operator" "$(<"$test_tmp/output")"
-pass "Tailscale install can retry with an existing operator"
+grep -Fxq -- '--user enable --now omarchy-tailscale-receive.service' "$test_tmp/retry-systemctl" ||
+  fail "Tailscale retry enables the Taildrop receiver"
+grep -Fxq 'Tailscale' "$test_tmp/retry-webapp" || fail "Tailscale retry installs its admin web app"
+pass "Tailscale retry with an existing operator enables Taildrop and installs its admin web app"
