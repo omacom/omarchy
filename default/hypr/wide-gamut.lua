@@ -2,9 +2,12 @@
 -- built-in panel, the Pro Display XDR, the Studio Display and the Studio XDR.
 -- macOS matches colors to them itself, so the Mac's display controller sends
 -- their native gamut, and Asahi's driver has no Colorspace property to say the
--- signal is sRGB. Have Hyprland map sRGB into the gamut their EDID reports. Other
--- monitors get sRGB, Hyprland's default: they map the signal themselves, and
--- mapping it twice washes the colors out.
+-- signal is sRGB. Have Hyprland map sRGB into the gamut their EDID reports,
+-- and keep it from signalling a wide gamut: it labels that gamut BT.2020, so
+-- it would otherwise ask the display for BT.2020, which a display or the
+-- kernel can turn down, leaving the screen black. Other monitors get sRGB,
+-- Hyprland's default: they map the signal themselves, and mapping it twice
+-- washes the colors out.
 --
 -- A workaround for the Asahi display driver: remove it once that handles color.
 --
@@ -72,13 +75,20 @@ local function panel_outputs()
   return outputs
 end
 
-local function copy(rule, output, cm)
-  local copied = {}
+-- The rule sent for an output. Wide-gamut signalling is turned off only for
+-- EDID color the wrapper chose itself, and otherwise put back to Hyprland's
+-- default, auto, so it doesn't stay on a merged rule; one chosen in
+-- hypr/monitors.lua stays.
+local function copy(rule, output, cm, edid_default)
+  local sent = {}
   for key, value in pairs(rule) do
-    copied[key] = value
+    sent[key] = value
   end
-  copied.output, copied.cm = output, cm
-  return copied
+  sent.output, sent.cm = output, cm
+  if rule.supports_wide_color == nil then
+    sent.supports_wide_color = edid_default and -1 or 0
+  end
+  return sent
 end
 
 local chosen, named, given, copied = {}, {}, {}, {}
@@ -100,7 +110,8 @@ end
 
 -- Returns "srgb" rather than nothing for other displays: hl.monitor updates
 -- the port's existing rule, so leaving cm out would keep an edid given to the
--- display that was there before.
+-- display that was there before. Also returns whether the cm is the Apple
+-- displays' default rather than one chosen in hypr/monitors.lua.
 local function cm_for(output)
   if chosen[output] then
     return chosen[output]
@@ -124,14 +135,20 @@ local function cm_for(output)
   end
 
   if wide_gamut(output, "") then
-    return "edid"
+    return "edid", true
   end
   for _, monitor in ipairs(matched) do
     if wide_gamut(monitor.name, monitor.description) then
-      return "edid"
+      return "edid", true
     end
   end
   return "srgb"
+end
+
+-- What the wrapper gives a rule without a cm, to tell when that changes.
+local function decided(output)
+  local cm, edid_default = cm_for(output)
+  return edid_default and "default" or cm
 end
 
 if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64-apple")) then
@@ -141,16 +158,17 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64
     local output = rule.output or ""
     if rule.cm ~= nil then
       chosen[output] = rule.cm
-      return monitor(rule)
+      return monitor(copy(rule, output, rule.cm, false))
     end
-    given[output] = cm_for(output)
-    return monitor(copy(rule, rule.output, given[output]))
+    local cm, edid_default = cm_for(output)
+    given[output] = edid_default and "default" or cm
+    return monitor(copy(rule, output, cm, edid_default))
   end
 
   -- Copies the rules for every monitor, merged as Hyprland merges them.
   local function send_copy(output)
     copied[output] = true
-    return monitor(copy(shared, output, shared.cm or "edid"))
+    return monitor(copy(shared, output, shared.cm or "edid", shared.cm == nil))
   end
 
   hl.monitor = function(rule)
@@ -180,7 +198,7 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64
     for key, value in pairs(rule) do
       shared[key] = value
     end
-    local result = apply(rule)
+    local result = apply(shared)
     for _, output in ipairs(panel_outputs()) do
       send_copy(output)
     end
@@ -216,7 +234,7 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64
     for _, rule in ipairs(named) do
       local prefix = rule.output:match("^desc:(.+)$")
       local matches = rule.output == name or (prefix and starts_with(description, prefix))
-      if changed or (matches and rule.cm == nil and cm_for(rule.output) ~= given[rule.output]) then
+      if changed or (matches and rule.cm == nil and decided(rule.output) ~= given[rule.output]) then
         changed = true
         apply(rule)
       end
