@@ -49,6 +49,26 @@ assert_driver() {
   pass "$description"
 }
 
+assert_install_queue() (
+  local description=$1
+  local expected=$2
+
+  export OMARCHY_PCI_DEVICES_PATH="$tmp_dir/devices"
+  export OMARCHY_PKG_QUEUE_FILE="$tmp_dir/queue"
+  : >"$OMARCHY_PKG_QUEUE_FILE"
+
+  # A missing defer flag must fail the test before the helper can invoke pacman.
+  omarchy-pkg-add() {
+    [[ ${OMARCHY_PKG_DEFER:-} == "1" ]] || return 1
+    "$ROOT/bin/omarchy-pkg-add" "$@"
+  }
+
+  PATH="$ROOT/bin:$PATH" source "$ROOT/install/hardware/intel/video-acceleration.sh"
+  [[ $(<"$OMARCHY_PKG_QUEUE_FILE") == "$expected" ]] ||
+    fail "$description" "expected queued packages: ${expected@Q}"
+  pass "$description"
+)
+
 # NVIDIA GM204M [GTX 970M] only.
 write_pci_devices 0x10de:0x13d8:0x030200
 assert_driver "a machine without an Intel GPU prints nothing" none
@@ -62,6 +82,7 @@ assert_driver "Haswell uses libva-intel-driver" libva-intel-driver
 # Same Haswell iGPU next to the 970M: still the Intel package, not NVIDIA.
 write_pci_devices 0x8086:0x0416:0x030000 0x10de:0x13d8:0x030200
 assert_driver "a hybrid Haswell+NVIDIA laptop uses libva-intel-driver" libva-intel-driver
+assert_install_queue "hybrid Haswell+NVIDIA queues i965 during setup" libva-intel-driver
 
 # Ivy Bridge HD Graphics 4000.
 write_pci_devices 0x8086:0x0166:0x030000
@@ -74,6 +95,10 @@ assert_driver "Broadwell uses intel-media-driver" intel-media-driver
 # Skylake HD Graphics 530.
 write_pci_devices 0x8086:0x1912:0x030000
 assert_driver "Skylake uses intel-media-driver" intel-media-driver
+
+# Alder Lake-P [8086:4626] on a hybrid laptop (issue #19732).
+write_pci_devices 0x8086:0x4626:0x030000 0x10de:0x1f99:0x030200
+assert_install_queue "hybrid Alder Lake-P queues iHD and both VPL packages during setup"   $'intel-media-driver\nlibvpl\nvpl-gpu-rt'
 
 # Alder Lake-P [Iris Xe].
 write_pci_devices 0x8086:0x46a6:0x030000
