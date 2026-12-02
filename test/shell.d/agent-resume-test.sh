@@ -181,6 +181,51 @@ run_resume off >/dev/null
 [[ ! -e $state_file && ! -e $unit_file ]] || fail "off removes state and unit"
 run_resume off >/dev/null
 
+# A thread on a local model comes back on that model
+cat >"$mock_bin/omarchy-models" <<'SH'
+#!/bin/bash
+case $1 in
+status) echo '{"last":"small","models":{"big":{"unit":"active","sub_state":"running"}}}' ;;
+overlay) printf '%s\n' /overlays/pi.config omarchy-local "${3:-last}" ;;
+esac
+SH
+chmod +x "$mock_bin/omarchy-models"
+rm -f "$tui_log"
+OMARCHY_TEST_DEFAULT_AGENT="" run_resume set --local-model big --continue --dir "$work_dir" >/dev/null ||
+  fail "a local model needs no default agent"
+[[ $(run_resume status) == *"agent:    pi"* ]] || fail "a local model resumes in pi"
+OMARCHY_TEST_DEFAULT_AGENT="local" run_resume set --continue --dir "$work_dir" >/dev/null ||
+  fail "default agent local resolves its model"
+[[ $(run_resume status) == *"agent:    pi"* && $(run_resume status) == *"model:    small (local)"* ]] ||
+  fail "default agent local records pi and the last local model" "$(run_resume status)"
+mkdir -p "$test_home/.config/omarchy/defaults"
+echo "big" >"$test_home/.config/omarchy/defaults/local-model"
+OMARCHY_TEST_DEFAULT_AGENT="local" run_resume set --continue --dir "$work_dir" >/dev/null
+[[ $(run_resume status) == *"model:    big (local)"* ]] ||
+  fail "default agent local prefers the pinned local model" "$(run_resume status)"
+rm -f "$test_home/.config/omarchy/defaults/local-model"
+run_resume set --agent local --provider fireworks --continue --dir "$work_dir" >/dev/null
+[[ $(run_resume status) == *"provider: fireworks"* && $(run_resume status) != *"(local)"* ]] ||
+  fail "a provider overrides --agent local" "$(run_resume status)"
+run_resume set --agent pi --local-model big --continue --dir "$work_dir" >/dev/null
+[[ $(run_resume status) == *"model:    big (local)"* ]] || fail "status shows the local model"
+run_resume run
+tui_out=$(cat "$tui_log")
+[[ $tui_out == *"--provider omarchy-local --model big"* ]] ||
+  fail "a local-model thread resumes on its model" "$tui_out"
+pass "a thread on a local model resumes on that model"
+
+# --every-login stays armed after it runs, until off
+rm -f "$tui_log"
+run_resume set --agent agy --continue --dir "$work_dir" --every-login >/dev/null
+run_resume run
+[[ -f $tui_log ]] || fail "an every-login resume launches"
+run_resume --active || fail "an every-login resume stays armed after it runs"
+[[ -e $unit_file ]] || fail "an every-login resume keeps its unit"
+run_resume off >/dev/null
+! run_resume --active || fail "off disarms an every-login resume"
+pass "every-login resume stays armed until off"
+
 rm -f "$tui_log"
 run_resume set --agent codex --continue --dir "$work_dir" --prompt-file "$prompt_file" >/dev/null
 run_resume run
