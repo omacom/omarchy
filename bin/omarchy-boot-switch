@@ -259,7 +259,7 @@ preflight() {
   [[ $(findmnt -n -o FSTYPE --mountpoint "$ESP") == "vfat" ]] || problem "The EFI system partition isn't mounted at $ESP."
   [[ -f /etc/snapper/configs/root ]] || problem "Snapper isn't set up, so there would be no snapshots to boot."
   [[ -f $LOADER_SOURCE ]] || problem "systemd-boot isn't installed ($LOADER_SOURCE)."
-  [[ ! -e /etc/omarchy/provisioning.key ]] || problem "Finish setting up the machine's owner first."
+  [[ ! -e ${OMARCHY_PROVISIONING_KEY:-/etc/omarchy/provisioning.key} ]] || problem "Finish setting up the machine's owner first."
   [[ ! -e /var/lib/pacman/db.lck ]] || problem "A package transaction is running."
 
   if ! grep -q 'omarchy-restore' /etc/mkinitcpio.conf.d/00-omarchy-hooks.conf 2>/dev/null; then
@@ -552,6 +552,21 @@ loader_first() {
   efibootmgr --quiet --bootorder "$1$(boot_order | tr ',' '\n' | grep -vx "$1" | sed 's/^/,/' | tr -d '\n')"
 }
 
+# Rebuild an imported generic no-KMS initramfs in the background after the first
+# live boot so subsequent boots get autodetected early KMS without waiting for a
+# kernel update.
+schedule_prebuilt_rebuild() {
+  [[ -e $STORE/prebuilt-initramfs ]] || return 0
+  live_root || return 0
+  [[ ! -e ${OMARCHY_PROVISIONING_KEY:-/etc/omarchy/provisioning.key} ]] || return 0
+  systemd-run --quiet --no-block --collect \
+    --unit=omarchy-boot-prebuilt-rebuild \
+    --description="Rebuild pre-built initramfs for this machine" \
+    --property=Nice=10 \
+    --on-active=30s \
+    /usr/bin/omarchy-boot-rebuild --prebuilt 2>/dev/null || true
+}
+
 confirm() {
   [[ -f $STORE/state ]] || return 0
   local loader_entry current
@@ -592,6 +607,7 @@ confirm() {
     restored:*) notice restored "${result#restored: }" ;;
     failed:*) notice restoreFailed "${result#failed: }" ;;
     esac
+    schedule_prebuilt_rebuild
     ;;
   esac
 }

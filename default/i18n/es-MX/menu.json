@@ -1498,9 +1498,9 @@
     "description": "Cambia a systemd-boot para el arranque seguro"
   },
   "install.gaming.epic": {
-    "label": "Epic Games"
+    "label": "Epic Games Launcher"
   },
   "remove.gaming.epic": {
-    "label": "Epic Games"
+    "label": "Epic Games Launcher"
   }
 }
