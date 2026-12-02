@@ -883,7 +883,28 @@ sha256sum <"$test_tmp/esp/EFI/Linux/omarchy-$ns-gone.efi" | cut -d' ' -f1 >"$tes
 sync_boot
 [[ ! -e $test_tmp/esp/EFI/Linux/omarchy-$ns-gone.efi && ! -e $test_tmp/esp/EFI/Linux/omarchy-$ns-gone.efi.new && ! -e $test_tmp/store/published/omarchy-$ns-gone.efi.sha ]] ||
   fail "an obsolete image, its staging copy and its journal all go" "$(ls "$test_tmp/esp/EFI/Linux" "$test_tmp/store/published")"
+# Without a journal naming the image, a .new beside it isn't boot-sync's.
+new_machine
+sync_boot
+printf 'old\n' >"$test_tmp/esp/EFI/Linux/omarchy-$ns-stray.efi"
+printf 'theirs\n' >"$test_tmp/esp/EFI/Linux/omarchy-$ns-stray.efi.new"
+sync_boot
+[[ ! -e $test_tmp/esp/EFI/Linux/omarchy-$ns-stray.efi && $(cat "$test_tmp/esp/EFI/Linux/omarchy-$ns-stray.efi.new") == theirs ]] ||
+  fail "a .new beside an unjournaled image stays" "$(ls "$test_tmp/esp/EFI/Linux")"
+grep -q 'sync "$(dirname "$file")"' <<<"$(sed -n '/^drop_published() {/,/^}/p' "$ROOT/bin/omarchy-boot-sync")" || fail "the removals are synced before the journal goes"
 pass "an obsolete image's staging copy goes before its journal"
+
+# A derived image's manifest is read whole: a source without PKGBASE derives
+# nothing, and a failed read publishes nothing.
+new_machine
+sync_boot
+src=$(ls "$test_tmp/store/images" | sed -n 1p)
+sed -i '/^PKGBASE=/d' "$test_tmp/store/images/$src/manifest"
+out=$(env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1 OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
+  OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" \
+  bash -c 'source <(sed "/^case \${1:-} in\$/,\$d" "$1"); derive_image "$2" "root=x rw" || echo refused' _ "$ROOT/bin/omarchy-boot-sync" "$src" 2>&1)
+[[ $out == *refused* && -z $(ls -d "$test_tmp"/store/images/-* 2>/dev/null) ]] || fail "a source without PKGBASE derives nothing" "$out $(ls "$test_tmp/store/images")"
+pass "a derived image's manifest is read whole and always names its kernel package"
 
 # Every image's digest is journaled before it is published, for a rolled-back
 # switch to recognise it by its bytes; pruning drops the journal with it.

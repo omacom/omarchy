@@ -96,8 +96,9 @@ kv_set() {
   local file=$1 key=$2 value=$3 tmp
   tmp=$(mktemp "$file.XXXXXX") || return 1
   if [[ -f $file ]]; then
-    # grep's 1 is only "nothing else in it".
-    grep -v "^$key=" "$file" >"$tmp" || (($? == 1)) || { rm -f "$tmp"; return 1; }
+    # grep's 1 is only "nothing else in it"; a redirect that fails to open
+    # also returns 1, so the redirect is outside what tolerates it.
+    { grep -v "^$key=" "$file" || (($? == 1)); } >"$tmp" || { rm -f "$tmp"; return 1; }
   fi
   printf '%s=%s\n' "$key" "$value" >>"$tmp" || { rm -f "$tmp"; return 1; }
   chmod 0644 "$tmp" || { rm -f "$tmp"; return 1; }
@@ -356,9 +357,11 @@ cmd_import() {
 # Same kernel and initramfs under another command line, for a restored root
 # whose swapfile moved since its image was built.
 derive_image() {
-  local source=$1 cmdline=$2 hash image dir
-  hash=$( { sha256sum <"$(image_dir "$source")/vmlinuz"; sha256sum <"$(image_dir "$source")/initramfs.img"; printf '%s' "$cmdline"; } | sha256sum | cut -c1-12)
-  image=$(image_get "$source" PKGBASE)-$hash
+  local source=$1 cmdline=$2 hash image dir pkgbase
+  pkgbase=$(image_get "$source" PKGBASE)
+  [[ -n $pkgbase ]] || return 1
+  hash=$( { sha256sum <"$(image_dir "$source")/vmlinuz" && sha256sum <"$(image_dir "$source")/initramfs.img" && printf '%s' "$cmdline"; } | sha256sum | cut -c1-12) || return 1
+  image=$pkgbase-$hash
   dir=$(image_dir "$image")
   # Its caller reads the name through $(), where errexit is off: each step
   # checks itself.
@@ -366,7 +369,10 @@ derive_image() {
     rm -rf "$dir.new" || return 1
     mkdir -p "$dir.new" || return 1
     cp --reflink=auto "$(image_dir "$source")/vmlinuz" "$(image_dir "$source")/initramfs.img" "$dir.new/" || return 1
-    { grep -v '^CMDLINE=' "$(image_dir "$source")/manifest" || true; printf 'CMDLINE=%s\n' "$cmdline"; } >"$dir.new/manifest" || return 1
+    # The manifest read in full or not at all: grep's 1 is only "no other
+    # lines", and one without PKGBASE is never published.
+    { { grep -v '^CMDLINE=' "$(image_dir "$source")/manifest" || (($? == 1)); } && printf 'CMDLINE=%s\n' "$cmdline"; } >"$dir.new/manifest" || return 1
+    grep -qxF "PKGBASE=$pkgbase" "$dir.new/manifest" || return 1
     sync "$dir.new/vmlinuz" "$dir.new/initramfs.img" "$dir.new/manifest" "$dir.new" || return 1
     mv "$dir.new" "$dir" || return 1
     sync "$(dirname "$dir")" || return 1
@@ -615,12 +621,17 @@ fallback_ours() {
 # A published image and its journal: its staging copy goes first, while the
 # journal still says it is boot-sync's, then the image, then the journal.
 drop_published() {
-  local file=$1
+  local file=$1 sha
   if [[ $file == *.new ]]; then
     rm -f "$file"
   else
-    rm -f "$file.new" "$file"
-    rm -f "$STORE/published/$(basename "$file").key" "$STORE/published/$(basename "$file").sha"
+    sha=$STORE/published/$(basename "$file").sha
+    # A sibling .new is boot-sync's only while the journal names the image.
+    if [[ -f $sha ]]; then rm -f "$file.new"; fi
+    rm -f "$file"
+    # The removals reach the disk before the journal that names them goes.
+    sync "$(dirname "$file")"
+    rm -f "$STORE/published/$(basename "$file").key" "$sha"
   fi
 }
 

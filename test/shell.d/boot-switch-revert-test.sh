@@ -1290,6 +1290,15 @@ confirm || true
 [[ ! -e $test_tmp/store/state && $(cat "$test_tmp/etc/kernel/cmdline") == theirs ]] || fail "and the next run finishes it" "$(tail -3 "$test_tmp/fw/confirm.log")"
 pass "a write that doesn't sync isn't renamed or counted, and a rollback stops before its store goes"
 
+# A state write whose temporary file can't be opened for the copy fails, and
+# the state stays whole (noclobber makes that open fail while >> works).
+new_machine
+before=$(cat "$test_tmp/store/state")
+run 'set -o noclobber; kv_set "$STORE/state" probe 1 || echo refused' >"$test_tmp/kv.out" 2>&1 || true
+[[ $(cat "$test_tmp/kv.out") == *refused* && $(cat "$test_tmp/store/state") == "$before" ]] ||
+  fail "a state write that can't copy the state fails and leaves it whole" "$(cat "$test_tmp/kv.out") $(wc -l <"$test_tmp/store/state")"
+pass "a state write whose copy can't be opened fails and leaves the state whole"
+
 # A rollback that can't remove what the switch wrote (a read-only ESP) keeps
 # its records and resumes; boot-sync's loader.conf temporary a cut left goes
 # by its journal before the store does.

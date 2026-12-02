@@ -130,19 +130,31 @@ def bodies(text):
     return out
 
 MUTATORS = {'rm', 'mv', 'cp', 'mkdir', 'rmdir', 'chmod', 'ln', 'touch', 'install', 'truncate', 'fallocate',
-            'dd', 'snapper', 'pacman', 'systemctl', 'bootctl', 'flock', 'exec', 'efibootmgr', 'tee', 'sed'}
+            'dd', 'snapper', 'pacman', 'systemctl', 'bootctl', 'flock', 'exec', 'efibootmgr', 'tee', 'sed', 'sync'}
+
+# Every command of a condition is in it, up to its then or do: a
+# { ...; helper; } there runs helper without errexit as much as the first.
+def opens_condition(seg):
+    return re.match(r'^\s*(\{\s*)?(if|elif|while|until)\s', seg) is not None
+
+def closes_condition(seg):
+    return re.match(r'^\s*(\}\s*)?(then|do)(\s|$)', seg) is not None
 
 def commands(text):
+    in_cond = False
     for line in logical_lines(text):
         line = unlabel(line)
         # A command substitution runs without errexit too (no inherit_errexit).
         for sub, piece in [(False, line)] + [(True, p) for p in re.findall(r'\$\(([^()]*)', line)]:
             segs = split_top(piece)
             for seg, op in segs:
+                if not sub:
+                    if opens_condition(seg): in_cond = True
+                    elif closes_condition(seg): in_cond = False
                 parts = re.split(r'(?<!\|)\|(?!\|)', seg)
                 for k, part in enumerate(parts):
                     w, cond, rest = first_word(part)
-                    yield w, sub or cond or op in ('&&', '||'), rest
+                    yield w, sub or cond or in_cond or op in ('&&', '||'), rest
 
 def mutating_command(w, rest):
     if w in MUTATORS:
@@ -164,13 +176,15 @@ def mutating_command(w, rest):
 # In an audited helper, every command that changes something is checked:
 # followed by ||, or the condition of an if.
 def unchecked(body, funcs_checked):
-    bad = []
+    bad = []; in_cond = False
     for line in logical_lines(body):
         line = unlabel(line)
         segs = split_top(line)
         handler = False
         for i, (seg, op) in enumerate(segs):
             st = seg.strip()
+            if opens_condition(seg): in_cond = True
+            elif closes_condition(seg): in_cond = False
             # The commands of a { ...; } that handles a failure (after ||)
             # are its cleanup, not steps of their own.
             if i and segs[i - 1][1] == '||' and st.startswith('{'): handler = True
@@ -179,8 +193,24 @@ def unchecked(body, funcs_checked):
                 continue
             w, cond, rest = first_word(seg)
             handled = op == '||' or (op == '&&' and any(o == '||' for _, o in segs[i:]))
-            if (mutating_command(w, rest) or w in funcs_checked) and not cond and not handled:
+            if (mutating_command(w, rest) or w in funcs_checked) and not (cond or in_cond) and not handled:
                 bad.append(st[:100])
+    return bad
+
+# A helper that stops the run itself: every step that changes something, or
+# calls a helper that returns failure, is followed by || die.
+def undying(body, funcs_checked):
+    bad = []; in_cond = False
+    for line in logical_lines(body):
+        line = unlabel(line)
+        segs = split_top(line)
+        for i, (seg, op) in enumerate(segs):
+            if opens_condition(seg): in_cond = True
+            elif closes_condition(seg): in_cond = False
+            w, cond, rest = first_word(seg)
+            if not (mutating_command(w, rest) or w in funcs_checked) or cond or in_cond: continue
+            nxt = first_word(segs[i + 1][0])[0] if op == '||' and i + 1 < len(segs) else None
+            if nxt != 'die': bad.append(seg.strip()[:100])
     return bad
 
 def mutates(body):
@@ -225,6 +255,9 @@ for f in sorted(seen):
 for f in sorted(audited):
     if f not in b: print('missing', f); continue
     for seg in unchecked(b[f], audited): print('unchecked', f + ':', seg)
+for f in sorted(dying - {'die'}):
+    if f not in b: print('missing', f); continue
+    for seg in undying(b[f], audited): print('undying', f + ':', seg)
 PY
 
 # Helpers that change something and check every step themselves, returning
@@ -259,4 +292,47 @@ out=$(python3 -I "$test_tmp/errexit.py" "$test_tmp/sample" checks "")
 [[ $out == "unaudited writes" ]] || fail "a writing helper under || is reported" "$out"
 out=$(python3 -I "$test_tmp/errexit.py" "$test_tmp/sample" checks,writes "")
 [[ $out == *"unchecked writes: rm -f"* && $out == *"unchecked writes: mv"* ]] || fail "and one listed as audited that doesn't check its steps" "$out"
+# A helper inside a { ...; } that is an if's condition runs without errexit
+# as much as the first command there.
+cat >"$test_tmp/sample-group" <<'SAMPLE'
+#!/bin/bash
+writes() {
+  rm -f "$1"
+}
+main() {
+  if { true; writes a; }; then :; fi
+}
+SAMPLE
+out=$(python3 -I "$test_tmp/errexit.py" "$test_tmp/sample-group" "" "")
+[[ $out == "unaudited writes" ]] || fail "a writing helper inside an if's { ...; } condition is reported" "$out"
+# A sync is a step like any other.
+cat >"$test_tmp/sample-sync" <<'SAMPLE'
+#!/bin/bash
+flushes() {
+  sync "$1"
+  rm -f "$1" || return 1
+}
+main() {
+  flushes a || echo failed
+}
+SAMPLE
+out=$(python3 -I "$test_tmp/errexit.py" "$test_tmp/sample-sync" flushes "")
+[[ $out == "unchecked flushes: sync \"\$1\"" ]] || fail "an unchecked sync in an audited helper is reported" "$out"
+# A helper listed as stopping the run has to: each step followed by || die.
+cat >"$test_tmp/sample-die" <<'SAMPLE'
+#!/bin/bash
+die() { echo "$1" >&2; exit 1; }
+records() {
+  mv "$1.new" "$1" || true
+}
+dies() {
+  mv "$1.new" "$1" || die "no"
+}
+main() {
+  records a || echo failed
+  dies a || echo failed
+}
+SAMPLE
+out=$(python3 -I "$test_tmp/errexit.py" "$test_tmp/sample-die" "" records,dies,die)
+[[ $out == "undying records: mv \"\$1.new\" \"\$1\"" ]] || fail "a helper listed as stopping the run that carries on is reported" "$out"
 pass "helpers that change something and run with errexit off check every step themselves"

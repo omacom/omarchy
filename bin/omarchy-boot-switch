@@ -129,8 +129,9 @@ kv_set() {
   local file=$1 key=$2 value=$3 tmp
   tmp=$(mktemp "$file.XXXXXX") || return 1
   if [[ -f $file ]]; then
-    # grep's 1 is only "nothing else in it".
-    grep -v "^$key=" "$file" >"$tmp" || (($? == 1)) || { rm -f "$tmp"; return 1; }
+    # grep's 1 is only "nothing else in it"; a redirect that fails to open
+    # also returns 1, so the redirect is outside what tolerates it.
+    { grep -v "^$key=" "$file" || (($? == 1)); } >"$tmp" || { rm -f "$tmp"; return 1; }
   fi
   printf '%s=%s\n' "$key" "$value" >>"$tmp" || { rm -f "$tmp"; return 1; }
   chmod 0644 "$tmp" || { rm -f "$tmp"; return 1; }
@@ -146,7 +147,7 @@ kv_unset() {
   tmp=$(mktemp "$file.XXXXXX") || return 1
   cp "$file" "$tmp" || { rm -f "$tmp"; return 1; }
   for key in "$@"; do
-    grep -v "^$key=" "$tmp" >"$tmp.next" || (($? == 1)) || { rm -f "$tmp" "$tmp.next"; return 1; }
+    { grep -v "^$key=" "$tmp" || (($? == 1)); } >"$tmp.next" || { rm -f "$tmp" "$tmp.next"; return 1; }
     mv -f "$tmp.next" "$tmp" || { rm -f "$tmp" "$tmp.next"; return 1; }
   done
   chmod 0644 "$tmp" || { rm -f "$tmp"; return 1; }
