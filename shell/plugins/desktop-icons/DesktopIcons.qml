@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "DesktopGrid.js" as Grid
 
 Item {
   id: root
@@ -54,9 +55,19 @@ Item {
     property string origin: ""
     property string sourceDirectory: ""
     property string renameFrom: ""
+    property var dropGrid: null
     stdout: StdioCollector { id: result }
     stderr: StdioCollector { id: errors }
     onExited: code => {
+      if (dropGrid && result.text.trim()) {
+        const names = result.text.trim().split("\n").map(line => JSON.parse(line))
+        const items = sourceDirectory === root.directory ? root.items : dropGrid.before
+        const saved = root.positions.filter(p => p.directory === sourceDirectory && p.output === origin)
+        const placed = Grid.placeDrop(items, saved, origin, dropGrid, names)
+        const retained = root.positions.filter(p => p.directory !== sourceDirectory || p.output !== origin)
+        root.savePositions(retained.concat(placed.map(p => Object.assign({directory: sourceDirectory}, p))))
+      }
+      dropGrid = null
       if (code !== 0) {
         if (root.directory === sourceDirectory) root.failed(origin, errors.text.trim())
       } else if (renameFrom !== "") {
@@ -115,6 +126,7 @@ Item {
     action.origin = output
     action.sourceDirectory = request.directory
     action.renameFrom = ""
+    action.dropGrid = request.grid || null
     action.command = helper.concat(["transfer", request.directory, request.target, operation], request.urls)
     action.running = true
   }

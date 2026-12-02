@@ -66,7 +66,7 @@ On a floating workspace, the desktop shows files from your XDG desktop folder. I
 
 Click an icon to select it. Double-click it or press Enter to open it with your default application. Press F2 to rename the selected file. Right-click an icon to rename it or show it in the file manager. Drag an icon to move it. Omarchy saves its position for that monitor.
 
-Drag files or folders between Files and the desktop to transfer them. When Files offers a copy, the desktop lets you select _Copy Here_ or _Move Here_. Select _Cancel_ to keep the files where they are. When you drop into Files, the file manager handles the transfer. Dragging an icon to another cell on the desktop changes its position.
+Drag items between Files and the desktop to transfer them. On the desktop, select _Copy Here_ or _Move Here_. Items dropped on the background appear in the nearest free cells. Drop items on a folder to transfer them into that folder. Select _Cancel_ to keep the items where they are. When you drop into Files, the file manager handles the transfer.
 
 Right-click an application in the dock and select _Pin to Desktop_ to add a launcher. You can also run `omarchy desktop icons pin omacalc`.
 

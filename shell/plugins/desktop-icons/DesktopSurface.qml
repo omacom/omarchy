@@ -20,7 +20,8 @@ PanelWindow {
   readonly property int columns: Math.max(1, Math.floor((width - 2 * margin + gap) / (tileW + gap)))
   readonly property int fullRows: Math.max(1, Math.floor((height - 2 * margin + gap) / (tileH + gap)))
   readonly property bool needsPager: desktop.items.length > columns * fullRows
-  readonly property int rows: needsPager ? Math.max(1, Math.floor((height - 2 * margin - pager.height) / (tileH + gap))) : fullRows
+  readonly property int pagedRows: Math.max(1, Math.floor((height - 2 * margin - pager.height) / (tileH + gap)))
+  readonly property int rows: needsPager ? pagedRows : fullRows
   readonly property var slots: Grid.slots(desktop.items, desktop.directoryPositions, output, columns, rows)
   readonly property int pages: Math.max(1, Math.ceil(slots.length / (columns * rows)))
 
@@ -194,9 +195,17 @@ PanelWindow {
     function onChooseTransfer(screenName, request, position) {
       if (win.output !== screenName) return
       win.choose("")
+      const point = keys.mapFromGlobal(position.x, position.y)
+      if (!request.target) {
+        request.grid = {
+          columns: win.columns, fullRows: win.fullRows, pagedRows: win.pagedRows, page: win.page,
+          stepX: win.tileW + win.gap, stepY: win.tileH + win.gap,
+          x: point.x - win.margin - win.tileW / 2, y: point.y - win.margin - win.tileH / 2,
+          before: win.desktop.items.map((item, i) => Grid.position(item.name, win.output, win.slots[i], win.columns, win.rows))
+        }
+      }
       win.pendingDrop = request
       win.menuIndex = 0
-      const point = keys.mapFromGlobal(position.x, position.y)
       win.positionMenu(point.x, point.y)
       keys.forceActiveFocus()
     }

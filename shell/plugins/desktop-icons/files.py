@@ -353,6 +353,9 @@ def transfer_files(directory, folder, action, uris):
       transfer_one(source, destination, action)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
       raise ValueError(f"Could not {action} {source.name}. Completed {count} of {len(jobs)} items: {error}") from error
+    # Report each visible desktop item separately, even if a later transfer fails.
+    if not folder and not destination.name.startswith(".") and (destination.is_file() or destination.is_dir()):
+      print(json.dumps(destination.name), flush=True)
 
 
 def pin_app(directory, ident):

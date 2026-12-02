@@ -160,6 +160,7 @@ XDG_DESKTOP_DIR="$HOME/Desktop"
 DIRS
 
 python3 -B - "$ROOT/shell/plugins/desktop-icons/files.py" <<'PY'
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -180,7 +181,7 @@ def transfer(action, *paths, target="", shown=desktop, ok=True, env=None):
   result = subprocess.run(args, text=True, capture_output=True, timeout=10, env=env)
   assert (result.returncode == 0) == ok, (args, result.stderr)
   assert "Traceback" not in result.stderr, result.stderr
-  return result.stderr
+  return [json.loads(line) for line in result.stdout.splitlines()]
 
 
 # The desktop accepts the URI list supplied by a file manager. Escaped names
@@ -192,12 +193,12 @@ second.mkdir()
 (second / "missing link").symlink_to("absent")
 first.write_text("original")
 first.chmod(0o750)
-transfer("copy", first, second, first)
+assert transfer("copy", first, second, first) == [first.name, second.name]
 copied = desktop / first.name
 assert first.is_file() and copied.read_text() == "original" and copied.stat().st_mode & 0o777 == 0o750
 assert (desktop / second.name / "child").read_text() == "contents"
 assert (desktop / second.name / "missing link").readlink() == Path("absent")
-transfer("move", copied, desktop / second.name, target="Folder")
+assert transfer("move", copied, desktop / second.name, target="Folder") == []
 assert not copied.exists() and not (desktop / second.name).exists()
 assert (folder / first.name).read_text() == "original"
 assert (folder / second.name / "missing link").is_symlink()
@@ -254,6 +255,18 @@ assert not list(desktop.glob(".omarchy-drop-*"))
 copied.unlink()
 transfer("move", first, env=env, ok=False)
 assert copied.read_text() == "concurrent" and first.read_text() == "original"
+
+# If a later copy fails, place only items that reached the desktop.
+partial = sources / "successful"
+partial.touch()
+copied.unlink()
+fake.unlink()
+fake = wrappers / "cp"
+fake.write_text('#!/bin/bash\n[[ ${@: -2:1} != */successful ]] && exit 1\nexec /usr/bin/cp "$@"\n')
+fake.chmod(0o700)
+assert transfer("copy", partial, first, env=env, ok=False) == [partial.name]
+assert (desktop / partial.name).exists() and not copied.exists()
+fake.unlink()
 
 # /dev/shm supplies a separate filesystem on the stock system.
 ram = Path("/dev/shm")
