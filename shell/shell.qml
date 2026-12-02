@@ -1409,7 +1409,8 @@ ShellRoot {
     // toggle: toggling the root menu while the grid is open dismisses the
     // grid rather than stacking the menu over it. Any other menu mode or
     // submenu route replaces the grid and opens, leaving a single overlay.
-    if (id && id === shell.pluginRegistry.resolveEnabledId("omarchy.menu") && shell.dockAppsOpen()) {
+    if (id && id === shell.pluginRegistry.resolveEnabledId("omarchy.menu")
+        && shell.pluginRegistry.isEnabled(id) && shell.dockAppsOpen()) {
       if (shell.isRootMenuPayload(payloadJson)) {
         shell.closeDockApps()
         return true

@@ -290,6 +290,7 @@ function makeDockLauncher(shellApi, initialOpen) {
 
 function makeShellHarness(opts) {
   const clones = (opts && opts.clones) || {}
+  const disabledPlugins = (opts && opts.disabledPlugins) || []
   const installedPlugins = Object.assign({
     'omarchy.menu': { id: 'omarchy.menu', kinds: ['menu', 'bar-widget'], __isFirstParty: true },
     'omarchy.osd': { id: 'omarchy.osd', kinds: ['panel'], __isFirstParty: true },
@@ -350,7 +351,7 @@ function makeShellHarness(opts) {
   ctx.pluginRegistry = {
     installedPlugins,
     resolveEnabledId(id) { return clones[id] || id },
-    isEnabled(id) { return !!installedPlugins[id] },
+    isEnabled(id) { return !!installedPlugins[id] && !disabledPlugins.includes(id) },
     findEntryLocation() { return { found: false } }
   }
   ctx.bar = {
@@ -413,6 +414,11 @@ function makeShellHarness(opts) {
   assertEqual(h.ctx.toggle('omarchy.menu', '{"menu":"root"}'), true, 'root-menu toggle dismisses open app grid')
   assertEqual(h.appsOpen, false, 'root-menu toggle closes the app grid')
   assertEqual(h.delivered.length, 0, 'root-menu toggle does not stack the menu over the dismissed grid')
+}
+{
+  const h = makeShellHarness({ disabledPlugins: ['omarchy.menu'] })
+  assertEqual(h.ctx.toggle('omarchy.menu', '{"menu":"root"}'), false, 'disabled root menu cannot toggle')
+  assertEqual(h.appsOpen, true, 'disabled root-menu toggle leaves the app grid open')
 }
 {
   const h = makeShellHarness()
