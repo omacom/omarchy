@@ -99,6 +99,15 @@ grep -qF "failed to write temporary template data; check available space and quo
 [[ ! -e $quota_next/kitty.conf ]] || fail "quota failure does not leave a partial Kitty theme config"
 pass "theme template rendering stops cleanly when temporary storage is exhausted"
 
+ln -s "$test_tmp/missing-template" "$themed/missing.txt.tpl"
+if HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/unreadable.stderr"; then
+  fail "theme template rendering rejects an unreadable input"
+fi
+[[ ! -e $next/missing.txt ]] || fail "an unreadable template does not produce an empty config"
+rm "$themed/missing.txt.tpl"
+pass "an unreadable template stops theme rendering"
+
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"
 
