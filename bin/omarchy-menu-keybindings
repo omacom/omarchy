@@ -706,7 +706,7 @@ active_keyboard() {
   IFS=$'\t' read -r layout variant < <(
     hyprctl -j devices 2>/dev/null | jq -r '
       [.keyboards[] | select(.name | test("^(hl-virtual-keyboard|power-button|sleep-button|lid-switch|video-bus)|(-wmi-hotkeys|-wireless-radio-control)(-[0-9]+)?$") | not)]
-      | select(length > 0 and ([.[].active_layout_index // 0] | unique | length) == 1) | .[0]
+      | select(length > 0 and ([.[].active_layout_index // 0] | unique | length) == 1 and ([.[] | [.layout, .variant]] | unique | length) == 1) | .[0]
       | .active_layout_index as $group | select($group > 0)
       | [(.layout | split(",")[$group] // ""), (.variant | split(",")[$group] // "")] | @tsv
     ' 2>/dev/null
