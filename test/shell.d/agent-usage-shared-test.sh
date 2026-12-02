@@ -30,6 +30,17 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
 import collectors  # noqa: E402
 
+# A relative provider home belongs to the account owner, independent of cwd.
+for agent, variable in [("codex", "CODEX_HOME"), ("grok", "GROK_HOME")]:
+  old = os.environ.get(variable)
+  os.environ[variable] = "relative-account"
+  assert collectors.primary_home(agent) == Path.home() / "relative-account"
+  if old is None:
+    del os.environ[variable]
+  else:
+    os.environ[variable] = old
+
+
 work = Path(os.environ["WORK"])
 home = work / "home"
 home.mkdir()

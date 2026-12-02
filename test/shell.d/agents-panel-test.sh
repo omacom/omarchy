@@ -123,6 +123,8 @@ assertEqual(paceOf(0.4, span, 0), null, 'a window with no time left has no pace'
 assertEqual(paceOf(-1, span, left), null, 'an unknown percentage has no pace')
 assertEqual(paceSpanMs({ label: 'Session (5-hour)', title: 'Monthly' }), 5 * 3600 * 1000,
   'a duration in the label beats a monthly title')
+assertEqual(paceSpanMs({ label: 'Monthly', resetsAt: '2026-03-01T00:00:00Z' }), 28 * 24 * 3600 * 1000,
+  'monthly pace follows the February calendar allowance')
 assertEqual(paceSpanMs({ label: '5h window', title: 'Weekly' }), 5 * 3600 * 1000,
   'an abbreviated duration beats a weekly title')
 JS
@@ -781,14 +783,6 @@ keyState.focusFirstChoice()
 assertDeepEqual(keyCalls, [], 'focusFirstChoice skips pointing if the panel closed before the timer fired')
 JS
 
-require_quickshell "agents panel teardown fixture"
-run_qml_fixture agents-panel-teardown "tearing down the agents panel completes cleanly" Ui Commons
-if grep -qE 'QQmlVMEMetaObject: Internal error|exception occurred during delayed function evaluation' "$QML_FIXTURE_LOG"; then
-  sed -n '1,220p' "$QML_FIXTURE_LOG" >&2
-  fail "tearing down the agents panel leaves no delayed QML exception"
-fi
-pass "tearing down the agents panel leaves no delayed QML exception"
-
 # Synced aggregation drops stale previous-day today* counters from offline
 # machines while keeping their recentDays and lifetime totals intact.
 run_node_test <<'JS'
@@ -896,3 +890,12 @@ assertEqual(midnightLag.providers.claude.todayTotalTokens, 0, 'recentDays ending
 assertEqual(midnightLag.providers.claude.todayPrompts, 0, 'recentDays ending yesterday drops stale todayPrompts despite post-midnight updatedAt')
 assertEqual(midnightLag.providers.claude.recentDays.find(d => d.date === yesterday).messageCount, 7000, 'post-midnight snapshot still keeps yesterday recentDays')
 JS
+
+require_quickshell "agents panel teardown fixture"
+run_qml_fixture agents-panel-teardown "tearing down the agents panel completes cleanly" Ui Commons
+if grep -qE 'QQmlVMEMetaObject: Internal error|exception occurred during delayed function evaluation' "$QML_FIXTURE_LOG"; then
+  sed -n '1,220p' "$QML_FIXTURE_LOG" >&2
+  fail "tearing down the agents panel leaves no delayed QML exception"
+fi
+pass "tearing down the agents panel leaves no delayed QML exception"
+

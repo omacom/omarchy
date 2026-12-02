@@ -3885,7 +3885,8 @@ def primary_home(agent_id: str) -> Path:
   ~/.<agent_id>. The same rule as primary_home in omarchy-agent-account-state."""
   value = os.environ.get({"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "grok": "GROK_HOME"}[agent_id], "")
   if value and f"OMARCHY_AGENT_{agent_id.upper()}_HOME" not in os.environ:
-    return Path(os.path.expandvars(os.path.expanduser(value)))
+    path = Path(os.path.expandvars(os.path.expanduser(value)))
+    return path if path.is_absolute() else Path.home() / path
   return Path.home() / f".{agent_id}"
 
 
