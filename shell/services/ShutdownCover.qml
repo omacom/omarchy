@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 
 // Fullscreen shutdown/reboot cover: fades straight from the desktop into the
 // exact Omarchy logo screen Plymouth renders (/var/lib/omarchy/login/shutdown.png,
@@ -159,7 +160,7 @@ Item {
 
       Rectangle {
         anchors.fill: parent
-        color: panel.ttfxReady ? Color.splashBackground : "#000000"
+        color: panel.ttfxReady ? Commons.Color.splashBackground : "#000000"
         opacity: root.coverOpacity
         clip: true
 
@@ -172,9 +173,10 @@ Item {
           x: Math.round((parent.width - width) / 2)
           y: Math.round((parent.height - height) * 9 / 20)
           source: root.logoUrl
+          visible: panel.ttfxReady
           onLoaded: {
-            item.color = Qt.binding(() => Color.splashAccent)
-            item.background = Qt.binding(() => Color.splashBackground)
+            item.color = Qt.binding(() => Commons.Color.splashAccent)
+            item.background = Qt.binding(() => Commons.Color.splashBackground)
             item.phase = "settled"
             root.startFadeIfReady()
           }
