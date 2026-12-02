@@ -657,6 +657,7 @@ Panel {
   property bool clientPidsStale: false
   property int clientLookupGeneration: 0
   property int clientLookupRequest: -1
+  property var clientLookupIds: []
   property int windowRevision: 0
 
   readonly property int monitorCount: Hyprland.monitors ? Hyprland.monitors.values.length : 1
@@ -737,6 +738,7 @@ Panel {
     if (!missing.length) return
     if (clientPidsProc.running) { clientPidsStale = true; return }
     for (var j = 0; j < missing.length; j++) attemptedClientIds[missing[j]] = true
+    clientLookupIds = missing
     clientLookupRequest = clientLookupGeneration
     clientPidsProc.running = true
   }
@@ -800,7 +802,13 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        if (!root.opened || root.clientLookupRequest !== root.clientLookupGeneration) return
+        var ids = root.clientLookupIds
+        root.clientLookupIds = []
+        if (!root.opened) return
+        if (root.clientLookupRequest !== root.clientLookupGeneration) {
+          for (var i = 0; i < ids.length; i++) delete root.attemptedClientIds[ids[i]]
+          return
+        }
         root.clientPids = Model.parsePipewireClientPids(text)
         root.refreshProcessParentsOnly(false)
       }

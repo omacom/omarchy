@@ -220,7 +220,7 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   const state = {
     opened: true, audioStreams: [{ id: 70, name: 'cliamp', ready: true, properties: { 'client.id': '99', 'object.serial': '1' } }],
     streamWindows: [], clientPids: {}, clientPidsStale: false, attemptedClientIds: {}, streamClientKeys: {},
-    clientLookupGeneration: 0, clientLookupRequest: -1, processParents: {}, processParentsStale: false, attemptedPids: {}
+    clientLookupGeneration: 0, clientLookupRequest: -1, clientLookupIds: [], processParents: {}, processParentsStale: false, attemptedPids: {}
   }
   new Function('Model', 'state', 'clientPidsProc', 'processParentsProc', 'Qt', `with (state) { ${fns}
     state.reconcileStreamClientIds = reconcileStreamClientIds; state.refreshClientPidsOnly = refreshClientPidsOnly
@@ -249,5 +249,21 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   state.audioStreams = [state.audioStreams[0], { id: 92, name: 'cliamp', ready: true, properties: { 'client.id': '84', 'object.serial': '4' } }]
   state.refreshProcessParents(false); state.refreshProcessParents(false)
   assert(state.clientPids[84] === 4002 && clientRuns === 3, 'two stable streams sharing a client id keep cached pid without extra lookups')
+
+  // Discarding a stale lookup clears its attempted IDs so surviving streams retry cleanly.
+  state.audioStreams = [{ id: 95, name: 'cliamp', ready: true, properties: { 'client.id': '85', 'object.serial': '5' } }]
+  state.refreshProcessParents(false)
+  state.audioStreams = [state.audioStreams[0], { id: 96, name: 'cliamp', ready: true, properties: { 'client.id': '86', 'object.serial': '6' } }]
+  state.reconcileStreamClientIds()
+  state.audioStreams = [state.audioStreams[0]]
+  state.reconcileStreamClientIds()
+  state.clientFinished('\tid 85, type PipeWire:Interface:Client/3\n\t\tpipewire.sec.pid = "4005"\n')
+  state.clientExited(); clientProc._r = false
+  assertEqual(deferred.length, 1, 'stale lookup schedules retry after exit')
+  deferred.shift()()
+  assertEqual(clientRuns, 5, 'surviving stream retries after its in-flight lookup was discarded')
+  state.clientFinished('\tid 85, type PipeWire:Interface:Client/3\n\t\tpipewire.sec.pid = "4005"\n')
+  state.clientExited(); clientProc._r = false
+  assertEqual(state.clientPids[85], 4005, 'retry resolves the surviving stream pid')
 }
 JS
