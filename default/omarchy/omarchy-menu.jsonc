@@ -47,7 +47,6 @@
   "system.reboot-into": {"icon":"󰜉","label":"Reboot into…","title":"Reboot into"},
   "system.reboot-into.bios": {"icon":"󰘚","label":"Reboot into BIOS","description":"Restart into the UEFI firmware setup","when":"[[ -d /sys/firmware/efi ]]","action":"omarchy-system-reboot-bios"},
   "system.reboot-into.tiny": {"icon":"󰍛","label":"Reboot into Tiny","description":"Hyprland alone with a terminal, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system reboot tiny off","action":"omarchy-system-reboot-tiny"},
-  "system.reboot-into.agent": {"icon":"󰚩","label":"Reboot into Agent","description":"Give this machine to an agent: Tiny, unlocking by itself, resuming the agent on every boot. Until omarchy system reboot agent off","action":"omarchy-launch-floating-terminal-with-presentation omarchy-system-reboot-agent"},
   "system.shutdown": {"icon":"󰐥","label":"Shutdown","action":"omarchy-system shutdown"},
 
   // Learn

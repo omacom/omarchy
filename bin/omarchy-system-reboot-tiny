@@ -11,8 +11,7 @@
 # build box, a kiosk). Hyprland keeps hyprctl, keybindings, real windows and
 # screenshots; the shell, autostarts, Xwayland and animations stay off, a
 # tiny background shows the logo and TINY, and a terminal opens at login.
-# It lasts until `omarchy system reboot tiny off`. An agent takeover
-# (omarchy system reboot agent) is Tiny with the machine handed to an agent.
+# It lasts until `omarchy system reboot tiny off`.
 #
 # The shell is also the lock screen, the idle timer, the notification server,
 # the polkit agent and the panels (Wi-Fi, Bluetooth, the theme picker). So in
@@ -69,11 +68,6 @@ case ${1:-} in
   exec omarchy-system reboot
   ;;
 off)
-  # Agent takeover turned Tiny on along with the rest, and takes it all back.
-  if [[ -f $state/agent-takeover ]]; then
-    echo "Agent takeover is on, which is Tiny and more: omarchy system reboot agent off" >&2
-    exit 1
-  fi
   rm -f "$armed"
   # Run in Tiny, it reboots into the desktop; from the desktop it only takes
   # back a Tiny that hasn't started yet.
@@ -88,9 +82,7 @@ status)
   else
     echo "This session is the desktop"
   fi
-  if [[ -f $state/agent-takeover ]]; then
-    echo "Every login is Tiny until: omarchy system reboot agent off"
-  elif [[ -f $armed ]]; then
+  if [[ -f $armed ]]; then
     echo "Every login is Tiny until: omarchy system reboot tiny off"
   fi
   ;;

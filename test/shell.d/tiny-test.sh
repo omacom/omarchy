@@ -51,15 +51,6 @@ tiny off
 ! grep -q "reboot" "$log" || fail "off from the desktop doesn't reboot"
 pass "off reboots out of Tiny, and only out of it"
 
-# Agent takeover is Tiny and more, so Tiny's own off points at agent takeover's.
-tiny >/dev/null
-touch "$state/agent-takeover"
-! tiny off 2>/dev/null || fail "off refuses while agent takeover is on"
-[[ -f $state/tiny ]] || fail "a refused off leaves Tiny on"
-[[ $(tiny status) == *"omarchy system reboot agent off"* ]] || fail "status points at agent takeover's off"
-rm -f "$state/agent-takeover" "$state/tiny" "$test_tmp/run/omarchy-tiny"
-pass "Tiny under agent takeover is turned off with agent takeover"
-
 # omarchy.tiny on the kernel command line makes that boot Tiny alone.
 echo "root=/dev/mapper/root quiet omarchy.tiny" >"$test_tmp/cmdline"
 tiny take || fail "a boot with omarchy.tiny is Tiny"

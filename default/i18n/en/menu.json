@@ -62,10 +62,6 @@
     "label": "Reboot into Tiny",
     "description": "Hyprland alone with a terminal, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system reboot tiny off"
   },
-  "system.reboot-into.agent": {
-    "label": "Reboot into Agent",
-    "description": "Give this machine to an agent: Tiny, unlocking by itself, resuming the agent on every boot. Until omarchy system reboot agent off"
-  },
   "system.shutdown": {
     "label": "Shutdown"
   },
