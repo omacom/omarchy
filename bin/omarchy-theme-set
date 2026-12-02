@@ -501,6 +501,12 @@ fi
 
 # Generate dynamic configs
 if ! omarchy-theme-set-templates; then
+  if [[ $THEME_BACKGROUND_COVER == "true" ]]; then
+    [[ -z $INTRO_PREPARE_PID ]] || wait "$INTRO_PREPARE_PID" 2>/dev/null || true
+    shell_ipc shell cancelThemeIntro "$(stat -Lc '%d:%i' "$NEXT_THEME_PATH" 2>/dev/null)" || true
+  fi
+  [[ -z $OLD_BACKGROUND_SNAPSHOT ]] || rm -f "$OLD_BACKGROUND_SNAPSHOT"
+  [[ -z $PREPARED_BACKGROUND_SNAPSHOT ]] || rm -f "$PREPARED_BACKGROUND_SNAPSHOT"
   echo "omarchy-theme-set: theme config generation failed; keeping the current theme." >&2
   exit 1
 fi

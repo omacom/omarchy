@@ -285,20 +285,26 @@ apply_shell_section_override() {
   local override="$1"
   local section tmp body
 
-  [[ -f $NEXT_THEME_DIR/shell.toml ]] || return
-  [[ -f $override ]] || return
+  [[ -f $NEXT_THEME_DIR/shell.toml ]] || return 0
+  [[ -f $override ]] || return 0
 
   section=$(basename "$override")
   section="${section#shell.}"
   section="${section%.toml}"
-  [[ $section =~ ^[A-Za-z0-9_-]+$ ]] || return
+  [[ $section =~ ^[A-Za-z0-9_-]+$ ]] || return 0
 
-  tmp=$(mktemp)
-  body=$(mktemp)
+  tmp=$(mktemp "$NEXT_THEME_DIR/.shell-override.XXXXXX") || return 1
+  body=$(mktemp "$NEXT_THEME_DIR/.shell-override-body.XXXXXX") || {
+    rm -f "$tmp"
+    return 1
+  }
 
-  strip_shell_section_header "$section" "$override" >"$body"
+  if ! strip_shell_section_header "$section" "$override" >"$body"; then
+    rm -f "$tmp" "$body"
+    return 1
+  fi
 
-  awk -v section="$section" -v body="$body" '
+  if ! awk -v section="$section" -v body="$body" '
     function emit_override() {
       if (emitted) return
       print "[" section "]"
@@ -326,10 +332,19 @@ apply_shell_section_override() {
         emit_override()
       }
     }
-  ' "$NEXT_THEME_DIR/shell.toml" >"$tmp"
+  ' "$NEXT_THEME_DIR/shell.toml" >"$tmp"; then
+    rm -f "$tmp" "$body"
+    echo "omarchy-theme-set-templates: failed to apply shell color override; keeping the staged shell config." >&2
+    return 1
+  fi
 
-  mv "$tmp" "$NEXT_THEME_DIR/shell.toml"
+  if ! mv "$tmp" "$NEXT_THEME_DIR/shell.toml"; then
+    rm -f "$tmp" "$body"
+    echo "omarchy-theme-set-templates: failed to install shell color override." >&2
+    return 1
+  fi
   rm "$body"
+  return 0
 }
 
 apply_shell_section_overrides() {
@@ -338,7 +353,7 @@ apply_shell_section_overrides() {
   shopt -s nullglob
   for override in "$NEXT_THEME_DIR"/shell.*.toml; do
     [[ $(basename "$override") != "shell.toml" ]] || continue
-    apply_shell_section_override "$override"
+    apply_shell_section_override "$override" || return 1
   done
 }
 
@@ -456,11 +471,11 @@ render_templates() {
 
 # Only generate dynamic templates for themes with a colors.toml definition
 if [[ -f $COLORS_FILE ]]; then
-  value_table=$(mktemp) || {
+  value_table=$(mktemp "$NEXT_THEME_DIR/.template-values.XXXXXX") || {
     echo "omarchy-theme-set-templates: failed to create temporary template data; check available space and quota." >&2
     exit 1
   }
-  mix_table=$(mktemp) || {
+  mix_table=$(mktemp "$NEXT_THEME_DIR/.template-mixes.XXXXXX") || {
     echo "omarchy-theme-set-templates: failed to create temporary template data; check available space and quota." >&2
     rm -f "$value_table"
     exit 1
@@ -522,6 +537,9 @@ if [[ -f $COLORS_FILE ]]; then
 fi
 
 if [[ $ICONS_ONLY != "true" ]]; then
-  apply_shell_section_overrides
+  if ! apply_shell_section_overrides; then
+    echo "omarchy-theme-set-templates: failed to apply shell color overrides." >&2
+    exit 1
+  fi
   omarchy-theme-set-glass "$NEXT_THEME_DIR"
 fi
