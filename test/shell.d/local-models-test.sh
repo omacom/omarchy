@@ -135,6 +135,9 @@ chmod +x "$wrapper_dir/omarchy-local-ai"
 calls=$(run_wrapper 1 share nemotron-3.5-bolt-tensorfold </dev/null)
 [[ $calls == "omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sshd && omarchy-local-ai 'share' 'nemotron-3.5-bolt-tensorfold'" ]] || fail "sharing without an SSH server sets one up in a terminal first" "$calls"
 pass "sharing without an SSH server sets one up in a terminal first"
+calls=$(run_wrapper 1 share nemotron-3.5-bolt-tensorfold -- </dev/null)
+[[ $calls == "omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sshd && omarchy-local-ai 'share' 'nemotron-3.5-bolt-tensorfold' '--'" ]] || fail "sharing with a trailing -- still sets up SSH" "$calls"
+pass "sharing with a trailing -- still sets up SSH"
 calls=$(run_wrapper 1 share nosuchrecipe </dev/null)
 [[ $calls == "omarchy-local-ai share nosuchrecipe" ]] || fail "sharing a recipe that isn't set up never asks for an SSH server" "$calls"
 pass "sharing a recipe that isn't set up never asks for an SSH server"
