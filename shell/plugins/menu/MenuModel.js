@@ -419,6 +419,7 @@ var GUARD_READERS = [
   "omarchy-hyprland-window-transparency",
   "omarchy-hyprland-workspace-layout-default",
   "omarchy-shell notifications isDnd",
+  "omarchy-toggle-meeting status",
   "omarchy-toggle-nightlight --status"
 ]
 
