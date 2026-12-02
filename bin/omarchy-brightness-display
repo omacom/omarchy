@@ -56,16 +56,22 @@ gmux_device_name() {
 gmux_pwm_off() {
   local brightness="$gmux_backlight/brightness"
   local power="$gmux_backlight/bl_power"
-  local saved current=""
+  local saved current="" actual="" requested="" max=""
 
   [[ -e $brightness ]] || return 0
 
   saved=$(gmux_saved_brightness)
   if [[ ! -f $saved ]]; then
-    if [[ -r $gmux_backlight/actual_brightness ]]; then
-      current=$(<"$gmux_backlight/actual_brightness")
-    elif [[ -r $brightness ]]; then
-      current=$(<"$brightness")
+    [[ -r $gmux_backlight/actual_brightness ]] && actual=$(<"$gmux_backlight/actual_brightness")
+    [[ -r $brightness ]] && requested=$(<"$brightness")
+    [[ -r $gmux_backlight/max_brightness ]] && max=$(<"$gmux_backlight/max_brightness")
+
+    # apple-gmux reports 0xffffff for actual_brightness while VGA forwarding is
+    # on; that value is not a restore level.
+    if [[ $actual =~ ^[1-9][0-9]*$ ]] && { [[ -z $max ]] || (( actual <= max )); }; then
+      current=$actual
+    elif [[ $requested =~ ^[1-9][0-9]*$ ]] && { [[ -z $max ]] || (( requested <= max )); }; then
+      current=$requested
     fi
     if [[ $current =~ ^[1-9][0-9]*$ ]]; then
       printf '%s\n' "$current" >"$saved" 2>/dev/null || true

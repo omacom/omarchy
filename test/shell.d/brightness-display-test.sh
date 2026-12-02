@@ -227,6 +227,7 @@ gmux="$test_tmp/gmux_backlight"
 mkdir -p "$gmux"
 printf '286\n' >"$gmux/actual_brightness"
 printf '286\n' >"$gmux/brightness"
+printf '1023\n' >"$gmux/max_brightness"
 printf '0\n' >"$gmux/bl_power"
 
 cat >"$mock_bin/hyprctl" <<'SH'
@@ -266,6 +267,15 @@ HYPR_MONITORS_JSON='[{"name":"eDP-1","disabled":false,"dpmsStatus":false}]' run_
 grep -F 'hyprctl dispatch hl.dsp.dpms({ action = "enable" })' "$call_log" >/dev/null || \
   fail "gmux on enables Hyprland DPMS when the panel is blank"
 pass "gmux on restores PWM then enables DPMS"
+
+: >"$call_log"
+printf '16777215\n' >"$gmux/actual_brightness"
+printf '512\n' >"$gmux/brightness"
+printf '0\n' >"$gmux/bl_power"
+run_gmux off
+[[ $(<"$runtime_dir/omarchy-gmux-brightness") == "512" ]] || fail "gmux off ignores out-of-range actual_brightness" "actual: $(<"$runtime_dir/omarchy-gmux-brightness")"
+pass "gmux off ignores out-of-range actual_brightness"
+rm -f "$runtime_dir/omarchy-gmux-brightness"
 
 : >"$call_log"
 printf '400\n' >"$gmux/actual_brightness"

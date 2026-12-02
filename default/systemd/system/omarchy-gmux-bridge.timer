@@ -1,0 +1,11 @@
+[Unit]
+Description=Re-apply Apple gmux bridge unstick after GPU init (MacBookPro11,3)
+
+[Timer]
+OnBootSec=5s
+OnBootSec=15s
+AccuracySec=1s
+Unit=omarchy-gmux-bridge.service
+
+[Install]
+WantedBy=timers.target
