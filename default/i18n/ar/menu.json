@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,23 +1484,26 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "خلفية Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "إيقاف الخلفية"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "تشغيل الخلفية"
-  },
   "update.bootloader": {
     "label": "مُحمّل الإقلاع الآمن",
     "description": "الانتقال إلى systemd-boot للإقلاع الآمن"
   },
   "install.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   },
   "remove.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "خلفية Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock شفاف"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock زجاجي"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock تلقائي"
   }
 }

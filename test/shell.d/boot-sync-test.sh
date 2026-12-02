@@ -169,6 +169,19 @@ sync_boot
 [[ ! -e $test_tmp/store/splash.bmp ]] || fail "an old splash leaves the store"
 pass "boot images carry no splash"
 
+new_machine
+echo signing=required >"$test_tmp/store/state"
+mkdir -p "$test_tmp/store/keys"
+touch "$test_tmp/store/keys/db.key" "$test_tmp/store/keys/db.crt"
+sync_boot
+[[ $(<"$test_tmp/ukify.log") == *" --signtool=systemd-sbsign "* &&
+   $(<"$test_tmp/ukify.log") == *" --secureboot-private-key=$test_tmp/store/keys/db.key "* &&
+   $(<"$test_tmp/ukify.log") == *" --secureboot-certificate=$test_tmp/store/keys/db.crt "* &&
+   $(<"$test_tmp/ukify.log") == *" --no-sign-kernel "* &&
+   -s $test_tmp/esp/EFI/Linux/$(file_of live) ]] ||
+  fail "required signing requests signing for the UKI, not the embedded kernel" "$(<"$test_tmp/ukify.log")"
+pass "required signing requests signing for the UKI, not the embedded kernel"
+
 # A pending restore keeps the live image it replaces: the commit records it
 # as "Before restore".
 new_machine
@@ -397,11 +410,14 @@ SH
 chmod +x "$test_tmp/bin/sudo" "$test_tmp/bin/bootctl" "$test_tmp/bin/omarchy-boot-backend" \
   "$test_tmp/bin/gum" "$test_tmp/bin/findmnt" "$test_tmp/bin/snapper"
 : >"$test_tmp/bootctl.log"
-sed "s|esp=/boot|esp=$test_tmp/esp|" "$ROOT/bin/omarchy-snapshot" >"$test_tmp/omarchy-snapshot"
-chmod +x "$test_tmp/omarchy-snapshot"
-env PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_BOOT_STORE="$test_tmp/store" \
-  BOOTCTL_LOG="$test_tmp/bootctl.log" "$test_tmp/omarchy-snapshot" boot 12 >/dev/null ||
+# Distinct volumes: the entries are on $BOOT, and the ESP holds none of them.
+mkdir -p "$test_tmp/other-esp"
+printf '#!/bin/bash\nprintf "%%s\\t%%s\\n" "$TEST_OTHER_ESP" "$TEST_ESP"\n' >"$test_tmp/bin/omarchy-boot-partitions"
+chmod +x "$test_tmp/bin/omarchy-boot-partitions"
+env PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_BOOT_STORE="$test_tmp/store" TEST_ESP="$test_tmp/esp" TEST_OTHER_ESP="$test_tmp/other-esp" \
+  BOOTCTL_LOG="$test_tmp/bootctl.log" "$ROOT/bin/omarchy-snapshot" boot 12 >/dev/null ||
   fail "omarchy snapshot boot works with Type 1 entry"
+rm -f "$test_tmp/bin/omarchy-boot-partitions"
 grep -qx "set-oneshot omarchy-$ns-snap_signed-snapshot-12.conf" "$test_tmp/bootctl.log" ||
   fail "bootctl set-oneshot armed Type 1 snapshot entry"
 pass "omarchy snapshot boot arms Type 1 snapshot entries"
@@ -500,3 +516,232 @@ chmod +x "$test_tmp/top/@/.snapshots/15/snapshot/usr/bin/sbverify"
 out=$(run_sb_sync restore-stage 15 2>&1 || true)
 [[ $out == *"lacks a trusted signed systemd-boot loader"* ]] || fail "restore-stage refused snapshot missing signed loader" "$out"
 pass "restore-stage refuses restoring a snapshot that lacks a trusted signed loader"
+
+# Beside Windows' ESP, too small for them, the images go on the XBOOTLDR
+# partition: everything published, checked and cleaned up is there, and the
+# ESP gets loader.conf alone.
+new_machine
+rm -rf "$test_tmp/xbootldr"
+mkdir -p "$test_tmp/xbootldr/EFI/Linux" "$test_tmp/esp/EFI/Microsoft/Boot"
+printf 'windows\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
+printf 'stale\n' >"$test_tmp/xbootldr/EFI/Linux/$(file_of gone)"
+sync_boot env OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr"
+[[ -s $test_tmp/xbootldr/EFI/Linux/$(file_of live) && ! -e $test_tmp/esp/EFI/Linux ]] ||
+  fail "the image is published on the XBOOTLDR partition, not the ESP" "$(find "$test_tmp/esp" "$test_tmp/xbootldr")"
+[[ ! -e $test_tmp/xbootldr/EFI/Linux/$(file_of gone) ]] || fail "a stale image leaves the XBOOTLDR partition"
+[[ $(<"$test_tmp/esp/loader/loader.conf") == "default $(file_of live)" && ! -e $test_tmp/xbootldr/loader/loader.conf ]] ||
+  fail "loader.conf is on the ESP systemd-boot starts from" "$(find "$test_tmp/esp" "$test_tmp/xbootldr")"
+[[ $(<"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi") == windows ]] || fail "Windows' boot manager is untouched"
+pass "beside an XBOOTLDR partition the images go there and loader.conf stays on the ESP"
+
+# While Windows is on the ESP, the menu Omarchy hides shows; a setting the user
+# made is never changed, and only the line this set goes back.
+new_windows() {
+  rm -rf "$test_tmp/esp"
+  mkdir -p "$test_tmp/esp/EFI/Microsoft/Boot" "$test_tmp/esp/loader"
+  printf 'windows\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
+  printf 'timeout 0\neditor no\ndefault omarchy.efi\n' >"$test_tmp/esp/loader/loader.conf"
+  echo phase=active >"$test_tmp/store/state"
+}
+windows() {
+  env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1 OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" \
+    OMARCHY_BOOT_LOCK="$test_tmp/lock" bash "$ROOT/bin/omarchy-boot-sync" windows >>"$test_tmp/sync.log" 2>&1 ||
+    fail "windows runs" "$(cat "$test_tmp/sync.log")"
+}
+conf() { cat "$test_tmp/esp/loader/loader.conf"; }
+timeout_mark="# omarchy-boot-sync: the hidden menu shows while Windows is on this ESP"
+
+new_windows
+windows
+[[ $(conf) == "$timeout_mark"$'\ntimeout 5\neditor no\ndefault omarchy.efi' ]] ||
+  fail "Windows raises the hidden menu's timeout in place, its comment on its own line" "$(conf)"
+raised=$(conf)
+windows
+[[ $(conf) == "$raised" ]] || fail "a second boot changes nothing" "$(conf)"
+rm -rf "$test_tmp/esp/EFI/Microsoft"
+windows
+[[ $(conf) == $'timeout 0\neditor no\ndefault omarchy.efi' ]] || fail "Windows gone, loader.conf is as it was" "$(conf)"
+
+new_windows
+printf 'timeout 3\ndefault omarchy.efi\n' >"$test_tmp/esp/loader/loader.conf"
+windows
+[[ $(conf) == $'timeout 3\ndefault omarchy.efi' ]] || fail "a timeout the user set stays" "$(conf)"
+
+# A user's timeout after Omarchy's own is the user's: nothing is raised over
+# it, and nothing duplicates or rewrites it when Windows goes.
+new_windows
+printf 'timeout 0\ndefault omarchy.efi\ntimeout 5\n' >"$test_tmp/esp/loader/loader.conf"
+windows
+rm -rf "$test_tmp/esp/EFI/Microsoft"
+windows
+[[ $(conf) == $'timeout 0\ndefault omarchy.efi\ntimeout 5' ]] || fail "a later timeout the user wrote is left exactly as it was" "$(conf)"
+new_windows
+windows
+printf 'timeout 2\n' >>"$test_tmp/esp/loader/loader.conf"
+rm -rf "$test_tmp/esp/EFI/Microsoft"
+windows
+[[ $(conf) == $'timeout 0\neditor no\ndefault omarchy.efi\ntimeout 2' ]] || fail "undoing the raise changes only the line it set" "$(conf)"
+new_windows
+windows
+sed -i 's/^timeout 5$/timeout 7/' "$test_tmp/esp/loader/loader.conf"
+windows
+rm -rf "$test_tmp/esp/EFI/Microsoft"
+windows
+[[ $(conf) == $'timeout 7\neditor no\ndefault omarchy.efi' ]] || fail "a raised timeout the user changed is theirs from then on" "$(conf)"
+
+# A loader.conf without its last newline keeps its last line whole.
+new_windows
+printf 'timeout 0\ndefault omarchy.efi' >"$test_tmp/esp/loader/loader.conf"
+windows
+[[ $(conf) == "$timeout_mark"$'\ntimeout 5\ndefault omarchy.efi' ]] || fail "a last line without a newline keeps its value" "$(conf)"
+rm -rf "$test_tmp/esp/EFI/Microsoft"
+windows
+[[ $(conf) == $'timeout 0\ndefault omarchy.efi' ]] || fail "and comes back whole" "$(conf)"
+pass "Windows on the ESP shows the menu until it is gone, changing only the line it set and never the user's"
+
+# reboot-for-bitlocker is never set automatically: what earlier versions set,
+# after either of their comments, goes at the next boot, while Windows is there
+# or not, and a line the user wrote stays.
+for mark in "# omarchy-boot-sync: BitLocker's Windows starts through the firmware" "# omarchy-boot-sync set for Windows: reboot-for-bitlocker"; do
+  new_windows
+  printf '%s\nreboot-for-bitlocker yes\n' "$mark" >>"$test_tmp/esp/loader/loader.conf"
+  windows
+  ! grep -q 'reboot-for-bitlocker\|BitLocker' <(conf) || fail "what Omarchy set for BitLocker goes ($mark)" "$(conf)"
+done
+new_windows
+windows
+! grep -q 'reboot-for-bitlocker' <(conf) || fail "nothing sets reboot-for-bitlocker" "$(conf)"
+for setting in 'reboot-for-bitlocker yes' 'reboot-for-bitlocker no'; do
+  new_windows
+  printf '%s\n' "$setting" >>"$test_tmp/esp/loader/loader.conf"
+  windows
+  rm -rf "$test_tmp/esp/EFI/Microsoft"
+  windows
+  grep -qx "$setting" <(conf) || fail "the user's $setting stays" "$(conf)"
+done
+pass "reboot-for-bitlocker is the user's alone: Omarchy's old settings go, theirs stay"
+
+new_windows
+echo phase=trial >"$test_tmp/store/state"
+windows
+[[ $(conf) == $'timeout 0\neditor no\ndefault omarchy.efi' ]] || fail "loader.conf isn't changed before the switch is finished" "$(conf)"
+pass "Windows' menu waits for the switch to finish"
+
+# Secure Boot's Type 1 entries beside Windows' ESP go on the XBOOTLDR partition
+# with the kernels they name, whose paths are relative to it; the ESP gets the
+# signed loader and loader.conf, never a fallback loader, and the UKIs leave
+# the XBOOTLDR partition.
+new_sb_machine
+rm -rf "$test_tmp/xbootldr"
+mkdir -p "$test_tmp/xbootldr/EFI/Linux" "$test_tmp/esp/EFI/Microsoft/Boot"
+rm -rf "$test_tmp/esp/loader/entries"
+printf 'windows\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
+# No fallback loader at all, the one case the old guard let through.
+rm -f "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+printf 'old\n' >"$test_tmp/xbootldr/EFI/Linux/$(file_of live)"
+OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" run_sb_sync sync >/dev/null || fail "the Type 1 sync runs beside an XBOOTLDR partition"
+sb_conf=$test_tmp/xbootldr/loader/entries/omarchy-$ns-live.conf
+[[ -f $sb_conf && -f $test_tmp/xbootldr/omarchy-$ns/live/vmlinuz && -f $test_tmp/xbootldr/omarchy-$ns/live/initramfs.img ]] ||
+  fail "the Type 1 entry and its kernel go on the XBOOTLDR partition" "$(find "$test_tmp/xbootldr")"
+grep -q "^linux   /omarchy-$ns/live/vmlinuz$" "$sb_conf" || fail "the entry names its kernel on its own partition"
+[[ ! -e $test_tmp/esp/loader/entries && ! -e $test_tmp/esp/omarchy-$ns ]] ||
+  fail "nothing of the Type 1 entries is on Windows' ESP" "$(find "$test_tmp/esp")"
+grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" || fail "the signed loader goes on the ESP"
+grep -qx "default omarchy-$ns-live.conf" "$test_tmp/esp/loader/loader.conf" || fail "loader.conf on the ESP defaults to the Type 1 entry"
+[[ ! -e $test_tmp/esp/EFI/BOOT/BOOTX64.EFI && $(<"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi") == windows ]] ||
+  fail "no fallback loader goes onto Windows' ESP, and Windows' boot manager is untouched" "$(find "$test_tmp/esp")"
+[[ ! -e $test_tmp/xbootldr/EFI/Linux/$(file_of live) ]] || fail "the UKI leaves the XBOOTLDR partition once Type 1 is the default"
+OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" run_sb_sync verify || fail "verify finds the Type 1 entry on the XBOOTLDR partition"
+pass "beside an XBOOTLDR partition Type 1 entries and kernels go there and the ESP gets only the signed loader and loader.conf"
+
+# Beside an XBOOTLDR partition the ESP isn't Omarchy's own, Windows' boot
+# manager on it or not: the split guard alone keeps the fallback off it.
+new_sb_machine
+rm -rf "$test_tmp/xbootldr" "$test_tmp/esp/loader/entries"
+mkdir -p "$test_tmp/xbootldr/EFI/Linux"
+rm -f "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" run_sb_sync sync >/dev/null || fail "the Type 1 sync runs beside an XBOOTLDR partition without Windows"
+[[ ! -e $test_tmp/esp/EFI/BOOT/BOOTX64.EFI && ! -e $test_tmp/esp/EFI/Microsoft ]] ||
+  fail "no signed fallback goes onto an ESP beside an XBOOTLDR partition" "$(find "$test_tmp/esp")"
+pass "the signed fallback loader never goes onto the ESP beside an XBOOTLDR partition, without Windows on it too"
+
+# Even read as one ESP, an ESP with Windows' boot manager on it never gets the
+# signed fallback loader, whether nothing or a systemd-boot is at that path.
+for fallback in absent stock; do
+  new_sb_machine
+  mkdir -p "$test_tmp/esp/EFI/Microsoft/Boot"
+  printf 'windows\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
+  [[ $fallback == stock ]] || rm -f "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+  printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+  run_sb_sync sync >/dev/null || fail "the Type 1 sync runs on an ESP with Windows on it"
+  if [[ $fallback == absent ]]; then
+    [[ ! -e $test_tmp/esp/EFI/BOOT/BOOTX64.EFI ]] || fail "no signed fallback appears beside Windows' boot manager"
+  else
+    grep -qx "systemd-boot stock" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" || fail "the fallback beside Windows' boot manager is left as it was"
+  fi
+  run_sb_sync verify >/dev/null 2>&1 || fail "verify doesn't ask for a fallback beside Windows' boot manager ($fallback)"
+done
+pass "the signed fallback loader never goes onto an ESP with Windows' boot manager, however the layout read"
+
+# Named by the installer or a reset, the partitions still have to be the ones
+# fstab, the mounts and the partition types say before the sync writes.
+check_esp_with() { # ESP BOOT, refuse?
+  bash -c '
+    die() { echo "$*" >&2; exit 1; }
+    eval "$(sed -n "/^check_esp() {\$/,/^}\$/p" "$1")"
+    ESP=$2 BOOT=$3 REFUSE=$4 ASKED=$5
+    stat() { [[ $1 == -f ]] && echo msdos || echo "$RANDOM"; }
+    omarchy-boot-partitions() { echo "$*" >>"$ASKED"; [[ -z $REFUSE ]]; }
+    check_esp
+  ' _ "$ROOT/bin/omarchy-boot-sync" "$1" "$2" "${3:-}" "$test_tmp/asked"
+}
+: >"$test_tmp/asked"
+check_esp_with /efi /boot 2>/dev/null || fail "a split layout the helper agrees with passes"
+grep -qx -- '--expect /efi /boot' "$test_tmp/asked" || fail "the sync asks the helper about the named partitions" "$(cat "$test_tmp/asked")"
+! check_esp_with /efi /boot refuse 2>/dev/null || fail "the sync refuses partitions the helper refuses"
+! check_esp_with /boot /efi refuse 2>/dev/null || fail "the sync refuses roles named the other way round"
+check_esp_with /boot/efi /boot/efi refuse 2>/dev/null || fail "an ESP at another mountpoint keeps its old check"
+pass "the sync checks partitions the installer names before writing"
+
+# Secure Boot publishing inserts switches before --, and verify rejects switches after --.
+new_sb_machine
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+printf 'PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw lockdown=none -- init-arg lockdown=keep\n' \
+  >"$test_tmp/store/images/live/manifest"
+run_sb_sync sync >/dev/null
+sb_conf=$test_tmp/esp/loader/entries/omarchy-$ns-live.conf
+expected_opts="options root=UUID=1 rootflags=subvol=@ rw lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1 -- init-arg lockdown=keep"
+grep -Fqx "$expected_opts" "$sb_conf" ||
+  fail "Type 1 options place Secure Boot switches before --" "$(cat "$sb_conf")"
+run_sb_sync verify >/dev/null || fail "verify accepts Secure Boot switches before --"
+
+cat >"$sb_conf" <<CONF
+title   Omarchy (7.2)
+version 7.2
+linux   /omarchy-$ns/live/vmlinuz
+initrd  /omarchy-$ns/live/initramfs.img
+options root=UUID=1 rw -- lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1
+CONF
+! run_sb_sync verify >/dev/null 2>&1 || fail "verify rejects Secure Boot switches after --"
+
+cat >"$sb_conf" <<CONF
+title   Omarchy (7.2)
+version 7.2
+linux   /omarchy-$ns/live/vmlinuz
+initrd  /omarchy-$ns/live/initramfs.img
+options root=UUID=1 rw --
+options lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1
+CONF
+! run_sb_sync verify >/dev/null 2>&1 || fail "verify rejects switches on a second options line after --"
+
+cat >"$sb_conf" <<CONF
+title   Omarchy (7.2)
+version 7.2
+linux   /omarchy-$ns/live/vmlinuz
+initrd  /omarchy-$ns/live/initramfs.img
+options root=UUID=1 rw foo--bar lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1 --
+CONF
+run_sb_sync verify >/dev/null || fail "verify ignores -- embedded in a token and trailing --"
+pass "Secure Boot sync places switches before -- and verify enforces kernel-side switches"

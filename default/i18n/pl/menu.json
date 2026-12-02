@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,23 +1484,26 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Tło Docka"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Tło wyłączone"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Tło włączone"
-  },
   "update.bootloader": {
     "label": "Bezpieczny bootloader",
     "description": "Przejdź na systemd-boot, aby używać Secure Boot"
   },
   "install.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   },
   "remove.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Tło Docka"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Przezroczysty Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Szklisty Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatyczny Dock"
   }
 }

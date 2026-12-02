@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,23 +1484,26 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Fundal Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Fundal dezactivat"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Fundal activat"
-  },
   "update.bootloader": {
     "label": "Bootloader securizat",
     "description": "Treci la systemd-boot pentru Secure Boot"
   },
   "install.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   },
   "remove.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Fundal Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock transparent"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock sticlos"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock automat"
   }
 }

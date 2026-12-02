@@ -3,12 +3,18 @@
 -- Windows that declare the game content type are tagged directly; most games
 -- run under Xwayland and never do, so known game classes are listed too.
 -- Native Linux Steam games are tagged from SteamGameId in steam.lua.
+-- Proton names a game's window steam_app_<id> when Steam gives it an app id,
+-- and steam_proton when another launcher (Epic, Heroic, Lutris) runs it.
 o.window({ content = "game" }, { tag = "+game" })
 o.window("^steam_app_\\d+$", { tag = "+game" })
+o.window("^steam_proton$", { tag = "+game" })
 o.window("^(com\\.mojang\\.minecraft|Minecraft\\*? \\d.*)$", { tag = "+game" })
 o.window("^com\\.libretro\\.RetroArch$", { tag = "+game" })
 o.window("^chrome-127\\.0\\.0\\.1__game-vibes-Default$", { tag = "+game" })
 o.window("^chrome-_.*_Games_vibes_index\\.html-Default$", { tag = "+game" })
+
+-- Keep the screen awake while any game is fullscreen.
+o.window({ tag = "game" }, { idle_inhibit = "fullscreen" })
 
 -- Holding movement keys pauses the touchpad while typing, which leaves aiming
 -- or looking around with it dead in games. Turn that off while a game has

@@ -261,14 +261,17 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock Backdrop"
+  "appearance.dock.background": {
+    "label": "Dock Background"
   },
-  "appearance.dock.backdrop.off": {
-    "label": "Backdrop Off"
+  "appearance.dock.background.auto": {
+    "label": "Auto Dock"
   },
-  "appearance.dock.backdrop.on": {
-    "label": "Backdrop On"
+  "appearance.dock.background.clear": {
+    "label": "Clear Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glassy Dock"
   },
   "appearance.dock.position": {
     "label": "Dock Position"
@@ -616,7 +619,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -841,7 +844,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -985,7 +988,7 @@
     "label": "Steam"
   },
   "install.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   },
   "install.gaming.retroarch": {
     "label": "RetroArch"
@@ -1322,7 +1325,7 @@
     "label": "Steam"
   },
   "remove.gaming.epic": {
-    "label": "Epic Games Launcher"
+    "label": "Epic Games"
   },
   "remove.gaming.retroarch": {
     "label": "RetroArch"
