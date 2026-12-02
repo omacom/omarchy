@@ -37,12 +37,16 @@ function profileAfterRead(current, replyText, signalsAtStart, signalsNow) {
 }
 
 // Re-arm the hardware charge limit after a one-time top-up to 100% once the
-// battery finishes charging or external power is unplugged.
+// battery finishes charging or external power is unplugged. UPower reports
+// FullyCharged while a charge limit holds a battery below 100% (kernel
+// "Not charging" with AC online), so only treat FullyCharged as done near
+// full charge.
 function shouldRearmChargeLimit(topUpOnce, device, onBattery, wasOnBattery, fullyChargedState) {
   if (!topUpOnce) return false
   if (wasOnBattery === false && onBattery === true) return true
   if (onBattery || !device || !device.isPresent) return false
-  return device.state === fullyChargedState || batteryPercentage(device) >= 100
+  var level = batteryPercentage(device)
+  return level >= 100 || (device.state === fullyChargedState && level >= 98)
 }
 
 // Usage history for the power panel: one tally per hour the shell saw, keyed

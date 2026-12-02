@@ -82,6 +82,22 @@ assert(
   'battery re-arms charge limit once a one-time top-up reaches fully charged'
 )
 assert(
+  battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.98, state: fullyCharged }, false, false, fullyCharged),
+  'battery re-arms charge limit when fully charged at 98%'
+)
+assert(
+  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.91, state: fullyCharged }, false, false, fullyCharged),
+  'battery does not re-arm charge limit when UPower reports fully charged well below 100%'
+)
+assert(
+  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.974, state: fullyCharged }, false, false, fullyCharged),
+  'battery does not re-arm charge limit when fully charged rounds below 98%'
+)
+assert(
+  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.98, state: charging }, false, false, fullyCharged),
+  'battery keeps one-time top-up active while still charging at 98%'
+)
+assert(
   battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.996, state: charging }, false, false, fullyCharged),
   'battery re-arms charge limit once a one-time top-up rounds to 100%'
 )
