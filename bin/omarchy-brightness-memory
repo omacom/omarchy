@@ -25,9 +25,24 @@ else
   (( $# == 1 )) || exit 2
 fi
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/brightness"
-mkdir -p "$state_dir"
-exec 9>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-memory.lock"
-flock 9
+# Remembering is best effort: unwritable or full state storage must never stop
+# the brightness change itself.
+mkdir -p "$state_dir" 2>/dev/null || true
+# Session memory and the lock live in the login runtime directory. Without a
+# usable one there is no session memory and no lock, never a predictable file
+# in shared /tmp.
+runtime_dir=""
+if [[ -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR && -w $XDG_RUNTIME_DIR ]]; then
+  runtime_dir=$XDG_RUNTIME_DIR
+fi
+if [[ -n $runtime_dir ]]; then
+  # A failed open must not end the script: skip the lock and session memory.
+  if { exec 9>"$runtime_dir/omarchy-brightness-memory.lock"; } 2>/dev/null; then
+    flock 9
+  else
+    runtime_dir=""
+  fi
+fi
 device=$(omarchy-hw-display 2>/dev/null) || exit 0
 [[ -n $device ]] || exit 0
 power_source=""
@@ -39,9 +54,41 @@ esac
 if [[ $action == "sync" && -z $power_source ]]; then exit 0; fi
 atomic_write() {
   local destination=$1 value=$2 temp
-  temp=$(mktemp "$state_dir/.tmp.XXXXXX")
-  printf '%s\n' "$value" >"$temp"
-  mv -f "$temp" "$destination"
+  temp=$(mktemp "$state_dir/.tmp.XXXXXX" 2>/dev/null) || return 1
+  if printf '%s\n' "$value" >"$temp" 2>/dev/null && mv -fT "$temp" "$destination" 2>/dev/null; then
+    return 0
+  fi
+  rm -f "$temp"
+  return 1
+}
+# A record that cannot be saved to the state directory is kept for this login
+# session in the runtime directory and read ahead of the saved file, so a failed
+# write cannot bring back a stale value. After a reboot or crash only the saved
+# files remain: with unwritable state storage nothing durable can be promised.
+remember_runtime() {
+  [[ -n $runtime_dir ]] || return 0
+  local record="$runtime_dir/omarchy-brightness-memory.$1"
+  [[ ! -L $record ]] || rm -f "$record"
+  printf '%s\n' "$2" >"$record" 2>/dev/null || true
+}
+# Returns 1 when the value is only held in the runtime directory.
+remember() {
+  local name=$1 value=$2
+  if atomic_write "$state_dir/$name" "$value"; then
+    [[ -z $runtime_dir ]] || rm -f "$runtime_dir/omarchy-brightness-memory.$name"
+  else
+    remember_runtime "$name" "$value"
+    return 1
+  fi
+}
+recall() {
+  local name=$1 value=""
+  if [[ -n $runtime_dir && -r $runtime_dir/omarchy-brightness-memory.$name && ! -L $runtime_dir/omarchy-brightness-memory.$name ]]; then
+    IFS= read -r value <"$runtime_dir/omarchy-brightness-memory.$name" || true
+  elif [[ -r $state_dir/$name ]]; then
+    IFS= read -r value <"$state_dir/$name" || true
+  fi
+  printf '%s' "$value"
 }
 if [[ $action == "set" ]]; then
   if [[ -n ${step:-} ]]; then
@@ -61,18 +108,27 @@ if [[ $action == "set" ]]; then
   fi
   brightnessctl -q -d "$device" set "$value%"
   if [[ -n $power_source ]]; then
-    atomic_write "$state_dir/$power_source" "$value"
-    atomic_write "$state_dir/active" "$power_source"
+    # Save the level before the source: a durable source must never point at a
+    # level that only exists in runtime memory.
+    if remember "$power_source" "$value"; then
+      remember active "$power_source" || true
+    else
+      remember_runtime active "$power_source"
+    fi
   fi
   exit 0
 fi
-active=""
-[[ -r $state_dir/active ]] && IFS= read -r active <"$state_dir/active" || true
+active=$(recall active)
 if [[ $active != "$power_source" ]]; then
   if [[ $active == "ac" || $active == "battery" ]]; then
-    saved=""
-    if [[ -r $state_dir/$power_source ]]; then IFS= read -r saved <"$state_dir/$power_source" || true; fi
+    saved=$(recall "$power_source")
     if [[ $saved =~ ^[0-9]{1,3}$ ]] && (( saved <= 100 )); then brightnessctl -q -d "$device" set "$saved%"; fi
   fi
-  atomic_write "$state_dir/active" "$power_source"
+  # A level held only in the runtime directory must not get a durable source
+  # record pointing at it.
+  if [[ -n $runtime_dir && -e $runtime_dir/omarchy-brightness-memory.$power_source ]]; then
+    remember_runtime active "$power_source"
+  else
+    remember active "$power_source" || true
+  fi
 fi

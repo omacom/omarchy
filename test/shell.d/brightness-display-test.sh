@@ -316,3 +316,109 @@ for argument in +5% 10%- +10% 10%- +1; do
   timeout 3 env POWER_SOURCE="$source_file" MEMORY_CALLS="$test_tmp/memory-calls" XDG_STATE_HOME="$test_tmp/state" XDG_RUNTIME_DIR="$test_tmp/memory-runtime" PATH="$memory_bin:$ROOT/bin:$PATH" "$brightness_display" --no-osd --monitor eDP-1 "$argument" || fail "CLI relative brightness argument completes: $argument"
 done
 pass "brightness CLI relative arguments complete under timeout"
+
+# Each helper step is checked against the target it actually writes, from the
+# current level the mocked backlight reports.
+assert_step() {
+  local current=$1 argument=$2 expected=$3
+  : >"$test_tmp/memory-calls"
+  MEMORY_CURRENT=$current run_memory set "$argument"
+  grep -Fx -- "-q -d panel set $expected%" "$test_tmp/memory-calls" >/dev/null || \
+    fail "step $argument from $current writes $expected%" "$(<"$test_tmp/memory-calls")"
+}
+printf true >"$source_file"
+assert_step 40 +5% 45
+assert_step 40 5%- 35
+assert_step 3 +5% 4
+assert_step 5 5%- 4
+assert_step 1 5%- 1
+assert_step 98 +5% 100
+assert_step 5 10%- 1
+assert_step 95 +10% 100
+assert_step 40 +1 41
+assert_step 40 70% 70
+assert_step 40 100% 100
+pass "brightness memory step targets"
+
+# Unwritable or full state storage must not block the brightness change, and
+# must not leave temporary files or a half-recorded source behind.
+blocked_state="$test_tmp/blocked-state"
+: >"$blocked_state"
+: >"$test_tmp/memory-calls"
+POWER_SOURCE="$source_file" MEMORY_CALLS="$test_tmp/memory-calls" XDG_STATE_HOME="$blocked_state" XDG_RUNTIME_DIR="$test_tmp/memory-runtime" PATH="$memory_bin:$ROOT/bin:$PATH" "$memory" set 33% || \
+  fail "state directory creation failure still changes brightness"
+[[ $(<"$test_tmp/memory-calls") == "-q -d panel set 33%" ]] || fail "state directory failure writes the target"
+POWER_SOURCE="$source_file" MEMORY_CALLS="$test_tmp/memory-calls" XDG_STATE_HOME="$blocked_state" XDG_RUNTIME_DIR="$test_tmp/memory-runtime" PATH="$memory_bin:$ROOT/bin:$PATH" "$memory" sync || \
+  fail "state directory creation failure does not fail sync"
+timeout 3 env POWER_SOURCE="$source_file" MEMORY_CALLS="$test_tmp/memory-calls" XDG_STATE_HOME="$blocked_state" XDG_RUNTIME_DIR="$test_tmp/memory-runtime" PATH="$memory_bin:$ROOT/bin:$PATH" "$brightness_display" --no-osd --monitor eDP-1 +5% || \
+  fail "CLI adjusts brightness when state directory creation fails"
+# The last level set on ac (+5% from 40) must be recalled after a switch away and back.
+blocked_env=(POWER_SOURCE="$source_file" MEMORY_CALLS="$test_tmp/memory-calls" XDG_STATE_HOME="$blocked_state" XDG_RUNTIME_DIR="$test_tmp/memory-runtime" PATH="$memory_bin:$ROOT/bin:$PATH")
+printf false >"$source_file"; env "${blocked_env[@]}" "$memory" sync
+printf true >"$source_file"; : >"$test_tmp/memory-calls"
+env "${blocked_env[@]}" "$memory" sync
+[[ $(<"$test_tmp/memory-calls") == "-q -d panel set 45%" ]] || fail "state directory failure keeps session memory" "$(<"$test_tmp/memory-calls")"
+pass "brightness memory survives state directory creation failure"
+
+if (( EUID != 0 )); then
+  printf 'ac\n' >"$state/active"; printf '45\n' >"$state/battery"
+  chmod 500 "$state"
+  : >"$test_tmp/memory-calls"
+  run_memory set 60% || { chmod 700 "$state"; fail "unwritable state still changes brightness"; }
+  chmod 700 "$state"
+  [[ $(<"$test_tmp/memory-calls") == "-q -d panel set 60%" ]] || fail "unwritable state writes the target"
+  [[ $(<"$state/active") == ac && $(<"$state/battery") == 45 ]] || fail "failed state write leaves records unchanged"
+  [[ -z $(find "$state" -name '.tmp.*') ]] || fail "failed state write leaves no temporary file"
+  pass "brightness memory survives unwritable state files"
+fi
+
+# A level that fails to save must not be replaced by a stale one on the next
+# switch away and back; only the saved level write fails, not the source record.
+rm -rf "$state"; mkdir -p "$state"
+printf 'battery\n' >"$state/active"; printf '45\n' >"$state/battery"; printf '20\n' >"$state/ac"
+rm -f "$test_tmp"/memory-runtime/omarchy-brightness-memory.*
+printf false >"$source_file"
+rm "$state/ac"; mkdir "$state/ac"
+run_memory set 60%
+printf true >"$source_file"; run_memory sync
+printf false >"$source_file"; : >"$test_tmp/memory-calls"; run_memory sync
+[[ $(<"$test_tmp/memory-calls") == "-q -d panel set 60%" ]] || fail "failed level write does not restore a stale level after switching back" "$(<"$test_tmp/memory-calls")"
+[[ -z $(find "$state" -name '.tmp.*') ]] || fail "failed level write leaves no temporary file"
+pass "brightness memory keeps a level whose save failed for the session"
+
+# Without a usable XDG_RUNTIME_DIR (unset, missing, or a lock file that cannot
+# be opened) brightness still changes, nothing is written to /tmp, and the
+# script does not terminate early.
+fallback="/tmp/omarchy-brightness-memory-$EUID"
+rm -rf "$state"; mkdir -p "$state"
+mkdir -p "$test_tmp/lockdir"; mkdir "$test_tmp/lockdir/omarchy-brightness-memory.lock"
+for runtime in unset "$test_tmp/missing-runtime" "$test_tmp/lockdir"; do
+  runtime_env=(POWER_SOURCE="$source_file" MEMORY_CALLS="$test_tmp/memory-calls" XDG_STATE_HOME="$state/.." PATH="$memory_bin:$ROOT/bin:$PATH")
+  [[ $runtime == unset ]] || runtime_env+=(XDG_RUNTIME_DIR="$runtime")
+  printf true >"$source_file"; : >"$test_tmp/memory-calls"
+  env -u XDG_RUNTIME_DIR "${runtime_env[@]}" "$memory" set 66% || fail "brightness set survives runtime dir: $runtime"
+  [[ $(<"$test_tmp/memory-calls") == "-q -d panel set 66%" ]] || fail "brightness written without runtime dir: $runtime"
+  [[ ! -e $fallback && ! -L $fallback ]] || fail "no /tmp fallback created: $runtime"
+done
+pass "brightness memory skips unusable runtime directory"
+
+# A source switch whose level cannot be saved must not leave a durable source
+# record pointing at a level that only exists in runtime memory.
+rm -rf "$state"; mkdir -p "$state/ac"
+printf 'battery\n' >"$state/active"
+rm -f "$test_tmp"/memory-runtime/omarchy-brightness-memory.*
+printf true >"$source_file"
+run_memory set 55%
+[[ $(<"$state/active") == battery ]] || fail "failed level save leaves the saved source untouched"
+pass "brightness memory saves the level before the source"
+
+# Syncing onto a source whose level only exists in runtime memory must not
+# persist that source as the saved active one.
+rm -rf "$state"; mkdir -p "$state"
+printf 'ac\n' >"$state/active"; printf '45\n' >"$state/ac"; mkdir "$state/battery"
+rm -f "$test_tmp"/memory-runtime/omarchy-brightness-memory.*
+printf true >"$source_file"; run_memory set 55%
+printf false >"$source_file"; run_memory sync
+printf true >"$source_file"; run_memory sync
+[[ $(<"$state/active") == ac ]] || fail "sync onto a runtime-only level keeps the saved source" "$(<"$state/active")"
+pass "brightness memory sync does not persist a runtime-only source"
