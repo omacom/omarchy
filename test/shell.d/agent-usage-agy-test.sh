@@ -173,6 +173,17 @@ expect("an agy sign-in prompt at the deadline keeps stale limits without schedul
        (record["usageStatusText"], record["limitsStale"], len(record["limits"]), record["retryAdvised"]),
        ("Sign-in expired", True, 3, False), record)
 
+def silent_timeout(cmd, **kwargs):
+  if cmd[0] != str(agy_bin):
+    return run(cmd, **kwargs)
+  raise subprocess.TimeoutExpired(cmd, 20)
+
+with patch.object(subprocess, "run", side_effect=silent_timeout):
+  record, http = agy({})
+expect("a silent agy timeout still schedules a retry",
+       (record["retryAdvised"], record["limitsStale"], http.requests),
+       (True, True, []), record)
+
 # Unreadable CLI output keeps the previous limits instead of crashing the collector.
 agy_bin.write_text("#!/bin/bash\nprintf '\\377'\n")
 record, http = agy({})
