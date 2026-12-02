@@ -712,9 +712,9 @@ assert(s.plugin_loads == 1, "the titlebar plugin was not loaded with a workspace
 local bar = s.titlebar_config
 assert(bar, "the titlebars were not configured once loaded")
 assert(bar.bar_color == "rgb(223344)", "titlebars do not stand out from the window background: " .. tostring(bar.bar_color))
-assert(bar.inactive_button_color == "rgb(223344)", "titlebar buttons do not match the titlebar")
+assert(bar.inactive_button_color == nil, "an unfocused titlebar button draws a face over the titlebar")
 for _, button in ipairs(s.buttons) do
-  assert(button.bg_color == "rgb(223344)", "a titlebar button does not match the titlebar")
+  assert(button.bg_color == "rgba(00000000)", "a titlebar button draws a face over the titlebar")
   assert(button.shape and button.icon, "a titlebar button is not drawn as a shape, with text for a plugin that draws none")
 end
 assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme foreground")
