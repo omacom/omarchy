@@ -117,8 +117,14 @@ monitor_rule_regex() {
 # Anything else is an expression this cannot evaluate.
 configured_monitor_value() {
   local output="$1" key="$2" value
+  local -a filters=()
 
-  value=$(monitor_rules | sed -nE '/'"$(monitor_rule_regex "$output")"'/s/.*[{,;[:space:]]'"$key"'[[:space:]]*=[[:space:]]*("[^"]*"|[^,;}[:space:]]+)[[:space:]]*([,;}].*)?$/\1/p' | head -1)
+  # The mode lookup cannot tell which rule supplies a value on a shared line.
+  if [[ $key == "mode" ]]; then
+    filters=(-e '/hl\.monitor[[:space:]]*\(.*hl\.monitor[[:space:]]*\(/d')
+  fi
+
+  value=$(monitor_rules | sed -nE "${filters[@]}" -e '/'"$(monitor_rule_regex "$output")"'/s/.*[{,;[:space:]]'"$key"'[[:space:]]*=[[:space:]]*("[^"]*"|[^,;}[:space:]]+)[[:space:]]*([,;}].*)?$/\1/p' | head -1)
   lua_scalar "$value"
 }
 
@@ -166,6 +172,14 @@ configured_monitor_scale() {
 current_internal_scale() {
   [[ -n $INTERNAL ]] || return 0
   hyprctl monitors all -j | jq -r --arg internal "$INTERNAL" '.[] | select(.name == $internal and .disabled != true) | .scale' | head -1
+}
+
+current_internal_mode() {
+  hyprctl monitors all -j | jq -r --arg internal "$INTERNAL" '
+    .[] | select(.name == $internal and .disabled != true)
+    | select(.width > 0 and .height > 0 and .refreshRate > 0)
+    | "\(.width)x\(.height)@\(.refreshRate)"
+  ' | head -1
 }
 
 # Hyprland's FALLBACK stands in once nothing is left, so it is not somewhere to
@@ -245,22 +259,27 @@ catch_all_reaches_internal() {
 # rule of its own nothing from the catch-all, so only without one is that read.
 read_monitor_mode() {
   local mode
+  local resolution='^[0-9]+x[0-9]+(@[0-9]+([.][0-9]+)?)?$'
   mode=$(saved_internal_monitor_value mode)
-  # The one-line reader takes the last mode on a line, whichever rule it is in.
-  if [[ -z $mode ]] && ! monitor_rules | grep -Eq 'hl\.monitor[[:space:]]*\(.*hl\.monitor[[:space:]]*\('; then
+  if [[ -z $mode ]]; then
     mode=$(configured_internal_monitor_value mode)
     if [[ -z $mode ]] && catch_all_reaches_internal; then
       mode=$(configured_monitor_value "" mode)
     fi
   fi
-  # A bare word naming no local reaches here as itself, so only Hyprland's mode
-  # keywords and WxH@R pass, and nothing else is written into the Lua.
-  if [[ $mode =~ ^([0-9]+x[0-9]+(@[0-9.]+)?|preferred|highrr|highres|maxwidth)$ ]]; then
+  if [[ $mode =~ $resolution || $mode =~ ^(highrr|highres|maxwidth)$ ]]; then
     echo "$mode"
     return
   fi
 
-  echo preferred
+  # A scale correction should keep an enabled panel's mode when there is no
+  # specific mode to apply. Disabled outputs can still report their last mode.
+  mode=$(current_internal_mode)
+  if [[ $mode =~ $resolution ]]; then
+    echo "$mode"
+  else
+    echo preferred
+  fi
 }
 
 enable_internal_output() {
