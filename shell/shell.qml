@@ -461,15 +461,23 @@ ShellRoot {
     return api
   }
 
-  function pluginBarStateFor(cacheKey, pluginId) {
-    if (_pluginBarStateApis[cacheKey]) return _pluginBarStateApis[cacheKey]
-    var api = pluginBarStateApiComponent.createObject(null, { ownerPluginId: pluginId })
+  // A detached scalar view of the active bar. It lives as long as `owner`, or
+  // until it is destroyed when it has none.
+  function createPluginBarState(owner, pluginId) {
+    var api = pluginBarStateApiComponent.createObject(owner, { ownerPluginId: pluginId })
     if (!api) return null
     api.barHidden = Qt.binding(function() { return shell.bar ? shell.bar.barHidden === true : false })
     api.barSize = Qt.binding(function() { return shell.bar ? Math.max(0, shell.bar.barSize || 0) : 0 })
     api.barSizes = Qt.binding(function() { return shell.bar ? BarSizes.detached(shell.bar.screenBarSizes) : ({}) })
     api.fontFamily = Qt.binding(function() { return shell.bar ? String(shell.bar.fontFamily || "") : "" })
     api.position = Qt.binding(function() { return shell.bar ? String(shell.bar.position || "top") : "top" })
+    return api
+  }
+
+  function pluginBarStateFor(cacheKey, pluginId) {
+    if (_pluginBarStateApis[cacheKey]) return _pluginBarStateApis[cacheKey]
+    var api = shell.createPluginBarState(null, pluginId)
+    if (!api) return null
     var next = ({})
     for (var id in _pluginBarStateApis) next[id] = _pluginBarStateApis[id]
     next[cacheKey] = api
@@ -732,10 +740,6 @@ ShellRoot {
 
     var api = pluginShellApiComponent.createObject(null, {
       pluginId: target,
-      // The same scalar bar state a widget gets under the built-in bar.
-      // PluginBarApi.barSizeFor() falls back to it under a bar cloned before
-      // the bar filled the widget facade's barSizes.
-      bar: shell.pluginBarStateFor(cacheKey, target),
       barConfig: shell.publicBarConfig(),
       _summon: function(requestedId, payloadJson) {
         if (!owns(requestedId)
@@ -760,6 +764,12 @@ ShellRoot {
       }
     })
     if (!api) return null
+    // The same scalar bar state a widget gets under the built-in bar.
+    // PluginBarApi.barSizeFor() falls back to it under a bar cloned before
+    // the bar filled the widget facade's barSizes. The facade owns it: a
+    // custom QML entry has no manifest to keep a cached one alive by, and it
+    // has to last as long as the configured entry does.
+    api.bar = shell.createPluginBarState(api, target)
     var next = ({})
     for (var id in _pluginBarEntryShellApis) next[id] = _pluginBarEntryShellApis[id]
     next[cacheKey] = api

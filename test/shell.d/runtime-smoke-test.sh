@@ -249,6 +249,17 @@ Item {
       })
     }
 
+    // A custom QML entry: configured on the bar, with no manifest.
+    function probeCustomEntryBarState(): string {
+      var entryFacade = root.shell
+        && typeof root.shell.pluginShellForBarEntry === "function"
+        ? root.shell.pluginShellForBarEntry("probe-custom", "acme.custom-entry") : null
+      return JSON.stringify({
+        entryFacade: !!entryFacade,
+        barState: !!(entryFacade && entryFacade.bar && typeof entryFacade.bar.barSizeFor === "function")
+      })
+    }
+
     function mutateSnapshot(): string {
       if (root.barConfig && root.barConfig.layout
           && root.barConfig.layout.left && root.barConfig.layout.left.length > 0)
@@ -825,6 +836,24 @@ jq -e '.entryFacade == true and .barState == true and .osdSummoned == true and .
   <<<"$media_summon_probe" >/dev/null || {
   printf 'Replacement-bar media summon probe: %s\n' "$media_summon_probe" >&2
   fail_with_log "replacement-bar clone facades retain only their auxiliary UI integration"
+}
+
+# A rescan prunes the facades of plugins that are gone. A custom QML entry has
+# no manifest, and its facade lasts while the entry is configured: so must the
+# bar state its panels clear the notch by.
+jq '.bar.layout.left += [{"id": "acme.custom-entry"}]' "$config" >"$config.tmp" && mv "$config.tmp" "$config"
+custom_entry_probe=""
+for _ in {1..80}; do
+  custom_entry_probe=$(scratch_ipc acme-review-bar probeCustomEntryBarState 2>/dev/null || true)
+  jq -e '.entryFacade == true' <<<"$custom_entry_probe" >/dev/null 2>&1 && break
+  sleep 0.1
+done
+scratch_ipc_quiet shell rescanPlugins >/dev/null
+sleep 0.5
+custom_entry_probe=$(scratch_ipc acme-review-bar probeCustomEntryBarState)
+jq -e '.entryFacade == true and .barState == true' <<<"$custom_entry_probe" >/dev/null || {
+  printf 'Replacement-bar custom entry probe: %s\n' "$custom_entry_probe" >&2
+  fail_with_log "a custom bar entry keeps its bar state across a plugin rescan"
 }
 
 bar_config_before=$(scratch_ipc shell listShellConfig | jq -c '.bar')
