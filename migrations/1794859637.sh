@@ -64,11 +64,14 @@ fi
 # (invisible to Include globs) and restore originals if pacman-conf disagrees.
 sudo bash -euo pipefail -s -- "$old_repo" "$marker" "${holders[@]}" <<'EOF'
 old_repo=$1 marker=$2; shift 2
+exec {lock_fd}>/run/omarchy-t2-repo-migration.lock
+flock "$lock_fd"
+[[ ! -e $marker ]] || exit 0
+
 backup_dir=/var/lib/omarchy/t2-repo-backup
 saved=$(mktemp -d)
 targets=()
 tmp=""
-committed=0
 
 put_file() {
   local src=$1 dst=$2 ref=$3 t
@@ -84,10 +87,11 @@ put_file() {
 }
 
 cleanup() {
+  trap '' HUP INT TERM
   set +e
   [[ -n $tmp ]] && rm -f -- "$tmp"
   local ok=1 i
-  if (( !committed )); then
+  if [[ ! -e $marker ]]; then
     for i in "${!targets[@]}"; do
       put_file "$saved/$i" "${targets[i]}" "$saved/$i" || ok=0
     done
@@ -99,6 +103,10 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+# Wait for any in-flight rename before cleanup checks the marker.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 pacman-conf | awk -v drop="[$old_repo]" '/^\[.*\]$/ { skip = ($0 == drop) } !skip' >"$saved/expected"
 
@@ -120,6 +128,8 @@ for i in "${!targets[@]}"; do
   [[ -e $dst ]] || { install -d -- "$(dirname -- "$dst")"; cp -p -- "$saved/$i" "$dst"; }
 done
 
-install -Dm644 /dev/null "$marker"
-committed=1
+# Publishing the marker commits the new configuration, even if Bash is interrupted next.
+install -m644 -- /dev/null "$saved/complete"
+mkdir -p -- "$(dirname -- "$marker")"
+put_file "$saved/complete" "$marker" "$saved/complete"
 EOF
