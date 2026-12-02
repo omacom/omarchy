@@ -103,12 +103,8 @@ Panel {
   readonly property bool headerHasCursor: cursorActive && focusSection === "header"
   readonly property string toggleHint: root.adapter && root.adapter.enabled ? Commons.I18n.t("bluetooth.turnOff") : Commons.I18n.t("bluetooth.turnOn")
 
-  readonly property color hoverFill: bar
-    ? Style.hoverFillFor(bar.foreground, Commons.Color.accent)
-    : "transparent"
-  readonly property color selectedFill: bar
-    ? Style.selectedFillFor(bar.foreground, Commons.Color.accent)
-    : "transparent"
+  readonly property color hoverFill: Style.hoverFillFor(panelForeground, Commons.Color.accent)
+  readonly property color selectedFill: Style.selectedFillFor(panelForeground, Commons.Color.accent)
 
   function sectionCount(section) {
     if (section === "connected") return connectedDevices.length
@@ -653,6 +649,7 @@ Panel {
 
   BarIconButton {
     id: button
+    visible: root.hasBar
     anchors.fill: parent
     bar: root.bar
     text: root.icon
@@ -664,7 +661,7 @@ Panel {
 
   KeyboardPanel {
     id: panel
-    anchorItem: button
+    anchorItem: root.hasBar ? button : null
     owner: root
     bar: root.bar
     open: root.opened
@@ -707,8 +704,8 @@ Panel {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             text: root.icon
-            color: root.bar.foreground
-            font.family: root.bar.fontFamily
+            color: root.panelForeground
+            font.family: root.panelFontFamily
             font.pixelSize: Style.font.display
             opacity: root.adapter && root.adapter.enabled ? 1.0 : 0.5
           }
@@ -720,7 +717,7 @@ Panel {
             visible: !!root.adapter
             checked: !!root.adapter && root.adapter.enabled
             hasCursor: root.headerHasCursor
-            foreground: root.bar.foreground
+            foreground: root.panelForeground
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             onHovered: function(on) { if (on) root.setHeaderCursor() }
@@ -729,7 +726,7 @@ Panel {
             PanelToolTip {
               visible: powerSwitch.containsMouse
               text: root.toggleHint
-              fontFamily: root.bar.fontFamily
+              fontFamily: root.panelFontFamily
             }
           }
 
@@ -745,8 +742,8 @@ Panel {
             Text {
               text: Commons.I18n.t("bluetooth.title")
               textFormat: Text.PlainText
-              color: root.bar.foreground
-              font.family: root.bar.fontFamily
+              color: root.panelForeground
+              font.family: root.panelFontFamily
               font.pixelSize: Style.font.title
               font.bold: true
               elide: Text.ElideRight
@@ -757,8 +754,8 @@ Panel {
               id: heroStatus
               textFormat: Text.PlainText
               text: root.heroStatusText.toUpperCase()
-              color: Qt.darker(root.bar.foreground, 1.4)
-              font.family: root.bar.fontFamily
+              color: Qt.darker(root.panelForeground, 1.4)
+              font.family: root.panelFontFamily
               font.pixelSize: Style.font.caption
               font.bold: true
               font.letterSpacing: 1.2
@@ -771,7 +768,7 @@ Panel {
         // Scrollable device list — capped so a noisy neighborhood doesn't
         // grow the popup past the screen.
         PanelSeparator {
-          foreground: root.bar.foreground
+          foreground: root.panelForeground
         }
 
         Column {
@@ -782,8 +779,8 @@ Panel {
 
           PanelSectionHeader {
             text: Commons.I18n.t("bluetooth.connected")
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
+            foreground: root.panelForeground
+            fontFamily: root.panelFontFamily
             bottomPadding: Style.space(6)
           }
 
@@ -803,7 +800,7 @@ Panel {
 
         PanelSeparator {
           visible: root.connectedDevices.length > 0 && root.scrollRows.length > 0
-          foreground: root.bar.foreground
+          foreground: root.panelForeground
         }
 
         // ListView, not a Flickable: it owns the scroll position, so it keeps
@@ -851,15 +848,15 @@ Panel {
               PanelSeparator {
                 visible: index > 0 && sectionTitle !== ""
                 height: visible ? implicitHeight : 0
-                foreground: root.bar.foreground
+                foreground: root.panelForeground
               }
 
               PanelSectionHeader {
                 visible: sectionTitle !== ""
                 height: visible ? implicitHeight : 0
                 text: sectionTitle
-                foreground: root.bar.foreground
-                fontFamily: root.bar.fontFamily
+                foreground: root.panelForeground
+                fontFamily: root.panelFontFamily
               }
 
               DeviceRow {
@@ -879,8 +876,8 @@ Panel {
           text: !root.adapter ? Commons.I18n.t("bluetooth.noBluetoothAdapter")
               : !root.adapter.enabled ? Commons.I18n.t("bluetooth.turnOnToScan")
               : Commons.I18n.t("bluetooth.scanning")
-          color: Qt.darker(root.bar.foreground, 1.5)
-          font.family: root.bar.fontFamily
+          color: Qt.darker(root.panelForeground, 1.5)
+          font.family: root.panelFontFamily
           font.pixelSize: Style.font.bodySmall
           wrapMode: Text.WordWrap
           width: parent.width
@@ -914,7 +911,7 @@ Panel {
 
     hasCursor: rowSelected && !root.actionFocused
     current: isConnected
-    foreground: root.bar.foreground
+    foreground: root.panelForeground
     fill: root.hoverFill
     currentFill: root.selectedFill
 
@@ -932,9 +929,9 @@ Panel {
     }
 
     readonly property color statusColor: {
-      if (isConnected) return root.bar.foreground
-      if (action !== "" || devState === 3 || dev.pairing === true) return root.bar.foreground
-      return Qt.darker(root.bar.foreground, 1.5)
+      if (isConnected) return root.panelForeground
+      if (action !== "" || devState === 3 || dev.pairing === true) return root.panelForeground
+      return Qt.darker(root.panelForeground, 1.5)
     }
 
     implicitHeight: rowContent.implicitHeight + Style.spacing.rowPaddingX
@@ -969,7 +966,7 @@ Panel {
     PanelToolTip {
       visible: row.actionTooltip !== "" && rowMouse.containsMouse && !root.actionFocused
       text: row.actionTooltip
-      fontFamily: root.bar.fontFamily
+      fontFamily: root.panelFontFamily
     }
 
     Item {
@@ -986,7 +983,7 @@ Panel {
         textFormat: Text.PlainText
         text: row.isConnected ? "󰂱" : "󰂯"
         color: row.statusColor
-        font.family: root.bar.fontFamily
+        font.family: root.panelFontFamily
         font.pixelSize: Style.font.heading
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
@@ -1004,8 +1001,8 @@ Panel {
         Text {
           textFormat: Text.PlainText
           text: root.deviceLabel(row.dev) || Commons.I18n.t("bluetooth.device")
-          color: root.bar.foreground
-          font.family: root.bar.fontFamily
+          color: root.panelForeground
+          font.family: root.panelFontFamily
           font.pixelSize: Style.font.body
           elide: Text.ElideRight
           width: parent.width
@@ -1015,7 +1012,7 @@ Panel {
           visible: row.statusText !== ""
           text: row.statusText
           color: row.statusColor
-          font.family: root.bar.fontFamily
+          font.family: root.panelFontFamily
           font.pixelSize: Style.font.caption
           elide: Text.ElideRight
           width: parent.width
@@ -1029,9 +1026,9 @@ Panel {
         visible: row.showForgetButton
         iconText: "󰅙"
         tooltipText: Commons.I18n.t("bluetooth.forget")
-        foreground: root.bar.foreground
-        hoverColor: root.bar.foreground
-        fontFamily: root.bar.fontFamily
+        foreground: root.panelForeground
+        hoverColor: root.panelForeground
+        fontFamily: root.panelFontFamily
         hasCursor: row.rowSelected && root.actionFocused
         onHovered: function(isHovered) {
           if (!isHovered) {
