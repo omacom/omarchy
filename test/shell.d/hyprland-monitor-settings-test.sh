@@ -196,7 +196,7 @@ check(rule_for("DP-2", lg).cm ~= "edid", "leaves another monitor on sRGB")
 ' || fail "Apple displays get EDID color, other monitors keep sRGB"
 pass "Apple displays get EDID color, other monitors keep sRGB"
 
-# The panel'"'"'s port-named rules carry no cm: they get EDID color only on an
+# The panel's port-named rules carry no cm: they get EDID color only on an
 # Apple display, and keep a cm chosen in monitors.lua for the description or
 # for every monitor. Port rules still beat the copies of a later "" rule.
 run_lua "apple = true $wide_gamut"'
@@ -354,10 +354,10 @@ check(not rule_for("DP-2", xdr).disabled and rule_for("DP-2", xdr).transform == 
 done
 pass "a rule of the user's never shares a name with a copy"
 
-# EDID color the wrapper gives maps sRGB into the display'"'"'s gamut without
+# EDID color the wrapper gives maps sRGB into the display's gamut without
 # turning on wide-gamut signalling: Hyprland labels the edid preset BT.2020.
 # A cm or supports_wide_color set in monitors.lua is left as chosen, and a
-# display swapped off a port doesn'"'"'t leave its setting on the port'"'"'s rule.
+# display swapped off a port doesn't leave its setting on the port's rule.
 run_lua "apple = true $wide_gamut"'
 plug("DP-2", "", { description = xdr })
 hl.monitor({ output = "", mode = "preferred", scale = "auto" })
