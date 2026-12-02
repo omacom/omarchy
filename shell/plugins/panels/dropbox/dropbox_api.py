@@ -26,7 +26,7 @@ import urllib.request
 from pathlib import Path
 
 
-PLUGIN_ID = "lbssousa.dropbox"
+PLUGIN_ID = "omarchy.dropbox"
 REDIRECT_PORT = 47823
 REDIRECT_URI = f"http://localhost:{REDIRECT_PORT}/"
 AUTHORIZE_URL = "https://www.dropbox.com/oauth2/authorize"
