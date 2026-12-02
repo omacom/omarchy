@@ -522,13 +522,42 @@ sync_boot env OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr"
 pass "beside an XBOOTLDR partition the images go there and loader.conf stays on the ESP"
 
 # While Windows is on the ESP, the menu Omarchy hides shows and BitLocker goes
-# through the firmware where systemd-boot 262 can send it there; a setting the
-# user made is never changed, and what this set goes again with Windows.
+# through the firmware where systemd-boot 262 can send it to this Windows; a
+# setting the user made is never changed, and only the lines this set go back.
 efi_global=8be4df61-93ca-11d2-aa0d-00e098032b8c
-boot_option() { # number, description
-  { printf '\7\0\0\0\1\0\0\0\4\0'; printf '%s' "$2" | iconv -f UTF-8 -t UTF-16LE; printf '\0\0\177\377\4\0'; } >"$test_tmp/efivars/Boot$1-$efi_global"
-  { printf '\7\0\0\0'; printf '%b' "\\x${1:2:2}\\x${1:0:2}"; } >"$test_tmp/efivars/BootOrder-$efi_global"
+esp_guid=0a1b2c3d-4e5f-4061-8728-394a5b6c7d8e
+boot_option() { # number, description, partition GUID, file path
+  python3 - "$test_tmp/efivars/Boot$1-$efi_global" "$2" "${3:-$esp_guid}" "${4:-\\EFI\\Microsoft\\Boot\\bootmgfw.efi}" <<'PY'
+import struct, sys, uuid
+out, desc, guid, path = sys.argv[1:]
+hd = struct.pack("<BBHIQQ", 4, 1, 42, 1, 2048, 204800) + uuid.UUID(guid).bytes_le + bytes([2, 2])
+name = (path + "\0").encode("utf-16-le")
+dp = hd + struct.pack("<BBH", 4, 4, 4 + len(name)) + name + bytes([0x7F, 0xFF, 4, 0])
+open(out, "wb").write(b"\x07\0\0\0" + struct.pack("<IH", 1, len(dp)) + (desc + "\0").encode("utf-16-le") + dp)
+PY
 }
+boot_order() { # numbers in hex; "+" adds a stray byte
+  python3 - "$test_tmp/efivars/BootOrder-$efi_global" "$@" <<'PY'
+import struct, sys
+data = b"".join(b"\0" if n == "+" else struct.pack("<H", int(n, 16)) for n in sys.argv[2:])
+open(sys.argv[1], "wb").write(b"\x07\0\0\0" + data)
+PY
+}
+mkdir -p "$test_tmp/winbin"
+cat >"$test_tmp/winbin/findmnt" <<'SH'
+#!/bin/bash
+echo /dev/esp
+SH
+cat >"$test_tmp/winbin/lsblk" <<'SH'
+#!/bin/bash
+case "${*: -2}" in
+"PARTUUID /dev/esp") echo "${ESP_GUID^^}" ;;
+"PKNAME /dev/esp") echo sda ;;
+"PKNAME $BITLOCKER") echo "$BITLOCKER_DISK" ;;
+esac
+SH
+printf '#!/bin/bash\necho "$BITLOCKER"\n' >"$test_tmp/winbin/blkid"
+chmod +x "$test_tmp/winbin/"*
 new_windows() {
   rm -rf "$test_tmp/esp" "$test_tmp/efivars" "$test_tmp/tpm0"
   mkdir -p "$test_tmp/esp/EFI/Microsoft/Boot" "$test_tmp/esp/loader" "$test_tmp/efivars"
@@ -536,20 +565,28 @@ new_windows() {
   printf 'timeout 0\neditor no\ndefault omarchy.efi\n' >"$test_tmp/esp/loader/loader.conf"
   echo phase=active >"$test_tmp/store/state"
   printf 'xyz-FVE-FS-\n' >"$test_tmp/bitlocker"
-  printf '#!/bin/bash\necho "$BITLOCKER"\n' >"$test_tmp/bin/blkid"
-  chmod +x "$test_tmp/bin/blkid"
+  bitlocker_disk=sda
+}
+# Everything reboot-for-bitlocker needs, for the cases below to take one away.
+bitlocker_ready() {
+  touch "$test_tmp/tpm0"
+  boot_option 0001 "Windows Boot Manager"
+  boot_order 0001
 }
 windows() {
-  env PATH="$test_tmp/bin:$PATH" BITLOCKER="$test_tmp/bitlocker" OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" \
+  env PATH="$test_tmp/winbin:$test_tmp/bin:$PATH" BITLOCKER="$test_tmp/bitlocker" BITLOCKER_DISK="$bitlocker_disk" ESP_GUID="$esp_guid" \
+    OMARCHY_BOOT_TEST=1 OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" \
     OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_EFIVARS="$test_tmp/efivars" OMARCHY_BOOT_TPM="$test_tmp/tpm0" \
     bash "$ROOT/bin/omarchy-boot-sync" windows >>"$test_tmp/sync.log" 2>&1 || fail "windows runs" "$(cat "$test_tmp/sync.log")"
 }
 conf() { cat "$test_tmp/esp/loader/loader.conf"; }
+timeout_mark="# omarchy-boot-sync: the hidden menu shows while Windows is on this ESP"
+bitlocker_mark="# omarchy-boot-sync: BitLocker's Windows starts through the firmware"
 
 new_windows
 windows
-grep -qx 'timeout 5' <(conf) && ! grep -q '^timeout 0' <(conf) && ! grep -q '^reboot-for-bitlocker' <(conf) ||
-  fail "Windows raises the hidden menu's timeout, and no BitLocker without a TPM" "$(conf)"
+[[ $(conf) == "$timeout_mark"$'\ntimeout 5\neditor no\ndefault omarchy.efi' ]] ||
+  fail "Windows raises the hidden menu's timeout in place, its comment on its own line, and no BitLocker without a TPM" "$(conf)"
 raised=$(conf)
 windows
 [[ $(conf) == "$raised" ]] || fail "a second boot changes nothing" "$(conf)"
@@ -561,29 +598,69 @@ new_windows
 printf 'timeout 3\ndefault omarchy.efi\n' >"$test_tmp/esp/loader/loader.conf"
 windows
 [[ $(conf) == $'timeout 3\ndefault omarchy.efi' ]] || fail "a timeout the user set stays" "$(conf)"
-pass "Windows on the ESP shows the menu until it is gone, never over the user's timeout"
+
+# A user's timeout after Omarchy's own is the user's: nothing is raised over
+# it, and nothing duplicates or rewrites it when Windows goes.
+new_windows
+printf 'timeout 0\ndefault omarchy.efi\ntimeout 5\n' >"$test_tmp/esp/loader/loader.conf"
+windows
+rm -rf "$test_tmp/esp/EFI/Microsoft"
+windows
+[[ $(conf) == $'timeout 0\ndefault omarchy.efi\ntimeout 5' ]] || fail "a later timeout the user wrote is left exactly as it was" "$(conf)"
+new_windows
+windows
+printf 'timeout 2\n' >>"$test_tmp/esp/loader/loader.conf"
+rm -rf "$test_tmp/esp/EFI/Microsoft"
+windows
+[[ $(conf) == $'timeout 0\neditor no\ndefault omarchy.efi\ntimeout 2' ]] || fail "undoing the raise changes only the line it set" "$(conf)"
+new_windows
+windows
+sed -i 's/^timeout 5$/timeout 7/' "$test_tmp/esp/loader/loader.conf"
+windows
+rm -rf "$test_tmp/esp/EFI/Microsoft"
+windows
+[[ $(conf) == $'timeout 7\neditor no\ndefault omarchy.efi' ]] || fail "a raised timeout the user changed is theirs from then on" "$(conf)"
+
+# A loader.conf without its last newline keeps its last line whole.
+new_windows
+printf 'timeout 0\ndefault omarchy.efi' >"$test_tmp/esp/loader/loader.conf"
+bitlocker_ready
+windows
+[[ $(conf) == "$timeout_mark"$'\ntimeout 5\ndefault omarchy.efi\n'"$bitlocker_mark"$'\nreboot-for-bitlocker yes' ]] ||
+  fail "a last line without a newline keeps its value" "$(conf)"
+rm -rf "$test_tmp/esp/EFI/Microsoft"
+windows
+[[ $(conf) == $'timeout 0\ndefault omarchy.efi' ]] || fail "and comes back whole" "$(conf)"
+pass "Windows on the ESP shows the menu until it is gone, changing only the line it set and never the user's"
 
 new_windows
-touch "$test_tmp/tpm0"
-boot_option 0001 "Windows Boot Manager"
+bitlocker_ready
 windows
-grep -qx 'reboot-for-bitlocker yes' <(conf) || fail "a TPM, a BitLocker drive and Windows in BootOrder turn reboot-for-bitlocker on" "$(conf)"
-boot_option 000A "Windows Boot Manager"
-windows
-! grep -q 'reboot-for-bitlocker' <(conf) || fail "Windows' entry under a number with letters turns it off again" "$(conf)"
-boot_option 0001 "Windows Boot Manager"
-printf 'BitLocker To Go\n' >"$test_tmp/bitlocker"
-windows
-! grep -q 'reboot-for-bitlocker' <(conf) || fail "a drive without the -FVE-FS- signature keeps it off" "$(conf)"
-printf 'xyz-FVE-FS-\n' >"$test_tmp/bitlocker"
-boot_option 0001 "Windows Boot Manager (old)"
-windows
-! grep -q 'reboot-for-bitlocker' <(conf) || fail "another description keeps it off" "$(conf)"
-boot_option 0001 "Windows Boot Manager"
+grep -qx 'reboot-for-bitlocker yes' <(conf) || fail "a TPM, a BitLocker drive on this disk and this ESP's Windows first in BootOrder turn it on" "$(conf)"
+for case in \
+  "rm -f $test_tmp/tpm0|without a TPM" \
+  "boot_order 0001 +|with a BootOrder of odd length" \
+  "boot_option 000A 'Windows Boot Manager'; boot_order 000A|under a number with letters, which systemd-boot looks up as Boot000a" \
+  "boot_option 0002 'Windows Boot Manager' 11111111-2222-3333-4444-555555555555; boot_order 0002 0001|when the first Windows Boot Manager in BootOrder is another ESP's" \
+  "boot_option 0001 'Windows Boot Manager' $esp_guid '\\EFI\\Other\\boot.efi'|when the entry starts another file" \
+  "boot_option 0001 'Windows Boot Manager (old)'|with another description" \
+  "bitlocker_disk=sdb|with the BitLocker drive on another disk" \
+  "printf 'BitLocker To Go\\n' >$test_tmp/bitlocker|without the -FVE-FS- signature"; do
+  IFS='|' read -r change label <<<"$case"
+  new_windows
+  bitlocker_ready
+  windows
+  eval "$change"
+  windows
+  ! grep -q 'reboot-for-bitlocker' <(conf) || fail "reboot-for-bitlocker goes off $label" "$(conf)"
+  grep -qx 'timeout 5' <(conf) || fail "the menu still shows $label" "$(conf)"
+done
+new_windows
+bitlocker_ready
 printf 'timeout 0\nreboot-for-bitlocker no\n' >"$test_tmp/esp/loader/loader.conf"
 windows
 grep -qx 'reboot-for-bitlocker no' <(conf) && ! grep -q 'reboot-for-bitlocker yes' <(conf) || fail "the user's reboot-for-bitlocker stays" "$(conf)"
-pass "reboot-for-bitlocker is on only where systemd-boot can start Windows with it"
+pass "reboot-for-bitlocker is on only where systemd-boot 262 sends BitLocker to this ESP's Windows"
 
 new_windows
 echo phase=trial >"$test_tmp/store/state"

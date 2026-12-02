@@ -965,68 +965,156 @@ set_loader_default() {
 
 EFIVARS=${OMARCHY_BOOT_EFIVARS:-/sys/firmware/efi/efivars}
 EFI_GLOBAL=8be4df61-93ca-11d2-aa0d-00e098032b8c
-# loader.conf's comment that this changed the line it names, read back to undo
-# it: kept in the file itself, the change and its record are one write.
-LOADER_MARK="# omarchy-boot-sync set for Windows:"
+# Each line this sets in loader.conf follows a comment of its own saying so, read
+# back to undo exactly that line: the change and its record are one write.
+TIMEOUT_MARK="# omarchy-boot-sync: the hidden menu shows while Windows is on this ESP"
+BITLOCKER_MARK="# omarchy-boot-sync: BitLocker's Windows starts through the firmware"
 # How long the menu shows while Windows is in it, where it was hidden.
 WINDOWS_TIMEOUT=5
+WINDOWS_LOADER='\EFI\Microsoft\Boot\bootmgfw.efi'
 
-# systemd-boot 262 refuses to start Windows at all with reboot-for-bitlocker
-# set unless it finds a TPM, a BitLocker drive and Windows in BootOrder.
-bitlocker_through_firmware() {
-  [[ -e ${OMARCHY_BOOT_TPM:-/sys/class/tpm/tpm0} ]] || return 1
-  bitlocker_drive || return 1
-  windows_in_boot_order
+# The bytes of an EFI variable after its 4 attribute bytes, as hex.
+efivar_hex() {
+  tail -c +5 "$1" 2>/dev/null | od -An -tx1 -v | tr -d ' \n'
 }
 
-# A drive with the signature systemd-boot looks for, -FVE-FS- at byte 3, which
-# BitLocker To Go doesn't carry.
-bitlocker_drive() {
+# The little-endian 16-bit value at byte $2 of hex string $1.
+le16() {
+  echo $((16#${1:$(($2 * 2 + 2)):2}${1:$(($2 * 2)):2}))
+}
+
+# systemd-boot 262 with reboot-for-bitlocker set starts Windows through the
+# firmware: finding a TPM and any drive with BitLocker's -FVE-FS- signature, it
+# sets BootNext to the first "Windows Boot Manager" in BootOrder and resets, with
+# no way back to chainloading. So it's set only where that entry is the Windows
+# on this ESP and a BitLocker drive is on this ESP's disk. What only the
+# firmware can tell (its TPM, its view of the drive) is in docs/boot.md.
+bitlocker_through_firmware() {
+  local esp_dev disk partuuid
+  [[ -e ${OMARCHY_BOOT_TPM:-/sys/class/tpm/tpm0} ]] || return 1
+  esp_dev=$(findmnt -n -o SOURCE --mountpoint "$ESP" 2>/dev/null | tail -n 1)
+  esp_dev=${esp_dev%%\[*}
+  [[ -n $esp_dev ]] || return 1
+  disk=$(lsblk -dno PKNAME "$esp_dev" 2>/dev/null || true)
+  partuuid=$(lsblk -dno PARTUUID "$esp_dev" 2>/dev/null || true)
+  [[ -n $disk && -n $partuuid ]] || return 1
+  bitlocker_drive_on "$disk" || return 1
+  [[ $(firmware_windows_entry) == "${partuuid,,} ${WINDOWS_LOADER,,}" ]]
+}
+
+# A drive on disk $1 with the signature systemd-boot looks for, -FVE-FS- at
+# byte 3, which BitLocker To Go doesn't carry.
+bitlocker_drive_on() {
   local device
   for device in $(blkid -t TYPE=BitLocker -o device 2>/dev/null); do
+    [[ $(lsblk -dno PKNAME "$device" 2>/dev/null) == "$1" ]] || continue
     [[ $(dd if="$device" bs=1 skip=3 count=8 status=none 2>/dev/null) != "-FVE-FS-" ]] || return 0
   done
   return 1
 }
 
-# Read as systemd-boot reads it: the UTF-16 description after 10 bytes of
-# attributes and path length, from Boot%04x, which firmware finds only for digits.
-windows_in_boot_order() {
-  local num var want
-  [[ -r $EFIVARS/BootOrder-$EFI_GLOBAL ]] || return 1
+# The partition GUID and file path, lowercase, of the "Windows Boot Manager"
+# entry systemd-boot 262 picks, read as it reads them: a BootOrder of whole
+# 16-bit numbers or nothing, each looked up as Boot%04x (so firmware's Boot000A
+# is never found), the first whose description is exactly that name.
+firmware_windows_entry() {
+  local order var hex want i n num desc_end fplen pos type subtype len guid="" path="" c
+  order=$(efivar_hex "$EFIVARS/BootOrder-$EFI_GLOBAL")
+  ((${#order} > 0 && ${#order} % 4 == 0)) || return 0
   want=$({ printf 'Windows Boot Manager' | iconv -f UTF-8 -t UTF-16LE; printf '\0\0'; } | od -An -tx1 -v | tr -d ' \n')
-  for num in $(tail -c +5 "$EFIVARS/BootOrder-$EFI_GLOBAL" | od -An -tx2 -v); do
-    [[ $num =~ ^[0-9]{4}$ ]] || continue
+  for ((i = 0; i < ${#order} / 2; i += 2)); do
+    printf -v num '%04x' "$(le16 "$order" "$i")"
     var=$EFIVARS/Boot$num-$EFI_GLOBAL
-    [[ -r $var ]] || continue
-    [[ $(tail -c +11 "$var" | head -c $((${#want} / 2)) | od -An -tx1 -v | tr -d ' \n') != "$want" ]] || return 0
+    [[ -f $var ]] || continue
+    hex=$(efivar_hex "$var")
+    ((${#hex} >= 16)) || continue
+    [[ ${hex:12:${#want}} == "$want" ]] || continue
+    # EFI_LOAD_OPTION: attributes, FilePathListLength, the description, then
+    # the device path, read up to its end node.
+    fplen=$(le16 "$hex" 4)
+    desc_end=$((6 + ${#want} / 2))
+    pos=$desc_end
+    while ((pos + 4 <= desc_end + fplen && pos * 2 + 8 <= ${#hex})); do
+      type=${hex:$((pos * 2)):2} subtype=${hex:$((pos * 2 + 2)):2} len=$(le16 "$hex" $((pos + 2)))
+      ((len >= 4)) || break
+      if [[ $type$subtype == 0401 ]] && ((len == 42)) && [[ ${hex:$(((pos + 41) * 2)):2} == 02 ]]; then
+        n=$(((pos + 24) * 2))
+        guid=${hex:$((n + 6)):2}${hex:$((n + 4)):2}${hex:$((n + 2)):2}${hex:n:2}-${hex:$((n + 10)):2}${hex:$((n + 8)):2}-${hex:$((n + 14)):2}${hex:$((n + 12)):2}-${hex:$((n + 16)):4}-${hex:$((n + 20)):12}
+      elif [[ $type$subtype == 0404 ]]; then
+        path=""
+        for ((n = pos + 4; n + 2 <= pos + len; n += 2)); do
+          c=$(le16 "$hex" "$n")
+          ((c != 0)) || break
+          ((c < 128)) || { path="?"; break; }
+          path+=$(printf "\\x$(printf %02x "$c")")
+        done
+      elif [[ $type == 7f ]]; then
+        break
+      fi
+      pos=$((pos + len))
+    done
+    echo "${guid,,} ${path,,}"
+    return 0
   done
-  return 1
+}
+
+# Prints file $1 with the line "$2" just before "$3" kept ($4 = keep) or turned
+# into the line $5, or dropped where $5 is empty ($4 = undo); a comment no
+# longer followed by its line goes either way.
+edit_marked() {
+  awk -v mark="$2" -v directive="$3" -v mode="$4" -v replacement="${5:-}" '
+    held {
+      held = 0
+      if ($0 == directive) {
+        if (mode == "keep") { print mark; print } else if (replacement != "") print replacement
+        next
+      }
+    }
+    $0 == mark { held = 1; next }
+    { print }
+  ' "$1"
+}
+
+# Whether file $1 has the line "$2" just before "$3".
+marked() {
+  awk -v mark="$2" -v directive="$3" 'prev == mark && $0 == directive { found = 1 } { prev = $0 } END { exit !found }' "$1"
 }
 
 # systemd-boot lists Windows on its own ESP by itself; while it does, the hidden
-# menu shows. A setting the user made is never changed.
+# menu shows. Only the one line each change set is ever changed back, and a
+# setting the user made is never changed.
 cmd_windows() {
-  local conf=$ESP/loader/loader.conf windows=0 tmp
+  local conf=$ESP/loader/loader.conf windows=0 bitlocker=0 tmp
   [[ $(state_get phase) == "active" && -f $conf ]] || return 0
+  check_esp
   [[ -f $ESP/EFI/Microsoft/Boot/bootmgfw.efi ]] && windows=1
+  ((windows)) && bitlocker_through_firmware && bitlocker=1
   tmp=$(mktemp)
-  cp "$conf" "$tmp"
-  if ((windows)) && ! grep -qxF "$LOADER_MARK timeout" "$tmp" && grep -qx 'timeout 0' "$tmp"; then
-    sed -i "s/^timeout 0\$/timeout $WINDOWS_TIMEOUT/" "$tmp"
-    echo "$LOADER_MARK timeout" >>"$tmp"
-  elif ((!windows)) && grep -qxF "$LOADER_MARK timeout" "$tmp"; then
-    { grep -vxF "$LOADER_MARK timeout" "$tmp" || true; } | sed "s/^timeout $WINDOWS_TIMEOUT\$/timeout 0/" >"$tmp.new"
-    mv -f "$tmp.new" "$tmp"
-  fi
-  if ((windows)) && bitlocker_through_firmware; then
-    if ! grep -q '^[[:space:]]*reboot-for-bitlocker[[:space:]]' "$tmp"; then
-      printf '%s reboot-for-bitlocker\nreboot-for-bitlocker yes\n' "$LOADER_MARK" >>"$tmp"
+  # A last line without its newline would take the next one onto it.
+  cat "$conf" >"$tmp"
+  [[ ! -s $tmp || $(tail -c 1 "$tmp" | od -An -tx1 | tr -d ' ') == 0a ]] || echo >>"$tmp"
+
+  if ((windows)); then
+    edit_marked "$tmp" "$TIMEOUT_MARK" "timeout $WINDOWS_TIMEOUT" keep >"$tmp.new" && mv -f "$tmp.new" "$tmp"
+    # Only a lone timeout 0, Omarchy's own, is raised.
+    if ! marked "$tmp" "$TIMEOUT_MARK" "timeout $WINDOWS_TIMEOUT" &&
+      (($(grep -cE '^[[:space:]]*timeout([[:space:]]|$)' "$tmp" || true) == 1)) && grep -qx 'timeout 0' "$tmp"; then
+      awk -v mark="$TIMEOUT_MARK" -v line="timeout $WINDOWS_TIMEOUT" '$0 == "timeout 0" { print mark; print line; next } { print }' "$tmp" >"$tmp.new" &&
+        mv -f "$tmp.new" "$tmp"
     fi
-  elif grep -qxF "$LOADER_MARK reboot-for-bitlocker" "$tmp"; then
-    { grep -vxF -e "$LOADER_MARK reboot-for-bitlocker" -e 'reboot-for-bitlocker yes' "$tmp" || true; } >"$tmp.new"
-    mv -f "$tmp.new" "$tmp"
+  else
+    edit_marked "$tmp" "$TIMEOUT_MARK" "timeout $WINDOWS_TIMEOUT" undo "timeout 0" >"$tmp.new" && mv -f "$tmp.new" "$tmp"
   fi
+
+  if ((bitlocker)); then
+    edit_marked "$tmp" "$BITLOCKER_MARK" "reboot-for-bitlocker yes" keep >"$tmp.new" && mv -f "$tmp.new" "$tmp"
+    if ! grep -qE '^[[:space:]]*reboot-for-bitlocker([[:space:]]|$)' "$tmp"; then
+      printf '%s\nreboot-for-bitlocker yes\n' "$BITLOCKER_MARK" >>"$tmp"
+    fi
+  else
+    edit_marked "$tmp" "$BITLOCKER_MARK" "reboot-for-bitlocker yes" undo >"$tmp.new" && mv -f "$tmp.new" "$tmp"
+  fi
+
   if cmp -s "$tmp" "$conf"; then
     rm -f "$tmp"
     return 0

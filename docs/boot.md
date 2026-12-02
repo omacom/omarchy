@@ -28,9 +28,17 @@ systemd-boot starts from an ESP and reads `loader/loader.conf` there. It lists t
 
 **Windows in the menu.** systemd-boot lists Windows by itself when `EFI/Microsoft/Boot/bootmgfw.efi` is on the ESP it starts from, whichever layout. `omarchy-boot-sync windows` runs at every boot after the switch is `active` (from `omarchy-boot-confirm.service`, and once at the end of an install):
 
-- while Windows is there, `loader.conf`'s `timeout 0` becomes `timeout 5`, so the menu shows; a timeout the user set is left alone;
-- `reboot-for-bitlocker yes` goes in only where systemd-boot 262 can act on it, checked again at each boot: a TPM, a drive with BitLocker's `-FVE-FS-` signature at byte 3, and a `Boot####` with an all-digit number in `BootOrder` whose description is exactly "Windows Boot Manager". Without all three, systemd-boot refuses to start Windows at all with that option set. A `reboot-for-bitlocker` line the user wrote is left alone;
-- each line it changes is recorded by a `# omarchy-boot-sync set for Windows:` comment in `loader.conf` itself, so the change and its record are one write, and what it set goes again once Windows (or a BitLocker condition) has.
+- while Windows is there, a lone `timeout 0` (Omarchy's own) becomes `timeout 5`, so the menu shows; a `loader.conf` with any other timeout, or more than one, is left alone;
+- `reboot-for-bitlocker yes` goes in where systemd-boot 262 will send BitLocker's Windows through the firmware to the Windows on this ESP, checked again at each boot (below). A `reboot-for-bitlocker` line the user wrote is left alone;
+- each line it sets follows a comment line of its own saying so, so the change and its record are one write. Undoing it, once Windows (or a BitLocker condition) has gone, turns back exactly that line, and only while it is still what was set: a line the user changed since is theirs, and a timeout they added later is never touched. A last line without its newline gets one first, so nothing is appended onto it.
+
+**BitLocker through the firmware.** Chainloaded by systemd-boot, Windows on a BitLocker drive asks for its recovery key, because the TPM measured a different boot path. With `reboot-for-bitlocker yes`, systemd-boot 262 instead finds a TPM and any drive with `-FVE-FS-` at byte 3, sets `BootNext` to the first `Boot####` in `BootOrder` whose description is exactly "Windows Boot Manager" (looked up as `Boot%04x`, so only all-digit numbers are found) and resets, with no way back to chainloading. So Omarchy sets it only where Linux sees all of this:
+
+- a TPM (`/sys/class/tpm/tpm0`);
+- a BitLocker drive with that signature on the same disk as the ESP systemd-boot runs from;
+- a `BootOrder` of whole 16-bit numbers (an odd length is malformed, and systemd-boot 262 rejects it before scanning), whose first "Windows Boot Manager" entry has an `HD()` device path on this ESP's GPT partition GUID and the file `\EFI\Microsoft\Boot\bootmgfw.efi`.
+
+What only the firmware can tell remains a risk Linux can't check: that the firmware itself exposes the TPM systemd-boot asks for; that it presents the BitLocker drive as an EFI Block I/O device with a block size from 512 to 4096 bytes and a readable first block; that it honours `BootNext` and keeps that `Boot####` entry; and that its variable store is case-sensitive as Linux's efivarfs shows it. A firmware that fails one of these leaves Windows unable to start from systemd-boot's menu while the option is set; starting Windows from the firmware's own boot menu still works, and `reboot-for-bitlocker no` in `loader.conf` turns it off for good.
 
 ## Boot images
 
