@@ -19,7 +19,9 @@ ShellRoot {
   // rather than re-importing them as singletons — relative-path imports do
   // not share singleton state, which silently leaves consumers with their
   // own empty copies.
-  property PluginRegistry pluginRegistry: PluginRegistry { }
+  property PluginRegistry pluginRegistry: PluginRegistry {
+    firstPartyDir: shell.firstPartyPluginsDir
+  }
   property BarWidgetRegistry barWidgetRegistry: BarWidgetRegistry { }
   property AppLibrary appLibrary: AppLibrary { shell: shell }
   property BrightnessKeys brightnessKeys: BrightnessKeys { host: shell }
@@ -70,6 +72,45 @@ ShellRoot {
   property bool localPluginNeedsReload: false
   property bool sessionLocked: false
   property string _sessionLockPublisherId: ""
+  property bool startupBackgroundConsumed: false
+  // Defer non-critical background services and panels until the first desktop
+  // frame reveals so the wallpaper, bar, auth services, and notifications reach
+  // the screen immediately without main-thread contention.
+  property bool deferredServicesReady: false
+
+  function flushDeferredStartup() {
+    if (shell.deferredServicesReady) return
+    shell.deferredServicesReady = true
+    deferredServicesFallback.stop()
+    if (!shell.pluginReloading) {
+      shell._syncServices()
+      shell.syncPanelEntries()
+    }
+  }
+
+  Connections {
+    target: shell.bootIntro
+    function onStartupPendingChanged() {
+      if (!shell.bootIntro.startupPending && !shell.deferredServicesReady) {
+        shell.flushDeferredStartup()
+      }
+    }
+  }
+
+  Timer {
+    id: deferredServicesFallback
+    interval: 1500
+    running: !shell.deferredServicesReady
+    onTriggered: shell.flushDeferredStartup()
+  }
+
+  function isStartupCriticalService(id, manifest) {
+    if (id === "omarchy.background" || id === "omarchy.notifications") return true
+    if (shell.isAuthenticationService(manifest, id)) return true
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    var clonedFrom = metadata ? String(metadata.clonedFrom || "") : ""
+    return clonedFrom === "omarchy.background" || clonedFrom === "omarchy.notifications"
+  }
 
   Timer {
     id: localPluginReloadTimer
@@ -177,10 +218,12 @@ ShellRoot {
     pluginRegistry.firstPartyDir = shell.firstPartyPluginsDir
     pluginRegistry.shellConfigProvider = function() { return shell.shellConfig }
     pluginRegistry.shellConfigMutator = function(mutate) { shell.mutateShellConfig(mutate) }
-    // PluginRegistry.ensureUserDir() runs in its own Component.onCompleted and
-    // chains rescan() once the directory exists. We also kick a scan here in
-    // case the user dir already existed at startup.
-    pluginRegistry.rescan()
+    if (!pluginRegistry.scanning && !pluginRegistry.hasScanned) {
+      pluginRegistry.rescan()
+    }
+    if (!bootIntro || !bootIntro.startupPending || !bootIntro.startupCoverExpected) {
+      shell.deferredServicesReady = true
+    }
     shell._syncServices()
   }
 
@@ -1041,7 +1084,7 @@ ShellRoot {
   }
 
   function _syncServices() {
-    if (!pluginRegistry || !pluginRegistry.installedPlugins) return
+    if (!pluginRegistry || !pluginRegistry.hasScanned || !pluginRegistry.installedPlugins) return
     var plugins = pluginRegistry.installedPlugins
     for (var id in plugins) {
       var m = plugins[id]
@@ -1049,6 +1092,7 @@ ShellRoot {
       if (!Array.isArray(m.kinds) || m.kinds.indexOf("service") === -1) continue
       if (!m.entryPoints || !m.entryPoints.service) continue
       if (!pluginRegistry.isEnabled(id)) continue
+      if (!shell.deferredServicesReady && !shell.isStartupCriticalService(id, m)) continue
       var authenticationService = shell.isAuthenticationService(m, id)
       if (_services[id]) {
         if (authenticationService) {
@@ -1169,7 +1213,7 @@ ShellRoot {
       shell.syncPluginApis()
       if (shell.pluginReloading) return
       shell._syncServices()
-      shell.syncPanelEntries()
+      if (shell.deferredServicesReady) shell.syncPanelEntries()
       shell.syncPluginWidgets()
     }
   }
@@ -1271,6 +1315,7 @@ ShellRoot {
   }
 
   function summon(pluginId, payloadJson) {
+    if (!shell.deferredServicesReady) shell.flushDeferredStartup()
     var id = shell.pluginRegistry.resolveEnabledId(pluginId)
     if (!id) return false
     var plugins = shell.pluginRegistry.installedPlugins

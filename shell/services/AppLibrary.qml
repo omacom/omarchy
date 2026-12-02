@@ -445,8 +445,34 @@ Item {
     }
   }
 
-  Component.onCompleted: {
+  property bool _initialScanStarted: false
+
+  function startInitialScan() {
+    if (_initialScanStarted) return
+    _initialScanStarted = true
     desktopEntryScan.running = true
     iconIndexScan.running = true
+  }
+
+  Connections {
+    target: root.shell && root.shell.bootIntro ? root.shell.bootIntro : null
+    function onStartupRevealingChanged() {
+      if (root.shell.bootIntro.startupRevealing) root.startInitialScan()
+    }
+    function onStartupPendingChanged() {
+      if (!root.shell.bootIntro.startupPending) root.startInitialScan()
+    }
+  }
+
+  Timer {
+    interval: 500
+    running: !root._initialScanStarted && !!(root.shell && root.shell.bootIntro && root.shell.bootIntro.startupPending)
+    onTriggered: root.startInitialScan()
+  }
+
+  Component.onCompleted: {
+    if (!root.shell || !root.shell.bootIntro || !root.shell.bootIntro.startupPending) {
+      root.startInitialScan()
+    }
   }
 }

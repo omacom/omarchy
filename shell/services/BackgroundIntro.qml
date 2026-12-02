@@ -62,7 +62,7 @@ Item {
     if (!startupPending || startupRevealing || !startupMediaReady || !desktopReady || startupReadyFrames < 2) return
     startupRevealing = true
     // A cover not listening yet gets the reveal once it connects (startupCover).
-    if (!startupCover.send("reveal") && (startupCoverSeen || startupCoverTries > startupCoverMaxTries)) endStartup()
+    if (!startupCover.send("reveal") && (!startupCoverExpected || startupCoverSeen || startupCoverTries > startupCoverMaxTries)) endStartup()
   }
 
   function endStartup() {
@@ -76,11 +76,12 @@ Item {
   // until the reveal. It fades out when told, quitting once it has, which
   // ends the startup. Without it, the startup ends at the reveal.
   property bool startupRevealing: false
+  readonly property bool startupCoverExpected: Quickshell.env("OMARCHY_STARTUP_COVER") === "1"
   // Frames drawn since the desktop became ready, so the reveal shows it whole.
   property int startupReadyFrames: 0
   property bool startupCoverSeen: false
   property int startupCoverTries: 0
-  readonly property int startupCoverMaxTries: 20
+  readonly property int startupCoverMaxTries: 50
 
   FrameAnimation {
     running: root.startupPending && root.desktopReady && root.startupReadyFrames < 2
@@ -115,10 +116,10 @@ Item {
   // try that finds nothing logs a socket warning. The tick after the last try
   // gives it time to answer; with no cover by then, a reveal has none to tell.
   Timer {
-    interval: 100
+    interval: 25
     repeat: true
     triggeredOnStart: true
-    running: root.startupPending && !root.startupCoverSeen && root.startupCoverTries <= root.startupCoverMaxTries
+    running: root.startupPending && root.startupCoverExpected && !root.startupCoverSeen && root.startupCoverTries <= root.startupCoverMaxTries
     onTriggered: {
       root.startupCoverTries += 1
       if (root.startupCoverTries <= root.startupCoverMaxTries) startupCover.connected = true
