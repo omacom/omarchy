@@ -206,7 +206,7 @@ ShellRoot {
         target: root
         property: "coverOpacity"
         to: 0
-        duration: Style.duration(420)
+        duration: Style.duration(250)
         easing.type: Easing.OutCubic
       }
 
@@ -214,7 +214,7 @@ ShellRoot {
         target: root
         property: "logoOpacity"
         to: 0
-        duration: Style.duration(420)
+        duration: Style.duration(250)
         easing.type: Easing.OutCubic
       }
     }
