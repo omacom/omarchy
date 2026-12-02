@@ -52,6 +52,7 @@ BOOT_DEFAULTS=${OMARCHY_PATH:-/usr/share/omarchy}/default/boot
 LOADER_GUID=4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
 TOP=/run/omarchy-boot/top
 MACHINE_ID_FILE=${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}
+BOOT_ID_FILE=${OMARCHY_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}
 SNAPSHOTS=/.snapshots
 
 die() {
@@ -143,8 +144,8 @@ started_by_systemd_boot() {
 }
 
 # True when systemd-boot reported running from this ESP at LOADER_PATH. Used in
-# trial confirmation when firmware honours BootNext but leaves BootCurrent stale
-# (observed as 0000 on Dell XPS 16 BIOS 1.12.0).
+# trial and post-reboot promoted confirmation when firmware leaves BootCurrent
+# stale (observed as 0000 on Dell XPS 16 BIOS 1.12.0).
 started_our_loader() {
   local partuuid loader_partuuid image expected
   partuuid=$(esp_partuuid) || return 1
@@ -503,11 +504,14 @@ register_trial() {
   num=$(loader_entry) ||
     die "The firmware refused a new boot entry, or didn't keep it. Nothing that boots has changed; run omarchy-boot-switch revert to clean up."
   state_set loader_entry "$num"
-  # efibootmgr puts a new entry first. Until the trial has booted, the boot
-  # order stays the one the machine had, Limine first, also on a rerun after
-  # an interrupted one.
+  # efibootmgr puts a new entry first. Keep the machine's original boot order
+  # with Limine first, and append the trial entry at the end so firmwares that
+  # ignore BootNext entries absent from BootOrder still honour it.
   order=$(state_get boot_order)
-  [[ -n $order ]] && efibootmgr --quiet --bootorder "$order"
+  if [[ -n $order ]]; then
+    order=$(tr ',' '\n' <<<"$order" | awk -v n="$num" 'length($0) && ($0 "" != n "")' | paste -sd, -)
+    efibootmgr --quiet --bootorder "${order:+$order,}$num"
+  fi
   efibootmgr --quiet --bootnext "$num"
 }
 
@@ -547,6 +551,11 @@ live_root() {
   [[ $(findmnt -n -o FSROOT --mountpoint /) == /@ ]]
 }
 
+boot_id() {
+  [[ -r $BOOT_ID_FILE ]] || return 0
+  cat "$BOOT_ID_FILE"
+}
+
 # The "Omarchy Boot" entry first, the machine's other entries after it in their order.
 loader_first() {
   efibootmgr --quiet --bootorder "$1$(boot_order | tr ',' '\n' | grep -vx "$1" | sed 's/^/,/' | tr -d '\n')"
@@ -574,11 +583,14 @@ confirm() {
 
   case $(phase) in
   trial)
+    local current_boot_id
     current=$(boot_current)
     if started_by_systemd_boot && [[ -n $loader_entry && -n $current ]] &&
       { [[ $current == "$loader_entry" ]] || started_our_loader; } &&
       live_root && omarchy-boot-sync verify >/dev/null; then
       loader_first "$loader_entry"
+      current_boot_id=$(boot_id)
+      [[ -z $current_boot_id ]] || state_set trial_boot_id "$current_boot_id"
       state_set phase promoted
       notice trialUp
     elif ! started_by_systemd_boot; then
@@ -587,8 +599,17 @@ confirm() {
     fi
     ;;
   promoted)
+    local trial_boot_id current_boot_id
+    trial_boot_id=$(state_get trial_boot_id)
+    current_boot_id=$(boot_id)
+    # shellcheck disable=SC2053 # AGENTS.md keeps variables unquoted in [[ ]]; boot IDs are UUIDs
+    if [[ -n $trial_boot_id && $trial_boot_id == $current_boot_id ]]; then
+      return 0
+    fi
     current=$(boot_current)
-    if started_by_systemd_boot && [[ -n $loader_entry && $current == "$loader_entry" ]] && live_root; then
+    if started_by_systemd_boot && [[ -n $loader_entry && -n $current ]] &&
+      { [[ $current == "$loader_entry" ]] || { [[ -n $trial_boot_id && -n $current_boot_id ]] && started_our_loader; }; } &&
+      live_root; then
       finalize
     elif ! started_by_systemd_boot && [[ -n $(state_get final_step) ]]; then
       # The finish has begun removing Limine, so falling back to it can't hold.

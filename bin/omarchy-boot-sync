@@ -212,12 +212,22 @@ cmdline_without() {
 }
 
 cmdline_with_secure_boot() {
-  local cmdline=$1
-  cmdline=$(cmdline_without "$cmdline" lockdown)
-  cmdline=$(cmdline_without "$cmdline" iommu.passthrough)
-  cmdline=$(cmdline_without "$cmdline" intel_iommu)
-  cmdline=$(cmdline_without "$cmdline" sysctl.kernel.kexec_load_disabled)
-  echo "$cmdline $SECURE_BOOT_SWITCHES"
+  local cmdline=$1 token tokens=() kernel=() init=()
+  local IFS=$' \t\n'
+  read -ra tokens <<<"$cmdline"
+  for token in "${tokens[@]}"; do
+    if ((${#init[@]})) || [[ $token == "--" ]]; then
+      init+=("$token")
+    else
+      case $token in
+      lockdown | lockdown=* | iommu.passthrough | iommu.passthrough=* | intel_iommu | intel_iommu=* | sysctl.kernel.kexec_load_disabled | sysctl.kernel.kexec_load_disabled=*) ;;
+      *) kernel+=("$token") ;;
+      esac
+    fi
+  done
+  read -ra tokens <<<"$SECURE_BOOT_SWITCHES"
+  kernel+=("${tokens[@]}" "${init[@]}")
+  echo "${kernel[*]}"
 }
 
 # --- images ----------------------------------------------------------------------
@@ -990,7 +1000,7 @@ cmd_verify() {
   [[ ${OMARCHY_BOOT_TEST:-} == "1" ]] && vroot=$(live_root)
   ns=$(namespace)
   if [[ $(effective_secure_boot) == "enabled" ]]; then
-    local preferred live installed_kver conf_name conf_path opts_line sw src_dir
+    local preferred live installed_kver conf_name conf_path sw src_dir key rest token line_tokens=() kernel_opts=()
     preferred=$(preferred_kernel "$vroot")
     live=$(current_image "$preferred")
     if [[ -z $live ]]; then
@@ -1014,9 +1024,16 @@ cmd_verify() {
     if [[ -r $conf_path ]]; then
       grep -qx "linux   /omarchy-$ns/$live/vmlinuz" "$conf_path" || { echo "$conf_path has wrong linux path" >&2; status=1; }
       grep -qx "initrd  /omarchy-$ns/$live/initramfs.img" "$conf_path" || { echo "$conf_path has wrong initrd path" >&2; status=1; }
-      opts_line=$(grep '^options ' "$conf_path" | tail -1 || true)
+      while IFS=$' \t' read -r key rest || [[ -n $key ]]; do
+        [[ $key == "options" ]] || continue
+        IFS=$' \t' read -ra line_tokens <<<"$rest"
+        for token in "${line_tokens[@]}"; do
+          [[ $token == "--" ]] && break 2
+          kernel_opts+=("$token")
+        done
+      done <"$conf_path"
       for sw in $SECURE_BOOT_SWITCHES; do
-        [[ " $opts_line " == *" $sw "* ]] || { echo "$conf_path options line missing $sw" >&2; status=1; }
+        [[ " ${kernel_opts[*]} " == *" $sw "* ]] || { echo "$conf_path options line missing $sw" >&2; status=1; }
       done
     fi
     if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
