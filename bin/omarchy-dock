@@ -142,7 +142,9 @@ sync_glass() {
     rm -f "$flag" || return 1
   fi
 
-  omarchy-restart-hyprctl
+  # The shell syncs as it starts, which an update does right after replacing
+  # Hyprland's binary; that session picks the toggle up when it next reloads.
+  OMARCHY_RELOAD_SKIP_REPLACED=1 omarchy-restart-hyprctl
 }
 
 # The dock background is glassy or none, and glassy when never chosen. A
