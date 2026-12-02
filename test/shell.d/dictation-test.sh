@@ -461,14 +461,20 @@ pass "Superwhisper removal clears its selection and owned links while preserving
 export CLAUDE_CONFIG_DIR="$XDG_CONFIG_HOME/claude home"
 export CODEX_HOME="$XDG_CONFIG_HOME/codex home"
 export PI_CODING_AGENT_DIR="$XDG_CONFIG_HOME/pi home"
-for agent_root in "$CLAUDE_CONFIG_DIR" "$CODEX_HOME" "$PI_CODING_AGENT_DIR" "$HOME/.codex"; do
+legacy_claude="$HOME/.claude/skills/superwhisper"
+legacy_pi="$HOME/.pi/agent/skills/superwhisper"
+agent_roots=("$CLAUDE_CONFIG_DIR" "$CODEX_HOME" "$PI_CODING_AGENT_DIR" "$HOME/.claude" "$HOME/.codex" "$HOME/.pi/agent")
+# The preceding fixture checked that this foreign link was preserved.
+rm -- "$legacy_claude"
+for agent_root in "${agent_roots[@]}"; do
   mkdir -p "$agent_root/skills"
   ln -s "$skill_target" "$agent_root/skills/superwhisper"
   printf '%s\n' retained > "$agent_root/skills/another-skill"
 done
 omarchy-remove-dictation-superwhisper
-for agent_root in "$CLAUDE_CONFIG_DIR" "$CODEX_HOME" "$PI_CODING_AGENT_DIR" "$HOME/.codex"; do
-  [[ ! -L $agent_root/skills/superwhisper && -f $agent_root/skills/another-skill ]] ||
+for agent_root in "${agent_roots[@]}"; do
+  [[ ! -L $agent_root/skills/superwhisper && -f $agent_root/skills/another-skill &&
+    $(< "$agent_root/skills/another-skill") == "retained" ]] ||
     fail "Superwhisper removes only its skill symlink from configured and legacy roots" "$agent_root"
 done
 pass "Superwhisper removal clears configured and legacy skill links"
@@ -476,10 +482,13 @@ pass "Superwhisper removal clears configured and legacy skill links"
 printf '%s\n' kept > "$CLAUDE_CONFIG_DIR/skills/superwhisper"
 mkdir "$CODEX_HOME/skills/superwhisper"
 ln -s "$skill_target"$'\n' "$PI_CODING_AGENT_DIR/skills/superwhisper"
+ln -s /custom/skill "$legacy_claude"
+ln -s /custom/pi-skill "$legacy_pi"
 for _ in 1 2; do
   omarchy-remove-dictation-superwhisper
   [[ $(< "$CLAUDE_CONFIG_DIR/skills/superwhisper") == "kept" && -d $CODEX_HOME/skills/superwhisper &&
-    -L $PI_CODING_AGENT_DIR/skills/superwhisper && -L $HOME/.claude/skills/superwhisper ]] ||
+    -L $PI_CODING_AGENT_DIR/skills/superwhisper && $(readlink "$legacy_claude") == "/custom/skill" &&
+    $(readlink "$legacy_pi") == "/custom/pi-skill" ]] ||
     fail "repeated removal preserves user files, directories and unrelated links"
 done
 pass "Superwhisper removal preserves foreign entries on repeated runs"
