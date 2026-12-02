@@ -126,10 +126,30 @@ consume_state_locked() {
   # An --every-login resume stays armed until `off`.
   if ! jq -e '.every_login == true' "$state_file" >/dev/null; then
     disarm_without_reload
-  # One that opens a new thread continues it on every login after, for an
-  # agent that can.
-  elif jq -e '.session == "" and .continue_last != true' "$state_file" >/dev/null &&
-    omarchy-agent --check --agent "$(jq -r .agent "$state_file")" --continue >/dev/null 2>&1; then
+  fi
+}
+
+mark_continue_locked() {
+  local expected_armed_at=$1
+  is_armed || return 0
+  if ! jq -e --arg armed_at "$expected_armed_at" \
+    '.every_login == true and .session == "" and .continue_last != true and (.armed_at // "") == $armed_at' \
+    "$state_file" >/dev/null; then
+    return 0
+  fi
+
+  local agent local_model provider check_args=()
+  agent=$(jq -r '.agent' "$state_file")
+  local_model=$(jq -r '.local_model // ""' "$state_file")
+  provider=$(jq -r '.provider // ""' "$state_file")
+  check_args=(--check --agent "$agent" --continue)
+  if [[ -n $local_model ]]; then
+    check_args+=(--local-model "$local_model")
+  elif [[ -n $provider ]]; then
+    check_args+=(--provider "$provider")
+  fi
+
+  if omarchy-agent "${check_args[@]}" >/dev/null 2>&1; then
     write_state_atomic "$(jq '.continue_last = true' "$state_file")"
   fi
 }
@@ -414,7 +434,7 @@ cmd_run() {
   fi
 
   local agent local_model provider session continue_last dir prompt app_id
-  local account_env_name account_env_value
+  local account_env_name account_env_value every_login armed_at
   agent=$(jq -r '.agent' <<<"$state_json")
   local_model=$(jq -r '.local_model // ""' <<<"$state_json")
   provider=$(jq -r '.provider // ""' <<<"$state_json")
@@ -425,6 +445,8 @@ cmd_run() {
   app_id=$(jq -r '.app_id // "org.omarchy.agent"' <<<"$state_json")
   account_env_name=$(jq -r '.account_env_name // ""' <<<"$state_json")
   account_env_value=$(jq -r '.account_env_value // ""' <<<"$state_json")
+  every_login=$(jq -r '.every_login // false' <<<"$state_json")
+  armed_at=$(jq -r '.armed_at // ""' <<<"$state_json")
 
   if [[ -n $dir ]]; then
     if [[ ! -d $dir ]]; then
@@ -468,7 +490,14 @@ cmd_run() {
     fi
   fi
 
-  exec omarchy-agent "${agent_args[@]}"
+  if [[ $every_login == "true" && -z $session && $continue_last != "true" ]]; then
+    # Switch to --continue only after the first launch actually succeeds so a
+    # failed login does not redirect the next boot to an older thread.
+    omarchy-agent "${agent_args[@]}"
+    with_lock mark_continue_locked "$armed_at"
+  else
+    exec omarchy-agent "${agent_args[@]}"
+  fi
 }
 
 case "${1:-status}" in

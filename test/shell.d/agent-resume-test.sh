@@ -229,14 +229,27 @@ run_resume off >/dev/null
 ! run_resume --active || fail "off disarms an every-login resume"
 pass "every-login resume stays armed until off"
 
-# An every-login resume that opens a new thread continues it after.
+# An every-login resume that opens a new thread continues it after, but only
+# once the first launch succeeds, and checks continuation against provider too.
 rm -f "$tui_log"
-run_resume set --agent agy --prompt go --dir "$work_dir" --every-login >/dev/null
+ephemeral_dir="$test_home/Work/every-login-ephemeral"
+mkdir -p "$ephemeral_dir"
+run_resume set --agent agy --prompt go --dir "$ephemeral_dir" --every-login >/dev/null
+rmdir "$ephemeral_dir"
+! run_resume run 2>/dev/null || fail "missing dir fails every-login first launch"
+mkdir -p "$ephemeral_dir"
 run_resume run
-[[ $(cat "$tui_log") != *"--continue"* ]] || fail "the first login opens a new thread" "$(cat "$tui_log")"
+[[ $(cat "$tui_log") != *"--continue"* ]] || fail "a failed first launch still opens a new thread once the dir is back" "$(cat "$tui_log")"
 rm -f "$tui_log"
 run_resume run
-[[ $(cat "$tui_log") == *"--continue"* ]] || fail "the logins after continue it" "$(cat "$tui_log")"
+[[ $(cat "$tui_log") == *"--continue"* ]] || fail "the logins after a successful launch continue it" "$(cat "$tui_log")"
+rm -f "$tui_log"
+run_resume set --agent grok --provider fireworks --prompt go --dir "$work_dir" --every-login >/dev/null
+run_resume run
+[[ $(cat "$tui_log") != *"--continue"* ]] || fail "provider every-login opens a new thread first" "$(cat "$tui_log")"
+rm -f "$tui_log"
+run_resume run
+[[ $(cat "$tui_log") == *"--continue"* ]] || fail "provider every-login continues opencode on later logins" "$(cat "$tui_log")"
 run_resume off >/dev/null
 pass "an every-login resume continues the thread it opened"
 
