@@ -59,6 +59,8 @@ while (($#)); do
     write=1
     left=$(cat "$fw/refuse-bootorder" 2>/dev/null || echo 0)
     if ((left > 0)); then echo $((left - 1)) >"$fw/refuse-bootorder"; exit 1; fi
+    # As efibootmgr 18 does: an order naming a missing entry is refused.
+    for n in ${2//,/ }; do grep -q "^$n " "$fw/entries" || { echo "efibootmgr: Boot$n doesn't exist" >&2; exit 1; }; done
     log "bootorder $2"; echo "$2" >"$fw/order"; shift ;;
   --bootnext) write=1; log "bootnext $2"; [[ -f $fw/drop-bootnext ]] || echo "$2" >"$fw/next"; shift ;;
   --delete-bootnext) write=1; log "delete-bootnext"; rm -f "$fw/next" ;;
@@ -2192,6 +2194,83 @@ num=$(st limine_route)
 [[ -n $num && $(st limine_route_created) == 1 ]] && grep -q "^$num .*limine" "$test_tmp/fw/entries" || fail "the entry is Limine's, recorded as the switch's" "$num $(cat "$test_tmp/fw/entries")"
 run 'route_ok' || fail "and it verifies as the route"
 pass "a fallback-only Limine passes preflight, and staging gives it an entry of its own"
+
+# --- review round four ---------------------------------------------------------------
+
+# Promoted, the proved image boots first: every transaction waits for the
+# next reboot. And a proved image that no longer matches what is installed
+# before the handoff (a kernel update got past) puts Limine first again.
+promoted_machine
+! run 'hold_pacman' 2>/dev/null || fail "a transaction while promoted waits for the reboot"
+rm -rf "$test_tmp/modules/7.3.6"
+confirm
+[[ $(st phase) == switching && $(fwfile order) == 0001,0003,0010 && -z $(st proved_file) ]] || fail "a proved kernel gone before the handoff demotes" "$(st phase) $(fwfile order)"
+pass "a promoted switch holds every transaction, and one whose proved kernel went before the handoff goes back to a trial"
+
+# A first handoff starts only from Limine whole; Limine's mkinitcpio hook has
+# to be Limine's at preflight.
+promoted_machine
+grep -vx limine-snapper-sync "$test_tmp/fw/pkgs" >"$test_tmp/fw/pkgs.new"; mv "$test_tmp/fw/pkgs.new" "$test_tmp/fw/pkgs"
+: >"$test_tmp/fw/pacman.log"
+confirm
+[[ -z $(st cleanup_step) && $(st repair) == *"changed before the handoff"* ]] && ! grep -q 'pacman -U' "$test_tmp/fw/pacman.log" || fail "a first handoff from a partial Limine is refused" "$(st repair)"
+new_machine
+echo something-else >"$test_tmp/etc/pacman.d/hooks/90-mkinitcpio-install.hook"
+[[ $(run 'mkinitcpio_hook_problem') == *"isn't limine-mkinitcpio-hook's"* ]] || fail "a mkinitcpio hook that isn't Limine's is refused"
+pass "the first handoff needs Limine whole, and preflight needs Limine's mkinitcpio hook to be its own"
+
+# A BootOrder slot naming no entry is left out of every order the switch
+# writes, so firmware that refuses it doesn't stop arming or revert.
+new_machine
+echo 0001,2002,0003,0010 >"$test_tmp/fw/order"
+run 'put_order_back' 2>/dev/null || fail "an order with a dangling slot is written without it"
+[[ $(fwfile order) == 0001,0003,0010 ]] || fail "the dangling slot goes" "$(fwfile order)"
+echo 0001,2002,0003,0010 >"$test_tmp/fw/order"
+run 'revert' >/dev/null 2>&1 || fail "revert works past a dangling slot" "$(run revert 2>&1)"
+pass "every boot order the switch writes leaves out slots that name no entry"
+
+# The firmware dropped Limine's entry, and Limine boots from the fallback: it
+# is Limine's return, and the rollback gives Limine an active entry first.
+new_machine
+reboot
+grep -v '^0001 ' "$test_tmp/fw/entries" >"$test_tmp/fw/entries.new"; mv "$test_tmp/fw/entries.new" "$test_tmp/fw/entries"
+echo 0003,0010 >"$test_tmp/fw/order"
+echo boot-limine >"$test_tmp/fw/boot-id"
+: >"$test_tmp/fw/current"
+limine_vars
+set_var LoaderDevicePartUUID "${PARTUUID^^}"
+run 'record_attempt' 2>/dev/null
+[[ $(prove) == limine ]] || fail "Limine from the fallback, its entry gone, is Limine's return"
+confirm
+[[ ! -e $test_tmp/store/state ]] && ! grep -q '^0010 ' "$test_tmp/fw/entries" && grep -q 'limine_x64.efi Limine' "$test_tmp/fw/entries" ||
+  fail "the rollback recreates Limine's entry and removes Omarchy Boot" "$(cat "$test_tmp/fw/entries") / $(fwfile order) / $(tail -3 "$test_tmp/fw/confirm.log")"
+pass "a Limine return through the fallback after its entry was dropped rolls back, with Limine given an entry again"
+
+# A fallback-only Limine on firmware with neither BootOrder nor BootCurrent.
+fresh_firmware
+grep -v '^0001 ' "$test_tmp/fw/entries" >"$test_tmp/fw/entries.new"; mv "$test_tmp/fw/entries.new" "$test_tmp/fw/entries"
+: >"$test_tmp/fw/order"
+rm -f "$test_tmp/fw/current" "$test_tmp/efivars/BootCurrent-$GLOBAL_GUID" "$test_tmp/efivars/BootOrder-$GLOBAL_GUID"
+! fw_problems | grep -qE "can't be read|route to Limine" || fail "it passes preflight" "$(fw_problems)"
+run 'establish_limine_route' 2>/dev/null && run 'route_ok' || fail "and gets an entry that verifies"
+pass "a fallback-only Limine with neither BootOrder nor BootCurrent passes preflight and gets an entry"
+
+# An old systemd-boot entry for a disk that's gone isn't this ESP's.
+fresh_firmware
+printf '0006 other-disk \\EFI\\systemd\\systemd-bootx64.efi Old disk\n' >>"$test_tmp/fw/entries"
+[[ $(fw_problems) != *Boot0006* ]] || fail "a systemd-boot entry for another disk passes" "$(fw_problems)"
+pass "only a systemd-boot entry that can reach this ESP is refused"
+
+# A cut inside promotion, after the proved copy and before the boot order:
+# the next boot (through Limine) finishes the promotion, not a rollback.
+new_machine
+reboot
+run 'expect trial; state_set promote_boot "$(boot_id)"; keep_proved "$(state_get gen_entry)" "$(state_get gen_digest)" "$(state_get gen_kver)" "$(state_get gen_cmdline)" "$(state_get gen_key)"; state_set promoting 1' 2>/dev/null
+reboot
+[[ $(fwfile current) == 0001 ]] || fail "the next boot is Limine's"
+confirm
+[[ $(st phase) == promoted && $(fwfile order | cut -d, -f1) == 0010 && -e $test_tmp/store/state ]] || fail "the promotion is finished, not rolled back" "$(st phase) $(fwfile order)"
+pass "a promotion a cut stopped is finished at the next boot rather than rolled back"
 
 # --- unchanged pieces ---------------------------------------------------------------
 
