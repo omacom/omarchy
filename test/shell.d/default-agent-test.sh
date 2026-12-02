@@ -9,6 +9,13 @@ fi
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+# Without a private network, a Harness already running here owns the fixed
+# port: the DSH launches would reopen it and the fixture could not bind it.
+if [[ -z ${OMARCHY_TEST_AGENT_PRIVATE_NET:-} ]] && ss -ltnH "src 127.0.0.1:3080" 2>/dev/null | grep -q .; then
+  skip "agent launcher tests need 127.0.0.1:3080 free when the network cannot be isolated"
+  exit 0
+fi
+
 test_tmp=$(mktemp -d)
 listener_pid=""
 stop_listener() {
