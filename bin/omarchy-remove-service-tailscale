@@ -4,6 +4,8 @@
 # omarchy:requires-sudo=true
 
 set -euo pipefail
+echo "Removing Tailscale..."
+
 
 # Authenticate before any teardown, with a command: sudo -v prompts even under passwordless sudo.
 # Keep actual Ctrl+C distinct from authentication or sudo-policy failures.
