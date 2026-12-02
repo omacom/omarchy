@@ -26,9 +26,9 @@ SH
 ln -s pacman "$stub_bin/sudo"
 chmod +x "$stub_bin/omarchy-hw-aarch64-qualcomm" "$stub_bin/pacman"
 
-# Place one display controller with known PCI IDs in the sysfs fixture.
+# Place a display controller with known PCI IDs in the sysfs fixture.
 gpu() {
-  local device="$pci_root/0000:01:00.0" vendor="${2:-0x10de}"
+  local device="$pci_root/${3:-0000:01:00.0}" vendor="${2:-0x10de}"
   rm -rf "$device"
   mkdir -p "$device"
   printf '%s\n' "$vendor" >"$device/vendor"
@@ -71,6 +71,13 @@ actual=$(queued)
 [[ $actual == "vulkan-intel" ]] ||
   fail "an Intel GPU still gets vulkan-intel" "actual: ${actual:-<none>}"
 pass "non-NVIDIA providers are unchanged"
+
+gpu 0x0fea
+gpu 0x0412 0x8086 0000:00:02.0
+actual=$(queued)
+[[ $actual == "vulkan-intel" ]] ||
+  fail "an Intel/Kepler hybrid keeps its Intel Vulkan provider" "actual: ${actual:-<none>}"
+pass "an Intel/Kepler hybrid keeps its Intel Vulkan provider"
 
 rm -rf "$pci_root"
 mkdir -p "$pci_root"
