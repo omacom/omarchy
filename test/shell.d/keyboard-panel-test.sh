@@ -21,19 +21,26 @@ for (const [type, name] of [['bool', 'barReserved'], ['real', 'originX'], ['real
   assert(found, name + ' binding exists')
   bindings[name] = new Function('root', 'with (root) { return (' + found[1] + ') }')
 }
-const originBody = panelQml.match(/property point cardOrigin: \{([\s\S]*?)\n  \}/)[1]
-const place = new Function('root', 'Qt', 'with (root) {' + originBody + '}')
+function pointBinding(name) {
+  const body = panelQml.match(new RegExp('property point ' + name + ': \\{([\\s\\S]*?)\\n  \\}'))[1]
+  return new Function('root', 'Qt', 'with (root) {' + body + '}')
+}
+const translateAnchor = pointBinding('anchorSurfacePos')
+const place = pointBinding('cardOrigin')
+const grow = pointBinding('growOrigin')
 const qt = {point: (x, y) => ({x, y})}
 function panel(props) {
   const root = Object.assign({
     anchorItem: {}, bar: {barHidden: false}, centerOnBar: false, barPos: 'top',
     screenW: 1920, screenH: 1080, width: 1920, height: 1080, insetOverlay: false,
     contentWidth: 300, contentHeight: 200, drawnHeight: 200, barThickness: 34, gap: 12, margin: 4,
-    anchorScreenPos: {x: 800, y: 400}, anchorW: 34, anchorH: 34,
+    anchorMonitor: null, anchorScreenPos: {x: 800, y: 400}, anchorW: 34, anchorH: 34,
   }, props)
   root.root = root
   for (const name of Object.keys(bindings)) root[name] = bindings[name](root)
+  root.anchorSurfacePos = translateAnchor(root, qt)
   root.cardOrigin = place(root, qt)
+  root.growOrigin = grow(root, qt)
   return root
 }
 
@@ -73,4 +80,17 @@ for (const edge of ['top', 'bottom', 'left', 'right']) {
   assert((horizontal ? fullscreen.availableCardHeight : fullscreen.availableCardWidth) === (horizontal ? 1080 : 1920) - 34 - 16,
     edge + ' budget keeps the strip out before the surface is inset')
 }
+// Asymmetric reservations distinguish the leading inset from the total loss
+// of surface size. The translated anchor drives both placement and growth.
+const reservations = {lastIpcObject: {reserved: [200, 120, 80, 40]}}
+const top = {insetOverlay: true, width: 1640, height: 920, anchorMonitor: reservations}
+assert(panel({...top, bar: {barHidden: true}}).cardOrigin.x === 467,
+  'hidden top bar translates its widget by the left reservation')
+assert(panel({...top, bar: {barHidden: true}}).growOrigin.x === 150,
+  'hidden top bar grows toward the translated widget')
+assert(panel(top).cardOrigin.x === 667, 'visible top bar already shares the panel origin')
+assert(panel({...top, insetOverlay: false, bar: {barHidden: true}}).cardOrigin.x === 667,
+  'full-screen panel shares the hidden bar origin')
+assert(panel({...top, barPos: 'left', bar: {barHidden: true}}).cardOrigin.y === 197,
+  'hidden left bar translates its widget by the top reservation')
 JS

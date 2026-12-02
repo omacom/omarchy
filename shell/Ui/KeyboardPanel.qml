@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -246,6 +247,30 @@ PanelWindow {
   // mapped; until then it is measured as the screen.
   readonly property real surfaceW: insetOverlay ? width : screenW
   readonly property real surfaceH: insetOverlay ? height : screenH
+  readonly property var anchorMonitor: screen ? Hyprland.monitorFor(screen) : null
+
+  // The hidden bar spans the output, while this panel starts inside the
+  // reserved area. Translate its widget position into panel coordinates.
+  readonly property point anchorSurfacePos: {
+    if (!insetOverlay || !bar || !bar.barHidden) return anchorScreenPos
+    var ipc = anchorMonitor ? anchorMonitor.lastIpcObject : null
+    var reserved = ipc ? ipc.reserved : null
+    if (!reserved) return anchorScreenPos
+    return Qt.point(anchorScreenPos.x - (reserved[0] || 0), anchorScreenPos.y - (reserved[1] || 0))
+  }
+
+  function refreshHiddenAnchor() {
+    if (open && bar && bar.barHidden) Hyprland.refreshMonitors()
+  }
+
+  onSurfaceWChanged: Qt.callLater(refreshHiddenAnchor)
+  onSurfaceHChanged: Qt.callLater(refreshHiddenAnchor)
+  Connections {
+    target: root.open && root.bar && root.bar.barHidden ? Hyprland : null
+    function onRawEvent(event) {
+      if (event.name === "configreloaded") Qt.callLater(root.refreshHiddenAnchor)
+    }
+  }
   // How far the bar strip reaches into the surface from its edge: none when
   // the bar reserves its space, its thickness when hidden or not yet inset.
   readonly property real barInset: barReserved ? 0 : barThickness
@@ -296,8 +321,7 @@ PanelWindow {
   // bar-window content coordinates in barPoint() below.
   readonly property real barW: anchorWindow ? anchorWindow.width : screenW
   readonly property real barH: anchorWindow ? anchorWindow.height : 0
-  // In surface coordinates: along the bar, its content and this surface start
-  // at the same work-area edge, so the anchor's position carries straight over.
+  // Place the card in the panel surface's coordinates.
   readonly property point cardOrigin: {
     if (!anchorItem || !bar) return Qt.point(margin, margin)
     var x = 0, y = 0
@@ -308,16 +332,16 @@ PanelWindow {
       x = barPos === "left" ? barInset + gap : surfaceW - barInset - contentWidth - gap
       y = surfaceH / 2 - drawnHeight / 2
     } else if (barPos === "bottom") {
-      x = anchorScreenPos.x + anchorW / 2 - contentWidth / 2
+      x = anchorSurfacePos.x + anchorW / 2 - contentWidth / 2
       y = surfaceH - barInset - drawnHeight - gap
     } else if (barPos === "left") {
       x = barInset + gap
-      y = anchorScreenPos.y + anchorH / 2 - drawnHeight / 2
+      y = anchorSurfacePos.y + anchorH / 2 - drawnHeight / 2
     } else if (barPos === "right") {
       x = surfaceW - barInset - contentWidth - gap
-      y = anchorScreenPos.y + anchorH / 2 - drawnHeight / 2
+      y = anchorSurfacePos.y + anchorH / 2 - drawnHeight / 2
     } else { // "top" (default)
-      x = anchorScreenPos.x + anchorW / 2 - contentWidth / 2
+      x = anchorSurfacePos.x + anchorW / 2 - contentWidth / 2
       y = barInset + gap
     }
     x = Math.max(margin, Math.min(x, surfaceW - contentWidth - margin))
@@ -328,8 +352,8 @@ PanelWindow {
   // Where the card grows from, in its own coordinates: the point on its
   // bar-facing edge nearest the icon it hangs from.
   readonly property point growOrigin: {
-    var x = Math.max(0, Math.min(anchorScreenPos.x + anchorW / 2 - cardOrigin.x, contentWidth))
-    var y = Math.max(0, Math.min(anchorScreenPos.y + anchorH / 2 - cardOrigin.y, drawnHeight))
+    var x = Math.max(0, Math.min(anchorSurfacePos.x + anchorW / 2 - cardOrigin.x, contentWidth))
+    var y = Math.max(0, Math.min(anchorSurfacePos.y + anchorH / 2 - cardOrigin.y, drawnHeight))
     if (barPos === "bottom") return Qt.point(x, drawnHeight)
     if (barPos === "left") return Qt.point(0, y)
     if (barPos === "right") return Qt.point(contentWidth, y)
@@ -344,6 +368,7 @@ PanelWindow {
   onOpenChanged: {
     heightLive = false
     if (open) {
+      refreshHiddenAnchor()
       heightSettle.restart()
       if (content) contentRequested = true
       focusPrimed = false
