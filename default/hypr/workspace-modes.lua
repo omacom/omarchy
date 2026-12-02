@@ -265,23 +265,28 @@ local function open_position()
   return string.format("(monitor_w-%s)/2+(%d) (monitor_h-%s)/2+(%d)", OPEN_WIDTH, step, OPEN_HEIGHT, step)
 end
 
+local FLOATING_APP_KEYS = { "class", "title", "initial_class", "initial_title" }
+
 -- Matches every window but those of apps with float rules of their own,
 -- directly or through a tag a float rule matches.
 local function not_floating_on_their_own(match)
-  local floating = o.floating_apps or { class = {}, title = {}, tags = {}, tagged = {} }
-  local excluded = { class = {}, title = {} }
-  for _, key in ipairs({ "class", "title" }) do
-    for _, pattern in ipairs(floating[key]) do
+  local floating = o.floating_apps or {}
+  local excluded = {}
+  for _, key in ipairs(FLOATING_APP_KEYS) do
+    excluded[key] = {}
+    for _, pattern in ipairs(floating[key] or {}) do
       table.insert(excluded[key], pattern)
     end
   end
-  for tag in pairs(floating.tags) do
-    for _, tagged in ipairs(floating.tagged[tag] or {}) do
-      table.insert(excluded[tagged.key], tagged.pattern)
+  for tag in pairs(floating.tags or {}) do
+    for _, tagged in ipairs((floating.tagged or {})[tag] or {}) do
+      if excluded[tagged.key] then
+        table.insert(excluded[tagged.key], tagged.pattern)
+      end
     end
   end
 
-  for _, key in ipairs({ "class", "title" }) do
+  for _, key in ipairs(FLOATING_APP_KEYS) do
     local patterns = excluded[key]
     if #patterns > 0 then
       local alternatives = {}

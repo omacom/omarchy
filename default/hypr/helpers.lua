@@ -356,10 +356,33 @@ function o.software_rendering_defaults()
     and not file_exists(paths.home .. "/.local/state/omarchy/toggles/animations-without-gpu")
 end
 
+local FLOATING_TITLE_KEYS = { "title", "initial_title" }
+local FLOATING_CLASS_KEYS = { "class", "initial_class" }
+
+-- A rule naming both a class and a title floats only that window of the app,
+-- not the app as a whole, so record the title matchers rather than the class.
+local function floating_match_keys(match)
+  local keys = {}
+  for _, key in ipairs(FLOATING_TITLE_KEYS) do
+    if type(match[key]) == "string" then
+      table.insert(keys, key)
+    end
+  end
+  if #keys > 0 then
+    return keys
+  end
+  for _, key in ipairs(FLOATING_CLASS_KEYS) do
+    if type(match[key]) == "string" then
+      table.insert(keys, key)
+    end
+  end
+  return keys
+end
+
 -- What makes apps float on their own account, so a floating workspace can
 -- leave their floating to them: the class and title patterns of rules that
 -- float them, the tags rules float, and the patterns of rules that tag them.
-o.floating_apps = { class = {}, title = {}, tags = {}, tagged = {} }
+o.floating_apps = { class = {}, title = {}, initial_class = {}, initial_title = {}, tags = {}, tagged = {} }
 -- Helpers reload before workspace modes, so discard the previous config's hook.
 o.floating_apps_changed = nil
 
@@ -375,29 +398,27 @@ function o.window(match, rules)
     end
   end
 
+  local match_keys = floating_match_keys(rules.match)
+
   if rules.float == true then
     -- Only a rule floating a tag alone floats everything with that tag; one
     -- that also names a class or title floats just those, recorded below.
-    if type(rules.match.tag) == "string" and rules.match.class == nil and rules.match.title == nil then
+    if type(rules.match.tag) == "string" and #match_keys == 0 then
       o.floating_apps.tags[rules.match.tag] = true
       floating_changed = true
     end
-    for _, key in ipairs({ "class", "title" }) do
-      if type(rules.match[key]) == "string" then
-        table.insert(o.floating_apps[key], rules.match[key])
-        floating_changed = true
-      end
+    for _, key in ipairs(match_keys) do
+      table.insert(o.floating_apps[key], rules.match[key])
+      floating_changed = true
     end
   end
 
   if type(rules.tag) == "string" and rules.tag:sub(1, 1) == "+" then
     local tag = rules.tag:sub(2)
     o.floating_apps.tagged[tag] = o.floating_apps.tagged[tag] or {}
-    for _, key in ipairs({ "class", "title" }) do
-      if type(rules.match[key]) == "string" then
-        table.insert(o.floating_apps.tagged[tag], { key = key, pattern = rules.match[key] })
-        floating_changed = true
-      end
+    for _, key in ipairs(match_keys) do
+      table.insert(o.floating_apps.tagged[tag], { key = key, pattern = rules.match[key] })
+      floating_changed = true
     end
   end
 
