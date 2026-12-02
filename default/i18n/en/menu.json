@@ -50,15 +50,11 @@
   "system.reboot": {
     "label": "Reboot"
   },
-  "system.reboot-into": {
-    "label": "Reboot into…",
-    "title": "Reboot into"
-  },
-  "system.reboot-into.bios": {
-    "label": "Reboot into BIOS",
+  "system.firmware": {
+    "label": "Reboot to BIOS",
     "description": "Restart into the UEFI firmware setup"
   },
-  "system.reboot-into.tiny": {
+  "system.tiny": {
     "label": "Reboot into Tiny",
     "description": "Hyprland alone with a terminal, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system reboot tiny off"
   },

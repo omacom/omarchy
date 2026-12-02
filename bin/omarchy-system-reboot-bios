@@ -1,5 +1,0 @@
-#!/bin/bash
-
-# omarchy:summary=Reboot into the UEFI firmware setup (the BIOS)
-
-exec omarchy-system firmware
