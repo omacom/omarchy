@@ -1,0 +1,61 @@
+#!/bin/bash
+
+# omarchy:summary=Switch NVIDIA DKMS to signed linux-omarchy modules under Secure Boot
+# omarchy:hidden=true
+
+set -euo pipefail
+
+efivar=${OMARCHY_NVIDIA_SECURE_BOOT_EFIVAR:-/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c}
+pending=${OMARCHY_NVIDIA_REBUILD_PENDING:-/var/lib/omarchy/migrations/nvidia-secure-boot.rebuild}
+
+check_package() {
+  local info deps status=0
+  local -a reqs
+  if ! info=$(LC_ALL=C pacman -Si "$prebuilt" 2>&1); then
+    if [[ $info == "error: package '$prebuilt' was not found" ]]; then
+      echo "Waiting for $prebuilt; Secure Boot blocks NVIDIA DKMS on linux-omarchy." >&2
+      return 75
+    fi
+    printf '%s\n' "$info" >&2
+    return 1
+  fi
+
+  deps=$(awk '/^Depends On/{sub(/^[^:]*:[[:space:]]*/, ""); p=1; printf "%s ", $0; next} p && /^[[:space:]]/{printf "%s ", $0; next} {p=0}' <<<"$info")
+  read -ra reqs <<<"$deps"
+  if ((${#reqs[@]} == 0)) || [[ ${reqs[0]} == "None" ]]; then
+    echo "Could not parse $prebuilt dependencies" >&2
+    return 1
+  fi
+
+  LC_ALL=C pacman -T "${reqs[@]}" >/dev/null || status=$?
+  if ((status == 127)); then
+    echo "Waiting for $prebuilt matching the installed kernel and NVIDIA utilities; Secure Boot blocks NVIDIA DKMS on linux-omarchy." >&2
+    return 75
+  fi
+  return "$status"
+}
+
+omarchy-pkg-present linux-omarchy || exit 0
+
+if [[ -r $efivar && $(od -An -t u1 -j 4 -N 1 "$efivar") == *1 ]]; then
+  prebuilt=
+  if omarchy-pkg-present nvidia-open-dkms; then
+    prebuilt=linux-omarchy-nvidia-open
+  elif omarchy-pkg-present nvidia-580xx-dkms; then
+    prebuilt=linux-omarchy-nvidia-580xx
+  fi
+
+  if [[ -n $prebuilt ]]; then
+    check_package
+    echo "Switching to $prebuilt for Secure Boot. Other kernels stay installed but lose their NVIDIA DKMS driver."
+    sudo install -Dm644 /dev/null "$pending"
+    sudo pacman -S --noconfirm --ask 4 "$prebuilt"
+  fi
+fi
+
+if [[ -e $pending ]] &&
+  { omarchy-pkg-present linux-omarchy-nvidia-open || omarchy-pkg-present linux-omarchy-nvidia-580xx; }; then
+  sudo omarchy-boot-rebuild linux-omarchy
+  omarchy-state set reboot-required
+  sudo rm -f "$pending"
+fi
