@@ -353,6 +353,11 @@ Panel {
   implicitHeight: batteryPresent ? button.implicitHeight : 0
 
   Connections {
+    target: UPower
+    function onOnBatteryChanged() { root.refreshBatteryInfo() }
+  }
+
+  Connections {
     target: PowerProfiles
     function onProfileChanged() { root.syncActiveProfile(root.profileName(PowerProfiles.profile)) }
   }
