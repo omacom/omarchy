@@ -443,7 +443,12 @@ pass "sudo policy failure remains an error, not cancellation"
 status=0
 SUDO_FAIL=0 run_remove || status=$?
 (( status == 0 )) || fail "authenticated sudo removes Tailscale" "status=$status"
-grep -qx "pkg-drop tailscale" "$test_tmp/calls" || fail "authenticated removal reaches the package drop"
+for call in 'tailscale down' \
+  'systemctl --user disable --now omarchy-tailscale-receive.service' \
+  'sudo systemctl disable --now tailscaled.service' \
+  'plugin-disable omarchy.tailscale' 'webapp-remove Tailscale' 'pkg-drop tailscale'; do
+  grep -Fxq "$call" "$test_tmp/calls" || fail "authenticated removal runs $call"
+done
 grep -qx 'Tailscale has been removed.' "$test_tmp/out" || fail "authenticated sudo reports Tailscale was removed" "$(<"$test_tmp/out")"
 pass "authenticated sudo removes Tailscale"
 
