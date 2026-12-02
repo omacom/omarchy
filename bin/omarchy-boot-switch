@@ -902,6 +902,13 @@ fallback_only_limine() {
 # switch's (retired with Limine at the end, deleted on rollback), and verified.
 establish_limine_route() {
   local num binary
+  # One a cut left created but unrecorded is taken up again.
+  num=$(state_get limine_route_creating)
+  if [[ -n $num ]] && entry_active "$num" && route_ok "$num"; then
+    state_set limine_route "$num"
+    state_set limine_route_created 1
+    return 0
+  fi
   # No verified route, and Limine's own binary boots this machine.
   [[ -z $(find_limine_route) ]] || return 1
   binary=$(limine_loader_path)
@@ -1332,6 +1339,9 @@ stage() {
   state_set phase staging
   state_set backend limine
   [[ -n $(state_get tx) ]] || state_set tx "$(date +%s)-$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' ')"
+  # The hold from here on: staging's own transactions name the switch's.
+  write_owned "$ETC/pacman.d/hooks/00-omarchy-boot-switch-hold.hook" "$BOOT_DEFAULTS/pacman/00-omarchy-boot-switch-hold.hook"
+  write_owned "$SYSHOOKS/00-omarchy-boot-switch-hold.hook" "$BOOT_DEFAULTS/pacman/00-omarchy-boot-switch-hold.hook"
   [[ -n $(state_get boot_order) ]] || state_set boot_order "$(boot_order)"
   state_set esp_partuuid "$(esp_partuuid)"
   [[ -n $(state_get limine_route) ]] || state_set limine_route "$(find_limine_route)"
@@ -1349,7 +1359,7 @@ stage() {
   exclude_kexec
 
   say "Fetching packages"
-  stage_package
+  OMARCHY_BOOT_HANDOFF=$(state_get tx) stage_package
   keep_limine_manifests
   say "Moving the kernel command line out of Limine's config"
   convert_cmdline
@@ -1357,8 +1367,6 @@ stage() {
   say "Building boot images"
   stage_loader
   write_owned "$ETC/pacman.d/hooks/95-omarchy-boot-trial.hook" "$BOOT_DEFAULTS/pacman/95-omarchy-boot-trial.hook"
-  write_owned "$ETC/pacman.d/hooks/00-omarchy-boot-switch-hold.hook" "$BOOT_DEFAULTS/pacman/00-omarchy-boot-switch-hold.hook"
-  write_owned "$SYSHOOKS/00-omarchy-boot-switch-hold.hook" "$BOOT_DEFAULTS/pacman/00-omarchy-boot-switch-hold.hook"
   printf '[Sleep]\nAllowHibernation=no\nAllowHybridSleep=no\nAllowSuspendThenHibernate=no\n' >"$STORE/tmp-sleep"
   write_owned "$ETC/systemd/sleep.conf.d/90-omarchy-boot-switch.conf" "$STORE/tmp-sleep"
   rm -f "$STORE/tmp-sleep"
@@ -1879,6 +1887,7 @@ keep_limine_manifests() { # [retake]
     entry_whole "$live" "$p" || die "$p's files don't match pacman's record of them; reinstall it first. Nothing that boots has changed."
     rm -rf "$STORE/manifests/$p.new" "$STORE/manifests/$p.old"
     cp -a "$live" "$STORE/manifests/$p.new"
+    sync "$STORE/manifests/$p.new"/* "$STORE/manifests/$p.new" 2>/dev/null || true
     [[ ! -d $STORE/manifests/$p ]] || mv "$STORE/manifests/$p" "$STORE/manifests/$p.old"
     mv "$STORE/manifests/$p.new" "$STORE/manifests/$p"
     rm -rf "$STORE/manifests/$p.old"
@@ -1925,6 +1934,16 @@ cleanup_ready() {
   omarchy-boot-sync verify >/dev/null 2>&1 || { log "the boot images don't match the installed kernels"; return 1; }
   expect proved
   [[ $(prove_boot) == "good" ]] || return 1
+  # BootCurrent naming an entry that starts Limine (its recorded route, or any
+  # other) is the firmware saying it started Limine, which chain-loaded this
+  # systemd-boot from its menu: no proof of the boot order. A stale or
+  # unrelated BootCurrent doesn't count either way.
+  local current
+  current=$(boot_current)
+  if [[ -n $current && $current != "$(state_get loader_entry)" ]] && route_ok "$current"; then
+    log "the firmware started Limine (Boot$current), which chain-loaded systemd-boot"
+    return 1
+  fi
   [[ $(boot_order | cut -d, -f1) == "$(state_get loader_entry)" ]] || { log "Omarchy Boot isn't first in the boot order"; return 1; }
   loader_entry_ok || { log "Omarchy Boot's firmware entry isn't active, or doesn't start its loader on the recorded ESP"; return 1; }
   [[ -z $(boot_next) ]] || { log "a one-time boot is pending"; return 1; }
@@ -2226,7 +2245,12 @@ outcome_notice() {
 # systemd-boot started, for the notice that explains a failed one.
 record_attempt() {
   [[ -f $STORE/state && $(state_get format) == "2" ]] || return 0
-  case $(phase) in switching | promoted | reverting) ;; *) return 0 ;; esac
+  case $(phase) in
+  switching | promoted | reverting) ;;
+  # The rebuilt live image's own boot proves itself the same way.
+  active) [[ -z $(state_get tidy) ]] || return 0 ;;
+  *) return 0 ;;
+  esac
   if [[ ! -e $KEXEC_DISABLED || $(cat "$KEXEC_DISABLED" 2>/dev/null) == "1" ]]; then
     state_set kexec_boot "$(boot_id)"
   fi
@@ -2288,6 +2312,10 @@ rollback_resume() {
       efibootmgr --quiet --delete-bootnext >/dev/null || die "The firmware refused to drop the one-time boot."
       [[ $(boot_next) != "$ours" ]] || die "The firmware kept the one-time boot."
     fi
+    # A route cleared by an older version, or a cut, comes back from its record.
+    if [[ -f $STORE/state && -z $(state_get limine_route) && -n $(state_get limine_route_was) ]]; then
+      state_set limine_route "$(state_get limine_route_was)"
+    fi
     if [[ -f $STORE/state && -n $(state_get limine_route) ]]; then
       # A route the firmware renumbered is found again by what it starts.
       if ! route_ok; then
@@ -2298,10 +2326,11 @@ rollback_resume() {
           state_set limine_route "$found"
         else
           # Dropped altogether while Limine still boots: an active entry for
-          # it again, before anything of systemd-boot's goes.
+          # it again, before anything of systemd-boot's goes. The old route
+          # stays recorded until the new one verifies, so a cut here resumes
+          # into the same check.
           state_set limine_route_was "$(state_get limine_route)"
-          state_unset limine_route
-          establish_limine_route || state_set limine_route "$(state_get limine_route_was)"
+          establish_limine_route || true
         fi
       fi
       if ! route_ok; then
@@ -2319,6 +2348,12 @@ rollback_resume() {
     step=entry
   fi
   if [[ $step == "entry" ]]; then
+    # Limine's route has to be active and in the boot order, also when a cut
+    # resumes here, before Omarchy Boot goes.
+    if [[ -f $STORE/state && -n $(state_get limine_route) ]] && ! { [[ ,$(boot_order), == *",$(state_get limine_route),"* ]] && entry_active "$(state_get limine_route)"; }; then
+      state_set repair "Limine's route isn't active in the boot order; both boot loaders stay"
+      die "Limine's route isn't active in the boot order; both boot loaders stay."
+    fi
     # Only the entry this switch created, while it still starts its loader.
     local num line
     num=$(state_get loader_entry)
@@ -2560,8 +2595,10 @@ limine_effective_config() {
   return 1
 }
 
-# The image Limine's default entry boots, as "PATH HASH": default_entry is a
-# 1-based index over every entry line, directories included (1 when unset).
+# The image Limine's default entry boots, as "PATH HASH". default_entry is,
+# as Limine 12 reads it, either a 1-based index over the entries the menu
+# shows (directories included, the children of a collapsed one, a heading
+# without "+", hidden; 1 when unset) or a path of titles, "Omarchy/linux-omarchy".
 # A default that is a directory, a path or on another volume doesn't autoboot
 # this machine, and fails; so does one that boots a snapshot or any root but
 # the live @, where a failed trial would land on a root rollback refuses.
@@ -2575,7 +2612,19 @@ limine_default_image() {
       sub(/[[:space:]]+$/, "", key); sub(/^[[:space:]]+/, "", v); sub(/[[:space:]]+$/, "", v)
     }
     key == "default_entry" { want = v }
-    /^[[:space:]]*\/+/ { n++; inside = (n == want + 0) }
+    /^[[:space:]]*\/+/ {
+      line = $0; sub(/^[[:space:]]*/, "", line)
+      depth = match(line, /[^\/]/) - 1
+      title = substr(line, depth + 1)
+      open = (substr(title, 1, 1) == "+"); sub(/^\+/, "", title); sub(/[[:space:]]+$/, "", title)
+      names[depth] = title; expanded[depth] = open
+      shown[depth] = (depth == 1) || (shown[depth - 1] && expanded[depth - 1])
+      path = names[1]; for (d = 2; d <= depth; d++) path = path "/" names[d]
+      if (shown[depth]) n++
+      if (want ~ /^[0-9]+$/) inside = shown[depth] && n == want + 0
+      else inside = (path == want)
+      next
+    }
     inside && key == "path" && tolower(substr(v, 1, 8)) == "boot():/" && !done {
       v = substr(v, 9)
       h = "-"; if ((p = index(v, "#")) > 0) { h = substr(v, p + 1); v = substr(v, 1, p - 1) }
@@ -2587,7 +2636,7 @@ limine_default_image() {
       else if (c ~ /subvol=/ && c !~ /subvol=\/?@[ ,]/) bad = 1
     }
     BEGIN { want = 1 }
-    END { if (want !~ /^[0-9]+$/ || !done || bad) exit 1; print out }
+    END { if (!done || bad) exit 1; print out }
   ' "$1"
 }
 
@@ -2681,6 +2730,7 @@ expect() {
   case $1 in
   trial) EXPECT_ENTRY=$(state_get gen_entry) EXPECT_KVER=$(state_get gen_kver) EXPECT_CMDLINE=$(state_get gen_cmdline) EXPECT_DIGEST=$(state_get gen_digest) ;;
   proved) EXPECT_ENTRY=$(state_get proved_file) EXPECT_KVER=$(state_get proved_kver) EXPECT_CMDLINE=$(state_get proved_cmdline) EXPECT_DIGEST=$(state_get proved_digest) ;;
+  live) EXPECT_ENTRY=$(state_get live_trial_entry) EXPECT_KVER=$(state_get live_trial_kver) EXPECT_CMDLINE=$(state_get live_trial_cmdline) EXPECT_DIGEST=$(state_get live_trial_digest) ;;
   esac
 }
 
@@ -2760,11 +2810,46 @@ restore_proved_image() {
 housekeeping() {
   [[ $(state_get format) == "2" && $(phase) == "active" && -z $(state_get tidy) ]] || return 0
   if [[ -n $(state_get proved_file) ]]; then
-    OMARCHY_BOOT_SWITCH_SYNC=1 omarchy-boot-sync sync >/dev/null
-    read_generation && [[ $GEN_KEY == "$(state_get proved_key)" ]] || die "The live boot image isn't the proved generation."
-    [[ -s $BOOT/EFI/Linux/$GEN_ENTRY ]] || die "The live boot image $GEN_ENTRY isn't published."
-    set_default "$GEN_ENTRY"
-    state_unset proved_file
+    # The live image was rebuilt with the recovery profile and has never
+    # booted: it boots once, the proved copy staying the default, and becomes
+    # the default only after that boot proves it.
+    local entry manifest
+    entry=$(state_get live_trial_entry)
+    if [[ -n $entry && -n $(state_get live_trial_failed) ]]; then
+      # After a failed one, only a new image (the hold is released so an update
+      # can bring one) gets a boot of its own.
+      OMARCHY_BOOT_SWITCH_SYNC=1 omarchy-boot-sync sync >/dev/null || return 1
+      read_generation && [[ -s $BOOT/EFI/Linux/$GEN_ENTRY && $(sha "$BOOT/EFI/Linux/$GEN_ENTRY") != "$(state_get live_trial_digest)" ]] || return 1
+      state_unset live_trial_entry live_trial_failed
+      entry=""
+    elif [[ -z $entry ]]; then
+      OMARCHY_BOOT_SWITCH_SYNC=1 omarchy-boot-sync sync >/dev/null
+      read_generation && [[ $GEN_KEY == "$(state_get proved_key)" ]] || die "The live boot image isn't the proved generation."
+    fi
+    if [[ -z $entry ]]; then
+      manifest=$STORE/images/$(image_of_entry "$GEN_ENTRY")/manifest
+      [[ -f $manifest && -s $BOOT/EFI/Linux/$GEN_ENTRY ]] || die "The live boot image $GEN_ENTRY isn't published."
+      state_set live_trial_entry "$GEN_ENTRY"
+      state_set live_trial_digest "$(sha "$BOOT/EFI/Linux/$GEN_ENTRY")"
+      state_set live_trial_kver "$(kv_get "$manifest" KVER)"
+      state_set live_trial_cmdline "$(kv_get "$manifest" CMDLINE)"
+      state_set live_trial_boot "$(boot_id)"
+      bootctl set-oneshot "$GEN_ENTRY" >/dev/null 2>&1 || die "systemd-boot wouldn't take a one-time boot of $GEN_ENTRY."
+      log "the rebuilt live image boots once at the next boot; the proved image stays the default until then"
+      return 0
+    fi
+    [[ $(boot_id) != "$(state_get live_trial_boot)" ]] || return 0
+    expect live
+    if [[ $(prove_boot) != "good" ]]; then
+      # Kept as the default, the image that booted; the hold goes, so that an
+      # update can bring an image that gets its own boot in turn.
+      state_set live_trial_failed 1
+      state_set repair "the rebuilt live image $entry didn't prove itself in a boot of its own; the image that booted before stays the default"
+      return 1
+    fi
+    [[ $(sha "$BOOT/EFI/Linux/$entry") == "$(state_get live_trial_digest)" ]] || die "The live boot image $entry changed after its own boot."
+    set_default "$entry"
+    state_unset proved_file live_trial_entry live_trial_digest live_trial_kver live_trial_cmdline live_trial_boot
   fi
   OMARCHY_BOOT_SWITCH_SYNC=1 omarchy-boot-sync sync >/dev/null
   read_generation && [[ $(effective_default) == "$GEN_ENTRY" && -s $BOOT/EFI/Linux/$GEN_ENTRY ]] || die "loader.conf doesn't start the live boot image."
@@ -2783,7 +2868,7 @@ housekeeping() {
 # verified, is active and holds nothing; then the switch's records go.
 settle_and_forget() {
   [[ -z $(state_get boot_order) ]] || settle_order || { state_set repair "the firmware didn't keep the boot order"; return 1; }
-  state_unset repair boot_order limine_files limine_fallback limine_packages limine_route limine_route_was gen_kver gen_cmdline gen_key gen_digest init_boot promote_boot proved_key proved_digest proved_kver proved_cmdline proved_image handoff_boot armed attempt_boot kexec_boot fallback_needed
+  state_unset repair live_trial_entry live_trial_digest live_trial_kver live_trial_cmdline live_trial_boot live_trial_failed boot_order limine_files limine_fallback limine_packages limine_route limine_route_was gen_kver gen_cmdline gen_key gen_digest init_boot promote_boot proved_key proved_digest proved_kver proved_cmdline proved_image handoff_boot armed attempt_boot kexec_boot fallback_needed
 }
 
 # Proved copies are named after their own digest, so one is recognised by its
@@ -2822,7 +2907,9 @@ confirm() {
   prune_rollback_dir
   [[ -f $STORE/state || -d $ROLLBACK ]] || return 0
   if ! transition_lock_idle; then
-    [[ ! -f $STORE/state ]] || state_set repair "a package transaction is running; the switch waits for the next boot"
+    # Without the lock nothing is written: the transaction's own hooks may be
+    # writing the state.
+    log "a package transaction is still running; the switch waits for the next boot"
     return 0
   fi
 
@@ -2845,10 +2932,17 @@ confirm() {
   # this boot (through Limine, the order not yet written) counting as a
   # failed trial.
   if [[ $(phase) == "switching" && -n $(state_get promoting) && -n $(state_get proved_file) ]]; then
-    if efibootmgr --quiet --bootorder "$(order_with_first "$(state_get loader_entry)")" >/dev/null && [[ $(boot_order | cut -d, -f1) == "$(state_get loader_entry)" ]]; then
+    if identities_ok && loader_entry_ok && [[ $(sha "$BOOT/EFI/Linux/$(state_get proved_file)") == "$(state_get proved_digest)" ]] &&
+      efibootmgr --quiet --bootorder "$(order_with_first "$(state_get loader_entry)")" >/dev/null && [[ $(boot_order | cut -d, -f1) == "$(state_get loader_entry)" ]]; then
       state_set phase promoted
       state_unset promoting
       log "the promotion a cut stopped is finished; Omarchy Boot is first"
+    else
+      # What the promotion stood on doesn't hold: a new trial instead.
+      state_unset promoting
+      unprove
+      arm_trial
+      state_set repair "a promotion a cut stopped couldn't be finished; the trial runs again"
     fi
     return 0
   fi
@@ -3275,7 +3369,7 @@ hold_pacman() {
   # Promoted, the proved image boots first and the switch is one reboot from
   # handing over: a kernel transaction now would take its modules away.
   promoted) ;;
-  active) [[ -n $(state_get cleanup_step) && -z $(state_get tidy) ]] || return 0 ;;
+  active) [[ -n $(state_get cleanup_step) && -z $(state_get tidy) && -z $(state_get live_trial_failed) ]] || return 0 ;;
   *) return 0 ;;
   esac
   [[ -z $(state_get tx) || ${OMARCHY_BOOT_HANDOFF:-} != "$(state_get tx)" ]] || return 0
@@ -3420,7 +3514,7 @@ legacy_revert() {
   if ! route_ok; then
     local found
     found=$(find_limine_route)
-    if [[ -n $found ]]; then state_set limine_route "$found"; else state_unset limine_route; establish_limine_route || true; fi
+    if [[ -n $found ]]; then state_set limine_route "$found"; else establish_limine_route || true; fi
   fi
   route_ok || die "Limine's route (Boot$(state_get limine_route)) doesn't verify on this EFI system partition. Nothing changed."
 

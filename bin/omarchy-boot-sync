@@ -1594,12 +1594,13 @@ switch_pending() {
 
 # From the switch's package handoff until the finished switch has tidied, the
 # image that booted is the only one: nothing imports, prefers or publishes
-# another.
+# another. A rebuilt live image that failed its own boot frees that, so an
+# update can bring one that gets a boot of its own.
 switch_finishing() {
   [[ $(state_get format) == "2" && -n $(state_get cleanup_step) ]] || return 1
   case $(state_get phase) in
   promoted) return 0 ;;
-  active) [[ -z $(state_get tidy) ]] ;;
+  active) [[ -z $(state_get tidy) && -z $(state_get live_trial_failed) ]] ;;
   *) return 1 ;;
   esac
 }
