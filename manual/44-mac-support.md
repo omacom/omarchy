@@ -36,7 +36,7 @@ You install from macOS. Install the Omarchy Installer with [Homebrew](https://br
 brew install omacom/mac/omarchy
 ```
 
-Or download the newest Omarchy Installer from its [releases page](https://github.com/omacom/omarchy-mac-installer/releases) and open it.
+Or download the Omarchy Installer from [omarchy.org](https://omarchy.org/#install) and open it.
 
 The installer checks your Mac, shows you the plan, and makes room for Omarchy by shrinking the macOS partition. macOS stays on the disk and no USB drive is needed. When the first stage is done, it walks you through finishing setup in macOS Recovery: shut down, hold the power button until "Loading startup options" appears, choose Omarchy, and follow the steps.
 

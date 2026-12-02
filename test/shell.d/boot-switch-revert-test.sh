@@ -1,0 +1,423 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+# Reverting the switch on an ESP that another installation already boots
+# through systemd-boot gives that installation back its loader, its
+# loader.conf and its boot entry, and takes away only what the switch made.
+# Finishing it takes over only Limine's fallback loader, and a finish that
+# can't start leaves the switch revertible.
+
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+
+awk '
+  /^[a-z_]+\(\) \{/ { copying = 1 }
+  copying { print }
+  /^}/ { copying = 0 }
+' "$ROOT/bin/omarchy-boot-switch" >"$test_tmp/functions"
+
+echo 0123456789abcdef0123456789abcdef >"$test_tmp/machine-id"
+echo 11111111-1111-1111-1111-111111111111 >"$test_tmp/boot-id"
+machine=01234567
+
+run() {
+  bash -c '
+    set -euo pipefail
+    source "$1/functions"
+    STORE=$1/store ESP=$1/esp LOADER_PATH="\\EFI\\systemd\\systemd-bootx64.efi" LOADER_LABEL="Omarchy Boot"
+    SNAPSHOTS=$1/snapshots MACHINE_ID_FILE=$1/machine-id BOOT_ID_FILE=${BOOT_ID_FILE:-$1/boot-id} FALLBACK=EFI/BOOT/BOOTX64.EFI LOADER_SOURCE=$1/systemd-bootx64.efi
+    mkdir -p "$STORE"
+    eval "$2"
+  ' _ "$test_tmp" "$1"
+}
+
+new_esp() {
+  rm -rf "$test_tmp/esp" "$test_tmp/store"
+  mkdir -p "$test_tmp/esp/EFI/Linux"
+}
+
+# Another installation's systemd-boot, there before the switch.
+new_esp
+mkdir -p "$test_tmp/esp/EFI/systemd" "$test_tmp/esp/loader"
+printf 'theirs\n' >"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi"
+printf 'default theirs\n' >"$test_tmp/esp/loader/loader.conf"
+printf 'theirs\n' >"$test_tmp/esp/EFI/Linux/other-os.efi"
+run 'backup_esp
+  printf "ours\n" >"$ESP/EFI/systemd/systemd-bootx64.efi"
+  printf "default omarchy\n" >"$ESP/loader/loader.conf"
+  printf "ours\n" >"$ESP/EFI/Linux/omarchy-'"$machine"'-linux-omarchy-abc.efi"
+  # A second staging, after a failed trial, must not back up the switch'"'"'s own files.
+  backup_esp
+  restore_esp' || fail "the revert restores the ESP"
+[[ $(<"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi") == theirs ]] || fail "the other installation's loader comes back"
+[[ $(<"$test_tmp/esp/loader/loader.conf") == "default theirs" ]] || fail "the other installation's loader.conf comes back"
+[[ ! -e $test_tmp/esp/EFI/Linux/omarchy-$machine-linux-omarchy-abc.efi ]] || fail "this machine's boot images go"
+[[ -f $test_tmp/esp/EFI/Linux/other-os.efi ]] || fail "the other installation's boot image stays"
+pass "a revert gives another installation back its systemd-boot files"
+
+# Nothing there before: the revert leaves no systemd-boot behind.
+new_esp
+run 'backup_esp
+  mkdir -p "$ESP/EFI/systemd" "$ESP/loader"
+  printf "ours\n" >"$ESP/EFI/systemd/systemd-bootx64.efi"
+  printf "default omarchy\n" >"$ESP/loader/loader.conf"
+  restore_esp' || fail "the revert cleans a fresh ESP"
+[[ ! -e $test_tmp/esp/EFI/systemd && ! -e $test_tmp/esp/loader/loader.conf ]] || fail "systemd-boot's files leave an ESP that had none"
+pass "a revert takes systemd-boot off an ESP that had none"
+
+# Staging stopped before it backed up the ESP (the command line didn't
+# convert): the switch put nothing there, so revert takes nothing away.
+new_esp
+mkdir -p "$test_tmp/esp/EFI/systemd" "$test_tmp/esp/loader"
+printf 'theirs\n' >"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi"
+printf 'default theirs\n' >"$test_tmp/esp/loader/loader.conf"
+run 'state_set backend limine; restore_esp' || fail "the revert runs before anything was staged"
+[[ $(<"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi") == theirs && $(<"$test_tmp/esp/loader/loader.conf") == "default theirs" ]] ||
+  fail "another installation's systemd-boot stays when staging stopped early"
+pass "a revert after staging stopped early leaves another installation's systemd-boot alone"
+
+# The boot entry: one the firmware already had is reused and not marked as
+# the switch's, so revert leaves it; one the switch creates is marked.
+new_esp
+run 'boot_entry_for() { echo 0004; }
+  efibootmgr() { echo "efibootmgr must not run" >&2; return 1; }
+  [[ $(loader_entry) == 0004 ]]
+  [[ -z $(state_get loader_entry_created) ]]' || fail "an existing entry is reused without being marked"
+pass "a boot entry another installation made isn't marked for deletion"
+
+new_esp
+run 'created=$1/created
+  boot_entry_for() { [[ -f $created ]] && echo 0007 || true; }
+  findmnt() { echo /dev/nvme0n1p1; }
+  lsblk() { case $2 in PKNAME) echo nvme0n1 ;; PARTN) echo 1 ;; esac; }
+  efibootmgr() { touch "$created"; }
+  [[ $(loader_entry) == 0007 ]]
+  [[ $(state_get loader_entry_created) == 1 ]]' || fail "a created entry is marked"
+pass "a boot entry the switch creates is marked as its own"
+
+# A finish that finds no package to install hasn't started: revert still
+# works, and the user is told.
+new_esp
+status=0
+run 'state_set phase promoted; finalize' 2>/dev/null || status=$?
+((status == 1)) || fail "a finish without the package stops" "exit $status"
+[[ -z $(run 'state_get final_step') && $(run 'state_get notice_key') == finishNoPackage ]] ||
+  fail "a finish without the package records no step and leaves a notice" "$(cat "$test_tmp/store/state")"
+pass "a finish that can't find its package leaves the switch revertible"
+
+# The finish's last step takes over the fallback loader when it is Limine's,
+# whatever version that is now, and leaves another system's.
+printf 'systemd-boot\n' >"$test_tmp/systemd-bootx64.efi"
+finish_esp() {
+  new_esp
+  mkdir -p "$test_tmp/esp/EFI/BOOT"
+  printf '%s\n' "$1" >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+  run 'state_set final_step snapshot
+    boot_entry_for() { :; }
+    notice() { :; }
+    finalize' || fail "the finish's last step runs"
+  cat "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+}
+[[ $(finish_esp 'Limine 10.1 (upgraded since staging)') == systemd-boot ]] || fail "Limine's fallback loader becomes systemd-boot"
+[[ $(finish_esp 'Windows Boot Manager') == "Windows Boot Manager" ]] || fail "another system's fallback loader stays"
+pass "the finish replaces Limine's fallback loader and only Limine's"
+
+# The finish deletes the snapshots taken on Limine, which have no boot image,
+# and keeps the ones systemd-boot can start.
+new_esp
+mkdir -p "$test_tmp"/snapshots/{7,8,12}/snapshot
+echo image >"$test_tmp/snapshots/8/omarchy-boot-image"
+run 'state_set final_step snapshot
+  boot_entry_for() { :; }
+  notice() { :; }
+  snapper() { echo "$*" >"$STORE/snapper"; }
+  finalize' || fail "the finish deletes the Limine snapshots"
+[[ $(cat "$test_tmp/store/snapper") == "-c root delete 12 7" ]] ||
+  fail "only snapshots without a boot image are deleted" "$(cat "$test_tmp/store/snapper")"
+pass "the finish deletes the snapshots systemd-boot can't start"
+
+# A trial that came up puts its entry first, also when the boot order has
+# nothing else in it.
+new_esp
+run 'state_set phase trial; state_set loader_entry 0001
+  started_by_systemd_boot() { :; }
+  boot_current() { echo 0001; }
+  live_root() { :; }
+  omarchy-boot-sync() { :; }
+  efibootmgr() { if [[ ${2:-} == --bootorder ]]; then echo "$3" >"$STORE/order"; else echo "BootOrder: 0001"; fi; }
+  confirm' || fail "the trial is confirmed"
+[[ $(<"$test_tmp/store/order") == 0001 ]] || fail "the boot order has no empty entry" "$(cat "$test_tmp/store/order")"
+pass "promoting the trial sets a boot order without a trailing comma"
+
+[[ $(run 'esp_space_needed 1 100') == $((3 * 100 + 32 * 1024 * 1024)) ]] || fail "one kernel needs room for three images"
+[[ $(run 'esp_space_needed 3 100') == $((4 * 100 + 32 * 1024 * 1024)) ]] || fail "each kernel past two needs room for another image"
+pass "the ESP space check counts the installed kernels"
+
+[[ -z $(run 'cmdline_values "$1/no-such-file"') ]] || fail "a missing Limine config has no command line"
+pass "a missing Limine config reads as no command line"
+
+# The boot store's fstab entry copies the root's, naming @omarchy-boot; a
+# subvolid= the root's carries would select the root instead, so it goes.
+for root_options in subvolid=256,subvol=/@ rw,subvolid=256,subvol=/@,compress=zstd subvol=@,subvolid=256 rw,subvol=/@; do
+  entry=$(run 'store_fstab_entry <<<"UUID=x / btrfs '"$root_options"' 0 0"')
+  options=$(awk '{ print $4 }' <<<"$entry")
+  [[ $(awk '{ print $2 }' <<<"$entry") == /var/lib/omarchy/boot && ,$options, == *,subvol=/@omarchy-boot,* && $options != *subvolid=* ]] ||
+    fail "the store's entry selects @omarchy-boot from root options $root_options" "$entry"
+done
+pass "the boot store's fstab entry selects @omarchy-boot, never the root's subvolid"
+
+# backup_esp flushes the backed-up loader files and directories before
+# recording esp_backed_up=1, so a power loss never leaves the flag ahead of the
+# backups revert relies on.
+new_esp
+mkdir -p "$test_tmp/bin" "$test_tmp/esp/EFI/systemd" "$test_tmp/esp/loader"
+cat >"$test_tmp/bin/sync" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >>"$SYNC_LOG"
+SH
+chmod +x "$test_tmp/bin/sync"
+printf 'theirs\n' >"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi"
+printf 'default theirs\n' >"$test_tmp/esp/loader/loader.conf"
+: >"$test_tmp/sync.log"
+PATH="$test_tmp/bin:$PATH" SYNC_LOG="$test_tmp/sync.log" run 'backup_esp' || fail "backup_esp runs with sync logged"
+backup_loader_line=$(grep -n 'backup/esp/systemd/systemd-bootx64\.efi$' "$test_tmp/sync.log" | cut -d: -f1 | head -1)
+backup_conf_line=$(grep -n 'backup/esp/loader\.conf$' "$test_tmp/sync.log" | cut -d: -f1 | head -1)
+backup_esp_dir_line=$(grep -n 'backup/esp$' "$test_tmp/sync.log" | cut -d: -f1 | head -1)
+backup_dir_line=$(grep -n 'store/backup$' "$test_tmp/sync.log" | cut -d: -f1 | head -1)
+state_line=$(grep -n 'store/state\.' "$test_tmp/sync.log" | cut -d: -f1 | head -1)
+[[ -n $backup_loader_line && -n $backup_conf_line && -n $backup_esp_dir_line && -n $backup_dir_line && -n $state_line ]] &&
+  ((backup_loader_line < state_line && backup_conf_line < state_line && backup_esp_dir_line < state_line && backup_dir_line < state_line)) ||
+  fail "backup_esp syncs the backup files and directories before writing esp_backed_up" "$(cat "$test_tmp/sync.log")"
+pass "backup_esp flushes loader backups before recording esp_backed_up"
+
+# A Limine boot while promoted fails the switch back to Limine, unless the
+# finish has begun removing Limine: then systemd-boot goes first again.
+mkdir -p "$test_tmp/bin"
+printf '#!/bin/bash\necho "$*" >>"$EFI_LOG"\n' >"$test_tmp/bin/efibootmgr"
+chmod +x "$test_tmp/bin/efibootmgr"
+for final_step in "" packages; do
+  new_esp
+  : >"$test_tmp/efi.log"
+  run 'export PATH='"$test_tmp/bin"':$PATH EFI_LOG='"$test_tmp/efi.log"'
+    state_set phase promoted; state_set loader_entry 0004; state_set boot_order 0001,0002
+    [[ -z "'"$final_step"'" ]] || state_set final_step "'"$final_step"'"
+    started_by_systemd_boot() { return 1; }; boot_current() { echo 0001; }; boot_order() { echo 0001,0004,0002; }
+    confirm' || fail "confirm runs on a Limine boot while promoted (final_step=$final_step)"
+  phase=$(sed -n 's/^phase=//p' "$test_tmp/store/state" | tail -1)
+  notice=$(sed -n 's/^notice_key=//p' "$test_tmp/store/state" | tail -1)
+  if [[ -z $final_step ]]; then
+    [[ $phase == trial-failed && $notice == firmwareKeptLimine ]] || fail "before the finish, a Limine boot fails the switch" "$phase $notice"
+    grep -qx -- '--quiet --bootorder 0001,0002' "$test_tmp/efi.log" || fail "the machine's boot order comes back" "$(cat "$test_tmp/efi.log")"
+  else
+    [[ $phase == promoted && $notice == finishInterrupted ]] || fail "after the finish began, the switch stays promoted" "$phase $notice"
+    grep -qx -- '--quiet --bootorder 0004,0001,0002' "$test_tmp/efi.log" || fail "systemd-boot goes first again" "$(cat "$test_tmp/efi.log")"
+  fi
+done
+pass "a Limine boot while promoted fails the switch only before the finish began removing Limine"
+
+# Some firmware (Dell XPS 16 BIOS 1.12.0) honours BootNext into systemd-boot
+# but reports BootCurrent: 0000. Matching LoaderDevicePartUUID and
+# LoaderImageIdentifier against this ESP and loader path confirms the trial
+# boot, while a promoted state without a recorded trial_boot_id still requires
+# BootCurrent to match before Limine goes.
+cat >"$test_tmp/bin/efibootmgr" <<'SH'
+#!/bin/bash
+if [[ ${2:-} == --bootorder ]]; then
+  echo "$*" >>"$EFI_LOG"
+  exit 0
+fi
+if [[ -n ${EFI_FAIL:-} ]]; then
+  exit 1
+fi
+printf 'BootCurrent: %s\nBootOrder: %s\n' "${EFI_CURRENT:-0000}" "${EFI_ORDER:-0001,0002}"
+SH
+chmod +x "$test_tmp/bin/efibootmgr"
+
+new_esp
+: >"$test_tmp/efi.log"
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_CURRENT=0000 EFI_ORDER=0001,0002 \
+  run 'state_set phase trial; state_set loader_entry 0003
+    efivar_string() {
+      case $1 in
+      LoaderInfo) printf "%s" "systemd-boot 262.2-1-arch" ;;
+      LoaderDevicePartUUID) printf "%s" "AFB14D5F-1582-4EC5-8A76-A32BC3D163D5" ;;
+      LoaderImageIdentifier) printf "%s" "\EFI\systemd\systemd-bootx64.efi" ;;
+      esac
+    }
+    findmnt() { echo /dev/nvme0n1p2; }
+    lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    live_root() { :; }
+    omarchy-boot-sync() { :; }
+    confirm' || fail "confirm runs on a trial boot with stale BootCurrent"
+[[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == promoted &&
+  $(sed -n "s/^notice_key=//p" "$test_tmp/store/state" | tail -1) == trialUp ]] ||
+  fail "a trial boot from our ESP and loader promotes despite BootCurrent 0000" "$(cat "$test_tmp/store/state")"
+grep -qx -- "--quiet --bootorder 0003,0001,0002" "$test_tmp/efi.log" ||
+  fail "promoting with stale BootCurrent puts the loader entry first" "$(cat "$test_tmp/efi.log")"
+pass "a trial boot from our ESP and loader promotes even when firmware reports BootCurrent 0000"
+
+new_esp
+PATH="$test_tmp/bin:$PATH" EFI_CURRENT=0000 \
+  run 'state_set phase promoted; state_set loader_entry 0003
+    efivar_string() {
+      case $1 in
+      LoaderInfo) printf "%s" "systemd-boot 262.2-1-arch" ;;
+      LoaderDevicePartUUID) printf "%s" "afb14d5f-1582-4ec5-8a76-a32bc3d163d5" ;;
+      LoaderImageIdentifier) printf "%s" "\EFI\systemd\systemd-bootx64.efi" ;;
+      esac
+    }
+    findmnt() { echo /dev/nvme0n1p2; }
+    lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    live_root() { :; }
+    finalize() { touch "$STORE/finalized"; }
+    confirm' || fail "confirm runs on a promoted boot with stale BootCurrent"
+[[ ! -e $test_tmp/store/finalized && $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == promoted ]] ||
+  fail "a promoted boot without trial_boot_id and with stale BootCurrent must not finalize"
+pass "a promoted boot without trial_boot_id still requires BootCurrent to match before removing Limine"
+
+new_esp
+: >"$test_tmp/efi.log"
+status=0
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_FAIL=1 \
+  run 'state_set phase trial; state_set loader_entry 0003
+    efivar_string() {
+      case $1 in
+      LoaderInfo) printf "%s" "systemd-boot 262.2-1-arch" ;;
+      LoaderDevicePartUUID) printf "%s" "afb14d5f-1582-4ec5-8a76-a32bc3d163d5" ;;
+      LoaderImageIdentifier) printf "%s" "\EFI\systemd\systemd-bootx64.efi" ;;
+      esac
+    }
+    findmnt() { echo /dev/nvme0n1p2; }
+    lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    live_root() { :; }
+    omarchy-boot-sync() { :; }
+    confirm' 2>/dev/null || status=$?
+((status != 0)) && [[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == trial && ! -s $test_tmp/efi.log ]] ||
+  fail "a failed efibootmgr read stops trial confirmation without promoting" "exit=$status $(cat "$test_tmp/store/state")"
+pass "a failed efibootmgr read stops trial confirmation without falling back"
+
+for bad_case in \
+  '11111111-2222-3333-4444-555555555555|\EFI\systemd\systemd-bootx64.efi|another ESP' \
+  'afb14d5f-1582-4ec5-8a76-a32bc3d163d5|\EFI\BOOT\BOOTX64.EFI|fallback loader' \
+  'afb14d5f-1582-4ec5-8a76-a32bc3d163d5|/EFI/systemd/systemd-bootx64.efi|leading forward-slash loader path' \
+  'afb14d5f-1582-4ec5-8a76-a32bc3d163d5|EFI/systemd/systemd-bootx64.efi|forward-slash loader path' \
+  '||missing loader variables'; do
+  IFS="|" read -r bad_uuid bad_image bad_label <<<"$bad_case"
+  new_esp
+  : >"$test_tmp/efi.log"
+  PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_CURRENT=0000 EFI_ORDER=0001,0002 \
+    BAD_UUID="$bad_uuid" BAD_IMAGE="$bad_image" \
+    run 'state_set phase trial; state_set loader_entry 0003
+      efivar_string() {
+        case $1 in
+        LoaderInfo) printf "%s" "systemd-boot 262.2-1-arch" ;;
+        LoaderDevicePartUUID) printf "%s" "$BAD_UUID" ;;
+        LoaderImageIdentifier) printf "%s" "$BAD_IMAGE" ;;
+        esac
+      }
+      findmnt() { echo /dev/nvme0n1p2; }
+      lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+      live_root() { :; }
+      omarchy-boot-sync() { :; }
+      confirm' || fail "confirm runs on mismatched loader ($bad_label)"
+  [[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == trial && ! -s $test_tmp/efi.log ]] ||
+    fail "stale BootCurrent with $bad_label must not promote" "$(cat "$test_tmp/store/state") $(cat "$test_tmp/efi.log")"
+done
+pass "stale BootCurrent does not promote another ESP, the fallback loader, or missing loader variables"
+
+# register_trial keeps the original BootOrder first (Limine #1), appends the
+# trial entry once at the end so firmwares that ignore BootNext entries absent
+# from BootOrder still honour it, and leaves BootOrder untouched when empty.
+for order_case in \
+  '0001,0002|0001,0002,0003|appends trial entry after original order' \
+  '0001,0003,0002|0001,0002,0003|moves existing trial entry to end without duplicating' \
+  '3E00,0002|3E00,0002,0003|preserves hex entries like 3E00 that compare numerically equal to 0003'; do
+  IFS="|" read -r orig_order expected_order order_label <<<"$order_case"
+  new_esp
+  : >"$test_tmp/efi.log"
+  ORIG_ORDER="$orig_order" EFI_LOG="$test_tmp/efi.log" \
+    run 'state_set boot_order "$ORIG_ORDER"
+      loader_entry() { echo 0003; }
+      efibootmgr() { echo "$*" >>"$EFI_LOG"; }
+      register_trial' || fail "register_trial runs ($order_label)"
+  grep -qx -- "--quiet --bootorder $expected_order" "$test_tmp/efi.log" ||
+    fail "register_trial $order_label" "$(cat "$test_tmp/efi.log")"
+  grep -qx -- "--quiet --bootnext 0003" "$test_tmp/efi.log" ||
+    fail "register_trial sets BootNext ($order_label)" "$(cat "$test_tmp/efi.log")"
+done
+new_esp
+: >"$test_tmp/efi.log"
+EFI_LOG="$test_tmp/efi.log" \
+  run 'loader_entry() { echo 0003; }
+    efibootmgr() { echo "$*" >>"$EFI_LOG"; }
+    register_trial' || fail "register_trial runs with empty original BootOrder"
+! grep -q -- "--bootorder" "$test_tmp/efi.log" && grep -qx -- "--quiet --bootnext 0003" "$test_tmp/efi.log" ||
+  fail "register_trial leaves BootOrder untouched when original order is empty" "$(cat "$test_tmp/efi.log")"
+pass "register_trial appends the trial entry once at the end of BootOrder while keeping Limine first"
+
+# Repeating confirm on the trial boot itself must never finalize before a reboot,
+# even when BootCurrent matches. An unreadable boot_id also refuses stale-BootCurrent
+# finalization. Once a new boot starts (boot_id changed), promoted finalizes even
+# if firmware still reports stale BootCurrent: 0000.
+echo 22222222-2222-2222-2222-222222222222 >"$test_tmp/boot-id-2"
+new_esp
+: >"$test_tmp/efi.log"
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_CURRENT=0003 EFI_ORDER=0001,0002 \
+  run 'state_set phase trial; state_set loader_entry 0003
+    efivar_string() {
+      case $1 in
+      LoaderInfo) printf "%s" "systemd-boot 262.2-1-arch" ;;
+      LoaderDevicePartUUID) printf "%s" "afb14d5f-1582-4ec5-8a76-a32bc3d163d5" ;;
+      LoaderImageIdentifier) printf "%s" "\EFI\systemd\systemd-bootx64.efi" ;;
+      esac
+    }
+    findmnt() { echo /dev/nvme0n1p2; }
+    lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    live_root() { :; }
+    omarchy-boot-sync() { :; }
+    finalize() { touch "$STORE/finalized"; }
+    confirm
+    # Same boot: repeat confirm must stay promoted even with exact BootCurrent.
+    confirm' || fail "repeat confirm runs on the trial boot"
+[[ ! -e $test_tmp/store/finalized &&
+  $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == promoted &&
+  $(sed -n "s/^trial_boot_id=//p" "$test_tmp/store/state" | tail -1) == 11111111-1111-1111-1111-111111111111 ]] ||
+  fail "repeat confirm on the same boot must not finalize" "$(cat "$test_tmp/store/state")"
+pass "repeat confirm on the trial boot records trial_boot_id and never finalizes early"
+
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_CURRENT=0000 BOOT_ID_FILE="$test_tmp/no-such-boot-id" \
+  run 'efivar_string() {
+      case $1 in
+      LoaderInfo) printf "%s" "systemd-boot 262.2-1-arch" ;;
+      LoaderDevicePartUUID) printf "%s" "AFB14D5F-1582-4EC5-8A76-A32BC3D163D5" ;;
+      LoaderImageIdentifier) printf "%s" "\EFI\systemd\systemd-bootx64.efi" ;;
+      esac
+    }
+    findmnt() { echo /dev/nvme0n1p2; }
+    lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    live_root() { :; }
+    finalize() { touch "$STORE/finalized"; }
+    confirm' || fail "confirm runs when boot_id file is unreadable"
+[[ ! -e $test_tmp/store/finalized ]] ||
+  fail "an unreadable boot_id must not finalize via stale BootCurrent fallback"
+pass "an unreadable boot_id refuses stale-BootCurrent finalization"
+
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_CURRENT=0000 BOOT_ID_FILE="$test_tmp/boot-id-2" \
+  run 'efivar_string() {
+      case $1 in
+      LoaderInfo) printf "%s" "systemd-boot 262.2-1-arch" ;;
+      LoaderDevicePartUUID) printf "%s" "AFB14D5F-1582-4EC5-8A76-A32BC3D163D5" ;;
+      LoaderImageIdentifier) printf "%s" "\EFI\systemd\systemd-bootx64.efi" ;;
+      esac
+    }
+    findmnt() { echo /dev/nvme0n1p2; }
+    lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    live_root() { :; }
+    finalize() { touch "$STORE/finalized"; }
+    confirm' || fail "confirm runs on the second boot with stale BootCurrent"
+[[ -e $test_tmp/store/finalized ]] ||
+  fail "a new promoted boot from our ESP and loader finalizes despite stale BootCurrent 0000" "$(cat "$test_tmp/store/state")"
+pass "a new promoted boot from our ESP and loader finalizes even when firmware reports stale BootCurrent 0000"
