@@ -5,9 +5,8 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 sense_home=$(mktemp -d)
-TMPDIRS+=("$sense_home")
+trap 'rm -rf "$sense_home" "${sense_bin:-}"' EXIT
 sense_bin=$(mktemp -d)
-TMPDIRS+=("$sense_bin")
 sense_state="$sense_home/state"
 cat >"$sense_bin/hyprctl" << 'SH'
 #!/bin/bash
