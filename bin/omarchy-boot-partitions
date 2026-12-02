@@ -82,6 +82,7 @@ resolve() {
   if [[ $ftype == "vfat" && -n $ltype && -n $fdev && $fdev != "$ldev" ]]; then
     refuse "$mountpoint is mounted from $ldev, but fstab names $fdev"
   fi
+  [[ $ftype != "vfat" ]] || printf -v "${role}_configured" 1
   if [[ $ftype == "vfat" || $ltype == "vfat" ]]; then
     printf -v "${role}_type" vfat
     printf -v "${role}_dev" '%s' "${ldev:-$fdev}"
@@ -89,15 +90,18 @@ resolve() {
   fi
 }
 
-efi_type="" efi_dev="" efi_mounted=0 boot_type="" boot_dev="" boot_mounted=0
+efi_type="" efi_dev="" efi_mounted=0 efi_configured=0 boot_type="" boot_dev="" boot_mounted=0 boot_configured=0 xbootldrs=0
 resolve efi /efi
 resolve boot /boot
 
-# The XBOOTLDR partitions on the disk partition $1 is on.
-xbootldrs_beside() {
-  local disk
-  disk=$(lsblk -dno PKNAME "$1" 2>/dev/null || true)
-  [[ -z $disk ]] || lsblk -nro PARTTYPE "/dev/$disk" 2>/dev/null | grep -cxF "$XBOOTLDR_TYPE" || true
+# Sets xbootldrs to how many XBOOTLDR partitions are on the disk partition $1
+# is on. A disk that can't be told or listed is refused, never counted as none.
+count_xbootldrs() {
+  local disk listing
+  disk=$(lsblk -dno PKNAME "$1" 2>/dev/null) || disk=""
+  [[ -n $disk ]] || refuse "which disk $1 is on can't be told"
+  listing=$(lsblk -nro PARTTYPE "/dev/$disk" 2>/dev/null) || refuse "the partitions on /dev/$disk can't be listed"
+  xbootldrs=$(grep -cxF "$XBOOTLDR_TYPE" <<<"$listing" || true)
 }
 
 if [[ -z $efi_type && -z $boot_type ]]; then
@@ -110,14 +114,18 @@ elif [[ -z $efi_type ]]; then
 elif [[ -z $boot_type ]]; then
   # An XBOOTLDR partition on the ESP's disk is a split layout missing its
   # /boot (a snapshot's fstab without the row), not one ESP.
-  (($(xbootldrs_beside "$efi_dev") == 0)) ||
-    refuse "an XBOOTLDR partition is on the ESP's disk, but nothing names it at /boot"
+  count_xbootldrs "$efi_dev"
+  ((xbootldrs == 0)) || refuse "an XBOOTLDR partition is on the ESP's disk, but nothing names it at /boot"
   esp=/efi boot=/efi
 else
   [[ -n $efi_dev && -n $boot_dev ]] || refuse "/efi and /boot are both vfat, but which partitions they are can't be told"
   if [[ $efi_dev == "$boot_dev" ]]; then
-    (($(xbootldrs_beside "$efi_dev") == 0)) ||
-      refuse "/boot is the ESP at /efi again, though an XBOOTLDR partition is on its disk"
+    # A bind of the ESP at /boot is an alias only while fstab names one of
+    # them; two rows naming one partition are a layout gone wrong.
+    ((!(efi_configured && boot_configured))) ||
+      refuse "fstab mounts the same partition ($efi_dev) at both /efi and /boot"
+    count_xbootldrs "$efi_dev"
+    ((xbootldrs == 0)) || refuse "/boot is the ESP at /efi again, though an XBOOTLDR partition is on its disk"
     esp=/efi boot=/efi
   else
     efi_parttype=$(lsblk -dno PARTTYPE "$efi_dev" 2>/dev/null || true)
@@ -130,8 +138,8 @@ else
     boot_disk=$(lsblk -dno PKNAME "$boot_dev" 2>/dev/null || true)
     [[ -n $efi_disk && $efi_disk == "$boot_disk" ]] ||
       refuse "the XBOOTLDR partition $boot_dev isn't on the same disk as the ESP $efi_dev, so systemd-boot wouldn't read it"
-    (($(xbootldrs_beside "$efi_dev") == 1)) ||
-      refuse "the ESP's disk has more than one XBOOTLDR partition, and systemd-boot reads only one"
+    count_xbootldrs "$efi_dev"
+    ((xbootldrs == 1)) || refuse "the ESP's disk has more than one XBOOTLDR partition, and systemd-boot reads only one"
     esp=/efi boot=/boot
   fi
 fi
