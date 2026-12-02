@@ -36,6 +36,8 @@ elif omarchy-pkg-present nvidia-580xx-utils; then
   PACKAGES+=(lib32-nvidia-580xx-utils nvidia-prime)
 elif omarchy-pkg-present nvidia-utils; then
   PACKAGES+=(lib32-nvidia-utils nvidia-prime)
+elif omarchy-pkg-present vulkan-nouveau; then
+  PACKAGES+=(lib32-vulkan-nouveau)
 fi
 
 if (( ${#PACKAGES[@]} > 0 )); then

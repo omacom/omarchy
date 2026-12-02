@@ -193,6 +193,13 @@ GPU="Intel Corporation Raptor Lake-P" INSTALLED_PKGS="nvidia-580xx-utils" \
   fail "Integrated mode with nvidia-580xx-utils gets lib32-nvidia-580xx-utils rather than lib32-nvidia-utils" "$(cat "$tmp/calls")"
 pass "32-bit drivers: Integrated mode falls back to installed NVIDIA driver packages"
 
+rm -f "$tmp/calls"
+INSTALLED_PKGS="vulkan-nouveau" PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
+  fail "the Nouveau Vulkan provider installs its 32-bit driver"
+[[ -f $tmp/calls && $(cat "$tmp/calls") == "omarchy-pkg-add lib32-vulkan-nouveau" ]] ||
+  fail "the Nouveau Vulkan provider gets lib32-vulkan-nouveau"
+pass "32-bit drivers: Nouveau keeps Steam from pulling in NVIDIA's proprietary userspace"
+
 # Multilib only exists on x86_64; an ARM machine runs the native arm64 Steam.
 rm -f "$tmp/calls"
 ARCH_X86=1 GPU="Advanced Micro Devices, Inc. [AMD/ATI] Navi 31" PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
