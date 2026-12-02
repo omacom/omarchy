@@ -22,6 +22,7 @@ adopt=/run/omarchy-splash-hold/adopt
 # boot-splash-hold-test.sh points these at fixtures.
 proc=/proc
 dri=/dev/dri
+drm=/sys/class/drm
 
 # Whether process $1 has device $2 open.
 has_open() {
@@ -35,15 +36,20 @@ has_open() {
 # The DRM devices the splash's sway draws on. systemd didn't start it, which
 # tells it apart as stop does: the initramfs started it in the root cgroup,
 # from which systemd moves it into init.scope as it starts, not a unit's.
+# Skip nvidia-drm cards so sway's exit runs drm_lastclose and resets CRTC state
+# cleanly before Hyprland modesets.
 splash_devices() {
-  local pid cgroup card
+  local pid cgroup card driver
   for pid in $(pidof sway); do
     read -r cgroup 2>/dev/null <"$proc/$pid/cgroup" || continue
     [[ $cgroup == "0::/" || $cgroup == "0::/init.scope" ]] || continue
     for card in "$dri"/card*; do
-      if has_open "$pid" "$card"; then
-        echo "$card"
-      fi
+      has_open "$pid" "$card" || continue
+      driver=$(readlink "$drm/${card##*/}/device/driver" 2>/dev/null || true)
+      case ${driver##*/} in
+        nvidia | nvidia-drm) continue ;;
+      esac
+      echo "$card"
     done
   done
 }
@@ -101,7 +107,7 @@ mapfile -t nodes < <(splash_devices)
 if (( ${#nodes[@]} == 0 )); then
   session=$(cat /run/omarchy-splash/session.pid 2>/dev/null || true)
   if [[ -n $session ]] && kill -0 "$session" 2>/dev/null; then
-    echo "the splash is running but has no display open; nothing to hold" >&2
+    echo "the splash is running but has no holdable display; nothing to hold" >&2
   else
     echo "the splash is no longer running; nothing to hold" >&2
   fi

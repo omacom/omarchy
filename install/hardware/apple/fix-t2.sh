@@ -38,15 +38,15 @@ if omarchy-hw-pci 106b:1801 106b:1802; then
   # single-fan models and required on dual-fan MacBooks.
   cat > /etc/t2fand.conf <<'EOF'
 [Fan1]
-low_temp=55
-high_temp=75
-speed_curve=linear
+low_temp=60
+high_temp=85
+speed_curve=exponential
 always_full_speed=false
 
 [Fan2]
-low_temp=55
-high_temp=75
-speed_curve=linear
+low_temp=60
+high_temp=85
+speed_curve=exponential
 always_full_speed=false
 EOF
 fi
