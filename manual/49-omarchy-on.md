@@ -54,7 +54,7 @@ hyprctl layers
 hyprctl configerrors
 ```
 
-The background and `omarchy-bar` layers should appear. Return to the graphical console, usually `Ctrl+Alt+F1`, and check the wallpaper and top bar.
+The `omarchy-background` and `omarchy-bar` layers should appear. Return to the graphical console, usually `Ctrl+Alt+F1`, and check the wallpaper and top bar.
 
 For subsequent logins, back up `~/.config/hypr/hyprland.lua` and add this after its bootstrap `dofile(...)`, **before** the line that loads `default.hypr.omarchy`:
 
@@ -64,7 +64,7 @@ hl.on("hyprland.start", function()
 end)
 ```
 
-Setting the variable from this early start handler lets clients inherit it without forcing the compositor's initial renderer onto software OpenGL. Software rendering can increase CPU use and reduce graphics performance; it is a workaround, not a replacement for an upstream graphics fix. To remove it, delete the handler and log out and back in after saving your work.
+Setting the variable from this early start handler lets clients inherit it without forcing the compositor's initial renderer onto software OpenGL. Software rendering can increase CPU use and reduce graphics performance. Omarchy may also turn off animations, blur and shadows if its startup check detects software rendering. To remove the workaround, save your work, delete the handler and restart the guest to clear the session environment.
 
 #### Windows or panels do not fit
 
@@ -76,15 +76,15 @@ On current Omarchy, choose scale 1 in the top bar's monitor panel, or use the CL
 omarchy hyprland monitor scaling --monitor Virtual-1 1
 ```
 
-The panel saves the choice and adjusts GTK scaling. If the resolution is also too small, choose a supported mode in the panel. For a mode the panel does not offer, use the CLI with an output name and mode listed by `hyprctl monitors all`:
+With saved monitor settings enabled, the panel and CLI save the choice and adjust GTK scaling. If the resolution is also too small, choose a supported mode in the panel. For a mode the panel does not offer, use the CLI with an output name and mode listed by `hyprctl monitors all`:
 
 ```bash
 omarchy hyprland monitor resolution --monitor Virtual-1 1600x900
 ```
 
-Replace `Virtual-1` and `1600x900` with values your guest advertises. Applications already running may need to be reopened to adopt GTK scaling changes, and a floating window may need to be moved back on-screen.
+Replace `Virtual-1` and `1600x900` with values your guest advertises. A saved resolution is reapplied when Hyprland loads its configuration or the display reconnects. Applications already running may need to be reopened to adopt GTK scaling changes, and a floating window may need to be moved back on-screen.
 
-If your older configuration explicitly sets `omarchy_gdk_scale = 2` or `GDK_SCALE` to 2 in `~/.config/hypr/monitors.lua`, back up the file and adjust that override as well. Avoid copying old wlroots environment-variable recipes into the current Lua configuration.
+If you disabled saved monitor settings with `omarchy_monitor_panel_settings = false` in `~/.config/hypr/monitors.lua`, set the monitor scale and resolution in that file for changes to persist. For 1× GTK scaling, add `hl.env("GDK_SCALE", "1")` there or update the existing setting. Avoid copying old wlroots environment-variable recipes into the current Lua configuration.
 
 ### VMware Workstation on Windows 11
 
