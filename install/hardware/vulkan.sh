@@ -1,5 +1,4 @@
 # Install Vulkan drivers matching detected GPU hardware
-# (NVIDIA Vulkan is handled by nvidia.sh via nvidia-utils)
 
 PACKAGES=()
 
@@ -16,6 +15,13 @@ fi
 # Adreno GPUs are platform devices, so lspci never sees them.
 if omarchy-hw-aarch64-qualcomm; then
   PACKAGES+=(vulkan-freedreno)
+fi
+
+# nvidia.sh leaves Kepler and older GPUs on nouveau. With no other provider,
+# pacman would pick nvidia-580xx-utils, which blacklists nouveau.
+if (( ${#PACKAGES[@]} == 0 )) && omarchy-hw-nvidia &&
+  ! omarchy-hw-nvidia-gsp && ! omarchy-hw-nvidia-without-gsp; then
+  PACKAGES+=(vulkan-nouveau)
 fi
 
 if (( ${#PACKAGES[@]} > 0 )); then

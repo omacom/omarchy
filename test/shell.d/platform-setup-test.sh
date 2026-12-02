@@ -138,3 +138,39 @@ first_run x86 || fail "x86: first run finishes"
 [[ ! -e $tmp/ran && -e $tmp/first-run-marker ]] || fail "x86: first run runs no platform setup and completes"
 rm -f "$tmp/fail"
 pass "first run runs the platform's user setup, and a failure keeps first run pending"
+
+# ── Vulkan setup ─────────────────────────────────────────────────────────────
+
+pci="$tmp/pci"
+gpu="$pci/0000:01:00.0"
+mkdir -p "$gpu"
+printf '0x10de\n' >"$gpu/vendor"
+printf '0x030000\n' >"$gpu/class"
+printf '#!/bin/bash\nprintf "%%s\\n" "$@"\n' >"$tmp/x86/bin/omarchy-pkg-add"
+chmod +x "$tmp/x86/bin/omarchy-pkg-add"
+
+for device_id in 0x0fea 0x1340 0x1e00; do
+  printf '%s\n' "$device_id" >"$gpu/device"
+  leaf x86 "$ROOT/install/hardware/vulkan.sh" OMARCHY_PCI_DEVICES_PATH="$pci" ||
+    fail "x86: Vulkan setup succeeds for NVIDIA device $device_id" "$(cat "$tmp/output")"
+  if [[ $device_id == "0x0fea" ]]; then
+    [[ $(cat "$tmp/output") == "vulkan-nouveau" ]] ||
+      fail "x86: a Kepler-only machine installs vulkan-nouveau" "$(cat "$tmp/output")"
+  else
+    [[ ! -s $tmp/output ]] ||
+      fail "x86: Vulkan setup leaves supported NVIDIA device $device_id to nvidia.sh" "$(cat "$tmp/output")"
+  fi
+done
+pass "x86: Vulkan setup installs vulkan-nouveau for Kepler, not Maxwell or Turing"
+
+printf '0x0fea\n' >"$gpu/device"
+integrated_gpu="$pci/0000:00:02.0"
+mkdir -p "$integrated_gpu"
+printf '0x8086\n' >"$integrated_gpu/vendor"
+printf '0x030000\n' >"$integrated_gpu/class"
+printf '0x0412\n' >"$integrated_gpu/device"
+leaf x86 "$ROOT/install/hardware/vulkan.sh" OMARCHY_PCI_DEVICES_PATH="$pci" ||
+  fail "x86: Vulkan setup succeeds with Intel and Kepler GPUs" "$(cat "$tmp/output")"
+[[ $(cat "$tmp/output") == "vulkan-intel" ]] ||
+  fail "x86: an existing Intel Vulkan provider makes vulkan-nouveau unnecessary" "$(cat "$tmp/output")"
+pass "x86: Vulkan setup uses the Intel provider on an Intel and Kepler hybrid"
