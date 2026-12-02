@@ -70,12 +70,18 @@ remove_unit_and_state() {
   systemctl --user daemon-reload >/dev/null 2>&1 || true
 }
 
+disarm_without_reload() {
+  # Keep the unit file so a reload while this service is running preserves
+  # KillMode=process and the detached uwsm-app launcher survives its exit.
+  rm -f "$unit_dir/graphical-session.target.wants/$unit_name" "$state_file"
+}
+
 install_and_enable_unit() {
   mkdir -p "$unit_dir"
   cat >"$unit_file" <<'UNIT'
 [Unit]
 Description=Resume coding agent session once after login
-After=graphical-session.target wayland-session-waitenv.service
+After=graphical-session.target wayland-session-waitenv.service wayland-wm-app-daemon.service
 ConditionEnvironment=OMARCHY_PATH
 ConditionEnvironment=WAYLAND_DISPLAY
 
@@ -109,12 +115,12 @@ arm_locked() {
 
 consume_state_locked() {
   if ! is_armed; then
-    remove_unit_and_state
+    disarm_without_reload
     return 0
   fi
 
   cat "$state_file"
-  remove_unit_and_state
+  disarm_without_reload
 }
 
 cmd_set() {
@@ -359,6 +365,19 @@ cmd_run() {
     agent_args+=("--account-home=$account_env_value")
   fi
   [[ -n $prompt ]] && agent_args+=(--prompt "$prompt")
+
+  if [[ -n ${INVOCATION_ID:-} ]]; then
+    # Passwordless login reaches graphical-session.target before Wi-Fi finishes
+    # DHCP; wait briefly so the resumed agent does not fail its first request.
+    nm-online -q -t 30 || true
+    if [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
+      local i
+      for (( i = 0; i < 20; i++ )); do
+        [[ -p "$XDG_RUNTIME_DIR/uwsm-app-daemon-in" && -p "$XDG_RUNTIME_DIR/uwsm-app-daemon-out" ]] && break
+        sleep 0.5
+      done
+    fi
+  fi
 
   exec omarchy-agent "${agent_args[@]}"
 }

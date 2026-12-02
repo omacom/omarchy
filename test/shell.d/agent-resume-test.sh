@@ -13,6 +13,7 @@ work_dir="$test_home/Work/project"
 systemctl_log="$test_tmp/systemctl.log"
 tui_log="$test_tmp/tui.log"
 notify_log="$test_tmp/notify.log"
+nm_online_log="$test_tmp/nm-online.log"
 
 mkdir -p "$mock_bin" "$work_dir"
 
@@ -20,6 +21,11 @@ cat >"$mock_bin/systemctl" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_SYSTEMCTL_LOG"
 [[ ${OMARCHY_TEST_SYSTEMCTL_FAIL:-false} != "true" ]]
+SH
+
+cat >"$mock_bin/nm-online" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_NM_ONLINE_LOG"
 SH
 
 cat >"$mock_bin/omarchy-default-agent" <<'SH'
@@ -57,6 +63,7 @@ chmod +x "$mock_bin"/*
 run_resume() {
   env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME \
     -u OMARCHY_AGENT_CLAUDE_HOME -u OMARCHY_AGENT_CODEX_HOME -u OMARCHY_AGENT_GROK_HOME \
+    -u INVOCATION_ID \
     HOME="$test_home" \
     XDG_CONFIG_HOME="$test_home/.config" \
     XDG_STATE_HOME="$test_home/.local/state" \
@@ -65,11 +72,13 @@ run_resume() {
     OMARCHY_TEST_SYSTEMCTL_LOG="$systemctl_log" \
     OMARCHY_TEST_TUI_LOG="$tui_log" \
     OMARCHY_TEST_NOTIFY_LOG="$notify_log" \
+    OMARCHY_TEST_NM_ONLINE_LOG="$nm_online_log" \
     "$ROOT/bin/omarchy-agent-resume" "$@"
 }
 
 state_file="$test_home/.local/state/omarchy/agent-resume.json"
 unit_file="$test_home/.config/systemd/user/omarchy-agent-resume.service"
+wants_link="$test_home/.config/systemd/user/graphical-session.target.wants/omarchy-agent-resume.service"
 
 # Initially inactive
 ! run_resume --active || fail "inactive before arming"
@@ -91,15 +100,39 @@ status_out=$(run_resume status)
   fail "status prints armed metadata" "$status_out"
 pass "set arms 0600 state and enables KillMode=process user systemd unit"
 
-# Running disarms immediately before launching through real omarchy-agent
-run_resume run
+# Running disarms without calling daemon-reload (which would reset KillMode=process
+# to control-group after removing the unit file) and waits for network under systemd
+mkdir -p "$(dirname "$wants_link")"
+ln -sf "$unit_file" "$wants_link"
+: >"$systemctl_log"
+rm -f "$nm_online_log"
+runtime_dir="$test_tmp/runtime"
+mkdir -p "$runtime_dir"
+mkfifo "$runtime_dir/uwsm-app-daemon-in" "$runtime_dir/uwsm-app-daemon-out"
+env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME \
+  -u OMARCHY_AGENT_CLAUDE_HOME -u OMARCHY_AGENT_CODEX_HOME -u OMARCHY_AGENT_GROK_HOME \
+  INVOCATION_ID="test-systemd-invocation" \
+  XDG_RUNTIME_DIR="$runtime_dir" \
+  HOME="$test_home" \
+  XDG_CONFIG_HOME="$test_home/.config" \
+  XDG_STATE_HOME="$test_home/.local/state" \
+  OMARCHY_PATH="$ROOT" \
+  PATH="$mock_bin:$ROOT/bin:$PATH" \
+  OMARCHY_TEST_SYSTEMCTL_LOG="$systemctl_log" \
+  OMARCHY_TEST_TUI_LOG="$tui_log" \
+  OMARCHY_TEST_NOTIFY_LOG="$notify_log" \
+  OMARCHY_TEST_NM_ONLINE_LOG="$nm_online_log" \
+  "$ROOT/bin/omarchy-agent-resume" run
 ! run_resume --active || fail "one-shot resume auto-disarms after run"
-[[ ! -e $state_file && ! -e $unit_file ]] || fail "state and unit files are removed after run"
+[[ ! -e $state_file && ! -L $wants_link ]] || fail "state and wants symlink are removed after run"
+[[ -f $unit_file ]] || fail "unit definition stays available for reloads during resume"
+[[ ! -s $systemctl_log ]] || fail "run must not call systemctl daemon-reload or disable while running" "$(cat "$systemctl_log")"
+grep -qxF -- "-q -t 30" "$nm_online_log" || fail "run waits for network via nm-online under systemd" "$(cat "$nm_online_log" 2>/dev/null || true)"
 tui_out=$(cat "$tui_log")
 [[ $tui_out == *"PWD=$work_dir"* ]] || fail "run switches to saved working directory" "$tui_out"
 [[ $tui_out == *"ARGS=--app-id=org.omarchy.agent --title=◆\\ Antigravity agy --dangerously-skip-permissions --conversation conv-123 --prompt-interactive Check\\ boot\\ logs "* ]] ||
   fail "run launches agy with exact conversation ID and prompt" "$tui_out"
-pass "agy resume launches through omarchy-agent in saved dir and auto-disarms"
+pass "agy resume disarms without daemon-reload, waits for network under systemd, and launches in saved dir"
 
 # Claude preserves explicit CLAUDE_CONFIG_DIR through omarchy-agent for uwsm launch
 rm -f "$tui_log"
