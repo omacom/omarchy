@@ -670,6 +670,7 @@ Item {
             width: Style.space(44)
             height: Math.max(parent.height, Style.space(44))
             Accessible.role: Accessible.Button
+            Accessible.name: Commons.I18n.t("clipboard.close")
             onClicked: root.close()
 
             Text {
