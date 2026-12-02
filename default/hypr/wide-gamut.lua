@@ -143,6 +143,13 @@ end
 -- the port's existing rule, so leaving cm out would keep an edid given to the
 -- display that was there before. Also returns whether the cm is the Apple
 -- displays' default rather than one chosen in hypr/monitors.lua.
+--
+-- A description rule is one rule in Hyprland, sent with one cm, so one that
+-- matches a wide-gamut display and another monitor gives both EDID color. A
+-- rule for the other monitor's port or a longer description, loaded after it,
+-- wins for that monitor (Hyprland takes the last matching rule,
+-- CMonitorRuleManager in src/config/shared/monitor/MonitorRuleManager.cpp),
+-- and gets sRGB.
 local function cm_for(output)
   if chosen[output] then
     return chosen[output]
