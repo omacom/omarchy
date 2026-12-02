@@ -1265,6 +1265,49 @@ run 'tmp=$(mktemp "$ETC/kernel/.omarchy-boot-switch.XXXXXX"); state_set owned_tm
 [[ -z $(ls -a "$test_tmp/etc/kernel" | grep omarchy-boot-switch) ]] || fail "a cut's temporary file goes by its record"
 pass "the switch writes through fresh, journaled temporary files, never a fixed .new"
 
+# A temporary file that doesn't sync isn't renamed into place, and stays
+# journaled; a rollback whose writeback fails that way stops before it
+# removes its store.
+new_machine
+printf 'before\n' >"$test_tmp/etc/kernel/cmdline"
+printf 'after\n' >"$test_tmp/new-cmdline"
+run 'sync() { [[ $1 == */.omarchy-boot-switch.* ]] && return 1; command sync "$@"; }; write_owned "$ETC/kernel/cmdline" "$1/new-cmdline"' >/dev/null 2>&1 &&
+  fail "a write whose temporary file doesn't sync fails"
+[[ $(cat "$test_tmp/etc/kernel/cmdline") == before && -n $(st owned_tmp) ]] || fail "and renames nothing, its temporary file journaled" "$(cat "$test_tmp/etc/kernel/cmdline") $(st owned_tmp)"
+run 'drop_owned_temp'
+new_machine
+reboot
+echo boot-limine >"$test_tmp/fw/boot-id"
+echo 0001 >"$test_tmp/fw/current"; set_var BootCurrent 0001 "$GLOBAL_GUID"
+limine_vars
+set_var LoaderDevicePartUUID "${PARTUUID^^}"
+run 'record_attempt' 2>/dev/null
+run 'mkdir -p "$STORE/backup/files$ETC/kernel"; printf "theirs\n" >"$STORE/backup/files$ETC/kernel/cmdline"; state_set replaced_files "$ETC/kernel/cmdline"; record_digest "$ETC/kernel/cmdline"'
+run 'sync() { [[ $1 == */.omarchy-boot-switch.* ]] && return 1; command sync "$@"; }; confirm' >/dev/null 2>&1 || true
+[[ -f $test_tmp/store/state && -f $test_tmp/rollback/record && $(cat "$test_tmp/etc/kernel/cmdline") != theirs ]] ||
+  fail "a rollback whose writeback doesn't sync keeps its store and record" "$(ls "$test_tmp"; cat "$test_tmp/rollback/record" 2>/dev/null)"
+confirm || true
+[[ ! -e $test_tmp/store/state && $(cat "$test_tmp/etc/kernel/cmdline") == theirs ]] || fail "and the next run finishes it" "$(tail -3 "$test_tmp/fw/confirm.log")"
+pass "a write that doesn't sync isn't renamed or counted, and a rollback stops before its store goes"
+
+# An update while the firmware refused the rebuilt image's one-time boot: the
+# new image (a new generation) is armed, proves itself, becomes the default
+# and the proved generation, and the switch tidies with pacman open.
+promoted_machine
+touch "$test_tmp/fw/oneshot-refused"
+confirm || true
+[[ $(st live_trial_refused) == 1 ]] || fail "the one-time boot is refused"
+rm "$test_tmp/fw/oneshot-refused"
+echo key-2 >"$test_tmp/fw/genkey"
+printf 'ours, updated\n' >"$test_tmp/esp/EFI/Linux/$LIVE"
+run 'retrial' 2>/dev/null
+[[ $(st live_trial_armed) == 1 && $(st live_trial_key) == key-2 ]] || fail "the update's image is armed with its generation" "$(grep live_trial "$test_tmp/store/state")"
+grep -q 'state_get live_trial_key' <<<"$(sed -n '/if switch_finishing; then/,/fi$/p' "$ROOT/bin/omarchy-boot-sync")" || fail "boot-sync's freeze lets the armed image's generation through"
+reboot
+confirm
+[[ $(st tidy) == 1 ]] && grep -qx "default $LIVE" "$test_tmp/esp/loader/loader.conf" && run 'hold_pacman' || fail "it proves itself and the switch tidies, holding nothing" "$(st repair)"
+pass "an update while the one-time boot was refused is armed, proves itself and finishes the switch"
+
 # Everything that acts on the default or the one-time boot waits until the
 # switch has tidied, a failed rebuilt image included: snapshot restores,
 # Secure Boot, the Windows menu timeout and booting a snapshot.
@@ -2047,10 +2090,18 @@ confirm
 rm "$test_tmp/fw/esp-free"
 [[ $(st phase) == switching && -z $(st proved_file) && $(st repair) == *"no room"* ]] || fail "a proved copy that doesn't fit doesn't promote" "$(st phase) $(st repair)"
 ! ls "$test_tmp"/esp/EFI/Linux/*proved* >/dev/null 2>&1 || fail "and leaves no copy" "$(ls "$test_tmp/esp/EFI/Linux")"
-touch "$test_tmp/esp/EFI/Linux/omarchy-$machine-proved-abc.efi.new"
-run 'remove_proved_copies'
-[[ ! -e $test_tmp/esp/EFI/Linux/omarchy-$machine-proved-abc.efi.new ]] || fail "a proved copy's staging file goes"
-pass "a proved copy that doesn't fit doesn't promote, and its staging file never stays"
+# A file beside it under a fixed .new name isn't the switch's: promotion and
+# its cleanup leave it, and remove only the temporary copy they journaled.
+printf 'theirs\n' >"$test_tmp/esp/EFI/Linux/omarchy-$machine-proved-abc.efi.new"
+run 'tmp=$(mktemp "$BOOT/EFI/Linux/.omarchy-boot-switch.XXXXXX"); state_set owned_tmp "$tmp"; remove_proved_copies'
+[[ $(cat "$test_tmp/esp/EFI/Linux/omarchy-$machine-proved-abc.efi.new") == theirs && -z $(ls -a "$test_tmp/esp/EFI/Linux" | grep '^\.omarchy-boot-switch') ]] ||
+  fail "only the switch's own journaled copy in progress goes" "$(ls -a "$test_tmp/esp/EFI/Linux")"
+new_machine
+reboot
+printf 'theirs\n' >"$test_tmp/esp/EFI/Linux/$(run 'proved_name "$(sha "$BOOT/EFI/Linux/$(state_get gen_entry)")"').new"
+confirm
+[[ $(st phase) == promoted && $(cat "$test_tmp/esp/EFI/Linux/$(st proved_file).new") == theirs ]] || fail "promotion leaves a .new beside the proved copy alone" "$(ls -a "$test_tmp/esp/EFI/Linux")"
+pass "a proved copy that doesn't fit doesn't promote, and nothing but its own journaled copy is ever removed"
 
 # Omarchy Boot's entry has to be active and start its loader before the
 # handoff: a disabled one picked from the firmware's menu doesn't qualify.

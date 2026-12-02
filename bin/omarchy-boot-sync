@@ -604,19 +604,35 @@ fallback_ours() {
   [[ ! -f $1 ]] || grep -qaE 'systemd-boot|[Ll]imine' "$1"
 }
 
+# loader.conf becomes SOURCE's content through a temporary file beside it,
+# created fresh and named in the store before anything is written into it; a
+# cut's leftover goes at the next write. A sync that fails stops it.
+commit_loader_conf() {
+  local source=$1 conf=$ESP/loader/loader.conf tmp old journal=$STORE/loader-conf-tmp
+  if [[ -f $journal ]]; then
+    old=$(<"$journal")
+    if [[ $old == "$conf".* ]]; then rm -f "$old"; fi
+    rm -f "$journal"
+  fi
+  cmp -s "$source" "$conf" && return 0
+  mkdir -p "$(dirname "$conf")"
+  tmp=$(mktemp "$conf.XXXXXX")
+  echo "$tmp" >"$journal"
+  sync "$journal" || return 1
+  cat "$source" >"$tmp"
+  sync "$tmp" || return 1
+  mv -f "$tmp" "$conf"
+  sync "$(dirname "$conf")" || return 1
+  rm -f "$journal"
+}
+
 set_loader_editor_no() {
   [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} == "1" ]] && return 0
   local conf=$ESP/loader/loader.conf tmp
-  mkdir -p "$(dirname "$conf")"
-  tmp=$(mktemp "$conf.XXXXXX")
+  tmp=$(mktemp)
   { grep -v '^editor ' "$conf" 2>/dev/null || true; echo "editor no"; } >"$tmp"
-  if cmp -s "$tmp" "$conf"; then
-    rm -f "$tmp"
-  else
-    sync "$tmp" 2>/dev/null || true
-    mv -f "$tmp" "$conf"
-    sync "$(dirname "$conf")" 2>/dev/null || true
-  fi
+  commit_loader_conf "$tmp" || { rm -f "$tmp"; return 1; }
+  rm -f "$tmp"
 }
 
 type1_conf_name() {
@@ -825,7 +841,8 @@ cmd_sync() {
   if switch_finishing; then
     local frozen
     frozen=$(live_generation_key "$(current_image "$(preferred_kernel "$(live_root)")")")
-    [[ -z $frozen || $frozen == "$(state_get proved_key)" ]] ||
+    # Or the live image armed for its own boot after a refused or failed one.
+    [[ -z $frozen || $frozen == "$(state_get proved_key)" || $frozen == "$(state_get live_trial_key)" ]] ||
       die "the switch to systemd-boot is finishing; reboot first, and the new boot image is published after"
   fi
   prune_current "$(live_root)"
@@ -1012,16 +1029,10 @@ set_loader_default() {
     echo "$1" >"$STORE/pending-default"
     return 0
   fi
-  mkdir -p "$(dirname "$conf")"
-  tmp=$(mktemp "$conf.XXXXXX")
+  tmp=$(mktemp)
   { grep -v '^default ' "$conf" 2>/dev/null || true; echo "default $1"; } >"$tmp"
-  if cmp -s "$tmp" "$conf"; then
-    rm -f "$tmp"
-  else
-    sync "$tmp" 2>/dev/null || true
-    mv -f "$tmp" "$conf"
-    sync "$(dirname "$conf")" 2>/dev/null || true
-  fi
+  commit_loader_conf "$tmp" || { rm -f "$tmp"; return 1; }
+  rm -f "$tmp"
 }
 
 # --- Windows ---------------------------------------------------------------------------
@@ -1093,18 +1104,8 @@ cmd_windows() {
     edit_marked "$tmp" "$mark" "reboot-for-bitlocker yes" undo >"$tmp.new" && mv -f "$tmp.new" "$tmp"
   done
 
-  if cmp -s "$tmp" "$conf"; then
-    rm -rf "$work"
-    return 0
-  fi
-  # Staged on the ESP, so the rename over loader.conf stays on one filesystem.
-  local staged
-  staged=$(mktemp "$conf.XXXXXX")
-  cat "$tmp" >"$staged"
+  commit_loader_conf "$tmp" || { rm -rf "$work"; return 1; }
   rm -rf "$work"
-  sync "$staged" 2>/dev/null || true
-  mv -f "$staged" "$conf"
-  sync "$(dirname "$conf")" 2>/dev/null || true
 }
 
 # Images kept: current ones, any a snapshot is pinned to (listed or not), the

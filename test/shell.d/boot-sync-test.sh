@@ -822,11 +822,38 @@ for cmd in "restore-stage 1" secure-enable secure-disable; do
 done
 printf 'format=2\nphase=active\ncleanup_step=retired\nproved_key=%s\n' "$key" >"$test_tmp/store/state"
 bs import linux-omarchy 7.3 "$test_tmp/vmlinuz" "$test_tmp/initramfs" >/dev/null 2>&1 && fail "an import before the finished switch has tidied is refused"
+# A newer live image armed for its own boot (after a refused or failed one)
+# is the one the freeze lets through, and its sync publishes.
+newkey=$(bs generation | cut -d' ' -f2)
+printf 'format=2\nphase=active\ncleanup_step=retired\nproved_key=%s\nlive_trial_key=%s\n' "$key" "$newkey" >"$test_tmp/store/state"
+out=$(bs sync 2>&1) || fail "a sync of the live image armed for its own boot runs" "$out"
+printf 'format=2\nphase=active\ncleanup_step=retired\nproved_key=%s\n' "$newkey" >"$test_tmp/store/state"
+out=$(bs sync 2>&1) || fail "and of it once it is the proved generation" "$out"
 printf 'format=2\nphase=active\ncleanup_step=retired\ntidy=1\n' >"$test_tmp/store/state"
 mkdir -p "$test_tmp/top/@/etc/kernel"; echo "root=UUID=x rw" >"$test_tmp/top/@/etc/kernel/cmdline"
 out=$(bs import linux-omarchy 7.3 "$test_tmp/vmlinuz" "$test_tmp/initramfs" 2>&1) || fail "an import after the switch has tidied runs" "$out"
 rm "$test_tmp/bin/omarchy-boot-switch"
 pass "between the switch's handoff and its end, boot-sync refuses to publish a different live image"
+
+# loader.conf is written through a temporary file named in the store first:
+# a cut's leftover goes at the next write, and a sync that fails stops it.
+new_machine
+sync_boot
+conf=$test_tmp/esp/loader/loader.conf
+printf 'mine\n' >"$conf.new"
+leftover=$conf.abc123; : >"$leftover"; echo "$leftover" >"$test_tmp/store/loader-conf-tmp"
+printf 'timeout 3\n' >>"$conf"
+out=$(env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1 OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
+  OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" \
+  bash -c 'source <(sed "/^case \${1:-} in\$/,\$d" "$1"); set_loader_default foo.efi' _ "$ROOT/bin/omarchy-boot-sync" 2>&1) || fail "loader.conf's default is written" "$out"
+grep -qx 'default foo.efi' "$conf" && [[ $(cat "$conf.new") == mine && ! -e $leftover && ! -e $test_tmp/store/loader-conf-tmp ]] ||
+  fail "through a journaled temporary file: the person's .new stays and a cut's leftover goes" "$(ls -a "$test_tmp/esp/loader")"
+out=$(env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1 OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
+  OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" \
+  bash -c 'source <(sed "/^case \${1:-} in\$/,\$d" "$1"); sync() { [[ $1 == */loader.conf.* ]] && return 1; command sync "$@"; }; set_loader_default bar.efi' _ "$ROOT/bin/omarchy-boot-sync" 2>&1) &&
+  fail "a temporary loader.conf that doesn't sync stops the write"
+grep -qx 'default foo.efi' "$conf" || fail "and loader.conf stays as it was"
+pass "boot-sync writes loader.conf through a fresh temporary file it journals, and stops on a failed sync"
 
 # Every image's digest is journaled before it is published, for a rolled-back
 # switch to recognise it by its bytes; pruning drops the journal with it.

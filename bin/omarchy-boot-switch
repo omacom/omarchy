@@ -2461,7 +2461,9 @@ rollback_resume() {
   if [[ $step == "files" ]]; then
     # Disabled while its unit file is still there to say what it enabled.
     drop_attempt_unit
-    [[ ! -f $STORE/state ]] || restore_owned_files
+    if [[ -f $STORE/state ]]; then
+      restore_owned_files || die "The rollback couldn't put back what the switch replaced; it resumes at the next boot."
+    fi
     kv_set "$ROLLBACK/record" step store
     step=store
   fi
@@ -2787,13 +2789,11 @@ keep_proved() {
   if [[ $(sha "$BOOT/EFI/Linux/$name" 2>/dev/null) != "$digest" ]]; then
     # Room for the copy and boot-sync's headroom, or no promotion: a copy cut
     # short would fill the ESP.
-    rm -f "$BOOT/EFI/Linux/$name.new"
     if (($(esp_free) < $(stat -c %s "$BOOT/EFI/Linux/$entry") + HEADROOM)); then
       state_set repair "the EFI system partition has no room for a copy of the image that booted; free some space there, and the trial runs again"
       die "No room on the EFI system partition for the proved image."
     fi
-    cp "$BOOT/EFI/Linux/$entry" "$BOOT/EFI/Linux/$name.new" || { rm -f "$BOOT/EFI/Linux/$name.new"; die "The proved image couldn't be copied."; }
-    commit_new "$BOOT/EFI/Linux/$name"
+    put_file "$BOOT/EFI/Linux/$entry" "$BOOT/EFI/Linux/$name" || { drop_owned_temp; die "The proved image couldn't be copied."; }
   fi
   [[ $(sha "$BOOT/EFI/Linux/$name") == "$digest" ]] || die "The proved image didn't read back."
   old=$(state_get proved_file)
@@ -2953,7 +2953,8 @@ housekeeping() {
     fi
     [[ $(sha "$BOOT/EFI/Linux/$entry") == "$(state_get live_trial_digest)" ]] || die "The live boot image $entry changed after its own boot."
     set_default "$entry"
-    state_unset proved_file live_trial_entry live_trial_digest live_trial_kver live_trial_cmdline live_trial_boot live_trial_armed
+    state_set proved_key "$(state_get live_trial_key)"
+    state_unset proved_file live_trial_entry live_trial_key live_trial_digest live_trial_kver live_trial_cmdline live_trial_boot live_trial_armed
   fi
   OMARCHY_BOOT_SWITCH_SYNC=1 omarchy-boot-sync sync >/dev/null
   read_generation && [[ $(effective_default) == "$GEN_ENTRY" && -s $BOOT/EFI/Linux/$GEN_ENTRY ]] || die "loader.conf doesn't start the live boot image."
@@ -2974,8 +2975,12 @@ arm_live() {
   local entry=$1 manifest
   manifest=$STORE/images/$(image_of_entry "$entry")/manifest
   [[ -f $manifest && -s $BOOT/EFI/Linux/$entry ]] || die "The live boot image $entry isn't published."
+  read_generation && [[ $GEN_ENTRY == "$entry" ]] || die "The live boot image $entry isn't the published live entry."
   state_unset live_trial_armed
   state_set live_trial_entry "$entry"
+  # Its generation, which boot-sync's freeze lets through as it does the
+  # proved one's, and which becomes the proved one once it proves itself.
+  state_set live_trial_key "$GEN_KEY"
   state_set live_trial_digest "$(sha "$BOOT/EFI/Linux/$entry")"
   state_set live_trial_kver "$(kv_get "$manifest" KVER)"
   state_set live_trial_cmdline "$(kv_get "$manifest" CMDLINE)"
@@ -3034,16 +3039,15 @@ drop_proof_files() {
 # verified, is active and holds nothing; then the switch's records go.
 settle_and_forget() {
   [[ -z $(state_get boot_order) ]] || settle_order || { state_set repair "the firmware didn't keep the boot order"; return 1; }
-  state_unset repair live_trial_entry live_trial_digest live_trial_kver live_trial_cmdline live_trial_boot live_trial_armed live_trial_failed live_trial_refused boot_order limine_files limine_fallback limine_packages limine_route limine_route_was gen_kver gen_cmdline gen_key gen_digest init_boot promote_boot proved_key proved_digest proved_kver proved_cmdline proved_image handoff_boot armed attempt_boot kexec_boot fallback_needed
+  state_unset repair live_trial_entry live_trial_digest live_trial_kver live_trial_cmdline live_trial_boot live_trial_armed live_trial_key live_trial_failed live_trial_refused boot_order limine_files limine_fallback limine_packages limine_route limine_route_was gen_kver gen_cmdline gen_key gen_digest init_boot promote_boot proved_key proved_digest proved_kver proved_cmdline proved_image handoff_boot armed attempt_boot kexec_boot fallback_needed
 }
 
 # Proved copies are named after their own digest, so one is recognised by its
 # bytes; one that doesn't match its name isn't the switch's and stays.
 remove_proved_copies() {
   local file name
-  # A staging copy is the switch's whatever its bytes: preflight found the
-  # namespace empty.
-  rm -f "$BOOT"/EFI/Linux/omarchy-"$(head -c 8 "$MACHINE_ID_FILE")"-proved-*.efi.new
+  # Its copy in progress is journaled, and only that one goes.
+  drop_owned_temp
   for file in "$BOOT"/EFI/Linux/omarchy-"$(head -c 8 "$MACHINE_ID_FILE")"-proved-*.efi; do
     [[ -f $file ]] || continue
     name=$(basename "$file" .efi)
@@ -3281,7 +3285,7 @@ write_owned() {
     record_created "$path"
   fi
   record_digest "$path" "$(sha "$source")"
-  put_file "$source" "$path"
+  put_file "$source" "$path" || die "$path couldn't be written."
 }
 
 # SOURCE becomes PATH in one rename, through a file created fresh beside it
@@ -3291,21 +3295,23 @@ put_file() { # source path
   local source=$1 path=$2 tmp
   drop_owned_temp
   mkdir -p "$(dirname "$path")"
-  tmp=$(mktemp "$(dirname "$path")/.omarchy-boot-switch.XXXXXX")
+  tmp=$(mktemp "$(dirname "$path")/.omarchy-boot-switch.XXXXXX") || return 1
   state_set owned_tmp "$tmp"
   if [[ -L $source ]]; then
     # A link (a /dev/null mask) replaces the reserved name as itself.
     rm -f "$tmp"
-    cp -a "$source" "$tmp"
+    cp -a "$source" "$tmp" || return 1
   elif [[ $path == "$ESP"/* || $path == "$BOOT"/* ]]; then
     # FAT keeps no owners or modes: a plain copy there.
-    cp "$source" "$tmp"
+    cp "$source" "$tmp" || return 1
   else
-    cp -a "$source" "$tmp"
+    cp -a "$source" "$tmp" || return 1
   fi
-  sync "$tmp" 2>/dev/null || true
-  mv -f "$tmp" "$path"
-  sync "$(dirname "$path")" 2>/dev/null || true
+  # Not durable is not written: the temporary file stays journaled, and the
+  # caller stops before anything counts on it.
+  sync "$tmp" || return 1
+  mv -f "$tmp" "$path" || return 1
+  sync "$(dirname "$path")" || return 1
   state_unset owned_tmp
 }
 
@@ -3360,7 +3366,7 @@ restore_owned_files() {
       continue
     fi
     if [[ -e $copy || -L $copy ]]; then
-      put_file "$copy" "$path"
+      put_file "$copy" "$path" || { log "$path couldn't be put back; the rollback stops here and resumes at the next boot"; return 1; }
     fi
   done
   for key in "$STORE"/published/omarchy-"$(head -c 8 "$MACHINE_ID_FILE")"-*.efi.sha; do
