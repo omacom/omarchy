@@ -2,6 +2,9 @@ local keyboard = require("default.hypr.keyboard")
 
 o.bind("SUPER + W", "Close window", hl.dsp.window.close())
 o.bind("SUPER + Q", "Close window", hl.dsp.window.close())
+-- Kills the window without asking it first, for one that answers a close with
+-- an "are you sure" screen of its own, or doesn't answer at all.
+o.bind("SUPER + ALT + W", "Force close window", hl.dsp.window.kill())
 o.bind("CTRL + ALT + DELETE", "Close all windows", "omarchy-hyprland-window-close-all")
 
 o.bind("SUPER + J", "Toggle window split", hl.dsp.layout("togglesplit"))

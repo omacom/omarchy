@@ -24,7 +24,7 @@ With more than one monitor, every monitor has workspaces 1 through 10 of its own
 
 If you hold down `Super` and use the mouse to click on a window, you'll be able to rearrange where it sits. If you hold `Super` and use the right button on the mouse, you can freely resize the window.
 
-You close a window with `Super + W` or `Super + Q` (and close all windows with `Ctrl + Alt + Delete`).
+You close a window with `Super + W` or `Super + Q` (and close all windows with `Ctrl + Alt + Delete`). An app can answer a close by asking first, or not answer at all when it's stuck: `Super + Alt + W` force closes it without asking, so anything unsaved is lost.
 
 You can also go full screen with `Super + F` or even just full-width (keeping the top bar) with `Super + Alt + F` or full-screen within a window with `Super + Ctrl + F` (good for YouTube!).
 
