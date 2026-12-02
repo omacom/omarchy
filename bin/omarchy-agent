@@ -5,6 +5,7 @@
 # omarchy:examples=omarchy agent | omarchy agent --inline | omarchy agent --agent codex | omarchy agent --provider fireworks
 
 inline=false
+reopen_url=""
 pick=false
 check_only=false
 use_local=false
@@ -159,12 +160,23 @@ fi
 # Only dsh itself on the loopback port counts, so another service there is
 # never opened as its UI.
 dsh_ui_running() {
-  local pid
+  local pid command dsh_path
+  local -a argv
 
   for pid in $(ss -ltnpH "src 127.0.0.1:3080" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2); do
-    if [[ $(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null) == *dsh* ]]; then
-      return 0
-    fi
+    mapfile -d '' -n 2 -t argv 2>/dev/null <"/proc/$pid/cmdline" || continue
+    command=${argv[0]:-}
+    case ${command##*/} in
+    dsh) return 0 ;;
+    node | nodejs)
+      # A shim may start the npm entry point instead of the command on PATH.
+      case ${argv[1]:-} in
+      dsh | */dsh | */@deepseek-ai/dsh/lib/bin.js) return 0 ;;
+      esac
+      dsh_path=$(type -P dsh) || continue
+      [[ -n ${argv[1]:-} && ${argv[1]} -ef $dsh_path ]] && return 0
+      ;;
+    esac
   done
 
   return 1
@@ -302,7 +314,7 @@ dsh)
   prompt_via_clipboard="DeepSeek Harness"
   # The UI is a server on a fixed port, so a second launch cannot bind it.
   # Reopen the running one instead; the browser kept its session cookie.
-  if dsh_ui_running; then
+  if [[ $check_only != "true" ]] && dsh_ui_running; then
     reopen_url="http://127.0.0.1:3080/"
   fi
   ;;
@@ -478,7 +490,7 @@ agy) title="◆ Antigravity" ;;
 *) title="" ;;
 esac
 
-if [[ -n ${reopen_url:-} ]]; then
+if [[ -n $reopen_url ]]; then
   exec omarchy-launch-browser "$reopen_url"
 elif [[ $inline == "true" ]]; then
   [[ -n $title ]] && printf '\e]2;%s\a' "$title"
