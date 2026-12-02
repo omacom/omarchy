@@ -513,20 +513,33 @@ PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_CURRENT=0000 BOOT_ID_
   fail "a new promoted boot from our ESP and loader finalizes despite stale BootCurrent 0000" "$(cat "$test_tmp/store/state")"
 pass "a new promoted boot from our ESP and loader finalizes even when firmware reports stale BootCurrent 0000"
 
-# finalize removes the trial pacman hook before installing omarchy-boot-systemd
-# so 90-mkinitcpio-install.hook and 95-omarchy-boot-trial.hook do not both fire
-# in the same transaction; if pacman -U fails before installing
-# omarchy-boot-systemd, the trial hook is put back.
+# finalize keeps the trial pacman hook on disk until pacman -U finishes
+# installing omarchy-boot-systemd's replacement hook, so killing pacman or
+# losing power mid-transaction never leaves a Limine fallback without it.
 new_esp
 rm -rf "$test_tmp/snapshots"
-mkdir -p "$test_tmp/hooks" "$test_tmp/boot-defaults/pacman" "$test_tmp/store/packages" "$test_tmp/snapshots"
-printf 'trial-hook\n' >"$test_tmp/boot-defaults/pacman/95-omarchy-boot-trial.hook"
-cp "$test_tmp/boot-defaults/pacman/95-omarchy-boot-trial.hook" "$test_tmp/hooks/95-omarchy-boot-trial.hook"
+mkdir -p "$test_tmp/hooks" "$test_tmp/store/packages" "$test_tmp/snapshots"
+printf 'trial-hook\n' >"$test_tmp/hooks/95-omarchy-boot-trial.hook"
 printf 'pkg\n' >"$test_tmp/store/packages/omarchy-boot-systemd-4.6.0-1-any.pkg.tar.zst"
-run 'PACMAN_HOOKS_DIR=$1/hooks BOOT_DEFAULTS=$1/boot-defaults
+status=0
+run 'PACMAN_HOOKS_DIR=$1/hooks
+  pacman() {
+    kill -9 $$
+  }
+  finalize' 2>/dev/null || status=$?
+((status != 0)) && [[ -f $test_tmp/hooks/95-omarchy-boot-trial.hook ]] ||
+  fail "interrupting pacman -U keeps 95-omarchy-boot-trial.hook on disk" "exit=$status"
+pass "finalize keeps 95-omarchy-boot-trial.hook on disk if pacman -U is killed"
+
+new_esp
+rm -rf "$test_tmp/snapshots"
+mkdir -p "$test_tmp/hooks" "$test_tmp/store/packages" "$test_tmp/snapshots"
+printf 'trial-hook\n' >"$test_tmp/hooks/95-omarchy-boot-trial.hook"
+printf 'pkg\n' >"$test_tmp/store/packages/omarchy-boot-systemd-4.6.0-1-any.pkg.tar.zst"
+run 'PACMAN_HOOKS_DIR=$1/hooks
   pacman() {
     if [[ $1 == -U ]]; then
-      [[ ! -e $PACMAN_HOOKS_DIR/95-omarchy-boot-trial.hook ]] || { echo "trial hook still present during pacman -U" >&2; return 1; }
+      [[ -f $PACMAN_HOOKS_DIR/95-omarchy-boot-trial.hook ]] || { echo "trial hook missing during pacman -U" >&2; return 1; }
     fi
   }
   omarchy-pkg-present() { return 1; }
@@ -544,23 +557,9 @@ run 'PACMAN_HOOKS_DIR=$1/hooks BOOT_DEFAULTS=$1/boot-defaults
   }
   boot_entry_for() { :; }
   notice() { :; }
-  finalize' || fail "finalize removes the trial hook before pacman -U"
-[[ ! -e $test_tmp/hooks/95-omarchy-boot-trial.hook ]] || fail "the trial hook stays removed after finalize"
-pass "finalize removes 95-omarchy-boot-trial.hook before running pacman -U"
-
-new_esp
-mkdir -p "$test_tmp/hooks" "$test_tmp/boot-defaults/pacman" "$test_tmp/store/packages"
-printf 'trial-hook\n' >"$test_tmp/boot-defaults/pacman/95-omarchy-boot-trial.hook"
-cp "$test_tmp/boot-defaults/pacman/95-omarchy-boot-trial.hook" "$test_tmp/hooks/95-omarchy-boot-trial.hook"
-printf 'pkg\n' >"$test_tmp/store/packages/omarchy-boot-systemd-4.6.0-1-any.pkg.tar.zst"
-status=0
-run 'PACMAN_HOOKS_DIR=$1/hooks BOOT_DEFAULTS=$1/boot-defaults
-  pacman() { return 1; }
-  omarchy-pkg-present() { return 1; }
-  finalize' 2>/dev/null || status=$?
-((status == 1)) && [[ -f $test_tmp/hooks/95-omarchy-boot-trial.hook ]] ||
-  fail "a failed pacman -U restores 95-omarchy-boot-trial.hook when omarchy-boot-systemd is not installed" "exit=$status"
-pass "finalize restores 95-omarchy-boot-trial.hook if pacman -U fails before installing omarchy-boot-systemd"
+  finalize' || fail "finalize keeps the trial hook through pacman -U and completes"
+[[ ! -e $test_tmp/hooks/95-omarchy-boot-trial.hook ]] || fail "the trial hook is removed once pacman -U succeeds"
+pass "finalize keeps 95-omarchy-boot-trial.hook during pacman -U and removes it after"
 
 # Retrying finalize at step=packages after a failed sync reuses the recorded
 # recovery snapshot instead of creating duplicate snapshots.
