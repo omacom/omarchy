@@ -42,6 +42,16 @@ ShellRoot {
     return null
   }
 
+  // The process that wakes the displays.
+  function wakeProcess(service) {
+    var objects = service.data || []
+    for (var i = 0; i < objects.length; i++) {
+      var command = objects[i].command
+      if (command && String(command).indexOf("omarchy-system-wake") !== -1) return objects[i]
+    }
+    return null
+  }
+
   // The idle blank countdown is the timer with an idle run-up of its own.
   function idleBlank(service) {
     var objects = service.data || []
@@ -111,17 +121,74 @@ ShellRoot {
       check(service.fingerprintScanning, "the scan can start again after its bound")
       service.pauseFingerprint()
       check(!service.fingerprintScanning, "blanking the displays ends the scan")
-      check(!service.fingerprintMonitoring, "nothing watches fprintd while the displays are off")
-      // Stopping gdbus is asynchronous, and the attempt runs on through the
-      // blank, so a line already in the pipe can still arrive.
+      check(service.fingerprintMonitoring, "the watch stays up while the displays are off so a touch can wake them")
       check(service.fingerprintAuthenticating, "the attempt runs on through the blank")
-      service.applyFingerprintMonitorLine(root.presentLine)
-      check(!service.fingerprintScanning, "a finger line read after the blank starts no scan")
-      service.resumeFingerprint()
-      check(service.fingerprintMonitoring, "a wake watches fprintd again")
 
+      // A finger landing while the displays are blanked wakes the panel and
+      // shows the scan, holding the blank countdown that runWake armed; a
+      // finger outside the lock's own attempt must not wake a blanked panel.
+      var wake = wakeProcess(service)
+      var blankForWake = idleBlank(service)
+      if (wake) wake.command = ["true"]
+      check(wake !== null && wake.command.length === 1 && wake.command[0] === "true", "the wake's command is a stand-in before a dark touch wakes it")
+      if (wake && wake.command[0] === "true") {
+        service.fingerprintAuthenticating = false
+        service.applyFingerprintMonitorLine(root.presentLine)
+        check(!wake.running && service.fingerprintPaused && !service.fingerprintScanning, "a finger outside the lock's attempt does not wake a blanked panel")
+        service.fingerprintAuthenticating = true
+        service.applyFingerprintMonitorLine(root.presentLine)
+        check(wake.running && !service.fingerprintPaused, "a finger landing while blanked wakes the displays")
+        check(service.fingerprintScanning, "a finger landing while blanked starts the scan")
+        if (blankForWake) check(!blankForWake.running, "a wake from a touch keeps the blank countdown held while scanning")
+        service.clearFingerprintScan()
+        if (blankForWake) blankForWake.stop()
+      }
+
+      // Stopping gdbus on unlock is asynchronous, so a line already in the
+      // pipe can still arrive while the flag hasn't cleared yet.
       service.lockRequested = false
       check(!service.fingerprintMonitoring, "unlocking stops the watch")
+      service.applyFingerprintMonitorLine(root.presentLine)
+      check(!service.fingerprintScanning, "a finger line read after unlock starts no scan")
+
+      // If gdbus exits while the watch is wanted, it restarts with backoff;
+      // a steady run resets the streak, and unlocking cancels the restart.
+      var restartTimer = findByObjectName(service, "fingerprintMonitorRestartTimer")
+      check(restartTimer !== null, "the service restarts an exited monitor with a timer")
+      if (restartTimer) {
+        service.lockRequested = true
+        service.fingerprintConfigured = true
+        service.fingerprintAuthenticating = true
+        service.applyFingerprintMonitorLine(root.presentLine)
+        monitor.startedAtMs = Date.now()
+        monitor.exited(1, 0)
+        check(!service.fingerprintScanning, "a monitor exit clears an in-flight scan")
+        check(restartTimer.running && restartTimer.interval === 1000, "a quick monitor exit schedules a restart after a second")
+        for (var q = 2; q <= 4; q++) {
+          monitor.startedAtMs = Date.now()
+          monitor.exited(1, 0)
+        }
+        check(restartTimer.interval === 1000, "quick exits within the grace stay at a second")
+        monitor.startedAtMs = Date.now()
+        monitor.exited(1, 0)
+        check(restartTimer.interval === 2000, "the fifth quick exit doubles the restart wait")
+        monitor.startedAtMs = Date.now()
+        monitor.exited(1, 0)
+        check(restartTimer.interval === 4000, "the sixth quick exit doubles again")
+        monitor.startedAtMs = Date.now() - 5000
+        monitor.exited(1, 0)
+        check(monitor.quickExits === 0 && restartTimer.interval === 1000, "an exit after a steady run resets the backoff")
+        monitor.running = false
+        restartTimer.triggered()
+        check(monitor.running, "the restart timer brings the monitor back")
+        monitor.startedAtMs = Date.now()
+        monitor.exited(1, 0)
+        check(restartTimer.running, "another exit arms the restart timer again")
+        service.lockRequested = false
+        check(!restartTimer.running && monitor.quickExits === 0, "unlocking cancels a pending monitor restart and clears the streak")
+        monitor.exited(1, 0)
+        check(!restartTimer.running, "a monitor exit after unlock schedules no restart")
+      }
 
       // pam_fprintd's error message, a no-match or an ask to scan again, ends
       // the scan and shows for a moment; the lock resetting, a blank or the

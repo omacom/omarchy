@@ -38,9 +38,10 @@ Item {
   // blank as a password check does: the countdown otherwise ran on through
   // the match and the retry, and the panel went dark under the finger.
   readonly property bool fingerprintHoldsDisplay: fingerprintScanning || fingerprintRejected
-  // fprintd is watched for that while the lock can take a touch: locked, a
-  // reader enrolled, and the displays on.
-  readonly property bool fingerprintMonitoring: lockRequested && fingerprintConfigured && !fingerprintPaused
+  // fprintd is watched while locked with a reader enrolled, even while the
+  // displays are blanked, so a touch during an active attempt can wake the
+  // panel and show the scan.
+  readonly property bool fingerprintMonitoring: lockRequested && fingerprintConfigured
   property bool passwordPamConfigured: false
   property bool fingerprintConfigured: false
   property int fingerprintUnreachedStreak: 0
@@ -467,16 +468,36 @@ Item {
   // The reader's finger status arrives through fprintd's D-Bus property,
   // which the monitor process prints a line for. Only a finger during the
   // lock's own attempt, with the watch on, is a scan: fprintd reports one for
-  // any claimant's operation, and a line already in the pipe when a blank
-  // stopped the watch would otherwise start one under the dark panel.
+  // any claimant's operation, and a line already in the pipe when an unlock
+  // stopped the watch would otherwise start one after unlock. A touch while
+  // the displays are blanked wakes the panel and holds it lit for the match.
   function applyFingerprintMonitorLine(line) {
     var present = FingerprintModel.parseFingerPresent(line)
     if (present === null) return
     if (present && fingerprintAuthenticating && fingerprintMonitoring) {
+      if (fingerprintPaused) runWake()
       fingerprintScanning = true
       fingerprintScanTimer.restart()
+      idleBlankTimer.stop()
     } else if (!present) {
       clearFingerprintScan()
+    }
+  }
+
+  // gdbus stays up while the lock can take a touch. running is not bound, so
+  // the restart timer can bring it back after an exit without fighting a
+  // binding.
+  function syncFingerprintMonitor() {
+    if (!fingerprintMonitoring) {
+      fingerprintMonitorProc.quickExits = 0
+      fingerprintMonitorRestartTimer.stop()
+      if (fingerprintMonitorProc.running) fingerprintMonitorProc.running = false
+      clearFingerprintScan()
+      return
+    }
+    if (!fingerprintMonitorProc.running && !fingerprintMonitorRestartTimer.running) {
+      fingerprintMonitorProc.startedAtMs = Date.now()
+      fingerprintMonitorProc.running = true
     }
   }
 
@@ -849,49 +870,6 @@ Item {
     onTriggered: root.timeoutFingerprintReach()
   }
 
-  // The verdict or the finger leaving ends a scan; this bounds one that
-  // neither ended, so the icon can't pulse until the attempt times out.
-  Timer {
-    id: fingerprintScanTimer
-    objectName: "fingerprintScanTimer"
-    interval: FingerprintModel.SCAN_TIMEOUT_MS
-    repeat: false
-    onTriggered: {
-      root.logEvent("fingerprint-scan-timeout")
-      root.clearFingerprintScan()
-    }
-  }
-
-  // A rejected finger shows for a moment, then the icon waits again.
-  Timer {
-    id: fingerprintRejectTimer
-    objectName: "fingerprintRejectTimer"
-    interval: FingerprintModel.REJECT_SHOW_MS
-    repeat: false
-    onTriggered: root.clearFingerprintReject()
-  }
-
-  // Quickshell has no D-Bus client of its own, so gdbus (GLib's, which
-  // Quickshell depends on) watches fprintd's device for the shell, and its
-  // lines are read as they come: gdbus flushes each one. It keeps watching
-  // through fprintd's idle exits and restarts. If gdbus can't run, nothing
-  // restarts it: the lock works as before, without the scan feedback, and
-  // the exit is logged so a trial can see it. The watch reports changes, so
-  // a finger that landed while the displays were off, with the watch
-  // stopped, shows no scan on the wake; its verdict still comes.
-  Process {
-    id: fingerprintMonitorProc
-    objectName: "fingerprintMonitor"
-    command: ["gdbus", "monitor", "--system", "--dest", "net.reactivated.Fprint"]
-    running: root.fingerprintMonitoring
-    stdout: SplitParser {
-      onRead: function(line) { root.applyFingerprintMonitorLine(line) }
-    }
-    onExited: function(exitCode) {
-      if (root.fingerprintMonitoring) root.logEvent("fingerprint-monitor-exited: code=" + exitCode)
-    }
-  }
-
   Process {
     id: readlinkProc
     command: ["bash", "-c", "path=$(readlink -f -- \"$1\") && printf '%s\\n%s\\n' \"$path\" \"$(stat -Lc '%y:%s:%i' -- \"$path\" 2>/dev/null)\"", "_", root.currentBackgroundLink]
@@ -1007,7 +985,70 @@ Item {
     timeout: idleBlankTimer.idleMs / 1000
     respectInhibitors: false
     onIsIdleChanged: {
-      if (isIdle && root.lockRequested && !root.authenticatingPassword && !idleBlankTimer.running) root.runBlank()
+      if (isIdle && root.lockRequested && !root.authenticatingPassword && !root.fingerprintHoldsDisplay && !idleBlankTimer.running) root.runBlank()
+    }
+  }
+
+  // The verdict or the finger leaving ends a scan; this bounds one that
+  // neither ended, so the icon can't pulse until the attempt times out.
+  Timer {
+    id: fingerprintScanTimer
+    objectName: "fingerprintScanTimer"
+    interval: FingerprintModel.SCAN_TIMEOUT_MS
+    repeat: false
+    onTriggered: {
+      root.logEvent("fingerprint-scan-timeout")
+      root.clearFingerprintScan()
+    }
+  }
+
+  // A rejected finger shows for a moment, then the icon waits again.
+  Timer {
+    id: fingerprintRejectTimer
+    objectName: "fingerprintRejectTimer"
+    interval: FingerprintModel.REJECT_SHOW_MS
+    repeat: false
+    onTriggered: root.clearFingerprintReject()
+  }
+
+  // Quickshell has no D-Bus client of its own, so gdbus (GLib's, which
+  // Quickshell depends on) watches fprintd's device for the shell, and its
+  // lines are read as they come: gdbus flushes each one. It keeps watching
+  // through fprintd's idle exits and restarts, and restarts with backoff if
+  // gdbus itself exits (e.g. a bus restart or a missing binary).
+  Process {
+    id: fingerprintMonitorProc
+    objectName: "fingerprintMonitor"
+    property double startedAtMs: 0
+    property int quickExits: 0
+    command: ["gdbus", "monitor", "--system", "--dest", "net.reactivated.Fprint"]
+    stdout: SplitParser {
+      onRead: function(line) { root.applyFingerprintMonitorLine(line) }
+    }
+    onRunningChanged: {
+      if (running) startedAtMs = Date.now()
+    }
+    onExited: function(exitCode) {
+      root.clearFingerprintScan()
+      if (!root.fingerprintMonitoring) return
+      root.logEvent("fingerprint-monitor-exited: code=" + exitCode)
+      quickExits = Date.now() - startedAtMs < FingerprintModel.MONITOR_QUICK_EXIT_MS ? quickExits + 1 : 0
+      fingerprintMonitorRestartTimer.interval = FingerprintModel.monitorRestartDelayMs(quickExits)
+      fingerprintMonitorRestartTimer.restart()
+    }
+  }
+
+  // A bus restart or a missing gdbus exits at once. Back off so that cannot
+  // spin for the whole lock; the first misses wait a second.
+  Timer {
+    id: fingerprintMonitorRestartTimer
+    objectName: "fingerprintMonitorRestartTimer"
+    interval: FingerprintModel.MONITOR_RESTART_BASE_MS
+    repeat: false
+    onTriggered: {
+      if (root.fingerprintMonitoring && !fingerprintMonitorProc.running) {
+        fingerprintMonitorProc.running = true
+      }
     }
   }
 
@@ -1066,6 +1107,8 @@ Item {
     if (authenticatingPassword) idleBlankTimer.stop()
     else armBlankTimer()
   }
+
+  onFingerprintMonitoringChanged: syncFingerprintMonitor()
 
   // The hold ends with a fresh run-up, unless the lock is gone, the displays
   // are already off, or a password check holds them in its own right. The

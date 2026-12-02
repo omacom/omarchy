@@ -23,6 +23,17 @@ var SCAN_TIMEOUT_MS = 5000
 // enough to be seen after the hand has lifted, short enough that a wrong
 // finger doesn't linger long after the next verdict.
 var REJECT_SHOW_MS = 1200
+// A bus restart or a missing gdbus exits at once. Back off quick exits so a
+// broken watch cannot spin for the whole lock; steady runs reset the streak.
+var MONITOR_QUICK_EXIT_MS = 1000
+var MONITOR_RESTART_BASE_MS = 1000
+var MONITOR_RESTART_CAP_MS = 60000
+var MONITOR_RESTART_GRACE_EXITS = 4
+
+function monitorRestartDelayMs(quickExits) {
+  var exp = Math.max(0, quickExits - MONITOR_RESTART_GRACE_EXITS)
+  return Math.min(MONITOR_RESTART_CAP_MS, MONITOR_RESTART_BASE_MS * Math.pow(2, exp))
+}
 
 function retryDelayMs(streak) {
   if (streak <= 0) return MATCH_RETRY_MS
@@ -104,6 +115,11 @@ if (typeof module !== "undefined") {
     RESUME_GRACE_MS: RESUME_GRACE_MS,
     SCAN_TIMEOUT_MS: SCAN_TIMEOUT_MS,
     REJECT_SHOW_MS: REJECT_SHOW_MS,
+    MONITOR_QUICK_EXIT_MS: MONITOR_QUICK_EXIT_MS,
+    MONITOR_RESTART_BASE_MS: MONITOR_RESTART_BASE_MS,
+    MONITOR_RESTART_CAP_MS: MONITOR_RESTART_CAP_MS,
+    MONITOR_RESTART_GRACE_EXITS: MONITOR_RESTART_GRACE_EXITS,
+    monitorRestartDelayMs: monitorRestartDelayMs,
     parseFingerPresent: parseFingerPresent,
     spannedSleep: spannedSleep,
     classifyProbe: classifyProbe,
