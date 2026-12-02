@@ -137,7 +137,7 @@ for bad_case in "" "/dev/sda" "/dev/sda POC extra"; do
   # shellcheck disable=SC2086
   PATH="$work/bin" format-drive $bad_case </dev/null >"$work/out" 2>"$work/err" || rc=$?
   (( rc == 1 )) && grep -Fq "Usage: format-drive" "$work/out" && grep -Fq "Available drives:" "$work/out" &&
-    grep -Fq "/dev/sda" "$work/out" && [[ ! -s $work/err && ! -s $SUDO_LOG && -s $LSBLK_LOG ]] ||
+    grep -Fxq "/dev/sda" "$work/out" && [[ ! -s $work/err && ! -s $SUDO_LOG && -s $LSBLK_LOG ]] ||
     fail "format-drive ${bad_case:-<no args>} lists drives and exits 1" "$(cat "$work/out" "$work/err" "$SUDO_LOG" "$LSBLK_LOG")"
 done
 pass "format-drive handles -h/--help cleanly and exits 1 on wrong arg counts"
