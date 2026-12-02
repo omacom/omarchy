@@ -1,0 +1,11 @@
+[Unit]
+Description=Put HONOR XWC-P hidden SerialIoUart1 (UAH1) into D3 for S0ix
+After=systemd-modules-load.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c '[[ -w /proc/acpi/call ]] && echo "\\_SB.UAH1._PS3" > /proc/acpi/call'
+
+[Install]
+WantedBy=multi-user.target
