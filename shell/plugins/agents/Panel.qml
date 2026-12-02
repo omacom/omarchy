@@ -1751,9 +1751,12 @@ Panel {
   // record's balance object carries remaining, funded, and spent amounts.
 
   // A prepaid account runs low the way a subscription window fills up: the
-  // last 10% of the funded credits lights the same alarm.
+  // last 10% of the funded credits lights the same alarm, and an account with
+  // no funded figure still alarms once its remaining balance runs out.
   function balanceAlarming(b) {
-    return !!b && b.funded > 0 && b.remaining / b.funded <= 0.1
+    if (!b) return false
+    if (b.funded > 0) return b.remaining / b.funded <= 0.1
+    return b.remaining <= 0
   }
 
   function currencyPrefix(currency) {

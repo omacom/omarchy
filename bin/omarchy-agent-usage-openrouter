@@ -560,8 +560,6 @@ def collect_billing(key: str, manager: str, force: bool) -> dict[str, Any]:
     result["usageStatusText"] = "Balance unavailable"
     result["authHelpText"] = str(errors["credits"])
   elif remaining is not None and remaining <= 0:
-    # With no funded figure the balance gauge can't raise this alarm itself,
-    # so the status does.
     result["usageStatusText"] = "Out of credits"
     result["authHelpText"] = str(next(iter(errors.values()))) if errors else OUT_OF_CREDITS_HELP
   elif errors:

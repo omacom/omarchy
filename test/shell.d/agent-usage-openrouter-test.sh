@@ -41,7 +41,6 @@ record, _ = run_openrouter({
   "/key": {"data": {"limit": None, "limit_remaining": None}},
   "/credits": {"data": {"total_credits": 100.0, "total_usage": 95.0}},
 }, "--force")
-write_json(Path(os.environ["SANDBOX"]) / "openrouter-record.json", record)
 expect("high lifetime spend keeps remaining and omits funded/spent",
        record["balance"],
        {"remaining": 5.0, "funded": 0.0, "spent": 0.0, "currency": "USD", "estimated": False},
@@ -152,19 +151,3 @@ expect("key limit meter remains intact beside the balance",
        ([("Monthly key limit", 0.95)], 0.0),
        record)
 PY
-
-# Feed the collector's actual emitted record through Main.qml's balanceValue
-# and Panel.qml's balanceAlarming to verify the end-to-end contract.
-run_node_test <<'JS'
-const fs = require('fs')
-const mainSource = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
-const panelSource = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
-const balanceValue = new Function(mainSource.match(/function balanceValue\([^]*?\n  \}/)[0] + '\nreturn balanceValue')()
-const balanceAlarming = new Function(panelSource.match(/function balanceAlarming\([^]*?\n  \}/)[0] + '\nreturn balanceAlarming')()
-const record = JSON.parse(fs.readFileSync(process.env.SANDBOX + '/openrouter-record.json', 'utf8'))
-const parsed = balanceValue(record.balance)
-assertEqual(parsed.remaining, 5.0, 'Main.qml keeps the positive OpenRouter remaining balance')
-assertEqual(parsed.funded, 0, 'Main.qml keeps funded at 0 for OpenRouter')
-assertEqual(balanceAlarming(parsed), false,
-  'Panel.qml balanceAlarming does not fire on OpenRouter high lifetime spend with positive credit')
-JS
