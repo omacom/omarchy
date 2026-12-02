@@ -1,0 +1,9 @@
+#!/bin/bash
+
+# omarchy:summary=Apply the DisplayLink cursor fix when its driver becomes available
+# omarchy:hidden=true
+
+source "$OMARCHY_PATH/install/user/hardware/fix-evdi-cursor.sh"
+if [[ $evdi_cursor_changed == "true" ]]; then
+  omarchy-restart-hyprctl
+fi

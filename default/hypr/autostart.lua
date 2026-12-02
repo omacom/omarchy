@@ -21,3 +21,10 @@ hl.on("hyprland.start", function()
   -- Run post-boot hooks after startup config has loaded.
   hl.exec_cmd("sleep 2 && omarchy-hook post-boot")
 end)
+
+-- The driver may arrive with a dock after setup, or for an existing user.
+local function apply_displaylink_cursor()
+  hl.exec_cmd("omarchy-hyprland-evdi-cursor")
+end
+hl.on("hyprland.start", apply_displaylink_cursor)
+hl.on("monitor.added", apply_displaylink_cursor)

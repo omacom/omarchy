@@ -32,3 +32,17 @@ if grep -q 'no_hardware_cursors' "$looknfeel"; then
   fail "evdi cursor setup ignores machines without evdi"
 fi
 pass "evdi cursor setup ignores machines without evdi"
+
+# A driver attached after user setup is fixed by the runtime entry point.
+printf '%s\n' '-- User look and feel' >"$looknfeel"
+mkdir -p "$test_tmp/bin"
+cat >"$test_tmp/bin/omarchy-restart-hyprctl" <<'SH'
+#!/bin/bash
+printf 'reload\n' >>"$HOME/reloads"
+SH
+chmod +x "$test_tmp/bin/omarchy-restart-hyprctl"
+for attempt in 1 2; do
+  HOME="$test_tmp/home" OMARCHY_EVDI_MODULE_PATH="$test_tmp/evdi" PATH="$test_tmp/bin:$PATH" bash "$ROOT/bin/omarchy-hyprland-evdi-cursor"
+done
+[[ $(<"$test_tmp/home/reloads") == "reload" ]] || fail "runtime detection applies and reloads the fix only once"
+pass "runtime detection covers existing users and late docks without repeat reloads"

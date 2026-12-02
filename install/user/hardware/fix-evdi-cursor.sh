@@ -4,6 +4,7 @@
 # evdi outputs. Moving between two DisplayLink monitors then leaves a stale
 # cursor on the output the pointer left, until something forces a redraw.
 # Software cursors avoid the duplicate on every output.
+evdi_cursor_changed=false
 evdi_module="${OMARCHY_EVDI_MODULE_PATH:-/sys/module/evdi}"
 
 if [[ -d $evdi_module ]]; then
@@ -22,5 +23,6 @@ hl.config({
   },
 })
 LUA
+    evdi_cursor_changed=true
   fi
 fi
