@@ -361,6 +361,14 @@ assertEqual(lineStop(true, ['share', 'toggle']), 'providerLaunch', 'a running mo
 assertEqual(lineStop(false, ['update', 'toggle']), 'localToggle', 'a stopped model lands on its play button')
 assertEqual(lineStop(false, []), 'provider', 'a line with nothing to press lands on its mark')
 
+// An agent with several accounts has a line for each, all carrying its history;
+// only the first draws the chart and takes the 7d / 30d toggle stops.
+const showsHistory = (providers, index) => new Function('providers', fn('hasHistory') + '\n' + fn('showsHistory') + '\nreturn showsHistory')(providers)(index)
+const withDays = { providerId: 'claude', history: { '2026-12-01': { opus: 5 } } }
+assertEqual(showsHistory([withDays, { ...withDays }], 0), true, 'the first line of an agent shows its history')
+assertEqual(showsHistory([withDays, { ...withDays }], 1), false, "an agent's second account line shows none, so the chart is not drawn twice")
+assertEqual(showsHistory([{ providerId: 'claude', history: {} }], 0), false, 'an agent with no history days shows no chart')
+
 // Any launchable default agent keeps its prompt launcher icon visible at rest.
 const sectionLaunchVisibleExpr = source.match(/id: sectionLaunch[\s\S]*?visible: ([^\n]+)/)[1]
 const sectionLaunchVisible = (canLaunch, engaged, starred) =>
@@ -732,7 +740,8 @@ const evalKeyNav = (opts) => {
     localLineActions: () => ['toggle'],
     desktopFor: () => null,
     needsSignIn: () => false,
-    localLogsShown: () => false
+    localLogsShown: () => false,
+    showsHistory: () => false
   }, opts)
   const navSrc = [
     'function computeKeyRows() {' + keyRowsBody + '}',
