@@ -188,7 +188,12 @@ fi
 sed -i 's/native-path:          BAT1/native-path:          BAT0/' "$hold_dir/bin/upower"
 rm -r "$hold_dir/power/BAT1"
 
-# With no sysfs threshold, UPower's limit counts only when UPower says it's on.
+# With no sysfs threshold (or an unreadable/empty sysfs attribute), UPower's
+# limit counts only when UPower says it's on.
+: >"$hold_dir/power/BAT0/charge_control_end_threshold"
+unreadable_sysfs_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'time\t1h' <<<"$unreadable_sysfs_output" >/dev/null || fail "an unreadable sysfs attribute falls back to an enabled UPower limit" "$unreadable_sysfs_output"
+grep -Fx $'threshold\t75-80%' <<<"$unreadable_sysfs_output" >/dev/null || fail "an unreadable sysfs attribute reports an enabled UPower limit" "$unreadable_sysfs_output"
 rm "$hold_dir/power/BAT0/charge_control_end_threshold"
 upower_limit_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'time\t1h' <<<"$upower_limit_output" >/dev/null || fail "time to full counts to an enabled UPower limit" "$upower_limit_output"
@@ -199,6 +204,12 @@ upower_off_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/
 grep -Fx $'time\t1h 30m' <<<"$upower_off_output" >/dev/null || fail "a disabled UPower limit doesn't shorten time to full" "$upower_off_output"
 if grep -q '^threshold' <<<"$upower_off_output"; then
   fail "a disabled UPower limit isn't reported" "$upower_off_output"
+fi
+: >"$hold_dir/power/BAT0/charge_control_end_threshold"
+unreadable_off_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'time\t1h 30m' <<<"$unreadable_off_output" >/dev/null || fail "an unreadable sysfs attribute with disabled UPower counts to full" "$unreadable_off_output"
+if grep -q '^threshold' <<<"$unreadable_off_output"; then
+  fail "an unreadable sysfs attribute with disabled UPower reports no threshold" "$unreadable_off_output"
 fi
 printf '80\n' >"$hold_dir/power/BAT0/charge_control_end_threshold"
 sed -i '/charge-start-threshold: 75%/d' "$hold_dir/bin/upower"
@@ -224,6 +235,9 @@ mkdir -p "$hold_dir/power/BAT1"
 printf '60\n' >"$hold_dir/power/BAT1/charge_control_end_threshold"
 unlimited_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'time\t1h 30m' <<<"$unlimited_output" >/dev/null || fail "time to full ignores another battery's charge limit" "$unlimited_output"
+if grep -q '^threshold' <<<"$unlimited_output"; then
+  fail "a resolved battery without its own threshold doesn't report another battery's" "$unlimited_output"
+fi
 pass "battery status times charging to its own battery's limit"
 
 # The status line and its durations follow the Omarchy language.

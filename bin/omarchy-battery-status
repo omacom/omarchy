@@ -109,7 +109,7 @@ sysfs_threshold_start=$(read_sysfs_number "$battery_path/charge_control_start_th
 threshold_start=""
 threshold_end=""
 own_limit=false
-if [[ -r $battery_path/charge_control_end_threshold ]]; then
+if [[ -n $sysfs_threshold_end ]]; then
   own_limit=true
   threshold_end=$sysfs_threshold_end
   threshold_start=$sysfs_threshold_start
@@ -141,11 +141,9 @@ clear_unset_limit() {
 }
 
 clear_unset_limit
-# The time to full counts to this battery's own limit, never another one's.
-charge_limit=${threshold_end:-100}
-# Only a battery that says nothing of its own limit borrows a BAT* one; a
-# battery known to have none keeps none.
-if [[ $own_limit == "false" ]]; then
+# Fall back to a BAT* glob only when UPower did not resolve a sysfs battery
+# directory; a known battery with no limit never borrows another battery's.
+if [[ $own_limit == "false" && ( -z $native_path || ! -d $battery_path ) ]]; then
   fallback_end=$(cat "$power_supply_path"/BAT*/charge_control_end_threshold 2>/dev/null | head -1)
   if [[ $fallback_end =~ ^[0-9]+$ ]]; then
     threshold_end=$fallback_end
@@ -154,6 +152,9 @@ if [[ $own_limit == "false" ]]; then
     clear_unset_limit
   fi
 fi
+
+# The time to full counts to this battery's own limit, never another one's.
+charge_limit=${threshold_end:-100}
 
 # Time left is the energy left over the draw shown beside it, so the two always
 # agree; charging counts up to the charge limit. UPower's own estimate averages
