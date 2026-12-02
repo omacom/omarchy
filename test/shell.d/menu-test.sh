@@ -554,6 +554,9 @@ assertEqual(value('8oz to cups'), 1, 'ounces convert to cups as fluid ounces')
 assertEqual(answers.answer('8 oz to cups', now, {}).unit, 'cup', 'one cup is not "1 cups"')
 assertEqual(value('days between monday and friday'), 4, 'a weekday range counts forward from the first day')
 assertEqual(value('days until christmas'), 24, 'answers count down to holidays')
+for (const q of ['days until constructor', 'when is __proto__', 'days between __proto__ and friday'])
+  assertEqual(answers.answer(q, now, {}), null, `"${q}" is no holiday, and no error`)
+assertEqual(answers.answer('in 99999999 years', now, {}), null, 'a date past what a Date can hold is no answer')
 
 const dst = answers.answer('9am in london', new Date(2026, 6, 15, 12), {
   local: { offset: -240, abbr: 'EDT' }, 'Europe/London': { offset: 60, abbr: 'BST' }
@@ -577,5 +580,8 @@ const providers = [
 assertDeepEqual(answers.fromProviders(providers, 'roll d6', p => failed.push(p.id)),
   { kind: 'plugin', source: 'dice', text: '4', detail: 'd6', copy: '4' }, 'provider answers skip throwing and malformed providers')
 assertDeepEqual(failed, ['broken'], 'a throwing provider is reported')
+const getterFailed = []
+assertEqual(answers.fromProviders([{ id: 'getter', object: { answer: () => ({ get text() { throw new Error('boom') } }) } }, providers[2]], 'roll d6', p => getterFailed.push(p.id)).source,
+  'dice', 'a provider whose result throws on read is skipped too')
 assertEqual(answers.pendingFromProviders(providers, 'roll').text, 'Dice, like 2d6', 'a provider can show its own placeholder')
 JS

@@ -149,17 +149,11 @@ it with `provider:`.
 
 ## Instant answers
 
-Typing a question into the menu's search line ("8 + 3", "5 mi in km",
-"days until christmas", "time in tokyo", "#ff8800") shows the answer in a
-small card just above the menu. The rows below filter exactly as before.
-Tab or Ctrl+Enter copies the answer and closes the menu; Enter still opens
-the selected row. The built-in answers live in `shell/plugins/menu/Answers.js`,
-plain JavaScript that Node can test, and never touch the network.
+Typing a question into the menu's search line ("8 + 3", "5 mi in km", "days until christmas", "time in tokyo", "#ff8800") shows the answer in a small card just above the menu. The rows below filter exactly as before. Tab or Ctrl+Enter copies the answer and closes the menu; Enter still opens the selected row. The built-in answers live in `shell/plugins/menu/Answers.js`, plain JavaScript that Node can test, and never touch the network. Time zones use each zone's offset as of now, read from the system's tzdata, so a conversion on the day a clock changes can be an hour off for times on the other side of the change.
 
 ### Answer providers
 
-Not to be confused with the row providers above: an answer provider fills
-the answer card, not a submenu. Any plugin can add answers. Declare an `answers` entry point:
+Not to be confused with the row providers above: an answer provider fills the answer card, not a submenu. Any plugin can add answers. Declare an `answers` entry point:
 
 ```json
 {
@@ -172,8 +166,7 @@ the answer card, not a submenu. Any plugin can add answers. Declare an `answers`
 }
 ```
 
-The entry point is a QML object with an `answer(query)` function and,
-optionally, `pending(query)`:
+The entry point is a QML object with an `answer(query)` function and, optionally, `pending(query)`:
 
 ```qml
 import QtQuick
@@ -199,16 +192,11 @@ QtObject {
 
 Rules:
 
-- Built-in answers come first; then enabled providers in plugin-id order.
-  The first non-null answer wins.
-- Both functions run on every keystroke, so they must be synchronous and
-  quick. Anything slow or networked belongs in a service the provider reads
-  from, not in `answer()`.
-- Providers are created without a parent and receive only the query string,
-  no shell objects.
-- A provider that throws is skipped (and logged once); a result without a
-  non-empty string `text` is ignored. Text is limited to 200 characters.
-- Providers are reloaded when plugins are installed, enabled or disabled.
+- Built-in answers come first; then enabled providers in plugin-id order. The first non-null answer wins.
+- Both functions run on every keystroke, so they must be synchronous and quick. Anything slow or networked belongs in a service the provider reads from, not in `answer()`.
+- Providers are created without a parent and receive only the query string, no shell objects.
+- A provider that throws is skipped (and logged once); a result without a non-empty string `text` is ignored. Text is limited to 200 characters.
+- The menu checks for providers each time it opens, so a plugin enabled or disabled since shows up (or goes) on the next open. Cloned menus get the same providers through `shell.answerProviderEntries()`.
 
 ## Driving the menu from the CLI
 

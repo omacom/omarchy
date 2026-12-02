@@ -585,7 +585,8 @@ function parseDate(text, now) {
 
   // holidays, optionally with a year: "christmas", "thanksgiving 2027"
   m = /^(.+?)(?: (\d{4}))?$/.exec(s)
-  var holiday = m && HOLIDAYS[holidayKey(m[1])]
+  // own properties only: "days until constructor" is not a holiday
+  var holiday = m && Object.prototype.hasOwnProperty.call(HOLIDAYS, holidayKey(m[1])) ? HOLIDAYS[holidayKey(m[1])] : null
   if (holiday) {
     if (m[2]) return { date: holiday(+m[2]) }
     return { date: holiday(today.getFullYear()), forYear: holiday }
@@ -701,7 +702,8 @@ function isoDate(d) {
 
 // fromToday: the count runs from today, so 0 reads "Today" (a dec 25 to dec 25 range is just 0 days).
 function daysAnswer(n, date, fromToday) { return { kind: "days", value: n, date: date, copy: String(n), fromToday: !!fromToday } }
-function dateAnswer(date, now) { return { kind: "date", date: date, offset: dayDiff(now, date), copy: isoDate(date) } }
+// null past what a Date can hold ("in 99999999 years")
+function dateAnswer(date, now) { return isFinite(date.getTime()) ? { kind: "date", date: date, offset: dayDiff(now, date), copy: isoDate(date) } : null }
 
 var COUNT_UNIT = "(?:(?:days?|weeks?|sleeps|nights) )"
 var FILLER = "(?:(?:are|is|it|there|left|remaining|to go|more|still|until|till|til) )*"
@@ -1254,7 +1256,9 @@ var NEXT_WORDS = {
 }
 function nextWords(hint) { return NEXT_WORDS[hint] || NEXT_WORDS.any }
 
-function pending(text, now) { return pendingAt(text, now || new Date(), 0) }
+function pending(text, now) {
+  try { return pendingAt(text, now || new Date(), 0) } catch (e) { return null }
+}
 
 function pendingAt(text, now, depth) {
   var spaced = /\s$/.test(String(text || ""))
@@ -1321,13 +1325,15 @@ function fromProviders(providers, query, onError) {
   for (var i = 0; i < (providers || []).length; i++) {
     var p = providers[i]
     if (!p || !p.object || typeof p.object.answer !== "function") continue
-    var result
-    try { result = p.object.answer(query) } catch (e) { if (onError) onError(p, e); continue }
-    if (!result || typeof result !== "object") continue
-    var text = providerString(result.text)
-    if (!text) continue
-    var copy = providerString(result.copy)
-    return { kind: "plugin", source: String(p.id || ""), text: text, detail: providerString(result.detail), copy: copy || text }
+    try {
+      // reading the fields too: a getter can throw as well
+      var result = p.object.answer(query)
+      if (!result || typeof result !== "object") continue
+      var text = providerString(result.text)
+      if (!text) continue
+      var copy = providerString(result.copy)
+      return { kind: "plugin", source: String(p.id || ""), text: text, detail: providerString(result.detail), copy: copy || text }
+    } catch (e) { if (onError) onError(p, e) }
   }
   return null
 }
@@ -1340,11 +1346,12 @@ function pendingFromProviders(providers, query, onError) {
   for (var i = 0; i < (providers || []).length; i++) {
     var p = providers[i]
     if (!p || !p.object || typeof p.object.pending !== "function") continue
-    var result
-    try { result = p.object.pending(query) } catch (e) { if (onError) onError(p, e); continue }
-    if (result === true) return { kind: "pending", hint: "plugin", text: "" }
-    var text = providerString(result)
-    if (text) return { kind: "pending", hint: "plugin", text: text }
+    try {
+      var result = p.object.pending(query)
+      if (result === true) return { kind: "pending", hint: "plugin", text: "" }
+      var text = providerString(result)
+      if (text) return { kind: "pending", hint: "plugin", text: text }
+    } catch (e) { if (onError) onError(p, e) }
   }
   return null
 }
@@ -1353,10 +1360,13 @@ function answer(text, now, zones) {
   var query = clean(text)
   if (query.length < 2 || query.length > 200) return null
   var when = now || new Date()
-  for (var i = 0; i < SOLVERS.length; i++) {
-    var result = SOLVERS[i](query, when, zones)
-    if (result) return result
-  }
+  // A question the engine can't handle is no answer, never an error in the menu.
+  try {
+    for (var i = 0; i < SOLVERS.length; i++) {
+      var result = SOLVERS[i](query, when, zones)
+      if (result) return result
+    }
+  } catch (e) {}
   return null
 }
 

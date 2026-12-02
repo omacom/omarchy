@@ -23,6 +23,7 @@ Item {
 
   function open(payloadJson) {
     root.refreshZoneOffsets()
+    root.loadAnswerProviders()
     var payload = ({})
     try { payload = JSON.parse(payloadJson || "{}") } catch (e) { payload = ({}) }
 
@@ -121,7 +122,7 @@ Item {
   // Shown in its own card above the menu; the rows below filter exactly as
   // before. Tab or Ctrl+Enter copies it, Enter still opens the selected row.
   readonly property var answer: (root.opened && !root.dmenuActive && !root.deleteConfirmOpen)
-    ? (Answers.answer(root.filterText, new Date(), root.zoneOffsets)
+    ? (Answers.answer(root.filterText, root.answerNow(root.answerTick), root.zoneOffsets)
        || Answers.fromProviders(root.answerProviders, root.filterText, root.answerProviderFailed))
     : null
 
@@ -138,6 +139,23 @@ Item {
   // on every keystroke, so they must be quick and synchronous. Each is
   // created without a parent and without shell objects: it gets the query
   // and nothing else.
+  // A clock answer ("time in tokyo") or a day count keeps up with the clock
+  // while it's on screen: one tick on each minute, and only then.
+  property int answerTick: 0
+  function answerNow(_tick) { return new Date() }
+
+  Timer {
+    // repeat, so the timer never clears its own running binding
+    running: root.opened && !!root.answer && ["time", "date", "days"].indexOf(root.answer.kind) !== -1
+    repeat: true
+    interval: 60000
+    onRunningChanged: if (running) interval = 60000 - Date.now() % 60000
+    onTriggered: {
+      root.answerTick++
+      interval = 60000 - Date.now() % 60000
+    }
+  }
+
   property var answerProviders: []
   property var answerProviderWarned: ({})
 
@@ -147,38 +165,38 @@ Item {
     console.warn("Menu: answer provider " + provider.id + " failed: " + error)
   }
 
+  property string answerProviderKey: ""
+
+  // Checked on every open, and reloaded only when the list changed: a
+  // plugin enabled or disabled since. The shell hands every menu, clones
+  // included, the same { id, url } list (shell.qml answerProviderEntries).
   function loadAnswerProviders() {
+    var entries = root.shell && typeof root.shell.answerProviderEntries === "function"
+      ? root.shell.answerProviderEntries() : []
+    var ownId = root.manifest ? String(root.manifest.id || "") : ""
+    entries = entries.filter(function(e) { return e.id !== ownId })
+    var key = JSON.stringify(entries)
+    if (key === root.answerProviderKey) return
+    root.answerProviderKey = key
+
     for (var i = 0; i < root.answerProviders.length; i++) root.answerProviders[i].object.destroy()
     var loaded = []
-    var registry = root.shell ? root.shell.pluginRegistry : null
-    var plugins = registry ? registry.installedPlugins : null
-    var ids = plugins ? Object.keys(plugins).sort() : []
-    for (var j = 0; j < ids.length; j++) {
-      var manifest = plugins[ids[j]]
-      if (!manifest || !manifest.entryPoints || !manifest.entryPoints.answers) continue
-      if (manifest.id === (root.manifest && root.manifest.id) || !registry.isEnabled(ids[j])) continue
-      var component = Qt.createComponent(registry.entryPointUrl(manifest, "answers"))
+    for (var j = 0; j < entries.length; j++) {
+      var component = Qt.createComponent(entries[j].url)
       var object = component.status === Component.Ready ? component.createObject(null) : null
       if (!object || typeof object.answer !== "function") {
-        console.warn("Menu: answer provider " + ids[j] + " did not load: " + (component.errorString() || "no answer(query) function"))
+        console.warn("Menu: answer provider " + entries[j].id + " did not load: " + (component.errorString() || "no answer(query) function"))
         if (object) object.destroy()
         continue
       }
-      loaded.push({ id: ids[j], object: object })
+      loaded.push({ id: entries[j].id, object: object })
     }
     root.answerProviderWarned = ({})
     root.answerProviders = loaded
   }
 
-  Component.onCompleted: root.loadAnswerProviders()
   Component.onDestruction: {
     for (var i = 0; i < root.answerProviders.length; i++) root.answerProviders[i].object.destroy()
-  }
-
-  Connections {
-    target: (root.shell && root.shell.pluginRegistry) || null
-    ignoreUnknownSignals: true
-    function onPluginsChanged() { root.loadAnswerProviders() }
   }
 
   // What the card shows: the live answer, or, while the question is
