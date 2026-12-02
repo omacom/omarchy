@@ -1,48 +1,48 @@
 # සංචාලනය
 
-Omarchy එකේ හැම දෙයක්ම වෙන්නේ keyboard එක හරහා — _හැම දෙයක්ම!_ පද්ධතිය මුලින්ම පටන් ගන්නකොට, mouse එකෙන් විතරක් ඔබට ඇත්තටම කිසිම දෙයක් කරන්න බැහැ. හැබැයි ඔබට `Super + Space` ඔබලා Omarchy Menu එක පෙන්නගන්න පුළුවන්, මෙතන ඉඳන් ඔබට ඕනෑම දෙයක් වගේ කරන්න පුළුවන්.
+Omarchy හි සෑම දෙයක්ම සිදු වන්නේ යතුරුපුවරුව හරහායි — _සියල්ලම!_ පද්ධතිය මුලින්ම ආරම්භ වූ විට, මූසිකය පමණක් භාවිතා කර ඔබට වචනාර්ථයෙන්ම කිසිවක් කළ නොහැක. නමුත් ඔබට `Super + Space` ඔබා Omarchy Menu එක දිස් කරවා ගත හැකි අතර මෙතැන සිට ඔබට සියල්ලම වාගේ කළ හැකිය.
 
-හැබැයි Omarchy menu එක වැඩි වෙලාවක් පද්ධතිය ක්‍රියාත්මක කරන ප්‍රධාන ක්‍රමය වෙන්න අදහස් කරලාවත් නැහැ. අපිට ඊට වඩා වේගවත් වෙන්න පුළුවන්! වැදගත්ම applications ඔක්කොම කෙලින්ම තනි hotkeys වලට සම්බන්ධ කරලා තියෙනවා. ඔබ terminal එක පටන් ගන්නේ `Super + Return` වලින්, browser එකක් `Super + Shift + Return` වලින්. එක පිට එක කරලා බලන්න, එතකොට Hyprland tiling එකේ මැජික් එක ක්‍රියාත්මක වෙන හැටි ඔබට පෙනෙයි:
+නමුත් බොහෝ වේලාවට පද්ධතිය ක්‍රියාත්මක කරන ප්‍රධාන ක්‍රමය වීමට Omarchy menu එක අදහස් කර නැත. අපට ඊට වඩා වේගවත් විය හැකිය! වඩාත්ම වැදගත් යෙදුම් සියල්ලම සෘජුවම තනි තනි hotkeys වලට බැඳ තිබේ. ඔබ `Super + Return` සමඟ ටර්මිනලය ආරම්භ කරන අතර `Super + Shift + Return` සමඟ බ්‍රවුසරයක් ආරම්භ කරයි. එකක් පිටුපස එකක් කිරීමට උත්සාහ කරන්න, එවිට Hyprland හි tiling හි මායාව ක්‍රියාත්මක වන ආකාරය ඔබට පෙනෙනු ඇත:
 
  ![navigation-browser-terminal](images/navigation-browser-terminal.webp)
 
-ඊළඟට ඔබට `Super + J` ඔබලා ඒවා පැත්තෙන් පැත්ත තියෙනවා වෙනුවට එක උඩ එක තියන්න පුළුවන්:
+ඉන්පසු ඔබට `Super + J` ඔබා ඒවා එක පැත්තකින් එකක් වෙනුවට එකක් මත එකක් ගොඩගැසිය හැකිය:
 
  ![navigation-stacked](images/navigation-stacked.webp)
 
-`Super + J` ආයෙත් ඔබලා ඒවා පැත්තෙන් පැත්ත තියෙන තැනටම ගේන්න. ඊළඟට browser එකේ ඉන්න ගමන් `Super + Shift + Arrow Right` ඔබලා windows මාරු කරලා බලන්න.
+`Super + J` නැවත ඔබා ඒවා ඒවායේ එක පැත්තකින් එක ඇති ස්ථාන වලට ආපසු ගෙන යන්න. ඉන්පසු කවුළු මාරු කිරීමට බ්‍රවුසරයේ සිටියදී `Super + Shift + Arrow Right` උත්සාහ කරන්න.
 
-දැන් `Super + Shift + T` ඔබලා Activity monitor එක පටන් ගන්න. ඒක floating window එකක් විදියට පෙනෙයි. ඔබට `Super + T` පාවිච්චි කරලා ඒක tile කරන්න පුළුවන් (ඒක ආයෙත් floating කරන්න ඒකම ආයෙත් ඔබන්න). දැන් `Super + Shift + F` ඔබලා file manager එක අරින්න. ඔබට ලස්සන four-way setup එකක් ලැබෙයි:
+දැන් Activity monitor එක ආරම්භ කිරීමට `Super + Shift + T` උත්සාහ කරන්න. එය පාවෙන කවුළුවක් ලෙස දිස් වනු ඇත, එය ඇදගෙන යාමට titlebar එකක් සහ එය minimize කිරීමට, maximize කිරීමට, tile කිරීමට, සහ වැසීමට බොත්තම් සමඟ. සෑම පාවෙන කවුළුවකටම, එය කොතැනක තිබුණත්, එකක් ලැබේ. ඔබට එහි tile බොත්තම හෝ `Super + T` භාවිතා කර එය tile කළ හැකිය (tile කළ කවුළුවකට titlebar එකක් නොමැති බැවින්, එය නැවත පාවෙන ලෙස කිරීමට එය නැවත ඔබන්න). දැන් file manager එක විවෘත කිරීමට `Super + Shift + F` ඔබන්න. ඔබට පිළිවෙළ සිව්-ආකාර සැකසුමක් ලැබෙනු ඇත:
 
  ![navigation-fourway-tiling](images/navigation-fourway-tiling.webp)
 
-ඔබට active කරන්න ඕන window එක අතර සංචාලනය කරන්නේ `Super + Arrow` වලින්. මේකෙන් focus එක මාරු වෙනවා වගේම cursor එක අලුත් application එකේ මැදට යනවා. තිරයක අද්දරදී, ඒක ඒ පැත්තේ තියෙන monitor එකටම දිගටම යනවා.
+ඔබ සක්‍රිය වීමට අවශ්‍ය කවුළුව අතර සංචාලනය කරන්නේ `Super + Arrow` සමඟයි. මෙය focus එක මාරු කර නව යෙදුමේ මධ්‍යයට cursor එක ගෙන යනු ඇත. තිරයක අද්දරදී, එය එම පැත්තේ ඇති මොනිටරයට ඉදිරියට යයි.
 
-ඔබ `Super + Shift + 2` එබුවොත්, දැන් focus වෙලා තියෙන application එක දෙවෙනි workspace එකට යනවා. `Super + Shift + 1` ඒක ආපහු ගේනවා. (සහ `Super + Shift + Alt + 2` දැන් focus වෙලා තියෙන application එක ඒකට මාරු නොවී දෙවෙනි workspace එකට යවනවා).
+ඔබ `Super + Shift + 2` ඔබන්නේ නම්, ඔබ දැනට focus කර ඇති යෙදුම දෙවන වැඩබිමට ගෙන යනු ඇත. `Super + Shift + 1` එය ආපසු ගෙන යයි. (තවද `Super + Shift + Alt + 2` එයට මාරු නොවී දැනට focus කර ඇති යෙදුම දෙවන වැඩබිමට ගෙන යනු ඇත).
 
-Monitor එකකට වඩා තියෙනවා නම්, හැම monitor එකකටම තමන්ගේම 1 ඉඳන් 10 දක්වා workspaces තියෙනවා. `Super + 2` ඔබ ඉන්න monitor එකේ දෙවෙනි workspace එකට යනවා, හැම monitor එකකම top bar එක ඒකේම workspaces සහ ඒක පෙන්නන workspace එක පෙන්නනවා. `Super + Tab` ඔබ ඉන්න monitor එකේ workspaces අතර cycle වෙනවා. `Super + Shift + Ctrl + Arrows` ඔබ ඉන්න window එක ඒ දිශාවේ තියෙන monitor එකට, ඒක පෙන්නන workspace එකටම යවනවා, සහ `Super + Shift + Alt + Arrows` ඔබ ඉන්න workspace එක ඒ දිශාවේ තියෙන monitor එකට ගෙනියනවා, එතන ඒක නිදහස් නම් ඒකම අංකය ගන්නවා. Monitor එකක් unplug කළාම ඒක තමන්ගේ workspaces තියාගන්නවා: ඒවා වෙනත් තිරයක ඒවාට එකතු වෙනවා, ඒකේ දැනටමත් තියෙන ඒවාට පස්සේ අංක ලැබිලා, සහ monitor එක ආපහු ආවාම ඒවා තමන්ගේ පරණ අංක යටටම ආපහු යනවා.
+මොනිටර එකකට වැඩි ගණනක් සමඟ, සෑම මොනිටරයකටම තමන්ගේම 1 සිට 10 දක්වා වැඩබිම් ඇත. `Super + 2` ඔබ සිටින මොනිටරයේ දෙවන වැඩබිමට යයි, සහ සෑම මොනිටරයකම ඉහළ තීරුව තමන්ගේම වැඩබිම් සහ එය පෙන්වන එක පෙන්වයි. `Super + Tab` ඔබ සිටින මොනිටරයේ වැඩබිම් හරහා චක්‍රීයව යයි. `Super + Shift + Ctrl + Arrows` ඔබ සිටින කවුළුව එම දිශාවේ ඇති මොනිටරයට, එය පෙන්වන වැඩබිමට, ගෙන යන අතර, `Super + Shift + Alt + Arrows` ඔබ සිටින වැඩබිම එම දිශාවේ ඇති මොනිටරයට ගෙන යයි, එහිදී එය නිදහස් නම් එම අංකයම ගනී. මොනිටරයක් ඔබ එය ගලවන විට එහි වැඩබිම් තබා ගනී: ඒවා වෙනත් තිරයක ඒවාට එක් වේ, එයට දැනටමත් ඇති ඒවාට පසුව අංක යොදා, සහ මොනිටරය ආපසු පැමිණි විට ඒවායේ පැරණි අංක යටතට ආපසු යයි.
 
-ඔබ `Super` ඔබාගෙන ඉඳලා mouse එකෙන් window එකක් click කළොත්, ඒක තියෙන තැන වෙනස් කරන්න පුළුවන් වෙයි. ඔබ `Super` ඔබාගෙන mouse එකේ right button එක පාවිච්චි කළොත්, ඔබට window එක නිදහසේ resize කරන්න පුළුවන්.
+ඔබ `Super` ඔබාගෙන සිට මූසිකය භාවිතා කර කවුළුවක් මත click කළහොත්, එය පිහිටන ස්ථානය ඔබට නැවත සකස් කළ හැකිය. ඔබ `Super` ඔබාගෙන සිට මූසිකයේ දකුණු බොත්තම භාවිතා කළහොත්, ඔබට කවුළුව නිදහසේ ප්‍රමාණය වෙනස් කළ හැකිය.
 
-ඔබ window එකක් වහන්නේ `Super + W` හෝ `Super + Q` වලින් (සහ windows ඔක්කොම වහන්නේ `Ctrl + Alt + Delete` වලින්).
+ඔබ කවුළුවක් වසන්නේ `Super + W` හෝ `Super + Q` සමඟයි (සහ සියලුම කවුළු වසන්නේ `Ctrl + Alt + Delete` සමඟයි).
 
-ඔබට `Super + F` වලින් full screen යන්නත් පුළුවන්, නැත්නම් `Super + Alt + F` වලින් (top bar එක තියාගෙන) full-width විතරක් වෙන්නත්, නැත්නම් `Super + Ctrl + F` වලින් window එකක් ඇතුළේ full-screen වෙන්නත් පුළුවන් (YouTube වලට හොඳයි!).
+ඔබට `Super + F` සමඟ සම්පූර්ණ තිරයට යා හැකිය හෝ `Super + Alt + F` සමඟ හුදෙක් සම්පූර්ණ-පළලට (ඉහළ තීරුව තබා ගනිමින්) හෝ `Super + Ctrl + F` සමඟ කවුළුවක් තුළ සම්පූර්ණ-තිරයට පවා යා හැකිය (YouTube සඳහා හොඳයි!).
 
-### Dwindle එදිරිව scrolling layout
+### dwindle එදිරිව scrolling layout එක
 
-Omarchy එකේ default layout එකට කියන්නේ dwindle කියලා. ඒක workspace එකක් උඩ ඔබ අරින windows ඔක්කොම හැම වෙලාවෙම පේන විදියට තියනවා, ඒවා පොඩි කරන්න සිද්ධ වුණත් එහෙමයි.
+Omarchy හි පෙරනිමි layout එක dwindle ලෙස හැඳින්වේ. එය තනි වැඩබිමක ඔබ විවෘත කරන සියලුම කවුළු සෑම විටම දෘශ්‍යමානව තබා ගනී, ඒවා හැකිලීමට සිදු වුවද.
 
  ![navigation-dwindle-layout](images/navigation-dwindle-layout.webp)
 
-හැබැයි ඔබට workspace එකක් scrolling layout එකකට හරවන්නත් තෝරගන්න පුළුවන්, එතන windows පැත්තෙන් පැත්ත පෙළගැහිලා තියෙන්නේ display එකේ පේන අද්දරින් එහාටත් යන විදියට. ඔබ තනි workspace එකක් මේ layout එකට හරවන්නේ `Super + L` හරහා.
+නමුත් ඔබට වැඩබිමක් scrolling layout එක බවට හැරවීමටද තෝරා ගත හැකිය, එහිදී කවුළු එක පැත්තකින් එකක් ලෙස පෙළ ගැසී, display එකේ දෘශ්‍යමාන අද්දරෙන් ඔබ්බට යයි. නැත්නම් ඔබට එය floating කළ හැකිය, එහිදී කවුළු නිදහසේ එක මත එක වැටෙන අතර ඔබම ඒවා ස්ථානගත කරයි.
 
-`Super + L` ආයෙත් එබුවොත් workspace එක floating වෙනවා, එතන windows නිදහසේ එක උඩ එක වැටිලා තියෙනවා, ඔබම ඒවා තියන්න ඕන, තුන්වෙනි සැරේට එබුවොත් ඒක ආපහු dwindle එකට එනවා. `Super + Alt + L` අනිත් අතට ඒවා හරහා යනවා. කොහොමත් floating වෙන window එකක් — ඔබ `Super + T` වලින් pop out කරපු එකක්, නැත්නම් හැම වෙලාවෙම floating විදියට අරින app එකක් — workspace එක ආපහු tiling වලට ගියාමත් floating වෙලම ඉන්නවා. Top bar එක ඔබ ඉන්න workspace එක ඒකේ layout එකෙන් සලකුණු කරනවා: dwindle වලට හතරැස් කොටුවක්, scrolling වලට රවුමක්, සහ floating වලට ත්‍රිකෝණයක්. ඒ සලකුණ click කළාමත් layout එක cycle වෙනවා.
+`Super + L` එබීම තනි වැඩබිමක් floating කරයි, එය නැවත එබීම එය scrolling කරයි, සහ තුන්වන වර එබීම එය dwindle වෙත ආපසු ගෙන යයි. `Super + Alt + L` ඒවා හරහා අනෙක් අතට යයි. කෙසේ හෝ පාවෙන කවුළුවක් — ඔබ `Super + T` සමඟ පිටතට ගත් එකක්, හෝ සෑම විටම floating ලෙස විවෘත වන app එකක් — වැඩබිම tiling වෙත ආපසු යන විට දිගටම පාවෙයි. ඉහළ තීරුව ඔබ සිටින වැඩබිම එහි layout එක සමඟ සලකුණු කරයි: dwindle සඳහා හතරැස් කොටුවක්, floating සඳහා ත්‍රිකෝණයක්, සහ scrolling සඳහා රවුමක්. එම සලකුණ click කිරීමද layout එක චක්‍රීයව වෙනස් කරයි, එය ඇති laptops වල display key එකද එසේම කරයි.
 
  ![navigation-scrolling-layout](images/navigation-scrolling-layout.webp)
 
-තේරීම workspace එකෙන් එකට වෙනස්, ඒක ඒ විදියටම ඉතිරි වෙනවා. ඒ නිසා ඔබට workspace 1 browsing වලට dwindle උඩත්, workspace 2 code වලට scrolling උඩත් තියාගන්න පුළුවන්, restart එකකට පස්සෙත් ඒවා ඒ විදියටම ආපහු එයි.
+තේරීම වැඩබිමකට එක බැගින් වන අතර, එය එලෙසම පවතී. එබැවින් ඔබට වැඩබිම 1 browsing සඳහා dwindle මත තබා වැඩබිම 2 කේත සඳහා scrolling මත තබා ගත හැකි අතර, restart එකකින් පසුව ඒවා එලෙසම ආපසු පැමිණෙනු ඇත.
 
-Scrolling layout එක default එක විදියට පාවිච්චි කරන්න ඕන නම්, ඔබට ඒක `~/.config/hypr/looknfeel.lua` එකේ set කරන්න පුළුවන්:
+ඔබට scrolling layout එක පෙරනිමිය ලෙස භාවිතා කිරීමට අවශ්‍ය නම්, ඔබට එය `~/.config/hypr/looknfeel.lua` හි සැකසිය හැකිය:
 
 ```lua
 hl.config({
@@ -52,40 +52,40 @@ hl.config({
 })
 ```
 
-### Floating workspaces
+### පාවෙන වැඩබිම්
 
-Floating workspace එකක් සාම්ප්‍රදායික desktop එකක් වගේ වැඩ කරනවා: windows එක උඩ එක වැටෙනවා, ඔබම ඒවා move කරලා size එක හදනවා. හැම window එකකටම ඔබේ theme එකේ පාටින් titlebar එකක් ලැබෙනවා, minimize, maximize, සහ close කරන්න buttons එක්ක. `Super + M` focus වෙලා තියෙන window එකත් minimize කරනවා. Minimize වුණ window එකක් dock එකේ ඉන්නවා; ඒක ආපහු ගේන්න ඒකේ app එක click කරන්න. Window එකක් ඉස්සරහට ගේන්න ඒක click කරන්න. ඕනෑම අද්දරකින් හරි කොනකින් හරි ඒක resize කරන්න. Top bar එක පේන ගමන් window එක maximize කරන්න titlebar එක double-click කරන්න, ඒකේ පරණ size එක ආපහු ගන්න ආයෙත් එහෙම කරන්න. Chrome සහ අනිත් Chromium-based browsers, Disks සහ Document Viewer titlebar එක අතහැරලා ඒ වෙනුවට තමන්ගේම header එක පාවිච්චි කරනවා; `Super + Alt + F` ඒවා maximize කරනවා, සහ `Super + M` ඒවා minimize කරනවා.
+පාවෙන වැඩබිමක් සාම්ප්‍රදායික desktop එකක් මෙන් ක්‍රියා කරයි: කවුළු එක මත එක වැටෙන අතර, ඔබම ඒවා ගෙන ගොස් ප්‍රමාණය සකසයි. සෑම කවුළුවකටම ඔබේ තේමාවේ වර්ණවලින් titlebar එකක් ලැබේ, minimize කිරීමට, maximize කිරීමට, tile කිරීමට, සහ වැසීමට බොත්තම් සමඟ. `Super + M` focus කළ කවුළුවද minimize කරයි. Minimize කළ කවුළුවක් dock එකේ රැඳී සිටී; එය ආපසු ගෙන ඒමට එහි app එක click කරන්න. කවුළුවක් ඉදිරියට ගෙන ඒමට එය click කරන්න. ඕනෑම අද්දරකින් හෝ කොනකින් එහි ප්‍රමාණය වෙනස් කරන්න. ඉහළ තීරුව පෙනෙන ලෙස තබා ගනිමින් කවුළුව maximize කිරීමට titlebar එකක් double-click කරන්න, සහ එහි පැරණි ප්‍රමාණය ආපසු ලබා ගැනීමට නැවත කරන්න. Chrome සහ අනෙකුත් Chromium-පාදක බ්‍රවුසර, Disks සහ Document Viewer titlebar එක මඟහැර ඒ වෙනුවට තමන්ගේම header එක භාවිතා කරයි; `Super + Alt + F` ඒවා maximize කරයි, සහ `Super + M` ඒවා minimize කරයි.
 
-Floating workspace එකක් dock එකකුත් පෙන්නනවා, ඔබේ pinned apps, run වෙන හැම දෙයක්ම, සහ apps button එක පිටිපස්සේ හැම app එකකම grid එකක් එක්ක, ඒක `Super + Alt + Space` වලිනුත් Omarchy menu එකේ _Apps_ වලිනුත් අරිනවා. Grid එක උඩ app එකක් uninstall කරන්න ඒක right-click කරන්න, නැත්නම් `Delete` ඔබන්න. App එකක් අරින්න, නැත්නම් ඒකේ window එක ඉස්සරහට ගේන්න ඒක click කරන්න; ඒකේ windows අතර cycle වෙන්න ආයෙත් click කරන්න. Files ඔබ ඉන්න workspace එකෙන් window එකක් විතරක් ආපහු ගේනවා, නැත්නම් අලුත් එකක් අරිනවා, සහ Terminal සහ Agent හැම වෙලාවෙම තවත් එකක් පටන් ගන්නවා, හැබැයි minimize වෙච්ච window එකක් මුලින්ම ආපහු එනවා. Middle-click අලුත් window එකක් අරිනවා. Icon එකක් dock එක දිගේ drag කරලා ඒක move කරන්න; run වෙන app එකක් අනිත් ඒවා අතරට drag කළොත් ඒක එතනම ඉතිරි වෙනවා. App එකක් dock එකේ තියාගන්න, ඒකෙන් අයින් කරන්න, නැත්නම් ඒක quit කරන්න right-click කරන්න. Dock එක fullscreen window එකකට ඉඩ දීලා අයින් වෙනවා. Dock එක වෙනත් අද්දරකට ගෙනියන්න, නැත්නම් pointer එක ඒකේ අද්දරට එනකන් ඒක හංගන්න apps button එක right-click කරන්න. ඒ position එක _Appearance > Dock > Dock Position_ යටතෙත් තියෙනවා, සහ `omarchy dock position left` සහ `omarchy dock autohide on` terminal එකකින් දෙකම set කරනවා. ඔබ dock එකේ තියාගන්න apps run නොවෙන වෙලාවට faded වෙලා තියෙනවා.
+සෑම වැඩබිමකම dock එකක් ඇත, ඔබ pin කළ apps, ධාවනය වන සියල්ල, සහ apps බොත්තම පිටුපස ඇති සෑම app එකකම grid එකක් සමඟින්, එය `Super + Alt + Space` සහ Omarchy menu එකේ _Apps_ ද විවෘත කරයි. App එකක් uninstall කිරීමට, grid එකේ app එකක් right-click කරන්න, හෝ `Delete` ඔබන්න. App එකක් විවෘත කිරීමට, හෝ එහි කවුළුව ඉදිරියට ගෙන ඒමට app එකක් click කරන්න; එහි කවුළු හරහා චක්‍රීයව යාමට නැවත click කරන්න. Files ඔබ සිටින වැඩබිමෙන් පමණක් කවුළුවක් ආපසු ගෙන එන අතර එසේ නොමැති නම් අලුත් එකක් විවෘත කරයි, සහ Terminal සහ Agent සෑම විටම තවත් එකක් ආරම්භ කරයි, නමුත් minimize කළ කවුළුවක් පළමුව ආපසු පැමිණේ. Middle-click කිරීම අලුත් කවුළුවක් විවෘත කරයි. Icon එකක් ගෙන යාමට එය dock එක දිගේ ඇදගෙන යන්න; ධාවනය වන app එකක් අනෙක් ඒවා අතරට ඇදගෙන යාම එය එහි තබා ගනී. App එකක් dock එකේ තබා ගැනීමට, එය ඉවත් කිරීමට, හෝ එය quit කිරීමට right-click කරන්න. වැඩබිමක් හිස්ව තිබෙන අතරතුර dock එක පිටත පවතින අතර, වැඩබිමට කවුළුවක් ලැබුණු පසු pointer එක එහි අද්දරට ළඟා වන තුරු එය සැඟවේ. Fullscreen කවුළුවක් එය සම්පූර්ණයෙන්ම සඟවයි. Dock එක එහි ගෙන යාමට apps බොත්තම තිරයේ වෙනත් අද්දරක් දෙසට ඇදගෙන යන්න. අද්දරක් තෝරා ගැනීමට _Position_ සඳහාත්, _Appearance > Workspace Layout_ කරන ආකාරයට පෙරනිමි layout එක සැකසීමට _Layout_ සඳහාත්, dock එක සැමවිටම තබා ගැනීමට, පළමු app එක එය සැඟවීමට සැලැස්වීමට, හෝ එය සැමවිටම සැඟවී තබා ගැනීමට _Visibility_ සඳහාත් එය right-click කරන්න. `omarchy dock visibility always` එය terminal එකකින් සකසයි. Icons ඒවා පිටුපස ඇති ඕනෑම දෙයක් මත හිස්ව පවතී; එම menu එකේම _Backdrop_ ඒවා යට බොඳ වූ රාක්කයක් තබයි, _Appearance > Dock > Dock Backdrop_ සහ `omarchy dock backdrop on` කරන ආකාරයටම. පිහිටීම _Appearance > Dock > Dock Position_ යටතේද ඇති අතර, `omarchy dock position left` එය terminal එකකින් සකසයි. ඔබ dock එකේ තබා ගන්නා Apps ඒවා ධාවනය නොවන අතරතුර වියැකී පෙනේ. Dock එක අක්‍රිය කිරීමට, _Appearance > Dock > Dock Visibility > Disable Dock_ හෝ `omarchy dock visibility off` භාවිතා කරන්න.
 
-අලුත් workspaces, සහ ඔබ `Super + L` වලින් තමන්ගේම layout එකක් දීලා නැති ඕනෑම එකක්, default layout එක පාවිච්චි කරනවා. Default එක වෙනස් කළොත් windows නැති හැම workspace එකක්ම ඒකට reset වෙනවා, windows තියෙන එකක් තමන්ගේ තියෙන layout එකම තියාගන්නවා. Dock එකට minimize වෙච්ච window එකක් ඒක අතහැරපු workspace එක උඩ window එකක් විදියට තාමත් ගණන් ගන්නවා. ඒක _Appearance > Workspace Layout_ යටතේ තෝරන්න: Tiling, Scrolling, නැත්නම් Floating. `omarchy-hyprland-workspace-layout-default scrolling` terminal එකකින් ඒක set කරනවා.
+අලුත් වැඩබිම්, සහ ඔබ `Super + L` සමඟ තමන්ගේම layout එකක් ලබා දී නැති ඕනෑම එකක්, පෙරනිමි layout එක භාවිතා කරයි. පෙරනිමිය වෙනස් කිරීම කවුළු නොමැති සෑම වැඩබිමක්ම එයට යළි සකසන අතර, එහි කවුළු ඇති එකක් එහි ඇති layout එක තබා ගනී. Dock එකට minimize කළ කවුළුවක් තවමත් එය හැර ගිය වැඩබිමේ කවුළුවක් ලෙස ගණන් ගනු ලැබේ. එය _Appearance > Workspace Layout_ යටතේ තෝරන්න: Tiling, Floating, හෝ Scrolling. `omarchy hyprland workspace layout default scrolling` එය terminal එකකින් සකසයි.
 
-### Windows කාණ්ඩ කිරීම
+### කවුළු කාණ්ඩ කිරීම
 
-Windows `Super + G` පාවිච්චි කරලා group කරන්න පුළුවන්. ඔබ group එකකට ඇතුළු වුණාට පස්සේ, ඒක active වෙලා තියෙන ගමන් ඔබ පටන් ගන්න හැම window එකක්ම ඒ group එකට අයිති වෙනවා. ඔබට මේ group කරපු windows අතර `Super + Ctrl + Arrow Left/Right` පාවිච්චි කරලා, නැත්නම් පිළිවෙළට group කරපු windows වලට කෙලින්ම යන්න `Super + Alt + 1/2/3/4` පාවිච්චි කරලා යන්න පුළුවන්.
+කවුළු `Super + G` භාවිතයෙන් කාණ්ඩ කළ හැකිය. ඔබ කාණ්ඩයකට ඇතුළු වූ පසු, එය සක්‍රියව තිබෙන අතරතුර ඔබ ආරම්භ කරන සෑම කවුළුවක්ම කාණ්ඩයට අයත් වේ. ඔබට `Super + Ctrl + Arrow Left/Right` භාවිතයෙන් හෝ අනුපිළිවෙලින් කාණ්ඩ කළ කවුළු වෙත සෘජුවම යාමට `Super + Alt + 1/2/3/4` භාවිතයෙන් මෙම කාණ්ඩ කළ කවුළු අතර ගමන් කළ හැකිය.
 
-ඔබට window එකක් grouping එකෙන් එළියට ගෙනියන්න `Super + Alt + G` වලින් පුළුවන්, නැත්නම් `Super + G` ආයෙත් ඔබලා මුළු group එකම disassemble කරන්න පුළුවන්. අන්තිමට, ඔබට group එකෙන් එළියේ තියෙන windows ඒක ඇතුළට ගෙනියන්න `Super + Alt + Arrows` වලින් පුළුවන්.
+ඔබට `Super + Alt + G` සමඟ කවුළුවක් කාණ්ඩයෙන් පිටතට ගෙන යා හැකිය හෝ `Super + G` නැවත එබීමෙන් මුළු කාණ්ඩයම විසුරුවා හැරිය හැකිය. අවසාන වශයෙන්, ඔබට `Super + Alt + Arrows` සමඟ කාණ්ඩයෙන් පිටත කවුළු එය තුළට ගෙන යා හැකිය.
 
-### Windows pop කිරීම
+### කවුළු පිටතට ගැනීම
 
-ඔබට window එකක් ඒකේ workspace allocation එකෙන් `Super + O` වලින් pop out කරන්න පුළුවන්. ඒක ඔබ යන ඕනෑම workspace එකකට ඔබ පස්සෙන් එන floating window එකක් විදියට pin වෙනවා. Video players වගේ දේවල් වලට නියමයි.
+ඔබට `Super + O` සමඟ කවුළුවක් එහි වැඩබිම් වෙන් කිරීමෙන් පිටතට ගත හැකිය. එය ඔබ යන ඕනෑම වැඩබිමක ඔබ පසුපස එන පාවෙන කවුළුවක් ලෙස pin කරනු ඇත. Video players සහ ඒ වැනි දේ සඳහා විශිෂ්ටයි.
 
  ![navigation-popped-window](images/navigation-popped-window.webp)
 
-### Scratchpad workspace
+### Scratchpad වැඩබිම
 
-ඔබ දැන් ඉන්න workspace එක උඩින් වැටෙන විශේෂ full-size scratchpad workspace එකක් තියෙනවා. ඒකේ තියෙන දේට ඔබ access කරන්නේ `Super + S` වලින්, සහ ඔබ windows එතන තියන්නේ `Super + Alt + S` වලින්.
+ඔබ දැනට සිටින ඕනෑම වැඩබිමක් මත වැටෙන විශේෂ සම්පූර්ණ-ප්‍රමාණයේ scratchpad වැඩබිමක් ඇත. ඔබ `Super + S` භාවිතයෙන් එහි ඇති දේට ප්‍රවේශ වන අතර, ඔබ `Super + Alt + S` භාවිතයෙන් එහි කවුළු තබයි.
 
-දැනට ඉන්න workspace එක අතහරින්නේ නැතුව ඉක්මනට interact කරන්න ඕන controls වලට හරි terminal එකකට හරි ඒක හොඳට වැඩ කරනවා.
+වත්මන් වැඩබිම හැර නොගොස් ඔබට ඉක්මනින් අන්තර් ක්‍රියා කිරීමට අවශ්‍ය පාලන හෝ ටර්මිනලයක් සඳහා එය හොඳින් ක්‍රියා කරයි.
 
-### Quake console
+### Quake console එක
 
-අන්තිමට, ඔබ දැන් ඉන්න workspace එක උඩින් පහළට වැටෙන half-height Quake console එකක් තියෙනවා. ඒක `Super + Grave` වලින් toggle කරන්න, සහ window එකක් එතන තියන්න `Super + Shift + Grave` පාවිච්චි කරන්න.
+අවසාන වශයෙන්, ඔබ දැනට සිටින ඕනෑම වැඩබිමක් මත පහළට වැටෙන අර්ධ-උස Quake console එකක් ඇත. එය `Super + the key above Tab` සමඟ toggle කරන්න (US layouts වල grave), සහ `Super + Shift + the key above Tab` භාවිතයෙන් එහි කවුළුවක් තබන්න.
 
-ඒක ඔබේ default agent එක ready වෙලා අරිනවා. Console එකේ තනි window එකක් තියෙන අතරේ, ඒක තිරය පුරා පැතිරෙනවා වෙනුවට මැදට වෙච්ච panel එකක් විදියට පහළට වැටෙනවා. දෙවෙනි app එකක් ඒක උඩ තියන්න, ඒක ආපහු full width එකට යනවා, එතකොට දෙකට පැත්තෙන් පැත්ත ඉන්න ඉඩ තියෙනවා.
+එය පළමු වරට විවෘත වන විට, එය ඔබේ පෙරනිමි agent ආරම්භ කරයි, නැත්නම් ඔබ තවම එකක් තෝරාගෙන නොමැති නම් එකක් තෝරන ලෙස ඔබෙන් අසයි. Console එකේ තනි කවුළුවක් ඇති අතරතුර, එය තිරය පුරා විහිදෙනවා වෙනුවට මධ්‍යගත panel එකක් ලෙස පහළට වැටේ. එය මත දෙවන app එකක් තබන්න, එවිට එය සම්පූර්ණ පළලට ආපසු යයි, එබැවින් දෙකට එක පැත්තකින් එකක් ලෙස සිටීමට ඉඩ ලැබේ.
 
-Window එකක් scratchpad එකෙන් හරි console එකෙන් හරි අයින් කරන්න, ඒක `Super + Shift + 1` වගේ දෙයක් වලින් කෙලින්ම වෙනත් workspace එකකට යවන්න.
+Scratchpad එකෙන් හෝ console එකෙන් කවුළුවක් ඉවතට ගෙන යාමට, `Super + Shift + 1` වැනි දෙයක් සමඟ එය සෘජුවම වෙනත් වැඩබිමකට යවන්න.
 
-### ටිකක් පුරුදු වෙන්න ඕන!
+### එයට හුරු වීමට ටිකක් කාලය ගත වේ!
 
-මේ විදියට ඔබේ desktop එකේ සංචාලනය කරන්න පුරුදු වෙන්න ටික කාලයක් යනවා, හැබැයි පුරුදු වුණාට පස්සේ, සාම්ප්‍රදායික mouse-driven desktop experience එකකට ආපහු යන්න අමාරු වෙයි!
+මෙලෙස ඔබේ desktop එක සංචාලනය කිරීමට හුරු වීමට ටිකක් කාලය ගත වේ, නමුත් ඔබ එය කළ පසු, සාම්ප්‍රදායික මූසිකයෙන් ධාවනය වන desktop අත්දැකීමකට ආපසු යාම අපහසු වනු ඇත!

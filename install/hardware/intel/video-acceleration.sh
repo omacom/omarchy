@@ -14,8 +14,8 @@
 while IFS= read -r driver; do
   [[ -n $driver ]] || continue
   if [[ $driver == "intel-media-driver" ]]; then
-    omarchy-pkg-add intel-media-driver libvpl vpl-gpu-rt
+    OMARCHY_PKG_DEFER=1 omarchy-pkg-add intel-media-driver libvpl vpl-gpu-rt
   elif [[ $driver == "libva-intel-driver" ]]; then
-    omarchy-pkg-add libva-intel-driver
+    OMARCHY_PKG_DEFER=1 omarchy-pkg-add libva-intel-driver
   fi
 done < <(omarchy-hw-intel-vaapi-driver || true)

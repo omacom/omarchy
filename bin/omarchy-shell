@@ -55,6 +55,10 @@ if [[ -z ${WAYLAND_DISPLAY:-} || ! -e $display_socket ]]; then
   [[ -n $socket ]] && export WAYLAND_DISPLAY=${socket##*/}
 fi
 
+if [[ -z ${WAYLAND_DISPLAY:-} ]]; then
+  fail "omarchy-shell is not running"
+fi
+
 if [[ $1 == "shell" && ( $2 == "summon" || $2 == "toggle" ) ]] && (( $# == 3 )); then
   set -- "$1" "$2" "$3" "{}"
 fi
@@ -113,6 +117,36 @@ ipc_status=$?
 if (( ipc_status == 124 || ipc_status == 137 )); then
   fail "omarchy-shell is not responding"
 elif (( ipc_status != 0 )); then
+  # After dev-link/dev-unlink (or omarchy channel set dev) before reboot, a
+  # caller using the configured install tree points at the new OMARCHY_PATH
+  # while the running desktop shell still serves the session path exported at
+  # login (see omarchy-restart-shell). Fail closed by redirecting only exact
+  # non-config-mutating session calls once qs exits 255 with its no-instance
+  # diagnostic (proving no request was sent) and the caller matches
+  # /etc/omarchy.conf (keeping scratch tests and unlinked worktrees isolated).
+  case "$1"$'\x1f'"$2" in
+    "notifications"$'\x1f'"ping" | "notifications"$'\x1f'"dismiss" | \
+    "lock"$'\x1f'"lock" | "lock"$'\x1f'"status" | "lock"$'\x1f'"wake" | \
+    "omarchy.system-update"$'\x1f'"clear" | \
+    "background"$'\x1f'"set" | "shell"$'\x1f'"ping")
+      if (( ipc_status == 255 )) && [[ $output == "No running instances for"* ]]; then
+        conf="${OMARCHY_CONF_FILE:-/etc/omarchy.conf}"
+        # shellcheck source=/dev/null
+        configured=$(unset OMARCHY_PATH; [[ -r $conf ]] && . "$conf" 2>/dev/null; printf '%s' "${OMARCHY_PATH:-/usr/share/omarchy}")
+        if [[ $OMARCHY_PATH -ef $configured ]]; then
+          session=$(timeout --kill-after=0.1s 0.25s busctl --user --timeout=250ms -j get-property \
+            org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager Environment 2>/dev/null |
+            jq -r '.data[] | select(startswith("OMARCHY_PATH=")) | sub("^OMARCHY_PATH="; "")' 2>/dev/null | tail -n 1)
+          if [[ -n $session && ! $session -ef $OMARCHY_PATH && -f $session/shell/shell.qml ]]; then
+            quiet=()
+            (( QUIET )) && quiet=(-q)
+            # Drop BASH_ENV via env so even a readonly startup hook cannot reset OMARCHY_PATH.
+            exec env -u BASH_ENV OMARCHY_PATH="$session" "$0" "${quiet[@]}" "$@"
+          fi
+        fi
+      fi
+      ;;
+  esac
   fail "omarchy-shell is not running"
 fi
 
