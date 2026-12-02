@@ -30,14 +30,15 @@ if ! fc-list | grep -Fqi -- "$font_name"; then
   exit 1
 fi
 
-# The override below only takes effect once the installed default puts the
-# "Omarchy Fixed Pitch" placeholder in the monospace chain. A checkout running
-# ahead of omarchy-settings would otherwise replace a working choice with one
-# nothing reads, so stop before touching any terminal or font configuration.
-settings=$(fc-conflist 2>/dev/null | sed -nE 's#^\+ (.*/50-omarchy\.conf):.*#\1#p' | head -n1)
-if [[ -z $settings ]] || ! grep -Fq "<string>Omarchy Fixed Pitch</string>" "$settings"; then
-  echo "Update omarchy-settings before setting a font: the installed fontconfig defaults predate this command." >&2
-  exit 1
+fontconfig_file="$HOME/.config/fontconfig/fonts.conf"
+# A fresh install can save its preset before the package can activate the alias.
+# Wait for the package on any interactive choice or when replacing an override.
+if ! $headless || [[ -e $fontconfig_file || -L $fontconfig_file ]]; then
+  settings=$(fc-conflist 2>/dev/null | sed -nE 's#^\+ (.*/50-omarchy\.conf):.*#\1#p' | head -n1)
+  if [[ -z $settings ]] || ! grep -Fq "<string>Omarchy Fixed Pitch</string>" "$settings"; then
+    echo "Update omarchy-settings before setting a font: the installed fontconfig defaults predate this command." >&2
+    exit 1
+  fi
 fi
 
 sed_escape() {
@@ -107,7 +108,6 @@ fi
 # placeholder too. prepend_first would put the chosen family at the head of that
 # list, ahead of the family the application actually asked for, and every
 # installed font with "mono" in its name would resolve to this one.
-fontconfig_file="$HOME/.config/fontconfig/fonts.conf"
 xml_font_name=$(xml_escape "$font_name")
 mkdir -p "$(dirname "$fontconfig_file")"
 cat >"$fontconfig_file" <<XML

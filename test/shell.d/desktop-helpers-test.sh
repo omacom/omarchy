@@ -48,22 +48,28 @@ grep -Fq '<family>B&amp;H &lt;Mono&gt; &quot;Pro&quot; / 1&apos;s</family>' "$tm
   fail "omarchy-font-set XML-escapes fontconfig family names" "$(<"$tmp/home/.config/fontconfig/fonts.conf")"
 pass "omarchy-font-set escapes special characters and preserves symlinked configs"
 
-# Headless, as install sets a language's font, it writes the configs and signals,
-# restarts and notifies nothing.
+# Install can save its first font choice without the new settings or a session.
 mkdir -p "$tmp/headless-bin" "$tmp/headless-home/.config/ghostty" "$tmp/headless-home/.config/kitty"
-printf '#!/bin/bash\necho "Maple Mono NF CN"\n' >"$tmp/headless-bin/fc-list"
+printf '#!/bin/bash\nprintf "%%s\\n" "Maple Mono NF CN" "Adwaita Mono"\n' >"$tmp/headless-bin/fc-list"
+printf '#!/bin/bash\nexit 0\n' >"$tmp/headless-bin/fc-conflist"
 for cmd in pkill omarchy-restart-shell omarchy-hook omarchy-notification-send; do
   printf '#!/bin/bash\necho "%s $*" >>"%s"\n' "$cmd" "$tmp/headless-session.log" >"$tmp/headless-bin/$cmd"
 done
 chmod +x "$tmp/headless-bin/"*
 printf 'font-family = "Old"\n' >"$tmp/headless-home/.config/ghostty/config"
 printf 'font_family Old\n' >"$tmp/headless-home/.config/kitty/kitty.conf"
-HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN"
+HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN" ||
+  fail "a fresh headless font set can precede the new settings"
+if HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-font-set" "Adwaita Mono" >/dev/null 2>&1; then
+  fail "a headless font set waits for the new settings before replacing an override"
+fi
 grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty/config" &&
   grep -Fxq 'font_family Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" ||
   fail "a headless font set writes the terminal configs"
 [[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
-pass "omarchy-font-set headless writes the terminal configs and touches no session"
+pass "omarchy-font-set headless seeds a font before the new settings and preserves it"
 
 cat >"$tmp/fonts-order.conf" <<XML
 <?xml version="1.0"?>
