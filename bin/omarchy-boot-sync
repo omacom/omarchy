@@ -1006,11 +1006,13 @@ marked() {
 # menu shows. Only the one line this set is ever changed back, and a setting
 # the user made is never changed.
 cmd_windows() {
-  local conf=$ESP/loader/loader.conf windows=0 tmp mark
+  local conf=$ESP/loader/loader.conf windows=0 work tmp mark
   [[ $(state_get phase) == "active" && -f $conf ]] || return 0
   check_esp
   [[ -f $ESP/EFI/Microsoft/Boot/bootmgfw.efi ]] && windows=1
-  tmp=$(mktemp)
+  # A private directory, so the edits' scratch files aren't guessable names in /tmp.
+  work=$(mktemp -d)
+  tmp=$work/loader.conf
   # A last line without its newline would take the next one onto it.
   cat "$conf" >"$tmp"
   [[ ! -s $tmp || $(tail -c 1 "$tmp" | od -An -tx1 | tr -d ' ') == 0a ]] || echo >>"$tmp"
@@ -1031,14 +1033,14 @@ cmd_windows() {
   done
 
   if cmp -s "$tmp" "$conf"; then
-    rm -f "$tmp"
+    rm -rf "$work"
     return 0
   fi
   # Staged on the ESP, so the rename over loader.conf stays on one filesystem.
   local staged
   staged=$(mktemp "$conf.XXXXXX")
   cat "$tmp" >"$staged"
-  rm -f "$tmp"
+  rm -rf "$work"
   sync "$staged" 2>/dev/null || true
   mv -f "$staged" "$conf"
   sync "$(dirname "$conf")" 2>/dev/null || true
