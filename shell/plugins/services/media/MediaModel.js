@@ -144,8 +144,10 @@ function trackSignature(player) {
   ].join("\u001f")
 }
 
+// Browsers blank the metadata for a moment while skipping, so the next track
+// only counts once it has a title; otherwise the OSD names the player instead.
 function trackChanged(previousSignature, player) {
-  return trackSignature(player) !== String(previousSignature || "")
+  return !!(player && player.trackTitle) && trackSignature(player) !== String(previousSignature || "")
 }
 
 function labelFor(player) {
