@@ -43,6 +43,7 @@ run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-proart-pz13-speakers.sh"
 run_logged "$OMARCHY_INSTALL/hardware/acer/fix-acer-aspire-16-ai-speakers.sh"
 run_logged "$OMARCHY_INSTALL/hardware/acer/fix-acer-aspire-16-ai-boot.sh"
 run_logged "$OMARCHY_INSTALL/hardware/hp/fix-hp-omnibook-3-speakers.sh"
+run_logged "$OMARCHY_INSTALL/hardware/hp/fix-hp-omnibook-ultra-14-speakers.sh"
 run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-zenbook-a16-boot.sh"
 run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-zenbook-a16-wifi.sh"
 run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-zenbook-14-ux3480qa-boot.sh"
@@ -63,6 +64,7 @@ run_logged "$OMARCHY_INSTALL/hardware/apple/fix-suspend-nvme.sh"
 run_logged "$OMARCHY_INSTALL/hardware/apple/fix-t2.sh"
 run_logged "$OMARCHY_INSTALL/hardware/apple/fix-brcmfmac-supplicant.sh"
 run_logged "$OMARCHY_INSTALL/hardware/apple/fix-facetimehd.sh"
+run_logged "$OMARCHY_INSTALL/hardware/apple/fix-mbp16-1-gpu-order.sh"
 
 # These write boot settings and build nothing, like n1x.sh: the installer's
 # final limine-update builds the UKIs, and an image's first boot rebuilds once

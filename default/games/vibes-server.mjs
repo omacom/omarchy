@@ -195,6 +195,21 @@ const SUPPORTED_AGENTS = [
 ];
 const VALID_AGENT_IDS = new Set([...SUPPORTED_AGENTS.map(a => a.id), 'local']);
 
+// Environment variables Pi recognizes as provider credentials.
+const PI_PROVIDER_ENV_VARS = [
+  'ANTHROPIC_API_KEY', 'ANTHROPIC_OAUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN',
+  'OPENAI_API_KEY', 'AZURE_OPENAI_API_KEY',
+  'GEMINI_API_KEY', 'GOOGLE_API_KEY',
+  'DEEPSEEK_API_KEY', 'OPENROUTER_API_KEY', 'XAI_API_KEY', 'MISTRAL_API_KEY',
+  'GROQ_API_KEY', 'CEREBRAS_API_KEY', 'FIREWORKS_API_KEY', 'TOGETHER_API_KEY',
+  'HF_TOKEN', 'COPILOT_GITHUB_TOKEN', 'OPENCODE_API_KEY',
+  'ZAI_API_KEY', 'ZAI_CODING_CN_API_KEY', 'MINIMAX_API_KEY', 'MINIMAX_CN_API_KEY',
+  'KIMI_API_KEY', 'MOONSHOT_API_KEY', 'NVIDIA_API_KEY', 'AI_GATEWAY_API_KEY',
+  'BASETEN_API_KEY', 'META_API_KEY', 'ANT_LING_API_KEY', 'RADIUS_API_KEY',
+  'TYPESAFE_API_KEY', 'QWEN_TOKEN_PLAN_TEAM_API_KEY',
+  'AWS_ACCESS_KEY_ID', 'AWS_BEARER_TOKEN_BEDROCK',
+];
+
 function commandExists(bin) {
   for (const dir of String(process.env.PATH || '').split(path.delimiter)) {
     if (!dir) continue;
@@ -206,16 +221,52 @@ function commandExists(bin) {
   return false;
 }
 
-function hasLocalModel() {
-  const parsed = readLocalModelsStatus();
-  return Boolean(parsed?.models && Object.keys(parsed.models).length > 0);
+function getPiAgentDir() {
+  return process.env.PI_CODING_AGENT_DIR || path.join(HOME, '.pi', 'agent');
 }
 
-function listAvailableAgents(includeAgent = '') {
-  const list = SUPPORTED_AGENTS
-    .filter(a => commandExists(a.bin))
-    .map(({ id, label }) => ({ id, label }));
-  if (commandExists('pi') && (includeAgent === 'local' || hasLocalModel())) {
+function hasPiConfigured() {
+  if (PI_PROVIDER_ENV_VARS.some(k => Boolean(process.env[k]?.trim()))) return true;
+  const piDir = getPiAgentDir();
+  try {
+    const auth = JSON.parse(fs.readFileSync(path.join(piDir, 'auth.json'), 'utf8'));
+    if (auth && typeof auth === 'object' && Object.values(auth).some(v =>
+      v && (typeof v === 'string' ? v.trim() : typeof v === 'object' && Object.keys(v).length > 0)
+    )) return true;
+  } catch {}
+  try {
+    const models = JSON.parse(fs.readFileSync(path.join(piDir, 'models.json'), 'utf8'));
+    if (models?.providers && typeof models.providers === 'object' && Object.keys(models.providers).length > 0) {
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+function readLocalTextModels() {
+  const parsed = readLocalModelsStatus();
+  return Object.entries(parsed?.models || {})
+    .filter(([id, info]) =>
+      MODEL_RE.test(id) &&
+      (!info?.kind || info.kind === 'text') &&
+      info?.unit !== 'installing' &&
+      info?.unit !== 'removing'
+    )
+    .map(([id]) => id);
+}
+
+function hasLocalModel() {
+  return readLocalTextModels().length > 0;
+}
+
+function listAvailableAgents(includeAgent = '', includeModel = '') {
+  const list = [];
+  for (const a of SUPPORTED_AGENTS) {
+    if (!commandExists(a.bin)) continue;
+    if (a.id === 'pi' && !hasPiConfigured()) continue;
+    list.push({ id: a.id, label: a.label });
+  }
+  if (commandExists('pi') && (hasLocalModel() || (includeAgent === 'local' && Boolean(includeModel)))) {
     list.push({ id: 'local', label: 'Local Model' });
   }
   return list;
@@ -225,6 +276,10 @@ const getAccountHome = agent => runOmarchy('omarchy-agent-account-home', [agent]
 const getDefaultAgent = () => runOmarchy('omarchy-default-agent');
 
 function fetchModelsForAgent(agent) {
+  if (agent === 'pi' && !hasPiConfigured()) {
+    modelCache.delete('pi');
+    return Promise.resolve([]);
+  }
   if (modelCache.has(agent)) return modelCache.get(agent);
 
   const task = (async () => {
@@ -293,11 +348,35 @@ function fetchModelsForAgent(agent) {
       });
     }
 
+    if (agent === 'pi') {
+      if (!hasPiConfigured()) return [];
+      return await new Promise(resolve => {
+        execFile('pi', ['--list-models'], { timeout: 5000 }, (err, stdout) => {
+          if (err || !stdout) return resolve([]);
+          const models = [];
+          const seen = new Set();
+          let inTable = false;
+          for (const raw of stdout.split('\n')) {
+            const line = raw.trim();
+            if (!line) continue;
+            if (!inTable) {
+              if (/^provider\s+model\b/i.test(line)) inTable = true;
+              continue;
+            }
+            const cols = line.split(/\s+/);
+            if (cols.length < 2) continue;
+            const id = `${cols[0]}/${cols[1]}`;
+            if (!MODEL_RE.test(id) || seen.has(id)) continue;
+            seen.add(id);
+            models.push({ id, label: id });
+          }
+          resolve(models);
+        });
+      });
+    }
+
     if (agent === 'local') {
-      const parsed = readLocalModelsStatus();
-      return Object.keys(parsed?.models || {})
-        .filter(id => MODEL_RE.test(id))
-        .map(id => ({ id, label: id }));
+      return readLocalTextModels().map(id => ({ id, label: id }));
     }
 
     return [];
@@ -343,6 +422,17 @@ function readDefaultModelForAgent(agent, models) {
     try {
       const settings = JSON.parse(fs.readFileSync(path.join(HOME, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'));
       if (settings?.model) return matchOrFirst(String(settings.model));
+    } catch {}
+    return matchOrFirst('');
+  }
+
+  if (agent === 'pi') {
+    try {
+      const settings = JSON.parse(fs.readFileSync(path.join(getPiAgentDir(), 'settings.json'), 'utf8'));
+      const provider = settings?.defaultProvider ? String(settings.defaultProvider) : '';
+      const model = settings?.defaultModel ? String(settings.defaultModel) : '';
+      if (provider && model) return matchOrFirst(`${provider}/${model}`);
+      if (model) return matchOrFirst(model);
     } catch {}
     return matchOrFirst('');
   }
@@ -727,9 +817,8 @@ function buildAgentCommand(agent, prompt, sessionId, model) {
       const pinned = safeModel || readPinnedLocalModel();
       const out = runOmarchy('omarchy-models', pinned ? ['overlay', 'pi', pinned] : ['overlay', 'pi'], 3000);
       const overlay = out ? out.split('\n') : [];
-      if (overlay.length === 3) {
-        args.push('--extension', overlay[0], '--provider', overlay[1], '--model', overlay[2]);
-      }
+      if (overlay.length !== 3) return null;
+      args.push('--extension', overlay[0], '--provider', overlay[1], '--model', overlay[2]);
     } else if (safeModel) {
       args.push('--model', safeModel);
     }
@@ -898,6 +987,9 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
   const warmupRecipe = agent === 'local' ? getLocalModelWarmupRecipe(requestedModel) : null;
   const initialSpec = warmupRecipe ? null : buildAgentCommand(agent, fullPrompt, sess.sessionId, requestedModel);
   if (!warmupRecipe && !initialSpec) {
+    if (agent === 'local') {
+      return { error: 'Failed to configure local model. Check that a local model is installed in the Agents panel.' };
+    }
     return { error: `Agent "${agent}" does not support streaming mode yet. Pick Antigravity, Claude Code, Codex, OpenCode, or Pi.` };
   }
 
@@ -1223,7 +1315,7 @@ const shellServer = http.createServer(async (req, res) => {
       const agent = typeof body.agent === 'string' && VALID_AGENT_IDS.has(body.agent) ? body.agent : '';
       const model = typeof body.model === 'string' && MODEL_RE.test(body.model) ? body.model : '';
       const keepMode = Boolean(body.keepMode);
-      broadcast({ type: 'open', game, newGame, agent, model, keepMode, games: listGames(), agents: listAvailableAgents(agent) });
+      broadcast({ type: 'open', game, newGame, agent, model, keepMode, games: listGames(), agents: listAvailableAgents(agent, model) });
       focusGameVibesWindow();
       return sendJson(res, 200, { ok: true });
     } catch (err) {
@@ -1269,7 +1361,7 @@ const shellServer = http.createServer(async (req, res) => {
       initialAgent: safeInitialAgent,
       initialModel,
       agent: getDefaultAgent(),
-      agents: listAvailableAgents(safeInitialAgent),
+      agents: listAvailableAgents(safeInitialAgent, initialModel),
       palette: readPalette(),
       games: listGames(),
       prefs: readPrefs(),
@@ -1329,6 +1421,8 @@ const shellServer = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/agents') {
+    modelCache.delete('pi');
+    modelCache.delete('local');
     return sendJson(res, 200, { agent: getDefaultAgent(), agents: listAvailableAgents() });
   }
 
