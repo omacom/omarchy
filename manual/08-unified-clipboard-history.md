@@ -20,6 +20,8 @@ Use `Super + A`, then `Super + C` to copy everything in a focused text field or 
 
 The clipboard history is provided by the Omarchy shell and works for both text and images. You trigger it by `Super + Ctrl + V` and select your entry with return, which pastes it straight into the app you were in. Use `Shift + Return` to only copy it to the clipboard, `Alt + Return` to open it, `Delete` to remove it from the history, and `Shift + Delete` to clear the whole history.
 
+Press `Ctrl + P` (or the pin button on the row) to pin an entry you paste often. Pinned entries stay at the top of the list, are never pushed out by new copies, and survive clearing the history. Press `Ctrl + P` again to unpin it.
+
  ![clipboard-history](images/clipboard-history.webp)
 
 You can also search the history just by starting to type:
