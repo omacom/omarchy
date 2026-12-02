@@ -47,7 +47,7 @@ esac
 
 # /etc/profile.d/rocm.sh only runs for login shells, so mirror it here for
 # non-login bash sessions (SSH, subshells) when ROCm is installed.
-if [ -d /opt/rocm/bin ]; then
+if [[ -d /opt/rocm/bin ]]; then
   export ROCM_PATH="${ROCM_PATH:-/opt/rocm}"
   case ":$PATH:" in
     *":/opt/rocm/bin:"*) ;;
