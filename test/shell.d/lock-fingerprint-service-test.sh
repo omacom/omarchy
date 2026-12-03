@@ -34,9 +34,11 @@ const state = {
   Date, Math, FingerprintModel: requireFromRoot('shell/plugins/lock/FingerprintModel.js'),
   lockRequested: true, authenticatingPassword: false, fingerprintConfigured: true,
   fingerprintAuthenticating: false, fingerprintPaused: false, fingerprintSleptWhilePaused: false,
+  fingerprintScanning: false, fingerprintRejected: false, fingerprintHoldsDisplay: false,
   fingerprintRetryDueMs: Date.now() - 1000, fingerprintRetryBackoffMs: 250,
   fingerprintLastNudgeMs: 0, fingerprintLastSettleMs: 0,
-  fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(), idleBlankTimer: timer(),
+  fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(),
+  fingerprintScanTimer: timer(), fingerprintRejectTimer: timer(), idleBlankTimer: timer(),
   wakeProcess: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
   isIdle: true
 }
@@ -49,7 +51,7 @@ state.idleBlankTimer.idleMs = Number(blankTimer.match(/idleMs: (\d+)/)[1])
 state.idleBlankTimer.resumeMs = Number(blankTimer.match(/resumeMs: (\d+)/)[1])
 state.resumeMs = state.idleBlankTimer.resumeMs
 const context = vm.createContext(state)
-for (const name of ['armBlankTimer', 'armFingerprintRetry', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'runBlank']) {
+for (const name of ['armBlankTimer', 'armFingerprintRetry', 'clearFingerprintScan', 'clearFingerprintReject', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'runBlank']) {
   const marker = 'function ' + name + '('
   const start = qml.indexOf(marker)
   const signature = qml.slice(start, qml.indexOf('{', start))
@@ -106,32 +108,10 @@ assert(state.fingerprintPaused && !state.wakeProcess.running, 'input after unloc
 assert(!state.lockIdleMonitor.enabled, 'the input monitor is disabled outside the lock')
 JS
 
-require_quickshell "lock fingerprint service test"
-
-run_qml_fixture lock-fingerprint-service "fingerprint service handles enrollment, failures and recovery" Ui Commons
-
-# A new lock service asks fprintd-list about enrolment, and the scan fixture's
-# wiring check waits for that answer before it sends its stand-in line. Where
-# this machine's lock has fingerprint PAM, the real fprintd-list can take
-# longer than that wait to start the daemon, and an answer of no enrolment
-# landing late would settle the attempt under the check. A stub answers at
-# once, with an enrolment.
-printf '#!/bin/bash\nprintf "Fingerprints for user %%s on Stub:\\n - #0: right-index-finger\\n" "$1"\n' >"$QML_FIXTURE_TMP/bin/fprintd-list"
-chmod +x "$QML_FIXTURE_TMP/bin/fprintd-list"
-
-# A lock with a reader enrolled starts the watch on fprintd. The scan fixture
-# never lets one run long enough to spawn it, and the wiring check swaps in a
-# printf, but should that change, a real gdbus would join this machine's system
-# bus and could start the host's fprintd. The stub prints the monitor's header,
-# then waits until the lock stops it or the shell is gone.
-printf '#!/bin/bash\necho "Monitoring signals from all objects owned by net.reactivated.Fprint"\nwhile kill -0 "$PPID" 2>/dev/null; do sleep 0.2; done\n' >"$QML_FIXTURE_TMP/bin/gdbus"
-chmod +x "$QML_FIXTURE_TMP/bin/gdbus"
-
-run_qml_fixture lock-fingerprint-scan "fingerprint service shows the reader matching a finger" Ui Commons
-
 # Exercise the real PAM message and idle-blank handlers from Service.qml:
 # PamContext.messageIsError and IdleMonitor.isIdle are read-only in QML, so
-# offscreen fixtures cannot drive them directly.
+# offscreen fixtures cannot drive them directly. Runs before require_quickshell
+# so non-compositor environments still verify these pure-Node assertions.
 run_node_test <<'JS'
 const fs = require('fs')
 const vm = require('vm')
@@ -207,31 +187,79 @@ pamState.firePamMessage(false)
 assertEqual(pamState.reachedCount, 1, 'a non-error PAM message marks the device reached')
 assertEqual(pamState.fingerprintRejectCount, 1, 'a non-error PAM message does not count as a rejection')
 
-// 2. lockIdleMonitor.onIsIdleChanged: a finger on the reader or a rejection's
-// moment holds the display, even though the hold stopped idleBlankTimer.
+// 2. lockIdleMonitor.onIsIdleChanged and idleBlankTimer.onTriggered: a finger
+// on the reader or a rejection's moment holds the display, even when input is
+// idle and even when the countdown fires during a hold.
+const idleBlankBlock = serviceQml.match(/Timer \{\s*id: idleBlankTimer[\s\S]*?\n  \}/)[0]
+const onBlankTriggeredBody = blockAfter(idleBlankBlock, 'onTriggered:')
 const idleState = {
+  Date,
   lockRequested: true,
   authenticatingPassword: false,
   fingerprintScanning: false,
   fingerprintRejected: false,
   get fingerprintHoldsDisplay() { return this.fingerprintScanning || this.fingerprintRejected },
   idleBlankTimer: makeTimer(),
+  lockIdleMonitor: { isIdle: true },
+  armedAt: Date.now(),
+  interval: 30000,
+  resumeMs: 120000,
+  armBlankTimer() {},
   blanks: 0,
   runBlank() { idleState.blanks += 1 }
 }
 idleState.root = idleState
-vm.runInNewContext(`function fireIdle(isIdle) {${onIsIdleBody}}`, idleState)
+vm.runInNewContext(
+  `function fireIdle(isIdle) {${onIsIdleBody}}\n` +
+  `function fireBlank() { armedAt = Date.now(); ${onBlankTriggeredBody} }`,
+  idleState
+)
 
 idleState.fingerprintScanning = true
 idleState.fireIdle(true)
 assertEqual(idleState.blanks, 0, 'the idle monitor does not blank while a finger is scanning')
+idleState.fireBlank()
+assertEqual(idleState.blanks, 0, 'the countdown firing under a finger does not blank')
 
 idleState.fingerprintScanning = false
 idleState.fingerprintRejected = true
 idleState.fireIdle(true)
 assertEqual(idleState.blanks, 0, 'the idle monitor does not blank during a rejection')
+idleState.fireBlank()
+assertEqual(idleState.blanks, 0, 'the countdown firing during a rejection does not blank')
 
 idleState.fingerprintRejected = false
 idleState.fireIdle(true)
 assertEqual(idleState.blanks, 1, 'the idle monitor blanks once nothing holds the display')
+idleState.fireBlank()
+assertEqual(idleState.blanks, 2, 'the countdown firing with nothing holding it blanks')
 JS
+
+require_quickshell "lock fingerprint service test"
+
+# Both fixtures enable fingerprint monitoring while locked with an enrolled
+# reader, which spawns gdbus. Stub it before either runs so neither joins the
+# host's system bus or activates fprintd.
+qml_fixture_scratch
+cat >"$QML_FIXTURE_TMP/bin/gdbus" <<'SH'
+#!/bin/bash
+echo "Monitoring signals from all objects owned by net.reactivated.Fprint"
+while kill -0 "$PPID" 2>/dev/null; do sleep 0.2; done
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/gdbus"
+
+run_qml_fixture lock-fingerprint-service "fingerprint service handles enrollment, failures and recovery" Ui Commons
+
+# A new lock service asks fprintd-list about enrolment, and the scan fixture's
+# wiring check waits for that answer before it sends its stand-in line. Where
+# this machine's lock has fingerprint PAM, the real fprintd-list can take
+# longer than that wait to start the daemon, and an answer of no enrolment
+# landing late would settle the attempt under the check. A stub answers at
+# once, with an enrolment.
+cat >"$QML_FIXTURE_TMP/bin/fprintd-list" <<'SH'
+#!/bin/bash
+printf "Fingerprints for user %s on Stub:\n - #0: right-index-finger\n" "$1"
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/fprintd-list"
+
+run_qml_fixture lock-fingerprint-scan "fingerprint service shows the reader matching a finger" Ui Commons

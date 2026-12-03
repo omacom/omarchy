@@ -125,7 +125,7 @@ ShellRoot {
           // A reader matching a finger: the field says it is checking and the
           // icon breathes. The breath runs a few frames before it is stopped,
           // so its reset is checked on an icon it has really faded.
-          root.checkScan(view, indicator)
+          root.checkScan(component, view, indicator)
           return
         }
 
@@ -155,7 +155,7 @@ ShellRoot {
     return null
   }
 
-  function checkScan(view, indicator) {
+  function checkScan(component, view, indicator) {
     var pulse = findInData(indicator, "fingerprintPulse")
     var placeholder = findByObjectName(view, "passwordPlaceholder")
     root.assertTrue(pulse !== null && placeholder !== null, "the icon has its pulse and the field its prompt")
@@ -207,6 +207,7 @@ ShellRoot {
     if (dip) {
       view.fingerprintScanning = false
       view.fingerprintRejected = true
+      view.fingerprintRejectCount += 1
       if (coloredPalette) root.assertTrue(Qt.colorEqual(indicator.color, Commons.Color.lock.textError), "the icon turns red for a rejected finger")
       root.assertTrue(!dip.running, "the dip stays off with animations off")
       root.assertTrue(placeholder.text === prompt, "a rejection leaves the field's prompt alone")
@@ -216,6 +217,26 @@ ShellRoot {
     }
 
     Style.reduceMotion = false
+    // A LockView constructed with an existing reject count (subsequent lock or
+    // hotplugged monitor) must not fire a phantom dip before viewReady.
+    var preloaded = component.createObject(host, {
+      width: 800,
+      height: 600,
+      loadBackground: false,
+      fingerprintConfigured: true,
+      fingerprintRejected: true,
+      fingerprintRejectCount: 2
+    })
+    if (preloaded) {
+      var preloadedIndicator = findByObjectName(preloaded, "fingerprintIndicator")
+      var preloadedDip = findInData(preloadedIndicator, "fingerprintRejectDip")
+      root.assertTrue(preloadedDip !== null && !preloadedDip.running && preloadedIndicator.opacity === 1,
+        "constructing LockView with a non-zero reject count does not trigger a phantom dip")
+      preloaded.destroy()
+    } else {
+      root.fail("LockView failed to instantiate with preloaded reject count: " + component.errorString())
+    }
+
     root.assertTrue(pulse.running, "the icon pulses while the reader matches")
     scanView = view
     scanIndicator = indicator

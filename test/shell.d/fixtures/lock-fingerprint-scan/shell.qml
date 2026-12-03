@@ -32,16 +32,6 @@ ShellRoot {
     return null
   }
 
-  // The process that turns the displays off.
-  function blankProcess(service) {
-    var objects = service.data || []
-    for (var i = 0; i < objects.length; i++) {
-      var command = objects[i].command
-      if (command && String(command).indexOf("omarchy-brightness-display off") !== -1) return objects[i]
-    }
-    return null
-  }
-
   // The process that wakes the displays.
   function wakeProcess(service) {
     var objects = service.data || []
@@ -214,7 +204,7 @@ ShellRoot {
       service.applyFingerprintMonitorLine(root.presentLine)
       check(service.fingerprintRejected && service.fingerprintScanning, "the next finger landing starts its scan and keeps the rejection showing")
       service.resetAuthenticationState()
-      check(!service.fingerprintRejected && !rejectTimer.running, "an unlock's reset ends the rejection")
+      check(!service.fingerprintRejected && service.fingerprintRejectCount === 0 && !rejectTimer.running, "an unlock's reset ends the rejection and clears its count")
       service.fingerprintAuthenticating = true
       service.noteFingerprintRejected()
       service.pauseFingerprint()
@@ -263,27 +253,6 @@ ShellRoot {
         service.resetAuthenticationState()
         check(!blank.running, "a hold ending in an unlock arms nothing")
         blank.stop()
-
-        // The blank's trigger refuses while a finger holds the display, even
-        // when input restarted the countdown during the hold.
-        var blanker = blankProcess(service)
-        if (blanker) blanker.command = ["true"]
-        check(blanker !== null && blanker.command.length === 1 && blanker.command[0] === "true", "the blank's command is a stand-in before the trigger fires")
-        if (blanker && blanker.command[0] === "true") {
-          service.lockRequested = true
-          service.fingerprintAuthenticating = true
-          service.applyFingerprintMonitorLine(root.presentLine)
-          service.armBlankTimer()
-          blank.triggered()
-          check(!service.fingerprintPaused, "the countdown firing under a finger doesn't blank")
-          service.clearFingerprintScan()
-          service.armBlankTimer()
-          blank.triggered()
-          check(service.fingerprintPaused, "the countdown firing with nothing holding it blanks")
-          service.resumeFingerprint()
-          blank.stop()
-          service.lockRequested = false
-        }
       }
       service.lockRequested = false
     } finally {
