@@ -634,4 +634,7 @@ assert d["service"] == "running" and d["available"] is True, d
 PY
 grep -qx "$bt_start_cmd" "$BT_STATE_DIR/bt.log" || fail "bluetooth start starts bluetooth.service"
 grep -qx "systemctl --user start bt-agent.service" "$BT_STATE_DIR/bt.log" || fail "bluetooth start starts bt-agent.service"
-pass "bluetooth CLI start/stop manages bluetooth.service and status does not wake a stopped daemon"
+[[ -z $(bt_cli stop) ]] || fail "bluetooth stop is quiet without --json"
+[[ -z $(bt_cli start) ]] || fail "bluetooth start is quiet without --json"
+[[ -z $(bt_cli off) ]] || fail "bluetooth off is quiet without --json"
+pass "bluetooth CLI start/stop manages bluetooth.service, stays quiet without --json, and status does not wake a stopped daemon"

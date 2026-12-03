@@ -376,15 +376,11 @@ def cmd_connect(args: list[str], as_json: bool) -> int:
         run_cmd(["nmcli", "device", "connect", dev["device"]], check=True)
         chosen_iface = dev["device"]
 
-    updated = ethernet_devices()
-    if chosen_iface:
-        updated = [d for d in updated if d["device"] == chosen_iface] or updated
     if as_json:
+        updated = ethernet_devices()
+        if chosen_iface:
+            updated = [d for d in updated if d["device"] == chosen_iface] or updated
         print(json.dumps({"interfaces": updated}))
-    else:
-        for d in updated:
-            addr = f" ({d['ip']})" if d["ip"] else ""
-            print(f"Connected {d['device']}{addr}")
     return 0
 
 
@@ -395,11 +391,9 @@ def cmd_disconnect(args: list[str], as_json: bool) -> int:
     dev = pick_ethernet_device(pos[0] if pos else None)
     if dev["state"] not in IDLE_DEVICE_STATES:
         run_cmd(["nmcli", "device", "disconnect", dev["device"]], check=True)
-    updated = [d for d in ethernet_devices() if d["device"] == dev["device"]]
     if as_json:
+        updated = [d for d in ethernet_devices() if d["device"] == dev["device"]]
         print(json.dumps({"interfaces": updated}))
-    else:
-        print(f"Disconnected {dev['device']}")
     return 0
 
 
@@ -428,13 +422,11 @@ def cmd_dhcp(args: list[str], as_json: bool) -> int:
     if iface:
         up_cmd += ["ifname", iface]
     run_cmd(up_cmd, check=True)
-    updated = ethernet_devices()
-    if iface:
-        updated = [d for d in updated if d["device"] == iface] or updated
     if as_json:
+        updated = ethernet_devices()
+        if iface:
+            updated = [d for d in updated if d["device"] == iface] or updated
         print(json.dumps({"profile": prof["name"], "method": "auto", "interfaces": updated}))
-    else:
-        print(f"Switched '{prof['name']}' to DHCP")
     return 0
 
 
@@ -531,10 +523,10 @@ def cmd_static(args: list[str], as_json: bool) -> int:
         up_cmd += ["ifname", iface]
     run_cmd(up_cmd, check=True)
 
-    updated = ethernet_devices()
-    if iface:
-        updated = [d for d in updated if d["device"] == iface] or updated
     if as_json:
+        updated = ethernet_devices()
+        if iface:
+            updated = [d for d in updated if d["device"] == iface] or updated
         print(
             json.dumps(
                 {
@@ -547,8 +539,6 @@ def cmd_static(args: list[str], as_json: bool) -> int:
                 }
             )
         )
-    else:
-        print(f"Configured '{prof['name']}' with static IPv4 {iface_net} via {gw_ip}")
     return 0
 
 
@@ -566,9 +556,6 @@ def cmd_forget(args: list[str], as_json: bool) -> int:
         deleted.append({"name": p["name"], "uuid": p["uuid"]})
     if as_json:
         print(json.dumps({"forgotten": deleted}))
-    else:
-        for p in deleted:
-            print(f"Forgot Ethernet profile: {p['name']} ({p['uuid']})")
     return 0
 
 
