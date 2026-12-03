@@ -57,11 +57,18 @@ has_modules() {
 }
 
 installed_modules_ready() {
-  local kernel files
-  omarchy-pkg-present "${target_pkg[@]}" || return 1
+  local kernel prefix file
+  local -a owned
   for kernel in "${!target_pkg[@]}"; do
-    files=$(find "${kernel_dir[$kernel]}/extramodules" -maxdepth 1 -type f -print 2>/dev/null) || return 1
-    has_modules "${kernel_dir[$kernel]}/extramodules" "$files" || return 1
+    prefix=${kernel_dir[$kernel]}/extramodules
+    owned=()
+    for file in "$prefix"/nvidia*.ko*; do
+      [[ -f $file ]] || continue
+      if [[ $(pacman -Qoq -- "$file" 2>/dev/null) == "${target_pkg[$kernel]}" ]]; then
+        owned+=("$file")
+      fi
+    done
+    has_modules "$prefix" "$(printf '%s\n' "${owned[@]}")" || return 1
   done
 }
 
@@ -115,11 +122,15 @@ if omarchy-pkg-present nvidia-open-dkms || ! installed_modules_ready; then
   sudo pacman -S --asexplicit --noconfirm --ask 4 "${target[@]}"
 fi
 
-if ! installed_modules_ready; then
-  echo "The NVIDIA swap left an installed kernel without prebuilt modules" >&2
+if omarchy-pkg-present nvidia-open-dkms || ! installed_modules_ready; then
+  echo "The NVIDIA package swap is incomplete" >&2
   exit 1
 fi
 
+# A stopped transaction can leave package files in place before its depmod hook.
+for dir in "${kernel_dir[@]}"; do
+  sudo depmod "${dir##*/}"
+done
 sudo omarchy-boot-rebuild
 omarchy-state set reboot-required
 sudo rm -f "$pending"
