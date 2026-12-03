@@ -655,6 +655,9 @@
   "setup.security.fingerprint": {
     "label": "Fingerprint"
   },
+  "setup.security.face": {
+    "label": "Face Unlock"
+  },
   "setup.security.fido2": {
     "label": "Fido2"
   },
@@ -1147,6 +1150,9 @@
   },
   "remove.security.fingerprint": {
     "label": "Fingerprint"
+  },
+  "remove.security.face": {
+    "label": "Face Unlock"
   },
   "remove.security.fido2": {
     "label": "Fido2"

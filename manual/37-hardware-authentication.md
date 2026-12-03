@@ -12,6 +12,16 @@ When your laptop lid is closed, the fingerprint prompt is automatically skipped,
 
 You can remove the fingerprint authentication under _Remove > Security > Fingerprint_ in the Omarchy menu.
 
+### Face authentication
+
+Laptops with a compatible infrared camera can unlock the desktop with your face. Open _Setup > Security > Face Unlock_ in the Omarchy menu (`Super + Space`) to install Facelock and enroll your face for the lock screen.
+
+The lock screen tries one scan when you wake the display or resume from suspend. Press Enter with the password field empty to scan on demand. Typing your password or pressing Escape cancels the scan. Fingerprint unlock also remains available if you have enrolled a fingerprint.
+
+Some hybrid cameras advertise their RGB and infrared interfaces under the same name. The ThinkPad X1 Carbon Gen 10 with Luxvisions camera `30c9:0052` is one example. Use `sudo facelock devices` to identify the IR device, then match it to its interface-specific link with `ls -l /dev/v4l/by-path/`. Pass that link to `omarchy setup security face --camera=/dev/v4l/by-path/<ir-device>` to keep the same camera if Linux renumbers the video devices after a reboot.
+
+You can remove it under _Remove > Security > Face Unlock_.
+
 ### Fido2 authentication
 
 If you're using a Fido2 device, you can set it up for `sudo` authentication using _Setup > Security > Fido2_ in the Omarchy menu (`Super + Space`). It covers `sudo` and system authorization prompts, though, not unlocking your computer.
