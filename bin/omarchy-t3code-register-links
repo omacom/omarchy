@@ -16,14 +16,24 @@ if [[ ! -f $launcher ]] || ! grep -Fxq "TryExec=$appimage" "$launcher"; then
   exit 0
 fi
 
+tmp_files=()
+cleanup() {
+  ((${#tmp_files[@]})) && rm -f -- "${tmp_files[@]}" || true
+}
+trap cleanup EXIT
+
 # T3 Code writes this desktop ID on launch. Seed it if needed so deep links
 # also work before the first launch.
 if [[ ! -e $handler ]]; then
   entry=$(mktemp "$applications/.t3code-handler.XXXXXXXX")
-  trap 'rm -f -- "$entry"' EXIT
+  tmp_files+=("$entry")
   {
     printf '[Desktop Entry]\nType=Application\nNoDisplay=true\nTerminal=false\n'
-    sed -n '/^Name=/p; /^Exec=/p' "$launcher"
+    awk '
+      /^\[Desktop Entry\]$/ { in_entry = 1; next }
+      /^\[/ { in_entry = 0 }
+      in_entry && /^(Name|Exec)=/ { print }
+    ' "$launcher"
     printf 'Icon=t3code\nMimeType=%s;\n' "$scheme"
   } >"$entry"
   chmod 644 "$entry"
@@ -35,3 +45,43 @@ fi
 
 desktop-file-edit --remove-mime-type="$scheme" "$launcher"
 update-desktop-database "$applications"
+
+# Drop stale associations if the user previously picked t3code.desktop in a chooser.
+for list in \
+  "${XDG_CONFIG_HOME:-$HOME/.config}/hyprland-mimeapps.list" \
+  "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list" \
+  "$applications/mimeapps.list"; do
+  [[ -f $list ]] || continue
+  grep -Eq "^$scheme=(.*;)?t3code\.desktop(;|$)" "$list" || continue
+
+  updated=$(mktemp)
+  tmp_files+=("$updated")
+  awk -v scheme="$scheme" -v old_id="t3code.desktop" -v new_id="com.t3tools.T3Code.desktop" '
+    /^\[/ { section = $0; print; next }
+    index($0, scheme "=") == 1 && (section == "[Default Applications]" || section == "[Added Associations]") {
+      val = substr($0, length(scheme) + 2)
+      n = split(val, items, ";")
+      out = ""
+      delete seen
+      for (i = 1; i <= n; i++) {
+        item = items[i]
+        if (item == "") continue
+        if (item == old_id) {
+          if (section == "[Added Associations]") continue
+          item = new_id
+        }
+        if (!(item in seen)) {
+          seen[item] = 1
+          out = out item ";"
+        }
+      }
+      if (out != "") print scheme "=" out
+      next
+    }
+    { print }
+  ' "$list" >"$updated"
+
+  if ! cmp -s "$list" "$updated"; then
+    cat "$updated" >"$list"
+  fi
+done

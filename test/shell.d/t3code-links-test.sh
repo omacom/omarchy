@@ -29,6 +29,11 @@ Name=T3 Code
 Exec="$appimage" %U
 TryExec=$appimage
 MimeType=x-scheme-handler/t3code;x-scheme-handler/t3code-dev;
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec="$appimage" --new-window
 EOF
 }
 
@@ -41,6 +46,13 @@ write_launcher
   fail "The launcher retains the development link scheme"
 desktop-file-validate "$handler" "$launcher"
 pass "T3 Code links resolve before the first launch"
+
+# Running registration again is a safe no-op.
+"$registration"
+[[ $(xdg-mime query default x-scheme-handler/t3code) == com.t3tools.T3Code.desktop ]] ||
+  fail "T3 Code link registration is idempotent"
+desktop-file-validate "$handler" "$launcher"
+pass "T3 Code link registration is idempotent"
 
 # Simulate T3 Code registering its handler on launch, then an upgrade from
 # a launcher that still advertises both schemes.
@@ -75,3 +87,43 @@ then
   fail "T3 Code links no longer resolve to the AppImage after replacing the package"
 fi
 pass "T3 Code links resolve to the AppImage after replacing the package"
+
+# Stale mimeapps.list entries from previously choosing t3code.desktop are migrated
+# while preserving symlinks and unrelated entries.
+mimeapps_target="$tmp_dir/mimeapps.list"
+cat >"$mimeapps_target" <<EOF
+[Default Applications]
+x-scheme-handler/t3code=t3code.desktop
+text/plain=nvim.desktop
+
+[Added Associations]
+x-scheme-handler/t3code=t3code.desktop;
+text/plain=nvim.desktop;
+EOF
+ln -s "$mimeapps_target" "$XDG_CONFIG_HOME/mimeapps.list"
+"$registration"
+[[ -L $XDG_CONFIG_HOME/mimeapps.list ]] || fail "Symlinked mimeapps.list stays a symlink"
+[[ $(xdg-mime query default x-scheme-handler/t3code) == com.t3tools.T3Code.desktop ]] ||
+  fail "Stale mimeapps.list default migrates to com.t3tools.T3Code.desktop"
+if grep -Fqx $'\tt3code.desktop' <<<"$(gio mime x-scheme-handler/t3code)"; then
+  fail "Stale Added Associations entry for t3code.desktop is removed"
+fi
+grep -Fqx "text/plain=nvim.desktop" "$XDG_CONFIG_HOME/mimeapps.list" ||
+  fail "Unrelated mimeapps.list entries are preserved"
+pass "Stale mimeapps.list associations are repaired"
+
+# A launcher not installed by Omarchy is left untouched.
+rm -f "$handler"
+cat >"$launcher" <<EOF
+[Desktop Entry]
+Type=Application
+Name=T3 Code
+Exec=/usr/bin/t3code %U
+MimeType=x-scheme-handler/t3code;
+EOF
+cp "$launcher" "$tmp_dir/custom-launcher.desktop"
+"$registration"
+cmp "$launcher" "$tmp_dir/custom-launcher.desktop" ||
+  fail "Non-Omarchy launcher is left untouched"
+[[ ! -e $handler ]] || fail "No handler is seeded for a non-Omarchy launcher"
+pass "Non-Omarchy launcher is left untouched"
