@@ -151,8 +151,14 @@ hl.on("monitor.layout_changed", function()
   refit()
 end)
 
+-- Only while the console is on screen. A hidden one is refitted as it opens, by
+-- workspace.special_active. Rewriting its rule on every hop recalculates all
+-- monitors and scrolls a partly visible focused column into view.
 hl.on("monitor.focused", function()
-  refit()
+  local ws = hl.get_workspace(CONSOLE)
+  if ws and ws.visible then
+    refit()
+  end
 end)
 
 -- Special workspaces open on the monitor they are toggled on, not on whichever
