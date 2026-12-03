@@ -103,6 +103,22 @@ touch "${mode_file%/*}/light.mode"
 check_mode light 'theme_type = "unknown"' 'background = "#000000"'
 pass "unknown theme modes fall through to the next valid mode source"
 
+if [[ -r /usr/share/i18n/locales/tr_TR ]]; then
+  locale_dir="$test_tmp/locales"
+  mkdir -p "$locale_dir"
+  localedef -i tr_TR -f UTF-8 "$locale_dir/tr_TR.UTF-8" ||
+    fail "generate a private Turkish locale for the mode test"
+  [[ $(env LOCPATH="$locale_dir" LC_ALL=tr_TR.UTF-8 bash -c 'letter=I; printf %s "${letter,,}"') == "ı" ]] ||
+    fail "the private Turkish locale applies Turkish casing"
+  locale_colors="$locale_dir/colors.toml"
+  printf '%s\n' 'mode = "LIGHT"' 'background = "#000000"' >"$locale_colors"
+  [[ $(env LOCPATH="$locale_dir" LC_ALL=tr_TR.UTF-8 "$ROOT/bin/omarchy-theme-color" --file "$locale_colors" mode) == "light" ]] ||
+    fail "uppercase light resolves correctly in the Turkish locale"
+  pass "uppercase light resolves correctly in the Turkish locale"
+else
+  skip "Turkish locale definitions are unavailable"
+fi
+
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"
 

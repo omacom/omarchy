@@ -135,6 +135,7 @@ alias_theme_color() {
 
 resolve_theme_mode() {
   local declared bg_hex lum
+  local LC_ALL=C
 
   for declared in "${THEME_COLORS[mode]}" "${THEME_COLORS[theme_type]}"; do
     declared="${declared,,}"
