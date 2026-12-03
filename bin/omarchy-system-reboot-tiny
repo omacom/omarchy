@@ -33,6 +33,7 @@
 # reads only that, so checking a config with Hyprland --verify-config never
 # changes anything.
 
+config_home=${XDG_CONFIG_HOME:-$HOME/.config}
 state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
 armed=$state/tiny
 runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
@@ -71,6 +72,23 @@ skip_services() {
     mkdir -p "$dir"
     printf '[Unit]\nConditionPathExists=!%%t/omarchy-tiny\n' >"$dir/omarchy-tiny.conf"
   done
+
+  # On laptops with speaker tuning enabled, omarchy-speaker-tuning.service is
+  # wanted by graphical-session.target and Requires=pipewire.service, which
+  # would wake PipeWire right back up after stop_services. Replace its pull
+  # with Requisite=pipewire.service and have pipewire.service want it instead,
+  # so tuning stays parked at login and still starts when audio is first used.
+  local tuning_want=$config_home/systemd/user/graphical-session.target.wants/omarchy-speaker-tuning.service
+  if [[ -L $tuning_want || -e $tuning_want ]]; then
+    dir=$runtime_dir/systemd/user/omarchy-speaker-tuning.service.d
+    mkdir -p "$dir"
+    printf '[Unit]\nRequires=\nWants=\nRequisite=pipewire.service\n' >"$dir/omarchy-tiny.conf"
+
+    dir=$runtime_dir/systemd/user/pipewire.service.d
+    mkdir -p "$dir"
+    printf '[Unit]\nWants=omarchy-speaker-tuning.service\n' >"$dir/omarchy-tiny-speaker-tuning.conf"
+  fi
+
   systemctl --user daemon-reload
 }
 

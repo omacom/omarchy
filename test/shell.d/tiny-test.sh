@@ -18,7 +18,7 @@ chmod +x "$mock_bin"/*
 echo "root=/dev/mapper/root" >"$test_tmp/cmdline"
 
 tiny() {
-  LOG=$log XDG_STATE_HOME=$test_tmp/state XDG_RUNTIME_DIR=$test_tmp/run OMARCHY_TINY_CMDLINE=$test_tmp/cmdline \
+  LOG=$log XDG_CONFIG_HOME=$test_tmp/config XDG_STATE_HOME=$test_tmp/state XDG_RUNTIME_DIR=$test_tmp/run OMARCHY_TINY_CMDLINE=$test_tmp/cmdline \
     PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-reboot-tiny" "$@"
 }
 
@@ -34,11 +34,17 @@ pass "a login is the desktop while Tiny is off"
 tiny
 [[ -f $state/tiny ]] || fail "Tiny turns on"
 grep -qx "omarchy-system reboot" "$log" || fail "Tiny reboots into itself"
+mkdir -p "$test_tmp/config/systemd/user/graphical-session.target.wants"
+touch "$test_tmp/config/systemd/user/graphical-session.target.wants/omarchy-speaker-tuning.service"
 tiny take || fail "take succeeds while Tiny is on"
 for unit in app-@autostart.service bt-agent.service omarchy-clock-resync.timer omarchy-crash-watch.service omarchy-fcitx5.service omarchy-migrate-notify.service omarchy-sleep-lock.service; do
   grep -qx 'ConditionPathExists=!%t/omarchy-tiny' "$test_tmp/run/systemd/user/$unit.d/omarchy-tiny.conf" ||
     fail "Tiny keeps $unit off"
 done
+grep -qx 'Requisite=pipewire.service' "$test_tmp/run/systemd/user/omarchy-speaker-tuning.service.d/omarchy-tiny.conf" ||
+  fail "Tiny defers speaker tuning so graphical-session.target does not wake PipeWire"
+grep -qx 'Wants=omarchy-speaker-tuning.service' "$test_tmp/run/systemd/user/pipewire.service.d/omarchy-tiny-speaker-tuning.conf" ||
+  fail "Tiny starts speaker tuning when PipeWire wakes on first audio use"
 grep -qx "systemctl --user stop pipewire-pulse.service wireplumber.service pipewire.service" "$log" ||
   fail "Tiny stops PipeWire services while leaving sockets active" "$(cat "$log")"
 ! grep -q "pipewire.*\.socket" "$log" ||
