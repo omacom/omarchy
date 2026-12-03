@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized](../themes/solarized/preview.png)
+_Solarized_
+
 ### Icônes des applications
 
 Les icônes du lanceur d'applications et du dock sont dessinées aux couleurs de votre thème, elles changent donc avec lui. Elles proviennent d'un jeu d'icônes, que vous choisissez séparément du thème sous _Apparence > Icônes_, à partir d'aperçus de chaque jeu, de la même façon que vous choisissez un thème :

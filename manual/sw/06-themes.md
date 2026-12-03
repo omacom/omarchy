@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized](../themes/solarized/preview.png)
+_Solarized_
+
 ### Ikoni za programu
 
 Ikoni zilizo kwenye kizindua programu na doki huchorwa kwa rangi za mandhari yako, kwa hivyo hubadilika pamoja nayo. Hutoka kwenye seti ya ikoni, ambayo unaichagua kando na mandhari chini ya _Muonekano > Ikoni_, kutoka kwenye hakiki za kila seti, kwa njia ileile unavyochagua mandhari:

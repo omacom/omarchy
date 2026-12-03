@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized](../themes/solarized/preview.png)
+_Solarized_
+
 ### Ilova piktogrammalari
 
 Ilova ishga tushirgichi va dokdagi piktogrammalar mavzuingiz ranglarida chiziladi, shuning uchun ular u bilan birga o'zgaradi. Ular piktogrammalar to'plamidan olinadi, uni mavzudan alohida _Tashqi ko'rinish > Piktogrammalar_ ostida, har bir to'plamning oldindan ko'rishlaridan, xuddi mavzu tanlagandek tanlaysiz:

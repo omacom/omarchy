@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized](../themes/solarized/preview.png)
+_Solarized_
+
 ### Deilbhíní aipeanna
 
 Tarraingítear na deilbhíní sa tosaitheoir aipeanna agus sa duga i ndathanna do théama, mar sin athraíonn siad in éineacht leis. Tagann siad ó thacar deilbhíní, a roghnaíonn tú ar leithligh ón téama faoi _Appearance > Icons_, ó réamhamhairc ar gach tacar, ar an mbealach céanna a roghnaíonn tú téama:
