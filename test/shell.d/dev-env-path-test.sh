@@ -278,3 +278,99 @@ title_out=$(HOME="$home" TERM=xterm-256color XDG_CACHE_HOME="$init_cache" OMARCH
 [[ $title_out == $'\033]2;agy\007' ]] ||
   fail "interactive bash PS0 emits OSC 2 title for the running program" "$title_out"
 pass "interactive bash sets OSC 2 terminal title via PS0"
+
+# zoxide add runs asynchronously so directory changes do not block the prompt or leave shell jobs
+zoxide_async_bin="$tmpdir/zoxide-async-bin"
+zoxide_async_cache="$tmpdir/zoxide-async-cache"
+zoxide_add_log="$tmpdir/zoxide-add-log"
+zoxide_target="$tmpdir/zoxide-target"
+mkdir -p "$zoxide_async_bin" "$zoxide_target"
+cat >"$zoxide_async_bin/zoxide" <<'SH'
+#!/bin/bash
+if [[ $1 == "init" ]]; then
+  cat <<'EOF'
+function __zoxide_pwd() { \builtin pwd -L; }
+__zoxide_oldpwd="$(__zoxide_pwd)"
+function __zoxide_hook() {
+    \builtin local -r retval="$?"
+    \builtin local pwd_tmp
+    pwd_tmp="$(__zoxide_pwd)"
+    if [[ ${__zoxide_oldpwd} != "${pwd_tmp}" ]]; then
+        __zoxide_oldpwd="${pwd_tmp}"
+        if [[ -o history ]]; then
+            \command zoxide add -- "${__zoxide_oldpwd}"
+        fi
+    fi
+    return "${retval}"
+}
+EOF
+elif [[ $1 == "add" ]]; then
+  sleep 0.3
+  printf '%s\n' "$*" >"$OMARCHY_TEST_ZOXIDE_ADD_LOG"
+fi
+SH
+chmod +x "$zoxide_async_bin/zoxide"
+
+zoxide_async_res=$(HOME="$home" TERM=xterm-256color XDG_CACHE_HOME="$zoxide_async_cache" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_ZOXIDE_ADD_LOG="$zoxide_add_log" PATH="$zoxide_async_bin:/usr/bin" \
+  bash --norc -ic '
+    source "$OMARCHY_PATH/default/bash/init"
+    builtin cd "$1"
+    t0="${EPOCHREALTIME/[.,]/}"
+    __zoxide_hook
+    t1="${EPOCHREALTIME/[.,]/}"
+    printf "%d:%d\n" $(( (t1 - t0) / 1000 )) "$(jobs -p | wc -l)"
+  ' bash "$zoxide_target" 2>/dev/null)
+zoxide_ms="${zoxide_async_res%%:*}"
+zoxide_jobs="${zoxide_async_res#*:}"
+(( zoxide_ms < 200 && zoxide_jobs == 0 )) ||
+  fail "zoxide add hook runs asynchronously without blocking or registering a shell job" "$zoxide_async_res"
+for _ in {1..20}; do
+  [[ -s $zoxide_add_log ]] && break
+  sleep 0.05
+done
+[[ $(<"$zoxide_add_log") == "add -- $zoxide_target" ]] ||
+  fail "backgrounded zoxide add records the new directory" "$(cat "$zoxide_add_log" 2>/dev/null)"
+pass "zoxide add runs asynchronously without blocking the prompt"
+
+# _herdr_tab_name runs asynchronously when inside herdr, preserves $?, and leaves no shell jobs
+herdr_async_bin="$tmpdir/herdr-async-bin"
+herdr_state_home="$tmpdir/herdr-state"
+herdr_rename_log="$tmpdir/herdr-rename-log"
+herdr_target="$tmpdir/project-alpha"
+mkdir -p "$herdr_async_bin" "$herdr_target"
+cat >"$herdr_async_bin/herdr" <<'SH'
+#!/bin/bash
+if [[ $1 == "tab" && $2 == "get" ]]; then
+  sleep 0.3
+  printf '{"result":{"tab":{"label":"1"}}}\n'
+elif [[ $1 == "tab" && $2 == "rename" ]]; then
+  printf '%s:%s\n' "$3" "$4" >"$OMARCHY_TEST_HERDR_RENAME_LOG"
+fi
+SH
+chmod +x "$herdr_async_bin/herdr"
+
+herdr_async_res=$(HOME="$home" XDG_STATE_HOME="$herdr_state_home" HERDR_TAB_ID="w1:t1" \
+  OMARCHY_TEST_HERDR_RENAME_LOG="$herdr_rename_log" PATH="$herdr_async_bin:/usr/bin" \
+  bash --norc -ic '
+    source "$1/default/bash/fns/herdr"
+    builtin cd "$2"
+    t0="${EPOCHREALTIME/[.,]/}"
+    (exit 7)
+    _herdr_tab_name
+    rc=$?
+    t1="${EPOCHREALTIME/[.,]/}"
+    printf "%d:%d:%d\n" $(( (t1 - t0) / 1000 )) "$rc" "$(jobs -p | wc -l)"
+  ' bash "$ROOT" "$herdr_target" 2>/dev/null)
+IFS=: read -r herdr_ms herdr_rc herdr_jobs <<<"$herdr_async_res"
+(( herdr_ms < 200 && herdr_rc == 7 && herdr_jobs == 0 )) ||
+  fail "_herdr_tab_name runs asynchronously, preserves exit status, and leaves no shell jobs" "$herdr_async_res"
+for _ in {1..20}; do
+  [[ -s $herdr_rename_log ]] && break
+  sleep 0.05
+done
+[[ $(<"$herdr_rename_log") == "w1:t1:project-alpha" ]] ||
+  fail "backgrounded _herdr_tab_name renames the herdr tab" "$(cat "$herdr_rename_log" 2>/dev/null)"
+[[ $(<"$herdr_state_home/omarchy/herdr/tabs/w1:t1") == "project-alpha" ]] ||
+  fail "backgrounded _herdr_tab_name records the automatic tab name" "$(cat "$herdr_state_home/omarchy/herdr/tabs/w1:t1" 2>/dev/null)"
+pass "_herdr_tab_name runs asynchronously without blocking the prompt"
