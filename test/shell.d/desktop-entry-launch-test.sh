@@ -37,6 +37,7 @@ SH
 cat >"$mock_bin/sudo" <<'SH'
 #!/bin/bash
 printf 'sudo:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
+exit "${OMARCHY_TEST_SUDO_STATUS:-0}"
 SH
 
 cat >"$mock_bin/omarchy-launch-floating-terminal-with-presentation" <<'SH'
@@ -84,10 +85,17 @@ assert_detached_installer_launch omarchy-install-gaming-heroic heroic
 assert_detached_installer_launch omarchy-install-gaming-steam steam
 
 # Without this, Steam starts in a session that cannot open /dev/uinput until uinput loads or the machine reboots.
-expected_steam_log=$'pkg:steam\nsudo:modprobe uinput\nsudo:udevadm trigger --settle --sysname-match=uinput\nlaunch:uwsm-app -- gtk-launch steam'
-[[ $(<"$OMARCHY_TEST_LOG") == "$expected_steam_log" ]] ||
-  fail "Steam installer loads uinput and applies Steam's rule before launching Steam" "$(<"$OMARCHY_TEST_LOG")"
-pass "Steam installer loads uinput and applies Steam's rule before launching Steam"
+steam_steps=$(grep -E '^(sudo|launch):' "$OMARCHY_TEST_LOG")
+[[ $steam_steps == $'sudo:modprobe --use-blacklist uinput\nsudo:udevadm trigger --settle --sysname-match=uinput\nlaunch:uwsm-app -- gtk-launch steam' ]] ||
+  fail "Steam installer applies Steam's uinput rule before launching Steam" "$(<"$OMARCHY_TEST_LOG")"
+pass "Steam installer applies Steam's uinput rule before launching Steam"
+
+: >"$OMARCHY_TEST_LOG"
+OMARCHY_TEST_SUDO_STATUS=1 bash "$ROOT/bin/omarchy-install-gaming-steam" >/dev/null ||
+  fail "Steam installer finishes when uinput cannot be loaded" "$(<"$OMARCHY_TEST_LOG")"
+wait_for_launch "launch:uwsm-app -- gtk-launch steam" ||
+  fail "Steam installer still launches Steam when uinput cannot be loaded" "$(<"$OMARCHY_TEST_LOG")"
+pass "Steam installer still launches Steam when uinput cannot be loaded"
 
 bash "$ROOT/bin/omarchy-install-and-launch" "Example App" "alpha beta" "Disk Usage"
 presentation_command=$(<"$OMARCHY_TEST_PRESENTATION")

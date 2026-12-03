@@ -17,10 +17,11 @@ omarchy-install-gaming-gpu-lib32
 omarchy-pkg-add steam
 omarchy-lifecycle-dispatch post-install steam
 
-# Steam Input needs /dev/uinput to hand games a controller. Steam's udev rule
-# cannot reach that node until uinput loads, so load it and apply the rule now.
-sudo modprobe uinput
-sudo udevadm trigger --settle --sysname-match=uinput
+# Steam Input needs /dev/uinput, which Steam's udev rule cannot reach until uinput loads.
+# Best effort: the rule also applies at the next boot, so a failure never stops Steam.
+if sudo modprobe --use-blacklist uinput; then
+  sudo udevadm trigger --settle --sysname-match=uinput || true
+fi
 
 echo ""
 echo "Steam will start automatically now. This might take a while..."
