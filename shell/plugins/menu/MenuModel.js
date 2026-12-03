@@ -336,10 +336,17 @@ function isVisible(items, itemOrder, whenResults, entry, depth) {
   if (entry.kind !== "menu" && entry.kind !== "link") return true
   if (entry.provider) return true
 
+  var target = entry.kind === "link" ? entry.target : entry.id
+  // A link stands in for the menu it opens, and a provider-backed menu only
+  // loads its rows once it opens, so its child list is empty until then.
+  if (entry.kind === "link") {
+    var linked = item(items, target)
+    if (linked && linked.provider) return true
+  }
+
   var guard = depth || 0
   if (guard >= 32) return false
 
-  var target = entry.kind === "link" ? entry.target : entry.id
   var order = Array.isArray(itemOrder) ? itemOrder : []
   for (var i = 0; i < order.length; i++) {
     var child = item(items, order[i])

@@ -133,6 +133,12 @@ assert(!menu.isVisible(visibilityItems, visibilityOrder, { 'hardware.laptop': fa
 assert(menu.isVisible(visibilityItems, visibilityOrder, { 'hardware.laptop': true }, visibilityItems.hardware), 'menu shows a submenu with a visible child')
 assert(!menu.isVisible(visibilityItems, visibilityOrder, { 'nested.branch.leaf': false }, visibilityItems.nested), 'menu hides recursively empty submenus')
 assert(menu.isVisible(visibilityItems, visibilityOrder, {}, visibilityItems.dynamic), 'menu keeps provider-backed submenus visible')
+const dynamicJump = menu.normalizeItem('dynamic.jump', { label: 'Jump', target: 'dynamic' })
+const guardedDynamicJump = menu.normalizeItem('guarded.jump', { label: 'Jump', target: 'dynamic', when: 'has-dynamic' })
+const jumpItems = { ...visibilityItems, 'dynamic.jump': dynamicJump, 'guarded.jump': guardedDynamicJump }
+const jumpOrder = visibilityOrder.concat(['dynamic.jump', 'guarded.jump'])
+assert(menu.isVisible(jumpItems, jumpOrder, {}, dynamicJump), 'menu keeps a link to a provider-backed submenu visible')
+assert(!menu.isVisible(jumpItems, jumpOrder, { 'guarded.jump': false }, guardedDynamicJump), 'menu hides a link to a provider-backed submenu its when guard hid')
 
 // `disabled:` is the softer guard: the row stays listed and only loses the
 // cursor, which is how an already-installed app keeps its place in Install.
@@ -459,6 +465,7 @@ import json, runpy, sys
 print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.433 1 1 0 11.5.5')))
 `, path.join(root, 'bin/omarchy-dev-font')], { encoding: 'utf8' }))
 assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
+
 // A direct summon (`omarchy menu summon <alias>`) must not run an action row or
 // open a submenu that the menu's `when` guards have hidden. #15742
 const menuQml = fs.readFileSync(path.join(root, 'shell/plugins/menu/Menu.qml'), 'utf8')
@@ -471,7 +478,9 @@ const items = {
   vm: menu.normalizeItem('vm', { label: 'Virtualization', when: 'has-vm' }),
   'vm.apps': menu.normalizeItem('vm.apps', { label: 'Apps', action: 'list-vms' }),
   'jump': menu.normalizeItem('jump', { label: 'Jump', target: 'style' }),
-  'jump.hidden': menu.normalizeItem('jump.hidden', { label: 'Hidden jump', target: 'vm', when: 'recording-active' })
+  'jump.hidden': menu.normalizeItem('jump.hidden', { label: 'Hidden jump', target: 'vm', when: 'recording-active' }),
+  font: menu.normalizeItem('font', { label: 'Font', provider: 'fonts' }),
+  'jump.font': menu.normalizeItem('jump.font', { label: 'Font picker', target: 'font', when: 'has-font' })
 }
 const order = Object.keys(items)
 
@@ -667,6 +676,12 @@ function createHarness(initialWhen) {
   h.finishGuards(['jump.hidden:w:1', 'vm:w:1'])
   assertDeepEqual(h.openedMenus, ['vm'], 'link summon follows its target once refreshed guards become true')
   assertEqual(h.cancels(), 0, 'link summon does not cancel when refreshed guards become true')
+}
+
+{
+  const h = createHarness({ 'jump.font': true })
+  assertEqual(h.host.openRoute('jump.font'), 'ok', 'summon of a link to a provider-backed menu opens at once')
+  assertDeepEqual(h.openedMenus, ['font'], 'the link summon opens the provider-backed menu it points at')
 }
 
 {
