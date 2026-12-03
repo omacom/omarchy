@@ -260,6 +260,22 @@ class InputMethodTest(unittest.TestCase):
     with self.assertRaises(ValueError):
       setup.font_set(self.config, "XX")
 
+  def test_chosen_forms_cover_families_with_no_han(self):
+    setup.font_set(self.config, "SC")
+    font = (self.config / "fontconfig/conf.d/50-omarchy-input-method.conf").read_text()
+    mono = '<match target="pattern"><test name="genericfamily" compare="eq"><const>monospace</const></test><edit name="family" mode="append" binding="strong"><string>Noto Sans Mono CJK SC</string></edit></match>'
+    serif = '<match target="pattern"><test name="genericfamily" compare="eq"><const>serif</const></test><edit name="family" mode="append" binding="strong"><string>Noto Serif CJK SC</string></edit></match>'
+    sans = '<match target="pattern"><edit name="family" mode="append" binding="strong"><string>Noto Sans CJK SC</string></edit></match>'
+    self.assertIn(mono, font)
+    self.assertIn(serif, font)
+    self.assertIn(sans, font)
+    self.assertLess(font.index(mono), font.index(serif))
+    self.assertLess(font.index(serif), font.index(sans))
+    setup.font_set(self.config, None)
+    cleared = (self.config / "fontconfig/conf.d/50-omarchy-input-method.conf").read_text()
+    self.assertNotIn("CJK", cleared)
+    self.assertNotIn("genericfamily", cleared)
+
   def test_font_command_sets_seeds_and_clears_the_variant(self):
     font = self.config / "fontconfig/conf.d/50-omarchy-input-method.conf"
     def command(*args):

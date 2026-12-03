@@ -234,6 +234,14 @@ def font_set(config_home, variant):
     for family in families.split("|"):
       if variant:
         rules.append(f'<alias><family>{family}</family><accept><family>Noto {face} CJK {variant}</family></accept></alias>')
+  # Those aliases never match a family with no Han of its own, so that pattern
+  # takes Korean from 65-nonlatin. Append the chosen faces strongly: ahead of
+  # that weak list, behind a family the app named and 50-omarchy.conf's
+  # language rules, which are strong and load first.
+  if variant:
+    rules.append(f'<match target="pattern"><test name="genericfamily" compare="eq"><const>monospace</const></test><edit name="family" mode="append" binding="strong"><string>Noto Sans Mono CJK {variant}</string></edit></match>')
+    rules.append(f'<match target="pattern"><test name="genericfamily" compare="eq"><const>serif</const></test><edit name="family" mode="append" binding="strong"><string>Noto Serif CJK {variant}</string></edit></match>')
+    rules.append(f'<match target="pattern"><edit name="family" mode="append" binding="strong"><string>Noto Sans CJK {variant}</string></edit></match>')
   atomic_write(font_path(config_home), '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n<fontconfig>\n' + "\n".join(rules) + "\n</fontconfig>\n")
 
 
