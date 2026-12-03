@@ -135,7 +135,6 @@ omarchy-update
   ├─ automatically remove orphan packages and run log analysis
   ├─ clear the shell update indicator: the update just installed what it showed
   ├─ restart marked services and the shell
-  │    └─ check Apple Silicon graphics again so older updaters can repair them even if migrations deferred
   ├─ run the post-update hook, then update mise tools (a failed tool update
   │  warns and the update continues)
   ├─ update AUR packages (a failed AUR update warns and the update continues)

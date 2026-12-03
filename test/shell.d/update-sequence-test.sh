@@ -240,27 +240,3 @@ grep -q "update.hyprlandReboot" "$test_tmp/restart-prompts" ||
   fail "omarchy-update-restart offers a reboot when a later Hyprland PID runs a deleted binary" "$(cat "$test_tmp/restart-prompts")"
 pass "omarchy-update-restart checks every Hyprland PID for a deleted executable"
 
-cat >"$restart_bin/omarchy-update-apple-graphics" <<'SH'
-#!/bin/bash
-echo "graphics repair" >>"$RESTART_PROMPTS"
-exit 17
-SH
-chmod +x "$restart_bin/omarchy-update-apple-graphics"
-
-for mode in all --services-only; do
-  : >"$test_tmp/restart-prompts"
-  restart_status=0
-  OMARCHY_UPDATE_LOGGED=1 RESTART_PROMPTS="$test_tmp/restart-prompts" PATH="$restart_bin:$ROOT/bin:$PATH" \
-    "$ROOT/bin/omarchy-update-restart" "$mode" >/dev/null || restart_status=$?
-  (( restart_status == 17 )) && [[ $(cat "$test_tmp/restart-prompts") == "graphics repair" ]] ||
-    fail "omarchy-update-restart $mode stops when the legacy updater cannot repair graphics"
-done
-pass "both legacy updater restart paths stop after a failed graphics repair"
-
-: >"$test_tmp/restart-prompts"
-OMARCHY_UPDATE_LOGGED=1 HOME="$restart_home" OMARCHY_KERNEL_MODULES_PATH="$test_tmp/modules" \
-  RESTART_PROMPTS="$test_tmp/restart-prompts" PATH="$restart_bin:$ROOT/bin:$PATH" \
-  "$ROOT/bin/omarchy-update-restart" --reboot-only >/dev/null ||
-  fail "the reboot-only phase remains unprivileged"
-! grep -qx 'graphics repair' "$test_tmp/restart-prompts" ||
-  fail "the reboot-only phase must not try to repair graphics"
