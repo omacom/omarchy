@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle redrawing the icon set's own apps in the theme's colors too
+
+omarchy-toggle icons-auto-all
+
+if omarchy-toggle-enabled icons-auto-all; then
+  omarchy-notification-send -g 󰠱 "$(omarchy-i18n iconsAutoAll.enabled)"
+else
+  omarchy-notification-send -g 󰠱 "$(omarchy-i18n iconsAutoAll.disabled)"
+fi
+
+# Drawn again so the change shows: the set's apps from their own logos, or
+# back to the set's drawings. With icons-auto off this draws the set alone.
+omarchy-theme-set-icons
