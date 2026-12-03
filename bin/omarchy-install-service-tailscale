@@ -3,6 +3,8 @@
 # omarchy:summary=Install the Tailscale mesh VPN service and a web app for the Tailscale Admin Console.
 # omarchy:requires-sudo=true
 
+user=$(id -un) || exit 1
+
 echo -e "\nInstalling Tailscale..."
 omarchy-pkg-add tailscale
 
@@ -10,8 +12,8 @@ echo -e "\nStarting Tailscale..."
 sudo systemctl enable --now tailscaled.service
 sudo tailscale up --accept-routes
 
-echo -e "\nAllowing $USER to manage Tailscale..."
-sudo tailscale set --operator="$USER"
+echo -e "\nAllowing $user to manage Tailscale..."
+sudo tailscale set --operator="$user"
 
 echo -e "\nReceiving Taildrop files in $HOME/Downloads..."
 systemctl --user enable --now omarchy-tailscale-receive.service
