@@ -1,0 +1,48 @@
+# omarchy-settings ships the same files on every architecture when its source
+# has this file: the recipe stops leaving drop-ins out of the aarch64 package.
+# Each platform-specific file below, by its path in this source, takes its
+# decision at runtime instead.
+#
+# etc/mkinitcpio.conf.d/00-omarchy-hooks.conf
+#   Sets each platform's HOOKS baseline (omarchy-hw-platform), and leaves alone
+#   a Mac whose own mkinitcpio.conf carries asahi or busybox encrypt.
+# etc/mkinitcpio.conf.d/omarchy_hooks.conf
+#   Only filters kms for NVIDIA and handles the vconsole hooks, from the
+#   machine's own devices and configuration.
+# etc/mkinitcpio.conf.d/thunderbolt_module.conf
+#   Adds thunderbolt to MODULES only where modinfo finds it as a loadable module.
+# etc/limine-entry-tool.d/, default/limine/
+#   Read only where Limine and its entry tool are installed.
+# etc/systemd/oomd.conf.d/, default/systemd/user/app.slice.d/10-oomd.conf
+#   Inert unless systemd-oomd runs (install/config/enable-services.sh,
+#   migration 1785424256).
+# default/systemd/zram-generator.conf.d/90-omarchy.conf,
+# etc/sysctl.d/99-omarchy-sysctl.conf, etc/tmpfiles.d/omarchy-zswap.conf
+#   Swap on zram everywhere: the installer provides zram-generator on x86_64,
+#   install/omarchy-aarch64.packages on aarch64.
+# etc/modprobe.d/omarchy-usb-autosuspend.conf
+#   Applies where usbcore is a module; a kernel that builds it in ignores it.
+# etc/tmpfiles.d/omarchy-intel-hwp-boost.conf
+#   Writes only when /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost
+#   exists; systemd-tmpfiles treats it as a no-op on AMD, ARM, and non-HWP CPUs.
+# etc/intel_lpmd/omarchy-mtl.xml
+#   Static Meteor Lake WLT Proxy profile; inert unless intel_lpmd.service's
+#   Meteor Lake drop-in passes it via -c.
+# etc/sysctl.d/99-omarchy-nmi-watchdog.conf
+#   Uses a leading "-" so systemd-sysctl ignores it cleanly on architectures
+#   without CONFIG_HARDLOCKUP_DETECTOR (/proc/sys/kernel/nmi_watchdog).
+# etc/tmpfiles.d/omarchy-power-profiles.conf
+#   Seeds battery_aware=false before power-profiles-daemon starts; applies on
+#   every platform that ships power-profiles-daemon.
+# etc/tmpfiles.d/omarchy-thp.conf
+#   Writes only when /sys/kernel/mm/transparent_hugepage/enabled and
+#   khugepaged/defrag exist; systemd-tmpfiles ignores them cleanly on kernels
+#   built without THP.
+# etc/sysctl.d/99-omarchy-desktop.conf
+#   Desktop VM and networking defaults shared across platforms; uses a leading
+#   "-" on kernel.split_lock_mitigate so systemd-sysctl ignores it cleanly on
+#   aarch64 and x86 CPUs without split-lock detection.
+# etc/udev/rules.d/60-omarchy-nvme-tuning.rules
+#   Matches APST-capable NVMe controllers only (SUBSYSTEM=="nvme",
+#   KERNEL=="nvme[0-9]*", TEST=="power/pm_qos_latency_tolerance_us"); inert on
+#   machines without APST-capable NVMe storage.
