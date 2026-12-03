@@ -70,6 +70,14 @@ if [[ ! $max_power_uw =~ ^[0-9]+$ ]] || (( max_power_uw <= 0 )); then
   exit 0
 fi
 
+# Read the power source while holding the lock so a delayed invocation cannot
+# overwrite a newer plug or unplug event with stale limits.
+lock_dir=$(dirname "$lock_file")
+if [[ -d $lock_dir && -w $lock_dir ]]; then
+  exec 9>"$lock_file"
+  flock -w 5 9
+fi
+
 on_ac=0
 shopt -s nullglob
 for supply in "$power_supply_path"/*; do
@@ -120,11 +128,5 @@ apply_limits() {
     printf '1\n' >"$enabled_file"
   fi
 }
-
-lock_dir=$(dirname "$lock_file")
-if [[ -d $lock_dir && -w $lock_dir ]]; then
-  exec 9>"$lock_file"
-  flock -w 5 9
-fi
 
 apply_limits

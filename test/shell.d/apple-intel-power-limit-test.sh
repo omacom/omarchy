@@ -4,6 +4,8 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+require_platform_fixtures "the Apple Intel power-limit tests"
+
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
@@ -163,3 +165,15 @@ out_t2="$test_tmp/install-t2"
 run_install_leaf "$test_tmp/t2-mac" "$out_t2"
 [[ ! -e $out_t2/udev/99-omarchy-apple-intel-power-limit.rules ]] || fail "install leaf must skip T2 MacBook"
 pass "install leaf skips T2 MacBook"
+
+c="$test_tmp/unplug-during-lock"
+make_case "$c" "Apple Inc." "GenuineIntel" "28000000" "Mains" "1"
+mkdir "$c/bin"
+cat >"$c/bin/flock" <<'EOF'
+#!/bin/bash
+/usr/bin/flock "$@" || exit $?
+printf '0\n' >"$OMARCHY_POWER_SUPPLY_PATH/ADP1/online"
+EOF
+chmod +x "$c/bin/flock"
+PATH="$c/bin:$PATH" run_helper "$c"
+assert_limits "$c" "1" "15400000" "22400000" "1" "an unplug while taking the lock applies battery limits"
