@@ -86,11 +86,18 @@ function parseWpctlVolume(text) {
   return { volume: parseFloat(match[1]), muted: !!match[2] }
 }
 
+// A Bluetooth output: PipeWire names BlueZ sinks bluez_output.<address>.<profile>,
+// the prefix the volume keys already resolve as a hardware output.
+function isBluetoothOutput(name) {
+  return String(name || "").indexOf("bluez_output.") === 0
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     isShellLevelMeter: isShellLevelMeter,
     parsePlatformAudio: parsePlatformAudio,
     platformHidesNode: platformHidesNode,
-    parseWpctlVolume: parseWpctlVolume
+    parseWpctlVolume: parseWpctlVolume,
+    isBluetoothOutput: isBluetoothOutput
   }
 }

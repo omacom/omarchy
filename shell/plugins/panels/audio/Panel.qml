@@ -15,6 +15,7 @@ Panel {
   ipcTarget: "omarchy.audio"
 
   readonly property var sink: Pipewire.defaultAudioSink
+  readonly property bool outputIsBluetooth: !!sink && AudioNodes.isBluetoothOutput(sink.name)
   readonly property var source: Pipewire.defaultAudioSource
   readonly property var nodes: Pipewire.nodes ? Pipewire.nodes.values : []
   readonly property var mprisPlayers: Mpris.players ? Mpris.players.values : []
@@ -806,7 +807,18 @@ Panel {
               font.pixelSize: Style.font.display
               opacity: root.outputMuted ? 0.5 : 1.0
               anchors.left: parent.left
+              // The scroll area clips at its left edge, so make room for the
+              // part of the Bluetooth badge that hangs off the glyph.
+              anchors.leftMargin: heroBadge.visible ? Math.max(0, -heroBadge.x) : 0
               anchors.verticalCenter: parent.verticalCenter
+
+              BluetoothBadge {
+                id: heroBadge
+                glyph: heroIcon
+                visible: root.outputIsBluetooth
+                color: root.bar.foreground
+                ringColor: Commons.Color.popups.background
+              }
             }
 
             // Compact on/off switch on the trailing edge of the hero, and the
