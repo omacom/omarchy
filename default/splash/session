@@ -139,22 +139,53 @@ fi
 # The layouts, for the prompt's keyboard to switch between (ui/shell.qml).
 export OMARCHY_SPLASH_XKBLAYOUT="$layout" OMARCHY_SPLASH_XKBVARIANT="$(setting XKBVARIANT)"
 
-{
-  echo "input type:keyboard {"
-  if [ -n "$layout" ]; then
-    printf '  xkb_layout "%s"\n' "$layout"
-    for pair in model:XKBMODEL variant:XKBVARIANT options:XKBOPTIONS; do
-      value=$(setting "${pair#*:}")
-      [ -n "$value" ] && printf '  xkb_%s "%s"\n' "${pair%%:*}" "$value"
+# Map any touchscreen to the internal panel when one is connected, so an
+# external monitor (such as on an eGPU) does not stretch or misroute touch.
+internal_touch_output() {
+  local ifs=$IFS device connector name status
+  IFS=:
+  for device in $devices; do
+    for connector in /sys/class/drm/"${device##*/}"-*; do
+      [ -e "$connector/status" ] || continue
+      IFS= read -r status 2>/dev/null <"$connector/status" || continue
+      [ "$status" = connected ] || continue
+      name=${connector##*/"${device##*/}"-}
+      case $name in
+        eDP-* | DSI-* | LVDS-*)
+          IFS=$ifs
+          printf '%s\n' "$name"
+          return 0
+          ;;
+      esac
     done
-  fi
-  lit numlock && echo "  xkb_numlock enabled"
-  lit capslock && echo "  xkb_capslock enabled"
-  # The kernel's own autorepeat, which Plymouth's keys came from.
-  echo "  repeat_delay 250"
-  echo "  repeat_rate 30"
-  echo "}"
-} >"$run/input.conf"
+  done
+  IFS=$ifs
+  return 1
+}
+
+write_input_conf() {
+  local touch_output
+  touch_output=$(internal_touch_output || true)
+  {
+    echo "input type:keyboard {"
+    if [ -n "$layout" ]; then
+      printf '  xkb_layout "%s"\n' "$layout"
+      for pair in model:XKBMODEL variant:XKBVARIANT options:XKBOPTIONS; do
+        value=$(setting "${pair#*:}")
+        [ -n "$value" ] && printf '  xkb_%s "%s"\n' "${pair%%:*}" "$value"
+      done
+    fi
+    lit numlock && echo "  xkb_numlock enabled"
+    lit capslock && echo "  xkb_capslock enabled"
+    # The kernel's own autorepeat, which Plymouth's keys came from.
+    echo "  repeat_delay 250"
+    echo "  repeat_rate 30"
+    echo "}"
+    if [ -n "$touch_output" ]; then
+      printf 'input type:touch map_to_output "%s"\n' "$touch_output"
+    fi
+  } >"$run/input.conf"
+}
 
 # wlroots hands each client its keymap through a POSIX shared memory file, and
 # the initramfs's /dev has no /dev/shm. stop unmounts it again.
@@ -244,6 +275,7 @@ write_output_conf() {
 # Quickshell picks up the pending request. Escape ($run/dismissed) and stop
 # ($run/stopping) end it for good.
 while :; do
+  write_input_conf
   write_output_conf
   seatd-launch -- sway $debug --config /usr/lib/omarchy-splash/sway.conf
   status=$?

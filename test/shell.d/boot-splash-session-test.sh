@@ -335,3 +335,59 @@ for gone_at in 0 1; do
   [[ $result == "$gone_at" ]] || fail "the wait for a GPU ends once the session's /run is gone" "got: $result"
 done
 pass "the wait for a GPU ends once the session's /run is gone"
+
+# internal_touch_output picks a connected internal panel (eDP/DSI/LVDS) on a
+# card in $devices, and write_input_conf writes the keyboard block plus any
+# touch mapping (clearing stale rules when no internal panel is connected).
+touch_drm=$test_tmp/touch-drm
+touch_run=$test_tmp/touch-run
+mkdir -p "$touch_drm/card1-DP-3" "$touch_drm/card2-eDP-1" "$touch_drm/card3-eDP-1" "$touch_run"
+printf 'connected\n' >"$touch_drm/card1-DP-3/status"
+printf 'connected\n' >"$touch_drm/card2-eDP-1/status"
+printf 'connected\n' >"$touch_drm/card3-eDP-1/status"
+sed -n '/^internal_touch_output()/,/^}/p; /^write_input_conf()/,/^}/p' "$ROOT/default/splash/session" |
+  sed "s|/sys/class/drm|$touch_drm|g" >"$test_tmp/touch-output.sh"
+grep -qF "$touch_drm/" "$test_tmp/touch-output.sh" ||
+  fail "internal_touch_output reads its DRM cards from the fixture"
+
+run_write_input_conf() {
+  sh -c '
+    run="$1" devices="$2" layout="us"
+    setting() { :; }
+    lit() { return 1; }
+    . "$3"
+    write_input_conf
+  ' sh "$touch_run" "$1" "$test_tmp/touch-output.sh"
+}
+
+expected_keyboard=$'input type:keyboard {\n  xkb_layout "us"\n  repeat_delay 250\n  repeat_rate 30\n}'
+run_write_input_conf "/dev/dri/card1:/dev/dri/card2"
+[[ $(cat "$touch_run/input.conf") == "$expected_keyboard"$'\n''input type:touch map_to_output "eDP-1"' ]] ||
+  fail "write_input_conf writes keyboard config and maps touch to connected internal panel" "got: $(cat "$touch_run/input.conf")"
+
+# Disconnecting the internal panel on $devices omits the touch rule (even if an
+# off-device card has a connected eDP) and clears any previous touch rule.
+printf 'disconnected\n' >"$touch_drm/card2-eDP-1/status"
+run_write_input_conf "/dev/dri/card1:/dev/dri/card2"
+[[ $(cat "$touch_run/input.conf") == "$expected_keyboard" ]] ||
+  fail "write_input_conf omits touch mapping and clears stale rule when no on-device internal panel is connected" "got: $(cat "$touch_run/input.conf")"
+
+# Disconnected eDP and non-internal connectors (DP-1, Unknown-1) are ignored,
+# while connected DSI-1 and LVDS-1 are accepted.
+if result=$(sh -c 'devices="/dev/dri/card1:/dev/dri/card2"; . "$1"; internal_touch_output' sh "$test_tmp/touch-output.sh"); then
+  fail "internal_touch_output returns non-zero when no internal panel is connected" "got: $result"
+fi
+mkdir -p "$touch_drm/card1-DP-1" "$touch_drm/card1-Unknown-1"
+printf 'connected\n' >"$touch_drm/card1-DP-1/status"
+printf 'connected\n' >"$touch_drm/card1-Unknown-1/status"
+if result=$(sh -c 'devices="/dev/dri/card1:/dev/dri/card2"; . "$1"; internal_touch_output' sh "$test_tmp/touch-output.sh"); then
+  fail "internal_touch_output ignores DP-1 and Unknown-1 connectors" "got: $result"
+fi
+for panel in DSI-1 LVDS-1; do
+  rm -rf "$touch_drm/card2-"*
+  mkdir -p "$touch_drm/card2-$panel"
+  printf 'connected\n' >"$touch_drm/card2-$panel/status"
+  result=$(sh -c 'devices="/dev/dri/card1:/dev/dri/card2"; . "$1"; internal_touch_output' sh "$test_tmp/touch-output.sh")
+  [[ $result == "$panel" ]] || fail "internal_touch_output accepts connected $panel" "got: $result"
+done
+pass "internal_touch_output maps touch only when an internal panel is connected"
