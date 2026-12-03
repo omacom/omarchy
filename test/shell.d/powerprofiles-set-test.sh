@@ -28,7 +28,9 @@ chmod +x "$tmp_dir/bin/powerprofilesctl"
 cat >"$tmp_dir/bin/busctl" <<'EOF'
 #!/bin/bash
 
-if [[ ${ON_BATTERY:-0} == "1" ]]; then
+if [[ ${BUSCTL_FAIL:-0} == "1" ]]; then
+  exit 1
+elif [[ ${ON_BATTERY:-0} == "1" ]]; then
   echo "b true"
 else
   echo "b false"
@@ -76,6 +78,43 @@ pass "power profile retains performance as AC default"
 "$ROOT/bin/omarchy-powerprofiles-init"
 [[ $(tail -n 1 "$tmp_dir/calls") == "power-saver" ]] || fail "init restores the autodetected preference"
 pass "power profile init restores the autodetected preference"
+
+mkdir -p "$tmp_dir/power_supply/macsmc-battery" "$tmp_dir/power_supply/macsmc-ac" "$tmp_dir/power_supply/tps6598x-source-psy-1-08"
+printf 'Battery\n' >"$tmp_dir/power_supply/macsmc-battery/type"
+printf '1\n' >"$tmp_dir/power_supply/macsmc-battery/present"
+printf 'System\n' >"$tmp_dir/power_supply/macsmc-battery/scope"
+printf 'Mains\n' >"$tmp_dir/power_supply/macsmc-ac/type"
+printf '0\n' >"$tmp_dir/power_supply/macsmc-ac/online"
+printf 'USB\n' >"$tmp_dir/power_supply/tps6598x-source-psy-1-08/type"
+printf '0\n' >"$tmp_dir/power_supply/tps6598x-source-psy-1-08/online"
+
+rm -f "$tmp_dir/state/battery"
+BUSCTL_FAIL=1 OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power_supply" "$ROOT/bin/omarchy-powerprofiles-set" autodetect
+[[ $(tail -n 1 "$tmp_dir/calls") == "balanced" ]] || fail "autodetect falls back to sysfs battery when UPower is unavailable"
+pass "autodetect falls back to sysfs battery when UPower is unavailable"
+
+"$ROOT/bin/omarchy-powerprofiles-set" ac balanced
+BUSCTL_FAIL=1 OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power_supply" "$ROOT/bin/omarchy-powerprofiles-set" autodetect power-saver
+[[ $(<"$tmp_dir/state/battery") == "power-saver" ]] || fail "autodetect sysfs fallback stores battery preference under battery"
+[[ $(<"$tmp_dir/state/ac") == "balanced" ]] || fail "autodetect sysfs fallback leaves AC preference intact"
+pass "autodetect sysfs fallback stores battery preference under battery"
+
+rm -f "$tmp_dir/state/ac"
+printf '1\n' >"$tmp_dir/power_supply/macsmc-ac/online"
+BUSCTL_FAIL=1 OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power_supply" "$ROOT/bin/omarchy-powerprofiles-set" autodetect
+[[ $(tail -n 1 "$tmp_dir/calls") == "performance" ]] || fail "autodetect sysfs fallback detects online AC"
+pass "autodetect sysfs fallback detects online AC"
+
+printf '0\n' >"$tmp_dir/power_supply/macsmc-ac/online"
+printf 'Device\n' >"$tmp_dir/power_supply/macsmc-battery/scope"
+BUSCTL_FAIL=1 OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power_supply" "$ROOT/bin/omarchy-powerprofiles-set" autodetect
+[[ $(tail -n 1 "$tmp_dir/calls") == "performance" ]] || fail "autodetect sysfs fallback treats a desktop without a system battery as AC"
+pass "autodetect sysfs fallback treats a desktop without a system battery as AC"
+
+printf 'System\n' >"$tmp_dir/power_supply/macsmc-battery/scope"
+ON_BATTERY=0 OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power_supply" "$ROOT/bin/omarchy-powerprofiles-set" autodetect
+[[ $(tail -n 1 "$tmp_dir/calls") == "performance" ]] || fail "autodetect keeps UPower authoritative when it answers"
+pass "autodetect keeps UPower authoritative when it answers"
 
 cat >"$tmp_dir/bin/loginctl" <<'EOF'
 #!/bin/bash
