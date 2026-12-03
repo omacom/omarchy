@@ -27,7 +27,7 @@ if grep -Fxq 'aur' <<<"$repos"; then
 fi
 if grep -Fxq 'omarchy' <<<"$repos"; then
   usage=$(pacman-conf --config "$pacman_conf" --repo omarchy Usage 2>/dev/null || true)
-  if [[ -n $usage ]] &&
+  if [[ -n $usage ]] && ! grep -Fxq 'All' <<<"$usage" &&
     { ! grep -Fxq 'Sync' <<<"$usage" || ! grep -Fxq 'Install' <<<"$usage" || ! grep -Fxq 'Upgrade' <<<"$usage"; }; then
     warnings+=("$(omarchy-i18n update.legacyMacUsage "$(tr '\n' ' ' <<<"$usage" | sed 's/ $//')")")
   fi

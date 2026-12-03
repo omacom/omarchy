@@ -49,7 +49,12 @@ TEST_APPLE=0 TEST_REPOS="omarchy omarchy-aarch64 aur" TEST_USAGE="Sync" run_chec
 [[ ! -s $test_tmp/err ]] || fail "non-Apple machine prints no legacy Mac warning" "$(cat "$test_tmp/err")"
 pass "non-Apple machines stay silent"
 
-# Clean official Apple Silicon Mac (including local file:// or custom HTTPS [aur]) stays silent.
+# Clean official Apple Silicon Mac (pacman-conf prints All for default/full Usage,
+# and accepts explicit Sync+Install+Upgrade and custom HTTPS [aur]) stays silent.
+TEST_APPLE=1 TEST_REPOS="omarchy core extra alarm" TEST_USAGE="All" run_check ||
+  fail "clean official Apple Silicon Mac with Usage = All exits 0"
+[[ ! -s $test_tmp/err ]] || fail "Usage = All from pacman-conf must not warn" "$(cat "$test_tmp/err")"
+
 TEST_APPLE=1 TEST_REPOS="omarchy core extra alarm aur" TEST_AUR_SERVER="https://pkg.example.com/aarch64" \
   TEST_USAGE="Sync Search Install Upgrade" run_check ||
   fail "clean official Apple Silicon Mac with custom HTTPS [aur] exits 0"
