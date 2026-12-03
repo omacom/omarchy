@@ -569,7 +569,7 @@
     "label": "Ladybird"
   },
   "setup.default.browser.prewarm": {
-    "label": "Prewarm Browser at Login"
+    "label": "Prewarm Browser"
   },
   "setup.default.dictation": {
     "label": "Dictation",
