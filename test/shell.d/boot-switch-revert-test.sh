@@ -25,14 +25,14 @@ run() {
   bash -c '
     set -euo pipefail
     source "$1/functions"
-    STORE=$1/store ESP=$1/esp BOOT=$1/esp PACMAN_HOOKS_DIR=$1/hooks INITCPIO=$1/initcpio EFIVARS=${EFI_LOG:-$1/efi.log}.vars LOADER_PATH="\\EFI\\systemd\\systemd-bootx64.efi" LOADER_LABEL="Omarchy Boot"
+    STORE=$1/store ESP=$1/esp BOOT=$1/esp BOOT_DEFAULTS=$2 EFI_ARCH=x64 PACMAN_HOOKS_DIR=$1/hooks INITCPIO=$1/initcpio EFIVARS=${EFI_LOG:-$1/efi.log}.vars LOADER_PATH="\\EFI\\systemd\\systemd-bootx64.efi" LOADER_LABEL="Omarchy Boot"
     SNAPSHOTS=$1/snapshots MACHINE_ID_FILE=$1/machine-id BOOT_ID_FILE=${BOOT_ID_FILE:-$1/boot-id} FALLBACK=EFI/BOOT/BOOTX64.EFI LOADER_SOURCE=$1/systemd-bootx64.efi
     mkdir -p "$STORE"
     # Never the machine'"'"'s own package manager or snapshots.
     pacman() { echo "pacman $* (not stubbed)" >&2; return 1; }
     snapper() { echo "snapper $* (not stubbed)" >&2; return 1; }
-    eval "$2"
-  ' _ "$test_tmp" "$1"
+    eval "$3"
+  ' _ "$test_tmp" "$ROOT/default/boot" "$1"
 }
 
 new_esp() {
@@ -127,6 +127,7 @@ ours='efivar_string() {
   findmnt() { [[ $* == *FSROOT* ]] && echo /@ || echo /dev/nvme0n1p2; }
   lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
   omarchy-boot-sync() { :; }
+  adopt_legacy() { :; }
 '
 mkdir -p "$test_tmp/bin"
 cat >"$test_tmp/bin/efibootmgr" <<'SH'
@@ -148,6 +149,7 @@ if [[ ${1:-} == --quiet ]]; then
 fi
 [[ -z ${EFI_FAIL:-} ]] || exit 1
 printf 'BootCurrent: %s\nBootOrder: %s\n' "${EFI_CURRENT:-0000}" "$(<"$EFI_LOG.order")"
+for n in ${EFI_ENTRIES:-0000 0001 0002 0003 0004 0005 0006 3E00}; do echo "Boot$n* entry $n"; done
 [[ ! -s $next ]] || printf 'BootNext: %s\n' "$(<"$next")"
 SH
 # The journal's boots ($BOOTS, --list-boots JSON) and units that failed ($FAILED).
@@ -186,7 +188,7 @@ pass "a trial boot from our ESP, loader and image promotes even when firmware re
 # On a Windows-first machine Limine went first for the trial; promotion gives
 # Windows its place back, with Omarchy Boot in Limine's, Limine behind it.
 EFI_CURRENT=0003 EFI_ORDER=0001,0004,0002,0003 confirm_with 'state_set phase trial; state_set loader_entry 0003
-  state_set boot_order 0004,0001,0002; state_set limine_entry 0001' || fail "confirm runs on a Windows-first trial"
+  state_set boot_order 0004,0001,0002; state_set limine_entry 0001; state_set limine_route 0001' || fail "confirm runs on a Windows-first trial"
 grep -qx -- "--quiet --bootorder 0004,0003,0001,0002" "$test_tmp/efi.log" ||
   fail "Windows goes back ahead, Omarchy Boot in Limine's place" "$(cat "$test_tmp/efi.log")"
 pass "promotion on a Windows-first machine puts Windows back first and Omarchy Boot where Limine was"
@@ -436,14 +438,14 @@ pass "register_trial puts Limine first and the trial entry once at the end of Bo
 # made for Limine right behind it; Windows ahead of Limine stays ahead.
 for promoted_case in \
   '0001,0002|0001|0001|0003,0001,0002' \
-  '0004,0002|0002|0005|0004,0003,0005,0002' \
-  '0005,0004,0002|0002|0005|0004,0003,0005,0002' \
-  '0004,0002|0000|0005|0003,0005,0004,0002'; do
+  '0004,0002|0002|0005|0003,0005,0004,0002' \
+  '0004,0005,0002|0002|0005|0004,0003,0005,0002' \
+  '0004,0005,0002|0004|0005|0004,0003,0005,0002'; do
   IFS="|" read -r orig_order current route expected_order <<<"$promoted_case"
   [[ $(run "state_set boot_order $orig_order; state_set limine_entry $current; state_set limine_route $route; promoted_order 0003") == "$expected_order" ]] ||
     fail "promotion from $orig_order started by $current, Limine's entry $route, is $expected_order"
 done
-pass "promotion puts Omarchy Boot where Limine was, its own entry right behind"
+pass "promotion puts Omarchy Boot where Limine's own entry was, never where a stale BootCurrent points"
 
 # revert takes the firmware back first, each write read back, and stops
 # before it removes anything when one doesn't hold.
@@ -595,3 +597,65 @@ touch "$entry"
 run 'state_set esp_backed_up 1; restore_esp; unwrite'
 [[ -e $entry ]] || fail "revert leaves a Limine entry the switch didn't write"
 pass "systemd-boot's menu starts Limine through an entry the switch owns"
+
+# A boot order the machine had before the switch is written without entries
+# the firmware no longer has.
+new_esp
+: >"$test_tmp/efi.log"
+rm -rf "$test_tmp/efi.log".*
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_ENTRIES="0001 0002" run 'set_order 0001,0009,0002' || fail "a boot order with a missing entry is written"
+grep -qx -- '--quiet --bootorder 0001,0002' "$test_tmp/efi.log" || fail "an entry the firmware dropped is left out" "$(cat "$test_tmp/efi.log")"
+pass "boot orders the switch writes leave out entries the firmware no longer has"
+
+# Revert deletes an entry it created only while it still starts the switch's
+# loader on this ESP: a number a firmware reset gave another loader stays.
+verbose='efibootmgr() {
+    echo "Boot0005* Omarchy Boot	HD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/\EFI\systemd\systemd-bootx64.efi"
+    echo "Boot0007* Other	HD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/\EFI\other\x.efi"
+  }
+  findmnt() { echo /dev/nvme0n1p2; }; lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }'
+run "$verbose"'
+  entry_starts 0005 "$LOADER_PATH" && ! entry_starts 0007 "$LOADER_PATH" && ! entry_starts 0005 ""' ||
+  fail "an entry counts as the switch's only while it starts the switch's loader"
+pass "revert deletes only entries that still start the switch's loaders"
+
+# Before any switch, a boot image in the switch's namespace is an earlier one's.
+new_esp
+touch "$test_tmp/esp/EFI/Linux/omarchy-$machine-linux-omarchy-old.efi"
+[[ $(run 'problems=(); esp_is_ours; echo ${#problems[@]}') == 1 ]] || fail "preflight refuses a boot image no switch on record wrote"
+[[ $(run 'state_set phase trial-failed; problems=(); esp_is_ours; echo ${#problems[@]}') == 0 ]] || fail "a retry knows its own images"
+pass "preflight refuses images in the switch's namespace that no switch on record wrote"
+
+# A switch an earlier version staged gets the guard, the Limine menu entry and
+# images rebuilt with them before its promotion counts, its own record of the
+# files it wrote carried over first; one that has them is left alone.
+new_esp
+mkdir -p "$test_tmp/hooks"
+touch "$test_tmp/hooks/95-omarchy-boot-trial.hook"
+run 'state_set phase trial; state_set created_cmdline ""
+  make_entries() { :; }; add_limine_menu_entry() { :; }
+  omarchy-boot-rebuild() { echo "$*" >"$STORE/rebuilt"; }
+  adopt_legacy' || fail "a legacy switch is adopted"
+[[ -f $test_tmp/initcpio/install/omarchy-boot-guard && $(<"$test_tmp/store/rebuilt") == --systemd-boot ]] &&
+  grep -q 95-omarchy-boot-trial.hook "$test_tmp/store/written" && grep -q omarchy-boot-guard "$test_tmp/store/written" ||
+  fail "the guard is installed, recorded beside the legacy files, and systemd-boot's images rebuilt" "$(cat "$test_tmp/store/written" 2>&1)"
+rm "$test_tmp/store/rebuilt"
+run 'omarchy-boot-rebuild() { echo "$*" >"$STORE/rebuilt"; }; adopt_legacy'
+[[ ! -e $test_tmp/store/rebuilt ]] || fail "a switch with the guard isn't adopted again"
+pass "a switch an earlier version staged is given the guard and the Limine entry"
+
+# packages-started from an earlier version was recorded before pacman ran:
+# revert goes ahead while Limine's packages are there with all their files.
+for intact in 1 0; do
+  new_esp
+  status=0
+  INTACT=$intact run 'state_set phase promoted; state_set final_step packages-started
+    live_root() { :; }; omarchy-pkg-present() { return 1; }; pacman() { ((INTACT)); }; restore_esp() { exit 3; }
+    revert' >/dev/null 2>&1 || status=$?
+  if ((intact)); then
+    ((status == 3)) || fail "revert goes ahead past packages-started with Limine whole" "exit=$status"
+  else
+    ((status == 1)) && [[ $(run 'state_get final_step') == packages-started ]] || fail "revert refuses while Limine's files are missing" "exit=$status"
+  fi
+done
+pass "revert past an earlier version's packages-started needs Limine's packages with every file"
