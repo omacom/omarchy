@@ -10,7 +10,8 @@
 # Raspberry Pi) or one that gives its memory to one job (a local model, a
 # build box, a kiosk). Hyprland keeps hyprctl, keybindings, real windows and
 # screenshots; the shell, autostarts, Xwayland and animations stay off, a
-# tiny background shows the logo and TINY, and a terminal opens at login.
+# tiny background shows the logo and TINY, a tiny status bar shows the
+# workspaces, clock and battery, and a terminal opens at login.
 # It lasts until `omarchy system reboot tiny off`.
 #
 # The shell is also the lock screen, the idle timer, the notification server,
