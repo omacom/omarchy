@@ -27,6 +27,7 @@ const LOCAL_MODELS_DIR = path.join(STATE_DIR, 'omarchy', 'agent-local');
 const LOCAL_STATUS_FILE = path.join(LOCAL_MODELS_DIR, 'status.json');
 const NETWORK_MODELS_FILE = path.join(LOCAL_MODELS_DIR, 'network.json');
 let networkRefreshInFlight = null;
+let lastNetworkModels = null;     // { data, at }
 const RUNTIME_DIR = process.env.XDG_RUNTIME_DIR || path.join(STATE_DIR, 'omarchy', 'run');
 const RUNTIME_FILE = path.join(RUNTIME_DIR, 'omarchy-game-vibes.json');
 fs.mkdirSync(RUNTIME_DIR, { recursive: true, mode: 0o700 });
@@ -174,12 +175,25 @@ function readLocalModelsStatus() {
   try { return JSON.parse(out); } catch { return null; }
 }
 
+function readCachedNetworkModels() {
+  const file = readJsonFile(NETWORK_MODELS_FILE);
+  const fileAt = Number(file?.updated_ms) || 0;
+  if (lastNetworkModels && (!file || lastNetworkModels.at >= fileAt)) return lastNetworkModels;
+  return file ? { data: file, at: fileAt } : null;
+}
+
 function readNetworkModelsStatusSync() {
-  const cached = readJsonFile(NETWORK_MODELS_FILE);
-  if (cached) return cached;
+  const cached = readCachedNetworkModels();
+  if (cached) return cached.data;
   const out = runOmarchy('omarchy-models', ['network', '--json'], 4000);
   if (!out) return null;
-  try { return JSON.parse(out); } catch { return null; }
+  try {
+    const parsed = JSON.parse(out);
+    lastNetworkModels = { data: parsed, at: Math.max(Date.now(), Number(parsed?.updated_ms) || 0) };
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 function fetchNetworkModelsStatus() {
@@ -187,9 +201,13 @@ function fetchNetworkModelsStatus() {
     networkRefreshInFlight = new Promise(resolve => {
       execFile(path.join(OMARCHY_BIN, 'omarchy-models'), ['network', '--json'], { timeout: 6000 }, (err, stdout) => {
         if (!err && stdout) {
-          try { return resolve(JSON.parse(stdout)); } catch {}
+          try {
+            const parsed = JSON.parse(stdout);
+            lastNetworkModels = { data: parsed, at: Math.max(Date.now(), Number(parsed?.updated_ms) || 0) };
+            return resolve(parsed);
+          } catch {}
         }
-        resolve(readJsonFile(NETWORK_MODELS_FILE));
+        resolve(readCachedNetworkModels()?.data || null);
       });
     }).finally(() => { networkRefreshInFlight = null; });
   }
@@ -351,17 +369,16 @@ function fetchModelsForAgent(agent) {
     return Promise.resolve([]);
   }
   if (agent === 'local') {
-    const cached = readJsonFile(NETWORK_MODELS_FILE);
+    const cached = readCachedNetworkModels();
     if (cached) {
-      const ageMs = Date.now() - (Number(cached.updated_ms) || 0);
-      if (ageMs > 20000) {
-        const before = JSON.stringify(extractNetworkTextModels(cached).map(m => m.id));
+      if (Date.now() - cached.at > 20000) {
+        const key = net => JSON.stringify(extractNetworkTextModels(net).map(({ id, label }) => [id, label]));
+        const before = key(cached.data);
         fetchNetworkModelsStatus().then(fresh => {
-          const after = JSON.stringify(extractNetworkTextModels(fresh).map(m => m.id));
-          if (after !== before) broadcast({ type: 'models:changed', agent: 'local' });
+          if (key(fresh) !== before) broadcast({ type: 'models:changed', agent: 'local' });
         }).catch(() => {});
       }
-      return Promise.resolve(readLocalTextModels(cached));
+      return Promise.resolve(readLocalTextModels(cached.data));
     }
     return fetchNetworkModelsStatus().then(network => readLocalTextModels(network));
   }
