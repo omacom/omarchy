@@ -18,9 +18,10 @@ trap cleanup EXIT
 # Keep signals inside this test, including if the command regresses to killall.
 test_pid=$$
 pgrep() { command pgrep --parent "$test_pid" "$@"; }
+pkill() { command pkill --parent "$test_pid" "$@"; }
 killall() { return 1; }
 export test_pid
-export -f pgrep killall
+export -f pgrep pkill killall
 
 output=$("$ROOT/bin/omarchy-restart-opencode" 2>&1) || fail "an idle reload succeeds" "$output"
 [[ -z $output ]] || fail "an idle reload is silent" "$output"
