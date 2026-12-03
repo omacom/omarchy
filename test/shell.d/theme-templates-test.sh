@@ -389,6 +389,11 @@ auto toggle icons-auto-all on
 auto icons-auto
 [[ -f $home/.local/state/omarchy/icons-auto/omawrite.svg.tpl && $(<"$state/icons/omawrite.svg") == *"Drawn by omarchy-theme-icon-auto"* ]] || fail "with icons-auto-all on, the set's own drawing of an installed app is drawn the same way"
 [[ ! -e $home/.local/state/omarchy/icons-auto/plain.svg.tpl && $(<"$state/icons/plain.svg") != *"Drawn by omarchy-theme-icon-auto"* ]] || fail "with icons-auto-all on, a drawing of the user's own stays"
+# An app the set draws that ships a logo of its own is drawn from that logo.
+cp "$logo_dir/omarchy-test-logo.png" "$logo_dir/omawrite.png"
+auto icons-auto
+[[ $(<"$home/.local/state/omarchy/icons-auto/omawrite.from") != *"/icons/papercraft/"* ]] || fail "with icons-auto-all on, an app's own logo is drawn before the set's drawing of it"
+rm "$logo_dir/omawrite.png"
 auto toggle icons-auto-all off
 auto icons-auto
 [[ ! -e $home/.local/state/omarchy/icons-auto/omawrite.svg.tpl && $(<"$state/icons/omawrite.svg") != *"Drawn by omarchy-theme-icon-auto"* ]] || fail "turning icons-auto-all off brings the set's drawing back"

@@ -29,7 +29,7 @@ AUTO="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/icons-auto"
 ORIGINALS="$AUTO/originals"
 # Raised when omarchy-theme-icon-auto draws differently, so every template is
 # made again.
-DRAWING=2
+DRAWING=8
 LINKS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 DRAW=true
 [[ ${1:-} == "--no-draw" ]] && DRAW=false
@@ -128,9 +128,10 @@ for dir in "$OMARCHY_PATH/icons/$SET" "$USER_SET"; do
   done
 done
 
-# With `omarchy toggle icons-auto-all` on as well, the set's own drawings of
-# the installed apps are drawn the same way, so every icon keeps to the same
-# two colors; a drawing of the user's own stays as they made it. A drawing is
+# With `omarchy toggle icons-auto-all` on as well, the apps the set draws are
+# drawn the same way too, from the app's own logo, or from the set's drawing
+# when the app ships none, so every icon keeps to the same two colors; a
+# drawing of the user's own stays as they made it. A set drawing is
 # read once in Tokyo Night's colors, the ones the sets are previewed in, with
 # its hard shadow in a color nothing else uses, which the reading leaves out.
 ALL=false
@@ -187,13 +188,25 @@ while read -r name; do
   if [[ -n ${in_set[$name]:-} ]]; then
     icon=${in_set[$name]}
     [[ $ALL == "true" && $icon != "$USER_SET"/* ]] || continue
-    stamp="$DRAWING $icon $(stat -Lc '%s %Y' -- "$icon" 2>/dev/null)"
+    # The app's own logo when it is three colors at most, so nothing of it is
+    # lost, as the set may draw an app as something else entirely; else the
+    # set's drawing, which keeps a many-colored logo's shape.
+    own=$(omarchy-theme-icon-auto --find "$name") || own=""
+    stamp="$DRAWING $own $icon $(stat -Lc '%s %Y' -- $own "$icon" 2>/dev/null | tr '\n' ' ')"
     if [[ -f $AUTO/$name.svg.tpl && $(cat "$AUTO/$name.source" 2>/dev/null) == "$stamp" ]]; then
       wanted[$name]=1
       continue
     fi
-    if drawing=$(set_drawing "$name" "$icon") &&
+    made=false
+    if [[ -n $own ]] && omarchy-theme-icon-auto --max-colors 3 "$name" "$AUTO/$name.svg.tpl"; then
+      made=true
+      printf '%s\n' "$own" >"$AUTO/$name.from"
+    elif drawing=$(set_drawing "$name" "$icon") &&
       omarchy-theme-icon-auto --source "$drawing" --drop "$SHADOW" "$name" "$AUTO/$name.svg.tpl"; then
+      made=true
+      printf '%s\n' "$icon" >"$AUTO/$name.from"
+    fi
+    if [[ $made == "true" ]]; then
       printf '%s\n' "$stamp" >"$AUTO/$name.source"
       wanted[$name]=1
       changed=true
@@ -239,7 +252,7 @@ for tpl in "$AUTO"/*.svg.tpl; do
   name=${tpl##*/}
   name=${name%.svg.tpl}
   if [[ -z ${wanted[$name]:-} ]]; then
-    rm -f "$tpl" "$AUTO/$name.source"
+    rm -f "$tpl" "$AUTO/$name.source" "$AUTO/$name.from"
     changed=true
   fi
 done

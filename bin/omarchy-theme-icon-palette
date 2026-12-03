@@ -23,6 +23,8 @@
 #   icon_accent    the one color beside icon_main in an icon made from an
 #                  app's logo: the mark, orange or red that stands apart
 #                  from icon_main, else icon_on_main
+#   icon_third     the small details of a logo of three colors: icon_on_main,
+#                  or icon_mark when the accent is already icon_on_main
 #   icon_red, icon_orange
 #                  the theme's own, or one drawn from the accent when the
 #                  theme has none
@@ -248,6 +250,12 @@ awk -F '\t' '
       if ((gap(c, role["icon_main"]) >= 60 && sat(c) >= 0.2 && sat(role["icon_main"]) >= 0.2) || ratio(c, role["icon_main"]) >= 1.6) { accent = c; break }
     }
     role["icon_accent"] = "icon_accent" in color && is_hex(color["icon_accent"]) ? color["icon_accent"] : accent
+
+    # A third color, for the small details of a logo of three: the dark that
+    # reads on the main color, or the mark when the accent is already that dark.
+    third = role["icon_on_main"]
+    if (role["icon_accent"] == role["icon_on_main"]) third = role["icon_mark"]
+    role["icon_third"] = "icon_third" in color && is_hex(color["icon_third"]) ? color["icon_third"] : third
 
     for (key in role) print key "\t" role[key]
   }
