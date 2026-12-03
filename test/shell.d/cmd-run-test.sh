@@ -60,11 +60,17 @@ if pid == 0:
 os.close(slave_fd)
 trigger = os.environ.get("TEST_SEND_AFTER", "").encode()
 reply = os.environ.get("TEST_SEND_INPUT", "").encode()
+pause_file = os.environ.get("TEST_PAUSE_READ_FILE", "")
+attached_file = os.environ.get("TEST_ATTACHED_FILE", "")
 sent = not bool(reply)
+attached_signaled = False
 captured = bytearray()
 deadline = time.monotonic() + 10.0
 
 while time.monotonic() < deadline:
+    if attached_signaled and pause_file and os.path.exists(pause_file):
+        time.sleep(0.02)
+        continue
     r, _, _ = select.select([master_fd], [], [], 0.2)
     if r:
         try:
@@ -74,6 +80,10 @@ while time.monotonic() < deadline:
         if not chunk:
             break
         captured.extend(chunk)
+        if not attached_signaled and attached_file:
+            with open(attached_file, "w", encoding="utf-8") as fh:
+                fh.write("attached\n")
+            attached_signaled = True
         if not sent and (not trigger or trigger in captured):
             os.write(master_fd, reply)
             sent = True
@@ -157,7 +167,7 @@ pass "output command opens terminal, replays stdout/stderr, and calls omarchy-sh
 # 3. Interactive prompt (including disabled echo like sudo) attaches live and forwards input without echoing secret.
 reset_logs
 TEST_SEND_AFTER="Pass:" TEST_SEND_INPUT=$'s3cr3t\r' \
-  run_cmd bash -c 'stty -echo; printf "Pass:"; IFS= read -r pw; stty echo; printf "\ngot=%s\n" "${#pw}"'
+  run_cmd --title=interactive bash -c 'stty -echo; printf "Pass:"; IFS= read -r pw; stty echo; printf "\ngot=%s\n" "${#pw}"'
 grep -Fq "got=6" "$tmp/term.out" || fail "interactive child received typed input" "$(<"$tmp/term.out")"
 ! grep -Fq "s3cr3t" "$tmp/term.out" || fail "raw attach preserves child stty -echo (secret must not echo)" "$(<"$tmp/term.out")"
 [[ $(<"$tmp/done.log") == "0" ]] || fail "interactive command finishes with omarchy-show-done 0" "$(<"$tmp/done.log")"
@@ -188,16 +198,61 @@ pass "clean alt-screen TUIs and Ctrl-C (130) skip omarchy-show-done"
 # 6. Terminal window size propagates to the child PTY.
 reset_logs
 TEST_TERM_ROWS=42 TEST_TERM_COLS=111 TEST_SEND_AFTER="ready" TEST_SEND_INPUT=$'\r' \
-  run_cmd bash -c 'printf "ready"; IFS= read -r _; stty size'
+  run_cmd --title=resize bash -c 'printf "ready"; IFS= read -r _; stty size'
 grep -Fq "42 111" "$tmp/term.out" || fail "child PTY inherits real terminal dimensions" "$(<"$tmp/term.out")"
 pass "real terminal dimensions propagate to the child PTY"
 
-# 7. Heavy output (>512 KB) applies backpressure cleanly without dropping bytes.
+# 7. Heavy output (>2 MiB) pauses PTY reads when the terminal falls behind, holding the writer back until the reader catches up.
 reset_logs
-run_cmd python3 -c 'import sys; sys.stdout.write("A" * (600 * 1024) + "\nEND_BURST\n")'
+pause_file=$tmp/pause-read
+attached_file=$tmp/attached
+progress_file=$tmp/progress
+: >"$pause_file"
+rm -f "$attached_file" "$progress_file"
+TEST_PAUSE_READ_FILE=$pause_file TEST_ATTACHED_FILE=$attached_file \
+  run_cmd --title=burst python3 -c '
+import os, sys, time
+
+def write_all(buf):
+    mv = memoryview(buf)
+    while mv:
+        n = os.write(1, mv)
+        mv = mv[n:]
+
+write_all(b"START\n")
+attached_path, progress_path = sys.argv[1], sys.argv[2]
+while not os.path.exists(attached_path):
+    time.sleep(0.01)
+
+chunk = b"A" * 16384
+total = 0
+for _ in range(128):
+    write_all(chunk)
+    total += len(chunk)
+    with open(progress_path, "w") as fh:
+        fh.write(str(total))
+write_all(b"\nEND_BURST\n")
+' "$attached_file" "$progress_file" &
+burst_pid=$!
+
+for (( i = 0; i < 200; i++ )); do
+  [[ -f $attached_file ]] && break
+  sleep 0.02
+done
+[[ -f $attached_file ]] || fail "mock terminal attached for burst test"
+
+# Give an unbounded supervisor plenty of time to drain all 2 MiB; with
+# backpressure the child must still be running and held back below 2 MiB.
+sleep 0.4
+kill -0 "$burst_pid" 2>/dev/null || fail "writer finished despite stalled reader (missing backpressure)"
+written=$(cat "$progress_file" 2>/dev/null || echo 0)
+(( written < 2097152 )) || fail "writer was not held back while reader was paused" "wrote $written bytes"
+
+rm -f "$pause_file"
+wait "$burst_pid" || fail "burst command exited cleanly after reader resumed"
 grep -Fq "END_BURST" "$tmp/term.out" || fail "heavy burst completes without dropping tail" "$(tail -c 200 "$tmp/term.out")"
 [[ $(<"$tmp/done.log") == "0" ]] || fail "heavy burst finishes cleanly" "$(<"$tmp/done.log")"
-pass "heavy output applies backpressure and delivers all output cleanly"
+pass "heavy output holds the writer back when the terminal falls behind and delivers all output once resumed"
 
 # 8. No stale socket directories left behind in XDG_RUNTIME_DIR.
 leftover=$(find "$runtime_dir" -mindepth 1 -maxdepth 1)

@@ -528,7 +528,7 @@ def run_attach(sock_path: str, title: str) -> int:
 
     old_termios = termios.tcgetattr(stdin_fd) if is_tty else None
     if is_tty:
-        tty.setraw(stdin_fd)
+        tty.setraw(stdin_fd, termios.TCSADRAIN)
         signal.signal(signal.SIGWINCH, on_winch)
 
     sel = selectors.DefaultSelector()
