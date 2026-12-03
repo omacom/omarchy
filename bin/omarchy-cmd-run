@@ -43,6 +43,8 @@ EXIT_STRUCT = struct.Struct("!iB")
 
 ALT_SCREEN_SEQ = (b"\x1b[?1049h", b"\x1b[?1047h", b"\x1b[?47h")
 MAX_PREATTACH_BUFFER = 4 * 1024 * 1024
+MAX_CLIENT_OUT_BUFFER = 256 * 1024
+CLIENT_OUT_LOW_WATER = 128 * 1024
 ATTACH_TIMEOUT_SECONDS = 15.0
 
 
@@ -191,10 +193,11 @@ def spawn_terminal(sock_path: str, title: str, env: dict[str, str]) -> None:
     )
 
 
-def drain_pty(master_fd: int) -> tuple[bytes, bool]:
+def drain_pty(master_fd: int, max_bytes: int = 65536) -> tuple[bytes, bool]:
     chunks: list[bytes] = []
+    total = 0
     eof = False
-    while True:
+    while not max_bytes or total < max_bytes:
         try:
             data = os.read(master_fd, 16384)
         except BlockingIOError:
@@ -208,6 +211,7 @@ def drain_pty(master_fd: int) -> tuple[bytes, bool]:
             eof = True
             break
         chunks.append(data)
+        total += len(data)
     return b"".join(chunks), eof
 
 
@@ -234,6 +238,7 @@ def run_supervisor(cmd: list[str], title: str) -> int:
     child_exit_code: int | None = None
     exit_sent = False
     master_open = True
+    master_read_paused = False
 
     def record_alt_screen(chunk: bytes) -> None:
         nonlocal alt_tail, used_alt_screen
@@ -257,10 +262,33 @@ def run_supervisor(cmd: list[str], title: str) -> int:
     def update_master_events() -> None:
         if not master_open:
             return
-        events = selectors.EVENT_READ
+        events = 0
+        if not master_read_paused:
+            events |= selectors.EVENT_READ
         if master_out:
             events |= selectors.EVENT_WRITE
-        sel.modify(master_fd, events, data="master")
+        if events:
+            try:
+                sel.modify(master_fd, events, data="master")
+            except KeyError:
+                sel.register(master_fd, events, data="master")
+        else:
+            try:
+                sel.unregister(master_fd)
+            except KeyError:
+                pass
+
+    def close_master() -> None:
+        nonlocal master_open, master_read_paused
+        if not master_open:
+            return
+        try:
+            sel.unregister(master_fd)
+        except KeyError:
+            pass
+        os.close(master_fd)
+        master_open = False
+        master_read_paused = False
 
     def open_terminal() -> None:
         nonlocal sock_dir, sock_path, server_sock, terminal_opened, terminal_spawned_at
@@ -280,12 +308,16 @@ def run_supervisor(cmd: list[str], title: str) -> int:
         spawn_terminal(sock_path, title, env)
 
     def queue_output(chunk: bytes) -> None:
+        nonlocal master_read_paused
         if not chunk:
             return
         record_alt_screen(chunk)
         if client_sock is not None:
             client_out.extend(pack_frame(MSG_DATA, chunk))
             update_client_events()
+            if not master_read_paused and len(client_out) >= MAX_CLIENT_OUT_BUFFER:
+                master_read_paused = True
+                update_master_events()
         else:
             replay_buf.extend(chunk)
             if len(replay_buf) > MAX_PREATTACH_BUFFER:
@@ -313,13 +345,11 @@ def run_supervisor(cmd: list[str], title: str) -> int:
             return
         child_exit_code = wait_status_to_code(status)
         if master_open:
-            tail, eof = drain_pty(master_fd)
+            tail, eof = drain_pty(master_fd, max_bytes=0)
             if tail:
                 queue_output(tail)
             if eof:
-                sel.unregister(master_fd)
-                os.close(master_fd)
-                master_open = False
+                close_master()
         if child_exit_code != 0:
             open_terminal()
         queue_exit_if_ready()
@@ -359,9 +389,7 @@ def run_supervisor(cmd: list[str], title: str) -> int:
                         if chunk:
                             queue_output(chunk)
                         if eof and master_open:
-                            sel.unregister(master_fd)
-                            os.close(master_fd)
-                            master_open = False
+                            close_master()
                     if (mask & selectors.EVENT_WRITE) and master_open and master_out:
                         try:
                             written = os.write(master_fd, master_out)
@@ -397,6 +425,9 @@ def run_supervisor(cmd: list[str], title: str) -> int:
                     if replay_buf:
                         client_out.extend(pack_frame(MSG_DATA, bytes(replay_buf)))
                         replay_buf.clear()
+                    if not master_read_paused and len(client_out) >= MAX_CLIENT_OUT_BUFFER:
+                        master_read_paused = True
+                        update_master_events()
                     queue_exit_if_ready()
                     update_client_events()
 
@@ -429,6 +460,9 @@ def run_supervisor(cmd: list[str], title: str) -> int:
                             pass
                         except OSError:
                             disconnected = True
+                        if master_read_paused and len(client_out) <= CLIENT_OUT_LOW_WATER:
+                            master_read_paused = False
+                            update_master_events()
                     if disconnected:
                         sel.unregister(client_sock)
                         client_sock.close()

@@ -26,6 +26,7 @@ import fcntl
 import os
 import pty
 import select
+import signal
 import struct
 import sys
 import termios
@@ -61,8 +62,9 @@ trigger = os.environ.get("TEST_SEND_AFTER", "").encode()
 reply = os.environ.get("TEST_SEND_INPUT", "").encode()
 sent = not bool(reply)
 captured = bytearray()
+deadline = time.monotonic() + 10.0
 
-while True:
+while time.monotonic() < deadline:
     r, _, _ = select.select([master_fd], [], [], 0.2)
     if r:
         try:
@@ -89,6 +91,12 @@ while True:
                 break
             captured.extend(chunk)
         break
+else:
+    try:
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+    except OSError:
+        pass
 
 os.close(master_fd)
 with open(os.environ["TEST_TERM_OUT"], "wb") as fh:
@@ -149,7 +157,7 @@ pass "output command opens terminal, replays stdout/stderr, and calls omarchy-sh
 # 3. Interactive prompt (including disabled echo like sudo) attaches live and forwards input without echoing secret.
 reset_logs
 TEST_SEND_AFTER="Pass:" TEST_SEND_INPUT=$'s3cr3t\r' \
-  run_cmd bash -c 'printf "Pass:"; stty -echo; IFS= read -r pw; stty echo; printf "\ngot=%s\n" "${#pw}"'
+  run_cmd bash -c 'stty -echo; printf "Pass:"; IFS= read -r pw; stty echo; printf "\ngot=%s\n" "${#pw}"'
 grep -Fq "got=6" "$tmp/term.out" || fail "interactive child received typed input" "$(<"$tmp/term.out")"
 ! grep -Fq "s3cr3t" "$tmp/term.out" || fail "raw attach preserves child stty -echo (secret must not echo)" "$(<"$tmp/term.out")"
 [[ $(<"$tmp/done.log") == "0" ]] || fail "interactive command finishes with omarchy-show-done 0" "$(<"$tmp/done.log")"
@@ -184,7 +192,14 @@ TEST_TERM_ROWS=42 TEST_TERM_COLS=111 TEST_SEND_AFTER="ready" TEST_SEND_INPUT=$'\
 grep -Fq "42 111" "$tmp/term.out" || fail "child PTY inherits real terminal dimensions" "$(<"$tmp/term.out")"
 pass "real terminal dimensions propagate to the child PTY"
 
-# 7. No stale socket directories left behind in XDG_RUNTIME_DIR.
+# 7. Heavy output (>512 KB) applies backpressure cleanly without dropping bytes.
+reset_logs
+run_cmd python3 -c 'import sys; sys.stdout.write("A" * (600 * 1024) + "\nEND_BURST\n")'
+grep -Fq "END_BURST" "$tmp/term.out" || fail "heavy burst completes without dropping tail" "$(tail -c 200 "$tmp/term.out")"
+[[ $(<"$tmp/done.log") == "0" ]] || fail "heavy burst finishes cleanly" "$(<"$tmp/done.log")"
+pass "heavy output applies backpressure and delivers all output cleanly"
+
+# 8. No stale socket directories left behind in XDG_RUNTIME_DIR.
 leftover=$(find "$runtime_dir" -mindepth 1 -maxdepth 1)
 [[ -z $leftover ]] || fail "runtime socket directory cleaned up" "$leftover"
 pass "temporary socket directories are cleaned up"
