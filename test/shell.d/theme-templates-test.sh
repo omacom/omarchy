@@ -365,6 +365,14 @@ auto icons-set Original
 [[ ! -e $logo && ! -L $apps/omarchy-test-logo.svg ]] || fail "the Original set shows the app's own icon"
 auto icons-set Papercraft
 [[ -f $logo ]] || fail "switching back to a set draws the app again"
+printf '[Desktop Entry]\nName=Plain\nIcon=plain\n' >"$appdata/applications/plain.desktop"
+auto toggle icons-auto-all on
+auto icons-auto
+[[ -f $home/.local/state/omarchy/icons-auto/omawrite.svg.tpl && $(<"$state/icons/omawrite.svg") == *"Drawn by omarchy-theme-icon-auto"* ]] || fail "with icons-auto-all on, the set's own drawing of an installed app is drawn the same way"
+[[ ! -e $home/.local/state/omarchy/icons-auto/plain.svg.tpl && $(<"$state/icons/plain.svg") != *"Drawn by omarchy-theme-icon-auto"* ]] || fail "with icons-auto-all on, a drawing of the user's own stays"
+auto toggle icons-auto-all off
+auto icons-auto
+[[ ! -e $home/.local/state/omarchy/icons-auto/omawrite.svg.tpl && $(<"$state/icons/omawrite.svg") != *"Drawn by omarchy-theme-icon-auto"* ]] || fail "turning icons-auto-all off brings the set's drawing back"
 auto toggle icons-auto off
 set_icons
 [[ ! -e $logo && ! -L $apps/omarchy-test-logo.svg ]] || fail "turning icons-auto off brings the app's own icon back"

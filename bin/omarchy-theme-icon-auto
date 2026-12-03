@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Draw an app's own icon as an icon set template in the theme's colors
-# omarchy:args=<icon-name> <out.svg.tpl> | --find <icon-name>
+# omarchy:args=[--source <file> [--drop <color>]] <icon-name> <out.svg.tpl> | --find <icon-name>
 # omarchy:hidden=true
 
 # An app the icon set has no drawing for still gets one in the theme's colors,
@@ -19,7 +19,10 @@
 # reading the logo again. omarchy-icons-auto decides which apps get one.
 #
 # The icon is the one the app ships in hicolor or pixmaps, never the icon set's
-# own drawing linked in over it. With --find, only its path is printed.
+# own drawing linked in over it. With --find, only its path is printed. With
+# --source, the drawing is read from that file instead, as omarchy-icons-auto
+# does for an icon of the set itself, and --drop takes one color out of it
+# (the set's own hard shadow, drawn in a color nothing else uses).
 
 set -o pipefail
 
@@ -81,17 +84,32 @@ if [[ ${1:-} == "--find" ]]; then
   exit
 fi
 
+SOURCE=""
+DROP=""
+while [[ ${1:-} == --* ]]; do
+  case $1 in
+    --source) SOURCE="${2:-}"; shift 2 ;;
+    --drop) DROP="${2:-}"; shift 2 ;;
+    *) break ;;
+  esac
+done
+
 NAME="${1:-}"
 OUT="${2:-}"
 
 if [[ -z $NAME || -z $OUT ]]; then
-  echo "Usage: omarchy-theme-icon-auto <icon-name> <out.svg.tpl>" >&2
+  echo "Usage: omarchy-theme-icon-auto [--source <file> [--drop <color>]] <icon-name> <out.svg.tpl>" >&2
   exit 1
 fi
 
 omarchy-cmd-present magick rsvg-convert || exit 1
 
-src=$(find_icon "$NAME") || exit 1
+if [[ -n $SOURCE ]]; then
+  [[ -f $SOURCE ]] || exit 1
+  src=$SOURCE
+else
+  src=$(find_icon "$NAME") || exit 1
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -102,7 +120,9 @@ if [[ $src == *.svg ]]; then
 else
   cp "$src" "$work/raw.png" || exit 1
 fi
-magick "$work/raw.png" -background none -resize "${SIZE}x${SIZE}" -gravity center \
+drop=()
+[[ -n $DROP ]] && drop=(-fuzz 3% -transparent "$DROP")
+magick "$work/raw.png" "${drop[@]}" -background none -resize "${SIZE}x${SIZE}" -gravity center \
   -extent "${SIZE}x${SIZE}" -alpha set "PNG32:$work/logo.png" 2>/dev/null || exit 1
 magick "$work/logo.png" -alpha extract "$work/alpha.png" || exit 1
 

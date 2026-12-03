@@ -104,20 +104,71 @@ icon_names() {
     ' | grep -v '/' | LC_ALL=C grep -E '^[A-Za-z0-9_][A-Za-z0-9._+-]*$' | sort -u
 }
 
-# What the set draws itself, built-in or the user's.
+# What the set draws itself, built-in or the user's, the user's drawing over
+# the built-in one as omarchy-theme-set-icons lays them.
+USER_SET="$HOME/.config/omarchy/icons/$SET"
 declare -A in_set=()
-for dir in "$OMARCHY_PATH/icons/$SET" "$HOME/.config/omarchy/icons/$SET"; do
+for dir in "$OMARCHY_PATH/icons/$SET" "$USER_SET"; do
   for icon in "$dir"/*.svg "$dir"/*.svg.tpl; do
     name=${icon##*/}
     name=${name%.tpl}
-    in_set[${name%.svg}]=1
+    in_set[${name%.svg}]=$icon
   done
 done
+
+# With `omarchy toggle icons-auto-all` on as well, the set's own drawings of
+# the installed apps are drawn the same way, so every icon keeps to the same
+# two colors; a drawing of the user's own stays as they made it. A drawing is
+# read once in Tokyo Night's colors, the ones the sets are previewed in, with
+# its hard shadow in a color nothing else uses, which the reading leaves out.
+ALL=false
+omarchy-toggle-enabled icons-auto-all && ALL=true
+SHADOW="#ff00ff"
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+reference="$scratch/reference"
+mkdir -p "$reference"
+# The main color is read flat, so its gradient isn't taken for two colors.
+{
+  cat "$OMARCHY_PATH/themes/tokyo-night/colors.toml"
+  printf 'icon_shadow = "%s"\nicon_main_end = "#7aa2f7"\n' "$SHADOW"
+} >"$reference/colors.toml"
+
+# The set's drawing of an app as a file to read: a template drawn in the
+# reference colors, a finished drawing as it is.
+set_drawing() {
+  local name=$1 icon=$2
+  if [[ $icon == *.svg.tpl ]]; then
+    rm -rf "$scratch/set" "$scratch/out"
+    mkdir -p "$scratch/set" "$scratch/out"
+    cp "$icon" "$scratch/set/$name.svg.tpl"
+    omarchy-theme-set-templates --icons "$reference" "$scratch/out" "$scratch/set" >/dev/null 2>&1
+    [[ -f $scratch/out/$name.svg ]] || return 1
+    printf '%s\n' "$scratch/out/$name.svg"
+  else
+    printf '%s\n' "$icon"
+  fi
+}
 
 changed=false
 declare -A wanted=()
 while read -r name; do
-  [[ -z ${in_set[$name]:-} ]] || continue
+  if [[ -n ${in_set[$name]:-} ]]; then
+    icon=${in_set[$name]}
+    [[ $ALL == "true" && $icon != "$USER_SET"/* ]] || continue
+    stamp="$icon $(stat -Lc '%s %Y' -- "$icon" 2>/dev/null)"
+    if [[ -f $AUTO/$name.svg.tpl && $(cat "$AUTO/$name.source" 2>/dev/null) == "$stamp" ]]; then
+      wanted[$name]=1
+      continue
+    fi
+    if drawing=$(set_drawing "$name" "$icon") &&
+      omarchy-theme-icon-auto --source "$drawing" --drop "$SHADOW" "$name" "$AUTO/$name.svg.tpl"; then
+      printf '%s\n' "$stamp" >"$AUTO/$name.source"
+      wanted[$name]=1
+      changed=true
+    fi
+    continue
+  fi
 
   spot="$LINKS/$name.svg"
   moved=false
@@ -167,7 +218,11 @@ for original in "$ORIGINALS"/*.svg; do
   [[ -n ${wanted[$name]:-} ]] || restore "$name"
 done
 
-made_for "$SET"
+if [[ $ALL == "true" ]]; then
+  made_for "$SET all"
+else
+  made_for "$SET"
+fi
 exec 8>&-
 
 if [[ $DRAW == "true" && $changed == "true" ]]; then
