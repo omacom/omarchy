@@ -34,6 +34,17 @@ Item {
   property int applySerial: 0
   property string doneFile: ""
   property string filterText: ""
+  // Resets of filterText reach the search line; its edits come back through updateFilter.
+  onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
+  readonly property string activeFilterText: filterInput.effectiveText
+  onActiveFilterTextChanged: {
+    if (!root.opened || !root.filterable) return
+    root.disarmPointer()
+    if (!root.itemMatches(root.selectedIndex)) {
+      var first = ImagePickerModel.nextSelectedIndexForFilter(root.imageArray, root.selectedIndex, root.activeFilterText)
+      if (first >= 0) root.selectedIndex = first
+    }
+  }
   property var doneFilesToRelease: []
   // Themes and backgrounds open from rows the shell already holds, so the
   // picker shows without waiting on a directory scan; each open refreshes them
@@ -102,7 +113,7 @@ Item {
 
   function focusPicker() {
     if (root.opened && root.imagesLoaded && root.layoutSettled)
-      carousel.forceActiveFocus()
+      filterInput.forceActiveFocus()
   }
 
   function revealWhenSettled(serial) {
@@ -154,17 +165,17 @@ Item {
 
   function currentLabel() {
     var path = currentPath()
-    if (!path) return filterText ? Commons.I18n.t("common.noMatches") : ""
+    if (!path) return root.activeFilterText ? Commons.I18n.t("common.noMatches") : ""
 
     return labelForPath(path)
   }
 
   function itemMatches(index) {
-    return ImagePickerModel.itemMatches(imageArray, index, filterText)
+    return ImagePickerModel.itemMatches(imageArray, index, root.activeFilterText)
   }
 
   function firstMatchingIndex() {
-    return ImagePickerModel.firstMatchingIndex(imageArray, filterText)
+    return ImagePickerModel.firstMatchingIndex(imageArray, root.activeFilterText)
   }
 
   function disarmPointer() {
@@ -214,13 +225,7 @@ Item {
   }
 
   function updateFilter(nextFilterText) {
-    disarmPointer()
     filterText = nextFilterText
-
-    if (!itemMatches(selectedIndex)) {
-      var first = ImagePickerModel.nextSelectedIndexForFilter(imageArray, selectedIndex, filterText)
-      if (first >= 0) selectedIndex = first
-    }
   }
 
   function releaseNextDoneFile() {
@@ -310,7 +315,8 @@ Item {
 
     root.loadedImageRows = rows
     var nextIndex = root.indexForSelectedImage(newImages)
-    root.selectedIndex = ImagePickerModel.nextSelectedIndexForFilter(newImages, nextIndex, root.filterText)
+    var query = root.activeFilterText !== undefined ? root.activeFilterText : root.filterText
+    root.selectedIndex = ImagePickerModel.nextSelectedIndexForFilter(newImages, nextIndex, query)
     root.neighborImagesEnabled = false
     root.imageArray = newImages
     root.imagesLoaded = true
@@ -346,6 +352,7 @@ Item {
     requestActive = !!doneFile
     showLabels = nextShowLabels === true || nextShowLabels === "true"
     filterable = nextFilterable === true || nextFilterable === "true"
+    filterInput.clearAll()
     filterText = ""
     layoutSettled = false
     disarmPointer()
@@ -381,7 +388,7 @@ Item {
 
   property var imageArray: []
   onImageArrayChanged: disarmPointer()
-  readonly property var matchingImageIndices: ImagePickerModel.matchingIndices(imageArray, filterText)
+  readonly property var matchingImageIndices: ImagePickerModel.matchingIndices(imageArray, root.activeFilterText)
   onMatchingImageIndicesChanged: updateVisibleItems()
   onSelectedIndexChanged: {
     updateVisibleItems()
@@ -546,7 +553,8 @@ Item {
     pendingDeleteTheme = ""
     if (!name || deleteThemeProc.running) return
     // Keep the user's place in the list once the deleted theme is gone.
-    if (name === selectedThemeName()) deleteSelectionPath = ImagePickerModel.replacementSelectionPath(imageArray, selectedIndex, filterText)
+    var query = root.activeFilterText !== undefined ? root.activeFilterText : filterText
+    if (name === selectedThemeName()) deleteSelectionPath = ImagePickerModel.replacementSelectionPath(imageArray, selectedIndex, query)
     deleteThemeProc.command = ["omarchy-theme-remove", name]
     deleteThemeProc.running = true
   }
@@ -779,6 +787,7 @@ Item {
     selectedImage = nextSelectedImage
     showLabels = nextShowLabels === true || nextShowLabels === "true"
     filterable = nextFilterable === true || nextFilterable === "true"
+    filterInput.clearAll()
     filterText = ""
     layoutSettled = false
     disarmPointer()
@@ -811,6 +820,7 @@ Item {
     shown: root.opened
     shownKeyboardFocus: root.imagesLoaded ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.namespace: "omarchy-image-selector"
+    onBackingWindowVisibleChanged: if (backingWindowVisible) root.focusPicker()
 
     MouseArea {
       anchors.fill: parent
@@ -855,42 +865,38 @@ Item {
           anchors.horizontalCenter: parent.horizontalCenter
           width: root.expandedWidth + 13 * (root.sliceWidth + root.sliceSpacing)
           clip: false
-          focus: true
 
           readonly property real itemStep: root.sliceWidth + root.sliceSpacing
           readonly property real previewX: (width - root.expandedWidth) / 2
           readonly property bool mirrored: LayoutMirroring.enabled
 
-          Keys.priority: Keys.BeforeItem
+          // Focus is on filterInput, which forwards every key here first.
           Keys.onPressed: function(event) {
             if (root.deleteConfirmOpen) {
-              if (deleteConfirm.handleKey(event)) event.accepted = true
+              // Swallow the rest too, or it would type into the search line behind the dialog.
+              deleteConfirm.handleKey(event)
+              event.accepted = true
               return
             }
             // Nothing is visible before the reveal: only let the user back
             // out, never filter into a dead end or apply an unseen pick.
             if (!root.layoutSettled) {
-              if (event.key === Qt.Key_Escape) {
-                root.cancel()
-                event.accepted = true
-              }
+              if (event.key === Qt.Key_Escape) root.cancel()
+              event.accepted = true
               return
             }
             if (event.key === Qt.Key_Escape) {
-              if (root.filterText) {
-                root.updateFilter("")
-              } else {
-                root.cancel()
-              }
+              if (filterInput.effectiveText) filterInput.clearAll()
+              else root.cancel()
               event.accepted = true
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
               root.applySelected()
               event.accepted = true
             } else if (event.key === Qt.Key_Delete && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+              if (filterInput.inputMethodComposing) Qt.inputMethod.commit()
               root.requestDeleteSelectedTheme()
               event.accepted = true
-            } else if (root.filterable && Util.editsFilter(event, root.filterText)) {
-              root.updateFilter(Util.editedFilter(event, root.filterText))
+            } else if (root.filterable && filterInput.handleEditKey(event)) {
               event.accepted = true
             } else if (Util.readingKey(event) === Qt.Key_Left || (event.key === Qt.Key_Tab && event.modifiers & Qt.ShiftModifier) || event.key === Qt.Key_Backtab) {
               root.selectFromKeyboard(-1)
@@ -898,13 +904,8 @@ Item {
             } else if (Util.readingKey(event) === Qt.Key_Right || event.key === Qt.Key_Tab) {
               root.selectFromKeyboard(1)
               event.accepted = true
-            } else if (root.filterable && event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127 && (event.modifiers === Qt.NoModifier || event.modifiers === Qt.ShiftModifier)) {
-              root.updateFilter(root.filterText + event.text)
-              event.accepted = true
             }
           }
-
-          Component.onCompleted: forceActiveFocus()
 
           Repeater {
             id: imageCards
@@ -1047,14 +1048,29 @@ Item {
           elide: Text.ElideRight
         }
 
-        Text {
-          textFormat: Text.PlainText
-          visible: root.filterable && root.filterText
+        // Invisible FilterInput stays visible: true (opacity: 0) at the exact
+        // same geometry so it holds focus, receives IME composition, and anchors
+        // candidate popups while the outlined Text below stays legible over bright
+        // wallpapers (TextInput has no style: Text.Outline).
+        FilterInput {
+          id: filterInput
           anchors.top: selectedLabel.bottom
           anchors.topMargin: Style.space(8)
           anchors.horizontalCenter: carousel.horizontalCenter
           width: root.expandedWidth
-          text: root.filterText
+          keyHandler: carousel
+          readOnly: !root.opened || !root.filterable || !root.layoutSettled || root.deleteConfirmOpen
+          opacity: 0
+          font.pixelSize: Style.font.title
+          horizontalAlignment: TextInput.AlignHCenter
+          onTextChanged: if (text !== root.filterText) root.updateFilter(text)
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          visible: root.filterable && root.activeFilterText
+          anchors.fill: filterInput
+          text: root.activeFilterText
           color: root.foreground
           opacity: 0.85
           style: Text.Outline
