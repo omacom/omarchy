@@ -379,6 +379,22 @@ rm "$appdata/applications/file-icon.desktop" "$appdata/applications/file-icon-to
 auto icons-auto
 [[ ! -e $state/icons/$path_icon.svg ]] || fail "the drawing of an app's icon file goes with the app"
 
+# A web app whose SVG icon omarchy-webapp-install kept in a sized dir.
+web_dir="$home/.local/share/icons/hicolor/256x256/apps"
+mkdir -p "$web_dir"
+cp "$logo" "$web_dir/omarchy-test-web.svg"
+printf '[Desktop Entry]\nName=Web\nIcon=omarchy-test-web\n' >"$appdata/applications/web.desktop"
+auto icons-auto
+[[ $(<"$state/icons/omarchy-test-web.svg") == *"Drawn by omarchy-theme-icon-auto"* ]] || fail "an SVG icon in a sized dir is drawn too"
+rm "$appdata/applications/web.desktop" "$web_dir/omarchy-test-web.svg"
+auto icons-auto
+
+# An option given without its value is a usage error, not a hang.
+for option in --source --drop --max-colors; do
+  status=0
+  timeout 5 "$ROOT/bin/omarchy-theme-icon-auto" "$option" >/dev/null 2>&1 || status=$?
+  (( status == 1 )) || fail "omarchy-theme-icon-auto $option without a value exits with a usage error"
+done
 
 # A desktop entry installed as a link to the app's own, as LibreOffice's are.
 printf '[Desktop Entry]\nName=Linked\nIcon=%s\n' "$test_tmp/own-icon.svg" >"$test_tmp/linked.desktop"

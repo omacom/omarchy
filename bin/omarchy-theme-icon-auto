@@ -52,6 +52,18 @@ find_icon() {
     fi
   done
 
+  # A drawing kept in a sized dir, as omarchy-webapp-install keeps a web
+  # app's SVG icon, is still a drawing.
+  for dir in "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" /usr/share/icons/hicolor; do
+    for file in "$dir"/*/apps/"$name".svg; do
+      [[ $file == */scalable/apps/* ]] && continue
+      if [[ -f $file ]] && ! [[ -L $file && $(readlink -f -- "$file") == "$DRAWN"/* ]]; then
+        printf '%s\n' "$file"
+        return 0
+      fi
+    done
+  done
+
   for dir in "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" /usr/share/icons/hicolor; do
     for file in "$dir"/*/apps/"$name".png; do
       [[ -f $file ]] || continue
@@ -114,24 +126,34 @@ fi
 SOURCE=""
 DROP=""
 MAX_COLORS=""
+usage() {
+  echo "Usage: omarchy-theme-icon-auto [--source <file> [--drop <color>]] [--max-colors <n>] <icon-name> <out.svg.tpl>" >&2
+  exit 1
+}
+
 while [[ ${1:-} == --* ]]; do
   case $1 in
-    --max-colors) MAX_COLORS="${2:-}"; shift 2 ;;
-    --source) SOURCE="${2:-}"; shift 2 ;;
-    --drop) DROP="${2:-}"; shift 2 ;;
-    *) break ;;
+    --max-colors | --source | --drop)
+      # Each takes a value; one given without it is a usage error.
+      (( $# >= 2 )) || usage
+      case $1 in
+        --max-colors) MAX_COLORS=$2 ;;
+        --source) SOURCE=$2 ;;
+        --drop) DROP=$2 ;;
+      esac
+      shift 2
+      ;;
+    *) usage ;;
   esac
 done
 
 NAME="${1:-}"
 OUT="${2:-}"
 
-if [[ -z $NAME || -z $OUT ]]; then
-  echo "Usage: omarchy-theme-icon-auto [--source <file> [--drop <color>]] <icon-name> <out.svg.tpl>" >&2
-  exit 1
-fi
+[[ -n $NAME && -n $OUT ]] || usage
+[[ -z $MAX_COLORS || $MAX_COLORS =~ ^[0-9]+$ ]] || usage
 
-omarchy-cmd-present magick rsvg-convert || exit 1
+omarchy-cmd-present rsvg-convert || exit 1
 
 if [[ -n $SOURCE ]]; then
   [[ -f $SOURCE ]] || exit 1
