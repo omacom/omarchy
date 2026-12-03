@@ -66,6 +66,10 @@ if [[ -n $(omarchy-boot-cmdline get rtc-alarm) ]]; then
   rebuild_initramfs=true
 fi
 
+if [[ -f /usr/lib/systemd/system-sleep/omarchy-hibernate-fast ]]; then
+  sudo rm -f /usr/lib/systemd/system-sleep/omarchy-hibernate-fast || exit 1
+fi
+
 if $rebuild_initramfs; then
   echo "Regenerating initramfs..."
   sudo omarchy-boot-rebuild

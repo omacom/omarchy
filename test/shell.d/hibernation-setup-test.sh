@@ -118,6 +118,8 @@ machine
 SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild || fail "setup on an encrypted root" "$(<"$rtmp/out")"
 [[ $(<"$drop_in") == 'KERNEL_CMDLINE[default]+=" resume=/dev/mapper/root resume_offset=4242"' ]] ||
   fail "setup keeps the device-mapper name of an encrypted root" "$(<"$drop_in")"
+[[ -x $rtmp/sleep/omarchy-hibernate-fast ]] ||
+  fail "setup installs the omarchy-hibernate-fast system-sleep hook"
 pass "setup names the resume device by filesystem UUID, or by its device-mapper name"
 
 # An earlier remove could leave the drop-in behind, naming the deleted swapfile's offset.
@@ -200,6 +202,7 @@ pass "an ARM computer gets hibernation when its owner asks"
 sed -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
   -e "s|SWAP_SUBVOLUME=\"/swap\"|SWAP_SUBVOLUME=\"$rtmp/swap\"|g" \
+  -e "s|/usr/lib/systemd/system-sleep|$rtmp/sleep|g" \
   -e "s|/var/lib/omarchy|$rtmp/var-lib|g" \
   "$ROOT/bin/omarchy-hibernation-remove" >"$rtmp/remove"
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/gum"
@@ -211,8 +214,8 @@ mkdir -p "$rtmp/var-lib"
 env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" \
   OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
   bash "$rtmp/remove" >"$rtmp/out" 2>&1 || fail "hibernation remove succeeds" "$(<"$rtmp/out")"
-[[ ! -e $rtmp/mkinitcpio.conf.d/omarchy_resume.conf && ! -e $drop_in && ! -e $rtmp/var-lib/hibernation-resume-rebuild ]] ||
-  fail "hibernation remove deletes resume hook, Limine drop-in, and pending rebuild marker"
+[[ ! -e $rtmp/mkinitcpio.conf.d/omarchy_resume.conf && ! -e $drop_in && ! -e $rtmp/var-lib/hibernation-resume-rebuild && ! -e $rtmp/sleep/omarchy-hibernate-fast ]] ||
+  fail "hibernation remove deletes resume hook, Limine drop-in, fast-hibernate hook, and pending rebuild marker"
 [[ $(<"$rtmp/rebuilds") == "built-without-drop-in" ]] ||
   fail "hibernation remove deletes resume.conf before rebuilding the boot image" "$(<"$rtmp/rebuilds")"
 pass "hibernation remove cleans up the Limine resume drop-in and rebuild marker"
@@ -274,6 +277,50 @@ env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_I
 ! grep -Fq "$rtmp/swap/swapfile" "$rtmp/fstab" ||
   fail "hibernation remove deletes partial fstab entry" "$(<"$rtmp/fstab")"
 pass "hibernation remove cleans up a partial swapfile and fstab setup"
+# Fast-hibernate system-sleep hook: no-op on suspend, raises governor + EPP and
+# drops clean caches on hibernate, and restores saved values on wake.
+htmp="$rtmp/hibernate-fast"
+mkdir -p "$htmp/cpu/cpu0/cpufreq" "$htmp/cpu/cpu1/cpufreq" "$htmp/run"
+printf 'powersave\n' >"$htmp/cpu/cpu0/cpufreq/scaling_governor"
+printf 'performance powersave\n' >"$htmp/cpu/cpu0/cpufreq/scaling_available_governors"
+printf 'power\n' >"$htmp/cpu/cpu0/cpufreq/energy_performance_preference"
+printf 'default performance balance_performance balance_power power\n' >"$htmp/cpu/cpu0/cpufreq/energy_performance_available_preferences"
+printf 'schedutil\n' >"$htmp/cpu/cpu1/cpufreq/scaling_governor"
+printf 'performance schedutil\n' >"$htmp/cpu/cpu1/cpufreq/scaling_available_governors"
+: >"$htmp/drop_caches"
+
+run_fast_hook() {
+  OMARCHY_HIBERNATE_FAST_CPU_ROOT="$htmp/cpu" \
+    OMARCHY_HIBERNATE_FAST_DROP_CACHES="$htmp/drop_caches" \
+    OMARCHY_HIBERNATE_FAST_RUN_DIR="$htmp/run" \
+    OMARCHY_HIBERNATE_FAST_SKIP_SYNC=1 \
+    bash "$ROOT/default/systemd/system-sleep/omarchy-hibernate-fast" "$@"
+}
+
+run_fast_hook pre suspend
+[[ $(<"$htmp/cpu/cpu0/cpufreq/scaling_governor") == "powersave" &&
+  $(<"$htmp/cpu/cpu0/cpufreq/energy_performance_preference") == "power" &&
+  ! -s $htmp/drop_caches ]] ||
+  fail "omarchy-hibernate-fast is a no-op for plain suspend"
+pass "omarchy-hibernate-fast ignores plain suspend"
+
+run_fast_hook pre hibernate
+[[ $(<"$htmp/cpu/cpu0/cpufreq/scaling_governor") == "performance" &&
+  $(<"$htmp/cpu/cpu1/cpufreq/scaling_governor") == "performance" &&
+  $(<"$htmp/cpu/cpu0/cpufreq/energy_performance_preference") == "performance" &&
+  $(<"$htmp/drop_caches") == "3" ]] ||
+  fail "omarchy-hibernate-fast sets performance scaling and drops caches before hibernate"
+pass "omarchy-hibernate-fast raises CPU scaling and drops caches before hibernate"
+
+run_fast_hook post hibernate
+[[ $(<"$htmp/cpu/cpu0/cpufreq/scaling_governor") == "powersave" &&
+  $(<"$htmp/cpu/cpu1/cpufreq/scaling_governor") == "schedutil" &&
+  $(<"$htmp/cpu/cpu0/cpufreq/energy_performance_preference") == "power" &&
+  ! -e $htmp/run/hibernate-fast-governors &&
+  ! -e $htmp/run/hibernate-fast-epp ]] ||
+  fail "omarchy-hibernate-fast restores saved governor and EPP and clears state after hibernate"
+pass "omarchy-hibernate-fast restores saved scaling settings after hibernate"
+
 machine
 cat >"$rtmp/bin/free" <<'EOF'
 #!/bin/bash

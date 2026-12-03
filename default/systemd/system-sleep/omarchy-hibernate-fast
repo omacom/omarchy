@@ -1,0 +1,76 @@
+#!/bin/bash
+
+# Speed up hibernation by switching CPU frequency scaling to performance and
+# dropping clean page and slab caches before snapshotting, then restoring each
+# CPU's saved governor and energy performance preference on wake.
+
+set -u
+
+action="${1:-}"
+sleep_type="${2:-}"
+
+[[ $sleep_type == "hibernate" || $sleep_type == "hybrid-sleep" ]] || exit 0
+
+cpu_root="${OMARCHY_HIBERNATE_FAST_CPU_ROOT:-/sys/devices/system/cpu}"
+drop_caches_path="${OMARCHY_HIBERNATE_FAST_DROP_CACHES:-/proc/sys/vm/drop_caches}"
+run_dir="${OMARCHY_HIBERNATE_FAST_RUN_DIR:-/run/omarchy}"
+skip_sync="${OMARCHY_HIBERNATE_FAST_SKIP_SYNC:-0}"
+
+gov_state="$run_dir/hibernate-fast-governors"
+epp_state="$run_dir/hibernate-fast-epp"
+
+case "$action" in
+pre)
+  mkdir -p "$run_dir" 2>/dev/null || true
+  : >"$gov_state" 2>/dev/null || true
+  : >"$epp_state" 2>/dev/null || true
+
+  # Save both governor and EPP before mutating either: on Intel HWP, switching
+  # scaling_governor to performance immediately forces EPP to performance.
+  for gov in "$cpu_root"/cpu*/cpufreq/scaling_governor; do
+    [[ -w $gov ]] || continue
+    avail="${gov%/*}/scaling_available_governors"
+    [[ -r $avail ]] || continue
+    grep -qw performance "$avail" || continue
+    cur=$(<"$gov")
+    printf '%s\t%s\n' "$gov" "$cur" >>"$gov_state"
+  done
+
+  for epp in "$cpu_root"/cpu*/cpufreq/energy_performance_preference; do
+    [[ -w $epp ]] || continue
+    avail="${epp%/*}/energy_performance_available_preferences"
+    [[ -r $avail ]] || continue
+    grep -qw performance "$avail" || continue
+    cur=$(<"$epp")
+    printf '%s\t%s\n' "$epp" "$cur" >>"$epp_state"
+  done
+
+  while IFS=$'\t' read -r gov _; do
+    [[ -n $gov && -w $gov ]] && printf 'performance' >"$gov" 2>/dev/null || true
+  done <"$gov_state"
+
+  while IFS=$'\t' read -r epp _; do
+    [[ -n $epp && -w $epp ]] && printf 'performance' >"$epp" 2>/dev/null || true
+  done <"$epp_state"
+
+  (( skip_sync == 1 )) || sync
+  [[ -w $drop_caches_path ]] && printf '3\n' >"$drop_caches_path" 2>/dev/null || true
+  ;;
+post)
+  # Restore scaling_governor before EPP: Intel HWP refuses non-performance EPP
+  # writes while scaling_governor is still set to performance.
+  if [[ -r $gov_state ]]; then
+    while IFS=$'\t' read -r gov prev; do
+      [[ -n $gov && -n $prev && -w $gov ]] && printf '%s' "$prev" >"$gov" 2>/dev/null || true
+    done <"$gov_state"
+    rm -f "$gov_state"
+  fi
+
+  if [[ -r $epp_state ]]; then
+    while IFS=$'\t' read -r epp prev; do
+      [[ -n $epp && -n $prev && -w $epp ]] && printf '%s' "$prev" >"$epp" 2>/dev/null || true
+    done <"$epp_state"
+    rm -f "$epp_state"
+  fi
+  ;;
+esac
