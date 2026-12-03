@@ -60,7 +60,7 @@ Under `lockdown=integrity`, the kernel blocks unsigned modules, direct kernel me
 
 - **Kernel rollback:** `omarchy-boot-sync` records `last_signed_<pkgbase>` in `/var/lib/omarchy/boot/state` as the last published signed image for the preferred kernel. When a distinct retained image still verifies, it publishes `Omarchy (previous)` on the ESP so you can boot the previous kernel, initramfs, and command line against the live root if a kernel update fails (it does not roll back installed packages). Committing a snapshot restore clears `last_signed_*` history.
 - **Snapshot restore:** Snapshot eligibility depends on the pinned image and the target root's tools, not only on when Secure Boot was enabled. When `secure_boot=enabled`, `omarchy-boot-sync restore-stage` checks five invariants before arming a one-shot maintenance entry. The target snapshot's `omarchy-boot-sync` must support Secure Boot, the snapshot must include `sbverify`, and its `systemd-bootx64.efi.signed` must verify against the Omarchy Root CA. Both the snapshot's and the live image's `vmlinuz` must also verify against the Omarchy Root CA. Snapshots failing any check are refused until Secure Boot is disabled.
-- **Factory reset:** `omarchy-system-factory-reset` refuses while `secure_boot=enabled` in boot state. It instructs you to turn Secure Boot off in firmware and run `omarchy boot secure disable` first.
+- **Factory reset:** `omarchy-system-factory-reset` refuses while `secure_boot=enabled` in boot state. Turn Secure Boot off in firmware and run `sudo omarchy boot secure disable` before retrying.
 
 ## Posture verification (`omarchy boot secure status`)
 
@@ -72,7 +72,7 @@ Under `lockdown=integrity`, the kernel blocks unsigned modules, direct kernel me
 | 2 | `firmware secure boot` | UEFI `SecureBoot=1` and `SetupMode=0` |
 | 3 | `omarchy CA in db` | Omarchy Root CA certificate (matching compiled SHA-256) is present in UEFI `db` |
 | 4 | `TPM 2.0` | `/dev/tpmrm0` exists, `/sys/class/tpm/tpm0/tpm_version_major` equals `2`, and `/sys/class/tpm/tpm0/pcr-sha256` exists (active SHA-256 PCR bank) |
-| 5 | `IOMMU` | `/sys/kernel/iommu_groups/*` has at least one `DMA` or `DMA-FQ` group, only `DMA`, `DMA-FQ`, or `identity` types, and `/proc/cmdline` leaves IOMMU passthrough off (`iommu.passthrough=0` without a later override or `iommu=pt`) |
+| 5 | `IOMMU` | `/sys/kernel/iommu_groups/*` has at least one `DMA` or `DMA-FQ` group and only `DMA`, `DMA-FQ`, or `identity` types. `/proc/cmdline` contains at least one recognized passthrough setting, and the last one leaves passthrough off. |
 | 6 | `lockdown` | `/sys/kernel/security/lockdown` is `[integrity]` or `[confidentiality]` and matches `/proc/cmdline` |
 | 7 | `kexec disabled` | `/proc/sys/kernel/kexec_load_disabled` equals `1` and `/proc/cmdline` carries `sysctl.kernel.kexec_load_disabled=1` |
 | 8 | `BPF LSM + BTF` | `bpf` is active in `/sys/kernel/security/lsm` and `/sys/kernel/btf/vmlinux` is non-empty |
