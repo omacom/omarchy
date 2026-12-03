@@ -1,0 +1,39 @@
+#!/bin/bash
+
+# omarchy:summary=Show Tiny's background in the current theme's colors
+# omarchy:hidden=true
+
+# Tiny's background (omarchy-tiny-background) fills every output with its
+# image's top-left color and centers the image on it. This renders tiny.pam's
+# logo and TINY onto the theme's background, the logo shaded from the accent
+# like the shutdown icon, and starts a background on that in place of the one
+# showing. Tiny runs it at login and omarchy-theme-set on every switch; outside
+# Tiny it does nothing.
+
+if [[ $OMARCHY_TINY != "1" ]]; then
+  exit 0
+fi
+
+mask=$OMARCHY_PATH/default/hypr/tiny.pam
+image=$HOME/.cache/omarchy/tiny-background.pam
+mkdir -p "${image%/*}"
+
+# Stock black and white rather than nothing when the theme can't be rendered.
+if omarchy-theme-set-splash-icon --tiny "$mask" "$(omarchy-theme-color accent)" \
+  "$(omarchy-theme-color background)" "$(omarchy-theme-color foreground)" "$image.tmp"; then
+  mv -f "$image.tmp" "$image"
+else
+  rm -f "$image.tmp"
+  image=$mask
+fi
+
+# The new background goes up before the old one goes, so the screen never shows
+# bare between them.
+old=$(pgrep -f '^(\S*/)?omarchy-tiny-background ')
+setsid uwsm-app -- omarchy-tiny-background "$image" </dev/null >/dev/null 2>&1 8>&- 9>&- &
+if [[ -n $old ]]; then
+  sleep 0.2
+  kill $old 2>/dev/null
+fi
+
+exit 0

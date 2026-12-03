@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 
-# omarchy:summary=Render the themed Omarchy shutdown icon PNG
-# omarchy:args=<accent> <output>
+# omarchy:summary=Render the themed Omarchy shutdown icon PNG, or Tiny's background
+# omarchy:args=<accent> <output> | --tiny <mask.pam> <accent> <background> <foreground> <output.pam>
 # omarchy:hidden=true
 
 import colorsys
@@ -86,23 +86,74 @@ def render_png(accent_hex: str) -> bytes:
   )
 
 
+# Tiny's background image: tiny.pam's grayscale logo and TINY, read as
+# coverage, drawn over the theme's background with the logo in the shutdown
+# icon's five bands and TINY in the foreground. The logo is the icon's 15-row
+# grid, so its first run of lit rows is split into 15 and each row takes the
+# icon's band for it. omarchy-tiny-background fills the screen with the top-left
+# pixel, which is the background.
+def render_tiny_pam(mask_path: str, accent_hex: str, background_hex: str, foreground_hex: str) -> bytes:
+  with open(mask_path, "rb") as fh:
+    header, _, mask = fh.read().partition(b"ENDHDR\n")
+  fields = dict(line.split(None, 1) for line in header.decode().splitlines()[1:] if " " in line)
+  width, height = int(fields["WIDTH"]), int(fields["HEIGHT"])
+  if fields.get("DEPTH") != "1" or fields.get("MAXVAL") != "255" or len(mask) < width * height:
+    raise ValueError(f"{mask_path} is not an 8-bit grayscale PAM")
+
+  lit = [any(mask[y * width:(y + 1) * width]) for y in range(height)]
+  top = lit.index(True)
+  bottom = lit.index(False, top) if False in lit[top:] else height
+  bands = shade_bands(accent_hex)
+  background = bytes.fromhex(background_hex)
+  foreground = bytes.fromhex(foreground_hex)
+
+  rows = []
+  for y in range(height):
+    if top <= y < bottom:
+      color = bands[BAND_FOR_ROW[(y - top) * len(MASK) // (bottom - top)]]
+    else:
+      color = foreground
+    blend = [
+        bytes(round(b + (c - b) * a / 255) for b, c in zip(background, color))
+        for a in range(256)
+    ]
+    rows.append(b"".join(blend[a] for a in mask[y * width:(y + 1) * width]))
+
+  return (
+      f"P7\nWIDTH {width}\nHEIGHT {height}\nDEPTH 3\nMAXVAL 255\nTUPLTYPE RGB\nENDHDR\n".encode()
+      + b"".join(rows)
+  )
+
+
+def hex_color(value: str) -> str:
+  color = value.lstrip("#").lower()
+  if not re.fullmatch(r"[0-9a-f]{6}", color):
+    raise ValueError(f"expected six hex digits, got '{value}'")
+  return color
+
+
 def main() -> int:
-  if len(sys.argv) != 3:
-    print("Usage: omarchy-theme-set-splash-icon <accent> <output>", file=sys.stderr)
-    return 1
-
-  accent_hex = sys.argv[1].lstrip("#").lower()
-  output_path = sys.argv[2]
-
-  if not re.fullmatch(r"[0-9a-f]{6}", accent_hex):
-    print(
-        f"omarchy-theme-set-splash-icon: expected six hex digits, got '{sys.argv[1]}'",
-        file=sys.stderr,
-    )
+  args = sys.argv[1:]
+  try:
+    if len(args) == 6 and args[0] == "--tiny":
+      output_path = args[5]
+      image = render_tiny_pam(args[1], *(hex_color(value) for value in args[2:5]))
+    elif len(args) == 2:
+      output_path = args[1]
+      image = render_png(hex_color(args[0]))
+    else:
+      print(
+          "Usage: omarchy-theme-set-splash-icon <accent> <output>\n"
+          "       omarchy-theme-set-splash-icon --tiny <mask.pam> <accent> <background> <foreground> <output.pam>",
+          file=sys.stderr,
+      )
+      return 1
+  except (OSError, ValueError, KeyError) as error:
+    print(f"omarchy-theme-set-splash-icon: {error}", file=sys.stderr)
     return 1
 
   with open(output_path, "wb") as fh:
-    fh.write(render_png(accent_hex))
+    fh.write(image)
   return 0
 
 

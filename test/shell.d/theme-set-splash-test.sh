@@ -228,6 +228,30 @@ PY
 ) || fail "omarchy-theme-set-splash-icon output check failed"
 pass "omarchy-theme-set-splash-icon renders a crisp 180x180 five-band PNG and keeps dark accents legible"
 
+# Tiny's background: the screen takes the top-left pixel, so that is the theme's
+# background; the logo's top and bottom rows take the icon's first and last
+# bands, and TINY the foreground.
+"$ROOT/bin/omarchy-theme-set-splash-icon" --tiny "$ROOT/default/hypr/tiny.pam" e68e0d 102030 c0c0c0 "$test_tmp/tiny.pam"
+python3 - "$test_tmp/tiny.pam" $amber_bands <<'PY' || fail "omarchy-theme-set-splash-icon --tiny draws the logo in the icon's bands on the theme"
+import sys
+
+header, _, pixels = open(sys.argv[1], "rb").read().partition(b"ENDHDR\n")
+fields = dict(line.split(None, 1) for line in header.decode().splitlines()[1:])
+width, height = int(fields["WIDTH"]), int(fields["HEIGHT"])
+assert fields["DEPTH"] == "3" and len(pixels) == width * height * 3
+
+def pixel(x, y):
+    off = (y * width + x) * 3
+    return "#" + pixels[off:off + 3].hex()
+
+rows = [[pixel(x, y) for x in range(width)] for y in range(height)]
+assert rows[0][0] == "#102030", rows[0][0]
+logo = [y for y in range(height) if sys.argv[2] in rows[y] or sys.argv[6] in rows[y]]
+assert sys.argv[2] in rows[logo[0]] and sys.argv[6] in rows[logo[-1]], (logo[0], logo[-1])
+assert any("#c0c0c0" in row for row in rows[logo[-1] + 1:]), "TINY isn't in the foreground"
+PY
+pass "omarchy-theme-set-splash-icon --tiny draws the logo in the icon's bands on the theme"
+
 # Logo.qml shades the login/boot wordmark into the same five bands as the
 # shutdown icon, and handles achromatic accents (where hslHue is -1).
 if [[ -n $qml_test_runner ]]; then
