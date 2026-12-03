@@ -46,27 +46,31 @@ fi
 desktop-file-edit --remove-mime-type="$scheme" "$launcher"
 update-desktop-database "$applications"
 
-# Drop stale associations if the user previously picked t3code.desktop in a chooser.
+# Repair writable lists if the user previously picked t3code.desktop in a chooser.
 for list in \
   "${XDG_CONFIG_HOME:-$HOME/.config}/hyprland-mimeapps.list" \
   "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list" \
   "$applications/mimeapps.list"; do
-  [[ -f $list ]] || continue
-  grep -Eq "^$scheme=(.*;)?t3code\.desktop(;|$)" "$list" || continue
+  [[ -f $list && -r $list && -w $list ]] || continue
+  grep -Fq 't3code.desktop' "$list" || continue
 
   updated=$(mktemp)
   tmp_files+=("$updated")
   awk -v scheme="$scheme" -v old_id="t3code.desktop" -v new_id="com.t3tools.T3Code.desktop" '
-    /^\[/ { section = $0; print; next }
-    index($0, scheme "=") == 1 && (section == "[Default Applications]" || section == "[Added Associations]") {
-      val = substr($0, length(scheme) + 2)
-      n = split(val, items, ";")
+    function trim(s) { sub(/\r$/, "", s); gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+    { line = trim($0) }
+    line ~ /^\[/ { section = line; print; next }
+    (section == "[Default Applications]" || section == "[Added Associations]") &&
+      match(line, /^[^=]+=/) && trim(substr(line, 1, RLENGTH - 1)) == scheme {
+      n = split(trim(substr(line, RLENGTH + 1)), items, ";")
+      changed = 0
       out = ""
       delete seen
       for (i = 1; i <= n; i++) {
         item = items[i]
         if (item == "") continue
         if (item == old_id) {
+          changed = 1
           if (section == "[Added Associations]") continue
           item = new_id
         }
@@ -75,7 +79,8 @@ for list in \
           out = out item ";"
         }
       }
-      if (out != "") print scheme "=" out
+      if (!changed) print
+      else if (out != "") print scheme "=" out ($0 ~ /\r$/ ? "\r" : "")
       next
     }
     { print }

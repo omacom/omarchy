@@ -112,6 +112,24 @@ grep -Fqx "text/plain=nvim.desktop" "$XDG_CONFIG_HOME/mimeapps.list" ||
   fail "Unrelated mimeapps.list entries are preserved"
 pass "Stale mimeapps.list associations are repaired"
 
+printf '[Default Applications]  \r\n  x-scheme-handler/t3code = t3code.desktop;\r\ntext/plain=nvim.desktop;\r\n' >"$mimeapps_target"
+"$registration"
+grep -Fqx $'x-scheme-handler/t3code=com.t3tools.T3Code.desktop;\r' "$mimeapps_target" ||
+  fail "Stale defaults in MIME lists with spaces and CRLF are repaired"
+grep -Fqx $'text/plain=nvim.desktop;\r' "$mimeapps_target" ||
+  fail "Unrelated CRLF entries are preserved"
+pass "Stale defaults in MIME lists with spaces and CRLF are repaired"
+
+printf '[Default Applications]\nx-scheme-handler/t3code=t3code.desktop;\n' >"$mimeapps_target"
+cp "$mimeapps_target" "$tmp_dir/read-only-mimeapps.list"
+chmod a-w "$mimeapps_target"
+if [[ ! -w $mimeapps_target ]]; then
+  "$registration" || fail "Read-only MIME lists do not block T3 Code registration"
+  cmp "$mimeapps_target" "$tmp_dir/read-only-mimeapps.list" ||
+    fail "Read-only MIME lists are left untouched"
+  pass "Read-only MIME lists are left untouched"
+fi
+
 # A launcher not installed by Omarchy is left untouched.
 rm -f "$handler"
 cat >"$launcher" <<EOF
