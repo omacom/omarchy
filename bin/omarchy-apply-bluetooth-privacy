@@ -28,6 +28,15 @@ as_root() {
   fi
 }
 
+# A restart that never happened (refused, or interrupted after the write) leaves
+# the daemon on the old file; a later run finishes it.
+daemon_predates_conf() {
+  local started
+  systemctl is-active --quiet bluetooth.service || return 1
+  started=$(systemctl show bluetooth.service -p ActiveEnterTimestamp --value)
+  [[ -n $started ]] && (( $(date -d "$started" +%s) < $(stat -L -c %Y "$conf") ))
+}
+
 if [[ ! -f $conf ]]; then
   echo "No $conf to configure; skipping Bluetooth privacy."
   exit 0
@@ -48,6 +57,9 @@ if [[ $current == "off" ]]; then
   echo "Bluetooth privacy is turned off in $conf; leaving it. Bluetooth LE Xbox controllers won't keep their pairing until it is set to device."
 elif [[ -n $current ]]; then
   echo "Bluetooth privacy is already set ($current); leaving it."
+  if [[ $current == "device" ]] && daemon_predates_conf; then
+    as_root systemctl try-restart bluetooth.service
+  fi
 else
   echo "Enabling Bluetooth device privacy. Bluetooth LE devices paired before this may need pairing again."
 
@@ -62,12 +74,16 @@ else
     END { if (!added) printf "\n[General]\nPrivacy = device\n" }
   ' "$conf")
 
-  # Write beside it and rename, so an interrupted write never truncates main.conf.
-  staged=$(as_root mktemp "$conf.XXXXXX")
-  printf '%s\n' "$updated" | as_root tee "$staged" >/dev/null
-  as_root chmod --reference="$conf" "$staged"
-  as_root chown --reference="$conf" "$staged"
-  as_root mv -f "$staged" "$conf"
+  # Write beside the real file and rename, so an interrupted write never
+  # truncates main.conf and a symlinked one stays a symlink.
+  target=$(readlink -f "$conf")
+  staged=$(as_root mktemp "$target.XXXXXX")
+  trap 'as_root rm -f -- "$staged"' EXIT
+  as_root tee "$staged" >/dev/null <<<"$updated"
+  as_root chmod --reference="$target" "$staged"
+  as_root chown --reference="$target" "$staged"
+  as_root mv -f "$staged" "$target"
+  trap - EXIT
 
   # Only a running daemon needs the restart; an inactive one reads the file
   # when it starts.

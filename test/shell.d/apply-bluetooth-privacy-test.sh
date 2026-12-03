@@ -14,19 +14,31 @@ conf="$test_tmp/main.conf"
 restarts="$test_tmp/restarts"
 sed \
   -e "s|^conf=/etc/bluetooth/main.conf$|conf=$conf|" \
-  -e "s|^  as_root systemctl try-restart bluetooth.service$|  echo restart >>$restarts|" \
+  -e "s|^\( *\)as_root systemctl try-restart bluetooth.service$|\1echo restart >>$restarts|" \
   -e 's|^    sudo "\$@"$|    "$@"|' \
   "$ROOT/bin/omarchy-apply-bluetooth-privacy" >"$helper"
 chmod +x "$helper"
 # A rewrite that stopped matching would run the copy against the real system.
 grep -Fqx "conf=$conf" "$helper" || fail "the test copy edits a scratch main.conf"
 grep -Fq "echo restart >>$restarts" "$helper" || fail "the test copy records restarts instead of restarting"
-grep -Fq 'sudo "$@"' "$helper" && fail "the test copy does not call sudo"
+grep -q 'try-restart' "$helper" && fail "the test copy restarts nothing for real"
+grep -Eq '^[^#]*\<sudo\>' "$helper" && fail "the test copy does not call sudo"
+
+# systemctl answers whether bluetoothd is running and since when; the restart
+# itself is the stub above.
+mkdir -p "$test_tmp/bin"
+cat >"$test_tmp/bin/systemctl" <<'SH'
+#!/bin/bash
+[[ $1 == "is-active" ]] && exit "${MOCK_INACTIVE:-0}"
+[[ $1 == "show" ]] && echo "${MOCK_STARTED:-}"
+exit 0
+SH
+chmod +x "$test_tmp/bin/systemctl"
 
 run_with() {
   printf '%s' "$1" >"$conf"
   rm -f "$restarts"
-  "$helper" >/dev/null
+  PATH="$test_tmp/bin:$PATH" "$helper" >/dev/null
 }
 
 general_privacy() {
@@ -48,6 +60,26 @@ run_with $'[General]\nPrivacy = off\n'
 [[ $(general_privacy) == "Privacy = off" ]] || fail "an explicit off is the administrator's choice"
 [[ ! -f $restarts ]] || fail "nothing restarts when privacy is set explicitly"
 pass "an explicit Privacy = off is left alone"
+
+# A restart refused or interrupted after the write: the daemon predates the file.
+MOCK_STARTED=$(date -d '-1 hour') run_with $'[General]\nPrivacy = device\n'
+[[ -f $restarts ]] || fail "a later run restarts a daemon that started before the change"
+MOCK_STARTED=$(date -d '+1 hour') run_with $'[General]\nPrivacy = device\n'
+[[ ! -f $restarts ]] || fail "nothing restarts once the daemon has read the change"
+pass "a later run finishes a restart that did not happen"
+
+run_with $'[ General ]\nPrivacy = off\n'
+[[ $(general_privacy) == "Privacy = device" ]] || fail "[ General ] is another group to BlueZ"
+pass "only a [General] header counts as [General]"
+
+ln -s main.conf.real "$test_tmp/main.conf.link"
+printf '[General]\n' >"$test_tmp/main.conf.real"
+cp "$helper" "$helper.link"
+sed -i "s|^conf=$conf\$|conf=$test_tmp/main.conf.link|" "$helper.link"
+PATH="$test_tmp/bin:$PATH" "$helper.link" >/dev/null
+[[ -L $test_tmp/main.conf.link ]] || fail "a symlinked main.conf stays a symlink"
+grep -Fqx 'Privacy = device' "$test_tmp/main.conf.real" || fail "the symlink's target gets the setting"
+pass "a symlinked main.conf is edited through the link"
 
 run_with $'[General]\nPrivacy = network\n'
 [[ $(general_privacy) == "Privacy = network" ]] || fail "another privacy mode is respected"
