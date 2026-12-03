@@ -324,6 +324,10 @@ def dotenv(path):
   """A .env file's variables, as dotenv reads them: KEY=value lines, an
   `export ` prefix, quotes and a trailing # comment dropped."""
   values = {}
+  # Only regular files: a named pipe at ~/.env (a secrets manager's mount)
+  # would block or prompt on every background refresh.
+  if not path.is_file():
+    return values
   try:
     text = path.read_text(encoding="utf-8", errors="replace")
   except (OSError, ValueError):
