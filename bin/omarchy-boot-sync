@@ -887,7 +887,7 @@ cmd_sync() {
   done < <(root_kernels "$(live_root)")
 
   # Tiny Omarchy: the preferred kernel's live system as Tiny, for that boot
-  # alone (omarchy-system-reboot-tiny reads omarchy.tiny), a way back in when
+  # alone (omarchy-system-tiny reads omarchy.tiny), a way back in when
   # the desktop won't start. Never resuming a hibernated desktop, as a snapshot
   # doesn't. After the kernels, before the snapshots.
   image=$(current_image "$preferred")

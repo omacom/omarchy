@@ -1,4 +1,4 @@
--- Tiny (omarchy-system-reboot-tiny): Hyprland alone, for a machine with little
+-- Tiny (omarchy-system-tiny): Hyprland alone, for a machine with little
 -- memory or one that gives its memory to one job, such as a local model.
 -- Hyprland stays whole (hyprctl, keybindings, real windows, screenshots), but
 -- without animations, blur or shadows, and without Xwayland: browsers,
@@ -13,7 +13,7 @@
 
 local M = {}
 
--- Whether this session is Tiny: OMARCHY_TINY, which omarchy-system-reboot-tiny
+-- Whether this session is Tiny: OMARCHY_TINY, which omarchy-system-tiny
 -- exports at login (default/uwsm/default) while Tiny is on.
 function o.tiny()
   return os.getenv("OMARCHY_TINY") == "1"
