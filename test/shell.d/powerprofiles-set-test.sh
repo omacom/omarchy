@@ -36,13 +36,27 @@ fi
 EOF
 chmod +x "$tmp_dir/bin/busctl"
 
+cat >"$tmp_dir/bin/sudo" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >>"$SUDO_LOG"
+EOF
+cat >"$tmp_dir/bin/omarchy-wifi-powersave" <<'EOF'
+#!/bin/bash
+exit 0
+EOF
+chmod +x "$tmp_dir/bin/sudo" "$tmp_dir/bin/omarchy-wifi-powersave"
+
 export PATH="$tmp_dir/bin:$ROOT/bin:$PATH"
 export POWERPROFILES_LOG="$tmp_dir/calls"
+export SUDO_LOG="$tmp_dir/sudo-calls"
 export OMARCHY_POWERPROFILES_STATE_DIR="$tmp_dir/state"
+export OMARCHY_WIFI_POWERSAVE_BIN="$tmp_dir/bin/omarchy-wifi-powersave"
 
 "$ROOT/bin/omarchy-powerprofiles-set" ac balanced
 [[ $(<"$tmp_dir/state/ac") == "balanced" ]] || fail "power profile stores AC preference"
 [[ $(tail -n 1 "$tmp_dir/calls") == "balanced" ]] || fail "power profile applies selected AC preference"
+[[ $(tail -n 1 "$tmp_dir/sudo-calls") == "-n $tmp_dir/bin/omarchy-wifi-powersave auto" ]] ||
+  fail "power profile refreshes Wi-Fi power save via sudo -n"
 pass "power profile stores and applies AC preference"
 
 "$ROOT/bin/omarchy-powerprofiles-set" ac

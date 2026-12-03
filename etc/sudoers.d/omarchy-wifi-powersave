@@ -1,0 +1,4 @@
+# Switching power profiles in the UI (e.g. toggling performance mode on battery)
+# re-evaluates Wi-Fi power save without stopping for a password. Fixed literal
+# argument only: auto inspects sysfs and never accepts caller-supplied paths.
+%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-wifi-powersave auto

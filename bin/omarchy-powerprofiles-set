@@ -58,6 +58,11 @@ fi
 powerprofilesctl set "$profile" || exit
 omarchy-shell -q battery refreshPowerProfile >/dev/null 2>&1 || true
 
+wifi_powersave_bin=${OMARCHY_WIFI_POWERSAVE_BIN:-/usr/bin/omarchy-wifi-powersave}
+if [[ -n $wifi_powersave_bin && -x $wifi_powersave_bin ]]; then
+  sudo -n "$wifi_powersave_bin" auto >/dev/null 2>&1 || true
+fi
+
 if [[ -n $requested_profile ]]; then
   mkdir -p "$state_dir"
   printf '%s\n' "$requested_profile" >"$state_file"
