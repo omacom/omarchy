@@ -27,6 +27,9 @@
 
 AUTO="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/icons-auto"
 ORIGINALS="$AUTO/originals"
+# Raised when omarchy-theme-icon-auto draws differently, so every template is
+# made again.
+DRAWING=2
 LINKS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 DRAW=true
 [[ ${1:-} == "--no-draw" ]] && DRAW=false
@@ -156,7 +159,7 @@ while read -r name; do
   if [[ -n ${in_set[$name]:-} ]]; then
     icon=${in_set[$name]}
     [[ $ALL == "true" && $icon != "$USER_SET"/* ]] || continue
-    stamp="$icon $(stat -Lc '%s %Y' -- "$icon" 2>/dev/null)"
+    stamp="$DRAWING $icon $(stat -Lc '%s %Y' -- "$icon" 2>/dev/null)"
     if [[ -f $AUTO/$name.svg.tpl && $(cat "$AUTO/$name.source" 2>/dev/null) == "$stamp" ]]; then
       wanted[$name]=1
       continue
@@ -186,7 +189,7 @@ while read -r name; do
   fi
 
   # Made again only when the app's icon is another file or has changed.
-  stamp="$src $(stat -Lc '%s %Y' -- "$src" 2>/dev/null)"
+  stamp="$DRAWING $src $(stat -Lc '%s %Y' -- "$src" 2>/dev/null)"
   if [[ -f $AUTO/$name.svg.tpl && $(cat "$AUTO/$name.source" 2>/dev/null) == "$stamp" ]]; then
     wanted[$name]=1
     [[ $moved == "true" ]] && changed=true

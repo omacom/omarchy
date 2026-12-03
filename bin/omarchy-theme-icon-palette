@@ -18,6 +18,11 @@
 #                  the neutral pieces, read the right way round in light themes
 #   icon_contrast  what stands out most on the paper: the shadow in a dark
 #                  theme, the foreground in a light one
+#   icon_on_main   the dark, or in a light theme the light, that reads on
+#                  icon_main
+#   icon_accent    the one color beside icon_main in an icon made from an
+#                  app's logo: the mark, orange or red that stands apart
+#                  from icon_main, else icon_on_main
 #   icon_red, icon_orange
 #                  the theme's own, or one drawn from the accent when the
 #                  theme has none
@@ -231,6 +236,18 @@ awk -F '\t' '
       for (i in neutrals) if (ratio(role["icon_main"], role[neutrals[i]]) > ratio(role["icon_main"], on_main)) on_main = role[neutrals[i]]
     }
     role["icon_on_main"] = "icon_on_main" in color && is_hex(color["icon_on_main"]) ? color["icon_on_main"] : on_main
+
+    # The one other color an icon made from a logo is drawn in beside the main
+    # color, the same for every icon: the first of the mark, the orange and the
+    # red that stands apart from the main color, by its hue or by its
+    # lightness, else the dark that reads on it.
+    split("icon_mark icon_orange icon_red", accents, " ")
+    accent = on_main
+    for (i = 1; i <= 3; i++) {
+      c = role[accents[i]]
+      if ((gap(c, role["icon_main"]) >= 60 && sat(c) >= 0.2 && sat(role["icon_main"]) >= 0.2) || ratio(c, role["icon_main"]) >= 1.6) { accent = c; break }
+    }
+    role["icon_accent"] = "icon_accent" in color && is_hex(color["icon_accent"]) ? color["icon_accent"] : accent
 
     for (key in role) print key "\t" role[key]
   }

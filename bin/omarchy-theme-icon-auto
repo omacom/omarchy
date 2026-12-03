@@ -10,9 +10,8 @@
 # shadow of the logo's whole silhouette. The roles come from
 # omarchy-theme-icon-palette:
 #
-#   its larger color              the main color
-#   the other, cut out of it      the dark that reads on the main color
-#   the other, beside it          the mark
+#   its larger color    the main color
+#   the other           the accent, the same for every icon
 #
 # What is written is a template of shapes only, so a theme switch redraws it
 # through omarchy-theme-set-templates like any other icon of the set, without
@@ -133,8 +132,7 @@ magick "$work/logo.png" +dither -colors $((COLORS + 1)) "PNG32:$work/quant.png" 
 # Those colors gathered into two groups: a speck of a color joins the color
 # nearest it, then the two nearest groups join until two are left. Each color
 # prints the role its group is drawn in, by the area it covers: the larger the
-# main color, the other what reads on it (and the mark, below, when it is a
-# shape beside the main one rather than cut out of it).
+# main color, the other the accent.
 mapfile -t colors < <(
   magick "$work/quant.png" -format %c histogram:info:- |
     awk '
@@ -176,7 +174,7 @@ mapfile -t colors < <(
         for (g in gc) list[++m] = g
         for (i = 1; i <= m; i++) for (j = i + 1; j <= m; j++) if (gc[list[j]] > gc[list[i]]) { x = list[i]; list[i] = list[j]; list[j] = x }
         role[list[1]] = "icon_main"
-        role[list[2]] = "icon_on_main"
+        role[list[2]] = "icon_accent"
         for (i = 1; i <= n; i++) print hex[i] "\t" role[grp[i]]
       }
       function live(g,    i) { for (i = 1; i <= n; i++) if (grp[i] == g) return 1; return 0 }
@@ -202,24 +200,9 @@ for i in "${!colors[@]}"; do
   fi
 done
 
-# What reads on the main color is for details cut out of it, such as a letter
-# or a face. A second color that makes up much of the logo's outline is a shape
-# of its own beside the main one, and in a dark theme it would sink into the
-# background, so it takes the mark.
-if [[ -n ${group_mask[icon_on_main]:-} ]]; then
-  magick "$work/alpha.png" -threshold 50% \( +clone -morphology Erode Disk:3 \) \
-    -compose Difference -composite "$work/outline.png" || exit 1
-  outline_mean=$(magick "$work/outline.png" -format '%[fx:mean]' info:)
-  on_outline=$(magick "$work/outline.png" "${group_mask[icon_on_main]}" -compose Multiply -composite -format '%[fx:mean]' info:)
-  if awk -v o="$on_outline" -v t="$outline_mean" 'BEGIN { exit !(t > 0 && o / t > 0.25) }'; then
-    group_mask[icon_mark]=${group_mask[icon_on_main]}
-    unset 'group_mask[icon_on_main]'
-  fi
-fi
-
 # One layer per role; the regions never overlap, so the order is only for reading.
 layers=""
-for role in icon_main icon_on_main icon_mark; do
+for role in icon_main icon_accent; do
   [[ -n ${group_mask[$role]:-} ]] || continue
   magick "${group_mask[$role]}" -colorspace Gray "PNG8:$work/region-$role.png" || exit 1
   layers+="    <mask id=\"$role\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"$SIZE\" height=\"$SIZE\"><image width=\"$SIZE\" height=\"$SIZE\" href=\"data:image/png;base64,$(base64 -w0 "$work/region-$role.png")\"/></mask>"$'\n'
@@ -236,7 +219,7 @@ tmp=$(mktemp "$OUT.XXXXXX") || exit 1
 cat >"$tmp" <<EOF
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <title>$title</title>
-  <desc>Drawn by omarchy-theme-icon-auto from the app's own icon: its colors in the theme's three main colors, over a hard shadow of its silhouette.</desc>
+  <desc>Drawn by omarchy-theme-icon-auto from the app's own icon: its colors in the theme's main and accent colors, over a hard shadow of its silhouette.</desc>
   <defs>
     <mask id="silhouette" maskUnits="userSpaceOnUse" x="0" y="0" width="$SIZE" height="$SIZE"><image width="$SIZE" height="$SIZE" href="data:image/png;base64,$(base64 -w0 "$work/silhouette.png")"/></mask>
   </defs>
