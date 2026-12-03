@@ -39,11 +39,11 @@ if [[ -n $target_iface && ($target_iface == */* || $target_iface == "." || $targ
   usage
 fi
 
-# Serialize concurrent udev / NetworkManager / power-profile triggers.
-if [[ -n $lock_file ]] && command -v flock >/dev/null 2>&1; then
-  if exec 9>"$lock_file" 2>/dev/null; then
-    flock -w 5 9 || true
-  fi
+# Serialize concurrent udev / NetworkManager / power-profile triggers so an
+# earlier run can never proceed unlocked and overwrite a newer state change.
+if [[ -n $lock_file ]]; then
+  exec 9>"$lock_file"
+  flock 9
 fi
 
 desired_state() {
@@ -72,12 +72,10 @@ desired_state() {
     return 0
   fi
 
-  if command -v powerprofilesctl >/dev/null 2>&1; then
-    profile=$(powerprofilesctl get 2>/dev/null || true)
-    if [[ $profile == "performance" ]]; then
-      echo "off"
-      return 0
-    fi
+  profile=$(powerprofilesctl get 2>/dev/null || true)
+  if [[ $profile == "performance" ]]; then
+    echo "off"
+    return 0
   fi
 
   echo "on"
@@ -88,8 +86,6 @@ desired_state() {
 # (1=ignore, 2=disable, 3=enable) are left untouched.
 profile_allows_auto() {
   local iface=$1 uuid powersave
-
-  command -v nmcli >/dev/null 2>&1 || return 0
 
   uuid=$(nmcli -g GENERAL.CON-UUID dev show "$iface" 2>/dev/null || true)
   [[ -n $uuid && $uuid != "--" ]] || return 0
@@ -172,8 +168,12 @@ apply_iface() {
     profile_allows_auto "$iface" || return 0
   fi
 
-  if [[ $target == "on" ]]; then
-    radio_is_verified "$iface" || return 0
+  if [[ $target == "on" ]] && ! radio_is_verified "$iface"; then
+    if [[ $mode == "auto" ]]; then
+      target="off"
+    else
+      return 0
+    fi
   fi
 
   iw dev "$iface" set power_save "$target" 2>/dev/null || true

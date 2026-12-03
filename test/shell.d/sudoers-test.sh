@@ -222,14 +222,18 @@ SH
 
   # omarchy-wifi-powersave as root pins PATH and ignores caller path overrides.
   etc=$(scratch_etc wifi-powersave)
-  mkdir -p "$test_tmp/fake-net/wlp0/wireless" "$test_tmp/fake-ps"
+  scratch_run="$test_tmp/run-wifi-powersave"
+  mkdir -p "$scratch_run" "$test_tmp/fake-net/wlp0/wireless" "$test_tmp/fake-ps"
+  rm -f "$poison_ran"
   OMARCHY_NET_PATH="$test_tmp/fake-net" OMARCHY_POWER_SUPPLY_PATH="$test_tmp/fake-ps" \
     OMARCHY_WIFI_POWERSAVE_LOCK="$test_tmp/fake.lock" \
-    as_root "$etc" "$ROOT/bin/omarchy-wifi-powersave" auto </dev/null >/dev/null 2>&1 ||
+    PATH="$poison_dir:$PATH" unshare --user --map-root-user --mount \
+      /bin/bash -c '/usr/bin/mount --bind "$1" /etc && /usr/bin/mount --bind "$2" /run && shift 2 && exec /bin/bash "$@"' \
+      _ "$etc" "$scratch_run" "$ROOT/bin/omarchy-wifi-powersave" auto </dev/null >/dev/null 2>&1 ||
     fail "root omarchy-wifi-powersave runs its trusted-PATH probe"
   assert_trusted_path omarchy-wifi-powersave
-  [[ ! -e $test_tmp/fake.lock ]] ||
-    fail "root omarchy-wifi-powersave ignores caller lock/sysfs path overrides"
+  [[ -e $scratch_run/omarchy-wifi-powersave.lock && ! -e $test_tmp/fake.lock ]] ||
+    fail "root omarchy-wifi-powersave uses /run lock and ignores caller path overrides"
 
   pass "root helpers resolve system tools from a trusted PATH and honor no caller overrides"
 else

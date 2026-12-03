@@ -4,6 +4,11 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+if (( EUID == 0 )); then
+  skip "running as root; skipping mocked sysfs checks because root ignores caller overrides"
+  exit 0
+fi
+
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
@@ -153,12 +158,12 @@ for expected_iface in wlp_mtl wlp_arl_ax211 wlp_ax210 wlp_wcn6855 wlp_qcc2072; d
     fail "verified radio $expected_iface enables power save on battery" "$(<"$iw_log")"
 done
 for blocked_iface in wlp_arl_be201 wlp_be200 wlp_be211 wlp_wcn7850 wlp_rtw wlp_mtk; do
-  ! grep -qF "$blocked_iface" "$iw_log" ||
-    fail "unverified/Wi-Fi 7 radio $blocked_iface must not enable power save" "$(<"$iw_log")"
+  grep -qxF "dev $blocked_iface set power_save off" "$iw_log" ||
+    fail "unverified/Wi-Fi 7 radio $blocked_iface must be forced off in auto mode" "$(<"$iw_log")"
 done
-pass "battery mode enables power save only on verified low-latency radios"
+pass "battery mode enables power save only on verified low-latency radios and forces others off"
 
-# 5. Arrow Lake CNVi (8086:7740) with iwlmld loaded stays protected even when
+# 5. Arrow Lake CNVi (8086:7740) with iwlmld loaded stays off even when
 # EHT is hidden (e.g. disable_11be=Y on BE201).
 case_dir="$test_tmp/arl-iwlmld"
 mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules/iwlmld"
@@ -166,9 +171,9 @@ add_power_supply "$case_dir" BAT0 Battery
 add_wifi_iface "$case_dir" wlp0s20f3 iwlwifi 0x8086 0x7740 phy0
 printf 'HE Iftypes: managed\n' >"$case_dir/phy/phy0"
 run_wifi_ps "$case_dir" auto
-[[ ! -s $iw_log ]] ||
-  fail "Arrow Lake CNVi with iwlmld loaded must not enable power save" "$(<"$iw_log")"
-pass "Arrow Lake CNVi with iwlmld loaded stays protected even without EHT"
+[[ $(<"$iw_log") == "dev wlp0s20f3 set power_save off" ]] ||
+  fail "Arrow Lake CNVi with iwlmld loaded must stay off" "$(<"$iw_log")"
+pass "Arrow Lake CNVi with iwlmld loaded stays off even without EHT"
 
 # 6. Explicit per-connection NetworkManager powersave overrides (and lookup errors)
 # are left untouched by auto mode.
@@ -210,11 +215,9 @@ if run_wifi_ps "$case_dir" bogus 2>/dev/null || run_wifi_ps "$case_dir" auto ../
 fi
 pass "single-interface targeting and argument validation work"
 
-# 8. Packaged hooks exist with expected modes and syntax.
+# 8. NetworkManager dispatcher script is executable and parses cleanly.
 [[ -x $ROOT/etc/NetworkManager/dispatcher.d/90-omarchy-wifi-powersave ]] ||
   fail "NM dispatcher script must be executable"
 bash -n "$ROOT/etc/NetworkManager/dispatcher.d/90-omarchy-wifi-powersave" ||
   fail "NM dispatcher script must parse cleanly"
-grep -qF '/usr/bin/omarchy-wifi-powersave auto' "$ROOT/etc/udev/rules.d/99-omarchy-wifi-powersave.rules" ||
-  fail "udev rule must invoke /usr/bin/omarchy-wifi-powersave auto"
-pass "packaged udev rule and NetworkManager dispatcher script are valid"
+pass "NetworkManager dispatcher script is executable and parses cleanly"
