@@ -299,7 +299,8 @@ PanelWindow {
     }
     Keys.onPressed: event => {
       event.accepted = true
-      if (field.visible) window.touchActivity()
+      // Ignore auto-repeats so a key held down in a bag cannot keep the prompt awake.
+      if (field.visible && !event.isAutoRepeat) window.touchActivity()
       const action = window.password.actionForKey(
         event.key, event.modifiers, event.text, event.isAutoRepeat,
         field.visible, window.layouts.count

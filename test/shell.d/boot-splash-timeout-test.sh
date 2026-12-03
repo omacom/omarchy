@@ -118,3 +118,9 @@ QML
 output=$(QT_QPA_PLATFORM=offscreen "$qml_test_runner" -input "$test_tmp/tst_idle_poweroff.qml" -o -,txt 2>&1) ||
   fail "the idle poweroff timer warns, resets on activity, and expires once" "$output"
 pass "the idle poweroff timer warns, resets on activity, and expires once"
+
+# A key held down inside a bag produces auto-repeat events; Splash.qml must
+# ignore them so a trapped key cannot keep resetting the idle deadline.
+grep -Fq '!event.isAutoRepeat) window.touchActivity()' "$ROOT/default/splash/ui/Splash.qml" ||
+  fail "Splash.qml ignores auto-repeat key presses when resetting idle poweroff"
+pass "Splash.qml ignores auto-repeat key presses when resetting idle poweroff"
