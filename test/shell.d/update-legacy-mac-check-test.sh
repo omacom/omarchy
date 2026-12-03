@@ -34,15 +34,18 @@ case "$*" in
 esac
 SH
 
-cat >"$stub_bin/pacman" <<'SH'
+cat >"$stub_bin/omarchy-pkg-present" <<'SH'
 #!/bin/bash
-[[ $* == "-Q omarchy-mac" && ${TEST_HAS_OMARCHY_MAC:-0} == "1" ]]
+[[ $* == "omarchy-mac" && ${TEST_HAS_OMARCHY_MAC:-0} == "1" ]]
 SH
 
 chmod +x "$stub_bin/"*
 
 run_check() {
-  PATH="$stub_bin:$PATH" bash "$script" >"$test_tmp/out" 2>"$test_tmp/err"
+  OMARCHY_PATH="$ROOT" \
+    OMARCHY_LANGUAGE_FILE="$test_tmp/no-language" \
+    PATH="$stub_bin:$ROOT/bin:$PATH" \
+    bash "$script" >"$test_tmp/out" 2>"$test_tmp/err"
 }
 
 # Non-Apple machine produces no warning even with legacy repos.

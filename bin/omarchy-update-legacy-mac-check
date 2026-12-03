@@ -18,33 +18,33 @@ repos=$(pacman-conf --config "$pacman_conf" --repo-list 2>/dev/null || true)
 
 warnings=()
 if grep -Fxq 'omarchy-aarch64' <<<"$repos"; then
-  warnings+=("Legacy repository [omarchy-aarch64] is still configured in $pacman_conf; it can shadow [omarchy] or fail database sync.")
+  warnings+=("$(omarchy-i18n update.legacyMacRepo "$pacman_conf")")
 fi
 if grep -Fxq 'aur' <<<"$repos"; then
   # Only flag remote Arch Linux ARM [aur] mirrors, not local file:// aurutils repos.
   aur_servers=$(pacman-conf --config "$pacman_conf" --repo aur Server 2>/dev/null || true)
   if [[ -z $aur_servers ]] || grep -Eqv '^file://' <<<"$aur_servers"; then
-    warnings+=("Legacy Arch Linux ARM repository [aur] is still configured in $pacman_conf; a dead mirror there can fail database sync.")
+    warnings+=("$(omarchy-i18n update.legacyMacAurRepo "$pacman_conf")")
   fi
 fi
 if grep -Fxq 'omarchy' <<<"$repos"; then
   usage=$(pacman-conf --config "$pacman_conf" --repo omarchy Usage 2>/dev/null || true)
   if [[ -n $usage ]] && ! grep -Fxq 'All' <<<"$usage" &&
     { ! grep -Fxq 'Upgrade' <<<"$usage" || ! grep -Fxq 'Install' <<<"$usage"; }; then
-    warnings+=("[omarchy] is restricted to Usage = $(tr '\n' ' ' <<<"$usage" | sed 's/ $//'); package installs, upgrades, and replacements from [omarchy] will not apply.")
+    warnings+=("$(omarchy-i18n update.legacyMacUsage "$(tr '\n' ' ' <<<"$usage" | sed 's/ $//')")")
   fi
 fi
-if ! pacman -Q omarchy-mac >/dev/null 2>&1; then
-  warnings+=("The official omarchy-mac platform package is not installed on this Apple Silicon Mac.")
+if ! omarchy-pkg-present omarchy-mac; then
+  warnings+=("$(omarchy-i18n update.legacyMacMissingPkg)")
 fi
 
 (( ${#warnings[@]} > 0 )) || exit 0
 
-echo -e "\e[33m\nLegacy Omarchy Mac configuration detected:\e[0m" >&2
+echo -e "\e[33m\n$(omarchy-i18n update.legacyMacHeading)\e[0m" >&2
 for warning in "${warnings[@]}"; do
   echo "  - $warning" >&2
 done
-echo "To move cleanly onto the official Apple Silicon install, follow:" >&2
+printf '%s\n' "$(omarchy-i18n update.legacyMacGuide)" >&2
 echo "https://github.com/omacom/omarchy/blob/quattro/manual/44-mac-support.md#coming-from-omarchy-mac" >&2
 echo >&2
 exit 0
