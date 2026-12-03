@@ -70,8 +70,7 @@ Like Steam, note that it can take a while after logging in or starting up for th
 
 ## Xbox Controllers
 
-Wired Xbox controllers use the built-in driver. To set up Bluetooth Xbox controllers with Secure Boot off, select _Install > Gaming > Xbox Controllers_ from the Omarchy menu (`Super + Space`), then pair the controller in Bluetooth settings (`Super + Ctrl + B`).
-
+Wired Xbox controllers use the built-in driver. To set up Bluetooth Xbox controllers, select _Install > Gaming > Xbox Controllers_ from the Omarchy menu (`Super + Space`), then pair the controller in Bluetooth settings (`Super + Ctrl + B`).
 
 ## Moonlight (Game streaming from a PC)
 
