@@ -137,3 +137,22 @@ assertEqual(battery.recordUsage(usage, { at: at(1, 30), plugged: false, screenOn
 assertDeepEqual(battery.parseUsage('not json'), {}, 'usage reads a broken file as empty')
 
 JS
+
+if command -v quickshell >/dev/null && command -v dbus-daemon >/dev/null && command -v bwrap >/dev/null &&
+  python3 -c 'from gi.repository import Gio' 2>/dev/null; then
+  if ! output=$(timeout 20 bwrap --unshare-all --die-with-parent --clearenv \
+    --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \
+    --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run --tmpfs /sys \
+    --dir /etc \
+    --ro-bind "$ROOT" /project --chdir /project --setenv PATH /usr/bin \
+    /usr/bin/bash -c '
+      printf "fixture:x:%s:%s::/tmp:/bin/bash\n" "$(id -u)" "$(id -g)" >/etc/passwd
+      exec /usr/bin/python3 /project/test/shell.d/fixtures/battery-top-up.py "$@"
+    ' fixture "$@" 2>&1); then
+    fail "battery top-up restores the limit only after sustained unplug" "$output"
+  fi
+  printf '%s\n' "$output"
+  pass "battery top-up restores the limit only after sustained unplug"
+else
+  skip "Quickshell, dbus-daemon, Bubblewrap and Python Gio are needed for the top-up fixture"
+fi
