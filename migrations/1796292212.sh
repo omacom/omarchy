@@ -18,7 +18,13 @@ omarchy-pkg-add intel-lpmd
 
 state=$(systemctl is-enabled intel_lpmd.service 2>/dev/null || true)
 case $state in
-  enabled | enabled-runtime | masked | masked-runtime) exit 0 ;;
+  masked | masked-runtime) exit 0 ;;
+  enabled | enabled-runtime)
+    if ! systemctl is-active --quiet intel_lpmd.service 2>/dev/null; then
+      sudo systemctl start intel_lpmd.service
+    fi
+    exit 0
+    ;;
 esac
 
 sudo systemctl enable --now intel_lpmd.service
