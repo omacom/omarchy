@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Hyprland
@@ -895,6 +896,22 @@ PanelWindow {
       appIcon.reveal()
     }
     Component.onCompleted: current.source = appIcon.source
+
+    // A soft shadow lifts the icon off the wallpaper. It is drawn from a copy
+    // underneath, so the icon on top stays sharp.
+    MultiEffect {
+      anchors.fill: current
+      source: current
+      visible: current.status === Image.Ready
+      opacity: current.opacity
+      autoPaddingEnabled: true
+      shadowEnabled: true
+      shadowColor: "black"
+      shadowOpacity: 0.15
+      shadowBlur: 0.4
+      shadowHorizontalOffset: 0
+      shadowVerticalOffset: window.snap(1)
+    }
 
     Image {
       id: previous
