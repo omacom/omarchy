@@ -1,36 +1,35 @@
-# Bezobslužné inštalácie
+# Inštalácie bez obsluhy
 
-ISO Omarchy sa dokáže nainštalovať samo, bez nikoho pri klávesnici. Ak inštalátor nájde druhú jednotku s menovkou `cidata`, ktorá nesie jeho konfiguračné súbory, skopíruje ich z nej, úplne preskočí sprievodcu nastavením a sám sa reštartuje do hotového systému. Žiadny špeciálny build ISO, žiadna extra položka v boot menu — bez pripojenej takejto jednotky sa nič nemení a dostanete bežného sprievodcu.
+Obraz ISO Omarchy sa vie nainštalovať aj bez toho, aby niekto sedel za klávesnicou. Ak inštalátor nájde druhú jednotku s označením `cidata`, na ktorej sú jeho konfiguračné súbory, skopíruje ich, úplne preskočí sprievodcu nastavením a sám sa reštartuje do hotového systému. Netreba žiadny špeciálny obraz ISO ani ďalšiu položku v bootovacom menu — ak takáto jednotka nie je pripojená, nič sa nemení a dostanete bežného sprievodcu.
 
-Vďaka tomu je Omarchy skvelé ako základný obraz pre jednorazové vývojové prostredia: vytvorte VM v Proxmoxe alebo pomocou Packera, nabootujte ju, odíďte preč, prihláste sa cez SSH. `cidata` je menovka `NoCloud` z cloud-init, takže všetky bežné virtualizačné nástroje už vedia, ako takúto jednotku pripojiť.
+Vďaka tomu je Omarchy skvelý základný obraz pre jednorazové vývojové prostredia: vytvorte VM v Proxmoxe alebo pomocou Packer, spustite ju, po reštarte zadajte heslo disku a pripojte sa cez SSH. `cidata` je označenie `NoCloud` z cloud-init, takže všetky bežné virtualizačné nástroje už vedia, ako takúto jednotku pripojiť.
 
 ## Konfiguračné súbory
 
-Súbory sú presne tie, ktoré zapisuje vlastný sprievodca inštalátora, takže najjednoduchší spôsob, ako získať počiatočnú sadu, je spustiť jednu interaktívnu inštaláciu (povedzme vo VM) a skopírovať, čo zapísala do `/root`:
+Súbory sú presne tie, ktoré zapisuje vlastný sprievodca inštalátora, takže najjednoduchší spôsob, ako získať počiatočnú sadu, je spustiť jednu interaktívnu inštaláciu (napríklad vo VM) a skopírovať, čo zapísala do `/root`:
 
-| Súbor | Povinný | Účel |
+| File | Required | Purpose |
 |------|----------|---------|
 | `user_configuration.json` | Áno | Disk, názov hostiteľa, časové pásmo, klávesnica |
-| `user_credentials.json` | Áno | Používateľské meno a hash hesla |
-| `user_encrypt_installation.txt` | Nie | `true`, keď konfigurácia nesie blok `disk_encryption` |
+| `user_credentials.json` | Áno | Používateľské meno a hash hesla a prístupová fráza LUKS |
 | `authorized_keys` | Nie | Verejné kľúče SSH, jeden na riadok |
-| `tailscale_authkey` | Nie | Auth kľúč Tailscale na pripojenie k vášmu tailnetu pri prvom boote |
+| `tailscale_authkey` | Nie | Autentizačný kľúč Tailscale na pripojenie k vášmu tailnetu pri prvom spustení |
 
-Hash hesla pre `user_credentials.json` vygenerujte pomocou `openssl passwd -6 "yourpassword"`.
+Hash hesla pre `user_credentials.json` vygenerujte príkazom `openssl passwd -6 "yourpassword"`.
 
-Meno a e-mail pre commity v gite nie sú súčasťou inštalácie. Nastavte ich, keď stroj beží, napríklad cez SSH, pomocou `omarchy setup git --name "Jane Doe" --email jane@example.com`.
+Meno a e-mail pre commity v gite nie sú súčasťou inštalácie. Nastavte ich, keď už počítač beží, napríklad cez SSH, príkazom `omarchy setup git --name "Jane Doe" --email jane@example.com`.
 
-Namiesto `user_credentials.json` môžete tiež vložiť prázdny súbor s názvom `defer-provisioning`. Spustí sa tým rovnaká [inštalácia s prípravou pre iného vlastníka](02-getting-started.md), akú môžete spustiť interaktívne: stroj sa nainštaluje bez osobných údajov a kto ho prvý nabootuje, vyberie si klávesnicu a vytvorí si používateľa. To je režim pre imaging rigy, kde jednotka nemá niesť vôbec ničné prihlasovacie údaje.
+Namiesto `user_credentials.json` môžete vložiť aj prázdny súbor s názvom `defer-provisioning`. Tým sa spustí tá istá [inštalácia s prípravou pre iného vlastníka](02-getting-started.md), ktorú môžete spustiť interaktívne: počítač sa nainštaluje bez osobných údajov a ten, kto ho spustí ako prvý, si vyberie klávesnicu a vytvorí svojho používateľa. To je režim pre zostavy na vytváranie obrazov, kde jednotka nemá niesť vôbec ničíe prihlasovacie údaje.
 
 ## Prístup cez SSH
 
-Keď je prítomný súbor `authorized_keys`, inštalácia nastaví kľúče ako používateľove `~/.ssh/authorized_keys`, povolí `sshd` a otvorí preň firewall. (Štandardná inštalácia Omarchy dodáva openssh s vypnutou službou a zatvoreným portom, takže bezobslužný stroj by inak bol nedostupný.) Inštalácia iba pridá vaše kľúče — neuvoľní žiadne iné nastavenia autentifikácie démona SSH.
+Keď je prítomný súbor `authorized_keys`, inštalácia nastaví kľúče ako používateľský súbor `~/.ssh/authorized_keys`, povolí `sshd` a otvorí preň firewall. (Bežná inštalácia Omarchy sa dodáva s openssh s vypnutou službou a zatvoreným portom, takže počítač bez obsluhy by bol inak nedosiahnuteľný.) Inštalácia pridá len vaše kľúče — neuvoľní žiadne ďalšie nastavenia overovania démona SSH.
 
-Keď je prítomný súbor `tailscale_authkey`, stroj sa namiesto toho pri prvom boote pripojí k vášmu tailnetu: Tailscale sa nainštaluje z balíkov priložených k ISO, firewall povolí rozhranie tailnetu a úloha na pozadí spustí pripojenie hneď, ako má stroj skutočne sieť, a opakuje pokusy, kým sa to nepodarí. Použite opakovane použiteľný, vopred autorizovaný kľúč, aby jeden obraz jednotky mohol slúžiť mnohým strojom.
+Keď je prítomný súbor `tailscale_authkey`, počítač sa namiesto toho pri prvom spustení pripojí k vášmu tailnetu: Tailscale sa nainštaluje z balíkov priložených k obrazu ISO, firewall povolí rozhranie tailnetu a úloha na pozadí vykoná pripojenie hneď, ako bude mať počítač skutočne sieť, pričom to bude skúšať dovtedy, kým sa to nepodarí. Použite opakovane použiteľný, vopred autorizovaný kľúč, aby jeden obraz jednotky mohol slúžiť mnohým počítačom.
 
 ## Vytvorenie jednotky cidata
 
-Funguje akýkoľvek súborový systém so správnou menovkou. Malé ISO je jednoduchá cesta:
+Funguje akýkoľvek súborový systém so správnym označením. Malý obraz ISO je jednoduchá cesta:
 
 ```bash
 mkdir cidata
@@ -38,7 +37,7 @@ cp user_configuration.json user_credentials.json authorized_keys cidata/
 genisoimage -output cidata.iso -volid cidata -joliet -rock cidata/
 ```
 
-Potom ju pripojte k VM popri ISO Omarchy. Tu je kompletný príklad pre Proxmox:
+Potom ju pripojte k VM spolu s obrazom ISO Omarchy. Tu je úplný príklad pre Proxmox:
 
 ```bash
 qm create 101 --name my-omarchy \
@@ -54,8 +53,10 @@ qm create 101 --name my-omarchy \
 qm start 101
 ```
 
-Poradie bootovania uvádza disk ako prvý zámerne: prázdny disk pri prvom boote prepadne k ISO a nainštalovaný systém odvtedy bootuje z disku.
+Poradie bootovania uvádza disk na prvom mieste zámerne: prázdny disk pri prvom spustení prepadne k obrazu ISO a nainštalovaný systém sa už potom bootuje z disku.
 
-## Dve upozornenia
+## Dve výhrady
 
-Šifrované bezobslužné inštalácie nie sú úplne bezobslužné — niekto stále musí pri prvom boote zadať prístupovú frázu LUKS. A blok `disk_encryption` v `user_configuration.json` nesie túto prístupovú frázu v čistom texte, takže s jednotkou cidata vytvorenou zo šifrovanej inštalácie zaobchádzajte ako s tajomstvom, ktorým je.
+Každá inštalácia je šifrovaná, takže inštalácie bez obsluhy nie sú úplne bez obsluhy — niekto stále musí zadať prístupovú frázu LUKS pri každom spustení. Počítač, ktorý sa musí spustiť bez prítomnosti kohokoľvek, si môže po prvom spustení zapnúť [prihlásenie bez hesla](48-security.md#passwordless-login). Pri `defer-provisioning` sa prvé spustenie odomkne samo na nastavenie a heslo zvolené tam odomyká jednotku odvtedy.
+
+Prístupová fráza patrí na najvyššiu úroveň súboru `user_credentials.json` ako `encryption_password` — archinstall ju číta tam, nie z bloku `disk_encryption` v súbore `user_configuration.json` — takže s jednotkou cidata zaobchádzajte ako s tajomstvom, ktorým aj je. Bez prístupovej frázy, pokiaľ nie je príprava odložená, sa inštalácia zastaví skôr, ako sa dotkne disku.
