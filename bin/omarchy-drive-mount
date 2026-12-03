@@ -4,185 +4,65 @@
 # omarchy:args=[device]
 # omarchy:examples=omarchy drive mount | omarchy drive mount /dev/sda1
 
-set -uo pipefail
-
-usage() {
-  echo "Usage: omarchy drive mount [device]" >&2
-  exit 2
-}
-
-if (($# > 1)); then
-  usage
-fi
-
-if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
-  echo "Usage: omarchy drive mount [device]"
-  exit 0
-fi
+set -euo pipefail
 
 list_mountable() {
-  local scope=()
-  [[ -n ${1:-} ]] && scope=("$1")
-
-  lsblk -J -o NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,MOUNTPOINTS,MODEL,RM,TRAN "${scope[@]}" 2>/dev/null | jq -r '
-    def clean_model(m): ((m // "") | gsub("^\\s+|\\s+$"; ""));
-    def mounted(n): ((n.mountpoints // []) | map(select(. != null and . != "")) | length > 0);
-    def has_children(n): ((n.children // []) | length > 0);
-    def skip_fs(fs): (fs == null or fs == "" or fs == "swap" or fs == "LVM2_member" or fs == "linux_raid_member");
+  lsblk -J -o NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,MOUNTPOINTS,MODEL | jq -r '
     def walk(model):
-      .[] |
-      select(.type != "loop" and ((.name // "") | startswith("zram") | not)) |
-      (if clean_model(.model) != "" then clean_model(.model) else model end) as $m |
+      .[] | select(.type != "loop" and ((.name // "") | startswith("zram") | not)) |
+      ((.model // "" | gsub("^\\s+|\\s+$"; "")) | if . != "" then . else model end) as $m |
       (
-        if (skip_fs(.fstype) | not) and (mounted(.) | not) and (.fstype != "crypto_LUKS" or (has_children(.) | not)) then
-          [
-            .path,
-            (.size // ""),
-            (.fstype // ""),
-            (.label // ""),
-            (if $m != "" then "(" + $m + ")" else "" end)
-          ] | map(select(. != "")) | join("  ")
-        else
-          empty
-        end
+        if (.fstype // "" | IN("", "swap", "LVM2_member", "linux_raid_member") | not)
+           and ((.mountpoints // []) | map(select(. != null and . != "")) | length == 0)
+           and (.fstype != "crypto_LUKS" or ((.children // []) | length == 0)) then
+          [.path, .size, .fstype, .label, (if $m != "" then "(\($m))" else null end)] | map(select(. != null and . != "")) | join("  ")
+        else empty end
       ),
       ((.children // []) | walk($m));
     (.blockdevices // []) | walk("")
   '
 }
 
-choose_from_list() {
-  local header=$1
-  local list=$2
-  local selected
-
-  selected=$(printf '%s\n' "$list" | gum choose --header "$header") || exit 1
-  awk '{print $1}' <<<"$selected"
-}
-
-resolve_device() {
-  local arg=$1
-  local dev=$arg
-
-  if [[ $arg != /* ]] && lsblk -dno TYPE "/dev/$arg" >/dev/null 2>&1; then
-    dev="/dev/$arg"
-  fi
-
-  if ! lsblk -dno TYPE "$dev" >/dev/null 2>&1; then
-    echo "omarchy-drive-mount: not a block device: $arg" >&2
-    exit 1
-  fi
-
-  printf '%s\n' "$dev"
-}
-
-unlock_luks() {
-  local dev=$1
-  local cleartext uuid keyfile out
-
-  unlocked_target=""
-  cleartext=$(lsblk -nrpo NAME,TYPE "$dev" 2>/dev/null | awk '$2 == "crypt" { print $1; exit }')
-  if [[ -n $cleartext ]]; then
-    unlocked_target=$cleartext
-    return 0
-  fi
-
-  uuid=$(lsblk -dno UUID "$dev" 2>/dev/null)
-  uuid=${uuid,,}
-  keyfile="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/drive-keys/$uuid"
-
-  # The UUID comes from the drive header, so it must never escape drive-keys/.
-  if [[ $uuid =~ ^[[:xdigit:]-]+$ && -f $keyfile ]]; then
-    if out=$(udisksctl unlock --no-user-interaction --block-device "$dev" --key-file "$keyfile" 2>/dev/null); then
-      if [[ $out =~ as\ (/dev/[^[:space:].]+) ]]; then
-        unlocked_target=${BASH_REMATCH[1]}
-      else
-        unlocked_target=$(lsblk -nrpo NAME,TYPE "$dev" 2>/dev/null | awk '$2 == "crypt" { print $1; exit }')
-      fi
-      [[ -n $unlocked_target ]] && return 0
-    fi
-  fi
-
-  # Interactive passphrase prompt: run without capturing stdout so udisksctl's
-  # "Passphrase: " prompt stays visible on the terminal.
-  if ! udisksctl unlock --block-device "$dev"; then
-    return 1
-  fi
-
-  local tries=10
-  while :; do
-    unlocked_target=$(lsblk -nrpo NAME,TYPE "$dev" 2>/dev/null | awk '$2 == "crypt" { print $1; exit }')
-    [[ -n $unlocked_target ]] && return 0
-    ((--tries == 0)) && return 1
-    sleep 0.1
-  done
-}
-
-# UDisks2 announces an unlocked cleartext device slightly before it records that
-# the user unlocked it, briefly refusing mount with NotAuthorizedCanObtain.
-mount_device() {
-  local dev=$1
-  local retry=$2
-  local tries=25
-  local out
-
-  while :; do
-    if out=$(udisksctl mount -b "$dev" 2>&1); then
-      printf '%s\n' "$out"
-      return 0
-    fi
-    if ((retry == 0)) || [[ $out != *NotAuthorizedCanObtain* ]] || ((--tries == 0)); then
-      printf '%s\n' "$out" >&2
-      return 1
-    fi
-    sleep 0.2
-  done
-}
-
 if (($# == 0)); then
   candidates=$(list_mountable)
-  if [[ -z $candidates ]]; then
-    echo "No unmounted drives found." >&2
-    exit 1
-  fi
-  device=$(choose_from_list "Select drive to mount:" "$candidates")
+  [[ -n $candidates ]] || { echo "No unmounted drives found." >&2; exit 1; }
+  device=$(printf '%s\n' "$candidates" | gum choose --header "Select drive to mount:" | awk '{print $1}')
 else
-  device=$(resolve_device "$1")
-  dev_type=$(lsblk -dno TYPE "$device" 2>/dev/null)
-  dev_fstype=$(lsblk -dno FSTYPE "$device" 2>/dev/null)
-
-  if [[ $dev_type == "disk" && -z $dev_fstype ]]; then
-    candidates=$(list_mountable "$device")
-    if [[ -z $candidates ]]; then
-      echo "No unmounted partitions found on $device." >&2
-      exit 1
-    fi
-    if (($(wc -l <<<"$candidates") == 1)); then
-      device=$(awk '{print $1}' <<<"$candidates")
-    else
-      device=$(choose_from_list "Select partition on $device to mount:" "$candidates")
-    fi
-  fi
+  device=$1
+  [[ $device == /* ]] || device="/dev/$device"
 fi
 
-fstype=$(lsblk -dno FSTYPE "$device" 2>/dev/null)
+fstype=$(lsblk -dno FSTYPE "$device")
 unlocked=0
 
 if [[ $fstype == "crypto_LUKS" ]]; then
-  if ! unlock_luks "$device"; then
-    echo "omarchy-drive-mount: failed to unlock $device" >&2
-    exit 1
+  target=$(lsblk -nrpo NAME,TYPE "$device" | awk '$2 == "crypt" { print $1; exit }')
+  if [[ -z $target ]]; then
+    uuid=$(lsblk -dno UUID "$device")
+    uuid=${uuid,,}
+    keyfile="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/drive-keys/$uuid"
+
+    # The UUID comes from the drive header, so it must never escape drive-keys/.
+    if [[ $uuid =~ ^[[:xdigit:]-]+$ && -f $keyfile ]] &&
+      udisksctl unlock --no-user-interaction --block-device "$device" --key-file "$keyfile" >/dev/null 2>&1; then
+      :
+    else
+      udisksctl unlock --block-device "$device"
+    fi
+    target=$(lsblk -nrpo NAME,TYPE "$device" | awk '$2 == "crypt" { print $1; exit }')
   fi
-  target=$unlocked_target
   unlocked=1
 else
   target=$device
 fi
 
-existing_mount=$(lsblk -dno MOUNTPOINTS "$target" 2>/dev/null | awk 'NF { print; exit }')
-if [[ -n $existing_mount ]]; then
-  echo "$target is already mounted at $existing_mount"
-  exit 0
-fi
-
-mount_device "$target" "$unlocked"
+# UDisks2 can briefly refuse mount right after unlock until it records the owner.
+tries=25
+until out=$(udisksctl mount -b "$target" 2>&1); do
+  if ((unlocked == 0)) || [[ $out != *NotAuthorizedCanObtain* ]] || ((--tries == 0)); then
+    printf '%s\n' "$out" >&2
+    exit 1
+  fi
+  sleep 0.2
+done
+printf '%s\n' "$out"
