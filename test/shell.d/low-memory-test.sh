@@ -71,6 +71,14 @@ apple_zram_size=$(awk -F ' = ' '$1 == "zram-size" { size = $2 } END { print size
 [[ $x86_zram_size != "ram" ]] || fail "16 GiB x86 installs do not get the Apple Silicon override"
 pass "16 GiB Apple Silicon installs size zram to full RAM without changing x86"
 
+printf 'MemTotal:        8000000 kB\n' >"$meminfo"
+rm -rf "$zram_dir"
+run_install_zram aarch64-apple
+[[ ! -e $zram_dir/94-omarchy-aarch64-apple.conf ]] &&
+  grep -Fqx 'zram-size = ram' "$zram_dir/95-omarchy-low-memory.conf" ||
+  fail "8 GiB Apple Silicon installs use only the low-memory profile"
+pass "8 GiB Apple Silicon installs use only the low-memory profile"
+
 # >=56 GiB Apple Silicon installs (64 GiB+ RAM) keep the default 8 GiB zram cap
 # so omarchy-apply-high-memory's 11 GiB reserve outside app-graphical.slice holds.
 printf 'MemTotal:       66060288 kB\n' >"$meminfo"
