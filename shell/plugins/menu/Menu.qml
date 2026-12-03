@@ -929,6 +929,7 @@ Item {
       var picked = displayModel.get(index)
       if (root.mode === "keybindings") {
         var kbEntry = root.keybindingsEntries[Number(picked.itemId.substring(6))]
+        root.pendingRoute = ""
         applySerial = requestSerial
         opened = false
         filterText = ""
