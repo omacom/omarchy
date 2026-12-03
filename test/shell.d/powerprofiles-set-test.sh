@@ -43,7 +43,9 @@ if [[ -n ${BUSCTL_FAIL_REMAINING:-} && -f $BUSCTL_FAIL_REMAINING ]]; then
   fi
 fi
 
-if [[ ${ON_BATTERY:-0} == "1" ]]; then
+if [[ -n ${BUSCTL_REPLY:-} ]]; then
+  printf '%s\n' "$BUSCTL_REPLY"
+elif [[ ${ON_BATTERY:-0} == "1" ]]; then
   echo "b true"
 else
   echo "b false"
@@ -100,6 +102,13 @@ if BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-set" autodetect; then
 fi
 [[ $(<"$tmp_dir/calls") == "$calls_before" ]] || fail "failed autodetect changes no profile"
 pass "power profile autodetect refuses to guess when detection fails"
+
+if BUSCTL_REPLY='s "false"' "$ROOT/bin/omarchy-powerprofiles-set" autodetect balanced; then
+  fail "power profile autodetect rejects a non-boolean reply"
+fi
+[[ $(<"$tmp_dir/calls") == "$calls_before" ]] || fail "invalid autodetect changes no profile"
+[[ $(<"$tmp_dir/state/ac") == "power-saver" ]] || fail "invalid autodetect preserves the AC preference"
+pass "power profile autodetect rejects a non-boolean reply"
 
 # A wedged UPower must not stall autodetect: the per-attempt deadline bounds
 # the whole retry window.
