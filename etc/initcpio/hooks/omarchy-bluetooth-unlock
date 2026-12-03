@@ -1,0 +1,88 @@
+#!/usr/bin/ash
+# Brings up the keyboard etc/initcpio/install/omarchy-bluetooth-unlock sealed
+# into the image, in the background, so the password prompt never waits on it.
+#
+# Everything it starts lives in the image's own root (/var/lib), which goes at
+# switch_root. /run moves into the real root, so it gets only the log, in a
+# directory of its own; the real root's D-Bus and BlueZ find nothing of this.
+
+run_hook() {
+  [ -r /usr/lib/omarchy-bluetooth-unlock/bond.cred ] || return 0
+  mkdir -m 0700 -p /run/omarchy-bluetooth-unlock /var/lib/omarchy-bluetooth-unlock
+  omarchy_bluetooth_unlock_start </dev/null >/run/omarchy-bluetooth-unlock/log 2>&1 &
+  echo $! >/var/lib/omarchy-bluetooth-unlock/starter.pid
+}
+
+omarchy_bluetooth_unlock_log() {
+  echo "$(cut -d' ' -f1 /proc/uptime) $*"
+}
+
+omarchy_bluetooth_unlock_start() {
+  local lib=/usr/lib/omarchy-bluetooth-unlock state=/var/lib/omarchy-bluetooth-unlock i
+
+  if ! (
+    umask 077
+    mkdir -p /var/lib/bluetooth &&
+      systemd-creds decrypt --name=omarchy-bluetooth-unlock "$lib/bond.cred" "$state/bond.tar" &&
+      tar -xf "$state/bond.tar" -C /var/lib/bluetooth
+    rc=$?
+    rm -f "$state/bond.tar"
+    exit "$rc"
+  ); then
+    omarchy_bluetooth_unlock_log "the TPM did not unseal the keyboard's bond"
+    return 1
+  fi
+  omarchy_bluetooth_unlock_log "unsealed the keyboard's bond"
+
+  # /dev/uhid has no static node here, so load what creates it up front.
+  modprobe -a uhid hidp
+
+  [ -s /etc/machine-id ] || sed 's/-//g' /proc/sys/kernel/random/uuid >/etc/machine-id
+  dbus-daemon --config-file="$lib/dbus.conf" --nofork --nopidfile &
+  echo $! >"$state/dbus.pid"
+  i=0
+  while [ ! -S "$state/bus" ] && [ "$i" -lt 50 ]; do
+    sleep 0.1
+    i=$((i + 1))
+  done
+
+  # policy is what powers the adapter on (AutoEnable). Until it is on, the
+  # kernel refuses to watch for the keyboard.
+  DBUS_SYSTEM_BUS_ADDRESS="unix:path=$state/bus" \
+    /usr/lib/bluetooth/bluetoothd --nodetach --configfile="$lib/main.conf" --plugin=input,hog,policy &
+  echo $! >"$state/bluetoothd.pid"
+  omarchy_bluetooth_unlock_log "started bluetoothd"
+}
+
+# Before switch_root, and before an emergency shell: the real root starts its
+# own bluetoothd, which takes over the keyboard as it reconnects.
+omarchy_bluetooth_unlock_stop() {
+  local state=/var/lib/omarchy-bluetooth-unlock name pid i
+
+  [ -d "$state" ] || return 0
+  kill "$(cat "$state/starter.pid" 2>/dev/null)" 2>/dev/null
+  for name in bluetoothd dbus; do
+    pid=$(cat "$state/$name.pid" 2>/dev/null) || continue
+    kill "$pid" 2>/dev/null || continue
+    # bluetoothd powers the adapter off as it exits.
+    i=0
+    while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 20 ]; do
+      sleep 0.1
+      i=$((i + 1))
+    done
+    kill -9 "$pid" 2>/dev/null
+  done
+  # One the starter launched but had no time to record. Nothing else in the
+  # image runs either.
+  killall -q bluetoothd dbus-daemon
+  rm -rf /var/lib/bluetooth "$state"
+  omarchy_bluetooth_unlock_log "stopped" >>/run/omarchy-bluetooth-unlock/log
+}
+
+run_cleanuphook() {
+  omarchy_bluetooth_unlock_stop
+}
+
+run_emergencyhook() {
+  omarchy_bluetooth_unlock_stop
+}

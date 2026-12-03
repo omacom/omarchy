@@ -1,0 +1,191 @@
+#!/bin/bash
+
+# omarchy:summary=Type the disk password with a Bluetooth keyboard
+# omarchy:args=[--active|--disable]
+# omarchy:requires-sudo=true
+
+# Names one paired keyboard in a mkinitcpio drop-in that puts the
+# omarchy-bluetooth-unlock hook before encrypt, and rebuilds the boot images.
+# The hook seals the keyboard's bond to the TPM as it builds each image
+# (etc/initcpio/install/omarchy-bluetooth-unlock).
+
+set -euo pipefail
+
+SCRIPT_SELF=$(readlink -e -- "${BASH_SOURCE[0]}")
+
+TEST_ROOT=""
+if (( EUID != 0 )) && [[ -n ${OMARCHY_BLUETOOTH_UNLOCK_TEST_ROOT:-} ]]; then
+  TEST_ROOT=${OMARCHY_BLUETOOTH_UNLOCK_TEST_ROOT%/}
+fi
+
+readonly DROPIN="${TEST_ROOT}/etc/mkinitcpio.conf.d/99-omarchy-bluetooth-unlock.conf"
+readonly BLUETOOTH_STATE="${TEST_ROOT}/var/lib/bluetooth"
+readonly MAC_PATTERN='^[0-9A-F]{2}(:[0-9A-F]{2}){5}$'
+
+usage() {
+  echo "Usage: omarchy-setup-security-bluetooth-unlock [--active|--disable]" >&2
+  exit 2
+}
+
+active_device() {
+  [[ -f $DROPIN ]] && sed -n 's/^OMARCHY_BLUETOOTH_UNLOCK_DEVICE=\([0-9A-F:]*\)$/\1/p' "$DROPIN"
+}
+
+# The HOOKS mkinitcpio ends up with, drop-ins included.
+effective_hooks() {
+  (
+    HOOKS=()
+    # shellcheck disable=SC1090,SC1091
+    source "${TEST_ROOT}/etc/mkinitcpio.conf" 2>/dev/null || true
+    for conf in "${TEST_ROOT}/etc/mkinitcpio.conf.d/"*.conf; do
+      # shellcheck disable=SC1090
+      [[ -f $conf ]] && source "$conf" 2>/dev/null || true
+    done
+    echo "${HOOKS[*]}"
+  )
+}
+
+write_dropin() {
+  local device=$1 staged
+  staged=$(mktemp "${DROPIN%/*}/.${DROPIN##*/}.XXXXXX")
+  {
+    echo "# Written by omarchy-setup-security-bluetooth-unlock: the paired keyboard that"
+    echo "# can type the disk password. Its bond is sealed to the TPM in the boot image."
+    # $device matched MAC_PATTERN in enable_device.
+    echo "OMARCHY_BLUETOOTH_UNLOCK_DEVICE=$device"
+    cat <<'CONF'
+
+# Bluetooth comes up just before encrypt asks for the password. Only the
+# busybox initramfs runs it: a systemd one has no encrypt hook.
+if [[ " ${HOOKS[*]} " == *" encrypt "* && " ${HOOKS[*]} " != *" omarchy-bluetooth-unlock "* ]]; then
+  _omarchy_hooks=()
+  for _omarchy_hook in "${HOOKS[@]}"; do
+    [[ $_omarchy_hook == "encrypt" ]] && _omarchy_hooks+=(omarchy-bluetooth-unlock)
+    _omarchy_hooks+=("$_omarchy_hook")
+  done
+  HOOKS=("${_omarchy_hooks[@]}")
+  unset _omarchy_hooks _omarchy_hook
+fi
+CONF
+  } >"$staged"
+  chmod 0644 "$staged"
+  mv -fT "$staged" "$DROPIN"
+}
+
+# Privileged half, run through sudo.
+enable_device() {
+  local device=$1
+
+  [[ $device =~ $MAC_PATTERN ]] || usage
+  if ! compgen -G "$BLUETOOTH_STATE/*/$device/info" >/dev/null; then
+    echo "$device is not paired with this machine." >&2
+    exit 1
+  fi
+  # Seal something the same way the hook will, so a TPM that can't is found
+  # before the images are rebuilt rather than after.
+  if ! echo probe | systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs=7 - - >/dev/null; then
+    echo "This machine's TPM can't seal the keyboard's bond, so the keyboard can't be used at boot." >&2
+    exit 1
+  fi
+
+  write_dropin "$device"
+  if ! omarchy-boot-rebuild; then
+    echo "Rebuilding the boot images failed; turning Bluetooth unlock back off." >&2
+    rm -f "$DROPIN"
+    omarchy-boot-rebuild || echo "Rebuilding again failed too. Run 'sudo omarchy-boot-rebuild' before restarting." >&2
+    exit 1
+  fi
+}
+
+disable_device() {
+  rm -f "$DROPIN"
+  omarchy-boot-rebuild
+}
+
+case "${1:-}" in
+  __enable | __disable)
+    if [[ -z $TEST_ROOT ]] && (( EUID != 0 )); then
+      echo "omarchy-setup-security-bluetooth-unlock: $1 must run as root" >&2
+      exit 1
+    fi
+    [[ -z $TEST_ROOT ]] && export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+    if [[ $1 == "__enable" ]]; then
+      (( $# == 2 )) || usage
+      enable_device "$2"
+    else
+      disable_device
+    fi
+    exit 0
+    ;;
+  --active)
+    [[ -n $(active_device) ]]
+    exit
+    ;;
+  --disable)
+    [[ -n $(active_device) ]] || exit 0
+    sudo "$SCRIPT_SELF" __disable
+    echo "Bluetooth unlock is off."
+    exit 0
+    ;;
+  "") ;;
+  *) usage ;;
+esac
+
+# Interactive.
+current=$(active_device || true)
+if [[ -n $current ]]; then
+  echo "Bluetooth unlock is on for $current."
+  echo "After re-pairing the keyboard, refresh it so the boot image has the new bond."
+  echo ""
+  choice=$(gum choose "Refresh" "Turn off") || exit 130
+  if [[ $choice == "Turn off" ]]; then
+    sudo "$SCRIPT_SELF" __disable
+    echo "Bluetooth unlock is off."
+  else
+    sudo "$SCRIPT_SELF" __enable "$current"
+    echo "Bluetooth unlock is refreshed."
+  fi
+  exit 0
+fi
+
+if [[ " $(effective_hooks) " != *" encrypt "* ]]; then
+  echo "This machine doesn't ask for a disk password in a way Bluetooth unlock can help with." >&2
+  exit 1
+fi
+if ! systemd-analyze has-tpm2 >/dev/null 2>&1; then
+  echo "Bluetooth unlock needs a TPM 2.0 to keep the keyboard's bond sealed, and this machine has none." >&2
+  exit 1
+fi
+
+# Paired keyboards: what calls itself one, or a HID device (Classic or Low
+# Energy) that names no other kind of input.
+keyboards=()
+while read -r _ device name; do
+  [[ $device =~ $MAC_PATTERN ]] || continue
+  info=$(bluetoothctl info "$device")
+  if [[ $info == *"Icon: input-keyboard"* ]] ||
+    [[ $info == *"UUID: Human Interface Device"* && $info != *"Icon: "* ]]; then
+    keyboards+=("$name ($device)")
+  fi
+done < <(bluetoothctl devices Paired)
+if (( ${#keyboards[@]} == 0 )); then
+  echo "No paired Bluetooth keyboard. Pair one first, then run this again." >&2
+  exit 1
+fi
+
+choice=$(gum choose --header "Which keyboard should type the disk password?" "${keyboards[@]}") || exit 130
+device=${choice##*\(}
+device=${device%\)}
+
+cat <<'INFO'
+
+The keyboard's pairing key goes into the boot image, sealed to this machine's
+TPM, so a copy of the image is useless anywhere else. Your disk password and
+encryption stay as they are, and a wired keyboard always works too.
+
+INFO
+
+gum confirm "Use $choice to type the disk password?" || exit 130
+sudo "$SCRIPT_SELF" __enable "$device"
+echo ""
+echo "Bluetooth unlock is on. At the next boot, press a key on $choice to wake it before typing."

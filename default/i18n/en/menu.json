@@ -673,6 +673,9 @@
   "setup.security.passwordless-login": {
     "label": "Passwordless Login"
   },
+  "setup.security.bluetooth-unlock": {
+    "label": "Bluetooth Unlock"
+  },
   "setup.git": {
     "label": "Git"
   },
