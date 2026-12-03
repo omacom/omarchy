@@ -150,6 +150,23 @@ assert_state $WORKING '[{"name":"DP-1","width":2560,"height":1440,"disabled":fal
 assert_state $WORKING '[{"name":"DP-1","width":0,"height":0,"disabled":true}]' \
   "a deliberately disabled monitor is not reported as modeless"
 
+# Dual-GPU muxed laptops (e.g. MacBookPro16,1 with force_igd=1) expose a 0x0
+# identityless ghost eDP beside the real panel. Reloading cannot give it modes.
+assert_state $WORKING \
+  '[{"name":"eDP-2","width":0,"height":0,"disabled":false,"availableModes":[],"description":"","make":"","model":""},{"name":"eDP-1","width":3072,"height":1920,"disabled":false,"availableModes":["3072x1920@60.00Hz"],"description":"Apple Computer Inc Color LCD","make":"Apple Computer Inc","model":"Color LCD"}]' \
+  "a ghost internal connector beside an enabled real panel is not modeless"
+
+# In docked clamshell the real internal panel is disabled, yet still retains
+# its identity and modes; the ghost beside it must still not trigger reloads.
+assert_state $WORKING \
+  '[{"name":"eDP-2","width":0,"height":0,"disabled":false,"availableModes":[],"description":"","make":"","model":""},{"name":"DP-4","width":1920,"height":1080,"disabled":false,"availableModes":["1920x1080@60.00Hz"],"description":"Lenovo S27e-20","make":"Lenovo","model":"S27e-20"},{"name":"eDP-1","width":0,"height":0,"disabled":true,"availableModes":["3072x1920@60.00Hz"],"description":"Apple Computer Inc Color LCD","make":"Apple Computer Inc","model":"Color LCD"}]' \
+  "a ghost internal connector beside a disabled real panel in clamshell is not modeless"
+
+# A lone 0x0 internal connector with no other real panel still triggers recovery.
+assert_state $MODELESS \
+  '[{"name":"eDP-1","width":0,"height":0,"disabled":false,"availableModes":[],"description":"","make":"","model":""}]' \
+  "a lone 0x0 internal connector with no other panel is still detected as modeless"
+
 assert_state $WORKING '[]' "a session with no monitors is not reported as modeless"
 
 # Nothing fires an event for this state, so taking an unanswered query for a

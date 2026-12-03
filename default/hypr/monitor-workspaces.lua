@@ -148,13 +148,32 @@ local function internal(monitor)
   return monitor.name:match("^eDP") or monitor.name:match("^LVDS") or monitor.name:match("^DSI")
 end
 
+-- An unmuxed dual-GPU internal connector arrives at 0x0 with no EDID identity.
+-- Never allocate a workspace block to it when at least one real monitor exists.
+local function ghost(monitor)
+  return internal(monitor) ~= nil
+    and monitor.width == 0 and monitor.height == 0
+    and (monitor.description or "") == ""
+end
+
 -- The monitors that show workspaces of their own. `gone` names one Hyprland
 -- still lists while it reports the monitor's removal.
 local function connected(gone)
-  local monitors = {}
+  local candidates = {}
+  local has_real = false
 
   for _, monitor in ipairs(hl.get_monitors()) do
     if not monitor.is_mirror and monitor.name ~= gone then
+      candidates[#candidates + 1] = monitor
+      if not ghost(monitor) then
+        has_real = true
+      end
+    end
+  end
+
+  local monitors = {}
+  for _, monitor in ipairs(candidates) do
+    if not has_real or not ghost(monitor) then
       monitors[#monitors + 1] = monitor
     end
   end

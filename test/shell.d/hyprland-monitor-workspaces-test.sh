@@ -683,3 +683,27 @@ hl.dispatch(m.move_to_monitor("u"))
 check(world.windows["0xa"].workspace == 11 and world.focused == "DP-1", "a move toward no monitor did something")
 ' || fail "a window moves to the monitor in a direction, and nowhere when there is none"
 pass "a window moves to the monitor in a direction, and nowhere when there is none"
+
+run_lua ghost_internal '
+-- Dual-GPU MacBookPro16,1 with force_igd=1: AMD ghost eDP-2 arrives at ID 0
+-- with 0x0 and empty description ahead of real eDP-1 and external DP-4.
+local ghost = { name = "eDP-2", id = 0, description = "", width = 0, height = 0, active = 1 }
+local ext = { name = "DP-4", id = 1, description = "Lenovo S27e-20", width = 1920, height = 1080, active = 2 }
+local real = { name = "eDP-1", id = 3, description = "Apple Computer Inc Color LCD", width = 3072, height = 1920, active = 3 }
+world.monitors = { ghost, ext, real }
+world.workspaces = {
+  { id = 1, monitor = "eDP-2" },
+  { id = 2, monitor = "DP-4" },
+  { id = 3, monitor = "eDP-1" },
+}
+world.focused = "DP-4"
+local m = load_module()
+world.handlers["hyprland.start"]()
+local ids = m.identities()
+check(ids["eDP-2"] == nil, "ghost eDP-2 is excluded from identities")
+check(ids["eDP-1"] == "Apple Computer Inc Color LCD", "real eDP-1 keeps its identity")
+check(ids["DP-4"] == "Lenovo S27e-20", "external DP-4 keeps its identity")
+local state = io.open(os.getenv("XDG_STATE_HOME") .. "/omarchy/monitors/workspaces"):read("*a")
+check(not state:find("eDP%-2"), "ghost eDP-2 gets no workspace block: " .. state)
+' || fail "an identityless 0x0 ghost internal connector gets no workspace block"
+pass "an identityless 0x0 ghost internal connector gets no workspace block"
