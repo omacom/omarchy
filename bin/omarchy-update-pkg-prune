@@ -5,6 +5,11 @@
 
 set -e
 
+if (( $# != 0 )); then
+  echo "Usage: omarchy-update-pkg-prune" >&2
+  exit 2
+fi
+
 # The cache is the only offline downgrade path, so keep two. Run before the
 # packages update and the installed version survives with a spare. paccache
 # retains by version order, never by what is installed.
