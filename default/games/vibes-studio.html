@@ -496,11 +496,11 @@
   .msg-trace.running .msg-trace-toggle .msg-status { color: var(--ink); font-weight: 700; }
   .msg-trace-toggle .msg-elapsed { flex-shrink: 0; color: var(--dim); font-variant-numeric: tabular-nums; }
   .msg-trace-body {
-    display: flex; flex-direction: column; gap: 6px; padding: 8px 10px;
-    max-height: 360px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 7px; padding: 9px 11px;
+    max-height: clamp(260px, 50vh, 580px); overflow-y: auto;
     scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
   }
-  .msg-trace.running .msg-trace-body { max-height: 220px; }
+  .msg-trace.running .msg-trace-body { max-height: clamp(280px, 60vh, 720px); }
   .trace-step {
     display: flex; align-items: baseline; gap: 7px; font-size: 11.5px; line-height: 1.4;
     color: var(--foreground);
@@ -514,18 +514,48 @@
   .trace-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .trace-detail { flex-shrink: 0; color: var(--dim); font-size: 10.5px; font-variant-numeric: tabular-nums; }
   .trace-thought {
-    border-left: 2px solid var(--border-hi); padding: 1px 0 1px 8px;
-    color: color-mix(in srgb, var(--foreground) 72%, var(--background));
-    font-size: 11.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word;
+    border-left: 2px solid var(--border-hi); padding: 2px 0 2px 9px;
+    color: color-mix(in srgb, var(--foreground) 76%, var(--background));
+    font-size: 11.5px; line-height: 1.5; word-break: break-word;
+    display: flex; flex-direction: column; gap: 3px;
   }
-  .trace-thought strong { color: var(--foreground); font-weight: 700; }
-  .trace-thought code {
-    background: var(--surface-hi); padding: 0 3px; border: 1px solid var(--border);
-    color: var(--foreground); font-size: 11px;
+  .msg-reply {
+    color: var(--foreground); word-break: break-word;
+    display: flex; flex-direction: column; gap: 4px;
   }
-  .trace-thought.live::after { content: " ▍"; color: var(--accent); animation: blink 0.9s steps(2, jump-none) infinite; }
-  .msg-reply { color: var(--foreground); white-space: pre-wrap; word-break: break-word; }
-  .msg-reply strong { color: var(--ink); }
+  .md-h { color: var(--ink); font-weight: 800; letter-spacing: 0.03em; margin-top: 4px; }
+  .trace-thought .md-h:first-child, .msg-reply .md-h:first-child { margin-top: 0; }
+  .md-p { white-space: pre-wrap; }
+  .md-gap { height: 4px; }
+  .md-li { display: flex; gap: 6px; padding-left: calc(var(--indent, 0) * 14px); }
+  .md-bul, .md-num { flex-shrink: 0; color: var(--accent); font-weight: 700; }
+  .md-li > span:last-child { flex: 1; min-width: 0; white-space: pre-wrap; }
+  .trace-thought strong, .msg-reply strong { color: var(--ink); font-weight: 700; }
+  .trace-thought em, .msg-reply em { color: var(--foreground); font-style: italic; }
+  .trace-thought code, .msg-reply code {
+    background: var(--surface-hi); padding: 0 4px; border: 1px solid var(--border);
+    color: var(--cyan); font-size: 11px;
+  }
+  .md-code {
+    position: relative; margin: 3px 0; padding: 7px 9px; overflow-x: auto;
+    background: var(--surface-deep); border: 1px solid var(--border); border-left: 2px solid var(--accent);
+    font-size: 11px; line-height: 1.45; white-space: pre;
+    scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
+  }
+  .md-code code { background: none; border: 0; padding: 0; color: var(--foreground); font-size: inherit; }
+  .md-lang {
+    position: absolute; top: 3px; right: 6px; font-size: 9.5px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--dim); pointer-events: none;
+  }
+  .hl-k { color: var(--magenta); font-weight: 700; }
+  .hl-s { color: var(--green); }
+  .hl-n { color: var(--orange); }
+  .hl-t { color: var(--cyan); }
+  .hl-c { color: var(--dim); font-style: italic; }
+  .stream-cursor {
+    display: inline-block; width: 6px; height: 11px; margin-left: 3px; vertical-align: -1px;
+    background: var(--accent); animation: blink 0.9s steps(2, jump-none) infinite;
+  }
   .msg-error {
     background: color-mix(in srgb, var(--red) 10%, var(--surface));
     border: 1px solid var(--red); box-shadow: 2px 2px 0 var(--shadow);
@@ -627,6 +657,7 @@
     .new-card .insert { margin-bottom: 10px; }
     .idea-chip { padding: 5px 8px; font-size: 11px; }
     #chat-log { padding: 10px 12px; }
+    .msg-trace-body, .msg-trace.running .msg-trace-body { max-height: 28vh; }
   }
   @media (max-width: 679px) {
     .bar-mid > .kbd, .bar-btn .kbd, .composer-foot .hint { display: none; }
@@ -1242,10 +1273,68 @@
 
   // ---- Chat Rendering & Agent Actions -------------------------------------
   const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  function formatReply(text) {
-    return esc(text)
-      .replace(/`([^`\n]+)`/g, '<code>$1</code>')
-      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  const CODE_TOKEN_RE = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b(?:const|let|var|function|return|if|else|for|while|switch|case|break|continue|new|class|extends|import|export|from|default|async|await|try|catch|throw|typeof|instanceof|in|of|true|false|null|undefined|this)\b|\b\d+(?:\.\d+)?\b|\b[A-Z][A-Za-z0-9_]*\b/g;
+  function highlightCode(raw) {
+    let out = '', last = 0;
+    for (const m of raw.matchAll(CODE_TOKEN_RE)) {
+      out += esc(raw.slice(last, m.index));
+      const tok = m[0];
+      const cls = tok.startsWith('//') || tok.startsWith('/*') ? 'hl-c'
+        : tok[0] === '"' || tok[0] === "'" || tok[0] === '`' ? 'hl-s'
+        : /^\d/.test(tok) ? 'hl-n'
+        : /^[A-Z]/.test(tok) ? 'hl-t'
+        : 'hl-k';
+      out += `<span class="${cls}">${esc(tok)}</span>`;
+      last = m.index + tok.length;
+    }
+    return out + esc(raw.slice(last));
+  }
+  function formatInline(raw) {
+    return raw.split(/(`[^`\n]+`)/g).map((part, i) => {
+      if (i % 2 === 1) return `<code>${esc(part.slice(1, -1))}</code>`;
+      return esc(part)
+        .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/(^|[\s(])\*([^*\n]+)\*(?=$|[\s).,!?:;])/g, '$1<em>$2</em>');
+    }).join('');
+  }
+  function formatMarkdown(text, { live = false } = {}) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+    const blocks = [];
+    for (let i = 0; i < lines.length; i++) {
+      const fence = lines[i].match(/^\s*```([A-Za-z0-9_+-]*)\s*$/);
+      if (fence) {
+        const lang = fence[1];
+        const codeLines = [];
+        for (i++; i < lines.length && !/^\s*```\s*$/.test(lines[i]); i++) codeLines.push(lines[i]);
+        blocks.push({ kind: 'code', lang, code: codeLines.join('\n') });
+        continue;
+      }
+      const line = lines[i];
+      const trimmed = line.trim();
+      if (!trimmed) {
+        if (blocks.length && blocks.at(-1).kind !== 'gap') blocks.push({ kind: 'gap' });
+        continue;
+      }
+      const h = trimmed.match(/^(?:#{1,4}\s+(.+)|\*\*([^*\n]{2,80})\*\*:?)$/);
+      if (h) { blocks.push({ kind: 'h', html: h[1] ? formatInline(h[1]) : esc(h[2]) }); continue; }
+      const ul = line.match(/^(\s*)[-*•]\s+(.+)$/);
+      if (ul) { blocks.push({ kind: 'ul', indent: Math.min(3, Math.floor(ul[1].length / 2)), html: formatInline(ul[2]) }); continue; }
+      const ol = line.match(/^(\s*)(\d+)\.\s+(.+)$/);
+      if (ol) { blocks.push({ kind: 'ol', indent: Math.min(3, Math.floor(ol[1].length / 2)), num: ol[2], html: formatInline(ol[3]) }); continue; }
+      blocks.push({ kind: 'p', html: formatInline(line) });
+    }
+    while (blocks.at(-1)?.kind === 'gap') blocks.pop();
+    const lastIdx = blocks.length - 1;
+    const cursor = '<span class="stream-cursor"></span>';
+    return blocks.map((b, idx) => {
+      const tail = live && idx === lastIdx ? cursor : '';
+      if (b.kind === 'gap') return '<div class="md-gap"></div>';
+      if (b.kind === 'code') return `<pre class="md-code">${b.lang ? `<span class="md-lang">${esc(b.lang)}</span>` : ''}<code>${highlightCode(b.code)}${tail}</code></pre>`;
+      if (b.kind === 'h') return `<div class="md-h">${b.html}${tail}</div>`;
+      if (b.kind === 'ul') return `<div class="md-li" style="--indent:${b.indent}"><span class="md-bul">▸</span><span>${b.html}${tail}</span></div>`;
+      if (b.kind === 'ol') return `<div class="md-li" style="--indent:${b.indent}"><span class="md-num">${b.num}.</span><span>${b.html}${tail}</span></div>`;
+      return `<div class="md-p">${b.html}${tail}</div>`;
+    }).join('');
   }
   function formatClock(ms) {
     const s = Math.max(0, Math.floor(ms / 1000));
@@ -1256,9 +1345,13 @@
     return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
   }
   function extractThoughtHeadline(text) {
-    const matches = [...String(text || '').matchAll(/\*\*([^*\n]{4,48})\*\*/g)];
-    if (!matches.length) return '';
-    return matches.at(-1)[1].replace(/[:.\s]+$/, '').trim();
+    let heading = '';
+    for (const raw of String(text || '').split('\n')) {
+      const line = raw.trim();
+      const m = line.match(/^(?:#{1,4}\s+(.+)|\*\*([^*\n]{4,48})\*\*:?)$/);
+      if (m) heading = (m[1] || m[2]).replace(/[*`#:.\s]+$/, '').trim().slice(0, 48);
+    }
+    return heading;
   }
   function traceSummary(m) {
     const trace = m.trace || [];
@@ -1289,7 +1382,7 @@
       const trimmed = String(entry.text || '').trim();
       if (!trimmed) return '';
       const live = m.running && idx === lastIdx;
-      return `<div class="trace-thought${live ? ' live' : ''}">${formatReply(trimmed)}</div>`;
+      return `<div class="trace-thought">${formatMarkdown(trimmed, { live })}</div>`;
     }).join('');
   }
   function renderTurnInner(m, index, chat) {
@@ -1313,7 +1406,7 @@
     } else if (m.running) {
       head = `<div class="msg-working"><span class="dot busy"></span> <span class="msg-status">${esc(m.status || 'Working…')}</span><span class="msg-elapsed">${elapsed ? ` · ${elapsed}` : ''}</span></div>`;
     }
-    const reply = m.text ? `<div class="msg-reply">${formatReply(m.text)}</div>` : '';
+    const reply = m.text ? `<div class="msg-reply">${formatMarkdown(m.text)}</div>` : '';
     const err = m.error ? `<div class="msg-error">${esc(m.error)}</div>` : '';
     const reloaded = m.reloaded
       ? `<div class="msg-reloaded"><span><span class="dot"></span> ${esc(m.reloaded)}</span><button data-focus-game="1">Play now</button></div>`
@@ -1362,7 +1455,7 @@
           replyEl.className = 'msg-reply';
           existingTrace.after(replyEl);
         }
-        replyEl.innerHTML = formatReply(turn.text);
+        replyEl.innerHTML = formatMarkdown(turn.text);
       }
     } else {
       const prevBody = turnEl.querySelector('.msg-trace-body');
