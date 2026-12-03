@@ -148,13 +148,30 @@ local function internal(monitor)
   return monitor.name:match("^eDP") or monitor.name:match("^LVDS") or monitor.name:match("^DSI")
 end
 
+-- A monitor with no make, model, serial or description is a virtual output:
+-- Hyprland's FALLBACK, a headless capture or test screen. It has no physical
+-- place, so it must not take a workspace block or renumber the monitors that
+-- do. One that already has a block recorded still uses it for
+-- M.workspace_id, so a virtual screen standing in for a monitor keeps the
+-- same numbers.
+local function physical(monitor)
+  return (monitor.description or "") ~= ""
+    or (monitor.make or "") ~= ""
+    or (monitor.model or "") ~= ""
+    or (monitor.serial or "") ~= ""
+end
+
 -- The monitors that show workspaces of their own. `gone` names one Hyprland
--- still lists while it reports the monitor's removal.
+-- still lists while it reports the monitor's removal. FALLBACK is the headless
+-- output Hyprland stands in while no monitor is connected, such as when the
+-- only one sleeps off its link; given a block, it would renumber every
+-- workspace into it and keep that block forever.
 local function connected(gone)
   local monitors = {}
 
   for _, monitor in ipairs(hl.get_monitors()) do
-    if not monitor.is_mirror and monitor.name ~= gone then
+    if not monitor.is_mirror and monitor.name ~= gone and monitor.name ~= "FALLBACK"
+        and physical(monitor) then
       monitors[#monitors + 1] = monitor
     end
   end
@@ -297,13 +314,20 @@ local function owner(id, monitors, by_connector)
 end
 
 local function regular(workspace)
-  return workspace and not workspace.special and workspace.id > 0
+  -- A named workspace (a test screen's "name:...") has no numeric id.
+  return workspace and not workspace.special and workspace.id ~= nil and workspace.id > 0
 end
 
 -- The workspace id of a slot on a monitor.
 function M.workspace_id(monitor, slot)
   local by_connector = assign(connected())
-  return (by_connector[monitor.name] or 0) * SLOTS + slot
+  local block = by_connector[monitor.name]
+  if not block then
+    -- A virtual output is not in `connected`, but one that already has a block
+    -- recorded (a stand-in for a monitor) keeps using it.
+    block = blocks[current[monitor.name] or monitor.name]
+  end
+  return (block or 0) * SLOTS + slot
 end
 
 -- The workspace a monitor falls back to when what it shows isn't its own: the
@@ -556,8 +580,15 @@ function M.reconcile(added, gone)
       local guest = regular(active) and not owner(active.id, monitors, by_connector) and monitor.name ~= added
         and (active.windows or 0) > 0
 
-      if not own and not guest then
-        show(monitor, home(monitor, block))
+      -- A returning monitor that Hyprland started on a free number inside its
+      -- own block, while its workspaces waited elsewhere, shows those instead.
+      local target = home(monitor, block)
+      local waiting = hl.get_workspace(target)
+      local parked = own and monitor.name == added and (active.windows or 0) == 0
+        and target ~= active.id and waiting and (waiting.windows or 0) > 0
+
+      if (not own and not guest) or parked then
+        show(monitor, target)
         changed = true
       end
     end

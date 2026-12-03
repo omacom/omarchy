@@ -299,7 +299,7 @@ LUA
 
 run_lua() {
   local state="$tmpdir/state-$1"
-  mkdir -p "$state/omarchy"
+  mkdir -p "$state/omarchy/monitors"
   ROOT="$ROOT" XDG_STATE_HOME="$state" lua -e "dofile('$tmpdir/fake.lua')" -e "$2"
 }
 
@@ -432,6 +432,58 @@ check(on(3) == nil, "the number Hyprland gave it is left to go away")
 check(shows("eDP-1") >= 1 and shows("eDP-1") <= 10, "the laptop is back on its own, not " .. shows("eDP-1"))
 ' || fail "an unplugged monitor's workspaces come back with it, whatever the connector"
 pass "an unplugged monitor's workspaces come back with it, whatever the connector"
+
+run_lua virtual '
+plug("DP-1", 0, "LG", 1)
+world.focused = "DP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+window("0xb", 2)
+window("0xc", 3)
+monitor_named("DP-1").active = 3
+
+-- Hyprland stands in a headless output while the panel sleeps, and a capture
+-- test screen appears below it. Neither reports a make, model or serial.
+plug("FALLBACK", 1, "FALLBACK", 4)
+world.handlers["monitor.added"]({ name = "FALLBACK" })
+plug("SOULS-TEST-2", 2, "", 5)
+world.handlers["monitor.added"]({ name = "SOULS-TEST-2" })
+check(world.windows["0xa"].workspace == 1 and world.windows["0xb"].workspace == 2 and world.windows["0xc"].workspace == 3,
+  "a virtual output renumbered the workspaces into a block of its own")
+check(not state_file():find("FALLBACK", 1, true), "the stand-in output was given a block: " .. state_file())
+check(not state_file():find("SOULS-TEST", 1, true), "the test screen was given a block: " .. state_file())
+
+-- The panel sleeps off the link, leaving only the virtual outputs.
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+fire_timers()
+check(world.windows["0xa"].workspace == 1 and world.windows["0xb"].workspace == 2 and world.windows["0xc"].workspace == 3,
+  "the virtual outputs took the workspaces")
+
+-- It wakes on the next free number before the virtual outputs go away.
+plug("DP-1", 2, "LG", 5)
+world.focused = "DP-1"
+world.handlers["monitor.added"]({ name = "DP-1" })
+check(on(1) == "DP-1" and on(2) == "DP-1" and on(3) == "DP-1", "the workspaces did not come back to the monitor")
+check(shows("DP-1") >= 1 and shows("DP-1") <= 3, "the monitor showed empty workspace " .. tostring(shows("DP-1")))
+' || fail "a virtual output is not a monitor with workspaces of its own"
+pass "a virtual output is not a monitor with workspaces of its own"
+
+run_lua stand-in '
+local path = os.getenv("XDG_STATE_HOME") .. "/omarchy/monitors/workspaces"
+local file = assert(io.open(path, "w"))
+file:write("0\tDP-1\tLaptop\n1\t\tVIRTUAL-STANDIN\n1\tDP-2\tLG\n")
+file:close()
+plug("VIRTUAL-STANDIN", 1, "", 1)
+world.focused = "VIRTUAL-STANDIN"
+local m = load_module()
+world.handlers["hyprland.start"]()
+local id = m.workspace_id(hl.get_monitor("VIRTUAL-STANDIN"), 3)
+check(id == 13, "the stand-in used workspace " .. id .. " instead of the block of the monitor it stands in for")
+check(m.identities()["VIRTUAL-STANDIN"] == nil, "the virtual stand-in is still a monitor for settings")
+' || fail "a virtual stand-in keeps the block recorded for it"
+pass "a virtual stand-in keeps the block recorded for it"
 
 run_lua removed-deferred '
 plug("eDP-1", 0, "Panel", 1)
