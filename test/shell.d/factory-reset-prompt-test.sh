@@ -93,13 +93,13 @@ for phase in trial promoted; do
   grep -Fq "omarchy-boot-switch revert" "$tmp/screen" || fail "the refusal says how to finish or undo the switch ($phase)" "$(cat "$tmp/screen")"
   [[ ! -e $tmp/reset.log && ! -e $tmp/top ]] || fail "the refusal comes before the reset logs or mounts anything ($phase)"
 done
-# Once retiring Limine has begun, revert refuses, so the advice is to finish it.
+# Once an earlier version began removing Limine, revert refuses too.
 printf 'phase=promoted\nfinal_step=packages\n' >"$tmp/boot-store/state"
 : >"$tmp/screen"
 status=0
 unshare -Ur env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" OMARCHY_BOOT_STORE="$tmp/boot-store" \
   OMARCHY_LANGUAGE_FILE="$OMARCHY_LANGUAGE_FILE" SCREEN="$tmp/screen" \
   "$tmp/reset-main" >/dev/null 2>"$tmp/errors" || status=$?
-(( status == 1 )) || fail "factory reset refuses while Limine is being retired" "$(cat "$tmp/errors")"
-grep -Fq "omarchy-boot-switch retire-limine" "$tmp/screen" || fail "the refusal says to finish retiring Limine" "$(cat "$tmp/screen")"
+(( status == 1 )) || fail "factory reset refuses while Limine is partly removed" "$(cat "$tmp/errors")"
+grep -Fq "began removing Limine" "$tmp/screen" || fail "the refusal says Limine is partly removed" "$(cat "$tmp/screen")"
 pass "factory reset refuses a machine halfway through the switch to systemd-boot"

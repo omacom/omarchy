@@ -4,20 +4,27 @@
 # omarchy:args=[--managed | --starts]
 # omarchy:hidden=true
 
-# systemd-boot once Limine is gone (omarchy-boot-switch retire-limine), or on a
-# machine installed with it; limine while Limine is installed, which owns
+# systemd-boot on a machine installed with it, or whose switch an earlier
+# version finished; limine while Limine is installed, which owns
 # snapshots, restore and reset even once a switch made systemd-boot the loader
 # the firmware starts. --managed prints every loader whose boot images have to
 # be kept current: both from staging on, with Limine kept as the fallback.
 # --starts prints the loader the firmware starts the machine with, whose kernel
-# choice is the one that boots: systemd-boot from promotion on.
+# choice is the one that boots: systemd-boot from promotion on, unless Limine's
+# own entry is first in the boot order (omarchy-boot-guard's handoff after a
+# restore, or the firmware's choice).
 
 state=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/state
 phase=$(sed -n 's/^phase=//p' "$state" 2>/dev/null | tail -1)
 has_limine() { omarchy-cmd-present limine-entry-tool; }
 
 if [[ ${1:-} == "--starts" && $phase == "promoted" ]]; then
-  echo systemd-boot
+  route=$(sed -n 's/^limine_route=//p' "$state" | tail -1)
+  if [[ -n $route && $(efibootmgr 2>/dev/null | sed -n 's/^BootOrder: //p' | cut -d, -f1) == "$route" ]]; then
+    echo limine
+  else
+    echo systemd-boot
+  fi
   exit 0
 fi
 
@@ -31,9 +38,6 @@ staged | trial | trial-failed | promoted)
     echo systemd-boot
   elif has_limine; then
     echo limine
-  elif [[ -f ${OMARCHY_BOOT_SYSTEMD_MARKER:-/usr/lib/snapper/plugins/20-omarchy-boot} ]]; then
-    # Retiring Limine swapped the packages and hasn't finished.
-    echo systemd-boot
   else
     echo none
   fi

@@ -10,8 +10,8 @@
 # of Omarchy's own before the restart, so a boot that reaches the guard again
 # (firmware that put its own boot order back, or a Limine that no longer
 # starts) clears it and goes on as it is, as does a boot with Limine's entry
-# already first or a boot order that can't be read. Without Limine's entry, as
-# once Limine is retired, nothing changes.
+# already first or a boot order that can't be read. Without Limine's entry,
+# nothing changes.
 run_latehook() {
   local root=/sysroot vars=/sys/firmware/efi/efivars guid=8be4df61-93ca-11d2-aa0d-00e098032b8c
   local current order n v tried bytes='\007\000\000\000'

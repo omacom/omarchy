@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Move this machine from the Limine boot loader to systemd-boot, the boot loader Secure Boot needs
-# omarchy:args=[--available] [--check] [--yes] | status | revert [--yes] | retire-limine [--yes] | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]
+# omarchy:args=[--available] [--check] [--yes] | status | revert [--yes] | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]
 # omarchy:examples=omarchy-boot-switch --check | omarchy-boot-switch | omarchy-boot-switch status | omarchy-boot-switch revert
 # omarchy:requires-sudo=true
 
@@ -21,8 +21,8 @@
 #                 in the boot order. Limine stays installed as the fallback,
 #                 with its entry, its files and its snapshots, and keeps its own
 #                 boot entries current; the trial hook keeps systemd-boot's.
-#   active        Limine is gone: retire-limine removed it when asked (Secure
-#                 Boot needs that), or the machine was installed without it.
+#   active        systemd-boot alone: the machine was installed without Limine,
+#                 or an earlier version of the switch removed it.
 #
 # confirm (run at every boot by omarchy-boot-confirm.service) moves trial to
 # promoted or trial-failed. revert goes back to Limine from any stage before
@@ -69,10 +69,7 @@ TOP=/run/omarchy-boot/top
 MACHINE_ID_FILE=${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}
 BOOT_ID_FILE=${OMARCHY_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}
 PACMAN_HOOKS_DIR=${OMARCHY_BOOT_PACMAN_HOOKS:-/etc/pacman.d/hooks}
-PACMAN_LOCK=${OMARCHY_PACMAN_LOCK:-/var/lib/pacman/db.lck}
 INITCPIO=${OMARCHY_BOOT_INITCPIO:-/etc/initcpio}
-SWITCH_LOCK=${OMARCHY_BOOT_SWITCH_LOCK:-/run/omarchy-boot-switch.lock}
-SNAPSHOTS=/.snapshots
 
 die() {
   echo -e "\e[31m$*\e[0m" >&2
@@ -455,7 +452,7 @@ esp_is_ours() {
     problem "Another system's systemd-boot is on the EFI system partition ($ESP)."
   fi
   for image in "$ESP"/loader/entries/*.conf; do
-    [[ ! -f $image || $image == "$(limine_menu_entry)" ]] || problem "Another system's boot entries are in $ESP/loader/entries."
+    [[ ! -f $image ]] || grep -qxF -- "$image" "$STORE/written" 2>/dev/null || problem "Another system's boot entries are in $ESP/loader/entries."
   done
   for image in "$ESP"/EFI/Linux/*.efi; do
     [[ -f $image ]] || continue
@@ -563,8 +560,12 @@ claim() {
     if [[ -e $file || -L $file ]]; then
       mkdir -p "$STORE/backup/files${file%/*}"
       cp -a "$file" "$STORE/backup/files$file"
+      sync "$STORE/backup/files$file" "$STORE/backup/files${file%/*}" 2>/dev/null || sync
     fi
     echo "$file" >>"$STORE/written"
+    # On disk before the file is replaced, so a power loss never leaves a
+    # replaced file revert doesn't know about.
+    sync "$STORE/written"
   fi
 }
 
@@ -576,8 +577,10 @@ write_claimed() {
   claim "$file"
   tmp=$(mktemp "$file.XXXXXX")
   cat >"$tmp"
-  chmod 0644 "$tmp"
+  chmod 0644 "$tmp" 2>/dev/null || true
+  sync "$tmp"
   mv -f "$tmp" "$file"
+  sync "${file%/*}"
 }
 
 convert_cmdline() {
@@ -654,7 +657,7 @@ add_limine_menu_entry() {
   local path
   path=$(limine_loader) || return 0
   mkdir -p "$ESP/loader/entries"
-  printf 'title Limine (snapshots)\nsort-key zz-limine\nefi %s\n' "${path//\\//}" >"$(limine_menu_entry)"
+  printf 'title Limine (snapshots)\nsort-key zz-limine\nefi %s\n' "${path//\\//}" | write_claimed "$(limine_menu_entry)"
 }
 
 # Another installation on a shared ESP may already boot through systemd-boot:
@@ -676,7 +679,7 @@ backup_esp() {
 restore_esp() {
   [[ -n $(state_get esp_backed_up) ]] || return 0
   rm -rf "$ESP/EFI/systemd"
-  rm -f "$ESP/loader/loader.conf" "$ESP"/EFI/Linux/omarchy-"$(head -c 8 "$MACHINE_ID_FILE")"-*.efi "$(limine_menu_entry)"
+  rm -f "$ESP/loader/loader.conf" "$ESP"/EFI/Linux/omarchy-"$(head -c 8 "$MACHINE_ID_FILE")"-*.efi
   if [[ -d $STORE/backup/esp/systemd ]]; then cp -a "$STORE/backup/esp/systemd" "$ESP/EFI/systemd"; fi
   if [[ -f $STORE/backup/esp/loader.conf ]]; then cp -a "$STORE/backup/esp/loader.conf" "$ESP/loader/loader.conf"; fi
   return 0
@@ -789,8 +792,6 @@ stage() {
   state_set backend limine
   [[ -n $(state_get boot_order) ]] || state_set boot_order "$(boot_order)"
   [[ -n $(state_get limine_entry) ]] || state_set limine_entry "$current"
-  [[ -n $(state_get limine_packages) ]] ||
-    state_set limine_packages "$(pacman -Qq limine limine-mkinitcpio-hook limine-snapper-sync omarchy-boot 2>/dev/null | paste -sd' ' -)"
   state_set signing "$(state_get signing | grep -x required || echo off)"
 
   say "Installing systemd-ukify"
@@ -934,163 +935,6 @@ confirm() {
   esac
 }
 
-# Retiring Limine and reverting never run at once: one removes Limine's
-# packages while the other would take systemd-boot away.
-hold_switch_lock() {
-  exec {SWITCH_LOCK_FD}>"$SWITCH_LOCK"
-  flock -n "$SWITCH_LOCK_FD" || die "Another omarchy-boot-switch revert or retire-limine is running."
-}
-
-# Limine's tools and the package that carries them are still installed.
-# Every one of Limine's packages staging found: an interrupted swap may have
-# removed some (limine-snapper-sync before the hook).
-limine_whole() {
-  local package
-  omarchy-cmd-present limine-entry-tool || return 1
-  for package in $(state_get limine_packages); do
-    omarchy-pkg-present "$package" || return 1
-  done
-  omarchy-pkg-present limine-mkinitcpio-hook
-}
-
-# The recovery snapshot has systemd-boot's snapper plugin and a boot entry.
-recovery_ready() {
-  local number
-  number=$(state_get recovery_snapshot)
-  [[ $number =~ ^[0-9]+$ && -f $SNAPSHOTS/$number/snapshot/usr/lib/snapper/plugins/20-omarchy-boot ]] &&
-    grep -q "^snapshot-$number	" "$STORE/entries" 2>/dev/null
-}
-
-# --- retire-limine ---------------------------------------------------------------------
-
-# Only when asked (Secure Boot needs it): omarchy-boot-systemd replaces Limine's
-# packages, a snapshot systemd-boot can boot is taken, and Limine's files and
-# boot entry go. Each step records itself in final_step, so an interrupted run
-# resumes. Snapshots stay; those taken while Limine was the fallback have no
-# systemd-boot entry.
-retire_limine() {
-  local step hooks_dir=${PACMAN_HOOKS_DIR:-/etc/pacman.d/hooks}
-  hold_switch_lock
-  step=$(state_get final_step)
-
-  if [[ -z $step ]]; then
-    # What systemd-boot needs without Limine is checked while Limine is still
-    # there to go back to: an image for every installed kernel, and the default
-    # published.
-    omarchy-boot-sync verify >/dev/null && published_default >/dev/null ||
-      die "systemd-boot's images aren't all published, so Limine stays. Run omarchy-boot-rebuild, then omarchy-boot-switch retire-limine again."
-  fi
-
-  if [[ -z $step || $step == "packages-started" ]]; then
-    [[ ! -e $PACMAN_LOCK ]] ||
-      die "A package transaction holds pacman's lock ($PACMAN_LOCK). Let it finish (or, if nothing is running, remove the lock), then run omarchy-boot-switch retire-limine again."
-    local package status=0
-    package=${OMARCHY_BOOT_SYSTEMD_PACKAGE:-}
-    if [[ -z $package ]]; then
-      pacman -Sw --noconfirm omarchy-boot-systemd >/dev/null || die "Fetching omarchy-boot-systemd failed; Limine stays."
-      package=$(pacman -Sp omarchy-boot-systemd | sed 's|^file://||')
-    fi
-    [[ -f $package ]] || die "omarchy-boot-systemd's package isn't where pacman fetched it; Limine stays."
-    # A swap that was interrupted while unpacking left this package's files
-    # on disk, owned by nothing; a retry takes over those, and only those.
-    local -a overwrite=()
-    if [[ $step == "packages-started" ]]; then
-      mapfile -t overwrite < <(bsdtar -tf "$package" | grep -v -e '^\.' -e '/$' | sed 's|^|--overwrite=/|')
-    fi
-    # Recorded before the transaction: once it has started, Limine may be
-    # gone, and revert must not run.
-    state_set final_step packages-started
-    # Installing it removes the Limine packages it conflicts with; their
-    # pacman hook is replaced by the one this package owns. The trial hook
-    # stays until pacman finishes, so an interrupted install never leaves
-    # Limine without systemd-boot's images kept current.
-    pacman -U --noconfirm --ask=4 "${overwrite[@]}" "$package" || status=$?
-    if ((status)) && limine_whole; then
-      # A transaction that failed changed nothing while Limine's tools are there.
-      state_set final_step ""
-      die "Installing omarchy-boot-systemd failed; Limine stays."
-    elif ((status)); then
-      die "Installing omarchy-boot-systemd stopped after Limine's packages went. Run omarchy-boot-switch retire-limine again to finish."
-    fi
-    if omarchy-pkg-present limine && LC_ALL=C pacman -Qi limine | grep -qx 'Required By *: None'; then
-      pacman -R --noconfirm limine >/dev/null || true
-    fi
-    rm -f "$hooks_dir/95-omarchy-boot-trial.hook" "$hooks_dir/99-omarchy-limine.hook"
-    local file
-    for file in "$INITCPIO/hooks/omarchy-boot-guard" "$INITCPIO/install/omarchy-boot-guard"; do
-      if grep -qxF -- "$file" "$STORE/written" 2>/dev/null; then rm -f "$file"; fi
-    done
-    state_set backend systemd-boot
-    state_set final_step packages
-    step=packages
-  fi
-
-  # The rollback point a resumed cleanup relies on is checked again first.
-  if [[ $step == "snapshot" ]] && ! recovery_ready; then step=packages; fi
-
-  if [[ $step == "packages" ]]; then
-    # A rollback point taken with omarchy-boot-systemd installed, so restoring
-    # it keeps systemd-boot's snapshot entries coming.
-    local number pin_image=""
-    number=$(state_get recovery_snapshot)
-    # One taken before the swap would restore a root without the snapshot
-    # plugin: the switch's pin on it goes, so nothing offers it.
-    if [[ $number =~ ^[0-9]+$ && -d $SNAPSHOTS/$number/snapshot && ! -f $SNAPSHOTS/$number/snapshot/usr/lib/snapper/plugins/20-omarchy-boot ]]; then
-      rm -f "$SNAPSHOTS/$number/omarchy-boot-image"
-      number=""
-    fi
-    if [[ $number =~ ^[0-9]+$ && -d $SNAPSHOTS/$number/snapshot ]]; then
-      if [[ -f $SNAPSHOTS/$number/omarchy-boot-image ]]; then
-        pin_image=$(<"$SNAPSHOTS/$number/omarchy-boot-image")
-      fi
-      if [[ -z $pin_image || ! -d $STORE/images/$pin_image ]]; then
-        omarchy-boot-sync pin "$number" || number=""
-      fi
-    else
-      number=""
-    fi
-    if [[ -z $number ]]; then
-      number=$(snapper -c root create -c number -p -d "Switched to systemd-boot")
-      state_set recovery_snapshot "$number"
-      if [[ ! -f $SNAPSHOTS/$number/omarchy-boot-image ]]; then
-        omarchy-boot-sync pin "$number"
-      fi
-    fi
-    omarchy-boot-sync sync
-    recovery_ready || die "Snapshot $number has no boot entry yet. Run omarchy-boot-switch retire-limine again to finish."
-    state_set final_step snapshot
-    step=snapshot
-  fi
-
-  if [[ $step == "snapshot" ]]; then
-    remove_limine_files
-    state_set final_step esp
-  fi
-
-  state_set phase active
-  state_set finished "$(date +%s)"
-}
-
-# Limine's files on the ESP, its per-snapshot copies and its NVRAM entry; the
-# fallback path becomes systemd-boot where it was Limine.
-remove_limine_files() {
-  rm -rf "$ESP/EFI/limine" "$ESP/limine.conf" "$ESP/limine.conf.old" "$ESP/limine.conf.bak" "$ESP/limine_history"
-  rm -f "$(limine_menu_entry)"
-  # limine-snapper-sync's copies of boot files, per machine.
-  rm -rf "$ESP/$(cat "$MACHINE_ID_FILE")/limine_history"
-  rmdir "$ESP/$(cat "$MACHINE_ID_FILE")" 2>/dev/null || true
-  rm -f "$ESP"/EFI/Linux/omarchy_*.efi "$ESP/EFI/Linux/$(cat "$MACHINE_ID_FILE")"_*.efi
-  # Limine's binary, whichever version: another system's loader stays.
-  if [[ -f $ESP/$FALLBACK ]] && grep -qa '[Ll]imine' "$ESP/$FALLBACK"; then
-    install -m644 "$LOADER_SOURCE" "$ESP/$FALLBACK"
-  fi
-  local entry
-  entry=$(boot_entry_for '\EFI\limine\')
-  if [[ -n $entry ]]; then
-    efibootmgr --quiet --delete-bootnum --bootnum "$entry"
-  fi
-}
-
 # --- install (fresh installs and factory resets) ---------------------------------------
 
 # An install that set kernel parameters before systemd-boot's tooling was in
@@ -1224,14 +1068,11 @@ unwrite() {
 revert() {
   [[ -f $STORE/state ]] || die "No switch to revert."
   [[ $(phase) != "active" ]] || die "Limine is gone from this machine, so there is nothing to go back to."
-  # Retiring Limine removes its packages, then its files: from the first step
-  # on there is no Limine to go back to, only the retirement to complete.
+  # An earlier version of the switch removed Limine's packages and then its
+  # files from this step on.
+  [[ -z $(state_get final_step) ]] || die "An earlier version of the switch began removing Limine, so there is no Limine to go back to."
   # A snapshot's root has none of the switch's files to take back.
   live_root || die "Revert from the live system, not a snapshot."
-  hold_switch_lock
-  # A package swap that stopped before it touched Limine's packages left it whole.
-  if [[ $(state_get final_step) == "packages-started" ]] && limine_whole; then state_set final_step ""; fi
-  [[ -z $(state_get final_step) ]] || die "Limine is being removed. Run omarchy-boot-switch retire-limine to finish."
 
   local entry route order file
   entry=$(state_get loader_entry) route=$(state_get limine_route) order=$(state_get boot_order)
@@ -1278,7 +1119,6 @@ status() {
   promoted)
     echo "Boot loader: systemd-boot, Limine kept as the fallback"
     echo "Switch: promoted (systemd-boot is active; omarchy-boot-switch revert goes back to Limine)"
-    [[ -z $(state_get final_step) ]] || echo "Retiring Limine: stopped after $(state_get final_step); run omarchy-boot-switch retire-limine"
     ;;
   *) echo "Boot loader: systemd-boot"$'\n'"Switch: $phase" ;;
   esac
@@ -1298,7 +1138,7 @@ run_preflight() {
 }
 
 case ${1:-} in
-confirm | revert | retire-limine | install | --apply) [[ -z $PARTITIONS_ERROR ]] || die "$PARTITIONS_ERROR" ;;
+confirm | revert | install | --apply) [[ -z $PARTITIONS_ERROR ]] || die "$PARTITIONS_ERROR" ;;
 esac
 
 case ${1:-} in
@@ -1330,24 +1170,6 @@ revert)
   fi
   if ((EUID != 0)); then exec sudo "$0" revert --yes; fi
   revert
-  ;;
-retire-limine)
-  [[ $(phase) == "promoted" ]] || die "Limine is retired only on a machine that switched to systemd-boot and kept Limine as its fallback."
-  if [[ ${2:-} != "--yes" ]]; then
-    cat <<EOF
-Limine leaves this machine: its packages, its boot entry and its files on the
-EFI system partition. systemd-boot becomes the only boot loader, which Secure
-Boot needs. Snapshots stay, but those taken while Limine was the fallback can't
-be booted from systemd-boot's menu; a new one is taken that can.
-
-EOF
-    gum confirm "Remove Limine?" || exit 0
-  fi
-  if ((EUID != 0)); then exec sudo "$0" retire-limine --yes; fi
-  # From Limine, removing it would leave a machine nobody has seen boot without it.
-  started_from_switch || die "Start this machine with systemd-boot first: this boot came from somewhere else."
-  retire_limine
-  say "Limine is gone; systemd-boot is the only boot loader."
   ;;
 install)
   ((EUID == 0)) || die "install runs as root"
@@ -1387,7 +1209,7 @@ EOF
   fi
   ;;
 *)
-  echo "Usage: omarchy-boot-switch [--available] [--check] [--yes] | status | revert [--yes] | retire-limine [--yes] | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]" >&2
+  echo "Usage: omarchy-boot-switch [--available] [--check] [--yes] | status | revert [--yes] | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]" >&2
   exit 2
   ;;
 esac

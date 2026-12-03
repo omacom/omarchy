@@ -1,7 +1,6 @@
 # Omarchy switched to systemd-boot with Limine kept as the fallback: Limine's
 # hook keeps building its own images and this one keeps systemd-boot's current
-# too. omarchy-boot-switch adds it at staging and removes it on revert or when
-# Limine is retired.
+# too. omarchy-boot-switch adds it at staging and removes it on revert.
 [Trigger]
 Type = Path
 Operation = Install

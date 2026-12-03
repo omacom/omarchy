@@ -355,7 +355,7 @@
   "reset.typeToContinue": "Type '%1' to continue",
   "reset.willErase": "This will permanently erase:",
   "reset.switchPending": "Undo the switch to systemd-boot first with omarchy-boot-switch revert: a factory reset returns the machine to Limine.",
-  "reset.switchFinishing": "Limine is being removed. Run omarchy-boot-switch retire-limine to finish, then reset.",
+  "reset.switchFinishing": "An earlier version of the switch to systemd-boot began removing Limine, so a factory reset can't return this machine to it.",
   "reset.restorePending": "A snapshot restore is waiting for a reboot. Reboot to finish it, or cancel it with omarchy-snapshot restore --cancel.",
   "screensaver.disabled": "Screensaver disabled",
   "screensaver.enabled": "Screensaver enabled",

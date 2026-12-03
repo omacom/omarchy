@@ -1586,7 +1586,7 @@ check_secure_transition_ready() {
   check_store
   check_esp
   mount_top
-  [[ $(state_get phase) != "promoted" ]] || die "Limine is still installed as the fallback, and Secure Boot needs it gone: run omarchy-boot-switch retire-limine first"
+  [[ $(state_get phase) != "promoted" ]] || die "Secure Boot needs systemd-boot alone, and removing the Limine this machine keeps as the fallback isn't available yet; omarchy-boot-switch revert goes back to Limine alone"
   [[ $(state_get phase) == "active" ]] || die "systemd-boot phase is not active"
   local journal=$STORE/restore/journal
   if [[ -f $journal ]] && [[ $(kv_get "$journal" STATE) =~ ^(pending|swapping|swapped)$ ]]; then
