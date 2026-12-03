@@ -237,6 +237,62 @@ picked=$(sh -c '
 [[ $picked == "$dri/card1|80" ]] || fail "disconnected native card stays available for hotplug when no firmware remains" "got: $picked"
 pass "wait_native waits for a connected native output and preserves firmware and hotplug fallbacks"
 
+# The `plymouth` stand-in stops asking for a volume that another unlock agent
+# (a remote SSH unlock, a key file helper) opened meanwhile, on the console
+# and on the splash, since cryptsetup fails on it for good.
+standin_run=$test_tmp/standin/run
+mapper=$test_tmp/standin/mapper
+mkdir -p "$standin_run" "$mapper" "$test_tmp/standin/bin"
+sed -e "s|/run/omarchy-splash|$standin_run|g" \
+    -e "s|/usr/lib/omarchy-splash/stop|true|g" \
+    -e "s|/dev/mapper|$mapper|g" "$ROOT/default/splash/plymouth" >"$test_tmp/standin/plymouth"
+cat >"$test_tmp/standin/bin/cryptsetup" <<SH
+#!/bin/sh
+echo "\$*" >>"$test_tmp/standin/attempts"
+echo "Device already exists." >&2
+exit 5
+SH
+chmod +x "$test_tmp/standin/bin/cryptsetup"
+command="cryptsetup open --type luks --key-file=- /dev/sda2 root"
+standin() {
+  PATH="$test_tmp/standin/bin:$PATH" timeout 10 bash "$test_tmp/standin/plymouth" ask-for-password "$@"
+}
+
+# The console, with no splash up.
+touch "$mapper/other"
+status=0
+standin --number-of-tries=1 --command="$command" 2>/dev/null || status=$?
+[[ $status == 5 && $(wc -l <"$test_tmp/standin/attempts") == 1 ]] ||
+  fail "the console still asks for a volume no one opened" "status: $status"
+touch "$mapper/root"
+rm -f "$test_tmp/standin/attempts"
+status=0
+standin --command="$command" 2>/dev/null || status=$?
+[[ $status == 0 && ! -e $test_tmp/standin/attempts ]] ||
+  fail "the console stops asking for a volume another agent opened" "status: $status"
+pass "the console stops asking for a volume another agent opened"
+
+# The splash, waiting for a password.
+rm -f "$mapper/root"
+sleep 30 &
+session=$!
+echo "$session" >"$standin_run/session.pid"
+touch "$standin_run/ready"
+standin --command="$command" &
+asking=$!
+for _ in $(seq 50); do
+  [[ -e $standin_run/request ]] && break
+  sleep 0.1
+done
+touch "$mapper/root"
+status=0
+wait "$asking" || status=$?
+kill "$session" 2>/dev/null || true
+wait "$session" 2>/dev/null || true
+[[ $status == 0 && ! -e $standin_run/request && $(<"$standin_run/unlocked") == $(<"$standin_run/last-request") ]] ||
+  fail "the splash stops asking for a volume another agent opened" "status: $status"
+pass "the splash stops asking for a volume another agent opened"
+
 # simpledrm has no EDID, so write_output_conf picks scale 2 for HiDPI laptop
 # panels (shorter side >1440 px, from DMI or device-tree) and 5K/6K displays
 # (shorter side >=2560 px) on firmware, records "W H SCALE" for the cover, and
