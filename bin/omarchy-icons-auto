@@ -16,15 +16,56 @@
 # and that covers packages, web apps, TUIs and apps made by hand alike. The set
 # is drawn again only when a template changed, unless --no-draw, which is how
 # omarchy-theme-set-icons calls it before it draws.
+#
+# The drawing is linked where an app's scalable icon goes in the user's icon
+# theme, and omarchy-theme-set-icons never links over a file the user put
+# there. Such a file is one of two things. When an icon of that name is also
+# packaged, it is the user's own drawing over it and is left alone. When it
+# isn't, it is the app's own icon, installed per user as some apps do: it is
+# moved aside to icons-auto/originals so the drawing can take its place, and
+# put back as it was once the app isn't drawn any more.
 
 AUTO="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/icons-auto"
+ORIGINALS="$AUTO/originals"
+LINKS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 DRAW=true
 [[ ${1:-} == "--no-draw" ]] && DRAW=false
 
 shopt -s nullglob
 
+# An app's own icon back where it was: over the drawing's link or into an
+# empty spot. Should the app have put a new icon there since, that one stays.
+restore() {
+  local name=$1 spot="$LINKS/$1.svg"
+  if [[ -L $spot || ! -e $spot ]]; then
+    rm -f "$spot"
+    mkdir -p "$LINKS"
+    mv -f "$ORIGINALS/$name.svg" "$spot"
+  else
+    rm -f "$ORIGINALS/$name.svg"
+  fi
+}
+
+# Whether an icon of this name comes with a package, outside the user's dir.
+packaged() {
+  local file
+  for file in /usr/share/icons/hicolor/*/apps/"$1".svg /usr/share/icons/hicolor/*/apps/"$1".png /usr/share/pixmaps/"$1".svg /usr/share/pixmaps/"$1".png; do
+    [[ -f $file ]] && return 0
+  done
+  return 1
+}
+
 SET=$(omarchy-icons-current --id)
 if ! omarchy-toggle-enabled icons-auto || [[ $SET == "original" ]]; then
+  # Off, the apps' own icons moved aside go back.
+  if [[ -d $ORIGINALS ]]; then
+    exec 8>"$AUTO/.lock"
+    flock 8
+    for original in "$ORIGINALS"/*.svg; do
+      name=${original##*/}
+      restore "${name%.svg}"
+    done
+  fi
   exit 0
 fi
 
@@ -63,31 +104,45 @@ for dir in "$OMARCHY_PATH/icons/$SET" "$HOME/.config/omarchy/icons/$SET"; do
   done
 done
 
-LINKS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
-
 changed=false
 declare -A wanted=()
 while read -r name; do
   [[ -z ${in_set[$name]:-} ]] || continue
-  # An icon the user put in place of the link is theirs, and omarchy-theme-set-icons
-  # never draws over it, so there is nothing to make.
-  [[ -e $LINKS/$name.svg && ! -L $LINKS/$name.svg ]] && continue
-  src=$(omarchy-theme-icon-auto --find "$name") || continue
-  wanted[$name]=1
+
+  spot="$LINKS/$name.svg"
+  moved=false
+  if [[ -e $spot && ! -L $spot ]]; then
+    # The user's own drawing over a packaged icon stays theirs.
+    packaged "$name" && continue
+    mkdir -p "$ORIGINALS"
+    mv -f "$spot" "$ORIGINALS/$name.svg" || continue
+    moved=true
+  fi
+
+  if ! src=$(omarchy-theme-icon-auto --find "$name"); then
+    [[ $moved == "true" ]] && restore "$name"
+    continue
+  fi
 
   # Made again only when the app's icon is another file or has changed.
   stamp="$src $(stat -Lc '%s %Y' -- "$src" 2>/dev/null)"
   if [[ -f $AUTO/$name.svg.tpl && $(cat "$AUTO/$name.source" 2>/dev/null) == "$stamp" ]]; then
+    wanted[$name]=1
+    [[ $moved == "true" ]] && changed=true
     continue
   fi
 
   if omarchy-theme-icon-auto "$name" "$AUTO/$name.svg.tpl"; then
     printf '%s\n' "$stamp" >"$AUTO/$name.source"
+    wanted[$name]=1
     changed=true
+  elif [[ $moved == "true" ]]; then
+    restore "$name"
   fi
 done < <(icon_names)
 
-# An app that's gone, or that the set now draws itself.
+# An app that's gone, or that the set now draws itself, with its own icon put
+# back if it was moved aside.
 for tpl in "$AUTO"/*.svg.tpl; do
   name=${tpl##*/}
   name=${name%.svg.tpl}
@@ -95,6 +150,11 @@ for tpl in "$AUTO"/*.svg.tpl; do
     rm -f "$tpl" "$AUTO/$name.source"
     changed=true
   fi
+done
+for original in "$ORIGINALS"/*.svg; do
+  name=${original##*/}
+  name=${name%.svg}
+  [[ -n ${wanted[$name]:-} ]] || restore "$name"
 done
 
 exec 8>&-

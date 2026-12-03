@@ -34,6 +34,13 @@ find_icon() {
 
   [[ -n $name && $name != */* && $name != .* ]] || return 1
 
+  # An app's own icon that omarchy-icons-auto moved aside to make room.
+  file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/icons-auto/originals/$name.svg"
+  if [[ -f $file ]]; then
+    printf '%s\n' "$file"
+    return 0
+  fi
+
   for dir in "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" /usr/share/icons/hicolor; do
     file="$dir/scalable/apps/$name.svg"
     if [[ -f $file ]] && ! [[ -L $file && $(readlink -f -- "$file") == "$DRAWN"/* ]]; then
