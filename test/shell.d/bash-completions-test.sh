@@ -58,8 +58,9 @@ pass "declared subcommands complete their own arguments"
 peer=$(complete_words omarchy models link setup "")
 camera=$(complete_words omarchy camera set "")
 camera_more=$(complete_words omarchy camera set brightness=0 "")
-[[ -z $peer && -z $camera && -z $camera_more ]] ||
-  fail "free-form placeholders are not offered as completions" "$peer $camera $camera_more"
+tuning=$(complete_words omarchy camera tuning set "")
+[[ -z $peer && -z $camera && -z $camera_more && -z $tuning ]] ||
+  fail "free-form placeholders are not offered as completions" "$peer $camera $camera_more $tuning"
 pass "free-form placeholders are not offered as completions"
 
 bluetooth=$(complete_words omarchy bluetooth "")
