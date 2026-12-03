@@ -11,6 +11,12 @@ const charging = 2
 
 assertEqual(battery.batteryPercentage({ isPresent: true, percentage: 0.126 }), 13, 'battery rounds display percentage')
 assertEqual(battery.batteryPercentage({ isPresent: false, percentage: 0.5 }), -1, 'battery reports missing battery')
+assertEqual(battery.batteryPercentage({ ready: false, isPresent: true, percentage: 0 }), -1, 'battery ignores unready device during startup hydration')
+assertDeepEqual(
+  battery.shouldWarnLowBattery({ ready: false, isPresent: true, percentage: 0, state: discharging }, discharging, 10, false),
+  { level: -1, notify: false, notifiedLowBattery: false },
+  'battery does not warn on transient 0% while UPower displayDevice is not ready'
+)
 assert(battery.isDischarging({ isPresent: true, state: discharging }, discharging), 'battery detects discharging state, plugged in or not')
 assert(!battery.isDischarging({ isPresent: true, state: charging }, discharging), 'battery ignores non-discharging state')
 assert(!battery.isDischarging({ isPresent: false, state: discharging }, discharging), 'battery requires a present battery')
@@ -56,6 +62,14 @@ assertEqual(
 )
 const recovered = battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.11, state: charging }, discharging, 10, true)
 assertEqual(recovered.notifiedLowBattery, false, 'battery re-arms after recovering above the threshold')
+
+const jitterUp = battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.106, state: discharging }, discharging, 10, true)
+assertEqual(jitterUp.notifiedLowBattery, true, 'battery stays latched across 1% upward gauge jitter while discharging')
+assertDeepEqual(
+  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.104, state: discharging }, discharging, 10, jitterUp.notifiedLowBattery),
+  { level: 10, notify: false, notifiedLowBattery: true },
+  'battery does not re-warn after 10% -> 11% -> 10% gauge jitter while discharging'
+)
 
 const reply = profile => JSON.stringify({ type: 's', data: profile })
 assertEqual(battery.parseActiveProfile(reply('power-saver')), 'power-saver', 'battery parses the busctl profile reply')
