@@ -585,6 +585,5 @@
   "windowsVm.proceed": "Pokračovať s touto konfiguráciou?",
   "windowsVm.ramHeader": "Koľko RAM chcete prideliť Windows VM?",
   "windowsVm.usernameHeader": "Zadajte používateľské meno do Windows:",
-  "windowsVm.usernamePlaceholder": "Používateľské meno (stlačte Enter pre predvolené: %1)",
-  "xbox.rebootNeeded": "Na dokončenie nastavenia je potrebný reštart. Reštartovať teraz?"
+  "windowsVm.usernamePlaceholder": "Používateľské meno (stlačte Enter pre predvolené: %1)"
 }

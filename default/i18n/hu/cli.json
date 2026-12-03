@@ -576,6 +576,5 @@
   "windowsVm.proceed": "Folytatás ezzel a konfigurációval?",
   "windowsVm.ramHeader": "Mennyi RAM-ot kapjon a Windows VM?",
   "windowsVm.usernameHeader": "Windows-felhasználónév:",
-  "windowsVm.usernamePlaceholder": "Felhasználónév (Enter lenyomásával az alapértelmezett: %1)",
-  "xbox.rebootNeeded": "A beállítás befejezéséhez újraindítás szükséges. Újraindítás most?"
+  "windowsVm.usernamePlaceholder": "Felhasználónév (Enter lenyomásával az alapértelmezett: %1)"
 }

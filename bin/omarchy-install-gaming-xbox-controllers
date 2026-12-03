@@ -14,8 +14,15 @@ echo "Installing Xbox controller Bluetooth support..."
 kernels=$(pacman -Qqo /usr/lib/modules/*/modules.builtin 2>/dev/null | sort -u || true)
 kernel=$(pacman -Q linux-omarchy 2>/dev/null | cut -d' ' -f2)
 offered=$(pacman -Si linux-omarchy-xpadneo 2>/dev/null | grep -o -m1 'linux-omarchy=[^ ]*' || true)
+# A kernel pinned with IgnorePkg would leave the module package unable to update; case matches as pacman's fnmatch does.
+pinned=false
+while read -r pattern; do
+  case linux-omarchy in $pattern) pinned=true ;; esac
+done < <(LC_ALL=C pacman-conf IgnorePkg 2>/dev/null || true)
 
-if [[ $kernels == "linux-omarchy" && -n $kernel && $offered == "linux-omarchy=$kernel" ]]; then
+if omarchy-pkg-present linux-omarchy-xpadneo xpadneo; then
+  : # Already set up prebuilt, which a pin added since then does not undo.
+elif [[ $kernels == "linux-omarchy" && -n $kernel && $offered == "linux-omarchy=$kernel" ]] && ! $pinned && pacman -Si xpadneo &>/dev/null; then
   # Both packages conflict with xpadneo-dkms, so --ask 4 swaps out a DKMS install in one transaction.
   sudo pacman -S --noconfirm --needed --ask 4 linux-omarchy-xpadneo xpadneo
 else
@@ -27,16 +34,14 @@ echo hid_xpadneo | sudo tee /etc/modules-load.d/xpadneo.conf >/dev/null
 
 # Controllers need no input group: uaccess gives the active seat's user the joystick
 # nodes, while input would let any process they run read and inject keystrokes.
-needs_reboot=false
-
-if $needs_reboot; then
-  gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n xbox.rebootNeeded)" && sudo reboot now
-  exit 0
-fi
 
 # After a kernel update without a reboot, the module exists only for the kernel that has not booted yet.
 if ! sudo modprobe hid_xpadneo; then
-  echo "Reboot to load the Xbox controller driver."
+  if omarchy-pkg-present xpadneo-dkms && grep -qs -e '\[integrity\]' -e '\[confidentiality\]' /sys/kernel/security/lockdown; then
+    echo "Secure Boot refuses the driver DKMS built. Xbox controllers load under Secure Boot when linux-omarchy is the only kernel."
+  else
+    echo "Reboot to load the Xbox controller driver."
+  fi
 fi
 
 echo ""

@@ -585,6 +585,5 @@
   "windowsVm.proceed": "Continuați cu această configurație?",
   "windowsVm.ramHeader": "Câtă memorie RAM doriți să alocați pentru Windows VM?",
   "windowsVm.usernameHeader": "Introduceți numele de utilizator Windows:",
-  "windowsVm.usernamePlaceholder": "Nume de utilizator (Apăsați enter pentru a folosi valoarea implicită: %1)",
-  "xbox.rebootNeeded": "Este necesară o repornire pentru a finaliza configurarea. Reporniți acum?"
+  "windowsVm.usernamePlaceholder": "Nume de utilizator (Apăsați enter pentru a folosi valoarea implicită: %1)"
 }

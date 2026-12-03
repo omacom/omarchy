@@ -576,6 +576,5 @@
   "windowsVm.proceed": "Endelea na usanidi huu?",
   "windowsVm.ramHeader": "Unataka kuitengea Windows VM RAM kiasi gani?",
   "windowsVm.usernameHeader": "Weka jina la mtumiaji la Windows:",
-  "windowsVm.usernamePlaceholder": "Jina la mtumiaji (Bonyeza Enter kutumia chaguomsingi: %1)",
-  "xbox.rebootNeeded": "Kuwasha upya kunahitajika kukamilisha usanidi. Washa upya sasa?"
+  "windowsVm.usernamePlaceholder": "Jina la mtumiaji (Bonyeza Enter kutumia chaguomsingi: %1)"
 }
