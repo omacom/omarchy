@@ -21,31 +21,31 @@ end
 -- it: omarchy-system-login-monitors adds a comment line when the ESP did not
 -- take the lines, for the next run to write them again.
 local function published()
-  local layouts = {}
+  local layouts, count, retry = {}, 0, false
   local file = io.open(COPY, "r")
   if not file then
-    return layouts, false
+    return layouts, 0, false
   end
-  local retry = false
   for line in file:lines() do
     local transform, x, y, scale, identity = line:match("^([0-7])\t(%-?%d+)\t(%-?%d+)\t([%d.]+)\t(.+)$")
     if identity then
       local desc = identity:gsub(",", ""):gsub("^Unknown ", ""):gsub(" Unknown$", ""):gsub(" +$", "")
       layouts[desc] = { transform = tonumber(transform), x = tonumber(x), y = tonumber(y), scale = tonumber(scale) }
+      count = count + 1
     elseif line:match("^#") then
       retry = true
     end
   end
   file:close()
-  return layouts, retry
+  return layouts, count, retry
 end
 
 -- Whether a running monitor is turned or placed otherwise than the copy says,
--- or the boot splash's copy is behind it. As omarchy-hyprland-monitor-login
--- writes it, a monitor has a line when it is turned or runs beside another,
--- and a lone upright one has none.
+-- or the boot splash's copy is behind it. A lone upright monitor drops its line
+-- when no offline monitor stays saved; while offline peers remain, its docked
+-- coordinates stay intact unless its rotation or scale changes.
 function M.stale()
-  local layouts, retry = published()
+  local layouts, saved_count, retry = published()
   if retry then
     return true
   end
@@ -60,7 +60,8 @@ function M.stale()
       local line = layouts[monitor.description]
       local transform = monitor.transform or 0
       if #running == 1 and transform == 0 then
-        if line then
+        if line and (saved_count == 1 or line.transform ~= 0
+            or not line.scale or math.abs(line.scale - (monitor.scale or 1)) > 0.000001) then
           return true
         end
       elseif not line or line.transform ~= transform or line.x ~= monitor.x or line.y ~= monitor.y

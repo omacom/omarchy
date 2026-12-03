@@ -37,16 +37,17 @@ MAX_LINES=24
 
 # Reads stdin into $monitors, refusing it whole when any line is out of shape.
 read_monitors() {
-  local line count=0
+  local line scale identity count=0
   local -A seen=()
   monitors=""
   while IFS= read -r line || [[ -n $line ]]; do
     [[ -n $line ]] || continue
-    if [[ ! $line =~ $LINE_PATTERN ]] || [[ -n ${seen[${line##*$'\t'}]:-} ]] || (( ++count > MAX_LINES )); then
+    IFS=$'\t' read -r _ _ _ scale identity <<<"$line"
+    if [[ ! $line =~ $LINE_PATTERN || $scale != *[1-9]* || -n ${seen[$identity]:-} ]] || (( ++count > MAX_LINES )); then
       echo "omarchy-system-login-monitors: refusing an unsafe monitor line: ${line//[^[:print:]]/?}" >&2
       return 1
     fi
-    seen[${line##*$'\t'}]=1
+    seen[$identity]=1
     monitors+=${monitors:+$'\n'}$line
   done
 }

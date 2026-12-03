@@ -88,6 +88,15 @@ monitor HDMI-A-2 "Lenovo Group Limited" "LEN T2454pA" "V1639907" 0 0 0 1 | run_l
 [[ -e $sent && -z $(<"$sent") ]] || fail "a lone monitor turned upright again loses its line" "sent: $(cat "$sent" 2>/dev/null)"
 pass "a lone monitor turned upright again loses its line"
 
+# Undocking leaves the laptop alone upright while the external portrait monitor
+# stays saved: keep the laptop's docked coordinates so re-docking before boot
+# does not leave a gap between them.
+printf '0\t2920\t3680\t1.333333\t%s\n1\t3280\t1760\t1\t%s\n' "$laptop_sway" "$lenovo" >"$copy"
+monitor eDP-1 "Chimei Innolux Corporation" "0x1735" "" 0 0 0 1.333333 | run_login
+[[ ! -e $sent ]] || fail "undocking keeps the laptop's docked coordinates alongside the offline monitor" "sent: $(cat "$sent")"
+pass "undocking keeps the laptop's docked coordinates alongside the offline monitor"
+printf '1\t0\t0\t1\t%s\n' "$lenovo" >"$copy"
+
 # Nothing to write when the copy already says so, or when no monitor runs.
 monitor HDMI-A-2 "Lenovo Group Limited" "LEN T2454pA" "V1639907" 1 0 0 1 | run_login
 [[ ! -e $sent ]] || fail "an up-to-date copy is left alone" "sent: $(cat "$sent")"
@@ -126,10 +135,12 @@ printf '1\t3280\t1760\t1\t%s\n0\t2920\t3680\t1.333333\t%s\n1\t0\t0\t1\t%s\n0\t0\
 [[ $(stale "1|3280|1760|1.5|$lenovo" "0|2920|3680|1.333333|$dell") == 1 ]] || fail "a monitor scaled otherwise runs the handover"
 [[ $(stale "1|3280|1760|1|$lenovo" "0|2920|3680|1.333333|$dell" "0|0|0|1|$laptop") == 1 ]] ||
   fail "a monitor plugged in beside the others runs the handover"
-[[ $(stale "0|0|0|1|$dell") == 1 ]] || fail "a lone upright monitor that still has a line runs the handover"
+[[ $(stale "0|0|0|1.333333|$dell") == 0 ]] || fail "undocking an upright monitor with offline peers stays up to date"
 [[ $(stale "0|0|0|1|$laptop") == 0 ]] || fail "a lone upright monitor with no line runs nothing"
-[[ $(stale "1|3280|1760|1|$lenovo" "0|2920|3680|1.333333|$dell" "1|0|0|1|Odd \"Monitor\"") == 0 ]] ||
+[[ $(stale "1|3280|1760|1|$lenovo" "0|2920|3680|1.333333|$dell" "1|0|0|1|$qemu_hypr" "0|0|1920|1|$asus_hypr" "1|0|0|1|Odd \"Monitor\"") == 0 ]] ||
   fail "a monitor that can't be carried never counts as out of date"
+printf '1\t0\t0\t1\t%s\n' "$dell" >"$copy"
+[[ $(stale "0|0|0|1|$dell") == 1 ]] || fail "a lone upright monitor that still has a line runs the handover"
 # A copy the boot splash's ESP did not take (omarchy-system-login-monitors'
 # comment line) runs the handover again, though the lines match.
 printf '1\t3280\t1760\t1\t%s\n0\t2920\t3680\t1.333333\t%s\n# The boot splash'"'"'s copy did not take these monitors.\n' "$lenovo" "$dell" >"$copy"

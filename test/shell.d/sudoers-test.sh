@@ -380,7 +380,7 @@ for i in $(seq 1 25); do many+=$'1\t0\t0\t1\tMonitor '$i$'\n'; done
 for bad in $'8\t0\t0\t1\tDell' $'1\t0\t0\t1\t' $'1\t0\t0\t1\t Dell' \
   $'1\t0\t0\t1\tDell" transform 90' $'1\t0\t0\t1\tDell; exec id' $'1\t0\t0\t1\tDell* transform 90' \
   $'1\t0\t0\t1\t$HOME' $'1\t0\t0\t1\tDell # x' $'1\t0\t0\t1\tDell\\' $'1\tDell' $'1\t0\t0\tDell' \
-  $'1\t0 0\t0\t1\tDell' $'1\t123456\t0\t1\tDell' $'1\t0\t0\t1x\tDell' $'1\t0\t0\t1.\tDell' $'1\t0\t0\t$x\tDell' \
+  $'1\t0 0\t0\t1\tDell' $'1\t123456\t0\t1\tDell' $'1\t0\t0\t1x\tDell' $'1\t0\t0\t0\tDell' $'1\t0\t0\t0.0\tDell' $'1\t0\t0\t1.\tDell' $'1\t0\t0\t$x\tDell' \
   "$monitor"$'\n'"$monitor" "$many"; do
   got=$(login_monitors_elevation omarchy-login-monitors "$bad")
   [[ -z $got ]] || fail "the login monitors writer refuses '${bad//$'\t'/<TAB>}' before elevating" "got: $got"

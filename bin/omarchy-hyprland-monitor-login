@@ -63,22 +63,29 @@ done < <(jq -r '.[] | [
 # replug) says nothing about the monitors: leave the copy as it is.
 (( count )) || exit 0
 
-# A lone upright monitor needs no line: the screens' defaults draw it as well.
-for identity in "${!running[@]}"; do
-  if (( count > 1 )) || [[ ${running[$identity]%%$'\t'*} != 0 ]]; then
-    layouts[$identity]=${running[$identity]}
-  fi
-done
-
 published=""
 if [[ -r $LOGIN_COPY ]]; then
   published=$(<"$LOGIN_COPY")
 fi
+declare -A saved=()
 while IFS= read -r line; do
-  [[ $line =~ $LINE_PATTERN ]] || continue
-  identity=${line##*$'\t'}
-  [[ -n ${running[$identity]:-} ]] || layouts[$identity]=${line%$'\t'*}
+  IFS=$'\t' read -r _ _ _ scale identity <<<"$line"
+  [[ $line =~ $LINE_PATTERN && $scale == *[1-9]* ]] || continue
+  saved[$identity]=${line%$'\t'*}
+  [[ -n ${running[$identity]:-} ]] || layouts[$identity]=${saved[$identity]}
 done <<<"$published"
+
+# A lone upright monitor drops its line when no offline monitor stays saved;
+# while offline peers remain, keep its docked position so re-docking before
+# boot does not leave a gap between monitors.
+for identity in "${!running[@]}"; do
+  if (( count > 1 )) || [[ ${running[$identity]%%$'\t'*} != 0 ]]; then
+    layouts[$identity]=${running[$identity]}
+  elif (( ${#layouts[@]} )) && [[ -n ${saved[$identity]:-} ]]; then
+    IFS=$'\t' read -r _ sx sy _ <<<"${saved[$identity]}"
+    layouts[$identity]="0"$'\t'"$sx"$'\t'"$sy"$'\t'"${running[$identity]##*$'\t'}"
+  fi
+done
 
 lines=""
 if (( ${#layouts[@]} )); then
