@@ -1,0 +1,6 @@
+# Allow PCI runtime PM (D3hot/D3cold) on Motorcomm YT6801 Ethernet controllers
+# (1f0a:6801) when the interface is down. Paired with dwmac-motorcomm runtime
+# PM support in linux-omarchy, this lets Arrow Lake-H laptops power-gate the
+# PCIe root port and enter Package C6/C8/C10. Harmless no-op on kernels without
+# dwmac-motorcomm runtime PM; ACTION=="add" preserves manual overrides.
+ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x1f0a", ATTR{device}=="0x6801", TEST=="power/control", ATTR{power/control}="auto"
