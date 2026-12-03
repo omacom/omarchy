@@ -385,4 +385,18 @@ s.lock()
 s.idleBlankTimer.stop()
 goIdle(s)
 assert(s.blanked, 'quiet input still blanks a normal lock')
+
+// Opening the lid wakes the lock through its wake IPC, which runs the real
+// runWake. The screensaver lights up and still never arms the blank.
+s = session()
+s.requestScreensaver()
+Object.assign(s, {
+  wakeProcess: { running: false }, fingerprintPaused: false,
+  fingerprintResumeTimer: { running: false }, resumeFingerprint() {}, nudgeFingerprint() {},
+})
+const wakeCtx = vm.createContext(s)
+s.runWake = vm.runInContext('(function (delayMs) {' + block(serviceQml.search(/function runWake\(/)) + '})', wakeCtx)
+const lidWake = vm.runInContext('(function () {' + block(serviceQml.search(/function wake\(\)/)) + '})', wakeCtx)
+assertEqual(lidWake(), 'ok', 'the lock answers a lid-open wake during the screensaver')
+assert(s.wakeProcess.running && s.showingScreensaver && !s.idleBlankTimer.running, 'opening the lid lights the screensaver without arming the blank')
 JS
