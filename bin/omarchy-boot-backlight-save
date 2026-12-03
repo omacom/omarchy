@@ -1,0 +1,104 @@
+#!/bin/bash
+
+# omarchy:summary=Save display backlight brightness to the ESP for the boot splash
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+# Pin PATH when running as root so a dev checkout never shadows system tools.
+if (( EUID == 0 )); then
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+fi
+
+CREDENTIAL=loader/credentials/omarchy-backlight.cred
+BACKLIGHT_ROOT=/sys/class/backlight
+
+format_backlight_credential() {
+  local backlight_root=${1:-$BACKLIGHT_ROOT}
+  local device sys_dir raw max one_pct safe_raw percent
+
+  device=$(OMARCHY_BACKLIGHT_PATH="$backlight_root" omarchy-hw-display 2>/dev/null || true)
+  [[ -n $device ]] || return 1
+
+  sys_dir="$backlight_root/$device"
+  [[ -r $sys_dir/brightness && -r $sys_dir/max_brightness ]] || return 1
+
+  raw=$(<"$sys_dir/brightness")
+  max=$(<"$sys_dir/max_brightness")
+  [[ $raw =~ ^[0-9]+$ && $max =~ ^[0-9]+$ ]] && (( max > 0 )) || return 1
+
+  # Clamp to a safe visible floor (>= 1% and >= 1 raw) so the drive-unlock prompt
+  # never boots to a black screen even if the panel was dimmed to 0.
+  one_pct=$(( (max + 50) / 100 ))
+  (( one_pct < 1 )) && one_pct=1
+  safe_raw=$raw
+  (( safe_raw < one_pct )) && safe_raw=$one_pct
+  (( safe_raw > max )) && safe_raw=$max
+
+  percent=$(( (safe_raw * 100 + max / 2) / max ))
+  (( percent < 1 )) && percent=1
+  (( percent > 100 )) && percent=100
+
+  printf 'device=%s\nbrightness=%s\nmax=%s\npercent=%s\n' "$device" "$safe_raw" "$max" "$percent"
+}
+
+staged=""
+discard_staged() {
+  if [[ -n $staged ]]; then
+    rm -f "$staged"
+    staged=""
+  fi
+}
+trap discard_staged EXIT
+
+# Writes $payload to $1 atomically via a temp file beside it, skipping the write
+# when a regular file already holds the identical content.
+publish() {
+  local dest=$1
+  if [[ -f $dest && ! -L $dest ]] && cmp -s -- "$dest" <(printf '%s\n' "$payload"); then
+    return 0
+  fi
+  staged=$(mktemp "${dest%/*}/.${dest##*/}.XXXXXXXX") || return 1
+  printf '%s\n' "$payload" >"$staged" || { discard_staged; return 1; }
+  mv -fT -- "$staged" "$dest" || { discard_staged; return 1; }
+  staged=""
+}
+
+resolve_esp() {
+  local backend=$1 limine_conf=${2:-/etc/default/limine} esp=/boot configured
+  if [[ $backend == "systemd-boot" ]]; then
+    esp=$(omarchy-boot-partitions 2>/dev/null | cut -f2) || esp=""
+  elif [[ -f $limine_conf ]]; then
+    configured=$(sed -n \
+      -e 's/^ESP_PATH="\([^"]*\)".*/\1/p' \
+      -e "s/^ESP_PATH='\([^']*\)'.*/\1/p" \
+      -e 's/^ESP_PATH=\([^"'\''#[:space:]]*\).*/\1/p' \
+      "$limine_conf" | tail -n 1)
+    esp=${configured:-$esp}
+  fi
+  echo "$esp"
+}
+
+write_esp_credentials() {
+  local limine_conf=$1
+  shift
+  local -a backends=("$@")
+  (( ${#backends[@]} )) || return 0
+  local -A seen_esps=()
+  local backend esp
+  for backend in "${backends[@]}"; do
+    [[ $backend == "limine" || $backend == "systemd-boot" ]] || continue
+    esp=$(resolve_esp "$backend" "$limine_conf")
+    [[ -n $esp && -z ${seen_esps[$esp]:-} ]] || continue
+    seen_esps[$esp]=1
+    if [[ $(stat -f -c %T "$esp" 2>/dev/null) == "msdos" ]]; then
+      mkdir -p "$esp/${CREDENTIAL%/*}" 2>/dev/null || continue
+      publish "$esp/$CREDENTIAL" 2>/dev/null || true
+    fi
+  done
+}
+
+payload=$(format_backlight_credential "$BACKLIGHT_ROOT") || exit 0
+mapfile -t backends < <(omarchy-boot-backend --managed 2>/dev/null || true)
+write_esp_credentials /etc/default/limine "${backends[@]}"
