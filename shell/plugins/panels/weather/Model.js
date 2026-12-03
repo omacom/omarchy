@@ -217,17 +217,10 @@ function currentIcon(current, fallback) {
   return fallback || ""
 }
 
-// wttr.in has no day/night flag. Use its icon only to fill an empty initial
-// state, never to replace a day/night-aware icon resolved by Open-Meteo.
-function provisionalCurrentIcon(current, resolvedIcon) {
-  return resolvedIcon || currentIcon(current, "")
-}
-
-// The bar icon after a response from either source. Open-Meteo is day/night
-// aware and always wins; wttr.in only fills an empty icon, so the bar shows
-// whichever source answers first, coordinates configured or not.
-function barIconAfterResponse(source, current, icon) {
-  return source === "open-meteo" ? currentIcon(current, icon) : provisionalCurrentIcon(current, icon)
+// wttr.in keeps the reading current until Open-Meteo supplies a day/night icon.
+function barIconAfterResponse(source, current, openMeteoResolved) {
+  if (source === "wttr" && openMeteoResolved) return ""
+  return currentIcon(current, "")
 }
 
 function weatherResponseCompletesSave(hasConfiguredCoordinates, source) {
@@ -328,7 +321,6 @@ if (typeof module !== "undefined") {
     openMeteoForecastDays: openMeteoForecastDays,
     openMeteoCurrentCondition: openMeteoCurrentCondition,
     currentIcon: currentIcon,
-    provisionalCurrentIcon: provisionalCurrentIcon,
     barIconAfterResponse: barIconAfterResponse,
     weatherResponseCompletesSave: weatherResponseCompletesSave,
     wttrNextForecastDays: wttrNextForecastDays,

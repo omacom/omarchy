@@ -77,6 +77,14 @@ assertEqual(weather.shouldUseImperial('', 'nl_NL', 'United States of America'), 
 assertEqual(weather.shouldUseImperial('metric', 'en_US', 'US'), false, 'explicit metric unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('imperial', 'nl_NL', 'NL'), true, 'explicit imperial unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('', 'es_US.UTF-8', ''), true, 'non-English US territory locale reads imperial when no country is known')
+
+const wttrSun = weather.barIconAfterResponse('wttr', { weatherCode: '113' }, false)
+const wttrRain = weather.barIconAfterResponse('wttr', { weatherCode: '296' }, false)
+const primaryNight = weather.barIconAfterResponse('open-meteo', { openMeteoWeatherCode: 0, isDay: 0 }, false)
+assertEqual(Boolean(wttrSun && wttrRain && wttrSun !== wttrRain), true, 'successive fallback readings can change the icon')
+assertEqual(Boolean(primaryNight && primaryNight !== wttrSun), true, 'a primary reading can replace the fallback with the night icon')
+assertEqual(weather.barIconAfterResponse('wttr', { weatherCode: '296' }, true), '', 'fallback preserves a resolved primary reading')
+assertEqual(weather.barIconAfterResponse('open-meteo', { temp_C: '12' }, false), '', 'a primary reading without an icon leaves fallback active')
 JS
 
 # 6. CLI contract for omarchy-weather-location (--country optional, validated, backward compatible).
