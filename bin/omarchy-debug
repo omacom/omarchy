@@ -69,7 +69,8 @@ $DMESG_OUTPUT
 JOURNALCTL (CURRENT BOOT, WARNINGS+ERRORS)
 =========================================
 $(journalctl -b -p 4..1)
-$(if [[ -n $BOOT_ID ]]; then printf '\n=========================================\nJOURNALCTL (BOOT %s, WARNINGS+ERRORS)\n=========================================\n' "$BOOT_ID"; journalctl -b "$BOOT_ID" -p 4..1 2>&1; printf '\n=========================================\nBOOT LOADER\n=========================================\n'; omarchy-boot-switch status 2>&1; efibootmgr 2>&1; fi)
+$(if [[ -n $BOOT_ID ]]; then printf '\n=========================================\nJOURNALCTL (BOOT %s, WARNINGS+ERRORS)\n=========================================\n' "$BOOT_ID"; journalctl -b "$BOOT_ID" -p 4..1 2>&1; fi)
+$(if [[ -n $BOOT_ID || -f /var/lib/omarchy/boot/state ]]; then printf '\n=========================================\nBOOT LOADER\n=========================================\n'; omarchy-boot-switch status 2>&1; efibootmgr 2>&1; fi)
 
 =========================================
 INSTALLED PACKAGES
