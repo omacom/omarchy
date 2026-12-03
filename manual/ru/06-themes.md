@@ -77,8 +77,8 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
- ![solarized-dark](../themes/solarized-dark/preview.png)
-_Solarized Dark_
+ ![solarized](../themes/solarized/preview.png)
+_Solarized_
 
 ### Значки приложений
 
