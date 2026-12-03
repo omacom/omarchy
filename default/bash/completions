@@ -27,10 +27,14 @@ _omarchy_complete() {
     complete_with="${complete_with#*omarchy:complete=}"
   fi
   if [[ -n $complete_with ]]; then
-    local complete_command
+    # Names with spaces, like fonts, are completed escaped.
+    local complete_command candidate quoted typed="${cur//\\/}"
     read -r -a complete_command <<<"$complete_with"
-    local IFS=$'\n'
-    COMPREPLY=($(compgen -W "$("$bin_dir/${complete_command[0]}" "${complete_command[@]:1}" 2>/dev/null)" -- "$cur"))
+    while IFS= read -r candidate; do
+      [[ -n $candidate && $candidate == "$typed"* ]] || continue
+      printf -v quoted '%q' "$candidate"
+      COMPREPLY+=("$quoted")
+    done < <("$bin_dir/${complete_command[0]}" "${complete_command[@]:1}" 2>/dev/null)
     return 0
   fi
 
