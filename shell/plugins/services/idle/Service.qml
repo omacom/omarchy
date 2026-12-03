@@ -67,7 +67,7 @@ Item {
   property string presenceState: ""
   property bool presenceSeen: false
   property bool presenceDimmed: false
-  property bool presenceLockDue: false
+  property bool presenceDimCancelled: false
   readonly property bool presenceAbsent: presenceState === "absent" && presenceSeen
 
   function secondsFromConfig(value, fallback) {
@@ -232,16 +232,31 @@ Item {
     runProcess(presenceRestoreProcess, "presence-restore", "dev=$(omarchy-hw-display 2>/dev/null) && [[ -n $dev ]] && brightnessctl -d \"$dev\" -q r || true")
   }
 
+  function startPresenceCycle(reason) {
+    if (!IdleModel.shouldPresenceLock(root.presenceState, root.presenceSeen, root.presenceWalkAwayEnabled, root.idleEnabled, root.lockEnabled, presenceInhibitMonitor.isIdle)) return
+    root.presenceDimCancelled = false
+    if (root.presenceDimDelaySeconds > 0) {
+      presenceDimTimer.interval = root.presenceDimDelaySeconds * 1000
+      presenceDimTimer.restart()
+    } else {
+      presenceDimTimer.stop()
+    }
+    presenceLockTimer.interval = root.presenceLockSeconds * 1000
+    presenceLockTimer.restart()
+    logEvent("presence-cycle-start", (reason || "absent") + " dim=" + root.presenceDimDelaySeconds + "s lock=" + root.presenceLockSeconds + "s")
+  }
+
   function cancelPresenceCycle(reason) {
     presenceDimTimer.stop()
     presenceLockTimer.stop()
-    root.presenceLockDue = false
+    if (presenceDimProcess.running) root.presenceDimCancelled = true
     if (root.presenceDimmed) restorePresenceDim(reason)
   }
 
   function dimForPresenceAbsence() {
     if (!IdleModel.shouldPresenceLock(root.presenceState, root.presenceSeen, root.presenceWalkAwayEnabled, root.idleEnabled, root.lockEnabled, presenceInhibitMonitor.isIdle)) return
     if (root.presenceDimmed || presenceDimProcess.running) return
+    root.presenceDimCancelled = false
     logEvent("presence-dim", "absence=" + root.presenceDimDelaySeconds + "s")
     presenceDimProcess.command = [
       "bash", "-lc",
@@ -252,10 +267,9 @@ Item {
 
   function attemptPresenceLock() {
     if (!IdleModel.shouldPresenceLock(root.presenceState, root.presenceSeen, root.presenceWalkAwayEnabled, root.idleEnabled, root.lockEnabled, presenceInhibitMonitor.isIdle)) {
-      if (!presenceInhibitMonitor.isIdle && root.presenceDimmed) restorePresenceDim("inhibited-or-active")
+      cancelPresenceCycle("inhibited-or-active")
       return
     }
-    root.presenceLockDue = false
     presenceDimTimer.stop()
     presenceLockTimer.stop()
     logEvent("presence-lock", "absence=" + root.presenceLockSeconds + "s")
@@ -267,7 +281,7 @@ Item {
     runProcess(
       lockProcess,
       "presence-lock",
-      "[[ -n ${XDG_SESSION_ID:-} && $(loginctl show-session \"$XDG_SESSION_ID\" -p Active --value 2>/dev/null) == \"yes\" ]] && ! omarchy-hw-laptop-closed && { " + restorePrefix + "omarchy-system-lock; }"
+      "[[ -n ${XDG_SESSION_ID:-} && $(loginctl show-session \"$XDG_SESSION_ID\" -p Active --value 2>/dev/null) == \"yes\" ]] && ! omarchy-hw-laptop-closed && [[ $(omarchy-shell lock isLocked 2>/dev/null) != \"true\" ]] && { " + restorePrefix + "omarchy-system-lock; }"
     )
   }
 
@@ -298,14 +312,8 @@ Item {
       return
     }
 
-    if (next === "absent" && root.presenceSeen && root.presenceWalkAwayEnabled && root.idleEnabled && root.lockEnabled) {
-      root.presenceLockDue = false
-      if (root.presenceDimDelaySeconds > 0) {
-        presenceDimTimer.interval = root.presenceDimDelaySeconds * 1000
-        presenceDimTimer.restart()
-      }
-      presenceLockTimer.interval = root.presenceLockSeconds * 1000
-      presenceLockTimer.restart()
+    if (next === "absent" && root.presenceSeen) {
+      startPresenceCycle("absent")
     }
   }
 
@@ -375,7 +383,10 @@ Item {
 
   // With both timeouts at 0 the monitor stops reporting, so nothing else would end a running cycle.
   onIdleTimersEnabledChanged: if (!idleTimersEnabled) cancelIdleCycle("idle-timers-disabled")
-  onIdleEnabledChanged: if (!idleEnabled) cancelPresenceCycle("idle-disabled")
+  onIdleEnabledChanged: {
+    if (!idleEnabled) cancelPresenceCycle("idle-disabled")
+    else if (presenceAbsent) startPresenceCycle("idle-enabled")
+  }
 
   IdleMonitor {
     id: idleMonitor
@@ -494,15 +505,16 @@ Item {
   }
 
   // Gates walk-away dim/lock on both native Wayland idle-inhibit-v1 inhibitors
-  // and real user inactivity (typing/mousing overrides a false-absent reading).
+  // and real user inactivity (typing/mousing resets the countdown rather than
+  // locking on the next brief pause).
   IdleMonitor {
     id: presenceInhibitMonitor
     enabled: root.presenceAbsent && root.presenceWalkAwayEnabled && root.idleEnabled && root.lockEnabled
     timeout: 1
     respectInhibitors: true
     onIsIdleChanged: {
-      if (!isIdle && root.presenceDimmed) root.restorePresenceDim("activity")
-      else if (isIdle && root.presenceLockDue) root.attemptPresenceLock()
+      if (isIdle) root.startPresenceCycle("compositor-idle")
+      else root.cancelPresenceCycle("activity-or-inhibit")
     }
   }
 
@@ -515,17 +527,20 @@ Item {
   Timer {
     id: presenceLockTimer
     repeat: false
-    onTriggered: {
-      root.presenceLockDue = true
-      root.attemptPresenceLock()
-    }
+    onTriggered: root.attemptPresenceLock()
   }
 
   Process {
     id: presenceDimProcess
     onExited: function(exitCode, exitStatus) {
       root.logEvent("process-exit", "presence-dim exitCode=" + exitCode + " status=" + exitStatus)
-      if (exitCode === 0 && root.presenceAbsent) root.presenceDimmed = true
+      var cancelled = root.presenceDimCancelled
+      root.presenceDimCancelled = false
+      if (exitCode !== 0) return
+      root.presenceDimmed = true
+      if (cancelled || !IdleModel.shouldPresenceLock(root.presenceState, root.presenceSeen, root.presenceWalkAwayEnabled, root.idleEnabled, root.lockEnabled, presenceInhibitMonitor.isIdle)) {
+        root.restorePresenceDim("dim-completed-after-cancel")
+      }
     }
   }
 

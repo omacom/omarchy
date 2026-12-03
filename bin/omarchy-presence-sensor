@@ -172,8 +172,8 @@ def configure_threshold(cleanup, sensor, distance_mm):
 
   raw = cleanup.enter_context(open(f"/dev/{hidraw_name}", "r+b", buffering=0))
   original = hidraw_threshold(raw, field)
-  hidraw_threshold(raw, field, distance_mm)
   cleanup.callback(hidraw_threshold, raw, field, original)
+  hidraw_threshold(raw, field, distance_mm)
   return "hidraw"
 
 
