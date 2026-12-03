@@ -49,10 +49,11 @@ migration_entries() {
 # intentional SDDM setup that lacks the fallback marker.
 migration_needed() {
   local name=$1 marker=$2 system_root=${OMARCHY_SYSTEM_ROOT:-}
+  local packaged_greeter="${system_root}/usr/share/omarchy/default/splash/greeter"
 
   [[ ! -f $marker ]] && return 0
   [[ $name == "1795834060.sh" && -e $system_root/var/lib/omarchy/restore-greetd ]] &&
-    [[ -f $system_root/etc/pam.d/omarchy-login && -x $OMARCHY_PATH/default/splash/greeter ]] &&
+    [[ -f $system_root/etc/pam.d/omarchy-login && -x $packaged_greeter ]] &&
     systemctl is-enabled --quiet sddm.service 2>/dev/null
 }
 

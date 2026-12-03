@@ -560,5 +560,25 @@ grep -q 'The channel switch did not complete\. Review the error above, then reru
 if grep -q $'^systemctl\tdisable\tgreetd.service$' "$log_file"; then
   fail "failing to enable SDDM leaves greetd enabled" "$(cat "$log_file")"
 fi
+[[ ! -e $rollback_root/var/lib/omarchy/restore-greetd ]] ||
+  fail "failing to enable SDDM cleans up restore-greetd"
 pass "failure inside SDDM restore triggers retry guidance and leaves greetd enabled"
-rm -rf "$package_root/default/splash"
+
+setup_rollback_root
+touch "$rollback_root/etc/pam.d/omarchy-login"
+mkdir -p "$checkout/default/splash"
+printf '#!/bin/sh\n' >"$checkout/default/splash/greeter"
+chmod +x "$checkout/default/splash/greeter"
+cat >"$rollback_root/etc/greetd/config.toml" <<'TOML'
+[general]
+service = "omarchy-login"
+
+[default_session]
+command = "/usr/share/omarchy/default/splash/greeter alice"
+user = "greeter"
+TOML
+OMARCHY_TEST_SYSTEM_ROOT="$rollback_root" OMARCHY_TEST_GREETD_ENABLED=1 OMARCHY_TEST_SDDM_INSTALLED=1 run_channel dev
+grep -Fq $'systemctl\tenable\t--force\tsddm.service' "$log_file" ||
+  fail "dev checkout greeter does not hide missing packaged greeter" "$(cat "$log_file")"
+rm -rf "$checkout/default/splash" "$package_root/default/splash"
+pass "dev mode checks the packaged greeter rather than the linked checkout"

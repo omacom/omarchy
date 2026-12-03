@@ -163,8 +163,15 @@ if OMARCHY_TEST_SYSTEM_ROOT="$return_sys" OMARCHY_TEST_SDDM_ENABLED=1 run_migrat
 fi
 pass "migration runner preserves an intentional SDDM setup without restore-greetd"
 
-mkdir -p "$return_sys/var/lib/omarchy"
+mkdir -p "$return_sys/var/lib/omarchy" "$return_sys/usr/share/omarchy/default/splash"
 touch "$return_sys/var/lib/omarchy/restore-greetd"
+if OMARCHY_TEST_SYSTEM_ROOT="$return_sys" OMARCHY_TEST_SDDM_ENABLED=1 run_migrate "$return_home" "$return_root" --pending >"$test_tmp/return-dev-only.out"; then
+  fail "migration runner waits for packaged greeter rather than dev checkout greeter" "$(cat "$test_tmp/return-dev-only.out")"
+fi
+pass "migration runner checks the packaged greeter before rerunning 1795834060.sh"
+
+printf '#!/bin/sh\n' >"$return_sys/usr/share/omarchy/default/splash/greeter"
+chmod +x "$return_sys/usr/share/omarchy/default/splash/greeter"
 if ! OMARCHY_TEST_SYSTEM_ROOT="$return_sys" OMARCHY_TEST_SDDM_ENABLED=1 run_migrate "$return_home" "$return_root" --pending >"$test_tmp/return-pending.out"; then
   fail "migration runner reports 1795834060.sh pending when returning with restore-greetd and SDDM enabled"
 fi
