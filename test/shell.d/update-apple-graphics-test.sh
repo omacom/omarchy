@@ -47,7 +47,9 @@ chmod +x "$stub_bin/"*
 run_swap() {
   : >"$calls"
   TEST_CALLS="$calls" \
-    PATH="$stub_bin:$PATH" \
+    OMARCHY_PATH="$ROOT" \
+    OMARCHY_LANGUAGE_FILE="$test_tmp/no-language" \
+    PATH="$stub_bin:$ROOT/bin:$PATH" \
     bash "$script" >"$test_tmp/out" 2>"$test_tmp/err"
 }
 

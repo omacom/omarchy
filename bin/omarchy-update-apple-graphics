@@ -47,19 +47,19 @@ fi
 fail_swap() {
   local message=$1
   echo -e "\e[31m\n$message\e[0m" >&2
-  echo "Swap before rebooting or the desktop will fail to start:" >&2
+  printf '%s\n' "$(omarchy-i18n update.appleGraphicsGuidance)" >&2
   echo "  sudo pacman -S --needed --ask=4 omarchy/mesa-aurora omarchy/vulkan-aurora" >&2
   exit 1
 }
 
 if ! pacman -Si omarchy/mesa-aurora omarchy/vulkan-aurora >/dev/null 2>&1; then
-  fail_swap "linux-aurora $pkgver requires omarchy/mesa-aurora and omarchy/vulkan-aurora, but they are unavailable in [omarchy] (stock ${stock_gpu[*]} still installed)."
+  fail_swap "$(omarchy-i18n update.appleGraphicsUnavailable "$pkgver" "${stock_gpu[*]}")"
 fi
 
-echo -e "\e[32m\nSwapping Apple Silicon GPU drivers (${stock_gpu[*]} -> mesa-aurora vulkan-aurora)\e[0m"
+echo -e "\e[32m\n$(omarchy-i18n update.appleGraphics "${stock_gpu[*]}")\e[0m"
 # Under --noconfirm, --ask=4 flips ALPM_QUESTION_CONFLICT_PKG from No to Yes for
 # this targeted two-package swap so mesa-aurora can replace stock mesa without
 # affecting other aarch64 machines.
 if ! omarchy-update-pacman -S --needed --noconfirm --ask=4 omarchy/mesa-aurora omarchy/vulkan-aurora; then
-  fail_swap "Failed to swap stock ${stock_gpu[*]} to omarchy/mesa-aurora and omarchy/vulkan-aurora for linux-aurora $pkgver."
+  fail_swap "$(omarchy-i18n update.appleGraphicsFailed "${stock_gpu[*]}" "$pkgver")"
 fi
