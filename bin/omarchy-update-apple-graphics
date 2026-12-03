@@ -1,0 +1,65 @@
+#!/bin/bash
+
+# omarchy:summary=Swap stock Mesa and vulkan-asahi to mesa-aurora and vulkan-aurora when linux-aurora 7.3+ is installed
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# linux-aurora 7.3+ names its DRM GPU driver "aurora", which stock mesa and
+# vulkan-asahi cannot open (omacom/omarchy-mac-pkgs#234). [omarchy] is shared
+# across all aarch64 platforms, so mesa-aurora cannot carry replaces=('mesa'),
+# and a bare conflict aborts pacman -Syu --noconfirm. Run a targeted two-package
+# swap right after -Syu on Apple Silicon Macs that still carry stock Mesa or
+# vulkan-asahi alongside linux-aurora 7.3+.
+
+set -euo pipefail
+
+omarchy-hw-aarch64-apple || exit 0
+
+ver_line=$(pacman -Q linux-aurora 2>/dev/null) || exit 0
+pkgver=${ver_line#* }
+pkgver_base=${pkgver%%[-.]aurora*}
+ver_ge_73=0
+if command -v vercmp >/dev/null 2>&1; then
+  (( $(vercmp "$pkgver_base" 7.3) >= 0 )) && ver_ge_73=1
+elif [[ $(printf '%s\n' "7.3" "$pkgver_base" | sort -V | head -n 1) == "7.3" ]]; then
+  ver_ge_73=1
+fi
+(( ver_ge_73 )) || exit 0
+
+installed=$(pacman -Qq 2>/dev/null) || exit 0
+is_installed() {
+  grep -Fxq -- "$1" <<<"$installed"
+}
+
+stock_gpu=()
+if is_installed mesa && ! is_installed mesa-aurora; then
+  stock_gpu+=(mesa)
+fi
+if is_installed vulkan-asahi && ! is_installed vulkan-aurora; then
+  stock_gpu+=(vulkan-asahi)
+fi
+if is_installed vulkan-asahi-aurora && ! is_installed vulkan-aurora; then
+  stock_gpu+=(vulkan-asahi-aurora)
+fi
+
+(( ${#stock_gpu[@]} > 0 )) || exit 0
+
+fail_swap() {
+  local message=$1
+  echo -e "\e[31m\n$message\e[0m" >&2
+  echo "Swap before rebooting or the desktop will fail to start:" >&2
+  echo "  sudo pacman -S --needed --ask=4 omarchy/mesa-aurora omarchy/vulkan-aurora" >&2
+  exit 1
+}
+
+if ! pacman -Si omarchy/mesa-aurora omarchy/vulkan-aurora >/dev/null 2>&1; then
+  fail_swap "linux-aurora $pkgver requires omarchy/mesa-aurora and omarchy/vulkan-aurora, but they are unavailable in [omarchy] (stock ${stock_gpu[*]} still installed)."
+fi
+
+echo -e "\e[32m\nSwapping Apple Silicon GPU drivers (${stock_gpu[*]} -> mesa-aurora vulkan-aurora)\e[0m"
+# Under --noconfirm, --ask=4 flips ALPM_QUESTION_CONFLICT_PKG from No to Yes for
+# this targeted two-package swap so mesa-aurora can replace stock mesa without
+# affecting other aarch64 machines.
+if ! omarchy-update-pacman -S --needed --noconfirm --ask=4 omarchy/mesa-aurora omarchy/vulkan-aurora; then
+  fail_swap "Failed to swap stock ${stock_gpu[*]} to omarchy/mesa-aurora and omarchy/vulkan-aurora for linux-aurora $pkgver."
+fi
