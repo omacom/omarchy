@@ -22,17 +22,22 @@ _omarchy_complete() {
   local had_nullglob=0
   shopt -q nullglob && had_nullglob=1
   shopt -s nullglob
-  for file in "$bin_dir/$prefix"-*; do
-    [[ -f $file && -x $file ]] || continue
-    basename="${file##*/}"
-    rest="${basename#"$prefix"-}"
-    next="${rest%%-*}"
-    if [[ -n $next && -z ${seen[$next]:-} ]]; then
-      seen[$next]=1
-      candidates+=("$next")
-    fi
-  done
+  local files=("$bin_dir/$prefix"-*)
   (( had_nullglob )) || shopt -u nullglob
+
+  # Hidden commands stay out of completion, as they do out of the listings
+  if (( ${#files[@]} > 0 )); then
+    while IFS= read -r file; do
+      [[ -f $file && -x $file ]] || continue
+      basename="${file##*/}"
+      rest="${basename#"$prefix"-}"
+      next="${rest%%-*}"
+      if [[ -n $next && -z ${seen[$next]:-} ]]; then
+        seen[$next]=1
+        candidates+=("$next")
+      fi
+    done < <(grep -L '^# omarchy:hidden=true' -- "${files[@]}" 2>/dev/null)
+  fi
 
   if (( COMP_CWORD == 1 )); then
     candidates+=("commands")
@@ -42,59 +47,46 @@ _omarchy_complete() {
     candidates+=("--all" "--json" "--markdown" "--check")
   fi
 
-  if (( ${#candidates[@]} == 0 )); then
-    local command_prefix command_path first_arg_index n j
-    for ((n = COMP_CWORD - 1; n >= 0; n--)); do
-      command_prefix="omarchy"
-      for ((j = 1; j <= n; j++)); do
-        part="${COMP_WORDS[j]}"
-        [[ -z $part || $part == -* ]] && continue
-        command_prefix+="-$part"
-      done
-
-      command_path="$bin_dir/$command_prefix"
-      if [[ -x $command_path ]]; then
-        first_arg_index=$((n + 1))
-        break
-      fi
+  # A command's own arguments complete alongside the commands nested under it.
+  # Only when nothing is nested do the words typed so far count as arguments
+  # of a command further back.
+  local command_prefix command_path first_arg_index n j earliest=0
+  (( ${#candidates[@]} == 0 )) || earliest=$((COMP_CWORD - 1))
+  for ((n = COMP_CWORD - 1; n >= earliest; n--)); do
+    command_prefix="omarchy"
+    for ((j = 1; j <= n; j++)); do
+      part="${COMP_WORDS[j]}"
+      [[ -z $part || $part == -* ]] && continue
+      command_prefix+="-$part"
     done
 
-    if [[ -n ${command_path:-} && -x $command_path ]]; then
-      local args spec alt token actual alts value match current_arg_index
-      args=$(grep -m 1 '^# omarchy:args=' "$command_path" 2>/dev/null)
-      args="${args#*omarchy:args=}"
-      current_arg_index=$((COMP_CWORD - first_arg_index))
+    command_path="$bin_dir/$command_prefix"
+    if [[ -x $command_path ]]; then
+      first_arg_index=$((n + 1))
+      break
+    fi
+  done
 
-      alts="${args// | /$'\n'}"
-      while IFS= read -r alt; do
-        read -r -a spec <<<"$alt"
-        match=true
+  if [[ -n ${command_path:-} && -x $command_path ]]; then
+    local args spec alt token actual alts value match current_arg_index
+    args=$(sed -n 's/^# omarchy:args=//p' "$command_path" 2>/dev/null)
+    if [[ -z $args ]]; then
+      args=$(sed -n 's/^# omarchy:subcommand=\(.*\) — .*/\1/p' "$command_path" 2>/dev/null)
+    fi
+    current_arg_index=$((COMP_CWORD - first_arg_index))
 
-        for ((j = 0; j < current_arg_index; j++)); do
-          token="${spec[j]:-}"
-          actual="${COMP_WORDS[first_arg_index + j]:-}"
-          if [[ -z $token ]]; then
-            match=false
-            break
-          fi
+    alts="${args// | /$'\n'}"
+    while IFS= read -r alt; do
+      read -r -a spec <<<"$alt"
+      match=true
 
-          if [[ $token == \<*\> || $token == \[*\] ]]; then
-            value="${token#<}"
-            value="${value#\[}"
-            value="${value%>}"
-            value="${value%\]}"
-            if [[ $value == *"|"* ]]; then
-              [[ " ${value//|/ } " == *" $actual "* ]] || match=false
-            fi
-          elif [[ $token != "$actual" ]]; then
-            match=false
-          fi
-        done
-
-        [[ $match == true ]] || continue
-
-        token="${spec[current_arg_index]:-}"
-        [[ -n $token ]] || continue
+      for ((j = 0; j < current_arg_index; j++)); do
+        token="${spec[j]:-}"
+        actual="${COMP_WORDS[first_arg_index + j]:-}"
+        if [[ -z $token ]]; then
+          match=false
+          break
+        fi
 
         if [[ $token == \<*\> || $token == \[*\] ]]; then
           value="${token#<}"
@@ -102,23 +94,40 @@ _omarchy_complete() {
           value="${value%>}"
           value="${value%\]}"
           if [[ $value == *"|"* ]]; then
-            read -r -a spec <<<"${value//|/ }"
-            for actual in "${spec[@]}"; do
-              [[ -n ${seen[$actual]:-} ]] && continue
-              seen[$actual]=1
-              candidates+=("$actual")
-            done
+            [[ " ${value//|/ } " == *" $actual "* ]] || match=false
           fi
-        else
-          # A choice wrapped whole in brackets, as in [off | status].
-          token=${token#\[}
-          token=${token%\]}
-          [[ -n ${seen[$token]:-} ]] && continue
-          seen[$token]=1
-          candidates+=("$token")
+        elif [[ $token != "$actual" ]]; then
+          match=false
         fi
-      done <<<"$alts"
-    fi
+      done
+
+      [[ $match == true ]] || continue
+
+      token="${spec[current_arg_index]:-}"
+      [[ -n $token ]] || continue
+
+      if [[ $token == \<*\> || $token == \[*\] ]]; then
+        value="${token#<}"
+        value="${value#\[}"
+        value="${value%>}"
+        value="${value%\]}"
+        if [[ $value == *"|"* ]]; then
+          read -r -a spec <<<"${value//|/ }"
+          for actual in "${spec[@]}"; do
+            [[ -n ${seen[$actual]:-} ]] && continue
+            seen[$actual]=1
+            candidates+=("$actual")
+          done
+        fi
+      else
+        # A choice wrapped whole in brackets, as in [off | status].
+        token=${token#\[}
+        token=${token%\]}
+        [[ -n ${seen[$token]:-} ]] && continue
+        seen[$token]=1
+        candidates+=("$token")
+      fi
+    done <<<"$alts"
   fi
 
   if (( ${#candidates[@]} > 0 )); then
@@ -127,7 +136,7 @@ _omarchy_complete() {
   fi
 }
 
-complete -o default -F _omarchy_complete omarchy
+complete -o default -F _omarchy_complete omarchy o
 
 # Hide individual omarchy-* binaries from initial-word command completion;
 # the unified `omarchy` dispatcher is the user-facing entry point.
