@@ -88,15 +88,13 @@ _omarchy_complete() {
           break
         fi
 
-        if [[ $token == \<*\> || $token == \[*\] ]]; then
-          value="${token#<}"
-          value="${value#\[}"
-          value="${value%>}"
-          value="${value%\]}"
-          if [[ $value == *"|"* ]]; then
-            [[ " ${value//|/ } " == *" $actual "* ]] || match=false
-          fi
-        elif [[ $token != "$actual" ]]; then
+        value="${token#<}"
+        value="${value#\[}"
+        value="${value%>}"
+        value="${value%\]}"
+        if [[ $value == *"|"* ]]; then
+          [[ " ${value//|/ } " == *" $actual "* ]] || match=false
+        elif [[ $token != \<*\> && $token != \[*\] && $value != "$actual" ]]; then
           match=false
         fi
       done
@@ -106,27 +104,23 @@ _omarchy_complete() {
       token="${spec[current_arg_index]:-}"
       [[ -n $token ]] || continue
 
-      if [[ $token == \<*\> || $token == \[*\] ]]; then
-        value="${token#<}"
-        value="${value#\[}"
-        value="${value%>}"
-        value="${value%\]}"
-        if [[ $value == *"|"* ]]; then
-          read -r -a spec <<<"${value//|/ }"
-          for actual in "${spec[@]}"; do
-            [[ -n ${seen[$actual]:-} ]] && continue
-            seen[$actual]=1
-            candidates+=("$actual")
-          done
-        fi
-      else
-        # A choice wrapped whole in brackets, as in [off | status].
-        token=${token#\[}
-        token=${token%\]}
-        [[ -n ${seen[$token]:-} ]] && continue
-        seen[$token]=1
-        candidates+=("$token")
+      # A word is a literal, a choice of them (a|b, <a|b>, [a|b]), or half of a
+      # choice wrapped whole in brackets, as in [off | status]. Anything else in
+      # brackets is a placeholder with nothing to offer.
+      value="${token#<}"
+      value="${value#\[}"
+      value="${value%>}"
+      value="${value%\]}"
+      if [[ $value != *"|"* && ( $token == \<*\> || $token == \[*\] ) ]]; then
+        continue
       fi
+
+      read -r -a spec <<<"${value//|/ }"
+      for actual in "${spec[@]}"; do
+        [[ -n ${seen[$actual]:-} ]] && continue
+        seen[$actual]=1
+        candidates+=("$actual")
+      done
     done <<<"$alts"
   fi
 

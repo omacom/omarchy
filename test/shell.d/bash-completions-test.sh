@@ -45,3 +45,8 @@ pass "_omarchy_complete offers declared subcommands and leaves out hidden comman
 candidates=$(complete_words omarchy models use best "")
 grep -qx "image" <<<"$candidates" || fail "_omarchy_complete offers a subcommand's own arguments"
 pass "_omarchy_complete offers a subcommand's own arguments"
+
+# omarchy-bluetooth declares "on|off|toggle [--json]" and "trust|untrust <device>"
+candidates=$(complete_words omarchy bluetooth "")
+grep -qx "off" <<<"$candidates" || fail "_omarchy_complete splits a bare choice of subcommands" "$candidates"
+pass "_omarchy_complete splits a bare choice of subcommands"
