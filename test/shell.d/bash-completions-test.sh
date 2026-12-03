@@ -40,3 +40,9 @@ COMPREPLY=()
 _omarchy_complete
 [[ " ${COMPREPLY[*]} " == *" tokyo-night "* ]] || fail "omarchy theme set completes after an opening quote" "${COMPREPLY[*]}"
 pass "omarchy theme set completes after an opening quote"
+
+# Tiny's launcher asks omarchy-cmd-complete for what Tab offers after the words
+# typed so far, the last one the word being completed.
+[[ $'\n'$("$ROOT/bin/omarchy-cmd-complete" theme set "")$'\n' == *$'\n'tokyo-night$'\n'* ]] ||
+  fail "omarchy-cmd-complete offers what Tab offers"
+pass "omarchy-cmd-complete offers what Tab offers"
