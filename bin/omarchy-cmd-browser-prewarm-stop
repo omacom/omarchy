@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # omarchy:summary=Ask the browser kept running hidden to quit before its service stops
-# omarchy:args=<main-pid>
 # omarchy:hidden=true
 
 # Run as ExecStop of omarchy-browser-prewarm.service with its $MAINPID. At
@@ -10,7 +9,7 @@
 # the browser, which then aborts with a core dump. Asked first, while its
 # helpers are still alive, it shuts down cleanly. ExecStop runs inside the
 # service's cgroup, so the browser is the process that has left it.
-main=$1
+main=${MAINPID:-}
 [[ -n $main ]] || exit 0
 cgroup_root=${OMARCHY_CGROUP_ROOT:-/sys/fs/cgroup}
 unit_cgroup=$(</proc/$$/cgroup)

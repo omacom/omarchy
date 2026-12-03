@@ -363,7 +363,7 @@ own_cgroup=$(</proc/$$/cgroup)
 unit_procs="$test_tmp/cgroup/${own_cgroup#0::/}/cgroup.procs"
 mkdir -p "${unit_procs%/*}"
 stop_prewarm() { # <main-pid>
-  OMARCHY_CGROUP_ROOT="$test_tmp/cgroup" bash "$ROOT/bin/omarchy-cmd-browser-prewarm-stop" "$1"
+  MAINPID="$1" OMARCHY_CGROUP_ROOT="$test_tmp/cgroup" bash "$ROOT/bin/omarchy-cmd-browser-prewarm-stop"
 }
 wrapper_log="$test_tmp/wrapper"
 bash -c 'trap "echo signaled >>$0" TERM; sleep 30 & child=$!; while kill -0 $child 2>/dev/null; do wait $child; done; sleep 30' "$wrapper_log" >/dev/null 2>&1 &
