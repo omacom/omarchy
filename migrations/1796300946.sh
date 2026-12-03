@@ -1,6 +1,5 @@
 echo "Make Bluetooth Xbox controllers work out of the box on linux-omarchy"
 
-omarchy-hw-x86 || exit 0
 omarchy-pkg-present linux-omarchy || exit 0
 
 # Already set up, through the Xbox installer or the move off xpadneo-dkms just before this.

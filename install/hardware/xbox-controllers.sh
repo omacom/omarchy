@@ -1,7 +1,6 @@
 # Bluetooth Xbox controllers work out of the box: linux-omarchy ships xpadneo prebuilt and signed, so it loads under Secure Boot too.
-# Any other kernel beside it (T2 Macs carry linux-t2) keeps Install > Gaming > Xbox Controllers, which builds it through DKMS.
+# Any other kernel, beside it or instead (T2 Macs carry linux-t2, Apple Silicon runs linux-aurora), keeps the menu installer and DKMS.
 
-omarchy-hw-x86 || return 0
 omarchy-pkg-present xpadneo-dkms && return 0
 [[ $(pacman -Qqo /usr/lib/modules/*/modules.builtin 2>/dev/null | sort -u) == "linux-omarchy" ]] || return 0
 
