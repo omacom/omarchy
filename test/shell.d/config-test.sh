@@ -258,11 +258,19 @@ fi
 pass "bar use rejects an unknown bar option"
 
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar use local.demo-bar
-jq -e '.bar.id == "local.demo-bar"' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null
+jq -e '.bar.id == "local.demo-bar" and .bar.previousId == null' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null
 pass "shell config selects a bar option"
 
+cp -r "$TMPDIR/home/.config/omarchy/plugins/local.demo-bar" "$TMPDIR/home/.config/omarchy/plugins/local.other-bar"
+jq '.id = "local.other-bar"' "$TMPDIR/home/.config/omarchy/plugins/local.demo-bar/manifest.json" \
+  >"$TMPDIR/home/.config/omarchy/plugins/local.other-bar/manifest.json"
+HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar use local.other-bar
+jq -e '.bar.id == "local.other-bar" and .bar.previousId == "local.demo-bar"' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null ||
+  fail "bar use does not remember the bar it replaces"
+pass "bar use remembers the bar it replaces"
+
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar reset
-jq -e '.bar.id == null' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null
+jq -e '.bar.id == null and .bar.previousId == null' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null
 pass "shell config resets to built-in bar option"
 
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar move omarchy.active-window right
