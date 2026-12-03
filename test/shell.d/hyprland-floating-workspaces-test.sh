@@ -768,6 +768,38 @@ run omarchy-hyprland-window-tile 0xabc
 pass "the tile button tiles its window and explains the way back once"
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 
+# A workspace given another number takes its mode along, file included.
+renumber_state="$tmpdir/renumber-state"
+renumber_modes="$renumber_state/omarchy/workspace-layouts"
+mkdir -p "$renumber_modes"
+printf 'o.workspace_mode({ workspace = "12", mode = "floating" })\n' >"$renumber_modes/12.lua"
+printf 'o.workspace_mode({ workspace = "2", mode = "scrolling" })\n' >"$renumber_modes/2.lua"
+printf 'o.workspace_mode({ workspace = "4", mode = "floating" })\n' >"$renumber_modes/4.lua"
+if ! run_lua '
+local moved = window("0x1", 12)
+local plain = window("0x2", 14)
+require("default.hypr.workspace-layouts")
+assert(moved.floating and not plain.floating, "the saved modes were not applied")
+
+moved.workspace.id = 2
+o.renumber_workspace_mode(12, 2)
+assert(moved.floating, "a renumbered floating workspace tiled its window")
+local opened = window("0x3", 12)
+for _, callback in ipairs(state().subscriptions["window.open"]) do callback(opened) end
+assert(not opened.floating, "the old number still floats")
+
+plain.workspace.id = 4
+o.renumber_workspace_mode(14, 4)
+assert(plain.floating, "a workspace without a mode did not take the one saved for its new number")
+' XDG_STATE_HOME="$renumber_state"; then
+  fail "a renumbered workspace takes its mode along"
+fi
+[[ ! -e $renumber_modes/12.lua ]] || fail "a renumbered workspace leaves no mode under its old number"
+grep -qxF 'o.workspace_mode({ workspace = "2", mode = "floating" })' "$renumber_modes/2.lua" ||
+  fail "a renumbered workspace's mode is saved under its new number" "$(cat "$renumber_modes/2.lua" 2>&1)"
+[[ -f $renumber_modes/4.lua ]] || fail "a workspace without a mode leaves the one saved for its new number"
+pass "a renumbered workspace takes its mode along"
+
 # A theme whose raised surface is its background would hide the titlebar again,
 # so it takes the selection color instead.
 theme="$state_home/omarchy/current/theme/colors.toml"
