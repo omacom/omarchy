@@ -66,11 +66,23 @@ if [[ $1 == "-Q" ]]; then
   grep -qxF "$pkg" "$TEST_TMP/installed" 2>/dev/null
   exit $?
 fi
+if [[ $1 == "-Sgq" && ${!#} == "texlive" ]]; then
+  printf '%s\n' texlive-basic texlive-latex
+  exit 0
+fi
 if [[ $1 == "-S" ]]; then
   printf '%s\n' "$*" >>"$TEST_TMP/pkg-add-calls"
   for arg in "$@"; do
-    [[ $arg == -* ]] && continue
-    echo "$arg" >>"$TEST_TMP/installed"
+    case "$arg" in
+      -*|ghost-pkg) continue ;;
+      texlive)
+        echo texlive-basic >>"$TEST_TMP/installed"
+        if [[ ${TEST_INCOMPLETE_GROUP:-0} == "0" ]]; then
+          echo texlive-latex >>"$TEST_TMP/installed"
+        fi
+        ;;
+      *) echo "$arg" >>"$TEST_TMP/installed" ;;
+    esac
   done
   exit 0
 fi
@@ -104,6 +116,30 @@ PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$qu
   fail "immediate pkg-add flushes deduplicated missing queued packages in one transaction" "$(<"$test_tmp/pkg-add-calls")"
 [[ ! -s $queue_file ]] || fail "queue file must be empty after flush"
 pass "pkg-add batches deferred packages into a single pacman transaction"
+
+# A successful pacman transaction can still leave a requested package or group member absent.
+printf 'texlive\n' >"$queue_file"
+if PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" TEST_INCOMPLETE_GROUP=1 \
+  OMARCHY_PKG_QUEUE_FILE="$queue_file" "$ROOT/bin/omarchy-pkg-add" >"$test_tmp/output" 2>&1; then
+  fail "pkg-add must reject a group with a missing member"
+fi
+grep -qF "Package 'texlive' did not install" "$test_tmp/output" || fail "pkg-add must report the incomplete group by name"
+[[ $(<"$queue_file") == "texlive" ]] || fail "incomplete group must stay in the queue"
+
+rm "$test_tmp/pkg-add-calls"
+PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$queue_file" \
+  "$ROOT/bin/omarchy-pkg-add"
+[[ $(<"$test_tmp/pkg-add-calls") == "-S --noconfirm --needed -- texlive" ]] || fail "pkg-add must flush a group in one transaction"
+[[ ! -s $queue_file ]] || fail "verified group must be cleared from the queue"
+PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" "$ROOT/bin/omarchy-pkg-add" texlive
+pass "pkg-add verifies every group member before clearing the queue"
+
+if PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+  "$ROOT/bin/omarchy-pkg-add" ghost-pkg >"$test_tmp/output" 2>&1; then
+  fail "pkg-add must reject an unregistered package"
+fi
+grep -qF "Package 'ghost-pkg' did not install" "$test_tmp/output" || fail "pkg-add must report the unregistered package by name"
+pass "pkg-add reports a package or group that pacman did not install"
 
 # Failed pacman transactions must leave the queue intact instead of truncating it.
 cat >"$add_bin/pacman" <<'EOF'
