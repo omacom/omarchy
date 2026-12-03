@@ -11,7 +11,7 @@ echo "Removing Xbox controller Bluetooth support..."
 omarchy-pkg-drop xpadneo-dkms
 
 legacy_blacklist=/etc/modprobe.d/blacklist-xpad.conf
-if [[ -f $legacy_blacklist && $(<"$legacy_blacklist") == "blacklist xpad" ]]; then
+if [[ -e $legacy_blacklist && $(sudo cat -- "$legacy_blacklist") == "blacklist xpad" ]]; then
   sudo rm -f -- "$legacy_blacklist"
 fi
 
