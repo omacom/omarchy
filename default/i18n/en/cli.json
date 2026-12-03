@@ -492,7 +492,7 @@
   "update.legacyMacHeading": "Legacy Omarchy Mac configuration detected:",
   "update.legacyMacRepo": "Legacy repository [omarchy-aarch64] is still configured in %1; it can shadow [omarchy] or fail database sync.",
   "update.legacyMacAurRepo": "Legacy Arch Linux ARM repository [aur] is still configured in %1; a dead mirror there can fail database sync.",
-  "update.legacyMacUsage": "[omarchy] is restricted to Usage = %1; package installs, upgrades, and replacements from [omarchy] will not apply.",
+  "update.legacyMacUsage": "[omarchy] is restricted to Usage = %1; package sync, installs, or upgrades from [omarchy] may not apply.",
   "update.legacyMacGuide": "To move cleanly onto the official Apple Silicon install, follow:",
   "update.signingKeys": "Update signing keys",
   "update.keyringUnavailable": "Warning: skipping %1 in %2: no configured repository carries it",

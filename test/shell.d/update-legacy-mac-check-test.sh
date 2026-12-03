@@ -49,14 +49,21 @@ TEST_APPLE=0 TEST_REPOS="omarchy omarchy-aarch64 aur" TEST_USAGE="Sync" run_chec
 [[ ! -s $test_tmp/err ]] || fail "non-Apple machine prints no legacy Mac warning" "$(cat "$test_tmp/err")"
 pass "non-Apple machines stay silent"
 
-# Clean official Apple Silicon Mac (including local file:// aurutils repo) produces no warning.
-TEST_APPLE=1 TEST_REPOS="omarchy core extra alarm aur" TEST_AUR_SERVER="file:///var/cache/pacman/custom" \
+# Clean official Apple Silicon Mac (including local file:// or custom HTTPS [aur]) stays silent.
+TEST_APPLE=1 TEST_REPOS="omarchy core extra alarm aur" TEST_AUR_SERVER="https://pkg.example.com/aarch64" \
   TEST_USAGE="Sync Search Install Upgrade" run_check ||
-  fail "clean official Apple Silicon Mac exits 0"
-[[ ! -s $test_tmp/err ]] || fail "clean official Mac with local aurutils repo prints no warning" "$(cat "$test_tmp/err")"
-pass "official Apple Silicon installs and local file:// aurutils repos stay silent"
+  fail "clean official Apple Silicon Mac with custom HTTPS [aur] exits 0"
+[[ ! -s $test_tmp/err ]] || fail "custom HTTPS [aur] repo must not trigger ALARM warning" "$(cat "$test_tmp/err")"
+pass "official Apple Silicon installs and user-hosted [aur] repos stay silent"
 
-# Legacy omarchy-mac machine warns on all three repo conditions and stays non-fatal.
+# Usage = Install Upgrade (missing Sync) still warns.
+TEST_APPLE=1 TEST_REPOS="omarchy core extra alarm" TEST_USAGE="Install Upgrade" run_check ||
+  fail "Usage = Install Upgrade warning stays non-fatal"
+grep -Fq 'Usage = Install Upgrade' "$test_tmp/err" ||
+  fail "Usage = Install Upgrade without Sync must warn" "$(cat "$test_tmp/err")"
+pass "restricted [omarchy] Usage missing Sync warns"
+
+# Legacy omarchy-mac machine warns on all three repo conditions and links the published manual.
 TEST_APPLE=1 TEST_REPOS="omarchy omarchy-aarch64 core extra alarm aur" \
   TEST_AUR_SERVER="https://mirror.archlinuxarm.org/aarch64/aur" \
   TEST_USAGE="Sync" run_check ||
@@ -64,6 +71,6 @@ TEST_APPLE=1 TEST_REPOS="omarchy omarchy-aarch64 core extra alarm aur" \
 grep -Fq '[omarchy-aarch64]' "$test_tmp/err" &&
   grep -Fq '[aur]' "$test_tmp/err" &&
   grep -Fq 'Usage = Sync' "$test_tmp/err" &&
-  grep -Fq 'coming-from-omarchy-mac' "$test_tmp/err" ||
-  fail "legacy omarchy-mac warning names every detected condition and links the manual" "$(cat "$test_tmp/err")"
+  grep -Fq 'https://omarchy.org/manual/mac-support/#coming-from-omarchy-mac' "$test_tmp/err" ||
+  fail "legacy omarchy-mac warning names every detected condition and links the published manual" "$(cat "$test_tmp/err")"
 pass "legacy omarchy-mac repo and Usage = Sync warnings fire non-fatally"
