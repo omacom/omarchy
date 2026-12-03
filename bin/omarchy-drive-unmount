@@ -63,7 +63,7 @@ if (($# == 0)); then
   candidates=$(list_mounted)
   [[ -n $candidates ]] || { echo "No mounted drives found." >&2; exit 1; }
   pick_device "Select drive to unmount:" "$candidates"
-elif [[ ($1 == /* || $1 == ./* || $1 == ../*) && -d $1 ]]; then
+elif [[ -d $1 ]] && { [[ $1 == */* ]] || ! lsblk -dno TYPE "/dev/$1" >/dev/null 2>&1; }; then
   device=$(findmnt -n -o SOURCE --mountpoint "$1" | head -n1) || { echo "omarchy-drive-unmount: not a mounted drive: $1" >&2; exit 1; }
   device=${device%%\[*}
   if [[ $device != /dev/* ]] || ! lsblk -dno TYPE "$device" >/dev/null 2>&1; then

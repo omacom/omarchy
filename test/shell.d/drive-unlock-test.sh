@@ -91,17 +91,15 @@ for node in /dev/*; do
 done
 if [[ -z $test_device ]]; then
   skip "drive automount retry requires a block device node"
-  exit 0
-fi
-
-cat >"$fake_bin/gdbus" <<'STUB'
+else
+  cat >"$fake_bin/gdbus" <<'STUB'
 #!/bin/bash
 printf 'Monitoring signals\n'
 printf "InterfacesAdded (objectpath '%s', {})\n" "$TEST_OBJECT"
 while [[ ! -e $TEST_LOG.mounted ]]; do sleep 0.05; done
 STUB
 
-cat >"$fake_bin/busctl" <<'STUB'
+  cat >"$fake_bin/busctl" <<'STUB'
 #!/bin/bash
 [[ $1 == get-property ]] || exit 0
 case $5 in
@@ -113,7 +111,7 @@ case $5 in
 esac
 STUB
 
-cat >"$fake_bin/udisksctl" <<'STUB'
+  cat >"$fake_bin/udisksctl" <<'STUB'
 #!/bin/bash
 printf '%s\n' "$*" >>"$TEST_LOG"
 if (( $(wc -l <"$TEST_LOG") < 3 )); then
@@ -122,14 +120,15 @@ if (( $(wc -l <"$TEST_LOG") < 3 )); then
 fi
 touch "$TEST_LOG.mounted"
 STUB
-chmod +x "$fake_bin/gdbus" "$fake_bin/busctl"
+  chmod +x "$fake_bin/gdbus" "$fake_bin/busctl"
 
-: >"$test_tmp/calls.log"
-TEST_LOG="$test_tmp/calls.log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" PATH="$fake_bin:$PATH" \
-  timeout 8 bash "$ROOT/bin/omarchy-drive-automount" &&
-  (( $(grep -cFx "mount --no-user-interaction -b $test_device" "$test_tmp/calls.log") == 3 )) ||
-  fail "a freshly unlocked drive is mounted once UDisks2 allows it" "$(cat "$test_tmp/calls.log")"
-pass "a freshly unlocked drive is mounted once UDisks2 allows it"
+  : >"$test_tmp/calls.log"
+  TEST_LOG="$test_tmp/calls.log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" PATH="$fake_bin:$PATH" \
+    timeout 8 bash "$ROOT/bin/omarchy-drive-automount" &&
+    (( $(grep -cFx "mount --no-user-interaction -b $test_device" "$test_tmp/calls.log") == 3 )) ||
+    fail "a freshly unlocked drive is mounted once UDisks2 allows it" "$(cat "$test_tmp/calls.log")"
+  pass "a freshly unlocked drive is mounted once UDisks2 allows it"
+fi
 
 # --- omarchy-drive-mount and omarchy-drive-unmount ---
 
