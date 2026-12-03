@@ -71,6 +71,11 @@ fi
 for pkg in "${packages[@]}"; do
   # Secondary check to handle states where pacman doesn't actually register an error
   if ! pacman -Q -- "$pkg" &>/dev/null; then
+    # The name may refer to a package group (like texlive), which pacman -Q never matches
+    if pacman -Sg -- "$pkg" &>/dev/null; then
+      continue
+    fi
+
     echo -e "\033[31mError: Package '$pkg' did not install\033[0m" >&2
     exit 1
   fi

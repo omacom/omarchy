@@ -66,10 +66,18 @@ if [[ $1 == "-Q" ]]; then
   grep -qxF "$pkg" "$TEST_TMP/installed" 2>/dev/null
   exit $?
 fi
+if [[ $1 == "-Sg" ]]; then
+  pkg="${!#}"
+  grep -qxF "$pkg" "$TEST_TMP/groups" 2>/dev/null
+  exit $?
+fi
 if [[ $1 == "-S" ]]; then
   printf '%s\n' "$*" >>"$TEST_TMP/pkg-add-calls"
   for arg in "$@"; do
     [[ $arg == -* ]] && continue
+    # Group names and ghost packages never register under their own name
+    grep -qxF "$arg" "$TEST_TMP/groups" 2>/dev/null && continue
+    grep -qxF "$arg" "$TEST_TMP/ghosts" 2>/dev/null && continue
     echo "$arg" >>"$TEST_TMP/installed"
   done
   exit 0
@@ -104,6 +112,29 @@ PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$qu
   fail "immediate pkg-add flushes deduplicated missing queued packages in one transaction" "$(<"$test_tmp/pkg-add-calls")"
 [[ ! -s $queue_file ]] || fail "queue file must be empty after flush"
 pass "pkg-add batches deferred packages into a single pacman transaction"
+
+# A requested name may be a package group (like texlive) rather than a package:
+# pacman -Q never matches it, so verification must fall back to pacman -Sg
+# instead of reporting the group as not installed.
+printf 'texlive\n' >"$test_tmp/groups"
+rm -f "$test_tmp/pkg-add-calls"
+if ! PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+  "$ROOT/bin/omarchy-pkg-add" texlive; then
+  fail "pkg-add must verify a package group via pacman -Sg"
+fi
+[[ $(<"$test_tmp/pkg-add-calls") == "-S --noconfirm --needed -- texlive" ]] ||
+  fail "group install runs a single pacman transaction" "$(<"$test_tmp/pkg-add-calls")"
+pass "pkg-add verifies a package group via pacman -Sg"
+
+# A name that is neither an installed package nor a group still fails.
+printf 'ghost-pkg\n' >"$test_tmp/ghosts"
+if PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+  "$ROOT/bin/omarchy-pkg-add" ghost-pkg >"$test_tmp/output" 2>&1; then
+  fail "pkg-add must fail when the name is neither installed nor a group"
+fi
+grep -q "Package 'ghost-pkg' did not install" "$test_tmp/output" ||
+  fail "pkg-add reports the failed package by name" "$(cat "$test_tmp/output")"
+pass "pkg-add still fails for a name that is neither installed nor a group"
 
 # Failed pacman transactions must leave the queue intact instead of truncating it.
 cat >"$add_bin/pacman" <<'EOF'
