@@ -4,8 +4,9 @@
 -- without animations, blur or shadows, and without Xwayland: browsers,
 -- Omarchy's apps and agents' tools are all Wayland. At start it shows its
 -- background, the logo with TINY beneath it (tiny.pam, made with ImageMagick
--- from the Omarchy font's logo glyph), and a terminal, plus queued next-boot
--- work and drives that unlock with their keyfile; user start-ups stay off.
+-- from the Omarchy font's logo glyph), a status bar (omarchy-tiny-status:
+-- workspaces, clock and battery) and a terminal, plus queued next-boot work
+-- and drives that unlock with their keyfile; user start-ups stay off.
 
 local M = {}
 
@@ -36,6 +37,7 @@ if o.tiny() then
     hl.exec_cmd("omarchy-provision-next-boot")
     hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
     hl.exec_cmd(o.launch("omarchy-tiny-background " .. o.shell_quote(image)))
+    hl.exec_cmd(o.launch("omarchy-tiny-status"))
     hl.exec_cmd("omarchy-launch-terminal")
   end)
 end
