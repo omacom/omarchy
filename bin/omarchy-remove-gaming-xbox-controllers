@@ -12,7 +12,7 @@ echo "Removing Xbox controller Bluetooth support..."
 installer_ran=false
 [[ -e /etc/modules-load.d/xpadneo.conf ]] || omarchy-pkg-present xpadneo-dkms && installer_ran=true
 
-omarchy-pkg-drop xpadneo-dkms
+omarchy-pkg-drop xpadneo linux-omarchy-xpadneo linux-omarchy-eevdf-xpadneo linux-omarchy-muqss-xpadneo xpadneo-dkms
 
 legacy_blacklist=/etc/modprobe.d/blacklist-xpad.conf
 if $installer_ran && [[ -f $legacy_blacklist ]]; then
