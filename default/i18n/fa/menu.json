@@ -1508,6 +1508,6 @@
   },
   "system.tiny": {
     "label": "راه‌اندازی مجدد در Tiny",
-    "description": "فقط Hyprland با یک ترمینال، برای حافظهٔ کم یا به‌عنوان راهی برای بازگشت. هنگام خواب هیچ‌چیز قفل نمی‌شود. تا omarchy system reboot tiny off"
+    "description": "Hyprland به‌تنهایی، برای حافظهٔ کم یا به‌عنوان راه بازگشت. هنگام خواب قفل نمی‌شود. تا omarchy system tiny off"
   }
 }
