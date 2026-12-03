@@ -114,6 +114,10 @@ awk -F '\t' '
     }
     return 1
   }
+  # Relative luminance and the contrast of two colors, as WCAG measures them.
+  function lin(v) { return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ^ 2.4 }
+  function lum(c) { return 0.2126 * lin(channel(c, 2)) + 0.7152 * lin(channel(c, 4)) + 0.0722 * lin(channel(c, 6)) }
+  function ratio(a, b,    x) { x = (lum(a) + 0.05) / (lum(b) + 0.05); return x < 1 ? 1 / x : x }
   function hue(c) { hls(c); return H }
   function sat(c) { hls(c); return S }
   function light(c) { hls(c); return L }
@@ -216,6 +220,18 @@ awk -F '\t' '
       if (key in color) role[key] = color[key]
       if (!is_hex(role[key])) exit
     }
+    # The color of the details an app logo cuts out of the main color, such
+    # as a letter or a face (omarchy-theme-icon-auto): the darkest of the
+    # neutrals, as near black as the theme has, while it reads on the main
+    # color; else whichever neutral stands out most on it.
+    split("icon_paper icon_ink icon_body icon_contrast icon_shadow", neutrals, " ")
+    on_main = role["icon_shadow"]
+    for (i in neutrals) if (lum(role[neutrals[i]]) < lum(on_main)) on_main = role[neutrals[i]]
+    if (ratio(role["icon_main"], on_main) < 3) {
+      for (i in neutrals) if (ratio(role["icon_main"], role[neutrals[i]]) > ratio(role["icon_main"], on_main)) on_main = role[neutrals[i]]
+    }
+    role["icon_on_main"] = "icon_on_main" in color && is_hex(color["icon_on_main"]) ? color["icon_on_main"] : on_main
+
     for (key in role) print key "\t" role[key]
   }
 '

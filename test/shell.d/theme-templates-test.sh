@@ -352,7 +352,13 @@ auto icons-auto
 auto toggle icons-auto on
 auto icons-auto
 [[ -f $logo && $(<"$logo") != *"{{"* && $(readlink "$apps/omarchy-test-logo.svg") == "$logo" ]] || fail "an app the set leaves out is drawn in the theme's colors and linked"
-[[ $(<"$logo") == *'fill="url(#main)"'* && $(<"$logo") == *'stop-color="#'* ]] || fail "the logo's largest region takes the theme's main color"
+# The logo's ring covers more than its middle, so it takes the main color, and
+# the middle, a detail inside it, what stands out most on the main color.
+main=$(icon_role "$state/theme/colors.toml" icon_main)
+on_main=$(icon_role "$state/theme/colors.toml" icon_on_main)
+rsvg-convert -w 512 -h 512 "$logo" -o "$test_tmp/logo.png"
+pixel() { magick "$test_tmp/logo.png" -format "#%[hex:p{$1,$2}]" info: | cut -c1-7 | tr 'A-F' 'a-f'; }
+[[ $(pixel 256 94) == "${main,,}" && $(pixel 256 256) == "${on_main,,}" ]] || fail "a logo's largest color takes the main color and a detail inside it the color that stands out on it"
 [[ ! -e $home/.local/state/omarchy/icons-auto/omawrite.svg.tpl ]] || fail "an app the set draws keeps the set's drawing"
 [[ $(readlink "$apps/omarchy-test-own.svg") == "$state/icons/omarchy-test-own.svg" ]] || fail "an app that installed its only icon in the user's dir is drawn too"
 auto icons-set Original

@@ -5,15 +5,14 @@
 # omarchy:hidden=true
 
 # An app the icon set has no drawing for still gets one in the theme's colors,
-# made from its own icon the way Papercraft redraws a brand's logo: the logo is
-# cut into its few main color regions, and each is filled with one of the
-# theme's icon roles (see omarchy-theme-icon-palette) over a hard shadow of its
-# whole silhouette.
+# made from its own icon the way Papercraft redraws a brand's logo: the logo's
+# colors are gathered into two and drawn in the theme's own, over a hard
+# shadow of the logo's whole silhouette. The roles come from
+# omarchy-theme-icon-palette:
 #
-#   the largest region          the main gradient
-#   a clearly lighter region    paper
-#   a clearly darker region     ink
-#   another hue, as light       mark
+#   its larger color              the main color
+#   the other, cut out of it      the dark that reads on the main color
+#   the other, beside it          the mark
 #
 # What is written is a template of shapes only, so a theme switch redraws it
 # through omarchy-theme-set-templates like any other icon of the set, without
@@ -107,76 +106,104 @@ magick "$work/raw.png" -background none -resize "${SIZE}x${SIZE}" -gravity cente
   -extent "${SIZE}x${SIZE}" -alpha set "PNG32:$work/logo.png" 2>/dev/null || exit 1
 magick "$work/logo.png" -alpha extract "$work/alpha.png" || exit 1
 
-# The regions: the logo quantized to a few colors with its transparency, which
-# takes one of them, left out of the count. Largest first.
+# The logo's colors: quantized to a few with its transparency, which takes
+# one of them, left out of the count.
 magick "$work/logo.png" +dither -colors $((COLORS + 1)) "PNG32:$work/quant.png" || exit 1
-mapfile -t regions < <(
+
+# Those colors gathered into two groups: a speck of a color joins the color
+# nearest it, then the two nearest groups join until two are left. Each color
+# prints the role its group is drawn in, by the area it covers: the larger the
+# main color, the other what reads on it (and the mark, below, when it is a
+# shape beside the main one rather than cut out of it).
+mapfile -t colors < <(
   magick "$work/quant.png" -format %c histogram:info:- |
-    awk '{
-      if (!match($0, /#[0-9A-Fa-f]{8}/)) next
-      hex = substr($0, RSTART, 9)
-      alpha = substr(hex, 8, 2)
-      if (index("01234567", toupper(substr(alpha, 1, 1)))) next
-      print ($1 + 0) "\t" substr(hex, 1, 7)
-    }' | sort -t$'\t' -k1,1nr
+    awk '
+      function h(x) { return index("0123456789abcdef", tolower(x)) - 1 }
+      function ch(c, i) { return (h(substr(c, i, 1)) * 16 + h(substr(c, i + 1, 1))) / 255 }
+      function d(a, b,    i, s, x) { s = 0; for (i = 2; i <= 6; i += 2) { x = ch(a, i) - ch(b, i); s += x * x }; return s }
+      # The distance of two groups: that of their nearest colors.
+      function gd(a, b,    i, j, best, x) {
+        best = 9
+        for (i = 1; i <= n; i++) if (grp[i] == a) for (j = 1; j <= n; j++) if (grp[j] == b) { x = d(hex[i], hex[j]); if (x < best) best = x }
+        return best
+      }
+      {
+        if (!match($0, /#[0-9A-Fa-f]{8}/)) next
+        c = substr($0, RSTART, 9)
+        if (index("01234567", toupper(substr(c, 8, 1)))) next
+        n++; hex[n] = substr(c, 1, 7); count[n] = $1 + 0; total += count[n]; grp[n] = n
+      }
+      END {
+        if (!n) exit 1
+        groups = n
+        for (i = 1; i <= n; i++) {
+          if (count[i] >= total * 0.03) continue
+          best = 0; bd = 9
+          for (j = 1; j <= n; j++) if (j != i && count[j] >= total * 0.03 && (x = d(hex[i], hex[j])) < bd) { bd = x; best = j }
+          if (best) { grp[i] = grp[best]; groups-- }
+        }
+        while (groups > 2) {
+          ba = 0; bb = 0; bd = 9
+          for (a = 1; a <= n; a++) for (b = a + 1; b <= n; b++) {
+            if (!live(a) || !live(b)) continue
+            if ((x = gd(a, b)) < bd) { bd = x; ba = a; bb = b }
+          }
+          for (i = 1; i <= n; i++) if (grp[i] == bb) grp[i] = ba
+          groups--
+        }
+        # The groups by the area they cover, largest first.
+        for (i = 1; i <= n; i++) gc[grp[i]] += count[i]
+        for (g in gc) list[++m] = g
+        for (i = 1; i <= m; i++) for (j = i + 1; j <= m; j++) if (gc[list[j]] > gc[list[i]]) { x = list[i]; list[i] = list[j]; list[j] = x }
+        role[list[1]] = "icon_main"
+        role[list[2]] = "icon_on_main"
+        for (i = 1; i <= n; i++) print hex[i] "\t" role[grp[i]]
+      }
+      function live(g,    i) { for (i = 1; i <= n; i++) if (grp[i] == g) return 1; return 0 }
+    '
 )
 
-(( ${#regions[@]} > 0 )) || exit 1
+(( ${#colors[@]} > 0 )) || exit 1
 
-# Lightness, hue and saturation, as Python colorsys and omarchy-theme-icon-palette
-# compute them.
-hls() {
-  awk -v c="$1" '
-    function h(x) { return index("0123456789abcdef", tolower(x)) - 1 }
-    function ch(i) { return (h(substr(c, i, 1)) * 16 + h(substr(c, i + 1, 1))) / 255 }
-    BEGIN {
-      r = ch(2); g = ch(4); b = ch(6)
-      mx = r > g ? (r > b ? r : b) : (g > b ? g : b)
-      mn = r < g ? (r < b ? r : b) : (g < b ? g : b)
-      L = (mx + mn) / 2
-      if (mx == mn) { printf "%.3f 0 0\n", L; exit }
-      d = mx - mn
-      S = L <= 0.5 ? d / (mx + mn) : d / (2 - mx - mn)
-      if (mx == r) H = (g - b) / d
-      else if (mx == g) H = 2 + (b - r) / d
-      else H = 4 + (r - g) / d
-      H *= 60
-      if (H < 0) H += 360
-      printf "%.3f %.1f %.3f\n", L, H, S
-    }'
-}
-
-IFS=$'\t' read -r _ main_color <<<"${regions[0]}"
-read -r main_l main_h main_s < <(hls "$main_color")
-
-role_of() {
-  local l h s
-  read -r l h s < <(hls "$1")
-  awk -v l="$l" -v h="$h" -v s="$s" -v ml="$main_l" -v mh="$main_h" -v ms="$main_s" 'BEGIN {
-    dh = h - mh; if (dh < 0) dh = -dh; if (dh > 180) dh = 360 - dh
-    if (l - ml > 0.18) print "icon_paper"
-    else if (ml - l > 0.18) print "icon_ink"
-    else if (s > 0.25 && ms > 0.25 && dh > 40) print "icon_mark"
-    else print "main"
-  }'
-}
-
-layers=""
-for i in "${!regions[@]}"; do
-  IFS=$'\t' read -r _ color <<<"${regions[$i]}"
-  role=main
-  (( i > 0 )) && role=$(role_of "$color")
-
-  # The region's own pixels, picked by their distance from its color so a dark
-  # region never takes in the dark around it, and softened by the logo's alpha.
+# Each color's own pixels, picked by their distance from it so a dark color
+# never takes in the dark around it, and softened by the logo's alpha; the
+# colors of one group are added into one mask.
+declare -A group_mask=()
+for i in "${!colors[@]}"; do
+  IFS=$'\t' read -r color role <<<"${colors[$i]}"
   magick "$work/quant.png" -alpha off \( +clone -fill "$color" -colorize 100 \) \
     -compose Difference -composite -colorspace Gray -threshold 1% -negate \
-    "$work/alpha.png" -compose Multiply -composite "PNG8:$work/region$i.png" || exit 1
+    "$work/alpha.png" -compose Multiply -composite "$work/color$i.png" || exit 1
+  if [[ -n ${group_mask[$role]:-} ]]; then
+    magick "${group_mask[$role]}" "$work/color$i.png" -compose Plus -composite "${group_mask[$role]}" || exit 1
+  else
+    group_mask[$role]="$work/$role.png"
+    cp "$work/color$i.png" "${group_mask[$role]}"
+  fi
+done
 
-  fill='url(#main)'
-  [[ $role == main ]] || fill="{{ $role }}"
-  layers+="    <mask id=\"region$i\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"$SIZE\" height=\"$SIZE\"><image width=\"$SIZE\" height=\"$SIZE\" href=\"data:image/png;base64,$(base64 -w0 "$work/region$i.png")\"/></mask>"$'\n'
-  layers+="    <rect width=\"$SIZE\" height=\"$SIZE\" fill=\"$fill\" mask=\"url(#region$i)\"/>"$'\n'
+# What reads on the main color is for details cut out of it, such as a letter
+# or a face. A second color that makes up much of the logo's outline is a shape
+# of its own beside the main one, and in a dark theme it would sink into the
+# background, so it takes the mark.
+if [[ -n ${group_mask[icon_on_main]:-} ]]; then
+  magick "$work/alpha.png" -threshold 50% \( +clone -morphology Erode Disk:3 \) \
+    -compose Difference -composite "$work/outline.png" || exit 1
+  outline_mean=$(magick "$work/outline.png" -format '%[fx:mean]' info:)
+  on_outline=$(magick "$work/outline.png" "${group_mask[icon_on_main]}" -compose Multiply -composite -format '%[fx:mean]' info:)
+  if awk -v o="$on_outline" -v t="$outline_mean" 'BEGIN { exit !(t > 0 && o / t > 0.25) }'; then
+    group_mask[icon_mark]=${group_mask[icon_on_main]}
+    unset 'group_mask[icon_on_main]'
+  fi
+fi
+
+# One layer per role; the regions never overlap, so the order is only for reading.
+layers=""
+for role in icon_main icon_on_main icon_mark; do
+  [[ -n ${group_mask[$role]:-} ]] || continue
+  magick "${group_mask[$role]}" -colorspace Gray "PNG8:$work/region-$role.png" || exit 1
+  layers+="    <mask id=\"$role\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"$SIZE\" height=\"$SIZE\"><image width=\"$SIZE\" height=\"$SIZE\" href=\"data:image/png;base64,$(base64 -w0 "$work/region-$role.png")\"/></mask>"$'\n'
+  layers+="    <rect width=\"$SIZE\" height=\"$SIZE\" fill=\"{{ $role }}\" mask=\"url(#$role)\"/>"$'\n'
 done
 
 magick "$work/alpha.png" "PNG8:$work/silhouette.png" || exit 1
@@ -189,12 +216,8 @@ tmp=$(mktemp "$OUT.XXXXXX") || exit 1
 cat >"$tmp" <<EOF
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <title>$title</title>
-  <desc>Drawn by omarchy-theme-icon-auto from the app's own icon: its color regions in the theme's icon roles, over a hard shadow of its silhouette.</desc>
+  <desc>Drawn by omarchy-theme-icon-auto from the app's own icon: its colors in the theme's three main colors, over a hard shadow of its silhouette.</desc>
   <defs>
-    <linearGradient id="main" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="{{ icon_main }}"/>
-      <stop offset="1" stop-color="{{ icon_main_end }}"/>
-    </linearGradient>
     <mask id="silhouette" maskUnits="userSpaceOnUse" x="0" y="0" width="$SIZE" height="$SIZE"><image width="$SIZE" height="$SIZE" href="data:image/png;base64,$(base64 -w0 "$work/silhouette.png")"/></mask>
   </defs>
   <g transform="translate(40 40) scale($(awk -v s="$SIZE" 'BEGIN { printf "%.4f", 432 / s }'))">
