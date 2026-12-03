@@ -26,8 +26,8 @@ done
 pass "omarchy system completes its arguments beside its subcommands"
 
 hybrid=$(complete_words omarchy toggle hybrid "")
-[[ $hybrid == "gpu" ]] || fail "nested subcommands exclude parent argument choices" "$hybrid"
-pass "nested subcommands exclude parent argument choices"
+[[ -z $hybrid ]] || fail "hidden nested commands exclude both their name and parent choices" "$hybrid"
+pass "hidden nested commands exclude both their name and parent choices"
 
 flag=$(complete_words omarchy toggle test-feature "")
 for word in toggle on off; do
@@ -45,6 +45,21 @@ for word in install rm; do
   grep -qx "$word" <<<"$plugin" || fail "omarchy plugin completes the $word alias" "$plugin"
 done
 pass "alias routes complete like commands"
+
+models=$(complete_words omarchy models "")
+grep -qx "use" <<<"$models" || fail "omarchy models completes declared subcommands" "$models"
+! grep -qxE 'launchers|warmup' <<<"$models" || fail "omarchy models hides internal subcommands" "$models"
+pass "declared subcommands complete and hidden commands are omitted"
+
+recipe=$(complete_words omarchy models use best "")
+grep -qx "image" <<<"$recipe" || fail "omarchy models use best completes model types" "$recipe"
+pass "declared subcommands complete their own arguments"
+
+bluetooth=$(complete_words omarchy bluetooth "")
+for word in on off toggle; do
+  grep -qx "$word" <<<"$bluetooth" || fail "omarchy bluetooth completes $word" "$bluetooth"
+done
+pass "bare choices complete separately"
 
 source "$ROOT/default/bash/completions"
 export PATH="$ROOT/bin:$PATH"

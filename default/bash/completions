@@ -19,11 +19,26 @@ _omarchy_complete() {
   local candidates=()
   local file basename rest next
 
+  local -A hidden_files=()
+  local -a alias_files=() alias_lines=()
+  local metadata
+  while IFS= read -r -d '' file && IFS= read -r metadata; do
+    if [[ $metadata == "# omarchy:hidden=true" ]]; then
+      hidden_files["$file"]=1
+    else
+      alias_files+=("$file")
+      alias_lines+=("$metadata")
+    fi
+  done < <(grep -HZ -E '^# omarchy:(alias(es)?=|hidden=true$)' -- "$bin_dir"/omarchy* 2>/dev/null)
+
+  local has_nested=0
   local had_nullglob=0
   shopt -q nullglob && had_nullglob=1
   shopt -s nullglob
   for file in "$bin_dir/$prefix"-*; do
     [[ -f $file && -x $file ]] || continue
+    has_nested=1
+    [[ -z ${hidden_files[$file]:-} ]] || continue
     basename="${file##*/}"
     rest="${basename#"$prefix"-}"
     next="${rest%%-*}"
@@ -41,10 +56,11 @@ _omarchy_complete() {
   # Alias routes (# omarchy:aliases=omarchy reboot | ..., or alias= for one)
   # have no binary of their own to be found by name, so offer the next word of
   # each one that matches what is typed so far.
-  local alias_line route
+  local a alias_line route
   local -a route_words
-  while IFS= read -r alias_line; do
-    alias_line="${alias_line#*omarchy:alias*=}"
+  for ((a = 0; a < ${#alias_lines[@]}; a++)); do
+    [[ -z ${hidden_files[${alias_files[a]}]:-} ]] || continue
+    alias_line="${alias_lines[a]#*omarchy:alias*=}"
     while IFS= read -r route; do
       read -r -a route_words <<<"$route"
       [[ ${route_words[0]:-} == omarchy ]] || continue
@@ -57,7 +73,7 @@ _omarchy_complete() {
         candidates+=("$next")
       fi
     done <<<"${alias_line// | /$'\n'}"
-  done < <(grep -hE '^# omarchy:alias(es)?=' "$bin_dir"/omarchy* 2>/dev/null)
+  done
 
   if [[ ${COMP_WORDS[1]:-} == "commands" ]] && (( COMP_CWORD >= 2 )); then
     candidates+=("--all" "--json" "--markdown" "--check")
@@ -82,10 +98,14 @@ _omarchy_complete() {
     fi
   done
 
-  if [[ -n ${command_path:-} && -x $command_path ]] && (( COMP_CWORD == first_arg_index || ${#candidates[@]} == 0 )); then
+  # Hidden children still make this a nested route, where parent arguments do not apply.
+  if [[ -n ${command_path:-} && -x $command_path ]] && (( COMP_CWORD == first_arg_index || (has_nested == 0 && ${#candidates[@]} == 0) )); then
     local args spec alt token actual alts value match current_arg_index
     args=$(grep -m 1 '^# omarchy:args=' "$command_path" 2>/dev/null) || true
     args="${args#*omarchy:args=}"
+    if [[ -z $args ]]; then
+      args=$(awk -F ' — ' '/^# omarchy:subcommand=/ && NF >= 2 { sub(/^# omarchy:subcommand=/, "", $1); print $1 }' "$command_path" 2>/dev/null) || true
+    fi
     current_arg_index=$((COMP_CWORD - first_arg_index))
 
     alts="${args// | /$'\n'}"
@@ -101,15 +121,13 @@ _omarchy_complete() {
           break
         fi
 
-        if [[ $token == \<*\> || $token == \[*\] ]]; then
-          value="${token#<}"
-          value="${value#\[}"
-          value="${value%>}"
-          value="${value%\]}"
-          if [[ $value == *"|"* ]]; then
-            [[ " ${value//|/ } " == *" $actual "* ]] || match=false
-          fi
-        elif [[ $token != "$actual" ]]; then
+        value="${token#<}"
+        value="${value#\[}"
+        value="${value%>}"
+        value="${value%\]}"
+        if [[ $value == *"|"* ]]; then
+          [[ " ${value//|/ } " == *" $actual "* ]] || match=false
+        elif [[ $token != \<*\> && $token != \[*\] && $value != "$actual" ]]; then
           match=false
         fi
       done
@@ -119,27 +137,19 @@ _omarchy_complete() {
       token="${spec[current_arg_index]:-}"
       [[ -n $token ]] || continue
 
-      if [[ $token == \<*\> || $token == \[*\] ]]; then
-        value="${token#<}"
-        value="${value#\[}"
-        value="${value%>}"
-        value="${value%\]}"
-        if [[ $value == *"|"* ]]; then
-          read -r -a spec <<<"${value//|/ }"
-          for actual in "${spec[@]}"; do
-            [[ -n ${seen[$actual]:-} ]] && continue
-            seen[$actual]=1
-            candidates+=("$actual")
-          done
-        fi
-      else
-        # A choice wrapped whole in brackets, as in [off | status].
-        token=${token#\[}
-        token=${token%\]}
-        [[ -n ${seen[$token]:-} ]] && continue
-        seen[$token]=1
-        candidates+=("$token")
+      value="${token#<}"
+      value="${value#\[}"
+      value="${value%>}"
+      value="${value%\]}"
+      if [[ $value != *"|"* && ( $token == \<*\> || $token == \[*\] ) ]]; then
+        continue
       fi
+      read -r -a spec <<<"${value//|/ }"
+      for actual in "${spec[@]}"; do
+        [[ -n ${seen[$actual]:-} ]] && continue
+        seen[$actual]=1
+        candidates+=("$actual")
+      done
     done <<<"$alts"
   fi
 
