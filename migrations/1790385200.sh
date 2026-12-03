@@ -31,9 +31,14 @@ if [[ $agent_state != "active" ]]; then
 fi
 
 # A dev checkout can run this before omarchy-settings ships the new unit.
-if [[ $(systemctl --user show --property=ExecStart --value bt-agent.service) != *omarchy-bluetooth-agent* ]]; then
+if ! grep -q omarchy-bluetooth-agent /usr/lib/systemd/user/bt-agent.service 2>/dev/null; then
   echo "Waiting for the omarchy-settings package that runs omarchy-bluetooth-agent."
   exit 75
+fi
+
+# A user's own override of the unit keeps whatever agent it runs.
+if [[ $(systemctl --user show --property=ExecStart --value bt-agent.service) != *omarchy-bluetooth-agent* ]]; then
+  exit 0
 fi
 
 # Stopping bluez-tools' bt-agent waits out the 90s stop timeout, so kill it and
