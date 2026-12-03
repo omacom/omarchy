@@ -1,36 +1,35 @@
 # Installations sans surveillance
 
-L'ISO Omarchy peut s'installer tout seul sans personne au clavier. Si l'installateur trouve un second disque étiqueté `cidata` portant ses fichiers de configuration, il les copie, saute entièrement l'assistant de configuration, et redémarre tout seul dans le système terminé. Pas de build d'ISO spéciale, pas d'entrée de menu de démarrage supplémentaire — sans un tel disque attaché, rien ne change et vous obtenez l'assistant habituel.
+L’ISO Omarchy peut s’installer sans personne au clavier. Si le programme d’installation trouve un second lecteur étiqueté `cidata` contenant ses fichiers de configuration, il les copie, saute complètement l’assistant de configuration et redémarre tout seul dans le système terminé. Pas de build d’ISO spécial, pas d’entrée supplémentaire dans le menu de démarrage — sans un tel lecteur connecté, rien ne change et vous obtenez l’assistant normal.
 
-Cela fait d'Omarchy une excellente image de base pour des environnements de dev jetables : créez une machine virtuelle dans Proxmox ou avec Packer, démarrez-la, partez, connectez-vous en SSH. `cidata` est l'étiquette `NoCloud` de cloud-init, si bien que tous les outils de virtualisation courants savent déjà attacher un tel disque.
+Cela fait d’Omarchy une excellente image de base pour les environnements de développement jetables : créez une VM dans Proxmox ou avec Packer, démarrez-la, tapez le mot de passe du disque une fois qu’elle redémarre, connectez-vous en SSH. `cidata` est l’étiquette `NoCloud` de cloud-init, donc tous les outils de virtualisation courants savent déjà comment attacher un tel lecteur.
 
 ## Les fichiers de configuration
 
-Les fichiers sont exactement ce que l'assistant de l'installateur lui-même écrit, si bien que le plus simple pour obtenir un jeu de départ est de lancer une installation interactive (dans une machine virtuelle, par exemple) et de copier ce qu'elle a écrit dans `/root` :
+Les fichiers sont exactement ceux qu’écrit l’assistant du programme d’installation lui-même, donc le moyen le plus simple d’obtenir un jeu de départ est d’exécuter une installation interactive (dans une VM, par exemple) et de copier ce qu’il a écrit dans `/root` :
 
-| Fichier | Requis | Rôle |
+| File | Required | Purpose |
 |------|----------|---------|
-| `user_configuration.json` | Oui | Disque, nom d'hôte, fuseau horaire, clavier |
-| `user_credentials.json` | Oui | Nom d'utilisateur et hachage du mot de passe |
-| `user_full_name.txt` | Non | Nom complet Git |
-| `user_email_address.txt` | Non | E-mail Git |
-| `user_encrypt_installation.txt` | Non | `true` quand la configuration contient un bloc `disk_encryption` |
-| `authorized_keys` | Non | Clés publiques SSH, une par ligne |
-| `tailscale_authkey` | Non | Clé d'authentification Tailscale pour rejoindre votre tailnet au premier démarrage |
+| `user_configuration.json` | Yes | Disk, hostname, timezone, keyboard |
+| `user_credentials.json` | Yes | Username and password hash, and the LUKS passphrase |
+| `authorized_keys` | No | SSH public keys, one per line |
+| `tailscale_authkey` | No | Tailscale auth key for joining your tailnet on first boot |
 
-Générez le hachage de mot de passe pour `user_credentials.json` avec `openssl passwd -6 "yourpassword"`.
+Générez le hachage du mot de passe pour `user_credentials.json` avec `openssl passwd -6 "yourpassword"`.
 
-Vous pouvez aussi déposer un fichier vide nommé `defer-provisioning` à la place de `user_credentials.json`. Cela lance la même [installation à préparer pour un autre propriétaire](02-getting-started.md) que vous pouvez déclencher interactivement : la machine s'installe sans coordonnées personnelles, et celui qui la démarre en premier choisit son clavier et crée son utilisateur. C'est le mode pour les bancs d'imagerie, où le disque ne doit porter les identifiants de personne.
+Le nom et l’adresse e-mail pour les commits git ne font pas partie de l’installation. Définissez-les une fois la machine en service, via SSH par exemple, avec `omarchy setup git --name "Jane Doe" --email jane@example.com`.
+
+Vous pouvez aussi déposer un fichier vide nommé `defer-provisioning` à la place de `user_credentials.json`. Cela exécute la même installation [préparer pour un autre propriétaire](02-getting-started.md) que vous pouvez déclencher de manière interactive : la machine s’installe sans aucune information personnelle, et la première personne qui la démarre choisit son clavier et crée son utilisateur. C’est le mode pour les stations d’imagerie, où le lecteur ne doit contenir les identifiants de personne.
 
 ## Accès SSH
 
-Quand `authorized_keys` est présent, l'installation configure les clés comme `~/.ssh/authorized_keys` de l'utilisateur, active `sshd` et ouvre le pare-feu pour lui. (Une installation Omarchy standard est livrée avec openssh, le service désactivé et le port fermé, si bien qu'une machine sans surveillance serait sinon injoignable.) L'installation ajoute seulement vos clés — elle n'assouplit aucun autre réglage d'authentification du démon SSH.
+Quand `authorized_keys` est présent, l’installation configure les clés comme `~/.ssh/authorized_keys` de l’utilisateur, active `sshd` et ouvre le pare-feu pour lui. (Une installation Omarchy standard est livrée avec openssh dont le service est désactivé et le port fermé, donc une machine sans surveillance serait sinon inaccessible.) L’installation ajoute uniquement vos clés — elle n’assouplit aucun des autres paramètres d’authentification du démon SSH.
 
-Quand `tailscale_authkey` est présent, la machine rejoint plutôt votre tailnet au premier démarrage : Tailscale est installé depuis les paquets intégrés à l'ISO, le pare-feu autorise l'interface tailnet, et un job en arrière-plan lance la jonction dès que la machine a vraiment du réseau, en réessayant jusqu'à ce qu'elle réussisse. Utilisez une clé réutilisable et pré-autorisée pour qu'une seule image de disque puisse servir de nombreuses machines.
+Quand `tailscale_authkey` est présent, la machine rejoint votre tailnet au premier démarrage à la place : Tailscale est installé à partir des paquets fournis avec l’ISO, le pare-feu autorise l’interface du tailnet, et une tâche en arrière-plan exécute la jonction dès que la machine a réellement du réseau, en réessayant jusqu’à ce qu’elle réussisse. Utilisez une clé réutilisable et préautorisée pour qu’une seule image de lecteur puisse servir de nombreuses machines.
 
-## Construire le disque cidata
+## Création du lecteur cidata
 
-N'importe quel système de fichiers avec la bonne étiquette fonctionne. Une minuscule ISO est la voie facile :
+Tout système de fichiers avec la bonne étiquette fonctionne. Une minuscule ISO est la solution facile :
 
 ```bash
 mkdir cidata
@@ -38,7 +37,7 @@ cp user_configuration.json user_credentials.json authorized_keys cidata/
 genisoimage -output cidata.iso -volid cidata -joliet -rock cidata/
 ```
 
-Attachez-la ensuite à la machine virtuelle aux côtés de l'ISO Omarchy. Voici un exemple Proxmox complet :
+Ensuite, attachez-la à la VM à côté de l’ISO Omarchy. Voici un exemple Proxmox complet :
 
 ```bash
 qm create 101 --name my-omarchy \
@@ -54,8 +53,10 @@ qm create 101 --name my-omarchy \
 qm start 101
 ```
 
-L'ordre de démarrage liste le disque en premier à dessein : le disque vide retombe sur l'ISO au premier démarrage, et le système installé démarre depuis le disque pour toujours ensuite.
+L’ordre de démarrage liste le disque en premier exprès : le disque vide passe la main à l’ISO au premier démarrage, et le système installé démarre depuis le disque à partir de là pour toujours.
 
 ## Deux réserves
 
-Les installations chiffrées sans surveillance ne sont pas entièrement sans surveillance — quelqu'un doit toujours taper la phrase secrète LUKS au premier démarrage. Et le bloc `disk_encryption` dans `user_configuration.json` contient cette phrase secrète en clair, traitez donc un disque cidata construit à partir d'une installation chiffrée comme le secret qu'il est.
+Chaque installation est chiffrée, donc les installations sans surveillance ne sont pas entièrement sans surveillance — quelqu’un doit encore taper la phrase secrète LUKS à chaque démarrage. Une machine qui doit démarrer sans personne peut activer la [connexion sans mot de passe](48-security.md#passwordless-login) après son premier démarrage. Avec `defer-provisioning`, le premier démarrage se déverrouille tout seul pour la configuration, et le mot de passe choisi à ce moment-là déverrouille le lecteur à partir de là.
+
+La phrase secrète va au niveau supérieur de `user_credentials.json` sous `encryption_password` — archinstall la lit là, pas dans le bloc `disk_encryption` de `user_configuration.json` — donc traitez le lecteur cidata comme le secret qu’il est. Sans la phrase secrète, sauf si le provisionnement est différé, l’installation s’arrête avant de toucher un disque.

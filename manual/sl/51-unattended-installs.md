@@ -1,36 +1,35 @@
-# Nenadzorovane namestitve
+# Namestitve brez nadzora
 
-ISO Omarchy se lahko namesti sam, brez nikogar ob tipkovnici. Če namestitveni program najde drugi pogon z oznako `cidata`, ki nosi njegove konfiguracijske datoteke, jih skopira, v celoti preskoči čarovnika za namestitev in se sam znova zažene v končani sistem. Brez posebne zgradbe ISO, brez dodatnega vnosa zagonskega menija — brez priklopljenega takega pogona se nič ne spremeni in dobite običajnega čarovnika.
+Omarchy ISO se lahko namesti sam, brez nikogar za tipkovnico. Če namestitveni program najde drugi pogon z oznako `cidata`, na katerem so njegove konfiguracijske datoteke, jih prekopira, v celoti preskoči čarovnika za nastavitev in se sam znova zažene v dokončan sistem. Brez posebne izgradnje ISO, brez dodatnega vnosa v zagonskem meniju — če tak pogon ni priklopljen, se nič ne spremeni in dobite običajnega čarovnika.
 
-Zaradi tega je Omarchy odličen kot osnovna slika za okolja za razvoj za enkratno uporabo: ustvarite VM v Proxmox ali s Packerjem, ga zaženite, odidite, se povežite prek SSH. `cidata` je oznaka `NoCloud` za cloud-init, tako da vsa običajna orodja za virtualizacijo že vedo, kako pritrditi tak pogon.
+Zaradi tega je Omarchy odličen kot osnovna slika za razvojna okolja za enkratno uporabo: ustvarite VM v Proxmox ali s Packer, ga zaženete, enkrat vnesete geslo za disk, ko se znova zažene, in se povežete prek SSH. `cidata` je oznaka cloud-init `NoCloud`, zato vsa običajna orodja za virtualizacijo že vedo, kako tak pogon pripeti.
 
 ## Konfiguracijske datoteke
 
-Datoteke so natanko tisto, kar zapiše lastni čarovnik namestitvenega programa, zato je najlažji način za pridobitev začetnega nabora zagnati eno interaktivno namestitev (na primer v VM) in kopirati, kar je zapisal v `/root`:
+Datoteke so natanko tiste, ki jih zapiše čarovnik samega namestitvenega programa, zato je najlažji način, da dobite začetni nabor, da enkrat izvedete interaktivno namestitev (recimo v VM) in prekopirate, kar je zapisal v `/root`:
 
-| Datoteka | Obvezno | Namen |
+| File | Required | Purpose |
 |------|----------|---------|
-| `user_configuration.json` | Da | Disk, ime gostitelja, časovni pas, tipkovnica |
-| `user_credentials.json` | Da | Uporabniško ime in zgoščevalna vrednost gesla |
-| `user_full_name.txt` | Ne | Polno ime za Git |
-| `user_email_address.txt` | Ne | E-poštni naslov za Git |
-| `user_encrypt_installation.txt` | Ne | `true`, kadar konfiguracija nosi blok `disk_encryption` |
-| `authorized_keys` | Ne | Javni ključi SSH, eden na vrstico |
-| `tailscale_authkey` | Ne | Avtorizacijski ključ Tailscale za pridružitev vašemu tailnetu ob prvem zagonu |
+| `user_configuration.json` | Yes | Disk, hostname, timezone, keyboard |
+| `user_credentials.json` | Yes | Username and password hash, and the LUKS passphrase |
+| `authorized_keys` | No | SSH public keys, one per line |
+| `tailscale_authkey` | No | Tailscale auth key for joining your tailnet on first boot |
 
-Z `openssl passwd -6 "yourpassword"` ustvarite zgoščevalno vrednost gesla za `user_credentials.json`.
+Generate the password hash for `user_credentials.json` with `openssl passwd -6 "yourpassword"`.
 
-Namesto `user_credentials.json` lahko vstavite tudi prazno datoteko z imenom `defer-provisioning`. To zažene isto [namestitev pripravi-za-drugega-lastnika](02-getting-started.md), ki jo lahko sprožite interaktivno: računalnik se namesti brez osebnih podatkov, kdor ga prvi zažene, pa izbere svojo tipkovnico in ustvari svojega uporabnika. To je način za odlagališča slik, kjer pogon sploh ne sme nositi nobenih poverilnic.
+The name and email for git commits aren't part of the install. Set them once the machine is up, over SSH for example, with `omarchy setup git --name "Jane Doe" --email jane@example.com`.
 
-## Dostop SSH
+You can also drop in an empty file named `defer-provisioning` in place of `user_credentials.json`. That runs the same [prepare-for-another-owner install](02-getting-started.md) you can trigger interactively: the machine installs with no personal details, and whoever boots it first picks their keyboard and creates their user. That's the mode for imaging rigs, where the drive shouldn't carry anyone's credentials at all.
 
-Ko je prisoten `authorized_keys`, namestitev nastavi ključe kot uporabnikove `~/.ssh/authorized_keys`, omogoči `sshd` in odpre požarni zid zanj. (Običajna namestitev Omarchy prinaša openssh z onemogočeno storitvijo in zaprtimi vrati, tako da nenadzorovan računalnik sicer ne bi bil dosegljiv.) Namestitev doda samo vaše ključe — ne zrahlja nobenih drugih nastavitev preverjanja pristnosti demona SSH.
+## SSH access
 
-Ko je prisoten `tailscale_authkey`, se računalnik ob prvem zagonu namesto tega pridruži vašemu tailnetu: Tailscale se namesti iz priloženih paketov ISO, požarni zid dovoljuje vmesnik tailnet, opravilo v ozadju pa zažene pridružitev takoj, ko ima računalnik dejansko omrežje, pri čemer poskuša znova, dokler ne uspe. Uporabite večkrat uporaben, vnaprej pooblaščen ključ, tako da lahko ena slika pogona služi veliko računalnikom.
+When `authorized_keys` is present, the install sets the keys up as the user's `~/.ssh/authorized_keys`, enables `sshd`, and opens the firewall for it. (A stock Omarchy install ships openssh with the service disabled and the port closed, so an unattended machine would otherwise be unreachable.) The install only adds your keys — it doesn't loosen any of the SSH daemon's other authentication settings.
 
-## Izdelava pogona cidata
+When `tailscale_authkey` is present, the machine joins your tailnet on first boot instead: Tailscale is installed from the ISO's bundled packages, the firewall allows the tailnet interface, and a background job runs the join as soon as the machine actually has network, retrying until it succeeds. Use a reusable, pre-authorized key so one drive image can serve many machines.
 
-Deluje vsak datotečni sistem s pravilno oznako. Majhen ISO je enostaven način:
+## Building the cidata drive
+
+Any filesystem with the right label works. A tiny ISO is the easy way:
 
 ```bash
 mkdir cidata
@@ -38,7 +37,7 @@ cp user_configuration.json user_credentials.json authorized_keys cidata/
 genisoimage -output cidata.iso -volid cidata -joliet -rock cidata/
 ```
 
-Nato ga priklopite na VM poleg ISO-ja Omarchy. Tukaj je celoten primer Proxmox:
+Then attach it to the VM alongside the Omarchy ISO. Here's a full Proxmox example:
 
 ```bash
 qm create 101 --name my-omarchy \
@@ -54,8 +53,10 @@ qm create 101 --name my-omarchy \
 qm start 101
 ```
 
-Zagonski vrstni red namenoma navaja disk najprej: prazen disk ob prvem zagonu nadaljuje z ISO, nameščeni sistem pa se od takrat naprej vedno zažene z diska.
+The boot order lists the disk first on purpose: the empty disk falls through to the ISO on the first boot, and the installed system boots from disk ever after.
 
-## Dve omejitvi
+## Two caveats
 
-Šifrirane nenadzorovane namestitve niso popolnoma nenadzorovane — nekdo mora še vedno vnesti geslo LUKS ob prvem zagonu. Blok `disk_encryption` v `user_configuration.json` pa nosi to geslo v navadnem besedilu, zato pogon cidata, zgrajen iz šifrirane namestitve, obravnavajte kot skrivnost, ki to je.
+Every install is encrypted, so unattended installs aren't fully unattended — someone still has to type the LUKS passphrase at every boot. A machine that must boot with nobody there can turn on [Passwordless login](48-security.md#passwordless-login) after its first boot. With `defer-provisioning`, the first boot unlocks itself for setup, and the password chosen there unlocks the drive from then on.
+
+The passphrase goes at the top level of `user_credentials.json` as `encryption_password` — archinstall reads it there, not from the `disk_encryption` block in `user_configuration.json` — so treat the cidata drive as the secret it is. Without the passphrase, unless provisioning is deferred, the install stops before it touches a disk.

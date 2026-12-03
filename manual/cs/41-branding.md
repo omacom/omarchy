@@ -1,55 +1,43 @@
-# Vlastní logo
+# Branding
 
-Omarchy umožňuje nastavit firemní logo nebo osobní obrázek pro odemknutí při spouštění, spořič obrazovky i obrazovku O aplikaci.
-
-### Odemknutí při spouštění
-
-Pomocí příkazu `omarchy plymouth preview` se můžete podívat, jak by vaše vlastní logo a barvy vypadaly. Přijímá barvu pozadí, barvu textu, logo ve formátu png a cestu k náhledovému obrázku:
-
-```
-omarchy plymouth preview '#1d2021' '#ebdbb2' logo.png preview.png
-```
-
-Poté nastavení použijete příkazem `omarchy plymouth set '#1d2021' '#ebdbb2' logo.png`, který stejné barvy a logo přiřadí také přihlašovací obrazovce SDDM. Pokud to chcete vrátit zpět, můžete použít příkaz `omarchy plymouth reset`.
-
- ![branding-plymouth-shopify](images/branding-plymouth-shopify.webp)
+Omarchy vám umožňuje nastavit firemní logo nebo osobní obrázek jak pro spořič obrazovky, tak pro obrazovku About.
 
 ### Spořič obrazovky
 
-Logo používané pro spořič obrazovky můžete změnit v části _Styl > Spořič obrazovky_. Jde o logo ve formě ASCII, takže můžete text přímo upravovat, ale můžete mu předat také obrázek png nebo svg a my ho převedeme na ASCII. Vypadá to docela dobře.
+Logo použité pro spořič obrazovky můžete změnit v _Appearance > Branding > Screensaver_. Je to ASCII logo, takže text můžete upravovat přímo, ale můžete mu také předat obrázek png nebo svg a my ho převedeme do ASCII. Vypadá to docela cool.
 
  ![branding-screensaver](images/branding-screensaver.webp)
 
-V nabídce jsou tři položky:
+V této nabídce jsou tři položky:
 
-- **Upravit text** otevře soubor `~/.config/omarchy/branding/screensaver.txt` ve vašem editoru. Napište nebo vložte cokoli — ASCII art, svoje jméno, sprosté slovo. Uložte a ukončete a spořič obrazovky se ihned spustí, abyste ho viděli.
-- **Nastavit z obrázku** otevře výběr souboru png nebo svg, převede ho na ASCII a výsledek vám ukáže. Loga s jasnou siluetou fungují mnohem lépe než fotografie.
-- **Obnovit výchozí** vrátí zpět logo Omarchy.
+- **Edit Text** otevře `~/.config/omarchy/branding/screensaver.txt` ve vašem editoru. Napište nebo vložte, cokoli chcete — ASCII art, své jméno, sprosté slovo. Uložte a zavřete a spořič obrazovky se okamžitě spustí, abyste ho viděli.
+- **Set From Image** otevře výběr souboru pro png nebo svg, převede ho do ASCII a ukáže vám výsledek. Loga s jasnou siluetou fungují mnohem lépe než fotografie.
+- **Restore Default** vrátí zpět logo Omarchy.
 
-### Obrazovka O aplikaci
+### Obrazovka About
 
-Stejné tři volby se nacházejí v části _Styl > O aplikaci_ pro obrazovku _O aplikaci_, kterou vyvoláte z nabídky Omarchy, a fungují totožně — soubor je `~/.config/omarchy/branding/about.txt` a okno O aplikaci se po každé změně zobrazí. Kresba na obrazovce O aplikaci se převádí na menší velikost než u spořiče obrazovky, protože se musí vejít do okna, nikoli vyplnit displej.
+Stejné tři možnosti jsou v _Appearance > Branding > About_ pro obrazovku _About_, kterou získáte z nabídky Omarchy, a fungují naprosto stejně — soubor je `~/.config/omarchy/branding/about.txt` a okno About se po každé změně objeví. Obrázek pro About se převádí na menší velikost než ten pro spořič obrazovky, protože se musí vejít do okna, místo aby vyplnil celý váš displej.
 
-Dokud je okno otevřené, občas přes kresbu přejede zelený odlesk a poté ji opět nechá v klidu. Vaše vlastní kresba ho dostane také, pokud je každý její znak široký jeden sloupec — a to platí pro vše, co vytvoří příkaz _Nastavit z obrázku_. Kresba tvořená emoji nebo znaky s dvojitou šířkou namísto toho zůstane v klidu, a stejně tak obrazovka, pokud máte vlastní konfiguraci fastfetch: statické logo v těchto případech znamená, že animace drží stranou, místo aby selhala, protože posun odlesku napříč by posunul zbytek řádku na nesprávné místo.
+Dokud je okno otevřené, každých pár sekund se přes obrázek přežene pás jasného bílého světla a pak ho zase nechá v klidu. Váš vlastní obrázek ho dostane taky, pokud je v něm každý znak široký jeden sloupec — a všechno, co vytvoří _Set From Image_, takový je. Obrázek vytvořený z emoji nebo ze znaků o dvojité šířce místo toho zůstává v klidu, a stejně tak obrazovka, pokud si ponecháte vlastní konfiguraci fastfetch: nehybné logo v těchto případech znamená, že se animace drží stranou, ne že selhala, protože posunutí odlesku přes ně by zbytek řádku dostalo na špatné místo.
 
  ![branding-about](images/branding-about.webp)
 
-### Vlastní převod obrázků
+### Převádění obrázků svépomocí
 
-Obě volby _Nastavit z obrázku_ ve skutečnosti pouze volají příkaz `omarchy transcode ascii`, který můžete spustit přímo, pokud chcete mít převod pod kontrolou:
+Obě možnosti _Set From Image_ jen volají `omarchy transcode ascii`, který můžete spustit přímo, pokud chcete mít nad převodem kontrolu:
 
 ```
 omarchy transcode ascii ~/logo.svg ~/.config/omarchy/branding/screensaver.txt --width 100
 ```
 
-Přijímá parametry `--width` a `--height` ve sloupcích a řádcích terminálu, `--mode` buď `braille` (výchozí a mnohem jemnější), nebo `block`, `--threshold` v procentech pro určení, které pixely se počítají jako součást loga, a `--invert` pro případy, kdy je vaše logo světlé na tmavém pozadí. Pokud převod dopadne jako jedna skvrna, obvykle pomůže právě úprava prahové hodnoty.
+Bere `--width` a `--height` ve sloupcích a řádcích terminálu, `--mode` buď `braille` (výchozí a mnohem jemnější), nebo `block`, `--threshold` v procentech pro rozhodnutí, které pixely se počítají jako součást loga, a `--invert` pro případy, kdy je vaše logo světlé na tmavém pozadí. Pokud z převodu vyjde flek, threshold je obvykle ten parametr, kterým je třeba otočit.
 
 ### Slova místo loga
 
-Příkaz `omarchy ascii` vykreslí text písmem Delta Corps Priest 1, tedy písmem FIGlet, kterým je zhotovený i samotný slovní znak Omarchy, takže spořič obrazovky může něco říkat, místo aby zobrazoval obrázek:
+`omarchy ascii` kreslí text fontem Delta Corps Priest 1, FIGlet fontem, kterým je nakreslený samotný nápis Omarchy, takže spořič obrazovky může něco říkat, místo aby ukazoval obrázek:
 
 ```
 omarchy ascii "Back in five" > ~/.config/omarchy/branding/screensaver.txt
 ```
 
-Přijímá text jako argumenty, nebo ho čte z roury, pokud žádné nedostane. Písmo obsahuje pouze písmena a mezery — bylo nakresleno bez číslic a interpunkce — takže vše ostatní se zahodí a vypíše na standardní chybový výstup, místo aby se tiše vytratilo.
+Text bere jako argumenty, nebo ho čte z roury, když žádné nedostane. Font obsahuje pouze písmena a mezery — byl nakreslen bez číslic a interpunkce — takže cokoli jiného je vynecháno a pojmenováno na stderr, místo aby to bylo tiše spolknuto.

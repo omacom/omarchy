@@ -1,4 +1,5 @@
 import QtQuick
+import "../Commons/ImageProviders.js" as ImageProviders
 
 // An image fitted inside this item, or with `crop` covering it, preserving
 // its aspect ratio, and decoded at about the size it is drawn, in physical
@@ -37,6 +38,7 @@ Item {
     : horizontalAlignment === Image.AlignRight ? Image.AlignLeft
     : horizontalAlignment
   property bool asynchronous: true
+  property bool cache: true
   readonly property alias status: image.status
   readonly property bool sized: width > 0 && height > 0
   // Clipboard captures name the file after the MIME subtype, as in .svg+xml,
@@ -119,7 +121,8 @@ Item {
       : Image.Stretch
     horizontalAlignment: root.horizontalAlignment
     verticalAlignment: root.verticalAlignment
-    asynchronous: root.asynchronous
+    asynchronous: root.asynchronous && ImageProviders.loadsOffThread(source)
+    cache: root.cache
     smooth: root.smooth
   }
 }

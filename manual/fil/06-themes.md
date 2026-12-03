@@ -1,12 +1,12 @@
 # Mga Tema
 
-Ang Omarchy ay may kasamang dalawampu't dalawang magagandang tema. Maaari kang mamili sa pagitan ng mga ito sa pamamagitan ng _Estilo > Tema_ sa Menu ng Omarchy (`Super + Space`) o direktang tumalon sa tagapili ng tema gamit ang `Super + Ctrl + Shift + Space`.
+May dalawampu't tatlong magagandang tema ang Omarchy. Maaari kang pumili sa mga ito sa pamamagitan ng _Hitsura > Tema_ sa Omarchy Menu (`Super + Space`) o dumiretso sa tagapili ng tema gamit ang `Super + Ctrl + T`.
 
-Bawat tema ay nag-i-istilo sa desktop, terminal, neovim, activity screen (btop), Chromium, at sa buong shell ng Omarchy: top bar, menu, mga notipikasyon, OSD, at lock screen. (Para sa Obsidian, kailangan mong manu-manong piliin ang tema ng Omarchy sa pamamagitan ng _Appearance > Themes_ sa loob ng app).
+Iniistiluhan ng bawat tema ang desktop, terminal, neovim, activity screen (btop), ang browser mo (Chrome, Chromium, Edge o Brave), at ang buong Omarchy shell: top bar, menu, mga notification, OSD, at ang lock screen. (Para sa Obsidian, kailangan mong manu-manong piliin ang temang Omarchy sa pamamagitan ng _Hitsura > Mga Tema_ sa loob ng app).
 
-Ang mga tema ay may set ng mga background image na maaari mong pagpilian gamit ang `Super + Ctrl + Space`.
+May hanay ng mga background image ang mga tema na maaari mong pagpilian gamit ang `Super + Ctrl + W`.
 
-Makakahanap ka ng higit pang mga tema sa [pahina ng mga dagdag na tema](https://omarchy.org/themes/) o kahit [gumawa ng sarili mong tema](43-making-your-own-theme.md).
+Makakahanap ka pa ng mas maraming tema sa [pahina ng mga karagdagang tema](https://omarchy.org/themes/) o maaari ka pang [gumawa ng sarili mong tema](43-making-your-own-theme.md).
 
  ![tokyo-night](../themes/tokyo-night/preview.png)
 _Tokyo Night_
@@ -32,8 +32,8 @@ _Miasma_
  ![hackerman](../themes/hackerman/preview.png)
 _Hackerman_
 
- ![osaka-jade](../themes/osaka-jade/preview.png)
-_Osaka Jade_
+ ![jade-horse](../themes/jade-horse/preview.png)
+_Jade Horse_
 
  ![kanagawa](../themes/kanagawa/preview.png)
 _Kanagawa_
@@ -65,63 +65,30 @@ _Catppuccin Latte_
  ![white](../themes/white/preview.png)
 _White_
 
-### Mga Unlock
+ ![last-horizon](../themes/last-horizon/preview.png)
+_Last Horizon_
 
-Ang mga tema ay maaari ring magkaroon ng custom na disenyo ng unlock, na ginagamit para sa proseso ng boot decryption. Maaari kang pumili ng isa sa mga ito sa ilalim ng _Estilo > I-unlock_. Ganito ang hitsura ng mga ito:
+ ![lupine](../themes/lupine/preview.png)
+_Lupine_
 
- ![catppuccin](../themes/catppuccin/preview-unlock.png)
-_Catppuccin_
+ ![solitude](../themes/solitude/preview.png)
+_Solitude_
 
- ![catppuccin-latte](../themes/catppuccin-latte/preview-unlock.png)
-_Catppuccin Latte_
+ ![starship](../themes/starship/preview.png)
+_Starship_
 
- ![ethereal](../themes/ethereal/preview-unlock.png)
-_Ethereal_
+### Mga icon ng app
 
- ![everforest](../themes/everforest/preview-unlock.png)
-_Everforest_
+Ang mga icon sa app launcher at dock ay iginuguhit sa mga kulay ng tema mo, kaya nagbabago rin ang mga ito kasama nito. Nagmumula ang mga ito sa isang icon set, na hiwalay mong pinipili mula sa tema sa ilalim ng _Hitsura > Mga Icon_, mula sa mga preview ng bawat set, sa parehong paraan ng pagpili mo ng tema:
 
- ![flexoki-light](../themes/flexoki-light/preview-unlock.png)
-_Flexoki Light_
+- _Papercraft_ ang default: lahat ng kasamang naka-install, iginuhit sa iisang estilo. Ang mga app na nakikilala sa logo nila, tulad ng Chrome, HEY, o YouTube, ay pinapanatili ang hugis nito at kinukuha ang mga kulay ng tema.
+- Iginuguhit ng _Arcade_ ang parehong mga app bilang 8-bit pixel art, tulad ng gagawin ng isang lumang game console.
+- Ipinapakita ng _Original_ ang bawat app gamit ang icon na ibinigay dito ng gumawa nito.
 
- ![gruvbox](../themes/gruvbox/preview-unlock.png)
-_Gruvbox_
+Maaari kang mag-install ng icon set na ginawa ng iba gamit ang _I-install > Estilo > Mga Icon_ (o `omarchy icons install <git url>`), at alisin itong muli sa ilalim ng _Alisin > Mga Icon_. Kinukuha ng _I-update > Mga Karagdagang Icon_ ang pinakabagong bersyon ng mga set na na-install mo.
 
- ![hackerman](../themes/hackerman/preview-unlock.png)
-_Hackerman_
+Para gumawa ng sarili mo, ilagay ang mga icon mo sa `~/.config/omarchy/icons/<name>/`, isang file bawat app, na pinangalanan ayon sa linyang `Icon=` ng `.desktop` file ng app. Ang file na nagtatapos sa `.svg` ay ipinapakita kung ano ito. Ang file na nagtatapos sa `.svg.tpl` ay iginuguhit sa mga kulay ng tema: isulat ang `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}` o `{{ icon_shadow }}` kung saan ilalagay ang isang kulay. Ang default na set sa `/usr/share/omarchy/icons/papercraft/` ay magandang lugar para magsimula. Magdagdag ng `preview.png` para ipakita ang set mo sa tagapili; kung wala nito, gagawa ang Omarchy ng preview mula sa mga icon mo. Para baguhin ang isang icon lang ng default na set, ilagay ang bersyon mo sa `~/.config/omarchy/icons/papercraft/`.
 
- ![kanagawa](../themes/kanagawa/preview-unlock.png)
-_Kanagawa_
+### Pag-boot at pag-login
 
- ![lumon](../themes/lumon/preview-unlock.png)
-_Lumon_
-
- ![matte-black](../themes/matte-black/preview-unlock.png)
-_Matte Black_
-
-![miasma](../themes/miasma/preview-unlock.png)
-_Miasma_
-
- ![nord](../themes/nord/preview-unlock.png)
-_Nord_
-
- ![osaka-jade](../themes/osaka-jade/preview-unlock.png)
-_Osaka Jade_
-
- ![retro-82](../themes/retro-82/preview-unlock.png)
-_Retro 82_
-
- ![ristretto](../themes/ristretto/preview-unlock.png)
-_Ristretto_
-
-![rose-pine](../themes/rose-pine/preview-unlock.png)
-_Rose Pine_
-
- ![tokyo-night](../themes/tokyo-night/preview-unlock.png)
-_Tokyo Night_
-
- ![vantablack](../themes/vantablack/preview-unlock.png)
-_Vantablack_
-
- ![white](../themes/white/preview-unlock.png)
-_White_
+Ang screen na humihingi ng password ng drive mo kapag nagsisimula ang computer, at ang login screen, ay sumusunod din sa tema. Sa bawat pagpapalit mo ng tema, kinukuha nila ang background, teksto, accent, at pulang kulay nito, kaya wala nang hiwalay na disenyo ng pag-unlock na pipiliin. Sa mga Apple Silicon Mac, pinapanatili ng screen ng password ng drive ang default na hitsura ng Omarchy anuman ang tema.

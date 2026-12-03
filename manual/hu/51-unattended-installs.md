@@ -1,36 +1,35 @@
 # Felügyelet nélküli telepítések
 
-Az Omarchy ISO a billentyűzetnél lévő személy nélkül is telepítheti önmagát. Ha a telepítő talál egy `cidata` címkéjű második meghajtót, amely a konfigurációs fájljait hordozza, lemásolja őket, teljesen kihagyja a beállításvarázslót, és magától újraindul a kész rendszerbe. Nincs különleges ISO-build, nincs extra rendszerindítási menübejegyzés — ha nincs ilyen meghajtó csatlakoztatva, semmi sem változik, és a normál varázslót kapod.
+Az Omarchy ISO képes telepíteni magát úgy, hogy senki sem ül a billentyűzetnél. Ha a telepítő talál egy `cidata` címkéjű második meghajtót, amely a konfigurációs fájljait hordozza, lemásolja róla azokat, teljesen kihagyja a beállításvarázslót, és magától újraindul a kész rendszerbe. Nincs szükség speciális ISO-építésre, nincs extra rendszerindító menübejegyzés — ha nincs ilyen meghajtó csatlakoztatva, semmi sem változik, és a szokásos varázslót kapod.
 
-Ez nagyszerűvé teszi az Omarchyt eldobható fejlesztői környezetek alapimage-ének: hozz létre egy VM-et Proxmoxban vagy Packerrel, indítsd el, sétálj el, SSH-zz be. A `cidata` a cloud-init `NoCloud` címkéje, így a szokásos virtualizációs eszközök mind tudják már, hogyan csatoljanak ilyen meghajtót.
+Így az Omarchy remek alapimage eldobható fejlesztői környezetekhez: hozz létre egy VM-et Proxmoxban vagy Packerrel, indítsd el, írd be a lemez jelszavát egyszer, amikor újraindul, majd lépj be SSH-n. A `cidata` a cloud-init `NoCloud` címkéje, így minden elterjedt virtualizációs eszköz már tudja, hogyan kell ilyen meghajtót csatlakoztatni.
 
 ## A konfigurációs fájlok
 
-A fájlok pont azt jelentik, amit a telepítő saját varázslója ír, így a kiindulási készlet beszerzésének legegyszerűbb módja egy interaktív telepítés futtatása (mondjuk egy VM-ben) és a `/root` mappába írt tartalom másolása:
+A fájlok pontosan azok, amelyeket a telepítő saját varázslója ír, ezért a legegyszerűbben úgy juthatsz kiinduló készlethez, ha futtatsz egy interaktív telepítést (például egy VM-ben), és átmásolod, amit a `/root` alá írt:
 
 | Fájl | Kötelező | Cél |
 |------|----------|---------|
-| `user_configuration.json` | Igen | Lemez, hosztnév, időzóna, billentyűzet |
-| `user_credentials.json` | Igen | Felhasználónév és jelszó-hash |
-| `user_full_name.txt` | Nem | Git teljes név |
-| `user_email_address.txt` | Nem | Git e-mail |
-| `user_encrypt_installation.txt` | Nem | `true`, amikor a konfiguráció egy `disk_encryption` blokkot hordoz |
-| `authorized_keys` | Nem | SSH nyilvános kulcsok, soronként egy |
-| `tailscale_authkey` | Nem | Tailscale hitelesítési kulcs a tailnethez való csatlakozáshoz első indításkor |
+| `user_configuration.json` | Igen | Lemez, gépnév, időzóna, billentyűzet |
+| `user_credentials.json` | Igen | Felhasználónév és jelszóhash, valamint a LUKS jelmondat |
+| `authorized_keys` | Nem | SSH publikus kulcsok, soronként egy |
+| `tailscale_authkey` | Nem | Tailscale hitelesítési kulcs a tailnetedhez való csatlakozáshoz az első rendszerindításkor |
 
-A `user_credentials.json` jelszó-hashét az `openssl passwd -6 "yourpassword"` paranccsal generáld.
+A `user_credentials.json` jelszóhash-ét az `openssl passwd -6 "yourpassword"` paranccsal állítsd elő.
 
-A `user_credentials.json` helyébe egy üres, `defer-provisioning` nevű fájlt is dobhatsz. Ez ugyanazt a [másik tulajdonosnak való előkészítő telepítést](02-getting-started.md) futtatja, amelyet interaktívan is kiválthatsz: a gép személyes adatok nélkül települ, és aki először indítja el, az választja ki a billentyűzetét és hozza létre a felhasználóját. Ez az imaging-állomások módja, ahol a meghajtónak egyáltalán nem szabad senki hitelesítőadatait hordoznia.
+A git commitekhez tartozó név és e-mail-cím nem része a telepítésnek. Állítsd be őket, miután a gép elindult, például SSH-n keresztül az `omarchy setup git --name "Jane Doe" --email jane@example.com` paranccsal.
+
+A `user_credentials.json` helyett bedobhatsz egy `defer-provisioning` nevű üres fájlt is. Ez ugyanazt a [más tulajdonosra felkészítő telepítést](02-getting-started.md) futtatja, amelyet interaktívan is elindíthatsz: a gép személyes adatok nélkül települ, és aki először elindítja, az választja ki a billentyűzetét és hozza létre a felhasználóját. Ez a mód az image-eket készítő gépekhez való, ahol a meghajtó egyáltalán nem hordozhatja senki hitelesítő adatait.
 
 ## SSH-hozzáférés
 
-Amikor az `authorized_keys` jelen van, a telepítés beállítja a kulcsokat a felhasználó `~/.ssh/authorized_keys` fájljaként, engedélyezi az `sshd` szolgáltatást, és megnyitja hozzá a tűzfalat. (Egy stock Omarchy-telepítés az openssh-val érkezik, a szolgáltatás letiltva és a port lezárva, így egy felügyelet nélküli gép egyébként elérhetetlen lenne.) A telepítés csak hozzáadja a kulcsaidat — nem lazít az SSH-démon semmilyen más hitelesítési beállításán.
+Amikor az `authorized_keys` jelen van, a telepítés beállítja a kulcsokat a felhasználó `~/.ssh/authorized_keys` fájljaként, engedélyezi az `sshd` szolgáltatást, és megnyitja hozzá a tűzfalat. (Egy gyári Omarchy telepítés openssh-val érkezik, de a szolgáltatás le van tiltva, a port pedig zárva van, így egy felügyelet nélküli gép egyébként elérhetetlen lenne.) A telepítés csak hozzáadja a kulcsaidat — az SSH démon egyéb hitelesítési beállításain nem lazít.
 
-Amikor a `tailscale_authkey` jelen van, a gép ehelyett első indításkor csatlakozik a tailnetedhez: a Tailscale az ISO mellékelt csomagjaiból települ, a tűzfal engedélyezi a tailnet-interfészt, és egy háttérfeladat futtatja a csatlakozást, amint a gépnek tényleg van hálózata, újrapróbálkozva, amíg sikerül. Használj újrafelhasználható, előengedélyezett kulcsot, hogy egy meghajtóimage sok gépet szolgálhasson ki.
+Amikor a `tailscale_authkey` jelen van, a gép helyette az első rendszerindításkor csatlakozik a tailnetedhez: a Tailscale az ISO mellékelt csomagjaiból települ, a tűzfal engedélyezi a tailnet interfészt, és egy háttérfeladat lefuttatja a csatlakozást, amint a gép ténylegesen hálózathoz jut, és addig próbálkozik újra, amíg nem sikerül. Használj újrahasználható, előzetesen engedélyezett kulcsot, hogy egyetlen meghajtóimage sok gépet ki tudjon szolgálni.
 
-## A cidata meghajtó építése
+## A cidata meghajtó elkészítése
 
-Minden fájlrendszer működik a helyes címkével. Egy apró ISO a könnyű mód:
+Bármilyen megfelelő címkéjű fájlrendszer működik. Egy apró ISO a könnyű út:
 
 ```bash
 mkdir cidata
@@ -38,7 +37,7 @@ cp user_configuration.json user_credentials.json authorized_keys cidata/
 genisoimage -output cidata.iso -volid cidata -joliet -rock cidata/
 ```
 
-Ezután csatold a VM-hez az Omarchy ISO mellé. Íme egy teljes Proxmox-példa:
+Ezután csatold a VM-hez az Omarchy ISO mellé. Íme egy teljes Proxmox példa:
 
 ```bash
 qm create 101 --name my-omarchy \
@@ -54,8 +53,10 @@ qm create 101 --name my-omarchy \
 qm start 101
 ```
 
-Az indítási sorrend szándékosan a lemezt sorolja először: az üres lemez az első indításkor átadja a helyét az ISO-nak, és a telepített rendszer attól kezdve mindig lemezről indul.
+A rendszerindítási sorrend szándékosan sorolja a lemezt első helyre: az üres lemez az első indításkor átengedi a vezérlést az ISO-nak, a telepített rendszer pedig onnantól kezdve mindig a lemezről indul.
 
-## Két megjegyzés
+## Két figyelmeztetés
 
-A titkosított felügyelet nélküli telepítések nem teljesen felügyelet nélküliek — valakinek továbbra is be kell írnia a LUKS-jelmondatot az első indításkor. És a `user_configuration.json` fájlban lévő `disk_encryption` blokk ezt a jelmondatot egyszerű szövegben hordozza, úgyhogy egy titkosított telepítésből épített cidata meghajtót kezeld annak a titoknak, ami.
+Minden telepítés titkosított, így a felügyelet nélküli telepítések nem teljesen felügyelet nélküliek — valakinek továbbra is be kell írnia a LUKS jelmondatot minden rendszerindításkor. Egy olyan gép, amelynek úgy kell elindulnia, hogy senki sincs ott, az első rendszerindítása után bekapcsolhatja a [jelszó nélküli bejelentkezést](48-security.md#passwordless-login). A `defer-provisioning` használatával az első rendszerindítás magától feloldja magát a beállításhoz, és az ott választott jelszó oldja fel a meghajtót onnantól kezdve.
+
+A jelmondat a `user_credentials.json` legfelső szintjére kerül `encryption_password` néven — az archinstall ott olvassa, nem a `user_configuration.json` fájl `disk_encryption` blokkjából — ezért kezeld a cidata meghajtót annyira titkosnak, amennyire az valójában az. A jelmondat nélkül, hacsak a kiépítés nincs elhalasztva, a telepítés leáll, mielőtt hozzáérne egy lemezhez.
