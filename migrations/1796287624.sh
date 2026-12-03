@@ -9,10 +9,18 @@ omarchy-hw-x86 || exit 0
 
 # Kernels are the packages owning a modules.builtin; the tree kernel-modules-hook keeps for the running one has no owner.
 kernels=$(pacman -Qqo /usr/lib/modules/*/modules.builtin 2>/dev/null | sort -u || true)
+if [[ -z $kernels ]]; then
+  echo "Waiting for the kernel package to finish installing"
+  exit 75
+fi
 [[ $kernels == "linux-omarchy" ]] || exit 0
 
 installed=$(pacman -Q linux-omarchy | cut -d' ' -f2)
-offered=$(pacman -Si linux-omarchy-xpadneo 2>/dev/null | grep -o 'linux-omarchy=[^ ]*' || true)
+current=$(pacman -Si linux-omarchy 2>/dev/null | awk '/^Version/ { print $3; exit }' || true)
+offered=$(pacman -Si linux-omarchy-xpadneo 2>/dev/null | grep -o -m1 'linux-omarchy=[^ ]*' || true)
+
+# A kernel held behind the repo's (IgnorePkg) never gets a matching module, so it stays on DKMS rather than hold later migrations.
+[[ -z $current || $current == "$installed" ]] || exit 0
 
 if [[ $offered != "linux-omarchy=$installed" ]] || ! pacman -Si xpadneo &>/dev/null; then
   echo "Waiting for linux-omarchy-xpadneo $installed to reach this machine's packages"

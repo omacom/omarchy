@@ -13,7 +13,7 @@ echo "Installing Xbox controller Bluetooth support..."
 # Kernels are the packages owning a modules.builtin, which the tree kernel-modules-hook keeps for the running one is not.
 kernels=$(pacman -Qqo /usr/lib/modules/*/modules.builtin 2>/dev/null | sort -u || true)
 kernel=$(pacman -Q linux-omarchy 2>/dev/null | cut -d' ' -f2)
-offered=$(pacman -Si linux-omarchy-xpadneo 2>/dev/null | grep -o 'linux-omarchy=[^ ]*' || true)
+offered=$(pacman -Si linux-omarchy-xpadneo 2>/dev/null | grep -o -m1 'linux-omarchy=[^ ]*' || true)
 
 if [[ $kernels == "linux-omarchy" && -n $kernel && $offered == "linux-omarchy=$kernel" ]]; then
   # Both packages conflict with xpadneo-dkms, so --ask 4 swaps out a DKMS install in one transaction.
@@ -43,7 +43,10 @@ if $needs_reboot; then
   exit 0
 fi
 
-sudo modprobe hid_xpadneo
+# After a kernel update without a reboot, the module exists only for the kernel that has not booted yet.
+if ! sudo modprobe hid_xpadneo; then
+  echo "Reboot to load the Xbox controller driver."
+fi
 
 echo ""
 echo "Now you can pair your Xbox controller with Bluetooth using Super + Ctrl + B."
