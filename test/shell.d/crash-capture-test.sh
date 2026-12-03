@@ -101,16 +101,18 @@ reset_entries() {
 coredump_id=fc2e22bc6ee647b6b90729ab34a250b1
 coredump_exe=/usr/lib/systemd/systemd-coredump
 coredump_unit=systemd-coredump@2-8193-69949_72347-0.service
+coredumpd_unit=systemd-coredumpd.service
 systemd_exe=/usr/lib/systemd/systemd
 
 # One core dump as systemd-coredump journals it. The UID must be this user's, or
 # the watcher discards it as somebody else's crash before anything under test.
 crash_entry_at() {
   local comm="$1" exe="$2" pid="$3" signal="$4" ts="$5"
+  local sender_unit="${6:-$coredump_unit}"
 
   jq -cn --arg id "$coredump_id" --arg uid "$UID" --arg comm "$comm" --arg exe "$exe" \
     --arg pid "$pid" --arg signal "$signal" --arg ts "$ts" \
-    --arg sender_exe "$coredump_exe" --arg sender_unit "$coredump_unit" \
+    --arg sender_exe "$coredump_exe" --arg sender_unit "$sender_unit" \
     '{MESSAGE_ID: $id, _UID: $uid, _EXE: $sender_exe,
       _SYSTEMD_UNIT: $sender_unit, _SYSTEMD_USER_UNIT: null,
       COREDUMP_COMM: $comm, COREDUMP_PID: $pid, COREDUMP_EXE: $exe,
@@ -421,6 +423,15 @@ run_watch
 announced nautilus ||
   fail "a crash entry that omits the user-unit field is dropped as if it were forged"
 pass "a crash entry that omits the user-unit field is still trusted"
+
+# systemd 262's socket-activated handler logs under the long-running
+# systemd-coredumpd.service rather than a per-crash systemd-coredump@ instance.
+reset_entries
+crash_entry_at nautilus /usr/bin/nautilus 4242 SIGSEGV "" "$coredumpd_unit"
+run_watch
+announced nautilus ||
+  fail "a crash entry from systemd-coredumpd.service is dropped as if it were forged"
+pass "the socket-activated coredump handler is trusted"
 
 # MESSAGE_ID and COREDUMP_* are written by the sender, so any process running as
 # this user can forge a critical crash toast that offers an approvals-off agent.

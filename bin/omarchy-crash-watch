@@ -19,6 +19,7 @@ readonly OOM_KILL_MESSAGE_ID=fe6faa94e7774663a0da52717891d8ef
 # what an entry claims. Only the fields journald stamps from the sender's
 # process and cgroup say who wrote it, and those are the ones trusted below.
 readonly SYSTEMD_COREDUMP_EXE=/usr/lib/systemd/systemd-coredump
+readonly SYSTEMD_COREDUMPD_UNIT=systemd-coredumpd.service
 readonly SYSTEMD_EXE=/usr/lib/systemd/systemd
 
 # nf-md-robot_dead and nf-md-memory, escaped so this file reads without a Nerd Font.
@@ -203,13 +204,18 @@ journalctl -f -n 0 -o json \
     # a claim, not proof. Validate the sender before acting on the claim.
     case $msg_id in
       "$COREDUMP_MESSAGE_ID")
-        # systemd-coredump's private system service is the only real source of
-        # a core dump. Both ends are anchored and [^/] keeps the instance from
-        # crossing a path separator. A transient user unit cannot reuse this
-        # name in the system hierarchy, and its user-unit field would not be
-        # empty.
+        # systemd-coredump's private system services are the only real sources
+        # of a core dump. systemd 262 added the socket-activated
+        # systemd-coredumpd.service; older kernels use a per-crash
+        # systemd-coredump@.service instance. Both run the same binary as system
+        # units. For the instance name, both ends are anchored and [^/] keeps it
+        # from crossing a path separator. A transient user unit cannot reuse
+        # either name in the system hierarchy, and its user-unit field would not
+        # be empty.
         [[ $sender_exe == "$SYSTEMD_COREDUMP_EXE" ]] || continue
-        [[ $sender_unit =~ ^systemd-coredump@[^/]+\.service$ ]] || continue
+        [[ $sender_unit == "$SYSTEMD_COREDUMPD_UNIT" ]] ||
+          [[ $sender_unit =~ ^systemd-coredump@[^/]+\.service$ ]] ||
+          continue
         [[ $sender_user_unit == "-" ]] || continue
         ;;
       "$OOMD_KILL_MESSAGE_ID"|"$OOM_KILL_MESSAGE_ID")
