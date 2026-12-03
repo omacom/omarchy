@@ -7,7 +7,8 @@ echo "Enable Bluetooth device privacy so Xbox controllers keep their pairing"
 # turning privacy on can make other LE devices paired here need pairing again.
 if omarchy-pkg-present xpadneo-dkms || [[ -e /etc/modules-load.d/xpadneo.conf ]]; then
   # Only enable privacy automatically when the privileged check confirms there are no paired devices.
-  if bonds=$(sudo bash -c 'compgen -G "/var/lib/bluetooth/*/*/info" >/dev/null || echo none') &&
+  # sudo -n: without cached credentials, as from the login reminder, it gives the advice below instead of a password prompt.
+  if bonds=$(sudo -n bash -c 'compgen -G "/var/lib/bluetooth/*/*/info" >/dev/null || echo none' 2>/dev/null) &&
     [[ $bonds == "none" ]]; then
     # Left for the next start of Bluetooth: a device connected without pairing would drop on a restart.
     omarchy-apply-bluetooth-privacy --no-restart
