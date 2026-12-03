@@ -95,8 +95,11 @@ pass "linux-aurora 7.3 with stock mesa alone still swaps"
 if TEST_APPLE=1 TEST_AURORA_VER=7.3.0.aurora2-2 TEST_INSTALLED="linux-aurora mesa" TEST_SYNC_OK=0 run_swap; then
   fail "missing omarchy/mesa-aurora in sync DB must fail closed"
 fi
-[[ ! -s $calls ]] && grep -Fq 'sudo pacman -S --needed --ask=4 omarchy/mesa-aurora omarchy/vulkan-aurora' "$test_tmp/err" ||
-  fail "missing sync target skips pacman and prints swap guidance" "$(cat "$test_tmp/err")"
+[[ ! -s $calls ]] &&
+  grep -Fq 'are unavailable in [omarchy]' "$test_tmp/err" &&
+  grep -Fq 'Run omarchy update again before rebooting' "$test_tmp/err" &&
+  ! grep -Fq 'sudo pacman' "$test_tmp/err" ||
+  fail "missing sync target skips the swap and tells the user to retry the update" "$(cat "$test_tmp/err")"
 pass "unavailable omarchy/mesa-aurora fails closed with guidance"
 
 # Failed pacman swap exits non-zero and prints manual swap guidance.

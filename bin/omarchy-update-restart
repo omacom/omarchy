@@ -11,6 +11,12 @@ case "$mode" in
   *) echo "Unknown restart phase: $mode" >&2; exit 2 ;;
 esac
 
+# Older updaters reach this command even when an earlier migration defers.
+# Keep the repair in the sudo-capable phase, before either updater can offer a reboot.
+if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" && $mode != "--reboot-only" ]]; then
+  omarchy-update-apple-graphics || exit $?
+fi
+
 echo
 confirm_reboot() {
   if [[ ${OMARCHY_UPDATE_UNATTENDED:-0} == "1" ]]; then

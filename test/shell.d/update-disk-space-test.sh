@@ -75,6 +75,7 @@ for command in \
   omarchy-update-pkg-prune \
   omarchy-update-keyring \
   omarchy-update-system-pkgs \
+  omarchy-update-apple-graphics \
   omarchy-migrate \
   omarchy-update-aur-pkgs \
   omarchy-restart-browser \
