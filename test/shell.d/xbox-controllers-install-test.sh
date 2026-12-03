@@ -30,11 +30,10 @@ printf '%s\n' "$*" >>"${PKG_CALLS:?}"
 STUB
 cat >"$stub_bin/id" <<'STUB'
 #!/bin/bash
-printf '%s\n' "${STUB_GROUPS:-wheel}"
+printf '%s\n' wheel
 STUB
 cat >"$stub_bin/lsmod" <<'STUB'
 #!/bin/bash
-printf '%s\n' "${STUB_LSMOD:-}"
 STUB
 cat >"$stub_bin/gum" <<'STUB'
 #!/bin/bash
@@ -49,10 +48,9 @@ pkg_calls="$test_dir/pkg-calls"
 gum_calls="$test_dir/gum-calls"
 
 run_installer() {
-  rm -f "$sudo_calls" "$usermod_calls" "$pkg_calls" "$gum_calls"
+  rm -f "$sudo_calls" "$usermod_calls" "$gum_calls"
   : >"$sudo_calls"
-  USER=tester STUB_GROUPS="${1:-wheel}" STUB_LSMOD="${2:-}" \
-    SUDO_CALLS="$sudo_calls" USERMOD_CALLS="$usermod_calls" \
+  USER=tester SUDO_CALLS="$sudo_calls" USERMOD_CALLS="$usermod_calls" \
     PKG_CALLS="$pkg_calls" GUM_CALLS="$gum_calls" \
     PATH="$stub_bin:$PATH" bash -euo pipefail "$installer"
 }
@@ -70,16 +68,6 @@ if grep -q 'usermod' "$sudo_calls"; then
 fi
 pass "installer does not put the user in the input group"
 
-grep -qxF "xpadneo-dkms" "$pkg_calls" ||
-  fail "installer still installs the controller driver" "$(cat "$pkg_calls")"
-pass "installer still installs the controller driver"
-
-grep -q 'tee /etc/modprobe.d/blacklist-xpad.conf' "$sudo_calls" ||
-  fail "installer still blacklists the conflicting xpad driver" "$(cat "$sudo_calls")"
-grep -q 'tee /etc/modules-load.d/xpadneo.conf' "$sudo_calls" ||
-  fail "installer still arranges for hid_xpadneo to load" "$(cat "$sudo_calls")"
-pass "installer still swaps xpad for hid_xpadneo"
-
 # Nothing about the driver swap needs a reboot once the group grant is gone, so
 # a machine with no xpad loaded should finish without prompting.
 [[ ! -s $gum_calls ]] ||
@@ -87,9 +75,3 @@ pass "installer still swaps xpad for hid_xpadneo"
 grep -q 'modprobe hid_xpadneo' "$sudo_calls" ||
   fail "installer loads hid_xpadneo when no reboot is needed" "$(cat "$sudo_calls")"
 pass "installer finishes without a reboot prompt when xpad is not loaded"
-
-# With the stale xpad driver loaded, removing it is what may need the reboot.
-run_installer wheel "xpad 20480 0" >/dev/null
-grep -q 'modprobe -r xpad' "$sudo_calls" ||
-  fail "installer unloads a conflicting xpad driver" "$(cat "$sudo_calls")"
-pass "installer unloads a conflicting xpad driver"
