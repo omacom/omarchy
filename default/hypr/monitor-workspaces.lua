@@ -148,12 +148,18 @@ local function internal(monitor)
   return monitor.name:match("^eDP") or monitor.name:match("^LVDS") or monitor.name:match("^DSI")
 end
 
--- An unmuxed dual-GPU internal connector arrives at 0x0 with no EDID identity.
+-- An unmuxed dual-GPU internal connector arrives at 0x0 with no identity or modes.
 -- Never allocate a workspace block to it when at least one real monitor exists.
 local function ghost(monitor)
-  return internal(monitor) ~= nil
+  if internal(monitor)
     and monitor.width == 0 and monitor.height == 0
     and (monitor.description or "") == ""
+  then
+    local modes = monitor.available_modes
+    return modes ~= nil and #modes == 0
+  end
+
+  return false
 end
 
 -- The monitors that show workspaces of their own. `gone` names one Hyprland

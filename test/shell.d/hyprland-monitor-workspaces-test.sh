@@ -687,7 +687,7 @@ pass "a window moves to the monitor in a direction, and nowhere when there is no
 run_lua ghost_internal '
 -- Dual-GPU MacBookPro16,1 with force_igd=1: AMD ghost eDP-2 arrives at ID 0
 -- with 0x0 and empty description ahead of real eDP-1 and external DP-4.
-local ghost = { name = "eDP-2", id = 0, description = "", width = 0, height = 0, active = 1 }
+local ghost = { name = "eDP-2", id = 0, description = "", width = 0, height = 0, available_modes = {}, active = 1 }
 local ext = { name = "DP-4", id = 1, description = "Lenovo S27e-20", width = 1920, height = 1080, active = 2 }
 local real = { name = "eDP-1", id = 3, description = "Apple Computer Inc Color LCD", width = 3072, height = 1920, active = 3 }
 world.monitors = { ghost, ext, real }
@@ -705,5 +705,12 @@ check(ids["eDP-1"] == "Apple Computer Inc Color LCD", "real eDP-1 keeps its iden
 check(ids["DP-4"] == "Lenovo S27e-20", "external DP-4 keeps its identity")
 local state = io.open(os.getenv("XDG_STATE_HOME") .. "/omarchy/monitors/workspaces"):read("*a")
 check(not state:find("eDP%-2"), "ghost eDP-2 gets no workspace block: " .. state)
+
+-- A real 0x0 panel can lack a description while still advertising a mode.
+ghost.available_modes = { { width = 3072, height = 1920, refresh_rate = 60 } }
+check(m.identities()["eDP-2"] == "eDP-2", "a 0x0 panel advertising a mode keeps its identity")
+m.workspace_id(hl.get_monitor("eDP-2"), 1)
+state = io.open(os.getenv("XDG_STATE_HOME") .. "/omarchy/monitors/workspaces"):read("*a")
+check(state:find("\teDP-2\t", 1, true), "a 0x0 panel advertising a mode gets a workspace block")
 ' || fail "an identityless 0x0 ghost internal connector gets no workspace block"
 pass "an identityless 0x0 ghost internal connector gets no workspace block"
