@@ -70,6 +70,14 @@ def consent_dir() -> str:
     return os.path.join(runtime, "omarchy", "bluetooth-pairing")
 
 
+def read_cmdline(pid: str) -> bytes:
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as handle:
+            return handle.read()
+    except OSError:
+        return b""
+
+
 def consented(address: str, now: float | None = None) -> bool:
     if not address:
         return False
@@ -81,8 +89,9 @@ def consented(address: str, now: float | None = None) -> bool:
         return False
     for name in names:
         pid = name[len(prefix):] if name.startswith(prefix) else ""
-        # Only a pair still running counts: a killed one leaves its file behind.
-        if not pid.isdigit() or not os.path.exists(f"/proc/{pid}"):
+        # Only a pair still running counts: a killed one leaves its file behind,
+        # and its pid may be a zombie (empty cmdline) or reused by something else.
+        if not pid.isdigit() or b"omarchy-bluetooth" not in read_cmdline(pid):
             continue
         try:
             with open(os.path.join(consent_dir(), name), encoding="utf-8") as handle:

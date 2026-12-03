@@ -10,7 +10,7 @@ python3 - "$ROOT/bin/omarchy-bluetooth-agent" <<'PY'
 import ast, os, sys, tempfile, time
 path = sys.argv[1]
 tree = ast.parse(open(path, encoding="utf-8").read())
-keep = {"consent_dir", "consented", "accepts", "PAIRING_METHODS"}
+keep = {"consent_dir", "consented", "accepts", "read_cmdline", "PAIRING_METHODS"}
 body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in keep)
         or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") in keep for t in n.targets))]
 ns = {"os": os, "time": time}
@@ -32,6 +32,11 @@ with tempfile.TemporaryDirectory() as runtime:
         dead += 1
     consent(f"AA:BB:CC:DD:EE:03.{dead}", time.time() + 60)
     assert not accepts("RequestAuthorization", device), "a pair that was killed"
+    import subprocess
+    other = subprocess.Popen(["sleep", "30"])
+    consent(f"AA:BB:CC:DD:EE:03.{other.pid}", time.time() + 60)
+    assert not accepts("RequestAuthorization", device), "a pid now running something else"
+    other.kill(); other.wait()
     consent(f"AA:BB:CC:DD:EE:03.{os.getpid()}", time.time() + 60)
     for method in ("RequestAuthorization", "RequestConfirmation", "RequestPinCode", "RequestPasskey"):
         assert accepts(method, device), method
