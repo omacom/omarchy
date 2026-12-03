@@ -436,11 +436,23 @@ Panel {
     onTriggered: root.startForecast()
   }
 
-  // Retry dropped primary responses to keep resolved conditions current.
+  // Retry dropped primary responses to keep resolved conditions current. Once
+  // the retries run out, wttr.in's readings take over again so they don't
+  // freeze on the last Open-Meteo one.
   function scheduleDailyForecastRetry() {
-    if (dailyForecastRetries >= 3) return
+    if (dailyForecastRetries >= 3) {
+      releaseOpenMeteoCurrent()
+      return
+    }
     dailyForecastRetries++
     dailyForecastRetryTimer.restart()
+  }
+
+  function releaseOpenMeteoCurrent() {
+    if (!openMeteoCurrentResolved) return
+    openMeteoCurrentResolved = false
+    if (report && reportQuery === locationQuery)
+      applyCurrentReading("wttr", report.current_condition && report.current_condition[0])
   }
 
   Timer {
