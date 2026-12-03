@@ -32,6 +32,9 @@ fi
 # Load xpadneo for Bluetooth controllers while keeping xpad available for USB controllers
 echo hid_xpadneo | sudo tee /etc/modules-load.d/xpadneo.conf >/dev/null
 
+# BLE controllers discard a pairing that doesn't include the host's identity key
+omarchy-apply-bluetooth-privacy
+
 # Controllers need no input group: uaccess gives the active seat's user the joystick
 # nodes, while input would let any process they run read and inject keystrokes.
 
