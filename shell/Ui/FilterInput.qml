@@ -9,6 +9,11 @@ TextInput {
   // Sees every key first; whatever it leaves unaccepted is typed here.
   property Item keyHandler: null
 
+  // Committed text plus any in-progress IME preedit (e.g. a Hangul syllable
+  // still being composed), so search panels filter live and prompts submit the
+  // trailing syllable without waiting for an extra keystroke to commit it.
+  readonly property string effectiveText: text + preeditText
+
   focus: true
   clip: true
   Keys.priority: Keys.BeforeItem

@@ -227,7 +227,7 @@ const ctx = {
     set running(v) { persistRuns.push({ command: this.command.slice(), payload: this.payload }) }
   },
   Qt: { callLater() {} },
-  keyCatcher: { forceActiveFocus() {} },
+  filterInput: { forceActiveFocus() {} },
   disarmPointer() {},
   rebuildDisplay() {}
 }

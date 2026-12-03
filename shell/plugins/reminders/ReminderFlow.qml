@@ -14,9 +14,12 @@ Item {
   property var manifest: null
 
   property bool opened: false
+  onOpenedChanged: if (!opened) Qt.inputMethod.reset()
   property string step: "minutes"
   property string minutes: ""
   property string filterText: ""
+  // Resets of filterText reach the prompt line; its edits come back through setFilter.
+  onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
   property string fontFamily: Style.font.menuFamily
 
   property color background: Commons.Color.menu.background
@@ -41,7 +44,7 @@ Item {
     root.minutes = ""
     root.filterText = ""
 
-    Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    Qt.callLater(function() { filterInput.forceActiveFocus() })
   }
 
   function close() {
@@ -64,7 +67,8 @@ Item {
   }
 
   function submit() {
-    var selection = root.filterText
+    var selection = filterInput.effectiveText
+    Qt.inputMethod.reset()
 
     if (root.step === "minutes") {
       var nextMinutes = ReminderFlowModel.validMinutes(selection)
@@ -82,7 +86,7 @@ Item {
       root.minutes = nextMinutes
       root.step = "message"
       root.filterText = ""
-      Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+      Qt.callLater(function() { filterInput.forceActiveFocus() })
       return
     }
 
@@ -123,22 +127,20 @@ Item {
       Item {
         id: keyCatcher
         anchors.fill: parent
-        focus: true
 
-        Keys.priority: Keys.BeforeItem
+        // Focus is on filterInput, which forwards every key here first.
         Keys.onPressed: function(event) {
           if (event.key === Qt.Key_Escape) {
-            if (root.filterText) root.setFilter("")
-            else root.dismiss()
+            if (root.filterText || filterInput.preeditText) {
+              Qt.inputMethod.reset()
+              root.setFilter("")
+            } else root.dismiss()
             event.accepted = true
-          } else if (Util.editsFilter(event, root.filterText)) {
+          } else if (!filterInput.inputMethodComposing && Util.editsFilter(event, root.filterText)) {
             root.setFilter(Util.editedFilter(event, root.filterText))
             event.accepted = true
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             root.submit()
-            event.accepted = true
-          } else if (event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127) {
-            root.setFilter(root.filterText + event.text)
             event.accepted = true
           }
         }
@@ -151,14 +153,27 @@ Item {
         anchors.bottomMargin: card.contentBottomInset
         anchors.leftMargin: card.contentLeftInset
 
-        Text {
-          textFormat: Text.PlainText
+        FilterInput {
+          id: filterInput
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
-          text: root.filterText || root.promptText
+          keyHandler: keyCatcher
+          readOnly: !root.opened
           color: root.foreground
-          opacity: root.filterText ? 1 : 0.58
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.heading
+          onTextChanged: if (text !== root.filterText) root.setFilter(text)
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          anchors.fill: filterInput
+          verticalAlignment: Text.AlignVCenter
+          visible: !root.filterText && !filterInput.preeditText
+          text: root.promptText
+          color: root.foreground
+          opacity: 0.58
           font.family: root.fontFamily
           font.pixelSize: Style.font.heading
           elide: Text.ElideRight

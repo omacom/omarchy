@@ -71,5 +71,11 @@ Item {
       keyClick(Qt.Key_S)
       compare(input.text, "terms")
     }
+
+    function test_effectiveTextTracksText() {
+      compare(input.effectiveText, "")
+      keyClick("a")
+      compare(input.effectiveText, "a")
+    }
   }
 }
