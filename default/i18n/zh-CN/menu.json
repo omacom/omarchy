@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock 背景"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "关闭背景"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "开启背景"
-  },
   "update.bootloader": {
     "label": "安全引导加载程序",
     "description": "切换到 systemd-boot 以支持 Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock 背景"
+  },
+  "appearance.dock.background.clear": {
+    "label": "透明 Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "毛玻璃 Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "自动 Dock"
+  },
+  "system.tiny": {
+    "label": "重启到 Tiny",
+    "description": "仅 Hyprland 和终端，内存占用低，也可作恢复入口。休眠不锁屏。直至 omarchy system reboot tiny off"
   }
 }

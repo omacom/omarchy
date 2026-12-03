@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Doka fons"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Fons izslēgts"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Fons ieslēgts"
-  },
   "update.bootloader": {
     "label": "Drošs sāknētājs",
     "description": "Pārejiet uz systemd-boot, lai izmantotu Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Doka fons"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Caurspīdīgs doks"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Stikla doks"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automātiskais doks"
+  },
+  "system.tiny": {
+    "label": "Pārstartēt Tiny",
+    "description": "Hyprland viens pats ar termināli, mazai atmiņai vai kā ceļš atpakaļ. Miega režīmā nekas nebloķējas. Līdz omarchy system reboot tiny off"
   }
 }

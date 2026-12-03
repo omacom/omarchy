@@ -120,11 +120,12 @@ install_fresh_with() {
     set -euo pipefail
     source "$1/functions"
     dir=$1
-    ESP=$1/esp STORE=$1/store TOP=$1/top LOADER_SOURCE=$1/loader.efi FALLBACK=EFI/BOOT/BOOTX64.EFI
-    findmnt() { :; }
+    ESP=$1/esp BOOT=$1/esp STORE=$1/store TOP=$1/top LOADER_SOURCE=$1/loader.efi FALLBACK=EFI/BOOT/BOOTX64.EFI
+    findmnt() { [[ $* != *FSTYPE* ]] || echo vfat; }
     stat() { echo btrfs; }
     mountpoint() { return 1; }
     omarchy-boot-backend() { echo systemd-boot; }
+    omarchy-boot-partitions() { :; }
     create_store() { :; }
     adopt_cmdline() { :; }
     install_loader() { :; }

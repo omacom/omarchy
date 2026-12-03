@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Arrière-plan du Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Arrière-plan désactivé"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Arrière-plan activé"
-  },
   "update.bootloader": {
     "label": "Chargeur sécurisé",
     "description": "Basculer vers systemd-boot pour Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Fond du Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock transparent"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock effet verre"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock auto"
+  },
+  "system.tiny": {
+    "label": "Redémarrer en Tiny",
+    "description": "Hyprland seul avec un terminal, utile avec peu de mémoire ou pour reprendre la main. Aucun verrouillage en veille. Jusqu'à omarchy system reboot tiny off"
   }
 }

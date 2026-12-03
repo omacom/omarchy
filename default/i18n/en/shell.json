@@ -295,9 +295,6 @@
   "diskSpeedtest.failed": "Disk speed test failed",
   "diskSpeedtest.read": "READ",
   "diskSpeedtest.write": "WRITE",
-  "dock.backdrop": "Backdrop",
-  "dock.backdropOff": "Off",
-  "dock.backdropOn": "On",
   "dock.keepInDock": "Keep in Dock",
   "dock.layout": "Layout",
   "dock.layoutFloating": "Floating",
@@ -728,5 +725,9 @@
   "camera.title": "Camera",
   "camera.tooltipActive": "Camera active — click to tune image",
   "camera.warmth": "Warmth",
-  "wifiqr.showPassword": "Show password"
+  "wifiqr.showPassword": "Show password",
+  "dock.background": "Background",
+  "dock.backgroundAuto": "Auto",
+  "dock.backgroundClear": "Clear",
+  "dock.backgroundGlassy": "Glassy"
 }

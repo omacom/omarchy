@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock ব্যাকড্রপ"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "ব্যাকড্রপ বন্ধ"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "ব্যাকড্রপ চালু"
-  },
   "update.bootloader": {
     "label": "নিরাপদ বুটলোডার",
     "description": "Secure Boot-এর জন্য systemd-boot-এ যান"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock পটভূমি"
+  },
+  "appearance.dock.background.clear": {
+    "label": "স্বচ্ছ Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "কাচের Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "স্বয়ংক্রিয় Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny-এ রিবুট",
+    "description": "শুধু Hyprland আর একটি টার্মিনাল, কম মেমোরির জন্য বা ফিরে ঢোকার উপায় হিসেবে। স্লিপে গেলে কিছুই লক হবে না। omarchy system reboot tiny off না চালানো পর্যন্ত"
   }
 }

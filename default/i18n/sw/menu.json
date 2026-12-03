@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Usuli wa Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Zima Usuli"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Washa Usuli"
-  },
   "update.bootloader": {
     "label": "Kianzishi Salama",
     "description": "Badili kwenda systemd-boot kwa Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Usuli wa Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock Wazi"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock ya Kioo"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock Otomatiki"
+  },
+  "system.tiny": {
+    "label": "Anzisha upya Tiny",
+    "description": "Hyprland pekee na terminali, kwa kumbukumbu kidogo au kama njia ya kurudi. Hakuna kinachofunga usingizini. Hadi omarchy system reboot tiny off"
   }
 }

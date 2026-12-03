@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Fondo del Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Fondo desactivado"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Fondo activado"
-  },
   "update.bootloader": {
     "label": "Arranque seguro",
     "description": "Cambia a systemd-boot para el arranque seguro"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Fondo del Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock transparente"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock esmerilado"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock automático"
+  },
+  "system.tiny": {
+    "label": "Reiniciar en Tiny",
+    "description": "Solo Hyprland con una terminal, para poca memoria o como forma de volver a entrar. Nada se bloquea al suspender. Hasta omarchy system reboot tiny off"
   }
 }

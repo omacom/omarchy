@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Doki taust"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Taust väljas"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Taust sees"
-  },
   "update.bootloader": {
     "label": "Turvaline alglaadur",
     "description": "Mine üle systemd-bootile Secure Booti jaoks"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Doki taust"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Läbipaistev dokk"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Klaasjas dokk"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automaatne dokk"
+  },
+  "system.tiny": {
+    "label": "Tiny taaskäivitus",
+    "description": "Ainult Hyprland koos terminaliga, vähese mälu korral või varuteena tagasi sisenemiseks. Uinumisel ei lukustu miski. Kuni omarchy system reboot tiny off"
   }
 }

@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Pozadie Docku"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Pozadie vypnuté"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Pozadie zapnuté"
-  },
   "update.bootloader": {
     "label": "Zabezpečený zavádzač",
     "description": "Prejsť na systemd-boot pre Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Pozadie Docku"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Priehľadný Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Sklenený Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatický Dock"
+  },
+  "system.tiny": {
+    "label": "Reštart do Tiny",
+    "description": "Samotný Hyprland s terminálom, vhodný pri nedostatku pamäte alebo ako cesta späť. Pri uspávaní sa nič nezamyká. Až do omarchy system reboot tiny off"
   }
 }

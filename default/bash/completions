@@ -110,6 +110,9 @@ _omarchy_complete() {
             done
           fi
         else
+          # A choice wrapped whole in brackets, as in [off | status].
+          token=${token#\[}
+          token=${token%\]}
           [[ -n ${seen[$token]:-} ]] && continue
           seen[$token]=1
           candidates+=("$token")
@@ -124,7 +127,7 @@ _omarchy_complete() {
   fi
 }
 
-complete -o default -F _omarchy_complete omarchy
+complete -o default -F _omarchy_complete omarchy o
 
 # Hide individual omarchy-* binaries from initial-word command completion;
 # the unified `omarchy` dispatcher is the user-facing entry point.

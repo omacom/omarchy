@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock-Hintergrund"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Hintergrund aus"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Hintergrund ein"
-  },
   "update.bootloader": {
     "label": "Sicherer Bootloader",
     "description": "Für Secure Boot zu systemd-boot wechseln"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock-Hintergrund"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Transparentes Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glasiges Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatisches Dock"
+  },
+  "system.tiny": {
+    "label": "Neustart in Tiny",
+    "description": "Nur Hyprland mit Terminal, bei wenig Arbeitsspeicher oder als Rückweg. Beim Ruhezustand keine Sperre. Bis omarchy system reboot tiny off"
   }
 }

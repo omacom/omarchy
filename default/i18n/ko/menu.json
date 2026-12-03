@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock 배경"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "배경 끄기"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "배경 켜기"
-  },
   "update.bootloader": {
     "label": "보안 부트로더",
     "description": "Secure Boot를 위해 systemd-boot로 전환"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock 배경"
+  },
+  "appearance.dock.background.clear": {
+    "label": "투명 Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "유리 질감 Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "자동 Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny로 재부팅",
+    "description": "터미널과 함께 Hyprland만 실행합니다. 메모리가 부족할 때나 다시 진입할 때 유용합니다. 절전 시 잠기지 않습니다. omarchy system reboot tiny off 명령을 실행할 때까지 유지됩니다."
   }
 }

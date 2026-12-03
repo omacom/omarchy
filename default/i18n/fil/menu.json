@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Backdrop ng Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Naka-off ang Backdrop"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Naka-on ang Backdrop"
-  },
   "update.bootloader": {
     "label": "Ligtas na Bootloader",
     "description": "Lumipat sa systemd-boot para sa Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Background ng Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Malinaw na Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Mala-salaming Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Awtomatikong Dock"
+  },
+  "system.tiny": {
+    "label": "Reboot sa Tiny",
+    "description": "Hyprland lang na may terminal, para sa kaunting memorya o bilang paraan para makabalik. Walang magla-lock sa sleep. Hanggang sa omarchy system reboot tiny off"
   }
 }

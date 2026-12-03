@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Fons del Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Fons desactivat"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Fons activat"
-  },
   "update.bootloader": {
     "label": "Gestor d'arrencada segur",
     "description": "Passa a systemd-boot per a l'arrencada segura"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Fons del Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock transparent"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock vidriós"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock automàtic"
+  },
+  "system.tiny": {
+    "label": "Reinicia en Tiny",
+    "description": "Hyprland tot sol amb un terminal, per a poca memòria o com a via de retorn. Res no es bloqueja en entrar en repòs. Fins que no executeu omarchy system reboot tiny off"
   }
 }

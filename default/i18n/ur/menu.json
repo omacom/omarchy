@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "ڈاک بیک ڈراپ"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "بیک ڈراپ بند"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "بیک ڈراپ چالو"
-  },
   "update.bootloader": {
     "label": "محفوظ بوٹ لوڈر",
     "description": "Secure Boot کے لیے systemd-boot پر منتقل ہوں"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "ڈاک کا پس منظر"
+  },
+  "appearance.dock.background.clear": {
+    "label": "شفاف ڈاک"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "شیشہ نما ڈاک"
+  },
+  "appearance.dock.background.auto": {
+    "label": "خودکار Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny میں ری بوٹ کریں",
+    "description": "صرف Hyprland مع ٹرمینل، کم میموری کے لیے یا واپسی کے راستے کے طور پر۔ سلیپ پر کچھ بھی لاک نہیں ہوگا۔ جب تک omarchy system reboot tiny off نہ چلائیں"
   }
 }

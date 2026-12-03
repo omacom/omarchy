@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Sfondo Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Sfondo disattivato"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Sfondo attivato"
-  },
   "update.bootloader": {
     "label": "Bootloader sicuro",
     "description": "Passa a systemd-boot per Secure Boot"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Sfondo Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock trasparente"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock vetroso"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock automatico"
+  },
+  "system.tiny": {
+    "label": "Riavvia in Tiny",
+    "description": "Solo Hyprland con un terminale, per poca memoria o come via di rientro. Nessun blocco in sospensione. Fino a omarchy system reboot tiny off"
   }
 }

@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1484,15 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock háttér"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Háttér ki"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Háttér be"
-  },
   "update.bootloader": {
     "label": "Biztonságos rendszerbetöltő",
     "description": "Áttérés systemd-bootra a Secure Boot érdekében"
@@ -1502,5 +1493,21 @@
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock háttere"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Átlátszó Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Üveges Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatikus Dock"
+  },
+  "system.tiny": {
+    "label": "Újraindítás Tiny módba",
+    "description": "Csak Hyprland és egy terminál, kevés memóriához vagy visszaútként. Alváskor semmi sem zárol. Kikapcsolás: omarchy system reboot tiny off"
   }
 }

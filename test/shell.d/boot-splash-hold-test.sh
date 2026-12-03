@@ -16,6 +16,7 @@ hold=$ROOT/default/splash/hold
 source "$hold"
 proc=$test_tmp/proc
 dri=$test_tmp/dev/dri
+drm=$test_tmp/sys/class/drm
 
 mkdir -p "$dri"
 touch "$dri/card0" "$dri/card1" "$dri/card2" "$dri/renderD128" "$test_tmp/other"
@@ -47,6 +48,28 @@ for cgroup in "0::/" "0::/init.scope"; do
     fail "every card the splash's sway draws on is held, and only those" "splash in $cgroup, found: $found"
 done
 pass "every card the splash's sway draws on is held, and only those"
+
+# NVIDIA DRM cards are skipped so sway's exit triggers drm_lastclose before
+# Hyprland modesets, while non-NVIDIA cards on hybrid systems stay held.
+drivers=$test_tmp/sys/bus/pci/drivers
+mkdir -p "$drm/card0/device" "$drm/card1/device" "$drm/card2/device" \
+  "$drivers/i915" "$drivers/nvidia" "$drivers/nvidia-drm"
+ln -sfn "$drivers/i915" "$drm/card0/device/driver"
+ln -sfn "$drivers/nvidia" "$drm/card1/device/driver"
+ln -sfn "$drivers/nvidia-drm" "$drm/card2/device/driver"
+rm -rf "$proc/100"
+process 100 "0::/init.scope" 3 "$dri/card0" 4 "$dri/card1" 5 "$dri/card2"
+found=$(splash_devices | tr '\n' ' ')
+[[ $found == "$dri/card0 " ]] ||
+  fail "hold skips nvidia and nvidia-drm cards on hybrid systems" "found: $found"
+
+rm -rf "$proc/100"
+process 100 "0::/init.scope" 3 "$dri/card1"
+found=$(splash_devices | tr '\n' ' ')
+[[ -z $found ]] ||
+  fail "hold skips nvidia-only systems so drm_lastclose runs" "found: $found"
+rm -rf "$drm"
+pass "hold skips nvidia and nvidia-drm cards"
 
 # The one DROP_MASTER error the holder goes on from is EINVAL, a file that isn't
 # the master. On any other, as a plain file's ENOTTY, it gives up rather than
@@ -127,8 +150,8 @@ out=$(PATH="$fake_bin:$PATH" bash "$hold_fixture" 2>&1) ||
   fail "hold exits 0 when the splash is running without a display" "$out"
 kill "$live_session" 2>/dev/null || true
 wait "$live_session" 2>/dev/null || true
-[[ $out == *"the splash is running but has no display open; nothing to hold"* ]] ||
-  fail "hold distinguishes a running splash with no open display" "$out"
+[[ $out == *"the splash is running but has no holdable display; nothing to hold"* ]] ||
+  fail "hold distinguishes a running splash with no holdable display" "$out"
 [[ $(cat "$test_tmp/notified" 2>/dev/null) == "--ready" ]] ||
   fail "hold notifies systemd --ready for a running splash with no open display" "$(cat "$test_tmp/notified" 2>/dev/null)"
 [[ ! -e $adopt ]] ||
