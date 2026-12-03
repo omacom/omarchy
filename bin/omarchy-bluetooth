@@ -288,6 +288,11 @@ def wait_bonded(address: str) -> dict | None:
         time.sleep(0.5)
 
 
+def process_start() -> str:
+    with open("/proc/self/stat", encoding="utf-8") as handle:
+        return handle.read().rsplit(")", 1)[1].split()[19]
+
+
 # omarchy-bluetooth-agent accepts a pairing request only for a device listed
 # here, so a pair the user asked for is the only one that goes through.
 @contextmanager
@@ -298,7 +303,7 @@ def pairing_consent(address: str, seconds: int = 120):
     try:
         os.makedirs(directory, mode=0o700, exist_ok=True)
         with open(f"{path}.tmp", "w", encoding="utf-8") as handle:
-            handle.write(f"{time.time() + seconds:.0f}\n")
+            handle.write(f"{time.time() + seconds:.0f} {process_start()}\n")
         os.replace(f"{path}.tmp", path)
     except OSError:
         pass  # A pair the host starts needs no agent; only the fallback does.

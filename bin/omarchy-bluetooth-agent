@@ -78,6 +78,14 @@ def read_cmdline(pid: str) -> bytes:
         return b""
 
 
+def process_start(pid: str) -> str:
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as handle:
+            return handle.read().rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        return ""
+
+
 def consented(address: str, now: float | None = None) -> bool:
     if not address:
         return False
@@ -89,14 +97,15 @@ def consented(address: str, now: float | None = None) -> bool:
         return False
     for name in names:
         pid = name[len(prefix):] if name.startswith(prefix) else ""
-        # Only a pair still running counts: a killed one leaves its file behind,
-        # and its pid may be a zombie (empty cmdline) or reused by something else.
+        # Only the pair that wrote it, still running, counts: a killed one leaves
+        # its file behind, as a zombie (empty cmdline) or a pid since reused.
         if not pid.isdigit() or b"omarchy-bluetooth" not in read_cmdline(pid):
             continue
         try:
             with open(os.path.join(consent_dir(), name), encoding="utf-8") as handle:
-                if now < float(handle.read().strip()):
-                    return True
+                expires, started = handle.read().split()
+            if now < float(expires) and started == process_start(pid):
+                return True
         except (OSError, ValueError):
             continue
     return False

@@ -10,7 +10,7 @@ python3 - "$ROOT/bin/omarchy-bluetooth-agent" <<'PY'
 import ast, os, sys, tempfile, time
 path = sys.argv[1]
 tree = ast.parse(open(path, encoding="utf-8").read())
-keep = {"consent_dir", "consented", "accepts", "read_cmdline", "PAIRING_METHODS"}
+keep = {"consent_dir", "consented", "accepts", "read_cmdline", "process_start", "PAIRING_METHODS"}
 body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in keep)
         or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") in keep for t in n.targets))]
 ns = {"os": os, "time": time}
@@ -22,9 +22,11 @@ with tempfile.TemporaryDirectory() as runtime:
     assert not accepts("RequestAuthorization", device), "no pair in progress"
     directory = os.path.join(runtime, "omarchy", "bluetooth-pairing")
     os.makedirs(directory)
-    def consent(name, expires):
+    start = ns["process_start"]
+    def consent(name, expires, started=None):
+        pid = name.split(".")[1]
         with open(os.path.join(directory, name), "w") as fh:
-            fh.write(f"{expires:.0f}\n")
+            fh.write(f"{expires:.0f} {start(pid) if started is None else started}\n")
     consent(f"AA:BB:CC:DD:EE:03.{os.getpid()}.tmp", time.time() + 60)
     assert not accepts("RequestAuthorization", device), "a consent file not yet published"
     dead = 1
@@ -37,6 +39,10 @@ with tempfile.TemporaryDirectory() as runtime:
     consent(f"AA:BB:CC:DD:EE:03.{other.pid}", time.time() + 60)
     assert not accepts("RequestAuthorization", device), "a pid now running something else"
     other.kill(); other.wait()
+    reused = subprocess.Popen(["omarchy-bluetooth", "30"], executable="sleep")
+    consent(f"AA:BB:CC:DD:EE:03.{reused.pid}", time.time() + 60, started="1")
+    assert not accepts("RequestAuthorization", device), "a pid reused by another omarchy-bluetooth"
+    reused.kill(); reused.wait()
     consent(f"AA:BB:CC:DD:EE:03.{os.getpid()}", time.time() + 60)
     for method in ("RequestAuthorization", "RequestConfirmation", "RequestPinCode", "RequestPasskey"):
         assert accepts(method, device), method
