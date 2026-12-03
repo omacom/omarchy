@@ -239,9 +239,9 @@ write_output_conf() {
 # and scale in Hyprland's layout, which sway's layout shares, and the monitor's
 # make, model and serial, which sway names an output by as Hyprland does. With
 # the positions the pointer crosses between monitors where it does on the
-# desktop. Sway's transform is the inverse of Hyprland's: a monitor Hyprland
-# turns with 1 (90) shows the splash upside down with sway's 90, so the quarter
-# turns swap, and the rest, each its own inverse, keep their names. The
+# desktop. Sway's transform keywords are clockwise while wl_output_transform
+# (Hyprland's 0-7) is anticlockwise, so 1/3 and 5/7 swap to match sway's
+# output_cmd_transform. The
 # credential is unauthenticated, so only lines of that exact shape, in a
 # character set with no quote, separator, comment or variable in it, become
 # config. The firmware framebuffer has no EDID to name a monitor by, so they
@@ -262,9 +262,9 @@ arrange_outputs() {
       2) transform=180 ;;
       3) transform=90 ;;
       4) transform=flipped ;;
-      5) transform=flipped-90 ;;
+      5) transform=flipped-270 ;;
       6) transform=flipped-180 ;;
-      7) transform=flipped-270 ;;
+      7) transform=flipped-90 ;;
       *) continue ;;
     esac
     digits_up_to "${x#-}" 5 && digits_up_to "${y#-}" 5 || continue
