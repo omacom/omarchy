@@ -1,0 +1,34 @@
+#!/bin/bash
+
+# omarchy:summary=Register one handler for T3 Code sign-in links
+# omarchy:hidden=true
+
+set -euo pipefail
+
+applications="$HOME/.local/share/applications"
+launcher="$applications/t3code.desktop"
+handler="$applications/com.t3tools.T3Code.desktop"
+appimage="$HOME/.local/share/t3code/T3-Code.AppImage"
+scheme=x-scheme-handler/t3code
+
+# Only edit the launcher installed by Omarchy.
+if [[ ! -f $launcher ]] || ! grep -Fxq "TryExec=$appimage" "$launcher"; then
+  exit 0
+fi
+
+# T3 Code writes this desktop ID on launch. Seed it if needed so deep links
+# also work before the first launch.
+if [[ ! -e $handler ]]; then
+  entry=$(mktemp "$applications/.t3code-handler.XXXXXXXX")
+  trap 'rm -f -- "$entry"' EXIT
+  {
+    printf '[Desktop Entry]\nType=Application\nNoDisplay=true\nTerminal=false\n'
+    sed -n '/^Name=/p; /^Exec=/p' "$launcher"
+    printf 'Icon=t3code\nMimeType=%s;\n' "$scheme"
+  } >"$entry"
+  chmod 644 "$entry"
+  cp --update=none -- "$entry" "$handler"
+fi
+
+desktop-file-edit --remove-mime-type="$scheme" "$launcher"
+update-desktop-database "$applications"
