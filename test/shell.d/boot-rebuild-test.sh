@@ -108,6 +108,12 @@ rebuild --pacman-install <<<"usr/lib/modules/7.2.1/vmlinuz" ||
   fail "the pacman rebuild imports only the installed version, not the restored running kernel" "$(cat "$test_tmp/calls")"
 pass "the pacman rebuild imports only the installed kernel after a downgrade"
 
+# A transaction that only removed a kernel builds nothing, and the sync drops
+# its live entry so it can't stay the default.
+rebuild --pacman-install <<<"usr/lib/modules/6.1.0/vmlinuz" || fail "the pacman rebuild runs after a kernel removal" "$(cat "$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == sync ]] || fail "a removed kernel only syncs the images" "$(cat "$test_tmp/calls")"
+pass "a transaction that only removed a kernel syncs the images"
+
 # omarchy-boot-switch install hands its --initramfs options to the rebuild.
 awk '
   /^[a-z_]+\(\) \{/ { copying = 1 }

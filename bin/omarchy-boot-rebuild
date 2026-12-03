@@ -154,7 +154,7 @@ rebuild_systemd_boot() {
 }
 
 # Kernels whose vmlinuz changed; nothing (meaning all kernels) when anything
-# else the initramfs is built from changed.
+# else the initramfs is built from changed; "removed" when only kernels went.
 pacman_kernels() {
   local -a kernels=()
   local target all=0 kver
@@ -167,8 +167,10 @@ pacman_kernels() {
       all=1
     fi
   done
-  if ((!all)); then
+  if ((!all && ${#kernels[@]})); then
     printf '%s\n' "${kernels[@]}"
+  elif ((!all)); then
+    echo removed
   fi
 }
 
@@ -185,6 +187,11 @@ case ${1:-} in
   ;;
 --pacman-install)
   mapfile -t kernels < <(pacman_kernels)
+  if [[ ${kernels[*]} == "removed" ]]; then
+    # Nothing to build: the sync drops the removed kernels' live entries.
+    omarchy-boot-sync sync
+    exit
+  fi
   rebuild_systemd_boot "${kernels[@]}"
   if ((${#kernels[@]} == 0)); then
     record_initcpio_state
