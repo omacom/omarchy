@@ -54,6 +54,10 @@
     "label": "Reboot to BIOS",
     "description": "Restart into the UEFI firmware setup"
   },
+  "system.tiny": {
+    "label": "Reboot into Tiny",
+    "description": "Hyprland alone with a terminal, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system reboot tiny off"
+  },
   "system.shutdown": {
     "label": "Shutdown"
   },
@@ -248,6 +252,18 @@
   },
   "appearance.dock": {
     "label": "Dock"
+  },
+  "appearance.dock.background": {
+    "label": "Dock Background"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Auto Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Clear Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glassy Dock"
   },
   "appearance.dock.position": {
     "label": "Dock Position"
@@ -484,6 +500,16 @@
   "setup.region.timezone": {
     "label": "Timezone"
   },
+  "setup.region.edition": {
+    "label": "Edition",
+    "description": "China or global apps, hotkeys and mirrors"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
   "setup.network": {
     "label": "Network"
   },
@@ -585,7 +611,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -719,6 +745,9 @@
   "install.style.font.iosevka": {
     "label": "Iosevka"
   },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
   "install.gaming": {
     "label": "Gaming"
   },
@@ -807,7 +836,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -950,6 +979,9 @@
   "install.gaming.steam": {
     "label": "Steam"
   },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
   "install.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -978,7 +1010,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch Game Launcher"
@@ -1284,6 +1316,9 @@
   "remove.gaming.steam": {
     "label": "Steam"
   },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
   "remove.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -1309,7 +1344,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.gaming.vibes": {
     "label": "Game Vibes Game"
@@ -1387,6 +1422,10 @@
   "update.omarchy": {
     "label": "Omarchy"
   },
+  "update.bootloader": {
+    "label": "Secure Bootloader",
+    "description": "Move to systemd-boot for Secure Boot"
+  },
   "update.channel": {
     "label": "Channel"
   },
@@ -1434,6 +1473,9 @@
   },
   "update.channel.dev": {
     "label": "Dev"
+  },
+  "update.process.browser": {
+    "label": "Browser"
   },
   "update.process.hyprsunset": {
     "label": "Hyprsunset"

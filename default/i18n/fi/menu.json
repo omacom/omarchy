@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch-pelikäynnistin"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1467,5 +1467,47 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Poista Dock käytöstä"
+  },
+  "update.process.browser": {
+    "label": "Selain"
+  },
+  "setup.region.edition": {
+    "label": "Versio",
+    "description": "Kiina- tai globaalit sovellukset, pikanäppäimet ja peilit"
+  },
+  "setup.region.edition.global": {
+    "label": "Globaali"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kiina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "update.bootloader": {
+    "label": "Suojattu käynnistyslatain",
+    "description": "Siirry systemd-bootiin Secure Bootia varten"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dockin tausta"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Läpinäkyvä Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Lasinen Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automaattinen Dock"
+  },
+  "system.tiny": {
+    "label": "Käynnistä Tinyyn",
+    "description": "Vain Hyprland ja pääte – kevyeen muistinkäyttöön tai paluureitiksi. Ei lukitusta lepotilassa. Voimassa kunnes: omarchy system reboot tiny off"
   }
 }
