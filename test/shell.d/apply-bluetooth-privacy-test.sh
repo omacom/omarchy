@@ -18,6 +18,10 @@ sed \
   -e 's|^    sudo "\$@"$|    "$@"|' \
   "$ROOT/bin/omarchy-apply-bluetooth-privacy" >"$helper"
 chmod +x "$helper"
+# A rewrite that stopped matching would run the copy against the real system.
+grep -Fqx "conf=$conf" "$helper" || fail "the test copy edits a scratch main.conf"
+grep -Fq "echo restart >>$restarts" "$helper" || fail "the test copy records restarts instead of restarting"
+grep -Fq 'sudo "$@"' "$helper" && fail "the test copy does not call sudo"
 
 run_with() {
   printf '%s' "$1" >"$conf"

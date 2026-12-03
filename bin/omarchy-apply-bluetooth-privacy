@@ -33,8 +33,9 @@ if [[ ! -f $conf ]]; then
   exit 0
 fi
 
+# A header is [General] only as written; BlueZ reads "[ General ]" as another group.
 current=$(awk '
-  /^[[:space:]]*\[/ { section = $0; gsub(/[[:space:]]/, "", section) }
+  /^[[:space:]]*\[/ { section = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", section) }
   section == "[General]" && /^[[:space:]]*Privacy[[:space:]]*=/ {
     value = $0
     sub(/^[^=]*=[[:space:]]*/, "", value)
@@ -43,23 +44,30 @@ current=$(awk '
   END { print value }
 ' "$conf")
 
-if [[ -n $current ]]; then
+if [[ $current == "off" ]]; then
+  echo "Bluetooth privacy is turned off in $conf; leaving it. Bluetooth LE Xbox controllers won't keep their pairing until it is set to device."
+elif [[ -n $current ]]; then
   echo "Bluetooth privacy is already set ($current); leaving it."
 else
-  echo "Enabling Bluetooth device privacy..."
+  echo "Enabling Bluetooth device privacy. Bluetooth LE devices paired before this may need pairing again."
 
   updated=$(awk '
-    /^[[:space:]]*\[/ { section = $0; gsub(/[[:space:]]/, "", section) }
+    /^[[:space:]]*\[/ { section = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", section) }
     section == "[General]" && /^[[:space:]]*Privacy[[:space:]]*=/ { next }
     { print }
-    section == "[General]" && !added && /^[[:space:]]*\[General\][[:space:]]*$/ {
+    section == "[General]" && !added && /^[[:space:]]*\[/ {
       print "Privacy = device"
       added = 1
     }
     END { if (!added) printf "\n[General]\nPrivacy = device\n" }
   ' "$conf")
 
-  printf '%s\n' "$updated" | as_root tee "$conf" >/dev/null
+  # Write beside it and rename, so an interrupted write never truncates main.conf.
+  staged=$(as_root mktemp "$conf.XXXXXX")
+  printf '%s\n' "$updated" | as_root tee "$staged" >/dev/null
+  as_root chmod --reference="$conf" "$staged"
+  as_root chown --reference="$conf" "$staged"
+  as_root mv -f "$staged" "$conf"
 
   # Only a running daemon needs the restart; an inactive one reads the file
   # when it starts.
