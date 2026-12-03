@@ -149,6 +149,7 @@ touch "$return_sys/etc/pam.d/omarchy-login" "$return_home/.local/state/omarchy/m
 
 cat >"$return_root/migrations/1795834060.sh" <<'SH'
 echo greetd-migration >>"$TEST_CALLS"
+rm -f "$OMARCHY_SYSTEM_ROOT/var/lib/omarchy/restore-greetd"
 SH
 
 cat >"$stub_bin/systemctl" <<'SH'
@@ -157,16 +158,25 @@ cat >"$stub_bin/systemctl" <<'SH'
 SH
 chmod +x "$stub_bin/systemctl"
 
+if OMARCHY_TEST_SYSTEM_ROOT="$return_sys" OMARCHY_TEST_SDDM_ENABLED=1 run_migrate "$return_home" "$return_root" --pending >"$test_tmp/return-intentional.out"; then
+  fail "migration runner does not disturb an intentional SDDM setup without restore-greetd" "$(cat "$test_tmp/return-intentional.out")"
+fi
+pass "migration runner preserves an intentional SDDM setup without restore-greetd"
+
+mkdir -p "$return_sys/var/lib/omarchy"
+touch "$return_sys/var/lib/omarchy/restore-greetd"
 if ! OMARCHY_TEST_SYSTEM_ROOT="$return_sys" OMARCHY_TEST_SDDM_ENABLED=1 run_migrate "$return_home" "$return_root" --pending >"$test_tmp/return-pending.out"; then
-  fail "migration runner reports 1795834060.sh pending when returning with SDDM enabled"
+  fail "migration runner reports 1795834060.sh pending when returning with restore-greetd and SDDM enabled"
 fi
 grep -qx '1795834060\.sh' "$test_tmp/return-pending.out" ||
-  fail "migration runner lists 1795834060.sh when SDDM is active" "$(cat "$test_tmp/return-pending.out")"
+  fail "migration runner lists 1795834060.sh when restore-greetd is present and SDDM is active" "$(cat "$test_tmp/return-pending.out")"
 
 OMARCHY_TEST_SYSTEM_ROOT="$return_sys" OMARCHY_TEST_SDDM_ENABLED=1 TEST_CALLS="$return_calls" run_migrate "$return_home" "$return_root" >"$test_tmp/return-run.out"
 grep -qx 'greetd-migration' "$return_calls" ||
   fail "migration runner re-runs 1795834060.sh even if a different user downgraded earlier"
-pass "migration runner re-runs 1795834060.sh on a greetd channel when SDDM is still enabled"
+[[ ! -e $return_sys/var/lib/omarchy/restore-greetd ]] ||
+  fail "migration clears restore-greetd once greetd migration finishes"
+pass "migration runner re-runs 1795834060.sh on a greetd channel after SDDM fallback"
 
 if OMARCHY_TEST_SYSTEM_ROOT="$return_sys" OMARCHY_TEST_SDDM_ENABLED=0 run_migrate "$return_home" "$return_root" --pending >"$test_tmp/return-done.out"; then
   fail "migration runner skips 1795834060.sh once greetd replaced SDDM" "$(cat "$test_tmp/return-done.out")"

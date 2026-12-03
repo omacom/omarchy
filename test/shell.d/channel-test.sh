@@ -422,6 +422,7 @@ grep -q 'pam_faillock\.so authsucc' "$rollback_root/etc/pam.d/sddm-autologin" ||
 [[ $(grep -E $'^(systemctl\t(enable|disable)|state|update)\t' "$log_file") == $'systemctl\tenable\t--force\tsddm.service\nsystemctl\tdisable\tgreetd.service\nstate\tset\treboot-required\nupdate\t-y\tOMARCHY_PATH='"$package_root" ]] ||
   fail "downgrade enables SDDM before disabling greetd and marks reboot required before update" "$(cat "$log_file")"
 [[ ! -e $migration_marker ]] || fail "downgrade clears the greetd migration marker for future upgrades"
+[[ -e $rollback_root/var/lib/omarchy/restore-greetd ]] || fail "downgrade records the machine-wide restore-greetd marker"
 pass "downgrading from edge to stable restores SDDM, autologin, PAM state, and migration marker"
 
 setup_rollback_root
@@ -457,6 +458,7 @@ if grep -Eq $'^systemctl\t(enable|disable)\t' "$log_file"; then
   fail "switching to a channel that ships omarchy-login and greeter keeps greetd" "$(cat "$log_file")"
 fi
 [[ -e $migration_marker ]] || fail "keeping greetd preserves the migration marker"
+[[ ! -e $rollback_root/var/lib/omarchy/restore-greetd ]] || fail "keeping greetd does not write restore-greetd"
 pass "channels that keep omarchy-login and greeter leave greetd enabled"
 
 setup_rollback_root
@@ -473,6 +475,7 @@ if grep -Eq $'^systemctl\t(enable|disable)\t' "$log_file"; then
   fail "custom non-Omarchy greetd config is left untouched on downgrade" "$(cat "$log_file")"
 fi
 [[ -e $migration_marker ]] || fail "custom greetd config preserves the migration marker"
+[[ ! -e $rollback_root/var/lib/omarchy/restore-greetd ]] || fail "custom greetd config does not write restore-greetd"
 pass "custom user-managed greetd config is left untouched"
 
 setup_rollback_root
@@ -497,7 +500,8 @@ pass "downgrade keeps autologin tied to [initial_session].user when it differs f
 
 setup_rollback_root
 mkdir -p "$rollback_root/etc/systemd/system/graphical.target.wants"
-touch "$rollback_root/etc/systemd/system/graphical.target.wants/omarchy-provision-autologin-once.service"
+touch "$rollback_root/etc/systemd/system/omarchy-provision-autologin-once.service"
+ln -sf ../omarchy-provision-autologin-once.service "$rollback_root/etc/systemd/system/graphical.target.wants/omarchy-provision-autologin-once.service"
 cat >"$rollback_root/etc/greetd/config.toml" <<'TOML'
 [general]
 service = "omarchy-login"
@@ -513,7 +517,11 @@ TOML
 OMARCHY_TEST_SYSTEM_ROOT="$rollback_root" OMARCHY_TEST_GREETD_ENABLED=1 OMARCHY_TEST_SDDM_INSTALLED=1 run_channel stable
 [[ ! -e $rollback_root/etc/sddm.conf.d/autologin.conf ]] ||
   fail "downgrade does not turn pending first-boot autologin into permanent SDDM autologin" "$(cat "$rollback_root/etc/sddm.conf.d/autologin.conf")"
+[[ ! -e $rollback_root/etc/systemd/system/graphical.target.wants/omarchy-provision-autologin-once.service &&
+  ! -L $rollback_root/etc/systemd/system/graphical.target.wants/omarchy-provision-autologin-once.service &&
+  ! -e $rollback_root/etc/systemd/system/omarchy-provision-autologin-once.service ]] ||
+  fail "downgrade removes pending first-boot greetd cleanup unit and symlink"
 [[ $(cat "$rollback_root/var/lib/sddm/state.conf") == $'[Last]\nSession=omarchy.desktop\nUser=alice' ]] ||
   fail "downgrade preserves last-user state when skipping temporary first-boot autologin" "$(cat "$rollback_root/var/lib/sddm/state.conf")"
-pass "downgrade ignores temporary first-boot autologin while omarchy-provision-autologin-once is pending"
+pass "downgrade ignores temporary first-boot autologin and cleans up omarchy-provision-autologin-once"
 rm -rf "$package_root/default/splash"
