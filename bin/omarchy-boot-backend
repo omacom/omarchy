@@ -24,6 +24,9 @@ staged | trial | trial-failed | promoted)
     echo systemd-boot
   elif has_limine; then
     echo limine
+  elif [[ -f ${OMARCHY_BOOT_SYSTEMD_MARKER:-/usr/lib/snapper/plugins/20-omarchy-boot} ]]; then
+    # Retiring Limine swapped the packages and hasn't finished.
+    echo systemd-boot
   else
     echo none
   fi

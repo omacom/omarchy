@@ -25,9 +25,12 @@ run() {
   bash -c '
     set -euo pipefail
     source "$1/functions"
-    STORE=$1/store ESP=$1/esp BOOT=$1/esp PACMAN_HOOKS_DIR=$1/hooks PACMAN_LOCK=$1/db.lck EFIVARS=${EFI_LOG:-$1/efi.log}.vars LOADER_PATH="\\EFI\\systemd\\systemd-bootx64.efi" LOADER_LABEL="Omarchy Boot"
+    STORE=$1/store ESP=$1/esp BOOT=$1/esp PACMAN_HOOKS_DIR=$1/hooks PACMAN_LOCK=$1/db.lck INITCPIO=$1/initcpio EFIVARS=${EFI_LOG:-$1/efi.log}.vars LOADER_PATH="\\EFI\\systemd\\systemd-bootx64.efi" LOADER_LABEL="Omarchy Boot"
     SNAPSHOTS=$1/snapshots MACHINE_ID_FILE=$1/machine-id BOOT_ID_FILE=${BOOT_ID_FILE:-$1/boot-id} FALLBACK=EFI/BOOT/BOOTX64.EFI LOADER_SOURCE=$1/systemd-bootx64.efi
     mkdir -p "$STORE"
+    # Never the machine'"'"'s own package manager or snapshots.
+    pacman() { echo "pacman $* (not stubbed)" >&2; return 1; }
+    snapper() { echo "snapper $* (not stubbed)" >&2; return 1; }
     eval "$2"
   ' _ "$test_tmp" "$1"
 }
@@ -139,7 +142,10 @@ for limine_left in 1 0; do
   ((status == 1)) && [[ $(run 'state_get final_step') == "$expected" ]] ||
     fail "a failed package swap records what is left (Limine's tools there: $limine_left)" "exit=$status $(cat "$test_tmp/store/state")"
 done
-OMARCHY_BOOT_SYSTEMD_PACKAGE=$test_tmp/omarchy-boot-systemd.pkg.tar run 'pacman() { :; }; omarchy-pkg-present() { return 1; }; boot_entry_for() { :; }; retire_limine' ||
+OMARCHY_BOOT_SYSTEMD_PACKAGE=$test_tmp/omarchy-boot-systemd.pkg.tar run 'pacman() { :; }; omarchy-pkg-present() { return 1; }; boot_entry_for() { :; }
+  omarchy-boot-sync() { [[ $1 != sync ]] || printf "snapshot-1\t\t\n" >"$STORE/entries"; }
+  mkdir -p "$SNAPSHOTS/1/snapshot" "$STORE/images/img"; echo img >"$SNAPSHOTS/1/omarchy-boot-image"; state_set recovery_snapshot 1
+  retire_limine' ||
   fail "retiring Limine runs again after an interrupted swap"
 [[ $(run 'state_get phase') == active ]] || fail "running retire-limine again finishes it" "$(cat "$test_tmp/store/state")"
 pass "a failed package swap leaves the switch revertible, or finishable once Limine's packages went"
@@ -630,6 +636,7 @@ OMARCHY_BOOT_SYSTEMD_PACKAGE=$test_tmp/omarchy-boot-systemd.pkg.tar run 'PACMAN_
   pacman() {
     if [[ $1 == -U ]]; then
       [[ -f $PACMAN_HOOKS_DIR/95-omarchy-boot-trial.hook ]] || { echo "trial hook missing during pacman -U" >&2; return 1; }
+      echo swap >>"$STORE/snapper.log"
     fi
   }
   omarchy-pkg-present() { return 1; }
@@ -652,7 +659,9 @@ OMARCHY_BOOT_SYSTEMD_PACKAGE=$test_tmp/omarchy-boot-systemd.pkg.tar run 'PACMAN_
 [[ ! -e $test_tmp/hooks/95-omarchy-boot-trial.hook ]] || fail "the trial hook is removed once pacman succeeds"
 [[ -d $test_tmp/snapshots/7/snapshot ]] && ! grep -q delete "$test_tmp/store/snapper.log" ||
   fail "snapshots taken while Limine was the fallback stay" "$(cat "$test_tmp/store/snapper.log")"
-pass "retiring Limine keeps the trial hook until pacman is done, and every snapshot"
+[[ $(head -1 "$test_tmp/store/snapper.log") == swap ]] ||
+  fail "the recovery snapshot is taken once omarchy-boot-systemd is installed" "$(cat "$test_tmp/store/snapper.log")"
+pass "retiring Limine keeps the trial hook until pacman is done, every snapshot, and takes its rollback point after the swap"
 
 # Retrying retire_limine after a failed sync reuses the recorded
 # recovery snapshot instead of creating duplicate snapshots.
@@ -661,7 +670,8 @@ rm -rf "$test_tmp/snapshots"
 mkdir -p "$test_tmp/snapshots" "$test_tmp/store/images/img"
 publish_default
 status=0
-run 'snapper() {
+run 'state_set final_step packages
+  snapper() {
     echo "$*" >>"$STORE/snapper.log"
     mkdir -p "$SNAPSHOTS/24/snapshot"
     echo 24
@@ -686,7 +696,6 @@ run 'snapper() {
     esac
   }
   boot_entry_for() { :; }
-  pacman() { :; }; omarchy-pkg-present() { return 1; }; OMARCHY_BOOT_SYSTEMD_PACKAGE=$1/omarchy-boot-systemd.pkg.tar
   retire_limine' || fail "second retire_limine attempt succeeds using the recorded recovery snapshot"
 [[ $(wc -l <"$test_tmp/store/snapper.log") == 1 && $(<"$test_tmp/store/snapper.log") == "-c root create -c number -p -d Switched to systemd-boot" ]] ||
   fail "retrying retire_limine reuses the existing recovery snapshot without re-creating or re-pinning" "$(cat "$test_tmp/store/snapper.log")"
@@ -699,7 +708,7 @@ rm -rf "$test_tmp/snapshots"
 mkdir -p "$test_tmp/snapshots/24/snapshot" "$test_tmp/store/images/fresh"
 printf 'gone-img\n' >"$test_tmp/snapshots/24/omarchy-boot-image"
 publish_default
-run 'state_set recovery_snapshot 24
+run 'state_set final_step packages; state_set recovery_snapshot 24
   snapper() {
     if [[ ${3:-} == create ]]; then
       mkdir -p "$SNAPSHOTS/26/snapshot"
@@ -716,8 +725,41 @@ run 'state_set recovery_snapshot 24
     esac
   }
   boot_entry_for() { :; }
-  pacman() { :; }; omarchy-pkg-present() { return 1; }; OMARCHY_BOOT_SYSTEMD_PACKAGE=$1/omarchy-boot-systemd.pkg.tar
   retire_limine' || fail "retire_limine replaces an unpinnable recovery snapshot with a fresh one"
 [[ $(sed -n "s/^recovery_snapshot=//p" "$test_tmp/store/state" | tail -1) == 26 ]] ||
   fail "recovery_snapshot updates to the replacement snapshot" "$(cat "$test_tmp/store/state")"
 pass "retire_limine replaces a stale recovery snapshot whose image is gone and cannot be re-pinned"
+
+# systemd-boot's images carry omarchy-boot-guard while Limine is the fallback:
+# a root they weren't built for (no boot store in its fstab, as before the
+# switch, or no modules for this kernel) puts Limine's entry first and
+# restarts; a root they were built for, or a Limine entry that's gone, changes
+# nothing.
+guard=$test_tmp/guard
+mkdir -p "$guard/root/etc" "$guard/root/usr/lib/modules/$(uname -r)" "$guard/vars" "$guard/bin" "$guard/build"
+printf '#!/bin/bash\necho rebooted >"%s/rebooted"\n' "$guard" >"$guard/bin/reboot"
+printf '#!/bin/bash\nexit 1\n' >"$guard/bin/mount"
+chmod +x "$guard/bin/"*
+printf 'boot_order=0004,0002,0000\nlimine_route=0005\nloader_entry=0006\n' >"$guard/state"
+BUILDROOT=$guard/build OMARCHY_BOOT_STORE=$guard bash -c 'add_binary() { :; }; add_runscript() { :; }; . "$1"; build' _ "$ROOT/default/boot/initcpio/install/omarchy-boot-guard"
+[[ $(<"$guard/build/omarchy-boot-guard") == $'ROUTE=0005\nORDER="0005 0004 0002 0000 0006"' ]] || fail "the image knows Limine's entry and the order that starts it" "$(cat "$guard/build/omarchy-boot-guard")"
+guard_boot() {
+  rm -f "$guard/rebooted" "$guard/vars/BootOrder-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+  PATH="$guard/bin:$PATH" OMARCHY_GUARD_ROOT=$guard/root OMARCHY_GUARD_EFIVARS=$guard/vars OMARCHY_GUARD_CONF=$guard/build/omarchy-boot-guard \
+    bash -c '. "$1"; run_latehook' _ "$ROOT/default/boot/initcpio/hooks/omarchy-boot-guard" >/dev/null
+}
+touch "$guard/vars/Boot0005-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+echo 'UUID=1 / btrfs subvol=/@ 0 0' >"$guard/root/etc/fstab"
+guard_boot
+[[ $(od -An -tx1 "$guard/vars/BootOrder-8be4df61-93ca-11d2-aa0d-00e098032b8c" | tr -d ' \n') == 0700000005000400020000000600 && -f $guard/rebooted ]] ||
+  fail "a root from before the switch puts Limine first and restarts" "$(od -An -tx1 "$guard/vars/BootOrder-8be4df61-93ca-11d2-aa0d-00e098032b8c" 2>&1)"
+printf 'UUID=1 / btrfs subvol=/@ 0 0\nUUID=1 /var/lib/omarchy/boot btrfs subvol=/@omarchy-boot 0 0\n' >"$guard/root/etc/fstab"
+guard_boot
+[[ ! -e $guard/rebooted && ! -e $guard/vars/BootOrder-8be4df61-93ca-11d2-aa0d-00e098032b8c ]] || fail "a root the image was built for boots"
+rmdir "$guard/root/usr/lib/modules/$(uname -r)"
+guard_boot
+[[ -f $guard/rebooted ]] || fail "a root without this kernel's modules goes back to Limine"
+rm "$guard/vars/Boot0005-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+guard_boot
+[[ ! -e $guard/rebooted ]] || fail "without Limine's entry nothing changes"
+pass "systemd-boot's image sends a root it wasn't built for back to Limine, and only then"

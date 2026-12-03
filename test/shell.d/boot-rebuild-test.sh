@@ -22,10 +22,11 @@ while (($#)); do
   case $1 in
   -k) kver=$2; shift ;;
   -g) out=$2; shift ;;
+  -A) added=$2; shift ;;
   esac
   shift
 done
-echo "mkinitcpio $kver" >>"$CALLS"
+echo "mkinitcpio $kver${added:+ +$added}" >>"$CALLS"
 printf 'built for %s\n' "$kver" >"$out"
 SH
 cat >"$test_tmp/bin/omarchy-boot-sync" <<'SH'
@@ -60,7 +61,7 @@ rebuild() {
     OMARCHY_BOOT_MKINITCPIO="$test_tmp/bin/mkinitcpio" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
     OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_REBUILD_LOCK="$test_tmp/rebuild.lock" \
     OMARCHY_PACMAN_LOCK="$test_tmp/pacman.lck" OMARCHY_PACMAN_LOCAL_DB="$test_tmp/pacman-local" \
-    bash "$ROOT/bin/omarchy-boot-rebuild" "$@" >"$test_tmp/out" 2>&1
+    OMARCHY_BOOT_GUARD="${OMARCHY_BOOT_GUARD:-$test_tmp/no-guard}" bash "$ROOT/bin/omarchy-boot-rebuild" "$@" >"$test_tmp/out" 2>&1
 }
 
 rebuild || fail "a rebuild runs" "$(cat "$test_tmp/out")"
@@ -113,6 +114,13 @@ pass "the pacman rebuild imports only the installed kernel after a downgrade"
 rebuild --pacman-install <<<"usr/lib/modules/6.1.0/vmlinuz" || fail "the pacman rebuild runs after a kernel removal" "$(cat "$test_tmp/out")"
 [[ $(<"$test_tmp/calls") == sync ]] || fail "a removed kernel only syncs the images" "$(cat "$test_tmp/calls")"
 pass "a transaction that only removed a kernel syncs the images"
+
+# While a switch keeps Limine as the fallback, systemd-boot's images carry the
+# hook that sends a root they weren't built for back to Limine.
+touch "$test_tmp/guard"
+OMARCHY_BOOT_GUARD=$test_tmp/guard rebuild linux-omarchy || fail "a rebuild with the guard installed runs" "$(cat "$test_tmp/out")"
+grep -qx "mkinitcpio 7.2.1 +omarchy-boot-guard" "$test_tmp/calls" || fail "the guard goes into systemd-boot's images" "$(cat "$test_tmp/calls")"
+pass "systemd-boot's images carry the switch's guard while it is installed"
 
 # omarchy-boot-switch install hands its --initramfs options to the rebuild.
 awk '

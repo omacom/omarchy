@@ -70,6 +70,7 @@ MACHINE_ID_FILE=${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}
 BOOT_ID_FILE=${OMARCHY_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}
 PACMAN_HOOKS_DIR=${OMARCHY_BOOT_PACMAN_HOOKS:-/etc/pacman.d/hooks}
 PACMAN_LOCK=${OMARCHY_PACMAN_LOCK:-/var/lib/pacman/db.lck}
+INITCPIO=${OMARCHY_BOOT_INITCPIO:-/etc/initcpio}
 SNAPSHOTS=/.snapshots
 
 die() {
@@ -724,15 +725,22 @@ limine_entry() {
 # Windows-first machine, so a trial that hangs comes back to Limine after a
 # reset. The trial entry goes last rather than nowhere: some firmware (#21261)
 # ignores BootNext for an entry that isn't in BootOrder.
-register_trial() {
-  local num route order
+# Limine's entry and Omarchy Boot's, found or made, before the images that
+# name them (see omarchy-boot-guard) are built.
+make_entries() {
+  local route num
   route=$(limine_route) ||
     die "The firmware refused a boot entry for Limine, or didn't keep it. Nothing that boots has changed; run omarchy-boot-switch revert to clean up."
   state_set limine_route "$route"
   num=$(loader_entry) ||
     die "The firmware refused a new boot entry, or didn't keep it. Nothing that boots has changed; run omarchy-boot-switch revert to clean up."
   state_set loader_entry "$num"
-  order=$(state_get boot_order)
+}
+
+register_trial() {
+  local num route order
+  make_entries
+  route=$(state_get limine_route) num=$(state_get loader_entry) order=$(state_get boot_order)
   set_order "$(join_order "$route" "$(without "$num" "$order")" "$num")" ||
     die "Nothing boots differently yet; run omarchy-boot-switch revert to clean up."
   efibootmgr --quiet --bootnext "$num" && [[ $(boot_next) == "$num" ]] ||
@@ -780,6 +788,13 @@ stage() {
   install_loader
   claim "${PACMAN_HOOKS_DIR:-/etc/pacman.d/hooks}/95-omarchy-boot-trial.hook"
   install -Dm644 "$BOOT_DEFAULTS/pacman/95-omarchy-boot-trial.hook" "${PACMAN_HOOKS_DIR:-/etc/pacman.d/hooks}/95-omarchy-boot-trial.hook"
+  # systemd-boot's images send a root they weren't built for back to Limine.
+  make_entries
+  local dir
+  for dir in hooks install; do
+    claim "$INITCPIO/$dir/omarchy-boot-guard"
+    install -Dm644 "$BOOT_DEFAULTS/initcpio/$dir/omarchy-boot-guard" "$INITCPIO/$dir/omarchy-boot-guard"
+  done
   omarchy-boot-rebuild || die "Building the boot images failed. Nothing that boots has changed; fix the error above and run omarchy-boot-switch again, or revert."
   omarchy-boot-sync verify || die "The boot images don't match the installed kernels."
   published_default >/dev/null ||
@@ -920,37 +935,13 @@ retire_limine() {
 
   if [[ -z $step ]]; then
     # What systemd-boot needs without Limine is checked while Limine is still
-    # there to go back to: an image for every installed kernel, the default
-    # published, and a snapshot with an entry of its own to roll back to.
+    # there to go back to: an image for every installed kernel, and the default
+    # published.
     omarchy-boot-sync verify >/dev/null && published_default >/dev/null ||
       die "systemd-boot's images aren't all published, so Limine stays. Run omarchy-boot-rebuild, then omarchy-boot-switch retire-limine again."
-    local number pin_image=""
-    number=$(state_get recovery_snapshot)
-    if [[ $number =~ ^[0-9]+$ && -d $SNAPSHOTS/$number/snapshot ]]; then
-      if [[ -f $SNAPSHOTS/$number/omarchy-boot-image ]]; then
-        pin_image=$(<"$SNAPSHOTS/$number/omarchy-boot-image")
-      fi
-      if [[ -z $pin_image || ! -d $STORE/images/$pin_image ]]; then
-        omarchy-boot-sync pin "$number" || number=""
-      fi
-    else
-      number=""
-    fi
-    if [[ -z $number ]]; then
-      number=$(snapper -c root create -c number -p -d "Switched to systemd-boot")
-      state_set recovery_snapshot "$number"
-      if [[ ! -f $SNAPSHOTS/$number/omarchy-boot-image ]]; then
-        omarchy-boot-sync pin "$number"
-      fi
-    fi
-    omarchy-boot-sync sync
-    grep -q "^snapshot-$number	" "$STORE/entries" ||
-      die "Snapshot $number has no boot entry, so Limine stays. Run omarchy-boot-switch retire-limine again."
   fi
 
   if [[ -z $step || $step == "packages-started" ]]; then
-    # Recorded before the transaction: once it has started, Limine may be
-    # gone, and revert must not run.
     [[ ! -e $PACMAN_LOCK ]] ||
       die "A package transaction holds pacman's lock ($PACMAN_LOCK). Let it finish (or, if nothing is running, remove the lock), then run omarchy-boot-switch retire-limine again."
     local package status=0
@@ -984,13 +975,43 @@ retire_limine() {
     if omarchy-pkg-present limine && LC_ALL=C pacman -Qi limine | grep -qx 'Required By *: None'; then
       pacman -R --noconfirm limine >/dev/null || true
     fi
-    rm -f "$hooks_dir/95-omarchy-boot-trial.hook" "$hooks_dir/99-omarchy-limine.hook"
+    rm -f "$hooks_dir/95-omarchy-boot-trial.hook" "$hooks_dir/99-omarchy-limine.hook" \
+      "$INITCPIO/hooks/omarchy-boot-guard" "$INITCPIO/install/omarchy-boot-guard"
     state_set backend systemd-boot
     state_set final_step packages
     step=packages
   fi
 
-  if [[ $step == "packages" || $step == "snapshot" ]]; then
+  if [[ $step == "packages" ]]; then
+    # A rollback point taken with omarchy-boot-systemd installed, so restoring
+    # it keeps systemd-boot's snapshot entries coming.
+    local number pin_image=""
+    number=$(state_get recovery_snapshot)
+    if [[ $number =~ ^[0-9]+$ && -d $SNAPSHOTS/$number/snapshot ]]; then
+      if [[ -f $SNAPSHOTS/$number/omarchy-boot-image ]]; then
+        pin_image=$(<"$SNAPSHOTS/$number/omarchy-boot-image")
+      fi
+      if [[ -z $pin_image || ! -d $STORE/images/$pin_image ]]; then
+        omarchy-boot-sync pin "$number" || number=""
+      fi
+    else
+      number=""
+    fi
+    if [[ -z $number ]]; then
+      number=$(snapper -c root create -c number -p -d "Switched to systemd-boot")
+      state_set recovery_snapshot "$number"
+      if [[ ! -f $SNAPSHOTS/$number/omarchy-boot-image ]]; then
+        omarchy-boot-sync pin "$number"
+      fi
+    fi
+    omarchy-boot-sync sync
+    grep -q "^snapshot-$number	" "$STORE/entries" ||
+      die "Snapshot $number has no boot entry yet. Run omarchy-boot-switch retire-limine again to finish."
+    state_set final_step snapshot
+    step=snapshot
+  fi
+
+  if [[ $step == "snapshot" ]]; then
     remove_limine_files
     state_set final_step esp
   fi

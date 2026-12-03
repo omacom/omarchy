@@ -31,6 +31,9 @@ PREBUILT_MARKER=$STORE/prebuilt-initramfs
 REBUILD_LOCK=${OMARCHY_BOOT_REBUILD_LOCK:-/run/omarchy-boot-rebuild.lock}
 PACMAN_LOCK=${OMARCHY_PACMAN_LOCK:-/var/lib/pacman/db.lck}
 PACMAN_LOCAL_DB=${OMARCHY_PACMAN_LOCAL_DB:-/var/lib/pacman/local}
+# A switch that keeps Limine as the fallback installs this hook; only
+# systemd-boot's images carry it (see omarchy-boot-switch).
+GUARD=${OMARCHY_BOOT_GUARD:-/etc/initcpio/install/omarchy-boot-guard}
 DEFER_ON_PACMAN=0
 declare -A PREBUILT=()
 
@@ -122,7 +125,9 @@ rebuild_systemd_boot() {
       built=1
     else
       initramfs=$(mktemp --suffix=.img)
-      if "$MKINITCPIO" -k "$kver" -g "$initramfs"; then
+      local -a guard=()
+      [[ ! -f $GUARD ]] || guard=(-A omarchy-boot-guard)
+      if "$MKINITCPIO" -k "$kver" -g "$initramfs" "${guard[@]}"; then
         if ((DEFER_ON_PACMAN)) && [[ -e $PACMAN_LOCK || $(pacman_db_stamp) != "$db_before" ]]; then
           deferred=1
           rm -f "$initramfs"

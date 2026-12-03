@@ -1,0 +1,29 @@
+#!/usr/bin/ash
+# shellcheck shell=dash
+
+# In systemd-boot's images while a switch keeps Limine as the fallback
+# (omarchy-boot-rebuild adds it to them alone). A root these images weren't
+# built for, one Limine restored from a snapshot taken before the switch or on
+# another kernel, goes back to Limine: Limine's own entry goes first in the boot
+# order, so this and every later boot start Limine, and the machine restarts.
+# Without Limine's entry, as once it is retired, nothing changes.
+run_latehook() {
+  local root=${OMARCHY_GUARD_ROOT:-/new_root} vars=${OMARCHY_GUARD_EFIVARS:-/sys/firmware/efi/efivars}
+  local guid=8be4df61-93ca-11d2-aa0d-00e098032b8c bytes='\007\000\000\000' n v
+  [ -f "${OMARCHY_GUARD_CONF:-/omarchy-boot-guard}" ] || return 0
+  . "${OMARCHY_GUARD_CONF:-/omarchy-boot-guard}"
+  if grep -q '[[:space:]]/var/lib/omarchy/boot[[:space:]]' "$root/etc/fstab" 2>/dev/null &&
+    [ -d "$root/usr/lib/modules/$(uname -r)" ]; then
+    return 0
+  fi
+  mountpoint -q "$vars" || mount -t efivarfs efivarfs "$vars" 2>/dev/null
+  [ -e "$vars/Boot$ROUTE-$guid" ] || return 0
+  for n in $ORDER; do
+    v=$((0x$n))
+    bytes="$bytes$(printf '\\%03o\\%03o' $((v & 255)) $((v >> 8)))"
+  done
+  # shellcheck disable=SC2059 # the octal escapes are the variable's bytes
+  printf "$bytes" >"$vars/BootOrder-$guid" || return 0
+  echo "This system wasn't built for systemd-boot's image; starting Limine instead."
+  reboot -f
+}
