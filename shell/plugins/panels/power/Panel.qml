@@ -21,8 +21,8 @@ Panel {
   property string focusRow: "profile"
   property string chargeLimitError: ""
   property bool cursorActive: false
-  readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
-    ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
+  readonly property var batteryService: root.effectiveShell && typeof root.effectiveShell.firstPartyServiceFor === "function"
+    ? root.effectiveShell.firstPartyServiceFor("omarchy.battery") : null
   readonly property bool showPercentage: setting("showPercentage", false) === true
   // With the percentage shown the button paints a text block wider than an
   // icon, so the open-panel mark takes the painted width instead of the
@@ -133,7 +133,7 @@ Panel {
   }
 
   readonly property color batteryFillColor: {
-    return root.bar ? root.bar.foreground : Commons.Color.foreground
+    return root.bar ? root.panelForeground : Commons.Color.foreground
   }
 
   // Cute agent-flavored phrases shown in the hero status line, rotated on a
@@ -306,7 +306,8 @@ Panel {
 
   function togglePercentage() {
     root.settings = Object.assign({}, root.settings, { showPercentage: !root.showPercentage })
-    if (root.bar && root.bar.shell) root.bar.shell.updateEntryInline(root.moduleName, root.settings)
+    if (root.effectiveShell && typeof root.effectiveShell.updateEntryInline === "function")
+      root.effectiveShell.updateEntryInline(root.moduleName, root.settings)
   }
 
   ShellIpc {
@@ -454,6 +455,7 @@ Panel {
 
   BarIconButton {
     id: button
+    visible: root.hasBar
     anchors.fill: parent
     bar: root.bar
     text: root.batteryIcon()
@@ -468,7 +470,7 @@ Panel {
 
   KeyboardPanel {
     id: panel
-    anchorItem: button
+    anchorItem: root.hasBar ? button : null
     owner: root
     bar: root.bar
     open: root.opened && root.batteryPresent
@@ -505,8 +507,8 @@ Panel {
             id: heroIcon
             textFormat: Text.PlainText
             text: root.batteryIcon()
-            color: root.bar.foreground
-            font.family: root.bar.fontFamily
+            color: root.panelForeground
+            font.family: root.panelFontFamily
             font.pixelSize: Style.font.display
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
@@ -526,8 +528,8 @@ Panel {
             Text {
               text: Commons.I18n.t("power.battery")
               textFormat: Text.PlainText
-              color: root.bar.foreground
-              font.family: root.bar.fontFamily
+              color: root.panelForeground
+              font.family: root.panelFontFamily
               font.pixelSize: Style.font.title
               font.bold: true
               elide: Text.ElideRight
@@ -538,8 +540,8 @@ Panel {
               id: heroStatus
               textFormat: Text.PlainText
               text: root.heroStatusText.toUpperCase()
-              color: Qt.darker(root.bar.foreground, 1.4)
-              font.family: root.bar.fontFamily
+              color: Qt.darker(root.panelForeground, 1.4)
+              font.family: root.panelFontFamily
               font.pixelSize: Style.font.caption
               font.bold: true
               font.letterSpacing: 1.2
@@ -553,8 +555,8 @@ Panel {
             textFormat: Text.PlainText
             text: root.reading(root.batteryInfo.percentage)
               || (root.batteryPresent ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : "—")
-            color: root.bar.foreground
-            font.family: root.bar.fontFamily
+            color: root.panelForeground
+            font.family: root.panelFontFamily
             font.pixelSize: Style.font.displayLarge
             font.bold: true
             anchors.right: parent.right
@@ -576,7 +578,7 @@ Panel {
             anchors.verticalCenter: parent.verticalCenter
             height: Style.space(8)
             radius: height / 2
-            color: Qt.rgba(root.bar.foreground.r, root.bar.foreground.g, root.bar.foreground.b, 0.12)
+            color: Qt.rgba(root.panelForeground.r, root.panelForeground.g, root.panelForeground.b, 0.12)
           }
 
           Rectangle {
@@ -609,7 +611,7 @@ Panel {
             radius: 1
             x: Math.round(barTrack.width * (LayoutMirroring.enabled ? 1 - root.chargeLimitFraction : root.chargeLimitFraction)) - width / 2
             anchors.verticalCenter: barTrack.verticalCenter
-            color: root.bar.foreground
+            color: root.panelForeground
             opacity: root.chargeLimitFraction > 0 && root.activeChargeLimit === "on" ? 0.65 : 0
 
             Behavior on opacity { NumberAnimation { duration: Style.duration(160) } }
@@ -662,7 +664,7 @@ Panel {
                   id: sleepPair
                   label: Commons.I18n.t("power.lastSleep")
                   value: root.sleepShort
-                  valueColor: root.sleepLowS0ix ? Commons.Color.warning : root.bar.foreground
+                  valueColor: root.sleepLowS0ix ? Commons.Color.warning : root.panelForeground
                 }
 
                 MouseArea {
@@ -674,7 +676,7 @@ Panel {
                 PanelToolTip {
                   visible: root.sleepTooltip !== "" && sleepMouse.containsMouse
                   text: root.sleepTooltip
-                  fontFamily: root.bar.fontFamily
+                  fontFamily: root.panelFontFamily
                 }
               }
             }
@@ -690,7 +692,7 @@ Panel {
               text: "󰀦"
               textFormat: Text.PlainText
               color: Commons.Color.warning
-              font.family: root.bar.fontFamily
+              font.family: root.panelFontFamily
               font.pixelSize: Style.font.caption
               anchors.verticalCenter: parent.verticalCenter
             }
@@ -699,7 +701,7 @@ Panel {
               text: Commons.I18n.t("power.shallowSleep").arg(root.reading(root.batteryInfo.sleep_s0ix))
               textFormat: Text.PlainText
               color: Commons.Color.warning
-              font.family: root.bar.fontFamily
+              font.family: root.panelFontFamily
               font.pixelSize: Style.font.caption
               elide: Text.ElideRight
               width: parent.width - s0ixWarnIcon.implicitWidth - parent.spacing
@@ -710,7 +712,7 @@ Panel {
 
         // ---------- Last 24 hours: level, external power, screen-on time ----------
         PanelSeparator {
-          foreground: root.bar.foreground
+          foreground: root.panelForeground
         }
 
         Column {
@@ -724,8 +726,8 @@ Panel {
 
           PanelSectionHeader {
             text: Commons.I18n.t("power.batteryHistory")
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
+            foreground: root.panelForeground
+            fontFamily: root.panelFontFamily
           }
 
           // One column per hour, oldest first in every language: the level as
@@ -759,7 +761,7 @@ Panel {
                   width: parent.width + 2
                   height: parent.height + Style.space(4)
                   radius: Style.space(2)
-                  color: Qt.rgba(root.bar.foreground.r, root.bar.foreground.g, root.bar.foreground.b, 0.14)
+                  color: Qt.rgba(root.panelForeground.r, root.panelForeground.g, root.panelForeground.b, 0.14)
                 }
 
                 Rectangle {
@@ -768,7 +770,7 @@ Panel {
                   height: Math.max(1, Math.round(usageChart.levelHeight * hourColumn.modelData.level / 100))
                   y: usageChart.levelHeight - height
                   radius: 1
-                  color: root.bar.foreground
+                  color: root.panelForeground
                   opacity: hourColumn.modelData.measured ? 0.9 : 0.3
                 }
 
@@ -776,12 +778,12 @@ Panel {
                   y: usageChart.implicitHeight - height
                   width: parent.width
                   height: usageChart.stripHeight
-                  color: Qt.rgba(root.bar.foreground.r, root.bar.foreground.g, root.bar.foreground.b, 0.12)
+                  color: Qt.rgba(root.panelForeground.r, root.panelForeground.g, root.panelForeground.b, 0.12)
 
                   Rectangle {
                     width: Math.round(parent.width * hourColumn.modelData.plugged / 3600)
                     height: parent.height
-                    color: Style.selectedStateColor(root.bar.foreground, Commons.Color.accent)
+                    color: Style.selectedStateColor(root.panelForeground, Commons.Color.accent)
                   }
                 }
               }
@@ -797,7 +799,7 @@ Panel {
             PanelToolTip {
               visible: usageSection.hovered !== null
               delay: 0
-              fontFamily: root.bar.fontFamily
+              fontFamily: root.panelFontFamily
               x: Math.max(0, Math.min(usageChart.width - width, (usageSection.hoveredIndex + 0.5) * usageChart.slot - width / 2))
               y: -height - Style.space(6)
               text: {
@@ -835,7 +837,7 @@ Panel {
         // ---------- Battery saver: charge limit toggle (+ contextual one-time top-up) ----------
         PanelSeparator {
           visible: root.chargeLimitSupported
-          foreground: root.bar.foreground
+          foreground: root.panelForeground
         }
 
         Column {
@@ -845,8 +847,8 @@ Panel {
 
           PanelSectionHeader {
             text: Commons.I18n.t("power.batterySaver")
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
+            foreground: root.panelForeground
+            fontFamily: root.panelFontFamily
           }
 
           // The two switches sit as close as the battery stats lines above.
@@ -874,7 +876,7 @@ Panel {
                 trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
                 cursorPad: Style.space(3)
                 hasCursor: root.cursorActive && root.focusRow === "limit"
-                foreground: root.bar.foreground
+                foreground: root.panelForeground
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 onHovered: function(h) {
@@ -931,7 +933,7 @@ Panel {
                   trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
                   cursorPad: Style.space(3)
                   hasCursor: root.cursorActive && root.focusRow === "topup"
-                  foreground: root.bar.foreground
+                  foreground: root.panelForeground
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
                 }
@@ -957,7 +959,7 @@ Panel {
             text: root.chargeLimitError
             textFormat: Text.PlainText
             color: Commons.Color.urgent
-            font.family: root.bar.fontFamily
+            font.family: root.panelFontFamily
             font.pixelSize: Style.font.caption
             elide: Text.ElideRight
             width: parent.width
@@ -966,7 +968,7 @@ Panel {
 
         // ---------- Power profile picker ----------
         PanelSeparator {
-          foreground: root.bar.foreground
+          foreground: root.panelForeground
         }
 
         Column {
@@ -975,8 +977,8 @@ Panel {
 
           PanelSectionHeader {
             text: Commons.I18n.t("power.powerProfile")
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
+            foreground: root.panelForeground
+            fontFamily: root.panelFontFamily
           }
 
           Row {
@@ -998,8 +1000,8 @@ Panel {
                 iconSize: Style.font.title
                 text: Model.profileLabel(modelData, Commons.I18n.t)
                 fontSize: Style.font.bodySmall
-                foreground: root.bar.foreground
-                fontFamily: root.bar.fontFamily
+                foreground: root.panelForeground
+                fontFamily: root.panelFontFamily
                 horizontalPadding: Style.spacing.controlPaddingX
                 verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
                 bordered: true
@@ -1024,7 +1026,7 @@ Panel {
   component InfoPair: Row {
     property string label: ""
     property string value: ""
-    property color valueColor: root.bar.foreground
+    property color valueColor: root.panelForeground
 
     width: parent.width
     spacing: Style.space(8)
@@ -1036,16 +1038,16 @@ Panel {
 
   component InfoLabel: Text {
     textFormat: Text.PlainText
-    color: root.bar.foreground
+    color: root.panelForeground
     opacity: 0.6
-    font.family: root.bar.fontFamily
+    font.family: root.panelFontFamily
     font.pixelSize: Style.font.bodySmall
   }
 
   component InfoValue: Text {
     textFormat: Text.PlainText
-    color: root.bar.foreground
-    font.family: root.bar.fontFamily
+    color: root.panelForeground
+    font.family: root.panelFontFamily
     font.pixelSize: Style.font.bodySmall
   }
 }

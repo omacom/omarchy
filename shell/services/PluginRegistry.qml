@@ -771,8 +771,9 @@ QtObject {
     scanning = true
     registry.rescanQueued = false
     // $0 = first-party dir, $1 = third-party dir. Some bash versions need the explicit -- separator.
-    // First-party plugins may be grouped one level deeper, e.g. panels/audio
-    // or services/battery.
+    // First-party plugins may be grouped up to two levels deeper, e.g.
+    // panels/audio, services/battery, or grouped/panels/compact. Shared `common/`
+    // helper directories are excluded from manifest scanning.
     // First-party bar widgets can also carry sibling manifests such as
     // widgets/Clock.manifest.json so multiple widgets can live in one source
     // directory without wrapper folders.
@@ -793,7 +794,7 @@ QtObject {
       + "}; "
       + "scan_firstparty() { local dir=\"$1\"; "
       + "  [[ -d $dir ]] || return 0; "
-      + "  while IFS= read -r -d '' manifest; do emit_manifest firstparty \"$manifest\"; done < <(find \"$dir\" -mindepth 2 -maxdepth 3 -type f \\( -name manifest.json -o -name '*.manifest.json' \\) -print0 | sort -z); "
+      + "  while IFS= read -r -d '' manifest; do emit_manifest firstparty \"$manifest\"; done < <(find \"$dir\" -mindepth 2 -maxdepth 4 -not -path '*/common/*' -type f \\( -name manifest.json -o -name '*.manifest.json' \\) -print0 | sort -z); "
       + "}; "
       + "scan_thirdparty() { local dir=\"$1\"; "
       + "  [[ -d $dir ]] || return 0; "

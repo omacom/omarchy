@@ -7,10 +7,12 @@
   "license": "MIT",
   "description": "Dropbox status, storage usage, login, and recent synced files in the Omarchy bar.",
   "kinds": [
-    "bar-widget"
+    "bar-widget",
+    "panel"
   ],
   "entryPoints": {
-    "barWidget": "Panel.qml"
+    "barWidget": "Panel.qml",
+    "panel": "Panel.qml"
   },
   "barWidget": {
     "displayName": "Dropbox",
