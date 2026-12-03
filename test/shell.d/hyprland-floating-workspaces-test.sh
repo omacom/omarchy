@@ -767,7 +767,9 @@ pass "titlebars follow the theme when XDG_STATE_HOME points elsewhere"
 
 # A floating window dropped with its titlebar out of reach is brought back
 # below the top bar, when Appearance > Windows > Titlebar Snap is on.
-OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "a floating window dropped under the top bar keeps its titlebar in reach"
+mkdir -p "$runtime_dir/hypr/test-instance"
+OMARCHY_PATH="$ROOT" XDG_RUNTIME_DIR="$runtime_dir" HYPRLAND_INSTANCE_SIGNATURE=test-instance \
+  lua - <<'LUA' || fail "a floating window dropped under the top bar keeps its titlebar in reach"
 local handlers, binds, timers, dispatched = {}, {}, {}, {}
 local active, cursor = nil, { x = 0, y = 0 }
 local opened = {}
@@ -1087,6 +1089,27 @@ maximize(first); settle_fullscreen(first)
 first.fullscreen = 0; settle_fullscreen(first)
 assert(first.size.x == 870 and first.size.y == 522 and first.at.x == 400,
   "a window maximized over twice gets back the size it had before the first time")
+
+-- A reload starts this module afresh while the window behind keeps its full
+-- size and mark, so it still gets its own size back afterwards.
+local kept, front = window(300, { address = "0xd" }), window(500, { address = "0xe" })
+workspace_windows = { kept, front }
+opened[kept.address] = kept
+kept.at = { x = 400, y = 300 }; kept.size = { x = 870, y = 522 }
+maximize(kept); settle_fullscreen(kept)
+maximize(front); kept.fullscreen = 0; kept.at = { x = 400, y = 300 }; kept.size = { x = 870, y = 522 }
+settle_fullscreen(front)
+assert(behind(kept), "kept at full size behind before the reload")
+package.loaded["default.hypr.floating-bounds"] = nil
+bounds = require("default.hypr.floating-bounds")
+bounds.keep_title_bar = true
+bounds.drop_maximize = true
+front.fullscreen = 0; settle_fullscreen(front)
+maximize(kept); settle_fullscreen(kept)
+kept.fullscreen = 0; kept.at = { x = 12, y = 58 }; kept.size = { x = 1896, y = 1000 }
+settle_fullscreen(kept)
+assert(kept.size.x == 870 and kept.size.y == 522 and kept.at.x == 400 and kept.at.y == 300,
+  "a window kept behind across a reload still gets back the size it had before")
 
 -- With Drag Maximize off, nothing would clear the marks, so a load without it
 -- clears them and has the dock read its windows again.

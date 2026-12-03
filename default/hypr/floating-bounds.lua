@@ -26,10 +26,6 @@ local SELF_FRAMED_TAG = "omarchy-self-framed"
 -- resized or maximized itself.
 local BEHIND_TAG = require("default.hypr.floating-marks").behind
 
--- The size a window kept at full size behind a maximized one had before, by
--- address, for when it is maximized and restored itself.
-local own_sizes = {}
-
 -- A tag a window rule adds is reported with a trailing "*".
 local function tagged(window, name)
   for _, tag in ipairs(window.tags or {}) do
@@ -40,6 +36,62 @@ local function tagged(window, name)
 
   return false
 end
+
+-- The size a window kept at full size behind a maximized one had before, by
+-- address, for when it is maximized and restored itself. A reload starts this
+-- file afresh while the window keeps its full size and tag, so the sizes are
+-- also kept beside the Hyprland instance, whose window addresses they are.
+local own_sizes = {}
+
+local function own_sizes_path()
+  local runtime = os.getenv("XDG_RUNTIME_DIR")
+  local signature = os.getenv("HYPRLAND_INSTANCE_SIGNATURE")
+  if not runtime or runtime == "" or not signature or signature == "" then
+    return nil
+  end
+
+  return runtime .. "/hypr/" .. signature .. "/omarchy-own-sizes"
+end
+
+local function save_own_sizes()
+  local path = own_sizes_path()
+  local file = path and io.open(path, "w")
+  if not file then
+    return
+  end
+
+  for address, box in pairs(own_sizes) do
+    file:write(string.format("%s %d %d %d %d\n", address, math.floor(box.x), math.floor(box.y), math.floor(box.width), math.floor(box.height)))
+  end
+  file:close()
+end
+
+local function set_own_size(address, box)
+  if own_sizes[address] ~= box then
+    own_sizes[address] = box
+    save_own_sizes()
+  end
+end
+
+-- Only the windows still kept behind, as they were before the reload.
+local function load_own_sizes()
+  local path = own_sizes_path()
+  local file = path and io.open(path, "r")
+  if not file then
+    return
+  end
+
+  for line in file:lines() do
+    local address, x, y, width, height = line:match("^(%S+) (%-?%d+) (%-?%d+) (%d+) (%d+)$")
+    local window = address and hl.get_window("address:" .. address)
+    if window and tagged(window, BEHIND_TAG) then
+      own_sizes[address] = { x = tonumber(x), y = tonumber(y), width = tonumber(width), height = tonumber(height) }
+    end
+  end
+  file:close()
+end
+
+load_own_sizes()
 
 local function set_behind(window, on)
   hl.dispatch(hl.dsp.window.tag({ tag = (on and "+" or "-") .. BEHIND_TAG, window = window }))
@@ -175,7 +227,7 @@ local function check()
   -- before is no longer the one to go back to.
   if (moved or resized) and tagged(window, BEHIND_TAG) then
     set_behind(window, false)
-    own_sizes[window.address] = nil
+    set_own_size(window.address, nil)
   end
   local cursor = hl.get_cursor_pos()
   if not moved or resized or not cursor or not pointer_on(window, cursor) then
@@ -323,12 +375,12 @@ local function track_maximized(workspace_id)
         local drop = lowest and math.max(0, lowest - was.y) or 0
         -- Handed over again, it is at the full size it was given last time:
         -- the size from before the first hand-over is still the one to keep.
-        own_sizes[window.address] = own_sizes[window.address] or box_of(window)
+        set_own_size(window.address, own_sizes[window.address] or box_of(window))
         place(window, { x = was.x, y = was.y + drop, width = was.width, height = was.height - drop })
         set_behind(window, true)
       elseif own_sizes[window.address] then
         place(window, own_sizes[window.address])
-        own_sizes[window.address] = nil
+        set_own_size(window.address, nil)
       end
     end
   end
