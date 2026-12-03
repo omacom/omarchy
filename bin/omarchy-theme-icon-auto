@@ -75,6 +75,32 @@ find_icon() {
     fi
   done
 
+  # A generic icon from an icon theme, such as preferences-system: its
+  # scalable drawing, else its largest raster, from any theme but the high
+  # contrast one and never a symbolic outline.
+  best=""
+  best_size=0
+  for file in /usr/share/icons/*/scalable/*/"$name".svg /usr/share/icons/*/*/*/"$name".png; do
+    [[ -f $file && $file != */HighContrast/* && $file != *-symbolic* ]] || continue
+    if [[ $file == *.svg ]]; then
+      printf '%s\n' "$file"
+      return 0
+    fi
+    size=${file%/*/*}
+    size=${size##*/}
+    size=${size%%x*}
+    size=${size%%@*}
+    [[ $size =~ ^[0-9]+$ ]] || continue
+    if (( size > best_size )); then
+      best=$file
+      best_size=$size
+    fi
+  done
+  if [[ -n $best ]]; then
+    printf '%s\n' "$best"
+    return 0
+  fi
+
   return 1
 }
 

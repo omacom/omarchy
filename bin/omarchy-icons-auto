@@ -86,9 +86,9 @@ mkdir -p "$AUTO"
 exec 8>"$AUTO/.lock"
 flock 8
 
-# The icon names of the apps a launcher lists: the Icon= of every desktop
-# entry that isn't hidden, as a name and not a path, which no set can draw.
-icon_names() {
+# The Icon= of every desktop entry a launcher lists, as a name, or as a path
+# to an SVG or PNG for an app that names its icon by its file.
+icon_entries() {
   local dir dirs=()
   local IFS=:
   for dir in ${XDG_DATA_HOME:-$HOME/.local/share} ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
@@ -104,7 +104,16 @@ icon_names() {
       /^Icon=/ { icon = substr($0, 6) }
       /^(NoDisplay|Hidden)=true/ { hidden = 1 }
       END { if (icon != "" && !hidden) print icon }
-    ' | grep -v '/' | LC_ALL=C grep -E '^[A-Za-z0-9_][A-Za-z0-9._+-]*$' | sort -u
+    ' | LC_ALL=C grep -E '^([A-Za-z0-9_][A-Za-z0-9._+-]*|/[^[:cntrl:]]*\.(svg|png))$' | sort -u
+}
+
+# The name an icon given as a path is drawn under, which the shell works out
+# the same way to find it: omarchy-path and the path, every run of other
+# characters a dash.
+path_name() {
+  local name
+  name=$(LC_ALL=C sed -E 's/[^A-Za-z0-9]+/-/g; s/-$//' <<<"$1")
+  printf 'omarchy-path%s\n' "$name"
 }
 
 # What the set draws itself, built-in or the user's, the user's drawing over
@@ -156,6 +165,25 @@ set_drawing() {
 changed=false
 declare -A wanted=()
 while read -r name; do
+  # An icon given as a path is the app's own file, drawn under a name of its
+  # own that nothing else uses, so there is nothing to move aside.
+  if [[ $name == /* ]]; then
+    path=$name
+    name=$(path_name "$path")
+    [[ -f $path && $path != "$HOME/.local/state/omarchy/"* ]] || continue
+    stamp="$DRAWING $path $(stat -Lc '%s %Y' -- "$path" 2>/dev/null)"
+    if [[ -f $AUTO/$name.svg.tpl && $(cat "$AUTO/$name.source" 2>/dev/null) == "$stamp" ]]; then
+      wanted[$name]=1
+      continue
+    fi
+    if omarchy-theme-icon-auto --source "$path" "$name" "$AUTO/$name.svg.tpl"; then
+      printf '%s\n' "$stamp" >"$AUTO/$name.source"
+      wanted[$name]=1
+      changed=true
+    fi
+    continue
+  fi
+
   if [[ -n ${in_set[$name]:-} ]]; then
     icon=${in_set[$name]}
     [[ $ALL == "true" && $icon != "$USER_SET"/* ]] || continue
@@ -203,7 +231,7 @@ while read -r name; do
   elif [[ $moved == "true" ]]; then
     restore "$name"
   fi
-done < <(icon_names)
+done < <(icon_entries)
 
 # An app that's gone, or that the set now draws itself, with its own icon put
 # back if it was moved aside.

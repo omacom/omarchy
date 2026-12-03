@@ -360,6 +360,17 @@ rsvg-convert -w 512 -h 512 "$logo" -o "$test_tmp/logo.png"
 pixel() { magick "$test_tmp/logo.png" -format "#%[hex:p{$1,$2}]" info: | cut -c1-7 | tr 'A-F' 'a-f'; }
 [[ $(pixel 256 94) == "${main,,}" && $(pixel 256 256) == "${accent,,}" ]] || fail "a logo's largest color takes the main color and the other the accent"
 [[ ! -e $home/.local/state/omarchy/icons-auto/omawrite.svg.tpl ]] || fail "an app the set draws keeps the set's drawing"
+
+# An app that names its icon by its file is drawn under a name made from the
+# path, the one the shell looks for.
+cp "$logo" "$test_tmp/own-icon.svg"
+printf '[Desktop Entry]\nName=File Icon\nIcon=%s\n' "$test_tmp/own-icon.svg" >"$appdata/applications/file-icon.desktop"
+auto icons-auto
+path_icon="omarchy-path$(sed -E 's/[^A-Za-z0-9]+/-/g; s/-$//' <<<"$test_tmp/own-icon.svg")"
+[[ $(<"$state/icons/$path_icon.svg") == *"Drawn by omarchy-theme-icon-auto"* && -L $apps/$path_icon.svg ]] || fail "an app whose icon is a file is drawn in the theme's colors under a name from its path"
+rm "$appdata/applications/file-icon.desktop"
+auto icons-auto
+[[ ! -e $state/icons/$path_icon.svg ]] || fail "the drawing of an app's icon file goes with the app"
 [[ $(readlink "$apps/omarchy-test-own.svg") == "$state/icons/omarchy-test-own.svg" ]] || fail "an app that installed its only icon in the user's dir is drawn too"
 auto icons-set Original
 [[ ! -e $logo && ! -L $apps/omarchy-test-logo.svg ]] || fail "the Original set shows the app's own icon"

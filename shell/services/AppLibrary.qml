@@ -82,6 +82,12 @@ Item {
     return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) })
   }
 
+  // An app that names its icon by its file has it drawn in the theme's colors
+  // under this name (omarchy-icons-auto), found here like any other icon.
+  function pathIconName(path) {
+    return ("omarchy-path" + String(path).replace(/[^A-Za-z0-9]+/g, "-")).replace(/-$/, "")
+  }
+
   function iconSource(icon) {
     var revision = root.themeRevision
     function indexedUrl(name) {
@@ -92,7 +98,7 @@ Item {
       var value = String(name || "")
       if (value.length === 0) return ""
       if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0) return value
-      if (value.charAt(0) === "/") return Util.fileUrl(value)
+      if (value.charAt(0) === "/") return indexedUrl(root.pathIconName(value)) || Util.fileUrl(value)
       // Prefer the context-limited app/device index. An unconstrained themed
       // lookup can resolve an app name such as "zoom" to an action icon instead.
       var found = indexedUrl(value)
