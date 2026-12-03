@@ -1508,6 +1508,6 @@
   },
   "system.tiny": {
     "label": "Перезагрузка в Tiny",
-    "description": "Только Hyprland с терминалом, если мало памяти или как запасной вход. При сне ничего не блокируется. До omarchy system reboot tiny off"
+    "description": "Только Hyprland — при малом объёме памяти или как запасной способ входа. При засыпании ничего не блокируется. До omarchy system tiny off"
   }
 }

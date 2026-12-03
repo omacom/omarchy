@@ -56,7 +56,7 @@
   },
   "system.tiny": {
     "label": "Reboot into Tiny",
-    "description": "Hyprland alone with a terminal, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system reboot tiny off"
+    "description": "Hyprland alone, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system tiny off"
   },
   "system.shutdown": {
     "label": "Shutdown"

@@ -3,7 +3,7 @@
 # omarchy:summary=Restart the Omarchy shell
 # omarchy:examples=omarchy restart shell
 
-# Tiny runs no shell (omarchy-system-reboot-tiny), so there is nothing to
+# Tiny runs no shell (omarchy-system-tiny), so there is nothing to
 # restart, and starting one would undo Tiny. Its runtime marker, unlike
 # OMARCHY_TINY, is seen from ssh too.
 if [[ -f ${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-tiny ]]; then

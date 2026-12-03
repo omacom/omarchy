@@ -1508,6 +1508,6 @@
   },
   "system.tiny": {
     "label": "Mulai Ulang ke Tiny",
-    "description": "Hyprland saja dengan terminal, untuk memori terbatas atau sebagai jalan masuk kembali. Tidak terkunci saat tidur. Sampai omarchy system reboot tiny off"
+    "description": "Hyprland saja, untuk memori kecil atau sebagai jalan masuk kembali. Tidak ada penguncian saat tidur. Sampai omarchy system tiny off"
   }
 }

@@ -1,9 +1,9 @@
 #!/bin/bash
 
-# omarchy:summary=Reboot into Tiny: Hyprland alone, for a machine with little memory or one job to give it to
-# omarchy:args=[off | status]
-# omarchy:subcommand=  — Reboot into Tiny, which lasts until off
-# omarchy:subcommand=off — Back to the desktop: reboots out of Tiny
+# omarchy:summary=Switch between Tiny (Hyprland alone) and the full desktop
+# omarchy:args=[on | off | status]
+# omarchy:subcommand=on — Enable Tiny and reboot into it, lasting until off
+# omarchy:subcommand=off — Back to the desktop: disable Tiny and reboot
 # omarchy:subcommand=status — Say whether this session is Tiny, and whether the next one will be
 
 # Tiny is Hyprland alone, for a machine with little memory (a 2 GB laptop, a
@@ -13,7 +13,7 @@
 # tiny background shows the logo and TINY, a tiny status bar shows the
 # workspaces, clock and battery, and a tiny launcher on Super+Space opens apps
 # and reboots or shuts down.
-# It lasts until `omarchy system reboot tiny off`.
+# It lasts until `omarchy system tiny off`.
 #
 # The shell is also the lock screen, the idle timer, the notification server,
 # the polkit agent and the panels (Wi-Fi, Bluetooth, the theme picker). So in
@@ -43,7 +43,7 @@ runtime=$runtime_dir/omarchy-tiny
 cmdline=${OMARCHY_TINY_CMDLINE:-/proc/cmdline}
 
 usage() {
-  echo "Usage: omarchy-system-reboot-tiny [off | status]" >&2
+  echo "Usage: omarchy-system-tiny [on | off | status]" >&2
   exit 2
 }
 
@@ -103,8 +103,12 @@ stop_services() {
   sudo -n /usr/bin/systemctl stop bluetooth.service 2>/dev/null || true
 }
 
-case ${1:-} in
-"")
+if (( $# > 1 )); then
+  usage
+fi
+
+case ${1:-status} in
+on)
   if ! { mkdir -p "$state" && touch "$armed"; }; then
     echo "Couldn't turn Tiny on, so not rebooting" >&2
     exit 1
@@ -130,7 +134,7 @@ status)
     echo "This session is the desktop"
   fi
   if [[ -f $armed ]]; then
-    echo "Every login is Tiny until: omarchy system reboot tiny off"
+    echo "Every login is Tiny until: omarchy system tiny off"
   fi
   ;;
 take)
