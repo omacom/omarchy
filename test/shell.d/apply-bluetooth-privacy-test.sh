@@ -66,6 +66,11 @@ MOCK_STARTED=$(LC_ALL=C date -u -d '-1 hour' '+%a %Y-%m-%d %H:%M:%S.%6N UTC') ru
 [[ -f $restarts ]] || fail "a later run restarts a daemon that started before the change"
 MOCK_STARTED=$(LC_ALL=C date -u -d '+1 hour' '+%a %Y-%m-%d %H:%M:%S.%6N UTC') run_with $'[General]\nPrivacy = device\n'
 [[ ! -f $restarts ]] || fail "nothing restarts once the daemon has read the change"
+printf '[General]\nPrivacy = device\n' >"$conf"
+touch -d '@1700000000.800000' "$conf"
+rm -f "$restarts"
+MOCK_STARTED='Tue 2023-11-14 22:13:20.265829 UTC' PATH="$test_tmp/bin:$PATH" "$helper" >/dev/null
+[[ -f $restarts ]] || fail "a daemon that started earlier in the same second as the change is restarted"
 pass "a later run finishes a restart that did not happen"
 
 run_with $'[ General ]\nPrivacy = off\n'

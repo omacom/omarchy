@@ -36,7 +36,7 @@ daemon_predates_conf() {
   started=$(systemctl show bluetooth.service -p ActiveEnterTimestamp --value --timestamp=us+utc)
   [[ -n $started ]] || return 1
   started=$(LC_ALL=C date -d "$started" +%s%6N) || return 1
-  modified=$(stat -L -c %.6Y "$conf")
+  modified=$(LC_ALL=C stat -L -c %.6Y "$conf")
   (( 10#$started < 10#${modified/./} ))
 }
 
