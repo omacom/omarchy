@@ -5,7 +5,7 @@
 
 set -euo pipefail
 
-# Pin PATH and ignore caller overrides when running as root (sudoers, udev,
+# Pin PATH and ignore caller overrides when running as root (udev,
 # NetworkManager dispatcher) so a dev-linked checkout cannot hijack helpers.
 if (( EUID == 0 )); then
   export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
@@ -39,15 +39,15 @@ if [[ -n $target_iface && ($target_iface == */* || $target_iface == "." || $targ
   usage
 fi
 
-# Serialize concurrent udev / NetworkManager / power-profile triggers so an
-# earlier run can never proceed unlocked and overwrite a newer state change.
+# Serialize concurrent udev / NetworkManager triggers so an earlier run can
+# never proceed unlocked and overwrite a newer state change.
 if [[ -n $lock_file ]]; then
   exec 9>"$lock_file"
   flock 9
 fi
 
 desired_state() {
-  local has_battery=0 ac_online=0 ps type scope profile
+  local has_battery=0 ac_online=0 ps type scope
 
   shopt -s nullglob
   for ps in "$power_supply_path"/*; do
@@ -69,16 +69,9 @@ desired_state() {
 
   if (( ! has_battery || ac_online )); then
     echo "off"
-    return 0
+  else
+    echo "on"
   fi
-
-  profile=$(powerprofilesctl get 2>/dev/null || true)
-  if [[ $profile == "performance" ]]; then
-    echo "off"
-    return 0
-  fi
-
-  echo "on"
 }
 
 # Only manage interfaces whose active NetworkManager profile leaves

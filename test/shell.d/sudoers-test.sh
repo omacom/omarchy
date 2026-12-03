@@ -25,7 +25,6 @@ declare -A expected=(
   [omarchy-theme-browser]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-browser-policy [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
   [omarchy-theme-splash]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-splash-colors [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
   [omarchy-tzupdate]='%wheel ALL=(root) NOPASSWD: /usr/bin/timedatectl ^set-timezone [A-Za-z0-9_+][A-Za-z0-9_+.-]*(/[A-Za-z0-9_+][A-Za-z0-9_+.-]*)*$'
-  [omarchy-wifi-powersave]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-wifi-powersave auto'
 )
 
 rules_in() {
@@ -128,7 +127,7 @@ if unshare --user --map-root-user --mount true 2>/dev/null; then
   poison_dir="$test_tmp/poison"
   poison_ran="$test_tmp/poison-ran"
   mkdir -p "$poison_dir"
-  for helper in awk basename dirname flock grep install iw jq localedef mktemp nmcli powerprofilesctl readlink rm sed tee tr; do
+  for helper in awk dirname grep install jq localedef mktemp rm sed tee tr; do
     cat >"$poison_dir/$helper" <<SH
 #!/bin/bash
 printf '%s\n' "$helper" >>"$poison_ran"
@@ -219,21 +218,6 @@ SH
     fail "root omarchy-theme-set-browser-policy skips a managed directory that is a symlink"
   [[ ! -e $etc/opt/chrome ]] ||
     fail "root omarchy-theme-set-browser-policy does not create a policy root for a browser that is not installed"
-
-  # omarchy-wifi-powersave as root pins PATH and ignores caller path overrides.
-  etc=$(scratch_etc wifi-powersave)
-  scratch_run="$test_tmp/run-wifi-powersave"
-  mkdir -p "$scratch_run" "$test_tmp/fake-net/wlp0/wireless" "$test_tmp/fake-ps"
-  rm -f "$poison_ran"
-  OMARCHY_NET_PATH="$test_tmp/fake-net" OMARCHY_POWER_SUPPLY_PATH="$test_tmp/fake-ps" \
-    OMARCHY_WIFI_POWERSAVE_LOCK="$test_tmp/fake.lock" \
-    PATH="$poison_dir:$PATH" unshare --user --map-root-user --mount \
-      /bin/bash -c '/usr/bin/mount --bind "$1" /etc && /usr/bin/mount --bind "$2" /run && shift 2 && exec /bin/bash "$@"' \
-      _ "$etc" "$scratch_run" "$ROOT/bin/omarchy-wifi-powersave" auto </dev/null >/dev/null 2>&1 ||
-    fail "root omarchy-wifi-powersave runs its trusted-PATH probe"
-  assert_trusted_path omarchy-wifi-powersave
-  [[ -e $scratch_run/omarchy-wifi-powersave.lock && ! -e $test_tmp/fake.lock ]] ||
-    fail "root omarchy-wifi-powersave uses /run lock and ignores caller path overrides"
 
   pass "root helpers resolve system tools from a trusted PATH and honor no caller overrides"
 else

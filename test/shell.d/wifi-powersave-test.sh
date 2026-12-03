@@ -52,13 +52,6 @@ fi
 exit 0
 SH
 
-cat >"$mock_bin/powerprofilesctl" <<'SH'
-#!/bin/bash
-if [[ $1 == "get" ]]; then
-  printf '%s\n' "${TEST_POWER_PROFILE:-balanced}"
-fi
-SH
-
 chmod +x "$mock_bin"/*
 
 add_wifi_iface() {
@@ -90,7 +83,6 @@ run_wifi_ps() {
     TEST_IW_LOG="$iw_log" \
     TEST_PHY_INFO_DIR="$root/phy" \
     TEST_NM_DIR="$root/nm" \
-    TEST_POWER_PROFILE="${TEST_POWER_PROFILE:-balanced}" \
     OMARCHY_NET_PATH="$root/net" \
     OMARCHY_POWER_SUPPLY_PATH="$root/ps" \
     OMARCHY_SYS_MODULE_PATH="$root/modules" \
@@ -121,18 +113,7 @@ run_wifi_ps "$case_dir" auto
   fail "laptop with any online USB-C/Mains supply keeps Wi-Fi power save off" "$(<"$iw_log")"
 pass "laptop with any online USB-C or Mains supply keeps Wi-Fi power save off"
 
-# 3. Laptop on battery in performance profile keeps Wi-Fi power save off.
-case_dir="$test_tmp/battery-perf"
-mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
-add_wifi_iface "$case_dir" wlp0s20f3 iwlwifi 0x8086 0x7e40
-add_power_supply "$case_dir" BAT0 Battery
-add_power_supply "$case_dir" AC0 Mains 0
-TEST_POWER_PROFILE=performance run_wifi_ps "$case_dir" auto
-[[ $(<"$iw_log") == "dev wlp0s20f3 set power_save off" ]] ||
-  fail "battery in performance profile keeps Wi-Fi power save off" "$(<"$iw_log")"
-pass "battery in performance profile keeps Wi-Fi power save off"
-
-# 4. Laptop on battery enables power save strictly on verified radios and skips
+# 3. Laptop on battery enables power save strictly on verified radios and skips
 # Intel Wi-Fi 7 (BE200/BE201/BE211), WCN7850, Realtek, and MediaTek.
 case_dir="$test_tmp/battery-allowlist"
 mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
