@@ -11,6 +11,37 @@ _herdr_split() {
     jq -r '.result.pane.pane_id'
 }
 
+# Rename the current herdr tab and record the name, so the directory hook below
+# knows it wasn't typed by the user and may replace it later
+# Usage: _herdr_tab_rename <name>
+_herdr_tab_rename() {
+  mkdir -p "${_herdr_tab_state%/*}"
+  echo "$1" >"$_herdr_tab_state"
+  herdr tab rename "$HERDR_TAB_ID" "$1" >/dev/null
+}
+
+# Name the herdr tab after the working directory, at startup and whenever it changes.
+# A tab the user named is left alone: only herdr's default number, or the name
+# recorded by the last automatic rename, is replaced.
+if [[ -n $HERDR_TAB_ID ]]; then
+  _herdr_tab_state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/herdr/tabs/$HERDR_TAB_ID"
+
+  _herdr_tab_name() {
+    if [[ $PWD != "${_herdr_tab_dir:-}" ]]; then
+      _herdr_tab_dir=$PWD
+
+      local name=${PWD##*/}
+      local label=$(herdr tab get "$HERDR_TAB_ID" | jq -r '.result.tab.label')
+
+      if [[ $label =~ ^[0-9]+$ || $label == "$(cat "$_herdr_tab_state" 2>/dev/null)" ]]; then
+        _herdr_tab_rename "${name:-/}"
+      fi
+    fi
+  }
+
+  PROMPT_COMMAND="_herdr_tab_name${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+fi
+
 # Create a Herdr Dev Layout with editor, ai, and terminal
 # Usage: hdl <c|cx|codex|other_ai> [<second_ai>]
 hdl() {
@@ -26,7 +57,7 @@ hdl() {
   editor_pane="$HERDR_PANE_ID"
 
   # Name the current tab after the base directory name
-  herdr tab rename "$HERDR_TAB_ID" "$(basename "$current_dir")" >/dev/null
+  _herdr_tab_rename "$(basename "$current_dir")"
 
   # Split tab vertically - top 85%, bottom 15%
   _herdr_split "$editor_pane" down 0.85 "$current_dir" >/dev/null
@@ -58,7 +89,7 @@ hds() {
 
   editor_pane="$HERDR_PANE_ID"
 
-  herdr tab rename "$HERDR_TAB_ID" "$(basename "$current_dir")" >/dev/null
+  _herdr_tab_rename "$(basename "$current_dir")"
 
   terminal_pane=$(_herdr_split "$editor_pane" down 0.5 "$current_dir")
   diff_pane=$(_herdr_split "$editor_pane" right 0.5 "$current_dir")
@@ -108,15 +139,22 @@ hdlm() {
 # Create a multi-pane swarm layout with the same command started in each pane (great for AI)
 # Usage: hsl <pane_count> <command>
 hsl() {
-  [[ -z $1 || -z $2 ]] && { echo "Usage: hsl <pane_count> <command>"; return 1; }
+  [[ ! $1 =~ ^[1-9][0-9]*$ || -z $2 ]] && { echo "Usage: hsl <pane_count> <command>"; return 1; }
   [[ -z $HERDR_PANE_ID ]] && { echo "You must start herdr to use hsl."; return 1; }
 
   local count="$1"
-  local cmd="$2"
+  shift
+  local cmd
+  if (( $# == 1 )); then
+    cmd="$1"
+  else
+    printf -v cmd '%q ' "$@"
+    cmd="${cmd% }"
+  fi
   local current_dir="${PWD}"
   local -a columns panes
 
-  herdr tab rename "$HERDR_TAB_ID" "$(basename "$current_dir")" >/dev/null
+  _herdr_tab_rename "$(basename "$current_dir")"
 
   # Tile into a grid: ceil(sqrt(count)) columns, rows spread across them
   local cols=1

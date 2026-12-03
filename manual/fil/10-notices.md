@@ -1,16 +1,16 @@
-# Mga Abiso
+# Mga Paunawa
 
-Dumarating ang mga notification sa kanang itaas na sulok ng naka-focus na display. Mabilis mo ring maa-access ang petsa at oras, status ng baterya, at kasalukuyang panahon gamit ang mga hotkey notice.
+Dumadapo ang mga notification sa kanang itaas na sulok ng naka-focus na display. Mabilis mo ring ma-access ang petsa at oras, status ng baterya, at kasalukuyang lagay ng panahon gamit ang mga hotkey notice.
 
 ## Mga Notification
 
-Nagsasalansan ang mga notification mula sa iisang app o site sa isang deck, kaya hindi maitutulak ng isang madaldal na Slack channel ang build failure mo palabas ng screen. I-hover ang isang deck para bumuka ito; walang bagong darating sa ilalim ng pointer mo habang nagbabasa ka. I-click ang isang card para pumunta sa pinanggalingan nito, i-right-click, i-middle-click, o pindutin ang ✕ para i-dismiss ito.
+Nagsasalansan sa isang deck ang mga notification mula sa iisang app o site, kaya hindi itataboy palabas ng screen ng isang madaldal na Slack channel ang build failure mo. I-hover ang isang deck para bumuka ito; walang bagong darating sa ilalim ng pointer mo habang nagbabasa ka. I-click ang isang card para tumalon sa pinanggalingan nito, mag-right-click, mag-middle-click, o pindutin ang ✕ para i-dismiss ito.
 
-Inaalok ng mga card kung ano ang dala nila: _Kopyahin ang code_ para sa mga verification code (hindi isinasama sa [kasaysayan ng clipboard](08-unified-clipboard-history.md) at binubura pagkalipas ng isang minuto), pati anumang mga button na ibinibigay ng app. Nagbubukas ang mga link sa text ng isang notification kapag na-click.
+Inaalok ng mga card kung ano ang dala nila: _Copy code_ para sa mga verification code (hindi isinasama sa [kasaysayan ng clipboard](08-unified-clipboard-history.md) at binubura pagkalipas ng isang minuto), pati na ang anumang button na ibinibigay ng app. Nagbubukas ang mga link sa text ng isang notification kapag na-click.
 
-Para gamitin ang mga ito nang walang mouse, pindutin ang `Super + Ctrl + ,`. Napili ang pinakabagong notification at nakabilang ang mga button nito: pindutin ang isang numero para gamitin ang isa, `Enter` para i-click ang notification, `↑` at `↓` para lumipat sa pagitan ng mga notification, `Delete` para mag-dismiss ng isa, at `Esc` para ibalik ang keyboard. Kusang bumibitaw din ito pagkalipas ng ilang segundong walang ginagawa.
+Idi-dismiss ng `Super + ,` ang pinakabagong notification, o bubuksan kung ano ang itinuturo nito kapag iniaalok iyon, idi-dismiss lang ng `Super + Alt + ,` ang pinakahuli, idi-dismiss ng `Super + Shift + ,` ang lahat, at bubuksan ng `Super + Shift + Alt + ,` ang kasaysayan. Para gamitin ang mga ito nang walang mouse, pindutin ang `Super + Ctrl + ,`. Napipili ang pinakabagong notification at binibigyan ng numero ang mga button nito: pindutin ang isang numero para gamitin ang isa, `Enter` para i-click ang notification, `↑` at `↓` para lumipat sa pagitan ng mga notification, `Delete` para mag-dismiss ng isa, at `Esc` para ibalik ang keyboard. Kusang bumibitaw din ito pagkalipas ng ilang segundong walang ginagawa.
 
-Pinipigilan ng pagpapatahimik sa mga notification ang mga ito, maliban sa sariling mga kumpirmasyon ng Omarchy, mga emergency alert, at mga verification code, na hiniling mo kanina lang. Ibalik sa screen ang huling iilan, napigilan man o hindi, gamit ang `Super + Shift + Alt + ,`. Itinatago ang kasaysayan sa loob ng isang araw.
+Pinipigilan ng pagtatahimik sa mga notification ang mga ito, maliban sa sariling mga confirmation ng Omarchy, mga emergency alert, at mga verification code, na hiniling mo lang kanina. Ibalik sa screen ang huling iilan, napigilan man o hindi, gamit ang `Super + Shift + Alt + ,`. Pinananatili ang kasaysayan sa loob ng isang araw.
 
 ## Mga hotkey notice
 
@@ -26,7 +26,9 @@ Pinipigilan ng pagpapatahimik sa mga notification ang mga ito, maliban sa sarili
 
  ![notice-weather](images/notice-weather.webp)
 
-Natutukoy ang lokasyon mula sa iyong IP address, na karaniwang sapat na ang lapit, pero hindi palagi. Maaari mo itong itakda gamit ang `omarchy weather location --set Malibu`, o maging eksakto tungkol dito sa pamamagitan ng pagdaragdag ng mga coordinate: `omarchy weather location --set Malibu 34.0259,-118.7798`. Patakbuhin ang `omarchy weather location` nang mag-isa para makita kung nasaan ka sa palagay nito, at `--clear` para bumalik sa auto-detection.
+Natutukoy ang lokasyon mula sa IP address mo, na karaniwang sapat na ang lapit, pero hindi palagi. Maaari mo itong ayusin gamit ang `omarchy weather location --set Malibu`, o maging eksakto sa pamamagitan ng pagdaragdag ng mga coordinate: `omarchy weather location --set Malibu 34.0259,-118.7798`. Patakbuhin ang `omarchy weather location` nang mag-isa para makita kung nasaan ka sa tingin nito, at ang `--clear` para bumalik sa auto-detection.
+
+Sumusunod ang mga unit sa bansa ng naka-pin na lugar kapag may naka-save, at sine-save para sa iyo ng pagpili ng isang mungkahi sa paghahanap ang bansa nito. Mula sa CLI, magpasa ng dalawang-titik na code: pinananatili ng `omarchy weather location --set Melbourne -37.8136,144.9631 --country AU` ang Melbourne sa °C sa isang `en_US` session kahit hindi available ang wttr.in. Kung walang naka-save na bansa, sumusunod ang mga unit sa iniulat na bansa ng wttr.in, pagkatapos ay sa locale ng session.
 
 ### Baterya
 
