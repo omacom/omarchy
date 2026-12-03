@@ -109,6 +109,15 @@ pass "undocked lid close does not lock when passwordless login is active"
   fail "undocked lid close with passwordless login still reconciles displays" "calls: ${calls[*]}"
 pass "undocked lid close with passwordless login still reconciles displays"
 
+# Tiny's lock signs out, and Tiny locks only when asked, so a lid close there
+# must leave the session (and the job left running with the lid shut) alone.
+setup_scenario tiny 0 1
+OMARCHY_TINY=1 run_lid_close
+
+[[ ${calls[*]} != *omarchy-system-lock* && ${calls[0]:-} == "omarchy-hyprland-monitor-clamshell" ]] ||
+  fail "undocked lid close in Tiny reconciles displays without signing out" "calls: ${calls[*]}"
+pass "undocked lid close in Tiny reconciles displays without signing out"
+
 # Lid open: wakes via the lock service when locked, falls back to
 # omarchy-system-wake when unlocked or unreachable, retries a briefly stale
 # closed reading (logind lag on non-ACPI laptops), and never wakes while closed.
