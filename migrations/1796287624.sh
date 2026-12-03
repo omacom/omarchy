@@ -15,12 +15,13 @@ if [[ -z $kernels ]]; then
 fi
 [[ $kernels == "linux-omarchy" ]] || exit 0
 
-installed=$(pacman -Q linux-omarchy | cut -d' ' -f2)
-current=$(pacman -Si linux-omarchy 2>/dev/null | awk '/^Version/ { print $3; exit }' || true)
-offered=$(pacman -Si linux-omarchy-xpadneo 2>/dev/null | grep -o -m1 'linux-omarchy=[^ ]*' || true)
+# A kernel pinned with IgnorePkg never moves in step with the module package, which would then block updates; it stays on DKMS.
+while read -r pattern; do
+  [[ linux-omarchy == $pattern ]] && exit 0
+done < <(pacman-conf IgnorePkg 2>/dev/null || true)
 
-# A kernel held behind the repo's (IgnorePkg) never gets a matching module, so it stays on DKMS rather than hold later migrations.
-[[ -z $current || $current == "$installed" ]] || exit 0
+installed=$(pacman -Q linux-omarchy | cut -d' ' -f2)
+offered=$(pacman -Si linux-omarchy-xpadneo 2>/dev/null | grep -o -m1 'linux-omarchy=[^ ]*' || true)
 
 if [[ $offered != "linux-omarchy=$installed" ]] || ! pacman -Si xpadneo &>/dev/null; then
   echo "Waiting for linux-omarchy-xpadneo $installed to reach this machine's packages"
