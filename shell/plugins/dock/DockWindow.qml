@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
@@ -60,7 +61,8 @@ PanelWindow {
     }
     return false
   }
-  // The shelf's edge follows the active window border, gradient and all.
+  // The shelf's edge and the apps button's logo follow the active window
+  // border, gradient and all.
   readonly property var activeBorder: Border.hyprlandActiveSpec(Commons.Color.accent, Math.max(1, Style.space(2)))
   // An auto dock is glassy once its workspace has a window, and clear on
   // the wallpaper of an empty one.
@@ -677,10 +679,33 @@ PanelWindow {
       if (window.dock) window.dock.openApps()
     }
 
-    // A grid of app squares reads as "all apps" in any icon theme. Drawn
-    // rather than taken from a font, so its edges stay crisp on the
-    // transparent dock and it fills its slot like the app icons beside it.
+    // The Omarchy logo from the bar's menu button, painted like the active
+    // window border. Drawn as a shape so its thin strokes stay sharp at any
+    // scale.
     Item {
+      id: appsLogo
+
+      readonly property var gradient: window.activeBorder.gradient
+      readonly property var colors: gradient.enabled ? gradient.colors : [Border.color(window.activeBorder), Border.color(window.activeBorder)]
+      // The outline is in the icon font's 1024 unit em square.
+      readonly property real em: 1024
+      // The gradient runs at the border's angle, corner to corner.
+      readonly property real angle: (gradient.angle || 0) * Math.PI / 180
+      readonly property real reach: em * (Math.abs(Math.cos(angle)) + Math.abs(Math.sin(angle))) / 2
+
+      // A plugin cloned into the user's config takes only its own folder, so
+      // these stand in for the ones in Commons/BorderGeometry.js.
+      function stopPosition(index) {
+        return colors.length > 1 ? Math.min(1, index / (colors.length - 1)) : index === 0 ? 0 : 1
+      }
+      function stopColor(index) {
+        return colors[Math.min(index, colors.length - 1)]
+      }
+      // The mark fills its square where app icons leave a margin, so it sits
+      // a little inside the slot.
+      readonly property real markInset: window.snap(window.iconSize * 0.14)
+      readonly property real markSize: window.iconSize - markInset * 2
+
       x: window.iconInset
       y: window.iconInset
       width: window.iconSize
@@ -690,27 +715,39 @@ PanelWindow {
 
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
 
-      Grid {
-        // Snapped to device pixels, so a scaled display can use its half steps.
-        readonly property real square: Math.round(window.iconSize * 0.185 * Screen.devicePixelRatio) / Screen.devicePixelRatio
-        // A theme change fades it with the bar's palette.
-        property color tint: Commons.Color.bar.text
+      Shape {
+        x: appsLogo.markInset
+        y: appsLogo.markInset
+        width: appsLogo.em
+        height: appsLogo.em
+        preferredRendererType: Shape.CurveRenderer
+        transform: Scale { xScale: appsLogo.markSize / appsLogo.em; yScale: appsLogo.markSize / appsLogo.em }
 
-        Behavior on tint { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
+        ShapePath {
+          fillRule: ShapePath.OddEvenFill
+          strokeWidth: -1
+          strokeColor: "transparent"
+          fillGradient: LinearGradient {
+            x1: appsLogo.em / 2 - Math.cos(appsLogo.angle) * appsLogo.reach
+            y1: appsLogo.em / 2 - Math.sin(appsLogo.angle) * appsLogo.reach
+            x2: appsLogo.em / 2 + Math.cos(appsLogo.angle) * appsLogo.reach
+            y2: appsLogo.em / 2 + Math.sin(appsLogo.angle) * appsLogo.reach
 
-        anchors.centerIn: parent
-        columns: 3
-        spacing: Math.round(window.iconSize * 0.09)
-
-        Repeater {
-          model: 9
-
-          delegate: Rectangle {
-            width: parent.square
-            height: parent.square
-            radius: Math.max(1, Math.round(parent.square * 0.2))
-            color: parent.tint
+            GradientStop { position: appsLogo.stopPosition(0); color: appsLogo.stopColor(0) }
+            GradientStop { position: appsLogo.stopPosition(1); color: appsLogo.stopColor(1) }
+            GradientStop { position: appsLogo.stopPosition(2); color: appsLogo.stopColor(2) }
+            GradientStop { position: appsLogo.stopPosition(3); color: appsLogo.stopColor(3) }
+            GradientStop { position: appsLogo.stopPosition(4); color: appsLogo.stopColor(4) }
+            GradientStop { position: appsLogo.stopPosition(5); color: appsLogo.stopColor(5) }
+            GradientStop { position: appsLogo.stopPosition(6); color: appsLogo.stopColor(6) }
+            GradientStop { position: appsLogo.stopPosition(7); color: appsLogo.stopColor(7) }
+            GradientStop { position: appsLogo.stopPosition(8); color: appsLogo.stopColor(8) }
+            GradientStop { position: appsLogo.stopPosition(9); color: appsLogo.stopColor(9) }
           }
+
+          // The glyph (U+E900) merged into one outline: its own contours
+          // overlap, and the renderer leaves seams where they touch.
+          PathSvg { path: "M551 70L954 70L954 954L626 954L626 1024L1024 1024L1024 0L0 0L0 1024L549 1024L549 884L884 884L884 140L736 140L736 210L814 210L814 814L210 814L210 210L551 210ZM473 140L140 140L140 473L70 473L70 70L473 70ZM140 551L140 884L471 884L471 954L70 954L70 551Z" }
         }
       }
     }
