@@ -64,10 +64,12 @@ LOADER_LABEL="Omarchy Boot"
 # none of which has the session's OMARCHY_PATH, like omarchy-apply-system.
 BOOT_DEFAULTS=${OMARCHY_PATH:-/usr/share/omarchy}/default/boot
 LOADER_GUID=4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+EFIVARS=${OMARCHY_BOOT_EFIVARS:-/sys/firmware/efi/efivars}
 TOP=/run/omarchy-boot/top
 MACHINE_ID_FILE=${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}
 BOOT_ID_FILE=${OMARCHY_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}
 PACMAN_HOOKS_DIR=${OMARCHY_BOOT_PACMAN_HOOKS:-/etc/pacman.d/hooks}
+PACMAN_LOCK=${OMARCHY_PACMAN_LOCK:-/var/lib/pacman/db.lck}
 SNAPSHOTS=/.snapshots
 
 die() {
@@ -139,6 +141,23 @@ boot_next() {
 set_order() {
   efibootmgr --quiet --bootorder "$1" && [[ $(boot_order) == "${1^^}" ]] ||
     { echo "The firmware didn't keep the boot order $1." >&2; return 1; }
+}
+
+# efibootmgr 18 refuses --delete-bootnext where Boot0001 doesn't exist, so the
+# variable goes from efivarfs, read back like every other firmware write.
+delete_bootnext() {
+  local var=$EFIVARS/BootNext-8be4df61-93ca-11d2-aa0d-00e098032b8c
+  if [[ -e $var ]]; then
+    chattr -i "$var" 2>/dev/null || true
+    rm -f "$var"
+  fi
+  [[ -z $(boot_next) ]]
+}
+
+# Deletes a firmware entry; one already gone, as after an interrupted revert,
+# counts as deleted.
+delete_entry() {
+  efibootmgr --quiet --delete-bootnum --bootnum "$1" >/dev/null 2>&1 || ! efibootmgr | grep -qi "^Boot$1"
 }
 
 # The entries given, in that order, each once: join_order 0002 0001,0002 0003
@@ -528,6 +547,9 @@ create_store() {
   chmod 0755 "$STORE"
   mkdir -p "$STORE/keys" "$STORE/backup"
   chmod 0700 "$STORE/keys"
+  # Before anything else is written, so a revert of a staging that stopped
+  # early knows the switch wrote nothing yet.
+  [[ -f $STORE/written ]] || : >"$STORE/written"
 }
 
 # Each file the switch writes outside the ESP and the store is recorded before
@@ -544,11 +566,23 @@ claim() {
   fi
 }
 
+# Writes stdin to FILE, claimed first, through a fresh file renamed over it:
+# a symlink there is replaced, never written through, so what it pointed at
+# stays as it was.
+write_claimed() {
+  local file=$1 tmp
+  claim "$file"
+  tmp=$(mktemp "$file.XXXXXX")
+  cat >"$tmp"
+  chmod 0644 "$tmp"
+  mv -f "$tmp" "$file"
+}
+
 convert_cmdline() {
   local sources stem file
   sources=$(limine_config_cmdline)
-  claim /etc/kernel/cmdline
-  params default <<<"$sources" >/etc/kernel/cmdline
+  mkdir -p /etc/kernel
+  params default <<<"$sources" | write_claimed /etc/kernel/cmdline
 
   mkdir -p /etc/cmdline.d
   # Omarchy's own defaults come with the package (default/boot/cmdline-defaults.conf);
@@ -557,11 +591,10 @@ convert_cmdline() {
   for stem in $(cut -f1 <<<"$sources" | sort -u); do
     [[ $stem != "default" && $stem != "omarchy-defaults" ]] || continue
     file=/etc/cmdline.d/${stem#!}.conf
-    claim "$file"
     if [[ $stem == "!omarchy-defaults" ]]; then
-      echo "# Not on Limine's command line, which an \"=\" in /etc/default/limine started over" >"$file"
+      echo "# Not on Limine's command line, which an \"=\" in /etc/default/limine started over" | write_claimed "$file"
     else
-      params "$stem" <<<"$sources" >"$file"
+      params "$stem" <<<"$sources" | write_claimed "$file"
     fi
   done
 
@@ -806,7 +839,7 @@ trial_fell_back() {
   local loader_entry=$1 attempt="" unit="" key order
   if [[ $(boot_next) == "$loader_entry" ]]; then
     # The firmware never used BootNext.
-    efibootmgr --quiet --delete-bootnext && [[ -z $(boot_next) ]] || die "The firmware kept the trial's BootNext."
+    delete_bootnext || die "The firmware kept the trial's BootNext."
     key=trialSkipped
   else
     attempt=$(attempt_boot)
@@ -869,6 +902,11 @@ confirm() {
   esac
 }
 
+# Limine's tools and the package that carries them are still installed.
+limine_whole() {
+  omarchy-cmd-present limine-entry-tool && omarchy-pkg-present limine-mkinitcpio-hook
+}
+
 # --- retire-limine ---------------------------------------------------------------------
 
 # Only when asked (Secure Boot needs it): omarchy-boot-systemd replaces Limine's
@@ -913,22 +951,30 @@ retire_limine() {
   if [[ -z $step || $step == "packages-started" ]]; then
     # Recorded before the transaction: once it has started, Limine may be
     # gone, and revert must not run.
-    state_set final_step packages-started
-    # A transaction an interruption left behind holds the lock nobody holds.
-    if [[ -e /var/lib/pacman/db.lck ]] && ! pgrep -x pacman >/dev/null; then
-      rm -f /var/lib/pacman/db.lck
+    [[ ! -e $PACMAN_LOCK ]] ||
+      die "A package transaction holds pacman's lock ($PACMAN_LOCK). Let it finish (or, if nothing is running, remove the lock), then run omarchy-boot-switch retire-limine again."
+    local package status=0
+    package=${OMARCHY_BOOT_SYSTEMD_PACKAGE:-}
+    if [[ -z $package ]]; then
+      pacman -Sw --noconfirm omarchy-boot-systemd >/dev/null || die "Fetching omarchy-boot-systemd failed; Limine stays."
+      package=$(pacman -Sp omarchy-boot-systemd | sed 's|^file://||')
     fi
+    [[ -f $package ]] || die "omarchy-boot-systemd's package isn't where pacman fetched it; Limine stays."
+    # A swap that was interrupted while unpacking left this package's files
+    # on disk, owned by nothing; a retry takes over those, and only those.
+    local -a overwrite=()
+    if [[ $step == "packages-started" ]]; then
+      mapfile -t overwrite < <(bsdtar -tf "$package" | grep -v -e '^\.' -e '/$' | sed 's|^|--overwrite=/|')
+    fi
+    # Recorded before the transaction: once it has started, Limine may be
+    # gone, and revert must not run.
+    state_set final_step packages-started
     # Installing it removes the Limine packages it conflicts with; their
     # pacman hook is replaced by the one this package owns. The trial hook
     # stays until pacman finishes, so an interrupted install never leaves
     # Limine without systemd-boot's images kept current.
-    local status=0
-    if [[ -n ${OMARCHY_BOOT_SYSTEMD_PACKAGE:-} ]]; then
-      pacman -U --noconfirm --ask=4 "$OMARCHY_BOOT_SYSTEMD_PACKAGE" || status=$?
-    else
-      pacman -S --noconfirm --ask=4 omarchy-boot-systemd || status=$?
-    fi
-    if ((status)) && omarchy-cmd-present limine-entry-tool; then
+    pacman -U --noconfirm --ask=4 "${overwrite[@]}" "$package" || status=$?
+    if ((status)) && limine_whole; then
       # A transaction that failed changed nothing while Limine's tools are there.
       state_set final_step ""
       die "Installing omarchy-boot-systemd failed; Limine stays."
@@ -1082,43 +1128,55 @@ install_fresh() {
 
 # --- revert ---------------------------------------------------------------------------
 
-revert() {
-  [[ -f $STORE/state ]] || die "No switch to revert."
-  [[ $(phase) != "active" ]] || die "Limine is gone from this machine, so there is nothing to go back to."
-  # Retiring Limine removes its packages, then its files: from the first step
-  # on there is no Limine to go back to, only the retirement to complete.
-  [[ -z $(state_get final_step) ]] || die "Limine is being removed. Run omarchy-boot-switch retire-limine to finish."
-
-  local entry route order file
-  entry=$(state_get loader_entry) route=$(state_get limine_route) order=$(state_get boot_order)
-  # The firmware first, each write read back: one that fails stops revert
-  # before anything it would need to try again is gone.
-  if [[ -n $entry && $(boot_next) == "$entry" ]]; then
-    efibootmgr --quiet --delete-bootnext && [[ -z $(boot_next) ]] || die "The firmware kept the trial's BootNext; nothing was removed."
-  fi
-  if [[ -n $order ]]; then set_order "$order" || die "Nothing was removed."; fi
-  # An entry that was there before the switch belongs to another installation.
-  if [[ -n $entry && -n $(state_get loader_entry_created) ]]; then
-    efibootmgr --quiet --delete-bootnum --bootnum "$entry" >/dev/null || die "The firmware kept Omarchy Boot's entry."
-  fi
-  if [[ -n $route && -n $(state_get limine_route_created) ]]; then
-    efibootmgr --quiet --delete-bootnum --bootnum "$route" >/dev/null || die "The firmware kept the entry made for Limine."
-  fi
-
-  restore_esp
-  # A record from before the switch kept this list names the same files.
-  if [[ ! -f $STORE/written ]]; then
+# Takes away each file the switch wrote, putting back what was there before.
+# A record from before this list existed names the same files, once its
+# staging got as far as moving the command line (created_cmdline).
+unwrite() {
+  local file
+  if [[ ! -f $STORE/written ]] && grep -q '^created_cmdline=' "$STORE/state"; then
     printf '%s\n' "${PACMAN_HOOKS_DIR:-/etc/pacman.d/hooks}/95-omarchy-boot-trial.hook" $(state_get created_cmdline) >"$STORE/written"
     if [[ -f $STORE/backup/kernel-cmdline ]]; then
       install -D "$STORE/backup/kernel-cmdline" "$STORE/backup/files/etc/kernel/cmdline"
       echo /etc/kernel/cmdline >>"$STORE/written"
     fi
   fi
+  [[ -f $STORE/written ]] || return 0
   while IFS= read -r file; do
     [[ -n $file ]] || continue
     rm -f "$file"
     if [[ -e $STORE/backup/files$file || -L $STORE/backup/files$file ]]; then cp -a "$STORE/backup/files$file" "$file"; fi
   done <"$STORE/written"
+}
+
+revert() {
+  [[ -f $STORE/state ]] || die "No switch to revert."
+  [[ $(phase) != "active" ]] || die "Limine is gone from this machine, so there is nothing to go back to."
+  # Retiring Limine removes its packages, then its files: from the first step
+  # on there is no Limine to go back to, only the retirement to complete.
+  # A package swap that stopped before it touched Limine's packages left it whole.
+  if [[ $(state_get final_step) == "packages-started" ]] && limine_whole; then state_set final_step ""; fi
+  [[ -z $(state_get final_step) ]] || die "Limine is being removed. Run omarchy-boot-switch retire-limine to finish."
+  # A snapshot's root has none of the switch's files to take back.
+  live_root || die "Revert from the live system, not a snapshot."
+
+  local entry route order file
+  entry=$(state_get loader_entry) route=$(state_get limine_route) order=$(state_get boot_order)
+  # The firmware first, each write read back: one that fails stops revert
+  # before anything it would need to try again is gone.
+  if [[ -n $entry && $(boot_next) == "$entry" ]]; then
+    delete_bootnext || die "The firmware kept the trial's BootNext; nothing was removed."
+  fi
+  if [[ -n $order ]]; then set_order "$order" || die "Nothing was removed."; fi
+  # An entry that was there before the switch belongs to another installation.
+  if [[ -n $entry && -n $(state_get loader_entry_created) ]]; then
+    delete_entry "$entry" || die "The firmware kept Omarchy Boot's entry."
+  fi
+  if [[ -n $route && -n $(state_get limine_route_created) ]]; then
+    delete_entry "$route" || die "The firmware kept the entry made for Limine."
+  fi
+
+  restore_esp
+  unwrite
   # Limine's FIND_BOOTLOADERS listed the systemd-boot that just went.
   if grep -qx '/+\{0,1\}Systemd-boot' "$ESP/limine.conf" 2>/dev/null; then
     limine-entry-tool --remove-entry "Systemd-boot" >/dev/null 2>&1 || true
@@ -1249,6 +1307,7 @@ EOF
     gum confirm "Switch to systemd-boot?" || exit 0
   fi
   as_root "$0" --apply
+  ((EUID == 0)) || omarchy-boot-notify --limine-restore
   say "\nsystemd-boot is ready for its trial boot. Reboot to start it; if it doesn't come up, a reset brings back Limine."
   if [[ ${1:-} != "--yes" ]] && gum confirm "Reboot now?"; then
     omarchy-system reboot

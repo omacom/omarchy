@@ -25,7 +25,7 @@ run() {
   bash -c '
     set -euo pipefail
     source "$1/functions"
-    STORE=$1/store ESP=$1/esp BOOT=$1/esp PACMAN_HOOKS_DIR=$1/hooks LOADER_PATH="\\EFI\\systemd\\systemd-bootx64.efi" LOADER_LABEL="Omarchy Boot"
+    STORE=$1/store ESP=$1/esp BOOT=$1/esp PACMAN_HOOKS_DIR=$1/hooks PACMAN_LOCK=$1/db.lck EFIVARS=${EFI_LOG:-$1/efi.log}.vars LOADER_PATH="\\EFI\\systemd\\systemd-bootx64.efi" LOADER_LABEL="Omarchy Boot"
     SNAPSHOTS=$1/snapshots MACHINE_ID_FILE=$1/machine-id BOOT_ID_FILE=${BOOT_ID_FILE:-$1/boot-id} FALLBACK=EFI/BOOT/BOOTX64.EFI LOADER_SOURCE=$1/systemd-bootx64.efi
     mkdir -p "$STORE"
     eval "$2"
@@ -39,6 +39,12 @@ new_esp() {
 
 # The live image the switch published as systemd-boot's default.
 live=omarchy-$machine-linux-omarchy-abc.efi
+# A package for omarchy-boot-systemd: one file of its own beside pacman's metadata.
+mkdir -p "$test_tmp/pkg/usr/bin"
+echo x >"$test_tmp/pkg/usr/bin/omarchy-x"
+echo p >"$test_tmp/pkg/.PKGINFO"
+(cd "$test_tmp/pkg" && bsdtar -cf "$test_tmp/omarchy-boot-systemd.pkg.tar" .PKGINFO usr)
+
 publish_default() {
   mkdir -p "$test_tmp/esp/loader"
   echo "default $live" >"$test_tmp/esp/loader/loader.conf"
@@ -124,16 +130,16 @@ pass "retiring Limine stops before the package swap when systemd-boot's images d
 for limine_left in 1 0; do
   new_esp
   status=0
-  LIMINE_LEFT=$limine_left run 'state_set phase promoted; state_set final_step packages-started
+  LIMINE_LEFT=$limine_left OMARCHY_BOOT_SYSTEMD_PACKAGE=$test_tmp/omarchy-boot-systemd.pkg.tar run 'state_set phase promoted; state_set final_step packages-started
     pacman() { return 1; }
-    omarchy-cmd-present() { ((LIMINE_LEFT)); }
+    limine_whole() { ((LIMINE_LEFT)); }
     retire_limine' 2>/dev/null || status=$?
   expected=packages-started
   ((limine_left == 0)) || expected=""
   ((status == 1)) && [[ $(run 'state_get final_step') == "$expected" ]] ||
     fail "a failed package swap records what is left (Limine's tools there: $limine_left)" "exit=$status $(cat "$test_tmp/store/state")"
 done
-run 'pacman() { :; }; omarchy-pkg-present() { return 1; }; boot_entry_for() { :; }; retire_limine' ||
+OMARCHY_BOOT_SYSTEMD_PACKAGE=$test_tmp/omarchy-boot-systemd.pkg.tar run 'pacman() { :; }; omarchy-pkg-present() { return 1; }; boot_entry_for() { :; }; retire_limine' ||
   fail "retiring Limine runs again after an interrupted swap"
 [[ $(run 'state_get phase') == active ]] || fail "running retire-limine again finishes it" "$(cat "$test_tmp/store/state")"
 pass "a failed package swap leaves the switch revertible, or finishable once Limine's packages went"
@@ -178,20 +184,24 @@ ours='efivar_string() {
 mkdir -p "$test_tmp/bin"
 cat >"$test_tmp/bin/efibootmgr" <<'SH'
 #!/bin/bash
-[[ -f $EFI_LOG.order ]] || echo "${EFI_ORDER-0001,0002}" >"$EFI_LOG.order"
-[[ -f $EFI_LOG.next ]] || echo "${EFI_NEXT:-}" >"$EFI_LOG.next"
+# BootNext lives in efivarfs, as the firmware's variable; efibootmgr 18 can't
+# delete it where Boot0001 doesn't exist.
+next=$EFI_LOG.vars/BootNext-8be4df61-93ca-11d2-aa0d-00e098032b8c
+mkdir -p "$EFI_LOG.vars"
+[[ -f $EFI_LOG.order ]] || { echo "${EFI_ORDER-0001,0002}" >"$EFI_LOG.order"; [[ -z ${EFI_NEXT:-} ]] || echo "$EFI_NEXT" >"$next"; }
 if [[ ${1:-} == --quiet ]]; then
   echo "$*" >>"$EFI_LOG"
   case $2 in
   --bootorder) [[ -n ${EFI_DROP:-} ]] || echo "$3" >"$EFI_LOG.order" ;;
-  --bootnext) echo "$3" >"$EFI_LOG.next" ;;
-  --delete-bootnext) : >"$EFI_LOG.next" ;;
+  --bootnext) echo "$3" >"$next" ;;
+  --delete-bootnext) exit 1 ;;
+  --delete-bootnum) exit 1 ;;
   esac
   exit 0
 fi
 [[ -z ${EFI_FAIL:-} ]] || exit 1
 printf 'BootCurrent: %s\nBootOrder: %s\n' "${EFI_CURRENT:-0000}" "$(<"$EFI_LOG.order")"
-[[ ! -s $EFI_LOG.next ]] || printf 'BootNext: %s\n' "$(<"$EFI_LOG.next")"
+[[ ! -s $next ]] || printf 'BootNext: %s\n' "$(<"$next")"
 SH
 # The journal's boots ($BOOTS, --list-boots JSON) and units that failed ($FAILED).
 cat >"$test_tmp/bin/journalctl" <<'SH'
@@ -204,7 +214,7 @@ confirm_with() {
   new_esp
   publish_default
   : >"$test_tmp/efi.log"
-  rm -f "$test_tmp/efi.log".*
+  rm -rf "$test_tmp/efi.log".*
   PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" run "$ours $1
     confirm"
 }
@@ -279,7 +289,7 @@ for fallback_case in \
     fail "Limine during the trial records $key" "$(cat "$test_tmp/store/state")"
   grep -qx -- '--quiet --bootorder 0001,0002' "$test_tmp/efi.log" || fail "the machine's boot order comes back ($key)" "$(cat "$test_tmp/efi.log")"
   if [[ -n $next ]]; then
-    grep -qx -- '--quiet --delete-bootnext' "$test_tmp/efi.log" || fail "a BootNext the firmware skipped is dropped" "$(cat "$test_tmp/efi.log")"
+    [[ ! -e $test_tmp/efi.log.vars/BootNext-8be4df61-93ca-11d2-aa0d-00e098032b8c ]] || fail "a BootNext the firmware skipped is dropped, past efibootmgr"
   fi
 done
 pass "Limine during the trial puts the boot order back and records why, with the attempt's boot"
@@ -451,7 +461,7 @@ pass "an install beside an XBOOTLDR partition writes nothing until the partition
 trial_with() {
   new_esp
   : >"$test_tmp/efi.log"
-  rm -f "$test_tmp/efi.log".*
+  rm -rf "$test_tmp/efi.log".*
   PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" run "$1
     loader_entry() { echo 0003; }
     register_trial"
@@ -493,14 +503,34 @@ pass "promotion puts Omarchy Boot where Limine was, its own entry right behind"
 new_esp
 mkdir -p "$test_tmp/esp/EFI/systemd"
 : >"$test_tmp/efi.log"
-rm -f "$test_tmp/efi.log".*
+rm -rf "$test_tmp/efi.log".*
 status=0
 PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_ORDER=0003,0001,0002 EFI_DROP=1 \
   run 'state_set phase promoted; state_set boot_order 0001,0002; state_set loader_entry 0003; state_set loader_entry_created 1
-    state_set esp_backed_up 1; revert' 2>/dev/null || status=$?
+    state_set esp_backed_up 1; live_root() { :; }; revert' 2>/dev/null || status=$?
 ((status != 0)) && [[ -d $test_tmp/esp/EFI/systemd ]] && ! grep -q -- --delete-bootnum "$test_tmp/efi.log" ||
   fail "a boot order the firmware didn't keep stops revert before it deletes anything" "$(cat "$test_tmp/efi.log")"
 pass "revert stops before removing anything when the firmware doesn't keep the boot order"
+
+# Revert runs from the live root only: a snapshot's root has none of the
+# switch's files. A package swap that stopped before it touched Limine left
+# it whole, so it doesn't hold revert back.
+new_esp
+status=0
+run 'state_set phase promoted; state_set final_step packages-started
+  limine_whole() { :; }; live_root() { return 1; }; revert' >/dev/null 2>"$test_tmp/err" || status=$?
+((status != 0)) && grep -q "live system" "$test_tmp/err" && [[ -z $(run 'state_get final_step') ]] ||
+  fail "revert from a snapshot refuses, past a swap that left Limine whole" "$(cat "$test_tmp/err")"
+pass "revert refuses outside the live root, and a swap that left Limine whole doesn't block it"
+
+# An entry the firmware no longer has counts as deleted, so an interrupted
+# revert resumes; one it still lists doesn't.
+: >"$test_tmp/efi.log"
+rm -rf "$test_tmp/efi.log".*
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" run 'delete_entry 0007' || fail "an entry already gone counts as deleted"
+! PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" run 'efibootmgr() { [[ ${1:-} != --quiet ]] || return 1; echo "Boot0007* Omarchy Boot"; }; delete_entry 0007' ||
+  fail "an entry the firmware keeps isn't counted as deleted"
+pass "deleting a firmware entry that is already gone succeeds"
 
 # Revert puts back what the switch found and takes away only what it wrote.
 new_esp
@@ -509,12 +539,25 @@ echo theirs >"$test_tmp/etc/existing.conf"
 run 'claim "$1/etc/existing.conf"; echo ours >"$1/etc/existing.conf"
   claim "$1/etc/new.conf"; echo ours >"$1/etc/new.conf"
   claim "$1/etc/existing.conf"
-  while IFS= read -r file; do
-    rm -f "$file"
-    if [[ -e $STORE/backup/files$file ]]; then cp -a "$STORE/backup/files$file" "$file"; fi
-  done <"$STORE/written"' || fail "claimed files are put back"
+  unwrite' || fail "claimed files are put back"
 [[ $(<"$test_tmp/etc/existing.conf") == theirs && ! -e $test_tmp/etc/new.conf ]] || fail "revert restores a file the switch replaced and removes one it created"
-pass "files the switch writes are recorded, with what was there before"
+# Written through a fresh file, a symlink there is replaced, never written
+# through, and comes back as it was.
+echo target >"$test_tmp/etc/target.conf"
+ln -sfn target.conf "$test_tmp/etc/link.conf"
+run 'echo ours | write_claimed "$1/etc/link.conf"' || fail "a claimed write over a symlink runs"
+[[ $(<"$test_tmp/etc/target.conf") == target && ! -L $test_tmp/etc/link.conf && $(<"$test_tmp/etc/link.conf") == ours ]] ||
+  fail "a write over a symlink leaves what it pointed at alone"
+run unwrite
+[[ $(readlink "$test_tmp/etc/link.conf") == target.conf ]] || fail "revert puts the symlink back"
+# A staging that stopped before it wrote anything leaves a trial hook that was
+# already there (another attempt's, or a record from before the list) alone.
+new_esp
+mkdir -p "$test_tmp/hooks"
+echo theirs >"$test_tmp/hooks/95-omarchy-boot-trial.hook"
+run 'state_set phase staged; unwrite' || fail "nothing written is taken away"
+[[ -f $test_tmp/hooks/95-omarchy-boot-trial.hook ]] || fail "a trial hook the switch didn't write stays"
+pass "files the switch writes are recorded, with what was there before, and never written through a symlink"
 
 # Limine's command line as limine-entry-tool reads it: "=" in
 # /etc/default/limine, as older installers wrote it, starts over, dropping
@@ -530,6 +573,37 @@ echo 'KERNEL_CMDLINE[default]+="root=UUID=2 rw"' >"$test_tmp/limine/default/limi
   fail "+= adds to Limine's command line"
 pass "Limine's command line follows its = and += assignments"
 
+# pacman's lock is never taken from a transaction: retiring Limine refuses
+# while it exists, before recording any step.
+new_esp
+touch "$test_tmp/db.lck"
+status=0
+run 'state_set phase promoted; state_set recovery_snapshot 1; pacman() { touch "$STORE/pacman-ran"; }
+  omarchy-boot-sync() { :; }; published_default() { :; }; mkdir -p "$SNAPSHOTS/1/snapshot"; echo img >"$SNAPSHOTS/1/omarchy-boot-image"; mkdir -p "$STORE/images/img"
+  printf "snapshot-1\t\t\n" >"$STORE/entries"; retire_limine' 2>"$test_tmp/err" || status=$?
+((status != 0)) && [[ -e $test_tmp/db.lck && ! -e $test_tmp/store/pacman-ran && -z $(run 'state_get final_step') ]] && grep -q "pacman's lock" "$test_tmp/err" ||
+  fail "pacman's lock stops retiring Limine" "$(cat "$test_tmp/err")"
+rm -f "$test_tmp/db.lck"
+pass "retiring Limine refuses while pacman's lock exists, and leaves it"
+
+# A retry after a swap interrupted mid-unpack takes over the files that left
+# on disk, owned by nothing, and only this package's own.
+for step in "" packages-started; do
+  new_esp
+  STEP=$step OMARCHY_BOOT_SYSTEMD_PACKAGE=$test_tmp/omarchy-boot-systemd.pkg.tar run 'state_set final_step "$STEP"
+    pacman() { echo "$*" >"$STORE/pacman-args"; }; omarchy-boot-sync() { :; }; published_default() { :; }
+    mkdir -p "$SNAPSHOTS/1/snapshot"; echo img >"$SNAPSHOTS/1/omarchy-boot-image"; mkdir -p "$STORE/images/img"
+    state_set recovery_snapshot 1; printf "snapshot-1\t\t\n" >"$STORE/entries"
+    omarchy-pkg-present() { return 1; }; boot_entry_for() { :; }; retire_limine' || fail "retiring Limine runs (step '$step')"
+  if [[ -n $step ]]; then
+    grep -q -- "--overwrite=/usr/bin/omarchy-x" "$test_tmp/store/pacman-args" && ! grep -q PKGINFO "$test_tmp/store/pacman-args" ||
+      fail "a retry overwrites only the package's own files" "$(cat "$test_tmp/store/pacman-args")"
+  else
+    ! grep -q -- --overwrite "$test_tmp/store/pacman-args" || fail "a first swap overwrites nothing" "$(cat "$test_tmp/store/pacman-args")"
+  fi
+done
+pass "a retried package swap takes over its own unpacked files, and a first one nothing"
+
 # Retiring Limine keeps the trial pacman hook on disk until pacman finishes
 # installing omarchy-boot-systemd's replacement hook, so killing pacman or
 # losing power mid-transaction never leaves systemd-boot's images unkept.
@@ -538,7 +612,7 @@ rm -rf "$test_tmp/snapshots"
 mkdir -p "$test_tmp/hooks" "$test_tmp/snapshots/7/snapshot"
 printf 'trial-hook\n' >"$test_tmp/hooks/95-omarchy-boot-trial.hook"
 status=0
-run 'PACMAN_HOOKS_DIR=$1/hooks; state_set final_step packages-started
+OMARCHY_BOOT_SYSTEMD_PACKAGE=$test_tmp/omarchy-boot-systemd.pkg.tar run 'PACMAN_HOOKS_DIR=$1/hooks; state_set final_step packages-started
   pacman() {
     kill -9 $$
   }
@@ -552,10 +626,10 @@ rm -rf "$test_tmp/snapshots"
 mkdir -p "$test_tmp/hooks" "$test_tmp/snapshots/7/snapshot"
 printf 'trial-hook\n' >"$test_tmp/hooks/95-omarchy-boot-trial.hook"
 publish_default
-run 'PACMAN_HOOKS_DIR=$1/hooks
+OMARCHY_BOOT_SYSTEMD_PACKAGE=$test_tmp/omarchy-boot-systemd.pkg.tar run 'PACMAN_HOOKS_DIR=$1/hooks
   pacman() {
-    if [[ $1 == -S ]]; then
-      [[ -f $PACMAN_HOOKS_DIR/95-omarchy-boot-trial.hook ]] || { echo "trial hook missing during pacman -S" >&2; return 1; }
+    if [[ $1 == -U ]]; then
+      [[ -f $PACMAN_HOOKS_DIR/95-omarchy-boot-trial.hook ]] || { echo "trial hook missing during pacman -U" >&2; return 1; }
     fi
   }
   omarchy-pkg-present() { return 1; }
@@ -612,7 +686,7 @@ run 'snapper() {
     esac
   }
   boot_entry_for() { :; }
-  pacman() { :; }; omarchy-pkg-present() { return 1; }
+  pacman() { :; }; omarchy-pkg-present() { return 1; }; OMARCHY_BOOT_SYSTEMD_PACKAGE=$1/omarchy-boot-systemd.pkg.tar
   retire_limine' || fail "second retire_limine attempt succeeds using the recorded recovery snapshot"
 [[ $(wc -l <"$test_tmp/store/snapper.log") == 1 && $(<"$test_tmp/store/snapper.log") == "-c root create -c number -p -d Switched to systemd-boot" ]] ||
   fail "retrying retire_limine reuses the existing recovery snapshot without re-creating or re-pinning" "$(cat "$test_tmp/store/snapper.log")"
@@ -642,7 +716,7 @@ run 'state_set recovery_snapshot 24
     esac
   }
   boot_entry_for() { :; }
-  pacman() { :; }; omarchy-pkg-present() { return 1; }
+  pacman() { :; }; omarchy-pkg-present() { return 1; }; OMARCHY_BOOT_SYSTEMD_PACKAGE=$1/omarchy-boot-systemd.pkg.tar
   retire_limine' || fail "retire_limine replaces an unpinnable recovery snapshot with a fresh one"
 [[ $(sed -n "s/^recovery_snapshot=//p" "$test_tmp/store/state" | tail -1) == 26 ]] ||
   fail "recovery_snapshot updates to the replacement snapshot" "$(cat "$test_tmp/store/state")"
