@@ -4,9 +4,6 @@ echo "Switch Xbox controller support on linux-omarchy from xpadneo-dkms to the p
 # kernel build's own signature. Machines with any other kernel installed stay on DKMS.
 omarchy-pkg-present xpadneo-dkms linux-omarchy || exit 0
 
-# Only x86_64 builds the module prebuilt; ARM's linux-omarchy has none to wait for.
-omarchy-hw-x86 || exit 0
-
 # Kernels are the packages owning a modules.builtin; the tree kernel-modules-hook keeps for the running one has no owner.
 kernels=$(pacman -Qqo /usr/lib/modules/*/modules.builtin 2>/dev/null | sort -u || true)
 if [[ -z $kernels ]]; then
@@ -15,12 +12,13 @@ if [[ -z $kernels ]]; then
 fi
 [[ $kernels == "linux-omarchy" ]] || exit 0
 
-installed=$(pacman -Q linux-omarchy | cut -d' ' -f2)
-current=$(pacman -Si linux-omarchy 2>/dev/null | awk '/^Version/ { print $3; exit }' || true)
-offered=$(pacman -Si linux-omarchy-xpadneo 2>/dev/null | grep -o -m1 'linux-omarchy=[^ ]*' || true)
+# A kernel pinned with IgnorePkg never moves in step with the module package, which would then block updates; it stays on DKMS.
+while read -r pattern; do
+  case linux-omarchy in $pattern) exit 0 ;; esac
+done < <(LC_ALL=C pacman-conf IgnorePkg 2>/dev/null || true)
 
-# A kernel held behind the repo's (IgnorePkg) never gets a matching module, so it stays on DKMS rather than hold later migrations.
-[[ -z $current || $current == "$installed" ]] || exit 0
+installed=$(pacman -Q linux-omarchy | cut -d' ' -f2)
+offered=$(pacman -Si linux-omarchy-xpadneo 2>/dev/null | grep -o -m1 'linux-omarchy=[^ ]*' || true)
 
 if [[ $offered != "linux-omarchy=$installed" ]] || ! pacman -Si xpadneo &>/dev/null; then
   echo "Waiting for linux-omarchy-xpadneo $installed to reach this machine's packages"
