@@ -1,7 +1,7 @@
 ---
 name: omarchy-secure-boot
 description: >
-  Guide users through enabling, verifying, troubleshooting, or disabling opt-in UEFI Secure Boot on supported Omarchy UEFI machines and playing Fortnite (x86_64) with Easy Anti-Cheat (EAC) via Epic Games Launcher. Use whenever a user asks about Secure Boot, Fortnite, Easy Anti-Cheat, EAC, Epic Games, omarchy-boot-secure, omarchy-update-secure-bootloader, switching from Limine to systemd-boot, BIOS Setup Mode, TPM 2.0, IOMMU, lockdown=integrity, BitLocker dual-boot with Secure Boot, sbctl signing errors, xpadneo-dkms, or DKMS kernel lockdown errors.
+  Guide users through enabling, verifying, troubleshooting, or disabling opt-in UEFI Secure Boot on supported Omarchy UEFI machines and playing Fortnite (x86_64) with Easy Anti-Cheat (EAC) via Epic Games Launcher. Use whenever a user asks about Secure Boot, Fortnite, Easy Anti-Cheat, EAC, Epic Games, omarchy-boot-secure, omarchy-update-secure-bootloader, switching from Limine to systemd-boot, BIOS Setup Mode, TPM 2.0, IOMMU, lockdown=integrity, BitLocker dual-boot with Secure Boot, sbctl signing errors, or DKMS kernel lockdown errors.
 ---
 
 # Omarchy Secure Boot and Fortnite (Easy Anti-Cheat)
@@ -78,8 +78,7 @@ If `omarchy-boot-backend` is not `systemd-boot` or `omarchy-boot-switch status` 
 Fix every reported blocker before touching BIOS settings:
 
 - **Active DKMS modules:**
-  - `xpadneo-dkms` -> run `omarchy remove gaming xbox-controllers`, then reboot to unload it.
-  - NVIDIA, camera, or Razer DKMS -> replace with Omarchy's prebuilt signed packages (`linux-omarchy-nvidia-open`, `linux-omarchy-nvidia-580xx`, `linux-omarchy-ipu7`, `linux-omarchy-v4l2loopback`, `linux-omarchy-openrazer`).
+  - NVIDIA, camera, Razer, or Xbox controller DKMS -> replace with Omarchy's prebuilt signed packages (`linux-omarchy-nvidia-open`, `linux-omarchy-nvidia-580xx`, `linux-omarchy-ipu7`, `linux-omarchy-v4l2loopback`, `linux-omarchy-openrazer`, `linux-omarchy-xpadneo`; `omarchy update` migrates `xpadneo-dkms` automatically).
   - Other `*-dkms` -> remove the package (`omarchy pkg drop <pkg>`) and any leftover directory under `/var/lib/dkms`.
 - **Missing TPM 2.0, SHA-256 PCR bank, or IOMMU:** enable TPM 2.0 (fTPM / PTT, SHA-256 PCR bank) and hardware IOMMU (Intel VT-d, AMD-Vi, or ARM SMMU) in UEFI settings.
 - **Missing packages:** install what `--check` prints (`omarchy-pkg-add ...` / `sudo pacman -S ...`).
@@ -125,7 +124,7 @@ If `bootctl status` shows Setup Mode is off and the user does not already manage
 
 ## Troubleshooting
 
-- **`Active DKMS modules (...) cannot load under lockdown=integrity`:** Remove `xpadneo-dkms` (`omarchy remove gaming xbox-controllers`), switch supported drivers to `linux-omarchy-*` prebuilt packages, or drop remaining `*-dkms` packages and `/var/lib/dkms` leftovers, then re-run `sudo omarchy boot secure --check`.
+- **`Active DKMS modules (...) cannot load under lockdown=integrity`:** Switch supported drivers to `linux-omarchy-*` prebuilt packages (`omarchy update` migrates `xpadneo-dkms` to `linux-omarchy-xpadneo` automatically), or drop remaining `*-dkms` packages and `/var/lib/dkms` leftovers, then re-run `sudo omarchy boot secure --check`.
 - **`File is immutable: .../KEK-...` or `db-...`:** Only `PK` was cleared. Re-enter UEFI, clear **all** Secure Boot keys, reboot, and retry `sudo omarchy boot secure enable`.
 - **`Stored kernel image has an extra signature` or `Signed systemd-boot loader has an extra signature`:** Untrack with `sudo sbctl remove-file <path>`, reinstall `linux-omarchy` or `systemd-boot-omarchy-signed`, run `sudo omarchy-boot-rebuild`, and retry.
 - **`firmware secure boot` FAIL after `enable` + reboot:** Firmware left Secure Boot off after enrollment. Open UEFI and set **Secure Boot** to **Enabled** (ASUS: **OS Type** = **Windows UEFI Mode**).
