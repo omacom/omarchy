@@ -24,7 +24,7 @@ Install the [Epic Games Launcher](https://launcher.epicgames.com/) from _Install
 
 To install and play Fortnite on Omarchy:
 
-1. Enable [Secure Boot](48-security.md#secure-boot) and confirm that `sudo omarchy-boot-secure status` passes all 14 checks.
+1. Enable [Secure Boot](48-security.md#secure-boot) and confirm that `sudo omarchy boot secure status` passes all 14 checks.
 2. Install the Epic Games Launcher from _Install > Gaming > Epic Games_ (or run `omarchy install gaming epic`), sign in, and install Fortnite.
 3. Launch Fortnite and follow any Easy Anti-Cheat setup prompts. Easy Anti-Cheat Linux v2 uses a system service that runs only while Fortnite is open and installs no kernel module.
 

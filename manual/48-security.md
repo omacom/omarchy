@@ -47,7 +47,7 @@ Review the [requirements and tradeoffs](#requirements-and-tradeoffs) before enab
 1. Update Omarchy with `omarchy update` and reboot if a kernel update installs. Then check readiness:
 
    ```bash
-   sudo omarchy-boot-secure --check
+   sudo omarchy boot secure --check
    ```
 
    A silent exit with status `0` means the preflight passed. If the check reports a problem, fix it and repeat the check before clearing any Secure Boot keys. See [Troubleshooting](#troubleshooting) for TPM and IOMMU errors. If you use BitLocker, [suspend it and save your recovery key](#dual-boot-windows-and-bitlocker) before changing firmware settings.
@@ -57,13 +57,13 @@ Review the [requirements and tradeoffs](#requirements-and-tradeoffs) before enab
 3. Boot back into Omarchy, enroll Omarchy's Root CA, and reboot:
 
    ```bash
-   sudo omarchy-boot-secure enable
+   sudo omarchy boot secure enable
    ```
 
    Most motherboards enable Secure Boot automatically after enrollment. If yours leaves Secure Boot off, open UEFI settings and enable **Secure Boot** (on ASUS boards, set **OS Type** to **Windows UEFI Mode**). After booting back into Omarchy, verify that all 14 checks pass:
 
    ```bash
-   sudo omarchy-boot-secure status
+   sudo omarchy boot secure status
    ```
 
    When Secure Boot is active and verified, every check prints `PASS` and the command exits `0`:
@@ -91,7 +91,7 @@ Review the [requirements and tradeoffs](#requirements-and-tradeoffs) before enab
 
 ### Play Fortnite
 
-Fortnite and Easy Anti-Cheat Linux v2 require an x86_64 machine. Once `sudo omarchy-boot-secure status` passes all 14 checks, follow the [Fortnite setup guide](26-gaming.md#fortnite) to install the Linux beta.
+Fortnite and Easy Anti-Cheat Linux v2 require an x86_64 machine. Once `sudo omarchy boot secure status` passes all 14 checks, follow the [Fortnite setup guide](26-gaming.md#fortnite) to install the Linux beta.
 
 ### Requirements and tradeoffs
 
@@ -122,7 +122,7 @@ Back up any custom Secure Boot keys you rely on before clearing them. If you use
 
 ### Dual-boot Windows and BitLocker
 
-If you dual-boot Windows with **BitLocker**, save your 48-digit BitLocker recovery key before touching firmware keys. In an elevated Windows terminal, suspend BitLocker before entering Setup Mode or running `omarchy-boot-secure enable`:
+If you dual-boot Windows with **BitLocker**, save your 48-digit BitLocker recovery key before touching firmware keys. In an elevated Windows terminal, suspend BitLocker before entering Setup Mode or running `omarchy boot secure enable`:
 
 ```powershell
 manage-bde -protectors -disable C: -RebootCount 0
@@ -143,10 +143,10 @@ To return to standard boot entries:
 3. Boot back into Omarchy and remove Omarchy's Secure Boot entries:
 
    ```bash
-   sudo omarchy-boot-secure disable
+   sudo omarchy boot secure disable
    ```
 
-`omarchy-boot-secure disable` refuses to run while firmware still reports Secure Boot enabled so you can't leave your machine unbootable. Once disabled, you can optionally restore factory keys in UEFI settings and boot Windows to re-enable BitLocker with `manage-bde -protectors -enable C:`.
+`omarchy boot secure disable` refuses to run while firmware still reports Secure Boot enabled so you can't leave your machine unbootable. Once disabled, you can optionally restore factory keys in UEFI settings and boot Windows to re-enable BitLocker with `manage-bde -protectors -enable C:`.
 
 ### Troubleshooting
 
@@ -154,13 +154,13 @@ The following table maps common Secure Boot issues to their fixes:
 
 | Symptom | Fix |
 |---|---|
-| `Active DKMS modules (...) cannot load under lockdown=integrity` | Remove the listed `*-dkms` package (for `xpadneo-dkms`, run `omarchy remove gaming xbox-controllers`) and any leftover directory under `/var/lib/dkms`, or switch to a prebuilt signed package such as `linux-omarchy-nvidia-open` or `linux-omarchy-nvidia-580xx`. Re-run `sudo omarchy-boot-secure --check`. |
-| `sbctl enroll-keys failed` with an immutable EFI variable | If you meant to enroll in Setup Mode, check that you [cleared all Secure Boot keys](#enter-uefi-setup-mode-by-vendor). Clearing only the platform key can leave the other variables immutable. Then retry `sudo omarchy-boot-secure enable`. |
-| `SecureBoot=0` after reboot | Open UEFI settings and enable **Secure Boot**. On ASUS boards, set **OS Type** to **Windows UEFI Mode**. Save, reboot, and re-run `sudo omarchy-boot-secure status`. |
+| `Active DKMS modules (...) cannot load under lockdown=integrity` | Remove the listed `*-dkms` package (for `xpadneo-dkms`, run `omarchy remove gaming xbox-controllers`) and any leftover directory under `/var/lib/dkms`, or switch to a prebuilt signed package such as `linux-omarchy-nvidia-open` or `linux-omarchy-nvidia-580xx`. Re-run `sudo omarchy boot secure --check`. |
+| `sbctl enroll-keys failed` with an immutable EFI variable | If you meant to enroll in Setup Mode, check that you [cleared all Secure Boot keys](#enter-uefi-setup-mode-by-vendor). Clearing only the platform key can leave the other variables immutable. Then retry `sudo omarchy boot secure enable`. |
+| `SecureBoot=0` after reboot | Open UEFI settings and enable **Secure Boot**. On ASUS boards, set **OS Type** to **Windows UEFI Mode**. Save, reboot, and re-run `sudo omarchy boot secure status`. |
 | Preflight or status reports missing TPM 2.0 or an inactive SHA-256 PCR bank | Enable **TPM 2.0** (`Intel PTT` or `AMD fTPM`) in UEFI settings and enable the **SHA-256 PCR bank** if your firmware exposes bank selection. Save, reboot, and repeat the check that reported the error. |
 | Preflight or status reports unavailable IOMMU, or status reports `iommu.passthrough=0 missing or overridden` | If the IOMMU is disabled, enable **Intel VT-d** or **AMD-Vi** in UEFI settings. If status says `iommu.passthrough=0 missing or overridden`, remove any manual `iommu=pt` or `iommu.passthrough=1` parameter from `/etc/kernel/cmdline` or `/etc/cmdline.d/` and run `sudo omarchy-boot-rebuild`. Reboot and repeat the check that reported the error. |
 | `Stored kernel image has an extra signature` or `Signed systemd-boot loader has an extra signature` | Untrack the reported path with `sudo sbctl remove-file FILE_PATH`, reinstall `linux-omarchy` or `systemd-boot-omarchy-signed`, run `sudo omarchy-boot-rebuild`, and retry. |
-| `Omarchy Secure Boot is enabled` during factory reset or old snapshot restore | Turn **Secure Boot** off in UEFI settings and run `sudo omarchy-boot-secure disable` first. |
+| `Omarchy Secure Boot is enabled` during factory reset or old snapshot restore | Turn **Secure Boot** off in UEFI settings and run `sudo omarchy boot secure disable` first. |
 
 ## Signing Keys
 
