@@ -66,6 +66,16 @@ has_windows() {
   sudo test -d "$TEST_ROOT/efi/EFI/Microsoft" -o -d "$TEST_ROOT/boot/EFI/Microsoft" 2>/dev/null
 }
 
+boot_chain_ready() {
+  [[ $1 == *"PASS  omarchy CA in db"* && $1 == *"PASS  ESP loader"* && $1 == *"PASS  ESP kernel"* ]]
+}
+
+ca_enrolled() {
+  local out
+  out=$(sudo omarchy-boot-secure status 2>/dev/null || true)
+  [[ $out == *"PASS  omarchy CA in db"* ]]
+}
+
 has_sbctl_keys() {
   local keys_dir="" conf="${TEST_ROOT}/etc/sbctl/sbctl.conf"
   if [[ -f $conf ]]; then
@@ -207,7 +217,7 @@ handle_configured() {
     print_status "$status_out"
     echo ""
     choice=$(choose --header "" "Done" "Turn off Secure Boot")
-  elif [[ $sb == "0" ]] && is_pending_reboot; then
+  elif [[ $sb == "0" ]] && boot_chain_ready "$status_out" && is_pending_reboot; then
     printf '\033[1;33mReboot to activate Secure Boot\033[0m\nKeys are enrolled and boot entries are ready.\n'
     if is_asus; then
       echo "On ASUS boards, if Secure Boot stays off after reboot, set OS Type to Windows UEFI Mode."
@@ -217,7 +227,7 @@ handle_configured() {
       omarchy-system reboot
     fi
     return 0
-  elif [[ $sb == "0" && $status_out == *"PASS  omarchy CA in db"* ]]; then
+  elif [[ $sb == "0" ]] && boot_chain_ready "$status_out"; then
     printf '\033[1;33mKeys are enrolled — turn Secure Boot on in UEFI settings\033[0m\n'
     if is_asus; then
       echo "On ASUS boards, set OS Type to Windows UEFI Mode."
@@ -236,7 +246,15 @@ handle_configured() {
   fi
 
   case "$choice" in
-    "Reboot into UEFI settings") omarchy-system firmware ;;
+    "Reboot into UEFI settings")
+      local win=0
+      if has_windows; then
+        win=1
+      fi
+      echo ""
+      require_bitlocker_ready "$win"
+      omarchy-system firmware
+      ;;
     "Turn off Secure Boot") handle_disable ;;
     "Done") ;;
   esac
@@ -247,13 +265,21 @@ handle_setup() {
     exit 1
   fi
 
-  local win=0 setup_mode
+  local win=0 setup_mode ready_reason=""
   if has_windows; then
     win=1
   fi
   setup_mode=$(efivar_bool SetupMode)
 
-  if [[ $setup_mode != "1" ]] && ! has_sbctl_keys; then
+  if [[ $setup_mode == "1" ]]; then
+    ready_reason="UEFI Setup Mode is active."
+  elif ca_enrolled; then
+    ready_reason="Omarchy's Root CA is already enrolled in firmware."
+  elif has_sbctl_keys; then
+    ready_reason="Existing sbctl keys found — Omarchy appends its Root CA without replacing your keys."
+  fi
+
+  if [[ -z $ready_reason ]]; then
     printf '\033[1mEnter UEFI Setup Mode\033[0m\nClear Secure Boot keys in firmware so Omarchy can enroll its Root CA.\n\n'
     require_bitlocker_ready "$win"
     gum style --border normal --padding "0 2" --width 80 "$(vendor_bios_guidance)"
@@ -265,12 +291,7 @@ handle_setup() {
     return 0
   fi
 
-  printf '\033[1mReady to enable Secure Boot\033[0m\n'
-  if [[ $setup_mode == "1" ]]; then
-    printf 'UEFI Setup Mode is active.\n\n'
-  else
-    printf 'Existing sbctl keys found — Omarchy appends its Root CA without replacing your keys.\n\n'
-  fi
+  printf '\033[1mReady to enable Secure Boot\033[0m\n%s\n\n' "$ready_reason"
   require_bitlocker_ready "$win"
   echo "  • Enrolls Omarchy's Root CA alongside Microsoft keys (reversible anytime)."
   echo "  • Switches boot entries to signed kernel and systemd-boot binaries."
@@ -296,21 +317,25 @@ handle_setup() {
   fi
 }
 
-if [[ $(omarchy-boot-backend) != "systemd-boot" ]]; then
-  printf '\033[1mStep 1 of 3 — Switch to the secure bootloader\033[0m\n'
-  echo "Secure Boot requires systemd-boot. Switch first, then reopen Setup > Security > Secure Boot."
-  exec omarchy-update-secure-bootloader
-fi
-
 boot_phase=$(state_get phase)
-if [[ $boot_phase == "promoted" || $boot_phase == "trial" ]]; then
+if [[ $boot_phase == "trial" || $boot_phase == "promoted" ]]; then
   printf '\033[1mBootloader switch in progress\033[0m\n\n'
-  echo "Reboot once more to finish switching to systemd-boot, then reopen Setup > Security > Secure Boot."
+  if [[ $boot_phase == "trial" ]]; then
+    echo "Reboot to start the systemd-boot trial, then reopen Setup > Security > Secure Boot."
+  else
+    echo "Reboot once more to finish switching to systemd-boot, then reopen Setup > Security > Secure Boot."
+  fi
   echo ""
   if confirm "Reboot now?"; then
     omarchy-system reboot
   fi
   exit 0
+fi
+
+if [[ $(omarchy-boot-backend) != "systemd-boot" ]]; then
+  printf '\033[1mStep 1 of 3 — Switch to the secure bootloader\033[0m\n'
+  echo "Secure Boot requires systemd-boot. Switch first, then reopen Setup > Security > Secure Boot."
+  exec omarchy-update-secure-bootloader
 fi
 
 if [[ $(state_get secure_boot) == "enabled" ]]; then

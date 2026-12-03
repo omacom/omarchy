@@ -53,17 +53,41 @@ case "${1:-}" in
     fi
     ;;
   status)
-    case "${FAKE_STATUS_MODE:-pass}" in
+    case "${FAKE_STATUS_MODE:-not-enrolled}" in
+      not-enrolled)
+        echo "FAIL  omarchy config         secure_boot=off"
+        echo "FAIL  firmware secure boot   SecureBoot=0 SetupMode=0"
+        echo "FAIL  omarchy CA in db       not enrolled"
+        exit 1
+        ;;
+      ca-enrolled)
+        echo "FAIL  omarchy config         secure_boot=off"
+        echo "FAIL  firmware secure boot   SecureBoot=0 SetupMode=0"
+        echo "PASS  omarchy CA in db       SHA-256 9f3c1e74..."
+        exit 1
+        ;;
       pass)
         echo "PASS  omarchy config         secure_boot=enabled"
         echo "PASS  firmware secure boot   SecureBoot=1 SetupMode=0"
         echo "PASS  omarchy CA in db       SHA-256 9f3c1e74..."
+        echo "PASS  ESP loader             /boot/EFI/systemd/systemd-bootx64.efi"
+        echo "PASS  ESP kernel             /boot/omarchy-a1b2c3d4/live/vmlinuz"
         exit 0
         ;;
       sb-off)
         echo "PASS  omarchy config         secure_boot=enabled"
         echo "FAIL  firmware secure boot   SecureBoot=0 SetupMode=0"
         echo "PASS  omarchy CA in db       SHA-256 9f3c1e74..."
+        echo "PASS  ESP loader             /boot/EFI/systemd/systemd-bootx64.efi"
+        echo "PASS  ESP kernel             /boot/omarchy-a1b2c3d4/live/vmlinuz"
+        exit 1
+        ;;
+      sb-off-unsigned)
+        echo "PASS  omarchy config         secure_boot=enabled"
+        echo "FAIL  firmware secure boot   SecureBoot=0 SetupMode=0"
+        echo "PASS  omarchy CA in db       SHA-256 9f3c1e74..."
+        echo "PASS  ESP loader             /boot/EFI/systemd/systemd-bootx64.efi"
+        echo "FAIL  ESP kernel             /boot/omarchy-a1b2c3d4/live/vmlinuz"
         exit 1
         ;;
       wiped)
@@ -177,7 +201,18 @@ grep -qx "omarchy-update-secure-bootloader " "$test_dir/limine.calls" ||
   fail "Limine state hands off to omarchy-update-secure-bootloader"
 pass "Limine hands off to omarchy-update-secure-bootloader"
 
-# 2. Switch mid-flight (promoted) prompts for reboot; missing state falls through to --check
+# 2. Switch mid-flight (trial on limine AND promoted on systemd-boot) prompts reboot; missing state delegates to --check
+root="$test_dir/trial-limine/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "phase=trial" >"$root/var/lib/omarchy/boot/state"
+out=$(run_case trial-limine FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=yes)
+grep -q "Reboot to start the systemd-boot trial" <<<"$out" ||
+  fail "trial phase while still on limine offers reboot instead of restarting switch"
+! grep -q "omarchy-update-secure-bootloader" "$test_dir/trial-limine.calls" ||
+  fail "trial phase must not re-run omarchy-update-secure-bootloader"
+grep -qx "omarchy-system reboot" "$test_dir/trial-limine.calls" ||
+  fail "trial phase triggers reboot on confirm"
+
 root="$test_dir/promoted/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "phase=promoted" >"$root/var/lib/omarchy/boot/state"
@@ -194,7 +229,7 @@ fi
   fail "missing boot state must not claim a switch is in progress"
 grep -qx "omarchy-boot-secure --check" "$test_dir/missing-state.calls" ||
   fail "missing boot state delegates diagnosis to omarchy-boot-secure --check"
-pass "Mid-flight switch prompts reboot and missing state delegates to --check"
+pass "Mid-flight trial/promoted switches prompt reboot and missing state delegates to --check"
 
 # 3. Preflight failure surfaces omarchy-boot-secure --check output and exits 1
 if out=$(run_case preflight-fail FAKE_CHECK_FAIL=1 2>&1); then
@@ -260,7 +295,18 @@ grep -qx "omarchy-system reboot" "$test_dir/enable-setup.calls" ||
   fail "post-enroll confirm reboots"
 pass "Setup Mode enables Secure Boot and handles ASUS post-enroll note"
 
-# 7. Existing sbctl keys (standard and legacy /usr/share/secureboot) skip UEFI Setup Mode step
+# 7. Already-enrolled CA (without local sbctl keys) and existing sbctl keys skip UEFI Setup Mode
+root="$test_dir/enable-ca-enrolled/root"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+out=$(run_case enable-ca-enrolled FAKE_STATUS_MODE=ca-enrolled FAKE_CONFIRM_ANSWERS=yes,no)
+grep -q "already enrolled in firmware" <<<"$out" ||
+  fail "already-enrolled CA notes firmware trust without asking to clear keys"
+! grep -q "Enter UEFI Setup Mode" <<<"$out" ||
+  fail "already-enrolled CA must not send user through UEFI key reset"
+grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-ca-enrolled.calls" ||
+  fail "already-enrolled CA proceeds directly to enable"
+
 for layout in "var/lib/sbctl/keys" "usr/share/secureboot/keys"; do
   slug=${layout//\//-}
   root="$test_dir/enable-$slug/root"
@@ -275,7 +321,7 @@ for layout in "var/lib/sbctl/keys" "usr/share/secureboot/keys"; do
   grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-$slug.calls" ||
     fail "User Mode with sbctl keys ($layout) proceeds directly to enable"
 done
-pass "Existing sbctl keys (standard and legacy) proceed directly to enable"
+pass "Already-enrolled CA and existing sbctl keys proceed directly to enable"
 
 # 8. Active status screen renders cleanly
 root="$test_dir/active/root"
@@ -288,7 +334,7 @@ grep -q "Secure Boot is active" <<<"$out" || fail "active state shows active hea
 grep -q "Ready for Easy Anti-Cheat and Fortnite." <<<"$out" || fail "active state shows EAC subtitle"
 pass "Active Secure Boot status renders cleanly"
 
-# 9. Configured but SecureBoot=0 with CA enrolled offers UEFI reboot; wiped CA shows needs attention
+# 9. Configured but SecureBoot=0 requires CA + ESP loader + ESP kernel PASS before recommending UEFI toggle, and guards BitLocker
 root="$test_dir/enrolled-off/root"
 mkdir -p "$root/var/lib/omarchy/boot" "$root/sys/class/dmi/id"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
@@ -297,10 +343,32 @@ write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
 out=$(run_case enrolled-off FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Reboot into UEFI settings")
 grep -q "Keys are enrolled — turn Secure Boot on in UEFI settings" <<<"$out" ||
-  fail "enrolled-but-off state explains firmware toggle"
+  fail "enrolled-but-off state explains firmware toggle when boot files pass"
 grep -q "Windows UEFI Mode" <<<"$out" || fail "ASUS note shown when SecureBoot=0"
 grep -qx "omarchy-system firmware" "$test_dir/enrolled-off.calls" ||
   fail "Reboot into UEFI settings triggers omarchy-system firmware"
+
+root="$test_dir/enrolled-off-win/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+out=$(run_case enrolled-off-win FAKE_STATUS_MODE=sb-off FAKE_WINDOWS_EFIBOOT=1 FAKE_CHOOSE="Reboot into UEFI settings" FAKE_CONFIRM_ANSWERS=no)
+grep -q "manage-bde -protectors -disable C: -RebootCount 0" <<<"$out" ||
+  fail "Reboot into UEFI settings on configured-but-off warns about BitLocker"
+! grep -q "omarchy-system firmware" "$test_dir/enrolled-off-win.calls" ||
+  fail "declining BitLocker confirmation on configured-but-off must not reboot to firmware"
+
+root="$test_dir/enrolled-off-unsigned/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+out=$(run_case enrolled-off-unsigned FAKE_STATUS_MODE=sb-off-unsigned FAKE_CHOOSE=Done)
+grep -q "Secure Boot needs attention" <<<"$out" ||
+  fail "unsigned ESP kernel must show needs attention instead of recommending UEFI toggle"
+! grep -q "turn Secure Boot on in UEFI settings" <<<"$out" ||
+  fail "unsigned ESP kernel must never recommend enabling Secure Boot in UEFI"
 
 root="$test_dir/wiped-keys/root"
 mkdir -p "$root/var/lib/omarchy/boot"
@@ -314,7 +382,7 @@ grep -q "Secure Boot needs attention" <<<"$out" ||
   fail "wiped keys must not claim keys are enrolled"
 grep -q "1 of 3 checks passed" <<<"$out" ||
   fail "wiped keys prints pass count"
-pass "Enrolled-but-off offers UEFI reboot while wiped keys show needs attention"
+pass "Configured-but-off verifies boot files, guards BitLocker, and rejects wiped/unsigned states"
 
 # 10. Attention branch (SecureBoot=1 with failing check) and fatal status error propagation
 root="$test_dir/attention/root"
