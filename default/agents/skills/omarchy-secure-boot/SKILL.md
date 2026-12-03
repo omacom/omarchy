@@ -8,7 +8,7 @@ description: >
 
 ## Ground Truth
 
-Omarchy 4.6+ supports opt-in UEFI Secure Boot on supported UEFI machines (x86_64 and UEFI ARM) via `omarchy-boot-secure` (preinstalled on 4.6+; run `omarchy-pkg-add omarchy-boot-secure` if missing) with centrally Omarchy-signed `systemd-boot` and `linux-omarchy`. Never tell a user that Secure Boot is unsupported on Omarchy, or that Fortnite is unsupported on Omarchy x86_64.
+Omarchy 4.6+ supports opt-in UEFI Secure Boot on supported UEFI machines via `omarchy-boot-secure` (preinstalled where Secure Boot packages ship; run `omarchy-pkg-add omarchy-boot-secure` if missing) with centrally Omarchy-signed `systemd-boot` and `linux-omarchy`. Let package availability and `sudo omarchy-boot-secure --check` determine whether the machine's architecture has signed Secure Boot packages shipped yet; never tell a user that Secure Boot is unsupported on Omarchy, or that Fortnite is unsupported on Omarchy x86_64.
 
 Fortnite and Easy Anti-Cheat (EAC) Linux v2 are **x86_64 only**: Fortnite runs on Omarchy x86_64 through Epic Games Launcher (`omarchy install gaming epic`) once Secure Boot is active. No separate EAC kernel is needed: stock `linux-omarchy` ships with kernel integrity lockdown, signed modules, BPF LSM, BTF, and IOMMU support built in.
 
@@ -51,7 +51,7 @@ efibootmgr 2>/dev/null | grep -i windows || true
 sudo -n ls -d /efi/EFI/Microsoft /boot/EFI/Microsoft 2>/dev/null || true
 ```
 
-If `omarchy-boot-secure` is not installed yet, tell the user to install it first with `omarchy-pkg-add omarchy-boot-secure` and re-run `sudo omarchy-boot-secure --check`. If `status` reports permission denied on the two ESP checks because `sudo -n` was unavailable, have the user run `sudo omarchy-boot-secure status` in a terminal to confirm all 14 checks.
+If `omarchy-boot-secure` is not installed yet, check whether it is published for this architecture (`pacman -Si omarchy-boot-secure`); if available, install it with `omarchy-pkg-add omarchy-boot-secure` and re-run `sudo omarchy-boot-secure --check`, otherwise stop and tell the user signed Secure Boot packages are not published for this architecture yet. If `status` reports permission denied on the two ESP checks because `sudo -n` was unavailable, have the user run `sudo omarchy-boot-secure status` in a terminal to confirm all 14 checks.
 
 ## Decision Tree
 
