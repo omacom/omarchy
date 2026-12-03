@@ -44,7 +44,7 @@ Omarchy's standard `linux-omarchy` kernel ships signed with BPF LSM, BTF, and IO
 
 Review the [requirements and tradeoffs](#requirements-and-tradeoffs) before enabling Secure Boot on a supported x86_64 UEFI machine:
 
-1. Update Omarchy with `omarchy update` and reboot if a kernel update installs. If `omarchy-boot-secure` isn't installed yet on your machine, install it first with `omarchy-pkg-add omarchy-boot-secure`. Then check readiness:
+1. Update Omarchy with `omarchy update` and reboot if a kernel update installs. Then check readiness:
 
    ```bash
    sudo omarchy-boot-secure --check
