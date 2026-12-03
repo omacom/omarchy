@@ -1153,3 +1153,36 @@ chmod +x "$DEV_BIN/omarchy-boot-secure"
 
 output=$(OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" "$DEV_BIN/omarchy" boot secure status)
 assert_output_contains "a checkout binary of the same name overrides a system binary" "$output" "checkout-boot-secure args=[status]"
+
+make_tmpdir PACKAGED_BIN
+
+cat >"$DEV_BIN/omarchy-boot-rename-probe" <<'EOF'
+#!/bin/bash
+
+# omarchy:summary=Renamed checkout command
+# omarchy:alias=omarchy boot old-probe
+echo checkout-alias
+EOF
+cat >"$SYS_BIN/omarchy-boot-old-probe" <<'EOF'
+#!/bin/bash
+
+# omarchy:summary=Old packaged runtime command
+echo stale-package
+EOF
+cp "$SYS_BIN/omarchy-boot-old-probe" "$SYS_BIN/omarchy-retired-probe"
+chmod +x "$DEV_BIN/omarchy-boot-rename-probe" "$SYS_BIN/omarchy-boot-old-probe" "$SYS_BIN/omarchy-retired-probe"
+ln -s "$SYS_BIN/omarchy-boot-old-probe" "$PACKAGED_BIN/omarchy-boot-old-probe"
+ln -s "$SYS_BIN/omarchy-retired-probe" "$PACKAGED_BIN/omarchy-retired-probe"
+
+output=$(OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" OMARCHY_PACKAGED_BIN_DIR="$PACKAGED_BIN" "$DEV_BIN/omarchy" boot old-probe)
+assert_output_contains "a renamed checkout command's alias beats the installed runtime copy" "$output" "checkout-alias"
+
+if OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" OMARCHY_PACKAGED_BIN_DIR="$PACKAGED_BIN" "$DEV_BIN/omarchy" retired probe >/dev/null 2>&1; then
+  fail "a deleted checkout command does not dispatch from the installed runtime"
+fi
+pass "a deleted checkout command does not dispatch from the installed runtime"
+
+output=$(OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" OMARCHY_PACKAGED_BIN_DIR="$PACKAGED_BIN" "$DEV_BIN/omarchy" commands --json)
+jq -e 'all(.commands[]; .binary != "omarchy-retired-probe" and .binary != "omarchy-boot-old-probe")' <<<"$output" >/dev/null ||
+  fail "command listings omit installed runtime copies"
+pass "command listings omit installed runtime copies"

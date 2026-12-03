@@ -9,7 +9,7 @@ how it presents and routes; the keys are documented in
 This document covers what that guide does not: how resolution and dispatch
 actually work.
 
-When `bin/omarchy` runs outside `/usr/bin` (for example, in a dev-linked checkout), it also searches `OMARCHY_SYSTEM_BIN_DIR` (defaulting to `/usr/bin`, or empty to disable the fallback) for separately packaged `omarchy-*` binaries. `OMARCHY_BIN_DIR` always wins on duplicate filenames, so checkout scripts override packaged copies and shadowed system binaries never register stale routes or aliases.
+When `bin/omarchy` runs outside `/usr/bin` (for example, in a dev-linked checkout), it also searches `OMARCHY_SYSTEM_BIN_DIR` (defaulting to `/usr/bin`, or empty to disable the fallback) for separately packaged `omarchy-*` binaries. `OMARCHY_BIN_DIR` always wins on duplicate filenames. The fallback skips executables linked from the installed Omarchy runtime at `/usr/share/omarchy/bin`, so removed commands stay removed and aliases for renamed commands reach the checkout.
 
 ## How a binary becomes routes
 

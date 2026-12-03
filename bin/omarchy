@@ -4,6 +4,7 @@ set -o pipefail
 
 OMARCHY_BIN_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 OMARCHY_SYSTEM_BIN_DIR="${OMARCHY_SYSTEM_BIN_DIR-/usr/bin}"
+OMARCHY_PACKAGED_BIN_DIR="${OMARCHY_PACKAGED_BIN_DIR:-/usr/share/omarchy/bin}"
 OMARCHY_BIN_DIRS=("$OMARCHY_BIN_DIR")
 if [[ -n $OMARCHY_SYSTEM_BIN_DIR && -d $OMARCHY_SYSTEM_BIN_DIR && ! $OMARCHY_SYSTEM_BIN_DIR -ef $OMARCHY_BIN_DIR ]] &&
   OMARCHY_SYSTEM_BIN_DIR=$(cd -- "$OMARCHY_SYSTEM_BIN_DIR" 2>/dev/null && pwd); then
@@ -566,6 +567,16 @@ reset_commands() {
   ROUTE_TO_KEY=() ROUTE_IS_ALIAS=() BINARY_TO_KEY=()
 }
 
+command_file_usable() {
+  local dir="$1"
+  local file="$2"
+
+  [[ -f $file && -x $file ]] || return 1
+
+  # A dev checkout replaces the runtime commands linked from the packaged tree.
+  [[ $dir == "$OMARCHY_BIN_DIR" || ! $OMARCHY_PACKAGED_BIN_DIR/${file##*/} -ef $file ]]
+}
+
 resolve_binary_path() {
   local binary="$1"
   local dir=""
@@ -573,7 +584,7 @@ resolve_binary_path() {
 
   for dir in "${OMARCHY_BIN_DIRS[@]}"; do
     candidate="$dir/$binary"
-    if [[ -f $candidate && -x $candidate ]]; then
+    if command_file_usable "$dir" "$candidate"; then
       RESOLVED_BINARY_PATH="$candidate"
       return 0
     fi
@@ -594,7 +605,7 @@ collect_command_files() {
   collected_files_ref=()
   for dir in "${OMARCHY_BIN_DIRS[@]}"; do
     for file in "$dir/$prefix"*; do
-      [[ -f $file && -x $file ]] || continue
+      command_file_usable "$dir" "$file" || continue
       binary="${file##*/}"
       [[ -n ${seen[$binary]:-} ]] && continue
       seen["$binary"]=1
@@ -634,7 +645,7 @@ load_route_candidates() {
 
   for dir in "${OMARCHY_BIN_DIRS[@]}"; do
     for file in "$dir/omarchy-$first"-*; do
-      [[ -f $file && -x $file ]] || continue
+      command_file_usable "$dir" "$file" || continue
       binary="${file##*/}"
       [[ -n ${seen[$binary]:-} ]] || seen["$binary"]="$file"
     done
@@ -686,7 +697,7 @@ group_has_child_commands() {
 
   for dir in "${OMARCHY_BIN_DIRS[@]}"; do
     for file in "$dir/omarchy-$group"-*; do
-      [[ -f $file && -x $file ]] && return 0
+      command_file_usable "$dir" "$file" && return 0
     done
   done
 
