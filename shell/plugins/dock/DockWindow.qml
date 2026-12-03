@@ -78,10 +78,21 @@ PanelWindow {
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
-  readonly property int iconSize: Math.round(36 * Style.fontScale)
+  // A screen edge too short for every slot at full size shrinks the icons
+  // and their insets together, so the first and last apps stay on screen.
+  // The window spans its edge less whatever the bar reserves on it, and only
+  // its depth follows the slots, so its length is the room the dock has.
+  readonly property int edgeRoom: (vertical ? height : width) - Style.gapsOut * 2
+  readonly property int baseIconSize: Math.round(36 * Style.fontScale)
+  // Reserve the preview slot throughout the drag so the hit area stays put.
+  readonly property int fitSlotCount: appRepeater.count + 1 + (externalDragging ? 1 : 0)
+  readonly property real fitScale: edgeRoom > 0
+    ? Math.min(1, edgeRoom / (fitSlotCount * (baseIconSize + Style.spacing.md * 2)))
+    : 1
+  readonly property int iconSize: Math.floor(baseIconSize * fitScale)
   // Each app has a square slot with its icon in the middle, and the slots run
   // straight to the edge of the dock.
-  readonly property int iconInset: Style.spacing.md
+  readonly property int iconInset: Math.floor(Style.spacing.md * fitScale)
   readonly property int slotSize: iconSize + iconInset * 2
   // An app that is starting pulses down to this.
   readonly property real pulseOpacity: 0.7
@@ -112,6 +123,7 @@ PanelWindow {
   // they think is hovered is stale until it moves again.
   property bool hoverStale: false
   property point dropPoint
+  property bool externalDragging: false
   // Where an app dragged in from the app grid would land, or -1.
   property int insertIndex: -1
   // The apps button dragged toward another screen edge moves the dock there,
@@ -187,6 +199,7 @@ PanelWindow {
   // An app from the app grid lands where the pointer is, once it is over the
   // dock or close to it on the inward side.
   function moveExternalDrag(screenX, screenY) {
+    window.externalDragging = true
     var at = window.origin()
     var point = Qt.point(screenX - at.x - body.x, screenY - at.y - body.y)
     var reach = window.slotSize
@@ -208,6 +221,7 @@ PanelWindow {
 
   function endExternalDrag() {
     window.insertIndex = -1
+    window.externalDragging = false
     if (window.autohide) hideTimer.restart()
   }
 
