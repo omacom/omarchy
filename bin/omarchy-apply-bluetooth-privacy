@@ -41,6 +41,7 @@ daemon_predates_conf() {
 }
 
 if [[ ! -f $conf ]]; then
+  [[ ${1:-} == --check ]] && exit 1
   echo "No $conf to configure; skipping Bluetooth privacy."
   exit 0
 fi
@@ -55,6 +56,12 @@ current=$(awk '
   }
   END { print value }
 ' "$conf")
+
+# --check answers whether privacy is already decided, so the Xbox menu entry can offer it until then.
+if [[ ${1:-} == --check ]]; then
+  [[ -n $current ]]
+  exit
+fi
 
 if [[ $current == "off" ]]; then
   echo "Bluetooth privacy is turned off in $conf; leaving it. Bluetooth LE Xbox controllers won't keep their pairing until it is set to device."

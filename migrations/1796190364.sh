@@ -6,6 +6,11 @@ echo "Enable Bluetooth device privacy so Xbox controllers keep their pairing"
 # someone ran the Xbox installer: xpadneo itself becomes a default package, and
 # turning privacy on can make other LE devices paired here need pairing again.
 if omarchy-pkg-present xpadneo-dkms || [[ -e /etc/modules-load.d/xpadneo.conf ]]; then
-  omarchy-apply-bluetooth-privacy
-  echo "If an Xbox controller still flashes after pairing, forget it and pair it again."
+  # With devices paired, privacy can make one need pairing again, so it waits for the owner to ask.
+  if sudo bash -c 'compgen -G "/var/lib/bluetooth/*/*/info"' >/dev/null; then
+    omarchy-apply-bluetooth-privacy --check || echo "If Bluetooth Xbox controllers keep flashing after pairing, run omarchy-apply-bluetooth-privacy. Other Bluetooth LE devices may then need pairing again."
+  else
+    omarchy-apply-bluetooth-privacy
+    echo "If an Xbox controller still flashes after pairing, forget it and pair it again."
+  fi
 fi
