@@ -29,7 +29,7 @@ AUTO="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/icons-auto"
 ORIGINALS="$AUTO/originals"
 # Raised when omarchy-theme-icon-auto draws differently, so every template is
 # made again.
-DRAWING=13
+DRAWING=15
 LINKS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 DRAW=true
 [[ ${1:-} == "--no-draw" ]] && DRAW=false
@@ -188,9 +188,10 @@ while read -r name; do
   if [[ -n ${in_set[$name]:-} ]]; then
     icon=${in_set[$name]}
     [[ $ALL == "true" && $icon != "$USER_SET"/* ]] || continue
-    # Always the app's own logo, recolored, as the set may draw an app as
-    # something else entirely; the set's drawing only for an app that ships
-    # no icon at all.
+    # The app's own logo, recolored, when three colors keep it whole, as the
+    # set may draw an app as something else entirely; for a logo of more, the
+    # set's drawing of it, which keeps its shape in few colors; and the app's
+    # own logo again when there is no drawing to read.
     own=$(omarchy-theme-icon-auto --find "$name") || own=""
     stamp="$DRAWING $own $icon $(stat -Lc '%s %Y' -- $own "$icon" 2>/dev/null | tr '\n' ' ')"
     if [[ -f $AUTO/$name.svg.tpl && $(cat "$AUTO/$name.source" 2>/dev/null) == "$stamp" ]]; then
@@ -198,13 +199,16 @@ while read -r name; do
       continue
     fi
     made=false
-    if [[ -n $own ]] && omarchy-theme-icon-auto "$name" "$AUTO/$name.svg.tpl"; then
+    if [[ -n $own ]] && omarchy-theme-icon-auto --max-colors 3 "$name" "$AUTO/$name.svg.tpl"; then
       made=true
       printf '%s\n' "$own" >"$AUTO/$name.from"
     elif drawing=$(set_drawing "$name" "$icon") &&
       omarchy-theme-icon-auto --source "$drawing" --drop "$SHADOW" "$name" "$AUTO/$name.svg.tpl"; then
       made=true
       printf '%s\n' "$icon" >"$AUTO/$name.from"
+    elif [[ -n $own ]] && omarchy-theme-icon-auto "$name" "$AUTO/$name.svg.tpl"; then
+      made=true
+      printf '%s\n' "$own" >"$AUTO/$name.from"
     fi
     if [[ $made == "true" ]]; then
       printf '%s\n' "$stamp" >"$AUTO/$name.source"

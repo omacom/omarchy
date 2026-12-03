@@ -168,6 +168,21 @@ real=$(
       function h(x) { return index("0123456789abcdef", tolower(x)) - 1 }
       function ch(c, i) { return (h(substr(c, i, 1)) * 16 + h(substr(c, i + 1, 1))) / 255 }
       function d(a, b,    i, s, x) { s = 0; for (i = 2; i <= 6; i += 2) { x = ch(a, i) - ch(b, i); s += x * x }; return s }
+      function hs(c,    r, g, b, mx, mn, dd) {
+        r = ch(c, 2); g = ch(c, 4); b = ch(c, 6)
+        mx = r > g ? (r > b ? r : b) : (g > b ? g : b); mn = r < g ? (r < b ? r : b) : (g < b ? g : b)
+        dd = mx - mn; C = dd; L = (mx + mn) / 2
+        if (dd == 0) H = 0; else if (mx == r) H = 60 * (((g - b) / dd) % 6); else if (mx == g) H = 60 * ((b - r) / dd + 2); else H = 60 * ((r - g) / dd + 4)
+        if (H < 0) H += 360
+      }
+      # Shades of one hue, as in a gradient, count once, as when drawn.
+      function shade(a, b,    ha, ca, la, gap) {
+        hs(a); ha = H; ca = C; la = L
+        hs(b); gap = ha - H; if (gap < 0) gap = -gap; if (gap > 180) gap = 360 - gap
+        if (ca >= 0.1 && C >= 0.1) return gap < 25 && la - L < 0.3 && L - la < 0.3
+        if (ca < 0.1 && C < 0.1) return (la - L < 0.3 && L - la < 0.3)
+        return 0
+      }
       # Whether a color lies on the way between two counted ones.
       function blend(c,    p, q, i, t, num, den, x, s) {
         for (p = 1; p <= m; p++) for (q = p + 1; q <= m; q++) {
@@ -196,7 +211,7 @@ real=$(
         for (k = 1; k <= n; k++) {
           i = order[k]
           if (count[i] < total * 0.01) continue
-          for (j = 1; j <= m; j++) if (d(hex[i], kept[j]) < 0.06) break
+          for (j = 1; j <= m; j++) if (d(hex[i], kept[j]) < 0.06 || shade(hex[i], kept[j])) break
           if (j <= m) continue
           if (count[i] < total * 0.06 && blend(hex[i])) continue
           kept[++m] = hex[i]
@@ -205,12 +220,6 @@ real=$(
       }'
 )
 [[ -z $MAX_COLORS ]] || (( real <= MAX_COLORS )) || exit 3
-
-# A logo of more colors than three is read as finely as it was counted, so
-# each of its parts keeps the line around it.
-if (( real > 3 )); then
-  magick "$work/logo.png" +dither -colors 9 "PNG32:$work/quant.png" || exit 1
-fi
 
 # Those colors gathered into three groups at most: a speck of a color joins
 # the color nearest it, then the two nearest groups join until three are left.
@@ -238,7 +247,7 @@ mapfile -t colors < <(
         if (!n) exit 1
         groups = n
         # The same color at another opacity, as on a soft edge, is that color,
-        # and so is another shade of the same vivid hue, as in a gradient.
+        # and so is another shade of the same hue, as in a gradient.
         for (i = 2; i <= n; i++) for (j = 1; j < i; j++) if (grp[j] == j && (d(hex[i], hex[j]) < 0.003 || shade(hex[i], hex[j]))) { grp[i] = j; groups--; break }
         for (i = 1; i <= n; i++) {
           if (grp[i] != i || count[i] >= total * 0.03) continue
@@ -281,22 +290,19 @@ mapfile -t colors < <(
       }
       # Chroma, not saturation, says how vivid a color is: saturation runs
       # high on a near white or a near black.
-      function shade(a, b,    ha, ca, gap) {
-        hs(a); ha = H; ca = C
+      function shade(a, b,    ha, ca, la, gap) {
+        hs(a); ha = H; ca = C; la = L
         hs(b); gap = ha - H; if (gap < 0) gap = -gap; if (gap > 180) gap = 360 - gap
-        return ca >= 0.25 && C >= 0.25 && gap < 20
+        # Two colors of a hue, however light or dark, or two greys close in
+        # lightness; never a vivid color and a grey, nor black and white.
+        if (ca >= 0.1 && C >= 0.1) return gap < 25 && la - L < 0.3 && L - la < 0.3
+        if (ca < 0.1 && C < 0.1) return (la - L < 0.3 && L - la < 0.3)
+        return 0
       }
     '
 )
 
 (( ${#colors[@]} > 0 )) || exit 1
-
-# A logo of more colors than three, such as Chrome's ring, keeps its shape
-# drawn the way the set draws one: all of it in the main color, with the lines
-# between its colors, below, in the accent.
-if (( real > 3 )); then
-  for i in "${!colors[@]}"; do colors[$i]="${colors[$i]%%$'\t'*}"$'\t'icon_main; done
-fi
 
 # A logo of more colors than asked for is left alone, for a drawing that
 # keeps its shape in two.
@@ -315,64 +321,6 @@ for i in "${!colors[@]}"; do
   else
     group_mask[$role]="$work/$role.png"
     cp "$work/color$i.png" "${group_mask[$role]}"
-  fi
-done
-
-# In a logo of more colors than three, colors of clearly different hue or
-# lightness, such as the red, yellow and green of a ring, keep the line between
-# them, drawn in the accent, so the logo keeps its parts without a color of
-# their own. The shades of one hue, as in a gradient, stay as one.
-seams=()
-(( real > 3 )) && mapfile -t seams < <(
-  for i in "${!colors[@]}"; do
-    # Each color with the share of the logo it covers, so a blend on an edge,
-    # a sliver, draws no line of its own.
-    printf '%s\t%s\n' "${colors[$i]}" "$(magick "$work/color$i.png" -format '%[fx:mean]' info:)"
-  done | awk -F '\t' '
-    function h(x) { return index("0123456789abcdef", tolower(x)) - 1 }
-    function ch(c, i) { return (h(substr(c, i, 1)) * 16 + h(substr(c, i + 1, 1))) / 255 }
-    function hs(c,    r, g, b, mx, mn, d) {
-      r = ch(c, 2); g = ch(c, 4); b = ch(c, 6)
-      mx = r > g ? (r > b ? r : b) : (g > b ? g : b); mn = r < g ? (r < b ? r : b) : (g < b ? g : b)
-      d = mx - mn; L = (mx + mn) / 2; S = d
-      if (d == 0) H = 0; else if (mx == r) H = 60 * (((g - b) / d) % 6); else if (mx == g) H = 60 * ((b - r) / d + 2); else H = 60 * ((r - g) / d + 4)
-      if (H < 0) H += 360
-    }
-    { hex[NR - 1] = $1; role[NR - 1] = $2; share[NR - 1] = $3; n = NR }
-    END {
-      for (i = 0; i < n; i++) for (j = i + 1; j < n; j++) {
-        if (role[i] != role[j] || share[i] < 0.01 || share[j] < 0.01) continue
-        hs(hex[i]); hi = H; si = S; li = L
-        hs(hex[j]); g = hi - H; if (g < 0) g = -g; if (g > 180) g = 360 - g
-        if ((si >= 0.25 && S >= 0.25 && g >= 35) || li - L > 0.18 || L - li > 0.18) print i "\t" j "\t" role[i]
-      }
-    }'
-)
-declare -A seam_mask=()
-for seam in "${seams[@]}"; do
-  IFS=$'\t' read -r i j role <<<"$seam"
-  magick "$work/color$i.png" -morphology Dilate Disk:2 "$work/color$j.png" -compose Multiply -composite \
-    \( "$work/color$j.png" -morphology Dilate Disk:2 "$work/color$i.png" -compose Multiply -composite \) \
-    -compose Lighten -composite -threshold 50% "$work/seam.png" || exit 1
-  if [[ -n ${seam_mask[$role]:-} ]]; then
-    magick "${seam_mask[$role]}" "$work/seam.png" -compose Lighten -composite "${seam_mask[$role]}" || exit 1
-  else
-    seam_mask[$role]="$work/seam-$role.png"
-    cp "$work/seam.png" "${seam_mask[$role]}"
-  fi
-done
-# Each seam is cut out of its own color and drawn in the next one.
-for role in "${!seam_mask[@]}"; do
-  case $role in
-    icon_main) into=icon_accent ;;
-    *) into=icon_main ;;
-  esac
-  magick "${group_mask[$role]}" \( "${seam_mask[$role]}" -negate \) -compose Multiply -composite "${group_mask[$role]}" || exit 1
-  if [[ -n ${group_mask[$into]:-} ]]; then
-    magick "${group_mask[$into]}" "${seam_mask[$role]}" -compose Lighten -composite "${group_mask[$into]}" || exit 1
-  else
-    group_mask[$into]="$work/$into.png"
-    cp "${seam_mask[$role]}" "${group_mask[$into]}"
   fi
 done
 
