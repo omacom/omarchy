@@ -1,0 +1,197 @@
+#!/bin/bash
+
+set -euo pipefail
+shopt -s nullglob
+
+# shellcheck source=hardware-rc71l
+source "$(dirname -- "${BASH_SOURCE[0]}")/hardware-rc71l"
+
+usage() {
+  echo 'Usage: audio status [--json]' >&2
+  exit 2
+}
+
+(( $# == 1 || $# == 2 )) && [[ $1 == "status" ]] || usage
+[[ -z ${2+x} || $2 == "--json" ]] || usage
+
+sysfs=${OMARCHY_HANDHELD_SYSFS:-/sys}
+if ! rc71l_matches "$sysfs"; then
+  echo 'Handheld audio diagnostics require the original x86 ASUS ROG Ally (RC71L).' >&2
+  exit 1
+fi
+
+alsa_cards() {
+  local sound=$sysfs/class/sound card index id driver codec subsystem
+  local -a playback capture
+  for card in "$sound"/card[0-9]*; do
+    [[ -d $card && $card =~ /card([0-9]+)$ ]] || continue
+    index=${BASH_REMATCH[1]}
+    id=$(rc71l_read "$card/id") || id=
+    driver=$(readlink -- "$card/device/driver") || driver=
+    subsystem=
+    for codec in "$sound"/hwC"${index}"D*; do
+      subsystem=$(rc71l_read "$codec/subsystem_id") || continue
+      if [[ ${subsystem,,} == "0x104317f3" ]]; then
+        break
+      fi
+      subsystem=
+    done
+    playback=("$sound"/pcmC"${index}"D*p)
+    capture=("$sound"/pcmC"${index}"D*c)
+    jq -cn --argjson index "$index" --arg id "$id" --arg driver "${driver##*/}" \
+      --arg subsystem "$subsystem" --argjson playback "${#playback[@]}" --argjson capture "${#capture[@]}" '
+        {
+          index: $index,
+          id: (if $id == "" then null else $id end),
+          driver: (if $driver == "" then null else $driver end),
+          role: (if $subsystem != "" then "ally-analog"
+            elif ($id | test("^acp[[:alnum:]]+$"; "i")) and $capture > 0 then "amd-acp-capture"
+            else null end),
+          playback_pcms: $playback,
+          capture_pcms: $capture
+        }'
+  done
+}
+
+firmware_files() {
+  local directory=${OMARCHY_HANDHELD_FIRMWARE:-/usr/lib/firmware}/cirrus file
+  for file in "$directory"/cs35l41-dsp1-spk-prot-104317f3{-,.}*; do
+    [[ -f $file && -r $file ]] && printf '%s\n' "${file##*/}"
+  done
+  return 0
+}
+
+amplifiers() {
+  local device driver
+  for device in "$sysfs"/bus/i2c/devices/*CSC3551*; do
+    [[ -d $device ]] || continue
+    driver=$(readlink -- "$device/driver") || driver=
+    jq -cn --arg name "${device##*/}" --arg driver "${driver##*/}" \
+      '{name: $name, driver: (if $driver == "" then null else $driver end)}'
+  done
+}
+
+audio_query() {
+  local type=$1 result
+  shift
+  if result=$(LC_ALL=C timeout 2 pactl -f json "$@" 2>/dev/null |
+    jq -ce --arg type "$type" 'select(type == $type)' 2>/dev/null); then
+    printf '%s\n' "$result"
+  else
+    echo null
+  fi
+}
+
+alsa=$(alsa_cards | jq -s '.')
+firmware=$(firmware_files | jq -Rn '[inputs]')
+amps=$(amplifiers | jq -s '.')
+server=$(audio_query object info)
+cards=null sinks=null sources=null default_sink='' default_source='' effective_sink=''
+if [[ $server != "null" ]]; then
+  cards=$(audio_query array list cards)
+  sinks=$(audio_query array list sinks)
+  sources=$(audio_query array list sources)
+  default_sink=$(jq -r '.default_sink_name // empty' <<<"$server")
+  default_source=$(jq -r '.default_source_name // empty' <<<"$server")
+  if [[ $default_sink == "@DEFAULT_SINK@" ]]; then
+    default_sink=
+  fi
+  if [[ $default_source == "@DEFAULT_SOURCE@" ]]; then
+    default_source=
+  fi
+  effective_sink=$default_sink
+  if [[ -n $default_sink && $default_sink != alsa_output.* ]]; then
+    effective_sink=$(timeout 2 omarchy-audio-output-sink "$default_sink" 2>/dev/null) || effective_sink=$default_sink
+  fi
+fi
+
+status=$(jq -n \
+  --arg kernel "$(uname -r)" --arg bios "$(rc71l_read "$sysfs/class/dmi/id/bios_version" || true)" \
+  --argjson alsa "$alsa" --argjson firmware "$firmware" --argjson amps "$amps" --argjson server "$server" \
+  --argjson cards "$cards" --argjson sinks "$sinks" --argjson sources "$sources" \
+  --arg default_sink "$default_sink" --arg default_source "$default_source" --arg effective_sink "$effective_sink" '
+  def nullable: if . == "" then null else . end;
+  def alsa_index: (.properties."alsa.card" // .properties."api.alsa.card") | tonumber? // null;
+  def card:
+    alsa_index as $index |
+    {
+      name, description: .properties."device.description", alsa_index: $index,
+      role: ([$alsa[] | select(.index == $index) | .role] | first),
+      active_profile,
+      profiles: [.profiles // {} | to_entries[] | .value + {name: .key} | {name, available, sinks, sources}]
+    };
+  def node:
+    alsa_index as $index |
+    {
+      name, description, alsa_index: $index,
+      role: ([$alsa[] | select(.index == $index) | .role] | first),
+      port: .active_port, mute,
+      volume: [.volume[]? | .value_percent],
+      monitor: ((.monitor_source // "") != "" or (.name | endswith(".monitor")))
+    };
+  {
+    backend: "asus-rog-ally-rc71l",
+    kernel: $kernel,
+    bios: ($bios | nullable),
+    alsa: $alsa,
+    cirrus_firmware: $firmware,
+    cirrus_dsp_image: ($firmware | any(test("^cs35l41-dsp1-spk-prot-104317f3[.]wmfw([.](xz|zst))?$"))),
+    cirrus_amplifiers: $amps,
+    session: {
+      server: $server.server_name,
+      available: ($server != null),
+      cards: ($cards | if . == null then null else map(card) end),
+      sinks: ($sinks | if . == null then null else map(node | del(.monitor)) end),
+      sources: ($sources | if . == null then null else map(node) end),
+      default_sink: ($default_sink | nullable),
+      effective_sink: ($effective_sink | nullable),
+      default_source: ($default_source | nullable)
+    }
+  }')
+
+if [[ ${2:-} == "--json" ]]; then
+  printf '%s\n' "$status"
+else
+  jq -r '
+    def node_label: .description // .name;
+    def details:
+      [(if .monitor then "playback monitor" else empty end),
+        (if .mute then "muted" else empty end), .port // empty, .volume[]]
+      | if length > 0 then " (" + join(", ") + ")" else "" end;
+    [
+      "ASUS ROG Ally (RC71L) audio",
+      "Kernel: \(.kernel) · BIOS: \(.bios // "unknown")",
+      "RC71L Cirrus speaker firmware files: \(.cirrus_firmware | length)",
+      (if (.cirrus_amplifiers | length) == 0 then "No Cirrus amplifier devices detected on I²C." else
+        (.cirrus_amplifiers[] | "Cirrus amplifier \(.name): \(.driver // "driver unbound")")
+      end),
+      (if (.alsa | length) == 0 then "No ALSA cards detected." else
+        (.alsa[] | "ALSA \(.index) \(.id // "unknown"): \(.driver // "driver unknown")\(if .role then " · " + .role else "" end), \(.playback_pcms) playback PCM, \(.capture_pcms) capture PCM")
+      end),
+      (if .cirrus_dsp_image | not then
+        "The RC71L Cirrus DSP image is missing from the standard firmware directory. Check the linux-firmware-cirrus package."
+      else empty end),
+      (if .session.available then
+        .session as $session |
+        "Audio server: \($session.server // "unknown")",
+        ($session.cards[]? | "Profile · \(node_label): \(.active_profile // "unknown")"),
+        "Default output: \($session.default_sink // "none")",
+        (if $session.effective_sink != $session.default_sink and $session.effective_sink then
+          "Effective output: \($session.effective_sink)"
+        else empty end),
+        ($session.sinks[]? | "  Output · \(node_label)\(details)"),
+        "Default input: \($session.default_source // "none")",
+        ($session.sources[]? | "  Input · \(node_label)\(details)"),
+        (if ([$session.cards, $session.sinks, $session.sources] | any(. == null)) then
+          "Part of the audio graph could not be read. Run this check again from the Omarchy desktop."
+        else empty end),
+        "Open the Omarchy Audio panel with Super+Ctrl+A to select the speaker or microphone and check mute.",
+        (if $session.sources != null and ([$session.sources[] | select(.monitor | not)] | length) == 0 then
+          "Check the card profile with omarchy-handheld audio --json, or try a headset microphone."
+        else empty end)
+      else
+        "The desktop audio server is unreachable. Run this check from your Omarchy desktop, or use omarchy restart audio if audio has stopped."
+      end)
+    ][] | gsub("[[:cntrl:]]"; " ")
+  ' <<<"$status"
+fi

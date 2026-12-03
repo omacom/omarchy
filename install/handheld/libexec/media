@@ -1,0 +1,202 @@
+#!/bin/bash
+
+set -euo pipefail
+shopt -s nullglob
+
+# shellcheck source=hardware-rc71l
+source "$(dirname -- "${BASH_SOURCE[0]}")/hardware-rc71l"
+
+usage() {
+  echo 'Usage: media {status|firmware} [--json]' >&2
+  exit 2
+}
+
+reader_devices() {
+  local device
+  for device in "$sysfs"/bus/pci/devices/*; do
+    if [[ $(rc71l_read "$device/vendor") == "0x17a0" &&
+      $(rc71l_read "$device/device") == "0x9755" &&
+      $(rc71l_read "$device/subsystem_vendor") == "0x1043" &&
+      $(rc71l_read "$device/subsystem_device") == "0x202f" ]]; then
+      printf '%s\n' "$device"
+    fi
+  done
+}
+
+card_devices() {
+  local host card block number
+  local -a blocks
+  for host; do
+    for card in "$host"/"${host##*/}":*; do
+      [[ $(rc71l_read "$card/type") == "SD" ]] || continue
+      block='' number=''
+      blocks=("$card"/block/*)
+      if (( ${#blocks[@]} == 1 )); then
+        block=${blocks[0]}
+        number=$(rc71l_read "$block/dev") || number=
+        [[ $number =~ ^[0-9]+:[0-9]+$ ]] || number=
+      fi
+      jq -cn --arg card "${card##*/}" --arg name "${block##*/}" --arg number "$number" \
+        '{card: $card, kernel_name: ($name | select(length > 0) // null), device_number: $number}'
+    done
+  done
+}
+
+media_status() {
+  local state driver='' address='' cards='[]' snapshot=null
+  local -a readers hosts
+  mapfile -t readers < <(reader_devices)
+  case ${#readers[@]} in
+  0) state='reader-not-detected' ;;
+  1)
+    address=${readers[0]##*/}
+    driver=$(readlink -- "${readers[0]}/driver") || driver=
+    driver=${driver##*/}
+    hosts=("${readers[0]}"/mmc_host/mmc[0-9]*)
+    if [[ -z $driver ]]; then
+      state='driver-unbound'
+    elif (( ${#hosts[@]} == 0 )); then
+      state='host-unavailable'
+    else
+      cards=$(card_devices "${hosts[@]}" | jq -cs '.')
+      if [[ $cards == "[]" ]]; then
+        state='no-card'
+      else
+        state='card-detected'
+        # Read the udev cache and current mount table without probing device contents.
+        snapshot=$(LC_ALL=C timeout 2 lsblk --json --bytes --tree --properties-by udev \
+          --output KNAME,PATH,MAJ:MIN,SIZE,FSTYPE,MOUNTPOINTS 2>/dev/null |
+          jq -ce 'select(.blockdevices | type == "array") | .blockdevices' 2>/dev/null) || snapshot=null
+      fi
+    fi
+    ;;
+  *) state='reader-ambiguous' ;;
+  esac
+
+  jq -n --arg bios "$bios" --arg state "$state" --arg driver "$driver" --arg address "$address" \
+    --argjson cards "$cards" --argjson snapshot "$snapshot" '
+    def known: select(length > 0) // null;
+    def tree: recurse(.children[]?);
+    {
+      backend: "asus-rog-ally-rc71l",
+      bios: ($bios | known),
+      micro_sd: {
+        state: $state,
+        reader: (if $address == "" then null else {pci_address: $address, driver: ($driver | known)} end),
+        cards: [$cards[] | . as $card |
+          ([$snapshot[]? | tree | select(.kname == $card.kernel_name and ."maj:min" == $card.device_number)] | first) as $disk |
+          {
+            card: $card.card,
+            kernel_name: $card.kernel_name,
+            device: $disk.path,
+            size_bytes: $disk.size,
+            volumes: (if $disk == null then null else
+              [$disk | tree | {device: .path, filesystem: .fstype, mountpoints: [.mountpoints[]? | strings]}
+                | select(.filesystem != null or (.mountpoints | length) > 0)] | unique_by(.device)
+            end)
+          }]
+      }
+    }'
+}
+
+fwupd_devices() {
+  LC_ALL=C timeout 8 fwupdmgr --json --show-all --no-metadata-check "$1" 2>/dev/null |
+    jq -ce 'select(.Devices | type == "array" and all(.[]; type == "object")) | .Devices' 2>/dev/null
+}
+
+firmware_status() {
+  local state=not-installed devices=null offers=null
+  if omarchy-cmd-present fwupdmgr; then
+    if devices=$(fwupd_devices get-devices); then
+      state=available
+      offers=$(fwupd_devices get-updates) || offers=null
+    else
+      state=unavailable
+      devices=null
+    fi
+  fi
+
+  jq -n --arg bios "$bios" --arg state "$state" --argjson devices "$devices" --argjson offers "$offers" '
+    def mcu_part:
+      # fwupd hashes the instance ID with a UUIDv5 DNS namespace. Unprivileged
+      # clients can use the GUID even when the daemon withholds instance IDs.
+      .Guid // [] | map(strings | ascii_downcase) |
+      if index("ae89f87e-0e1a-563c-afd2-f300c04676aa") then "RC71LS"
+      elif index("6b00f0ca-abb2-5cc4-bb85-b7392998d51e") then "RC71LM"
+      else null end;
+    def fwupd_device: {
+      name: .Name, version: .Version, plugin: .Plugin, id: .DeviceId, guids: (.Guid // []),
+      updatable: ((.Flags // []) | index("updatable") != null),
+      metadata_supported: ((.Flags // []) | index("supported") != null)
+    };
+    {
+      backend: "asus-rog-ally-rc71l",
+      bios: ($bios | select(length > 0) // null),
+      fwupd: {
+        state: $state,
+        devices: ($devices | if . == null then null else map(fwupd_device) end),
+        controller_mcus: ($devices | if . == null then null else
+          [ .[] | select(.Plugin == "asus_hid") | mcu_part as $part | select($part != null) |
+            fwupd_device + {part: $part} ] | sort_by(.part)
+        end),
+        cached_updates: ($offers | if . == null then null else
+          [.[] | fwupd_device + {versions: [.Release[]? | .Version | strings]} | select(.versions | length > 0)]
+        end)
+      }
+    }'
+}
+
+(( $# == 1 || $# == 2 )) && [[ $1 == "status" || $1 == "firmware" ]] || usage
+[[ $# == 1 || $2 == "--json" ]] || usage
+
+sysfs=${OMARCHY_HANDHELD_SYSFS:-/sys}
+if ! rc71l_matches "$sysfs"; then
+  echo 'Handheld media and firmware diagnostics require the original x86 ASUS ROG Ally (RC71L).' >&2
+  exit 1
+fi
+bios=$(rc71l_read "$sysfs/class/dmi/id/bios_version") || bios=
+
+if [[ $1 == "status" ]]; then
+  status=$(media_status)
+  if [[ ${2:-} == "--json" ]]; then
+    printf '%s\n' "$status"
+  else
+    jq -r '
+      ("BIOS: \(.bios // "unknown")",
+      (.micro_sd |
+        {"reader-not-detected": "Internal reader not detected", "reader-ambiguous": "Multiple matching readers",
+          "driver-unbound": "Reader driver is unbound", "host-unavailable": "Reader has no MMC host",
+          "no-card": "No card detected", "card-detected": "Card detected"}[.state] | "microSD: \(.)"),
+      (.micro_sd.reader | select(. != null) | "Reader: \(.pci_address) · \(.driver // "unbound")"),
+      (.micro_sd.cards[] |
+        "Card: \(.device // .kernel_name // .card)",
+        (if .volumes == null then "  Volume information unavailable"
+        elif (.volumes | length) == 0 then "  No filesystem identified"
+        else (.volumes[] | "  \(.device) · \(.filesystem // "filesystem unknown") · \(if (.mountpoints | length) > 0 then (.mountpoints | join(", ")) else "unmounted" end)")
+        end)),
+      "Open Files to browse your card. Use Disks to mount or unmount it when needed.")
+      | gsub("[[:cntrl:]]"; "?")
+    ' <<<"$status"
+  fi
+else
+  status=$(firmware_status)
+  if [[ ${2:-} == "--json" ]]; then
+    printf '%s\n' "$status"
+  else
+    jq -r '
+      ("BIOS: \(.bios // "unknown")",
+      (.fwupd |
+        if .state == "not-installed" then "fwupd is not installed."
+        elif .state == "unavailable" then "fwupd device inventory is unavailable."
+        else
+          (if (.controller_mcus | length) == 0 then "No RC71L controller MCU discovered by fwupd."
+           else (.controller_mcus[] | "Controller \(.part): \(.version // "unknown") · \(if .updatable then "updatable" else "read-only in fwupd" end)") end),
+          (if .cached_updates == null then "Cached fwupd offers are unavailable."
+           elif (.cached_updates | length) == 0 then "No updates offered by local fwupd metadata."
+           else (.cached_updates[] | "Cached offer · \(.name // "unnamed device"): \(.versions | join(", "))") end)
+        end),
+      "ASUS RC71L BIOS and MCU downloads: https://www.asus.com/supportonly/rc71l/helpdesk_bios/")
+      | gsub("[[:cntrl:]]"; "?")
+    ' <<<"$status"
+  fi
+fi

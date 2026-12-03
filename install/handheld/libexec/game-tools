@@ -1,0 +1,134 @@
+#!/bin/bash
+
+set -euo pipefail
+
+root=$(dirname -- "$(readlink -f -- "$0")")/..
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=package-plan
+source "$root/libexec/package-plan"
+gamemode=(gamemode lib32-gamemode)
+overlay=(mangohud lib32-mangohud)
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+usage() {
+  printf 'Usage: game-tools status | setup | copy {gamemode|overlay|both|power-saver|performance}\n' >&2
+  exit 2
+}
+
+ready() {
+  omarchy-pkg-present "$@"
+}
+
+report() {
+  local name=$1
+  shift
+  if ready "$@"; then
+    printf '%s ready\n' "$name"
+  else
+    printf '%s can be installed\n' "$name"
+  fi
+}
+
+missing_game_tools() {
+  local package
+  for package in "${gamemode[@]}" "${overlay[@]}"; do
+    if ! ready "$package"; then
+      printf '%s\n' "$package"
+    fi
+  done
+}
+
+setup() {
+  local answer plan
+  local -a missing
+  env -u OMARCHY_HANDHELD_SYSFS "$root/libexec/hardware" identify >/dev/null
+  mapfile -t missing < <(missing_game_tools)
+  if (( ! ${#missing[@]} )); then
+    printf 'GameMode and the FPS overlay are ready.\n'
+    return 0
+  fi
+  [[ -t 0 ]] || fail 'Open Handheld settings to install the game tools from a terminal.'
+  plan=$(handheld_package_plan signed "${missing[@]}") || return 1
+  printf 'Install GameMode and the FPS overlay from the configured Arch repositories? [y/N] '
+  read -r answer || fail 'Installation cancelled.'
+  [[ ${answer,,} == "y" || ${answer,,} == "yes" ]] || fail 'Installation cancelled.'
+  omarchy-update-lock run "$root/libexec/game-tools" _install "$plan"
+  ready "${gamemode[@]}" "${overlay[@]}" || fail 'Some game tools are still missing. Check Omarchy updates and retry.'
+  printf 'GameMode and the FPS overlay are ready.\n'
+}
+
+install_missing() {
+  local plan=$1
+  local -a missing
+  if [[ ! -t 0 ]] || ! omarchy-update-lock held; then
+    fail 'Use Handheld settings to install the game tools.'
+  fi
+  env -u OMARCHY_HANDHELD_SYSFS "$root/libexec/hardware" identify >/dev/null
+  mapfile -t missing < <(missing_game_tools)
+  if (( ${#missing[@]} )); then
+    sudo /usr/bin/true || fail 'Could not authenticate to install the game tools.'
+    handheld_verify_package_plan "$plan" signed "${missing[@]}" || return 1
+    sudo -n -- /usr/bin/pacman -S --noconfirm --needed -- "${missing[@]}"
+  fi
+}
+
+copy_option() {
+  local option
+  case "$1" in
+  gamemode)
+    ready "${gamemode[@]}" || fail 'Install the game tools before using GameMode.'
+    option='gamemoderun %command%'
+    ;;
+  overlay)
+    ready "${overlay[@]}" || fail 'Install the game tools before using the FPS overlay.'
+    option='mangohud %command%'
+    ;;
+  both)
+    ready "${gamemode[@]}" "${overlay[@]}" || fail 'Install the game tools before using this option.'
+    option='gamemoderun mangohud %command%'
+    ;;
+  power-saver | performance)
+    "$root/libexec/power" available "game-$1" || fail 'That per-game power profile is unavailable.'
+    # Steam retains its launch option after the add-on is rolled back or removed.
+    option="sh -c 'handheld=\$(readlink -e -- \"\$HOME/.local/bin/omarchy-handheld\"); "
+    # shellcheck disable=SC2016
+    option+='if [ -x "$handheld" ] && [ -r "${handheld%/*}/../libexec/power-hold.py" ]; then exec "$handheld" game "$0" -- "$@"; fi; exec "$@"'
+    option+="' $1 %command%"
+    ;;
+  *) usage ;;
+  esac
+  wl-copy -- "$option" >/dev/null 2>&1 || fail 'Could not copy the launch option. Open Handheld from your desktop.'
+}
+
+case ${1:-status} in
+status)
+  (( $# <= 1 )) || usage
+  report GameMode "${gamemode[@]}"
+  report 'FPS overlay' "${overlay[@]}"
+  ;;
+available)
+  (( $# == 2 )) || usage
+  case "$2" in
+  gamemode) ready "${gamemode[@]}" ;;
+  overlay) ready "${overlay[@]}" ;;
+  *) usage ;;
+  esac
+  ;;
+setup)
+  (( $# == 1 )) || usage
+  setup
+  ;;
+_install)
+  (( $# == 2 )) || usage
+  install_missing "$2"
+  ;;
+copy)
+  (( $# == 2 )) || usage
+  copy_option "$2"
+  ;;
+*) usage ;;
+esac

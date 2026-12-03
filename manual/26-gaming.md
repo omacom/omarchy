@@ -20,6 +20,12 @@ Note that Steam can take 10-20 seconds to start up, and it's not going to provid
 
 Install the [Epic Games Launcher](https://launcher.epicgames.com/) by selecting _Install > Gaming > Epic Games_ from the Omarchy menu (`Super + Space`). This is Epic's own native Linux launcher, still in preview, and it sets up Proton by itself the first time a Windows game needs it. Games that rely on anti-cheat, like Fortnite, don't run on Linux yet.
 
+## ROG Ally Handheld
+
+On the original ASUS ROG Ally (RC71L), select _Install > Gaming > Ally Handheld_ to set up fullscreen Steam and the Handheld controls for your account. Open **Handheld** from the app launcher or System menu. Choose **Steam sign-in** on first use, then **Play in Steam**. Choose **Exit Steam** in Steam’s Power menu to return to your open desktop. **Try Gamescope** offers resolution and frame-rate presets after Steam exits.
+
+Handheld shows controller and power controls when the running kernel and providers support them. Select _Remove > Gaming > Ally Handheld_ to remove the add-on and keep your Steam library and saves.
+
 ## RetroArch
 
 Install [RetroArch](https://www.retroarch.com/) by selecting _Install > Gaming > RetroArch_ from the Omarchy menu (`Super + Space`). It comes with the full set of libretro cores, so all the classic systems are covered.
