@@ -988,6 +988,19 @@ for locale in C "$(locale -a 2>/dev/null | grep -iE '^en_US\.utf-?8$' | head -1)
 done
 pass "a colliding alias runs the command help names"
 
+make_tmpdir VERSIONS_HOME
+mkdir -p "$VERSIONS_HOME/.local/share/applications"
+cat >"$VERSIONS_HOME/.local/share/applications/omarchy-test-appimage.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Test AppImage
+Exec=/tmp/test.AppImage
+X-AppImage-Version=9.8.7
+DESKTOP
+
+output=$(HOME="$VERSIONS_HOME" "$ROOT/bin/omarchy-launch-versions")
+assert_output_contains "unowned AppImage entries report X-AppImage-Version" "$output" $'omarchy-test-appimage\t9.8.7'
+
 # The fast path only reads candidate headers: an unrelated command that can't
 # be read goes unnoticed by an alias dispatch, while help, which loads the
 # whole table, trips over it.
