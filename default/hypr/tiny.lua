@@ -5,9 +5,9 @@
 -- Omarchy's apps and agents' tools are all Wayland. At start it shows its
 -- background, the logo with TINY beneath it in the theme's colors
 -- (omarchy-theme-set-tiny, from tiny.pam, made with ImageMagick from the
--- Omarchy font's logo glyph), a status bar (omarchy-tiny-status: workspaces,
--- clock and battery) and a terminal, plus queued next-boot work; drive
--- automount and user start-ups stay off. Super+Space opens
+-- Omarchy font's logo glyph) and a status bar (omarchy-tiny-status: workspaces,
+-- clock and battery), plus queued next-boot work; drive automount and user
+-- start-ups stay off. Super+Space opens
 -- omarchy-tiny-launcher, a bar typed into over the status bar that starts
 -- apps, runs omarchy commands, reboots, shuts down, logs out and leaves Tiny.
 
@@ -50,7 +50,6 @@ if o.tiny() then
     hl.exec_cmd("omarchy-provision-next-boot")
     hl.exec_cmd("omarchy-theme-set-tiny")
     hl.exec_cmd(o.launch("omarchy-tiny-status"))
-    hl.exec_cmd("omarchy-launch-terminal")
   end)
 end
 
