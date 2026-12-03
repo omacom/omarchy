@@ -708,7 +708,7 @@
   "tailscale.listConnectionsFailed": "Povezav Tailscale ni mogoče prikazati",
   "tailscale.loadingMachines": "Nalaganje naprav…",
   "tailscale.loginLinkUnavailable": "Prijavna povezava za Tailscale še ni na voljo",
-  "tailscale.machines": "STROJI",
+  "tailscale.machines": "NAPRAVE",
   "tailscale.machinesCount": "NAPRAVE · %1",
   "tailscale.machinesFiltered": "NAPRAVE · %1 OD %2",
   "tailscale.noMachines": "V tem tailnetu ni naprav.",
