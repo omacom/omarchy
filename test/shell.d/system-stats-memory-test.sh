@@ -98,6 +98,21 @@ out=$(MEMINFO=$meminfo_swap \
 [[ $out == *"Swap used               2.0 GiB   / 8.0 GiB"* ]] || fail "swap: $out"
 pass "discrete GPU, running models, and swap render accurately"
 
+# The prewarmed browser's main process moves into an app scope, but its renderers stay in
+# omarchy-browser-prewarm.service; they are the user's tabs, so they count as Apps, not Shell.
+prewarm_proc=$test_tmp/proc-prewarm
+mkdir -p "$prewarm_proc/200" "$prewarm_proc/201" "$prewarm_proc/202"
+printf 'Name:\tchrome\nRssAnon:\t102400 kB\n' >"$prewarm_proc/200/status"
+printf '0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-com.google.Chrome-200.scope\n' >"$prewarm_proc/200/cgroup"
+printf 'Name:\tchrome\nRssAnon:\t512000 kB\n' >"$prewarm_proc/201/status"
+printf '0::/user.slice/user-1000.slice/user@1000.service/app.slice/omarchy-browser-prewarm.service\n' >"$prewarm_proc/201/cgroup"
+printf 'Name:\tHyprland\nRssAnon:\t204800 kB\n' >"$prewarm_proc/202/status"
+printf '0::/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm@hyprland.desktop.service\n' >"$prewarm_proc/202/cgroup"
+out=$(proc_dir=$prewarm_proc MOCK_PROFILE='{"gpus":[]}' run_mem)
+[[ $out == *"  Apps                  0.6 GiB   (chrome 600 MiB)"* ]] || fail "prewarm apps: $out"
+[[ $out == *"  Shell                 0.2 GiB   (Hyprland 200 MiB)"* ]] || fail "prewarm shell: $out"
+pass "the prewarmed browser's renderers count as Apps, not Shell"
+
 # CPU-only fallback and CLI routing.
 out=$(OMARCHY_MEMINFO=$meminfo OMARCHY_ZONEINFO=$zoneinfo OMARCHY_PROC_ROOT=$proc_dir MOCK_PROFILE='{"gpus":[]}' \
   PATH="$mock_bin:$ROOT/bin:/usr/bin:/bin" "$ROOT/bin/omarchy" system stats memory)
