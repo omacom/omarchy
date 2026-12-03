@@ -34,12 +34,6 @@ echo hid_xpadneo | sudo tee /etc/modules-load.d/xpadneo.conf >/dev/null
 
 # Controllers need no input group: uaccess gives the active seat's user the joystick
 # nodes, while input would let any process they run read and inject keystrokes.
-needs_reboot=false
-
-if $needs_reboot; then
-  gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n xbox.rebootNeeded)" && sudo reboot now
-  exit 0
-fi
 
 # After a kernel update without a reboot, the module exists only for the kernel that has not booted yet.
 if ! sudo modprobe hid_xpadneo; then
