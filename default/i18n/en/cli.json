@@ -519,6 +519,7 @@
   "snapshot.bootEntryFailed": "The snapshot was taken but its boot entry could not be built.",
   "snapshot.bootFromLimine": "Pick a snapshot from the Limine boot menu instead.",
   "snapshot.noBootEntry": "Snapshot %1 has no boot entry.",
+  "snapshot.switchRevertFirst": "This machine boots systemd-boot with Limine kept as the fallback. Go back to Limine with omarchy-boot-switch revert first, then restore the snapshot.",
   "snapshot.bootImageMissing": "The boot image of snapshot %1 is missing.",
   "snapshot.bootNext": "The next boot starts snapshot %1. Changes made while it runs are discarded at the reboot after; restore it to keep it.",
   "snapshot.rebootIntoConfirm": "Reboot into snapshot %1 now?",
