@@ -301,6 +301,12 @@ sink_pattern='^alsa_output.test.speaker$'
 CONF
 printf 'target = "@SPEAKER_SINK@"\n' >"$tuning_root/default/audio/tunings/test-laptop/filter-chain.conf"
 
+cat >"$tuning_bin/ls" <<'SH'
+#!/bin/bash
+[[ ${1:-} == "/usr/lib/lv2/lsp-plugins.lv2/limiter_stereo.ttl" ]] && exit 0
+command -p ls "$@"
+SH
+
 cat >"$tuning_bin/pgrep" <<'SH'
 #!/bin/bash
 exit 1
@@ -323,6 +329,13 @@ case "$*" in
     ;;
   "--user restart omarchy-speaker-tuning.service")
     : >"$TUNING_STATE/tuning-started"
+    ;;
+  "--user show wireplumber.service --property=InvocationID --value")
+    if [[ -e $TUNING_STATE/lost-selection ]]; then
+      printf 'new\n'
+    else
+      printf 'old\n'
+    fi
     ;;
   "--user is-active --quiet easyeffects.service")
     exit 1
@@ -350,6 +363,13 @@ case "$*" in
       printf '3\tomarchy_speaker_tuning\tPipeWire\tf32le 2ch 48000Hz\tSUSPENDED\n'
     fi
     ;;
+  "set-default-sink "*)
+    printf '%s\n' "${2:-}" >"$TUNING_STATE/default-sink"
+    printf '%s\n' "${2:-}" >"$TUNING_STATE/configured-sink"
+    ;;
+  "get-default-sink")
+    cat "$TUNING_STATE/default-sink" 2>/dev/null || true
+    ;;
   "list sink-inputs")
     exit 0
     ;;
@@ -359,36 +379,65 @@ case "$*" in
 esac
 SH
 
+cat >"$tuning_bin/pw-dump" <<'SH'
+#!/bin/bash
+ticks=0
+[[ -r $TUNING_STATE/get-ticks ]] && ticks=$(cat "$TUNING_STATE/get-ticks")
+ticks=$((ticks + 1))
+printf '%s\n' "$ticks" >"$TUNING_STATE/get-ticks"
+if (( ticks == 1 )); then
+  if [[ -n ${RESTART_FALLBACK:-} ]]; then
+    : >"$TUNING_STATE/lost-selection"
+    rm -f "$TUNING_STATE/configured-sink"
+    printf '%s\n' "$RESTART_FALLBACK" >"$TUNING_STATE/default-sink"
+  fi
+  if [[ -n ${SWITCH_DEFAULT_ON_TICK1:-} ]]; then
+    printf '%s\n' "$SWITCH_DEFAULT_ON_TICK1" >"$TUNING_STATE/configured-sink"
+    printf '%s\n' "$SWITCH_DEFAULT_ON_TICK1" >"$TUNING_STATE/default-sink"
+  fi
+fi
+configured=$(cat "$TUNING_STATE/configured-sink" 2>/dev/null || true)
+if [[ -z $configured ]]; then
+  echo '[]'
+else
+  if (( ${FLUSH_AFTER_TICKS:-0} > 0 && ticks >= ${FLUSH_AFTER_TICKS:-0} )); then
+    mkdir -p "$WIREPLUMBER_STATE_DIR"
+    printf '[default-nodes]\ndefault.configured.audio.sink=%s\n' "$configured" >"$WIREPLUMBER_STATE_DIR/default-nodes"
+  fi
+  printf '[{"metadata":[{"subject":0,"key":"default.configured.audio.sink","value":{"name":"%s"}}]}]\n' "$configured"
+fi
+SH
+
 chmod +x "$tuning_bin"/*
 
 run_tuning_on() {
   rm -rf "$tuning_state" "$tuning_work/config"
   mkdir -p "$tuning_state" "$tuning_work/config"
+  if [[ -n ${INITIAL_DEFAULT_SINK:-} ]]; then
+    mkdir -p "$tuning_state/wireplumber"
+    printf '[default-nodes]\ndefault.configured.audio.sink=%s\n' "$INITIAL_DEFAULT_SINK" >"$tuning_state/wireplumber/default-nodes"
+  fi
   : >"$tuning_calls"
   PATH="$tuning_bin:$PATH" \
     OMARCHY_PATH="$tuning_root" \
     XDG_CONFIG_HOME="$tuning_work/config" \
     TUNING_CALLS="$tuning_calls" \
     TUNING_STATE="$tuning_state" \
+    WIREPLUMBER_STATE_DIR="$tuning_state/wireplumber" \
     OMARCHY_AUDIO_TUNING_WAIT_TRIES=2 \
-    OMARCHY_AUDIO_TUNING_WAIT_DELAY=0.01 \
+    OMARCHY_AUDIO_TUNING_WAIT_DELAY=0 \
+    OMARCHY_AUDIO_TUNING_PERSIST_DELAY=0 \
     "$@" "$ROOT/bin/omarchy-audio-tuning" on
 }
 
 # PipeWire is up, speaker sink is missing (dropped HiFi profile), and reappears
 # after restarting WirePlumber.
-if run_tuning_on env AUDIO_SERVER=1 WP_ACTIVE=1 RECOVER_ON_WP_RESTART=1 >"$tuning_work/out" 2>"$tuning_work/err"; then
-  grep -qx 'systemctl --user try-restart wireplumber.service' "$tuning_calls" ||
-    fail 'audio-tuning restarts wireplumber to recover a missing speaker sink' "$(cat "$tuning_calls")"
-  grep -q 'target = "alsa_output.test.speaker"' "$tuning_work/config/pipewire/omarchy-speaker-tuning.conf.d/90-tuning.conf" ||
-    fail 'audio-tuning renders the recovered speaker sink into the filter chain' "$(cat "$tuning_work/out")"
-else
-  # Machines without lsp-plugins-lv2 stop at the limiter check after sink recovery.
-  grep -qx 'systemctl --user try-restart wireplumber.service' "$tuning_calls" ||
-    fail 'audio-tuning restarts wireplumber to recover a missing speaker sink' "$(cat "$tuning_calls")"
-  grep -q 'lsp-plugins-lv2 is required' "$tuning_work/err" ||
-    fail 'audio-tuning recovers the speaker sink after restarting wireplumber' "$(cat "$tuning_work/err")"
-fi
+run_tuning_on env AUDIO_SERVER=1 WP_ACTIVE=1 RECOVER_ON_WP_RESTART=1 >"$tuning_work/out" 2>"$tuning_work/err" ||
+  fail 'audio-tuning recovers the speaker sink after restarting wireplumber' "$(cat "$tuning_work/err")"
+grep -qx 'systemctl --user try-restart wireplumber.service' "$tuning_calls" ||
+  fail 'audio-tuning restarts wireplumber to recover a missing speaker sink' "$(cat "$tuning_calls")"
+grep -q 'target = "alsa_output.test.speaker"' "$tuning_work/config/pipewire/omarchy-speaker-tuning.conf.d/90-tuning.conf" ||
+  fail 'audio-tuning renders the recovered speaker sink into the filter chain' "$(cat "$tuning_work/out")"
 pass 'audio-tuning restarts wireplumber to recover a dropped speaker sink'
 
 # PipeWire is up, but the speaker sink stays missing even after WirePlumber restarts.
@@ -412,3 +461,60 @@ fi
 grep -q 'no audio server is running yet' "$tuning_work/err" ||
   fail 'audio-tuning reports when no audio server is running' "$(cat "$tuning_work/err")"
 pass 'audio-tuning skips wireplumber restart when no audio server is running'
+
+# WirePlumber flushes default-nodes on a 1 s debounce timer: omarchy-audio-tuning
+# must wait until default.configured.audio.sink=omarchy_speaker_tuning lands on
+# disk before exiting.
+run_tuning_on env AUDIO_SERVER=1 WP_ACTIVE=1 RECOVER_ON_WP_RESTART=1 FLUSH_AFTER_TICKS=2 \
+  >"$tuning_work/out" 2>"$tuning_work/err" ||
+  fail 'audio-tuning on succeeds when default-nodes flushes asynchronously' "$(cat "$tuning_work/err")"
+grep -qxF 'default.configured.audio.sink=omarchy_speaker_tuning' "$tuning_state/wireplumber/default-nodes" ||
+  fail 'audio-tuning waits for WirePlumber to persist default-nodes' "$(cat "$tuning_calls")"
+[[ $(cat "$tuning_state/get-ticks") == "2" ]] ||
+  fail 'audio-tuning stops polling once default-nodes is saved' "$(cat "$tuning_state/get-ticks")"
+pass 'audio-tuning waits for WirePlumber to persist default-nodes'
+
+# If WirePlumber restarts before its 1 s timer flushes, the automatic fallback
+# can be another output. Re-apply the tuning and wait for it to be saved.
+run_tuning_on env AUDIO_SERVER=1 WP_ACTIVE=1 RECOVER_ON_WP_RESTART=1 RESTART_FALLBACK=alsa_output.test.hdmi FLUSH_AFTER_TICKS=2 \
+  >"$tuning_work/out" 2>"$tuning_work/err" ||
+  fail 'audio-tuning on recovers from a mid-flush WirePlumber restart' "$(cat "$tuning_work/err")"
+set_calls=$(grep -cx 'pactl set-default-sink omarchy_speaker_tuning' "$tuning_calls")
+(( set_calls >= 2 )) ||
+  fail 'audio-tuning re-applies set-default-sink after WirePlumber drops it mid-flush' "$(cat "$tuning_calls")"
+grep -qxF 'default.configured.audio.sink=omarchy_speaker_tuning' "$tuning_state/wireplumber/default-nodes" ||
+  fail 'audio-tuning persists default-nodes after recovering from WirePlumber restart' "$(cat "$tuning_calls")"
+[[ $(cat "$tuning_state/get-ticks") == "2" ]] ||
+  fail 'audio-tuning stops polling once recovered default-nodes is saved' "$(cat "$tuning_state/get-ticks")"
+pass 'audio-tuning re-applies and persists tuning after automatic HDMI fallback'
+
+# Preserve an explicit output selection even after an invocation has changed.
+run_tuning_on env AUDIO_SERVER=1 WP_ACTIVE=1 RECOVER_ON_WP_RESTART=1 RESTART_FALLBACK=alsa_output.test.hdmi SWITCH_DEFAULT_ON_TICK1=alsa_output.usb.mic \
+  >"$tuning_work/out" 2>"$tuning_work/err" ||
+  fail 'audio-tuning on exits cleanly when the user selects another output mid-wait' "$(cat "$tuning_work/err")"
+set_calls=$(grep -cx 'pactl set-default-sink omarchy_speaker_tuning' "$tuning_calls")
+(( set_calls == 1 )) ||
+  fail 'audio-tuning does not overwrite a user output switch during the flush wait' "$(cat "$tuning_calls")"
+! grep -qx 'pactl list sink-inputs' "$tuning_calls" ||
+  fail 'audio-tuning does not move apps back after a user output switch' "$(cat "$tuning_calls")"
+[[ $(cat "$tuning_state/get-ticks") == "1" ]] ||
+  fail 'audio-tuning stops polling immediately on a user output switch' "$(cat "$tuning_state/get-ticks")"
+pass 'audio-tuning respects a user output switch during the flush wait'
+
+# After tuning off, default-nodes holds the raw speaker sink. If WirePlumber
+# restarts mid-flush during tuning on and reloads that sink into metadata,
+# retry set-default-sink so tuning still takes effect and persists.
+INITIAL_DEFAULT_SINK=alsa_output.test.speaker run_tuning_on env AUDIO_SERVER=1 WP_ACTIVE=1 RECOVER_ON_WP_RESTART=1 \
+  RESTART_FALLBACK=alsa_output.test.speaker SWITCH_DEFAULT_ON_TICK1=alsa_output.test.speaker FLUSH_AFTER_TICKS=2 \
+  >"$tuning_work/out" 2>"$tuning_work/err" ||
+  fail 'audio-tuning on recovers when WirePlumber reloads the raw speaker sink mid-flush' "$(cat "$tuning_work/err")"
+set_calls=$(grep -cx 'pactl set-default-sink omarchy_speaker_tuning' "$tuning_calls")
+(( set_calls >= 2 )) ||
+  fail 'audio-tuning retries set-default-sink after WirePlumber reloads the raw speaker sink' "$(cat "$tuning_calls")"
+grep -qxF 'default.configured.audio.sink=omarchy_speaker_tuning' "$tuning_state/wireplumber/default-nodes" ||
+  fail 'audio-tuning overwrites stale raw speaker sink in default-nodes' "$(cat "$tuning_state/wireplumber/default-nodes")"
+grep -qxF 'Speakers now play through the tuning.' "$tuning_work/out" ||
+  fail 'audio-tuning reports active tuning after recovering from stale speaker sink' "$(cat "$tuning_work/out")"
+[[ $(cat "$tuning_state/get-ticks") == "2" ]] ||
+  fail 'audio-tuning stops polling once recovered tuning default is saved' "$(cat "$tuning_state/get-ticks")"
+pass 'audio-tuning recovers when WirePlumber reloads the raw speaker sink from default-nodes'
