@@ -8,7 +8,7 @@
 set -e
 
 echo "Removing Xbox controller Bluetooth support..."
-omarchy-pkg-drop xpadneo-dkms
+omarchy-pkg-drop xpadneo linux-omarchy-xpadneo linux-omarchy-eevdf-xpadneo linux-omarchy-muqss-xpadneo xpadneo-dkms
 
 sudo rm -f /etc/modprobe.d/blacklist-xpad.conf /etc/modules-load.d/xpadneo.conf
 
