@@ -17,7 +17,7 @@ complete_words() {
   ' bash "$ROOT/default/bash/completions" "$@"
 }
 
-# omarchy system has subcommands of its own (lock, sleep, ...) and also takes
+# omarchy system has subcommands of its own (lock, stats, ...) and also takes
 # logout, reboot and shutdown as arguments; both kinds are offered.
 system=$(complete_words omarchy system "")
 for word in lock logout reboot shutdown; do
@@ -54,6 +54,13 @@ pass "declared subcommands complete and hidden commands are omitted"
 recipe=$(complete_words omarchy models use best "")
 grep -qx "image" <<<"$recipe" || fail "omarchy models use best completes model types" "$recipe"
 pass "declared subcommands complete their own arguments"
+
+peer=$(complete_words omarchy models link setup "")
+camera=$(complete_words omarchy camera set "")
+camera_more=$(complete_words omarchy camera set brightness=0 "")
+[[ -z $peer && -z $camera && -z $camera_more ]] ||
+  fail "free-form placeholders are not offered as completions" "$peer $camera $camera_more"
+pass "free-form placeholders are not offered as completions"
 
 bluetooth=$(complete_words omarchy bluetooth "")
 for word in on off toggle; do

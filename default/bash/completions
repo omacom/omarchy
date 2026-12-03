@@ -100,7 +100,7 @@ _omarchy_complete() {
 
   # Hidden children still make this a nested route, where parent arguments do not apply.
   if [[ -n ${command_path:-} && -x $command_path ]] && (( COMP_CWORD == first_arg_index || (has_nested == 0 && ${#candidates[@]} == 0) )); then
-    local args spec alt token actual alts value match current_arg_index
+    local args spec alt token actual alts unbracketed value match current_arg_index
     args=$(grep -m 1 '^# omarchy:args=' "$command_path" 2>/dev/null) || true
     args="${args#*omarchy:args=}"
     if [[ -z $args ]]; then
@@ -121,13 +121,13 @@ _omarchy_complete() {
           break
         fi
 
-        value="${token#<}"
-        value="${value#\[}"
+        unbracketed="${token#\[}"
+        unbracketed="${unbracketed%\]}"
+        value="${unbracketed#<}"
         value="${value%>}"
-        value="${value%\]}"
         if [[ $value == *"|"* ]]; then
           [[ " ${value//|/ } " == *" $actual "* ]] || match=false
-        elif [[ $token != \<*\> && $token != \[*\] && $value != "$actual" ]]; then
+        elif [[ $value == "$unbracketed" && $token != \[*\] && $value != "$actual" ]]; then
           match=false
         fi
       done
@@ -137,11 +137,12 @@ _omarchy_complete() {
       token="${spec[current_arg_index]:-}"
       [[ -n $token ]] || continue
 
-      value="${token#<}"
-      value="${value#\[}"
+      unbracketed="${token#\[}"
+      unbracketed="${unbracketed%\]}"
+      value="${unbracketed#<}"
       value="${value%>}"
-      value="${value%\]}"
-      if [[ $value != *"|"* && ( $token == \<*\> || $token == \[*\] ) ]]; then
+      # Whitespace can split a placeholder, leaving only one angle bracket.
+      if [[ $value != *"|"* && ( $value != "$unbracketed" || $token == \[*\] ) ]]; then
         continue
       fi
       read -r -a spec <<<"${value//|/ }"
