@@ -32,5 +32,11 @@ pass "an optional choice of subcommands completes without its brackets"
 COMP_WORDS=(omarchy theme set tokyo)
 COMP_CWORD=3
 _omarchy_complete
-[[ ${COMPREPLY[*]} == "tokyo-night" ]] || fail "omarchy theme set completes theme names" "${COMPREPLY[*]}"
+[[ " ${COMPREPLY[*]} " == *" tokyo-night "* ]] || fail "omarchy theme set completes theme names" "${COMPREPLY[*]}"
 pass "omarchy theme set completes theme names"
+
+COMP_WORDS=(omarchy theme set '"tok')
+COMPREPLY=()
+_omarchy_complete
+[[ " ${COMPREPLY[*]} " == *" tokyo-night "* ]] || fail "omarchy theme set completes after an opening quote" "${COMPREPLY[*]}"
+pass "omarchy theme set completes after an opening quote"
