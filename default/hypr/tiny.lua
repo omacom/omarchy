@@ -6,7 +6,8 @@
 -- background, the logo with TINY beneath it (tiny.pam, made with ImageMagick
 -- from the Omarchy font's logo glyph), a status bar (omarchy-tiny-status:
 -- workspaces, clock and battery) and a terminal, plus queued next-boot work
--- and drives that unlock with their keyfile; user start-ups stay off.
+-- and drives that unlock with their keyfile; user start-ups stay off. Super+Space
+-- opens apps with omarchy-tiny-launcher, a bar typed into over the status bar.
 
 local M = {}
 
@@ -45,6 +46,12 @@ end
 -- Lighter look after looknfeel and the theme, and before ~/.config/hypr.
 function M.apply()
   if o.tiny() then
+    -- The menu and the app launcher are the shell's; Tiny's launcher takes
+    -- their keys. Run again while open, it closes.
+    if _G.omarchy_default_bindings ~= false then
+      o.rebind("SUPER + SPACE", "Apps", "omarchy-tiny-launcher")
+      o.rebind("SUPER + ALT + SPACE", "Apps", "omarchy-tiny-launcher")
+    end
     require("default.hypr.toggles.no-animations")
     -- Tiny starts no shell, so its startup cover never appears; don't hold the
     -- boot splash's last frame waiting for it.
