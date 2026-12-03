@@ -11,22 +11,62 @@ echo "Switch multi-kernel linux-omarchy NVIDIA systems from DKMS to prebuilt mod
 # exit 0 after a failed build; a transient marker keeps retries safe.
 pending="/var/lib/omarchy/migrations/1796247972.rebuild"
 
-if omarchy-pkg-present nvidia-open-dkms linux-omarchy; then
-  declare -A target_pkg=()
-  for file in /usr/lib/modules/*/pkgbase; do
-    [[ -f $file ]] || continue
-    pkgbase=$(<"$file")
-    case $pkgbase in
-      linux-omarchy) target_pkg[$pkgbase]=linux-omarchy-nvidia-open ;;
-      linux) target_pkg[$pkgbase]=nvidia-open ;;
-      linux-lts) target_pkg[$pkgbase]=nvidia-open-lts ;;
-      *) exit 0 ;;
-    esac
+if [[ ! -e $pending ]]; then
+  omarchy-pkg-present nvidia-open-dkms linux-omarchy || exit 0
+fi
+
+declare -A target_pkg=() kernel_dir=()
+for file in /usr/lib/modules/*/pkgbase; do
+  [[ -f $file ]] || continue
+  # kernel-modules-hook can leave an unowned tree for the running kernel.
+  dir=${file%/pkgbase}
+  pkgbase=$(pacman -Qoq -- "$dir/modules.builtin" 2>/dev/null) || continue
+  case $pkgbase in
+    linux-omarchy) pkg=linux-omarchy-nvidia-open ;;
+    linux) pkg=nvidia-open ;;
+    linux-lts) pkg=nvidia-open-lts ;;
+    *)
+      [[ -e $pending ]] || exit 0
+      echo "Cannot finish the NVIDIA swap with an unsupported kernel: $pkgbase" >&2
+      exit 1
+      ;;
+  esac
+  if [[ -v kernel_dir[$pkgbase] ]]; then
+    echo "Waiting for a single installed module tree for $pkgbase"
+    exit 75
+  fi
+  target_pkg[$pkgbase]=$pkg
+  kernel_dir[$pkgbase]=$dir
+done
+
+if [[ ! -v target_pkg[linux-omarchy] ]] || ! omarchy-pkg-present "${!target_pkg[@]}"; then
+  [[ -e $pending ]] || exit 0
+  echo "Cannot finish the NVIDIA swap without the installed kernel packages" >&2
+  exit 1
+fi
+
+# Early KMS needs all four modules. The stock packages' unversioned kernel
+# dependencies do not prove that their files target the installed release.
+modules=(nvidia nvidia-modeset nvidia-uvm nvidia-drm)
+has_modules() {
+  local prefix=$1 files=$2 module
+  for module in "${modules[@]}"; do
+    grep -Fxq -e "$prefix/$module.ko" -e "$prefix/$module.ko.zst" \
+      -e "$prefix/$module.ko.xz" -e "$prefix/$module.ko.gz" <<<"$files" || return 1
   done
+}
 
-  [[ -n ${target_pkg[linux-omarchy]:-} ]] || exit 0
-  omarchy-pkg-present "${!target_pkg[@]}" || exit 0
+installed_modules_ready() {
+  local kernel files
+  omarchy-pkg-present "${target_pkg[@]}" || return 1
+  for kernel in "${!target_pkg[@]}"; do
+    files=$(find "${kernel_dir[$kernel]}/extramodules" -maxdepth 1 -type f -print 2>/dev/null) || return 1
+    has_modules "${kernel_dir[$kernel]}/extramodules" "$files" || return 1
+  done
+}
 
+if omarchy-pkg-present nvidia-open-dkms || ! installed_modules_ready; then
+  declare -A target=()
   for kernel in "${!target_pkg[@]}"; do
     pkg=${target_pkg[$kernel]}
     installed_kernel=$(expac -Q '%v' "$kernel")
@@ -51,15 +91,35 @@ if omarchy-pkg-present nvidia-open-dkms linux-omarchy; then
       printf '%s\n' "$dep_err" >&2
       exit "$dep_rc"
     fi
+
+    selection=$(pacman -Sddp --print-format '%r %v' "$pkg")
+    read -r repo version <<<"$selection"
+    target[$kernel]="$repo/$pkg=$version"
+  done
+
+  sudo pacman -Sw --noconfirm "${target[@]}"
+  for kernel in "${!target_pkg[@]}"; do
+    location=$(pacman -Sddp --print-format '%l' "${target[$kernel]}")
+    if [[ $location != file://* ]]; then
+      echo "Cannot locate the downloaded ${target_pkg[$kernel]} archive" >&2
+      exit 1
+    fi
+    files=$(bsdtar -tf "${location#file://}")
+    if ! has_modules "${kernel_dir[$kernel]#/}/extramodules" "$files"; then
+      echo "Waiting for ${target_pkg[$kernel]} containing NVIDIA modules for ${kernel_dir[$kernel]##*/}"
+      exit 75
+    fi
   done
 
   sudo install -Dm644 /dev/null "$pending"
-  sudo pacman -S --noconfirm --ask 4 "${target_pkg[@]}"
-  sudo omarchy-boot-rebuild
-  omarchy-state set reboot-required
-  sudo rm -f "$pending"
-elif [[ -e $pending ]] && omarchy-pkg-present linux-omarchy-nvidia-open linux-omarchy; then
-  sudo omarchy-boot-rebuild
-  omarchy-state set reboot-required
-  sudo rm -f "$pending"
+  sudo pacman -S --noconfirm --ask 4 "${target[@]}"
 fi
+
+if ! installed_modules_ready; then
+  echo "The NVIDIA swap left an installed kernel without prebuilt modules" >&2
+  exit 1
+fi
+
+sudo omarchy-boot-rebuild
+omarchy-state set reboot-required
+sudo rm -f "$pending"
