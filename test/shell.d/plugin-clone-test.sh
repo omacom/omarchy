@@ -155,6 +155,13 @@ grep -qx 'omarchy-plugin-enable tester.bar' "$CALLS" ||
   fail "clone does not select a cloned bar"
 pass "clone switches full bars"
 
+remove_output=$(HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
+  FAKE_CALLS="$CALLS" OMARCHY_TEST_ROOT="$ROOT" \
+  omarchy-plugin-remove tester.bar --yes)
+grep -q 'Now using omarchy.bar as the bar.' <<<"$remove_output" ||
+  fail "removing the selected bar does not report the bar now in use"
+pass "removing the selected bar reports the bar now in use"
+
 clone_plugin omarchy.background >/dev/null
 grep -qx 'omarchy-plugin-enable tester.background' "$CALLS" ||
   fail "clone does not enable an ordinary cloned plugin"
