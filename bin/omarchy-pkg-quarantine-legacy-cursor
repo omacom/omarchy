@@ -1,0 +1,80 @@
+#!/bin/bash
+
+# omarchy:summary=Quarantine unowned legacy Apple Silicon /opt/cursor files before installing cursor-bin
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# Legacy Apple Silicon installs sometimes used a manual /opt/cursor AppImage
+# workaround that dropped unowned .desktop and icon files under /usr/share,
+# causing file conflicts when installing omarchy/cursor-bin. Move unowned files
+# aside rather than deleting them or using pacman --overwrite.
+
+set -euo pipefail
+
+omarchy-hw-aarch64-apple || exit 0
+
+root=""
+pacman_args=()
+if (( EUID != 0 )) && [[ -n ${OMARCHY_CURSOR_QUARANTINE_ROOT:-} ]]; then
+  root=${OMARCHY_CURSOR_QUARANTINE_ROOT%/}
+  pacman_args=(--root "$root" --dbpath "$root/var/lib/pacman/")
+fi
+
+is_unowned() {
+  local path=$1
+  [[ -e $path || -L $path ]] || return 1
+  ! pacman "${pacman_args[@]}" -Qo "$path" >/dev/null 2>&1
+}
+
+legacy_dir=$root/opt/cursor
+have_legacy_dir=0
+if is_unowned "$legacy_dir"; then
+  have_legacy_dir=1
+fi
+
+shopt -s nullglob
+candidates=(
+  "$root/usr/local/bin/cursor"
+  "$root/usr/share/applications/cursor.desktop"
+  "$root/usr/share/applications/cursor-url-handler.desktop"
+  "$root"/usr/share/icons/hicolor/*/apps/cursor.png
+  "$root"/usr/share/icons/hicolor/*/apps/cursor.svg
+)
+unowned_files=()
+for path in "${candidates[@]}"; do
+  if is_unowned "$path"; then
+    unowned_files+=("$path")
+  fi
+done
+
+(( have_legacy_dir || ${#unowned_files[@]} > 0 )) || exit 0
+
+stamp=${OMARCHY_CURSOR_QUARANTINE_DATE:-$(date +%Y%m%d)}
+dest=$root/opt/cursor.legacy-$stamp
+suffix=1
+while [[ -e $dest || -L $dest ]]; do
+  dest=$root/opt/cursor.legacy-$stamp-$suffix
+  suffix=$(( suffix + 1 ))
+done
+
+run_priv() {
+  if [[ -n $root ]]; then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+echo "Moving unowned legacy Cursor workaround files aside to ${dest#"$root"}..."
+if (( have_legacy_dir )); then
+  run_priv mv -T "$legacy_dir" "$dest"
+else
+  run_priv mkdir -p "$dest"
+fi
+
+for path in "${unowned_files[@]}"; do
+  rel=${path#"$root"/}
+  target=$dest/unowned/$rel
+  run_priv mkdir -p "$(dirname "$target")"
+  run_priv mv -T "$path" "$target"
+done
