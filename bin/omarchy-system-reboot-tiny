@@ -17,8 +17,10 @@
 # The shell is also the lock screen, the idle timer, the notification server,
 # the polkit agent and the panels (Wi-Fi, Bluetooth, the theme picker). So in
 # Tiny, locking (Super+Ctrl+L) signs out to the login screen, and only when
-# asked: nothing locks on idle or sleep. It shows no notifications, and is set
-# up from the terminal: nmcli for Wi-Fi, bluetoothctl, omarchy theme set, and
+# asked: nothing locks on idle or sleep. It shows no notifications, audio stays
+# off until something plays (PipeWire's sockets stay listening), Bluetooth stays
+# off until `omarchy bluetooth start`, and setup happens from the terminal:
+# nmcli for Wi-Fi, omarchy bluetooth / bluetoothctl, omarchy theme set, and
 # sudo where a graphical password prompt would appear.
 #
 # A boot with omarchy.tiny on its kernel command line is Tiny for that boot
@@ -47,18 +49,39 @@ usage() {
 # the services that stay off get a condition, checked as each job runs, rather
 # than a mask: this boot's Tiny marker. Off: apps that start themselves at
 # login (1Password, Dropbox), the input method, owe's theme intro,
-# Superwhisper and the crash watcher, which only notifies and Tiny shows no
-# notifications (systemd-coredump still keeps the dumps). The drop-ins live in
-# the runtime unit directory and go with the reboot. Locking on sleep stays
-# off too: Tiny locks only when asked, by signing out (omarchy-system-lock).
+# Superwhisper, the shell's Bluetooth pairing agent, the bar clock resync
+# timer, the migration notifier and the crash watcher (which only notifies and
+# Tiny shows no notifications; systemd-coredump still keeps the dumps). The
+# drop-ins live in the runtime unit directory and go with the reboot. Locking
+# on sleep stays off too: Tiny locks only when asked, by signing out
+# (omarchy-system-lock).
 skip_services() {
   local unit dir
-  for unit in app-@autostart.service omarchy-fcitx5.service owed.service superwhisper.service omarchy-crash-watch.service omarchy-sleep-lock.service; do
+  for unit in \
+    app-@autostart.service \
+    bt-agent.service \
+    omarchy-clock-resync.timer \
+    omarchy-crash-watch.service \
+    omarchy-fcitx5.service \
+    omarchy-migrate-notify.service \
+    omarchy-sleep-lock.service \
+    owed.service \
+    superwhisper.service; do
     dir=$runtime_dir/systemd/user/$unit.d
     mkdir -p "$dir"
     printf '[Unit]\nConditionPathExists=!%%t/omarchy-tiny\n' >"$dir/omarchy-tiny.conf"
   done
   systemctl --user daemon-reload
+}
+
+# Services that already started before login (default.target for user audio,
+# bluetooth.target at boot for bluetoothd). Stopping PipeWire's services while
+# leaving pipewire.socket and pipewire-pulse.socket active keeps audio at zero
+# memory until something actually plays. Bluetooth stays off until started
+# manually with `omarchy bluetooth start`.
+stop_services() {
+  systemctl --user stop pipewire-pulse.service wireplumber.service pipewire.service 2>/dev/null || true
+  sudo -n /usr/bin/systemctl stop bluetooth.service 2>/dev/null || true
 }
 
 case ${1:-} in
@@ -96,6 +119,7 @@ take)
   if [[ ! -f $runtime ]]; then
     touch "$runtime"
     skip_services
+    stop_services
   fi
   ;;
 *)

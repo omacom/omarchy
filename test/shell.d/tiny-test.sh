@@ -11,7 +11,7 @@ mock_bin=$test_tmp/bin
 log=$test_tmp/log
 state=$test_tmp/state/omarchy
 mkdir -p "$mock_bin" "$test_tmp/run"
-for cmd in omarchy-system systemctl; do
+for cmd in omarchy-system systemctl sudo; do
   printf '#!/bin/bash\necho "%s $*" >>"$LOG"\n' "$cmd" >"$mock_bin/$cmd"
 done
 chmod +x "$mock_bin"/*
@@ -35,11 +35,17 @@ tiny
 [[ -f $state/tiny ]] || fail "Tiny turns on"
 grep -qx "omarchy-system reboot" "$log" || fail "Tiny reboots into itself"
 tiny take || fail "take succeeds while Tiny is on"
-for unit in app-@autostart omarchy-fcitx5 omarchy-crash-watch omarchy-sleep-lock; do
-  grep -qx 'ConditionPathExists=!%t/omarchy-tiny' "$test_tmp/run/systemd/user/$unit.service.d/omarchy-tiny.conf" ||
+for unit in app-@autostart.service bt-agent.service omarchy-clock-resync.timer omarchy-crash-watch.service omarchy-fcitx5.service omarchy-migrate-notify.service omarchy-sleep-lock.service; do
+  grep -qx 'ConditionPathExists=!%t/omarchy-tiny' "$test_tmp/run/systemd/user/$unit.d/omarchy-tiny.conf" ||
     fail "Tiny keeps $unit off"
 done
-pass "Tiny lasts across logins and keeps autostarts, the crash watcher and lock-on-sleep off"
+grep -qx "systemctl --user stop pipewire-pulse.service wireplumber.service pipewire.service" "$log" ||
+  fail "Tiny stops PipeWire services while leaving sockets active" "$(cat "$log")"
+! grep -q "pipewire.*\.socket" "$log" ||
+  fail "Tiny leaves PipeWire sockets listening for on-demand audio" "$(cat "$log")"
+grep -qx "sudo -n /usr/bin/systemctl stop bluetooth.service" "$log" ||
+  fail "Tiny stops bluetooth.service at login" "$(cat "$log")"
+pass "Tiny lasts across logins, keeps shell/autostart units off, parks audio on its sockets, and stops Bluetooth"
 
 # off from Tiny reboots into the desktop; from the desktop it doesn't.
 : >"$log"
