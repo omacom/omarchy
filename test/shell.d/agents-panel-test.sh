@@ -629,6 +629,47 @@ deferred.shift()()
 assertDeepEqual(calls, ['rescan', 'reload', 'run:force', 'retry', 'sync'], 'finishUpdate dispatches queued pendingUpdateKind')
 assertEqual(updateState.pendingUpdateKind, '', 'finishUpdate clears pendingUpdateKind')
 
+// Give each provider one short retry throughout a continuous failure. A
+// successful result makes a later outage eligible again.
+const retrySrc = mainSourceForUpdate.match(/function scheduleLimitsRetry\(\) \{[\s\S]*?\n  \}/)[0]
+const retryTriggered = mainSourceForUpdate.match(/id: limitsRetry[\s\S]*?onTriggered: (.+)/)[1]
+const retryHandlerSrc = mainSourceForUpdate.match(/function retryLimits\(\) \{[\s\S]*?\n  \}/)?.[0] || ''
+const retryState = {
+  agents: [{ record: { id: 'agy', retryAdvised: true } }],
+  retryAgentIds: [],
+  retriedAgentIds: [],
+  providerEnabled() { return true },
+  limitsRetry: { running: false, start() { this.running = true }, restart() { this.start() }, stop() { this.running = false } },
+  runUpdate(kind, ids) { retryCalls.push([kind, ids]) }
+}
+const retryCalls = []
+Object.assign(retryState, new Function('with (this) { ' + retrySrc + '\n' + retryHandlerSrc + '\n' +
+  'return { scheduleLimitsRetry, retryLimits: typeof retryLimits === "function" ? retryLimits : undefined, ' +
+  'fireTimer() { ' + retryTriggered + ' } } }').call(retryState))
+retryState.root = retryState
+function fireRetry() {
+  if (!retryState.limitsRetry.running) return
+  retryState.limitsRetry.running = false
+  retryState.fireTimer()
+}
+retryState.scheduleLimitsRetry()
+fireRetry()
+retryState.scheduleLimitsRetry()
+fireRetry()
+assertDeepEqual(retryCalls, [['limits', ['agy']]], 'a persistent transport failure gets one short retry')
+
+retryState.agents.push({ record: { id: 'codex', retryAdvised: true } })
+retryState.scheduleLimitsRetry()
+fireRetry()
+assertDeepEqual(retryCalls.at(-1), ['limits', ['codex']], 'another provider still gets its own short retry')
+
+retryState.agents[0].record.retryAdvised = false
+retryState.scheduleLimitsRetry()
+retryState.agents[0].record.retryAdvised = true
+retryState.scheduleLimitsRetry()
+fireRetry()
+assertDeepEqual(retryCalls.at(-1), ['limits', ['agy']], 'recovery gives a provider a short retry for the next failure')
+
 // China installs filter the add picker to mainland-accessible providers while
 // keeping global installs unchanged and preserving sign-in metadata for all.
 const signInProvidersSrc = source.match(/readonly property var signInProviders: (\[[\s\S]*?\n  \])/)[1]
