@@ -157,6 +157,7 @@ Panel {
   readonly property int headerActionCount: (canShareWifi ? 1 : 0) + (canRunSpeedTest ? 1 : 0) + (canToggleWifi ? 1 : 0)
   property var hotspotStatus: ({})
   property string hotspotError: ""
+  property bool hotspotRefreshPending: false
   property int hotspotIndex: 0
   readonly property bool canManageHotspot: networkManagerAvailable && Networking.wifiEnabled && !!wifiDevice
   readonly property bool showHotspot: canManageHotspot && !!hotspotStatus.interface
@@ -263,7 +264,10 @@ Panel {
   }
 
   function refreshHotspot() {
-    if (opened && canManageHotspot && !hotspotProcess.running) runHotspot("status", "")
+    if (!opened || !canManageHotspot) return
+    // A change during a running status read would otherwise be lost.
+    if (hotspotProcess.running) hotspotRefreshPending = true
+    else runHotspot("status", "")
   }
 
   function runHotspot(action, iface) {
@@ -301,6 +305,10 @@ Panel {
     property string action: ""
     stdout: StdioCollector { id: hotspotOutput; waitForEnd: true }
     onExited: function(code) {
+      if (root.hotspotRefreshPending) {
+        root.hotspotRefreshPending = false
+        Qt.callLater(root.refreshHotspot)
+      }
       if (action !== "status") {
         if (code !== 0) root.hotspotError = Commons.I18n.t("network.hotspotFailed")
         root.refresh()
@@ -490,6 +498,16 @@ Panel {
   }
 
   onCanManageHotspotChanged: if (canManageHotspot) refreshHotspot()
+
+  // Something else can start or stop the hotspot while the panel is open.
+  Instantiator {
+    model: root.networkDevices
+    delegate: Connections {
+      required property var modelData
+      target: modelData
+      function onStateChanged() { Qt.callLater(root.refreshHotspot) }
+    }
+  }
 
   onWifiDeviceChanged: {
     setScannerEnabled(true)
@@ -1400,26 +1418,32 @@ Panel {
         }
         if (dy !== 0) {
           // Hidden sections drop out of the keyboard chain entirely.
-          if (root.focusSection === "hotspot" && dy < 0 && root.headerActionCount > 0) {
-            root.focusSection = "header"
-            root.headerIndex = 0
-          } else if (root.focusSection === "header" || root.focusSection === "hotspot") {
+          if (root.focusSection === "header") {
             if (dy > 0) {
-              if (root.focusSection === "header" && root.showHotspot) {
+              if (root.hasCaptivePortal) {
+                root.focusSection = "portal"
+              } else if (root.showHotspot) {
                 root.focusSection = "hotspot"
                 root.hotspotIndex = 0
-              } else if (root.hasCaptivePortal) {
-                root.focusSection = "portal"
-              } else if (root.canSelectBand) {
-                root.focusSection = "band"
-                root.bandAutoFocused = true
               } else {
-                root.focusSection = "dns"
+                root.focusSection = root.canSelectBand ? "band" : "dns"
+                root.bandAutoFocused = true
               }
             }
           } else if (root.focusSection === "portal") {
-            if (dy < 0 && root.showHotspot) {
+            if (dy < 0 && root.headerActionCount > 0) {
+              root.focusSection = "header"
+              root.headerIndex = 0
+            } else if (dy > 0 && root.showHotspot) {
               root.focusSection = "hotspot"
+              root.hotspotIndex = 0
+            } else if (dy > 0) {
+              root.focusSection = root.canSelectBand ? "band" : "dns"
+              root.bandAutoFocused = true
+            }
+          } else if (root.focusSection === "hotspot") {
+            if (dy < 0 && root.hasCaptivePortal) {
+              root.focusSection = "portal"
             } else if (dy < 0 && root.headerActionCount > 0) {
               root.focusSection = "header"
               root.headerIndex = 0
@@ -1433,10 +1457,10 @@ Panel {
             if (dy < 0) {
               if (!root.bandAutoFocused) {
                 root.bandAutoFocused = true
-              } else if (root.hasCaptivePortal) {
-                root.focusSection = "portal"
               } else if (root.showHotspot) {
                 root.focusSection = "hotspot"
+              } else if (root.hasCaptivePortal) {
+                root.focusSection = "portal"
               } else if (root.headerActionCount > 0) {
                 root.focusSection = "header"
                 root.headerIndex = 0
@@ -1454,10 +1478,10 @@ Panel {
               if (root.canSelectBand) {
                 root.focusSection = "band"
                 root.bandAutoFocused = !root.bandPillsVisible
-              } else if (root.hasCaptivePortal) {
-                root.focusSection = "portal"
               } else if (root.showHotspot) {
                 root.focusSection = "hotspot"
+              } else if (root.hasCaptivePortal) {
+                root.focusSection = "portal"
               } else if (root.headerActionCount > 0) {
                 root.focusSection = "header"
                 root.headerIndex = 0

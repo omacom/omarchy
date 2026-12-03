@@ -51,11 +51,20 @@ client.get_connection_by_uuid.return_value = profile
 assert run(client, "status", iface, {}) == dict(interface=iface, active=False, exists=True, ssid=data["ssid"], band="bg", bands=["auto", "bg", "a"], hidden=False)
 assert data["password"] not in json.dumps(run(client, "status", iface, {}))
 device.get_active_connection.return_value = Mock()
-with patch("subprocess.run") as nmcli, patch.dict(run.__globals__, uplink_for=lambda _: "eth-test"):
+with patch("subprocess.run") as nmcli, patch.dict(run.__globals__, uplink_for=lambda _: "eth-test"), patch("subprocess.check_output") as routes:
+    routes.return_value = json.dumps([{"dst": "10.42.77.0/24", "dev": iface}])
     run(client, "stop", iface, {})
     nmcli.assert_not_called()
     device.get_active_connection.return_value.get_uuid.return_value = "old-profile"
     run(client, "start", iface, {})
+    started = nmcli.call_count
+    routes.return_value = json.dumps([{"dst": "10.42.0.0/16", "dev": "eth-test"}])
+    try:
+        run(client, "start", iface, {})
+    except error as exc:
+        assert str(exc) == "subnet" and nmcli.call_count == started
+    else:
+        raise AssertionError("hotspot started on a conflicting subnet")
     assert nmcli.call_args.args[0] == ["nmcli", "--wait", "30", "connection", "up", "uuid", key, "ifname", iface]
     active = device.get_active_connection.return_value
     active.get_uuid.return_value = key

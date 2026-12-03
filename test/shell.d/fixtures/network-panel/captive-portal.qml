@@ -88,6 +88,23 @@ ShellRoot {
     check(panel.focusSection === "band", "down from portal reaches available band")
     panel.testKeys.moveRequested(0, -1)
     check(panel.focusSection === "portal", "up from band reaches portal")
+    panel.hotspotStatus = ({ interface: "test-wifi" })
+    panel.focusSection = "header"
+    for (const section of ["portal", "hotspot", "band"]) {
+      panel.testKeys.moveRequested(0, 1)
+      check(panel.focusSection === section, "down follows the visible order to " + section)
+    }
+    for (const section of ["hotspot", "portal", "header"]) {
+      panel.testKeys.moveRequested(0, -1)
+      check(panel.focusSection === section, "up follows the visible order to " + section)
+    }
+    panel.bandAvailable = []
+    panel.focusSection = "dns"
+    panel.testKeys.moveRequested(0, -1)
+    check(panel.focusSection === "hotspot", "up from DNS reaches the hotspot")
+    panel.hotspotStatus = ({})
+    panel.bandAvailable = ["2.4", "5"]
+    panel.focusSection = "portal"
     panel.testKeys.activateRequested(Qt.NoModifier)
     NetworkMock.connectivity = NetworkConnectivity.Full
     Qt.callLater(recoveryChecks)

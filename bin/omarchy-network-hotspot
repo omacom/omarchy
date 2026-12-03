@@ -210,6 +210,7 @@ def run(client, action, iface, data):
             approval = profile.get_setting_by_name("user").get_data(UPLINK_KEY)
             if not approval or approval != uplink_for(iface):
                 raise HotspotError("firewall")
+            check_subnet(ignore=iface)
             activate(profile.get_uuid(), iface, active.get_uuid() if active else None)
     elif action == "stop":
         if ours:
@@ -223,6 +224,16 @@ def uplink_for(iface):
     routes = subprocess.check_output(["ip", "-j", "-4", "route", "show", "default"], text=True)
     defaults = sorted(json.loads(routes), key=lambda route: route.get("metric", 0))
     return next((route["dev"] for route in defaults if route.get("dev") and route["dev"] != iface), "")
+
+
+def check_subnet(ignore=None):
+    # A fixed subnet keeps the approval bounded. Refuse a conflicting local route.
+    network = ipaddress.ip_network(HOTSPOT_SUBNET)
+    routes = subprocess.check_output(["ip", "-j", "-4", "route", "show", "scope", "link"], text=True)
+    if any(ipaddress.ip_network(route["dst"], strict=False).overlaps(network)
+           for route in json.loads(routes)
+           if route.get("dst", "default") != "default" and route.get("dev") != ignore):
+        raise HotspotError("subnet")
 
 
 def firewall_rules(iface, uplink):
@@ -532,12 +543,7 @@ def configure_tui(client, iface):
     if not uplink:
         raise HotspotError("uplink")
     rules = firewall_rules(iface, uplink)
-    # A fixed subnet keeps the approval bounded. Refuse a conflicting local route.
-    network = ipaddress.ip_network(HOTSPOT_SUBNET)
-    routes = subprocess.check_output(["ip", "-j", "-4", "route", "show", "scope", "link"], text=True)
-    if any(ipaddress.ip_network(route["dst"], strict=False).overlaps(network)
-           for route in json.loads(routes) if route.get("dst", "default") != "default"):
-        raise HotspotError("subnet")
+    check_subnet()
 
     data = prompt_wireless(status, *labels)
     data["uplink"] = uplink
