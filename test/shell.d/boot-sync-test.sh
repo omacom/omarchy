@@ -304,6 +304,8 @@ mark_signed() { printf 'SIGNED-BY-OMARCHY-CA %s\n' "$1" >"$test_tmp/store/images
 
 new_sb_machine() {
   new_machine
+  printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/omarchy-hw-aarch64"
+  chmod +x "$test_tmp/bin/omarchy-hw-aarch64"
   mkdir -p "$test_tmp/esp/EFI/systemd" "$test_tmp/esp/EFI/BOOT" "$test_tmp/esp/loader/entries" \
     "$test_tmp/top/@/etc" "$test_tmp/efivars"
   printf 'NAME="Omarchy"\n' >"$test_tmp/top/@/etc/os-release"
@@ -762,6 +764,41 @@ options root=UUID=1 rw foo--bar lockdown=integrity iommu.passthrough=0 intel_iom
 CONF
 run_sb_sync verify >/dev/null || fail "verify ignores -- embedded in a token and trailing --"
 pass "Secure Boot sync places switches before -- and verify enforces kernel-side switches"
+
+# aarch64 Secure Boot publishes aa64 loaders, omits intel_iommu=on, and checks
+# systemd-bootaa64.efi.signed on snapshot restore-stage.
+new_sb_machine
+printf '#!/bin/bash\nexit 0\n' >"$test_tmp/bin/omarchy-hw-aarch64"
+chmod +x "$test_tmp/bin/omarchy-hw-aarch64"
+rm -f "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+printf 'systemd-boot stock\n' >"$test_tmp/esp/EFI/systemd/systemd-bootaa64.efi"
+printf 'systemd-boot stock\n' >"$test_tmp/esp/EFI/BOOT/BOOTAA64.EFI"
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+run_sb_sync sync >/dev/null
+sb_conf=$test_tmp/esp/loader/entries/omarchy-$ns-live.conf
+for sw in "lockdown=integrity" "iommu.passthrough=0" "sysctl.kernel.kexec_load_disabled=1"; do
+  grep -q "$sw" "$sb_conf" || fail "aarch64 entry options include $sw" "$(cat "$sb_conf")"
+done
+! grep -q "intel_iommu=on" "$sb_conf" || fail "aarch64 entry omits intel_iommu=on" "$(cat "$sb_conf")"
+grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootaa64.efi" || fail "aarch64 signed loader installed"
+grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/BOOT/BOOTAA64.EFI" || fail "aarch64 signed fallback loader installed"
+[[ ! -e $test_tmp/esp/EFI/systemd/systemd-bootx64.efi ]] || fail "aarch64 sync does not write systemd-bootx64.efi"
+run_sb_sync verify >/dev/null || fail "aarch64 Secure Boot verify passes"
+add_image snap_aa64 linux-omarchy 7.1
+mark_signed snap_aa64
+add_snapshot "$test_tmp/top/@" 16 snap_aa64
+mkdir -p "$test_tmp/top/@/.snapshots/16/snapshot/usr/lib/modules/7.1" \
+  "$test_tmp/top/@/.snapshots/16/snapshot/usr/bin" \
+  "$test_tmp/top/@/.snapshots/16/snapshot/usr/lib/systemd/boot/efi"
+printf '#!/bin/bash\neffective_secure_boot() { :; }\n' >"$test_tmp/top/@/.snapshots/16/snapshot/usr/bin/omarchy-boot-sync"
+printf '#!/bin/bash\nexit 0\n' >"$test_tmp/top/@/.snapshots/16/snapshot/usr/bin/sbverify"
+chmod +x "$test_tmp/top/@/.snapshots/16/snapshot/usr/bin/sbverify"
+printf 'SIGNED-BY-OMARCHY-CA x64 only\n' >"$test_tmp/top/@/.snapshots/16/snapshot/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed"
+out=$(run_sb_sync restore-stage 16 2>&1 || true)
+[[ $out == *"lacks a trusted signed systemd-boot loader"* ]] ||
+  fail "aarch64 restore-stage requires systemd-bootaa64.efi.signed, not x64" "$out"
+rm -f "$test_tmp/bin/omarchy-hw-aarch64"
+pass "aarch64 Secure Boot publishes aa64 loaders, omits intel_iommu=on, and validates aa64 restore loader"
 
 # Tight ESP multi-kernel rebuilds: publish the preferred live image first,
 # move loader.conf to it, and reclaim superseded non-default UKIs so peak extra

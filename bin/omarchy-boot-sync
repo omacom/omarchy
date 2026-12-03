@@ -60,8 +60,15 @@ FORMAT=4
 CA_PEM=${OMARCHY_BOOT_CA_PEM:-${OMARCHY_PATH:-/usr/share/omarchy}/default/boot/omarchy-secure-boot-ca.pem}
 CA_SHA256=${OMARCHY_BOOT_CA_SHA256:-b9b3aef73dd1b80336f2ecd768a96d7697decbc1e22e23c6f9311c069c997307}
 CA_VERIFIED=0
-SIGNED_LOADER=${OMARCHY_BOOT_SIGNED_LOADER:-/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed}
+EFI_ARCH=x64
 SECURE_BOOT_SWITCHES="lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1"
+if omarchy-hw-aarch64 2>/dev/null || { ! command -v omarchy-hw-aarch64 >/dev/null 2>&1 && [[ $(uname -m) == "aarch64" ]]; }; then
+  EFI_ARCH=aa64
+  SECURE_BOOT_SWITCHES="lockdown=integrity iommu.passthrough=0 sysctl.kernel.kexec_load_disabled=1"
+fi
+LOADER_NAME=systemd-boot$EFI_ARCH.efi
+FALLBACK_NAME=BOOT${EFI_ARCH^^}.EFI
+SIGNED_LOADER=${OMARCHY_BOOT_SIGNED_LOADER:-/usr/lib/systemd/boot/efi/$LOADER_NAME.signed}
 MODE_OVERRIDE=""
 
 BUILD_WORK=""
@@ -638,9 +645,9 @@ install_esp_file() {
 sync_signed_loader() {
   verify_signed_efi "$SIGNED_LOADER" ||
     die "signed systemd-boot loader is missing or not trusted by $CA_PEM ($SIGNED_LOADER)"
-  install_esp_file "$SIGNED_LOADER" "$ESP/EFI/systemd/systemd-bootx64.efi"
-  if fallback_ours "$ESP/EFI/BOOT/BOOTX64.EFI"; then
-    install_esp_file "$SIGNED_LOADER" "$ESP/EFI/BOOT/BOOTX64.EFI"
+  install_esp_file "$SIGNED_LOADER" "$ESP/EFI/systemd/$LOADER_NAME"
+  if fallback_ours "$ESP/EFI/BOOT/$FALLBACK_NAME"; then
+    install_esp_file "$SIGNED_LOADER" "$ESP/EFI/BOOT/$FALLBACK_NAME"
   fi
 }
 
@@ -1278,10 +1285,10 @@ cmd_verify() {
       done
     fi
     if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
-      cmp -s "$SIGNED_LOADER" "$ESP/EFI/systemd/systemd-bootx64.efi" || { echo "Published systemd-bootx64.efi differs from $SIGNED_LOADER" >&2; status=1; }
-      verify_signed_efi "$ESP/EFI/systemd/systemd-bootx64.efi" || { echo "Published systemd-bootx64.efi is not cleanly signed by $CA_PEM" >&2; status=1; }
-      if [[ -f $ESP/EFI/BOOT/BOOTX64.EFI ]] && fallback_ours "$ESP/EFI/BOOT/BOOTX64.EFI"; then
-        cmp -s "$SIGNED_LOADER" "$ESP/EFI/BOOT/BOOTX64.EFI" || { echo "Published BOOTX64.EFI differs from $SIGNED_LOADER" >&2; status=1; }
+      cmp -s "$SIGNED_LOADER" "$ESP/EFI/systemd/$LOADER_NAME" || { echo "Published $LOADER_NAME differs from $SIGNED_LOADER" >&2; status=1; }
+      verify_signed_efi "$ESP/EFI/systemd/$LOADER_NAME" || { echo "Published $LOADER_NAME is not cleanly signed by $CA_PEM" >&2; status=1; }
+      if [[ -f $ESP/EFI/BOOT/$FALLBACK_NAME ]] && fallback_ours "$ESP/EFI/BOOT/$FALLBACK_NAME"; then
+        cmp -s "$SIGNED_LOADER" "$ESP/EFI/BOOT/$FALLBACK_NAME" || { echo "Published $FALLBACK_NAME differs from $SIGNED_LOADER" >&2; status=1; }
       fi
       if ! { [[ $(grep -c '^editor ' "$ESP/loader/loader.conf" 2>/dev/null || echo 0) == "1" ]] && grep -qx 'editor no' "$ESP/loader/loader.conf" 2>/dev/null; }; then
         echo "$ESP/loader/loader.conf does not cleanly set editor no" >&2
@@ -1403,7 +1410,7 @@ cmd_restore_stage() {
       die "$source predates Secure Boot support; disable Secure Boot before restoring it"
     [[ -x $source_path/usr/bin/sbverify ]] ||
       die "$source lacks sbsigntools (sbverify); disable Secure Boot before restoring it"
-    verify_signed_efi "$source_path/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed" ||
+    verify_signed_efi "$source_path/usr/lib/systemd/boot/efi/$LOADER_NAME.signed" ||
       die "$source lacks a trusted signed systemd-boot loader; disable Secure Boot before restoring it"
     verify_signed_efi "$(image_dir "$image")/vmlinuz" ||
       die "$source uses an unsigned kernel ($image) and cannot be restored while Secure Boot is enabled"
