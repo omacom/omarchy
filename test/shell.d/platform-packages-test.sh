@@ -104,7 +104,7 @@ done
 pass "the old platform names compose the same sets"
 
 # Base packages that only x86_64 builds stay out of every aarch64 set.
-for platform in aarch64-apple aarch64 x86; do
+for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do
   defaults=$(OMARCHY_PATH="$ROOT" omarchy-pkg-defaults "$platform")
   while read -r name; do
     [[ -n $name && $name != \#* ]] || continue
@@ -114,6 +114,11 @@ for platform in aarch64-apple aarch64 x86; do
       ! grep -Fxq "$name" <<<"$defaults" || fail "$platform leaves out the x86_64-only $name"
     fi
   done <"$ROOT/install/omarchy-x86_64-only.packages"
+  if [[ $platform == "x86" ]]; then
+    grep -Fxq omarchy-boot-secure <<<"$defaults" || fail "x86_64 includes omarchy-boot-secure"
+  else
+    ! grep -Fxq omarchy-boot-secure <<<"$defaults" || fail "$platform leaves out omarchy-boot-secure"
+  fi
 done
 pass "base packages only x86_64 builds stay out of every aarch64 set"
 
