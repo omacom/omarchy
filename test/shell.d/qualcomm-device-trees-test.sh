@@ -62,10 +62,22 @@ rm -f "$dtb_dir/x1p42100-duplicate.dtb"
 pass "omits DeviceTree= when more than one DTB matches"
 
 # Non-build Limine hook callers (limine-install, limine-snapper-sync) skip the
-# refresh, while limine-mkinitcpio-install runs it.
+# refresh, while boot-image build callers run it.
 HOOK_CALLER=limine-install run_update >/dev/null
 ! grep -Fq "DeviceTree=" "$uki_conf" || fail "HOOK_CALLER=limine-install must not refresh uki.conf" "$(<"$uki_conf")"
+HOOK_CALLER=limine-snapper-sync run_update >/dev/null
+! grep -Fq "DeviceTree=" "$uki_conf" || fail "HOOK_CALLER=limine-snapper-sync must not refresh uki.conf" "$(<"$uki_conf")"
 HOOK_CALLER=limine-mkinitcpio-install run_update >/dev/null
 grep -Fqx "DeviceTree=$dtb_dir/x1p42100-asus-zenbook-14-ux3480qa.dtb" "$uki_conf" ||
   fail "HOOK_CALLER=limine-mkinitcpio-install refreshes uki.conf" "$(<"$uki_conf")"
 pass "skips non-build Limine hook callers and runs for limine-mkinitcpio-install"
+
+# systemd-boot rebuilds invoke pre-hooks with HOOK_CALLER=omarchy-boot-rebuild.
+rm -f "$dtb_dir/x1e80100-lenovo-yoga-slim7x.dtb"
+write_dtb "$dtb_dir/x1e80100-hp-omnibook-x.dtb" "hp,omnibook-x" "qcom,x1e80100"
+HOOK_CALLER=omarchy-boot-rebuild run_update >/dev/null
+! grep -Fq "x1e80100-lenovo-yoga-slim7x.dtb" "$uki_conf" ||
+  fail "HOOK_CALLER=omarchy-boot-rebuild drops removed DTBs from uki.conf" "$(<"$uki_conf")"
+grep -Fq "$dtb_dir/x1e80100-hp-omnibook-x.dtb" "$uki_conf" ||
+  fail "HOOK_CALLER=omarchy-boot-rebuild adds new DTBs to uki.conf" "$(<"$uki_conf")"
+pass "refreshes uki.conf for HOOK_CALLER=omarchy-boot-rebuild"

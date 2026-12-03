@@ -1,6 +1,6 @@
 _omarchy_prioritize_agent_accounts_path() {
   local rc=$?
-  local dir="$HOME/.local/share/omarchy/agent-accounts/bin"
+  local dir="$HOME/.local/state/omarchy/agent-accounts/bin"
   if [[ $PATH != "$dir":* && $PATH != "$dir" ]]; then
     local p=":$PATH:"
     p="${p//":$dir:"/:}"
@@ -184,6 +184,17 @@ if command -v fzf &> /dev/null; then
   if [[ -f /usr/share/fzf/key-bindings.bash ]]; then
     source /usr/share/fzf/key-bindings.bash
   fi
+fi
+
+_omarchy_set_title() {
+  local cmd=${ HISTTIMEFORMAT= history 1; }
+  cmd=${cmd#*[0-9]? }
+  cmd=${cmd%%[[:space:]]*}
+  REPLY=${cmd:+$'\033]2;'"${cmd##*/}"$'\007'}
+}
+
+if [[ $- == *i* && ${TERM:-} != "dumb" && ${TERM:-} != "linux" && ${PS0-} != *"_omarchy_set_title"* ]]; then
+  PS0+='${| _omarchy_set_title; }'
 fi
 
 source "$OMARCHY_PATH/default/bash/completions"

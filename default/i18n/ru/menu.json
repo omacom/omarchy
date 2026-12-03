@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Запуск игр RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1442,22 +1442,72 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock в мозаичном режиме"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock только в плавающем режиме"
-  },
   "appearance.dock.visibility": {
     "label": "Видимость Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Всегда видна"
+    "label": "Показать док"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Скрывается при первом приложении"
+    "label": "Скрывать в приложении"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Всегда скрыта"
+    "label": "Скрыть док"
+  },
+  "install.gaming.tools": {
+    "label": "Игровые инструменты",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Игровые инструменты",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Док"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Отключить док"
+  },
+  "update.process.browser": {
+    "label": "Браузер"
+  },
+  "setup.region.edition": {
+    "label": "Издание",
+    "description": "Китайские или глобальные приложения, горячие клавиши и зеркала"
+  },
+  "setup.region.edition.global": {
+    "label": "Глобальное"
+  },
+  "setup.region.edition.cn": {
+    "label": "Китайское"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "update.bootloader": {
+    "label": "Безопасный загрузчик",
+    "description": "Перейти на systemd-boot для Secure Boot"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Фон Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Прозрачный Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Стеклянный Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Авто Dock"
+  },
+  "system.tiny": {
+    "label": "Перезагрузка в Tiny",
+    "description": "Только Hyprland с терминалом, если мало памяти или как запасной вход. При сне ничего не блокируется. До omarchy system reboot tiny off"
   }
 }

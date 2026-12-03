@@ -96,9 +96,14 @@ ask_for_password() {
     # session), and ends when the splash is gone for good. An attempt the
     # splash started is waited for even then: the console's own attempt would
     # find the volume it unlocked already open, and fail forever.
+    #
+    # Only the byte in front of the answer is read with a time limit: busybox's
+    # read drops what it has read when its time runs out, and an answer cut
+    # short would leave the boot waiting forever.
     status=""
     while [ -z "$status" ]; do
-      if read -r -t 1 -u 3 reply answer; then
+      if read -r -t 1 -n 1 -u 3 _; then
+        read -r -u 3 reply answer
         [ "$reply" = "$id" ] && status=$answer
       elif ! alive "$run/session.pid" && ! answering "$id"; then
         exec 3>&-

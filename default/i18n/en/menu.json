@@ -54,6 +54,10 @@
     "label": "Reboot to BIOS",
     "description": "Restart into the UEFI firmware setup"
   },
+  "system.tiny": {
+    "label": "Reboot into Tiny",
+    "description": "Hyprland alone with a terminal, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system reboot tiny off"
+  },
   "system.shutdown": {
     "label": "Shutdown"
   },
@@ -249,11 +253,17 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock on Tiling"
+  "appearance.dock.background": {
+    "label": "Dock Background"
   },
-  "appearance.dock.floating-only": {
-    "label": "Dock Only on Floating"
+  "appearance.dock.background.auto": {
+    "label": "Auto Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Clear Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glassy Dock"
   },
   "appearance.dock.position": {
     "label": "Dock Position"
@@ -274,13 +284,16 @@
     "label": "Dock Visibility"
   },
   "appearance.dock.visibility.always": {
-    "label": "Always On"
+    "label": "Show Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "First App Hides"
+    "label": "Hide Dock on App"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Always Hidden"
+    "label": "Hide Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Disable Dock"
   },
   "appearance.workspace-layout": {
     "label": "Workspace Layout",
@@ -289,11 +302,11 @@
   "appearance.workspace-layout.dwindle": {
     "label": "Tiling"
   },
-  "appearance.workspace-layout.scrolling": {
-    "label": "Scrolling"
-  },
   "appearance.workspace-layout.floating": {
     "label": "Floating"
+  },
+  "appearance.workspace-layout.scrolling": {
+    "label": "Scrolling"
   },
   "appearance.animations-on": {
     "label": "Animations On"
@@ -487,6 +500,16 @@
   "setup.region.timezone": {
     "label": "Timezone"
   },
+  "setup.region.edition": {
+    "label": "Edition",
+    "description": "China or global apps, hotkeys and mirrors"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
   "setup.network": {
     "label": "Network"
   },
@@ -588,7 +611,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -722,6 +745,9 @@
   "install.style.font.iosevka": {
     "label": "Iosevka"
   },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
   "install.gaming": {
     "label": "Gaming"
   },
@@ -810,7 +836,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -953,6 +979,9 @@
   "install.gaming.steam": {
     "label": "Steam"
   },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
   "install.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -981,10 +1010,14 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch Game Launcher"
+  },
+  "install.gaming.tools": {
+    "label": "Gaming Tools",
+    "description": "MangoHud, Gamescope, GameMode"
   },
   "install.development.rails": {
     "label": "Ruby on Rails"
@@ -1283,6 +1316,9 @@
   "remove.gaming.steam": {
     "label": "Steam"
   },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
   "remove.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -1308,10 +1344,14 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.gaming.vibes": {
     "label": "Game Vibes Game"
+  },
+  "remove.gaming.tools": {
+    "label": "Gaming Tools",
+    "description": "MangoHud, Gamescope, GameMode"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1382,6 +1422,10 @@
   "update.omarchy": {
     "label": "Omarchy"
   },
+  "update.bootloader": {
+    "label": "Secure Bootloader",
+    "description": "Move to systemd-boot for Secure Boot"
+  },
   "update.channel": {
     "label": "Channel"
   },
@@ -1430,6 +1474,9 @@
   "update.channel.dev": {
     "label": "Dev"
   },
+  "update.process.browser": {
+    "label": "Browser"
+  },
   "update.process.hyprsunset": {
     "label": "Hyprsunset"
   },
@@ -1447,6 +1494,9 @@
   },
   "update.config.shell": {
     "label": "Shell"
+  },
+  "update.config.dock": {
+    "label": "Dock"
   },
   "update.hardware.audio": {
     "label": "Audio"
