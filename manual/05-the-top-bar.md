@@ -86,7 +86,7 @@ The bar configures itself. You don't have to open a config file to move things.
 
 Grab an empty patch of the bar around the center and drag it toward another screen edge, and the bar moves there — left, right, top, or bottom all work, and every widget adapts (vertical bars fall back to compact icon-only forms). A click-and-hold starts the same drag. Double-left-click that same empty space to cycle the bar background from clear to glassy to opaque. And drag any widget to reorder it or throw it into another section; the other widgets slide apart to make room where it will land.
 
-To prevent accidental widget moves or removals, set `"widgetDragging": false` inside the `bar` object in `~/.config/omarchy/shell.json`. You can still change the layout with `omarchy bar move`.
+To prevent accidental widget moves or removals, run `omarchy bar widget-dragging off`. This sets `"widgetDragging": false` inside the `bar` object in `~/.config/omarchy/shell.json`. Use `on` to enable dragging again, `toggle` to switch it from a keybinding, or omit the argument to print `on` or `off`. You can still change the layout with `omarchy bar move`.
 
 The middle of the bar is a box: whatever is in it stays centered as one group, and the widgets either side of it hang off its edges. While you drag a widget the box shows as an outline, or a line across the bar when it's empty, and you can drop into it or beside it. When a drop would land in the box, the box grows to take the widget in.
 
