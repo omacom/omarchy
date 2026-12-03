@@ -14,6 +14,11 @@ if [[ $OMARCHY_TINY != "1" ]]; then
   exit 0
 fi
 
+# Quick theme switches run this side by side; one at a time, each sees the
+# background the last one started.
+exec 9>"$XDG_RUNTIME_DIR/omarchy-theme-set-tiny.lock"
+flock 9
+
 mask=$OMARCHY_PATH/default/hypr/tiny.pam
 image=$HOME/.cache/omarchy/tiny-background.pam
 mkdir -p "${image%/*}"
