@@ -128,9 +128,10 @@ restore_sddm_if_needed() {
   local once_cleanup="$system_root/etc/systemd/system/graphical.target.wants/omarchy-provision-autologin-once.service"
   local once_unit="$system_root/etc/systemd/system/omarchy-provision-autologin-once.service"
   local restore_greetd_marker="$system_root/var/lib/omarchy/restore-greetd"
+  local packaged_greeter="/usr/share/omarchy/default/splash/greeter"
   local greeter_user="" autologin_user="" state_user=""
 
-  if [[ -f $system_root/etc/pam.d/omarchy-login && -x $OMARCHY_PATH/default/splash/greeter ]]; then
+  if [[ -f $system_root/etc/pam.d/omarchy-login && -x $packaged_greeter ]]; then
     return 0
   fi
   grep -qE '^[[:space:]]*(service[[:space:]]*=[[:space:]]*"omarchy-login"|command[[:space:]]*=.*default/splash/(greeter|login-session))' "$greetd_config" 2>/dev/null || return 0
@@ -197,9 +198,13 @@ restore_sddm_if_needed() {
   fi
 
   # Write restore-greetd before enabling SDDM so an interruption after enabling
-  # SDDM cannot leave a later return to edge without its fallback marker.
+  # SDDM cannot leave a later return to edge without its fallback marker; clean
+  # it back up if enabling SDDM fails cleanly so deliberate SDDM is preserved.
   sudo install -Dm644 /dev/null "$restore_greetd_marker"
-  sudo systemctl enable --force sddm.service
+  if ! sudo systemctl enable --force sddm.service; then
+    systemctl is-enabled --quiet sddm.service 2>/dev/null || sudo rm -f "$restore_greetd_marker"
+    return 1
+  fi
   omarchy-state set reboot-required
   sudo systemctl disable greetd.service
   # Remove the first-boot greetd cleanup unit once its autologin was dropped so
