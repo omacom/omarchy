@@ -46,3 +46,6 @@
 #   Matches APST-capable NVMe controllers only (SUBSYSTEM=="nvme",
 #   KERNEL=="nvme[0-9]*", TEST=="power/pm_qos_latency_tolerance_us"); inert on
 #   machines without APST-capable NVMe storage.
+# etc/udev/rules.d/60-omarchy-motorcomm-pm.rules
+#   Matches Motorcomm YT6801 PCI Ethernet controllers only (1f0a:6801,
+#   TEST=="power/control"); inert on machines without YT6801 hardware.
