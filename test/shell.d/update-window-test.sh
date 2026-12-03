@@ -118,11 +118,9 @@ assertEqual(s.step, 'apps', 'without a catalog the English headings match')
 JS
 
 # The gum stand-in turns confirm into a marker and reads the answer back.
-if command -v script >/dev/null; then
-  output=$(printf 'y\n' | script -qec "$ROOT/shell/plugins/update/shims/gum confirm --default=false --affirmative Yes 'Install it?' && echo yes" /dev/null 2>&1 | tr -d '\r')
-  [[ $output == *$'\e]5150;confirm;no;Install it?\a'* && $output == *yes ]] || fail 'gum confirm becomes a window question' "$output"
-  pass 'gum confirm becomes a window question'
-fi
+output=$(printf 'y\n' | script -qec "$ROOT/shell/plugins/update/shims/gum confirm --default=false --affirmative Yes 'Install it?' && echo yes" /dev/null 2>&1 | tr -d '\r')
+[[ $output == *$'\e]5150;confirm;no;Install it?\a'* && $output == *yes ]] || fail 'gum confirm becomes a window question' "$output"
+pass 'gum confirm becomes a window question'
 
 # sudo, pacman and yay speak English for the window to read, by their own name.
 probe=$(mktemp -d)
@@ -148,17 +146,15 @@ pass 'a launched app gets the environment back'
 # The launch tells the window first, on the terminal, since the installer's
 # launch line sends the app's output to /dev/null. It names the package the
 # program belongs to, so a folder opened after the install is not the app.
-if command -v script >/dev/null; then
-  probe=$(mktemp -d)
-  ln -s "$ROOT/shell/plugins/update/shims/launch" "$probe/true"
-  output=$(script -qec "$probe/true uwsm-app -- /usr/bin/bash -c :" /dev/null 2>&1)
-  [[ $output == *$'\e]5150;opened;bash\a'* ]] || fail 'the window hears which app the installer launches' "$output"
-  pass 'the window hears which app the installer launches'
-  output=$(script -qec "$probe/true gtk-launch not.Installed" /dev/null 2>&1)
-  rm -rf "$probe"
-  [[ $output == *$'\e]5150;opened;not.Installed\a'* ]] || fail 'a launch no package owns is named as it is' "$output"
-  pass 'a launch no package owns is named as it is'
-fi
+probe=$(mktemp -d)
+ln -s "$ROOT/shell/plugins/update/shims/launch" "$probe/true"
+output=$(script -qec "$probe/true uwsm-app -- /usr/bin/bash -c :" /dev/null 2>&1)
+[[ $output == *$'\e]5150;opened;bash\a'* ]] || fail 'the window hears which app the installer launches' "$output"
+pass 'the window hears which app the installer launches'
+output=$(script -qec "$probe/true gtk-launch not.Installed" /dev/null 2>&1)
+rm -rf "$probe"
+[[ $output == *$'\e]5150;opened;not.Installed\a'* ]] || fail 'a launch no package owns is named as it is' "$output"
+pass 'a launch no package owns is named as it is'
 
 # Inside the window, an installer handing over to another one runs in place.
 output=$(OMARCHY_UPDATE_WINDOW=1 "$ROOT/bin/omarchy-launch-install" 'echo inline')
