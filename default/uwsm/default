@@ -28,3 +28,9 @@ fi
 
 # Use a custom directory for screenrecordings (remember to make the directory!)
 # export OMARCHY_SCREENRECORD_DIR="$HOME/Videos/Screencasts"
+
+# Tiny, from `omarchy system reboot tiny` until `omarchy system reboot tiny off`:
+# Hyprland without the shell, autostarts or Xwayland (omarchy-system-reboot-tiny).
+if omarchy-system-reboot-tiny take; then
+  export OMARCHY_TINY=1
+fi
