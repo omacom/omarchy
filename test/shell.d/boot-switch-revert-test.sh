@@ -649,9 +649,11 @@ for intact in 1 0; do
   mkdir -p "$test_tmp/esp/EFI/limine"
   touch "$test_tmp/esp/EFI/limine/limine_x64.efi"
   status=0
-  INTACT=$intact run 'state_set phase promoted; state_set final_step packages
+  : >"$test_tmp/efi.log"
+  rm -rf "$test_tmp/efi.log".*
+  INTACT=$intact PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_ORDER=0004 run 'state_set phase promoted; state_set final_step packages
     live_root() { :; }; omarchy-pkg-present() { return 1; }; pacman() { ((INTACT)); }
-    limine_route() { echo 0004; }; boot_order() { echo 0004; }; restore_esp() { exit 3; }
+    limine_route() { echo 0004; }; restore_esp() { exit 3; }
     revert' >/dev/null 2>"$test_tmp/err" || status=$?
   if ((intact)); then
     ((status == 3)) || fail "revert goes ahead past an earlier version's step with Limine whole" "exit=$status $(cat "$test_tmp/err")"
@@ -680,6 +682,18 @@ for routable in 1 0; do
     ((status == 1)) && ! grep -q -- --delete-bootnum "$test_tmp/efi.log" || fail "without a Limine entry revert removes nothing" "$(cat "$test_tmp/efi.log")"
   fi
 done
+# A machine whose only saved entry was Limine's, since gone: the saved order
+# filters to nothing, so Limine's new entry is part of the first order written.
+new_esp
+: >"$test_tmp/efi.log"
+rm -rf "$test_tmp/efi.log".*
+status=0
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_ORDER=0005 EFI_ENTRIES="0005 0009" \
+  run 'state_set phase promoted; state_set boot_order 0004; state_set loader_entry 0005; state_set loader_entry_created 1
+    live_root() { :; }; limine_route() { echo 0009; }; restore_esp() { exit 3; }
+    revert' >/dev/null 2>&1 || status=$?
+((status == 3)) && [[ $(grep -c -- --bootorder "$test_tmp/efi.log") == 1 ]] && grep -qx -- '--quiet --bootorder 0009' "$test_tmp/efi.log" ||
+  fail "a saved order with only Limine's lost entry becomes Limine's new entry" "exit=$status $(cat "$test_tmp/efi.log")"
 pass "revert keeps a Limine entry in the boot order before systemd-boot's go"
 
 # After Limine restored a snapshot from before the switch, the root doesn't

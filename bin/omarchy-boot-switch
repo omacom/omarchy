@@ -142,7 +142,7 @@ set_order() {
   # Entries a firmware reset or another tool dropped since are left out.
   order=$(efibootmgr | OMARCHY_ORDER=$1 awk '$1 ~ /^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*?$/ { have[toupper(substr($1, 5, 4))] = 1 }
     END { n = split(toupper(ENVIRON["OMARCHY_ORDER"]), want, ","); for (i = 1; i <= n; i++) if (want[i] in have) printf "%s%s", (c++ ? "," : ""), want[i]; print "" }')
-  efibootmgr --quiet --bootorder "$order" && [[ $(boot_order) == "$order" ]] ||
+  [[ -n $order ]] && efibootmgr --quiet --bootorder "$order" && [[ $(boot_order) == "$order" ]] ||
     { echo "The firmware didn't keep the boot order $order." >&2; return 1; }
 }
 
@@ -1152,14 +1152,13 @@ revert() {
   if [[ -n $entry && $(boot_next) == "$entry" ]]; then
     delete_bootnext || die "The firmware kept the trial's BootNext; nothing was removed."
   fi
-  if [[ -n $order ]]; then set_order "$order" || die "Nothing was removed."; fi
   # Nothing of systemd-boot's goes until a Limine entry, active and starting
-  # Limine's loader on this ESP, is in the boot order: made if it isn't.
+  # Limine's loader on this ESP, is in the boot order: made if it isn't, and
+  # part of the first order written, which is never empty.
   route=$(limine_route) || die "Limine has no boot entry the firmware will start, and none could be made. Nothing was removed."
-  order=$(boot_order)
-  if [[ ,$order, != *,$route,* ]]; then
-    set_order "$route${order:+,$order}" || die "Nothing was removed."
-  fi
+  [[ -n $order ]] || order=$(boot_order)
+  [[ ,$order, == *,$route,* ]] || order="$route${order:+,$order}"
+  set_order "$order" || die "Nothing was removed."
   # An entry that was there before the switch belongs to another installation.
   if [[ -n $entry && -n $(state_get loader_entry_created) ]] && entry_starts "$entry" "$LOADER_PATH"; then
     delete_entry "$entry" || die "The firmware kept Omarchy Boot's entry."
