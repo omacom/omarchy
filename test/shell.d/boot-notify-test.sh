@@ -74,3 +74,22 @@ for boot in 0123456789abcdef0123456789abcdef '-x; rm'; do
   fi
 done
 pass "a trial that came back on Limine says why and reports the attempt's boot"
+
+# Limine's own restore notification is hidden, in the home every root shares,
+# while a switch keeps Limine, and shown again once it doesn't; one the user
+# hid themselves stays, and a snapshot boot changes nothing.
+override=$test_tmp/config/autostart/limine-restore-notify.desktop
+limine_restore() { env XDG_CONFIG_HOME="$test_tmp/config" OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_PROC_CMDLINE="$1" bash "$ROOT/bin/omarchy-boot-notify" --limine-restore; }
+echo 'BOOT_IMAGE=/vmlinuz rootflags=subvol=@/.snapshots/12/snapshot rw' >"$test_tmp/snapshot-cmdline"
+printf 'phase=promoted\n' >"$test_tmp/store/state"
+limine_restore "$test_tmp/snapshot-cmdline"
+[[ ! -e $override ]] || fail "a snapshot boot leaves the autostart alone"
+limine_restore "$test_tmp/cmdline"
+grep -qx 'Hidden=true' "$override" || fail "a switch that keeps Limine hides its restore notification"
+rm -f "$test_tmp/store/state"
+limine_restore "$test_tmp/cmdline"
+[[ ! -e $override ]] || fail "a reverted switch shows Limine's restore notification again"
+printf '[Desktop Entry]\nHidden=true\n' >"$override"
+limine_restore "$test_tmp/cmdline"
+[[ -e $override ]] || fail "an override the user wrote stays"
+pass "Limine's restore notification is hidden while a switch keeps Limine"
