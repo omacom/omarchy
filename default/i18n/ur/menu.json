@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1502,5 +1502,12 @@
   },
   "appearance.dock.background.glassy": {
     "label": "شیشہ نما ڈاک"
+  },
+  "appearance.dock.background.auto": {
+    "label": "خودکار Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny میں ری بوٹ کریں",
+    "description": "صرف Hyprland مع ٹرمینل، کم میموری کے لیے یا واپسی کے راستے کے طور پر۔ سلیپ پر کچھ بھی لاک نہیں ہوگا۔ جب تک omarchy system reboot tiny off نہ چلائیں"
   }
 }

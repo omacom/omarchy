@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1502,5 +1502,12 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Dock vítrea"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock automática"
+  },
+  "system.tiny": {
+    "label": "Reiniciar para o Tiny",
+    "description": "Hyprland sozinho com um terminal, para pouca memória ou como forma de voltar a entrar. Sem bloqueio ao suspender. Até omarchy system reboot tiny off"
   }
 }

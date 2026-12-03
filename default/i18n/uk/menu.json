@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1502,5 +1502,12 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Скляний Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Авто Dock"
+  },
+  "system.tiny": {
+    "label": "Перезавантажити в Tiny",
+    "description": "Тільки Hyprland і термінал — при малій пам’яті або як спосіб повернутися. Під час сну нічого не блокується. До omarchy system reboot tiny off"
   }
 }

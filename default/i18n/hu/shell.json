@@ -253,6 +253,7 @@
   "diskSpeedtest.read": "OLVASÁS",
   "diskSpeedtest.write": "ÍRÁS",
   "dock.background": "Háttér",
+  "dock.backgroundAuto": "Automatikus",
   "dock.backgroundClear": "Átlátszó",
   "dock.backgroundGlassy": "Üveges",
   "dock.keepInDock": "Megtartás a Dockban",

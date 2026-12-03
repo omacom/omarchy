@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1502,5 +1502,12 @@
   },
   "appearance.dock.background.glassy": {
     "label": "ग्लासी Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "ऑटो Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny में रीबूट करें",
+    "description": "केवल Hyprland और एक टर्मिनल, कम मेमोरी के लिए या वापस लौटने के रास्ते के रूप में। स्लीप पर कुछ भी लॉक नहीं होता। omarchy system reboot tiny off तक"
   }
 }

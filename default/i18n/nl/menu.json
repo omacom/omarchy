@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1502,5 +1502,12 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Glasachtige Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatisch Dock"
+  },
+  "system.tiny": {
+    "label": "Herstart in Tiny",
+    "description": "Alleen Hyprland met een terminal, voor weinig geheugen of als noodtoegang. Niets vergrendelt bij slaapstand. Totdat je omarchy system reboot tiny off uitvoert"
   }
 }

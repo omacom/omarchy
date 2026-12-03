@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <title>Cursor</title>
-  <desc>Cursor's cube on its own, as ChatGPT's knot, with a hard shadow.</desc>
+  <title>Grok Build</title>
+  <desc>Grok's mark on its own, as ChatGPT's knot, with a hard shadow.</desc>
   <defs>
     <linearGradient id="main" x1="0" y1="0" x2="1" y2="1">
       <stop stop-color="{{ icon_main }}"/>
       <stop offset="1" stop-color="{{ icon_main_end }}"/>
     </linearGradient>
-    <path id="logo" d="M12.445 1.617 20.836 6.469Q21.188 6.68 21.211 7.102V16.898Q21.188 17.297 20.836 17.531L12.445 22.383Q12 22.617 11.555 22.383L3.164 17.531Q2.812 17.32 2.789 16.898V7.102Q2.812 6.68 3.164 6.469L11.555 1.617Q12 1.383 12.445 1.617ZM3.773 7.242 11.742 11.836Q12 12 12 12.305V21.492Q12.07 21.68 12.211 21.562L20.32 7.5Q20.391 7.336 20.32 7.195Q20.227 7.055 20.062 7.055H3.82Q3.656 7.102 3.773 7.242Z"/>
+    <path id="logo" fill-rule="evenodd" d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"/>
   </defs>
   <g transform="translate(256 256) scale(1.2) translate(-256 -256)">
-    <g transform="translate(59.4286 59.4286) scale(16.381)">
-      <use href="#logo" fill="{{ icon_shadow }}" transform="translate(0 0.4884)"/>
+    <g transform="translate(89.3333 89.3333) scale(13.8889)">
+      <use href="#logo" fill="{{ icon_shadow }}" transform="translate(0 0.576)"/>
       <use href="#logo" fill="url(#main)"/>
     </g>
   </g>

@@ -253,6 +253,7 @@
   "diskSpeedtest.read": "পঠন",
   "diskSpeedtest.write": "লিখন",
   "dock.background": "পটভূমি",
+  "dock.backgroundAuto": "স্বয়ংক্রিয়",
   "dock.backgroundClear": "স্বচ্ছ",
   "dock.backgroundGlassy": "কাচের মতো",
   "dock.keepInDock": "Dock-এ রাখুন",

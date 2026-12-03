@@ -266,11 +266,13 @@ omarchy_dock visibility first-app >/dev/null
 jq 'del(.dock.background) | .dock.backdrop = false' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
 [[ $(omarchy_dock background) == "none" ]] || fail "a dock whose backdrop was turned off stays clear"
 jq 'del(.dock.backdrop)' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
-[[ $(omarchy_dock background) == "glassy" ]] || fail "a dock that never chose a background is glassy"
+[[ $(omarchy_dock background) == "auto" ]] || fail "a dock that never chose a background is auto"
+jq '.dock.backdrop = true' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+[[ $(omarchy_dock background) == "glassy" ]] || fail "a dock whose backdrop was turned on stays glassy"
 omarchy_dock background none >/dev/null
 [[ $(omarchy_dock background) == "none" ]] || fail "dock background turns clear and reads back"
 if omarchy_dock background fog 2>/dev/null; then
-  fail "dock background rejects anything but glassy and none"
+  fail "dock background rejects anything but auto, glassy, and none"
 fi
 omarchy_dock background glassy >/dev/null
 [[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "a glassy dock turns on Hyprland's blur behind it, where Hyprland reads it"

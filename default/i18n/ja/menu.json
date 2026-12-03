@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1502,5 +1502,12 @@
   },
   "appearance.dock.background.glassy": {
     "label": "ガラス風 Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "自動 Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny で再起動",
+    "description": "ターミナル付きで Hyprland のみを起動します。メモリが少ないときや復旧用に。スリープではロックされません。omarchy system reboot tiny off を実行するまで有効です。"
   }
 }

@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1502,5 +1502,12 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Dock ya Kioo"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock Otomatiki"
+  },
+  "system.tiny": {
+    "label": "Anzisha upya Tiny",
+    "description": "Hyprland pekee na terminali, kwa kumbukumbu kidogo au kama njia ya kurudi. Hakuna kinachofunga usingizini. Hadi omarchy system reboot tiny off"
   }
 }

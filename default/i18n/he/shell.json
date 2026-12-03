@@ -262,6 +262,7 @@
   "diskSpeedtest.read": "קריאה",
   "diskSpeedtest.write": "כתיבה",
   "dock.background": "רקע",
+  "dock.backgroundAuto": "אוטומטי",
   "dock.backgroundClear": "שקוף",
   "dock.backgroundGlassy": "זכוכיתי",
   "dock.keepInDock": "שמירה ב-Dock",

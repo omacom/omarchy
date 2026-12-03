@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1502,5 +1502,12 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Dock شیشه‌ای"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock خودکار"
+  },
+  "system.tiny": {
+    "label": "راه‌اندازی مجدد در Tiny",
+    "description": "فقط Hyprland با یک ترمینال، برای حافظهٔ کم یا به‌عنوان راهی برای بازگشت. هنگام خواب هیچ‌چیز قفل نمی‌شود. تا omarchy system reboot tiny off"
   }
 }

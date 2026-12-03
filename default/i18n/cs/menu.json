@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1502,5 +1502,12 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Skleněný dok"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatický dok"
+  },
+  "system.tiny": {
+    "label": "Restart do Tiny",
+    "description": "Samotný Hyprland s terminálem, pro málo paměti nebo jako cesta zpět do systému. Při uspání se obrazovka nezamyká. Platí do omarchy system reboot tiny off"
   }
 }

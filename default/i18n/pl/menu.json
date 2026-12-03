@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1502,5 +1502,12 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Szklisty Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatyczny Dock"
+  },
+  "system.tiny": {
+    "label": "Restart do Tiny",
+    "description": "Sam Hyprland z terminalem, przy małej pamięci lub jako awaryjny powrót. Bez blokady po uśpieniu. Do czasu: omarchy system reboot tiny off"
   }
 }

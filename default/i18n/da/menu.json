@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1502,5 +1502,12 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Glasagtig Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Auto Dock"
+  },
+  "system.tiny": {
+    "label": "Genstart i Tiny",
+    "description": "Hyprland alene med en terminal, ved lav hukommelse eller som vej tilbage. Intet låses ved dvale. Indtil omarchy system reboot tiny off"
   }
 }

@@ -244,6 +244,7 @@
   "diskSpeedtest.read": "읽기",
   "diskSpeedtest.write": "쓰기",
   "dock.background": "배경",
+  "dock.backgroundAuto": "자동",
   "dock.backgroundClear": "투명",
   "dock.backgroundGlassy": "유리 질감",
   "dock.keepInDock": "Dock에 유지",

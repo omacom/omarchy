@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -1502,5 +1502,12 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Стаклен док"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Аутоматски док"
+  },
+  "system.tiny": {
+    "label": "Поново покрени у Tiny",
+    "description": "Сам Hyprland са терминалом, за мало меморије или као пут назад. Ништа се не закључава при спавању. До omarchy system reboot tiny off"
   }
 }

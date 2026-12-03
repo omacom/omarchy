@@ -271,6 +271,7 @@
   "diskSpeedtest.read": "ЧТЕНИЕ",
   "diskSpeedtest.write": "ЗАПИСЬ",
   "dock.background": "Фон",
+  "dock.backgroundAuto": "Авто",
   "dock.backgroundClear": "Прозрачный",
   "dock.backgroundGlassy": "Стеклянный",
   "dock.keepInDock": "Оставить в Dock",
