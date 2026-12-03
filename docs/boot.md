@@ -1,6 +1,6 @@
 # Booting with systemd-boot
 
-New full-disk UEFI x86 installs default to systemd-boot; free-space installs beside Windows boot systemd-boot from Windows' ESP where the installer can do that safely (see Partitions), and keep Limine otherwise; older x86 installs and Intel Macs default to Limine until `omarchy-boot-switch` moves them. Secure Boot on stock hardware needs a Microsoft-signed shim, and shim review's established second stages are GRUB and systemd-boot. This page is the reference for the systemd-boot side. BIOS installs stay on Limine, and Apple Silicon on its own platform package.
+New full-disk UEFI x86 installs default to systemd-boot. Free-space installs beside Windows boot systemd-boot from Windows' ESP where the installer can do that safely (see Partitions), and keep Limine otherwise. Older x86 installs and Intel Macs stay on Limine until `omarchy-boot-switch` moves them. Opt-in x86_64 Secure Boot works with Omarchy's Root CA and `omarchy-boot-secure` (see [`docs/secure-boot.md`](secure-boot.md)). A Microsoft-signed shim is required only for stock factory keys or locked-down firmware that hides key management, and shim review's established second stages are GRUB and systemd-boot. This page is the reference for the systemd-boot side. BIOS installs stay on Limine, and Apple Silicon on its own platform package.
 
 ## Which loader a machine boots
 

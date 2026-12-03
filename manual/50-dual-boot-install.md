@@ -31,17 +31,19 @@ The install process for Omarchy is effectively the same as normal. After you sel
 Confirm that everything looks good and wait for the install to finish like normal.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Adding Other Installs to the Bootloader
+## Choosing your OS at boot
 
-When you finish your Omarchy install, you'll notice that the Limine bootloader is the default now. With this, you can also add options to Limine for your other installs such as Windows.
+Fresh free-space UEFI installs beside Windows use `systemd-boot` and detect Windows automatically. The boot menu appears at startup when Windows is present. Hold `Space` during boot if the menu doesn't appear, then select Windows or Omarchy with the arrow keys and press Enter.
 
-To add other operating systems, run `limine-scan` and follow the prompts to add the entries you want to your Limine config. The boot menu stays hidden by default and starts Omarchy after one second. To choose Windows or another entry, press any key as soon as Limine starts; when the menu appears, use the arrow keys to select an entry and press Enter. If Omarchy starts before you press a key, restart and try again.
+If your machine uses Limine, run `limine-scan` and follow the prompts to add Windows or other operating systems. Press any key as soon as Limine starts to open the boot menu.
 
-## Bitlocker
+## BitLocker
 
-It's important to note that this install method is not compatible with Bitlocker as it encrypts the entire drive, not just the partition. If you encounter an error stating that Bitlocker is enabled, boot to Windows, go to **Settings -> Privacy & Security -> Device encryption** and toggle Bitlocker off. It may take some time to decrypt the drive.
+Shrinking a Windows partition requires turning off BitLocker first, because BitLocker encrypts the entire drive. If Windows reports that BitLocker is enabled, open **Settings > Privacy & security > Device encryption** in Windows and turn BitLocker off, then wait for decryption to finish.
 
  ![dual-boot-7](images/dual-boot-7.webp)
+
+If you re-enable BitLocker later and plan to enable Secure Boot in Omarchy, follow the BitLocker suspension and resealing steps in the [Secure Boot](48-security.md#secure-boot) guide before changing firmware keys.
 
 ## Reinstalling Windows
 

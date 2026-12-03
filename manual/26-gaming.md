@@ -18,7 +18,17 @@ Note that Steam can take 10-20 seconds to start up, and it's not going to provid
 
 ## Epic Games
 
-Install the [Epic Games Launcher](https://launcher.epicgames.com/) by selecting _Install > Gaming > Epic Games_ from the Omarchy menu (`Super + Space`). This is Epic's own native Linux launcher, still in preview, and it sets up Proton by itself the first time a Windows game needs it. Games that rely on anti-cheat, like Fortnite, don't run on Linux yet.
+Install the [Epic Games Launcher](https://launcher.epicgames.com/) from _Install > Gaming > Epic Games_ in the Omarchy menu (`Super + Space`), or run `omarchy install gaming epic`. This native Linux launcher sets up Proton automatically the first time a Windows game needs it. On x86_64 machines, Fortnite runs on Omarchy through the Epic Games Launcher and Easy Anti-Cheat Linux v2 once you enable [Secure Boot](48-security.md#secure-boot).
+
+### Fortnite
+
+To install and play Fortnite on Omarchy:
+
+1. Enable [Secure Boot](48-security.md#secure-boot) and confirm that `sudo omarchy-boot-secure status` passes all 14 checks.
+2. Install the Epic Games Launcher from _Install > Gaming > Epic Games_ (or run `omarchy install gaming epic`), sign in, and install Fortnite.
+3. Launch Fortnite and approve the one-time prompt to install the Easy Anti-Cheat Linux v2 systemd service. The service runs only while Fortnite is open and installs no kernel module.
+
+Per Epic Games' FAQ, competitive Fortnite tournaments aren't supported on Linux. If a controller isn't detected in the Epic Games Launcher Preview, keyboard and mouse remain unaffected while Epic ships the Proton-GE `libxkbcommon` fix ([GloriousEggroll/proton-ge-custom#1080](https://github.com/GloriousEggroll/proton-ge-custom/issues/1080)).
 
 ## RetroArch
 
@@ -40,7 +50,7 @@ You can also give a favorite game its own entry in the app launcher with _Instal
 
 Install the Xbox Cloud Gaming web app by selecting _Install > Gaming > Xbox Cloud Gaming_ from the Omarchy menu (`Super + Space`). It's "just" a web app for the service, but it's quick to start and runs great at 1080p.
 
-If you already have Xbox Game Pass, this is a solid way to play Fortnite and other titles you can't run natively on Linux.
+If you have Xbox Game Pass, use it to stream Game Pass titles and Windows-only anti-cheat games such as Call of Duty without local installs.
 
  ![gaming-xbox-cloud](images/gaming-xbox-cloud.webp)
 
@@ -60,13 +70,15 @@ Like Steam, note that it can take a while after logging in or starting up for th
 
 ## Xbox Controllers
 
-Install support for Bluetooth Xbox controllers by selecting _Install > Gaming > Xbox Controllers_ from the Omarchy menu (`Super + Space`). Pair the controllers via Bluetooth (`Super + Ctrl + B`) and they'll work in all your games. You don't need this if you're just hardwiring your controller with a USB-C cable.
+Wired USB-C Xbox controllers work immediately with no extra setup. To use an Xbox controller over Bluetooth, select _Install > Gaming > Xbox Controllers_ from the Omarchy menu (`Super + Space`). Pair the controller in Bluetooth settings (`Super + Ctrl + B`).
+
+_Install > Gaming > Xbox Controllers_ installs `xpadneo-dkms`, an unsigned DKMS module that can't load under [Secure Boot](48-security.md#secure-boot). If you enable Secure Boot, remove it with `omarchy remove gaming xbox-controllers` and reboot.
 
 ## Moonlight (Game streaming from a PC)
 
 Install the [Moonlight client](https://github.com/moonlight-stream/moonlight-qt) by selecting _Install > Gaming > Moonlight_ from the Omarchy menu (`Super + Space`), and you can stream games from a Windows PC running [Sunshine](https://app.lizardbyte.dev/Sunshine/).
 
-If both your Omarchy machine and the remote gaming PC are hardwired, the experience is indistinguishable from playing locally. Crank the resolution up to native, set the refresh to 120Hz, and max the bitrate — this is the best way to play competitive shooters like Fortnite on Linux.
+If both your Omarchy machine and the remote gaming PC use wired Ethernet, the stream feels local. Set native resolution, 120Hz refresh, and maximum bitrate to play Windows-only anti-cheat games such as Valorant or Call of Duty from your Omarchy desktop.
 
 You can also turn an Omarchy machine into the host by running `omarchy install service sunshine`, which installs Sunshine and opens the Moonlight streaming ports for your LAN and Tailscale.
 

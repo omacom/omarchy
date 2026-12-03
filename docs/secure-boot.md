@@ -17,7 +17,7 @@ Package builds never hold Secure Boot private keys:
 2. Detached DER PKCS#7 Authenticode signatures, keyed by the raw PE binary's SHA-256 digest, are committed in `omarchy-pkgs` under `release/efi-signatures/<sha256>.sig`.
 3. At publish time, `bin/efi-sign-pkg` attaches the matching detached signature to the built PE binary inside the package archive and verifies the single-signature image against the Root CA with `sbverify`. If a signature is missing, malformed, or fails verification, publishing stops and no package channel is updated.
 
-On the user's machine, `omarchy-boot-secure` verifies the on-disk Root CA against the compiled-in SHA-256 digest before enrolling it. In Setup Mode, UEFI permits unauthenticated writes to `PK`, `KEK`, and `db`. `omarchy-boot-secure` invokes `sbctl create-keys` (which creates local `PK`, `KEK`, and `db` keys for UEFI ownership) if none exist, enrolls Omarchy's Root CA via `--custom` alongside `--microsoft` (and `--firmware-builtin` where supported), and installs a managed `/etc/initcpio/post/sbctl` guard so `sbctl` never signs Omarchy's kernels during initramfs generation. In User Mode with existing `sbctl` keys, `omarchy-boot-secure` appends Omarchy's Root CA to `db` without replacing `PK` or `KEK`, or skips enrollment if the CA is already present in `db`.
+On the user's machine, `omarchy-boot-secure` verifies the on-disk Root CA against the compiled-in SHA-256 digest before enrolling it. In Setup Mode, UEFI permits unauthenticated writes to `PK`, `KEK`, and `db`. `omarchy-boot-secure` invokes `sbctl create-keys` (creating local `PK`, `KEK`, and `db` keys for UEFI ownership) if none exist. It then enrolls Omarchy's Root CA with `--custom` alongside `--microsoft` and `--firmware-builtin` where supported (skipping `--firmware-builtin` on ASUS and Gigabyte boards). Finally, it installs a managed `/etc/initcpio/post/sbctl` guard so `sbctl` never signs Omarchy's kernels during initramfs generation. In User Mode with existing `sbctl` keys, `omarchy-boot-secure` appends Omarchy's Root CA to `db` without replacing `PK` or `KEK`, or skips enrollment if the CA is already present in `db`.
 
 ## Boot chain and ESP layout
 
@@ -59,27 +59,27 @@ Under `lockdown=integrity`, the kernel blocks unsigned modules, direct kernel me
 ## Snapshots, restore, and factory reset
 
 - **Kernel rollback:** `omarchy-boot-sync` records `last_signed_<pkgbase>` in `/var/lib/omarchy/boot/state` as the last published signed image for the preferred kernel. When a distinct retained image still verifies, it publishes `Omarchy (previous)` on the ESP so you can boot the previous kernel, initramfs, and command line against the live root if a kernel update fails (it does not roll back installed packages). Committing a snapshot restore clears `last_signed_*` history.
-- **Snapshot restore:** Snapshot eligibility depends on the pinned image and the target root's tools, not simply on when Secure Boot was enabled. When `secure_boot=enabled`, `omarchy-boot-sync restore-stage` checks five invariants before arming a one-shot maintenance entry: the target snapshot's `omarchy-boot-sync` supports Secure Boot, the snapshot contains `sbverify`, the snapshot's `systemd-bootx64.efi.signed` verifies against the Omarchy Root CA, and both the snapshot's and the live image's `vmlinuz` verify against the Omarchy Root CA. Snapshots failing any check are refused until Secure Boot is disabled.
+- **Snapshot restore:** Snapshot eligibility depends on the pinned image and the target root's tools, not only on when Secure Boot was enabled. When `secure_boot=enabled`, `omarchy-boot-sync restore-stage` checks five invariants before arming a one-shot maintenance entry. The target snapshot's `omarchy-boot-sync` must support Secure Boot, the snapshot must include `sbverify`, and its `systemd-bootx64.efi.signed` must verify against the Omarchy Root CA. Both the snapshot's and the live image's `vmlinuz` must also verify against the Omarchy Root CA. Snapshots failing any check are refused until Secure Boot is disabled.
 - **Factory reset:** `omarchy-system-factory-reset` refuses while `secure_boot=enabled` in boot state. It instructs you to turn Secure Boot off in firmware and run `omarchy-boot-secure disable` first.
 
 ## Posture verification (`omarchy-boot-secure status`)
 
-`sudo omarchy-boot-secure status` runs 14 local checks from UEFI NVRAM through the running kernel and ESP files, exiting non-zero if any check fails. `omarchy-boot-sync verify` additionally enforces byte-for-byte initramfs equality and all four `SECURE_BOOT_SWITCHES` (including `intel_iommu=on`) when invoked (such as during `omarchy-boot-secure enable` and `omarchy-update-boot`).
+`sudo omarchy-boot-secure status` runs 14 local checks from UEFI NVRAM through the running kernel and ESP and XBOOTLDR boot files, exiting non-zero if any check fails. `omarchy-boot-sync verify` additionally enforces byte-for-byte initramfs equality and all four `SECURE_BOOT_SWITCHES` (including `intel_iommu=on`) when invoked (such as during `omarchy-boot-secure enable` and `omarchy-update-boot`).
 
 | # | Check | What it verifies |
 |---|---|---|
 | 1 | `omarchy config` | `secure_boot=enabled` in `/var/lib/omarchy/boot/state` |
 | 2 | `firmware secure boot` | UEFI `SecureBoot=1` and `SetupMode=0` |
 | 3 | `omarchy CA in db` | Omarchy Root CA certificate (matching compiled SHA-256) is present in UEFI `db` |
-| 4 | `TPM 2.0` | `/dev/tpmrm0` exists and `/sys/class/tpm/tpm0/tpm_version_major` equals `2` |
+| 4 | `TPM 2.0` | `/dev/tpmrm0` exists, `/sys/class/tpm/tpm0/tpm_version_major` equals `2`, and `/sys/class/tpm/tpm0/pcr-sha256` exists (active SHA-256 PCR bank) |
 | 5 | `IOMMU` | `/sys/kernel/iommu_groups/*` has at least one `DMA` or `DMA-FQ` group, only `DMA`, `DMA-FQ`, or `identity` types, and `/proc/cmdline` leaves IOMMU passthrough off (`iommu.passthrough=0` without a later override or `iommu=pt`) |
 | 6 | `lockdown` | `/sys/kernel/security/lockdown` is `[integrity]` or `[confidentiality]` and matches `/proc/cmdline` |
-| 7 | `kexec disabled` | `/proc/sys/kernel/kexec_load_disabled` equals `1` |
+| 7 | `kexec disabled` | `/proc/sys/kernel/kexec_load_disabled` equals `1` and `/proc/cmdline` carries `sysctl.kernel.kexec_load_disabled=1` |
 | 8 | `BPF LSM + BTF` | `bpf` is active in `/sys/kernel/security/lsm` and `/sys/kernel/btf/vmlinux` is non-empty |
 | 9 | `running kernel` | `/usr/lib/modules/$(uname -r)/vmlinuz` has a single valid signature from the Omarchy Root CA |
 | 10 | `unsigned modules` | `/proc/sys/kernel/tainted` does not have bit 13 (`8192`, `TAINT_UNSIGNED_MODULE`) set |
-| 11 | `ESP loader` | `$ESP/EFI/systemd/systemd-bootx64.efi` matches the packaged signed loader and passes single-signature `sbverify` |
-| 12 | `ESP kernel` | Live Type 1 entry references a non-empty `initramfs.img`, carries `lockdown=integrity` or `lockdown=confidentiality`, `iommu.passthrough=0`, and `sysctl.kernel.kexec_load_disabled=1`, and its `vmlinuz` matches the stored image and passes single-signature `sbverify` |
+| 11 | `ESP loader` | Resolved `$ESP` (`/boot`, or `/efi` on split dual-boot layouts) holds `EFI/systemd/systemd-bootx64.efi` matching the packaged signed loader and passing single-signature `sbverify` |
+| 12 | `ESP kernel` | Live Type 1 entry on `$BOOT` (same partition as `$ESP`, or XBOOTLDR `/boot` on split `/efi` + `/boot` layouts) rejects `efi`/`uki`/`uki-url` and `devicetree`/`devicetree-overlay` directives, references a non-empty `initramfs.img`, carries `lockdown=integrity` or `lockdown=confidentiality`, `iommu.passthrough=0`, and `sysctl.kernel.kexec_load_disabled=1`, and verifies `vmlinuz` against the stored image and single-signature `sbverify` |
 | 13 | `sbctl tracking` | None of Omarchy's Secure Boot binaries are tracked in `sbctl`'s file database |
 | 14 | `mkinitcpio sbctl hook` | When `sbctl`'s packaged post hook exists, `/etc/initcpio/post/sbctl` is an executable regular file carrying the managed Omarchy guard marker |
 

@@ -36,80 +36,138 @@ While it's on, the encryption no longer protects the machine against someone who
 
 ## Secure Boot
 
-Omarchy offers opt-in UEFI Secure Boot on x86_64 with Omarchy-signed bootloaders and kernels. You do not generate, store, or rotate kernel signing keys on your machine: Omarchy signs the bootloader and kernel centrally, and `omarchy-boot-secure` enrolls Omarchy's public Root CA alongside Microsoft's keys.
+UEFI Secure Boot verifies that firmware loads only Omarchy-signed bootloaders and kernels. Easy Anti-Cheat Linux v2 games such as Fortnite require Secure Boot, TPM 2.0, and active kernel integrity checks.
 
-Before enabling Secure Boot, confirm your machine meets these requirements:
+Omarchy's standard `linux-omarchy` kernel ships signed with BPF LSM, BTF, and IOMMU hardening built in. Turn Secure Boot on once and launch Fortnite like any other app, with no separate gaming kernel and no manual `sbctl sign`.
 
-- **x86_64 UEFI firmware** with **TPM 2.0** and **hardware IOMMU** (Intel VT-d or AMD-Vi) enabled in UEFI settings. BIOS/legacy boot, Intel and T2 Macs, Steam Deck, HP ZBook Ultra G3a 16, and ARM (`aarch64`) are not supported today.
-- **`systemd-boot` active:** check with `omarchy-boot-backend`. If your machine uses Limine, switch first with _Update > Secure Bootloader_ (`omarchy-update-secure-bootloader`), which requires two successful boots to complete, and confirm `Switch: active` with `omarchy-boot-switch status`. Switching removes Limine snapshots and can drop other OS entries from the boot menu.
-- **No active DKMS modules:** under kernel lockdown, locally built unsigned DKMS modules cannot load. Remove any `*-dkms` packages and leftover trees under `/var/lib/dkms`, or switch to prebuilt Omarchy driver packages (`linux-omarchy-nvidia-open`, `linux-omarchy-nvidia-580xx`, `linux-omarchy-ipu7`, `linux-omarchy-v4l2loopback`, `linux-omarchy-openrazer`).
-- **UEFI Setup Mode (or existing `sbctl` keys):** your firmware must let you clear Secure Boot keys into Setup Mode so `omarchy-boot-secure` can enroll Omarchy's Root CA. Laptops whose firmware hides Secure Boot key management (such as many Razer Blade models) cannot enroll custom CAs until Omarchy ships a Microsoft-signed shim.
-- **Hibernation trade-off:** kernel lockdown blocks resuming unverified hibernation images, so hibernation is unavailable while Secure Boot is enabled.
+### Enable Secure Boot
 
-### Enabling Secure Boot
+To enable Secure Boot on a supported x86_64 machine:
 
-1. Run `omarchy update` and reboot if a new kernel was installed.
-
-2. Install the setup tool and check your machine before touching UEFI settings:
+1. Update Omarchy with `omarchy update`, reboot if a kernel update installs, and check readiness:
 
    ```bash
-   omarchy-pkg-add omarchy-boot-secure
    sudo omarchy-boot-secure --check
    ```
 
-3. If you dual-boot Windows with **BitLocker**, suspend BitLocker in an elevated Windows PowerShell **before** changing any Secure Boot keys or settings (including User Mode key updates), and keep your 48-digit BitLocker recovery key handy:
+   A silent exit with status `0` confirms your system is ready. Omarchy 4.6 and later on x86_64 ship `omarchy-boot-secure` preinstalled, so no manual package install is required.
 
-   ```powershell
-   Suspend-BitLocker -MountPoint C: -RebootCount 0
-   ```
+2. If you dual-boot Windows with **BitLocker**, suspend BitLocker and save your 48-digit recovery key before changing firmware keys (see [Dual-boot Windows and BitLocker](#dual-boot-windows-and-bitlocker)). Reboot into UEFI firmware settings with `systemctl reboot --firmware-setup`. Clear **all** Secure Boot keys (see [Enter UEFI Setup Mode by vendor](#enter-uefi-setup-mode-by-vendor)), confirm **TPM 2.0** and **IOMMU** (`Intel VT-d` or `AMD-Vi`) are enabled, save, and exit. Skip clearing keys if you manage Secure Boot keys with `sbctl` in User Mode or if Omarchy's Root CA is enrolled.
 
-4. **Enter UEFI Setup Mode (one-time BIOS step).** Skip this step if you already manage keys with `sbctl` in User Mode or if Omarchy's Root CA is already enrolled. Back up any custom keys you want to keep, reboot into UEFI settings with `systemctl reboot --firmware-setup`, and clear **all** Secure Boot keys (do not choose _Restore Factory Keys_, Dell's _Reset All Keys_, or _Reset BIOS Defaults_):
-
-   | Firmware / Vendor | Where to enter Setup Mode |
-   |---|---|
-   | **Framework (InsydeH2O)** | _Security > Secure Boot > Erase all Secure Boot Settings_ (keep _Enforce Secure Boot_ enabled). |
-   | **Dell** | _Boot Configuration > Secure Boot > Expert Key Management > Enable Custom Mode > Delete All Keys_. Leave _Custom Mode_ enabled and avoid _Reset All Keys_. On Dell XPS desktops with discrete GPUs (such as XPS 8950/8960), switch the monitor to the integrated display output if POST goes blank after deleting keys. |
-   | **ThinkPad / Lenovo** | Use the model-specific option under _Security > Secure Boot_ that clears **all** Secure Boot keys. Clearing only `PK` can leave `KEK` and `db` immutable. |
-   | **AMI Aptio (ASUS, MSI, Gigabyte, desktops)** | _Security_ or _Boot > Secure Boot > Secure Boot Mode: Custom > Key Management > Clear Secure Boot Keys_ (or _Delete all Secure Boot variables_). |
-
-5. Boot back into Omarchy and enable Secure Boot:
+3. Boot back into Omarchy, enroll Omarchy's Root CA, and reboot:
 
    ```bash
    sudo omarchy-boot-secure enable
    ```
 
-6. Reboot. Many boards turn Secure Boot on automatically after enrollment; if yours leaves it off, open UEFI settings and set **Secure Boot** to **Enabled**. After booting back into Omarchy, verify all 14 checks pass:
+   Most motherboards enable Secure Boot automatically after enrollment. If yours leaves Secure Boot off, open UEFI settings and enable **Secure Boot** (on ASUS boards, set **OS Type** to **Windows UEFI Mode**). After booting back into Omarchy, verify that all 14 checks pass:
 
    ```bash
    sudo omarchy-boot-secure status
    ```
 
-7. If you dual-boot Windows, boot Windows via your firmware boot menu to confirm it starts cleanly. If BitLocker was suspended in step 3, verify `Confirm-SecureBootUEFI` returns `True` in an elevated PowerShell and resume BitLocker so it reseals against the updated Secure Boot database:
+   When Secure Boot is active and verified, every check prints `PASS` and the command exits `0`:
 
-   ```powershell
-   Resume-BitLocker -MountPoint C:
+   ```text
+   PASS  omarchy config         secure_boot=enabled
+   PASS  firmware secure boot   SecureBoot=1 SetupMode=0
+   PASS  omarchy CA in db       SHA-256 b9b3aef73dd1b803...
+   PASS  TPM 2.0                version=2
+   PASS  IOMMU                  42/42 DMA groups
+   PASS  lockdown               integrity
+   PASS  kexec disabled         sysctl=1
+   PASS  BPF LSM + BTF          capability,landlock,lockdown,yama,integrity,bpf
+   PASS  running kernel         7.3.6-omarchy
+   PASS  unsigned modules       tainted=0
+   PASS  ESP loader             /boot/EFI/systemd/systemd-bootx64.efi
+   PASS  ESP kernel             /boot/omarchy-a1b2c3d4/linux-omarchy-0123456789ab/vmlinuz
+   PASS  sbctl tracking         none of Omarchy's Secure Boot binaries are tracked by sbctl
+   PASS  mkinitcpio sbctl hook  guarded (/etc/initcpio/post/sbctl skips Omarchy-signed kernels)
    ```
 
-Never run `sbctl sign` on Omarchy's kernel or `systemd-boot` — both arrive pre-signed by Omarchy, and `omarchy-boot-secure` rejects locally re-signed copies.
+   On dual-boot installs beside Windows, `ESP loader` points to `/efi/EFI/systemd/systemd-bootx64.efi`. When signed out-of-tree drivers such as NVIDIA are loaded, `tainted=4096` is expected and still passes. If you suspended BitLocker in step 2, boot Windows and re-enable it as described in [Dual-boot Windows and BitLocker](#dual-boot-windows-and-bitlocker).
 
-### Disabling Secure Boot
+**Warning:** Never run `sbctl sign` on Omarchy's kernel or `systemd-boot`. Both arrive pre-signed by Omarchy, and `omarchy-boot-secure` rejects locally re-signed binaries.
 
-1. If you dual-boot Windows with BitLocker, suspend BitLocker (`Suspend-BitLocker -MountPoint C: -RebootCount 0`) before changing UEFI Secure Boot settings or restoring factory keys.
+### Play Fortnite
+
+Once `sudo omarchy-boot-secure status` passes all 14 checks, install and launch Fortnite:
+
+1. Install the Epic Games Launcher from _Install > Gaming > Epic Games_ in the Omarchy menu (`Super + Space`), or run `omarchy install gaming epic`.
+2. Sign in to the Epic Games Launcher and install Fortnite.
+3. Launch Fortnite and approve the one-time prompt to install the Easy Anti-Cheat Linux v2 systemd service. The service runs only while Fortnite is open and installs no kernel module.
+
+Per Epic Games' FAQ, competitive Fortnite tournaments aren't supported on Linux. For other gaming launchers, see [Gaming](26-gaming.md#fortnite).
+
+### Requirements and tradeoffs
+
+Omarchy Secure Boot requires the following hardware and software setup:
+
+- **Supported hardware:** You need x86_64 UEFI firmware with **TPM 2.0** and **hardware IOMMU** (`Intel VT-d` or `AMD-Vi`) enabled. Legacy BIOS, Intel and T2 Macs, Steam Deck, HP ZBook Ultra G3a 16, and ARM (`aarch64`) aren't supported.
+- **`systemd-boot` bootloader:** Run `omarchy-boot-backend` and confirm it prints `systemd-boot`. If it prints `limine`, switch first from _Update > Secure Bootloader_ (`omarchy-update-secure-bootloader`), complete the two reboots, and confirm `Switch: active` with `omarchy-boot-switch status`. Switching removes Limine snapshots and can drop non-Omarchy entries from the boot menu.
+- **No active DKMS modules:** Under `lockdown=integrity`, unsigned DKMS modules (including `xpadneo-dkms` for Bluetooth Xbox controllers) can't load. Remove any `*-dkms` packages (run `omarchy remove gaming xbox-controllers` for `xpadneo-dkms`) and any leftover directories under `/var/lib/dkms`, or switch to Omarchy's prebuilt signed packages (`linux-omarchy-nvidia-open`, `linux-omarchy-nvidia-580xx`, `linux-omarchy-ipu7`, `linux-omarchy-v4l2loopback`, `linux-omarchy-openrazer`).
+- **UEFI Setup Mode access:** Your firmware must let you clear Secure Boot keys into Setup Mode unless you manage keys with `sbctl` in User Mode. Laptops whose firmware hides Secure Boot key management (such as many Razer Blade models) can't enroll custom CAs until Omarchy ships a Microsoft-signed shim.
+- **Tradeoffs:** Kernel lockdown blocks hibernation, and older snapshots pinned to unsigned kernels can't boot while Secure Boot is on.
+
+### Enter UEFI Setup Mode by vendor
+
+Reboot into UEFI firmware settings with `systemctl reboot --firmware-setup` and clear **all** Secure Boot keys. Don't choose **Restore Factory Keys**, Dell's **Reset All Keys**, or **Reset BIOS Defaults**. The following table lists where each vendor places key management:
+
+| Vendor | Where to clear keys into Setup Mode |
+|---|---|
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management > Enable Custom Mode > Delete All Keys_. Keep **Custom Mode** enabled and avoid **Reset All Keys**. On Dell XPS desktops with discrete GPUs (such as XPS 8950 or 8960), plug the display into the motherboard output if POST goes blank after clearing keys. |
+| **Lenovo / ThinkPad** | Open _Security > Secure Boot_ and choose the option that clears **all** Secure Boot keys (often **Reset to Setup Mode** or **Clear All Secure Boot Keys**). Clearing only `PK` leaves `KEK` and `db` immutable. |
+| **ASUS** | Open _Boot > Secure Boot > Key Management > Clear Secure Boot Keys_. After enrollment, set **OS Type** to **Windows UEFI Mode** so firmware enforces Secure Boot. |
+| **MSI** | Open _Settings > Security > Secure Boot_. Set **Secure Boot Mode** to **Custom**, disable **Provision Factory Default Keys**, then choose _Key Management > Delete All Secure Boot Variables_. |
+| **Gigabyte / AORUS** | Open _Boot > Secure Boot_. Set **Secure Boot Mode** to **Custom**, choose _Key Management > Reset to Setup Mode_ (or **Delete All Secure Boot Variables**), and decline any **Reset without saving** prompt. |
+| **ASRock** | Open _Security > Secure Boot_. Set **Secure Boot Mode** to **Custom**, then choose _Key Management > Clear Secure Boot Keys_ (or **Delete All Secure Boot Variables**). |
+| **HP / OMEN** | Open _Security > Secure Boot Configuration_. Enable **Clear All Secure Boot Keys**, save, and confirm at the prompt on reboot. |
+| **Framework** | Open _Security > Secure Boot > Erase all Secure Boot Settings_, and keep **Enforce Secure Boot** enabled. |
+
+`omarchy-boot-secure` detects ASUS and Gigabyte boards and automatically skips `--firmware-builtin` during key enrollment so duplicate vendor keys don't trigger a Secure Boot Violation.
+
+### Dual-boot Windows and BitLocker
+
+If you dual-boot Windows with **BitLocker**, save your 48-digit BitLocker recovery key before touching firmware keys. In an elevated Windows terminal, suspend BitLocker before entering Setup Mode or running `omarchy-boot-secure enable`:
+
+```powershell
+manage-bde -protectors -disable C: -RebootCount 0
+```
+
+After Secure Boot is enabled in Omarchy, boot Windows from your firmware boot menu to verify it starts cleanly. In an elevated PowerShell window, confirm `Confirm-SecureBootUEFI` returns `True`, then re-enable BitLocker so it reseals against the updated Secure Boot database:
+
+```powershell
+manage-bde -protectors -enable C:
+```
+
+### Turn off Secure Boot
+
+To return to standard boot entries:
+
+1. If you dual-boot Windows with BitLocker, suspend BitLocker in an elevated Windows terminal with `manage-bde -protectors -disable C: -RebootCount 0`.
 2. Reboot into UEFI firmware settings and set **Secure Boot** to **Disabled**.
-3. Boot back into Omarchy and run:
+3. Boot back into Omarchy and remove Omarchy's Secure Boot entries:
 
    ```bash
    sudo omarchy-boot-secure disable
    ```
 
-`omarchy-boot-secure disable` refuses while firmware still reports Secure Boot enabled so you cannot accidentally leave your machine unbootable. Once disabled, you may optionally restore factory keys in BIOS and then boot Windows to resume BitLocker.
+`omarchy-boot-secure disable` refuses to run while firmware still reports Secure Boot enabled so you can't leave your machine unbootable. Once disabled, you can optionally restore factory keys in UEFI settings and boot Windows to re-enable BitLocker with `manage-bde -protectors -enable C:`.
 
 ### Troubleshooting
 
-- **`Active DKMS modules (...) cannot load under lockdown=integrity`:** Remove the listed `*-dkms` package and leftover directory under `/var/lib/dkms`, or switch to a prebuilt signed package such as `linux-omarchy-nvidia-open` or `linux-omarchy-nvidia-580xx`, then re-run `sudo omarchy-boot-secure --check`.
-- **`File is immutable: .../KEK-...` or `db-...`:** Only `PK` was cleared. Use the firmware option that clears **all** Secure Boot keys, reboot, and retry `sudo omarchy-boot-secure enable`.
-- **`Stored kernel image has an extra signature` or `Signed systemd-boot loader has an extra signature`:** Untrack the reported path with `sudo sbctl remove-file <path>`, reinstall `linux-omarchy` or `systemd-boot-omarchy-signed`, run `sudo omarchy-boot-rebuild`, and retry.
-- **`Omarchy Secure Boot is enabled` during factory reset or old snapshot restore:** Turn Secure Boot off in firmware and run `sudo omarchy-boot-secure disable` first.
+The following table maps common Secure Boot and Fortnite issues to their fixes:
+
+| Symptom | Fix |
+|---|---|
+| `Active DKMS modules (...) cannot load under lockdown=integrity` | Remove the listed `*-dkms` package (for `xpadneo-dkms`, run `omarchy remove gaming xbox-controllers`) and any leftover directory under `/var/lib/dkms`, or switch to a prebuilt signed package such as `linux-omarchy-nvidia-open` or `linux-omarchy-nvidia-580xx`. Re-run `sudo omarchy-boot-secure --check`. |
+| `File is immutable: .../KEK-...` or `db-...` | Only `PK` was cleared. Re-enter UEFI settings, choose the option that clears **all** Secure Boot keys, reboot, and run `sudo omarchy-boot-secure enable`. |
+| `SecureBoot=0` after reboot | Open UEFI settings and enable **Secure Boot**. On ASUS boards, set **OS Type** to **Windows UEFI Mode**. Save, reboot, and re-run `sudo omarchy-boot-secure status`. |
+| `TPM 2.0` fails (`version=none` or `SHA-256 PCR bank inactive`) | Enable **TPM 2.0** (`Intel PTT` or `AMD fTPM`) in UEFI settings and enable the **SHA-256 PCR bank** if your firmware exposes bank selection. Save, reboot, and re-run `sudo omarchy-boot-secure status`. |
+| `IOMMU` fails (`0/0 DMA groups` or `iommu.passthrough=0 missing or overridden`) | Enable **Intel VT-d** or **AMD-Vi** in UEFI settings. Remove any manual `iommu=pt` or `iommu.passthrough=1` parameter from `/etc/kernel/cmdline` or `/etc/cmdline.d/`, run `sudo omarchy-boot-rebuild`, and reboot. |
+| `Stored kernel image has an extra signature` or `Signed systemd-boot loader has an extra signature` | Untrack the reported path with `sudo sbctl remove-file FILE_PATH`, reinstall `linux-omarchy` or `systemd-boot-omarchy-signed`, run `sudo omarchy-boot-rebuild`, and retry. |
+| `Omarchy Secure Boot is enabled` during factory reset or old snapshot restore | Turn **Secure Boot** off in UEFI settings and run `sudo omarchy-boot-secure disable` first. |
+| Controller isn't detected in Fortnite (Epic Games Launcher Preview) | Keyboard and mouse aren't affected. A Proton-GE `libxkbcommon` issue ([GloriousEggroll/proton-ge-custom#1080](https://github.com/GloriousEggroll/proton-ge-custom/issues/1080)) can break controller detection in the preview launcher. Update the launcher and Proton runtime when Epic ships a fixed runtime. |
 
 ## Signing Keys
 
