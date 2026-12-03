@@ -1,0 +1,103 @@
+#!/bin/bash
+
+# omarchy:summary=Reboot into Tiny: Hyprland alone, for a machine with little memory or one job to give it to
+# omarchy:args=[off | status]
+# omarchy:subcommand=  — Reboot into Tiny, which lasts until off
+# omarchy:subcommand=off — Back to the desktop: reboots out of Tiny
+# omarchy:subcommand=status — Say whether this session is Tiny, and whether the next one will be
+
+# Tiny is Hyprland alone, for a machine with little memory (a 2 GB laptop, a
+# Raspberry Pi) or one that gives its memory to one job (a local model, a
+# build box, a kiosk). Hyprland keeps hyprctl, keybindings, real windows and
+# screenshots; the shell, autostarts, Xwayland and animations stay off, a
+# tiny background shows the logo and TINY, and a terminal opens at login.
+# It lasts until `omarchy system reboot tiny off`.
+#
+# The shell is also the lock screen, the idle timer, the notification server,
+# the polkit agent and the panels (Wi-Fi, Bluetooth, the theme picker). So in
+# Tiny, locking (Super+Ctrl+L) signs out to the login screen, and only when
+# asked: nothing locks on idle or sleep. It shows no notifications, and is set
+# up from the terminal: nmcli for Wi-Fi, bluetoothctl, omarchy theme set, and
+# sudo where a graphical password prompt would appear.
+#
+# A boot with omarchy.tiny on its kernel command line is Tiny for that boot
+# alone, which makes Tiny a recovery mode: Tiny Omarchy in systemd-boot's menu
+# (hold Space at boot), or add it to the entry at Limine's (e) when the desktop
+# won't come up.
+#
+# At login, default/uwsm/default runs `take`, which marks this boot as Tiny
+# and exports OMARCHY_TINY=1. The Hyprland config (default/hypr/tiny.lua)
+# reads only that, so checking a config with Hyprland --verify-config never
+# changes anything.
+
+state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
+armed=$state/tiny
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+runtime=$runtime_dir/omarchy-tiny
+# Tests point this at a file of their own.
+cmdline=${OMARCHY_TINY_CMDLINE:-/proc/cmdline}
+
+usage() {
+  echo "Usage: omarchy-system-reboot-tiny [off | status]" >&2
+  exit 2
+}
+
+# The session's start jobs are already queued when `take` runs at login, so
+# the services that stay off get a condition, checked as each job runs, rather
+# than a mask: this boot's Tiny marker. Off: apps that start themselves at
+# login (1Password, Dropbox), the input method, owe's theme intro,
+# Superwhisper and the crash watcher, which only notifies and Tiny shows no
+# notifications (systemd-coredump still keeps the dumps). The drop-ins live in
+# the runtime unit directory and go with the reboot. Locking on sleep stays
+# off too: Tiny locks only when asked, by signing out (omarchy-system-lock).
+skip_services() {
+  local unit dir
+  for unit in app-@autostart.service omarchy-fcitx5.service owed.service superwhisper.service omarchy-crash-watch.service omarchy-sleep-lock.service; do
+    dir=$runtime_dir/systemd/user/$unit.d
+    mkdir -p "$dir"
+    printf '[Unit]\nConditionPathExists=!%%t/omarchy-tiny\n' >"$dir/omarchy-tiny.conf"
+  done
+  systemctl --user daemon-reload
+}
+
+case ${1:-} in
+"")
+  if ! { mkdir -p "$state" && touch "$armed"; }; then
+    echo "Couldn't turn Tiny on, so not rebooting" >&2
+    exit 1
+  fi
+  exec omarchy-system reboot
+  ;;
+off)
+  rm -f "$armed"
+  # Run in Tiny, it reboots into the desktop; from the desktop it only takes
+  # back a Tiny that hasn't started yet.
+  if [[ -f $runtime ]]; then
+    rm -f "$runtime"
+    exec omarchy-system reboot
+  fi
+  ;;
+status)
+  if [[ -f $runtime ]]; then
+    echo "This session is Tiny"
+  else
+    echo "This session is the desktop"
+  fi
+  if [[ -f $armed ]]; then
+    echo "Every login is Tiny until: omarchy system reboot tiny off"
+  fi
+  ;;
+take)
+  # From default/uwsm/default at login: succeeds when this session is Tiny.
+  if [[ ! -f $armed && " $(cat "$cmdline" 2>/dev/null) " != *" omarchy.tiny "* ]]; then
+    exit 1
+  fi
+  if [[ ! -f $runtime ]]; then
+    touch "$runtime"
+    skip_services
+  fi
+  ;;
+*)
+  usage
+  ;;
+esac

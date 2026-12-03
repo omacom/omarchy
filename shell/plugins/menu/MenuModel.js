@@ -40,7 +40,8 @@ function normalizeItem(id, raw) {
     when: value.when || "",
     checked: value.checked || "",
     disabled: value.disabled || "",
-    alt: value.alt || ""
+    alt: value.alt || "",
+    ctrl: value.ctrl || ""
   }
 }
 
@@ -111,7 +112,7 @@ function mergeMenuSources(defaultItems, userItems, rootLabel) {
   }
 
   if (!nextItems.root) {
-    nextItems.root = { id: "root", parent: "", kind: "menu", icon: "", iconFont: "", label: (typeof rootLabel === "string" && rootLabel) ? rootLabel : "Go", title: "", target: "", description: "", aliases: [], searchTerms: [], when: "", checked: "", disabled: "", action: "", provider: "", alt: "" }
+    nextItems.root = { id: "root", parent: "", kind: "menu", icon: "", iconFont: "", label: (typeof rootLabel === "string" && rootLabel) ? rootLabel : "Go", title: "", target: "", description: "", aliases: [], searchTerms: [], when: "", checked: "", disabled: "", action: "", provider: "", alt: "", ctrl: "" }
     nextOrder.unshift("root")
   }
   for (var k3 = 0; k3 < nextOrder.length; k3++) nextItems[nextOrder[k3]].order = k3
@@ -279,15 +280,17 @@ function childCount(items, itemOrder, id) {
   return count
 }
 
-// `alt:` names another action entry that stands in for this row while
-// Alt is held: Reboot becomes Reboot to BIOS. The stand-in is an ordinary
-// entry, so it translates, searches, and routes like any other; it is only
-// kept out of its submenu's list, where it would duplicate the row it
-// replaces. A stand-in whose `when:` fails, or whose `disabled:` succeeds,
-// leaves the row as it is.
-function altVariant(items, whenResults, disabledResults, entry) {
-  if (!entry || !entry.alt) return null
-  var variant = item(items, entry.alt)
+// `alt:` and `ctrl:` name another action entry that stands in for this row
+// while Alt or Ctrl is held: Reboot becomes Reboot to BIOS with Alt, and
+// Reboot into Tiny with Ctrl. The stand-in is an ordinary entry, so it
+// translates, searches, and routes like any other; it is only kept out of its
+// submenu's list, where it would duplicate the row it replaces. A stand-in
+// whose `when:` fails, or whose `disabled:` succeeds, leaves the row as it is.
+// `modifier` is "alt" (the default) or "ctrl".
+function altVariant(items, whenResults, disabledResults, entry, modifier) {
+  var ref = entry ? entry[modifier || "alt"] : ""
+  if (!ref) return null
+  var variant = item(items, ref)
   if (!variant || variant.kind !== "action") return null
   if (variant.when && whenResults && whenResults[variant.id] === false) return null
   if (isDisabled(disabledResults, variant)) return null
@@ -301,8 +304,12 @@ function altVariantIds(items, itemOrder) {
   var order = Array.isArray(itemOrder) ? itemOrder : []
   for (var i = 0; i < order.length; i++) {
     var entry = item(items, order[i])
-    var variant = entry && entry.alt ? item(items, entry.alt) : null
-    if (variant && variant.kind === "action") ids[variant.id] = true
+    if (!entry) continue
+    var refs = [entry.alt, entry.ctrl]
+    for (var r = 0; r < refs.length; r++) {
+      var variant = refs[r] ? item(items, refs[r]) : null
+      if (variant && variant.kind === "action") ids[variant.id] = true
+    }
   }
   return ids
 }
@@ -351,12 +358,20 @@ function leafIdFor(id) {
   return parts.length > 0 ? parts[parts.length - 1] : id
 }
 
+function snapshotTitleParts(title) {
+  var match = /^(Snapshot [0-9]+) \((.+)\)$/.exec(title)
+  if (!match) return [title, ""]
+  var separator = match[2].lastIndexOf(" · ")
+  if (separator < 0) return [match[1], match[2]]
+  return [match[1], match[2].slice(separator + 3) + " · " + match[2].slice(0, separator)]
+}
+
 function nameSearchText(entry) {
   if (!entry) return ""
   var aliases = []
   var values = (Array.isArray(entry.aliases) ? entry.aliases : []).concat(Array.isArray(entry.searchTerms) ? entry.searchTerms : [])
   for (var i = 0; i < values.length; i++) aliases.push(searchableToken(values[i]))
-  return [entry.label, searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ").toLowerCase()
+  return [entry.label, entry.snapshotTitle || "", searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ").toLowerCase()
 }
 
 function termInSearchWords(term, text) {
@@ -455,6 +470,7 @@ var GUARD_READERS = [
   "omarchy-bar get omarchy.clock format",
   "omarchy-bar get omarchy.clock verticalFormat",
   "omarchy-bar position",
+  "omarchy-boot-backend",
   "omarchy-channel-current",
   "omarchy-default-agent",
   "omarchy-default-browser",
@@ -462,11 +478,13 @@ var GUARD_READERS = [
   "omarchy-default-terminal",
   "omarchy-default-dictation",
   "omarchy-dns",
-  "omarchy-dock autohide",
+  "omarchy-dock background",
   "omarchy-dock position",
+  "omarchy-dock visibility",
   "omarchy-hyprland-corners",
   "omarchy-hyprland-window-transparency",
   "omarchy-hyprland-workspace-layout-default",
+  "omarchy-region",
   "omarchy-shell notifications isDnd",
   "omarchy-toggle-nightlight --status"
 ]
@@ -769,6 +787,7 @@ if (typeof module !== "undefined") {
     labelFor: labelFor,
     searchableToken: searchableToken,
     leafIdFor: leafIdFor,
+    snapshotTitleParts: snapshotTitleParts,
     nameSearchText: nameSearchText,
     termInSearchWords: termInSearchWords,
     descriptionTextMatches: descriptionTextMatches,
