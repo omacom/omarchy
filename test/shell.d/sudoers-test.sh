@@ -390,12 +390,14 @@ got=$(login_monitors_elevation omarchy-login-monitors "$monitor" --anything)
 pass "the login monitors writer elevates well-formed lines and refuses anything else before elevating"
 
 printf ': >"$TEST_STARTUP_MARKER"\nset -o privileged\nunset BASH_ENV\n' >"$test_tmp/startup"
-: >"$test_tmp/elevation"
-if TEST_STARTUP_MARKER="$test_tmp/startup-ran" BASH_ENV="$test_tmp/startup" \
-  STUB_DROPIN="$sudoers_dir/omarchy-login-monitors" ELEVATION_LOG="$test_tmp/elevation" PATH="$stub_bin:$PATH" \
-  bash "$ROOT/bin/omarchy-system-login-monitors" -p <<<"$monitor" >/dev/null 2>&1; then
-  fail "the login monitors writer requires privileged Bash startup"
-fi
-[[ -f $test_tmp/startup-ran && ! -s $test_tmp/elevation ]] ||
-  fail "the login monitors writer rejects ordinary Bash before elevating"
+for decoy in "" "-p"; do
+  rm -f "$test_tmp/startup-ran"
+  : >"$test_tmp/elevation"
+  status=0
+  TEST_STARTUP_MARKER="$test_tmp/startup-ran" BASH_ENV="$test_tmp/startup" \
+    STUB_DROPIN="$sudoers_dir/omarchy-login-monitors" ELEVATION_LOG="$test_tmp/elevation" PATH="$stub_bin:$PATH" \
+    bash "$ROOT/bin/omarchy-system-login-monitors" ${decoy:+"$decoy"} <<<"$monitor" >/dev/null 2>&1 || status=$?
+  (( status == 126 )) && [[ -f $test_tmp/startup-ran && ! -s $test_tmp/elevation ]] ||
+    fail "the login monitors writer rejects ordinary Bash before elevating" "decoy: '$decoy', status: $status"
+done
 pass "the login monitors writer requires privileged Bash startup"
