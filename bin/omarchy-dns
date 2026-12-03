@@ -101,23 +101,38 @@ resolved_dns() {
 }
 
 current_dns_provider() {
-  local dns=""
-  local compact=""
+  local dns server address
   local endpoints=""
+  local -a servers=()
 
   dns=$(networkmanager_global_dns)
-  if [[ -z $(printf '%s' "$dns" | tr -d '[:space:],') ]]; then
+  read -r -a servers <<<"$(printf '%s' "$dns" | tr '[:space:],' ' ')"
+  if (( ${#servers[@]} == 0 )); then
     dns=$(resolved_dns)
+    read -r -a servers <<<"$(printf '%s' "$dns" | tr '[:space:],' ' ')"
   fi
 
-  compact=$(printf '%s' "$dns" | tr -d '[:space:],')
+  for server in "${servers[@]}"; do
+    server=${server#dns+tls://}
+    server=${server#dns+udp://}
+    address=${server%%#*}
+    address=${address%%\%*}
 
-  # Match complete addresses and TLS server names in either DNS file.
-  endpoints=$(printf ' %s ' "$dns" | tr '[:space:],#[]' ' ')
-  endpoints=${endpoints// dns+tls:\/\// }
-  endpoints=${endpoints// dns+udp:\/\// }
+    # IPv6 needs brackets to carry a port. Preserve unbracketed IPv6 as is.
+    if [[ $address == \[*\]* ]]; then
+      address=${address#\[}
+      address=${address%%\]*}
+    elif [[ $address == *:* && $address != *:*:* ]]; then
+      address=${address%:*}
+    fi
 
-  if [[ -z $compact ]]; then
+    endpoints+=" $address "
+    if [[ $server == *"#"* ]]; then
+      endpoints+=" ${server#*#} "
+    fi
+  done
+
+  if (( ${#servers[@]} == 0 )); then
     echo "DHCP"
   elif [[ $endpoints == *" cloudflare-dns.com "* || $endpoints == *" 1.1.1.1 "* || $endpoints == *" 2606:4700:4700::1111 "* ]]; then
     echo "Cloudflare"
