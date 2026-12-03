@@ -7,8 +7,10 @@ import fcntl
 import os
 from pathlib import Path
 import re
+import selectors
 import signal
 import struct
+import subprocess
 import sys
 
 DEFAULT_DISTANCE_MM = 1200
@@ -17,6 +19,7 @@ USAGE_HUMAN_PRESENCE_THRESH_LOW = 0x74B1
 IIO_DIR = Path(os.environ.get("OMARCHY_IIO_DIR", "/sys/bus/iio/devices"))
 CONF_PATH = Path(os.environ.get("OMARCHY_PRESENCE_CONF", "/etc/omarchy/presence.conf"))
 STATE_PATH = Path(os.environ.get("OMARCHY_PRESENCE_STATE", "/run/omarchy-presence/state"))
+DBUS_MONITOR = "/usr/bin/dbus-monitor"
 
 
 def configured_distance_mm(conf_path=CONF_PATH):
@@ -158,23 +161,68 @@ def configure_threshold(cleanup, sensor, distance_mm):
   sysfs_thresh = sensor / "events/in_proximity0_thresh_falling_value"
   if sysfs_thresh.is_file():
     original = sysfs_thresh.read_text().strip()
-    sysfs_thresh.write_text(f"{distance_mm}\n")
     cleanup.callback(sysfs_thresh.write_text, f"{original}\n")
-    return "sysfs"
+    def reapply():
+      sysfs_thresh.write_text(f"{distance_mm}\n")
+    reapply()
+    return "sysfs", reapply
 
   hidraw_name, desc_path = find_sibling_hidraw(sensor)
   if not hidraw_name or not desc_path:
-    return "default"
+    return "default", lambda: None
 
   field = find_presence_threshold_field(desc_path.read_bytes())
   if field is None:
-    return "default"
+    return "default", lambda: None
 
   raw = cleanup.enter_context(open(f"/dev/{hidraw_name}", "r+b", buffering=0))
   original = hidraw_threshold(raw, field)
   cleanup.callback(hidraw_threshold, raw, field, original)
-  hidraw_threshold(raw, field, distance_mm)
-  return "hidraw"
+  def reapply():
+    hidraw_threshold(raw, field, distance_mm)
+  reapply()
+  return "hidraw", reapply
+
+
+def read_raw_state(sensor):
+  raw_file = sensor / "in_proximity0_raw"
+  try:
+    val = int(raw_file.read_text().strip())
+  except (OSError, ValueError):
+    return None
+  return val if val in (0, 1) else None
+
+
+def start_sleep_watcher(cleanup):
+  if not os.path.isfile(DBUS_MONITOR):
+    return None
+  try:
+    proc = subprocess.Popen(
+      [
+        DBUS_MONITOR,
+        "--system",
+        "type='signal',interface='org.freedesktop.login1.Manager',member='PrepareForSleep'",
+      ],
+      stdout=subprocess.PIPE,
+      stderr=subprocess.DEVNULL,
+    )
+  except OSError:
+    return None
+
+  def close_watcher():
+    if proc.poll() is None:
+      proc.terminate()
+      try:
+        proc.wait(timeout=2)
+      except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+    if proc.stdout:
+      proc.stdout.close()
+
+  cleanup.callback(close_watcher)
+  os.set_blocking(proc.stdout.fileno(), False)
+  return proc.stdout
 
 
 def publish(state, state_path=STATE_PATH):
@@ -192,8 +240,9 @@ def monitor(sensor, distance_mm):
 
   with ExitStack() as cleanup:
     cleanup.callback(publish, "inactive")
-    configure_threshold(cleanup, sensor, distance_mm)
+    _, reapply_threshold = configure_threshold(cleanup, sensor, distance_mm)
     samples = cleanup.enter_context(open(f"/dev/{sensor.name}", "rb", buffering=0))
+    os.set_blocking(samples.fileno(), False)
     for channel in sorted(channels.glob("*_en")):
       old = channel.read_text().strip()
       cleanup.callback(channel.write_text, old)
@@ -202,14 +251,58 @@ def monitor(sensor, distance_mm):
     cleanup.callback(enabled.write_text, "0")
 
     previous = None
+
+    def sync_raw():
+      nonlocal previous
+      val = read_raw_state(sensor)
+      if val in (0, 1) and val != previous:
+        publish("present" if val else "absent")
+        previous = val
+
+    sync_raw()
+
+    selector = cleanup.enter_context(selectors.DefaultSelector())
+    selector.register(samples.fileno(), selectors.EVENT_READ, "sample")
+    sleep_stream = start_sleep_watcher(cleanup)
+    sleep_buf = b""
+    if sleep_stream is not None:
+      selector.register(sleep_stream.fileno(), selectors.EVENT_READ, "sleep")
+
+    sample_buf = b""
     while True:
-      data = samples.read(4)
-      if len(data) != 4:
-        raise RuntimeError("Incomplete IIO presence sample")
-      (value,) = struct.unpack("<i", data)
-      if value in (0, 1) and value != previous:
-        publish("present" if value else "absent")
-        previous = value
+      for key, _ in selector.select():
+        if key.data == "sample":
+          try:
+            chunk = os.read(samples.fileno(), 64)
+          except BlockingIOError:
+            continue
+          if not chunk:
+            raise RuntimeError("IIO presence stream closed")
+          sample_buf += chunk
+          while len(sample_buf) >= 4:
+            (value,) = struct.unpack("<i", sample_buf[:4])
+            sample_buf = sample_buf[4:]
+            if value in (0, 1) and value != previous:
+              publish("present" if value else "absent")
+              previous = value
+        elif key.data == "sleep":
+          try:
+            chunk = os.read(sleep_stream.fileno(), 4096)
+          except BlockingIOError:
+            continue
+          if not chunk:
+            selector.unregister(sleep_stream.fileno())
+            continue
+          sleep_buf += chunk
+          while b"\n" in sleep_buf:
+            line, sleep_buf = sleep_buf.split(b"\n", 1)
+            # PrepareForSleep(false) signals resume from suspend; re-apply the
+            # volatile HID threshold and re-arm the IIO buffer.
+            if line.strip() == b"boolean false":
+              enabled.write_text("0")
+              reapply_threshold()
+              enabled.write_text("1")
+              sync_raw()
 
 
 def stop(*_):

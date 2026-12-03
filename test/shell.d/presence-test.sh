@@ -78,8 +78,12 @@ assert mod.configured_distance_mm(conf) == 1200
 sensor = tmp / "prox_iio/iio:device0"
 thresh = sensor / "events/in_proximity0_thresh_falling_value"
 with ExitStack() as stack:
-  mode = mod.configure_threshold(stack, sensor, 1500)
+  mode, reapply = mod.configure_threshold(stack, sensor, 1500)
   assert mode == "sysfs"
+  assert thresh.read_text().strip() == "1500"
+  # Simulate firmware threshold reset across suspend, then resume reapply.
+  thresh.write_text("0\n")
+  reapply()
   assert thresh.read_text().strip() == "1500"
 assert thresh.read_text().strip() == "0"
 PY
