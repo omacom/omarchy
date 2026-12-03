@@ -15,6 +15,7 @@ echo "Installing Steam..."
 # GPU.
 omarchy-install-gaming-gpu-lib32
 omarchy-pkg-add steam
+omarchy-lifecycle-dispatch post-install steam
 
 # Steam Input needs /dev/uinput to hand games a controller. Steam's udev rule
 # cannot reach that node until uinput loads, so load it and apply the rule now.

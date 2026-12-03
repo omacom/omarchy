@@ -40,13 +40,21 @@ if [[ ! $budget_ms =~ ^[0-9]+$ ]] || (( budget_ms < 1 || budget_ms > budget_cap_
   budget_ms=$(derive_budget_ms)
 fi
 
-# EPOCHREALTIME renders with the locale's decimal separator, so drop every
-# non-digit rather than assuming a period. A comma would otherwise read as
-# bash's comma operator and silently void the deadline.
-deadline_ms=$((10#${EPOCHREALTIME//[!0-9]/} / 1000 + budget_ms))
+# /proc/uptime ticks on CLOCK_BOOTTIME (10ms resolution) with an ASCII dot in
+# every locale, so NTP wall-clock steps cannot cut the wait short or overrun
+# logind's window.
+read_uptime_ms() {
+  local up
+  read -r up _ </proc/uptime
+  REPLY=$((10#${up/./} * 10))
+}
+
+read_uptime_ms
+deadline_ms=$((REPLY + budget_ms))
 
 remaining_ms() {
-  echo $((deadline_ms - 10#${EPOCHREALTIME//[!0-9]/} / 1000))
+  read_uptime_ms
+  echo $((deadline_ms - REPLY))
 }
 
 # Clamping to what is left as well as to the call's own limit is what lets the
@@ -70,7 +78,7 @@ lock_ipc() {
 # a request that may not have landed costs nothing to repeat.
 request_lock() {
   case $(lock_ipc "$lock_timeout_ms" lock lock 2>/dev/null) in
-    missing-pam) report_unsecured "no lock screen is configured" ;;
+    missing-pam) report_unsecured "no lock screen is configured" "$(omarchy-i18n lock.unlockedNoLockScreen)" ;;
   esac
 }
 
@@ -92,17 +100,26 @@ sync_clamshell() {
 
 # logind suspends whether or not this wait succeeded, so a failure here means
 # the machine slept with the session exposed. The notification is the only way
-# anyone finds out, and it lands on the screen they unlock into.
+# anyone finds out, and it lands on the screen they unlock into. The journal
+# gets the reason in English ($1), the notification the user's language ($2).
 report_unsecured() {
   printf 'omarchy-system-sleep-lock: suspending without a secure lock (%s)\n' \
     "$1" >&2
 
   omarchy-notification-send -u critical -g 󰌾 \
-    "Screen did not lock before suspend" \
-    "The session was left unlocked ($1)." >/dev/null 2>&1 || true
+    "$(omarchy-i18n lock.didNotLock)" \
+    "$2" >/dev/null 2>&1 || true
 
   exit 1
 }
+
+# When passwordless login is active, waking from sleep should also stay
+# passwordless: skip locking, still reconcile clamshell state, and release the
+# sleep inhibitor immediately.
+if omarchy-setup-security-passwordless-login --active; then
+  sync_clamshell
+  exit 0
+fi
 
 # Request the lock before touching monitor state, so a stuck Hyprland IPC call
 # cannot consume the window before Quickshell has begun securing the session.
@@ -121,4 +138,4 @@ while (( $(remaining_ms) > 0 )); do
   sleep "$poll_interval"
 done
 
-report_unsecured "the shell did not secure the session within ${budget_ms}ms"
+report_unsecured "the shell did not secure the session within ${budget_ms}ms" "$(omarchy-i18n lock.unlockedTimeout "$budget_ms")"
