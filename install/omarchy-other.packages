@@ -13,6 +13,7 @@ vulkan-intel
 vulkan-radeon
 linux-omarchy-nvidia-open
 nvidia-utils
+linux-omarchy-nvidia-580xx
 nvidia-580xx-dkms
 nvidia-580xx-utils
 nvidia-container-toolkit
@@ -52,11 +53,17 @@ asusctl
 
 # Dell XPS
 dell-xps-touchpad-haptics
-dell-xps13-sidecar-amps
-linux-firmware-cirrus-dx13260
 
 # Framework 16
 qmk-hid
+
+# Razer
+linux-omarchy-openrazer
+openrazer-driver
+
+# Xbox controllers over Bluetooth
+linux-omarchy-xpadneo
+xpadneo
 
 # Microsoft Surface
 linux-firmware-marvell
