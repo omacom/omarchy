@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# Reapply TDP-derived RAPL limits and battery turbo state after resume, as
+# Apple's UEFI resets RAPL MSRs back to 100 W / 125 W on S3/S4 wake.
+
+if [[ ${1:-} == "post" && -x /usr/bin/omarchy-hw-apple-intel-power-limit ]]; then
+  /usr/bin/omarchy-hw-apple-intel-power-limit || true
+fi
