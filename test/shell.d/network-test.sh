@@ -914,3 +914,29 @@ assert len(d["forgotten"]) == 1 and d["forgotten"][0]["uuid"] == "44444444-4444-
 PY
 grep -q "11111111-1111-1111-1111-111111111111" "$NET_STATE_DIR/nmcli.log" && fail "ethernet forget touched a Wi-Fi profile"
 pass "ethernet CLI static, validation, dhcp, and forget work cleanly"
+
+# The status command reads a temporary DNS configuration and takes no action.
+dns_fixture=$(mktemp -d)
+trap 'rm -rf "$dns_fixture"' EXIT
+sed -e "s|/etc/NetworkManager/conf.d/20-omarchy-dns.conf|$dns_fixture/networkmanager.conf|g" \
+  -e "s|/etc/systemd/resolved.conf|$dns_fixture/resolved.conf|g" \
+  "$ROOT/bin/omarchy-dns" >"$dns_fixture/omarchy-dns"
+
+assert_dns_provider() {
+  local actual
+  actual=$(bash "$dns_fixture/omarchy-dns")
+  [[ $actual == "$1" ]] || fail "$2" "expected $1, got $actual"
+  pass "$2"
+}
+
+printf '[global-dns-domain-*]\nservers=11.1.1.1,18.8.8.8\n' >"$dns_fixture/networkmanager.conf"
+assert_dns_provider Custom "custom DNS addresses that contain a preset address stay custom"
+printf '[global-dns-domain-*]\nservers=8.8.8.8,8.8.4.4\n' >"$dns_fixture/networkmanager.conf"
+assert_dns_provider Google "a NetworkManager preset matches on a complete address"
+rm "$dns_fixture/networkmanager.conf"
+printf '[Resolve]\nDNS=192.0.2.53#dns.google.example\n' >"$dns_fixture/resolved.conf"
+assert_dns_provider Custom "a custom DNS-over-TLS server name with a preset prefix stays custom"
+printf '[Resolve]\nDNS=192.0.2.53#dns.google\n' >"$dns_fixture/resolved.conf"
+assert_dns_provider Google "a full DNS-over-TLS server name identifies its provider"
+printf '[Resolve]\nDNS=dns+tls://[2606:4700:4700::1111]\n' >"$dns_fixture/resolved.conf"
+assert_dns_provider Cloudflare "a preset IPv6 endpoint is recognized in DNS URI syntax"
