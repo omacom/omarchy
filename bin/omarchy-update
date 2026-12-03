@@ -105,6 +105,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
 
   # Preserve the established development-checkout update ordering.
   omarchy-update-dev
+  omarchy-update-legacy-mac-check || true
   omarchy-update-keyring
 
   # Migrations ship with the packages installed here and are written against
