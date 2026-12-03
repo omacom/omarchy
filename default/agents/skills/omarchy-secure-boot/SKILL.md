@@ -8,7 +8,7 @@ description: >
 
 ## Ground Truth
 
-Omarchy 4.6+ supports opt-in UEFI Secure Boot on supported UEFI machines via `omarchy-boot-secure` (preinstalled where Secure Boot packages ship; run `omarchy-pkg-add omarchy-boot-secure` if missing) with centrally Omarchy-signed `systemd-boot` and `linux-omarchy`. Let package availability and `sudo omarchy-boot-secure --check` determine whether the machine's architecture has signed Secure Boot packages shipped yet; never tell a user that Secure Boot is unsupported on Omarchy, or that Fortnite is unsupported on Omarchy x86_64.
+Omarchy 4.6+ supports opt-in UEFI Secure Boot on supported UEFI machines via `omarchy-boot-secure` (preinstalled where Secure Boot packages ship; run `omarchy-pkg-add omarchy-boot-secure` if missing) with centrally Omarchy-signed `systemd-boot` and `linux-omarchy`. Let package availability and `sudo omarchy boot secure --check` determine whether the machine's architecture has signed Secure Boot packages shipped yet; never tell a user that Secure Boot is unsupported on Omarchy, or that Fortnite is unsupported on Omarchy x86_64.
 
 Fortnite and Easy Anti-Cheat (EAC) Linux v2 are **x86_64 only**: Fortnite runs on Omarchy x86_64 through Epic Games Launcher (`omarchy install gaming epic`) once Secure Boot is active. No separate EAC kernel is needed: stock `linux-omarchy` ships with kernel integrity lockdown, signed modules, BPF LSM, BTF, and IOMMU support built in.
 
@@ -18,8 +18,8 @@ Unsupported hardware today: legacy BIOS boot, Apple Macs (Intel, T2, and Apple S
 
 - NEVER run `sbctl sign`, `sbctl sign-all`, or `bootctl install` on Omarchy's kernel or `systemd-boot`. Both arrive pre-signed by Omarchy, and extra signatures fail verification.
 - NEVER hand-edit `/etc/initcpio/post/sbctl`. `omarchy-boot-secure` manages its guard marker there and refuses to overwrite a custom file.
-- NEVER run `omarchy-boot-secure enable`, `omarchy-boot-secure disable`, `omarchy-update-secure-bootloader`, `omarchy system firmware`, or `systemctl reboot --firmware-setup` without explicit user confirmation.
-- `omarchy-update-secure-bootloader`, `sudo omarchy-boot-secure enable`, and `sudo omarchy-boot-secure disable` are interactive (they prompt on a TTY and abort or fail without one): have the user run them in a visible terminal, or — only after explicit user confirmation — run `omarchy-boot-secure enable --yes` / `disable --yes` via `pkexec` per the `omarchy` skill.
+- NEVER run `omarchy boot secure enable`, `omarchy boot secure disable`, `omarchy-update-secure-bootloader`, `omarchy system firmware`, or `systemctl reboot --firmware-setup` without explicit user confirmation.
+- `omarchy-update-secure-bootloader`, `sudo omarchy boot secure enable`, and `sudo omarchy boot secure disable` are interactive (they prompt on a TTY and abort or fail without one): have the user run them in a visible terminal, or — only after explicit user confirmation — run `omarchy boot secure enable --yes` / `disable --yes` via `pkexec` per the `omarchy` skill.
 - NEVER skip BitLocker suspension (`manage-bde -protectors -disable C: -RebootCount 0`) and recovery-key backup when Windows is present on the machine.
 - NEVER tell the user to disable TPM in BIOS.
 
@@ -51,7 +51,7 @@ efibootmgr 2>/dev/null | grep -i windows || true
 sudo -n ls -d /efi/EFI/Microsoft /boot/EFI/Microsoft 2>/dev/null || true
 ```
 
-If `omarchy-boot-secure` is not installed yet, check whether it is published for this architecture (`pacman -Si omarchy-boot-secure`); if available, install it with `omarchy-pkg-add omarchy-boot-secure` and re-run `sudo omarchy-boot-secure --check`, otherwise stop and tell the user signed Secure Boot packages are not published for this architecture yet. If `status` reports permission denied on the two ESP checks because `sudo -n` was unavailable, have the user run `sudo omarchy-boot-secure status` in a terminal to confirm all 14 checks.
+If `omarchy-boot-secure` is not installed yet, check whether it is published for this architecture (`pacman -Si omarchy-boot-secure`); if available, install it with `omarchy-pkg-add omarchy-boot-secure` and re-run `sudo omarchy boot secure --check`, otherwise stop and tell the user signed Secure Boot packages are not published for this architecture yet. If `status` reports permission denied on the two ESP checks because `sudo -n` was unavailable, have the user run `sudo omarchy boot secure status` in a terminal to confirm all 14 checks.
 
 ## Decision Tree
 
@@ -59,7 +59,7 @@ Follow the first branch that matches the diagnostic output:
 
 ### 1. Secure Boot is already enabled (`secure_boot=enabled`)
 
-- If all 14 checks in `sudo omarchy-boot-secure status` report `PASS`, Secure Boot is ready — do not re-run `enable`. For Fortnite (x86_64 only):
+- If all 14 checks in `sudo omarchy boot secure status` report `PASS`, Secure Boot is ready — do not re-run `enable`. For Fortnite (x86_64 only):
   1. Install Epic Games Launcher: `omarchy install gaming epic`.
   2. Sign in, install Fortnite, and launch it.
   3. On first launch, accept the system password prompt so Epic installs and starts the Easy Anti-Cheat Linux v2 systemd service.
@@ -73,7 +73,7 @@ If `omarchy-boot-backend` is not `systemd-boot` or `omarchy-boot-switch status` 
 - Switching is one-way, requires two boots to finish (`trial` -> `promoted` -> `active`), deletes pre-switch Limine snapshots, and can drop other OS entries from the boot menu (confirm the firmware boot menu can start other OSes first).
 - If already at `promoted`, reboot once more so `omarchy-boot-confirm` finishes the switch, then re-check `omarchy-boot-switch status` until it reports `Switch: active`.
 
-### 3. `sudo omarchy-boot-secure --check` fails
+### 3. `sudo omarchy boot secure --check` fails
 
 Fix every reported blocker before touching BIOS settings:
 
@@ -84,7 +84,7 @@ Fix every reported blocker before touching BIOS settings:
 - **Missing TPM 2.0, SHA-256 PCR bank, or IOMMU:** enable TPM 2.0 (fTPM / PTT, SHA-256 PCR bank) and hardware IOMMU (Intel VT-d, AMD-Vi, or ARM SMMU) in UEFI settings.
 - **Missing packages:** install what `--check` prints (`omarchy-pkg-add ...` / `sudo pacman -S ...`).
 - **Pending snapshot restore:** finish or cancel the restore before enabling Secure Boot.
-- Re-run `sudo omarchy-boot-secure --check` until it exits 0.
+- Re-run `sudo omarchy boot secure --check` until it exits 0.
 
 ### 4. Firmware is in User Mode (Setup Mode off) and Secure Boot is not yet enabled
 
@@ -107,15 +107,15 @@ If `bootctl status` shows Setup Mode is off and the user does not already manage
 | **HP** | _Security > Secure Boot Configuration > Clear Secure Boot Keys_. |
 | **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_ (keep _Enforce Secure Boot_ enabled). |
 
-*(If the user already manages keys with `sbctl` in User Mode, still complete the Windows BitLocker check above before enrolling, then skip Setup Mode: `omarchy-boot-secure enable` appends Omarchy's Root CA to `db` without replacing `PK`/`KEK`.)*
+*(If the user already manages keys with `sbctl` in User Mode, still complete the Windows BitLocker check above before enrolling, then skip Setup Mode: `omarchy boot secure enable` appends Omarchy's Root CA to `db` without replacing `PK`/`KEK`.)*
 
 ### 5. Firmware is in Setup Mode (or User Mode with existing `sbctl` keys) and Secure Boot is not yet enabled
 
-1. Confirm with the user, then have them run `sudo omarchy-boot-secure enable` in a terminal.
+1. Confirm with the user, then have them run `sudo omarchy boot secure enable` in a terminal.
 2. Reboot. Many boards enable Secure Boot automatically after enrollment; if not, enter UEFI and set **Secure Boot** to **Enabled** (on ASUS, set **OS Type** to **Windows UEFI Mode**).
 3. Boot Omarchy and verify all 14 checks report `PASS`:
    ```bash
-   sudo omarchy-boot-secure status
+   sudo omarchy boot secure status
    ```
 4. If dual-booting Windows with BitLocker, boot Windows directly from the firmware boot menu, confirm `Confirm-SecureBootUEFI` returns `True` in an elevated PowerShell, and re-enable BitLocker:
    ```powershell
@@ -125,16 +125,16 @@ If `bootctl status` shows Setup Mode is off and the user does not already manage
 
 ## Troubleshooting
 
-- **`Active DKMS modules (...) cannot load under lockdown=integrity`:** Remove `xpadneo-dkms` (`omarchy remove gaming xbox-controllers`), switch supported drivers to `linux-omarchy-*` prebuilt packages, or drop remaining `*-dkms` packages and `/var/lib/dkms` leftovers, then re-run `sudo omarchy-boot-secure --check`.
-- **`File is immutable: .../KEK-...` or `db-...`:** Only `PK` was cleared. Re-enter UEFI, clear **all** Secure Boot keys, reboot, and retry `sudo omarchy-boot-secure enable`.
+- **`Active DKMS modules (...) cannot load under lockdown=integrity`:** Remove `xpadneo-dkms` (`omarchy remove gaming xbox-controllers`), switch supported drivers to `linux-omarchy-*` prebuilt packages, or drop remaining `*-dkms` packages and `/var/lib/dkms` leftovers, then re-run `sudo omarchy boot secure --check`.
+- **`File is immutable: .../KEK-...` or `db-...`:** Only `PK` was cleared. Re-enter UEFI, clear **all** Secure Boot keys, reboot, and retry `sudo omarchy boot secure enable`.
 - **`Stored kernel image has an extra signature` or `Signed systemd-boot loader has an extra signature`:** Untrack with `sudo sbctl remove-file <path>`, reinstall `linux-omarchy` or `systemd-boot-omarchy-signed`, run `sudo omarchy-boot-rebuild`, and retry.
 - **`firmware secure boot` FAIL after `enable` + reboot:** Firmware left Secure Boot off after enrollment. Open UEFI and set **Secure Boot** to **Enabled** (ASUS: **OS Type** = **Windows UEFI Mode**).
 - **`IOMMU` FAIL (`iommu.passthrough=0 missing or overridden` or 0 DMA groups):** Enable hardware IOMMU (Intel VT-d, AMD-Vi, or ARM SMMU) in UEFI and inspect `/etc/cmdline.d/*.conf` for `iommu=pt` or `iommu.passthrough=1` overrides (remove via `sudo omarchy-boot-cmdline unset <name>` and `sudo omarchy-boot-rebuild`).
 - **`TPM 2.0` FAIL (`SHA-256 PCR bank inactive` or `version=none`):** Enable TPM 2.0 (fTPM / PTT) and activate its SHA-256 PCR bank in UEFI.
-- **`Omarchy Secure Boot is enabled` during factory reset or old snapshot restore:** Disable Secure Boot in firmware first, then run `sudo omarchy-boot-secure disable` before restoring or resetting.
+- **`Omarchy Secure Boot is enabled` during factory reset or old snapshot restore:** Disable Secure Boot in firmware first, then run `sudo omarchy boot secure disable` before restoring or resetting.
 
-## Rollback (`omarchy-boot-secure disable`)
+## Rollback (`omarchy boot secure disable`)
 
 1. If dual-booting Windows with BitLocker, suspend BitLocker first (`manage-bde -protectors -disable C: -RebootCount 0`).
-2. Reboot into UEFI firmware settings and set **Secure Boot** to **Disabled** (`omarchy-boot-secure disable` refuses while firmware still reports Secure Boot enabled).
-3. Boot Omarchy, confirm with the user, and have them run `sudo omarchy-boot-secure disable` in a terminal. Afterward, they may optionally restore factory keys in BIOS and boot Windows to re-enable BitLocker (`manage-bde -protectors -enable C:`).
+2. Reboot into UEFI firmware settings and set **Secure Boot** to **Disabled** (`omarchy boot secure disable` refuses while firmware still reports Secure Boot enabled).
+3. Boot Omarchy, confirm with the user, and have them run `sudo omarchy boot secure disable` in a terminal. Afterward, they may optionally restore factory keys in BIOS and boot Windows to re-enable BitLocker (`manage-bde -protectors -enable C:`).
