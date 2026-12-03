@@ -351,7 +351,8 @@ for arg in "$@"; do printf "\t%s" "$arg" >>"$OMARCHY_CHANNEL_TEST_LOG"; done
 printf "\n" >>"$OMARCHY_CHANNEL_TEST_LOG"
 case "$1" in
   is-enabled)
-    [[ ${!#} == "greetd.service" && ${OMARCHY_TEST_GREETD_ENABLED:-1} == 1 ]]
+    ( [[ ${!#} == "greetd.service" && ${OMARCHY_TEST_GREETD_ENABLED:-1} == 1 ]] ) ||
+      ( [[ ${!#} == "sddm.service" && ${OMARCHY_TEST_SDDM_ENABLED:-0} == 1 ]] )
     ;;
   cat)
     [[ ${!#} == "sddm.service" && ${OMARCHY_TEST_SDDM_INSTALLED:-1} == 1 ]]
@@ -372,7 +373,7 @@ exit 0
 setup_rollback_root() {
   rm -rf "$rollback_root" "$package_root/default/splash" "$migration_marker"
   mkdir -p "$rollback_root/etc/greetd" "$rollback_root/etc/pam.d" "$rollback_root/etc/sddm.conf.d" "$rollback_root/var/lib/sddm" "$(dirname "$migration_marker")"
-  printf 'alice:x:1000:1000::/home/alice:/bin/bash\n' >"$rollback_root/etc/passwd"
+  printf 'alice:x:1000:1000::/home/alice:/bin/bash\nbob:x:1001:1001::/home/bob:/bin/bash\n' >"$rollback_root/etc/passwd"
   touch "$migration_marker"
 }
 
@@ -473,4 +474,34 @@ if grep -Eq $'^systemctl\t(enable|disable)\t' "$log_file"; then
 fi
 [[ -e $migration_marker ]] || fail "custom greetd config preserves the migration marker"
 pass "custom user-managed greetd config is left untouched"
+
+setup_rollback_root
+cat >"$rollback_root/etc/greetd/config.toml" <<'TOML'
+[general]
+service = "omarchy-login"
+
+[default_session]
+command = "/usr/share/omarchy/default/splash/greeter alice"
+user = "greeter"
+
+[initial_session]
+command = "/usr/share/omarchy/default/splash/login-session"
+user = "bob"
+TOML
+OMARCHY_TEST_SYSTEM_ROOT="$rollback_root" OMARCHY_TEST_GREETD_ENABLED=1 OMARCHY_TEST_SDDM_INSTALLED=1 run_channel stable
+[[ $(cat "$rollback_root/etc/sddm.conf.d/autologin.conf") == $'[Autologin]\nUser=bob\nSession=omarchy.desktop' ]] ||
+  fail "downgrade grants SDDM autologin only to [initial_session].user" "$(cat "$rollback_root/etc/sddm.conf.d/autologin.conf")"
+[[ $(cat "$rollback_root/var/lib/sddm/state.conf") == $'[Last]\nSession=omarchy.desktop\nUser=alice' ]] ||
+  fail "downgrade preserves the greeter account as SDDM last-user" "$(cat "$rollback_root/var/lib/sddm/state.conf")"
+pass "downgrade keeps autologin tied to [initial_session].user when it differs from the greeter user"
+
+setup_rollback_root
+touch "$rollback_root/etc/pam.d/omarchy-login"
+mkdir -p "$package_root/default/splash"
+printf '#!/bin/sh\n' >"$package_root/default/splash/greeter"
+chmod +x "$package_root/default/splash/greeter"
+OMARCHY_TEST_SYSTEM_ROOT="$rollback_root" OMARCHY_TEST_GREETD_ENABLED=0 OMARCHY_TEST_SDDM_ENABLED=1 run_channel edge
+[[ ! -e $migration_marker ]] ||
+  fail "returning to a greetd channel with SDDM active clears the caller migration marker"
+pass "returning to a greetd channel with SDDM enabled re-arms the greetd migration for any user"
 rm -rf "$package_root/default/splash"
