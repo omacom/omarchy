@@ -36,6 +36,8 @@ MODEL_FALLBACKS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-local/icons
 LINKS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 
 AUTO="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/icons-auto"
+# An app's only icon, moved aside by omarchy-icons-auto for its drawing.
+ORIGINALS="$AUTO/originals"
 
 shopt -s nullglob
 
@@ -130,10 +132,11 @@ run_batched mv -f -t "$ICONS" -- "${rendered_svgs[@]}" || exit 1
 for icon in "${rendered_svgs[@]}"; do
   name=${icon##*/}
   drawn[$name]=1
-  # A working icon of the user's own stays; a dangling link or Omarchy's own
-  # local-model fallback link is replaced by the active icon set.
+  # A working icon of the user's own stays; a dangling link, Omarchy's own
+  # local-model fallback link, or a link to an app's moved-aside icon is
+  # replaced by the active icon set.
   if [[ ! -e $LINKS/$name ]] ||
-    [[ -L $LINKS/$name && $(readlink "$LINKS/$name") == "$MODEL_FALLBACKS/$name" ]]; then
+    [[ -L $LINKS/$name && $(readlink "$LINKS/$name") == @("$MODEL_FALLBACKS/$name"|"$ORIGINALS/$name") ]]; then
     missing_links+=("$ICONS/$name")
   fi
 done
@@ -152,6 +155,10 @@ for icon in "$ICONS"/*.svg; do
   if [[ -L $link && $(readlink "$link") == "$icon" ]]; then
     if [[ -f $MODEL_FALLBACKS/$name ]]; then
       ln -sfn "$MODEL_FALLBACKS/$name" "$link"
+    elif [[ -f $ORIGINALS/$name ]]; then
+      # An app whose own icon was moved aside for a drawing that couldn't be
+      # drawn this time shows that icon until it can.
+      ln -sfn "$ORIGINALS/$name" "$link"
     else
       rm "$link"
     fi

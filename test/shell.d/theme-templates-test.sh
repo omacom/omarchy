@@ -380,6 +380,15 @@ auto icons-auto
 rm "$appdata/applications/linked.desktop"
 auto icons-auto
 [[ $(readlink "$apps/omarchy-test-own.svg") == "$state/icons/omarchy-test-own.svg" ]] || fail "an app that installed its only icon in the user's dir is drawn too"
+# A theme whose colors can't be read draws nothing; the app whose only icon
+# was moved aside shows that icon meanwhile, and its drawing once it can.
+mv "$state/theme/colors.toml" "$test_tmp/colors.toml.keep"
+: >"$state/theme/colors.toml"
+set_icons
+[[ $(<"$apps/omarchy-test-own.svg") == "$own" ]] || fail "an app's moved-aside icon shows while its drawing can't be drawn"
+mv -f "$test_tmp/colors.toml.keep" "$state/theme/colors.toml"
+set_icons
+[[ $(readlink "$apps/omarchy-test-own.svg") == "$state/icons/omarchy-test-own.svg" ]] || fail "an app's drawing comes back once the theme can be read"
 auto icons-set Original
 [[ ! -e $logo && ! -L $apps/omarchy-test-logo.svg ]] || fail "the Original set shows the app's own icon"
 auto icons-set Papercraft
