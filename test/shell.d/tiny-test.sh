@@ -19,19 +19,22 @@ echo "root=/dev/mapper/root" >"$test_tmp/cmdline"
 
 tiny() {
   LOG=$log XDG_CONFIG_HOME=$test_tmp/config XDG_STATE_HOME=$test_tmp/state XDG_RUNTIME_DIR=$test_tmp/run OMARCHY_TINY_CMDLINE=$test_tmp/cmdline \
-    PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-reboot-tiny" "$@"
+    PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-tiny" "$@"
 }
 
-# Off, a login is the desktop.
+# Off, a login is the desktop, and bare status doesn't arm or reboot.
 : >"$log"
 ! tiny take || fail "take fails when Tiny is off"
 [[ ! -e $test_tmp/run/omarchy-tiny ]] || fail "a desktop login isn't marked Tiny"
-pass "a login is the desktop while Tiny is off"
+[[ $(tiny) == "This session is the desktop" ]] || fail "bare command prints desktop status"
+[[ ! -e $state/tiny ]] || fail "bare command does not arm Tiny"
+! grep -q "reboot" "$log" || fail "bare command does not reboot"
+pass "a login is the desktop while Tiny is off, and bare status is non-destructive"
 
 # Turning it on reboots into it, and every login is then Tiny, with the
 # services it keeps off checking this boot's marker.
 : >"$log"
-tiny
+tiny on
 [[ -f $state/tiny ]] || fail "Tiny turns on"
 grep -qx "omarchy-system reboot" "$log" || fail "Tiny reboots into itself"
 mkdir -p "$test_tmp/config/systemd/user/graphical-session.target.wants"
