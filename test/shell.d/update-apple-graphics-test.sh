@@ -27,8 +27,14 @@ case "$*" in
   "-Qq")
     printf '%s\n' ${TEST_INSTALLED:-}
     ;;
-  "-Si omarchy/mesa-aurora omarchy/vulkan-aurora")
-    [[ ${TEST_SYNC_OK:-1} == "1" ]]
+  "-Si "*)
+    [[ ${TEST_SYNC_OK:-1} == "1" ]] || exit 1
+    shift
+    for target in "$@"; do
+      if [[ -n ${TEST_SYNC_MISSING:-} && " $TEST_SYNC_MISSING " == *" $target "* ]]; then
+        exit 1
+      fi
+    done
     ;;
   *)
     exit 1
@@ -84,12 +90,12 @@ TEST_APPLE=1 TEST_AURORA_VER=7.3.0.aurora2-2 TEST_INSTALLED="linux-aurora mesa v
   fail "swap runs repo-qualified omarchy/mesa-aurora and omarchy/vulkan-aurora with --ask=4" "$(cat "$calls")"
 pass "linux-aurora 7.3 with stock mesa and vulkan-asahi swaps cleanly"
 
-# Apple Silicon Mac on linux-aurora 7.3 with stock mesa only (no vulkan-asahi) also swaps.
-TEST_APPLE=1 TEST_AURORA_VER=7.3.0.aurora2-2 TEST_INSTALLED="linux-aurora mesa" run_swap ||
-  fail "stock mesa-only swap succeeds"
-[[ $(cat "$calls") == "-S --needed --noconfirm --ask=4 omarchy/mesa-aurora omarchy/vulkan-aurora" ]] ||
-  fail "stock mesa-only machine still swaps both packages" "$(cat "$calls")"
-pass "linux-aurora 7.3 with stock mesa alone still swaps"
+# Apple Silicon Mac on linux-aurora 7.3 with stock mesa only swaps only mesa-aurora (never pulls vulkan-aurora).
+TEST_APPLE=1 TEST_AURORA_VER=7.3.0.aurora2-2 TEST_INSTALLED="linux-aurora mesa" TEST_SYNC_MISSING="omarchy/vulkan-aurora" run_swap ||
+  fail "stock mesa-only swap succeeds without vulkan-aurora"
+[[ $(cat "$calls") == "-S --needed --noconfirm --ask=4 omarchy/mesa-aurora" ]] ||
+  fail "stock mesa-only machine swaps only omarchy/mesa-aurora" "$(cat "$calls")"
+pass "linux-aurora 7.3 with stock mesa alone swaps only omarchy/mesa-aurora"
 
 # Unavailable [omarchy] packages fail closed with manual instructions before calling pacman.
 if TEST_APPLE=1 TEST_AURORA_VER=7.3.0.aurora2-2 TEST_INSTALLED="linux-aurora mesa" TEST_SYNC_OK=0 run_swap; then
@@ -107,6 +113,6 @@ if TEST_APPLE=1 TEST_AURORA_VER=7.3.0.aurora2-2 TEST_INSTALLED="linux-aurora mes
   fail "failed pacman swap must exit non-zero"
 fi
 grep -Fq 'Failed to swap stock mesa' "$test_tmp/err" &&
-  grep -Fq 'sudo pacman -S --needed --ask=4 omarchy/mesa-aurora omarchy/vulkan-aurora' "$test_tmp/err" ||
+  grep -Fq 'sudo pacman -S --needed --ask=4 omarchy/mesa-aurora' "$test_tmp/err" ||
   fail "failed pacman swap reports clear guidance" "$(cat "$test_tmp/err")"
 pass "failed swap exits non-zero with clear recovery instructions"

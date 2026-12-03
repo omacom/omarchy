@@ -7,9 +7,9 @@
 # linux-aurora 7.3+ names its DRM GPU driver "aurora", which stock mesa and
 # vulkan-asahi cannot open (omacom/omarchy-mac-pkgs#234). [omarchy] is shared
 # across all aarch64 platforms, so mesa-aurora cannot carry replaces=('mesa'),
-# and a bare conflict aborts pacman -Syu --noconfirm. Run a targeted two-package
-# swap on Apple Silicon Macs that still carry stock Mesa or vulkan-asahi
-# alongside linux-aurora 7.3+.
+# and a bare conflict aborts pacman -Syu --noconfirm. Run a targeted swap on
+# Apple Silicon Macs that still carry stock Mesa or vulkan-asahi alongside
+# linux-aurora 7.3+.
 
 set -euo pipefail
 
@@ -32,14 +32,22 @@ is_installed() {
 }
 
 stock_gpu=()
+targets=()
 if is_installed mesa && ! is_installed mesa-aurora; then
   stock_gpu+=(mesa)
+  targets+=(omarchy/mesa-aurora)
 fi
+vulkan_needed=0
 if is_installed vulkan-asahi && ! is_installed vulkan-aurora; then
   stock_gpu+=(vulkan-asahi)
+  vulkan_needed=1
 fi
 if is_installed vulkan-asahi-aurora && ! is_installed vulkan-aurora; then
   stock_gpu+=(vulkan-asahi-aurora)
+  vulkan_needed=1
+fi
+if (( vulkan_needed )); then
+  targets+=(omarchy/vulkan-aurora)
 fi
 
 (( ${#stock_gpu[@]} > 0 )) || exit 0
@@ -50,15 +58,15 @@ fail_swap() {
   exit 1
 }
 
-if ! pacman -Si omarchy/mesa-aurora omarchy/vulkan-aurora >/dev/null 2>&1; then
-  fail_swap "$(omarchy-i18n update.appleGraphicsUnavailable "$pkgver" "${stock_gpu[*]}")"
+if ! pacman -Si "${targets[@]}" >/dev/null 2>&1; then
+  fail_swap "$(omarchy-i18n update.appleGraphicsUnavailable "$pkgver" "${targets[*]}" "${stock_gpu[*]}")"
 fi
 
-echo -e "\e[32m\n$(omarchy-i18n update.appleGraphics "${stock_gpu[*]}")\e[0m"
+echo -e "\e[32m\n$(omarchy-i18n update.appleGraphics "${stock_gpu[*]}" "${targets[*]}")\e[0m"
 # Under --noconfirm, --ask=4 flips ALPM_QUESTION_CONFLICT_PKG from No to Yes for
-# this targeted two-package swap so mesa-aurora can replace stock mesa without
-# affecting other aarch64 machines.
-if ! omarchy-update-pacman -S --needed --noconfirm --ask=4 omarchy/mesa-aurora omarchy/vulkan-aurora; then
-  fail_swap "$(omarchy-i18n update.appleGraphicsFailed "${stock_gpu[*]}" "$pkgver")" \
-    "$(omarchy-i18n update.appleGraphicsRetry 'sudo pacman -S --needed --ask=4 omarchy/mesa-aurora omarchy/vulkan-aurora')"
+# this targeted swap so mesa-aurora can replace stock mesa without affecting
+# other aarch64 machines.
+if ! omarchy-update-pacman -S --needed --noconfirm --ask=4 "${targets[@]}"; then
+  fail_swap "$(omarchy-i18n update.appleGraphicsFailed "${stock_gpu[*]}" "${targets[*]}" "$pkgver")" \
+    "$(omarchy-i18n update.appleGraphicsRetry "sudo pacman -S --needed --ask=4 ${targets[*]}")"
 fi
