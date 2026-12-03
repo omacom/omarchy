@@ -900,20 +900,20 @@ PanelWindow {
     }
     Component.onCompleted: current.source = appIcon.source
 
-    // A soft shadow lifts the icon off the wallpaper. It is drawn from a copy
-    // underneath, so the icon on top stays sharp.
+    // A soft shadow lifts the icon off the wallpaper. Underneath sits only a
+    // blurred black silhouette, so the icon on top is the one sharp copy.
     MultiEffect {
       anchors.fill: current
+      anchors.topMargin: window.snap(1)
+      anchors.bottomMargin: -window.snap(1)
       source: current
       visible: current.status === Image.Ready
-      opacity: current.opacity
+      opacity: 0.15 * current.opacity
       autoPaddingEnabled: true
-      shadowEnabled: true
-      shadowColor: "black"
-      shadowOpacity: 0.15
-      shadowBlur: 0.4
-      shadowHorizontalOffset: 0
-      shadowVerticalOffset: window.snap(1)
+      colorization: 1
+      colorizationColor: "black"
+      blurEnabled: true
+      blur: 0.4
     }
 
     Image {
