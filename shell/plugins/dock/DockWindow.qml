@@ -77,12 +77,30 @@ PanelWindow {
   readonly property bool tucked: autohide && !(revealed || menuOpen || dragging || movingDock || holdOpen || insertIndex >= 0)
   readonly property bool contentShown: shown && !tucked
 
-  readonly property int gap: Style.spacing.xs
-  readonly property int iconSize: Math.round(36 * Style.fontScale)
+  // The scale the window is drawn at. The screen's devicePixelRatio rounds a
+  // fractional scale up, and Hyprland's can read 0 while the shell starts.
+  readonly property real dpr: window.devicePixelRatio > 0 ? window.devicePixelRatio
+    : (monitor && monitor.scale > 0 ? monitor.scale : 1)
+  // The smallest logical step that is a whole number of device pixels: 1 at
+  // 2x, 2 at 1.5x, 4 at 1.25x. Wayland scales come in 120ths, so there is one.
+  readonly property int pixelStep: {
+    for (var step = 1; step <= 120; step++) {
+      if (Math.abs(step * dpr - Math.round(step * dpr)) < 0.001) return step
+    }
+    return 1
+  }
+  function alignUp(value) { return Math.ceil(value / pixelStep) * pixelStep }
+
+  // Slots and icons start on whole device pixels at any scale, so icons
+  // stay sharp instead of landing between pixels.
+  function snap(value) { return Math.round(value * dpr) / dpr }
+
+  readonly property real gap: snap(Style.spacing.xs)
+  readonly property real iconSize: snap(Math.round(36 * Style.fontScale))
   // Each app has a square slot with its icon in the middle, and the slots run
   // straight to the edge of the dock.
-  readonly property int iconInset: Style.spacing.md
-  readonly property int slotSize: iconSize + iconInset * 2
+  readonly property real iconInset: snap(Style.spacing.md)
+  readonly property real slotSize: iconSize + iconInset * 2
   // An app that is starting pulses down to this.
   readonly property real pulseOpacity: 0.7
   // Room inward of the dock for its menus: the tallest, the apps button's,
@@ -345,8 +363,10 @@ PanelWindow {
     right: window.position !== "left"
   }
 
-  implicitWidth: window.vertical ? window.gap + window.slotSize + window.popupRoom + window.submenuRoom : 0
-  implicitHeight: window.vertical ? 0 : window.gap + window.slotSize + window.popupRoom
+  // Anchored to the bottom or right, the window starts on a whole device
+  // pixel only if its size is one too.
+  implicitWidth: window.vertical ? window.alignUp(window.gap + window.slotSize + window.popupRoom + window.submenuRoom) : 0
+  implicitHeight: window.vertical ? 0 : window.alignUp(window.gap + window.slotSize + window.popupRoom)
 
   mask: Region {
     item: window.contentShown ? body : null
@@ -524,10 +544,10 @@ PanelWindow {
 
     x: window.position === "left" ? window.gap - tuck
       : window.position === "right" ? window.width - width - window.gap + tuck
-      : Math.round((window.width - width) / 2)
+      : window.snap((window.width - width) / 2)
     y: window.position === "top" ? window.gap - tuck
       : window.position === "bottom" ? window.height - height - window.gap + tuck
-      : Math.round((window.height - height) / 2)
+      : window.snap((window.height - height) / 2)
 
     HoverHandler {
       id: bodyHover
@@ -842,17 +862,17 @@ PanelWindow {
       fillMode: Image.PreserveAspectFit
       asynchronous: true
       smooth: true
-      mipmap: true
     }
 
     Image {
       id: current
       anchors.fill: parent
-      sourceSize: Qt.size(window.iconSize * 2, window.iconSize * 2)
+      // Drawn at the size it shows at. Scaling down a larger one blurs thin
+      // strokes.
+      sourceSize: Qt.size(Math.round(window.iconSize * window.dpr), Math.round(window.iconSize * window.dpr))
       fillMode: Image.PreserveAspectFit
       asynchronous: true
       smooth: true
-      mipmap: true
       onStatusChanged: appIcon.reveal()
     }
 
