@@ -9,7 +9,8 @@ if omarchy-pkg-present xpadneo-dkms || [[ -e /etc/modules-load.d/xpadneo.conf ]]
   # Only enable privacy automatically when the privileged check confirms there are no paired devices.
   if bonds=$(sudo bash -c 'compgen -G "/var/lib/bluetooth/*/*/info" >/dev/null || echo none') &&
     [[ $bonds == "none" ]]; then
-    omarchy-apply-bluetooth-privacy
+    # Left for the next start of Bluetooth: a device connected without pairing would drop on a restart.
+    omarchy-apply-bluetooth-privacy --no-restart
     echo "If an Xbox controller still flashes after pairing, forget it and pair it again."
   else
     omarchy-apply-bluetooth-privacy --check || echo "If Bluetooth Xbox controllers keep flashing after pairing, run omarchy-apply-bluetooth-privacy. Other Bluetooth LE devices may then need pairing again."

@@ -20,6 +20,10 @@ set -e
 
 conf=/etc/bluetooth/main.conf
 
+# --no-restart leaves the change for bluetoothd's next start instead of dropping live connections now.
+restart=true
+[[ ${1:-} == --no-restart ]] && restart=false
+
 as_root() {
   if (( EUID == 0 )); then
     "$@"
@@ -57,17 +61,18 @@ current=$(awk '
   END { print value }
 ' "$conf")
 
-# --check answers whether privacy is already decided, so the Xbox menu entry can offer it until then.
+# --check answers whether privacy is decided and in effect, so the Xbox menu entry can offer it until then.
 if [[ ${1:-} == --check ]]; then
-  [[ -n $current ]]
-  exit
+  [[ -n $current ]] || exit 1
+  [[ $current == "device" ]] && daemon_predates_conf && exit 1
+  exit 0
 fi
 
 if [[ $current == "off" ]]; then
   echo "Bluetooth privacy is turned off in $conf; leaving it. Bluetooth LE Xbox controllers won't keep their pairing until it is set to device."
 elif [[ -n $current ]]; then
   echo "Bluetooth privacy is already set ($current); leaving it."
-  if [[ $current == "device" ]] && daemon_predates_conf; then
+  if $restart && [[ $current == "device" ]] && daemon_predates_conf; then
     as_root systemctl try-restart bluetooth.service
   fi
 else
@@ -97,5 +102,9 @@ else
 
   # Only a running daemon needs the restart; an inactive one reads the file
   # when it starts.
-  as_root systemctl try-restart bluetooth.service
+  if $restart; then
+    as_root systemctl try-restart bluetooth.service
+  else
+    echo "It takes effect the next time Bluetooth starts, after a reboot at the latest."
+  fi
 fi
