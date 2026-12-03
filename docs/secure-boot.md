@@ -13,7 +13,7 @@ Omarchy uses a two-tier PKI owned by the Omacom Foundation:
 
 Package builds never hold Secure Boot private keys:
 
-1. `systemd-boot-omarchy-signed` builds reproducible `x86_64` (`systemd-bootx64.efi.signed`) and `aarch64` (`systemd-bootaa64.efi.signed`) `systemd-boot` EFI binaries embedding Omarchy's `.sbat` metadata (`systemd-boot.omarchy,1,Omarchy,systemd-boot-omarchy-signed,...`). `linux-omarchy` builds the kernel PE image (`vmlinuz`).
+1. `systemd-boot-omarchy-signed` builds reproducible `x86_64` (`systemd-bootx64.efi.signed`) and `aarch64` (`systemd-bootaa64.efi.signed`) `systemd-boot` EFI binaries embedding Omarchy's `.sbat` metadata (`systemd-boot.omarchy,1,Omarchy,systemd-boot-omarchy-signed,...`). On `x86_64`, `linux-omarchy` builds the kernel PE image (`vmlinuz`); on `aarch64`, `linux-omarchy-efi-signed` wraps `vmlinuz.efi` with `stubble-omarchy`, all Qualcomm `.dtbauto` device trees, and SMBIOS `.hwids` into `/usr/lib/modules/<kver>/vmlinuz.efi.signed` beside Limine's raw `vmlinuz`.
 2. Detached DER PKCS#7 Authenticode signatures, keyed by the raw PE binary's SHA-256 digest, are committed in `omarchy-pkgs` under `release/efi-signatures/<sha256>.sig`.
 3. At publish time, `bin/efi-sign-pkg` attaches the matching detached signature to the built PE binary inside the package archive and verifies the single-signature image against the Root CA with `sbverify`. If a signature is missing, malformed, or fails verification, publishing stops and no package channel is updated.
 
@@ -76,7 +76,7 @@ Under `lockdown=integrity`, the kernel blocks unsigned modules, direct kernel me
 | 6 | `lockdown` | `/sys/kernel/security/lockdown` is `[integrity]` or `[confidentiality]` and matches `/proc/cmdline` |
 | 7 | `kexec disabled` | `/proc/sys/kernel/kexec_load_disabled` equals `1` and `/proc/cmdline` carries `sysctl.kernel.kexec_load_disabled=1` |
 | 8 | `BPF LSM + BTF` | `bpf` is active in `/sys/kernel/security/lsm` and `/sys/kernel/btf/vmlinux` is non-empty |
-| 9 | `running kernel` | `/usr/lib/modules/$(uname -r)/vmlinuz` has a single valid signature from the Omarchy Root CA |
+| 9 | `running kernel` | `/usr/lib/modules/$(uname -r)/vmlinuz` (or `vmlinuz.efi.signed` on `aarch64`) has a single valid signature from the Omarchy Root CA |
 | 10 | `unsigned modules` | `/proc/sys/kernel/tainted` does not have bit 13 (`8192`, `TAINT_UNSIGNED_MODULE`) set |
 | 11 | `ESP loader` | The EFI System Partition at `/boot` or `/efi` holds `EFI/systemd/systemd-boot{x64,aa64}.efi` matching the packaged signed loader and passing single-signature `sbverify` |
 | 12 | `ESP kernel` | Live Type 1 entry on `$BOOT` (same partition as `$ESP`, or XBOOTLDR `/boot` on split `/efi` + `/boot` layouts) rejects `efi`/`uki`/`uki-url` and `devicetree`/`devicetree-overlay` directives, references a non-empty `initramfs.img`, carries `lockdown=integrity` or `lockdown=confidentiality`, `iommu.passthrough=0`, and `sysctl.kernel.kexec_load_disabled=1`, and verifies `vmlinuz` against the stored image and single-signature `sbverify` |

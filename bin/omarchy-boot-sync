@@ -266,6 +266,20 @@ cmdline_with_secure_boot() {
 image_dir() { echo "$STORE/images/$1"; }
 image_get() { kv_get "$STORE/images/$1/manifest" "$2"; }
 
+# On aarch64, linux-omarchy-efi-signed installs its stubble-wrapped signed
+# kernel beside Limine's raw vmlinuz. Store it alongside vmlinuz so UKI mode
+# keeps raw vmlinuz while Type 1 Secure Boot publishes and verifies the signed
+# EFI kernel image.
+image_signed_vmlinuz() {
+  local dir
+  dir=$(image_dir "$1")
+  if [[ $EFI_ARCH == "aa64" && -s $dir/vmlinuz.efi.signed ]]; then
+    echo "$dir/vmlinuz.efi.signed"
+  else
+    echo "$dir/vmlinuz"
+  fi
+}
+
 current_image() {
   local link=$STORE/current/$1
   [[ -L $link ]] && basename "$(readlink "$link")"
@@ -327,12 +341,22 @@ prune_current() {
 }
 
 cmd_import() {
-  (($# == 4)) || die "usage: import PKGBASE KVER VMLINUZ INITRAMFS"
-  local pkgbase=$1 kver=$2 vmlinuz=$3 initramfs=$4 cmdline hash image dir
+  (($# == 4 || $# == 5)) || die "usage: import PKGBASE KVER VMLINUZ INITRAMFS [SIGNED_VMLINUZ]"
+  local pkgbase=$1 kver=$2 vmlinuz=$3 initramfs=$4 signed_vmlinuz=${5:-} cmdline hash image dir
   [[ -s $vmlinuz && -s $initramfs ]] || die "import: missing kernel or initramfs for $pkgbase"
+  if [[ -n $signed_vmlinuz && ! -s $signed_vmlinuz ]]; then
+    die "import: missing signed kernel for $pkgbase ($signed_vmlinuz)"
+  fi
   cmdline=$(assemble_cmdline "${OMARCHY_BOOT_CMDLINE_ROOT:-/}")
   [[ $cmdline == *root=* ]] || die "import: /etc/kernel/cmdline names no root="
-  hash=$( { sha256sum <"$vmlinuz"; sha256sum <"$initramfs"; printf '%s' "$cmdline"; } | sha256sum | cut -c1-12)
+  hash=$( {
+    sha256sum <"$vmlinuz"
+    sha256sum <"$initramfs"
+    printf '%s' "$cmdline"
+    if [[ -n $signed_vmlinuz ]]; then
+      sha256sum <"$signed_vmlinuz"
+    fi
+  } | sha256sum | cut -c1-12)
   image=$pkgbase-$hash
   dir=$(image_dir "$image")
 
@@ -341,13 +365,16 @@ cmd_import() {
     mkdir -p "$dir.new"
     cp --reflink=auto "$vmlinuz" "$dir.new/vmlinuz"
     cp --reflink=auto "$initramfs" "$dir.new/initramfs.img"
+    if [[ -n $signed_vmlinuz ]]; then
+      cp --reflink=auto "$signed_vmlinuz" "$dir.new/vmlinuz.efi.signed"
+    fi
     {
       echo "PKGBASE=$pkgbase"
       echo "KVER=$kver"
       echo "CMDLINE=$cmdline"
       echo "CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     } >"$dir.new/manifest"
-    sync "$dir.new/vmlinuz" "$dir.new/initramfs.img" "$dir.new/manifest" "$dir.new" 2>/dev/null || true
+    sync "$dir.new/vmlinuz" ${signed_vmlinuz:+"$dir.new/vmlinuz.efi.signed"} "$dir.new/initramfs.img" "$dir.new/manifest" "$dir.new" 2>/dev/null || true
     mv "$dir.new" "$dir"
     sync "$(dirname "$dir")" 2>/dev/null || true
   fi
@@ -362,16 +389,27 @@ cmd_import() {
 # Same kernel and initramfs under another command line, for a restored root
 # whose swapfile moved since its image was built.
 derive_image() {
-  local source=$1 cmdline=$2 hash image dir
-  hash=$( { sha256sum <"$(image_dir "$source")/vmlinuz"; sha256sum <"$(image_dir "$source")/initramfs.img"; printf '%s' "$cmdline"; } | sha256sum | cut -c1-12)
+  local source=$1 cmdline=$2 src_dir signed_src="" hash image dir
+  src_dir=$(image_dir "$source")
+  if [[ -s $src_dir/vmlinuz.efi.signed ]]; then
+    signed_src=$src_dir/vmlinuz.efi.signed
+  fi
+  hash=$( {
+    sha256sum <"$src_dir/vmlinuz"
+    sha256sum <"$src_dir/initramfs.img"
+    printf '%s' "$cmdline"
+    if [[ -n $signed_src ]]; then
+      sha256sum <"$signed_src"
+    fi
+  } | sha256sum | cut -c1-12)
   image=$(image_get "$source" PKGBASE)-$hash
   dir=$(image_dir "$image")
   if [[ ! -d $dir ]]; then
     rm -rf "$dir.new"
     mkdir -p "$dir.new"
-    cp --reflink=auto "$(image_dir "$source")/vmlinuz" "$(image_dir "$source")/initramfs.img" "$dir.new/"
-    { grep -v '^CMDLINE=' "$(image_dir "$source")/manifest" || true; printf 'CMDLINE=%s\n' "$cmdline"; } >"$dir.new/manifest"
-    sync "$dir.new/vmlinuz" "$dir.new/initramfs.img" "$dir.new/manifest" "$dir.new" 2>/dev/null || true
+    cp --reflink=auto "$src_dir/vmlinuz" "$src_dir/initramfs.img" ${signed_src:+"$signed_src"} "$dir.new/"
+    { grep -v '^CMDLINE=' "$src_dir/manifest" || true; printf 'CMDLINE=%s\n' "$cmdline"; } >"$dir.new/manifest"
+    sync "$dir.new/vmlinuz" ${signed_src:+"$dir.new/vmlinuz.efi.signed"} "$dir.new/initramfs.img" "$dir.new/manifest" "$dir.new" 2>/dev/null || true
     mv "$dir.new" "$dir"
     sync "$(dirname "$dir")" 2>/dev/null || true
   fi
@@ -694,7 +732,7 @@ publish_type1_image() {
   local src_dir dst_dir
   src_dir=$(image_dir "$image")
   dst_dir=$BOOT/omarchy-$ns/$image
-  install_esp_file "$src_dir/vmlinuz" "$dst_dir/vmlinuz"
+  install_esp_file "$(image_signed_vmlinuz "$image")" "$dst_dir/vmlinuz"
   install_esp_file "$src_dir/initramfs.img" "$dst_dir/initramfs.img"
 }
 
@@ -737,8 +775,10 @@ render_secure_boot_entries() {
 
   live=$(current_image "$preferred")
   [[ -n $live && -d $(image_dir "$live") ]] || die "no boot image stored for $preferred; run omarchy-boot-rebuild"
-  verify_signed_efi "$(image_dir "$live")/vmlinuz" ||
-    die "refusing to publish unsigned kernel $(image_dir "$live")/vmlinuz while Secure Boot is enabled"
+  local live_vmlinuz
+  live_vmlinuz=$(image_signed_vmlinuz "$live")
+  verify_signed_efi "$live_vmlinuz" ||
+    die "refusing to publish unsigned kernel $live_vmlinuz while Secure Boot is enabled"
   verify_signed_efi "$SIGNED_LOADER" ||
     die "signed systemd-boot loader is missing or not trusted by $CA_PEM ($SIGNED_LOADER)"
   if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
@@ -748,7 +788,7 @@ render_secure_boot_entries() {
   # Render every planned profile whose image is signed by our CA; fail closed if
   # a pending restore's image is unsigned.
   for image in "${!profiles[@]}"; do
-    if ! verify_signed_efi "$(image_dir "$image")/vmlinuz"; then
+    if ! verify_signed_efi "$(image_signed_vmlinuz "$image")"; then
       if ((restoring)) && grep -qE $'^omarchy-restore(d)?' <<<"${profiles[$image]}"; then
         die "refusing to publish unsigned restore image $image while Secure Boot is enabled"
       fi
@@ -771,10 +811,10 @@ render_secure_boot_entries() {
   # image or existing previous link) and publish it BEFORE rotating state.
   last_pub=$(state_get "last_signed_$preferred")
   next_prev=$(previous_image "$preferred")
-  if [[ -n $last_pub && $last_pub != "$live" && -d $(image_dir "$last_pub") ]] && verify_signed_efi "$(image_dir "$last_pub")/vmlinuz"; then
+  if [[ -n $last_pub && $last_pub != "$live" && -d $(image_dir "$last_pub") ]] && verify_signed_efi "$(image_signed_vmlinuz "$last_pub")"; then
     next_prev=$last_pub
   fi
-  if [[ -n $next_prev && $next_prev != "$live" && -d $(image_dir "$next_prev") ]] && verify_signed_efi "$(image_dir "$next_prev")/vmlinuz"; then
+  if [[ -n $next_prev && $next_prev != "$live" && -d $(image_dir "$next_prev") ]] && verify_signed_efi "$(image_signed_vmlinuz "$next_prev")"; then
     publish_type1_image "$ns" "$next_prev"
     wanted_img[$next_prev]=1
     kver=$(image_get "$next_prev" KVER)
@@ -1266,7 +1306,7 @@ cmd_verify() {
     for file in "$BOOT/omarchy-$ns/$live/vmlinuz" "$BOOT/omarchy-$ns/$live/initramfs.img" "$conf_path"; do
       [[ -s $file ]] || { echo "$file is missing" >&2; status=1; }
     done
-    cmp -s "$src_dir/vmlinuz" "$BOOT/omarchy-$ns/$live/vmlinuz" || { echo "Published vmlinuz differs from stored image $live" >&2; status=1; }
+    cmp -s "$(image_signed_vmlinuz "$live")" "$BOOT/omarchy-$ns/$live/vmlinuz" || { echo "Published vmlinuz differs from stored image $live" >&2; status=1; }
     cmp -s "$src_dir/initramfs.img" "$BOOT/omarchy-$ns/$live/initramfs.img" || { echo "Published initramfs differs from stored image $live" >&2; status=1; }
     verify_signed_efi "$BOOT/omarchy-$ns/$live/vmlinuz" || { echo "Published vmlinuz is not signed by $CA_PEM" >&2; status=1; }
     if [[ -r $conf_path ]]; then
@@ -1412,9 +1452,9 @@ cmd_restore_stage() {
       die "$source lacks sbsigntools (sbverify); disable Secure Boot before restoring it"
     verify_signed_efi "$source_path/usr/lib/systemd/boot/efi/$LOADER_NAME.signed" ||
       die "$source lacks a trusted signed systemd-boot loader; disable Secure Boot before restoring it"
-    verify_signed_efi "$(image_dir "$image")/vmlinuz" ||
+    verify_signed_efi "$(image_signed_vmlinuz "$image")" ||
       die "$source uses an unsigned kernel ($image) and cannot be restored while Secure Boot is enabled"
-    verify_signed_efi "$(image_dir "$live")/vmlinuz" ||
+    verify_signed_efi "$(image_signed_vmlinuz "$live")" ||
       die "the live boot image ($live) is unsigned and cannot stage a restore while Secure Boot is enabled"
   fi
 
@@ -1610,7 +1650,7 @@ cmd_secure_check() {
   preferred=$(preferred_kernel "$(live_root)")
   live=$(current_image "$preferred")
   [[ -n $live && -d $(image_dir "$live") ]] || die "no stored boot image for $preferred; run omarchy-boot-rebuild first"
-  verify_signed_efi "$(image_dir "$live")/vmlinuz" || die "stored boot image $live is not signed by $CA_PEM"
+  verify_signed_efi "$(image_signed_vmlinuz "$live")" || die "stored boot image $live is not signed by $CA_PEM"
   verify_signed_efi "$SIGNED_LOADER" || die "signed loader $SIGNED_LOADER is missing or untrusted"
 }
 
@@ -1676,5 +1716,5 @@ status) cmd_status ;;
 restore-stage) shift; with_lock; cmd_restore_stage "$@" ;;
 restore-cancel) with_lock; cmd_restore_cancel ;;
 restore-commit) with_lock; cmd_restore_commit ;;
-*) die "usage: omarchy-boot-sync sync | import PKGBASE KVER VMLINUZ INITRAMFS | pin NUMBER | windows | verify | status | restore-stage SNAPSHOT|backup | restore-cancel | restore-commit" ;;
+*) die "usage: omarchy-boot-sync sync | import PKGBASE KVER VMLINUZ INITRAMFS [SIGNED_VMLINUZ] | pin NUMBER | windows | verify | status | restore-stage SNAPSHOT|backup | restore-cancel | restore-commit" ;;
 esac
