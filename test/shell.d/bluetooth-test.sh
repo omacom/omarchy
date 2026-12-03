@@ -588,6 +588,65 @@ err=$(bt_cli info "l" 2>&1 >/dev/null) || status=$?
 [[ $err == *"ambiguous Bluetooth device 'l'; matches:"* ]] || fail "ambiguous partial query reports expected message" "$err"
 pass "bluetooth CLI keeps partial matches ambiguous across unrelated Fast Pair beacons"
 
+python3 - "$ROOT/bin/omarchy-bluetooth" <<'PY'
+import importlib.machinery
+import importlib.util
+import sys
+
+loader = importlib.machinery.SourceFileLoader("omarchy_bluetooth", sys.argv[1])
+spec = importlib.util.spec_from_loader(loader.name, loader)
+mod = importlib.util.module_from_spec(spec)
+loader.exec_module(mod)
+
+def make_info(**overrides):
+    base = {
+        "address": "AA:BB:CC:DD:EE:99",
+        "name": "Buds",
+        "alias": "Buds",
+        "label": "Buds",
+        "icon": "",
+        "paired": False,
+        "bonded": False,
+        "trusted": False,
+        "blocked": False,
+        "connected": False,
+        "rssi": None,
+        "battery": None,
+        "profiles": [],
+    }
+    base.update(overrides)
+    return base
+
+fe2c = {mod.FAST_PAIR_UUID}
+a2dp_sink = "0000110b-0000-1000-8000-00805f9b34fb"
+
+assert mod.is_fast_pair_beacon(make_info(), fe2c) is True
+assert mod.is_fast_pair_beacon(make_info(icon="audio-headset"), fe2c) is False
+assert mod.is_fast_pair_beacon(make_info(paired=True), fe2c) is False
+assert mod.is_fast_pair_beacon(make_info(bonded=True), fe2c) is False
+assert mod.is_fast_pair_beacon(make_info(trusted=True), fe2c) is False
+assert mod.is_fast_pair_beacon(make_info(connected=True), fe2c) is False
+assert mod.is_fast_pair_beacon(make_info(), fe2c | {a2dp_sink}) is False
+
+def rec(label, beacon):
+    return mod.DeviceRecord(info=make_info(label=label, name=label, alias=label), fast_pair_beacon=beacon)
+
+# Word-boundary prefix and exact matches hide the beacon.
+kept = mod._drop_duplicate_fast_pair_beacons([rec("Buds Pro", False), rec("Buds", True)])
+assert [(r.info["label"], r.fast_pair_beacon) for r in kept] == [("Buds Pro", False)], kept
+
+kept = mod._drop_duplicate_fast_pair_beacons([rec("Buds", False), rec("Buds", True)])
+assert [(r.info["label"], r.fast_pair_beacon) for r in kept] == [("Buds", False)], kept
+
+# Mid-word prefix ("Buds" vs "Buds2") and empty label must not hide the beacon.
+kept = mod._drop_duplicate_fast_pair_beacons([rec("Buds2", False), rec("Buds", True)])
+assert [(r.info["label"], r.fast_pair_beacon) for r in kept] == [("Buds2", False), ("Buds", True)], kept
+
+kept = mod._drop_duplicate_fast_pair_beacons([rec("Buds Pro", False), rec("", True)])
+assert [(r.info["label"], r.fast_pair_beacon) for r in kept] == [("Buds Pro", False), ("", True)], kept
+PY
+pass "bluetooth Fast Pair classifier guards and word-boundary prefix matching hold"
+
 for blank in "" "   "; do
   status=0
   bt_cli forget "$blank" >/dev/null 2>&1 || status=$?

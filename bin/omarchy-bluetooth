@@ -50,6 +50,8 @@ UUID_IN_PARENS_RE = re.compile(rf"\(({UUID_PATTERN})\)\s*$")
 SYSTEMCTL = "/usr/bin/systemctl"
 
 FAST_PAIR_UUID = "0000fe2c-0000-1000-8000-00805f9b34fb"
+# Profiles indicating a usable audio, HID, LE Audio, or hearing-aid endpoint
+# rather than a discovery-only Fast Pair advertisement.
 FUNCTIONAL_PROFILE_UUIDS = frozenset({
     "00001108-0000-1000-8000-00805f9b34fb",  # Headset (HSP)
     "0000110a-0000-1000-8000-00805f9b34fb",  # Audio Source (A2DP)
@@ -365,7 +367,12 @@ def _drop_duplicate_fast_pair_beacons(records: list[DeviceRecord]) -> list[Devic
 
     def duplicates_real_device(r: DeviceRecord) -> bool:
         label = r.info["label"].lower()
-        return any(other.startswith(label) for other in non_beacon_labels)
+        if not label:
+            return False
+        return any(
+            other == label or other.startswith(label + " ")
+            for other in non_beacon_labels
+        )
 
     return [r for r in records if not (r.fast_pair_beacon and duplicates_real_device(r))]
 
