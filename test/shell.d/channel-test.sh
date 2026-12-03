@@ -107,6 +107,7 @@ run_channel() {
   OMARCHY_CHANNEL_TEST_LOG="$log_file" \
     OMARCHY_PATH="${OMARCHY_TEST_PATH:-$package_root}" \
     OMARCHY_REGION_FILE="${OMARCHY_TEST_REGION_FILE:-$test_tmp/no-region}" \
+    OMARCHY_SYSTEM_ROOT="${OMARCHY_TEST_SYSTEM_ROOT:-$SUDO_TEST_TARGET}" \
     HOME="$test_tmp/home" \
     PATH="${OMARCHY_TEST_PATH_PREFIX:+$OMARCHY_TEST_PATH_PREFIX:}$stub_bin:$ROOT/bin:$PATH" \
     "${OMARCHY_TEST_PATH:-$package_root}/bin/omarchy-channel-set" "$@"
@@ -322,3 +323,154 @@ pass "current channel detects package-backed edge"
 
 [[ $(current_channel edge dev "$test_tmp/dev-checkout") == "dev" ]] || fail "current channel detects dev from OMARCHY_PATH"
 pass "current channel honors a dev link outside ~/omarchy"
+
+# Leaving edge/dev for a channel without Omarchy's greetd files restores SDDM
+# so rebooting does not drop to a failing greetd TTY, and clears 1795834060.sh
+# so returning to edge/dev later switches back cleanly.
+rollback_root="$test_tmp/rollback-root"
+migration_marker="$test_tmp/home/.local/state/omarchy/migrations/1795834060.sh"
+
+write_stub sudo '#!/bin/bash
+printf "sudo" >>"$OMARCHY_CHANNEL_TEST_LOG"
+for arg in "$@"; do printf "\t%s" "$arg" >>"$OMARCHY_CHANNEL_TEST_LOG"; done
+printf "\n" >>"$OMARCHY_CHANNEL_TEST_LOG"
+[[ $1 == "env" && ${2:-} == "OMARCHY_UPDATE_PACMAN=1" ]] && [[ ${*} == *"--ask 4"* ]] && exit 0
+"$@"
+'
+/usr/bin/cp "$stub_bin/sudo" "$SUDO_TEST_ROOT/mock/sudo"
+
+write_stub pacman '#!/bin/bash
+printf "pacman" >>"$OMARCHY_CHANNEL_TEST_LOG"
+for arg in "$@"; do printf "\t%s" "$arg" >>"$OMARCHY_CHANNEL_TEST_LOG"; done
+printf "\n" >>"$OMARCHY_CHANNEL_TEST_LOG"
+'
+
+write_stub systemctl '#!/bin/bash
+printf "systemctl" >>"$OMARCHY_CHANNEL_TEST_LOG"
+for arg in "$@"; do printf "\t%s" "$arg" >>"$OMARCHY_CHANNEL_TEST_LOG"; done
+printf "\n" >>"$OMARCHY_CHANNEL_TEST_LOG"
+case "$1" in
+  is-enabled)
+    [[ ${!#} == "greetd.service" && ${OMARCHY_TEST_GREETD_ENABLED:-1} == 1 ]]
+    ;;
+  cat)
+    [[ ${!#} == "sddm.service" && ${OMARCHY_TEST_SDDM_INSTALLED:-1} == 1 ]]
+    ;;
+  enable|disable)
+    exit 0
+    ;;
+  *)
+    exit 1
+    ;;
+esac
+'
+
+write_stub chown '#!/bin/bash
+exit 0
+'
+
+setup_rollback_root() {
+  rm -rf "$rollback_root" "$package_root/default/splash" "$migration_marker"
+  mkdir -p "$rollback_root/etc/greetd" "$rollback_root/etc/pam.d" "$rollback_root/etc/sddm.conf.d" "$rollback_root/var/lib/sddm" "$(dirname "$migration_marker")"
+  printf 'alice:x:1000:1000::/home/alice:/bin/bash\n' >"$rollback_root/etc/passwd"
+  touch "$migration_marker"
+}
+
+setup_rollback_root
+cat >"$rollback_root/etc/greetd/config.toml" <<'TOML'
+[terminal]
+vt = 1
+text_mode = false
+
+[general]
+service = "omarchy-login"
+
+[default_session]
+command = "/usr/share/omarchy/default/splash/greeter alice"
+user = "greeter"
+
+[initial_session]
+command = "/usr/share/omarchy/default/splash/login-session"
+user = "alice"
+TOML
+cat >"$rollback_root/etc/pam.d/sddm" <<'PAM'
+auth        include     system-login
+-auth       optional    pam_gnome_keyring.so
+-password   optional    pam_gnome_keyring.so
+PAM
+cat >"$rollback_root/etc/pam.d/sddm-autologin" <<'PAM'
+auth        required    pam_faillock.so preauth
+auth        required    pam_permit.so
+PAM
+
+OMARCHY_TEST_SYSTEM_ROOT="$rollback_root" OMARCHY_TEST_GREETD_ENABLED=1 OMARCHY_TEST_SDDM_INSTALLED=1 run_channel stable
+if grep -q $'^pacman\t-S\t--needed\t--noconfirm\tsddm$' "$log_file"; then
+  fail "downgrade does not reinstall sddm when already present" "$(cat "$log_file")"
+fi
+[[ $(cat "$rollback_root/etc/sddm.conf.d/99-omarchy-login.conf") == $'[Users]\nRememberLastUser=true\nRememberLastSession=true' ]] ||
+  fail "downgrade restores SDDM user persistence drop-in" "$(cat "$rollback_root/etc/sddm.conf.d/99-omarchy-login.conf")"
+[[ $(cat "$rollback_root/etc/sddm.conf.d/autologin.conf") == $'[Autologin]\nUser=alice\nSession=omarchy.desktop' ]] ||
+  fail "downgrade carries greetd autologin user back to SDDM" "$(cat "$rollback_root/etc/sddm.conf.d/autologin.conf")"
+[[ $(cat "$rollback_root/var/lib/sddm/state.conf") == $'[Last]\nSession=omarchy.desktop\nUser=alice' ]] ||
+  fail "downgrade restores SDDM last-user state" "$(cat "$rollback_root/var/lib/sddm/state.conf")"
+if grep -q 'pam_gnome_keyring\.so' "$rollback_root/etc/pam.d/sddm"; then
+  fail "downgrade drops pam_gnome_keyring from sddm PAM config" "$(cat "$rollback_root/etc/pam.d/sddm")"
+fi
+grep -q 'pam_faillock\.so authsucc' "$rollback_root/etc/pam.d/sddm-autologin" ||
+  fail "downgrade configures faillock authsucc in sddm-autologin" "$(cat "$rollback_root/etc/pam.d/sddm-autologin")"
+[[ $(grep -E $'^(systemctl\t(enable|disable)|state|update)\t' "$log_file") == $'systemctl\tenable\t--force\tsddm.service\nsystemctl\tdisable\tgreetd.service\nstate\tset\treboot-required\nupdate\t-y\tOMARCHY_PATH='"$package_root" ]] ||
+  fail "downgrade enables SDDM before disabling greetd and marks reboot required before update" "$(cat "$log_file")"
+[[ ! -e $migration_marker ]] || fail "downgrade clears the greetd migration marker for future upgrades"
+pass "downgrading from edge to stable restores SDDM, autologin, PAM state, and migration marker"
+
+setup_rollback_root
+cat >"$rollback_root/etc/greetd/config.toml" <<'TOML'
+[general]
+service = "omarchy-login"
+
+[default_session]
+command = "/usr/share/omarchy/default/splash/greeter alice"
+user = "greeter"
+TOML
+printf '[Autologin]\nUser=stale\n' >"$rollback_root/etc/sddm.conf.d/autologin.conf"
+OMARCHY_TEST_SYSTEM_ROOT="$rollback_root" OMARCHY_TEST_GREETD_ENABLED=1 OMARCHY_TEST_SDDM_INSTALLED=0 run_channel stable
+assert_log_line $'pacman\t-S\t--needed\t--noconfirm\tsddm' "downgrade installs sddm when a fresh edge machine lacks it"
+[[ ! -e $rollback_root/etc/sddm.conf.d/autologin.conf ]] ||
+  fail "downgrade removes stale autologin config when greetd autologin is off" "$(cat "$rollback_root/etc/sddm.conf.d/autologin.conf")"
+[[ $(cat "$rollback_root/var/lib/sddm/state.conf") == $'[Last]\nSession=omarchy.desktop\nUser=alice' ]] ||
+  fail "downgrade still records the greeter user without autologin" "$(cat "$rollback_root/var/lib/sddm/state.conf")"
+[[ ! -e $migration_marker ]] || fail "downgrade clears the greetd migration marker without autologin"
+pass "downgrading without autologin installs missing SDDM and clears stale autologin config"
+
+setup_rollback_root
+touch "$rollback_root/etc/pam.d/omarchy-login"
+mkdir -p "$package_root/default/splash"
+printf '#!/bin/sh\n' >"$package_root/default/splash/greeter"
+chmod +x "$package_root/default/splash/greeter"
+cat >"$rollback_root/etc/greetd/config.toml" <<'TOML'
+[general]
+service = "omarchy-login"
+TOML
+OMARCHY_TEST_SYSTEM_ROOT="$rollback_root" OMARCHY_TEST_GREETD_ENABLED=1 OMARCHY_TEST_SDDM_INSTALLED=1 run_channel rc
+if grep -Eq $'^systemctl\t(enable|disable)\t' "$log_file"; then
+  fail "switching to a channel that ships omarchy-login and greeter keeps greetd" "$(cat "$log_file")"
+fi
+[[ -e $migration_marker ]] || fail "keeping greetd preserves the migration marker"
+pass "channels that keep omarchy-login and greeter leave greetd enabled"
+
+setup_rollback_root
+cat >"$rollback_root/etc/greetd/config.toml" <<'TOML'
+[general]
+service = "greetd"
+
+[default_session]
+command = "tuigreet --cmd Hyprland"
+user = "greeter"
+TOML
+OMARCHY_TEST_SYSTEM_ROOT="$rollback_root" OMARCHY_TEST_GREETD_ENABLED=1 OMARCHY_TEST_SDDM_INSTALLED=1 run_channel stable
+if grep -Eq $'^systemctl\t(enable|disable)\t' "$log_file"; then
+  fail "custom non-Omarchy greetd config is left untouched on downgrade" "$(cat "$log_file")"
+fi
+[[ -e $migration_marker ]] || fail "custom greetd config preserves the migration marker"
+pass "custom user-managed greetd config is left untouched"
+rm -rf "$package_root/default/splash"
