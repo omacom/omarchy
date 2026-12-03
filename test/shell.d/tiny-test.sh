@@ -127,3 +127,14 @@ assert(not o.dictation_installed(), "Tiny has no dictation to bind keys to")
 assert(not dictation_backend_loaded, "Tiny does not load the dictation backend's Hyprland integration")
 LUA
 pass "Tiny's Hyprland config disables shell shortcuts, dictation, animations, Xwayland, and startup hold"
+
+# Tiny runs no notification server, so a notification is dropped quietly
+# instead of failing the command that sent it.
+printf '#!/bin/bash\necho "busctl $*" >>"$LOG"\nexit 1\n' >"$mock_bin/busctl"
+chmod +x "$mock_bin/busctl"
+touch "$test_tmp/run/omarchy-tiny"
+: >"$log"
+LOG=$log XDG_RUNTIME_DIR=$test_tmp/run PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-notification-send" "Animations enabled" ||
+  fail "a notification in Tiny succeeds"
+! grep -q busctl "$log" || fail "a notification in Tiny calls no notification server"
+pass "Tiny drops notifications quietly"
