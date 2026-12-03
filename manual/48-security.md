@@ -42,7 +42,7 @@ Omarchy's standard `linux-omarchy` kernel ships signed with BPF LSM, BTF, and IO
 
 ### Enable Secure Boot
 
-Review the [requirements and tradeoffs](#requirements-and-tradeoffs) before enabling Secure Boot on a supported UEFI machine:
+Review the [requirements and tradeoffs](#requirements-and-tradeoffs) before enabling Secure Boot on a supported x86_64 UEFI machine:
 
 1. Update Omarchy with `omarchy update` and reboot if a kernel update installs. If `omarchy-boot-secure` isn't installed yet on your machine, install it first with `omarchy-pkg-add omarchy-boot-secure`. Then check readiness:
 
@@ -97,7 +97,7 @@ Fortnite and Easy Anti-Cheat Linux v2 require an x86_64 machine. Once `sudo omar
 
 Omarchy Secure Boot requires the following hardware and software setup:
 
-- **Supported hardware:** You need UEFI firmware with **TPM 2.0** and **hardware IOMMU** (`Intel VT-d`, `AMD-Vi`, or ARM SMMU) enabled. Legacy BIOS, Intel, T2, and Apple Silicon Macs, Steam Deck, and HP ZBook Ultra G3a 16 aren't supported. Fortnite and Easy Anti-Cheat Linux v2 require x86_64.
+- **Supported hardware:** You need x86_64 UEFI firmware with **TPM 2.0** and **hardware IOMMU** (`Intel VT-d` or `AMD-Vi`) enabled. Legacy BIOS, Intel and T2 Macs, Steam Deck, and HP ZBook Ultra G3a 16 aren't supported.
 - **`systemd-boot` bootloader:** Run `omarchy-boot-backend` and confirm it prints `systemd-boot`. If it prints `limine` and _Update > Secure Bootloader_ is available, use that option (`omarchy-update-secure-bootloader`), complete the two reboots, and confirm `Switch: active` with `omarchy-boot-switch status`. You need an active systemd-boot installation to continue. Switching removes Limine snapshots and can drop non-Omarchy entries from the boot menu.
 - **No active DKMS modules:** Under `lockdown=integrity`, unsigned DKMS modules (including `xpadneo-dkms` for Bluetooth Xbox controllers) can't load. Remove any `*-dkms` packages (run `omarchy remove gaming xbox-controllers` for `xpadneo-dkms`) and any leftover directories under `/var/lib/dkms`, or switch to Omarchy's prebuilt signed packages (`linux-omarchy-nvidia-open`, `linux-omarchy-nvidia-580xx`, `linux-omarchy-ipu7`, `linux-omarchy-v4l2loopback`, `linux-omarchy-openrazer`).
 - **UEFI Setup Mode access:** Your firmware must let you clear Secure Boot keys into Setup Mode unless you manage keys with `sbctl` in User Mode. Laptops whose firmware hides Secure Boot key management (such as many Razer Blade models) can't enroll custom CAs until Omarchy ships a Microsoft-signed shim.
@@ -158,7 +158,7 @@ The following table maps common Secure Boot issues to their fixes:
 | `sbctl enroll-keys failed` with an immutable EFI variable | If you meant to enroll in Setup Mode, check that you [cleared all Secure Boot keys](#enter-uefi-setup-mode-by-vendor). Clearing only the platform key can leave the other variables immutable. Then retry `sudo omarchy-boot-secure enable`. |
 | `SecureBoot=0` after reboot | Open UEFI settings and enable **Secure Boot**. On ASUS boards, set **OS Type** to **Windows UEFI Mode**. Save, reboot, and re-run `sudo omarchy-boot-secure status`. |
 | Preflight or status reports missing TPM 2.0 or an inactive SHA-256 PCR bank | Enable **TPM 2.0** (`Intel PTT` or `AMD fTPM`) in UEFI settings and enable the **SHA-256 PCR bank** if your firmware exposes bank selection. Save, reboot, and repeat the check that reported the error. |
-| Preflight or status reports unavailable IOMMU, or status reports `iommu.passthrough=0 missing or overridden` | If the IOMMU is disabled, enable hardware IOMMU (**Intel VT-d**, **AMD-Vi**, or ARM SMMU) in UEFI settings. If status says `iommu.passthrough=0 missing or overridden`, remove any manual `iommu=pt` or `iommu.passthrough=1` parameter from `/etc/kernel/cmdline` or `/etc/cmdline.d/` and run `sudo omarchy-boot-rebuild`. Reboot and repeat the check that reported the error. |
+| Preflight or status reports unavailable IOMMU, or status reports `iommu.passthrough=0 missing or overridden` | If the IOMMU is disabled, enable **Intel VT-d** or **AMD-Vi** in UEFI settings. If status says `iommu.passthrough=0 missing or overridden`, remove any manual `iommu=pt` or `iommu.passthrough=1` parameter from `/etc/kernel/cmdline` or `/etc/cmdline.d/` and run `sudo omarchy-boot-rebuild`. Reboot and repeat the check that reported the error. |
 | `Stored kernel image has an extra signature` or `Signed systemd-boot loader has an extra signature` | Untrack the reported path with `sudo sbctl remove-file FILE_PATH`, reinstall `linux-omarchy` or `systemd-boot-omarchy-signed`, run `sudo omarchy-boot-rebuild`, and retry. |
 | `Omarchy Secure Boot is enabled` during factory reset or old snapshot restore | Turn **Secure Boot** off in UEFI settings and run `sudo omarchy-boot-secure disable` first. |
 
