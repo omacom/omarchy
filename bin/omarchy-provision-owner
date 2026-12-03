@@ -820,7 +820,6 @@ user_groups() {
       [[ $group == "docker" ]] && continue
       if [[ $group == "input" ]] &&
         ! pacman -Qq xpadneo-dkms &>/dev/null &&
-        ! pacman -Qq xpadneo &>/dev/null &&
         ! pacman -Qq ydotool &>/dev/null; then
         continue
       fi
