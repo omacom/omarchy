@@ -1,48 +1,48 @@
 # Navigasi
 
-Semua hal di Omarchy terjadi lewat keyboard — _SEMUA!_ Saat sistem pertama kali menyala, kamu benar-benar tidak bisa melakukan apa pun hanya dengan mouse. Tapi kamu bisa menekan `Super + Space` untuk memunculkan Menu Omarchy dan dari sini kamu bisa melakukan hampir segalanya.
+Semuanya di Omarchy terjadi lewat keyboard — _SEMUANYA!_ Saat sistem pertama kali menyala, Anda benar-benar tidak bisa melakukan apa pun hanya dengan mouse. Namun Anda bisa menekan `Super + Space` untuk memunculkan Menu Omarchy dan dari sini Anda bisa melakukan hampir semuanya.
 
-Tapi menu Omarchy bahkan tidak dimaksudkan menjadi cara utama mengoperasikan sistem sebagian besar waktu. Kita bisa lebih cepat dari itu! Semua aplikasi terpenting terikat langsung ke hotkey masing-masing. Kamu membuka terminal dengan `Super + Return` dan browser dengan `Super + Shift + Return`. Coba lakukan satu demi satu, dan kamu akan melihat keajaiban tiling Hyprland beraksi:
+Namun menu Omarchy bahkan tidak dimaksudkan sebagai cara utama untuk mengoperasikan sistem hampir sepanjang waktu. Kita bisa lebih cepat dari itu! Semua aplikasi yang paling penting terikat langsung ke hotkey individual. Anda memulai terminal dengan `Super + Return` dan browser dengan `Super + Shift + Return`. Coba lakukan satu demi satu, dan Anda akan melihat keajaiban tiling Hyprland beraksi:
 
  ![navigation-browser-terminal](images/navigation-browser-terminal.webp)
 
-Kemudian kamu bisa menekan `Super + J` untuk menumpuknya satu di atas yang lain alih-alih berdampingan:
+Lalu Anda bisa menekan `Super + J` untuk menumpuknya satu di atas yang lain, bukan bersebelahan:
 
  ![navigation-stacked](images/navigation-stacked.webp)
 
-Tekan `Super + J` lagi untuk mengembalikannya ke posisi berdampingan. Lalu coba `Super + Shift + Arrow Right` saat berada di browser untuk menukar jendela.
+Tekan `Super + J` lagi untuk mengembalikannya ke posisi bersebelahan. Lalu coba `Super + Shift + Arrow Right` saat berada di browser untuk menukar jendelanya.
 
-Sekarang coba `Super + Shift + T` untuk membuka monitor Activity. Itu akan muncul sebagai jendela melayang. Kamu bisa menjadikannya tiling menggunakan `Super + T` (dan tekan itu lagi untuk menjadikannya melayang lagi). Sekarang tekan `Super + Shift + F` untuk membuka pengelola file. Kamu akan mendapatkan susunan empat arah yang rapi:
+Sekarang coba `Super + Shift + T` untuk memulai monitor Activity. Itu akan muncul sebagai jendela melayang, dengan titlebar untuk menyeretnya serta tombol untuk meminimalkan, memaksimalkan, men-tiling, dan menutupnya. Setiap jendela melayang mendapatkannya, di mana pun jendela itu berada. Anda bisa men-tiling-nya menggunakan tombol tile-nya atau `Super + T` (dan tekan lagi untuk membuatnya melayang lagi, karena jendela yang di-tiling tidak memiliki titlebar). Sekarang tekan `Super + Shift + F` untuk membuka file manager. Anda akan memiliki susunan empat arah yang rapi:
 
  ![navigation-fourway-tiling](images/navigation-fourway-tiling.webp)
 
-Kamu bernavigasi ke jendela yang ingin kamu aktifkan dengan `Super + Arrow`. Ini akan memindahkan fokus dan menggerakkan kursor ke tengah aplikasi baru. Di tepi sebuah layar, ini berlanjut ke monitor di sisi tersebut.
+Anda bernavigasi di antara jendela yang ingin Anda aktifkan dengan `Super + Arrow`. Ini akan mengalihkan fokus dan memindahkan kursor ke tengah aplikasi baru. Di tepi layar, ini berlanjut ke monitor di sisi tersebut.
 
-Jika kamu menekan `Super + Shift + 2`, kamu akan memindahkan aplikasi yang sedang difokuskan ke workspace kedua. `Super + Shift + 1` memindahkannya kembali. (Dan `Super + Shift + Alt + 2` akan memindahkan aplikasi yang sedang difokuskan ke workspace kedua tanpa beralih ke sana).
+Jika Anda menekan `Super + Shift + 2`, Anda akan memindahkan aplikasi yang sedang terfokus ke workspace kedua. `Super + Shift + 1` memindahkannya kembali. (Dan `Super + Shift + Alt + 2` akan memindahkan aplikasi yang sedang terfokus ke workspace kedua tanpa beralih ke sana).
 
-Dengan lebih dari satu monitor, setiap monitor memiliki workspace 1 sampai 10 sendiri. `Super + 2` pergi ke workspace kedua dari monitor tempat kamu berada, dan bilah atas setiap monitor menampilkan workspace-nya sendiri dan workspace yang sedang ditampilkannya. `Super + Tab` berputar melalui workspace di monitor tempat kamu berada. `Super + Shift + Ctrl + Arrows` memindahkan jendela tempat kamu berada ke monitor ke arah tersebut, ke workspace yang sedang ditampilkannya, dan `Super + Shift + Alt + Arrows` memindahkan workspace tempat kamu berada ke monitor ke arah tersebut, di mana workspace itu mengambil nomor yang sama jika kosong. Sebuah monitor mempertahankan workspace-nya saat kamu mencabutnya: workspace-workspace itu bergabung dengan workspace milik layar lain, diberi nomor setelah nomor yang sudah dimilikinya, dan kembali dengan nomor lamanya saat monitor kembali.
+Dengan lebih dari satu monitor, setiap monitor memiliki workspace 1 sampai 10 sendiri. `Super + 2` menuju ke workspace kedua dari monitor tempat Anda berada, dan bar atas setiap monitor menampilkan workspace-nya sendiri serta workspace yang sedang ditampilkannya. `Super + Tab` berputar melalui workspace di monitor tempat Anda berada. `Super + Shift + Ctrl + Arrows` memindahkan jendela tempat Anda berada ke monitor ke arah tersebut, ke workspace yang sedang ditampilkannya, dan `Super + Shift + Alt + Arrows` memindahkan workspace tempat Anda berada ke monitor ke arah tersebut, di mana workspace itu mengambil nomor yang sama jika nomor tersebut kosong. Sebuah monitor tetap menyimpan workspace-nya saat Anda mencabutnya: workspace-workspace itu bergabung ke layar lain, diberi nomor setelah workspace yang sudah dimilikinya, dan kembali dengan nomor lamanya saat monitor tersebut kembali.
 
-Jika kamu menahan `Super` dan menggunakan mouse untuk mengklik sebuah jendela, kamu bisa mengatur ulang posisinya. Jika kamu menahan `Super` dan menggunakan tombol kanan mouse, kamu bisa mengubah ukuran jendela dengan bebas.
+Jika Anda menahan `Super` dan menggunakan mouse untuk mengklik sebuah jendela, Anda akan bisa mengatur ulang letaknya. Jika Anda menahan `Super` dan menggunakan tombol kanan pada mouse, Anda bisa mengubah ukuran jendela dengan bebas.
 
-Kamu menutup jendela dengan `Super + W` atau `Super + Q` (dan menutup semua jendela dengan `Ctrl + Alt + Delete`).
+Anda menutup jendela dengan `Super + W` atau `Super + Q` (dan menutup semua jendela dengan `Ctrl + Alt + Delete`).
 
-Kamu juga bisa masuk layar penuh dengan `Super + F` atau bahkan hanya selebar layar penuh (dengan tetap mempertahankan bilah atas) dengan `Super + Alt + F` atau layar penuh di dalam sebuah jendela dengan `Super + Ctrl + F` (bagus untuk YouTube!).
+Anda juga bisa masuk ke layar penuh dengan `Super + F` atau bahkan hanya selebar layar penuh (dengan bar atas tetap terlihat) dengan `Super + Alt + F` atau layar penuh di dalam sebuah jendela dengan `Super + Ctrl + F` (bagus untuk YouTube!).
 
-### Dwindle vs tata letak scrolling
+### Tata letak dwindle vs scrolling
 
-Tata letak default Omarchy disebut dwindle. Tata letak ini membuat semua jendela yang kamu buka di satu workspace tetap terlihat setiap saat, bahkan jika harus mengecilkannya.
+Tata letak default Omarchy disebut dwindle. Tata letak ini membuat semua jendela yang Anda buka di satu workspace tetap terlihat setiap saat, bahkan jika harus memperkecilnya.
 
  ![navigation-dwindle-layout](images/navigation-dwindle-layout.webp)
 
-Tapi kamu juga bisa memilih mengubah sebuah workspace menjadi tata letak scrolling di mana jendela-jendela berjajar berdampingan, melampaui tepi layar yang terlihat. Kamu mengubah satu workspace menjadi tata letak ini melalui `Super + L`.
+Namun Anda juga bisa memilih untuk mengubah sebuah workspace menjadi tata letak scrolling, di mana jendela berjajar bersebelahan, melampaui tepi layar yang terlihat. Atau Anda bisa membuatnya melayang, di mana jendela bebas tumpang-tindih dan Anda menempatkannya sendiri.
 
-Menekan `Super + L` lagi mengubah workspace menjadi melayang, di mana jendela-jendela tumpang tindih dengan bebas dan kamu menempatkannya sendiri, dan penekanan ketiga mengembalikannya ke dwindle. `Super + Alt + L` melewatinya ke arah sebaliknya. Sebuah jendela yang memang melayang — jendela yang kamu keluarkan dengan `Super + T`, atau aplikasi yang selalu terbuka melayang — tetap melayang saat workspace kembali ke tiling. Bilah atas menandai workspace tempat kamu berada dengan tata letaknya: persegi untuk dwindle, lingkaran untuk scrolling, dan segitiga untuk melayang. Mengklik tanda itu juga mengganti tata letak secara berurutan.
+Menekan `Super + L` mengubah satu workspace menjadi melayang, menekannya lagi mengubahnya menjadi scrolling, dan tekanan ketiga mengembalikannya ke dwindle. `Super + Alt + L` melewatinya ke arah sebaliknya. Jendela yang memang melayang — jendela yang Anda keluarkan dengan `Super + T`, atau aplikasi yang selalu terbuka melayang — tetap melayang saat workspace kembali ke tiling. Bar atas menandai workspace tempat Anda berada dengan tata letaknya: persegi untuk dwindle, segitiga untuk melayang, dan lingkaran untuk scrolling. Mengklik tanda itu juga mengganti tata letaknya secara bergilir, begitu pula tombol display pada laptop yang memilikinya.
 
  ![navigation-scrolling-layout](images/navigation-scrolling-layout.webp)
 
-Pilihannya per workspace, dan tetap tersimpan. Jadi kamu bisa mempertahankan workspace 1 di dwindle untuk browsing dan workspace 2 di scrolling untuk coding, dan keduanya akan kembali seperti itu setelah restart.
+Pilihan ini berlaku per workspace, dan tetap dipertahankan. Jadi Anda bisa mempertahankan workspace 1 pada dwindle untuk browsing dan workspace 2 pada scrolling untuk kode, dan keduanya akan kembali seperti itu setelah restart.
 
-Jika kamu ingin menggunakan tata letak scrolling sebagai default, kamu bisa mengaturnya di `~/.config/hypr/looknfeel.lua`:
+Jika Anda ingin menggunakan tata letak scrolling sebagai default, Anda bisa mengaturnya di `~/.config/hypr/looknfeel.lua`:
 
 ```lua
 hl.config({
@@ -54,38 +54,38 @@ hl.config({
 
 ### Workspace melayang
 
-Workspace melayang bekerja seperti desktop tradisional: jendela-jendela tumpang tindih, dan kamu memindahkan serta mengatur ukurannya sendiri. Setiap jendela mendapatkan titlebar dengan warna tema kamu, dengan tombol untuk meminimalkan, memaksimalkan, dan menutup. `Super + M` juga meminimalkan jendela yang difokuskan. Jendela yang diminimalkan menunggu di dock; klik aplikasinya untuk membawanya kembali. Klik sebuah jendela untuk membawanya ke depan. Ubah ukurannya dari tepi atau sudut mana pun. Klik dua kali titlebar untuk memaksimalkan jendela sambil tetap menampilkan bilah atas, dan klik dua kali lagi untuk mendapatkan kembali ukuran lamanya.
+Workspace melayang bekerja seperti desktop tradisional: jendela tumpang-tindih, dan Anda memindahkan serta mengubah ukurannya sendiri. Setiap jendela mendapatkan titlebar dengan warna tema Anda, dengan tombol untuk meminimalkan, memaksimalkan, men-tiling, dan menutup. `Super + M` juga meminimalkan jendela yang terfokus. Jendela yang diminimalkan menunggu di dock; klik aplikasinya untuk membawanya kembali. Klik sebuah jendela untuk membawanya ke depan. Ubah ukurannya dari tepi atau sudut mana pun. Klik dua kali sebuah titlebar untuk memaksimalkan jendela sambil tetap menjaga bar atas tetap terlihat, dan klik dua kali lagi untuk mendapatkan kembali ukuran lamanya. Chrome dan browser berbasis Chromium lainnya, Disks dan Document Viewer melewati titlebar dan menggunakan header mereka sendiri sebagai gantinya; `Super + Alt + F` memaksimalkannya, dan `Super + M` meminimalkannya.
 
-Workspace melayang juga menampilkan dock, dengan aplikasi yang kamu sematkan, semua yang sedang berjalan, dan grid semua aplikasi di balik tombol aplikasi, yang juga dibuka oleh `Super + Alt + Space` dan _Apps_ di menu Omarchy. Klik kanan sebuah aplikasi di grid, atau tekan `Delete`, untuk mencopot pemasangannya. Klik sebuah aplikasi untuk membukanya, atau untuk membawa jendelanya ke depan; klik lagi untuk berputar melalui jendela-jendelanya. Klik tengah membuka jendela baru. Seret ikon di sepanjang dock untuk memindahkannya; menyeret aplikasi yang sedang berjalan ke antara yang lain akan mempertahankannya di sana. Klik kanan untuk mempertahankan aplikasi di dock, mengeluarkannya, atau menutupnya. Dock menyingkir dari jendela layar penuh. Klik kanan tombol aplikasi untuk memindahkan dock ke tepi lain atau membuatnya bersembunyi sampai pointer mencapai tepinya. Posisinya juga ada di bawah _Appearance > Dock > Dock Position_, dan `omarchy dock position left` serta `omarchy dock autohide on` mengatur keduanya dari terminal. Aplikasi yang kamu pertahankan di dock tampil pudar saat tidak berjalan.
+Setiap workspace memiliki dock, dengan aplikasi yang Anda sematkan, semua yang sedang berjalan, dan grid berisi setiap aplikasi di balik tombol apps, yang juga dibuka oleh `Super + Alt + Space` dan _Apps_ di menu Omarchy. Klik kanan sebuah aplikasi di grid, atau tekan `Delete`, untuk menghapus instalasinya. Klik sebuah aplikasi untuk membukanya, atau untuk membawa jendelanya ke depan; klik lagi untuk berputar melalui jendela-jendelanya. Files hanya membawa kembali jendela dari workspace tempat Anda berada dan selain itu membuka jendela baru, dan Terminal dan Agent selalu memulai yang lain, meskipun jendela yang diminimalkan akan kembali lebih dulu. Klik tengah membuka jendela baru. Seret sebuah ikon di sepanjang dock untuk memindahkannya; menyeret aplikasi yang sedang berjalan di antara aplikasi lainnya akan mempertahankannya di sana. Klik kanan untuk mempertahankan sebuah aplikasi di dock, mengeluarkannya, atau menutupnya. Dock tetap muncul selama workspace kosong, dan begitu workspace memiliki jendela, dock bersembunyi sampai pointer mencapai tepinya. Jendela layar penuh menyembunyikannya sepenuhnya. Seret tombol apps ke arah tepi layar lain untuk memindahkan dock ke sana. Klik kanan tombol itu untuk _Position_, untuk memilih tepi, _Layout_, untuk mengatur tata letak default sebagaimana dilakukan _Appearance > Workspace Layout_, dan _Visibility_, untuk membuat dock selalu muncul, membuat aplikasi pertama menyembunyikannya, atau membuatnya selalu tersembunyi. `omarchy dock visibility always` mengaturnya dari terminal. Ikon-ikon berdiri tanpa latar pada workspace kosong, dan pada rak kaca yang mengaburkan apa pun di belakangnya begitu workspace memiliki jendela; _Background_ di menu yang sama membuat ikon-ikon selalu _Glassy_ atau _Clear_ sebagai gantinya, sebagaimana dilakukan _Appearance > Dock > Dock Background_ dan `omarchy dock background glassy`. Posisinya juga berada di bawah _Appearance > Dock > Dock Position_, dan `omarchy dock position left` mengaturnya dari terminal. Aplikasi yang Anda pertahankan di dock akan tampak pudar selama tidak berjalan. Untuk mematikan dock, gunakan _Appearance > Dock > Dock Visibility > Disable Dock_ atau `omarchy dock visibility off`.
 
-Workspace baru, dan workspace mana pun yang belum kamu beri tata letak sendiri dengan `Super + L`, menggunakan tata letak default. Mengubah default akan mengatur ulang setiap workspace tanpa jendela ke tata letak tersebut, sementara workspace yang memiliki jendela tetap mempertahankan tata letak yang dimilikinya. Jendela yang diminimalkan ke dock tetap dihitung sebagai jendela di workspace yang ditinggalkannya. Pilih di bawah _Appearance > Workspace Layout_: Tiling, Scrolling, atau Floating. `omarchy-hyprland-workspace-layout-default scrolling` mengaturnya dari terminal.
+Workspace baru, dan workspace mana pun yang belum Anda beri tata letaknya sendiri dengan `Super + L`, menggunakan tata letak default. Mengubah default akan mengatur ulang setiap workspace tanpa jendela ke tata letak tersebut, sedangkan workspace yang memiliki jendela tetap mempertahankan tata letak yang dimilikinya. Jendela yang diminimalkan ke dock tetap dihitung sebagai jendela pada workspace yang ditinggalkannya. Pilih tata letak itu di bawah _Appearance > Workspace Layout_: Tiling, Floating, atau Scrolling. `omarchy hyprland workspace layout default scrolling` mengaturnya dari terminal.
 
 ### Mengelompokkan jendela
 
-Jendela bisa dikelompokkan menggunakan `Super + G`. Begitu kamu berada dalam sebuah grup, setiap jendela yang kamu buka saat grup itu aktif akan menjadi milik grup tersebut. Kamu bisa berpindah di antara jendela-jendela yang dikelompokkan ini menggunakan `Super + Ctrl + Arrow Left/Right` atau `Super + Alt + 1/2/3/4` untuk pergi langsung ke jendela yang dikelompokkan secara berurutan.
+Jendela bisa dikelompokkan menggunakan `Super + G`. Begitu Anda berada di dalam sebuah grup, setiap jendela yang Anda mulai selama grup itu aktif akan menjadi bagian dari grup tersebut. Anda bisa berpindah di antara jendela-jendela yang dikelompokkan ini menggunakan `Super + Ctrl + Arrow Left/Right` atau `Super + Alt + 1/2/3/4` untuk langsung menuju ke jendela yang dikelompokkan secara berurutan.
 
-Kamu bisa memindahkan jendela keluar dari pengelompokan dengan `Super + Alt + G` atau membongkar seluruh grup dengan menekan `Super + G` lagi. Terakhir, kamu bisa memindahkan jendela di luar grup ke dalamnya dengan `Super + Alt + Arrows`.
+Anda bisa memindahkan sebuah jendela keluar dari pengelompokan dengan `Super + Alt + G` atau membongkar seluruh grup dengan menekan `Super + G` lagi. Terakhir, Anda bisa memindahkan jendela di luar grup ke dalamnya dengan `Super + Alt + Arrows`.
 
 ### Mengeluarkan jendela
 
-Kamu bisa mengeluarkan sebuah jendela dari alokasi workspace-nya dengan `Super + O`. Itu akan menyematkannya sebagai jendela melayang yang mengikutimu ke workspace mana pun yang kamu tuju. Bagus untuk pemutar video dan sejenisnya.
+Anda bisa mengeluarkan sebuah jendela dari alokasi workspace-nya dengan `Super + O`. Itu akan menyematkannya sebagai jendela melayang yang mengikuti Anda ke workspace mana pun yang Anda tuju. Bagus untuk pemutar video dan semacamnya.
 
  ![navigation-popped-window](images/navigation-popped-window.webp)
 
 ### Workspace scratchpad
 
-Ada workspace scratchpad khusus berukuran penuh yang menutupi workspace apa pun yang sedang kamu gunakan. Kamu mengakses apa yang ada di sana menggunakan `Super + S`, dan kamu menempatkan jendela di sana menggunakan `Super + Alt + S`.
+Ada workspace scratchpad khusus berukuran penuh yang melapisi workspace apa pun yang sedang Anda gunakan. Anda mengakses apa yang ada di dalamnya menggunakan `Super + S`, dan Anda menempatkan jendela di sana menggunakan `Super + Alt + S`.
 
-Ini bekerja dengan baik untuk kontrol atau terminal yang ingin kamu gunakan dengan cepat tanpa meninggalkan workspace saat ini.
+Ini bekerja dengan baik untuk kontrol atau terminal yang ingin Anda gunakan dengan cepat tanpa meninggalkan workspace saat ini.
 
 ### Konsol Quake
 
-Terakhir, ada konsol Quake setengah tinggi yang muncul turun menutupi workspace apa pun yang sedang kamu gunakan. Aktif/nonaktifkan dengan `Super + Grave`, dan tempatkan jendela di sana menggunakan `Super + Shift + Grave`.
+Terakhir, ada konsol Quake setengah tinggi yang turun menutupi workspace apa pun yang sedang Anda gunakan. Aktif/nonaktifkan dengan `Super + the key above Tab` (grave pada layout US), dan tempatkan sebuah jendela di sana menggunakan `Super + Shift + the key above Tab`.
 
-Konsol ini terbuka dengan agent default kamu siap digunakan. Saat konsol hanya berisi satu jendela, konsol muncul turun sebagai panel di tengah alih-alih membentang selebar layar. Taruh aplikasi kedua di sana dan konsol kembali selebar penuh, sehingga keduanya punya ruang untuk berdampingan.
+Pertama kali dibuka, konsol ini memulai agent default Anda, atau meminta Anda memilih satu jika Anda belum memilihnya. Selama konsol hanya berisi satu jendela, konsol ini turun sebagai panel di tengah, bukan membentang selebar layar. Taruh aplikasi kedua di dalamnya dan konsol ini kembali ke lebar penuh, sehingga keduanya memiliki ruang untuk duduk bersebelahan.
 
-Untuk memindahkan jendela keluar dari scratchpad atau konsol, kirim langsung ke workspace lain dengan sesuatu seperti `Super + Shift + 1`.
+Untuk memindahkan jendela keluar dari scratchpad atau konsol, kirim jendela itu langsung ke workspace lain dengan sesuatu seperti `Super + Shift + 1`.
 
 ### Perlu sedikit membiasakan diri!
 
-Butuh sedikit waktu untuk terbiasa menavigasi desktop kamu seperti ini, tapi begitu terbiasa, akan sulit untuk kembali ke pengalaman desktop tradisional yang digerakkan mouse!
+Butuh sedikit waktu untuk membiasakan diri bernavigasi di desktop Anda seperti ini, tetapi begitu Anda terbiasa, akan sulit untuk kembali ke pengalaman desktop tradisional yang digerakkan mouse!
