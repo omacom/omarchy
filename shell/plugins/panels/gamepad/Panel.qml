@@ -112,7 +112,7 @@ BarWidget {
   function launchBigPicture() {
     root.close()
     if (root.bar && typeof root.bar.run === "function") {
-      root.bar.run("uwsm-app -- steam -bigpicture")
+      root.bar.run("uwsm-app -- gtk-launch steam steam://open/bigpicture")
     }
   }
 
