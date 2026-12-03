@@ -10,6 +10,14 @@ Rather than reading a long password out loud, run _Setup > Network > QR Code_ wh
 
 If you actually need the password itself, `omarchy network password <interface>` prints it.
 
+## Host a Wi-Fi hotspot
+
+Open the network panel and select the gear beside the hotspot switch. In the terminal form, choose a network name, WPA2 passphrase, band and visibility. Pick _Automatic_ to let NetworkManager choose the band when the adapter supports both. If you hide the network name, clients need to enter it manually. Leave the passphrase blank when editing to keep the one you already set.
+
+The setup shows the hotspot adapter, IPv4 subnet and upstream adapter before asking for sudo. Approval adds persistent UFW rules for DHCP, DNS and forwarding from the hotspot subnet through that uplink. To remove those rules, turn off the hotspot and choose _Revoke hotspot firewall access_ from the gear menu.
+
+The hotspot needs an uplink on a separate adapter, such as Ethernet or USB tethering. If you change the uplink, use the gear to approve the new one. The Wi-Fi adapter and local wireless regulations determine whether it can host on 5 GHz.
+
 ## DNS
 
 Omarchy uses whatever DNS your network hands out over DHCP. You can override that for the whole machine under _Setup > Network > DNS_, where Cloudflare and Google are one click away. Pick _Custom_ to type in your own servers.

@@ -1,0 +1,114 @@
+#!/bin/bash
+
+set -euo pipefail
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+python - "$ROOT/bin/omarchy-network-hotspot" <<'PY'
+import json
+import runpy
+import subprocess
+import sys
+from unittest.mock import Mock, patch
+
+helper = runpy.run_path(sys.argv[1])
+NM, run = helper["NM"], helper["run"]
+error = helper["HotspotError"]
+iface = "wlan-test"
+data = dict(ssid=" Café:42 ", password=" x$ ' :! ", band="bg", uplink="eth-test")
+key = helper["profile_uuid"](iface)
+client = Mock()
+device = Mock(spec=NM.DeviceWifi)
+client.get_device_by_iface.return_value = device
+device.get_capabilities.return_value = NM.DeviceWifiCapabilities.AP
+device.get_active_connection.return_value = None
+device.get_iface.return_value = iface
+client.get_connection_by_uuid.return_value = None
+
+assert run(client, "status", iface, {})["exists"] is False
+for changes in (dict(ssid="🙂"*9), dict(password="short"), dict(band="usb")):
+    try:
+        run(client, "save", iface, data | changes)
+    except error:
+        pass
+    else:
+        raise AssertionError(changes.keys())
+client.get_dbus_connection.assert_not_called()
+
+run(client, "save", iface, data)
+call = client.get_dbus_connection().call_sync.call_args.args
+assert call[3] == "AddConnection"
+settings, = call[4].unpack()
+assert settings["connection"]["autoconnect"] is False
+assert settings["connection"]["permissions"]
+assert settings["802-11-wireless"]["mode"] == "ap"
+assert bytes(settings["802-11-wireless"]["ssid"]).decode() == data["ssid"]
+assert settings["802-11-wireless-security"]["psk"] == data["password"]
+assert settings["ipv4"]["method"] == "shared"
+assert settings["ipv4"]["address-data"] == [{"address": "10.42.77.1", "prefix": 24}]
+
+profile = helper["configure"](None, iface, data)
+client.get_connection_by_uuid.return_value = profile
+assert run(client, "status", iface, {}) == dict(interface=iface, active=False, exists=True, ssid=data["ssid"], band="bg", bands=["auto", "bg", "a"], hidden=False)
+assert data["password"] not in json.dumps(run(client, "status", iface, {}))
+device.get_active_connection.return_value = Mock()
+with patch("subprocess.run") as nmcli, patch.dict(run.__globals__, uplink_for=lambda _: "eth-test"):
+    run(client, "stop", iface, {})
+    nmcli.assert_not_called()
+    device.get_active_connection.return_value.get_uuid.return_value = "old-profile"
+    run(client, "start", iface, {})
+    assert nmcli.call_args.args[0] == ["nmcli", "--wait", "30", "connection", "up", "uuid", key, "ifname", iface]
+    active = device.get_active_connection.return_value
+    active.get_uuid.return_value = key
+    active.get_path.return_value = "/active/17"
+    run(client, "stop", iface, {})
+    assert nmcli.call_args.args[0][-2:] == ["apath", "/active/17"]
+
+device.get_active_connection.return_value = None
+with patch.object(NM.Client, "new", return_value=client), patch("subprocess.run") as nmcli:
+    nmcli.side_effect = [subprocess.CalledProcessError(1, "nmcli"), None]
+    try:
+        helper["activate"](key, iface, "old-profile")
+    except subprocess.CalledProcessError:
+        assert nmcli.call_args.args[0][-4:] == ["uuid", "old-profile", "ifname", iface]
+    else:
+        raise AssertionError("hotspot activation failure was hidden")
+
+device.get_capabilities.return_value |= NM.DeviceWifiCapabilities.FREQ_VALID | NM.DeviceWifiCapabilities.FREQ_2GHZ
+assert run(client, "status", iface, {})["bands"] == ["bg"]
+device.get_capabilities.return_value = NM.DeviceWifiCapabilities.AP
+profile.commit_changes = Mock()
+profile.get_secrets = Mock(return_value=call[4].get_child_value(0))
+run(client, "save", iface, dict(ssid="Updated", band="a", password=""))
+profile.commit_changes.assert_called_once_with(True, None)
+assert profile.get_setting_wireless_security().props.psk == data["password"]
+assert profile.get_setting_wireless().props.band == "a"
+run(client, "save", iface, dict(ssid="Updated", band="auto", password="", hidden=True))
+state = run(client, "status", iface, {})
+assert state["band"] == "auto" and state["hidden"]
+
+rules = helper["firewall_rules"](iface, "eth-test")
+assert len(rules) == 4
+assert ["out", "on", "eth-test"] == rules[-1][5:8]
+assert rules[-1][-1] == "10.42.77.0/24"
+
+with patch.dict(run.__globals__, ufw=Mock(return_value="")):
+    ufw = run.__globals__["ufw"]
+    save = Mock(side_effect=error("failed"))
+    try:
+        helper["update_firewall"](rules, "omarchy-hotspot-test", save)
+    except error:
+        assert ufw.call_args_list[-4].args[:4] == ("--force", "route", "delete", "allow")
+        assert ufw.call_args_list[-1].args[:3] == ("--force", "delete", "allow")
+    else:
+        raise AssertionError("failed profile write did not abort firewall setup")
+
+profile.get_setting_by_name("user").set_data(helper["OWNER_KEY"], None)
+for action in ("save", "start", "stop"):
+    try:
+        run(client, action, iface, data)
+    except error as exc:
+        assert str(exc) == "conflict"
+    else:
+        raise AssertionError("UUID collision accepted")
+PY
+pass "hotspot validation, ownership, shared settings, private credentials, updates, and device-specific activation"
