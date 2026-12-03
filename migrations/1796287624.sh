@@ -17,8 +17,8 @@ fi
 
 # A kernel pinned with IgnorePkg never moves in step with the module package, which would then block updates; it stays on DKMS.
 while read -r pattern; do
-  [[ linux-omarchy == $pattern ]] && exit 0
-done < <(pacman-conf IgnorePkg 2>/dev/null || true)
+  case linux-omarchy in $pattern) exit 0 ;; esac
+done < <(LC_ALL=C pacman-conf IgnorePkg 2>/dev/null || true)
 
 installed=$(pacman -Q linux-omarchy | cut -d' ' -f2)
 offered=$(pacman -Si linux-omarchy-xpadneo 2>/dev/null | grep -o -m1 'linux-omarchy=[^ ]*' || true)
