@@ -116,7 +116,7 @@ report_unsecured() {
 # When passwordless login is active, waking from sleep should also stay
 # passwordless: skip locking, still reconcile clamshell state, and release the
 # sleep inhibitor immediately.
-if omarchy-setup-security-passwordless-login --active; then
+if omarchy-security-passwordless-login --active; then
   sync_clamshell
   exit 0
 fi

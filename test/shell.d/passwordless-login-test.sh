@@ -4,7 +4,7 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-SCRIPT="$ROOT/bin/omarchy-setup-security-passwordless-login"
+SCRIPT="$ROOT/bin/omarchy-security-passwordless-login"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -401,7 +401,7 @@ const button = { granted: true, bar: { run: command => launched.push(command) } 
 press(button)
 assertDeepEqual(
   launched,
-  ['omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-passwordless-login --disable'],
+  ['omarchy-launch-floating-terminal-with-presentation omarchy-security-passwordless-login --disable'],
   'active indicator click opens disable flow'
 )
 launched.length = 0

@@ -87,7 +87,7 @@ run omarchy-remove-security-sudoless-docker "wheel input" 0 0
 pass "remove is a no-op when sudoless Docker is already off"
 
 # Setup, enable confirmed then reboot confirmed -> group added, flag set, reboot.
-run omarchy-setup-security-sudoless-docker "wheel input" 0 0
+run omarchy-security-sudoless-docker "wheel input" 0 0
 grep -q -- "-aG docker tester" "$usermod_calls" || fail "setup adds the user to the docker group"
 [[ -f $reboot_flag ]] || fail "setup flags a reboot"
 [[ -f $reboot_called ]] || fail "setup reboots when the prompt is confirmed"

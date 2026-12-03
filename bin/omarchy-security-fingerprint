@@ -15,7 +15,7 @@ if [[ ${1:-} != "--terminal" ]]; then
   if [[ $(omarchy-shell shell summon omarchy.fingerprint 2>/dev/null) == "ok" ]]; then
     exit 0
   elif [[ ! -t 0 ]]; then
-    exec omarchy-launch-floating-terminal-with-presentation "omarchy-setup-security-fingerprint --terminal"
+    exec omarchy-launch-floating-terminal-with-presentation "omarchy-security-fingerprint --terminal"
   fi
 fi
 
