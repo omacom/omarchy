@@ -366,7 +366,8 @@ if cmd[:1] == ["info"] and len(cmd) >= 2:
     if mac == "AA:BB:CC:DD:EE:01":
         print("Device AA:BB:CC:DD:EE:01 (public)")
         print("\tName: AirPods Pro")
-        print("\tAlias: AirPods Pro")
+        alias = read_s("airpods_alias", "AirPods Pro")
+        print(f"\tAlias: {alias}")
         print("\tIcon: audio-headset")
         print("\tPaired: yes")
         print("\tBonded: yes")
@@ -582,6 +583,14 @@ assert json.loads(sys.argv[1])["address"] == "AA:BB:CC:DD:EE:03"
 PY
 pass "bluetooth CLI resolves a Fast Pair beacon's shortened name to the real device"
 
+printf 'JBL Go\n' >"$BT_STATE_DIR/airpods_alias"
+status=0
+err=$(bt_cli info "JBL Go" 2>&1 >/dev/null) || status=$?
+rm "$BT_STATE_DIR/airpods_alias"
+(( status == 1 )) || fail "a different device's exact alias must not take over the beacon's name" "got $status"
+[[ $err == *"multiple Bluetooth devices match 'JBL Go'"* && $err == *"AirPods Pro"* && $err == *"JBL Go 3"* ]] || fail "alias collision reports both real devices" "$err"
+pass "bluetooth CLI keeps exact alias matches ambiguous when a beacon's real device also matches"
+
 status=0
 err=$(bt_cli info "l" 2>&1 >/dev/null) || status=$?
 (( status == 1 )) || fail "partial query matching a real device and an unrelated Fast Pair beacon should remain ambiguous" "got $status"
@@ -629,7 +638,8 @@ assert mod.is_fast_pair_beacon(make_info(connected=True), fe2c) is False
 assert mod.is_fast_pair_beacon(make_info(), fe2c | {a2dp_sink}) is False
 
 def rec(label, beacon):
-    return mod.DeviceRecord(info=make_info(label=label, name=label, alias=label), fast_pair_beacon=beacon)
+    address = "AA:BB:CC:DD:EE:98" if beacon else "AA:BB:CC:DD:EE:99"
+    return mod.DeviceRecord(info=make_info(address=address, label=label, name=label, alias=label), fast_pair_beacon=beacon)
 
 # Word-boundary prefix and exact matches hide the beacon.
 kept = mod._drop_duplicate_fast_pair_beacons([rec("Buds Pro", False), rec("Buds", True)])

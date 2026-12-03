@@ -357,24 +357,28 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
     return record.info if record is not None else None
 
 
-def _drop_duplicate_fast_pair_beacons(records: list[DeviceRecord]) -> list[DeviceRecord]:
-    # A beacon often advertises a shortened local name, which Bluetooth defines
-    # as the start of the full name ("soundcore Liberty 5" for
-    # "soundcore Liberty 5 Pro"), so a prefix of a real device's label counts.
-    non_beacon_labels = [
-        r.info["label"].lower() for r in records if not r.fast_pair_beacon
+def _fast_pair_replacements(records: list[DeviceRecord]) -> dict[str, list[DeviceRecord]]:
+    # A beacon can advertise a shortened version of the real device's name.
+    non_beacons = [
+        (r.info["label"].lower(), r) for r in records if not r.fast_pair_beacon
     ]
+    replacements = {}
+    for record in records:
+        label = record.info["label"].lower()
+        if not record.fast_pair_beacon or not label:
+            continue
+        matches = [
+            device for other, device in non_beacons
+            if other == label or other.startswith(label + " ")
+        ]
+        if matches:
+            replacements[record.info["address"]] = matches
+    return replacements
 
-    def duplicates_real_device(r: DeviceRecord) -> bool:
-        label = r.info["label"].lower()
-        if not label:
-            return False
-        return any(
-            other == label or other.startswith(label + " ")
-            for other in non_beacon_labels
-        )
 
-    return [r for r in records if not (r.fast_pair_beacon and duplicates_real_device(r))]
+def _drop_duplicate_fast_pair_beacons(records: list[DeviceRecord]) -> list[DeviceRecord]:
+    replacements = _fast_pair_replacements(records)
+    return [r for r in records if r.info["address"] not in replacements]
 
 
 def _list_device_records(
@@ -470,14 +474,17 @@ def resolve_device(query: str) -> tuple[dict, bool]:
         )
 
     q = raw.lower()
-    records = _drop_duplicate_fast_pair_beacons(
-        _list_device_records(include_unnamed=True, strict=True)
-    )
-    exact = [
-        r
-        for r in records
-        if r.info["name"].lower() == q or r.info["alias"].lower() == q or r.info["label"].lower() == q
-    ]
+    records = _list_device_records(include_unnamed=True, strict=True)
+    replacements = _fast_pair_replacements(records)
+    exact_addresses = set()
+    # A beacon's exact match belongs to its real device even when the name is shortened.
+    for record in records:
+        info = record.info
+        if q in (info["name"].lower(), info["alias"].lower(), info["label"].lower()):
+            matches = replacements.get(info["address"], (record,))
+            exact_addresses.update(match.info["address"] for match in matches)
+    records = [r for r in records if r.info["address"] not in replacements]
+    exact = [r for r in records if r.info["address"] in exact_addresses]
     if len(exact) == 1:
         return exact[0].info, True
     if len(exact) > 1:
