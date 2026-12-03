@@ -159,17 +159,20 @@ function runOmarchy(cmd, args = [], timeout = 2000) {
   }
 }
 
-function readModelsJson(filePath, subcmd, timeout = 2000) {
-  try { return JSON.parse(fs.readFileSync(filePath, 'utf8')); } catch {}
-  const out = runOmarchy('omarchy-models', [subcmd, '--json'], timeout);
-  try { return out ? JSON.parse(out) : null; } catch { return null; }
+function readLocalModelsStatus({ live = false } = {}) {
+  const fromFile = () => {
+    try { return JSON.parse(fs.readFileSync(LOCAL_STATUS_FILE, 'utf8')); } catch { return null; }
+  };
+  const fromCli = () => {
+    const out = runOmarchy('omarchy-models', ['status', '--json']);
+    try { return out ? JSON.parse(out) : null; } catch { return null; }
+  };
+  return live ? (fromCli() || fromFile()) : (fromFile() || fromCli());
 }
 
-const readLocalModelsStatus = () => readModelsJson(LOCAL_STATUS_FILE, 'status');
-
 function rememberNetworkModels(parsed) {
-  if (parsed) lastNetworkModels = { data: parsed, at: Math.max(Date.now(), Number(parsed.updated_ms) || 0) };
-  return parsed;
+  lastNetworkModels = { data: parsed || null, at: Math.max(Date.now(), Number(parsed?.updated_ms) || 0) };
+  return lastNetworkModels.data;
 }
 
 function readCachedNetworkModels() {
@@ -180,10 +183,6 @@ function readCachedNetworkModels() {
   return file ? { data: file, at: fileAt } : null;
 }
 
-function readNetworkModelsStatusSync() {
-  return readCachedNetworkModels()?.data || rememberNetworkModels(readModelsJson(NETWORK_MODELS_FILE, 'network', 4000));
-}
-
 function fetchNetworkModelsStatus() {
   if (!networkRefreshInFlight) {
     networkRefreshInFlight = new Promise(resolve => {
@@ -191,7 +190,7 @@ function fetchNetworkModelsStatus() {
         if (!err && stdout) {
           try { return resolve(rememberNetworkModels(JSON.parse(stdout))); } catch {}
         }
-        resolve(readCachedNetworkModels()?.data || null);
+        resolve(rememberNetworkModels(readCachedNetworkModels()?.data || null));
       });
     }).finally(() => { networkRefreshInFlight = null; });
   }
@@ -313,9 +312,9 @@ function extractNetworkTextModels(network) {
     });
 }
 
-function readLocalTextModels(network = undefined) {
-  const local = extractLocalTextModels(readLocalModelsStatus());
-  const net = extractNetworkTextModels(network === undefined ? readNetworkModelsStatusSync() : network);
+function readLocalTextModels(network = undefined, status = undefined) {
+  const local = extractLocalTextModels(status === undefined ? readLocalModelsStatus() : status);
+  const net = extractNetworkTextModels(network === undefined ? readCachedNetworkModels()?.data : network);
   return [...local, ...net];
 }
 
@@ -517,7 +516,7 @@ function readDefaultModelForAgent(agent, models) {
     const running = models.find(m => m.running);
     if (running) return running.id;
     const last = readLocalModelsStatus()?.last || '';
-    return matchOrFirst(pinned || last);
+    return matchOrFirst(last);
   }
 
   return matchOrFirst('');
@@ -892,7 +891,7 @@ function buildAgentCommand(agent, prompt, sessionId, model) {
     const args = ['--print', '--mode', 'json'];
     if (sessionId) args.push('--session', sessionId);
     if (agent === 'local') {
-      const target = safeModel || readPinnedLocalModel() || readLocalTextModels()[0]?.id || '';
+      const target = resolveLocalModelTarget(safeModel);
       const out = runOmarchy('omarchy-models', target ? ['overlay', 'pi', target] : ['overlay', 'pi'], 6000);
       const overlay = out ? out.split('\n') : [];
       if (overlay.length !== 3) return null;
@@ -931,15 +930,16 @@ function buildGamePrompt(slug, userPrompt, isFirstTurn, isNewGame) {
 
 function formatToolStatus(name, input) {
   const tool = String(name || '').toLowerCase();
+  const hasWord = re => re.test(tool);
   const filePath = input?.file_path || input?.path || input?.target_file
     || input?.Path || input?.TargetFile || input?.AbsolutePath || input?.file || '';
   const base = filePath ? path.basename(String(filePath)) : '';
   if (tool.includes('read') || tool.includes('view')) return base ? `Reading ${base}` : 'Reading files';
   if (tool.includes('write') || tool.includes('create')) return base ? `Writing ${base}` : 'Writing file';
-  if (tool.includes('edit') || tool.includes('replace') || tool.includes('sed') || tool.includes('patch')) {
+  if (tool.includes('edit') || tool.includes('replace') || hasWord(/(^|[^a-z])(sed|patch)($|[^a-z])/)) {
     return base ? `Editing ${base}` : 'Editing code';
   }
-  if (tool.includes('bash') || tool.includes('command') || tool.includes('shell') || tool.includes('exec')) {
+  if (tool.includes('bash') || tool.includes('command') || tool.includes('shell') || hasWord(/(^|[^a-z])exec($|[^a-z])/)) {
     const cmd = String(input?.command || input?.cmd || input?.CommandLine || '').trim();
     const summary = String(input?.toolSummary || input?.description || '').replace(/\s+/g, ' ').trim();
     if (cmd.includes('look page')) return 'Checking game in browser';
@@ -948,7 +948,7 @@ function formatToolStatus(name, input) {
     if (summary) return summary.slice(0, 48);
     return 'Running check';
   }
-  if (tool.includes('grep') || tool.includes('glob') || tool.includes('find') || tool.includes('search') || tool.includes('list')) {
+  if (tool.includes('grep') || tool.includes('glob') || tool.includes('find') || tool.includes('search') || hasWord(/(^|[^a-z])list($|[^a-z])/)) {
     return base ? `Inspecting ${base}` : 'Inspecting workspace';
   }
   if (tool === 'skill') return input?.skill ? `Loading ${String(input.skill).slice(0, 32)}` : 'Loading skill';
@@ -1007,7 +1007,7 @@ function parseAgentLine(format, line, ctx) {
         } else if (s.state === 'DONE' && s.usage?.thinking_tokens > 0) {
           ctx.emitStatus('Thinking…');
         }
-      } else if (s.tool_name || s.step_type === 'tool' || s.step_type?.includes('tool')) {
+      } else if (s.tool_name || s.step_type?.includes('tool')) {
         const params = s.tool_info?.parameters || s.tool_input || s.args || {};
         const id = s.step_index != null ? `agy-${s.step_index}` : (s.tool_name || s.step_type);
         const status = formatToolStatus(s.tool_name || s.tool_info?.name || s.step_type, params);
@@ -1100,7 +1100,10 @@ function parseAgentLine(format, line, ctx) {
       else if (ev.type === 'text_start') ctx.startText();
       else if (ev.type === 'text_delta' && ev.delta) ctx.emitDelta(ev.delta);
       else if (ev.type === 'text_end' && ev.content && !ctx.sawMsgText) { ctx.startText(); ctx.emitDelta(ev.content); }
-      else if (ev.type === 'toolcall_start') ctx.startToolDraft(ev.contentIndex, ev.id, ev.toolName || ev.name);
+      else if (ev.type === 'toolcall_start') {
+        const tc = ev.partial?.content?.[ev.contentIndex];
+        ctx.startToolDraft(ev.contentIndex, ev.id || tc?.id, ev.toolName || ev.name || tc?.name);
+      }
       else if (ev.type === 'toolcall_delta' && ev.delta) ctx.appendToolDraft(ev.contentIndex, ev.delta);
       else if (ev.type === 'toolcall_end' && ev.toolCall) {
         const tc = ev.toolCall;
@@ -1145,13 +1148,22 @@ function parseAgentLine(format, line, ctx) {
   }
 }
 
+function resolveLocalModelTarget(requestedModel, status = undefined) {
+  const safe = (typeof requestedModel === 'string' && MODEL_RE.test(requestedModel)) ? requestedModel : '';
+  if (safe) return safe;
+  const pinned = readPinnedLocalModel();
+  if (pinned) return pinned;
+  const st = status === undefined ? readLocalModelsStatus() : status;
+  if (st?.last && st?.models?.[st.last]) return st.last;
+  const models = readLocalTextModels(undefined, st);
+  return models.find(m => m.running)?.id || models[0]?.id || '';
+}
+
 function getLocalModelWarmupRecipe(requestedModel) {
-  const safeModel = (typeof requestedModel === 'string' && MODEL_RE.test(requestedModel)) ? requestedModel : '';
-  const recipe = safeModel || readPinnedLocalModel();
-  if (recipe.includes('/')) return null; // paired machines start their own models
-  const status = readLocalModelsStatus();
-  const target = recipe || status?.last || '';
-  const info = target ? status?.models?.[target] : null;
+  const status = readLocalModelsStatus({ live: true });
+  const target = resolveLocalModelTarget(requestedModel, status);
+  if (!target || target.includes('/')) return null; // paired machines start their own models
+  const info = status?.models?.[target];
   if (!info) return null;
   return `${info.unit || ''}/${info.sub_state || ''}` === 'active/running' ? null : target;
 }
@@ -1651,6 +1663,8 @@ const shellServer = http.createServer(async (req, res) => {
       headers['Set-Cookie'] = `vibes_session=${sessionCookie}; HttpOnly; SameSite=Strict; Path=/`;
     }
     const safeInitialAgent = VALID_AGENT_IDS.has(initialAgent) ? initialAgent : '';
+    const cachedNet = readCachedNetworkModels();
+    const bootNetwork = cachedNet ? cachedNet.data : await fetchNetworkModelsStatus();
     const bootstrap = {
       // Only issue the API token on initial one-time boot redemption; same-tab refreshes
       // recover it from origin+port-scoped sessionStorage so a stolen loopback cookie alone
@@ -1662,7 +1676,7 @@ const shellServer = http.createServer(async (req, res) => {
       initialAgent: safeInitialAgent,
       initialModel,
       agent: getDefaultAgent(),
-      agents: listAvailableAgents(safeInitialAgent, initialModel),
+      agents: listAvailableAgents(safeInitialAgent, initialModel, bootNetwork),
       palette: readPalette(),
       games: listGames(),
       prefs: readPrefs(),

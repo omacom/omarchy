@@ -1428,12 +1428,32 @@
     if (!turnEl || idx === -1) return renderChat();
 
     const logNearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
-    const prevBody = turnEl.querySelector('.msg-trace-body');
-    const prevScroll = prevBody ? prevBody.scrollTop : 0;
-    const traceNearBottom = !prevBody || (prevBody.scrollHeight - prevBody.scrollTop - prevBody.clientHeight < 36);
-    turnEl.innerHTML = renderTurnInner(turn, idx, chat);
-    const nextBody = turnEl.querySelector('.msg-trace-body');
-    if (nextBody) nextBody.scrollTop = traceNearBottom ? nextBody.scrollHeight : prevScroll;
+    const existingTrace = turnEl.querySelector('.msg-trace');
+    const traceOpen = isTraceOpen(turn);
+    if (turn.trace?.length && existingTrace && existingTrace.classList.contains('open') === traceOpen) {
+      const statusEl = existingTrace.querySelector('.msg-status');
+      if (statusEl) statusEl.textContent = turn.status || 'Working…';
+      const bodyEl = existingTrace.querySelector('.msg-trace-body');
+      if (bodyEl && traceOpen) {
+        const traceNearBottom = bodyEl.scrollHeight - bodyEl.scrollTop - bodyEl.clientHeight < 36;
+        bodyEl.innerHTML = renderTraceEntries(turn);
+        if (traceNearBottom) bodyEl.scrollTop = bodyEl.scrollHeight;
+      }
+      if (turn.text) {
+        let replyEl = turnEl.querySelector('.msg-reply');
+        if (!replyEl) {
+          replyEl = document.createElement('div');
+          replyEl.className = 'msg-reply';
+          existingTrace.after(replyEl);
+        }
+        const nextReply = formatMarkdown(turn.text);
+        if (replyEl.innerHTML !== nextReply) replyEl.innerHTML = nextReply;
+      }
+    } else {
+      turnEl.innerHTML = renderTurnInner(turn, idx, chat);
+      const nextBody = turnEl.querySelector('.msg-trace-body');
+      if (nextBody) nextBody.scrollTop = nextBody.scrollHeight;
+    }
     if (logNearBottom) log.scrollTop = log.scrollHeight;
   }
 

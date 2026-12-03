@@ -20,6 +20,8 @@ import { spawn } from 'node:child_process';
 const root = process.argv[2];
 const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-test-home-'));
 const tmpState = path.join(tmpHome, '.local', 'state');
+fs.mkdirSync(path.join(tmpState, 'omarchy', 'agent-local'), { recursive: true });
+fs.writeFileSync(path.join(tmpState, 'omarchy', 'agent-local', 'network.json'), JSON.stringify({ schema: 1, updated_ms: Date.now(), models: {} }));
 const tmpRuntime = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-test-run-'));
 const demoDir = path.join(tmpHome, 'Games', 'vibes', 'demo-test');
 fs.mkdirSync(demoDir, { recursive: true });
