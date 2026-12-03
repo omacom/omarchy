@@ -49,19 +49,31 @@ fi
 
 if [[ -n $notice_id && $(cat "$seen_file" 2>/dev/null) != "$notice_id" ]]; then
   arg=$(state_get notice_arg) title="" body=""
-  case $(state_get notice_key) in
-  trialUp) title=$(omarchy-i18n boot.notice.trialUp.title) body=$(omarchy-i18n boot.notice.trialUp.body) ;;
-  trialFailed) title=$(omarchy-i18n boot.notice.trialFailed.title) body=$(omarchy-i18n boot.notice.trialFailed.body) ;;
-  firmwareKeptLimine) title=$(omarchy-i18n boot.notice.firmwareKeptLimine.title) body=$(omarchy-i18n boot.notice.firmwareKeptLimine.body) ;;
+  actions=()
+  key=$(state_get notice_key)
+  case $key in
+  switched) title=$(omarchy-i18n boot.notice.switched.title) body=$(omarchy-i18n boot.notice.switched.body) ;;
+  trialNeverReached | trialFailedUnit | trialNoDetails | trialSkipped)
+    title=$(omarchy-i18n boot.notice.backOnLimine.title)
+    case $key in
+    trialNeverReached) body=$(omarchy-i18n boot.notice.backOnLimine.trialNeverReached) ;;
+    trialFailedUnit) body=$(omarchy-i18n boot.notice.backOnLimine.trialFailedUnit "$arg") ;;
+    trialNoDetails) body=$(omarchy-i18n boot.notice.backOnLimine.trialNoDetails) ;;
+    trialSkipped) body=$(omarchy-i18n boot.notice.backOnLimine.trialSkipped) ;;
+    esac
+    attempt=$(state_get notice_boot)
+    actions=(--action "$(omarchy-i18n boot.notice.backOnLimine.report)" omarchy-launch-floating-terminal-with-presentation omarchy-debug)
+    [[ ! $attempt =~ ^[0-9a-f]{32}$ ]] || actions+=(--with --boot "$attempt")
+    ;;
+  limineChosen)
+    title=$(omarchy-i18n boot.notice.limineChosen.title) body=$(omarchy-i18n boot.notice.limineChosen.body)
+    actions=(--action "$(omarchy-i18n boot.notice.limineChosen.revert)" omarchy-launch-floating-terminal-with-presentation omarchy-boot-switch revert
+      --action "$(omarchy-i18n boot.notice.backOnLimine.report)" omarchy-launch-floating-terminal-with-presentation omarchy-debug)
+    ;;
   restored) title=$(omarchy-i18n boot.notice.restored.title "$arg") body=$(omarchy-i18n boot.notice.restored.body) ;;
   restoreFailed) title=$(omarchy-i18n boot.notice.restoreFailed.title) body=$(omarchy-i18n boot.notice.restoreFailed.body "$arg") ;;
-  finishNoPackage) title=$(omarchy-i18n boot.notice.finishNoPackage.title) body=$(omarchy-i18n boot.notice.finishNoPackage.body) ;;
-  finishInstallFailed) title=$(omarchy-i18n boot.notice.finishInstallFailed.title) body=$(omarchy-i18n boot.notice.finishInstallFailed.body) ;;
-  finishInterrupted) title=$(omarchy-i18n boot.notice.finishInterrupted.title) body=$(omarchy-i18n boot.notice.finishInterrupted.body) ;;
-  finishNoRecoveryEntry) title=$(omarchy-i18n boot.notice.finishNoRecoveryEntry.title) body=$(omarchy-i18n boot.notice.finishNoRecoveryEntry.body "$arg") ;;
-  switched) title=$(omarchy-i18n boot.notice.switched.title) body=$(omarchy-i18n boot.notice.switched.body) ;;
   esac
-  [[ -z $title ]] || omarchy-notification-send -g "󰋊" "$title" "$body"
+  [[ -z $title ]] || omarchy-notification-send -g "󰋊" "$title" "$body" "${actions[@]}"
   mkdir -p "$(dirname "$seen_file")"
   echo "$notice_id" >"$seen_file"
 fi
