@@ -6,9 +6,10 @@
 #
 # mkinitcpio's kms hook only collects drivers/gpu/drm, so apple-gmux
 # (drivers/platform/x86) is never in the initramfs. The deferred GPUs then wait
-# until apple-gmux loads from the real root, after the LUKS unlock, and SDDM's
-# autologin can start Hyprland before the panel's GPU exists: Hyprland comes up
-# on simpledrm, loses it when amdgpu takes over, and the screen stays black.
+# until apple-gmux loads from the real root, after the LUKS unlock, and the
+# login manager's autologin can start Hyprland before the panel's GPU exists:
+# Hyprland comes up on simpledrm, loses it when amdgpu takes over, and the
+# screen stays black.
 # With apple-gmux in the initramfs, the GPUs bind before the root is unlocked.
 # The generic fix belongs in mkinitcpio's kms hook; this covers Omarchy installs
 # until it lands there.
