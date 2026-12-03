@@ -103,9 +103,10 @@ def systemctl_bluetooth(action: str) -> None:
         except (FileNotFoundError, RuntimeError):
             pass
 
-    cmd = [SYSTEMCTL, action, "bluetooth.service"]
-    if os.geteuid() != 0:
-        cmd = ["sudo", *cmd]
+    if os.geteuid() == 0:
+        cmd = ["systemctl", action, "bluetooth.service"]
+    else:
+        cmd = ["sudo", SYSTEMCTL, action, "bluetooth.service"]
     run_cmd(cmd, timeout=15, check=True, allow_stdin=True)
 
     if action == "start":

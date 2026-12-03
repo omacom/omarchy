@@ -454,6 +454,10 @@ if [[ $1 == "is-active" && $2 == "bluetooth.service" ]]; then
   printf '%s\n' "$state"
   [[ $state == "active" ]] && exit 0 || exit 3
 fi
+if [[ $2 == "bluetooth.service" ]]; then
+  [[ $1 == "start" ]] && printf 'active\n' >"$TEST_STATE_DIR/bt_service"
+  [[ $1 == "stop" ]] && printf 'inactive\n' >"$TEST_STATE_DIR/bt_service"
+fi
 exit 0
 SH
 
@@ -598,6 +602,14 @@ bt_cli scan --timeout 0 >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "invalid --timeout should exit 2" "got $status"
 pass "bluetooth CLI scan rejects out-of-range --timeout with exit 2"
 
+if (( EUID == 0 )); then
+  bt_stop_cmd="systemctl stop bluetooth.service"
+  bt_start_cmd="systemctl start bluetooth.service"
+else
+  bt_stop_cmd="sudo /usr/bin/systemctl stop bluetooth.service"
+  bt_start_cmd="sudo /usr/bin/systemctl start bluetooth.service"
+fi
+
 : >"$BT_STATE_DIR/bt.log"
 out=$(bt_cli stop --json)
 python3 - "$out" <<'PY'
@@ -606,7 +618,7 @@ d = json.loads(sys.argv[1])
 assert d["service"] == "stopped" and d["available"] is False and d["powered"] is False, d
 PY
 grep -qx "systemctl --user stop bt-agent.service" "$BT_STATE_DIR/bt.log" || fail "bluetooth stop stops bt-agent.service"
-grep -qx "sudo /usr/bin/systemctl stop bluetooth.service" "$BT_STATE_DIR/bt.log" || fail "bluetooth stop stops bluetooth.service"
+grep -qx "$bt_stop_cmd" "$BT_STATE_DIR/bt.log" || fail "bluetooth stop stops bluetooth.service"
 
 : >"$BT_STATE_DIR/bt.log"
 out=$(bt_cli status)
@@ -620,6 +632,6 @@ import json, sys
 d = json.loads(sys.argv[1])
 assert d["service"] == "running" and d["available"] is True, d
 PY
-grep -qx "sudo /usr/bin/systemctl start bluetooth.service" "$BT_STATE_DIR/bt.log" || fail "bluetooth start starts bluetooth.service"
+grep -qx "$bt_start_cmd" "$BT_STATE_DIR/bt.log" || fail "bluetooth start starts bluetooth.service"
 grep -qx "systemctl --user start bt-agent.service" "$BT_STATE_DIR/bt.log" || fail "bluetooth start starts bt-agent.service"
 pass "bluetooth CLI start/stop manages bluetooth.service and status does not wake a stopped daemon"
