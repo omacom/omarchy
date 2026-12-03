@@ -40,7 +40,7 @@ Operation = Upgrade
 Target = mkinitcpio
 Target = mkinitcpio-git
 [Action]
-Description = Updating staged systemd-boot images...
+Description = Updating systemd-boot images beside Limine's...
 When = PostTransaction
 Exec = /usr/bin/omarchy-boot-rebuild --pacman-install
 NeedsTargets
