@@ -78,7 +78,7 @@ Under `lockdown=integrity`, the kernel blocks unsigned modules, direct kernel me
 | 8 | `BPF LSM + BTF` | `bpf` is active in `/sys/kernel/security/lsm` and `/sys/kernel/btf/vmlinux` is non-empty |
 | 9 | `running kernel` | `/usr/lib/modules/$(uname -r)/vmlinuz` has a single valid signature from the Omarchy Root CA |
 | 10 | `unsigned modules` | `/proc/sys/kernel/tainted` does not have bit 13 (`8192`, `TAINT_UNSIGNED_MODULE`) set |
-| 11 | `ESP loader` | Resolved `$ESP` (`/boot`, or `/efi` on split dual-boot layouts) holds `EFI/systemd/systemd-bootx64.efi` matching the packaged signed loader and passing single-signature `sbverify` |
+| 11 | `ESP loader` | The EFI System Partition at `/boot` or `/efi` holds `EFI/systemd/systemd-bootx64.efi` matching the packaged signed loader and passing single-signature `sbverify` |
 | 12 | `ESP kernel` | Live Type 1 entry on `$BOOT` (same partition as `$ESP`, or XBOOTLDR `/boot` on split `/efi` + `/boot` layouts) rejects `efi`/`uki`/`uki-url` and `devicetree`/`devicetree-overlay` directives, references a non-empty `initramfs.img`, carries `lockdown=integrity` or `lockdown=confidentiality`, `iommu.passthrough=0`, and `sysctl.kernel.kexec_load_disabled=1`, and verifies `vmlinuz` against the stored image and single-signature `sbverify` |
 | 13 | `sbctl tracking` | None of Omarchy's Secure Boot binaries are tracked in `sbctl`'s file database |
 | 14 | `mkinitcpio sbctl hook` | When `sbctl`'s packaged post hook exists, `/etc/initcpio/post/sbctl` is an executable regular file carrying the managed Omarchy guard marker |

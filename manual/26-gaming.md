@@ -18,7 +18,7 @@ Note that Steam can take 10-20 seconds to start up, and it's not going to provid
 
 ## Epic Games
 
-Install the [Epic Games Launcher](https://launcher.epicgames.com/) from _Install > Gaming > Epic Games_ in the Omarchy menu (`Super + Space`), or run `omarchy install gaming epic`. This native Linux launcher sets up Proton automatically the first time a Windows game needs it. On x86_64 machines, Fortnite runs on Omarchy through the Epic Games Launcher and Easy Anti-Cheat Linux v2 once you enable [Secure Boot](48-security.md#secure-boot).
+Install the [Epic Games Launcher](https://launcher.epicgames.com/) from _Install > Gaming > Epic Games_ in the Omarchy menu (`Super + Space`), or run `omarchy install gaming epic`. The native Linux launcher is in preview and sets up Proton automatically the first time a Windows game needs it. Fortnite's Linux beta works on supported x86_64 systems running Omarchy 4.6 or later with [Secure Boot](48-security.md#secure-boot) enabled.
 
 ### Fortnite
 
@@ -26,9 +26,9 @@ To install and play Fortnite on Omarchy:
 
 1. Enable [Secure Boot](48-security.md#secure-boot) and confirm that `sudo omarchy-boot-secure status` passes all 14 checks.
 2. Install the Epic Games Launcher from _Install > Gaming > Epic Games_ (or run `omarchy install gaming epic`), sign in, and install Fortnite.
-3. Launch Fortnite and approve the one-time prompt to install the Easy Anti-Cheat Linux v2 systemd service. The service runs only while Fortnite is open and installs no kernel module.
+3. Launch Fortnite and follow any Easy Anti-Cheat setup prompts. Easy Anti-Cheat Linux v2 uses a system service that runs only while Fortnite is open and installs no kernel module.
 
-Per Epic Games' FAQ, competitive Fortnite tournaments aren't supported on Linux. If a controller isn't detected in the Epic Games Launcher Preview, keyboard and mouse remain unaffected while Epic ships the Proton-GE `libxkbcommon` fix ([GloriousEggroll/proton-ge-custom#1080](https://github.com/GloriousEggroll/proton-ge-custom/issues/1080)).
+The Linux beta does not support tournaments. See [Epic's Linux beta FAQ](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta). If the game doesn't detect your controller, see [Troubleshooting](48-security.md#troubleshooting).
 
 ## RetroArch
 
@@ -50,7 +50,7 @@ You can also give a favorite game its own entry in the app launcher with _Instal
 
 Install the Xbox Cloud Gaming web app by selecting _Install > Gaming > Xbox Cloud Gaming_ from the Omarchy menu (`Super + Space`). It's "just" a web app for the service, but it's quick to start and runs great at 1080p.
 
-If you have Xbox Game Pass, use it to stream Game Pass titles and Windows-only anti-cheat games such as Call of Duty without local installs.
+You can stream Fortnite with a free Microsoft account in supported regions, or stream titles from the cloud catalog with an eligible Game Pass subscription.
 
  ![gaming-xbox-cloud](images/gaming-xbox-cloud.webp)
 
@@ -70,9 +70,9 @@ Like Steam, note that it can take a while after logging in or starting up for th
 
 ## Xbox Controllers
 
-Wired USB-C Xbox controllers work immediately with no extra setup. To use an Xbox controller over Bluetooth, select _Install > Gaming > Xbox Controllers_ from the Omarchy menu (`Super + Space`). Pair the controller in Bluetooth settings (`Super + Ctrl + B`).
+Wired Xbox controllers use the built-in driver. To set up Bluetooth Xbox controllers with Secure Boot off, select _Install > Gaming > Xbox Controllers_ from the Omarchy menu (`Super + Space`), then pair the controller in Bluetooth settings (`Super + Ctrl + B`).
 
-_Install > Gaming > Xbox Controllers_ installs `xpadneo-dkms`, an unsigned DKMS module that can't load under [Secure Boot](48-security.md#secure-boot). If you enable Secure Boot, remove it with `omarchy remove gaming xbox-controllers` and reboot.
+_Install > Gaming > Xbox Controllers_ installs `xpadneo-dkms` and disables the built-in driver. The unsigned DKMS module can't load under [Secure Boot](48-security.md#secure-boot). Before enabling Secure Boot, run `omarchy remove gaming xbox-controllers` and reboot to restore wired controller support.
 
 ## Moonlight (Game streaming from a PC)
 

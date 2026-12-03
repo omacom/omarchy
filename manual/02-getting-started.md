@@ -6,7 +6,7 @@ On an Apple Silicon Mac, you install from macOS instead, with no ISO or USB stic
 
 [Download the Omarchy ISO](https://omarchy.org/) first, put it on a USB stick (use [Rufus](https://rufus.ie/) on Windows, [balenaEtcher](https://etcher.balena.io/) on Mac, or [caligula](https://github.com/ifd3f/caligula) on Linux), and boot off the stick.
 
-Disable **Secure Boot** in UEFI firmware settings before booting the install USB, and leave **TPM 2.0** enabled. After installation, follow the [Secure Boot](48-security.md#secure-boot) guide to re-enable Secure Boot.
+Disable **Secure Boot** in UEFI firmware settings before booting the install USB, and leave **TPM 2.0** enabled. After installation, you can set up [Secure Boot](48-security.md#secure-boot) on supported x86_64 systems.
 
 Then answer the configuration questions, and confirm them like this:
 

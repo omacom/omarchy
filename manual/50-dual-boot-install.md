@@ -10,7 +10,7 @@ To install alongside Windows, type `disk management` in the start menu and selec
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Find the appropriate partition, right click, and choose **Shrink Volume**.
+If the Windows volume is encrypted, follow the [BitLocker instructions](#bitlocker) first. Then right-click the partition and choose **Shrink Volume**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
@@ -35,12 +35,14 @@ Confirm that everything looks good and wait for the install to finish like norma
 
 Run `omarchy-boot-backend` to see which bootloader your install uses:
 
-- **`systemd-boot`:** Detects Windows automatically when sharing Windows' EFI System Partition. The boot menu appears at startup when Windows is present. Hold `Space` during boot if the menu doesn't appear, then select Windows or Omarchy with the arrow keys and press Enter.
+- **`systemd-boot`:** Detects Windows automatically when sharing Windows' EFI System Partition. Hold `Space` during boot if the menu doesn't appear, then select Windows or Omarchy with the arrow keys and press Enter. If Windows is on a separate EFI System Partition and does not appear, choose Windows Boot Manager from your firmware's boot menu.
 - **`limine`:** Used on BIOS installs and on free-space installs where the installer keeps Limine. Run `limine-scan` and follow the prompts to add Windows or other operating systems to the Limine menu. Press any key as soon as Limine starts to open the boot menu.
+
+If the command prints `none`, Omarchy hasn't detected either loader. Use the firmware's boot menu to choose your operating system.
 
 ## BitLocker
 
-Shrinking a Windows partition requires turning off BitLocker first, because BitLocker encrypts the entire drive. If Windows reports that BitLocker is enabled, open **Settings > Privacy & security > Device encryption** in Windows and turn BitLocker off, then wait for decryption to finish.
+If BitLocker encrypts the Windows volume you want to shrink, turn it off for that volume in **Control Panel > BitLocker Drive Encryption** or turn off **Settings > Privacy & security > Device encryption** if you use Device Encryption. Wait for decryption to finish before shrinking the volume.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
