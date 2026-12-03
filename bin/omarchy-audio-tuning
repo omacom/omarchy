@@ -38,6 +38,8 @@ stale_shared="$config_home/pipewire/filter-chain.conf.d/90-omarchy-speaker-tunin
 sink_name=omarchy_speaker_tuning
 sink_wait_tries="${OMARCHY_AUDIO_TUNING_WAIT_TRIES:-20}"
 sink_wait_delay="${OMARCHY_AUDIO_TUNING_WAIT_DELAY:-0.5}"
+persist_tries=20
+persist_delay="${OMARCHY_AUDIO_TUNING_WAIT_DELAY:-0.25}"
 
 action="${1:-status}"
 force=0
@@ -146,6 +148,14 @@ tuned_hardware_sink() {
 
 tuning_present() {
   pactl list sinks short 2>/dev/null | awk '{print $2}' | grep -x "$sink_name" >/dev/null
+}
+
+# WirePlumber flushes default-nodes on a 1 s debounce timer. Check whether the
+# configured default sink has reached disk so a concurrent WirePlumber restart
+# (e.g. camera-wireplumber-refresh at first boot) cannot drop it.
+wp_default_saved() {
+  local file="${WIREPLUMBER_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/wireplumber}/default-nodes"
+  [[ -r $file ]] && grep -qxF "default.configured.audio.sink=$1" "$file"
 }
 
 # Only real application streams may be moved. A filter-chain's own output is also
@@ -388,9 +398,25 @@ EOF
     fi
 
     pactl set-default-sink "$sink_name" >/dev/null 2>&1
+    default_overridden=0
+    for ((try = 0; try < persist_tries; try++)); do
+      wp_default_saved "$sink_name" && break
+      if ((try + 1 < persist_tries)); then
+        sleep "$persist_delay"
+        current_default="$(pactl get-default-sink 2>/dev/null)"
+        if [[ -z $current_default || $current_default == "@DEFAULT_SINK@" || $current_default == "auto_null" || $current_default == "$speaker_sink" ]]; then
+          pactl set-default-sink "$sink_name" >/dev/null 2>&1
+        elif [[ $current_default != "$sink_name" ]]; then
+          default_overridden=1
+          break
+        fi
+      fi
+    done
     # A default sink only captures newly created streams, so anything already
     # playing would keep bypassing the tuning until its app was restarted.
-    move_apps_to "$sink_name"
+    if ((!default_overridden)); then
+      move_apps_to "$sink_name"
+    fi
 
     echo "Speakers now play through the tuning."
     ;;
