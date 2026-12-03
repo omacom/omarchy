@@ -1,10 +1,10 @@
 #!/bin/bash
 
-# omarchy:summary=Resume a coding agent session once on the next login
-# omarchy:subcommand=set [--agent <name>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] [--app-id=<id>] — Arm a one-shot resume on the next login
+# omarchy:summary=Resume agent on the next login, or on every login
+# omarchy:subcommand=set [--agent <name>] [--local-model <recipe>|--provider <id>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] [--app-id=<id>] [--every-login] — Arm a resume on the next login, or on every login until off
 # omarchy:subcommand=status [--json] — Show the armed resume state
 # omarchy:subcommand=off — Disarm resume on next login and remove its user service
-# omarchy:subcommand=--active — Exit 0 when a one-shot resume is armed
+# omarchy:subcommand=--active — Exit 0 when a resume is armed
 # omarchy:examples=omarchy agent resume set --prompt "Check kernel logs after reboot" | omarchy agent resume status | omarchy agent resume off
 
 set -euo pipefail
@@ -25,13 +25,16 @@ Usage:
   omarchy agent resume --active
 
 Options for `set`:
-  --agent <name>         Coding agent to resume (defaults to omarchy-default-agent)
+  --agent <name>         Agent to resume (defaults to omarchy-default-agent)
+  --local-model <recipe> Resume it on this local model (pi), started if it isn't running
+  --provider <id>        Resume it on this pay-as-you-go provider (OpenCode)
   --session <id>         Conversation or session ID to resume
   --continue             Continue the most recent session in the working directory
   --dir <path>           Working directory (defaults to current directory)
   --prompt <text>        Prompt to send when the session reopens
   --prompt-file <path>   Read the prompt from a file
   --app-id=<id>          Terminal app-id (default: org.omarchy.agent)
+  --every-login          Resume on every login until `off`, not just the next one
 USAGE
 }
 
@@ -70,12 +73,18 @@ remove_unit_and_state() {
   systemctl --user daemon-reload >/dev/null 2>&1 || true
 }
 
+disarm_without_reload() {
+  # Keep the unit file so a reload while this service is running preserves
+  # KillMode=process and the detached uwsm-app launcher survives its exit.
+  rm -f "$unit_dir/graphical-session.target.wants/$unit_name" "$state_file"
+}
+
 install_and_enable_unit() {
   mkdir -p "$unit_dir"
   cat >"$unit_file" <<'UNIT'
 [Unit]
-Description=Resume coding agent session once after login
-After=graphical-session.target wayland-session-waitenv.service
+Description=Resume agent after login
+After=graphical-session.target wayland-session-waitenv.service wayland-wm-app-daemon.service
 ConditionEnvironment=OMARCHY_PATH
 ConditionEnvironment=WAYLAND_DISPLAY
 
@@ -109,22 +118,33 @@ arm_locked() {
 
 consume_state_locked() {
   if ! is_armed; then
-    remove_unit_and_state
+    disarm_without_reload
     return 0
   fi
 
   cat "$state_file"
-  remove_unit_and_state
+  # An --every-login resume stays armed until `off`.
+  if ! jq -e '.every_login == true' "$state_file" >/dev/null; then
+    disarm_without_reload
+  fi
 }
 
 cmd_set() {
-  local agent="" session="" continue_last=false dir=""
-  local prompt="" prompt_set=false prompt_file="" app_id="org.omarchy.agent"
+  local agent="" local_model="" provider="" session="" continue_last=false dir=""
+  local prompt="" prompt_set=false prompt_file="" app_id="org.omarchy.agent" every_login=false
 
   while (( $# > 0 )); do
     case "$1" in
       --agent)
         agent=${2:?--agent needs a value}
+        shift 2
+        ;;
+      --local-model)
+        local_model=${2:?--local-model needs a recipe}
+        shift 2
+        ;;
+      --provider)
+        provider=${2:?--provider needs a provider id}
         shift 2
         ;;
       --session)
@@ -150,6 +170,10 @@ cmd_set() {
         ;;
       --app-id=*)
         app_id=${1#--app-id=}
+        shift
+        ;;
+      --every-login)
+        every_login=true
         shift
         ;;
       -h|--help)
@@ -182,6 +206,18 @@ cmd_set() {
     prompt=$(<"$prompt_file")
   fi
 
+  if [[ -n $local_model && -n $provider ]]; then
+    echo "Use either --local-model or --provider, not both." >&2
+    return 2
+  fi
+
+  # A local model opens in pi, and a provider in OpenCode, matching
+  # omarchy-agent so status and account lookup reflect the actual harness.
+  if [[ -n $local_model ]]; then
+    agent=pi
+  elif [[ -n $provider ]]; then
+    agent=opencode
+  fi
   if [[ -z $agent ]]; then
     agent=$(omarchy-default-agent)
   fi
@@ -190,7 +226,29 @@ cmd_set() {
     return 1
   fi
 
+  # "local" resolves to pi on the pinned (or last-used) local model, so status
+  # names it and later logins keep the same model.
+  if [[ $agent == "local" ]]; then
+    if [[ -z $local_model ]]; then
+      local pinned=""
+      pinned=$(cat "$HOME/.config/omarchy/defaults/local-model" 2>/dev/null || true)
+      if [[ -n $pinned ]] && { [[ $pinned == */* ]] || omarchy-models status --json 2>/dev/null | jq -e --arg recipe "$pinned" '.models[$recipe]' >/dev/null; }; then
+        local_model=$pinned
+      else
+        local_model=$(omarchy-models status --json 2>/dev/null | jq -r '.last // empty' || true)
+      fi
+    fi
+    if [[ -n $local_model ]]; then
+      agent=pi
+    fi
+  fi
+
   local check_args=(--check --agent "$agent")
+  if [[ -n $local_model ]]; then
+    check_args+=(--local-model "$local_model")
+  elif [[ -n $provider ]]; then
+    check_args+=(--provider "$provider")
+  fi
   if [[ -n $session ]]; then
     check_args+=(--session "$session")
   elif [[ $continue_last == "true" ]]; then
@@ -226,6 +284,8 @@ cmd_set() {
 
   state_json=$(jq -n \
     --arg agent "$agent" \
+    --arg local_model "$local_model" \
+    --arg provider "$provider" \
     --arg session "$session" \
     --argjson continue_last "$continue_last" \
     --arg dir "$dir" \
@@ -234,8 +294,11 @@ cmd_set() {
     --arg account_env_name "$home_env" \
     --arg account_env_value "$account_env_value" \
     --arg armed_at "$armed_at" \
+    --argjson every_login "$every_login" \
     '{
       agent: $agent,
+      local_model: $local_model,
+      provider: $provider,
       session: $session,
       continue_last: $continue_last,
       dir: $dir,
@@ -243,12 +306,17 @@ cmd_set() {
       app_id: $app_id,
       account_env_name: $account_env_name,
       account_env_value: $account_env_value,
-      armed_at: $armed_at
+      armed_at: $armed_at,
+      every_login: $every_login
     }')
 
   with_lock arm_locked "$state_json"
 
-  echo "Armed for next login:"
+  if [[ $every_login == "true" ]]; then
+    echo "Armed for every login:"
+  else
+    echo "Armed for next login:"
+  fi
   cmd_status
 }
 
@@ -292,9 +360,17 @@ cmd_status() {
   fi
 
   printf '  agent:    %s\n' "$agent"
+  local local_model provider
+  local_model=$(jq -r '.local_model // ""' "$state_file")
+  provider=$(jq -r '.provider // ""' "$state_file")
+  [[ -n $local_model ]] && printf '  model:    %s (local)\n' "$local_model"
+  [[ -n $provider ]] && printf '  provider: %s\n' "$provider"
   printf '  session:  %s\n' "$session_label"
   printf '  dir:      %s\n' "$dir"
   [[ -n $armed_at ]] && printf '  armed_at: %s\n' "$armed_at"
+  if [[ $(jq -r '.every_login // false' "$state_file") == "true" ]]; then
+    printf '  when:     every login\n'
+  fi
   if [[ -n $prompt ]]; then
     local indented_prompt=${prompt//$'\n'/$'\n            '}
     printf '  prompt:   %s\n' "$indented_prompt"
@@ -325,9 +401,11 @@ cmd_run() {
     return 0
   fi
 
-  local agent session continue_last dir prompt app_id
+  local agent local_model provider session continue_last dir prompt app_id
   local account_env_name account_env_value
   agent=$(jq -r '.agent' <<<"$state_json")
+  local_model=$(jq -r '.local_model // ""' <<<"$state_json")
+  provider=$(jq -r '.provider // ""' <<<"$state_json")
   session=$(jq -r '.session // ""' <<<"$state_json")
   continue_last=$(jq -r '.continue_last // false' <<<"$state_json")
   dir=$(jq -r '.dir // ""' <<<"$state_json")
@@ -350,6 +428,11 @@ cmd_run() {
   fi
 
   local agent_args=(--agent "$agent" --app-id="$app_id")
+  if [[ -n $local_model ]]; then
+    agent_args+=(--local-model "$local_model")
+  elif [[ -n $provider ]]; then
+    agent_args+=(--provider "$provider")
+  fi
   if [[ -n $session ]]; then
     agent_args+=(--session "$session")
   elif [[ $continue_last == "true" ]]; then
@@ -359,6 +442,19 @@ cmd_run() {
     agent_args+=("--account-home=$account_env_value")
   fi
   [[ -n $prompt ]] && agent_args+=(--prompt "$prompt")
+
+  if [[ -n ${INVOCATION_ID:-} ]]; then
+    # Passwordless login reaches graphical-session.target before Wi-Fi finishes
+    # DHCP; wait briefly so the resumed agent does not fail its first request.
+    nm-online -q -t 30 || true
+    if [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
+      local i
+      for (( i = 0; i < 20; i++ )); do
+        [[ -p "$XDG_RUNTIME_DIR/uwsm-app-daemon-in" && -p "$XDG_RUNTIME_DIR/uwsm-app-daemon-out" ]] && break
+        sleep 0.5
+      done
+    fi
+  fi
 
   exec omarchy-agent "${agent_args[@]}"
 }
