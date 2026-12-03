@@ -223,16 +223,25 @@ def font_path(config_home):
   return config_home / "fontconfig/conf.d/50-omarchy-input-method.conf"
 
 
-def font_config(variant, *, legacy=False):
-  rules = []
-  if variant:
-    for families, face in [("sans-serif|Liberation Sans", "Sans"), ("serif|Liberation Serif", "Serif"), ("monospace|JetBrainsMono Nerd Font", "Sans Mono")]:
-      for family in families.split("|"):
-        rules.append(f'<alias><family>{family}</family><accept><family>Noto {face} CJK {variant}</family></accept></alias>')
-  if variant and not legacy:
-    # Prefer the saved face for Han charset lookups and Pango's untagged Han runs.
-    # Pango uses "xx" when the session language does not use the run's script.
-    rules.append('''<match target="pattern">
+# The migration compares the original bytes, including the alias order and newlines.
+FONTCONFIG_HEADER = '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n<fontconfig>\n'
+FONTCONFIG_END = "</fontconfig>\n"
+LEGACY_FONT_CONFIG = FONTCONFIG_HEADER + '''<alias><family>sans-serif</family><accept><family>Noto Sans CJK {variant}</family></accept></alias>
+<alias><family>Liberation Sans</family><accept><family>Noto Sans CJK {variant}</family></accept></alias>
+<alias><family>serif</family><accept><family>Noto Serif CJK {variant}</family></accept></alias>
+<alias><family>Liberation Serif</family><accept><family>Noto Serif CJK {variant}</family></accept></alias>
+<alias><family>monospace</family><accept><family>Noto Sans Mono CJK {variant}</family></accept></alias>
+<alias><family>JetBrainsMono Nerd Font</family><accept><family>Noto Sans Mono CJK {variant}</family></accept></alias>
+''' + FONTCONFIG_END
+
+
+def font_config(variant):
+  if variant is None:
+    return FONTCONFIG_HEADER + "\n" + FONTCONFIG_END
+  aliases = LEGACY_FONT_CONFIG.format(variant=variant).removesuffix(FONTCONFIG_END)
+  # Prefer the saved face for Han charset lookups and Pango's untagged Han runs.
+  # Pango uses "xx" when the session language does not use the run's script.
+  rules = ['''<match target="pattern">
   <test name="charset" compare="not_eq">
     <minus>
       <name>charset</name>
@@ -250,17 +259,17 @@ def font_config(variant, *, legacy=False):
 <match target="pattern">
   <test name="lang" qual="first"><string>xx</string></test>
   <edit name="omarchy_cjk_fallback"><bool>true</bool></edit>
-</match>''')
-    # Append after the named families and the system's tagged language rules.
-    for generic, face in (("monospace", "Sans Mono"), ("serif", "Serif"), ("", "Sans")):
-      test = f'  <test name="genericfamily"><const>{generic}</const></test>\n' if generic else ""
-      rules.append(f'''<match target="pattern">
+</match>''']
+  # Append after the named families and the system's tagged language rules.
+  for generic, face in (("monospace", "Sans Mono"), ("serif", "Serif"), ("", "Sans")):
+    test = f'  <test name="genericfamily"><const>{generic}</const></test>\n' if generic else ""
+    rules.append(f'''<match target="pattern">
   <test name="omarchy_cjk_fallback"><bool>true</bool></test>
 {test}  <edit name="family" mode="append" binding="strong">
     <string>Noto {face} CJK {variant}</string>
   </edit>
 </match>''')
-  return '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n<fontconfig>\n' + "\n".join(rules) + "\n</fontconfig>\n"
+  return aliases + "\n".join(rules) + "\n" + FONTCONFIG_END
 
 
 def font_set(config_home, variant):
@@ -276,7 +285,7 @@ def font_refresh(config_home):
   except FileNotFoundError:
     return
   for variant in FONT_VARIANTS:
-    if original == font_config(variant, legacy=True).encode():
+    if original == LEGACY_FONT_CONFIG.format(variant=variant).encode():
       font_set(config_home, variant)
       return
 
