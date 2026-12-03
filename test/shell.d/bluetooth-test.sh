@@ -4,54 +4,33 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-grep -Fx 'ExecStart=/usr/bin/omarchy-bluetooth-agent' "$ROOT/default/systemd/user/bt-agent.service" >/dev/null || \
-  fail "bt-agent runs the Omarchy agent that accepts RequestAuthorization"
-grep -q 'bt-agent -c' "$ROOT/default/systemd/user/bt-agent.service" && \
-  fail "bt-agent must not use bluez-tools bt-agent (it rejects RequestAuthorization)"
-[[ -x $ROOT/bin/omarchy-bluetooth-agent ]] || fail "omarchy-bluetooth-agent is executable"
-grep -q 'RequestAuthorization' "$ROOT/bin/omarchy-bluetooth-agent" || \
-  fail "omarchy-bluetooth-agent implements RequestAuthorization"
+# The agent accepts a pairing only for a device omarchy-bluetooth is pairing.
 python3 - "$ROOT/bin/omarchy-bluetooth-agent" <<'PY'
-import ast, sys
+import ast, glob, os, sys, tempfile, time
 path = sys.argv[1]
 tree = ast.parse(open(path, encoding="utf-8").read())
-keep = {"adapters_from_pairing_marker", "read_pairing_marker", "pairing_marker_path"}
+keep = {"consent_dir", "consented"}
 mod = ast.Module([node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in keep], [])
-ns = {"os": __import__("os")}
+ns = {"glob": glob, "os": os, "time": time}
 exec(compile(mod, path, "exec"), ns)
-adapter = "/org/bluez/hci0"
-other = "/org/bluez/hci1"
-objects = {
-    adapter: {"org.bluez.Adapter1": {"Pairable": True}},
-    other: {"org.bluez.Adapter1": {"Pairable": True}},
-}
-renewed = ns["adapters_from_pairing_marker"](objects, adapter + "\n")
-assert renewed == {adapter}, renewed
-default_only = ns["adapters_from_pairing_marker"](objects, "")
-assert default_only == set(), default_only
-closed = ns["adapters_from_pairing_marker"](
-    {adapter: {"org.bluez.Adapter1": {"Pairable": False}}},
-    adapter + "\n",
-)
-assert closed == set(), closed
-print("ok - a restarted agent renews only an open panel adapter")
-print("ok - bluez pairable defaults are not a pairing window")
-print("ok - a closed window stays closed after restart")
+with tempfile.TemporaryDirectory() as runtime:
+    os.environ["XDG_RUNTIME_DIR"] = runtime
+    consented = ns["consented"]
+    assert not consented("AA:BB:CC:DD:EE:03"), "no pair in progress"
+    directory = os.path.join(runtime, "omarchy", "bluetooth-pairing")
+    os.makedirs(directory)
+    with open(os.path.join(directory, "AA:BB:CC:DD:EE:03.4242"), "w") as fh:
+        fh.write(f"{time.time() + 60:.0f}\n")
+    assert consented("aa:bb:cc:dd:ee:03"), "the device being paired"
+    assert not consented("AA:BB:CC:DD:EE:04"), "another device during that pair"
+    assert not consented(""), "a device with no address"
+    assert not consented("AA:BB:CC:DD:EE:03", now=time.time() + 120), "an expired pair"
+print("ok - the agent accepts pairing only for the device being paired, until it expires")
 PY
 
 run_node_test <<'JS'
 const bluetooth = requireFromRoot('shell/plugins/panels/bluetooth/Model.js')
 
-assert(bluetooth.keepPairable(true, false) === true, 'an open panel keeps the adapter pairable')
-assert(bluetooth.keepPairable(false, true) === true, 'an open sibling keeps the adapter pairable')
-assert(bluetooth.keepPairable(false, false) === false, 'a closed panel clears pairable')
-assertEqual(
-  bluetooth.pairingMarkerText(true, false, '/org/bluez/hci0'),
-  '/org/bluez/hci0\n',
-  'an open panel records its adapter for the agent restart'
-)
-assertEqual(bluetooth.pairingMarkerText(false, false, '/org/bluez/hci0'), '', 'a closed panel clears the restart marker')
-assertEqual(bluetooth.pairingMarkerText(true, false, ''), '', 'an open panel without an adapter path does not invent consent')
 assertEqual(bluetooth.connectAction({ connected: false, paired: true }), 'connect', 'bluetooth connects a paired device')
 assertEqual(bluetooth.connectAction({ connected: false, bonded: true }), 'connect', 'bluetooth connects a bonded device')
 assertEqual(bluetooth.connectAction({ connected: false, trusted: true }), 'pair', 'bluetooth pairs a device that is only trusted')
@@ -479,7 +458,17 @@ if cmd[:2] == ["scan", "on"]:
     print("Discovery started")
     raise SystemExit(0)
 
+def log_consent(mac):
+    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+    found = any(n.startswith(mac + ".") for n in os.listdir(os.path.join(runtime, "omarchy", "bluetooth-pairing"))) if os.path.isdir(os.path.join(runtime, "omarchy", "bluetooth-pairing")) else False
+    with open(os.path.join(state, "bt.log"), "a", encoding="utf-8") as log:
+        log.write(f"consent {mac} {'yes' if found else 'no'}\n")
+
 if cmd[:1] == ["pair"] and len(cmd) >= 2:
+    log_consent(cmd[1].upper())
+    if os.environ.get("TEST_PAIR_REFUSED") == "1":
+        print("Failed to pair: org.bluez.Error.AuthenticationFailed")
+        raise SystemExit(1)
     if cmd[1].upper() == "AA:BB:CC:DD:EE:03":
         write_s("speaker_paired", "yes")
     raise SystemExit(0)
@@ -504,12 +493,15 @@ if cmd[:1] == ["connect"] and len(cmd) >= 2:
         print("Failed to connect: org.bluez.Error.Failed br-connection-page-timeout")
         raise SystemExit(1)
     mac = cmd[1].upper()
+    log_consent(mac)
     if mac == "AA:BB:CC:DD:EE:01":
         write_s("airpods_connected", "yes")
     elif mac == "AA:BB:CC:DD:EE:02":
         write_s("mouse_connected", "yes")
     elif mac == "AA:BB:CC:DD:EE:03":
         write_s("speaker_connected", "yes")
+        if os.environ.get("TEST_PAIR_ON_CONNECT") == "1":
+            write_s("speaker_paired", "yes")
     raise SystemExit(0)
 
 if cmd[:1] == ["disconnect"] and len(cmd) >= 2:
@@ -540,9 +532,10 @@ SH
 
 chmod +x "$cli_tmp/bin/bluetoothctl" "$cli_tmp/bin/rfkill"
 
+mkdir -p "$cli_tmp/run"
 bt_cli() {
-  PATH="$cli_tmp/bin:$ROOT/bin:$PATH" TEST_STATE_DIR="$BT_STATE_DIR" \
-    OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS=0 "$ROOT/bin/omarchy-bluetooth" "$@"
+  PATH="$cli_tmp/bin:$ROOT/bin:$PATH" TEST_STATE_DIR="$BT_STATE_DIR" XDG_RUNTIME_DIR="$cli_tmp/run" \
+    OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS=0 OMARCHY_BLUETOOTH_PAIR_WAIT_SECONDS=0 "$ROOT/bin/omarchy-bluetooth" "$@"
 }
 
 out=$(bt_cli status --json)
@@ -616,6 +609,28 @@ PY
 grep -q "bluetoothctl trust AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "pair trusts device"
 grep -q "bluetoothctl --timeout 20 connect AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "pair connects device"
 pass "bluetooth CLI pair pairs, trusts, and connects a device resolved by name"
+
+grep -qx "consent AA:BB:CC:DD:EE:03 yes" "$BT_STATE_DIR/bt.log" || fail "pair lets the agent accept the device it is pairing"
+[[ -z $(ls -A "$cli_tmp/run/omarchy/bluetooth-pairing") ]] || fail "pair withdraws its consent when it finishes"
+pass "bluetooth CLI pair lets the agent accept only while it pairs"
+
+# A device that turns down the host's pair and asks for one once connected.
+printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
+printf 'no\n' >"$BT_STATE_DIR/speaker_trusted"
+printf 'no\n' >"$BT_STATE_DIR/speaker_connected"
+: >"$BT_STATE_DIR/bt.log"
+TEST_PAIR_REFUSED=1 TEST_PAIR_ON_CONNECT=1 bt_cli pair "JBL Go 3" >/dev/null || fail "pair succeeds when the device pairs during connect"
+awk '/^consent AA:BB:CC:DD:EE:03 yes$/ { n++ } /^bluetoothctl trust AA:BB:CC:DD:EE:03$/ { trusted = n } END { exit trusted >= 2 ? 0 : 1 }' "$BT_STATE_DIR/bt.log" ||
+  fail "pair connects under consent before trusting a device that refused the host's pair" "$(cat "$BT_STATE_DIR/bt.log")"
+printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
+printf 'no\n' >"$BT_STATE_DIR/speaker_trusted"
+printf 'no\n' >"$BT_STATE_DIR/speaker_connected"
+: >"$BT_STATE_DIR/bt.log"
+status=0
+TEST_PAIR_REFUSED=1 bt_cli pair "JBL Go 3" >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "pair fails when the device never pairs" "got $status"
+grep -q "bluetoothctl trust" "$BT_STATE_DIR/bt.log" && fail "pair does not trust a device that never paired"
+pass "bluetooth CLI pair falls back to a pairing the device starts once connected"
 
 out=$(bt_cli untrust "JBL Go 3" --json)
 python3 - "$out" <<'PY'

@@ -22,6 +22,7 @@ import re
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 
 USAGE = """\
 Usage: omarchy bluetooth [--json] <command> [args...]
@@ -272,6 +273,42 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
         info["alias"] = info["name"] or fallback_name or addr
     info["label"] = info["name"] or info["alias"] or addr
     return info
+
+
+def wait_paired(address: str) -> dict | None:
+    try:
+        wait_s = float(os.environ.get("OMARCHY_BLUETOOTH_PAIR_WAIT_SECONDS", "10"))
+    except ValueError:
+        wait_s = 10.0
+    deadline = time.monotonic() + max(0.0, wait_s)
+    while True:
+        info = read_device_info(address)
+        if (info and info["paired"]) or time.monotonic() >= deadline:
+            return info
+        time.sleep(0.5)
+
+
+# omarchy-bluetooth-agent accepts a pairing request only for a device listed
+# here, so a pair the user asked for is the only one that goes through.
+@contextmanager
+def pairing_consent(address: str, seconds: int = 120):
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    directory = os.path.join(runtime, "omarchy", "bluetooth-pairing")
+    path = os.path.join(directory, f"{address}.{os.getpid()}")
+    try:
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        with open(f"{path}.tmp", "w", encoding="utf-8") as handle:
+            handle.write(f"{time.time() + seconds:.0f}\n")
+        os.replace(f"{path}.tmp", path)
+    except OSError:
+        pass  # A pair the host starts needs no agent; only the fallback does.
+    try:
+        yield
+    finally:
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
 
 
 def list_devices(
@@ -537,13 +574,22 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
 
     if action == "pair":
         ensure_powered()
-        if not dev["paired"]:
-            bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
-            after_pair = read_device_info(addr)
-            if not after_pair or not after_pair["paired"]:
-                raise RuntimeError(f"timed out pairing with {label} ({addr})")
-        bt_cmd(["trust", addr], timeout=10, check=True)
-        bt_cmd(["--timeout", "20", "connect", addr], timeout=25, check=True)
+        with pairing_consent(addr):
+            if not dev["paired"]:
+                try:
+                    bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
+                    after_pair = read_device_info(addr)
+                    if not after_pair or not after_pair["paired"]:
+                        raise RuntimeError(f"timed out pairing with {label} ({addr})")
+                except RuntimeError:
+                    # Some peripherals turn down a pair the host starts and ask
+                    # for one themselves once connected.
+                    bt_cmd(["--timeout", "20", "connect", addr], timeout=25)
+                    after_pair = wait_paired(addr)
+                    if not after_pair or not after_pair["paired"]:
+                        raise
+            bt_cmd(["trust", addr], timeout=10, check=True)
+            bt_cmd(["--timeout", "20", "connect", addr], timeout=25, check=True)
         updated = read_device_info(addr)
         if not updated or not updated["connected"]:
             raise RuntimeError(f"timed out connecting to {label} ({addr})")

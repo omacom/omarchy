@@ -1,20 +1,20 @@
 #!/usr/bin/python3
-# omarchy:summary=Auto-accept Bluetooth Just Works pairing requests
+# omarchy:summary=Accept Bluetooth pairing for the device being paired
 # omarchy:group=bluetooth
 # omarchy:hidden=true
 
 # bluez-tools' bt-agent never accepts RequestAuthorization: interactive mode
-# prompts on stdin (EOF under systemd → Rejected), and -d mode rejects
-# unconditionally. Device-initiated Just Works pairing (Xbox controllers, BLE
-# keyboards) therefore never bonds. This agent registers with NoInputNoOutput
-# and accepts RequestAuthorization / RequestConfirmation only while a BlueZ
-# adapter has opened a pairing window (the panel changes Pairable for the
-# scan, then turns it off on close). BlueZ defaults alone never open a window. AuthorizeService stays permissive so known devices can
-# reconnect outside that window.
+# prompts on stdin (EOF under systemd, so Rejected), and -d mode rejects
+# unconditionally. Pairing a device starts itself (Xbox controllers, BLE
+# keyboards) therefore never bonds. This agent accepts a pairing request only
+# for a device that `omarchy bluetooth pair` is pairing right now, and a service
+# request only from a device that is already paired, as bt-agent did.
 
 from __future__ import annotations
 
+import glob
 import os
+import time
 
 import gi
 
@@ -61,78 +61,57 @@ AGENT_XML = """
 
 BUS: Gio.DBusConnection | None = None
 bluez_owner = None
-pairable_adapters: set[str] = set()
 
 
-def pairing_marker_path() -> str:
+# Written by omarchy-bluetooth while it pairs a device: one file per pair, named
+# <address>.<pid>, holding the epoch second the consent runs out.
+def consent_dir() -> str:
     runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-    return os.path.join(runtime, "omarchy", "bluetooth-pairing-open")
+    return os.path.join(runtime, "omarchy", "bluetooth-pairing")
 
 
-def read_pairing_marker() -> str:
-    try:
-        with open(pairing_marker_path(), encoding="utf-8") as handle:
-            return handle.read()
-    except OSError:
-        return ""
-
-
-def adapters_from_pairing_marker(objects: dict, marker: str) -> set[str]:
-    """Renew windows the panel already opened. Pairable alone is the BlueZ default."""
-    renewed: set[str] = set()
-    for raw in marker.splitlines():
-        path = raw.strip()
-        if not path:
-            continue
-        props = objects.get(path, {}).get("org.bluez.Adapter1", {})
-        if props.get("Pairable") is True:
-            renewed.add(path)
-    return renewed
-
-
-def device_adapter_pairable(device: str) -> bool:
-    """Check the pairing window of the adapter that owns this device."""
-    if BUS is None:
+def consented(address: str, now: float | None = None) -> bool:
+    if not address:
         return False
+    now = time.time() if now is None else now
+    for path in glob.glob(os.path.join(glob.escape(consent_dir()), glob.escape(address.upper()) + ".*")):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                if now < float(handle.read().strip()):
+                    return True
+        except (OSError, ValueError):
+            continue
+    return False
+
+
+def device_properties(device: str) -> dict:
+    if BUS is None:
+        return {}
     try:
-        managed = BUS.call_sync(
+        reply = BUS.call_sync(
             "org.bluez",
-            "/",
-            "org.freedesktop.DBus.ObjectManager",
-            "GetManagedObjects",
-            None,
-            GLib.VariantType("(a{oa{sa{sv}}})"),
+            device,
+            "org.freedesktop.DBus.Properties",
+            "GetAll",
+            GLib.Variant("(s)", ("org.bluez.Device1",)),
+            GLib.VariantType("(a{sv})"),
             Gio.DBusCallFlags.NONE,
             2000,
             None,
         )
     except GLib.Error:
-        return False
-
-    objects = managed.unpack()[0]
-    adapter = objects.get(device, {}).get("org.bluez.Device1", {}).get("Adapter")
-    if adapter not in pairable_adapters:
-        return False
-    props = objects.get(adapter, {}).get("org.bluez.Adapter1", {})
-    return props.get("Pairable") is True
+        return {}
+    return reply.unpack()[0]
 
 
-def adapter_properties_changed(_connection, sender, path, _interface, _signal, parameters, *_):
-    if sender != bluez_owner:
-        return
-    interface, changed, invalidated = parameters.unpack()
-    if interface != "org.bluez.Adapter1":
-        return
-    if "Pairable" in invalidated or changed.get("Pairable") is False:
-        pairable_adapters.discard(path)
-    elif changed.get("Pairable") is True:
-        pairable_adapters.add(path)
+def pairing_wanted(device: str) -> bool:
+    return consented(str(device_properties(device).get("Address", "")))
 
 
 def reject(invocation: Gio.DBusMethodInvocation) -> None:
     invocation.return_dbus_error(
         "org.bluez.Error.Rejected",
-        "Pairing is only accepted during this adapter’s pairing window",
+        "Pairing is only accepted for the device being paired",
     )
 
 
@@ -140,24 +119,22 @@ def on_method_call(connection, sender, object_path, interface_name, method_name,
     if bluez_owner is None or sender != bluez_owner:
         reject(invocation)
         return
-    if method_name == "RequestPinCode":
-        if not device_adapter_pairable(parameters.unpack()[0]):
+    if method_name in ("RequestPinCode", "RequestPasskey", "RequestConfirmation", "RequestAuthorization"):
+        if not pairing_wanted(parameters.unpack()[0]):
             reject(invocation)
-            return
-        invocation.return_value(GLib.Variant("(s)", ("0000",)))
-    elif method_name == "RequestPasskey":
-        if not device_adapter_pairable(parameters.unpack()[0]):
+        elif method_name == "RequestPinCode":
+            invocation.return_value(GLib.Variant("(s)", ("0000",)))
+        elif method_name == "RequestPasskey":
+            invocation.return_value(GLib.Variant("(u)", (0,)))
+        else:
+            invocation.return_value(None)
+    elif method_name == "AuthorizeService":
+        # BlueZ asks this only for devices that are not trusted.
+        if device_properties(parameters.unpack()[0]).get("Paired") is True:
+            invocation.return_value(None)
+        else:
             reject(invocation)
-            return
-        invocation.return_value(GLib.Variant("(u)", (0,)))
-    elif method_name in ("RequestConfirmation", "RequestAuthorization"):
-        if not device_adapter_pairable(parameters.unpack()[0]):
-            reject(invocation)
-            return
-        invocation.return_value(None)
-    elif method_name in ("Release", "Cancel", "DisplayPinCode", "DisplayPasskey", "AuthorizeService"):
-        # AuthorizeService covers reconnect of already-bonded devices and is
-        # not gated on Pairable (BlueZ Pairable only covers new pairing).
+    elif method_name in ("Release", "Cancel", "DisplayPinCode", "DisplayPasskey"):
         invocation.return_value(None)
     else:
         invocation.return_dbus_error(
@@ -172,31 +149,9 @@ def main() -> None:
     node_info = Gio.DBusNodeInfo.new_for_xml(AGENT_XML)
     BUS.register_object(AGENT_PATH, node_info.interfaces[0], on_method_call, None, None)
 
-    BUS.signal_subscribe(
-        "org.bluez", "org.freedesktop.DBus.Properties", "PropertiesChanged",
-        None, "org.bluez.Adapter1", Gio.DBusSignalFlags.NONE, adapter_properties_changed,
-    )
-
     def register(_connection, _name, name_owner):
         global bluez_owner
         bluez_owner = name_owner
-        pairable_adapters.clear()
-        try:
-            managed = BUS.call_sync(
-                "org.bluez",
-                "/",
-                "org.freedesktop.DBus.ObjectManager",
-                "GetManagedObjects",
-                None,
-                GLib.VariantType("(a{oa{sa{sv}}})"),
-                Gio.DBusCallFlags.NONE,
-                2000,
-                None,
-            )
-            objects = managed.unpack()[0]
-        except GLib.Error:
-            objects = {}
-        pairable_adapters.update(adapters_from_pairing_marker(objects, read_pairing_marker()))
         for method, args in (
             ("RegisterAgent", GLib.Variant("(os)", (AGENT_PATH, "NoInputNoOutput"))),
             ("RequestDefaultAgent", GLib.Variant("(o)", (AGENT_PATH,))),
@@ -216,7 +171,6 @@ def main() -> None:
     def vanished(_connection, _name):
         global bluez_owner
         bluez_owner = None
-        pairable_adapters.clear()
 
     Gio.bus_watch_name_on_connection(
         BUS,
