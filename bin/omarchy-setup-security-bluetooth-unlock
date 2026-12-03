@@ -97,9 +97,19 @@ enable_device() {
   fi
 }
 
+# The drop-in comes back when the rebuild fails: the boot images would still
+# start Bluetooth, and turning it off again has to rebuild them.
 disable_device() {
-  rm -f "$DROPIN"
-  omarchy-boot-rebuild
+  [[ -f $DROPIN ]] || return 0
+  # mkinitcpio reads only *.conf from the drop-in directory.
+  mv -f "$DROPIN" "$DROPIN.off"
+  if omarchy-boot-rebuild; then
+    rm -f "$DROPIN.off"
+  else
+    mv -f "$DROPIN.off" "$DROPIN"
+    echo "Rebuilding the boot images failed, so Bluetooth unlock is still on. Fix the error above, then turn it off again." >&2
+    exit 1
+  fi
 }
 
 case "${1:-}" in

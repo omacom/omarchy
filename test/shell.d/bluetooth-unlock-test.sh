@@ -34,7 +34,8 @@ STUB
 cat >"$STUBS/omarchy-boot-rebuild" <<'STUB'
 #!/bin/bash
 echo "rebuild $([[ -f $DROPIN ]] && echo on || echo off)" >>"$LOG"
-(( ${FAIL_REBUILD:-0} == 0 )) || [[ ! -f $DROPIN ]]
+[[ ${FAIL_REBUILD:-} != "always" ]] || exit 1
+[[ -z ${FAIL_REBUILD:-} ]] || [[ ! -f $DROPIN ]]
 STUB
 chmod +x "$STUBS"/*
 
@@ -87,8 +88,21 @@ else
   fail "disabling removes the drop-in"
 fi
 
+# A boot image that still starts Bluetooth must stay turned on, so that
+# turning it off again rebuilds.
+reset_fixture
+run_script __enable "$KEYBOARD" >/dev/null
+if ! FAIL_REBUILD=always run_script __disable >/dev/null 2>&1 && run_script --active &&
+  [[ ! -e $DROPIN.off ]]; then
+  pass "a failed rebuild while disabling keeps Bluetooth unlock on"
+else
+  fail "a failed rebuild while disabling keeps Bluetooth unlock on"
+fi
+
 # The install hook runs on every kernel update once enabled. When it can't
-# seal the bond it must leave Bluetooth out, not fail the build.
+# seal the bond it must leave Bluetooth out, not fail the build. The fixture
+# has every program the hook looks for and the keyboard's bond, so it gets as
+# far as sealing.
 build_adds() (
   added=()
   warning() { :; }
@@ -98,14 +112,19 @@ build_adds() (
   add_firmware() { added+=("$*"); }
   add_runscript() { added+=(runscript); }
   map() { local f=$1; shift; for a; do "$f" "$a"; done; }
-  systemd-creds() { return 1; }
+  systemd-creds() { cat >/dev/null; : >"$test_tmp/seal-attempted"; return 1; }
   source "$INSTALL_HOOK"
-  OMARCHY_BLUETOOTH_UNLOCK_DEVICE=$1
-  build
+  while read -r file; do
+    mkdir -p "$FAKE_ROOT${file%/*}" && : >"$FAKE_ROOT$file"
+  done < <(omarchy_bluetooth_unlock_files)
+  OMARCHY_BLUETOOTH_UNLOCK_TEST_ROOT=$FAKE_ROOT OMARCHY_BLUETOOTH_UNLOCK_DEVICE=$1 build
   echo "${#added[@]}"
 )
 
-if [[ $(build_adds "") == "0" && $(build_adds "$KEYBOARD") == "0" ]]; then
+reset_fixture
+rm -f "$test_tmp/seal-attempted"
+if [[ $(build_adds "") == "0" && ! -e $test_tmp/seal-attempted ]] &&
+  [[ $(build_adds "$KEYBOARD") == "0" && -e $test_tmp/seal-attempted ]]; then
   pass "the install hook adds nothing when no keyboard is named or its bond can't be sealed"
 else
   fail "the install hook adds nothing when no keyboard is named or its bond can't be sealed"

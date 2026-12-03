@@ -16,27 +16,27 @@
 # not connect at the prompt, as before.
 
 build() {
-  local device=${OMARCHY_BLUETOOTH_UNLOCK_DEVICE:-} stage hci module file
-  local -a files=(
-    /usr/bin/dbus-daemon /usr/lib/bluetooth/bluetoothd
-    /usr/bin/systemd-creds
-    # What systemd-creds dlopens to reach the TPM.
-    /usr/lib/{libcrypto.so.3,libtss2-esys.so.0,libtss2-rc.so.0,libtss2-mu.so.0,libtss2-tcti-device.so.0}
-  )
+  local device=${OMARCHY_BLUETOOTH_UNLOCK_DEVICE:-} root="" stage hci module file
+  local -a files
+  mapfile -t files < <(omarchy_bluetooth_unlock_files)
+  # The tests run as a user against a fixture; an image is built as root.
+  if (( EUID != 0 )); then
+    root=${OMARCHY_BLUETOOTH_UNLOCK_TEST_ROOT:-}
+  fi
 
   if [[ ! $device =~ ^[0-9A-F]{2}(:[0-9A-F]{2}){5}$ ]]; then
     warning "omarchy-bluetooth-unlock: no keyboard named; the image carries no Bluetooth"
     return 0
   fi
   for file in "${files[@]}"; do
-    if [[ ! -e $file ]]; then
+    if [[ ! -e $root$file ]]; then
       warning "omarchy-bluetooth-unlock: $file is missing; the image carries no Bluetooth"
       return 0
     fi
   done
 
   stage=$(mktemp -d) || return 0
-  if ! omarchy_bluetooth_unlock_seal "$device" "$stage/bond.cred"; then
+  if ! omarchy_bluetooth_unlock_seal "$device" "$stage/bond.cred" "$root/var/lib/bluetooth"; then
     warning "omarchy-bluetooth-unlock: could not seal $device's bond to the TPM; the image carries no Bluetooth"
     rm -rf "$stage"
     return 0
@@ -96,25 +96,31 @@ CONF
   add_runscript
 }
 
+# The programs the image needs, and what systemd-creds dlopens to reach the TPM.
+omarchy_bluetooth_unlock_files() {
+  printf '%s\n' /usr/bin/dbus-daemon /usr/lib/bluetooth/bluetoothd /usr/bin/systemd-creds \
+    /usr/lib/{libcrypto.so.3,libtss2-esys.so.0,libtss2-rc.so.0,libtss2-mu.so.0,libtss2-tcti-device.so.0}
+}
+
 # Seals the keyboard's bond, with what BlueZ needs beside it (the adapter's
-# settings and identity, the keyboard's GATT cache), into $2. Only this one
-# device: no other bond, no /etc/shadow.
+# settings and identity, the keyboard's GATT cache), from BlueZ's state in $3
+# into $2. Only this one device: no other bond, no /etc/shadow.
 omarchy_bluetooth_unlock_seal() {
-  local device=$1 out=$2 dir adapter
+  local device=$1 out=$2 state=$3 dir adapter
   local -a files=()
 
-  for dir in /var/lib/bluetooth/*/"$device"; do
+  for dir in "$state"/*/"$device"; do
     [[ -f $dir/info ]] || continue
     adapter=${dir%/*}
     adapter=${adapter##*/}
     files+=("$adapter/$device/info")
-    [[ -f /var/lib/bluetooth/$adapter/settings ]] && files+=("$adapter/settings")
-    [[ -f /var/lib/bluetooth/$adapter/identity ]] && files+=("$adapter/identity")
-    [[ -f /var/lib/bluetooth/$adapter/cache/$device ]] && files+=("$adapter/cache/$device")
+    [[ -f $state/$adapter/settings ]] && files+=("$adapter/settings")
+    [[ -f $state/$adapter/identity ]] && files+=("$adapter/identity")
+    [[ -f $state/$adapter/cache/$device ]] && files+=("$adapter/cache/$device")
   done
   (( ${#files[@]} )) || return 1
 
-  tar -C /var/lib/bluetooth -cf - -- "${files[@]}" |
+  tar -C "$state" -cf - -- "${files[@]}" |
     systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs=7 --name=omarchy-bluetooth-unlock - "$out" &&
     [[ -s $out ]]
 }
