@@ -20,29 +20,6 @@ state_get() {
   sed -n "s/^$1=//p" "$STORE/state" | tail -1
 }
 
-# Limine's own "restore this snapshot" notification restores behind a switch
-# that keeps Limine as the fallback, which omarchy-snapshot refuses (systemd-boot
-# would go on starting images the restored root may not have). It is hidden in
-# the home every root shares, so snapshot boots don't offer it either, and
-# shown again once the switch is reverted or Limine retired. --limine-restore
-# does only this, for the switch to call right after staging.
-limine_restore() {
-  local override=${XDG_CONFIG_HOME:-$HOME/.config}/autostart/limine-restore-notify.desktop phase
-  [[ -z $(sed -n 's#.*rootflags=[^ ]*subvol=[^ ,]*/\.snapshots/\([0-9]*\)/snapshot.*#\1#p' "$PROC_CMDLINE") ]] || return 0
-  phase=$(state_get phase)
-  if [[ -n $phase && $phase != "active" ]]; then
-    mkdir -p "${override%/*}"
-    printf '[Desktop Entry]\nHidden=true\n# omarchy-boot-switch\n' >"$override"
-  elif grep -qx '# omarchy-boot-switch' "$override" 2>/dev/null; then
-    rm -f "$override"
-  fi
-}
-
-if [[ ${1:-} == "--limine-restore" ]]; then
-  limine_restore
-  exit 0
-fi
-
 # omarchy-boot-confirm, a system service this user unit can't be ordered
 # after, may still be writing this boot's notice (a restore it commits), or
 # not have started yet: it waits for graphical.target, which a quick login
@@ -59,7 +36,6 @@ done
 
 snapshot=$(sed -n 's#.*rootflags=[^ ]*subvol=[^ ,]*/\.snapshots/\([0-9]*\)/snapshot.*#\1#p' "$PROC_CMDLINE")
 notice_id=$(state_get notice_id)
-limine_restore
 
 [[ -n $snapshot || (-n $notice_id && $(cat "$seen_file" 2>/dev/null) != "$notice_id") ]] || exit 0
 

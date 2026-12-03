@@ -1,15 +1,11 @@
 #!/bin/bash
 
-# The boot order the hook writes, from the switch's state: Limine's own entry,
-# the machine's other entries in their order before the switch, Omarchy Boot.
+# The hook needs Limine's own entry, from the switch's state.
 build() {
-  local state=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/state route entry order
-  route=$(sed -n 's/^limine_route=//p' "$state" 2>/dev/null | tail -n 1)
-  entry=$(sed -n 's/^loader_entry=//p' "$state" 2>/dev/null | tail -n 1)
-  [[ -n $route && -n $entry ]] || return 0
-  order=$(sed -n 's/^boot_order=//p' "$state" | tail -n 1 | tr ',' '\n' | { grep -vixF -e "$route" -e "$entry" || true; } | paste -sd' ' -)
-  printf 'ROUTE=%s\nORDER="%s"\n' "$route" "$route $order $entry" >"$BUILDROOT/omarchy-boot-guard"
-  add_binary mountpoint
+  local route
+  route=$(sed -n 's/^limine_route=//p' "${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/state" 2>/dev/null | tail -n 1)
+  [[ -n $route ]] || return 0
+  printf 'ROUTE=%s\n' "$route" >"$BUILDROOT/omarchy-boot-guard"
   add_runscript
 }
 
