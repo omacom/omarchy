@@ -1,8 +1,9 @@
 echo "Restore wired Xbox controller support alongside xpadneo"
 
-legacy_blacklist="${OMARCHY_XPAD_BLACKLIST:-/etc/modprobe.d/blacklist-xpad.conf}"
+legacy_blacklist=/etc/modprobe.d/blacklist-xpad.conf
 
-if omarchy-pkg-present xpadneo-dkms && [[ -f $legacy_blacklist ]] && [[ $(<"$legacy_blacklist") == "blacklist xpad" ]]; then
+# Only the exact file the old installer wrote, whether or not xpadneo is still installed.
+if [[ -f $legacy_blacklist ]] && [[ $(<"$legacy_blacklist") == "blacklist xpad" ]]; then
   sudo rm -f -- "$legacy_blacklist"
 
   # A kernel upgraded in this update has removed the running kernel's modules; udev loads xpad after the reboot.
