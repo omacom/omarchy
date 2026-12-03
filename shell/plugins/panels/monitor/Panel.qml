@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
@@ -249,6 +250,10 @@ Panel {
     if (!entry || nickname === entry.nickname) return
 
     var next = Model.updateNicknames(root.nicknames, entry.nicknameKey, entry.name, entry.sharedIdentity, nickname)
+    root.persistNicknames(next)
+  }
+
+  function persistNicknames(next) {
     root.bar.shell.updateEntryInline(root.moduleName, Object.assign({}, root.settings, { nicknames: next }))
   }
 
@@ -499,6 +504,9 @@ Panel {
 
     var shape = JSON.stringify(parsed.displays, function(key, value) { return key === "brightness" ? undefined : value })
     if (shape === root.displaysJson) return
+    var saved = root.nicknames
+    var next = Model.pinSharedNicknames(saved, root.displays, parsed.displays)
+    if (next !== saved) root.persistNicknames(next)
     root.displaysJson = shape
     root.displays = parsed.displays
   }
@@ -729,6 +737,15 @@ Panel {
       finishNickname()
   }
   onVisibleSectionsChanged: clampCursor()
+
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      if (!event || (event.name !== "monitoradded" && event.name !== "monitorremoved")) return
+      if (stateProc.running) root.rereadState = true
+      else root.refresh()
+    }
+  }
 
   // Only poll while the panel is open; the bar glyph tracks monitor count via
   // Quickshell.screens, and open-time refresh + Component.onCompleted cover the

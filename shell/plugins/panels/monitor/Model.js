@@ -325,6 +325,31 @@ function displayNickname(saved, connector, shared) {
   return !shared || saved.connector === connector ? cleanNickname(saved.nickname) : ""
 }
 
+function pinSharedNicknames(nicknames, previousDisplays, displays) {
+  var next = nicknames
+  for (var key of Object.keys(nicknames)) {
+    var saved = nicknames[key]
+    if (!saved || saved.byConnector || !saved.connector || !saved.nickname) continue
+    var sameIdentity = function(display) {
+      return display && display.name && nicknameKey(display) === key
+    }
+    var matching = displays.filter(sameIdentity)
+    if (matching.length < 2) continue
+
+    // A nickname may have followed a lone display to a new port before a twin appeared.
+    var previous = previousDisplays.filter(sameIdentity)
+    var connector = saved.connector
+    if (previous.length === 1 && matching.some(function(display) { return display.name === previous[0].name }))
+      connector = previous[0].name
+
+    if (next === nicknames) next = Object.assign({}, nicknames)
+    var byConnector = Object.create(null)
+    byConnector[connector] = saved.nickname
+    next[key] = { byConnector: byConnector }
+  }
+  return next
+}
+
 function updateNicknames(nicknames, key, connector, shared, nickname) {
   var next = Object.assign({}, nicknames)
   var saved = next[key] || {}
@@ -425,6 +450,7 @@ if (typeof module !== "undefined") {
     nicknameKey: nicknameKey,
     cleanNickname: cleanNickname,
     displayNickname: displayNickname,
+    pinSharedNicknames: pinSharedNicknames,
     updateNicknames: updateNicknames,
     displayTitle: displayTitle,
     logicalRect: logicalRect,

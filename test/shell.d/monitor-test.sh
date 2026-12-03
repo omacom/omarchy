@@ -123,6 +123,15 @@ assertEqual(monitor.displayNickname(oneNickname[samsungKey], 'DP-3', false), 'Bi
   'a nickname follows a uniquely identified monitor to a new connector')
 assertEqual(monitor.displayNickname(oneNickname[samsungKey], 'DP-3', true), '',
   'a second monitor reporting the same identity does not inherit the nickname')
+const duplicate = { ...samsung, name: 'DP-3' }
+const pinnedNickname = monitor.pinSharedNicknames(oneNickname, [samsung], [samsung, duplicate])
+assertEqual(monitor.displayNickname(pinnedNickname[samsungKey], 'DP-3', false), '',
+  'an unnamed duplicate stays unnamed after the original is unplugged')
+assertEqual(monitor.displayNickname(pinnedNickname[samsungKey], 'DP-1', false), 'Bigmo',
+  'the original keeps its nickname when it returns')
+const movedNickname = monitor.pinSharedNicknames(oneNickname, [duplicate], [samsung, duplicate])
+assertEqual(monitor.displayNickname(movedNickname[samsungKey], 'DP-3', false), 'Bigmo',
+  'a nickname that already followed a monitor to a new port stays there when a duplicate appears')
 const twoNicknames = monitor.updateNicknames(oneNickname, samsungKey, 'DP-3', true, 'Desk Display')
 assertEqual(monitor.displayNickname(twoNicknames[samsungKey], 'DP-1', true), 'Bigmo',
   'naming the duplicate preserves the first nickname')
