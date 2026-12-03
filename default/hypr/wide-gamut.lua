@@ -83,7 +83,7 @@ if apple_silicon
       .. " " .. o.shell_quote("^MacBookPro1[3-6],[0-9]$")) then
   local monitor = hl.monitor
   local ports = not apple_silicon and p3_ports() or {}
-  local named = {}
+  local named, described = {}, {}
 
   local function names_panel(output)
     if ports[output] then
@@ -93,11 +93,11 @@ if apple_silicon
 
     local prefix = output:match("^desc:%s*(.-)%s*$")
     if prefix then
+      described[prefix] = true
       local panel, other = false, false
       for _, connected in ipairs(hl.get_monitors()) do
         if (connected.description or ""):sub(1, #prefix) == prefix then
           if ports[connected.name] then
-            named[connected.name] = true
             panel = true
           else
             other = true
@@ -106,6 +106,27 @@ if apple_silicon
       end
       return panel and not other
     end
+  end
+
+  local function has_specific_rule(port)
+    if named[port] or not next(described) then
+      return named[port]
+    end
+
+    for _, connected in ipairs(hl.get_monitors()) do
+      local description = connected.description
+      if connected.name == port and description and description ~= "" then
+        for prefix in pairs(described) do
+          if description:sub(1, #prefix) == prefix then
+            return true
+          end
+        end
+        return false
+      end
+    end
+
+    -- Until Hyprland discovers the panel, a description rule might match it.
+    return true
   end
 
   hl.monitor = function(rule)
@@ -126,7 +147,7 @@ if apple_silicon
       -- Keep the catch-all intact for external displays and copy its options
       -- only for panels that don't already have a more specific rule.
       for port in pairs(ports) do
-        if not named[port] then
+        if not has_specific_rule(port) then
           local panel_rule = {}
           for key, value in pairs(rule) do
             panel_rule[key] = value

@@ -209,6 +209,7 @@ o.shell_succeeds = function(command)
   local pattern = command:match("/bin/omarchy%-hw%-match (.+)$")
   return pattern ~= nil and ("MacBookPro14,3"):match(pattern) ~= nil
 end
+local monitor = hl.monitor
 require("default.hypr.wide-gamut")
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
 check(applied[1].output == "" and applied[1].cm == nil, "leaves the catch-all rule unchanged")
@@ -223,5 +224,23 @@ plug("eDP-1", "", { description = "Apple Computer Inc Color LCD" })
 hl.monitor({ output = "desc:Apple Computer Inc Color LCD", cm = "srgb" })
 hl.monitor({ output = "eDP-1", scale = 1.5 })
 check(applied[#applied].cm == "srgb", "keeps a user color choice when applying panel settings")
+
+applied, monitors = {}, {}
+hl.monitor = monitor
+package.loaded["default.hypr.wide-gamut"] = nil
+require("default.hypr.wide-gamut")
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+hl.monitor({ output = "desc:Apple Computer Inc Color LCD", scale = 1.5, cm = "srgb" })
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
+plug("eDP-1", "", { description = "Apple Computer Inc Color LCD" })
+local effective
+for _, rule in ipairs(applied) do
+  -- Hyprland takes the last matching named rule before falling back to "".
+  if rule.output == "eDP-1" or rule.output == "desc:" .. monitors[1].description then
+    effective = rule
+  end
+end
+check(effective and effective.scale == 1.5 and effective.cm == "srgb",
+  "keeps the description rule ahead of a later catch-all on cold startup")
 ' || fail "Intel MacBook Pro P3 panels get EDID color"
 pass "Intel MacBook Pro P3 panels get EDID color"
