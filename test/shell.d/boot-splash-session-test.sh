@@ -338,3 +338,33 @@ for gone_at in 0 1; do
   [[ $result == "$gone_at" ]] || fail "the wait for a GPU ends once the session's /run is gone" "got: $result"
 done
 pass "the wait for a GPU ends once the session's /run is gone"
+
+# parse_timeout reads omarchy.splash.timeout=<N> (plain seconds, Ns, or Nm)
+# from /proc/cmdline; last occurrence wins, 0 or invalid disables it, and
+# non-zero values clamp to 10..86400.
+sed -n '/^parse_timeout() {/,/^}/p' "$ROOT/default/splash/session" >"$test_tmp/parse-timeout.sh"
+grep -qF 'omarchy.splash.timeout=' "$test_tmp/parse-timeout.sh" || fail "extracted parse_timeout from session"
+
+run_parse_timeout() {
+  sh -c '. "$1"; parse_timeout "$2"' sh "$test_tmp/parse-timeout.sh" "$1"
+}
+
+[[ -z $(run_parse_timeout "quiet splash") ]] || fail "absent timeout stays disabled"
+[[ $(run_parse_timeout "quiet omarchy.splash.timeout=60 splash") == "60" ]] || fail "plain seconds parse"
+[[ $(run_parse_timeout "omarchy.splash.timeout=90s") == "90" ]] || fail "seconds suffix parses"
+[[ $(run_parse_timeout "omarchy.splash.timeout=2m") == "120" ]] || fail "minutes suffix parses"
+[[ $(run_parse_timeout "omarchy.splash.timeout=060") == "60" ]] || fail "leading zeros are stripped"
+[[ $(run_parse_timeout "omarchy.splash.timeout=5") == "10" ]] || fail "values under 10 clamp to 10"
+[[ $(run_parse_timeout "omarchy.splash.timeout=1s") == "10" ]] || fail "small suffixed values clamp to 10"
+[[ $(run_parse_timeout "omarchy.splash.timeout=2000m") == "86400" ]] || fail "large values cap at 86400"
+[[ $(run_parse_timeout "omarchy.splash.timeout=999999999999") == "86400" ]] || fail "huge values cap at 86400 without overflowing"
+[[ -z $(run_parse_timeout "omarchy.splash.timeout=0") ]] || fail "0 disables timeout"
+[[ -z $(run_parse_timeout "omarchy.splash.timeout=0s") ]] || fail "0s disables timeout"
+[[ -z $(run_parse_timeout "omarchy.splash.timeout=00m") ]] || fail "00m disables timeout"
+[[ -z $(run_parse_timeout "omarchy.splash.timeout=60 omarchy.splash.timeout=0") ]] || fail "last occurrence can disable an earlier timeout"
+[[ $(run_parse_timeout "omarchy.splash.timeout=60 omarchy.splash.timeout=3m") == "180" ]] || fail "last occurrence overrides an earlier timeout"
+for invalid in "" "abc" "-10" "1.5" "60ms" "s" "m"; do
+  [[ -z $(run_parse_timeout "omarchy.splash.timeout=$invalid") ]] ||
+    fail "invalid timeout '$invalid' is ignored"
+done
+pass "parse_timeout parses seconds, minutes, overrides, clamps, and ignores invalid values"

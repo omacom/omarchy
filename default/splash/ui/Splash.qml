@@ -11,7 +11,8 @@ import Quickshell.Wayland
 // (greeter.qml) both draw it, each as its `shell`, which all its screens share:
 // `phase`, `progress`, `colors`, `password` (Password.qml), `layouts`
 // (Layouts.qml), `submit()`, `dismiss()` and `showPointer()`, and the boot
-// splash's `message` too.
+// splash's `message`, `idleWarning`, `idleUrgent`, `touchActivity()` and
+// `touchKey()` too.
 PanelWindow {
   id: window
 
@@ -55,10 +56,21 @@ PanelWindow {
     hoverEnabled: true
     cursorShape: field.visible && moved ? Qt.ArrowCursor : Qt.BlankCursor
     onPositionChanged: mouse => {
-      if (field.visible && !isNaN(last.x) && (mouse.x !== last.x || mouse.y !== last.y)) moved = true
+      if (field.visible && !isNaN(last.x) && (mouse.x !== last.x || mouse.y !== last.y)) {
+        moved = true
+        window.touchActivity()
+      }
       last = Qt.point(mouse.x, mouse.y)
     }
     onMovedChanged: if (moved) window.shell.showPointer()
+  }
+
+  function touchActivity() {
+    if (window.shell.touchActivity) window.shell.touchActivity()
+  }
+
+  function touchKey(isAutoRepeat) {
+    if (window.shell.touchKey) window.shell.touchKey(isAutoRepeat)
   }
 
   function reveal(shown, held) {
@@ -121,7 +133,10 @@ PanelWindow {
       MouseArea {
         anchors.fill: parent
         anchors.margins: -8
-        onClicked: window.reveal(!window.password.revealed)
+        onClicked: {
+          window.touchActivity()
+          window.reveal(!window.password.revealed)
+        }
       }
     }
 
@@ -217,6 +232,7 @@ PanelWindow {
       anchors.fill: parent
       anchors.margins: -8
       onClicked: {
+        window.touchActivity()
         window.layouts.next()
         window.password.touchReveal()
       }
@@ -238,17 +254,23 @@ PanelWindow {
     }
   }
 
-  // A boot hook's message, under the field or the bar.
+  // A boot hook's message, or the idle poweroff countdown when no hook message
+  // is showing, under the field or the bar.
   Text {
+    readonly property string hookMessage: window.shell.message ?? ""
+    readonly property string warningMessage: field.visible ? (window.shell.idleWarning ?? "") : ""
+
     x: (parent.width - width) / 2
     y: field.y + field.height + 24
     width: Math.min(implicitWidth, parent.width - 80)
-    text: window.shell.message ?? ""
+    text: hookMessage !== "" ? hookMessage : warningMessage
     textFormat: Text.PlainText
     elide: Text.ElideRight
     font.family: mono.name
     font.pixelSize: 16
-    color: window.colors.foreground
+    color: hookMessage !== ""
+      ? window.colors.foreground
+      : (window.shell.idleUrgent ? window.colors.error : Qt.alpha(window.colors.foreground, 0.65))
   }
 
   // Keys arrive through an invisible TextInput rather than a plain Item
@@ -264,6 +286,7 @@ PanelWindow {
 
     onTextChanged: {
       if (text === "") return
+      if (field.visible) window.touchActivity()
       window.password.append(text)
       text = ""
     }
@@ -281,6 +304,7 @@ PanelWindow {
     }
     Keys.onPressed: event => {
       event.accepted = true
+      if (field.visible) window.touchKey(event.isAutoRepeat)
       const action = window.password.actionForKey(
         event.key, event.modifiers, event.text, event.isAutoRepeat,
         field.visible, window.layouts.count
