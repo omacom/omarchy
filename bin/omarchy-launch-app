@@ -1,0 +1,37 @@
+#!/bin/bash
+
+# omarchy:summary=Launch an application in the graphical app slice
+# omarchy:hidden=true
+
+# Outside Tiny, delegates straight to uwsm-app. In Tiny, invokes systemd-run
+# directly so launching apps never starts uwsm's ~17 MiB Python app-daemon.
+
+if [[ ${OMARCHY_TINY:-} != "1" ]]; then
+  exec uwsm-app "$@"
+fi
+
+props=()
+while (($# > 0)); do
+  case $1 in
+    -p)
+      (($# >= 2)) || { echo "omarchy-launch-app: -p requires a property" >&2; exit 2; }
+      props+=("--property=$2")
+      shift 2
+      ;;
+    -p=*)
+      props+=("--property=${1#-p=}")
+      shift
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+(($# > 0)) || { echo "omarchy-launch-app: missing command" >&2; exit 2; }
+
+exec systemd-run --user --scope "${props[@]}" --slice=app-graphical.slice --collect --quiet --same-dir -- "$@"

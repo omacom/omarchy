@@ -72,7 +72,7 @@ done
 if ! omarchy-cmd-browser-handoff "$browser_exec" "${launch_args[@]}"; then
   systemd-run --user --quiet --collect --unit="omarchy-browser-$(date +%s%N)" \
     --property=StandardOutput=null --property=StandardError=null \
-    uwsm-app -- "$browser_exec" "${launch_args[@]}"
+    omarchy-launch-app -- "$browser_exec" "${launch_args[@]}"
 fi
 
 url=""
