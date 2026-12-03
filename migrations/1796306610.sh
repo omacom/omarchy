@@ -1,5 +1,7 @@
-echo "Install dnsmasq for NetworkManager Wi-Fi sharing"
+echo "Install Wi-Fi hotspot dependencies"
 
-if omarchy-pkg-missing dnsmasq; then
-  omarchy-pkg-add dnsmasq
-fi
+for package in dnsmasq iw; do
+  if omarchy-pkg-missing "$package"; then
+    omarchy-pkg-add "$package"
+  fi
+done

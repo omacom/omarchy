@@ -102,6 +102,30 @@ with patch.dict(run.__globals__, ufw=Mock(return_value="")):
     else:
         raise AssertionError("failed profile write did not abort firewall setup")
 
+assert not helper["valid_ssid"]("AP\x1b[5m")
+assert helper["terminal_text"]("AP\x1b[5m") == "AP�[5m"
+assert helper["valid_password"]("a" * 64) and not helper["valid_password"]("x" * 64)
+existing = helper["configure"](None, iface, data)
+old_ipv4 = existing.get_setting_ip4_config().get_address(0).get_address()
+helper["configure_wireless"](existing, dict(ssid="Future name", password="secret123", band="a", hidden=True))
+assert existing.get_setting_ip4_config().get_address(0).get_address() == old_ipv4
+assert existing.get_setting_by_name("user").get_data(helper["UPLINK_KEY"]) == data["uplink"]
+
+assert helper["parse_stations"](
+    "Station 02:00:00:00:00:01 (on wlan-test)\n"
+    "\trx bytes:\t1024\n\ttx bytes:\t3072\n"
+    "Station 02:00:00:00:00:02 (on wlan-test)\n\ttx bytes: 0\n"
+) == {"02:00:00:00:00:01": {"rx": 1024, "tx": 3072}, "02:00:00:00:00:02": {"tx": 0}}
+assert helper["client_addresses"]([
+    {"dst": "192.0.2.10", "lladdr": "02:00:00:00:00:01", "state": ["STALE"]},
+    {"dst": "192.0.2.11", "lladdr": "02:00:00:00:00:02", "state": ["FAILED"]},
+]) == {"02:00:00:00:00:01": "192.0.2.10"}
+assert helper["client_names"](
+    "0 02:00:00:00:00:01 192.0.2.10 mobile *\n"
+    "0 02:00:00:00:00:02 192.0.2.11 bad\x1b[4m *\n"
+) == {"02:00:00:00:00:01": "mobile"}
+assert helper["format_bytes"](1024) == "1.0 KiB" and helper["format_bytes"](None) == "–"
+
 profile.get_setting_by_name("user").set_data(helper["OWNER_KEY"], None)
 for action in ("save", "start", "stop"):
     try:

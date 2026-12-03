@@ -75,6 +75,7 @@ imagemagick
 inetutils
 inotify-tools
 inxi
+iw
 networkmanager
 jq
 kernel-modules-hook
