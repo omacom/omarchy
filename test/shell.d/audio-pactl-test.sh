@@ -330,6 +330,13 @@ case "$*" in
   "--user restart omarchy-speaker-tuning.service")
     : >"$TUNING_STATE/tuning-started"
     ;;
+  "--user show wireplumber.service --property=InvocationID --value")
+    if [[ -e $TUNING_STATE/lost-selection ]]; then
+      printf 'new\n'
+    else
+      printf 'old\n'
+    fi
+    ;;
   "--user is-active --quiet easyeffects.service")
     exit 1
     ;;
@@ -358,18 +365,9 @@ case "$*" in
     ;;
   "set-default-sink "*)
     printf '%s\n' "${2:-}" >"$TUNING_STATE/default-sink"
+    printf '%s\n' "${2:-}" >"$TUNING_STATE/configured-sink"
     ;;
   "get-default-sink")
-    ticks=0
-    [[ -r $TUNING_STATE/get-ticks ]] && ticks=$(cat "$TUNING_STATE/get-ticks")
-    ticks=$((ticks + 1))
-    printf '%s\n' "$ticks" >"$TUNING_STATE/get-ticks"
-    if [[ -n ${SWITCH_DEFAULT_ON_TICK1:-} && $ticks == 1 ]]; then
-      printf '%s\n' "$SWITCH_DEFAULT_ON_TICK1" >"$TUNING_STATE/default-sink"
-    elif (( ${FLUSH_AFTER_TICKS:-0} > 0 && ticks >= ${FLUSH_AFTER_TICKS:-0} )); then
-      mkdir -p "$WIREPLUMBER_STATE_DIR"
-      printf '[default-nodes]\ndefault.configured.audio.sink=%s\n' "$(cat "$TUNING_STATE/default-sink" 2>/dev/null)" >"$WIREPLUMBER_STATE_DIR/default-nodes"
-    fi
     cat "$TUNING_STATE/default-sink" 2>/dev/null || true
     ;;
   "list sink-inputs")
@@ -379,6 +377,35 @@ case "$*" in
     exit 0
     ;;
 esac
+SH
+
+cat >"$tuning_bin/pw-dump" <<'SH'
+#!/bin/bash
+ticks=0
+[[ -r $TUNING_STATE/get-ticks ]] && ticks=$(cat "$TUNING_STATE/get-ticks")
+ticks=$((ticks + 1))
+printf '%s\n' "$ticks" >"$TUNING_STATE/get-ticks"
+if (( ticks == 1 )); then
+  if [[ -n ${RESTART_FALLBACK:-} ]]; then
+    : >"$TUNING_STATE/lost-selection"
+    rm -f "$TUNING_STATE/configured-sink"
+    printf '%s\n' "$RESTART_FALLBACK" >"$TUNING_STATE/default-sink"
+  fi
+  if [[ -n ${SWITCH_DEFAULT_ON_TICK1:-} ]]; then
+    printf '%s\n' "$SWITCH_DEFAULT_ON_TICK1" >"$TUNING_STATE/configured-sink"
+    printf '%s\n' "$SWITCH_DEFAULT_ON_TICK1" >"$TUNING_STATE/default-sink"
+  fi
+fi
+configured=$(cat "$TUNING_STATE/configured-sink" 2>/dev/null || true)
+if [[ -z $configured ]]; then
+  echo '[]'
+else
+  if (( ${FLUSH_AFTER_TICKS:-0} > 0 && ticks >= ${FLUSH_AFTER_TICKS:-0} )); then
+    mkdir -p "$WIREPLUMBER_STATE_DIR"
+    printf '[default-nodes]\ndefault.configured.audio.sink=%s\n' "$configured" >"$WIREPLUMBER_STATE_DIR/default-nodes"
+  fi
+  printf '[{"metadata":[{"subject":0,"key":"default.configured.audio.sink","value":{"name":"%s"}}]}]\n' "$configured"
+fi
 SH
 
 chmod +x "$tuning_bin"/*
@@ -395,6 +422,7 @@ run_tuning_on() {
     WIREPLUMBER_STATE_DIR="$tuning_state/wireplumber" \
     OMARCHY_AUDIO_TUNING_WAIT_TRIES=2 \
     OMARCHY_AUDIO_TUNING_WAIT_DELAY=0 \
+    OMARCHY_AUDIO_TUNING_PERSIST_DELAY=0 \
     "$@" "$ROOT/bin/omarchy-audio-tuning" on
 }
 
@@ -442,10 +470,9 @@ grep -qxF 'default.configured.audio.sink=omarchy_speaker_tuning' "$tuning_state/
   fail 'audio-tuning stops polling once default-nodes is saved' "$(cat "$tuning_state/get-ticks")"
 pass 'audio-tuning waits for WirePlumber to persist default-nodes'
 
-# If WirePlumber restarts before its 1 s timer flushes (e.g. camera-wireplumber-refresh
-# at first boot), the in-memory default reverts to raw speakers; omarchy-audio-tuning
-# must re-apply set-default-sink and wait until default-nodes lands on disk.
-run_tuning_on env AUDIO_SERVER=1 WP_ACTIVE=1 RECOVER_ON_WP_RESTART=1 SWITCH_DEFAULT_ON_TICK1=alsa_output.test.speaker FLUSH_AFTER_TICKS=2 \
+# If WirePlumber restarts before its 1 s timer flushes, the automatic fallback
+# can be another output. Re-apply the tuning and wait for it to be saved.
+run_tuning_on env AUDIO_SERVER=1 WP_ACTIVE=1 RECOVER_ON_WP_RESTART=1 RESTART_FALLBACK=alsa_output.test.hdmi FLUSH_AFTER_TICKS=2 \
   >"$tuning_work/out" 2>"$tuning_work/err" ||
   fail 'audio-tuning on recovers from a mid-flush WirePlumber restart' "$(cat "$tuning_work/err")"
 set_calls=$(grep -cx 'pactl set-default-sink omarchy_speaker_tuning' "$tuning_calls")
@@ -455,11 +482,10 @@ grep -qxF 'default.configured.audio.sink=omarchy_speaker_tuning' "$tuning_state/
   fail 'audio-tuning persists default-nodes after recovering from WirePlumber restart' "$(cat "$tuning_calls")"
 [[ $(cat "$tuning_state/get-ticks") == "2" ]] ||
   fail 'audio-tuning stops polling once recovered default-nodes is saved' "$(cat "$tuning_state/get-ticks")"
-pass 'audio-tuning re-applies and persists default-sink across a mid-flush WirePlumber restart'
+pass 'audio-tuning re-applies and persists tuning after automatic HDMI fallback'
 
-# If the user selects another output (e.g. headphones or HDMI) during the wait,
-# leave their choice alone instead of overwriting it or moving apps back.
-run_tuning_on env AUDIO_SERVER=1 WP_ACTIVE=1 RECOVER_ON_WP_RESTART=1 SWITCH_DEFAULT_ON_TICK1=alsa_output.usb.mic \
+# Preserve an explicit output selection even after an invocation has changed.
+run_tuning_on env AUDIO_SERVER=1 WP_ACTIVE=1 RECOVER_ON_WP_RESTART=1 RESTART_FALLBACK=alsa_output.test.hdmi SWITCH_DEFAULT_ON_TICK1=alsa_output.usb.mic \
   >"$tuning_work/out" 2>"$tuning_work/err" ||
   fail 'audio-tuning on exits cleanly when the user selects another output mid-wait' "$(cat "$tuning_work/err")"
 set_calls=$(grep -cx 'pactl set-default-sink omarchy_speaker_tuning' "$tuning_calls")
@@ -470,17 +496,3 @@ set_calls=$(grep -cx 'pactl set-default-sink omarchy_speaker_tuning' "$tuning_ca
 [[ $(cat "$tuning_state/get-ticks") == "1" ]] ||
   fail 'audio-tuning stops polling immediately on a user output switch' "$(cat "$tuning_state/get-ticks")"
 pass 'audio-tuning respects a user output switch during the flush wait'
-
-# While WirePlumber is mid-restart, pipewire-pulse returns literal @DEFAULT_SINK@
-# (or auto_null); treat those as transient rather than a user output override.
-run_tuning_on env AUDIO_SERVER=1 WP_ACTIVE=1 RECOVER_ON_WP_RESTART=1 SWITCH_DEFAULT_ON_TICK1='@DEFAULT_SINK@' FLUSH_AFTER_TICKS=2 \
-  >"$tuning_work/out" 2>"$tuning_work/err" ||
-  fail 'audio-tuning on recovers when pactl returns @DEFAULT_SINK@ mid-restart' "$(cat "$tuning_work/err")"
-set_calls=$(grep -cx 'pactl set-default-sink omarchy_speaker_tuning' "$tuning_calls")
-(( set_calls >= 2 )) ||
-  fail 'audio-tuning retries set-default-sink when pactl returns @DEFAULT_SINK@' "$(cat "$tuning_calls")"
-grep -qxF 'default.configured.audio.sink=omarchy_speaker_tuning' "$tuning_state/wireplumber/default-nodes" ||
-  fail 'audio-tuning persists default-nodes after transient @DEFAULT_SINK@' "$(cat "$tuning_calls")"
-[[ $(cat "$tuning_state/get-ticks") == "2" ]] ||
-  fail 'audio-tuning stops polling once default-nodes is saved after @DEFAULT_SINK@' "$(cat "$tuning_state/get-ticks")"
-pass 'audio-tuning retries and persists default-sink across transient @DEFAULT_SINK@'
