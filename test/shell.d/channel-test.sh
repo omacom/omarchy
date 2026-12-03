@@ -496,12 +496,24 @@ OMARCHY_TEST_SYSTEM_ROOT="$rollback_root" OMARCHY_TEST_GREETD_ENABLED=1 OMARCHY_
 pass "downgrade keeps autologin tied to [initial_session].user when it differs from the greeter user"
 
 setup_rollback_root
-touch "$rollback_root/etc/pam.d/omarchy-login"
-mkdir -p "$package_root/default/splash"
-printf '#!/bin/sh\n' >"$package_root/default/splash/greeter"
-chmod +x "$package_root/default/splash/greeter"
-OMARCHY_TEST_SYSTEM_ROOT="$rollback_root" OMARCHY_TEST_GREETD_ENABLED=0 OMARCHY_TEST_SDDM_ENABLED=1 run_channel edge
-[[ ! -e $migration_marker ]] ||
-  fail "returning to a greetd channel with SDDM active clears the caller migration marker"
-pass "returning to a greetd channel with SDDM enabled re-arms the greetd migration for any user"
+mkdir -p "$rollback_root/etc/systemd/system/graphical.target.wants"
+touch "$rollback_root/etc/systemd/system/graphical.target.wants/omarchy-provision-autologin-once.service"
+cat >"$rollback_root/etc/greetd/config.toml" <<'TOML'
+[general]
+service = "omarchy-login"
+
+[default_session]
+command = "/usr/share/omarchy/default/splash/greeter alice"
+user = "greeter"
+
+[initial_session]
+command = "/usr/share/omarchy/default/splash/login-session"
+user = "alice"
+TOML
+OMARCHY_TEST_SYSTEM_ROOT="$rollback_root" OMARCHY_TEST_GREETD_ENABLED=1 OMARCHY_TEST_SDDM_INSTALLED=1 run_channel stable
+[[ ! -e $rollback_root/etc/sddm.conf.d/autologin.conf ]] ||
+  fail "downgrade does not turn pending first-boot autologin into permanent SDDM autologin" "$(cat "$rollback_root/etc/sddm.conf.d/autologin.conf")"
+[[ $(cat "$rollback_root/var/lib/sddm/state.conf") == $'[Last]\nSession=omarchy.desktop\nUser=alice' ]] ||
+  fail "downgrade preserves last-user state when skipping temporary first-boot autologin" "$(cat "$rollback_root/var/lib/sddm/state.conf")"
+pass "downgrade ignores temporary first-boot autologin while omarchy-provision-autologin-once is pending"
 rm -rf "$package_root/default/splash"

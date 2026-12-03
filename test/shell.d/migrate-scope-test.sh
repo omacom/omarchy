@@ -36,6 +36,7 @@ run_migrate() {
   shift 2
   HOME="$home" \
   OMARCHY_PATH="$root" \
+  OMARCHY_SYSTEM_ROOT="${OMARCHY_TEST_SYSTEM_ROOT:-$test_tmp/no-system-root}" \
   PATH="$stub_bin:$ROOT/bin:$PATH" \
   TEST_EXPECTED_OMARCHY_PATH="$root" \
   TEST_CALLS="${TEST_CALLS:-$calls}" \
@@ -201,3 +202,38 @@ grep -Fxq -- "-n true" "$sudo_log" || fail "omarchy-migrate did not check cached
 grep -Fxq -- "true" "$sudo_log" || fail "omarchy-migrate did not re-authenticate when update sudo expired" "$(cat "$sudo_log")"
 grep -Fxq "ran-migration" "$sudo_calls" || fail "omarchy-migrate did not run pending migration after re-auth" "$(cat "$sudo_calls")"
 pass "omarchy-migrate re-authenticates before pending migrations when update sudo expired"
+
+return_root="$test_tmp/return-omarchy"
+return_home="$test_tmp/return-home"
+return_sys="$test_tmp/return-sys"
+return_calls="$test_tmp/return-calls"
+mkdir -p "$return_root/migrations" "$return_root/default/splash" "$return_home/.local/state/omarchy/migrations" "$return_sys/etc/pam.d"
+printf '#!/bin/sh\n' >"$return_root/default/splash/greeter"
+chmod +x "$return_root/default/splash/greeter"
+touch "$return_sys/etc/pam.d/omarchy-login" "$return_home/.local/state/omarchy/migrations/1795834060.sh"
+
+cat >"$return_root/migrations/1795834060.sh" <<'SH'
+echo greetd-migration >>"$TEST_CALLS"
+SH
+
+cat >"$stub_bin/systemctl" <<'SH'
+#!/bin/bash
+[[ $1 == "is-enabled" && ${!#} == "sddm.service" && ${OMARCHY_TEST_SDDM_ENABLED:-0} == 1 ]]
+SH
+chmod +x "$stub_bin/systemctl"
+
+if ! OMARCHY_TEST_SYSTEM_ROOT="$return_sys" OMARCHY_TEST_SDDM_ENABLED=1 run_migrate "$return_home" "$return_root" --pending >"$test_tmp/return-pending.out"; then
+  fail "migration runner reports 1795834060.sh pending when returning with SDDM enabled"
+fi
+grep -qx '1795834060\.sh' "$test_tmp/return-pending.out" ||
+  fail "migration runner lists 1795834060.sh when SDDM is active" "$(cat "$test_tmp/return-pending.out")"
+
+OMARCHY_TEST_SYSTEM_ROOT="$return_sys" OMARCHY_TEST_SDDM_ENABLED=1 TEST_CALLS="$return_calls" run_migrate "$return_home" "$return_root" >"$test_tmp/return-run.out"
+grep -qx 'greetd-migration' "$return_calls" ||
+  fail "migration runner re-runs 1795834060.sh even if a different user downgraded earlier"
+pass "migration runner re-runs 1795834060.sh on a greetd channel when SDDM is still enabled"
+
+if OMARCHY_TEST_SYSTEM_ROOT="$return_sys" OMARCHY_TEST_SDDM_ENABLED=0 run_migrate "$return_home" "$return_root" --pending >"$test_tmp/return-done.out"; then
+  fail "migration runner skips 1795834060.sh once greetd replaced SDDM" "$(cat "$test_tmp/return-done.out")"
+fi
+pass "migration runner skips 1795834060.sh when SDDM is no longer enabled"
