@@ -8,10 +8,14 @@
 set -e
 
 echo "Removing Xbox controller Bluetooth support..."
+# Only the Xbox installer's own blacklist: hid-tmff2 suggests the same file for Thrustmaster wheels.
+installer_ran=false
+[[ -e /etc/modules-load.d/xpadneo.conf ]] || omarchy-pkg-present xpadneo-dkms && installer_ran=true
+
 omarchy-pkg-drop xpadneo-dkms
 
 legacy_blacklist=/etc/modprobe.d/blacklist-xpad.conf
-if [[ -f $legacy_blacklist ]]; then
+if $installer_ran && [[ -f $legacy_blacklist ]]; then
   contents=$(sudo cat -- "$legacy_blacklist")
   if [[ $contents == "blacklist xpad" ]]; then
     sudo rm -f -- "$legacy_blacklist"
