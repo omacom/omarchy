@@ -36,7 +36,7 @@ While it's on, the encryption no longer protects the machine against someone who
 
 ## Secure Boot
 
-UEFI Secure Boot verifies that firmware loads only Omarchy-signed bootloaders and kernels. Easy Anti-Cheat Linux v2 games such as Fortnite require Secure Boot, TPM 2.0, and active kernel integrity checks.
+UEFI Secure Boot checks bootloader and kernel signatures against the firmware's enrolled keys, including Omarchy's Root CA and Microsoft's keys. Easy Anti-Cheat Linux v2 games such as Fortnite require Secure Boot, TPM 2.0, and active kernel integrity checks.
 
 Omarchy's standard `linux-omarchy` kernel ships signed with BPF LSM, BTF, and IOMMU hardening built in. Turn Secure Boot on once and launch Fortnite like any other app, with no separate gaming kernel and no manual `sbctl sign`.
 
@@ -44,13 +44,13 @@ Omarchy's standard `linux-omarchy` kernel ships signed with BPF LSM, BTF, and IO
 
 To enable Secure Boot on a supported x86_64 machine:
 
-1. Update Omarchy with `omarchy update`, reboot if a kernel update installs, and check readiness:
+1. Update Omarchy with `omarchy update` and reboot if a kernel update installs. If `omarchy-boot-secure` isn't installed yet on your machine, install it first with `omarchy-pkg-add omarchy-boot-secure`. Then check readiness:
 
    ```bash
    sudo omarchy-boot-secure --check
    ```
 
-   A silent exit with status `0` confirms your system is ready. Omarchy 4.6 and later on x86_64 ship `omarchy-boot-secure` preinstalled, so no manual package install is required.
+   A silent exit with status `0` confirms your system is ready.
 
 2. If you dual-boot Windows with **BitLocker**, suspend BitLocker and save your 48-digit recovery key before changing firmware keys (see [Dual-boot Windows and BitLocker](#dual-boot-windows-and-bitlocker)). Reboot into UEFI firmware settings with `systemctl reboot --firmware-setup`. Clear **all** Secure Boot keys (see [Enter UEFI Setup Mode by vendor](#enter-uefi-setup-mode-by-vendor)), confirm **TPM 2.0** and **IOMMU** (`Intel VT-d` or `AMD-Vi`) are enabled, save, and exit. Skip clearing keys if you manage Secure Boot keys with `sbctl` in User Mode or if Omarchy's Root CA is enrolled.
 

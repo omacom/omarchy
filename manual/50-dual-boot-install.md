@@ -33,9 +33,10 @@ Confirm that everything looks good and wait for the install to finish like norma
 
 ## Choosing your OS at boot
 
-Fresh free-space UEFI installs beside Windows use `systemd-boot` and detect Windows automatically. The boot menu appears at startup when Windows is present. Hold `Space` during boot if the menu doesn't appear, then select Windows or Omarchy with the arrow keys and press Enter.
+Run `omarchy-boot-backend` to see which bootloader your install uses:
 
-If your machine uses Limine, run `limine-scan` and follow the prompts to add Windows or other operating systems. Press any key as soon as Limine starts to open the boot menu.
+- **`systemd-boot`:** Detects Windows automatically when sharing Windows' EFI System Partition. The boot menu appears at startup when Windows is present. Hold `Space` during boot if the menu doesn't appear, then select Windows or Omarchy with the arrow keys and press Enter.
+- **`limine`:** Used on BIOS installs and on free-space installs where the installer keeps Limine. Run `limine-scan` and follow the prompts to add Windows or other operating systems to the Limine menu. Press any key as soon as Limine starts to open the boot menu.
 
 ## BitLocker
 
