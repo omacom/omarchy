@@ -585,6 +585,5 @@
   "windowsVm.proceed": "Tęsti su šia konfigūracija?",
   "windowsVm.ramHeader": "Kiek RAM norėtumėte skirti Windows VM?",
   "windowsVm.usernameHeader": "Įveskite Windows vartotojo vardą:",
-  "windowsVm.usernamePlaceholder": "Vartotojo vardas (Spauskite Enter naudoti numatytąjį: %1)",
-  "xbox.rebootNeeded": "Sąrankai užbaigti reikia perkrovimo. Perkrauti dabar?"
+  "windowsVm.usernamePlaceholder": "Vartotojo vardas (Spauskite Enter naudoti numatytąjį: %1)"
 }

@@ -576,6 +576,5 @@
   "windowsVm.proceed": "இந்த உள்ளமைவுடன் தொடரவா?",
   "windowsVm.ramHeader": "Windows VM க்கு எவ்வளவு RAM ஒதுக்க விரும்புகிறீர்கள்?",
   "windowsVm.usernameHeader": "Windows பயனர்பெயரை உள்ளிடவும்:",
-  "windowsVm.usernamePlaceholder": "பயனர்பெயர் (இயல்புநிலையைப் பயன்படுத்த Enter ஐ அழுத்தவும்: %1)",
-  "xbox.rebootNeeded": "அமைப்பை முடிக்க மறுதொடக்கம் தேவை. இப்போது மறுதொடக்கம் செய்யவா?"
+  "windowsVm.usernamePlaceholder": "பயனர்பெயர் (இயல்புநிலையைப் பயன்படுத்த Enter ஐ அழுத்தவும்: %1)"
 }

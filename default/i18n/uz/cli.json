@@ -576,6 +576,5 @@
   "windowsVm.proceed": "Ushbu konfiguratsiya bilan davom etilsinmi?",
   "windowsVm.ramHeader": "Windows VM ga qancha RAM ajratmoqchisiz?",
   "windowsVm.usernameHeader": "Windows foydalanuvchi nomini kiriting:",
-  "windowsVm.usernamePlaceholder": "Foydalanuvchi nomi (standartni ishlatish uchun Enter bosing: %1)",
-  "xbox.rebootNeeded": "Sozlashni yakunlash uchun qayta ishga tushirish kerak. Hozir qayta ishga tushirilsinmi?"
+  "windowsVm.usernamePlaceholder": "Foydalanuvchi nomi (standartni ishlatish uchun Enter bosing: %1)"
 }

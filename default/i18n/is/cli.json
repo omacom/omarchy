@@ -576,6 +576,5 @@
   "windowsVm.proceed": "Halda áfram með þessar stillingar?",
   "windowsVm.ramHeader": "Hversu mikið RAM vilt þú úthluta Windows VM?",
   "windowsVm.usernameHeader": "Sláðu inn Windows notandanafn:",
-  "windowsVm.usernamePlaceholder": "Notandanafn (ýttu á Enter til að nota sjálfgefið: %1)",
-  "xbox.rebootNeeded": "Endurræsing er nauðsynleg til að ljúka uppsetningu. Endurræsa nú?"
+  "windowsVm.usernamePlaceholder": "Notandanafn (ýttu á Enter til að nota sjálfgefið: %1)"
 }

@@ -576,6 +576,5 @@
   "windowsVm.proceed": "এই কনফিগারেশন নিয়ে এগোবেন?",
   "windowsVm.ramHeader": "Windows VM-এর জন্য কত RAM বরাদ্দ করতে চান?",
   "windowsVm.usernameHeader": "Windows ব্যবহারকারীর নাম দিন:",
-  "windowsVm.usernamePlaceholder": "ব্যবহারকারীর নাম (ডিফল্ট ব্যবহার করতে এন্টার চাপুন: %1)",
-  "xbox.rebootNeeded": "সেটআপ শেষ করতে রিবুট প্রয়োজন। এখন রিবুট করবেন?"
+  "windowsVm.usernamePlaceholder": "ব্যবহারকারীর নাম (ডিফল্ট ব্যবহার করতে এন্টার চাপুন: %1)"
 }

@@ -576,6 +576,5 @@
   "windowsVm.proceed": "با این پیکربندی ادامه دهید؟",
   "windowsVm.ramHeader": "چه مقدار RAM به Windows VM اختصاص یابد؟",
   "windowsVm.usernameHeader": "نام کاربری Windows را وارد کنید:",
-  "windowsVm.usernamePlaceholder": "نام کاربری (برای استفاده از پیش‌فرض Enter بزنید: %1)",
-  "xbox.rebootNeeded": "برای تکمیل نصب راه‌اندازی مجدد نیاز است. اکنون انجام شود؟"
+  "windowsVm.usernamePlaceholder": "نام کاربری (برای استفاده از پیش‌فرض Enter بزنید: %1)"
 }

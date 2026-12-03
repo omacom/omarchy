@@ -576,6 +576,5 @@
   "windowsVm.proceed": "Fortsätt med denna konfiguration?",
   "windowsVm.ramHeader": "Hur mycket RAM vill du tilldela Windows VM?",
   "windowsVm.usernameHeader": "Ange Windows-användarnamn:",
-  "windowsVm.usernamePlaceholder": "Användarnamn (Tryck Enter för att använda standard: %1)",
-  "xbox.rebootNeeded": "Omstart krävs för att slutföra installationen. Starta om nu?"
+  "windowsVm.usernamePlaceholder": "Användarnamn (Tryck Enter för att använda standard: %1)"
 }

@@ -576,6 +576,5 @@
   "windowsVm.proceed": "Jatketaanko tällä kokoonpanolla?",
   "windowsVm.ramHeader": "Kuinka paljon RAM-muistia haluat varata Windows VM:lle?",
   "windowsVm.usernameHeader": "Syötä Windows-käyttäjätunnus:",
-  "windowsVm.usernamePlaceholder": "Käyttäjätunnus (käytä oletusta %1 painamalla Enter)",
-  "xbox.rebootNeeded": "Asennuksen viimeistely vaatii uudelleenkäynnistyksen. Käynnistetäänkö nyt uudelleen?"
+  "windowsVm.usernamePlaceholder": "Käyttäjätunnus (käytä oletusta %1 painamalla Enter)"
 }
