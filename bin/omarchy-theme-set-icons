@@ -35,7 +35,14 @@ ICONS="$CURRENT/icons"
 MODEL_FALLBACKS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-local/icons"
 LINKS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 
+AUTO="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/icons-auto"
+
 shopt -s nullglob
+
+# With `omarchy toggle icons-auto` on, the apps the set leaves out get a
+# template made from their own icon first (omarchy-icons-auto), outside the
+# lock as it may read and redraw a few logos.
+omarchy-icons-auto --no-draw
 
 # Quick switches can start runs that overlap. One at a time, and the set and
 # theme are read once the lock is held, so the last one to run draws what is
@@ -80,6 +87,16 @@ for dir in "$BUILT_IN_SET" "$USER_SET"; do
     selected[$name]=$icon
   done
 done
+
+# Below both, an app's own icon in the theme's colors, for an app the set
+# leaves out. Off, or under the Original set, none is drawn.
+if omarchy-toggle-enabled icons-auto && [[ $SET != "original" ]]; then
+  for icon in "$AUTO"/*.svg.tpl; do
+    name=${icon##*/}
+    name=${name%.tpl}
+    [[ -n ${selected[$name]:-} ]] || selected[$name]=$icon
+  done
+fi
 
 run_batched cp -t "$scratch/set" -- "${selected[@]}" || exit 1
 

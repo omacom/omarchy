@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle drawing every app the icon set leaves out in the theme's colors
+
+omarchy-toggle icons-auto
+
+if omarchy-toggle-enabled icons-auto; then
+  omarchy-notification-send -g 󰠱 "$(omarchy-i18n iconsAuto.enabled)"
+else
+  omarchy-notification-send -g 󰠱 "$(omarchy-i18n iconsAuto.disabled)"
+fi
+
+# On, the apps' templates are made and drawn; off, the set is drawn without
+# them, which takes their icons and links away and shows the apps' own again.
+omarchy-theme-set-icons

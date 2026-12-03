@@ -333,6 +333,33 @@ done
 icons icons-set Papercraft
 pass "removing an icon set never wipes one picked at the same moment"
 
+# An app the set leaves out is drawn from its own icon in the theme's colors,
+# only while icons-auto is on, never over the set's own drawing, and not under
+# the Original set.
+appdata="$test_tmp/appdata"
+logo_dir="$home/.local/share/icons/hicolor/64x64/apps"
+mkdir -p "$appdata/applications" "$logo_dir"
+magick -size 64x64 xc:none -fill '#3060f0' -draw 'circle 32,32 32,4' -fill white -draw 'circle 32,32 32,20' "$logo_dir/omarchy-test-logo.png"
+printf '[Desktop Entry]\nName=Logo\nIcon=omarchy-test-logo\n' >"$appdata/applications/logo.desktop"
+printf '[Desktop Entry]\nName=Write\nIcon=omawrite\n' >"$appdata/applications/write.desktop"
+auto() { XDG_DATA_DIRS="$appdata" icons "$@"; }
+logo="$state/icons/omarchy-test-logo.svg"
+auto icons-auto
+[[ ! -e $logo ]] || fail "apps keep their own icons until icons-auto is on"
+auto toggle icons-auto on
+auto icons-auto
+[[ -f $logo && $(<"$logo") != *"{{"* && $(readlink "$apps/omarchy-test-logo.svg") == "$logo" ]] || fail "an app the set leaves out is drawn in the theme's colors and linked"
+[[ $(<"$logo") == *'fill="url(#main)"'* && $(<"$logo") == *'stop-color="#'* ]] || fail "the logo's largest region takes the theme's main color"
+[[ ! -e $home/.local/state/omarchy/icons-auto/omawrite.svg.tpl ]] || fail "an app the set draws keeps the set's drawing"
+auto icons-set Original
+[[ ! -e $logo && ! -L $apps/omarchy-test-logo.svg ]] || fail "the Original set shows the app's own icon"
+auto icons-set Papercraft
+[[ -f $logo ]] || fail "switching back to a set draws the app again"
+auto toggle icons-auto off
+set_icons
+[[ ! -e $logo && ! -L $apps/omarchy-test-logo.svg ]] || fail "turning icons-auto off brings the app's own icon back"
+pass "icons-auto draws the apps the icon set leaves out in the theme's colors"
+
 printf 'accent = "nope"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\n' >"$state/theme/colors.toml"
 set_icons
 [[ ! -e $state/icons/omawrite.svg && ! -L $apps/omawrite.svg ]] || fail "a theme that can't draw app icons brings the packaged ones back"

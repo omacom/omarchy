@@ -94,6 +94,9 @@
   "appearance.icons": {
     "label": "Icons"
   },
+  "appearance.icons-auto": {
+    "label": "Theme Every App Icon"
+  },
   "appearance.top-bar": {
     "label": "Menu Bar"
   },

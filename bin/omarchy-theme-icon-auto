@@ -1,0 +1,198 @@
+#!/bin/bash
+
+# omarchy:summary=Draw an app's own icon as an icon set template in the theme's colors
+# omarchy:args=<icon-name> <out.svg.tpl> | --find <icon-name>
+# omarchy:hidden=true
+
+# An app the icon set has no drawing for still gets one in the theme's colors,
+# made from its own icon the way Papercraft redraws a brand's logo: the logo is
+# cut into its few main color regions, and each is filled with one of the
+# theme's icon roles (see omarchy-theme-icon-palette) over a hard shadow of its
+# whole silhouette.
+#
+#   the largest region          the main gradient
+#   a clearly lighter region    paper
+#   a clearly darker region     ink
+#   another hue, as light       mark
+#
+# What is written is a template of shapes only, so a theme switch redraws it
+# through omarchy-theme-set-templates like any other icon of the set, without
+# reading the logo again. omarchy-icons-auto decides which apps get one.
+#
+# The icon is the one the app ships in hicolor or pixmaps, never the icon set's
+# own drawing linked in over it. With --find, only its path is printed.
+
+set -o pipefail
+
+SIZE=256
+COLORS=4
+DRAWN="$HOME/.local/state/omarchy/current/icons"
+
+# The app's own icon: its scalable drawing, else its largest raster.
+find_icon() {
+  local name="$1" dir file best="" best_size=0 size
+
+  [[ -n $name && $name != */* && $name != .* ]] || return 1
+
+  for dir in "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" /usr/share/icons/hicolor; do
+    file="$dir/scalable/apps/$name.svg"
+    if [[ -f $file ]] && ! [[ -L $file && $(readlink -f -- "$file") == "$DRAWN"/* ]]; then
+      printf '%s\n' "$file"
+      return 0
+    fi
+  done
+
+  for dir in "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" /usr/share/icons/hicolor; do
+    for file in "$dir"/*/apps/"$name".png; do
+      [[ -f $file ]] || continue
+      size=${file%/apps/*}
+      size=${size##*/}
+      size=${size%%x*}
+      [[ $size =~ ^[0-9]+$ ]] || continue
+      if (( size > best_size )); then
+        best=$file
+        best_size=$size
+      fi
+    done
+  done
+  if [[ -n $best ]]; then
+    printf '%s\n' "$best"
+    return 0
+  fi
+
+  for file in /usr/share/pixmaps/"$name".svg /usr/share/pixmaps/"$name".png; do
+    if [[ -f $file ]]; then
+      printf '%s\n' "$file"
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+if [[ ${1:-} == "--find" ]]; then
+  find_icon "${2:-}"
+  exit
+fi
+
+NAME="${1:-}"
+OUT="${2:-}"
+
+if [[ -z $NAME || -z $OUT ]]; then
+  echo "Usage: omarchy-theme-icon-auto <icon-name> <out.svg.tpl>" >&2
+  exit 1
+fi
+
+omarchy-cmd-present magick rsvg-convert || exit 1
+
+src=$(find_icon "$NAME") || exit 1
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# The logo, square and on transparency.
+if [[ $src == *.svg ]]; then
+  rsvg-convert -w "$SIZE" -h "$SIZE" --keep-aspect-ratio "$src" -o "$work/raw.png" 2>/dev/null || exit 1
+else
+  cp "$src" "$work/raw.png" || exit 1
+fi
+magick "$work/raw.png" -background none -resize "${SIZE}x${SIZE}" -gravity center \
+  -extent "${SIZE}x${SIZE}" -alpha set "PNG32:$work/logo.png" 2>/dev/null || exit 1
+magick "$work/logo.png" -alpha extract "$work/alpha.png" || exit 1
+
+# The regions: the logo quantized to a few colors with its transparency, which
+# takes one of them, left out of the count. Largest first.
+magick "$work/logo.png" +dither -colors $((COLORS + 1)) "PNG32:$work/quant.png" || exit 1
+mapfile -t regions < <(
+  magick "$work/quant.png" -format %c histogram:info:- |
+    awk '{
+      if (!match($0, /#[0-9A-Fa-f]{8}/)) next
+      hex = substr($0, RSTART, 9)
+      alpha = substr(hex, 8, 2)
+      if (index("01234567", toupper(substr(alpha, 1, 1)))) next
+      print ($1 + 0) "\t" substr(hex, 1, 7)
+    }' | sort -t$'\t' -k1,1nr
+)
+
+(( ${#regions[@]} > 0 )) || exit 1
+
+# Lightness, hue and saturation, as Python colorsys and omarchy-theme-icon-palette
+# compute them.
+hls() {
+  awk -v c="$1" '
+    function h(x) { return index("0123456789abcdef", tolower(x)) - 1 }
+    function ch(i) { return (h(substr(c, i, 1)) * 16 + h(substr(c, i + 1, 1))) / 255 }
+    BEGIN {
+      r = ch(2); g = ch(4); b = ch(6)
+      mx = r > g ? (r > b ? r : b) : (g > b ? g : b)
+      mn = r < g ? (r < b ? r : b) : (g < b ? g : b)
+      L = (mx + mn) / 2
+      if (mx == mn) { printf "%.3f 0 0\n", L; exit }
+      d = mx - mn
+      S = L <= 0.5 ? d / (mx + mn) : d / (2 - mx - mn)
+      if (mx == r) H = (g - b) / d
+      else if (mx == g) H = 2 + (b - r) / d
+      else H = 4 + (r - g) / d
+      H *= 60
+      if (H < 0) H += 360
+      printf "%.3f %.1f %.3f\n", L, H, S
+    }'
+}
+
+IFS=$'\t' read -r _ main_color <<<"${regions[0]}"
+read -r main_l main_h main_s < <(hls "$main_color")
+
+role_of() {
+  local l h s
+  read -r l h s < <(hls "$1")
+  awk -v l="$l" -v h="$h" -v s="$s" -v ml="$main_l" -v mh="$main_h" -v ms="$main_s" 'BEGIN {
+    dh = h - mh; if (dh < 0) dh = -dh; if (dh > 180) dh = 360 - dh
+    if (l - ml > 0.18) print "icon_paper"
+    else if (ml - l > 0.18) print "icon_ink"
+    else if (s > 0.25 && ms > 0.25 && dh > 40) print "icon_mark"
+    else print "main"
+  }'
+}
+
+layers=""
+for i in "${!regions[@]}"; do
+  IFS=$'\t' read -r _ color <<<"${regions[$i]}"
+  role=main
+  (( i > 0 )) && role=$(role_of "$color")
+
+  # The region's own pixels, picked by their distance from its color so a dark
+  # region never takes in the dark around it, and softened by the logo's alpha.
+  magick "$work/quant.png" -alpha off \( +clone -fill "$color" -colorize 100 \) \
+    -compose Difference -composite -colorspace Gray -threshold 1% -negate \
+    "$work/alpha.png" -compose Multiply -composite "PNG8:$work/region$i.png" || exit 1
+
+  fill='url(#main)'
+  [[ $role == main ]] || fill="{{ $role }}"
+  layers+="    <mask id=\"region$i\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"$SIZE\" height=\"$SIZE\"><image width=\"$SIZE\" height=\"$SIZE\" href=\"data:image/png;base64,$(base64 -w0 "$work/region$i.png")\"/></mask>"$'\n'
+  layers+="    <rect width=\"$SIZE\" height=\"$SIZE\" fill=\"$fill\" mask=\"url(#region$i)\"/>"$'\n'
+done
+
+magick "$work/alpha.png" "PNG8:$work/silhouette.png" || exit 1
+
+# The title is the icon's name, kept to what is safe inside XML.
+title=$(LC_ALL=C tr -cd 'A-Za-z0-9._ -' <<<"$NAME")
+
+mkdir -p "$(dirname -- "$OUT")"
+tmp=$(mktemp "$OUT.XXXXXX") || exit 1
+cat >"$tmp" <<EOF
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>$title</title>
+  <desc>Drawn by omarchy-theme-icon-auto from the app's own icon: its color regions in the theme's icon roles, over a hard shadow of its silhouette.</desc>
+  <defs>
+    <linearGradient id="main" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="{{ icon_main }}"/>
+      <stop offset="1" stop-color="{{ icon_main_end }}"/>
+    </linearGradient>
+    <mask id="silhouette" maskUnits="userSpaceOnUse" x="0" y="0" width="$SIZE" height="$SIZE"><image width="$SIZE" height="$SIZE" href="data:image/png;base64,$(base64 -w0 "$work/silhouette.png")"/></mask>
+  </defs>
+  <g transform="translate(40 40) scale($(awk -v s="$SIZE" 'BEGIN { printf "%.4f", 432 / s }'))">
+    <rect width="$SIZE" height="$SIZE" fill="{{ icon_shadow }}" mask="url(#silhouette)" transform="translate(0 6)"/>
+$layers  </g>
+</svg>
+EOF
+mv -f "$tmp" "$OUT"

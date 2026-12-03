@@ -1,0 +1,104 @@
+#!/bin/bash
+
+# omarchy:summary=Draw every installed app the icon set leaves out in the theme's colors
+# omarchy:args=[--no-draw]
+# omarchy:examples=omarchy icons auto
+
+# With `omarchy toggle icons-auto` on, an app the icon set in use has no
+# drawing for gets one made from its own icon (omarchy-theme-icon-auto), kept
+# in ~/.local/state/omarchy/icons-auto and drawn by omarchy-theme-set-icons
+# below the set, so the set's own drawings and the user's always win. Under the
+# Original set nothing is made: it means every app shows its own icon.
+#
+# This brings those templates in step with the apps installed now: one for each
+# new app or app whose icon changed, none for an app that is gone. It is cheap
+# when nothing changed, so the shell runs it whenever the list of apps changes,
+# and that covers packages, web apps, TUIs and apps made by hand alike. The set
+# is drawn again only when a template changed, unless --no-draw, which is how
+# omarchy-theme-set-icons calls it before it draws.
+
+AUTO="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/icons-auto"
+DRAW=true
+[[ ${1:-} == "--no-draw" ]] && DRAW=false
+
+shopt -s nullglob
+
+SET=$(omarchy-icons-current --id)
+if ! omarchy-toggle-enabled icons-auto || [[ $SET == "original" ]]; then
+  exit 0
+fi
+
+mkdir -p "$AUTO"
+exec 8>"$AUTO/.lock"
+flock 8
+
+# The icon names of the apps a launcher lists: the Icon= of every desktop
+# entry that isn't hidden, as a name and not a path, which no set can draw.
+icon_names() {
+  local dir dirs=()
+  local IFS=:
+  for dir in ${XDG_DATA_HOME:-$HOME/.local/share} ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
+    [[ -d $dir/applications ]] && dirs+=("$dir/applications")
+  done
+  unset IFS
+  (( ${#dirs[@]} > 0 )) || return
+  find "${dirs[@]}" -name '*.desktop' -type f -print0 2>/dev/null |
+    xargs -0 -r awk '
+      FNR == 1 { if (icon != "" && !hidden) print icon; icon = ""; hidden = 0; section = "" }
+      /^\[/ { section = $0; next }
+      section != "[Desktop Entry]" { next }
+      /^Icon=/ { icon = substr($0, 6) }
+      /^(NoDisplay|Hidden)=true/ { hidden = 1 }
+      END { if (icon != "" && !hidden) print icon }
+    ' | grep -v '/' | LC_ALL=C grep -E '^[A-Za-z0-9_][A-Za-z0-9._+-]*$' | sort -u
+}
+
+# What the set draws itself, built-in or the user's.
+declare -A in_set=()
+for dir in "$OMARCHY_PATH/icons/$SET" "$HOME/.config/omarchy/icons/$SET"; do
+  for icon in "$dir"/*.svg "$dir"/*.svg.tpl; do
+    name=${icon##*/}
+    name=${name%.tpl}
+    in_set[${name%.svg}]=1
+  done
+done
+
+LINKS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
+
+changed=false
+declare -A wanted=()
+while read -r name; do
+  [[ -z ${in_set[$name]:-} ]] || continue
+  # An icon the user put in place of the link is theirs, and omarchy-theme-set-icons
+  # never draws over it, so there is nothing to make.
+  [[ -e $LINKS/$name.svg && ! -L $LINKS/$name.svg ]] && continue
+  src=$(omarchy-theme-icon-auto --find "$name") || continue
+  wanted[$name]=1
+
+  # Made again only when the app's icon is another file or has changed.
+  stamp="$src $(stat -Lc '%s %Y' -- "$src" 2>/dev/null)"
+  if [[ -f $AUTO/$name.svg.tpl && $(cat "$AUTO/$name.source" 2>/dev/null) == "$stamp" ]]; then
+    continue
+  fi
+
+  if omarchy-theme-icon-auto "$name" "$AUTO/$name.svg.tpl"; then
+    printf '%s\n' "$stamp" >"$AUTO/$name.source"
+    changed=true
+  fi
+done < <(icon_names)
+
+# An app that's gone, or that the set now draws itself.
+for tpl in "$AUTO"/*.svg.tpl; do
+  name=${tpl##*/}
+  name=${name%.svg.tpl}
+  if [[ -z ${wanted[$name]:-} ]]; then
+    rm -f "$tpl" "$AUTO/$name.source"
+    changed=true
+  fi
+done
+
+exec 8>&-
+
+if [[ $DRAW == "true" && $changed == "true" ]]; then
+  omarchy-theme-set-icons
+fi

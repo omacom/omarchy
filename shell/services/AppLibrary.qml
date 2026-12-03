@@ -436,11 +436,38 @@ Item {
     onTriggered: root.closeLaunchFeedback(root.launchSerial)
   }
 
+  // With `omarchy toggle icons-auto` on, an app installed or made by any
+  // route gets its icon drawn in the theme's colors: omarchy-icons-auto makes
+  // what's missing and redraws the set only when something changed. Off, it
+  // returns at once, and it only ever runs when the app list changes.
+  property bool iconsAutoQueued: false
+
+  Timer {
+    id: iconsAutoDebounce
+    interval: 2000
+    onTriggered: {
+      if (iconsAutoSync.running) root.iconsAutoQueued = true
+      else iconsAutoSync.running = true
+    }
+  }
+
+  Process {
+    id: iconsAutoSync
+    command: [root.omarchyPath + "/bin/omarchy-icons-auto"]
+    onExited: {
+      if (root.iconsAutoQueued) {
+        root.iconsAutoQueued = false
+        running = true
+      }
+    }
+  }
+
   Connections {
     target: DesktopEntries.applications
     function onValuesChanged() {
       root.refreshDesktopEntries()
       iconIndexDebounce.restart()
+      iconsAutoDebounce.restart()
       root.appsChanged()
     }
   }
