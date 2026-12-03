@@ -60,6 +60,8 @@ PanelWindow {
     }
     return false
   }
+  // The shelf's edge follows the active window border, gradient and all.
+  readonly property var activeBorder: Border.hyprlandActiveSpec(Commons.Color.accent, Math.max(1, Style.space(2)))
   // An auto dock is glassy once its workspace has a window, and clear on
   // the wallpaper of an empty one.
   readonly property bool glassy: !!dock && (dock.background === "glassy" || (dock.background === "auto" && occupied))
@@ -431,7 +433,7 @@ PanelWindow {
   // room looks tighter at the ends, where the icons' own shapes fall away.
   // Along a side it is as wide as the slots: icons are as wide as they get
   // more often than as tall, and a slim shelf pinches them.
-  Rectangle {
+  BorderSurface {
     readonly property int inset: window.iconInset - Style.spacing.sm
     readonly property int past: Style.spacing.xxs
 
@@ -460,7 +462,9 @@ PanelWindow {
     visible: on && window.present && body.tuck < window.slotSize + window.gap
     opacity: body.opacity
     color: Util.alpha(Commons.Color.background, 0.35)
-    radius: Math.round(window.slotSize * 0.2)
+    // Edged and rounded like the windows.
+    borderSpec: window.activeBorder
+    radius: Style.cornerRadius
     x: window.vertical ? body.x : body.x - past
     y: window.vertical ? body.y - past : body.y + inset
     width: window.vertical ? body.width : body.width + past * 2
