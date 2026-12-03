@@ -68,8 +68,8 @@ verify_sshd_hardening() {
     OMARCHY_ACCEPTANCE_SSHD_KEY="$(cat "$key_file.pub")" SHELL=/bin/bash \
     script -qec 'printf "%s\n" "$OMARCHY_ACCEPTANCE_SUDO_PASSWORD" | sudo -S -v 2>/dev/null &&
       omarchy-security-sshd --key="$OMARCHY_ACCEPTANCE_SSHD_KEY"' /dev/null \
-    </dev/null >"$ARTIFACTS/setup-security-sshd.log" 2>&1; then
-    fail "omarchy-security-sshd completes unattended" "$(tail -5 "$ARTIFACTS/setup-security-sshd.log")"
+    </dev/null >"$ARTIFACTS/security-sshd.log" 2>&1; then
+    fail "omarchy-security-sshd completes unattended" "$(tail -5 "$ARTIFACTS/security-sshd.log")"
   fi
   pass "omarchy-security-sshd completes unattended"
 

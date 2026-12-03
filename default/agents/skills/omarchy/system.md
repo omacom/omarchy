@@ -59,14 +59,18 @@ omarchy restart audio|bluetooth|wifi|trackpad   # When one gets stuck
 ## Security
 
 ```bash
-omarchy setup security fingerprint     # Fingerprint for sudo, polkit and the lock screen
-omarchy setup security fido2           # Security key for sudo and polkit
-omarchy setup security sshd            # SSH server, firewall, and an authorized key
-omarchy setup security ssh-agent
-omarchy remove security <fingerprint|fido2|sshd|sudoless-docker>
-omarchy sudo passwordless [MINUTES|permanent|--disable]
-omarchy drive password                 # Change the disk encryption password
+omarchy security fingerprint           # Fingerprint for sudo, polkit and the lock screen
+omarchy security fido2                 # Security key for sudo and polkit
+omarchy security sshd                  # SSH server, firewall, and an authorized key
+omarchy security ssh agent
+omarchy security sudoless docker
+omarchy security passwordless sudo [MINUTES|permanent]
+omarchy security passwordless login [1|3|always]
+omarchy security password              # Change the login password, and the system disk's with it
+omarchy drive password                 # Change another encrypted drive's password
 ```
+
+Each of the first seven takes `--disable` to turn it off again and `--active` to check it (exit 0 when on).
 
 These are interactive: run them in a terminal the user can see.
 

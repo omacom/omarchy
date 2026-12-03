@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# omarchy:summary=Old name for omarchy-security-sudoless-docker
+# omarchy:hidden=true
+
+exec omarchy-security-sudoless-docker "$@"
