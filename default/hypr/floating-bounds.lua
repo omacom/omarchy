@@ -160,42 +160,60 @@ hl.on("window.active", check_soon)
 -- A window opening on a floating workspace is placed by the app or centered by
 -- Hyprland, and one taller than the screen then opens with its titlebar under
 -- the top bar or above the screen. It is brought into reach the same way, and
--- one that would then run past the bottom of the screen loses that much
--- height. Apps such as Steam settle on their size a moment after they open,
--- so a new window is read again for a few seconds.
+-- one brought down that would then run past the bottom of the screen loses
+-- that much height. Apps such as Steam settle on their size a moment after
+-- they open, so a new window is read again for a few seconds, until the user
+-- takes it: a click on it, or a move that was not ours. A window whose
+-- titlebar is already in reach is left as it is, however far down it goes.
 local OPEN_EVERY = 250
 local OPEN_TICKS = 20
+
+-- The windows still being watched, by address, with where each was last left.
+local opening = {}
 
 local function fit_opened(window)
   local y = keep_title_bar_visible(window)
   local monitor = window.monitor
-  if not monitor or not monitor.scale or monitor.scale <= 0 then
-    return y
+  if not y or not monitor or not monitor.scale or monitor.scale <= 0 then
+    return y, window.size.y
   end
 
   local _, my, _, height = logical_box(monitor)
   local border = hl.get_config("general.border_size") or 0
-  local room = math.floor(my + height - ((monitor.reserved or {}).bottom or 0) - border - (y or window.at.y))
+  local room = math.floor(my + height - ((monitor.reserved or {}).bottom or 0) - border - y)
   if window.size.y > room and room > 0 then
     hl.dispatch(hl.dsp.window.resize({ x = math.floor(window.size.x), y = room, relative = false, window = window }))
+    return y, room
   end
 
-  return y
+  return y, window.size.y
 end
 
 local function watch_opened(address, ticks)
+  local seen = opening[address]
   local window = hl.get_window("address:" .. address)
-  if not (M.keep_title_bar and managed(window)) then
+  if not (seen and M.keep_title_bar and managed(window)) then
+    opening[address] = nil
     return
   end
 
-  local y = fit_opened(window)
+  -- Moved at the same size since the last read, it was moved by the user.
+  local same_size = seen.width == window.size.x and seen.height == window.size.y
+  if seen.x and same_size and (seen.x ~= window.at.x or seen.y ~= window.at.y) then
+    opening[address] = nil
+    return
+  end
+
+  local y, height = fit_opened(window)
+  opening[address] = { x = window.at.x, y = y or window.at.y, width = window.size.x, height = height }
   -- So the next check does not take the correction for a drop.
   if y and last and last.address == address then
     last.y = y
   end
 
-  if ticks > 1 then
+  if ticks <= 1 then
+    opening[address] = nil
+  else
     hl.timer(function()
       watch_opened(address, ticks - 1)
     end, { timeout = OPEN_EVERY, type = "oneshot" })
@@ -208,6 +226,7 @@ hl.on("window.open", function(window)
   end
 
   -- Read once the workspace mode has tagged and placed it.
+  opening[window.address] = {}
   hl.timer(function()
     watch_opened(window.address, OPEN_TICKS)
   end, { timeout = 1, type = "oneshot" })
@@ -216,7 +235,22 @@ end)
 -- Transparent and non-consuming, so the click still reaches the window.
 local passthrough = { transparent = true, non_consuming = true, ignore_mods = true }
 
-hl.bind("mouse:272", check_soon, passthrough)
+-- A press on a window still being watched hands it to the user.
+local function press()
+  if next(opening) then
+    local cursor = hl.get_cursor_pos()
+    for address in pairs(opening) do
+      local window = hl.get_window("address:" .. address)
+      if not window or (cursor and pointer_on(window, cursor)) then
+        opening[address] = nil
+      end
+    end
+  end
+
+  check_soon()
+end
+
+hl.bind("mouse:272", press, passthrough)
 hl.bind("mouse:272", check_soon, {
   release = true,
   transparent = passthrough.transparent,

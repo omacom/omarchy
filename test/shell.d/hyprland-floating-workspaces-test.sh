@@ -915,6 +915,16 @@ assert(late.at.y == 26 + 30 + 2, "one that moves itself out of reach a moment af
 for _ = 1, 30 do run_timers() end
 assert(#timers == 0, "and is left alone after a few seconds")
 
+local dragged = window(200, { address = "0xdragged" })
+open(dragged)
+run_timers()
+dragged.at = { x = 400, y = 700 }
+run_timers()
+assert(dragged.size.y == 600 and dragged.at.y == 700, "a new window the user moves partly below the screen keeps its size")
+dragged.at = { x = 400, y = 10 }
+run_timers()
+assert(dragged.at.y == 10 and #timers == 0, "and is no longer watched once the user has moved it")
+
 local tiled = window(-20, { address = "0xtiled", tags = {} })
 open(tiled)
 run_timers()
