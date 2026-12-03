@@ -252,7 +252,9 @@
       "description": "Local open-model integration via omarchy-local-ai, Podman/crun, and NVIDIA CDI setup",
       "scope": [
         "shell/plugins/agents/**",
-        "bin/omarchy-agent*"
+        "bin/omarchy-agent*",
+        "bin/omarchy-models",
+        "shell/plugins/local-models/**"
       ]
     },
     {
