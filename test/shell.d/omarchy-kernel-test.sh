@@ -46,6 +46,8 @@ for dir in bin root-bin; do
 #!/bin/bash
 if [[ ${1:-} == --managed ]]; then
   printf '%s\n' ${BOOT_MANAGED:-${BOOT_BACKEND:-limine}}
+elif [[ ${1:-} == --starts ]]; then
+  echo "${BOOT_STARTS:-${BOOT_BACKEND:-limine}}"
 else
   echo "${BOOT_BACKEND:-limine}"
 fi
@@ -133,7 +135,9 @@ pass "get does not guess when a wildcard decides"
 
 reset_fixture
 [[ $(BOOT_BACKEND=systemd-boot "$command" get) == "linux-omarchy" ]] || fail "on systemd-boot, get reports the kernel omarchy-boot-sync prefers"
-pass "on systemd-boot, get asks omarchy-boot-sync"
+[[ $(BOOT_BACKEND=limine BOOT_STARTS=systemd-boot "$command" get) == "linux-omarchy" ]] ||
+  fail "a switch that starts systemd-boot, with Limine kept, reports systemd-boot's kernel"
+pass "on systemd-boot, get asks omarchy-boot-sync, also with Limine kept as the fallback"
 
 reset_fixture
 if "$command" set linux-lts 2> "$scratch/output"; then

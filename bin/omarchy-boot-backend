@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Print the boot loader whose boot images Omarchy manages: systemd-boot, limine or none
-# omarchy:args=[--managed]
+# omarchy:args=[--managed | --starts]
 # omarchy:hidden=true
 
 # systemd-boot once Limine is gone (omarchy-boot-switch retire-limine), or on a
@@ -9,10 +9,17 @@
 # snapshots, restore and reset even once a switch made systemd-boot the loader
 # the firmware starts. --managed prints every loader whose boot images have to
 # be kept current: both from staging on, with Limine kept as the fallback.
+# --starts prints the loader the firmware starts the machine with, whose kernel
+# choice is the one that boots: systemd-boot from promotion on.
 
 state=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/state
 phase=$(sed -n 's/^phase=//p' "$state" 2>/dev/null | tail -1)
 has_limine() { omarchy-cmd-present limine-entry-tool; }
+
+if [[ ${1:-} == "--starts" && $phase == "promoted" ]]; then
+  echo systemd-boot
+  exit 0
+fi
 
 case $phase in
 active)
