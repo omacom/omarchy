@@ -486,6 +486,7 @@ var GUARD_READERS = [
   "omarchy-hyprland-workspace-layout-default",
   "omarchy-region",
   "omarchy-shell notifications isDnd",
+  "omarchy-toggle-meeting status",
   "omarchy-toggle-nightlight --status"
 ]
 
