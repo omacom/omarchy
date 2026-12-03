@@ -412,7 +412,7 @@ EOF
       configured_sink="$(wp_configured_sink)" || continue
       if [[ $configured_sink == "$sink_name" ]]; then
         wp_default_saved "$sink_name" && break
-      elif [[ -n $configured_sink ]]; then
+      elif [[ -n $configured_sink && $configured_sink != "$speaker_sink" ]]; then
         break
       else
         # A restarted WirePlumber may choose any available output as a fallback.

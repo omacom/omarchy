@@ -413,6 +413,10 @@ chmod +x "$tuning_bin"/*
 run_tuning_on() {
   rm -rf "$tuning_state" "$tuning_work/config"
   mkdir -p "$tuning_state" "$tuning_work/config"
+  if [[ -n ${INITIAL_DEFAULT_SINK:-} ]]; then
+    mkdir -p "$tuning_state/wireplumber"
+    printf '[default-nodes]\ndefault.configured.audio.sink=%s\n' "$INITIAL_DEFAULT_SINK" >"$tuning_state/wireplumber/default-nodes"
+  fi
   : >"$tuning_calls"
   PATH="$tuning_bin:$PATH" \
     OMARCHY_PATH="$tuning_root" \
@@ -496,3 +500,21 @@ set_calls=$(grep -cx 'pactl set-default-sink omarchy_speaker_tuning' "$tuning_ca
 [[ $(cat "$tuning_state/get-ticks") == "1" ]] ||
   fail 'audio-tuning stops polling immediately on a user output switch' "$(cat "$tuning_state/get-ticks")"
 pass 'audio-tuning respects a user output switch during the flush wait'
+
+# After tuning off, default-nodes holds the raw speaker sink. If WirePlumber
+# restarts mid-flush during tuning on and reloads that sink into metadata,
+# retry set-default-sink so tuning still takes effect and persists.
+INITIAL_DEFAULT_SINK=alsa_output.test.speaker run_tuning_on env AUDIO_SERVER=1 WP_ACTIVE=1 RECOVER_ON_WP_RESTART=1 \
+  RESTART_FALLBACK=alsa_output.test.speaker SWITCH_DEFAULT_ON_TICK1=alsa_output.test.speaker FLUSH_AFTER_TICKS=2 \
+  >"$tuning_work/out" 2>"$tuning_work/err" ||
+  fail 'audio-tuning on recovers when WirePlumber reloads the raw speaker sink mid-flush' "$(cat "$tuning_work/err")"
+set_calls=$(grep -cx 'pactl set-default-sink omarchy_speaker_tuning' "$tuning_calls")
+(( set_calls >= 2 )) ||
+  fail 'audio-tuning retries set-default-sink after WirePlumber reloads the raw speaker sink' "$(cat "$tuning_calls")"
+grep -qxF 'default.configured.audio.sink=omarchy_speaker_tuning' "$tuning_state/wireplumber/default-nodes" ||
+  fail 'audio-tuning overwrites stale raw speaker sink in default-nodes' "$(cat "$tuning_state/wireplumber/default-nodes")"
+grep -qxF 'Speakers now play through the tuning.' "$tuning_work/out" ||
+  fail 'audio-tuning reports active tuning after recovering from stale speaker sink' "$(cat "$tuning_work/out")"
+[[ $(cat "$tuning_state/get-ticks") == "2" ]] ||
+  fail 'audio-tuning stops polling once recovered tuning default is saved' "$(cat "$tuning_state/get-ticks")"
+pass 'audio-tuning recovers when WirePlumber reloads the raw speaker sink from default-nodes'
