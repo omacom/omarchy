@@ -1,10 +1,10 @@
 #!/bin/bash
 
-# omarchy:summary=Warn on Apple Silicon Macs still configured with legacy omarchy-mac repositories or missing omarchy-mac
+# omarchy:summary=Warn on Apple Silicon Macs still configured with legacy omarchy-mac repositories
 # omarchy:hidden=true
 
 # Legacy omarchy-mac installs can still carry [omarchy-aarch64], ALARM's [aur],
-# Usage = Sync on [omarchy], or lack the official omarchy-mac platform package.
+# or restricted Usage on [omarchy].
 # Detect these read-only via pacman-conf and warn loudly without modifying
 # /etc/pacman.conf or blocking the update.
 
@@ -33,9 +33,6 @@ if grep -Fxq 'omarchy' <<<"$repos"; then
     { ! grep -Fxq 'Upgrade' <<<"$usage" || ! grep -Fxq 'Install' <<<"$usage"; }; then
     warnings+=("$(omarchy-i18n update.legacyMacUsage "$(tr '\n' ' ' <<<"$usage" | sed 's/ $//')")")
   fi
-fi
-if ! omarchy-pkg-present omarchy-mac; then
-  warnings+=("$(omarchy-i18n update.legacyMacMissingPkg)")
 fi
 
 (( ${#warnings[@]} > 0 )) || exit 0

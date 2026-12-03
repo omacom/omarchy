@@ -34,11 +34,6 @@ case "$*" in
 esac
 SH
 
-cat >"$stub_bin/omarchy-pkg-present" <<'SH'
-#!/bin/bash
-[[ $* == "omarchy-mac" && ${TEST_HAS_OMARCHY_MAC:-0} == "1" ]]
-SH
-
 chmod +x "$stub_bin/"*
 
 run_check() {
@@ -49,27 +44,26 @@ run_check() {
 }
 
 # Non-Apple machine produces no warning even with legacy repos.
-TEST_APPLE=0 TEST_REPOS="omarchy omarchy-aarch64 aur" TEST_USAGE="Sync" TEST_HAS_OMARCHY_MAC=0 run_check ||
+TEST_APPLE=0 TEST_REPOS="omarchy omarchy-aarch64 aur" TEST_USAGE="Sync" run_check ||
   fail "non-Apple machine exits 0"
 [[ ! -s $test_tmp/err ]] || fail "non-Apple machine prints no legacy Mac warning" "$(cat "$test_tmp/err")"
 pass "non-Apple machines stay silent"
 
 # Clean official Apple Silicon Mac (including local file:// aurutils repo) produces no warning.
 TEST_APPLE=1 TEST_REPOS="omarchy core extra alarm aur" TEST_AUR_SERVER="file:///var/cache/pacman/custom" \
-  TEST_USAGE="Sync Search Install Upgrade" TEST_HAS_OMARCHY_MAC=1 run_check ||
+  TEST_USAGE="Sync Search Install Upgrade" run_check ||
   fail "clean official Apple Silicon Mac exits 0"
 [[ ! -s $test_tmp/err ]] || fail "clean official Mac with local aurutils repo prints no warning" "$(cat "$test_tmp/err")"
 pass "official Apple Silicon installs and local file:// aurutils repos stay silent"
 
-# Legacy omarchy-mac machine warns on all four conditions and stays non-fatal.
+# Legacy omarchy-mac machine warns on all three repo conditions and stays non-fatal.
 TEST_APPLE=1 TEST_REPOS="omarchy omarchy-aarch64 core extra alarm aur" \
   TEST_AUR_SERVER="https://mirror.archlinuxarm.org/aarch64/aur" \
-  TEST_USAGE="Sync" TEST_HAS_OMARCHY_MAC=0 run_check ||
+  TEST_USAGE="Sync" run_check ||
   fail "legacy omarchy-mac warning must remain non-fatal"
 grep -Fq '[omarchy-aarch64]' "$test_tmp/err" &&
   grep -Fq '[aur]' "$test_tmp/err" &&
   grep -Fq 'Usage = Sync' "$test_tmp/err" &&
-  grep -Fq 'omarchy-mac platform package is not installed' "$test_tmp/err" &&
-  grep -Fq '44-mac-support.md#coming-from-omarchy-mac' "$test_tmp/err" ||
+  grep -Fq 'coming-from-omarchy-mac' "$test_tmp/err" ||
   fail "legacy omarchy-mac warning names every detected condition and links the manual" "$(cat "$test_tmp/err")"
-pass "legacy omarchy-mac repo, Usage = Sync, and missing omarchy-mac warnings fire non-fatally"
+pass "legacy omarchy-mac repo and Usage = Sync warnings fire non-fatally"
