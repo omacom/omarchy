@@ -232,6 +232,52 @@ assertEqual(
   'dock falls back to Quickshell.iconPath when application-x-executable is not indexed yet'
 )
 
+// Reopening AppGrid after a preedit-only filter (filterText === '' while
+// activeFilterText narrowed root.apps) must rebuild the full unfiltered list.
+const appGridQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/AppGrid.qml'), 'utf8')
+const appGridFns = [
+  appGridQml.match(/function open\(\) \{[\s\S]*?\n  \}/)[0],
+  appGridQml.match(/function rebuild\(\) \{[\s\S]*?\n  \}/)[0]
+].join('\n')
+const allAppRows = [{ entry: { id: 'firefox' } }, { entry: { id: 'terminal' } }]
+let appGridClears = 0
+const appGridCtx = {
+  opened: false,
+  selectedIndex: 0,
+  appsStale: false,
+  appsFiltered: false,
+  filterText: '',
+  activeFilterText: '',
+  apps: [],
+  appLibrary: {
+    refreshIcons() {},
+    refreshVersions() {},
+    sortedEntries(q) { return q ? allAppRows.filter(r => r.entry.id.includes(q)) : allAppRows }
+  },
+  grid: { positionViewAtBeginning() {} },
+  filterInput: {
+    clearAll() { appGridClears += 1; appGridCtx.activeFilterText = '' },
+    forceActiveFocus() {}
+  },
+  Qt: { callLater() {} }
+}
+appGridCtx.root = appGridCtx
+vm.runInNewContext(appGridFns, appGridCtx)
+appGridCtx.open()
+assertEqual(appGridCtx.apps.length, 2, 'app grid initial open loads all apps')
+// Simulate uncommitted IME preedit narrowing the grid while filterText stays empty.
+appGridCtx.activeFilterText = 'fire'
+appGridCtx.rebuild()
+assertEqual(appGridCtx.apps.length, 1, 'app grid filters live on uncommitted IME preedit')
+assert(appGridCtx.appsFiltered, 'app grid records that its cached apps were filtered')
+// Closing resets preeditText to '' without rebuilding while closed.
+appGridCtx.opened = false
+appGridCtx.activeFilterText = ''
+appGridCtx.open()
+assertEqual(appGridCtx.apps.length, 2, 'reopening app grid after a preedit-only filter restores the full app list')
+assert(!appGridCtx.appsFiltered, 'reopening app grid clears appsFiltered once rebuilt unfiltered')
+assert(appGridClears >= 2, 'reopening app grid clears any leftover IME composition')
+
 JS
 
 home="$TMPDIR/home"
