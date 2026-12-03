@@ -42,7 +42,7 @@ If the command prints `none`, Omarchy hasn't detected either loader. Use the fir
 
 ## BitLocker
 
-If BitLocker encrypts the Windows volume you want to shrink, turn it off for that volume in **Control Panel > BitLocker Drive Encryption** or turn off **Settings > Privacy & security > Device encryption** if you use Device Encryption. Wait for decryption to finish before shrinking the volume.
+The free-space installer stops if any volume on the selected disk still uses BitLocker. In Windows, turn off BitLocker for each encrypted volume on that disk in **Control Panel > BitLocker Drive Encryption**, or turn off **Settings > Privacy & security > Device encryption** if you use Device Encryption. Wait for decryption to finish before shrinking the Windows volume or running the installer. Suspending BitLocker leaves the volumes encrypted.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
