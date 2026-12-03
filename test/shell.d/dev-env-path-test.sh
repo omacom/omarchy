@@ -333,25 +333,31 @@ done
   fail "backgrounded zoxide add records the new directory" "$(cat "$zoxide_add_log" 2>/dev/null)"
 pass "zoxide add runs asynchronously without blocking the prompt"
 
-# _herdr_tab_name runs asynchronously when inside herdr, preserves $?, and leaves no shell jobs
+# _herdr_tab_name runs asynchronously when inside herdr, preserves $?, leaves no shell jobs,
+# and prevents an older slow rename from overwriting a newer directory change
 herdr_async_bin="$tmpdir/herdr-async-bin"
 herdr_state_home="$tmpdir/herdr-state"
-herdr_rename_log="$tmpdir/herdr-rename-log"
+herdr_label_file="$tmpdir/herdr-label"
 herdr_target="$tmpdir/project-alpha"
-mkdir -p "$herdr_async_bin" "$herdr_target"
+herdr_target_next="$tmpdir/project-beta"
+mkdir -p "$herdr_async_bin" "$herdr_target" "$herdr_target_next"
+printf '1\n' >"$herdr_label_file"
 cat >"$herdr_async_bin/herdr" <<'SH'
 #!/bin/bash
 if [[ $1 == "tab" && $2 == "get" ]]; then
-  sleep 0.3
-  printf '{"result":{"tab":{"label":"1"}}}\n'
+  [[ -f $OMARCHY_TEST_HERDR_SLOW_MARKER ]] && rm -f "$OMARCHY_TEST_HERDR_SLOW_MARKER" && sleep 0.3
+  printf '{"result":{"tab":{"label":"%s"}}}\n' "$(<"$OMARCHY_TEST_HERDR_LABEL_FILE")"
 elif [[ $1 == "tab" && $2 == "rename" ]]; then
-  printf '%s:%s\n' "$3" "$4" >"$OMARCHY_TEST_HERDR_RENAME_LOG"
+  printf '%s\n' "$4" >"$OMARCHY_TEST_HERDR_LABEL_FILE"
 fi
 SH
 chmod +x "$herdr_async_bin/herdr"
 
+herdr_slow_marker="$tmpdir/herdr-slow-once"
+: >"$herdr_slow_marker"
 herdr_async_res=$(HOME="$home" XDG_STATE_HOME="$herdr_state_home" HERDR_TAB_ID="w1:t1" \
-  OMARCHY_TEST_HERDR_RENAME_LOG="$herdr_rename_log" PATH="$herdr_async_bin:/usr/bin" \
+  OMARCHY_TEST_HERDR_LABEL_FILE="$herdr_label_file" OMARCHY_TEST_HERDR_SLOW_MARKER="$herdr_slow_marker" \
+  PATH="$herdr_async_bin:/usr/bin" \
   bash --norc -ic '
     source "$1/default/bash/fns/herdr"
     builtin cd "$2"
@@ -360,17 +366,22 @@ herdr_async_res=$(HOME="$home" XDG_STATE_HOME="$herdr_state_home" HERDR_TAB_ID="
     _herdr_tab_name
     rc=$?
     t1="${EPOCHREALTIME/[.,]/}"
+    sleep 0.05
+    builtin cd "$3"
+    _herdr_tab_name
     printf "%d:%d:%d\n" $(( (t1 - t0) / 1000 )) "$rc" "$(jobs -p | wc -l)"
-  ' bash "$ROOT" "$herdr_target" 2>/dev/null)
+  ' bash "$ROOT" "$herdr_target" "$herdr_target_next" 2>/dev/null)
 IFS=: read -r herdr_ms herdr_rc herdr_jobs <<<"$herdr_async_res"
 (( herdr_ms < 200 && herdr_rc == 7 && herdr_jobs == 0 )) ||
   fail "_herdr_tab_name runs asynchronously, preserves exit status, and leaves no shell jobs" "$herdr_async_res"
-for _ in {1..20}; do
-  [[ -s $herdr_rename_log ]] && break
+for _ in {1..30}; do
+  [[ $(<"$herdr_label_file") == "project-beta" ]] && break
   sleep 0.05
 done
-[[ $(<"$herdr_rename_log") == "w1:t1:project-alpha" ]] ||
-  fail "backgrounded _herdr_tab_name renames the herdr tab" "$(cat "$herdr_rename_log" 2>/dev/null)"
-[[ $(<"$herdr_state_home/omarchy/herdr/tabs/w1:t1") == "project-alpha" ]] ||
-  fail "backgrounded _herdr_tab_name records the automatic tab name" "$(cat "$herdr_state_home/omarchy/herdr/tabs/w1:t1" 2>/dev/null)"
-pass "_herdr_tab_name runs asynchronously without blocking the prompt"
+# Wait long enough for any racing older worker to finish if serialization were broken
+sleep 0.35
+[[ $(<"$herdr_label_file") == "project-beta" ]] ||
+  fail "newer directory wins when consecutive _herdr_tab_name updates overlap" "$(cat "$herdr_label_file" 2>/dev/null)"
+[[ $(<"$herdr_state_home/omarchy/herdr/tabs/w1:t1") == "project-beta" ]] ||
+  fail "backgrounded _herdr_tab_name records the latest automatic tab name" "$(cat "$herdr_state_home/omarchy/herdr/tabs/w1:t1" 2>/dev/null)"
+pass "_herdr_tab_name runs asynchronously and serializes overlapping directory changes"

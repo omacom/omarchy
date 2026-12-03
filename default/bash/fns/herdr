@@ -30,17 +30,25 @@ if [[ -n $HERDR_TAB_ID ]]; then
     local rc=$?
     if [[ $PWD != "${_herdr_tab_dir:-}" ]]; then
       _herdr_tab_dir=$PWD
+      _herdr_tab_seq=$(( ${_herdr_tab_seq:-0} + 1 ))
 
       local name=${PWD##*/}
+      local seq="$$:$_herdr_tab_seq"
+      [[ -d ${_herdr_tab_state%/*} ]] || mkdir -p "${_herdr_tab_state%/*}"
+      printf '%s\n' "$seq" >|"${_herdr_tab_state}.seq"
+
       (
         {
+          flock -x 9
+          [[ $(<"${_herdr_tab_state}.seq") == "$seq" ]] || exit 0
+
           local label
           label=$(herdr tab get "$HERDR_TAB_ID" | jq -r '.result.tab.label')
 
           if [[ $label =~ ^[0-9]+$ || $label == "$(cat "$_herdr_tab_state" 2>/dev/null)" ]]; then
             _herdr_tab_rename "${name:-/}"
           fi
-        } </dev/null >/dev/null 2>&1 &
+        } 9>>"${_herdr_tab_state}.lock" </dev/null >/dev/null 2>&1 &
       )
     fi
     return "$rc"
