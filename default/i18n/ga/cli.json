@@ -603,6 +603,5 @@
   "windowsVm.proceed": "Ar aghaidh leis an gcumraíocht seo?",
   "windowsVm.ramHeader": "Cé mhéad RAM ar mhaith leat a leithdháileadh do VM Windows?",
   "windowsVm.usernameHeader": "Iontráil ainm úsáideora Windows:",
-  "windowsVm.usernamePlaceholder": "Ainm úsáideora (Brúigh enter chun an réamhshocrú a úsáid: %1)",
-  "xbox.rebootNeeded": "Teastaíonn atosú chun an socrú a chríochnú. Atosú anois?"
+  "windowsVm.usernamePlaceholder": "Ainm úsáideora (Brúigh enter chun an réamhshocrú a úsáid: %1)"
 }

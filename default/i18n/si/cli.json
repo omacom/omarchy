@@ -576,6 +576,5 @@
   "windowsVm.proceed": "මෙම වින්‍යාසය සමඟ ඉදිරියට යන්නද?",
   "windowsVm.ramHeader": "Windows VM සඳහා කොපමණ RAM ප්‍රමාණයක් වෙන්කිරීමට කැමතිද?",
   "windowsVm.usernameHeader": "Windows පරිශීලකනාමය ඇතුළත් කරන්න:",
-  "windowsVm.usernamePlaceholder": "පරිශීලකනාමය (පෙරනිමිය සඳහා Enter ඔබන්න: %1)",
-  "xbox.rebootNeeded": "සැකසීම අවසන් කිරීමට නැවත ආරම්භ කිරීම අවශ්‍යයි. දැන් නැවත ආරම්භ කරන්නද?"
+  "windowsVm.usernamePlaceholder": "පරිශීලකනාමය (පෙරනිමිය සඳහා Enter ඔබන්න: %1)"
 }

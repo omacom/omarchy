@@ -576,6 +576,5 @@
   "windowsVm.proceed": "Да се продължи с тази конфигурация?",
   "windowsVm.ramHeader": "Колко RAM да се задели за Windows VM?",
   "windowsVm.usernameHeader": "Въведете потребителско име за Windows:",
-  "windowsVm.usernamePlaceholder": "Потребителско име (натиснете Enter за по подразбиране: %1)",
-  "xbox.rebootNeeded": "За завършване на настройката е нужно рестартиране. Да се рестартира сега?"
+  "windowsVm.usernamePlaceholder": "Потребителско име (натиснете Enter за по подразбиране: %1)"
 }

@@ -40,6 +40,8 @@ EOF
 for command in omarchy-notification-send omarchy-bar omarchy-shell; do
   printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >>"$FAKE/commands.log"\n' "$command" >"$stub_dir/$command"
 done
+# -p prints the notification's id, or nothing where it was dropped (NOTIFY_ID=).
+printf '[[ $1 == -p ]] && echo "${NOTIFY_ID-7}"\nexit 0\n' >>"$stub_dir/omarchy-notification-send"
 chmod +x "$stub_dir"/*
 
 run() {
@@ -824,12 +826,14 @@ chmod +x "$tmpdir/down/hyprctl"
 run env PATH="$tmpdir/down:$stub_dir:$ROOT/bin:$PATH" omarchy-hyprland-window-float-toggle 0xabc || true
 [[ ! -s $fake/commands.log ]] ||
   fail "a toggle that failed keeps the hint for one that works" "$(cat "$fake/commands.log")"
+# A hint that was dropped (Tiny shows no notifications) waits for one shown.
+run env NOTIFY_ID= omarchy-hyprland-window-float-toggle 0xabc
 run omarchy-hyprland-window-float-toggle 0xabc
 run omarchy-hyprland-window-float-toggle 0xabc
-[[ $(grep -cF 'dispatch hl.dsp.window.float({ action = "toggle", window = "address:0xabc" })' "$fake/hyprctl.log") == 2 ]] ||
+[[ $(grep -cF 'dispatch hl.dsp.window.float({ action = "toggle", window = "address:0xabc" })' "$fake/hyprctl.log") == 3 ]] ||
   fail "the titlebar button toggles the target window" "$(cat "$fake/hyprctl.log")"
-[[ $(grep -c "omarchy-notification-send" "$fake/commands.log") == 1 ]] ||
-  fail "the toggle's hint shows once" "$(cat "$fake/commands.log")"
+[[ $(grep -c "omarchy-notification-send" "$fake/commands.log") == 2 ]] ||
+  fail "the toggle's hint shows once, after one that was dropped" "$(cat "$fake/commands.log")"
 pass "the titlebar button toggles the window and explains the way back once"
 
 # With titlebars on all windows, the toggle remains visible, so nothing needs

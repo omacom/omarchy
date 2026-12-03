@@ -612,6 +612,5 @@
   "windowsVm.proceed": "المتابعة بهذا التكوين؟",
   "windowsVm.ramHeader": "ما مقدار RAM الذي تريد تخصيصه لـ Windows VM؟",
   "windowsVm.usernameHeader": "أدخل اسم مستخدم Windows:",
-  "windowsVm.usernamePlaceholder": "اسم المستخدم (اضغط Enter لاستخدام الافتراضي: %1)",
-  "xbox.rebootNeeded": "يلزم إعادة التشغيل لإنهاء الإعداد. إعادة التشغيل الآن؟"
+  "windowsVm.usernamePlaceholder": "اسم المستخدم (اضغط Enter لاستخدام الافتراضي: %1)"
 }

@@ -576,6 +576,5 @@
   "windowsVm.proceed": "Kas jätkata selle seadistusega?",
   "windowsVm.ramHeader": "Kui palju RAM-i soovid Windows VM-ile eraldada?",
   "windowsVm.usernameHeader": "Sisesta Windowsi kasutajanimi:",
-  "windowsVm.usernamePlaceholder": "Kasutajanimi (vaikeväärtuse %1 kasutamiseks vajuta Enter)",
-  "xbox.rebootNeeded": "Seadistuse lõpetamiseks on vaja taaskäivitust. Taaskäivitada kohe?"
+  "windowsVm.usernamePlaceholder": "Kasutajanimi (vaikeväärtuse %1 kasutamiseks vajuta Enter)"
 }

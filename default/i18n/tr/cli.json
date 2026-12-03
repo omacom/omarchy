@@ -576,6 +576,5 @@
   "windowsVm.proceed": "Bu yapılandırmayla devam edilsin mi?",
   "windowsVm.ramHeader": "Windows VM için ne kadar RAM ayrılsın?",
   "windowsVm.usernameHeader": "Windows kullanıcı adını girin:",
-  "windowsVm.usernamePlaceholder": "Kullanıcı adı (Varsayılanı kullanmak için Enter'a basın: %1)",
-  "xbox.rebootNeeded": "Kurulumu tamamlamak için yeniden başlatma gerekli. Şimdi yeniden başlatılsın mı?"
+  "windowsVm.usernamePlaceholder": "Kullanıcı adı (Varsayılanı kullanmak için Enter'a basın: %1)"
 }

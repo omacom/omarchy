@@ -567,6 +567,5 @@
   "windowsVm.proceed": "ดำเนินการต่อด้วยค่าตั้งค่านี้หรือไม่?",
   "windowsVm.ramHeader": "ต้องการจัดสรร RAM ให้ Windows VM เท่าใด?",
   "windowsVm.usernameHeader": "ใส่ชื่อผู้ใช้ Windows:",
-  "windowsVm.usernamePlaceholder": "ชื่อผู้ใช้ (กด Enter เพื่อใช้ค่าเริ่มต้น: %1)",
-  "xbox.rebootNeeded": "ต้องรีบูตเพื่อตั้งค่าให้เสร็จ รีบูตตอนนี้เลยหรือไม่?"
+  "windowsVm.usernamePlaceholder": "ชื่อผู้ใช้ (กด Enter เพื่อใช้ค่าเริ่มต้น: %1)"
 }

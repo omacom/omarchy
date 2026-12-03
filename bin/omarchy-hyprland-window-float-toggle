@@ -17,6 +17,8 @@ fi
 # button remains available, so nothing needs explaining.
 HINTED="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/window-tile-hinted"
 
-if [[ ! -e $HINTED ]] && [[ $(omarchy-hyprland-window-titlebars) == "floating" ]] && omarchy-notification-send -g 󱂬 "$(omarchy-i18n window.tiled)" "$(omarchy-i18n window.tiledHint)" >/dev/null; then
+if [[ ! -e $HINTED ]] && [[ $(omarchy-hyprland-window-titlebars) == "floating" ]] &&
+  id=$(omarchy-notification-send -p -g 󱂬 "$(omarchy-i18n window.tiled)" "$(omarchy-i18n window.tiledHint)") &&
+  [[ $id =~ ^[0-9]+$ ]]; then
   mkdir -p "$(dirname "$HINTED")" && touch "$HINTED"
 fi

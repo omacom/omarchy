@@ -585,6 +585,5 @@
   "windowsVm.proceed": "Turpināt ar šo konfigurāciju?",
   "windowsVm.ramHeader": "Cik daudz RAM atvēlēt Windows VM?",
   "windowsVm.usernameHeader": "Ievadi Windows lietotājvārdu:",
-  "windowsVm.usernamePlaceholder": "Lietotājvārds (nospied Enter, lai izmantotu noklusējuma vērtību: %1)",
-  "xbox.rebootNeeded": "Lai pabeigtu iestatīšanu, nepieciešama restartēšana. Restartēt tagad?"
+  "windowsVm.usernamePlaceholder": "Lietotājvārds (nospied Enter, lai izmantotu noklusējuma vērtību: %1)"
 }

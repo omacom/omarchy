@@ -576,6 +576,5 @@
   "windowsVm.proceed": "اس ترتیب کے ساتھ آگے بڑھیں؟",
   "windowsVm.ramHeader": "Windows VM کے لیے کتنی RAM مختص کرنا چاہیں گے؟",
   "windowsVm.usernameHeader": "Windows صارف نام لکھیں:",
-  "windowsVm.usernamePlaceholder": "صارف نام (ڈیفالٹ استعمال کرنے کے لیے Enter دبائیں: %1)",
-  "xbox.rebootNeeded": "سیٹ اپ مکمل کرنے کے لیے ری بوٹ درکار ہے۔ ابھی ری بوٹ کریں؟"
+  "windowsVm.usernamePlaceholder": "صارف نام (ڈیفالٹ استعمال کرنے کے لیے Enter دبائیں: %1)"
 }

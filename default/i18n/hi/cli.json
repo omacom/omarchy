@@ -576,6 +576,5 @@
   "windowsVm.proceed": "इस कॉन्फ़िगरेशन के साथ आगे बढ़ें?",
   "windowsVm.ramHeader": "Windows VM को कितनी RAM आवंटित करना चाहते हैं?",
   "windowsVm.usernameHeader": "Windows उपयोगकर्ता नाम दर्ज करें:",
-  "windowsVm.usernamePlaceholder": "उपयोगकर्ता नाम (डिफ़ॉल्ट उपयोग के लिए enter दबाएँ: %1)",
-  "xbox.rebootNeeded": "सेटअप पूरा करने के लिए रीबूट ज़रूरी है. अभी रीबूट करें?"
+  "windowsVm.usernamePlaceholder": "उपयोगकर्ता नाम (डिफ़ॉल्ट उपयोग के लिए enter दबाएँ: %1)"
 }

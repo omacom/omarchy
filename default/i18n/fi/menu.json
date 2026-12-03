@@ -1508,6 +1508,6 @@
   },
   "system.tiny": {
     "label": "Käynnistä Tinyyn",
-    "description": "Vain Hyprland ja pääte – kevyeen muistinkäyttöön tai paluureitiksi. Ei lukitusta lepotilassa. Voimassa kunnes: omarchy system reboot tiny off"
+    "description": "Pelkkä Hyprland – vähälle muistille tai pelastuskäyttöön. Lepotila ei lukitse. Voimassa, kunnes ajat omarchy system tiny off"
   }
 }

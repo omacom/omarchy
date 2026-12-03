@@ -576,6 +576,5 @@
   "windowsVm.proceed": "Doorgaan met deze configuratie?",
   "windowsVm.ramHeader": "Hoeveel RAM wil je toewijzen aan Windows VM?",
   "windowsVm.usernameHeader": "Voer Windows-gebruikersnaam in:",
-  "windowsVm.usernamePlaceholder": "Gebruikersnaam (druk op Enter voor standaard: %1)",
-  "xbox.rebootNeeded": "Herstart nodig om installatie te voltooien. Nu herstarten?"
+  "windowsVm.usernamePlaceholder": "Gebruikersnaam (druk op Enter voor standaard: %1)"
 }
