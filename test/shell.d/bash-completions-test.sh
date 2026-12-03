@@ -28,3 +28,10 @@ _omarchy_complete
 [[ " ${COMPREPLY[*]} " == *" off "* && " ${COMPREPLY[*]} " == *" status "* ]] ||
   fail "omarchy system reboot tiny completes off and status" "${COMPREPLY[*]}"
 pass "an optional choice of subcommands completes without its brackets"
+
+COMP_WORDS=(omarchy theme set "")
+COMP_CWORD=$((${#COMP_WORDS[@]} - 1))
+_omarchy_complete
+[[ " ${COMPREPLY[*]} " == *" tokyo-night "* && " ${COMPREPLY[*]} " != *" tmux "* ]] ||
+  fail "omarchy theme set completes theme folders, not its hidden helpers" "${COMPREPLY[*]}"
+pass "an open argument completes from omarchy:complete, past hidden subcommands"

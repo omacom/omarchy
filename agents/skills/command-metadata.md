@@ -14,6 +14,7 @@ Supported metadata keys:
 - `# omarchy:args=...` - usage arguments
 - `# omarchy:subcommand=<args> — <summary>` - one line per subcommand, for a command that takes subcommands (`omarchy bar use <id>`, `omarchy bar reset`, ...); listings and help show each on its own row with its own summary, and `args` is derived from them
 - `# omarchy:examples=...` - examples separated with ` | `
+- `# omarchy:complete=<command>` - a command printing, one per line, the values Tab completes for an open argument like `<theme-name>` (`omarchy-theme-list --folders`); bash completion and Tiny's launcher both read it through `omarchy-cmd-complete`, which also leaves hidden commands out
 - `# omarchy:alias=...` / `# omarchy:aliases=...` - alternate routes
 - `# omarchy:hidden=true` - hide from default command listings
 - `# omarchy:requires-sudo=true` - mark commands that require sudo

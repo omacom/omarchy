@@ -22,8 +22,16 @@ _omarchy_complete() {
   local had_nullglob=0
   shopt -q nullglob && had_nullglob=1
   shopt -s nullglob
-  for file in "$bin_dir/$prefix"-*; do
-    [[ -f $file && -x $file ]] || continue
+  # Hidden commands are internals, left out as `omarchy` listings leave them out.
+  local -A hidden=()
+  local files=("$bin_dir/$prefix"-*)
+  if (( ${#files[@]} > 0 )); then
+    while IFS= read -r file; do
+      hidden[$file]=1
+    done < <(grep -l -m 1 '^# omarchy:hidden=true' -- "${files[@]}" 2>/dev/null)
+  fi
+  for file in "${files[@]}"; do
+    [[ -f $file && -x $file && -z ${hidden[$file]:-} ]] || continue
     basename="${file##*/}"
     rest="${basename#"$prefix"-}"
     next="${rest%%-*}"
@@ -60,7 +68,7 @@ _omarchy_complete() {
     done
 
     if [[ -n ${command_path:-} && -x $command_path ]]; then
-      local args spec alt token actual alts value match current_arg_index
+      local args spec alt token actual alts value match current_arg_index listed=""
       args=$(grep -m 1 '^# omarchy:args=' "$command_path" 2>/dev/null)
       args="${args#*omarchy:args=}"
       current_arg_index=$((COMP_CWORD - first_arg_index))
@@ -108,6 +116,19 @@ _omarchy_complete() {
               seen[$actual]=1
               candidates+=("$actual")
             done
+          elif [[ -z ${listed:-} ]]; then
+            # An open value comes from the command its omarchy:complete names.
+            listed=1
+            local values
+            values=$(grep -m 1 '^# omarchy:complete=' "$command_path" 2>/dev/null)
+            if [[ -n $values ]]; then
+              read -r -a spec <<<"${values#*omarchy:complete=}"
+              while IFS= read -r actual; do
+                [[ -z $actual || -n ${seen[$actual]:-} ]] && continue
+                seen[$actual]=1
+                candidates+=("$actual")
+              done < <("${spec[@]}" 2>/dev/null)
+            fi
           fi
         else
           # A choice wrapped whole in brackets, as in [off | status].
