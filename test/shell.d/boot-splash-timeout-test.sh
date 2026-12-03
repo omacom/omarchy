@@ -98,6 +98,29 @@ TestCase {
     compare(expiredCount, 0)
   }
 
+  function test_auto_repeat_key_does_not_reset_deadline() {
+    idle.warningSeconds = 3
+    idle.timeoutSeconds = 4
+    idle.active = true
+
+    tryCompare(idle, "warning", true, 400)
+    const before = idle.remainingSeconds
+    for (let i = 0; i < 6; i++) {
+      idle.touchKey(true)
+      wait(15)
+    }
+    verify(idle.remainingSeconds <= before, "auto-repeat keys never extend remainingSeconds")
+    tryCompare(this, "expiredCount", 1, 500)
+
+    expiredCount = 0
+    idle.active = false
+    idle.active = true
+    tryCompare(idle, "warning", true, 400)
+    idle.touchKey(false)
+    compare(idle.remainingSeconds, 4, "a non-repeat key press resets the deadline")
+    verify(!idle.warning)
+  }
+
   function test_deactivating_pauses_and_reactivating_resets() {
     idle.timeoutSeconds = 4
     idle.active = true
@@ -116,11 +139,5 @@ TestCase {
 QML
 
 output=$(QT_QPA_PLATFORM=offscreen "$qml_test_runner" -input "$test_tmp/tst_idle_poweroff.qml" -o -,txt 2>&1) ||
-  fail "the idle poweroff timer warns, resets on activity, and expires once" "$output"
-pass "the idle poweroff timer warns, resets on activity, and expires once"
-
-# A key held down inside a bag produces auto-repeat events; Splash.qml must
-# ignore them so a trapped key cannot keep resetting the idle deadline.
-grep -Fq '!event.isAutoRepeat) window.touchActivity()' "$ROOT/default/splash/ui/Splash.qml" ||
-  fail "Splash.qml ignores auto-repeat key presses when resetting idle poweroff"
-pass "Splash.qml ignores auto-repeat key presses when resetting idle poweroff"
+  fail "the idle poweroff timer warns, resets on activity, ignores auto-repeat keys, and expires once" "$output"
+pass "the idle poweroff timer warns, resets on activity, ignores auto-repeat keys, and expires once"

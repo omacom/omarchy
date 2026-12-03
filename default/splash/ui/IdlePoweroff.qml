@@ -40,6 +40,13 @@ QtObject {
     _tick.restart()
   }
 
+  // Ignore auto-repeats so a key held down inside a bag cannot keep the
+  // unlock prompt awake indefinitely.
+  function touchKey(isAutoRepeat) {
+    if (isAutoRepeat) return
+    touch()
+  }
+
   Component.onCompleted: {
     if (active) reset()
   }

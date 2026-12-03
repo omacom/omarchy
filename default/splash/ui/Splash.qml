@@ -11,7 +11,8 @@ import Quickshell.Wayland
 // (greeter.qml) both draw it, each as its `shell`, which all its screens share:
 // `phase`, `progress`, `colors`, `password` (Password.qml), `layouts`
 // (Layouts.qml), `submit()`, `dismiss()` and `showPointer()`, and the boot
-// splash's `message`, `idleWarning`, `idleUrgent` and `touchActivity()` too.
+// splash's `message`, `idleWarning`, `idleUrgent`, `touchActivity()` and
+// `touchKey()` too.
 PanelWindow {
   id: window
 
@@ -66,6 +67,10 @@ PanelWindow {
 
   function touchActivity() {
     if (window.shell.touchActivity) window.shell.touchActivity()
+  }
+
+  function touchKey(isAutoRepeat) {
+    if (window.shell.touchKey) window.shell.touchKey(isAutoRepeat)
   }
 
   function reveal(shown, held) {
@@ -299,8 +304,7 @@ PanelWindow {
     }
     Keys.onPressed: event => {
       event.accepted = true
-      // Ignore auto-repeats so a key held down in a bag cannot keep the prompt awake.
-      if (field.visible && !event.isAutoRepeat) window.touchActivity()
+      if (field.visible) window.touchKey(event.isAutoRepeat)
       const action = window.password.actionForKey(
         event.key, event.modifiers, event.text, event.isAutoRepeat,
         field.visible, window.layouts.count

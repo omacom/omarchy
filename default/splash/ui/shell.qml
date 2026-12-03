@@ -57,6 +57,10 @@ ShellRoot {
     idle.touch()
   }
 
+  function touchKey(isAutoRepeat) {
+    idle.touchKey(isAutoRepeat)
+  }
+
   Process {
     id: poweroff
     command: ["/usr/lib/omarchy-splash/power-button"]
