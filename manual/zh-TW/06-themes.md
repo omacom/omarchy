@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized-dark](../themes/solarized-dark/preview.png)
+_Solarized Dark_
+
 ### 應用程式圖示
 
 應用程式啟動器和 dock 中的圖示會以你的主題色彩繪製，因此會隨著主題一起改變。它們來自圖示集，圖示集要在 _外觀 > 圖示_ 下與主題分開挑選，透過每組圖示集的預覽來選，就像挑選主題一樣：

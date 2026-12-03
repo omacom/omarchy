@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized-dark](../themes/solarized-dark/preview.png)
+_Solarized Dark_
+
 ### סמלי אפליקציות
 
 הסמלים במפעיל האפליקציות וב‑dock מצוירים בצבעי ערכת הנושא שלכם, כך שהם משתנים יחד איתה. הם מגיעים מערכת סמלים, שאותה בוחרים בנפרד מערכת הנושא תחת _מראה > סמלים_, מתוך תצוגות מקדימות של כל ערכה, באותה דרך שבה בוחרים ערכת נושא:

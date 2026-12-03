@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized-dark](../themes/solarized-dark/preview.png)
+_Solarized Dark_
+
 ### アプリアイコン
 
 アプリランチャーやドックのアイコンはテーマの色で描画されるため、テーマと一緒に変わる。これらはアイコンセットによるもので、テーマとは別に_外観 > アイコン_から、テーマを選ぶのと同じように各セットのプレビューを見て選ぶ：

@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized-dark](../themes/solarized-dark/preview.png)
+_Solarized Dark_
+
 ### App-Symbole
 
 Die Symbole im App-Launcher und im Dock werden in den Farben deines Themes gezeichnet, sie ändern sich also mit ihm. Sie stammen aus einem Symbolsatz, den du getrennt vom Theme unter _Erscheinungsbild > Symbole_ auswählst, anhand von Vorschauen jedes Satzes, auf dieselbe Weise, wie du ein Theme auswählst:

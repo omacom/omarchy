@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized-dark](../themes/solarized-dark/preview.png)
+_Solarized Dark_
+
 ### Biểu tượng ứng dụng
 
 Các biểu tượng trong trình khởi chạy ứng dụng và dock được vẽ theo màu của theme của bạn, vì vậy chúng thay đổi cùng với theme. Chúng đến từ một bộ biểu tượng, mà bạn chọn tách biệt với theme trong _Appearance > Icons_, từ các bản xem trước của mỗi bộ, theo cùng cách bạn chọn một theme:

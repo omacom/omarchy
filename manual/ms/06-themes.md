@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized-dark](../themes/solarized-dark/preview.png)
+_Solarized Dark_
+
 ### Ikon aplikasi
 
 Ikon dalam pelancar aplikasi dan dock dilukis dalam warna tema anda, jadi ia berubah mengikut tema. Ia datang daripada satu set ikon, yang anda pilih secara berasingan daripada tema di bawah _Penampilan > Ikon_, daripada pratonton setiap set, dengan cara yang sama seperti anda memilih tema:

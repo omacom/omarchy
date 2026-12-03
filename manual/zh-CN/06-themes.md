@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized-dark](../themes/solarized-dark/preview.png)
+_Solarized Dark_
+
 ### 应用图标
 
 应用启动器和程序坞中的图标会以你的主题颜色绘制，因此会随主题一起变化。它们来自一个图标集，你可以在 _Appearance > Icons_ 下与主题分开选择，通过每套图标集的预览来挑选，方式与挑选主题相同：

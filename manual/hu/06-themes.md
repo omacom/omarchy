@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized-dark](../themes/solarized-dark/preview.png)
+_Solarized Dark_
+
 ### Alkalmazásikonok
 
 Az alkalmazásindítóban és a dokkban az ikonok a témád színeivel vannak megrajzolva, így azzal együtt változnak. Egy ikonkészletből származnak, amelyet a témától külön választhatsz ki a _Megjelenés > Ikonok_ pontban, az egyes készletek előnézete alapján, ugyanúgy, ahogy a témát is kiválasztod:

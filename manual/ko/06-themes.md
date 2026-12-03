@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized-dark](../themes/solarized-dark/preview.png)
+_Solarized Dark_
+
 ### App icons
 
 앱 실행기와 독에 있는 아이콘은 테마 색상으로 그려지므로 테마와 함께 바뀐다. 아이콘은 아이콘 세트에서 가져오며, 테마와 별도로 _Appearance > Icons_에서 각 세트의 미리보기를 보고 테마를 고르는 것과 같은 방식으로 선택한다:
