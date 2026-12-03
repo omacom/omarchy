@@ -8,6 +8,16 @@ Omarchy takes security extremely seriously. This is meant to be an operating sys
 4. *Omarchy maintains its own packages and mirror*: Omarchy only relies on packages from Arch's own core/extra/multilib repositories (Arch Linux ARM's on ARM machines) and its own Omarchy Package Repository by default. You can install software directly from AUR, but the base install doesn't — only a few optional installs, like the third-party browsers, pull from the AUR.
 5. *Cloudflare protects us from DDoS*: Omarchy distribution infrastructure — the ISOs, the Omarchy packages, the Arch mirror — is protected behind Cloudflare's formidable DDoS shield and hosted on their CDN. This provides superb availability.
 
+## Malware scanning
+
+Choose _Setup > Security > Install Malware Scanner_ to install [ClamUI](https://clamui.com/docs/) and ClamAV from the package repositories. Then open _Setup > Security > Malware Scanner_ as your normal user.
+
+1. Update the signatures in _Database_ before your first scan. If ClamUI offers to install its privileged helper, choose _Not now_. If the database update needs administrator access, run `sudo freshclam` from a terminal.
+2. In _Scan_, select a file or folder, or use _Quick Scan_ for Downloads. Review the scan result and any files the scanner could not read.
+3. If the scanner flags a file, review the detection and choose _Quarantine_ to isolate it. The _Quarantine_ view shows held files and lets you restore a false positive or delete a confirmed threat. _Logs_ shows previous scans.
+
+Omarchy leaves installation and scans up to you. This setup starts no background scanner and the scan itself leaves detections in place for review.
+
 ## Changing your passwords
 
 You have two passwords on an encrypted install: the one that unlocks the drive at boot, and the one you log in and `sudo` with. Setup makes them the same. _Update > Password_ in the Omarchy menu changes both at once, so they stay the same: it asks for the current drive password, then the new one, changes the drive's and then sets your login password to match. Without drive encryption it changes just your login password. If a change is interrupted, run _Update > Password_ again: it asks for the password that unlocks the drive now, finishes the change, and sets your login password to it. To change the password of another encrypted drive, run `omarchy-drive-password` in a terminal.
