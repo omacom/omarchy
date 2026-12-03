@@ -6,12 +6,11 @@ proxy="$HOME/.local/bin/laravel"
 target="$HOME/.laravel/bin/laravel"
 stamp="$HOME/.local/state/omarchy/laravel-cli-swap"
 
-if [[ -L $proxy ]]; then
-  resolved=$(readlink -f "$proxy" || true)
-  if [[ $resolved == "$target" && -x $target ]]; then
-    rm -f "$stamp"
-    exit 0
-  fi
+# -ef follows symlinks. A string compare does not, so a linked home
+# or a linked ~/.laravel would fail a good install.
+if [[ -L $proxy && $proxy -ef $target && -x $target ]]; then
+  rm -f "$stamp"
+  exit 0
 fi
 
 is_composer_proxy=false
@@ -33,8 +32,7 @@ touch "$stamp"
 
 omarchy-install-dev-env laravel-cli
 
-resolved=$(readlink -f "$proxy" || true)
-if [[ -L $proxy && $resolved == "$target" && -x $target ]]; then
+if [[ -L $proxy && $proxy -ef $target && -x $target ]]; then
   rm -f "$stamp"
 else
   exit 1
