@@ -88,6 +88,7 @@
   "browser.webappNeedsChromium": "Web apps need a Chromium-based browser",
   "browser.webappNeedsChromiumHint": "Install Chromium with: omarchy install browser chromium",
   "capture.audioNotAdded": "The %1 audio could not be added to this recording.",
+  "capture.eyesTitle": "Eyes",
   "capture.noRecordingDir": "Screen recording directory does not exist: %1",
   "capture.noWebcam": "No webcam devices found",
   "capture.qrCopied": "QR code copied to clipboard",
@@ -577,5 +578,17 @@
   "windowsVm.ramHeader": "How much RAM would you like to allocate to Windows VM?",
   "windowsVm.usernameHeader": "Enter Windows username:",
   "windowsVm.usernamePlaceholder": "Username (Press enter to use default: %1)",
-  "xbox.rebootNeeded": "Reboot needed to finish setup. Reboot now?"
+  "xbox.rebootNeeded": "Reboot needed to finish setup. Reboot now?",
+  "capture.eyesUnknownWindow": "eyes cannot identify the focused window; capture stopped",
+  "capture.eyesRefused": "eyes stays shut near %1. switch to the window you want described first",
+  "capture.eyesSetupHint": "no local vision model is answering at %1; set one up with: omarchy capture eyes setup",
+  "capture.eyesRegionFailed": "could not capture that region",
+  "capture.eyesCaptureFailed": "could not capture the screen",
+  "capture.eyesNoAnswer": "the vision model did not answer",
+  "capture.eyesModelError": "the vision model said: %1; if the model is missing, run: ollama pull %2",
+  "capture.eyesNotVisible": "not visible: %1",
+  "capture.eyesScreenPosition": "around %1% across, %2% down the screen",
+  "capture.eyesRegionPosition": "around %1% across, %2% down the selected region",
+  "capture.eyesQuestionRequired": "ask needs a question: omarchy capture eyes ask \"what does this error mean\"",
+  "capture.eyesThingRequired": "locate needs a thing: omarchy capture eyes locate \"the export button\""
 }
