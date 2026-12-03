@@ -166,3 +166,14 @@ assert first in rows[logo[0]] and last in rows[logo[-1]], (logo[0], logo[-1])
 assert any(bytes.fromhex("c0c0c0") in row for row in rows[logo[-1] + 1:]), "TINY isn't in the foreground"
 PY
 pass "Tiny's background draws the logo in the shutdown icon's bands on the theme"
+
+# Tiny runs no notification server, so a notification is dropped quietly
+# instead of failing the command that sent it.
+printf '#!/bin/bash\necho "busctl $*" >>"$LOG"\nexit 1\n' >"$mock_bin/busctl"
+chmod +x "$mock_bin/busctl"
+touch "$test_tmp/run/omarchy-tiny"
+: >"$log"
+LOG=$log XDG_RUNTIME_DIR=$test_tmp/run PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-notification-send" "Animations enabled" ||
+  fail "a notification in Tiny succeeds"
+! grep -q busctl "$log" || fail "a notification in Tiny calls no notification server"
+pass "Tiny drops notifications quietly"
