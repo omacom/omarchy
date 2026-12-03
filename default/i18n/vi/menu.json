@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Tự ẩn Dock"
-  },
-  "appearance.dock.always-on": {
-    "label": "Dock luôn hiện"
-  },
   "appearance.dock.position": {
     "label": "Vị trí Dock"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Nổi"
-  },
-  "appearance.unlock": {
-    "label": "Mở khóa"
   },
   "trigger.toggle": {
     "label": "Bật/tắt"
@@ -452,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -641,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -695,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Trình mở game RetroArch"
@@ -884,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1006,9 +985,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1100,10 +1076,12 @@
     "label": "Tắt phản chiếu màn hình"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Chuyển sang GPU lai"
+    "label": "Chuyển sang dGPU",
+    "description": "Bật GPU rời hybrid"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Chuyển sang GPU tích hợp"
+    "label": "Chuyển sang iGPU",
+    "description": "Chỉ dùng GPU tích hợp"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Bật bàn di chuột"
@@ -1451,5 +1429,85 @@
   },
   "system.snapshots.restore": {
     "label": "Khôi phục bản chụp này"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Đăng nhập không mật khẩu"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Hiển thị Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Hiện Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ẩn khi mở ứng dụng"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Ẩn Dock"
+  },
+  "install.gaming.tools": {
+    "label": "Công cụ game",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Công cụ game",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Tắt Dock"
+  },
+  "update.process.browser": {
+    "label": "Trình duyệt"
+  },
+  "setup.region.edition": {
+    "label": "Phiên bản",
+    "description": "Ứng dụng, phím tắt và gương Trung Quốc hoặc toàn cầu"
+  },
+  "setup.region.edition.global": {
+    "label": "Toàn cầu"
+  },
+  "setup.region.edition.cn": {
+    "label": "Trung Quốc"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "update.bootloader": {
+    "label": "Bootloader an toàn",
+    "description": "Chuyển sang systemd-boot để dùng Secure Boot"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Nền Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock trong suốt"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock kính mờ"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock tự động"
+  },
+  "system.tiny": {
+    "label": "Khởi động lại vào Tiny",
+    "description": "Chỉ Hyprland với một terminal, cho máy ít bộ nhớ hoặc để vào lại hệ thống. Không khóa khi ngủ. Cho đến khi chạy omarchy system reboot tiny off"
   }
 }

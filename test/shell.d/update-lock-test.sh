@@ -66,6 +66,7 @@ for command in \
   omarchy-update-system-pkgs \
   omarchy-migrate \
   omarchy-update-aur-pkgs \
+  omarchy-restart-browser \
   omarchy-update-mise \
   omarchy-update-orphan-pkgs \
   omarchy-update-boot \
@@ -429,3 +430,69 @@ if XDG_RUNTIME_DIR="$linked_runtime" "$stub_bin/omarchy-update-lock" run true >/
 fi
 pass "update lock requires a private non-symlink runtime directory"
 
+# A notification action has no terminal. During an update, a terminal opened
+# for the switch would cover the updater's reboot prompt, so the offer goes back
+# up instead, and the terminal opens only once no update holds the lock.
+write_stub omarchy-launch-floating-terminal-with-presentation 'touch "$CHROME_SWITCH_LAUNCHED"'
+write_stub omarchy-notification-wait 'exit 0'
+write_stub omarchy-notification-send 'printf "%s\n" "$*" >>"$CHROME_SWITCH_NOTIFIED"'
+write_stub omarchy-i18n 'printf "%s\n" "$1"'
+PATH="$stub_bin:$PATH" ROOT="$ROOT" python3 - "$test_tmp" <<'PY'
+import fcntl
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+scratch = Path(sys.argv[1])
+runtime = scratch / 'chrome-runtime'
+runtime.mkdir(mode=0o700)
+launched = scratch / 'chrome-terminal'
+notified = scratch / 'chrome-notified'
+env = dict(os.environ, XDG_RUNTIME_DIR=str(runtime), CHROME_SWITCH_LAUNCHED=str(launched), CHROME_SWITCH_NOTIFIED=str(notified))
+
+def switch():
+    return subprocess.run(
+        [os.environ['ROOT'] + '/bin/omarchy-default-browser-switch-to-chrome'],
+        stdin=subprocess.DEVNULL, capture_output=True, env=env, timeout=5,
+    )
+
+with (runtime / 'omarchy-update.lock').open('w') as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    held = switch()
+    assert held.returncode == 0, held.stderr.decode()
+    assert not launched.exists(), 'Chrome switch opened a terminal over the running update'
+    sent = notified.read_text().splitlines() if notified.exists() else []
+    assert len(sent) == 2, f'expected the running-update notice and the offer, got {sent}'
+    assert 'update.alreadyRunning' in sent[0] and '--transient' in sent[0], 'the running-update notice must not come back after the reboot'
+    assert '--sticky' in sent[1] and 'default.chromeOffer' in sent[1], 'the offer did not go back up as a sticky card'
+    assert 'omarchy-default-browser-switch-to-chrome' in sent[1], 'the restored offer cannot start the switch'
+    fcntl.flock(lock, fcntl.LOCK_UN)
+
+notified.unlink()
+free = switch()
+assert free.returncode == 0, free.stderr.decode()
+assert launched.exists(), 'Chrome switch did not open its terminal with no update running'
+assert not notified.exists(), 'Chrome switch re-offered with no update running'
+PY
+pass "Chrome notification action re-offers during an update instead of covering it"
+
+# The offer queued for the login after the update shows the switch card only
+# while Chromium is still the default, and fails, so it stays queued, while the
+# notification server is not up yet.
+offer_default="$test_tmp/offer-default"
+write_stub omarchy-cmd-default-browser "cat \"$offer_default\""
+write_stub omarchy-notification-wait "[[ ! -e \"$test_tmp/offer-no-server\" ]]"
+offer_sent="$test_tmp/offer-sent"
+offer() { CHROME_SWITCH_NOTIFIED="$offer_sent" PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-default-browser-offer-chrome"; }
+echo google-chrome.desktop >"$offer_default"
+offer || fail "the queued offer finishes when Chromium is no longer the default"
+[[ ! -e $offer_sent ]] || fail "the queued offer leaves a browser chosen since alone"
+echo chromium.desktop >"$offer_default"
+touch "$test_tmp/offer-no-server"
+offer && fail "the queued offer stays queued while the notification server is not up"
+rm "$test_tmp/offer-no-server"
+offer || fail "the queued offer finishes once shown"
+grep -q -- '--sticky' "$offer_sent" && grep -q 'omarchy-default-browser-switch-to-chrome' "$offer_sent" ||
+  fail "the queued offer is the sticky card that starts the switch"
+pass "the queued Chrome offer shows the switch card only while Chromium is still the default"
