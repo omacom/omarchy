@@ -357,7 +357,10 @@ case "$1" in
   cat)
     [[ ${!#} == "sddm.service" && ${OMARCHY_TEST_SDDM_INSTALLED:-1} == 1 ]]
     ;;
-  enable|disable)
+  enable)
+    [[ ${OMARCHY_TEST_ENABLE_SDDM_FAIL:-0} == 0 ]]
+    ;;
+  disable)
     exit 0
     ;;
   *)
@@ -419,8 +422,8 @@ if grep -q 'pam_gnome_keyring\.so' "$rollback_root/etc/pam.d/sddm"; then
 fi
 grep -q 'pam_faillock\.so authsucc' "$rollback_root/etc/pam.d/sddm-autologin" ||
   fail "downgrade configures faillock authsucc in sddm-autologin" "$(cat "$rollback_root/etc/pam.d/sddm-autologin")"
-[[ $(grep -E $'^(systemctl\t(enable|disable)|state|update)\t' "$log_file") == $'systemctl\tenable\t--force\tsddm.service\nsystemctl\tdisable\tgreetd.service\nstate\tset\treboot-required\nupdate\t-y\tOMARCHY_PATH='"$package_root" ]] ||
-  fail "downgrade enables SDDM before disabling greetd and marks reboot required before update" "$(cat "$log_file")"
+[[ $(grep -E $'^(sudo\tinstall\t-Dm644|systemctl\t(enable|disable)|state|update)\t' "$log_file") == $'sudo\tinstall\t-Dm644\t/dev/null\t'"$rollback_root"$'/var/lib/omarchy/restore-greetd\nsystemctl\tenable\t--force\tsddm.service\nstate\tset\treboot-required\nsystemctl\tdisable\tgreetd.service\nupdate\t-y\tOMARCHY_PATH='"$package_root" ]] ||
+  fail "downgrade writes restore-greetd before enabling SDDM, marks reboot required, then disables greetd before update" "$(cat "$log_file")"
 [[ ! -e $migration_marker ]] || fail "downgrade clears the greetd migration marker for future upgrades"
 [[ -e $rollback_root/var/lib/omarchy/restore-greetd ]] || fail "downgrade records the machine-wide restore-greetd marker"
 pass "downgrading from edge to stable restores SDDM, autologin, PAM state, and migration marker"
@@ -524,4 +527,38 @@ OMARCHY_TEST_SYSTEM_ROOT="$rollback_root" OMARCHY_TEST_GREETD_ENABLED=1 OMARCHY_
 [[ $(cat "$rollback_root/var/lib/sddm/state.conf") == $'[Last]\nSession=omarchy.desktop\nUser=alice' ]] ||
   fail "downgrade preserves last-user state when skipping temporary first-boot autologin" "$(cat "$rollback_root/var/lib/sddm/state.conf")"
 pass "downgrade ignores temporary first-boot autologin and cleans up omarchy-provision-autologin-once"
+
+setup_rollback_root
+cat >"$rollback_root/etc/greetd/config.toml" <<'TOML'
+[general]
+service = "omarchy-login"
+
+[default_session]
+command = "/usr/share/omarchy/default/splash/greeter"
+user = "greeter"
+TOML
+printf '[Last]\nUser=deleted\n' >"$rollback_root/var/lib/sddm/state.conf"
+OMARCHY_TEST_SYSTEM_ROOT="$rollback_root" OMARCHY_TEST_GREETD_ENABLED=1 OMARCHY_TEST_SDDM_INSTALLED=1 run_channel stable
+[[ ! -e $rollback_root/var/lib/sddm/state.conf ]] ||
+  fail "downgrade clears stale SDDM last-user state when greetd names no user" "$(cat "$rollback_root/var/lib/sddm/state.conf")"
+pass "downgrade clears stale SDDM last-user state when greetd has no user"
+
+setup_rollback_root
+cat >"$rollback_root/etc/greetd/config.toml" <<'TOML'
+[general]
+service = "omarchy-login"
+
+[default_session]
+command = "/usr/share/omarchy/default/splash/greeter alice"
+user = "greeter"
+TOML
+if OMARCHY_TEST_SYSTEM_ROOT="$rollback_root" OMARCHY_TEST_GREETD_ENABLED=1 OMARCHY_TEST_SDDM_INSTALLED=1 OMARCHY_TEST_ENABLE_SDDM_FAIL=1 run_channel stable >"$test_tmp/restore-fail.out" 2>"$test_tmp/restore-fail.err"; then
+  fail "downgrade exits non-zero when enabling SDDM fails"
+fi
+grep -q 'The channel switch did not complete\. Review the error above, then rerun: omarchy-channel-set stable' "$test_tmp/restore-fail.err" ||
+  fail "failure inside SDDM restore prints the channel-switch retry guidance" "$(cat "$test_tmp/restore-fail.err")"
+if grep -q $'^systemctl\tdisable\tgreetd.service$' "$log_file"; then
+  fail "failing to enable SDDM leaves greetd enabled" "$(cat "$log_file")"
+fi
+pass "failure inside SDDM restore triggers retry guidance and leaves greetd enabled"
 rm -rf "$package_root/default/splash"
