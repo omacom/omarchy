@@ -14,8 +14,9 @@ set -e
 # distribute the identity key, which is why the same controller works there.
 # `Privacy = device` makes the kernel distribute it.
 #
-# An explicit privacy mode other than off is the administrator's choice and is
-# left alone; only a missing or `off` setting in [General] is changed.
+# Any explicit setting, off included, is someone's choice and is left alone:
+# migrations run once per user, so replacing an `off` would undo it for the
+# whole machine every time another account updates.
 
 conf=/etc/bluetooth/main.conf
 
@@ -27,6 +28,11 @@ as_root() {
   fi
 }
 
+if [[ ! -f $conf ]]; then
+  echo "No $conf to configure; skipping Bluetooth privacy."
+  exit 0
+fi
+
 current=$(awk '
   /^[[:space:]]*\[/ { section = $0; gsub(/[[:space:]]/, "", section) }
   section == "[General]" && /^[[:space:]]*Privacy[[:space:]]*=/ {
@@ -37,8 +43,8 @@ current=$(awk '
   END { print value }
 ' "$conf")
 
-if [[ -n $current && $current != "off" ]]; then
-  echo "Bluetooth privacy is already enabled ($current)."
+if [[ -n $current ]]; then
+  echo "Bluetooth privacy is already set ($current); leaving it."
 else
   echo "Enabling Bluetooth device privacy..."
 

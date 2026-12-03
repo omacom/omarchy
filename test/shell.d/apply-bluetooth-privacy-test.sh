@@ -41,8 +41,9 @@ grep -Fx 'AutoEnable=true' "$conf" >/dev/null || fail "other sections are kept"
 pass "privacy is added under [General] of the stock file"
 
 run_with $'[General]\nPrivacy = off\n'
-[[ $(general_privacy) == "Privacy = device" ]] || fail "an explicit off is replaced, not duplicated"
-pass "an explicit Privacy = off is replaced"
+[[ $(general_privacy) == "Privacy = off" ]] || fail "an explicit off is the administrator's choice"
+[[ ! -f $restarts ]] || fail "nothing restarts when privacy is set explicitly"
+pass "an explicit Privacy = off is left alone"
 
 run_with $'[General]\nPrivacy = network\n'
 [[ $(general_privacy) == "Privacy = network" ]] || fail "another privacy mode is respected"
