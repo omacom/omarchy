@@ -58,6 +58,12 @@ U.feed(s, 'Identifying face...\n')
 assertEqual(s.auth, 'Identifying face...', 'face authentication shows while sudo waits')
 U.feed(s, '\x1b]5150;pass')
 assertEqual(s.ask, null, 'half a marker is held back')
+
+// A read can end on the first byte of an OSC sequence's ESC \ ending. The
+// sequence is held back whole, so its bookkeeping never shows as transcript text.
+const cut = feedAll(['\x1b]3008;start=abc;user=u;hostname=h\x1b', '\\\x1b[32m\r\nUpdate system packages\x1b[0m\r\n'])
+assertEqual(cut.lines.concat([cut.tail]).join('|').replace(/\|+$/, ''), 'Update system packages', 'a marker ending cut after its escape leaves no bookkeeping in the transcript')
+assertEqual(cut.step, 'packages', 'the heading after a split marker ending still moves the step along')
 U.feed(s, 'word\x07')
 assertEqual(s.ask && s.ask.kind, 'password', 'the sudo prompt marker asks for the password')
 U.feed(s, '\nSorry, try again.\n\x1b]5150;password\x07')

@@ -280,11 +280,17 @@ function text(s, chunk) {
   else if (s.ask && s.ask.id.charAt(0) === "p") s.ask = null
 }
 
-// Keep back an escape sequence that the read cut in half.
+// Keep back an escape sequence that the read cut in half. A read ending on
+// the ESC of an OSC sequence's "ESC \" ending holds the whole sequence back,
+// not just that byte, or its body would land in the transcript as text.
 function holdPartialEscape(s, data) {
   s.raw = ""
   var esc = data.lastIndexOf("\x1b")
   if (esc < 0 || esc < data.length - 512) return data
+  if (esc === data.length - 1) {
+    var osc = data.lastIndexOf("\x1b]", esc - 1)
+    if (osc >= 0 && !/[\x07\x1b]/.test(data.slice(osc + 2, esc))) esc = osc
+  }
   var rest = data.slice(esc)
   if (/^\x1b(\][^\x07\x1b]*(\x07|\x1b\\)|\[[0-?]*[ -\/]*[@-~]|[()][\x20-\x7e]|[^\[\]()])/.test(rest)) return data
   s.raw = rest
