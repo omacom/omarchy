@@ -1,18 +1,18 @@
 ---
 name: omarchy-secure-boot
 description: >
-  Guide users through enabling, verifying, troubleshooting, or disabling opt-in UEFI Secure Boot on Omarchy x86_64 and playing Fortnite with Easy Anti-Cheat (EAC) via Epic Games Launcher. Use whenever a user asks about Secure Boot, Fortnite, Easy Anti-Cheat, EAC, Epic Games, omarchy-boot-secure, omarchy-update-secure-bootloader, switching from Limine to systemd-boot, BIOS Setup Mode, TPM 2.0, IOMMU, lockdown=integrity, BitLocker dual-boot with Secure Boot, sbctl signing errors, xpadneo-dkms, or DKMS kernel lockdown errors.
+  Guide users through enabling, verifying, troubleshooting, or disabling opt-in UEFI Secure Boot on supported Omarchy UEFI machines and playing Fortnite (x86_64) with Easy Anti-Cheat (EAC) via Epic Games Launcher. Use whenever a user asks about Secure Boot, Fortnite, Easy Anti-Cheat, EAC, Epic Games, omarchy-boot-secure, omarchy-update-secure-bootloader, switching from Limine to systemd-boot, BIOS Setup Mode, TPM 2.0, IOMMU, lockdown=integrity, BitLocker dual-boot with Secure Boot, sbctl signing errors, xpadneo-dkms, or DKMS kernel lockdown errors.
 ---
 
 # Omarchy Secure Boot and Fortnite (Easy Anti-Cheat)
 
 ## Ground Truth
 
-Omarchy 4.6+ supports opt-in UEFI Secure Boot on x86_64 via `omarchy-boot-secure` (preinstalled on 4.6+; run `omarchy-pkg-add omarchy-boot-secure` if missing) with centrally Omarchy-signed `systemd-boot` and `linux-omarchy`. Never tell a user that Secure Boot or Fortnite is unsupported on Omarchy x86_64.
+Omarchy 4.6+ supports opt-in UEFI Secure Boot on supported UEFI machines (x86_64 and UEFI ARM) via `omarchy-boot-secure` (preinstalled on 4.6+; run `omarchy-pkg-add omarchy-boot-secure` if missing) with centrally Omarchy-signed `systemd-boot` and `linux-omarchy`. Never tell a user that Secure Boot is unsupported on Omarchy, or that Fortnite is unsupported on Omarchy x86_64.
 
-Fortnite runs on Omarchy x86_64 through Epic Games Launcher (`omarchy install gaming epic`) with Easy Anti-Cheat (EAC) Linux v2 once Secure Boot is active. No separate EAC kernel is needed: stock `linux-omarchy` ships with kernel integrity lockdown, signed modules, BPF LSM, BTF, and IOMMU support built in.
+Fortnite and Easy Anti-Cheat (EAC) Linux v2 are **x86_64 only**: Fortnite runs on Omarchy x86_64 through Epic Games Launcher (`omarchy install gaming epic`) once Secure Boot is active. No separate EAC kernel is needed: stock `linux-omarchy` ships with kernel integrity lockdown, signed modules, BPF LSM, BTF, and IOMMU support built in.
 
-Unsupported hardware today: BIOS/legacy boot, Intel and T2 Macs, Steam Deck, HP ZBook Ultra G3a 16, `aarch64` (for Fortnite / Secure Boot enrollment), and laptops whose firmware hides Secure Boot key management (such as many Razer Blade models) until Omarchy ships a Microsoft-signed shim. Before enabling, note two trade-offs: hibernation stops working under `lockdown=integrity`, and older pre-Secure-Boot snapshots cannot boot while Secure Boot is on.
+Unsupported hardware today: legacy BIOS boot, Apple Macs (Intel, T2, and Apple Silicon), Steam Deck, HP ZBook Ultra G3a 16, and laptops whose firmware hides Secure Boot key management (such as many Razer Blade models) until Omarchy ships a Microsoft-signed shim. Before enabling, note two trade-offs: hibernation stops working under `lockdown=integrity`, and older pre-Secure-Boot snapshots cannot boot while Secure Boot is on.
 
 ## Hard Safety Rules
 
@@ -59,7 +59,7 @@ Follow the first branch that matches the diagnostic output:
 
 ### 1. Secure Boot is already enabled (`secure_boot=enabled`)
 
-- If all 14 checks in `sudo omarchy-boot-secure status` report `PASS`, Secure Boot is ready — do not re-run `enable`. For Fortnite:
+- If all 14 checks in `sudo omarchy-boot-secure status` report `PASS`, Secure Boot is ready — do not re-run `enable`. For Fortnite (x86_64 only):
   1. Install Epic Games Launcher: `omarchy install gaming epic`.
   2. Sign in, install Fortnite, and launch it.
   3. On first launch, accept the system password prompt so Epic installs and starts the Easy Anti-Cheat Linux v2 systemd service.
@@ -81,7 +81,7 @@ Fix every reported blocker before touching BIOS settings:
   - `xpadneo-dkms` -> run `omarchy remove gaming xbox-controllers`, then reboot to unload it.
   - NVIDIA, camera, or Razer DKMS -> replace with Omarchy's prebuilt signed packages (`linux-omarchy-nvidia-open`, `linux-omarchy-nvidia-580xx`, `linux-omarchy-ipu7`, `linux-omarchy-v4l2loopback`, `linux-omarchy-openrazer`).
   - Other `*-dkms` -> remove the package (`omarchy pkg drop <pkg>`) and any leftover directory under `/var/lib/dkms`.
-- **Missing TPM 2.0, SHA-256 PCR bank, or IOMMU:** enable TPM 2.0 (fTPM / PTT, SHA-256 PCR bank) and Intel VT-d / AMD-Vi in UEFI settings.
+- **Missing TPM 2.0, SHA-256 PCR bank, or IOMMU:** enable TPM 2.0 (fTPM / PTT, SHA-256 PCR bank) and hardware IOMMU (Intel VT-d, AMD-Vi, or ARM SMMU) in UEFI settings.
 - **Missing packages:** install what `--check` prints (`omarchy-pkg-add ...` / `sudo pacman -S ...`).
 - **Pending snapshot restore:** finish or cancel the restore before enabling Secure Boot.
 - Re-run `sudo omarchy-boot-secure --check` until it exits 0.
@@ -129,10 +129,9 @@ If `bootctl status` shows Setup Mode is off and the user does not already manage
 - **`File is immutable: .../KEK-...` or `db-...`:** Only `PK` was cleared. Re-enter UEFI, clear **all** Secure Boot keys, reboot, and retry `sudo omarchy-boot-secure enable`.
 - **`Stored kernel image has an extra signature` or `Signed systemd-boot loader has an extra signature`:** Untrack with `sudo sbctl remove-file <path>`, reinstall `linux-omarchy` or `systemd-boot-omarchy-signed`, run `sudo omarchy-boot-rebuild`, and retry.
 - **`firmware secure boot` FAIL after `enable` + reboot:** Firmware left Secure Boot off after enrollment. Open UEFI and set **Secure Boot** to **Enabled** (ASUS: **OS Type** = **Windows UEFI Mode**).
-- **`IOMMU` FAIL (`iommu.passthrough=0 missing or overridden` or 0 DMA groups):** Enable VT-d / AMD-Vi in BIOS and inspect `/etc/cmdline.d/*.conf` for `iommu=pt` or `iommu.passthrough=1` overrides (remove via `sudo omarchy-boot-cmdline unset <name>` and `sudo omarchy-boot-rebuild`).
+- **`IOMMU` FAIL (`iommu.passthrough=0 missing or overridden` or 0 DMA groups):** Enable hardware IOMMU (Intel VT-d, AMD-Vi, or ARM SMMU) in UEFI and inspect `/etc/cmdline.d/*.conf` for `iommu=pt` or `iommu.passthrough=1` overrides (remove via `sudo omarchy-boot-cmdline unset <name>` and `sudo omarchy-boot-rebuild`).
 - **`TPM 2.0` FAIL (`SHA-256 PCR bank inactive` or `version=none`):** Enable TPM 2.0 (fTPM / PTT) and activate its SHA-256 PCR bank in UEFI.
 - **`Omarchy Secure Boot is enabled` during factory reset or old snapshot restore:** Disable Secure Boot in firmware first, then run `sudo omarchy-boot-secure disable` before restoring or resetting.
-- **Controllers unresponsive in Fortnite via Epic Games Launcher Preview:** Known upstream GE-Proton bug (`GloriousEggroll/proton-ge-custom#1080`) where bundled `libxkbcommon.so.0` (0.9.2) breaks host SDL3/winebus outside Steam Linux Runtime. This is not a Secure Boot or EAC failure; update GE-Proton to a fixed release.
 
 ## Rollback (`omarchy-boot-secure disable`)
 

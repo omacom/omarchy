@@ -70,7 +70,7 @@ omarchy drive password                 # Change the disk encryption password
 
 These are interactive: run them in a terminal the user can see.
 
-Opt-in UEFI Secure Boot on x86_64 (and Fortnite / Easy Anti-Cheat) is managed with `omarchy-boot-secure` — follow the `omarchy-secure-boot` skill.
+Opt-in UEFI Secure Boot on supported UEFI machines (and Fortnite / Easy Anti-Cheat on x86_64) is managed with `omarchy-boot-secure` — follow the `omarchy-secure-boot` skill.
 
 ## Updates, Snapshots, and Recovery
 
