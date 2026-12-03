@@ -362,7 +362,7 @@ pass "helpers reject malformed arguments before elevating"
 login_monitors_elevation() {
   : >"$test_tmp/elevation"
   STUB_DROPIN="${1:+$sudoers_dir/$1}" ELEVATION_LOG="$test_tmp/elevation" PATH="$stub_bin:$PATH" \
-    bash "$ROOT/bin/omarchy-system-login-monitors" "${@:3}" <<<"$2" >/dev/null 2>&1 || true
+    "$ROOT/bin/omarchy-system-login-monitors" "${@:3}" <<<"$2" >/dev/null 2>&1 || true
   cat "$test_tmp/elevation"
 }
 monitor=$'1\t3280\t1760\t1\tLenovo Group Limited LEN T2454pA V1639907'
@@ -388,3 +388,14 @@ done
 got=$(login_monitors_elevation omarchy-login-monitors "$monitor" --anything)
 [[ -z $got ]] || fail "the login monitors writer refuses arguments before elevating" "got: $got"
 pass "the login monitors writer elevates well-formed lines and refuses anything else before elevating"
+
+printf ': >"$TEST_STARTUP_MARKER"\nset -o privileged\nunset BASH_ENV\n' >"$test_tmp/startup"
+: >"$test_tmp/elevation"
+if TEST_STARTUP_MARKER="$test_tmp/startup-ran" BASH_ENV="$test_tmp/startup" \
+  STUB_DROPIN="$sudoers_dir/omarchy-login-monitors" ELEVATION_LOG="$test_tmp/elevation" PATH="$stub_bin:$PATH" \
+  bash "$ROOT/bin/omarchy-system-login-monitors" -p <<<"$monitor" >/dev/null 2>&1; then
+  fail "the login monitors writer requires privileged Bash startup"
+fi
+[[ -f $test_tmp/startup-ran && ! -s $test_tmp/elevation ]] ||
+  fail "the login monitors writer rejects ordinary Bash before elevating"
+pass "the login monitors writer requires privileged Bash startup"

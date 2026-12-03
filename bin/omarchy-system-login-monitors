@@ -1,9 +1,25 @@
-#!/bin/bash
+#!/bin/bash -p
 
 # omarchy:summary=Write how the boot splash and login screen turn and arrange monitors, read as lines on stdin
 # omarchy:args=< <transform><TAB><x><TAB><y><TAB><scale><TAB><make model serial> lines
 # omarchy:requires-sudo=true
 # omarchy:hidden=true
+
+# Privileged entrypoint: use #!/bin/bash -p and verify privileged Bash startup
+# before running any command or pinning PATH.
+if [[ $- != *p* && ${BASH_SOURCE[0]} == "$0" ]]; then
+  echo "omarchy-system-login-monitors: privileged Bash startup is required" >&2
+  exit 126
+fi
+security_entrypoint=$(/usr/bin/readlink -e -- "${BASH_SOURCE[0]}") || exit 126
+source "${security_entrypoint%/*}/omarchy-security-functions" || exit 126
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  omarchy_security_require_privileged_bash_startup || {
+    echo "omarchy-system-login-monitors: privileged Bash startup is required" >&2
+    exit 126
+  }
+  omarchy_security_sanitize_bash_environment "$0" "$@" || exit 126
+fi
 
 set -euo pipefail
 
