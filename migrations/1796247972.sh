@@ -128,8 +128,16 @@ if omarchy-pkg-present nvidia-open-dkms || ! installed_modules_ready; then
 fi
 
 # A stopped transaction can leave package files in place before its depmod hook.
-for dir in "${kernel_dir[@]}"; do
-  sudo depmod "${dir##*/}"
+for kernel in "${!target_pkg[@]}"; do
+  release=${kernel_dir[$kernel]##*/}
+  sudo depmod "$release"
+  for module in "${modules[@]}"; do
+    file=$(modinfo -k "$release" -n "$module" 2>/dev/null) || file=""
+    if [[ -z $file || $(pacman -Qoq -- "$file" 2>/dev/null) != "${target_pkg[$kernel]}" ]]; then
+      echo "$release does not resolve $module to ${target_pkg[$kernel]}; check for leftover DKMS modules" >&2
+      exit 1
+    fi
+  done
 done
 sudo omarchy-boot-rebuild
 omarchy-state set reboot-required
