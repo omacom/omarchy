@@ -16,6 +16,15 @@ Item {
 
   property bool opened: false
   property string filterText: ""
+  // Resets of filterText reach the search line; its edits come back through setFilter.
+  onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
+  readonly property string activeFilterText: filterInput.effectiveText
+  onActiveFilterTextChanged: {
+    if (!root.opened) return
+    root.selectedIndex = 0
+    root.cursorActive = true
+    root.rebuildDisplay()
+  }
   property int selectedIndex: 0
   property bool cursorActive: false
   property var emojis: []
@@ -45,12 +54,13 @@ Item {
   property int columns: Math.max(1, Math.floor((cardWidth - contentMargin * 2) / cellWidth))
 
   function open(payloadJson) {
-    root.opened = true
+    filterInput.clearAll()
     root.filterText = ""
+    root.opened = true
     root.selectedIndex = 0
     root.cursorActive = true
     root.rebuildDisplay()
-    Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    Qt.callLater(function() { if (root.opened) filterInput.forceActiveFocus() })
   }
 
   function close() {
@@ -76,7 +86,7 @@ Item {
 
   function rebuildDisplay() {
     pointerGate.reset()
-    var out = EmojiSearch.filterEmojis(root.emojis, root.filterText, 1000)
+    var out = EmojiSearch.filterEmojis(root.emojis, root.activeFilterText, 1000)
     root.filteredEmojis = out
 
     if (out.length === 0) selectedIndex = 0
@@ -139,9 +149,6 @@ Item {
 
   function setFilter(nextFilter) {
     root.filterText = nextFilter
-    root.selectedIndex = 0
-    root.cursorActive = true
-    root.rebuildDisplay()
   }
 
   function activateIndex(index) {
@@ -168,6 +175,9 @@ Item {
     id: panel
     shown: root.opened
     WlrLayershell.namespace: "omarchy-emojis"
+    // Opening asks for focus before this window has mapped; ask again once mapped
+    // so input methods attach reliably on the very first open.
+    onBackingWindowVisibleChanged: if (backingWindowVisible) filterInput.forceActiveFocus()
 
     Rectangle {
       anchors.fill: parent
@@ -194,16 +204,14 @@ Item {
       Item {
         id: keyCatcher
         anchors.fill: parent
-        focus: true
 
-        Keys.priority: Keys.BeforeItem
+        // Focus is on filterInput, which forwards every key here first.
         Keys.onPressed: function(event) {
           if (event.key === Qt.Key_Escape) {
-            if (root.filterText) root.setFilter("")
+            if (filterInput.effectiveText) filterInput.clearAll()
             else root.dismiss()
             event.accepted = true
-          } else if (Util.editsFilter(event, root.filterText)) {
-            root.setFilter(Util.editedFilter(event, root.filterText))
+          } else if (filterInput.handleEditKey(event)) {
             event.accepted = true
           } else if (Util.readingKey(event) === Qt.Key_Left) {
             root.select(-1)
@@ -227,9 +235,6 @@ Item {
             if (root.cursorActive) root.activateIndex(root.selectedIndex)
             else if (root.filteredEmojis.length > 0) root.cursorActive = true
             event.accepted = true
-          } else if (event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127) {
-            root.setFilter(root.filterText + event.text)
-            event.accepted = true
           }
         }
       }
@@ -248,14 +253,27 @@ Item {
           radius: root.cornerRadius
           color: "transparent"
 
-          Text {
-            textFormat: Text.PlainText
+          FilterInput {
+            id: filterInput
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            text: root.filterText || Commons.I18n.t("emojis.search")
+            keyHandler: keyCatcher
+            readOnly: !root.opened
             color: root.foreground
-            opacity: root.filterText ? 1 : 0.58
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.heading
+            onTextChanged: if (text !== root.filterText) root.setFilter(text)
+          }
+
+          Text {
+            textFormat: Text.PlainText
+            anchors.fill: filterInput
+            verticalAlignment: Text.AlignVCenter
+            visible: !root.filterText && !filterInput.preeditText
+            text: Commons.I18n.t("emojis.search")
+            color: root.foreground
+            opacity: 0.58
             font.family: root.fontFamily
             font.pixelSize: Style.font.heading
             elide: Text.ElideRight
@@ -347,7 +365,7 @@ Item {
 
             Text {
               textFormat: Text.PlainText
-              text: Commons.I18n.t("emojis.noMatches").arg(root.filterText)
+              text: Commons.I18n.t("emojis.noMatches").arg(root.activeFilterText)
               color: root.foreground
               opacity: 0.7
               font.family: root.fontFamily

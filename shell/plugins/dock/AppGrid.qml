@@ -25,6 +25,14 @@ Item {
   property var menuEntry: null
   property point menuPoint
   property string filterText: ""
+  // Resets of filterText reach the search line; its edits come back through setFilter.
+  onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
+  readonly property string activeFilterText: filterInput.effectiveText
+  onActiveFilterTextChanged: {
+    if (!root.opened) return
+    root.selectedIndex = 0
+    root.rebuild()
+  }
   property int selectedIndex: 0
   property var apps: []
 
@@ -60,14 +68,15 @@ Item {
     }
     // The cells from last time are reused when nothing changed, so the grid
     // opens with its icons already drawn.
-    if (root.appsStale || root.filterText !== query || root.apps.length === 0) {
+    if (root.appsStale || root.appsQuery !== query || root.filterText !== query || root.activeFilterText !== query || root.apps.length === 0) {
+      filterInput.clearAll()
       root.filterText = query
       root.rebuild()
     } else {
       grid.positionViewAtBeginning()
     }
     root.opened = true
-    Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    Qt.callLater(function() { if (root.opened) filterInput.forceActiveFocus() })
   }
 
   function close() {
@@ -104,7 +113,7 @@ Item {
 
   function cancelUninstall() {
     root.uninstallEntry = null
-    Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    Qt.callLater(function() { if (root.opened) filterInput.forceActiveFocus() })
   }
 
   function confirmUninstall() {
@@ -112,7 +121,7 @@ Item {
     root.uninstallEntry = null
     // The grid stays open: the app drops out of it once it is gone, and only
     // an uninstall that needs a terminal closes it.
-    Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    Qt.callLater(function() { if (root.opened) filterInput.forceActiveFocus() })
     if (entry && root.appLibrary) root.appLibrary.remove(entry.id, root.appLibrary.entryName(entry))
   }
 
@@ -127,8 +136,10 @@ Item {
   }
 
   function rebuild() {
+    var query = root.activeFilterText !== undefined ? root.activeFilterText : root.filterText
     root.appsStale = false
-    var rows = root.appLibrary ? root.appLibrary.sortedEntries(root.filterText) : []
+    root.appsQuery = query
+    var rows = root.appLibrary ? root.appLibrary.sortedEntries(query) : []
     root.apps = rows.map(function(row) { return row.entry })
     root.selectedIndex = Math.max(0, Math.min(root.selectedIndex, root.apps.length - 1))
     grid.positionViewAtBeginning()
@@ -144,8 +155,6 @@ Item {
 
   function setFilter(text) {
     root.filterText = text
-    root.selectedIndex = 0
-    root.rebuild()
   }
 
   function select(delta) {
@@ -177,6 +186,9 @@ Item {
   // Apps installed or removed while the grid is closed are picked up when it
   // next opens.
   property bool appsStale: false
+  // The effective query used to build the cached apps list (including any
+  // uncommitted IME preedit), so reopening with a different search rebuilds.
+  property string appsQuery: ""
 
   Connections {
     target: root.appLibrary
@@ -193,6 +205,9 @@ Item {
     id: panel
     shown: root.opened
     WlrLayershell.namespace: "omarchy-dock-apps"
+    // Opening asks for focus before this window has mapped; ask again once mapped
+    // so input methods attach reliably on the very first open.
+    onBackingWindowVisibleChanged: if (backingWindowVisible) filterInput.forceActiveFocus()
     Rectangle {
       anchors.fill: parent
       color: Commons.Color.menu.scrim
@@ -257,22 +272,24 @@ Item {
       Item {
         id: keyCatcher
         anchors.fill: parent
-        focus: true
 
-        Keys.priority: Keys.BeforeItem
+        // Focus is on filterInput, which forwards every key here first.
         Keys.onPressed: function(event) {
           if (root.uninstallEntry) {
-            if (uninstallConfirm.handleKey(event)) event.accepted = true
+            // Swallow the rest too, or it would type into the search line behind the dialog.
+            uninstallConfirm.handleKey(event)
+            event.accepted = true
             return
           }
           if (event.key === Qt.Key_Delete) {
+            if (filterInput.inputMethodComposing) Qt.inputMethod.commit()
             root.requestUninstall(root.apps[root.selectedIndex])
           } else if (event.key === Qt.Key_Escape) {
             if (root.menuEntry) root.menuEntry = null
-            else if (root.filterText) root.setFilter("")
+            else if (filterInput.effectiveText) filterInput.clearAll()
             else root.close()
-          } else if (Util.editsFilter(event, root.filterText)) {
-            root.setFilter(Util.editedFilter(event, root.filterText))
+          } else if (filterInput.handleEditKey(event)) {
+            // Handled by FilterInput; onActiveFilterTextChanged rebuilds once.
           } else if (Util.readingKey(event) === Qt.Key_Left) {
             root.select(-1)
           } else if (Util.readingKey(event) === Qt.Key_Right) {
@@ -283,8 +300,6 @@ Item {
             root.select(root.columns)
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             root.launch(root.selectedIndex)
-          } else if (event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127) {
-            root.setFilter(root.filterText + event.text)
           } else {
             return
           }
@@ -308,16 +323,30 @@ Item {
           radius: Style.cornerRadius
           color: Util.alpha(Commons.Color.menu.text, 0.06)
 
-          Text {
+          FilterInput {
+            id: filterInput
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: Style.spacing.controlPaddingX
             anchors.rightMargin: Style.spacing.controlPaddingX
             anchors.verticalCenter: parent.verticalCenter
-            textFormat: Text.PlainText
-            text: root.filterText || Commons.I18n.t("dock.searchApps")
+            keyHandler: keyCatcher
+            // Input-method commits bypass key handling; stay read-only when closed or confirming.
+            readOnly: !root.opened || !!root.uninstallEntry
             color: Commons.Color.menu.text
-            opacity: root.filterText ? 1 : 0.58
+            font.family: Style.font.menuFamily
+            font.pixelSize: Style.font.heading
+            onTextChanged: if (text !== root.filterText) root.setFilter(text)
+          }
+
+          Text {
+            anchors.fill: filterInput
+            verticalAlignment: Text.AlignVCenter
+            visible: !root.filterText && !filterInput.preeditText
+            textFormat: Text.PlainText
+            text: Commons.I18n.t("dock.searchApps")
+            color: Commons.Color.menu.text
+            opacity: 0.58
             font.family: Style.font.menuFamily
             font.pixelSize: Style.font.heading
             elide: Text.ElideRight
@@ -464,7 +493,7 @@ Item {
             anchors.centerIn: parent
             visible: root.apps.length === 0
             textFormat: Text.PlainText
-            text: Commons.I18n.t("dock.noAppsMatch").arg(root.filterText)
+            text: Commons.I18n.t("dock.noAppsMatch").arg(root.activeFilterText)
             color: Commons.Color.menu.text
             opacity: 0.7
             font.family: Style.font.menuFamily

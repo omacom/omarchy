@@ -13,6 +13,16 @@ Item {
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property bool opened: false
   property string filterText: ""
+  // Resets of filterText reach the search line; its edits come back through setFilter.
+  onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
+  readonly property string activeFilterText: filterInput.effectiveText
+  onActiveFilterTextChanged: {
+    if (!root.opened) return
+    root.selectedIndex = 0
+    root.cursorActive = true
+    root.disarmPointer()
+    root.rebuildDisplay()
+  }
   property int selectedIndex: 0
   property bool cursorActive: false
   property bool clearConfirmOpen: false
@@ -51,13 +61,14 @@ Item {
   property int historyLimit: 500
 
   function open(payloadJson) {
-    root.opened = true
+    filterInput.clearAll()
     root.filterText = ""
+    root.opened = true
     root.selectedIndex = 0
     root.cursorActive = true
     root.disarmPointer()
     root.rebuildDisplay()
-    Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    Qt.callLater(function() { if (root.opened) filterInput.forceActiveFocus() })
   }
 
   function close() {
@@ -232,7 +243,7 @@ Item {
   function cancelClearHistory() {
     root.clearConfirmOpen = false
     root.disarmPointer()
-    Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    Qt.callLater(function() { if (root.opened) filterInput.forceActiveFocus() })
   }
 
   function confirmClearHistory() {
@@ -245,7 +256,7 @@ Item {
     root.disarmPointer()
     root.clearConfirmOpen = false
     root.rebuildDisplay()
-    Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    Qt.callLater(function() { if (root.opened) filterInput.forceActiveFocus() })
   }
 
   function removeDisplayIndex(index) {
@@ -270,7 +281,8 @@ Item {
 
   function rebuildDisplay(preserveScroll) {
     var savedY = resultList.contentY
-    var rows = ClipboardHistory.displayRows(root.history, root.filterText, 50, Commons.I18n.t, Commons.I18n.tn, Commons.I18n.formatNumber)
+    var query = root.activeFilterText !== undefined ? root.activeFilterText : root.filterText
+    var rows = ClipboardHistory.displayRows(root.history, query, 50, Commons.I18n.t, Commons.I18n.tn, Commons.I18n.formatNumber)
 
     displayModel.clear()
     for (var i = 0; i < rows.length; i++) {
@@ -326,10 +338,6 @@ Item {
 
   function setFilter(nextFilter) {
     root.filterText = nextFilter
-    root.selectedIndex = 0
-    root.cursorActive = true
-    root.disarmPointer()
-    root.rebuildDisplay()
   }
 
   function disarmPointer() {
@@ -534,6 +542,9 @@ Item {
     id: panel
     shown: root.opened
     WlrLayershell.namespace: "omarchy-clipboard"
+    // Opening asks for focus before this window has mapped; ask again once mapped
+    // so input methods attach reliably on the very first open.
+    onBackingWindowVisibleChanged: if (backingWindowVisible) filterInput.forceActiveFocus()
 
     Rectangle {
       anchors.fill: parent
@@ -561,25 +572,29 @@ Item {
         id: keyCatcher
         anchors.fill: parent
         z: root.clearConfirmOpen ? 20 : 0
-        focus: true
 
-        Keys.priority: Keys.BeforeItem
+        // Focus is on filterInput, which forwards every key here first.
         Keys.onPressed: function(event) {
           if (root.clearConfirmOpen) {
-            if (clearConfirm.handleKey(event)) event.accepted = true
+            // Swallow the rest too, or it would type into the search line behind the dialog.
+            clearConfirm.handleKey(event)
+            event.accepted = true
             return
           }
 
           if (event.key === Qt.Key_Escape) {
-            if (root.filterText) root.setFilter("")
+            if (filterInput.effectiveText) filterInput.clearAll()
             else root.close()
             event.accepted = true
-          } else if (Util.editsFilter(event, root.filterText)) {
-            root.setFilter(Util.editedFilter(event, root.filterText))
+          } else if (filterInput.handleEditKey(event)) {
             event.accepted = true
           } else if (event.key === Qt.Key_Delete) {
-            if (event.modifiers & Qt.ShiftModifier) root.requestClearHistory()
-            else root.removeDisplayIndex(root.selectedIndex)
+            if (event.modifiers & Qt.ShiftModifier) {
+              if (filterInput.inputMethodComposing) Qt.inputMethod.commit()
+              root.requestClearHistory()
+            } else {
+              root.removeDisplayIndex(root.selectedIndex)
+            }
             event.accepted = true
           } else if (event.key === Qt.Key_Up) {
             root.select(-1)
@@ -606,9 +621,6 @@ Item {
             else if (root.cursorActive && (event.modifiers & Qt.ShiftModifier)) root.copyIndex(root.selectedIndex)
             else if (root.cursorActive) root.activateIndex(root.selectedIndex)
             else if (displayModel.count > 0) root.cursorActive = true
-            event.accepted = true
-          } else if (event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127) {
-            root.setFilter(root.filterText + event.text)
             event.accepted = true
           }
         }
@@ -647,15 +659,29 @@ Item {
           radius: root.cornerRadius
           color: "transparent"
 
-          Text {
-            textFormat: Text.PlainText
+          FilterInput {
+            id: filterInput
             anchors.left: parent.left
             anchors.right: clearHistoryButton.left
             anchors.rightMargin: Style.spacing.sm
             anchors.verticalCenter: parent.verticalCenter
-            text: root.filterText || Commons.I18n.t("clipboard.search")
+            keyHandler: keyCatcher
+            // Input-method commits bypass key handling; stay read-only when closed or confirming.
+            readOnly: !root.opened || root.clearConfirmOpen
             color: root.foreground
-            opacity: root.filterText ? 1 : 0.58
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.heading
+            onTextChanged: if (text !== root.filterText) root.setFilter(text)
+          }
+
+          Text {
+            textFormat: Text.PlainText
+            anchors.fill: filterInput
+            verticalAlignment: Text.AlignVCenter
+            visible: !root.filterText && !filterInput.preeditText
+            text: Commons.I18n.t("clipboard.search")
+            color: root.foreground
+            opacity: 0.58
             font.family: root.fontFamily
             font.pixelSize: Style.font.heading
             elide: Text.ElideRight
@@ -895,7 +921,7 @@ Item {
 
             Text {
               textFormat: Text.PlainText
-              text: root.history.length === 0 ? Commons.I18n.t("clipboard.empty") : Commons.I18n.t("common.noMatchesFor").arg(root.filterText)
+              text: root.history.length === 0 ? Commons.I18n.t("clipboard.empty") : Commons.I18n.t("common.noMatchesFor").arg(root.activeFilterText)
               color: root.foreground
               opacity: 0.7
               font.family: root.fontFamily

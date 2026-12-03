@@ -227,7 +227,7 @@ const ctx = {
     set running(v) { persistRuns.push({ command: this.command.slice(), payload: this.payload }) }
   },
   Qt: { callLater() {} },
-  keyCatcher: { forceActiveFocus() {} },
+  filterInput: { forceActiveFocus() {} },
   disarmPointer() {},
   rebuildDisplay() {}
 }
@@ -456,6 +456,12 @@ scrollList.contentY = 180; scrollCtx.removeDisplayIndex(4); flush()
 assertDeepEqual(positioned, [[4, 1, 150]], 'clipboard removeDisplayIndex preserves and clamps scroll before positioning selection')
 scrollList.contentY = 120; scrollCtx.rebuildDisplay(); flush()
 assertDeepEqual(positioned, [[4, 1, 0]], 'clipboard rebuildDisplay without preserveScroll does not restore prior scroll')
+scrollCtx.history = [{ type: 'text', text: '한글 테스트' }, { type: 'text', text: 'english entry' }]
+scrollCtx.filterText = ''
+scrollCtx.activeFilterText = '한'
+scrollCtx.rebuildDisplay(); flush()
+assertDeepEqual(rows.map(r => r.fullText), ['한글 테스트'], 'clipboard rebuildDisplay filters by uncommitted IME preedit via activeFilterText')
+delete scrollCtx.activeFilterText
 scrollCtx.history = [{ type: 'text', text: 'last' }]; scrollCtx.rebuildDisplay(); flush()
 scrollCtx.removeDisplayIndex(0); flush()
 assert(rows.length === 0 && !scrollCtx.cursorActive && positioned.length === 0, 'clipboard removeDisplayIndex skips positioning on empty list')
