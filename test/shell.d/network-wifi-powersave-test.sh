@@ -87,7 +87,7 @@ run_wifi_ps() {
     OMARCHY_POWER_SUPPLY_PATH="$root/ps" \
     OMARCHY_SYS_MODULE_PATH="$root/modules" \
     OMARCHY_WIFI_POWERSAVE_LOCK="$root/lock" \
-    "$ROOT/bin/omarchy-wifi-powersave" "$@"
+    "$ROOT/bin/omarchy-network-wifi-powersave" "$@"
 }
 
 # 1. Desktop (no system battery, only a Bluetooth mouse Device battery) stays off.

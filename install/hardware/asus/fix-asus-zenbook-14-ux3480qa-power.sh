@@ -11,7 +11,7 @@
 # suspending them during pmic_glink USB-C negotiation causes "HS-PHY not in
 # L2" / "HC died" with zero wakeup IRQs, killing USB-C docks and Ethernet.
 # (Wi-Fi 6E power save on WCN6855 is handled dynamically on battery by
-# omarchy-wifi-powersave.)
+# omarchy-network-wifi-powersave.)
 
 udev_rules_dir=${OMARCHY_ZENBOOK_UX3480QA_UDEV_RULES_DIR:-/etc/udev/rules.d}
 run_udev_dir=${OMARCHY_ZENBOOK_UX3480QA_RUN_UDEV_DIR:-/run/udev}

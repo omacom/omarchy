@@ -20,9 +20,9 @@ sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -c '
     udevadm control --reload >/dev/null 2>&1 || true
   fi
 
-  if [[ -x /usr/bin/omarchy-wifi-powersave ]]; then
-    /usr/bin/omarchy-wifi-powersave auto || true
-  elif [[ -x "$OMARCHY_PATH/bin/omarchy-wifi-powersave" ]]; then
-    "$OMARCHY_PATH/bin/omarchy-wifi-powersave" auto || true
+  if [[ -x /usr/bin/omarchy-network-wifi-powersave ]]; then
+    /usr/bin/omarchy-network-wifi-powersave auto || true
+  elif [[ -x "$OMARCHY_PATH/bin/omarchy-network-wifi-powersave" ]]; then
+    "$OMARCHY_PATH/bin/omarchy-network-wifi-powersave" auto || true
   fi
 '

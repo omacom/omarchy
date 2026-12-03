@@ -8,7 +8,7 @@ dt_root="${OMARCHY_DT_ROOT:-/sys/firmware/devicetree/base}"
 
 # Apply USB/PHY runtime PM + webcam wakeup rules immediately; safe on any
 # kernel/DTB version. (Wi-Fi power save on WCN6855 is handled dynamically on
-# battery by omarchy-wifi-powersave.)
+# battery by omarchy-network-wifi-powersave.)
 sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -c '
   source "$OMARCHY_PATH/install/hardware/asus/fix-asus-zenbook-14-ux3480qa-power.sh"
 '

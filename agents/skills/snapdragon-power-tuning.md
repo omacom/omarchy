@@ -35,12 +35,12 @@ Test each lever independently, measure settled wattage and latency, and ship onl
 
 ### 2. Wi-Fi Power Save (battery-only allowlist)
 
-- Omarchy starts every connection with power save off in `omarchy-wifi-powersave.conf` and dynamically enables it on battery via `bin/omarchy-wifi-powersave` (`etc/udev/rules.d/99-omarchy-wifi-powersave.rules` + `etc/NetworkManager/dispatcher.d/90-omarchy-wifi-powersave`) for verified low-latency radios. Measure both settled idle wattage (wait 45–50 s) and idle-link ping latency with `iw dev <iface> set power_save on` vs `off`.
+- Omarchy starts every connection with power save off in `omarchy-wifi-powersave.conf` and dynamically enables it on battery via `bin/omarchy-network-wifi-powersave` (`etc/udev/rules.d/99-omarchy-wifi-powersave.rules` + `etc/NetworkManager/dispatcher.d/90-omarchy-wifi-powersave`) for verified low-latency radios. Measure both settled idle wattage (wait 45–50 s) and idle-link ping latency with `iw dev <iface> set power_save on` vs `off`.
 - **Never enable blindly** — savings depend heavily on chip and firmware:
   - `QCC2072` (`17cb:1112`, `ath12k_wifi7_pci`, Zenbook A16, 6 GHz 160 MHz): **-0.73 W**, 3.6–5.3 ms ping — allowlisted.
   - `WCN6855` (`17cb:1103`, `ath11k_pci`, Zenbook 14 `UX3480QA`, 6 GHz 160 MHz): **-0.45 to -0.48 W** (2.37 W -> 1.92 W), 4.9–14.1 ms ping — allowlisted.
   - `WCN7850` (`17cb:1107`, `ath12k`, Anduril BlueChip, 6 GHz 160 MHz): only **~0.07 W** (5.33 W -> 5.26 W) — skip.
-- To opt a newly verified radio in, add its `driver:vendor:device` entry to `radio_is_verified()` in `bin/omarchy-wifi-powersave` and cover it in `test/shell.d/wifi-powersave-test.sh`.
+- To opt a newly verified radio in, add its `driver:vendor:device` entry to `radio_is_verified()` in `bin/omarchy-network-wifi-powersave` and cover it in `test/shell.d/network-wifi-powersave-test.sh`.
 
 ### 3. USB Controllers, xHCI, and QMP PHYs Runtime PM
 

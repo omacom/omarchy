@@ -1,6 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Manage Wi-Fi power save on verified radios based on AC/battery power
+# omarchy:group=network
+# omarchy:hidden=true
 # omarchy:args=[auto|on|off] [iface]
 
 set -euo pipefail
@@ -24,7 +26,7 @@ mode="${1:-auto}"
 target_iface="${2:-}"
 
 usage() {
-  echo "Usage: omarchy-wifi-powersave [auto|on|off] [iface]" >&2
+  echo "Usage: omarchy-network-wifi-powersave [auto|on|off] [iface]" >&2
   exit 1
 }
 

@@ -6,6 +6,6 @@ iface=${1:-}
 action=${2:-}
 
 [[ $action == "up" && -n $iface && -d /sys/class/net/$iface/wireless ]] || exit 0
-[[ -x /usr/bin/omarchy-wifi-powersave ]] || exit 0
+[[ -x /usr/bin/omarchy-network-wifi-powersave ]] || exit 0
 
-exec /usr/bin/omarchy-wifi-powersave auto "$iface"
+exec /usr/bin/omarchy-network-wifi-powersave auto "$iface"

@@ -48,6 +48,6 @@
 #   machines without APST-capable NVMe storage.
 # etc/udev/rules.d/99-omarchy-wifi-powersave.rules,
 # etc/NetworkManager/dispatcher.d/90-omarchy-wifi-powersave
-#   Run /usr/bin/omarchy-wifi-powersave auto on power-supply change and Wi-Fi
-#   connect; decides at runtime from /sys/class/power_supply and the verified
-#   low-latency radio allowlist (inert on desktops and AC).
+#   Run /usr/bin/omarchy-network-wifi-powersave auto on power-supply change and
+#   Wi-Fi connect; decides at runtime from /sys/class/power_supply and the
+#   verified low-latency radio allowlist (inert on desktops and AC).
