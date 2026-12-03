@@ -21,3 +21,22 @@ _omarchy_complete
 (( ${#COMPREPLY[@]} > 0 )) || fail "_omarchy_complete exercised completion candidates"
 ! shopt -q nullglob || fail "_omarchy_complete keeps disabled nullglob unset"
 pass "_omarchy_complete keeps disabled nullglob unset"
+
+COMP_WORDS=(omarchy system reboot tiny "")
+COMP_CWORD=$((${#COMP_WORDS[@]} - 1))
+_omarchy_complete
+[[ " ${COMPREPLY[*]} " == *" off "* && " ${COMPREPLY[*]} " == *" status "* ]] ||
+  fail "omarchy system reboot tiny completes off and status" "${COMPREPLY[*]}"
+pass "an optional choice of subcommands completes without its brackets"
+
+COMP_WORDS=(omarchy theme set tokyo)
+COMP_CWORD=3
+_omarchy_complete
+[[ " ${COMPREPLY[*]} " == *" tokyo-night "* ]] || fail "omarchy theme set completes theme names" "${COMPREPLY[*]}"
+pass "omarchy theme set completes theme names"
+
+COMP_WORDS=(omarchy theme set '"tok')
+COMPREPLY=()
+_omarchy_complete
+[[ " ${COMPREPLY[*]} " == *" tokyo-night "* ]] || fail "omarchy theme set completes after an opening quote" "${COMPREPLY[*]}"
+pass "omarchy theme set completes after an opening quote"

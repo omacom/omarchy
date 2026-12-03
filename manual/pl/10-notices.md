@@ -1,18 +1,18 @@
-# Komunikaty
+# Powiadomienia
 
-Powiadomienia lądują w prawym górnym rogu aktywnego ekranu. Za pomocą komunikatów skrótów klawiszowych możesz też szybko sprawdzić datę i godzinę, stan baterii oraz bieżącą pogodę.
+Powiadomienia lądują w prawym górnym rogu aktywnego ekranu. Za pomocą powiadomień wywoływanych skrótami klawiszowymi możesz też szybko sprawdzić datę i godzinę, stan baterii oraz bieżącą pogodę.
 
 ## Powiadomienia
 
-Powiadomienia z tej samej aplikacji lub witryny układają się w stos, więc gadatliwy kanał na Slacku nie zepchnie z ekranu informacji o nieudanym buildzie. Najedź na stos, aby go rozłożyć; nic nowego nie wślizgnie się pod wskaźnik, gdy czytasz. Kliknij kartę, aby przejść do miejsca, z którego pochodzi, kliknij prawym przyciskiem myszy, kliknij środkowym przyciskiem myszy lub naciśnij ✕, aby ją odrzucić.
+Powiadomienia z tej samej aplikacji lub witryny układają się w talię, więc gadatliwy kanał na Slacku nie zepchnie z ekranu informacji o niepowodzeniu kompilacji. Najedź kursorem na talię, aby ją rozłożyć; nic nowego nie wślizgnie się pod kursor, gdy czytasz. Kliknij kartę, aby przejść do miejsca, z którego pochodzi, kliknij ją prawym lub środkowym przyciskiem myszy albo naciśnij ✕, aby ją odrzucić.
 
-Karty oferują to, co niosą: _Copy code_ dla kodów weryfikacyjnych (przechowywanych poza [historią schowka](08-unified-clipboard-history.md) i czyszczonych po minucie) oraz wszystkie przyciski udostępniane przez aplikację. Linki w tekście powiadomienia otwierają się po kliknięciu.
+Karty oferują to, co niosą: _Kopiuj kod_ w przypadku kodów weryfikacyjnych (przechowywanych poza [historią schowka](08-unified-clipboard-history.md) i czyszczonych po minucie) oraz wszelkie przyciski dostarczane przez aplikację. Linki w tekście powiadomienia otwierają się po kliknięciu.
 
-`Super + ,` odrzuca najnowsze powiadomienie lub otwiera to, na co wskazuje, gdy oferuje taką możliwość, `Super + Alt + ,` odrzuca tylko ostatnie, `Super + Shift + ,` odrzuca wszystkie, a `Super + Shift + Alt + ,` otwiera historię. Aby korzystać z nich bez myszy, naciśnij `Super + Ctrl + ,`. Zostanie zaznaczone najnowsze powiadomienie, a jego przyciski zostaną ponumerowane: naciśnij numer, aby użyć jednego z nich, `Enter`, aby kliknąć powiadomienie, `↑` i `↓`, aby przechodzić między powiadomieniami, `Delete`, aby odrzucić jedno, oraz `Esc`, aby oddać klawiaturę. Odda ją też samo po kilku sekundach bezczynności.
+`Super + ,` odrzuca najnowsze powiadomienie lub otwiera to, na co wskazuje, gdy oferuje taką możliwość, `Super + Alt + ,` odrzuca tylko ostatnie, `Super + Shift + ,` odrzuca wszystkie, a `Super + Shift + Alt + ,` otwiera historię. Aby używać ich bez myszy, naciśnij `Super + Ctrl + ,`. Najnowsze powiadomienie zostaje wybrane, a jego przyciski ponumerowane: naciśnij liczbę, aby użyć jednego z nich, `Enter`, aby kliknąć powiadomienie, `↑` i `↓`, aby przechodzić między powiadomieniami, `Delete`, aby odrzucić jedno, oraz `Esc`, aby oddać klawiaturę. Samo też puszcza po kilku sekundach bezczynności.
 
-Wyciszenie powiadomień wstrzymuje je, z wyjątkiem własnych potwierdzeń Omarchy, alertów alarmowych i kodów weryfikacyjnych, o które przed chwilą prosiłeś. Wyświetl kilka ostatnich ponownie na ekranie — wstrzymanych lub nie — za pomocą `Super + Shift + Alt + ,`. Historia jest przechowywana przez jeden dzień.
+Wyciszenie powiadomień wstrzymuje je, z wyjątkiem własnych potwierdzeń Omarchy, alertów alarmowych oraz kodów weryfikacyjnych, o które przed chwilą prosiłeś. Wyświetl kilka ostatnich z powrotem na ekranie, wstrzymane lub nie, za pomocą `Super + Shift + Alt + ,`. Historia jest przechowywana przez jeden dzień.
 
-## Komunikaty skrótów klawiszowych
+## Powiadomienia wywoływane skrótami klawiszowymi
 
 ### Data i godzina
 
@@ -26,7 +26,9 @@ Wyciszenie powiadomień wstrzymuje je, z wyjątkiem własnych potwierdzeń Omarc
 
  ![notice-weather](images/notice-weather.webp)
 
-Lokalizacja jest wykrywana na podstawie Twojego adresu IP, co zwykle jest wystarczająco dokładne, ale nie zawsze. Możesz ją doprecyzować poleceniem `omarchy weather location --set Malibu` lub podać dokładne współrzędne: `omarchy weather location --set Malibu 34.0259,-118.7798`. Uruchom samo `omarchy weather location`, aby zobaczyć, gdzie według systemu jesteś, oraz `--clear`, aby wrócić do automatycznego wykrywania.
+Lokalizacja jest wykrywana na podstawie Twojego adresu IP, co zwykle jest wystarczająco dokładne, ale nie zawsze. Możesz ją doprecyzować za pomocą `omarchy weather location --set Malibu` lub określić dokładnie, dodając współrzędne: `omarchy weather location --set Malibu 34.0259,-118.7798`. Uruchom samo `omarchy weather location`, aby zobaczyć, gdzie według systemu jesteś, oraz `--clear`, aby wrócić do automatycznego wykrywania.
+
+Jednostki podążają za krajem przypiętego miejsca, gdy taki jest zapisany, a wybranie sugestii wyszukiwania zapisuje jego kraj za Ciebie. Z CLI podaj dwuliterowy kod: `omarchy weather location --set Melbourne -37.8136,144.9631 --country AU` utrzymuje Melbourne w °C w sesji `en_US`, nawet gdy wttr.in jest niedostępny. Bez zapisanego kraju jednostki podążają za krajem zgłoszonym przez wttr.in, a następnie za ustawieniami regionalnymi sesji.
 
 ### Bateria
 

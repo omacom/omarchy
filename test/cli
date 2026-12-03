@@ -13,6 +13,9 @@ export PATH="$ROOT/bin:$PATH"
 # they follow HOME, as in test/shell.d/base-test.sh.
 unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
 
+# Keep checkout and synthetic router tests isolated from host /usr/bin/omarchy-*.
+export OMARCHY_SYSTEM_BIN_DIR=""
+
 # Assigns a fresh temporary directory to the named variable and registers it for
 # removal on exit, so every scratch directory this suite makes is cleaned up.
 make_tmpdir() {
@@ -1069,3 +1072,117 @@ if output=$("$ROOT/bin/omarchy" '*' 2>&1); then
   fail "wildcard input must not match prefix help"
 fi
 assert_output_contains "wildcard input reports unknown command" "$output" "Unknown Omarchy command"
+
+# A dev-linked checkout runs bin/omarchy outside /usr/bin while separately
+# packaged binaries (such as omarchy-boot-secure) still live in /usr/bin.
+make_tmpdir DEV_BIN
+make_tmpdir SYS_BIN
+ln -s "$CLI" "$DEV_BIN/omarchy"
+
+cat >"$DEV_BIN/omarchy-boot-rebuild" <<'EOF'
+#!/bin/bash
+
+# omarchy:summary=Checkout boot rebuild
+echo "checkout-boot-rebuild args=[$*]"
+EOF
+
+cat >"$SYS_BIN/omarchy-boot-rebuild" <<'EOF'
+#!/bin/bash
+
+# omarchy:summary=Packaged boot rebuild
+# omarchy:alias=omarchy stale-rebuild
+echo "system-boot-rebuild args=[$*]"
+EOF
+
+cat >"$SYS_BIN/omarchy-boot-secure" <<'EOF'
+#!/bin/bash
+echo "system-boot-secure args=[$*]"
+EOF
+
+cat >"$SYS_BIN/omarchy-sys-probe" <<'EOF'
+#!/bin/bash
+
+# omarchy:summary=Packaged alias command
+# omarchy:alias=omarchy sysprobe
+echo "system-probe args=[$*]"
+EOF
+
+chmod +x "$DEV_BIN/omarchy-boot-rebuild" \
+  "$SYS_BIN/omarchy-boot-rebuild" "$SYS_BIN/omarchy-boot-secure" "$SYS_BIN/omarchy-sys-probe"
+
+output=$(OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" "$DEV_BIN/omarchy" boot --help)
+assert_output_contains "dev-linked group help discovers packaged binaries in system bin" "$output" "omarchy boot secure"
+assert_output_contains "dev-linked group help keeps checkout metadata for duplicates" "$output" "Checkout boot rebuild"
+if [[ $output == *"Packaged boot rebuild"* ]]; then
+  fail "dev-linked group help does not duplicate shadowed system binaries"
+fi
+pass "dev-linked group help does not duplicate shadowed system binaries"
+
+output=$(OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" "$DEV_BIN/omarchy" boot secure status)
+assert_output_contains "dev-linked router dispatches separately packaged system binaries" "$output" "system-boot-secure args=[status]"
+
+output=$(OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" "$DEV_BIN/omarchy" boot secure --help)
+assert_output_contains "dev-linked command help resolves separately packaged system binaries" "$output" "omarchy-boot-secure"
+
+output=$(OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" "$DEV_BIN/omarchy" boot rebuild --all)
+assert_output_contains "checkout binary overrides duplicate system binary" "$output" "checkout-boot-rebuild args=[--all]"
+
+output=$(OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" "$DEV_BIN/omarchy" sysprobe check)
+assert_output_contains "dev-linked alias dispatch discovers system binaries" "$output" "system-probe args=[check]"
+
+if OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" "$DEV_BIN/omarchy" stale-rebuild >/dev/null 2>&1; then
+  fail "a shadowed system binary does not leak stale aliases"
+fi
+pass "a shadowed system binary does not leak stale aliases"
+
+OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" "$DEV_BIN/omarchy" commands --json |
+  jq -e '([.commands[] | select(.binary == "omarchy-boot-secure")] | length == 1) and ([.commands[] | select(.binary == "omarchy-boot-rebuild" and .summary == "Checkout boot rebuild")] | length == 1)' >/dev/null ||
+  fail "commands --json merges system binaries with checkout precedence"
+pass "commands --json merges system binaries with checkout precedence"
+
+OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" "$DEV_BIN/omarchy" commands --check >/dev/null
+pass "commands --check stays scoped to the checkout when compiled system binaries exist"
+
+cat >"$DEV_BIN/omarchy-boot-secure" <<'EOF'
+#!/bin/bash
+
+# omarchy:summary=Checkout Secure Boot override
+echo "checkout-boot-secure args=[$*]"
+EOF
+chmod +x "$DEV_BIN/omarchy-boot-secure"
+
+output=$(OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" "$DEV_BIN/omarchy" boot secure status)
+assert_output_contains "a checkout binary of the same name overrides a system binary" "$output" "checkout-boot-secure args=[status]"
+
+make_tmpdir PACKAGED_BIN
+
+cat >"$DEV_BIN/omarchy-boot-rename-probe" <<'EOF'
+#!/bin/bash
+
+# omarchy:summary=Renamed checkout command
+# omarchy:alias=omarchy boot old-probe
+echo checkout-alias
+EOF
+cat >"$SYS_BIN/omarchy-boot-old-probe" <<'EOF'
+#!/bin/bash
+
+# omarchy:summary=Old packaged runtime command
+echo stale-package
+EOF
+cp "$SYS_BIN/omarchy-boot-old-probe" "$SYS_BIN/omarchy-retired-probe"
+chmod +x "$DEV_BIN/omarchy-boot-rename-probe" "$SYS_BIN/omarchy-boot-old-probe" "$SYS_BIN/omarchy-retired-probe"
+ln -s "$SYS_BIN/omarchy-boot-old-probe" "$PACKAGED_BIN/omarchy-boot-old-probe"
+ln -s "$SYS_BIN/omarchy-retired-probe" "$PACKAGED_BIN/omarchy-retired-probe"
+
+output=$(OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" OMARCHY_PACKAGED_BIN_DIR="$PACKAGED_BIN" "$DEV_BIN/omarchy" boot old-probe)
+assert_output_contains "a renamed checkout command's alias beats the installed runtime copy" "$output" "checkout-alias"
+
+if OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" OMARCHY_PACKAGED_BIN_DIR="$PACKAGED_BIN" "$DEV_BIN/omarchy" retired probe >/dev/null 2>&1; then
+  fail "a deleted checkout command does not dispatch from the installed runtime"
+fi
+pass "a deleted checkout command does not dispatch from the installed runtime"
+
+output=$(OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" OMARCHY_PACKAGED_BIN_DIR="$PACKAGED_BIN" "$DEV_BIN/omarchy" commands --json)
+jq -e 'all(.commands[]; .binary != "omarchy-retired-probe" and .binary != "omarchy-boot-old-probe")' <<<"$output" >/dev/null ||
+  fail "command listings omit installed runtime copies"
+pass "command listings omit installed runtime copies"

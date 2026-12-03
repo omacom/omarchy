@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch Game Launcher"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1483,31 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "update.bootloader": {
+    "label": "บูตโหลดเดอร์ปลอดภัย",
+    "description": "เปลี่ยนไปใช้ systemd-boot สำหรับ Secure Boot"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "พื้นหลัง Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock โปร่งใส"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock แบบกระจก"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock อัตโนมัติ"
+  },
+  "system.tiny": {
+    "label": "รีบูตเข้า Tiny",
+    "description": "Hyprland อย่างเดียวพร้อมเทอร์มินัล สำหรับหน่วยความจำน้อย หรือใช้เป็นทางกลับเข้ามา ไม่ล็อกเมื่อพักเครื่อง จนกว่าจะใช้ omarchy system reboot tiny off"
   }
 }
