@@ -2,6 +2,7 @@
 
 # omarchy:summary=Apply an Omarchy theme
 # omarchy:args=<theme-name>
+# omarchy:complete=omarchy-theme-list --folders
 # omarchy:examples=omarchy theme list | omarchy theme set "Tokyo Night"
 
 if [[ -z $1 ]]; then

@@ -19,6 +19,31 @@ _omarchy_complete() {
   local candidates=()
   local file basename rest next
 
+  # A command whose first argument comes from a list, like theme names, names
+  # the command that prints that list in its omarchy:complete metadata.
+  local complete_with=""
+  if [[ -x $bin_dir/$prefix ]]; then
+    complete_with=$(grep -m 1 '^# omarchy:complete=' "$bin_dir/$prefix" 2>/dev/null) || true
+    complete_with="${complete_with#*omarchy:complete=}"
+  fi
+  if [[ -n $complete_with ]]; then
+    # Names with spaces, like fonts, are completed escaped, or as typed
+    # after an opening quote, which readline then closes.
+    local complete_command candidate quoted typed="${cur//\\/}" quote=""
+    [[ $typed == [\"\']* ]] && quote=${typed:0:1} typed=${typed:1}
+    read -r -a complete_command <<<"$complete_with"
+    while IFS= read -r candidate; do
+      [[ -n $candidate && $candidate == "$typed"* ]] || continue
+      if [[ -n $quote ]]; then
+        quoted=$candidate
+      else
+        printf -v quoted '%q' "$candidate"
+      fi
+      COMPREPLY+=("$quoted")
+    done < <("$bin_dir/${complete_command[0]}" "${complete_command[@]:1}" 2>/dev/null)
+    return 0
+  fi
+
   local had_nullglob=0
   shopt -q nullglob && had_nullglob=1
   shopt -s nullglob
