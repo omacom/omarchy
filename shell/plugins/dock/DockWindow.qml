@@ -330,10 +330,13 @@ PanelWindow {
   WlrLayershell.namespace: "omarchy-dock"
   WlrLayershell.layer: WlrLayer.Top
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-  // Kept clear of the bar's reserved edge, without reserving one of its own:
-  // floating windows go where they are put.
+  // Kept clear of the bar's reserved edge. A dock that is always out reserves
+  // its own, so tiled windows make room for it instead of sliding under it.
+  // Floating windows still go where they are put, and a maximized window
+  // that tucks the dock away gets the edge back.
   exclusionMode: ExclusionMode.Normal
-  exclusiveZone: 0
+  exclusiveZone: reservesEdge ? Math.ceil(gap + slotSize) : 0
+  readonly property bool reservesEdge: !!dock && dock.visibility === "always" && shown && !autohide
 
   anchors {
     top: window.position !== "bottom"
