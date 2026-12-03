@@ -30,8 +30,14 @@ if [[ $agent_state != "active" ]]; then
   exit 0
 fi
 
-# bt-agent ignores SIGTERM, so restart would wait out the 90s stop timeout. Kill it
-# and start it; if Restart=on-failure gets there first, start has nothing to do.
+# A dev checkout can run this before omarchy-settings ships the new unit.
+if [[ $(systemctl --user show --property=ExecStart --value bt-agent.service) != *omarchy-bluetooth-agent* ]]; then
+  echo "Waiting for the omarchy-settings package that runs omarchy-bluetooth-agent."
+  exit 75
+fi
+
+# Stopping bluez-tools' bt-agent waits out the 90s stop timeout, so kill it and
+# start the new agent; if Restart=on-failure gets there first, start has nothing to do.
 if ! error=$(systemctl --user kill --signal=SIGKILL bt-agent.service 2>&1); then
   echo "Could not stop bt-agent.service: $error"
   echo "Bluetooth agent activation will be retried by omarchy-migrate."
