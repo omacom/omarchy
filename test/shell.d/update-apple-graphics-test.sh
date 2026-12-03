@@ -24,6 +24,13 @@ case "$*" in
     [[ -n ${TEST_AURORA_VER:-} ]] || exit 1
     echo "linux-aurora $TEST_AURORA_VER"
     ;;
+  "-Qi linux-aurora")
+    [[ -n ${TEST_AURORA_VER:-} ]] || exit 1
+    echo "Name            : linux-aurora"
+    echo "Version         : $TEST_AURORA_VER"
+    echo "Conflicts With  : ${TEST_KERNEL_CONFLICTS:-linux-asahi  mesa-aurora<1:26.3.0_devel.20261201.234660.a47a8a6766b-1  vulkan-aurora<1:26.3.0_devel.20261201.234660.a47a8a6766b-1}"
+    echo "Optional Deps   : None"
+    ;;
   "-Qq")
     printf '%s\n' ${TEST_INSTALLED:-}
     ;;
@@ -34,6 +41,9 @@ case "$*" in
       if [[ -n ${TEST_SYNC_MISSING:-} && " $TEST_SYNC_MISSING " == *" $target "* ]]; then
         exit 1
       fi
+      echo "Repository      : omarchy"
+      echo "Name            : ${target#omarchy/}"
+      echo "Version         : ${TEST_SYNC_VER:-1:26.3.0_devel.20261201.234660.a47a8a6766b-1}"
     done
     ;;
   *)
@@ -108,11 +118,22 @@ fi
   fail "missing sync target skips the swap and tells the user to retry the update" "$(cat "$test_tmp/err")"
 pass "unavailable omarchy/mesa-aurora fails closed with guidance"
 
-# Failed pacman swap exits non-zero and prints manual swap guidance.
+# Lagging [omarchy] packages that fall below linux-aurora's conflict floor must never run --ask=4.
+if TEST_APPLE=1 TEST_AURORA_VER=7.3.0.aurora6-1 TEST_INSTALLED="linux-aurora mesa vulkan-asahi" \
+  TEST_SYNC_VER=1:26.3.0_devel.20261031.231483.a1969111475-1 run_swap; then
+  fail "outdated omarchy/mesa-aurora conflicting with linux-aurora must fail closed"
+fi
+[[ ! -s $calls ]] &&
+  grep -Fq 'are unavailable in [omarchy]' "$test_tmp/err" ||
+  fail "outdated mesa-aurora refuses swap before --ask=4 can remove linux-aurora" "$(cat "$test_tmp/err")"
+pass "outdated omarchy/mesa-aurora refuses swap before --ask=4 can uninstall linux-aurora"
+
+# Failed pacman swap exits non-zero and prints interactive manual swap guidance without --ask=4.
 if TEST_APPLE=1 TEST_AURORA_VER=7.3.0.aurora2-2 TEST_INSTALLED="linux-aurora mesa" TEST_SWAP_OK=0 run_swap; then
   fail "failed pacman swap must exit non-zero"
 fi
 grep -Fq 'Failed to swap stock mesa' "$test_tmp/err" &&
-  grep -Fq 'sudo pacman -S --needed --ask=4 omarchy/mesa-aurora' "$test_tmp/err" ||
-  fail "failed pacman swap reports clear guidance" "$(cat "$test_tmp/err")"
-pass "failed swap exits non-zero with clear recovery instructions"
+  grep -Fq 'sudo pacman -S --needed omarchy/mesa-aurora' "$test_tmp/err" &&
+  ! grep -Fq -- '--ask=4' "$test_tmp/err" ||
+  fail "failed pacman swap reports interactive manual guidance without --ask=4" "$(cat "$test_tmp/err")"
+pass "failed swap exits non-zero with interactive recovery instructions"
