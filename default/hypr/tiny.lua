@@ -1,0 +1,55 @@
+-- Tiny (omarchy-system-reboot-tiny): Hyprland alone, for a machine with little
+-- memory or one that gives its memory to one job, such as a local model.
+-- Hyprland stays whole (hyprctl, keybindings, real windows, screenshots), but
+-- without animations, blur or shadows, and without Xwayland: browsers,
+-- Omarchy's apps and agents' tools are all Wayland. At start it shows its
+-- background, the logo with TINY beneath it (tiny.pam, made with ImageMagick
+-- from the Omarchy font's logo glyph), and a terminal, plus queued next-boot
+-- work and drives that unlock with their keyfile; user start-ups stay off.
+
+local M = {}
+
+-- Whether this session is Tiny: OMARCHY_TINY, which omarchy-system-reboot-tiny
+-- exports at login (default/uwsm/default) while Tiny is on.
+function o.tiny()
+  return os.getenv("OMARCHY_TINY") == "1"
+end
+
+if o.tiny() then
+  -- Tiny has no shell to take global shortcuts, so bindings run their commands
+  -- directly (volume and brightness keys still work, without the OSD).
+  o.shell_shortcuts = false
+
+  -- Tiny starts nothing at login beyond its own handler below, user start-ups
+  -- included.
+  function o.exec_on_start() end
+
+  hl.config({
+    xwayland = {
+      enabled = false,
+    },
+  })
+
+  local image = require("default.hypr.paths").omarchy_path .. "/default/hypr/tiny.pam"
+  hl.on("hyprland.start", function()
+    hl.exec_cmd("dbus-update-activation-environment --systemd --all")
+    hl.exec_cmd("omarchy-provision-next-boot")
+    hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
+    hl.exec_cmd(o.launch("omarchy-tiny-background " .. o.shell_quote(image)))
+    hl.exec_cmd("omarchy-launch-terminal")
+  end)
+end
+
+-- Lighter look after looknfeel and the theme, and before ~/.config/hypr.
+function M.apply()
+  if o.tiny() then
+    require("default.hypr.toggles.no-animations")
+    -- Tiny starts no shell, so its startup cover never appears; don't hold the
+    -- boot splash's last frame waiting for it.
+    if hl.get_config("misc.startup_hold_layer") ~= nil then
+      hl.config({ misc = { startup_hold_layer = "" } })
+    end
+  end
+end
+
+return M
