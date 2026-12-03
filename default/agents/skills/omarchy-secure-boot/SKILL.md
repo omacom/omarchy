@@ -57,7 +57,15 @@ If `omarchy-boot-secure` is not installed yet, tell the user to install it first
 
 Follow the first branch that matches the diagnostic output:
 
-### 1. Bootloader is Limine or switch is not `active`
+### 1. Secure Boot is already enabled (`secure_boot=enabled`)
+
+- If all 14 checks in `sudo omarchy-boot-secure status` report `PASS`, Secure Boot is ready — do not re-run `enable`. For Fortnite:
+  1. Install Epic Games Launcher: `omarchy install gaming epic`.
+  2. Sign in, install Fortnite, and launch it.
+  3. On first launch, accept the system password prompt so Epic installs and starts the Easy Anti-Cheat Linux v2 systemd service.
+- If any check reports `FAIL`, fix it using **Troubleshooting** below instead of re-enrolling.
+
+### 2. Bootloader is Limine or switch is not `active`
 
 If `omarchy-boot-backend` is not `systemd-boot` or `omarchy-boot-switch status` does not show `Switch: active`:
 
@@ -65,7 +73,7 @@ If `omarchy-boot-backend` is not `systemd-boot` or `omarchy-boot-switch status` 
 - Switching is one-way, requires two boots to finish (`trial` -> `promoted` -> `active`), deletes pre-switch Limine snapshots, and can drop other OS entries from the boot menu (confirm the firmware boot menu can start other OSes first).
 - If already at `promoted`, reboot once more so `omarchy-boot-confirm` finishes the switch, then re-check `omarchy-boot-switch status` until it reports `Switch: active`.
 
-### 2. `sudo omarchy-boot-secure --check` fails
+### 3. `sudo omarchy-boot-secure --check` fails
 
 Fix every reported blocker before touching BIOS settings:
 
@@ -78,7 +86,7 @@ Fix every reported blocker before touching BIOS settings:
 - **Pending snapshot restore:** finish or cancel the restore before enabling Secure Boot.
 - Re-run `sudo omarchy-boot-secure --check` until it exits 0.
 
-### 3. Firmware is in User Mode (Setup Mode off)
+### 4. Firmware is in User Mode (Setup Mode off) and Secure Boot is not yet enabled
 
 If `bootctl status` shows Setup Mode is off and the user does not already manage keys in `/var/lib/sbctl/keys`:
 
@@ -101,7 +109,7 @@ If `bootctl status` shows Setup Mode is off and the user does not already manage
 
 *(If the user already manages keys with `sbctl` in User Mode, still complete the Windows BitLocker check above before enrolling, then skip Setup Mode: `omarchy-boot-secure enable` appends Omarchy's Root CA to `db` without replacing `PK`/`KEK`.)*
 
-### 4. Firmware is in Setup Mode (or User Mode with existing `sbctl` keys)
+### 5. Firmware is in Setup Mode (or User Mode with existing `sbctl` keys) and Secure Boot is not yet enabled
 
 1. Confirm with the user, then have them run `sudo omarchy-boot-secure enable` in a terminal.
 2. Reboot. Many boards enable Secure Boot automatically after enrollment; if not, enter UEFI and set **Secure Boot** to **Enabled** (on ASUS, set **OS Type** to **Windows UEFI Mode**).
@@ -113,12 +121,7 @@ If `bootctl status` shows Setup Mode is off and the user does not already manage
    ```powershell
    manage-bde -protectors -enable C:
    ```
-
-### 5. All 14 `status` checks `PASS` -> Fortnite
-
-1. Install Epic Games Launcher: `omarchy install gaming epic`.
-2. Sign in, install Fortnite, and launch it.
-3. On first launch, accept the system password prompt so Epic installs and starts the Easy Anti-Cheat Linux v2 systemd service.
+5. Once all 14 checks pass, continue with **Branch 1** to install Epic Games Launcher and Fortnite.
 
 ## Troubleshooting
 
