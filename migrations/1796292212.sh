@@ -9,9 +9,16 @@ if [[ $cpu_model != "197" ]]; then
   exit 0
 fi
 
+state=$(systemctl is-enabled intel_lpmd.service 2>/dev/null || true)
+case $state in
+  masked | masked-runtime) exit 0 ;;
+esac
+
 omarchy-pkg-add intel-lpmd
 
-if ! systemctl is-enabled --quiet intel_lpmd.service 2>/dev/null ||
-  ! systemctl is-active --quiet intel_lpmd.service 2>/dev/null; then
-  sudo systemctl enable --now intel_lpmd.service
-fi
+state=$(systemctl is-enabled intel_lpmd.service 2>/dev/null || true)
+case $state in
+  enabled | enabled-runtime | masked | masked-runtime) exit 0 ;;
+esac
+
+sudo systemctl enable --now intel_lpmd.service
