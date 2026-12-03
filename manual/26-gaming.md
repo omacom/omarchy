@@ -72,6 +72,8 @@ Like Steam, note that it can take a while after logging in or starting up for th
 
 Wired Xbox controllers use the built-in driver. To set up Bluetooth Xbox controllers, select _Install > Gaming > Xbox Controllers_ from the Omarchy menu (`Super + Space`), then pair the controller in Bluetooth settings (`Super + Ctrl + B`).
 
+Bluetooth support with [Secure Boot](48-security.md#secure-boot) requires the signed `linux-omarchy-xpadneo` module. The installer selects it when `linux-omarchy` is your only installed kernel and the module package matches your kernel version. Secure Boot blocks the `xpadneo-dkms` fallback.
+
 ## Moonlight (Game streaming from a PC)
 
 Install the [Moonlight client](https://github.com/moonlight-stream/moonlight-qt) by selecting _Install > Gaming > Moonlight_ from the Omarchy menu (`Super + Space`), and you can stream games from a Windows PC running [Sunshine](https://app.lizardbyte.dev/Sunshine/).
