@@ -80,7 +80,10 @@ def main() -> int:
   # shows bare between them.
   old = subprocess.run(["pgrep", "-f", r"^(\S*/)?omarchy-tiny-background "], capture_output=True, text=True).stdout.split()
   subprocess.Popen(
-      ["uwsm-app", "--", "omarchy-tiny-background", image],
+      [
+          "systemd-run", "--user", "--scope", "--slice=app-graphical.slice",
+          "--collect", "--quiet", "--same-dir", "--", "omarchy-tiny-background", image,
+      ],
       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
   )
   if old:
