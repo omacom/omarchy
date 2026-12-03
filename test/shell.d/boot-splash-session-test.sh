@@ -357,11 +357,14 @@ printf '%s\n' $'1\t3280\t1760\t1\tLenovo Group Limited LEN T2454pA V1639907' \
   $'1\t0\t0\t0\tZero Scale' $'1\t0\t0\t1.\tBare Point' $'1\t0\t0\t1.2.3\tTwo Points' $'1\t-\t0\t1\tBare Minus' \
   >"$test_tmp/arrange/monitors"
 : >"$test_tmp/arrange/output.conf"
-$ash -c '. "$1"; run=$2; arrange_outputs' sh "$test_tmp/arrange-outputs.sh" "$test_tmp/arrange"
+$ash -c '. "$1"; run=$2; splash_monitors=$3; arrange_outputs' sh "$test_tmp/arrange-outputs.sh" "$test_tmp/arrange" "$test_tmp/arrange/splash-monitors"
 expected='output "Lenovo Group Limited LEN T2454pA V1639907" position 3280 1760 scale 1 transform 270
 output "Chimei Innolux Corporation 0x1735 Unknown" position 2920 3680 scale 1.333333 transform normal
 output "ASUSTek COMPUTER INC ROG PG248Q L8LMQS075392 " position -1920 0 scale 2 transform flipped-270
 output "Red Hat, Inc. QEMU Monitor Unknown" position 0 1080 scale 1 transform flipped-90'
 [[ $(<"$test_tmp/arrange/output.conf") == "$expected" ]] ||
   fail "the splash turns and places the desktop's monitors and drops anything out of shape" "$(<"$test_tmp/arrange/output.conf")"
+expected_scales=$'1\tLenovo Group Limited LEN T2454pA V1639907\n1.333333\tChimei Innolux Corporation 0x1735 Unknown\n2\tASUSTek COMPUTER INC ROG PG248Q L8LMQS075392 \n1\tRed Hat, Inc. QEMU Monitor Unknown'
+[[ -r $test_tmp/arrange/splash-monitors && $(<"$test_tmp/arrange/splash-monitors") == "$expected_scales" ]] ||
+  fail "the splash records the scales it actually passed to sway for the startup cover" "$(cat "$test_tmp/arrange/splash-monitors" 2>/dev/null)"
 pass "the splash turns and places the desktop's monitors and drops anything out of shape"

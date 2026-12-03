@@ -54,14 +54,16 @@ ShellRoot {
     return { width, height, scale }
   }
 
-  // The scale of each monitor the desktop handed the boot splash, by its
-  // description (omarchy-hyprland-monitor-login), which the splash's sway set
-  // on the GPU's own driver (default/splash/session).
-  readonly property var loginScales: {
+  // The scale the boot splash's sway actually applied to each monitor on
+  // native KMS, written by default/splash/session from the ESP credential it
+  // loaded for this boot.
+  readonly property var splashScales: {
     const scales = {}
-    for (const line of String(loginMonitorsFile.text() || "").split("\n")) {
-      const fields = /^[0-7]\t-?\d+\t-?\d+\t(\d+(?:\.\d+)?)\t(.+)$/.exec(line)
-      if (fields && Number(fields[1]) > 0) scales[fields[2].replace(/,/g, "").replace(/^Unknown /, "").replace(/ Unknown$/, "").replace(/ +$/, "")] = Number(fields[1])
+    for (const line of String(splashMonitorsFile.text() || "").split("\n")) {
+      const fields = /^(\d+(?:\.\d+)?)\t(.+)$/.exec(line)
+      if (fields && Number(fields[1]) > 0) {
+        scales[fields[2].replace(/,/g, "").replace(/^Unknown /, "").replace(/ Unknown$/, "").replace(/ +$/, "")] = Number(fields[1])
+      }
     }
     return scales
   }
@@ -77,7 +79,7 @@ ShellRoot {
     if (firmwareSplash && info.width === firmwareSplash.width && info.height === firmwareSplash.height) {
       return firmwareSplash.scale
     }
-    if (!firmwareSplash && loginScales[info.description] > 0) return loginScales[info.description]
+    if (!firmwareSplash && splashScales[info.description] > 0) return splashScales[info.description]
     const mmWidth = info.physicalWidth
     const mmHeight = info.physicalHeight
     // Sizes some panels report as their aspect ratio instead.
@@ -111,8 +113,8 @@ ShellRoot {
   }
 
   FileView {
-    id: loginMonitorsFile
-    path: "/var/lib/omarchy/login/monitors"
+    id: splashMonitorsFile
+    path: "/run/omarchy-splash-monitors"
     blockLoading: true
     watchChanges: false
     printErrors: false

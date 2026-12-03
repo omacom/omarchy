@@ -189,7 +189,7 @@ esac
 write_output_conf() {
   local card=${devices%%:*} modes mode="" w="" h="" short=0 chassis="" scale=1
   >"$run/output.conf"
-  rm -f /run/omarchy-splash-scale
+  rm -f /run/omarchy-splash-scale /run/omarchy-splash-monitors
   [ "$devices" = "$firmware" ] || return 0
   for modes in /sys/class/drm/"${card##*/}"-*/modes; do
     read -r mode 2>/dev/null <"$modes" && [ -n "$mode" ] && break
@@ -252,7 +252,8 @@ digits_up_to() {
 }
 
 arrange_outputs() {
-  local tab transform x y scale identity
+  local tab transform x y scale identity out=${splash_monitors:-/run/omarchy-splash-monitors}
+  [ -n "${firmware:-}" ] && [ "${devices:-}" = "$firmware" ] && return 0
   [ -r "$run/monitors" ] || return 0
   tab=$(printf '\t')
   while IFS="$tab" read -r transform x y scale identity; do
@@ -278,7 +279,10 @@ arrange_outputs() {
     esac
     [ "${#identity}" -le 128 ] || continue
     echo "output \"$identity\" position $x $y scale $scale transform $transform" >>"$run/output.conf"
+    printf '%s\t%s\n' "$scale" "$identity" >>"$out"
   done <"$run/monitors"
+  [ -e "$out" ] && chmod 0644 "$out"
+  return 0
 }
 
 # seatd puts the console into graphics mode and turns its keyboard off, so
@@ -297,7 +301,7 @@ while :; do
   status=$?
   rm -f "$run/ready"
   if [ -e "$run/stopping" ] || [ -e "$run/dismissed" ] || [ "$devices" != "$firmware" ]; then
-    [ -e "$run/dismissed" ] && rm -f /run/omarchy-splash-scale
+    [ -e "$run/dismissed" ] && rm -f /run/omarchy-splash-scale /run/omarchy-splash-monitors
     exit "$status"
   fi
   wait_native 30
