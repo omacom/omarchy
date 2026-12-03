@@ -318,7 +318,13 @@ Item {
             if (!root.fingerprintRejected && !fingerprintRejectDip.running) fingerprintIcon.opacity = 1
           }
           function onFingerprintRejectCountChanged() {
-            if (root.fingerprintRejectCount > 0 && fingerprintIcon.visible && !root.fingerprintUnavailable && !Style.reduceMotion) fingerprintRejectDip.restart()
+            if (!root.viewReady) return
+            if (root.fingerprintRejectCount > 0 && root.fingerprintRejected && fingerprintIcon.visible && !root.fingerprintUnavailable && !Style.reduceMotion) {
+              fingerprintRejectDip.restart()
+            } else {
+              fingerprintRejectDip.stop()
+              fingerprintIcon.opacity = 1
+            }
           }
         }
       }

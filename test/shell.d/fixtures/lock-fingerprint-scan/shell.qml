@@ -214,7 +214,7 @@ ShellRoot {
       service.applyFingerprintMonitorLine(root.presentLine)
       check(service.fingerprintRejected && service.fingerprintScanning, "the next finger landing starts its scan and keeps the rejection showing")
       service.resetAuthenticationState()
-      check(!service.fingerprintRejected && !rejectTimer.running, "an unlock's reset ends the rejection")
+      check(!service.fingerprintRejected && service.fingerprintRejectCount === 0 && !rejectTimer.running, "an unlock's reset ends the rejection and clears its count")
       service.fingerprintAuthenticating = true
       service.noteFingerprintRejected()
       service.pauseFingerprint()

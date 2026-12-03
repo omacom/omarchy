@@ -23,7 +23,7 @@ var SCAN_TIMEOUT_MS = 5000
 // enough to be seen after the hand has lifted, short enough that a wrong
 // finger doesn't linger long after the next verdict.
 var REJECT_SHOW_MS = 1200
-// A bus restart or a missing gdbus exits at once. Back off quick exits so a
+// A bus restart can make gdbus exit at once. Back off quick exits so a
 // broken watch cannot spin for the whole lock; steady runs reset the streak.
 var MONITOR_QUICK_EXIT_MS = 1000
 var MONITOR_RESTART_BASE_MS = 1000

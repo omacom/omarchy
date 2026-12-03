@@ -226,6 +226,7 @@ Item {
     fingerprintAuthenticating = false
     fingerprintScanning = false
     fingerprintRejected = false
+    fingerprintRejectCount = 0
     fingerprintUnreachedStreak = 0
     fingerprintAttemptFastError = false
     fingerprintAttemptPromptedAtMs = 0
@@ -1015,7 +1016,7 @@ Item {
   // Quickshell depends on) watches fprintd's device for the shell, and its
   // lines are read as they come: gdbus flushes each one. It keeps watching
   // through fprintd's idle exits and restarts, and restarts with backoff if
-  // gdbus itself exits (e.g. a bus restart or a missing binary).
+  // gdbus itself exits (e.g. a bus restart).
   Process {
     id: fingerprintMonitorProc
     objectName: "fingerprintMonitor"
@@ -1032,13 +1033,14 @@ Item {
       root.clearFingerprintScan()
       if (!root.fingerprintMonitoring) return
       root.logEvent("fingerprint-monitor-exited: code=" + exitCode)
-      quickExits = Date.now() - startedAtMs < FingerprintModel.MONITOR_QUICK_EXIT_MS ? quickExits + 1 : 0
+      var elapsed = Date.now() - startedAtMs
+      quickExits = elapsed >= 0 && elapsed < FingerprintModel.MONITOR_QUICK_EXIT_MS ? quickExits + 1 : 0
       fingerprintMonitorRestartTimer.interval = FingerprintModel.monitorRestartDelayMs(quickExits)
       fingerprintMonitorRestartTimer.restart()
     }
   }
 
-  // A bus restart or a missing gdbus exits at once. Back off so that cannot
+  // A bus restart can make gdbus exit at once. Back off so that cannot
   // spin for the whole lock; the first misses wait a second.
   Timer {
     id: fingerprintMonitorRestartTimer
