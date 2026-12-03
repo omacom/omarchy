@@ -1,0 +1,129 @@
+#!/bin/bash
+
+# omarchy:summary=Unmount a drive and lock it if encrypted
+# omarchy:args=[device|mountpoint]
+# omarchy:examples=omarchy drive unmount | omarchy drive unmount /dev/sda1 | omarchy drive unmount /run/media/dhh/USB
+
+set -uo pipefail
+
+usage() {
+  echo "Usage: omarchy drive unmount [device|mountpoint]" >&2
+  exit 2
+}
+
+if (($# > 1)); then
+  usage
+fi
+
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  echo "Usage: omarchy drive unmount [device|mountpoint]"
+  exit 0
+fi
+
+list_mounted_drives() {
+  local scope=()
+  local allow_any=0
+
+  if [[ -n ${1:-} ]]; then
+    scope=("$1")
+    allow_any=1
+  fi
+
+  lsblk -J -o NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,MOUNTPOINTS,MODEL,RM,TRAN "${scope[@]}" 2>/dev/null | jq -r --argjson allow_any "$allow_any" '
+    def clean_mps(n): ((n.mountpoints // []) | map(select(. != null and . != "")));
+    def is_system_mp(mp):
+      mp == "/" or mp == "[SWAP]" or mp == "/boot" or (mp | startswith("/boot/")) or
+      mp == "/home" or mp == "/var" or (mp | startswith("/var/")) or
+      mp == "/tmp" or mp == "/etc" or mp == "/usr" or mp == "/nix" or mp == "/.snapshots";
+    def is_user_mp(mp):
+      (mp | startswith("/run/media/")) or (mp | startswith("/media/")) or (mp | startswith("/mnt/"));
+    def is_external(rm; tran):
+      (rm == true) or (tran == "usb") or (tran == "mmc") or (tran == "thunderbolt");
+    def walk(rm; tran):
+      .[] |
+      (if .rm == true then true else rm end) as $rm |
+      (if (.tran // "") != "" then .tran else tran end) as $tran |
+      (clean_mps(.)) as $mps |
+      (
+        if ($mps | length > 0) and (($mps | any(is_system_mp(.))) | not) and
+           ($allow_any == 1 or ($mps | any(is_user_mp(.))) or is_external($rm; $tran)) then
+          [
+            .path,
+            (.size // ""),
+            (.fstype // ""),
+            (.label // ""),
+            $mps[0]
+          ] | map(select(. != "")) | join("  ")
+        else
+          empty
+        end
+      ),
+      ((.children // []) | walk($rm; $tran));
+    (.blockdevices // []) | walk(false; "")
+  '
+}
+
+choose_from_list() {
+  local header=$1
+  local list=$2
+  local selected
+
+  selected=$(printf '%s\n' "$list" | gum choose --header "$header") || exit 1
+  awk '{print $1}' <<<"$selected"
+}
+
+if (($# == 0)); then
+  candidates=$(list_mounted_drives)
+  if [[ -z $candidates ]]; then
+    echo "No mounted drives found." >&2
+    exit 1
+  fi
+  device=$(choose_from_list "Select drive to unmount:" "$candidates")
+else
+  arg=$1
+  if [[ -d $arg ]]; then
+    source_dev=$(findmnt -n -o SOURCE --mountpoint "$arg" 2>/dev/null | head -n1)
+    source_dev=${source_dev%%\[*}
+    if [[ -z $source_dev ]]; then
+      echo "omarchy-drive-unmount: not a mounted drive: $arg" >&2
+      exit 1
+    fi
+    device=$source_dev
+  else
+    device=$arg
+    if [[ $arg != /* ]] && lsblk -dno TYPE "/dev/$arg" >/dev/null 2>&1; then
+      device="/dev/$arg"
+    fi
+    if ! lsblk -dno TYPE "$device" >/dev/null 2>&1; then
+      echo "omarchy-drive-unmount: not a block device or mountpoint: $arg" >&2
+      exit 1
+    fi
+
+    # If the user passed a whole disk or a LUKS backing partition, resolve to
+    # its mounted partition or unlocked cleartext device.
+    direct_mp=$(lsblk -dno MOUNTPOINTS "$device" 2>/dev/null | awk 'NF { print; exit }')
+    if [[ -z $direct_mp ]]; then
+      candidates=$(list_mounted_drives "$device")
+      if [[ -z $candidates ]]; then
+        echo "omarchy-drive-unmount: $device is not mounted." >&2
+        exit 1
+      fi
+      if (($(wc -l <<<"$candidates") == 1)); then
+        device=$(awk '{print $1}' <<<"$candidates")
+      else
+        device=$(choose_from_list "Select mounted partition on $device to unmount:" "$candidates")
+      fi
+    fi
+  fi
+fi
+
+backing=""
+if [[ $(lsblk -dno TYPE "$device" 2>/dev/null) == "crypt" ]]; then
+  backing=$(lsblk -nrs -o PATH,FSTYPE "$device" 2>/dev/null | awk '$2 == "crypto_LUKS" { print $1; exit }')
+fi
+
+udisksctl unmount -b "$device" || exit 1
+
+if [[ -n $backing ]]; then
+  udisksctl lock -b "$backing" || exit 1
+fi
