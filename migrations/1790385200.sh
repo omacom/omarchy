@@ -36,8 +36,14 @@ if ! grep -q omarchy-bluetooth-agent /usr/lib/systemd/user/bt-agent.service 2>/d
   exit 75
 fi
 
+if ! exec_start=$(systemctl --user show --property=ExecStart --value bt-agent.service 2>&1); then
+  echo "Could not inspect bt-agent.service: $exec_start"
+  echo "Bluetooth agent activation will be retried by omarchy-migrate."
+  exit 1
+fi
+
 # A user's own override of the unit keeps whatever agent it runs.
-if [[ $(systemctl --user show --property=ExecStart --value bt-agent.service) != *omarchy-bluetooth-agent* ]]; then
+if [[ $exec_start != *"path=/usr/bin/omarchy-bluetooth-agent ;"* ]]; then
   exit 0
 fi
 
