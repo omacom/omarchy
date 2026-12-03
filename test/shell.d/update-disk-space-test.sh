@@ -73,6 +73,7 @@ for command in \
   systemd-inhibit \
   omarchy-update-dev \
   omarchy-update-pkg-prune \
+  omarchy-update-legacy-mac-check \
   omarchy-update-keyring \
   omarchy-update-system-pkgs \
   omarchy-update-apple-graphics \
