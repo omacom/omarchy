@@ -37,6 +37,7 @@ copy_chromium_flags() {
   omarchy-install-chromium-ytdlp
   omarchy-install-video-decode
   omarchy-install-camera
+  omarchy-install-webgpu
 }
 
 # A Chromium browser starts on the system title bar, which gives it Omarchy's

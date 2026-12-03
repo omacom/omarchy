@@ -126,14 +126,15 @@ for installer in \
   omarchy-install-editor-emacs; do
   ln -s omarchy-test-installer "$mock_bin/$installer"
 done
-# omarchy-install-video-decode and omarchy-install-camera add flags on
-# Snapdragon hardware, so the real ones would make the copied flags file
-# depend on the machine running the test.
+# omarchy-install-video-decode, omarchy-install-camera, and omarchy-install-webgpu
+# add flags on Snapdragon hardware, so the real ones would make the copied flags
+# file depend on the machine running the test.
 for setup_command in \
   omarchy-install-chromium-copy-url \
   omarchy-install-chromium-ytdlp \
   omarchy-install-video-decode \
   omarchy-install-camera \
+  omarchy-install-webgpu \
   omarchy-theme-set-browser; do
   ln -s omarchy-test-setup-call "$mock_bin/$setup_command"
 done
@@ -552,3 +553,36 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/om
 [[ $(cat "$vdec_chromium_conf") == "$vdec_before" ]] ||
   fail "omarchy-install-video-decode must be idempotent" "$(cat "$vdec_chromium_conf")"
 pass "Snapdragon video-decode setup configures V4L2 features idempotently"
+
+# Snapdragon WebGPU setup configures ANGLE GLES-EGL plus Vulkan, preserves user
+# --use-angle choices, is idempotent, and is a no-op on non-Qualcomm hosts.
+wgpu_home="$test_tmp/wgpu-home"
+mkdir -p "$wgpu_home/.config"
+wgpu_chromium_conf="$wgpu_home/.config/chromium-flags.conf"
+wgpu_chrome_conf="$wgpu_home/.config/chrome-flags.conf"
+printf '# comment\n--enable-features=TouchpadOverscrollHistoryNavigation\n' >"$wgpu_chromium_conf"
+printf -- '--use-angle=vulkan\n' >"$wgpu_chrome_conf"
+
+HOME="$wgpu_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=0 "$ROOT/bin/omarchy-install-webgpu"
+! grep -Fq 'Vulkan' "$wgpu_chromium_conf" ||
+  fail "non-Qualcomm host must not add Vulkan feature flag"
+! grep -Fq -- '--use-angle=gles-egl' "$wgpu_chromium_conf" ||
+  fail "non-Qualcomm host must not add ANGLE flag for WebGPU"
+
+HOME="$wgpu_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-webgpu"
+grep -Fqx -- '--use-angle=gles-egl' "$wgpu_chromium_conf" ||
+  fail "Qualcomm WebGPU setup adds --use-angle=gles-egl when unset" "$(cat "$wgpu_chromium_conf")"
+grep -Fqx -- '--enable-features=TouchpadOverscrollHistoryNavigation,Vulkan' "$wgpu_chromium_conf" ||
+  fail "Qualcomm WebGPU setup appends Vulkan to --enable-features" "$(cat "$wgpu_chromium_conf")"
+grep -Fqx -- '--use-angle=vulkan' "$wgpu_chrome_conf" ||
+  fail "Qualcomm WebGPU setup preserves existing --use-angle choice" "$(cat "$wgpu_chrome_conf")"
+! grep -Fq -- '--use-angle=gles-egl' "$wgpu_chrome_conf" ||
+  fail "Qualcomm WebGPU setup must not add a second --use-angle flag" "$(cat "$wgpu_chrome_conf")"
+grep -Fqx -- '--enable-features=Vulkan' "$wgpu_chrome_conf" ||
+  fail "chrome-flags.conf gets Vulkan feature" "$(cat "$wgpu_chrome_conf")"
+
+wgpu_before=$(cat "$wgpu_chromium_conf")
+HOME="$wgpu_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-webgpu"
+[[ $(cat "$wgpu_chromium_conf") == "$wgpu_before" ]] ||
+  fail "omarchy-install-webgpu must be idempotent" "$(cat "$wgpu_chromium_conf")"
+pass "Snapdragon WebGPU setup configures Vulkan feature idempotently"
