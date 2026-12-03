@@ -16,12 +16,9 @@ omarchy-pkg-add xpadneo-dkms
 echo blacklist xpad | sudo tee /etc/modprobe.d/blacklist-xpad.conf >/dev/null
 echo hid_xpadneo | sudo tee /etc/modules-load.d/xpadneo.conf >/dev/null
 
-# Ensure user is in the input group (controllers need it)
+# Controllers need no input group: uaccess gives the active seat's user the joystick
+# nodes, while input would let any process they run read and inject keystrokes.
 needs_reboot=false
-if ! id -nG "$USER" | grep -qw input; then
-  sudo usermod -aG input "$USER"
-  needs_reboot=true
-fi
 
 # Swap drivers in the running kernel so a reboot isn't needed otherwise
 if lsmod | grep -q '^xpad '; then
