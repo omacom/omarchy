@@ -127,7 +127,6 @@ ours='efivar_string() {
   findmnt() { [[ $* == *FSROOT* ]] && echo /@ || echo /dev/nvme0n1p2; }
   lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
   omarchy-boot-sync() { :; }
-  adopt_legacy() { :; }
 '
 mkdir -p "$test_tmp/bin"
 cat >"$test_tmp/bin/efibootmgr" <<'SH'
@@ -159,6 +158,8 @@ if [[ $1 == --list-boots ]]; then cat "$BOOTS"; else cat "$FAILED" 2>/dev/null |
 SH
 chmod +x "$test_tmp/bin/efibootmgr" "$test_tmp/bin/journalctl"
 
+mkdir -p "$test_tmp/initcpio/install"
+touch "$test_tmp/initcpio/install/omarchy-boot-guard"
 confirm_with() {
   new_esp
   publish_default
@@ -626,36 +627,77 @@ touch "$test_tmp/esp/EFI/Linux/omarchy-$machine-linux-omarchy-old.efi"
 [[ $(run 'state_set phase trial-failed; problems=(); esp_is_ours; echo ${#problems[@]}') == 0 ]] || fail "a retry knows its own images"
 pass "preflight refuses images in the switch's namespace that no switch on record wrote"
 
-# A switch an earlier version staged gets the guard, the Limine menu entry and
-# images rebuilt with them before its promotion counts, its own record of the
-# files it wrote carried over first; one that has them is left alone.
+# A switch an earlier version staged, without the guard, isn't promoted: a trial
+# that proves itself leaves a note to revert and switch again, said once.
 new_esp
-mkdir -p "$test_tmp/hooks"
-touch "$test_tmp/hooks/95-omarchy-boot-trial.hook"
-run 'state_set phase trial; state_set created_cmdline ""
-  make_entries() { :; }; add_limine_menu_entry() { :; }
-  omarchy-boot-rebuild() { echo "$*" >"$STORE/rebuilt"; }
-  adopt_legacy' || fail "a legacy switch is adopted"
-[[ -f $test_tmp/initcpio/install/omarchy-boot-guard && $(<"$test_tmp/store/rebuilt") == --systemd-boot ]] &&
-  grep -q 95-omarchy-boot-trial.hook "$test_tmp/store/written" && grep -q omarchy-boot-guard "$test_tmp/store/written" ||
-  fail "the guard is installed, recorded beside the legacy files, and systemd-boot's images rebuilt" "$(cat "$test_tmp/store/written" 2>&1)"
-rm "$test_tmp/store/rebuilt"
-run 'omarchy-boot-rebuild() { echo "$*" >"$STORE/rebuilt"; }; adopt_legacy'
-[[ ! -e $test_tmp/store/rebuilt ]] || fail "a switch with the guard isn't adopted again"
-pass "a switch an earlier version staged is given the guard and the Limine entry"
+publish_default
+: >"$test_tmp/efi.log"
+rm -rf "$test_tmp/efi.log".* "$test_tmp/initcpio"
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_CURRENT=0003 run "$ours"'
+  state_set phase trial; state_set loader_entry 0003; confirm; state_set notice_key ""; confirm' || fail "confirm runs on a legacy trial"
+[[ $(run 'state_get phase') == trial && -n $(run 'state_get repair') && -z $(run 'state_get notice_key') && ! -s $test_tmp/efi.log ]] ||
+  fail "a legacy trial stays a trial, with a note said once and nothing written to the firmware" "$(cat "$test_tmp/store/state")"
+mkdir -p "$test_tmp/initcpio/install"
+touch "$test_tmp/initcpio/install/omarchy-boot-guard"
+pass "a switch an earlier version staged isn't promoted, only told to start over"
 
-# packages-started from an earlier version was recorded before pacman ran:
-# revert goes ahead while Limine's packages are there with all their files.
+# An earlier version that stopped while removing Limine left a step behind:
+# revert goes ahead once Limine's packages are back with all their files and
+# its loader is still on the ESP, and says what to do otherwise.
 for intact in 1 0; do
   new_esp
+  mkdir -p "$test_tmp/esp/EFI/limine"
+  touch "$test_tmp/esp/EFI/limine/limine_x64.efi"
   status=0
-  INTACT=$intact run 'state_set phase promoted; state_set final_step packages-started
-    live_root() { :; }; omarchy-pkg-present() { return 1; }; pacman() { ((INTACT)); }; restore_esp() { exit 3; }
-    revert' >/dev/null 2>&1 || status=$?
+  INTACT=$intact run 'state_set phase promoted; state_set final_step packages
+    live_root() { :; }; omarchy-pkg-present() { return 1; }; pacman() { ((INTACT)); }
+    limine_route() { echo 0004; }; boot_order() { echo 0004; }; restore_esp() { exit 3; }
+    revert' >/dev/null 2>"$test_tmp/err" || status=$?
   if ((intact)); then
-    ((status == 3)) || fail "revert goes ahead past packages-started with Limine whole" "exit=$status"
+    ((status == 3)) || fail "revert goes ahead past an earlier version's step with Limine whole" "exit=$status $(cat "$test_tmp/err")"
   else
-    ((status == 1)) && [[ $(run 'state_get final_step') == packages-started ]] || fail "revert refuses while Limine's files are missing" "exit=$status"
+    ((status == 1)) && [[ $(run 'state_get final_step') == packages ]] && grep -q "Reinstall Limine's packages" "$test_tmp/err" ||
+      fail "revert refuses while Limine's files are missing, and says what to do" "exit=$status $(cat "$test_tmp/err")"
   fi
 done
-pass "revert past an earlier version's packages-started needs Limine's packages with every file"
+pass "revert past an earlier version's retirement needs Limine's packages with every file, and says so"
+
+# Revert removes nothing of systemd-boot's until a Limine entry is in the boot
+# order, made and put there if it isn't; one the firmware won't take stops it.
+for routable in 1 0; do
+  new_esp
+  : >"$test_tmp/efi.log"
+  rm -rf "$test_tmp/efi.log".*
+  status=0
+  ROUTABLE=$routable PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_ORDER=0005,0002 EFI_ENTRIES="0002 0005 0009" \
+    run 'state_set phase promoted; state_set boot_order 0002; state_set loader_entry 0005; state_set loader_entry_created 1
+      live_root() { :; }; limine_route() { ((ROUTABLE)) && echo 0009; }; restore_esp() { exit 3; }
+      revert' >/dev/null 2>&1 || status=$?
+  if ((routable)); then
+    ((status == 3)) && grep -qx -- '--quiet --bootorder 0009,0002' "$test_tmp/efi.log" ||
+      fail "revert puts a Limine entry in the boot order before it removes anything" "exit=$status $(cat "$test_tmp/efi.log")"
+  else
+    ((status == 1)) && ! grep -q -- --delete-bootnum "$test_tmp/efi.log" || fail "without a Limine entry revert removes nothing" "$(cat "$test_tmp/efi.log")"
+  fi
+done
+pass "revert keeps a Limine entry in the boot order before systemd-boot's go"
+
+# After Limine restored a snapshot from before the switch, the root doesn't
+# mount the boot store: revert finds it on the root's btrfs when the ESP
+# names this machine's images, and leaves another machine's alone.
+for ns in "$machine" 89abcdef; do
+  new_esp
+  mkdir -p "$test_tmp/top/@omarchy-boot" "$test_tmp/esp/loader"
+  echo phase=promoted >"$test_tmp/top/@omarchy-boot/state"
+  echo "default omarchy-$ns-linux-omarchy-abc.efi" >"$test_tmp/esp/loader/loader.conf"
+  rm -f "$test_tmp/mounted"
+  run 'TOP=$1/top; mountpoint() { [[ $2 == "$TOP" ]]; }; root_device() { echo /dev/root; }
+    log=$1/mounted; mount() { echo "$*" >"$log"; }
+    mount_orphan_store'
+  if [[ $ns == "$machine" ]]; then
+    grep -q 'subvol=/@omarchy-boot /dev/root' "$test_tmp/mounted" || fail "revert mounts this machine's boot store" "$(cat "$test_tmp/mounted" 2>&1)"
+  else
+    [[ ! -e $test_tmp/mounted ]] || fail "another machine's boot store isn't taken"
+  fi
+done
+pass "revert finds the boot store after Limine restored a root from before the switch"

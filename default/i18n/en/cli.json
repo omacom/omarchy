@@ -540,6 +540,8 @@
   "boot.notice.limineChosen.title": "This machine started Limine",
   "boot.notice.limineChosen.body": "The firmware started Limine, the fallback, instead of systemd-boot. Go back to Limine for good, or report it.",
   "boot.notice.limineChosen.revert": "Go back to Limine",
+  "boot.notice.legacySwitch.title": "An earlier switch to systemd-boot is in progress",
+  "boot.notice.legacySwitch.body": "This version doesn't finish it. Run omarchy-boot-switch revert, then switch again.",
   "boot.notice.restored.title": "System snapshot %1 restored",
   "boot.notice.restored.body": "Old system available under \"Before restore\"",
   "boot.notice.restoreFailed.title": "The snapshot restore failed",

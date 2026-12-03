@@ -714,7 +714,7 @@ firmware_entry() {
     efibootmgr --quiet --create-only --disk "/dev/$(lsblk -no PKNAME "$esp_device")" --part "$(lsblk -no PARTN "$esp_device")" \
       --label "$label" --loader "$path" >/dev/null || return 1
     num=$(boot_entry_for "$path" "$active")
-    [[ -z $num ]] || state_set "$key" 1
+    [[ -z $num || -z $key ]] || state_set "$key" 1
   fi
   [[ -n $num ]] && echo "$num"
 }
@@ -742,7 +742,7 @@ limine_loader() {
 # a sure way back to Limine.
 limine_route() {
   local path
-  path=$(limine_loader) && firmware_entry Limine "$path" limine_route_created active
+  path=$(limine_loader) && firmware_entry Limine "$path" "" active
 }
 
 # The entry that started the boot staging ran in, when it is in the machine's
@@ -765,18 +765,6 @@ install_guard() {
     claim "$INITCPIO/$dir/omarchy-boot-guard"
     install -Dm644 "$BOOT_DEFAULTS/initcpio/$dir/omarchy-boot-guard" "$INITCPIO/$dir/omarchy-boot-guard"
   done
-}
-
-# A switch an earlier version staged has neither the guard nor the Limine menu
-# entry: both come, and systemd-boot's images are rebuilt with the guard,
-# before its promotion counts.
-adopt_legacy() {
-  [[ ! -f $INITCPIO/install/omarchy-boot-guard ]] || return 0
-  legacy_ledger
-  make_entries
-  add_limine_menu_entry
-  install_guard
-  omarchy-boot-rebuild --systemd-boot
 }
 
 # Limine's entry and Omarchy Boot's, found or made, before the images that
@@ -929,17 +917,29 @@ trial_fell_back() {
   notice "$key" "$unit"
 }
 
+# A switch an earlier version staged, without the guard that sends a restored
+# root back to Limine: this version doesn't promote it, only says to start over.
+legacy_switch() {
+  [[ $(phase) =~ ^(staged|trial|trial-failed|promoted)$ && ! -f $INITCPIO/install/omarchy-boot-guard ]]
+}
+
 confirm() {
   [[ -f $STORE/state ]] || return 0
   local loader_entry
   loader_entry=$(state_get loader_entry)
+  if legacy_switch; then
+    if [[ $(phase) == "trial" && -z $(state_get repair) ]] && started_from_switch; then
+      state_set repair "an earlier version's switch is in progress: run omarchy-boot-switch revert, then switch again"
+      notice legacySwitch
+    fi
+    return 0
+  fi
 
   case $(phase) in
   trial)
     # The boot that armed the trial is Limine's, not the trial.
     [[ $(boot_id) != "$(state_get armed_boot_id)" ]] || return 0
     if started_from_switch && omarchy-boot-sync verify >/dev/null; then
-      adopt_legacy || exit 1
       set_order "$(promoted_order "$loader_entry")" || exit 1
       state_set phase promoted
       state_set promoted "$(date +%s)"
@@ -949,7 +949,6 @@ confirm() {
     fi
     ;;
   promoted)
-    adopt_legacy || true
     # The firmware started Limine's own entry instead of Omarchy Boot: said
     # once, with revert offered. Limine picked from systemd-boot's menu, or a
     # snapshot booted from Limine's, was somebody's choice.
@@ -1111,20 +1110,40 @@ unwrite() {
   done <"$STORE/written"
 }
 
+# What an earlier version's interrupted retirement of Limine leaves to do.
+legacy_retirement() {
+  echo "An earlier version of the switch stopped while removing Limine (at $(state_get final_step)). Reinstall Limine's packages (sudo pacman -S omarchy-boot limine limine-mkinitcpio-hook limine-snapper-sync, which replaces omarchy-boot-systemd), then run omarchy-boot-switch revert."
+}
+
 # Limine's packages installed with every file they list, and omarchy-boot-systemd not.
 limine_intact() {
   ! omarchy-pkg-present omarchy-boot-systemd && pacman -Qkq limine limine-mkinitcpio-hook limine-snapper-sync >/dev/null 2>&1
 }
 
+# After Limine restored a snapshot from before the switch, the root's fstab
+# doesn't mount the boot store, but the store and the ESP still hold the
+# switch: the store is found on the root's btrfs, checked against this
+# machine's images on the ESP, and mounted for revert.
+mount_orphan_store() {
+  mountpoint -q "$STORE" && return 0
+  mkdir -p "$TOP" "$STORE"
+  mountpoint -q "$TOP" || mount -t btrfs -o subvolid=5 "$(root_device)" "$TOP" || return 0
+  if [[ -f $TOP/@omarchy-boot/state ]] && grep -q "^default omarchy-$(namespace)-" "$ESP/loader/loader.conf" 2>/dev/null; then
+    mount -t btrfs -o subvol=/@omarchy-boot "$(root_device)" "$STORE" || true
+  fi
+}
+
 revert() {
-  [[ -f $STORE/state ]] || die "No switch to revert."
-  [[ $(phase) != "active" ]] || die "Limine is gone from this machine, so there is nothing to go back to."
   # A snapshot's root has none of the switch's files to take back.
   live_root || die "Revert from the live system, not a snapshot."
-  # An earlier version of the switch recorded packages-started before pacman
-  # ran, and removed Limine's packages, then its files, after it.
-  if [[ $(state_get final_step) == "packages-started" ]] && limine_intact; then state_set final_step ""; fi
-  [[ -z $(state_get final_step) ]] || die "An earlier version of the switch began removing Limine, so there is no Limine to go back to."
+  [[ -f $STORE/state ]] || mount_orphan_store
+  [[ -f $STORE/state ]] || die "No switch to revert."
+  [[ $(phase) != "active" ]] || die "Limine is gone from this machine, so there is nothing to go back to."
+  # An earlier version removed Limine's packages, then its files, from the step
+  # it recorded on (packages-started before pacman ran): with Limine's packages
+  # back and its loader still on the ESP there is Limine to go back to.
+  if [[ -n $(state_get final_step) ]] && limine_intact && limine_loader >/dev/null; then state_set final_step ""; fi
+  [[ -z $(state_get final_step) ]] || die "$(legacy_retirement)"
 
   local entry route order file
   entry=$(state_get loader_entry) route=$(state_get limine_route) order=$(state_get boot_order)
@@ -1134,16 +1153,23 @@ revert() {
     delete_bootnext || die "The firmware kept the trial's BootNext; nothing was removed."
   fi
   if [[ -n $order ]]; then set_order "$order" || die "Nothing was removed."; fi
+  # Nothing of systemd-boot's goes until a Limine entry, active and starting
+  # Limine's loader on this ESP, is in the boot order: made if it isn't.
+  route=$(limine_route) || die "Limine has no boot entry the firmware will start, and none could be made. Nothing was removed."
+  order=$(boot_order)
+  if [[ ,$order, != *,$route,* ]]; then
+    set_order "$route${order:+,$order}" || die "Nothing was removed."
+  fi
   # An entry that was there before the switch belongs to another installation.
   if [[ -n $entry && -n $(state_get loader_entry_created) ]] && entry_starts "$entry" "$LOADER_PATH"; then
     delete_entry "$entry" || die "The firmware kept Omarchy Boot's entry."
   fi
-  if [[ -n $route && -n $(state_get limine_route_created) ]] && entry_starts "$route" "$(limine_loader)"; then
-    delete_entry "$route" || die "The firmware kept the entry made for Limine."
-  fi
 
   restore_esp
   unwrite
+  # The guard's record of a handoff to Limine, which nothing reads any more.
+  file=$EFIVARS/OmarchyBootGuard-0f6b5a8e-6a0b-4d55-9c5e-3a7f2b1c9d40
+  if [[ -e $file ]]; then chattr -i "$file" 2>/dev/null || true; rm -f "$file"; fi
   # Limine's FIND_BOOTLOADERS listed the systemd-boot that just went.
   if grep -qx '/+\{0,1\}Systemd-boot' "$ESP/limine.conf" 2>/dev/null; then
     limine-entry-tool --remove-entry "Systemd-boot" >/dev/null 2>&1 || true
@@ -1174,6 +1200,12 @@ status() {
     ;;
   *) echo "Boot loader: systemd-boot"$'\n'"Switch: $phase" ;;
   esac
+  if [[ -n $(state_get final_step) && $phase != "active" ]]; then
+    legacy_retirement
+  elif legacy_switch; then
+    echo "An earlier version's switch is in progress: run omarchy-boot-switch revert, then switch again."
+  fi
+  return 0
 }
 
 # --- main -------------------------------------------------------------------------

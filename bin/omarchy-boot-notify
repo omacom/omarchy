@@ -70,6 +70,7 @@ if [[ -n $notice_id && $(cat "$seen_file" 2>/dev/null) != "$notice_id" ]]; then
     actions=(--action "$(omarchy-i18n boot.notice.limineChosen.revert)" omarchy-launch-floating-terminal-with-presentation omarchy-boot-switch revert
       --action "$(omarchy-i18n boot.notice.backOnLimine.report)" omarchy-launch-floating-terminal-with-presentation omarchy-debug)
     ;;
+  legacySwitch) title=$(omarchy-i18n boot.notice.legacySwitch.title) body=$(omarchy-i18n boot.notice.legacySwitch.body) ;;
   restored) title=$(omarchy-i18n boot.notice.restored.title "$arg") body=$(omarchy-i18n boot.notice.restored.body) ;;
   restoreFailed) title=$(omarchy-i18n boot.notice.restoreFailed.title) body=$(omarchy-i18n boot.notice.restoreFailed.body "$arg") ;;
   esac
