@@ -3,6 +3,12 @@
 # omarchy:summary=Cycle to the next background for the current theme
 # omarchy:examples=omarchy theme bg next
 
+# --previous steps backwards instead; omarchy-theme-bg-prev passes it.
+STEP=1
+if [[ $1 == "--previous" ]]; then
+  STEP=-1
+fi
+
 THEME_NAME=$(cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null)
 THEME_BACKGROUNDS_PATH="$HOME/.local/state/omarchy/current/theme/backgrounds/"
 USER_BACKGROUNDS_PATH="$HOME/.config/omarchy/backgrounds/$THEME_NAME/"
@@ -36,13 +42,13 @@ else
     fi
   done
 
-  # Get next background (wrap around)
+  # Step to the neighbouring background (wrap around)
   if (( INDEX == -1 )); then
     # Use the first background when no match was found
     NEW_BACKGROUND="${BACKGROUNDS[0]}"
   else
-    NEXT_INDEX=$(((INDEX + 1) % TOTAL))
-    NEW_BACKGROUND="${BACKGROUNDS[$NEXT_INDEX]}"
+    NEW_INDEX=$(((INDEX + STEP + TOTAL) % TOTAL))
+    NEW_BACKGROUND="${BACKGROUNDS[$NEW_INDEX]}"
   fi
 
   omarchy-theme-bg-set "$NEW_BACKGROUND"
