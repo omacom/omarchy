@@ -2,10 +2,15 @@ echo "Restore wired Xbox controller support alongside xpadneo"
 
 legacy_blacklist=/etc/modprobe.d/blacklist-xpad.conf
 
-# hid-tmff2 suggests this same file for Thrustmaster wheels, so only where Xbox support was installed, DKMS or prebuilt.
-if [[ -e $legacy_blacklist ]] && { omarchy-pkg-present xpadneo-dkms || omarchy-pkg-present xpadneo; }; then
-  # Read as root: the installer's sudo tee could leave it unreadable, which must fail here rather than pass as someone else's file.
-  contents=$(sudo cat -- "$legacy_blacklist")
+# hid-tmff2 suggests this same file for Thrustmaster wheels, so only where the Xbox installer ran: its packages or its modules-load file.
+if [[ -f $legacy_blacklist ]] &&
+  { [[ -e /etc/modules-load.d/xpadneo.conf ]] || omarchy-pkg-present xpadneo-dkms || omarchy-pkg-present xpadneo; }; then
+  # The installer's sudo tee could leave it unreadable; a failed read must stop here rather than pass as someone else's file.
+  if [[ -r $legacy_blacklist ]]; then
+    contents=$(<"$legacy_blacklist")
+  else
+    contents=$(sudo cat -- "$legacy_blacklist")
+  fi
 
   if [[ $contents == "blacklist xpad" ]]; then
     sudo rm -f -- "$legacy_blacklist"
