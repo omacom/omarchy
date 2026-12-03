@@ -4,6 +4,11 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+if (( EUID == 0 )); then
+  skip "omarchy-pkg-quarantine-legacy-cursor ignores OMARCHY_CURSOR_QUARANTINE_ROOT as root"
+  exit 0
+fi
+
 script="$ROOT/bin/omarchy-pkg-quarantine-legacy-cursor"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
