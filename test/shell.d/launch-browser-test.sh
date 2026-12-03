@@ -376,3 +376,14 @@ HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PREWARM="$prewar
   bash "$ROOT/bin/omarchy-launch-browser-prewarm"
 [[ ! -e $prewarm_log ]] || fail "a wrapper standing in for the browser is not kept running" "$(cat "$prewarm_log")"
 pass "only the browser itself, not a wrapper in its place, is kept running hidden"
+
+HOME="$test_home" "$ROOT/bin/omarchy-toggle" browser-prewarm-off on
+cat >"$mock_bin/omarchy-cmd-default-browser" <<'SH'
+#!/bin/bash
+printf 'chromium.desktop\n' | tee "$OMARCHY_TEST_PREWARM"
+SH
+chmod +x "$mock_bin/omarchy-cmd-default-browser"
+HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PREWARM="$prewarm_log" \
+  bash "$ROOT/bin/omarchy-launch-browser-prewarm"
+[[ ! -e $prewarm_log ]] || fail "the login prewarmer skips browser launch setup when disabled"
+pass "the login prewarmer skips browser launch setup when disabled"

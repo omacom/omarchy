@@ -145,7 +145,9 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
 
   # A hidden browser would otherwise run the version it started with until logout.
   # Optional too: a browser slow to close must not skip boot verification.
-  omarchy-restart-browser --quiet || true
+  if ! omarchy-toggle-enabled browser-prewarm-off; then
+    omarchy-restart-browser --quiet || true
+  fi
 
   # The last sudo-capable step: the boot files every package step left, AUR
   # packages' initramfs rebuilds included, must be shown to boot the updated

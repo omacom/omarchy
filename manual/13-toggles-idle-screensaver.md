@@ -38,6 +38,12 @@ omarchy-toggle-enabled screensaver-off && echo "screensaver is off"
 
 The flags are named for the off state — `screensaver-off`, `suspend-off`, `bar-off` — so their presence means the feature is disabled.
 
+### Browser prewarming
+
+Omarchy can start the default Chromium-based browser in the background at login so the first window opens faster. To keep the profile available for a launcher that needs its own startup options, turn off _Setup > Defaults > Browser > Prewarm Browser at Login_. From the terminal, run `omarchy toggle browser-prewarm-off on`. Run `omarchy toggle browser-prewarm-off off` to restore prewarming.
+
+Changing the preference leaves the current browser session running. Quit the browser from its menu or log out to release a profile that prewarming already opened.
+
 ### Indicators in the bar
 
 When a mode is on, you get a small glyph in the middle of the top bar next to the clock. That's the indicators widget, and it carries screen recording, pending reminders, night light, do not disturb, and stay awake, plus warnings while passwordless sudo is on or someone is connected to a remote session.

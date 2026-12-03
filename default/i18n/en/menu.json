@@ -568,6 +568,9 @@
   "setup.default.browser.ladybird": {
     "label": "Ladybird"
   },
+  "setup.default.browser.prewarm": {
+    "label": "Prewarm Browser at Login"
+  },
   "setup.default.dictation": {
     "label": "Dictation",
     "title": "Default Dictation"

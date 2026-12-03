@@ -5,6 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 source "$SHELL_TEST_DIR/fixtures/sudo-boundary-test.sh"
 copy_boundary_file bin/omarchy-update
+copy_boundary_file bin/omarchy-toggle-enabled
 test_tmp="$boundary_tmp"
 sed -i "s#/tmp/omarchy-update\.log#$test_tmp/update.log#" "$SUDO_TEST_ROOT/bin/omarchy-update"
 stub_bin="$SUDO_TEST_ROOT/bin"
@@ -112,6 +113,14 @@ run_update -y || fail "an update where everything works reports a failure"
 diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
   fail "an update where everything works does not run every step in order" "$(cat "$test_tmp/order")"
 pass "an update where every step works runs all of them, in order"
+
+HOME="$SUDO_TEST_HOME" "$ROOT/bin/omarchy-toggle" browser-prewarm-off on
+run_update -y || fail "an update with prewarming disabled reports a failure"
+if grep -q '^omarchy-restart-browser ' "$test_tmp/steps"; then
+  fail "an update leaves browsers alone when prewarming is disabled"
+fi
+pass "an update leaves browsers alone when prewarming is disabled"
+HOME="$SUDO_TEST_HOME" "$ROOT/bin/omarchy-toggle" browser-prewarm-off off
 [[ $(cat "$test_tmp/steps.orphan-args") == "-y" ]] || fail "an unattended update approves orphan removal"
 pass "an unattended update approves orphan removal"
 [[ $(cat "$test_tmp/steps.shell-args") == "-q omarchy.system-update clear" ]] ||
