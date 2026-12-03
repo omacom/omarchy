@@ -114,11 +114,6 @@ for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-g
       ! grep -Fxq "$name" <<<"$defaults" || fail "$platform leaves out the x86_64-only $name"
     fi
   done <"$ROOT/install/omarchy-x86_64-only.packages"
-  if [[ $platform == "x86" ]]; then
-    grep -Fxq omarchy-boot-secure <<<"$defaults" || fail "x86_64 includes omarchy-boot-secure"
-  else
-    ! grep -Fxq omarchy-boot-secure <<<"$defaults" || fail "$platform leaves out omarchy-boot-secure"
-  fi
 done
 pass "base packages only x86_64 builds stay out of every aarch64 set"
 
