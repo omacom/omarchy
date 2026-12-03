@@ -341,7 +341,7 @@ function isVisible(items, itemOrder, whenResults, entry, depth) {
   // loads its rows once it opens, so its child list is empty until then.
   if (entry.kind === "link") {
     var linked = item(items, target)
-    if (linked && linked.provider) return true
+    if (linked && linked.provider && isVisible(items, itemOrder, whenResults, linked)) return true
   }
 
   var guard = depth || 0

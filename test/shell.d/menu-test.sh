@@ -126,7 +126,7 @@ const visibilityItems = {
   nested: menu.normalizeItem('nested', { label: 'Nested' }),
   branch: menu.normalizeItem('nested.branch', { label: 'Branch' }),
   leaf: menu.normalizeItem('nested.branch.leaf', { label: 'Leaf', when: 'has-leaf', action: 'run-leaf' }),
-  dynamic: menu.normalizeItem('dynamic', { label: 'Dynamic', provider: 'items' })
+  dynamic: menu.normalizeItem('dynamic', { label: 'Dynamic', provider: 'items', when: 'has-dynamic' })
 }
 const visibilityOrder = Object.keys(visibilityItems)
 assert(!menu.isVisible(visibilityItems, visibilityOrder, { 'hardware.laptop': false }, visibilityItems.hardware), 'menu hides a submenu with no visible children')
@@ -138,6 +138,7 @@ const guardedDynamicJump = menu.normalizeItem('guarded.jump', { label: 'Jump', t
 const jumpItems = { ...visibilityItems, 'dynamic.jump': dynamicJump, 'guarded.jump': guardedDynamicJump }
 const jumpOrder = visibilityOrder.concat(['dynamic.jump', 'guarded.jump'])
 assert(menu.isVisible(jumpItems, jumpOrder, {}, dynamicJump), 'menu keeps a link to a provider-backed submenu visible')
+assert(!menu.isVisible(jumpItems, jumpOrder, { dynamic: false }, dynamicJump), 'an unloaded provider does not make a link to a hidden submenu visible')
 assert(!menu.isVisible(jumpItems, jumpOrder, { 'guarded.jump': false }, guardedDynamicJump), 'menu hides a link to a provider-backed submenu its when guard hid')
 
 // `disabled:` is the softer guard: the row stays listed and only loses the
