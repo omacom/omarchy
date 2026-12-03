@@ -129,6 +129,21 @@ boot_order() {
   efibootmgr | sed -n 's/^BootOrder: //p'
 }
 
+# Set the BootOrder, dropping numbers with no Boot#### entry: some firmwares keep
+# such dangling numbers in their own order, and efibootmgr refuses an order
+# that names one.
+set_boot_order() {
+  local order
+  order=$(efibootmgr | awk -v want="$1" '
+    /^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]/ { have[toupper(substr($0, 5, 4))] = 1 }
+    END {
+      n = split(want, w, ",")
+      for (i = 1; i <= n; i++) if (have[toupper(w[i])]) out = out (out == "" ? "" : ",") w[i]
+      print out
+    }')
+  [[ -n $order ]] && efibootmgr --quiet --bootorder "$order"
+}
+
 esp_partuuid() {
   local source partuuid
   source=$(findmnt -n -o SOURCE --mountpoint "$ESP") || return 1
@@ -531,7 +546,7 @@ register_trial() {
   order=$(state_get boot_order)
   if [[ -n $order ]]; then
     order=$(tr ',' '\n' <<<"$order" | awk -v n="$num" 'length($0) && ($0 "" != n "")' | paste -sd, -)
-    efibootmgr --quiet --bootorder "${order:+$order,}$num"
+    set_boot_order "${order:+$order,}$num"
   fi
   efibootmgr --quiet --bootnext "$num"
 }
@@ -579,7 +594,7 @@ boot_id() {
 
 # The "Omarchy Boot" entry first, the machine's other entries after it in their order.
 loader_first() {
-  efibootmgr --quiet --bootorder "$1$(boot_order | tr ',' '\n' | grep -vx "$1" | sed 's/^/,/' | tr -d '\n')"
+  set_boot_order "$1$(boot_order | tr ',' '\n' | grep -vx "$1" | sed 's/^/,/' | tr -d '\n')"
 }
 
 # Rebuild an imported generic no-KMS initramfs in the background after the first
@@ -637,7 +652,7 @@ confirm() {
       loader_first "$loader_entry"
       notice finishInterrupted
     elif ! started_by_systemd_boot; then
-      efibootmgr --quiet --bootorder "$(state_get boot_order)"
+      set_boot_order "$(state_get boot_order)"
       state_set phase trial-failed
       notice firmwareKeptLimine
     fi
@@ -850,7 +865,7 @@ install_fresh() {
 
   if ((register)); then
     num=$(loader_entry) || die "The firmware refused a boot entry for systemd-boot."
-    efibootmgr --quiet --bootorder "$num$(boot_order | tr ',' '\n' | grep -vx "$num" | sed 's/^/,/' | tr -d '\n')"
+    set_boot_order "$num$(boot_order | tr ',' '\n' | grep -vx "$num" | sed 's/^/,/' | tr -d '\n')"
     state_set loader_entry "$num"
   fi
   state_set phase active
@@ -883,7 +898,7 @@ revert() {
   if [[ -n $entry && -n $(state_get loader_entry_created) ]]; then
     efibootmgr --quiet --delete-bootnum --bootnum "$entry" 2>/dev/null || true
   fi
-  [[ -n $order ]] && efibootmgr --quiet --bootorder "$order" || true
+  [[ -n $order ]] && set_boot_order "$order" || true
 
   restore_esp
   rm -f "${PACMAN_HOOKS_DIR:-/etc/pacman.d/hooks}/95-omarchy-boot-trial.hook"
