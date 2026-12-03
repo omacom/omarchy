@@ -39,10 +39,19 @@ AUTO="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/icons-auto"
 
 shopt -s nullglob
 
-# With `omarchy toggle icons-auto` on, the apps the set leaves out get a
-# template made from their own icon first (omarchy-icons-auto), outside the
-# lock as it may read and redraw a few logos.
-omarchy-icons-auto --no-draw
+# With `omarchy toggle icons-auto` on, the apps the set leaves out have a
+# template made from their own icon (omarchy-icons-auto). A theme switch only
+# recolors them, so they are made again here only when the toggle or the set
+# changed since they were last made, outside the lock as that reads logos. New
+# apps are the shell's to notice.
+auto_for=off
+if omarchy-toggle-enabled icons-auto; then
+  auto_for=$(omarchy-icons-current --id)
+  [[ $auto_for == "original" ]] && auto_for=off
+fi
+if [[ $(cat "$AUTO/made-for" 2>/dev/null || echo off) != "$auto_for" ]]; then
+  omarchy-icons-auto --no-draw
+fi
 
 # Quick switches can start runs that overlap. One at a time, and the set and
 # theme are read once the lock is held, so the last one to run draws what is

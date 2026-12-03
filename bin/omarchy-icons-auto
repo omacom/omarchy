@@ -46,6 +46,15 @@ restore() {
   fi
 }
 
+# What the templates were last made for, the set or off, so a theme switch
+# that changes neither can skip this (omarchy-theme-set-icons).
+made_for() {
+  local tmp
+  tmp=$(mktemp "$AUTO/.made-for.XXXXXX") || return
+  printf '%s\n' "$1" >"$tmp"
+  mv -f "$tmp" "$AUTO/made-for"
+}
+
 # Whether an icon of this name comes with a package, outside the user's dir.
 packaged() {
   local file
@@ -58,13 +67,14 @@ packaged() {
 SET=$(omarchy-icons-current --id)
 if ! omarchy-toggle-enabled icons-auto || [[ $SET == "original" ]]; then
   # Off, the apps' own icons moved aside go back.
-  if [[ -d $ORIGINALS ]]; then
+  if [[ -d $AUTO ]]; then
     exec 8>"$AUTO/.lock"
     flock 8
     for original in "$ORIGINALS"/*.svg; do
       name=${original##*/}
       restore "${name%.svg}"
     done
+    made_for off
   fi
   exit 0
 fi
@@ -157,6 +167,7 @@ for original in "$ORIGINALS"/*.svg; do
   [[ -n ${wanted[$name]:-} ]] || restore "$name"
 done
 
+made_for "$SET"
 exec 8>&-
 
 if [[ $DRAW == "true" && $changed == "true" ]]; then
