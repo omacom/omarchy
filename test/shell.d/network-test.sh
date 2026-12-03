@@ -917,7 +917,7 @@ pass "ethernet CLI static, validation, dhcp, and forget work cleanly"
 
 # The status command reads a temporary DNS configuration and takes no action.
 dns_fixture=$(mktemp -d)
-trap 'rm -rf "$dns_fixture"' EXIT
+trap 'rm -rf "$tmpdir" "$cli_tmp" "$dns_fixture"' EXIT
 sed -e "s|/etc/NetworkManager/conf.d/20-omarchy-dns.conf|$dns_fixture/networkmanager.conf|g" \
   -e "s|/etc/systemd/resolved.conf|$dns_fixture/resolved.conf|g" \
   "$ROOT/bin/omarchy-dns" >"$dns_fixture/omarchy-dns"
@@ -938,5 +938,13 @@ printf '[Resolve]\nDNS=192.0.2.53#dns.google.example\n' >"$dns_fixture/resolved.
 assert_dns_provider Custom "a custom DNS-over-TLS server name with a preset prefix stays custom"
 printf '[Resolve]\nDNS=192.0.2.53#dns.google\n' >"$dns_fixture/resolved.conf"
 assert_dns_provider Google "a full DNS-over-TLS server name identifies its provider"
-printf '[Resolve]\nDNS=dns+tls://[2606:4700:4700::1111]\n' >"$dns_fixture/resolved.conf"
-assert_dns_provider Cloudflare "a preset IPv6 endpoint is recognized in DNS URI syntax"
+printf '[Resolve]\nDNS=1.1.1.1:53\n' >"$dns_fixture/resolved.conf"
+assert_dns_provider Cloudflare "an IPv4 address with a port identifies its provider"
+printf '[Resolve]\nDNS=2606:4700:4700::1111%%2\n' >"$dns_fixture/resolved.conf"
+assert_dns_provider Cloudflare "an IPv6 address with an interface index identifies its provider"
+printf '[Resolve]\nDNS=2606:4700:4700::1111:53\n' >"$dns_fixture/resolved.conf"
+assert_dns_provider Custom "the last segment of an unbracketed IPv6 address stays part of the address"
+printf '[global-dns-domain-*]\nservers=dns+udp://8.8.8.8:53\n' >"$dns_fixture/networkmanager.conf"
+assert_dns_provider Google "an IPv4 DNS URI with a port identifies its provider"
+printf '[global-dns-domain-*]\nservers=dns+tls://[2606:4700:4700::1111]:853\n' >"$dns_fixture/networkmanager.conf"
+assert_dns_provider Cloudflare "a bracketed IPv6 DNS URI with a port identifies its provider"
