@@ -3,10 +3,11 @@
 -- Hyprland stays whole (hyprctl, keybindings, real windows, screenshots), but
 -- without animations, blur or shadows, and without Xwayland: browsers,
 -- Omarchy's apps and agents' tools are all Wayland. At start it shows its
--- background, the logo with TINY beneath it (tiny.pam, made with ImageMagick
--- from the Omarchy font's logo glyph), a status bar (omarchy-tiny-status:
--- workspaces, clock and battery) and a terminal, plus queued next-boot work
--- and drives that unlock with their keyfile; user start-ups stay off.
+-- background, the logo with TINY beneath it in the theme's colors
+-- (omarchy-theme-set-tiny, from tiny.pam, made with ImageMagick from the
+-- Omarchy font's logo glyph), a status bar (omarchy-tiny-status: workspaces,
+-- clock and battery) and a terminal, plus queued next-boot work and drives
+-- that unlock with their keyfile; user start-ups stay off.
 
 local M = {}
 
@@ -31,12 +32,11 @@ if o.tiny() then
     },
   })
 
-  local image = require("default.hypr.paths").omarchy_path .. "/default/hypr/tiny.pam"
   hl.on("hyprland.start", function()
     hl.exec_cmd("dbus-update-activation-environment --systemd --all")
     hl.exec_cmd("omarchy-provision-next-boot")
     hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
-    hl.exec_cmd(o.launch("omarchy-tiny-background " .. o.shell_quote(image)))
+    hl.exec_cmd("omarchy-theme-set-tiny")
     hl.exec_cmd(o.launch("omarchy-tiny-status"))
     hl.exec_cmd("omarchy-launch-terminal")
   end)
