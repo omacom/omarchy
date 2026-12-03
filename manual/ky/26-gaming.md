@@ -1,10 +1,10 @@
 # Оюндар
 
-Omarchy жөн гана _пРоДуКтИвДүҮлҮк_ үчүн эмес, ал көңүл ачуу үчүн да, ал эми оюндан өткөн кызыктуу эмне бар? Omarchy оюн ойноонун бүтүндөй топтому менен келет — нативдүү жана ретро оюндар үчүн Steam жана RetroArch, Steam'ден тышкаркы дүкөндөр үчүн Battle.net, Lutris жана Heroic, PC'ден агым үчүн Moonlight, булут үчүн Xbox Cloud Gaming + NVIDIA GeForce NOW, ошондой эле эч качан эскирбеген Minecraft.
+Omarchy жөн гана _пРоДуКтИвДүҮлҮк_ үчүн эмес, ал көңүл ачуу үчүн да, ал эми оюндан өткөн кызыктуу эмне бар? Omarchy оюн ойноонун бүтүндөй топтому менен келет — нативдүү жана ретро оюндар үчүн Steam жана RetroArch, Steam'ден тышкаркы дүкөндөр үчүн Epic Games Launcher, Battle.net, Lutris жана Heroic, PC'ден агым үчүн Moonlight, булут үчүн Xbox Cloud Gaming + NVIDIA GeForce NOW, ошондой эле эч качан эскирбеген Minecraft.
 
 Valve'дын [Proton шайкештик катмары](https://en.wikipedia.org/wiki/Proton_(software)) боюнча укмуштуудай эмгегинин аркасында, азыр Linux'та ондогон миңдеген заманбап оюндарды ойносо болот. Баса, [Steam Deck](https://store.steampowered.com/steamdeck/) чындыгында Arch менен иштээрин билчү белеңиз!
 
-Бардык оюн орнотуучулары Omarchy менюсундагы (`Super + Space`) _Орнотуу > Оюндар_ бөлүмүндө жайгашкан. Эгер кайсы бирин артка кайтаргыңыз келсе, _Алып салуу > Оюндар_ колдонуңуз. Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris жана Heroic x86 машиналарында гана сунушталат.
+Бардык оюн орнотуучулары Omarchy менюсундагы (`Super + Space`) _Орнотуу > Оюндар_ бөлүмүндө жайгашкан. Эгер кайсы бирин артка кайтаргыңыз келсе, _Алып салуу > Оюндар_ колдонуңуз. Epic Games, Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris жана Heroic x86 машиналарында гана сунушталат.
 
 ## Steam
 
@@ -15,6 +15,10 @@ Valve'дын [Proton шайкештик катмары](https://en.wikipedia.org
 Steam ишке кириши үчүн 10-20 секунд кетиши мүмкүн экенин жана анын жүктөлүп жатканын эч кандай көрүнүктүү белги менен билдирбей турганын эске алыңыз.
 
  ![gaming-steam](images/gaming-steam.webp)
+
+## Epic Games
+
+[Epic Games Launcher](https://launcher.epicgames.com/) орнотуу үчүн Omarchy менюсунан (`Super + Space`) _Орнотуу > Оюндар > Epic Games_ тандаңыз. Бул Epic'тин өзүнүн нативдүү Linux лаунчери, азырынча алдын ала көрүү баскычында, жана Windows оюнуна биринчи жолу керек болгондо Proton'ду өзү жөндөйт. Fortnite сыяктуу анти-читке таянган оюндар азырынча Linux'та иштебейт.
 
 ## RetroArch
 
@@ -78,8 +82,8 @@ Bluetooth Xbox контроллерлерин колдоону орнотуу ү
 
 Орнотуу бир аз ыңгайсыз жана кээде эч нерсе болбой жаткандай көрүнөт — жөн гана сабыр кылыңыз, ал фондо иштеп жатат.
 
-## Heroic Launcher (Epic Games)
+## Heroic Launcher
 
-[Heroic Launcher](https://heroicgameslauncher.com/) орнотуу үчүн Omarchy менюсунан (`Super + Space`) _Орнотуу > Оюндар > Heroic (Epic Games)_ тандаңыз. Heroic анти-читке таянбаган OddSparks сыяктуу Epic Games оюндарын, ошондой эле GOG жана Amazon Prime Gaming оюндарын иштетүүгө мүмкүндүк берет. Тилекке каршы, бул Fortnite да, Rocket League да жок дегенди билдирет — Тим Суини Linux'ка келмейинче, мындан жакыныраак жол жок.
+[Heroic Launcher](https://heroicgameslauncher.com/) орнотуу үчүн Omarchy менюсунан (`Super + Space`) _Орнотуу > Оюндар > Heroic Launcher_ тандаңыз. Heroic — GOG жана Amazon Prime Gaming оюндары үчүн ачык булактуу лаунчер, ал Epic Games китепканаңызды да иштете алат.
 
 Lutris сыяктуу эле, оюндарды орнотуп жатканда ал жай жана ыңгайсыз сезилиши мүмкүн. Ага убакыт бериңиз.

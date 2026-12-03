@@ -54,6 +54,10 @@
     "label": "BIOS ичине кайра жүктөө",
     "description": "UEFI микропрограммасынын жөндөөлөрүнө кайра жүктөө"
   },
+  "system.tiny": {
+    "label": "Tiny режиминде кайра жүктөө",
+    "description": "Терминалы бар жалгыз Hyprland, эс тутум аз болгондо же кайра кирүүнүн жолу катары. Уйку режиминде эч нерсе кулпуланбайт. omarchy system reboot tiny off чейин"
+  },
   "system.shutdown": {
     "label": "Өчүрүү"
   },
@@ -242,6 +246,18 @@
   },
   "appearance.dock": {
     "label": "Док"
+  },
+  "appearance.dock.background": {
+    "label": "Доктун фону"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Автоматтык док"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Тунук док"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Айнектей док"
   },
   "appearance.dock.position": {
     "label": "Доктун жайгашуусу"
@@ -463,6 +479,16 @@
   "setup.region.timezone": {
     "label": "Убакыт алкагы"
   },
+  "setup.region.edition": {
+    "label": "Чыгарылыш",
+    "description": "Кытай же глобалдык тиркемелер, баскыч айкалыштары жана күзгүлөр"
+  },
+  "setup.region.edition.global": {
+    "label": "Глобалдык"
+  },
+  "setup.region.edition.cn": {
+    "label": "Кытай"
+  },
   "setup.network": {
     "label": "Тармак"
   },
@@ -561,7 +587,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -683,6 +709,9 @@
   "install.style.font.iosevka": {
     "label": "Iosevka"
   },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
   "install.gaming": {
     "label": "Оюндар"
   },
@@ -768,7 +797,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -800,6 +829,9 @@
   "install.gaming.steam": {
     "label": "Steam"
   },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
   "install.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -828,7 +860,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch оюн иштеткичи"
@@ -1007,6 +1039,9 @@
   "remove.gaming.steam": {
     "label": "Steam"
   },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
   "remove.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -1032,7 +1067,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.gaming.vibes": {
     "label": "Game Vibes оюну"
@@ -1106,6 +1141,10 @@
   "update.omarchy": {
     "label": "Omarchy"
   },
+  "update.bootloader": {
+    "label": "Коопсуз жүктөгүч",
+    "description": "Secure Boot үчүн systemd-boot'ко өтүү"
+  },
   "update.channel": {
     "label": "Канал"
   },
@@ -1153,6 +1192,9 @@
   },
   "update.channel.dev": {
     "label": "Dev"
+  },
+  "update.process.browser": {
+    "label": "Браузер"
   },
   "update.process.hyprsunset": {
     "label": "Hyprsunset"

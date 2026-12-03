@@ -36,7 +36,7 @@ Apple Silicon чиптүү каалаган Mac компьютеринде, ан
 brew install omacom/mac/omarchy
 ```
 
-Же Omarchy Installer программасынын эң жаңы версиясын анын [релиздер барагынан](https://github.com/omacom/omarchy-mac-installer/releases) жүктөп алып, ачыңыз.
+Же Omarchy Installer программасын [omarchy.org](https://omarchy.org/#install) сайтынан жүктөп алып, ачыңыз.
 
 Орноткуч Mac компьютериңизди текшерет, планды көрсөтөт жана macOS бөлүмүн кичирейтип, Omarchy үчүн орун бошотот. macOS дискте калат, USB түзмөгүнүн кереги жок. Биринчи этап бүткөндөн кийин ал сизге жөндөөнү macOS Recovery режиминде аягына чыгарууну кадам-кадамы менен көрсөтөт: компьютерди өчүрүңүз, "Loading startup options" жазуусу чыкканча кубат баскычын басып кармап туруңуз, Omarchy тандап, кадамдарды аткарыңыз.
 
