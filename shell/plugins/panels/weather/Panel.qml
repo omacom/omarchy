@@ -92,6 +92,7 @@ Panel {
     forecastRetries = 0
     dailyForecastRetries = 0
     openMeteoCurrentResolved = false
+    heldWttrCurrent = null
     forecastProc.running = false
     dailyForecastProc.running = false
     Qt.callLater(refresh)
@@ -132,6 +133,8 @@ Panel {
   property string label: ""
   property var current: null
   property bool openMeteoCurrentResolved: false
+  // The latest wttr.in reading an Open-Meteo one held back.
+  property var heldWttrCurrent: null
 
   readonly property bool hasConfiguredCoordinates: !isNaN(parseFloat(String(configuredLocationState.latitude))) && !isNaN(parseFloat(String(configuredLocationState.longitude)))
   readonly property bool hasCoordinates: !isNaN(parseFloat(String(locationState.latitude))) && !isNaN(parseFloat(String(locationState.longitude)))
@@ -374,10 +377,14 @@ Panel {
 
   function applyCurrentReading(source, condition) {
     var icon = Model.barIconAfterResponse(source, condition, openMeteoCurrentResolved)
-    if (!icon) return
+    if (!icon) {
+      if (source === "wttr" && openMeteoCurrentResolved) heldWttrCurrent = condition
+      return
+    }
     current = condition
     label = icon
     openMeteoCurrentResolved = source === "open-meteo"
+    heldWttrCurrent = null
   }
 
   function startForecast() {
@@ -438,7 +445,7 @@ Panel {
 
   // Retry dropped primary responses to keep resolved conditions current. Once
   // the retries run out, wttr.in's readings take over again so they don't
-  // freeze on the last Open-Meteo one.
+  // freeze on the last Open-Meteo one, starting with one that arrived after it.
   function scheduleDailyForecastRetry() {
     if (dailyForecastRetries >= 3) {
       releaseOpenMeteoCurrent()
@@ -451,8 +458,9 @@ Panel {
   function releaseOpenMeteoCurrent() {
     if (!openMeteoCurrentResolved) return
     openMeteoCurrentResolved = false
-    if (report && reportQuery === locationQuery)
-      applyCurrentReading("wttr", report.current_condition && report.current_condition[0])
+    var held = heldWttrCurrent
+    heldWttrCurrent = null
+    if (held) applyCurrentReading("wttr", held)
   }
 
   Timer {
