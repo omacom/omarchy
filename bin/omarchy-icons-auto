@@ -96,7 +96,7 @@ icon_entries() {
   done
   unset IFS
   (( ${#dirs[@]} > 0 )) || return
-  find "${dirs[@]}" -name '*.desktop' -type f -print0 2>/dev/null |
+  find "${dirs[@]}" -name '*.desktop' -xtype f -print0 2>/dev/null |
     xargs -0 -r awk '
       FNR == 1 { if (icon != "" && !hidden) print icon; icon = ""; hidden = 0; section = "" }
       /^\[/ { section = $0; next }

@@ -371,6 +371,14 @@ path_icon="omarchy-path$(sed -E 's/[^A-Za-z0-9]+/-/g; s/-$//' <<<"$test_tmp/own-
 rm "$appdata/applications/file-icon.desktop"
 auto icons-auto
 [[ ! -e $state/icons/$path_icon.svg ]] || fail "the drawing of an app's icon file goes with the app"
+
+# A desktop entry installed as a link to the app's own, as LibreOffice's are.
+printf '[Desktop Entry]\nName=Linked\nIcon=%s\n' "$test_tmp/own-icon.svg" >"$test_tmp/linked.desktop"
+ln -s "$test_tmp/linked.desktop" "$appdata/applications/linked.desktop"
+auto icons-auto
+[[ -e $state/icons/$path_icon.svg ]] || fail "an app whose desktop entry is a link is drawn too"
+rm "$appdata/applications/linked.desktop"
+auto icons-auto
 [[ $(readlink "$apps/omarchy-test-own.svg") == "$state/icons/omarchy-test-own.svg" ]] || fail "an app that installed its only icon in the user's dir is drawn too"
 auto icons-set Original
 [[ ! -e $logo && ! -L $apps/omarchy-test-logo.svg ]] || fail "the Original set shows the app's own icon"
