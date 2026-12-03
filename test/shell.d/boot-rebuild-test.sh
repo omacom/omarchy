@@ -115,6 +115,27 @@ rebuild --pacman-install <<<"usr/lib/modules/6.1.0/vmlinuz" || fail "the pacman 
 [[ $(<"$test_tmp/calls") == sync ]] || fail "a removed kernel only syncs the images" "$(cat "$test_tmp/calls")"
 pass "a transaction that only removed a kernel syncs the images"
 
+# Removing one kernel beside another that stays: a module tree left behind
+# (kernel-modules-hook keeps the running one) still names it, nothing builds,
+# and the sync drops its live entry all the same.
+mkdir -p "$test_tmp/modules/6.6.6"
+echo linux-gone >"$test_tmp/modules/6.6.6/pkgbase"
+printf 'k\n' >"$test_tmp/modules/6.6.6/vmlinuz"
+rebuild --pacman-install <<<"usr/lib/modules/6.6.6/vmlinuz" || fail "the pacman rebuild runs after removing one kernel of two" "$(cat "$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == sync ]] || fail "a kernel that is no longer installed still has its entries dropped" "$(cat "$test_tmp/calls")"
+rm -r "$test_tmp/modules/6.6.6"
+pass "removing a kernel beside one that stays drops its entries"
+
+# A switch from Limine builds systemd-boot's images alone: Limine replaces its
+# live image in place, which a cut during staging must not reach.
+printf '#!/bin/bash\nprintf "limine\\nsystemd-boot\\n"\n' >"$test_tmp/bin/omarchy-boot-backend"
+printf '#!/bin/bash\necho "limine-mkinitcpio $*" >>"$CALLS"\n' >"$test_tmp/bin/limine-mkinitcpio"
+chmod +x "$test_tmp/bin/limine-mkinitcpio"
+rebuild --systemd-boot || fail "a systemd-boot rebuild runs" "$(cat "$test_tmp/out")"
+! grep -q limine-mkinitcpio "$test_tmp/calls" && grep -qx sync "$test_tmp/calls" || fail "only systemd-boot's images are built" "$(cat "$test_tmp/calls")"
+printf '#!/bin/bash\necho systemd-boot\n' >"$test_tmp/bin/omarchy-boot-backend"
+pass "--systemd-boot builds systemd-boot's images alone"
+
 # While a switch keeps Limine as the fallback, systemd-boot's images carry the
 # hook that sends a root they weren't built for back to Limine.
 touch "$test_tmp/guard"
