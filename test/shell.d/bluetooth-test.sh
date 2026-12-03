@@ -4,28 +4,45 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-# The agent accepts a pairing only for a device omarchy-bluetooth is pairing.
+# The agent accepts a pairing only for a device an `omarchy bluetooth pair`
+# still running is pairing, and a service only from a paired device.
 python3 - "$ROOT/bin/omarchy-bluetooth-agent" <<'PY'
-import ast, glob, os, sys, tempfile, time
+import ast, os, sys, tempfile, time
 path = sys.argv[1]
 tree = ast.parse(open(path, encoding="utf-8").read())
-keep = {"consent_dir", "consented"}
-mod = ast.Module([node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in keep], [])
-ns = {"glob": glob, "os": os, "time": time}
-exec(compile(mod, path, "exec"), ns)
+keep = {"consent_dir", "consented", "accepts", "PAIRING_METHODS"}
+body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in keep)
+        or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") in keep for t in n.targets))]
+ns = {"os": os, "time": time}
+exec(compile(ast.Module(body, []), path, "exec"), ns)
+consented, accepts = ns["consented"], ns["accepts"]
 with tempfile.TemporaryDirectory() as runtime:
     os.environ["XDG_RUNTIME_DIR"] = runtime
-    consented = ns["consented"]
-    assert not consented("AA:BB:CC:DD:EE:03"), "no pair in progress"
+    device = {"Address": "AA:BB:CC:DD:EE:03", "Paired": False}
+    assert not accepts("RequestAuthorization", device), "no pair in progress"
     directory = os.path.join(runtime, "omarchy", "bluetooth-pairing")
     os.makedirs(directory)
-    with open(os.path.join(directory, "AA:BB:CC:DD:EE:03.4242"), "w") as fh:
-        fh.write(f"{time.time() + 60:.0f}\n")
-    assert consented("aa:bb:cc:dd:ee:03"), "the device being paired"
-    assert not consented("AA:BB:CC:DD:EE:04"), "another device during that pair"
-    assert not consented(""), "a device with no address"
+    def consent(name, expires):
+        with open(os.path.join(directory, name), "w") as fh:
+            fh.write(f"{expires:.0f}\n")
+    consent(f"AA:BB:CC:DD:EE:03.{os.getpid()}.tmp", time.time() + 60)
+    assert not accepts("RequestAuthorization", device), "a consent file not yet published"
+    dead = 1
+    while os.path.exists(f"/proc/{dead}"):
+        dead += 1
+    consent(f"AA:BB:CC:DD:EE:03.{dead}", time.time() + 60)
+    assert not accepts("RequestAuthorization", device), "a pair that was killed"
+    consent(f"AA:BB:CC:DD:EE:03.{os.getpid()}", time.time() + 60)
+    for method in ("RequestAuthorization", "RequestConfirmation", "RequestPinCode", "RequestPasskey"):
+        assert accepts(method, device), method
+    assert accepts("RequestAuthorization", {"Address": "aa:bb:cc:dd:ee:03"}), "address case"
+    assert not accepts("RequestAuthorization", {"Address": "AA:BB:CC:DD:EE:04"}), "another device during that pair"
+    assert not accepts("RequestAuthorization", {}), "a device BlueZ could not describe"
     assert not consented("AA:BB:CC:DD:EE:03", now=time.time() + 120), "an expired pair"
-print("ok - the agent accepts pairing only for the device being paired, until it expires")
+    assert not accepts("AuthorizeService", device), "a service from an unpaired device"
+    assert accepts("AuthorizeService", {"Address": "AA:BB:CC:DD:EE:05", "Paired": True}), "a service from a paired device"
+print("ok - the agent accepts pairing only for the device a running pair is pairing, until it expires")
+print("ok - the agent authorizes services only for paired devices")
 PY
 
 run_node_test <<'JS'
@@ -151,8 +168,6 @@ if [[ $1 == "show" ]]; then
   [[ -n ${2:-} && -f "$POWERED_FILE.$2" ]] && state="$POWERED_FILE.$2"
   printf '\tPowered: %s\n' "$(cat "$state")"
 fi
-# The bond is what pair waits on and trust follows; MOCK_BONDED stands in for it.
-[[ $1 == "info" ]] && printf '\tBonded: %s\n' "${MOCK_BONDED:-no}"
 exit 0
 SH
 
@@ -174,17 +189,6 @@ SH
 
 chmod +x "$mock_bin/bluetoothctl" "$mock_bin/rfkill"
 
-# omarchy-bluetooth-power / -device wrap bluetoothctl in `timeout`. macOS has no
-# GNU timeout; a passthrough stub keeps the suite hermetic on every platform.
-if ! command -v timeout >/dev/null 2>&1; then
-  cat >"$mock_bin/timeout" <<'SH'
-#!/bin/bash
-shift
-exec "$@"
-SH
-  chmod +x "$mock_bin/timeout"
-fi
-
 # $ROOT/bin so omarchy-bluetooth-device resolves the real omarchy-bluetooth-power.
 bluetooth_run() {
   local powered="$1"
@@ -193,7 +197,7 @@ bluetooth_run() {
   echo "$powered" >"$POWERED_FILE"
   : >"$device_tmp/log"
   PATH="$mock_bin:$ROOT/bin:$PATH" BLUETOOTHCTL_LOG="$device_tmp/log" \
-    OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS=0 OMARCHY_BLUETOOTH_BOND_WAIT_SECONDS=0 "$@" ||
+    OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS=0 "$@" ||
     fail "$* exits cleanly with Powered: $powered"
   printf '%s' "$device_tmp/log"
 }
@@ -266,36 +270,6 @@ grep -qx "connect AA:BB:CC:DD:EE:FF" "$unpowered_log" ||
   fail "bluetooth connects once the adapter is up" "$(cat "$unpowered_log")"
 pass "bluetooth connects once the adapter is up"
 
-# Trust without a bond leaves BlueZ reconnecting a device that can never finish
-# pairing. pair/connect must wait for Bonded before trusting.
-pair_log=$(bluetooth_run yes "$ROOT/bin/omarchy-bluetooth-device" pair AA:BB:CC:DD:EE:FF)
-grep -q "^trust " "$pair_log" &&
-  fail "bluetooth does not trust a device that never bonded" "$(cat "$pair_log")"
-pass "bluetooth does not trust a device that never bonded"
-
-awk '/^connect AA:BB:CC:DD:EE:FF$/ { connected = 1 }
-     /^info AA:BB:CC:DD:EE:FF$/ && connected { ok = 1 }
-     END { exit ok ? 0 : 1 }' "$pair_log" ||
-  fail "bluetooth checks for the bond after connecting" "$(cat "$pair_log")"
-pass "bluetooth checks for the bond after connecting"
-
-bonded_pair_log=$(MOCK_BONDED=yes bluetooth_run yes "$ROOT/bin/omarchy-bluetooth-device" pair AA:BB:CC:DD:EE:FF)
-awk '/^info AA:BB:CC:DD:EE:FF$/ { seen = 1 }
-     /^trust AA:BB:CC:DD:EE:FF$/ && !done { ok = seen; done = 1 }
-     END { exit ok ? 0 : 1 }' "$bonded_pair_log" ||
-  fail "bluetooth trusts a device once it reports a bond" "$(cat "$bonded_pair_log")"
-pass "bluetooth trusts a device once it reports a bond"
-
-connect_log=$(bluetooth_device_log yes)
-grep -q "^trust " "$connect_log" &&
-  fail "bluetooth does not trust an unbonded device on connect" "$(cat "$connect_log")"
-pass "bluetooth does not trust an unbonded device on connect"
-
-bonded_connect_log=$(MOCK_BONDED=yes bluetooth_device_log yes)
-grep -qx "trust AA:BB:CC:DD:EE:FF" "$bonded_connect_log" ||
-  fail "bluetooth trusts a bonded device on connect" "$(cat "$bonded_connect_log")"
-pass "bluetooth trusts a bonded device on connect"
-
 # Blocking hits every radio at once, so the read has to span them too. A bare
 # bluetoothctl show reports the default controller and misses a powered dongle.
 echo yes >"$POWERED_FILE.11:22:33:44:55:66"
@@ -333,6 +307,7 @@ printf 'yes\n' >"$BT_STATE_DIR/powered"
 printf 'yes\n' >"$BT_STATE_DIR/airpods_connected"
 printf 'no\n' >"$BT_STATE_DIR/mouse_connected"
 printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
+printf 'no\n' >"$BT_STATE_DIR/speaker_bonded"
 printf 'no\n' >"$BT_STATE_DIR/speaker_connected"
 printf 'no\n' >"$BT_STATE_DIR/speaker_trusted"
 printf 'yes\n' >"$BT_STATE_DIR/mouse_present"
@@ -438,6 +413,7 @@ if cmd[:1] == ["info"] and len(cmd) >= 2:
         print("\tAlias: JBL Go 3")
         print("\tIcon: audio-card")
         print(f"\tPaired: {read_s('speaker_paired', 'no')}")
+        print(f"\tBonded: {read_s('speaker_bonded', 'no')}")
         print(f"\tTrusted: {read_s('speaker_trusted', 'no')}")
         print(f"\tConnected: {read_s('speaker_connected', 'no')}")
         raise SystemExit(0)
@@ -471,6 +447,7 @@ if cmd[:1] == ["pair"] and len(cmd) >= 2:
         raise SystemExit(1)
     if cmd[1].upper() == "AA:BB:CC:DD:EE:03":
         write_s("speaker_paired", "yes")
+        write_s("speaker_bonded", "no" if os.environ.get("TEST_PAIR_NO_BOND") == "1" else "yes")
     raise SystemExit(0)
 
 if cmd[:1] == ["trust"] and len(cmd) >= 2:
@@ -502,6 +479,7 @@ if cmd[:1] == ["connect"] and len(cmd) >= 2:
         write_s("speaker_connected", "yes")
         if os.environ.get("TEST_PAIR_ON_CONNECT") == "1":
             write_s("speaker_paired", "yes")
+            write_s("speaker_bonded", "yes")
     raise SystemExit(0)
 
 if cmd[:1] == ["disconnect"] and len(cmd) >= 2:
@@ -614,22 +592,30 @@ grep -qx "consent AA:BB:CC:DD:EE:03 yes" "$BT_STATE_DIR/bt.log" || fail "pair le
 [[ -z $(ls -A "$cli_tmp/run/omarchy/bluetooth-pairing") ]] || fail "pair withdraws its consent when it finishes"
 pass "bluetooth CLI pair lets the agent accept only while it pairs"
 
+reset_speaker() {
+  for f in paired bonded trusted connected; do printf 'no\n' >"$BT_STATE_DIR/speaker_$f"; done
+  : >"$BT_STATE_DIR/bt.log"
+}
+
+# A pairing without a bond is gone at the next disconnect, so it is not trusted.
+reset_speaker
+status=0
+TEST_PAIR_NO_BOND=1 bt_cli pair "JBL Go 3" >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "pair fails when the device pairs without bonding" "got $status"
+grep -q "bluetoothctl trust" "$BT_STATE_DIR/bt.log" && fail "pair does not trust a device without a bond"
+pass "bluetooth CLI pair trusts a device only once it is bonded"
+
 # A device that turns down the host's pair and asks for one once connected.
-printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
-printf 'no\n' >"$BT_STATE_DIR/speaker_trusted"
-printf 'no\n' >"$BT_STATE_DIR/speaker_connected"
+reset_speaker
 : >"$BT_STATE_DIR/bt.log"
 TEST_PAIR_REFUSED=1 TEST_PAIR_ON_CONNECT=1 bt_cli pair "JBL Go 3" >/dev/null || fail "pair succeeds when the device pairs during connect"
 awk '/^consent AA:BB:CC:DD:EE:03 yes$/ { n++ } /^bluetoothctl trust AA:BB:CC:DD:EE:03$/ { trusted = n } END { exit trusted >= 2 ? 0 : 1 }' "$BT_STATE_DIR/bt.log" ||
   fail "pair connects under consent before trusting a device that refused the host's pair" "$(cat "$BT_STATE_DIR/bt.log")"
-printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
-printf 'no\n' >"$BT_STATE_DIR/speaker_trusted"
-printf 'no\n' >"$BT_STATE_DIR/speaker_connected"
-: >"$BT_STATE_DIR/bt.log"
+reset_speaker
 status=0
 TEST_PAIR_REFUSED=1 bt_cli pair "JBL Go 3" >/dev/null 2>&1 || status=$?
 (( status == 1 )) || fail "pair fails when the device never pairs" "got $status"
-grep -q "bluetoothctl trust" "$BT_STATE_DIR/bt.log" && fail "pair does not trust a device that never paired"
+grep -q "bluetoothctl trust" "$BT_STATE_DIR/bt.log" && fail "pair does not trust a device that never bonded"
 pass "bluetooth CLI pair falls back to a pairing the device starts once connected"
 
 out=$(bt_cli untrust "JBL Go 3" --json)

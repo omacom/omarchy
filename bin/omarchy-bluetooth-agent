@@ -12,8 +12,8 @@
 
 from __future__ import annotations
 
-import glob
 import os
+import sys
 import time
 
 import gi
@@ -74,9 +74,18 @@ def consented(address: str, now: float | None = None) -> bool:
     if not address:
         return False
     now = time.time() if now is None else now
-    for path in glob.glob(os.path.join(glob.escape(consent_dir()), glob.escape(address.upper()) + ".*")):
+    prefix = address.upper() + "."
+    try:
+        names = os.listdir(consent_dir())
+    except OSError:
+        return False
+    for name in names:
+        pid = name[len(prefix):] if name.startswith(prefix) else ""
+        # Only a pair still running counts: a killed one leaves its file behind.
+        if not pid.isdigit() or not os.path.exists(f"/proc/{pid}"):
+            continue
         try:
-            with open(path, encoding="utf-8") as handle:
+            with open(os.path.join(consent_dir(), name), encoding="utf-8") as handle:
                 if now < float(handle.read().strip()):
                     return True
         except (OSError, ValueError):
@@ -104,8 +113,16 @@ def device_properties(device: str) -> dict:
     return reply.unpack()[0]
 
 
-def pairing_wanted(device: str) -> bool:
-    return consented(str(device_properties(device).get("Address", "")))
+PAIRING_METHODS = ("RequestPinCode", "RequestPasskey", "RequestConfirmation", "RequestAuthorization")
+
+
+def accepts(method: str, device: dict) -> bool:
+    if method in PAIRING_METHODS:
+        return consented(str(device.get("Address", "")))
+    if method == "AuthorizeService":
+        # BlueZ asks this only for devices that are not trusted.
+        return device.get("Paired") is True
+    return method in ("Release", "Cancel", "DisplayPinCode", "DisplayPasskey")
 
 
 def reject(invocation: Gio.DBusMethodInvocation) -> None:
@@ -119,28 +136,22 @@ def on_method_call(connection, sender, object_path, interface_name, method_name,
     if bluez_owner is None or sender != bluez_owner:
         reject(invocation)
         return
-    if method_name in ("RequestPinCode", "RequestPasskey", "RequestConfirmation", "RequestAuthorization"):
-        if not pairing_wanted(parameters.unpack()[0]):
-            reject(invocation)
-        elif method_name == "RequestPinCode":
-            invocation.return_value(GLib.Variant("(s)", ("0000",)))
-        elif method_name == "RequestPasskey":
-            invocation.return_value(GLib.Variant("(u)", (0,)))
-        else:
-            invocation.return_value(None)
-    elif method_name == "AuthorizeService":
-        # BlueZ asks this only for devices that are not trusted.
-        if device_properties(parameters.unpack()[0]).get("Paired") is True:
-            invocation.return_value(None)
-        else:
-            reject(invocation)
-    elif method_name in ("Release", "Cancel", "DisplayPinCode", "DisplayPasskey"):
-        invocation.return_value(None)
-    else:
+    if method_name not in PAIRING_METHODS + ("AuthorizeService", "Release", "Cancel", "DisplayPinCode", "DisplayPasskey"):
         invocation.return_dbus_error(
             "org.freedesktop.DBus.Error.UnknownMethod",
             "Method %s is not implemented" % method_name,
         )
+        return
+    args = parameters.unpack()
+    device = device_properties(args[0]) if method_name in PAIRING_METHODS + ("AuthorizeService",) else {}
+    if not accepts(method_name, device):
+        reject(invocation)
+    elif method_name == "RequestPinCode":
+        invocation.return_value(GLib.Variant("(s)", ("0000",)))
+    elif method_name == "RequestPasskey":
+        invocation.return_value(GLib.Variant("(u)", (0,)))
+    else:
+        invocation.return_value(None)
 
 
 def main() -> None:
@@ -149,9 +160,22 @@ def main() -> None:
     node_info = Gio.DBusNodeInfo.new_for_xml(AGENT_XML)
     BUS.register_object(AGENT_PATH, node_info.interfaces[0], on_method_call, None, None)
 
+    loop = GLib.MainLoop()
+    failed = False
+
     def register(_connection, _name, name_owner):
+        nonlocal failed
         global bluez_owner
         bluez_owner = name_owner
+        try:
+            register_with(name_owner)
+        except GLib.Error as error:
+            # Exit so Restart=on-failure tries again, rather than run unregistered.
+            print(f"Could not register the Bluetooth agent: {error.message}", file=sys.stderr)
+            failed = True
+            loop.quit()
+
+    def register_with(_owner):
         for method, args in (
             ("RegisterAgent", GLib.Variant("(os)", (AGENT_PATH, "NoInputNoOutput"))),
             ("RequestDefaultAgent", GLib.Variant("(o)", (AGENT_PATH,))),
@@ -179,7 +203,9 @@ def main() -> None:
         register,
         vanished,
     )
-    GLib.MainLoop().run()
+    loop.run()
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

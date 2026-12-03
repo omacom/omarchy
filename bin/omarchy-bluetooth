@@ -275,7 +275,7 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
     return info
 
 
-def wait_paired(address: str) -> dict | None:
+def wait_bonded(address: str) -> dict | None:
     try:
         wait_s = float(os.environ.get("OMARCHY_BLUETOOTH_PAIR_WAIT_SECONDS", "10"))
     except ValueError:
@@ -283,7 +283,7 @@ def wait_paired(address: str) -> dict | None:
     deadline = time.monotonic() + max(0.0, wait_s)
     while True:
         info = read_device_info(address)
-        if (info and info["paired"]) or time.monotonic() >= deadline:
+        if (info and info["bonded"]) or time.monotonic() >= deadline:
             return info
         time.sleep(0.5)
 
@@ -307,7 +307,7 @@ def pairing_consent(address: str, seconds: int = 120):
     finally:
         try:
             os.unlink(path)
-        except FileNotFoundError:
+        except OSError:
             pass
 
 
@@ -575,18 +575,24 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
     if action == "pair":
         ensure_powered()
         with pairing_consent(addr):
-            if not dev["paired"]:
+            # Trust is what makes BlueZ reconnect on its own, so it follows a
+            # bond: a pairing without one is gone at the next disconnect.
+            if not dev["bonded"]:
                 try:
-                    bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
+                    if not dev["paired"]:
+                        bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
                     after_pair = read_device_info(addr)
-                    if not after_pair or not after_pair["paired"]:
+                    if not after_pair or not after_pair["bonded"]:
                         raise RuntimeError(f"timed out pairing with {label} ({addr})")
                 except RuntimeError:
                     # Some peripherals turn down a pair the host starts and ask
                     # for one themselves once connected.
-                    bt_cmd(["--timeout", "20", "connect", addr], timeout=25)
-                    after_pair = wait_paired(addr)
-                    if not after_pair or not after_pair["paired"]:
+                    try:
+                        bt_cmd(["--timeout", "20", "connect", addr], timeout=25)
+                    except RuntimeError:
+                        pass
+                    after_pair = wait_bonded(addr)
+                    if not after_pair or not after_pair["bonded"]:
                         raise
             bt_cmd(["trust", addr], timeout=10, check=True)
             bt_cmd(["--timeout", "20", "connect", addr], timeout=25, check=True)
