@@ -562,7 +562,7 @@ function extract(signature) {
 const guardStart = menuQml.indexOf('    id: guardProc')
 const guardExitedMatch = menuQml.slice(guardStart).match(/onExited: function\(exitCode, exitStatus\) \{([\s\S]*?)\n    \}/)
 assert(guardExitedMatch, 'found guardProc.onExited in Menu.qml')
-const harnessSource = `${extract('function setFilter(')}\n${extract('function applySelected(')}\n${extract('function confirmDelete(')}\n${extract('function openRoute(')}\n${extract('function evaluateGuards(')}\nfunction onGuardExited(exitCode, exitStatus) {${guardExitedMatch[1]}\n}`
+const harnessSource = `${extract('function setFilter(')}\n${extract('function applySelected(')}\n${extract('function confirmDelete(')}\n${extract('function openRoute(')}\n${extract('function evaluateGuards(')}\n${extract('function openKeybindings(')}\nfunction onGuardExited(exitCode, exitStatus) {${guardExitedMatch[1]}\n}`
 
 function createHarness(initialWhen) {
   const actions = []
@@ -595,6 +595,9 @@ function createHarness(initialWhen) {
     rebuildDisplay() {},
     disarmPointer() {},
     loadProvidersForSearch() {},
+    keybindingsTitle() { return 'Keybindings' },
+    keybindingsOptions: [],
+    refreshKeybindings() {},
     dmenuActive: false,
     mode: 'menu',
     filterText: ''
@@ -611,6 +614,8 @@ function createHarness(initialWhen) {
     Qt: { callLater: fn => deferred.push(fn) },
     panel: { freezeCardTop() {} },
     deleteConfirm: { selectedIndex: 0 },
+    rebuildDisplay() {},
+    keybindingsPreloadTimer: { stop() {} },
     filterInput: { forceActiveFocus() {} }
   }
   vm.createContext(scope)
@@ -620,6 +625,7 @@ function createHarness(initialWhen) {
   host.confirmDelete = scope.confirmDelete
   host.openRoute = scope.openRoute
   host.evaluateGuards = scope.evaluateGuards
+  host.openKeybindings = scope.openKeybindings
   const finishGuards = (lines, exitCode = 0, exitStatus = 0) => {
     guardProc.collected = lines.join('\n')
     scope.onGuardExited(exitCode, exitStatus)
@@ -724,6 +730,15 @@ function createHarness(initialWhen) {
   assertEqual(h.host.pendingRoute, '', 'confirming an app delete clears the waiting summon route')
   h.finishGuards(['record.stop:w:1'])
   assertDeepEqual(h.actions, [], 'pending summon does not run after the user deletes an app')
+}
+
+{
+  const h = createHarness({ 'record.stop': false })
+  assertEqual(h.host.openRoute('screenrecord-stop'), 'pending', 'summon waits for guard refresh while the keybindings view opens')
+  h.host.openKeybindings()
+  assertEqual(h.host.pendingRoute, '', 'opening the keybindings view clears the waiting summon route')
+  h.finishGuards(['record.stop:w:1'])
+  assertDeepEqual(h.actions, [], 'pending summon does not run after the user opens the keybindings view')
 }
 
 const unguarded = {}

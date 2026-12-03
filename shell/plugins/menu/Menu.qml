@@ -1117,6 +1117,7 @@ Item {
   }
 
   function openKeybindings() {
+    root.pendingRoute = ""
     requestSerial += 1
     mode = "keybindings"
     dmenuPrompt = root.keybindingsTitle()
