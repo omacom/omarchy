@@ -27,15 +27,19 @@ cat >"$tmpdir/bin/id" <<'SH'
 #!/bin/bash
 echo wheel
 SH
-# The listing that shows etc/sudoers.d/omarchy-login-monitors' grant, where
-# TEST_GRANT says it is installed.
+# Non-interactive sudo stub: records stdin when TEST_GRANT is set and fails
+# without prompting when it is unset. Keep the direct writer stub so running
+# the test as root never reaches the host's /usr/bin/omarchy-system-login-monitors.
 cat >"$tmpdir/bin/sudo" <<'SH'
 #!/bin/bash
-[[ -n ${TEST_GRANT:-} ]] && echo '    Options: !authenticate'
-echo "    $*"
+[[ $1 == "-n" && $2 == "/usr/bin/omarchy-system-login-monitors" ]] || exit 1
+[[ -n ${TEST_GRANT:-} ]] || exit 1
+cat >"$TEST_SENT"
 SH
 cat >"$tmpdir/bin/omarchy-system-login-monitors" <<'SH'
 #!/bin/bash
+(( EUID == 0 )) || exit 1
+[[ -n ${TEST_GRANT:-} ]] || exit 1
 cat >"$TEST_SENT"
 SH
 chmod +x "$tmpdir/bin/"*
@@ -55,7 +59,7 @@ run_login() {
   jq -s . >"$tmpdir/monitors.json"
   TEST_MONITORS="$tmpdir/monitors.json" TEST_SENT="$sent" TEST_GRANT=${grant-1} \
     XDG_RUNTIME_DIR="$tmpdir/run" OMARCHY_LOGIN_MONITORS_PATH="$copy" PATH="$tmpdir/bin:$PATH" \
-    "$ROOT/bin/omarchy-hyprland-monitor-login" </dev/null 2>&1
+    "$ROOT/bin/omarchy-hyprland-monitor-login" </dev/null >/dev/null 2>&1
 }
 
 lenovo="Lenovo Group Limited LEN T2454pA V1639907"

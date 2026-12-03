@@ -3,71 +3,42 @@
 # omarchy:summary=Turn and arrange the login screen and boot splash's monitors as the desktop does
 # omarchy:hidden=true
 
-# The login screen and the drive-unlock prompt draw before this user's Hyprland
-# config is readable, so they turn and place no monitor by themselves. This
-# hands them how the desktop turns and arranges its monitors, however that came
-# to be (the monitor panel or a rule in hypr/monitors.lua):
-# default/hypr/login-monitors.lua runs it whenever a monitor may have changed.
-#
-# One line per monitor that is turned, or that runs beside another (where the
-# arrangement decides which way the pointer crosses): its transform, position,
-# scale and identity, the description Hyprland and sway both name it by (make,
-# model and serial). A monitor not running now keeps the line it has, so the
-# screens still turn and place it after it is plugged in again.
-# omarchy-system-login-monitors writes them as root.
+# Hands the desktop's running monitor transform, position, scale and sway EDID
+# identity to omarchy-system-login-monitors whenever they differ from the
+# published copy. Called by default/hypr/login-monitors.lua on monitor changes.
 
 set -euo pipefail
 
 LOGIN_COPY=${OMARCHY_LOGIN_MONITORS_PATH:-/var/lib/omarchy/login/monitors}
 WRITER=/usr/bin/omarchy-system-login-monitors
-
-# What omarchy-system-login-monitors accepts. A monitor whose description
-# falls outside it (quotes, commas and the like) is left to the login screens'
-# defaults rather than reach the boot splash's sway config.
-IDENTITY_PATTERN='^[A-Za-z0-9,._()+/-][A-Za-z0-9, ._()+/-]{0,127}$'
-POSITION_PATTERN='^-?[0-9]{1,5}$'
-SCALE_PATTERN='^[0-9]{1,2}(\.[0-9]{1,6})?$'
-# A line of the copy, as omarchy-system-login-monitors writes it.
 LINE_PATTERN=$'^[0-7]\t-?[0-9]{1,5}\t-?[0-9]{1,5}\t[0-9]{1,2}(\\.[0-9]{1,6})?\t[A-Za-z0-9,._()+/-][A-Za-z0-9, ._()+/-]{0,127}$'
 
-# The arrangement is the machine's, and the passwordless grant to write it
-# (etc/sudoers.d/omarchy-login-monitors) is wheel's. Anyone else would be asked
-# to authenticate whenever a monitor changes.
 if (( EUID != 0 )) && [[ " $(id -Gn) " != *" wheel "* ]]; then
   exit 0
 fi
 
-# Monitors change in bursts (a reload, a dock with several displays), and each
-# event runs this, so one at a time: the next one finds the copy up to date.
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-hyprland-monitor-login.lock"
 flock 9
 
 monitors=$(hyprctl monitors all -j 2>/dev/null) || exit 0
 
-declare -A running=() layouts=()
+declare -A running=() layouts=() saved=()
 count=0
-while IFS=$'\t' read -r disabled mirror transform x y scale identity; do
-  [[ $disabled == "false" && $mirror == "none" ]] || continue
+while IFS= read -r line; do
   (( ++count ))
-  [[ $identity =~ $IDENTITY_PATTERN && $transform =~ ^[0-7]$ ]] || continue
-  [[ $x =~ $POSITION_PATTERN && $y =~ $POSITION_PATTERN && $scale =~ $SCALE_PATTERN ]] || continue
-  running[$identity]=$transform$'\t'$x$'\t'$y$'\t'$scale
-done < <(jq -r '.[] | [
-  .disabled, .mirrorOf, .transform, .x, .y,
-  ((.scale * 1000000 | round) / 1000000),
+  IFS=$'\t' read -r _ _ _ scale identity <<<"$line"
+  [[ $line =~ $LINE_PATTERN && $scale == *[1-9]* ]] || continue
+  running[$identity]=${line%$'\t'*}
+done < <(jq -r '.[] | select(.disabled == false and .mirrorOf == "none") | [
+  .transform, .x, .y, ((.scale * 1000000 | round) / 1000000),
   (if ((.make // "") | gsub("^ +| +$"; "")) == "" and ((.model // "") | gsub("^ +| +$"; "")) == "" then ""
    else [(.make // ""), (.model // ""), (.serial // "")] | map(if gsub("^ +| +$"; "") == "" then "Unknown" else . end) | join(" ") end)
 ] | @tsv' <<<"$monitors")
 
-# A Hyprland that answers with no running monitor (between a dock's unplug and
-# replug) says nothing about the monitors: leave the copy as it is.
 (( count )) || exit 0
 
 published=""
-if [[ -r $LOGIN_COPY ]]; then
-  published=$(<"$LOGIN_COPY")
-fi
-declare -A saved=()
+[[ -r $LOGIN_COPY ]] && published=$(<"$LOGIN_COPY")
 while IFS= read -r line; do
   IFS=$'\t' read -r _ _ _ scale identity <<<"$line"
   [[ $line =~ $LINE_PATTERN && $scale == *[1-9]* ]] || continue
@@ -96,9 +67,8 @@ fi
 
 [[ $lines != "$published" ]] || exit 0
 
-# From a terminal the writer asks for sudo's password where it must. From the
-# desktop, with no terminal, only the passwordless grant: a polkit dialog
-# whenever a monitor changed would be the wrong place to ask.
-if [[ -t 0 || -t 2 ]] || sudo -n -l -l "$WRITER" 2>/dev/null | grep -q '!authenticate'; then
+if (( EUID == 0 )) || [[ -t 0 || -t 2 ]]; then
   omarchy-system-login-monitors <<<"$lines"
+else
+  sudo -n "$WRITER" <<<"$lines" 2>/dev/null || true
 fi
