@@ -4,7 +4,7 @@
 # omarchy:group=dock
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
-# omarchy:subcommand=background [auto|glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
+# omarchy:subcommand=background [auto|opaque|none|glassy] — Stand the dock's icons on a glassy shelf once the workspace has a window, on a solid shelf, on nothing, or on a glassy shelf always; prints the setting when given none
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
 # omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
@@ -26,12 +26,14 @@ Usage: omarchy dock <command> [args...]
                                        workspace has a window, only while the
                                        pointer is at its edge, or never; prints
                                        the setting when given none
-  background [auto|glassy|none]        Dock background: glassy stands the
+  background [auto|opaque|none|glassy]
+                                       Dock background: glassy stands the
                                        icons on a shelf that blurs what is
-                                       behind the dock, none leaves them
-                                       clear, and auto is clear until the
-                                       workspace has a window; prints the
-                                       setting when given none
+                                       behind the dock, opaque on a solid
+                                       one, none leaves them clear, and auto
+                                       is clear until the workspace has a
+                                       window; prints the setting when given
+                                       none
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
                                        them one per line when given none
   pin <desktop-id>                     Keep an app in the dock
@@ -135,7 +137,7 @@ sync_glass() {
 
   background=$(cmd_background) && visibility=$(cmd_visibility) || return 1
   [[ -n $background && -n $visibility ]] || return 1
-  if [[ $background != "none" && $visibility != "off" ]]; then
+  if [[ $background =~ ^(auto|glassy)$ && $visibility != "off" ]]; then
     [[ ! -f $flag ]] || return 0
     mkdir -p "$dir" && cp "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$flag" || return 1
   else
@@ -148,7 +150,7 @@ sync_glass() {
   OMARCHY_RELOAD_SKIP_REPLACED=1 omarchy-restart-hyprctl
 }
 
-# The dock background is auto, glassy or none, and auto when never
+# The dock background is auto, opaque, none or glassy, and auto when never
 # chosen. A shell.json from before it had one may say backdrop true or false
 # instead, which is glassy or none, and setting a background drops it.
 cmd_background() {
@@ -159,7 +161,7 @@ cmd_background() {
 
   local background="$1"
   (( $# == 1 )) || fail "background takes a single value"
-  [[ $background =~ ^(auto|glassy|none)$ ]] || fail "background must be auto, glassy, or none"
+  [[ $background =~ ^(auto|opaque|none|glassy)$ ]] || fail "background must be auto, opaque, none, or glassy"
   commit "$NORMALIZE | .dock.background = \$background | del(.dock.backdrop)" --arg background "$background"
   sync_glass
   echo "Dock background set to $background"

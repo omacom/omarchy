@@ -272,10 +272,14 @@ jq '.dock.backdrop = true' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.js
 omarchy_dock background none >/dev/null
 [[ $(omarchy_dock background) == "none" ]] || fail "dock background turns clear and reads back"
 if omarchy_dock background fog 2>/dev/null; then
-  fail "dock background rejects anything but auto, glassy, and none"
+  fail "dock background rejects anything but auto, opaque, none, and glassy"
 fi
 omarchy_dock background glassy >/dev/null
 [[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "a glassy dock turns on Hyprland's blur behind it, where Hyprland reads it"
+omarchy_dock background opaque >/dev/null
+[[ $(omarchy_dock background) == "opaque" ]] || fail "dock background turns opaque and reads back"
+[[ ! -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "an opaque dock turns the blur behind it off"
+omarchy_dock background glassy >/dev/null
 omarchy_dock background none >/dev/null
 [[ ! -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "a clear dock turns the blur behind it off"
 jq 'del(.dock.background)' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
