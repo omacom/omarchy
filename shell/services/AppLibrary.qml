@@ -84,8 +84,12 @@ Item {
 
   // An app that names its icon by its file has it drawn in the theme's colors
   // under this name (omarchy-icons-auto), found here like any other icon.
+  // The name omarchy-icons-auto draws an icon given as a path under: the path
+  // with every run of other characters a dash, and its MD5's first 8 digits
+  // so two paths that differ only in punctuation don't share a drawing.
   function pathIconName(path) {
-    return ("omarchy-path" + String(path).replace(/[^A-Za-z0-9]+/g, "-")).replace(/-$/, "")
+    const value = String(path)
+    return ("omarchy-path" + value.replace(/[^A-Za-z0-9]+/g, "-")).replace(/-$/, "") + "-" + Qt.md5(value).slice(0, 8)
   }
 
   function iconSource(icon) {

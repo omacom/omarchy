@@ -108,12 +108,14 @@ icon_entries() {
 }
 
 # The name an icon given as a path is drawn under, which the shell works out
-# the same way to find it: omarchy-path and the path, every run of other
-# characters a dash.
+# the same way to find it (AppLibrary.pathIconName): omarchy-path and the path,
+# every run of other characters a dash, then the first 8 hex digits of the
+# path's MD5, so /opt/foo-bar and /opt/foo_bar don't share a drawing.
 path_name() {
-  local name
+  local name hash
   name=$(LC_ALL=C sed -E 's/[^A-Za-z0-9]+/-/g; s/-$//' <<<"$1")
-  printf 'omarchy-path%s\n' "$name"
+  hash=$(printf '%s' "$1" | md5sum)
+  printf 'omarchy-path%s-%s\n' "$name" "${hash:0:8}"
 }
 
 # What the set draws itself, built-in or the user's, the user's drawing over

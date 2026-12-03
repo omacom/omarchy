@@ -366,11 +366,19 @@ pixel() { magick "$test_tmp/logo.png" -format "#%[hex:p{$1,$2}]" info: | cut -c1
 cp "$logo" "$test_tmp/own-icon.svg"
 printf '[Desktop Entry]\nName=File Icon\nIcon=%s\n' "$test_tmp/own-icon.svg" >"$appdata/applications/file-icon.desktop"
 auto icons-auto
-path_icon="omarchy-path$(sed -E 's/[^A-Za-z0-9]+/-/g; s/-$//' <<<"$test_tmp/own-icon.svg")"
+path_name() { printf 'omarchy-path%s-%s\n' "$(sed -E 's/[^A-Za-z0-9]+/-/g; s/-$//' <<<"$1")" "$(printf '%s' "$1" | md5sum | cut -c1-8)"; }
+path_icon=$(path_name "$test_tmp/own-icon.svg")
 [[ $(<"$state/icons/$path_icon.svg") == *"Drawn by omarchy-theme-icon-auto"* && -L $apps/$path_icon.svg ]] || fail "an app whose icon is a file is drawn in the theme's colors under a name from its path"
-rm "$appdata/applications/file-icon.desktop"
+# Two paths that differ only in punctuation are two drawings.
+cp "$logo" "$test_tmp/own_icon.svg"
+printf '[Desktop Entry]\nName=File Icon Too\nIcon=%s\n' "$test_tmp/own_icon.svg" >"$appdata/applications/file-icon-too.desktop"
+auto icons-auto
+other_icon=$(path_name "$test_tmp/own_icon.svg")
+[[ $other_icon != "$path_icon" && -f $state/icons/$other_icon.svg && -f $state/icons/$path_icon.svg ]] || fail "icon files whose paths differ only in punctuation get a drawing each"
+rm "$appdata/applications/file-icon.desktop" "$appdata/applications/file-icon-too.desktop"
 auto icons-auto
 [[ ! -e $state/icons/$path_icon.svg ]] || fail "the drawing of an app's icon file goes with the app"
+
 
 # A desktop entry installed as a link to the app's own, as LibreOffice's are.
 printf '[Desktop Entry]\nName=Linked\nIcon=%s\n' "$test_tmp/own-icon.svg" >"$test_tmp/linked.desktop"
