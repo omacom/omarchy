@@ -112,7 +112,7 @@ if omarchy-pkg-present nvidia-open-dkms || ! installed_modules_ready; then
   done
 
   sudo install -Dm644 /dev/null "$pending"
-  sudo pacman -S --noconfirm --ask 4 "${target[@]}"
+  sudo pacman -S --asexplicit --noconfirm --ask 4 "${target[@]}"
 fi
 
 if ! installed_modules_ready; then
