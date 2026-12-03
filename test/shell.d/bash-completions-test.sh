@@ -63,6 +63,19 @@ tuning=$(complete_words omarchy camera tuning set "")
   fail "free-form placeholders are not offered as completions" "$peer $camera $camera_more $tuning"
 pass "free-form placeholders are not offered as completions"
 
+font=$(complete_words omarchy dev font list --font "")
+font_codepoint=$(complete_words omarchy dev font add mark mark.svg --codepoint "")
+[[ -z $font && -z $font_codepoint ]] ||
+  fail "font options leave paths and codepoints to default completion" "$font $font_codepoint"
+pass "font options leave paths and codepoints to default completion"
+
+ethernet=$(complete_words omarchy network ethernet connect "")
+eth_profile=$(complete_words omarchy network ethernet forget "")
+wifi_profile=$(complete_words omarchy network wifi forget "")
+[[ -z $ethernet && -z $eth_profile && -z $wifi_profile ]] ||
+  fail "network commands omit placeholder names" "$ethernet $eth_profile $wifi_profile"
+pass "network commands omit placeholder names"
+
 bluetooth=$(complete_words omarchy bluetooth "")
 for word in on off toggle; do
   grep -qx "$word" <<<"$bluetooth" || fail "omarchy bluetooth completes $word" "$bluetooth"
