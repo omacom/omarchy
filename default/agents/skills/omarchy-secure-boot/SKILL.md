@@ -12,7 +12,7 @@ Omarchy 4.6+ supports opt-in UEFI Secure Boot on supported UEFI machines via `om
 
 Fortnite and Easy Anti-Cheat (EAC) Linux v2 are **x86_64 only**: Fortnite runs on Omarchy x86_64 through Epic Games Launcher (`omarchy install gaming epic`) once Secure Boot is active. No separate EAC kernel is needed: stock `linux-omarchy` ships with kernel integrity lockdown, signed modules, BPF LSM, BTF, and IOMMU support built in.
 
-Unsupported hardware today: legacy BIOS boot, Apple Macs (Intel, T2, and Apple Silicon), Steam Deck, HP ZBook Ultra G3a 16, and laptops whose firmware hides Secure Boot key management (such as many Razer Blade models) until Omarchy ships a Microsoft-signed shim. Before enabling, note two trade-offs: hibernation stops working under `lockdown=integrity`, and older pre-Secure-Boot snapshots cannot boot while Secure Boot is on.
+Unsupported hardware today: legacy BIOS boot, Apple Macs (Intel, T2, and Apple Silicon), Steam Deck, machines requiring IOMMU passthrough (for example, HP ZBook Ultra G3a 16), and laptops whose firmware hides Secure Boot key management (such as many Razer Blade models) until Omarchy ships a Microsoft-signed shim. Before enabling, note two trade-offs: hibernation stops working under `lockdown=integrity`, and older pre-Secure-Boot snapshots cannot boot while Secure Boot is on.
 
 ## Hard Safety Rules
 
