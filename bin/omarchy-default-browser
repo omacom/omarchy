@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Set the default browser for Omarchy and XDG handlers
-# omarchy:args=[chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird]
+# omarchy:args=[chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird|vivaldi]
 # omarchy:examples=omarchy default browser firefox | omarchy default browser brave
 
 installing=false
@@ -21,6 +21,7 @@ if (($# == 0)); then
   firefox.desktop) echo "firefox" ;;
   zen.desktop) echo "zen" ;;
   org.ladybird.Ladybird.desktop) echo "ladybird" ;;
+  vivaldi-stable.desktop) echo "vivaldi" ;;
   *) echo "$current_browser" ;;
   esac
   exit 0
@@ -35,8 +36,9 @@ edge) browser="edge"; command="microsoft-edge-stable"; desktop_id="microsoft-edg
 firefox) browser="firefox"; command="firefox"; desktop_id="firefox.desktop"; name="Firefox"; glyph=󰈹 ;;
 zen) browser="zen"; command="zen-browser"; desktop_id="zen.desktop"; name="Zen"; glyph=󰖟 ;;
 ladybird) browser="ladybird"; command="ladybird"; desktop_id="org.ladybird.Ladybird.desktop"; name="Ladybird"; glyph= ;;
+vivaldi) browser="vivaldi"; command="vivaldi"; desktop_id="vivaldi-stable.desktop"; name="Vivaldi"; glyph=󰰫 ;;
 *)
-  echo "Usage: omarchy-default-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird>"
+  echo "Usage: omarchy-default-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird|vivaldi>"
   exit 1
   ;;
 esac
