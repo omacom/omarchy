@@ -56,3 +56,22 @@ if grep -Fqx $'\tt3code.desktop' <<<"$(gio mime x-scheme-handler/t3code)"; then
   fail "GIO still offers the launcher as a second handler for T3 Code sign-in links"
 fi
 pass "T3 Code sign-in links have one handler after upgrade"
+
+desktop-file-edit --set-key=Exec --set-value='/usr/lib/t3code-nightly/t3code %U' "$handler"
+write_launcher
+update-desktop-database "$applications"
+"$registration"
+if ! python - "$appimage" <<'PYTHON'
+import sys
+
+from gi.repository import Gio, GLib
+
+handler = Gio.AppInfo.get_default_for_uri_scheme("t3code")
+assert handler is not None
+assert handler.get_id() == "com.t3tools.T3Code.desktop"
+assert GLib.shell_parse_argv(handler.get_commandline())[1][0] == sys.argv[1]
+PYTHON
+then
+  fail "T3 Code links no longer resolve to the AppImage after replacing the package"
+fi
+pass "T3 Code links resolve to the AppImage after replacing the package"

@@ -28,6 +28,9 @@ if [[ ! -e $handler ]]; then
   } >"$entry"
   chmod 644 "$entry"
   cp --update=none -- "$entry" "$handler"
+elif grep -Eq '^Exec=/usr/lib/t3code(-nightly)?/t3code %U$' "$handler"; then
+  # The package-to-AppImage migration removes the old binary without opening the app.
+  desktop-file-edit --set-key=Exec --set-value="\"${appimage//%/%%}\" %U" "$handler"
 fi
 
 desktop-file-edit --remove-mime-type="$scheme" "$launcher"
