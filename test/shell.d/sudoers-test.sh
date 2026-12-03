@@ -366,7 +366,7 @@ login_monitors_elevation() {
   cat "$test_tmp/elevation"
 }
 monitor=$'1\t3280\t1760\t1\tLenovo Group Limited LEN T2454pA V1639907'
-got=$(login_monitors_elevation omarchy-login-monitors "$monitor"$'\n0\t-1920\t0\t1.333333\tDell Inc. DELL U2723QE (2)')
+got=$(login_monitors_elevation omarchy-login-monitors "$monitor"$'\n0\t-1920\t0\t1.333333\tGIGA-BYTE TECHNOLOGY CO., LTD. M27Q (2) ')
 [[ $got == "sudo /usr/bin/omarchy-system-login-monitors" ]] ||
   fail "the login monitors writer takes the passwordless grant without a terminal" "got: $got"
 got=$(login_monitors_elevation omarchy-login-monitors "")
@@ -377,8 +377,8 @@ got=$(login_monitors_elevation "" "$monitor")
   fail "the login monitors writer falls back to polkit without the grant" "got: $got"
 many=""
 for i in $(seq 1 25); do many+=$'1\t0\t0\t1\tMonitor '$i$'\n'; done
-for bad in $'8\t0\t0\t1\tDell' $'1\t0\t0\t1\t' $'1\t0\t0\t1\t Dell' $'1\t0\t0\t1\tDell ' \
-  $'1\t0\t0\t1\tDell" transform 90' $'1\t0\t0\t1\tDell; exec id' $'1\t0\t0\t1\tDell, output * transform 90' \
+for bad in $'8\t0\t0\t1\tDell' $'1\t0\t0\t1\t' $'1\t0\t0\t1\t Dell' \
+  $'1\t0\t0\t1\tDell" transform 90' $'1\t0\t0\t1\tDell; exec id' $'1\t0\t0\t1\tDell* transform 90' \
   $'1\t0\t0\t1\t$HOME' $'1\t0\t0\t1\tDell # x' $'1\t0\t0\t1\tDell\\' $'1\tDell' $'1\t0\t0\tDell' \
   $'1\t0 0\t0\t1\tDell' $'1\t123456\t0\t1\tDell' $'1\t0\t0\t1x\tDell' $'1\t0\t0\t1.\tDell' $'1\t0\t0\t$x\tDell' \
   "$monitor"$'\n'"$monitor" "$many"; do

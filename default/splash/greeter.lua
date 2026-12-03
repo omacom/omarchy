@@ -54,10 +54,11 @@ local monitors = io.open(os.getenv("OMARCHY_LOGIN_MONITORS_PATH") or "/var/lib/o
 if monitors then
   for line in monitors:lines() do
     local transform, x, y, scale, identity =
-      line:match("^([0-7])\t(%-?%d+)\t(%-?%d+)\t(%d+%.?%d*)\t([%w._()+/-][%w ._()+/-]*)$")
+      line:match("^([0-7])\t(%-?%d+)\t(%-?%d+)\t(%d+%.?%d*)\t([%w,._()+/-][%w, ._()+/-]*)$")
     if identity and #identity <= 128 and tonumber(scale) and tonumber(scale) > 0 then
+      local desc = identity:gsub(",", ""):gsub("^Unknown ", ""):gsub(" Unknown$", ""):gsub(" +$", "")
       hl.monitor({
-        output = "desc:" .. identity,
+        output = "desc:" .. desc,
         mode = "preferred",
         position = x .. "x" .. y,
         scale = tonumber(scale),

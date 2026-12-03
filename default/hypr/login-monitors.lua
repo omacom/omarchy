@@ -15,7 +15,6 @@ local M = {}
 local function carried(identity)
   return type(identity) == "string" and #identity <= 128
     and identity:match("^[%w._()+/-][%w ._()+/-]*$") ~= nil
-    and identity:match(" $") == nil
 end
 
 -- The copy's lines by identity, and whether the boot splash's copy is behind
@@ -31,7 +30,8 @@ local function published()
   for line in file:lines() do
     local transform, x, y, scale, identity = line:match("^([0-7])\t(%-?%d+)\t(%-?%d+)\t([%d.]+)\t(.+)$")
     if identity then
-      layouts[identity] = { transform = tonumber(transform), x = tonumber(x), y = tonumber(y), scale = tonumber(scale) }
+      local desc = identity:gsub(",", ""):gsub("^Unknown ", ""):gsub(" Unknown$", ""):gsub(" +$", "")
+      layouts[desc] = { transform = tonumber(transform), x = tonumber(x), y = tonumber(y), scale = tonumber(scale) }
     elseif line:match("^#") then
       retry = true
     end

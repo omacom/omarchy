@@ -274,15 +274,10 @@ arrange_outputs() {
     esac
     case $scale in *[1-9]*) ;; *) continue ;; esac
     case $identity in
-      "" | " "* | *" " | *[!A-Za-z0-9\ ._\(\)+/-]*) continue ;;
+      "" | " "* | *[!A-Za-z0-9,\ ._\(\)+/-]*) continue ;;
     esac
     [ "${#identity}" -le 128 ] || continue
-    # Hyprland leaves a missing serial out of a monitor's name, where sway
-    # names it Unknown (a laptop panel often has none), so each line is set
-    # for both names; the one no output has does nothing.
-    for identity in "$identity" "$identity Unknown"; do
-      echo "output \"$identity\" position $x $y scale $scale transform $transform" >>"$run/output.conf"
-    done
+    echo "output \"$identity\" position $x $y scale $scale transform $transform" >>"$run/output.conf"
   done <"$run/monitors"
 }
 

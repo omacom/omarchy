@@ -40,12 +40,14 @@ cat >"$TEST_SENT"
 SH
 chmod +x "$tmpdir/bin/"*
 
-# monitor <name> <description> <transform> <x> <y> <scale> [disabled] [mirrorOf]
+# monitor <name> <make> <model> <serial> <transform> <x> <y> <scale> [disabled] [mirrorOf]
 monitor() {
-  jq -n --arg name "$1" --arg description "$2" --argjson transform "$3" \
-    --argjson x "$4" --argjson y "$5" --argjson scale "$6" \
-    --argjson disabled "${7:-false}" --arg mirror "${8:-none}" \
-    '{name: $name, description: $description, transform: $transform, x: $x, y: $y, scale: $scale, disabled: $disabled, mirrorOf: $mirror}'
+  jq -n --arg name "$1" --arg make "$2" --arg model "$3" --arg serial "$4" \
+    --argjson transform "$5" --argjson x "$6" --argjson y "$7" --argjson scale "$8" \
+    --argjson disabled "${9:-false}" --arg mirror "${10:-none}" \
+    '{name: $name, make: $make, model: $model, serial: $serial,
+      description: ([$make, $model, $serial] | map(gsub("^ +| +$"; "") | select(. != "")) | join(" ") | gsub(","; "")),
+      transform: $transform, x: $x, y: $y, scale: $scale, disabled: $disabled, mirrorOf: $mirror}'
 }
 
 run_login() {
@@ -58,38 +60,43 @@ run_login() {
 
 lenovo="Lenovo Group Limited LEN T2454pA V1639907"
 dell="Dell Inc. DELL U2723QE 7RJ5HM3"
+asus_sway="ASUSTek COMPUTER INC ROG PG248Q L8LMQS075392 "
+asus_hypr="ASUSTek COMPUTER INC ROG PG248Q L8LMQS075392"
 laptop="Chimei Innolux Corporation 0x1735"
+laptop_sway="$laptop Unknown"
+qemu_sway="Red Hat, Inc. QEMU Monitor Unknown"
+qemu_hypr="Red Hat Inc. QEMU Monitor"
 
-# A portrait monitor above an upright one: both are placed, so the pointer
-# crosses between them where it does on the desktop, the scale cut to six
-# places; one not running now (unplugged, or switched off with the lid) keeps
-# its line; one whose description sway's config can't carry is left out.
-printf '0\t0\t0\t1\t%s\n' "$laptop" >"$copy"
+# A portrait monitor above an upright one: both are placed, comma vendor names
+# and trailing EDID serial spaces stay intact for sway, monitors not running
+# keep their line, and uncarriable names are left out.
+printf '0\t0\t0\t1\t%s\n' "$laptop_sway" >"$copy"
 {
-  monitor HDMI-A-2 "$lenovo" 1 3280 1760 1
-  monitor DP-3 "$dell" 0 2920 3680 1.33333337306976
-  monitor eDP-1 "$laptop" 0 0 0 1 true
-  monitor DP-1 "Odd \"Monitor\"" 1 0 0 1
+  monitor HDMI-A-2 "Lenovo Group Limited" "LEN T2454pA" "V1639907" 1 3280 1760 1
+  monitor DP-3 "ASUSTek COMPUTER INC" "ROG PG248Q" "L8LMQS075392 " 0 2920 3680 1.33333337306976
+  monitor Virtual-1 "Red Hat, Inc." "QEMU Monitor" "   " 1 0 0 1
+  monitor eDP-1 "Chimei Innolux Corporation" "0x1735" "" 0 0 0 1 true
+  monitor DP-1 'Odd "Monitor"' "M1" "" 1 0 0 1
 } | run_login
-[[ $(<"$sent") == "$(printf '0\t0\t0\t1\t%s\n0\t2920\t3680\t1.333333\t%s\n1\t3280\t1760\t1\t%s' "$laptop" "$dell" "$lenovo")" ]] ||
+[[ $(<"$sent") == "$(printf '0\t2920\t3680\t1.333333\t%s\n0\t0\t0\t1\t%s\n1\t3280\t1760\t1\t%s\n1\t0\t0\t1\t%s' "$asus_sway" "$laptop_sway" "$lenovo" "$qemu_sway")" ]] ||
   fail "the desktop's rotations and arrangement reach the login screen, and monitors not running keep theirs" "sent: $(cat "$sent")"
 pass "the desktop's rotations and arrangement reach the login screen, and monitors not running keep theirs"
 
 # A lone upright monitor needs no line, so turning it upright again drops it.
 printf '1\t0\t0\t1\t%s\n' "$lenovo" >"$copy"
-monitor HDMI-A-2 "$lenovo" 0 0 0 1 | run_login
+monitor HDMI-A-2 "Lenovo Group Limited" "LEN T2454pA" "V1639907" 0 0 0 1 | run_login
 [[ -e $sent && -z $(<"$sent") ]] || fail "a lone monitor turned upright again loses its line" "sent: $(cat "$sent" 2>/dev/null)"
 pass "a lone monitor turned upright again loses its line"
 
 # Nothing to write when the copy already says so, or when no monitor runs.
-monitor HDMI-A-2 "$lenovo" 1 0 0 1 | run_login
+monitor HDMI-A-2 "Lenovo Group Limited" "LEN T2454pA" "V1639907" 1 0 0 1 | run_login
 [[ ! -e $sent ]] || fail "an up-to-date copy is left alone" "sent: $(cat "$sent")"
-monitor HDMI-A-2 "$lenovo" 0 0 0 1 true | run_login
+monitor HDMI-A-2 "Lenovo Group Limited" "LEN T2454pA" "V1639907" 0 0 0 1 true | run_login
 [[ ! -e $sent ]] || fail "a Hyprland with no running monitor changes nothing" "sent: $(cat "$sent")"
 pass "an up-to-date copy is left alone"
 
 # From the desktop, without the passwordless grant, nothing asks for a password.
-monitor HDMI-A-2 "$lenovo" 3 0 0 1 | grant="" run_login
+monitor HDMI-A-2 "Lenovo Group Limited" "LEN T2454pA" "V1639907" 3 0 0 1 | grant="" run_login
 [[ ! -e $sent ]] || fail "without the grant, the desktop never raises a password prompt" "sent: $(cat "$sent")"
 pass "without the grant, the desktop never raises a password prompt"
 
@@ -111,8 +118,8 @@ stale() {
     io.write(#ran)
 LUA
 }
-printf '1\t3280\t1760\t1\t%s\n0\t2920\t3680\t1.333333\t%s\n' "$lenovo" "$dell" >"$copy"
-[[ $(stale "1|3280|1760|1|$lenovo" "0|2920|3680|1.33333337306976|$dell") == 0 ]] ||
+printf '1\t3280\t1760\t1\t%s\n0\t2920\t3680\t1.333333\t%s\n1\t0\t0\t1\t%s\n0\t0\t1920\t1\t%s\n' "$lenovo" "$dell" "$qemu_sway" "$asus_sway" >"$copy"
+[[ $(stale "1|3280|1760|1|$lenovo" "0|2920|3680|1.33333337306976|$dell" "1|0|0|1|$qemu_hypr" "0|0|1920|1|$asus_hypr") == 0 ]] ||
   fail "monitors turned and placed as the copy says run nothing"
 [[ $(stale "3|3280|1760|1|$lenovo" "0|2920|3680|1.333333|$dell") == 1 ]] || fail "a monitor turned another way runs the handover"
 [[ $(stale "1|3280|1760|1|$lenovo" "0|5200|1760|1.333333|$dell") == 1 ]] || fail "a monitor moved runs the handover"
@@ -132,7 +139,7 @@ pass "the handover runs only when a running monitor is turned or placed otherwis
 
 # The login screen turns, places and scales each monitor in the copy by its
 # description, from its first frame, and ignores lines out of shape.
-printf '%s\n' $'1\t3280\t1760\t1\t'"$lenovo" $'0\t-1920\t0\t1.6\t'"$dell" $'1\t0\t0\t1\tOdd "Monitor"' \
+printf '%s\n' $'1\t3280\t1760\t1\t'"$lenovo" $'0\t-1920\t0\t1.6\t'"$qemu_sway" $'0\t0\t1920\t1\t'"$asus_sway" $'1\t0\t0\t1\tOdd "Monitor"' \
   $'1\t0\t0\t1\t' $'1\t0\t0\t0\tZero Scale' $'1\t0\t0\tx\tNo Scale' $'1\tUpright Monitor' >"$copy"
 rules=$(OMARCHY_LOGIN_MONITORS_PATH="$copy" lua - "$ROOT/default/splash/greeter.lua" <<'LUA'
   hl = {
@@ -144,6 +151,6 @@ rules=$(OMARCHY_LOGIN_MONITORS_PATH="$copy" lua - "$ROOT/default/splash/greeter.
   dofile(arg[1])
 LUA
 )
-[[ $rules == "desc:$lenovo|1|3280x1760|1|preferred"$'\n'"desc:$dell|0|-1920x0|1.6|preferred" ]] ||
+[[ $rules == "desc:$lenovo|1|3280x1760|1|preferred"$'\n'"desc:$qemu_hypr|0|-1920x0|1.6|preferred"$'\n'"desc:$asus_hypr|0|0x1920|1|preferred" ]] ||
   fail "the login screen turns and places each monitor in the copy by its description" "rules: $rules"
 pass "the login screen turns and places each monitor in the copy by its description"

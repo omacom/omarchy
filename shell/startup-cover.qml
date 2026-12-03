@@ -61,7 +61,7 @@ ShellRoot {
     const scales = {}
     for (const line of String(loginMonitorsFile.text() || "").split("\n")) {
       const fields = /^[0-7]\t-?\d+\t-?\d+\t(\d+(?:\.\d+)?)\t(.+)$/.exec(line)
-      if (fields && Number(fields[1]) > 0) scales[fields[2]] = Number(fields[1])
+      if (fields && Number(fields[1]) > 0) scales[fields[2].replace(/,/g, "").replace(/^Unknown /, "").replace(/ Unknown$/, "").replace(/ +$/, "")] = Number(fields[1])
     }
     return scales
   }

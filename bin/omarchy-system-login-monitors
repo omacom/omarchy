@@ -32,7 +32,7 @@ CREDENTIAL=loader/credentials/omarchy-splash-monitors.cred
 # (a sway output block in the initramfs), so this is the whole of what is
 # accepted: no quotes, separators, comment or variable characters, and room for
 # no more than the ESP's 4 KiB the splash reads.
-LINE_PATTERN=$'^[0-7]\t-?[0-9]{1,5}\t-?[0-9]{1,5}\t[0-9]{1,2}(\\.[0-9]{1,6})?\t[A-Za-z0-9._()+/-]([A-Za-z0-9 ._()+/-]{0,126}[A-Za-z0-9._()+/-])?$'
+LINE_PATTERN=$'^[0-7]\t-?[0-9]{1,5}\t-?[0-9]{1,5}\t[0-9]{1,2}(\\.[0-9]{1,6})?\t[A-Za-z0-9,._()+/-][A-Za-z0-9, ._()+/-]{0,127}$'
 MAX_LINES=24
 
 # Reads stdin into $monitors, refusing it whole when any line is out of shape.

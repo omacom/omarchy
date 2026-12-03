@@ -349,25 +349,19 @@ ash=sh
 sed -n '/^digits_up_to() {/,/^}/p;/^arrange_outputs() {/,/^}/p' "$ROOT/default/splash/session" >"$test_tmp/arrange-outputs.sh"
 mkdir -p "$test_tmp/arrange"
 printf '%s\n' $'1\t3280\t1760\t1\tLenovo Group Limited LEN T2454pA V1639907' \
-  $'0\t2920\t3680\t1.333333\tChimei Innolux Corporation 0x1735' $'5\t-1920\t0\t2\tLG Display 0x0804' \
-  $'7\t0\t1080\t1\tDell Inc. DELL U2723QE' \
-  $'8\t0\t0\t1\tNo Such Transform' $'1\t0\t0\t1\tOdd" transform 0' $'1\t0\t0\t1\tOdd, output * transform 90' \
+  $'0\t2920\t3680\t1.333333\tChimei Innolux Corporation 0x1735 Unknown' $'5\t-1920\t0\t2\tASUSTek COMPUTER INC ROG PG248Q L8LMQS075392 ' \
+  $'7\t0\t1080\t1\tRed Hat, Inc. QEMU Monitor Unknown' \
+  $'8\t0\t0\t1\tNo Such Transform' $'1\t0\t0\t1\tOdd" transform 0' $'1\t0\t0\t1\tOdd* transform 90' \
   $'1\t0\t0\t1\tOdd; exec id' $'1\t0\t0\t1\t$HOME' $'1\t0\t0\t1\tOdd # comment' $'1\t0\t0\t1\tOdd\\' \
   $'1\t0\t0\t1\t Leading' $'1\t0\t0\t1\t' $'1\tNo Position' $'1\t0;id\t0\t1\tBad X' $'1\t0\t123456\t1\tFar Y' \
   $'1\t0\t0\t0\tZero Scale' $'1\t0\t0\t1.\tBare Point' $'1\t0\t0\t1.2.3\tTwo Points' $'1\t-\t0\t1\tBare Minus' \
   >"$test_tmp/arrange/monitors"
 : >"$test_tmp/arrange/output.conf"
 $ash -c '. "$1"; run=$2; arrange_outputs' sh "$test_tmp/arrange-outputs.sh" "$test_tmp/arrange"
-# Each line is set under Hyprland's name and under sway's for a monitor with no
-# serial, as a laptop panel (the Chimei) reports.
 expected='output "Lenovo Group Limited LEN T2454pA V1639907" position 3280 1760 scale 1 transform 270
-output "Lenovo Group Limited LEN T2454pA V1639907 Unknown" position 3280 1760 scale 1 transform 270
-output "Chimei Innolux Corporation 0x1735" position 2920 3680 scale 1.333333 transform normal
 output "Chimei Innolux Corporation 0x1735 Unknown" position 2920 3680 scale 1.333333 transform normal
-output "LG Display 0x0804" position -1920 0 scale 2 transform flipped-270
-output "LG Display 0x0804 Unknown" position -1920 0 scale 2 transform flipped-270
-output "Dell Inc. DELL U2723QE" position 0 1080 scale 1 transform flipped-90
-output "Dell Inc. DELL U2723QE Unknown" position 0 1080 scale 1 transform flipped-90'
+output "ASUSTek COMPUTER INC ROG PG248Q L8LMQS075392 " position -1920 0 scale 2 transform flipped-270
+output "Red Hat, Inc. QEMU Monitor Unknown" position 0 1080 scale 1 transform flipped-90'
 [[ $(<"$test_tmp/arrange/output.conf") == "$expected" ]] ||
   fail "the splash turns and places the desktop's monitors and drops anything out of shape" "$(<"$test_tmp/arrange/output.conf")"
 pass "the splash turns and places the desktop's monitors and drops anything out of shape"

@@ -24,11 +24,11 @@ WRITER=/usr/bin/omarchy-system-login-monitors
 # What omarchy-system-login-monitors accepts. A monitor whose description
 # falls outside it (quotes, commas and the like) is left to the login screens'
 # defaults rather than reach the boot splash's sway config.
-IDENTITY_PATTERN='^[A-Za-z0-9._()+/-]([A-Za-z0-9 ._()+/-]{0,126}[A-Za-z0-9._()+/-])?$'
+IDENTITY_PATTERN='^[A-Za-z0-9,._()+/-][A-Za-z0-9, ._()+/-]{0,127}$'
 POSITION_PATTERN='^-?[0-9]{1,5}$'
 SCALE_PATTERN='^[0-9]{1,2}(\.[0-9]{1,6})?$'
 # A line of the copy, as omarchy-system-login-monitors writes it.
-LINE_PATTERN=$'^[0-7]\t-?[0-9]{1,5}\t-?[0-9]{1,5}\t[0-9]{1,2}(\\.[0-9]{1,6})?\t[A-Za-z0-9._()+/-]([A-Za-z0-9 ._()+/-]{0,126}[A-Za-z0-9._()+/-])?$'
+LINE_PATTERN=$'^[0-7]\t-?[0-9]{1,5}\t-?[0-9]{1,5}\t[0-9]{1,2}(\\.[0-9]{1,6})?\t[A-Za-z0-9,._()+/-][A-Za-z0-9, ._()+/-]{0,127}$'
 
 # The arrangement is the machine's, and the passwordless grant to write it
 # (etc/sudoers.d/omarchy-login-monitors) is wheel's. Anyone else would be asked
@@ -52,7 +52,12 @@ while IFS=$'\t' read -r disabled mirror transform x y scale identity; do
   [[ $identity =~ $IDENTITY_PATTERN && $transform =~ ^[0-7]$ ]] || continue
   [[ $x =~ $POSITION_PATTERN && $y =~ $POSITION_PATTERN && $scale =~ $SCALE_PATTERN ]] || continue
   running[$identity]=$transform$'\t'$x$'\t'$y$'\t'$scale
-done < <(jq -r '.[] | [.disabled, .mirrorOf, .transform, .x, .y, ((.scale * 1000000 | round) / 1000000), .description] | @tsv' <<<"$monitors")
+done < <(jq -r '.[] | [
+  .disabled, .mirrorOf, .transform, .x, .y,
+  ((.scale * 1000000 | round) / 1000000),
+  (if ((.make // "") | gsub("^ +| +$"; "")) == "" and ((.model // "") | gsub("^ +| +$"; "")) == "" then ""
+   else [(.make // ""), (.model // ""), (.serial // "")] | map(if gsub("^ +| +$"; "") == "" then "Unknown" else . end) | join(" ") end)
+] | @tsv' <<<"$monitors")
 
 # A Hyprland that answers with no running monitor (between a dock's unplug and
 # replug) says nothing about the monitors: leave the copy as it is.
