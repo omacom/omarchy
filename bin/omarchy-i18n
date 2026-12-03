@@ -14,10 +14,9 @@ set -euo pipefail
 # unexpected means English, the default.
 #
 # --count picks the form of a plural entry ({"one": ..., "other": ...}) by
-# the language's plural rules in default/i18n/plural.jq. Arguments that are
-# plain numbers are written with the language's decimal separator and
-# digits from the registry, so "13.1" reads "13,1" in Danish. --number
-# prints one number that way, for text that is not a catalog string.
+# the language's plural rules in default/i18n/plural.jq. Arguments are text,
+# including names that look like numbers. Format numeric values explicitly
+# with --number to use the language's decimal separator and digits.
 
 count=null
 number_only=0
@@ -105,10 +104,8 @@ if (( number_only )) && fast_number "$1"; then
   exit 0
 fi
 
-# Fast path for plain, non-plural catalog entries without numeric arguments or
-# JSON escapes: avoids spawning jq and parsing three JSON files on every lookup.
-# Any key carrying escapes, an empty string, a plural object, or numeric args
-# falls through to the jq path below.
+# Fast path for plain, non-plural catalog entries without JSON escapes.
+# Escaped strings, empty strings and plural objects use the jq path below.
 fast_lookup() {
   local catalog="$1" needle="\"$key\":" line
   [[ -f $catalog ]] || return 1
@@ -125,36 +122,27 @@ fast_lookup() {
 
 fast_hit=0
 if [[ $count == "null" && $key =~ ^[A-Za-z0-9._-]+$ ]] && (( number_only == 0 )); then
-  has_number=0
-  for arg in "$@"; do
-    if [[ $arg =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
-      has_number=1
-      break
-    fi
-  done
-  if (( has_number == 0 )); then
-    lookup_status=0
-    fast_lookup "$language_catalog" || lookup_status=$?
-    if (( lookup_status == 0 )); then
+  lookup_status=0
+  fast_lookup "$language_catalog" || lookup_status=$?
+  if (( lookup_status == 0 )); then
+    args=("$@")
+    fast_hit=1
+  elif (( lookup_status == 1 )) && [[ $language != "en" ]]; then
+    if fast_lookup "$english_catalog"; then
       args=("$@")
       fast_hit=1
-    elif (( lookup_status == 1 )) && [[ $language != "en" ]]; then
-      if fast_lookup "$english_catalog"; then
-        args=("$@")
-        fast_hit=1
-      fi
     fi
   fi
 fi
 
 if (( !fast_hit )); then
-  # One jq run picks the string and localizes the arguments; the results come
+  # One jq run picks the string and handles explicit number formatting; the results come
   # back NUL-separated so a string may itself span lines. The -- after --args
   # keeps an argument that starts with a dash (a label like "-work") from being
   # read as a jq option.
   parts=()
   mapfile -d '' parts < <(jq -j -n -L "$i18n" \
-    --arg key "$key" --arg language "$language" --argjson count "$count" \
+    --arg key "$key" --arg language "$language" --argjson count "$count" --argjson number_only "$number_only" \
     --slurpfile lang "$language_catalog" --slurpfile en "$english_catalog" --slurpfile registry "$registry" '
     include "plural";
     def present: . != null and . != "";
@@ -164,7 +152,7 @@ if (( !fast_hit )); then
        else [$key, "en"] end) as [$entry, $from]
     | (if $count == null then (if ($entry | type) == "object" then $entry.other else $entry end)
        else ($entry | plural_pick($from; $count)) end) as $string
-    | [$string // $key] + ($ARGS.positional | map(localize_number($r.decimal // "."; $r.zeroDigit // "0")))
+    | [$string // $key] + ($ARGS.positional | if $number_only == 1 then map(localize_number($r.decimal // "."; $r.zeroDigit // "0")) else . end)
     | map(tostring + "\u0000") | add
   ' --args -- "$@" 2>/dev/null) || true
 
