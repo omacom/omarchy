@@ -336,11 +336,13 @@ function pinSharedNicknames(nicknames, previousDisplays, displays) {
     var matching = displays.filter(sameIdentity)
     if (matching.length < 2) continue
 
-    // A nickname may have followed a lone display to a new port before a twin appeared.
-    var previous = previousDisplays.filter(sameIdentity)
     var connector = saved.connector
-    if (previous.length === 1 && matching.some(function(display) { return display.name === previous[0].name }))
-      connector = previous[0].name
+    // If the saved port is absent, keep a name that already followed a lone display to a new port.
+    if (!matching.some(function(display) { return display.name === connector })) {
+      var previous = previousDisplays.filter(sameIdentity)
+      if (previous.length === 1 && matching.some(function(display) { return display.name === previous[0].name }))
+        connector = previous[0].name
+    }
 
     if (next === nicknames) next = Object.assign({}, nicknames)
     var byConnector = Object.create(null)
