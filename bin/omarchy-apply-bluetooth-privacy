@@ -31,10 +31,13 @@ as_root() {
 # A restart that never happened (refused, or interrupted after the write) leaves
 # the daemon on the old file; a later run finishes it.
 daemon_predates_conf() {
-  local started
+  local started modified
   systemctl is-active --quiet bluetooth.service || return 1
-  started=$(systemctl show bluetooth.service -p ActiveEnterTimestamp --value)
-  [[ -n $started ]] && (( $(date -d "$started" +%s) < $(stat -L -c %Y "$conf") ))
+  started=$(systemctl show bluetooth.service -p ActiveEnterTimestamp --value --timestamp=us+utc)
+  [[ -n $started ]] || return 1
+  started=$(LC_ALL=C date -d "$started" +%s%6N) || return 1
+  modified=$(stat -L -c %.6Y "$conf")
+  (( 10#$started < 10#${modified/./} ))
 }
 
 if [[ ! -f $conf ]]; then

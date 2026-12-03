@@ -62,9 +62,9 @@ run_with $'[General]\nPrivacy = off\n'
 pass "an explicit Privacy = off is left alone"
 
 # A restart refused or interrupted after the write: the daemon predates the file.
-MOCK_STARTED=$(date -d '-1 hour') run_with $'[General]\nPrivacy = device\n'
+MOCK_STARTED=$(LC_ALL=C date -u -d '-1 hour' '+%a %Y-%m-%d %H:%M:%S.%6N UTC') run_with $'[General]\nPrivacy = device\n'
 [[ -f $restarts ]] || fail "a later run restarts a daemon that started before the change"
-MOCK_STARTED=$(date -d '+1 hour') run_with $'[General]\nPrivacy = device\n'
+MOCK_STARTED=$(LC_ALL=C date -u -d '+1 hour' '+%a %Y-%m-%d %H:%M:%S.%6N UTC') run_with $'[General]\nPrivacy = device\n'
 [[ ! -f $restarts ]] || fail "nothing restarts once the daemon has read the change"
 pass "a later run finishes a restart that did not happen"
 
