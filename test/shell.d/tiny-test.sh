@@ -120,16 +120,23 @@ assert(not ran["omarchy-launch-shell"], "Tiny does not launch the shell")
 assert(not ran["user-startup"], "Tiny skips user start-ups")
 assert(ran["omarchy-launch-terminal"], "Tiny launches a terminal")
 assert(ran["omarchy-provision-next-boot"], "Tiny runs queued next-boot work")
+for cmd in pairs(ran) do
+  assert(not cmd:find("omarchy-drive-automount", 1, true), "Tiny does not run drive automount: " .. cmd)
+  assert(not cmd:find("uwsm-app", 1, true), "Tiny does not launch via uwsm-app: " .. cmd)
+end
+assert(o.launch("foot"):find("^systemd%-run "), "Tiny launches via systemd-run instead of uwsm-app")
 
-local anim, xwayland, hold
+local anim, xwayland, hold, sync_gsettings
 for _, cfg in ipairs(configs) do
   if cfg.animations and cfg.animations.enabled ~= nil then anim = cfg.animations.enabled end
   if cfg.xwayland and cfg.xwayland.enabled ~= nil then xwayland = cfg.xwayland.enabled end
   if cfg.misc and cfg.misc.startup_hold_layer ~= nil then hold = cfg.misc.startup_hold_layer end
+  if cfg.cursor and cfg.cursor.sync_gsettings_theme ~= nil then sync_gsettings = cfg.cursor.sync_gsettings_theme end
 end
 assert(anim == false, "Tiny disables animations after looknfeel")
 assert(xwayland == false, "Tiny disables Xwayland")
 assert(hold == "", "Tiny clears startup_hold_layer")
+assert(sync_gsettings == false, "Tiny disables GSettings cursor theme sync")
 
 for _, b in ipairs(binds) do
   assert(not (type(b.d) == "table" and b.d.global), "Tiny binds no shell global shortcuts")
