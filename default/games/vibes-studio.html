@@ -1297,44 +1297,36 @@
         .replace(/(^|[\s(])\*([^*\n]+)\*(?=$|[\s).,!?:;])/g, '$1<em>$2</em>');
     }).join('');
   }
+  const HEADING_RE = /^(?:#{1,4}\s+(.+)|\*\*([^*\n]{2,80})\*\*:?)$/;
   function formatMarkdown(text, { live = false } = {}) {
     const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
-    const blocks = [];
+    const out = [];
     for (let i = 0; i < lines.length; i++) {
       const fence = lines[i].match(/^\s*```([A-Za-z0-9_+-]*)\s*$/);
       if (fence) {
-        const lang = fence[1];
         const codeLines = [];
         for (i++; i < lines.length && !/^\s*```\s*$/.test(lines[i]); i++) codeLines.push(lines[i]);
-        blocks.push({ kind: 'code', lang, code: codeLines.join('\n') });
+        out.push(`<pre class="md-code">${fence[1] ? `<span class="md-lang">${esc(fence[1])}</span>` : ''}<code>${highlightCode(codeLines.join('\n'))}</code></pre>`);
         continue;
       }
-      const line = lines[i];
-      const trimmed = line.trim();
+      const line = lines[i], trimmed = line.trim();
       if (!trimmed) {
-        if (blocks.length && blocks.at(-1).kind !== 'gap') blocks.push({ kind: 'gap' });
+        if (out.length && out.at(-1) !== '<div class="md-gap"></div>') out.push('<div class="md-gap"></div>');
         continue;
       }
-      const h = trimmed.match(/^(?:#{1,4}\s+(.+)|\*\*([^*\n]{2,80})\*\*:?)$/);
-      if (h) { blocks.push({ kind: 'h', html: h[1] ? formatInline(h[1]) : esc(h[2]) }); continue; }
+      const h = trimmed.match(HEADING_RE);
+      if (h) { out.push(`<div class="md-h">${h[1] ? formatInline(h[1]) : esc(h[2])}</div>`); continue; }
       const ul = line.match(/^(\s*)[-*•]\s+(.+)$/);
-      if (ul) { blocks.push({ kind: 'ul', indent: Math.min(3, Math.floor(ul[1].length / 2)), html: formatInline(ul[2]) }); continue; }
+      if (ul) { out.push(`<div class="md-li" style="--indent:${Math.min(3, Math.floor(ul[1].length / 2))}"><span class="md-bul">▸</span><span>${formatInline(ul[2])}</span></div>`); continue; }
       const ol = line.match(/^(\s*)(\d+)\.\s+(.+)$/);
-      if (ol) { blocks.push({ kind: 'ol', indent: Math.min(3, Math.floor(ol[1].length / 2)), num: ol[2], html: formatInline(ol[3]) }); continue; }
-      blocks.push({ kind: 'p', html: formatInline(line) });
+      if (ol) { out.push(`<div class="md-li" style="--indent:${Math.min(3, Math.floor(ol[1].length / 2))}"><span class="md-num">${ol[2]}.</span><span>${formatInline(ol[3])}</span></div>`); continue; }
+      out.push(`<div class="md-p">${formatInline(line)}</div>`);
     }
-    while (blocks.at(-1)?.kind === 'gap') blocks.pop();
-    const lastIdx = blocks.length - 1;
-    const cursor = '<span class="stream-cursor"></span>';
-    return blocks.map((b, idx) => {
-      const tail = live && idx === lastIdx ? cursor : '';
-      if (b.kind === 'gap') return '<div class="md-gap"></div>';
-      if (b.kind === 'code') return `<pre class="md-code">${b.lang ? `<span class="md-lang">${esc(b.lang)}</span>` : ''}<code>${highlightCode(b.code)}${tail}</code></pre>`;
-      if (b.kind === 'h') return `<div class="md-h">${b.html}${tail}</div>`;
-      if (b.kind === 'ul') return `<div class="md-li" style="--indent:${b.indent}"><span class="md-bul">▸</span><span>${b.html}${tail}</span></div>`;
-      if (b.kind === 'ol') return `<div class="md-li" style="--indent:${b.indent}"><span class="md-num">${b.num}.</span><span>${b.html}${tail}</span></div>`;
-      return `<div class="md-p">${b.html}${tail}</div>`;
-    }).join('');
+    while (out.at(-1) === '<div class="md-gap"></div>') out.pop();
+    if (live && out.length) {
+      out[out.length - 1] = out.at(-1).replace(/(<\/(?:code|pre|span|div)>)+$/, '<span class="stream-cursor"></span>$&');
+    }
+    return out.join('');
   }
   function formatClock(ms) {
     const s = Math.max(0, Math.floor(ms / 1000));
@@ -1347,9 +1339,11 @@
   function extractThoughtHeadline(text) {
     let heading = '';
     for (const raw of String(text || '').split('\n')) {
-      const line = raw.trim();
-      const m = line.match(/^(?:#{1,4}\s+(.+)|\*\*([^*\n]{4,48})\*\*:?)$/);
-      if (m) heading = (m[1] || m[2]).replace(/[*`#:.\s]+$/, '').trim().slice(0, 48);
+      const m = raw.trim().match(HEADING_RE);
+      if (m) {
+        const clean = (m[1] || m[2]).replace(/[*`#:.\s]+$/, '').trim();
+        if (clean.length >= 4 && clean.length <= 48) heading = clean;
+      }
     }
     return heading;
   }
@@ -1430,41 +1424,16 @@
     if (!turn) return;
     const log = $('chat-log');
     const turnEl = log.querySelector('.msg-turn.live');
-    if (!turnEl) return renderChat();
     const idx = chat.messages.indexOf(turn);
-    if (idx === -1) return renderChat();
+    if (!turnEl || idx === -1) return renderChat();
 
     const logNearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
-    const hasTrace = Boolean(turn.trace?.length);
-    const existingTrace = turnEl.querySelector('.msg-trace');
-    const traceOpen = isTraceOpen(turn);
-
-    if (hasTrace && existingTrace && existingTrace.classList.contains('open') === traceOpen) {
-      const statusEl = existingTrace.querySelector('.msg-status');
-      if (statusEl) statusEl.textContent = turn.status || 'Working…';
-      const bodyEl = existingTrace.querySelector('.msg-trace-body');
-      if (bodyEl && traceOpen) {
-        const traceNearBottom = bodyEl.scrollHeight - bodyEl.scrollTop - bodyEl.clientHeight < 36;
-        bodyEl.innerHTML = renderTraceEntries(turn);
-        if (traceNearBottom) bodyEl.scrollTop = bodyEl.scrollHeight;
-      }
-      let replyEl = turnEl.querySelector('.msg-reply');
-      if (turn.text) {
-        if (!replyEl) {
-          replyEl = document.createElement('div');
-          replyEl.className = 'msg-reply';
-          existingTrace.after(replyEl);
-        }
-        replyEl.innerHTML = formatMarkdown(turn.text);
-      }
-    } else {
-      const prevBody = turnEl.querySelector('.msg-trace-body');
-      const prevScroll = prevBody ? prevBody.scrollTop : 0;
-      const traceNearBottom = !prevBody || (prevBody.scrollHeight - prevBody.scrollTop - prevBody.clientHeight < 36);
-      turnEl.innerHTML = renderTurnInner(turn, idx, chat);
-      const nextBody = turnEl.querySelector('.msg-trace-body');
-      if (nextBody) nextBody.scrollTop = traceNearBottom ? nextBody.scrollHeight : prevScroll;
-    }
+    const prevBody = turnEl.querySelector('.msg-trace-body');
+    const prevScroll = prevBody ? prevBody.scrollTop : 0;
+    const traceNearBottom = !prevBody || (prevBody.scrollHeight - prevBody.scrollTop - prevBody.clientHeight < 36);
+    turnEl.innerHTML = renderTurnInner(turn, idx, chat);
+    const nextBody = turnEl.querySelector('.msg-trace-body');
+    if (nextBody) nextBody.scrollTop = traceNearBottom ? nextBody.scrollHeight : prevScroll;
     if (logNearBottom) log.scrollTop = log.scrollHeight;
   }
 
@@ -1734,19 +1703,21 @@
       if (ev.game === activeGame) scheduleLivePatch();
       return;
     }
-    if (ev.type === 'agent:error') {
-      if (ev.from === '__new__') adoptNewChat(ev.game);
-      const chat = chatOf(ev.game);
+    const finishTurn = (chat, stepState, durationMs) => {
       chat.running = false;
       chat.status = '';
       if (chat.currentTurn) {
         chat.currentTurn.running = false;
-        chat.currentTurn.durationMs = Date.now() - (chat.currentTurn.startedAt || chat.startedAt || Date.now());
-        for (const e of chat.currentTurn.trace || []) if (e.kind === 'step' && e.state === 'running') e.state = 'error';
-        chat.currentTurn.error = ev.message;
-      } else {
-        chat.messages.push({ role: 'assistant', error: ev.message });
+        chat.currentTurn.durationMs = durationMs || (Date.now() - (chat.currentTurn.startedAt || chat.startedAt || Date.now()));
+        for (const e of chat.currentTurn.trace || []) if (e.kind === 'step' && e.state === 'running') e.state = stepState;
       }
+    };
+    if (ev.type === 'agent:error') {
+      if (ev.from === '__new__') adoptNewChat(ev.game);
+      const chat = chatOf(ev.game);
+      finishTurn(chat, 'error', 0);
+      if (chat.currentTurn) chat.currentTurn.error = ev.message;
+      else chat.messages.push({ role: 'assistant', error: ev.message });
       chat.currentTurn = null;
       if (ev.game === activeGame || ev.from === activeGame) { updateStudioChrome(); renderChat(); }
       return;
@@ -1754,14 +1725,8 @@
     if (ev.type === 'agent:done') {
       if (ev.from === '__new__') adoptNewChat(ev.game);
       const chat = chatOf(ev.game);
-      chat.running = false;
-      chat.status = '';
-      if (chat.currentTurn) {
-        chat.currentTurn.running = false;
-        chat.currentTurn.durationMs = ev.durationMs || (Date.now() - (chat.currentTurn.startedAt || chat.startedAt || Date.now()));
-        for (const e of chat.currentTurn.trace || []) if (e.kind === 'step' && e.state === 'running') e.state = 'done';
-        if (ev.stopped && !chat.currentTurn.text) chat.currentTurn.text = '(Stopped)';
-      }
+      finishTurn(chat, 'done', ev.durationMs);
+      if (chat.currentTurn && ev.stopped && !chat.currentTurn.text) chat.currentTurn.text = '(Stopped)';
       chat.currentTurn = null;
       const g = findGame(ev.game);
       if (g) { g.canUndo = Boolean(ev.canUndo); g.undoDepth = ev.undoDepth || 0; }

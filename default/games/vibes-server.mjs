@@ -159,41 +159,29 @@ function runOmarchy(cmd, args = [], timeout = 2000) {
   }
 }
 
-function readJsonFile(filePath) {
-  try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  } catch {
-    return null;
-  }
+function readModelsJson(filePath, subcmd, timeout = 2000) {
+  try { return JSON.parse(fs.readFileSync(filePath, 'utf8')); } catch {}
+  const out = runOmarchy('omarchy-models', [subcmd, '--json'], timeout);
+  try { return out ? JSON.parse(out) : null; } catch { return null; }
 }
 
-function readLocalModelsStatus() {
-  const cached = readJsonFile(LOCAL_STATUS_FILE);
-  if (cached) return cached;
-  const out = runOmarchy('omarchy-models', ['status', '--json']);
-  if (!out) return null;
-  try { return JSON.parse(out); } catch { return null; }
+const readLocalModelsStatus = () => readModelsJson(LOCAL_STATUS_FILE, 'status');
+
+function rememberNetworkModels(parsed) {
+  if (parsed) lastNetworkModels = { data: parsed, at: Math.max(Date.now(), Number(parsed.updated_ms) || 0) };
+  return parsed;
 }
 
 function readCachedNetworkModels() {
-  const file = readJsonFile(NETWORK_MODELS_FILE);
+  let file = null;
+  try { file = JSON.parse(fs.readFileSync(NETWORK_MODELS_FILE, 'utf8')); } catch {}
   const fileAt = Number(file?.updated_ms) || 0;
   if (lastNetworkModels && (!file || lastNetworkModels.at >= fileAt)) return lastNetworkModels;
   return file ? { data: file, at: fileAt } : null;
 }
 
 function readNetworkModelsStatusSync() {
-  const cached = readCachedNetworkModels();
-  if (cached) return cached.data;
-  const out = runOmarchy('omarchy-models', ['network', '--json'], 4000);
-  if (!out) return null;
-  try {
-    const parsed = JSON.parse(out);
-    lastNetworkModels = { data: parsed, at: Math.max(Date.now(), Number(parsed?.updated_ms) || 0) };
-    return parsed;
-  } catch {
-    return null;
-  }
+  return readCachedNetworkModels()?.data || rememberNetworkModels(readModelsJson(NETWORK_MODELS_FILE, 'network', 4000));
 }
 
 function fetchNetworkModelsStatus() {
@@ -201,11 +189,7 @@ function fetchNetworkModelsStatus() {
     networkRefreshInFlight = new Promise(resolve => {
       execFile(path.join(OMARCHY_BIN, 'omarchy-models'), ['network', '--json'], { timeout: 6000 }, (err, stdout) => {
         if (!err && stdout) {
-          try {
-            const parsed = JSON.parse(stdout);
-            lastNetworkModels = { data: parsed, at: Math.max(Date.now(), Number(parsed?.updated_ms) || 0) };
-            return resolve(parsed);
-          } catch {}
+          try { return resolve(rememberNetworkModels(JSON.parse(stdout))); } catch {}
         }
         resolve(readCachedNetworkModels()?.data || null);
       });
@@ -298,26 +282,18 @@ function hasPiConfigured() {
 }
 
 function extractLocalTextModels(status) {
-  const entries = Object.entries(status?.models || {})
+  return Object.entries(status?.models || {})
     .filter(([id, info]) =>
       MODEL_RE.test(id) &&
       (!info?.kind || info.kind === 'text') &&
       info?.unit !== 'installing' &&
       info?.unit !== 'removing'
-    );
-  const nameCounts = new Map();
-  for (const [, info] of entries) {
-    const n = typeof info?.name === 'string' ? info.name.trim() : '';
-    if (n) nameCounts.set(n, (nameCounts.get(n) || 0) + 1);
-  }
-  return entries.map(([id, info]) => {
-    const n = typeof info?.name === 'string' ? info.name.trim() : '';
-    return {
+    )
+    .map(([id, info]) => ({
       id,
-      label: n && nameCounts.get(n) === 1 ? n : id,
+      label: (typeof info?.name === 'string' && info.name.trim()) || id,
       running: `${info?.unit || ''}/${info?.sub_state || ''}` === 'active/running',
-    };
-  });
+    }));
 }
 
 function extractNetworkTextModels(network) {
@@ -979,19 +955,15 @@ function formatToolStatus(name, input) {
   return name ? `Running ${String(name).slice(0, 28)}` : '';
 }
 
+const PARTIAL_FIELD_RE = /"(file_path|path|Path|target_file|TargetFile|AbsolutePath|command|cmd|CommandLine|description|toolSummary)"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+
 function extractPartialToolInput(raw) {
-  const pick = key => {
-    const m = raw.match(new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`));
-    if (!m) return '';
-    try { return JSON.parse(`"${m[1]}"`); } catch { return m[1]; }
-  };
-  return {
-    file_path: pick('file_path'),
-    path: pick('path') || pick('Path'),
-    target_file: pick('target_file') || pick('TargetFile') || pick('AbsolutePath'),
-    command: pick('command') || pick('cmd') || pick('CommandLine'),
-    description: pick('description') || pick('toolSummary'),
-  };
+  const out = {};
+  for (const [, key, val] of raw.matchAll(PARTIAL_FIELD_RE)) {
+    if (out[key]) continue;
+    try { out[key] = JSON.parse(`"${val}"`); } catch { out[key] = val; }
+  }
+  return out;
 }
 
 function formatToolProgress(bytes, lines) {
@@ -1026,21 +998,25 @@ function parseAgentLine(format, line, ctx) {
         || ((s.step_type === 'thinking' || s.step_type === 'thought') ? (s.text_delta || s.text || s.thought) : '');
       if (typeof thought === 'string' && thought) ctx.emitThinking(thought);
       if (s.step_type === 'agent_response') {
-        if (s.text_delta) ctx.emitAgyText(s.step_index, s.text_delta);
-        else if (s.state === 'DONE' && s.usage?.thinking_tokens > 0) ctx.emitStatus('Thinking…');
+        if (s.text_delta) {
+          if (s.step_index != null && s.step_index !== ctx.lastAgyStep) {
+            if (ctx.lastAgyStep !== -1) ctx.startText();
+            ctx.lastAgyStep = s.step_index;
+          }
+          ctx.emitDelta(s.text_delta);
+        } else if (s.state === 'DONE' && s.usage?.thinking_tokens > 0) {
+          ctx.emitStatus('Thinking…');
+        }
       } else if (s.tool_name || s.step_type === 'tool' || s.step_type?.includes('tool')) {
         const params = s.tool_info?.parameters || s.tool_input || s.args || {};
         const id = s.step_index != null ? `agy-${s.step_index}` : (s.tool_name || s.step_type);
         const status = formatToolStatus(s.tool_name || s.tool_info?.name || s.step_type, params);
-        if (status) ctx.startActivity(id, status);
-        if (s.state === 'DONE') {
-          ctx.finishActivity(id, {
-            durationMs: s.duration_seconds ? Math.round(s.duration_seconds * 1000) : 0,
-          });
-        }
+        const state = s.state === 'DONE' ? 'done' : 'running';
+        const durationMs = s.state === 'DONE' && s.duration_seconds ? Math.round(s.duration_seconds * 1000) : 0;
+        ctx.activity(id, status, { state, durationMs });
       }
     } else if (obj.event === 'result' && obj.result) {
-      ctx.finishRunningActivities();
+      ctx.finishActivities();
       if (obj.result.conversation_id) ctx.setSession(obj.result.conversation_id);
       if (obj.result.response && !ctx.sawDelta) ctx.emitDelta(obj.result.response);
     }
@@ -1070,21 +1046,21 @@ function parseAgentLine(format, line, ctx) {
           ctx.startThinking();
           ctx.emitThinking(block.thinking);
         } else if (block.type === 'text' && block.text && !ctx.sawMsgText) {
-          ctx.emitBlock(block.text);
+          ctx.startText();
+          ctx.emitDelta(block.text);
         } else if (block.type === 'tool_use') {
-          const status = formatToolStatus(block.name, block.input);
-          if (status) ctx.startActivity(block.id || status, status);
+          ctx.activity(block.id, formatToolStatus(block.name, block.input));
         }
       }
       ctx.resetMessage();
     } else if (obj.type === 'user' && Array.isArray(obj.message?.content)) {
       for (const block of obj.message.content) {
         if (block.type === 'tool_result' && block.tool_use_id) {
-          ctx.finishActivity(block.tool_use_id, { error: Boolean(block.is_error) });
+          ctx.activity(block.tool_use_id, '', { state: block.is_error ? 'error' : 'done' });
         }
       }
     } else if (obj.type === 'result') {
-      ctx.finishRunningActivities();
+      ctx.finishActivities();
       if (obj.result && !ctx.sawDelta) ctx.emitDelta(String(obj.result));
     }
     return;
@@ -1095,24 +1071,19 @@ function parseAgentLine(format, line, ctx) {
     const item = obj.item;
     if (!item) return;
     const id = item.id || '';
-    const completed = obj.type === 'item.completed';
-    const emitStep = (stepId, label, err = false) => {
-      if (!label) return;
-      ctx.startActivity(stepId || label, label);
-      if (completed) ctx.finishActivity(stepId || label, { error: Boolean(err) });
-    };
+    const state = err => (obj.type === 'item.completed' ? (err ? 'error' : 'done') : 'running');
     if (item.type === 'reasoning' && item.text) {
       ctx.emitSnapshot('thinking', id || 'reasoning', item.text);
     } else if (item.type === 'agent_message' && item.text) {
       ctx.emitSnapshot('text', id || 'message', item.text);
     } else if (item.type === 'command_execution') {
-      emitStep(id, formatToolStatus('bash', { command: item.command }), item.exit_code && item.exit_code !== 0);
+      ctx.activity(id, formatToolStatus('bash', { command: item.command }), { state: state(item.exit_code && item.exit_code !== 0) });
     } else if (item.type === 'file_change') {
-      emitStep(id, formatCodexFileChange(item.changes));
+      ctx.activity(id, formatCodexFileChange(item.changes), { state: state(false) });
     } else if (item.type === 'mcp_tool_call') {
-      emitStep(id, formatToolStatus(item.tool || 'tool', item.arguments || {}), item.error);
+      ctx.activity(id, formatToolStatus(item.tool || 'tool', item.arguments || {}), { state: state(item.error) });
     } else if (item.type === 'web_search') {
-      emitStep(id || 'web_search', 'Searching web');
+      ctx.activity(id || 'web_search', 'Searching web', { state: state(false) });
     }
     return;
   }
@@ -1128,21 +1099,17 @@ function parseAgentLine(format, line, ctx) {
       else if (ev.type === 'thinking_end' && ev.content && !ctx.sawMsgThinking) ctx.emitThinking(ev.content);
       else if (ev.type === 'text_start') ctx.startText();
       else if (ev.type === 'text_delta' && ev.delta) ctx.emitDelta(ev.delta);
-      else if (ev.type === 'text_end' && ev.content && !ctx.sawMsgText) ctx.emitBlock(ev.content);
+      else if (ev.type === 'text_end' && ev.content && !ctx.sawMsgText) { ctx.startText(); ctx.emitDelta(ev.content); }
       else if (ev.type === 'toolcall_start') ctx.startToolDraft(ev.contentIndex, ev.id, ev.toolName || ev.name);
       else if (ev.type === 'toolcall_delta' && ev.delta) ctx.appendToolDraft(ev.contentIndex, ev.delta);
       else if (ev.type === 'toolcall_end' && ev.toolCall) {
         const tc = ev.toolCall;
-        const status = formatToolStatus(tc.name || tc.toolName, tc.arguments || tc.args || {});
-        if (status) ctx.startActivity(tc.id || `tool-${ev.contentIndex}`, status);
+        ctx.activity(tc.id || `tool-${ev.contentIndex}`, formatToolStatus(tc.name || tc.toolName, tc.arguments || tc.args || {}));
       }
     } else if (obj.type === 'tool_execution_start') {
-      const id = obj.toolCallId || obj.toolName || obj.name;
-      const status = formatToolStatus(obj.toolName || obj.name, obj.args || obj.input);
-      if (status) ctx.startActivity(id, status);
+      ctx.activity(obj.toolCallId || obj.toolName || obj.name, formatToolStatus(obj.toolName || obj.name, obj.args || obj.input));
     } else if (obj.type === 'tool_execution_end') {
-      const id = obj.toolCallId || obj.toolName || obj.name;
-      ctx.finishActivity(id, { error: Boolean(obj.isError), durationMs: obj.durationMs || 0 });
+      ctx.activity(obj.toolCallId || obj.toolName || obj.name, '', { state: obj.isError ? 'error' : 'done', durationMs: obj.durationMs || 0 });
     } else if (obj.type === 'auto_retry_start') {
       ctx.emitStatus(`Retrying (${obj.attempt || 1}/${obj.maxAttempts || '?'})…`);
     } else if (obj.type === 'compaction_start') {
@@ -1150,7 +1117,7 @@ function parseAgentLine(format, line, ctx) {
     } else if (obj.type === 'message_end' && obj.message?.role === 'assistant' && Array.isArray(obj.message.content)) {
       for (const block of obj.message.content) {
         if (block.type === 'thinking' && block.thinking && !ctx.sawMsgThinking) ctx.emitThinking(block.thinking);
-        else if (block.type === 'text' && block.text && !ctx.sawMsgText) ctx.emitBlock(block.text);
+        else if (block.type === 'text' && block.text && !ctx.sawMsgText) { ctx.startText(); ctx.emitDelta(block.text); }
       }
       ctx.resetMessage();
     }
@@ -1165,12 +1132,10 @@ function parseAgentLine(format, line, ctx) {
       if (typeof thought === 'string' && thought) ctx.emitThinking(thought);
     } else if (obj.type === 'tool_use' || part?.type === 'tool') {
       const id = part?.callID || part?.id || obj.id || '';
-      const state = part?.state || {};
-      const status = state.title || formatToolStatus(part?.tool || obj.tool || 'tool', state.input || {});
-      if (status) ctx.startActivity(id || status, status);
-      if (state.status === 'completed' || state.status === 'error') {
-        ctx.finishActivity(id || status, { error: state.status === 'error' });
-      }
+      const st = part?.state || {};
+      const status = st.title || formatToolStatus(part?.tool || obj.tool || 'tool', st.input || {});
+      const state = st.status === 'error' ? 'error' : (st.status === 'completed' ? 'done' : 'running');
+      ctx.activity(id, status, { state });
     } else if (obj.type === 'step_start' || part?.type === 'step-start') {
       ctx.emitStatus('Thinking…');
     } else {
@@ -1257,7 +1222,6 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
     let hasThinking = false;
     let needTextBreak = false;
     let needThinkingBreak = false;
-    let lastAgyStep = -1;
     const drafts = new Map();
     const activities = new Map();
     const snapshotsById = new Map();
@@ -1265,6 +1229,7 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
       sawDelta: false,
       sawMsgText: false,
       sawMsgThinking: false,
+      lastAgyStep: -1,
       setSession(id) {
         sess.sessionId = id;
         sess.cwd = cwd;
@@ -1287,6 +1252,20 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
         hasThinking = true;
         broadcast({ type: 'agent:thinking', game: turn.game, text: prefix + text });
       },
+      startText() {
+        if (responseText) needTextBreak = true;
+      },
+      emitDelta(text) {
+        if (!text) return;
+        ctx.sawDelta = true;
+        ctx.sawMsgText = true;
+        if (needTextBreak) {
+          text = (responseText.endsWith('\n\n') ? '' : responseText.endsWith('\n') ? '\n' : '\n\n') + text;
+          needTextBreak = false;
+        }
+        responseText += text;
+        broadcast({ type: 'agent:delta', game: turn.game, text });
+      },
       emitSnapshot(kind, id, fullText) {
         const key = `${kind}:${id}`;
         const prev = snapshotsById.get(key) || '';
@@ -1297,94 +1276,47 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
           if (!prev && hasThinking) needThinkingBreak = true;
           ctx.emitThinking(delta);
         } else {
-          if (!prev && responseText) needTextBreak = true;
+          if (!prev) ctx.startText();
           ctx.emitDelta(delta);
         }
-      },
-      startText() {
-        if (responseText) needTextBreak = true;
-      },
-      emitDelta(text) {
-        if (!text) return;
-        ctx.sawDelta = true;
-        ctx.sawMsgText = true;
-        if (needTextBreak) {
-          const sep = responseText && !responseText.endsWith('\n') ? '\n\n'
-            : (responseText && !responseText.endsWith('\n\n') ? '\n' : '');
-          text = sep + text;
-          needTextBreak = false;
-        }
-        responseText += text;
-        broadcast({ type: 'agent:delta', game: turn.game, text });
-      },
-      emitBlock(text) {
-        if (!text) return;
-        ctx.startText();
-        ctx.emitDelta(text);
-      },
-      emitAgyText(stepIndex, delta) {
-        if (stepIndex != null && stepIndex !== lastAgyStep) {
-          if (lastAgyStep !== -1 && responseText) needTextBreak = true;
-          lastAgyStep = stepIndex;
-        }
-        ctx.emitDelta(delta);
       },
       startToolDraft(index, id, name) {
         const key = String(id || `tool-${index}`);
         const label = formatToolStatus(name, {});
         drafts.set(index, { id: key, name: String(name || ''), json: '', bytes: 0, lines: 0, label, lastEmit: 0 });
-        if (label) ctx.startActivity(key, label);
+        ctx.activity(key, label);
       },
       appendToolDraft(index, chunk) {
         const draft = drafts.get(index);
         if (!draft || !chunk) return;
         draft.bytes += chunk.length;
-        const nl = chunk.match(/\\n/g);
-        if (nl) draft.lines += nl.length;
+        draft.lines += (chunk.match(/\\n/g) || []).length;
         let upgraded = false;
         if (draft.json.length < 2048) {
           draft.json += chunk.slice(0, 2048 - draft.json.length);
-          const nextLabel = formatToolStatus(draft.name, extractPartialToolInput(draft.json));
-          if (nextLabel && nextLabel !== draft.label) {
-            draft.label = nextLabel;
-            upgraded = true;
-          }
+          const next = formatToolStatus(draft.name, extractPartialToolInput(draft.json));
+          if (next && next !== draft.label) { draft.label = next; upgraded = true; }
         }
         const now = Date.now();
         if (upgraded || now - draft.lastEmit >= 250) {
           draft.lastEmit = now;
-          ctx.startActivity(draft.id, draft.label, formatToolProgress(draft.bytes, draft.lines));
+          ctx.activity(draft.id, draft.label, { detail: formatToolProgress(draft.bytes, draft.lines) });
         }
       },
-      startActivity(id, label, detail = '') {
-        if (!label) return;
-        const key = String(id || label);
+      activity(id, label, { detail = '', state = 'running', durationMs = 0 } = {}) {
+        const key = String(id || label || '');
         const prev = activities.get(key);
-        const finalDetail = detail || prev?.detail || '';
-        if (prev && prev.label === label && prev.detail === finalDetail && prev.state === 'running') return;
-        activities.set(key, { id: key, label, detail: finalDetail, state: 'running' });
-        broadcast({ type: 'agent:activity', game: turn.game, id: key, label, detail: finalDetail, state: 'running' });
+        const nextLabel = label || prev?.label;
+        if (!key || !nextLabel) return;
+        const nextDetail = detail || prev?.detail || '';
+        if (prev && prev.label === nextLabel && prev.detail === nextDetail && prev.state === state) return;
+        const entry = { id: key, label: nextLabel, detail: nextDetail, state };
+        activities.set(key, entry);
+        broadcast({ type: 'agent:activity', game: turn.game, ...entry, ...(durationMs ? { durationMs } : {}) });
       },
-      finishActivity(id, { error = false, durationMs = 0 } = {}) {
-        const key = String(id || '');
-        const prev = activities.get(key);
-        if (!prev) return;
-        const state = error ? 'error' : 'done';
-        if (prev.state === state) return;
-        prev.state = state;
-        broadcast({
-          type: 'agent:activity',
-          game: turn.game,
-          id: key,
-          label: prev.label,
-          detail: prev.detail,
-          state,
-          ...(durationMs ? { durationMs } : {}),
-        });
-      },
-      finishRunningActivities() {
+      finishActivities() {
         for (const entry of activities.values()) {
-          if (entry.state === 'running') ctx.finishActivity(entry.id);
+          if (entry.state === 'running') ctx.activity(entry.id, '', { state: 'done' });
         }
       },
       emitStatus(status) {
@@ -1416,7 +1348,7 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
     proc.on('close', code => {
       if (errored) return;
       if (buf.trim()) parseAgentLine(spec.format, buf.trim(), ctx);
-      ctx.finishRunningActivities();
+      ctx.finishActivities();
 
       // Re-scan before finishing so a newly created game is adopted and opened
       // once the agent finishes building it (never prematurely on template copy).
