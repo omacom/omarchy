@@ -20,9 +20,11 @@ steps=(
   omarchy-snapshot
   omarchy-update-stay-awake
   omarchy-update-dev
+  omarchy-update-legacy-mac-check
   omarchy-update-boot
   omarchy-update-keyring
   omarchy-update-system-pkgs
+  omarchy-update-apple-graphics
   omarchy-migrate
   omarchy-restart-shell
   omarchy-hook
@@ -89,8 +91,10 @@ expected_steps() {
     omarchy-snapshot \
     omarchy-update-stay-awake \
     omarchy-update-dev \
+    omarchy-update-legacy-mac-check \
     omarchy-update-keyring \
     omarchy-update-system-pkgs \
+    omarchy-update-apple-graphics \
     omarchy-migrate:--pending \
     ${2-omarchy-restart-shell} \
     omarchy-migrate \
@@ -237,3 +241,4 @@ HOME="$restart_home" \
 grep -q "update.hyprlandReboot" "$test_tmp/restart-prompts" ||
   fail "omarchy-update-restart offers a reboot when a later Hyprland PID runs a deleted binary" "$(cat "$test_tmp/restart-prompts")"
 pass "omarchy-update-restart checks every Hyprland PID for a deleted executable"
+
