@@ -6,26 +6,35 @@
 # built for, one Limine restored from a snapshot taken before the switch or on
 # another kernel, goes back to Limine: Limine's own entry moves to the front of
 # the boot order, read back, and the machine restarts, so this and every later
-# boot start Limine. Once, at most: with Limine's entry already first, this boot
-# came here past it (its loader gone), and it goes on as it is; without the
-# entry, as once Limine is retired, nothing changes.
+# boot start Limine. Once, at most: the attempt is recorded in an EFI variable
+# of Omarchy's own before the restart, so a boot that reaches the guard again
+# (firmware that put its own boot order back, or a Limine that no longer
+# starts) clears it and goes on as it is, as does a boot with Limine's entry
+# already first or a boot order that can't be read. Without Limine's entry, as
+# once Limine is retired, nothing changes.
 run_latehook() {
   local root=/sysroot vars=/sys/firmware/efi/efivars guid=8be4df61-93ca-11d2-aa0d-00e098032b8c
-  local current order n v bytes='\007\000\000\000'
+  local current order n v tried bytes='\007\000\000\000'
   # mkinitcpio before 41 mounted the root on /new_root, with no /sysroot.
   if [ ! -d "$root" ] || [ "$(stat -c %D "$root")" = "$(stat -c %D /)" ]; then
     root=/new_root
   fi
   [ -f /omarchy-boot-guard ] || return 0
   . /omarchy-boot-guard
+  mountpoint -q "$vars" || mount -t efivarfs efivarfs "$vars" 2>/dev/null
+  tried=$vars/OmarchyBootGuard-0f6b5a8e-6a0b-4d55-9c5e-3a7f2b1c9d40
   if grep -q '[[:space:]]/var/lib/omarchy/boot[[:space:]]' "$root/etc/fstab" 2>/dev/null &&
     [ -d "$root/usr/lib/modules/$(uname -r)" ]; then
+    forget "$tried"
     return 0
   fi
-  mountpoint -q "$vars" || mount -t efivarfs efivarfs "$vars" 2>/dev/null
+  if [ -e "$tried" ]; then
+    forget "$tried"
+    return 0
+  fi
   [ -e "$vars/Boot$ROUTE-$guid" ] || return 0
-  current=$(boot_order "$vars/BootOrder-$guid")
-  [ "${current%% *}" != "$ROUTE" ] || return 0
+  current=$(boot_order "$vars/BootOrder-$guid") || return 0
+  [ -n "$current" ] && [ "${current%% *}" != "$ROUTE" ] || return 0
   order=$ROUTE
   for n in $current; do
     [ "$n" = "$ROUTE" ] || order="$order $n"
@@ -37,12 +46,24 @@ run_latehook() {
   # shellcheck disable=SC2059 # the octal escapes are the variable's bytes
   printf "$bytes" >"$vars/BootOrder-$guid" 2>/dev/null || return 0
   [ "$(boot_order "$vars/BootOrder-$guid")" = "$order" ] || return 0
+  printf '\007\000\000\000\001' >"$tried" 2>/dev/null || return 0
   echo "This system wasn't built for systemd-boot's image; starting Limine instead."
   reboot -f
 }
 
-# The entries of a BootOrder variable, as efibootmgr names them.
+# Removes the guard's record of a restart; efivarfs keeps variables of its own
+# immutable.
+forget() {
+  [ -e "$1" ] || return 0
+  chattr -i "$1" 2>/dev/null
+  rm -f "$1"
+}
+
+# The entries of a BootOrder variable, as efibootmgr names them; a variable
+# that can't be read fails.
 boot_order() {
-  [ -f "$1" ] || return 0
-  hexdump -v -e '1/1 "%02X "' "$1" | awk '{ for (i = 5; i < NF; i += 2) printf "%s%s%s", (i > 5 ? " " : ""), $(i + 1), $i }'
+  local bytes
+  bytes=$(hexdump -v -e '1/1 "%02X "' "$1" 2>/dev/null) || return 1
+  [ -n "$bytes" ] || return 1
+  echo "$bytes" | awk '{ for (i = 5; i < NF; i += 2) printf "%s%s%s", (i > 5 ? " " : ""), $(i + 1), $i }'
 }

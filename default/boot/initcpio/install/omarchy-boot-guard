@@ -6,6 +6,7 @@ build() {
   route=$(sed -n 's/^limine_route=//p' "${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/state" 2>/dev/null | tail -n 1)
   [[ -n $route ]] || return 0
   printf 'ROUTE=%s\n' "$route" >"$BUILDROOT/omarchy-boot-guard"
+  add_binary chattr
   add_runscript
 }
 

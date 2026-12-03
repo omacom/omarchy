@@ -19,7 +19,7 @@ else
   echo "The first boot on systemd-boot is a trial: if it doesn't come up, a reset"
   echo "brings back Limine. After that, Limine stays installed as the fallback,"
   echo "and your snapshots stay in its menu: hold Space while the machine starts"
-  echo "and pick \"EFI Default Loader\" to reach them. omarchy-boot-switch revert"
+  echo "and pick \"Limine (snapshots)\" to reach them. omarchy-boot-switch revert"
   echo "goes back to Limine at any time."
   echo ""
 
