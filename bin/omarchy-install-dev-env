@@ -33,7 +33,8 @@ install_laravel_cli() {
   # The Composer installer and the CLI both provide `laravel`. Remove the
   # package only after the CLI is on disk, so a failed download leaves the
   # old proxy in place. Removal deletes ~/.local/bin/laravel.
-  if mise x php -- composer global show laravel/installer >/dev/null 2>&1; then
+  # `mise where` does not install PHP. `mise x` on a missing tool would.
+  if mise where php >/dev/null 2>&1 && mise x php -- composer global show laravel/installer >/dev/null 2>&1; then
     mise x php -- composer global remove laravel/installer --no-interaction >/dev/null 2>&1 || true
   fi
 
@@ -78,6 +79,10 @@ laravel)
   install_node
   install_laravel_cli || exit 1
   echo -e "\nYou can now run: laravel new myproject"
+  ;;
+laravel-cli)
+  # Update path. Does not change the selected PHP or Node version.
+  install_laravel_cli || exit 1
   ;;
 symfony)
   echo -e "Installing PHP and Symfony...\n"
