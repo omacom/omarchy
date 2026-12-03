@@ -854,6 +854,7 @@ local function click(pointer)
   dispatched = {}
   cursor = pointer
   binds[1].callback()
+  binds[2].callback()
   for _, run in ipairs(timers) do run() end
   timers = {}
   return dispatched
@@ -996,7 +997,8 @@ assert(binds[1].opts.non_consuming and binds[2].opts.non_consuming, "the click s
 local held = window(300)
 active = held
 handlers["window.active"](); for _, run in ipairs(timers) do run() end; timers = {}
-press(); for _, run in ipairs(timers) do run() end; timers = {}
+-- Run once: with the button down, the drag is read until the release.
+press(); local queued = timers; timers = {}; for _, run in ipairs(queued) do run() end
 held.at = { x = 400, y = 20 }
 cursor = { x = 500, y = 10 }
 dispatched = {}
@@ -1060,6 +1062,19 @@ assert(#commands == 0, "nothing shows while the drag is paused in the clear")
 paused.at = { x = 400, y = 20 }; cursor = { x = 500, y = 10 }; step()
 assert(last_command():find("omarchy.window-snap show", 1, true), "a paused drag that carries on to the bar shows the preview")
 handlers["window.active"](); step()
+
+-- With the button still down, however long the drag pauses it is read until
+-- the release, and gets its preview back as it carries on.
+local long = window(300)
+active = long
+commands = {}
+press(); step(); step()
+long.at = { x = 400, y = 200 }; cursor = { x = 500, y = 180 }; step()
+for _ = 1, 400 do step() end
+assert(#timers == 1, "a drag paused with the button held is still read after half a minute")
+long.at = { x = 400, y = 20 }; cursor = { x = 500, y = 10 }; step()
+assert(last_command():find("omarchy.window-snap show", 1, true), "and shows the preview once it carries on to the bar")
+release(); step()
 
 -- With the pointer off the window, it stops being read once it stands still.
 local left_alone = window(300)

@@ -390,12 +390,14 @@ end
 local SNAP_PREVIEW = "omarchy-shell -q omarchy.window-snap "
 local WATCH_EVERY = 30
 local WATCH_IDLE_TICKS = 40
--- Hyprland does not say whether the button is still held, so a window that
--- stands still with the pointer on it may be a drag paused over it. It is
--- read four times a second for up to 30 seconds more, so a drag that carries
--- on gets its preview back.
+-- A window standing still may be a drag paused over it. While the left
+-- button is down it is read four times a second for as long as it is held,
+-- so a drag that carries on gets its preview back. A release the binds below
+-- never saw is covered by reading a window with the pointer on it that way
+-- for up to 30 seconds more.
 local WATCH_PAUSED_EVERY = 250
 local WATCH_PAUSED_TICKS = 120
+local button_held = false
 local preview_zone = nil
 local preview_monitor = nil
 local watch = nil
@@ -464,7 +466,8 @@ local function watch_tick(generation)
 
   local every = WATCH_EVERY
   if not wanted and watch.idle >= WATCH_IDLE_TICKS then
-    if watch.idle >= WATCH_IDLE_TICKS + WATCH_PAUSED_TICKS or not pointer_on(window, cursor) then
+    local gone = watch.idle >= WATCH_IDLE_TICKS + WATCH_PAUSED_TICKS or not pointer_on(window, cursor)
+    if gone and not button_held then
       watch = nil
       return
     end
@@ -707,6 +710,7 @@ local passthrough = { transparent = true, non_consuming = true, ignore_mods = tr
 
 -- A press on a window still being watched hands it to the user.
 local function press()
+  button_held = true
   if next(opening) then
     local cursor = hl.get_cursor_pos()
     for address in pairs(opening) do
@@ -721,7 +725,12 @@ local function press()
 end
 
 hl.bind("mouse:272", press, passthrough)
-hl.bind("mouse:272", check_soon, {
+local function release()
+  button_held = false
+  check_soon()
+end
+
+hl.bind("mouse:272", release, {
   release = true,
   transparent = passthrough.transparent,
   non_consuming = passthrough.non_consuming,
