@@ -4,9 +4,6 @@ echo "Switch Xbox controller support on linux-omarchy from xpadneo-dkms to the p
 # kernel build's own signature. Machines with any other kernel installed stay on DKMS.
 omarchy-pkg-present xpadneo-dkms linux-omarchy || exit 0
 
-# Only x86_64 builds the module prebuilt; ARM's linux-omarchy has none to wait for.
-omarchy-hw-x86 || exit 0
-
 # Kernels are the packages owning a modules.builtin; the tree kernel-modules-hook keeps for the running one has no owner.
 kernels=$(pacman -Qqo /usr/lib/modules/*/modules.builtin 2>/dev/null | sort -u || true)
 if [[ -z $kernels ]]; then
