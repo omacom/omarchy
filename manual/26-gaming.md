@@ -72,7 +72,6 @@ Like Steam, note that it can take a while after logging in or starting up for th
 
 Wired Xbox controllers use the built-in driver. To set up Bluetooth Xbox controllers with Secure Boot off, select _Install > Gaming > Xbox Controllers_ from the Omarchy menu (`Super + Space`), then pair the controller in Bluetooth settings (`Super + Ctrl + B`).
 
-_Install > Gaming > Xbox Controllers_ installs `xpadneo-dkms` and disables the built-in driver. The unsigned DKMS module can't load under [Secure Boot](48-security.md#secure-boot). Before enabling Secure Boot, run `omarchy remove gaming xbox-controllers` and reboot to restore wired controller support.
 
 ## Moonlight (Game streaming from a PC)
 

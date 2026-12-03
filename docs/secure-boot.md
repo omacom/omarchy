@@ -50,7 +50,7 @@ State transitions run through `omarchy-boot-sync` under its boot store lock. `se
 
 - **`CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT=y` with `CONFIG_LOCK_DOWN_KERNEL_FORCE_NONE=y`:** Firmware Secure Boot automatically activates kernel integrity lockdown at boot. Machines with Secure Boot disabled stay unlocked unless `lockdown=` is passed on the kernel command line.
 - **`CONFIG_MODULE_SIG=y`, `CONFIG_MODULE_SIG_ALL=y`, `CONFIG_MODULE_SIG_KEY_TYPE_ECDSA=y`, `CONFIG_MODULE_SIG_SHA512=y`:** Every in-tree module is signed with an ephemeral ECDSA/SHA-512 key generated during the kernel build and discarded when the build ends.
-- **Prebuilt out-of-tree modules:** Split packages built alongside the kernel (`nvidia-open`, `nvidia-580xx`, `ipu7`, `v4l2loopback`, `openrazer`) are signed with that same ephemeral build key in lockstep with `linux-omarchy`. They load cleanly under `lockdown=integrity` without DKMS or MOK keys.
+- **Prebuilt out-of-tree modules:** Split packages built alongside the kernel (`nvidia-open`, `nvidia-580xx`, `ipu7`, `v4l2loopback`, `openrazer`, `xpadneo`) are signed with that same ephemeral build key in lockstep with `linux-omarchy`. They load cleanly under `lockdown=integrity` without DKMS or MOK keys.
 - **`# CONFIG_INTEGRITY_MACHINE_KEYRING is not set` and `CONFIG_SECONDARY_TRUSTED_KEYRING_SIGNED_BY_BUILTIN=y`:** Restricts which keys can authenticate signed kernel modules under lockdown, preventing third-party Machine Owner Keys from authorizing custom modules.
 - **`CONFIG_BPF_LSM=y`, `CONFIG_DEBUG_INFO_BTF=y`, `CONFIG_IOMMU_DEFAULT_DMA_LAZY=y`:** Provides BPF LSM, BTF type metadata, and active IOMMU DMA translation expected by modern kernel security checks and anti-cheat attestation.
 
