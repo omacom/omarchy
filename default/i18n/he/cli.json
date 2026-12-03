@@ -585,6 +585,5 @@
   "windowsVm.proceed": "להמשיך עם תצורה זו?",
   "windowsVm.ramHeader": "כמה RAM להקצות ל-Windows VM?",
   "windowsVm.usernameHeader": "הזינו שם משתמש ב-Windows:",
-  "windowsVm.usernamePlaceholder": "שם משתמש (לחצו Enter לשימוש בברירת המחדל: %1)",
-  "xbox.rebootNeeded": "נדרש אתחול לסיום ההגדרה. לאתחל עכשיו?"
+  "windowsVm.usernamePlaceholder": "שם משתמש (לחצו Enter לשימוש בברירת המחדל: %1)"
 }

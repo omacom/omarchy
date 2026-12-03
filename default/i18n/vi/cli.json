@@ -567,6 +567,5 @@
   "windowsVm.proceed": "Tiếp tục với cấu hình này?",
   "windowsVm.ramHeader": "Bạn muốn cấp bao nhiêu RAM cho Windows VM?",
   "windowsVm.usernameHeader": "Nhập tên người dùng Windows:",
-  "windowsVm.usernamePlaceholder": "Tên người dùng (Nhấn Enter để dùng mặc định: %1)",
-  "xbox.rebootNeeded": "Cần khởi động lại để hoàn tất thiết lập. Khởi động lại ngay?"
+  "windowsVm.usernamePlaceholder": "Tên người dùng (Nhấn Enter để dùng mặc định: %1)"
 }

@@ -567,6 +567,5 @@
   "windowsVm.proceed": "Teruskan dengan konfigurasi ini?",
   "windowsVm.ramHeader": "Berapa banyak RAM yang ingin diperuntukkan kepada Windows VM?",
   "windowsVm.usernameHeader": "Masukkan nama pengguna Windows:",
-  "windowsVm.usernamePlaceholder": "Nama pengguna (Tekan enter untuk guna lalai: %1)",
-  "xbox.rebootNeeded": "Mulakan semula diperlukan untuk menyelesaikan persediaan. Mulakan semula sekarang?"
+  "windowsVm.usernamePlaceholder": "Nama pengguna (Tekan enter untuk guna lalai: %1)"
 }

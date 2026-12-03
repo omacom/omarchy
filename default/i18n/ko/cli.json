@@ -567,6 +567,5 @@
   "windowsVm.proceed": "이 설정으로 진행하시겠습니까?",
   "windowsVm.ramHeader": "Windows VM에 RAM을 얼마나 할당하시겠습니까?",
   "windowsVm.usernameHeader": "Windows 사용자 이름 입력:",
-  "windowsVm.usernamePlaceholder": "사용자 이름 (Enter를 누르면 기본값 사용: %1)",
-  "xbox.rebootNeeded": "설정을 완료하려면 재부팅이 필요합니다. 지금 재부팅하시겠습니까?"
+  "windowsVm.usernamePlaceholder": "사용자 이름 (Enter를 누르면 기본값 사용: %1)"
 }

@@ -567,6 +567,5 @@
   "windowsVm.proceed": "使用此配置继续？",
   "windowsVm.ramHeader": "要为 Windows VM 分配多少 RAM？",
   "windowsVm.usernameHeader": "输入 Windows 用户名：",
-  "windowsVm.usernamePlaceholder": "用户名 (按 Enter 使用默认值：%1)",
-  "xbox.rebootNeeded": "需要重启以完成设置。立即重启？"
+  "windowsVm.usernamePlaceholder": "用户名 (按 Enter 使用默认值：%1)"
 }

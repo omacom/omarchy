@@ -576,6 +576,5 @@
   "windowsVm.proceed": "Συνέχεια με αυτή τη διαμόρφωση;",
   "windowsVm.ramHeader": "Πόση RAM θέλετε να εκχωρήσετε στο Windows VM;",
   "windowsVm.usernameHeader": "Εισαγάγετε όνομα χρήστη Windows:",
-  "windowsVm.usernamePlaceholder": "Όνομα χρήστη (Πατήστε Enter για την προεπιλογή: %1)",
-  "xbox.rebootNeeded": "Απαιτείται επανεκκίνηση για την ολοκλήρωση της ρύθμισης. Επανεκκίνηση τώρα;"
+  "windowsVm.usernamePlaceholder": "Όνομα χρήστη (Πατήστε Enter για την προεπιλογή: %1)"
 }

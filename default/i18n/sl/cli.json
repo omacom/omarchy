@@ -594,6 +594,5 @@
   "windowsVm.proceed": "Nadaljevati s to konfiguracijo?",
   "windowsVm.ramHeader": "Koliko RAM želite dodeliti VM Windows?",
   "windowsVm.usernameHeader": "Vnesite uporabniško ime za Windows:",
-  "windowsVm.usernamePlaceholder": "Uporabniško ime (pritisnite Enter za privzeto: %1)",
-  "xbox.rebootNeeded": "Za dokončanje nastavitve je potreben ponovni zagon. Znova zagnati zdaj?"
+  "windowsVm.usernamePlaceholder": "Uporabniško ime (pritisnite Enter za privzeto: %1)"
 }

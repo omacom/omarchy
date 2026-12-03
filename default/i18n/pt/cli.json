@@ -585,6 +585,5 @@
   "windowsVm.proceed": "Avançar com esta configuração?",
   "windowsVm.ramHeader": "Quanta RAM pretende atribuir à VM Windows?",
   "windowsVm.usernameHeader": "Introduza o nome de utilizador do Windows:",
-  "windowsVm.usernamePlaceholder": "Nome de utilizador (prima Enter para usar a predefinição: %1)",
-  "xbox.rebootNeeded": "É necessário reiniciar para concluir a configuração. Reiniciar agora?"
+  "windowsVm.usernamePlaceholder": "Nome de utilizador (prima Enter para usar a predefinição: %1)"
 }

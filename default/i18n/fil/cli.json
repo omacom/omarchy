@@ -576,6 +576,5 @@
   "windowsVm.proceed": "Ituloy ang configuration na ito?",
   "windowsVm.ramHeader": "Gaano karaming RAM ang ilalaan sa Windows VM?",
   "windowsVm.usernameHeader": "Ilagay ang username sa Windows:",
-  "windowsVm.usernamePlaceholder": "Username (Pindutin ang Enter para gamitin ang default: %1)",
-  "xbox.rebootNeeded": "Kailangang mag-reboot upang tapusin ang setup. Mag-reboot ngayon?"
+  "windowsVm.usernamePlaceholder": "Username (Pindutin ang Enter para gamitin ang default: %1)"
 }

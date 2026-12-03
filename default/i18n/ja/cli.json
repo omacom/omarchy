@@ -567,6 +567,5 @@
   "windowsVm.proceed": "この設定で続行しますか？",
   "windowsVm.ramHeader": "Windows VM に割り当てる RAM はどれくらいにしますか？",
   "windowsVm.usernameHeader": "Windows のユーザー名を入力:",
-  "windowsVm.usernamePlaceholder": "ユーザー名 (Enter を押してデフォルトを使用: %1)",
-  "xbox.rebootNeeded": "セットアップ完了には再起動が必要です。今すぐ再起動しますか？"
+  "windowsVm.usernamePlaceholder": "ユーザー名 (Enter を押してデフォルトを使用: %1)"
 }
