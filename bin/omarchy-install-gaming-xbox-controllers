@@ -9,8 +9,17 @@ set -e
 
 echo "Installing Xbox controller Bluetooth support..."
 
-# Install xpadneo to ensure controllers work out of the box
-omarchy-pkg-add xpadneo-dkms
+# linux-omarchy ships xpadneo prebuilt and signed by its own build, the only kind that loads under Secure Boot.
+# Any other kernel, or one the prebuilt package has not caught up with yet, builds it through DKMS.
+kernel=$(pacman -Q linux-omarchy 2>/dev/null | cut -d' ' -f2)
+offered=$(pacman -Si linux-omarchy-xpadneo 2>/dev/null | grep -o 'linux-omarchy=[^ ]*' || true)
+
+if [[ -n $kernel && $offered == "linux-omarchy=$kernel" && $(cat /usr/lib/modules/*/pkgbase 2>/dev/null | sort -u) == "linux-omarchy" ]]; then
+  omarchy-pkg-drop xpadneo-dkms
+  omarchy-pkg-add linux-omarchy-xpadneo xpadneo
+else
+  omarchy-pkg-add xpadneo-dkms
+fi
 
 # Prevent xpad/xpadneo driver conflict
 echo blacklist xpad | sudo tee /etc/modprobe.d/blacklist-xpad.conf >/dev/null
