@@ -118,7 +118,7 @@ for _, fn in ipairs(start_fns) do fn() end
 
 assert(not ran["omarchy-launch-shell"], "Tiny does not launch the shell")
 assert(not ran["user-startup"], "Tiny skips user start-ups")
-assert(ran["omarchy-launch-terminal"], "Tiny launches a terminal")
+assert(not ran["omarchy-launch-terminal"], "Tiny does not launch a terminal")
 assert(ran["omarchy-provision-next-boot"], "Tiny runs queued next-boot work")
 for cmd in pairs(ran) do
   assert(not cmd:find("omarchy-drive-automount", 1, true), "Tiny does not run drive automount: " .. cmd)
