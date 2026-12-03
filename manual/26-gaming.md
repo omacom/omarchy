@@ -28,7 +28,7 @@ To install and play Fortnite on Omarchy:
 2. Install the Epic Games Launcher from _Install > Gaming > Epic Games_ (or run `omarchy install gaming epic`), sign in, and install Fortnite.
 3. Launch Fortnite and follow any Easy Anti-Cheat setup prompts. Easy Anti-Cheat Linux v2 uses a system service that runs only while Fortnite is open and installs no kernel module.
 
-The Linux beta does not support tournaments. See [Epic's Linux beta FAQ](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta). If the game doesn't detect your controller, see [Troubleshooting](48-security.md#troubleshooting).
+The Linux beta does not support tournaments. See [Epic's Linux beta FAQ](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta).
 
 ## RetroArch
 
