@@ -30,8 +30,16 @@ if [[ $agent_state != "active" ]]; then
   exit 0
 fi
 
-if ! error=$(systemctl --user restart bt-agent.service 2>&1); then
-  echo "Could not restart bt-agent.service: $error"
+# bt-agent ignores SIGTERM, so restart would wait out the 90s stop timeout. Kill it
+# and start it; if Restart=on-failure gets there first, start has nothing to do.
+if ! error=$(systemctl --user kill --signal=SIGKILL bt-agent.service 2>&1); then
+  echo "Could not stop bt-agent.service: $error"
+  echo "Bluetooth agent activation will be retried by omarchy-migrate."
+  exit 1
+fi
+
+if ! error=$(systemctl --user start bt-agent.service 2>&1); then
+  echo "Could not start bt-agent.service: $error"
   echo "Bluetooth agent activation will be retried by omarchy-migrate."
   exit 1
 fi
