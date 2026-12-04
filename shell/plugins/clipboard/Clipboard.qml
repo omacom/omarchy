@@ -380,6 +380,23 @@ Item {
     }
   }
 
+  function sendSelected(row) {
+    if (!row || row.entryType === "file" || sendProc.running) return
+    var entry = root.history[row.historyIndex]
+    if (!entry) return
+    var command = [root.omarchyPath + "/bin/omarchy-clipboard-send"]
+    if (row.entryType === "image") {
+      command.push("image", row.mime, row.path)
+    } else {
+      command.push("text")
+      sendProc.payload = entry.text
+      sendProc.stdinEnabled = true
+    }
+    root.close()
+    sendProc.command = command
+    sendProc.running = true
+  }
+
   function openSelected(row) {
     if (!row) return
     root.opened = false
@@ -469,6 +486,18 @@ Item {
     }
     stdout: SplitParser {
       onRead: function(data) { root.addClipboardJson(data) }
+    }
+  }
+
+  Process {
+    id: sendProc
+    property string payload: ""
+    onStarted: {
+      if (stdinEnabled) {
+        write(payload)
+        payload = ""
+        stdinEnabled = false
+      }
     }
   }
 
@@ -571,7 +600,9 @@ Item {
             root.selectAbsolute(displayModel.count - 1)
             event.accepted = true
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            if (root.cursorActive && (event.modifiers & Qt.AltModifier)) root.openIndex(root.selectedIndex)
+            if ((event.modifiers & ~Qt.KeypadModifier) === Qt.ControlModifier) {
+              if (root.cursorActive && root.selectedIndex < displayModel.count) root.sendSelected(displayModel.get(root.selectedIndex))
+            } else if (root.cursorActive && (event.modifiers & Qt.AltModifier)) root.openIndex(root.selectedIndex)
             else if (root.cursorActive && (event.modifiers & Qt.ShiftModifier)) root.copyIndex(root.selectedIndex)
             else if (root.cursorActive) root.activateIndex(root.selectedIndex)
             else if (displayModel.count > 0) root.cursorActive = true
@@ -832,6 +863,15 @@ Item {
                   iconText: "󰏌"
                   text: Commons.I18n.t("common.open")
                   onClicked: root.openIndex(root.selectedIndex)
+                }
+
+                PreviewAction {
+                  id: sendAction
+                  visible: previewPane.activeRow !== null && previewPane.activeRow.entryType !== "file"
+                  enabled: !sendProc.running
+                  iconText: "󰒊"
+                  text: Commons.I18n.t("clipboard.send")
+                  onClicked: root.sendSelected(previewPane.activeRow)
                 }
               }
             }
