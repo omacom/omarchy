@@ -2,7 +2,54 @@ echo "Allow lone Shift to restore an input method after external deactivation"
 
 # Update only installs still carrying the shipped ActivateKeys entry (`0=Henkan`)
 # alongside `Shift_L` in AltTriggerKeys, leaving custom hotkey setups alone.
-config="${XDG_CONFIG_HOME:-$HOME/.config}/fcitx5/config"
+fcitx_config_path() {
+  local fcitx_home="${FCITX_CONFIG_HOME:-}" xdg_home="${XDG_CONFIG_HOME:-}" home="${HOME:-}" cwd="$PWD"
+  local pid=""
+
+  if pid=$(busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s org.fcitx.Fcitx5 2>/dev/null | awk '$1 == "u" { print $2 }') &&
+     [[ $pid =~ ^[0-9]+$ && -r /proc/$pid/environ ]]; then
+    local entry proc_cwd env_fcitx="" env_xdg="" env_home=""
+    while IFS= read -r -d '' entry; do
+      case "$entry" in
+        FCITX_CONFIG_HOME=*) env_fcitx=${entry#FCITX_CONFIG_HOME=} ;;
+        XDG_CONFIG_HOME=*) env_xdg=${entry#XDG_CONFIG_HOME=} ;;
+        HOME=*) env_home=${entry#HOME=} ;;
+      esac
+    done < "/proc/$pid/environ"
+    proc_cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null) || proc_cwd=""
+    fcitx_home="$env_fcitx"
+    xdg_home="$env_xdg"
+    [[ -n $env_home ]] && home="$env_home"
+    [[ -n $proc_cwd ]] && cwd="$proc_cwd"
+  fi
+
+  local dir
+  if [[ -n $fcitx_home ]]; then
+    if [[ $fcitx_home == /* ]]; then
+      dir="$fcitx_home"
+    else
+      dir="$cwd/$fcitx_home"
+    fi
+  else
+    local base="${xdg_home:-.config}"
+    if [[ $base == /* ]]; then
+      dir="$base/fcitx5"
+    else
+      dir="$home/$base/fcitx5"
+    fi
+  fi
+
+  while [[ $dir == */ && $dir != "/" ]]; do
+    dir=${dir%/}
+  done
+  if [[ $dir == "/" ]]; then
+    printf '/config\n'
+  else
+    printf '%s/config\n' "$dir"
+  fi
+}
+
+config=$(fcitx_config_path)
 if [[ -f $config ]] && awk '
   /^\[Hotkey\/ActivateKeys\]$/ { section = "activate"; next }
   /^\[Hotkey\/AltTriggerKeys\]$/ { section = "alt"; next }
