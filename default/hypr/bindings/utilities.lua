@@ -1,7 +1,7 @@
 local keyboard = require("default.hypr.keyboard")
 
 o.bind("SUPER + SPACE", "Omarchy menu", { menu = "root" })
-o.bind("SUPER + ALT + SPACE", "Apps", { ipc = "omarchy.dock.apps" })
+o.bind("SUPER + ALT + SPACE", "Apps", { panel = "omarchy.apps" })
 o.bind("SUPER + CTRL + E", "Emojis", { panel = "omarchy.emojis" })
 o.bind("SUPER + CTRL + C", "Capture menu", { menu = "capture" })
 o.bind("SUPER + CTRL + O", "Toggle menu", { menu = "toggle" })

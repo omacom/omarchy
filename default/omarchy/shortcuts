@@ -19,6 +19,7 @@ menu share
 menu reminder-set
 menu learn.keybindings
 panel omarchy.clipboard
+panel omarchy.apps
 panel omarchy.emojis
 panel omarchy.audio
 panel omarchy.bluetooth

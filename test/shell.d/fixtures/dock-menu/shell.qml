@@ -52,9 +52,9 @@ ShellRoot {
   FileView { id: result; path: Quickshell.env("OMARCHY_QML_TEST_RESULT"); atomicWrites: true }
 
   Component.onCompleted: {
-    var comp = Qt.createComponent("file://" + Quickshell.env("OMARCHY_PATH") + "/shell/plugins/dock/AppGrid.qml")
-    if (comp.status !== Component.Ready) { check(false, "AppGrid.qml loads: " + comp.errorString()); finish(); return }
-    appGrid = comp.createObject(root, { appLibrary: fakeLibrary })
+    var comp = Qt.createComponent("file://" + Quickshell.env("OMARCHY_PATH") + "/shell/plugins/apps/Apps.qml")
+    if (comp.status !== Component.Ready) { check(false, "Apps.qml loads: " + comp.errorString()); finish(); return }
+    appGrid = comp.createObject(root, { shell: { appLibrary: fakeLibrary } })
     appGrid.open()
     poll.start()
   }
