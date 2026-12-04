@@ -568,6 +568,28 @@
   "setup.default.browser.ladybird": {
     "label": "Ladybird"
   },
+  "setup.default.webapp-browser": {
+    "label": "Web App Browser",
+    "title": "Default Web App Browser"
+  },
+  "setup.default.webapp-browser.default": {
+    "label": "Follow Default Browser"
+  },
+  "setup.default.webapp-browser.chromium": {
+    "label": "Chromium"
+  },
+  "setup.default.webapp-browser.chrome": {
+    "label": "Chrome"
+  },
+  "setup.default.webapp-browser.brave": {
+    "label": "Brave"
+  },
+  "setup.default.webapp-browser.brave-origin": {
+    "label": "Brave Origin"
+  },
+  "setup.default.webapp-browser.edge": {
+    "label": "Edge"
+  },
   "setup.default.dictation": {
     "label": "Dictation",
     "title": "Default Dictation"

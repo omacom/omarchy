@@ -1,0 +1,301 @@
+#!/bin/bash
+
+# omarchy:summary=Manage isolated browser profiles for web apps
+# omarchy:args=[list [--all]|open|default|remove] [profile]
+# omarchy:examples=omarchy webapp profile list | omarchy webapp profile list --all | omarchy webapp profile open work | omarchy webapp profile default personal | omarchy webapp profile remove work
+
+set -e
+
+source "$OMARCHY_PATH/install/helpers/webapp-profile.sh"
+
+browser_override=""
+while (($# > 0)); do
+  case $1 in
+  --browser=*)
+    browser_override=${1#*=}
+    shift
+    ;;
+  --browser)
+    if (($# < 2)); then
+      echo "omarchy-webapp-profile: --browser requires a value" >&2
+      exit 1
+    fi
+    browser_override=$2
+    shift 2
+    ;;
+  *)
+    break
+    ;;
+  esac
+done
+
+action=${1:-list}
+if (($# > 0)); then
+  shift
+fi
+
+default_profile_file=$(webapp_profile_default_file)
+
+resolve_data_dir() {
+  if [[ -n $browser_override ]]; then
+    omarchy-cmd-webapp-browser --data-dir "$browser_override"
+  else
+    omarchy-cmd-webapp-browser --data-dir
+  fi
+}
+
+resolve_browser_exec() {
+  if [[ -n $browser_override ]]; then
+    omarchy-cmd-webapp-browser "$browser_override"
+  else
+    omarchy-cmd-webapp-browser
+  fi
+}
+
+list_profiles_in_dir() {
+  local data_dir=$1 prefix=${2:-} dir name
+  [[ -d $data_dir ]] || return 0
+
+  for dir in "$data_dir"/*/; do
+    [[ -d $dir ]] || continue
+    name=$(basename "$dir")
+    if ! webapp_profile_valid_slug "$name"; then
+      continue
+    fi
+    if [[ -f $dir/.omarchy-profile || -f $dir/Preferences ]]; then
+      printf '%s%s\n' "$prefix" "$name"
+    fi
+  done | sort -u
+}
+
+list_profiles() {
+  local data_dir
+  data_dir=$(resolve_data_dir 2>/dev/null) || return 0
+  list_profiles_in_dir "$data_dir"
+}
+
+list_all_profiles() {
+  local root="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/webapps"
+  local browser_dir browser_key
+  [[ -d $root ]] || return 0
+
+  for browser_dir in "$root"/*/; do
+    [[ -d $browser_dir ]] || continue
+    browser_key=$(basename "$browser_dir")
+    list_profiles_in_dir "$browser_dir" "$browser_key/"
+  done | sort -u
+}
+
+# Keep StartupWMClass aligned on web app launchers that inherit the default
+# profile (no explicit --profile / --user-data-dir / --profile-directory) so
+# focus matching, titlebars, and the dock match the running window class.
+sync_default_wmclasses() {
+  local prev_suffix=${1:-Default} target_suffix=${2:-Default}
+  local app_dir file exec_line wm_line updated tmp
+  while IFS= read -r app_dir; do
+    [[ -d $app_dir ]] || continue
+    local changed=false
+    while IFS= read -r -d '' file; do
+      exec_line=$(grep -m1 '^Exec=' "$file" 2>/dev/null || true)
+      if [[ ! $exec_line =~ ^Exec=.*(omarchy-launch-webapp|omarchy-webapp-handler) ]]; then
+        continue
+      fi
+      if [[ $exec_line == *--profile* || $exec_line == *--user-data-dir* ]]; then
+        continue
+      fi
+      wm_line=$(grep -m1 '^StartupWMClass=chrome-' "$file" 2>/dev/null || true)
+      [[ -n $wm_line ]] || continue
+
+      if [[ $wm_line == *-"$prev_suffix" ]]; then
+        updated="${wm_line%-"$prev_suffix"}-$target_suffix"
+      elif [[ $wm_line == *-Default ]]; then
+        updated="${wm_line%-Default}-$target_suffix"
+      else
+        continue
+      fi
+      [[ $updated == "$wm_line" ]] && continue
+
+      tmp=$(mktemp)
+      TARGET="$updated" awk '!done && /^StartupWMClass=chrome-/ { print ENVIRON["TARGET"]; done = 1; next } { print }' "$file" >"$tmp"
+      cat "$tmp" >"$file"
+      rm -f "$tmp"
+      changed=true
+    done < <(find "$app_dir" -name '*.desktop' -print0 2>/dev/null)
+
+    if [[ $changed == "true" ]] && command -v update-desktop-database >/dev/null 2>&1; then
+      update-desktop-database "$app_dir" &>/dev/null || true
+    fi
+  done < <(webapp_profile_application_dirs)
+}
+
+case $action in
+list)
+  if [[ ${1:-} == "--all" ]]; then
+    list_all_profiles
+  else
+    list_profiles
+  fi
+  ;;
+
+open)
+  profile=${1:-}
+  if [[ -z $profile ]]; then
+    mapfile -t profiles < <(list_profiles)
+    if ((${#profiles[@]} == 0)); then
+      profile="default"
+    else
+      profile=$(omarchy-menu-select "$(omarchy-i18n webapp.selectProfileOpen)" "${profiles[@]}" -- --width 520 --maxheight 520)
+    fi
+  fi
+
+  if [[ -z $profile ]]; then
+    exit 1
+  fi
+
+  if ! webapp_profile_valid_slug "$profile"; then
+    echo "Invalid web app profile name: $profile (use lowercase letters, digits, and dashes)" >&2
+    exit 1
+  fi
+
+  browser_exec=$(resolve_browser_exec) || {
+    echo "omarchy-webapp-profile: web apps need a Chromium-based browser; install Chromium with 'omarchy install browser chromium'" >&2
+    omarchy-notification-send -u critical -g 󰖟 "$(omarchy-i18n browser.webappNeedsChromium)" "$(omarchy-i18n browser.webappNeedsChromiumHint)"
+    exit 1
+  }
+  data_dir=$(resolve_data_dir)
+  mkdir -p "$data_dir/$profile"
+  [[ -f $data_dir/$profile/.omarchy-profile ]] || : >"$data_dir/$profile/.omarchy-profile"
+
+  if ! omarchy-cmd-browser-handoff "$browser_exec" --user-data-dir="$data_dir" --profile-directory="$profile"; then
+    exec setsid uwsm-app -- "$browser_exec" --user-data-dir="$data_dir" --profile-directory="$profile"
+  fi
+  ;;
+
+default)
+  prev_default="Default"
+  if [[ -r $default_profile_file ]]; then
+    read -r current <"$default_profile_file" || true
+    if webapp_profile_valid_slug "${current:-}"; then
+      prev_default=$current
+    fi
+  fi
+
+  if (($# == 0)); then
+    [[ $prev_default != "Default" ]] && printf '%s\n' "$prev_default"
+    exit 0
+  fi
+
+  profile=$1
+  if [[ $profile == "none" || $profile == "clear" || $profile == "browser" ]]; then
+    rm -f "$default_profile_file"
+    sync_default_wmclasses "$prev_default" "Default"
+    omarchy-notification-send -g  "$(omarchy-i18n webapp.defaultProfileCleared)"
+    exit 0
+  fi
+
+  if ! webapp_profile_valid_slug "$profile"; then
+    echo "Invalid web app profile name: $profile (use lowercase letters, digits, and dashes)" >&2
+    exit 1
+  fi
+
+  mkdir -p "${default_profile_file%/*}"
+  printf '%s\n' "$profile" >"$default_profile_file"
+
+  if data_dir=$(resolve_data_dir 2>/dev/null); then
+    mkdir -p "$data_dir/$profile"
+    [[ -f $data_dir/$profile/.omarchy-profile ]] || : >"$data_dir/$profile/.omarchy-profile"
+  fi
+
+  sync_default_wmclasses "$prev_default" "$profile"
+  omarchy-notification-send -g  "$(omarchy-i18n webapp.defaultProfileSet "$profile")"
+  ;;
+
+sync-wmclasses)
+  target="Default"
+  if [[ -r $default_profile_file ]]; then
+    read -r current <"$default_profile_file" || true
+    if webapp_profile_valid_slug "${current:-}"; then
+      target=$current
+    fi
+  fi
+  sync_default_wmclasses "Default" "$target"
+  ;;
+
+remove)
+  force=false
+  if [[ ${1:-} == "--force" ]]; then
+    force=true
+    shift
+  fi
+
+  profile=${1:-}
+  if [[ -z $profile ]]; then
+    mapfile -t profiles < <(list_profiles)
+    if ((${#profiles[@]} == 0)); then
+      echo "No web app profiles to remove." >&2
+      exit 1
+    fi
+    profile=$(omarchy-menu-select "$(omarchy-i18n webapp.selectProfileRemove)" "${profiles[@]}" -- --width 520 --maxheight 520)
+  fi
+
+  if [[ -z $profile ]]; then
+    echo "You must select a web app profile to remove." >&2
+    exit 1
+  fi
+
+  if ! webapp_profile_valid_slug "$profile"; then
+    echo "Invalid web app profile name: $profile" >&2
+    exit 1
+  fi
+
+  current_default=""
+  if [[ -r $default_profile_file ]]; then
+    read -r current_default <"$default_profile_file" || true
+  fi
+
+  data_dir=$(resolve_data_dir) || {
+    echo "Could not resolve web app browser data directory." >&2
+    exit 1
+  }
+
+  if [[ $force != "true" ]]; then
+    if [[ ${current_default:-} == "$profile" ]]; then
+      echo "Profile '$profile' is currently set as the default web app profile." >&2
+      echo "Run 'omarchy webapp profile default none' first or pass --force." >&2
+      exit 1
+    fi
+    if webapp_profile_in_use "$profile" "$data_dir"; then
+      echo "Profile '$profile' is currently open in a browser window. Close it first or pass --force." >&2
+      exit 1
+    fi
+    mapfile -t refs < <(webapp_profile_launchers "$profile")
+    if ((${#refs[@]} > 0)); then
+      echo "Profile '$profile' is still used by: ${refs[*]}" >&2
+      echo "Remove those web apps first or pass --force." >&2
+      exit 1
+    fi
+  fi
+
+  target="$data_dir/$profile"
+  if [[ ! -d $target ]]; then
+    echo "Web app profile not found: $profile" >&2
+    exit 1
+  fi
+
+  rm -rf "$target"
+
+  if [[ ${current_default:-} == "$profile" ]]; then
+    rm -f "$default_profile_file"
+    sync_default_wmclasses "$profile" "Default"
+  fi
+
+  if [[ ${OMARCHY_REMOVE_NOTIFY:-true} != "false" ]]; then
+    omarchy-notification-send -g  "$(omarchy-i18n webapp.profileRemoved)" "$profile"
+  fi
+  ;;
+
+*)
+  echo "Usage: omarchy-webapp-profile [list [--all]|open|default|remove] [profile]" >&2
+  exit 1
+  ;;
+esac

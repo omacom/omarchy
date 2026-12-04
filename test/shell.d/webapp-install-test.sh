@@ -138,3 +138,383 @@ grep -Fq 'must be http or https' "$tmpdir/err" ||
   fail "interactive webapp install refuses before fetching the URL" "$(cat "$tmpdir/curl-log")"
 [[ ! -e $(desktop_for Evil) ]] || fail "interactive webapp install writes no desktop file"
 pass "interactive webapp install refuses a bad URL before fetching it"
+
+# --- Dedicated web app browser and isolated profile support ---
+
+profile_home="$tmpdir/profile-home"
+xdg_config="$tmpdir/profile-config"
+xdg_data="$tmpdir/profile-data"
+profile_stubs="$tmpdir/profile-stubs"
+mkdir -p "$profile_home/.local/share/applications" "$xdg_config" "$xdg_data/applications" "$profile_stubs"
+
+for bin in chromium google-chrome-stable brave brave-origin; do
+  printf '#!/bin/bash\nexit 0\n' >"$profile_stubs/$bin"
+  chmod +x "$profile_stubs/$bin"
+done
+
+cat >"$xdg_data/applications/chromium.desktop" <<'EOF'
+[Desktop Entry]
+Name=Chromium
+Exec=chromium %U
+Type=Application
+EOF
+
+cat >"$xdg_data/applications/google-chrome.desktop" <<'EOF'
+[Desktop Entry]
+Name=Google Chrome
+Exec=google-chrome-stable %U
+Type=Application
+EOF
+
+cat >"$xdg_data/applications/brave-origin.desktop" <<'EOF'
+[Desktop Entry]
+Name=Brave Origin
+Exec=brave-origin %U
+Type=Application
+EOF
+
+cat >"$profile_stubs/omarchy-cmd-default-browser" <<'EOF'
+#!/bin/bash
+printf '%s\n' "${TEST_DEFAULT_BROWSER:-google-chrome.desktop}"
+EOF
+
+cat >"$profile_stubs/omarchy-install-browser-extensions" <<'EOF'
+#!/bin/bash
+exit 0
+EOF
+
+cat >"$profile_stubs/omarchy-notification-send" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >>"${NOTIFY_LOG:-/dev/null}"
+EOF
+
+for noop in gtk-update-icon-cache update-desktop-database sudo; do
+  printf '#!/bin/bash\nexit 0\n' >"$profile_stubs/$noop"
+done
+
+cat >"$profile_stubs/omarchy-cmd-browser-handoff" <<'EOF'
+#!/bin/bash
+if [[ ${TEST_HANDOFF_ACK:-false} == "true" ]]; then
+  printf 'HANDOFF' >"${LAUNCH_LOG:?}"
+  for arg in "$@"; do
+    printf '|%s' "$arg" >>"$LAUNCH_LOG"
+  done
+  printf '\n' >>"$LAUNCH_LOG"
+  exit 0
+fi
+exit 1
+EOF
+
+cat >"$profile_stubs/setsid" <<'EOF'
+#!/bin/bash
+exec "$@"
+EOF
+
+cat >"$profile_stubs/uwsm-app" <<'EOF'
+#!/bin/bash
+[[ ${1:-} == "--" ]] && shift
+printf 'LAUNCH' >"${LAUNCH_LOG:?}"
+for arg in "$@"; do
+  printf '|%s' "$arg" >>"$LAUNCH_LOG"
+done
+printf '\n' >>"$LAUNCH_LOG"
+EOF
+
+chmod +x "$profile_stubs"/*
+
+run_profile_cmd() {
+  local cmd=$1
+  shift
+  HOME="$profile_home" \
+    XDG_CONFIG_HOME="$xdg_config" \
+    XDG_DATA_HOME="$xdg_data" \
+    XDG_DATA_DIRS="$xdg_data" \
+    OMARCHY_PATH="$ROOT" \
+    PATH="$profile_stubs:$ROOT/bin:$PATH" \
+    "$ROOT/bin/$cmd" "$@"
+}
+
+[[ $(run_profile_cmd omarchy-default-webapp-browser) == "default" ]] ||
+  fail "unset webapp browser reports default"
+run_profile_cmd omarchy-default-webapp-browser brave-origin
+[[ $(run_profile_cmd omarchy-default-webapp-browser) == "brave-origin" ]] ||
+  fail "configured webapp browser is persisted"
+if run_profile_cmd omarchy-default-webapp-browser firefox >/dev/null 2>&1; then
+  fail "non-Chromium browsers are refused as webapp browser"
+fi
+[[ $(run_profile_cmd omarchy-cmd-webapp-browser) == "brave-origin" ]] ||
+  fail "omarchy-cmd-webapp-browser resolves the configured dedicated webapp browser"
+[[ $(run_profile_cmd omarchy-cmd-webapp-browser --key) == "brave-origin" ]] ||
+  fail "omarchy-cmd-webapp-browser prints the canonical browser key"
+[[ $(run_profile_cmd omarchy-cmd-webapp-browser --data-dir) == "$xdg_data/omarchy/webapps/brave-origin" ]] ||
+  fail "omarchy-cmd-webapp-browser partitions data dirs by browser key"
+run_profile_cmd omarchy-default-webapp-browser default
+[[ $(TEST_DEFAULT_BROWSER=firefox.desktop run_profile_cmd omarchy-cmd-webapp-browser) == "google-chrome-stable" ]] ||
+  fail "non-Chromium default browser falls back to Chrome/Chromium"
+[[ $(run_profile_cmd omarchy-cmd-webapp-browser chromium) == "chromium" ]] ||
+  fail "explicit browser override resolves directly"
+pass "dedicated web app browser selection resolves override, default, and fallback"
+
+[[ $(run_profile_cmd omarchy-webapp-window-class "https://mail.google.com/" "work") == "chrome-mail.google.com__-work" ]] ||
+  fail "window class appends the profile directory name"
+[[ $(run_profile_cmd omarchy-webapp-window-class "https://mail.google.com/" "personal") != "$(run_profile_cmd omarchy-webapp-window-class "https://mail.google.com/" "work")" ]] ||
+  fail "same-URL webapps with different profiles get distinct window classes"
+pass "profile-aware window classes differentiate accounts on the same URL"
+
+launch_log="$tmpdir/launch.log"
+LAUNCH_LOG="$launch_log" run_profile_cmd omarchy-launch-webapp "https://youtube.com/"
+[[ $(<"$launch_log") == "LAUNCH|google-chrome-stable|--app=https://youtube.com/" ]] ||
+  fail "plain launch without profile keeps default browser profile behavior" "$(<"$launch_log")"
+
+run_profile_cmd omarchy-default-webapp-browser brave-origin
+expected_data="$xdg_data/omarchy/webapps/brave-origin"
+LAUNCH_LOG="$launch_log" run_profile_cmd omarchy-launch-webapp "https://mail.google.com/" --profile=work
+[[ $(<"$launch_log") == "LAUNCH|brave-origin|--user-data-dir=$expected_data|--profile-directory=work|--app=https://mail.google.com/" ]] ||
+  fail "profiled launch uses shared webapp data dir and profile directory" "$(<"$launch_log")"
+[[ -f $expected_data/work/.omarchy-profile ]] ||
+  fail "profiled launch creates the profile marker"
+
+LAUNCH_LOG="$launch_log" TEST_HANDOFF_ACK=true run_profile_cmd omarchy-launch-webapp "https://calendar.google.com/" --profile=work
+[[ $(<"$launch_log") == "HANDOFF|brave-origin|--user-data-dir=$expected_data|--profile-directory=work|--app=https://calendar.google.com/" ]] ||
+  fail "profiled launch hands off to running shared webapp instance" "$(<"$launch_log")"
+
+LAUNCH_LOG="$launch_log" run_profile_cmd omarchy-launch-webapp "https://teams.cloud.microsoft/" --user-data-dir=/custom/work
+[[ $(<"$launch_log") == "LAUNCH|brave-origin|--app=https://teams.cloud.microsoft/|--user-data-dir=/custom/work" ]] ||
+  fail "caller-supplied --user-data-dir is not duplicated" "$(<"$launch_log")"
+
+run_profile_cmd omarchy-webapp-profile default personal
+[[ $(run_profile_cmd omarchy-webapp-profile default) == "personal" ]] ||
+  fail "default webapp profile is stored and read back"
+LAUNCH_LOG="$launch_log" run_profile_cmd omarchy-launch-webapp "https://youtube.com/"
+[[ $(<"$launch_log") == "LAUNCH|brave-origin|--user-data-dir=$expected_data|--profile-directory=personal|--app=https://youtube.com/" ]] ||
+  fail "plain launch uses configured default webapp profile" "$(<"$launch_log")"
+
+if LAUNCH_LOG="$launch_log" run_profile_cmd omarchy-launch-webapp "https://example.com" --profile=../escape 2>/dev/null; then
+  fail "launch refuses unsafe profile names"
+fi
+run_profile_cmd omarchy-webapp-profile default none
+[[ -z $(run_profile_cmd omarchy-webapp-profile default) ]] ||
+  fail "default none clears the default webapp profile"
+pass "omarchy-launch-webapp handles default, named profiles, handoff, and custom flags"
+
+mkdir -p "$expected_data/WidevineCdm" "$expected_data/System Profile" "$expected_data/Safe Browsing"
+listed=$(run_profile_cmd omarchy-webapp-profile list)
+[[ $listed == $'personal\nwork' ]] ||
+  fail "profile list includes only Omarchy/Chromium profiles and skips internal dirs" "got: $listed"
+
+LAUNCH_LOG="$launch_log" run_profile_cmd omarchy-webapp-profile open work
+[[ $(<"$launch_log") == "LAUNCH|brave-origin|--user-data-dir=$expected_data|--profile-directory=work" ]] ||
+  fail "profile open launches a full browser window without --app=" "$(<"$launch_log")"
+pass "omarchy-webapp-profile lists real profiles and opens full browser windows"
+
+run_profile_cmd omarchy-webapp-install --profile=work "Gmail Work" "https://mail.google.com/" webapp >/dev/null
+work_desktop="$profile_home/.local/share/applications/Gmail Work.desktop"
+grep -Fxq 'Exec=omarchy-launch-webapp "https://mail.google.com/" --profile="work"' "$work_desktop" ||
+  fail "webapp install keeps URL first and appends --profile" "$(cat "$work_desktop")"
+grep -Fxq 'StartupWMClass=chrome-mail.google.com__-work' "$work_desktop" ||
+  fail "webapp install writes profile-aware StartupWMClass" "$(cat "$work_desktop")"
+
+run_profile_cmd omarchy-webapp-install --isolated "Gmail Personal" "https://mail.google.com/" webapp >/dev/null
+personal_desktop="$profile_home/.local/share/applications/Gmail Personal.desktop"
+grep -Fxq 'Exec=omarchy-launch-webapp "https://mail.google.com/" --profile="gmail-personal"' "$personal_desktop" ||
+  fail "webapp install --isolated creates a per-app profile" "$(cat "$personal_desktop")"
+grep -Fxq 'StartupWMClass=chrome-mail.google.com__-gmail-personal' "$personal_desktop" ||
+  fail "isolated webapp gets its own StartupWMClass" "$(cat "$personal_desktop")"
+[[ -f $expected_data/gmail-personal/.omarchy-profile ]] ||
+  fail "isolated webapp pre-registers its profile marker"
+
+if run_profile_cmd omarchy-webapp-profile remove work >/dev/null 2>&1; then
+  fail "profile remove refuses while a launcher in HOME/.local/share/applications references the profile"
+fi
+
+run_profile_cmd omarchy-webapp-install --profile=work "Work" "https://calendar.google.com/" webapp >/dev/null
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-remove "Gmail Work"
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-remove "Work"
+[[ ! -e $work_desktop ]] || fail "webapp remove deletes the desktop launcher"
+[[ -d $expected_data/work ]] || fail "removing an app named Work with --profile=work preserves the shared work profile"
+
+LAUNCH_LOG="$launch_log" run_profile_cmd omarchy-launch-webapp "https://mail.google.com/" --profile=gmail-personal
+grep -Fxq 'owner=Gmail Personal' "$expected_data/gmail-personal/.omarchy-profile" ||
+  fail "launching an isolated webapp preserves owner metadata"
+
+other_browser_dir="$xdg_data/omarchy/webapps/chromium/gmail-personal"
+mkdir -p "$other_browser_dir"
+: >"$other_browser_dir/.omarchy-profile"
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-remove "Gmail Personal"
+[[ ! -e $personal_desktop ]] || fail "webapp remove deletes the isolated launcher"
+[[ ! -d $expected_data/gmail-personal ]] || fail "removing an isolated webapp cleans up its dedicated profile"
+[[ -d $other_browser_dir ]] || fail "removing an isolated webapp never deletes profiles belonging to another browser"
+
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-remove "!!!"
+[[ -d $expected_data/work ]] || fail "punctuation-only remove name never touches webapps data root"
+
+run_profile_cmd omarchy-webapp-install --isolated "Work" "https://app.example.com/" webapp >/dev/null
+work_iso_desktop="$profile_home/.local/share/applications/Work.desktop"
+grep -Fxq 'Exec=omarchy-launch-webapp "https://app.example.com/" --profile="work-2"' "$work_iso_desktop" ||
+  fail "isolated app colliding with existing shared profile allocates a distinct slug" "$(cat "$work_iso_desktop")"
+grep -Fxq 'owner=Work' "$expected_data/work-2/.omarchy-profile" ||
+  fail "allocated isolated profile records its app owner"
+grep -Fxq 'browser=brave-origin' "$expected_data/work-2/.omarchy-profile" ||
+  fail "allocated isolated profile records its browser key"
+
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-profile remove work
+run_profile_cmd omarchy-webapp-install --isolated "Work" "https://app.example.com/" webapp >/dev/null
+grep -Fxq 'Exec=omarchy-launch-webapp "https://app.example.com/" --profile="work-2"' "$work_iso_desktop" ||
+  fail "reinstalling an isolated app reuses its existing owned profile" "$(cat "$work_iso_desktop")"
+[[ ! -d $expected_data/work ]] ||
+  fail "reinstalling an isolated app does not create a fresh competing profile"
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-remove "Work"
+[[ ! -d $expected_data/work-2 ]] || fail "removing isolated Work cleans up work-2"
+
+mkdir -p "$expected_data/work"
+: >"$expected_data/work/.omarchy-profile"
+
+run_profile_cmd omarchy-webapp-install --isolated "My Mail" "https://mail.google.com/" webapp >/dev/null
+run_profile_cmd omarchy-webapp-install --isolated "My+Mail" "https://mail.google.com/" webapp >/dev/null
+grep -Fxq 'Exec=omarchy-launch-webapp "https://mail.google.com/" --profile="my-mail"' "$profile_home/.local/share/applications/My Mail.desktop" ||
+  fail "first isolated app takes base slug"
+grep -Fxq 'Exec=omarchy-launch-webapp "https://mail.google.com/" --profile="my-mail-2"' "$profile_home/.local/share/applications/My+Mail.desktop" ||
+  fail "second isolated app with colliding slug allocates a distinct profile"
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-remove "My+Mail"
+[[ ! -d $expected_data/my-mail-2 && -d $expected_data/my-mail ]] ||
+  fail "removing colliding isolated app deletes only its own profile"
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-remove "My Mail"
+[[ ! -d $expected_data/my-mail ]] || fail "removing My Mail deletes my-mail"
+
+custom_desktop="$profile_home/.local/share/applications/Custom App.desktop"
+for bad_flag in "--profile=work" "--isolated" "--browser=chromium"; do
+  if run_profile_cmd omarchy-webapp-install "$bad_flag" "Custom App" "https://example.com/" webapp "omarchy-launch-webapp https://example.com/ --ignore-certificate-errors" >/dev/null 2>&1; then
+    fail "custom exec rejects $bad_flag"
+  fi
+  [[ ! -e $custom_desktop ]] ||
+    fail "rejected custom exec writes no desktop file"
+done
+pass "isolated collisions, reinstall reuse, ownership safety, and custom-exec validation hold"
+
+cat >"$profile_home/.local/share/applications/ChatGPT.desktop" <<'EOF'
+[Desktop Entry]
+Version=1.0
+Name=ChatGPT
+Exec=omarchy-launch-webapp https://chatgpt.com/
+StartupWMClass=chrome-chatgpt.com__-Default
+Type=Application
+EOF
+run_profile_cmd omarchy-webapp-install --profile=work "Pinned Mail" "https://mail.google.com/" webapp >/dev/null
+
+run_profile_cmd omarchy-webapp-profile default my-work
+grep -Fxq 'StartupWMClass=chrome-chatgpt.com__-my-work' "$profile_home/.local/share/applications/ChatGPT.desktop" ||
+  fail "setting default profile updates StartupWMClass on unprofiled launchers"
+grep -Fxq 'StartupWMClass=chrome-mail.google.com__-work' "$profile_home/.local/share/applications/Pinned Mail.desktop" ||
+  fail "setting default profile leaves explicitly profiled launchers untouched"
+
+if run_profile_cmd omarchy-webapp-profile remove my-work >/dev/null 2>&1; then
+  fail "profile remove refuses to delete the active default profile without --force"
+fi
+
+run_profile_cmd omarchy-webapp-profile default none
+grep -Fxq 'StartupWMClass=chrome-chatgpt.com__-Default' "$profile_home/.local/share/applications/ChatGPT.desktop" ||
+  fail "clearing default profile restores -Default StartupWMClass"
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-remove "Pinned Mail"
+rm -f "$profile_home/.local/share/applications/ChatGPT.desktop"
+pass "default profile transitions keep StartupWMClass aligned and protect active defaults"
+
+# Open window matching distinguishes `my-work` from `work` for both root and path URLs.
+cat >"$profile_stubs/hyprctl" <<'EOF'
+#!/bin/bash
+printf '%s\n' "${TEST_HYPRCTL_CLIENTS:?}"
+EOF
+chmod +x "$profile_stubs/hyprctl"
+
+# A URL path beginning with `-` (e.g. https://example.com/-foo) in profile `work`
+# produces `chrome-example.com__-foo-work`, which must still block removing `work`.
+if TEST_HYPRCTL_CLIENTS='[{"class":"chrome-example.com__-foo-work"}]' \
+  HYPRLAND_INSTANCE_SIGNATURE=test run_profile_cmd omarchy-webapp-profile remove work >/dev/null 2>&1; then
+  fail "a dash-prefixed URL path in profile work still blocks removing work"
+fi
+
+# Open windows for `my-work` or `Default` (even when the URL path ends in `-work`)
+# must not block removing unused `work`.
+TEST_HYPRCTL_CLIENTS='[{"class":"chrome-example.com__-my-work"},{"class":"chrome-discord.com__channels_@me-my-work"},{"class":"chrome-example.com__-work-Default"}]' \
+  OMARCHY_REMOVE_NOTIFY=false HYPRLAND_INSTANCE_SIGNATURE=test run_profile_cmd omarchy-webapp-profile remove work
+[[ ! -d $expected_data/work ]] ||
+  fail "open windows for my-work or Default must not block removing unused work"
+if TEST_HYPRCTL_CLIENTS='[{"class":"chrome-example.com__-my-work"}]' \
+  HYPRLAND_INSTANCE_SIGNATURE=test run_profile_cmd omarchy-webapp-profile remove my-work >/dev/null 2>&1; then
+  fail "an open window for my-work blocks removing my-work without --force"
+fi
+TEST_HYPRCTL_CLIENTS='[{"class":"chrome-example.com__-my-work"}]' \
+  OMARCHY_REMOVE_NOTIFY=false HYPRLAND_INSTANCE_SIGNATURE=test run_profile_cmd omarchy-webapp-profile remove --force my-work
+[[ ! -d $expected_data/my-work ]] ||
+  fail "profile remove --force overrides the open-window guard"
+rm -f "$profile_stubs/hyprctl"
+pass "open-window guard handles dash-prefixed paths, Default, and hyphenated profiles"
+
+# A running browser holding an open file inside a profile directory (such as a
+# full window opened via `profile open` or any app window whose class overlaps
+# another profile name) must block removal even without Hyprland class matching.
+mkdir -p "$expected_data/live-work" "$expected_data/foo-live-work"
+: >"$expected_data/live-work/.omarchy-profile"
+: >"$expected_data/foo-live-work/.omarchy-profile"
+sleep 30 <"$expected_data/live-work/.omarchy-profile" &
+fd_holder=$!
+ln -s "testhost-$fd_holder" "$expected_data/SingletonLock"
+
+if HYPRLAND_INSTANCE_SIGNATURE="" run_profile_cmd omarchy-webapp-profile remove live-work >/dev/null 2>&1; then
+  kill "$fd_holder" 2>/dev/null || true
+  fail "a browser process with open files in a profile blocks removing that profile"
+fi
+OMARCHY_REMOVE_NOTIFY=false HYPRLAND_INSTANCE_SIGNATURE="" run_profile_cmd omarchy-webapp-profile remove foo-live-work
+[[ ! -d $expected_data/foo-live-work ]] || {
+  kill "$fd_holder" 2>/dev/null || true
+  fail "open files in live-work must not block removing unused foo-live-work"
+}
+kill "$fd_holder" 2>/dev/null || true
+wait "$fd_holder" 2>/dev/null || true
+rm -f "$expected_data/SingletonLock"
+OMARCHY_REMOVE_NOTIFY=false HYPRLAND_INSTANCE_SIGNATURE="" run_profile_cmd omarchy-webapp-profile remove live-work
+[[ ! -d $expected_data/live-work ]] || fail "profile can be removed once its browser process exits"
+pass "SingletonLock open-FD guard blocks live profiles (including full browser windows) without false positives"
+
+run_profile_cmd omarchy-webapp-install --profile=shared "Docs Shared" "https://docs.google.com/" webapp >/dev/null
+run_profile_cmd omarchy-webapp-install --isolated "Notes Solo" "https://keep.google.com/" webapp >/dev/null
+run_profile_cmd omarchy-webapp-install --isolated "Notes Referenced" "https://keep.google.com/" webapp >/dev/null
+
+cat >"$xdg_data/applications/Notes Extra.desktop" <<'EOF'
+[Desktop Entry]
+Name=Notes Extra
+Exec=omarchy-launch-webapp 'https://keep.google.com/' --profile='notes-referenced'
+Type=Application
+EOF
+
+run_profile_cmd omarchy-webapp-remove-all "$profile_home/.local/share/applications" >/dev/null
+[[ -d $expected_data/shared ]] || fail "remove-all preserves shared named profiles"
+[[ ! -d $expected_data/notes-solo ]] || fail "remove-all cleans up unreferenced isolated profiles"
+[[ -d $expected_data/notes-referenced ]] || fail "remove-all preserves isolated profile referenced by a single-quoted launcher"
+rm -f "$xdg_data/applications/Notes Extra.desktop"
+
+all_listed=$(run_profile_cmd omarchy-webapp-profile list --all)
+grep -Fxq 'brave-origin/shared' <<<"$all_listed" || fail "list --all includes active browser profiles" "$all_listed"
+grep -Fxq 'chromium/gmail-personal' <<<"$all_listed" || fail "list --all includes other browser profiles" "$all_listed"
+pass "bulk removal and list --all handle shared, referenced, and cross-browser profiles"
+
+cat >"$profile_stubs/omarchy-pkg-drop" <<'EOF'
+#!/bin/bash
+exit "${TEST_PKG_DROP_RC:-0}"
+EOF
+cat >"$profile_stubs/omarchy-pkg-missing" <<'EOF'
+#!/bin/bash
+exit 1
+EOF
+chmod +x "$profile_stubs/omarchy-pkg-drop" "$profile_stubs/omarchy-pkg-missing"
+
+run_profile_cmd omarchy-default-webapp-browser brave-origin
+TEST_PKG_DROP_RC=1 run_profile_cmd omarchy-remove-browser brave-origin >/dev/null || true
+[[ $(run_profile_cmd omarchy-default-webapp-browser) == "brave-origin" ]] ||
+  fail "a failed or cancelled browser removal keeps the saved webapp browser"
+run_profile_cmd omarchy-remove-browser chromium >/dev/null
+[[ $(run_profile_cmd omarchy-default-webapp-browser) == "brave-origin" ]] ||
+  fail "removing an unrelated browser keeps the configured webapp browser"
+run_profile_cmd omarchy-remove-browser brave-origin >/dev/null
+[[ $(run_profile_cmd omarchy-default-webapp-browser) == "default" ]] ||
+  fail "successful removal of the configured webapp browser resets defaults/webapp-browser"
+pass "omarchy-remove-browser clears defaults/webapp-browser only after removal succeeds"

@@ -1,35 +1,85 @@
 #!/bin/bash
 
-# omarchy:summary=Launch a URL as a web app in the default supported browser
-# omarchy:args=<url>
+# omarchy:summary=Launch a URL as a web app in the configured Chromium-based browser
+# omarchy:args=<url> [--profile=<name>] [--browser=<browser>] [browser-flags...]
 
-browser=$(omarchy-cmd-default-browser)
+url=""
+profile=""
+browser_override=""
+extra_args=()
+has_custom_dir_or_profile=false
 
-case $browser in
-chromium* | google-chrome* | brave* | microsoft-edge* | opera* | vivaldi* | helium*) browsers=("$browser") ;;
-# New installs have Chrome; older ones may only have the Chromium they shipped with.
-*) browsers=(google-chrome.desktop chromium.desktop) ;;
-esac
-
-# Read Exec= from the same data dirs omarchy-cmd-default-browser searched, as
-# omarchy-launch-browser does, so a browser it resolved is one this can start.
-IFS=: read -ra data_dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-browser_exec=""
-for browser in "${browsers[@]}"; do
-  for data_dir in "${data_dirs[@]}"; do
-    entry="$data_dir/applications/$browser"
-    [[ -f $entry ]] || continue
-    while IFS= read -r line || [[ -n $line ]]; do
-      line=${line%$'\r'}
-      if [[ $line == Exec=* ]]; then
-        browser_exec=${line#Exec=}
-        browser_exec=${browser_exec%% *}
-        break
+while (($# > 0)); do
+  case $1 in
+  --profile=*)
+    profile=${1#*=}
+    shift
+    ;;
+  --profile)
+    if (($# < 2)); then
+      echo "omarchy-launch-webapp: --profile requires a value" >&2
+      exit 1
+    fi
+    profile=$2
+    shift 2
+    ;;
+  --browser=*)
+    browser_override=${1#*=}
+    shift
+    ;;
+  --browser)
+    if (($# < 2)); then
+      echo "omarchy-launch-webapp: --browser requires a value" >&2
+      exit 1
+    fi
+    browser_override=$2
+    shift 2
+    ;;
+  --user-data-dir=* | --profile-directory=*)
+    has_custom_dir_or_profile=true
+    extra_args+=("$1")
+    shift
+    ;;
+  --user-data-dir | --profile-directory)
+    has_custom_dir_or_profile=true
+    extra_args+=("$1")
+    shift
+    if (($# > 0)); then
+      extra_args+=("$1")
+      shift
+    fi
+    ;;
+  --)
+    shift
+    while (($# > 0)); do
+      if [[ -z $url ]]; then
+        url=$1
+      else
+        extra_args+=("$1")
       fi
-    done <"$entry"
-    break 2
-  done
+      shift
+    done
+    ;;
+  -*)
+    extra_args+=("$1")
+    shift
+    ;;
+  *)
+    if [[ -z $url ]]; then
+      url=$1
+    else
+      extra_args+=("$1")
+    fi
+    shift
+    ;;
+  esac
 done
+
+if [[ -n $browser_override ]]; then
+  browser_exec=$(omarchy-cmd-webapp-browser "$browser_override" || true)
+else
+  browser_exec=$(omarchy-cmd-webapp-browser || true)
+fi
 
 # Handing an empty command to uwsm-app surfaces as "Command not found: \"\"",
 # which fails a keybinding silently. A web app runs in a Chromium-based
@@ -40,6 +90,36 @@ if [[ -z $browser_exec ]]; then
   exit 1
 fi
 
-if ! omarchy-cmd-browser-handoff "$browser_exec" --app="$1" "${@:2}"; then
-  exec setsid uwsm-app -- "$browser_exec" --app="$1" "${@:2}"
+if [[ -n $profile && ! $profile =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+  echo "omarchy-launch-webapp: invalid profile name '$profile' (use lowercase letters, digits, and dashes)" >&2
+  exit 1
+fi
+
+effective_profile=$profile
+if [[ $has_custom_dir_or_profile == "false" && -z $effective_profile ]]; then
+  default_profile_file="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/webapp-profile"
+  if [[ -r $default_profile_file ]]; then
+    read -r configured_profile <"$default_profile_file" || true
+    if [[ ${configured_profile:-} =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+      effective_profile=$configured_profile
+    fi
+  fi
+fi
+
+launch_args=()
+if [[ $has_custom_dir_or_profile == "false" && -n $effective_profile ]]; then
+  if [[ -n $browser_override ]]; then
+    data_dir=$(omarchy-cmd-webapp-browser --data-dir "$browser_override")
+  else
+    data_dir=$(omarchy-cmd-webapp-browser --data-dir)
+  fi
+  mkdir -p "$data_dir/$effective_profile"
+  [[ -f $data_dir/$effective_profile/.omarchy-profile ]] || : >"$data_dir/$effective_profile/.omarchy-profile"
+  launch_args+=(--user-data-dir="$data_dir" --profile-directory="$effective_profile")
+fi
+
+launch_args+=(--app="$url" "${extra_args[@]}")
+
+if ! omarchy-cmd-browser-handoff "$browser_exec" "${launch_args[@]}"; then
+  exec setsid uwsm-app -- "$browser_exec" "${launch_args[@]}"
 fi
