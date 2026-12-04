@@ -48,7 +48,7 @@ assert settings["ipv4"]["address-data"] == [{"address": "10.42.77.1", "prefix": 
 
 profile = helper["configure"](None, iface, data)
 client.get_connection_by_uuid.return_value = profile
-assert run(client, "status", iface, {}) == dict(interface=iface, active=False, exists=True, ssid=data["ssid"], band="bg", bands=["auto", "bg", "a"], hidden=False)
+assert run(client, "status", iface, {}) == dict(interface=iface, active=False, exists=True, ssid=data["ssid"], band="bg", bands=["auto", "bg", "a"], hidden=False, shared=False)
 assert data["password"] not in json.dumps(run(client, "status", iface, {}))
 device.get_active_connection.return_value = Mock()
 with patch("subprocess.run") as nmcli, patch.dict(run.__globals__, uplink_for=lambda _: "eth-test"), patch("subprocess.check_output") as routes:
@@ -134,6 +134,54 @@ assert helper["client_names"](
     "0 02:00:00:00:00:02 192.0.2.11 bad\x1b[4m *\n"
 ) == {"02:00:00:00:00:01": "mobile"}
 assert helper["format_bytes"](1024) == "1.0 KiB" and helper["format_bytes"](None) == "–"
+
+combinations = "\tvalid interface combinations:\n\t\t * #{ managed } <= 1, #{ AP, P2P-client, P2P-GO } <= 1,\n\t\t   total <= 2, #channels <= 1\n\tHT Capability overrides:\n"
+assert helper["concurrent"](combinations)
+assert not helper["concurrent"](combinations.replace("AP, ", ""))
+assert not helper["concurrent"](combinations.replace("total <= 2", "total <= 1"))
+assert not helper["concurrent"]("\tvalid interface combinations:\n\t\t * #{ managed, AP } <= 1,\n\t\t   total <= 1, #channels <= 1\n")
+assert not helper["concurrent"]("")
+assert helper["shared_mac"]("c0:35:32:9d:72:9d") == "c2:35:32:9d:72:9c"
+shared = helper["SHARED_IFACE"]
+config = helper["shared_config"]("Café \"q\"".encode(), 'pa"ss word', 5745, True)
+assert "ssid=436166c3a9202271" in config and 'pa"ss' not in config and "frequency=5745" in config
+assert "mode=2" in config and "ignore_broadcast_ssid=1" in config
+assert f"psk={'a' * 64}" in helper["shared_config"](b"x", "a" * 64, 2412, False)
+
+station = Mock()
+station.get_state.return_value = NM.ActiveConnectionState.ACTIVATED
+station.get_connection.return_value.get_setting_wireless.return_value.props.mode = "infrastructure"
+station.get_uuid.return_value = "home-wifi"
+device.get_active_connection.return_value = station
+profile.get_setting_by_name("user").set_data(helper["UPLINK_KEY"], iface)
+profile.get_setting_by_name("user").set_data(helper["AP_KEY"], shared)
+with patch.dict(run.__globals__, supports_concurrent=lambda _: True, uplink_for=lambda ap: iface if ap == shared else "",
+                check_subnet=Mock(), shared_running=lambda _: False), patch("subprocess.run") as calls:
+    assert helper["ap_interface"](device) == shared
+    calls.return_value.returncode = 0
+    run(client, "start", iface, {})
+    assert calls.call_args.args[0][0] == "pkexec" and calls.call_args.args[0][2:] == ["shared-start", iface]
+    profile.get_setting_by_name("user").set_data(helper["AP_KEY"], iface)
+    try:
+        run(client, "start", iface, {})
+    except error as exc:
+        assert str(exc) == "firewall"
+    else:
+        raise AssertionError("a grant for the adapter itself started a hotspot beside Wi-Fi")
+with patch.dict(run.__globals__, supports_concurrent=lambda _: False):
+    assert helper["ap_interface"](device) == iface
+with patch.dict(run.__globals__, shared_running=lambda name: name == iface), patch("subprocess.run") as calls:
+    calls.return_value.returncode = 0
+    assert run(client, "status", iface, {})["active"] and run(client, "status", iface, {})["shared"]
+    run(client, "stop", iface, {})
+    assert calls.call_args.args[0][2:] == ["shared-stop", iface]
+    try:
+        run(client, "save", iface, data | {"uplink": iface})
+    except error as exc:
+        assert str(exc) == "stopFirst"
+    else:
+        raise AssertionError("changed the firewall grant of a running hotspot")
+device.get_active_connection.return_value = None
 
 profile.get_setting_by_name("user").set_data(helper["OWNER_KEY"], None)
 for action in ("save", "start", "stop"):

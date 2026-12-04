@@ -18,7 +18,7 @@ While the hotspot is running, the gear shows connected devices, their available 
 
 The setup shows the hotspot adapter, IPv4 subnet and upstream adapter before asking for sudo. Approval adds persistent UFW rules for DHCP, DNS and forwarding from the hotspot subnet through that uplink. To remove those rules, turn off the hotspot and choose _Revoke hotspot firewall access_ from the gear menu.
 
-The hotspot needs an uplink on a separate adapter, such as Ethernet or USB tethering. If you change the uplink, use the gear to approve the new one. The Wi-Fi adapter and local wireless regulations determine whether it can host on 5 GHz.
+When the Wi-Fi adapter can host and stay connected at the same time, the hotspot runs beside your Wi-Fi connection on a second interface, `omarchyap0`, and shares that connection. It then uses the channel of the network you are connected to, whatever band you picked, and it stops if that network moves to another channel. Otherwise the hotspot needs an uplink on a separate adapter, such as Ethernet or USB tethering, and starting it disconnects Wi-Fi. The gear approves the setup it finds when you save, so if you change the uplink or connect to Wi-Fi after setup, use the gear to approve again. The Wi-Fi adapter and local wireless regulations determine whether it can host on 5 GHz.
 
 ## DNS
 

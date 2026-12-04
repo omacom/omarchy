@@ -500,6 +500,8 @@ Panel {
   onCanManageHotspotChanged: if (canManageHotspot) refreshHotspot()
 
   // Something else can start or stop the hotspot while the panel is open.
+  // A hotspot beside Wi-Fi adds and removes its own interface.
+  onNetworkDevicesChanged: Qt.callLater(refreshHotspot)
   Instantiator {
     model: root.networkDevices
     delegate: Connections {

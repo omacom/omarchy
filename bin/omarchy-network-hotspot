@@ -6,13 +6,17 @@ import io
 import json
 import ipaddress
 import gettext
+import hashlib
 import os
 import pwd
 import re
+import selectors
+import signal
 import shlex
 import socket
 import subprocess
 import sys
+import time
 import unicodedata
 import uuid
 from pathlib import Path
@@ -23,6 +27,12 @@ from gi.repository import Gio, GLib, NM
 
 OWNER_KEY = "org.omarchy.hotspot"
 UPLINK_KEY = "org.omarchy.hotspot.uplink"
+AP_KEY = "org.omarchy.hotspot.interface"
+# A second, virtual interface lets the adapter host while it stays on Wi-Fi.
+SHARED_IFACE = "omarchyap0"
+SHARED_UNIT = "omarchy-hotspot-shared.service"
+SHARED_DIR = Path("/run/omarchy-hotspot")
+NAT_CHAIN = "OMARCHY_HOTSPOT"
 HOTSPOT_SUBNET = "10.42.77.0/24"
 HOTSPOT_ADDRESS = "10.42.77.1"
 WIFI_BANDS = {
@@ -39,17 +49,19 @@ class Cancelled(Exception):
     pass
 
 
-def profile_uuid(iface):
-    return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"hotspot.omarchy.org/{os.getuid()}/{iface}"))
+def profile_uuid(iface, uid=None):
+    uid = os.getuid() if uid is None else uid
+    return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"hotspot.omarchy.org/{uid}/{iface}"))
 
 
-def managed(profile, iface):
+def managed(profile, iface, uid=None):
+    uid = os.getuid() if uid is None else uid
     user = profile.get_setting_by_name("user")
     wifi = profile.get_setting_wireless()
     connection = profile.get_setting_connection()
-    owner = pwd.getpwuid(os.getuid()).pw_name
+    owner = pwd.getpwuid(uid).pw_name
     return (connection.props.permissions == [f"user:{owner}:"] and user and user.get_data(OWNER_KEY) == "1" and wifi and wifi.props.mode == "ap"
-            and profile.get_interface_name() == iface and profile.get_uuid() == profile_uuid(iface))
+            and profile.get_interface_name() == iface and profile.get_uuid() == profile_uuid(iface, uid))
 
 
 def supported_bands(capabilities):
@@ -113,6 +125,7 @@ def configure(profile, iface, data):
     ip4.add_address(NM.IPAddress.new(socket.AF_INET, HOTSPOT_ADDRESS, 24))
     if "uplink" in data:
         profile.get_setting_by_name("user").set_data(UPLINK_KEY, data["uplink"])
+        profile.get_setting_by_name("user").set_data(AP_KEY, data.get("ap", iface))
     profile.verify()
     return profile
 
@@ -185,11 +198,12 @@ def run(client, action, iface, data):
         raise HotspotError("conflict")
     active = device.get_active_connection()
     ours = bool(profile and active and active.get_uuid() == profile.get_uuid())
+    shared = bool(profile) and shared_running(iface)
 
     if action == "status":
-        return profile_status(profile, iface, bands, ours)
+        return profile_status(profile, iface, bands, ours or shared) | {"shared": shared}
     if action == "save":
-        if ours and "uplink" in data:
+        if (ours or shared) and "uplink" in data:
             raise HotspotError("stopFirst")
         if data.get("band") not in bands:
             raise HotspotError("band")
@@ -206,15 +220,24 @@ def run(client, action, iface, data):
     elif action == "start":
         if not profile:
             raise HotspotError("unavailable")
-        if not ours:
-            approval = profile.get_setting_by_name("user").get_data(UPLINK_KEY)
-            if not approval or approval != uplink_for(iface):
+        if not ours and not shared:
+            # The firewall grant names the interface that hosts and the uplink.
+            ap = ap_interface(device)
+            user = profile.get_setting_by_name("user")
+            approval = user.get_data(UPLINK_KEY)
+            if not approval or approval != uplink_for(ap) or (user.get_data(AP_KEY) or iface) != ap:
                 raise HotspotError("firewall")
-            check_subnet(ignore=iface)
-            activate(profile.get_uuid(), iface, active.get_uuid() if active else None)
+            if ap == iface:
+                check_subnet(ignore=iface)
+                activate(profile.get_uuid(), iface, active.get_uuid() if active else None)
+            else:
+                check_subnet()
+                privileged("shared-start", iface)
     elif action == "stop":
         if ours:
             nmcli_connection("down", "apath", active.get_path())
+        elif shared:
+            privileged("shared-stop", iface)
     else:
         raise HotspotError("unavailable")
     return {}
@@ -380,6 +403,7 @@ def format_bytes(count):
 
 
 def read_clients(iface):
+    leases = SHARED_DIR / "dnsmasq.leases" if iface == SHARED_IFACE else Path(f"/var/lib/NetworkManager/dnsmasq-{iface}.leases")
     stations = parse_stations(subprocess.check_output(
         ["iw", "dev", iface, "station", "dump"], text=True, timeout=5))
     if not stations:
@@ -387,7 +411,7 @@ def read_clients(iface):
     neighbours = subprocess.check_output(["ip", "-j", "-4", "neigh", "show", "dev", iface], text=True, timeout=5)
     addresses = client_addresses(json.loads(neighbours))
     try:
-        with Path(f"/var/lib/NetworkManager/dnsmasq-{iface}.leases").open(errors="replace") as handle:
+        with leases.open(errors="replace") as handle:
             names = client_names(handle.read(131072))
     except OSError:
         names = {}
@@ -517,7 +541,7 @@ def configure_tui(client, iface):
     labels = wireless_labels()
     show_summary(status, *labels, old_uplink or i18n("network.hotspotNoGrant"))
     if status["active"]:
-        active_menu(iface)
+        active_menu(SHARED_IFACE if status.get("shared") else iface)
         print(i18n("network.hotspotNextStart"))
         data = prompt_wireless(status, *labels)
         if confirm(i18n("network.hotspotSaveConfirm")):
@@ -532,6 +556,7 @@ def configure_tui(client, iface):
 
                 def revoke():
                     profile.get_setting_by_name("user").set_data(UPLINK_KEY, None)
+                    profile.get_setting_by_name("user").set_data(AP_KEY, None)
                     if not profile.commit_changes(True, None):
                         raise HotspotError("failed")
 
@@ -539,20 +564,22 @@ def configure_tui(client, iface):
                 input(i18n("network.hotspotRevoked") + "\n" + i18n("network.hotspotClose") + " ")
             return
 
-    uplink = uplink_for(iface)
+    ap = ap_interface(client.get_device_by_iface(iface))
+    uplink = uplink_for(ap)
     if not uplink:
         raise HotspotError("uplink")
-    rules = firewall_rules(iface, uplink)
+    rules = firewall_rules(ap, uplink)
     check_subnet()
 
     data = prompt_wireless(status, *labels)
     data["uplink"] = uplink
+    data["ap"] = ap
     # Validate before asking the user to authorize firewall changes.
     candidate = NM.SimpleConnection.new_clone(profile) if profile else None
     if profile and not data["password"]:
         data["password"] = saved_password(profile)
     configure(candidate, iface, data)
-    print(i18n("network.hotspotFirewallScope", iface, HOTSPOT_SUBNET, uplink))
+    print(i18n("network.hotspotFirewallScope", ap, HOTSPOT_SUBNET, uplink))
     if not confirm(i18n("network.hotspotFirewallConfirm")):
         return
     tag = f"omarchy-hotspot-{os.getuid()}-{iface}"
@@ -560,8 +587,258 @@ def configure_tui(client, iface):
     finish_save(False)
 
 
+def concurrent(info):
+    # Station and AP must fit together in one of the adapter's combinations.
+    section = info.split("valid interface combinations:", 1)
+    combinations = []
+    for line in (section[1].splitlines()[1:] if len(section) == 2 else []):
+        if not line.startswith("\t\t"):
+            break
+        text = line.strip()
+        if text.startswith("* "):
+            combinations.append(text[2:])
+        elif combinations:
+            combinations[-1] += " " + text
+    for combination in combinations:
+        groups = [({name.strip() for name in names.split(",")}, int(limit))
+                  for names, limit in re.findall(r"#\{([^}]*)\}\s*<=\s*(\d+)", combination)]
+        total = re.search(r"total\s*<=\s*(\d+)", combination)
+        station = any("managed" in names for names, _ in groups)
+        host = any("AP" in names for names, _ in groups)
+        crowded = any({"managed", "AP"} <= names and limit < 2 for names, limit in groups)
+        if total and int(total[1]) >= 2 and station and host and not crowded:
+            return True
+    return False
+
+
+def supports_concurrent(iface):
+    try:
+        phy = Path(f"/sys/class/net/{iface}/phy80211/name").read_text().strip()
+        return concurrent(subprocess.check_output(["iw", "phy", phy, "info"], text=True, timeout=5))
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def station_connected(device):
+    active = device.get_active_connection()
+    profile = active.get_connection() if active else None
+    wifi = profile.get_setting_wireless() if profile else None
+    return bool(wifi and active.get_state() == NM.ActiveConnectionState.ACTIVATED
+                and (wifi.props.mode or "infrastructure") == "infrastructure")
+
+
+def ap_interface(device):
+    iface = device.get_iface()
+    return SHARED_IFACE if station_connected(device) and supports_concurrent(iface) else iface
+
+
+def shared_running(iface):
+    try:
+        return ((SHARED_DIR / "interface").read_text() == iface and (SHARED_DIR / "ready").exists()
+                and subprocess.run(["systemctl", "is-active", "--quiet", SHARED_UNIT]).returncode == 0)
+    except OSError:
+        return False
+
+
+def privileged(action, iface):
+    # The polkit policy names this path and action, so the active local session
+    # starts and stops it without a password. Elsewhere polkit asks.
+    result = subprocess.run(["pkexec", os.path.abspath(__file__), action, iface],
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    if result.returncode != 0:
+        try:
+            code = json.loads(result.stdout.splitlines()[-1])["error"]
+        except (IndexError, ValueError, KeyError, TypeError):
+            code = "failed"
+        raise HotspotError(code)
+
+
+def shared_mac(mac):
+    octets = [int(part, 16) for part in mac.split(":")]
+    octets[0] = (octets[0] | 0x02) & 0xFE
+    octets[5] ^= 0x01
+    return ":".join(f"{octet:02x}" for octet in octets)
+
+
+def station_frequency(iface):
+    link = subprocess.check_output(["iw", "dev", iface, "link"], text=True, timeout=5)
+    match = re.search(r"^\s*freq:\s*(\d+)", link, re.M)
+    if not match:
+        raise HotspotError("unavailable")
+    return int(float(match[1]))
+
+
+def shared_config(ssid, password, frequency, hidden):
+    # Hex values keep any SSID byte or passphrase character out of the parser.
+    psk = password if len(password) == 64 else hashlib.pbkdf2_hmac("sha1", password.encode(), ssid, 4096, 32).hex()
+    return "\n".join([
+        "network={", f"  ssid={ssid.hex()}", "  mode=2", f"  frequency={frequency}",
+        "  key_mgmt=WPA-PSK", "  proto=RSN", "  pairwise=CCMP", "  group=CCMP", f"  psk={psk}",
+        f"  ignore_broadcast_ssid={1 if hidden else 0}", "}", ""])
+
+
+def caller_uid():
+    for key in ("PKEXEC_UID", "SUDO_UID"):
+        if os.environ.get(key, "").isdigit():
+            return int(os.environ[key])
+    raise HotspotError("unavailable")
+
+
+def shared_profile(client, iface, uid):
+    profile = client.get_connection_by_uuid(profile_uuid(iface, uid))
+    if not profile or not managed(profile, iface, uid):
+        raise HotspotError("unavailable")
+    return profile
+
+
+def quiet(*args):
+    return subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def cleanup_shared():
+    while quiet("iptables", "-w", "-t", "nat", "-D", "POSTROUTING", "-j", NAT_CHAIN):
+        pass
+    quiet("iptables", "-w", "-t", "nat", "-F", NAT_CHAIN)
+    quiet("iptables", "-w", "-t", "nat", "-X", NAT_CHAIN)
+    quiet("iw", "dev", SHARED_IFACE, "del")
+    for name in ("ready", "wpa.conf", "dnsmasq.leases"):
+        (SHARED_DIR / name).unlink(missing_ok=True)
+
+
+def shared_start(iface):
+    uid = caller_uid()
+    profile = shared_profile(NM.Client.new(None), iface, uid)
+    user = profile.get_setting_by_name("user")
+    if user.get_data(AP_KEY) != SHARED_IFACE or user.get_data(UPLINK_KEY) != uplink_for(SHARED_IFACE):
+        raise HotspotError("firewall")
+    station_frequency(iface)
+    check_subnet()
+    quiet("systemctl", "stop", SHARED_UNIT)
+    subprocess.run(["systemd-run", "--quiet", "--collect", f"--unit={SHARED_UNIT}", "--property=Type=exec",
+                    sys.executable, "-I", os.path.abspath(__file__), "shared-run", iface, str(uid)], check=True)
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        if (SHARED_DIR / "ready").exists():
+            return
+        if not quiet("systemctl", "is-active", "--quiet", SHARED_UNIT):
+            break
+        time.sleep(0.25)
+    quiet("systemctl", "stop", SHARED_UNIT)
+    raise HotspotError("failed")
+
+
+def shared_stop(iface):
+    try:
+        owner = int((SHARED_DIR / "owner").read_text())
+        running = (SHARED_DIR / "interface").read_text()
+    except (OSError, ValueError):
+        return
+    if running != iface or owner != caller_uid():
+        raise HotspotError("conflict")
+    quiet("systemctl", "stop", SHARED_UNIT)
+
+
+def shared_run(iface, uid):
+    client = NM.Client.new(None)
+    profile = shared_profile(client, iface, uid)
+    wifi = profile.get_setting_wireless()
+    ssid = wifi.props.ssid.get_data()
+    password = saved_password(profile)
+    frequency = station_frequency(iface)
+    if frequency > 5925:
+        raise HotspotError("unsupported")
+    uplink = profile.get_setting_by_name("user").get_data(UPLINK_KEY)
+    phy = Path(f"/sys/class/net/{iface}/phy80211/name").read_text().strip()
+    mac = shared_mac(Path(f"/sys/class/net/{iface}/address").read_text().strip())
+
+    def stop(*_):
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, stop)
+    processes = []
+    SHARED_DIR.mkdir(mode=0o755, exist_ok=True)
+    cleanup_shared()
+    try:
+        (SHARED_DIR / "interface").write_text(iface)
+        (SHARED_DIR / "owner").write_text(str(uid))
+        subprocess.run(["iw", "phy", phy, "interface", "add", SHARED_IFACE, "type", "__ap"], check=True)
+        # NetworkManager would bring it up as a second station, which the
+        # adapter refuses, so keep it away from NetworkManager.
+        for _ in range(20):
+            if quiet("nmcli", "device", "set", SHARED_IFACE, "managed", "no"):
+                break
+            time.sleep(0.1)
+        for args in (["iw", "dev", SHARED_IFACE, "set", "type", "__ap"],
+                     ["ip", "link", "set", SHARED_IFACE, "address", mac],
+                     ["ip", "link", "set", SHARED_IFACE, "up"],
+                     ["ip", "address", "add", f"{HOTSPOT_ADDRESS}/24", "dev", SHARED_IFACE]):
+            subprocess.run(args, check=True)
+        config = SHARED_DIR / "wpa.conf"
+        config.touch(mode=0o600)
+        config.write_text(shared_config(ssid, password, frequency, bool(wifi.props.hidden)))
+        processes.append(subprocess.Popen(["wpa_supplicant", "-i", SHARED_IFACE, "-D", "nl80211", "-c", str(config)]))
+        first, last = (str(ipaddress.ip_network(HOTSPOT_SUBNET)[n]) for n in (10, 254))
+        processes.append(subprocess.Popen([
+            "dnsmasq", "--keep-in-foreground", "--conf-file=/dev/null", f"--interface={SHARED_IFACE}",
+            "--bind-interfaces", "--except-interface=lo", f"--listen-address={HOTSPOT_ADDRESS}",
+            f"--dhcp-range={first},{last},1h", f"--dhcp-option=option:router,{HOTSPOT_ADDRESS}",
+            f"--dhcp-option=option:dns-server,{HOTSPOT_ADDRESS}",
+            f"--dhcp-leasefile={SHARED_DIR / 'dnsmasq.leases'}", "--pid-file="]))
+        for args in (["-N", NAT_CHAIN], ["-A", NAT_CHAIN, "-s", HOTSPOT_SUBNET, "-o", uplink, "-j", "MASQUERADE"],
+                     ["-I", "POSTROUTING", "-j", NAT_CHAIN]):
+            subprocess.run(["iptables", "-w", "-t", "nat", *args], check=True)
+        Path("/proc/sys/net/ipv4/ip_forward").write_text("1")
+
+        events = subprocess.Popen(["iw", "event"], stdout=subprocess.PIPE, text=True)
+        processes.append(events)
+        watch = selectors.DefaultSelector()
+        watch.register(events.stdout, selectors.EVENT_READ)
+        ready = False
+        while all(process.poll() is None for process in processes):
+            for key, _ in watch.select(timeout=1):
+                line = key.fileobj.readline()
+                # The hotspot shares the station's channel, so it ends when that moves.
+                if line.startswith(f"{iface} ") and station_frequency(iface) != frequency:
+                    return
+            if not ready and "ssid " in subprocess.check_output(["iw", "dev", SHARED_IFACE, "info"], text=True):
+                (SHARED_DIR / "ready").touch()
+                ready = True
+    finally:
+        for process in processes:
+            if process.poll() is None:
+                process.terminate()
+        for process in processes:
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+        cleanup_shared()
+        for name in ("interface", "owner"):
+            (SHARED_DIR / name).unlink(missing_ok=True)
+
+
+def privileged_main(action, iface, *rest):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,14}", iface) or iface == SHARED_IFACE:
+        raise HotspotError("unsupported")
+    if action == "shared-start" and not rest:
+        shared_start(iface)
+    elif action == "shared-stop" and not rest:
+        shared_stop(iface)
+    elif action == "shared-run" and len(rest) == 1 and os.environ.get("INVOCATION_ID"):
+        shared_run(iface, int(rest[0]))
+    else:
+        raise HotspotError("unsupported")
+
+
 if __name__ == "__main__":
     action = sys.argv[1] if len(sys.argv) > 1 else ""
+    if os.geteuid() == 0:
+        try:
+            privileged_main(*sys.argv[1:])
+        except (HotspotError, GLib.Error, OSError, subprocess.SubprocessError, ValueError, TypeError) as error:
+            print(json.dumps({"error": str(error) if isinstance(error, HotspotError) else "failed"}))
+            sys.exit(1)
+        sys.exit(0)
     try:
         action, iface = sys.argv[1:]
         client = NM.Client.new(None)
