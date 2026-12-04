@@ -2,6 +2,10 @@
 
 Omarchy allows you to set your company logo or personal image for both the screensaver and the about screen.
 
+### Bootloader
+
+When the native TTFX Plymouth package (`omarchy-plymouth-ttfx`) is installed, the default boot unlock animation is `ttfx --frame-rate 240 decrypt`. Under _Appearance > Bootloader_, choose **Input Only** to play the effect once and hold its terminal frame through the desktop handoff, or choose **Full Animated** to keep the complete animation looping. A check marks the active playback mode. Select another renderer under _Appearance > Bootloader > Effect_; its checked current effect is shown first. Choosing an already active mode or effect is a no-op. Theme changes and refreshes retain both the playback behavior and effect selection. **Random** is resolved once when selected and saves that concrete effect; select **Random** again whenever you want another effect.
+
 ### Screensaver
 
 You can change the logo used for the screensaver under _Appearance > Branding > Screensaver_. It's an ASCII logo, so you can edit the text directly, but you can also hand it a png or svg image, and we'll convert that to ASCII. It looks pretty cool.

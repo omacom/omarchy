@@ -22,16 +22,27 @@ export __GL_SHADER_DISK_CACHE_SIZE="${__GL_SHADER_DISK_CACHE_SIZE:-4294967296}"
 
 # aquamarine keeps whatever a display shows rather than set its mode, which is
 # the boot splash's picture only for the first compositor after it
-# (default/splash/hold); after the login screen it is the console. The first
-# login after first-boot setup, in the boot that ran it, keeps the picture setup
-# painted the same way, until its first shell takes it (omarchy-provision-owner,
-# omarchy-launch-shell).
+# (default/splash/hold or bin/omarchy-plymouth-handoff); after the login screen
+# it is the console. The first login after first-boot setup, in the boot that
+# ran it, keeps the picture setup painted the same way, until its first shell
+# takes it (omarchy-provision-owner, omarchy-launch-shell).
+omarchy_adopt_mark="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/plymouth-adopted-boot"
+omarchy_boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
 if [ -e /run/omarchy-splash-hold/adopt ] ||
-  { [ -d /run/omarchy-provision-owner ] && [ -e "$HOME/.local/state/omarchy/setup-cover.png" ]; }; then
+  { [ -d /run/omarchy-provision-owner ] && [ -e "$HOME/.local/state/omarchy/setup-cover.png" ]; } ||
+  {
+    [ -e /run/omarchy-plymouth-handoff.raw ] &&
+      [ -x /usr/lib/omarchy/plymouth/omarchy-plymouth-continuity-run ] &&
+      [ -n "$omarchy_boot_id" ] &&
+      [ "$(cat "$omarchy_adopt_mark" 2>/dev/null)" != "$omarchy_boot_id" ] &&
+      mkdir -p "${omarchy_adopt_mark%/*}" &&
+      printf '%s\n' "$omarchy_boot_id" >"$omarchy_adopt_mark"
+  }; then
   export AQ_SPLASH_ADOPT=1
 else
   unset AQ_SPLASH_ADOPT
 fi
+unset omarchy_adopt_mark omarchy_boot_id
 
 # Put mise shims ahead of system binaries, behind the account dispatchers the
 # env bootstrap put first, without spawning mise on every graphical login.
