@@ -1,8 +1,8 @@
 # Primii pași
 
-Omarchy se instalează folosind un ISO. Poți alege între o instalare pe întregul disc, care preia întreaga unitate, sau o instalare în spațiul liber, care pune Omarchy în spațiul nealocat de pe o unitate — așa faci dual boot alături de Windows sau de alt sistem de operare (vezi [instalare dual-boot](50-dual-boot-install.md) — reține că mai întâi va trebui să dezactivezi BitLocker în Windows). În ambele cazuri, instalarea este întotdeauna complet criptată, iar opțiunea pentru întregul disc va șterge unitatea selectată, așa că asigură-te că faci o copie de rezervă înainte să folosești una existentă!
+Omarchy se instalează folosind un ISO. Poți alege între o instalare pe întregul disc, care preia întreaga unitate, sau o instalare în spațiul liber, care pune Omarchy în spațiul nealocat de pe o unitate — așa faci dual boot alături de Windows sau de alt sistem de operare (vezi [instalare dual-boot](04-dual-boot-install.md) — reține că mai întâi va trebui să dezactivezi BitLocker în Windows). În ambele cazuri, instalarea este întotdeauna complet criptată, iar opțiunea pentru întregul disc va șterge unitatea selectată, așa că asigură-te că faci o copie de rezervă înainte să folosești una existentă!
 
-Pe un Mac cu Apple Silicon, instalezi din macOS, fără ISO sau stick USB. Vezi [Omarchy pentru Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
+Pe un Mac cu Apple Silicon, instalezi din macOS, fără ISO sau stick USB. Vezi [Omarchy pentru Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
 
 Mai întâi [descarcă ISO-ul Omarchy](https://omarchy.org/), pune-l pe un stick USB (folosește [Rufus](https://rufus.ie/) pe Windows, [balenaEtcher](https://etcher.balena.io/) pe Mac sau [caligula](https://github.com/ifd3f/caligula) pe Linux) și pornește de pe stick.
 
@@ -14,7 +14,7 @@ Există trei ISO-uri, așa că alege-l pe cel pentru mașina ta:
 
 În China continentală, descarcă în schimb ISO-urile ediției pentru China de pe [omarchy.cn](https://omarchy.cn/).
 
-Omarchy acceptă Secure Boot și îl [configurezi](48-security.md#secure-boot) după ce Omarchy este instalat. Stickul USB în sine nu poate porni încă cu el activat, așa că dezactivează **Secure Boot** în setările UEFI înainte să pornești de pe stick, dar lasă **TPM 2.0** activat.
+Omarchy acceptă Secure Boot și îl [configurezi](49-security.md#secure-boot) după ce Omarchy este instalat. Stickul USB în sine nu poate porni încă cu el activat, așa că dezactivează **Secure Boot** în setările UEFI înainte să pornești de pe stick, dar lasă **TPM 2.0** activat.
 
 Nu ești gata să instalezi? Apasă `Space` pe ecranul de bun venit al programului de instalare ca să încerci întregul desktop Omarchy fără să te atingi de discuri. Hardware-ul și driverele mașinii tale sunt configurate pentru sesiune, așa că poți testa Wi-Fi, sunetul, temele și aplicațiile pe bune.
 
@@ -34,17 +34,17 @@ Criptarea întregului disc nu îți va permite să introduci parola de la o tast
 
 ### Instalare pentru alt proprietar
 
-Dacă pregătești o mașină pentru altcineva — un membru al familiei, un angajat nou, un cumpărător — nu ar trebui să răspunzi în locul lui la întrebările personale. Apasă `Ctrl + C` pe chiar primul ecran al programului de instalare (selectarea tastaturii), iar Omarchy se va oferi să pregătească mașina pentru alt proprietar. Sistemul se instalează imediat, dar toată configurarea personală — aspectul tastaturii, numele de utilizator, parola — este amânată până când mașina pornește pentru prima dată. Unitatea rămâne criptată, iar parola pe care noul proprietar o alege la acea primă pornire devine și parola de criptare. (O mașină pe care ai folosit-o deja poate fi predată și fără reinstalare — vezi [resetarea computerului](48-security.md).)
+Dacă pregătești o mașină pentru altcineva — un membru al familiei, un angajat nou, un cumpărător — nu ar trebui să răspunzi în locul lui la întrebările personale. Apasă `Ctrl + C` pe chiar primul ecran al programului de instalare (selectarea tastaturii), iar Omarchy se va oferi să pregătească mașina pentru alt proprietar. Sistemul se instalează imediat, dar toată configurarea personală — aspectul tastaturii, numele de utilizator, parola — este amânată până când mașina pornește pentru prima dată. Unitatea rămâne criptată, iar parola pe care noul proprietar o alege la acea primă pornire devine și parola de criptare. (O mașină pe care ai folosit-o deja poate fi predată și fără reinstalare — vezi [resetarea computerului](49-security.md).)
 
 ### Instalări nesupravegheate
 
-ISO-ul se poate instala și complet singur — fără tastatură, fără asistent — atunci când primește configurația pe o a doua unitate. Așa tratezi Omarchy ca imagine de bază pentru VM-uri și pentru un parc de mașini. Vezi [instalări nesupravegheate](51-unattended-installs.md).
+ISO-ul se poate instala și complet singur — fără tastatură, fără asistent — atunci când primește configurația pe o a doua unitate. Așa tratezi Omarchy ca imagine de bază pentru VM-uri și pentru un parc de mașini. Vezi [instalări nesupravegheate](06-unattended-installs.md).
 
 ### Criptare
 
 Omarchy se instalează întotdeauna cu criptare. Este alegerea sigură și responsabilă pentru orice computer care poate fi pierdut sau furat. Nu vrei ca oricine are acces la hardware-ul tău să poată ajunge la datele tale!
 
-Pentru o mașină care trebuie să pornească fără nimeni acolo care să tasteze parola discului, cum ar fi o mașină la distanță sau una pe care ai predat-o unui agent, activează în schimb [Autentificare fără parolă](48-security.md#passwordless-login).
+Pentru o mașină care trebuie să pornească fără nimeni acolo care să tasteze parola discului, cum ar fi o mașină la distanță sau una pe care ai predat-o unui agent, activează în schimb [Autentificare fără parolă](49-security.md#passwordless-login).
 
 ### Limbă
 

@@ -1,8 +1,8 @@
 # 시작하기
 
-Omarchy는 ISO를 이용해 설치합니다. 전체 디스크를 차지하는 전체 디스크 설치와, 드라이브의 할당되지 않은 공간에 Omarchy를 넣는 여유 공간 설치 중에서 선택할 수 있습니다 — Windows나 다른 OS와 함께 듀얼 부팅하는 방법이 바로 이 방식입니다([듀얼 부팅 설치](50-dual-boot-install.md) 참조 — 단, Windows에서 먼저 BitLocker를 꺼야 합니다). 어느 쪽이든 설치는 항상 완전히 암호화되며, 전체 디스크 옵션을 선택하면 선택한 드라이브가 지워지므로, 기존 드라이브를 사용하기 전에 반드시 백업하세요!
+Omarchy는 ISO를 이용해 설치합니다. 전체 디스크를 차지하는 전체 디스크 설치와, 드라이브의 할당되지 않은 공간에 Omarchy를 넣는 여유 공간 설치 중에서 선택할 수 있습니다 — Windows나 다른 OS와 함께 듀얼 부팅하는 방법이 바로 이 방식입니다([듀얼 부팅 설치](04-dual-boot-install.md) 참조 — 단, Windows에서 먼저 BitLocker를 꺼야 합니다). 어느 쪽이든 설치는 항상 완전히 암호화되며, 전체 디스크 옵션을 선택하면 선택한 드라이브가 지워지므로, 기존 드라이브를 사용하기 전에 반드시 백업하세요!
 
-Apple Silicon Mac에서는 ISO나 USB 스틱 없이 macOS에서 대신 설치합니다. [Apple Silicon용 Omarchy](44-mac-support.md#omarchy-for-apple-silicon)를 참조하세요.
+Apple Silicon Mac에서는 ISO나 USB 스틱 없이 macOS에서 대신 설치합니다. [Apple Silicon용 Omarchy](05-mac-support.md#omarchy-for-apple-silicon)를 참조하세요.
 
 먼저 [Omarchy ISO를 다운로드](https://omarchy.org/)하고 USB 스틱에 넣은 뒤(Windows에서는 [Rufus](https://rufus.ie/), Mac에서는 [balenaEtcher](https://etcher.balena.io/), Linux에서는 [caligula](https://github.com/ifd3f/caligula) 사용) 그 스틱으로 부팅하세요.
 
@@ -14,7 +14,7 @@ Apple Silicon Mac에서는 ISO나 USB 스틱 없이 macOS에서 대신 설치합
 
 중국 본토에서는 대신 [omarchy.cn](https://omarchy.cn/)에서 중국판 ISO를 다운로드하세요.
 
-Omarchy는 Secure Boot를 지원하며, Omarchy가 설치된 뒤에 [설정](48-security.md#secure-boot)합니다. USB 스틱 자체는 아직 Secure Boot가 켜진 상태에서는 시작할 수 없으므로, 스틱으로 부팅하기 전에 UEFI 설정에서 **Secure Boot**를 끄되, **TPM 2.0**은 켜 두세요.
+Omarchy는 Secure Boot를 지원하며, Omarchy가 설치된 뒤에 [설정](49-security.md#secure-boot)합니다. USB 스틱 자체는 아직 Secure Boot가 켜진 상태에서는 시작할 수 없으므로, 스틱으로 부팅하기 전에 UEFI 설정에서 **Secure Boot**를 끄되, **TPM 2.0**은 켜 두세요.
 
 아직 설치할 준비가 안 됐나요? 설치 프로그램의 시작 화면에서 `Space`를 누르면 디스크를 건드리지 않고 전체 Omarchy 데스크톱을 사용해 볼 수 있습니다. 해당 세션에 맞게 컴퓨터의 하드웨어와 드라이버가 설정되므로 Wi-Fi, 사운드, 테마와 앱을 실제로 테스트할 수 있습니다.
 
@@ -34,17 +34,17 @@ Omarchy는 Secure Boot를 지원하며, Omarchy가 설치된 뒤에 [설정](48-
 
 ### 다른 소유자를 위해 설치하기
 
-가족, 신입 직원, 구매자 등 다른 사람을 위해 컴퓨터를 설정하고 있다면, 그 사람을 대신해 개인 질문에 답해서는 안 됩니다. 설치 프로그램의 첫 번째 화면(키보드 선택)에서 `Ctrl + C`를 누르면 Omarchy가 대신 다른 소유자를 위해 컴퓨터를 준비할지 묻습니다. 시스템은 바로 설치되지만, 키보드 레이아웃, 사용자 이름, 비밀번호 같은 모든 개인 설정은 컴퓨터가 처음 부팅될 때까지 미뤄집니다. 드라이브는 여전히 암호화되며, 새 소유자가 첫 부팅 때 선택한 비밀번호가 암호화 비밀번호도 됩니다. (이미 사용하던 컴퓨터도 재설치 없이 넘길 수 있습니다 — [컴퓨터 초기화](48-security.md)를 참조하세요.)
+가족, 신입 직원, 구매자 등 다른 사람을 위해 컴퓨터를 설정하고 있다면, 그 사람을 대신해 개인 질문에 답해서는 안 됩니다. 설치 프로그램의 첫 번째 화면(키보드 선택)에서 `Ctrl + C`를 누르면 Omarchy가 대신 다른 소유자를 위해 컴퓨터를 준비할지 묻습니다. 시스템은 바로 설치되지만, 키보드 레이아웃, 사용자 이름, 비밀번호 같은 모든 개인 설정은 컴퓨터가 처음 부팅될 때까지 미뤄집니다. 드라이브는 여전히 암호화되며, 새 소유자가 첫 부팅 때 선택한 비밀번호가 암호화 비밀번호도 됩니다. (이미 사용하던 컴퓨터도 재설치 없이 넘길 수 있습니다 — [컴퓨터 초기화](49-security.md)를 참조하세요.)
 
 ### 무인 설치
 
-ISO는 두 번째 드라이브로 구성을 전달받으면 키보드도, 마법사도 없이 완전히 혼자서 설치할 수도 있습니다. Omarchy를 VM과 다수 컴퓨터용 기본 이미지로 취급하는 방법이 바로 이것입니다. [무인 설치](51-unattended-installs.md)를 참조하세요.
+ISO는 두 번째 드라이브로 구성을 전달받으면 키보드도, 마법사도 없이 완전히 혼자서 설치할 수도 있습니다. Omarchy를 VM과 다수 컴퓨터용 기본 이미지로 취급하는 방법이 바로 이것입니다. [무인 설치](06-unattended-installs.md)를 참조하세요.
 
 ### 암호화
 
 Omarchy는 항상 암호화되어 설치됩니다. 잃어버리거나 도난당할 수 있는 모든 컴퓨터에 대한 안전하고 책임 있는 선택입니다. 하드웨어에 접근할 수 있는 사람이 내 데이터를 가져갈 수 있게 하고 싶지는 않을 것입니다!
 
-원격 컴퓨터나 agent에게 맡긴 컴퓨터처럼 디스크 비밀번호를 입력할 사람이 없는 상태에서 부팅해야 하는 컴퓨터에서는 대신 [비밀번호 없는 로그인](48-security.md#passwordless-login)을 켜세요.
+원격 컴퓨터나 agent에게 맡긴 컴퓨터처럼 디스크 비밀번호를 입력할 사람이 없는 상태에서 부팅해야 하는 컴퓨터에서는 대신 [비밀번호 없는 로그인](49-security.md#passwordless-login)을 켜세요.
 
 ### 언어
 

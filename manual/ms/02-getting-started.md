@@ -1,8 +1,8 @@
 # Bermula
 
-Omarchy dipasang menggunakan ISO. Anda boleh memilih antara pemasangan cakera penuh, yang mengambil alih keseluruhan pemacu, atau pemasangan ruang kosong, yang meletakkan Omarchy dalam ruang yang belum diperuntukkan pada sesebuah pemacu — begitulah caranya anda melakukan dwi-but bersama Windows atau OS lain (lihat [pemasangan dwi-but](50-dual-boot-install.md) — ambil perhatian bahawa anda perlu mematikan BitLocker dalam Windows terlebih dahulu). Walau apa pun pilihannya, pemasangan sentiasa disulitkan sepenuhnya, dan pilihan cakera penuh akan memadam pemacu yang dipilih, jadi pastikan anda membuat sandaran sebelum menggunakan pemacu sedia ada!
+Omarchy dipasang menggunakan ISO. Anda boleh memilih antara pemasangan cakera penuh, yang mengambil alih keseluruhan pemacu, atau pemasangan ruang kosong, yang meletakkan Omarchy dalam ruang yang belum diperuntukkan pada sesebuah pemacu — begitulah caranya anda melakukan dwi-but bersama Windows atau OS lain (lihat [pemasangan dwi-but](04-dual-boot-install.md) — ambil perhatian bahawa anda perlu mematikan BitLocker dalam Windows terlebih dahulu). Walau apa pun pilihannya, pemasangan sentiasa disulitkan sepenuhnya, dan pilihan cakera penuh akan memadam pemacu yang dipilih, jadi pastikan anda membuat sandaran sebelum menggunakan pemacu sedia ada!
 
-Pada Mac Apple Silicon, anda memasang dari macOS sebaliknya, tanpa ISO atau batang USB. Lihat [Omarchy untuk Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
+Pada Mac Apple Silicon, anda memasang dari macOS sebaliknya, tanpa ISO atau batang USB. Lihat [Omarchy untuk Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
 
 [Muat turun ISO Omarchy](https://omarchy.org/) terlebih dahulu, letakkannya pada batang USB (gunakan [Rufus](https://rufus.ie/) pada Windows, [balenaEtcher](https://etcher.balena.io/) pada Mac, atau [caligula](https://github.com/ifd3f/caligula) pada Linux), dan but daripadanya.
 
@@ -14,7 +14,7 @@ Terdapat tiga ISO, jadi pilih yang sesuai untuk mesin anda:
 
 Di tanah besar China, muat turun ISO edisi China daripada [omarchy.cn](https://omarchy.cn/) sebaliknya.
 
-Omarchy menyokong Secure Boot, dan anda [menyediakannya](48-security.md#secure-boot) sebaik sahaja Omarchy dipasang. Batang USB itu sendiri belum boleh dimulakan dengan ciri itu dihidupkan, jadi matikan **Secure Boot** dalam tetapan UEFI anda sebelum membut batang itu, tetapi biarkan **TPM 2.0** hidup.
+Omarchy menyokong Secure Boot, dan anda [menyediakannya](49-security.md#secure-boot) sebaik sahaja Omarchy dipasang. Batang USB itu sendiri belum boleh dimulakan dengan ciri itu dihidupkan, jadi matikan **Secure Boot** dalam tetapan UEFI anda sebelum membut batang itu, tetapi biarkan **TPM 2.0** hidup.
 
 Belum bersedia untuk memasang? Tekan `Space` pada skrin alu-aluan pemasang untuk mencuba desktop Omarchy sepenuhnya tanpa menyentuh cakera anda. Perkakasan dan pemacu mesin anda disediakan untuk sesi itu, jadi anda boleh menguji Wi-Fi, bunyi, tema dan aplikasi secara sebenar.
 
@@ -34,17 +34,17 @@ Penyulitan cakera penuh tidak akan membenarkan anda memasukkan kata laluan darip
 
 ### Memasang untuk pemilik lain
 
-Jika anda menyediakan mesin untuk orang lain — ahli keluarga, pekerja baharu, pembeli — anda tidak sepatutnya menjawab soalan peribadi bagi pihak mereka. Tekan `Ctrl + C` pada skrin pertama pemasang (pilihan papan kekunci), dan Omarchy akan menawarkan untuk menyediakan mesin itu untuk pemilik lain sebaliknya. Sistem dipasang serta-merta, tetapi semua persediaan peribadi — susun atur papan kekunci, nama pengguna, kata laluan — ditangguhkan sehingga mesin dibut buat kali pertama. Pemacu tetap disulitkan, dan kata laluan yang dipilih oleh pemilik baharu pada but pertama itu menjadi kata laluan penyulitan juga. (Mesin yang telah anda gunakan juga boleh diserahkan tanpa pemasangan semula — lihat [menetapkan semula komputer](48-security.md).)
+Jika anda menyediakan mesin untuk orang lain — ahli keluarga, pekerja baharu, pembeli — anda tidak sepatutnya menjawab soalan peribadi bagi pihak mereka. Tekan `Ctrl + C` pada skrin pertama pemasang (pilihan papan kekunci), dan Omarchy akan menawarkan untuk menyediakan mesin itu untuk pemilik lain sebaliknya. Sistem dipasang serta-merta, tetapi semua persediaan peribadi — susun atur papan kekunci, nama pengguna, kata laluan — ditangguhkan sehingga mesin dibut buat kali pertama. Pemacu tetap disulitkan, dan kata laluan yang dipilih oleh pemilik baharu pada but pertama itu menjadi kata laluan penyulitan juga. (Mesin yang telah anda gunakan juga boleh diserahkan tanpa pemasangan semula — lihat [menetapkan semula komputer](49-security.md).)
 
 ### Pemasangan tanpa pengawasan
 
-ISO juga boleh memasang sepenuhnya dengan sendiri — tanpa papan kekunci, tanpa wizard — apabila konfigurasinya diberikan kepadanya pada pemacu kedua. Begitulah caranya untuk menganggap Omarchy sebagai imej asas untuk VM dan mesin-mesin dalam satu kumpulan besar. Lihat [pemasangan tanpa pengawasan](51-unattended-installs.md).
+ISO juga boleh memasang sepenuhnya dengan sendiri — tanpa papan kekunci, tanpa wizard — apabila konfigurasinya diberikan kepadanya pada pemacu kedua. Begitulah caranya untuk menganggap Omarchy sebagai imej asas untuk VM dan mesin-mesin dalam satu kumpulan besar. Lihat [pemasangan tanpa pengawasan](06-unattended-installs.md).
 
 ### Penyulitan
 
 Omarchy sentiasa dipasang dengan penyulitan. Ia pilihan yang selamat dan bertanggungjawab untuk mana-mana komputer yang mungkin hilang atau dicuri. Anda tidak mahu sesiapa yang mempunyai akses kepada perkakasan anda dapat memperoleh data anda!
 
-Untuk mesin yang perlu dibut tanpa sesiapa di sana untuk menaip kata laluan cakera, seperti mesin jauh atau mesin yang telah anda serahkan kepada agent, hidupkan [Log masuk tanpa kata laluan](48-security.md#passwordless-login) sebaliknya.
+Untuk mesin yang perlu dibut tanpa sesiapa di sana untuk menaip kata laluan cakera, seperti mesin jauh atau mesin yang telah anda serahkan kepada agent, hidupkan [Log masuk tanpa kata laluan](49-security.md#passwordless-login) sebaliknya.
 
 ### Bahasa
 

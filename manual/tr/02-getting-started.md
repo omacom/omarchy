@@ -1,8 +1,8 @@
 # Başlarken
 
-Omarchy bir ISO kullanılarak kurulur. Tüm diski kaplayan tam disk kurulumu ile bir sürücüdeki ayrılmamış alana Omarchy'yi yerleştiren boş alan kurulumu arasında seçim yapabilirsiniz — Windows ya da başka bir işletim sisteminin yanına çift önyükleme yapmanın yolu budur (bkz. [çift önyükleme kurulumu](50-dual-boot-install.md) — unutmayın, önce Windows'ta BitLocker'ı kapatmanız gerekir). Her iki durumda da kurulum her zaman tamamen şifrelidir ve tam disk seçeneği seçilen sürücüyü silecektir; bu yüzden mevcut bir sürücüyü kullanmadan önce yedek aldığınızdan emin olun!
+Omarchy bir ISO kullanılarak kurulur. Tüm diski kaplayan tam disk kurulumu ile bir sürücüdeki ayrılmamış alana Omarchy'yi yerleştiren boş alan kurulumu arasında seçim yapabilirsiniz — Windows ya da başka bir işletim sisteminin yanına çift önyükleme yapmanın yolu budur (bkz. [çift önyükleme kurulumu](04-dual-boot-install.md) — unutmayın, önce Windows'ta BitLocker'ı kapatmanız gerekir). Her iki durumda da kurulum her zaman tamamen şifrelidir ve tam disk seçeneği seçilen sürücüyü silecektir; bu yüzden mevcut bir sürücüyü kullanmadan önce yedek aldığınızdan emin olun!
 
-Apple Silicon Mac'te ISO ya da USB bellek olmadan, bunun yerine macOS'tan kurulum yaparsınız. Bkz. [Apple Silicon için Omarchy](44-mac-support.md#omarchy-for-apple-silicon).
+Apple Silicon Mac'te ISO ya da USB bellek olmadan, bunun yerine macOS'tan kurulum yaparsınız. Bkz. [Apple Silicon için Omarchy](05-mac-support.md#omarchy-for-apple-silicon).
 
 Önce [Omarchy ISO'sunu indirin](https://omarchy.org/), bir USB belleğe yazın (Windows'ta [Rufus](https://rufus.ie/), Mac'te [balenaEtcher](https://etcher.balena.io/), Linux'ta [caligula](https://github.com/ifd3f/caligula) kullanın) ve bellekten önyükleme yapın.
 
@@ -14,7 +14,7 @@ Apple Silicon Mac'te ISO ya da USB bellek olmadan, bunun yerine macOS'tan kurulu
 
 Çin anakarasında bunun yerine China sürümünün ISO'larını [omarchy.cn](https://omarchy.cn/) adresinden indirin.
 
-Omarchy Secure Boot'u destekler ve Omarchy kurulduktan sonra [onu ayarlarsınız](48-security.md#secure-boot). USB bellek kendisi henüz o açıkken başlayamaz; bu yüzden belleği önyüklemeden önce UEFI ayarlarınızda **Secure Boot**'u kapatın ama **TPM 2.0**'ı açık bırakın.
+Omarchy Secure Boot'u destekler ve Omarchy kurulduktan sonra [onu ayarlarsınız](49-security.md#secure-boot). USB bellek kendisi henüz o açıkken başlayamaz; bu yüzden belleği önyüklemeden önce UEFI ayarlarınızda **Secure Boot**'u kapatın ama **TPM 2.0**'ı açık bırakın.
 
 Kuruluma hazır değil misiniz? Disklerinize dokunmadan tam Omarchy masaüstünü denemek için kurucunun karşılama ekranında `Space` tuşuna basın. Makinenizin donanımı ve sürücüleri oturum için ayarlanır; böylece Wi-Fi, ses, temalar ve uygulamaları gerçekten test edebilirsiniz.
 
@@ -34,17 +34,17 @@ Tam disk şifrelemesi başlangıçta Bluetooth klavyeden parola girmenize izin v
 
 ### Başka bir sahip için kurulum
 
-Bir makineyi başka biri — bir aile üyesi, yeni bir çalışan, bir alıcı — için kuruyorsanız kişisel soruları onların adına yanıtlamamalısınız. Kurucunun en ilk ekranında (klavye seçimi) `Ctrl + C` tuşlarına basın; Omarchy bunun yerine makineyi başka bir sahip için hazırlamayı teklif edecektir. Sistem hemen kurulur ama tüm kişisel kurulum — klavye düzeni, kullanıcı adı, parola — makine ilk kez önyüklenene kadar ertelenir. Sürücü yine şifrelidir ve yeni sahibin o ilk önyüklemede seçtiği parola, şifreleme parolası da olur. (Zaten kullanmakta olduğunuz bir makine de yeniden kurulum olmadan devredilebilir — bkz. [bilgisayarı sıfırlama](48-security.md).)
+Bir makineyi başka biri — bir aile üyesi, yeni bir çalışan, bir alıcı — için kuruyorsanız kişisel soruları onların adına yanıtlamamalısınız. Kurucunun en ilk ekranında (klavye seçimi) `Ctrl + C` tuşlarına basın; Omarchy bunun yerine makineyi başka bir sahip için hazırlamayı teklif edecektir. Sistem hemen kurulur ama tüm kişisel kurulum — klavye düzeni, kullanıcı adı, parola — makine ilk kez önyüklenene kadar ertelenir. Sürücü yine şifrelidir ve yeni sahibin o ilk önyüklemede seçtiği parola, şifreleme parolası da olur. (Zaten kullanmakta olduğunuz bir makine de yeniden kurulum olmadan devredilebilir — bkz. [bilgisayarı sıfırlama](49-security.md).)
 
 ### Katılımsız kurulumlar
 
-ISO, yapılandırması ikinci bir sürücüde kendisine verildiğinde tamamen kendi başına da — klavyesiz, sihirbazsız — kurulabilir. Omarchy'yi VM'ler ve filo makineleri için bir temel imaj olarak görmenin yolu budur. Bkz. [katılımsız kurulumlar](51-unattended-installs.md).
+ISO, yapılandırması ikinci bir sürücüde kendisine verildiğinde tamamen kendi başına da — klavyesiz, sihirbazsız — kurulabilir. Omarchy'yi VM'ler ve filo makineleri için bir temel imaj olarak görmenin yolu budur. Bkz. [katılımsız kurulumlar](06-unattended-installs.md).
 
 ### Şifreleme
 
 Omarchy her zaman şifrelemeyle kurulur. Kaybolabilecek ya da çalınabilecek herhangi bir bilgisayar için güvenli ve sorumlu seçim budur. Donanımınıza erişimi olan hiç kimsenin verilerinize ulaşabilmesini istemezsiniz!
 
-Disk parolasını yazacak kimse olmadan önyüklenmesi gereken bir makine için — uzak bir makine ya da bir agent'a devrettiğiniz makine gibi — bunun yerine [Parolasız oturum açmayı](48-security.md#passwordless-login) açın.
+Disk parolasını yazacak kimse olmadan önyüklenmesi gereken bir makine için — uzak bir makine ya da bir agent'a devrettiğiniz makine gibi — bunun yerine [Parolasız oturum açmayı](49-security.md#passwordless-login) açın.
 
 ### Dil
 

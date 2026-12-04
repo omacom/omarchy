@@ -1,8 +1,8 @@
 # Első lépések
 
-Az Omarchy ISO segítségével telepíthető. Választhatsz a teljes lemezes telepítés között, amely átveszi az egész meghajtót, vagy a szabad helyre történő telepítés között, amely az Omarchy-t a meghajtó nem lefoglalt területére helyezi — így telepíthetsz dupla rendszerindítást Windows vagy egy másik operációs rendszer mellé (lásd: [dupla rendszerindításos telepítés](50-dual-boot-install.md) — vedd figyelembe, hogy előbb ki kell kapcsolnod a BitLockert a Windowsban). Mindkét esetben a telepítés mindig teljesen titkosított, a teljes lemezes opció pedig törli a kiválasztott meghajtót, ezért ha egy meglévőt használsz, előtte mindenképpen készíts biztonsági mentést!
+Az Omarchy ISO segítségével telepíthető. Választhatsz a teljes lemezes telepítés között, amely átveszi az egész meghajtót, vagy a szabad helyre történő telepítés között, amely az Omarchy-t a meghajtó nem lefoglalt területére helyezi — így telepíthetsz dupla rendszerindítást Windows vagy egy másik operációs rendszer mellé (lásd: [dupla rendszerindításos telepítés](04-dual-boot-install.md) — vedd figyelembe, hogy előbb ki kell kapcsolnod a BitLockert a Windowsban). Mindkét esetben a telepítés mindig teljesen titkosított, a teljes lemezes opció pedig törli a kiválasztott meghajtót, ezért ha egy meglévőt használsz, előtte mindenképpen készíts biztonsági mentést!
 
-Apple Silicon Macen ehelyett macOS-ből telepítesz, ISO vagy USB-kulcs nélkül. Lásd: [Omarchy Apple Siliconra](44-mac-support.md#omarchy-for-apple-silicon).
+Apple Silicon Macen ehelyett macOS-ből telepítesz, ISO vagy USB-kulcs nélkül. Lásd: [Omarchy Apple Siliconra](05-mac-support.md#omarchy-for-apple-silicon).
 
 Először [töltsd le az Omarchy ISO-t](https://omarchy.org/), tedd egy USB-kulcsra (Windowson használd a [Rufust](https://rufus.ie/), Macen a [balenaEtchert](https://etcher.balena.io/), Linuxon pedig a [caligulát](https://github.com/ifd3f/caligula)), és indítsd el a rendszert a kulcsról.
 
@@ -14,7 +14,7 @@ Három ISO van, ezért válaszd a gépednek megfelelőt:
 
 Kontinentális Kínában ehelyett az [omarchy.cn](https://omarchy.cn/) oldalról töltsd le a kínai kiadás ISO-it.
 
-Az Omarchy támogatja a Secure Bootot, és az Omarchy telepítése után [állíthatod be](48-security.md#secure-boot). Maga az USB-kulcs még nem tud elindulni bekapcsolt állapotában, ezért a kulcsról történő indítás előtt kapcsold ki a **Secure Boot** opciót az UEFI beállításaiban, de a **TPM 2.0**-t hagyd bekapcsolva.
+Az Omarchy támogatja a Secure Bootot, és az Omarchy telepítése után [állíthatod be](49-security.md#secure-boot). Maga az USB-kulcs még nem tud elindulni bekapcsolt állapotában, ezért a kulcsról történő indítás előtt kapcsold ki a **Secure Boot** opciót az UEFI beállításaiban, de a **TPM 2.0**-t hagyd bekapcsolva.
 
 Nem állsz készen a telepítésre? Nyomd meg a `Space` billentyűt a telepítő üdvözlőképernyőjén, hogy a teljes Omarchy asztali környezetet kipróbálhasd anélkül, hogy hozzáérnél a lemezeidhez. A géped hardvere és illesztőprogramjai beállításra kerülnek a munkamenethez, így valóban tesztelheted a Wi-Fi-t, a hangot, a témákat és az alkalmazásokat.
 
@@ -34,17 +34,17 @@ A teljes lemez titkosítása miatt indításkor nem tudod Bluetooth-billentyűze
 
 ### Telepítés egy másik tulajdonos számára
 
-Ha valaki más számára állítasz be egy gépet — egy családtag, egy új alkalmazott vagy egy vásárló számára —, nem neked kellene az ő nevükben válaszolnod a személyes kérdésekre. Nyomd meg a `Ctrl + C` billentyűkombinációt a telepítő legelső képernyőjén (a billentyűzetkiosztás kiválasztásánál), és az Omarchy felajánlja, hogy a gépet egy másik tulajdonos számára készíti elő. A rendszer azonnal települ, de minden személyes beállítás — billentyűzetkiosztás, felhasználónév, jelszó — addig elhalasztódik, amíg a gép először el nem indul. A meghajtó továbbra is titkosított, és az új tulajdonos által az első indításkor kiválasztott jelszó lesz egyben a titkosítási jelszó is. (Egy már használt gép újratelepítés nélkül is átadható — lásd: [a számítógép visszaállítása](48-security.md).)
+Ha valaki más számára állítasz be egy gépet — egy családtag, egy új alkalmazott vagy egy vásárló számára —, nem neked kellene az ő nevükben válaszolnod a személyes kérdésekre. Nyomd meg a `Ctrl + C` billentyűkombinációt a telepítő legelső képernyőjén (a billentyűzetkiosztás kiválasztásánál), és az Omarchy felajánlja, hogy a gépet egy másik tulajdonos számára készíti elő. A rendszer azonnal települ, de minden személyes beállítás — billentyűzetkiosztás, felhasználónév, jelszó — addig elhalasztódik, amíg a gép először el nem indul. A meghajtó továbbra is titkosított, és az új tulajdonos által az első indításkor kiválasztott jelszó lesz egyben a titkosítási jelszó is. (Egy már használt gép újratelepítés nélkül is átadható — lásd: [a számítógép visszaállítása](49-security.md).)
 
 ### Felügyelet nélküli telepítések
 
-Az ISO teljesen egyedül is tud telepíteni — billentyűzet és varázsló nélkül —, ha egy második meghajtón megkapja a beállításait. Így kezelheted az Omarchy-t VM-ek és gépcsoportok alaprendszerképeként. Lásd: [felügyelet nélküli telepítések](51-unattended-installs.md).
+Az ISO teljesen egyedül is tud telepíteni — billentyűzet és varázsló nélkül —, ha egy második meghajtón megkapja a beállításait. Így kezelheted az Omarchy-t VM-ek és gépcsoportok alaprendszerképeként. Lásd: [felügyelet nélküli telepítések](06-unattended-installs.md).
 
 ### Titkosítás
 
 Az Omarchy mindig titkosítással települ. Ez a biztonságos, felelős választás minden olyan számítógép esetében, amelyet esetleg elveszíthetnek vagy ellophatnak. Nem szeretnéd, hogy bárki, aki hozzáfér a hardveredhez, hozzáférhessen az adataidhoz is!
 
-Egy olyan gép esetében, amelynek úgy kell elindulnia, hogy nincs ott senki, aki beírná a lemez jelszavát, például egy távoli gép vagy egy olyan esetében, amelyet átadtál egy agentnek, ehelyett kapcsold be a [jelszó nélküli bejelentkezést](48-security.md#passwordless-login).
+Egy olyan gép esetében, amelynek úgy kell elindulnia, hogy nincs ott senki, aki beírná a lemez jelszavát, például egy távoli gép vagy egy olyan esetében, amelyet átadtál egy agentnek, ehelyett kapcsold be a [jelszó nélküli bejelentkezést](49-security.md#passwordless-login).
 
 ### Nyelv
 

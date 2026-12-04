@@ -1,8 +1,8 @@
 # Začetek uporabe
 
-Omarchy se namesti z datoteko ISO. Izbirate lahko med namestitvijo na celoten disk, ki prevzame celoten pogon, ali namestitvijo v prosti prostor, ki Omarchy namesti v nedodeljeni prostor na pogonu — tako izvedete dvojni zagon ob sistemu Windows ali drugem operacijskem sistemu (glejte [namestitev z dvojnim zagonom](50-dual-boot-install.md) — upoštevajte, da boste morali v sistemu Windows najprej izklopiti BitLocker). V obeh primerih je namestitev vedno v celoti šifrirana, možnost namestitve na celoten disk pa bo izbrisala izbrani pogon, zato pred uporabo obstoječega pogona obvezno naredite varnostno kopijo!
+Omarchy se namesti z datoteko ISO. Izbirate lahko med namestitvijo na celoten disk, ki prevzame celoten pogon, ali namestitvijo v prosti prostor, ki Omarchy namesti v nedodeljeni prostor na pogonu — tako izvedete dvojni zagon ob sistemu Windows ali drugem operacijskem sistemu (glejte [namestitev z dvojnim zagonom](04-dual-boot-install.md) — upoštevajte, da boste morali v sistemu Windows najprej izklopiti BitLocker). V obeh primerih je namestitev vedno v celoti šifrirana, možnost namestitve na celoten disk pa bo izbrisala izbrani pogon, zato pred uporabo obstoječega pogona obvezno naredite varnostno kopijo!
 
-Na Macu z Apple Silicon namestitev namesto tega izvedete iz sistema macOS, brez datoteke ISO ali ključka USB. Glejte [Omarchy za Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
+Na Macu z Apple Silicon namestitev namesto tega izvedete iz sistema macOS, brez datoteke ISO ali ključka USB. Glejte [Omarchy za Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
 
 Najprej [prenesite ISO za Omarchy](https://omarchy.org/), ga namestite na ključek USB (v sistemu Windows uporabite [Rufus](https://rufus.ie/), na Macu [balenaEtcher](https://etcher.balena.io/) ali v Linuxu [caligula](https://github.com/ifd3f/caligula)) in zaženite računalnik s ključka.
 
@@ -14,7 +14,7 @@ Na voljo so tri datoteke ISO, zato izberite tisto za svoj računalnik:
 
 V celinski Kitajski namesto tega prenesite datoteke ISO kitajske izdaje z [omarchy.cn](https://omarchy.cn/).
 
-Omarchy podpira Secure Boot in [ga nastavite](48-security.md#secure-boot), ko je Omarchy nameščen. Sam ključek USB se z vklopljeno možnostjo še ne more zagnati, zato pred zagonom s ključka v nastavitvah UEFI izklopite **Secure Boot**, **TPM 2.0** pa pustite vklopljen.
+Omarchy podpira Secure Boot in [ga nastavite](49-security.md#secure-boot), ko je Omarchy nameščen. Sam ključek USB se z vklopljeno možnostjo še ne more zagnati, zato pred zagonom s ključka v nastavitvah UEFI izklopite **Secure Boot**, **TPM 2.0** pa pustite vklopljen.
 
 Niste pripravljeni na namestitev? Na pozdravnem zaslonu namestitvenega programa pritisnite `Space`, da preizkusite celotno namizje Omarchy, ne da bi se dotaknili svojih diskov. Strojna oprema in gonilniki vašega računalnika so nastavljeni za sejo, zato lahko resnično preizkusite Wi-Fi, zvok, teme in aplikacije.
 
@@ -34,17 +34,17 @@ Zdaj ste pripravljeni na Omarchy!
 
 ### Namestitev za drugega lastnika
 
-Če računalnik nastavljate za nekoga drugega — družinskega člana, novega zaposlenega, kupca — ne bi smeli na osebna vprašanja odgovarjati v njihovem imenu. Na čisto prvem zaslonu namestitvenega programa (izbira tipkovnice) pritisnite `Ctrl + C` in Omarchy vam bo ponudil, da računalnik namesto tega pripravi za drugega lastnika. Sistem se namesti takoj, vsa osebna nastavitev — razporeditev tipkovnice, uporabniško ime, geslo — pa je odložena do prvega zagona računalnika. Pogon je še vedno šifriran, geslo, ki ga novi lastnik izbere ob tem prvem zagonu, pa postane tudi geslo za šifriranje. (Računalnik, ki ste ga že uporabljali, lahko predate tudi brez ponovne namestitve — glejte [ponastavitev računalnika](48-security.md).)
+Če računalnik nastavljate za nekoga drugega — družinskega člana, novega zaposlenega, kupca — ne bi smeli na osebna vprašanja odgovarjati v njihovem imenu. Na čisto prvem zaslonu namestitvenega programa (izbira tipkovnice) pritisnite `Ctrl + C` in Omarchy vam bo ponudil, da računalnik namesto tega pripravi za drugega lastnika. Sistem se namesti takoj, vsa osebna nastavitev — razporeditev tipkovnice, uporabniško ime, geslo — pa je odložena do prvega zagona računalnika. Pogon je še vedno šifriran, geslo, ki ga novi lastnik izbere ob tem prvem zagonu, pa postane tudi geslo za šifriranje. (Računalnik, ki ste ga že uporabljali, lahko predate tudi brez ponovne namestitve — glejte [ponastavitev računalnika](49-security.md).)
 
 ### Nenadzorovane namestitve
 
-Datoteka ISO lahko namestitev izvede tudi popolnoma sama — brez tipkovnice, brez čarovnika — kadar ji konfiguracijo podate na drugem pogonu. Tako Omarchy obravnavate kot osnovno sliko za VM in flote računalnikov. Glejte [nenadzorovane namestitve](51-unattended-installs.md).
+Datoteka ISO lahko namestitev izvede tudi popolnoma sama — brez tipkovnice, brez čarovnika — kadar ji konfiguracijo podate na drugem pogonu. Tako Omarchy obravnavate kot osnovno sliko za VM in flote računalnikov. Glejte [nenadzorovane namestitve](06-unattended-installs.md).
 
 ### Šifriranje
 
 Omarchy je vedno nameščen s šifriranjem. To je varna in odgovorna izbira za vsak računalnik, ki ga lahko izgubite ali vam ga ukradejo. Ne želite, da bi lahko kdorkoli z dostopom do vaše strojne opreme prišel do vaših podatkov!
 
-Za računalnik, ki se mora zagnati, ne da bi bil kdo zraven za vnos gesla za disk, kot je oddaljeni računalnik ali računalnik, ki ste ga predali agentu, namesto tega vklopite [prijavo brez gesla](48-security.md#passwordless-login).
+Za računalnik, ki se mora zagnati, ne da bi bil kdo zraven za vnos gesla za disk, kot je oddaljeni računalnik ali računalnik, ki ste ga predali agentu, namesto tega vklopite [prijavo brez gesla](49-security.md#passwordless-login).
 
 ### Jezik
 

@@ -1,8 +1,8 @@
 # Aloittaminen
 
-Omarchy asennetaan ISO-tiedoston avulla. Voit valita täyden levyn asennuksen, joka ottaa koko levyn käyttöönsä, tai vapaan tilan asennuksen, joka sijoittaa Omarchyn levyn varaamattomaan tilaan — näin teet kaksoiskäynnistyksen Windowsin tai toisen käyttöjärjestelmän rinnalla (katso [kaksoiskäynnistysasennus](50-dual-boot-install.md) — huomaa, että sinun on ensin poistettava BitLocker käytöstä Windowsissa). Kummassakin tapauksessa asennus on aina täysin salattu, ja täyden levyn vaihtoehto pyyhkii valitun levyn, joten muista ottaa varmuuskopio ennen kuin käytät olemassa olevaa levyä!
+Omarchy asennetaan ISO-tiedoston avulla. Voit valita täyden levyn asennuksen, joka ottaa koko levyn käyttöönsä, tai vapaan tilan asennuksen, joka sijoittaa Omarchyn levyn varaamattomaan tilaan — näin teet kaksoiskäynnistyksen Windowsin tai toisen käyttöjärjestelmän rinnalla (katso [kaksoiskäynnistysasennus](04-dual-boot-install.md) — huomaa, että sinun on ensin poistettava BitLocker käytöstä Windowsissa). Kummassakin tapauksessa asennus on aina täysin salattu, ja täyden levyn vaihtoehto pyyhkii valitun levyn, joten muista ottaa varmuuskopio ennen kuin käytät olemassa olevaa levyä!
 
-Apple Silicon -Macilla asennat sen sen sijaan macOS:stä, ilman ISO-tiedostoa tai USB-tikkua. Katso [Omarchy Apple Siliconille](44-mac-support.md#omarchy-for-apple-silicon).
+Apple Silicon -Macilla asennat sen sen sijaan macOS:stä, ilman ISO-tiedostoa tai USB-tikkua. Katso [Omarchy Apple Siliconille](05-mac-support.md#omarchy-for-apple-silicon).
 
 [Lataa Omarchy ISO](https://omarchy.org/) ensin, laita se USB-tikulle (käytä Windowsissa [Rufus](https://rufus.ie/), Macilla [balenaEtcher](https://etcher.balena.io/) tai Linuxissa [caligula](https://github.com/ifd3f/caligula)), ja käynnistä kone tikulta.
 
@@ -14,7 +14,7 @@ ISO-tiedostoja on kolme, joten valitse koneellesi sopiva:
 
 Manner-Kiinassa lataa Kiina-version ISO-tiedostot sen sijaan osoitteesta [omarchy.cn](https://omarchy.cn/).
 
-Omarchy tukee Secure Bootia, ja [määrität sen](48-security.md#secure-boot), kun Omarchy on asennettu. USB-tikku itse ei vielä voi käynnistyä se käytössä, joten poista **Secure Boot** käytöstä UEFI-asetuksissasi ennen tikulta käynnistämistä, mutta jätä **TPM 2.0** päälle.
+Omarchy tukee Secure Bootia, ja [määrität sen](49-security.md#secure-boot), kun Omarchy on asennettu. USB-tikku itse ei vielä voi käynnistyä se käytössä, joten poista **Secure Boot** käytöstä UEFI-asetuksissasi ennen tikulta käynnistämistä, mutta jätä **TPM 2.0** päälle.
 
 Etkö ole vielä valmis asentamaan? Paina `Space` asentajan tervetulonäytöllä kokeillaksesi täyttä Omarchy-työpöytää koskematta levyihisi. Koneesi laitteisto ja ajurit määritetään istuntoa varten, joten voit testata Wi-Fiä, ääntä, teemoja ja sovelluksia oikeasti.
 
@@ -34,17 +34,17 @@ Täyden levyn salaus ei anna sinun syöttää salasanaa Bluetooth-näppäimistö
 
 ### Asentaminen toiselle omistajalle
 
-Jos valmistelet konetta jollekin toiselle — perheenjäsenelle, uudelle työntekijälle, ostajalle — sinun ei pitäisi vastata henkilökohtaisiin kysymyksiin heidän puolestaan. Paina `Ctrl + C` asentajan aivan ensimmäisellä näytöllä (näppäimistön valinnassa), niin Omarchy tarjoaa sen sijaan mahdollisuutta valmistella koneen toiselle omistajalle. Järjestelmä asennetaan heti, mutta kaikki henkilökohtaiset määritykset — näppäimistöasettelu, käyttäjänimi, salasana — lykätään siihen, kun kone käynnistetään ensimmäisen kerran. Levy on silti salattu, ja salasanasta, jonka uusi omistaja valitsee tuolla ensimmäisellä käynnistyksellä, tulee myös salaussalasana. (Koneen, jota olet jo käyttänyt, voi myös luovuttaa ilman uudelleenasennusta — katso [tietokoneen nollaaminen](48-security.md).)
+Jos valmistelet konetta jollekin toiselle — perheenjäsenelle, uudelle työntekijälle, ostajalle — sinun ei pitäisi vastata henkilökohtaisiin kysymyksiin heidän puolestaan. Paina `Ctrl + C` asentajan aivan ensimmäisellä näytöllä (näppäimistön valinnassa), niin Omarchy tarjoaa sen sijaan mahdollisuutta valmistella koneen toiselle omistajalle. Järjestelmä asennetaan heti, mutta kaikki henkilökohtaiset määritykset — näppäimistöasettelu, käyttäjänimi, salasana — lykätään siihen, kun kone käynnistetään ensimmäisen kerran. Levy on silti salattu, ja salasanasta, jonka uusi omistaja valitsee tuolla ensimmäisellä käynnistyksellä, tulee myös salaussalasana. (Koneen, jota olet jo käyttänyt, voi myös luovuttaa ilman uudelleenasennusta — katso [tietokoneen nollaaminen](49-security.md).)
 
 ### Valvomattomat asennukset
 
-ISO voi myös asentaa järjestelmän täysin itsenäisesti — ilman näppäimistöä, ilman ohjattua toimintoa — kun sen määritykset annetaan sille toisella levyllä. Näin Omarchya kannattaa käsitellä VM-koneiden ja koneryhmien peruslevykuvana. Katso [valvomattomat asennukset](51-unattended-installs.md).
+ISO voi myös asentaa järjestelmän täysin itsenäisesti — ilman näppäimistöä, ilman ohjattua toimintoa — kun sen määritykset annetaan sille toisella levyllä. Näin Omarchya kannattaa käsitellä VM-koneiden ja koneryhmien peruslevykuvana. Katso [valvomattomat asennukset](06-unattended-installs.md).
 
 ### Salaus
 
 Omarchy asennetaan aina salattuna. Se on turvallinen ja vastuullinen valinta jokaiselle tietokoneelle, joka voi mahdollisesti kadota tai tulla varastetuksi. Et halua kenenkään, joka pääsee käsiksi laitteistoosi, voivan saada tietojasi!
 
-Koneelle, jonka on käynnistyttävä ilman, että kukaan on paikalla kirjoittamassa levyn salasanaa, kuten etäkoneelle tai koneelle, jonka olet antanut agentille, ota sen sijaan käyttöön [salasanaton kirjautuminen](48-security.md#passwordless-login).
+Koneelle, jonka on käynnistyttävä ilman, että kukaan on paikalla kirjoittamassa levyn salasanaa, kuten etäkoneelle tai koneelle, jonka olet antanut agentille, ota sen sijaan käyttöön [salasanaton kirjautuminen](49-security.md#passwordless-login).
 
 ### Kieli
 

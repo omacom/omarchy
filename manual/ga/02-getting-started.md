@@ -1,8 +1,8 @@
 # Tosú
 
-Suiteáiltear Omarchy le ISO. Is féidir leat roghnú idir suiteáil lándiosca, a ghlacann an tiomántán ar fad, nó suiteáil spás-saor, a chuireann Omarchy sa spás neamhdháilte ar thiomántán — sin é an bealach chun tosú déach le Windows nó córas oibriúcháin eile taobh leis (féach [suiteáil tosú déach](50-dual-boot-install.md) — tabhair faoi deara go mbeidh ort BitLocker a mhúchadh i Windows ar dtús). Ar aon nós, bíonn an tsuiteáil criptithe go hiomlán i gcónaí, agus glanfaidh an rogha lándiosca an tiomántán roghnaithe, mar sin déan cúltaca sula n-úsáidfidh tú ceann atá ann cheana!
+Suiteáiltear Omarchy le ISO. Is féidir leat roghnú idir suiteáil lándiosca, a ghlacann an tiomántán ar fad, nó suiteáil spás-saor, a chuireann Omarchy sa spás neamhdháilte ar thiomántán — sin é an bealach chun tosú déach le Windows nó córas oibriúcháin eile taobh leis (féach [suiteáil tosú déach](04-dual-boot-install.md) — tabhair faoi deara go mbeidh ort BitLocker a mhúchadh i Windows ar dtús). Ar aon nós, bíonn an tsuiteáil criptithe go hiomlán i gcónaí, agus glanfaidh an rogha lándiosca an tiomántán roghnaithe, mar sin déan cúltaca sula n-úsáidfidh tú ceann atá ann cheana!
 
-Ar Mac Apple Silicon, suiteálann tú ó macOS ina ionad sin, gan ISO ná maide USB. Féach [Omarchy do Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
+Ar Mac Apple Silicon, suiteálann tú ó macOS ina ionad sin, gan ISO ná maide USB. Féach [Omarchy do Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
 
 [Íoslódáil ISO Omarchy](https://omarchy.org/) ar dtús, cuir ar mhaide USB é (úsáid [Rufus](https://rufus.ie/) ar Windows, [balenaEtcher](https://etcher.balena.io/) ar Mac, nó [caligula](https://github.com/ifd3f/caligula) ar Linux), agus tosú ón maide.
 
@@ -14,7 +14,7 @@ Tá trí ISO ann, mar sin roghnaigh an ceann do do mheaisín:
 
 Ar mhórthír na Síne, íoslódáil ISOanna eagrán na Síne ó [omarchy.cn](https://omarchy.cn/) ina ionad sin.
 
-Tacaíonn Omarchy le Secure Boot, agus [socraíonn tú é](48-security.md#secure-boot) nuair atá Omarchy suiteáilte. Ní féidir leis an maide USB féin tosú leis ar siúl fós, mar sin múch **Secure Boot** i do shocruithe UEFI sula dtosóidh tú an maide, ach fág **TPM 2.0** ar siúl.
+Tacaíonn Omarchy le Secure Boot, agus [socraíonn tú é](49-security.md#secure-boot) nuair atá Omarchy suiteáilte. Ní féidir leis an maide USB féin tosú leis ar siúl fós, mar sin múch **Secure Boot** i do shocruithe UEFI sula dtosóidh tú an maide, ach fág **TPM 2.0** ar siúl.
 
 Nach bhfuil tú réidh le suiteáil? Brúigh `Space` ar scáileán fáilte an tsuiteálaí chun an deasc iomlán Omarchy a thriail gan teagmháil a dhéanamh le do dhioscaí. Socraítear crua-earraí agus tiománaithe do mheaisín don seisiún, ionas gur féidir leat Wi-Fi, fuaim, téamaí agus aipeanna a thástáil i ndáiríre.
 
@@ -34,17 +34,17 @@ Ní ligfidh an criptiú lándiosca duit an pasfhocal a chur isteach ó mhéarchl
 
 ### Suiteáil d'úinéir eile
 
-Má tá tú ag socrú meaisín do dhuine eile — ball teaghlaigh, fostaí nua, ceannaitheoir — níor chóir duit na ceisteanna pearsanta a fhreagairt ar a son. Buail `Ctrl + C` ar an gcéad scáileán den tsuiteálaí (roghnú an mhéarchláir), agus tairgfidh Omarchy an meaisín a ullmhú d'úinéir eile ina ionad sin. Suiteálann an córas láithreach, ach cuirtear an socrú pearsanta ar fad — leagan amach an mhéarchláir, ainm úsáideora, pasfhocal — siar go dtí go dtosaíonn an meaisín den chéad uair. Tá an tiomántán criptithe fós, agus déantar an pasfhocal a roghnaíonn an t-úinéir nua ar an gcéad tosú sin ina phasfhocal criptithe freisin. (Is féidir meaisín a bhí á úsáid agat cheana a thabhairt ar aghaidh gan athshuiteáil freisin — féach [athshocrú an ríomhaire](48-security.md).)
+Má tá tú ag socrú meaisín do dhuine eile — ball teaghlaigh, fostaí nua, ceannaitheoir — níor chóir duit na ceisteanna pearsanta a fhreagairt ar a son. Buail `Ctrl + C` ar an gcéad scáileán den tsuiteálaí (roghnú an mhéarchláir), agus tairgfidh Omarchy an meaisín a ullmhú d'úinéir eile ina ionad sin. Suiteálann an córas láithreach, ach cuirtear an socrú pearsanta ar fad — leagan amach an mhéarchláir, ainm úsáideora, pasfhocal — siar go dtí go dtosaíonn an meaisín den chéad uair. Tá an tiomántán criptithe fós, agus déantar an pasfhocal a roghnaíonn an t-úinéir nua ar an gcéad tosú sin ina phasfhocal criptithe freisin. (Is féidir meaisín a bhí á úsáid agat cheana a thabhairt ar aghaidh gan athshuiteáil freisin — féach [athshocrú an ríomhaire](49-security.md).)
 
 ### Suiteálacha gan duine i láthair
 
-Is féidir leis an ISO suiteáil go hiomlán dá bhféin freisin — gan méarchlár, gan draoi — nuair a thugtar a chumraíocht dó ar an dara tiomántán. Sin é an bealach chun Omarchy a láimhseáil mar bhuníomhá do VMs agus meaisíní flít. Féach [suiteálacha gan duine i láthair](51-unattended-installs.md).
+Is féidir leis an ISO suiteáil go hiomlán dá bhféin freisin — gan méarchlár, gan draoi — nuair a thugtar a chumraíocht dó ar an dara tiomántán. Sin é an bealach chun Omarchy a láimhseáil mar bhuníomhá do VMs agus meaisíní flít. Féach [suiteálacha gan duine i láthair](06-unattended-installs.md).
 
 ### Criptiú
 
 Suiteáiltear Omarchy le criptiú i gcónaí. Is é an rogha shábháilte, fhreagrach é d'aon ríomhaire a d'fhéadfaí a chailleadh nó a ghoid. Ní mian leat go bhféadfadh aon duine a bhfuil rochtain aige ar do chrua-earraí do chuid sonraí a fháil!
 
-Do mheaisín a chaithfidh tosú gan aon duine ann chun pasfhocal an diosca a chlóscríobh, cosúil le meaisín cianda nó ceann a thug tú d'agent, cas [Logáil isteach gan pasfhocal](48-security.md#passwordless-login) air ina ionad sin.
+Do mheaisín a chaithfidh tosú gan aon duine ann chun pasfhocal an diosca a chlóscríobh, cosúil le meaisín cianda nó ceann a thug tú d'agent, cas [Logáil isteach gan pasfhocal](49-security.md#passwordless-login) air ina ionad sin.
 
 ### Teanga
 
