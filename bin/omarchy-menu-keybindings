@@ -482,6 +482,44 @@ static_bindings() {
   printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\n' "SHIFT ALT" "D" "Download Video from Web App" "sendshortcut" "SHIFT ALT,D,"
 }
 
+# Fcitx grabs its own shortcuts before any app sees them, so list the chords
+# the running Fcitx holds. Only chords with a modifier are shown: a lone
+# Hangul or Shift_L press and the candidate keys used while composing don't
+# take a shortcut away from an app. Picking one dispatches nothing.
+fcitx_bindings() {
+  local config description path setting
+
+  while IFS=$'\t' read -r config setting description; do
+    busctl --user --json=short call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 \
+      GetConfig s "fcitx://config/$config" 2>/dev/null |
+      jq -r --arg path "$setting" --arg description "$description" '
+        def modifier: {"Super": "SUPER", "Shift": "SHIFT", "Control": "CTRL", "Alt": "ALT"}[.];
+        ($path | split("/")) as $keys
+        | reduce $keys[] as $key (.data[0]; .data[$key]? // empty)
+        | .data | objects | .[].data
+        | split("+") | select(length > 1)
+        | [.[:-1][] | modifier] as $mods
+        | select(all($mods[]; . != null))
+        | [((["SUPER", "SHIFT", "CTRL", "ALT"] | map(select(IN($mods[])))) | join(" ")),
+           (.[-1] | ascii_upcase),
+           $description, "", ""]
+        | join("\u001f")
+      ' 2>/dev/null
+  done <<'SETTINGS'
+global	Hotkey/TriggerKeys	Toggle input method
+global	Hotkey/ActivateKeys	Activate input method
+global	Hotkey/DeactivateKeys	Deactivate input method
+global	Hotkey/EnumerateGroupForwardKeys	Next input method group
+global	Hotkey/EnumerateGroupBackwardKeys	Previous input method group
+global	Hotkey/TogglePreedit	Toggle input method preedit
+addon/unicode	TriggerKey	Unicode character picker
+addon/unicode	DirectUnicodeMode	Unicode code point input
+addon/quickphrase	TriggerKey	Quick phrase
+addon/clipboard	TriggerKey	Input method clipboard
+addon/clipboard	PastePrimaryKey	Paste primary selection
+SETTINGS
+}
+
 # Actions Omarchy binds to a second chord meant as an alternative, named one at
 # a time. A rule would be wrong here: Alt + Tab and Shift + Alt + Tab both say
 # "Reveal active window on top" while cycling opposite ways, and a media key is
@@ -694,6 +732,7 @@ output_binding_records_uncached() {
   {
     [[ -n $dynamic ]] && printf '%s\n' "$dynamic"
     static_bindings
+    fcitx_bindings
   } |
     dedupe_binding_records |
     parse_keycodes |
@@ -716,10 +755,13 @@ keybindings_cache_key() {
 
   read -r hash _ < <(
     {
-      printf 'v23\n'
+      printf 'v24\n'
       printf '%s\n' "$lang"
       [[ -n $lang ]] && cat "$OMARCHY_PATH/default/i18n/$lang/keybindings.json" 2>/dev/null
       cat "$key_names_file" 2>/dev/null
+      # The Fcitx shortcuts come from its config, which Omarchy and the user
+      # edit in these files.
+      cat "${XDG_CONFIG_HOME:-$HOME/.config}/fcitx5/config" "${XDG_CONFIG_HOME:-$HOME/.config}/fcitx5/conf"/*.conf 2>/dev/null
       # Hyprland reports Lua binds only by an opaque dispatcher/number, so
       # editing a Lua bind's command leaves `hyprctl binds` unchanged. Hash the
       # Lua config files (including nested regional bindings) scanned by
