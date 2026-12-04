@@ -112,6 +112,10 @@ case "${1:-}" in
     esac
     ;;
   enable)
+    if [[ ${FAKE_ENABLE_SETUP_MODE_FAIL:-0} == "1" ]]; then
+      echo "omarchy-boot-secure: firmware is still in Setup Mode after sbctl enroll-keys; PK enrollment did not complete" >&2
+      exit 1
+    fi
     echo "Omarchy Secure Boot is configured."
     ;;
   disable)
@@ -445,6 +449,29 @@ head -c 64 /dev/zero >"$root/sys/firmware/efi/efivars/PK-8be4df61-93ca-11d2-aa0d
 out=$(run_case pending-setup-mode FAKE_STATUS_MODE=sb-off FAKE_CONFIRM_ANSWERS=no)
 grep -q "Reboot to activate Secure Boot" <<<"$out" ||
   fail "keys enrolled with Setup Mode still reported instructs user to reboot"
+
+# Enrollment that only fails the Setup Mode readback, with the boot chain in place, is a success
+root="$test_dir/enable-setup-mode-lingers/root"
+mkdir -p "$root"
+write_efivar "$root" SetupMode 1
+head -c 64 /dev/zero >"$root/sys/firmware/efi/efivars/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+out=$(run_case enable-setup-mode-lingers FAKE_ENABLE_SETUP_MODE_FAIL=1 FAKE_STATUS_MODE=sb-off FAKE_CONFIRM_ANSWERS=yes,no 2>&1) ||
+  fail "enrollment with Setup Mode still reported exits cleanly"
+grep -q "Secure Boot is configured" <<<"$out" ||
+  fail "enrollment with Setup Mode still reported asks for the reboot"
+grep -q "did not complete" <<<"$out" &&
+  fail "enrollment with Setup Mode still reported hides the readback error"
+
+# The same readback failure without a ready boot chain stays a failure
+root="$test_dir/enable-setup-mode-broken/root"
+mkdir -p "$root"
+write_efivar "$root" SetupMode 1
+head -c 64 /dev/zero >"$root/sys/firmware/efi/efivars/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+if out=$(run_case enable-setup-mode-broken FAKE_ENABLE_SETUP_MODE_FAIL=1 FAKE_STATUS_MODE=sb-off-unsigned FAKE_CONFIRM_ANSWERS=yes,no 2>&1); then
+  fail "failed enrollment without a ready boot chain exits non-zero"
+fi
+grep -q "did not complete" <<<"$out" ||
+  fail "failed enrollment without a ready boot chain shows the error"
 pass "Same-boot pending reboot guides user to reboot"
 
 # 12. Disable while SecureBoot=1 directs user to UEFI first; SecureBoot=0 runs disable --yes

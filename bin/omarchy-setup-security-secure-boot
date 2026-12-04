@@ -98,7 +98,7 @@ has_sbctl_keys() {
   sudo test -f "$keys_dir/PK/PK.key" -a -f "$keys_dir/KEK/KEK.key" 2>/dev/null
 }
 
-# Some firmware (ASUS/AMI) keeps reporting Setup Mode until the next boot even though the platform
+# Some firmware (HP, ASUS/AMI) keeps reporting Setup Mode until the next boot even though the platform
 # key went in. Keys present while Setup Mode is still on can only mean this boot enrolled them.
 is_awaiting_firmware_restart() {
   local pk="$EFIVARS_DIR/PK-$EFI_GLOBAL_GUID"
@@ -286,6 +286,28 @@ handle_configured() {
   esac
 }
 
+# omarchy-boot-secure reads Setup Mode back after enrolling and fails when it is still on. On firmware
+# that only leaves Setup Mode at the next boot (HP, ASUS), everything is in place by then, so a
+# complete boot chain turns that failure into the ordinary reboot prompt.
+enable_secure_boot() {
+  local err rc=0
+  err=$(mktemp)
+  sudo omarchy-boot-secure enable --yes 2>"$err" || rc=$?
+
+  if (( rc != 0 )) && is_awaiting_firmware_restart &&
+    boot_chain_ready "$(sudo omarchy-boot-secure status 2>/dev/null || true)"; then
+    grep -v "still in Setup Mode" "$err" >&2 || true
+    rc=0
+  else
+    cat "$err" >&2
+  fi
+
+  rm -f "$err"
+  if (( rc != 0 )); then
+    exit "$rc"
+  fi
+}
+
 handle_setup() {
   if ! sudo omarchy-boot-secure --check; then
     exit 1
@@ -328,7 +350,7 @@ handle_setup() {
   fi
 
   echo ""
-  sudo omarchy-boot-secure enable --yes
+  enable_secure_boot
   printf '\n\033[1;32mSecure Boot is configured\033[0m\n'
   echo "Reboot to activate Secure Boot, then reopen Setup > Security > Secure Boot to verify."
   if is_asus; then
