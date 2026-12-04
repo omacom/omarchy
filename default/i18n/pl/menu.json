@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automatyczny Dock"
+  },
+  "system.tiny": {
+    "label": "Restart do Tiny",
+    "description": "Sam Hyprland, przy małej pamięci lub jako droga powrotu. Brak blokady ekranu podczas uśpienia. Do wyłączenia: omarchy system tiny off"
   }
 }

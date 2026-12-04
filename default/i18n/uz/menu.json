@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Avto Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny rejimiga qayta yuklash",
+    "description": "Faqat Hyprland, kam xotira uchun yoki qayta kirish yo‘li. Uyquda hech narsa qulflanmaydi. omarchy system tiny off gacha"
   }
 }

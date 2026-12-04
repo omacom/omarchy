@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock automático"
+  },
+  "system.tiny": {
+    "label": "Reiniciar no Tiny",
+    "description": "Hyprland sozinho, para pouca memória ou como caminho de volta. Sem bloqueio ao suspender. Até omarchy system tiny off"
   }
 }

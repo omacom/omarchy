@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "자동 Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny로 재부팅",
+    "description": "Hyprland만 실행합니다. 메모리 부족 시나 복구용입니다. 절전 시 잠기지 않습니다. omarchy system tiny off 전까지 유지됩니다."
   }
 }

@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Otomatik Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny ile Yeniden Başlat",
+    "description": "Yalnızca Hyprland; az bellek için veya geri giriş yolu olarak. Uykuda kilit yok. omarchy system tiny off ile kapatılır."
   }
 }

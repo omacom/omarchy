@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "自動 Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny で再起動",
+    "description": "Hyprland のみ。省メモリ用、または復帰用に。スリープ時はロックしません。omarchy system tiny off を実行するまで有効"
   }
 }

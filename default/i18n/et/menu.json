@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automaatne dokk"
+  },
+  "system.tiny": {
+    "label": "Tiny taaskäivitus",
+    "description": "Ainult Hyprland, vähese mälu korral või pääsetee tagasi. Unerežiimis midagi ei lukustu. Kehtib kuni omarchy system tiny off"
   }
 }

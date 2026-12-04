@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Аутоматски док"
+  },
+  "system.tiny": {
+    "label": "Поново покрени у Tiny",
+    "description": "Само Hyprland, за мало меморије или као пут назад. Ништа се не закључава при спавању. До omarchy system tiny off"
   }
 }

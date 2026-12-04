@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Авто Dock"
+  },
+  "system.tiny": {
+    "label": "Перезавантажити в Tiny",
+    "description": "Лише Hyprland, за малої пам’яті або як спосіб повернутися. Нічого не блокується під час сну. До omarchy system tiny off"
   }
 }

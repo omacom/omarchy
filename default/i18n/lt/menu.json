@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automatinis Dock"
+  },
+  "system.tiny": {
+    "label": "Perkrauti į Tiny",
+    "description": "Vien Hyprland, kai mažai atminties arba kaip kelias atgal. Užmigdžius niekas neužsirakina. Iki omarchy system tiny off"
   }
 }

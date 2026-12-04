@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock auto"
+  },
+  "system.tiny": {
+    "label": "Redémarrer en Tiny",
+    "description": "Hyprland seul, pour les petites mémoires ou comme porte de secours. Aucun verrouillage en veille. Jusqu'à omarchy system tiny off"
   }
 }

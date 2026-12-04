@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock Otomatis"
+  },
+  "system.tiny": {
+    "label": "Mulai Ulang ke Tiny",
+    "description": "Hyprland saja, untuk memori kecil atau sebagai jalan masuk kembali. Tidak ada penguncian saat tidur. Sampai omarchy system tiny off"
   }
 }

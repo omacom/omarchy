@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automatisk Dock"
+  },
+  "system.tiny": {
+    "label": "Starta om till Tiny",
+    "description": "Enbart Hyprland, för lite minne eller som en väg tillbaka in. Ingenting låses vid viloläge. Tills omarchy system tiny off"
   }
 }

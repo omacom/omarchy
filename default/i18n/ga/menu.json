@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Duga Uathoibríoch"
+  },
+  "system.tiny": {
+    "label": "Atosaigh i Tiny",
+    "description": "Hyprland amháin, do chuimhne bheag nó mar bhealach ar ais isteach. Ní ghlasálann aon rud ar chodladh. Go dtí omarchy system tiny off"
   }
 }

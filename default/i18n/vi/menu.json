@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock tự động"
+  },
+  "system.tiny": {
+    "label": "Khởi động lại vào Tiny",
+    "description": "Chỉ Hyprland, dành cho máy ít bộ nhớ hoặc làm lối vào lại. Không khóa khi ngủ. Cho đến khi chạy omarchy system tiny off"
   }
 }

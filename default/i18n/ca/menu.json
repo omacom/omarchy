@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock automàtic"
+  },
+  "system.tiny": {
+    "label": "Reinicia en Tiny",
+    "description": "Hyprland sol, per a poca memòria o com a via de tornada. Res no es bloqueja en suspendre. Fins que s'executi omarchy system tiny off"
   }
 }

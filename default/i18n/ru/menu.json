@@ -1505,5 +1505,9 @@
   },
   "appearance.dock.background.auto": {
     "label": "Авто Dock"
+  },
+  "system.tiny": {
+    "label": "Перезагрузка в Tiny",
+    "description": "Только Hyprland — при малом объёме памяти или как запасной способ входа. При засыпании ничего не блокируется. До omarchy system tiny off"
   }
 }
