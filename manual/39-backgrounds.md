@@ -4,6 +4,10 @@ Every theme ships with its own set of backgrounds, and you can add extras of you
 
 You can do this most easily by going to _Install > Style > Background_ in the Omarchy Menu. That'll bring up the folder where the backgrounds for that theme is stored. Hit `Super + Shift + F` to start another file manager, find your background, copy it over.  Now it'll be included in the choices of backgrounds you can select between using `Super + Ctrl + W`.
 
+Type in the background picker to filter by filename. Press `Escape` to clear the filter, then again to close the picker.
+
+Filename captions are off by default. To enable them, add `"imagePicker": { "wallpaperCaptions": true }` to the top level of `~/.config/omarchy/shell.json`. If the file doesn't exist yet, run `omarchy refresh config omarchy/shell.json` first. Reopen the picker to see the change.
+
 A theme with no backgrounds of its own gets one drawn from its colors: the Omarchy logo in the theme's accent color on its background color. Add your own to replace it.
 
 Backgrounds can be videos as well as stills. Drop an `mp4`, `m4v`, `mov`, `webm`, `mkv`, or `avi` file in the same folder and it appears alongside the images. Videos are played by the OWE wallpaper engine. It decodes the video once for all monitors and plays its sound through the default audio output, and it stops playback whenever nothing can see it. A video wallpaper still costs far more power than a still one.
