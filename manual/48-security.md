@@ -36,80 +36,98 @@ While it's on, the encryption no longer protects the machine against someone who
 
 ## Secure Boot
 
-Omarchy offers opt-in UEFI Secure Boot on x86_64 with Omarchy-signed bootloaders and kernels. You do not generate, store, or rotate kernel signing keys on your machine: Omarchy signs the bootloader and kernel centrally, and `omarchy-boot-secure` enrolls Omarchy's public Root CA alongside Microsoft's keys.
+Secure Boot makes your computer check that the bootloader and kernel are signed before it starts them. Some games need it, like [Fortnite](26-gaming.md#fortnite). It works on most Intel and AMD PCs. Macs, the Steam Deck, and the HP ZBook Ultra G3a 16 are excluded. The ZBook needs a sleep workaround that conflicts with Secure Boot.
 
-Before enabling Secure Boot, confirm your machine meets these requirements:
+### Before you start
 
-- **x86_64 UEFI firmware** with **TPM 2.0** and **hardware IOMMU** (Intel VT-d or AMD-Vi) enabled in UEFI settings. BIOS/legacy boot, Intel and T2 Macs, Steam Deck, HP ZBook Ultra G3a 16, and ARM (`aarch64`) are not supported today.
-- **`systemd-boot` active:** check with `omarchy-boot-backend`. If your machine uses Limine, switch first with _Update > Secure Bootloader_ (`omarchy-update-secure-bootloader`), which requires two successful boots to complete, and confirm `Switch: active` with `omarchy-boot-switch status`. Switching removes Limine snapshots and can drop other OS entries from the boot menu.
-- **No active DKMS modules:** under kernel lockdown, locally built unsigned DKMS modules cannot load. Remove any `*-dkms` packages and leftover trees under `/var/lib/dkms`, or switch to prebuilt Omarchy driver packages (`linux-omarchy-nvidia-open`, `linux-omarchy-nvidia-580xx`, `linux-omarchy-ipu7`, `linux-omarchy-v4l2loopback`, `linux-omarchy-openrazer`).
-- **UEFI Setup Mode (or existing `sbctl` keys):** your firmware must let you clear Secure Boot keys into Setup Mode so `omarchy-boot-secure` can enroll Omarchy's Root CA. Laptops whose firmware hides Secure Boot key management (such as many Razer Blade models) cannot enroll custom CAs until Omarchy ships a Microsoft-signed shim.
-- **Hibernation trade-off:** kernel lockdown blocks resuming unverified hibernation images, so hibernation is unavailable while Secure Boot is enabled.
+- If you also use Windows with BitLocker, [suspend BitLocker](#windows-and-bitlocker) before changing anything in your UEFI settings.
+- Run `omarchy update` and reboot if it asks you to.
+- In your UEFI settings, turn on **TPM 2.0** (often called Intel PTT or AMD fTPM) and **IOMMU** (Intel VT-d or AMD-Vi).
+- Your UEFI settings must let you clear the Secure Boot keys. Some laptops, like many Razer Blades, don't, and can't use Secure Boot yet.
+- Run `omarchy-boot-backend`. If it says `limine`, use _Setup > Security > Secure Boot_ in the Omarchy menu (`Super + Space`) instead of the steps below. It first moves your computer to systemd-boot, the boot loader Secure Boot needs, which takes two reboots and can't be undone, then walks you through turning Secure Boot on. The move deletes your older snapshots, and Windows may drop off the boot menu, so make sure your computer's own boot menu can start Windows before you begin. If that menu item isn't there, Secure Boot isn't available on this install.
+- Hibernation doesn't work while Secure Boot is on, and some older snapshots can't be restored.
 
-### Enabling Secure Boot
+### Turn on Secure Boot
 
-1. Run `omarchy update` and reboot if a new kernel was installed.
-
-2. Install the setup tool and check your machine before touching UEFI settings:
-
-   ```bash
-   omarchy-pkg-add omarchy-boot-secure
-   sudo omarchy-boot-secure --check
-   ```
-
-3. If you dual-boot Windows with **BitLocker**, suspend BitLocker in an elevated Windows PowerShell **before** changing any Secure Boot keys or settings (including User Mode key updates), and keep your 48-digit BitLocker recovery key handy:
-
-   ```powershell
-   Suspend-BitLocker -MountPoint C: -RebootCount 0
-   ```
-
-4. **Enter UEFI Setup Mode (one-time BIOS step).** Skip this step if you already manage keys with `sbctl` in User Mode or if Omarchy's Root CA is already enrolled. Back up any custom keys you want to keep, reboot into UEFI settings with `systemctl reboot --firmware-setup`, and clear **all** Secure Boot keys (do not choose _Restore Factory Keys_, Dell's _Reset All Keys_, or _Reset BIOS Defaults_):
-
-   | Firmware / Vendor | Where to enter Setup Mode |
-   |---|---|
-   | **Framework (InsydeH2O)** | _Security > Secure Boot > Erase all Secure Boot Settings_ (keep _Enforce Secure Boot_ enabled). |
-   | **Dell** | _Boot Configuration > Secure Boot > Expert Key Management > Enable Custom Mode > Delete All Keys_. Leave _Custom Mode_ enabled and avoid _Reset All Keys_. On Dell XPS desktops with discrete GPUs (such as XPS 8950/8960), switch the monitor to the integrated display output if POST goes blank after deleting keys. |
-   | **ThinkPad / Lenovo** | Use the model-specific option under _Security > Secure Boot_ that clears **all** Secure Boot keys. Clearing only `PK` can leave `KEK` and `db` immutable. |
-   | **AMI Aptio (ASUS, MSI, Gigabyte, desktops)** | _Security_ or _Boot > Secure Boot > Secure Boot Mode: Custom > Key Management > Clear Secure Boot Keys_ (or _Delete all Secure Boot variables_). |
-
-5. Boot back into Omarchy and enable Secure Boot:
+1. Check whether your computer is ready.
 
    ```bash
-   sudo omarchy-boot-secure enable
+   sudo omarchy boot secure --check
    ```
 
-6. Reboot. Many boards turn Secure Boot on automatically after enrollment; if yours leaves it off, open UEFI settings and set **Secure Boot** to **Enabled**. After booting back into Omarchy, verify all 14 checks pass:
+   If it prints nothing, you're ready. If it reports a problem, fix it (see [Troubleshooting](#troubleshooting)) and run the check again.
+
+2. If you've already set up Omarchy Secure Boot and kept its keys, or you manage your keys with `sbctl`, skip to step 3. If you rely on other custom Secure Boot keys, stop here and check with whoever manages those keys. Clearing them can stop another operating system from booting. Otherwise, reboot into your UEFI settings with `systemctl reboot --firmware-setup`, clear all Secure Boot keys as shown in the table below, then save and exit.
+
+3. Back in Omarchy, turn on Secure Boot and reboot:
 
    ```bash
-   sudo omarchy-boot-secure status
+   sudo omarchy boot secure enable
    ```
 
-7. If you dual-boot Windows, boot Windows via your firmware boot menu to confirm it starts cleanly. If BitLocker was suspended in step 3, verify `Confirm-SecureBootUEFI` returns `True` in an elevated PowerShell and resume BitLocker so it reseals against the updated Secure Boot database:
+4. Most computers switch Secure Boot on by themselves after this. If yours doesn't, turn it on in your UEFI settings. On ASUS boards, also set **OS Type** to **Windows UEFI Mode**.
 
-   ```powershell
-   Resume-BitLocker -MountPoint C:
-   ```
-
-Never run `sbctl sign` on Omarchy's kernel or `systemd-boot` — both arrive pre-signed by Omarchy, and `omarchy-boot-secure` rejects locally re-signed copies.
-
-### Disabling Secure Boot
-
-1. If you dual-boot Windows with BitLocker, suspend BitLocker (`Suspend-BitLocker -MountPoint C: -RebootCount 0`) before changing UEFI Secure Boot settings or restoring factory keys.
-2. Reboot into UEFI firmware settings and set **Secure Boot** to **Disabled**.
-3. Boot back into Omarchy and run:
+5. Check that it's working. Every line should say `PASS`:
 
    ```bash
-   sudo omarchy-boot-secure disable
+   sudo omarchy boot secure status
    ```
 
-`omarchy-boot-secure disable` refuses while firmware still reports Secure Boot enabled so you cannot accidentally leave your machine unbootable. Once disabled, you may optionally restore factory keys in BIOS and then boot Windows to resume BitLocker.
+6. If you suspended BitLocker, boot into Windows and [turn it back on](#windows-and-bitlocker).
+
+### Clearing Secure Boot keys
+
+Choose the option that clears **all** keys. Don't choose **Restore Factory Keys**, **Reset All Keys**, or **Reset BIOS Defaults**. Menu names vary between models, so check your computer's manual if you can't find it.
+
+| Brand | Where to find it |
+|---|---|
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: enable **Custom Mode**, then **Delete All Keys**. Leave Custom Mode on. If the screen stays black at startup afterwards on a desktop with a graphics card, plug the monitor into the motherboard instead. |
+| **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**. On some models, **Reset to Setup Mode** doesn't clear them all. |
+| **ASUS** | _Boot > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Clear Secure Boot Keys_. |
+| **MSI** | _Settings > Security > Secure Boot_: set **Secure Boot Mode** to **Custom**, turn off **Provision Factory Default Keys**, then _Key Management > Delete All Secure Boot Variables_. |
+| **Gigabyte / AORUS** | _Boot > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Reset to Setup Mode_. Answer no if it offers to **Reset without saving**. |
+| **ASRock** | _Security > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Clear Secure Boot Keys_. |
+| **HP / OMEN** | _Security > Secure Boot Configuration_: **Clear All Secure Boot Keys**, then confirm when you reboot. |
+| **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. Leave **Enforce Secure Boot** on. |
+
+### Windows and BitLocker
+
+If you also use Windows with BitLocker, save your 48-digit recovery key somewhere other than this computer. Before changing any UEFI settings, open a terminal as administrator in Windows and run:
+
+```powershell
+manage-bde -protectors -disable C: -RebootCount 0
+```
+
+When you're ready to turn BitLocker back on, start Windows from your computer's own boot menu and run this in an administrator terminal.
+
+```powershell
+manage-bde -protectors -enable C:
+```
+
+### Turn off Secure Boot
+
+1. If you use Windows with BitLocker, [suspend it](#windows-and-bitlocker) first.
+2. Reboot into your UEFI settings with `systemctl reboot --firmware-setup` and set **Secure Boot** to **Disabled**.
+3. Back in Omarchy, run:
+
+   ```bash
+   sudo omarchy boot secure disable
+   ```
+
+4. If you suspended BitLocker, boot into Windows and [turn it back on](#windows-and-bitlocker).
 
 ### Troubleshooting
 
-- **`Active DKMS modules (...) cannot load under lockdown=integrity`:** Remove the listed `*-dkms` package and leftover directory under `/var/lib/dkms`, or switch to a prebuilt signed package such as `linux-omarchy-nvidia-open` or `linux-omarchy-nvidia-580xx`, then re-run `sudo omarchy-boot-secure --check`.
-- **`File is immutable: .../KEK-...` or `db-...`:** Only `PK` was cleared. Use the firmware option that clears **all** Secure Boot keys, reboot, and retry `sudo omarchy-boot-secure enable`.
-- **`Stored kernel image has an extra signature` or `Signed systemd-boot loader has an extra signature`:** Untrack the reported path with `sudo sbctl remove-file <path>`, reinstall `linux-omarchy` or `systemd-boot-omarchy-signed`, run `sudo omarchy-boot-rebuild`, and retry.
-- **`Omarchy Secure Boot is enabled` during factory reset or old snapshot restore:** Turn Secure Boot off in firmware and run `sudo omarchy-boot-secure disable` first.
+| Problem | Fix |
+|---|---|
+| The check mentions DKMS modules | Secure Boot can't load drivers your computer built itself. Remove the `-dkms` package it names and its leftover folder in `/var/lib/dkms`, or replace it with Omarchy's signed version, such as `linux-omarchy-nvidia-open` for `nvidia-open-dkms`. For Xbox controllers, run `omarchy install gaming xbox-controllers`. Signed drivers need `linux-omarchy` to be your only kernel, and not held back from updates. |
+| TPM 2.0 is missing | Turn on **TPM 2.0** (Intel PTT or AMD fTPM) in your UEFI settings. If there's a PCR bank setting, choose **SHA-256**. |
+| IOMMU is unavailable | Turn on **Intel VT-d** or **AMD-Vi** in your UEFI settings. |
+| `iommu.passthrough=0 missing or overridden` | Run `sudo omarchy-boot-rebuild` and reboot. |
+| An `immutable` key error during enrollment | Your firmware may have cleared only one key. If you're setting up with new keys, use the option that clears **all** Secure Boot keys. |
+| `SecureBoot=0` after rebooting | Turn on **Secure Boot** in your UEFI settings. On ASUS boards, also set **OS Type** to **Windows UEFI Mode**. |
+| An `extra signature` error | Another tool, such as `sbctl sign`, re-signed Omarchy's boot files. Run `sudo omarchy boot secure status` and use `sudo sbctl remove-file <path>` for each path listed on the `sbctl tracking` line. If the error names the kernel, reinstall it with `sudo pacman -S linux-omarchy`. If it names the loader, run `sudo pacman -S systemd-boot-omarchy-signed`. Then run `sudo omarchy-boot-rebuild`. Don't use `sbctl sign` on Omarchy's files. |
+| Factory reset or snapshot restore refuses to run | [Turn off Secure Boot](#turn-off-secure-boot) first. |
 
 ## Signing Keys
 

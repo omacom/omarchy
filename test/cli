@@ -248,6 +248,13 @@ if [[ $output == *"apply"* ]]; then
 fi
 pass "a group whose commands are all hidden stays out of the top-level listing"
 
+jq -e --arg help "$output" '
+  [ .commands[] | .group, (.binary | sub("^omarchy-"; "") | split("-")[0]) ] | unique as $active |
+  [ ($help | split("\nGroups:\n")[1] | split("\n\n")[0] | split("\n")[]) | capture("^  (?<g>[a-z0-9-]+)").g ] |
+  (length > 0) and all(. as $g | $active | index($g) != null)
+' "$commands_json_file" >/dev/null || fail "every group advertised in main help has a visible command"
+pass "every group advertised in main help has a visible command"
+
 for internal in omarchy-apply-system omarchy-apply-hardware omarchy-apply-lock; do
   if jq -e --arg binary "$internal" '.commands[] | select(.binary == $binary)' "$commands_json_file" >/dev/null; then
     fail "$internal stays out of the default command listing"
@@ -288,6 +295,34 @@ pass "safe dispatch works for font list"
 
 "$CLI" font current >/dev/null
 pass "safe dispatch works for font current"
+
+# A Chromium-based browser refuses a profile whose SingletonLock names another
+# host, so a rename carries the locks naming the old host, and only those.
+make_tmpdir HOSTNAME_TMPDIR
+hostname_config="$HOSTNAME_TMPDIR/.config"
+mkdir -p "$HOSTNAME_TMPDIR/bin" "$hostname_config"/{chromium,google-chrome,microsoft-edge,vivaldi,BraveSoftware/Brave-Browser}
+echo "my-box" >"$HOSTNAME_TMPDIR/hostname"
+printf '#!/bin/bash\ncat "%s"\n' "$HOSTNAME_TMPDIR/hostname" >"$HOSTNAME_TMPDIR/bin/uname"
+printf '#!/bin/bash\necho "$3" >"%s"\n' "$HOSTNAME_TMPDIR/hostname" >"$HOSTNAME_TMPDIR/bin/sudo"
+chmod +x "$HOSTNAME_TMPDIR/bin/uname" "$HOSTNAME_TMPDIR/bin/sudo"
+ln -s "my-box-4242" "$hostname_config/chromium/SingletonLock"
+ln -s "my-box-77" "$hostname_config/BraveSoftware/Brave-Browser/SingletonLock"
+ln -s "my-box-2-9" "$hostname_config/google-chrome/SingletonLock"
+ln -s "other-host-4242" "$hostname_config/microsoft-edge/SingletonLock"
+echo "my-box-4242" >"$hostname_config/vivaldi/SingletonLock"
+
+hostname_locks() {
+  local lock
+  for lock in chromium BraveSoftware/Brave-Browser google-chrome microsoft-edge; do
+    readlink "$hostname_config/$lock/SingletonLock"
+  done
+  [[ ! -L $hostname_config/vivaldi/SingletonLock ]] && cat "$hostname_config/vivaldi/SingletonLock"
+}
+
+PATH="$HOSTNAME_TMPDIR/bin:$PATH" HOME="$HOSTNAME_TMPDIR" "$ROOT/bin/omarchy-setup-hostname" my-box-2
+[[ $(hostname_locks) == $'my-box-2-4242\nmy-box-2-77\nmy-box-2-9\nother-host-4242\nmy-box-4242' ]] ||
+  fail "a hostname change re-points only the browser locks naming the old host"
+pass "a hostname change re-points only the browser locks naming the old host"
 
 make_tmpdir FONT_TMPDIR
 mkdir -p "$FONT_TMPDIR/.config/foot" "$FONT_TMPDIR/.config/kitty" \

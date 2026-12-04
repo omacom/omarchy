@@ -8,7 +8,7 @@
 # omarchy:subcommand=scan [--json] — Rescan and list nearby Wi-Fi networks
 # omarchy:subcommand=connect <ssid> [options] — Connect to a Wi-Fi network (known, open, PSK, or enterprise)
 # omarchy:subcommand=disconnect [interface] — Disconnect the active Wi-Fi interface
-# omarchy:subcommand=forget <ssid|uuid> — Delete saved Wi-Fi connection profile(s)
+# omarchy:subcommand=forget <ssid-or-uuid> — Delete saved Wi-Fi connection profile(s)
 # omarchy:subcommand=password [interface] — Print the active Wi-Fi connection's password
 # omarchy:subcommand=band [auto|2.4|5|6] [--json] — Show or pin the Wi-Fi frequency band
 # omarchy:examples=omarchy network wifi status | omarchy network wifi list --rescan | omarchy network wifi connect "MyWiFi" --password-stdin | omarchy network wifi band 5

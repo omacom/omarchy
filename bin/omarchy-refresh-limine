@@ -5,9 +5,9 @@
 
 set -euo pipefail
 
-backend=$(omarchy-boot-backend)
-if [[ $backend != "limine" ]]; then
-  echo "This machine does not boot with Limine ($backend), so there is no Limine config to reset"
+# A Mac that has yet to activate Limine can still have its tools installed.
+if [[ $(omarchy-boot-backend) != "limine" ]]; then
+  echo "There is no active Limine config to reset"
 else
   template="$OMARCHY_PATH/default/limine/limine.conf"
   if [[ ! -r $template ]]; then
