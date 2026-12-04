@@ -57,6 +57,14 @@ if ! facelock is-enrolled --quiet; then
   exit 1
 fi
 
+# Use the camera saved by the wizard, including on subsequent boots.
+sudo install -m 0644 "$OMARCHY_PATH/default/camera/facelock-wait.py" /etc/facelock/omarchy-wait-camera.py
+sudo systemctl edit --stdin --drop-in=50-omarchy-wait-camera.conf facelock-daemon.service <<'EOF'
+[Service]
+ExecStartPre=-/usr/bin/python3 -I /etc/facelock/omarchy-wait-camera.py
+EOF
+sudo systemctl restart facelock-daemon.service
+
 check_face_pam
 if [[ ! -e $pam_file ]]; then
   # Noclobber also preserves a service created while the wizard was open.

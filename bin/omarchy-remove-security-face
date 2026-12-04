@@ -6,5 +6,8 @@
 set -e
 
 sudo facelock pam remove --service omarchy-lock-face --if-present --no-confirm
+sudo rm -f /etc/systemd/system/facelock-daemon.service.d/50-omarchy-wait-camera.conf
+sudo systemctl daemon-reload
+sudo rm -f /etc/facelock/omarchy-wait-camera.py
 omarchy-shell -q lock refreshFace
 echo 'Face unlock has been disabled for the lock screen.'
