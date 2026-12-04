@@ -585,6 +585,7 @@
   "polkit.authorizeCommand": "Authorize running command",
   "polkit.authorizeFormatting": "Authorize formatting of %1",
   "polkit.checking": "Checking...",
+  "polkit.copilotOrPassword": "Copilot key or password",
   "polkit.enterPassword": "Enter password",
   "polkit.unlockDrive": "Unlock %1",
   "polkit.wrong": "Wrong",
