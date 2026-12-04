@@ -68,6 +68,12 @@ QtObject {
       && !/[\n\r]/.test(value) && value.indexOf("..") === -1 && value !== "local"
   }
 
+  // jq reads these fields with `//`, which falls back on null and false as
+  // well as on a missing key. A manifest that leaves an optional field null
+  // therefore passes omarchy-plugin-validate, and must pass here too: a
+  // plugin accepted at install cannot be one the shell then refuses to load.
+  function isAbsentField(value) { return value === undefined || value === null || value === false }
+
   function isValidAgentHarness(harness) {
     if (!Util.isPlainObject(harness)) return false
     var id = String(harness.id || "")
@@ -75,7 +81,7 @@ QtObject {
     // The name is written into the launcher's desktop file, where a line
     // break would start an entry of the writer's choosing.
     if (!isValidHarnessIdentity(id) || !name || /[\n\r]/.test(name)) return false
-    var aliases = harness.aliases === undefined ? [] : harness.aliases
+    var aliases = isAbsentField(harness.aliases) ? [] : harness.aliases
     if (!Array.isArray(aliases)) return false
     for (var i = 0; i < aliases.length; i++) {
       if (!isValidHarnessIdentity(aliases[i])) return false
@@ -91,11 +97,11 @@ QtObject {
     // The title is written into the terminal as it stands, so control
     // characters are refused; the home variable is handed to env as an
     // assignment, so it names an environment variable.
-    if (harness.launch.windowTitle !== undefined
+    if (!isAbsentField(harness.launch.windowTitle)
         && (typeof harness.launch.windowTitle !== "string" || /[^ -~]/.test(harness.launch.windowTitle))) return false
-    if (harness.launch.homeEnv !== undefined
+    if (!isAbsentField(harness.launch.homeEnv)
         && (typeof harness.launch.homeEnv !== "string" || !/^([A-Z][A-Z0-9_]*)?$/.test(harness.launch.homeEnv))) return false
-    return harness.launch.promptCommand === undefined || isValidHarnessCommand(harness.launch.promptCommand)
+    return isAbsentField(harness.launch.promptCommand) || isValidHarnessCommand(harness.launch.promptCommand)
   }
 
   function validateManifest(manifest, sourcePath) {
