@@ -770,6 +770,8 @@ pass "wifi CLI connect keeps PSK off argv, respects pinned band security, and ro
 : >"$NET_STATE_DIR/nmcli.log"
 printf 'dash-secret\n' | wifi_cli connect --password-stdin -- -dash-net >/dev/null
 grep -q "ssid -dash-net" "$NET_STATE_DIR/nmcli.log" || fail "wifi connect handles leading-dash SSID after --"
+grep -q "ssid -dash-net .*802-11-wireless.band a" "$NET_STATE_DIR/nmcli.log" ||
+  fail "new profiles prefer 5 GHz when the SSID is available there" "$(cat "$NET_STATE_DIR/nmcli.log")"
 pass "wifi CLI connect supports SSIDs starting with a dash after --"
 
 # 6. Wi-Fi enterprise connect: succeeds without interactive edit save prompt, rolls back on failure
