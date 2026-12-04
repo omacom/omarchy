@@ -129,6 +129,13 @@ ShellRoot {
     var harnessOnly = manifest("third.harness", [], {})
     harnessOnly.agentHarness = { id: "third-agent", name: "Third Agent", install: { type: "manual", command: "third-agent" }, launch: { mode: "terminal", command: ["third-agent"] } }
     scan += block("thirdparty", "/third/harness", harnessOnly)
+    // The optional fields are read with jq's // operator, which falls back on
+    // null as well as on a missing key, so omarchy-plugin-validate accepts a
+    // manifest that leaves them null. The shell has to accept the same
+    // manifest, or a plugin installs cleanly and then fails to load.
+    var nullHarness = manifest("third.null-harness", [], {})
+    nullHarness.agentHarness = { id: "third-null", name: "Third Null", aliases: null, install: { type: "manual", command: "third-agent" }, launch: { mode: "terminal", command: ["third-agent"], promptCommand: null, windowTitle: null, homeEnv: null } }
+    scan += block("thirdparty", "/third/null-harness", nullHarness)
     var malformedHarness = manifest("third.bad-harness", [], {})
     malformedHarness.agentHarness = {}
     scan += block("thirdparty", "/third/bad-harness", malformedHarness)
@@ -171,6 +178,7 @@ ShellRoot {
       "third.harness",
       "third.hybrid-widget",
       "third.legacy-center",
+      "third.null-harness",
       "third.panel",
       "third.right-widget",
       "third.spoofed-auth",
