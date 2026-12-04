@@ -6,11 +6,10 @@
 
 """Run a command inside a headless PTY and lazily attach a terminal if needed.
 
-If the command exits 0 without writing anything to stdout/stderr/tty, no
-terminal is ever opened. As soon as any byte is written (output, errors, a
-sudo password prompt, a gum picker) or the command exits non-zero, a floating
-terminal is launched and attached to the live PTY, replaying buffered output
-and holding the window open with omarchy-show-done once the command finishes.
+A successful command that writes only OSC 3008 metadata leaves the terminal
+closed. Other output (including errors, sudo prompts, and gum pickers) or a
+non-zero exit opens a floating terminal that attaches to the live PTY, replays
+buffered output, and runs omarchy-show-done after the command finishes.
 """
 
 from __future__ import annotations
@@ -42,7 +41,11 @@ RESIZE_STRUCT = struct.Struct("!HHHH")
 EXIT_STRUCT = struct.Struct("!iB")
 
 ALT_SCREEN_SEQ = (b"\x1b[?1049h", b"\x1b[?1047h", b"\x1b[?47h")
-OSC_3008_RE = re.compile(rb"\x1b\]3008;[^\x00-\x1f\x7f]*(?:\x1b\\|\x07)")
+OSC_3008_PREFIX = b"\x1b]3008;"
+# Match one bounded metadata sequence or an incomplete sequence at the end.
+OSC_3008_RE = re.compile(
+    re.escape(OSC_3008_PREFIX) + rb"[^\x00-\x1f\x7f]{0,4096}(?:(\x1b\\|\x07)|\x1b?\Z)"
+)
 MAX_PREATTACH_BUFFER = 4 * 1024 * 1024
 MAX_CLIENT_OUT_BUFFER = 256 * 1024
 CLIENT_OUT_LOW_WATER = 128 * 1024
@@ -71,21 +74,27 @@ class FrameDecoder:
         return frames
 
 
-def has_visible_output(buf: bytes | bytearray, *, final: bool = False) -> bool:
-    """Return True if buf contains anything beyond invisible OSC 3008 metadata.
+class OutputDetector:
+    """Ignore complete OSC 3008 metadata from PAM without changing terminal replay."""
 
-    pam_systemd.so writes OSC 3008 session-context sequences on PAM open/close
-    (e.g. passwordless sudo); those must not open a terminal on their own.
-    """
-    rest = OSC_3008_RE.sub(b"", buf)
-    if not rest:
+    def __init__(self) -> None:
+        self.pending = b""
+
+    def feed(self, chunk: bytes) -> bool:
+        data = self.pending + chunk
+        self.pending = b""
+        offset = 0
+        while offset < len(data):
+            match = OSC_3008_RE.match(data, offset)
+            if match and match[1]:
+                offset = match.end()
+                continue
+            tail = data[offset:]
+            if match or OSC_3008_PREFIX.startswith(tail):
+                self.pending = tail
+                return False
+            return True
         return False
-    if final:
-        return True
-    if rest.startswith(b"\x1b]3008;"):
-        body = rest[7:]
-        return len(body) > 4096 or any(b < 0x20 or b == 0x7F for b in body.removesuffix(b"\x1b"))
-    return not b"\x1b]3008;".startswith(rest)
 
 
 def load_gum_theme_env(env: dict[str, str]) -> None:
@@ -245,6 +254,7 @@ def run_supervisor(cmd: list[str], title: str) -> int:
     server_sock: socket.socket | None = None
     client_sock: socket.socket | None = None
     decoder = FrameDecoder()
+    output_detector = OutputDetector()
 
     replay_buf = bytearray()
     client_out = bytearray()
@@ -340,7 +350,7 @@ def run_supervisor(cmd: list[str], title: str) -> int:
             replay_buf.extend(chunk)
             if len(replay_buf) > MAX_PREATTACH_BUFFER:
                 del replay_buf[: len(replay_buf) - MAX_PREATTACH_BUFFER]
-            if not terminal_opened and has_visible_output(replay_buf):
+            if not terminal_opened and output_detector.feed(chunk):
                 open_terminal()
 
     def queue_exit_if_ready() -> None:
@@ -369,7 +379,7 @@ def run_supervisor(cmd: list[str], title: str) -> int:
                 queue_output(tail)
             if eof:
                 close_master()
-        if child_exit_code != 0 or (not terminal_opened and has_visible_output(replay_buf, final=True)):
+        if child_exit_code != 0 or (not terminal_opened and output_detector.pending):
             open_terminal()
         queue_exit_if_ready()
 
@@ -409,7 +419,7 @@ def run_supervisor(cmd: list[str], title: str) -> int:
                             queue_output(chunk)
                         if eof and master_open:
                             close_master()
-                            if not terminal_opened and has_visible_output(replay_buf, final=True):
+                            if not terminal_opened and output_detector.pending:
                                 open_terminal()
                     if (mask & selectors.EVENT_WRITE) and master_open and master_out:
                         try:

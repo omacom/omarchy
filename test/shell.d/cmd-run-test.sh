@@ -270,6 +270,12 @@ parts = [
 for part in parts:
     os.write(1, part)
     time.sleep(0.01)
+
+# The body limit excludes both bytes of the string terminator, even when split.
+body = b"start=" + b"x" * (4096 - len(b"start="))
+os.write(1, b"\x1b]3008;" + body + b"\x1b")
+time.sleep(0.2)
+os.write(1, b"\\")
 '
 [[ ! -s $tmp/term.log ]] || fail "OSC 3008 metadata alone must not open a terminal" "$(<"$tmp/term.log")"
 [[ ! -s $tmp/done.log ]] || fail "OSC 3008 metadata alone must not run omarchy-show-done" "$(<"$tmp/done.log")"
