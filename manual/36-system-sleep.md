@@ -6,7 +6,7 @@ On NVIDIA GB10 machines, such as the DGX Spark and the ASUS Ascent GX10, suspend
 
 ### Power profiles
 
-On a laptop, Omarchy remembers your power profile separately for plugged in and running on battery, and switches between the two as you plug and unplug. Out of the box that means performance on AC and balanced on battery.
+On a laptop, Omarchy remembers your power profile separately for plugged in and running on battery, and switches between the two as you plug and unplug. Out of the box that means balanced on both AC and battery. If you want performance on AC, set it once with `omarchy powerprofiles set ac performance` and Omarchy will keep using it whenever you are plugged in.
 
 The quickest way to change it is the power panel in the top bar (`Super + Ctrl + P`), which lists the profiles your machine offers. On supported laptops it also sets a charge limit, with a top-up to 100% for when you travel.
 
