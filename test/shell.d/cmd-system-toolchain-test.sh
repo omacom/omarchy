@@ -30,9 +30,26 @@ path=$(
   fail "system-toolchain drops a MISE_SHIMS_DIR outside mise's data dir" "$path"
 pass "system-toolchain drops a MISE_SHIMS_DIR outside mise's data dir"
 
+# Login shells still add the default shims dir after MISE_DATA_DIR moves.
+path=$(
+  HOME=/home/user MISE_DATA_DIR=/srv/mise \
+    PATH="/srv/mise/installs/python/latest/bin:/home/user/.local/share/mise/shims:/usr/bin" \
+    "$ROOT/bin/omarchy-cmd-system-toolchain" printenv PATH
+)
+[[ $path == "/usr/bin" ]] ||
+  fail "system-toolchain drops the default shims dir after MISE_DATA_DIR moves" "$path"
+pass "system-toolchain drops the default shims dir after MISE_DATA_DIR moves"
+
 if grep -qE '^(GOROOT|GOBIN)=' <<<"$env"; then
-  fail "system-toolchain unsets GOROOT and GOBIN that point into mise" "$env"
+  fail "system-toolchain unsets GOROOT and GOBIN" "$env"
 fi
 grep -Fxq 'JAVA_HOME=/usr/lib/jvm/default' <<<"$env" ||
   fail "system-toolchain keeps a JAVA_HOME outside mise" "$env"
-pass "system-toolchain unsets only the toolchain variables that point into mise"
+
+# A GOROOT outside mise, left over from before an upgrade, would still steer
+# Arch's go to another toolchain.
+env=$(GOROOT=/opt/go GOBIN=/opt/go/bin "$ROOT/bin/omarchy-cmd-system-toolchain" /usr/bin/env)
+if grep -qE '^(GOROOT|GOBIN)=' <<<"$env"; then
+  fail "system-toolchain unsets a GOROOT outside mise" "$env"
+fi
+pass "system-toolchain unsets GOROOT and GOBIN, and JAVA_HOME only when it points into mise"
