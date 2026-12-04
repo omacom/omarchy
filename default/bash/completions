@@ -333,7 +333,7 @@ _omarchy_complete() {
 
   # Resolve the command owning the words before COMP_CWORD (by filename or
   # metadata/alias route) so its own arguments are offered beside siblings.
-  local command_prefix command_route command_path="" first_arg_index=0 j
+  local command_prefix command_route command_path="" first_arg_index=0 n j
   for ((n = route_end; n >= 1; n--)); do
     command_prefix="omarchy"
     command_route="omarchy"
