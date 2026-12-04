@@ -2,6 +2,7 @@
 
 # omarchy:summary=Apply an icon set
 # omarchy:args=<icon-set-name>
+# omarchy:complete=omarchy-icons-list
 # omarchy:examples=omarchy icons list | omarchy icons set "Original"
 
 if [[ -z $1 ]]; then
