@@ -1,48 +1,51 @@
-# 雙開機安裝
+# 雙重開機安裝
 
-你可以將 Omarchy 安裝在單一分割區上，與 Windows 或其他已安裝系統並存。
+您可以將 Omarchy 安裝到單一磁碟分割，與 Windows 或其他安裝並存。
 
-這種安裝方式預設仍會為該分割區提供 LUKS 加密，因此實質上與全磁碟安裝並無不同，只是需要磁碟上有可用的可用空間。
+此安裝方式預設仍會為該磁碟分割提供 LUKS 加密，因此實際上與全磁碟安裝並無不同，只需磁碟上有可用的可用空間即可。
 
 ## 在 Windows 上騰出空間
 
-若要與 Windows 並存安裝，請在開始功能表中輸入 `disk management`，並選擇 **Create and format hard disk partitions** 選項。
+若要與 Windows 並存安裝，請在開始功能表中輸入 `disk management`，並選取 **建立並格式化硬碟磁碟分割** 選項。
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-找到適當的分割區，按右鍵，然後選擇 **壓縮磁碟區**。
+如果 Windows 使用 BitLocker，請先[將其關閉](#bitlocker)。然後在磁碟分割上按右鍵，並選擇 **壓縮磁碟區**。
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
- 輸入你想要壓縮的量。請注意，這將會是你未來 Omarchy 安裝的大小，其中包含開機分割區。
+ 輸入您想要壓縮的磁碟區大小。請注意，這將是您未來 Omarchy 安裝的大小，其中包含開機磁碟分割。
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-完成後，你應該會看到類似這樣的畫面，其中 50GB 的區段就是我們在這個範例中要安裝 Omarchy 的地方。
+完成後，您應該會看到類似這樣的畫面，其中 50GB 的區段就是我們在此範例中要安裝 Omarchy 的位置。
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## 安裝 Omarchy
 
-Omarchy 的安裝流程實際上與一般安裝相同。選取磁碟後，你會看到 **可用空間安裝** 選項。選擇該選項，以避免清空整個磁碟。
+Omarchy 的安裝流程實際上與一般安裝相同。選取磁碟後，您會看到 **可用空間安裝** 選項。請選取該選項，以避免清空整個磁碟。
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-確認一切都沒問題，然後像平常一樣等待安裝完成。
+確認一切無誤後，像平常一樣等待安裝完成即可。
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## 將其他已安裝系統加入開機載入器
+## 在開機時選擇您的作業系統
 
-完成 Omarchy 安裝後，你會發現 Limine 開機載入器現在已成為預設。透過它，你也可以將 Windows 等其他已安裝系統的選項加入 Limine。
+執行 `omarchy-boot-backend` 來查看您使用的是哪一種開機選單：
 
-若要加入其他作業系統，請執行 `limine-scan`，並依照提示將你想要的項目加入你的 Limine 設定中。開機選單預設為隱藏，並會在一秒後啟動 Omarchy。若要選擇 Windows 或其他項目，請在 Limine 啟動後立即按任意鍵；當選單出現時，使用方向鍵選擇項目，然後按 Enter。如果 Omarchy 在你按鍵之前就已啟動，請重新開機再試一次。
+- **`systemd-boot`：** Windows 會自行出現在選單中。如果選單沒有出現，請在電腦啟動時按住 `Space`。如果清單中沒有 Windows，請改從電腦本身的開機選單中選取 Windows Boot Manager。
+- **`limine`：** 執行 `limine-scan` 將 Windows 新增至選單。Limine 一啟動就按下任意鍵，即可開啟選單。
 
-## Bitlocker
+## BitLocker
 
-請務必注意，這種安裝方式與 Bitlocker 不相容，因為它加密的是整個磁碟，而不只是分割區。如果你遇到錯誤，提示 Bitlocker 已啟用，請開機進入 Windows，前往 **Settings -> Privacy & Security -> Device encryption**，並將 Bitlocker 關閉。解密磁碟可能需要一段時間。
+如果磁碟仍在使用 BitLocker，安裝程式會停止。在 Windows 中，請在 **控制台 > BitLocker 磁碟機加密** 中關閉該磁碟上每個磁碟機的 BitLocker，或關閉 **設定 > 隱私權與安全性 > 裝置加密**。請等到解密完成後再壓縮磁碟區。僅暫停 BitLocker 是不夠的。
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
+如果您之後重新開啟 BitLocker，請在設定 Secure Boot 之前[先將其暫停](48-security.md#windows-and-bitlocker)。
+
 ## 重新安裝 Windows
 
-如果這台電腦出廠時就搭載 Windows，其產品金鑰會儲存在韌體中。執行 `omarchy windows key` 即可印出金鑰，這樣如果你日後在這台機器上重新安裝 Windows，就可以再次啟用 Windows。
+如果這台電腦出廠時預裝 Windows，其產品金鑰會儲存在韌體中。執行 `omarchy windows key` 將其印出，這樣您日後若在這台機器上重新安裝 Windows，就能再次啟用 Windows。

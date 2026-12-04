@@ -299,6 +299,32 @@ OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class 0401,040
 ! OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class 0401,0403 14e4:* || fail "omarchy-hw-pci enforces class prefix"
 pass "omarchy-hw-pci matches PCI vendor/device IDs and classes from sysfs"
 
+# omarchy-hw-intel-sof matches only Intel SOF DSP classes (0x040100, 0x040380)
+# and skips legacy Intel HD Audio (0x040300) and non-Intel audio controllers.
+sof_legacy="$test_tmp/pci-sof-legacy"
+sof_dsp="$test_tmp/pci-sof-dsp"
+sof_amd="$test_tmp/pci-sof-amd"
+mkdir -p "$sof_legacy/0000:00:1b.0" "$sof_dsp/0000:00:1f.3" "$sof_amd/0000:00:08.1"
+printf '0x8086\n' >"$sof_legacy/0000:00:1b.0/vendor"
+printf '0x284b\n' >"$sof_legacy/0000:00:1b.0/device"
+printf '0x040300\n' >"$sof_legacy/0000:00:1b.0/class"
+printf '0x8086\n' >"$sof_dsp/0000:00:1f.3/vendor"
+printf '0x51c8\n' >"$sof_dsp/0000:00:1f.3/device"
+printf '0x040100\n' >"$sof_dsp/0000:00:1f.3/class"
+printf '0x1022\n' >"$sof_amd/0000:00:08.1/vendor"
+printf '0x15e2\n' >"$sof_amd/0000:00:08.1/device"
+printf '0x040380\n' >"$sof_amd/0000:00:08.1/class"
+
+PATH="$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-intel-sof" ||
+  fail "omarchy-hw-intel-sof matches Intel SOF audio (0x040380)"
+PATH="$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$sof_dsp" "$ROOT/bin/omarchy-hw-intel-sof" ||
+  fail "omarchy-hw-intel-sof matches Intel DSP-only audio (0x040100)"
+! PATH="$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$sof_legacy" "$ROOT/bin/omarchy-hw-intel-sof" ||
+  fail "omarchy-hw-intel-sof rejects legacy Intel HD Audio (0x040300)"
+! PATH="$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$sof_amd" "$ROOT/bin/omarchy-hw-intel-sof" ||
+  fail "omarchy-hw-intel-sof rejects non-Intel audio (0x040380)"
+pass "omarchy-hw-intel-sof matches Intel SOF DSP classes and skips legacy HDA"
+
 # omarchy-hw-dell-xps-haptic-touchpad matches both x86 (VEN_06CB:00) and
 # NVIDIA N1x (DELL06CB:00) Synaptics haptic touchpads on Dell XPS laptops.
 xps_bin="$test_tmp/xps-bin"

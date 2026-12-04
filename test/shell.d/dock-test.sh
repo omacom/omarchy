@@ -327,6 +327,21 @@ omarchy_dock reset >/dev/null
 [[ $(omarchy_dock position) == "bottom" && $(omarchy_dock visibility) == "first-app" ]] || fail "dock reset restores native position and visibility defaults"
 pass "shelf preference persists and resets independently"
 
+(
+  home="$TMPDIR/sparse-home"
+  mkdir -p "$home/.config/omarchy"
+  config="$home/.config/omarchy/shell.json"
+  printf '%s\n' '{"version":1,"dock":{"pinned":["foot"]}}' >"$config"
+
+  omarchy_dock pin signal >/dev/null
+  jq -e '.dock.pinned == ["foot", "signal"] and (has("bar") | not)' "$config" >/dev/null ||
+    fail "pinning keeps the shell's fallback bar" "$(cat "$config")"
+  omarchy_dock position left >/dev/null
+  jq -e '.dock.position == "left" and (has("bar") | not)' "$config" >/dev/null ||
+    fail "moving the dock keeps the shell's fallback bar" "$(cat "$config")"
+)
+pass "dock edits keep the shell's fallback bar"
+
 dotfiles="$TMPDIR/dotfiles"
 mkdir -p "$dotfiles"
 mv "$home/.config/omarchy/shell.json" "$dotfiles/shell.json"

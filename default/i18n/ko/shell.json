@@ -213,6 +213,7 @@
   "clipboard.imageFrom": "%1에서 가져온 이미지",
   "clipboard.screenshotFrom": "%1에서 가져온 스크린샷",
   "clipboard.search": "클립보드 검색…",
+  "clipboard.send": "보내기",
   "clock.backToToday": "오늘로 돌아가기",
   "clock.born": "출생",
   "clock.dayMonthFormat": "M월 d일",
