@@ -533,7 +533,8 @@ ShellRoot {
       },
       _refreshPowerProfile: function() {
         var target = service()
-        if (target && typeof target.refreshPowerProfile === "function") target.refreshPowerProfile()
+        return target && typeof target.refreshPowerProfile === "function"
+          ? target.refreshPowerProfile() !== false : false
       }
     })
     if (!api) return null
@@ -565,18 +566,20 @@ ShellRoot {
       var target = service()
       return target && Array.isArray(target.peers) ? target.peers : []
     })
-    api.usage = Qt.binding(function() {
-      var target = service()
-      return target && target.usage ? target.usage : ({})
-    })
-    api.activePowerProfile = Qt.binding(function() {
-      var target = service()
-      return target ? String(target.activePowerProfile || "") : ""
-    })
-    api.chargeLimitSignals = Qt.binding(function() {
-      var target = service()
-      return target ? Number(target.chargeLimitSignals) || 0 : 0
-    })
+    if (id === "omarchy.battery") {
+      api.usage = Qt.binding(function() {
+        var target = service()
+        return target && Util.isPlainObject(target.usage) ? Util.cloneJson(target.usage) : ({})
+      })
+      api.activePowerProfile = Qt.binding(function() {
+        var target = service()
+        return target ? String(target.activePowerProfile || "") : ""
+      })
+      api.chargeLimitSignals = Qt.binding(function() {
+        var target = service()
+        return target ? Number(target.chargeLimitSignals) || 0 : 0
+      })
+    }
     var next = ({})
     for (var existing in _pluginFirstPartyServiceApis) next[existing] = _pluginFirstPartyServiceApis[existing]
     next[proxyKey] = api

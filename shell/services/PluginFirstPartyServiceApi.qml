@@ -58,6 +58,7 @@ QtObject {
   }
 
   function refreshPowerProfile() {
-    if (serviceId === "omarchy.battery" && _refreshPowerProfile) _refreshPowerProfile()
+    return serviceId === "omarchy.battery" && _refreshPowerProfile
+      ? _refreshPowerProfile() : false
   }
 }
