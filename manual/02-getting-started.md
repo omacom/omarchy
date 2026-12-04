@@ -18,6 +18,10 @@ Omarchy supports Secure Boot, and you [set it up](48-security.md#secure-boot) on
 
 Not ready to install? Press `Space` on the installer's welcome screen to try the full Omarchy desktop without touching your disks. Your machine's hardware and drivers are set up for the session, so you can test Wi-Fi, sound, themes, and apps for real.
 
+If the boot menu flashes `error: ... cannot load image.` and `Failed to boot both default and fallback entries.` and then drops you straight back to the menu, Secure Boot is most likely still on, even though it looks like a broken graphics card or a bad USB stick. Go back into the BIOS, set Secure Boot to Disabled, save, and boot the stick again.
+
+While you're in the BIOS, check that its date is right, and set it to today if it isn't.
+
 Then answer the configuration questions, and confirm them like this:
 
  ![install-config](images/install-config.webp)
