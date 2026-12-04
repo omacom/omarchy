@@ -283,11 +283,20 @@ Item {
     return applyStayAwake(true, true, "until " + end, end)
   }
 
-  // Called by the end-time timer.
+  // Called by the end-time timer. The state in memory can trail the files by
+  // a watch event, and a choice made just now (omarchy toggle idle) may have
+  // replaced the end time already, so the files decide: Stay Awake ends only
+  // while they still hold this end time, checked and removed in one step.
   function expireStayAwake(untilSeconds) {
-    if (!IdleModel.stayAwakeTimerCurrent(root.stayAwake, root.stayAwakeUntil, IdleModel.parseStayAwakeUntil(untilSeconds)))
+    var end = IdleModel.parseStayAwakeUntil(untilSeconds)
+    if (!IdleModel.stayAwakeTimerCurrent(root.stayAwake, root.stayAwakeUntil, end) || stayAwakeExpirer.running)
       return root.stayAwake ? "disabled" : "enabled"
-    return applyStayAwake(false, true, "ended")
+
+    logEvent("stay-awake", "end time " + end + " reached")
+    stayAwakeExpirer.command = ["bash", "-c",
+      "dir=\"$HOME/.local/state/omarchy/indicators\"; [[ $(cat \"$dir/stay-awake-until\" 2>/dev/null) == " + end + " ]] && rm -f \"$dir/stay-awake-until\" \"$dir/stay-awake\"; true"]
+    stayAwakeExpirer.running = true
+    return "pending"
   }
 
   // A transient timer doesn't survive a reboot, so the first read of a
@@ -437,6 +446,11 @@ Item {
 
       root.refreshStayAwakeState()
     }
+  }
+
+  Process {
+    id: stayAwakeExpirer
+    onExited: function() { root.refreshStayAwakeState() }
   }
 
   FileView {

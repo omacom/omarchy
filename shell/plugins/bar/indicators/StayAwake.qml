@@ -25,7 +25,7 @@ BarIndicator {
   // A mug without a saucer, which drew a line under the cup.
   activeText: ""
   inactiveText: ""
-  activeTooltipText: timed ? I18n.t("bar.stayAwakeTimedTooltip").arg(clockText(stayAwakeUntil * 1000)) : I18n.t("bar.allowIdleLock")
+  activeTooltipText: timed ? I18n.t("bar.stayAwakeTimedTooltip").arg(untilText(stayAwakeUntil * 1000)) : I18n.t("bar.allowIdleLock")
   inactiveTooltipText: I18n.t("bar.stayAwake")
   // The time left sits beside the cup on a horizontal bar; a vertical one
   // has no room for it.
@@ -126,7 +126,10 @@ BarIndicator {
     bar: root.bar
     owner: root
     open: root.menuOpen
-    contentWidth: menu.fittedContentWidth(Style.space(250))
+    // Wide enough for the status line, and for the custom end time beside its
+    // buttons, which a long time ("Until Tomorrow 11:45 PM") or a longer
+    // language would otherwise run into.
+    contentWidth: menu.fittedContentWidth(Math.max(Style.space(250), statusText.implicitWidth, customRow.contentWidth + stepper.width + Style.space(8)))
     contentHeight: menu.fittedContentHeight(menuColumn.implicitHeight)
 
     Column {
@@ -147,13 +150,14 @@ BarIndicator {
       }
 
       Text {
+        id: statusText
         width: parent.width
         leftPadding: Style.spacing.controlPaddingX
         rightPadding: Style.spacing.controlPaddingX
         bottomPadding: Style.space(6)
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
-        text: root.timed ? I18n.t("bar.stayAwakeTimed").arg(root.clockText(root.stayAwakeUntil * 1000)).arg(root.leftText(root.minutesLeft))
+        text: root.timed ? I18n.t("bar.stayAwakeTimed").arg(root.untilText(root.stayAwakeUntil * 1000)).arg(root.leftText(root.minutesLeft))
           : (root.active ? I18n.t("bar.stayAwakeOn") : I18n.t("bar.stayAwakeOff"))
         color: Commons.Color.popups.text
         opacity: 0.7
@@ -174,6 +178,7 @@ BarIndicator {
       // A time of day, moved a quarter hour at a time by the buttons or the
       // wheel; clicking the time starts it.
       PopupMenuRow {
+        id: customRow
         text: root.untilText(root.customEndMs)
         onTriggered: root.stayAwakeUntilEnd()
 
