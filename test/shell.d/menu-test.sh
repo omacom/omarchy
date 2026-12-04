@@ -243,7 +243,7 @@ assert(
   'menu ranks an important entry above an equal match'
 )
 assert(
-  rankScore('appearance.font', 'font') < menu.searchScore(ranked.items, { ...ranked.items['apps.fontforge'], important: true }, 'font'),
+  rankScore('apps.vim', 'vi') < menu.searchScore(ranked.items, { ...ranked.items['apps.evince'], important: true }, 'vi'),
   'menu keeps a better match above an important one'
 )
 
