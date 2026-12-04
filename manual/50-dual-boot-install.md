@@ -44,7 +44,7 @@ The installer stops if the disk still uses BitLocker. In Windows, turn off BitLo
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
-If you turn BitLocker back on later, read [Secure Boot](48-security.md#secure-boot) before turning that on too.
+If you turn BitLocker back on later, [suspend it](48-security.md#windows-and-bitlocker) before setting up Secure Boot.
 
 ## Reinstalling Windows
 

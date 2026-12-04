@@ -20,13 +20,13 @@ Note that Steam can take 10-20 seconds to start up, and it's not going to provid
 
 ## Epic Games
 
-Install the [Epic Games Launcher](https://launcher.epicgames.com/) by selecting _Install > Gaming > Epic Games_ from the Omarchy menu (`Super + Space`). It sets up Proton by itself the first time a Windows game needs it.
+Install the [Epic Games Launcher](https://launcher.epicgames.com/) by selecting _Install > Gaming > Epic Games_ from the Omarchy menu (`Super + Space`).
 
 ### Fortnite
 
-Fortnite runs on Omarchy in Epic's Linux beta, on x86_64 PCs with Secure Boot turned on:
+Fortnite runs on Omarchy in Epic's Linux beta, on Intel and AMD PCs with Secure Boot set up:
 
-1. Turn on [Secure Boot](48-security.md#secure-boot).
+1. Set up [Secure Boot](48-security.md#secure-boot).
 2. Install the Epic Games Launcher, sign in, and install Fortnite.
 3. Start Fortnite and follow any Easy Anti-Cheat prompts.
 
@@ -52,7 +52,7 @@ You can also give a favorite game its own entry in the app launcher with _Instal
 
 Install the Xbox Cloud Gaming web app by selecting _Install > Gaming > Xbox Cloud Gaming_ from the Omarchy menu (`Super + Space`). It's "just" a web app for the service, but it's quick to start and runs great at 1080p.
 
-Fortnite streams for free with a Microsoft account, and Game Pass opens up the rest of the cloud catalog.
+Where the service is available, Fortnite streams for free with a Microsoft account, and Game Pass plans with cloud play open up the rest of the catalog.
 
  ![gaming-xbox-cloud](images/gaming-xbox-cloud.webp)
 
@@ -76,7 +76,7 @@ Xbox controllers just work. Plug one in with a USB cable, or pair it over Blueto
 
 If a wireless controller keeps flashing after pairing, run _Install > Gaming > Xbox Controllers_ from the Omarchy menu (`Super + Space`) if it's there, then forget the controller and pair it again. Other Bluetooth devices may need pairing again too.
 
-On a kernel other than Omarchy's own, _Install > Gaming > Xbox Controllers_ adds Bluetooth support, but it won't work with Secure Boot on.
+If you've installed another kernel, _Install > Gaming > Xbox Controllers_ adds Bluetooth support, but it won't work with Secure Boot on. If you later go back to just Omarchy's kernel, run `omarchy install gaming xbox-controllers` to fix that.
 
 ## Moonlight (Game streaming from a PC)
 
