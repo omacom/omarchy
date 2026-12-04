@@ -17,6 +17,8 @@ hl.on("hyprland.start", function()
   -- omarchy-shell brings up the desktop without competing for CPU and I/O.
   -- Encrypted drives unlock with their keyfile or ask for their password in the shell (omarchy-drive-unlock).
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
+  -- Hide the cursor while a gamepad is in use, as a key press already does.
+  hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-hyprland-cursor-gamepad-watch"))
 
   -- Run post-boot hooks after startup config has loaded.
   hl.exec_cmd("sleep 2 && omarchy-hook post-boot")

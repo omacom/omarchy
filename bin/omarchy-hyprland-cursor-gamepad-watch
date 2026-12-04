@@ -1,0 +1,225 @@
+#!/usr/bin/python3
+# omarchy:summary=Hide the cursor while a gamepad is in use, until the mouse moves
+# omarchy:hidden=true
+"""Hide the mouse cursor when input comes from a gamepad.
+
+Hyprland hides the cursor on a key press (cursor.hide_on_key_press) but never
+sees gamepads, which games read straight from evdev. So a game played with a
+controller keeps the cursor parked on top of it. This watches the gamepads the
+session user may read and, on a button press or a real stick or trigger
+movement, hides the cursor the same way: until the mouse moves.
+
+The cursor is hidden by giving Hyprland a short cursor.inactive_timeout, so
+Hyprland itself shows the cursor again the instant the mouse moves; the
+setting it replaced is put back once that movement is seen. Nothing reports
+mouse movement to an unprivileged process, so while the cursor is hidden (and
+only then) its position is polled. With no gamepad in use this sleeps on the
+gamepad and /dev/input descriptors.
+"""
+
+import ctypes
+import fcntl
+import glob
+import json
+import os
+import select
+import signal
+import socket
+import struct
+import sys
+
+EVENT = struct.Struct("llHHi")
+EV_KEY, EV_ABS = 0x01, 0x03
+BTN_JOYSTICK, BTN_GAMEPAD = 0x120, 0x130
+ABS_INFO = struct.Struct("6i")
+IN_CREATE, IN_ATTRIB, IN_NONBLOCK = 0x100, 0x4, 0o4000
+
+# How far an axis must leave its rest position, as a share of its range, to
+# count as use. Keeps stick drift and a controller's motion sensors from hiding
+# the cursor.
+AXIS_THRESHOLD = 0.15
+# While hidden, how often the cursor position is checked for mouse movement.
+POLL_SECONDS = 0.1
+# The timeout that hides the cursor. Longer than a poll, so a moving mouse is
+# seen and the user's own setting restored before the cursor can hide again.
+HIDE_TIMEOUT = 0.5
+
+
+def is_gamepad(event_name, sys_root="/sys/class/input"):
+  """True when the evdev node has joystick or gamepad buttons."""
+  try:
+    with open(f"{sys_root}/{event_name}/device/capabilities/key") as f:
+      words = f.read().split()
+  except OSError:
+    return False
+  bits = 0
+  for word in words:
+    bits = (bits << 64) | int(word, 16)
+  return bool(bits >> BTN_JOYSTICK & 1 or bits >> BTN_GAMEPAD & 1)
+
+
+class Gamepad:
+  def __init__(self, path, fd):
+    self.path, self.fd = path, fd
+    # Each axis's value as the gamepad is opened, taken as its rest position, and its range.
+    self.axes = {}
+    for code in range(0x40):
+      try:
+        # EVIOCGABS(code)
+        request = (2 << 30) | (ABS_INFO.size << 16) | (ord("E") << 8) | (0x40 + code)
+        value, low, high, *_ = ABS_INFO.unpack(fcntl.ioctl(fd, request, bytes(ABS_INFO.size)))
+      except OSError:
+        continue
+      if high > low:
+        self.axes[code] = (value, high - low)
+
+  def used(self, data):
+    """True when the events in data hold a button press or a real axis movement."""
+    seen = False
+    for offset in range(0, len(data) - EVENT.size + 1, EVENT.size):
+      _, _, kind, code, value = EVENT.unpack_from(data, offset)
+      if kind == EV_KEY and value == 1:
+        seen = True
+      elif kind == EV_ABS and code in self.axes:
+        rest, span = self.axes[code]
+        if abs(value - rest) > span * AXIS_THRESHOLD:
+          seen = True
+    return seen
+
+
+class Hyprland:
+  def __init__(self):
+    self.dir = f"{os.environ['XDG_RUNTIME_DIR']}/hypr/{os.environ['HYPRLAND_INSTANCE_SIGNATURE']}"
+
+  def request(self, command):
+    with socket.socket(socket.AF_UNIX) as s:
+      s.settimeout(2)
+      s.connect(f"{self.dir}/.socket.sock")
+      s.sendall(command.encode())
+      chunks = []
+      while chunk := s.recv(8192):
+        chunks.append(chunk)
+    return b"".join(chunks).decode()
+
+  def cursor_position(self):
+    position = json.loads(self.request("j/cursorpos"))
+    return position["x"], position["y"]
+
+  def cursor_timeout(self):
+    return float(json.loads(self.request("j/getoption cursor:inactive_timeout"))["float"])
+
+  def set_cursor_timeout(self, seconds):
+    self.request(f"/eval hl.config({{ cursor = {{ inactive_timeout = {seconds} }} }})")
+
+  def events(self):
+    s = socket.socket(socket.AF_UNIX)
+    s.connect(f"{self.dir}/.socket2.sock")
+    return s
+
+
+class Watcher:
+  def __init__(self):
+    self.hyprland = Hyprland()
+    self.gamepads = {}
+    self.hidden_at = None
+    self.restore_timeout = 0.0
+    self.events = self.hyprland.events()
+    libc = ctypes.CDLL(None, use_errno=True)
+    self.inotify = libc.inotify_init1(IN_NONBLOCK)
+    # A new node gets the session user's ACL a moment after it appears.
+    libc.inotify_add_watch(self.inotify, b"/dev/input", IN_CREATE | IN_ATTRIB)
+
+  def scan(self):
+    """Open the gamepads this user can read and are not open yet."""
+    for path in glob.glob("/dev/input/event*"):
+      if path not in self.gamepads and is_gamepad(os.path.basename(path)):
+        try:
+          fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        except OSError:
+          continue
+        self.gamepads[path] = Gamepad(path, fd)
+
+  def drop(self, gamepad):
+    os.close(gamepad.fd)
+    del self.gamepads[gamepad.path]
+
+  def read(self, gamepad):
+    try:
+      data = os.read(gamepad.fd, EVENT.size * 64)
+    except BlockingIOError:
+      return b""
+    except OSError:
+      data = b""
+    if not data:
+      self.drop(gamepad)
+    return data
+
+  def hide(self):
+    timeout = self.hyprland.cursor_timeout()
+    # A user timeout already this short hides the cursor by itself.
+    if not 0 < timeout <= HIDE_TIMEOUT:
+      self.restore_timeout = timeout
+      self.hidden_at = self.hyprland.cursor_position()
+      self.hyprland.set_cursor_timeout(HIDE_TIMEOUT)
+
+  def show(self):
+    if self.hidden_at is not None:
+      self.hidden_at = None
+      self.hyprland.set_cursor_timeout(self.restore_timeout)
+
+  def run(self):
+    self.scan()
+    while True:
+      hidden = self.hidden_at is not None
+      # A hidden cursor needs no more gamepad input, so the gamepads are left unread.
+      fds = [self.inotify, self.events] + ([] if hidden else [g.fd for g in self.gamepads.values()])
+      ready, _, _ = select.select(fds, [], [], POLL_SECONDS if hidden else None)
+
+      if self.events in ready:
+        data = self.events.recv(65536)
+        if not data:
+          return
+        # A reload puts the configured timeout back, showing the cursor again.
+        if hidden and b"configreloaded>>" in data:
+          self.restore_timeout = self.hyprland.cursor_timeout()
+          self.hyprland.set_cursor_timeout(HIDE_TIMEOUT)
+
+      if self.inotify in ready:
+        os.read(self.inotify, 4096)
+        self.scan()
+
+      if hidden:
+        if self.hyprland.cursor_position() != self.hidden_at:
+          self.show()
+          # Drop what the gamepads queued meanwhile, so only new input hides again.
+          for gamepad in list(self.gamepads.values()):
+            while self.read(gamepad):
+              pass
+      else:
+        used = False
+        for gamepad in [g for g in self.gamepads.values() if g.fd in ready]:
+          used = gamepad.used(self.read(gamepad)) or used
+        if used:
+          self.hide()
+
+
+def main():
+  watcher = Watcher()
+
+  def stop(*_):
+    try:
+      watcher.show()
+    finally:
+      sys.exit(0)
+
+  signal.signal(signal.SIGTERM, stop)
+  signal.signal(signal.SIGINT, stop)
+  try:
+    watcher.run()
+  except OSError:
+    # Hyprland went away, and the session with it.
+    pass
+
+
+if __name__ == "__main__":
+  main()
