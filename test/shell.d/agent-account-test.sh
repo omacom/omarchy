@@ -425,7 +425,7 @@ pass "an installed CLI starts when mise is off PATH"
     output=$(timeout 10 "$provider" --version 2>&1) || fail "an inactive mise shim falls through for $provider" "$output"
     [[ $output == "$provider home="*" args=--version" ]] || fail "an inactive mise shim reaches the installed $provider" "$output"
   done
-  output=$(PATH="$foreign/:$MISE_DATA_DIR/shims:$cli_only_path" timeout 10 "$foreign/claude" --version 2>&1) ||
+  output=$(PATH="$foreign//:$foreign/.:$foreign/:$MISE_DATA_DIR/shims:$cli_only_path" timeout 10 "$foreign/claude" --version 2>&1) ||
     fail "a foreign dispatcher skips both itself and an inactive mise shim" "$output"
   [[ $output == "claude home=default args=--version" ]] ||
     fail "a foreign dispatcher reaches the installed CLI past an inactive mise shim" "$output"

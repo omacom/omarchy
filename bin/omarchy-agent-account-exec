@@ -37,7 +37,7 @@ dispatchers="$HOME/.local/state/omarchy/agent-accounts/bin"
 cli_path=""
 IFS=: read -r -a dirs <<<"$PATH"
 for dir in "${dirs[@]}"; do
-  [[ ${dir%/} == */omarchy/agent-accounts/bin ]] || cli_path+="${cli_path:+:}$dir"
+  [[ $dir/ == */omarchy/agent-accounts/bin/* ]] || cli_path+="${cli_path:+:}$dir"
 done
 
 # Check native mise shims before restoring dispatch: an inactive tool can fall
