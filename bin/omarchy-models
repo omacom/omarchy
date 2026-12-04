@@ -59,9 +59,9 @@ fi
 # server up and then shares; a share typed in a terminal sets it up in place.
 if [[ ${1:-} == "share" && -n ${2:-} && ${2:-} != -* && " $* " != *" --off "* ]] && ! systemctl is-active --quiet sshd.service; then
   if [[ -t 0 ]]; then
-    omarchy-setup-security-sshd || exit 1
+    omarchy-security-sshd || exit 1
   else
-    run=(omarchy-launch-floating-terminal-with-presentation "omarchy-setup-security-sshd && omarchy-local-ai ${*@Q}")
+    run=(omarchy-launch-floating-terminal-with-presentation "omarchy-security-sshd && omarchy-local-ai ${*@Q}")
   fi
 fi
 
