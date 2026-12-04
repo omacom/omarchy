@@ -10,36 +10,39 @@
 
 set -uo pipefail
 
-# The source this reading saw, passed on to omarchy-powerprofiles-set rather
-# than letting it read again: a brief charger change between two reads could
-# apply one source's profile while the watcher records the other.
-power_source() {
-  if [[ $(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower \
-    org.freedesktop.UPower OnBattery 2>/dev/null) == "b true" ]]; then
-    echo battery
-  else
-    echo ac
+apply_profile() {
+  local reading source
+
+  reading=$(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower \
+    org.freedesktop.UPower OnBattery 2>/dev/null) || return 1
+  case "$reading" in
+    "b true") source=battery ;;
+    "b false") source=ac ;;
+    *) return 1 ;;
+  esac
+
+  # Remember the source the setter successfully applied from this reading.
+  if [[ $source != "$last" ]]; then
+    omarchy-powerprofiles-set "$source" || return 1
+    last=$source
   fi
 }
 
-coproc MONITOR {
-  setpriv --pdeathsig TERM gdbus monitor --system \
-    --dest org.freedesktop.UPower --object-path /org/freedesktop/UPower 2>/dev/null
-}
-
-# Wait for gdbus monitor's initial "Monitoring signals..." line so a plug or
-# unplug during startup is never missed.
-IFS= read -r _ <&"${MONITOR[0]}" || exit 0
-
-last=$(power_source)
-omarchy-powerprofiles-set "$last"
-
-while IFS= read -r line <&"${MONITOR[0]}"; do
-  if [[ $line == *"'OnBattery'"* ]]; then
-    current=$(power_source)
-    if [[ $current != "$last" ]]; then
-      last=$current
-      omarchy-powerprofiles-set "$current"
+while :; do
+  last=""
+  while IFS= read -r line; do
+    # gdbus reports the owner when monitoring starts or UPower restarts.
+    if [[ $line == *"'OnBattery'"* || $line == "The name org.freedesktop.UPower is owned by "* ]]; then
+      delay=1
+      until apply_profile; do
+        sleep "$delay"
+        if (( delay < 32 )); then
+          delay=$((delay * 2))
+        fi
+      done
     fi
-  fi
+  done < <(exec setpriv --pdeathsig TERM gdbus monitor --system \
+    --dest org.freedesktop.UPower --object-path /org/freedesktop/UPower 2>/dev/null)
+  # Reconnect if the monitor exits, even when the bus is still unavailable.
+  sleep 1
 done
