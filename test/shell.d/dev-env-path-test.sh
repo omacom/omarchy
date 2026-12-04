@@ -4,7 +4,7 @@ set -euo pipefail
 
 source "$(dirname "$0")/base-test.sh"
 
-unset "${!MISE_@}" XDG_DATA_HOME
+unset "${!MISE_@}" XDG_DATA_HOME ROCM_PATH
 
 run_bootstrap() {
   local shell_bin="$1"

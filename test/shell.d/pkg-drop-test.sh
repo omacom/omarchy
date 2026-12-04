@@ -260,6 +260,17 @@ OMARCHY_PCI_DEVICES_PATH="$rocm_pci_nvidia" OMARCHY_PKG_QUEUE_FILE="$rocm_queue"
   PATH="$hw_x86_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
 [[ ! -s $rocm_queue ]] || fail "amd/rocm.sh skips non-AMD GPUs" "$(cat "$rocm_queue")"
 
+# The Navi 31 HDMI audio function carries the AMD vendor ID but is not a GPU.
+rocm_pci_amd_audio="$test_tmp/pci-amd-audio"
+mkdir -p "$rocm_pci_amd_audio/0000:03:00.1"
+printf '0x1002\n' >"$rocm_pci_amd_audio/0000:03:00.1/vendor"
+printf '0xab30\n' >"$rocm_pci_amd_audio/0000:03:00.1/device"
+printf '0x040300\n' >"$rocm_pci_amd_audio/0000:03:00.1/class"
+: >"$rocm_queue"
+OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd_audio" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
+  PATH="$hw_x86_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
+[[ ! -s $rocm_queue ]] || fail "amd/rocm.sh skips an AMD function that is not a GPU" "$(cat "$rocm_queue")"
+
 : >"$rocm_queue"
 OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
   PATH="$hw_n1x_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"

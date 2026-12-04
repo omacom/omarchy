@@ -4,7 +4,6 @@
 # live in omarchy-other-aarch64.packages.
 
 # GPU drivers and hardware video acceleration
-amdsmi
 intel-media-driver
 libva-intel-driver
 libva-nvidia-driver
@@ -12,6 +11,7 @@ libvpl
 vpl-gpu-rt
 vulkan-intel
 vulkan-radeon
+amdsmi
 rocminfo
 rocm-smi-lib
 linux-omarchy-nvidia-open
