@@ -16,7 +16,7 @@ You have two passwords on an encrypted install: the one that unlocks the drive a
 
 If you're handing your machine over to someone else, you don't have to reinstall it. Run _Remove > Factory Reset_ in the Omarchy menu, type `reset` to confirm, enter your drive encryption password if asked, and reboot. That wipes every user account and everything in `/home`, throws away all the packages and system changes you made since installation, and clears the machine's identity — network connections, host keys, and all. What comes back up is the setup wizard from the first boot, ready for its new owner to enter their own name and a password, which also unlocks the drive if it's encrypted.
 
-It works by restoring the baseline snapshot the installer takes, so it's only available on machines installed from the Omarchy ISO. And on a drive installed without encryption, as older installers allowed, a reset is deletion rather than a secure erase, so if the data was sensitive, do a fresh install instead.
+It works by restoring the baseline snapshot the installer takes, so it's only available on machines installed from the Omarchy ISO. And on a drive installed without encryption, as older installers allowed, a reset is deletion rather than a secure erase, so if the data was sensitive, do a fresh install instead. If you turned on Secure Boot, [turn it off](#turn-off-secure-boot) before the reset. A machine that was moved to systemd-boot for Secure Boot goes back to its original boot loader, so its next owner sets Secure Boot up from the start.
 
 ## Passwordless sudo
 
@@ -36,7 +36,7 @@ While it's on, the encryption no longer protects the machine against someone who
 
 ## Secure Boot
 
-Secure Boot makes your computer check that the bootloader and kernel are signed before it starts them. Some games need it, like [Fortnite](26-gaming.md#fortnite). It works on most Intel and AMD PCs. Macs, the Steam Deck, and the HP ZBook Ultra G3a 16 are excluded. The ZBook needs a sleep workaround that conflicts with Secure Boot.
+Secure Boot makes your computer check that the bootloader and kernel are signed before it starts them. Some games need it, like [Fortnite](26-gaming.md#fortnite). It works on most Intel and AMD PCs. It isn't available on ARM machines (RTX Spark laptops, the DGX Spark, Snapdragon laptops, the Raspberry Pi), Macs, the Steam Deck, or the HP ZBook Ultra G3a 16. The ZBook needs a sleep workaround that conflicts with Secure Boot.
 
 ### Before you start
 
@@ -44,7 +44,8 @@ Secure Boot makes your computer check that the bootloader and kernel are signed 
 - Run `omarchy update` and reboot if it asks you to.
 - In your UEFI settings, turn on **TPM 2.0** (often called Intel PTT or AMD fTPM) and **IOMMU** (Intel VT-d or AMD-Vi).
 - Your UEFI settings must let you clear the Secure Boot keys. Some laptops, like many Razer Blades, don't, and can't use Secure Boot yet.
-- Run `omarchy-boot-backend`. If it says `limine`, use _Setup > Security > Secure Boot_ in the Omarchy menu (`Super + Space`) instead of the steps below. It first moves your computer to systemd-boot, the boot loader Secure Boot needs, which takes two reboots and can't be undone, then walks you through turning Secure Boot on. The move deletes your older snapshots, and Windows may drop off the boot menu, so make sure your computer's own boot menu can start Windows before you begin. If that menu item isn't there, Secure Boot isn't available on this install.
+- The easiest way is _Setup > Security > Secure Boot_ in the Omarchy menu (`Super + Space`), which walks you through everything below and reopens after each reboot. If that menu item isn't there, Secure Boot isn't available on this install.
+- Run `omarchy-boot-backend` first. If it says `limine`, you have to use the menu, because it first moves your computer to systemd-boot, the boot loader Secure Boot needs. That takes two reboots and can't be undone. The move deletes your older snapshots, and Windows may drop off the boot menu, so make sure your computer's own boot menu can start Windows before you begin.
 - Hibernation doesn't work while Secure Boot is on, and some older snapshots can't be restored.
 
 ### Turn on Secure Boot
@@ -133,4 +134,4 @@ manage-bde -protectors -enable C:
 
 The public key for all ISO signatures and Omarchy repo package is `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([verify at openpgp.org](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). The `omarchy/omarchy-keyring` package contains this as well and will be used to rollout any potential updates seamlessly.
 
-You can find the signature for any ISO release by adding `.sig` to its URL, like `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` or `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`.
+You can find the signature for any ISO release by adding `.sig` to its URL, like `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig`, `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`, or `https://iso.omarchy.org/omarchy-x.x.x-snapdragon.iso.sig`. The China edition's ISOs start with `omarchy-cn` instead, like `https://iso.omarchy.cn/omarchy-cn-x.x.x-x86.iso.sig`.
