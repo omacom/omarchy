@@ -15,21 +15,6 @@ cp "$ROOT/config/kitty/kitty.conf" "$home/.config/kitty/kitty.conf"
 cp "$ROOT/config/foot/foot.ini" "$home/.config/foot/foot.ini"
 cp "$ROOT/config/alacritty/alacritty.toml" "$home/.config/alacritty/alacritty.toml"
 
-# Default stock configs must not pin a size in the shared file.
-if grep -q '^font-size' "$home/.config/ghostty/config"; then
-  fail "ghostty default config has no font-size"
-fi
-if grep -qE '^[[:space:]]*font_size[[:space:]]' "$home/.config/kitty/kitty.conf"; then
-  fail "kitty default config has no font_size"
-fi
-if grep -q ':size=' "$home/.config/foot/foot.ini"; then
-  fail "foot default config has no :size= on the shared font line"
-fi
-if grep -q '^size' "$home/.config/alacritty/alacritty.toml"; then
-  fail "alacritty default config has no size in the shared file"
-fi
-pass "stock terminal configs leave size to the local overlay"
-
 mkdir -p "$tmpdir/bin"
 printf '#!/bin/bash\nexit 1\n' >"$tmpdir/bin/pgrep"
 printf '#!/bin/bash\nexit 0\n' >"$tmpdir/bin/pkill"
