@@ -640,13 +640,13 @@ cat >"$stub_bin/busctl" <<'BUSCTL'
 key() { printf '{"type":"a{sv}","data":{"0":{"type":"s","data":"%s"}}}' "$1"; }
 case "${@: -1}" in
   fcitx://config/global) printf '{"type":"(va(sssva{sv}))","data":[{"type":"a{sv}","data":{"Hotkey":{"type":"a{sv}","data":{"TriggerKeys":%s,"TogglePreedit":%s}}}},[]]}' "$(key Hangul)" "$(key Control+Alt+P)" ;;
-  fcitx://config/addon/unicode) printf '{"type":"(va(sssva{sv}))","data":[{"type":"a{sv}","data":{"TriggerKey":%s,"DirectUnicodeMode":%s}},[]]}' "$(key Control+Alt+Shift+Super+U)" "$(key Hyper+U)" ;;
+  fcitx://config/addon/unicode) printf '{"type":"(va(sssva{sv}))","data":[{"type":"a{sv}","data":{"TriggerKey":%s,"DirectUnicodeMode":%s}},[]]}' "$(key "$(cat "${0%/*}/fcitx-unicode-key")")" "$(key Hyper+U)" ;;
   *) exit 1 ;;
 esac
 BUSCTL
 chmod +x "$stub_bin/busctl"
+echo Control+Alt+Shift+Super+U >"$stub_bin/fcitx-unicode-key"
 rendered=$(keybindings "$menu" "$tmpdir/fcitx-cache")
-rm "$stub_bin/busctl"
 grep -q 'SUPER SHIFT CTRL ALT + U  *→ Unicode character picker' <<<"$rendered" ||
   fail "the menu lists the Fcitx Unicode picker chord" "$rendered"
 grep -q 'CTRL ALT + P  *→ Toggle input method preedit' <<<"$rendered" ||
@@ -654,3 +654,12 @@ grep -q 'CTRL ALT + P  *→ Toggle input method preedit' <<<"$rendered" ||
 ! grep -qE 'HANGUL|Toggle input method$|Unicode code point input' <<<"$rendered" ||
   fail "the menu leaves out lone keys and chords it can't name" "$rendered"
 pass "the menu lists the chords the running Fcitx holds"
+
+# Fcitx applies an edited shortcut file only once it reloads, so a menu opened
+# in between must not keep the old chord once Fcitx holds the new one.
+echo Control+Alt+Super+U >"$stub_bin/fcitx-unicode-key"
+rendered=$(keybindings "$menu" "$tmpdir/fcitx-cache")
+rm "$stub_bin/busctl" "$stub_bin/fcitx-unicode-key"
+grep -q 'SUPER CTRL ALT + U  *→ Unicode character picker' <<<"$rendered" ||
+  fail "the menu follows a shortcut the running Fcitx changed" "$rendered"
+pass "the menu follows a shortcut the running Fcitx changed"

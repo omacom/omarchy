@@ -485,17 +485,19 @@ static_bindings() {
 # Fcitx grabs its own shortcuts before any app sees them, so list the chords
 # the running Fcitx holds. Only chords with a modifier are shown: a lone
 # Hangul or Shift_L press and the candidate keys used while composing don't
-# take a shortcut away from an app. Picking one dispatches nothing.
+# take a shortcut away from an app. Picking one dispatches nothing. Only a
+# running Fcitx is asked: D-Bus activation would start one the user stopped.
 fcitx_bindings() {
-  local config description path setting
+  local config settings
 
-  while IFS=$'\t' read -r config setting description; do
-    busctl --user --json=short call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 \
+  while IFS=$'\t' read -r config settings; do
+    busctl --user --auto-start=no --json=short call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 \
       GetConfig s "fcitx://config/$config" 2>/dev/null |
-      jq -r --arg path "$setting" --arg description "$description" '
+      jq -r --argjson settings "$settings" '
         def modifier: {"Super": "SUPER", "Shift": "SHIFT", "Control": "CTRL", "Alt": "ALT"}[.];
-        ($path | split("/")) as $keys
-        | reduce $keys[] as $key (.data[0]; .data[$key]? // empty)
+        .data[0] as $root
+        | $settings[] as [$path, $description]
+        | reduce ($path | split("/"))[] as $key ($root; .data[$key]? // empty)
         | .data | objects | .[].data
         | split("+") | select(length > 1)
         | [.[:-1][] | modifier] as $mods
@@ -506,17 +508,10 @@ fcitx_bindings() {
         | join("\u001f")
       ' 2>/dev/null
   done <<'SETTINGS'
-global	Hotkey/TriggerKeys	Toggle input method
-global	Hotkey/ActivateKeys	Activate input method
-global	Hotkey/DeactivateKeys	Deactivate input method
-global	Hotkey/EnumerateGroupForwardKeys	Next input method group
-global	Hotkey/EnumerateGroupBackwardKeys	Previous input method group
-global	Hotkey/TogglePreedit	Toggle input method preedit
-addon/unicode	TriggerKey	Unicode character picker
-addon/unicode	DirectUnicodeMode	Unicode code point input
-addon/quickphrase	TriggerKey	Quick phrase
-addon/clipboard	TriggerKey	Input method clipboard
-addon/clipboard	PastePrimaryKey	Paste primary selection
+global	[["Hotkey/TriggerKeys", "Toggle input method"], ["Hotkey/ActivateKeys", "Activate input method"], ["Hotkey/DeactivateKeys", "Deactivate input method"], ["Hotkey/EnumerateGroupForwardKeys", "Next input method group"], ["Hotkey/EnumerateGroupBackwardKeys", "Previous input method group"], ["Hotkey/TogglePreedit", "Toggle input method preedit"]]
+addon/unicode	[["TriggerKey", "Unicode character picker"], ["DirectUnicodeMode", "Unicode code point input"]]
+addon/quickphrase	[["TriggerKey", "Quick phrase"]]
+addon/clipboard	[["TriggerKey", "Input method clipboard"], ["PastePrimaryKey", "Paste primary selection"]]
 SETTINGS
 }
 
@@ -759,9 +754,9 @@ keybindings_cache_key() {
       printf '%s\n' "$lang"
       [[ -n $lang ]] && cat "$OMARCHY_PATH/default/i18n/$lang/keybindings.json" 2>/dev/null
       cat "$key_names_file" 2>/dev/null
-      # The Fcitx shortcuts come from its config, which Omarchy and the user
-      # edit in these files.
-      cat "${XDG_CONFIG_HOME:-$HOME/.config}/fcitx5/config" "${XDG_CONFIG_HOME:-$HOME/.config}/fcitx5/conf"/*.conf 2>/dev/null
+      # Key on what the running Fcitx holds, not its files: an edited file
+      # only takes effect once Fcitx reloads it.
+      fcitx_bindings
       # Hyprland reports Lua binds only by an opaque dispatcher/number, so
       # editing a Lua bind's command leaves `hyprctl binds` unchanged. Hash the
       # Lua config files (including nested regional bindings) scanned by
