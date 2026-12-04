@@ -13,11 +13,14 @@
 # wrong toolchain ("compile: version ... does not match go tool version").
 
 mise_dir="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+# MISE_SHIMS_DIR can move the shims out of the data dir, and the session puts
+# them ahead of /usr/bin wherever they are (default/uwsm/env.d/10-omarchy).
+mise_shims_dir="${MISE_SHIMS_DIR:-$mise_dir/shims}"
 
 system_path=
 IFS=: read -ra entries <<<"$PATH"
 for entry in "${entries[@]}"; do
-  if [[ $entry != "$mise_dir"/* ]]; then
+  if [[ $entry != "$mise_dir"/* && $entry != "$mise_shims_dir" ]]; then
     system_path+="${system_path:+:}$entry"
   fi
 done

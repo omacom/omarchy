@@ -21,6 +21,15 @@ path=$(sed -n 's/^PATH=//p' <<<"$env")
   fail "system-toolchain drops every mise entry from PATH and keeps the rest in order" "$path"
 pass "system-toolchain drops every mise entry from PATH and keeps the rest in order"
 
+path=$(
+  MISE_DATA_DIR=$mise MISE_SHIMS_DIR=/home/user/.local/bin/mise-shims \
+    PATH="/home/user/.local/bin/mise-shims:/usr/bin:/home/user/.local/bin" \
+    "$ROOT/bin/omarchy-cmd-system-toolchain" printenv PATH
+)
+[[ $path == "/usr/bin:/home/user/.local/bin" ]] ||
+  fail "system-toolchain drops a MISE_SHIMS_DIR outside mise's data dir" "$path"
+pass "system-toolchain drops a MISE_SHIMS_DIR outside mise's data dir"
+
 if grep -qE '^(GOROOT|GOBIN)=' <<<"$env"; then
   fail "system-toolchain unsets GOROOT and GOBIN that point into mise" "$env"
 fi
