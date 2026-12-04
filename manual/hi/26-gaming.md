@@ -1,91 +1,105 @@
 # गेमिंग
 
-Omarchy सिर्फ़ _उत्पादकता_ के लिए नहीं है, यह मज़े के लिए भी है, और गेमिंग से ज़्यादा मज़ेदार क्या हो सकता है? Omarchy गेमिंग विकल्पों के पूरे समूह के साथ आता है — native और retro खेल के लिए Steam और RetroArch, non-Steam stores के लिए Epic Games Launcher, Battle.net, Lutris, और Heroic, PC streaming के लिए Moonlight, cloud के लिए Xbox Cloud Gaming + NVIDIA GeForce NOW, साथ ही हमेशा लोकप्रिय रहने वाला Minecraft।
+Omarchy सिर्फ़ _pRoDUcTiVItY_ के लिए नहीं है, यह मज़े के लिए भी है, और गेमिंग से ज़्यादा मज़ेदार क्या है? Omarchy गेमिंग विकल्पों के पूरे समूह के साथ आता है — नेटिव और रेट्रो खेल के लिए Steam और RetroArch, गैर-Steam स्टोर्स के लिए Epic Games Launcher, Battle.net, Lutris, और Heroic, PC स्ट्रीमिंग के लिए Moonlight, क्लाउड के लिए Xbox Cloud Gaming + NVIDIA GeForce NOW, और साथ ही हमेशा हरा रहने वाला Minecraft।
 
-Valve के [Proton compatibility layer](https://en.wikipedia.org/wiki/Proton_(software)) पर किए गए अविश्वसनीय काम की बदौलत, अब Linux पर दसियों हज़ार आधुनिक games खेले जा सकते हैं। अरे, और क्या आपको पता था कि [Steam Deck](https://store.steampowered.com/steamdeck/) असल में Arch चलाता है!
+Valve के [Proton कंपैटिबिलिटी लेयर](https://en.wikipedia.org/wiki/Proton_(software)) पर अविश्वसनीय काम की बदौलत, अब Linux पर दसियों हज़ार आधुनिक गेम खेले जा सकते हैं। ओह, और क्या आप जानते थे कि [Steam Deck](https://store.steampowered.com/steamdeck/) वास्तव में Arch पर चलता है!
 
-सभी gaming installers Omarchy menu (`Super + Space`) में _Install > Gaming_ के अंदर मिलते हैं। अगर आप कभी किसी एक को हटाना चाहें, तो _Remove > Gaming_ का इस्तेमाल करें। Epic Games, Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris, और Heroic केवल x86 machines पर ही उपलब्ध हैं।
+सभी गेमिंग इंस्टॉलर Omarchy मेनू (`Super + Space`) में _Install > Gaming_ के अंतर्गत रहते हैं। यदि आप कभी किसी को हटाना चाहते हैं, तो _Remove > Gaming_ का उपयोग करें। Epic Games, Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris, और Heroic केवल x86 मशीनों पर पेश किए जाते हैं।
 
-जब किसी game पर focus होता है, तो mouse cursor रास्ते से हट जाता है: कुछ सेकंड तक स्थिर रहने के बाद यह छिप जाता है, और mouse हिलाते ही वापस आ जाता है। जब आप controller से खेलते हैं तो यह काम का है।
+जब किसी गेम पर फ़ोकस होता है, तो माउस कर्सर रास्ते से हट जाता है: यह कुछ सेकंड तक स्थिर रहने के बाद छिप जाता है, और जब आप माउस हिलाते हैं तो वापस आ जाता है। कंट्रोलर के साथ खेलते समय यह सुविधाजनक है।
 
 ## Steam
 
-Omarchy menu (`Super + Space`) से _Install > Gaming > Steam_ चुनकर [Steam](https://store.steampowered.com/) install करें।
+Omarchy मेनू (`Super + Space`) से _Install > Gaming > Steam_ चुनकर [Steam](https://store.steampowered.com/) इंस्टॉल करें।
 
-इसे install करने के बाद, आप `Super + Space` से Steam launch कर पाएँगे।
+इसे इंस्टॉल करने के बाद, आप `Super + Space` के साथ Steam लॉन्च कर पाएंगे।
 
-ध्यान दें कि Steam को शुरू होने में 10-20 सेकंड लग सकते हैं, और यह कोई visual feedback नहीं देगा कि यह load हो रहा है।
+ध्यान दें कि Steam को शुरू होने में 10-20 सेकंड लग सकते हैं, और यह कोई दृश्य फ़ीडबैक नहीं देगा कि यह लोड हो रहा है।
 
  ![gaming-steam](images/gaming-steam.webp)
 
 ## Epic Games
 
-Omarchy menu (`Super + Space`) से _Install > Gaming > Epic Games_ चुनकर [Epic Games Launcher](https://launcher.epicgames.com/) install करें। यह Epic का अपना native Linux launcher है, अभी preview में है, और जब किसी Windows game को पहली बार Proton की ज़रूरत पड़ती है तो यह उसे अपने आप setup कर देता है। जो games anti-cheat पर निर्भर करती हैं, जैसे Fortnite, वे अभी Linux पर नहीं चलतीं।
+Omarchy मेनू (`Super + Space`) से _Install > Gaming > Epic Games_ चुनकर [Epic Games Launcher](https://launcher.epicgames.com/) इंस्टॉल करें।
+
+### Fortnite
+
+Fortnite Omarchy पर Epic के Linux बीटा में चलता है, Secure Boot सेट अप किए हुए Intel और AMD PC पर:
+
+1. [Secure Boot](48-security.md#secure-boot) सेट अप करें।
+2. Epic Games Launcher इंस्टॉल करें, साइन इन करें, और Fortnite इंस्टॉल करें।
+3. Fortnite शुरू करें और किसी भी Easy Anti-Cheat प्रॉम्प्ट का पालन करें।
+
+टूर्नामेंट Linux बीटा में अभी उपलब्ध नहीं हैं। [Epic का Linux बीटा FAQ](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta) देखें।
 
 ## RetroArch
 
-Omarchy menu (`Super + Space`) से _Install > Gaming > RetroArch_ चुनकर [RetroArch](https://www.retroarch.com/) install करें। यह libretro cores के पूरे set के साथ आता है, ताकि सभी classic systems कवर हो जाएँ।
+Omarchy मेनू (`Super + Space`) से _Install > Gaming > RetroArch_ चुनकर [RetroArch](https://www.retroarch.com/) इंस्टॉल करें। यह libretro cores के पूरे सेट के साथ आता है, इसलिए सभी क्लासिक सिस्टम कवर हो जाते हैं।
 
-RetroArch उस बेहतरीन retro look के लिए ख़ूबसूरत CRT Royale shader के साथ पूरी तरह preconfigured आता है। इसका menu एक neon grid के ऊपर pixel-art sunset है, जो आपके current theme के रंगों में बनाया गया है, और एक बार आप अपने ROMs scan कर लें तो हर game के बगल में box art दिखता है। Theme बदलें और अगली बार RetroArch शुरू करने पर menu भी उसी के अनुसार बदल जाएगा।
+RetroArch उस परफ़ेक्ट रेट्रो लुक के लिए खूबसूरत CRT Royale shader के साथ पूरी तरह प्रीकॉन्फ़िगर किया हुआ आता है। इसका मेनू नियॉन ग्रिड पर एक पिक्सेल-आर्ट सूर्यास्त है, आपके वर्तमान थीम के रंगों में बनाया गया, और एक बार जब आप अपने ROMs स्कैन कर लेते हैं तो हर गेम के बगल में बॉक्स आर्ट दिखता है। थीम बदलें और अगली बार जब आप RetroArch शुरू करेंगे तो मेनू उसके अनुसार बदल जाएगा।
 
 शुरू करने के लिए:
 
-1. अपनी BIOS files को `~/Games/bios` में और अपने ROMs को `~/Games/roms` में डालें।
-2. `Super + Space` से RetroArch launch करें और `retro` टाइप करें।
-3. `~/Games/roms` directory को scan करें और आप खेलने के लिए तैयार हैं।
+1. अपनी BIOS फ़ाइलें `~/Games/bios` में और अपने ROMs `~/Games/roms` में डालें।
+2. `Super + Space` के साथ RetroArch लॉन्च करें और `retro` टाइप करें।
+3. `~/Games/roms` डायरेक्टरी स्कैन करें और आप खेलने के लिए तैयार हैं।
 
-आप _Install > Gaming > RetroArch Game Launcher_ के साथ किसी पसंदीदा game को app launcher में उसकी अपनी entry भी दे सकते हैं, जिससे आप एक core और एक ROM चुन सकते हैं, और `Super + Space` से सीधे game में जा सकते हैं।
+आप _Install > Gaming > RetroArch Game Launcher_ के साथ किसी पसंदीदा गेम को ऐप लॉन्चर में उसकी अपनी एंट्री भी दे सकते हैं, जो आपको एक core और एक ROM चुनने देता है, और `Super + Space` से सीधे गेम में ले जाता है।
 
  ![gaming-retroarch](images/gaming-retroarch.webp)
 
 ## Xbox Cloud Gaming
 
-Omarchy menu (`Super + Space`) से _Install > Gaming > Xbox Cloud Gaming_ चुनकर Xbox Cloud Gaming web app install करें। यह सेवा के लिए "बस" एक web app है, लेकिन यह जल्दी शुरू होता है और 1080p पर शानदार चलता है।
+Omarchy मेनू (`Super + Space`) से _Install > Gaming > Xbox Cloud Gaming_ चुनकर Xbox Cloud Gaming वेब ऐप इंस्टॉल करें। यह सेवा के लिए ‘सिर्फ़’ एक वेब ऐप है, लेकिन यह जल्दी शुरू होता है और 1080p पर बढ़िया चलता है।
 
-अगर आपके पास पहले से Xbox Game Pass है, तो यह Fortnite और दूसरे ऐसे titles खेलने का एक ठोस तरीका है जिन्हें आप Linux पर natively नहीं चला सकते।
+जहाँ सेवा उपलब्ध है, वहाँ Fortnite एक Microsoft खाते के साथ मुफ़्त में स्ट्रीम होता है, और cloud play वाले Game Pass प्लान बाकी कैटलॉग को खोल देते हैं।
 
  ![gaming-xbox-cloud](images/gaming-xbox-cloud.webp)
 
 ## NVIDIA GeForce Now
 
-Omarchy menu (`Super + Space`) से _Install > Gaming > NVIDIA GeForce NOW_ चुनकर cloud-gaming सेवा [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) install करें। उन titles को खेलने का एक और शानदार तरीका जो Linux पर natively उपलब्ध नहीं हैं।
+Omarchy मेनू (`Super + Space`) से _Install > Gaming > NVIDIA GeForce NOW_ चुनकर क्लाउड-गेमिंग सेवा [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) इंस्टॉल करें। उन टाइटल को खेलने का एक और बढ़िया तरीका जो Linux पर नेटिव रूप से उपलब्ध नहीं हैं।
 
  ![gaming-geforce-now](images/gaming-geforce-now.webp)
 
 ## Minecraft
 
-Omarchy menu (`Super + Space`) से _Install > Gaming > Minecraft_ चुनकर Minecraft install करें।
+Omarchy मेनू (`Super + Space`) से _Install > Gaming > Minecraft_ चुनकर Minecraft इंस्टॉल करें।
 
-Steam की तरह ही, ध्यान दें कि login करने या शुरू होने के बाद अगली screen आने में थोड़ा समय लग सकता है, और इंतज़ार करते समय आपको कोई feedback नहीं मिलेगा।
+Steam की तरह, ध्यान दें कि लॉग इन करने या शुरू करने के बाद अगली स्क्रीन दिखने में कुछ समय लग सकता है, और इंतज़ार करते समय आपको कोई फ़ीडबैक नहीं मिलेगा।
 
  ![gaming-minecraft](images/gaming-minecraft.webp)
 
-## Xbox Controllers
+## Xbox कंट्रोलर
 
-Omarchy menu (`Super + Space`) से _Install > Gaming > Xbox Controllers_ चुनकर Bluetooth Xbox controllers के लिए support install करें। Controllers को Bluetooth (`Super + Ctrl + B`) के ज़रिए pair करें और वे आपके सभी games में काम करेंगे। अगर आप अपने controller को बस USB-C cable से hardwire कर रहे हैं तो आपको इसकी ज़रूरत नहीं है।
+Xbox कंट्रोलर बस काम करते हैं। एक को USB केबल से जोड़ें, या इसे Bluetooth (`Super + Ctrl + B`) पर पेयर करें।
 
-## Moonlight (PC से game streaming)
+यदि पेयरिंग के बाद कोई वायरलेस कंट्रोलर लगातार चमकता रहता है, तो Omarchy मेनू (`Super + Space`) से _Install > Gaming > Xbox Controllers_ चलाएँ यदि वह वहाँ मौजूद है, फिर कंट्रोलर को भूल जाएँ और इसे फिर से पेयर करें। अन्य Bluetooth डिवाइस को भी फिर से पेयर करना पड़ सकता है।
 
-Omarchy menu (`Super + Space`) से _Install > Gaming > Moonlight_ चुनकर [Moonlight client](https://github.com/moonlight-stream/moonlight-qt) install करें, और आप [Sunshine](https://app.lizardbyte.dev/Sunshine/) चलाने वाले Windows PC से games stream कर सकते हैं।
+यदि आपने कोई अन्य kernel इंस्टॉल किया है या Omarchy के kernel को अपडेट से रोक रखा है, तो _Install > Gaming > Xbox Controllers_ Secure Boot बंद होने पर उपयोग के लिए Bluetooth सपोर्ट जोड़ता है। साइन्ड ड्राइवर पर स्विच करने के लिए, केवल Omarchy के kernel पर वापस जाएँ, उसे अपडेट होने दें, फिर `omarchy install gaming xbox-controllers` चलाएँ।
 
-अगर आपकी Omarchy machine और remote gaming PC दोनों hardwired हैं, तो अनुभव locally खेलने से अलग पहचान पाना नामुमकिन है। Resolution को native तक बढ़ाएँ, refresh को 120Hz पर set करें, और bitrate को max कर दें — Linux पर Fortnite जैसे competitive shooters खेलने का यह सबसे अच्छा तरीका है।
+## Moonlight (PC से गेम स्ट्रीमिंग)
 
-आप `omarchy install service sunshine` चलाकर किसी Omarchy machine को host में भी बदल सकते हैं, जो Sunshine install करता है और आपके LAN और Tailscale के लिए Moonlight streaming ports खोल देता है।
+Omarchy मेनू (`Super + Space`) से _Install > Gaming > Moonlight_ चुनकर [Moonlight client](https://github.com/moonlight-stream/moonlight-qt) इंस्टॉल करें, और आप [Sunshine](https://app.lizardbyte.dev/Sunshine/) चलाने वाले Windows PC से गेम स्ट्रीम कर सकते हैं।
+
+यदि दोनों मशीनें वायर्ड हैं, तो स्ट्रीम लोकल जैसा महसूस होता है। नेटिव रेज़ोल्यूशन, 120Hz, और अधिकतम bitrate सेट करें, और आप अपने Omarchy डेस्कटॉप से Valorant या Call of Duty जैसे केवल Windows वाले गेम खेल सकते हैं।
+
+आप `omarchy install service sunshine` चलाकर किसी Omarchy मशीन को होस्ट भी बना सकते हैं, जो Sunshine इंस्टॉल करता है और आपके LAN और Tailscale के लिए Moonlight स्ट्रीमिंग पोर्ट खोलता है।
 
 ## Battle.net
 
-Omarchy menu (`Super + Space`) से _Install > Gaming > Battle.net_ चुनकर [Battle.net](https://eu.shop.battle.net/en-us) install करें। यह आपको Diablo, Starcraft, और World of Warcraft जैसे titles GE-Proton के अंतर्गत चलने वाले standalone install के रूप में देता है — Steam, Lutris, या Heroic की कोई ज़रूरत नहीं।
+Omarchy मेनू (`Super + Space`) से _Install > Gaming > Battle.net_ चुनकर [Battle.net](https://eu.shop.battle.net/en-us) इंस्टॉल करें। यह आपको Diablo, Starcraft, और World of Warcraft जैसे टाइटल GE-Proton के तहत चलने वाले स्टैंडअलोन इंस्टॉल के रूप में देता है — Steam, Lutris, या Heroic की कोई ज़रूरत नहीं है।
 
  ![gaming-starcraft](images/gaming-starcraft.webp)
 
-## Lutris (Windows games)
+## Lutris (Windows गेम)
 
-Omarchy menu (`Super + Space`) से _Install > Gaming > Lutris_ चुनकर [Lutris](https://lutris.net/) install करें। Lutris EA और Ubisoft Connect जैसे stores से Windows games खेलने का तरीका है जिनके ऊपर अपना installer नहीं है।
+Omarchy मेनू (`Super + Space`) से _Install > Gaming > Lutris_ चुनकर [Lutris](https://lutris.net/) इंस्टॉल करें। Lutris उन EA और Ubisoft Connect जैसे स्टोर्स से Windows गेम खेलने का तरीका है जिनके पास ऊपर अपना इंस्टॉलर नहीं है।
 
-Installation थोड़ा अटपटा है और कई बार ऐसा लगता है जैसे कुछ हो ही नहीं रहा — बस धैर्य रखें, यह background में काम कर रहा है।
+इंस्टॉलेशन थोड़ा अटपटा है और कई बार ऐसा लगता है जैसे कुछ हो ही नहीं रहा है — बस धैर्य रखें, यह पृष्ठभूमि में काम कर रहा है।
 
 ## Heroic Launcher
 
-Omarchy menu (`Super + Space`) से _Install > Gaming > Heroic Launcher_ चुनकर [Heroic Launcher](https://heroicgameslauncher.com/) install करें। Heroic GOG और Amazon Prime Gaming के games के लिए एक open-source launcher है, और यह आपकी Epic Games library भी चला सकता है।
+Omarchy मेनू (`Super + Space`) से _Install > Gaming > Heroic Launcher_ चुनकर [Heroic Launcher](https://heroicgameslauncher.com/) इंस्टॉल करें। Heroic GOG और Amazon Prime Gaming के गेम के लिए एक ओपन-सोर्स लॉन्चर है, और यह आपकी Epic Games लाइब्रेरी भी चला सकता है।
 
-Lutris की तरह ही, games install करते समय यह धीमा और अटपटा महसूस हो सकता है। इसे समय दें।
+Lutris की तरह, गेम इंस्टॉल करते समय यह धीमा और अटपटा महसूस हो सकता है। इसे समय दें।
