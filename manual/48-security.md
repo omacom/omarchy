@@ -34,6 +34,12 @@ Some machines have to start with nobody there to type the disk password: a remot
 
 While it's on, the encryption no longer protects the machine against someone who takes it: the key travels with it. Turn it on only for as long as you need it.
 
+## Bluetooth unlock
+
+The disk password is asked for before Bluetooth normally starts, so a Bluetooth keyboard can't type it. _Setup > Security > Bluetooth Unlock_ fixes that for one paired keyboard: it starts Bluetooth just long enough for that keyboard to type the password. Press a key on it when the password prompt appears to wake it up.
+
+The keyboard's pairing key goes into the boot image sealed to your machine's TPM, so a copy of the image is useless anywhere else. Your disk password and encryption don't change, and a wired keyboard keeps working. It needs a TPM 2.0. If you pair the keyboard again, run _Bluetooth Unlock_ again and pick _Refresh_.
+
 ## Secure Boot
 
 Omarchy offers opt-in UEFI Secure Boot on x86_64 with Omarchy-signed bootloaders and kernels. You do not generate, store, or rotate kernel signing keys on your machine: Omarchy signs the bootloader and kernel centrally, and `omarchy-boot-secure` enrolls Omarchy's public Root CA alongside Microsoft's keys.

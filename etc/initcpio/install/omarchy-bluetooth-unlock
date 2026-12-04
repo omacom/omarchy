@@ -1,0 +1,153 @@
+#!/bin/bash
+# Builds a Bluetooth keyboard into the initramfs, so it can type the disk
+# password. omarchy-setup-security-bluetooth-unlock names the keyboard in
+# /etc/mkinitcpio.conf.d/99-omarchy-bluetooth-unlock.conf and puts this hook
+# before encrypt.
+#
+# The keyboard's bond (its link or long-term key) is the one secret here. It
+# never enters the image in the clear: it is sealed to this machine's TPM with
+# systemd-creds and bound to PCR 7 (the Secure Boot state), so a copy of the
+# image is no use anywhere else. Unsealing it on this machine takes running code
+# before the disk unlocks, which already lets one capture the password itself:
+# the image is unsigned with Secure Boot off and on Omarchy's Type 1 entries.
+#
+# Anything missing leaves the image without Bluetooth rather than failing the
+# build, which would hold up every kernel update; the keyboard then just does
+# not connect at the prompt, as before.
+
+build() {
+  local device=${OMARCHY_BLUETOOTH_UNLOCK_DEVICE:-} root="" stage hci module file
+  local -a files
+  mapfile -t files < <(omarchy_bluetooth_unlock_files)
+  # The tests run as a user against a fixture; an image is built as root.
+  if (( EUID != 0 )); then
+    root=${OMARCHY_BLUETOOTH_UNLOCK_TEST_ROOT:-}
+  fi
+
+  if [[ ! $device =~ ^[0-9A-F]{2}(:[0-9A-F]{2}){5}$ ]]; then
+    warning "omarchy-bluetooth-unlock: no keyboard named; the image carries no Bluetooth"
+    return 0
+  fi
+  for file in "${files[@]}"; do
+    if [[ ! -e $root$file ]]; then
+      warning "omarchy-bluetooth-unlock: $file is missing; the image carries no Bluetooth"
+      return 0
+    fi
+  done
+
+  stage=$(mktemp -d) || return 0
+  if ! omarchy_bluetooth_unlock_seal "$device" "$stage/bond.cred" "$root/var/lib/bluetooth"; then
+    warning "omarchy-bluetooth-unlock: could not seal $device's bond to the TPM; the image carries no Bluetooth"
+    rm -rf "$stage"
+    return 0
+  fi
+  add_file "$stage/bond.cred" /usr/lib/omarchy-bluetooth-unlock/bond.cred 600
+  rm -rf "$stage"
+
+  map add_binary "${files[@]}"
+
+  # The adapter's own driver, and the HID transports a keyboard comes in by:
+  # hidp for Bluetooth Classic, uhid for Low Energy (BlueZ's HoG plugin) and
+  # for Classic under BlueZ's default UserspaceHID.
+  for hci in /sys/class/bluetooth/hci*; do
+    [[ -e $hci/device/driver/module ]] || continue
+    module=$(readlink -f "$hci/device/driver/module")
+    add_module "${module##*/}"
+  done
+  map add_module bluetooth hidp uhid 'hid_generic?'
+  omarchy_bluetooth_unlock_firmware
+
+  # dbus-daemon refuses every connection when it can't look up the caller.
+  # Root alone, written here: the real passwd and group stay out of the image.
+  [[ -e $BUILDROOT/etc/passwd ]] || add_file - /etc/passwd 644 <<<'root:x:0:0:root:/root:/bin/sh'
+  [[ -e $BUILDROOT/etc/group ]] || add_file - /etc/group 644 <<<'root:x:0:root'
+
+  # The bus listens in the image's own root, which goes at switch_root. /run
+  # moves into the real root, whose own D-Bus must find nothing of this there.
+  # Only root can reach it (its directory is 0700), so it lets everything
+  # through; a system bus otherwise lets nothing be received.
+  add_file - /usr/lib/omarchy-bluetooth-unlock/dbus.conf 644 <<'CONF'
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>system</type>
+  <listen>unix:path=/var/lib/omarchy-bluetooth-unlock/bus</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow user="*"/>
+    <allow own="*"/>
+    <allow send_destination="*"/>
+    <allow receive_sender="*"/>
+  </policy>
+</busconfig>
+CONF
+
+  # Nothing pairs at boot: no agent runs, and a device that lost its bond is
+  # not let back in without one.
+  add_file - /usr/lib/omarchy-bluetooth-unlock/main.conf 644 <<'CONF'
+[General]
+AlwaysPairable=false
+JustWorksRepairing=never
+
+[Policy]
+AutoEnable=true
+CONF
+
+  add_runscript
+}
+
+# The programs the image needs, and what systemd-creds dlopens to reach the TPM.
+omarchy_bluetooth_unlock_files() {
+  printf '%s\n' /usr/bin/dbus-daemon /usr/lib/bluetooth/bluetoothd /usr/bin/systemd-creds \
+    /usr/lib/{libcrypto.so.3,libtss2-esys.so.0,libtss2-rc.so.0,libtss2-mu.so.0,libtss2-tcti-device.so.0}
+}
+
+# Seals the keyboard's bond, with what BlueZ needs beside it (the adapter's
+# settings and identity, the keyboard's GATT cache), from BlueZ's state in $3
+# into $2. Only this one device: no other bond, no /etc/shadow.
+omarchy_bluetooth_unlock_seal() {
+  local device=$1 out=$2 state=$3 dir adapter
+  local -a files=()
+
+  for dir in "$state"/*/"$device"; do
+    [[ -f $dir/info ]] || continue
+    adapter=${dir%/*}
+    adapter=${adapter##*/}
+    files+=("$adapter/$device/info")
+    [[ -f $state/$adapter/settings ]] && files+=("$adapter/settings")
+    [[ -f $state/$adapter/identity ]] && files+=("$adapter/identity")
+    [[ -f $state/$adapter/cache/$device ]] && files+=("$adapter/cache/$device")
+  done
+  (( ${#files[@]} )) || return 1
+
+  tar -C "$state" -cf - -- "${files[@]}" |
+    systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs=7 --name=omarchy-bluetooth-unlock - "$out" &&
+    [[ -s $out ]]
+}
+
+# Firmware the adapter loaded this boot. Drivers such as btintel do not list
+# every name they load (newer Intel adapters' ibt-* files among them), so take
+# what the kernel said it loaded; add_module above brings what they do list.
+omarchy_bluetooth_unlock_firmware() {
+  local fw
+  while read -r fw; do
+    fw=${fw%.}
+    # add_firmware fails the build on a name it can't find.
+    if compgen -G "/usr/lib/firmware/$fw?(.*)" >/dev/null; then
+      add_firmware "$fw"
+    else
+      warning "omarchy-bluetooth-unlock: firmware '$fw' is missing"
+    fi
+  done < <(journalctl -q -k -b -o cat 2>/dev/null |
+    grep -E '^Bluetooth: hci[0-9]+:' |
+    grep -oE '(intel|rtl_bt|mediatek|qca|brcm|nxp|ti-connectivity)/[A-Za-z0-9_.-]+' |
+    sort -u)
+}
+
+help() {
+  cat <<HELPEOF
+This hook connects one paired Bluetooth keyboard while the disk password is
+asked for. Its bond is sealed to the TPM. Enable it with
+omarchy-setup-security-bluetooth-unlock; it goes before encrypt.
+HELPEOF
+}
