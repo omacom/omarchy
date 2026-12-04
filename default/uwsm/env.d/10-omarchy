@@ -20,17 +20,6 @@ fi
 export MESA_SHADER_CACHE_MAX_SIZE="${MESA_SHADER_CACHE_MAX_SIZE:-4G}"
 export __GL_SHADER_DISK_CACHE_SIZE="${__GL_SHADER_DISK_CACHE_SIZE:-4294967296}"
 
-# Arch's rocm-core installs /etc/profile.d/rocm.sh (which relies on /etc/profile's
-# append_path helper), so mirror it here for the UWSM graphical session.
-if [ -d /opt/rocm/bin ]; then
-  export ROCM_PATH="${ROCM_PATH:-/opt/rocm}"
-  case ":$PATH:" in
-    *":/opt/rocm/bin:"*) ;;
-    *) PATH="${PATH:+$PATH:}/opt/rocm/bin" ;;
-  esac
-  export PATH
-fi
-
 # aquamarine keeps whatever a display shows rather than set its mode, which is
 # the boot splash's picture only for the first compositor after it
 # (default/splash/hold); after the login screen it is the console. The first

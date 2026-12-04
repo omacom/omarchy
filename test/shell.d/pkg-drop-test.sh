@@ -237,7 +237,7 @@ grep -qx 'hardware/qualcomm/hibernation.sh' <<<"$hw_qcom" || fail "Qualcomm exec
 ! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip Intel leaves"
 pass "run_logged skips non-matching platform leaves while preserving full image enumeration"
 
-# install/hardware/amd/rocm.sh queues ROCm packages only on x86_64 machines with an AMD GPU.
+# install/hardware/amd/rocm.sh queues ROCm GPU tools only on x86_64 machines with an AMD GPU.
 rocm_pci_amd="$test_tmp/pci-amd"
 rocm_pci_nvidia="$test_tmp/pci-nvidia"
 mkdir -p "$rocm_pci_amd/0000:c4:00.0" "$rocm_pci_nvidia/0000:01:00.0"
@@ -252,8 +252,8 @@ rocm_queue="$test_tmp/rocm.queue"
 : >"$rocm_queue"
 OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
   PATH="$hw_x86_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
-[[ $(tr '\n' ' ' <"$rocm_queue") == "rocm-hip-runtime amdsmi " ]] ||
-  fail "amd/rocm.sh queues ROCm runtime and SMI packages on x86_64 AMD GPU" "$(cat "$rocm_queue")"
+[[ $(tr '\n' ' ' <"$rocm_queue") == "rocminfo amdsmi rocm-smi-lib " ]] ||
+  fail "amd/rocm.sh queues ROCm GPU tools on x86_64 AMD GPU" "$(cat "$rocm_queue")"
 
 : >"$rocm_queue"
 OMARCHY_PCI_DEVICES_PATH="$rocm_pci_nvidia" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
@@ -264,7 +264,7 @@ OMARCHY_PCI_DEVICES_PATH="$rocm_pci_nvidia" OMARCHY_PKG_QUEUE_FILE="$rocm_queue"
 OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
   PATH="$hw_n1x_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
 [[ ! -s $rocm_queue ]] || fail "amd/rocm.sh skips aarch64 machines" "$(cat "$rocm_queue")"
-pass "install/hardware/amd/rocm.sh queues ROCm packages only on x86_64 AMD GPUs"
+pass "install/hardware/amd/rocm.sh queues ROCm GPU tools only on x86_64 AMD GPUs"
 
 # install/hardware/network.sh batches systemctl disable and falls back per-unit on error.
 # Copy the script with /etc/systemd/network pointed at test_tmp so host files are never touched.
