@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.system-stats",
+  "name": "System stats",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "CPU and memory usage with live upload and download rates",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Widget.qml" },
+  "barWidget": {
+    "displayName": "System stats",
+    "description": "CPU and memory usage with live upload and download rates",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}
