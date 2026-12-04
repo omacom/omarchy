@@ -51,6 +51,7 @@ If a default doesn't suit you (say you want `Super + Shift + S` for screenshots 
 | `Super + Alt + L`         | Cycle through the layouts in reverse |
 | `Super + F`                 | Go full screen              |
 | `Super + Alt + F`                 | Go full width              |
+| `Super + Alt + V`                 | Go full height (dwindle)              |
 | `Super + Ctrl + F`                 | Go full screen inside window              |
 | `Super + 1…9/0`         | Jump to specific workspace (0 is 10) on the focused monitor |
 | `Super + Tab` | Jump to next workspace on the focused monitor |
