@@ -258,6 +258,19 @@
       ]
     },
     {
+      "path": "docs/agent-harnesses.md",
+      "description": "How a plugin declares a coding-agent harness, and what omarchy-agent, the catalog, the validate command and the shell registry each do with it",
+      "scope": [
+        "bin/omarchy-agent",
+        "bin/omarchy-agent-catalog",
+        "bin/omarchy-agent-launcher",
+        "bin/omarchy-default-agent",
+        "bin/omarchy-plugin-*",
+        "default/agents/harnesses.json",
+        "shell/services/PluginRegistry.qml"
+      ]
+    },
+    {
       "path": "docs/agent-usage-collectors.md",
       "description": "Contract and JSON schema for bin/omarchy-agent-usage-* Python collectors and the agents panel",
       "scope": [
