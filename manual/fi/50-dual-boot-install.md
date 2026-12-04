@@ -1,44 +1,51 @@
-# Kaksoiskäynnistysasennus
+# Kaksoiskäynnistyksen asennus
 
-Voit asentaa Omarchyn yhdelle osiolle Windowsin tai muiden asennusten rinnalle.
+Voit asentaa Omarchyn yksittäiselle osiolle Windowsin tai muiden asennusten rinnalle.
 
-Tässä asennustavassa osio salataan silti oletuksena LUKS-salauksella, joten se ei käytännössä eroa koko levyn asennuksesta. Levyltä pitää vain löytyä vapaata tilaa.
+Tässä asennustavassa osio suojataan silti oletuksena LUKS-salauksella, joten se ei käytännössä eroa koko levyn asennuksesta ja vaatii vain vapaata tilaa levyllä.
 
 ## Tilan tekeminen Windowsissa
 
-Asentaaksesi Omarchyn Windowsin rinnalle kirjoita Käynnistä-valikkoon `disk management` ja valitse vaihtoehto **Create and format hard disk partitions**.
+Asentaaksesi Windowsin rinnalle kirjoita Käynnistä-valikkoon `disk management` ja valitse vaihtoehto **Create and format hard disk partitions**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Etsi oikea osio, napsauta sitä hiiren kakkospainikkeella ja valitse **Shrink Volume**.
+Jos Windows käyttää BitLockeria, [poista se käytöstä](#bitlocker) ensin. Napsauta sitten osiota hiiren oikealla painikkeella ja valitse **Shrink Volume**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
- Syötä määrä, jolla haluat pienentää asemaa. Huomaa, että tästä tulee tulevan Omarchy-asennuksesi koko käynnistysosio mukaan lukien.
+ Syötä määrä, jolla haluat pienentää osiota. Huomaa, että tämä on tulevan Omarchy-asennuksesi koko käynnistysosio mukaan lukien.
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Kun olet valmis, sinun pitäisi nähdä jotain tämänkaltaista. Tässä esimerkissä Omarchy asennetaan 50GB:n osioon.
+Kun olet valmis, sinun pitäisi nähdä jotakin tämänkaltaista, jossa 50GB:n osio on tässä esimerkissä paikka, johon asennamme Omarchyn.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## Omarchyn asentaminen
 
-Omarchyn asennusprosessi on käytännössä samanlainen kuin normaalisti. Kun olet valinnut levysi, saat vaihtoehdon **Free space install**. Valitse se, jotta et tyhjennä koko levyä.
+Omarchyn asennusprosessi on käytännössä sama kuin normaalisti. Kun olet valinnut levysi, saat vaihtoehdon **Free space install**. Valitse kyseinen vaihtoehto, jotta koko levyä ei pyyhitä.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Vahvista, että kaikki näyttää hyvältä, ja odota asennuksen valmistumista normaalisti. Tässä kohtaa voit myös valita salaamattoman asennuksen (ei suositella), aivan kuten koko levyn asennuksessa.
+Vahvista, että kaikki näyttää hyvältä, ja odota asennuksen valmistumista normaalisti.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Muiden asennusten lisääminen käynnistyslataimeen
+## Käyttöjärjestelmän valitseminen käynnistyksessä
 
-Kun Omarchy-asennuksesi on valmis, huomaat, että Limine-käynnistyslatain on nyt oletuksena. Siihen voit lisätä myös vaihtoehtoja muille asennuksillesi, kuten Windowsille.
+Suorita `omarchy-boot-backend` nähdäksesi, mikä käynnistysvalikko sinulla on:
 
-Lisää muita käyttöjärjestelmiä suorittamalla `limine-scan` ja lisäämällä haluamasi merkinnät Limine-määritykseesi ohjeiden mukaisesti. Käynnistysvalikko pysyy oletuksena piilossa ja käynnistää Omarchyn yhden sekunnin kuluttua. Valitse Windows tai muu merkintä painamalla mitä tahansa näppäintä heti, kun Limine käynnistyy. Kun valikko tulee näkyviin, valitse merkintä nuolinäppäimillä ja paina Enter. Jos Omarchy käynnistyy ennen kuin ehdit painaa näppäintä, käynnistä kone uudelleen ja yritä uudelleen. Jos otit käyttöön asetuksen _Setup > Direct Boot_, laiteohjelmisto ohittaa Limine kokonaan. Valitse silloin Limine BIOS-käynnistysvalikosta tai poista merkintä suorittamalla _Setup > Direct Boot_ uudelleen.
+- **`systemd-boot`:** Windows näkyy valikossa itsestään. Jos valikko ei tule näkyviin, pidä `Space` pohjassa tietokoneen käynnistyessä. Jos Windowsia ei ole listattu, valitse sen sijaan Windows Boot Manager tietokoneesi omasta käynnistysvalikosta.
+- **`limine`:** Suorita `limine-scan` lisätäksesi Windowsin valikkoon. Paina mitä tahansa näppäintä heti, kun Limine käynnistyy, avataksesi valikon.
 
-## Bitlocker
+## BitLocker
 
-On tärkeää huomata, että tämä asennustapa ei ole yhteensopiva Bitlockerin kanssa, koska Bitlocker salaa koko levyn, ei vain osiota. Jos saat virheilmoituksen, jonka mukaan Bitlocker on käytössä, käynnistä Windows, siirry kohtaan **Settings -> Privacy & Security -> Device encryption** ja kytke Bitlocker pois käytöstä. Levyn salauksen purkaminen voi kestää jonkin aikaa.
+Asennusohjelma pysähtyy, jos levy käyttää yhä BitLockeria. Poista Windowsissa BitLocker käytöstä jokaiselta kyseisen levyn asemalta kohdassa **Control Panel > BitLocker Drive Encryption** tai poista käytöstä **Settings > Privacy & security > Device encryption**. Odota, kunnes salauksen purkaminen on valmis, ennen kuin pienennät osiota. BitLockerin keskeyttäminen ei riitä.
 
  ![dual-boot-7](images/dual-boot-7.webp)
+
+Jos otat BitLockerin myöhemmin takaisin käyttöön, [keskeytä se](48-security.md#windows-and-bitlocker) ennen Secure Bootin käyttöönottoa.
+
+## Windowsin uudelleenasentaminen
+
+Jos tämä tietokone toimitettiin Windowsin kanssa, sen tuoteavain on tallennettu laiteohjelmistoon. Suorita `omarchy windows key` tulostaaksesi sen, jotta voit aktivoida Windowsin uudelleen, jos koskaan asennat sen uudelleen tähän koneeseen.

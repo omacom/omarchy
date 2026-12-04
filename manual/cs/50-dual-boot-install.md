@@ -1,16 +1,16 @@
-# Instalace Dual Boot
+# Instalace v dual bootu
 
 Omarchy můžete nainstalovat na jeden oddíl vedle Windows nebo jiných instalací.
 
-Tento způsob instalace i tak ve výchozím nastavení zahrnuje šifrování oddílu pomocí LUKS, takže se v podstatě nijak neliší od instalace na celý disk a jednoduše jen vyžaduje, aby bylo na disku k dispozici volné místo.
+Tato metoda instalace ve výchozím nastavení stále zahrnuje šifrování oddílu pomocí LUKS, takže se v praxi nijak neliší od instalace na celý disk a jednoduše vyžaduje, aby bylo na disku k dispozici volné místo.
 
 ## Uvolnění místa ve Windows
 
-Pokud chcete instalovat vedle Windows, zadejte do nabídky Start `disk management` a vyberte možnost **Create and format hard disk partitions**.
+Chcete-li provést instalaci vedle Windows, zadejte do nabídky Start `disk management` a vyberte možnost **Vytvořit a formátovat oddíly na pevném disku**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Najděte příslušný oddíl, klikněte na něj pravým tlačítkem a zvolte **Shrink Volume**.
+Pokud Windows používají BitLocker, nejprve ho [vypněte](#bitlocker). Poté klikněte na oddíl pravým tlačítkem a zvolte **Zmenšit svazek**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
@@ -18,27 +18,34 @@ Najděte příslušný oddíl, klikněte na něj pravým tlačítkem a zvolte **
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Až budete hotovi, měli byste vidět něco takového, kde část o velikosti 50 GB je v tomto příkladu místem, kam nainstalujeme Omarchy.
+Po dokončení byste měli vidět něco podobného, kde 50GB část je v tomto příkladu místo, kam nainstalujeme Omarchy.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## Instalace Omarchy
 
-Proces instalace Omarchy je v podstatě stejný jako obvykle. Po výběru disku dostanete možnost **Free space install**. Tuto možnost vyberte, abyste zabránili vymazání celého disku.
+Proces instalace Omarchy je v praxi stejný jako obvykle. Po výběru disku dostanete možnost **Instalace do volného místa**. Vyberte tuto možnost, abyste zabránili vymazání celého disku.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Zkontrolujte, že vše vypadá dobře, a stejně jako obvykle počkejte na dokončení instalace. Zde se také můžete rozhodnout pro instalaci bez šifrování (nedoporučuje se), stejně jako při instalaci na celý disk.
+Zkontrolujte, zda vše vypadá dobře, a počkejte, až instalace jako obvykle skončí.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Přidání dalších instalací do bootloaderu
+## Výběr operačního systému při spouštění
 
-Po dokončení instalace Omarchy si všimnete, že je nyní výchozím bootloaderem Limine. Pomocí něj můžete do Limine přidat také možnosti pro své další instalace, například Windows.
+Spuštěním `omarchy-boot-backend` zjistíte, jakou spouštěcí nabídku máte:
 
-Chcete-li přidat další operační systémy, spusťte `limine-scan` a podle pokynů přidejte požadované položky do konfigurace Limine. Nabídka při spouštění zůstává ve výchozím nastavení skrytá a Omarchy se spustí po jedné sekundě. Chcete-li zvolit Windows nebo jinou položku, stiskněte libovolnou klávesu, jakmile se Limine spustí; po zobrazení nabídky vyberte položku pomocí kláves se šipkami a stiskněte Enter. Pokud se Omarchy spustí dříve, než stihnete klávesu stisknout, restartujte počítač a zkuste to znovu. Pokud jste zapnuli _Setup > Direct Boot_, firmware Limine zcela přeskočí, takže vyberte Limine z nabídky spouštění BIOSu, nebo znovu spusťte _Setup > Direct Boot_ a položku odeberte.
+- **`systemd-boot`:** Windows se v nabídce zobrazí samy od sebe. Pokud se nabídka nezobrazí, podržte během spouštění počítače `Space`. Pokud Windows nejsou v seznamu, vyberte místo toho Windows Boot Manager z vlastní spouštěcí nabídky počítače.
+- **`limine`:** Spuštěním `limine-scan` přidáte Windows do nabídky. Nabídku otevřete stisknutím libovolné klávesy hned, jakmile se Limine spustí.
 
-## Bitlocker
+## BitLocker
 
-Je důležité upozornit, že tento způsob instalace není kompatibilní s Bitlockerem, protože ten šifruje celý disk, nejen oddíl. Pokud narazíte na chybu oznamující, že je Bitlocker povolený, spusťte Windows, přejděte do **Settings -> Privacy & Security -> Device encryption** a Bitlocker vypněte. Dešifrování disku může chvíli trvat.
+Instalační program se zastaví, pokud disk stále používá BitLocker. Ve Windows vypněte BitLocker pro každou jednotku na daném disku v **Ovládací panely > Šifrování jednotek BitLocker** nebo vypněte **Nastavení > Soukromí a zabezpečení > Šifrování zařízení**. Než svazek zmenšíte, počkejte, dokud se dešifrování nedokončí. Pozastavení BitLockeru nestačí.
 
  ![dual-boot-7](images/dual-boot-7.webp)
+
+Pokud BitLocker později znovu zapnete, před nastavením Secure Boot ho [pozastavte](48-security.md#windows-and-bitlocker).
+
+## Přeinstalace Windows
+
+Pokud byl tento počítač dodán s Windows, je jeho produktový klíč uložen ve firmwaru. Spuštěním `omarchy windows key` ho vypíšete, abyste mohli Windows znovu aktivovat, pokud je na tomto počítači někdy přeinstalujete.

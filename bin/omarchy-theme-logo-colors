@@ -1,0 +1,57 @@
+#!/usr/bin/python3 -I
+
+# omarchy:summary=Print the themed Omarchy logo's color for each of its 15 rows
+# omarchy:args=<accent>
+# omarchy:hidden=true
+
+# The Omarchy logo is a 15x15 pixel grid shaded from the accent in five
+# horizontal bands, light at the top to dark at the bottom. This prints one
+# #rrggbb per grid row, top to bottom, for the shutdown icon
+# (omarchy-theme-set-splash-icon) and Tiny's background (omarchy-theme-set-tiny).
+# The login screen's Logo.qml draws the same bands from the same curve.
+
+import colorsys
+import re
+import sys
+
+BAND_FOR_ROW = (0, 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 4)
+
+
+def shade_bands(accent_hex: str) -> list[str]:
+  r = int(accent_hex[0:2], 16) / 255.0
+  g = int(accent_hex[2:4], 16) / 255.0
+  b = int(accent_hex[4:6], 16) / 255.0
+  h, l, s = colorsys.rgb_to_hls(r, g, b)
+
+  # Clamp the midpoint lightness and floor the shadow bands so very dark or very
+  # light accents keep all five steps crisp and legible against black.
+  mid = max(0.45, min(0.72, l))
+  lightnesses = (
+      min(0.92, mid + (1.0 - mid) * 0.62),
+      min(0.84, mid + (1.0 - mid) * 0.30),
+      mid,
+      max(0.28, mid * 0.66),
+      max(0.18, mid * 0.38),
+  )
+  saturations = (s, s, s, s * 0.65, s * 0.50)
+
+  bands = []
+  for li, si in zip(lightnesses, saturations):
+    rr, gg, bb = colorsys.hls_to_rgb(h, li, si)
+    bands.append(f"#{round(rr * 255):02x}{round(gg * 255):02x}{round(bb * 255):02x}")
+  return bands
+
+
+def main() -> int:
+  accent_hex = sys.argv[1].lstrip("#").lower() if len(sys.argv) == 2 else ""
+  if not re.fullmatch(r"[0-9a-f]{6}", accent_hex):
+    print("Usage: omarchy-theme-logo-colors <accent as six hex digits>", file=sys.stderr)
+    return 1
+
+  bands = shade_bands(accent_hex)
+  print("\n".join(bands[band] for band in BAND_FOR_ROW))
+  return 0
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())
