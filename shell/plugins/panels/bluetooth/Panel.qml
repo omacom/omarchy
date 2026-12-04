@@ -87,13 +87,14 @@ Panel {
   // Visuals always come from CursorSurface (hasCursor / current),
   // never from containsMouse. Mouse hover updates root cursor state too,
   // guaranteeing one highlight on screen.
-  property string focusSection: "connected"
-  property int selectedIndex: 0
+  // The key follows the selected device; section and index are its last
+  // position and let navigation fall back to a nearby row if it disappears.
+  property var cursor: ({ key: "", section: "header", index: 0 })
+  readonly property string focusSection: cursor.section
+  readonly property int selectedIndex: cursor.index
+  readonly property string focusedDeviceKey: cursor.key
   property bool actionFocused: false
   property bool cursorActive: false
-
-  // Keep the selected address or discovery group when the rows reorder.
-  property string focusedDeviceKey: ""
   property var expandedDiscoveryGroups: ({})
   readonly property var discoveredRows: Model.discoveryRows(discoveredDevices, expandedDiscoveryGroups, focusedDeviceKey)
 
@@ -111,17 +112,7 @@ Panel {
     : "transparent"
 
   function sectionCount(section) {
-    if (section === "connected") return connectedDevices.length
-    if (section === "known") return knownDevices.length
-    if (section === "discovered") return discoveredRows.length
-    return 0
-  }
-
-  function sectionVisible(section) {
-    if (section === "connected") return connectedDevices.length > 0
-    if (section === "known") return knownDevices.length > 0
-    if (section === "discovered") return adapter && adapter.discovering && discoveredDevices.length > 0
-    return false
+    return devicesForSection(section).length
   }
 
   readonly property var visibleSections: {
@@ -140,7 +131,7 @@ Panel {
     var rows = []
     for (var k = 0; k < knownDevices.length; k++)
       rows.push({ dev: Model.deviceRow(knownDevices[k]), section: "known", indexInSection: k })
-    if (sectionVisible("discovered"))
+    if (adapter && adapter.discovering)
       for (var d = 0; d < discoveredRows.length; d++)
         rows.push({ dev: discoveredRows[d], section: "discovered", indexInSection: d })
     return rows
@@ -152,6 +143,12 @@ Panel {
     var rows = []
     for (var i = 0; i < connectedDevices.length; i++)
       rows.push(Model.deviceRow(connectedDevices[i]))
+    return rows
+  }
+
+  readonly property var scrollRowsByKey: {
+    var rows = new Map()
+    for (var i = 0; i < scrollRows.length; i++) rows.set(Model.rowKey(scrollRows[i].dev), scrollRows[i])
     return rows
   }
 
@@ -334,9 +331,9 @@ Panel {
   }
 
   function selectCursor(section, index, action) {
-    focusedDeviceKey = Model.rowKey(deviceAt(section, index))
-    focusSection = section
-    selectedIndex = index
+    var key = Model.rowKey(deviceAt(section, index))
+    if (key !== focusedDeviceKey || section !== focusSection || index !== selectedIndex)
+      cursor = { key: key, section: section, index: index }
     actionFocused = action
   }
 
@@ -454,9 +451,7 @@ Panel {
       var list = devicesForSection(section)
       for (var i = 0; i < list.length; i++) {
         if (Model.rowKey(list[i]) === focusedDeviceKey) {
-          focusSection = section
-          selectedIndex = i
-          if (section === "discovered") actionFocused = false
+          selectCursor(section, i, section !== "discovered" && actionFocused)
           return
         }
       }
@@ -806,22 +801,18 @@ Panel {
 
           function refreshRows() {
             var rows = root.scrollRows
-            var keys = new Set(rows.map(function (row) { return Model.rowKey(row.dev) }))
+            var rowsByKey = root.scrollRowsByKey
             for (var i = scrollModel.count - 1; i >= 0; i--) {
-              if (!keys.has(scrollModel.get(i).deviceKey)) scrollModel.remove(i)
+              if (!rowsByKey.has(scrollModel.get(i).deviceKey)) scrollModel.remove(i)
             }
             for (var index = 0; index < rows.length; index++) {
-              var row = rows[index]
-              var key = Model.rowKey(row.dev)
-              var payload = JSON.stringify(row)
+              var key = Model.rowKey(rows[index].dev)
               var existing = index
               while (existing < scrollModel.count && scrollModel.get(existing).deviceKey !== key) existing++
-              if (existing === scrollModel.count) {
-                scrollModel.insert(index, { deviceKey: key, payload: payload })
-              } else {
-                if (existing !== index) scrollModel.move(existing, index, 1)
-                if (scrollModel.get(index).payload !== payload) scrollModel.setProperty(index, "payload", payload)
-              }
+              if (existing === scrollModel.count)
+                scrollModel.insert(index, { deviceKey: key })
+              else if (existing !== index)
+                scrollModel.move(existing, index, 1)
             }
             Qt.callLater(keepCurrentVisible)
           }
@@ -829,13 +820,13 @@ Panel {
           Component.onCompleted: refreshRows()
           Connections {
             target: root
-            function onScrollRowsChanged() { deviceListView.refreshRows() }
+            function onScrollRowsByKeyChanged() { deviceListView.refreshRows() }
           }
 
           delegate: Item {
-            required property string payload
+            required property string deviceKey
             required property int index
-            readonly property var rowData: JSON.parse(payload)
+            readonly property var rowData: root.scrollRowsByKey.get(deviceKey)
             readonly property string sectionTitle: root.scrollSectionTitle(index)
 
             width: ListView.view.width
@@ -862,10 +853,10 @@ Panel {
 
               DeviceRow {
                 width: parent.width
-                dev: rowData.dev
-                rowIndex: rowData.indexInSection
-                sectionName: rowData.section
-                isDiscovered: rowData.section === "discovered"
+                dev: rowData ? rowData.dev : null
+                rowIndex: rowData ? rowData.indexInSection : -1
+                sectionName: rowData ? rowData.section : ""
+                isDiscovered: sectionName === "discovered"
               }
             }
           }
@@ -932,7 +923,7 @@ Panel {
 
     readonly property color statusColor: {
       if (isConnected) return root.bar.foreground
-      if (action !== "" || devState === 3 || dev.pairing === true) return root.bar.foreground
+      if (action !== "" || devState === 3 || (dev && dev.pairing)) return root.bar.foreground
       return Qt.darker(root.bar.foreground, 1.5)
     }
 
