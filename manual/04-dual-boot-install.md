@@ -42,7 +42,7 @@ When you're finished, you should see something like this, where the 50GB section
 
 ## Installing Omarchy
 
-Boot the Omarchy USB stick and go through the installer as in [Getting Started](02-getting-started.md). The only difference comes after you select your disk: you're given the option of **Free space install**. Select it to keep the installer from wiping the full disk.
+Boot the Omarchy USB stick and go through the installer as in [Installing Omarchy](02-getting-started.md). The only difference comes after you select your disk: you're given the option of **Free space install**. Select it to keep the installer from wiping the full disk.
 
 ![The installer with "Free space install (alongside existing data)" selected](images/dual-boot-5.webp)
 

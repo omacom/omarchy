@@ -57,7 +57,7 @@ Snapshots protect the system, not your work. They don't include your home direct
 The things worth keeping are all in your home directory: your documents, pictures, and projects, your settings in `~/.config`, and your keys in `~/.ssh`. Three easy ways to keep a second copy:
 
 - **Sync to the cloud.** Install Dropbox with _Install > Service > Dropbox_ and keep your documents in its folder. See [commercial apps and services](22-commercial-apps-services.md).
-- **Copy to an external drive.** Plug one in, and it mounts by itself under `/run/media/`. Then `rsync -a --delete ~/ /run/media/$USER/Backup/home/` makes the drive match your home directory, and running it again only copies what changed. Leave off `--delete` if files you remove from the laptop should stay on the drive.
+- **Copy to an external drive.** Plug it in and check where it appears in Files. If it mounts at `/run/media/$USER/Backup`, run `rsync -a ~/ "/run/media/$USER/Backup/home/"`. Later runs copy changed files and keep files you've deleted from the laptop. Use an encrypted drive if you're copying sensitive files such as SSH keys.
 - **Copy to another machine.** The same `rsync` works over SSH: `rsync -a ~/Work/ nas:Work/`. For a folder you want mirrored continuously as you work, see `rsw` in [shell functions](28-shell-functions.md).
 
 Code is safest pushed to a git remote. For which settings files are yours to keep, see [dotfiles](44-dotfiles.md).

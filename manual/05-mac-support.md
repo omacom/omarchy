@@ -72,7 +72,7 @@ On an Intel Mac, Omarchy has to be the **only** OS installed. During the install
 
 ### Installing on an Intel Mac
 
-Read [Getting Started](02-getting-started.md) first and have your USB stick with the x86 ISO ready. Then there are two Mac-specific parts: letting the Mac boot from USB, and starting from the stick.
+Read [Installing Omarchy](02-getting-started.md) first and have your USB stick with the x86 ISO ready. Then there are two Mac-specific parts: letting the Mac boot from USB, and starting from the stick.
 
 #### 1. Disable Secure Boot
 

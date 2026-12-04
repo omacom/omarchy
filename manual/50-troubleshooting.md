@@ -2,17 +2,17 @@
 
 This chapter is for when something is broken. Find your symptom below. For "how do I..." questions, see [the FAQ](51-faq.md).
 
-If your problem isn't here, run `omarchy debug` in a terminal and share the output in #omarchy-help on the [Discord](https://omarchy.org/discord).
+If your problem isn't here, run `omarchy debug --no-sudo --print` in a terminal and share the output in #omarchy-help on the [Discord](https://omarchy.org/discord).
 
 ## Installing and starting up
 
 ### The USB stick won't boot
 
-Turn off **Secure Boot** in your UEFI settings (the firmware setup screen, also called the BIOS) before booting the stick, but leave **TPM 2.0** on. The installer can't start with Secure Boot on. You [set Secure Boot up](49-security.md#secure-boot) again once Omarchy is installed. See [Getting Started](02-getting-started.md).
+Turn off **Secure Boot** in your UEFI settings (the firmware setup screen, also called the BIOS) before booting the stick, but leave **TPM 2.0** on. The installer can't start with Secure Boot on. You [set Secure Boot up](49-security.md#secure-boot) again once Omarchy is installed. See [Installing Omarchy](02-getting-started.md).
 
 ### I can't type the disk password at startup
 
-You're probably on a Bluetooth keyboard. The disk password can't be entered from one at startup, just like you can't use a Bluetooth keyboard to enter the BIOS on a PC. Use a keyboard with a cable or a 2.4GHz dongle. See [Getting Started](02-getting-started.md).
+You're probably on a Bluetooth keyboard. The disk password can't be entered from one at startup, just like you can't use a Bluetooth keyboard to enter the BIOS on a PC. Use a keyboard with a cable or a 2.4GHz dongle. See [Installing Omarchy](02-getting-started.md).
 
 ### Windows is gone from the boot menu
 
@@ -30,7 +30,7 @@ See the [Secure Boot troubleshooting table](49-security.md#troubleshooting).
 
 ### An update broke my system
 
-Roll back to the snapshot taken just before the update: see [system snapshots](48-system-snapshots.md). If that doesn't fix it, run `omarchy debug` and share the output in #omarchy-help on the [Discord](https://omarchy.org/discord). As a last resort, `omarchy reinstall` puts back every default package and config, and overwrites your own config changes. See [resetting to the defaults](44-dotfiles.md#resetting-to-the-defaults).
+Roll back to the snapshot taken just before the update: see [system snapshots](48-system-snapshots.md). If that doesn't fix it, run `omarchy debug --no-sudo --print` and share the output in #omarchy-help on the [Discord](https://omarchy.org/discord). As a last resort, `omarchy reinstall` puts back every default package and config, and overwrites your own config changes. See [resetting to the defaults](44-dotfiles.md#resetting-to-the-defaults).
 
 ## Logging in
 
@@ -38,7 +38,7 @@ Roll back to the snapshot taken just before the update: see [system snapshots](4
 
 You probably typed it wrong ten times and got locked out. The lockout clears on its own after two minutes.
 
-If you can't wait, and this is happening on the lock screen, press `Ctrl + Alt + F2` to get a text-only login screen where you can log in as root, then run `faillock --reset --user [your-username]`. That resets the lockout, and you're good to go.
+If you have another administrator account, press `Ctrl + Alt + F2` to sign in to it at a text console and run `sudo faillock --reset --user <your-username>`. Otherwise, wait for the lockout to clear before trying again.
 
 ### My password is accepted, but I return to the login screen
 

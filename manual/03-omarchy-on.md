@@ -1,6 +1,6 @@
 # Supported Hardware & Virtual Machines
 
-On a PC with an Intel or AMD processor, you install Omarchy with the x86 ISO as described in [Getting Started](02-getting-started.md). This chapter covers everything else: the ARM machines and Macs Omarchy supports, how to try it in a virtual machine, and the community projects that take it further.
+On a PC with an Intel or AMD processor, you install Omarchy with the x86 ISO as described in [Installing Omarchy](02-getting-started.md). This chapter covers everything else: the ARM machines and Macs Omarchy supports, how to try it in a virtual machine, and the community projects that take it further.
 
 ## Supported machines
 
@@ -15,7 +15,7 @@ On a PC with an Intel or AMD processor, you install Omarchy with the x86 ISO as 
 
 ### NVIDIA RTX Spark laptops
 
-The ASUS ProArt P14 and the Dell XPS 16 Creator Edition are fully supported. Install with the ARM ISO, as in [Getting Started](02-getting-started.md).
+The ASUS ProArt P14 and the Dell XPS 16 Creator Edition are fully supported. Install with the ARM ISO, as in [Installing Omarchy](02-getting-started.md).
 
 Update the laptop's firmware first: on pre-release firmware the NVIDIA GPU can't start, and the desktop is drawn by the processor instead.
 
@@ -49,7 +49,7 @@ A virtual machine (VM) lets you try Omarchy inside the operating system you alre
 | VirtualBox | [You can run Omarchy inside that too](https://github.com/omacom/omarchy/discussions/176), but performance probably won't be great |
 | VMware Workstation on Windows 11 | [Omarchy has been set up inside of that as well](https://github.com/omacom/omarchy/discussions/572) |
 
-You can also try Omarchy on a real PC without installing it: press `Space` on the installer's welcome screen, as described in [Getting Started](02-getting-started.md).
+You can also try Omarchy on a real PC without installing it: press `Space` on the installer's welcome screen, as described in [Installing Omarchy](02-getting-started.md).
 
 ## Community projects
 

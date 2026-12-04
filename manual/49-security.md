@@ -2,7 +2,7 @@
 
 Omarchy takes security extremely seriously. This is meant to be an operating system that you can use to do _Real Work_ in the _Real World_, where losing a laptop can't lead to a security emergency. Out of the box, with nothing for you to set up:
 
-- **Your disk is always encrypted.** If your computer is lost or stolen, nobody can read the data without your password. Omarchy uses LUKS, the standard Linux disk encryption.
+- **The current Omarchy ISO encrypts your system and files.** It uses LUKS, the standard Linux disk encryption. Your disk password protects your files if your computer is lost or stolen. Older installs may have been set up without encryption.
 - **The firewall is on.** All incoming traffic is blocked except the little a home network needs. See [the firewall](#the-firewall).
 - **Security fixes arrive quickly.** Arch, the distribution Omarchy is built on, is a rolling distribution, so a fix for any vulnerability is available as soon as it's packaged. Run `omarchy update` and you have it.
 - **Your software comes from a short list of sources.** See [where your software comes from](#where-your-software-comes-from).
@@ -77,7 +77,7 @@ That wipes every user account and everything in `/home`, throws away all the pac
 Three things to know first:
 
 - It works by restoring the baseline [snapshot](48-system-snapshots.md) the installer takes, so it's only available on machines installed from the Omarchy ISO.
-- On a drive installed without encryption, as older installers allowed, a reset is deletion rather than a secure erase, so if the data was sensitive, do a fresh install instead.
+- On an unencrypted drive, factory reset deletes your files. If the data was sensitive, use the drive manufacturer's secure erase procedure before reinstalling and handing the machine over.
 - If you turned on Secure Boot, [turn it off](#turn-off-secure-boot) before the reset. A machine that was moved to systemd-boot for Secure Boot goes back to its original bootloader, so its next owner sets Secure Boot up from the start.
 
 ## Signing Keys

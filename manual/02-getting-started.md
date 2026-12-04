@@ -1,6 +1,8 @@
 # Installing Omarchy
 
-Omarchy installs from a USB stick, in under a minute on the fastest modern machines and no more than 5 minutes even on an older computer. The installation is always fully encrypted, and a full-disk install wipes the selected drive, so be sure to take a backup before using an existing one!
+On an Apple Silicon Mac, you install from macOS instead, with no ISO or USB stick. See [Omarchy for Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
+
+On other supported machines, Omarchy installs from a USB stick in under a minute on the fastest modern machines and no more than 5 minutes even on an older computer. The installation is always fully encrypted, and a full-disk install wipes the selected drive, so be sure to take a backup before using an existing one!
 
 1. [Download the Omarchy ISO](https://omarchy.org/) for your machine (see [which ISO](#which-iso) below).
 2. Put it on a USB stick. Use [Rufus](https://rufus.ie/) on Windows, [balenaEtcher](https://etcher.balena.io/) on Mac, or [caligula](https://github.com/ifd3f/caligula) on Linux.
@@ -27,8 +29,6 @@ There are three ISOs, so pick the one for your machine:
 - **Snapdragon** for laptops with a Qualcomm Snapdragon processor.
 
 In mainland China, download the China edition's ISOs from [omarchy.cn](https://omarchy.cn/) instead.
-
-On an Apple Silicon Mac, you install from macOS instead, with no ISO or USB stick. See [Omarchy for Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
 
 ### Full disk or dual boot
 

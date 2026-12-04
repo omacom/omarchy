@@ -25,25 +25,19 @@ If you actually need the password itself, `omarchy network password <interface>`
 
 ## Work and university Wi-Fi
 
-Networks that ask for a username as well as a password (WPA-Enterprise, like eduroam or most office networks) connect from the same network panel (`Super + Ctrl + N`). Pick the network, fill in _Identity (user@domain)_ and _Passphrase_, and connect.
+For eduroam or work Wi-Fi, follow your institution's Linux setup instructions. Use the connection profile it provides, or configure the authentication method, trusted certificate, and server name it specifies in NetworkManager.
 
-From the terminal it's:
-
-```
-omarchy network wifi connect "eduroam" --identity you@university.edu
-```
-
-That sets up the common PEAP/MSCHAPv2 kind. A network that needs a certificate or another method has to be set up with `nmtui` or `nmcli` instead.
+The Omarchy network panel and its Wi-Fi command can create a PEAP/MSCHAPv2 profile from a username and passphrase. Both leave the server certificate settings blank.
 
 ## Hidden networks
 
 A network that doesn't broadcast its name won't be in the list, so you join it by name from the terminal:
 
 ```
-omarchy network wifi connect "Basement" --hidden --password-stdin
+nmcli --ask device wifi connect "Basement" hidden yes
 ```
 
-Type the password and press `Enter` (it shows as you type). The network is remembered like any other network from then on.
+If prompted, enter the Wi-Fi password. NetworkManager saves the connection for next time.
 
 ## A static IP on Ethernet
 
@@ -53,7 +47,7 @@ Ethernet gets its address automatically. If you need a fixed one, say for a serv
 omarchy network ethernet static 192.168.1.50/24 --gateway 192.168.1.1 --dns 1.1.1.1
 ```
 
-`omarchy network ethernet dhcp` goes back to automatic, and `omarchy network ethernet status` shows the link speed and the address you ended up with.
+`omarchy network ethernet dhcp` restores automatic addressing, and `omarchy network ethernet status` shows the link speed and current address. If you set DNS with `--dns`, the wired profile keeps that setting. To restore automatic DNS across the system, choose _Setup > Network > DNS > DHCP_.
 
 ## Networking from the terminal
 
@@ -131,7 +125,7 @@ nmcli connection up work
 nmcli connection down work
 ```
 
-The connection is named after the file.
+The connection is named after the file. NetworkManager can start the imported tunnel automatically. For a connection you want to start by hand, run `nmcli connection modify work connection.autoconnect no`. Keep the original configuration file private because it contains your private key.
 
 **OpenVPN** needs NetworkManager's plugin first, which isn't preinstalled:
 

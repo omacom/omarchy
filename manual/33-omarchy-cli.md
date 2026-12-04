@@ -66,4 +66,4 @@ The Omarchy menu is scriptable as well, which is handy for your own hotkeys. `om
 
 ### Diagnostics
 
-When something is wrong and you're asked for debugging information, run `omarchy-debug --no-sudo --print` directly. It prints diagnostics and writes `/tmp/omarchy-debug.log` without prompting for sudo. Use that hyphenated form, since `omarchy debug` can fail with "Unknown Omarchy command" on package installs. See [troubleshooting](50-troubleshooting.md) for more.
+Run `omarchy debug --no-sudo --print` to print diagnostics and write `/tmp/omarchy-debug.log` without a sudo prompt. See [troubleshooting](50-troubleshooting.md) for more.
