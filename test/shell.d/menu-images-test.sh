@@ -6,6 +6,9 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_command flock
 require_command setsid
+require_command magick
+require_command vips
+require_command vipsthumbnail
 
 tmp=$(mktemp -d)
 lazy_groups=()
@@ -85,7 +88,7 @@ for image in "$images"/*; do
 done
 printf 'partial' >"$stale_tmp"
 
-cache_key=$(printf '%s' "$images" | md5sum | cut -d ' ' -f 1)
+cache_key=$(printf 'srgb\n%s' "$images" | md5sum | cut -d ' ' -f 1)
 printf '%s\t%s' "$images/one.png" "$cache_dir/missing.jpg" >"$cache_dir/$cache_key.rows"
 printf 'v2\n%s:%s\n' "$images" "$(stat -Lc '%Y' "$images")" >"$cache_dir/$cache_key.signature"
 printf 'v1\n%s:%s\n' "$images" "$(stat -Lc '%Y' "$images")" >"$cache_dir/$cache_key.fast-signature"
@@ -97,7 +100,7 @@ PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   fail "image menu recovers thumbnails from stranded locks"
 (( $(awk 'END { print NR }' "$cache_dir/$cache_key.rows") == 3 )) ||
   fail "image menu rebuilds every row after cache invalidation"
-[[ $(head -n 1 "$cache_dir/$cache_key.signature") == "v5" ]] ||
+[[ $(head -n 1 "$cache_dir/$cache_key.signature") == "v4" ]] ||
   fail "image menu invalidates stale row caches"
 [[ ! -e $stale_tmp ]] ||
   fail "image menu clears partial thumbnails left by killed generators"
@@ -205,6 +208,23 @@ vips icc_transform "$tmp/srgb.png" "$tagged" p3 --input-profile srgb
 signature=$(stat -Lc '%s:%Y' "$tagged")
 hash=$(printf '%s\t%s' "$tagged" "$signature" | md5sum | cut -d ' ' -f 1)
 magick "$tagged" -strip "$color_thumbnail_dir/$hash.jpg"
+
+legacy_key=$(printf '%s' "$color_images" | md5sum | cut -d ' ' -f 1)
+exec {legacy_pool_lock}>"$color_thumbnail_dir/$legacy_key.rows.thumbnails.lock"
+flock "$legacy_pool_lock"
+setsid env XDG_CACHE_HOME="$color_cache" timeout --foreground 10 \
+  "$ROOT/bin/omarchy-menu-images" --lazy-thumbnails --print-rows "$color_images" \
+  {legacy_pool_lock}>&- >"$tmp/color-lazy-rows" &
+color_group=$!
+lazy_groups+=("$color_group")
+wait "$color_group" || fail "image menu opens while a legacy thumbnail pool is active"
+for attempt in {1..50}; do
+  [[ -s $color_thumbnail_dir/$hash-srgb.jpg ]] && break
+  sleep 0.1
+done
+exec {legacy_pool_lock}>&-
+[[ -s $color_thumbnail_dir/$hash-srgb.jpg ]] ||
+  fail "the legacy thumbnail pool does not hold back color-managed jobs"
 
 rows=$(XDG_CACHE_HOME="$color_cache" "$ROOT/bin/omarchy-menu-images" --print-rows "$color_images")
 thumbnail=${rows#*$'\t'}

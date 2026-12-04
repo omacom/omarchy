@@ -116,12 +116,13 @@ index_file="$cache_dir/index.tsv"
 rows=""
 mkdir -p "$cache_dir"
 
-cache_key=$(printf '%s' "$image_dirs_env" | md5sum | cut -d ' ' -f 1)
+# A pool left running across an update must never consume color-managed jobs.
+cache_key=$(printf 'srgb\n%s' "$image_dirs_env" | md5sum | cut -d ' ' -f 1)
 rows_cache_file="$cache_dir/$cache_key.rows"
 rows_signature_file="$cache_dir/$cache_key.signature"
 rows_fast_signature_file="$cache_dir/$cache_key.fast-signature"
-rows_signature="v5"$'\n'
-rows_fast_signature="v5"$'\n'
+rows_signature="v4"$'\n'
+rows_fast_signature="v4"$'\n'
 rows_cacheable=true
 rows_cache_hit=false
 image_files=()
