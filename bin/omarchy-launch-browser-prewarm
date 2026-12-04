@@ -7,11 +7,6 @@
 # a running browser over its singleton socket in tens of milliseconds, where
 # starting one takes hundreds.
 
-# The login preference is checked before looking up or starting a browser.
-if omarchy-toggle-enabled browser-prewarm-off; then
-  exit 0
-fi
-
 default_browser=$(omarchy-cmd-default-browser)
 
 # Read Exec= the way omarchy-launch-browser does, so this is the browser the
