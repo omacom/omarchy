@@ -116,22 +116,11 @@ Panel {
   property var displayAudioSources: []
   property var displayAudioStreams: []
 
-  // A DSP sink -- a speaker tuning, or EasyEffects -- can be the selected output
-  // without being where loudness lives: changing its volume alters the level going
-  // *into* the processing, so the slider would move while the speakers did not,
-  // and on a chain with a limiter it would change the tone as well.
-  //
-  // omarchy-audio-output-sink resolves the *current* default output through any
-  // such sink to the physical one, which is the same definition the volume keys
-  // and the output switcher use. Resolving the default (rather than "whatever a
-  // tuning fronts") is what keeps this correct when headphones or HDMI are
-  // selected while a tuning still exists.
-  property string volumeSinkName: ""
-
-  // Carry sub-notch touchpad deltas between wheel events.
-  property real wheelAccumulator: 0
-
+  // The sink the slider reads and moves: the default output itself, or for a
+  // DSP sink (a speaker tuning, EasyEffects) the physical sink it feeds, as
+  // VolumeSink resolves it.
   readonly property var volumeSink: {
+    var volumeSinkName = VolumeSink.volumeSinkName
     if (volumeSinkName === "" || !sink) return sink
     if (volumeSinkName === String(sink.name)) return sink
     for (var i = 0; i < nodes.length; i++) {
@@ -142,49 +131,8 @@ Panel {
     return sink
   }
 
-  // Re-resolve whenever the selected output changes, and when nodes or links
-  // come and go: a tuning being applied or removed underneath us, or a DSP sink
-  // rerouted to another output, shows up as exactly that.
-  onSinkChanged: resolveVolumeSink()
-  onNodesChanged: volumeSinkResolveTimer.restart()
-
-  Connections {
-    target: Pipewire.linkGroups
-    function onValuesChanged() { volumeSinkResolveTimer.restart() }
-  }
-
-  property bool volumeSinkStale: false
-  // Bumped by every resolve, so a script read still running from before cannot
-  // overwrite a newer answer, the hardware fast path's included.
-  property int volumeSinkGeneration: 0
-  property int volumeSinkRequest: -1
-
-  function resolveVolumeSink() {
-    volumeSinkGeneration++
-    // A hardware output (ALSA or Bluetooth) is its own volume sink, as
-    // omarchy-audio-output-sink reports without looking further, so only a DSP
-    // sink needs the script.
-    var name = sink ? String(sink.name) : ""
-    if (name.indexOf("alsa_output.") === 0 || name.indexOf("bluez_output.") === 0) {
-      volumeSinkName = name
-      return
-    }
-    if (volumeSinkProc.running) {
-      volumeSinkStale = true
-      return
-    }
-    volumeSinkRequest = volumeSinkGeneration
-    volumeSinkProc.running = true
-  }
-
-  // An idle EasyEffects is resolved through its configured output device, which
-  // changes without touching the Pipewire graph.
-  FileView {
-    path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/easyeffects/db/easyeffectsrc"
-    watchChanges: true
-    printErrors: false
-    onFileChanged: volumeSinkResolveTimer.restart()
-  }
+  // Carry sub-notch touchpad deltas between wheel events.
+  property real wheelAccumulator: 0
 
   readonly property real outputVolume: volumeSink && volumeSink.audio ? volumeSink.audio.volume : 0
   readonly property bool outputMuted: volumeSink && volumeSink.audio ? volumeSink.audio.muted : false
@@ -666,23 +614,6 @@ Panel {
     }
   }
 
-  Process {
-    id: volumeSinkProc
-    command: ["omarchy-audio-output-sink"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        if (root.volumeSinkRequest === root.volumeSinkGeneration) root.volumeSinkName = String(text).trim()
-      }
-    }
-    onExited: {
-      if (!root.volumeSinkStale) return
-      root.volumeSinkStale = false
-      // Deferred: the process still reports running while it signals exit.
-      Qt.callLater(root.resolveVolumeSink)
-    }
-  }
-
   Timer {
     interval: 5000
     running: root.opened
@@ -693,18 +624,6 @@ Panel {
       if (!sourceAvailabilityProc.running) sourceAvailabilityProc.running = true
     }
   }
-
-  // Runs whether or not the panel is open: the bar shows and scrolls the output
-  // volume too, so an unresolved sink there would read and change the virtual
-  // tuning sink instead of the speakers. Streams starting and stopping also
-  // change the graph, so a burst of changes resolves once.
-  Timer {
-    id: volumeSinkResolveTimer
-    interval: 500
-    onTriggered: root.resolveVolumeSink()
-  }
-
-  Component.onCompleted: root.resolveVolumeSink()
 
   Timer {
     id: audioModelRefreshTimer
