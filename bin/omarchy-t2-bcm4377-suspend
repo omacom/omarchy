@@ -1,0 +1,856 @@
+#!/bin/bash
+
+# omarchy:summary=Unload BCM4377 Wi-Fi and Bluetooth around suspend
+# omarchy:group=hw
+# omarchy:args=<pre|post|resume|recover>
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# brcmfmac times out in brcmf_pcie_pm_enter_D3 (pci_pm_suspend returns -5),
+# which aborts both deep and s2idle. Unload has to happen before sleep.target:
+# a systemd-sleep hook runs after user.slice is frozen, when NetworkManager
+# still holds the interface and `modprobe -r brcmfmac` can fail.
+#
+# hci_bcm4377 must be unloaded too. Left bound, it wakes hung and later raises
+# a PCIe error that DPC-isolates the whole combo chip (Wi-Fi dies until reboot).
+# If that unload fails, suspend does not proceed: sleeping with the function
+# still bound is that DPC failure.
+#
+# ExecStop runs only after a successful start, and only once
+# systemd-suspend.service has returned, so the PCI function is resuming.
+# Probing brcmfmac from a systemd-sleep hook, before that, has hard-crashed
+# this chip. The reload waits until the Wi-Fi function reports D0 and does
+# not probe if that wait runs out. A fixed delay is not required on that
+# path, and a packaged oneshot (systemctl restart) is what a second wake
+# reuses. A transient unit keeps one name, so a wake followed by another
+# suspend inside the reload skips the next one entirely.
+#
+# A failed or timed-out pre never gets ExecStop. pre puts the radios back
+# before it returns failure, and RequiredBy=sleep.target keeps the machine
+# out of suspend. OnFailure runs recover when the process is killed before
+# it can do that itself. The reload unit retries a failed resume, then
+# hands the last try to the same recover unit.
+#
+# The user's Wi-Fi-off switch is the BCM4377 wlan rfkill, including the
+# state systemd-rfkill has saved for that PCI function, and NetworkManager's
+# wifi radio. Resume restores that switch. It does not unblock other
+# adapters, and it does not turn the radio on when the user had turned it off.
+
+set -euo pipefail
+
+sys_root=${OMARCHY_T2_BCM4377_SYS:-/sys}
+run_root=${OMARCHY_T2_BCM4377_RUN:-/run}
+rfkill_state=${OMARCHY_T2_BCM4377_RFKILL_STATE:-/var/lib/systemd/rfkill}
+wifi_retry_sleep=${OMARCHY_T2_BCM4377_WIFI_RETRY_SLEEP:-0.4}
+d0_sleep=${OMARCHY_T2_BCM4377_D0_SLEEP:-0.1}
+d0_tries=${OMARCHY_T2_BCM4377_D0_TRIES:-50}
+pci_rescan_sleep=${OMARCHY_T2_BCM4377_RESCAN_SLEEP:-0.5}
+# brcmfmac creates the netdev after an async firmware load and allows that
+# firmware 5s to come up, so a shorter wait tears down a load that worked.
+iface_tries=${OMARCHY_T2_BCM4377_IFACE_TRIES:-100}
+stamp=$run_root/omarchy-t2-bcm4377-unloaded
+wlan_off_stamp=$run_root/omarchy-t2-bcm4377-wlan-off
+wifi_restored_stamp=$run_root/omarchy-t2-bcm4377-wifi-restored
+bt_switch_stamp=$run_root/omarchy-t2-bcm4377-bt-rfkill
+rescan_stamp=$run_root/omarchy-t2-bcm4377-rescan
+pci_lock=$run_root/omarchy-t2-bcm4377.lock
+released_stamp=$run_root/omarchy-t2-bcm4377-wifi-released
+connected_dir=$run_root/omarchy-t2-bcm4377-wifi-connected
+
+has_bcm4377() {
+  local dev
+  for dev in "$sys_root"/bus/pci/devices/*; do
+    [[ -r $dev/vendor && -r $dev/device ]] || continue
+    if [[ $(<"$dev/vendor") == "0x14e4" ]]; then
+      case $(<"$dev/device") in
+        0x4488 | 0x5fa0) return 0 ;;
+      esac
+    fi
+  done
+  return 1
+}
+
+loaded() {
+  [[ -d $sys_root/module/$1 ]]
+}
+
+wifi_ifaces() {
+  local path driver
+  for path in "$sys_root"/class/net/*/device/driver; do
+    [[ -e $path ]] || continue
+    driver=$(basename "$(readlink -f "$path")")
+    [[ $driver == "brcmfmac" ]] || continue
+    basename "$(dirname "$(dirname "$path")")"
+  done
+}
+
+wifi_bdf() {
+  local dev
+  for dev in "$sys_root"/bus/pci/devices/*; do
+    [[ -r $dev/vendor && -r $dev/device ]] || continue
+    if [[ $(<"$dev/vendor") == "0x14e4" && $(<"$dev/device") == "0x4488" ]]; then
+      basename "$dev"
+      return 0
+    fi
+  done
+  return 1
+}
+
+bt_bdf() {
+  local dev
+  for dev in "$sys_root"/bus/pci/devices/*; do
+    [[ -r $dev/vendor && -r $dev/device ]] || continue
+    if [[ $(<"$dev/vendor") == "0x14e4" && $(<"$dev/device") == "0x5fa0" ]]; then
+      basename "$dev"
+      return 0
+    fi
+  done
+  return 1
+}
+
+pci_func_bound() {
+  local bdf=$1
+  [[ -n $bdf && -L $sys_root/bus/pci/devices/$bdf/driver ]]
+}
+
+# Live switch on the Bluetooth rfkill node under the BCM4377 function.
+# Prints 0 or 1 and returns 0 if a live node exists; returns 1 otherwise.
+live_bt_rfkill() {
+  local bdf node soft hard found=0 blocked=0
+  bdf=$(bt_bdf) || return 1
+  shopt -s nullglob
+  for node in "$sys_root/bus/pci/devices/$bdf/bluetooth"/hci*/rfkill*/soft; do
+    [[ -r $node ]] || continue
+    found=1
+    soft=$(<"$node")
+    hard=$(<"${node%/soft}/hard")
+    if [[ $soft == 1 || $hard == 1 ]]; then
+      blocked=1
+    fi
+  done
+  shopt -u nullglob
+  ((found)) || return 1
+  printf '%s\n' "$blocked"
+}
+
+persisted_bt_blocked() {
+  local bdf state
+  bdf=$(bt_bdf) || return 1
+  shopt -s nullglob
+  for state in "$rfkill_state"/*"$bdf"*:bluetooth; do
+    if [[ $(<"$state") == 1 ]]; then
+      shopt -u nullglob
+      return 0
+    fi
+  done
+  shopt -u nullglob
+  return 1
+}
+
+persist_bt() {
+  local value=$1 bdf state found=0
+  bdf=$(bt_bdf) || return 0
+  [[ -d $rfkill_state ]] || return 0
+  shopt -s nullglob
+  for state in "$rfkill_state"/*"$bdf"*:bluetooth; do
+    printf '%s\n' "$value" >"$state" || true
+    found=1
+  done
+  shopt -u nullglob
+  if ((found == 0)); then
+    printf '%s\n' "$value" >"$rfkill_state/pci-$bdf:bluetooth" || true
+  fi
+}
+
+set_bcm_bt_soft() {
+  local value=$1 bdf node
+  bdf=$(bt_bdf) || return 0
+  shopt -s nullglob
+  for node in "$sys_root/bus/pci/devices/$bdf/bluetooth"/hci*/rfkill*/soft; do
+    printf '%s\n' "$value" >"$node" || true
+  done
+  shopt -u nullglob
+}
+
+# Snapshot before unload_bluetooth. systemd-rfkill only flushes its saved state
+# file when it exits (~5s after a toggle), so turning Bluetooth off right before
+# sleep would otherwise be lost when hci_bcm4377 unloads.
+remember_bt_switch() {
+  local value=0 live
+  rm -f "$bt_switch_stamp"
+  if live=$(live_bt_rfkill); then
+    value=$live
+  elif persisted_bt_blocked; then
+    value=1
+  fi
+  mkdir -p "${bt_switch_stamp%/*}"
+  printf '%s\n' "$value" >"$bt_switch_stamp"
+  persist_bt "$value"
+}
+
+# Live switch on the rfkill node under the Wi-Fi function. A USB adapter's
+# wlan killswitch is not this node.
+adapter_wlan_blocked() {
+  local bdf node soft hard
+  bdf=$(wifi_bdf) || return 1
+  shopt -s nullglob
+  for node in "$sys_root/bus/pci/devices/$bdf"/ieee80211/phy*/rfkill*/soft; do
+    [[ -r $node ]] || continue
+    soft=$(<"$node")
+    hard=$(<"${node%/soft}/hard")
+    if [[ $soft == 1 || $hard == 1 ]]; then
+      shopt -u nullglob
+      return 0
+    fi
+  done
+  shopt -u nullglob
+  return 1
+}
+
+# Saved switch for this function. systemd-rfkill stores 1 for a soft block.
+persisted_wlan_blocked() {
+  local bdf state
+  bdf=$(wifi_bdf) || return 1
+  shopt -s nullglob
+  for state in "$rfkill_state"/*"$bdf"*:wlan; do
+    if [[ $(<"$state") == 1 ]]; then
+      shopt -u nullglob
+      return 0
+    fi
+  done
+  shopt -u nullglob
+  return 1
+}
+
+nm_wifi_disabled() {
+  local state
+  state=$(nmcli radio wifi 2>/dev/null || true)
+  [[ $state == *disabled* ]]
+}
+
+# Snapshot before release_wifi. Unloading the module drops the killswitch,
+# and systemd-rfkill can save that disappearance as "blocked".
+remember_wifi_switch() {
+  rm -f "$wlan_off_stamp"
+  if persisted_wlan_blocked || adapter_wlan_blocked || nm_wifi_disabled; then
+    mkdir -p "${wlan_off_stamp%/*}"
+    : >"$wlan_off_stamp"
+  fi
+}
+
+persist_wlan() {
+  local value=$1 bdf state found=0
+  bdf=$(wifi_bdf) || return 0
+  [[ -d $rfkill_state ]] || return 0
+  shopt -s nullglob
+  for state in "$rfkill_state"/*"$bdf"*:wlan; do
+    printf '%s\n' "$value" >"$state" || true
+    found=1
+  done
+  shopt -u nullglob
+  if ((found == 0)); then
+    printf '%s\n' "$value" >"$rfkill_state/pci-$bdf:wlan" || true
+  fi
+}
+
+set_bcm_wlan_soft() {
+  local value=$1 bdf node
+  bdf=$(wifi_bdf) || return 0
+  shopt -s nullglob
+  for node in "$sys_root/bus/pci/devices/$bdf"/ieee80211/phy*/rfkill*/soft; do
+    printf '%s\n' "$value" >"$node" || true
+  done
+  shopt -u nullglob
+}
+
+# nmcli prints "100 (connected)", "70 (connecting (getting IP configuration))",
+# or "30 (disconnected)". "connected" is a substring of "disconnected", so
+# that check comes first. A link that is still associating or waiting for
+# DHCP is in progress and should be joined again. deactivating is the user
+# hanging up, so it is left alone.
+wifi_should_rejoin() {
+  local state=$1
+  [[ -z $state ]] && return 1
+  [[ $state == *disconnected* || $state == *deactivating* || $state == *unavailable* || $state == *unmanaged* || $state == *failed* ]] && return 1
+  [[ $state == *connected* || $state == *connecting* ]]
+}
+
+# IFF_UP is the low bit of /sys/class/net/<iface>/flags.
+iface_link_up() {
+  local flags
+  [[ -r $sys_root/class/net/$1/flags ]] || return 1
+  flags=$(<"$sys_root/class/net/$1/flags")
+  (( (flags & 1) != 0 ))
+}
+
+release_wifi() {
+  local iface released=0 state rejoin
+  rm -rf "$connected_dir"
+  for iface in $(wifi_ifaces); do
+    rejoin=0
+    state=$(timeout 5 nmcli -g GENERAL.STATE device show "$iface" 2>/dev/null || true)
+    # Only a state we actually read can justify joining again. nmcli device
+    # disconnect also returns success for an interface that was already
+    # disconnected, so its exit status is not evidence of an active link.
+    if wifi_should_rejoin "$state"; then
+      rejoin=1
+    fi
+    if iface_link_up "$iface"; then
+      mkdir -p "$connected_dir"
+      : >"$connected_dir/$iface.up"
+    fi
+    nmcli device disconnect "$iface" >/dev/null 2>&1 || true
+    if ((rejoin)); then
+      mkdir -p "$connected_dir"
+      : >"$connected_dir/$iface"
+    fi
+    ip link set "$iface" down >/dev/null 2>&1 || true
+    released=1
+  done
+  if ((released)); then
+    mkdir -p "${released_stamp%/*}"
+    : >"$released_stamp"
+  fi
+}
+
+# Undo release_wifi when suspend did not happen. Join again only when the
+# recorded state was connected or still connecting. A missed lookup does
+# not join. A link that was up but deliberately disconnected comes back up
+# and stays disconnected. A user-off radio stays down.
+restore_wifi() {
+  local iface
+  [[ -f $released_stamp ]] || return 0
+  if [[ ! -f $wlan_off_stamp ]]; then
+    for iface in $(wifi_ifaces); do
+      if [[ -e $connected_dir/$iface.up || -e $connected_dir/$iface ]]; then
+        ip link set "$iface" up >/dev/null 2>&1 || true
+      fi
+      if [[ -e $connected_dir/$iface ]]; then
+        nmcli device connect "$iface" >/dev/null 2>&1 || true
+      fi
+    done
+  fi
+  rm -f "$released_stamp"
+  rm -rf "$connected_dir"
+}
+
+# Stop Bluetooth, then the module. A busy hci_bcm4377 is a failed pre: the
+# caller must not go on to drop brcmfmac and must not report success.
+unload_bluetooth() {
+  local attempt
+  loaded hci_bcm4377 || return 0
+  systemctl stop bluetooth.service >/dev/null 2>&1 || true
+  for attempt in 1 2 3; do
+    if ! loaded hci_bcm4377 || modprobe -r hci_bcm4377; then
+      echo "unloaded hci_bcm4377 before suspend (attempt $attempt)"
+      return 0
+    fi
+    sleep "$wifi_retry_sleep"
+  done
+  echo "failed to unload hci_bcm4377; refusing to suspend with it bound" >&2
+  return 1
+}
+
+unload_wifi() {
+  local attempt
+  loaded brcmfmac || return 0
+  for attempt in 1 2 3 4 5; do
+    loaded brcmfmac_wcc && modprobe -r brcmfmac_wcc || true
+    if ! loaded brcmfmac || modprobe -r brcmfmac; then
+      echo "unloaded brcmfmac before suspend (attempt $attempt)"
+      return 0
+    fi
+    sleep "$wifi_retry_sleep"
+  done
+  echo "failed to unload brcmfmac; BCM4377 will abort suspend" >&2
+  return 1
+}
+
+# Freshly loaded hci_bcm4377 often probes hung, so a restore that had to
+# modprobe it asks the rebind unit to finish the job. A module that never
+# unloaded and is still bound is left on its own: rebind would cycle a chip
+# that is merely busy.
+restore_bluetooth() {
+  local freshly_loaded=0 bt_val=""
+  if [[ -r $bt_switch_stamp ]]; then
+    bt_val=$(<"$bt_switch_stamp")
+  fi
+  if [[ -n $bt_val ]]; then
+    persist_bt "$bt_val"
+    systemctl stop systemd-rfkill.service >/dev/null 2>&1 || true
+    persist_bt "$bt_val"
+  fi
+  if ! loaded hci_bcm4377; then
+    modprobe hci_bcm4377 2>/dev/null || true
+    freshly_loaded=1
+  elif ! pci_func_bound "$(bt_bdf || true)"; then
+    freshly_loaded=1
+  fi
+  if [[ -n $bt_val ]]; then
+    set_bcm_bt_soft "$bt_val"
+    persist_bt "$bt_val"
+    if loaded hci_bcm4377 && pci_func_bound "$(bt_bdf || true)"; then
+      rm -f "$bt_switch_stamp"
+    fi
+  fi
+  systemctl start bluetooth.service >/dev/null 2>&1 || true
+  if ((freshly_loaded)) && [[ ! -f $rescan_stamp ]]; then
+    systemctl start --no-block omarchy-t2-bcm4377-rebind.service >/dev/null 2>&1 || true
+  fi
+}
+
+mark_unloaded() {
+  mkdir -p "${stamp%/*}"
+  : >"$stamp"
+}
+
+# A reload or rebind still running from the previous wake will have the
+# modules open. Stop both before unloading. Bound the wait: a rebind stuck
+# in an uninterruptible sysfs write can ignore SIGKILL for a while.
+cancel_inflight() {
+  timeout 20 systemctl stop \
+    omarchy-t2-bcm4377-reload.service \
+    omarchy-t2-bcm4377-reload.timer \
+    omarchy-t2-bcm4377-rebind.service \
+    omarchy-t2-bcm4377-recover.service \
+    t2-wifi-reload.service \
+    t2-wifi-reload.timer \
+    bt-bcm4377-rebind.service \
+    >/dev/null 2>&1 || true
+  systemctl reset-failed \
+    omarchy-t2-bcm4377-reload.service \
+    omarchy-t2-bcm4377-rebind.service \
+    omarchy-t2-bcm4377-recover.service \
+    t2-wifi-reload.service \
+    bt-bcm4377-rebind.service \
+    >/dev/null 2>&1 || true
+}
+
+wait_for_wifi_iface() {
+  local i
+  for i in $(seq 1 "$iface_tries"); do
+    [[ -n $(wifi_ifaces) ]] && return 0
+    sleep "$d0_sleep"
+  done
+  return 1
+}
+
+# Wi-Fi function only. Bluetooth being in D0 is not this signal.
+wait_for_pci_wifi_d0() {
+  local i dev
+  for i in $(seq 1 "$d0_tries"); do
+    for dev in "$sys_root"/bus/pci/devices/*; do
+      [[ -r $dev/vendor && -r $dev/device && -r $dev/power_state ]] || continue
+      [[ $(<"$dev/vendor") == "0x14e4" && $(<"$dev/device") == "0x4488" ]] || continue
+      if [[ $(<"$dev/power_state") == D0 ]]; then
+        return 0
+      fi
+    done
+    sleep "$d0_sleep"
+  done
+  echo "warning: BCM4377 Wi-Fi PCI function not in D0" >&2
+  return 1
+}
+
+load_wifi() {
+  local attempt
+  if loaded brcmfmac && [[ -z $(wifi_ifaces) ]]; then
+    if pci_func_bound "$(wifi_bdf || true)" && wait_for_wifi_iface; then
+      modprobe brcmfmac_wcc 2>/dev/null || true
+      return 0
+    fi
+    unload_wifi || true
+  fi
+  for attempt in 1 2 3; do
+    if modprobe brcmfmac; then
+      modprobe brcmfmac_wcc 2>/dev/null || true
+      return 0
+    fi
+    sleep "$wifi_retry_sleep"
+  done
+  echo "failed to load brcmfmac" >&2
+  return 1
+}
+
+stop_rebind() {
+  timeout 20 systemctl stop \
+    omarchy-t2-bcm4377-rebind.service \
+    bt-bcm4377-rebind.service \
+    >/dev/null 2>&1 || true
+}
+
+# Scoped rescan endpoint for the BCM4377's own downstream PCI bus (not the
+# parent bridge device's rescan, which scans the parent bus and siblings,
+# and never the global /sys/bus/pci/rescan).
+bcm4377_bus_rescan_path() {
+  local bdf=$1 bus dev real_dev
+  bus=${bdf%:*}
+  [[ -n $bus && $bus != "$bdf" ]] || return 1
+  if [[ -w $sys_root/class/pci_bus/$bus/rescan ]]; then
+    printf '%s\n' "$sys_root/class/pci_bus/$bus/rescan"
+    return 0
+  fi
+  dev=$sys_root/bus/pci/devices/$bdf
+  real_dev=$(readlink -f "$dev" 2>/dev/null || true)
+  if [[ -n $real_dev && -w $(dirname "$real_dev")/pci_bus/$bus/rescan ]]; then
+    printf '%s\n' "$(dirname "$real_dev")/pci_bus/$bus/rescan"
+    return 0
+  fi
+  return 1
+}
+
+# Store the downstream bus rescan path, whether Bluetooth was present before
+# removal, and whether Bluetooth removal still needs to happen. Written
+# atomically via rename so an interruption never leaves a truncated stamp.
+write_rescan_stamp() {
+  local rescan_path=$1 expect_bt=$2 bt_remove_pending=$3 tmp
+  mkdir -p "${rescan_stamp%/*}" || return 1
+  tmp="$rescan_stamp.tmp.$$"
+  if ! printf '%s\n%s\n%s\n' "$rescan_path" "$expect_bt" "$bt_remove_pending" >"$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  if ! mv -Tf "$tmp" "$rescan_stamp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+}
+
+bt_remove_is_pending() {
+  local _path="" _expect_bt=0 pending=0
+  [[ -r $rescan_stamp ]] || return 1
+  {
+    IFS= read -r _path || true
+    IFS= read -r _expect_bt || true
+    IFS= read -r pending || true
+  } <"$rescan_stamp"
+  [[ $pending == 1 ]]
+}
+
+# Complete a PCI rescan or failed Bluetooth removal left pending from an
+# earlier recovery attempt. Serializes with omarchy-t2-bcm4377-rebind via
+# stop_rebind and flock, and clears rescan_stamp only once all expected
+# functions are back and reset.
+complete_pending_rescan() {
+  [[ -r $rescan_stamp ]] || return 0
+  stop_rebind
+  mkdir -p "${pci_lock%/*}" || return 1
+  (
+    flock 9 || exit 1
+    [[ -r $rescan_stamp ]] || exit 0
+    local rescan_path="" expect_bt=0 bt_remove_pending=0 bbdf="" i
+    {
+      IFS= read -r rescan_path || true
+      IFS= read -r expect_bt || true
+      IFS= read -r bt_remove_pending || true
+    } <"$rescan_stamp"
+    [[ -n $expect_bt ]] || expect_bt=0
+    [[ -n $bt_remove_pending ]] || bt_remove_pending=0
+    [[ -n $rescan_path && -w $rescan_path ]] || exit 1
+
+    if ((bt_remove_pending == 1)); then
+      bbdf=$(bt_bdf || true)
+      if [[ -n $bbdf ]]; then
+        if loaded hci_bcm4377; then
+          unload_bluetooth || exit 1
+        fi
+        if pci_func_bound "$bbdf"; then
+          echo "warning: BCM4377 Bluetooth function ($bbdf) is still bound; cannot retry removal" >&2
+          exit 1
+        fi
+        if [[ ! -w $sys_root/bus/pci/devices/$bbdf/remove ]]; then
+          exit 1
+        fi
+        echo "retrying removal of BCM4377 Bluetooth PCI function ($bbdf)"
+        if ! printf '1\n' >"$sys_root/bus/pci/devices/$bbdf/remove"; then
+          echo "warning: retry failed to remove BCM4377 Bluetooth PCI function ($bbdf)" >&2
+          exit 1
+        fi
+        bt_remove_pending=0
+        write_rescan_stamp "$rescan_path" "$expect_bt" 0 || exit 1
+        sleep "$pci_rescan_sleep"
+        printf '1\n' >"$rescan_path" || exit 1
+      else
+        bt_remove_pending=0
+        write_rescan_stamp "$rescan_path" "$expect_bt" 0 || exit 1
+      fi
+    fi
+
+    if ! wifi_bdf >/dev/null || { ((expect_bt == 1)) && ! bt_bdf >/dev/null; }; then
+      echo "completing pending BCM4377 PCI rescan ($rescan_path)"
+      printf '1\n' >"$rescan_path" || exit 1
+      for i in $(seq 1 "$d0_tries"); do
+        if wifi_bdf >/dev/null && { ((expect_bt == 0)) || bt_bdf >/dev/null; }; then
+          break
+        fi
+        sleep "$d0_sleep"
+      done
+    fi
+
+    if wifi_bdf >/dev/null && { ((expect_bt == 0)) || bt_bdf >/dev/null; }; then
+      rm -f "$rescan_stamp"
+      exit 0
+    fi
+    echo "warning: BCM4377 PCI functions still incomplete after pending rescan" >&2
+    exit 1
+  ) 9>"$pci_lock"
+}
+
+# On battery S3, the BCM4377 combo chip can wake in PCI D0 with dead MMIO
+# (brcmfmac reads 0xffffffff, hci_bcm4377 OTP fails with -2). Hot-removing
+# both unbound functions and rescanning only the downstream PCI bus resets
+# the chip. Never runs while either function is bound, a Wi-Fi iface exists,
+# or the scoped downstream bus rescan endpoint is unavailable.
+reenumerate_bcm4377() {
+  stop_rebind
+  mkdir -p "${pci_lock%/*}" || return 1
+  (
+    flock 9 || exit 1
+    local wbdf bbdf dev rescan_path expect_bt=0 bt_remove_failed=0 i
+    wbdf=$(wifi_bdf) || exit 1
+    bbdf=$(bt_bdf || true)
+    if [[ -n $bbdf ]]; then
+      [[ ${bbdf%:*} == "${wbdf%:*}" ]] || exit 1
+      expect_bt=1
+    fi
+
+    if [[ -n $(wifi_ifaces) ]] || pci_func_bound "$wbdf" || pci_func_bound "$bbdf"; then
+      exit 1
+    fi
+
+    # A prior failed attempt may have left a driver module loaded without
+    # binding the dead function. Unload unbound modules before removing PCI
+    # devices so rescan starts clean.
+    if loaded brcmfmac; then
+      unload_wifi || exit 1
+    fi
+    if loaded hci_bcm4377; then
+      unload_bluetooth || exit 1
+    fi
+
+    if [[ -n $(wifi_ifaces) ]] || pci_func_bound "$wbdf" || pci_func_bound "$bbdf"; then
+      exit 1
+    fi
+
+    dev=$sys_root/bus/pci/devices/$wbdf
+    rescan_path=$(bcm4377_bus_rescan_path "$wbdf") || exit 1
+
+    [[ -w $dev/remove ]] || exit 1
+    if [[ -n $bbdf && ! -w $sys_root/bus/pci/devices/$bbdf/remove ]]; then
+      exit 1
+    fi
+
+    # Persist the scoped rescan target and pending Bluetooth removal before
+    # touching sysfs so cancellation between Wi-Fi and Bluetooth removal
+    # still knows Bluetooth has not been reset yet.
+    write_rescan_stamp "$rescan_path" "$expect_bt" "$expect_bt" || exit 1
+
+    echo "re-enumerating unresponsive BCM4377 PCI functions ($wbdf${bbdf:+, $bbdf})"
+    if ! printf '1\n' >"$dev/remove"; then
+      if wifi_bdf >/dev/null; then
+        rm -f "$rescan_stamp"
+      fi
+      exit 1
+    fi
+    if [[ -n $bbdf ]]; then
+      if printf '1\n' >"$sys_root/bus/pci/devices/$bbdf/remove"; then
+        write_rescan_stamp "$rescan_path" "$expect_bt" 0 || bt_remove_failed=1
+      else
+        echo "warning: failed to remove BCM4377 Bluetooth PCI function ($bbdf)" >&2
+        bt_remove_failed=1
+      fi
+    fi
+    sleep "$pci_rescan_sleep"
+    if ! printf '1\n' >"$rescan_path"; then
+      exit 1
+    fi
+
+    for i in $(seq 1 "$d0_tries"); do
+      if wifi_bdf >/dev/null && { ((expect_bt == 0)) || bt_bdf >/dev/null; }; then
+        break
+      fi
+      sleep "$d0_sleep"
+    done
+
+    if ((bt_remove_failed == 1)); then
+      # Bluetooth never left and cannot count as reset; keep the pending
+      # stamp with bt_remove_pending=1 for retry/recover.
+      exit 1
+    fi
+    if wifi_bdf >/dev/null && { ((expect_bt == 0)) || bt_bdf >/dev/null; }; then
+      rm -f "$rescan_stamp"
+      exit 0
+    fi
+    echo "warning: BCM4377 PCI functions did not reappear after rescan" >&2
+    exit 1
+  ) 9>"$pci_lock"
+}
+
+# systemd-rfkill restores the saved switch onto the new killswitch. The last
+# save during an unload can be "blocked" even when the user had Wi-Fi on.
+# Rewrite only this function's wlan file, and only towards the switch sampled
+# before the unload. A user-off radio stays off, including NetworkManager's.
+bring_wifi_up() {
+  local value=0
+  if [[ -f $wlan_off_stamp ]]; then
+    value=1
+  fi
+  persist_wlan "$value"
+  systemctl stop systemd-rfkill.service >/dev/null 2>&1 || true
+  persist_wlan "$value"
+  load_wifi || return 1
+  if ! wait_for_wifi_iface; then
+    echo "BCM4377 Wi-Fi interface failed to appear" >&2
+    unload_wifi || true
+    return 1
+  fi
+  set_bcm_wlan_soft "$value"
+  mkdir -p "${wifi_restored_stamp%/*}"
+  if [[ $value == 1 ]]; then
+    persist_wlan 1
+    : >"$wifi_restored_stamp"
+    return 0
+  fi
+  nmcli radio wifi on >/dev/null 2>&1 || true
+  persist_wlan 0
+  : >"$wifi_restored_stamp"
+}
+
+pre() {
+  if ! has_bcm4377 && [[ ! -f $rescan_stamp ]]; then
+    exit 0
+  fi
+
+  # A stamp left from an earlier cycle must not look like this attempt finished.
+  rm -f "$stamp" "$wifi_restored_stamp"
+  cancel_inflight
+  if [[ -f $rescan_stamp ]]; then
+    complete_pending_rescan || true
+  fi
+  has_bcm4377 || exit 0
+  remember_wifi_switch
+  remember_bt_switch
+
+  if ! unload_bluetooth; then
+    restore_bluetooth
+    exit 1
+  fi
+
+  if ! loaded brcmfmac; then
+    mark_unloaded
+    exit 0
+  fi
+
+  release_wifi
+  if unload_wifi; then
+    rm -f "$released_stamp"
+    rm -rf "$connected_dir"
+    mark_unloaded
+    exit 0
+  fi
+
+  restore_wifi
+  restore_bluetooth
+  exit 1
+}
+
+post() {
+  if ! has_bcm4377 && [[ ! -f $rescan_stamp ]]; then
+    exit 0
+  fi
+
+  # A rebind that survived pre (or was started at boot and is still in its
+  # sysfs write) must not race the reload that is about to own the chip.
+  stop_rebind
+  systemctl reset-failed omarchy-t2-bcm4377-reload.service >/dev/null 2>&1 || true
+  systemctl restart --no-block omarchy-t2-bcm4377-reload.service
+  rm -f "$stamp"
+  echo "scheduled brcmfmac reload and Bluetooth rebind"
+}
+
+resume() {
+  local rescan_pending=0 wifi_status=0
+  if [[ -f $rescan_stamp ]]; then
+    if ! complete_pending_rescan; then
+      rescan_pending=1
+    fi
+  fi
+  if ! has_bcm4377; then
+    ((rescan_pending == 0)) && exit 0
+    return 1
+  fi
+
+  if [[ -f $wifi_restored_stamp ]] && loaded brcmfmac && [[ -n $(wifi_ifaces) ]]; then
+    :
+  elif ! wifi_bdf >/dev/null; then
+    wifi_status=1
+  elif ! wait_for_pci_wifi_d0; then
+    echo "BCM4377 Wi-Fi function is not in D0; refusing to probe brcmfmac" >&2
+    wifi_status=1
+  elif ! bring_wifi_up; then
+    if reenumerate_bcm4377; then
+      if wait_for_pci_wifi_d0 && bring_wifi_up; then
+        echo "recovered BCM4377 via PCI re-enumeration"
+      else
+        wifi_status=1
+      fi
+    else
+      rescan_pending=1
+      if [[ -f $rescan_stamp ]] && wifi_bdf >/dev/null && wait_for_pci_wifi_d0; then
+        bring_wifi_up || true
+      fi
+      wifi_status=1
+    fi
+  fi
+
+  if ! bt_remove_is_pending; then
+    restore_bluetooth
+    if [[ ! -f $rescan_stamp ]]; then
+      systemctl start --no-block omarchy-t2-bcm4377-rebind.service >/dev/null 2>&1 || true
+    fi
+  fi
+
+  if ((wifi_status != 0 || rescan_pending != 0)); then
+    return 1
+  fi
+  echo "reloaded brcmfmac after resume"
+}
+
+# Backstop when pre, post, or the reload is killed or fails. A reload that
+# is already running owns the bring-up. A missing brcmfmac or missing Wi-Fi
+# interface takes the normal D0 resume. A brcmfmac that never left still has
+# the link pre dropped, and Bluetooth may already be unloaded: pre does
+# Bluetooth first.
+recover() {
+  if ! has_bcm4377 && [[ ! -f $rescan_stamp ]]; then
+    exit 0
+  fi
+
+  if systemctl is-active --quiet omarchy-t2-bcm4377-reload.service; then
+    exit 0
+  fi
+
+  if [[ -f $rescan_stamp || -f $stamp ]] || ! loaded brcmfmac || [[ -z $(wifi_ifaces) ]]; then
+    rm -f "$stamp" "$released_stamp"
+    rm -rf "$connected_dir"
+    resume || true
+    if ! bt_remove_is_pending; then
+      restore_bluetooth
+    fi
+    return
+  fi
+
+  restore_wifi
+  restore_bluetooth
+}
+
+case "${1:-}" in
+  pre) pre ;;
+  post) post ;;
+  resume) resume ;;
+  recover) recover ;;
+  *)
+    echo "usage: omarchy-t2-bcm4377-suspend <pre|post|resume|recover>" >&2
+    exit 2
+    ;;
+esac
