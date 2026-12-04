@@ -425,4 +425,18 @@ stop_prewarm "$browser"
 # Checked before waiting, which a browser left alone would pass by timing out.
 ! kill -0 "$browser" 2>/dev/null || fail "a browser the service started straight into is asked to quit"
 stop_fixtures
+
+# Unable to tell who left the unit, it signals nobody and leaves it to systemd.
+sleep 30 >/dev/null 2>&1 &
+browser=$!
+rm "$unit_procs"
+stop_prewarm "$browser"
+kill -0 "$browser" 2>/dev/null || fail "nothing is signalled when the unit's cgroup.procs cannot be read"
+: >"$unit_procs"
+printf '1:net_cls:/\n' >"$test_tmp/self-cgroup"
+# Present as the root cgroup's is, so only the missing 0:: line holds it back.
+: >"$test_tmp/cgroup/cgroup.procs"
+stop_prewarm "$browser"
+kill -0 "$browser" 2>/dev/null || fail "nothing is signalled without a unified cgroup line"
+stop_fixtures
 pass "stopping the hidden browser's service asks the browser itself to quit"
