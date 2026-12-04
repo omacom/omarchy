@@ -421,7 +421,7 @@ run_writer() {
   bash -c '
     set -euo pipefail
     source "$1"
-    SYSTEM_DIR=$2/system CREDENTIAL=loader/credentials/omarchy-splash.cred
+    SYSTEM_DIR=$2/system CREDENTIAL=loader/credentials/omarchy-splash.cred INITRD=loader/credentials/omarchy-splash.cpio
     colors=$(printf "background=#112233\nforeground=#aabbcc\naccent=#445566\nerror=#ff0011")
     staged=""
     eval "$3"
@@ -440,6 +440,21 @@ grep -qx 'background=#112233' "$test_tmp/esp-limine/loader/credentials/omarchy-s
   fail "limine ESP received splash credential"
 grep -qx 'background=#112233' "$test_tmp/esp-sboot/loader/credentials/omarchy-splash.cred" ||
   fail "systemd-boot ESP received splash credential"
+
+# Type 1 entries load the credential from an initrd beside it, which is packed
+# again where omarchy-boot-sync keeps one, and nowhere else.
+sboot_initrd=$test_tmp/esp-sboot/loader/credentials/omarchy-splash.cpio
+[[ ! -e $sboot_initrd ]] || fail "an ESP whose entries name no splash initrd gets none"
+: >"$sboot_initrd"
+run_writer '
+  PATH="'"$ROOT"'/bin:$PATH"
+  resolve_esp() { echo "'"$test_tmp"'/esp-sboot"; }
+  stat() { echo msdos; }
+  write_esp_credentials "'"$test_tmp"'/missing" systemd-boot
+' || fail "the splash initrd is packed again"
+[[ $(bsdtar -xOf "$sboot_initrd" .extra/global_credentials/omarchy-splash.cred) == *"accent=#445566"* ]] ||
+  fail "the splash initrd follows the credential" "$(bsdtar -tvf "$sboot_initrd" 2>&1)"
+rm "$sboot_initrd"
 
 : >"$test_tmp/write-count.log"
 run_writer '
