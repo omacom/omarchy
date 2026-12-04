@@ -89,6 +89,8 @@ You can install an icon set someone else has made with _Install > Style > Icons_
 
 To make your own, put your icons in `~/.config/omarchy/icons/<name>/`, one file per app, named after the `Icon=` line of the app's `.desktop` file. A file ending in `.svg` is shown as it is. A file ending in `.svg.tpl` is drawn in the theme's colors: write `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` or `{{ icon_orange }}` where a color goes. The default set in `/usr/share/omarchy/icons/papercraft/` is a good place to start from. Add a `preview.png` to show your set in the picker; without one, Omarchy draws a preview from your icons. To change a single icon of the default set, put your version in `~/.config/omarchy/icons/papercraft/`.
 
+You can optionally install the Themify icon workshop with `omarchy install themify`. Open it from the app launcher to preview bundled artwork, compare it with original app icons, or generate missing artwork with your chosen AI provider. Installing it also registers a theme-switch hook that opens the workshop when you switch themes. Themify asks before applying icons or contacting an AI provider. If you prefer to open it yourself, remove `~/.config/omarchy/hooks/theme-set.d/80-themify`.
+
 ### Boot and login
 
 The screen that asks for your drive password when the computer starts, and the login screen, follow the theme too. Every time you switch themes, they pick up its background, text, accent, and red colors, so there's no separate unlock design to pick. On Apple Silicon Macs, the drive password screen keeps Omarchy's default look whatever the theme.
