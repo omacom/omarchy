@@ -16,5 +16,5 @@ for path in "$@"; do
   commands+=("omarchy-transcode $quoted_path || { result=\$?; if (( result == 130 )); then exit 130; fi; status=1; }")
 done
 
-command_text="status=0; $(IFS='; '; printf '%s' "${commands[*]}"); exit \$status"
+command_text="( status=0; $(IFS='; '; printf '%s' "${commands[*]}"); exit \$status )"
 exec omarchy-launch-floating-terminal-with-presentation "$command_text"
