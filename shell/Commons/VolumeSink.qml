@@ -28,9 +28,10 @@ Singleton {
   // The physical sink's name, "" until the first resolve.
   property string volumeSinkName: ""
 
-  // False while a resolve is running or owed, when volumeSinkName may still
-  // name the output selected before.
-  readonly property bool settled: !volumeSinkProc.running && !volumeSinkStale
+  // False while a resolve is running, owed, or waiting out a burst of graph
+  // changes, when volumeSinkName may still name the output selected before:
+  // EasyEffects moving from speakers to headphones changes only the links.
+  readonly property bool settled: !volumeSinkProc.running && !volumeSinkStale && !volumeSinkResolveTimer.running
 
   // Re-resolve whenever the selected output changes, and when nodes or links
   // come and go: a tuning being applied or removed underneath us, or a DSP sink
