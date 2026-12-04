@@ -812,7 +812,7 @@ printf 'systemd-boot stock\n' >"$test_tmp/esp/EFI/BOOT/BOOTAA64.EFI"
 mkdir -p "$test_tmp/top/@/etc/kernel"
 printf 'root=UUID=1 rw\n' >"$test_tmp/top/@/etc/kernel/cmdline"
 printf 'RAW-ARM64-IMAGE\n' >"$test_tmp/raw-vmlinuz"
-printf 'SIGNED-BY-OMARCHY-CA STUBBLE-AA64\n' >"$test_tmp/signed-vmlinuz"
+printf 'SIGNED-BY-OMARCHY-CA SYSTEMD-STUB-AA64\n' >"$test_tmp/signed-vmlinuz"
 printf 'initramfs-aa64\n' >"$test_tmp/initramfs-aa64.img"
 run_sb_sync import linux-omarchy 7.2 "$test_tmp/raw-vmlinuz" "$test_tmp/initramfs-aa64.img" "$test_tmp/signed-vmlinuz" >/dev/null
 aa_img=$(basename "$(readlink "$test_tmp/store/current/linux-omarchy")")

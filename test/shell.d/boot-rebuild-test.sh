@@ -223,7 +223,7 @@ pass "omarchy-boot-switch confirm schedules background rebuild for pre-built ini
 # aarch64 signed kernel (linux-omarchy-efi-signed): vmlinuz.efi.signed beside
 # raw vmlinuz is passed as the optional 5th import argument and triggers
 # --pacman-install for that kernel alone.
-printf 'signed-stubble-pe\n' >"$test_tmp/modules/7.2.1/vmlinuz.efi.signed"
+printf 'signed-systemd-stub-pe\n' >"$test_tmp/modules/7.2.1/vmlinuz.efi.signed"
 rebuild --pacman-install <<<"usr/lib/modules/7.2.1/vmlinuz.efi.signed" ||
   fail "pacman rebuild runs on vmlinuz.efi.signed trigger" "$(cat "$test_tmp/out")"
 [[ $(<"$test_tmp/calls") == $(printf '%s\n' "mkinitcpio 7.2.1" "import linux-omarchy 7.2.1 built for 7.2.1 signed=$test_tmp/modules/7.2.1/vmlinuz.efi.signed" sync) ]] ||
