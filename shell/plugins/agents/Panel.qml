@@ -3735,7 +3735,7 @@ Panel {
     width: size
     height: size
 
-    Image {
+    ColorManagedImage {
       id: markImage
       anchors.fill: parent
       source: mark.candidateIndex < mark.candidates.length ? mark.candidates[mark.candidateIndex] : ""

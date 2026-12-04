@@ -505,7 +505,7 @@ Item {
           width: Style.space(26)
           height: root.fieldHeight
 
-          Image {
+          ColorManagedImage {
             id: agentMark
             anchors.centerIn: parent
             width: Style.font.iconLarge

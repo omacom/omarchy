@@ -373,7 +373,7 @@ Item {
           font.pixelSize: (thumb.compact ? Style.font.icon : Style.font.displayLarge)
         }
 
-        Image {
+        ColorManagedImage {
           id: picture
           anchors.fill: parent
           visible: thumb.pictured

@@ -61,7 +61,7 @@ Item {
 
   clip: crop
 
-  Image {
+  ColorManagedImage {
     id: image
 
     readonly property real placedScale: implicitWidth > 0 && implicitHeight > 0

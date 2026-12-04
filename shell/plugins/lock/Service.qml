@@ -5,6 +5,7 @@ import Quickshell.Services.Pam
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui
 import "FingerprintModel.js" as FingerprintModel
 
 Item {
@@ -701,7 +702,7 @@ Item {
   Variants {
     model: Quickshell.screens
 
-    Image {
+    ColorManagedImage {
       required property var modelData
       // Skip the hidden preload on outputs where the desktop background panel
       // already owns this still (or is probing its native dimensions at startup).

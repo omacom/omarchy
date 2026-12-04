@@ -977,7 +977,7 @@ Item {
 
                 Rectangle { anchors.fill: parent; color: root.dimColor }
 
-                Image {
+                ColorManagedImage {
                   id: image
                   anchors.fill: parent
                   // Decode at the expanded card's physical size, off the GUI
