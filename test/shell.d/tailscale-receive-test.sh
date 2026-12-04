@@ -17,6 +17,15 @@ printf 'mine' >"$downloads/unrelated.txt"
 # still blocking on the next delivery.
 cat >"$WORKDIR/bin/tailscale" <<SH
 #!/bin/bash
+if [[ \${3:-} == "--targets" ]]; then
+  printf '100.64.0.1\tfirst-device\nfd7a:115c:a1e0::2\tsecond-device\n'
+  exit 0
+fi
+if [[ \$2 == "cp" ]]; then
+  [[ \$7 == "[fd7a:115c:a1e0::2]:" ]] || exit 1
+  cp -- "\$6" "$WORKDIR/outbox/\${4#--name=}"
+  exit
+fi
 target="\${*: -1}"
 [[ -n \${DECOY:-} ]] && printf 'iso' >"$downloads/\$DECOY"
 mv "$WORKDIR/outbox/"* "\$target/"
@@ -148,3 +157,74 @@ receive 1 env
 [[ -f $downloads/broken-1.txt && $(<"$downloads/broken-1.txt") == "delivered" ]] ||
   fail "taildrop receive advances past a broken symlink" "$(ls -la "$downloads")"
 pass "taildrop receive advances past a broken symlink"
+
+# A clipboard entry keeps its exact bytes and MIME type until the user
+# runs the notification action, even when Taildrop has renamed the transfer.
+mkdir "$WORKDIR/runtime"
+cat >"$WORKDIR/bin/wl-copy" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$CLIPBOARD_MIME"
+cat >"$CLIPBOARD_BYTES"
+SH
+chmod +x "$WORKDIR/bin/wl-copy"
+export CLIPBOARD_MIME="$WORKDIR/clipboard-mime" CLIPBOARD_BYTES="$WORKDIR/clipboard-bytes"
+
+assert_clipboard_delivery() {
+  local name=$1 mime=$2 expected="$WORKDIR/expected" i
+  local -a args action
+  cat >"$expected"
+  cp -- "$expected" "$WORKDIR/outbox/$name"
+  rm -f -- "$CLIPBOARD_BYTES"
+  receive 1 env XDG_RUNTIME_DIR="$WORKDIR/runtime"
+
+  [[ ! -e $downloads/$name && ! -e $CLIPBOARD_BYTES ]] ||
+    fail "received clipboard items wait for a click and stay out of Downloads"
+
+  notification_files=("$WORKDIR/notifications/"*)
+  mapfile -d '' -t args <"${notification_files[0]}"
+  [[ ${args[11]} == "Clipboard item received" && ${args[12]} == "" ]] ||
+    fail "clipboard notifications do not show the contents"
+
+  for ((i = 15; i < 15 + 3 * ${args[14]}; i += 3)); do
+    if [[ ${args[i]} == "omarchy-actions" ]]; then
+      mapfile -d '' -t action < <(jq -je '
+        .[0] | select(.label == "Put on clipboard") | .argv[] + "\u0000"
+      ' <<<"${args[i + 2]}")
+      break
+    fi
+  done
+  (( ${#action[@]} > 0 )) || fail "clipboard notification has a Put on clipboard action"
+
+  PATH="$WORKDIR/bin:$PATH" "${action[@]}"
+  [[ $(<"$CLIPBOARD_MIME") == $'--type\n'"$mime" ]] ||
+    fail "clipboard action preserves the payload MIME type"
+  cmp -s -- "$expected" "$CLIPBOARD_BYTES" || fail "clipboard action preserves the full payload"
+  [[ -z $(ls -A "$WORKDIR/runtime/omarchy-taildrop-clipboard") ]] ||
+    fail "clipboard action removes the temporary payload"
+}
+
+printf 'First line\n--exec a literal line\n\n' |
+  assert_clipboard_delivery 'omarchy-clipboard-01234567-89ab-cdef-0123-456789abcdef.txt' 'text/plain;charset=utf-8'
+printf '\211PNG\r\n\032\n\000\377' |
+  assert_clipboard_delivery 'omarchy-clipboard-01234567-89ab-cdef-0123-456789abcdef (1).png' image/png
+pass "clipboard deliveries preserve text and image payloads until the notification action runs"
+
+# Exercise the sender and receiver together. A long selection is larger than
+# the preview and includes a trailing newline and an embedded NUL.
+cat >"$WORKDIR/bin/omarchy-menu-select" <<'SH'
+#!/bin/bash
+printf '%s' "$3"
+SH
+chmod +x "$WORKDIR/bin/omarchy-menu-select"
+
+long_text="$WORKDIR/long-text"
+printf '%09000d\nwith a NUL\0and a trailing newline\n' 0 >"$long_text"
+OMARCHY_PATH="$ROOT" PATH="$WORKDIR/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-send" text <"$long_text"
+sent_files=("$WORKDIR/outbox/"*)
+[[ ${#sent_files[@]} == 1 && ${sent_files[0]} == */omarchy-clipboard-*.txt ]] ||
+  fail "clipboard sender marks the transfer as clipboard text"
+cmp -s -- "$long_text" "${sent_files[0]}" || fail "sender preserves all selected text"
+receive 1 env XDG_RUNTIME_DIR="$WORKDIR/runtime"
+[[ ! -e $downloads/${sent_files[0]##*/} ]] || fail "receiver recognizes the sender's clipboard filename"
+pass "clipboard sender transfers the full text to the selected device"

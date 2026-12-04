@@ -19,7 +19,9 @@ dir="${1:-${XDG_DOWNLOAD_DIR:-$HOME/Downloads}}"
 # else that shows up meanwhile is somebody else's file. Same filesystem, so
 # handing the finished file over is a rename.
 staging="$dir/.omarchy-taildrop"
-mkdir -p "$staging"
+# Both ordinary downloads and clipboard transfers pass through here.
+mkdir -p -m 700 -- "$staging"
+chmod 700 -- "$staging"
 
 # Take the name by linking to it rather than by looking and then renaming.
 # link(2) refuses an existing name, so nothing can land on the chosen one in
@@ -76,10 +78,40 @@ announce() {
   omarchy-notification-send "${args[@]}" --exec xdg-open "$path" || true
 }
 
+# The sender reserves a UUID-based filename for clipboard transfers. The
+# suffix selects a fixed MIME type, and Taildrop may add a collision suffix.
+deliver_clipboard() {
+  local staged="$1" ext="$2" mime inbox payload
+  if [[ $ext == "txt" ]]; then
+    mime="text/plain;charset=utf-8"
+  else
+    mime="image/$ext"
+  fi
+
+  # Keep the payload private and available until the action runs or the
+  # runtime directory is cleared. Never include clipboard contents in D-Bus.
+  inbox="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-taildrop-clipboard"
+  (umask 077; mkdir -p -- "$inbox") || return 1
+  payload=$(mktemp --tmpdir="$inbox") || return 1
+  if ! cat -- "$staged" >"$payload" ||
+     ! omarchy-notification-send --app-name Taildrop -g 󰒊 -u critical --sticky --transient \
+       "$(omarchy-i18n clipboard.received)" "" \
+       --action "$(omarchy-i18n clipboard.putOnClipboard)" bash -c \
+       'wl-copy --type "$1" <"$2" && rm -f -- "$2"' clipboard --with "$mime" "$payload"; then
+    rm -f -- "$payload"
+    return 1
+  fi
+  rm -f -- "$staged"
+}
+
 deliver() {
   local staged target
 
   while IFS= read -r -d '' staged; do
+    if [[ -f $staged && ! -L $staged && ${staged##*/} =~ ^omarchy-clipboard-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(\ \([0-9]+\))?\.(txt|png|jpeg|webp|gif|bmp|tiff)$ ]]; then
+      deliver_clipboard "$staged" "${BASH_REMATCH[3]}" || true
+      continue
+    fi
     target=$(claim_path "$staged") || continue
     announce "$target"
   done < <(find "$staging" -mindepth 1 -maxdepth 1 -print0)
