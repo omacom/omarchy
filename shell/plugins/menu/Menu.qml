@@ -904,16 +904,27 @@ Item {
   function goBack() {
     if (root.activeMenu === "root") return false
 
+    var left = root.activeMenu
     if (root.navStack.length > 0) {
       var previous = root.navStack[root.navStack.length - 1]
       root.navStack = root.navStack.slice(0, root.navStack.length - 1)
       root.setActiveMenu(previous, false)
-      return true
+    } else {
+      var active = root.item(left)
+      root.setActiveMenu((active && active.parent) ? active.parent : "root", false)
     }
-
-    var active = root.item(root.activeMenu)
-    root.setActiveMenu((active && active.parent) ? active.parent : "root", false)
+    root.focusRow(left)
     return true
+  }
+
+  // Going back lands the cursor on the row that opened the submenu just left,
+  // so Back undoes Enter instead of dropping the cursor at the top.
+  function focusRow(menuId) {
+    for (var i = 0; i < displayModel.count; i++) {
+      if (displayModel.get(i).target !== menuId) continue
+      if (root.rowSelectable(i)) root.selectedIndex = i
+      return
+    }
   }
 
   function activateIndex(index, fromPointer) {
