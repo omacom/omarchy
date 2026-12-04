@@ -21,7 +21,11 @@ BarWidget {
 
   property bool tuningInstalled: false
   property bool cameraActive: false
-  property bool opened: false
+  property bool tuningOpen: false
+  readonly property var previewService: bar?.shell?.firstPartyServiceFor("omarchy.camera")
+  readonly property bool previewRunning: !!previewService && previewService.running
+  readonly property string previewDevice: previewService ? previewService.device : ""
+  readonly property bool opened: tuningOpen || previewRunning
   property bool saving: false
   property bool pendingSave: false
   property bool pendingReset: false
@@ -73,9 +77,9 @@ BarWidget {
     || Math.abs(savedWarmth - defaultWarmth) > 0.005
     || Math.abs(savedTint - defaultTint) > 0.005
 
-  // Visible only while the camera is actively streaming (or while the user
-  // still has this popup open), plus in `omarchy agent look plugin` preview.
-  visible: previewMode || (tuningInstalled && (cameraActive || opened))
+  // Keep the relay's live tuning behavior; ordinary V4L2 cameras instead get
+  // an idle preview button. Binding nodes reads metadata without opening a stream.
+  visible: previewMode || opened || (tuningInstalled ? cameraActive : previewDevice !== "")
   implicitWidth: visible ? button.implicitWidth : 0
   implicitHeight: visible ? button.implicitHeight : 0
 
@@ -139,11 +143,16 @@ BarWidget {
   }
 
   function open() {
-    if (root.tuningInstalled || root.previewMode) root.opened = true
+    if (root.tuningInstalled || root.previewMode) {
+      root.tuningOpen = true
+    } else if (root.previewService) {
+      root.previewService.open(root.previewDevice)
+    }
   }
 
   function close() {
-    root.opened = false
+    root.tuningOpen = false
+    if (root.previewService) root.previewService.close()
   }
 
   function toggle() {
@@ -323,8 +332,8 @@ BarWidget {
     root.flushPersist()
   }
 
-  // Gate all CLI invocations on camera-relay.env existing so machines without
-  // camera tuning spawn zero processes.
+  // Gate tuning CLI invocations on camera-relay.env. Untuned cameras spawn
+  // no processes until the user opens a preview.
   FileView {
     id: envFile
     path: root.envFilePath
@@ -438,8 +447,8 @@ BarWidget {
     target: root.bar
     ignoreUnknownSignals: true
     function onActivePopoutChanged() {
-      if (root.opened && root.bar && root.bar.activePopout !== root) {
-        root.opened = false
+      if (root.tuningOpen && root.bar && root.bar.activePopout !== root) {
+        root.tuningOpen = false
       }
     }
   }
@@ -449,7 +458,9 @@ BarWidget {
     anchors.fill: parent
     bar: root.bar
     text: "󰄀"
-    tooltipText: Commons.I18n.t("camera.tooltipActive")
+    active: root.previewRunning
+    tooltipText: root.tuningInstalled || root.previewMode ? Commons.I18n.t("camera.tooltipActive")
+      : (root.previewRunning ? Commons.I18n.t("camera.previewClose") : Commons.I18n.t("camera.previewOpen"))
     onPressed: function(btn) {
       if (btn === Qt.LeftButton) {
         root.toggle()
@@ -462,7 +473,7 @@ BarWidget {
     anchorItem: button
     bar: root.bar
     owner: root
-    open: root.opened
+    open: root.tuningOpen
     contentWidth: card.fittedContentWidth(Style.space(320))
     contentHeight: card.fittedContentHeight(contentColumn.implicitHeight)
 

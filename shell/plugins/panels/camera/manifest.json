@@ -5,16 +5,18 @@
   "version": "1.0.0",
   "author": "Omarchy",
   "license": "MIT",
-  "description": "Live webcam gamma, contrast, and saturation controls that appear only while a tuned camera is active.",
+  "description": "Preview V4L2 webcams and adjust live image controls on cameras with Omarchy tuning.",
   "kinds": [
-    "bar-widget"
+    "bar-widget",
+    "service"
   ],
   "entryPoints": {
-    "barWidget": "Panel.qml"
+    "barWidget": "Panel.qml",
+    "service": "Service.qml"
   },
   "barWidget": {
     "displayName": "Camera",
-    "description": "Live webcam gamma, contrast, and saturation controls while the camera is active.",
+    "description": "Camera preview, or live image controls for tuned cameras.",
     "category": "Media",
     "allowMultiple": false,
     "defaultSection": "right"

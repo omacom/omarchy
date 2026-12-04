@@ -23,6 +23,7 @@ Nearly every widget does something on left, right, and middle click, and several
 | Weather | Forecast popup | Full weather as a notification | Middle: refresh |
 | Audio | Audio panel | Mute | Middle: panel · scroll: volume |
 | Microphone | Mute the mic | — | Middle: audio panel · scroll: input volume |
+| Camera | Open/close a preview, or tune a camera with Omarchy image tuning | — | — |
 | Network | Network panel | — | — |
 | Bluetooth | Bluetooth panel | Toggle the radio | — |
 | Display | Display panel | — | Scroll: brightness |
@@ -33,6 +34,8 @@ Nearly every widget does something on left, right, and middle click, and several
 | Omarchy update | Run the update | — | — |
 
 Not everything in that table is on your bar out of the box. The media widget (MPRIS now-playing, with a scrolling track and artist) and the microphone widget are both built in but off by default — add them if you want them, as described below.
+
+The camera button appears when a V4L2 webcam is available. Click it to open a live preview, and click again or close the window to release the camera. The preview does not record video or use the microphone. On a machine with Omarchy camera tuning, the button continues to appear while the tuned camera is active and opens its image controls. You can also run `omarchy camera preview`, or pass a capture device such as `omarchy camera preview /dev/video0`.
 
 ## The panels
 
