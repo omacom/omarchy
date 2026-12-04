@@ -1,21 +1,23 @@
 # システムのスリープ
 
-Omarchy はデフォルトでサスペンドを有効にし、セットアップすればハイバネーションも有効にするが、自分のマシンでどちらかに問題がある場合は、オフに切り替えることができる。
+Omarchy ではデフォルトでサスペンドが有効で、セットアップすればハイバネーションも有効になりますが、マシンでどちらかに問題がある場合はオフに切り替えることができます。
 
-DGX Spark や ASUS Ascent GX10 などの NVIDIA GB10 マシンでは、NVIDIA の DGX OS と同様に、サスペンドとハイバネーションはオフになっている。あのハードウェアではスリープが動作することがまだ確認されていないからだ。ASUS Zenbook A16 (UX3607OA) も同じで、サスペンドではまだチップが完全にスリープせず、夜間にハングすることがある。そこではサスペンドの切り替えとハイバネーションのセットアップは適用されない。スリープを再びオンにするには、`sudo rm` で `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` を削除する。すると Suspend がメニューに戻り、他のマシンと同様にハイバネーションをセットアップできるようになる。`sudo omarchy apply hardware --install-user "$USER"` を実行すると、そのファイルが元に戻る。
+DGX Spark や ASUS Ascent GX10 のような NVIDIA GB10 マシンでは、NVIDIA の DGX OS と同様にサスペンドとハイバネーションがオフになっています。そのハードウェアでスリープが動作することがまだ確認されていないためです。そこではサスペンドの切り替えやハイバネーションのセットアップは適用されません。スリープを再びオンにするには、`sudo rm` で `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` を削除します。すると Suspend がメニューに戻り、他のマシンと同様にハイバネーションをセットアップできるようになります。`sudo omarchy apply hardware --install-user "$USER"` を実行すると、そのファイルが元に戻ります。
 
 ### 電源プロファイル
 
-ノートパソコンでは、Omarchy は電源に接続しているときとバッテリーで動作しているときの電源プロファイルを別々に記憶し、接続したり取り外したりするのに合わせて両者を切り替える。初期状態では、AC 電源では performance、バッテリーでは balanced になる。
+ノートパソコンでは、Omarchy が電源接続時とバッテリー駆動時で電源プロファイルを別々に記憶し、接続・切断に合わせて2つの間を切り替えます。初期状態では、AC 電源時は performance、バッテリー時は balanced になります。
 
-自分のマシンで何が使えるかは `omarchy powerprofiles list` で確認でき、今いる状態に使いたいものは `omarchy powerprofiles set autodetect power-saver` で設定できる。何も取り外さずにもう一方の状態を設定するには、直接名前を指定する：`omarchy powerprofiles set battery power-saver`。選んだものが、次にその状態になったときに再び適用される。
+変更する最も手早い方法は、トップバーの電源パネル（`Super + Ctrl + P`）です。ここにはマシンが提供するプロファイルが一覧表示されます。対応するノートパソコンでは充電制限も設定でき、旅行時などに 100% まで補充することもできます。
+
+マシンが何を提供しているかは `omarchy powerprofiles list` で確認でき、現在いる状態に対して希望のものを `omarchy powerprofiles set autodetect power-saver` で設定できます。何も抜き差しせずに、もう一方の状態を設定するには、直接名前を指定します： `omarchy powerprofiles set battery power-saver`。選んだものが、次にその状態になったときにそのまま復元されます。
 
 ### サスペンドの切り替え
 
-サスペンドは、ターミナルから `omarchy toggle suspend` を実行して切り替える。それは単に _System_（または `Super + Esc`）の下にあるオプションを表示／非表示にするだけなので、自分のシステムで安定して動作するか確認できる。動作しなければ、同じコマンドで再び非表示にできる。
+サスペンドは、ターミナルから `omarchy toggle suspend` を実行して切り替えます。これにより _System_（または `Super + Esc`）の下のオプションが表示／非表示になるだけです。その後、システムで一貫して動作するかどうかを確認できます。動作しなければ、同じコマンドでもう一度非表示にできます。
 
 ### ハイバネーションの切り替え
 
-ハイバネーションは、ターミナルから `omarchy hibernation setup` を実行してセットアップする（Apple Silicon Mac では利用できない）。ハイバネーションは、物理 RAM 割り当てと同じサイズの /swap サブボリュームをブートドライブ上に作成するので、十分な空き容量があることを確認すること。32GB のマシンでは、このボリュームのために常に 32GB 以上の空き容量が必要になる。ハイバネーションには、デフォルトの Limine ブートローダーも必要だ。
+ハイバネーションは、ターミナルから `omarchy hibernation setup` を実行してセットアップします（Apple Silicon Mac では利用できません）。ハイバネーションは、ブートドライブ上に物理 RAM の割り当てと同じサイズの /swap サブボリュームを作成するので、十分な空き容量があることを確認してください。32GB のマシンでは、このボリュームのために常に 32GB 以上の空き容量が必要です。ハイバネーションは systemd-boot と Limine の両方で動作しますが、[Secure Boot](48-security.md#secure-boot) がオンの間は動作しません。
 
-セットアップすると、_System_（または `Super + Esc`）の下に hibernate オプションが表示されるので、自分のシステムで安定して動作するか確認できる。動作しなければ、`omarchy hibernation remove` を実行して再び削除できる。
+セットアップが完了すると、_System_（または `Super + Esc`）の下に hibernate オプションが表示され、システムで一貫して動作するかどうかを確認できます。動作しなければ、`omarchy hibernation remove` を実行して、もう一度削除できます。

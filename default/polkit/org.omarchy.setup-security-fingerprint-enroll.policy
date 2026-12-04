@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  The fingerprint panel runs omarchy-setup-security-fingerprint-enroll through
+  pkexec to install packages, enroll a print, and configure PAM. Giving it its
+  own action lets polkit show the reason on a single line instead of the
+  truncated command line, while keeping arbitrary pkexec commands visible.
+-->
+<policyconfig>
+  <vendor>Omarchy</vendor>
+  <vendor_url>https://omarchy.org</vendor_url>
+  <action id="org.omarchy.setup-security-fingerprint-enroll">
+    <description>Set up fingerprint authentication</description>
+    <message>Set up fingerprint authentication</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-setup-security-fingerprint-enroll</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">enroll</annotate>
+  </action>
+</policyconfig>
