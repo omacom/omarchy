@@ -63,6 +63,15 @@ tuning=$(complete_words omarchy camera tuning set "")
   fail "free-form placeholders are not offered as completions" "$peer $camera $camera_more $tuning"
 pass "free-form placeholders are not offered as completions"
 
+local_model=$(complete_words omarchy agent resume set --agent pi --local-model "")
+[[ -z $local_model ]] || fail "a pipe joining options does not complete a placeholder or another option" "$local_model"
+pass "a pipe joining options does not complete a placeholder or another option"
+
+formats=$(complete_words omarchy region formats "" | sort)
+[[ $formats == $'default\nlist' ]] ||
+  fail "a choice group completes literals and skips placeholders" "$formats"
+pass "a choice group completes literals and skips placeholders"
+
 font=$(complete_words omarchy dev font list --font "")
 font_codepoint=$(complete_words omarchy dev font add mark mark.svg --codepoint "")
 [[ -z $font && -z $font_codepoint ]] ||
