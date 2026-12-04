@@ -343,6 +343,26 @@ except state.AccountError:
   pass
 else:
   raise AssertionError("must reject imported local settings")
+
+# One person's Team seat and personal plan share an accountUuid. Both copy, and
+# the stream keeps the bare accountUuid an Omarchy from before organizations
+# compares a copied login with.
+def org_login(home, org, token):
+  claude(home, "same-person", token)
+  config = state.read_json(state.claude_account_file(home))
+  config["oauthAccount"]["organizationUuid"] = org
+  transfer.write_json(state.claude_account_file(home), config)
+machine("orgs-source")
+org_login(state.primary_home("claude"), "team", "fake-team")
+pending = state.begin("claude")
+org_login(pending, "personal", "fake-org-personal")
+state.register("claude", "Personal", pending)
+orgs = transfer.export_accounts(["claude"])
+transfer.validate(orgs)
+assert [a["accountId"] for a in orgs["providers"]["claude"]["accounts"]] == ["same-person", "same-person"]
+machine("orgs-destination")
+transfer.import_provider("claude", orgs["providers"]["claude"], False)
+assert sorted(a["accountId"] for a in state.load("claude")["accounts"]) == ["same-person:personal", "same-person:team"]
 PY
 pass "account transfer copies all providers, rebuilds homes, preserves settings, and protects existing logins"
 

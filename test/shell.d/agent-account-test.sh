@@ -938,6 +938,19 @@ fi
 grep -q "That's stranger@example.com, not Events" "$test_tmp/wrong-reauth" && [[ $(claude_account) == u-events ]] ||
   fail "--reauth as another account says so and leaves ~/.claude alone" "$(cat "$test_tmp/wrong-reauth")"
 
+# A registry from before organizations holds the bare accountUuid, but the
+# profile in the account's home names its organization, so the same person
+# signing in to another organization is still someone else.
+jq '.oauthAccount.organizationUuid = "o-team"' "$HOME/.claude.json" >"$test_tmp/team.json" && mv "$test_tmp/team.json" "$HOME/.claude.json"
+jq '(.accounts[] | select(.id == "events") | .accountId) = "u-events"' "$accounts/claude.json" >"$test_tmp/legacy.json" && mv "$test_tmp/legacy.json" "$accounts/claude.json"
+if OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_ORG=o-personal OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
+  omarchy-agent-account-add --reauth events claude </dev/null >"$test_tmp/org-reauth" 2>&1; then
+  fail "--reauth as the same person in another organization is refused"
+fi
+[[ $(jq -r .oauthAccount.organizationUuid "$HOME/.claude.json") == o-team ]] ||
+  fail "--reauth in another organization leaves ~/.claude alone" "$(cat "$test_tmp/org-reauth")"
+jq 'del(.oauthAccount.organizationUuid)' "$HOME/.claude.json" >"$test_tmp/team.json" && mv "$test_tmp/team.json" "$HOME/.claude.json"
+
 # --reauth without an account is a mistake, not a request to add one.
 : >"$OMARCHY_TEST_BROWSER_LOG"
 before=$(omarchy-agent-account-list claude --json | jq '.[0].accounts | length')
