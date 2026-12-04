@@ -18,6 +18,11 @@ BarIndicator {
   property real nowMs: Date.now()
   readonly property int minutesLeft: timed ? Math.max(0, Math.ceil((stayAwakeUntil * 1000 - nowMs) / 60000)) : 0
   property bool menuOpen: false
+  // What the menu shows. It follows Stay Awake only while the menu is open,
+  // so a choice made in it doesn't change the menu as it fades out.
+  property bool menuActive: false
+  property bool menuTimed: false
+  property string menuStatus: ""
   property real customEndMs: 0
   readonly property var timeLocale: Qt.locale(I18n.formatLocale)
 
@@ -56,25 +61,27 @@ BarIndicator {
     if (next > now && next <= now + 24 * 3600000) root.customEndMs = next
   }
 
+  // Each choice closes the menu first, so what it shows stays put while it
+  // fades out.
   function stayAwakeFor(minutes) {
-    if (root.idleService && typeof root.idleService.stayAwakeFor === "function") root.idleService.stayAwakeFor(minutes)
     root.close()
+    if (root.idleService && typeof root.idleService.stayAwakeFor === "function") root.idleService.stayAwakeFor(minutes)
   }
 
   function stayAwakeUntilEnd() {
+    root.close()
     if (root.idleService && typeof root.idleService.stayAwakeUntilTime === "function")
       root.idleService.stayAwakeUntilTime(Math.floor(root.customEndMs / 1000))
-    root.close()
   }
 
   function stayAwakeUntilOff() {
-    if (root.idleService) root.idleService.setIdleEnabled(false)
     root.close()
+    if (root.idleService) root.idleService.setIdleEnabled(false)
   }
 
   function turnOff() {
-    if (root.idleService) root.idleService.setIdleEnabled(true)
     root.close()
+    if (root.idleService) root.idleService.setIdleEnabled(true)
   }
 
   function leftText(minutes) {
@@ -113,6 +120,31 @@ BarIndicator {
   }
 
   // Keeps the time left current, only while there is one to show.
+  Binding {
+    target: root
+    property: "menuActive"
+    value: root.active
+    when: root.menuOpen
+    restoreMode: Binding.RestoreNone
+  }
+
+  Binding {
+    target: root
+    property: "menuTimed"
+    value: root.timed
+    when: root.menuOpen
+    restoreMode: Binding.RestoreNone
+  }
+
+  Binding {
+    target: root
+    property: "menuStatus"
+    value: root.timed ? I18n.t("bar.stayAwakeTimed").arg(root.untilText(root.stayAwakeUntil * 1000)).arg(root.leftText(root.minutesLeft))
+      : (root.active ? I18n.t("bar.stayAwakeOn") : I18n.t("bar.stayAwakeOff"))
+    when: root.menuOpen
+    restoreMode: Binding.RestoreNone
+  }
+
   Timer {
     interval: 15000
     repeat: true
@@ -157,8 +189,7 @@ BarIndicator {
         bottomPadding: Style.space(6)
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
-        text: root.timed ? I18n.t("bar.stayAwakeTimed").arg(root.untilText(root.stayAwakeUntil * 1000)).arg(root.leftText(root.minutesLeft))
-          : (root.active ? I18n.t("bar.stayAwakeOn") : I18n.t("bar.stayAwakeOff"))
+        text: root.menuStatus
         color: Commons.Color.popups.text
         opacity: 0.7
         font.family: Style.font.family
@@ -209,12 +240,12 @@ BarIndicator {
 
       PopupMenuRow {
         text: I18n.t("bar.stayAwakeUntilOff")
-        checked: root.active && !root.timed
+        checked: root.menuActive && !root.menuTimed
         onTriggered: root.stayAwakeUntilOff()
       }
 
       PopupMenuRow {
-        visible: root.active
+        visible: root.menuActive
         text: I18n.t("bar.stayAwakeTurnOff")
         onTriggered: root.turnOff()
       }
