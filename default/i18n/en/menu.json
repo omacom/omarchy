@@ -669,6 +669,9 @@
   "setup.security.passwordless-login": {
     "label": "Passwordless Login"
   },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
   "setup.git": {
     "label": "Git"
   },
