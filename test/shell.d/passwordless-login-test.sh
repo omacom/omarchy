@@ -592,6 +592,21 @@ grep -qxF 'REMAINING=3' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" ||
   fail "failed cross-user switch preserves previous boot count"
 grep -qxF 'LOGIN_USER=alice' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" ||
   fail "failed cross-user switch preserves previous grant user"
+
+# Stale Always state after manual --no-autologin must not re-enable autologin
+# if a subsequent counted enable fails while writing state.
+reset_unencrypted_fixture
+TEST_UNENCRYPTED=1 run_cmd always >/dev/null
+"$ROOT/bin/omarchy-system-login" --root "$FAKE_ROOT" --no-autologin
+chmod 555 "$FAKE_ROOT/var/lib/omarchy"
+if TEST_UNENCRYPTED=1 run_cmd 1 >/dev/null 2>&1; then
+  chmod 755 "$FAKE_ROOT/var/lib/omarchy"
+  fail "enable fails when state directory is read-only"
+fi
+chmod 755 "$FAKE_ROOT/var/lib/omarchy"
+if grep -q '^\[initial_session\]$' "$FAKE_ROOT/etc/greetd/config.toml"; then
+  fail "rollback with stale Always state does not leave autologin enabled"
+fi
 pass "unencrypted user fallback, enable rollback, and duration-switch failure preservation work cleanly"
 
 # 16. Legacy LUKS state file without TYPE= remains active and disables cleanly
