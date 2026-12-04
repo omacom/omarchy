@@ -106,6 +106,11 @@ Item {
     selectionFile = ""; doneFile = ""; opened = false
     if (done) finishRequest(done)
   }
+  // Disabling the plugin destroys this overlay without calling close(), and
+  // omarchy-plugin-browse waits on the done file with no timeout: without this
+  // the window would vanish and the command that summoned it would hang.
+  // Releasing the request leaves it exiting through the empty-selection path.
+  Component.onDestruction: if (doneFile) finishRequest(doneFile)
   // Badges and the primary action travel from the model as catalog keys, since
   // it has no translator. Each is spelled out here so the shell catalog stays
   // fully referenced, and a language change re-runs these lookups with the

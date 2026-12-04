@@ -39,9 +39,10 @@ ShellRoot {
   property string pendingMessage: ""
 
   // The overlay protocol is: a summon writes its selection and touches its done
-  // file, and the command that summoned it waits on that done file. A second
-  // summon must finish the request the first one left open, or that command
-  // waits forever on an overlay it will never see again.
+  // file, and the command that summoned it waits on that done file. A request
+  // the overlay can no longer serve - a second summon, or the overlay being
+  // destroyed while it is open - must be finished, or that command waits
+  // forever on a window that is gone.
   Component.onCompleted: {
     var component = Qt.createComponent("file://" + root.rootPath + "/shell/plugins/plugin-marketplace/PluginMarketplace.qml", Component.PreferSynchronous)
     if (component.status !== Component.Ready) {
@@ -99,7 +100,17 @@ ShellRoot {
         // open() finishes the first request through a detached process, so wait
         // for the file instead of assuming it already landed.
         root.probe("for _ in $(seq 40); do test -e " + shellQuote(root.firstDone) + " && exit 0; sleep 0.05; done; exit 1",
-          "a second summon finishes the request the first one left open", "done")
+          "a second summon finishes the request the first one left open", "destroy-pending")
+        return
+      }
+      if (probeProcess.next === "destroy-pending") {
+        // Disabling the plugin takes the overlay away without close(), and the
+        // command waits on the done file with no timeout, so the destruction
+        // itself has to release the request.
+        root.marketplace.destroy()
+        root.marketplace = null
+        root.probe("for _ in $(seq 40); do test -e " + shellQuote(root.secondDone) + " && exit 0; sleep 0.05; done; exit 1",
+          "an overlay destroyed with a request open finishes that request", "done")
         return
       }
       root.pass()
