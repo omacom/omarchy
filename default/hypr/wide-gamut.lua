@@ -55,32 +55,84 @@ local function has_primaries(edid)
   return math.abs((gx - rx) * (by - ry) - (gy - ry) * (bx - rx)) / 2 > 0.01
 end
 
-local function p3_ports()
-  local ports = {}
-  -- DRM exposes the EDID even before Hyprland has created its monitors.
-  local files = io.popen("printf '%s\\n' /sys/class/drm/card*-eDP-*/edid")
-  if files then
-    for path in files:lines() do
-      local port = path:match("/card%d+%-(eDP%-%d+)/edid$")
-      local file = port and io.open(path, "rb")
-      if file then
-        local edid = file:read(128)
-        file:close()
-        if has_primaries(edid) then
-          ports[port] = true
+local function read(path, format)
+  local file = io.open(path, "rb")
+  if file then
+    local value = file:read(format)
+    file:close()
+    return value
+  end
+end
+
+-- The Intel MacBook Pro families with P3 panels span late 2016 through 2020.
+local function intel_macbook_pro()
+  for _, field in ipairs({ "product_name", "product_family" }) do
+    local model = read("/sys/class/dmi/id/" .. field, "l")
+    if model and model:lower():match("^macbookpro1[3-6],%d$") then
+      return true
+    end
+  end
+end
+
+local function lookup_make(id)
+  local file = io.open("/usr/share/hwdata/pnp.ids", "r")
+  if not file then
+    return
+  end
+  for line in file:lines() do
+    local key, make = line:match("^(%S+)%s+(.+)$")
+    if key == id then
+      file:close()
+      return make
+    end
+  end
+  file:close()
+  return id
+end
+
+local function descriptions(edid, port)
+  -- Aquamarine resolves the EDID vendor through hwdata and uses libdisplay-info
+  -- for the model and serial. Hyprland accepts both short and full descriptions.
+  local vendor = string.unpack(">I2", edid, 9)
+  local id = string.char(64 + ((vendor >> 10) & 31), 64 + ((vendor >> 5) & 31), 64 + (vendor & 31))
+  local make = lookup_make(id)
+  if not make then
+    return {}
+  end
+  local function descriptor(tag)
+    for offset = 55, 109, 18 do
+      if edid:sub(offset, offset + 3) == "\0\0\0" .. string.char(tag) then
+        local value = edid:sub(offset + 5, offset + 17):match("^[^\0\n]+")
+        if value then
+          return (value:gsub("[^\32-\126]", function(byte) return ("\\x%02x"):format(byte:byte()) end))
         end
       end
     end
-    files:close()
+  end
+  local model = descriptor(0xfc) or ("0x%04X"):format(string.unpack("<I2", edid, 11))
+  local serial_number = string.unpack("<I4", edid, 13)
+  local serial = descriptor(0xff) or (serial_number ~= 0 and ("0x%08X"):format(serial_number) or "")
+  local description = (make .. " " .. model .. " " .. serial):gsub(",", "")
+  return { short = description:match("^%s*(.-)%s*$"), full = description .. " (" .. port .. ")" }
+end
+
+local function p3_ports()
+  local ports = {}
+  -- Read the laptop's DRM nodes directly, even before Hyprland discovers them.
+  for card = 0, 15 do
+    for connector = 1, 4 do
+      local port = "eDP-" .. connector
+      local edid = read("/sys/class/drm/card" .. card .. "-" .. port .. "/edid", 128)
+      if has_primaries(edid) then
+        ports[port] = descriptions(edid, port)
+      end
+    end
   end
   return ports
 end
 
 local apple_silicon = o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64-apple"))
--- The Intel MacBook Pro families with P3 panels span late 2016 through 2020.
-if apple_silicon
-    or o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-match")
-      .. " " .. o.shell_quote("^MacBookPro1[3-6],[0-9]$")) then
+if apple_silicon or intel_macbook_pro() then
   local monitor = hl.monitor
   local ports = not apple_silicon and p3_ports() or {}
   local named, described = {}, {}
@@ -113,20 +165,20 @@ if apple_silicon
       return named[port]
     end
 
+    local short, full = ports[port].short, ports[port].full
     for _, connected in ipairs(hl.get_monitors()) do
-      local description = connected.description
-      if connected.name == port and description and description ~= "" then
-        for prefix in pairs(described) do
-          if description:sub(1, #prefix) == prefix then
-            return true
-          end
-        end
-        return false
+      if connected.name == port and connected.description and connected.description ~= "" then
+        short = connected.description
+        break
       end
     end
 
-    -- Until Hyprland discovers the panel, a description rule might match it.
-    return true
+    for prefix in pairs(described) do
+      if not short or short:sub(1, #prefix) == prefix or (full and full:sub(1, #prefix) == prefix) then
+        return true
+      end
+    end
+    return false
   end
 
   hl.monitor = function(rule)
