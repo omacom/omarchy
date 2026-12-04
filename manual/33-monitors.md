@@ -41,7 +41,17 @@ While the laptop is plugged in, closing the lid never puts it to sleep, so a doc
 
 Hyprland works great with multiple screens. The display panel in the top bar draws them where they sit: drag one against the side of another to move it there, and the arrangement is saved with each monitor's other settings. For anything the panel doesn't cover, read more about how to lay them out in [the Hyprland monitor documentation](https://wiki.hypr.land/Configuring/Basics/Monitors/). In Omarchy, these go in `~/.config/hypr/monitors.lua` as `hl.monitor` entries — the file ships with commented examples for keeping a monitor off, modes the panel doesn't offer, 10-bit color, and variable refresh rate.
 
-Every monitor has workspaces 1 through 10 of its own, so `Super + 1` always means the first workspace of the monitor you're on. Behind the scenes, Hyprland still numbers workspaces across all monitors: your laptop screen (or first monitor) gets 1–10, the next monitor 11–20, and so on, and each monitor keeps its block every time you plug it in. Use those numbers if you write [workspace rules](https://wiki.hypr.land/Configuring/Basics/Workspace-Rules/) or window rules for a specific monitor, so workspace 12 is the second workspace of your second monitor. `~/.local/state/omarchy/monitors/workspaces` lists which block each monitor has.
+Every monitor has workspaces 1 through 10 of its own, so `Super + 1` goes to the first workspace on the focused monitor. Hyprland numbers workspaces globally: block 0 contains IDs 1–10, block 1 contains IDs 11–20, and so on. Omarchy remembers which block belongs to each monitor, regardless of where you place it in the layout.
+
+Omarchy already keeps the default shortcuts within each monitor's block. If that was the only reason you added a [workspace rule](https://wiki.hypr.land/configuring/core/rules/workspace-rules/) that pins a numbered workspace to a monitor, you can remove the rule. Keep rules that place workspaces created by a window rule or command, or that set workspace options.
+
+For rules you keep, check that the ID belongs to the monitor's block. Open `~/.local/state/omarchy/monitors/workspaces` (`~/.local/state/omarchy/monitor-workspaces` on 4.5.0) with the monitor connected. The first column is the block number and the second is the connector. Multiply the block number by 10 and add the slot number. `Super + 0` selects slot 10. For example, if `HDMI-A-1` has block 1, its third slot is workspace `13`. In `~/.config/hypr/hyprland.lua` (or the file where you defined the rule), update the workspace ID. If the rule names a connector, check that it still matches the monitor after a port or dock change. This example sets that slot as the default workspace on `HDMI-A-1`.
+
+```lua
+hl.workspace_rule({ workspace = "13", monitor = "HDMI-A-1", default = true })
+```
+
+Use the same global ID in any window rule that targets that workspace. This doesn't change where the default shortcut goes: `Super + 1` still switches to slot 1 on whichever monitor is focused.
 
 The arrow keys work across monitors that share an edge in your layout. Screens that only touch at a corner, or that have a gap between them, aren't neighbors, so use `Ctrl + Alt + Tab` to get between them.
 
