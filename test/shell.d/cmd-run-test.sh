@@ -254,7 +254,50 @@ grep -Fq "END_BURST" "$tmp/term.out" || fail "heavy burst completes without drop
 [[ $(<"$tmp/done.log") == "0" ]] || fail "heavy burst finishes cleanly" "$(<"$tmp/done.log")"
 pass "heavy output holds the writer back when the terminal falls behind and delivers all output once resumed"
 
-# 8. No stale socket directories left behind in XDG_RUNTIME_DIR.
+# 8. Invisible OSC 3008 session-context sequences (such as pam_systemd on
+# passwordless sudo) do not open a terminal on their own, even split across writes,
+# while real output, non-zero exit, or unterminated escapes still do.
+reset_logs
+run_cmd python3 -c '
+import os, time
+parts = [
+    b"\x1b]3008;start=abc123;comm=sudo;type=session",
+    b"\x1b\\",
+    b"\x1b]3008;end=abc123\x1b\\",
+    b"\x1b]3008;start=def456;type=session\x07",
+    b"\x1b]3008;end=def456\x07",
+]
+for part in parts:
+    os.write(1, part)
+    time.sleep(0.01)
+
+# The body limit excludes both bytes of the string terminator, even when split.
+body = b"start=" + b"x" * (4096 - len(b"start="))
+os.write(1, b"\x1b]3008;" + body + b"\x1b")
+time.sleep(0.2)
+os.write(1, b"\\")
+'
+[[ ! -s $tmp/term.log ]] || fail "OSC 3008 metadata alone must not open a terminal" "$(<"$tmp/term.log")"
+[[ ! -s $tmp/done.log ]] || fail "OSC 3008 metadata alone must not run omarchy-show-done" "$(<"$tmp/done.log")"
+
+reset_logs
+run_cmd bash -c 'printf "\033]3008;start=abc;comm=sudo\033\\after-osc\n\033]3008;end=abc\033\\"'
+[[ -s $tmp/term.log ]] || fail "visible output after OSC 3008 opens a terminal"
+grep -Fq "after-osc" "$tmp/term.out" || fail "output after OSC 3008 is replayed" "$(<"$tmp/term.out")"
+
+reset_logs
+status=0
+run_cmd bash -c 'printf "\033]3008;start=abc;comm=sudo\033\\\033]3008;end=abc\033\\"; exit 3' || status=$?
+(( status == 3 )) || fail "exit code after OSC 3008 is propagated" "got $status"
+[[ -s $tmp/term.log ]] || fail "non-zero exit after OSC 3008 opens a terminal"
+[[ $(<"$tmp/done.log") == "3" ]] || fail "omarchy-show-done receives failure exit code after OSC 3008" "$(<"$tmp/done.log")"
+
+reset_logs
+run_cmd bash -c 'printf "\033]3008;start=unterminated"'
+[[ -s $tmp/term.log ]] || fail "unterminated OSC 3008 opens a terminal"
+pass "OSC 3008 session metadata stays silent while real output, failures, and truncated escapes still open a terminal"
+
+# 9. No stale socket directories left behind in XDG_RUNTIME_DIR.
 leftover=$(find "$runtime_dir" -mindepth 1 -maxdepth 1)
 [[ -z $leftover ]] || fail "runtime socket directory cleaned up" "$leftover"
 pass "temporary socket directories are cleaned up"
