@@ -1,0 +1,49 @@
+#!/bin/bash
+
+# omarchy:summary=Launch the default file manager
+# omarchy:args=[--select <path> | directory]
+
+# xdg-mime skips a handler that is no longer installed, falling back to the
+# shipped mimeapps.list, and uwsm-app launches a desktop entry ID the way the
+# entry's own Exec line says to.
+file_manager=$(xdg-mime query default inode/directory 2>/dev/null || true)
+file_manager=${file_manager:-folio.desktop}
+
+file_uri() {
+  local path=$1 i ch hex=""
+  local LC_ALL=C
+  for ((i = 0; i < ${#path}; i++)); do
+    ch=${path:i:1}
+    case $ch in
+      [a-zA-Z0-9._~/-]) hex+=$ch ;;
+      *) printf -v ch '%%%02X' "'$ch"; hex+=$ch ;;
+    esac
+  done
+  printf 'file://%s\n' "$hex"
+}
+
+if [[ ${1:-} == "--select" && -n ${2:-} ]]; then
+  target=$2
+  [[ $target == /* ]] || target="$PWD/$target"
+  uri=$(file_uri "$target")
+  case "$file_manager" in
+    folio.desktop)
+      exec setsid uwsm-app -- folio "$target"
+      ;;
+    org.gnome.Nautilus.desktop | nautilus.desktop)
+      exec setsid uwsm-app -- nautilus --select "$uri"
+      ;;
+    org.kde.dolphin.desktop | dolphin.desktop)
+      exec setsid uwsm-app -- dolphin --select "$target"
+      ;;
+    *)
+      if busctl --user --timeout=2 call org.freedesktop.FileManager1 /org/freedesktop/FileManager1 \
+        org.freedesktop.FileManager1 ShowItems ass 1 "$uri" "" >/dev/null 2>&1; then
+        exit 0
+      fi
+      exec setsid uwsm-app -- "$file_manager" "$(dirname -- "$target")"
+      ;;
+  esac
+fi
+
+exec setsid uwsm-app -- "$file_manager" "${1:-$HOME}"

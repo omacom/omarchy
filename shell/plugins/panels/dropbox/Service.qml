@@ -144,14 +144,7 @@ Item {
 
   function openFile(file) {
     if (!file || !file.path) return
-    // Files opens a file's folder with the file selected.
-    Quickshell.execDetached(["uwsm-app", "--", "folio", String(file.path)])
-  }
-
-  function fileUri(path) {
-    var parts = String(path || "").split("/")
-    for (var i = 0; i < parts.length; i++) parts[i] = encodeURIComponent(parts[i])
-    return "file://" + parts.join("/")
+    Quickshell.execDetached(["omarchy-launch-filemanager", "--select", String(file.path)])
   }
 
   function openAuthUrlFrom(text) {

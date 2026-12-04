@@ -139,7 +139,7 @@ Run `omarchy --help` for the full list. The most common groups:
 
 | Group | Purpose | Example |
 |-------|---------|---------|
-| `omarchy default` | Default browser, terminal, editor, dictation, agent | `omarchy default browser firefox` |
+| `omarchy default` | Default browser, terminal, editor, file manager, dictation, agent | `omarchy default browser firefox` |
 | `omarchy refresh` | Reset config to defaults (backs up first) | `omarchy refresh shell` |
 | `omarchy restart` | Restart a service/app | `omarchy restart shell` |
 | `omarchy toggle` | Toggle feature on/off | `omarchy toggle idle` |
