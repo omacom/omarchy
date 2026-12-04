@@ -4,9 +4,9 @@ if ! omarchy-hw-x86 || ! omarchy-hw-pci --class 03 '1002:*'; then
   exit 0
 fi
 
-# A ROCm from outside Arch, such as the AUR's opencl-amd, conflicts with these for good, so a
-# failed install there would hold back every later migration. Leave such a machine as it is.
-if [[ -d /opt/rocm ]] && ! omarchy-pkg-present rocm-core; then
+# The AUR's opencl-amd conflicts with these for good, and a failed install would hold back every later migration.
+if omarchy-pkg-present opencl-amd; then
+  echo "Skipped: opencl-amd is installed and conflicts with Arch's ROCm tools"
   exit 0
 fi
 
