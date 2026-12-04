@@ -63,7 +63,7 @@ build_full_hook() {
     add_module() { :; }
     add_checked_modules() { :; }
     add_full_dir() { :; }
-    add_udev_rule() { :; }
+    add_udev_rule() { echo "rule: $1"; }
     add_symlink() { :; }
     add_runscript() { :; }
     add_file() {
@@ -87,6 +87,14 @@ if grep -Fq "/usr/lib/omarchy-splash/no-kms" <<<"$output"; then
   fail "no-kms marker must be omitted by default" "$output"
 fi
 pass "omits no-kms marker by default"
+
+# sway maps a built-in touchscreen to the internal panel by its ID_PATH, which
+# only udev's persistent-input rules set; libinput needs the input-id ones.
+for rule in 60-input-id.rules 60-persistent-input.rules; do
+  grep -qx "rule: $rule" <<<"$output" ||
+    fail "the image must carry udev's $rule" "$output"
+done
+pass "carries the udev rules that tag input devices and give them ID_PATH"
 
 # add_omarchy_splash_dir bulk-copies static data directories, points chained
 # relative directory symlinks at the resolved target so they never dangle in

@@ -56,6 +56,9 @@ build() {
   add_omarchy_splash_dir /usr/share/X11/locale
   add_omarchy_splash_dir /usr/share/libinput
   add_udev_rule 60-input-id.rules
+  # ID_PATH, by which sway tells a built-in touchscreen from an external one
+  # and maps it to the internal panel when a second display is connected.
+  add_udev_rule 60-persistent-input.rules
 
   # Hot-pluggable USB pointer drivers the stock keyboard hook omits (stays
   # unfiltered even though omarchy-splash runs after autodetect).
