@@ -47,6 +47,10 @@ wanted() {
 collect() {
   local collector="$1" agent="$2"
   local record tmp
+  # Two collectors still compete with a foreground using every thread, so each
+  # takes only spare CPU and disk time. The alert below holds a lock, so not it.
+  chrt --idle -p 0 $BASHPID 2>/dev/null
+  ionice -c 3 -p $BASHPID 2>/dev/null
   if ! record=$("$collector" "${flags[@]}") || [[ -z $record ]] || ! jq -e . >/dev/null 2>&1 <<<"$record"; then
     echo "omarchy-agent-usage-update: $agent collector failed" >&2
     return 1
@@ -68,12 +72,20 @@ fi
 # EPOCHREALTIME uses the locale's decimal separator, a comma in many.
 export OMARCHY_AGENT_USAGE_REFRESH_AT=${EPOCHREALTIME/,/.}
 
+# Every collector re-scans local session stores, and all of them at once pin
+# every core for the whole scan, so they take turns, two at a time.
+max_jobs=2
+
 pids=()
 for collector in "$OMARCHY_PATH"/bin/omarchy-agent-usage-*; do
   [[ -x $collector ]] || continue
   agent="${collector##*/omarchy-agent-usage-}"
   [[ $agent == "update" ]] && continue
   wanted "$agent" || continue
+  # wait -n only frees a slot; each status is read from its own pid below.
+  while (( $(jobs -pr | wc -l) >= max_jobs )); do
+    wait -n
+  done
   collect "$collector" "$agent" &
   pids+=($!)
 done
