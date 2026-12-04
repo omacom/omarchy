@@ -255,13 +255,26 @@ chmod +x "$mock_bin/omarchy-launch-tui"
 
 # Unset is the case that used to break: a set variable was forwarded without
 # asking the helper, so only an ordinary launch reached it.
-launch_output=$(env -u TEST_HARNESS_HOME TEST_LAUNCH_ENV="$test_tmp/launch-env" \
-  omarchy-agent --agent homed-agent 2>&1) || true
+# The launch itself has to succeed: a launch that failed would also print no
+# account helper line, and the assertion below would pass without proving
+# anything about the launch it is meant to describe.
+rm -f "$test_tmp/launch-env"
+if ! launch_output=$(env -u TEST_HARNESS_HOME TEST_LAUNCH_ENV="$test_tmp/launch-env" \
+  omarchy-agent --agent homed-agent 2>&1); then
+  fail "a declared harness launches with no config directory set" "$launch_output"
+fi
 [[ $launch_output != *"omarchy-agent-account-home"* ]] ||
   fail "a declared harness asks no account helper" "$launch_output"
+grep -q . "$test_tmp/launch-env" ||
+  fail "a declared harness with no config directory still reaches the launcher"
+! grep -q "^TEST_HARNESS_HOME=" "$test_tmp/launch-env" ||
+  fail "an unset config directory is not carried into the launch"
 
-launch_output=$(TEST_LAUNCH_ENV="$test_tmp/launch-env" TEST_HARNESS_HOME="$test_tmp/harness-home" \
-  omarchy-agent --agent homed-agent 2>&1) || true
+rm -f "$test_tmp/launch-env"
+if ! launch_output=$(TEST_LAUNCH_ENV="$test_tmp/launch-env" TEST_HARNESS_HOME="$test_tmp/harness-home" \
+  omarchy-agent --agent homed-agent 2>&1); then
+  fail "a declared harness launches with its own config directory" "$launch_output"
+fi
 [[ $launch_output != *"omarchy-agent-account-home"* ]] ||
   fail "a declared harness asks no account helper" "$launch_output"
 grep -Fx "TEST_HARNESS_HOME=$test_tmp/harness-home" "$test_tmp/launch-env" >/dev/null ||

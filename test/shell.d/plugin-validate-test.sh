@@ -154,7 +154,9 @@ harness_rewrite '.agentHarness.install.type = "package"'
 harness_validate >/dev/null && fail "validate accepts a package a plugin cannot install"
 pass "plugins cannot install a package of their own"
 
-harness_rewrite '.agentHarness.launch.command = ["acme-agent", "{unknown}"]'
+# The case above left install.type unsupported, which on its own fails
+# validation: restored here so this one passes on the placeholder alone.
+harness_rewrite '.agentHarness.install.type = "manual" | .agentHarness.launch.command = ["acme-agent", "{unknown}"]'
 harness_validate >/dev/null && fail "validate accepts an unknown harness placeholder"
 pass "plugins may use only documented harness placeholders"
 
