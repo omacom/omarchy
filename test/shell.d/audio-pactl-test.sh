@@ -148,6 +148,40 @@ grep -qx 'C pactl get-sink-mute alsa_output.speakers' "$CALLS" ||
   fail 'audio-output-volume reads sink mute in the C locale' "$(calls)"
 pass 'audio-output-volume reads pactl outputs in the C locale'
 
+# --- omarchy-audio-output-volume flags and absolute levels ---
+
+: >"$CALLS"
+omarchy-audio-output-volume 45% || fail 'audio-output-volume sets absolute percentage' "$(calls)"
+grep -q 'pactl set-sink-mute alsa_output.speakers 0' "$CALLS" ||
+  fail 'audio-output-volume unmutes on absolute level by default' "$(calls)"
+grep -q 'pactl set-sink-volume alsa_output.speakers 45%' "$CALLS" ||
+  fail 'audio-output-volume writes absolute percentage' "$(calls)"
+grep -qx 'omarchy-osd -i volume-high -p 45' "$CALLS" ||
+  fail 'audio-output-volume shows OSD for absolute percentage' "$(calls)"
+
+: >"$CALLS"
+omarchy-audio-output-volume --no-osd --preserve-mute --sink bluez_output.test 150 ||
+  fail 'audio-output-volume clamps and respects --no-osd, --preserve-mute, and --sink' "$(calls)"
+grep -q 'pactl set-sink-volume bluez_output.test 100%' "$CALLS" ||
+  fail 'audio-output-volume targets explicit --sink and clamps to 100%' "$(calls)"
+! grep -q 'pactl set-sink-mute' "$CALLS" ||
+  fail 'audio-output-volume --preserve-mute does not unmute' "$(calls)"
+! grep -q '^omarchy-osd ' "$CALLS" ||
+  fail 'audio-output-volume --no-osd suppresses OSD' "$(calls)"
+
+: >"$CALLS"
+omarchy-audio-output-volume --no-osd --preserve-mute --sink bluez_output.test +5 ||
+  fail 'audio-output-volume --preserve-mute works on relative steps' "$(calls)"
+grep -q 'pactl set-sink-volume bluez_output.test 55%' "$CALLS" ||
+  fail 'audio-output-volume applies relative step on explicit --sink' "$(calls)"
+! grep -q 'pactl set-sink-mute' "$CALLS" ||
+  fail 'audio-output-volume --preserve-mute skips unmute on relative steps' "$(calls)"
+
+if omarchy-audio-output-volume --sink --no-osd 50% 2>/dev/null; then
+  fail 'audio-output-volume rejects missing sink name after --sink'
+fi
+pass 'audio-output-volume supports absolute levels, --no-osd, --preserve-mute, and --sink'
+
 : >"$CALLS"
 (
   eval "$(sed -n '/^app_streams() {/,/^}/p' "$ROOT/bin/omarchy-audio-tuning")"
