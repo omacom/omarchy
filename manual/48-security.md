@@ -133,4 +133,4 @@ manage-bde -protectors -enable C:
 
 The public key for all ISO signatures and Omarchy repo package is `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([verify at openpgp.org](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). The `omarchy/omarchy-keyring` package contains this as well and will be used to rollout any potential updates seamlessly.
 
-You can find the signature for any ISO release by adding `.sig` to its URL, like `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` or `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`.
+You can find the signature for any ISO release by adding `.sig` to its URL, like `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig`, `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`, or `https://iso.omarchy.org/omarchy-x.x.x-snapdragon.iso.sig`. The China edition's ISOs start with `omarchy-cn` instead, like `https://iso.omarchy.cn/omarchy-cn-x.x.x-x86.iso.sig`.

@@ -6,6 +6,14 @@ On an Apple Silicon Mac, you install from macOS instead, with no ISO or USB stic
 
 [Download the Omarchy ISO](https://omarchy.org/) first, put it on a USB stick (use [Rufus](https://rufus.ie/) on Windows, [balenaEtcher](https://etcher.balena.io/) on Mac, or [caligula](https://github.com/ifd3f/caligula) on Linux), and boot off the stick.
 
+There are three ISOs, so pick the one for your machine:
+
+- **x86** for PCs with an Intel or AMD processor.
+- **ARM** for the NVIDIA DGX Spark, RTX Spark laptops from ASUS and Dell, and the Raspberry Pi 4.
+- **Snapdragon** for laptops with a Qualcomm Snapdragon processor.
+
+In mainland China, download the China edition's ISOs from [omarchy.cn](https://omarchy.cn/) instead.
+
 Turn off **Secure Boot** in your UEFI settings before booting the USB stick, but leave **TPM 2.0** on. You can [set up Secure Boot](48-security.md#secure-boot) once Omarchy is installed.
 
 Then answer the configuration questions, and confirm them like this:
