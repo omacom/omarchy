@@ -19,6 +19,9 @@ hl.layer_rule({ match = { namespace = "^(omarchy-background|owe-background)$" },
 -- The shutdown cover fades itself into the Plymouth logo before poweroff/reboot.
 hl.layer_rule({ match = { namespace = "omarchy-shutdown" }, no_anim = true, animation = "none" })
 
+-- The restart cover is a still of the screen it covers and fades itself out.
+hl.layer_rule({ match = { namespace = "omarchy-restart-cover" }, no_anim = true, animation = "none" })
+
 -- Dev gallery is the main shell workbench; open it maximized like
 -- SUPER+ALT+F so component previews have the whole workspace.
 o.window({ class = "^org.quickshell$", title = "^Omarchy shell – dev gallery$" }, { maximize = true })
