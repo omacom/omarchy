@@ -4,7 +4,7 @@ New full-disk UEFI x86 installs default to systemd-boot. Free-space installs bes
 
 ## Which loader a machine boots
 
-`omarchy-boot-backend` prints `systemd-boot`, `limine` or `none`. `--managed` prints every loader whose boot images must be kept current, which is both of them while a switch is on trial. Code that changes the initramfs or the kernel command line goes through two commands that handle both loaders:
+`omarchy-boot-backend` prints `systemd-boot`, `limine` or `none`. `--managed` prints every loader whose boot images must be kept current, which is both of them while a switch is on trial. An Apple Silicon Mac has Limine's tools from its boot package but counts as `limine` only once it carries the Limine gate marker (`/var/lib/omarchy/limine.enabled`); before that it is `none`, and its own boot package builds its boot images, since the gate refuses a Limine build there (status 100). Code that changes the initramfs or the kernel command line goes through two commands that handle both loaders:
 
 - `omarchy-boot-cmdline set NAME PARAMS...` / `unset NAME` / `get NAME`. On Limine this writes `/etc/limine-entry-tool.d/NAME.conf` as `KERNEL_CMDLINE[default]+=" PARAMS"`. On systemd-boot it writes `/etc/cmdline.d/NAME.conf` with the plain parameters. Before any loader tooling is installed, which is early in an install, it writes the Limine format.
 - `omarchy-boot-rebuild [PKGBASE...]` rebuilds the boot images and exits non-zero on any failure. That includes `limine-mkinitcpio` reporting a kernel it couldn't build while still exiting 0.
@@ -54,7 +54,7 @@ When Secure Boot is off, `omarchy-boot-sync` builds one UKI per image with `ukif
 - **Profiles.** The live system and every snapshot pinned to that image are profiles inside it. systemd-boot lists each profile as its own entry. A snapshot profile's command line points `rootflags=subvol=` at `@/.snapshots/N/snapshot` and adds `noresume`.
 - **Entry IDs.** Profile 0 is named after the file. The others are `<file>@<profile ID>`.
 - **Titles and order.** Each profile's `.osrel` carries the menu title (`PRETTY_NAME="Snapshot 12"`, `TITLE=<description> · <date>`) and its order (`IMAGE_VERSION`: the live system on top, then snapshots newest first).
-- **Tiny Omarchy.** The preferred kernel's live image carries one more profile, "Tiny Omarchy": the same command line with `omarchy.tiny` and, as a snapshot's, `noresume`, which makes that boot Tiny (`omarchy-system-reboot-tiny`), a way back in when the desktop won't start. It comes after the kernels and before the snapshots (`IMAGE_VERSION` 500000).
+- **Tiny Omarchy.** The preferred kernel's live image carries one more profile, "Tiny Omarchy": the same command line with `omarchy.tiny` and, as a snapshot's, `noresume`, which makes that boot Tiny (`omarchy-system-tiny`), a way back in when the desktop won't start. It comes after the kernels and before the snapshots (`IMAGE_VERSION` 500000).
 - **Published state.** `$STORE/entries` maps profile IDs to entry IDs. The sync sets `loader.conf`'s `default`, on the ESP, to the preferred kernel's live entry (`omarchy-boot-sync prefer PKGBASE`, used by `omarchy-kernel set`).
 - **Writing and cleanup.** Images are written beside the old file and renamed over it, after checking the space on `$BOOT`. The sync deletes only its own namespace's files, and never the image a pending one-shot boot points at.
 
