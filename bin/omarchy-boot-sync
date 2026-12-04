@@ -266,7 +266,7 @@ cmdline_with_secure_boot() {
 image_dir() { echo "$STORE/images/$1"; }
 image_get() { kv_get "$STORE/images/$1/manifest" "$2"; }
 
-# On aarch64, linux-omarchy-efi-signed installs its stubble-wrapped signed
+# On aarch64, linux-omarchy-efi-signed installs its systemd-stub-wrapped signed
 # kernel beside Limine's raw vmlinuz. Store it alongside vmlinuz so UKI mode
 # keeps raw vmlinuz while Type 1 Secure Boot publishes and verifies the signed
 # EFI kernel image.

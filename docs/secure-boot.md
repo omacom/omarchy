@@ -13,7 +13,7 @@ Omarchy uses a two-tier PKI owned by the Omacom Foundation:
 
 Package builds never hold Secure Boot private keys:
 
-1. `systemd-boot-omarchy-signed` builds reproducible `x86_64` (`systemd-bootx64.efi.signed`) and `aarch64` (`systemd-bootaa64.efi.signed`) `systemd-boot` EFI binaries embedding Omarchy's `.sbat` metadata (`systemd-boot.omarchy,1,Omarchy,systemd-boot-omarchy-signed,...`). On `x86_64`, `linux-omarchy` builds the kernel PE image (`vmlinuz`); on `aarch64`, `linux-omarchy-efi-signed` wraps `vmlinuz.efi` with `stubble-omarchy`, all Qualcomm `.dtbauto` device trees, and SMBIOS `.hwids` into `/usr/lib/modules/<kver>/vmlinuz.efi.signed` beside Limine's raw `vmlinuz`.
+1. `systemd-boot-omarchy-signed` builds reproducible `x86_64` (`systemd-bootx64.efi.signed`) and `aarch64` (`systemd-bootaa64.efi.signed`) `systemd-boot` EFI binaries embedding Omarchy's `.sbat` metadata (`systemd-boot.omarchy,1,Omarchy,systemd-boot-omarchy-signed,...`). On `x86_64`, `linux-omarchy` builds the kernel PE image (`vmlinuz`); on `aarch64`, `linux-omarchy-efi-signed` wraps `vmlinuz.efi` with `systemd-stub-omarchy`, all Qualcomm `.dtbauto` device trees, and SMBIOS `.hwids` into `/usr/lib/modules/<kver>/vmlinuz.efi.signed` beside Limine's raw `vmlinuz`.
 2. Detached DER PKCS#7 Authenticode signatures, keyed by the raw PE binary's SHA-256 digest, are committed in `omarchy-pkgs` under `release/efi-signatures/<sha256>.sig`.
 3. At publish time, `bin/efi-sign-pkg` attaches the matching detached signature to the built PE binary inside the package archive and verifies the single-signature image against the Root CA with `sbverify`. If a signature is missing, malformed, or fails verification, publishing stops and no package channel is updated.
 
@@ -52,7 +52,7 @@ State transitions run through `omarchy-boot-sync` under its boot store lock. `se
 - **`CONFIG_MODULE_SIG=y`, `CONFIG_MODULE_SIG_ALL=y`, `CONFIG_MODULE_SIG_KEY_TYPE_ECDSA=y`, `CONFIG_MODULE_SIG_SHA512=y`:** Every in-tree module is signed with an ephemeral ECDSA/SHA-512 key generated during the kernel build and discarded when the build ends.
 - **Prebuilt out-of-tree modules:** Split packages built alongside the kernel (`nvidia-open`, `nvidia-580xx`, `ipu7`, `v4l2loopback`, `openrazer`, `xpadneo`) are signed with that same ephemeral build key in lockstep with `linux-omarchy`. They load cleanly under `lockdown=integrity` without DKMS or MOK keys.
 - **`# CONFIG_INTEGRITY_MACHINE_KEYRING is not set` and `CONFIG_SECONDARY_TRUSTED_KEYRING_SIGNED_BY_BUILTIN=y`:** Restricts which keys can authenticate signed kernel modules under lockdown, preventing third-party Machine Owner Keys from authorizing custom modules.
-- **`CONFIG_BPF_LSM=y`, `CONFIG_DEBUG_INFO_BTF=y`, `CONFIG_IOMMU_DEFAULT_DMA_LAZY=y`:** Provides BPF LSM, BTF type metadata, and active IOMMU DMA translation expected by modern kernel security checks and anti-cheat attestation.
+- **`CONFIG_BPF_LSM=y`, `CONFIG_DEBUG_INFO_BTF=y`, `CONFIG_IOMMU_DEFAULT_DMA_LAZY=y` (`x86_64`):** Provides BPF LSM, BTF type metadata, and active IOMMU DMA translation expected by modern kernel security checks and anti-cheat attestation (on `aarch64`, `iommu.passthrough=0` switches the ARM SMMU from passthrough to translated `DMA-FQ` under Secure Boot).
 
 Under `lockdown=integrity`, the kernel blocks unsigned modules, direct kernel memory modification (`/dev/mem`, `/dev/kmem`, unprivileged PCI BAR writes), and unverified hibernation images. `sysctl.kernel.kexec_load_disabled=1` blocks runtime kernel replacement.
 
