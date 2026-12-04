@@ -180,10 +180,18 @@ hl.monitor({ output = "DP-3", scale = 2 })
 check(applied[3].cm == "dcip3", "keeps the cm chosen for the monitor'"'"'s description, got " .. tostring(applied[3].cm))
 check(applied[4].cm == "srgb", "keeps the cm chosen for every monitor, got " .. tostring(applied[4].cm))
 ' || fail "port rules keep a cm chosen in monitors.lua"
-run_lua "apple = false $wide_gamut_rules"'
-check(applied[1].cm == nil and applied[2].cm == nil, "changes no rule off Apple Silicon")
-' || fail "monitors keep sRGB off Apple Silicon"
-pass "monitors get EDID color only on Apple Silicon"
+run_lua '
+apple = false
+local open = io.open
+io.open = function(path, mode)
+  if not path:match("^/sys/class/dmi/id/") then
+    return open(path, mode)
+  end
+end
+'"$wide_gamut_rules"'
+check(#applied == 3 and applied[1].cm == nil and applied[2].cm == nil, "changes no rule on a non-Apple PC")
+' || fail "monitors keep sRGB on non-Apple PCs"
+pass "monitors get EDID color on Apple Silicon and keep sRGB on non-Apple PCs"
 
 # The reported MacBookPro14,3 EDID; an eDP output without usable primaries
 # must not get the same default.
