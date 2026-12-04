@@ -22,17 +22,21 @@ coordinateMove(coordinateWindow, {position: {x: 607, y: 400}}, {space: n => n})
 assert(!coordinateWindow.hoverStale, 'a deliberate move in window space clears post-drag hover suppression')
 
 const waveSpaceBody = coordinateQml.match(/readonly property real pointerInfluence: \{([\s\S]*?)\n    \}/)[1]
-const waveSpaceInfluence = new Function('window', 'bodyHover', 'slot', 'body', 'DockModel', 'menu', waveSpaceBody)
+const waveSpaceInfluence = new Function('window', 'bodyHover', 'slot', 'body', 'DockModel', 'menu', 'submenu', waveSpaceBody)
 const waveSpaceRoot = {}
 const waveSpaceWindow = {contentItem: waveSpaceRoot, vertical: false, dock: {magnification: 0.35}, hoverStale: false, dragging: false, positionChanging: false, insertIndex: -1, contentShown: true, slotSize: 48}
 const waveSpacePointer = {hovered: true, point: {position: {x: 600, y: 400}}}
 const waveSpaceSlot = {width: 48, height: 48, hovered: true, mapToItem: target => target === waveSpaceRoot ? {x: 600, y: 400} : {x: 24, y: 24}}
 const waveSpaceMenu = {visible: false, x: 550, y: 350, width: 100, height: 100}
-assertEqual(waveSpaceInfluence(waveSpaceWindow, waveSpacePointer, waveSpaceSlot, {}, dock, waveSpaceMenu), 1, 'horizontal icon centers magnify fully with a translated dock')
+const waveSpaceSubmenu = {visible: false, x: 550, y: 350, width: 100, height: 100}
+assertEqual(waveSpaceInfluence(waveSpaceWindow, waveSpacePointer, waveSpaceSlot, {}, dock, waveSpaceMenu, waveSpaceSubmenu), 1, 'horizontal icon centers magnify fully with a translated dock')
 waveSpaceWindow.vertical = true
-assertEqual(waveSpaceInfluence(waveSpaceWindow, waveSpacePointer, waveSpaceSlot, {}, dock, waveSpaceMenu), 1, 'vertical icon centers use the same window coordinates')
+assertEqual(waveSpaceInfluence(waveSpaceWindow, waveSpacePointer, waveSpaceSlot, {}, dock, waveSpaceMenu, waveSpaceSubmenu), 1, 'vertical icon centers use the same window coordinates')
 waveSpaceMenu.visible = true
-assertEqual(waveSpaceInfluence(waveSpaceWindow, waveSpacePointer, waveSpaceSlot, {}, dock, waveSpaceMenu), 0, 'hovering a popup does not magnify icons underneath it')
+assertEqual(waveSpaceInfluence(waveSpaceWindow, waveSpacePointer, waveSpaceSlot, {}, dock, waveSpaceMenu, waveSpaceSubmenu), 0, 'hovering a popup does not magnify icons underneath it')
+waveSpaceMenu.visible = false
+waveSpaceSubmenu.visible = true
+assertEqual(waveSpaceInfluence(waveSpaceWindow, waveSpacePointer, waveSpaceSlot, {}, dock, waveSpaceMenu, waveSpaceSubmenu), 0, 'hovering a settings submenu does not magnify icons on a vertical dock')
 
 
 assertEqual(dock.hoverInfluence(0, 90), 1, 'hover peaks under the pointer')

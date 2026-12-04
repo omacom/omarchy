@@ -573,6 +573,8 @@ PanelWindow {
       var pointer = bodyHover.point.position
       if (menu.visible && pointer.x >= menu.x && pointer.x <= menu.x + menu.width
           && pointer.y >= menu.y && pointer.y <= menu.y + menu.height) return 0
+      if (submenu.visible && pointer.x >= submenu.x && pointer.x <= submenu.x + submenu.width
+          && pointer.y >= submenu.y && pointer.y <= submenu.y + submenu.height) return 0
       var center = slot.mapToItem(window.contentItem, slot.width / 2, slot.height / 2)
       var distance = Math.abs(window.vertical ? pointer.y - center.y : pointer.x - center.x)
       var reach = window.slotSize * 2
