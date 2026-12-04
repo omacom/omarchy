@@ -106,6 +106,15 @@ is_pending_reboot() {
   [[ -n $current && $stored == "$current" ]]
 }
 
+# Every path from here reads the firmware keys and boot files as root, so say why before sudo asks.
+authenticate() {
+  if ! sudo -n true 2>/dev/null; then
+    printf '\033[1mSecure Boot\033[0m\nChecking firmware keys and boot files needs administrator rights.\n\n'
+    sudo -v
+    echo ""
+  fi
+}
+
 confirm() {
   local rc=0
   gum confirm "$@" || rc=$?
@@ -212,7 +221,6 @@ handle_disable() {
 
 handle_configured() {
   local status_out="" status_rc=0 sb choice
-  sudo -v
   status_out=$(sudo omarchy-boot-secure status 2>&1) || status_rc=$?
   if (( status_rc != 0 )) && [[ $status_out != *"PASS  "* && $status_out != *"FAIL  "* ]]; then
     printf '%s\n' "$status_out" >&2
@@ -345,6 +353,8 @@ if [[ $(omarchy-boot-backend) != "systemd-boot" ]]; then
   echo "Secure Boot requires systemd-boot. Switch first, then reopen Setup > Security > Secure Boot."
   exec omarchy-update-secure-bootloader
 fi
+
+authenticate
 
 if [[ $(state_get secure_boot) == "enabled" ]]; then
   handle_configured
