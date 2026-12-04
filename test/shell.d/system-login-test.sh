@@ -105,3 +105,32 @@ assert_login "nothing from SDDM leaves the login screen to nobody in particular"
 login alice --autologin
 login --reset
 assert_login "--reset forgets the user and the autologin" "" ""
+
+# A package upgrade lands before the SDDM-to-greetd migration. If the
+# migration is pending, SDDM must still have its Wayland backend and config.
+sddm_drop_in="$ROOT/etc/sddm.conf.d/10-wayland.conf"
+fallback_description="SDDM keeps its Wayland backend while the login migration is pending"
+grep -qxF "DisplayServer=wayland" "$sddm_drop_in" || fail "$fallback_description"
+compositor_path=$(sed -n 's|^CompositorCommand=start-hyprland -- --config /usr/share/omarchy/||p' "$sddm_drop_in")
+[[ -n $compositor_path && -f $ROOT/$compositor_path ]] || fail "$fallback_description"
+pass "$fallback_description"
+
+require_command lua
+printf 'XKBLAYOUT=ru,us\nXKBVARIANT=,dvorak\n' >"$tree/etc/vconsole.conf"
+lua - "$ROOT/$compositor_path" "$tree/etc/vconsole.conf" <<'LUA' ||
+local compositor_path, keyboard_path = arg[1], arg[2]
+local open = io.open
+io.open = function(path, mode)
+  assert(path == "/etc/vconsole.conf")
+  return open(keyboard_path, mode)
+end
+
+local input
+hl = { config = function(config) input = config.input end }
+dofile(compositor_path)
+assert(input.kb_layout == "us,ru")
+assert(input.kb_variant == "dvorak,")
+assert(input.kb_options == "grp:alts_toggle")
+LUA
+  fail "SDDM's fallback compositor keeps the login keyboard available"
+pass "SDDM's fallback compositor keeps the login keyboard available"
