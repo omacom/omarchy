@@ -2,6 +2,7 @@
 
 # omarchy:summary=Apply an Omarchy theme
 # omarchy:args=<theme-name>
+# omarchy:complete=omarchy-theme-list --folders
 # omarchy:examples=omarchy theme list | omarchy theme set "Tokyo Night"
 
 if [[ -z $1 ]]; then
@@ -313,7 +314,7 @@ stage_installed_colors_from_alacritty() {
 }
 
 # Copies a directory without ever following a symlink: in an installed theme one
-# points wherever the theme author chose, which is how an unlock.png becomes a
+# points wherever the theme author chose, which is how a preview.png becomes a
 # copy of any file the session can read.
 stage_installed_dir() {
   local source="$1"
@@ -546,7 +547,7 @@ fi
 flock -u 9
 
 # What the user is looking at: the terminals and the programs drawn inside
-# them, Omarchy's app icons in the dock, plus the window borders when no intro
+# them, Omarchy's app icons in the dock, Tiny's background, plus the window borders when no intro
 # is playing. These run as soon as the theme is in place, alongside the
 # wallpaper and bar transition, so the dock's icons fade with the palette.
 visible_theme_commands=(
@@ -558,11 +559,12 @@ visible_theme_commands=(
   omarchy-restart-opencode
   omarchy-restart-helix
   omarchy-theme-set-hunk
+  omarchy-theme-set-tiny
 )
 
 # Configs other apps read on their next refresh or launch: GTK, the browser
-# policy, editors, agents and the keyboard backlight. Nothing on screen waits
-# for these.
+# policy, the boot splash and login screen, editors, agents and the keyboard
+# backlight. Nothing on screen waits for these.
 other_theme_commands=(
   omarchy-theme-set-gnome
   omarchy-theme-set-qt
@@ -572,8 +574,10 @@ other_theme_commands=(
   omarchy-theme-set-t3code
   omarchy-theme-set-herdr-app
   omarchy-theme-set-browser
+  omarchy-theme-set-splash
   omarchy-theme-set-vscode
   omarchy-theme-set-obsidian
+  omarchy-theme-set-retroarch
   omarchy-theme-set-keyboard
   omarchy-theme-set-fcitx5
 )
