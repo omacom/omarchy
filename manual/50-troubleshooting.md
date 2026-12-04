@@ -2,7 +2,7 @@
 
 This chapter is for when something is broken. Find your symptom below. For "how do I..." questions, see [the FAQ](51-faq.md).
 
-If your problem isn't here, run `omarchy debug --no-sudo --print` in a terminal and share the output in #omarchy-help on the [Discord](https://omarchy.org/discord).
+If your problem isn't here, run `omarchy debug` in a terminal. Choose _Upload log_ and share the link in #omarchy-help on [Discord](https://omarchy.org/discord). If you're offline, choose _Save in current directory_ and share the log when you're back online.
 
 ## Installing and starting up
 
@@ -30,7 +30,7 @@ See the [Secure Boot troubleshooting table](49-security.md#troubleshooting).
 
 ### An update broke my system
 
-Roll back to the snapshot taken just before the update: see [system snapshots](48-system-snapshots.md). If that doesn't fix it, run `omarchy debug --no-sudo --print` and share the output in #omarchy-help on the [Discord](https://omarchy.org/discord). As a last resort, `omarchy reinstall` puts back every default package and config, and overwrites your own config changes. See [resetting to the defaults](44-dotfiles.md#resetting-to-the-defaults).
+Roll back to the snapshot taken just before the update: see [system snapshots](48-system-snapshots.md). If that doesn't fix it, run `omarchy debug`, choose _Upload log_, and share the link in #omarchy-help on [Discord](https://omarchy.org/discord). As a last resort, `omarchy reinstall` puts back every default package and config, and overwrites your own config changes. See [resetting to the defaults](44-dotfiles.md#resetting-to-the-defaults).
 
 ## Logging in
 

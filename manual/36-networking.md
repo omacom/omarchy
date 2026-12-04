@@ -27,7 +27,7 @@ If you actually need the password itself, `omarchy network password <interface>`
 
 For eduroam or work Wi-Fi, follow your institution's Linux setup instructions. Use the connection profile it provides, or configure the authentication method, trusted certificate, and server name it specifies in NetworkManager.
 
-The Omarchy network panel and its Wi-Fi command can create a PEAP/MSCHAPv2 profile from a username and passphrase. Both leave the server certificate settings blank.
+The Omarchy network panel and its Wi-Fi command can create a PEAP/MSCHAPv2 profile from a username and passphrase. Both leave the server certificate settings blank, so your computer cannot verify the network belongs to your institution.
 
 ## Hidden networks
 
@@ -125,7 +125,7 @@ nmcli connection up work
 nmcli connection down work
 ```
 
-The connection is named after the file. NetworkManager can start the imported tunnel automatically. For a connection you want to start by hand, run `nmcli connection modify work connection.autoconnect no`. Keep the original configuration file private because it contains your private key.
+The connection is named after the file. NetworkManager enables automatic connection for the imported tunnel. For a connection you want to start by hand, run `nmcli connection modify work connection.autoconnect no`. Keep the original configuration file private because it contains your private key.
 
 **OpenVPN** needs NetworkManager's plugin first, which isn't preinstalled:
 
