@@ -248,6 +248,13 @@ if [[ $output == *"apply"* ]]; then
 fi
 pass "a group whose commands are all hidden stays out of the top-level listing"
 
+jq -e --arg help "$output" '
+  [ .commands[] | .group, (.binary | sub("^omarchy-"; "") | split("-")[0]) ] | unique as $active |
+  [ ($help | split("\nGroups:\n")[1] | split("\n\n")[0] | split("\n")[]) | capture("^  (?<g>[a-z0-9-]+)").g ] |
+  (length > 0) and all(. as $g | $active | index($g) != null)
+' "$commands_json_file" >/dev/null || fail "every group advertised in main help has a visible command"
+pass "every group advertised in main help has a visible command"
+
 for internal in omarchy-apply-system omarchy-apply-hardware omarchy-apply-lock; do
   if jq -e --arg binary "$internal" '.commands[] | select(.binary == $binary)' "$commands_json_file" >/dev/null; then
     fail "$internal stays out of the default command listing"
