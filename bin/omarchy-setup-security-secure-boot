@@ -13,6 +13,7 @@ fi
 readonly BOOT_STORE="${TEST_ROOT}/var/lib/omarchy/boot"
 readonly EFIVARS_DIR="${TEST_ROOT}/sys/firmware/efi/efivars"
 readonly DMI_DIR="${TEST_ROOT}/sys/class/dmi/id"
+readonly PARTUUID_DIR="${TEST_ROOT}/dev/disk/by-partuuid"
 readonly PROC_BOOT_ID="${TEST_ROOT}/proc/sys/kernel/random/boot_id"
 readonly EFI_GLOBAL_GUID="8be4df61-93ca-11d2-aa0d-00e098032b8c"
 
@@ -59,11 +60,18 @@ vendor_bios_guidance() {
   echo "UEFI: Secure Boot > Key Management > Clear all Secure Boot keys (Setup Mode)"
 }
 
+# A "Windows Boot Manager" firmware entry proves nothing by itself: boards keep a placeholder with no
+# disk behind it, and entries outlive the drive they pointed to. Windows is here only when its boot
+# manager sits on a partition that exists.
 has_windows() {
-  if efibootmgr 2>/dev/null | grep -i "windows" >/dev/null; then
-    return 0
-  fi
-  sudo test -d "$TEST_ROOT/efi/EFI/Microsoft" -o -d "$TEST_ROOT/boot/EFI/Microsoft" 2>/dev/null
+  local uuid
+  while read -r uuid; do
+    if [[ -e $PARTUUID_DIR/${uuid,,} ]]; then
+      return 0
+    fi
+  done < <(efibootmgr 2>/dev/null | grep -i 'bootmgfw\.efi' | grep -oiE 'HD\([0-9]+,GPT,[0-9a-f-]+' | cut -d, -f3)
+
+  sudo test -f "$TEST_ROOT/efi/EFI/Microsoft/Boot/bootmgfw.efi" -o -f "$TEST_ROOT/boot/EFI/Microsoft/Boot/bootmgfw.efi" 2>/dev/null
 }
 
 boot_chain_ready() {

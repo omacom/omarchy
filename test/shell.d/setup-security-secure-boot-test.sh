@@ -31,11 +31,14 @@ STUB
 cat >"$stub_bin/efibootmgr" <<'STUB'
 #!/bin/bash
 if [[ ${FAKE_WINDOWS_EFIBOOT:-0} == "1" ]]; then
-  echo "Boot0001* Windows Boot Manager"
+  echo 'Boot0001* Windows Boot Manager	HD(1,GPT,0EF67B06-AA10-4244-8F36-F9EA6BC51D10,0x800,0x82000)/\EFI\Microsoft\Boot\bootmgfw.efi'
   # Emit enough lines to catch grep -q SIGPIPE under pipefail
   for i in $(seq 2 800); do
     printf 'Boot%04d* Extra Boot Entry %d with padding text to fill pipe buffer\n' "$i" "$i"
   done
+elif [[ ${FAKE_WINDOWS_EFIBOOT:-0} == "placeholder" ]]; then
+  echo 'Boot0001* Windows Boot Manager	VenHw(99e275e7-75a0-4b37-a2e6-c5385e6c00cb)57494e444f5753'
+  echo 'Boot0002* Windows Boot Manager	HD(1,GPT,11111111-2222-3333-4444-555555555555,0x800,0x82000)/\EFI\Microsoft\Boot\bootmgfw.efi'
 else
   echo "Boot0001* Omarchy Boot"
 fi
@@ -182,7 +185,8 @@ run_case() {
   local name=$1
   shift
   local root="$test_dir/$name/root"
-  mkdir -p "$root/var/lib/omarchy/boot" "$root/sys/class/dmi/id" "$root/proc/sys/kernel/random"
+  mkdir -p "$root/var/lib/omarchy/boot" "$root/sys/class/dmi/id" "$root/proc/sys/kernel/random" "$root/dev/disk/by-partuuid"
+  : >"$root/dev/disk/by-partuuid/0ef67b06-aa10-4244-8f36-f9ea6bc51d10"
   echo "boot-id-1" >"$root/proc/sys/kernel/random/boot_id"
   : >"$test_dir/$name.calls"
   rm -f "$test_dir/$name.idx"
@@ -278,6 +282,13 @@ grep -q "manage-bde -protectors -disable C: -RebootCount 0" <<<"$out" ||
   fail "Windows efibootmgr output triggers BitLocker warning without SIGPIPE loss"
 ! grep -q "omarchy-system firmware" "$test_dir/win-block.calls" ||
   fail "declining BitLocker confirmation must not reboot to firmware"
+
+root="$test_dir/win-stale/root"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+out=$(run_case win-stale FAKE_WINDOWS_EFIBOOT=placeholder FAKE_CONFIRM_ANSWERS=no)
+! grep -q "BitLocker" <<<"$out" ||
+  fail "firmware placeholder and removed-drive Windows entries must not count as Windows"
 pass "Windows BitLocker guard protects firmware reboot across large efibootmgr output"
 
 # 6. Setup Mode enables Secure Boot and prompts to reboot (with ASUS note)
