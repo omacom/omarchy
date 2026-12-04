@@ -73,7 +73,7 @@ ollama_action=$(node -e '
   const path = require("path")
   const menu = require(path.join(process.env.ROOT, "shell/plugins/menu/MenuModel.js"))
   const items = menu.parseMenuJsonc(fs.readFileSync(path.join(process.env.ROOT, "default/omarchy/omarchy-menu.jsonc"), "utf8"))
-  process.stdout.write(items.find(item => item.id === "install.ai.ollama").action)
+  process.stdout.write(items.find(item => item.id === "install.ai.cli.ollama").action)
 ')
 
 mkdir -p "$tmp_dir/bin"
@@ -90,7 +90,7 @@ assert_ollama_package() {
   actual=$(OMARCHY_PCI_DEVICES_PATH="$tmp_dir/devices" PATH="$tmp_dir/bin:$ROOT/bin:$PATH" bash -c "$ollama_action")
 
   [[ $actual == "$expected" ]] ||
-    fail "$description" "install.ai.ollama: expected $expected, got $actual"
+    fail "$description" "install.ai.cli.ollama: expected $expected, got $actual"
 
   pass "$description"
 }
