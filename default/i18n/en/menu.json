@@ -829,6 +829,9 @@
   "install.service.once": {
     "label": "ONCE"
   },
+  "install.service.oovium": {
+    "label": "Oovium"
+  },
   "install.service.bitwarden": {
     "label": "Bitwarden"
   },
