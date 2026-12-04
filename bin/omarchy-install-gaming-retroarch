@@ -86,14 +86,12 @@ else
   set_cfg rgui_aspect_ratio "5"
 fi
 set_cfg rgui_particle_effect "5"
-set_cfg rgui_particle_effect_speed "0.500000"
 set_cfg menu_rgui_shadows "true"
 
 # Box art beside each game in a playlist, fetched as the list is browsed and
 # scaled down smoothly rather than by dropping pixels.
 set_cfg rgui_inline_thumbnails "true"
 set_cfg rgui_thumbnail_downscaler "2"
-set_cfg menu_thumbnails "3"
 set_cfg network_on_demand_thumbnails "true"
 omarchy-theme-set-retroarch
 
