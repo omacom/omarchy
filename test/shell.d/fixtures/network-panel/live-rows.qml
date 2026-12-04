@@ -189,7 +189,7 @@ ShellRoot {
 
   Timer {
     interval: 100
-    running: true
+    running: test.step < test.steps.length
     repeat: true
     onTriggered: test.steps[test.step++]()
   }
