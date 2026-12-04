@@ -325,6 +325,19 @@ amp)
     command=(amp --dangerously-allow-all)
   fi
   ;;
+hoocode)
+  # --skip-permissions runs every tool without asking (mode rules still
+  # apply). Sessions resume by id, like OpenCode, and a positional prompt
+  # seeds the session.
+  resume_supported=true
+  command=(hoocode --skip-permissions)
+  if [[ -n $session ]]; then
+    command+=(--session "$session")
+  elif [[ $continue_last == "true" ]]; then
+    command+=(--continue)
+  fi
+  [[ -n ${prompt:-} ]] && command+=("$prompt")
+  ;;
 *)
   echo "Unsupported default agent: $agent" >&2
   exit 1
