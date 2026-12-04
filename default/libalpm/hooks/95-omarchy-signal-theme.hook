@@ -3,6 +3,8 @@ Operation = Install
 Operation = Upgrade
 Type = Package
 Target = signal-desktop
+Target = omarchy
+Target = omarchy-dev
 
 [Action]
 Description = Enabling Omarchy live theme support for Signal...
