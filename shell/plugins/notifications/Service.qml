@@ -209,6 +209,14 @@ Item {
     held = held.filter(function(heldKey) { return heldKey !== key })
   }
 
+  // ------------------------------------------------------- flood control
+  //
+  // Per-sender token buckets (Delivery.floodAdmit) and live summary-card counts.
+  property var floodBuckets: ({})
+  property var floodCounts: ({})
+  property int floodBurst: Delivery.FLOOD_BURST
+  property int floodRefillMs: Delivery.FLOOD_REFILL_MS
+
   // One clock the cards' relative times hang off, rather than a timer per card.
   // It stops with no cards on screen, so it catches up as soon as one shows:
   // replayed history would otherwise read against the hour it last ticked.
@@ -610,12 +618,46 @@ Item {
   function keyForDuplicate(row, notification) {
     var buttons = JSON.stringify(senderActions(notification))
     for (var key in liveKeys) {
-      if (leaving[key]) continue
+      if (leaving[key] || floodCounts[key] !== undefined) continue
       var at = rowIndexFor(key)
       var shown = liveKeys[key].row || (at >= 0 ? toasts.get(at) : null)
       if (Store.isDuplicate(row, shown) && JSON.stringify(actionsOf(key)) === buttons) return key
     }
     return ""
+  }
+
+  function floodSummaryKey(row) {
+    return "flood" + Qt.md5(Delivery.floodKey(row))
+  }
+
+  function noteFlood(row) {
+    var key = floodSummaryKey(row)
+    for (var k in floodCounts)
+      if (!liveKeys[k]) delete floodCounts[k]
+    if (leaving[key]) return
+    var count = (floodCounts[key] || 0) + 1
+    floodCounts[key] = count
+    if (!reserveLive(key)) {
+      delete floodCounts[key]
+      return
+    }
+    var card = Store.normalise({
+      key: key, app: row.app, appIcon: row.appIcon, source: row.source,
+      summary: "", flood: count,
+      urgency: NotificationUrgency.Normal, ts: Date.now() / 1000
+    })
+    card.duration = normalDuration
+    card.restored = true
+    if (service.holding() && service.rowIndexFor(key) < 0) {
+      var pending = liveKeys[key]
+      pending.row = card
+      if (!pending.held) {
+        pending.held = true
+        service.held = service.held.concat([key])
+      }
+      return
+    }
+    showRow(card)
   }
 
   // ------------------------------------------------------------- arrival
@@ -625,7 +667,9 @@ Item {
     var row = Store.snapshot(notification, known, NotificationUrgency)
     // So does an identical copy under a new id: it takes over the card it
     // repeats, and the copy it supersedes is closed at its sender.
-    var key = known || keyForDuplicate(row, notification) || nextKey()
+    var duplicate = known ? "" : keyForDuplicate(row, notification)
+    var isNew = !known && !duplicate
+    var key = known || duplicate || nextKey()
     row.key = key
     // An unnamed sender's toast is grouped by its own key, known only now.
     row.groupKey = Markup.regroup(row)
@@ -667,6 +711,15 @@ Item {
       } else {
         liveKeys[key].row = null
       }
+      return
+    }
+
+    if (isNew && !row.code
+        && !Delivery.floodAdmit(floodBuckets, Delivery.floodKey(row), Date.now(), floodBurst, floodRefillMs)) {
+      if (!Delivery.isEphemeral(row)) storeRecord(row, "flooded")
+      release(key)
+      releaseLive(key)
+      noteFlood(row)
       return
     }
 
@@ -747,6 +800,7 @@ Item {
       var at = service.rowIndexFor(key)
       var snap = service.snapshot(), deckNow = service.deckHeight
       if (at >= 0) {
+        if (service.leaving[key] && service.floodCounts[key] !== undefined) return
         // A sender replacing a card on its way out gives it a fresh life:
         // it comes back, rather than leaving with the new words on it.
         if (service.leaving[key]) service.unmarkLeaving(key)
