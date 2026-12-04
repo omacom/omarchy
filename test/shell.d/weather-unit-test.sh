@@ -77,6 +77,118 @@ assertEqual(weather.shouldUseImperial('', 'nl_NL', 'United States of America'), 
 assertEqual(weather.shouldUseImperial('metric', 'en_US', 'US'), false, 'explicit metric unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('imperial', 'nl_NL', 'NL'), true, 'explicit imperial unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('', 'es_US.UTF-8', ''), true, 'non-English US territory locale reads imperial when no country is known')
+
+// 5b. Location editor save/retry state transitions lifted from Panel.qml.
+const fs = require('node:fs')
+const vm = require('node:vm')
+const panelSrc = fs.readFileSync(path.join(root, 'shell/plugins/panels/weather/Panel.qml'), 'utf8')
+function extractFn(name) {
+  const m = new RegExp(`function ${name}\\([^)]*\\)\\s*\\{`).exec(panelSrc)
+  assert(m, `Panel.qml defines ${name}`)
+  let depth = 0
+  for (let i = m.index + m[0].length - 1; i < panelSrc.length; i++) {
+    if (panelSrc[i] === '{') depth++
+    else if (panelSrc[i] === '}' && --depth === 0) return panelSrc.slice(m.index, i + 1)
+  }
+  fail(`unclosed ${name}`)
+}
+const saveOnExited = panelSrc.match(/id: locationSaveProc[\s\S]*?onExited:\s*function\(exitCode\)\s*(\{[\s\S]*?\n    \})\n  \}/)[1]
+const queryChanged = panelSrc.match(/onLocationQueryChanged:\s*(\{[\s\S]*?\n  \})/)[1]
+const wttrFinished = panelSrc.match(/id: forecastProc[\s\S]*?onStreamFinished:\s*(\{[\s\S]*?\n      \})/)[1]
+const panelCode = [
+  'cancelEditingLocation', 'unlockLocationEditor', 'commitLocation', 'pickSuggestion',
+  'persistLocation', 'finishSavingLocation', 'failSavingLocation',
+  'scheduleForecastRetry', 'scheduleDailyForecastRetry',
+].map(extractFn).join('\n')
+  + `\nfunction fireSaveExited(exitCode) { locationSaveProc.running = false; with (locationSaveProc) ${saveOnExited} }`
+  + `\nfunction fireQueryChanged() ${queryChanged}`
+  + `\nfunction fireWttrFinished(text) ${wttrFinished}`
+
+function makePanelEnv() {
+  let focused = null
+  const later = []
+  const field = { text: '', forceActiveFocus() { focused = 'field' }, selectAll() {} }
+  const locationSaveProc = { running: false, command: null, activeState: null, queuedArgs: null, queuedState: null }
+  const env = {
+    Model: weather,
+    editingLocation: true, savingLocation: false, savingLocationPersisted: false, savingLocationQueryStarted: false,
+    locationSuggestions: [], suggestionIndex: 0,
+    configuredLocationState: { name: 'Amsterdam', latitude: 52.37, longitude: 4.89, country: 'NL' },
+    detectedLocationState: { name: '', latitude: null, longitude: null, country: '' },
+    get hasConfiguredCoordinates() { return !isNaN(parseFloat(String(this.configuredLocationState.latitude))) && !isNaN(parseFloat(String(this.configuredLocationState.longitude))) },
+    get hasCoordinates() { return !isNaN(parseFloat(String(this.locationState.latitude))) && !isNaN(parseFloat(String(this.locationState.longitude))) },
+    get locationState() { return weather.effectiveLocation(this.configuredLocationState, this.detectedLocationState) },
+    get locationQuery() { return weather.wttrLocationQuery(this.locationState.name, this.locationState.latitude, this.locationState.longitude) },
+    report: { current_condition: [{ weatherCode: '200', localObsDateTime: '12:00 PM' }] },
+    reportQuery: '52.37,4.89', forecastRequestQuery: '52.37,4.89',
+    dailyForecastReport: { daily: true }, dailyForecastReportQuery: '52.37,4.89',
+    label: 'storm-icon', forecastRetries: 0, dailyForecastRetries: 0,
+    forecastProc: { running: false }, dailyForecastProc: { running: false }, locationSaveProc,
+    forecastRetryTimer: { restart() {} }, dailyForecastRetryTimer: { restart() {} },
+    geocodeDebounce: { stop() {} }, locationFile: { reload() {} },
+    panel: { loadedContent: { forceActiveFocus() { focused = 'content' } } },
+    Qt: { callLater(fn) { later.push(fn) } },
+    locationInput() { return field }, refresh() {}, startForecast() {}, refreshDailyForecast() {},
+    drain() { while (later.length) later.shift()() },
+    get focused() { return focused }, field,
+  }
+  env.root = env
+  vm.runInNewContext(panelCode, env)
+  return env
+}
+
+// Save failure unlocks the editor without overwriting the active location.
+{
+  const e = makePanelEnv()
+  e.field.text = '--bad'
+  e.commitLocation()
+  e.fireQueryChanged()
+  e.finishSavingLocation()
+  assertEqual(e.savingLocation, true, 'forecast before persistence cannot close location editor')
+  e.fireSaveExited(1)
+  e.drain()
+  assertEqual(e.savingLocation, false, 'failed save stops spinner and unlocks editor')
+  assertEqual(e.editingLocation, true, 'failed save keeps editor open')
+  assertEqual(e.configuredLocationState.name, 'Amsterdam', 'failed save keeps previous location')
+  assertEqual(e.focused, 'field', 'failed save restores focus to location field')
+}
+
+// Overlapping save B queues behind A and applies only after B writes.
+{
+  const e = makePanelEnv()
+  e.pickSuggestion({ name: 'Tokyo', latitude: 35.68, longitude: 139.65, country: 'JP' })
+  e.cancelEditingLocation()
+  e.editingLocation = true
+  e.pickSuggestion({ name: 'Paris', latitude: 48.85, longitude: 2.35, country: 'FR' })
+  e.fireSaveExited(0)
+  assertEqual(e.configuredLocationState.name, 'Amsterdam', 'save A exit does not apply queued save B early')
+  assertEqual(e.locationSaveProc.running, true, 'save A exit restarts locationSaveProc for queued save B')
+  assertDeepEqual(
+    e.locationSaveProc.command,
+    ['omarchy-weather-location', '--set', 'Paris', '48.85,2.35', '--country', 'FR'],
+    'save A exit launches queued save B with Paris arguments',
+  )
+  assertEqual(e.locationSaveProc.activeState.name, 'Paris', 'save A exit starts queued save B')
+  e.fireSaveExited(0)
+  assertEqual(e.configuredLocationState.name, 'Paris', 'save B applies once its own write succeeds')
+}
+
+// Late wttr response fills the bar icon after Open-Meteo retries exhaust and clear stale data.
+{
+  const e = makePanelEnv()
+  e.pickSuggestion({ name: 'Tokyo', latitude: 35.68, longitude: 139.65, country: 'JP' })
+  e.fireSaveExited(0)
+  e.fireQueryChanged()
+  e.dailyForecastRetries = 3
+  e.scheduleDailyForecastRetry()
+  e.drain()
+  assertEqual(e.savingLocation, false, 'retry exhaustion unlocks location editor')
+  assertEqual(e.label, '', 'retry exhaustion clears stale previous-city icon')
+  e.forecastRequestQuery = e.locationQuery
+  const cond = { weatherCode: '113', localObsDateTime: '12:00 PM' }
+  e.fireWttrFinished(JSON.stringify({ current_condition: [cond] }))
+  assertEqual(e.label, weather.provisionalCurrentIcon(cond, ''), 'late wttr response restores bar icon after Open-Meteo failure')
+}
 JS
 
 # 6. CLI contract for omarchy-weather-location (--country optional, validated, backward compatible).

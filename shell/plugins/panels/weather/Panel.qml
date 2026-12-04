@@ -64,6 +64,8 @@ Panel {
   property string reportQuery: ""
   property string forecastRequestQuery: ""
   property var dailyForecastReport: null
+  property string dailyForecastReportQuery: ""
+  property string dailyForecastRequestQuery: ""
 
   // Configured location, read from the weather.json state file (owned by
   // omarchy-weather-location). The watch makes hand edits take effect live.
@@ -87,7 +89,7 @@ Panel {
   // editor remains open with a spinner, so stale data is never presented
   // under the newly configured location label.
   onLocationQueryChanged: {
-    if (savingLocation) savingLocationQueryStarted = true
+    if (savingLocation && savingLocationPersisted) savingLocationQueryStarted = true
     forecastRetries = 0
     dailyForecastRetries = 0
     forecastProc.running = false
@@ -120,6 +122,7 @@ Panel {
   // Click-to-edit state for the location label.
   property bool editingLocation: false
   property bool savingLocation: false
+  property bool savingLocationPersisted: false
   property bool savingLocationQueryStarted: false
   property var locationSuggestions: []
   property int suggestionIndex: 0
@@ -206,6 +209,7 @@ Panel {
       + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day"
       + "&forecast_days=4"
       + "&timezone=auto"
+    dailyForecastRequestQuery = root.locationQuery
     dailyForecastProc.command = ["curl", "-fsS", "--max-time", "5", "-A", root.openMeteoUserAgent, url]
     dailyForecastProc.running = true
   }
@@ -221,6 +225,7 @@ Panel {
   function startEditingLocation() {
     editingLocation = true
     savingLocation = false
+    savingLocationPersisted = false
     savingLocationQueryStarted = false
     locationSuggestions = []
     suggestionIndex = 0
@@ -236,10 +241,21 @@ Panel {
   function cancelEditingLocation() {
     editingLocation = false
     savingLocation = false
+    savingLocationPersisted = false
     savingLocationQueryStarted = false
     locationSuggestions = []
     geocodeDebounce.stop()
     Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
+  }
+
+  function unlockLocationEditor() {
+    savingLocation = false
+    savingLocationPersisted = false
+    savingLocationQueryStarted = false
+    Qt.callLater(function() {
+      var locationField = root.locationInput()
+      if (locationField && root.editingLocation) locationField.forceActiveFocus()
+    })
   }
 
   function commitLocation() {
@@ -251,41 +267,58 @@ Panel {
       return
     }
     savingLocation = true
+    savingLocationPersisted = false
     savingLocationQueryStarted = false
-    configuredLocationState = {
+    persistLocation(location.name, location.latitude, location.longitude, location.country, {
       name: location.name,
       latitude: location.latitude,
       longitude: location.longitude,
       country: location.country || ""
-    }
-    persistLocation(location.name, location.latitude, location.longitude, location.country)
+    })
   }
 
   function clearLocation() {
-    persistLocation("", null, null)
+    persistLocation("", null, null, "", { name: "", latitude: null, longitude: null, country: "" })
     cancelEditingLocation()
   }
 
   function pickSuggestion(suggestion) {
     if (!suggestion) return
     savingLocation = true
+    savingLocationPersisted = false
     savingLocationQueryStarted = false
-    configuredLocationState = {
+    persistLocation(suggestion.name, suggestion.latitude, suggestion.longitude, suggestion.country, {
       name: suggestion.name,
       latitude: suggestion.latitude,
       longitude: suggestion.longitude,
       country: suggestion.country || ""
-    }
-    persistLocation(suggestion.name, suggestion.latitude, suggestion.longitude, suggestion.country)
+    })
   }
 
   function finishSavingLocation() {
-    if (savingLocation && savingLocationQueryStarted) cancelEditingLocation()
+    if (savingLocation && savingLocationPersisted && savingLocationQueryStarted) cancelEditingLocation()
+  }
+
+  function failSavingLocation() {
+    if (!savingLocation || !savingLocationPersisted || !savingLocationQueryStarted) return
+    // Drop any report belonging to an earlier city so closing the editor never
+    // shows stale numbers or a stale icon under the newly saved location label.
+    if (reportQuery !== locationQuery) {
+      report = null
+      reportQuery = ""
+    }
+    if (dailyForecastReportQuery !== locationQuery) {
+      dailyForecastReport = null
+      dailyForecastReportQuery = ""
+      label = report ? Model.provisionalCurrentIcon(report.current_condition && report.current_condition[0], "") : ""
+    }
+    if (!report && !dailyForecastReport) label = ""
+    unlockLocationEditor()
   }
 
   // The country rides along so the panel can pick units from the place itself
   // rather than whichever provider happens to answer first.
-  function persistLocation(name, latitude, longitude, country) {
+  function persistLocation(name, latitude, longitude, country, state) {
     var args = ["omarchy-weather-location"]
     if (name && latitude !== null && longitude !== null)
       args = args.concat(["--set", name, latitude + "," + longitude])
@@ -295,6 +328,12 @@ Panel {
       args.push("--clear")
     if (name && country) args = args.concat(["--country", country])
 
+    if (locationSaveProc.running) {
+      locationSaveProc.queuedArgs = args
+      locationSaveProc.queuedState = state || null
+      return
+    }
+    locationSaveProc.activeState = state || null
     locationSaveProc.command = args
     locationSaveProc.running = true
   }
@@ -396,7 +435,7 @@ Panel {
           var parsed = JSON.parse(raw)
           root.report = parsed
           root.reportQuery = root.forecastRequestQuery
-          if (!root.hasConfiguredCoordinates)
+          if (!root.hasConfiguredCoordinates || !root.label)
             root.label = Model.provisionalCurrentIcon(parsed.current_condition && parsed.current_condition[0], root.label)
           root.forecastRetries = 0
           if (Model.weatherResponseCompletesSave(root.hasConfiguredCoordinates, "wttr"))
@@ -417,7 +456,11 @@ Panel {
   // wttr.in can be slow or flaky, especially for a location it hasn't
   // cached yet. Retry a few times before leaving it to the refresh timer.
   function scheduleForecastRetry() {
-    if (forecastRetries >= 3) return
+    if (forecastRetries >= 3) {
+      if (Model.weatherResponseCompletesSave(hasConfiguredCoordinates, "wttr"))
+        failSavingLocation()
+      return
+    }
     forecastRetries++
     forecastRetryTimer.restart()
   }
@@ -432,7 +475,11 @@ Panel {
   // bar icon, so a dropped response (e.g. waking before the network is back)
   // must retry rather than wait out the refresh timer with a stale icon.
   function scheduleDailyForecastRetry() {
-    if (dailyForecastRetries >= 3) return
+    if (dailyForecastRetries >= 3) {
+      if (Model.weatherResponseCompletesSave(hasConfiguredCoordinates, "open-meteo"))
+        failSavingLocation()
+      return
+    }
     dailyForecastRetries++
     dailyForecastRetryTimer.restart()
   }
@@ -448,6 +495,10 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
+        if (root.dailyForecastRequestQuery !== root.locationQuery) {
+          Qt.callLater(function() { root.refreshDailyForecast(null) })
+          return
+        }
         var raw = String(text || "").trim()
         if (!raw) {
           root.scheduleDailyForecastRetry()
@@ -457,6 +508,7 @@ Panel {
           var parsed = JSON.parse(raw)
           var parsedCurrent = Model.openMeteoCurrentCondition(parsed)
           root.dailyForecastReport = parsed
+          root.dailyForecastReportQuery = root.dailyForecastRequestQuery
           root.label = Model.currentIcon(parsedCurrent, root.label)
           root.dailyForecastRetries = 0
           if (Model.weatherResponseCompletesSave(root.hasConfiguredCoordinates, "open-meteo"))
@@ -489,13 +541,32 @@ Panel {
 
   Process {
     id: locationSaveProc
+    property var activeState: null
+    property var queuedArgs: null
+    property var queuedState: null
     onExited: function(exitCode) {
-      if (exitCode !== 0 || !root.savingLocation) return
+      var savedState = activeState
+      activeState = null
+      if (queuedArgs !== null) {
+        activeState = queuedState
+        command = queuedArgs
+        queuedArgs = null
+        queuedState = null
+        running = true
+        return
+      }
+      if (exitCode !== 0) {
+        if (!root.savingLocation) return
+        root.unlockLocationEditor()
+        return
+      }
 
+      if (root.savingLocation) root.savingLocationPersisted = true
+      if (savedState) root.configuredLocationState = savedState
       // FileView handles changed locations. Explicitly refresh here too so
       // saving the already-active location cannot strand the spinner.
       locationFile.reload()
-      if (!root.savingLocationQueryStarted) {
+      if (root.savingLocation && !root.savingLocationQueryStarted) {
         root.savingLocationQueryStarted = true
         root.forecastRetries = 0
         root.dailyForecastRetries = 0
