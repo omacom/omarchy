@@ -1,0 +1,1269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claim</title>
+<meta name="description" content="Cut lines to fence off the field, cube by cube">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 16px 20px auto 20px; display: flex; justify-content: space-between; font-size: 20px; pointer-events: none; }
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); }
+  .screen.show { display: grid; }
+  .screen > div { padding: 28px 44px; border-radius: 14px; background: color-mix(in srgb, var(--background) 88%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); }
+  .screen button, .screen [data-click] { pointer-events: auto; }
+  .screen h1 { margin: 0 0 16px; font-size: 64px; letter-spacing: 4px; color: var(--accent); }
+  .screen p { margin: 8px 0; font-size: 18px; }
+  .key { color: var(--accent); }
+  .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
+  #stats { display: flex; align-items: center; gap: 10px; }
+  #meter { display: inline-block; width: 140px; height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--foreground) 15%, transparent); overflow: hidden; }
+  #meter-fill { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  #share.near { color: var(--accent); }
+  #lives { display: inline-flex; gap: 6px; margin-left: 10px; }
+  #lives i { width: 12px; height: 12px; border-radius: 3px; background: var(--accent); transform: rotate(45deg); }
+  #lives i.lost { background: color-mix(in srgb, var(--foreground) 20%, transparent); }
+  #pop { position: fixed; top: 52px; left: 0; right: 0; text-align: center; font-size: 26px; font-weight: bold; color: var(--accent); opacity: 0; pointer-events: none; }
+  #pop.go { animation: pop 1s ease-out forwards; }
+  @keyframes pop { 0% { opacity: 0; transform: translateY(10px) scale(.8); } 15% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
+  #banner { position: fixed; top: 30%; left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0; transition: opacity .25s; }
+  #banner.show { opacity: 1; }
+  #banner-text { font-size: 48px; font-weight: bold; letter-spacing: 4px; color: var(--accent); text-shadow: 0 0 18px var(--background), 0 0 4px var(--background); }
+  #banner-sub { font-size: 20px; margin-top: 6px; text-shadow: 0 0 8px var(--background); }
+  #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 18px; text-align: left; }
+</style>
+<!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
+     three.min.js beside the games, since a page opened from a file can load a
+     script next to it but not a module. -->
+<script src="../three.min.js"></script>
+</head>
+<body>
+<div id="hud"><span id="score">0</span>
+  <span id="stats"><span class="dim">LEVEL</span> <span id="level">1</span>
+    <span id="meter"><span id="meter-fill"></span></span> <span id="share">0%</span><span class="dim"> / 75%</span>
+    <span id="lives"></span></span>
+  <span class="dim">BEST <span id="best">—</span></span></div>
+<div id="pop"></div>
+<div id="banner"><div id="banner-text"></div><div id="banner-sub" class="dim"></div></div>
+
+<div id="title" class="screen show"><div>
+  <h1>CLAIM</h1>
+  <p>Cut lines across the field and close them to claim the land.<br>Fence off 75% to clear the level, and never let the wisp touch your line.</p>
+  <p><span class="key">Arrows</span> / <span class="key">WASD</span> move along the edge · hold <span class="key">Space</span> to cut · hold <span class="key">Shift</span> to cut slow for double points</p>
+  <p><span class="key">Space</span> to start · <span class="key">N</span> music on or off</p>
+  <p class="dim">? for all controls</p>
+</div></div>
+
+<div id="paused" class="screen"><div>
+  <h1>PAUSED</h1>
+  <p>Press <span class="key">Esc</span> to resume</p>
+  <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
+</div></div>
+
+<div id="over" class="screen"><div>
+  <h1 id="over-title">GAME OVER</h1>
+  <p id="over-detail"></p>
+  <p id="over-best" class="key"></p>
+  <p>Press <span class="key">Space</span> to play again</p>
+</div></div>
+
+<div id="help" class="screen"><div>
+  <h1>CONTROLS</h1>
+  <table>
+    <tr><td class="key">Arrows / WASD</td><td>Move along the edge</td></tr>
+    <tr><td class="key">Hold Space + move</td><td>Cut a line into the field</td></tr>
+    <tr><td class="key">Hold Shift + move</td><td>Cut slowly, for double points</td></tr>
+    <tr><td class="key">Space</td><td>Start, play again</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause, resume, back to all games</td></tr>
+    <tr><td class="key">M</td><td>Sound on or off</td></tr>
+    <tr><td class="key">N</td><td>Music on or off</td></tr>
+    <tr><td class="key">?</td><td>This help</td></tr>
+  </table>
+  <p class="dim">Press any key to close</p>
+</div></div>
+
+<script type="module">
+
+// =============================================================================
+// SETTINGS — change these.
+// NAME namespaces saved data. PALETTE is the desktop's theme, which Game Vibes hands the game
+// as it opens; the colours written here only stand in without one, so leave them and take
+// every colour in the game from PALETTE.
+// =============================================================================
+const NAME = 'claim';
+const PALETTE = themed({
+  mode: 'dark',
+  background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7', muted: '#414868',
+  red: '#f7768e', green: '#9ece6a', yellow: '#e0af68', blue: '#7aa2f7', magenta: '#ad8ee6', cyan: '#449dab', orange: '#eb927b',
+});
+const BEST_IS = 'higher';                 // 'lower' for times and move counts: then only a won round can set it
+const formatScore = value => Math.floor(value).toLocaleString();
+const KEY_REPEAT = false;                 // true: a held move key repeats, for cursors on boards and cards
+
+// =============================================================================
+// THE FRAME, PART ONE: what the game builds on. Keep it; change only ACTIONS, the camera,
+// the lights and the fog. The game may use: renderer, scene, camera, sun, fitCamera, saved,
+// random, isHeld, wasPressed, pointer, wasClicked, pick, pickPlane, sound, noise,
+// score, best, state, shake, $. Names starting with _ are the frame's alone.
+// =============================================================================
+
+// omarchy-games-vibes-launch opens the game as index.html#palette=<the current theme as JSON>, and
+// `omarchy agent look page --theme` does the same for another theme. #seed=1 replays the same round.
+function launchParam(name) {
+  return new URLSearchParams(location.hash.slice(1)).get(name);
+}
+
+function themed(fallback) {
+  let current = {};
+  try { current = JSON.parse(launchParam('palette') ?? '{}'); } catch {}
+  const palette = { ...fallback };
+  for (const key of Object.keys(fallback)) {
+    const value = current[key];
+    if (key === 'mode' ? value === 'light' || value === 'dark' : /^#[0-9a-f]{6}$/i.test(value ?? '')) palette[key] = value;
+  }
+  return palette;
+}
+
+for (const [key, value] of Object.entries(PALETTE)) document.documentElement.style.setProperty(`--${key}`, value);
+
+// Saved data. Storage can fail or hold junk; the game must still run.
+const saved = {
+  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`omarchy-game:${NAME}:${key}`)); return v ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {} },
+};
+
+// Seeded randomness, so #seed=1 plays the same round on every run.
+let _seed = Number(launchParam('seed') ?? Date.now()) >>> 0;
+function random() {
+  _seed = (_seed + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(_seed ^ (_seed >>> 15), _seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// Without WebGL nothing can draw, so say so in the window rather than show a title screen that never starts.
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (error) {
+  for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
+  document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
+  document.querySelector('.screen .dim').textContent = error.message;
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(PALETTE.background);
+scene.fog = new THREE.Fog(PALETTE.background, 30, 70);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
+
+// Lit this way, a MeshStandardMaterial shows close to its PALETTE colour in dark and light themes alike.
+const _light = PALETTE.mode === 'light';
+scene.add(new THREE.HemisphereLight('#ffffff', PALETTE.background, _light ? 0.7 : 0.9));
+const sun = new THREE.DirectionalLight('#ffffff', _light ? 1.2 : 1.5);
+sun.position.set(6, 15, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 50 });
+scene.add(sun);
+
+// Aim the camera down at a width × depth area around target, tilted from the horizontal, and back it
+// off until all four corners of the area are inside the window with a margin. Call it from resized().
+function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9 } = {}) {
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3(target[0] + x * width / 2, target[1], target[2] + z * depth / 2));
+  const place = distance => {
+    camera.position.set(target[0], target[1] + distance * Math.sin(tilt), target[2] + distance * Math.cos(tilt));
+    camera.lookAt(...target);
+    camera.updateMatrixWorld();
+  };
+  const fits = () => corners.every(corner => {
+    if (corner.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0) return false;   // behind the camera
+    const p = corner.clone().project(camera);
+    return Math.abs(p.x) <= margin && Math.abs(p.y) <= margin;
+  });
+  let near = 0.5, far = 1000;
+  for (let i = 0; i < 40; i++) {
+    const distance = (near + far) / 2;
+    place(distance);
+    if (fits()) far = distance; else near = distance;
+  }
+  place(far);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (typeof resized === 'function') resized();
+});
+
+// Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
+// frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
+const ACTIONS = {
+  left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
+  action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'], slow: ['ShiftLeft', 'ShiftRight'],
+};
+const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
+let _inStep = false;
+const isHeld = action => ACTIONS[action].some(code => _held.has(code));
+const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
+addEventListener('keydown', event => {
+  if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
+  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
+  _held.add(event.code);
+  _unlockSound();
+});
+addEventListener('keyup', event => _held.delete(event.code));
+addEventListener('blur', () => _held.clear());
+
+// The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
+// like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
+const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
+const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
+renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
+renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
+document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
+function pick(objects) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.intersectObjects(objects, true)[0] ?? null;
+}
+function pickPlane(y = 0) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+}
+
+// Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
+let _audio = null, _muted = saved.get('muted', false);
+function _unlockSound() {
+  try { _audio ??= new AudioContext(); _audio.resume(); } catch {}
+}
+function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, osc = _audio.createOscillator(), gain = _audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t + seconds);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  osc.connect(gain).connect(_audio.destination);
+  osc.start(t);
+  osc.stop(t + seconds);
+}
+// Noise for knocks, thuds, explosions and mechanical clicks: lower `tone` sounds duller.
+function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, buffer = _audio.createBuffer(1, Math.ceil(_audio.sampleRate * seconds), _audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = _audio.createBufferSource(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  source.buffer = buffer;
+  filter.type = 'lowpass';
+  filter.frequency.value = tone;
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  source.connect(filter).connect(gain).connect(_audio.destination);
+  source.start(t);
+}
+
+const $ = id => document.getElementById(id);
+let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
+let _helpFrom = 'title';
+
+// =============================================================================
+// THE GAME — replace this whole section with your game, keeping its shape:
+//   build()            once, at load: meshes, materials, lights, anything reused
+//   reset()            before every round: put everything back to the start
+//   update(dt)         every fixed step while playing: input, movement, rules
+//   draw(dt, alpha)    optional, every frame in every state: animation and effects that change no rules
+//   resized()          optional, at load and when the window changes: fit the camera
+//   screenInput(code)  optional, keys on the title and end screens; return true to keep a key from starting
+//   score              what the HUD shows; set it as the game goes
+//   random()           use instead of Math.random(), so #seed=1 plays the same round every time
+//   endRound(won, { title, detail })   call when the round is lost (false) or won (true)
+// =============================================================================
+const W = 60, H = 44, N = W * H;           // the field in cells; the outer ring is the starting border
+const TARGET = 0.75;                        // share of the field to claim to clear a level
+const OPEN = 0, CLAIMED = 1, TRAIL = 2;
+const BORDER = 1, FAST = 2, SLOW = 3;       // what a claimed cell was claimed by, for its colour
+const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+const DIR_NAMES = Object.keys(DIRS);
+const INTERIOR = (W - 2) * (H - 2);
+const idx = (i, j) => j * W + i;
+const inside = (i, j) => i >= 0 && j >= 0 && i < W && j < H;
+const wx = x => x - W / 2, wz = z => z - H / 2;   // grid coordinates (cell i spans i..i+1) to world
+
+const grid = new Uint8Array(N), kind = new Uint8Array(N), height = new Float32Array(N), riseT = new Float32Array(N);
+let rising = [], claimedCount = 0;
+let player, trail = [], fuse = { on: false, pos: 0, hiss: 0 };
+let crawlers = [], wisps = [];
+let lives, level, clearTimer, deathTimer, invuln, crawlerTimer, time = 0;
+let composer = null, booted = false;
+
+// meshes and materials, made once
+let cubes, trailMesh, playerMesh, fuseMesh, crawlerMeshes = [], wispViews = [], particles;
+const dummy = new THREE.Object3D();
+const C = name => new THREE.Color(PALETTE[name]);
+const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
+const dark = PALETTE.mode === 'dark';
+const kindColors = [];
+let edgeTint, trailFast, trailSlow;
+
+// ---------------------------------------------------------------- grid helpers
+function isEdge(k) {
+  if (grid[k] !== CLAIMED) return false;
+  const i = k % W, j = (k / W) | 0;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    if (!di && !dj) continue;
+    const a = i + di, b = j + dj;
+    if (inside(a, b) && grid[idx(a, b)] !== CLAIMED) return true;
+  }
+  return false;
+}
+
+const _queue = new Int32Array(N), _seen = new Uint8Array(N);
+function nearest(k0, pred) {           // breadth-first from k0 to the closest cell where pred holds
+  _seen.fill(0);
+  let head = 0, tail = 0;
+  _queue[tail++] = k0; _seen[k0] = 1;
+  while (head < tail) {
+    const k = _queue[head++];
+    if (pred(k)) return k;
+    const i = k % W, j = (k / W) | 0;
+    for (const [dx, dy] of Object.values(DIRS)) {
+      const a = i + dx, b = j + dy;
+      if (!inside(a, b)) continue;
+      const n = idx(a, b);
+      if (!_seen[n]) { _seen[n] = 1; _queue[tail++] = n; }
+    }
+  }
+  return k0;
+}
+
+function farEdge() {                   // an edge cell far from the player, for respawning crawlers
+  let bestK = -1, bestD = -1;
+  for (let tries = 0; tries < 600; tries++) {
+    const k = Math.floor(random() * N);
+    if (!isEdge(k)) continue;
+    const d = Math.abs(k % W - player.i) + Math.abs(((k / W) | 0) - player.j);
+    if (d > bestD) { bestD = d; bestK = k; }
+  }
+  return bestK < 0 ? idx(0, 0) : bestK;
+}
+
+const openAt = (x, z) => {
+  const i = Math.floor(x), j = Math.floor(z);
+  return inside(i, j) && grid[idx(i, j)] !== CLAIMED;
+};
+const cellAt = (x, z) => {
+  const i = Math.floor(x), j = Math.floor(z);
+  return inside(i, j) ? grid[idx(i, j)] : CLAIMED;
+};
+
+// ---------------------------------------------------------------- drawing the cells
+function setCube(k, s) {
+  const i = k % W, j = (k / W) | 0, h = Math.max(0.001, height[k] * s);
+  dummy.position.set(wx(i + 0.5), h / 2, wz(j + 0.5));
+  dummy.scale.set(s > 0 ? 1 : 0, h, s > 0 ? 1 : 0);
+  dummy.rotation.set(0, 0, 0);
+  dummy.updateMatrix();
+  cubes.setMatrixAt(k, dummy.matrix);
+}
+
+function recolor() {
+  const c = new THREE.Color();
+  for (let k = 0; k < N; k++) {
+    if (grid[k] !== CLAIMED) continue;
+    c.copy(kindColors[kind[k]]);
+    if (isEdge(k)) c.lerp(edgeTint, 0.5);
+    cubes.setColorAt(k, c);
+  }
+  cubes.instanceColor.needsUpdate = true;
+  cubes.instanceMatrix.needsUpdate = true;
+}
+
+function claimCell(k, kd, delay) {
+  grid[k] = CLAIMED;
+  kind[k] = kd;
+  height[k] = 0.35 + random() * 0.5;
+  riseT[k] = -delay;
+  rising.push(k);
+  claimedCount++;
+}
+
+// ---------------------------------------------------------------- particles
+const PMAX = 1200;
+const pPos = new Float32Array(PMAX * 3), pVel = new Float32Array(PMAX * 3), pCol = new Float32Array(PMAX * 3), pBase = new Float32Array(PMAX * 3), pLife = new Float32Array(PMAX);
+let pNext = 0;
+function emit(x, y, z, vx, vy, vz, color, life) {
+  const n = pNext; pNext = (pNext + 1) % PMAX;
+  pPos.set([x, y, z], n * 3); pVel.set([vx, vy, vz], n * 3);
+  pBase.set([color.r, color.g, color.b], n * 3);
+  pLife[n] = life;
+}
+function burst(x, z, color, count, speed = 6) {
+  for (let n = 0; n < count; n++) {
+    const a = random() * Math.PI * 2, s = speed * (0.3 + random() * 0.7);
+    emit(x, 0.8, z, Math.cos(a) * s, 3 + random() * speed, Math.sin(a) * s, color, 0.6 + random() * 0.6);
+  }
+}
+
+// ---------------------------------------------------------------- banners
+let bannerTimer = 0, popTimer = 0;
+function banner(text, sub = '', seconds = 1.8) {
+  $('banner-text').textContent = text;
+  $('banner-sub').textContent = sub;
+  $('banner').classList.add('show');
+  bannerTimer = seconds;
+}
+function pop(text) {
+  $('pop').textContent = text;
+  $('pop').classList.remove('go'); void $('pop').offsetWidth; $('pop').classList.add('go');
+  popTimer = 1;
+}
+
+// ---------------------------------------------------------------- build
+function build() {
+  scene.fog = null;
+  sun.position.set(18, 45, 24);
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 32, bottom: -32, near: 1, far: 120 });
+  sun.shadow.camera.updateProjectionMatrix();
+
+  kindColors[BORDER] = mix(PALETTE.muted, PALETTE.foreground, dark ? 0.15 : 0.05);
+  kindColors[FAST] = mix(PALETTE.cyan, PALETTE.background, dark ? 0.35 : 0.1);
+  kindColors[SLOW] = mix(PALETTE.magenta, PALETTE.background, dark ? 0.3 : 0.1);
+  edgeTint = C('foreground');
+  trailFast = C('yellow');
+  trailSlow = C('green');
+
+  // the open field: a flat plate with faint cell lines, drawn on a canvas
+  const canvas = document.createElement('canvas');
+  const S = 16;
+  canvas.width = W * S; canvas.height = H * S;
+  const g = canvas.getContext('2d');
+  g.fillStyle = mix(PALETTE.background, PALETTE.muted, dark ? 0.28 : 0.22).getStyle();
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.strokeStyle = mix(PALETTE.background, PALETTE.muted, dark ? 0.55 : 0.45).getStyle();
+  g.lineWidth = 1;
+  for (let i = 0; i <= W; i++) { g.beginPath(); g.moveTo(i * S + 0.5, 0); g.lineTo(i * S + 0.5, H * S); g.stroke(); }
+  for (let j = 0; j <= H; j++) { g.beginPath(); g.moveTo(0, j * S + 0.5); g.lineTo(W * S, j * S + 0.5); g.stroke(); }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  const field = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: texture }));
+  field.rotation.x = -Math.PI / 2;
+  scene.add(field);
+  const shadows = new THREE.Mesh(field.geometry, new THREE.ShadowMaterial({ opacity: dark ? 0.35 : 0.2 }));
+  shadows.rotation.x = -Math.PI / 2;
+  shadows.position.y = 0.005;
+  shadows.receiveShadow = true;
+  scene.add(shadows);
+
+  // claimed land: one cube per cell, hidden while open
+  cubes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.94, 1, 0.94), new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.05 }), N);
+  cubes.castShadow = true;
+  cubes.receiveShadow = true;
+  for (let k = 0; k < N; k++) { setCube(k, 0); cubes.setColorAt(k, kindColors[BORDER]); }
+  scene.add(cubes);
+
+  // the line being cut
+  trailMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.32, 0.7),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: dark ? 0.3 : 0.15, roughness: 0.4 }), N);
+  trailMesh.count = 0;
+  for (let k = 0; k < 1; k++) trailMesh.setColorAt(k, trailFast);
+  scene.add(trailMesh);
+
+  // the player: a bright spinning diamond
+  playerMesh = new THREE.Group();
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(1.1),
+    new THREE.MeshStandardMaterial({ color: PALETTE.accent, emissive: PALETTE.accent, emissiveIntensity: dark ? 1.4 : 0.5, roughness: 0.25, flatShading: true }));
+  gem.scale.y = 1.35;
+  gem.castShadow = true;
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.13, 8, 32),
+    new THREE.MeshStandardMaterial({ color: PALETTE.foreground, emissive: PALETTE.foreground, emissiveIntensity: dark ? 0.9 : 0.2 }));
+  halo.rotation.x = Math.PI / 2;
+  playerMesh.add(gem, halo);
+  playerMesh.userData = { gem, halo };
+  scene.add(playerMesh);
+
+  // the fuse that burns along a stalled line
+  fuseMesh = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12),
+    new THREE.MeshStandardMaterial({ color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: dark ? 2 : 0.7 }));
+  fuseMesh.visible = false;
+  scene.add(fuseMesh);
+
+  // crawlers: spiky balls that run along the edges
+  const crawlerGeometry = new THREE.IcosahedronGeometry(0.85, 0);
+  const crawlerMaterial = new THREE.MeshStandardMaterial({ color: PALETTE.orange, emissive: PALETTE.orange, emissiveIntensity: dark ? 1.3 : 0.45, flatShading: true });
+  for (let n = 0; n < 8; n++) {
+    const m = new THREE.Mesh(crawlerGeometry, crawlerMaterial);
+    m.castShadow = true;
+    m.visible = false;
+    scene.add(m);
+    crawlerMeshes.push(m);
+  }
+
+  // wisps: a ring of tumbling cubes joined by bars, loose in the open field
+  const wispCube = new THREE.BoxGeometry(0.8, 0.8, 0.8), barGeometry = new THREE.BoxGeometry(1, 0.22, 0.22);
+  const wispMaterial = new THREE.MeshStandardMaterial({ color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: dark ? 1.4 : 0.5, roughness: 0.3 });
+  const barMaterial = new THREE.MeshStandardMaterial({ color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: dark ? 1.0 : 0.35, transparent: true, opacity: 0.85 });
+  for (let n = 0; n < 2; n++) {
+    const group = new THREE.Group(), arms = [], bars = [];
+    for (let a = 0; a < 6; a++) {
+      const cube = new THREE.Mesh(wispCube, wispMaterial); cube.castShadow = true; group.add(cube); arms.push(cube);
+      const bar = new THREE.Mesh(barGeometry, barMaterial); group.add(bar); bars.push(bar);
+    }
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), wispMaterial);
+    group.add(core);
+    group.visible = false;
+    scene.add(group);
+    wispViews.push({ group, arms, bars, core });
+  }
+
+  // particles
+  const pg = new THREE.BufferGeometry();
+  pg.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+  pg.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
+  for (let n = 0; n < PMAX; n++) pPos[n * 3 + 1] = -100;
+  particles = new THREE.Points(pg, new THREE.PointsMaterial({
+    size: 0.5, vertexColors: true, transparent: true, depthWrite: false,
+    blending: dark ? THREE.AdditiveBlending : THREE.NormalBlending,
+  }));
+  particles.frustumCulled = false;
+  scene.add(particles);
+
+  if (dark) {
+    composer = new THREE.EffectComposer(renderer);
+    composer.addPass(new THREE.RenderPass(scene, camera));
+    composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.75, 0.45, 0.72));
+    composer.addPass(new THREE.OutputPass());
+  }
+}
+
+function resized() {
+  fitCamera(W + 1, H + 1, { tilt: 1.3, target: [0, 0, 0.8], margin: 0.93 });
+  if (composer) composer.setSize(innerWidth, innerHeight);
+}
+
+// ---------------------------------------------------------------- rounds and levels
+function resetLevel() {
+  grid.fill(OPEN); kind.fill(0); rising = []; claimedCount = 0;
+  for (let k = 0; k < N; k++) setCube(k, 0);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    if (i && j && i < W - 1 && j < H - 1) continue;
+    const k = idx(i, j);
+    grid[k] = CLAIMED; kind[k] = BORDER; height[k] = 0.9;
+    setCube(k, 1);
+  }
+  recolor();
+
+  player = { i: W >> 1, j: H - 1, pi: W >> 1, pj: H - 1, x: W / 2 + 0.5, z: H - 0.5, drawing: false, slowCut: false, moveCool: 0, wantDir: null, idle: 0, startK: 0 };
+  trail = []; trailMesh.count = 0;
+  fuse.on = false;
+
+  crawlers = [];
+  const count = Math.min(5, 1 + Math.floor(level / 2));
+  for (let n = 0; n < count; n++) addCrawler(idx(Math.round((W - 1) * (n + 1) / (count + 1)), 0));
+
+  wisps = [];
+  const wispCount = level >= 3 ? 2 : 1;
+  for (let n = 0; n < wispCount; n++) {
+    wisps.push({
+      x: W / 2 + (wispCount > 1 ? (n ? 10 : -10) : 0), z: H / 2 - 3,
+      ang: random() * Math.PI * 2, speed: Math.min(13, 5.5 + level * 0.9),
+      r: 2, rMax: Math.min(6.5, 3.6 + level * 0.4), phase: random() * 10, spin: 1.6 + level * 0.15,
+      pts: Array.from({ length: 6 }, () => [0, 0]),
+    });
+    computeArms(wisps[n], 0);
+  }
+  crawlerTimer = 22;
+  invuln = 1.2;
+}
+
+function addCrawler(k) {
+  const i = k % W, j = (k / W) | 0;
+  crawlers.push({ i, j, pi: i, pj: j, x: i + 0.5, z: j + 0.5, dir: random() < 0.5 ? 'left' : 'right', cool: 0.4, speed: Math.min(13, 6.5 + level * 0.8) });
+}
+
+function reset() {
+  score = 0; lives = 3; level = 1;
+  clearTimer = 0; deathTimer = 0;
+  music.restart(0);
+  resetLevel();
+  for (let n = 0; n < PMAX; n++) pLife[n] = 0;
+  $('banner').classList.remove('show');
+  bannerTimer = 0;
+  if (booted) banner('LEVEL 1', 'Claim 75% of the field', 1.6);
+  booted = true;
+}
+
+const pct = () => claimedCount / INTERIOR;
+
+// ---------------------------------------------------------------- the player
+function tryMove(dir, cutting, slow) {
+  const [dx, dy] = DIRS[dir];
+  const ni = player.i + dx, nj = player.j + dy;
+  if (!inside(ni, nj)) return false;
+  const k = idx(ni, nj), g = grid[k];
+  if (!player.drawing) {
+    if (g === CLAIMED && (isEdge(k) || !isEdge(idx(player.i, player.j)))) return step(ni, nj);
+    if (g === OPEN && cutting) {
+      player.drawing = true;
+      player.slowCut = slow;
+      player.startK = idx(player.i, player.j);
+      player.idle = 0;
+      trail = [];
+      addTrail(k);
+      sound(330, 0.07, 'square', 520, 0.06);
+      return step(ni, nj);
+    }
+    return false;
+  }
+  if (!cutting) return false;
+  if (!slow) player.slowCut = false;
+  if (g === OPEN) {
+    addTrail(k);
+    if (trail.length % 2 === 0) sound(player.slowCut ? 420 : 620 + Math.min(trail.length, 60) * 6, 0.03, 'triangle', 700, 0.03);
+    return step(ni, nj);
+  }
+  if (g === CLAIMED) { step(ni, nj); closeCut(); return true; }
+  return false;                                   // never back onto your own line
+}
+
+function step(ni, nj) {
+  player.pi = player.i; player.pj = player.j;
+  player.i = ni; player.j = nj;
+  return true;
+}
+
+function addTrail(k) {
+  grid[k] = TRAIL;
+  trail.push(k);
+  const i = k % W, j = (k / W) | 0;
+  dummy.position.set(wx(i + 0.5), 0.16, wz(j + 0.5));
+  dummy.scale.set(1, 1, 1);
+  dummy.updateMatrix();
+  const n = trail.length - 1;
+  trailMesh.setMatrixAt(n, dummy.matrix);
+  trailMesh.setColorAt(n, player.slowCut ? trailSlow : trailFast);
+  trailMesh.count = trail.length;
+  trailMesh.instanceMatrix.needsUpdate = true;
+  trailMesh.instanceColor.needsUpdate = true;
+}
+
+function closeCut() {
+  const kd = player.slowCut ? SLOW : FAST;
+  const before = claimedCount;
+  trail.forEach((k, n) => claimCell(k, kd, n * 0.006));
+  trail = []; trailMesh.count = 0;
+  player.drawing = false; fuse.on = false;
+
+  // flood the open regions; any region holding a wisp stays open, the rest are claimed
+  const wispCells = new Set();
+  for (const w of wisps) {
+    let k = idx(Math.floor(w.x), Math.floor(w.z));
+    if (grid[k] !== OPEN) {
+      k = nearest(k, c => grid[c] === OPEN);
+      w.x = k % W + 0.5; w.z = ((k / W) | 0) + 0.5;
+    }
+    wispCells.add(k);
+  }
+  const region = new Uint8Array(N);
+  const newCells = [];
+  for (let s = 0; s < N; s++) {
+    if (grid[s] !== OPEN || region[s]) continue;
+    const cells = [s]; region[s] = 1;
+    let keep = false;
+    for (let h = 0; h < cells.length; h++) {
+      const k = cells[h];
+      if (wispCells.has(k)) keep = true;
+      const i = k % W, j = (k / W) | 0;
+      for (const [dx, dy] of Object.values(DIRS)) {
+        const a = i + dx, b = j + dy;
+        if (!inside(a, b)) continue;
+        const n = idx(a, b);
+        if (grid[n] === OPEN && !region[n]) { region[n] = 1; cells.push(n); }
+      }
+    }
+    if (!keep) cells.forEach((k, h) => { claimCell(k, kd, 0.05 + 0.45 * h / cells.length); newCells.push(k); });
+  }
+  recolor();
+
+  const gained = claimedCount - before;
+  const points = gained * (kd === SLOW ? 20 : 10);
+  score += points;
+  pop(`+${points.toLocaleString()}${kd === SLOW ? '  x2' : ''}`);
+  sound(392, 0.25, 'triangle', 392 * (1.5 + Math.min(1.5, gained / 300)), 0.12);
+  sound(523, 0.35, 'square', 1046, 0.04);
+  noise(0.2, 0.06, 4000);
+  if (gained > 120) shake = 0.25;
+  const col = kindColors[kd].clone().lerp(edgeTint, 0.4);
+  for (let n = 0; n < Math.min(70, newCells.length); n++) {
+    const k = newCells[Math.floor(random() * newCells.length)];
+    burst(wx(k % W + 0.5), wz(((k / W) | 0) + 0.5), col, 2, 3);
+  }
+
+  // anyone left standing inside new land steps out to the nearest edge
+  const pk = idx(player.i, player.j);
+  if (!isEdge(pk)) { const k = nearest(pk, isEdge); player.i = k % W; player.j = (k / W) | 0; }
+  for (const c of crawlers) {
+    let k = idx(c.i, c.j);
+    if (!isEdge(k)) k = nearest(k, isEdge);
+    if (Math.abs(k % W - player.i) + Math.abs(((k / W) | 0) - player.j) < 5) k = farEdge();
+    c.i = c.pi = k % W; c.j = c.pj = (k / W) | 0;
+  }
+
+  if (pct() >= TARGET) levelClear();
+}
+
+function levelClear() {
+  const share = Math.round(pct() * 100);
+  const bonus = 1000 * level + Math.max(0, share - 75) * 500;
+  score += bonus;
+  clearTimer = 2.8;
+  fuse.on = false;
+  banner(`LEVEL ${level} CLEAR`, `${share}% claimed · bonus +${bonus.toLocaleString()}`, 2.6);
+  sound(523, 0.5, 'square', 1046, 0.08);
+  sound(659, 0.7, 'triangle', 1318, 0.1);
+  shake = 0.4;
+  for (let n = 0; n < 120; n++) burst(wx(random() * W), wz(random() * H), C('accent'), 1, 4);
+}
+
+function die(reason) {
+  if (invuln > 0 || state !== 'playing') return;
+  lives--;
+  shake = 0.9;
+  noise(0.6, 0.35, 500);
+  music.duck();
+  sound(300, 0.5, 'sawtooth', 50, 0.12);
+  burst(wx(player.i + 0.5), wz(player.j + 0.5), C('accent'), 60, 9);
+  for (const k of trail) grid[k] = OPEN;
+  trail = []; trailMesh.count = 0;
+  if (player.drawing) { player.i = player.startK % W; player.j = (player.startK / W) | 0; }
+  player.drawing = false; fuse.on = false;
+  if (lives <= 0) {
+    return endRound(false, { title: 'GAME OVER', detail: `${reason}. Reached level ${level} with ${Math.round(pct() * 100)}% claimed.` });
+  }
+  invuln = 2.2;
+  deathTimer = 0.7;
+  for (const c of crawlers) {
+    if (Math.abs(c.i - player.i) + Math.abs(c.j - player.j) < 12) {
+      const k = farEdge(); c.i = c.pi = k % W; c.j = c.pj = (k / W) | 0;
+    }
+  }
+  banner(reason, `${lives} ${lives === 1 ? 'life' : 'lives'} left`, 1.4);
+}
+
+// ---------------------------------------------------------------- enemies
+function stepCrawler(c) {
+  const options = [];
+  for (const d of DIR_NAMES) {
+    const [dx, dy] = DIRS[d], a = c.i + dx, b = c.j + dy;
+    if (!inside(a, b) || (a === c.pi && b === c.pj)) continue;
+    if (isEdge(idx(a, b))) options.push(d);
+  }
+  let d;
+  if (!options.length) d = DIR_NAMES.find(n => c.i + DIRS[n][0] === c.pi && c.j + DIRS[n][1] === c.pj) ?? c.dir;
+  else if (options.includes(c.dir) && random() < 0.65) d = c.dir;
+  else if (random() < Math.min(0.75, 0.3 + level * 0.08)) {
+    d = options.reduce((a, b) => {
+      const da = Math.abs(c.i + DIRS[a][0] - player.i) + Math.abs(c.j + DIRS[a][1] - player.j);
+      const db = Math.abs(c.i + DIRS[b][0] - player.i) + Math.abs(c.j + DIRS[b][1] - player.j);
+      return db < da ? b : a;
+    });
+  } else d = options[Math.floor(random() * options.length)];
+  const a = c.i + DIRS[d][0], b = c.j + DIRS[d][1];
+  if (!inside(a, b) || grid[idx(a, b)] !== CLAIMED) return;
+  c.pi = c.i; c.pj = c.j; c.i = a; c.j = b; c.dir = d;
+}
+
+function computeArms(w, dt) {
+  w.phase += dt * w.spin;
+  for (let a = 0; a < 6; a++) {
+    const ang = w.phase * (1 + 0.12 * a) + a * Math.PI / 3;
+    const r = w.r * (0.55 + 0.45 * Math.sin(w.phase * 0.8 + a * 1.7));
+    w.pts[a][0] = w.x + Math.cos(ang) * r;
+    w.pts[a][1] = w.z + Math.sin(ang) * r;
+  }
+}
+
+function updateWisp(w, dt) {
+  w.ang += (random() - 0.5) * dt * 4;
+  const vx = Math.cos(w.ang) * w.speed, vz = Math.sin(w.ang) * w.speed;
+  const nx = w.x + vx * dt;
+  if (openAt(nx, w.z)) w.x = nx; else w.ang = Math.PI - w.ang;
+  const nz = w.z + vz * dt;
+  if (openAt(w.x, nz)) w.z = nz; else w.ang = -w.ang;
+
+  computeArms(w, dt);
+  let blocked = false, hit = cellAt(w.x, w.z) === TRAIL;
+  for (let a = 0; a < 6; a++) {
+    const p = w.pts[a], q = w.pts[(a + 1) % 6];
+    for (const t of [0, 0.25, 0.5, 0.75]) {
+      const g = cellAt(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t);
+      if (g === CLAIMED) blocked = true; else if (g === TRAIL) hit = true;
+    }
+  }
+  w.r = blocked ? Math.max(0.9, w.r - dt * 10) : Math.min(w.rMax, w.r + dt * 1.6);
+  if (hit) die('The wisp hit your line');
+}
+
+// ---------------------------------------------------------------- the step
+function update(dt) {
+  invuln = Math.max(0, invuln - dt);
+  if (clearTimer > 0) {
+    clearTimer -= dt;
+    if (clearTimer <= 0) {
+      level++;
+      resetLevel();
+      music.restart(1);
+      banner(`LEVEL ${level}`, level === 3 ? 'Two wisps now' : 'Faster, and more crawlers', 1.6);
+      sound(440, 0.15, 'square', 880);
+    }
+    return;
+  }
+  if (deathTimer > 0) { deathTimer -= dt; return; }
+
+  // the player
+  for (const d of DIR_NAMES) if (wasPressed(d)) player.wantDir = d;
+  const dir = player.wantDir && isHeld(player.wantDir) ? player.wantDir : DIR_NAMES.find(isHeld) ?? null;
+  const slow = isHeld('slow'), cutting = slow || isHeld('action');
+  const rate = player.drawing ? (slow ? 8 : 15) : 18;
+  player.moveCool -= dt;
+  let moved = false;
+  if (dir && player.moveCool <= 0) {
+    player.moveCool = Math.max(player.moveCool, -1 / rate) + 1 / rate;
+    moved = tryMove(dir, cutting, slow);
+  } else if (!dir) player.moveCool = Math.max(0, player.moveCool);
+  if (clearTimer > 0) return;
+
+  // the fuse burns along a line that has stopped moving
+  if (player.drawing) {
+    if (moved) { player.idle = 0; fuse.on = false; }
+    else {
+      player.idle += dt;
+      if (player.idle > 0.35) {
+        if (!fuse.on) { fuse.on = true; fuse.pos = 0; fuse.hiss = 0; }
+        fuse.pos += dt * 10;
+        fuse.hiss -= dt;
+        if (fuse.hiss <= 0) { fuse.hiss = 0.12; noise(0.1, 0.05, 6000); }
+        if (fuse.pos >= trail.length - 1) return die('The fuse caught you');
+      }
+    }
+  }
+
+  // crawlers
+  crawlerTimer -= dt;
+  if (crawlerTimer <= 0) {
+    crawlerTimer = 20;
+    if (crawlers.length < Math.min(8, 3 + level)) {
+      addCrawler(farEdge());
+      sound(180, 0.25, 'sawtooth', 360, 0.06);
+      pop('A new crawler');
+    }
+  }
+  for (const c of crawlers) {
+    c.cool -= dt;
+    while (c.cool <= 0) { c.cool += 1 / c.speed; stepCrawler(c); }
+    const swapped = c.i === player.pi && c.j === player.pj && c.pi === player.i && c.pj === player.j;
+    if (!player.drawing && ((c.i === player.i && c.j === player.j) || swapped)) return die('A crawler got you');
+  }
+
+  // wisps
+  for (const w of wisps) { updateWisp(w, dt); if (state !== 'playing' || deathTimer > 0) return; }
+}
+
+// ---------------------------------------------------------------- music: a tiny tracker
+// Songs are written the tracker way: one token per 16th-note row, 16 rows to a bar, 4 bars to a
+// pattern. 'C-5' plays a note, '---' lets the last one ring, '===' cuts it. Drums are one letter
+// per row: K kick, S snare, h hat, . nothing. Bass and arpeggio follow the chord of each bar.
+const NOTE_INDEX = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
+const freqOf = token => 440 * 2 ** ((12 * (Number(token[2]) + 1) + NOTE_INDEX[token.slice(0, 2).replace('-', '')] - 69) / 12);
+const CHORDS = {
+  Am: { bass: 'A-2', arp: ['A-4', 'C-5', 'E-5'] },
+  F:  { bass: 'F-2', arp: ['F-4', 'A-4', 'C-5'] },
+  C:  { bass: 'C-3', arp: ['C-4', 'E-4', 'G-4'] },
+  G:  { bass: 'G-2', arp: ['G-4', 'B-4', 'D-5'] },
+};
+const PROGRESSION = ['Am', 'F', 'C', 'G'];
+const DRUMS = {
+  groove: 'K...h...K.K.h...',
+  beat:   'K.h.S.h.K.hKS.h.',
+  drive:  'K.hhS.hhK.hKS.hh',
+  fill:   'K.h.S.h.K.S.SSSS',
+};
+const PATTERNS = {
+  intro: {
+    drums: ['groove', 'groove', 'groove', 'fill'],
+    lead: null,
+  },
+  verse: {
+    drums: ['beat', 'beat', 'beat', 'fill'],
+    lead: [
+      'A-4 --- --- E-5 --- --- D-5 --- C-5 --- D-5 --- E-5 --- --- ---',
+      'F-5 --- --- E-5 --- --- C-5 --- A-4 --- --- --- C-5 --- D-5 ---',
+      'E-5 --- --- G-5 --- --- E-5 --- D-5 --- C-5 --- D-5 --- E-5 ---',
+      'D-5 --- --- --- B-4 --- --- --- G-4 --- --- --- === --- --- ---',
+    ],
+  },
+  answer: {
+    drums: ['beat', 'beat', 'beat', 'fill'],
+    lead: [
+      'A-5 --- G-5 --- E-5 --- --- --- A-5 --- G-5 --- E-5 --- D-5 ---',
+      'C-5 --- --- --- A-4 --- C-5 --- F-5 --- --- --- E-5 --- --- ---',
+      'G-5 --- E-5 --- C-5 --- --- --- G-5 --- A-5 --- G-5 --- E-5 ---',
+      'D-5 --- --- --- G-5 --- --- --- B-4 --- --- --- D-5 --- --- ---',
+    ],
+  },
+};
+const ORDER = ['intro', 'verse', 'answer', 'verse', 'answer'];
+const LOOP_TO = 1;                         // after the last pattern, go back to the verse
+
+// Turn each lead into note events: on which row, which pitch, and how many rows it rings.
+for (const pattern of Object.values(PATTERNS)) {
+  pattern.events = [];
+  if (!pattern.lead) continue;
+  const rows = pattern.lead.join(' ').split(/\s+/);
+  rows.forEach((token, row) => {
+    if (token === '---' || token === '===') return;
+    let length = 1;
+    while (row + length < rows.length && rows[row + length] === '---') length++;
+    pattern.events[row] = { freq: freqOf(token), length };
+  });
+}
+
+const music = (() => {
+  const VOLUME = 0.32;
+  let on = saved.get('music', true), playing = false, ready = false;
+  let bus, leadIn, pulse25, pulse12, noiseBuffer;
+  let order = 0, row = 0, next = 0;
+
+  function init() {
+    if (ready) return;
+    ready = true;
+    const pulse = duty => {
+      const real = new Float32Array(32), imag = new Float32Array(32);
+      for (let n = 1; n < 32; n++) real[n] = 2 * Math.sin(n * Math.PI * duty) / (n * Math.PI);
+      return _audio.createPeriodicWave(real, imag);
+    };
+    pulse25 = pulse(0.25);
+    pulse12 = pulse(0.125);
+    noiseBuffer = _audio.createBuffer(1, _audio.sampleRate, _audio.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    bus = _audio.createGain();
+    bus.gain.value = 0;
+    bus.connect(_audio.destination);
+    // the lead gets a short echo, three rows behind
+    leadIn = _audio.createGain();
+    const echo = _audio.createDelay(1), feedback = _audio.createGain(), wet = _audio.createGain();
+    echo.delayTime.value = 0.34;
+    feedback.gain.value = 0.3;
+    wet.gain.value = 0.35;
+    leadIn.connect(bus);
+    leadIn.connect(echo).connect(feedback).connect(echo);
+    echo.connect(wet).connect(bus);
+  }
+
+  const rowSeconds = () => 60 / Math.min(156, 128 + (level - 1) * 5) / 4;   // faster each level
+
+  function voice(wave, freq, t, seconds, volume, destination = bus) {
+    const osc = _audio.createOscillator(), gain = _audio.createGain();
+    if (typeof wave === 'string') osc.type = wave; else osc.setPeriodicWave(wave);
+    osc.frequency.setValueAtTime(freq, t);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(volume, t + 0.005);
+    gain.gain.setTargetAtTime(volume * 0.6, t + 0.01, 0.08);
+    gain.gain.setTargetAtTime(0, t + seconds, 0.02);
+    osc.connect(gain).connect(destination);
+    osc.start(t);
+    osc.stop(t + seconds + 0.2);
+    return osc;
+  }
+
+  function hit(seconds, volume, filterType, frequency, t) {
+    const source = _audio.createBufferSource(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+    source.buffer = noiseBuffer;
+    filter.type = filterType;
+    filter.frequency.value = frequency;
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+    source.connect(filter).connect(gain).connect(bus);
+    source.start(t);
+    source.stop(t + seconds + 0.05);
+  }
+
+  function kick(t) {
+    const osc = _audio.createOscillator(), gain = _audio.createGain();
+    osc.frequency.setValueAtTime(150, t);
+    osc.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    gain.gain.setValueAtTime(0.9, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    osc.connect(gain).connect(bus);
+    osc.start(t);
+    osc.stop(t + 0.25);
+  }
+
+  function playRow(t) {
+    const name = ORDER[order], pattern = PATTERNS[name], bar = row >> 4, step = row & 15;
+    const chord = CHORDS[PROGRESSION[bar]], seconds = rowSeconds();
+
+    if (step % 2 === 0) voice('triangle', freqOf(chord.bass) * (step % 4 === 2 ? 2 : 1), t, seconds * 1.6, 0.5);
+    voice(pulse12, freqOf(chord.arp[step % 3]) * (level >= 3 ? 2 : 1), t, seconds * 0.8, 0.06);
+
+    let drums = pattern.drums[bar];
+    if (drums === 'beat' && level >= 3) drums = 'drive';
+    const drum = DRUMS[drums][step];
+    if (drum === 'K') kick(t);
+    else if (drum === 'S') { hit(0.14, 0.32, 'bandpass', 1800, t); voice('triangle', 190, t, 0.05, 0.25); }
+    else if (drum === 'h') hit(0.04, 0.12, 'highpass', 7000, t);
+
+    const note = pattern.events[row];
+    if (note) {
+      const length = note.length * seconds;
+      const osc = voice(pulse25, note.freq, t, length, 0.2, leadIn);
+      if (length > 0.3) {                                // vibrato on held notes
+        const lfo = _audio.createOscillator(), depth = _audio.createGain();
+        lfo.frequency.value = 5.5;
+        depth.gain.setValueAtTime(0, t);
+        depth.gain.linearRampToValueAtTime(note.freq * 0.012, t + 0.25);
+        lfo.connect(depth).connect(osc.frequency);
+        lfo.start(t);
+        lfo.stop(t + length + 0.2);
+      }
+    }
+
+    if (++row >= 64) { row = 0; if (++order >= ORDER.length) order = LOOP_TO; }
+  }
+
+  return {
+    // called every frame: plays while `want` is true, scheduling a little ahead of the clock
+    update(want) {
+      if (_audio?.state !== 'running') return;
+      init();
+      const now = _audio.currentTime, active = want && on && !_muted;
+      if (active !== playing) {
+        playing = active;
+        bus.gain.cancelScheduledValues(now);
+        bus.gain.setTargetAtTime(active ? VOLUME : 0, now, active ? 0.05 : 0.04);
+        next = now + 0.06;
+      }
+      if (!active) return;
+      if (next < now - 0.2) next = now + 0.05;            // after a stall, don't play catch-up
+      while (next < now + 0.15) { playRow(next); next += rowSeconds(); }
+    },
+    restart(at = 0) { order = at; row = 0; },
+    duck() {
+      if (!ready || !playing) return;
+      const now = _audio.currentTime;
+      bus.gain.cancelScheduledValues(now);
+      bus.gain.setTargetAtTime(VOLUME * 0.2, now, 0.03);
+      bus.gain.setTargetAtTime(VOLUME, now + 0.9, 0.3);
+    },
+    toggle() { on = !on; saved.set('music', on); return on; },
+  };
+})();
+
+addEventListener('keydown', event => {
+  if (event.code !== 'KeyN' || event.repeat) return;
+  pop(music.toggle() ? 'Music on' : 'Music off');
+});
+
+// ---------------------------------------------------------------- looks
+const easeOutBack = t => 1 + 2.4 * Math.pow(t - 1, 3) + 1.4 * Math.pow(t - 1, 2);
+
+function draw(dt) {
+  music.update(state === 'playing' && clearTimer <= 0);
+  if (state === 'paused') return;
+  time += dt;
+
+  // rising land
+  if (rising.length) {
+    rising = rising.filter(k => {
+      riseT[k] += dt;
+      const t = Math.min(1, Math.max(0, riseT[k] / 0.35));
+      setCube(k, riseT[k] < 0 ? 0 : Math.max(0.02, easeOutBack(t)));
+      return t < 1;
+    });
+    cubes.instanceMatrix.needsUpdate = true;
+  }
+
+  // the player
+  player.x = THREE.MathUtils.damp(player.x, player.i + 0.5, 30, dt);
+  player.z = THREE.MathUtils.damp(player.z, player.j + 0.5, 30, dt);
+  if (Math.abs(player.x - player.i - 0.5) > 4 || Math.abs(player.z - player.j - 0.5) > 4) { player.x = player.i + 0.5; player.z = player.j + 0.5; }
+  playerMesh.position.set(wx(player.x), 1.3 + Math.sin(time * 4) * 0.12, wz(player.z));
+  playerMesh.userData.gem.rotation.y += dt * (player.drawing ? 7 : 2.5);
+  const pulse = 1 + Math.sin(time * 6) * 0.08;
+  playerMesh.userData.halo.scale.setScalar(player.drawing ? 1.25 * pulse : pulse);
+  playerMesh.visible = invuln <= 0 || Math.floor(time * 12) % 2 === 0;
+
+  // crawlers
+  crawlerMeshes.forEach((m, n) => {
+    const c = crawlers[n];
+    m.visible = !!c;
+    if (!c) return;
+    c.x = THREE.MathUtils.damp(c.x, c.i + 0.5, 25, dt);
+    c.z = THREE.MathUtils.damp(c.z, c.j + 0.5, 25, dt);
+    if (Math.abs(c.x - c.i - 0.5) > 3 || Math.abs(c.z - c.j - 0.5) > 3) { c.x = c.i + 0.5; c.z = c.j + 0.5; }
+    m.position.set(wx(c.x), 1.35, wz(c.z));
+    m.rotation.x += dt * 5; m.rotation.y += dt * 7;
+    if (state === 'playing' && Math.random() < dt * 25) emit(m.position.x, 1.2, m.position.z, (Math.random() - 0.5) * 4, 2, (Math.random() - 0.5) * 4, C('orange'), 0.4);
+  });
+
+  // wisps
+  wispViews.forEach((v, n) => {
+    const w = wisps[n];
+    v.group.visible = !!w;
+    if (!w) return;
+    for (let a = 0; a < 6; a++) {
+      const p = w.pts[a], q = w.pts[(a + 1) % 6];
+      v.arms[a].position.set(wx(p[0]), 0.7, wz(p[1]));
+      v.arms[a].rotation.set(time * 2 + a, time * 3, 0);
+      const dx = q[0] - p[0], dz = q[1] - p[1];
+      v.bars[a].position.set(wx((p[0] + q[0]) / 2), 0.7, wz((p[1] + q[1]) / 2));
+      v.bars[a].scale.x = Math.max(0.01, Math.hypot(dx, dz));
+      v.bars[a].rotation.set(0, -Math.atan2(dz, dx), 0);
+    }
+    v.core.position.set(wx(w.x), 0.8 + Math.sin(time * 5) * 0.15, wz(w.z));
+    v.core.rotation.y += dt * 4;
+  });
+
+  // the fuse
+  fuseMesh.visible = fuse.on && trail.length > 0;
+  if (fuseMesh.visible) {
+    const k = trail[Math.min(trail.length - 1, Math.floor(fuse.pos))];
+    fuseMesh.position.set(wx(k % W + 0.5), 0.5, wz(((k / W) | 0) + 0.5));
+    fuseMesh.scale.setScalar(1 + Math.sin(time * 30) * 0.25);
+    if (random() < 0.5) emit(fuseMesh.position.x, 0.6, fuseMesh.position.z, (Math.random() - 0.5) * 3, 3, (Math.random() - 0.5) * 3, C('red'), 0.35);
+  }
+
+  // particles
+  for (let n = 0; n < PMAX; n++) {
+    if (pLife[n] <= 0) continue;
+    pLife[n] -= dt;
+    const o = n * 3;
+    pVel[o + 1] -= 14 * dt;
+    pPos[o] += pVel[o] * dt; pPos[o + 1] += pVel[o + 1] * dt; pPos[o + 2] += pVel[o + 2] * dt;
+    if (pPos[o + 1] < 0.05) { pPos[o + 1] = 0.05; pVel[o + 1] *= -0.4; }
+    const f = Math.min(1, pLife[n] * 2);
+    pCol[o] = pBase[o] * f; pCol[o + 1] = pBase[o + 1] * f; pCol[o + 2] = pBase[o + 2] * f;
+    if (pLife[n] <= 0) pPos[o + 1] = -100;
+  }
+  particles.geometry.attributes.position.needsUpdate = true;
+  particles.geometry.attributes.color.needsUpdate = true;
+
+  // banners and the HUD
+  if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) $('banner').classList.remove('show'); }
+  const share = Math.floor(pct() * 100);
+  $('level').textContent = level;
+  $('share').textContent = `${share}%`;
+  $('share').classList.toggle('near', share >= 60);
+  $('meter-fill').style.width = `${Math.min(100, share / 75 * 100)}%`;
+  if ($('lives').dataset.n !== String(lives)) {
+    $('lives').dataset.n = lives;
+    $('lives').textContent = '';
+    for (let n = 0; n < 3; n++) {
+    const pip = document.createElement('i');
+    if (n >= lives) pip.className = 'lost';
+      $('lives').append(pip);
+    }
+  }
+}
+
+// =============================================================================
+// THE FRAME, PART TWO: screens, rounds and the loop. Keep it.
+// =============================================================================
+$('best').textContent = best === null ? '—' : formatScore(best);
+
+function show(next) {
+  state = next;
+  for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+}
+
+function startRound() {
+  reset();
+  _stepPressed.clear();               // the key that started the round is not its first move
+  _stepClicks.clear();
+  show('playing');
+  sound(440, 0.12, 'square', 880);
+}
+
+function endRound(won, { title, detail } = {}) {
+  if (state !== 'playing') return;
+  const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : best === null || score > best;
+  if (isBest) { best = score; saved.set('best', best); $('best').textContent = formatScore(best); }
+  $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
+  $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
+  $('over-best').textContent = isBest ? 'New best!' : '';
+  show(won ? 'won' : 'over');
+}
+
+for (const line of document.querySelectorAll('.leave')) line.hidden = history.length <= 1;
+
+// The loop: keys → fixed-step simulation → draw → render. Game rules never run in draw.
+const STEP = 1 / 120, _clock = new THREE.Clock();
+let _accumulator = 0;
+
+function frame() {
+  const dt = Math.min(_clock.getDelta(), 0.1);       // a hidden window must not leap ahead
+
+  if (wasPressed('mute')) { _muted = !_muted; saved.set('muted', _muted); }
+  if (state === 'help') {
+    if (_pressed.size) show(_helpFrom);
+  } else if (wasPressed('help') && state !== 'playing') {
+    _helpFrom = state;
+    show('help');
+  } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
+    history.back();                                      // back to Game Vibes, which opened the game
+  } else if (state === 'title' || state === 'over' || state === 'won') {
+    const kept = typeof screenInput === 'function' && [..._pressed].some(code => screenInput(code));
+    if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
+  } else if (state === 'paused') {
+    if (wasPressed('pause')) show('playing');
+    else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+  } else if (wasPressed('pause')) {
+    show('paused');
+  } else {
+    _accumulator += dt;
+    for (let steps = 0; _accumulator >= STEP && steps < 12 && state === 'playing'; steps++) {
+      _inStep = true;
+      update(STEP);
+      _inStep = false;
+      _stepPressed.clear();
+      _stepClicks.clear();
+      _accumulator -= STEP;
+    }
+  }
+  if (state !== 'playing') { _accumulator = 0; _stepPressed.clear(); _stepClicks.clear(); }
+  _pressed.clear();
+  _clicks.clear();
+
+  if (typeof draw === 'function') draw(dt, _accumulator / STEP);
+  $('score').textContent = formatScore(score);
+  shake = Math.max(0, shake - dt);
+  const shakeX = (Math.random() - 0.5) * shake, shakeY = (Math.random() - 0.5) * shake;
+  camera.position.x += shakeX;
+  camera.position.y += shakeY;
+  if (composer) composer.render(); else renderer.render(scene, camera);
+  camera.position.x -= shakeX;
+  camera.position.y -= shakeY;
+}
+
+build();
+if (typeof resized === 'function') resized();
+reset();
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>
