@@ -1421,10 +1421,6 @@
   "update.omarchy": {
     "label": "Omarchy"
   },
-  "update.bootloader": {
-    "label": "Secure Bootloader",
-    "description": "Move to systemd-boot for Secure Boot"
-  },
   "update.channel": {
     "label": "Channel"
   },
