@@ -76,12 +76,13 @@ drop_in() {
 
 # mkinitcpio appends the drop-ins to mkinitcpio.conf in its own order and
 # sources the result once. Do the same on a platform fixture and print what the
-# image is built from. The drop-ins read /etc/vconsole.conf and
-# /etc/systemd/system.conf.d/20-mount-events.conf, so point them at fixtures in
-# $test_tmp (only cases that need a keyboard layout write $vconsole).
+# image is built from. Point the drop-ins at fixtures for the system files they
+# read so the host's keyboard layout, mount settings and Plymouth do not matter.
 vconsole="$test_tmp/vconsole.conf"
 mount_events="$test_tmp/20-mount-events.conf"
+plymouth_install="$test_tmp/plymouth-install"
 cp "$ROOT/etc/systemd/system.conf.d/20-mount-events.conf" "$mount_events"
+touch "$plymouth_install"
 compose() {
   local fixture="$test_tmp/platforms/$1" config="$test_tmp/buildconfig" conf
   local -a conf_files=()
@@ -91,7 +92,8 @@ compose() {
   for conf in "${conf_files[@]}"; do
     cat -- "$etc/mkinitcpio.conf.d/$conf" >>"$config"
   done
-  sed -i -e "s|/etc/vconsole.conf|$vconsole|g" \
+  sed -i -e "s|/usr/lib/initcpio/install/plymouth|$plymouth_install|g" \
+    -e "s|/etc/vconsole.conf|$vconsole|g" \
     -e "s|/etc/systemd/system.conf.d/20-mount-events.conf|$mount_events|g" "$config"
 
   local path="$fixture/bin:$ROOT/bin:$test_tmp/tools"
