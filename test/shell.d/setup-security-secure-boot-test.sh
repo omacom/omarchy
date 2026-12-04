@@ -434,6 +434,17 @@ grep -q "Reboot to activate Secure Boot" <<<"$out" ||
   fail "same-boot pending reboot instructs user to reboot first"
 grep -qx "omarchy-system reboot" "$test_dir/pending-reboot.calls" ||
   fail "same-boot pending reboot triggers omarchy-system reboot"
+
+# Firmware that stays in Setup Mode until it restarts still gets the reboot prompt, marker or not
+root="$test_dir/pending-setup-mode/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+head -c 64 /dev/zero >"$root/sys/firmware/efi/efivars/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+out=$(run_case pending-setup-mode FAKE_STATUS_MODE=sb-off FAKE_CONFIRM_ANSWERS=no)
+grep -q "Reboot to activate Secure Boot" <<<"$out" ||
+  fail "keys enrolled with Setup Mode still reported instructs user to reboot"
 pass "Same-boot pending reboot guides user to reboot"
 
 # 12. Disable while SecureBoot=1 directs user to UEFI first; SecureBoot=0 runs disable --yes

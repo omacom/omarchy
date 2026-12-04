@@ -98,8 +98,18 @@ has_sbctl_keys() {
   sudo test -f "$keys_dir/PK/PK.key" -a -f "$keys_dir/KEK/KEK.key" 2>/dev/null
 }
 
+# Some firmware (ASUS/AMI) keeps reporting Setup Mode until the next boot even though the platform
+# key went in. Keys present while Setup Mode is still on can only mean this boot enrolled them.
+is_awaiting_firmware_restart() {
+  local pk="$EFIVARS_DIR/PK-$EFI_GLOBAL_GUID"
+  [[ $(efivar_bool SetupMode) == "1" ]] && (( $(stat -c %s "$pk" 2>/dev/null || echo 0) > 4 ))
+}
+
 is_pending_reboot() {
   local current stored
+  if is_awaiting_firmware_restart; then
+    return 0
+  fi
   [[ -r $PROC_BOOT_ID ]] || return 1
   current=$(<"$PROC_BOOT_ID")
   stored=$(sudo cat "$BOOT_STORE/.secure-boot-pending-reboot" 2>/dev/null || true)
