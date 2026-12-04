@@ -324,7 +324,7 @@ KERNEL_MODULES="" assert_hooks "a busybox encrypt Mac keeps its own line with th
 legacy_encrypted_no_asahi="${legacy_encrypted/ asahi / }"
 mac_etc "$legacy_encrypted_no_asahi"
 KERNEL_MODULES="" assert_hooks "a busybox encrypt Mac without asahi still gains asahi and omarchy-vendorfw before filesystems" aarch64-apple \
-  "base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block encrypt asahi omarchy-vendorfw filesystems fsck"
+  "${legacy_encrypted_no_asahi/ filesystems / asahi omarchy-vendorfw filesystems }"
 
 # An Asahi Arch Linux ARM install (omacom/omarchy-mac-pkgs#65) carries early
 # asahi without busybox encrypt; 90-omarchy-mac.conf still pairs asahi with
