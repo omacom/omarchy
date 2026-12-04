@@ -72,11 +72,11 @@ Like Steam, note that it can take a while after logging in or starting up for th
 
 ## Xbox Controllers
 
-Xbox controllers work out of the box. Pair a wireless one in Bluetooth settings (`Super + Ctrl + B`), or plug one in with a USB-C cable, and it'll work in all your games. The Bluetooth driver ships signed with the `linux-omarchy` kernel, so it keeps working with [Secure Boot](48-security.md#secure-boot) on.
+Xbox controllers work out of the box. Plug one in with a USB cable, or pair a wireless one in Bluetooth settings (`Super + Ctrl + B`), and games will pick it up. The Bluetooth driver comes prebuilt and signed for the `linux-omarchy` kernel (`linux-omarchy-xpadneo`), so it keeps working with [Secure Boot](48-security.md#secure-boot) on.
 
-If a wireless controller keeps flashing after pairing, forget it and pair it again. If _Install > Gaming > Xbox Controllers_ is available in the Omarchy menu (`Super + Space`), run it first: it turns on the Bluetooth setting these controllers need to keep their pairing, which can make other Bluetooth LE devices need pairing again too.
+If a wireless controller keeps flashing after pairing, run _Install > Gaming > Xbox Controllers_ from the Omarchy menu (`Super + Space`) if it's available, then forget the controller and pair it again. That turns on the Bluetooth setting these controllers need to keep their pairing. It restarts Bluetooth, so connected devices drop for a moment, and other Bluetooth LE devices may need pairing again.
 
-Running another kernel instead of or beside `linux-omarchy`? Then _Install > Gaming > Xbox Controllers_ sets up the Bluetooth driver with DKMS. Secure Boot can't load that build.
+If you run another kernel instead of or beside `linux-omarchy`, or hold `linux-omarchy` back with `IgnorePkg`, _Install > Gaming > Xbox Controllers_ sets up the Bluetooth driver with DKMS instead, which Secure Boot can't load. Once `linux-omarchy` is your only kernel and nothing holds it back, run `omarchy install gaming xbox-controllers` to switch to the signed driver.
 
 ## Moonlight (Game streaming from a PC)
 
