@@ -221,7 +221,9 @@ if [[ $action == "post" ]]; then
     if is_valid_hw_sleep "${last_hw_sleep_us:-}" "$wall_us"; then
       hw_us=$last_hw_sleep_us
       if (( wall_us >= 4294967296 && last_hw_sleep_us < 4294967296 )); then
-        if is_valid_hw_sleep "$pmc_delta_us" "$wall_us" && matches_u32_wrap "$last_hw_sleep_us" "$pmc_delta_us"; then
+        if [[ -r $pmc_debug_path/slp_s0_residency_usec ]] &&
+          is_valid_hw_sleep "$pmc_delta_us" "$wall_us" &&
+          matches_u32_wrap "$last_hw_sleep_us" "$pmc_delta_us"; then
           hw_us=$pmc_delta_us
         elif (( last_hw_sleep_us > 0 )) && is_valid_hw_sleep "$lpi_delta_us" "$wall_us" && matches_u32_wrap "$last_hw_sleep_us" "$lpi_delta_us"; then
           hw_us=$lpi_delta_us
