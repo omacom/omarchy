@@ -463,6 +463,7 @@ Item {
       case "checkout": return I18n.t("update.activityCheckout")
       case "keyring": return I18n.t("update.activityKeyring")
       case "servers": return I18n.t("update.activityServers")
+      case "appleGraphics": return I18n.t("update.activityAppleGraphics")
       case "resolving": return I18n.t("update.activityResolving")
       case "download": return I18n.t("update.activityDownload")
       case "verify": return I18n.t("update.activityVerify")

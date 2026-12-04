@@ -706,6 +706,7 @@
   "tray.title": "Tray icons",
   "tray.unknown": "Unknown",
   "tray.unpin": "Unpin",
+  "update.activityAppleGraphics": "Swapping Apple Silicon GPU drivers",
   "update.activityAur": "Building AUR packages",
   "update.activityAurSearch": "Checking the AUR",
   "update.activityBuildPackage": "Building %1",
