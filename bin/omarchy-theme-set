@@ -566,7 +566,7 @@ visible_theme_commands=(
 # policy, the boot splash and login screen, editors, agents and the keyboard
 # backlight. Nothing on screen waits for these.
 other_theme_commands=(
-  omarchy-theme-set-gnome
+  omarchy-theme-set-gtk
   omarchy-theme-set-qt
   omarchy-theme-set-pi
   omarchy-theme-set-claude

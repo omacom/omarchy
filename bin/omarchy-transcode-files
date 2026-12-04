@@ -1,0 +1,20 @@
+#!/bin/bash
+
+# omarchy:summary=Open selected media files in the transcode workflow
+# omarchy:hidden=true
+
+set -euo pipefail
+
+if (($# == 0)); then
+  echo "Select one or more files to transcode." >&2
+  exit 2
+fi
+
+commands=()
+for path in "$@"; do
+  printf -v quoted_path '%q' "$path"
+  commands+=("omarchy-transcode $quoted_path || true")
+done
+
+command_text=$(IFS='; '; printf '%s' "${commands[*]}")
+exec omarchy-launch-floating-terminal-with-presentation "$command_text"

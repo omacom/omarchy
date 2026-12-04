@@ -1,0 +1,142 @@
+#!/bin/bash
+
+# omarchy:summary=Update GTK settings files
+# omarchy:hidden=true
+
+set -euo pipefail
+
+action=set
+if [[ ${1:-} == "get" ]]; then
+  action=get
+  shift
+elif [[ ${1:-} == "scale-font" ]]; then
+  action=scale-font
+  shift
+fi
+
+if [[ $action == "scale-font" ]]; then
+  if (($# != 1)) || [[ ! $1 =~ ^[0-9]+(\.[0-9]+)?$ ]] || ! awk -v factor="$1" 'BEGIN { exit !(factor > 0 && factor <= 3) }'; then
+    echo "Usage: omarchy-gtk-settings scale-font positive-factor" >&2
+    exit 2
+  fi
+  font_name="$($0 get gtk-3.0 gtk-font-name)"
+  font_points="${font_name##* }"
+  if [[ -n $font_name && $font_points =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    font_family="${font_name% *}"
+  else
+    font_family="$(fc-match sans --format '%{family}')"
+    font_points=11
+  fi
+  font_points=$(awk -v points="$font_points" -v factor="$1" 'BEGIN { printf "%d", int(points * factor + 0.5) }')
+  "$0" gtk-3.0 "gtk-font-name=$font_family $font_points"
+  "$0" gtk-4.0 "gtk-font-name=$font_family $font_points"
+  exit 0
+fi
+
+if (($# < 2)) || [[ $1 != "gtk-3.0" && $1 != "gtk-4.0" ]]; then
+  echo "Usage: omarchy-gtk-settings [get] gtk-3.0|gtk-4.0 key=value [...]" >&2
+  exit 2
+fi
+
+relative_directory="$1"
+shift
+if [[ $action == "get" ]]; then
+  if (($# != 1)) || [[ ! $1 =~ ^gtk-[a-z0-9-]+$ ]]; then
+    echo "Usage: omarchy-gtk-settings get gtk-3.0|gtk-4.0 setting-name" >&2
+    exit 2
+  fi
+  config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+  file="$config_home/$relative_directory/settings.ini"
+  [[ -f $file ]] || exit 0
+  awk -v setting="$1" '
+    /^\[Settings\][[:space:]]*$/ { in_settings = 1; next }
+    /^\[/ { in_settings = 0 }
+    in_settings && $0 ~ "^[[:space:]]*" setting "[[:space:]]*=" {
+      sub("^[[:space:]]*" setting "[[:space:]]*=[[:space:]]*", "")
+      print
+      exit
+    }
+  ' "$file"
+  exit 0
+fi
+
+pairs=()
+for setting in "$@"; do
+  key="${setting%%=*}"
+  if [[ $setting != *=* || ! $key =~ ^gtk-[a-z0-9-]+$ || $setting == *$'\n'* || $setting == *$'\034'* ]]; then
+    echo "Invalid GTK setting: $setting" >&2
+    exit 2
+  fi
+  pairs+=("$setting")
+done
+
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+path="$config_home/$relative_directory/settings.ini"
+target=$(realpath -m -- "$path")
+mkdir -p "$(dirname "$target")"
+tmp=$(mktemp "$(dirname "$target")/.settings.ini.XXXXXX")
+source=/dev/null
+if [[ -f $target ]]; then
+  source=$target
+fi
+
+printf -v pair_data '%s\034' "${pairs[@]}"
+pair_data=${pair_data%$'\034'}
+
+awk -v pair_data="$pair_data" '
+  BEGIN {
+    pair_count = split(pair_data, pairs, "\034")
+    for (i = 1; i <= pair_count; i++) {
+      pair = pairs[i]
+      separator = index(pair, "=")
+      keys[i] = substr(pair, 1, separator - 1)
+      values[i] = substr(pair, separator + 1)
+    }
+  }
+  function set_missing() {
+    for (i = 1; i <= pair_count; i++)
+      if (!seen[i]) print keys[i] "=" values[i]
+  }
+  /^\[Settings\][[:space:]]*$/ {
+    if (in_settings) set_missing()
+    in_settings = 1
+    settings_seen = 1
+    print
+    next
+  }
+  /^\[/ {
+    if (in_settings) set_missing()
+    in_settings = 0
+    print
+    next
+  }
+  in_settings {
+    for (i = 1; i <= pair_count; i++) {
+      if ($0 ~ "^[[:space:]]*" keys[i] "[[:space:]]*=") {
+        print keys[i] "=" values[i]
+        seen[i] = 1
+        next
+      }
+    }
+  }
+  { print }
+  END {
+    if (in_settings) set_missing()
+    if (!settings_seen) {
+      if (NR > 0) print ""
+      print "[Settings]"
+      set_missing()
+    }
+  }
+' "$source" >"$tmp"
+
+if cmp -s "$target" "$tmp" 2>/dev/null; then
+  rm -f "$tmp"
+else
+  if [[ -e $target ]]; then
+    chmod --reference="$target" "$tmp"
+  else
+    chmod 0644 "$tmp"
+  fi
+  mv -f -- "$tmp" "$target"
+fi
