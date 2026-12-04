@@ -667,6 +667,7 @@ Panel {
               onTapped: root.startEditingLocation()
             }
             HoverHandler {
+              id: locationHover
               cursorShape: Qt.PointingHandCursor
             }
 
@@ -689,6 +690,11 @@ Panel {
               anchors.verticalCenter: parent.verticalCenter
               elide: Text.ElideRight
               width: Math.min(implicitWidth, Math.max(0, heroRight.width - locationMarker.implicitWidth - locationRow.spacing))
+            }
+            PanelToolTip {
+              visible: locationHover.hovered && locationText.truncated
+              text: root.reportLocation
+              fontFamily: root.bar.fontFamily
             }
           }
 
