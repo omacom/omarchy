@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "مُحمّل الإقلاع الآمن",
-    "description": "الانتقال إلى systemd-boot للإقلاع الآمن"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1505,5 +1501,12 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock تلقائي"
+  },
+  "system.tiny": {
+    "label": "إعادة التشغيل إلى Tiny",
+    "description": "Hyprland وحده، لذاكرة قليلة أو كطريقة للعودة. لا قفل عند السكون. حتى omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "الإقلاع الآمن"
   }
 }

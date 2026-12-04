@@ -6,7 +6,7 @@ On an Apple Silicon Mac, you install from macOS instead, with no ISO or USB stic
 
 [Download the Omarchy ISO](https://omarchy.org/) first, put it on a USB stick (use [Rufus](https://rufus.ie/) on Windows, [balenaEtcher](https://etcher.balena.io/) on Mac, or [caligula](https://github.com/ifd3f/caligula) on Linux), and boot off the stick.
 
-_You must turn off Secure Boot and/or TPM in the BIOS. You have to turn these off to be able to install Omarchy. They're Microsoft security schemes meant for Windows and Microsoft-affiliated Linux distributions._
+Turn off **Secure Boot** in your UEFI settings before booting the USB stick, but leave **TPM 2.0** on. You can [set up Secure Boot](48-security.md#secure-boot) once Omarchy is installed.
 
 Then answer the configuration questions, and confirm them like this:
 

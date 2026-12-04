@@ -339,6 +339,21 @@ if omarchy_dock collapse-pinned invalid 2>/dev/null; then fail "invalid collapse
 if omarchy_dock collapse-pinned on off 2>/dev/null; then fail "extra collapse argument accepted"; fi
 pass "pin collapse validates and persists independently"
 
+(
+  home="$TMPDIR/sparse-home"
+  mkdir -p "$home/.config/omarchy"
+  config="$home/.config/omarchy/shell.json"
+  printf '%s\n' '{"version":1,"dock":{"pinned":["foot"]}}' >"$config"
+
+  omarchy_dock pin signal >/dev/null
+  jq -e '.dock.pinned == ["foot", "signal"] and (has("bar") | not)' "$config" >/dev/null ||
+    fail "pinning keeps the shell's fallback bar" "$(cat "$config")"
+  omarchy_dock position left >/dev/null
+  jq -e '.dock.position == "left" and (has("bar") | not)' "$config" >/dev/null ||
+    fail "moving the dock keeps the shell's fallback bar" "$(cat "$config")"
+)
+pass "dock edits keep the shell's fallback bar"
+
 dotfiles="$TMPDIR/dotfiles"
 mkdir -p "$dotfiles"
 mv "$home/.config/omarchy/shell.json" "$dotfiles/shell.json"
