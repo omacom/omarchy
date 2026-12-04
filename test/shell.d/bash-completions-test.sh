@@ -18,11 +18,13 @@ complete_words() {
 }
 
 # omarchy system has subcommands of its own (lock, stats, ...) and also takes
-# logout, reboot and shutdown as arguments; both kinds are offered.
+# suspend, hibernate, logout, reboot, firmware, and shutdown as arguments.
 system=$(complete_words omarchy system "")
-for word in lock logout reboot shutdown; do
+for word in lock suspend hibernate logout reboot firmware shutdown; do
   grep -qx "$word" <<<"$system" || fail "omarchy system completes $word" "$system"
 done
+[[ -z $(complete_words omarchy reboot "") && -z $(complete_words omarchy suspend "") ]] ||
+  fail "top-level system action aliases do not re-offer system actions"
 pass "omarchy system completes its arguments beside its subcommands"
 
 hybrid=$(complete_words omarchy toggle hybrid "")
@@ -95,6 +97,41 @@ for word in on off toggle; do
   grep -qx "$word" <<<"$bluetooth" || fail "omarchy bluetooth completes $word" "$bluetooth"
 done
 pass "bare choices complete separately"
+
+# Commands moved via omarchy:group= and alias routes complete both their routes
+# and their own arguments.
+top=$(complete_words omarchy "")
+grep -qx "share" <<<"$top" || fail "top-level completion includes group-moved share" "$top"
+share=$(complete_words omarchy share "")
+for word in clipboard file folder; do
+  grep -qx "$word" <<<"$share" || fail "omarchy share completes $word" "$share"
+done
+grep -qx "factory" <<<"$(complete_words omarchy setup "")" || fail "omarchy setup completes group-moved factory"
+grep -qx "reset" <<<"$(complete_words omarchy setup factory "")" || fail "omarchy setup factory completes reset"
+grep -qx "region" <<<"$(complete_words omarchy screenshot "")" || fail "omarchy screenshot alias completes its arguments"
+grep -qx "copy" <<<"$(complete_words omarchy screenshot region "")" || fail "omarchy screenshot alias completes second arguments"
+pass "group-moved commands and aliases complete their routes and arguments"
+
+# Optional leading flags do not hide positional choices, and value-taking flags
+# consume their value before positional completion resumes.
+kbd=$(complete_words omarchy brightness keyboard "")
+for word in mute up down cycle off restore; do
+  grep -qx "$word" <<<"$kbd" || fail "omarchy brightness keyboard completes $word" "$kbd"
+done
+kbd_no_osd=$(complete_words omarchy brightness keyboard --no-osd "")
+grep -qx "up" <<<"$kbd_no_osd" && ! grep -qx "mute" <<<"$kbd_no_osd" ||
+  fail "omarchy brightness keyboard --no-osd completes positional choices without sibling commands" "$kbd_no_osd"
+grep -qx "theme" <<<"$(complete_words omarchy agent make "")" || fail "omarchy agent make completes positional choices past optional flags"
+[[ -z $(complete_words omarchy agent make --agent "") ]] || fail "value-taking flag leaves its value to default completion"
+grep -qx "theme" <<<"$(complete_words omarchy agent make --agent claude "")" || fail "positional choices resume after a flag value"
+grep -qx "90" <<<"$(complete_words omarchy hyprland monitor rotate --monitor DP-1 "")" || fail "rotate completes angles after --monitor value"
+grep -qx "on" <<<"$(complete_words omarchy crash mute hyprland "")" || fail "crash mute completes actions past optional [--]"
+boot_flags=$(complete_words omarchy boot switch -)
+grep -qx -- "--available" <<<"$boot_flags" && ! grep -qx -- "--prefer" <<<"$boot_flags" ||
+  fail "flag completion only offers flags valid at the current subcommand" "$boot_flags"
+grep -qx -- "--prefer" <<<"$(complete_words omarchy boot switch install -)" ||
+  fail "subcommand flags complete after typing the subcommand"
+pass "optional leading flags preserve positional and scoped flag completion"
 
 source "$ROOT/default/bash/completions"
 export PATH="$ROOT/bin:$PATH"
