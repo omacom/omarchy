@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Biztonságos rendszerbetöltő",
-    "description": "Áttérés systemd-bootra a Secure Boot érdekében"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },

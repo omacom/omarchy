@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "بوت‌لودر امن",
-    "description": "تغییر به systemd-boot برای Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
