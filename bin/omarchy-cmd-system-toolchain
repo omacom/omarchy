@@ -1,0 +1,32 @@
+#!/bin/bash
+
+# omarchy:summary=Run a command with mise's runtimes taken out of PATH and the environment, so it uses the system toolchain
+# omarchy:args=<command> [args...]
+# omarchy:hidden=true
+
+# A runtime set up from Install > Development is pinned with
+# `mise use --global`, so mise's python, node or java comes before /usr/bin in
+# every shell, and mise exports GOROOT, GOBIN and JAVA_HOME into its installs.
+# AUR PKGBUILDs build against Arch's packages: with mise's python first, a
+# Python build fails with "No module named build" (mise's interpreter has none
+# of the system's modules), and with mise's GOROOT, Arch's go compiles with the
+# wrong toolchain ("compile: version ... does not match go tool version").
+
+mise_dir="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+
+system_path=
+IFS=: read -ra entries <<<"$PATH"
+for entry in "${entries[@]}"; do
+  if [[ $entry != "$mise_dir"/* ]]; then
+    system_path+="${system_path:+:}$entry"
+  fi
+done
+export PATH=$system_path
+
+for var in GOROOT GOBIN JAVA_HOME; do
+  if [[ ${!var} == "$mise_dir"/* ]]; then
+    unset "$var"
+  fi
+done
+
+exec "$@"
