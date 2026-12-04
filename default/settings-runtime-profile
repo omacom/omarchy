@@ -49,6 +49,9 @@
 #   Matches APST-capable NVMe controllers only (SUBSYSTEM=="nvme",
 #   KERNEL=="nvme[0-9]*", TEST=="power/pm_qos_latency_tolerance_us"); inert on
 #   machines without APST-capable NVMe storage.
+# etc/udev/rules.d/71-omarchy-accel-uaccess.rules
+#   Tags DRM accelerator nodes (e.g. Intel NPU /dev/accel/accel*) with uaccess
+#   for the active local seat; inert on machines without /dev/accel/* devices.
 # etc/udev/rules.d/99-omarchy-wifi-powersave.rules,
 # etc/NetworkManager/dispatcher.d/90-omarchy-wifi-powersave
 #   Run /usr/bin/omarchy-network-wifi-powersave auto on power-supply change and

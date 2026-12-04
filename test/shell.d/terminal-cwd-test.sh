@@ -144,7 +144,7 @@ EOF
 
 run_launch() {
   rm -f "$launch_out"
-  OMARCHY_TEST_LAUNCH_OUT="$launch_out" PATH="$launch_bin:/usr/bin" \
+  OMARCHY_TINY="${OMARCHY_TEST_TINY:-}" OMARCHY_TEST_LAUNCH_OUT="$launch_out" PATH="$launch_bin:/usr/bin" \
     XDG_CONFIG_HOME="$launch_cfg" XDG_CONFIG_DIRS="$test_tmp/no-etc" \
     XDG_DATA_HOME="$launch_data" XDG_DATA_DIRS="$test_tmp/no-sys" \
     bash "$ROOT/bin/omarchy-launch-terminal" "$@"
@@ -179,3 +179,12 @@ EOF
 [[ $(run_launch) == "PWD=$work_dir UWSM=-p OOMPolicy=continue ARGS=foot" ]] ||
   fail "terminal without X-TerminalArgDir changes directory before launching" "$(cat "$launch_out")"
 pass "plain terminal launch resolves xdg-terminals.list directly, falls back for complex entries, and sets OOMPolicy=continue"
+
+cat >"$launch_bin/systemd-run" <<'SH'
+#!/bin/bash
+printf 'SYSTEMD_RUN=%s\n' "$*" >"$OMARCHY_TEST_LAUNCH_OUT"
+SH
+chmod +x "$launch_bin/systemd-run"
+[[ $(OMARCHY_TEST_TINY=1 run_launch) == "SYSTEMD_RUN=--user --scope --property=OOMPolicy=continue --slice=app-graphical.slice --collect --quiet --same-dir -- foot" ]] ||
+  fail "Tiny terminal launch uses systemd-run directly instead of uwsm-app" "$(cat "$launch_out")"
+pass "Tiny terminal launch bypasses uwsm-app and sets OOMPolicy=continue on systemd-run"

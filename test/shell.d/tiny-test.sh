@@ -19,28 +19,33 @@ echo "root=/dev/mapper/root" >"$test_tmp/cmdline"
 
 tiny() {
   LOG=$log XDG_CONFIG_HOME=$test_tmp/config XDG_STATE_HOME=$test_tmp/state XDG_RUNTIME_DIR=$test_tmp/run OMARCHY_TINY_CMDLINE=$test_tmp/cmdline \
-    PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-reboot-tiny" "$@"
+    PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-tiny" "$@"
 }
 
-# Off, a login is the desktop.
+# Off, a login is the desktop, and bare status doesn't arm or reboot.
 : >"$log"
 ! tiny take || fail "take fails when Tiny is off"
 [[ ! -e $test_tmp/run/omarchy-tiny ]] || fail "a desktop login isn't marked Tiny"
-pass "a login is the desktop while Tiny is off"
+[[ $(tiny) == "This session is the desktop" ]] || fail "bare command prints desktop status"
+[[ ! -e $state/tiny ]] || fail "bare command does not arm Tiny"
+! grep -q "reboot" "$log" || fail "bare command does not reboot"
+pass "a login is the desktop while Tiny is off, and bare status is non-destructive"
 
 # Turning it on reboots into it, and every login is then Tiny, with the
 # services it keeps off checking this boot's marker.
 : >"$log"
-tiny
+tiny on
 [[ -f $state/tiny ]] || fail "Tiny turns on"
 grep -qx "omarchy-system reboot" "$log" || fail "Tiny reboots into itself"
 mkdir -p "$test_tmp/config/systemd/user/graphical-session.target.wants"
 touch "$test_tmp/config/systemd/user/graphical-session.target.wants/omarchy-speaker-tuning.service"
 tiny take || fail "take succeeds while Tiny is on"
-for unit in app-@autostart.service bt-agent.service omarchy-clock-resync.timer omarchy-crash-watch.service omarchy-fcitx5.service omarchy-migrate-notify.service omarchy-sleep-lock.service; do
+for unit in app-@autostart.service bt-agent.service omarchy-clock-resync.timer omarchy-crash-watch.service omarchy-fcitx5.service omarchy-migrate-notify.service; do
   grep -qx 'ConditionPathExists=!%t/omarchy-tiny' "$test_tmp/run/systemd/user/$unit.d/omarchy-tiny.conf" ||
     fail "Tiny keeps $unit off"
 done
+[[ ! -e $test_tmp/run/systemd/user/omarchy-sleep-lock.service.d/omarchy-tiny.conf ]] ||
+  fail "Tiny keeps omarchy-sleep-lock.service enabled so suspend signs out before sleep"
 grep -qx 'Requisite=pipewire.service' "$test_tmp/run/systemd/user/omarchy-speaker-tuning.service.d/omarchy-tiny.conf" ||
   fail "Tiny defers speaker tuning so graphical-session.target does not wake PipeWire"
 grep -qx 'Wants=omarchy-speaker-tuning.service' "$test_tmp/run/systemd/user/pipewire.service.d/omarchy-tiny-speaker-tuning.conf" ||
@@ -118,18 +123,25 @@ for _, fn in ipairs(start_fns) do fn() end
 
 assert(not ran["omarchy-launch-shell"], "Tiny does not launch the shell")
 assert(not ran["user-startup"], "Tiny skips user start-ups")
-assert(ran["omarchy-launch-terminal"], "Tiny launches a terminal")
+assert(not ran["omarchy-launch-terminal"], "Tiny does not launch a terminal")
 assert(ran["omarchy-provision-next-boot"], "Tiny runs queued next-boot work")
+for cmd in pairs(ran) do
+  assert(not cmd:find("omarchy-drive-automount", 1, true), "Tiny does not run drive automount: " .. cmd)
+  assert(not cmd:find("uwsm-app", 1, true), "Tiny does not launch via uwsm-app: " .. cmd)
+end
+assert(o.launch("foot"):find("^systemd%-run "), "Tiny launches via systemd-run instead of uwsm-app")
 
-local anim, xwayland, hold
+local anim, xwayland, hold, sync_gsettings
 for _, cfg in ipairs(configs) do
   if cfg.animations and cfg.animations.enabled ~= nil then anim = cfg.animations.enabled end
   if cfg.xwayland and cfg.xwayland.enabled ~= nil then xwayland = cfg.xwayland.enabled end
   if cfg.misc and cfg.misc.startup_hold_layer ~= nil then hold = cfg.misc.startup_hold_layer end
+  if cfg.cursor and cfg.cursor.sync_gsettings_theme ~= nil then sync_gsettings = cfg.cursor.sync_gsettings_theme end
 end
 assert(anim == false, "Tiny disables animations after looknfeel")
 assert(xwayland == false, "Tiny disables Xwayland")
 assert(hold == "", "Tiny clears startup_hold_layer")
+assert(sync_gsettings == false, "Tiny disables GSettings cursor theme sync")
 
 for _, b in ipairs(binds) do
   assert(not (type(b.d) == "table" and b.d.global), "Tiny binds no shell global shortcuts")
@@ -166,3 +178,14 @@ assert first in rows[logo[0]] and last in rows[logo[-1]], (logo[0], logo[-1])
 assert any(bytes.fromhex("c0c0c0") in row for row in rows[logo[-1] + 1:]), "TINY isn't in the foreground"
 PY
 pass "Tiny's background draws the logo in the shutdown icon's bands on the theme"
+
+# Tiny runs no notification server, so a notification is dropped quietly
+# instead of failing the command that sent it.
+printf '#!/bin/bash\necho "busctl $*" >>"$LOG"\nexit 1\n' >"$mock_bin/busctl"
+chmod +x "$mock_bin/busctl"
+touch "$test_tmp/run/omarchy-tiny"
+: >"$log"
+LOG=$log XDG_RUNTIME_DIR=$test_tmp/run PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-notification-send" "Animations enabled" ||
+  fail "a notification in Tiny succeeds"
+! grep -q busctl "$log" || fail "a notification in Tiny calls no notification server"
+pass "Tiny drops notifications quietly"

@@ -1,48 +1,51 @@
-# Suiteáil Dé-Thosaithe
+# Suiteáil Tosaithe Dúbailte
 
-Is féidir leat Omarchy a shuiteáil ar dheighilt aonair taobh le Windows nó suiteálacha eile.
+Tá tú in ann Omarchy a shuiteáil ar dheighilt aonair taobh le Windows nó le suiteálacha eile.
 
-Tagann criptiú LUKS don deighilt leis an modh suiteála seo de réir réamhshocraithe fós, mar sin níl sé éagsúil go bunúsach le diosca iomlán agus ní theastaíonn uaidh ach spás saor a bheith ar fáil ar an diosca.
+Tagann criptiú LUKS leis an modh suiteála seo don deighilt de réir réamhshocraithe fós, mar sin níl sé éagsúil go bunúsach le diosca iomlán agus ní theastaíonn uaidh ach spás saor a bheith ar fáil ar an diosca.
 
 ## Ag Déanamh Spáis ar Windows
 
-Chun suiteáil taobh le Windows, clóscríobh `disk management` sa roghchlár tosaigh agus roghnaigh an rogha le haghaidh **Create and format hard disk partitions**.
+Chun é a shuiteáil taobh le Windows, clóscríobh `disk management` sa roghchlár tosaigh agus roghnaigh an rogha le haghaidh **Cruthaigh agus formáidigh deighiltí diosca crua**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Aimsigh an deighilt chuí, cliceáil ar dheis, agus roghnaigh **Shrink Volume**.
+Má úsáideann Windows BitLocker, [múch é](#bitlocker) ar dtús. Ansin cliceáil ar dheis ar an deighilt agus roghnaigh **Laghdaigh an Toirt**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
- Cuir isteach an méid ar mhaith leat an toirt a laghdú faoi. Tabhair faoi deara gurb é seo méid do shuiteála Omarchy amach anseo, an deighilt tosaithe san áireamh.
+ Iontráil an méid ar mhaith leat an toirt a laghdú faoi. Tabhair faoi deara gurb é seo méid do shuiteála Omarchy amach anseo, deighilt an tosaithe san áireamh.
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Nuair atá tú críochnaithe, ba cheart duit rud éigin mar seo a fheiceáil, áit a bhfuil an chuid 50GB mar a suiteálfaimid Omarchy sa sampla seo.
+Nuair a bheidh tú críochnaithe, ba chóir duit rud éigin mar seo a fheiceáil, áit ar sa chuid 50GB a shuiteálfaimid Omarchy sa sampla seo.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## Omarchy a Shuiteáil
 
-Tá próiseas suiteála Omarchy mar an gcéanna go bunúsach leis an ngnáthphróiseas. Tar éis duit do dhiosca a roghnú, tabharfar an rogha **Free space install** duit. Roghnaigh an rogha sin chun an diosca iomlán a scriosadh a chosc.
+Tá próiseas suiteála Omarchy mar an gcéanna go bunúsach leis an ngnáthcheann. Tar éis duit do dhiosca a roghnú, tabharfar an rogha **Suiteáil i spás saor** duit. Roghnaigh an rogha sin chun an diosca iomlán a scriosadh a chosc.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Deimhnigh go bhfuil gach rud go maith agus fan go gcríochnóidh an tsuiteáil mar is gnách.
+Deimhnigh go bhfuil cuma mhaith ar gach rud agus fan go mbeidh an tsuiteáil críochnaithe mar is gnách.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Suiteálacha Eile a Chur leis an Tosaitheoir
+## Do chóras oibriúcháin a roghnú ag am tosaithe
 
-Nuair a chríochnaíonn tú do shuiteáil Omarchy, tabharfaidh tú faoi deara gurb é tosaitheoir Limine an réamhshocrú anois. Leis seo, is féidir leat roghanna a chur le Limine freisin do do shuiteálacha eile, amhail Windows.
+Rith `omarchy-boot-backend` chun a fheiceáil cén roghchlár tosaithe atá agat:
 
-Chun córais oibriúcháin eile a chur leis, rith `limine-scan` agus lean na leideanna chun na hiontrálacha atá uait a chur le do chumraíocht Limine. Fanann an roghchlár tosaithe i bhfolach de réir réamhshocraithe agus tosaíonn sé Omarchy tar éis soicind amháin. Chun Windows nó iontráil eile a roghnú, brúigh eochair ar bith chomh luath agus a thosaíonn Limine; nuair a fheictear an roghchlár, bain úsáid as na heochracha saighde chun iontráil a roghnú agus brúigh Enter. Má thosaíonn Omarchy sula mbrúnn tú eochair, atosaigh agus bain triail eile as.
+- **`systemd-boot`:** Taispeántar Windows sa roghchlár leis féin. Mura dtaispeántar an roghchlár, coinnigh `Space` síos agus an ríomhaire ag tosú. Mura liostaítear Windows, roghnaigh Windows Boot Manager ó roghchlár tosaithe do ríomhaire féin ina áit sin.
+- **`limine`:** Rith `limine-scan` chun Windows a chur leis an roghchlár. Brúigh eochair ar bith chomh luath agus a thosaíonn Limine chun an roghchlár a oscailt.
 
-## Bitlocker
+## BitLocker
 
-Tá sé tábhachtach a thabhairt faoi deara nach bhfuil an modh suiteála seo comhoiriúnach le Bitlocker mar go gcriptíonn sé an tiomántán iomlán, ní hamháin an deighilt. Má thagann tú ar earráid á rá go bhfuil Bitlocker cumasaithe, tosaigh i Windows, téigh go **Settings -> Privacy & Security -> Device encryption** agus múch Bitlocker. Féadfaidh sé roinnt ama a thógáil chun an tiomántán a dhíchriptiú.
+Stopann an suiteálaí má úsáideann an diosca BitLocker fós. I Windows, múch BitLocker do gach tiomántán ar an diosca sin in **Painéal Rialaithe > BitLocker Drive Encryption**, nó múch **Socruithe > Príobháideacht & slándáil > Criptiú gléis**. Fan go dtí go mbeidh sé críochnaithe ag díchriptiú sula laghdaíonn tú an toirt. Ní leor BitLocker a chur ar fionraí.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
+Má chasann tú BitLocker ar ais ar siúl níos déanaí, [cuir ar fionraí é](48-security.md#windows-and-bitlocker) sula socraíonn tú Secure Boot.
+
 ## Windows a Athshuiteáil
 
-Má tháinig Windows leis an ríomhaire seo, tá a eochair táirge stóráilte sa dochtearra. Rith `omarchy windows key` chun í a phriontáil, ionas gur féidir leat Windows a ghníomhachtú arís má athshuiteálann tú ar an meaisín seo é riamh.
+Má tháinig an ríomhaire seo le Windows, tá a eochair táirge stóráilte sa bhuanearraí. Rith `omarchy windows key` chun í a phriontáil, ionas gur féidir leat Windows a ghníomhachtú arís má athshuiteálann tú ar an meaisín seo arís riamh é.

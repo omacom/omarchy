@@ -231,6 +231,7 @@
   "clipboard.imageFrom": "Imagen de %1",
   "clipboard.screenshotFrom": "Captura de %1",
   "clipboard.search": "Buscar en el portapapeles…",
+  "clipboard.send": "Enviar",
   "clock.backToToday": "Volver a hoy",
   "clock.born": "NACIMIENTO",
   "clock.dayMonthFormat": "d 'de' MMMM",

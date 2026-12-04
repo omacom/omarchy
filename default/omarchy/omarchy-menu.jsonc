@@ -12,6 +12,7 @@
   //                  Reserved for established names users already type; new entries
   //                  should not normally add any.
   //   iconFont       font family used for the icon glyph, when it differs from the menu font
+  //   important      true ranks this entry above others matching a search equally well
   //   title          header text shown when the submenu is open; defaults to label
   //   when           shell condition; hide row when it fails
   //   checked        shell condition; append ✓ when it succeeds
@@ -37,15 +38,15 @@
   "system.about": {"icon":"","label":"About","aliases":["about"],"action":"omarchy-launch-about"},
   "system.screensaver": {"icon":"󱄄","label":"Screensaver","action":"omarchy-launch-screensaver force"},
   "system.lock": {"icon":"","label":"Lock","action":"omarchy-system-lock"},
-  "system.suspend": {"icon":"󰒲","label":"Suspend","when":"! omarchy-toggle-enabled suspend-off && ! omarchy-sleep-disabled","action":"systemctl suspend"},
-  "system.hibernate": {"icon":"󰤁","label":"Hibernate","when":"omarchy-hibernation-available && ! omarchy-sleep-disabled","action":"systemctl hibernate"},
+  "system.suspend": {"icon":"󰒲","label":"Suspend","when":"! omarchy-toggle-enabled suspend-off && ! omarchy-sleep-disabled","action":"omarchy-system suspend"},
+  "system.hibernate": {"icon":"󰤁","label":"Hibernate","when":"omarchy-hibernation-available && ! omarchy-sleep-disabled","action":"omarchy-system hibernate"},
   "system.logout": {"icon":"󰍃","label":"Logout","action":"omarchy-system logout"},
   "system.snapshots": {"icon":"󰁯","label":"Snapshots","when":"[[ $(omarchy-boot-backend) == systemd-boot ]] && [[ -n $(omarchy-snapshot list) ]]","provider":"snapshots"},
   "system.snapshots.restore": {"icon":"󰦛","label":"Restore This Snapshot","when":"grep -q '/[.]snapshots/[0-9]*/snapshot' /proc/cmdline && [[ $(omarchy-boot-backend) == systemd-boot ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-snapshot restore"},
   "system.reboot": {"icon":"󰜉","label":"Reboot","alt":"system.firmware","ctrl":"system.tiny","action":"omarchy-system reboot"},
   // Stand in for Reboot while Alt or Ctrl is held.
   "system.firmware": {"icon":"󰘚","label":"Reboot to BIOS","description":"Restart into the UEFI firmware setup","when":"[[ -d /sys/firmware/efi ]]","action":"omarchy-system firmware"},
-  "system.tiny": {"icon":"󰍛","label":"Reboot into Tiny","description":"Hyprland alone with a terminal, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system reboot tiny off","action":"omarchy-system-reboot-tiny"},
+  "system.tiny": {"icon":"󰍛","label":"Reboot into Tiny","description":"Hyprland alone, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system tiny off","action":"omarchy-system-tiny on"},
   "system.shutdown": {"icon":"󰐥","label":"Shutdown","action":"omarchy-system shutdown"},
 
   // Learn
@@ -155,7 +156,7 @@
   "trigger.capture.screenrecord": {"icon":"","label":"Screenrecord"},
   "trigger.capture.text": {"icon":"󰴑","label":"Text","action":"omarchy-capture-text"},
   "trigger.capture.qr": {"icon":"󰐲","label":"QR Code","action":"omarchy-capture-qr"},
-  "trigger.capture.color": {"icon":"󰃉","label":"Color","action":"pkill hyprpicker || hyprpicker -a"},
+  "trigger.capture.color": {"icon":"󰃉","label":"Color","action":"omarchy-capture-color"},
   "trigger.capture.screenrecord.no-audio": {"icon":"","label":"With no audio","action":"omarchy-capture-screenrecording"},
   "trigger.capture.screenrecord.desktop-audio": {"icon":"","label":"With desktop audio","action":"omarchy-capture-screenrecording --with-desktop-audio"},
   "trigger.capture.screenrecord.microphone": {"icon":"","label":"With desktop + microphone audio","action":"omarchy-capture-screenrecording --with-desktop-audio --with-microphone-audio"},
@@ -234,6 +235,7 @@
   "setup.security.sudoless-docker": {"icon":"󰡨","label":"Sudoless Docker","when":"omarchy-sudo-docker --configured","action":"omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sudoless-docker"},
   "setup.security.passwordless-sudo": {"icon":"󰟵","label":"Passwordless Sudo","action":"omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless"},
   "setup.security.passwordless-login": {"icon":"","label":"Passwordless Login","action":"omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-passwordless-login"},
+  "setup.security.secure-boot": {"icon":"󰒃","label":"Secure Boot","when":"omarchy-pkg-present omarchy-boot-secure && { [[ $(omarchy-boot-backend) == \"systemd-boot\" ]] || omarchy-boot-switch --available; }","action":"omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-secure-boot"},
   "setup.config.hyprland": {"icon":"","label":"Hyprland","action":"omarchy-launch-editor \"$HOME/.config/hypr/hyprland.lua\""},
   "setup.config.hyprsunset": {"icon":"","label":"Hyprsunset","action":"omarchy-launch-editor ~/.config/hypr/hyprsunset.conf && omarchy-restart-hyprsunset"},
   "setup.config.xcompose": {"icon":"󰞅","label":"XCompose","action":"omarchy-launch-editor ~/.XCompose && omarchy-restart-xcompose"},
@@ -504,8 +506,7 @@
   "remove.development.elixir.phoenix": {"icon":"","label":"Phoenix","when":"[[ -d $HOME/.local/share/mise/installs/elixir ]]","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env phoenix'"},
 
   // Update
-  "update.omarchy": {"icon":"","iconFont":"omarchy","label":"Omarchy","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update"},
-  "update.bootloader": {"icon":"󰒃","label":"Secure Bootloader","description":"Move to systemd-boot for Secure Boot","when":"[[ $(omarchy-boot-backend) == \"limine\" ]] && omarchy-boot-switch --available","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-secure-bootloader"},
+  "update.omarchy": {"icon":"","iconFont":"omarchy","label":"Omarchy","important":true,"action":"omarchy-launch-floating-terminal-with-presentation omarchy-update"},
   "update.channel": {"icon":"󰔫","label":"Channel"},
   "update.kernel": {"icon":"","label":"Kernel","when":"(( $(omarchy-kernel list | wc -l) > 1 ))","provider":"kernels"},
   "update.config": {"icon":"","label":"Config","title":"Reset to default"},

@@ -1,118 +1,136 @@
 # Turvalisus
 
-Omarchy võtab turvalisust äärmiselt tõsiselt. See on mõeldud operatsioonisüsteemiks, millega saab teha _päris tööd_ _päris maailmas_. Kus sülearvuti kaotamine ei saa viia turvahädaolukorrani. Nii et siin on, mida me teeme:
+Omarchy suhtub turvalisusse äärmiselt tõsiselt. See on mõeldud operatsioonisüsteemina, millega teha _Päris Tööd_ _Päris Maailmas_. Kus sülearvuti kaotamine ei saa põhjustada turvahädaolukorda. Niisiis, me toimime järgmiselt:
 
-1. *Kogu ketta krüpteerimine on alati sees*: See on kõige olulisem samm sinu andmete füüsiliseks kaitsmiseks. Kui sinu arvuti kaob või varastatakse, on andmed standardse LUKS-iga (Linux Unified Key Setup) täielikult krüpteeritud.
-2. *Tulemüür on vaikimisi lubatud*: Kogu sissetulev liiklus on vaikimisi blokeeritud, mõne erandiga: port 53317 [LocalSendi](https://localsend.org/) jaoks; DNS-päringud arvuti enda resolverile Docker bridge'i aadressil (172.17.0.1), mida võetakse vastu privaatsetest aadressivahemikest, mille Docker oma konteineritele annab; ja multicast DNS (port 5353), mis laseb printeritel ja muudel sinu võrgus olevatel seadmetel üksteist leida ning teatab seal ka sinu arvuti nime. Lisaks neile säilitab tulemüür UFW standardload pingi jaoks, ruuterilt aadressi saamiseks (DHCP) ja UPnP avastamiseks. Isegi ssh on välja lülitatud, kuni lülitad selle sisse _Setup > Security > SSHD_ kaudu, mis autoriseerib sinu SSH-võtme, lülitab parooliga sisselogimised välja ja avab alles seejärel pordi 22 (brute force'i vastu kiirusepiiranguga). Me lukustame isegi Dockeri juurdepääsu [ufw-docker](https://github.com/chaifeng/ufw-docker) seadistusega, et sinu konteinerid ei satuks kogemata maailmale avatuks.
-3. *Archil on alati uusimad värskendused*: Arch, alusdistro, millele Omarchy on ehitatud, on rolling distribution. See tähendab, et iga turvanõrkus, mis mõnes paketis avastatakse ja paigatakse, on `omarchy-update` abil kiiresti paigaldamiseks saadaval. Nii kasutad alati kõige uuemaid ja turvalisemaid versioone kõigest.
-4. *Omarchy haldab oma pakette ja peeglit*: Omarchy tugineb vaikimisi ainult Archi enda core/extra/multilib repositooriumide (ARM-masinate puhul Arch Linux ARM-i) pakettidele ja oma Omarchy Package Repositoryle. Sa saad tarkvara paigaldada otse AUR-ist, kuid baaspaigaldus seda ei tee — ainult mõned valikulised paigaldused, näiteks kolmandate osapoolte brauserid, võtavad AUR-ist.
-5. *Cloudflare kaitseb meid DDoS-i eest*: Omarchy levitaristu — ISO-d, Omarchy paketid, Archi peegel — on kaitstud Cloudflare'i hirmuäratava DDoS-kilbi taga ja majutatud nende CDN-is. See tagab suurepärase kättesaadavuse.
+1. *Kogu ketta krüptimine on alati sees*: See on kõige olulisem samm sinu andmete füüsiliseks kaitsmiseks. Kui sinu arvuti kaob või varastatakse, on andmed täielikult krüptitud standardse LUKSiga (Linux Unified Key Setup).
+2. *Tulemüür on vaikimisi lubatud*: Kogu sissetulev liiklus on vaikimisi blokeeritud, mõne erandiga: port 53317 [LocalSendi](https://localsend.org/) jaoks; DNS-päringud arvuti enda resolverile Dockeri silla aadressil (172.17.0.1), mida võetakse vastu privaatsetest aadressivahemikest, mille Docker oma konteineritele annab; ja multicast DNS (port 5353), mis laseb printeritel ja teistel sinu võrgus olevatel seadmetel üksteist leida ning annab seal teada ka sinu arvuti nime. Lisaks neile säilitab tulemüür UFW standardsed load pingile, ruuterilt aadressi saamisele (DHCP) ja UPnP avastamisele. Isegi ssh on välja lülitatud, kuni lülitad selle sisse valikus _Setup > Security > SSHD_, mis autoriseerib sinu SSH-võtme, lülitab parooliga sisselogimised välja ja alles seejärel avab pordi 22 (kiirusepiiranguga jõurünnete vastu). Me piirame isegi Dockeri juurdepääsu [ufw-docker](https://github.com/chaifeng/ufw-docker) seadistusega, et sinu konteinerid ei satuks kogemata maailmale avatuks.
+3. *Archil on alati uusimad värskendused*: Arch, selle aluseks olev distro, millele Omarchy on ehitatud, on pidevalt uuenev distributsioon. See tähendab, et iga turvanõrkus, mis avastatakse ja mõnes paketis parandatakse, on kiiresti installimiseks saadaval käsuga `omarchy-update`. Nii kasutad sa alati kõigest uusimaid ja kõige turvalisemaid versioone.
+4. *Omarchy haldab oma pakette ja peeglit*: Omarchy tugineb vaikimisi ainult Archi enda core/extra/multilib hoidlate pakettidele (ARM-masinate puhul Arch Linux ARM-i omadele) ja oma Omarchy Package Repositoryle. Sa saad tarkvara installida otse AURist, kuid põhiinstall seda ei tee — ainult mõned valikulised installid, näiteks kolmandate osapoolte brauserid, tõmmatakse AURist.
+5. *Cloudflare kaitseb meid DDoSi eest*: Omarchy levitaristu — ISOd, Omarchy paketid, Archi peegel — on kaitstud Cloudflare'i tugeva DDoS-kilbi taga ja majutatud nende CDNis. See tagab suurepärase kättesaadavuse.
 
 ## Paroolide muutmine
 
-Krüpteeritud paigaldusel on sul kaks parooli: üks, mis avab ketta käivitamisel, ja üks, millega logid sisse ja kasutad `sudo`-t. Setup teeb need samaks. _Update > Password_ Omarchy menüüs muudab mõlemat korraga, nii et need jäävad samaks: see küsib praegust kettaparooli, seejärel uut, muudab ketta oma ja seab seejärel sinu sisselogimisparooli sellega vastavusse. Ilma kettakrüpteerimiseta muudab see ainult sinu sisselogimisparooli. Kui muutmine katkeb, käivita _Update > Password_ uuesti: see küsib parooli, mis ketta praegu avab, viib muudatuse lõpule ja seab sinu sisselogimisparooli selleks. Teise krüpteeritud ketta parooli muutmiseks käivita terminalis `omarchy-drive-password`.
+Krüptitud installi puhul on sul kaks parooli: üks, mis avab ketta käivitamisel, ja teine, millega sa sisse logid ja `sudo`t kasutad. Seadistus teeb need samaks. Omarchy menüüs olev _Update > Password_ muudab mõlemat korraga, nii et need jäävad samaks: see küsib praegust kettaparooli, seejärel uut parooli, muudab ketta parooli ja seab seejärel sinu sisselogimisparooli sellega vastavaks. Ilma ketta krüptimiseta muudab see ainult sinu sisselogimisparooli. Kui muutmine katkeb, käivita _Update > Password_ uuesti: see küsib parooli, mis ketta praegu avab, viib muudatuse lõpule ja seab sinu sisselogimisparooli selleks. Teise krüptitud ketta parooli muutmiseks käivita terminalis `omarchy-drive-password`.
 
-## Juba kasutatud masina edasiandmine
+## Kasutatud masina edasiandmine
 
-Kui annad oma masina kellelegi teisele üle, ei pea sa seda uuesti paigaldama. Käivita Omarchy menüüs _Remove > Factory Reset_, kirjuta kinnitamiseks `reset`, sisesta küsimisel oma kettakrüpteerimise parool ja taaskäivita. See kustutab iga kasutajakonto ja kõik `/home` all oleva, viskab ära kõik paketid ja süsteemimuudatused, mille oled pärast paigaldamist teinud, ning puhastab masina identiteedi — võrguühendused, host keys ja kõik. Mis üles tuleb, on esimeselt käivituselt pärit setup wizard, mis on valmis selleks, et uus omanik sisestaks oma nime ja parooli, mis avab ka ketta, kui see on krüpteeritud.
+Kui annad oma masina kellelegi teisele üle, ei pea sa seda uuesti installima. Käivita Omarchy menüüs _Remove > Factory Reset_, kirjuta kinnitamiseks `reset`, sisesta küsimisel oma ketta krüptimise parool ja taaskäivita. See kustutab iga kasutajakonto ja kõik, mis asub kaustas `/home`, viskab ära kõik paketid ja süsteemimuudatused, mille sa pärast installimist tegid, ning kustutab masina identiteedi — võrguühendused, hostivõtmed ja kõik. Käivitub taas esimese käivituse seadistusviisard, mis on valmis selleks, et uus omanik sisestaks oma nime ja parooli, mis avab ka ketta, kui see on krüptitud.
 
-See töötab paigaldaja tehtud baseline snapshot'i taastamisega, nii et see on saadaval ainult Omarchy ISO-lt paigaldatud masinatel. Ja ilma krüpteerimiseta paigaldatud kettal, nagu vanemad paigaldajad lubasid, on lähtestamine kustutamine, mitte secure erase, nii et kui andmed olid tundlikud, tee selle asemel värske paigaldus.
+See toimib, taastades algtaseme hetktõmmise, mille paigaldusprogramm teeb, seega on see saadaval ainult masinates, mis on installitud Omarchy ISOlt. Ja ilma krüptimiseta installitud ketta puhul, nagu vanemad paigaldusprogrammid lubasid, on lähtestamine kustutamine, mitte turvaline ülekirjutamine, seega kui andmed olid tundlikud, tee selle asemel uus install.
 
 ## Paroolita sudo
 
-Mõnikord tahad, et `sudo` lõpetaks küsimise, kõige sagedamini siis, kui AI agent teeb sinu eest pikka süsteemitööd. _Setup > Security > Passwordless Sudo_ küsib, kui kauaks juurdepääsu lubada: **15 minutit**, **1 tund**, **1 päev** või **Püsivalt**. Kuni juurdepääs on aktiivne, ilmub teiste menüüriba indikaatorite kõrvale punane hoiatusikoon. Klõpsa seda või käivita käsk uuesti, et juurdepääs välja lülitada. Sa saad ka oma minutite arvu (1 kuni 1440) anda käsuga `omarchy-sudo-passwordless 30` või kasutada käsku `omarchy-sudo-passwordless permanent`.
+Mõnikord tahad, et `sudo` lõpetaks küsimise, kõige sagedamini siis, kui AI-agent teeb sinu eest pikalt süsteemitööd. _Setup > Security > Passwordless Sudo_ küsib, kui kauaks juurdepääsu lubada: **15 minutit**, **1 tund**, **1 päev** või **Püsivalt**. Punane hoiatusikoon ilmub aktiivse juurdepääsu ajal teiste menüüriba indikaatorite kõrvale. Juurdepääsu väljalülitamiseks klõpsa seda või käivita käsk uuesti. Sa saad ka oma minutite arvu (1 kuni 1440) edastada käsuga `omarchy-sudo-passwordless 30` või kasutada käsku `omarchy-sudo-passwordless permanent`.
 
-Ajastatud juurdepääs aegub automaatselt, sealhulgas kohe pärast jätkamist suspendist, mis ületas tähtaja. Arvuti taaskäivitamine lõpetab selle enneaegselt. Püsiv juurdepääs püsib taaskäivituste üle ja jääb lubatuks, kuni selle keelad.
+Ajastatud juurdepääs aegub automaatselt, sealhulgas kohe pärast jätkamist peatatud olekust, mis ületas tähtaja. Arvuti taaskäivitamine lõpetab selle ennetähtaegselt. Püsiv juurdepääs säilib taaskäivituste järel ja püsib lubatuna, kuni sa selle keelad.
 
-Omarchy settings package'i värskendamine või eemaldamine lõpetab iga ajutise loa enne, kui selle aegumise tugi muutub. Kui käsk teatab autoriseerimis- või puhastusveast, lahenda see enne, kui proovid teist luba lubada; viga ei tähenda, et paroolita juurdepääs oleks passiivne.
+Omarchy seadete paketi värskendamine või eemaldamine lõpetab iga ajutise loa enne, kui selle aegumise tugi muutub. Kui käsk annab autoriseerimis- või puhastusvea, lahenda see enne, kui proovid lubada teist luba; viga ei tähenda, et paroolita juurdepääs ei ole aktiivne.
 
-Ole selle osas selgepilguline: kuni see on sees, saab kõik, mis töötab sinu kasutajana, teha root'ina kõike ilma küsimata. See on kogu mõte ja see on ka kogu risk.
+Ole selle puhul selge pilguga: kui see on sees, saab kõik, mis töötab sinu kasutajana, teha rootina kõike ilma küsimata. See ongi kogu mõte ja see on ka kogu risk.
 
 ## Paroolita sisselogimine
 
-Mõni masin peab käivituma ilma, et keegi oleks kohal kettaparooli kirjutama: kaugmasin, koduserver või masin, mille oled agendile andnud. _Setup > Security > Passwordless Login_ paneb ketta avava võtme boot image'isse, nii et masin käivitub otse sinu desktopile, **Järgmiseks käivituseks**, **Järgmisteks 3 käivituseks** või **Alati**. Unest ärkamine lõpetab samuti sinu parooli küsimise. Käivita see uuesti, et see välja lülitada, mis eemaldab võtme kettalt.
+Mõned masinad peavad käivituma nii, et kohal pole kedagi kettaparooli sisestamas: kaugmasin, koduserver või masin, mille oled agendile üle andnud. _Setup > Security > Passwordless Login_ paneb ketta avava võtme alglaadimiskujutisse, nii et masin käivitub otse sinu töölauale, **Järgmiseks käivituseks**, **Järgmiseks 3 käivituseks** või **Alati**. Unerežiimist ärkamine lõpetab samuti sinu parooli küsimise. Selle väljalülitamiseks käivita see uuesti, mis eemaldab võtme kettalt.
 
-Kuni see on sees, ei kaitse krüpteerimine masinat enam selle vastu, kes selle võtab: võti reisib sellega kaasa. Lülita see sisse ainult nii kauaks, kui seda vajad.
+Kui see on sees, ei kaitse krüptimine enam masinat selle vastu, kes selle endale võtab: võti liigub sellega kaasa. Lülita see sisse ainult nii kauaks, kui sul seda vaja on.
 
 ## Secure Boot
 
-Omarchy pakub x86_64 puhul valikulist UEFI Secure Booti Omarchy allkirjastatud bootloaderite ja kernelitega. Sa ei genereeri, salvesta ega roteeri oma masinas kerneli allkirjastamisvõtmeid: Omarchy allkirjastab bootloaderi ja kerneli keskselt ning `omarchy-boot-secure` registreerib Microsofti võtmete kõrvale Omarchy avaliku Root CA.
+Secure Boot paneb sinu arvuti enne nende käivitamist kontrollima, et alglaadur ja kernel on allkirjastatud. Mõned mängud vajavad seda, näiteks [Fortnite](26-gaming.md#fortnite). See töötab enamikul Inteli ja AMD arvutitel. Macid, Steam Deck ja HP ZBook Ultra G3a 16 on välistatud. ZBook vajab uneprobleemi ajutist lahendust, mis on Secure Bootiga vastuolus.
 
-Enne Secure Booti lubamist kinnita, et sinu masin vastab nendele nõuetele:
+### Enne alustamist
 
-- **x86_64 UEFI firmware** koos **TPM 2.0** ja **hardware IOMMU**-ga (Intel VT-d või AMD-Vi), mis on UEFI seadetes lubatud. BIOS/legacy boot, Inteliga ja T2 Macid, Steam Deck, HP ZBook Ultra G3a 16 ja ARM (`aarch64`) ei ole täna toetatud.
-- **`systemd-boot` aktiivne:** kontrolli käsuga `omarchy-boot-backend`. Kui sinu masin kasutab Limine'i, vaheta kõigepealt _Update > Secure Bootloader_ (`omarchy-update-secure-bootloader`) abil, mille lõpuleviimiseks on vaja kahte edukat käivitust, ja kinnita `omarchy-boot-switch status` abil `Switch: active`. Vahetamine eemaldab Limine'i snapshot'id ja võib boot menüüst teiste OS-ide kirjed maha visata.
-- **Aktiivseid DKMS-mooduleid pole:** kernel lockdowni all ei saa lokaalselt ehitatud allkirjastamata DKMS-moodulid laadida. Eemalda kõik `*-dkms` paketid ja `/var/lib/dkms` all olevad jääkpuud või vaheta eelnevalt ehitatud Omarchy draiveripakettide vastu (`linux-omarchy-nvidia-open`, `linux-omarchy-nvidia-580xx`, `linux-omarchy-ipu7`, `linux-omarchy-v4l2loopback`, `linux-omarchy-openrazer`).
-- **UEFI Setup Mode (või olemasolevad `sbctl` võtmed):** sinu firmware peab laskma sul Secure Booti võtmed Setup Mode'i tühjendada, et `omarchy-boot-secure` saaks Omarchy Root CA registreerida. Sülearvutid, mille firmware peidab Secure Booti võtmehaldust (näiteks paljud Razer Blade'i mudelid), ei saa kohandatud CA-sid registreerida, kuni Omarchy tarnib Microsofti allkirjastatud shim'i.
-- **Hibernationi kompromiss:** kernel lockdown blokeerib kontrollimata hibernation image'itest jätkamise, nii et hibernation ei ole Secure Booti lubamise ajal saadaval.
+- Kui kasutad ka Windowsi koos BitLockeriga, [peata BitLocker](#windows-and-bitlocker) enne, kui muudad midagi oma UEFI seadetes.
+- Käivita `omarchy update` ja taaskäivita, kui see seda palub.
+- Lülita oma UEFI seadetes sisse **TPM 2.0** (sageli nimetusega Intel PTT või AMD fTPM) ja **IOMMU** (Intel VT-d või AMD-Vi).
+- Sinu UEFI seaded peavad lubama sul Secure Booti võtmeid kustutada. Mõned sülearvutid, näiteks paljud Razer Blade'id, seda ei luba ega saa Secure Booti veel kasutada.
+- Käivita `omarchy-boot-backend`. Kui see ütleb `limine`, kasuta allolevate sammude asemel Omarchy menüüs valikut _Setup > Security > Secure Boot_ (`Super + Space`). See viib sinu arvuti esmalt üle systemd-bootile, alglaadurile, mida Secure Boot vajab, mis nõuab kahte taaskäivitust ja mida ei saa tagasi võtta, ning juhendab sind seejärel Secure Booti sisselülitamisel. Üleminek kustutab sinu vanemad hetktõmmised ja Windows võib alglaadimismenüüst kaduda, seega veendu enne alustamist, et sinu arvuti enda alglaadimismenüü suudab Windowsi käivitada. Kui seda menüüüksust seal pole, ei ole Secure Boot selles installis saadaval.
+- Talveuni ei tööta, kui Secure Boot on sees, ja mõnda vanemat hetktõmmist ei saa taastada.
 
-### Secure Booti lubamine
+### Secure Booti sisselülitamine
 
-1. Käivita `omarchy update` ja taaskäivita, kui paigaldati uus kernel.
-
-2. Paigalda setup tool ja kontrolli oma masinat enne UEFI seadete puudutamist:
-
-   ```bash
-   omarchy-pkg-add omarchy-boot-secure
-   sudo omarchy-boot-secure --check
-   ```
-
-3. Kui käivitad Windowsi dual-bootina koos **BitLockeriga**, peata BitLocker kõrgendatud õigustega Windows PowerShellis **enne** mis tahes Secure Booti võtmete või seadete muutmist (sealhulgas User Mode'i võtmevärskendusi) ja hoia oma 48-kohaline BitLockeri taastamisvõti käepärast:
-
-   ```powershell
-   Suspend-BitLocker -MountPoint C: -RebootCount 0
-   ```
-
-4. **Sisene UEFI Setup Mode'i (ühekordne BIOS-i samm).** Jäta see samm vahele, kui haldad võtmeid juba `sbctl`-iga User Mode'is või kui Omarchy Root CA on juba registreeritud. Varunda kõik kohandatud võtmed, mida tahad säilitada, taaskäivita UEFI seadetesse käsuga `systemctl reboot --firmware-setup` ja tühjenda **kõik** Secure Booti võtmed (ära vali _Restore Factory Keys_, Delli _Reset All Keys_ ega _Reset BIOS Defaults_):
-
-   | Püsivara / tootja | Kust Setup Mode'i siseneda |
-   |---|---|
-   | **Framework (InsydeH2O)** | _Security > Secure Boot > Erase all Secure Boot Settings_ (hoia _Enforce Secure Boot_ lubatuna). |
-   | **Dell** | _Boot Configuration > Secure Boot > Expert Key Management > Enable Custom Mode > Delete All Keys_. Jäta _Custom Mode_ lubatuks ja väldi _Reset All Keys_ valikut. Delli XPS desktopidel diskreetsete GPU-dega (näiteks XPS 8950/8960) vaheta monitor integreeritud ekraaniväljundile, kui POST läheb pärast võtmete kustutamist tühjaks. |
-   | **ThinkPad / Lenovo** | Kasuta _Security > Secure Boot_ all mudelipõhist valikut, mis tühjendab **kõik** Secure Booti võtmed. Ainult `PK` tühjendamine võib jätta `KEK` ja `db` muutumatuks. |
-   | **AMI Aptio (ASUS, MSI, Gigabyte, desktopid)** | _Security_ või _Boot > Secure Boot > Secure Boot Mode: Custom > Key Management > Clear Secure Boot Keys_ (või _Delete all Secure Boot variables_). |
-
-5. Käivita tagasi Omarchysse ja luba Secure Boot:
+1. Kontrolli, kas sinu arvuti on valmis.
 
    ```bash
-   sudo omarchy-boot-secure enable
+   sudo omarchy boot secure --check
    ```
 
-6. Taaskäivita. Paljud plaadid lülitavad Secure Booti pärast registreerimist automaatselt sisse; kui sinu oma jätab selle välja, ava UEFI seaded ja sea **Secure Boot** väärtuseks **Enabled**. Pärast Omarchysse tagasi käivitamist kontrolli, et kõik 14 kontrolli läbivad:
+   Kui see ei prindi midagi, oled valmis. Kui see teatab probleemist, paranda see (vt [Veaotsing](#troubleshooting)) ja käivita kontroll uuesti.
+
+2. Kui oled Omarchy Secure Booti juba seadistanud ja selle võtmed alles hoidnud või haldad oma võtmeid tööriistaga `sbctl`, jätka sammuga 3. Kui sõltud teistest kohandatud Secure Booti võtmetest, peatu siin ja konsulteeri sellega, kes neid võtmeid haldab. Nende kustutamine võib takistada teise operatsioonisüsteemi käivitumist. Vastasel juhul taaskäivita UEFI seadetesse käsuga `systemctl reboot --firmware-setup`, kustuta kõik Secure Booti võtmed, nagu allolevas tabelis näidatud, seejärel salvesta ja välju.
+
+3. Tagasi Omarchys lülita Secure Boot sisse ja taaskäivita:
 
    ```bash
-   sudo omarchy-boot-secure status
+   sudo omarchy boot secure enable
    ```
 
-7. Kui käivitad Windowsi dual-bootina, käivita Windows firmware'i boot menüü kaudu, et kinnitada selle puhas käivitumine. Kui BitLocker peatati 3. sammus, kontrolli kõrgendatud PowerShellis, et `Confirm-SecureBootUEFI` tagastab `True`, ja jätka BitLockeriga, et see pitseeriks end uuesti värskendatud Secure Booti andmebaasi vastu:
+4. Enamik arvuteid lülitab Secure Booti pärast seda ise sisse. Kui sinu arvuti seda ei tee, lülita see sisse oma UEFI seadetes. ASUSi plaatidel sea ka **OS Type** väärtuseks **Windows UEFI Mode**.
 
-   ```powershell
-   Resume-BitLocker -MountPoint C:
-   ```
-
-Ära kunagi käivita `sbctl sign` Omarchy kerneli ega `systemd-boot` peal — mõlemad saabuvad Omarchy eelallkirjastatuna ja `omarchy-boot-secure` lükkab lokaalselt ümberallkirjastatud koopiad tagasi.
-
-### Secure Booti keelamine
-
-1. Kui käivitad Windowsi dual-bootina koos BitLockeriga, peata BitLocker (`Suspend-BitLocker -MountPoint C: -RebootCount 0`) enne UEFI Secure Booti seadete muutmist või tehasevõtmete taastamist.
-2. Taaskäivita UEFI firmware'i seadetesse ja sea **Secure Boot** väärtuseks **Disabled**.
-3. Käivita tagasi Omarchysse ja käivita:
+5. Kontrolli, et see töötab. Iga rida peaks ütlema `PASS`:
 
    ```bash
-   sudo omarchy-boot-secure disable
+   sudo omarchy boot secure status
    ```
 
-`omarchy-boot-secure disable` keeldub, kuni firmware teatab endiselt, et Secure Boot on lubatud, et sa ei saaks oma masinat kogemata käivitamatuks jätta. Kui see on keelatud, saad soovi korral BIOS-is tehasevõtmed taastada ja seejärel Windowsi käivitada, et BitLockeriga jätkata.
+6. Kui peatasid BitLockeri, käivita Windows ja [lülita see uuesti sisse](#windows-and-bitlocker).
+
+### Secure Booti võtmete kustutamine
+
+Vali suvand, mis kustutab **kõik** võtmed. Ära vali **Restore Factory Keys**, **Reset All Keys** ega **Reset BIOS Defaults**. Menüünimed erinevad mudelite lõikes, seega vaata oma arvuti kasutusjuhendit, kui sa seda ei leia.
+
+| Bränd | Kust seda leida |
+|---|---|
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: luba **Custom Mode**, seejärel **Delete All Keys**. Jäta Custom Mode sisse. Kui ekraan jääb pärast seda graafikakaardiga lauaarvutil käivitamisel mustaks, ühenda monitor selle asemel emaplaadiga. |
+| **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**. Mõnel mudelil **Reset to Setup Mode** ei kustuta neid kõiki. |
+| **ASUS** | _Boot > Secure Boot_: sea **Secure Boot Mode** väärtuseks **Custom**, seejärel _Key Management > Clear Secure Boot Keys_. |
+| **MSI** | _Settings > Security > Secure Boot_: sea **Secure Boot Mode** väärtuseks **Custom**, lülita välja **Provision Factory Default Keys**, seejärel _Key Management > Delete All Secure Boot Variables_. |
+| **Gigabyte / AORUS** | _Boot > Secure Boot_: sea **Secure Boot Mode** väärtuseks **Custom**, seejärel _Key Management > Reset to Setup Mode_. Vasta ei, kui see pakub **Reset without saving**. |
+| **ASRock** | _Security > Secure Boot_: sea **Secure Boot Mode** väärtuseks **Custom**, seejärel _Key Management > Clear Secure Boot Keys_. |
+| **HP / OMEN** | _Security > Secure Boot Configuration_: **Clear All Secure Boot Keys**, seejärel kinnita taaskäivitamisel. |
+| **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. Jäta **Enforce Secure Boot** sisse. |
+
+### Windows ja BitLocker
+
+Kui kasutad ka Windowsi koos BitLockeriga, salvesta oma 48-kohaline taastevõti kuhugi mujale kui sellesse arvutisse. Enne mis tahes UEFI seadete muutmist ava Windowsis administraatorina terminal ja käivita:
+
+```powershell
+manage-bde -protectors -disable C: -RebootCount 0
+```
+
+Kui oled valmis BitLockerit uuesti sisse lülitama, käivita Windows oma arvuti enda alglaadimismenüüst ja käivita see administraatori terminalis.
+
+```powershell
+manage-bde -protectors -enable C:
+```
+
+### Secure Booti väljalülitamine
+
+1. Kui kasutad Windowsi koos BitLockeriga, [peata see](#windows-and-bitlocker) esmalt.
+2. Taaskäivita UEFI seadetesse käsuga `systemctl reboot --firmware-setup` ja sea **Secure Boot** väärtuseks **Disabled**.
+3. Tagasi Omarchys käivita:
+
+   ```bash
+   sudo omarchy boot secure disable
+   ```
+
+4. Kui peatasid BitLockeri, käivita Windows ja [lülita see uuesti sisse](#windows-and-bitlocker).
 
 ### Veaotsing
 
-- **`Active DKMS modules (...) cannot load under lockdown=integrity`:** Eemalda loetletud `*-dkms` pakett ja `/var/lib/dkms` all olev jääkkataloog või vaheta eelnevalt ehitatud allkirjastatud paketi vastu, näiteks `linux-omarchy-nvidia-open` või `linux-omarchy-nvidia-580xx`, seejärel käivita uuesti `sudo omarchy-boot-secure --check`.
-- **`File is immutable: .../KEK-...` või `db-...`:** Tühjendati ainult `PK`. Kasuta firmware'i valikut, mis tühjendab **kõik** Secure Booti võtmed, taaskäivita ja proovi uuesti `sudo omarchy-boot-secure enable`.
-- **`Stored kernel image has an extra signature` või `Signed systemd-boot loader has an extra signature`:** Eemalda teatatud tee jälgimisest käsuga `sudo sbctl remove-file <path>`, paigalda uuesti `linux-omarchy` või `systemd-boot-omarchy-signed`, käivita `sudo omarchy-boot-rebuild` ja proovi uuesti.
-- **`Omarchy Secure Boot is enabled` tehase lähtestamise või vana snapshot'i taastamise ajal:** Lülita Secure Boot firmware'is välja ja käivita kõigepealt `sudo omarchy-boot-secure disable`.
+| Probleem | Parandus |
+|---|---|
+| Kontroll mainib DKMS-mooduleid | Secure Boot ei saa laadida draivereid, mille sinu arvuti ise ehitas. Eemalda `-dkms` pakett, mille see nimetab, ja selle järelejäänud kaust kaustas `/var/lib/dkms`, või asenda see Omarchy allkirjastatud versiooniga, näiteks `linux-omarchy-nvidia-open` paketi `nvidia-open-dkms` asemel. Xboxi kontrollerite jaoks käivita `omarchy install gaming xbox-controllers`. Allkirjastatud draiverid vajavad, et `linux-omarchy` oleks sinu ainus kernel ja et seda ei hoitaks värskendustest tagasi. |
+| TPM 2.0 puudub | Lülita oma UEFI seadetes sisse **TPM 2.0** (Intel PTT või AMD fTPM). Kui seal on PCR-panga seade, vali **SHA-256**. |
+| IOMMU ei ole saadaval | Lülita oma UEFI seadetes sisse **Intel VT-d** või **AMD-Vi**. |
+| `iommu.passthrough=0 missing or overridden` | Käivita `sudo omarchy-boot-rebuild` ja taaskäivita. |
+| `immutable` võtme viga registreerimisel | Sinu püsivara võis kustutada ainult ühe võtme. Kui seadistad uusi võtmeid, kasuta suvandit, mis kustutab **kõik** Secure Booti võtmed. |
+| `SecureBoot=0` pärast taaskäivitamist | Lülita oma UEFI seadetes sisse **Secure Boot**. ASUSi plaatidel sea ka **OS Type** väärtuseks **Windows UEFI Mode**. |
+| Viga `extra signature` | Teine tööriist, näiteks `sbctl sign`, allkirjastas Omarchy alglaadimisfailid uuesti. Käivita `sudo omarchy boot secure status` ja kasuta iga `sbctl tracking` real loetletud tee jaoks käsku `sudo sbctl remove-file <path>`. Kui viga nimetab kernelit, installi see uuesti käsuga `sudo pacman -S linux-omarchy`. Kui see nimetab alglaadurit, käivita `sudo pacman -S systemd-boot-omarchy-signed`. Seejärel käivita `sudo omarchy-boot-rebuild`. Ära kasuta Omarchy failidel käsku `sbctl sign`. |
+| Tehaseseadete taastamine või hetktõmmise taastamine keeldub töötamast | [Lülita Secure Boot välja](#turn-off-secure-boot) esmalt. |
 
 ## Allkirjastamisvõtmed
 
-Kõigi ISO allkirjade ja Omarchy repo paketi avalik võti on `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([kontrolli openpgp.org-is](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). Pakett `omarchy/omarchy-keyring` sisaldab seda samuti ja seda kasutatakse võimalike värskenduste sujuvaks levitamiseks.
+Kõigi ISO allkirjade ja Omarchy repo paketi avalik võti on `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([kontrolli saidil openpgp.org](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). Pakett `omarchy/omarchy-keyring` sisaldab seda samuti ja seda kasutatakse võimalike värskenduste sujuvaks levitamiseks.
 
-Sa saad iga ISO väljalaske allkirja, lisades selle URL-ile `.sig`, näiteks `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` või `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`.
+Iga ISO väljalaske allkirja leiad, lisades selle URLile `.sig`, näiteks `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` või `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`.

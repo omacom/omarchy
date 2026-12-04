@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Güvenli Önyükleyici",
-    "description": "Secure Boot için systemd-boot'a geçin"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "Tiny ile Yeniden Başlat",
-    "description": "Az bellek olduğunda veya sisteme geri dönmek için, yalnızca Hyprland ve bir terminal. Uyku moduna geçildiğinde hiçbir şey kilitlenmez. omarchy system reboot tiny off komutuna kadar."
+    "description": "Yalnızca Hyprland; az bellek için veya geri giriş yolu olarak. Uykuda kilit yok. omarchy system tiny off ile kapatılır."
+  },
+  "setup.security.secure-boot": {
+    "label": "Güvenli Önyükleme"
   }
 }
