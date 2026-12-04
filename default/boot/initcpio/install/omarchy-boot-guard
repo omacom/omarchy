@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# The hook needs Limine's own entry, from the switch's state.
+build() {
+  local route
+  route=$(sed -n 's/^limine_route=//p' "${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/state" 2>/dev/null | tail -n 1)
+  [[ -n $route ]] || return 0
+  printf 'ROUTE=%s\n' "$route" >"$BUILDROOT/omarchy-boot-guard"
+  add_binary chattr
+  add_runscript
+}
+
+help() {
+  cat <<HELPEOF
+Sends a root that systemd-boot's images weren't built for back to Limine,
+while a switch to systemd-boot keeps Limine as the fallback.
+HELPEOF
+}

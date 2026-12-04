@@ -12,7 +12,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/sys" "$tmp/store"
 # Only the tools the script uses, so this machine's own boot loader stays out.
-for tool in bash sed tail; do
+for tool in bash sed tail cut; do
   ln -s "$(command -v "$tool")" "$tmp/sys/$tool"
 done
 ln -s "$ROOT/bin/omarchy-cmd-present" "$tmp/sys/omarchy-cmd-present"
@@ -33,8 +33,16 @@ echo 'phase=trial' >"$tmp/store/state"
 [[ $(backend) == limine && $(backend --managed) == "limine systemd-boot" ]] ||
   fail "a switch on trial keeps both loaders current" "$(backend) / $(backend --managed)"
 echo 'phase=promoted' >"$tmp/store/state"
-[[ $(backend) == systemd-boot && $(backend --managed) == "limine systemd-boot" ]] ||
-  fail "a promoted switch boots systemd-boot and keeps Limine, its fallback, current" "$(backend) / $(backend --managed)"
+[[ $(backend) == limine && $(backend --managed) == "limine systemd-boot" ]] ||
+  fail "a promoted switch keeps both loaders current, and Limine, its fallback, owns snapshots" "$(backend) / $(backend --managed)"
+printf '#!/bin/bash\necho "BootOrder: ${BOOT_ORDER:-0005,0004}"\n' >"$tmp/bin/efibootmgr"
+chmod +x "$tmp/bin/efibootmgr"
+printf 'phase=promoted\nlimine_route=0004\n' >"$tmp/store/state"
+[[ $(backend --starts) == systemd-boot ]] || fail "a promoted switch starts the machine with systemd-boot" "$(backend --starts)"
+# omarchy-boot-guard's handoff after a restore puts Limine's own entry first.
+[[ $(BOOT_ORDER=0004,0005 backend --starts) == limine ]] || fail "with Limine's entry first, the machine starts Limine" "$(BOOT_ORDER=0004,0005 backend --starts)"
+echo 'phase=trial' >"$tmp/store/state"
+[[ $(backend --starts) == limine ]] || fail "a switch on trial still starts the machine with Limine" "$(backend --starts)"
 echo 'phase=active' >"$tmp/store/state"
 [[ $(backend) == systemd-boot && $(backend --managed) == systemd-boot ]] || fail "a finished switch boots systemd-boot"
 pass "the switch's phase decides while there is one"

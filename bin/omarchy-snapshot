@@ -111,6 +111,14 @@ boot)
   ;;
 restore)
   if [[ $backend != systemd-boot ]]; then
+    # A switch to systemd-boot that keeps Limine as the fallback would go on
+    # starting its own images on the restored root, which may not have their
+    # kernel, or know the switch at all.
+    esp=$(omarchy-boot-partitions 2>/dev/null | cut -f1)
+    if [[ -n $esp ]] && sudo grep -qs omarchy-boot-switch "$esp/loader/loader.conf"; then
+      echo "$(omarchy-i18n snapshot.switchRevertFirst)" >&2
+      exit 1
+    fi
     echo "Restoring system snapshot..."
     sudo limine-snapper-restore
     exit

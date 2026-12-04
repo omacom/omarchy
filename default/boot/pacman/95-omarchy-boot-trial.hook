@@ -1,7 +1,6 @@
-# Omarchy switching to systemd-boot: while the switch is on trial, Limine's
-# hook keeps building its own images and this one keeps the staged
-# systemd-boot images current too. omarchy-boot-switch adds it at staging
-# and removes it when it finishes or reverts.
+# Omarchy switched to systemd-boot with Limine kept as the fallback: Limine's
+# hook keeps building its own images and this one keeps systemd-boot's current
+# too. omarchy-boot-switch adds it at staging and removes it on revert.
 [Trigger]
 Type = Path
 Operation = Install
@@ -25,10 +24,12 @@ Target = usr/lib/modprobe.d/
 Target = boot/dtbs/*
 Target = usr/lib/systemd/boot/hwids/*
 
+# A removed kernel too, so its live entry goes.
 [Trigger]
 Type = Path
 Operation = Install
 Operation = Upgrade
+Operation = Remove
 Target = usr/lib/modules/*/vmlinuz
 
 [Trigger]
@@ -38,7 +39,7 @@ Operation = Upgrade
 Target = mkinitcpio
 Target = mkinitcpio-git
 [Action]
-Description = Updating staged systemd-boot images...
+Description = Updating systemd-boot images beside Limine's...
 When = PostTransaction
 Exec = /usr/bin/omarchy-boot-rebuild --pacman-install
 NeedsTargets

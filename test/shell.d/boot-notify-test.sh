@@ -58,3 +58,19 @@ echo 1 >"$test_tmp/queued"
 notify || fail "the notifier waits for a queued confirm"
 grep -q 'notification-send.*boot.notice.switched' "$test_tmp/calls" || fail "the notice confirm writes after the login is shown" "$(cat "$test_tmp/calls")"
 pass "a login before omarchy-boot-confirm ran still gets this boot's notice"
+
+# A trial that came back on Limine says why, and its Report opens the debug
+# log with the attempt's own boot; a boot ID that isn't one goes nowhere.
+for boot in 0123456789abcdef0123456789abcdef '-x; rm'; do
+  printf 'notice_id=%s\nnotice_key=trialFailedUnit\nnotice_arg=display-manager.service\nnotice_boot=%s\n' "${#boot}" "$boot" >"$test_tmp/store/state"
+  : >"$test_tmp/calls"
+  notify || fail "the notifier shows a failed trial"
+  grep -q 'boot.notice.backOnLimine.trialFailedUnit display-manager.service --action boot.notice.backOnLimine.report omarchy-launch-floating-terminal-with-presentation omarchy-debug' "$test_tmp/calls" ||
+    fail "a failed trial names the unit and offers a report" "$(cat "$test_tmp/calls")"
+  if [[ $boot == -x* ]]; then
+    ! grep -q -- '--boot' "$test_tmp/calls" || fail "a malformed boot ID isn't passed on" "$(cat "$test_tmp/calls")"
+  else
+    grep -q -- "--with --boot $boot\$" "$test_tmp/calls" || fail "the report covers the attempt's boot" "$(cat "$test_tmp/calls")"
+  fi
+done
+pass "a trial that came back on Limine says why and reports the attempt's boot"

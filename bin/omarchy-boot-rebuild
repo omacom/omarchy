@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Rebuild the boot images after an initramfs, kernel or command line change
-# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] | --prebuilt | --pacman-install | --pacman-remove
+# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] | --systemd-boot [PKGBASE...] | --prebuilt | --pacman-install | --pacman-remove
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -31,6 +31,9 @@ PREBUILT_MARKER=$STORE/prebuilt-initramfs
 REBUILD_LOCK=${OMARCHY_BOOT_REBUILD_LOCK:-/run/omarchy-boot-rebuild.lock}
 PACMAN_LOCK=${OMARCHY_PACMAN_LOCK:-/var/lib/pacman/db.lck}
 PACMAN_LOCAL_DB=${OMARCHY_PACMAN_LOCAL_DB:-/var/lib/pacman/local}
+# A switch that keeps Limine as the fallback installs this hook; only
+# systemd-boot's images carry it (see omarchy-boot-switch).
+GUARD=${OMARCHY_BOOT_GUARD:-/etc/initcpio/install/omarchy-boot-guard}
 DEFER_ON_PACMAN=0
 declare -A PREBUILT=()
 
@@ -122,7 +125,9 @@ rebuild_systemd_boot() {
       built=1
     else
       initramfs=$(mktemp --suffix=.img)
-      if "$MKINITCPIO" -k "$kver" -g "$initramfs"; then
+      local -a guard=()
+      [[ ! -f $GUARD ]] || guard=(-A omarchy-boot-guard)
+      if "$MKINITCPIO" -k "$kver" -g "$initramfs" "${guard[@]}"; then
         if ((DEFER_ON_PACMAN)) && [[ -e $PACMAN_LOCK || $(pacman_db_stamp) != "$db_before" ]]; then
           deferred=1
           rm -f "$initramfs"
@@ -140,7 +145,9 @@ rebuild_systemd_boot() {
   for pkgbase in "${!PREBUILT[@]}"; do
     echo "Kernel $pkgbase isn't installed or isn't being rebuilt; ignoring its pre-built initramfs" >&2
   done
-  if ((built)); then
+  # Kernels asked for by name that are no longer installed (a transaction that
+  # removed one beside an upgrade) still drop their live entries.
+  if ((built || ${#only[@]})); then
     omarchy-boot-sync sync || failed=1
   fi
   if ((failed == 0 && built && !deferred)); then
@@ -154,7 +161,7 @@ rebuild_systemd_boot() {
 }
 
 # Kernels whose vmlinuz changed; nothing (meaning all kernels) when anything
-# else the initramfs is built from changed.
+# else the initramfs is built from changed; "removed" when only kernels went.
 pacman_kernels() {
   local -a kernels=()
   local target all=0 kver
@@ -167,8 +174,10 @@ pacman_kernels() {
       all=1
     fi
   done
-  if ((!all)); then
+  if ((!all && ${#kernels[@]})); then
     printf '%s\n' "${kernels[@]}"
+  elif ((!all)); then
+    echo removed
   fi
 }
 
@@ -183,8 +192,18 @@ case ${1:-} in
   DEFER_ON_PACMAN=1
   rebuild_systemd_boot
   ;;
+--systemd-boot)
+  # systemd-boot's images alone, as a switch from Limine stages them.
+  shift
+  rebuild_systemd_boot "$@"
+  ;;
 --pacman-install)
   mapfile -t kernels < <(pacman_kernels)
+  if [[ ${kernels[*]} == "removed" ]]; then
+    # Nothing to build: the sync drops the removed kernels' live entries.
+    omarchy-boot-sync sync
+    exit
+  fi
   rebuild_systemd_boot "${kernels[@]}"
   if ((${#kernels[@]} == 0)); then
     record_initcpio_state

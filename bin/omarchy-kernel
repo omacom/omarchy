@@ -24,7 +24,7 @@ usage() { echo "Usage: omarchy-kernel [get|list|set <kernel>]"; }
 # systemd-boot starts the kernel omarchy-boot-sync prefers; Limine the first one
 # BOOT_ORDER names.
 systemd_boot() {
-  [[ $(omarchy-boot-backend) == systemd-boot ]]
+  [[ $(omarchy-boot-backend --starts) == systemd-boot ]]
 }
 
 # Every kernel package records its pkgbase in its module tree, and that is the

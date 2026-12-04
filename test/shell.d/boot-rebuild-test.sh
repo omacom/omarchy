@@ -22,10 +22,11 @@ while (($#)); do
   case $1 in
   -k) kver=$2; shift ;;
   -g) out=$2; shift ;;
+  -A) added=$2; shift ;;
   esac
   shift
 done
-echo "mkinitcpio $kver" >>"$CALLS"
+echo "mkinitcpio $kver${added:+ +$added}" >>"$CALLS"
 printf 'built for %s\n' "$kver" >"$out"
 SH
 cat >"$test_tmp/bin/omarchy-boot-sync" <<'SH'
@@ -60,7 +61,7 @@ rebuild() {
     OMARCHY_BOOT_MKINITCPIO="$test_tmp/bin/mkinitcpio" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
     OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_REBUILD_LOCK="$test_tmp/rebuild.lock" \
     OMARCHY_PACMAN_LOCK="$test_tmp/pacman.lck" OMARCHY_PACMAN_LOCAL_DB="$test_tmp/pacman-local" \
-    bash "$ROOT/bin/omarchy-boot-rebuild" "$@" >"$test_tmp/out" 2>&1
+    OMARCHY_BOOT_GUARD="${OMARCHY_BOOT_GUARD:-$test_tmp/no-guard}" bash "$ROOT/bin/omarchy-boot-rebuild" "$@" >"$test_tmp/out" 2>&1
 }
 
 rebuild || fail "a rebuild runs" "$(cat "$test_tmp/out")"
@@ -107,6 +108,40 @@ rebuild --pacman-install <<<"usr/lib/modules/7.2.1/vmlinuz" ||
 [[ $(<"$test_tmp/calls") == $(printf '%s\n' "mkinitcpio 7.2.1" "import linux-omarchy 7.2.1 built for 7.2.1" sync) ]] ||
   fail "the pacman rebuild imports only the installed version, not the restored running kernel" "$(cat "$test_tmp/calls")"
 pass "the pacman rebuild imports only the installed kernel after a downgrade"
+
+# A transaction that only removed a kernel builds nothing, and the sync drops
+# its live entry so it can't stay the default.
+rebuild --pacman-install <<<"usr/lib/modules/6.1.0/vmlinuz" || fail "the pacman rebuild runs after a kernel removal" "$(cat "$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == sync ]] || fail "a removed kernel only syncs the images" "$(cat "$test_tmp/calls")"
+pass "a transaction that only removed a kernel syncs the images"
+
+# Removing one kernel beside another that stays: a module tree left behind
+# (kernel-modules-hook keeps the running one) still names it, nothing builds,
+# and the sync drops its live entry all the same.
+mkdir -p "$test_tmp/modules/6.6.6"
+echo linux-gone >"$test_tmp/modules/6.6.6/pkgbase"
+printf 'k\n' >"$test_tmp/modules/6.6.6/vmlinuz"
+rebuild --pacman-install <<<"usr/lib/modules/6.6.6/vmlinuz" || fail "the pacman rebuild runs after removing one kernel of two" "$(cat "$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == sync ]] || fail "a kernel that is no longer installed still has its entries dropped" "$(cat "$test_tmp/calls")"
+rm -r "$test_tmp/modules/6.6.6"
+pass "removing a kernel beside one that stays drops its entries"
+
+# A switch from Limine builds systemd-boot's images alone: Limine replaces its
+# live image in place, which a cut during staging must not reach.
+printf '#!/bin/bash\nprintf "limine\\nsystemd-boot\\n"\n' >"$test_tmp/bin/omarchy-boot-backend"
+printf '#!/bin/bash\necho "limine-mkinitcpio $*" >>"$CALLS"\n' >"$test_tmp/bin/limine-mkinitcpio"
+chmod +x "$test_tmp/bin/limine-mkinitcpio"
+rebuild --systemd-boot || fail "a systemd-boot rebuild runs" "$(cat "$test_tmp/out")"
+! grep -q limine-mkinitcpio "$test_tmp/calls" && grep -qx sync "$test_tmp/calls" || fail "only systemd-boot's images are built" "$(cat "$test_tmp/calls")"
+printf '#!/bin/bash\necho systemd-boot\n' >"$test_tmp/bin/omarchy-boot-backend"
+pass "--systemd-boot builds systemd-boot's images alone"
+
+# While a switch keeps Limine as the fallback, systemd-boot's images carry the
+# hook that sends a root they weren't built for back to Limine.
+touch "$test_tmp/guard"
+OMARCHY_BOOT_GUARD=$test_tmp/guard rebuild linux-omarchy || fail "a rebuild with the guard installed runs" "$(cat "$test_tmp/out")"
+grep -qx "mkinitcpio 7.2.1 +omarchy-boot-guard" "$test_tmp/calls" || fail "the guard goes into systemd-boot's images" "$(cat "$test_tmp/calls")"
+pass "systemd-boot's images carry the switch's guard while it is installed"
 
 # omarchy-boot-switch install hands its --initramfs options to the rebuild.
 awk '

@@ -132,3 +132,25 @@ grep -qF 'omarchy-snapshot create || (($? == 127))' "$ROOT/bin/omarchy-upgrade-t
 grep -qF 'Continuing the upgrade without a snapshot' "$ROOT/bin/omarchy-upgrade-to-quattro" ||
   fail "upgrade continues past a failed snapshot instead of aborting"
 pass "upgrade to quattro survives a failed snapshot without passing it off"
+
+# A machine that switched to systemd-boot and kept Limine as the fallback
+# doesn't restore through Limine: systemd-boot would go on starting its images
+# on a root that may not have their kernel. Without the switch, it does.
+mkdir -p "$test_tmp/esp/loader"
+printf '#!/bin/bash\necho limine\n' >"$fake_bin/omarchy-boot-backend"
+printf '#!/bin/bash\nprintf "%%s\\t%%s\\n" "$ESP" "$ESP"\n' >"$fake_bin/omarchy-boot-partitions"
+printf '#!/bin/bash\necho restored >>"$TEST_LOG"\n' >"$fake_bin/limine-snapper-restore"
+printf '#!/bin/bash\nexit 1\n' >"$fake_bin/omarchy-cmd-missing"
+chmod +x "$fake_bin/omarchy-boot-backend" "$fake_bin/omarchy-boot-partitions" "$fake_bin/limine-snapper-restore"
+for switched in 1 0; do
+  if ((switched)); then echo '# Written by omarchy-boot-switch.' >"$test_tmp/esp/loader/loader.conf"; else : >"$test_tmp/esp/loader/loader.conf"; fi
+  : >"$test_tmp/calls.log"
+  status=0
+  TEST_LOG="$test_tmp/calls.log" ESP="$test_tmp/esp" PATH="$fake_bin:$PATH" bash "$snapshot" restore >/dev/null 2>&1 || status=$?
+  if ((switched)); then
+    ((status != 0)) && ! grep -q restored "$test_tmp/calls.log" || fail "a restore after the switch is refused until revert"
+  else
+    grep -q restored "$test_tmp/calls.log" || fail "a Limine machine restores through Limine"
+  fi
+done
+pass "a restore while Limine is the fallback asks for revert first"
