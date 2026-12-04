@@ -133,3 +133,41 @@ no_bus_status=0
 env -u DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS="" /usr/bin/python3 "$ROOT/shell/plugins/services/idle/screensaver.py" </dev/null >/dev/null 2>&1 || no_bus_status=$?
 (( no_bus_status == 78 )) || fail "screensaver helper exits 78 without a session bus" "got $no_bus_status"
 pass "screensaver helper exits 78 without a session bus"
+
+# Manual keyboard brightness changes supersede a saved pre-blank level so an
+# idle/wake restore cannot clobber what the user explicitly set.
+kbd_bin="$test_tmp/kbd-bin"
+kbd_leds="$test_tmp/kbd-leds"
+kbd_level="$test_tmp/kbd-level"
+kbd_runtime="$test_tmp/kbd-runtime"
+mkdir -p "$kbd_bin" "$kbd_leds/asus::kbd_backlight" "$kbd_runtime"
+cat >"$kbd_bin/brightnessctl" <<SH
+#!/bin/bash
+[[ \$1 == "-d" ]] || exit 1
+case "\$3" in
+  get) cat "$kbd_level" ;;
+  max) echo 3 ;;
+  set)
+    [[ -z \${FAIL_SET:-} ]] || exit 1
+    echo "\$4" >"$kbd_level"
+    ;;
+  *) exit 1 ;;
+esac
+SH
+chmod +x "$kbd_bin/brightnessctl"
+kbd_cmd="$test_tmp/omarchy-brightness-keyboard"
+sed -e "s|/sys/class/leds|$kbd_leds|g" "$ROOT/bin/omarchy-brightness-keyboard" >"$kbd_cmd"
+chmod +x "$kbd_cmd"
+
+echo 3 >"$kbd_level"
+PATH="$kbd_bin:$PATH" XDG_RUNTIME_DIR="$kbd_runtime" "$kbd_cmd" off
+PATH="$kbd_bin:$PATH" XDG_RUNTIME_DIR="$kbd_runtime" "$kbd_cmd" --no-osd up
+PATH="$kbd_bin:$PATH" XDG_RUNTIME_DIR="$kbd_runtime" "$kbd_cmd" restore
+[[ $(<"$kbd_level") == "1" ]] || fail "manual brightness change clears saved pre-blank level (got $(<"$kbd_level"))"
+
+echo 3 >"$kbd_level"
+PATH="$kbd_bin:$PATH" XDG_RUNTIME_DIR="$kbd_runtime" "$kbd_cmd" off
+FAIL_SET=1 PATH="$kbd_bin:$PATH" XDG_RUNTIME_DIR="$kbd_runtime" "$kbd_cmd" --no-osd up || true
+PATH="$kbd_bin:$PATH" XDG_RUNTIME_DIR="$kbd_runtime" "$kbd_cmd" restore
+[[ $(<"$kbd_level") == "3" ]] || fail "failed manual set keeps saved pre-blank level (got $(<"$kbd_level"))"
+pass "manual keyboard brightness changes reconcile with idle blank state"

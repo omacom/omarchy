@@ -16,17 +16,22 @@ Item {
   readonly property string stayAwakeStatePath: stayAwakeStateDir + "/stay-awake"
   readonly property int defaultScreensaverSeconds: 150
   readonly property int defaultLockSeconds: 300
+  readonly property int defaultKeyboardBacklightSeconds: 10
   readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle
     ? shell.shellConfig.idle : (shell && shell.idleConfig ? shell.idleConfig : ({}))
   readonly property int screensaverTimeoutSeconds: secondsFromConfig(idleConfig.screensaver, defaultScreensaverSeconds)
   readonly property int lockTimeoutSeconds: secondsFromConfig(idleConfig.lock, defaultLockSeconds)
+  readonly property int keyboardBacklightTimeoutSeconds: secondsFromConfig(idleConfig.keyboardBacklight, defaultKeyboardBacklightSeconds)
   readonly property bool screensaverEnabled: screensaverTimeoutSeconds > 0
   readonly property bool lockEnabled: lockTimeoutSeconds > 0
+  readonly property bool keyboardBacklightEnabled: keyboardBacklightTimeoutSeconds > 0
   readonly property bool idleTimersEnabled: screensaverEnabled || lockEnabled
   readonly property int firstIdleTimeoutSeconds: IdleModel.firstIdleTimeout(screensaverTimeoutSeconds, lockTimeoutSeconds)
   readonly property int screensaverDelaySeconds: IdleModel.delayAfterFirstIdle(screensaverTimeoutSeconds, firstIdleTimeoutSeconds)
   readonly property int lockDelaySeconds: IdleModel.delayAfterFirstIdle(lockTimeoutSeconds, firstIdleTimeoutSeconds)
   readonly property bool idleEnabled: stayAwakeStateLoaded && !stayAwake && !appInhibited
+  readonly property bool sessionLocked: !!(shell && shell.sessionLocked)
+  readonly property bool keyboardBacklightIdleActive: stayAwakeStateLoaded && !stayAwake && !sessionLocked && hasKeyboardBacklight && keyboardBacklightEnabled
 
   // A retimed IdleMonitor can reuse its notification's address and never rebind isIdle; pulsing it off sends the pointer through null.
   // While idle that pulse would read as the user coming back, so retiming waits until they have.
@@ -43,12 +48,29 @@ Item {
 
   onFirstIdleTimeoutSecondsChanged: retimeIdleMonitor()
 
+  function retimeKeyboardBacklightIdleMonitor() {
+    var timeout = Math.max(1, root.keyboardBacklightTimeoutSeconds)
+    if (keyboardBacklightIdleMonitor.isIdle || keyboardBacklightIdleMonitor.timeout === timeout) return
+
+    keyboardBacklightIdleMonitor.timeout = timeout
+    if (root.keyboardBacklightIdleActive) {
+      root.logEvent("keyboard-backlight-idle-rearm", "timeout=" + timeout)
+      keyboardBacklightRearmTimer.restart()
+    }
+  }
+
+  onKeyboardBacklightTimeoutSecondsChanged: retimeKeyboardBacklightIdleMonitor()
+
   property bool stayAwake: false
   property bool stayAwakeStateLoaded: false
   property bool hasPendingStayAwakePersist: false
   property bool pendingStayAwakePersist: false
   property bool idledThisCycle: false
   property bool screensaverStartedThisCycle: false
+  property bool hasKeyboardBacklight: false
+  property bool keyboardBacklightBlanked: false
+  property bool keyboardBacklightDesiredBlank: false
+  property bool keyboardBacklightPending: false
   property string lastEvent: "starting"
   property string lastEventAt: ""
   // Apps holding org.freedesktop.ScreenSaver inhibits. They suppress idle like
@@ -173,6 +195,30 @@ Item {
     else handleActiveSignal()
   }
 
+  function setKeyboardBacklightBlank(blank, reason) {
+    root.keyboardBacklightDesiredBlank = !!blank
+    if (!root.hasKeyboardBacklight) return
+    if (keyboardBacklightProcess.running) {
+      root.keyboardBacklightPending = true
+      return
+    }
+    if (root.keyboardBacklightDesiredBlank === root.keyboardBacklightBlanked) return
+
+    var action = root.keyboardBacklightDesiredBlank ? "off" : "restore"
+    root.keyboardBacklightPending = false
+    root.keyboardBacklightBlanked = root.keyboardBacklightDesiredBlank
+    logEvent("keyboard-backlight-" + action, reason || "idle")
+    keyboardBacklightProcess.command = ["omarchy-brightness-keyboard", action]
+    keyboardBacklightProcess.running = true
+  }
+
+  function restoreKeyboardBacklight(reason) {
+    if (!root.hasKeyboardBacklight) return
+    // Force a restore pass even if blank ownership was handed off during lock.
+    root.keyboardBacklightBlanked = true
+    setKeyboardBacklightBlank(false, reason || "requested")
+  }
+
   function statusJson() {
     return JSON.stringify({
       enabled: root.idleEnabled,
@@ -185,10 +231,14 @@ Item {
       screensaverStarted: root.screensaverStartedThisCycle,
       screensaver: root.screensaverTimeoutSeconds,
       lock: root.lockTimeoutSeconds,
+      keyboardBacklight: root.keyboardBacklightTimeoutSeconds,
+      hasKeyboardBacklight: root.hasKeyboardBacklight,
+      keyboardBacklightBlanked: root.keyboardBacklightBlanked,
       screensaverDelay: root.screensaverDelaySeconds,
       lockDelay: root.lockDelaySeconds,
       timers: {
         idleMonitorRearm: idleMonitorRearmTimer.running,
+        keyboardBacklightRearm: keyboardBacklightRearmTimer.running,
         screensaver: screensaverTimer.running,
         lock: lockTimer.running,
         screensaverLaunchGrace: screensaverLaunchGraceTimer.running
@@ -196,7 +246,8 @@ Item {
       processes: {
         screensaver: screensaverProcess.running,
         lock: lockProcess.running,
-        wake: wakeProcess.running
+        wake: wakeProcess.running,
+        keyboardBacklight: keyboardBacklightProcess.running
       },
       lastEvent: root.lastEvent,
       lastEventAt: root.lastEventAt
@@ -234,8 +285,12 @@ Item {
     if (!changed) return enabled ? "disabled" : "enabled"
 
     logEvent("stay-awake", (enabled ? "enabled" : "disabled") + (reason ? " " + reason : ""))
-    if (enabled) cancelIdleCycle("stay-awake")
-    else Qt.callLater(root.handleIdleChanged)
+    if (enabled) {
+      cancelIdleCycle("stay-awake")
+      setKeyboardBacklightBlank(false, "stay-awake")
+    } else {
+      Qt.callLater(root.handleIdleChanged)
+    }
 
     return enabled ? "disabled" : "enabled"
   }
@@ -270,6 +325,21 @@ Item {
   // With both timeouts at 0 the monitor stops reporting, so nothing else would end a running cycle.
   onIdleTimersEnabledChanged: if (!idleTimersEnabled) cancelIdleCycle("idle-timers-disabled")
 
+  onKeyboardBacklightEnabledChanged: {
+    if (!keyboardBacklightEnabled) setKeyboardBacklightBlank(false, "disabled")
+  }
+
+  onSessionLockedChanged: {
+    if (sessionLocked) {
+      // Hand off any saved pre-blank level to the lock screen without turning the backlight back on.
+      root.keyboardBacklightBlanked = false
+      root.keyboardBacklightDesiredBlank = false
+      root.keyboardBacklightPending = false
+    } else {
+      root.restoreKeyboardBacklight("unlock")
+    }
+  }
+
   IdleMonitor {
     id: idleMonitor
     enabled: root.idleEnabled && root.idleTimersEnabled && !idleMonitorRearmTimer.running
@@ -280,8 +350,25 @@ Item {
     }
   }
 
+  IdleMonitor {
+    id: keyboardBacklightIdleMonitor
+    enabled: root.keyboardBacklightIdleActive && !keyboardBacklightRearmTimer.running
+    respectInhibitors: false
+    onIsIdleChanged: {
+      if (!enabled) return
+      root.setKeyboardBacklightBlank(isIdle, isIdle ? "idle" : "activity")
+      if (!isIdle) root.retimeKeyboardBacklightIdleMonitor()
+    }
+  }
+
   Timer {
     id: idleMonitorRearmTimer
+    interval: 150
+    repeat: false
+  }
+
+  Timer {
+    id: keyboardBacklightRearmTimer
     interval: 150
     repeat: false
   }
@@ -330,6 +417,23 @@ Item {
   Process {
     id: wakeProcess
     onExited: function(exitCode, exitStatus) { root.logEvent("process-exit", "wake exitCode=" + exitCode + " status=" + exitStatus) }
+  }
+  Process {
+    id: keyboardBacklightProcess
+    onExited: function(exitCode, exitStatus) {
+      root.logEvent("process-exit", "keyboard-backlight exitCode=" + exitCode + " status=" + exitStatus)
+      if (root.keyboardBacklightPending) {
+        root.keyboardBacklightPending = false
+        root.setKeyboardBacklightBlank(root.keyboardBacklightDesiredBlank, "pending")
+      }
+    }
+  }
+  Process {
+    id: keyboardBacklightProbe
+    command: ["bash", "-c", "for d in /sys/class/leds/*kbd_backlight*; do [[ -e $d ]] && echo yes && exit 0; done; echo no"]
+    stdout: SplitParser {
+      onRead: function(line) { root.hasKeyboardBacklight = String(line).trim() === "yes" }
+    }
   }
 
   Process {
@@ -389,6 +493,8 @@ Item {
   Component.onCompleted: {
     logEvent("service-ready")
     retimeIdleMonitor()
+    retimeKeyboardBacklightIdleMonitor()
+    keyboardBacklightProbe.running = true
     refreshStayAwakeState()
   }
 

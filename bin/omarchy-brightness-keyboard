@@ -29,11 +29,10 @@ fi
 # blanking again after a resume cannot save its own 0 over it.
 saved="${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-keyboard-$device"
 
-if [[ $direction == "off" || $direction == "restore" ]]; then
-  # The lock runs blank and wake as separate processes that can overlap.
-  exec {lock_fd}>"$saved.lock" || exit 1
-  flock "$lock_fd" || exit 1
-fi
+# Serialize blank/restore and manual brightness changes so a manual key press
+# cannot race an idle restore or leave a stale saved level behind.
+exec {lock_fd}>"$saved.lock" || exit 1
+flock "$lock_fd" || exit 1
 
 if [[ $direction == "off" ]]; then
   if [[ ! -s $saved ]]; then
@@ -75,6 +74,8 @@ else
   (( new_brightness < 0 )) && new_brightness=0
 fi
 
-# Set the new brightness.
-brightnessctl -d "$device" set "$new_brightness" >/dev/null
+# Set the new brightness. Any explicit manual change supersedes a saved pre-blank level.
+if brightnessctl -d "$device" set "$new_brightness" >/dev/null; then
+  rm -f "$saved"
+fi
 (( no_osd )) || omarchy-osd -i keyboard -p "$(( new_brightness * 100 / max_brightness ))"
