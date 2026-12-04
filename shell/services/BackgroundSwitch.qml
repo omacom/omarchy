@@ -58,7 +58,7 @@ Item {
 
   // A theme switch waits while this is set, so it cannot capture a frame from
   // under a cover or take over from a change still being set up.
-  readonly property bool busy: !!intro && (intro.themeToken !== "" || intro.revealing) || snapshotProc.running
+  readonly property bool busy: !!intro && (intro.themeToken !== "" || intro.revealing) || snapshotProc.running || linkProc.running
 
   // The background the latest selection names. The link only moves once a
   // change is under way, so a selection still queued or covered is not there
@@ -156,8 +156,9 @@ Item {
     nextPath = ""
     nextClip = ""
     hold(stillPath, clipPath)
-    // The theme switch has linked the still itself; a held frame replaces it.
-    linked = !holding
+    // The theme switch has linked the still itself; a held frame replaces it,
+    // and an older link write still running must be followed by this target.
+    linked = !holding && !linkProc.running
     own(intro.themeBackground)
     advance()
     return "ok"
@@ -259,6 +260,9 @@ Item {
     function onThemeTokenChanged() {
       // A theme switch taking the cover brings its own background.
       if (root.intro.themeToken && root.intro.themeToken !== root.token) {
+        root.token = ""
+        root.holding = ""
+        root.pendingLink = ""
         root.queuedPath = ""
         root.nextPath = ""
         root.nextClip = ""
@@ -327,6 +331,7 @@ Item {
       if (root.pendingLink) root.startLink()
       else if (root.token && target === root.linkTarget()) root.linked = true
       root.advance()
+      root.settle()
     }
   }
 
@@ -338,7 +343,7 @@ Item {
       if (root.intro) root.intro.finishTheme(forToken)
       // The clip has faded into the video's first frame, where the video
       // itself now starts.
-      if (forToken === root.token && root.holding) {
+      if (forToken === root.token && root.holding && (!root.intro || !root.intro.themeToken || root.intro.themeToken === forToken)) {
         root.holding = ""
         root.link(root.still)
         if (root.backgroundService) root.backgroundService.setBackground(root.still, false)
