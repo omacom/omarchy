@@ -380,9 +380,11 @@ switch_to_systemd_boot() {
   printf '\033[1mStep 1 of 3 — Prepare the boot loader\033[0m\n'
   echo "Secure Boot needs systemd-boot in place of Limine. This change can't be undone."
   echo ""
-  echo "  • Snapshots taken before now are deleted once it finishes."
+  echo "  • Snapshots taken before the switch finishes are deleted."
   echo "  • Other systems in the boot menu may leave it (the check below names them)."
   echo "    Make sure your computer's own boot menu can start them first."
+  echo "  • Your UEFI settings must let you clear the Secure Boot keys. Some laptops,"
+  echo "    like many Razer Blades, can't, and can't use Secure Boot yet."
   echo "  • Two reboots finish it. If the first doesn't come up, a reset brings back Limine."
   echo ""
 
