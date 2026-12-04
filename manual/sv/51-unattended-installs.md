@@ -1,36 +1,35 @@
-# Obevakade installationer
+# Obemannade installationer
 
-Omarchy-ISO:n kan installera sig själv utan någon vid tangentbordet. Om installationsprogrammet hittar en andra enhet med etiketten `cidata` som innehåller dess konfigurationsfiler kopierar det över dem, hoppar över installationsguiden helt och startar om till det färdiga systemet på egen hand. Ingen särskild ISO-byggnad, ingen extra post i startmenyn — utan en sådan enhet ansluten förändras ingenting och du får den vanliga guiden.
+Omarchy-ISO:n kan installera sig själv utan att någon sitter vid tangentbordet. Om installationsprogrammet hittar en andra enhet med etiketten `cidata` som innehåller dess konfigurationsfiler kopierar det över dem, hoppar helt över installationsguiden och startar om till det färdiga systemet på egen hand. Ingen särskild ISO-version, ingen extra post i startmenyn — utan en sådan enhet ansluten ändras ingenting och du får den vanliga guiden.
 
-Det gör Omarchy utmärkt som basavbildning för tillfälliga utvecklingsmiljöer: skapa en VM i Proxmox eller med Packer, starta den, gå därifrån, anslut via SSH. `cidata` är cloud-init-etiketten `NoCloud`, så alla vanliga virtualiseringsverktyg vet redan hur man ansluter en sådan enhet.
+Det gör Omarchy utmärkt som basavbildning för tillfälliga utvecklingsmiljöer: skapa en VM i Proxmox eller med Packer, starta den, skriv in disklösenordet när den startar om, logga in via SSH. `cidata` är cloud-inits `NoCloud`-etikett, så alla vanliga virtualiseringsverktyg vet redan hur man ansluter en sådan enhet.
 
 ## Konfigurationsfilerna
 
-Filerna är exakt det som installationsprogrammets egen guide skriver, så det enklaste sättet att få en startuppsättning är att köra en interaktiv installation (till exempel i en VM) och kopiera det den skrev till `/root`:
+Filerna är exakt det som installationsprogrammets egen guide skriver, så det enklaste sättet att få en första uppsättning är att köra en interaktiv installation (i en VM, till exempel) och kopiera det den skrev till `/root`:
 
 | Fil | Obligatorisk | Syfte |
 |------|----------|---------|
 | `user_configuration.json` | Ja | Disk, värdnamn, tidszon, tangentbord |
-| `user_credentials.json` | Ja | Användarnamn och lösenordshash |
-| `user_encrypt_installation.txt` | Nej | `true` när konfigurationen innehåller ett `disk_encryption`-block |
-| `authorized_keys` | Nej | Publika SSH-nycklar, en per rad |
-| `tailscale_authkey` | Nej | Tailscale-auth-nyckel för att ansluta till ditt tailnet vid första uppstarten |
+| `user_credentials.json` | Ja | Användarnamn och lösenordshash, samt LUKS-lösenfrasen |
+| `authorized_keys` | Nej | Offentliga SSH-nycklar, en per rad |
+| `tailscale_authkey` | Nej | Tailscale-autentiseringsnyckel för att gå med i ditt tailnet vid första start |
 
 Generera lösenordshashen för `user_credentials.json` med `openssl passwd -6 "yourpassword"`.
 
-Namnet och e-postadressen för git-commits ingår inte i installationen. Ställ in dem när maskinen är igång, till exempel via SSH, med `omarchy setup git --name "Jane Doe" --email jane@example.com`.
+Namnet och e-postadressen för git-commits ingår inte i installationen. Ställ in dem när maskinen är igång, över SSH till exempel, med `omarchy setup git --name "Jane Doe" --email jane@example.com`.
 
-Du kan också lägga in en tom fil med namnet `defer-provisioning` i stället för `user_credentials.json`. Då körs samma [installation som förbereder för en annan ägare](02-getting-started.md) som du kan starta interaktivt: maskinen installeras utan personuppgifter, och den som startar den först väljer sitt tangentbord och skapar sin användare. Det är läget för avbildningsriggar, där enheten inte ska innehålla någons inloggningsuppgifter alls.
+Du kan också lägga in en tom fil med namnet `defer-provisioning` i stället för `user_credentials.json`. Det kör samma [installation med förberedelse för en annan ägare](02-getting-started.md) som du kan starta interaktivt: maskinen installeras utan några personuppgifter, och den som startar den först väljer sitt tangentbord och skapar sin användare. Det är läget för avbildningsriggar, där enheten inte ska innehålla någons inloggningsuppgifter överhuvudtaget.
 
 ## SSH-åtkomst
 
-När `authorized_keys` finns ställer installationen in nycklarna som användarens `~/.ssh/authorized_keys`, aktiverar `sshd` och öppnar brandväggen för den. (En vanlig Omarchy-installation levereras med openssh med tjänsten inaktiverad och porten stängd, så en obevakad maskin skulle annars vara oåtkomlig.) Installationen lägger bara till dina nycklar — den luckrar inte upp några av SSH-daemonens övriga autentiseringsinställningar.
+När `authorized_keys` finns på plats konfigurerar installationen nycklarna som användarens `~/.ssh/authorized_keys`, aktiverar `sshd` och öppnar brandväggen för den. (En vanlig Omarchy-installation levereras med openssh där tjänsten är inaktiverad och porten stängd, så en obemannad maskin skulle annars vara onåbar.) Installationen lägger bara till dina nycklar — den lättar inte på några av SSH-daemonens övriga autentiseringsinställningar.
 
-När `tailscale_authkey` finns ansluter maskinen i stället till ditt tailnet vid första uppstarten: Tailscale installeras från ISO:ns medföljande paket, brandväggen tillåter tailnet-gränssnittet, och ett bakgrundsjobb kör anslutningen så snart maskinen faktiskt har nätverk, med nya försök tills det lyckas. Använd en återanvändbar, förhandsgodkänd nyckel så att en enhetsavbildning kan betjäna många maskiner.
+När `tailscale_authkey` finns på plats ansluter maskinen i stället till ditt tailnet vid första starten: Tailscale installeras från ISO:ns medföljande paket, brandväggen tillåter tailnet-gränssnittet, och ett bakgrundsjobb kör anslutningen så snart maskinen faktiskt har nätverk och försöker igen tills det lyckas. Använd en återanvändbar, förhandsgodkänd nyckel så att en enda enhetsavbildning kan betjäna många maskiner.
 
 ## Bygga cidata-enheten
 
-Vilket filsystem som helst med rätt etikett fungerar. En liten ISO är det enkla sättet:
+Alla filsystem med rätt etikett fungerar. En liten ISO är det enkla sättet:
 
 ```bash
 mkdir cidata
@@ -54,8 +53,10 @@ qm create 101 --name my-omarchy \
 qm start 101
 ```
 
-Startordningen listar disken först med flit: den tomma disken faller vidare till ISO:n vid första uppstarten, och det installerade systemet startar från disk för all framtid därefter.
+Startordningen listar disken först med flit: den tomma disken faller igenom till ISO:n vid första starten, och det installerade systemet startar från disken för all framtid därefter.
 
 ## Två förbehåll
 
-Krypterade obevakade installationer är inte helt obevakade — någon måste fortfarande skriva in LUKS-lösenfrasen vid första uppstarten. Och `disk_encryption`-blocket i `user_configuration.json` innehåller den lösenfrasen i klartext, så behandla en cidata-enhet byggd från en krypterad installation som den hemlighet den är.
+Varje installation är krypterad, så obemannade installationer är inte helt obemannade — någon måste fortfarande skriva in LUKS-lösenfrasen vid varje start. En maskin som måste starta utan att någon är där kan slå på [Lösenordslös inloggning](48-security.md#passwordless-login) efter sin första start. Med `defer-provisioning` låser den första starten upp sig själv för konfiguration, och lösenordet som väljs där låser upp enheten från och med då.
+
+Lösenfrasen läggs på den översta nivån i `user_credentials.json` som `encryption_password` — archinstall läser den där, inte från `disk_encryption`-blocket i `user_configuration.json` — så behandla cidata-enheten som den hemlighet den är. Utan lösenfrasen, såvida inte provisioneringen skjuts upp, stannar installationen innan den rör en disk.

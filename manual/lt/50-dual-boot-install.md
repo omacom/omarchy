@@ -1,44 +1,51 @@
-# Diegimas su dviguba įkrova
+# Dvigubo įkrovimo diegimas
 
-Omarchy galite įdiegti į vieną skaidinį greta Windows ar kitų įdiegtų sistemų.
+Galite įdiegti Omarchy į vieną skaidinį greta Windows ar kitų įdiegtų sistemų.
 
-Naudojant šį diegimo būdą, skaidinys pagal numatytuosius nustatymus vis tiek šifruojamas naudojant LUKS, todėl jis iš esmės niekuo nesiskiria nuo diegimo į visą diską ir tiesiog reikalauja, kad diske būtų laisvos vietos.
+Šis diegimo būdas pagal numatytuosius nustatymus vis tiek naudoja LUKS šifravimą skaidiniui, todėl iš esmės nesiskiria nuo diegimo į visą diską ir tiesiog reikalauja, kad diske būtų laisvos vietos.
 
-## Vietos atlaisvinimas sistemoje Windows
+## Vietos atlaisvinimas Windows sistemoje
 
-Norėdami įdiegti greta Windows, pradžios meniu įveskite `disk management` ir pasirinkite parinktį **Kurti ir formatuoti standžiojo disko skaidinius**.
+Norėdami įdiegti greta Windows, pradžios meniu įveskite `disk management` ir pasirinkite parinktį **Create and format hard disk partitions**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Raskite tinkamą skaidinį, spustelėkite jį dešiniuoju pelės mygtuku ir pasirinkite **Sutraukti tomą**.
+Jei Windows naudoja BitLocker, pirmiausia [išjunkite jį](#bitlocker). Tada dešiniuoju pelės mygtuku spustelėkite skaidinį ir pasirinkite **Shrink Volume**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
- Įveskite dydį, kuriuo norite sutraukti tomą. Atminkite, kad tai bus jūsų būsimo Omarchy diegimo dydis, įskaitant įkrovos skaidinį.
+ Įveskite dydį, kuriuo norite sumažinti tomą. Atkreipkite dėmesį, kad tai bus jūsų būsimo Omarchy diegimo dydis, įskaitant įkrovimo skaidinį.
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Baigę turėtumėte matyti maždaug tokį vaizdą, kuriame 50GB skiltis šiame pavyzdyje yra vieta, į kurią diegsime Omarchy.
+Kai baigsite, turėtumėte matyti maždaug tokį vaizdą, kuriame 50GB skiltis yra vieta, kurioje šiame pavyzdyje įdiegsime Omarchy.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## Omarchy diegimas
 
-Omarchy diegimo procesas iš esmės yra toks pat kaip įprastai. Pasirinkę diską, gausite parinktį **Diegimas į laisvą vietą**. Pasirinkite tą parinktį, kad neištrintumėte viso disko.
+Omarchy diegimo procesas iš esmės yra toks pat kaip įprastas. Pasirinkę diską, gausite parinktį **Free space install**. Pasirinkite šią parinktį, kad nebūtų ištrintas visas diskas.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Patvirtinkite, kad viskas atrodo gerai, ir palaukite, kol diegimas baigsis kaip įprastai. Čia taip pat galite pasirinkti diegti be šifravimo (nerekomenduojama), lygiai taip pat kaip diegdami į visą diską.
+Patikrinkite, ar viskas atrodo gerai, ir laukite, kol diegimas baigsis kaip įprasta.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Kitų įdiegtų sistemų įtraukimas į įkrovos tvarkyklę
+## Operacinės sistemos pasirinkimas įkrovimo metu
 
-Baigę Omarchy diegimą pastebėsite, kad dabar numatytoji yra Limine įkrovos tvarkyklė. Naudodami ją, į Limine taip pat galite įtraukti parinktis kitoms įdiegtoms sistemoms, pavyzdžiui, Windows.
+Paleiskite `omarchy-boot-backend`, kad pamatytumėte, kokį įkrovimo meniu turite:
 
-Norėdami įtraukti kitas operacines sistemas, paleiskite `limine-scan` ir vykdykite nurodymus, kad į savo Limine konfigūraciją įtrauktumėte norimus įrašus. Įkrovos meniu pagal numatytuosius nustatymus lieka paslėptas ir po vienos sekundės paleidžia Omarchy. Norėdami pasirinkti Windows ar kitą įrašą, vos tik paleidus Limine paspauskite bet kurį klavišą; kai pasirodys meniu, rodyklių klavišais pasirinkite įrašą ir paspauskite Enter. Jei Omarchy paleidžiama nespėjus paspausti klavišo, paleiskite kompiuterį iš naujo ir bandykite dar kartą. Jei įjungėte _Setup > Direct Boot_, programinė aparatinė įranga visiškai praleidžia Limine, todėl pasirinkite Limine savo BIOS įkrovos meniu arba dar kartą paleiskite _Setup > Direct Boot_, kad pašalintumėte įrašą.
+- **`systemd-boot`:** Windows meniu atsiranda savaime. Jei meniu nepasirodo, laikykite `Space`, kol kompiuteris paleidžiamas. Jei Windows nėra sąraše, vietoje to iš paties kompiuterio įkrovimo meniu pasirinkite Windows Boot Manager.
+- **`limine`:** Paleiskite `limine-scan`, kad pridėtumėte Windows į meniu. Kai tik Limine paleidžiamas, paspauskite bet kurį klavišą, kad atidarytumėte meniu.
 
-## Bitlocker
+## BitLocker
 
-Svarbu pažymėti, kad šis diegimo būdas nesuderinamas su Bitlocker, nes ji šifruoja visą diską, o ne tik skaidinį. Jei pamatysite klaidą, pranešančią, kad Bitlocker įjungta, paleiskite Windows, eikite į **Settings -> Privacy & Security -> Device encryption** ir išjunkite Bitlocker. Disko iššifravimas gali šiek tiek užtrukti.
+Diegimo programa sustoja, jei diskas vis dar naudoja BitLocker. Windows sistemoje išjunkite BitLocker kiekvienam to disko diskui skiltyje **Control Panel > BitLocker Drive Encryption** arba išjunkite **Settings > Privacy & security > Device encryption**. Prieš mažindami tomą palaukite, kol iššifravimas bus baigtas. BitLocker pristabdymo nepakanka.
 
  ![dual-boot-7](images/dual-boot-7.webp)
+
+Jei vėliau vėl įjungsite BitLocker, prieš nustatydami Secure Boot [pristabdykite jį](48-security.md#windows-and-bitlocker).
+
+## Windows diegimas iš naujo
+
+Jei šis kompiuteris buvo parduotas su Windows, jo produkto raktas yra saugomas programinėje aparatinėje įrangoje. Paleiskite `omarchy windows key`, kad jį atspausdintumėte, kad galėtumėte vėl suaktyvinti Windows, jei kada nors iš naujo įdiegsite ją šiame kompiuteryje.

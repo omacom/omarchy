@@ -1,16 +1,16 @@
-# Dual Boot ස්ථාපනය
+# ද්විත්ව Boot ස්ථාපනය
 
-ඔබට Windows හෝ වෙනත් ස්ථාපනයන් සමඟ තනි partition එකක Omarchy ස්ථාපනය කළ හැකිය.
+Windows හෝ වෙනත් ස්ථාපනයන් සමඟ එක් partition එකක Omarchy ස්ථාපනය කිරීමට ඔබට හැකියි.
 
-මෙම ස්ථාපන ක්‍රමය තවමත් පෙරනිමියෙන් partition එක සඳහා LUKS encryption සමඟ එන බැවින් එය ප්‍රායෝගිකව සම්පූර්ණ drive එකක් භාවිතා කිරීමට වඩා වෙනස් නොවේ. අවශ්‍ය වන්නේ disk එකේ free space ප්‍රමාණයක් තිබීම පමණි.
+මෙම ස්ථාපන ක්‍රමය සමඟ තවමත් පෙරනිමියෙන් partition එක සඳහා LUKS encryption ලැබෙන නිසා එය සම්පූර්ණ drive එක භාවිතා කරන ආකාරයට වඩා ඵලදායී ලෙස වෙනස් නොවන අතර, සරලවම disk එකේ free space තිබීම පමණක් අවශ්‍ය වේ.
 
-## Windows හි ඉඩ සකස් කිරීම
+## Windows තුළ ඉඩ සකස් කිරීම
 
-Windows සමඟ ස්ථාපනය කිරීමට, start menu එකේ `disk management` ලෙස type කර **Create and format hard disk partitions** යන විකල්පය තෝරන්න.
+Windows සමඟ ස්ථාපනය කිරීමට, start menu එකේ `disk management` යැයි type කර **Create and format hard disk partitions** සඳහා වන විකල්පය තෝරන්න.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-සුදුසු partition එක සොයා ගන්න, right click කරන්න, සහ **Shrink Volume** තෝරන්න.
+Windows BitLocker භාවිතා කරන්නේ නම්, පළමුව [එය අක්‍රිය කරන්න](#bitlocker). ඉන්පසු partition එක මත right-click කර **Shrink Volume** තෝරන්න.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
@@ -18,27 +18,34 @@ Windows සමඟ ස්ථාපනය කිරීමට, start menu එකේ
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-ඔබ අවසන් කළ පසු, මෙම උදාහරණයේ Omarchy ස්ථාපනය කරන 50GB කොටස පෙන්වන මෙවැනි දෙයක් ඔබට දැකිය යුතුය.
+ඔබ අවසන් කළ පසු, මෙම උදාහරණයේ අපි Omarchy ස්ථාපනය කරන 50GB කොටස ඇති ආකාරයට මෙවැනි දෙයක් ඔබට පෙනිය යුතුයි.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## Omarchy ස්ථාපනය කිරීම
 
-Omarchy සඳහා වන ස්ථාපන ක්‍රියාවලිය ප්‍රායෝගිකව සාමාන්‍ය ආකාරයටම සිදු වේ. ඔබ ඔබේ disk එක තෝරා ගත් පසු, ඔබට **Free space install** යන විකල්පය ලැබෙනු ඇත. සම්පූර්ණ disk එකම wipe වීම වැළැක්වීමට එම විකල්පය තෝරන්න.
+Omarchy සඳහා ස්ථාපන ක්‍රියාවලිය ඵලදායී ලෙස සාමාන්‍ය ආකාරයටම සමාන වේ. ඔබ ඔබේ disk එක තේරූ පසු, ඔබට **Free space install** විකල්පය ලැබෙනු ඇත. සම්පූර්ණ disk එක wipe වීම වැළැක්වීමට එම විකල්පය තෝරන්න.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-සියල්ල හොඳින් පෙනෙන බව තහවුරු කර, සාමාන්‍ය ආකාරයටම ස්ථාපනය අවසන් වන තෙක් රැඳී සිටින්න. සම්පූර්ණ-drive ස්ථාපනයකදී මෙන්ම, මෙහිදීද ඔබට unencrypted ලෙස ස්ථාපනය කිරීමට තෝරා ගත හැකිය (නිර්දේශ නොකෙරේ).
+සියල්ල නිවැරදි බව තහවුරු කර, සාමාන්‍ය පරිදි ස්ථාපනය අවසන් වන තෙක් රැඳී සිටින්න.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Bootloader එකට වෙනත් ස්ථාපනයන් එකතු කිරීම
+## Boot කිරීමේදී ඔබේ OS එක තේරීම
 
-ඔබ Omarchy ස්ථාපනය අවසන් කළ පසු, Limine bootloader එක දැන් පෙරනිමිය බව ඔබට පෙනෙනු ඇත. මෙය සමඟ, Windows වැනි ඔබේ වෙනත් ස්ථාපනයන් සඳහාද ඔබට Limine වෙත විකල්ප එකතු කළ හැකිය.
+ඔබට ඇති boot menu එක කුමක්දැයි බැලීමට `omarchy-boot-backend` run කරන්න:
 
-වෙනත් operating systems එකතු කිරීමට, `limine-scan` ධාවනය කර ඔබට අවශ්‍ය entries ඔබේ Limine config එකට එකතු කිරීමට prompts අනුගමනය කරන්න. Boot menu එක පෙරනිමියෙන් සැඟවී පවතින අතර තත්පරයකින් Omarchy ආරම්භ වේ. Windows හෝ වෙනත් entry එකක් තෝරා ගැනීමට, Limine ආරම්භ වූ වහාම ඕනෑම යතුරක් ඔබන්න; menu එක දිස් වූ විට, entry එකක් තේරීමට arrow keys භාවිතා කර Enter ඔබන්න. ඔබ යතුරක් ඔබන්නට පෙර Omarchy ආරම්භ වුවහොත්, restart කර නැවත උත්සාහ කරන්න. ඔබ _Setup > Direct Boot_ සක්‍රිය කළේ නම්, firmware එක Limine සම්පූර්ණයෙන්ම මඟ හරිනු ඇත, එබැවින් ඔබේ BIOS boot menu එකෙන් Limine තෝරන්න හෝ entry එක ඉවත් කිරීමට නැවත _Setup > Direct Boot_ ධාවනය කරන්න.
+- **`systemd-boot`:** Windows menu එකේ තනිවම දිස් වේ. Menu එක නොපෙනේ නම්, පරිගණකය ආරම්භ වන විට `Space` ඔබාගෙන සිටින්න. Windows ලැයිස්තුගත වී නොමැති නම්, ඒ වෙනුවට ඔබේ පරිගණකයේම boot menu එකෙන් Windows Boot Manager තෝරන්න.
+- **`limine`:** Windows menu එකට එක් කිරීමට `limine-scan` run කරන්න. Menu එක විවෘත කිරීමට Limine ආරම්භ වූ වහාම ඕනෑම key එකක් ඔබන්න.
 
-## Bitlocker
+## BitLocker
 
-මෙම ස්ථාපන ක්‍රමය Bitlocker සමඟ අනුකූල නොවන බව සැලකීම වැදගත්ය, මන්ද එය partition එක පමණක් නොව සම්පූර්ණ drive එකම encrypt කරයි. Bitlocker සක්‍රිය කර ඇති බව සඳහන් දෝෂයක් ඔබට හමු වුවහොත්, Windows වෙත boot කර, **Settings -> Privacy & Security -> Device encryption** වෙත ගොස් Bitlocker අක්‍රිය කරන්න. Drive එක decrypt කිරීමට යම් කාලයක් ගත විය හැකිය.
+Disk එක තවමත් BitLocker භාවිතා කරන්නේ නම් installer එක නවතියි. Windows තුළ, එම disk එකේ ඇති සියලුම drive සඳහා **Control Panel > BitLocker Drive Encryption** තුළ BitLocker අක්‍රිය කරන්න, නැතහොත් **Settings > Privacy & security > Device encryption** අක්‍රිය කරන්න. Volume එක shrink කිරීමට පෙර decrypt කිරීම අවසන් වන තෙක් රැඳී සිටින්න. BitLocker suspend කිරීම ප්‍රමාණවත් නොවේ.
 
  ![dual-boot-7](images/dual-boot-7.webp)
+
+ඔබ පසුව නැවත BitLocker ක්‍රියාත්මක කරන්නේ නම්, Secure Boot සැකසීමට පෙර [එය suspend කරන්න](48-security.md#windows-and-bitlocker).
+
+## Windows නැවත ස්ථාපනය කිරීම
+
+මෙම පරිගණකය Windows සමඟ ලබා දුන් එකක් නම්, එහි product key එක firmware එකේ ගබඩා වී ඇත. එය print කිරීමට `omarchy windows key` run කරන්න, එවිට ඔබ කවදා හෝ මෙම machine එකේ එය නැවත ස්ථාපනය කළහොත් Windows නැවත activate කළ හැකියි.

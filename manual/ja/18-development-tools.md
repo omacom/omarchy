@@ -1,64 +1,39 @@
 # 開発ツール
 
-## 別のエディタ
+## 代替エディター
 
-Omarchy はデフォルトで [Neovim](https://neovim.io/) を搭載していますが、もう少し主流で馴染みのあるものがよければ、Omarchy Menu（`Super + Space`）を開いて、_Install > Editor_ の下にある選択肢を確認できます。VSCode、Cursor、Zed、Sublime Text、Helix、Vim、Emacs がそこに並んでいます。探しているものが見つからなければ、_Install > Package_ を確認して、Arch パッケージにないか見てみてください（それでもなければ、_Install > AUR_ で AUR を確認してください）。
+Omarchy の新規インストールでは Plain がデフォルトのエディターとして同梱され、[Neovim](https://neovim.io/) がプリインストールされていますが、もう少し主流で馴染みのあるものがよければ、Omarchy Menu（`Super + Space`）を開いて、_Install > Editor_ の下にある選択肢を見てみてください。VSCode、Grok Build（旧 Cursor）、Zed、Sublime Text、Helix、Vim、Emacs が並んでいます。お探しのものが見つからなければ、_Install > Package_ を確認して、Arch パッケージにないか見てみてください（なければ、_Install > AUR_ で AUR を確認してみてください）。
 
-元の `vi` エディタも最初から使えます。ターミナルでファイルを編集するには `vi filename` を実行してください。
+オリジナルの `vi` エディターも、すぐに使える状態で入っています。ターミナルでファイルを編集するには `vi filename` を実行してください。
 
-テーマのマッチングは `VSCode`、`Cursor`、`VSCodium`、`Helix` に対応しています。
+`VSCode`、`Grok Build`、`VSCodium`、`Helix` については、テーマのマッチングが提供されています。
 
-システム全体のデフォルトエディタは `Setup > Defaults > Editor` で設定できます。
+システム全体のデフォルトのエディターは `Setup > Defaults > Editor` で設定できます。
 
 ## 環境
 
-Omarchy は、Omarchy Menu（`Super + Space`）の _Install > Development_ セクションから、数多くの開発環境のセットアップに対応しています。もちろん _Ruby on Rails_ もありますが、JavaScript の主要な 3 つのランタイム（Node.js、Bun、Deno）も、Laravel や Symfony といった人気の PHP フレームワークもあります。ああ、それに Go、Rust、Python、Java、Elixir（Phoenix 付き）、.NET、OCaml、Zig、Clojure、Scala もあります。実に幅広いラインナップです！
+Omarchy では、Omarchy Menu（`Super + Space`）の _Install > Development_ セクションから、実にさまざまな開発環境をセットアップできます。もちろん _Ruby on Rails_ がありますし、JavaScript の主要な 3 つのランタイム（Node.js、Bun、Deno）もありますし、Laravel や Symfony といった人気のある PHP フレームワークもあります。ああ、それに Go、Rust、Python、Java、Elixir（Phoenix 付き）、.NET、OCaml、Zig、Clojure、Scala もあります。実に幅広いラインナップです！
 
-これらの環境の大半は [Mise](https://mise.jdx.dev/) で管理されています。これは、同じマシン上にプログラミング言語の複数のバージョンをインストールして実行できるツールです。Ruby 向けの rbenv や rvm、Python 向けの virtualenv のようなものですが、さまざまな環境に対応しています。
+これらの環境の大半は [Mise](https://mise.jdx.dev/) で管理されています。これは、同じマシン上にプログラミング言語の複数のバージョンをインストールして実行できるツールです。Ruby 用の rbenv や rvm、Python 用の virtualenv のようなものですが、さまざまな環境に対応しています。
 
-たとえば Ruby をインストールするには `mise use -g ruby` を実行します。これで Ruby のインストールと、グローバルデフォルトとしての設定の両方が行われます。あるいは、プロジェクトに .ruby-version ファイルがある場合は、そのプロジェクトのルートで `mise i` を実行するだけです。
+たとえば Ruby をインストールするには `mise use -g ruby` を実行します。これで Ruby をインストールすると同時に、グローバルのデフォルトとして設定されます。あるいは、プロジェクトに .ruby-version ファイルがあれば、そのプロジェクトのルートで `mise i` を実行するだけでもかまいません。
 
 ## プリインストールされた CLI ツール
 
-Omarchy は、`gh`、`uv`、そして大半の[コーディングエージェント](17-ai.md)といったツールを、[mise の遅延インストール](https://mise.jdx.dev/dev-tools/shims.html#lazy-tools)を通じて利用できるようにしています。初めて実行したときに、mise がそれをインストールします。2 回目以降の実行ではインストール済みのバージョンを再利用します。起動のたびにアップデートを確認することはありません。
+`uv`、Node.js、`playwright-cli`（インストール済みの Chrome を使ってエージェントがブラウザーを操作するためのもの）はパッケージとしてインストールされており、`omarchy update` でシステムの他部分と一緒に最新の状態に保たれます。[Hunk](https://github.com/modem-dev/hunk) と GitHub、Basecamp、Cloudflare、HEY の CLI は _Install > CLI_ で選ぶだけですぐに入手でき、[コーディングエージェント](17-ai.md) は _Install > AI > CLI_ の下にあります。
 
-デフォルトを確認したり、事前にインストールしたりもできます。
-
-```bash
-mise ls --current              # List the tools configured for this directory
-mise install gh               # Install one tool now
-mise install --include-lazy    # Install all configured tools, including lazy tools
-```
-
-インストール済みのツールを Omarchy の他の部分と一緒にアップデートするには `omarchy update` を実行してください。`mup` エイリアスは mise で管理されているツールだけをアップデートします。自分の設定に別のツールを追加するには、`mise use -g <tool>` を使ってください。
-
-Python のセットアップでは、mise を通じて `uv` もインストールされます。Python 開発環境を削除しても、`uv` は独立したツールとして引き続き使えます。
-
-### 自分でインストールしたものを使う
-
-mise のコマンドは `PATH` 上で `~/.local/bin` より前に来るため、たとえば Claude Code や Cursor 独自のインストーラーで自分でインストールしたツールでも、依然として mise のコピーが実行されます。デスクトップから起動したアプリも、システムパッケージより前に mise のコマンドを見つけるため、`gh` を実行するアプリは、pacman で `github-cli` をインストールしていても mise のコピーを使います。そして mise は初回にそのコピーをインストールします。代わりに自分のものを使うには、`~/.config/mise/config.toml` で mise のコピーを無効化してください。たとえば、Cursor CLI を自分でインストールした場合は次のようになります。
-
-```toml
-[settings]
-disable_tools = ["cursor-agent"]
-```
-
-すでに `[settings]` テーブルがある場合は、そこにこのエントリを追加してください。既存の `disable_tools` リストがある場合は、それを置き換えるのではなく拡張してください。自分のインストールが `PATH` 上にあることを確認してください。mise のツール名を使ってください。これはコマンド名と異なる場合があります。たとえば、`oh-my-pi` は `omp` を提供します。デフォルトエージェントのランチャーも、`~/.local/bin` にユーザーがインストールした Cursor や Muse を優先します。
-
-### デフォルトの削除と復元
-
-_Remove Preinstalls_ を使うと、`~/.config/mise/miserc.toml` の `ignored_config_paths` に追加することで、mise があなたのユーザー向けの Omarchy のツール宣言をスキップするようになります。_Restore Preinstalls_ を使うと、その行が再び削除されます。自分の設定やプロジェクトの `mise.toml` で自分で宣言したツールは、どちらの場合でも引き続き動作します。プリインストールを削除した後にデフォルトエージェントを選んだり Python をセットアップしたりすると、そのツールは自分の設定に追加されます。どちらもあなたのユーザーにのみ適用されます。マシン上の他のユーザーは、それぞれ自分の選択を維持します。
+mise が管理するのは、_Install > Development_ からあなたがセットアップしたランタイムだけです。Omarchy が mise 経由で勝手に何かをインストールすることはありません。`omarchy update` を実行すれば、Omarchy の他部分と一緒にそれらも更新されます。`mup` エイリアスは mise 管理下のツールだけを更新します。自分の設定に別のツールを追加するには、`mise use -g <tool>` を使ってください。
 
 ## Docker
 
-[Docker](https://www.docker.com/) は、今さら紹介するまでもないでしょう。隔離されたコンテナを実行でき、Omarchy は Docker 本体や [Docker Compose](https://docs.docker.com/compose/) など、快適に実行するために必要なものすべてをインストールします。
+[Docker](https://www.docker.com/) の紹介はほとんど不要でしょう。隔離されたコンテナーを実行できるもので、Omarchy には Docker 本体や [Docker Compose](https://docs.docker.com/compose/) を含め、それをうまく動かすのに必要なものがすべてインストールされています。
 
-デフォルトでは、あなたのユーザーは `docker` グループに*入っていません*。そのグループは実質的にパスワードなしの root です。そのグループに入っているものは何でも `docker run -v /:/host` を実行してマシンを乗っ取ることができるため、あなたとして実行される不正なスクリプトや依存関係が 1 つあるだけで、root まであとコマンド 1 つという状態になってしまいます。そこで、コマンドラインでは Docker を `sudo` 付きで実行し（`sudo docker ps`、`sudo docker compose up`）、デーモンと通信するグラフィカルツール、つまり Windows VM は、必要なときに認可を求めます。グループなしのセットアップの便利さを取り戻したい方で、そのトレードオフを理解している場合は、**Setup > Security > Sudoless Docker** から有効化するか（あるいは `omarchy-setup-security-sudoless-docker` を実行するか）、警告の後にあなたを `docker` グループに追加できます。そうすれば、プレーンな `docker` と `d` エイリアスが再び `sudo` なしで動作します。
+デフォルトでは、あなたのユーザーは `docker` グループに*入っていません*。そのグループは事実上、パスワードなしの root です。そのグループに入っているものは何でも `docker run -v /:/host` を実行してマシンを乗っ取れます。そのため、そうでなければ、あなたとして実行されている悪意のあるスクリプトや依存関係が一つあるだけで、あとコマンド一つで root になってしまいます。ですからコマンドラインでは Docker を `sudo` で実行し（`sudo docker ps`、`sudo docker compose up`）、デーモンと通信するグラフィカルツール ― Windows VM など ― は必要なときに認証を求めます。グループに入らないセットアップの便利さを戻したい、そのトレードオフを理解しているという場合は、**Setup > Security > Sudoless Docker** から有効化してください（または `omarchy-setup-security-sudoless-docker` を実行してください）。警告が表示されたうえで、あなたが `docker` グループに追加されます。そうすれば、素の `docker` と `d` エイリアスが再び `sudo` なしで使えるようになります。
 
-Omarchy メニューの _Install > Development > Docker DB_ を使えば、ローカル開発向けの一般的なデータベースを Docker でセットアップできます。
+ローカル開発向けのよくあるデータベースを Docker でセットアップするには、Omarchy メニューの _Install > Development > Docker DB_ を使ってください。
 
 ## GitHub CLI
 
-[GitHub CLI](https://cli.github.com/) は、ターミナルからリポジトリ、issue、プルリクエストを扱うための `gh` として利用できます。初回利用時のインストールと認証を行うには `gh auth login` を実行し、次にリポジトリをクローンするには `gh repo clone org/repo` を実行してください。コマンドを調べるには `gh --help` を実行してください。
+[GitHub CLI](https://cli.github.com/) は `gh` のことで、ターミナルからリポジトリー、issue、プルリクエストを扱うためのものです。_Setup > Git_ で GitHub にサインインを選ぶと、そこでインストールされます。GitHub の新しいトークンページが開いて、あなたのコンピューター名と適切なスコープがあらかじめ入力されているので、あとはトークンを生成して貼り戻すだけです。あるいは _Install > CLI > GitHub_ から単独でインストールすることもできます。そうしたら `gh repo clone org/repo` でリポジトリーをクローンできます。コマンドを調べるには `gh --help` を実行してください。
 
-プルリクエスト向けのターミナルインターフェースには、`ghui` を実行してください。これも初回利用時に mise がインストールします。Git 自体を扱うための [Lazygit](https://github.com/jesseduffield/lazygit) はプリインストールされています。
+[Lazygit](https://github.com/jesseduffield/lazygit) は、Git 自体を扱うためにプリインストールされています。

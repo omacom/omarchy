@@ -2,15 +2,15 @@
 
 Omarchy lahko namestite na eno samo particijo poleg sistema Windows ali drugih namestitev.
 
-Ta način namestitve privzeto še vedno vključuje šifriranje particije z LUKS, zato se dejansko ne razlikuje od namestitve na celoten pogon in preprosto zahteva, da je na disku na voljo prosti prostor.
+Ta način namestitve privzeto še vedno vključuje šifriranje LUKS za particijo, zato se dejansko ne razlikuje od namestitve na celoten disk in preprosto zahteva, da je na disku na voljo prost prostor.
 
 ## Sprostitev prostora v sistemu Windows
 
-Za namestitev poleg sistema Windows v začetni meni vnesite `disk management` in izberite možnost **Ustvarjanje in formatiranje particij trdega diska**.
+Za namestitev poleg sistema Windows v začetni meni vnesite `disk management` in izberite možnost **Ustvari in formatiraj particije trdega diska**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Poiščite ustrezno particijo, z desno tipko kliknite nanjo in izberite **Skrči nosilec**.
+Če Windows uporablja BitLocker, ga najprej [izklopite](#bitlocker). Nato z desno tipko miške kliknite particijo in izberite **Skrči nosilec**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
@@ -18,27 +18,34 @@ Poiščite ustrezno particijo, z desno tipko kliknite nanjo in izberite **Skrči
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Ko končate, bi morali videti nekaj podobnega temu, kjer je razdelek s 50GB tisti, kamor bomo v tem primeru namestili Omarchy.
+Ko končate, bi morali videti nekaj podobnega, kjer je razdelek s 50 GB v tem primeru prostor, kamor bomo namestili Omarchy.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
-## Namestitev Omarchy
+## Namestitev sistema Omarchy
 
-Postopek namestitve Omarchy je dejansko enak običajnemu. Ko izberete disk, boste dobili možnost **Namestitev v prosti prostor**. Izberite to možnost, da preprečite izbris celotnega diska.
+Postopek namestitve sistema Omarchy je dejansko enak običajnemu. Ko izberete disk, boste dobili možnost **Namestitev v prosti prostor**. Izberite to možnost, da preprečite brisanje celotnega diska.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Potrdite, da je vse videti v redu, in počakajte, da se namestitev konča kot običajno. Tukaj se lahko tudi odločite za namestitev brez šifriranja (ni priporočljivo), tako kot pri namestitvi na celoten pogon.
+Preverite, ali je vse videti v redu, in počakajte, da se namestitev konča kot običajno.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Dodajanje drugih namestitev v zagonski nalagalnik
+## Izbira operacijskega sistema ob zagonu
 
-Ko končate namestitev Omarchy, boste opazili, da je zdaj privzeti zagonski nalagalnik Limine. Z njim lahko v Limine dodate tudi možnosti za druge namestitve, kot je Windows.
+Zaženite `omarchy-boot-backend`, da vidite, kateri zagonski meni imate:
 
-Če želite dodati druge operacijske sisteme, zaženite `limine-scan` in sledite pozivom, da želene vnose dodate v svojo konfiguracijo Limine. Zagonski meni privzeto ostane skrit in po eni sekundi zažene Omarchy. Če želite izbrati Windows ali drug vnos, pritisnite katero koli tipko takoj, ko se Limine zažene; ko se prikaže meni, s puščičnimi tipkami izberite vnos in pritisnite Enter. Če se Omarchy zažene, preden pritisnete tipko, znova zaženite računalnik in poskusite znova. Če ste vklopili _Setup > Direct Boot_, vdelana programska oprema Limine v celoti preskoči, zato Limine izberite v zagonskem meniju BIOS-a ali znova zaženite _Setup > Direct Boot_, da odstranite vnos.
+- **`systemd-boot`:** Windows se v meniju prikaže sam od sebe. Če se meni ne prikaže, med zagonom računalnika držite `Space`. Če sistema Windows ni na seznamu, namesto tega v zagonskem meniju računalnika izberite Windows Boot Manager.
+- **`limine`:** Zaženite `limine-scan`, da dodate Windows v meni. Takoj ko se Limine zažene, pritisnite katero koli tipko, da odprete meni.
 
-## Bitlocker
+## BitLocker
 
-Pomembno je vedeti, da ta način namestitve ni združljiv z Bitlocker, saj ta šifrira celoten pogon, ne le particije. Če naletite na napako, ki navaja, da je Bitlocker omogočen, zaženite Windows, pojdite v **Nastavitve -> Zasebnost in varnost -> Šifriranje naprave** in izklopite Bitlocker. Dešifriranje pogona lahko traja nekaj časa.
+Namestitveni program se ustavi, če disk še vedno uporablja BitLocker. V sistemu Windows izklopite BitLocker za vsak pogon na tem disku v **Nadzorna plošča > BitLocker Drive Encryption** ali izklopite **Nastavitve > Zasebnost in varnost > Šifriranje naprave**. Počakajte, da se dešifriranje konča, preden skrčite nosilec. Začasna zaustavitev BitLockerja ne zadostuje.
 
  ![dual-boot-7](images/dual-boot-7.webp)
+
+Če BitLocker pozneje znova vklopite, ga [začasno zaustavite](48-security.md#windows-and-bitlocker), preden nastavite Secure Boot.
+
+## Ponovna namestitev sistema Windows
+
+Če je bil ta računalnik dobavljen s sistemom Windows, je njegov ključ izdelka shranjen v vdelani programski opremi. Zaženite `omarchy windows key`, da ga izpišete, da boste lahko Windows znova aktivirali, če ga boste kdaj znova namestili na ta računalnik.
