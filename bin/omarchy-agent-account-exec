@@ -37,15 +37,35 @@ dispatchers="$HOME/.local/state/omarchy/agent-accounts/bin"
 cli_path=""
 IFS=: read -r -a dirs <<<"$PATH"
 for dir in "${dirs[@]}"; do
-  [[ $dir == "$dispatchers" ]] || cli_path+="${cli_path:+:}$dir"
+  [[ ${dir%/} == */omarchy/agent-accounts/bin ]] || cli_path+="${cli_path:+:}$dir"
 done
-if ! read -r agent_binary < <(type -aP "$provider" | grep -vF /omarchy/agent-accounts/bin/); then
+
+# Check native mise shims before restoring dispatch: an inactive tool can fall
+# back to our dispatcher instead of the package further along PATH.
+mise_binary=$(PATH=$cli_path type -P mise) || true
+agent_binary=""
+first_shim=""
+while IFS= read -r candidate; do
+  if [[ -n $mise_binary && $candidate -ef $mise_binary ]]; then
+    first_shim=${first_shim:-$candidate}
+    PATH=$cli_path MISE_OFFLINE=1 mise which "$provider" >/dev/null 2>&1 || continue
+  fi
+  agent_binary=$candidate
+  break
+done < <(PATH=$cli_path type -aP "$provider" || true)
+
+if [[ -n $agent_binary ]]; then
+  # The agent's own subprocesses dispatch too, so another provider they start
+  # runs as its selected account.
+  export PATH="$dispatchers:$cli_path"
+  exec "$agent_binary" "$@"
+elif [[ -n $first_shim ]]; then
+  # Only an inactive mise shim remains: keep the dispatcher for project-local
+  # tools and let mise report the unset version without recursing through dispatch.
+  export PATH="$cli_path"
+  exec "$first_shim" "$@"
+else
   rm -f "$dispatchers/$provider"
   echo "$provider: command not found" >&2
   exit 127
 fi
-
-# The agent's own subprocesses dispatch too, so another provider they start
-# runs as its selected account.
-export PATH="$dispatchers:$cli_path"
-exec "$agent_binary" "$@"
