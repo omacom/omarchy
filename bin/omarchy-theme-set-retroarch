@@ -11,16 +11,23 @@ the sun kept below the box art RGUI shows top-right in a playlist. RetroArch
 reads the preset when it starts, so a theme switch shows on its next launch.
 """
 
-import math
 import os
+import sys
+
+HOME = os.path.expanduser("~")
+
+# Only for a machine with RetroArch set up. Checked before the imports below,
+# which are most of what this costs every other machine on a theme switch.
+if not os.path.isdir(f"{HOME}/.config/retroarch"):
+  sys.exit(0)
+
+import math
 import random
 import re
 import struct
 import subprocess
-import sys
 import zlib
 
-HOME = os.path.expanduser("~")
 OUT = f"{HOME}/.config/retroarch/omarchy"
 H = 240
 # RGUI wants one wallpaper per menu aspect ratio, at exactly its framebuffer size.
@@ -31,10 +38,6 @@ SIZES = {
   "rgui_wallpaper_21_9": 560,
 }
 BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
-
-# Only for a machine with RetroArch set up.
-if not os.path.isdir(f"{HOME}/.config/retroarch"):
-  sys.exit(0)
 
 
 
