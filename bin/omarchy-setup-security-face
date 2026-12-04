@@ -69,7 +69,7 @@ if ! facelock is-enrolled --quiet; then
 fi
 
 # Use the camera saved by the wizard, including on subsequent boots.
-assets=$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../default/camera
+assets="$OMARCHY_PATH/default/camera"
 sudo install -m 0644 "$assets/facelock-wait.py" /etc/facelock/omarchy-wait-camera.py
 sudo install -m 0644 "$assets/omarchy-facelock-camera.service" /etc/systemd/system/omarchy-facelock-camera.service
 sudo systemctl daemon-reload
