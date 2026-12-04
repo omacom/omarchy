@@ -11,7 +11,8 @@ The files are exactly what the installer's own wizard writes, so the easiest way
 | File | Required | Purpose |
 |------|----------|---------|
 | `user_configuration.json` | Yes | Disk, hostname, timezone, keyboard |
-| `user_credentials.json` | Yes | Username and password hash, and the LUKS passphrase |
+| `user_credentials.json` | Yes, unless using `defer-provisioning` | Username and password hash, and the LUKS passphrase |
+| `defer-provisioning` | Alternative to credentials | Empty file that defers user setup to first boot |
 | `authorized_keys` | No | SSH public keys, one per line |
 | `tailscale_authkey` | No | Tailscale auth key for joining your tailnet on first boot |
 
@@ -29,11 +30,16 @@ When `tailscale_authkey` is present, the machine joins your tailnet on first boo
 
 ## Building the cidata drive
 
-Any filesystem with the right label works. A tiny ISO is the easy way:
+Any filesystem with the right label works. A tiny ISO is the easy way. Before running these commands, put `user_configuration.json` and at least one of `user_credentials.json` and `defer-provisioning` in your working directory. Start in a directory without an existing `cidata/` so the new image contains only the files you select.
 
 ```bash
 mkdir cidata
-cp user_configuration.json user_credentials.json authorized_keys cidata/
+cp user_configuration.json cidata/
+for file in user_credentials.json defer-provisioning authorized_keys tailscale_authkey; do
+  if [[ -f $file ]]; then
+    cp "$file" cidata/
+  fi
+done
 genisoimage -output cidata.iso -volid cidata -joliet -rock cidata/
 ```
 
