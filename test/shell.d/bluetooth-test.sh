@@ -748,7 +748,7 @@ sed -e 's|^import Quickshell.Bluetooth$|import Quickshell.Bluetooth\nimport "../
   -e 's/\bBluetooth\.\(defaultAdapter\|devices\)/BluetoothMock.\1/g' \
   "$ROOT/shell/plugins/panels/bluetooth/Panel.qml" >"$stage/bluetooth/Panel.qml"
 
-# Only the soft block is faked: off sets it, on lifts it, is-blocked reads it.
+# Simulate the rfkill state and BlueZ service ownership without requiring a radio.
 cat >"$stage/bin/omarchy-bluetooth-power" <<'SH'
 #!/bin/bash
 printf '%s %s\n' "${0##*/}" "$1" >>"$BT_TEST_DIR/log"
@@ -765,6 +765,8 @@ case $1 in
     echo "idx 9 type 2 op 1 soft 1 hard 0" >>"$BT_TEST_DIR/rfkill-events"
     ;;
   delay-query) touch "$BT_TEST_DIR/delay-query" ;;
+  stop-bluez) echo 'The name org.bluez does not have an owner' >>"$BT_TEST_DIR/bluez-events" ;;
+  start-bluez) echo 'The name org.bluez is owned by :1.1' >>"$BT_TEST_DIR/bluez-events" ;;
   is-blocked)
     state=$(<"$BT_TEST_DIR/rfkill")
     if [[ -f $BT_TEST_DIR/delay-query ]]; then
@@ -781,9 +783,15 @@ cat >"$stage/bin/rfkill" <<'SH'
 #!/bin/bash
 [[ $1 == event ]] && exec tail -n0 -F "$BT_TEST_DIR/rfkill-events" 2>/dev/null
 SH
-chmod +x "$stage/bin/omarchy-bluetooth-power" "$stage/bin/rfkill"
+cat >"$stage/bin/gdbus" <<'SH'
+#!/bin/bash
+echo 'The name org.bluez is owned by :1.1'
+exec tail -n0 -F "$BT_TEST_DIR/bluez-events" 2>/dev/null
+SH
+chmod +x "$stage/bin/omarchy-bluetooth-power" "$stage/bin/rfkill" "$stage/bin/gdbus"
 ln -s omarchy-bluetooth-power "$stage/bin/omarchy-bluetooth"
 : >"$stage/rfkill-events"
+: >"$stage/bluez-events"
 echo unblocked >"$stage/rfkill"
 
 output=$(HOME="$stage/home" OMARCHY_PATH="$ROOT" PATH="$stage/bin:$PATH" BT_TEST_DIR="$stage" \
@@ -794,4 +802,4 @@ if rg -q 'RESULT fail|ReferenceError|TypeError|Error:|Unable to assign|Binding l
 fi
 grep -qx "omarchy-bluetooth on" "$stage/log" || fail "the panel switch turns a blocked radio back on"
 grep -qx query-delayed "$stage/log" || fail "the runtime test overlaps an in-flight rfkill query"
-pass "bluetooth keeps the widget through turn-off, turn-on, no hardware, a blocked startup and an unplugged radio in QML"
+pass "bluetooth widget handles power, missing hardware, blocked startup, BlueZ stop/start, and unplug in QML"

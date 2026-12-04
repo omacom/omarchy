@@ -129,6 +129,17 @@ ShellRoot {
 
   function startupChecks() {
     check(panel.visible && panel.heroStatusText === "Turned Off", "radio already blocked at startup shows the off widget")
+    test.runCli("stop-bluez", function() { test.after(test.stoppedServiceChecks) })
+  }
+
+  function stoppedServiceChecks() {
+    check(!panel.visible, "a stopped BlueZ service hides the widget even when rfkill is blocked")
+    panel.toggleBluetooth()
+    test.runCli("start-bluez", function() { test.after(test.restartedServiceChecks) })
+  }
+
+  function restartedServiceChecks() {
+    check(panel.visible && panel.heroStatusText === "Turned Off", "restarting BlueZ reveals the still-blocked radio")
     // A dongle unplugged while off: its rfkill switch goes with it, and the
     // adapter was already gone, so only the switch event says so.
     test.runCli("unplug", function() { test.after(test.unplugChecks) })

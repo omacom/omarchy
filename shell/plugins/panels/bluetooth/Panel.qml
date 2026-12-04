@@ -39,6 +39,8 @@ Panel {
   // its last value until rfkill has answered, so the widget does not blink off
   // the bar in between, whoever set the block.
   property bool radioPresent: false
+  property bool radioSoftBlocked: false
+  property bool bluezAvailable: false
   readonly property bool radioEnabled: adapter !== null && adapter.enabled
 
   // True while this instance owes BlueZ a StopDiscovery: set when it starts
@@ -671,7 +673,8 @@ Panel {
         again = false
         running = true
       } else {
-        root.radioPresent = root.adapter !== null || exitCode === 0
+        root.radioSoftBlocked = exitCode === 0
+        root.updateRadioPresence()
       }
     }
   }
@@ -679,6 +682,29 @@ Panel {
   function requeryBlocked() {
     if (blockedQuery.running) blockedQuery.again = true
     else blockedQuery.running = true
+  }
+
+  function updateRadioPresence() {
+    radioPresent = adapter !== null || (radioSoftBlocked && bluezAvailable)
+  }
+
+  // BlueZ can stop or restart without an adapter change when the radio is blocked.
+  Process {
+    running: root.adapter === null && root.radioSoftBlocked
+    command: ["env", "LC_ALL=C", "gdbus", "monitor", "--system", "--dest", "org.bluez"]
+    stdout: SplitParser {
+      onRead: function(line) {
+        if (line.startsWith("The name org.bluez is owned by ")) {
+          if (!root.bluezAvailable) {
+            root.bluezAvailable = true
+            root.requeryBlocked()
+          }
+        } else if (line === "The name org.bluez does not have an owner") {
+          root.bluezAvailable = false
+          root.updateRadioPresence()
+        }
+      }
+    }
   }
 
   // A removable radio unplugged while off takes its rfkill switch with it but
@@ -701,13 +727,18 @@ Panel {
   // Through requeryBlocked, so an adapter leaving while an earlier answer is
   // still on its way asks again instead of settling for that stale answer.
   onAdapterChanged: {
-    if (adapter !== null) radioPresent = true
-    else requeryBlocked()
+    if (adapter !== null) {
+      bluezAvailable = true
+      radioPresent = true
+    } else {
+      requeryBlocked()
+    }
   }
 
   // A radio already blocked when the shell starts never fires the change above.
   Component.onCompleted: {
-    radioPresent = adapter !== null
+    bluezAvailable = adapter !== null
+    radioPresent = bluezAvailable
     if (adapter === null) blockedQuery.running = true
   }
 
