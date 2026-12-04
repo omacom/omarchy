@@ -58,7 +58,7 @@ if [[ -f $config ]] && awk '
     if ($0 ~ /^0=Henkan$/) has_henkan = 1
     else has_other_activate = 1
   }
-  section == "alt" && /=Shift_L([[:space:]]|$)/ { has_alt_shift = 1 }
+  section == "alt" && /^[[:space:]]*[0-9]+=Shift_L([[:space:]]|$)/ { has_alt_shift = 1 }
   END { exit !(has_alt_shift && has_henkan && !has_other_activate) }
 ' "$config"; then
   sed -i --follow-symlinks '/^\[Hotkey\/ActivateKeys\]$/,/^$/ s/^0=Henkan$/0=Henkan\n1=Shift_L/' "$config"
