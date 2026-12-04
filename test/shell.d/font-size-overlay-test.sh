@@ -254,6 +254,30 @@ grep -qx 'font=Iosevka Term' "$stockfoot/.config/foot/foot.ini" ||
   fail "a shared Foot family with no size stays in the shared file" "$(grep '^font=' "$stockfoot/.config/foot/foot.ini")"
 pass "a stock Foot overlay takes the shared family"
 
+# font.size = 11 is a size the user chose, the same as size under [font].
+dotted="$tmpdir/dotted-alacritty"
+mkdir -p "$dotted/.config/alacritty"
+printf 'font.size = 11\n' >"$dotted/.config/alacritty/local.toml"
+printf '[general]\nimport = []\n\n[font]\nsize = 14\n' >"$dotted/.config/alacritty/alacritty.toml"
+[[ $(run_size "$dotted" "$dotted/.config" --read alacritty) == 11 ]] ||
+  fail "--read alacritty reports a dotted font.size from the overlay" "$(run_size "$dotted" "$dotted/.config" --read alacritty)"
+run_migration "$dotted" "$dotted/.config"
+grep -qx 'font.size = 11' "$dotted/.config/alacritty/local.toml" ||
+  fail "migration keeps a dotted Alacritty font.size" "$(cat "$dotted/.config/alacritty/local.toml")"
+pass "a dotted Alacritty font.size counts as the overlay's own size"
+
+# A shared Foot family with no size and no overlay: the include must not name
+# a missing file, which Foot refuses to start with.
+nofootlocal="$tmpdir/no-foot-local"
+mkdir -p "$nofootlocal/.config/foot"
+printf '[main]\nfont=Iosevka Term\n' >"$nofootlocal/.config/foot/foot.ini"
+run_migration "$nofootlocal" "$nofootlocal/.config"
+grep -Fq 'foot/local.ini' "$nofootlocal/.config/foot/foot.ini" ||
+  fail "migration adds the Foot overlay include" "$(cat "$nofootlocal/.config/foot/foot.ini")"
+grep -qx 'font=Iosevka Term' "$nofootlocal/.config/foot/local.ini" ||
+  fail "the Foot overlay the include names exists with the shared family" "$(cat "$nofootlocal/.config/foot/local.ini" 2>&1)"
+pass "the Foot include never names a missing overlay"
+
 # --- Trailing whitespace, inline comment, and a non-number ---
 ws="$tmpdir/ws-home"
 mkdir -p "$ws/.config/ghostty"
