@@ -883,10 +883,11 @@ Item {
     root.rebuildDisplay()
   }
 
-  function setActiveMenu(id, pushHistory, fromPointer) {
+  function setActiveMenu(id, openerId, fromPointer) {
     panel.freezeCardTop()
     if (!root.item(id)) id = "root"
-    if (pushHistory && id !== root.activeMenu) root.navStack = root.navStack.concat([root.activeMenu])
+    if (openerId && id !== root.activeMenu)
+      root.navStack = root.navStack.concat([{ menuId: root.activeMenu, rowId: openerId }])
     root.activeMenu = id
     root.filterText = ""
     root.selectedIndex = 0
@@ -904,24 +905,27 @@ Item {
   function goBack() {
     if (root.activeMenu === "root") return false
 
-    var left = root.activeMenu
+    var parentMenu
+    var openerId = root.activeMenu
     if (root.navStack.length > 0) {
       var previous = root.navStack[root.navStack.length - 1]
       root.navStack = root.navStack.slice(0, root.navStack.length - 1)
-      root.setActiveMenu(previous, false)
+      parentMenu = previous.menuId
+      openerId = previous.rowId
     } else {
-      var active = root.item(left)
-      root.setActiveMenu((active && active.parent) ? active.parent : "root", false)
+      var active = root.item(openerId)
+      parentMenu = active && active.parent ? active.parent : "root"
     }
-    root.focusRow(left)
+    root.setActiveMenu(parentMenu)
+    root.focusRow(openerId)
     return true
   }
 
   // Going back lands the cursor on the row that opened the submenu just left,
   // so Back undoes Enter instead of dropping the cursor at the top.
-  function focusRow(menuId) {
+  function focusRow(rowId) {
     for (var i = 0; i < displayModel.count; i++) {
-      if (displayModel.get(i).target !== menuId) continue
+      if (displayModel.get(i).itemId !== rowId) continue
       if (root.rowSelectable(i)) root.selectedIndex = i
       return
     }
@@ -968,7 +972,7 @@ Item {
 
     var row = displayModel.get(index)
     if (row.kind === "menu" || row.kind === "link") {
-      root.setActiveMenu(row.target || row.itemId, true, fromPointer)
+      root.setActiveMenu(row.target || row.itemId, row.itemId, fromPointer)
     } else if (row.kind === "app") {
       var appId = row.appId
       var label = row.label
