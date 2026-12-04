@@ -213,15 +213,18 @@ Item {
   }
 
   // The flag is written before the end time and removed after it, so the
-  // directory watch never reads an end time without Stay Awake on.
+  // directory watch never reads an end time without Stay Awake on. Every
+  // writer holds the lock omarchy-toggle-idle takes, so a timer ending Stay
+  // Awake can't land in the middle of a new choice.
   function persistStayAwake(value, until) {
     var end = value ? IdleModel.parseStayAwakeUntil(until) : 0
     var dir = "\"$HOME/.local/state/omarchy/indicators\""
     var command = "systemctl --user stop " + root.stayAwakeTimerUnit + ".timer >/dev/null 2>&1; "
+      + "mkdir -p " + dir + " && exec 9>" + dir + "/.stay-awake.lock && flock 9 && "
     if (!value) {
       command += "rm -f " + dir + "/stay-awake-until " + dir + "/stay-awake"
     } else if (end > 0) {
-      command += "mkdir -p " + dir + " && touch " + dir + "/stay-awake && echo " + end + " > " + dir + "/stay-awake-until"
+      command += "touch " + dir + "/stay-awake && echo " + end + " > " + dir + "/stay-awake-until"
         // This shell's OMARCHY_PATH, which a login shell would reset, so the
         // timer's IPC call reaches this shell.
         + " && systemd-run --user --quiet --collect --unit=" + root.stayAwakeTimerUnit
@@ -229,7 +232,7 @@ Item {
         + " --setenv=OMARCHY_PATH=" + Util.shellQuote(Quickshell.env("OMARCHY_PATH"))
         + " omarchy-shell -q idle expireStayAwake " + end
     } else {
-      command += "mkdir -p " + dir + " && touch " + dir + "/stay-awake && rm -f " + dir + "/stay-awake-until"
+      command += "touch " + dir + "/stay-awake && rm -f " + dir + "/stay-awake-until"
     }
 
     if (stayAwakeStateWriter.running) {
@@ -294,7 +297,8 @@ Item {
 
     logEvent("stay-awake", "end time " + end + " reached")
     stayAwakeExpirer.command = ["bash", "-c",
-      "dir=\"$HOME/.local/state/omarchy/indicators\"; [[ $(cat \"$dir/stay-awake-until\" 2>/dev/null) == " + end + " ]] && rm -f \"$dir/stay-awake-until\" \"$dir/stay-awake\"; true"]
+      "dir=\"$HOME/.local/state/omarchy/indicators\"; mkdir -p \"$dir\" && exec 9>\"$dir/.stay-awake.lock\" && flock 9"
+        + " && [[ $(cat \"$dir/stay-awake-until\" 2>/dev/null) == " + end + " ]] && rm -f \"$dir/stay-awake-until\" \"$dir/stay-awake\"; true"]
     stayAwakeExpirer.running = true
     return "pending"
   }
