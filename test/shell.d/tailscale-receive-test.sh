@@ -170,7 +170,7 @@ chmod +x "$WORKDIR/bin/wl-copy"
 export CLIPBOARD_MIME="$WORKDIR/clipboard-mime" CLIPBOARD_BYTES="$WORKDIR/clipboard-bytes"
 
 assert_clipboard_delivery() {
-  local name=$1 mime=$2 expected="$WORKDIR/expected" i
+  local name=$1 mime=$2 description=$3 expected="$WORKDIR/expected" i image=""
   local -a args action
   cat >"$expected"
   cp -- "$expected" "$WORKDIR/outbox/$name"
@@ -182,18 +182,25 @@ assert_clipboard_delivery() {
 
   notification_files=("$WORKDIR/notifications/"*)
   mapfile -d '' -t args <"${notification_files[0]}"
-  [[ ${args[11]} == "Clipboard item received" && ${args[12]} == "" ]] ||
-    fail "clipboard notifications do not show the contents"
+  [[ ${args[11]} == "Clipboard item received" && ${args[12]} == "$description" ]] ||
+    fail "clipboard notifications show the expected description" "${args[12]}"
 
   for ((i = 15; i < 15 + 3 * ${args[14]}; i += 3)); do
-    if [[ ${args[i]} == "omarchy-actions" ]]; then
-      mapfile -d '' -t action < <(jq -je '
-        .[0] | select(.label == "Put on clipboard") | .argv[] + "\u0000"
-      ' <<<"${args[i + 2]}")
-      break
-    fi
+    case ${args[i]} in
+      image-path) image=${args[i + 2]} ;;
+      omarchy-actions)
+        mapfile -d '' -t action < <(jq -je '
+          .[0] | select(.label == "Put on clipboard") | .argv[] + "\u0000"
+        ' <<<"${args[i + 2]}")
+        ;;
+    esac
   done
   (( ${#action[@]} > 0 )) || fail "clipboard notification has a Put on clipboard action"
+
+  if [[ $mime == image/* ]]; then
+    [[ $image == "${action[-1]}" ]] && cmp -s -- "$expected" "$image" ||
+      fail "clipboard notification previews the received image"
+  fi
 
   PATH="$WORKDIR/bin:$PATH" "${action[@]}"
   [[ $(<"$CLIPBOARD_MIME") == $'--type\n'"$mime" ]] ||
@@ -203,10 +210,12 @@ assert_clipboard_delivery() {
     fail "clipboard action removes the temporary payload"
 }
 
-printf 'First line\n--exec a literal line\n\n' |
-  assert_clipboard_delivery 'omarchy-clipboard-01234567-89ab-cdef-0123-456789abcdef.txt' 'text/plain;charset=utf-8'
+printf '%s' '--exec' |
+  assert_clipboard_delivery 'omarchy-clipboard-01234567-89ab-cdef-0123-456789abcdef.txt' 'text/plain;charset=utf-8' $'\u200b--exec'
+printf 'First line\nSecond line\n\n' |
+  assert_clipboard_delivery 'omarchy-clipboard-01234567-89ab-cdef-0123-456789abcdef.txt' 'text/plain;charset=utf-8' $'First line\nSecond line'
 printf '\211PNG\r\n\032\n\000\377' |
-  assert_clipboard_delivery 'omarchy-clipboard-01234567-89ab-cdef-0123-456789abcdef (1).png' image/png
+  assert_clipboard_delivery 'omarchy-clipboard-01234567-89ab-cdef-0123-456789abcdef (1).png' image/png Image
 pass "clipboard deliveries preserve text and image payloads until the notification action runs"
 
 # Exercise the sender and receiver together. A long selection is larger than
@@ -226,5 +235,8 @@ sent_files=("$WORKDIR/outbox/"*)
   fail "clipboard sender marks the transfer as clipboard text"
 cmp -s -- "$long_text" "${sent_files[0]}" || fail "sender preserves all selected text"
 receive 1 env XDG_RUNTIME_DIR="$WORKDIR/runtime"
+notification_files=("$WORKDIR/notifications/"*)
+mapfile -d '' -t args <"${notification_files[0]}"
+[[ ${args[12]} == "$(printf '%0500d' 0)…" ]] || fail "clipboard notification bounds long text"
 [[ ! -e $downloads/${sent_files[0]##*/} ]] || fail "receiver recognizes the sender's clipboard filename"
 pass "clipboard sender transfers the full text to the selected device"

@@ -81,21 +81,40 @@ announce() {
 # The sender reserves a UUID-based filename for clipboard transfers. The
 # suffix selects a fixed MIME type, and Taildrop may add a collision suffix.
 deliver_clipboard() {
-  local staged="$1" ext="$2" mime inbox payload
-  if [[ $ext == "txt" ]]; then
-    mime="text/plain;charset=utf-8"
-  else
-    mime="image/$ext"
-  fi
+  local staged="$1" ext="$2" mime inbox payload description
+  local -a image_args=()
 
-  # Keep the payload private and available until the action runs or the
-  # runtime directory is cleared. Never include clipboard contents in D-Bus.
+  # Keep the full payload available until the action runs or the runtime
+  # directory is cleared. The notification only needs a short preview.
   inbox="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-taildrop-clipboard"
   (umask 077; mkdir -p -- "$inbox") || return 1
-  payload=$(mktemp --tmpdir="$inbox") || return 1
-  if ! cat -- "$staged" >"$payload" ||
-     ! omarchy-notification-send --app-name Taildrop -g 󰒊 -u critical --sticky --transient \
-       "$(omarchy-i18n clipboard.received)" "" \
+  payload=$(mktemp --tmpdir="$inbox" --suffix=".$ext") || return 1
+  if ! cat -- "$staged" >"$payload"; then
+    rm -f -- "$payload"
+    return 1
+  fi
+
+  if [[ $ext == "txt" ]]; then
+    mime="text/plain;charset=utf-8"
+    description=$(python3 -c '
+import sys
+
+with open(sys.argv[1], encoding="utf-8", errors="replace") as payload:
+  text = payload.read(501)
+preview = text[:500].replace("\0", "�")
+# Keep a leading notification flag in the positional description.
+if preview.startswith("-"):
+  preview = "\u200b" + preview
+print(preview + ("…" if len(text) > 500 else ""), end="")
+' "$payload")
+  else
+    mime="image/$ext"
+    description=$(omarchy-i18n clipboard.receivedImage)
+    image_args=(--image "$payload")
+  fi
+
+  if ! omarchy-notification-send --app-name Taildrop -g 󰒊 -u critical --sticky --transient \
+       "${image_args[@]}" "$(omarchy-i18n clipboard.received)" "$description" \
        --action "$(omarchy-i18n clipboard.putOnClipboard)" bash -c \
        'wl-copy --type "$1" <"$2" && rm -f -- "$2"' clipboard --with "$mime" "$payload"; then
     rm -f -- "$payload"

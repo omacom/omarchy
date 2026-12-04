@@ -115,6 +115,7 @@
   "clipboard.noTaildropDevices": "No devices are available for Taildrop",
   "clipboard.putOnClipboard": "Put on clipboard",
   "clipboard.received": "Clipboard item received",
+  "clipboard.receivedImage": "Image",
   "clipboard.sendFailed": "Could not send clipboard item",
   "clipboard.sendToDevice": "Send clipboard item to…",
   "clipboard.sent": "Clipboard item sent",
