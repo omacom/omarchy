@@ -673,6 +673,12 @@
   "setup.security.passwordless-login": {
     "label": "Passwordless Login"
   },
+  "setup.security.malware-scanner-install": {
+    "label": "Install Malware Scanner"
+  },
+  "setup.security.malware-scanner": {
+    "label": "Malware Scanner"
+  },
   "setup.git": {
     "label": "Git"
   },
