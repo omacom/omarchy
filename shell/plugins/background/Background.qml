@@ -622,7 +622,7 @@ Item {
         }
       }
 
-      DesktopClicks { service: root }
+      DesktopClicks { service: root; outputName: modelData.name }
     }
   }
 
@@ -644,15 +644,30 @@ Item {
       WlrLayershell.layer: WlrLayer.Bottom
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-      DesktopClicks { service: root }
+      DesktopClicks { service: root; outputName: modelData.name }
     }
   }
 
   // Inline components do not see this file's ids, so each one is handed the service.
   component DesktopClicks: MouseArea {
     required property var service
+    required property string outputName
     anchors.fill: parent
     acceptedButtons: Qt.LeftButton | Qt.RightButton
+
+    // The icons surface only takes pointer input over its tiles. Drops on the
+    // empty wallpaper arrive here, including when a video owns the background.
+    DropArea {
+      id: wallpaperDrop
+      anchors.fill: parent
+      keys: ["text/uri-list"]
+      readonly property var icons: service.shell && typeof service.shell.firstPartyServiceFor === "function"
+          ? service.shell.firstPartyServiceFor("omarchy.desktop-icons") : null
+      enabled: !!icons && typeof icons.acceptDesktopDrop === "function" && icons.outputs.some(screen => screen.name === outputName)
+      onEntered: drag => icons.acceptDesktopDrop(drag)
+      onDropped: drop => icons.desktopDrop(outputName, "", wallpaperDrop.mapToGlobal(drop.x, drop.y), drop)
+    }
+
     onDoubleClicked: function(mouse) {
       if (mouse.button === Qt.RightButton) service.openThemeSwitcher()
       else service.openSelector()

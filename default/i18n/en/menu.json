@@ -88,6 +88,36 @@
   "appearance.background": {
     "label": "Background"
   },
+  "appearance.desktop": {
+    "label": "Desktop"
+  },
+  "appearance.desktop.enabled": {
+    "label": "Show in Floating"
+  },
+  "appearance.desktop.size": {
+    "label": "Icon Size"
+  },
+  "appearance.desktop.size.small": {
+    "label": "Small"
+  },
+  "appearance.desktop.size.medium": {
+    "label": "Medium"
+  },
+  "appearance.desktop.size.large": {
+    "label": "Large"
+  },
+  "appearance.desktop.spacing": {
+    "label": "Icon Spacing"
+  },
+  "appearance.desktop.spacing.compact": {
+    "label": "Compact"
+  },
+  "appearance.desktop.spacing.normal": {
+    "label": "Normal"
+  },
+  "appearance.desktop.spacing.wide": {
+    "label": "Wide"
+  },
   "appearance.font": {
     "label": "Font"
   },

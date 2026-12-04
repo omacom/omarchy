@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.desktop-icons",
+  "name": "Desktop Icons",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Files and application shortcuts on floating workspaces",
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "DesktopIcons.qml"
+  }
+}

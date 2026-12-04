@@ -84,6 +84,19 @@ local function floating_workspace(id)
   return default_mode == "floating"
 end
 
+-- The desktop shell follows the mode that actually arranged the windows,
+-- including settings made in personal Lua and modes that could not be saved.
+function M.floating_monitors()
+  local names = {}
+  for _, monitor in ipairs(hl.get_monitors()) do
+    local workspace = monitor.active_workspace
+    if not monitor.is_mirror and not monitor.active_special_workspace and workspace and floating_workspace(workspace.id) then
+      names[#names + 1] = monitor.name
+    end
+  end
+  return names
+end
+
 local function anything_floats()
   if default_mode == "floating" then
     return true
@@ -421,6 +434,7 @@ function o.workspace_mode(spec)
     if anything_floats() then
       set_up_floating()
     end
+    hl.dispatch(hl.dsp.event("omarchy-workspace-mode"))
     return
   end
 
@@ -440,6 +454,7 @@ function o.workspace_mode(spec)
 
   arrange(hl.get_workspace_windows(workspace))
   sync_open_rules()
+  hl.dispatch(hl.dsp.event("omarchy-workspace-mode"))
 end
 
 local function theme_colors()

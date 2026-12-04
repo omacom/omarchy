@@ -495,6 +495,8 @@ var GUARD_READERS = [
   "omarchy-default-terminal",
   "omarchy-default-dictation",
   "omarchy-dns",
+  "omarchy-desktop-icons size",
+  "omarchy-desktop-icons spacing",
   "omarchy-dock background",
   "omarchy-dock position",
   "omarchy-dock visibility",

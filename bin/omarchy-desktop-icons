@@ -1,0 +1,57 @@
+#!/bin/bash
+
+# omarchy:summary=Configure icons on floating workspaces
+# omarchy:subcommand=visibility [floating|off|toggle] — Show icons on floating workspaces or turn them off
+# omarchy:subcommand=size [32|40|56] — Set the icon size in logical pixels
+# omarchy:subcommand=spacing [4|8|16] — Set the space between desktop items in logical pixels
+# omarchy:subcommand=pin <desktop-id> — Add an installed application to the desktop
+# omarchy:examples=omarchy desktop icons visibility floating | omarchy desktop icons pin omacalc
+
+set -euo pipefail
+
+source omarchy-shell-config
+
+plugin="omarchy.desktop-icons"
+usage="Usage: omarchy desktop icons <visibility [floating|off|toggle] | size [32|40|56] | spacing [4|8|16] | pin <desktop-id>>"
+(( $# <= 2 )) || fail "$usage"
+case "${1:-}" in
+  visibility)
+    current=$(jq -r 'if (.disabledPlugins // [] | index("omarchy.desktop-icons")) == null then "floating" else "off" end' "$(source_file)")
+    case "${2-}" in
+      "") echo "$current" ;;
+      floating) omarchy-plugin-enable "$plugin" ;;
+      off) omarchy-plugin-disable "$plugin" ;;
+      toggle)
+        if [[ $current == "floating" ]]; then
+          omarchy-plugin-disable "$plugin"
+        else
+          omarchy-plugin-enable "$plugin"
+        fi
+        ;;
+      *) fail "$usage" ;;
+    esac
+    ;;
+  size|spacing)
+    if [[ $1 == "size" ]]; then
+      key=iconSize
+      default=40
+      choices='^(32|40|56)$'
+    else
+      key=spacing
+      default=8
+      choices='^(4|8|16)$'
+    fi
+    if (( $# == 1 )); then
+      jq -r --arg key "$key" --argjson fallback "$default" '.desktopIcons[$key] // $fallback' "$(source_file)"
+    else
+      [[ $2 =~ $choices ]] || fail "$usage"
+      commit "$NORMALIZE | .desktopIcons[\$key] = \$value" --arg key "$key" --argjson value "$2"
+    fi
+    ;;
+  pin)
+    (( $# == 2 )) || fail "$usage"
+    exec python3 "$OMARCHY_PATH/shell/plugins/desktop-icons/files.py" pin "$2"
+    ;;
+  --help|-h) echo "$usage" ;;
+  *) fail "$usage" ;;
+esac

@@ -943,6 +943,15 @@ PanelWindow {
       }
 
       PopupMenuRow {
+        visible: menu.hasEntry && !!window.dock.shell && !!window.dock.shell.pluginRegistry && window.dock.shell.pluginRegistry.isEnabled("omarchy.desktop-icons")
+        text: Commons.I18n.t("desktopIcons.pin")
+        onTriggered: {
+          Util.execArgv(["omarchy-desktop-icons", "pin", window.dock.entryFor(menu.item).id])
+          window.closeMenu()
+        }
+      }
+
+      PopupMenuRow {
         visible: menu.hasEntry
         text: menu.item && menu.item.pinned ? Commons.I18n.t("dock.removeFromDock") : Commons.I18n.t("dock.keepInDock")
         onTriggered: {

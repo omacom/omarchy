@@ -235,7 +235,7 @@ hl = {
     return {}
   end,
   dispatch = function() end,
-  dsp = { window = { float = function(spec) return spec end, tag = function(spec) return spec end } },
+  dsp = { event = function(data) return data end, window = { float = function(spec) return spec end, tag = function(spec) return spec end } },
   on = function() end,
   get_active_workspace = function() return { id = 3 } end,
   get_config = function() end,
@@ -333,6 +333,7 @@ hl = {
     return found
   end,
   dispatch = function(action)
+    if action.kind == "event" then return end
     local target = action.window
 
     if action.kind == "place" then
@@ -362,6 +363,7 @@ hl = {
     end
   end,
   dsp = {
+    event = function() return { kind = "event" } end,
     window = {
       float = function(spec) return spec end,
       tag = function(spec) return spec end,
