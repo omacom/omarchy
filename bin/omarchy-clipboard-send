@@ -22,7 +22,7 @@ case "${1:-}" in
   image)
     case "${2:-}" in
       image/png | image/jpeg | image/webp | image/gif | image/bmp | image/tiff) ext=${2#image/} ;;
-      *) exit 1 ;;
+      *) fail "$(omarchy-i18n clipboard.unsupportedImage)" ;;
     esac
     cat -- "${3:-}" >"$payload" || fail
     ;;
@@ -38,7 +38,11 @@ devices=()
 addresses=()
 while IFS=$'\t' read -r address name status; do
   [[ -n $name ]] || continue
-  devices+=("$name (${address})")
+  label="$name ($address)"
+  if [[ $status == "offline" || $status == "offline;"* ]]; then
+    label+=" · $(omarchy-i18n clipboard.deviceOffline)"
+  fi
+  devices+=("$label")
   addresses+=("$address")
 done <<<"$targets"
 
@@ -46,7 +50,14 @@ if ((${#devices[@]} == 0)); then
   fail "$(omarchy-i18n clipboard.noTaildropDevices)"
 fi
 
-selection=$(omarchy-menu-select "$(omarchy-i18n clipboard.sendToDevice)" "${devices[@]}") || exit 0
+chooser_status=0
+selection=$(omarchy-menu-select "$(omarchy-i18n clipboard.sendToDevice)" "${devices[@]}") || chooser_status=$?
+if ((chooser_status > 1)); then
+  fail "$(omarchy-i18n clipboard.deviceChooserFailed)"
+elif ((chooser_status == 1)); then
+  exit 0
+fi
+
 for i in "${!devices[@]}"; do
   if [[ $selection == "${devices[i]}" ]]; then
     target=${addresses[i]}
@@ -59,3 +70,5 @@ for i in "${!devices[@]}"; do
     fi
   fi
 done
+
+fail "$(omarchy-i18n clipboard.deviceChooserFailed)"
