@@ -266,6 +266,20 @@ grep -qx 'font.size = 11' "$dotted/.config/alacritty/local.toml" ||
   fail "migration keeps a dotted Alacritty font.size" "$(cat "$dotted/.config/alacritty/local.toml")"
 pass "a dotted Alacritty font.size counts as the overlay's own size"
 
+# A dotted font.size in the shared file is the size to move, and must not stay
+# behind once the overlay holds it.
+dotshared="$tmpdir/dotted-shared-alacritty"
+mkdir -p "$dotshared/.config/alacritty"
+printf 'font.size = 13\n\n[general]\nimport = []\n' >"$dotshared/.config/alacritty/alacritty.toml"
+[[ $(run_size "$dotshared" "$dotshared/.config" --read-shared alacritty) == 13 ]] ||
+  fail "--read-shared alacritty reports a dotted font.size" "$(run_size "$dotshared" "$dotshared/.config" --read-shared alacritty)"
+run_migration "$dotshared" "$dotshared/.config"
+grep -qx 'size = 13' "$dotshared/.config/alacritty/local.toml" ||
+  fail "migration moves a shared dotted font.size onto the overlay" "$(cat "$dotshared/.config/alacritty/local.toml" 2>/dev/null || true)"
+! grep -qE '^[[:space:]]*(font\.)?size[[:space:]]*=' "$dotshared/.config/alacritty/alacritty.toml" ||
+  fail "migration strips a dotted font.size from the shared Alacritty config" "$(cat "$dotshared/.config/alacritty/alacritty.toml")"
+pass "a shared dotted Alacritty font.size moves to the overlay"
+
 # A shared Foot family with no size and no overlay: the include must not name
 # a missing file, which Foot refuses to start with.
 nofootlocal="$tmpdir/no-foot-local"

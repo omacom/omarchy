@@ -74,7 +74,7 @@ size_from_shared() {
       size=$(size_from_file "$foot_shared" "$foot_primary_size_subst")
       ;;
     alacritty)
-      size=$(size_from_file "$alacritty_shared" 's/^[[:space:]]*size[[:space:]]*=[[:space:]]*//p')
+      size=$(size_from_file "$alacritty_shared" "$alacritty_size_subst")
       ;;
     *)
       echo "Unknown terminal: $term" >&2
@@ -100,8 +100,8 @@ size_from_terminal() {
       [[ -n $size ]] || size=$(size_from_file "$foot_shared" "$foot_primary_size_subst")
       ;;
     alacritty)
-      size=$(size_from_file "$alacritty_local" "$alacritty_local_size_subst")
-      [[ -n $size ]] || size=$(size_from_file "$alacritty_shared" 's/^[[:space:]]*size[[:space:]]*=[[:space:]]*//p')
+      size=$(size_from_file "$alacritty_local" "$alacritty_size_subst")
+      [[ -n $size ]] || size=$(size_from_file "$alacritty_shared" "$alacritty_size_subst")
       ;;
     *)
       echo "Unknown terminal: $term" >&2
@@ -118,9 +118,9 @@ read_size() {
   size=$(size_from_file "$ghostty_local" 's/^[[:space:]]*font-size[[:space:]]*=[[:space:]]*//p')
   [[ -n $size ]] || size=$(size_from_file "$kitty_local" 's/^[[:space:]]*font_size[[:space:]]*//p')
   [[ -n $size ]] || size=$(size_from_file "$foot_local" "$foot_primary_size_subst")
-  [[ -n $size ]] || size=$(size_from_file "$alacritty_local" "$alacritty_local_size_subst")
+  [[ -n $size ]] || size=$(size_from_file "$alacritty_local" "$alacritty_size_subst")
   [[ -n $size ]] || size=$(size_from_file "$ghostty_shared" 's/^[[:space:]]*font-size[[:space:]]*=[[:space:]]*//p')
-  [[ -n $size ]] || size=$(size_from_file "$alacritty_shared" 's/^[[:space:]]*size[[:space:]]*=[[:space:]]*//p')
+  [[ -n $size ]] || size=$(size_from_file "$alacritty_shared" "$alacritty_size_subst")
   [[ -n $size ]] || size=$(size_from_file "$kitty_shared" 's/^[[:space:]]*font_size[[:space:]]*//p')
   [[ -n $size ]] || size=$(size_from_file "$foot_shared" "$foot_primary_size_subst")
   printf '%s\n' "${size:-9}"
@@ -130,9 +130,9 @@ read_size() {
 # :size= match would report that fallback's size instead of the text size.
 foot_primary_size_subst='s/^[[:space:]]*font[[:space:]]*=[^,]*:size=\([0-9.][0-9.]*\).*/\1/p'
 
-# The overlay may set size under [font] or as the dotted font.size. Both are
-# the same TOML key, and write_terminal updates either one in place.
-alacritty_local_size_subst='s/^[[:space:]]*\(font\.\)\{0,1\}size[[:space:]]*=[[:space:]]*//p'
+# Either Alacritty file may set size under [font] or as the dotted font.size.
+# Both are the same TOML key, and write_terminal updates either one in place.
+alacritty_size_subst='s/^[[:space:]]*\(font\.\)\{0,1\}size[[:space:]]*=[[:space:]]*//p'
 
 # The font= value the overlay has to repeat. Foot's one font= key replaces the
 # whole list, so a later local line must carry the shared family and its
