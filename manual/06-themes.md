@@ -89,6 +89,17 @@ You can install an icon set someone else has made with _Install > Style > Icons_
 
 To make your own, put your icons in `~/.config/omarchy/icons/<name>/`, one file per app, named after the `Icon=` line of the app's `.desktop` file. A file ending in `.svg` is shown as it is. A file ending in `.svg.tpl` is drawn in the theme's colors: write `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` or `{{ icon_orange }}` where a color goes. The default set in `/usr/share/omarchy/icons/papercraft/` is a good place to start from. Add a `preview.png` to show your set in the picker; without one, Omarchy draws a preview from your icons. To change a single icon of the default set, put your version in `~/.config/omarchy/icons/papercraft/`.
 
+### Keyboard lighting
+
+On keyboards with RGB lighting that Omarchy knows how to drive, the keys take on a color from your theme every time you switch themes:
+
+- **ASUS ROG** laptops, through `asusctl`.
+- **Framework Laptop 16** keyboard modules.
+- **Razer** laptops, through OpenRazer, once you've logged in again after installing.
+- **Keychron** keyboards with QMK and VIA firmware, plugged in with a USB cable. The color is saved on the keyboard, so it stays after you unplug it, and the brightness you've set on the keyboard is left alone.
+
+A theme picks its keyboard color with a `keyboard.rgb` file holding one hex color, like `#7aa2f7`. Without one, Omarchy uses the theme's accent color.
+
 ### Boot and login
 
 The screen that asks for your drive password when the computer starts, and the login screen, follow the theme too. Every time you switch themes, they pick up its background, text, accent, and red colors, so there's no separate unlock design to pick. On Apple Silicon Macs, the drive password screen keeps Omarchy's default look whatever the theme.

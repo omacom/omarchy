@@ -1,0 +1,38 @@
+#!/bin/bash
+
+# omarchy:summary=Apply the current theme keyboard color to Keychron keyboards
+# omarchy:hidden=true
+
+KEYCHRON_THEME=$HOME/.local/state/omarchy/current/theme/keyboard.rgb
+
+[[ -f $KEYCHRON_THEME ]] || exit 0
+
+hue_saturation=$(omarchy-theme-keyboard-hue-saturation "$(<"$KEYCHRON_THEME")") || exit 0
+read -r h s <<<"$hue_saturation"
+
+# Send one 32-byte VIA report, zero-padded and prefixed by report id 0.
+via_send() {
+  local device=$1 bytes=("${@:2}") report="\\x00" i
+  for ((i = 0; i < 32; i++)); do
+    report+=$(printf '\\x%02x' "${bytes[i]:-0}")
+  done
+  printf "$report" >"$device" 2>/dev/null
+}
+
+# Keychron's QMK firmware exposes VIA on the raw HID interface whose report
+# descriptor opens with usage page 0xFF60, usage 0x61. Only the logged-in user
+# can write it, through the uaccess rule in default/udev/keychron.rules.
+for hidraw in /sys/class/hidraw/hidraw*; do
+  grep -qi '^HID_ID=0003:00003434:' "$hidraw/device/uevent" 2>/dev/null || continue
+  [[ $(od -An -tx1 -N5 "$hidraw/device/report_descriptor" 2>/dev/null) == " 06 60 ff 09 61" ]] || continue
+
+  device=/dev/${hidraw##*/}
+  [[ -w $device ]] || continue
+
+  # VIA custom_set_value (0x07) on the RGB matrix channel (3): effect 1 is
+  # solid colour, then hue and saturation. Brightness stays the user's own.
+  via_send "$device" 7 3 2 1
+  via_send "$device" 7 3 4 "$h" "$s"
+  # custom_save (0x09) so the colour survives unplugging.
+  via_send "$device" 9 3
+done
