@@ -38,6 +38,40 @@ omarchy-toggle-enabled screensaver-off && echo "screensaver is off"
 
 The flags are named for the off state — `screensaver-off`, `suspend-off`, `bar-off` — so their presence means the feature is disabled.
 
+### Modes
+
+A mode flips several of those switches in one command and puts them back when you're done. Three come built in:
+
+| Mode | What it sets |
+| ---- | ------------ |
+| `focus` | Notifications silenced |
+| `present` | Notifications silenced, stay awake, menu bar hidden |
+| `travel` | Power-saver profile, animations off |
+
+```bash
+omarchy mode present
+omarchy mode off
+```
+
+`omarchy mode off` returns each setting to what it was before the mode, so do not disturb stays on if it was already on. A setting you changed yourself while the mode was active is left as you set it. Switching straight from one mode to another keeps the original values, and `omarchy mode status` shows the active mode and what it holds. A setting the machine doesn't have, such as power profiles in most virtual machines, is skipped.
+
+Your own modes go in `~/.config/omarchy/modes/<name>.conf`, one `setting=value` per line, and show up in `omarchy mode list`. A file named after a built-in mode replaces it.
+
+```
+# Recording a screencast
+dnd=on
+stay-awake=on
+animations=off
+```
+
+| Setting | Values |
+| ------- | ------ |
+| `dnd` | `on`, `off` |
+| `stay-awake` | `on`, `off` |
+| `bar` | `shown`, `hidden` |
+| `animations` | `on`, `off` |
+| `power-profile` | `power-saver`, `balanced`, `performance` |
+
 ### Indicators in the bar
 
 When a mode is on, you get a small glyph in the middle of the top bar next to the clock. That's the indicators widget, and it carries screen recording, pending reminders, night light, do not disturb, and stay awake, plus warnings while passwordless sudo or passwordless login is on, or someone is connected to a remote session.
