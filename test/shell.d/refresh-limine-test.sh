@@ -34,6 +34,9 @@ case $1 in
       printf 'incomplete copy\n' >"$target"
       exit 1
     fi
+    if [[ $1 == "rmdir" && -n ${TEST_FAIL_RMDIR:-} ]]; then
+      exit 1
+    fi
     exec "$@"
     ;;
   *) exit 1 ;;
@@ -94,3 +97,12 @@ for copy in limine.conf limine.conf.bak; do
   [[ -z $(find "$esp" -name '.limine-refresh.*' -print -quit) ]] || fail "refresh left an incomplete copy on the ESP"
 done
 pass "refresh preserves the active menu and backup when either copy fails"
+
+printf 'pre-rmdir menu\n' >"$esp/limine.conf"
+: >"$test_tmp/calls.log"
+TEST_FAIL_RMDIR=1 run_refresh limine "$esp"
+cmp -s "$ROOT/default/limine/limine.conf" "$esp/limine.conf" || fail "refresh did not install template when staging rmdir failed"
+grep -qx 'pre-rmdir menu' "$esp/limine.conf.bak" || fail "refresh did not preserve backup when staging rmdir failed"
+grep -qx 'limine-update' "$test_tmp/calls.log" || fail "staging rmdir failure aborted before limine-update"
+grep -qx 'limine-snapper-sync' "$test_tmp/calls.log" || fail "staging rmdir failure aborted before limine-snapper-sync"
+pass "staging cleanup failure does not abort before rebuilding Limine"

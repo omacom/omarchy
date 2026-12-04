@@ -28,15 +28,15 @@ else
   config="$esp_path/limine.conf"
   # Stage both copies on the ESP so a failed write leaves the old files in place.
   staging_dir=$(sudo mktemp -d "$esp_path/.limine-refresh.XXXXXX")
-  trap 'sudo rm -f -- "$staging_dir/limine.conf" "$staging_dir/limine.conf.bak"; sudo rmdir -- "$staging_dir"' EXIT
+  trap 'sudo rm -f -- "$staging_dir/limine.conf" "$staging_dir/limine.conf.bak"; sudo rmdir -- "$staging_dir" || true' EXIT
   sudo cp -- "$template" "$staging_dir/limine.conf"
   if sudo test -f "$config"; then
     sudo cp -- "$config" "$staging_dir/limine.conf.bak"
     sudo mv -fT -- "$staging_dir/limine.conf.bak" "$config.bak"
   fi
   sudo mv -fT -- "$staging_dir/limine.conf" "$config"
-  sudo rmdir -- "$staging_dir"
   trap - EXIT
+  sudo rmdir -- "$staging_dir" || true
 
   machine_id_file="${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}"
   if [[ -r $machine_id_file ]]; then
