@@ -96,9 +96,9 @@ state_get() { kv_get "$STORE/state" "$1"; }
 state_set() { kv_set "$STORE/state" "$1" "$2"; }
 phase() { state_get phase; }
 
-# Shown at the next login by omarchy-boot-notify.
-# A notice for the next login, as a cli.json key under boot.notice and an
-# argument: omarchy-boot-notify shows it in the user's language.
+# What the next login is told. The switch's own notices are shown by the
+# terminal omarchy-setup-security-secure-boot reopens in; a snapshot restore's
+# by omarchy-boot-notify, as the cli.json key under boot.notice.
 notice() {
   state_set notice_id "$(date +%s)"
   state_set notice_key "$1"
@@ -683,6 +683,11 @@ finalize() {
     local package
     package=$(cached_package)
     [[ -n $package ]] || { notice finishNoPackage; return 1; }
+    # A finish that a reboot cut short left pacman's lock behind, and every
+    # finish after it would stop at that lock.
+    if [[ $step == "packages-started" ]] && ! pgrep -x pacman >/dev/null; then
+      rm -f "${PACMAN_LOCK:-/var/lib/pacman/db.lck}"
+    fi
     # Recorded before the transaction: once it has started, Limine may be
     # gone, and revert must not run.
     state_set final_step packages-started
@@ -1000,8 +1005,12 @@ EOF
   fi
   as_root "$0" --apply
   say "\nsystemd-boot is ready for its trial boot. Reboot to start it; if it doesn't come up, a reset brings back Limine."
-  if [[ ${1:-} != "--yes" ]] && gum confirm "Reboot now?"; then
-    omarchy-system reboot
+  if [[ ${1:-} != "--yes" ]]; then
+    # The Secure Boot setup opens at each login to say how the switch is going.
+    omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
+    if gum confirm "Reboot now?"; then
+      omarchy-system reboot
+    fi
   fi
   ;;
 *)

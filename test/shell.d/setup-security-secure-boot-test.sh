@@ -37,6 +37,32 @@ cat >"$stub_bin/omarchy-provision-next-boot" <<'STUB'
 printf 'omarchy-provision-next-boot %s\n' "$*" >>"${CALL_LOG:?}"
 STUB
 
+# omarchy-boot-confirm: still running for as many checks as FAKE_CONFIRM_BUSY
+# holds, after which it has finished the switch. A restart finishes it too
+# when FAKE_RESTART_FINISHES is set.
+cat >"$stub_bin/systemctl" <<'STUB'
+#!/bin/bash
+printf 'systemctl %s\n' "$*" >>"${CALL_LOG:?}"
+state=${OMARCHY_SECURE_BOOT_TEST_ROOT:?}/var/lib/omarchy/boot/state
+case $1 in
+show)
+  [[ -n ${FAKE_CONFIRM_BUSY:-} ]] || exit 0
+  left=$(<"$FAKE_CONFIRM_BUSY")
+  if (( left > 0 )); then
+    echo $(( left - 1 )) >"$FAKE_CONFIRM_BUSY"
+    echo activating
+  else
+    echo "phase=active" >"$state"
+  fi
+  ;;
+restart)
+  if [[ -n ${FAKE_RESTART_FINISHES:-} ]]; then
+    echo "phase=active" >"$state"
+  fi
+  ;;
+esac
+STUB
+
 cat >"$stub_bin/efibootmgr" <<'STUB'
 #!/bin/bash
 if [[ ${FAKE_WINDOWS_EFIBOOT:-0} == "1" ]]; then
@@ -236,7 +262,7 @@ fi
   fail "a failed switch check stops before asking"
 pass "Limine moves to systemd-boot as step 1"
 
-# 2. Switch mid-flight (trial on limine AND promoted on systemd-boot) prompts reboot; missing state delegates to --check
+# 2. Switch mid-flight (trial on limine AND the trial boot on systemd-boot) prompts reboot; missing state delegates to --check
 root="$test_dir/trial-limine/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "phase=trial" >"$root/var/lib/omarchy/boot/state"
@@ -250,12 +276,14 @@ grep -qx "omarchy-system reboot" "$test_dir/trial-limine.calls" ||
 
 root="$test_dir/promoted/root"
 mkdir -p "$root/var/lib/omarchy/boot"
-echo "phase=promoted" >"$root/var/lib/omarchy/boot/state"
+printf 'phase=promoted\ntrial_boot_id=boot-id-1\n' >"$root/var/lib/omarchy/boot/state"
 out=$(run_case promoted FAKE_BACKEND=systemd-boot FAKE_CONFIRM_ANSWERS=yes)
-grep -q "Reboot once more to finish switching to systemd-boot" <<<"$out" ||
-  fail "promoted switch instructs user to reboot once more"
+grep -q "Reboot once more to finish the switch" <<<"$out" ||
+  fail "the trial boot instructs user to reboot once more"
+grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume" "$test_dir/promoted.calls" ||
+  fail "the trial boot queues the setup to reopen"
 grep -qx "omarchy-system reboot" "$test_dir/promoted.calls" ||
-  fail "promoted switch triggers reboot on confirm"
+  fail "the trial boot triggers reboot on confirm"
 
 if out=$(run_case missing-state FAKE_BACKEND=systemd-boot FAKE_CHECK_FAIL=1 2>&1); then
   fail "missing boot state must fall through to --check failure"
@@ -265,6 +293,39 @@ fi
 grep -qx "omarchy-boot-secure --check" "$test_dir/missing-state.calls" ||
   fail "missing boot state delegates diagnosis to omarchy-boot-secure --check"
 pass "Mid-flight trial/promoted switches prompt reboot and missing state delegates to --check"
+
+# 2b. The boot after the trial finishes the switch while the setup is already
+# open: it waits instead of offering the reboot that would cut the finish short.
+root="$test_dir/finishing/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+printf 'phase=promoted\ntrial_boot_id=boot-id-0\n' >"$root/var/lib/omarchy/boot/state"
+echo 2 >"$test_dir/busy"
+out=$(run_case finishing FAKE_CONFIRM_BUSY="$test_dir/busy" FAKE_CHECK_FAIL=1 2>&1) || true
+grep -q "Don't restart until it's done" <<<"$out" || fail "the setup says it is waiting for the finish"
+! grep -q "Reboot now" "$test_dir/finishing.calls" || fail "no reboot is offered while the switch finishes"
+! grep -q "failed" <<<"$out" || fail "a finish that completes while waiting is not reported as failed" "$out"
+
+# A finish that failed says why and retries in place; it never asks for another reboot.
+root="$test_dir/finish-failed/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+printf 'phase=promoted\ntrial_boot_id=boot-id-0\nfinal_step=packages-started\nnotice_key=finishInstallFailed\n' >"$root/var/lib/omarchy/boot/state"
+out=$(run_case finish-failed FAKE_CONFIRM_ANSWERS=yes FAKE_RESTART_FINISHES=1 FAKE_CHECK_FAIL=1 2>&1) || true
+grep -q "Installing omarchy-boot-systemd failed" <<<"$out" || fail "a failed finish says what failed" "$out"
+! grep -qE "Reboot now|omarchy-system" "$test_dir/finish-failed.calls" || fail "a failed finish must not offer another reboot"
+grep -qx "omarchy-boot-switch --apply" "$test_dir/finish-failed.calls" &&
+  grep -qx "systemctl restart omarchy-boot-confirm.service" "$test_dir/finish-failed.calls" ||
+  fail "retrying a failed finish refetches the package and runs the confirm again" "$(cat "$test_dir/finish-failed.calls")"
+grep -qx "omarchy-boot-secure --check" "$test_dir/finish-failed.calls" ||
+  fail "a retry that finishes the switch carries on with the Secure Boot setup"
+
+# A trial that fell back to Limine says so, then offers the switch again.
+root="$test_dir/trial-failed/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+printf 'phase=trial-failed\nnotice_key=trialFailed\n' >"$root/var/lib/omarchy/boot/state"
+out=$(run_case trial-failed FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no)
+grep -q "trial didn't come up" <<<"$out" && grep -q "Step 1 of 3" <<<"$out" ||
+  fail "a failed trial is reported before the switch is offered again" "$out"
+pass "The setup waits for the finish, reports a failed one and retries it without a reboot"
 
 # 3. Preflight failure surfaces omarchy-boot-secure --check output and exits 1
 if out=$(run_case preflight-fail FAKE_CHECK_FAIL=1 2>&1); then
