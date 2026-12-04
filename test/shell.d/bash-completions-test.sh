@@ -72,6 +72,11 @@ formats=$(complete_words omarchy region formats "" | sort)
   fail "a choice group completes literals and skips placeholders" "$formats"
 pass "a choice group completes literals and skips placeholders"
 
+language=$(complete_words omarchy language "")
+grep -qx list <<<"$language" && grep -qx locale <<<"$language" ||
+  fail "a choice group that goes on past its first word still completes its literals" "$language"
+pass "a choice group that goes on past its first word still completes its literals"
+
 font=$(complete_words omarchy dev font list --font "")
 font_codepoint=$(complete_words omarchy dev font add mark mark.svg --codepoint "")
 [[ -z $font && -z $font_codepoint ]] ||

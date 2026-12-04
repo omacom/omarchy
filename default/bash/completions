@@ -171,8 +171,9 @@ _omarchy_complete() {
       if [[ $value != *"|"* && ( $value != "$unbracketed" || $token == \[*\] ) ]]; then
         continue
       fi
-      # A bracketed group may mix placeholders and literal choices.
-      [[ $token == \[*\] ]] && value=$unbracketed
+      # A bracketed group may mix placeholders and literal choices, also when
+      # it goes on past this word, as [<code>|list|locale does.
+      [[ $token == \[* && $unbracketed != \<*\> ]] && value=$unbracketed
       read -r -a spec <<<"${value//|/ }"
       literal_choices=()
       for actual in "${spec[@]}"; do
