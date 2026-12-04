@@ -651,6 +651,22 @@ def detect_psk_key_mgmt(ssid: str, iface: str, pinned_band: str = "auto") -> str
     return "wpa-psk"
 
 
+def preferred_band_setting(ssid: str, iface: str, hidden: bool = False) -> list[str]:
+    """Prefer 5 GHz for a new profile when this SSID is visible there."""
+    if hidden:
+        return []
+    proc = run_cmd(
+        ["nmcli", "-t", "-f", "SSID,SECURITY,FREQ", "device", "wifi", "list", "ifname", iface, "--rescan", "no"]
+    )
+    if proc.returncode != 0:
+        return []
+    for line in proc.stdout.splitlines():
+        parts = nm_split_escaped(line)
+        if len(parts) >= 3 and parts[0] == ssid and band_for_freq(parts[2]) == "5":
+            return ["802-11-wireless.band", "a"]
+    return []
+
+
 def connect_enterprise(
     ssid: str,
     identity: str,
@@ -684,6 +700,7 @@ def connect_enterprise(
         "802-1x.auth-timeout",
         "8",
     ]
+    add_cmd += preferred_band_setting(ssid, target_iface)
     try:
         run_cmd(add_cmd, check=True)
         nm_set_secret_via_edit(con_uuid, "802-1x.password", password)
@@ -763,6 +780,7 @@ def connect_psk_via_profile(
             "wifi-sec.key-mgmt",
             key_mgmt,
         ]
+        add_cmd += preferred_band_setting(ssid, target_iface, hidden)
         if hidden:
             add_cmd += ["802-11-wireless.hidden", "yes"]
         created = True
@@ -805,6 +823,7 @@ def connect_open_via_profile(
         "connection.autoconnect",
         "no",
     ]
+    add_cmd += preferred_band_setting(ssid, target_iface, hidden)
     if owe:
         add_cmd += ["wifi-sec.key-mgmt", "owe"]
     if hidden:
