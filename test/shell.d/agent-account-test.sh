@@ -44,8 +44,8 @@ if [[ ${1:-} == "auth" && ${2:-} == "login" ]]; then
   home=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
   account_file="$home/.claude.json"
   [[ -z ${CLAUDE_CONFIG_DIR:-} ]] && account_file="$HOME/.claude.json"
-  printf '{"oauthAccount":{"accountUuid":"%s","emailAddress":"%s","organizationName":"Work"}}\n' \
-    "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_EMAIL" >"$account_file"
+  printf '{"oauthAccount":{"accountUuid":"%s","emailAddress":"%s","organizationName":"Work"%s}}\n' \
+    "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_EMAIL" "${OMARCHY_TEST_LOGIN_ORG:+,\"organizationUuid\":\"$OMARCHY_TEST_LOGIN_ORG\"}" >"$account_file"
   printf '{"claudeAiOauth":{"refreshToken":"%s","rateLimitTier":"default_claude_max_5x","subscriptionType":"max"}}\n' "$OMARCHY_TEST_LOGIN_UUID-$$-$RANDOM" >"$home/.credentials.json"
   exit 0
 fi
@@ -257,6 +257,14 @@ if OMARCHY_TEST_LOGIN_UUID="" omarchy-agent-account-add claude Nope </dev/null >
 fi
 [[ $(omarchy-agent-account-list claude --json | jq '.[0].accounts | length') == 2 ]] || fail "an abandoned login adds nothing"
 pass "an abandoned login adds nothing"
+
+# A Team seat and a personal plan under the same email share an accountUuid
+# but not an organization, so each is an account of its own.
+OMARCHY_TEST_LOGIN_UUID=u-work OMARCHY_TEST_LOGIN_ORG=o-personal OMARCHY_TEST_LOGIN_EMAIL=work@example.com \
+  omarchy-agent-account-add claude Personal </dev/null >"$test_tmp/org-output" 2>&1 ||
+  fail "the same person in another organization is another account" "$(cat "$test_tmp/org-output")"
+omarchy-agent-account-remove claude personal </dev/null >/dev/null
+pass "the same person in another organization is another account"
 
 OMARCHY_TEST_LOGIN_UUID=u-next OMARCHY_TEST_LOGIN_EMAIL=next@example.com \
   omarchy-agent-account-add claude Next </dev/null >/dev/null
