@@ -16,7 +16,27 @@ if (global.shutting_down) {
   if (!shutdown.image) global.shutting_down = 0;
 }
 
-logo.image = Image("logo.png");
+# The theme's colors, where omarchy-theme-set-splash-colors rendered them into
+# /var/lib/omarchy/login/plymouth (omarchy_hooks.conf brings them into a boot
+# image that runs Plymouth): its background, Logo.qml's wordmark in its five
+# accent bands, and the field, lock, bullets and bar as the boot splash and the
+# startup cover draw them, so the last frame here is the cover's first. Each
+# falls back to the image bundled here, in Tokyo Night's colors.
+global.themed_dir = "../../../../../var/lib/omarchy/login/plymouth/";
+
+fun themed_image(name) {
+  image = Image(global.themed_dir + name);
+  if (!image) image = Image(name);
+  return image;
+}
+
+# Stretched over the window, a little past its edges so none of the window's
+# own color shows along them. Not while shutting down, which draws on black.
+background.image = Image(global.themed_dir + "background.png");
+background.sprite = Sprite();
+if (global.shutting_down) background.image = 0;
+
+logo.image = themed_image("logo.png");
 logo.sprite = Sprite(logo.image);
 logo.sprite.SetOpacity(1);
 
@@ -133,9 +153,9 @@ fun stop_fake_progress() {
 
 #----------------------------------------- Dialogue --------------------------------
 
-lock.image = Image("lock.png");
-entry.image = Image("entry.png");
-bullet.image = Image("bullet.png");
+lock.image = themed_image("lock.png");
+entry.image = themed_image("entry.png");
+bullet.image = themed_image("bullet.png");
 
 entry.sprite = Sprite(entry.image);
 entry.sprite.SetOpacity(0);
@@ -204,11 +224,11 @@ Plymouth.SetDisplayPasswordFunction(display_password_callback);
 
 #----------------------------------------- Progress Bar --------------------------------
 
-progress_box.image = Image("progress_box.png");
+progress_box.image = themed_image("progress_box.png");
 progress_box.sprite = Sprite(progress_box.image);
 progress_box.sprite.SetOpacity(0);
 
-progress_bar.original_image = Image("progress_bar.png");
+progress_bar.original_image = themed_image("progress_bar.png");
 progress_bar.sprite = Sprite();
 progress_bar.image = progress_bar.original_image.Scale(1, progress_bar.original_image.GetHeight());
 progress_bar.sprite.SetOpacity(0);
@@ -243,6 +263,11 @@ Plymouth.SetQuitFunction(quit_callback);
 fun layout() {
   global.layout_width = Window.GetWidth();
   global.layout_height = Window.GetHeight();
+
+  if (background.image) {
+    background.sprite.SetImage(background.image.Scale(global.layout_width + 4, global.layout_height + 4));
+    background.sprite.SetPosition(-2, -2, -100);
+  }
 
   if (global.shutting_down) {
     # Center at native size so pixel art stays crisp; only a window larger than
