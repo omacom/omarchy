@@ -97,6 +97,7 @@ if [[ -f $foot ]]; then
 fi
 # Drop the shared size only when Alacritty will actually load the overlay.
 # A [general] import array counts; a file we could not edit keeps its size.
+# The dotted font.size is the same key as size under [font].
 if [[ -f $alacritty ]] && omarchy-font-size --query alacritty-import; then
-  sed --follow-symlinks -i '/^[[:space:]]*size[[:space:]]*=/d' "$alacritty"
+  sed --follow-symlinks -i -E '/^[[:space:]]*(font\.)?size[[:space:]]*=/d' "$alacritty"
 fi
