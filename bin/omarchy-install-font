@@ -1,21 +1,34 @@
 #!/bin/bash
 
 # omarchy:summary=Install a Nerd Font package and switch the system to it
-# omarchy:args=<display-name> <package> <family>
-# omarchy:examples=omarchy install font 'Cascadia Mono' ttf-cascadia-mono-nerd 'CaskaydiaMono Nerd Font'
+# omarchy:args=<display-name> <package> <family> [aur]
+# omarchy:examples=omarchy install font 'Cascadia Mono' ttf-cascadia-mono-nerd 'CaskaydiaMono Nerd Font' | omarchy install font OpenMono ttf-openmono-nerd 'OpenMono Nerd' aur
 
 name="${1-}"
 package="${2-}"
 family="${3-}"
+from="${4-}"
 
 if [[ -z $name || -z $package || -z $family ]]; then
-  echo "Usage: omarchy-install-font <display-name> <package> <family>" >&2
+  echo "Usage: omarchy-install-font <display-name> <package> <family> [aur]" >&2
   exit 1
 fi
+
+# Fonts in the Arch repos install with pacman. A trailing aur installs one
+# that is only in the AUR.
+installer=omarchy-pkg-add
+case "$from" in
+  "") ;;
+  aur) installer=omarchy-pkg-aur-add ;;
+  *)
+    echo "Usage: omarchy-install-font <display-name> <package> <family> [aur]" >&2
+    exit 1
+    ;;
+esac
 
 printf -v install_message '%q' "Installing ${name}..."
 printf -v package_arg '%q' "$package"
 printf -v family_arg '%q' "$family"
 
 exec omarchy-launch-floating-terminal-with-presentation \
-  "echo ${install_message}; omarchy-pkg-add ${package_arg} && sleep 2 && omarchy-font-set ${family_arg}"
+  "echo ${install_message}; ${installer} ${package_arg} && sleep 2 && omarchy-font-set ${family_arg}"

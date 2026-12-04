@@ -751,6 +751,9 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
+  "install.style.font.openmono": {
+    "label": "OpenMono"
+  },
   "install.gaming": {
     "label": "Gaming"
   },
