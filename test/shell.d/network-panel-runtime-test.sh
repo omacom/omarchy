@@ -110,7 +110,7 @@ done <"$stage/nmcli.log"
 pass "network keeps Wi-Fi through OWE transition scan churn, reads the in-use access point, and discards stale reads"
 
 stage_panel live-rows
-# Fail the third action; record argv boundaries, not a joined command string.
+# Fail the third and fourth actions; record argv boundaries, not a joined command string.
 cat >"$stage/bin/nmcli" <<'SH'
 #!/bin/bash
 # Switching back to the mock Wi-Fi route may refresh its signal reading.
@@ -120,11 +120,11 @@ if [[ $* == '-t -f IN-USE,SIGNAL device wifi list ifname test-wifi --rescan no' 
 fi
 printf '<%s>' "$@" >> "$NETWORK_TEST_NMCLI_LOG"
 printf '\n' >> "$NETWORK_TEST_NMCLI_LOG"
-[[ $(wc -l < "$NETWORK_TEST_NMCLI_LOG") != 3 ]]
+(( $(wc -l < "$NETWORK_TEST_NMCLI_LOG") < 3 ))
 SH
 chmod +x "$stage/bin/nmcli"
 run_panel "network live rows"
-expected=$'<--wait><20><device><disconnect><dock0>\n<--wait><20><device><connect><dock0>\n<--wait><20><device><disconnect><dock0>'
+expected=$'<--wait><20><device><disconnect><dock0>\n<--wait><20><device><connect><dock0>\n<--wait><20><device><disconnect><dock0>\n<--wait><20><device><disconnect><dock0>'
 [[ $(<"$stage/nmcli.log") == "$expected" ]] || fail "Ethernet switch targets only the wired interface" "$(<"$stage/nmcli.log")"
 pass "Ethernet switch disconnects, reconnects, and reports failure without disabling Wi-Fi"
 grep -qx "connect --interface test-wifi -- Guest" "$stage/wifi.log" ||

@@ -490,19 +490,28 @@ Panel {
   readonly property var wiredDevice: findDevice(DeviceType.Wired)
   // A single Ethernet switch must not silently retarget a second linked port.
   readonly property var ethernetTarget: networkManagerAvailable ? Model.singleLinkedPort(networkDevices, DeviceType.Wired) : null
+  property var ethernetActionTarget: null
   property bool ethernetFailed: false
-  onEthernetTargetChanged: ethernetFailed = false
+  onEthernetTargetChanged: {
+    ethernetFailed = false
+    ethernetActionTarget = null
+  }
 
   function toggleEthernet() {
     if (!ethernetTarget || ethernetAction.running) return
     ethernetFailed = false
+    ethernetActionTarget = ethernetTarget
     ethernetAction.command = ["nmcli", "--wait", "20", "device", ethernetTarget.connected ? "disconnect" : "connect", ethernetTarget.name]
     ethernetAction.running = true
   }
 
   Process {
     id: ethernetAction
-    onExited: function(code) { root.ethernetFailed = code !== 0 }
+    onExited: function(code) {
+      var target = root.ethernetActionTarget
+      root.ethernetActionTarget = null
+      if (target && root.ethernetTarget === target) root.ethernetFailed = code !== 0
+    }
   }
   readonly property string kind: {
     if (wiredDevice && wiredDevice.connected) return "ethernet"

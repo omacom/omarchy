@@ -43,6 +43,14 @@ ShellRoot {
     property bool connected: true
   }
 
+  property QtObject dock1: QtObject {
+    property int type: DeviceType.Wired
+    property string name: "dock1"
+    property bool nmManaged: true
+    property bool hasLink: true
+    property bool connected: true
+  }
+
   property Net home: Net { name: "Home"; known: true; signalStrength: 0.9 }
   property Net cafe: Net { name: "Cafe"; signalStrength: 0.3 }
   property Net guest: Net { name: "Guest"; security: WifiSecurityType.Open; signalStrength: 0.4 }
@@ -212,6 +220,12 @@ ShellRoot {
     function() {
       check(panel.ethernetFailed && panel.testContent.testEthernet.checked && NetworkMock.wifiEnabled,
         "failed disconnect reports an error and leaves both connections alone")
+      panel.testContent.testEthernet.clicked() // fails after the linked port changes mid-flight
+      NetworkMock.devices = { values: [NetworkMock.wifi, dock1] }
+    },
+    function() {
+      check(!panel.ethernetFailed && panel.ethernetTarget === dock1,
+        "a stale failure from an earlier port does not attach to its replacement")
       if (!test.failed) console.log("RESULT pass")
       Qt.quit()
     }
