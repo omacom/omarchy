@@ -530,6 +530,10 @@ ShellRoot {
       _refresh: function() {
         var target = service()
         if (target && typeof target.refresh === "function") target.refresh()
+      },
+      _refreshPowerProfile: function() {
+        var target = service()
+        if (target && typeof target.refreshPowerProfile === "function") target.refreshPowerProfile()
       }
     })
     if (!api) return null
@@ -564,6 +568,14 @@ ShellRoot {
     api.usage = Qt.binding(function() {
       var target = service()
       return target && target.usage ? target.usage : ({})
+    })
+    api.activePowerProfile = Qt.binding(function() {
+      var target = service()
+      return target ? String(target.activePowerProfile || "") : ""
+    })
+    api.chargeLimitSignals = Qt.binding(function() {
+      var target = service()
+      return target ? Number(target.chargeLimitSignals) || 0 : 0
     })
     var next = ({})
     for (var existing in _pluginFirstPartyServiceApis) next[existing] = _pluginFirstPartyServiceApis[existing]
