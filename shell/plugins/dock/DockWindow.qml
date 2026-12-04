@@ -87,12 +87,14 @@ PanelWindow {
   }
   readonly property real maximumIconSize: 66 * Style.fontScale
   readonly property real maximumSlotSize: maximumIconSize + iconInset * 2
-  // Each app has a square slot with its icon in the middle, and the slots run
-  // straight to the edge of the dock.
+  // Each slot includes the gap at the screen edge. These offsets keep the
+  // icons and shelf inset when the extra space comes before them.
   readonly property real availableLength: Math.max(0, (window.vertical ? window.height : window.width) - window.gap * 2 - Math.max(0, requestedIconSize * magnification / 2 - Style.spacing.md) * 2)
   readonly property var slotMetrics: DockModel.fitSlots(requestedIconSize, Style.spacing.md, (dock ? dock.items.length : 0) + 1 + (insertIndex >= 0 ? 1 : 0), availableLength, 0)
   readonly property real iconInset: slotMetrics.inset
   readonly property real slotSize: iconSize + iconInset * 2
+  readonly property int leftInset: position === "left" ? gap : 0
+  readonly property int topInset: position === "top" ? gap : 0
   readonly property real magnification: dock ? dock.magnification : 0.15
   readonly property real inwardReach: Math.max(0, iconSize * magnification - iconInset)
   readonly property real sideReach: Math.max(0, iconSize * magnification / 2 - iconInset)
@@ -474,10 +476,10 @@ PanelWindow {
     opacity: body.opacity
     color: Util.alpha(Commons.Color.background, 0.35)
     radius: Math.round(window.slotSize * 0.2)
-    x: window.vertical ? body.x : body.x - past
-    y: window.vertical ? body.y - past : body.y + inset
-    width: window.vertical ? body.width : body.width + past * 2
-    height: window.vertical ? body.height + past * 2 : body.height - inset * 2
+    x: window.vertical ? body.x + window.leftInset : body.x - past
+    y: window.vertical ? body.y - past : body.y + window.topInset + inset
+    width: window.vertical ? window.slotSize : body.width + past * 2
+    height: window.vertical ? body.height + past * 2 : window.slotSize - inset * 2
   }
 
   Item {
@@ -555,11 +557,11 @@ PanelWindow {
       easing.type: Easing.OutCubic
     }
 
-    x: window.position === "left" ? window.gap - tuck
-      : window.position === "right" ? window.width - width - window.gap + tuck
+    x: window.position === "left" ? -tuck
+      : window.position === "right" ? window.width - width + tuck
       : (window.width - width) / 2
-    y: window.position === "top" ? window.gap - tuck
-      : window.position === "bottom" ? window.height - height - window.gap + tuck
+    y: window.position === "top" ? -tuck
+      : window.position === "bottom" ? window.height - height + tuck
       : (window.height - height) / 2
 
     HoverHandler {
@@ -603,8 +605,8 @@ PanelWindow {
     readonly property real leadingReach: firstSlot ? window.sideReach : 0
     readonly property real trailingReach: lastSlot ? window.sideReach : 0
 
-    width: window.slotSize
-    height: window.slotSize
+    width: window.slotSize + (window.vertical ? window.gap : 0)
+    height: window.slotSize + (window.vertical ? 0 : window.gap)
 
     MouseArea {
       id: mouse
@@ -700,8 +702,8 @@ PanelWindow {
     // rather than taken from a font, so its edges stay crisp on the
     // transparent dock and it fills its slot like the app icons beside it.
     Item {
-      x: window.iconInset
-      y: window.iconInset
+      x: window.leftInset + window.iconInset
+      y: window.topInset + window.iconInset
       width: window.iconSize
       height: window.iconSize
       scale: appsSlot.hovered ? 1 + (window.dock ? window.dock.magnification : 0.15) : 1
@@ -828,8 +830,8 @@ PanelWindow {
 
     // Apps are drawn in full, running or not, and one that is starting pulses.
     AppIcon {
-      x: window.iconInset
-      y: window.iconInset
+      x: window.leftInset + window.iconInset
+      y: window.topInset + window.iconInset
       width: window.iconSize
       height: window.iconSize
       source: window.dock && appSlot.modelData ? window.dock.iconFor(appSlot.modelData) : ""

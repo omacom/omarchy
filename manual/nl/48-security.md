@@ -1,118 +1,136 @@
 # Beveiliging
 
-Omarchy neemt beveiliging uiterst serieus. Dit is bedoeld als een besturingssysteem waarmee je _Echt Werk_ kunt doen in de _Echte Wereld_. Waarbij het verliezen van een laptop geen beveiligingsnoodgeval kan worden. Dus dit is wat we doen:
+Omarchy neemt beveiliging extreem serieus. Dit moet een besturingssysteem zijn waarmee je _Echt Werk_ kunt doen in de _Echte Wereld_. Waar het verliezen van een laptop niet tot een beveiligingsnoodgeval kan leiden. Dit is wat we doen:
 
 1. *Volledige schijfversleuteling is altijd ingeschakeld*: Dit is de belangrijkste stap om je gegevens fysiek te beveiligen. Als je computer verloren raakt of wordt gestolen, zijn de gegevens volledig versleuteld met standaard LUKS (Linux Unified Key Setup).
-2. *Firewall is standaard ingeschakeld*: Al het inkomende verkeer wordt standaard geblokkeerd, met een paar uitzonderingen: poort 53317 voor [LocalSend](https://localsend.org/); DNS-query's naar de eigen resolver van de computer op het Docker bridge-adres (172.17.0.1), geaccepteerd vanuit de privé-adresbereiken die Docker aan zijn containers geeft; en multicast DNS (poort 5353), waarmee printers en andere apparaten in je netwerk elkaar kunnen vinden en waarmee ook de naam van je computer daar wordt aangekondigd. Daarbovenop behoudt de firewall de standaardtoelatingen van UFW voor ping, het verkrijgen van een adres van je router (DHCP) en UPnP-discovery. Zelfs ssh staat uit totdat je het inschakelt via _Setup > Security > SSHD_, wat je SSH-sleutel autoriseert, wachtwoordaanmeldingen uitschakelt en pas daarna poort 22 opent (in frequentie beperkt tegen brute force). We beveiligen zelfs de toegang tot Docker met de [ufw-docker](https://github.com/chaifeng/ufw-docker)-configuratie om te voorkomen dat je containers per ongeluk aan de wereld worden blootgesteld.
-3. *Arch heeft altijd de nieuwste updates*: Arch, de onderliggende distro waarop Omarchy is gebouwd, is een rolling distribution. Dit betekent dat elke beveiligingskwetsbaarheid die wordt ontdekt en verholpen in een willekeurig pakket, snel beschikbaar is om te installeren met `omarchy-update`. Zo draai je altijd de nieuwste, veiligste versies van alles.
-4. *Omarchy onderhoudt zijn eigen pakketten en mirror*: Omarchy vertrouwt standaard alleen op pakketten uit Arch zijn eigen core/extra/multilib-repositories (die van Arch Linux ARM op ARM-machines) en zijn eigen Omarchy Package Repository. Je kunt software rechtstreeks uit de AUR installeren, maar de basisinstallatie doet dat niet — slechts een paar optionele installaties, zoals de browsers van derden, halen uit de AUR.
-5. *Cloudflare beschermt ons tegen DDoS*: De distributie-infrastructuur van Omarchy — de ISO's, de Omarchy-pakketten, de Arch-mirror — wordt beschermd achter het formidabele DDoS-schild van Cloudflare en gehost op hun CDN. Dit zorgt voor uitstekende beschikbaarheid.
+2. *Firewall is standaard ingeschakeld*: Al het inkomende verkeer wordt standaard geblokkeerd, met een paar uitzonderingen: poort 53317 voor [LocalSend](https://localsend.org/); DNS-query's naar de eigen resolver van de computer op het Docker bridge-adres (172.17.0.1), geaccepteerd vanuit de privé-adresbereiken die Docker aan zijn containers geeft; en multicast DNS (poort 5353), waarmee printers en andere apparaten op je netwerk elkaar kunnen vinden en waarmee ook de naam van je computer daar wordt aangekondigd. Daarnaast behoudt de firewall de standaardtoestemmingen van UFW voor ping, het verkrijgen van een adres van je router (DHCP) en UPnP-detectie. Zelfs ssh staat uit totdat je het inschakelt via _Setup > Security > SSHD_, waarmee je SSH-sleutel wordt geautoriseerd, wachtwoordaanmeldingen worden uitgeschakeld en pas daarna poort 22 wordt geopend (met snelheidsbeperking tegen brute force). We sluiten zelfs Docker-toegang af met de [ufw-docker](https://github.com/chaifeng/ufw-docker)-opzet om te voorkomen dat je containers per ongeluk aan de wereld worden blootgesteld.
+3. *Arch heeft altijd de nieuwste updates*: Arch, de onderliggende distro waarop Omarchy is gebouwd, is een rolling distribution. Dat betekent dat elke beveiligingskwetsbaarheid die in een pakket wordt ontdekt en verholpen, snel beschikbaar is om te installeren met `omarchy-update`. Zo draai je altijd de nieuwste, veiligste versies van alles.
+4. *Omarchy onderhoudt zijn eigen pakketten en mirror*: Omarchy vertrouwt standaard alleen op pakketten uit Arch's eigen core/extra/multilib-repositories (die van Arch Linux ARM op ARM-machines) en zijn eigen Omarchy Package Repository. Je kunt software rechtstreeks uit de AUR installeren, maar de basisinstallatie doet dat niet — slechts een paar optionele installaties, zoals de browsers van derden, halen iets uit de AUR.
+5. *Cloudflare beschermt ons tegen DDoS*: De distributie-infrastructuur van Omarchy — de ISO's, de Omarchy-pakketten, de Arch-mirror — wordt beschermd achter het formidabele DDoS-schild van Cloudflare en gehost op hun CDN. Dat zorgt voor uitstekende beschikbaarheid.
 
 ## Je wachtwoorden wijzigen
 
-Je hebt twee wachtwoorden op een versleutelde installatie: het wachtwoord waarmee de schijf bij het opstarten wordt ontgrendeld, en het wachtwoord waarmee je je aanmeldt en `sudo` gebruikt. Setup maakt ze hetzelfde. _Update > Password_ in het Omarchy-menu wijzigt beide tegelijk, zodat ze hetzelfde blijven: het vraagt om het huidige schijfwachtwoord, vervolgens om het nieuwe, wijzigt dat van de schijf en stelt vervolgens je aanmeldwachtwoord in zodat het overeenkomt. Zonder schijfversleuteling wijzigt het alleen je aanmeldwachtwoord. Als een wijziging wordt onderbroken, voer _Update > Password_ dan opnieuw uit: het vraagt om het wachtwoord waarmee de schijf nu wordt ontgrendeld, voltooit de wijziging en stelt je aanmeldwachtwoord daarop in. Om het wachtwoord van een andere versleutelde schijf te wijzigen, voer je `omarchy-drive-password` uit in een terminal.
+Je hebt twee wachtwoorden bij een versleutelde installatie: het wachtwoord waarmee de schijf bij het opstarten wordt ontgrendeld, en het wachtwoord waarmee je inlogt en `sudo` gebruikt. Setup maakt ze hetzelfde. _Update > Password_ in het Omarchy-menu wijzigt beide tegelijk, zodat ze hetzelfde blijven: het vraagt om het huidige schijfwachtwoord, daarna om het nieuwe, wijzigt dat van de schijf en stelt vervolgens je inlogwachtwoord in zodat het overeenkomt. Zonder schijfversleuteling wijzigt het alleen je inlogwachtwoord. Als een wijziging wordt onderbroken, voer _Update > Password_ dan opnieuw uit: het vraagt om het wachtwoord waarmee de schijf nu wordt ontgrendeld, voltooit de wijziging en stelt je inlogwachtwoord daarop in. Om het wachtwoord van een andere versleutelde schijf te wijzigen, voer je `omarchy-drive-password` uit in een terminal.
 
 ## Een machine doorgeven die je al hebt gebruikt
 
-Als je je machine aan iemand anders overdraagt, hoef je haar niet opnieuw te installeren. Voer _Remove > Factory Reset_ uit in het Omarchy-menu, typ `reset` om te bevestigen, voer indien gevraagd je schijfversleutelingwachtwoord in en herstart. Dat wist elk gebruikersaccount en alles in `/home`, gooit alle pakketten en systeemwijzigingen weg die je sinds de installatie hebt aangebracht, en wist de identiteit van de machine — netwerkverbindingen, host keys en alles. Wat er terug opstart, is de installatiewizard van de eerste opstart, klaar voor de nieuwe eigenaar om de eigen naam en een wachtwoord in te voeren, waarmee ook de schijf wordt ontgrendeld als die versleuteld is.
+Als je je machine aan iemand anders overdraagt, hoef je haar niet opnieuw te installeren. Voer _Remove > Factory Reset_ uit in het Omarchy-menu, typ `reset` om te bevestigen, voer je schijfversleutelingswachtwoord in als daarom wordt gevraagd en start opnieuw op. Dat wist elk gebruikersaccount en alles in `/home`, gooit alle pakketten en systeemwijzigingen weg die je sinds de installatie hebt aangebracht en wist de identiteit van de machine — netwerkverbindingen, host keys en alles. Wat er weer opstart, is de setup-wizard van de eerste opstart, klaar voor de nieuwe eigenaar om een eigen naam en een wachtwoord in te voeren, waarmee ook de schijf wordt ontgrendeld als die versleuteld is.
 
-Het werkt door de basissnapshot te herstellen die het installatieprogramma maakt, dus het is alleen beschikbaar op machines die vanaf de Omarchy ISO zijn geïnstalleerd. En op een schijf die zonder versleuteling is geïnstalleerd, zoals oudere installatieprogramma's toestonden, is een reset een verwijdering in plaats van een veilig wissen, dus als de gegevens gevoelig waren, doe dan in plaats daarvan een nieuwe installatie.
+Het werkt door de basissnapshot te herstellen die het installatieprogramma maakt, dus het is alleen beschikbaar op machines die vanaf de Omarchy ISO zijn geïnstalleerd. En op een schijf die zonder versleuteling is geïnstalleerd, zoals oudere installatieprogramma's toestonden, is een reset een verwijdering in plaats van een veilige wissing, dus doe in plaats daarvan een verse installatie als de gegevens gevoelig waren.
 
-## Wachtwoordloze sudo
+## sudo zonder wachtwoord
 
-Soms wil je dat `sudo` stopt met vragen, meestal wanneer een AI agent een lange reeks systeemwerk voor je doet. _Setup > Security > Passwordless Sudo_ vraagt hoe lang toegang moet worden toegestaan: **15 minuten**, **1 uur**, **1 dag**, of **Permanent**. Er verschijnt een rood waarschuwingsicoon naast de andere indicatoren in de menubalk zolang de toegang actief is. Klik erop of voer de opdracht opnieuw uit om de toegang uit te schakelen. Je kunt ook je eigen aantal minuten (van 1 tot 1440) doorgeven met `omarchy-sudo-passwordless 30`, of `omarchy-sudo-passwordless permanent` gebruiken.
+Soms wil je dat `sudo` stopt met vragen, meestal wanneer een AI agent voor jou een lange reeks systeemwerk doet. _Setup > Security > Passwordless Sudo_ vraagt hoe lang toegang wordt toegestaan: **15 minuten**, **1 uur**, **1 dag** of **Permanent**. Er verschijnt een rood waarschuwings pictogram naast de andere indicatoren op de menubalk zolang de toegang actief is. Klik erop of voer de opdracht opnieuw uit om de toegang uit te schakelen. Je kunt ook je eigen aantal minuten (van 1 tot 1440) doorgeven met `omarchy-sudo-passwordless 30`, of `omarchy-sudo-passwordless permanent` gebruiken.
 
-Toegang met een tijdslimiet verloopt automatisch, ook onmiddellijk na het hervatten uit een slaapstand die de deadline heeft overschreden. De computer herstarten beëindigt het vroegtijdig. Permanente toegang blijft behouden na herstarts en blijft ingeschakeld totdat je hem uitschakelt.
+Toegang met een tijdslimiet verloopt automatisch, ook onmiddellijk na het hervatten uit een slaapstand die de deadline is gepasseerd. De computer opnieuw opstarten beëindigt haar vroegtijdig. Permanente toegang overleeft herstarts en blijft ingeschakeld totdat je haar uitschakelt.
 
-Het bijwerken of verwijderen van het instellingenpakket van Omarchy beëindigt elke tijdelijke toekenning voordat de ondersteuning voor het verlopen ervan verandert. Als de opdracht een autorisatie- of opruimfout meldt, los die dan op voordat je probeert een andere toekenning in te schakelen; een fout betekent niet dat wachtwoordloze toegang inactief is.
+Het bijwerken of verwijderen van het instellingenpakket van Omarchy beëindigt elke tijdelijke toekenning voordat de ondersteuning voor het verlopen ervan verandert. Als de opdracht een autorisatie- of opruimfout meldt, los die dan op voordat je probeert een andere toekenning in te schakelen; een fout betekent niet dat toegang zonder wachtwoord inactief is.
 
-Wees hier nuchter over: zolang het aanstaat, kan alles wat als jouw gebruiker draait alles als root doen zonder dat erom wordt gevraagd. Dat is precies de bedoeling, en het is ook precies het risico.
+Wees hier nuchter over: zolang het aanstaat, kan alles wat als jouw gebruiker draait alles als root doen zonder dat erom wordt gevraagd. Dat is precies de bedoeling, en ook precies het risico.
 
-## Wachtwoordloos aanmelden
+## Inloggen zonder wachtwoord
 
-Sommige machines moeten opstarten zonder dat er iemand is om het schijfwachtwoord te typen: een machine op afstand, een thuisserver, of een die je aan een agent hebt overhandigd. _Setup > Security > Passwordless Login_ plaatst een sleutel die de schijf ontgrendelt in de boot image, zodat de machine rechtstreeks naar je desktop opstart, voor de **Volgende opstart**, de **Volgende 3 opstarts**, of **Altijd**. Ontwaken uit de slaapstand stopt ook met om je wachtwoord te vragen. Voer het opnieuw uit om het uit te schakelen, wat de sleutel van de schijf verwijdert.
+Sommige machines moeten opstarten zonder dat er iemand is om het schijfwachtwoord te typen: een machine op afstand, een thuisserver of een machine die je aan een agent hebt overgedragen. _Setup > Security > Passwordless Login_ plaatst een sleutel waarmee de schijf wordt ontgrendeld in de opstartimage, zodat de machine rechtstreeks naar je bureaublad opstart, voor de **Volgende opstart**, de **Volgende 3 opstarten** of **Altijd**. Ont waken uit slaapstand stopt ook met naar je wachtwoord te vragen. Voer het opnieuw uit om het uit te schakelen, waarmee de sleutel van de schijf wordt verwijderd.
 
 Zolang het aanstaat, beschermt de versleuteling de machine niet langer tegen iemand die haar meeneemt: de sleutel reist met haar mee. Schakel het alleen in zolang je het nodig hebt.
 
 ## Secure Boot
 
-Omarchy biedt opt-in UEFI Secure Boot op x86_64 met door Omarchy ondertekende bootloaders en kernels. Je genereert, bewaart of roteert geen kernel-ondertekeningssleutels op je machine: Omarchy ondertekent de bootloader en kernel centraal, en `omarchy-boot-secure` registreert de openbare Root CA van Omarchy naast de sleutels van Microsoft.
+Secure Boot zorgt ervoor dat je computer controleert of de bootloader en kernel zijn ondertekend voordat hij ze start. Sommige games hebben het nodig, zoals [Fortnite](26-gaming.md#fortnite). Het werkt op de meeste Intel- en AMD-PC's. Macs, de Steam Deck en de HP ZBook Ultra G3a 16 zijn uitgesloten. De ZBook heeft een workaround voor slaapstand nodig die botst met Secure Boot.
 
-Voordat je Secure Boot inschakelt, controleer je of je machine aan deze vereisten voldoet:
+### Voordat je begint
 
-- **x86_64 UEFI-firmware** met **TPM 2.0** en **hardware IOMMU** (Intel VT-d of AMD-Vi) ingeschakeld in de UEFI-instellingen. BIOS/legacy boot, Intel- en T2-Macs, Steam Deck, HP ZBook Ultra G3a 16 en ARM (`aarch64`) worden vandaag niet ondersteund.
-- **`systemd-boot` actief:** controleer met `omarchy-boot-backend`. Als je machine Limine gebruikt, schakel dan eerst over met _Update > Secure Bootloader_ (`omarchy-update-secure-bootloader`), wat twee succesvolle opstarts vereist om te voltooien, en bevestig `Switch: active` met `omarchy-boot-switch status`. Overschakelen verwijdert Limine snapshots en kan andere OS-vermeldingen uit het opstartmenu laten vallen.
-- **Geen actieve DKMS-modules:** onder kernel lockdown kunnen lokaal gebouwde, niet-ondertekende DKMS-modules niet worden geladen. Verwijder alle `*-dkms`-pakketten en achtergebleven directorystructuren onder `/var/lib/dkms`, of schakel over naar vooraf gebouwde Omarchy-driverpakketten (`linux-omarchy-nvidia-open`, `linux-omarchy-nvidia-580xx`, `linux-omarchy-ipu7`, `linux-omarchy-v4l2loopback`, `linux-omarchy-openrazer`).
-- **UEFI Setup Mode (of bestaande `sbctl`-sleutels):** je firmware moet je in staat stellen Secure Boot-sleutels te wissen naar Setup Mode, zodat `omarchy-boot-secure` de Root CA van Omarchy kan registreren. Laptops waarvan de firmware het beheer van Secure Boot-sleutels verbergt (zoals veel Razer Blade-modellen) kunnen geen aangepaste CA's registreren totdat Omarchy een door Microsoft ondertekende shim levert.
-- **Afweging voor hibernatie:** kernel lockdown blokkeert het hervatten van niet-geverifieerde hibernatie-images, dus hibernatie is niet beschikbaar zolang Secure Boot is ingeschakeld.
+- Als je Windows ook met BitLocker gebruikt, [schort BitLocker dan op](#windows-and-bitlocker) voordat je iets in je UEFI-instellingen wijzigt.
+- Voer `omarchy update` uit en start opnieuw op als daarom wordt gevraagd.
+- Schakel in je UEFI-instellingen **TPM 2.0** in (vaak Intel PTT of AMD fTPM genoemd) en **IOMMU** (Intel VT-d of AMD-Vi).
+- Je UEFI-instellingen moeten je toestaan de Secure Boot-sleutels te wissen. Sommige laptops, zoals veel Razer Blades, doen dat niet en kunnen Secure Boot nog niet gebruiken.
+- Voer `omarchy-boot-backend` uit. Als er `limine` staat, gebruik dan _Setup > Security > Secure Boot_ in het Omarchy-menu (`Super + Space`) in plaats van de onderstaande stappen. Het verplaatst je computer eerst naar systemd-boot, de boot loader die Secure Boot nodig heeft, wat twee herstarts kost en niet ongedaan kan worden gemaakt, en begeleidt je vervolgens bij het inschakelen van Secure Boot. De verplaatsing verwijdert je oudere snapshots, en Windows kan uit het opstartmenu verdwijnen, dus zorg ervoor dat het eigen opstartmenu van je computer Windows kan starten voordat je begint. Als dat menu-item er niet is, is Secure Boot op deze installatie niet beschikbaar.
+- Slaapstand werkt niet zolang Secure Boot aanstaat, en sommige oudere snapshots kunnen niet worden hersteld.
 
 ### Secure Boot inschakelen
 
-1. Voer `omarchy update` uit en herstart als er een nieuwe kernel is geïnstalleerd.
-
-2. Installeer de setuptool en controleer je machine voordat je UEFI-instellingen aanraakt:
+1. Controleer of je computer er klaar voor is.
 
    ```bash
-   omarchy-pkg-add omarchy-boot-secure
-   sudo omarchy-boot-secure --check
+   sudo omarchy boot secure --check
    ```
 
-3. Als je Windows dual-boot met **BitLocker**, schort BitLocker dan op in een Windows PowerShell met verhoogde rechten **voordat** je Secure Boot-sleutels of -instellingen wijzigt (inclusief sleutelupdates in User Mode), en houd je 48-cijferige BitLocker-herstelsleutel bij de hand:
+   Als er niets wordt afgedrukt, ben je er klaar voor. Als er een probleem wordt gemeld, los het dan op (zie [Probleemoplossing](#troubleshooting)) en voer de controle opnieuw uit.
 
-   ```powershell
-   Suspend-BitLocker -MountPoint C: -RebootCount 0
-   ```
+2. Als je Omarchy Secure Boot al hebt ingesteld en zijn sleutels hebt behouden, of je je sleutels beheert met `sbctl`, sla dan over naar stap 3. Als je op andere aangepaste Secure Boot-sleutels vertrouwt, stop dan hier en overleg met degene die die sleutels beheert. Het wissen ervan kan voorkomen dat een ander besturingssysteem opstart. Start anders opnieuw op in je UEFI-instellingen met `systemctl reboot --firmware-setup`, wis alle Secure Boot-sleutels zoals in de onderstaande tabel wordt getoond, en sla daarna op en sluit af.
 
-4. **Ga naar UEFI Setup Mode (eenmalige BIOS-stap).** Sla deze stap over als je al sleutels beheert met `sbctl` in User Mode of als de Root CA van Omarchy al is geregistreerd. Maak een back-up van alle aangepaste sleutels die je wilt behouden, herstart naar de UEFI-instellingen met `systemctl reboot --firmware-setup`, en wis **alle** Secure Boot-sleutels (kies niet _Restore Factory Keys_, Dells _Reset All Keys_, of _Reset BIOS Defaults_):
-
-   | Firmware / Vendor | Waar je Setup Mode opent |
-   |---|---|
-   | **Framework (InsydeH2O)** | _Security > Secure Boot > Erase all Secure Boot Settings_ (houd _Enforce Secure Boot_ ingeschakeld). |
-   | **Dell** | _Boot Configuration > Secure Boot > Expert Key Management > Enable Custom Mode > Delete All Keys_. Laat _Custom Mode_ ingeschakeld en vermijd _Reset All Keys_. Op Dell XPS-desktops met discrete GPU's (zoals XPS 8950/8960), schakel je de monitor over naar de geïntegreerde beeldschermuitgang als POST leeg wordt na het verwijderen van sleutels. |
-   | **ThinkPad / Lenovo** | Gebruik de modelspecifieke optie onder _Security > Secure Boot_ die **alle** Secure Boot-sleutels wist. Alleen `PK` wissen kan `KEK` en `db` onveranderbaar laten. |
-   | **AMI Aptio (ASUS, MSI, Gigabyte, desktops)** | _Security_ of _Boot > Secure Boot > Secure Boot Mode: Custom > Key Management > Clear Secure Boot Keys_ (of _Delete all Secure Boot variables_). |
-
-5. Start terug op in Omarchy en schakel Secure Boot in:
+3. Schakel terug in Omarchy Secure Boot in en start opnieuw op:
 
    ```bash
-   sudo omarchy-boot-secure enable
+   sudo omarchy boot secure enable
    ```
 
-6. Herstart. Veel moederborden schakelen Secure Boot automatisch in na registratie; als die van jou hem uit laat staan, open dan de UEFI-instellingen en stel **Secure Boot** in op **Enabled**. Controleer na het terug opstarten in Omarchy of alle 14 controles slagen:
+4. De meeste computers schakelen Secure Boot hierna vanzelf in. Als die van jou dat niet doet, schakel het dan in je UEFI-instellingen in. Stel op ASUS-moederborden ook **OS Type** in op **Windows UEFI Mode**.
+
+5. Controleer of het werkt. Elke regel moet `PASS` zeggen:
 
    ```bash
-   sudo omarchy-boot-secure status
+   sudo omarchy boot secure status
    ```
 
-7. Als je Windows dual-boot, start Windows dan via je firmware-opstartmenu om te bevestigen dat het schoon start. Als BitLocker in stap 3 is opgeschort, controleer dan of `Confirm-SecureBootUEFI` `True` retourneert in een PowerShell met verhoogde rechten en hervat BitLocker zodat het opnieuw verzegelt tegen de bijgewerkte Secure Boot-database:
+6. Als je BitLocker hebt opgeschort, start dan op in Windows en [schakel het weer in](#windows-and-bitlocker).
 
-   ```powershell
-   Resume-BitLocker -MountPoint C:
-   ```
+### Secure Boot-sleutels wissen
 
-Voer nooit `sbctl sign` uit op de kernel van Omarchy of op `systemd-boot` — beide arriveren vooraf ondertekend door Omarchy, en `omarchy-boot-secure` wijst lokaal opnieuw ondertekende kopieën af.
+Kies de optie die **alle** sleutels wist. Kies niet **Restore Factory Keys**, **Reset All Keys** of **Reset BIOS Defaults**. Menunamen verschillen per model, dus raadpleeg de handleiding van je computer als je het niet kunt vinden.
+
+| Merk | Waar je het vindt |
+|---|---|
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: schakel **Custom Mode** in en daarna **Delete All Keys**. Laat Custom Mode aanstaan. Als het scherm daarna bij het opstarten zwart blijft op een desktop met een grafische kaart, sluit de monitor dan in plaats daarvan aan op het moederbord. |
+| **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**. Op sommige modellen wist **Reset to Setup Mode** ze niet allemaal. |
+| **ASUS** | _Boot > Secure Boot_: stel **Secure Boot Mode** in op **Custom** en daarna _Key Management > Clear Secure Boot Keys_. |
+| **MSI** | _Settings > Security > Secure Boot_: stel **Secure Boot Mode** in op **Custom**, schakel **Provision Factory Default Keys** uit en daarna _Key Management > Delete All Secure Boot Variables_. |
+| **Gigabyte / AORUS** | _Boot > Secure Boot_: stel **Secure Boot Mode** in op **Custom** en daarna _Key Management > Reset to Setup Mode_. Antwoord nee als er wordt aangeboden om te **Reset without saving**. |
+| **ASRock** | _Security > Secure Boot_: stel **Secure Boot Mode** in op **Custom** en daarna _Key Management > Clear Secure Boot Keys_. |
+| **HP / OMEN** | _Security > Secure Boot Configuration_: **Clear All Secure Boot Keys**, en bevestig daarna wanneer je opnieuw opstart. |
+| **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. Laat **Enforce Secure Boot** aanstaan. |
+
+### Windows en BitLocker
+
+Als je Windows ook met BitLocker gebruikt, bewaar je herstelsleutel van 48 cijfers dan ergens anders dan op deze computer. Open voordat je UEFI-instellingen wijzigt een terminal als administrator in Windows en voer uit:
+
+```powershell
+manage-bde -protectors -disable C: -RebootCount 0
+```
+
+Wanneer je klaar bent om BitLocker weer in te schakelen, start Windows dan vanuit het eigen opstartmenu van je computer en voer dit uit in een administratorterminal.
+
+```powershell
+manage-bde -protectors -enable C:
+```
 
 ### Secure Boot uitschakelen
 
-1. Als je Windows dual-boot met BitLocker, schort BitLocker dan op (`Suspend-BitLocker -MountPoint C: -RebootCount 0`) voordat je UEFI Secure Boot-instellingen wijzigt of fabriekssleutels herstelt.
-2. Herstart naar de UEFI-firmware-instellingen en stel **Secure Boot** in op **Disabled**.
-3. Start terug op in Omarchy en voer uit:
+1. Als je Windows met BitLocker gebruikt, [schort het dan eerst op](#windows-and-bitlocker).
+2. Start opnieuw op in je UEFI-instellingen met `systemctl reboot --firmware-setup` en stel **Secure Boot** in op **Disabled**.
+3. Voer terug in Omarchy uit:
 
    ```bash
-   sudo omarchy-boot-secure disable
+   sudo omarchy boot secure disable
    ```
 
-`omarchy-boot-secure disable` weigert zolang de firmware nog meldt dat Secure Boot is ingeschakeld, zodat je je machine niet per ongeluk onopstartbaar kunt achterlaten. Eenmaal uitgeschakeld kun je optioneel fabriekssleutels herstellen in BIOS en vervolgens Windows opstarten om BitLocker te hervatten.
+4. Als je BitLocker hebt opgeschort, start dan op in Windows en [schakel het weer in](#windows-and-bitlocker).
 
 ### Probleemoplossing
 
-- **`Active DKMS modules (...) cannot load under lockdown=integrity`:** Verwijder het vermelde `*-dkms`-pakket en de achtergebleven map onder `/var/lib/dkms`, of schakel over naar een vooraf gebouwd ondertekend pakket zoals `linux-omarchy-nvidia-open` of `linux-omarchy-nvidia-580xx`, en voer vervolgens opnieuw `sudo omarchy-boot-secure --check` uit.
-- **`File is immutable: .../KEK-...` of `db-...`:** Alleen `PK` is gewist. Gebruik de firmwareoptie die **alle** Secure Boot-sleutels wist, herstart en probeer `sudo omarchy-boot-secure enable` opnieuw.
-- **`Stored kernel image has an extra signature` of `Signed systemd-boot loader has an extra signature`:** Haal het gemelde pad uit de tracking met `sudo sbctl remove-file <path>`, herinstalleer `linux-omarchy` of `systemd-boot-omarchy-signed`, voer `sudo omarchy-boot-rebuild` uit en probeer het opnieuw.
-- **`Omarchy Secure Boot is enabled` tijdens fabrieksreset of herstel van een oude snapshot:** Schakel Secure Boot uit in de firmware en voer eerst `sudo omarchy-boot-secure disable` uit.
+| Probleem | Oplossing |
+|---|---|
+| De controle vermeldt DKMS-modules | Secure Boot kan geen drivers laden die je computer zelf heeft gebouwd. Verwijder het `-dkms`-pakket dat wordt genoemd en de overgebleven map ervan in `/var/lib/dkms`, of vervang het door de ondertekende versie van Omarchy, zoals `linux-omarchy-nvidia-open` voor `nvidia-open-dkms`. Voer voor Xbox-controllers `omarchy install gaming xbox-controllers` uit. Ondertekende drivers hebben `linux-omarchy` nodig als je enige kernel, die niet van updates wordt weerhouden. |
+| TPM 2.0 ontbreekt | Schakel **TPM 2.0** (Intel PTT of AMD fTPM) in je UEFI-instellingen in. Als er een PCR bank-instelling is, kies dan **SHA-256**. |
+| IOMMU is niet beschikbaar | Schakel **Intel VT-d** of **AMD-Vi** in je UEFI-instellingen in. |
+| `iommu.passthrough=0 missing or overridden` | Voer `sudo omarchy-boot-rebuild` uit en start opnieuw op. |
+| Een `immutable`-sleutelfout tijdens de inschrijving | Je firmware heeft mogelijk slechts één sleutel gewist. Als je instelt met nieuwe sleutels, gebruik dan de optie die **alle** Secure Boot-sleutels wist. |
+| `SecureBoot=0` na opnieuw opstarten | Schakel **Secure Boot** in je UEFI-instellingen in. Stel op ASUS-moederborden ook **OS Type** in op **Windows UEFI Mode**. |
+| Een `extra signature`-fout | Een andere tool, zoals `sbctl sign`, heeft de opstartbestanden van Omarchy opnieuw ondertekend. Voer `sudo omarchy boot secure status` uit en gebruik `sudo sbctl remove-file <path>` voor elk pad dat op de `sbctl tracking`-regel wordt vermeld. Als de fout de kernel noemt, installeer hem dan opnieuw met `sudo pacman -S linux-omarchy`. Als de loader wordt genoemd, voer dan `sudo pacman -S systemd-boot-omarchy-signed` uit. Voer daarna `sudo omarchy-boot-rebuild` uit. Gebruik `sbctl sign` niet op de bestanden van Omarchy. |
+| Fabrieksreset of snapshot-herstel weigert te draaien | [Schakel eerst Secure Boot uit](#turn-off-secure-boot). |
 
 ## Ondertekeningssleutels
 
-De openbare sleutel voor alle ISO-handtekeningen en het Omarchy repo-pakket is `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([verifieer op openpgp.org](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). Het `omarchy/omarchy-keyring`-pakket bevat deze ook en zal worden gebruikt om eventuele updates naadloos uit te rollen.
+De openbare sleutel voor alle ISO-handtekeningen en het Omarchy-repo-pakket is `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([verifieer op openpgp.org](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). Het pakket `omarchy/omarchy-keyring` bevat deze ook en zal worden gebruikt om eventuele updates naadloos uit te rollen.
 
-Je kunt de handtekening voor elke ISO-release vinden door `.sig` aan de URL ervan toe te voegen, zoals `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` of `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`.
+Je vindt de handtekening voor elke ISO-release door `.sig` aan de URL ervan toe te voegen, zoals `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` of `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`.

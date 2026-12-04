@@ -23,6 +23,45 @@ answering() {
   [ "$request" = "$1" ] && kill -0 "$pid" 2>/dev/null
 }
 
+# Whether the volume the command opens is open already. Another unlock agent,
+# such as a remote SSH unlock or a key file helper, may open it while the
+# prompt waits, and every attempt then fails with "Device already exists".
+# The name is the argument after the device in `cryptsetup open [options]
+# <device> <name>`, as the encrypt hook writes the command; another command
+# names no volume, and is never taken as unlocked.
+unlocked() {
+  local open="" skip="" count=0 argument
+
+  # Unquoted on purpose: Plymouth splits the command on spaces.
+  for argument in $1; do
+    if [ -n "$skip" ]; then
+      skip=""
+    elif [ -z "$open" ]; then
+      case $argument in open | luksOpen) open=1 ;; esac
+    else
+      case $argument in
+        --type | -M) skip=1 ;;
+        -*) ;;
+        *)
+          count=$((count + 1))
+          if [ "$count" = 2 ]; then
+            [ -e "/dev/mapper/$argument" ]
+            return
+          fi
+          ;;
+      esac
+    fi
+  done
+  return 1
+}
+
+# Tells the splash that request $1, which it may still show, needs no password
+# now (see unlocked): it moves on as after an unlock of its own (shell.qml).
+unlocked_elsewhere() {
+  [ -n "$1" ] || return 0
+  printf '%s\n' "$1" >"$run/unlocked.new" && mv "$run/unlocked.new" "$run/unlocked"
+}
+
 # Waits for the splash to show a window. It may first wait up to 8 seconds
 # for a display, then needs a moment to start sway and Quickshell. There is no
 # file watcher in the initramfs, so it looks every tenth of a second.
@@ -43,6 +82,7 @@ console() {
 
   /usr/lib/omarchy-splash/stop
   while :; do
+    unlocked "$command" && return 0
     # Unquoted on purpose: Plymouth splits the command on spaces.
     if $command; then
       return 0
@@ -57,7 +97,7 @@ console() {
 }
 
 ask_for_password() {
-  local command="" tries=0 id status reply answer
+  local command="" tries=0 id="" status reply answer
 
   while [ $# -gt 0 ]; do
     case $1 in
@@ -85,6 +125,12 @@ ask_for_password() {
   exec 3<>"$run/result"
 
   while :; do
+    if unlocked "$command"; then
+      unlocked_elsewhere "$id"
+      status=0
+      break
+    fi
+
     # Request ids only grow, so the splash can tell a new request from the
     # one it last answered, across every ask-for-password this boot.
     id=$(( $(cat "$run/last-request" 2>/dev/null || echo 0) + 1 ))
@@ -105,6 +151,9 @@ ask_for_password() {
       if read -r -t 1 -n 1 -u 3 _; then
         read -r -u 3 reply answer
         [ "$reply" = "$id" ] && status=$answer
+      elif ! answering "$id" && unlocked "$command"; then
+        unlocked_elsewhere "$id"
+        status=0
       elif ! alive "$run/session.pid" && ! answering "$id"; then
         exec 3>&-
         rm -f "$run/request" "$run/result" "$run/answering"

@@ -8,7 +8,7 @@
 # omarchy:subcommand=scan [--json] — Rescan and list nearby Wi-Fi networks
 # omarchy:subcommand=connect <ssid> [options] — Connect to a Wi-Fi network (known, open, PSK, or enterprise)
 # omarchy:subcommand=disconnect [interface] — Disconnect the active Wi-Fi interface
-# omarchy:subcommand=forget <ssid|uuid> — Delete saved Wi-Fi connection profile(s)
+# omarchy:subcommand=forget <ssid-or-uuid> — Delete saved Wi-Fi connection profile(s)
 # omarchy:subcommand=password [interface] — Print the active Wi-Fi connection's password
 # omarchy:subcommand=band [auto|2.4|5|6] [--json] — Show or pin the Wi-Fi frequency band
 # omarchy:examples=omarchy network wifi status | omarchy network wifi list --rescan | omarchy network wifi connect "MyWiFi" --password-stdin | omarchy network wifi band 5
@@ -923,11 +923,8 @@ def cmd_connect(args: list[str], as_json: bool) -> int:
             else:
                 connect_open_via_profile(ssid, hidden, target_iface, owe=(sec == "OWE"))
 
-    st = read_wifi_status(target_iface)
     if as_json:
-        print(json.dumps(st))
-    else:
-        print(f"Connected to {st['ssid'] or ssid} on {target_iface}")
+        print(json.dumps(read_wifi_status(target_iface)))
     return 0
 
 
@@ -963,9 +960,6 @@ def cmd_forget(args: list[str], as_json: bool) -> int:
         deleted.append({"name": p["name"], "ssid": p["ssid"], "uuid": p["uuid"]})
     if as_json:
         print(json.dumps({"forgotten": deleted}))
-    else:
-        for p in deleted:
-            print(f"Forgot Wi-Fi profile: {p['ssid']} ({p['uuid']})")
     return 0
 
 
@@ -977,6 +971,8 @@ def cmd_band(args: list[str], as_json: bool) -> int:
         raise UsageError(f"invalid band '{pos[0]}' (expected auto, 2.4, 5, or 6)")
     if pos:
         run_cmd([omarchy_bin("omarchy-network-band"), pos[0]], check=True)
+        if not as_json:
+            return 0
     info = read_band_info()
     if as_json:
         print(json.dumps(info))
@@ -1039,8 +1035,6 @@ def main(argv: list[str]) -> int:
         run_cmd(["nmcli", "radio", "wifi", target], check=True)
         if as_json:
             print(json.dumps(read_wifi_status()))
-        else:
-            print(f"Wi-Fi radio {target}")
         return 0
 
     if cmd in ("list", "scan"):
@@ -1081,11 +1075,8 @@ def main(argv: list[str]) -> int:
             raise RuntimeError("no Wi-Fi interface found")
         if dev["state"] not in IDLE_DEVICE_STATES:
             run_cmd(["nmcli", "device", "disconnect", dev["device"]], check=True)
-        st = read_wifi_status(dev["device"])
         if as_json:
-            print(json.dumps(st))
-        else:
-            print(f"Disconnected {dev['device']}")
+            print(json.dumps(read_wifi_status(dev["device"])))
         return 0
 
     if cmd == "forget":

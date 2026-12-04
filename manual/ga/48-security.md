@@ -1,118 +1,136 @@
 # Slándáil
 
-Glacann Omarchy slándáil an-dáiríre. Tá sé i gceist gur córas oibriúcháin é seo is féidir leat a úsáid chun _Real Work_ a dhéanamh sa _Real World_. Áit nach féidir le ríomhaire glúine a chailliúint éigeandáil slándála a chruthú. Mar sin seo a dhéanaimid:
+Glacann Omarchy slándáil thar a bheith dáiríre. Tá sé seo ceaptha a bheith ina chóras oibriúcháin is féidir leat a úsáid chun _Fíorobair_ a dhéanamh sa _Domhan Réadúil_. Áit nach féidir le ríomhaire glúine a chailleadh éigeandáil slándála a chruthú. Seo mar sin a dhéanaimid:
 
-1. *Bíonn criptiú lán-diosca ar siúl i gcónaí*: Is é seo an chéim is tábhachtaí chun cosaint fhisiciúil do shonraí a dhaingniú. Má chailltear nó má ghoidtear do ríomhaire, bíonn na sonraí criptithe go hiomlán ag baint úsáide as LUKS caighdeánach (Linux Unified Key Setup).
-2. *Bíonn balla dóiteáin ar siúl de réir réamhshocraithe*: Cuirtear bac ar gach trácht isteach de réir réamhshocraithe, le cúpla eisceacht: port 53317 le haghaidh [LocalSend](https://localsend.org/); ceisteanna DNS chuig réiteoir an ríomhaire féin ag seoladh droichid Docker (172.17.0.1), a nglactar leo ó raonta seoltaí príobháideacha a thugann Docker dá choimeádáin; agus DNS ilchraolta (port 5353), a ligeann do phrintéirí agus gléasanna eile ar do líonra a chéile a aimsiú agus a fhógraíonn ainm do ríomhaire ansin freisin. Anuas orthu sin, coinníonn an balla dóiteáin ceadanna caighdeánacha UFW le haghaidh ping, seoladh a fháil ó do ródaire (DHCP), agus fionnachtain UPnP. Bíonn ssh múchta fiú go dtí go gcuireann tú ar siúl é trí _Setup > Security > SSHD_, a údaraíonn d'eochair SSH, a mhúchann logálacha isteach le pasfhocal, agus ansin amháin a osclaíonn port 22 (teorannaithe ó thaobh ráta in aghaidh brúidiúlachta). Glasálaimid síos rochtain Docker fiú ag baint úsáide as an socrú [ufw-docker](https://github.com/chaifeng/ufw-docker) chun cosc a chur ar do choimeádáin a bheith nochta don domhan de thaisme.
-3. *Bíonn na nuashonruithe is déanaí ag Arch i gcónaí*: Is dáileadh rollach é Arch, an distro bunúsach ar a bhfuil Omarchy tógtha. Ciallaíonn sé seo go mbíonn aon leochaileacht slándála a aimsítear agus a phaisteáiltear in aon phacáiste ar fáil go tapa le suiteáil ag baint úsáide as `omarchy-update`. Bíonn tú ag rith na leaganacha is déanaí agus is sláine de gach rud ar an mbealach sin i gcónaí.
-4. *Coinníonn Omarchy a phacáistí agus a scáthán féin*: Ní bhíonn Omarchy ag brath ach ar phacáistí ó stórtha core/extra/multilib Arch féin (Arch Linux ARM ar mheaisíní ARM) agus óna Stór Pacáistí Omarchy féin de réir réamhshocraithe. Is féidir leat bogearraí a shuiteáil go díreach ó AUR, ach ní dhéanann an tsuiteáil bhunúsach é sin — ní tharraingíonn ach cúpla suiteáil roghnach, cosúil leis na brabhsálaithe tríú páirtí, ó AUR.
-5. *Cosnaíonn Cloudflare sinn ó DDoS*: Tá bonneagar dáileacháin Omarchy — na ISOanna, pacáistí Omarchy, scáthán Arch — cosanta taobh thiar de sciath láidir DDoS Cloudflare agus óstáilte ar a CDN. Soláthraíonn sé seo infhaighteacht den scoth.
+1. *Bíonn criptiú lán-diosca ar siúl i gcónaí*: Is é seo an chéim is tábhachtaí chun cosaint fhisiciúil do shonraí a dhaingniú. Má chailltear nó má ghoidtear do ríomhaire, bíonn na sonraí criptithe go hiomlán le LUKS caighdeánach (Linux Unified Key Setup).
+2. *Bíonn an balla dóiteáin cumasaithe mar réamhshocrú*: Cuirtear bac ar an trácht isteach go léir mar réamhshocrú, le roinnt eisceachtaí: port 53317 do [LocalSend](https://localsend.org/); fiosrúcháin DNS chuig réiteoir an ríomhaire féin ag seoladh droichid Docker (172.17.0.1), a nglactar leo ó na raonta seoltaí príobháideacha a thugann Docker dá choimeádáin; agus DNS ilchraolta (port 5353), a ligeann do phrintéirí agus do ghléasanna eile ar do líonra a chéile a aimsiú agus a fhógraíonn ainm do ríomhaire ansin freisin. Anuas orthu sin, coinníonn an balla dóiteáin lamháltais chaighdeánacha UFW do phing, do sheoladh a fháil ó do ródaire (DHCP), agus d’fhionnachtain UPnP. Bíonn ssh féin as go dtí go gcuireann tú ar siúl é trí _Setup > Security > SSHD_, a údaraíonn d’eochair SSH, a mhúchann logálacha isteach le pasfhocal, agus nach n-osclaíonn port 22 ach ansin (teoranta ó thaobh ráta in aghaidh ionsaithe brúidiúla). Daingnímid rochtain Docker fiú ag baint úsáide as an socrú [ufw-docker](https://github.com/chaifeng/ufw-docker) chun cosc a chur ar do choimeádáin a bheith nochta don domhan de thaisme.
+3. *Bíonn na nuashonruithe is déanaí ag Arch i gcónaí*: Is dáileadh rollach é Arch, an distro bunúsach ar a bhfuil Omarchy tógtha. Ciallaíonn sé sin go mbíonn aon leochaileacht slándála a aimsítear agus a phaisteáiltear in aon phacáiste ar fáil go tapa le suiteáil ag baint úsáide as `omarchy-update`. Bíonn tú ag rith na leaganacha is déanaí agus is sláine de gach rud ar an mbealach sin i gcónaí.
+4. *Coinníonn Omarchy a phacáistí agus a scáthán féin*: Ní bhraitheann Omarchy ach ar phacáistí ó stórtha core/extra/multilib Arch féin (Arch Linux ARM ar mheaisíní ARM) agus óna Stór Pacáistí Omarchy féin mar réamhshocrú. Is féidir leat bogearraí a shuiteáil go díreach ón AUR, ach ní dhéanann an tsuiteáil bhunúsach é sin — ní tharraingíonn ach cúpla suiteáil roghnach, cosúil leis na brabhsálaithe tríú páirtí, ón AUR.
+5. *Cosnaíonn Cloudflare sinn ó DDoS*: Tá bonneagar dáileacháin Omarchy — na ISOanna, pacáistí Omarchy, scáthán Arch — á chosaint taobh thiar de sciath láidir DDoS Cloudflare agus á óstáil ar a CDN. Soláthraíonn sé sin infhaighteacht den scoth.
 
-## Ag athrú do phasfhocail
+## Do phasfhocail a athrú
 
-Tá dhá phasfhocal agat ar shuiteáil chriptithe: an ceann a dhíghlasálann an tiomántán ag am tosaithe, agus an ceann a logálann tú isteach agus a úsáideann tú le `sudo`. Déanann Setup mar an gcéanna iad. Athraíonn _Update > Password_ sa roghchlár Omarchy an dá cheann ag an am céanna, ionas go bhfanann siad mar an gcéanna: iarrann sé pasfhocal reatha an tiomántáin, ansin an ceann nua, athraíonn sé ceann an tiomántáin agus ansin socraíonn sé do phasfhocal logála isteach chun teacht leis. Gan criptiú tiomántáin ní athraíonn sé ach do phasfhocal logála isteach. Má chuirtear isteach ar athrú, rith _Update > Password_ arís: iarrann sé an pasfhocal a dhíghlasálann an tiomántán anois, críochnaíonn sé an t-athrú, agus socraíonn sé do phasfhocal logála isteach chuige. Chun pasfhocal tiomántáin chriptithe eile a athrú, rith `omarchy-drive-password` i dteirminéal.
+Tá dhá phasfhocal agat ar shuiteáil criptithe: an ceann a dhíghlasálann an tiomántán ag am tosaithe, agus an ceann a logálann tú isteach agus a úsáideann tú le `sudo`. Déanann an Socrú mar an gcéanna iad. Athraíonn _Update > Password_ i roghchlár Omarchy an dá cheann ag an am céanna, ionas go bhfanann siad mar an gcéanna: iarrann sé pasfhocal reatha an tiomántáin, ansin an ceann nua, athraíonn sé ceann an tiomántáin agus ansin socraíonn sé do phasfhocal logála isteach le bheith mar an gcéanna leis. Gan criptiú tiomántáin athraíonn sé do phasfhocal logála isteach amháin. Má chuirtear isteach ar athrú, rith _Update > Password_ arís: iarrann sé an pasfhocal a dhíghlasálann an tiomántán anois, críochnaíonn sé an t-athrú, agus socraíonn sé do phasfhocal logála isteach chuige. Chun pasfhocal tiomántáin criptithe eile a athrú, rith `omarchy-drive-password` i teirminéal.
 
-## Meaisín a d'úsáid tú cheana a thabhairt ar aghaidh
+## Meaisín atá úsáidte agat cheana a thabhairt ar aghaidh
 
-Má tá tú ag tabhairt do mheaisín do dhuine eile, ní gá duit é a athshuiteáil. Rith _Remove > Factory Reset_ sa roghchlár Omarchy, clóscríobh `reset` chun deimhniú, cuir isteach do phasfhocal criptithe tiomántáin má iarrtar é, agus atosaigh. Scriosann sé sin gach cuntas úsáideora agus gach rud in `/home`, caitheann sé amach gach pacáiste agus athrú córais a rinne tú ó suiteáladh é, agus glanann sé céannacht an mheaisín — naisc líonra, eochracha ósta, agus gach rud. Is é a thagann ar ais suas ná draoi socraithe an chéad tosaithe, réidh dá úinéir nua a n-ainm féin agus pasfhocal a chur isteach, a dhíghlasálann an tiomántán freisin má tá sé criptithe.
+Má tá do mheaisín á thabhairt agat do dhuine eile, ní gá duit é a athshuiteáil. Rith _Remove > Factory Reset_ i roghchlár Omarchy, clóscríobh `reset` chun é a dheimhniú, cuir isteach pasfhocal criptithe do thiomántáin má iarrtar é, agus atosaigh. Glanann sé sin gach cuntas úsáideora agus gach rud in `/home`, caitheann sé amach na pacáistí agus na hathruithe córais go léir a rinne tú ón tsuiteáil, agus glanann sé féiniúlacht an mheaisín — naisc líonra, eochracha óstaigh, agus gach rud. Is é an treoraí socraithe ón gcéad tosú a thagann ar ais, réidh dá úinéir nua a (h)ainm féin agus pasfhocal a chur isteach, a dhíghlasálann an tiomántán freisin má tá sé criptithe.
 
-Oibríonn sé trí shnapghraf bunlíne a thógann an suiteálaí a athbhunú, mar sin níl sé ar fáil ach ar mheaisíní a suiteáladh ó ISO Omarchy. Agus ar thiomántán a suiteáladh gan criptiú, mar a cheadaigh suiteálaithe níos sine, is scriosadh seachas scriosadh slán a bhíonn i gceist le hathshocrú, mar sin má bhí na sonraí íogair, déan suiteáil úr ina ionad.
+Oibríonn sé trí léargas bunlíne a thóg an suiteálaí a athchóiriú, mar sin níl sé ar fáil ach ar mheaisíní a suiteáladh ó ISO Omarchy. Agus ar thiomántán a suiteáladh gan criptiú, mar a cheadaigh suiteálaithe níos sine, is scriosadh seachas scriosadh slán a bhíonn i gceist le hathshocrú, mar sin má bhí na sonraí íogair, déan suiteáil úr ina ionad.
 
 ## sudo gan phasfhocal
 
-Uaireanta ba mhaith leat go stopfadh `sudo` ag iarraidh, is minice nuair a bhíonn gníomhaire AI ag déanamh tréimhse fada oibre córais duit. Iarrann _Setup > Security > Passwordless Sudo_ cé chomh fada is ceadmhach rochtain a cheadú: **15 minutes**, **1 Hour**, **1 Day**, nó **Permanently**. Feictear deilbhín rabhaidh dearg in aice leis na táscairí eile ar bharra an roghchláir fad a bhíonn rochtain gníomhach. Cliceáil é nó rith an t-ordú arís chun rochtain a mhúchadh. Is féidir leat do líon nóiméad féin (ó 1 go 1440) a chur ar aghaidh freisin le `omarchy-sudo-passwordless 30`, nó `omarchy-sudo-passwordless permanent` a úsáid.
+Uaireanta bíonn tú ag iarraidh ar `sudo` stopadh de bheith ag iarraidh, go minic nuair a bhíonn gníomhaire AI ag déanamh tréimhse fada oibre córais duit. Iarrann _Setup > Security > Passwordless Sudo_ cá fhad a cheadófar rochtain: **15 nóiméad**, **1 Uair**, **1 Lá**, nó **Go Buan**. Feictear deilbhín rabhaidh dearg in aice leis na táscairí eile ar an mbarra roghchláir fad a bhíonn rochtain gníomhach. Cliceáil é nó rith an t-ordú arís chun rochtain a mhúchadh. Is féidir leat do líon nóiméad féin (ó 1 go 1440) a thabhairt freisin le `omarchy-sudo-passwordless 30`, nó `omarchy-sudo-passwordless permanent` a úsáid.
 
-Téann rochtain uainithe in éag go huathoibríoch, lena n-áirítear díreach tar éis atosú ó fhionraí a thrasnaigh an spriocdháta. Críochnaíonn atosú an ríomhaire go luath é. Maireann rochtain bhuan trí atosuithe agus fanann sí ar siúl go dtí go ndíchumasaíonn tú í.
+Téann rochtain uainithe in éag go huathoibríoch, lena n-áirítear díreach tar éis atosú ó fhionraí a chuaigh thar an spriocdháta. Cuireann atosú an ríomhaire deireadh léi go luath. Maireann rochtain bhuan trí atosaithe agus fanann sí cumasaithe go dtí go ndíchumasaíonn tú í.
 
-Críochnaíonn nuashonrú nó baint phacáiste socruithe Omarchy aon deonú sealadach sula n-athraíonn a thacaíocht éaga. Má thuairiscíonn an t-ordú earráid údaraithe nó glantacháin, réitigh í sula ndéanann tú iarracht deonú eile a chumasú; ní chiallaíonn earráid nach bhfuil rochtain gan phasfhocal gníomhach.
+Cuireann nuashonrú nó baint phacáiste socruithe Omarchy deireadh le haon deontas sealadach sula n-athraíonn a thacaíocht éaga. Má thuairiscíonn an t-ordú earráid údaraithe nó glantacháin, réitigh í sula ndéanann tú iarracht deontas eile a chumasú; ní chiallaíonn earráid go bhfuil rochtain gan phasfhocal neamhghníomhach.
 
-Bí soiléir faoi seo: fad a bhíonn sé ar siúl, is féidir le haon rud a ritheann mar d'úsáideoir aon rud a dhéanamh mar root gan a bheith fiafraíthe de. Sin é an pointe ar fad, agus sin é an riosca ar fad freisin.
+Bí soiléir faoi seo: fad a bhíonn sé ar siúl, is féidir le haon rud atá ag rith mar d’úsáideoir aon rud a dhéanamh mar root gan a bheith fiafraíthe de. Sin é an pointe ar fad, agus sin é an riosca ar fad freisin.
 
 ## Logáil isteach gan phasfhocal
 
-Caithfidh roinnt meaisíní tosú gan éinne ann chun pasfhocal an diosca a chlóscríobh: meaisín cianda, freastalaí baile, nó ceann a thug tú do ghníomhaire. Cuireann _Setup > Security > Passwordless Login_ eochair a dhíghlasálann an diosca isteach san íomhá tosaithe, ionas go dtosaíonn an meaisín díreach chuig do dheasc, don **Next boot**, don **Next 3 boots**, nó **Always**. Stopann dúiseacht ó chodladh ag iarraidh do phasfhocail ort freisin. Rith arís é chun é a mhúchadh, rud a bhaineann an eochair den diosca.
+Caithfidh roinnt meaisíní tosú gan aon duine ann chun pasfhocal an diosca a chlóscríobh: meaisín cianda, freastalaí baile, nó ceann atá tugtha agat do ghníomhaire. Cuireann _Setup > Security > Passwordless Login_ eochair a dhíghlasálann an diosca isteach san íomhá tosaithe, ionas go dtosaíonn an meaisín díreach chuig do dheasc, don **Chéad tosú eile**, do na **Chéad 3 thosú eile**, nó **I gcónaí**. Stopann dúiseacht ó chodladh de bheith ag iarraidh do phasfhocail ort freisin. Rith arís é chun é a mhúchadh, rud a bhaineann an eochair ón diosca.
 
-Fad a bhíonn sé ar siúl, ní chosnaíonn an criptiú an meaisín a thuilleadh in aghaidh duine a thógann é: taistealaíonn an eochair leis. Ná cuir ar siúl é ach chomh fada is a theastaíonn sé uait.
+Fad a bhíonn sé ar siúl, ní chosnaíonn an criptiú an meaisín a thuilleadh in aghaidh duine a thógann é: taistealaíonn an eochair leis. Ná cuir ar siúl é ach chomh fada agus a theastaíonn sé uait.
 
 ## Secure Boot
 
-Tairgeann Omarchy UEFI Secure Boot roghnach ar x86_64 le lódóirí tosaithe agus eithní sínithe ag Omarchy. Ní ghineann tú, ní stórálann tú, agus ní rothlaíonn tú eochracha síniúcháin eithne ar do mheaisín: síníonn Omarchy an lódóir tosaithe agus an eithne go lárnach, agus cláraíonn `omarchy-boot-secure` Root CA poiblí Omarchy taobh le heochracha Microsoft.
+Déanann Secure Boot do ríomhaire a sheiceáil go bhfuil an lódálaí tosaithe agus an eithne sínithe sula dtosaíonn sé iad. Teastaíonn sé ó roinnt cluichí, cosúil le [Fortnite](26-gaming.md#fortnite). Oibríonn sé ar fhormhór na ríomhairí pearsanta Intel agus AMD. Tá Macanna, an Steam Deck, agus an HP ZBook Ultra G3a 16 eisiata. Teastaíonn réiteach sealadach codlata ón ZBook a thagann salach ar Secure Boot.
 
-Sula gcumasaíonn tú Secure Boot, deimhnigh go gcomhlíonann do mheaisín na riachtanais seo:
+### Sula dtosaíonn tú
 
-- **Dochtearraí UEFI x86_64** le **TPM 2.0** agus **IOMMU crua-earraí** (Intel VT-d nó AMD-Vi) cumasaithe i socruithe UEFI. Ní thacaítear le BIOS/tosú leagáide, Macanna Intel agus T2, Steam Deck, HP ZBook Ultra G3a 16, agus ARM (`aarch64`) inniu.
-- **`systemd-boot` gníomhach:** seiceáil le `omarchy-boot-backend`. Má úsáideann do mheaisín Limine, aistrigh ar dtús le _Update > Secure Bootloader_ (`omarchy-update-secure-bootloader`), a éilíonn dhá thosú rathúla chun críochnú, agus deimhnigh `Switch: active` le `omarchy-boot-switch status`. Baineann aistriú snapghraif Limine agus is féidir leis iontrálacha OS eile a scaoileadh ó roghchlár an tosaithe.
-- **Gan modúil DKMS gníomhacha:** faoi ghlasáil síos eithne, ní féidir le modúil DKMS neamhshínithe a tógadh go háitiúil lódáil. Bain aon phacáistí `*-dkms` agus crainn fágtha faoi `/var/lib/dkms`, nó aistrigh chuig pacáistí tiománaithe réamhthógtha Omarchy (`linux-omarchy-nvidia-open`, `linux-omarchy-nvidia-580xx`, `linux-omarchy-ipu7`, `linux-omarchy-v4l2loopback`, `linux-omarchy-openrazer`).
-- **UEFI Setup Mode (nó eochracha `sbctl` atá ann cheana):** caithfidh do dhochtearraí ligean duit eochracha Secure Boot a ghlanadh isteach i Setup Mode ionas gur féidir le `omarchy-boot-secure` Root CA Omarchy a chlárú. Ní féidir le ríomhairí glúine a gceilíonn a ndochtearraí bainistíocht eochracha Secure Boot (amhail go leor samhlacha Razer Blade) CAanna saincheaptha a chlárú go dtí go seolann Omarchy shim sínithe ag Microsoft.
-- **Comhbhabhtáil geimhrithe:** cuireann glasáil síos eithne bac ar íomhánna geimhrithe neamhfhíoraithe a atosú, mar sin níl geimhriú ar fáil fad a bhíonn Secure Boot cumasaithe.
+- Má úsáideann tú Windows le BitLocker freisin, [cuir BitLocker ar fionraí](#windows-and-bitlocker) sula n-athraíonn tú aon rud i do shocruithe UEFI.
+- Rith `omarchy update` agus atosaigh má iarrann sé ort é.
+- I do shocruithe UEFI, cuir **TPM 2.0** ar siúl (ar a dtugtar Intel PTT nó AMD fTPM go minic) agus **IOMMU** (Intel VT-d nó AMD-Vi).
+- Caithfidh do shocruithe UEFI ligean duit eochracha Secure Boot a ghlanadh. Ní ligeann roinnt ríomhairí glúine, cosúil le go leor Razer Blades, é sin, agus ní féidir leo Secure Boot a úsáid go fóill.
+- Rith `omarchy-boot-backend`. Má deir sé `limine`, úsáid _Setup > Security > Secure Boot_ i roghchlár Omarchy (`Super + Space`) in ionad na gcéimeanna thíos. Bogann sé do ríomhaire ar dtús chuig systemd-boot, an lódálaí tosaithe a theastaíonn ó Secure Boot, a thógann dhá atosú agus nach féidir a chealú, ansin treoraíonn sé tú trí Secure Boot a chur ar siúl. Scriosann an bogadh do léargais níos sine, agus d’fhéadfadh Windows titim den roghchlár tosaithe, mar sin cinntigh gur féidir le roghchlár tosaithe do ríomhaire féin Windows a thosú sula dtosaíonn tú. Mura bhfuil an mhír roghchláir sin ann, níl Secure Boot ar fáil ar an tsuiteáil seo.
+- Ní oibríonn geimhriú fad a bhíonn Secure Boot ar siúl, agus ní féidir roinnt léargas níos sine a athchóiriú.
 
-### Secure Boot a chumasú
+### Cuir Secure Boot ar siúl
 
-1. Rith `omarchy update` agus atosaigh má suiteáladh eithne nua.
-
-2. Suiteáil an uirlis socraithe agus seiceáil do mheaisín sula dteagmhaíonn tú le socruithe UEFI:
-
-   ```bash
-   omarchy-pkg-add omarchy-boot-secure
-   sudo omarchy-boot-secure --check
-   ```
-
-3. Má dhéanann tú dé-thosú Windows le **BitLocker**, cuir BitLocker ar fionraí i Windows PowerShell ardaithe **sula** n-athraíonn tú aon eochracha nó socruithe Secure Boot (lena n-áirítear nuashonruithe eochracha User Mode), agus coinnigh d'eochair athshlánaithe BitLocker 48 ndigit ar láimh:
-
-   ```powershell
-   Suspend-BitLocker -MountPoint C: -RebootCount 0
-   ```
-
-4. **Cuir isteach UEFI Setup Mode (céim BIOS aonuaire).** Scipeáil an chéim seo má bhainistíonn tú eochracha cheana le `sbctl` in User Mode nó má tá Root CA Omarchy cláraithe cheana. Déan cúltaca d'aon eochracha saincheaptha ba mhaith leat a choinneáil, atosaigh isteach i socruithe UEFI le `systemctl reboot --firmware-setup`, agus glan **gach** eochair Secure Boot (ná roghnaigh _Restore Factory Keys_, _Reset All Keys_ Dell, nó _Reset BIOS Defaults_):
-
-   | Firmware / Vendor | Cá háit le Setup Mode a chur isteach |
-   |---|---|
-   | **Framework (InsydeH2O)** | _Security > Secure Boot > Erase all Secure Boot Settings_ (coinnigh _Enforce Secure Boot_ cumasaithe). |
-   | **Dell** | _Boot Configuration > Secure Boot > Expert Key Management > Enable Custom Mode > Delete All Keys_. Fág _Custom Mode_ cumasaithe agus seachain _Reset All Keys_. Ar dheasca Dell XPS le GPUanna scoite (amhail XPS 8950/8960), aistrigh an monatóir chuig aschur taispeána comhtháite má théann POST bán tar éis eochracha a scriosadh. |
-   | **ThinkPad / Lenovo** | Úsáid an rogha shonrach don tsamhail faoi _Security > Secure Boot_ a ghlanann **gach** eochair Secure Boot. Is féidir le glanadh `PK` amháin `KEK` agus `db` a fhágáil dosháraithe. |
-   | **AMI Aptio (ASUS, MSI, Gigabyte, desktops)** | _Security_ nó _Boot > Secure Boot > Secure Boot Mode: Custom > Key Management > Clear Secure Boot Keys_ (nó _Delete all Secure Boot variables_). |
-
-5. Tosaigh ar ais isteach in Omarchy agus cumasaigh Secure Boot:
+1. Seiceáil an bhfuil do ríomhaire réidh.
 
    ```bash
-   sudo omarchy-boot-secure enable
+   sudo omarchy boot secure --check
    ```
 
-6. Atosaigh. Casann go leor bord Secure Boot air go huathoibríoch tar éis cláraithe; má fhágann do cheannsa múchta é, oscail socruithe UEFI agus socraigh **Secure Boot** go **Enabled**. Tar éis tosú ar ais isteach in Omarchy, fíoraigh go n-éiríonn le gach ceann de na 14 seiceáil:
+   Mura gclóbhuailann sé aon rud, tá tú réidh. Má thuairiscíonn sé fadhb, deisigh í (féach [Fabhtcheartú](#troubleshooting)) agus rith an tseiceáil arís.
+
+2. Má tá Secure Boot Omarchy socraithe agat cheana agus a eochracha coinnithe agat, nó má bhainistíonn tú d’eochracha le `sbctl`, scipeáil chuig céim 3. Má bhraitheann tú ar eochracha saincheaptha Secure Boot eile, stop anseo agus seiceáil leis an té a bhainistíonn na heochracha sin. D’fhéadfadh a nglanadh córas oibriúcháin eile a stopadh ó thosú. Seachas sin, atosaigh isteach i do shocruithe UEFI le `systemctl reboot --firmware-setup`, glan gach eochair Secure Boot mar a thaispeántar sa tábla thíos, ansin sábháil agus scoir.
+
+3. Ar ais in Omarchy, cuir Secure Boot ar siúl agus atosaigh:
 
    ```bash
-   sudo omarchy-boot-secure status
+   sudo omarchy boot secure enable
    ```
 
-7. Má dhéanann tú dé-thosú Windows, tosaigh Windows trí roghchlár tosaithe do dhochtearraí chun deimhniú go dtosaíonn sé go glan. Má cuireadh BitLocker ar fionraí i gcéim 3, fíoraigh go dtuairisceann `Confirm-SecureBootUEFI` `True` i PowerShell ardaithe agus atosnaigh BitLocker ionas go séalaíonn sé arís in aghaidh bhunachar sonraí nuashonraithe Secure Boot:
+4. Casann formhór na ríomhairí Secure Boot ar siúl leo féin ina dhiaidh seo. Mura ndéanann do cheannsa é, cuir ar siúl é i do shocruithe UEFI. Ar chláir ASUS, socraigh **OS Type** chuig **Windows UEFI Mode** freisin.
 
-   ```powershell
-   Resume-BitLocker -MountPoint C:
-   ```
-
-Ná rith `sbctl sign` riamh ar eithne Omarchy nó ar `systemd-boot` — tagann an dá cheann réamhshínithe ag Omarchy, agus diúltaíonn `omarchy-boot-secure` do chóipeanna a athshíníodh go háitiúil.
-
-### Secure Boot a dhíchumasú
-
-1. Má dhéanann tú dé-thosú Windows le BitLocker, cuir BitLocker ar fionraí (`Suspend-BitLocker -MountPoint C: -RebootCount 0`) sula n-athraíonn tú socruithe UEFI Secure Boot nó sula n-athbhunaíonn tú eochracha monarchan.
-2. Atosaigh isteach i socruithe dochtearraí UEFI agus socraigh **Secure Boot** go **Disabled**.
-3. Tosaigh ar ais isteach in Omarchy agus rith:
+5. Seiceáil go bhfuil sé ag obair. Ba chóir do gach líne `PASS` a rá:
 
    ```bash
-   sudo omarchy-boot-secure disable
+   sudo omarchy boot secure status
    ```
 
-Diúltaíonn `omarchy-boot-secure disable` fad a thuairiscíonn dochtearraí go bhfuil Secure Boot cumasaithe fós ionas nach féidir leat do mheaisín a fhágáil neamh-intosaithe de thaisme. Nuair a bhíonn sé díchumasaithe, is féidir leat eochracha monarchan a athbhunú go roghnach in BIOS agus ansin Windows a thosú chun BitLocker a atosú.
+6. Má chuir tú BitLocker ar fionraí, tosaigh isteach i Windows agus [cuir ar siúl arís é](#windows-and-bitlocker).
+
+### Eochracha Secure Boot a ghlanadh
+
+Roghnaigh an rogha a ghlanann **gach** eochair. Ná roghnaigh **Restore Factory Keys**, **Reset All Keys**, ná **Reset BIOS Defaults**. Athraíonn ainmneacha roghchláir idir samhlacha, mar sin seiceáil lámhleabhar do ríomhaire mura féidir leat é a aimsiú.
+
+| Branda | Cá bhfaighidh tú é |
+|---|---|
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: cumasaigh **Custom Mode**, ansin **Delete All Keys**. Fág Custom Mode ar siúl. Má fhanann an scáileán dubh ag am tosaithe ina dhiaidh sin ar dheasc le cárta grafach, plugáil an monatóir isteach sa mháthairchlár ina ionad. |
+| **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**. Ar roinnt samhlacha, ní ghlanann **Reset to Setup Mode** iad go léir. |
+| **ASUS** | _Boot > Secure Boot_: socraigh **Secure Boot Mode** chuig **Custom**, ansin _Key Management > Clear Secure Boot Keys_. |
+| **MSI** | _Settings > Security > Secure Boot_: socraigh **Secure Boot Mode** chuig **Custom**, múch **Provision Factory Default Keys**, ansin _Key Management > Delete All Secure Boot Variables_. |
+| **Gigabyte / AORUS** | _Boot > Secure Boot_: socraigh **Secure Boot Mode** chuig **Custom**, ansin _Key Management > Reset to Setup Mode_. Freagair ní hea má thairgeann sé **Reset without saving**. |
+| **ASRock** | _Security > Secure Boot_: socraigh **Secure Boot Mode** chuig **Custom**, ansin _Key Management > Clear Secure Boot Keys_. |
+| **HP / OMEN** | _Security > Secure Boot Configuration_: **Clear All Secure Boot Keys**, ansin deimhnigh nuair a atosaíonn tú. |
+| **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. Fág **Enforce Secure Boot** ar siúl. |
+
+### Windows agus BitLocker
+
+Má úsáideann tú Windows le BitLocker freisin, sábháil d’eochair aisghabhála 48 ndigit áit éigin seachas an ríomhaire seo. Sula n-athraíonn tú aon socruithe UEFI, oscail teirminéal mar riarthóir in Windows agus rith:
+
+```powershell
+manage-bde -protectors -disable C: -RebootCount 0
+```
+
+Nuair a bhíonn tú réidh BitLocker a chur ar siúl arís, tosaigh Windows ó roghchlár tosaithe do ríomhaire féin agus rith é seo i dteirminéal riarthóra.
+
+```powershell
+manage-bde -protectors -enable C:
+```
+
+### Múch Secure Boot
+
+1. Má úsáideann tú Windows le BitLocker, [cuir ar fionraí é](#windows-and-bitlocker) ar dtús.
+2. Atosaigh isteach i do shocruithe UEFI le `systemctl reboot --firmware-setup` agus socraigh **Secure Boot** chuig **Disabled**.
+3. Ar ais in Omarchy, rith:
+
+   ```bash
+   sudo omarchy boot secure disable
+   ```
+
+4. Má chuir tú BitLocker ar fionraí, tosaigh isteach i Windows agus [cuir ar siúl arís é](#windows-and-bitlocker).
 
 ### Fabhtcheartú
 
-- **`Active DKMS modules (...) cannot load under lockdown=integrity`:** Bain an pacáiste `*-dkms` liostaithe agus an eolaire fágtha faoi `/var/lib/dkms`, nó aistrigh chuig pacáiste sínithe réamhthógtha amhail `linux-omarchy-nvidia-open` nó `linux-omarchy-nvidia-580xx`, ansin rith `sudo omarchy-boot-secure --check` arís.
-- **`File is immutable: .../KEK-...` nó `db-...`:** Níor glanadh ach `PK`. Úsáid rogha an dochtearraí a ghlanann **gach** eochair Secure Boot, atosaigh, agus bain triail as `sudo omarchy-boot-secure enable` arís.
-- **`Stored kernel image has an extra signature` nó `Signed systemd-boot loader has an extra signature`:** Dírangaigh an chonair thuairiscithe le `sudo sbctl remove-file <path>`, athshuiteáil `linux-omarchy` nó `systemd-boot-omarchy-signed`, rith `sudo omarchy-boot-rebuild`, agus bain triail arís as.
-- **`Omarchy Secure Boot is enabled` le linn athshocrú monarchan nó athbhunú sean-snapghraif:** Múch Secure Boot sa dochtearraí agus rith `sudo omarchy-boot-secure disable` ar dtús.
+| Fadhb | Deisiú |
+|---|---|
+| Luaitear modúil DKMS sa tseiceáil | Ní féidir le Secure Boot tiománaithe a thóg do ríomhaire é féin a lódáil. Bain an pacáiste `-dkms` a ainmníonn sé agus a fhillteán fágtha in `/var/lib/dkms`, nó cuir leagan sínithe Omarchy ina ionad, cosúil le `linux-omarchy-nvidia-open` do `nvidia-open-dkms`. Do rialaitheoirí Xbox, rith `omarchy install gaming xbox-controllers`. Teastaíonn ó thiománaithe sínithe gurb é `linux-omarchy` d’aon eithne amháin, agus nach gcoinnítear siar ó nuashonruithe é. |
+| Tá TPM 2.0 ar iarraidh | Cuir **TPM 2.0** (Intel PTT nó AMD fTPM) ar siúl i do shocruithe UEFI. Má tá socrú bainc PCR ann, roghnaigh **SHA-256**. |
+| Níl IOMMU ar fáil | Cuir **Intel VT-d** nó **AMD-Vi** ar siúl i do shocruithe UEFI. |
+| `iommu.passthrough=0 missing or overridden` | Rith `sudo omarchy-boot-rebuild` agus atosaigh. |
+| Earráid eochrach `immutable` le linn rollaithe | D’fhéadfadh sé nach bhfuil ach eochair amháin glanta ag do fhirmware. Má tá tú ag socrú le heochracha nua, úsáid an rogha a ghlanann **gach** eochair Secure Boot. |
+| `SecureBoot=0` tar éis atosaithe | Cuir **Secure Boot** ar siúl i do shocruithe UEFI. Ar chláir ASUS, socraigh **OS Type** chuig **Windows UEFI Mode** freisin. |
+| Earráid `extra signature` | D’athsínigh uirlis eile, cosúil le `sbctl sign`, comhaid tosaithe Omarchy. Rith `sudo omarchy boot secure status` agus úsáid `sudo sbctl remove-file <path>` do gach conair a liostaítear ar an líne `sbctl tracking`. Má ainmníonn an earráid an eithne, athshuiteáil í le `sudo pacman -S linux-omarchy`. Má ainmníonn sí an lódálaí, rith `sudo pacman -S systemd-boot-omarchy-signed`. Ansin rith `sudo omarchy-boot-rebuild`. Ná húsáid `sbctl sign` ar chomhaid Omarchy. |
+| Diúltaíonn athshocrú monarchan nó athchóiriú léargais rith | [Múch Secure Boot](#turn-off-secure-boot) ar dtús. |
 
 ## Eochracha Síniúcháin
 
 Is í an eochair phoiblí do gach síniú ISO agus do phacáiste stóir Omarchy ná `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([fíoraigh ag openpgp.org](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). Tá sé seo sa phacáiste `omarchy/omarchy-keyring` freisin agus úsáidfear é chun aon nuashonruithe féideartha a rolladh amach go réidh.
 
-Is féidir leat síniú aon eisiúna ISO a aimsiú trí `.sig` a chur lena URL, amhail `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` nó `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`.
+Is féidir leat síniú aon eisiúna ISO a aimsiú trí `.sig` a chur lena URL, cosúil le `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` nó `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`.
