@@ -310,6 +310,8 @@ if [[ $shell_output == "true" ]]; then
       path="$power_supply_path/$name"
       printf 'pack%d_name\t%s\n' "$index" "$name"
       printf 'pack%d_percentage\t%s%%\n' "$index" "$(awk '/percentage/ { print int($2); exit }' <<<"$info")"
+      pack_state=$(awk '/^ *state:/ { print $2; exit }' <<<"$info")
+      [[ -n $pack_state ]] && printf 'pack%d_state\t%s\n' "$index" "$pack_state"
       pack_full=$(awk '/energy-full:/ { print $2; exit }' <<<"$info")
       pack_design=$(awk '/energy-full-design:/ { print $2; exit }' <<<"$info")
       [[ -n $pack_full ]] && printf 'pack%d_size\t%sWh\n' "$index" "$(awk -v v="$pack_full" 'BEGIN { printf "%d", v }')"
@@ -320,6 +322,7 @@ if [[ $shell_output == "true" ]]; then
       pack_end=$(read_sysfs_number "$path/charge_control_end_threshold" || true)
       pack_start=$(read_sysfs_number "$path/charge_control_start_threshold" || true)
       if [[ -n $pack_end ]] && (( pack_end > 0 && pack_end < 100 )); then
+        printf 'pack%d_limit_end\t%s\n' "$index" "$pack_end"
         if [[ -n $pack_start ]] && (( pack_start > 0 && pack_start < pack_end )); then
           printf 'pack%d_threshold\t%s-%s%%\n' "$index" "$pack_start" "$pack_end"
         else

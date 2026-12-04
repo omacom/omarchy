@@ -156,28 +156,65 @@ function isLowS0ix(batteryInfo) {
   return !isNaN(n) && n < 80
 }
 
-function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCount) {
+// packChoices is the number of buttons in the batteries row (0 when it is
+// hidden); packIndex is the one the cursor sits on there.
+function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCount, packChoices, packIndex) {
+  var choices = packChoices || 0
   var rows = []
   if (hasLimit) rows.push("limit")
   if (hasLimit && hasTopUp) rows.push("topup")
+  if (choices > 0) rows.push("pack")
   rows.push("profile")
 
   var rowIdx = rows.indexOf(focusRow)
   if (rowIdx < 0) rowIdx = rows.length - 1
   var pIdx = clampIndex(profileIndex, profileCount)
+  var kIdx = clampIndex(packIndex || 0, choices)
+  function result(row, profile, pack) {
+    var next = { focusRow: row, profileIndex: profile }
+    if (choices > 0) next.packIndex = pack
+    return next
+  }
 
   if (dy !== 0) {
     if (rows.length > 1) {
       rowIdx = clampIndex(rowIdx + (dy > 0 ? 1 : -1), rows.length)
-      return { focusRow: rows[rowIdx], profileIndex: pIdx }
+      return result(rows[rowIdx], pIdx, kIdx)
     }
-    return { focusRow: "profile", profileIndex: clampIndex(pIdx + dy, profileCount) }
+    return result("profile", clampIndex(pIdx + dy, profileCount), kIdx)
   }
 
   if (dx !== 0 && rows[rowIdx] === "profile") {
     pIdx = clampIndex(pIdx + dx, profileCount)
   }
-  return { focusRow: rows[rowIdx], profileIndex: pIdx }
+  if (dx !== 0 && rows[rowIdx] === "pack") {
+    kIdx = clampIndex(kIdx + dx, choices)
+  }
+  return result(rows[rowIdx], pIdx, kIdx)
+}
+
+// One pack from omarchy-battery-status --shell, shaped like the UPower device
+// the panel reads its status from, so a chosen pack shows its own state
+// (charging, holding, full) and not the combined one.
+function packDevice(batteryInfo, index, states) {
+  var info = batteryInfo || {}
+  var s = states || {}
+  var prefix = "pack" + index + "_"
+  var percentage = parseFloat(info[prefix + "percentage"] || "")
+  var rate = parseFloat(info[prefix + "rate"] || "")
+  var state = {
+    "charging": s.Charging,
+    "discharging": s.Discharging,
+    "fully-charged": s.FullyCharged,
+    "pending-charge": s.PendingCharge
+  }[info[prefix + "state"]]
+  return {
+    isPresent: !isNaN(percentage),
+    percentage: isNaN(percentage) ? 0 : percentage / 100,
+    state: state === undefined ? -1 : state,
+    changeRate: isNaN(rate) ? 0 : rate,
+    timeToFull: 0
+  }
 }
 
 // The last 24 hours, oldest first, from the battery service's hourly
@@ -241,6 +278,7 @@ if (typeof module !== "undefined") {
     formatSleepTooltip: formatSleepTooltip,
     isLowS0ix: isLowS0ix,
     moveFocus: moveFocus,
+    packDevice: packDevice,
     usageChart: usageChart
   }
 }

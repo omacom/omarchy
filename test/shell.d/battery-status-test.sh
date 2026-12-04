@@ -720,6 +720,10 @@ grep -Fx $'pack1_health\t96%' <<<"$packs_output" >/dev/null || fail "each pack r
 grep -Fx $'pack1_rate\t6.5W' <<<"$packs_output" >/dev/null || fail "the pack doing the work reports its draw" "$packs_output"
 grep -Fx $'pack0_threshold\t75-80%' <<<"$packs_output" >/dev/null || fail "a pack with a charge limit reports it" "$packs_output"
 grep -F 'pack1_threshold' <<<"$packs_output" >/dev/null && fail "a pack without a charge limit reports none" "$packs_output"
+grep -Fx $'pack0_limit_end\t80' <<<"$packs_output" >/dev/null || fail "a pack with a charge limit reports where it stops" "$packs_output"
+grep -F 'pack1_limit_end' <<<"$packs_output" >/dev/null && fail "a pack without a charge limit reports no stop" "$packs_output"
+grep -Fx $'pack0_state\tpending-charge' <<<"$packs_output" >/dev/null || fail "each pack reports its own state" "$packs_output"
+grep -Fx $'pack1_state\tdischarging' <<<"$packs_output" >/dev/null || fail "the pack doing the work reports its state" "$packs_output"
 pass "battery status lists every pack behind the combined view"
 
 # One pack lists nothing extra: the totals already describe it.

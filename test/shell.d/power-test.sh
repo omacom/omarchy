@@ -122,6 +122,44 @@ assertDeepEqual(
   { focusRow: 'profile', profileIndex: 1 },
   'power keeps profile-row vertical movement when charge limit is unsupported'
 )
+assertDeepEqual(
+  power.moveFocus('profile', 1, 0, -1, true, false, 3, 3, 0),
+  { focusRow: 'pack', profileIndex: 1, packIndex: 0 },
+  'power moves keyboard focus up from profile row to the batteries row'
+)
+assertDeepEqual(
+  power.moveFocus('pack', 1, 0, -1, true, true, 3, 3, 2),
+  { focusRow: 'topup', profileIndex: 1, packIndex: 2 },
+  'power moves keyboard focus up from the batteries row to the top-up button'
+)
+assertDeepEqual(
+  power.moveFocus('pack', 1, 1, 0, true, false, 3, 3, 1),
+  { focusRow: 'pack', profileIndex: 1, packIndex: 2 },
+  'power moves sideways between battery choices'
+)
+assertDeepEqual(
+  power.moveFocus('pack', 1, 1, 0, true, false, 3, 3, 2),
+  { focusRow: 'pack', profileIndex: 1, packIndex: 2 },
+  'power stops at the last battery choice'
+)
+assertDeepEqual(
+  power.moveFocus('pack', 1, 0, 1, false, false, 3, 3, 1),
+  { focusRow: 'profile', profileIndex: 1, packIndex: 1 },
+  'power moves keyboard focus down from the batteries row to the profiles'
+)
+assertDeepEqual(
+  power.packDevice({ pack1_percentage: '81%', pack1_state: 'pending-charge', pack1_rate: '0W' }, 1, states),
+  { isPresent: true, percentage: 0.81, state: states.PendingCharge, changeRate: 0, timeToFull: 0 },
+  'power reads one pack as a device with its own state'
+)
+assertEqual(
+  power.modeLabel(power.packDevice({ pack0_percentage: '79%', pack0_state: 'pending-charge' }, 0, states), false, states),
+  'Threshold',
+  'power shows an idle pack as holding while the other pack charges'
+)
+assertEqual(power.packDevice({ pack0_percentage: '50%', pack0_state: 'unknown' }, 0, states).state, -1, 'power reads an unknown pack state as none of the known states')
+assert(!power.packDevice({}, 0, states).isPresent, 'power reads a missing pack as absent')
+assertEqual(power.chargeLimitFraction({ limit_mode: 'threshold', limit_end: '' }), 0, 'power hides the bar tick for a pack without a charge limit')
 const hour = 3600
 const now = 500 * hour + 120
 const chart = power.usageChart({
