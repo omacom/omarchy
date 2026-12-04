@@ -26,7 +26,7 @@ Install the [Epic Games Launcher](https://launcher.epicgames.com/) by selecting 
 
 Install [RetroArch](https://www.retroarch.com/) by selecting _Install > Gaming > RetroArch_ from the Omarchy menu (`Super + Space`). It comes with the full set of libretro cores, so all the classic systems are covered.
 
-RetroArch is fully preconfigured with the beautiful CRT Royale shader for that perfect retro look.
+RetroArch is fully preconfigured with the beautiful CRT Royale shader for that perfect retro look. Its menu is a pixel-art sunset over a neon grid, drawn in the colors of your current theme, with box art next to each game once you've scanned your ROMs. Switch themes and the menu follows the next time you start RetroArch.
 
 To get going:
 
