@@ -158,7 +158,7 @@ face.startFace(true)
 assert(face.faceAuthenticating && face.faceTimeout.running, 'empty Enter starts a manually requested scan with a timeout')
 face.handleFaceFinished(face.PamResult.Error)
 face.handleFaceFinished(face.PamResult.Failed)
-assertEqual(face.failureMessage, 'lock.faceNotRecognized', 'duplicate PAM terminal signals preserve explicit failure feedback')
+assertEqual(face.failureMessage, 'lock.faceUnlockFailed', 'duplicate PAM terminal signals preserve explicit failure feedback')
 
 face = faceContext()
 face.lockInputChanged(false)

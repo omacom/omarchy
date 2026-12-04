@@ -509,7 +509,7 @@ Item {
     if (result === PamResult.Success) {
       finishUnlock()
     } else if (wasExplicit) {
-      failureMessage = I18n.t("lock.faceNotRecognized")
+      failureMessage = I18n.t("lock.faceUnlockFailed")
     }
   }
 
