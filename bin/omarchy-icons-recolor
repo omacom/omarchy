@@ -1,0 +1,353 @@
+#!/bin/bash
+
+# omarchy:summary=Recolor the icons the icon set doesn't draw, in the current theme's colors
+# omarchy:args=[out dir]
+# omarchy:hidden=true
+
+# An app the icon set has no drawing for shows its own full-color icon: every
+# web app added with `omarchy webapp install`, and most packaged apps. This
+# recolors that icon, the one the launcher already shows, in the theme's icon
+# colors, so it sits with the set's drawings and changes with every theme.
+#
+# Each pixel's brightness picks its color from a ramp of three icon roles: the
+# contrast color for the darkest (the shadow in a dark theme, the foreground in
+# a light one), the main color for the middle, the paper for the lightest. A
+# logo with nothing light in it (a black glyph) is read the other way round, so
+# it doesn't vanish into a dark theme's background, and a light one is in a
+# light theme. The recolored icon is fitted to the size the set draws at.
+#
+# With an out dir, as omarchy-theme-set-icons calls it, <icon name>.svg goes
+# there for every icon a visible launcher entry names that the set doesn't
+# draw and the out dir doesn't already hold. Without one, the icons go to
+# ~/.local/state/omarchy/current/icons and are linked as the set's are.
+
+CURRENT="$HOME/.local/state/omarchy/current"
+THEME="$CURRENT/theme"
+ICONS="$CURRENT/icons"
+LINKS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
+APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+
+shopt -s nullglob
+
+# On its own (after a theme switch, or when the launcher's apps change), take
+# the lock omarchy-theme-set-icons holds before reading the set and the colors,
+# so a switch that lands while this waits is the one it recolors for. With an
+# out dir, the caller already holds it.
+if [[ -z ${1:-} ]]; then
+  mkdir -p "$CURRENT" "$ICONS" "$LINKS"
+  exec 7>"$CURRENT/.icons.lock"
+  flock 7
+fi
+
+SET=$(omarchy-icons-current --id 2>/dev/null)
+BUILT_IN_SET="$OMARCHY_PATH/icons/$SET"
+USER_SET="$HOME/.config/omarchy/icons/$SET"
+
+# A set that draws nothing, as `original`, is the choice to keep every app's
+# own icon.
+set_icons=("$BUILT_IN_SET"/*.svg "$BUILT_IN_SET"/*.svg.tpl "$USER_SET"/*.svg "$USER_SET"/*.svg.tpl)
+[[ -n $SET ]] && (( ${#set_icons[@]} > 0 )) || exit 0
+[[ -f $THEME/colors.toml ]] || exit 0
+
+declare -A role=()
+while IFS=$'\t' read -r key value; do
+  role[$key]=$value
+done < <({
+  omarchy-theme-color --file "$THEME/colors.toml" --all
+  omarchy-theme-color --file "$THEME/colors.toml" --raw | sed 's/^/raw_/'
+} | omarchy-theme-icon-palette)
+[[ -n ${role[icon_main]:-} && -n ${role[icon_paper]:-} && -n ${role[icon_contrast]:-} ]] || exit 0
+
+# Light or dark as every theme consumer reads it: the theme's `mode`, a
+# light.mode file, or its background.
+[[ $(omarchy-theme-color --file "$THEME/colors.toml" mode 2>/dev/null) == light ]] && dark_theme=0 || dark_theme=1
+
+# The launcher's apps, as the shell lists them: the first entry of a desktop
+# id wins, and what it hides (NoDisplay, Hidden, another desktop's entry, or
+# Omarchy's launcher.hides) stays out.
+visible_icons() {
+  local -A seen=() hides=()
+  local dir file id
+  local desktops="${XDG_CURRENT_DESKTOP:-}:${XDG_SESSION_DESKTOP:-}:${DESKTOP_SESSION:-}"
+  while IFS= read -r id; do
+    [[ -n $id ]] && hides[${id%.desktop}]=1
+  done <"$OMARCHY_PATH/default/omarchy/launcher.hides" 2>/dev/null
+  IFS=":" read -ra data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  for dir in "$APPS" "${data_dirs[@]/%//applications}"; do
+    [[ -d $dir ]] || continue
+    while IFS= read -r -d '' file; do
+      id=${file#"$dir"/}
+      id=${id%.desktop}
+      id=${id//\//-}
+      [[ -n ${seen[$id]:-} ]] && continue
+      seen[$id]=1
+      [[ -n ${hides[$id]:-} ]] && continue
+      awk -v desktops="$desktops" '
+        BEGIN { n = split(desktops, d, ":"); for (i = 1; i <= n; i++) if (d[i] != "") on[d[i]] = 1 }
+        { sub(/\r$/, "") }
+        function shown(list,   m, e, i) { m = split(list, e, ";"); for (i = 1; i <= m; i++) if (e[i] in on) return 1; return 0 }
+        /^\[/ { main = ($0 == "[Desktop Entry]"); next }
+        !main { next }
+        /^(NoDisplay|Hidden)=true/ { hidden = 1 }
+        /^OnlyShowIn=/ && !shown(substr($0, 12)) { hidden = 1 }
+        /^NotShowIn=/ && shown(substr($0, 11)) { hidden = 1 }
+        /^Icon=/ { icon = substr($0, 6) }
+        END { if (!hidden) print "icon\t" icon }
+      ' "$file"
+    done < <(find "$dir" -type f -name '*.desktop' -print0 2>/dev/null | sort -z)
+  done | sort -u | cut -f2-
+}
+
+# The file the launcher shows for each icon name, found the way the shell finds
+# it: the first icon dir that has the name wins, an SVG ahead of a PNG and the
+# largest PNG ahead of the rest, then /usr/share/pixmaps. The set's own
+# drawings, linked in among the user's icons, are left out.
+STAND_IN=application-x-executable
+RECOLOR_VERSION=4
+declare -A icon_file=()
+icon_bases=()
+# An XML comment can't hold "--".
+comment_text() {
+  local text=$1
+  while [[ $text == *--* ]]; do text=${text//--/-}; done
+  printf '%s' "$text"
+}
+
+index_icons() {
+  local -a bases=("$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons")
+  local base name path
+  IFS=":" read -ra data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  bases+=("${data_dirs[@]/%//icons}")
+  for base in "${bases[@]}"; do
+    [[ -d $base ]] && icon_bases+=("$base")
+  done
+  while IFS=$'\t' read -r name path; do
+    icon_file[$name]=$path
+  done < <({
+    for base in "${bases[@]}"; do
+      [[ -d $base ]] && find "$base" \( \( -path '*/apps/*' -o -path '*/devices/*' \) \( -name '*.svg' -o -name '*.png' \) \
+        -o \( -path '*/mimetypes/*' -name 'application-x-executable.png' \) \) ! -lname "$ICONS/*" 2>/dev/null
+      echo
+    done
+    find /usr/share/pixmaps -maxdepth 1 \( -name '*.svg' -o -name '*.png' \) 2>/dev/null
+  } | awk '
+    # The shell icon index ranking (AppLibrary.iconIndexScanCommand), so the
+    # drawing recolored is the one the shell would show: SVG over PNG, earlier
+    # dirs first, Adwaita, AdwaitaLegacy and hicolor over other themes within
+    # a dir, then the largest PNG.
+    !length { dir++; next }
+    {
+      name = $0; sub(/^.*\//, "", name); sub(/\.[^.]+$/, "", name)
+      if (!length(name)) next
+      png = !/\.svg$/
+      tier = ($0 ~ /\/(Adwaita|AdwaitaLegacy|hicolor)\//) ? 0 : ($0 ~ /\/HighContrast\//) ? 2 : 1
+      size = png && match($0, /\/[0-9]+x[0-9]+[@\/]/) ? substr($0, RSTART + 1) + 0 : 0
+      if (!(name in best)) {
+        best[name] = $0; best_png[name] = png; best_dir[name] = dir; best_tier[name] = tier; best_size[name] = size
+      } else if (!png) {
+        if (best_png[name] || (dir == best_dir[name] && tier < best_tier[name])) {
+          best[name] = $0; best_png[name] = 0; best_dir[name] = dir; best_tier[name] = tier; best_size[name] = 0
+        }
+      } else if (best_png[name] && (dir < best_dir[name] || (dir == best_dir[name] &&
+                 (tier < best_tier[name] || (tier == best_tier[name] && size > best_size[name]))))) {
+        best[name] = $0; best_dir[name] = dir; best_tier[name] = tier; best_size[name] = size
+      }
+    }
+    END { for (name in best) print name "\t" best[name] }
+  ')
+}
+
+recolor() {
+  local name=$1 src=$2 out=$3 work flip light dark stamp
+  # The same icon in the same colors comes out the same: reuse the last one.
+  stamp=$(printf '%s|' "$RECOLOR_VERSION" "$src" "$(stat -Lc '%s %Y' "$src" 2>/dev/null)" \
+    "${role[icon_contrast]}" "${role[icon_main]}" "${role[icon_paper]}" "$dark_theme" | md5sum | cut -c1-16)
+  if grep -qs "stamp $stamp -->" "$ICONS/$name.svg"; then
+    cp "$ICONS/$name.svg" "$out/$name.svg"
+    return 0
+  fi
+  work=$(mktemp -d)
+  # The icon at the set's size: its opaque part fitted to the square the set
+  # draws its logos in (403 of 512), centered.
+  if [[ $src == *.svg ]]; then
+    rsvg-convert -w 512 -h 512 -a "$src" -o "$work/raw.png" 2>/dev/null || { rm -rf "$work"; return 0; }
+  else
+    cp "$src" "$work/raw.png"
+  fi
+  magick "$work/raw.png" -background none -resize 512x512 -gravity center -extent 512x512 \
+    "PNG32:$work/source.png" 2>/dev/null || { rm -rf "$work"; return 0; }
+  # A square that runs to the corners is the platform's backdrop (a favicon's,
+  # an iOS icon's), not the logo. A plain one goes, the way the set draws logos
+  # without one: the corner's color is taken away wherever it shows, holes in
+  # the logo included, and if that clears the edge and leaves a logo, it was
+  # plain. One that isn't, a gradient or a photo, stays as a tile with its
+  # corners rounded like the set's.
+  local corner ring cover
+  read -r -a corner < <(magick "$work/source.png" -format \
+    '%[fx:min(min(p{2,2}.a,p{509,2}.a),min(p{2,509}.a,p{509,509}.a))] %[fx:int(255*p{2,2}.r+0.5)] %[fx:int(255*p{2,2}.g+0.5)] %[fx:int(255*p{2,2}.b+0.5)]' info:)
+  if awk -v a="${corner[0]:-0}" 'BEGIN { exit !(a >= 0.9) }'; then
+    magick "$work/source.png" \
+      \( -clone 0 -alpha off \( +clone -fill "rgb(${corner[1]},${corner[2]},${corner[3]})" -colorize 100 \) \
+        -compose difference -composite -separate -evaluate-sequence max -level 4%,16% \) \
+      \( -clone 0 -alpha extract \) \( -clone 1,2 -compose multiply -composite \) -delete 1,2 \
+      -alpha off -compose copy-opacity -composite "PNG32:$work/plain.png"
+    read -r ring cover < <(magick "$work/plain.png" -alpha extract -threshold 10% \
+      \( +clone -shave 4x4 \) -format '%[fx:mean] ' info: |
+      awk '{ printf "%.4f %.4f\n", ($1 * 512 * 512 - $2 * 504 * 504) / (512 * 512 - 504 * 504), $1 }')
+    if awk -v r="${ring:-1}" -v c="${cover:-0}" 'BEGIN { exit !(r < 0.01 && c >= 0.02 && c <= 0.85) }'; then
+      mv "$work/plain.png" "$work/source.png"
+    else
+      magick "$work/source.png" \( +clone -alpha extract -fill black -colorize 100 -fill white \
+        -draw 'roundrectangle 0,0 511,511 41,41' \) -alpha off -compose copy-opacity -composite \
+        "PNG32:$work/source.png"
+    fi
+  fi
+  magick "$work/source.png" -background none -resize 512x512 -trim +repage -resize 403x403 \
+    -gravity center -extent 512x512 "PNG32:$work/icon.png" 2>/dev/null || { rm -rf "$work"; return 0; }
+  read -r light dark < <(magick "$work/icon.png" -alpha on \
+    \( +clone -alpha extract -threshold 50% \) \
+    \( -clone 0 -alpha off -colorspace gray -threshold 60% -clone 1 -compose multiply -composite \) \
+    \( -clone 0 -alpha off -colorspace gray -negate -threshold 60% -clone 1 -compose multiply -composite \) \
+    -delete 0 -format '%[fx:mean] ' info: | awk '{ printf "%d %d\n", ($1 > 0 ? 1000 * $2 / $1 : 0), ($1 > 0 ? 1000 * $3 / $1 : 0) }')
+  flip=""
+  if (( dark_theme && light < 20 )) || (( !dark_theme && dark < 20 )); then
+    flip="-negate"
+  fi
+  magick -size 1x154 "gradient:${role[icon_contrast]}-${role[icon_main]}" \
+    -size 1x102 "gradient:${role[icon_main]}-${role[icon_paper]}" -append "$work/ramp.png"
+  magick "$work/icon.png" \( +clone -alpha off -colorspace gray $flip "$work/ramp.png" -clut \) \
+    +swap -compose copy-opacity -composite -strip "PNG32:$work/recolored.png" 2>/dev/null || { rm -rf "$work"; return 0; }
+  {
+    printf '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">\n'
+    printf '  <!-- omarchy-icons-recolor: %s, recolored from %s | stamp %s -->\n' \
+      "$(comment_text "$name")" "$(comment_text "$src")" "$stamp"
+    printf '  <image width="512" height="512" xlink:href="data:image/png;base64,'
+    base64 -w 0 "$work/recolored.png"
+    printf '"/>\n</svg>\n'
+  } >"$out/$name.svg.part" && mv "$out/$name.svg.part" "$out/$name.svg"
+  rm -rf "$work"
+}
+
+# Every icon a launcher entry shows, as the name its recolored copy goes under
+# and the file it is recolored from:
+#   a name: the icon the shell finds for it, in any context an icon theme has
+#     it in, else the stand-in the shell shows for an icon it can't find
+#   a file path: that file, under path-<md5 of the path>, the name the shell
+#     looks for beside a launcher that gives its icon as a path
+#   none at all: the stand-in, under its own name
+declare -A todo=()
+plan() {
+  local value key src
+  local -a missing=()
+  index_icons
+  while IFS= read -r value; do
+    if [[ -z $value ]]; then
+      key=$STAND_IN src=""
+    elif [[ $value == /* ]]; then
+      key="path-$(printf '%s' "$value" | md5sum | cut -c1-32)"
+      [[ -f $value ]] && src=$value || src=""
+    elif [[ $value == */* ]]; then
+      # Neither a file path nor an icon name (no file is named with a slash):
+      # the shell shows the stand-in, and nothing is written under this name.
+      key=$STAND_IN src=""
+    else
+      key=$value src=${icon_file[$value]:-}
+    fi
+    draws "$key" && continue
+    todo[$key]=$src
+    [[ -n $src ]] || missing+=("$key" "$value")
+  done < <(visible_icons)
+  (( ${#missing[@]} )) || return 0
+  # Names the shell finds in other contexts (places, mimetypes, status), or not
+  # at all; one search for all of them, and for the stand-in.
+  local -a want=(-name "$STAND_IN.svg" -o -name "$STAND_IN.png")
+  local i
+  for (( i = 0; i < ${#missing[@]}; i += 2 )); do
+    [[ ${missing[i + 1]} == */* || -z ${missing[i + 1]} ]] && continue
+    want+=(-o -name "${missing[i + 1]}.svg" -o -name "${missing[i + 1]}.png")
+  done
+  local -A any=()
+  local name path
+  while IFS=$'\t' read -r name path; do
+    any[$name]=$path
+  done < <(find "${icon_bases[@]}" /usr/share/pixmaps -mindepth 1 -name '.*' -prune -o \( "${want[@]}" \) \
+    ! -lname "$ICONS/*" ! -path '*symbolic*' -print 2>/dev/null |
+    awk '{ name = $0; sub(/^.*\//, "", name); sub(/\.[^.]+$/, "", name)
+           size = /\.svg$/ ? 100000 : (match($0, /\/[0-9]+x[0-9]+[@\/]/) ? substr($0, RSTART + 1) + 0 : 0)
+           if (!(name in best) || size > bsize[name]) { best[name] = $0; bsize[name] = size } }
+         END { for (n in best) print n "\t" best[n] }')
+  local stand=${icon_file[$STAND_IN]:-${any[$STAND_IN]:-}}
+  for (( i = 0; i < ${#missing[@]}; i += 2 )); do
+    key=${missing[i]} value=${missing[i + 1]}
+    src=""
+    [[ -n $value && $value != */* ]] && src=${any[$value]:-}
+    if [[ -n $src ]]; then
+      todo[$key]=$src
+    elif draws "$STAND_IN"; then
+      # The shell falls back to the stand-in, and the set draws that one.
+      unset 'todo[$key]'
+    else
+      todo[$key]=$stand
+    fi
+  done
+}
+
+# Recolor each icon this run needs, a few at a time.
+recolor_all() {
+  local out=$1 key max
+  max=$(nproc 2>/dev/null || echo 4)
+  plan
+  for key in "${!todo[@]}"; do
+    [[ -n ${todo[$key]} && ! -e $out/$key.svg ]] || continue
+    recolor "$key" "${todo[$key]}" "$out" &
+    while (( $(jobs -rp | wc -l) >= max )); do wait -n; done
+  done
+  wait
+}
+
+draws() {
+  local name=$1
+  [[ -e $BUILT_IN_SET/$name.svg || -e $BUILT_IN_SET/$name.svg.tpl ||
+    -e $USER_SET/$name.svg || -e $USER_SET/$name.svg.tpl ]]
+}
+
+if [[ -n ${1:-} ]]; then
+  recolor_all "$1"
+  exit 0
+fi
+
+# On its own: into the same dir as the set's drawings, linked the same way, and
+# the shell told through icons.revision only when something changed.
+out=$(mktemp -d "$CURRENT/.recolor.XXXXXX")
+trap 'rm -rf "$out"' EXIT
+recolor_all "$out"
+changed=0 links_changed=0
+declare -A made=()
+for icon in "$out"/*.svg; do
+  name=${icon##*/}
+  made[$name]=1
+  cmp -s "$icon" "$ICONS/$name" || { mv -f "$icon" "$ICONS/$name"; changed=1; }
+  if [[ ! -e $LINKS/$name ]]; then
+    ln -sfn "$ICONS/$name" "$LINKS/$name"
+    links_changed=1
+  fi
+done
+# A recolored icon whose app is gone, or that the set now draws, goes.
+for icon in "$ICONS"/*.svg; do
+  name=${icon##*/}
+  [[ -n ${made[$name]:-} ]] && continue
+  grep -qs -- '<!-- omarchy-icons-recolor:' "$icon" || continue
+  rm -f "$icon"
+  changed=1
+  if [[ -L $LINKS/$name && $(readlink "$LINKS/$name") == "$icon" ]]; then
+    rm -f "$LINKS/$name"
+    links_changed=1
+  fi
+done
+(( changed || links_changed )) || exit 0
+rev=${EPOCHREALTIME//[!0-9]/}
+links_rev=0
+[[ -r $CURRENT/icons.revision ]] && IFS=$'\t ' read -r _ links_rev _ <"$CURRENT/icons.revision"
+[[ $links_rev =~ ^[0-9]+$ ]] || links_rev=0
+(( links_changed )) && links_rev=$rev
+printf '%s\t%s\n' "$rev" "$links_rev" >"$CURRENT/icons.revision"
