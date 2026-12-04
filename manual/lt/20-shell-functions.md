@@ -1,49 +1,49 @@
-# Shell funkcijos
+# Apvalkalo funkcijos
 
-Omarchy pristatoma su rinkiniu shell funkcijų, skirtų supaprastinti įprastas užduotis ir apibendrinti sudėtingus parametrų iškvietimus.
+Omarchy pateikiama su apvalkalo funkcijų rinkiniu, skirtu supaprastinti įprastas užduotis ir paslėpti sudėtingus parametrų iškvietimus.
 
-## Suspaudimas
+## Glaudinimas
 
-- `compress [file/dir]`: sukurti tar.gz archyvą iš failo/katalogo.
-- `decompress [file.tar.gz]`: išskleisti tar.gz failą.
+- `compress [file/dir]`: Sukuria tar.gz archyvą iš failo / katalogo.
+- `decompress [file.tar.gz]`: Išskleidžia tar.gz failą.
 
 ## Diskai
 
-- `iso2sd [image.iso]`: sukurti paleidžiamą diską SD kortelėje naudojant nurodytą iso failą ir interaktyviai pasirenkant diską.
-- `format-drive [device] [name]`: formatuoti visą diską su vienu exFAT skaidiniu (kuris veikia ir Windows, ir macOS). Paleisk be argumentų, kad pamatytum prieinamus diskus. Būk atsargus!
+- `iso2sd [image.iso]`: Sukuria paleidžiamąjį diską SD kortelėje naudodama nurodytą iso failą ir interaktyviai pasirinkdama diską.
+- `format-drive [device] [name]`: Suformatuoja visą diską su viena exFAT pertvara (kuri veikia ir Windows, ir macOS). Paleiskite be argumentų, kad pamatytumėte galimus diskus. Būkite atsargūs!
 
 ## Kūrimo išdėstymai
 
-Momentiniai kelių skydelių kūrimo išdėstymai tmux:
+Akimirksniu sukuriami kelių skydelių kūrimo išdėstymai, skirti tmux:
 
-- `tdl [ai]`: sukurti Tmux Dev Layout su tavo redaktoriumi, AI agentu ir terminalu. Naudok agentų alias, pavyzdžiui, `tdl c` opencode arba `tdl cx` Claude Code, arba perduok antrą agentą, kad paleistum abu, pavyzdžiui, `tdl c cx`.
-- `tds`: sukurti Tmux Dev Square su redaktoriumi, skirtumų stebėjimu (per `hunk diff --watch`), terminalu ir opencode.
-- `tdlm [ai]`: sukurti `tdl` langą kiekvienam dabartinio katalogo pakatalogui.
-- `tsl [count] [command]`: sukurti skydelių spiečių, išdėliotą tinklelyje, kurie visi vykdo tą pačią komandą (puikiai tinka AI agentams).
+- `tdl [ai]`: Sukurkite Tmux Dev Layout su savo redaktoriumi, AI agentu ir terminalu. Naudokite agentų slapyvardžius, pavyzdžiui, `tdl c`, skirtą opencode, arba `tdl cx`, skirtą Claude Code, arba perduokite antrą agentą, kad paleistumėte abu, pavyzdžiui, `tdl c cx`. Nustatykite terminalo redaktorių, tokį kaip Neovim, skiltyje _Setup > Defaults > Editor_, kad jis būtų kairiajame skydelyje; Plain atsidaro atskirame lange.
+- `tds`: Sukurkite Tmux Dev Square su Neovim, skirtumų stebėjimu (per `hunk diff --watch`), terminalu ir opencode. Pirmiausia įdiekite Hunk iš _Install > CLI_ ir OpenCode iš _Install > AI > CLI_.
+- `tdlm [ai]`: Sukuria `tdl` langą kiekvienam pakatalogiui dabartiniame kataloge.
+- `tsl [count] [command]`: Sukuria skydelių spiečių, išdėstytą tinkleliu, visuose vykdoma ta pati komanda (puikiai tinka AI agentams).
 
 Tie patys išdėstymai prieinami Herdr kaip `hdl`, `hds`, `hdlm` ir `hsl`.
 
 ## Git worktree
 
-- `ga [branch]`: sukurti naują worktree ir šaką šalia dabartinės saugyklos ir į ją įšokti.
-- `gd`: pašalinti dabartinį worktree ir jo šaką (pirmiausia paprašo patvirtinimo).
+- `ga [branch]`: Sukuria naują worktree ir šaką šalia dabartinės saugyklos ir pereina į ją.
+- `gd`: Pašalina dabartinį worktree ir jo šaką (pirmiausia paprašo patvirtinimo).
 
 ## Rsync stebėtojai
 
-- `rsw [source] [destination]`: paleisti foninį stebėtoją, kuris rsync'ina šaltinį į paskirties vietą, kai kas nors pasikeičia. Paskirties vieta gali būti nuotolinis host, pavyzdžiui, `rsw ~/Work/app nyc-dev:Work/app`.
-- `lsw`: išvardyti visus aktyvius stebėtojus.
-- `dsw`: sustabdyti visus aktyvius stebėtojus.
+- `rsw [source] [destination]`: Paleidžia foninį stebėtoją, kuris sinchronizuoja šaltinį į paskirties vietą naudodamas rsync, kai kas nors pasikeičia. Paskirties vieta gali būti nuotolinis kompiuteris, pavyzdžiui, `rsw ~/Work/app nyc-dev:Work/app`.
+- `lsw`: Išvardija visus aktyvius stebėtojus.
+- `dsw`: Sustabdo visus aktyvius stebėtojus.
 
-## SSH portų persiuntimas
+## SSH prievadų persiuntimas
 
-Idealiai tinka žiniatinklio kūrimui su localhost saugaus konteksto privilegijomis prieš nuotolinę dėžutę.
+Idealiai tinka žiniatinklio kūrimui su localhost saugaus konteksto teisėmis nuotoliniame kompiuteryje.
 
-- `fip`: persiųsti vieną ar kelis portus iš nuotolinio hosto į localhost per SSH.
-- `dip`: atjungti vieną ar kelis persiųstus portus.
-- `lip`: išvardyti visus aktyvius SSH portų persiuntimus.
+- `fip`: Persiunčia vieną ar kelis prievadus iš nuotolinio kompiuterio į localhost per SSH.
+- `dip`: Atjungia vieną ar kelis persiųstus prievadus.
+- `lip`: Išvardija visus aktyvius SSH prievadų persiuntimus.
 
-Tarkim, paleidi dev serverį porte `3000` mašinoje, pasiekiamoje kaip `nyc-dev`, tada gali paleisti `fip nyc-dev 3000`, kad persiųstum tą portą, tad `localhost:3000` iš tikrųjų pasiekia `nyc-dev:3000`, bet nereikia SSL sertifikatų, kad būtų nustatytas saugus kontekstas, reikalingas, pavyzdžiui, web socket testavimui.
+Tarkime, paleidžiate kūrimo serverį prievade `3000` kompiuteryje, pasiekiamame kaip `nyc-dev`, tada galite paleisti `fip nyc-dev 3000`, kad persiųstumėte tą prievadą, todėl `localhost:3000` iš tikrųjų pasiekia `nyc-dev:3000`, bet nereikia SSL sertifikatų, kad būtų sukurtas saugus kontekstas, reikalingas, pavyzdžiui, web sockets testavimui ar panašiai.
 
-## SSH pakartotinis prisijungimas
+## Pakartotinis SSH prisijungimas
 
-Pats `ssh` yra apvyniotas funkcija, kuri išvalo terminalą, jei ryšys nutrūksta, kol nuotolinis tmux, Herdr ar redaktorius jį užvaldęs, o tada automatiškai vėl prisijungia, kai interaktyvi sesija nutrūksta (Ctrl-C sustabdo pakartotinių bandymų ciklą).
+Pats `ssh` yra apgaubtas funkcija, kuri sutvarko terminalą, jei ryšys nutrūksta, kol nuotolinis tmux, Herdr arba redaktorius jį yra perėmęs, ir tada automatiškai prisijungia iš naujo, kai interaktyvi sesija nutrūksta (Ctrl-C sustabdo pakartotinių bandymų ciklą).

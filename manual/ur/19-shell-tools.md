@@ -1,61 +1,61 @@
 # شیل ٹولز
 
-معیاری Linux ٹولز کے علاوہ، Omarchy کچھ بہتر بنائے گئے شیل ٹولز کے ساتھ بھی آتا ہے۔ یہاں اہم ترین پیش ہیں۔
+معیاری Linux ٹولز کے علاوہ، Omarchy میں کئی بہتر شیل ٹولز بھی شامل ہیں۔ یہاں اہم ترین ٹولز پیش ہیں۔
 
 ## fzf
 
-[fzf](https://junegunn.github.io/fzf/) آپ کو `ff` عرف کے ذریعے فائلوں کی فزی تلاش کی سہولت دیتا ہے۔ کسی بھی ڈائریکٹری میں جائیں، `ff` ٹائپ کریں، اور آپ اس ٹری میں کسی بھی فائل تک فزی تلاش سے پہنچ سکیں گے، جبکہ دائیں جانب ان فائلوں کا پیش منظر نظر آئے گا جن تک آپ رسائی محدود کر رہے ہیں۔
+[fzf](https://junegunn.github.io/fzf/) آپ کو `ff` alias کے ذریعے فائلز کی fuzzy finding کی سہولت دیتا ہے۔ کسی بھی directory میں جائیں، `ff` ٹائپ کریں، اور آپ اس پورے tree میں کسی بھی فائل تک fuzzy find کرتے ہوئے پہنچ سکیں گے، جبکہ دائیں جانب ان فائلز کا preview بھی نظر آئے گا جن تک آپ اپنی تلاش کو محدود کر رہے ہیں۔
 
-اپنی کمانڈ ہسٹری میں فزی تلاش کے لیے fzf استعمال کرنے کے لیے آپ `Ctrl + R` استعمال کر سکتے ہیں۔
+آپ اپنی command history میں fuzzy find کرنے کے لیے fzf استعمال کرنے کے واسطے `Ctrl + R` استعمال کر سکتے ہیں۔
 
-یہ ٹول Neovim کے ذریعے بھی استعمال ہوتا ہے جب آپ `Space Space` ٹائپ کرتے ہیں۔
+Neovim میں بھی اسی قسم کا fuzzy file finder `Space Space` پر built in موجود ہے۔
 
-پورا دستورالعمل `man fzf` کے ذریعے مل سکتا ہے۔
+مکمل manual `man fzf` کے ذریعے مل سکتا ہے۔
 
 ## Zoxide
 
-[Zoxide](https://github.com/ajeetdsouza/zoxide) cd کا متبادل ہے۔ یہ ان ڈائریکٹریوں کو یاد رکھتا ہے جن میں آپ جا چکے ہیں، لہٰذا اگلی بار آپ زیادہ آسانی سے ان کی طرف جا سکتے ہیں۔ فرض کریں آپ ایک بار `cd ~/.config/omarchy` کرتے ہیں۔ اگلی بار آپ بس `cd omarchy` (یا محض `cd oma` بھی) کر سکتے ہیں، اور Zoxide آپ کو براہِ راست وہاں لے جائے گا۔
+[Zoxide](https://github.com/ajeetdsouza/zoxide) cd کا متبادل ہے۔ یہ ان directories کو یاد رکھتا ہے جن میں آپ جا چکے ہیں، تاکہ اگلی بار آپ ان تک زیادہ آسانی سے پہنچ سکیں۔ فرض کریں آپ ایک بار `cd ~/.config/omarchy` کرتے ہیں۔ اگلی بار، آپ صرف `cd omarchy` (یا صرف `cd oma`) کر سکتے ہیں، اور Zoxide آپ کو سیدھا وہیں لے جائے گا۔
 
-پورا دستورالعمل `man zoxide` کے ذریعے مل سکتا ہے۔
+مکمل manual `man zoxide` کے ذریعے مل سکتا ہے۔
 
 ## ripgrep
 
-[ripgrep](https://github.com/BurntSushi/ripgrep) `rg <pattern> <path>` استعمال کر کے فائلوں کے مواد کو تلاش کرتا ہے، جیسے `rg Controller app/` ڈائریکٹری app میں `Controller` کے تمام تذکرے تلاش کرنے کے لیے۔
+[ripgrep](https://github.com/BurntSushi/ripgrep) `rg <pattern> <path>` استعمال کر کے فائلز کے مواد میں تلاش کرتا ہے، جیسے directory app میں `Controller` کے تمام ذکر تلاش کرنے کے لیے `rg Controller app/`۔
 
-یہ ٹول Neovim کے ذریعے بھی استعمال ہوتا ہے جب آپ `Space S G` ٹائپ کرتے ہیں۔
+یہ ٹول Neovim بھی استعمال کرتا ہے جب آپ `Space S G` ٹائپ کرتے ہیں۔
 
-پورا دستورالعمل `man rg` کے ذریعے مل سکتا ہے۔
+مکمل manual `man rg` کے ذریعے مل سکتا ہے۔
 
 ## eza
 
-[eza](https://eza.rocks/) ls کا متبادل ہے۔ یہ آپ کو مزید معلومات، رنگ اور آئیکنز کے साथ ڈائریکٹری فہرستیں دیتا ہے۔ بطور ڈیفالٹ، eza کو ls کے طور پر عرف دیا गया ہے۔ آپ دو سطحی نیسٹنگ کی فہرست حاصل کرنے کے لیے `lt` بھی استعمال کر سکتے ہیں۔ `lsa` آپ کو پوشیدہ فائلوں سمیت فہرست دیتا ہے۔ اور `lta` پوشیدہ فائلوں کے ساتھ نیسٹڈ فہرست دیتا ہے۔
+[eza](https://eza.rocks/) ls کا متبادل ہے۔ یہ آپ کو زیادہ معلومات، رنگ اور icons کے ساتھ directory listings دیتا ہے۔ بطور default، eza کو ls کے طور پر alias کیا گیا ہے۔ آپ nesting کے دو درجوں تک کی listing حاصل کرنے کے لیے `lt` بھی استعمال کر سکتے ہیں۔ `lsa` آپ کو hidden files سمیت listing دیتا ہے۔ اور `lta` hidden files کے ساتھ ایک nested listing دیتا ہے۔
 
-پورا دستورالعمل `man eza` کے ذریعے مل سکتا ہے۔
+مکمل manual `man eza` کے ذریعے مل سکتا ہے۔
 
 ## fd
 
-[fd](https://github.com/sharkdp/fd) `find` کا استعمال میں آسان متبادل ہے۔ موجودہ ٹری کے اندر `person.rb` نامی فائل تلاش کرنے کے لیے `fd person.rb` استعمال کریں۔ `fd person.rb /` پورے فائل سسٹم کو تلاش کرے گا۔ `fd person.rb / -H` پورے فائل سسٹم کو تلاش करता ہے، پوشیدہ ڈائریکٹریوں سمیت۔
+[fd](https://github.com/sharkdp/fd) `find` کا زیادہ آسان متبادل ہے۔ موجودہ tree میں `person.rb` نامی فائل تلاش کرنے کے لیے `fd person.rb` استعمال کریں۔ `fd person.rb /` پورے file system میں تلاش کرے گا۔ `fd person.rb / -H` hidden directories سمیت پورے file system میں تلاش کرتا ہے۔
 
-پورا دستورالعمل `man fd` کے ذریعے مل سکتا है۔
+مکمل manual `man fd` کے ذریعے مل سکتا ہے۔
 
 ## bat
 
-[bat](https://github.com/sharkdp/bat) نحو کی جھلکیوں، سطر نمبروں اور پیجنگ کے ساتھ `cat` ہے۔ `bat somefile.rb` چلائیں اور آپ کو سمجھ آ جائے گا کہ واپس جانا کیوں مشکل ہے۔ یہ دوسری جگہوں پر بھی خاموشی سے آپ کے لیے کام کر رہا ہے: یہی آپ کے مین پیجز کو رنگ دیتا ہے، اور یہی `ff` میں پیش منظروں کو رینڈر کرتا है۔
+[bat](https://github.com/sharkdp/bat) syntax highlighting، line numbers اور paging کے ساتھ `cat` ہے۔ `bat somefile.rb` چلائیں اور آپ کو سمجھ آ جائے گا کہ واپس جانا کیوں مشکل ہے۔ یہ خاموشی سے دوسری جگہوں پر بھی آپ کے لیے کام کر رہا ہے: یہی آپ کے man pages کو رنگ دیتا ہے، اور یہی `ff` میں previews کو render کرتا ہے۔
 
-پورا دستورالعمل `man bat` کے ذریعے مل سکتا है۔
+مکمل manual `man bat` کے ذریعے مل سکتا ہے۔
 
 ## tldr
 
-[tldr](https://tldr.sh/) ان مین پیجز کا تریاق ہے جو آپ کو ایک بھی مثال دکھانے سے پہلے تین اسکرینوں کی تاریخ سے کھولتے ہیں۔ `tldr tar` آپ کو وہ چند استعمالات دیتا ہے جن کی آپ کو اصل میں تلاش تھی۔
+[tldr](https://tldr.sh/) ان man pages کا علاج ہے جو ایک بھی مثال دکھانے سے پہلے تین screens پر محیط تاریخ سے شروع ہوتے ہیں۔ `tldr tar` آپ کو وہ چند invocations دیتا ہے جو آپ اصل میں چاہتے تھے۔
 
 ## yt-dlp
 
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) YouTube اور سیکڑوں دیگر سائٹوں سے ویڈیو ڈاؤن لوڈ करता ہے۔ `yt-dlp <url>` موجودہ ڈائریکٹری میں دستیاب بہترین معیار کو حاصل کرتا ہے۔
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) YouTube اور سینکڑوں دیگر sites سے video download کرتا ہے۔ `yt-dlp <url>` موجودہ directory میں دستیاب بہترین quality حاصل کرتا ہے۔
 
-پورا دستورالعمل `man yt-dlp` کے ذریعے مل سکتا ہے۔
+مکمل manual `man yt-dlp` کے ذریعے مل سکتا ہے۔
 
 ## try
 
-[try](https://github.com/tobi/try) تاریخ مہر شدہ ڈائریکٹریوں کے ساتھ پروگرامنگ تجربات کا انتظام آسان بنا دیتا ہے۔ تمام تجربات `~/Work/tries` میں رہتے ہیں اور آپ `try` کے ذریعے ان تک رسائی حاصل کر سکتے ہیں۔
+[try](https://github.com/tobi/try) date-stamped directories کے ساتھ programming experiments کو منظم کرنا آسان بناتا ہے۔ تمام experiments `~/Work/tries` میں رہتے ہیں اور آپ `try` کے ذریعے ان تک رسائی حاصل کر سکتے ہیں۔
 
-Omarchy خودکار طور پر کسی پروجیکٹ کی `bin/` ڈائریکٹری کو `PATH` میں شامل نہیں کرتا۔ قابل اعتماد پروجیکٹ مقامی ٹولز کو واضح رشتہ راستے کے ساتھ چلائیں، جیسے `bin/rails` یا `./bin/dev`۔
+Omarchy کسی project's `bin/` directory کو خودکار طور پر `PATH` میں شامل نہیں کرتا۔ قابلِ اعتماد project-local tools کو واضح relative path کے ساتھ چلائیں، جیسے `bin/rails` یا `./bin/dev`۔
