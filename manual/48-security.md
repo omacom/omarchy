@@ -36,7 +36,7 @@ While it's on, the encryption no longer protects the machine against someone who
 
 ## Secure Boot
 
-Secure Boot makes your computer check that the bootloader and kernel are signed before it starts them. Some games need it, like [Fortnite](26-gaming.md#fortnite). It works on most Intel and AMD PCs, but not on Macs or the Steam Deck.
+Secure Boot makes your computer check that the bootloader and kernel are signed before it starts them. Some games need it, like [Fortnite](26-gaming.md#fortnite). It works on most Intel and AMD PCs. Macs, the Steam Deck, and the HP ZBook Ultra G3a 16 are excluded. The ZBook needs a sleep workaround that conflicts with Secure Boot.
 
 ### Before you start
 
