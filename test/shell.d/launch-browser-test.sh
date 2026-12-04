@@ -134,28 +134,8 @@ HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" HYPRLAND_INSTANCE_SIGNATURE=t
   bash "$ROOT/bin/omarchy-launch-browser" "https://example.test/brave"
 
 dispatch_log="$test_tmp/dispatch"
-cat >"$mock_bin/hyprctl" <<'SH'
-#!/bin/bash
-if [[ $1 == clients ]]; then
-  cat <<'JSON'
-[{"address":"0xweb","class":"brave-chat.example.com__-Default"},
- {"address":"0xbrowser","class":"brave-browser"}]
-JSON
-else
-  printf '%s\n' "$*" >>"$OMARCHY_TEST_DISPATCH"
-fi
-SH
-chmod +x "$mock_bin/hyprctl"
-
-PATH="$mock_bin:$PATH" OMARCHY_TEST_DISPATCH="$dispatch_log" \
-  bash "$ROOT/bin/omarchy-hyprland-focus-app" "$(cat "$focus_log")"
-
-grep -F '0xbrowser' "$dispatch_log" >/dev/null ||
-  fail "browser launcher focus pattern skips Brave web app windows"
-
-# With several browser windows open, Chromium puts the tab in the one used last,
-# so the follow has to land there rather than on whichever is listed first.
-: >"$dispatch_log"
+# The focused web app and the never-focused browser both otherwise outrank
+# the tabbed browser that should receive the link.
 cat >"$mock_bin/hyprctl" <<'SH'
 #!/bin/bash
 if [[ $1 == clients ]]; then
@@ -169,12 +149,13 @@ else
   printf '%s\n' "$*" >>"$OMARCHY_TEST_DISPATCH"
 fi
 SH
+chmod +x "$mock_bin/hyprctl"
 
 PATH="$mock_bin:$PATH" OMARCHY_TEST_DISPATCH="$dispatch_log" \
   bash "$ROOT/bin/omarchy-hyprland-focus-app" "$(cat "$focus_log")"
 
 grep -F '0xrecent' "$dispatch_log" >/dev/null ||
-  fail "browser launcher follows the most recently focused browser window"
+  fail "browser launcher skips Brave web apps and follows the last-used tabbed window"
 
 rm -f "$focus_log" "$launch_log"
 
