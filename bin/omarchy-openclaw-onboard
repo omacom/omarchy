@@ -84,9 +84,8 @@ config_applied() {
 # an orphan, and the app would then open on the orphan rather than the
 # service this run installed.
 gateway_ready() {
-  config_applied || return 1
-  local json port listener main_pid
-  json=$(timeout "$dashboard_probe_timeout" openclaw dashboard --json </dev/null 2>/dev/null) || return 1
+  local probe_timeout=$1 json port listener main_pid
+  json=$(timeout "$probe_timeout" openclaw dashboard --json </dev/null 2>/dev/null) || return 1
   jq -e '.ok == true' <<<"$json" >/dev/null 2>&1 || return 1
   port=$(jq -r '.port // empty' <<<"$json" 2>/dev/null)
   [[ -n $port ]] || return 1
@@ -100,7 +99,13 @@ timed_out=false
 config_seen_at=
 while kill -0 "$wizard_pid" 2>/dev/null; do
   sleep 2
-  if gateway_ready; then
+  config_applied || continue
+  : "${config_seen_at:=$SECONDS}"
+  remaining=$((gateway_timeout - (SECONDS - config_seen_at)))
+  if (( remaining > dashboard_probe_timeout )); then
+    remaining=$dashboard_probe_timeout
+  fi
+  if (( remaining > 0 )) && gateway_ready "$remaining"; then
     # Let the outro finish printing, then end the process the wizard leaves
     # running.
     sleep "$settle_seconds"
@@ -108,8 +113,6 @@ while kill -0 "$wizard_pid" 2>/dev/null; do
     stopped=true
     break
   fi
-  config_applied || continue
-  : "${config_seen_at:=$SECONDS}"
   if (( SECONDS - config_seen_at >= gateway_timeout )); then
     # Setup was applied but the service never came up (port taken, unit
     # failing, ...): the wizard would sit in its never-exiting state forever,
