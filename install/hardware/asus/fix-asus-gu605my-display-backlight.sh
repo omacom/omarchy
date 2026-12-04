@@ -6,9 +6,5 @@
 # i915.enable_dpcd_backlight=3, which switches to the Intel DPCD interface.
 
 if omarchy-hw-match "GU605MY"; then
-  sudo mkdir -p /etc/limine-entry-tool.d
-  sudo tee /etc/limine-entry-tool.d/asus-gu605my-display-backlight.conf >/dev/null <<'EOF'
-# ASUS ROG Zephyrus G16 GU605MY display backlight fix
-KERNEL_CMDLINE[default]+=" i915.enable_dpcd_backlight=3"
-EOF
+  omarchy-boot-cmdline set asus-gu605my-display-backlight i915.enable_dpcd_backlight=3
 fi
