@@ -1509,5 +1509,8 @@
   "system.tiny": {
     "label": "Anzisha upya Tiny",
     "description": "Hyprland peke yake, kwa kumbukumbu ndogo au kama njia ya kurejea. Hakuna kinachojifunga wakati wa kulala. Hadi omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Uanzishaji Salama"
   }
 }

@@ -1509,5 +1509,8 @@
   "system.tiny": {
     "label": "Genstart i Tiny",
     "description": "Kun Hyprland, til lav hukommelse eller som vej tilbage. Låser ikke ved dvale. Indtil omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

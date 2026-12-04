@@ -1509,5 +1509,8 @@
   "system.tiny": {
     "label": "Redémarrer en Tiny",
     "description": "Hyprland seul, pour les petites mémoires ou comme porte de secours. Aucun verrouillage en veille. Jusqu'à omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

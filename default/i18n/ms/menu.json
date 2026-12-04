@@ -1509,5 +1509,8 @@
   "system.tiny": {
     "label": "But Semula ke Tiny",
     "description": "Hyprland sahaja, untuk memori rendah atau sebagai jalan masuk semula. Tiada kunci semasa tidur. Sehingga omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "But Selamat"
   }
 }

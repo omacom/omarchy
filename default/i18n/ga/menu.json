@@ -1509,5 +1509,8 @@
   "system.tiny": {
     "label": "Atosaigh i Tiny",
     "description": "Hyprland amháin, do chuimhne bheag nó mar bhealach ar ais isteach. Ní ghlasálann aon rud ar chodladh. Go dtí omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Tosú Slán"
   }
 }

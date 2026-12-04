@@ -1509,5 +1509,8 @@
   "system.tiny": {
     "label": "重启到 Tiny",
     "description": "仅 Hyprland，内存占用低，也可作为恢复入口。睡眠时不上锁。直到运行 omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "安全启动"
   }
 }
