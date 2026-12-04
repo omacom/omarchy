@@ -1,0 +1,74 @@
+#!/bin/bash
+
+# omarchy:summary=Turn and arrange the login screen and boot splash's monitors as the desktop does
+# omarchy:hidden=true
+
+# Hands the desktop's running monitor transform, position, scale and sway EDID
+# identity to omarchy-system-login-monitors whenever they differ from the
+# published copy. Called by default/hypr/login-monitors.lua on monitor changes.
+
+set -euo pipefail
+
+LOGIN_COPY=${OMARCHY_LOGIN_MONITORS_PATH:-/var/lib/omarchy/login/monitors}
+WRITER=/usr/bin/omarchy-system-login-monitors
+LINE_PATTERN=$'^[0-7]\t-?[0-9]{1,5}\t-?[0-9]{1,5}\t[0-9]{1,2}(\\.[0-9]{1,6})?\t[A-Za-z0-9,._()+/-][A-Za-z0-9, ._()+/-]{0,127}$'
+
+if (( EUID != 0 )) && [[ " $(id -Gn) " != *" wheel "* ]]; then
+  exit 0
+fi
+
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-hyprland-monitor-login.lock"
+flock 9
+
+monitors=$(hyprctl monitors all -j 2>/dev/null) || exit 0
+
+declare -A running=() layouts=() saved=()
+count=0
+while IFS= read -r line; do
+  (( ++count ))
+  IFS=$'\t' read -r _ _ _ scale identity <<<"$line"
+  [[ $line =~ $LINE_PATTERN && $scale == *[1-9]* ]] || continue
+  running[$identity]=${line%$'\t'*}
+done < <(jq -r '.[] | select(.disabled == false and .mirrorOf == "none") | [
+  .transform, .x, .y, ((.scale * 1000000 | round) / 1000000),
+  (if ((.make // "") | gsub("^ +| +$"; "")) == "" and ((.model // "") | gsub("^ +| +$"; "")) == "" then ""
+   else [(.make // ""), (.model // ""), (.serial // "")] | map(if gsub("^ +| +$"; "") == "" then "Unknown" else . end) | join(" ") end)
+] | @tsv' <<<"$monitors")
+
+(( count )) || exit 0
+
+published=""
+[[ -r $LOGIN_COPY ]] && published=$(<"$LOGIN_COPY")
+while IFS= read -r line; do
+  IFS=$'\t' read -r _ _ _ scale identity <<<"$line"
+  [[ $line =~ $LINE_PATTERN && $scale == *[1-9]* ]] || continue
+  saved[$identity]=${line%$'\t'*}
+  [[ -n ${running[$identity]:-} ]] || layouts[$identity]=${saved[$identity]}
+done <<<"$published"
+
+# A lone upright monitor drops its line when no offline monitor stays saved;
+# while offline peers remain, keep its docked position so re-docking before
+# boot does not leave a gap between monitors.
+for identity in "${!running[@]}"; do
+  if (( count > 1 )) || [[ ${running[$identity]%%$'\t'*} != 0 ]]; then
+    layouts[$identity]=${running[$identity]}
+  elif (( ${#layouts[@]} )) && [[ -n ${saved[$identity]:-} ]]; then
+    IFS=$'\t' read -r _ sx sy _ <<<"${saved[$identity]}"
+    layouts[$identity]="0"$'\t'"$sx"$'\t'"$sy"$'\t'"${running[$identity]##*$'\t'}"
+  fi
+done
+
+lines=""
+if (( ${#layouts[@]} )); then
+  lines=$(for identity in "${!layouts[@]}"; do
+    printf '%s\t%s\n' "${layouts[$identity]}" "$identity"
+  done | sort -t $'\t' -k5,5 | head -n 24)
+fi
+
+[[ $lines != "$published" ]] || exit 0
+
+if (( EUID == 0 )) || [[ -t 0 || -t 2 ]]; then
+  omarchy-system-login-monitors <<<"$lines"
+else
+  sudo -n "$WRITER" <<<"$lines" 2>/dev/null || true
+fi

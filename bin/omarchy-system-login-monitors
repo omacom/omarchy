@@ -1,0 +1,118 @@
+#!/bin/bash -p
+
+# omarchy:summary=Write how the boot splash and login screen turn and arrange monitors, read as lines on stdin
+# omarchy:args=< <transform><TAB><x><TAB><y><TAB><scale><TAB><make model serial> lines
+# omarchy:requires-sudo=true
+# omarchy:hidden=true
+
+# Privileged entrypoint: use #!/bin/bash -p and verify privileged Bash startup
+# before running any command or pinning PATH.
+if [[ $- != *p* && ${BASH_SOURCE[0]} == "$0" ]]; then
+  echo "omarchy-system-login-monitors: privileged Bash startup is required" >&2
+  exit 126
+fi
+security_entrypoint=$(/usr/bin/readlink -e -- "${BASH_SOURCE[0]}") || exit 126
+source "${security_entrypoint%/*}/omarchy-security-functions" || exit 126
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  omarchy_security_require_privileged_bash_startup || {
+    echo "omarchy-system-login-monitors: privileged Bash startup is required" >&2
+    exit 126
+  }
+  omarchy_security_sanitize_bash_environment "$0" "$@" || exit 126
+fi
+
+set -euo pipefail
+
+# Whenever this runs as root -- invoked directly through the passwordless
+# sudoers rule, or re-execed by require_root below -- pin PATH to trusted system
+# directories, so a dev link's checkout bin/ never supplies a tool to root.
+if (( EUID == 0 )); then
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+fi
+
+# The path etc/sudoers.d/omarchy-login-monitors names. The privileged half
+# always runs from there, so the rule matches even where $OMARCHY_PATH is a
+# checkout, and sources the functions packaged beside it.
+PACKAGED_PATH=/usr/bin/omarchy-system-login-monitors
+
+# The login screen's copy, which the greeter user reads, and the boot splash's
+# on the ESP, which systemd-stub hands the initramfs as a credential. Both
+# paths are fixed here: the caller chooses monitor lines, never a path.
+SYSTEM_DIR=/var/lib/omarchy/login
+CREDENTIAL=loader/credentials/omarchy-splash-monitors.cred
+
+# One line per monitor, as omarchy-hyprland-monitor-login sends them: its
+# transform (0-7, Hyprland's and wl_output's numbering), its position and
+# scale in Hyprland's layout, and its identity, the make, model and serial
+# Hyprland and sway both name it by. Both screens turn these lines into config
+# (a sway output block in the initramfs), so this is the whole of what is
+# accepted: no quotes, separators, comment or variable characters, and room for
+# no more than the ESP's 4 KiB the splash reads.
+LINE_PATTERN=$'^[0-7]\t-?[0-9]{1,5}\t-?[0-9]{1,5}\t[0-9]{1,2}(\\.[0-9]{1,6})?\t[A-Za-z0-9,._()+/-][A-Za-z0-9, ._()+/-]{0,127}$'
+MAX_LINES=24
+
+# Reads stdin into $monitors, refusing it whole when any line is out of shape.
+read_monitors() {
+  local line scale identity count=0
+  local -A seen=()
+  monitors=""
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ -n $line ]] || continue
+    IFS=$'\t' read -r _ _ _ scale identity <<<"$line"
+    if [[ ! $line =~ $LINE_PATTERN || $scale != *[1-9]* || -n ${seen[$identity]:-} ]] || (( ++count > MAX_LINES )); then
+      echo "omarchy-system-login-monitors: refusing an unsafe monitor line: ${line//[^[:print:]]/?}" >&2
+      return 1
+    fi
+    seen[$identity]=1
+    monitors+=${monitors:+$'\n'}$line
+  done
+}
+
+if (( $# )); then
+  echo "Usage: omarchy-system-login-monitors < lines of <transform><TAB><x><TAB><y><TAB><scale><TAB><make model serial>" >&2
+  exit 1
+fi
+
+read_monitors || exit 1
+
+# True when sudo would run this exact command without stopping for a password:
+# the long listing prints the matched entry's tags, so !authenticate is the
+# grant in etc/sudoers.d/omarchy-login-monitors and not the blanket %wheel rule.
+sudo_grants_passwordless() {
+  sudo -n -l -l "$PACKAGED_PATH" 2>/dev/null | grep -q '!authenticate'
+}
+
+# The lines go to the root half on its stdin again, already checked once here.
+require_root() {
+  if (( EUID == 0 )); then
+    return
+  elif [[ -t 0 || -t 2 ]] || sudo_grants_passwordless; then
+    exec sudo "$PACKAGED_PATH" <<<"$monitors"
+  else
+    exec pkexec "$PACKAGED_PATH" <<<"$monitors"
+  fi
+}
+
+require_root
+
+self=$(readlink -e -- "${BASH_SOURCE[0]}")
+source "${self%/*}/omarchy-splash-credential-functions"
+trap splash_discard_staged EXIT
+
+failed=0
+
+mapfile -t backends < <(omarchy-boot-backend --managed 2>/dev/null || true)
+write_esp_credentials omarchy-system-login-monitors /etc/default/limine "$CREDENTIAL" "$monitors" "${backends[@]}" || failed=1
+
+# The login screen's copy goes last. omarchy-hyprland-monitor-login skips this
+# command while that copy holds the lines it would send, so it says when the
+# boot splash's copy did not take them, and the next change writes both again.
+login_copy=$monitors
+if (( failed )); then
+  login_copy+=${login_copy:+$'\n'}"# The boot splash's copy did not take these monitors."
+fi
+
+install -d -m 0755 -o root -g root "$SYSTEM_DIR"
+splash_publish "$SYSTEM_DIR/monitors" "$login_copy" || failed=1
+
+exit "$failed"

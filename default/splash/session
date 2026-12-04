@@ -189,7 +189,7 @@ esac
 write_output_conf() {
   local card=${devices%%:*} modes mode="" w="" h="" short=0 chassis="" scale=1
   >"$run/output.conf"
-  rm -f /run/omarchy-splash-scale
+  rm -f /run/omarchy-splash-scale /run/omarchy-splash-monitors
   [ "$devices" = "$firmware" ] || return 0
   for modes in /sys/class/drm/"${card##*/}"-*/modes; do
     read -r mode 2>/dev/null <"$modes" && [ -n "$mode" ] && break
@@ -234,6 +234,57 @@ write_output_conf() {
   chmod 0644 /run/omarchy-splash-scale
 }
 
+# Each monitor turned and placed as the desktop has it, from the lines the hook
+# copied from the ESP: a transform (0-7, Hyprland's numbering), the position
+# and scale in Hyprland's layout, which sway's layout shares, and the monitor's
+# make, model and serial, which sway names an output by as Hyprland does. With
+# the positions the pointer crosses between monitors where it does on the
+# desktop. Sway's transform keywords are clockwise while wl_output_transform
+# (Hyprland's 0-7) is anticlockwise, so 1/3 and 5/7 swap to match sway's
+# output_cmd_transform. The
+# credential is unauthenticated, so only lines of that exact shape, in a
+# character set with no quote, separator, comment or variable in it, become
+# config. The firmware framebuffer has no EDID to name a monitor by, so they
+# apply only on the GPU's own driver.
+digits_up_to() {
+  case $1 in "" | *[!0-9]*) return 1 ;; esac
+  [ "${#1}" -le "$2" ]
+}
+
+arrange_outputs() {
+  local tab transform x y scale identity out=${splash_monitors:-/run/omarchy-splash-monitors}
+  [ -n "${firmware:-}" ] && [ "${devices:-}" = "$firmware" ] && return 0
+  [ -r "$run/monitors" ] || return 0
+  tab=$(printf '\t')
+  while IFS="$tab" read -r transform x y scale identity; do
+    case $transform in
+      0) transform=normal ;;
+      1) transform=270 ;;
+      2) transform=180 ;;
+      3) transform=90 ;;
+      4) transform=flipped ;;
+      5) transform=flipped-270 ;;
+      6) transform=flipped-180 ;;
+      7) transform=flipped-90 ;;
+      *) continue ;;
+    esac
+    digits_up_to "${x#-}" 5 && digits_up_to "${y#-}" 5 || continue
+    case $scale in
+      *.*) digits_up_to "${scale%%.*}" 2 && digits_up_to "${scale#*.}" 6 || continue ;;
+      *) digits_up_to "$scale" 2 || continue ;;
+    esac
+    case $scale in *[1-9]*) ;; *) continue ;; esac
+    case $identity in
+      "" | " "* | *[!A-Za-z0-9,\ ._\(\)+/-]*) continue ;;
+    esac
+    [ "${#identity}" -le 128 ] || continue
+    echo "output \"$identity\" position $x $y scale $scale transform $transform" >>"$run/output.conf"
+    printf '%s\t%s\n' "$scale" "$identity" >>"$out"
+  done <"$run/monitors"
+  [ -e "$out" ] && chmod 0644 "$out"
+  return 0
+}
+
 # seatd puts the console into graphics mode and turns its keyboard off, so
 # keys typed into the prompt never reach the tty behind it.
 #
@@ -245,11 +296,12 @@ write_output_conf() {
 # ($run/stopping) end it for good.
 while :; do
   write_output_conf
+  arrange_outputs
   seatd-launch -- sway $debug --config /usr/lib/omarchy-splash/sway.conf
   status=$?
   rm -f "$run/ready"
   if [ -e "$run/stopping" ] || [ -e "$run/dismissed" ] || [ "$devices" != "$firmware" ]; then
-    [ -e "$run/dismissed" ] && rm -f /run/omarchy-splash-scale
+    [ -e "$run/dismissed" ] && rm -f /run/omarchy-splash-scale /run/omarchy-splash-monitors
     exit "$status"
   fi
   wait_native 30

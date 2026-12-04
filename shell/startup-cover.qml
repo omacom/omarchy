@@ -54,16 +54,32 @@ ShellRoot {
     return { width, height, scale }
   }
 
+  // The scale the boot splash's sway actually applied to each monitor on
+  // native KMS, written by default/splash/session from the ESP credential it
+  // loaded for this boot.
+  readonly property var splashScales: {
+    const scales = {}
+    for (const line of String(splashMonitorsFile.text() || "").split("\n")) {
+      const fields = /^(\d+(?:\.\d+)?)\t(.+)$/.exec(line)
+      if (fields && Number(fields[1]) > 0) {
+        scales[fields[2].replace(/,/g, "").replace(/^Unknown /, "").replace(/ Unknown$/, "").replace(/ +$/, "")] = Number(fields[1])
+      }
+    }
+    return scales
+  }
+
   // The scale the boot splash's sway gave a monitor. On firmware (simpledrm),
   // use the scale session wrote for a monitor at the firmware framebuffer's
-  // mode; every other monitor (and native KMS) mirrors sway's default
-  // (compute_default_scale, sway/config/output.c): 2 for a mode at least
-  // 1200 px tall at over 192 DPI both ways, else 1.
+  // mode; on native KMS, the scale handed over for the monitor. Every other
+  // monitor mirrors sway's default (compute_default_scale,
+  // sway/config/output.c): 2 for a mode at least 1200 px tall at over 192 DPI
+  // both ways, else 1.
   function splashScale(monitor) {
     const info = monitor.lastIpcObject
     if (firmwareSplash && info.width === firmwareSplash.width && info.height === firmwareSplash.height) {
       return firmwareSplash.scale
     }
+    if (!firmwareSplash && splashScales[info.description] > 0) return splashScales[info.description]
     const mmWidth = info.physicalWidth
     const mmHeight = info.physicalHeight
     // Sizes some panels report as their aspect ratio instead.
@@ -91,6 +107,14 @@ ShellRoot {
   FileView {
     id: splashScaleFile
     path: "/run/omarchy-splash-scale"
+    blockLoading: true
+    watchChanges: false
+    printErrors: false
+  }
+
+  FileView {
+    id: splashMonitorsFile
+    path: "/run/omarchy-splash-monitors"
     blockLoading: true
     watchChanges: false
     printErrors: false

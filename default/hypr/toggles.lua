@@ -25,3 +25,6 @@ require("default.hypr.workspace-layouts")
 -- After hypr/monitors.lua, so each monitor's mode, position and scale as
 -- chosen in the display panel win over a rule written there.
 require("default.hypr.monitor-settings")
+
+-- The login screen and boot splash turn the monitors the desktop turns.
+require("default.hypr.login-monitors")
