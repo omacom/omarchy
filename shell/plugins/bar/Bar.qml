@@ -102,14 +102,18 @@ Item {
 
   // 0 with the console up, 1 with it down, on the console's own slide timing
   // (qconsole.lua: specialWorkspaceIn speed 3, Out speed 2, easeOutQuint, which
-  // Style.easeOut matches). The fill and the text both follow it, with the
-  // bar's and every label's own color fades held off meanwhile: stacked, those
-  // chase each other and leave text trailing well behind the icons.
+  // Style.easeOut matches). The 300ms entrance is an intentional exception at
+  // motion.md's ceiling so the bar settles as the console panel lands. The fill
+  // and the text both follow it, with the bar's and every label's own color
+  // fades held off meanwhile: stacked, those chase each other and leave text
+  // trailing well behind the icons.
+  readonly property int consoleFadeInMs: 300
+  readonly property int consoleFadeOutMs: 200
   property real consoleBlend: consoleShown ? 1 : 0
   Behavior on consoleBlend {
     NumberAnimation {
       id: consoleBlendAnimation
-      duration: Style.duration(root.consoleShown ? 300 : 200)
+      duration: Style.duration(root.consoleShown ? root.consoleFadeInMs : root.consoleFadeOutMs)
       easing.type: Easing.Bezier
       easing.bezierCurve: Style.easeOut
     }
@@ -2001,13 +2005,14 @@ Item {
     // The same thickness the bar publishes for its screen (screenBarSizes).
     readonly property int thickness: root.thicknessFor(screen)
 
-    // Per-screen console blend for glassy bars, matching the console slide
-    // timing (qconsole.lua: specialWorkspaceIn speed 3, Out speed 2).
+    // Per-screen console blend for glassy bars, reusing consoleBlend's
+    // documented 300ms/200ms qconsole.lua slide-timing exception.
     readonly property bool panelConsoleActive: BarModel.consoleActiveOnScreen(root.consoleMonitor, barWindow.screen ? barWindow.screen.name : "")
     property real panelConsoleBlend: panelConsoleActive ? 1 : 0
     Behavior on panelConsoleBlend {
+      enabled: root.glassy
       NumberAnimation {
-        duration: Style.duration(barWindow.panelConsoleActive ? 300 : 200)
+        duration: Style.duration(barWindow.panelConsoleActive ? root.consoleFadeInMs : root.consoleFadeOutMs)
         easing.type: Easing.Bezier
         easing.bezierCurve: Style.easeOut
       }
