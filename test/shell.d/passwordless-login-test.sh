@@ -574,6 +574,24 @@ grep -qxF 'MODE=always' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" ||
   fail "failed expiry install preserves previous Always state"
 [[ ! -e $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] ||
   fail "failed expiry install leaves no partial unit"
+
+# Switching a counted grant across users also preserves the previous grant and
+# expiry unit if installing the expiry service fails.
+reset_unencrypted_fixture
+printf 'bob:x:1001:1001::/home/bob:/bin/bash\n' >>"$FAKE_ROOT/etc/passwd"
+TEST_UNENCRYPTED=1 run_cmd 3 >/dev/null
+rm -rf "$FAKE_ROOT/etc/systemd/system/graphical.target.wants"
+printf 'not-a-dir' >"$FAKE_ROOT/etc/systemd/system/graphical.target.wants"
+"$ROOT/bin/omarchy-system-login" --root "$FAKE_ROOT" bob
+if TEST_UNENCRYPTED=1 run_cmd 1 >/dev/null 2>&1; then
+  fail "cross-user counted switch fails when expiry symlink directory is unwritable"
+fi
+grep -qxF 'MODE=count' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" ||
+  fail "failed cross-user switch preserves counted mode"
+grep -qxF 'REMAINING=3' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" ||
+  fail "failed cross-user switch preserves previous boot count"
+grep -qxF 'LOGIN_USER=alice' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" ||
+  fail "failed cross-user switch preserves previous grant user"
 pass "unencrypted user fallback, enable rollback, and duration-switch failure preservation work cleanly"
 
 # 16. Legacy LUKS state file without TYPE= remains active and disables cleanly
