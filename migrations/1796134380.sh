@@ -53,7 +53,8 @@ overlay_has_size() {
     ghostty) grep -qE '^[[:space:]]*font-size[[:space:]]*=' "$overlay" ;;
     kitty) grep -qE '^[[:space:]]*font_size[[:space:]]' "$overlay" ;;
     foot) grep -qE '^[[:space:]]*font[[:space:]]*=[^,]*:size=[0-9.]' "$overlay" ;;
-    alacritty) grep -qE '^[[:space:]]*size[[:space:]]*=' "$overlay" ;;
+    # font.size = 11 is the same key as size under [font].
+    alacritty) grep -qE '^[[:space:]]*(font\.)?size[[:space:]]*=' "$overlay" ;;
   esac
 }
 
