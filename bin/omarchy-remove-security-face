@@ -6,4 +6,5 @@
 set -e
 
 sudo facelock pam remove --service omarchy-lock-face --if-present --no-confirm
+omarchy-shell -q lock refreshFace
 echo 'Face unlock has been disabled for the lock screen.'

@@ -323,8 +323,6 @@ Item {
   // then takes both away again if nothing else happens. The idle service
   // repeats the same request without sleeping, so the sleep has to be seen.
   function noteSleepRequested() {
-    faceWakeArmed = false
-    cancelFace()
     if (!lockRequested || !fingerprintPaused) return
     // logind holds a suspend for its inhibitor delay, at most 15 seconds here.
     fingerprintResumeTimer.ticksLeft = 20
@@ -430,7 +428,10 @@ Item {
   }
 
   function refreshFaceStatus() {
-    if (!faceConfig.loaded) return
+    if (!faceConfig.loaded) {
+      faceConfig.reload()
+      return
+    }
     if (faceCheckProc.running) faceCheckProc.refreshPending = true
     else faceCheckProc.running = true
   }
@@ -439,6 +440,11 @@ Item {
     faceConfigured = false
     if (faceCheckProc.running) faceCheckProc.refreshPending = true
     cancelFace()
+  }
+
+  function reloadFaceConfig() {
+    invalidateFaceStatus()
+    faceConfig.reload()
   }
 
   // Only a display wake or a trusted lid/resume event starts an automatic scan.
@@ -1047,7 +1053,12 @@ Item {
     timeout: idleBlankTimer.idleMs / 1000
     respectInhibitors: false
     onIsIdleChanged: {
-      if (isIdle && root.lockRequested && !root.authenticatingPassword && !root.faceAuthenticating && !idleBlankTimer.running) root.runBlank()
+      if (!isIdle) {
+        // Global bindings such as volume can wake the display without reaching LockView.
+        root.queueFaceWake(false)
+      } else if (root.lockRequested && !root.authenticatingPassword && !root.faceAuthenticating && !idleBlankTimer.running) {
+        root.runBlank()
+      }
     }
   }
 
@@ -1129,10 +1140,7 @@ Item {
     printErrors: false
     onLoaded: root.refreshFaceStatus()
     onLoadFailed: root.invalidateFaceStatus()
-    onFileChanged: {
-      root.invalidateFaceStatus()
-      reload()
-    }
+    onFileChanged: root.reloadFaceConfig()
   }
 
   // No lock before PAM is known good. An answer from before then may be stale --
@@ -1172,6 +1180,11 @@ Item {
       if (!root.currentlyLocked()) return "unlocked"
       root.runWake()
       root.queueFaceWake(true)
+      return "ok"
+    }
+
+    function refreshFace(): string {
+      root.reloadFaceConfig()
       return "ok"
     }
 

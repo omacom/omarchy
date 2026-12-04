@@ -63,4 +63,5 @@ if [[ ! -e $pam_file ]]; then
   pam_skeleton | sudo bash -C -c 'umask 022; cat > /etc/pam.d/omarchy-lock-face'
 fi
 sudo facelock pam add --service omarchy-lock-face --no-confirm
+omarchy-shell -q lock refreshFace
 echo 'Face unlock is ready. Wake the lock screen or press Enter with the password field empty.'

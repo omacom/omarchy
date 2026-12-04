@@ -73,9 +73,11 @@ assertEqual(attempt.authenticatingPassword, false, 'password error after unlock 
 
 // Exercise the actual face handlers with an isolated PAM stand-in. A match
 // must not run when the compositor first secures a manual or pre-sleep lock.
-const faceHandlers = ['runBlank', 'refreshFaceStatus', 'invalidateFaceStatus', 'queueFaceWake', 'handleFaceSleepSignal', 'cancelFace', 'startFace', 'handleFaceFinished', 'noteSleepRequested']
+const faceHandlers = ['runBlank', 'refreshFaceStatus', 'invalidateFaceStatus', 'reloadFaceConfig', 'queueFaceWake', 'handleFaceSleepSignal', 'cancelFace', 'startFace', 'handleFaceFinished', 'noteSleepRequested']
   .map(name => serviceQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))[0])
 const secureHandler = serviceQml.match(/onSecureStateChanged: \{([\s\S]*?)\n    \}/)[1]
+const idleMonitorBlock = serviceQml.match(/IdleMonitor \{\s*id: lockIdleMonitor[\s\S]*?\n  \}/)[0]
+const lockIdleChanged = idleMonitorBlock.match(/onIsIdleChanged: \{([\s\S]*?)\n    \}/)[1]
 const faceProbeBlock = serviceQml.match(/Process \{\s*id: faceCheckProc[\s\S]*?\n  \}/)[0]
 const faceProbeExited = faceProbeBlock.match(/onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
 
@@ -101,7 +103,7 @@ function faceContext() {
     blankProcess: { running: false },
     faceWakeTimer: faceTimer(),
     faceTimeout: faceTimer(),
-    faceConfig: { loaded: true },
+    faceConfig: { loaded: true, reloads: 0, reload() { this.reloads++ } },
     faceCheckProc: { running: false, refreshPending: false },
     idleBlankTimer: { resumeMs: 15000 },
     later: [],
@@ -124,6 +126,7 @@ function faceContext() {
   ctx.root = ctx
   ctx.Qt = { callLater: callback => ctx.later.push(callback) }
   require('vm').runInNewContext(`${faceHandlers.join('\n')}\nfunction secureLock() {${secureHandler}}
+    function lockInputChanged(isIdle) { ${lockIdleChanged} }
     function faceProbeFinished(exitCode) { ${faceProbeExited} }`, ctx)
   return ctx
 }
@@ -133,8 +136,9 @@ face.secureLock()
 face.queueFaceWake(false)
 assert(!face.faceWakeTimer.running && face.facePam.attempts === 0, 'securing a lock and movement on an already-lit display do not start face auth')
 face.runBlank()
+face.noteSleepRequested()
 face.queueFaceWake(false)
-assert(face.faceWakeTimer.running, 'input after blanking queues a face attempt')
+assert(face.faceWakeTimer.running, 'a repeated lock request while blanked preserves the next input wake scan')
 face.startFace(false)
 face.facePam.active = false
 face.handleFaceFinished(face.PamResult.Failed)
@@ -157,11 +161,21 @@ face.handleFaceFinished(face.PamResult.Failed)
 assertEqual(face.failureMessage, 'lock.faceNotRecognized', 'duplicate PAM terminal signals preserve explicit failure feedback')
 
 face = faceContext()
+face.lockInputChanged(false)
+assert(!face.faceWakeTimer.running, 'compositor activity while the display is still lit does not queue a scan')
+face.lockInputChanged(true)
+face.lockInputChanged(false)
+assert(face.faceWakeTimer.running, 'compositor activity alone queues a scan after the display blanks')
+face.startFace(false)
+face.facePam.active = false
+face.handleFaceFinished(face.PamResult.Failed)
+face.lockInputChanged(false)
+assert(!face.faceWakeTimer.running && face.facePam.attempts === 1, 'repeated compositor activity cannot retry the same wake scan')
+
+face = faceContext()
 face.startFace(true)
 face.noteSleepRequested()
-face.handleFaceFinished(face.PamResult.Success)
-assert(!face.facePam.active && !face.faceTimeout.running && face.lockRequested, 'a pre-sleep lock cancels face auth and ignores a late successful PAM result')
-face.startFace(true)
+assert(face.facePam.active && face.faceTimeout.running, 'a repeated lock request leaves an active scan alone')
 face.handleFaceFinished(face.PamResult.Success)
 assert(!face.lockRequested, 'a successful active face conversation unlocks the session')
 
@@ -173,8 +187,10 @@ face.startFace(true)
 face.handleFaceSleepSignal(sleepSignal(true))
 face.queueFaceWake(true)
 face.startFace(true)
+face.handleFaceFinished(face.PamResult.Success)
 assert(face.faceSuspending && !face.facePam.active && !face.faceWakeTimer.running && face.facePam.attempts === 1,
   'preparing to sleep cancels the active scan and blocks manual or lid-triggered scans')
+assert(face.lockRequested, 'a late successful PAM result after suspend preparation cannot unlock')
 face.handleFaceSleepSignal(sleepSignal(false))
 assert(!face.faceSuspending && face.faceWakeTimer.running, 'a confirmed resume schedules a scan even if the display was never blanked')
 face.startFace(false)
@@ -185,10 +201,23 @@ face.handleFaceSleepSignal(sleepSignal(false))
 assert(!face.faceWakeTimer.running && face.facePam.attempts === 2, 'duplicate resume and lid events cannot restart the scan')
 
 face = faceContext()
+face.faceConfigured = false
+face.faceConfig.loaded = false
+face.refreshFaceStatus()
+assert(face.faceConfig.reloads === 1 && !face.faceCheckProc.running,
+  'a readiness check reloads a missing PAM file without starting a probe before it loads')
+face.faceConfig.loaded = true
+face.refreshFaceStatus()
+face.faceCheckProc.running = false
+face.faceProbeFinished(0)
+assert(face.faceConfigured, 'loading the new PAM file and completing its probe enables face unlock')
+
+face = faceContext()
 face.startFace(true)
 face.refreshFaceStatus()
-face.invalidateFaceStatus()
-assert(!face.faceConfigured && !face.facePam.active, 'changing the face PAM service immediately withdraws the control and cancels a scan')
+face.reloadFaceConfig()
+assert(face.faceConfig.reloads === 1 && !face.faceConfigured && !face.facePam.active,
+  'reloading the face PAM service immediately withdraws the control and cancels a scan')
 face.faceCheckProc.running = false
 face.faceProbeFinished(0)
 assert(!face.faceConfigured && face.later.length === 1, 'the old successful probe cannot restore the control after a service change')
