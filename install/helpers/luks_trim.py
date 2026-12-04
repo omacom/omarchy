@@ -133,7 +133,7 @@ def backing_device_from_status(status_text: str) -> str | None:
 def root_crypt_devices() -> list[str]:
     """Return backing block devices of eligible active LUKS2 mappings under `/`."""
     lines = subprocess.run(
-        ["findmnt", "-nvo", "SOURCE", "/"],
+        ["findmnt", "-no", "SOURCE", "--nofsroot", "/"],
         capture_output=True,
         text=True,
         check=True,
