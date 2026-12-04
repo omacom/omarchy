@@ -1,0 +1,38 @@
+#!/bin/bash
+
+# omarchy:summary=Switch to the remembered power profile when AC is plugged in or pulled
+# omarchy:hidden=true
+
+# The shell does this itself from UPower.onBattery. Tiny runs no shell, so it
+# runs this instead: gdbus monitor + bash (~2 MiB) on UPower's OnBattery, with
+# omarchy-powerprofiles-set picking the profile remembered for AC or battery
+# (performance on AC, balanced on battery, until one is chosen).
+
+set -uo pipefail
+
+on_battery() {
+  busctl get-property org.freedesktop.UPower /org/freedesktop/UPower \
+    org.freedesktop.UPower OnBattery 2>/dev/null
+}
+
+coproc MONITOR {
+  setpriv --pdeathsig TERM gdbus monitor --system \
+    --dest org.freedesktop.UPower --object-path /org/freedesktop/UPower 2>/dev/null
+}
+
+# Wait for gdbus monitor's initial "Monitoring signals..." line so a plug or
+# unplug during startup is never missed.
+IFS= read -r _ <&"${MONITOR[0]}" || exit 0
+
+last=$(on_battery)
+omarchy-powerprofiles-set autodetect
+
+while IFS= read -r line <&"${MONITOR[0]}"; do
+  if [[ $line == *"'OnBattery'"* ]]; then
+    current=$(on_battery)
+    if [[ $current != "$last" ]]; then
+      last=$current
+      omarchy-powerprofiles-set autodetect
+    fi
+  fi
+done
