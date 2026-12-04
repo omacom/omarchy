@@ -172,6 +172,19 @@ function volumeKeyStep(action, percent, muted) {
   return null
 }
 
+// The sink a volume key steps, by name, or "" to leave the press to
+// omarchy-audio-output-volume. An ALSA or Bluetooth output is its own; a DSP
+// output (a speaker tuning, EasyEffects) steps the physical sink VolumeSink
+// resolved it through to, once that resolve has settled for the current
+// output. One it could not resolve past itself is left to the script.
+function volumeKeySinkName(defaultName, resolvedName, settled) {
+  var name = String(defaultName || "")
+  if (name.indexOf("alsa_output.") === 0 || name.indexOf("bluez_output.") === 0) return name
+  var resolved = String(resolvedName || "")
+  if (!name || !settled || !resolved || resolved === name) return ""
+  return resolved
+}
+
 function volumeOsdIcon(percent, muted) {
   return muted || percent === 0 ? "volume-muted" : "volume-high"
 }
@@ -198,6 +211,7 @@ if (typeof module !== "undefined") {
     labelFor: labelFor,
     osdMessage: osdMessage,
     volumeKeyStep: volumeKeyStep,
+    volumeKeySinkName: volumeKeySinkName,
     volumeOsdIcon: volumeOsdIcon
   }
 }

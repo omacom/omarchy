@@ -430,11 +430,21 @@ Item {
   // The volume keys arrive as global shortcuts and change the volume here,
   // with no process per press, stepping, clamping, unmuting and debouncing the
   // way omarchy-audio-output-volume does, so either path lands on the same
-  // volume and OSD. That script resolves a DSP sink through to the physical
-  // An ALSA or Bluetooth sink is its own physical sink, so keys act here; any
-  // other default sink (such as a DSP filter-chain) falls back to the script.
+  // volume and OSD. A DSP output (a speaker tuning, EasyEffects) steps the
+  // physical sink it feeds, which VolumeSink resolves once per routing change,
+  // as the script would on every press. Until that resolve settles, and for an
+  // output it cannot resolve, the keys fall back to the script.
   readonly property var defaultSink: Pipewire.defaultAudioSink
-  readonly property var volumeSink: defaultSink && (String(defaultSink.name).indexOf("alsa_output.") === 0 || String(defaultSink.name).indexOf("bluez_output.") === 0) ? defaultSink : null
+  readonly property string volumeSinkName: MediaModel.volumeKeySinkName(defaultSink ? defaultSink.name : "", VolumeSink.volumeSinkName, VolumeSink.settled)
+  readonly property var volumeSink: {
+    if (!volumeSinkName) return null
+    if (defaultSink && String(defaultSink.name) === volumeSinkName) return defaultSink
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i]
+      if (n && n.isSink && !n.isStream && String(n.name) === volumeSinkName) return n
+    }
+    return null
+  }
   property double lastMuteToggle: 0
 
   // Returns false when the default sink is not one to control here, so the
@@ -471,7 +481,10 @@ Item {
     return true
   }
 
-  PwObjectTracker { objects: root.defaultSink ? [root.defaultSink] : [] }
+  PwObjectTracker {
+    objects: root.volumeSink && root.volumeSink !== root.defaultSink ? [root.defaultSink, root.volumeSink]
+      : (root.defaultSink ? [root.defaultSink] : [])
+  }
 
   function statusJson() {
     var p = activePlayer
