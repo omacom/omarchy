@@ -4,7 +4,10 @@ import os
 import tomllib
 
 with open("/etc/facelock/config.toml", "rb") as config:
-    camera = tomllib.load(config).get("camera", {}).get("path")
+    camera = tomllib.load(config).get("device", {}).get("path")
 
 if camera:
+    print(f"Waiting for Facelock camera {camera}", flush=True)
     os.execl("/usr/bin/udevadm", "udevadm", "wait", "--timeout=15", "--", camera)
+else:
+    print("Facelock uses camera auto-detection; no device.path configured")
