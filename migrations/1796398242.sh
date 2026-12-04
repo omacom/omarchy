@@ -1,4 +1,5 @@
-# Remove the Nautilus extensions Omarchy used to install.
+echo "Remove the Nautilus extensions Omarchy used to install"
+
 # Leave user-edited extensions and unrelated files in place.
 extensions_dir="${XDG_DATA_HOME:-$HOME/.local/share}/nautilus-python/extensions"
 
