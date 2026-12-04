@@ -101,15 +101,17 @@
   --axo-color-legacy-official-chat-badge-text: var(--axo-color-label-accent);
 }
 
-/* Default outgoing bubbles: override Signal's hardcoded ultramarine gradient in both light & dark modes */
-:root body .module-message__container--outgoing-ultramarine {
+/* Default outgoing bubbles: override Signal's hardcoded ultramarine gradient (legacy class & Signal 8.36+ inline custom property) */
+:root body .module-message__container--outgoing-ultramarine,
+:root body .module-message__container--outgoing[style*="--module-message__container-bg"][style*="#0552f0" i] {
   background: var(--axo-color-surface-message-outgoing);
   background-image: none;
 }
 
 /* Guarantee WCAG contrast on accent-filled controls & default outgoing bubbles */
-:root body .module-message__container--outgoing:not([class*="--outgoing-"]),
+:root body .module-message__container--outgoing:not([class*="--outgoing-"]):not([style*="--module-message__container-bg"]),
 :root body .module-message__container--outgoing-ultramarine,
+:root body .module-message__container--outgoing[style*="--module-message__container-bg"][style*="#0552f0" i],
 :root body .module-Button--primary,
 :root body .axo-button-strong-primary,
 :root body .bg-accent,
@@ -140,10 +142,12 @@
   color: var(--omarchy-on-affirmative);
 }
 
-:root body .module-message__container--outgoing:not([class*="--outgoing-"]) .module-message__text,
-:root body .module-message__container--outgoing:not([class*="--outgoing-"]) .module-message__text a,
+:root body .module-message__container--outgoing:not([class*="--outgoing-"]):not([style*="--module-message__container-bg"]) .module-message__text,
+:root body .module-message__container--outgoing:not([class*="--outgoing-"]):not([style*="--module-message__container-bg"]) .module-message__text a,
 :root body .module-message__container--outgoing-ultramarine .module-message__text,
-:root body .module-message__container--outgoing-ultramarine .module-message__text a {
+:root body .module-message__container--outgoing-ultramarine .module-message__text a,
+:root body .module-message__container--outgoing[style*="--module-message__container-bg"][style*="#0552f0" i] .module-message__text,
+:root body .module-message__container--outgoing[style*="--module-message__container-bg"][style*="#0552f0" i] .module-message__text a {
   color: var(--omarchy-on-accent);
 }
 
@@ -153,28 +157,62 @@
   color: var(--axo-color-label-primary);
 }
 
-/* Default ultramarine reply quotes */
-:root body .module-quote--outgoing-ultramarine {
-  background-color: color-mix(in srgb, var(--omarchy-on-accent) 14%, transparent);
+/* Default ultramarine reply quotes (legacy classes & Signal 8.36+ inline custom properties) */
+:root body .module-quote--outgoing-ultramarine,
+:root body .module-quote--outgoing.module-quote--color-gradient[style*="#0552f0" i] {
+  background: color-mix(in srgb, var(--omarchy-on-accent) 14%, transparent);
   background-image: none;
   color: var(--omarchy-on-accent);
 }
 
 :root body .module-quote--outgoing-ultramarine .module-quote__primary,
-:root body .module-quote--outgoing-ultramarine.module-quote__reference-warning {
+:root body .module-quote--outgoing-ultramarine .module-quote__reference-warning,
+:root body .module-quote--outgoing-ultramarine.module-quote__reference-warning,
+:root body .module-quote--outgoing.module-quote--color-gradient[style*="#0552f0" i] .module-quote__primary,
+:root body .module-quote--outgoing.module-quote--color-gradient[style*="#0552f0" i] .module-quote__reference-warning {
   border-inline-start-color: var(--omarchy-on-accent);
 }
 
+:root body .module-quote--outgoing-ultramarine :is(.module-quote__primary__author, .module-quote__primary__text, .module-quote__primary__text a, .module-quote__primary__type-label, .module-quote__generic-file__text, .module-quote__reference-warning, .module-quote__reference-warning__text),
+:root body .module-quote--outgoing.module-quote--color-gradient[style*="#0552f0" i] :is(.module-quote__primary__author, .module-quote__primary__text, .module-quote__primary__text a, .module-quote__primary__type-label, .module-quote__generic-file__text, .module-quote__reference-warning, .module-quote__reference-warning__text) {
+  color: var(--omarchy-on-accent);
+}
+
+:root body .module-quote--outgoing-ultramarine .module-quote__reference-warning__icon,
+:root body .module-quote--outgoing.module-quote--color-gradient[style*="#0552f0" i] .module-quote__reference-warning__icon {
+  background-color: var(--omarchy-on-accent);
+}
+
 :root body .module-quote--incoming-ultramarine,
-:root body .module-quote--compose-ultramarine {
-  background-color: var(--axo-color-fill-accent-tint);
+:root body .module-quote--compose-ultramarine,
+:root body .module-quote--incoming.module-quote--color-gradient[style*="#0552f0" i],
+:root body .module-quote--compose.module-quote--color-gradient[style*="#0552f0" i] {
+  background: var(--axo-color-fill-accent-tint);
   background-image: none;
   color: var(--axo-color-label-primary);
 }
 
 :root body .module-quote--compose-ultramarine .module-quote__primary,
-:root body .module-quote--incoming-ultramarine .module-quote__primary {
+:root body .module-quote--incoming-ultramarine .module-quote__primary,
+:root body .module-quote--compose.module-quote--color-gradient[style*="#0552f0" i] .module-quote__primary,
+:root body .module-quote--incoming.module-quote--color-gradient[style*="#0552f0" i] .module-quote__primary,
+:root body .module-quote--compose.module-quote--color-gradient[style*="#0552f0" i] .module-quote__reference-warning,
+:root body .module-quote--incoming.module-quote--color-gradient[style*="#0552f0" i] .module-quote__reference-warning {
   border-inline-start-color: {{ accent }};
+}
+
+:root body .module-quote--incoming-ultramarine :is(.module-quote__primary__author, .module-quote__primary__text, .module-quote__primary__text a, .module-quote__primary__type-label, .module-quote__generic-file__text, .module-quote__reference-warning, .module-quote__reference-warning__text),
+:root body .module-quote--compose-ultramarine :is(.module-quote__primary__author, .module-quote__primary__text, .module-quote__primary__text a, .module-quote__primary__type-label, .module-quote__generic-file__text, .module-quote__reference-warning, .module-quote__reference-warning__text),
+:root body .module-quote--incoming.module-quote--color-gradient[style*="#0552f0" i] :is(.module-quote__primary__author, .module-quote__primary__text, .module-quote__primary__text a, .module-quote__primary__type-label, .module-quote__generic-file__text, .module-quote__reference-warning, .module-quote__reference-warning__text),
+:root body .module-quote--compose.module-quote--color-gradient[style*="#0552f0" i] :is(.module-quote__primary__author, .module-quote__primary__text, .module-quote__primary__text a, .module-quote__primary__type-label, .module-quote__generic-file__text, .module-quote__reference-warning, .module-quote__reference-warning__text) {
+  color: var(--axo-color-label-primary);
+}
+
+:root body .module-quote--incoming-ultramarine .module-quote__reference-warning__icon,
+:root body .module-quote--compose-ultramarine .module-quote__reference-warning__icon,
+:root body .module-quote--incoming.module-quote--color-gradient[style*="#0552f0" i] .module-quote__reference-warning__icon,
+:root body .module-quote--compose.module-quote--color-gradient[style*="#0552f0" i] .module-quote__reference-warning__icon {
+  background-color: var(--axo-color-label-primary);
 }
 
 /* Link previews */
@@ -248,8 +286,9 @@
   color: var(--omarchy-on-accent);
 }
 
-:root body .module-message__container--outgoing:not([class*="--outgoing-"]) ::selection,
-:root body .module-message__container--outgoing-ultramarine ::selection {
+:root body .module-message__container--outgoing:not([class*="--outgoing-"]):not([style*="--module-message__container-bg"]) ::selection,
+:root body .module-message__container--outgoing-ultramarine ::selection,
+:root body .module-message__container--outgoing[style*="--module-message__container-bg"][style*="#0552f0" i] ::selection {
   background-color: var(--omarchy-on-accent);
   color: {{ accent }};
 }
