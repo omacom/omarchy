@@ -18,6 +18,8 @@ hl.config({
     disable_splash_rendering = true,
     background_color = "rgb(000000)",
     force_default_wallpaper = 0,
+    key_press_enables_dpms = true,
+    mouse_move_enables_dpms = true,
     -- default/splash/greeter runs Hyprland without start-hyprland on purpose.
     disable_watchdog_warning = true,
   },
