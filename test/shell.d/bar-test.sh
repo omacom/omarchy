@@ -46,6 +46,21 @@ const roundedFullscreen = toplevel(4, 2)
 roundedFullscreen.lastIpcObject.size = [1279, 799]
 assertEqual(fullscreenOn([roundedFullscreen]), true, 'rounded fullscreen geometry still covers the output')
 
+// Only the Quake console's own monitor matches consoleActiveOnScreen; glassy
+// bars fill only that monitor, while clear bars fill every screen so their
+// shared barForeground always stays readable.
+assertEqual(bar.consoleActiveOnScreen('HDMI-A-1', 'HDMI-A-1'), true, 'console is active on its own screen')
+assertEqual(bar.consoleActiveOnScreen('HDMI-A-1', 'DP-2'), false, 'console is inactive on another screen')
+assertEqual(bar.consoleActiveOnScreen('', 'HDMI-A-1'), false, 'console is inactive when closed')
+assertEqual(bar.consoleActiveOnScreen(null, 'HDMI-A-1'), false, 'console is inactive when monitor name is missing')
+assertEqual(bar.consoleActiveOnScreen('HDMI-A-1', ''), false, 'console does not match an empty screen name')
+assertEqual(bar.consoleActiveOnScreen('', ''), false, 'two empty names do not match')
+assertEqual(bar.consoleFillBlend(true, false, 0.75, 0), 0.75, 'clear bar uses the shared console blend on every screen')
+assertEqual(bar.consoleFillBlend(false, true, 1, 0), 0, 'glassy bar on another screen ignores the shared blend')
+assertEqual(bar.consoleFillBlend(false, true, 0.4, 0.8), 0.8, 'glassy bar on the console screen uses its own panel blend')
+assertEqual(bar.consoleFillBlend(false, false, 1, 1), 0, 'opaque bar never draws the console fill')
+assertEqual(bar.consoleFillBlend(true, true, 0.6, 0), 0.6, 'clear bar still uses the shared blend if glassy is stale')
+
 // A bar surface is built per monitor, so a panel hotkey has one live copy of
 // the widget per screen to choose between.
 const internal = { moduleName: 'omarchy.audio', visible: true, width: 28, height: 81 }

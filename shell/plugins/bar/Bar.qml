@@ -84,10 +84,10 @@ Item {
   property color foreground: themeForeground
   // While the Quake console is down, a clear or glassy bar fills in with the
   // theme background so it reads as the top of the console panel rather than a
-  // strip of dimmed wallpaper, and its text goes back to the theme color. Every
-  // screen's bar fills: the text color is one for the whole bar, like the
-  // wallpaper-contrast color it replaces, so a screen left clear would show
-  // theme text over its wallpaper.
+  // strip of dimmed wallpaper. A clear bar's text color (barForeground) is one
+  // for the whole bar, like the wallpaper-contrast color it replaces, so every
+  // screen fills and returns text to themeForeground together. A glassy bar
+  // always uses themeForeground, so only the console's own monitor fills.
   //
   // The monitor the console is open on, from Hyprland's activespecial events,
   // which land the moment it starts to slide. Moving it between screens can
@@ -2001,6 +2001,18 @@ Item {
     // The same thickness the bar publishes for its screen (screenBarSizes).
     readonly property int thickness: root.thicknessFor(screen)
 
+    // Per-screen console blend for glassy bars, matching the console slide
+    // timing (qconsole.lua: specialWorkspaceIn speed 3, Out speed 2).
+    readonly property bool panelConsoleActive: BarModel.consoleActiveOnScreen(root.consoleMonitor, barWindow.screen ? barWindow.screen.name : "")
+    property real panelConsoleBlend: panelConsoleActive ? 1 : 0
+    Behavior on panelConsoleBlend {
+      NumberAnimation {
+        duration: Style.duration(barWindow.panelConsoleActive ? 300 : 200)
+        easing.type: Easing.Bezier
+        easing.bezierCurve: Style.easeOut
+      }
+    }
+
     // The surface is the strip and nothing more: a drag that strays off it
     // keeps the pointer because the compositor holds a pressed surface's
     // pointer focus until release. Omarchy's Hyprland carries that for an
@@ -2172,14 +2184,15 @@ Item {
         color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)
       }
 
-      // Fills a clear or glassy bar with the theme background while the Quake
-      // console is down, along the same blend as the text (consoleBlend), so
-      // the bar settles as the panel lands and clears as it retracts.
+      // Fills a clear bar on every screen along the shared text blend
+      // (consoleBlend), and a glassy bar only on the monitor showing the Quake
+      // console (panelConsoleBlend), so the bar settles as the panel lands
+      // and clears as it retracts.
       Rectangle {
         anchors.fill: parent
         color: root.background
         visible: opacity > 0 && (root.transparent || root.glassy)
-        opacity: root.consoleBlend
+        opacity: BarModel.consoleFillBlend(root.transparent, root.glassy, root.consoleBlend, barWindow.panelConsoleBlend)
       }
 
       Loader {

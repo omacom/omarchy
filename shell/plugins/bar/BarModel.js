@@ -674,9 +674,28 @@ function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceNam
   return false
 }
 
+// Whether the Quake console is open on the named screen.
+function consoleActiveOnScreen(consoleMonitor, screenName) {
+  var active = String(consoleMonitor || "")
+  var name = String(screenName || "")
+  return active !== "" && active === name
+}
+
+// The Quake console fill opacity for one screen's bar. Clear bars share
+// `barForeground` across every screen, so every screen fills on the shared
+// blend (`sharedBlend`); glassy bars always use `themeForeground` and fill
+// only on the screen holding the console (`panelBlend`).
+function consoleFillBlend(transparent, glassy, sharedBlend, panelBlend) {
+  if (transparent) return sharedBlend
+  if (glassy) return panelBlend
+  return 0
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     barSizeFor: barSizeFor,
+    consoleActiveOnScreen: consoleActiveOnScreen,
+    consoleFillBlend: consoleFillBlend,
     fullscreenOn: fullscreenOn,
     centerBesideRight: centerBesideRight,
     cutoutPending: cutoutPending,
