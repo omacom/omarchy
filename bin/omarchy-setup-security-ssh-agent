@@ -6,7 +6,7 @@ set -euo pipefail
 
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 ENV_FILE="$config_home/environment.d/90-omarchy-ssh-agent.conf"
-unit="${OMARCHY_PATH:-/usr/share/omarchy}/default/systemd/user/omarchy-ssh-agent.service"
+unit="$OMARCHY_PATH/default/systemd/user/omarchy-ssh-agent.service"
 
 # Keep the setup usable with a source checkout before its package is published.
 if [[ ! -e /usr/lib/systemd/user/omarchy-ssh-agent.service ]]; then
