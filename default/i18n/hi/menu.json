@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "सुरक्षित बूटलोडर",
-    "description": "Secure Boot के लिए systemd-boot पर जाएँ"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
