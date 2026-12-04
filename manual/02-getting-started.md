@@ -1,6 +1,6 @@
 # Getting Started
 
-Omarchy is installed using an ISO. You can choose between a full-disk install, which takes over the entire drive, or a free-space install, which puts Omarchy in the unallocated space on a drive — that's how you dual boot alongside Windows or another OS (see [dual-boot install](50-dual-boot-install.md) — note that you'll need to turn off BitLocker in Windows first). Either way, the installation defaults to full encryption, and the full-disk option will wipe the selected drive, so be sure to take a backup before using an existing one!
+Omarchy is installed using an ISO. You can choose between a full-disk install, which takes over the entire drive, or a free-space install, which puts Omarchy in the unallocated space on a drive — that's how you dual boot alongside Windows or another OS (see [dual-boot install](50-dual-boot-install.md) — note that you'll need to turn off BitLocker in Windows first). Either way, the installation is always fully encrypted, and the full-disk option will wipe the selected drive, so be sure to take a backup before using an existing one!
 
 On an Apple Silicon Mac, you install from macOS instead, with no ISO or USB stick. See [Omarchy for Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
 
@@ -14,7 +14,9 @@ There are three ISOs, so pick the one for your machine:
 
 In mainland China, download the China edition's ISOs from [omarchy.cn](https://omarchy.cn/) instead.
 
-Turn off **Secure Boot** in your UEFI settings before booting the USB stick, but leave **TPM 2.0** on. You can [set up Secure Boot](48-security.md#secure-boot) once Omarchy is installed.
+Omarchy supports Secure Boot, and you [set it up](48-security.md#secure-boot) once Omarchy is installed. The USB stick itself can't start with it on yet, so turn off **Secure Boot** in your UEFI settings before booting the stick, but leave **TPM 2.0** on.
+
+Not ready to install? Press `Space` on the installer's welcome screen to try the full Omarchy desktop without touching your disks. Your machine's hardware and drivers are set up for the session, so you can test Wi-Fi, sound, themes, and apps for real.
 
 Then answer the configuration questions, and confirm them like this:
 

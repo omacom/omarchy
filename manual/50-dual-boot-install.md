@@ -2,7 +2,7 @@
 
 You're able to install Omarchy to a single partition alongside Windows or other installations.
 
-This installation method still comes with LUKS encryption for the partition by default so it's effectively no different than full drive and simply requires free space to be available on the disk.
+This installation method still encrypts the partition with LUKS, so it's effectively no different than a full-drive install and simply requires free space to be available on the disk.
 
 ## Making Space on Windows
 
@@ -44,7 +44,7 @@ The installer stops if the disk still uses BitLocker. In Windows, turn off BitLo
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
-If you turn BitLocker back on later, [suspend it](48-security.md#windows-and-bitlocker) before setting up Secure Boot.
+If you turn BitLocker back on later, start Windows from your computer's own boot menu rather than Omarchy's. Started from Omarchy's menu, Windows asks for its BitLocker recovery key. And [suspend BitLocker](48-security.md#windows-and-bitlocker) before setting up Secure Boot.
 
 ## Reinstalling Windows
 
