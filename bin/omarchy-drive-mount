@@ -78,24 +78,34 @@ unlocked=0
 # Internal drives are not automounted by omarchy-drive-automount, and mounting
 # them needs root, so a boot-time mount belongs in /etc/fstab.
 if ((at_boot)); then
-  if [[ $fstype == "crypto_LUKS" ]]; then
+  # An unlocked LUKS drive's inner device would need a crypttab entry to exist at boot.
+  if [[ $fstype == "crypto_LUKS" ]] || lsblk -nso TYPE "$device" | grep -qx crypt; then
     echo "omarchy-drive-mount: --at-boot does not support encrypted drives" >&2
     exit 1
   fi
 
   uuid=$(lsblk -dno UUID "$device")
   [[ -n $uuid ]] || { echo "omarchy-drive-mount: $device has no filesystem UUID" >&2; exit 1; }
-  label=$(lsblk -dno LABEL "$device")
-  mount_point="/run/media/$USER/${label:-$uuid}"
 
-  options="defaults,noatime,nofail,x-systemd.device-timeout=10s"
-  if [[ $fstype == @(vfat|exfat|ntfs|ntfs3) ]]; then
-    options+=",uid=$(id -u),gid=$(id -g)"
-  fi
-
-  if grep -Eq "^UUID=$uuid[[:space:]]" /etc/fstab; then
+  existing=$(findmnt --fstab -no TARGET -S "UUID=$uuid" | head -n1 || true)
+  if [[ -n $existing ]]; then
+    mount_point=$existing
     echo "$device is already in /etc/fstab"
   else
+    # The label becomes a directory under a root-owned path, so only plain names are
+    # used, and a target another fstab entry or mount already claims falls back to the UUID.
+    label=$(lsblk -dno LABEL "$device")
+    mount_point="/run/media/$USER/$label"
+    if [[ ! $label =~ ^[A-Za-z0-9._\ -]+$ || $label == @(.|..) ]] ||
+      findmnt --fstab -M "$mount_point" >/dev/null || findmnt -M "$mount_point" >/dev/null; then
+      mount_point="/run/media/$USER/$uuid"
+    fi
+
+    options="defaults,noatime,nofail,x-systemd.device-timeout=10s"
+    if [[ $fstype == @(vfat|exfat|ntfs|ntfs3) ]]; then
+      options+=",uid=$(id -u),gid=$(id -g)"
+    fi
+
     sudo cp -a /etc/fstab "/etc/fstab.$(date +%Y%m%d%H%M%S).back"
     printf "\n# Mounted at boot by omarchy-drive-mount\nUUID=%s %s %s %s 0 2\n" \
       "$uuid" "${mount_point// /\\040}" "$fstype" "$options" | sudo tee -a /etc/fstab >/dev/null
