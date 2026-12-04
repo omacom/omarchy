@@ -15,6 +15,7 @@ assertEqual(idle.firstIdleTimeout(150, 300), 150, 'idle uses the sooner of scree
 assertEqual(idle.firstIdleTimeout(0, 300), 300, 'idle ignores a disabled screensaver when computing first idle')
 assertEqual(idle.firstIdleTimeout(150, 0), 150, 'idle ignores a disabled lock when computing first idle')
 assertEqual(idle.firstIdleTimeout(0, 0), 0, 'idle has no first-idle timeout when both actions are disabled')
+assertEqual(idle.firstIdleTimeout(0, 0, 1800), 1800, 'idle still goes idle for suspend when screensaver and lock are off')
 assertEqual(idle.delayAfterFirstIdle(300, 150), 150, 'idle delays lock until its own timeout')
 assertEqual(idle.delayAfterFirstIdle(150, 150), 0, 'idle fires an action immediately when it is the first timeout')
 assertEqual(idle.delayAfterFirstIdle(0, 150), 0, 'idle does not schedule a disabled action')
@@ -133,3 +134,24 @@ no_bus_status=0
 env -u DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS="" /usr/bin/python3 "$ROOT/shell/plugins/services/idle/screensaver.py" </dev/null >/dev/null 2>&1 || no_bus_status=$?
 (( no_bus_status == 78 )) || fail "screensaver helper exits 78 without a session bus" "got $no_bus_status"
 pass "screensaver helper exits 78 without a session bus"
+
+require_quickshell "idle suspend service test"
+qml_fixture_scratch
+# The service runs its commands under `bash -lc`, and a login shell puts the
+# real ones back ahead of these stubs, which would lock and suspend this machine.
+printf '#!/bin/bash\n[[ ${1:-} == "-lc" ]] && shift && set -- -c "$@"\nexec /bin/bash "$@"\n' >"$QML_FIXTURE_TMP/bin/bash"
+printf '#!/bin/bash\necho "$*" >>"$HOME/systemctl.log"\n' >"$QML_FIXTURE_TMP/bin/systemctl"
+printf '#!/bin/bash\necho false\n' >"$QML_FIXTURE_TMP/bin/omarchy-shell"
+# A screensaver that exits at once ends the cycle itself, before a deadline in its launch grace can fire.
+printf '#!/bin/bash\nexec sleep 2\n' >"$QML_FIXTURE_TMP/bin/omarchy-launch-screensaver"
+for stub in omarchy-system-lock omarchy-system-wake pkill; do
+  printf '#!/bin/bash\nexit 0\n' >"$QML_FIXTURE_TMP/bin/$stub"
+done
+chmod +x "$QML_FIXTURE_TMP/bin/"*
+
+# No session bus, so the inhibit helper leaves the desktop's own alone.
+DBUS_SESSION_BUS_ADDRESS="" run_qml_fixture idle-suspend "idle suspend outlives the lock, spares a returned user and re-arms after firing" Commons
+
+# Once from the deadline that fired after the lock; never from the one inside the screensaver grace.
+[[ $(<"$QML_FIXTURE_TMP/home/systemctl.log") == "suspend" ]] || fail "a fired suspend deadline runs systemctl suspend exactly once" "$(cat "$QML_FIXTURE_TMP/home/systemctl.log" 2>&1)"
+pass "a fired suspend deadline runs systemctl suspend exactly once"

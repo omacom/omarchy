@@ -85,9 +85,24 @@ Both numbers are seconds counted from the moment you went idle — not from each
 
 If you dismiss the screensaver before the lock deadline, that counts as activity and the pending lock is cancelled. You don't get locked out for glancing at your machine.
 
+The machine never suspends on its own unless you add a third number, `suspend`, counted the same way:
+
+```json
+{
+  "version": 1,
+  "idle": {
+    "screensaver": 150,
+    "lock": 300,
+    "suspend": 1800
+  }
+}
+```
+
+With that, a machine left alone sleeps half an hour after you walked away, locked or not. If it wakes up without you, from a stray lid event in a bag, say, it goes back to sleep after another half hour rather than running until the battery is empty. Stay awake, or an app keeping the screen on for a video, holds off the suspend along with the lock. Leave `suspend` out, or set it to `0`, and the machine only sleeps when you close the lid or pick _Suspend_.
+
 To stop locking on idle entirely, `Super + Ctrl + I` — or `omarchy toggle idle` — flips stay awake on, and the coffee cup indicator appears in the bar. That's the one to hit before a long presentation or a build you want to watch. Hit it again to go back to normal. `omarchy toggle idle status` prints the current state as JSON if you need it from a script.
 
-This is about locking and the screensaver, not power. Suspend and hibernation have their own setup in [system sleep](36-system-sleep.md).
+Suspend and hibernation themselves, and turning them off on machines where they misbehave, are covered in [system sleep](36-system-sleep.md).
 
 ### The screensaver
 
