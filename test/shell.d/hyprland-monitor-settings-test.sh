@@ -274,5 +274,52 @@ plug("eDP-1", "", { description = "Apple Computer Inc Color LCD" })
 effective = effective_panel_rule()
 check(effective and effective.scale == 2 and effective.cm == "edid",
   "applies a later catch-all to the panel when the description rule is for an external display")
+
+local panel = "Apple Computer Inc Color LCD"
+local function effective_rule(port, description, full)
+  local fallback
+  for i = #applied, 1, -1 do
+    local rule = applied[i]
+    local prefix = rule.output:match("^desc:%s*(.-)%s*$")
+    if rule.output == port or (prefix and
+      (description:sub(1, #prefix) == prefix or full:sub(1, #prefix) == prefix)) then
+      return rule
+    end
+    if rule.output == "" then fallback = fallback or rule end
+  end
+  return fallback
+end
+
+local errors = {}
+for _, discovered in ipairs({ false, true }) do
+  for _, case in ipairs({
+    { selector = panel, expected = "edid", scale = 1.5, name = "implicit panel description" },
+    { selector = panel, cm = "srgb", port = true, expected = "srgb", scale = 2, name = "explicit description then port" },
+    { selector = "Apple Computer Inc", expected = "edid", scale = 1.5, shared = true, name = "shared description" },
+  }) do
+    applied, monitors = {}, {}
+    hl.monitor = monitor
+    package.loaded["default.hypr.wide-gamut"] = nil
+    if discovered then
+      plug("eDP-1", "", { description = panel })
+      if case.shared then plug("DP-1", "", { description = "Apple Computer Inc StudioDisplay" }) end
+    end
+    require("default.hypr.wide-gamut")
+    hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+    hl.monitor({ output = "desc:" .. case.selector, scale = 1.5, cm = case.cm })
+    if case.port then hl.monitor({ output = "eDP-1", scale = 2 }) end
+    local rule = effective_rule("eDP-1", panel, panel .. "  (eDP-1)")
+    if rule.cm ~= case.expected or rule.scale ~= case.scale then
+      errors[#errors + 1] = case.name .. " (discovered=" .. tostring(discovered) .. "): got " ..
+        tostring(rule.cm) .. " at scale " .. tostring(rule.scale)
+    end
+    if case.shared then
+      local external = "Apple Computer Inc StudioDisplay"
+      local external_rule = effective_rule("DP-1", external, external .. "  (DP-1)")
+      check(external_rule.cm == nil and external_rule.scale == 1.5, "does not give an external display the panel default")
+    end
+  end
+end
+check(#errors == 0, table.concat(errors, "\n"))
 ' || fail "Intel MacBook Pro P3 panels get EDID color"
 pass "Intel MacBook Pro P3 panels get EDID color"

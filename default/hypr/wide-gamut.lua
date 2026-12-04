@@ -135,28 +135,20 @@ local apple_silicon = o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin
 if apple_silicon or intel_macbook_pro() then
   local monitor = hl.monitor
   local ports = not apple_silicon and p3_ports() or {}
-  local named, described = {}, {}
+  local named, described, description_choices = {}, {}, {}
 
-  local function names_panel(output)
-    if ports[output] then
-      named[output] = true
-      return true
-    end
-
-    local prefix = output:match("^desc:%s*(.-)%s*$")
-    if prefix then
-      described[prefix] = true
-      local panel, other = false, false
+  local function matches_panel(port, prefix)
+    local short, full = ports[port].short, ports[port].full
+    if not short then
       for _, connected in ipairs(hl.get_monitors()) do
-        if (connected.description or ""):sub(1, #prefix) == prefix then
-          if ports[connected.name] then
-            panel = true
-          else
-            other = true
-          end
+        if connected.name == port and connected.description and connected.description ~= "" then
+          short = connected.description
+          break
         end
       end
-      return panel and not other
+    end
+    if short then
+      return short:sub(1, #prefix) == prefix or (full ~= nil and full:sub(1, #prefix) == prefix)
     end
   end
 
@@ -165,20 +157,34 @@ if apple_silicon or intel_macbook_pro() then
       return named[port]
     end
 
-    local short, full = ports[port].short, ports[port].full
-    for _, connected in ipairs(hl.get_monitors()) do
-      if connected.name == port and connected.description and connected.description ~= "" then
-        short = connected.description
-        break
-      end
-    end
-
     for prefix in pairs(described) do
-      if not short or short:sub(1, #prefix) == prefix or (full and full:sub(1, #prefix) == prefix) then
+      if matches_panel(port, prefix) ~= false then
         return true
       end
     end
     return false
+  end
+
+  local function panel_color(port)
+    if chosen[port] then
+      return chosen[port]
+    end
+    for i = #description_choices, 1, -1 do
+      local choice = description_choices[i]
+      if matches_panel(port, choice.prefix) then
+        return choice.cm
+      end
+    end
+    return chosen[""] or "edid"
+  end
+
+  local function apply_panel_rule(rule, output)
+    local panel_rule = {}
+    for key, value in pairs(rule) do
+      panel_rule[key] = value
+    end
+    panel_rule.output, panel_rule.cm = output, chosen[""] or "edid"
+    monitor(panel_rule)
   end
 
   hl.monitor = function(rule)
@@ -187,11 +193,22 @@ if apple_silicon or intel_macbook_pro() then
     end
 
     local output = rule.output or ""
-    local use_edid = apple_silicon or names_panel(output)
+    local prefix = not apple_silicon and output:match("^desc:%s*(.-)%s*$")
+    if prefix then
+      described[prefix] = true
+      if rule.cm ~= nil then
+        description_choices[#description_choices + 1] = { prefix = prefix, cm = rule.cm }
+      end
+    elseif ports[output] then
+      named[output] = true
+    end
+
     if rule.cm ~= nil then
       chosen[output] = rule.cm
-    elseif use_edid then
+    elseif apple_silicon then
       rule.cm = chosen_for(output) or "edid"
+    elseif ports[output] then
+      rule.cm = panel_color(output)
     end
 
     local result = monitor(rule)
@@ -200,12 +217,15 @@ if apple_silicon or intel_macbook_pro() then
       -- only for panels that don't already have a more specific rule.
       for port in pairs(ports) do
         if not has_specific_rule(port) then
-          local panel_rule = {}
-          for key, value in pairs(rule) do
-            panel_rule[key] = value
-          end
-          panel_rule.output, panel_rule.cm = port, chosen[""] or "edid"
-          monitor(panel_rule)
+          apply_panel_rule(rule, port)
+        end
+      end
+    elseif prefix and chosen[output] == nil then
+      -- A description can also match an external display. Use Hyprland's
+      -- connector-qualified description to apply the default just to the panel.
+      for port, description in pairs(ports) do
+        if description.full and matches_panel(port, prefix) then
+          apply_panel_rule(rule, "desc:" .. description.full)
         end
       end
     end
