@@ -12,8 +12,12 @@
 main=${MAINPID:-}
 [[ -n $main ]] || exit 0
 cgroup_root=${OMARCHY_CGROUP_ROOT:-/sys/fs/cgroup}
-unit_cgroup=$(</proc/$$/cgroup)
-unit_procs="$cgroup_root/${unit_cgroup#0::/}/cgroup.procs"
+# Only the unified hierarchy's line counts: a cgroup v1 hierarchy some service
+# mounts (a VPN's net_cls, say) adds a line of its own.
+unit_cgroup=$(sed -n 's/^0:://p' "${OMARCHY_SELF_CGROUP:-/proc/$$/cgroup}")
+unit_procs="$cgroup_root$unit_cgroup/cgroup.procs"
+# Unable to tell who left the unit, signal nobody and leave it to systemd.
+[[ -n $unit_cgroup && -r $unit_procs ]] || exit 0
 
 left_unit() {
   [[ -e /proc/$1 ]] && ! grep -qx "$1" "$unit_procs"
