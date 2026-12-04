@@ -430,9 +430,15 @@ Item {
   }
   Process {
     id: keyboardBacklightProbe
-    command: ["bash", "-c", "for d in /sys/class/leds/*kbd_backlight*; do [[ -e $d ]] && echo yes && exit 0; done; echo no"]
+    command: ["bash", "-c", "for d in /sys/class/leds/*kbd_backlight*; do [[ -e $d ]] || continue; saved=\"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-keyboard-$(basename \"$d\")\"; [[ -s $saved ]] && echo blanked || echo present; exit 0; done; echo none"]
     stdout: SplitParser {
-      onRead: function(line) { root.hasKeyboardBacklight = String(line).trim() === "yes" }
+      onRead: function(line) {
+        var state = String(line).trim()
+        root.hasKeyboardBacklight = state === "present" || state === "blanked"
+        if (state === "blanked" && !root.sessionLocked) {
+          root.restoreKeyboardBacklight("startup")
+        }
+      }
     }
   }
 
