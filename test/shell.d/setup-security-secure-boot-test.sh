@@ -236,6 +236,30 @@ fi
   fail "a failed switch check stops before asking"
 pass "Limine moves to systemd-boot as step 1"
 
+# 1b. A Razer laptop can't clear its keys, so it hears why and nothing changes
+root="$test_dir/razer/root"
+mkdir -p "$root/sys/class/dmi/id"
+echo "Razer" >"$root/sys/class/dmi/id/sys_vendor"
+out=$(run_case razer FAKE_BACKEND=limine)
+grep -q "Razer laptops yet" <<<"$out" || fail "Razer explains why Secure Boot doesn't work yet"
+grep -q "Microsoft-certified Secure Boot" <<<"$out" || fail "Razer hears that Microsoft-certified Secure Boot is coming"
+! grep -qE "omarchy-boot-switch|omarchy-boot-secure|omarchy-provision-next-boot|gum confirm" "$test_dir/razer.calls" ||
+  fail "Razer stops before switching, asking or touching Secure Boot"
+root="$test_dir/razer-enabled/root"
+mkdir -p "$root/sys/class/dmi/id" "$root/var/lib/omarchy/boot"
+echo "Razer" >"$root/sys/class/dmi/id/sys_vendor"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+out=$(run_case razer-enabled FAKE_STATUS_MODE=pass)
+grep -q "Secure Boot is active" <<<"$out" || fail "a Razer with Secure Boot already on can still manage it"
+
+root="$test_dir/razer-promoted/root"
+mkdir -p "$root/sys/class/dmi/id" "$root/var/lib/omarchy/boot"
+echo "Razer" >"$root/sys/class/dmi/id/sys_vendor"
+echo "phase=promoted" >"$root/var/lib/omarchy/boot/state"
+out=$(run_case razer-promoted FAKE_BACKEND=systemd-boot FAKE_CONFIRM_ANSWERS=no)
+grep -q "Reboot once more to finish switching" <<<"$out" || fail "a Razer partway through the switch still hears how to finish it"
+pass "Razer explains why Secure Boot doesn't work yet"
+
 # 2. Switch mid-flight (trial on limine AND promoted on systemd-boot) prompts reboot; missing state delegates to --check
 root="$test_dir/trial-limine/root"
 mkdir -p "$root/var/lib/omarchy/boot"
