@@ -94,11 +94,15 @@ if ((at_boot)); then
   else
     # The label becomes a directory under a root-owned path, so only plain names are
     # used, and a target another fstab entry or mount already claims falls back to the UUID.
+    claimed() { findmnt --fstab -M "$1" >/dev/null || findmnt -M "$1" >/dev/null; }
     label=$(lsblk -dno LABEL "$device")
     mount_point="/run/media/$USER/$label"
-    if [[ ! $label =~ ^[A-Za-z0-9._\ -]+$ || $label == @(.|..) ]] ||
-      findmnt --fstab -M "$mount_point" >/dev/null || findmnt -M "$mount_point" >/dev/null; then
+    if [[ ! $label =~ ^[A-Za-z0-9._\ -]+$ || $label == @(.|..) ]] || claimed "$mount_point"; then
       mount_point="/run/media/$USER/$uuid"
+      if claimed "$mount_point"; then
+        echo "omarchy-drive-mount: $mount_point is already used by another fstab entry or mount" >&2
+        exit 1
+      fi
     fi
 
     options="defaults,noatime,nofail,x-systemd.device-timeout=10s"
@@ -114,7 +118,9 @@ if ((at_boot)); then
 
   if [[ -z $(lsblk -dno MOUNTPOINTS "$device") ]]; then
     sudo mkdir -p "$mount_point"
-    sudo mount "$mount_point"
+    # Name both source and target so the selected drive is mounted even if another
+    # entry shares the target; fstab still supplies the options.
+    sudo mount --options-source-force "UUID=$uuid" "$mount_point"
   fi
   echo "$device mounts at $mount_point on every boot"
   exit 0
