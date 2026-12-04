@@ -824,7 +824,7 @@ BarWidget {
                 font.pixelSize: Style.font.bodySmall
               }
 
-              ColorManagedImage {
+              Image {
                 id: menuIcon
                 visible: !menuRow.modelData.isSeparator && String(menuRow.modelData.icon || "") !== ""
                 anchors.verticalCenter: parent.verticalCenter
@@ -902,7 +902,7 @@ BarWidget {
     required property var icon
     readonly property bool symbolic: root.iconIsSymbolic(icon)
 
-    ColorManagedImage {
+    Image {
       id: trayIconImage
       anchors.fill: parent
       fillMode: Image.PreserveAspectFit

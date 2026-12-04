@@ -2394,7 +2394,7 @@ Item {
 
       RoomOutline { opacity: root.transparent ? 0.45 : 0.94 }
 
-      ColorManagedImage {
+      Image {
         anchors.fill: parent
         source: root.barDragImageUrl
         fillMode: Image.Stretch
@@ -2457,7 +2457,7 @@ Item {
       }
 
       // The ghost, picking up as the drag left it.
-      ColorManagedImage {
+      Image {
         readonly property real t: poof.outCubic(poof.phase(0, 0.3))
 
         width: poof.spec.width
@@ -2785,7 +2785,7 @@ Item {
 
     RoomOutline {}
 
-    ColorManagedImage {
+    Image {
       anchors.centerIn: parent
       width: spacer.dragged ? spacer.dragged.widgetWidth : 0
       height: spacer.dragged ? spacer.dragged.widgetHeight : 0
