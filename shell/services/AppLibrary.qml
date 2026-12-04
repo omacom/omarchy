@@ -334,8 +334,9 @@ Item {
     onStarted: root.pendingIconIndex = ({})
     // Swapping the property re-evaluates every iconSource() binding, so
     // newly found icons appear without rebuilding the list.
-    onExited: {
-      root.iconIndex = root.pendingIconIndex
+    onExited: function(exitCode, exitStatus) {
+      if (exitCode === 0 && exitStatus === 0)
+        root.iconIndex = root.pendingIconIndex
       if (root.iconRescanQueued) {
         root.iconRescanQueued = false
         running = true
