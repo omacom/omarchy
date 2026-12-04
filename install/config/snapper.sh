@@ -21,10 +21,10 @@ printf '%s\n' 'SNAPPER_CONFIGS="root"' >"$SNAPPER_CONF_PATH"
 chmod 0644 "$SNAPPER_CONF_PATH"
 
 systemctl disable --now snapper-timeline.timer >/dev/null 2>&1 || true
-# Limine lists snapshots through limine-snapper-sync. systemd-boot's snapshot
-# entries come from omarchy-boot-sync instead.
+# Limine lists snapshots through limine-snapper-sync. Other boot backends
+# (systemd-boot via omarchy-boot-sync, or none) skip limine-snapper-sync.
 units=(snapper-cleanup.timer)
-if [[ $(omarchy-boot-backend) != systemd-boot ]]; then
+if [[ $(omarchy-boot-backend) == "limine" ]]; then
   units+=(limine-snapper-sync.service)
 fi
 systemctl enable --now "${units[@]}" >/dev/null 2>&1 || true
