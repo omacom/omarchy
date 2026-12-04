@@ -835,6 +835,9 @@
   "install.service.microsoft": {
     "label": "Microsoft"
   },
+  "install.service.proton": {
+    "label": "Proton"
+  },
   "install.editor.vscode": {
     "label": "VSCode"
   },
@@ -1198,6 +1201,9 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
+  },
+  "remove.service.proton": {
+    "label": "Proton"
   },
   "remove.service.ssh-agent": {
     "label": "SSH Agent"
