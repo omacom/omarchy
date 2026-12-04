@@ -54,6 +54,10 @@ Item {
   property bool failed: false
   property bool errorFlash: false
   // pam_fprintd appears in the polkit PAM stack (a sensor is enrolled).
+  property bool faceKeyConfigured: false
+  // omarchy-face-confirm armed the Copilot key for this very prompt.
+  readonly property bool faceKeyArmed: faceKeyConfigured && driveDevice === "" && !laptopClosed
+    && currentSupplementary === "omarchy-face-key: armed"
   property bool fingerprintConfigured: false
   // Lid shut right now — the reader is physically unreachable, so we fall back
   // to the password even when a sensor is enrolled. Refreshed per request.
@@ -114,6 +118,7 @@ Item {
   }
 
   function loadPamConfig(raw) {
+    faceKeyConfigured = raw.includes("/omarchy-face-confirm offer")
     fingerprintConfigured = PolkitModel.fingerprintConfiguredFromPamConfig(raw)
   }
 
@@ -277,6 +282,19 @@ Item {
     keyCatcher.forceActiveFocus()
   }
 
+  ShellIpc {
+    target: "polkit"
+    function faceKey(): string {
+      var flow = polkitAgent.flow
+      // Only once omarchy-face-confirm armed the key for this request: an
+      // empty answer anywhere else would be a wrong password to faillock.
+      if (!root.dialogVisible || !flow || !flow.isResponseRequired || !root.faceKeyArmed) return "ignored"
+      passwordInput.text = ""
+      root.submitResponse()
+      return "submitted"
+    }
+  }
+
   function cancelRequest() {
     var flow = polkitAgent.flow
     var hadDrive = driveDevice !== ""
@@ -314,7 +332,7 @@ Item {
     watchChanges: true
     printErrors: false
     onLoaded: root.loadPamConfig(text())
-    onLoadFailed: root.fingerprintConfigured = false
+    onLoadFailed: { root.fingerprintConfigured = false; root.faceKeyConfigured = false }
     onFileChanged: reload()
   }
 
@@ -570,7 +588,7 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            text: root.errorFlash ? I18n.t("polkit.wrong") : (root.submitted ? I18n.t("polkit.checking") : I18n.t("polkit.enterPassword"))
+            text: root.errorFlash ? I18n.t("polkit.wrong") : (root.submitted ? I18n.t("polkit.checking") : (root.faceKeyArmed ? I18n.t("polkit.copilotOrPassword") : I18n.t("polkit.enterPassword")))
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
             opacity: root.errorFlash ? 1 : 0.36
             font.family: root.fontFamily

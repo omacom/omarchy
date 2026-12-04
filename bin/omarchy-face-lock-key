@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# omarchy:summary=Coordinate lock-screen face authentication with the physical confirmation key broker
+# omarchy:hidden=true
+
+# Called through sudo from /etc/pam.d/omarchy-lock-extra. Each operation is
+# tied to the calling process by the key broker, including across sudo's
+# monitor process. Lines on stdout are what the lock screen shows.
+set -eu
+export PATH=/usr/bin
+
+case "${1:-}" in
+  wait)
+    if omarchy-hw-laptop-closed; then
+      exit 1
+    fi
+    omarchy-face-key wait --lock --pam-pid "$PPID" --user "${SUDO_USER:?}" || exit 1
+    omarchy-face-key say --user "$SUDO_USER" face.scanning
+    ;;
+  matched|failed)
+    status=1
+    [[ $1 == "matched" ]] && status=0
+    exec omarchy-face-key scanned --lock --pam-pid "$PPID" --status "$status"
+    ;;
+  *)
+    exit 1
+    ;;
+esac

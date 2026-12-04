@@ -1,12 +1,12 @@
 # Hardware Authentication
 
-You don't have to type your password every time. Omarchy can authenticate you with your laptop's fingerprint sensor or a FIDO2 security key. Both are set up from the Omarchy menu (`Super + Space`).
+You don't have to type your password every time. Omarchy can authenticate you with your laptop's fingerprint sensor, a FIDO2 security key, or your face. All are set up from the Omarchy menu (`Super + Space`).
 
-| | Fingerprint | FIDO2 key |
-| --- | --- | --- |
-| Unlock from the lock screen | Yes | No |
-| `sudo` in the terminal | Yes | Yes |
-| System authorization prompts | Yes | Yes |
+| | Fingerprint | FIDO2 key | Face |
+| --- | --- | --- | --- |
+| Unlock from the lock screen | Yes | No | Yes |
+| `sudo` in the terminal | Yes | Yes | Yes |
+| System authorization prompts | Yes | Yes | Yes |
 
 ### Fingerprint authentication
 
@@ -27,3 +27,18 @@ Remove fingerprint authentication with _Remove > Security > Fingerprint_.
 If you're using a FIDO2 device, set it up with _Setup > Security > Fido2_. It covers `sudo` and system authorization prompts, but not unlocking your computer.
 
 Remove it with _Remove > Security > Fido2_.
+
+### Face authentication
+
+On a laptop with an IR camera and a Copilot key, run _Setup > Security > Face_. Omarchy installs [Facelock](https://github.com/tyvsmith/facelock), enrolls your face, and offers it on the lock screen, for `sudo`, and in system authorization prompts.
+
+The camera only looks once you press the Copilot key. A camera sees a face whether or not you meant to approve anything, so the press is what says yes. Root reads it from the keyboard itself, so no program can fake it.
+
+A few things to know:
+
+- Without a press, type your password as usual.
+- The lock screen offers your face three times per lock, within an hour of locking. After that it asks for your password until you unlock. Set `LOCK_ATTEMPTS` and `LOCK_WINDOW_MINUTES` in `/etc/omarchy/face.conf` to change that.
+- A missed face doesn't count against your password lockout, and a locked-out account stays locked.
+- Remote `sudo` over SSH always asks for the password.
+
+Remove face authentication, your face models, and Facelock with _Remove > Security > Face_.

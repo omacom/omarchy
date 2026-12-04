@@ -164,6 +164,16 @@
   "drive.newPassword": "New encryption password",
   "drive.passwordThatOpens": "Encryption password that opens %1 now (the new one if the change went through)",
   "drive.select": "Select drive",
+  "face.conflict.body": {
+    "one": "%1 program waited for the Copilot key at once, so none got your face:\n%2\nType your password, or cancel what you did not start.",
+    "other": "%1 programs waited for the Copilot key at once, so none got your face:\n%2\nType your password, or cancel what you did not start."
+  },
+  "face.conflict.title": "Face scan refused",
+  "face.lockHint": "Copilot key or password",
+  "face.lockHolds": "The lock screen had the Copilot key moments ago",
+  "face.promptHint": "Press the Copilot key to use your face, or type your password.",
+  "face.refused": "Another prompt is waiting for the Copilot key",
+  "face.scanning": "Scanning face…",
   "files.selectFile": "Select file",
   "firstRun.agentBody": "Let your favorite agent help with Omarchy.",
   "firstRun.agentTitle": "Set up your agent",
