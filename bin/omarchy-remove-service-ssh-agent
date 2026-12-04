@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Disable the Omarchy OpenSSH agent and its environment override.
+
+# Remove the file before disabling the unit so the environment generator stops
+# exporting the socket after the user manager reloads.
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+rm -f "$config_home/environment.d/90-omarchy-ssh-agent.conf"
+systemctl --user disable --now omarchy-ssh-agent.service 2>/dev/null || true
+
+# The environment exported these values to the user manager, which outlives the agent.
+if systemctl --user show-environment | grep -Fqx "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/omarchy-ssh-agent.socket"; then
+  systemctl --user unset-environment SSH_AUTH_SOCK
+fi
+systemctl --user unset-environment SSH_ASKPASS SSH_ASKPASS_REQUIRE
+
+echo ""
+echo "SSH agent has been disabled. Log out and back in for it to take full effect."
