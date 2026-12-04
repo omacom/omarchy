@@ -116,6 +116,16 @@ is_pending_reboot() {
   [[ -n $current && $stored == "$current" ]]
 }
 
+# Each reboot this setup asks for is a step in it, so it reopens by itself at the next login.
+queue_resume() {
+  omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
+}
+
+restart_and_resume() {
+  queue_resume
+  omarchy-system "$1"
+}
+
 # Every path from here reads the firmware keys and boot files as root, so say why before sudo asks.
 authenticate() {
   if ! sudo -n true 2>/dev/null; then
@@ -202,14 +212,14 @@ handle_disable() {
     if has_windows; then
       echo "  1. Suspend BitLocker in Windows: manage-bde -protectors -disable C: -RebootCount 0"
       echo "  2. Set Secure Boot to Disabled in UEFI settings."
-      echo "  3. Boot Omarchy and reopen Setup > Security > Secure Boot to finish."
+      echo "  3. Boot Omarchy. This setup reopens to finish."
     else
       echo "  1. Set Secure Boot to Disabled in UEFI settings."
-      echo "  2. Boot Omarchy and reopen Setup > Security > Secure Boot to finish."
+      echo "  2. Boot Omarchy. This setup reopens to finish."
     fi
     echo ""
     if confirm "Reboot into UEFI settings now?"; then
-      omarchy-system firmware
+      restart_and_resume firmware
     fi
     return 0
   fi
@@ -250,7 +260,7 @@ handle_configured() {
     fi
     echo ""
     if confirm "Reboot now?"; then
-      omarchy-system reboot
+      restart_and_resume reboot
     fi
     return 0
   elif [[ $sb == "0" ]] && boot_chain_ready "$status_out"; then
@@ -279,7 +289,7 @@ handle_configured() {
       fi
       echo ""
       require_bitlocker_ready "$win"
-      omarchy-system firmware
+      restart_and_resume firmware
       ;;
     "Turn off Secure Boot") handle_disable ;;
     "Done") ;;
@@ -332,9 +342,9 @@ handle_setup() {
     require_bitlocker_ready "$win"
     gum style --border normal --padding "0 2" --width 80 "$(vendor_bios_guidance)"
     printf '\nKeep TPM 2.0 and IOMMU enabled. Do not choose Restore Factory Keys.\n'
-    printf 'After saving and rebooting, reopen Setup > Security > Secure Boot.\n\n'
+    printf 'After saving and rebooting, this setup reopens to continue.\n\n'
     if confirm "Reboot into UEFI settings now?"; then
-      omarchy-system firmware
+      restart_and_resume firmware
     fi
     return 0
   fi
@@ -352,7 +362,7 @@ handle_setup() {
   echo ""
   enable_secure_boot
   printf '\n\033[1;32mSecure Boot is configured\033[0m\n'
-  echo "Reboot to activate Secure Boot, then reopen Setup > Security > Secure Boot to verify."
+  echo "Reboot to activate Secure Boot. This setup reopens afterwards to verify."
   if is_asus; then
     echo "On ASUS boards, if Secure Boot stays off after reboot, set OS Type to Windows UEFI Mode."
   fi
@@ -361,7 +371,7 @@ handle_setup() {
   fi
   echo ""
   if confirm "Reboot now?"; then
-    omarchy-system reboot
+    restart_and_resume reboot
   fi
 }
 
@@ -369,20 +379,21 @@ boot_phase=$(state_get phase)
 if [[ $boot_phase == "trial" || $boot_phase == "promoted" ]]; then
   printf '\033[1mBootloader switch in progress\033[0m\n\n'
   if [[ $boot_phase == "trial" ]]; then
-    echo "Reboot to start the systemd-boot trial, then reopen Setup > Security > Secure Boot."
+    echo "Reboot to start the systemd-boot trial. This setup reopens afterwards."
   else
-    echo "Reboot once more to finish switching to systemd-boot, then reopen Setup > Security > Secure Boot."
+    echo "Reboot once more to finish switching to systemd-boot. This setup reopens afterwards."
   fi
   echo ""
   if confirm "Reboot now?"; then
-    omarchy-system reboot
+    restart_and_resume reboot
   fi
   exit 0
 fi
 
 if [[ $(omarchy-boot-backend) != "systemd-boot" ]]; then
   printf '\033[1mStep 1 of 3 — Switch to the secure bootloader\033[0m\n'
-  echo "Secure Boot requires systemd-boot. Switch first, then reopen Setup > Security > Secure Boot."
+  echo "Secure Boot requires systemd-boot. Switch first; this setup reopens after the reboot."
+  queue_resume
   exec omarchy-update-secure-bootloader
 fi
 

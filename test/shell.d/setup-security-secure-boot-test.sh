@@ -28,6 +28,11 @@ cat >"$stub_bin/omarchy-system" <<'STUB'
 printf 'omarchy-system %s\n' "$*" >>"${CALL_LOG:?}"
 STUB
 
+cat >"$stub_bin/omarchy-provision-next-boot" <<'STUB'
+#!/bin/bash
+printf 'omarchy-provision-next-boot %s\n' "$*" >>"${CALL_LOG:?}"
+STUB
+
 cat >"$stub_bin/efibootmgr" <<'STUB'
 #!/bin/bash
 if [[ ${FAKE_WINDOWS_EFIBOOT:-0} == "1" ]]; then
@@ -306,6 +311,8 @@ grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-setup.calls" ||
   fail "Setup Mode runs omarchy-boot-secure enable --yes"
 grep -q "Windows UEFI Mode" <<<"$out" ||
   fail "ASUS board receives post-enroll Windows UEFI Mode note"
+grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume" "$test_dir/enable-setup.calls" ||
+  fail "Setup Mode enable queues the setup to reopen after the reboot"
 grep -qx "omarchy-system reboot" "$test_dir/enable-setup.calls" ||
   fail "post-enroll confirm reboots"
 pass "Setup Mode enables Secure Boot and handles ASUS post-enroll note"
