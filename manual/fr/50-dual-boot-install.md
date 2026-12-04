@@ -2,7 +2,7 @@
 
 Vous pouvez installer Omarchy sur une seule partition aux côtés de Windows ou d'autres installations.
 
-Cette méthode d'installation inclut toujours le chiffrement LUKS pour la partition par défaut, elle n'est donc en pratique pas différente d'une installation sur tout le disque et nécessite simplement de l'espace libre disponible sur le disque.
+Cette méthode d'installation chiffre tout de même la partition avec LUKS, donc elle n'est en pratique pas différente d'une installation sur un disque entier et nécessite simplement de l'espace libre disponible sur le disque.
 
 ## Libérer de l'espace sous Windows
 
@@ -10,7 +10,7 @@ Pour installer Omarchy aux côtés de Windows, tapez `disk management` dans le m
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Trouvez la partition appropriée, faites un clic droit et choisissez **Réduire le volume**.
+Si Windows utilise BitLocker, [désactivez-le](#bitlocker) d'abord. Ensuite, faites un clic droit sur la partition et choisissez **Réduire le volume**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
@@ -18,31 +18,34 @@ Trouvez la partition appropriée, faites un clic droit et choisissez **Réduire 
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Quand vous avez terminé, vous devriez voir quelque chose comme ceci, où la section de 50GB est l'endroit où nous installerons Omarchy dans cet exemple.
+Lorsque vous avez terminé, vous devriez voir quelque chose comme ceci, où la section de 50GB est l'endroit où nous installerons Omarchy dans cet exemple.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
-## Installation d'Omarchy
+## Installer Omarchy
 
-Le processus d'installation d'Omarchy est en pratique le même que d'habitude. Après avoir sélectionné votre disque, vous aurez l'option **Installation dans l'espace libre**. Sélectionnez cette option pour éviter d'effacer tout le disque.
+Le processus d'installation d'Omarchy est en pratique le même que d'habitude. Après avoir sélectionné votre disque, vous aurez l'option **Installation dans l'espace libre**. Sélectionnez cette option pour éviter d'effacer l'ensemble du disque.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Vérifiez que tout semble correct et attendez que l'installation se termine comme d'habitude. C'est aussi là que vous pouvez choisir d'installer sans chiffrement (non recommandé), comme pour une installation sur tout le disque.
+Vérifiez que tout semble correct et attendez que l'installation se termine comme d'habitude.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Ajout d'autres installations au chargeur de démarrage
+## Choisir votre système d'exploitation au démarrage
 
-Une fois l'installation d'Omarchy terminée, vous remarquerez que le chargeur de démarrage Limine est désormais celui par défaut. Avec lui, vous pouvez aussi ajouter à Limine des options pour vos autres installations, comme Windows.
+Exécutez `omarchy-boot-backend` pour voir quel menu de démarrage vous avez :
 
-Pour ajouter d'autres systèmes d'exploitation, exécutez `limine-scan` et suivez les invites pour ajouter les entrées souhaitées à votre configuration Limine. Le menu de démarrage reste masqué par défaut et lance Omarchy au bout d'une seconde. Pour choisir Windows ou une autre entrée, appuyez sur n'importe quelle touche dès que Limine démarre ; lorsque le menu apparaît, utilisez les touches fléchées pour sélectionner une entrée et appuyez sur Enter. Si Omarchy démarre avant que vous ayez appuyé sur une touche, redémarrez et réessayez.
+- **`systemd-boot`:** Windows apparaît tout seul dans le menu. Si le menu n'apparaît pas, maintenez `Space` enfoncée pendant le démarrage de l'ordinateur. Si Windows n'est pas répertorié, choisissez plutôt Windows Boot Manager dans le menu de démarrage propre à votre ordinateur.
+- **`limine`:** Exécutez `limine-scan` pour ajouter Windows au menu. Appuyez sur n'importe quelle touche dès que Limine démarre pour ouvrir le menu.
 
-## Bitlocker
+## BitLocker
 
-Il est important de noter que cette méthode d'installation n'est pas compatible avec Bitlocker, car il chiffre l'intégralité du disque, et pas seulement la partition. Si vous rencontrez une erreur indiquant que Bitlocker est activé, démarrez sous Windows, allez dans **Paramètres -> Confidentialité et sécurité -> Chiffrement de l'appareil** et désactivez Bitlocker. Le déchiffrement du disque peut prendre un certain temps.
+L'installateur s'arrête si le disque utilise encore BitLocker. Sous Windows, désactivez BitLocker pour chaque lecteur de ce disque dans **Panneau de configuration > Chiffrement de lecteur BitLocker**, ou désactivez **Paramètres > Confidentialité et sécurité > Chiffrement de l'appareil**. Attendez la fin du déchiffrement avant de réduire le volume. Suspendre BitLocker ne suffit pas.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
-## Réinstallation de Windows
+Si vous réactivez BitLocker plus tard, démarrez Windows depuis le menu de démarrage propre à votre ordinateur plutôt que depuis celui d'Omarchy. Démarré depuis le menu d'Omarchy, Windows demande sa clé de récupération BitLocker. Et [suspendez BitLocker](48-security.md#windows-and-bitlocker) avant de configurer Secure Boot.
+
+## Réinstaller Windows
 
 Si cet ordinateur a été livré avec Windows, sa clé de produit est stockée dans le firmware. Exécutez `omarchy windows key` pour l'afficher, afin de pouvoir réactiver Windows si vous le réinstallez un jour sur cette machine.
