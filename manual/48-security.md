@@ -43,8 +43,8 @@ Secure Boot makes your computer check that the bootloader and kernel are signed 
 - If you also use Windows with BitLocker, [suspend BitLocker](#windows-and-bitlocker) before changing anything in your UEFI settings.
 - Run `omarchy update` and reboot if it asks you to.
 - In your UEFI settings, turn on **TPM 2.0** (often called Intel PTT or AMD fTPM) and **IOMMU** (Intel VT-d or AMD-Vi).
-- Run `omarchy-boot-backend`. If it says `limine`, switch to systemd-boot first with _Update > Secure Bootloader_ in the Omarchy menu (`Super + Space`), and reboot twice when asked. Switching deletes your older snapshots, and Windows may drop off the boot menu (you can still start it from your computer's own boot menu). If that menu item isn't there, Secure Boot isn't available on this install.
 - Your UEFI settings must let you clear the Secure Boot keys. Some laptops, like many Razer Blades, don't, and can't use Secure Boot yet.
+- Run `omarchy-boot-backend`. If it says `limine`, open _Setup > Security > Secure Boot_ in the Omarchy menu (`Super + Space`) first: it moves your computer to systemd-boot, the boot loader Secure Boot needs, and asks you to reboot twice. This can't be undone. It deletes your older snapshots, and Windows may drop off the boot menu (you can still start it from your computer's own boot menu). If that menu item isn't there, Secure Boot isn't available on this install.
 - Hibernation doesn't work while Secure Boot is on, and some older snapshots can't be restored.
 
 ### Turn on Secure Boot

@@ -18,9 +18,13 @@ cat >"$stub_bin/omarchy-boot-backend" <<'STUB'
 printf '%s\n' "${FAKE_BACKEND:-systemd-boot}"
 STUB
 
-cat >"$stub_bin/omarchy-update-secure-bootloader" <<'STUB'
+cat >"$stub_bin/omarchy-boot-switch" <<'STUB'
 #!/bin/bash
-printf 'omarchy-update-secure-bootloader %s\n' "$*" >>"${CALL_LOG:?}"
+printf 'omarchy-boot-switch %s\n' "$*" >>"${CALL_LOG:?}"
+if [[ ${1:-} == "--check" && ${FAKE_SWITCH_CHECK_FAIL:-0} == "1" ]]; then
+  echo "This machine can't move to systemd-boot yet:"
+  exit 1
+fi
 STUB
 
 cat >"$stub_bin/omarchy-system" <<'STUB'
@@ -207,12 +211,30 @@ run_case() {
     env "$@" bash "$SCRIPT"
 }
 
-# 1. Limine hands off directly to omarchy-update-secure-bootloader
-out=$(run_case limine FAKE_BACKEND=limine)
+# 1. Limine moves to systemd-boot as step 1, and reopens only once the switch is staged
+out=$(run_case limine FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=yes,yes)
 grep -q "Step 1 of 3" <<<"$out" || fail "Limine state introduces step 1"
-grep -qx "omarchy-update-secure-bootloader " "$test_dir/limine.calls" ||
-  fail "Limine state hands off to omarchy-update-secure-bootloader"
-pass "Limine hands off to omarchy-update-secure-bootloader"
+grep -q "can't be undone" <<<"$out" || fail "step 1 warns the switch is one-way"
+diff <(grep -E '^omarchy-(boot-switch|provision-next-boot|system) ' "$test_dir/limine.calls") - <<'EOF' ||
+omarchy-boot-switch --check
+omarchy-boot-switch --yes
+omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
+omarchy-system reboot
+EOF
+  fail "Limine state checks, switches, queues the reopen and reboots, in that order"
+! grep -q "omarchy-boot-secure" "$test_dir/limine.calls" ||
+  fail "Limine state must not touch Secure Boot before the switch"
+
+run_case limine-declined FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no >/dev/null
+! grep -qE "omarchy-boot-switch --yes|omarchy-provision-next-boot" "$test_dir/limine-declined.calls" ||
+  fail "declining the switch changes nothing and does not reopen the setup"
+
+if run_case limine-blocked FAKE_BACKEND=limine FAKE_SWITCH_CHECK_FAIL=1 >/dev/null; then
+  fail "a failed switch check exits non-zero"
+fi
+! grep -qE "gum confirm|omarchy-boot-switch --yes|omarchy-provision-next-boot" "$test_dir/limine-blocked.calls" ||
+  fail "a failed switch check stops before asking"
+pass "Limine moves to systemd-boot as step 1"
 
 # 2. Switch mid-flight (trial on limine AND promoted on systemd-boot) prompts reboot; missing state delegates to --check
 root="$test_dir/trial-limine/root"
@@ -221,8 +243,8 @@ echo "phase=trial" >"$root/var/lib/omarchy/boot/state"
 out=$(run_case trial-limine FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=yes)
 grep -q "Reboot to start the systemd-boot trial" <<<"$out" ||
   fail "trial phase while still on limine offers reboot instead of restarting switch"
-! grep -q "omarchy-update-secure-bootloader" "$test_dir/trial-limine.calls" ||
-  fail "trial phase must not re-run omarchy-update-secure-bootloader"
+! grep -q "omarchy-boot-switch" "$test_dir/trial-limine.calls" ||
+  fail "trial phase must not re-run the switch"
 grep -qx "omarchy-system reboot" "$test_dir/trial-limine.calls" ||
   fail "trial phase triggers reboot on confirm"
 
