@@ -14,6 +14,7 @@ reads the preset when it starts, so a theme switch shows on its next launch.
 import math
 import os
 import random
+import re
 import struct
 import subprocess
 import sys
@@ -35,11 +36,22 @@ BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 if not os.path.isdir(f"{HOME}/.config/retroarch"):
   sys.exit(0)
 
+
+
+def rgb(value):
+  """A color as a palette may write it (#rrggbb, #rrggbbaa, 0xAARRGGBB, rgb(), rgba()), or None."""
+  if m := re.fullmatch(r"(?:#|rgba?\()([0-9A-Fa-f]{6})(?:[0-9A-Fa-f]{2})?\)?|0x[0-9A-Fa-f]{2}([0-9A-Fa-f]{6})", value, re.I):
+    return tuple(int((m[1] or m[2])[i:i + 2], 16) for i in (0, 2, 4))
+  if m := re.fullmatch(r"rgba?\( *(\d+) *, *(\d+) *, *(\d+) *(?:, *[\d.]+ *)?\)", value, re.I):
+    return tuple(min(int(v), 255) for v in m.groups())
+  return None
+
+
 C = {}
 for line in subprocess.run(["omarchy-theme-color", "--all"], capture_output=True, text=True).stdout.splitlines():
   key, _, value = line.partition("\t")
-  if len(value) == 7 and value.startswith("#"):
-    C[key] = tuple(int(value[i:i + 2], 16) for i in (1, 3, 5))
+  if color := rgb(value):
+    C[key] = color
 if "background" not in C or "foreground" not in C:
   sys.exit(0)
 

@@ -74,8 +74,8 @@ set_cfg video_driver "vulkan"
 set_cfg menu_driver "rgui"
 set_cfg rgui_menu_color_theme "0"
 set_cfg rgui_menu_theme_preset "$HOME/.config/retroarch/omarchy/rgui-theme.cfg"
-# The menu's shape follows the focused monitor: 4:3, 16:9, 16:10 or 21:9.
-menu_aspect=$(hyprctl monitors -j 2>/dev/null | jq -r 'first(.[] | select(.focused)) | .width * 100 / .height | floor' 2>/dev/null || true)
+# The menu's shape follows the focused monitor as it is turned: 4:3, 16:9, 16:10 or 21:9.
+menu_aspect=$(hyprctl monitors -j 2>/dev/null | jq -r 'first(.[] | select(.focused)) | if ((.transform // 0) % 2) == 1 then .height * 100 / .width else .width * 100 / .height end | floor' 2>/dev/null || true)
 if [[ ! $menu_aspect =~ ^[0-9]+$ ]] || (( menu_aspect < 150 )); then
   set_cfg rgui_aspect_ratio "0"
 elif (( menu_aspect < 170 )); then

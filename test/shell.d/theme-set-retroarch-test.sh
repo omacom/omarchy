@@ -50,3 +50,14 @@ pass "each menu aspect ratio gets a wallpaper at RGUI's framebuffer size"
 
 grep -q '^rgui_entry_hover_color = "0xFFd6e2ee"$' "$out/rgui-theme.cfg" || fail "selected entry takes the theme foreground" "$(cat "$out/rgui-theme.cfg")"
 pass "menu text takes the theme's colors"
+
+# A palette may write a color with alpha or as rgb(); the menu must still follow it.
+cat >"$theme_dir/colors.toml" <<'TOML'
+accent = "rgb(139, 201, 235)"
+background = "#16242dff"
+foreground = "rgba(d6e2eeff)"
+TOML
+rm "$out/rgui-theme.cfg"
+run
+grep -q '^rgui_entry_hover_color = "0xFFd6e2ee"$' "$out/rgui-theme.cfg" || fail "colors written with alpha or as rgb() are read" "$(cat "$out/rgui-theme.cfg" 2>&1)"
+pass "colors written with alpha or as rgb() are read"
