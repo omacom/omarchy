@@ -1,0 +1,49 @@
+# Komme i gang
+
+Omarchy installeres med en ISO. Du kan velge mellom en installasjon på hele disken, som tar over hele disken, eller en installasjon på ledig plass, som legger Omarchy på den ikke-allokerte plassen på en disk — det er slik du dual-booter ved siden av Windows eller et annet OS (se [installasjon med dual boot](50-dual-boot-install.md) — merk at du først må slå av BitLocker i Windows). Uansett er standarden full kryptering, og alternativet for hele disken vil slette den valgte disken, så sørg for å ta en sikkerhetskopi før du bruker en eksisterende disk!
+
+På en Apple Silicon Mac installerer du i stedet fra macOS, uten ISO eller USB-pinne. Se [Omarchy for Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
+
+[Last ned Omarchy ISO-en](https://omarchy.org/) først, legg den på en USB-pinne (bruk [Rufus](https://rufus.ie/) på Windows, [balenaEtcher](https://etcher.balena.io/) på Mac eller [caligula](https://github.com/ifd3f/caligula) på Linux), og start opp fra pinnen.
+
+Slå av **Secure Boot** i UEFI-innstillingene før du starter opp fra USB-pinnen, men la **TPM 2.0** stå på. Du kan [sette opp Secure Boot](48-security.md#secure-boot) når Omarchy er installert.
+
+Svar deretter på konfigurasjonsspørsmålene, og bekreft dem slik:
+
+ ![install-config](images/install-config.webp)
+
+Velg deretter en disk for installasjonen, len deg tilbake og se installasjonsshowet rulle. Det kan være ferdig på under et minutt på de raskeste moderne maskinene, men det bør ikke ta mer enn 5 minutter selv på en eldre datamaskin.
+
+ ![install-done](images/install-done.webp)
+
+Nå er du klar for Omarchy!
+
+### Bruk et kablet eller 2.4ghz-tastatur!
+
+Krypteringen av hele disken lar deg ikke skrive inn passordet fra et Bluetooth-tastatur ved oppstart. Akkurat som du ikke kan bruke et Bluetooth-tastatur til å gå inn i BIOS på en PC. Du trenger et tastatur som enten bruker en 2.4ghz-dongle eller en kabel (som uansett er mye hyggeligere for latens!). Jeg elsker personlig [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+
+### Installere for en annen eier
+
+Hvis du setter opp en maskin for noen andre — et familiemedlem, en ny ansatt, en kjøper — bør du ikke svare på de personlige spørsmålene på deres vegne. Trykk `Ctrl + C` på det aller første skjermbildet i installasjonsprogrammet (tastaturvalget), så vil Omarchy i stedet tilby å klargjøre maskinen for en annen eier. Systemet installeres med en gang, men alt det personlige oppsettet — tastaturoppsett, brukernavn, passord — utsettes til maskinen starter for første gang. Disken er fortsatt kryptert, og passordet den nye eieren velger ved den første oppstarten, blir også krypteringspassordet. (En maskin du allerede har brukt, kan også overleveres uten ny installasjon — se [nullstille datamaskinen](48-security.md).)
+
+### Ubetjente installasjoner
+
+ISO-en kan også installere helt på egen hånd — uten tastatur, uten veiviser — når den får konfigurasjonen sin på en annen disk. Det er måten å behandle Omarchy som et basisbilde for VM-er og maskinparker på. Se [ubetjente installasjoner](51-unattended-installs.md).
+
+### Kryptering
+
+Omarchy installeres alltid med kryptering. Det er det trygge, ansvarlige valget for enhver datamaskin som overhodet kan bli mistet eller stjålet. Du vil ikke at noen med tilgang til maskinvaren din skal kunne få tak i dataene dine!
+
+For en maskin som må starte uten at noen er der til å skrive inn diskpassordet, som en ekstern maskin eller en du har gitt til en agent, slår du i stedet på [Passordfri pålogging](48-security.md#passwordless-login).
+
+### Språk
+
+Omarchy snakker 50 språk — det samme utvalget som omarchy.org — og engelsk er standarden. For å bytte åpner du Omarchy-menyen og går til _Oppsett > Region > Språk_, eller kjører `omarchy language <code>` i en terminal (`omarchy language list` viser kodene). Menyen, skrivebordet og Omarchys egne varsler skifter språk umiddelbart, og alle programmer du åpner etterpå, følger også etter. Programmer som allerede var åpne, bytter når du starter dem på nytt.
+
+For å beholde språket, men skrive datoer, klokkeslett, tall, penger, enheter og papirstørrelser slik en annen region gjør det (engelsk med europeiske datoer og 24-timers klokke, for eksempel), velger du en region under _Oppsett > Region > Formater_, der hvert valg viser et eksempel, eller kjører `omarchy region formats <code>` (`omarchy region formats list` viser kodene). _Samme som språk_ går tilbake til språkets egne formater. Akkurat som et språkbytte når det programmene du åpner etterpå.
+
+Omarchy kommer i to utgaver. Kina-utgaven har Omarchys Kina-speil og programmer som fungerer på fastlands-Kina i stedet for blokkerte programmer, med hurtigtastene deres; den globale utgaven er alt annet. Installasjonsprogrammet velger Kina-utgaven ut fra en tidssone på fastlands-Kina. For å bytte velger du _Kina_ eller _Global_ under _Oppsett > Region > Utgave_, eller kjører `omarchy region set cn` eller `omarchy region set global`. Den legger til utgavens programmer og hurtigtaster og oppdaterer systemet fra speilene dens med en gang; utviklerverktøy som npm, pip og Go følger etter neste omstart.
+
+### Hjelp hvis du står fast
+
+Hvis du står fast, finner du vanligvis noen som vil hjelpe, i _#omarchy-help_-kanalen på [fellesskapets Discord](https://omarchy.org/discord).
