@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Bootloader Aman",
-    "description": "Beralih ke systemd-boot untuk Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1505,5 +1501,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock Otomatis"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

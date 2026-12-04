@@ -4,7 +4,7 @@ set -euo pipefail
 
 source "$(dirname "$0")/base-test.sh"
 
-unset "${!MISE_@}" XDG_DATA_HOME
+unset "${!MISE_@}" XDG_DATA_HOME ROCM_PATH
 
 run_bootstrap() {
   local shell_bin="$1"
@@ -45,9 +45,10 @@ trap 'rm -rf "$tmpdir"' EXIT
 home="$tmpdir/home"
 mkdir -p "$tmpdir/active/bin" "$tmpdir/unrelated/bin"
 
-# Test against a copy so the test controls /etc/omarchy.conf without mutating the host.
+# Test against a copy so the test controls /etc/omarchy.conf and /opt/rocm without mutating
+# or reading the host's, since every AMD install has /opt/rocm/bin.
 bootstrap="$tmpdir/env-bootstrap"
-sed "s#/etc/omarchy.conf#$tmpdir/omarchy.conf#g" "$ROOT/default/bash/env-bootstrap" >"$bootstrap"
+sed "s#/etc/omarchy.conf#$tmpdir/omarchy.conf#g; s#/opt/rocm#$tmpdir/rocm#g" "$ROOT/default/bash/env-bootstrap" >"$bootstrap"
 
 printf 'export OMARCHY_PATH="/usr/share/omarchy"\n' >"$tmpdir/omarchy.conf"
 mapfile -t default_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/unrelated/bin:/usr/bin")
@@ -109,6 +110,21 @@ mapfile -t reordered_result < <(run_bootstrap bash "$bootstrap" "$home" "$inheri
 [[ ${reordered_result[1]} == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$tmpdir/managed/bin:$home/.local/share/mise/shims:/usr/bin:$home/.local/bin" ]] ||
   fail "bootstrap moves existing dispatchers ahead of inherited managed tool paths without duplication" "${reordered_result[1]}"
 pass "bootstrap moves existing dispatchers ahead of inherited managed tool paths without duplication"
+
+# Once ROCm is installed, its commands' directory is appended ahead of ~/.local/bin, once,
+# with ROCM_PATH set as rocm-core's login-shell profile script sets it.
+mkdir -p "$tmpdir/rocm/bin"
+rocm_expected="$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$home/.local/share/mise/shims:/usr/bin:$tmpdir/rocm/bin:$home/.local/bin"
+mapfile -t rocm_result < <(run_bootstrap bash "$bootstrap" "$home" "/usr/bin")
+[[ ${rocm_result[1]} == "$rocm_expected" ]] || fail "env-bootstrap appends /opt/rocm/bin when ROCm is installed" "actual PATH: ${rocm_result[1]}"
+pass "env-bootstrap appends /opt/rocm/bin when ROCm is installed"
+mapfile -t rocm_duplicate_result < <(run_bootstrap bash "$bootstrap" "$home" "/usr/bin:$tmpdir/rocm/bin")
+[[ ${rocm_duplicate_result[1]} == "$rocm_expected" ]] || fail "env-bootstrap does not duplicate /opt/rocm/bin" "actual PATH: ${rocm_duplicate_result[1]}"
+pass "env-bootstrap does not duplicate /opt/rocm/bin"
+rocm_path=$(HOME="$home" PATH=/usr/bin bash -c '. "$1"; printf "%s" "$ROCM_PATH"' sh "$bootstrap")
+[[ $rocm_path == "$tmpdir/rocm" ]] || fail "env-bootstrap sets ROCM_PATH when ROCm is installed" "actual: $rocm_path"
+pass "env-bootstrap sets ROCM_PATH when ROCm is installed"
+rm -rf "$tmpdir/rocm"
 
 # Interactive shell startup caches static starship/zoxide init output keyed by
 # binary fingerprint (invalidating on both newer and older-timestamp replacements)

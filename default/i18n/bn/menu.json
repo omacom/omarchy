@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "নিরাপদ বুটলোডার",
-    "description": "Secure Boot-এর জন্য systemd-boot-এ যান"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1505,5 +1501,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "স্বয়ংক্রিয় Dock"
+  },
+  "setup.security.secure-boot": {
+    "label": "সিকিউর বুট"
   }
 }

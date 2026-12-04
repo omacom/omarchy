@@ -1,49 +1,49 @@
-# Első lépések
+# Kezdés
 
-Az Omarchy egy ISO segítségével telepíthető. Választhatsz a teljes lemezes telepítés között, amely az egész meghajtót elfoglalja, vagy a szabad helyre történő telepítés között, amely az Omarchy-t a meghajtó lefoglalatlan területére helyezi — így tudsz dual boottal indulni Windows vagy egy másik OS mellett (lásd: [dual-boot telepítés](50-dual-boot-install.md) — vedd figyelembe, hogy előbb ki kell kapcsolnod a BitLockert a Windowsban). A telepítés mindkét esetben alapértelmezetten teljes titkosítást használ, a teljes lemezes opció pedig törli a kiválasztott meghajtót, úgyhogy mindenképpen készíts biztonsági mentést, mielőtt egy már meglévő meghajtót használsz!
+Az Omarchy egy ISO segítségével telepíthető. Választhatsz a teljes lemezes telepítés, amely átveszi az egész meghajtót, és a szabad helyre történő telepítés között, amely az Omarchy-t a meghajtó le nem foglalt területére teszi — így indíthatsz kettős rendszerben Windows vagy egy másik OS mellett (lásd: [kettős rendszerindítású telepítés](50-dual-boot-install.md) — vedd figyelembe, hogy előbb ki kell kapcsolnod a BitLockert a Windowsban). Mindkét esetben a telepítés alapértelmezetten teljes titkosítást használ, a teljes lemezes opció pedig törli a kiválasztott meghajtót, ezért mindenképp készíts biztonsági mentést, mielőtt egy már használatban lévőt használnál!
 
-Apple Silicon Macen ehelyett macOS-ből telepítesz, ISO és USB-pendrive nélkül. Lásd: [Omarchy Apple Siliconra](44-mac-support.md#omarchy-for-apple-silicon).
+Apple Silicon Macen ehelyett macOS alól telepítesz, ISO és USB stick nélkül. Lásd: [Omarchy Apple Siliconra](44-mac-support.md#omarchy-for-apple-silicon).
 
-Először [töltsd le az Omarchy ISO-t](https://omarchy.org/), tedd egy USB-pendrive-ra (Windowson használd a [Rufust](https://rufus.ie/), Macen a [balenaEtchert](https://etcher.balena.io/), Linuxon pedig a [caligulát](https://github.com/ifd3f/caligula)), és indíts a pendrive-ról.
+Először [töltsd le az Omarchy ISO-t](https://omarchy.org/), tedd egy USB stickre (Windowson használj [Rufust](https://rufus.ie/), Macen [balenaEtchert](https://etcher.balena.io/), Linuxon [caligulát](https://github.com/ifd3f/caligula)), és bootolj a stickről.
 
-_Ki kell kapcsolnod a Secure Boot és/vagy TPM funkciót a BIOS-ban. Ezeket ki kell kapcsolnod ahhoz, hogy telepíteni tudd az Omarchy-t. Ezek a Microsoft biztonsági megoldásai, amelyeket Windowsra és a Microsofthoz kötődő Linux-disztribúciókra találtak ki._
+Kapcsold ki a **Secure Boot** funkciót az UEFI-beállításokban, mielőtt az USB stickről bootolnál, de a **TPM 2.0**-t hagyd bekapcsolva. A [Secure Bootot beállíthatod](48-security.md#secure-boot), miután az Omarchy települt.
 
 Ezután válaszolj a konfigurációs kérdésekre, és erősítsd meg őket így:
 
  ![install-config](images/install-config.webp)
 
-Ezután válassz ki egy meghajtót a telepítéshez, dőlj hátra, és nézd végig a telepítési show-t. A leggyorsabb modern gépeken egy perc alatt végezhet, de egy régebbi számítógépen sem tarthat tovább 5 percnél.
+Ezután válassz ki egy meghajtót a telepítéshez, dőlj hátra, és nézd végig a telepítés műsorát. A leggyorsabb modern gépeken egy perc alatt megvan, de még egy régebbi számítógépen sem tarthat tovább 5 percnél.
 
  ![install-done](images/install-done.webp)
 
 Most már készen állsz az Omarchy használatára!
 
-### Használj vezetékes vagy 2.4ghz-es billentyűzetet!
+### Használj vezetékes vagy 2.4ghz billentyűzetet!
 
-A teljes lemezes titkosítás miatt induláskor nem tudod Bluetooth-billentyűzetről beírni a jelszót. Ahogyan PC-n sem tudsz Bluetooth-billentyűzettel belépni a BIOS-ba. Olyan billentyűzetre lesz szükséged, amely vagy 2.4ghz-es dongle-t, vagy kábelt használ (ami a késleltetés szempontjából egyébként is sokkal jobb!). Én személy szerint imádom a [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard) billentyűzetet!
+A teljes lemezes titkosítás nem engedi, hogy Bluetooth-billentyűzetről írd be a jelszót induláskor. Ahogy PC-n sem tudsz Bluetooth-billentyűzettel belépni a BIOS-ba. Olyan billentyűzetre lesz szükséged, amely vagy 2.4ghz dongle-t, vagy kábelt használ (ami késleltetés szempontból amúgy is sokkal jobb!). Nekem személy szerint nagyon bejön a [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
 
 ### Telepítés másik tulajdonos számára
 
-Ha valaki másnak — családtagjának, új alkalmazottnak, vevőnek — állítasz be egy gépet, nem neked kellene az ő nevükben megválaszolnod a személyes kérdéseket. Nyomd meg a `Ctrl + C` billentyűkombinációt a telepítő legelső képernyőjén (a billentyűzet kiválasztásánál), és az Omarchy felajánlja, hogy a gépet egy másik tulajdonos számára készíti elő. A rendszer azonnal települ, de minden személyes beállítás — billentyűzetkiosztás, felhasználónév, jelszó — arra az időpontra tolódik, amikor a gép először elindul. A meghajtó továbbra is titkosított, és az új tulajdonos által az első indításkor kiválasztott jelszó lesz egyben a titkosítási jelszó is. (Egy már használatban lévő gépet újratelepítés nélkül is át lehet adni — lásd: [a számítógép visszaállítása](48-security.md).)
+Ha valaki másnak állítasz be egy gépet — egy családtagnak, egy új alkalmazottnak, egy vevőnek —, ne az ő nevükben válaszold meg a személyes kérdéseket. Nyomd meg a `Ctrl + C` billentyűkombinációt a telepítő legelső képernyőjén (a billentyűzetválasztáson), és az Omarchy felajánlja, hogy inkább másik tulajdonos számára készíti elő a gépet. A rendszer azonnal települ, de minden személyes beállítás — billentyűzetkiosztás, felhasználónév, jelszó — elmarad addig, amíg a gép először el nem indul. A meghajtó továbbra is titkosított, és az új tulajdonos által az első induláskor választott jelszó lesz a titkosítási jelszó is. (Egy már általad használt gép is átadható újratelepítés nélkül — lásd: [a számítógép visszaállítása](48-security.md).)
 
 ### Felügyelet nélküli telepítések
 
-Az ISO teljesen önállóan is tud telepíteni — billentyűzet és varázsló nélkül — ha egy második meghajtón megkapja a konfigurációját. Így lehet az Omarchy-t alap image-ként kezelni VM-ekhez és gépparkokhoz. Lásd: [felügyelet nélküli telepítések](51-unattended-installs.md).
+Az ISO teljesen önállóan is tud telepíteni — billentyűzet és varázsló nélkül —, ha egy második meghajtón megkapja a konfigurációját. Így érdemes az Omarchy-t alap image-ként kezelni VM-ekhez és gépparkokhoz. Lásd: [felügyelet nélküli telepítések](51-unattended-installs.md).
 
 ### Titkosítás
 
-Az Omarchy mindig titkosítással települ. Ez a biztonságos, felelős választás minden olyan számítógép esetében, amely esetleg elveszhet vagy ellophatják. Nem akarod, hogy bárki, aki hozzáfér a hardveredhez, hozzáférhessen az adataidhoz!
+Az Omarchy mindig titkosítással települ. Ez a biztonságos, felelős választás minden olyan számítógéphez, amely esetleg elveszhet vagy ellophatják. Nem akarod, hogy bárki, aki hozzáfér a hardveredhez, hozzáférhessen az adataidhoz!
 
-Egy olyan gép esetében, amelynek úgy kell elindulnia, hogy nincs ott senki, aki beírná a lemez jelszavát, például egy távoli gépnél vagy egy olyannál, amelyet átadtál egy agentnek, ehelyett kapcsold be a [Jelszó nélküli bejelentkezést](48-security.md#passwordless-login).
+Olyan géphez, amelynek úgy kell elindulnia, hogy senki nincs ott a lemezjelszó beírásához, például egy távoli géphez vagy egy olyanhoz, amelyet egy agentnek adtál át, inkább kapcsold be a [jelszó nélküli bejelentkezést](48-security.md#passwordless-login).
 
 ### Nyelv
 
-Az Omarchy 50 nyelven beszél — ugyanazon a készleten, mint az omarchy.org —, és az alapértelmezett az angol. A váltáshoz nyisd meg az Omarchy menüt, és lépj a _Beállítások > Régió > Nyelv_ menüponthoz, vagy futtasd az `omarchy language <code>` parancsot egy terminálban (`omarchy language list` mutatja a kódokat). A menü, az asztal és az Omarchy saját értesítései azonnal nyelvet váltanak, és minden utána megnyitott alkalmazás is követi ezt. A már megnyitott alkalmazások az újraindításuk után váltanak.
+Az Omarchy 50 nyelven beszél — ugyanazt a készletet, mint az omarchy.org —, és az alapértelmezett az angol. A váltáshoz nyisd meg az Omarchy menüt, és menj a _Setup > Region > Language_ menüpontra, vagy futtasd a `omarchy language <code>` parancsot egy terminálban (az `omarchy language list` megmutatja a kódokat). A menü, az asztal és az Omarchy saját értesítései azonnal nyelvet váltanak, és minden utána megnyitott alkalmazás is követi őket. A már nyitva lévő alkalmazások akkor váltanak, amikor újraindítod őket.
 
-Ha meg akarod tartani a nyelvet, de a dátumokat, időket, számokat, pénzt, mértékegységeket és papírméreteket egy másik régió szokásai szerint akarod írni (például angolt európai dátumokkal és 24 órás órával), válassz régiót a _Beállítások > Régió > Formátumok_ alatt, ahol minden választás mintát is mutat, vagy futtasd az `omarchy region formats <code>` parancsot (`omarchy region formats list` mutatja a kódokat). Az _Ugyanaz, mint a nyelv_ visszavisz a nyelv saját formátumaihoz. A nyelvváltáshoz hasonlóan ez is az utána megnyitott alkalmazásokra hat.
+Ha meg akarod tartani a nyelvet, de a dátumokat, időket, számokat, pénzt, mértékegységeket és papírméreteket egy másik régió szokásai szerint akarod írni (például angol európai dátumokkal és 24 órás órával), válassz egy régiót a _Setup > Region > Formats_ alatt, ahol minden választás mintát is mutat, vagy futtasd az `omarchy region formats <code>` parancsot (az `omarchy region formats list` megmutatja a kódokat). A _Same as language_ visszaállít a nyelv saját formátumaira. Ahogy a nyelvválasztás, ez is az utána megnyitott alkalmazásokat éri el.
 
-Az Omarchy két kiadásban érhető el. A kínai kiadás az Omarchy kínai tükörszervereit, valamint a blokkolt alkalmazások helyett Kína szárazföldi részén működő alkalmazásokat tartalmaz, azok gyorsbillentyűivel; a globális kiadás minden más. A telepítő Kína szárazföldi időzónája alapján választja a kínai kiadást. A váltáshoz válaszd a _Kína_ vagy a _Globális_ lehetőséget a _Beállítások > Régió > Kiadás_ alatt, vagy futtasd az `omarchy region set cn` vagy az `omarchy region set global` parancsot. Ez azonnal hozzáadja a kiadás alkalmazásait és gyorsbillentyűit, és frissíti a rendszert annak tükörszervereiről; a fejlesztői eszközök, például az npm, a pip és a Go a következő újraindításod után követik.
+Az Omarchy két kiadásban érhető el. A China kiadás az Omarchy kínai tükreit és olyan alkalmazásokat tartalmaz, amelyek Kína szárazföldi részén működnek a blokkoltak helyett, azok gyorsbillentyűivel; a global kiadás minden más. A telepítő a China kiadást választja ki egy kínai szárazföldi időzóna alapján. A váltáshoz válaszd a _China_ vagy a _Global_ lehetőséget a _Setup > Region > Edition_ alatt, vagy futtasd az `omarchy region set cn` vagy az `omarchy region set global` parancsot. Azonnal hozzáadja a kiadás alkalmazásait és gyorsbillentyűit, és frissíti a rendszert annak tükreiről; a fejlesztői eszközök, mint az npm, pip és Go, a következő újraindításod után követik.
 
 ### Segítség, ha elakadsz
 
-Ha elakadsz, általában találsz valakit, aki szívesen segít a _#omarchy-help_ csatornán a [közösségi Discordon](https://omarchy.org/discord).
+Ha elakadsz, általában találsz valakit, aki szívesen segít a _#omarchy-help_ csatornán [a közösségi Discordon](https://omarchy.org/discord).

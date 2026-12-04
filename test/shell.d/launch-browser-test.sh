@@ -5,7 +5,24 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
-trap 'rm -rf "$test_tmp"' EXIT
+wrapper=""
+browser=""
+stop_fixtures() {
+  local children
+  if [[ -n $wrapper ]]; then
+    # The wrapper traps TERM and starts another child once its first is gone.
+    mapfile -t children < <(pgrep -P "$wrapper")
+    kill -KILL "$wrapper" "${children[@]}" 2>/dev/null || true
+    wait "$wrapper" 2>/dev/null || true
+    wrapper=""
+  fi
+  if [[ -n $browser ]]; then
+    kill "$browser" 2>/dev/null || true
+    wait "$browser" 2>/dev/null || true
+    browser=""
+  fi
+}
+trap 'stop_fixtures; rm -rf "$test_tmp"' EXIT
 
 mock_bin="$test_tmp/bin"
 test_home="$test_tmp/home"
@@ -376,3 +393,50 @@ HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PREWARM="$prewar
   bash "$ROOT/bin/omarchy-launch-browser-prewarm"
 [[ ! -e $prewarm_log ]] || fail "a wrapper standing in for the browser is not kept running" "$(cat "$prewarm_log")"
 pass "only the browser itself, not a wrapper in its place, is kept running hidden"
+
+# Stopping the service asks the browser to quit: the process that has left the
+# service's cgroup, which behind a vendor wrapper that doesn't pass signals on
+# is the wrapper's child. The fake cgroup.procs lists what stayed in the unit.
+# A cgroup v1 hierarchy beside the unified one adds a line before the 0:: one.
+printf '1:net_cls:/\n0::/app.slice/omarchy-browser-prewarm.service\n' >"$test_tmp/self-cgroup"
+unit_procs="$test_tmp/cgroup/app.slice/omarchy-browser-prewarm.service/cgroup.procs"
+mkdir -p "${unit_procs%/*}"
+stop_prewarm() { # <main-pid>
+  MAINPID="$1" OMARCHY_CGROUP_ROOT="$test_tmp/cgroup" OMARCHY_SELF_CGROUP="$test_tmp/self-cgroup" bash "$ROOT/bin/omarchy-cmd-browser-prewarm-stop"
+}
+wrapper_log="$test_tmp/wrapper"
+bash -c 'trap "echo signaled >>$0" TERM; sleep 30 & child=$!; while kill -0 $child 2>/dev/null; do wait $child; done; sleep 30' "$wrapper_log" >/dev/null 2>&1 &
+wrapper=$!
+for _ in {1..50}; do
+  browser=$(pgrep -P "$wrapper" sleep) && break
+  sleep 0.02
+done
+[[ -n $browser ]] || fail "the wrapper fixture starts its browser"
+echo "$wrapper" >"$unit_procs"
+stop_prewarm "$wrapper"
+! kill -0 "$browser" 2>/dev/null || fail "the browser a vendor wrapper started is asked to quit"
+[[ ! -s $wrapper_log ]] || fail "the wrapper left in the service is not the one asked to quit"
+stop_fixtures
+
+sleep 30 >/dev/null 2>&1 &
+browser=$!
+: >"$unit_procs"
+stop_prewarm "$browser"
+# Checked before waiting, which a browser left alone would pass by timing out.
+! kill -0 "$browser" 2>/dev/null || fail "a browser the service started straight into is asked to quit"
+stop_fixtures
+
+# Unable to tell who left the unit, it signals nobody and leaves it to systemd.
+sleep 30 >/dev/null 2>&1 &
+browser=$!
+rm "$unit_procs"
+stop_prewarm "$browser"
+kill -0 "$browser" 2>/dev/null || fail "nothing is signalled when the unit's cgroup.procs cannot be read"
+: >"$unit_procs"
+printf '1:net_cls:/\n' >"$test_tmp/self-cgroup"
+# Present as the root cgroup's is, so only the missing 0:: line holds it back.
+: >"$test_tmp/cgroup/cgroup.procs"
+stop_prewarm "$browser"
+kill -0 "$browser" 2>/dev/null || fail "nothing is signalled without a unified cgroup line"
+stop_fixtures
+pass "stopping the hidden browser's service asks the browser itself to quit"

@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "安全引导加载程序",
-    "description": "切换到 systemd-boot 以支持 Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1505,5 +1501,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "自动 Dock"
+  },
+  "setup.security.secure-boot": {
+    "label": "安全启动"
   }
 }

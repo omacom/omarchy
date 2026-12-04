@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "บูตโหลดเดอร์ปลอดภัย",
-    "description": "เปลี่ยนไปใช้ systemd-boot สำหรับ Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1505,5 +1501,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock อัตโนมัติ"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

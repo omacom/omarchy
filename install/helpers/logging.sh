@@ -49,7 +49,8 @@ omarchy_leaf_platform() {
   local -n _platform_out="$2"
 
   case "$1" in
-    hardware/intel/* | \
+    hardware/amd/* | \
+      hardware/intel/* | \
       hardware/apple/* | \
       hardware/asus-rog.sh | \
       hardware/framework16.sh | \

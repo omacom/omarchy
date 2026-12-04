@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Öruggur ræsistjóri",
-    "description": "Skiptu yfir í systemd-boot fyrir Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1505,5 +1501,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "Sjálfvirkt Dock"
+  },
+  "setup.security.secure-boot": {
+    "label": "Örugg ræsing"
   }
 }

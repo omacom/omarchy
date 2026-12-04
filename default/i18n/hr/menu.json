@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Sigurni pokretač",
-    "description": "Prijeđite na systemd-boot za Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1505,5 +1501,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automatski Dock"
+  },
+  "setup.security.secure-boot": {
+    "label": "Sigurno pokretanje"
   }
 }

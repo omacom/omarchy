@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Arranque seguro",
-    "description": "Cambia a systemd-boot para el arranque seguro"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1505,5 +1501,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock automático"
+  },
+  "setup.security.secure-boot": {
+    "label": "Arranque seguro"
   }
 }

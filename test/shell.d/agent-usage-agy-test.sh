@@ -148,6 +148,49 @@ expect("agy CLI auth failure reports Sign-in expired, keeps cached limits stale,
        (record["usageStatusText"], record["limitsStale"], len(record["limits"]), http.requests),
        ("Sign-in expired", True, 3, []), record)
 
+# The real CLI can print a manual sign-in prompt and wait past the probe's
+# deadline. This is an auth failure even though there is no JSON response.
+import subprocess
+from unittest.mock import patch
+
+browser = home() / "bin" / "xdg-open"
+browser.write_text('#!/bin/bash\n: > "$HOME/browser-opened"\n')
+browser.chmod(0o755)
+run = subprocess.run
+
+def login_prompt(cmd, **kwargs):
+  if cmd[0] != str(agy_bin):
+    return run(cmd, **kwargs)
+  run(["xdg-open", "https://example.test/"], env=kwargs.get("env"), check=True)
+  raise subprocess.TimeoutExpired(cmd, 20, stderr=b"Authentication required. Please visit the URL to log in:\n")
+
+agy_bin.write_text("#!/bin/bash\nexit 1\n")
+with patch.object(subprocess, "run", side_effect=login_prompt):
+  record = collect("agy", "--force")
+check("the background agy probe does not hand the sign-in URL to the browser",
+      not (home() / "browser-opened").exists())
+expect("an agy sign-in prompt at the deadline keeps stale limits without scheduling a retry",
+       (record["usageStatusText"], record["limitsStale"], len(record["limits"]), record["retryAdvised"]),
+       ("Sign-in expired", True, 3, False), record)
+
+def silent_timeout(cmd, **kwargs):
+  if cmd[0] != str(agy_bin):
+    return run(cmd, **kwargs)
+  raise subprocess.TimeoutExpired(cmd, 20)
+
+with patch.object(subprocess, "run", side_effect=silent_timeout):
+  record, http = agy({})
+expect("a silent agy timeout still schedules a retry",
+       (record["retryAdvised"], record["limitsStale"], http.requests),
+       (True, True, []), record)
+
+# Unreadable CLI output keeps the previous limits instead of crashing the collector.
+agy_bin.write_text("#!/bin/bash\nprintf '\\377'\n")
+record, http = agy({})
+expect("invalid UTF-8 in agy output keeps cached limits stale",
+       (record["limitsStale"], len(record["limits"]), record["retryAdvised"], http.requests),
+       (True, 3, False, []), record)
+
 # A local agy CLI failure still lets a lapsed omp sign-in renew and answer.
 import sqlite3
 omp_db = home() / ".omp" / "agent" / "agent.db"

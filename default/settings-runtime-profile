@@ -38,6 +38,9 @@
 #   Writes only when /sys/kernel/mm/transparent_hugepage/enabled and
 #   khugepaged/defrag exist; systemd-tmpfiles ignores them cleanly on kernels
 #   built without THP.
+# etc/tmpfiles.d/omarchy-chromium.conf
+#   Excludes Chromium and Chrome runtime singleton directories in /tmp from
+#   age-based tmpfiles cleanup, preventing SingletonCookie deletion.
 # etc/sysctl.d/99-omarchy-desktop.conf
 #   Desktop VM and networking defaults shared across platforms; uses a leading
 #   "-" on kernel.split_lock_mitigate so systemd-sysctl ignores it cleanly on

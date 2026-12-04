@@ -1,0 +1,16 @@
+#!/bin/bash
+
+# omarchy:summary=Reopen the Secure Boot setup at the login after a reboot it asked for
+# omarchy:hidden=true
+
+# omarchy-setup-security-secure-boot queues this with omarchy-provision-next-boot
+# before each reboot it asks for, so the next step opens by itself. A machine
+# still on Limine never took the switch (declined, or the trial fell back), and
+# has no step to continue.
+#
+# The terminal is left running in the background: the queue waits for this to
+# return, and takes a failure as a reason to run it again at the next login.
+
+if [[ $(omarchy-boot-backend) == "systemd-boot" ]]; then
+  omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-secure-boot &>/dev/null &
+fi

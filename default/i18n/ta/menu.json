@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "பாதுகாப்பான Bootloader",
-    "description": "Secure Boot-க்காக systemd-boot-க்கு மாறவும்"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1505,5 +1501,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "தானியங்கு Dock"
+  },
+  "setup.security.secure-boot": {
+    "label": "பாதுகாப்பான துவக்கம்"
   }
 }

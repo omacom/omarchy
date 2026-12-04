@@ -64,6 +64,7 @@ LOADER_GUID=4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
 TOP=/run/omarchy-boot/top
 MACHINE_ID_FILE=${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}
 BOOT_ID_FILE=${OMARCHY_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}
+PACMAN_HOOKS_DIR=${OMARCHY_BOOT_PACMAN_HOOKS:-/etc/pacman.d/hooks}
 SNAPSHOTS=/.snapshots
 
 die() {
@@ -552,7 +553,7 @@ stage() {
   say "Building boot images"
   backup_esp
   install_loader
-  install -Dm644 "$BOOT_DEFAULTS/pacman/95-omarchy-boot-trial.hook" /etc/pacman.d/hooks/95-omarchy-boot-trial.hook
+  install -Dm644 "$BOOT_DEFAULTS/pacman/95-omarchy-boot-trial.hook" "${PACMAN_HOOKS_DIR:-/etc/pacman.d/hooks}/95-omarchy-boot-trial.hook"
   omarchy-boot-rebuild || die "Building the boot images failed. Nothing that boots has changed; fix the error above and run omarchy-boot-switch again, or revert."
   omarchy-boot-sync verify || die "The boot images don't match the installed kernels."
 
@@ -675,7 +676,7 @@ drop_unbootable_snapshots() {
 }
 
 finalize() {
-  local step
+  local step hooks_dir=${PACMAN_HOOKS_DIR:-/etc/pacman.d/hooks}
   step=$(state_get final_step)
 
   if [[ -z $step || $step == "packages-started" ]]; then
@@ -686,7 +687,9 @@ finalize() {
     # gone, and revert must not run.
     state_set final_step packages-started
     # Installing it removes the Limine packages it conflicts with; their
-    # pacman hook is replaced by the one this package owns.
+    # pacman hook is replaced by the one this package owns. Keep the trial hook
+    # on disk until pacman finishes so an interrupted install never leaves a
+    # Limine fallback without it.
     if ! pacman -U --noconfirm --ask=4 "$package"; then
       notice finishInstallFailed
       return 1
@@ -694,7 +697,7 @@ finalize() {
     if omarchy-pkg-present limine && LC_ALL=C pacman -Qi limine | grep -qx 'Required By *: None'; then
       pacman -R --noconfirm limine >/dev/null || true
     fi
-    rm -f /etc/pacman.d/hooks/95-omarchy-boot-trial.hook /etc/pacman.d/hooks/99-omarchy-limine.hook
+    rm -f "$hooks_dir/95-omarchy-boot-trial.hook" "$hooks_dir/99-omarchy-limine.hook"
     state_set backend systemd-boot
     state_set final_step packages
     step=packages
@@ -702,9 +705,25 @@ finalize() {
 
   if [[ $step == "packages" ]]; then
     # A rollback point on the new loader before Limine's goes away.
-    local number
-    number=$(snapper -c root create -c number -p -d "Switched to systemd-boot")
-    omarchy-boot-sync pin "$number"
+    local number pin_image=""
+    number=$(state_get recovery_snapshot)
+    if [[ $number =~ ^[0-9]+$ && -d $SNAPSHOTS/$number/snapshot ]]; then
+      if [[ -f $SNAPSHOTS/$number/omarchy-boot-image ]]; then
+        pin_image=$(<"$SNAPSHOTS/$number/omarchy-boot-image")
+      fi
+      if [[ -z $pin_image || ! -d $STORE/images/$pin_image ]]; then
+        omarchy-boot-sync pin "$number" || number=""
+      fi
+    else
+      number=""
+    fi
+    if [[ -z $number ]]; then
+      number=$(snapper -c root create -c number -p -d "Switched to systemd-boot")
+      state_set recovery_snapshot "$number"
+      if [[ ! -f $SNAPSHOTS/$number/omarchy-boot-image ]]; then
+        omarchy-boot-sync pin "$number"
+      fi
+    fi
     omarchy-boot-sync sync
     grep -q "^snapshot-$number	" "$STORE/entries" || {
       notice finishNoRecoveryEntry "$number"
@@ -865,7 +884,7 @@ revert() {
   [[ -n $order ]] && efibootmgr --quiet --bootorder "$order" || true
 
   restore_esp
-  rm -f /etc/pacman.d/hooks/95-omarchy-boot-trial.hook
+  rm -f "${PACMAN_HOOKS_DIR:-/etc/pacman.d/hooks}/95-omarchy-boot-trial.hook"
   local plugin file
   for plugin in 50-mkinitcpio.install 90-uki-copy.install; do
     [[ $(readlink "/etc/kernel/install.d/$plugin" 2>/dev/null) == /dev/null ]] && rm -f "/etc/kernel/install.d/$plugin"

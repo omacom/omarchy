@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Turvaline alglaadur",
-    "description": "Mine üle systemd-bootile Secure Booti jaoks"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1505,5 +1501,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automaatne dokk"
+  },
+  "setup.security.secure-boot": {
+    "label": "Turvaline käivitus"
   }
 }
