@@ -28,8 +28,8 @@ assertEqual(dock.nearestEdge(800, 40, 1600, 1000, 'top'), 'left', "a dock dragge
 assertEqual(dock.nearestEdge(800, 40, 1600, 1000, ''), 'top', 'without a bar every edge is open to the dock')
 
 assertDeepEqual(
-  dock.pinnedIds({ pinned: ['chromium', 'org.gnome.Nautilus.desktop', 'chromium', ''] }, { pinned: ['spotify'] }),
-  ['chromium', 'org.gnome.Nautilus'],
+  dock.pinnedIds({ pinned: ['chromium', 'folio.desktop', 'chromium', ''] }, { pinned: ['spotify'] }),
+  ['chromium', 'folio'],
   'dock pins each desktop id once, without its .desktop suffix'
 )
 assertDeepEqual(dock.pinnedIds({}, { pinned: ['spotify'] }), ['spotify'], 'dock falls back to the default pins')

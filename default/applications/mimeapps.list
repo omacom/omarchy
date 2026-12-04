@@ -20,7 +20,7 @@ image/heic=omaview.desktop
 image/avif=omaview.desktop
 image/jxl=omaview.desktop
 
-application/pdf=org.gnome.Papers.desktop
+application/pdf=omadoc.desktop
 
 x-scheme-handler/http=google-chrome.desktop
 x-scheme-handler/https=google-chrome.desktop

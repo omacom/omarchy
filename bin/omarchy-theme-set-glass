@@ -118,7 +118,7 @@ else
   fi
 fi
 
-# Other GTK apps, such as Nautilus, read the user's gtk.css at launch, so the
+# Other GTK apps read the user's gtk.css at launch, so the
 # same backdrop blur is imported there. It follows the mode alone, so a theme
 # switch, which names the theme it is rendering, leaves it be.
 if (( $# == 0 )); then

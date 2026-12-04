@@ -896,6 +896,7 @@ remove_retired_default_packages() {
     elephant-websearch
     fcitx5-configtool
     gcc14
+    gnome-themes-extra
     hypridle
     hyprlock
     impala
@@ -2093,13 +2094,6 @@ if [[ -f $HOME/.config/hypr/hyprland.conf ]]; then
   : >"$HOME/.local/state/omarchy/toggles/hypr/flags.conf"
 fi
 
-mkdir -p "$HOME/.local/share/nautilus-python/extensions"
-for extension in localsend.py transcode.py; do
-  if [[ -f $root/default/nautilus-python/extensions/$extension ]]; then
-    cp "$root/default/nautilus-python/extensions/$extension" "$HOME/.local/share/nautilus-python/extensions/"
-  fi
-done
-
 mkdir -p "$HOME/.config/omarchy/branding"
 [[ -f $root/icon.txt ]] && cp "$root/icon.txt" "$HOME/.config/omarchy/branding/about.txt"
 [[ -f $root/logo.txt ]] && cp "$root/logo.txt" "$HOME/.config/omarchy/branding/screensaver.txt"
@@ -2359,8 +2353,8 @@ apply_user_hardware_transition() {
   if grep -qi "DX13260" /sys/class/dmi/id/product_name 2>/dev/null ||
     grep -qi "DX13260" /sys/class/dmi/id/product_family 2>/dev/null; then
     log "Adjusting text scaling for Dell XPS 13 DX13260"
-    if ! run_as_user_session gsettings set org.gnome.desktop.interface text-scaling-factor 0.95; then
-      warn "Could not adjust text scaling for Dell XPS 13 DX13260; continuing."
+    if ! run_as_user_session "$OMARCHY_PATH/bin/omarchy-gtk-settings" scale-font 0.95; then
+      warn "Could not adjust GTK text size for Dell XPS 13 DX13260; continuing."
     fi
   fi
 }

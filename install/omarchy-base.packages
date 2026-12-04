@@ -53,8 +53,7 @@ fzf
 ghostscript
 git
 gliff
-gnome-keyring
-gnome-themes-extra
+omasecrets
 google-chrome
 greetd
 grim
@@ -92,7 +91,7 @@ maplemono-nf-cn-basic
 mariadb-libs
 mise-bin
 monologue
-gnome-disk-utility
+omadisk
 nodejs
 noto-fonts
 noto-fonts-cjk-vf
@@ -107,6 +106,7 @@ omawrite
 omarchy-boot-secure
 omarchy-nvim
 omarchy-hyprland-titlebars
+omarchy-ssh-askpass
 # Local model recipes and their engine.
 omarchy-local-ai
 # Stock power-profiles-daemon has no cppc_cpufreq driver, so profiles do nothing
@@ -123,7 +123,7 @@ omasnap
 owe
 pacman-contrib
 pamixer
-papers
+omadoc
 pi-coding-agent
 pinta
 plain
@@ -141,7 +141,7 @@ qt6-declarative
 qt6-multimedia
 qt6-svg
 qt6-wayland
-qtengine
+qt6ct
 ttfx
 qemu-user-static-binfmt
 qrencode
