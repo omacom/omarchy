@@ -73,6 +73,14 @@ reload env OMARCHY_RELOAD_SKIP_REPLACED=1 XDG_RUNTIME_DIR="$runtime_dir" OMARCHY
 [[ ! -s $log ]] || fail "skips reload when the session Hyprland binary was replaced" "$(<"$log")"
 pass "skips reload when the session Hyprland binary was replaced"
 
+# A replaced Omarchy plugin stays loaded as the old build, so skip that too.
+printf '%s\n' "7f0000002000-7f0000003000 r-xp 00001000 00:1a 456 /usr/lib/omarchy-hyprland-titlebars/titlebars.so (deleted)" \
+  >"$proc_root/4202/maps"
+reload env OMARCHY_RELOAD_SKIP_REPLACED=1 XDG_RUNTIME_DIR="$runtime_dir" OMARCHY_RESTART_HYPRCTL_PROC_ROOT="$proc_root" HYPRLAND_INSTANCE_SIGNATURE="$sig_new"
+[[ ! -s $log ]] || fail "skips reload when an Omarchy plugin in the session was replaced" "$(<"$log")"
+pass "skips reload when an Omarchy plugin in the session was replaced"
+rm "$proc_root/4202/maps"
+
 # Outside the session, hyprctl -j instances supplies both PID and instance signature.
 # Use two-instance fixtures in both orders so instance 0 selection is pinned.
 reload env -u HYPRLAND_INSTANCE_SIGNATURE OMARCHY_RELOAD_SKIP_REPLACED=1 \
