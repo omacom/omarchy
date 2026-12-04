@@ -78,10 +78,10 @@ live_lock=""
 for image in "$images"/*; do
   signature=$(stat -Lc '%s:%Y' "$image")
   hash=$(printf '%s\t%s' "$image" "$signature" | md5sum | cut -d ' ' -f 1)
-  mkdir "$cache_dir/$hash.jpg.lock"
-  touch -m -d '10 minutes ago' "$cache_dir/$hash.jpg.lock"
-  stale_tmp="$cache_dir/$hash.jpg.4242.jpg"
-  live_lock="$cache_dir/$hash.jpg.lock"
+  mkdir "$cache_dir/$hash-srgb.jpg.lock"
+  touch -m -d '10 minutes ago' "$cache_dir/$hash-srgb.jpg.lock"
+  stale_tmp="$cache_dir/$hash-srgb.jpg.4242.jpg"
+  live_lock="$cache_dir/$hash-srgb.jpg.lock"
 done
 printf 'partial' >"$stale_tmp"
 
@@ -97,7 +97,7 @@ PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   fail "image menu recovers thumbnails from stranded locks"
 (( $(awk 'END { print NR }' "$cache_dir/$cache_key.rows") == 3 )) ||
   fail "image menu rebuilds every row after cache invalidation"
-[[ $(head -n 1 "$cache_dir/$cache_key.signature") == "v4" ]] ||
+[[ $(head -n 1 "$cache_dir/$cache_key.signature") == "v5" ]] ||
   fail "image menu invalidates stale row caches"
 [[ ! -e $stale_tmp ]] ||
   fail "image menu clears partial thumbnails left by killed generators"
@@ -191,9 +191,29 @@ hash=$(printf '%s\t%s' "$images/one.png" "$signature" | md5sum | cut -d ' ' -f 1
 rows=$(PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   "$ROOT/bin/omarchy-menu-images" --print-rows "$images")
 
-grep -Fxq "$images/one.png"$'\t'"$cache_dir/$hash.jpg" <<<"$rows" ||
+grep -Fxq "$images/one.png"$'\t'"$cache_dir/$hash-srgb.jpg" <<<"$rows" ||
   fail "image menu regenerates the thumbnail of an image overwritten in place"
 pass "image menu notices an image overwritten in place"
+
+color_images="$tmp/color-images"
+color_cache="$tmp/color-cache"
+color_thumbnail_dir="$color_cache/omarchy/image-selector"
+tagged="$color_images/tagged.jpg"
+mkdir -p "$color_images" "$color_thumbnail_dir"
+magick -size 300x200 xc:'#ba4532' "$tmp/srgb.png"
+vips icc_transform "$tmp/srgb.png" "$tagged" p3 --input-profile srgb
+signature=$(stat -Lc '%s:%Y' "$tagged")
+hash=$(printf '%s\t%s' "$tagged" "$signature" | md5sum | cut -d ' ' -f 1)
+magick "$tagged" -strip "$color_thumbnail_dir/$hash.jpg"
+
+rows=$(XDG_CACHE_HOME="$color_cache" "$ROOT/bin/omarchy-menu-images" --print-rows "$color_images")
+thumbnail=${rows#*$'\t'}
+color_error=$(magick "$thumbnail" -format '%[fx:abs(255*r-186)+abs(255*g-69)+abs(255*b-50)]' info:)
+awk -v error="$color_error" 'BEGIN { exit !(error <= 7) }' ||
+  fail "image menu generates a color-correct thumbnail even when an old one exists" "$color_error"
+picker_rows=$(XDG_CACHE_HOME="$color_cache" "$ROOT/shell/plugins/image-picker/list.sh" "$color_images")
+[[ $picker_rows == "$rows" ]] || fail "direct picker reuses the color-correct thumbnail"
+pass "both pickers use sRGB thumbnails for tagged still images"
 
 bg_home="$tmp/bg-home"
 bg_bin="$tmp/bg-bin"
@@ -313,7 +333,7 @@ for cores in 1 2 8; do
   for changed in new 0; do
     signature=$(stat -Lc '%s:%Y' "$lazy_images/$changed.png")
     hash=$(printf '%s\t%s' "$lazy_images/$changed.png" "$signature" | md5sum | cut -d ' ' -f 1)
-    [[ ! -e $tmp/lazy-cache-$cores/omarchy/image-selector/$hash.jpg ]] ||
+    [[ ! -e $tmp/lazy-cache-$cores/omarchy/image-selector/$hash-srgb.jpg ]] ||
       fail "contended refresh does not start another converter pool"
   done
 
@@ -321,7 +341,7 @@ for cores in 1 2 8; do
   for changed in new 0; do
     signature=$(stat -Lc '%s:%Y' "$lazy_images/$changed.png")
     hash=$(printf '%s\t%s' "$lazy_images/$changed.png" "$signature" | md5sum | cut -d ' ' -f 1)
-    changed_thumbnails+=("$tmp/lazy-cache-$cores/omarchy/image-selector/$hash.jpg")
+    changed_thumbnails+=("$tmp/lazy-cache-$cores/omarchy/image-selector/$hash-srgb.jpg")
   done
 
   # The stub logs a conversion before generate_thumbnail moves its output into
