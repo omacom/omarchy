@@ -340,17 +340,25 @@ Panel {
   // Keep the address chosen by the user separate from its current list index.
   function moveCursor(delta) {
     reselectFocusedDevice()
+    cursorActive = true
     var sections = ["header"].concat(visibleSections)
     var sectionIndex = sections.indexOf(focusSection)
     var index = selectedIndex + delta
     if (index >= 0 && index < sectionCount(focusSection)) {
       selectCursor(focusSection, index, false)
+      revealCursor()
       return
     }
 
     var nextSection = sections[sectionIndex + delta]
-    if (nextSection)
+    if (nextSection) {
       selectCursor(nextSection, delta < 0 ? Math.max(0, sectionCount(nextSection) - 1) : 0, false)
+      revealCursor()
+    }
+  }
+
+  function revealCursor() {
+    if (panel.loadedContent) panel.loadedContent.revealDeviceCursor()
   }
 
   function setHeaderCursor() {
@@ -378,7 +386,7 @@ Panel {
   }
 
   function activateCursor() {
-    reselectFocusedDevice()
+    if (!reselectFocusedDevice()) return
     if (focusSection === "header") {
       toggleBluetooth()
       return
@@ -410,7 +418,7 @@ Panel {
   // 'x' forgets remembered devices. For connected devices this first
   // disconnects, then removes the BlueZ pairing record via omarchy-bluetooth.
   function deleteSelected() {
-    reselectFocusedDevice()
+    if (!reselectFocusedDevice()) return
     if (focusSection !== "known" && focusSection !== "connected") return
     var dev = deviceAt(focusSection, selectedIndex)
     if (!dev) return
@@ -444,7 +452,7 @@ Panel {
   }
 
   function reselectFocusedDevice() {
-    if (focusSection === "header") return
+    if (focusSection === "header") return true
     var sections = visibleSections
     for (var s = 0; s < sections.length; s++) {
       var section = sections[s]
@@ -452,15 +460,19 @@ Panel {
       for (var i = 0; i < list.length; i++) {
         if (Model.rowKey(list[i]) === focusedDeviceKey) {
           selectCursor(section, i, section !== "discovered" && actionFocused)
-          return
+          return true
         }
       }
     }
 
+    // A vanished row may leave a fallback for navigation, but a pending
+    // Enter or Delete must never act on that fallback.
+    cursorActive = false
     if (sections.indexOf(focusSection) !== -1)
       selectCursor(focusSection, Math.min(selectedIndex, sectionCount(focusSection) - 1), false)
     else
       selectCursor(sections[0] || "header", 0, false)
+    return false
   }
 
   function refreshDeviceCursor() {
@@ -648,10 +660,15 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias heroStatus: heroStatus
+      function revealDeviceCursor() { Qt.callLater(deviceListView.revealCursor) }
       implicitHeight: column.implicitHeight
       anchors.fill: parent
       onMoveRequested: function(dx, dy) {
-        if (!root.cursorActive) { root.cursorActive = true; return }
+        if (!root.cursorActive) {
+          root.cursorActive = true
+          root.revealCursor()
+          return
+        }
         if (dy !== 0) root.moveCursor(dy)
         else if (dx !== 0) root.moveCursorH(dx)
       }
@@ -793,10 +810,10 @@ Panel {
           ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
           model: ListModel { id: scrollModel }
-          currentIndex: root.scrollRowIndex
-          onCurrentIndexChanged: if (currentIndex >= 0) Qt.callLater(keepCurrentVisible)
-          function keepCurrentVisible() {
-            if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+          currentIndex: -1
+          function revealCursor() {
+            var index = root.scrollRowIndex
+            if (index >= 0) positionViewAtIndex(index, ListView.Contain)
           }
 
           function refreshRows() {
@@ -814,7 +831,6 @@ Panel {
               else if (existing !== index)
                 scrollModel.move(existing, index, 1)
             }
-            Qt.callLater(keepCurrentVisible)
           }
 
           Component.onCompleted: refreshRows()
