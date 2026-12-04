@@ -72,9 +72,11 @@ Like Steam, note that it can take a while after logging in or starting up for th
 
 ## Xbox Controllers
 
-For wired-only use, the built-in `xpad` driver needs no setup. The Bluetooth installer disables `xpad`. To set up Bluetooth Xbox controllers, select _Install > Gaming > Xbox Controllers_ from the Omarchy menu (`Super + Space`), then pair the controller in Bluetooth settings (`Super + Ctrl + B`).
+Xbox controllers work out of the box. Pair a wireless one in Bluetooth settings (`Super + Ctrl + B`), or plug one in with a USB-C cable, and it'll work in all your games. The Bluetooth driver ships signed with the `linux-omarchy` kernel, so it keeps working with [Secure Boot](48-security.md#secure-boot) on.
 
-Bluetooth support with [Secure Boot](48-security.md#secure-boot) requires the signed `linux-omarchy-xpadneo` module. The installer selects it when `linux-omarchy` is your only installed kernel and the module package matches your kernel version. Secure Boot blocks the `xpadneo-dkms` fallback. If you still have `xpadneo-dkms` after meeting the signed module requirements, run `omarchy install gaming xbox-controllers` to switch. The menu item is disabled while the DKMS package is installed.
+If a wireless controller keeps flashing after pairing, forget it and pair it again. If _Install > Gaming > Xbox Controllers_ is available in the Omarchy menu (`Super + Space`), run it first: it turns on the Bluetooth setting these controllers need to keep their pairing, which can make other Bluetooth LE devices need pairing again too.
+
+Running another kernel instead of or beside `linux-omarchy`? Then _Install > Gaming > Xbox Controllers_ sets up the Bluetooth driver with DKMS. Secure Boot can't load that build.
 
 ## Moonlight (Game streaming from a PC)
 
