@@ -1,21 +1,23 @@
-# A rendszer alvó állapota
+# Rendszeralvás
 
-Az Omarchy alapértelmezetten engedélyezi a felfüggesztést, a hibernálást pedig amint beállítod, de ha bármelyikkel gondod van a gépeden, kikapcsolhatod őket.
+Az Omarchy alapértelmezés szerint engedélyezi a felfüggesztést, a hibernálást pedig amint beállítottad, de ha bármelyikkel gondod van a gépeden, kikapcsolhatod őket.
 
-Az NVIDIA GB10-es gépeken, például a DGX Spark és az ASUS Ascent GX10 esetében a felfüggesztés és a hibernálás ki van kapcsolva, akárcsak az NVIDIA DGX OS rendszerében, mert ezen a hardveren még nem bizonyult működőképesnek az alvás. Ugyanez vonatkozik az ASUS Zenbook A16 (UX3607OA) modellre is, ahol a felfüggesztés még nem altatja el teljesen a chipet, és éjszakára lefagyhat. Ott a felfüggesztés kapcsolója és a hibernálás beállítása nem érvényes. Az alvás visszakapcsolásához töröld a `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` fájlt a `sudo rm` paranccsal; a Felfüggesztés ezután visszakerül a menübe, a hibernálás pedig a többi géphez hasonlóan beállítható. A `sudo omarchy apply hardware --install-user "$USER"` parancs futtatása visszateszi a fájlt.
+NVIDIA GB10-es gépeken, például a DGX Spark és az ASUS Ascent GX10 esetén a felfüggesztés és a hibernálás ki van kapcsolva, ahogyan az NVIDIA DGX OS rendszerében is, mert még nem bizonyított, hogy az alvás működik ezen a hardveren. A felfüggesztés kapcsolója és a hibernálás beállítása ott nem érvényes. Az alvás visszakapcsolásához távolítsd el a `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` fájlt a `sudo rm` paranccsal; a Felfüggesztés ezután visszakerül a menübe, és a hibernálás a többi géphez hasonlóan beállítható. A `sudo omarchy apply hardware --install-user "$USER"` parancs futtatása visszateszi a fájlt.
 
 ### Energiaprofilok
 
-Laptopon az Omarchy külön megjegyzi az energiaprofilodat a hálózati tápról és az akkumulátorról történő működéshez, és a csatlakoztatáskor, illetve a kihúzáskor vált a kettő között. Ez alapból azt jelenti, hogy hálózati tápon performance, akkumulátoron pedig balanced profilt használ.
+Laptopon az Omarchy külön megjegyzi az energiaprofilodat a hálózatra csatlakoztatott és az akkumulátoros működéshez, és csatlakoztatáskor, illetve kihúzáskor vált a kettő között. Alapból ez azt jelenti, hogy hálózati áramról teljesítmény, akkumulátorról pedig kiegyensúlyozott mód működik.
 
-A `omarchy powerprofiles list` paranccsal megnézheted, mit kínál a géped, az `omarchy powerprofiles set autodetect power-saver` paranccsal pedig beállíthatod a kívántat ahhoz az állapothoz, amelyben éppen vagy. Ha a másik állapotot akarod beállítani anélkül, hogy bármit is kihúznál, nevezd meg közvetlenül: `omarchy powerprofiles set battery power-saver`. Amit választasz, azt kapod vissza legközelebb is, amikor abban az állapotban leszel.
+A leggyorsabb módja a módosításnak a felső sávban található energi panel (`Super + Ctrl + P`), amely felsorolja a géped által kínált profilokat. Támogatott laptopokon töltési korlátot is beállít, 100%-ra való feltöltéssel arra az esetre, amikor utazol.
 
-### A felfüggesztés be- és kikapcsolása
+A `omarchy powerprofiles list` paranccsal megnézheted, mit kínál a géped, az `omarchy powerprofiles set autodetect power-saver` paranccsal pedig beállíthatod a kívánt profilt ahhoz az állapothoz, amelyben éppen vagy. A másik állapot beállításához anélkül, hogy bármit kihúznál, nevezd meg közvetlenül: `omarchy powerprofiles set battery power-saver`. Amit választasz, azt kapod vissza legközelebb is, amikor abban az állapotban vagy.
 
-A felfüggesztést a terminálból futtatott `omarchy toggle suspend` paranccsal kapcsolhatod ki és be. Ez csak megjeleníti/elrejti a lehetőséget a _Rendszer_ alatt (vagy `Super + Esc`), ezután pedig megnézheted, következetesen működik-e a rendszereden. Ha nem, ugyanezzel a paranccsal ismét elrejtheted.
+### A felfüggesztés átkapcsolása
 
-### A hibernálás be- és kikapcsolása
+A felfüggesztést a terminálból futtatott `omarchy toggle suspend` paranccsal kapcsolhatod át. Ez csak megjeleníti/elrejti a lehetőséget a _Rendszer_ alatt (vagy a `Super + Esc` alatt), és ezután megnézheted, megbízhatóan működik-e a rendszereden. Ha nem, ugyanezzel a paranccsal újra elrejtheted.
 
-A hibernálást a terminálból futtatott `omarchy hibernation setup` paranccsal állíthatod be (Apple Silicon Mac gépeken nem érhető el). A hibernálás egy /swap al-kötetet hoz létre a rendszerindító meghajtódon, amelynek mérete megegyezik a fizikai RAM méretével, ezért gondoskodj róla, hogy bőven legyen szabad helyed. Egy 32GB-os gépen ehhez a kötethez mindig 32GB+ szabad helyre lesz szükséged. A hibernáláshoz az alapértelmezett Limine rendszerbetöltőre is szükség van.
+### A hibernálás átkapcsolása
 
-Ha be van állítva, a hibernálás lehetőségét a _Rendszer_ alatt (vagy `Super + Esc`) látod majd, ezután pedig megnézheted, következetesen működik-e a rendszereden. Ha nem, a `omarchy hibernation remove` parancs futtatásával ismét eltávolíthatod.
+A hibernálást a terminálból futtatott `omarchy hibernation setup` paranccsal állíthatod be (Apple Silicon Maceken nem érhető el). A hibernálás létrehoz egy /swap alkötetet a rendszerindító meghajtódon a fizikai RAM méretével megegyező méretben, ezért gondoskodj arról, hogy bőven legyen szabad helyed. Egy 32GB-os gépen ehhez a kötethez mindig 32GB+ szabad helyre lesz szükséged. A hibernálás systemd-boot és Limine mellett is működik, de nem olyankor, amikor a [Secure Boot](48-security.md#secure-boot) be van kapcsolva.
+
+Beállítás után a hibernálás lehetősége a _Rendszer_ alatt (vagy a `Super + Esc` alatt) jelenik meg, és ezután megnézheted, megbízhatóan működik-e a rendszereden. Ha nem, az `omarchy hibernation remove` parancs futtatásával újra eltávolíthatod.
