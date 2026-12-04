@@ -1,48 +1,51 @@
 # Pag-install ng Dual Boot
 
-Kaya mong i-install ang Omarchy sa iisang partition kasama ng Windows o ng iba pang mga installation.
+Maaari mong i-install ang Omarchy sa isang partition kasama ng Windows o ng iba pang mga installation.
 
-May LUKS encryption pa rin para sa partition ang paraang ito ng pag-install bilang default, kaya sa aktuwal ay wala itong pagkakaiba sa buong drive at kailangan lang nito ng libreng espasyong available sa disk.
+Ine-encrypt pa rin ng paraang ito ng pag-install ang partition gamit ang LUKS, kaya sa totoo lang wala itong pinagkaiba sa pag-install sa buong drive at kailangan lang na may libreng espasyo sa disk.
 
-## Paghahanda ng Espasyo sa Windows
+## Paglalaan ng Espasyo sa Windows
 
-Para mag-install kasama ng Windows, i-type ang `disk management` sa start menu at piliin ang opsyon na **Create and format hard disk partitions**.
+Para mag-install kasama ng Windows, i-type ang `disk management` sa start menu at piliin ang opsyon para sa **Create and format hard disk partitions**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Hanapin ang naaangkop na partition, i-right click ito, at piliin ang **Shrink Volume**.
+Kung gumagamit ang Windows ng BitLocker, [i-off muna ito](#bitlocker). Pagkatapos, i-right-click ang partition at piliin ang **Shrink Volume**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
- Ilagay ang halagang gusto mong ibawas sa volume. Tandaan na ito ang magiging laki ng iyong magiging install ng Omarchy kasama ang boot partition.
+ Ilagay ang dami na gusto mong ibawas sa volume. Tandaan na ito ang magiging laki ng iyong magiging pag-install ng Omarchy kasama ang boot partition.
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Kapag tapos ka na, dapat ay makakita ka ng katulad nito kung saan ang 50GB na bahagi ang pag-iinstallan natin ng Omarchy sa halimbawang ito.
+Kapag tapos ka na, dapat ay makakita ka ng ganito kung saan ang 50GB na seksyon ang pag-i-install-an natin ng Omarchy sa halimbawang ito.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## Pag-install ng Omarchy
 
-Sa aktuwal ay pareho lang sa normal ang proseso ng pag-install ng Omarchy. Pagkatapos mong piliin ang iyong disk, bibigyan ka ng opsyon na **Free space install**. Piliin ang opsyong iyon para maiwasang mabura ang buong disk.
+Ang proseso ng pag-install ng Omarchy ay halos kapareho ng normal. Pagkatapos mong piliin ang iyong disk, bibigyan ka ng opsyon na **Free space install**. Piliin ang opsyong iyon para maiwasang mabura ang buong disk.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Kumpirmahing mukhang maayos ang lahat at hintaying matapos ang pag-install gaya ng normal.
+Kumpirmahin na maayos ang lahat at hintaying matapos ang pag-install gaya ng normal.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Pagdaragdag ng Iba Pang mga Installation sa Bootloader
+## Pagpili ng iyong OS sa boot
 
-Kapag natapos mo ang pag-install ng Omarchy, mapapansin mong ang Limine bootloader na ang default ngayon. Gamit ito, maaari ka ring magdagdag ng mga opsyon sa Limine para sa iba mo pang mga installation gaya ng Windows.
+Patakbuhin ang `omarchy-boot-backend` para makita kung anong boot menu ang mayroon ka:
 
-Para magdagdag ng iba pang operating system, patakbuhin ang `limine-scan` at sundin ang mga prompt para idagdag ang mga entry na gusto mo sa iyong config ng Limine. Nananatiling nakatago ang boot menu bilang default at sinisimulan nito ang Omarchy pagkalipas ng isang segundo. Para piliin ang Windows o ang ibang entry, pindutin ang anumang key sa sandaling magsimula ang Limine; kapag lumabas ang menu, gamitin ang mga arrow key para pumili ng entry at pindutin ang Enter. Kung magsimula ang Omarchy bago ka makapindot ng key, mag-restart at subukan ulit.
+- **`systemd-boot`:** Kusa nang lumalabas ang Windows sa menu. Kung hindi lumalabas ang menu, pindutin nang matagal ang `Space` habang nagbubukas ang computer. Kung hindi nakalista ang Windows, piliin ang Windows Boot Manager mula sa sariling boot menu ng iyong computer.
+- **`limine`:** Patakbuhin ang `limine-scan` para idagdag ang Windows sa menu. Pindutin ang anumang key agad sa sandaling magsimula ang Limine para buksan ang menu.
 
-## Bitlocker
+## BitLocker
 
-Mahalagang tandaan na hindi compatible ang paraang ito ng pag-install sa Bitlocker dahil ine-encrypt nito ang buong drive, hindi lang ang partition. Kung may makita kang error na nagsasabing naka-enable ang Bitlocker, mag-boot sa Windows, pumunta sa **Settings -> Privacy & Security -> Device encryption** at i-off ang Bitlocker. Maaaring tumagal nang kaunti ang pag-decrypt sa drive.
+Humihinto ang installer kung gumagamit pa rin ang disk ng BitLocker. Sa Windows, i-off ang BitLocker para sa bawat drive sa disk na iyon sa **Control Panel > BitLocker Drive Encryption**, o i-off ang **Settings > Privacy & security > Device encryption**. Maghintay hanggang matapos itong mag-decrypt bago mo paliitin ang volume. Hindi sapat ang pagsuspende ng BitLocker.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
-## Muling Pag-install ng Windows
+Kung i-on mo ulit ang BitLocker sa ibang pagkakataon, simulan ang Windows mula sa sariling boot menu ng iyong computer sa halip na mula sa Omarchy. Kapag sinimulan mula sa menu ng Omarchy, hihingin ng Windows ang BitLocker recovery key nito. At [isuspende ang BitLocker](48-security.md#windows-and-bitlocker) bago i-setup ang Secure Boot.
 
-Kung dumating ang computer na ito na may Windows, nakaimbak sa firmware ang product key nito. Patakbuhin ang `omarchy windows key` para i-print ito, para ma-activate mo ulit ang Windows kung sakaling i-reinstall mo ito sa machine na ito.
+## Pag-install Ulit ng Windows
+
+Kung ipinadala ang computer na ito na may Windows, nakaimbak ang product key nito sa firmware. Patakbuhin ang `omarchy windows key` para i-print ito, para ma-activate mo ulit ang Windows kung sakaling i-install mo ito ulit sa machine na ito.

@@ -673,6 +673,9 @@
   "setup.security.passwordless-login": {
     "label": "Passwordless Login"
   },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
   "setup.git": {
     "label": "Git"
   },
@@ -1421,10 +1424,6 @@
   },
   "update.omarchy": {
     "label": "Omarchy"
-  },
-  "update.bootloader": {
-    "label": "Secure Bootloader",
-    "description": "Move to systemd-boot for Secure Boot"
   },
   "update.channel": {
     "label": "Channel"

@@ -1,12 +1,12 @@
 # Tema
 
-Omarchy hadir dengan dua puluh tiga tema yang indah. Kamu bisa memilih di antaranya melalui _Tampilan > Tema_ di Menu Omarchy (`Super + Space`) atau langsung melompat ke pemilih tema menggunakan `Super + Ctrl + T`.
+Omarchy dilengkapi dua puluh tiga tema yang indah. Kamu dapat memilih di antara tema-tema tersebut melalui _Appearance > Theme_ di Omarchy Menu (`Super + Space`) atau langsung membuka pemilih tema menggunakan `Super + Ctrl + T`.
 
-Setiap tema memberi gaya pada desktop, terminal, neovim, layar aktivitas (btop), browser kamu (Chrome, Chromium, Edge atau Brave), dan seluruh shell Omarchy: bar atas, menu, notifikasi, OSD, dan layar kunci. (Untuk Obsidian, kamu harus memilih tema Omarchy secara manual melalui _Tampilan > Tema_ di dalam aplikasi tersebut).
+Setiap tema memberi gaya pada desktop, terminal, neovim, layar aktivitas (btop), browser kamu (Chrome, Chromium, Edge atau Brave), dan seluruh shell Omarchy: bar atas, menu, notifikasi, OSD, dan layar kunci. (Untuk Obsidian, kamu harus memilih tema Omarchy secara manual melalui _Appearance > Themes_ di dalam aplikasinya).
 
-Tema memiliki serangkaian gambar latar belakang yang bisa kamu pilih di antaranya menggunakan `Super + Ctrl + W`.
+Tema memiliki sekumpulan gambar latar belakang yang dapat kamu pilih menggunakan `Super + Ctrl + W`.
 
-Kamu bisa menemukan lebih banyak tema lagi di [halaman tema ekstra](https://omarchy.org/themes/) atau bahkan [membuat tema kamu sendiri](43-making-your-own-theme.md).
+Kamu dapat menemukan lebih banyak tema lagi di [halaman tema tambahan](https://omarchy.org/themes/) atau bahkan [membuat tema kamu sendiri](43-making-your-own-theme.md).
 
  ![tokyo-night](../themes/tokyo-night/preview.png)
 _Tokyo Night_
@@ -79,16 +79,16 @@ _Starship_
 
 ### Ikon aplikasi
 
-Ikon-ikon di peluncur aplikasi dan dock digambar dengan warna tema kamu, jadi ikon-ikon tersebut berubah mengikuti tema. Ikon-ikon tersebut berasal dari satu set ikon, yang kamu pilih secara terpisah dari tema di bawah _Tampilan > Ikon_, dari pratinjau setiap set, dengan cara yang sama seperti kamu memilih tema:
+Ikon-ikon di peluncur aplikasi dan dock digambar dengan warna tema kamu, jadi ikon-ikon tersebut ikut berubah bersamanya. Ikon-ikon tersebut berasal dari sebuah set ikon, yang kamu pilih secara terpisah dari tema di bawah _Appearance > Icons_, dari pratinjau setiap set, dengan cara yang sama seperti kamu memilih tema:
 
-- _Papercraft_ adalah default-nya: semua yang terpasang, digambar dalam satu gaya. Aplikasi yang dikenal dari logonya, seperti Chrome, HEY, atau YouTube, mempertahankan bentuknya dan mengambil warna tema.
+- _Papercraft_ adalah default-nya: semua yang terpasang, digambar dalam satu gaya. Aplikasi yang dikenal dari logonya, seperti Chrome, HEY, atau YouTube, mempertahankan bentuknya dan memakai warna tema.
 - _Arcade_ menggambar aplikasi yang sama sebagai seni piksel 8-bit, seperti yang akan dilakukan konsol game lama.
 - _Original_ menampilkan setiap aplikasi dengan ikon yang diberikan oleh pembuatnya.
 
-Kamu bisa memasang set ikon buatan orang lain dengan _Pasang > Gaya > Ikon_ (atau `omarchy icons install <git url>`), dan menghapusnya lagi di bawah _Hapus > Ikon_. _Perbarui > Ikon Ekstra_ mengambil versi terbaru dari set yang telah kamu pasang.
+Kamu dapat memasang set ikon buatan orang lain dengan _Install > Style > Icons_ (atau `omarchy icons install <git url>`), dan menghapusnya lagi di bawah _Remove > Icons_. _Update > Extra Icons_ mengambil versi terbaru dari set-set yang telah kamu pasang.
 
-Untuk membuat set kamu sendiri, letakkan ikon-ikon kamu di `~/.config/omarchy/icons/<name>/`, satu file per aplikasi, diberi nama sesuai baris `Icon=` dari file `.desktop` aplikasi tersebut. File yang berakhiran `.svg` ditampilkan apa adanya. File yang berakhiran `.svg.tpl` digambar dengan warna tema: tulis `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}` atau `{{ icon_shadow }}` di tempat warna seharusnya berada. Set default di `/usr/share/omarchy/icons/papercraft/` adalah tempat yang baik untuk memulai. Tambahkan `preview.png` untuk menampilkan set kamu di pemilih; tanpa file tersebut, Omarchy menggambar pratinjau dari ikon-ikon kamu. Untuk mengubah satu ikon dari set default, letakkan versi kamu di `~/.config/omarchy/icons/papercraft/`.
+Untuk membuat set kamu sendiri, letakkan ikon-ikon kamu di `~/.config/omarchy/icons/<name>/`, satu file per aplikasi, dinamai menurut baris `Icon=` pada file `.desktop` aplikasi tersebut. File yang berakhiran `.svg` ditampilkan apa adanya. File yang berakhiran `.svg.tpl` digambar dengan warna tema: tulis `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` atau `{{ icon_orange }}` di tempat yang seharusnya diisi warna. Set default di `/usr/share/omarchy/icons/papercraft/` adalah tempat yang baik untuk memulai. Tambahkan `preview.png` untuk menampilkan set kamu di pemilih; tanpa file tersebut, Omarchy menggambar pratinjau dari ikon-ikon kamu. Untuk mengubah satu ikon dari set default, letakkan versi kamu di `~/.config/omarchy/icons/papercraft/`.
 
 ### Boot dan login
 
-Layar yang meminta kata sandi drive kamu saat komputer menyala, dan layar login, juga mengikuti tema. Setiap kali kamu berganti tema, keduanya mengambil latar belakang, teks, aksen, dan warna merahnya, jadi tidak ada desain buka kunci terpisah yang perlu dipilih. Di Mac Apple Silicon, layar kata sandi drive tetap mempertahankan tampilan default Omarchy apa pun temanya.
+Layar yang meminta kata sandi drive kamu saat komputer dinyalakan, dan layar login, juga mengikuti tema. Setiap kali kamu berganti tema, keduanya memakai warna latar belakang, teks, aksen, dan merah dari tema tersebut, jadi tidak ada desain buka kunci terpisah yang perlu dipilih. Di Mac Apple Silicon, layar kata sandi drive tetap mempertahankan tampilan default Omarchy apa pun temanya.

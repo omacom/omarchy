@@ -1,118 +1,137 @@
 # Zabezpečení
 
-Omarchy bere bezpečnost nesmírně vážně. Má to být operační systém, který můžete používat ke _skutečné práci_ ve _skutečném světě_. Kde ztráta notebooku nemůže vést k bezpečnostní nouzi. Takže tady je, co děláme:
+Omarchy bere zabezpečení extrémně vážně. Má to být operační systém, který můžete používat k _skutečné práci_ ve _skutečném světě_. Kde ztráta notebooku nemůže vést k bezpečnostní nouzi. Takže tady je, co děláme:
 
 1. *Šifrování celého disku je vždy zapnuté*: Toto je nejdůležitější krok k zabezpečení fyzické ochrany vašich dat. Pokud se váš počítač ztratí nebo vám ho ukradnou, data jsou plně zašifrovaná pomocí standardního LUKS (Linux Unified Key Setup).
-2. *Firewall je ve výchozím nastavení povolený*: Veškerý příchozí provoz je ve výchozím nastavení blokovaný, s několika výjimkami: port 53317 pro [LocalSend](https://localsend.org/); dotazy DNS na vlastní resolver počítače na adrese mostu Dockeru (172.17.0.1), přijímané z rozsahů privátních adres, které Docker přiděluje svým kontejnerům; a multicast DNS (port 5353), který umožňuje tiskárnám a dalším zařízením ve vaší síti najít se navzájem a také tam oznamuje název vašeho počítače. Kromě toho firewall zachovává standardní povolení UFW pro ping, získání adresy z vašeho routeru (DHCP) a vyhledávání UPnP. Dokonce i ssh je vypnuté, dokud ho nezapnete přes _Setup > Security > SSHD_, což autorizuje váš SSH klíč, vypne přihlašování heslem a teprve poté otevře port 22 (s omezením rychlosti proti útokům hrubou silou). Dokonce zamykáme i přístup k Dockeru pomocí nastavení [ufw-docker](https://github.com/chaifeng/ufw-docker), abychom zabránili náhodnému vystavení vašich kontejnerů světu.
-3. *Arch má vždy nejnovější aktualizace*: Arch, základní distro, na kterém je Omarchy postavené, je rolling distribuce. To znamená, že jakákoli bezpečnostní zranitelnost, která je objevena a opravena v jakémkoli balíčku, je rychle dostupná k instalaci pomocí `omarchy-update`. Tímto způsobem vždy používáte nejnovější, nejbezpečnější verze všeho.
-4. *Omarchy udržuje vlastní balíčky a zrcadlo*: Omarchy ve výchozím nastavení spoléhá pouze na balíčky z vlastních repozitářů Archu core/extra/multilib (na počítačích ARM z Arch Linux ARM) a na vlastní Omarchy Package Repository. Software můžete instalovat přímo z AUR, ale základní instalace to nedělá — z AUR čerpá pouze několik volitelných instalací, například prohlížeče třetích stran.
-5. *Cloudflare nás chrání před DDoS*: Distribuční infrastruktura Omarchy — ISO obrazy, balíčky Omarchy, zrcadlo Archu — je chráněná za impozantním DDoS štítem Cloudflare a hostovaná na jejich CDN. To zajišťuje vynikající dostupnost.
+2. *Firewall je ve výchozím nastavení povolený*: Veškerý příchozí provoz je ve výchozím nastavení blokovaný, s několika výjimkami: port 53317 pro [LocalSend](https://localsend.org/); dotazy DNS na vlastní resolver počítače na adrese mostu Docker (172.17.0.1), přijímané z rozsahů soukromých adres, které Docker přiděluje svým kontejnerům; a multicast DNS (port 5353), které umožňuje tiskárnám a dalším zařízením ve vaší síti, aby se navzájem našly, a také tam oznamuje název vašeho počítače. Kromě toho firewall zachovává standardní povolení UFW pro ping, získání adresy od vašeho routeru (DHCP) a zjišťování UPnP. Dokonce i ssh je vypnuté, dokud ho nezapnete přes _Setup > Security > SSHD_, což autorizuje váš SSH klíč, vypne přihlašování heslem, a teprve poté otevře port 22 (s omezením rychlosti proti útokům hrubou silou). Dokonce uzamykáme i přístup Docker pomocí nastavení [ufw-docker](https://github.com/chaifeng/ufw-docker), aby vaše kontejnery nebyly omylem vystaveny světu.
+3. *Arch má vždy nejnovější aktualizace*: Arch, základní distribuce, na které je Omarchy postavené, je průběžně aktualizovaná distribuce. To znamená, že jakákoli bezpečnostní zranitelnost, která je objevena a opravena v jakémkoli balíčku, je rychle k dispozici k instalaci pomocí `omarchy-update`. Tímto způsobem vždy používáte nejnovější, nejbezpečnější verze všeho.
+4. *Omarchy udržuje vlastní balíčky a zrcadlo*: Omarchy ve výchozím nastavení spoléhá pouze na balíčky z vlastních repozitářů Arch core/extra/multilib (na počítačích ARM z repozitářů Arch Linux ARM) a z vlastního Omarchy Package Repository. Software můžete instalovat přímo z AUR, ale základní instalace to nedělá — pouze několik volitelných instalací, jako jsou prohlížeče třetích stran, čerpá z AUR.
+5. *Cloudflare nás chrání před DDoS*: Distribuční infrastruktura Omarchy — ISO, balíčky Omarchy, zrcadlo Arch — je chráněna za impozantním štítem Cloudflare proti DDoS a hostována na jejich CDN. To zajišťuje vynikající dostupnost.
 
 ## Změna vašich hesel
 
-Na zašifrované instalaci máte dvě hesla: jedno, které odemyká disk při startu, a druhé, kterým se přihlašujete a používáte `sudo`. Prvotní nastavení je nastaví na stejnou hodnotu. _Update > Password_ v nabídce Omarchy změní obě najednou, takže zůstanou stejná: zeptá se na aktuální heslo disku, poté na nové, změní heslo disku a poté nastaví vaše přihlašovací heslo tak, aby odpovídalo. Bez šifrování disku změní pouze vaše přihlašovací heslo. Pokud je změna přerušena, spusťte _Update > Password_ znovu: zeptá se na heslo, které nyní odemyká disk, dokončí změnu a nastaví na něj vaše přihlašovací heslo. Chcete-li změnit heslo jiného zašifrovaného disku, spusťte v terminálu `omarchy-drive-password`.
+Na zašifrované instalaci máte dvě hesla: jedno, které odemyká disk při startu, a jedno, kterým se přihlašujete a používáte `sudo`. Nastavení je nastaví jako stejná. _Update > Password_ v nabídce Omarchy změní obě najednou, takže zůstanou stejná: zeptá se na aktuální heslo disku, poté na nové, změní heslo disku a poté nastaví vaše přihlašovací heslo tak, aby odpovídalo. Bez šifrování disku změní pouze vaše přihlašovací heslo. Pokud je změna přerušena, spusťte _Update > Password_ znovu: zeptá se na heslo, které nyní odemyká disk, dokončí změnu a nastaví k němu vaše přihlašovací heslo. Chcete-li změnit heslo jiného zašifrovaného disku, spusťte v terminálu `omarchy-drive-password`.
 
 ## Předání počítače, který jste již používali
 
-Pokud předáváte svůj počítač někomu jinému, nemusíte ho přeinstalovávat. Spusťte _Remove > Factory Reset_ v nabídce Omarchy, zadejte `reset` pro potvrzení, v případě výzvy zadejte heslo šifrování disku a restartujte. Tím se smaže každý uživatelský účet a vše v `/home`, zahodí všechny balíčky a systémové změny, které jste od instalace provedli, a vymaže identitu počítače — síťová připojení, klíče hostitele a vše. Co se vrátí, je průvodce nastavením z prvního spuštění, připravený pro nového vlastníka, aby zadal své vlastní jméno a heslo, které také odemkne disk, pokud je zašifrovaný.
+Pokud předáváte svůj počítač někomu jinému, nemusíte ho přeinstalovávat. Spusťte _Remove > Factory Reset_ v nabídce Omarchy, pro potvrzení napište `reset`, na požádání zadejte heslo pro šifrování disku a restartujte. Tím se vymažou všechny uživatelské účty a vše v `/home`, zahodí všechny balíčky a systémové změny, které jste od instalace provedli, a vymaže identita počítače — síťová připojení, klíče hostitele, úplně vše. Co se znovu spustí, je průvodce nastavením z prvního startu, připravený pro nového majitele, aby zadal své vlastní jméno a heslo, které také odemkne disk, pokud je zašifrovaný.
 
-Funguje to obnovením základního snímku, který instalátor pořídí, takže je k dispozici pouze na počítačích nainstalovaných z ISO Omarchy. A na disku nainstalovaném bez šifrování, jak umožňovaly starší instalátory, je resetování odstraněním spíše než bezpečným vymazáním, takže pokud byla data citlivá, proveďte místo toho čerstvou instalaci.
+Funguje to obnovením základního snímku, který instalátor pořídí, takže je to k dispozici pouze na počítačích nainstalovaných z ISO Omarchy. A na disku nainstalovaném bez šifrování, jak to starší instalátory umožňovaly, je reset vymazáním, nikoli bezpečným smazáním, takže pokud byla data citlivá, proveďte místo toho čistou instalaci. Pokud jste zapnuli Secure Boot, před resetem ho [vypněte](#turn-off-secure-boot). Počítač, který byl kvůli Secure Boot přesunut na systemd-boot, se vrátí ke svému původnímu zavaděči, takže jeho další majitel nastaví Secure Boot od začátku.
 
-## Sudo bez hesla
+## sudo bez hesla
 
-Někdy chcete, aby `sudo` přestalo žádat, nejčastěji když za vás AI agent vykonává dlouhý úsek systémové práce. _Setup > Security > Passwordless Sudo_ se zeptá, na jak dlouho povolit přístup: **15 minut**, **1 hodina**, **1 den** nebo **Trvale**. Zatímco je přístup aktivní, vedle ostatních indikátorů panelu nabídek se objeví červená varovná ikona. Kliknutím na ni nebo opětovným spuštěním příkazu přístup vypnete. Můžete také zadat vlastní počet minut (od 1 do 1440) pomocí `omarchy-sudo-passwordless 30` nebo použít `omarchy-sudo-passwordless permanent`.
+Někdy chcete, aby `sudo` přestalo žádat o heslo, nejčastěji když za vás agent AI provádí dlouhou řadu systémové práce. _Setup > Security > Passwordless Sudo_ se zeptá, jak dlouho má být přístup povolen: **15 minut**, **1 Hour**, **1 Day** nebo **Permanently**. Zatímco je přístup aktivní, objeví se vedle ostatních indikátorů v panelu nabídek červená varovná ikona. Kliknutím na ni nebo opětovným spuštěním příkazu přístup vypnete. Můžete také předat vlastní počet minut (od 1 do 1440) pomocí `omarchy-sudo-passwordless 30` nebo použít `omarchy-sudo-passwordless permanent`.
 
-Časovaný přístup automaticky vyprší, včetně okamžitě po obnovení z pozastavení, které překročilo lhůtu. Restartování počítače ho ukončí předčasně. Trvalý přístup přežije restarty a zůstává povolený, dokud ho nevypnete.
+Časovaný přístup automaticky vyprší, včetně ihned po obnovení z režimu spánku, který překročil lhůtu. Restartování počítače ho ukončí předčasně. Trvalý přístup přežije restarty a zůstává povolený, dokud ho nezakážete.
 
-Aktualizace nebo odstranění balíčku nastavení Omarchy ukončí jakékoli dočasné oprávnění dříve, než se změní jeho podpora vypršení. Pokud příkaz hlásí chybu autorizace nebo čištění, vyřešte ji před pokusem o povolení dalšího oprávnění; chyba neznamená, že přístup bez hesla není aktivní.
+Aktualizace nebo odebrání balíčku nastavení Omarchy ukončí jakékoli dočasné povolení předtím, než se změní jeho podpora vypršení. Pokud příkaz ohlásí chybu autorizace nebo čištění, vyřešte ji před pokusem o povolení dalšího povolení; chyba neznamená, že přístup bez hesla není aktivní.
 
-Mějte v této věci jasno: zatímco je zapnutý, cokoli běžící pod vaším uživatelem může dělat cokoli jako root bez dotazu. To je celý smysl a je to také celé riziko.
+Mějte v tom jasno: zatímco je to zapnuté, cokoli běžící pod vaším uživatelem může dělat cokoli jako root, aniž by bylo požádáno. To je celý smysl a je to také celé riziko.
 
 ## Přihlášení bez hesla
 
-Některé počítače musí startovat, aniž by tam někdo zadával heslo disku: vzdálený počítač, domácí server nebo počítač, který jste předali agentovi. _Setup > Security > Passwordless Login_ vloží klíč, který odemyká disk, do bootovacího obrazu, takže počítač nabootuje přímo na vaši plochu, pro **Příští spuštění**, **Příští 3 spuštění** nebo **Vždy**. Probouzení ze spánku také přestane žádat o vaše heslo. Spusťte to znovu pro vypnutí, čímž se klíč z disku odstraní.
+Některé počítače musí startovat, aniž by tam někdo byl, kdo by zadal heslo disku: vzdálený počítač, domácí server nebo počítač, který jste předali agentovi. _Setup > Security > Passwordless Login_ vloží do spouštěcího obrazu klíč, který odemkne disk, takže se počítač spustí přímo na vaši plochu, pro **příští start**, **příští 3 starty** nebo **vždy**. Probouzení ze spánku také přestane žádat o vaše heslo. Spusťte to znovu, abyste to vypnuli, čímž se klíč z disku odebere.
 
-Zatímco je zapnuté, šifrování již počítač nechrání před někým, kdo si ho vezme: klíč cestuje s ním. Zapínejte ho jen na tak dlouho, jak potřebujete.
+Zatímco je to zapnuté, šifrování již počítač nechrání před někým, kdo si ho vezme: klíč cestuje s ním. Zapínejte to pouze na dobu, po kterou to potřebujete.
 
 ## Secure Boot
 
-Omarchy nabízí volitelný UEFI Secure Boot na x86_64 s bootloadery a jádry podepsanými Omarchy. Na svém počítači negenerujete, neukládáte ani nerotujete podpisové klíče jádra: Omarchy podepisuje bootloader a jádro centrálně a `omarchy-boot-secure` zapíše veřejný Root CA Omarchy vedle klíčů Microsoftu.
+Secure Boot zajišťuje, že váš počítač před spuštěním zkontroluje, že zavaděč a jádro jsou podepsané. Některé hry to potřebují, například [Fortnite](26-gaming.md#fortnite). Funguje na většině počítačů Intel a AMD. Není k dispozici na počítačích ARM (notebooky RTX Spark, DGX Spark, notebooky Snapdragon, Raspberry Pi), počítačích Mac, Steam Deck ani HP ZBook Ultra G3a 16. ZBook potřebuje řešení problému se spánkem, které koliduje se Secure Boot.
 
-Před povolením Secure Boot potvrďte, že váš počítač splňuje tyto požadavky:
+### Než začnete
 
-- **Firmware UEFI x86_64** s **TPM 2.0** a **hardwarovým IOMMU** (Intel VT-d nebo AMD-Vi) povoleným v nastavení UEFI. BIOS/legacy boot, Macy s Intelem a T2, Steam Deck, HP ZBook Ultra G3a 16 a ARM (`aarch64`) dnes nejsou podporovány.
-- **`systemd-boot` aktivní:** zkontrolujte pomocí `omarchy-boot-backend`. Pokud váš počítač používá Limine, nejprve přepněte pomocí _Update > Secure Bootloader_ (`omarchy-update-secure-bootloader`), což vyžaduje dva úspěšné starty k dokončení, a potvrďte `Switch: active` pomocí `omarchy-boot-switch status`. Přepnutí odstraní snímky Limine a může vyřadit položky jiných OS z bootovací nabídky.
-- **Žádné aktivní moduly DKMS:** pod uzamčením jádra nelze načíst místně sestavené nepodepsané moduly DKMS. Odstraňte všechny balíčky `*-dkms` a zbylé stromy pod `/var/lib/dkms` nebo přepněte na předpřipravené ovladačové balíčky Omarchy (`linux-omarchy-nvidia-open`, `linux-omarchy-nvidia-580xx`, `linux-omarchy-ipu7`, `linux-omarchy-v4l2loopback`, `linux-omarchy-openrazer`).
-- **UEFI Setup Mode (nebo existující klíče `sbctl`):** váš firmware vám musí umožnit vymazat klíče Secure Boot do Setup Mode, aby `omarchy-boot-secure` mohl zapsat Root CA Omarchy. Notebooky, jejichž firmware skrývá správu klíčů Secure Boot (například mnoho modelů Razer Blade), nemohou zapsat vlastní CA, dokud Omarchy nedodá shim podepsaný Microsoftem.
-- **Kompromis s hibernací:** uzamčení jádra blokuje obnovení neověřených obrazů hibernace, takže hibernace není dostupná, zatímco je povolený Secure Boot.
+- Pokud také používáte Windows s BitLocker, [pozastavte BitLocker](#windows-and-bitlocker) před změnou čehokoli v nastavení UEFI.
+- Spusťte `omarchy update` a restartujte, pokud vás o to požádá.
+- V nastavení UEFI zapněte **TPM 2.0** (často nazývané Intel PTT nebo AMD fTPM) a **IOMMU** (Intel VT-d nebo AMD-Vi).
+- Vaše nastavení UEFI vám musí umožnit vymazat klíče Secure Boot. Některé notebooky, jako mnoho Razer Blades, to neumožňují a Secure Boot zatím nemohou používat.
+- Nejjednodušší způsob je _Setup > Security > Secure Boot_ v nabídce Omarchy (`Super + Space`), které vás provede vším níže a po každém restartu se znovu otevře. Pokud tam tato položka nabídky není, Secure Boot není na této instalaci k dispozici.
+- Nejprve spusťte `omarchy-boot-backend`. Pokud říká `limine`, musíte použít nabídku, protože nejprve přesune váš počítač na systemd-boot, zavaděč, který Secure Boot potřebuje. To vyžaduje dva restarty a nelze to vrátit zpět. Přesun smaže vaše starší snímky a Windows může zmizet ze spouštěcí nabídky, takže se před začátkem ujistěte, že vlastní spouštěcí nabídka vašeho počítače dokáže spustit Windows.
+- Hibernace nefunguje, když je Secure Boot zapnutý, a některé starší snímky nelze obnovit.
 
-### Povolení Secure Boot
+### Zapnutí Secure Boot
 
-1. Spusťte `omarchy update` a restartujte, pokud bylo nainstalováno nové jádro.
-
-2. Nainstalujte nástroj pro nastavení a zkontrolujte svůj počítač předtím, než sáhnete na nastavení UEFI:
-
-   ```bash
-   omarchy-pkg-add omarchy-boot-secure
-   sudo omarchy-boot-secure --check
-   ```
-
-3. Pokud dual-bootujete Windows s **BitLocker**, pozastavte BitLocker v povýšeném Windows PowerShell **před** změnou jakýchkoli klíčů nebo nastavení Secure Boot (včetně aktualizací klíčů User Mode) a mějte po ruce svůj 48místný obnovovací klíč BitLocker:
-
-   ```powershell
-   Suspend-BitLocker -MountPoint C: -RebootCount 0
-   ```
-
-4. **Vstupte do UEFI Setup Mode (jednorázový krok v BIOSu).** Přeskočte tento krok, pokud již spravujete klíče pomocí `sbctl` v User Mode nebo pokud již je zapsán Root CA Omarchy. Zálohujte všechny vlastní klíče, které si chcete ponechat, restartujte do nastavení UEFI pomocí `systemctl reboot --firmware-setup` a vymažte **všechny** klíče Secure Boot (nevybírejte _Restore Factory Keys_, u Dellu _Reset All Keys_ ani _Reset BIOS Defaults_):
-
-   | Firmware / Výrobce | Kde vstoupit do Setup Mode |
-   |---|---|
-   | **Framework (InsydeH2O)** | _Security > Secure Boot > Erase all Secure Boot Settings_ (ponechte _Enforce Secure Boot_ povolený). |
-   | **Dell** | _Boot Configuration > Secure Boot > Expert Key Management > Enable Custom Mode > Delete All Keys_. Ponechte _Custom Mode_ povolený a vyhněte se _Reset All Keys_. U desktopů Dell XPS s diskrétními GPU (například XPS 8950/8960) přepněte monitor na výstup integrovaného displeje, pokud POST po smazání klíčů zůstane prázdný. |
-   | **ThinkPad / Lenovo** | Použijte možnost specifickou pro model pod _Security > Secure Boot_, která vymaže **všechny** klíče Secure Boot. Vymazání pouze `PK` může ponechat `KEK` a `db` neměnné. |
-   | **AMI Aptio (ASUS, MSI, Gigabyte, desktopy)** | _Security_ nebo _Boot > Secure Boot > Secure Boot Mode: Custom > Key Management > Clear Secure Boot Keys_ (nebo _Delete all Secure Boot variables_). |
-
-5. Nabootujte zpět do Omarchy a povolte Secure Boot:
+1. Zkontrolujte, zda je váš počítač připraven.
 
    ```bash
-   sudo omarchy-boot-secure enable
+   sudo omarchy boot secure --check
    ```
 
-6. Restartujte. Mnoho desek po zápisu automaticky zapne Secure Boot; pokud vaše ho nechá vypnutý, otevřete nastavení UEFI a nastavte **Secure Boot** na **Enabled**. Po nabootování zpět do Omarchy ověřte, že projde všech 14 kontrol:
+   Pokud nic nevypíše, jste připraveni. Pokud ohlásí problém, opravte ho (viz [Řešení problémů](#troubleshooting)) a spusťte kontrolu znovu.
+
+2. Pokud jste již nastavili Omarchy Secure Boot a ponechali si jeho klíče, nebo spravujete své klíče pomocí `sbctl`, přeskočte ke kroku 3. Pokud spoléháte na jiné vlastní klíče Secure Boot, zde se zastavte a poraďte se s tím, kdo tyto klíče spravuje. Jejich vymazání může zabránit spuštění jiného operačního systému. Jinak restartujte do nastavení UEFI pomocí `systemctl reboot --firmware-setup`, vymažte všechny klíče Secure Boot, jak je uvedeno v tabulce níže, poté uložte a ukončete.
+
+3. Zpět v Omarchy zapněte Secure Boot a restartujte:
 
    ```bash
-   sudo omarchy-boot-secure status
+   sudo omarchy boot secure enable
    ```
 
-7. Pokud dual-bootujete Windows, nabootujte Windows přes bootovací nabídku firmware, abyste potvrdili, že se čistě spustí. Pokud byl BitLocker pozastaven v kroku 3, ověřte, že `Confirm-SecureBootUEFI` vrací `True` v povýšeném PowerShell, a obnovte BitLocker, aby se znovu zapečetil vůči aktualizované databázi Secure Boot:
+4. Většina počítačů po tomto kroku Secure Boot sama zapne. Pokud váš ne, zapněte ho v nastavení UEFI. Na deskách ASUS také nastavte **OS Type** na **Windows UEFI Mode**.
 
-   ```powershell
-   Resume-BitLocker -MountPoint C:
-   ```
-
-Nikdy nespouštějte `sbctl sign` na jádro Omarchy ani `systemd-boot` — obojí přichází předpodepsané Omarchy a `omarchy-boot-secure` odmítá místně přepodepsané kopie.
-
-### Zakázání Secure Boot
-
-1. Pokud dual-bootujete Windows s BitLocker, pozastavte BitLocker (`Suspend-BitLocker -MountPoint C: -RebootCount 0`) před změnou nastavení UEFI Secure Boot nebo obnovením továrních klíčů.
-2. Restartujte do nastavení firmware UEFI a nastavte **Secure Boot** na **Disabled**.
-3. Nabootujte zpět do Omarchy a spusťte:
+5. Zkontrolujte, že to funguje. Každý řádek by měl říkat `PASS`:
 
    ```bash
-   sudo omarchy-boot-secure disable
+   sudo omarchy boot secure status
    ```
 
-`omarchy-boot-secure disable` odmítne, zatímco firmware stále hlásí Secure Boot povolený, takže nemůžete omylem nechat svůj počítač nenabootovatelný. Jakmile je zakázán, můžete volitelně obnovit tovární klíče v BIOSu a poté nabootovat Windows pro obnovení BitLocker.
+6. Pokud jste pozastavili BitLocker, spusťte Windows a [znovu ho zapněte](#windows-and-bitlocker).
+
+### Vymazání klíčů Secure Boot
+
+Vyberte možnost, která vymaže **všechny** klíče. Nevybírejte **Restore Factory Keys**, **Reset All Keys** ani **Reset BIOS Defaults**. Názvy nabídek se mezi modely liší, takže pokud to nemůžete najít, podívejte se do příručky k vašemu počítači.
+
+| Značka | Kde to najít |
+|---|---|
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: povolte **Custom Mode**, poté **Delete All Keys**. Nechte Custom Mode zapnutý. Pokud poté obrazovka zůstává při startu černá na stolním počítači s grafickou kartou, zapojte monitor místo toho do základní desky. |
+| **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**. U některých modelů **Reset to Setup Mode** je všechny nevymaže. |
+| **ASUS** | _Boot > Secure Boot_: nastavte **Secure Boot Mode** na **Custom**, poté _Key Management > Clear Secure Boot Keys_. |
+| **MSI** | _Settings > Security > Secure Boot_: nastavte **Secure Boot Mode** na **Custom**, vypněte **Provision Factory Default Keys**, poté _Key Management > Delete All Secure Boot Variables_. |
+| **Gigabyte / AORUS** | _Boot > Secure Boot_: nastavte **Secure Boot Mode** na **Custom**, poté _Key Management > Reset to Setup Mode_. Odpovězte ne, pokud nabídne **Reset without saving**. |
+| **ASRock** | _Security > Secure Boot_: nastavte **Secure Boot Mode** na **Custom**, poté _Key Management > Clear Secure Boot Keys_. |
+| **HP / OMEN** | _Security > Secure Boot Configuration_: **Clear All Secure Boot Keys**, poté při restartu potvrďte. |
+| **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. Nechte **Enforce Secure Boot** zapnutý. |
+
+### Windows a BitLocker
+
+Pokud také používáte Windows s BitLocker, uložte svůj 48místný obnovovací klíč někam jinam než na tento počítač. Před změnou jakéhokoli nastavení UEFI otevřete ve Windows terminál jako správce a spusťte:
+
+```powershell
+manage-bde -protectors -disable C: -RebootCount 0
+```
+
+Když jste připraveni BitLocker znovu zapnout, spusťte Windows z vlastní spouštěcí nabídky vašeho počítače a spusťte toto v terminálu správce.
+
+```powershell
+manage-bde -protectors -enable C:
+```
+
+### Vypnutí Secure Boot
+
+1. Pokud používáte Windows s BitLocker, [nejprve ho pozastavte](#windows-and-bitlocker).
+2. Restartujte do nastavení UEFI pomocí `systemctl reboot --firmware-setup` a nastavte **Secure Boot** na **Disabled**.
+3. Zpět v Omarchy spusťte:
+
+   ```bash
+   sudo omarchy boot secure disable
+   ```
+
+4. Pokud jste pozastavili BitLocker, spusťte Windows a [znovu ho zapněte](#windows-and-bitlocker).
 
 ### Řešení problémů
 
-- **`Active DKMS modules (...) cannot load under lockdown=integrity`:** Odstraňte uvedený balíček `*-dkms` a zbylý adresář pod `/var/lib/dkms` nebo přepněte na předpřipravený podepsaný balíček, například `linux-omarchy-nvidia-open` nebo `linux-omarchy-nvidia-580xx`, poté znovu spusťte `sudo omarchy-boot-secure --check`.
-- **`File is immutable: .../KEK-...` nebo `db-...`:** Bylo vymazáno pouze `PK`. Použijte možnost firmware, která vymaže **všechny** klíče Secure Boot, restartujte a zkuste znovu `sudo omarchy-boot-secure enable`.
-- **`Stored kernel image has an extra signature` nebo `Signed systemd-boot loader has an extra signature`:** Zrušte sledování uvedené cesty pomocí `sudo sbctl remove-file <path>`, přeinstalujte `linux-omarchy` nebo `systemd-boot-omarchy-signed`, spusťte `sudo omarchy-boot-rebuild` a zkuste znovu.
-- **`Omarchy Secure Boot is enabled` během továrního resetu nebo obnovení starého snímku:** Vypněte Secure Boot ve firmware a nejprve spusťte `sudo omarchy-boot-secure disable`.
+| Problém | Oprava |
+|---|---|
+| Kontrola zmiňuje moduly DKMS | Secure Boot nemůže načíst ovladače, které si váš počítač sám sestavil. Odeberte balíček `-dkms`, který uvádí, a jeho zbylou složku v `/var/lib/dkms`, nebo ho nahraďte podepsanou verzí Omarchy, jako je `linux-omarchy-nvidia-open` pro `nvidia-open-dkms`. Pro ovladače Xbox spusťte `omarchy install gaming xbox-controllers`. Podepsané ovladače potřebují, aby `linux-omarchy` bylo vaším jediným jádrem a nebylo pozastaveno před aktualizacemi. |
+| Chybí TPM 2.0 | Zapněte **TPM 2.0** (Intel PTT nebo AMD fTPM) v nastavení UEFI. Pokud je k dispozici nastavení banky PCR, zvolte **SHA-256**. |
+| IOMMU není k dispozici | Zapněte **Intel VT-d** nebo **AMD-Vi** v nastavení UEFI. |
+| `iommu.passthrough=0 missing or overridden` | Spusťte `sudo omarchy-boot-rebuild` a restartujte. |
+| Chyba `immutable` klíče během registrace | Váš firmware mohl vymazat pouze jeden klíč. Pokud nastavujete s novými klíči, použijte možnost, která vymaže **všechny** klíče Secure Boot. |
+| `SecureBoot=0` po restartu | Zapněte **Secure Boot** v nastavení UEFI. Na deskách ASUS také nastavte **OS Type** na **Windows UEFI Mode**. |
+| Chyba `extra signature` | Jiný nástroj, jako `sbctl sign`, znovu podepsal spouštěcí soubory Omarchy. Spusťte `sudo omarchy boot secure status` a použijte `sudo sbctl remove-file <path>` pro každou cestu uvedenou na řádku `sbctl tracking`. Pokud chyba uvádí jádro, přeinstalujte ho pomocí `sudo pacman -S linux-omarchy`. Pokud uvádí zavaděč, spusťte `sudo pacman -S systemd-boot-omarchy-signed`. Poté spusťte `sudo omarchy-boot-rebuild`. Nepoužívejte `sbctl sign` na soubory Omarchy. |
+| Obnovení továrního nastavení nebo obnova snímku odmítá spuštění | Nejprve [vypněte Secure Boot](#turn-off-secure-boot). |
 
 ## Podpisové klíče
 
-Veřejný klíč pro všechny podpisy ISO a balíček repozitáře Omarchy je `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([ověřte na openpgp.org](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). Balíček `omarchy/omarchy-keyring` ho také obsahuje a bude použit k bezproblémovému zavedení všech potenciálních aktualizací.
+Veřejný klíč pro všechny podpisy ISO a balíček repozitáře Omarchy je `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([ověřit na openpgp.org](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). Balíček `omarchy/omarchy-keyring` ho také obsahuje a bude použit k bezproblémovému zavedení případných aktualizací.
 
-Podpis pro jakékoli vydání ISO najdete přidáním `.sig` k jeho URL, například `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` nebo `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`.
+Podpis pro jakékoli vydání ISO najdete přidáním `.sig` k jeho URL, jako `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig`, `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig` nebo `https://iso.omarchy.org/omarchy-x.x.x-snapdragon.iso.sig`. ISO čínské edice začínají místo toho `omarchy-cn`, jako `https://iso.omarchy.cn/omarchy-cn-x.x.x-x86.iso.sig`.

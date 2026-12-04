@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Turvaline alglaadur",
-    "description": "Mine üle systemd-bootile Secure Booti jaoks"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1509,5 +1505,8 @@
   "system.tiny": {
     "label": "Tiny taaskäivitus",
     "description": "Ainult Hyprland, vähese mälu korral või pääsetee tagasi. Unerežiimis midagi ei lukustu. Kehtib kuni omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Turvaline käivitus"
   }
 }
