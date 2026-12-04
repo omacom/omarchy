@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized](../themes/solarized/preview.png)
+_Solarized_
+
 ### Rakenduste ikoonid
 
 Rakenduste käivitaja ja doki ikoonid on joonistatud sinu teema värvides, seega muutuvad need koos teemaga. Need pärinevad ikoonikomplektist, mille valid teemast eraldi jaotise _Välimus > Ikoonid_ alt iga komplekti eelvaadete järgi, samamoodi nagu valid teemat:

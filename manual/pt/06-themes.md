@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized](../themes/solarized/preview.png)
+_Solarized_
+
 ### Ícones das aplicações
 
 Os ícones no lançador de aplicações e na dock são desenhados nas cores do teu tema, por isso mudam juntamente com ele. Vêm de um conjunto de ícones, que escolhes separadamente do tema em _Aparência > Ícones_, a partir de pré-visualizações de cada conjunto, da mesma forma que escolhes um tema:

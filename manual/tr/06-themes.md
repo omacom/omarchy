@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized](../themes/solarized/preview.png)
+_Solarized_
+
 ### Uygulama simgeleri
 
 Uygulama başlatıcısındaki ve dock'taki simgeler temanızın renkleriyle çizilir, yani temayla birlikte değişir. Bunlar, temadan ayrı olarak _Görünüm > Simgeler_ altında, bir temayı seçtiğiniz gibi her setin önizlemeleri arasından seçtiğiniz bir simge setinden gelir:

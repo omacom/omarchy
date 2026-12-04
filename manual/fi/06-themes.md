@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized](../themes/solarized/preview.png)
+_Solarized_
+
 ### Sovelluskuvakkeet
 
 Sovelluskäynnistimen ja telakan kuvakkeet piirretään teemasi väreillä, joten ne muuttuvat sen mukana. Ne tulevat kuvakejoukosta, jonka valitset erillään teemasta kohdasta _Ulkoasu > Kuvakkeet_, kunkin joukon esikatseluista, samalla tavalla kuin valitset teeman:

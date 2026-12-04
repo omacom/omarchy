@@ -77,6 +77,9 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
+ ![solarized](../themes/solarized/preview.png)
+_Solarized_
+
 ### Tákn forrita
 
 Táknin í forritaræsinum og bryggjunni eru dregin í litum þemans þíns, svo þau breytast með því. Þau koma úr táknasetti, sem þú velur aðskilið frá þemanu undir _Útlit > Tákn_, úr forskoðunum á hverju setti, á sama hátt og þú velur þema:
