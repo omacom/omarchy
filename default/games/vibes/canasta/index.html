@@ -1,0 +1,2862 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canasta</title>
+<meta name="description" content="Classic partnership Canasta with a scoring Coach, AI partners and opponents, animated table, and full hand scorecards">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 12px 18px auto 18px; display: flex; justify-content: space-between; gap: 24px; font-size: 18px; pointer-events: none; z-index: 20; }
+  #hud b { color: var(--accent); font-weight: 700; }
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 60%, transparent); z-index: 50; }
+  .screen.show { display: grid; }
+  .screen > div { padding: 28px 44px; border-radius: 14px; background: color-mix(in srgb, var(--background) 94%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 18%, transparent); max-width: min(900px, 92vw); }
+  .screen button, .screen [data-click] { pointer-events: auto; }
+  .screen h1 { margin: 0 0 16px; font-size: 60px; letter-spacing: 4px; color: var(--accent); }
+  .screen p { margin: 8px 0; font-size: 17px; }
+  #scorecard h1 { margin-bottom: 6px; font-size: 34px; letter-spacing: 2px; }
+  #scorecard-subtitle { margin: 0 0 8px; }
+  #scorecard-table { min-width: 460px; margin: 10px auto 0; border-collapse: collapse; font-size: 14px; }
+  #scorecard-table th, #scorecard-table td { padding: 4px 10px; text-align: right; white-space: nowrap; }
+  #scorecard-table th:first-child, #scorecard-table td:first-child { text-align: left; }
+  #scorecard-table thead th { color: var(--accent); font-weight: 600; }
+  #scorecard-table tbody tr + tr td { border-top: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent); }
+  #scorecard-table tr.total-row td { border-top: 1px solid color-mix(in srgb, var(--foreground) 30%, transparent); font-weight: 700; color: var(--foreground); }
+  #scorecard-table td.neg { color: var(--red); }
+  #scorecard-close { margin-top: 18px; }
+  .key { color: var(--accent); }
+  .dim { color: color-mix(in srgb, var(--foreground) 60%, var(--background)); }
+  #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 16px; text-align: left; }
+  #help td:first-child { white-space: nowrap; }
+  #help > div { max-height: calc(100vh - 24px); overflow-y: auto; pointer-events: auto; box-sizing: border-box; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--accent) 55%, var(--background)) transparent; }
+  #help > div::-webkit-scrollbar { width: 8px; }
+  #help > div::-webkit-scrollbar-track { background: transparent; }
+  #help > div::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 55%, var(--background)); border-radius: 999px; }
+  #help h2 { margin: 18px 0 0; font-size: 20px; letter-spacing: 2px; color: var(--accent); }
+  #help table.values { border-collapse: collapse; border-spacing: 0; min-width: 300px; margin: 8px auto 4px; font-size: 15px; }
+  #help table.values th, #help table.values td { padding: 4px 14px; }
+  #help table.values th:last-child, #help table.values td:last-child { text-align: right; white-space: nowrap; }
+  #help table.values thead th { color: var(--accent); font-weight: 600; border-bottom: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent); }
+  #help table.values tbody tr + tr td { border-top: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent); }
+  #help .values-note { max-width: 620px; margin: 4px auto 0; font-size: 14px; }
+
+  #table-ui { position: fixed; inset: 48px 12px 12px; display: grid; grid-template-columns: 1fr 1.5fr 1fr; grid-template-rows: 86px 1fr 176px; gap: 8px; pointer-events: none; z-index: 10; }
+  .seat { border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--background) 86%, transparent); box-shadow: 0 4px 18px color-mix(in srgb, var(--background) 45%, transparent); padding: 6px 10px; font-size: 13px; pointer-events: none; }
+  .seat .name { display: block; margin-bottom: 4px; color: color-mix(in srgb, var(--accent) 72%, var(--foreground)); }
+  .seat.top { grid-column: 2; grid-row: 1; width: 300px; justify-self: center; }
+  .seat.left { grid-column: 1; grid-row: 2; width: 92px; justify-self: start; }
+  .seat.right { grid-column: 3; grid-row: 2; width: 92px; justify-self: end; }
+  #scoreboard { grid-column: 1; grid-row: 1; width: 258px; box-sizing: border-box; padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--background) 88%, transparent); box-shadow: 0 4px 18px color-mix(in srgb, var(--background) 45%, transparent); pointer-events: none; }
+  #scoreboard table { width: 100%; border-collapse: collapse; font-size: 11px; line-height: 1.45; }
+  #scoreboard th { color: color-mix(in srgb, var(--accent) 72%, var(--foreground)); font-weight: 600; text-align: right; padding: 1px 2px; white-space: nowrap; }
+  #scoreboard th:first-child, #scoreboard td:first-child { text-align: left; }
+  #scoreboard td { color: color-mix(in srgb, var(--foreground) 78%, var(--background)); text-align: right; padding: 1px 2px; }
+  #scoreboard td:first-child { color: color-mix(in srgb, var(--foreground) 62%, var(--background)); }
+  #scoreboard tbody tr + tr td { border-top: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent); }
+  #partner-cards { display: flex; justify-content: center; align-items: center; min-height: 43px; }
+  #partner-cards .card { margin-left: -10px; }
+  #partner-cards .card:first-child { margin-left: 0; }
+  .seat.left, .seat.right { display: flex; flex-direction: column; justify-content: center; align-items: center; }
+  #left-cards, #right-cards { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+  #center { grid-column: 2; grid-row: 2; position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 0; }
+  #status { align-self: center; margin-top: auto; max-width: 100%; box-sizing: border-box; padding: 4px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); background: color-mix(in srgb, var(--background) 92%, transparent); text-align: center; font-size: 13px; line-height: 1.35; min-height: 20px; color: color-mix(in srgb, var(--foreground) 82%, var(--accent)); }
+  #melds { flex: 0 0 auto; width: 100%; max-height: 146px; margin-top: 6px; overflow-y: auto; overflow-x: hidden; display: flex; flex-wrap: nowrap; gap: 6px 10px; align-content: flex-start; justify-content: center; padding: 0; border: none; border-radius: 0; background: none; }
+  .team-melds { flex: 1 1 0; min-width: 0; max-width: 49%; display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 4px 8px; padding: 5px 8px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); background: color-mix(in srgb, var(--background) 88%, transparent); }
+  .team-label { flex: 0 0 100%; font-size: 11px; color: color-mix(in srgb, var(--foreground) 74%, var(--background)); }
+  .meld-row { display: flex; flex: 0 0 auto; gap: 1px; align-items: center; pointer-events: auto; border-radius: 6px; padding: 1px 2px; }
+  .meld-row.canasta { outline: 1px solid var(--yellow); border-radius: 6px; padding: 2px 4px; }
+  .meld-row.target { outline: 2px solid var(--accent); outline-offset: 2px; cursor: pointer; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .meld-glyph { display: inline-block; font-size: 19px; font-weight: 700; line-height: 1; letter-spacing: .5px; }
+  .meld-glyph.red { color: var(--red); }
+  .meld-glyph.black { color: var(--foreground); }
+  .meld-glyph.joker { color: var(--accent); font-size: 17px; }
+  .meld-glyph.ten { letter-spacing: 1.5px; margin-right: 4px; }
+  .meld-mult { display: inline-block; margin-right: 2px; font-size: 13px; font-weight: 700; color: var(--accent); }
+  .red-row { flex: 0 0 100%; display: flex; align-items: center; gap: 2px; padding: 1px 2px; }
+  .red-label { margin-right: 2px; font-size: 10px; color: color-mix(in srgb, var(--foreground) 60%, var(--background)); }
+  #stock-pile { position: absolute; left: 50%; top: 57%; transform: translate(-50%, -50%); display: flex; justify-content: center; align-items: center; gap: 26px; min-height: 128px; }
+  .pile-button { all: unset; pointer-events: auto; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 7px; }
+  .pile-button:disabled { cursor: default; opacity: 0.55; }
+  .pile-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .pile-button:hover:not(:disabled) .card { transform: translateY(-2px); }
+  .discard-stack { position: relative; width: 88px; height: 128px; display: flex; align-items: center; justify-content: center; }
+  .discard-top { position: relative; z-index: 2; }
+  .discard-frozen { position: absolute; left: 50%; top: 50%; z-index: 1; transform: translate(calc(-50% + 40px), -50%) rotate(-90deg); pointer-events: none; }
+  .discard-frozen .card { transform: none; pointer-events: none; cursor: default; }
+  #btn-take-pile:hover:not(:disabled) .discard-frozen .card { transform: none; }
+  .discard-frozen-count { position: absolute; right: -16px; bottom: 0; z-index: 3; padding: 1px 5px; border-radius: 999px; font-size: 10px; font-weight: 700; color: var(--accent); background: color-mix(in srgb, var(--background) 88%, var(--accent)); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+  #play-area { position: absolute; left: 50%; top: 50%; z-index: 6; display: flex; align-items: center; justify-content: center; gap: 2px; pointer-events: none; opacity: 0; }
+  #play-area.show { opacity: 1; animation: meld-in .45s ease-out both; }
+  #play-area .card { pointer-events: none; margin-left: -18px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+  #play-area .card:first-child { margin-left: 0; }
+  #play-area.from-left { --sx: -240px; --sy: 10px; }
+  #play-area.from-top { --sx: 0px; --sy: -200px; }
+  #play-area.from-right { --sx: 240px; --sy: 10px; }
+  @keyframes meld-in {
+    from { opacity: 0; transform: translate(calc(-50% + var(--sx, 0px)), calc(-50% + var(--sy, 0px))) scale(.8); }
+    to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  }
+
+  #hand-zone { grid-column: 1 / 3; grid-row: 3; border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--background) 96%, transparent); box-shadow: 0 6px 24px color-mix(in srgb, var(--background) 35%, transparent); padding: 6px; display: flex; flex-direction: column; min-width: 0; }
+  #hand-label { font-size: 12px; margin-bottom: 4px; color: color-mix(in srgb, var(--foreground) 78%, var(--accent)); }
+  #hand { display: flex; justify-content: center; align-items: flex-end; gap: 3px; overflow-x: auto; padding: 12px 4px 2px; min-height: 112px; }
+  #controls { grid-column: 3; grid-row: 3; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; align-content: center; padding: 6px; border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--background) 97%, transparent); box-shadow: 0 6px 24px color-mix(in srgb, var(--background) 35%, transparent); pointer-events: auto; }
+  button.ui { font: inherit; font-size: 11px; padding: 6px 5px; color: var(--foreground); background: color-mix(in srgb, var(--background) 86%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--foreground) 28%, transparent); border-radius: 6px; cursor: pointer; }
+  button.ui:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button.ui:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.ui.primary { border-color: var(--accent); color: var(--accent); }
+  button.ui.wide { grid-column: 1 / -1; }
+
+  /* The coach: a labelled light bulb that is always visible while the Coach is
+     on, and lights up when there is a better move or a suggested line. */
+  #coach { position: fixed; right: 18px; bottom: 202px; z-index: 32; display: none; align-items: center; gap: 7px; }
+  #coach.show { display: flex; }
+  #coach-label { font-size: 10px; font-weight: 700; letter-spacing: 1.6px; color: color-mix(in srgb, var(--yellow) 70%, var(--foreground)); opacity: 0.85; transition: opacity 120ms ease, color 120ms ease; }
+  #coach.advice #coach-label { color: var(--yellow); opacity: 1; animation: coach-label 1.15s ease-in-out infinite; }
+  #coach-btn { all: unset; position: relative; pointer-events: auto; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; cursor: pointer; color: color-mix(in srgb, var(--yellow) 70%, var(--foreground)); background: color-mix(in srgb, var(--background) 92%, var(--yellow)); border: 1px solid color-mix(in srgb, var(--yellow) 40%, transparent); opacity: 0.88; transition: opacity 120ms ease, color 120ms ease, background 120ms ease; }
+  #coach.advice #coach-btn { color: var(--background); background: var(--yellow); opacity: 1; border-color: var(--yellow); animation: coach-flash 1.15s ease-in-out infinite; }
+  #coach.advice #coach-btn::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--yellow); pointer-events: none; animation: coach-ring 1.45s ease-out infinite; }
+  #coach-btn:hover, #coach-btn:focus-visible { color: var(--background); background: var(--yellow); opacity: 1; outline: 2px solid var(--yellow); outline-offset: 2px; animation: none; }
+  #coach-btn svg { width: 25px; height: 25px; fill: currentColor; }
+  @keyframes coach-flash {
+    0%, 100% { transform: scale(1); filter: brightness(1); box-shadow: 0 0 0 2px color-mix(in srgb, var(--yellow) 45%, transparent), 0 0 14px color-mix(in srgb, var(--yellow) 45%, transparent); }
+    50% { transform: scale(1.07); filter: brightness(1.3) saturate(1.15); box-shadow: 0 0 0 7px color-mix(in srgb, var(--yellow) 18%, transparent), 0 0 30px color-mix(in srgb, var(--yellow) 75%, transparent); }
+  }
+  @keyframes coach-ring {
+    0% { transform: scale(0.85); opacity: 0.85; }
+    100% { transform: scale(1.4); opacity: 0; }
+  }
+  @keyframes coach-label {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.65; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #coach.advice #coach-btn, #coach.advice #coach-label { animation: none; }
+    #coach.advice #coach-btn::after { display: none; }
+  }
+  #coach-tip { position: absolute; right: 0; bottom: 52px; width: min(340px, calc(100vw - 32px)); box-sizing: border-box; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.42; text-align: left; color: var(--foreground); background: color-mix(in srgb, var(--background) 96%, transparent); border: 1px solid color-mix(in srgb, var(--yellow) 55%, transparent); box-shadow: 0 8px 26px color-mix(in srgb, var(--background) 70%, transparent); display: none; pointer-events: none; }
+  #coach-tip b { color: var(--yellow); font-weight: 700; }
+  #coach:hover #coach-tip, #coach.open #coach-tip, #coach-btn:focus-visible + #coach-tip { display: block; }
+  #btn-coach.on { border-color: var(--yellow); color: var(--yellow); }
+
+  .card { position: relative; width: 58px; height: 84px; flex: 0 0 auto; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--foreground) 28%, transparent); background: linear-gradient(145deg, color-mix(in srgb, var(--foreground) 8%, transparent), transparent 48%), color-mix(in srgb, var(--background) 86%, var(--foreground)); color: var(--foreground); box-shadow: 0 2px 7px color-mix(in srgb, var(--background) 72%, transparent); pointer-events: auto; cursor: pointer; user-select: none; transition: transform 90ms ease, outline-color 90ms ease; }
+  .card:not(.back)::before { content: ""; position: absolute; inset: 2px; border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); border-radius: 5px; pointer-events: none; }
+  .card .corner { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1; font-weight: 700; }
+  .card .corner.top { top: 3px; left: 4px; }
+  .card .corner.bottom { bottom: 3px; right: 4px; transform: rotate(180deg); }
+  .card .rank { font-size: 15px; line-height: 1; letter-spacing: -.5px; }
+  .card .suit { display: block; width: 10px; height: 10px; fill: currentColor; }
+  .card .centre { position: absolute; left: 50%; top: 52%; width: 32px; height: 32px; transform: translate(-50%, -50%); fill: currentColor; }
+  .card .court-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+  .card .court { font-family: Georgia, "Times New Roman", serif; font-size: 29px; font-weight: 700; line-height: .8; }
+  .card .court-wrap .suit { width: 12px; height: 12px; }
+  .card .joker-rank { font-size: 7px; letter-spacing: .4px; }
+  .card .joker-star { width: 35px; height: 35px; }
+  .card.red { color: var(--red); }
+  .card.black { color: var(--foreground); }
+  .card.wild { border-color: color-mix(in srgb, var(--accent) 65%, transparent); background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 18%, transparent), transparent 52%), color-mix(in srgb, var(--background) 82%, var(--accent)); color: var(--accent); }
+  .card.wild:not(.joker)::after { content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 5px color-mix(in srgb, var(--accent) 80%, transparent); }
+  .card.selected { outline: 3px solid var(--accent); transform: translateY(-14px); }
+  .card.cursor { outline: 2px dashed var(--yellow); }
+  .card.selected.cursor { outline: 3px solid var(--accent); }
+  .card.back { cursor: default; border-color: color-mix(in srgb, var(--accent) 85%, var(--foreground)); background: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--background) 30%, transparent) 6px 8px), repeating-linear-gradient(-45deg, transparent 0 6px, color-mix(in srgb, var(--background) 20%, transparent) 6px 8px), color-mix(in srgb, var(--accent) 58%, var(--background)); }
+  .card.back::before { content: ""; position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; border: 1px solid color-mix(in srgb, var(--background) 55%, transparent); transform: translate(-50%, -50%) rotate(45deg); }
+  .card.back::after { content: ""; position: absolute; inset: 7px; border: 1px solid color-mix(in srgb, var(--background) 45%, transparent); border-radius: 4px; }
+  .card.mini.back::before { width: 7px; height: 7px; }
+  .card.tiny.back::before { width: 5px; height: 5px; }
+  .card.tiny.back::after { inset: 4px; }
+  .card.mini { width: 30px; height: 43px; border-radius: 4px; cursor: default; }
+  .card.mini .corner.top { top: 2px; left: 2px; }
+  .card.mini .corner.bottom { bottom: 2px; right: 2px; }
+  .card.mini .rank { font-size: 9px; }
+  .card.mini .suit { width: 6px; height: 6px; }
+  .card.mini .centre { width: 16px; height: 16px; }
+  .card.mini .court { font-size: 16px; }
+  .card.mini .court-wrap .suit { width: 7px; height: 7px; }
+  .card.mini .joker-rank { display: none; }
+  .card.mini .joker-star { width: 19px; height: 19px; }
+  .card.tiny { width: 22px; height: 32px; border-radius: 3px; }
+  .card.tiny .corner { display: none; }
+  .card.tiny .centre { width: 12px; height: 12px; }
+  .card.tiny .joker-star { width: 14px; height: 14px; }
+  .card.big { width: 88px; height: 128px; border-radius: 10px; }
+  .card.big .corner.top { top: 6px; left: 7px; }
+  .card.big .corner.bottom { bottom: 6px; right: 7px; }
+  .card.big .rank { font-size: 22px; }
+  .card.big .suit { width: 15px; height: 15px; }
+  .card.big .centre { width: 46px; height: 46px; }
+  .card.big .court { font-size: 44px; }
+  .card.big .court-wrap .suit { width: 18px; height: 18px; }
+  .card.big .joker-rank { font-size: 10px; }
+  .card.big .joker-star { width: 52px; height: 52px; }
+  .card.big.back::before { width: 14px; height: 14px; }
+  .card.big.back::after { inset: 10px; }
+  .card.dealt { animation: deal-in .22s ease-out; }
+  @keyframes deal-in {
+    from { opacity: 0; transform: translateY(-18px) scale(.9); }
+    to { opacity: 1; transform: none; }
+  }
+
+
+  #message { position: fixed; left: 16px; bottom: 196px; max-width: min(390px, 40vw); z-index: 30; pointer-events: none; }
+  #message-text { display: block; padding: 9px 12px; border-radius: 9px; font-size: 13px; line-height: 1.4; background: color-mix(in srgb, var(--background) 92%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 18%, transparent); }
+  #message-text.warn { border-color: var(--yellow); color: var(--yellow); }
+  #message-text.good { border-color: var(--green); color: var(--green); }
+  #log { display: none; }
+  #prompt { position: fixed; inset: 0; display: none; place-items: center; background: color-mix(in srgb, var(--background) 60%, transparent); z-index: 60; }
+  #prompt.show { display: grid; }
+  #prompt > div { padding: 22px 28px; border-radius: 12px; background: color-mix(in srgb, var(--background) 96%, transparent); border: 1px solid var(--yellow); max-width: 560px; text-align: center; }
+  #prompt-text { font-size: 16px; line-height: 1.5; }
+  #prompt-buttons { margin-top: 16px; display: flex; gap: 10px; justify-content: center; }
+</style>
+<!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
+     three.min.js beside the games, since a page opened from a file can load a
+     script next to it but not a module. -->
+<script src="../three.min.js"></script>
+</head>
+<body>
+<div id="hud">
+  <span>YOU <b id="score">0</b></span>
+  <span>THEM <b id="foe-score">0</b></span>
+  <span class="dim">ROUND <b id="round-label">1</b></span>
+  <span class="dim">BEST <span id="best">—</span></span>
+</div>
+
+<div id="table-ui">
+  <div id="scoreboard">
+    <table>
+      <thead><tr><th></th><th>You &amp; Jan</th><th>Dick &amp; Wendy</th></tr></thead>
+      <tbody>
+        <tr><td>Total Score</td><td id="score-us">0</td><td id="score-them">0</td></tr>
+        <tr><td>Threshold</td><td id="threshold-us">50</td><td id="threshold-them">50</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="seat left" id="seat-left"><span class="name">DICK</span><span id="left-cards"></span></div>
+  <div class="seat top" id="seat-partner"><span class="name">JAN · PARTNER</span><span id="partner-cards"></span></div>
+  <div class="seat right" id="seat-right"><span class="name">WENDY</span><span id="right-cards"></span></div>
+
+  <div id="center">
+    <div id="melds"></div>
+    <div id="status">Press Space to deal.</div>
+    <div id="stock-pile">
+      <button class="pile-button" id="btn-draw-pile" title="Draw from stock (D)" aria-label="Draw from stock"><span id="stock-card"></span></button>
+      <button class="pile-button" id="btn-take-pile" title="Take discard pile (T)" aria-label="Take discard pile"><span id="discard-card"></span></button>
+    </div>
+    <div id="play-area"></div>
+  </div>
+
+  <div id="hand-zone">
+    <div id="hand-label">YOUR HAND · ← → move · Space stage/unstage · X discard</div>
+    <div id="hand"></div>
+  </div>
+
+  <div id="controls">
+    <button class="ui primary" id="btn-meld">Meld · F</button>
+    <button class="ui" id="btn-discard">Discard · X</button>
+    <button class="ui" id="btn-out">Go out · O</button>
+    <button class="ui" id="btn-sort">Sort · V</button>
+    <button class="ui" id="btn-clear">Clear · C</button>
+    <button class="ui" id="btn-coach">Coach on · H</button>
+    <button class="ui wide" id="btn-help">Rules · ?</button>
+  </div>
+</div>
+
+<div id="coach">
+  <div id="coach-label">COACH</div>
+  <button id="coach-btn" title="Coach advice" aria-label="Coach advice">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/></svg>
+  </button>
+  <div id="coach-tip" role="status"></div>
+</div>
+
+<div id="message"><span id="message-text"></span><div id="log"></div></div>
+
+<div id="prompt"><div>
+  <div id="prompt-text"></div>
+  <div id="prompt-buttons">
+    <button class="ui primary" id="prompt-yes">Yes</button>
+    <button class="ui" id="prompt-no">No</button>
+  </div>
+</div></div>
+
+<div id="title" class="screen show"><div>
+  <h1>CANASTA</h1>
+  <p>Classic four-handed partnership Canasta. Beat 5,000 points with your partner.</p>
+  <p>Rules explain every rejected move — if you cannot do something, the game tells you why.</p>
+  <p>A <span class="key">COACH</span> light bulb at the bottom right lights up when the Coach sees a better scoring move. Click it for the plan.</p>
+  <p><span class="key">Space</span> = new game · <span class="key">H</span> = Coach on/off · <span class="key">?</span> for controls and rules</p>
+  <p class="dim">← → choose cards · F meld or lay off · X discard</p>
+</div></div>
+
+<div id="paused" class="screen"><div>
+  <h1>PAUSED</h1>
+  <p>Press <span class="key">Esc</span> to resume</p>
+  <p class="leave">Press <span class="key">Q</span> to go back to <span id="leave-target">Game Vibes</span></p>
+</div></div>
+
+<div id="over" class="screen"><div>
+  <h1 id="over-title">MATCH OVER</h1>
+  <p id="over-detail"></p>
+  <p id="over-best" class="key"></p>
+  <p>Press <span class="key">Space</span> to play again</p>
+</div></div>
+
+<div id="help" class="screen"><div>
+  <h1>HOW TO PLAY</h1>
+  <table>
+    <tr><td class="key">← →</td><td>Move the card cursor</td></tr>
+    <tr><td class="key">Space / Enter</td><td>Stage or unstage the card under the cursor</td></tr>
+    <tr><td class="key">D</td><td>Draw from the stock</td></tr>
+    <tr><td class="key">T</td><td>Take the discard pile</td></tr>
+    <tr><td class="key">F</td><td>Meld staged cards, or add them to your team's matching meld</td></tr>
+    <tr><td class="key">X</td><td>Discard the selected card</td></tr>
+    <tr><td class="key">O</td><td>Go out (meld the rest, or all but one and discard)</td></tr>
+    <tr><td class="key">V / C</td><td>Sort hand / clear staged cards</td></tr>
+    <tr><td class="key">H</td><td>Coach on or off (a light bulb marks a better move)</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause, resume, back to all games</td></tr>
+    <tr><td class="key">M / ?</td><td>Sound on or off / this help</td></tr>
+  </table>
+  <h2>CARD VALUES</h2>
+  <table class="values">
+    <thead><tr><th>Cards</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td>Black 3s – 7s</td><td>5 points</td></tr>
+      <tr><td>8s – Kings</td><td>10 points</td></tr>
+      <tr><td>Aces</td><td>20 points</td></tr>
+      <tr><td>2s <span class="dim">(wild)</span></td><td>20 points</td></tr>
+      <tr><td>Jokers <span class="dim">(wild)</span></td><td>50 points</td></tr>
+    </tbody>
+  </table>
+  <p class="dim values-note">Red 3s are bonus cards: 100 points each when your team has melded (800 for all four), or −100 each if it has not. They are not part of a meld. These values also count against a team for cards left in its hands.</p>
+  <p class="dim">Make melds of 3+ equal cards. At least two must be natural, and a meld can contain at most three wild cards (2s and Jokers). Seven cards make a Canasta. Red 3s are laid aside and replaced immediately after the deal, and score in the team's red 3s row; black 3s can only be melded when going out.</p>
+  <p class="dim">A team may have only one meld of each rank, so matching cards are added to it. Click a team meld to add staged cards to it. Your team's first meld must reach the threshold shown in the status line, unless you meld your whole hand with a Canasta. The discard pile may be frozen or blocked — the game will say which. A wild card or red three anywhere in the pile freezes it, even after later cards cover it; the freezing card is shown turned at right angles in the pile.</p>
+  <p class="dim">Melds show coloured ranks, with jokers as stars and wildcards on the right. A canasta of seven or more cards shows a count. Taking the pile uses the cards it needs from your hand: two matching naturals, or one match and a wild unless the pile is frozen. It can also add the top card to your team's matching meld. Stage cards to choose them yourself.</p>
+  <p class="dim"><b class="key">Coach</b> — the COACH light bulb at the bottom right stays dim while the Coach is on and lights up when it has a better scoring line. Hover or click it for the plan; <span class="key">H</span> turns the Coach on or off.</p>
+  <p class="dim">Press any key to close</p>
+</div></div>
+
+<div id="scorecard" class="screen"><div>
+  <h1 id="scorecard-title">ROUND SCORE</h1>
+  <p id="scorecard-subtitle" class="dim"></p>
+  <table id="scorecard-table">
+    <thead><tr><th></th><th>You &amp; Jan</th><th>Dick &amp; Wendy</th></tr></thead>
+    <tbody id="scorecard-body"></tbody>
+  </table>
+  <button class="ui primary" id="scorecard-close">Next hand</button>
+</div></div>
+
+<script type="module">
+
+// =============================================================================
+// SETTINGS — change these.
+// NAME namespaces saved data. PALETTE is the desktop's theme, which Game Vibes hands the game
+// as it opens; the colours written here only stand in without one, so leave them and take
+// every colour in the game from PALETTE.
+// =============================================================================
+const NAME = 'canasta';
+const FALLBACK_DARK = {
+  mode: 'dark',
+  background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7', muted: '#414868',
+  red: '#f7768e', green: '#9ece6a', yellow: '#e0af68', blue: '#7aa2f7', magenta: '#ad8ee6', cyan: '#449dab', orange: '#eb927b',
+};
+const FALLBACK_LIGHT = {
+  mode: 'light',
+  background: '#f7f1e3', foreground: '#2a2f4a', accent: '#2a78b0', muted: '#5d6b7d',
+  red: '#c43a2a', green: '#46782b', yellow: '#8f6600', blue: '#2470b0', magenta: '#8a5a9e', cyan: '#157682', orange: '#b44b1a',
+};
+const prefersLight = globalThis.matchMedia?.('(prefers-color-scheme: light)')?.matches ?? false;
+const PALETTE = themed(prefersLight ? FALLBACK_LIGHT : FALLBACK_DARK);
+const BEST_IS = 'higher';
+const formatScore = value => Math.floor(value).toLocaleString();
+const KEY_REPEAT = true;                  // held arrows repeat, for moving through a hand of cards
+
+// =============================================================================
+// THE FRAME, PART ONE: what the game builds on. Keep it; change only ACTIONS, the camera,
+// the lights and the fog. The game may use: renderer, scene, camera, sun, fitCamera, saved,
+// random, isHeld, wasPressed, pointer, wasClicked, pick, pickPlane, sound, noise,
+// score, best, state, shake, $. Names starting with _ are the frame's alone.
+// =============================================================================
+
+// omarchy-games-vibes-launch opens the game as index.html#palette=<the current theme as JSON>, and
+// `omarchy agent look page --theme` does the same for another theme. #seed=1 replays the same round.
+function launchParam(name) {
+  return new URLSearchParams(location.hash.slice(1)).get(name);
+}
+
+function themed(fallback) {
+  let current = {};
+  try { current = JSON.parse(launchParam('palette') ?? '{}'); } catch {}
+  const palette = { ...fallback };
+  for (const key of Object.keys(fallback)) {
+    const value = current[key];
+    if (key === 'mode' ? value === 'light' || value === 'dark' : /^#[0-9a-f]{6}$/i.test(value ?? '')) palette[key] = value;
+  }
+  return palette;
+}
+
+for (const [key, value] of Object.entries(PALETTE)) document.documentElement.style.setProperty(`--${key}`, value);
+
+// Saved data. Storage can fail or hold junk; the game must still run.
+const saved = {
+  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`omarchy-game:${NAME}:${key}`)); return v ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {} },
+};
+
+// Seeded randomness, so #seed=1 plays the same round on every run.
+let _seed = Number(launchParam('seed') ?? Date.now()) >>> 0;
+function random() {
+  _seed = (_seed + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(_seed ^ (_seed >>> 15), _seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// Without WebGL nothing can draw, so say so in the window rather than show a title screen that never starts.
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (error) {
+  for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
+  document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
+  document.querySelector('.screen .dim').textContent = error.message;
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+// The room around the table is the theme's background, a shade toward the
+// table so the wood rim stands out against it.
+const surroundColor = new THREE.Color(PALETTE.background).lerp(new THREE.Color(PALETTE.mode === 'light' ? '#000000' : '#ffffff'), 0.05);
+scene.background = surroundColor;
+scene.fog = new THREE.Fog(surroundColor, 30, 70);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
+
+// Lit this way, a MeshStandardMaterial shows close to its PALETTE colour in dark and light themes alike.
+const _light = PALETTE.mode === 'light';
+scene.add(new THREE.HemisphereLight('#ffffff', PALETTE.background, _light ? 0.7 : 0.9));
+const sun = new THREE.DirectionalLight('#ffffff', _light ? 1.2 : 1.5);
+sun.position.set(6, 15, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 50 });
+scene.add(sun);
+
+// Aim the camera down at a width × depth area around target, tilted from the horizontal, and back it
+// off until all four corners of the area are inside the window with a margin. Call it from resized().
+function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9 } = {}) {
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3(target[0] + x * width / 2, target[1], target[2] + z * depth / 2));
+  const place = distance => {
+    camera.position.set(target[0], target[1] + distance * Math.sin(tilt), target[2] + distance * Math.cos(tilt));
+    camera.lookAt(...target);
+    camera.updateMatrixWorld();
+  };
+  const fits = () => corners.every(corner => {
+    if (corner.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0) return false;   // behind the camera
+    const p = corner.clone().project(camera);
+    return Math.abs(p.x) <= margin && Math.abs(p.y) <= margin;
+  });
+  let near = 0.5, far = 1000;
+  for (let i = 0; i < 40; i++) {
+    const distance = (near + far) / 2;
+    place(distance);
+    if (fits()) far = distance; else near = distance;
+  }
+  place(far);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (typeof resized === 'function') resized();
+});
+
+// Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
+// frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
+const ACTIONS = {
+  left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
+  action: ['Space', 'Enter'], draw: ['KeyD'], take: ['KeyT'], meld: ['KeyF'],
+  discard: ['KeyX'], out: ['KeyO'], sort: ['KeyV'], clear: ['KeyC'],
+  coach: ['KeyH'],
+  pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
+};
+const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
+let _inStep = false;
+const isHeld = action => ACTIONS[action].some(code => _held.has(code));
+const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
+addEventListener('keydown', event => {
+  if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
+  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
+  _held.add(event.code);
+  _unlockSound();
+});
+addEventListener('keyup', event => _held.delete(event.code));
+addEventListener('blur', () => { _held.clear(); if (state === 'playing') show('paused'); });
+
+// The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
+// like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
+const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
+const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
+renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
+renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
+document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
+function pick(objects) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.intersectObjects(objects, true)[0] ?? null;
+}
+function pickPlane(y = 0) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+}
+
+// Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
+let _audio = null, _muted = saved.get('muted', false);
+function _unlockSound() {
+  try { _audio ??= new AudioContext(); _audio.resume(); } catch {}
+}
+function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, osc = _audio.createOscillator(), gain = _audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t + seconds);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  osc.connect(gain).connect(_audio.destination);
+  osc.start(t);
+  osc.stop(t + seconds);
+}
+// Noise for knocks, thuds, explosions and mechanical clicks: lower `tone` sounds duller.
+function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, buffer = _audio.createBuffer(1, Math.ceil(_audio.sampleRate * seconds), _audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = _audio.createBufferSource(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  source.buffer = buffer;
+  filter.type = 'lowpass';
+  filter.frequency.value = tone;
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  source.connect(filter).connect(gain).connect(_audio.destination);
+  source.start(t);
+}
+
+const $ = id => document.getElementById(id);
+let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
+let _helpFrom = 'title';
+
+// =============================================================================
+// THE GAME — Classic Canasta, four players, two partnerships.
+// =============================================================================
+const SEATS = [
+  { name: 'You', short: 'YOU' },
+  { name: 'Dick', short: 'DICK' },
+  { name: 'Jan', short: 'JAN' },
+  { name: 'Wendy', short: 'WENDY' },
+];
+const SUIT_CLASS = ['spade', 'heart', 'diamond', 'club'];
+const RANK_LABEL = { 0: 'W', 11: 'J', 12: 'Q', 13: 'K', 14: 'A', 15: '2' };
+
+const teamOf = seat => (seat === 0 || seat === 2 ? 0 : 1);
+const rankLabel = rank => RANK_LABEL[rank] ?? String(rank);
+
+function cardName(card) {
+  if (card.wild && card.rank === 0) return 'a Joker';
+  if (card.wild) return 'a 2';
+  return `${rankLabel(card.rank)} of ${SUIT_CLASS[card.suit]}s`;
+}
+
+const SUIT_SYMBOL = ['♠', '♥', '♦', '♣'];
+function shortCard(card) {
+  if (card.rank === 0) return 'Joker';
+  return `${rankLabel(card.rank)}${SUIT_SYMBOL[card.suit]}`;
+}
+
+function freezeName(card) {
+  return card.redThree ? `red ${shortCard(card)}` : cardName(card);
+}
+
+function makeCard(rank, suit, id) {
+  const red = suit === 1 || suit === 2;
+  const redThree = rank === 3 && red;
+  let value = 50;
+  if (rank >= 3 && rank <= 7) value = 5;
+  else if (rank >= 8 && rank <= 13) value = 10;
+  else if (rank === 14 || rank === 15) value = 20;
+  return {
+    id, rank, suit, red, redThree,
+    blackThree: rank === 3 && !red,
+    wild: rank === 15 || rank === 0,
+    value,
+    meldValue: redThree ? 0 : value,
+  };
+}
+
+function makeDeck() {
+  const cards = [];
+  let id = 0;
+  for (let copy = 0; copy < 2; copy++) {
+    for (let suit = 0; suit < 4; suit++) {
+      for (let rank = 3; rank <= 15; rank++) cards.push(makeCard(rank, suit, id++));
+    }
+  }
+  for (let joker = 0; joker < 4; joker++) cards.push(makeCard(0, 4, id++));
+  return cards;
+}
+
+function shuffle(cards) {
+  for (let i = cards.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [cards[i], cards[j]] = [cards[j], cards[i]];
+  }
+}
+
+function sortHand(cards) {
+  cards.sort((a, b) => {
+    if (a.redThree !== b.redThree) return a.redThree ? -1 : 1;
+    if (a.wild !== b.wild) return a.wild ? 1 : -1;
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    return a.suit - b.suit;
+  });
+}
+
+let hands = [[], [], [], []];
+let stock = [], discard = [], melds = [], redThrees = [[], []];
+let totals = [0, 0], roundNo = 1;
+let turn = 0, phase = 'draw', firstMeldTurn = true;
+let turnMeldValue = 0, turnActions = 0;
+let meldedThisRound = [false, false];
+let meldedBy = [false, false, false, false];
+let meldedThisTurn = [false, false, false, false];
+let turnLayoff = false;
+let staged = new Set(), cursorId = null;
+let aiTimer = 0, aiPlan = [], betweenTimer = 0, needsDeal = true;
+let pendingPrompt = null, logLines = [];
+let lastRoundDetail = '';
+let startSeat = 0, dealReveal = 0, dealTimer = 0;
+let dealRedThrees = [0, 0, 0, 0];
+let pendingMeld = null, scorecardData = null;
+const DEAL_STEP = 0.18, AI_STEP = 0.8, MELD_HOLD = 0.9;
+
+function threshold(team) {
+  const total = totals[team];
+  if (total < 0) return 15;
+  if (total < 1500) return 50;
+  if (total < 3000) return 90;
+  return 120;
+}
+
+// Red threes are bonus cards: laid face up as soon as they reach a hand, and
+// replaced from the stock when they were drawn (but not when taken from the pile).
+function layAsideRedThrees(seat, { replace = true } = {}) {
+  const team = teamOf(seat);
+  let count = 0, exhausted = false;
+  for (;;) {
+    const index = hands[seat].findIndex(card => card.redThree);
+    if (index < 0) break;
+    const [red] = hands[seat].splice(index, 1);
+    redThrees[team].push(red);
+    count++;
+    if (replace) {
+      if (stock.length) hands[seat].push(stock.pop());
+      else exhausted = true;
+    }
+  }
+  if (count) sortHand(hands[seat]);
+  return { count, exhausted };
+}
+
+// Draw through red threes, laying each aside and replacing it. Returns the card
+// actually added to the hand, or exhausted when the stock ran out first.
+function drawFromStock(seat) {
+  if (!stock.length) return { empty: true, reds: 0, card: null, exhausted: false };
+  let reds = 0, card = null;
+  while (stock.length) {
+    card = stock.pop();
+    if (!card.redThree) break;
+    redThrees[teamOf(seat)].push(card);
+    reds++;
+    card = null;
+  }
+  if (card) hands[seat].push(card);
+  sortHand(hands[seat]);
+  return { empty: false, reds, card, exhausted: !card };
+}
+
+function hasCanasta(team) {
+  return melds.some(meld => meld.team === team && meld.cards.length >= 7);
+}
+
+function topCard() {
+  return discard[discard.length - 1] ?? null;
+}
+
+const SUIT_PATHS = [
+  'M12 2C17 8 22 11 22 15A4.6 4.6 0 0 1 13.2 16.6C13.4 19 14.2 20.6 15.5 22H8.5C9.8 20.6 10.6 19 10.8 16.6A4.6 4.6 0 0 1 2 15C2 11 7 8 12 2Z',
+  'M12 21C5 15 2 11.5 2 7.5A5 5 0 0 1 12 6A5 5 0 0 1 22 7.5C22 11.5 19 15 12 21Z',
+  'M12 2L20 12L12 22L4 12Z',
+  'M12 2a4.6 4.6 0 1 1 0 9.2a4.6 4.6 0 1 1 0-9.2ZM6.6 8.4a4.6 4.6 0 1 1 0 9.2a4.6 4.6 0 1 1 0-9.2ZM17.4 8.4a4.6 4.6 0 1 1 0 9.2a4.6 4.6 0 1 1 0-9.2ZM11 11h2c0 5 .8 8.6 2.5 11h-7c1.7-2.4 2.5-6 2.5-11Z',
+];
+const STAR_PATH = 'M12 1.8l2.9 6.4 7 .7-5.3 4.6 1.6 6.9L12 17l-6.2 3.4 1.6-6.9L2.1 8.9l7-.7Z';
+
+function suitSVG(suit, className = '') {
+  return `<svg class="suit ${className}" viewBox="0 0 24 24" aria-hidden="true"><path d="${SUIT_PATHS[suit]}"/></svg>`;
+}
+
+function cardHTML(card, extra = '') {
+  const joker = card.rank === 0;
+  const label = rankLabel(card.rank);
+  const color = card.wild ? 'wild' : card.red ? 'red' : 'black';
+  const classes = ['card', color, joker ? 'joker' : '', extra].filter(Boolean).join(' ');
+  const corner = joker
+    ? '<span class="joker-rank">JOKER</span>'
+    : `<span class="rank">${label}</span>${suitSVG(card.suit)}`;
+  let centre;
+  if (joker) {
+    centre = `<svg class="centre joker-star" viewBox="0 0 24 24" aria-hidden="true"><path d="${STAR_PATH}"/></svg>`;
+  } else if (card.rank >= 11 && card.rank <= 13) {
+    centre = `<span class="court-wrap"><span class="court">${label}</span>${suitSVG(card.suit)}</span>`;
+  } else {
+    centre = suitSVG(card.suit, 'centre');
+  }
+  return `<div class="${classes}" data-id="${card.id}" title="${cardName(card)}"><span class="corner top">${corner}</span>${centre}<span class="corner bottom">${corner}</span></div>`;
+}
+
+function backs(count, extra = '', max = 7) {
+  if (!count) return '<span class="dim">empty</span>';
+  let html = '';
+  for (let i = 0; i < Math.min(count, max); i++) html += `<div class="card back ${extra}"></div>`;
+  if (count > max) html += `<span class="dim">+${count - max}</span>`;
+  return html;
+}
+
+function notify(text, kind = '') {
+  $('message-text').textContent = text;
+  $('message-text').className = kind;
+  logLines.unshift(text);
+  logLines = logLines.slice(0, 4);
+  $('log').innerHTML = logLines.slice(1).map(line => `<div>${line}</div>`).join('');
+}
+
+function hidePrompt() {
+  pendingPrompt = null;
+  $('prompt').classList.remove('show');
+}
+
+function askPrompt(text, onYes, onNo = () => {}) {
+  pendingPrompt = { onYes, onNo };
+  $('prompt-text').textContent = text;
+  $('prompt').classList.add('show');
+}
+
+function resolvePrompt(yes) {
+  const fn = pendingPrompt;
+  hidePrompt();
+  if (!fn) return;
+  (yes ? fn.onYes : fn.onNo)();
+}
+
+function syncCursor() {
+  if (!hands[0].length) { cursorId = null; return; }
+  if (!hands[0].some(card => card.id === cursorId)) cursorId = hands[0][hands[0].length - 1].id;
+}
+
+function moveCursor(delta) {
+  syncCursor();
+  if (cursorId === null) return;
+  const index = hands[0].findIndex(card => card.id === cursorId);
+  const next = (index + delta + hands[0].length) % hands[0].length;
+  cursorId = hands[0][next].id;
+  sound(520, 0.03, 'triangle', 620, 0.06);
+  render();
+}
+
+function toggleStaged(id) {
+  if (state !== 'playing' || turn !== 0 || phase === 'between' || phase === 'deal') return;
+  syncCursor();
+  if (!hands[0].some(card => card.id === id)) return;
+  if (staged.has(id)) staged.delete(id); else staged.add(id);
+  sound(staged.has(id) ? 720 : 420, 0.05, 'triangle', staged.has(id) ? 900 : 300, 0.08);
+  render();
+}
+
+function clearStaged() {
+  if (!staged.size) return notify('No cards are staged.');
+  staged.clear();
+  sound(300, 0.06, 'triangle', 200, 0.08);
+  notify('Staged cards cleared.');
+  render();
+}
+
+function renderSeats() {
+  const shown = seat => phase === 'deal' ? Math.min(hands[seat].length, dealReveal) : hands[seat].length;
+  $('left-cards').innerHTML = backs(shown(1), 'tiny');
+  $('partner-cards').innerHTML = backs(shown(2), 'mini', 11);
+  $('right-cards').innerHTML = backs(shown(3), 'tiny');
+}
+
+function renderMelds() {
+  const stagedCards = turn === 0 && phase === 'play' ? hands[0].filter(card => staged.has(card.id)) : [];
+  const targets = stagedCards.length ? layoffTargets(0, stagedCards) : [];
+  let html = '';
+  for (const team of [0, 1]) {
+    const rows = melds.map((meld, index) => ({ meld, index }))
+      .filter(({ meld }) => meld.team === team)
+      .map(({ meld, index }) => {
+        const naturals = meld.cards.filter(card => !card.wild);
+        const wilds = meld.cards.filter(card => card.wild)
+          .sort((a, b) => (a.rank === 0 ? 1 : 0) - (b.rank === 0 ? 1 : 0));
+        const glyph = card => card.rank === 0
+          ? `<span class="meld-glyph joker" title="${cardName(card)}">★</span>`
+          : `<span class="meld-glyph ${card.red ? 'red' : 'black'}${card.rank === 10 ? ' ten' : ''}" title="${cardName(card)}">${rankLabel(card.rank)}</span>`;
+        const canasta = meld.cards.length >= 7;
+        let cards = '';
+        if (canasta) {
+          const face = naturals[0];
+          const title = `${meld.cards.length}-card canasta: ${naturals.length} ${rankLabel(face.rank)}${naturals.length === 1 ? '' : 's'}${wilds.length ? ` and ${wilds.length} wild${wilds.length === 1 ? '' : 's'}` : ''}`;
+          cards += `<span class="meld-mult" title="${title}">${naturals.length}×</span>`;
+          cards += glyph(face);
+        } else {
+          cards += naturals.map(glyph).join('');
+        }
+        cards += wilds.map(glyph).join('');
+        const isTarget = targets.includes(meld);
+        return `<div class="meld-row ${canasta ? 'canasta' : ''} ${isTarget ? 'target' : ''}" data-meld="${index}"${isTarget ? ' title="Click to add your staged cards here"' : ''}>${cards}</div>`;
+      }).join('');
+    const reds = redThrees[team];
+    const redRow = reds.length
+      ? `<div class="red-row"><span class="red-label">Red 3s</span>${reds.map(card => `<span class="meld-glyph red" title="${cardName(card)}">3</span>`).join('')}</div>`
+      : '';
+    html += `<div class="team-melds"><div class="team-label">${team === 0 ? 'YOU + JAN' : 'DICK + WENDY'}</div>${redRow}${rows || '<div class="team-label">no melds</div>'}</div>`;
+  }
+  $('melds').innerHTML = html;
+}
+
+function renderPiles() {
+  $('stock-card').innerHTML = stock.length ? '<div class="card back big"></div>' : '<span class="dim">—</span>';
+  const top = topCard();
+  const frozen = discard.filter(card => card.wild || card.redThree);
+  const buried = top ? discard.slice(0, -1).filter(card => card.wild || card.redThree) : [];
+  const marker = buried[buried.length - 1] ?? null;
+  const extra = Math.max(0, buried.length - 1);
+  $('discard-card').innerHTML = top
+    ? `<div class="discard-stack">`
+      + (marker ? `<div class="discard-frozen">${cardHTML(marker, 'big')}</div>` : '')
+      + `<div class="discard-top">${cardHTML(top, 'big')}</div>`
+      + (extra ? `<span class="discard-frozen-count" title="Frozen by ${buried.map(freezeName).join(', ')}">+${extra}</span>` : '')
+      + `</div>`
+    : '<span class="dim">—</span>';
+  const frozenText = frozen.length ? ` Frozen by ${frozen.map(freezeName).join(', ')}.` : '';
+  $('btn-take-pile').title = `Take discard pile (T).${frozenText}`;
+  $('btn-take-pile').setAttribute('aria-label', `Take discard pile.${frozenText}`);
+  $('btn-draw-pile').disabled = state !== 'playing' || turn !== 0 || phase !== 'draw';
+  $('btn-take-pile').disabled = state !== 'playing' || turn !== 0 || phase !== 'draw' || !top;
+}
+
+function renderHand() {
+  syncCursor();
+  const visible = phase === 'deal' ? hands[0].slice(0, dealReveal) : hands[0];
+  $('hand').innerHTML = visible.map((card, index) => {
+    const classes = [staged.has(card.id) ? 'selected' : '', card.id === cursorId ? 'cursor' : '', phase === 'deal' && index === visible.length - 1 ? 'dealt' : ''].filter(Boolean).join(' ');
+    return cardHTML(card, classes);
+  }).join('') || '<span class="dim">No cards</span>';
+}
+
+function renderStatus() {
+  let text;
+  const top = topCard();
+  if (state === 'title' || state === 'won' || state === 'over') text = 'Press Space = new game.';
+  else if (phase === 'deal') text = 'Dealing…';
+  else if (phase === 'between') text = 'Next hand starts shortly…';
+  else if (turn !== 0) text = `${SEATS[turn].name} is thinking…`;
+  else if (phase === 'draw') {
+    const blocked = top && (top.wild || top.redThree || top.blackThree);
+    const frozenCards = discard.filter(card => card.wild || card.redThree);
+    const frozen = !meldedThisRound[0] || frozenCards.length > 0;
+    const frozenNames = frozenCards.map(freezeName);
+    const frozenLabel = frozenNames.length > 3
+      ? `${frozenNames.slice(0, 3).join(', ')} +${frozenNames.length - 3}`
+      : frozenNames.join(', ');
+    const pile = blocked ? ' Pile blocked.'
+      : frozen
+        ? (meldedThisRound[0]
+          ? (frozenLabel ? ` Pile frozen by ${frozenLabel}.` : ' Pile frozen.')
+          : ` Pile frozen until your team melds${frozenLabel ? ` (${frozenLabel} in the pile)` : ''}.`)
+        : '';
+    if (!stock.length) {
+      text = top && !blocked
+        ? `Stock empty: T takes the pile, or D ends the hand.${pile}`
+        : 'Stock empty: D ends the hand.';
+    } else {
+      text = `Your turn: D draws; T takes the discard pile.${pile}`;
+    }
+  }
+  else if (firstMeldTurn && !meldedThisRound[0]) text = `First meld: ${threshold(0)} points needed; ${turnMeldValue} melded.`;
+  else {
+    const stagedCards = hands[0].filter(card => staged.has(card.id));
+    if (stagedCards.length === 1) text = `Staged ${cardName(stagedCards[0])}. F meld/lay off; X discard.`;
+    else if (stagedCards.length > 1) text = `Staged ${stagedCards.length} cards. F meld/lay off.`;
+    else text = 'Meld or lay off, then discard one card.';
+  }
+  $('status').textContent = text;
+}
+
+function renderControls() {
+  const humanTurn = state === 'playing' && turn === 0 && phase !== 'between' && phase !== 'deal';
+  const stagedCards = hands[0].filter(card => staged.has(card.id));
+  $('btn-meld').disabled = !humanTurn || phase !== 'play' || !staged.size;
+  $('btn-discard').disabled = !humanTurn || phase !== 'play';
+  $('btn-discard').textContent = stagedCards.length === 1 ? `Discard ${shortCard(stagedCards[0])} · X` : 'Discard · X';
+  $('btn-out').disabled = !humanTurn || phase !== 'play';
+  $('btn-sort').disabled = !humanTurn;
+  $('btn-clear').disabled = !humanTurn || !staged.size;
+}
+
+function render() {
+  score = totals[0];
+  $('score').textContent = formatScore(totals[0]);
+  $('foe-score').textContent = formatScore(totals[1]);
+  $('score-us').textContent = formatScore(totals[0]);
+  $('score-them').textContent = formatScore(totals[1]);
+  $('threshold-us').textContent = String(threshold(0));
+  $('threshold-them').textContent = String(threshold(1));
+  $('round-label').textContent = String(roundNo);
+  renderSeats();
+  renderMelds();
+  renderPiles();
+  renderHand();
+  renderStatus();
+  renderControls();
+  coachRefresh();
+}
+
+function validateMeld(cards, { layoff = false, allowBlackThree = false } = {}) {
+  if (!cards.length) return { ok: false, reason: 'Stage at least one card first.' };
+  if (cards.some(card => card.redThree)) return { ok: false, reason: 'Red 3s go to the team\'s red 3s for bonus points; they cannot be melded.' };
+  const blacks = cards.filter(card => card.blackThree);
+  if (blacks.length) {
+    if (!allowBlackThree) return { ok: false, reason: 'Black 3s can only be melded as the final meld when going out.' };
+    if (cards.some(card => card.wild)) return { ok: false, reason: 'Black 3s cannot be melded with wild cards.' };
+    if (cards.some(card => !card.blackThree)) return { ok: false, reason: 'Black 3s must be melded together.' };
+    if (cards.length < 3) return { ok: false, reason: 'A black 3 meld needs at least three black 3s.' };
+    return { ok: true, points: 0, canasta: cards.length >= 7, natural: true, rank: 3 };
+  }
+  const naturals = cards.filter(card => !card.wild);
+  const wilds = cards.filter(card => card.wild);
+  if (!layoff && cards.length < 3) return { ok: false, reason: 'A new meld needs at least three cards.' };
+  if (!naturals.length) return { ok: false, reason: 'A meld needs at least two natural cards.' };
+  const rank = naturals[0].rank;
+  if (naturals.some(card => card.rank !== rank)) return { ok: false, reason: 'The natural cards in a meld must all be the same rank.' };
+  if (naturals.length < 2) return { ok: false, reason: 'A meld needs at least two natural cards of the same rank.' };
+  if (wilds.length > 3) return { ok: false, reason: 'A meld can contain at most three wild cards.' };
+  if (cards.length > 11) return { ok: false, reason: 'A meld can hold at most eleven cards.' };
+  return {
+    ok: true,
+    points: cards.reduce((sum, card) => sum + card.meldValue, 0),
+    canasta: cards.length >= 7,
+    natural: wilds.length === 0,
+    rank,
+  };
+}
+
+function validateLayoff(meld, cards, options = {}) {
+  const result = validateMeld(meld.cards.concat(cards), { ...options, layoff: true });
+  if (result.ok) result.points = cards.reduce((sum, card) => sum + card.meldValue, 0);
+  return result;
+}
+
+function layoffTargets(team, cards, options = {}) {
+  return melds.filter(meld => meld.team === team && validateLayoff(meld, cards, options).ok);
+}
+
+// A partnership may only have one meld of a rank. Cards of an existing meld's
+// rank are added to it rather than starting a second meld.
+function sameRankMeld(team, cards) {
+  const natural = cards.find(card => !card.wild && !card.blackThree);
+  if (!natural) return null;
+  return melds.find(meld => meld.team === team
+    && !meld.cards.some(card => card.blackThree)
+    && meld.cards.some(card => !card.wild && card.rank === natural.rank)) ?? null;
+}
+
+function mergeMelds(team) {
+  for (let rank = 4; rank <= 14; rank++) {
+    const same = melds.filter(meld => meld.team === team
+      && !meld.cards.some(card => card.blackThree)
+      && meld.cards.some(card => !card.wild && card.rank === rank));
+    if (same.length < 2) continue;
+    const combined = same.flatMap(meld => meld.cards);
+    if (combined.length > 11 || !validateMeld(combined).ok) continue;
+    const keep = same[0];
+    keep.cards = combined;
+    melds = melds.filter(meld => same.indexOf(meld) === 0 || !same.includes(meld));
+  }
+}
+
+function commitMeld(seat, cards, target = null, options = {}) {
+  const team = teamOf(seat);
+  const pointsBefore = cards.reduce((sum, card) => sum + card.meldValue, 0);
+  if (!target) target = sameRankMeld(team, cards);
+  const canastaAfter = hasCanasta(team)
+    || (target ? target.cards.length + cards.length >= 7 : cards.length >= 7);
+  const handAfter = hands[seat].length - cards.length;
+  const goingOut = handAfter <= 1 && canastaAfter;
+  if (!options.force && handAfter <= 1 && !canastaAfter) {
+    return { ok: false, reason: 'You cannot leave yourself with fewer than two cards unless your team has a Canasta.' };
+  }
+  if (firstMeldTurn && turnMeldValue < threshold(team) && !goingOut && !options.force) {
+    const projected = turnMeldValue + pointsBefore;
+    const need = threshold(team);
+    if (projected < need) {
+      const ids = new Set(cards.map(card => card.id));
+      const remaining = hands[seat].filter(card => !ids.has(card.id));
+      if (!findInitialPlan(seat, need - projected, remaining)) {
+        return { ok: false, reason: `That meld would leave you unable to reach ${need} points for your first meld.` };
+      }
+    }
+  }
+  if (target) {
+    const check = validateLayoff(target, cards, { allowBlackThree: options.force });
+    if (!check.ok) return check;
+    target.cards.push(...cards);
+    turnLayoff = true;
+  } else {
+    const check = validateMeld(cards, { allowBlackThree: options.force });
+    if (!check.ok) return check;
+    melds.push({ team, cards: cards.slice() });
+    mergeMelds(team);
+  }
+  const ids = new Set(cards.map(card => card.id));
+  hands[seat] = hands[seat].filter(card => !ids.has(card.id));
+  const points = cards.reduce((sum, card) => sum + card.meldValue, 0);
+  turnMeldValue += points;
+  turnActions++;
+  meldedThisRound[team] = true;
+  meldedThisTurn[seat] = true;
+  for (const card of cards) staged.delete(card.id);
+  if (!options.silent) {
+    sound(checkTone(points), 0.1, 'triangle', checkTone(points) * 1.4, 0.1);
+    notify(`${SEATS[seat].name} ${target ? 'laid off' : 'melded'} ${cards.map(cardName).join(', ')} for ${points} points.`);
+  }
+  if (!hands[seat].length && hasCanasta(team)) finishRound(team, false);
+  return { ok: true, points };
+}
+
+function checkTone(points) {
+  return points >= 100 ? 880 : points >= 50 ? 720 : 560;
+}
+
+function humanMeld(targetIndex = null) {
+  if (turn !== 0 || phase !== 'play') return notify('Draw or take the discard pile before melding.');
+  const cards = hands[0].filter(card => staged.has(card.id));
+  if (!cards.length) return notify('Stage some cards first: click them or press Space over them.');
+  if (targetIndex !== null) {
+    const chosen = melds[targetIndex];
+    if (!chosen || chosen.team !== 0) return notify("That is not one of your team's melds.", 'warn');
+    const check = validateLayoff(chosen, cards);
+    if (!check.ok) return notify(check.reason, 'warn');
+    const result = commitMeld(0, cards, chosen);
+    if (!result.ok) return notify(result.reason, 'warn');
+    staged.clear();
+    render();
+    return;
+  }
+  if (validateMeld(cards).ok) {
+    const result = commitMeld(0, cards);
+    if (!result.ok) return notify(result.reason, 'warn');
+    staged.clear();
+    render();
+    return;
+  }
+  const targets = layoffTargets(0, cards);
+  if (targets.length === 1) {
+    const result = commitMeld(0, cards, targets[0]);
+    if (!result.ok) return notify(result.reason, 'warn');
+    staged.clear();
+    render();
+    return;
+  }
+  if (targets.length > 1) {
+    return notify('Those cards can join more than one meld. Click the meld you want.', 'warn');
+  }
+  return notify(validateMeld(cards).reason, 'warn');
+}
+
+function humanDraw() {
+  if (turn !== 0 || phase !== 'draw') return notify('You can only draw at the start of your turn.');
+  const result = drawFromStock(0);
+  if (result.empty) {
+    notify('The stock is empty, so the hand ends.');
+    return finishRound(-1, false);
+  }
+  if (result.exhausted) {
+    notify(`You drew ${result.reds > 1 ? 'red threes' : 'a red three'}; ${result.reds > 1 ? 'they go' : 'it goes'} to your red 3s, but the stock is empty, so the hand ends.`);
+    return finishRound(-1, false);
+  }
+  phase = 'play';
+  sound(440, 0.06, 'square', 620, 0.08);
+  notify(result.reds
+    ? `You drew ${result.reds} red three${result.reds > 1 ? 's' : ''}; ${result.reds > 1 ? 'they go' : 'it goes'} to your red 3s. You draw ${cardName(result.card)}.`
+    : `You drew ${cardName(result.card)}.`);
+  render();
+}
+
+function humanTake() {
+  if (turn !== 0 || phase !== 'draw') return notify('You can only take the pile at the start of your turn.');
+  const top = topCard();
+  if (!top) return notify('The discard pile is empty.', 'warn');
+  if (top.redThree || top.blackThree || top.wild) {
+    return notify(`The top card is ${cardName(top)}, so the pile is blocked. You cannot take it.`, 'warn');
+  }
+  const team = 0;
+  const stagedCards = hands[0].filter(card => staged.has(card.id));
+  const stagedIds = new Set(stagedCards.map(card => card.id));
+  const teamMelded = meldedThisRound[team];
+  const frozen = !teamMelded || discard.some(card => card.wild || card.redThree);
+  const frozenBecause = !teamMelded
+    ? 'your team has not melded yet'
+    : 'the pile contains a wild card or red three';
+
+  const evaluate = cards => {
+    const promised = [top, ...cards];
+    const bothMeld = sameRankMeld(team, promised);
+    let target = null, check;
+    if (frozen) {
+      check = validateMeld(promised);
+      if (!check.ok) return { ok: false, check, promised, target: null, frozenWild: false };
+      if (!check.natural) return { ok: false, check, promised, target: null, frozenWild: true };
+      target = bothMeld;
+    } else {
+      target = layoffTargets(team, promised)[0] ?? bothMeld;
+    }
+    check = target ? validateLayoff(target, promised) : validateMeld(promised);
+    return { ok: check.ok, check, promised, target, frozenWild: false };
+  };
+
+  // Taking the pile is the player's intent, so if they have not staged enough
+  // cards, use what the hand can supply: matching naturals first, then one
+  // wild card for an unfrozen pile (one match plus a wild is a valid meld).
+  // The top card may also be laid off alone on an existing meld of its rank.
+  let usedCards = stagedCards.slice();
+  let attempt = evaluate(usedCards);
+  if (!attempt.ok) {
+    const naturalCount = usedCards.filter(card => !card.wild && card.rank === top.rank).length;
+    const matching = hands[0].filter(card => !stagedIds.has(card.id)
+      && !card.wild && !card.redThree && card.rank === top.rank);
+    const wilds = frozen ? [] : hands[0]
+      .filter(card => !stagedIds.has(card.id) && card.wild)
+      .sort((a, b) => a.meldValue - b.meldValue);
+    const fill = matching.slice(0, Math.max(0, 2 - naturalCount)).concat(wilds.slice(0, 1));
+    for (const card of fill) {
+      usedCards = usedCards.concat(card);
+      attempt = evaluate(usedCards);
+      if (attempt.ok) break;
+    }
+  }
+  if (!attempt.ok) {
+    const rank = rankLabel(top.rank);
+    if (attempt.frozenWild) {
+      return notify(`The pile is frozen (${frozenBecause}), so wild cards cannot be used to take it. Unstage the wild and use two natural ${rank}s instead.`, 'warn');
+    }
+    if (frozen) {
+      return notify(`The pile is frozen because ${frozenBecause}. To take the ${rank}, you need two natural ${rank}s in your hand${sameRankMeld(team, [top]) ? ' to add with it to your matching meld' : ''}.`, 'warn');
+    }
+    if (/at least three cards|at least two natural/.test(attempt.check.reason)) {
+      return notify(`You cannot take that pile. To take the ${rank}, you need two natural ${rank}s in your hand, or one ${rank} and a wild card.`, 'warn');
+    }
+    return notify(`You cannot take that pile: ${attempt.check.reason}`, 'warn');
+  }
+
+  const check = attempt.check;
+  const target = attempt.target;
+  const promisedCards = attempt.promised;
+  const usedIds = new Set(usedCards.map(card => card.id));
+  const handAfterTake = hands[0].length - usedCards.length + Math.max(0, discard.length - 1);
+  const canastaAfter = hasCanasta(team) || (target
+    ? target.cards.length + promisedCards.length >= 7
+    : promisedCards.length >= 7);
+  const goingOut = handAfterTake <= 1 && canastaAfter;
+  const firstMeldPending = !meldedThisRound[team];
+  if (firstMeldPending && turnMeldValue + check.points < threshold(team) && !goingOut) {
+    const short = threshold(team) - turnMeldValue - check.points;
+    const remaining = hands[0].filter(card => !usedIds.has(card.id));
+    if (!findInitialPlan(0, short, remaining)) {
+      return notify(`That pile meld is ${formatScore(check.points)} points; your team still needs ${short} more for its first meld, and your other cards cannot make it up.`, 'warn');
+    }
+  }
+  if (handAfterTake <= 1 && !canastaAfter) {
+    return notify('That would leave you with fewer than two cards without a Canasta.', 'warn');
+  }
+  hands[0] = hands[0].filter(card => !usedIds.has(card.id));
+  if (target) target.cards.push(...promisedCards);
+  else {
+    melds.push({ team, cards: promisedCards.slice() });
+    mergeMelds(team);
+  }
+  hands[0].push(...discard.slice(0, -1));
+  discard = [];
+  const reds = layAsideRedThrees(0, { replace: false }).count;
+  sortHand(hands[0]);
+  staged.clear();
+  meldedThisRound[team] = true;
+  meldedThisTurn[0] = true;
+  if (target) turnLayoff = true;
+  turnMeldValue += check.points;
+  phase = 'play';
+  sound(700, 0.12, 'square', 1100, 0.12);
+  if (!hands[0].length && hasCanasta(team)) { finishRound(team, false); return; }
+  const short = firstMeldPending ? Math.max(0, threshold(team) - turnMeldValue) : 0;
+  const redText = reds ? `; ${reds} red three${reds > 1 ? 's go' : ' goes'} to your red 3s` : '';
+  notify(short
+    ? `You took the pile. Meld ${formatScore(short)} more points this turn before discarding.`
+    : `You took the pile and ${target ? 'added' : 'melded'} ${cardName(top)}${redText}.`);
+  render();
+}
+
+function discardCard(seat, card, confirmed = false) {
+  const team = teamOf(seat);
+  if (phase !== 'play') return notify('Draw or take the pile first.');
+  if (card.redThree) return notify('Red 3s go to your red 3s automatically; choose another card.', 'warn');
+  const lastCard = hands[seat].length === 1;
+  if (firstMeldTurn && turnMeldValue > 0 && turnMeldValue < threshold(team) && !(lastCard && hasCanasta(team))) {
+    return notify(`You have started your first meld but only have ${turnMeldValue} of ${threshold(team)} points. Meld more before discarding.`, 'warn');
+  }
+  if (staged.size) return notify('Unstage your cards before discarding.', 'warn');
+  if (lastCard && !hasCanasta(team)) {
+    return notify('You cannot go out: your team has no Canasta yet.', 'warn');
+  }
+  const target = lastCard ? null : layoffTargets(team, [card])[0];
+  if (target && !confirmed && seat === 0) {
+    return askPrompt(
+      `${cardName(card)} could be laid off on your team's ${rankLabel(target.cards[0].rank)} meld. Discard it anyway?`,
+      () => discardCard(seat, card, true),
+      () => { staged.add(card.id); notify('Kept it. Choose a different card.'); render(); },
+    );
+  }
+  hands[seat] = hands[seat].filter(item => item.id !== card.id);
+  discard.push(card);
+  sound(300, 0.05, 'square', 180, 0.06);
+  notify(`${seat === 0 ? 'You' : SEATS[seat].name} discarded ${cardName(card)}.`);
+  meldedBy[seat] = meldedBy[seat] || meldedThisTurn[seat];
+  if (lastCard) finishRound(team, false);
+  else nextTurn();
+}
+
+function humanDiscard() {
+  if (turn !== 0 || phase !== 'play') return notify('Draw or take the pile first.');
+  if (staged.size !== 1) return notify('Select exactly one card to discard: click it once, or use Space.', 'warn');
+  const card = hands[0].find(item => staged.has(item.id));
+  if (!card) return notify('That card is no longer in your hand.', 'warn');
+  staged.clear();
+  discardCard(0, card);
+}
+
+function startTurn(seat) {
+  turn = seat;
+  phase = 'draw';
+  firstMeldTurn = !meldedThisRound[teamOf(seat)];
+  turnMeldValue = 0;
+  turnActions = 0;
+  turnLayoff = false;
+  meldedThisTurn[seat] = false;
+  staged.clear();
+  aiPlan = [];
+  aiTimer = AI_STEP;
+  render();
+}
+
+function nextTurn() {
+  startTurn((turn + 1) % 4);
+}
+
+function dealRound() {
+  needsDeal = false;
+  phase = 'deal';
+  melds = [];
+  redThrees = [[], []];
+  hands = [[], [], [], []];
+  discard = [];
+  meldedThisRound = [false, false];
+  meldedBy = [false, false, false, false];
+  meldedThisTurn = [false, false, false, false];
+  turnLayoff = false;
+  const deck = makeDeck();
+  shuffle(deck);
+  for (let seat = 0; seat < 4; seat++) {
+    for (let i = 0; i < 11; i++) hands[seat].push(deck.pop());
+    sortHand(hands[seat]);
+  }
+  stock = deck;
+  // Red threes are laid aside and replaced immediately after the deal, before
+  // the upcard is turned and before anyone draws.
+  dealRedThrees = [0, 0, 0, 0];
+  for (let seat = 0; seat < 4; seat++) {
+    dealRedThrees[seat] = layAsideRedThrees(seat, { replace: true }).count;
+  }
+  dealReveal = 0;
+  dealTimer = 0.25;
+  pendingMeld = null;
+  const area = $('play-area');
+  if (area) area.classList.remove('show');
+  aiPlan = [];
+  aiTimer = 0;
+  staged.clear();
+  cursorId = hands[0].length ? hands[0][hands[0].length - 1].id : null;
+  notify(`Round ${roundNo}: dealing…`);
+  render();
+}
+
+function finishDeal() {
+  let first = stock.pop();
+  while (first && (first.wild || first.redThree) && stock.length) {
+    discard.push(first);
+    first = stock.pop();
+  }
+  if (first) discard.push(first);
+  cursorId = hands[0].length ? hands[0][hands[0].length - 1].id : null;
+  dealReveal = 11;
+  const redSummary = dealRedThrees
+    .map((count, seat) => count ? `${seat === 0 ? 'you' : SEATS[seat].name} ${count}` : '')
+    .filter(Boolean);
+  notify(`Round ${roundNo}: first meld needs ${threshold(0)} points for your team.`
+    + (redSummary.length ? ` Red 3s turned up: ${redSummary.join(', ')}.` : ''));
+  const firstSeat = startSeat;
+  startSeat = (startSeat + 1) % 4;
+  startTurn(firstSeat);
+}
+
+function finishRound(wentOutTeam, concealed) {
+  if (phase === 'between' || state === 'scorecard') return;
+  for (let seat = 0; seat < 4; seat++) layAsideRedThrees(seat, { replace: false });
+  const teamDetails = [];
+  const breakdown = [];
+  for (const team of [0, 1]) {
+    const meldPoints = melds.filter(meld => meld.team === team).flatMap(meld => meld.cards).reduce((sum, card) => sum + card.meldValue, 0);
+    const handPoints = (team === 0 ? hands[0].concat(hands[2]) : hands[1].concat(hands[3]))
+      .reduce((sum, card) => sum + card.meldValue, 0);
+    const canastas = melds.filter(meld => meld.team === team && meld.cards.length >= 7);
+    const natural = canastas.filter(meld => !meld.cards.some(card => card.wild)).length;
+    const mixed = canastas.length - natural;
+    const redCount = redThrees[team].length;
+    let redBonus = redCount >= 4 ? 800 : redCount * 100;
+    if (wentOutTeam !== team && !melds.some(meld => meld.team === team)) redBonus = -redBonus;
+    const goingOut = wentOutTeam === team ? 100 : 0;
+    const concealedBonus = wentOutTeam === team && concealed ? 100 : 0;
+    const total = meldPoints - handPoints + natural * 500 + mixed * 300 + redBonus + goingOut + concealedBonus;
+    totals[team] += total;
+    teamDetails.push({
+      team, meld: meldPoints, hand: handPoints, natural, mixed,
+      redCount, redBonus, goingOut, concealed: concealedBonus, total,
+      matchTotal: totals[team],
+    });
+    breakdown.push(`${team === 0 ? 'You' : 'Them'} ${total >= 0 ? '+' : ''}${formatScore(total)}`);
+  }
+  score = totals[0];
+  lastRoundDetail = breakdown.join(' · ');
+  phase = 'between';
+  const youWon = totals[0] >= 5000 && totals[0] > totals[1];
+  const theyWon = totals[1] >= 5000 && totals[1] > totals[0];
+  scorecardData = {
+    round: roundNo,
+    teams: teamDetails,
+    match: youWon || theyWon,
+    won: youWon,
+    end: youWon || theyWon
+      ? {
+        title: youWon ? 'MATCH WON' : 'MATCH LOST',
+        detail: `You ${formatScore(totals[0])} — ${formatScore(totals[1])} Them · ${lastRoundDetail}`,
+      }
+      : null,
+  };
+  sound(880, 0.2, 'triangle', 1320, 0.12);
+  notify(`Round ${roundNo} complete.`);
+  render();
+  show('scorecard');
+  renderScorecard();
+}
+
+function renderScorecard() {
+  const data = scorecardData;
+  if (!data) return;
+  $('scorecard-title').textContent = data.match ? (data.won ? 'MATCH WON' : 'MATCH LOST') : `ROUND ${data.round} SCORE`;
+  $('scorecard-subtitle').textContent = data.match
+    ? `You ${formatScore(totals[0])} — ${formatScore(totals[1])} Them`
+    : `How this hand scored · first meld next: ${threshold(0)} / ${threshold(1)}`;
+  const signed = value => {
+    if (!value) return '0';
+    return value > 0 ? `+${formatScore(value)}` : formatScore(value);
+  };
+  const rows = [
+    ['Melded cards', t => signed(t.meld)],
+    ['Natural canastas', t => `${t.natural} × 500 = ${signed(t.natural * 500)}`],
+    ['Mixed canastas', t => `${t.mixed} × 300 = ${signed(t.mixed * 300)}`],
+    ['Red 3s', t => `${t.redCount} red 3${t.redCount === 1 ? '' : 's'} = ${signed(t.redBonus)}`],
+    ['Going out', t => signed(t.goingOut)],
+    ['Concealed hand', t => signed(t.concealed)],
+    ['Hand cards', t => signed(-t.hand)],
+    ['Round score', t => signed(t.total), 'total-row'],
+    ['Match score', t => formatScore(t.matchTotal), 'total-row'],
+    ['Next threshold', t => String(threshold(t.team))],
+  ];
+  $('scorecard-body').innerHTML = rows.map(([label, value, cls]) => {
+    const cells = data.teams.map(t => {
+      const text = value(t);
+      return `<td class="${text.includes('-') ? 'neg' : ''}">${text}</td>`;
+    }).join('');
+    return `<tr class="${cls ?? ''}"><td>${label}</td>${cells}</tr>`;
+  }).join('');
+  $('scorecard-close').textContent = data.match ? 'Close' : 'Next hand';
+}
+
+function closeScorecard() {
+  if (state !== 'scorecard' || !scorecardData) return;
+  const data = scorecardData;
+  scorecardData = null;
+  if (data.match) {
+    show('playing');
+    endRound(data.won, data.end ?? {});
+    return;
+  }
+  roundNo++;
+  show('playing');
+  dealRound();
+}
+
+function candidateGroups(cards, allowBlackThree = false) {
+  const wilds = cards.filter(card => card.wild);
+  const byRank = new Map();
+  for (const card of cards) {
+    if (card.wild || card.redThree) continue;
+    if (!byRank.has(card.rank)) byRank.set(card.rank, []);
+    byRank.get(card.rank).push(card);
+  }
+  const groups = [];
+  for (const [rank, naturals] of byRank) {
+    if (rank === 3 && naturals.some(card => card.blackThree)) continue;
+    for (let count = naturals.length; count >= 2; count--) {
+      for (let wildCount = 0; wildCount <= Math.min(3, wilds.length); wildCount++) {
+        const group = naturals.slice(0, count).concat(wilds.slice(0, wildCount));
+        if (validateMeld(group).ok) groups.push({ cards: group, newMeld: true, rank });
+      }
+    }
+  }
+  if (allowBlackThree) {
+    const blacks = cards.filter(card => card.blackThree);
+    if (blacks.length >= 3 && validateMeld(blacks, { allowBlackThree: true }).ok) {
+      groups.push({ cards: blacks, newMeld: true, rank: 3 });
+    }
+  }
+  const seen = new Set();
+  return groups.filter(group => {
+    const key = group.cards.map(card => card.id).sort((a, b) => a - b).join(',');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).sort((a, b) => b.cards.length - a.cards.length);
+}
+
+function findInitialPlan(seat, need = threshold(teamOf(seat)), source = hands[seat]) {
+  const team = teamOf(seat);
+  const groups = candidateGroups(source);
+  const pointsOf = group => group.cards.reduce((sum, card) => sum + card.meldValue, 0);
+  groups.sort((a, b) => pointsOf(b) - pointsOf(a) || b.cards.length - a.cards.length);
+  const chosen = [];
+  const used = new Set();
+  let nodes = 0;
+
+  function search(start, points) {
+    if (++nodes > 8000) return false;
+    if (points >= need) {
+      const left = source.length - used.size;
+      if (left >= 2 || hasCanasta(team) || chosen.some(group => group.cards.length >= 7)) return true;
+      return false;
+    }
+    for (let i = start; i < groups.length; i++) {
+      const group = groups[i];
+      if (group.cards.some(card => used.has(card.id))) continue;
+      if (group.rank !== 3 && chosen.some(other => other.rank === group.rank)) continue;
+      group.cards.forEach(card => used.add(card.id));
+      chosen.push(group);
+      if (search(i + 1, points + pointsOf(group))) return true;
+      chosen.pop();
+      group.cards.forEach(card => used.delete(card.id));
+    }
+    return false;
+  }
+
+  if (!search(0, 0)) return null;
+  chosen.sort((a, b) => (b.cards.length >= 7) - (a.cards.length >= 7));
+  return chosen.map(group => ({ kind: 'new', cards: group.cards }));
+}
+
+function findBestMeld(seat) {
+  const team = teamOf(seat);
+  if (firstMeldTurn && turnMeldValue < threshold(team)) {
+    const plan = findInitialPlan(seat, threshold(team) - turnMeldValue);
+    return plan && plan.length ? plan : null;
+  }
+  for (const card of hands[seat]) {
+    const target = layoffTargets(team, [card])[0];
+    if (!target) continue;
+    const canastaAfter = hasCanasta(team) || target.cards.length + 1 >= 7;
+    if (hands[seat].length - 1 <= 1 && !canastaAfter) continue;
+    return [{ kind: 'layoff', cards: [card], card, target }];
+  }
+  const groups = candidateGroups(hands[seat]).filter(group => {
+    const same = sameRankMeld(team, group.cards);
+    if (same && !validateLayoff(same, group.cards).ok) return false;
+    const canastaAfter = hasCanasta(team) || (same ? same.cards.length + group.cards.length >= 7 : group.cards.length >= 7);
+    return hands[seat].length - group.cards.length > 1 || canastaAfter;
+  });
+  const best = groups.find(group => group.cards.length >= 7) ?? groups[0];
+  if (!best) return null;
+  return [{ kind: 'new', cards: best.cards }];
+}
+
+function findGoOutPlan(seat, { limit = Infinity } = {}) {
+  const team = teamOf(seat);
+  const cards = hands[seat].filter(card => !card.redThree);
+  if (cards.length !== hands[seat].length) return null;
+  const startMelds = melds.filter(meld => meld.team === team)
+    .map((meld, id) => ({ id, cards: meld.cards.slice() }));
+  const priorIds = new Set(startMelds.map(meld => meld.id));
+  let nextId = startMelds.length;
+  const seen = new Set();
+  let nodes = 0;
+
+  function search(remaining, virtualMelds, actions, usedLayoff, depth) {
+    if (++nodes > limit) return null;
+    if (depth > cards.length + 4 || actions.length > 10) return null;
+    const stateKey = remaining.map(card => card.id).sort((a, b) => a - b).join(',')
+      + '|' + virtualMelds.map(meld => meld.cards.map(card => card.id).sort((a, b) => a - b).join('.')).join(',')
+      + '|' + (usedLayoff ? 1 : 0);
+    if (seen.has(stateKey)) return null;
+    seen.add(stateKey);
+
+    if (remaining.length <= 1) {
+      const discard = remaining[0] ?? null;
+      const canasta = virtualMelds.some(meld => meld.cards.length >= 7);
+      if (!canasta) return null;
+      const madeCanasta = virtualMelds.some(meld => meld.cards.length >= 7 && !priorIds.has(meld.id));
+      return {
+        actions,
+        discard,
+        concealed: !discard && !usedLayoff && !meldedBy[seat] && !turnLayoff && madeCanasta,
+      };
+    }
+
+    for (const card of remaining) {
+      for (const meld of virtualMelds) {
+        if (!validateLayoff(meld, [card]).ok) continue;
+        const copy = virtualMelds.map(item => item === meld ? { ...item, cards: item.cards.concat(card) } : item);
+        const rest = remaining.filter(item => item.id !== card.id);
+        const plan = search(rest, copy, actions.concat({ kind: 'layoff', cards: [card], targetId: meld.id }), usedLayoff || priorIds.has(meld.id), depth + 1);
+        if (plan) return plan;
+      }
+    }
+
+    const groups = candidateGroups(remaining, true).filter(group =>
+      group.rank === 3 || !virtualMelds.some(meld => meld.cards.some(card => !card.wild && card.rank === group.rank)));
+    for (const group of groups) {
+      const id = nextId++;
+      const copy = virtualMelds.concat({ id, cards: group.cards.slice() });
+      const rest = remaining.filter(card => !group.cards.some(item => item.id === card.id));
+      const plan = search(rest, copy, actions.concat({ kind: 'new', cards: group.cards, id }), usedLayoff, depth + 1);
+      if (plan) return plan;
+    }
+    return null;
+  }
+
+  return search(cards, startMelds, [], false, 0);
+}
+
+function applyGoOutPlan(seat, plan) {
+  const team = teamOf(seat);
+  const ordered = melds.filter(meld => meld.team === team)
+    .map((meld, id) => ({ id, ref: meld }));
+  for (const action of plan.actions) {
+    const ids = new Set(action.cards.map(card => card.id));
+    hands[seat] = hands[seat].filter(card => !ids.has(card.id));
+    if (action.kind === 'new') {
+      const meld = { team, cards: action.cards.slice() };
+      melds.push(meld);
+      ordered.push({ id: action.id, ref: meld });
+    } else {
+      const entry = ordered.find(item => item.id === action.targetId);
+      if (entry) entry.ref.cards.push(...action.cards);
+    }
+  }
+  if (plan.discard) {
+    hands[seat] = hands[seat].filter(card => card.id !== plan.discard.id);
+    discard.push(plan.discard);
+  }
+  turnMeldValue += plan.actions.flatMap(action => action.cards)
+    .reduce((sum, card) => sum + card.meldValue, 0);
+  turnActions += plan.actions.length;
+  meldedThisTurn[seat] = true;
+  staged.clear();
+  mergeMelds(team);
+  sound(1040, 0.25, 'triangle', 1560, 0.14);
+  finishRound(team, plan.concealed);
+}
+
+function attemptGoOut(seat) {
+  const plan = findGoOutPlan(seat);
+  if (!plan) {
+    if (seat === 0) notify('You cannot go out yet: you must meld all but one card (or all of them), including a Canasta.', 'warn');
+    return false;
+  }
+  applyGoOutPlan(seat, plan);
+  return true;
+}
+
+function humanGoOut() {
+  if (turn !== 0 || phase !== 'play') return notify('Draw or take the pile first.');
+  const plan = findGoOutPlan(0);
+  if (!plan) return attemptGoOut(0);
+  const melded = plan.actions.reduce((sum, action) => sum + action.cards.length, 0);
+  const tail = plan.discard ? `, then discard ${cardName(plan.discard)}` : ' with no discard';
+  askPrompt(`Go out now? Meld ${melded} card${melded === 1 ? '' : 's'}${tail}.`,
+    () => applyGoOutPlan(0, plan),
+    () => notify('Not going out.'));
+}
+
+// =============================================================================
+// THE COACH — a scoring-first evaluator that watches the human's staged move.
+// It sees only what a player at the table can see: the user's hand, the table,
+// the piles and the score. It never looks at the bots' hands. The light bulb
+// appears when another legal line is worth more than the one being staged.
+// =============================================================================
+const COACH_MARGIN = 14;
+const COACH_AVG_HAND = 11.5;
+let coachOn = saved.get('coach', true);
+let coachAdvice = null;
+let _coachCache = { sig: null, advice: null };
+let _coachReachCache = new Map();
+
+function coachCloneState() {
+  return {
+    hand: hands[0].slice(),
+    melds: melds.map((meld, id) => ({ id, team: meld.team, cards: meld.cards.slice() })),
+    nextId: melds.length,
+    melded0: meldedThisRound[0],
+    firstMeldTurn,
+    turnMeldValue,
+    partnerCount: hands[2].length,
+    oppCount: hands[1].length + hands[3].length,
+    red0: redThrees[0].length,
+    red1: redThrees[1].length,
+    stockCount: stock.length,
+    discardCount: discard.length,
+    pile: discard.slice(),
+    theirMelded: meldedThisRound[1],
+  };
+}
+
+function coachClone(state) {
+  return {
+    ...state,
+    hand: state.hand.slice(),
+    melds: state.melds.map(meld => ({ ...meld, cards: meld.cards.slice() })),
+  };
+}
+
+function coachHasCanasta(meldList, team = 0) {
+  return meldList.some(meld => meld.team === team && meld.cards.length >= 7);
+}
+
+// The first meld threshold only constrains the team until it has met it. That
+// can be at the start of the turn, or part-way through a turn after taking the
+// pile. After that, high cards are still valuable, but not threshold fuel.
+function coachFirstMeldPending(state) {
+  if (!state.melded0 && !state.melds.some(meld => meld.team === 0)) return true;
+  return !!state.firstMeldTurn && state.turnMeldValue < threshold(0);
+}
+
+// Is there a lower-value singleton in hand that is a safer discard than this
+// high card while the first meld is still pending?
+function coachLowerSingleton(state, card) {
+  return state.hand.some(other => other.id !== card.id
+    && !other.wild && !other.redThree
+    && other.meldValue < card.meldValue
+    && state.hand.filter(item => !item.wild && !item.redThree && item.rank === other.rank).length === 1);
+}
+
+function coachMeldStats(meldList, team) {
+  let points = 0, bonus = 0;
+  for (const meld of meldList) {
+    if (meld.team !== team) continue;
+    points += meld.cards.reduce((sum, card) => sum + card.meldValue, 0);
+    if (meld.cards.length >= 7) bonus += meld.cards.some(card => card.wild) ? 300 : 500;
+  }
+  return { points, bonus };
+}
+
+function coachRankOfMeld(meld) {
+  const natural = meld.cards.find(card => !card.wild && !card.blackThree);
+  return natural ? natural.rank : 3;
+}
+
+function coachLayoffTargets(state, cards) {
+  return state.melds.filter(meld => meld.team === 0 && validateLayoff(meld, cards).ok);
+}
+
+function coachSameRankMeld(state, cards) {
+  const natural = cards.find(card => !card.wild && !card.blackThree);
+  if (!natural) return null;
+  return state.melds.find(meld => meld.team === 0
+    && !meld.cards.some(card => card.blackThree)
+    && meld.cards.some(card => !card.wild && card.rank === natural.rank)) ?? null;
+}
+
+// What the cards left in the user's hand are likely to be worth by the end of
+// the hand. A card in a pair, a wild, or a card that can join an existing meld
+// is worth keeping. While the first meld is still pending, a lone high card is
+// worth more than its face value because it is fuel for the threshold; late in
+// the stock, that premium fades and the hand penalty matters more.
+function coachHandPotential(state) {
+  const ours = state.melds.filter(meld => meld.team === 0);
+  const meldByRank = new Map();
+  for (const meld of ours) {
+    const natural = meld.cards.find(card => !card.wild && !card.blackThree);
+    if (natural) meldByRank.set(natural.rank, meld);
+  }
+  const naturals = state.hand.filter(card => !card.wild && !card.redThree && !card.blackThree);
+  const wilds = state.hand.filter(card => card.wild);
+  const byRank = new Map();
+  for (const card of naturals) {
+    if (!byRank.has(card.rank)) byRank.set(card.rank, []);
+    byRank.get(card.rank).push(card);
+  }
+  const firstMeldPending = coachFirstMeldPending(state);
+  const firstMeldNeed = threshold(0);
+  const stockFactor = Math.min(1, Math.max(0.25, (state.stockCount ?? 60) / 25));
+  const premium = firstMeldPending
+    ? (firstMeldNeed >= 120 ? 0.8 : firstMeldNeed >= 90 ? 0.7 : 0.6) * stockFactor
+    : 0;
+  let value = 0;
+  for (const [rank, cards] of byRank) {
+    let p;
+    if (meldByRank.has(rank)) p = 0.95;
+    else if (cards.length >= 3) p = 0.9;
+    else if (cards.length === 2) p = wilds.length ? 0.62 : 0.47;
+    else p = 0.22;
+    for (const card of cards) value += card.meldValue * (2 * p);
+    if (premium && cards.length === 1) value += Math.max(0, cards[0].meldValue - 5) * premium;
+  }
+  for (const card of wilds) value += card.meldValue * 0.9 + 10;
+  for (const card of state.hand) {
+    if (card.blackThree) value += card.meldValue * 0.4;
+  }
+  for (const meld of ours) {
+    const count = meld.cards.length;
+    if (count >= 7) continue;
+    const bonus = meld.cards.some(card => card.wild) ? 300 : 500;
+    const need = 7 - count;
+    const confidence = need <= 2 ? 0.55 : need <= 4 ? 0.3 : 0.15;
+    value += bonus * confidence * (count / 7);
+    if (count === 6) value += 40;
+  }
+  return value;
+}
+
+function coachEvaluate(state, { goingOut = false } = {}) {
+  const ours = state.melds.filter(meld => meld.team === 0);
+  const theirs = state.melds.filter(meld => meld.team === 1);
+  const ourMelds = coachMeldStats(ours, 0);
+  const theirMelds = coachMeldStats(theirs, 1);
+  const melded = state.melded0 || ours.length > 0;
+  const theirMelded = theirs.length > 0;
+  const ourRed = state.red0 >= 4 ? 800 : state.red0 * 100;
+  const theirRed = state.red1 >= 4 ? 800 : state.red1 * 100;
+  const ourHand = state.hand.reduce((sum, card) => sum + card.meldValue, 0);
+  const ourPartner = state.partnerCount * COACH_AVG_HAND;
+  const theirHand = state.oppCount * COACH_AVG_HAND;
+  let value = ourMelds.points + ourMelds.bonus + (melded ? ourRed : -ourRed)
+    - ourHand - ourPartner
+    - (theirMelds.points + theirMelds.bonus + (theirMelded ? theirRed : -theirRed) - theirHand);
+  value += coachHandPotential(state);
+  if (goingOut) value += 100;
+  return value;
+}
+
+// True when the hand can still reach a first-meld threshold, with the same
+// "leave two cards or make a Canasta" rule the game enforces.
+function coachCanReach(hand, meldList, need, team = 0) {
+  if (need <= 0) return true;
+  const key = hand.map(card => card.id).sort((a, b) => a - b).join(',') + '|' + need + '|' + (coachHasCanasta(meldList, team) ? 1 : 0);
+  if (_coachReachCache.has(key)) return _coachReachCache.get(key);
+  const groups = candidateGroups(hand);
+  const pointsOf = group => group.cards.reduce((sum, card) => sum + card.meldValue, 0);
+  groups.sort((a, b) => pointsOf(b) - pointsOf(a) || b.cards.length - a.cards.length);
+  const canastaNow = coachHasCanasta(meldList, team);
+  // Most hands are decided by the greedy, highest-value groups; only fall back
+  // to a bounded search when that does not leave a legal hand behind.
+  const greedyUsed = new Set(), greedyChosen = [];
+  let greedyPoints = 0;
+  for (const group of groups) {
+    if (greedyPoints >= need) break;
+    if (group.cards.some(card => greedyUsed.has(card.id))) continue;
+    if (greedyChosen.some(other => other.rank === group.rank)) continue;
+    group.cards.forEach(card => greedyUsed.add(card.id));
+    greedyChosen.push(group);
+    greedyPoints += pointsOf(group);
+  }
+  if (greedyPoints >= need) {
+    const left = hand.length - greedyUsed.size;
+    if (left >= 2 || canastaNow || greedyChosen.some(group => group.cards.length >= 7)) {
+      _coachReachCache.set(key, true);
+      return true;
+    }
+  }
+  const chosen = [];
+  const used = new Set();
+  let nodes = 0;
+  function search(start, points) {
+    if (++nodes > 300) return false;
+    if (points >= need) {
+      const left = hand.length - used.size;
+      return left >= 2 || canastaNow || chosen.some(group => group.cards.length >= 7);
+    }
+    for (let i = start; i < groups.length; i++) {
+      const group = groups[i];
+      if (group.cards.some(card => used.has(card.id))) continue;
+      if (chosen.some(other => other.rank === group.rank)) continue;
+      group.cards.forEach(card => used.add(card.id));
+      chosen.push(group);
+      if (search(i + 1, points + pointsOf(group))) return true;
+      chosen.pop();
+      group.cards.forEach(card => used.delete(card.id));
+    }
+    return false;
+  }
+  const result = search(0, 0);
+  _coachReachCache.set(key, result);
+  return result;
+}
+
+function coachMeldActions(state) {
+  const ours = state.melds.filter(meld => meld.team === 0);
+  const wilds = state.hand.filter(card => card.wild).sort((a, b) => a.meldValue - b.meldValue || a.id - b.id);
+  const byRank = new Map();
+  for (const card of state.hand) {
+    if (card.wild || card.redThree || card.blackThree) continue;
+    if (!byRank.has(card.rank)) byRank.set(card.rank, []);
+    byRank.get(card.rank).push(card);
+  }
+  const actions = [], seen = new Set();
+  const add = action => {
+    const key = action.kind + ':' + action.cards.map(card => card.id).sort((a, b) => a - b).join(',') + ':' + (action.targetId ?? '');
+    if (seen.has(key)) return;
+    seen.add(key);
+    actions.push(action);
+  };
+  for (const [rank, naturals] of byRank) {
+    const existing = ours.find(meld => !meld.cards.some(card => card.blackThree)
+      && meld.cards.some(card => !card.wild && card.rank === rank));
+    if (existing) {
+      for (const card of naturals.concat(wilds)) {
+        if (validateLayoff(existing, [card]).ok) add({ kind: 'layoff', cards: [card], targetId: existing.id, targetRank: rank });
+      }
+      continue;
+    }
+    if (naturals.length < 2) continue;
+    for (let wildCount = 0; wildCount <= Math.min(3, wilds.length); wildCount++) {
+      const cards = naturals.concat(wilds.slice(0, wildCount));
+      if (cards.length < 3 || cards.length > 11) continue;
+      if (!validateMeld(cards).ok) continue;
+      add({ kind: 'new', cards, rank });
+    }
+  }
+  for (const meld of ours) {
+    const rank = coachRankOfMeld(meld);
+    for (const card of state.hand) {
+      if (card.redThree || card.blackThree) continue;
+      if (validateLayoff(meld, [card]).ok) add({ kind: 'layoff', cards: [card], targetId: meld.id, targetRank: rank });
+    }
+  }
+  return actions;
+}
+
+function coachApply(state, action) {
+  const next = coachClone(state);
+  const ids = new Set(action.cards.map(card => card.id));
+  next.hand = next.hand.filter(card => !ids.has(card.id));
+  let canastaAfter;
+  if (action.kind === 'new') {
+    const existing = coachSameRankMeld(state, action.cards);
+    if (existing) {
+      const target = next.melds.find(meld => meld.id === existing.id);
+      if (!target || !validateLayoff(target, action.cards).ok) return null;
+      target.cards.push(...action.cards);
+    } else {
+      if (!validateMeld(action.cards).ok) return null;
+      next.melds.push({ id: next.nextId++, team: 0, cards: action.cards.slice() });
+    }
+    canastaAfter = coachHasCanasta(next.melds, 0);
+  } else {
+    const target = next.melds.find(meld => meld.id === action.targetId);
+    if (!target || !validateLayoff(target, action.cards).ok) return null;
+    target.cards.push(...action.cards);
+    canastaAfter = coachHasCanasta(next.melds, 0);
+  }
+  if (next.hand.length <= 1 && !canastaAfter) return null;
+  const points = action.cards.reduce((sum, card) => sum + card.meldValue, 0);
+  const projected = state.turnMeldValue + points;
+  const goingOut = next.hand.length <= 1 && canastaAfter;
+  if (state.firstMeldTurn && state.turnMeldValue < threshold(0) && projected < threshold(0) && !goingOut) {
+    if (!coachCanReach(next.hand, next.melds, threshold(0) - projected, 0)) return null;
+  }
+  next.turnMeldValue = projected;
+  next.melded0 = true;
+  return next;
+}
+
+function coachDiscardOptions(state) {
+  const canasta = coachHasCanasta(state.melds, 0);
+  if (state.firstMeldTurn && state.turnMeldValue > 0 && state.turnMeldValue < threshold(0)
+    && !(state.hand.length === 1 && canasta)) return [];
+  if (state.hand.length === 1 && !canasta) return [];
+  return state.hand.filter(card => !card.redThree);
+}
+
+// How likely the next opponent is to hold at least `need` of the `copies` of a
+// rank still unseen, drawing `hand` cards from `unseen` (hypergeometric).
+function coachHoldChance(copies, unseen, hand, need) {
+  if (copies < need || unseen <= 0) return 0;
+  const choose = (n, k) => {
+    if (k < 0 || k > n) return 0;
+    let r = 1;
+    for (let i = 1; i <= k; i++) r = r * (n - k + i) / i;
+    return r;
+  };
+  const total = choose(unseen, hand);
+  let below = 0;
+  for (let k = 0; k < need; k++) below += choose(copies, k) * choose(unseen - copies, hand - k);
+  return Math.max(0, Math.min(1, 1 - below / total));
+}
+
+// What a discard is likely to hand the opponents. A discard only helps them if
+// the next player takes the pile with it, so the risk is the chance they can
+// take it times what the pile is worth to them: the card itself, the pile's
+// cards, and progress toward a canasta. A frozen pile (they have not melded,
+// or it holds a wild or red 3) needs a natural pair in hand; an unfrozen one
+// can be taken by laying the card on their meld. A wild or black 3 on top
+// cannot be taken at all.
+function coachDiscardRisk(state, card) {
+  let risk = 0;
+  if (state.melds.some(meld => meld.team === 0 && validateLayoff(meld, [card]).ok)) risk += 5;
+  if (card.blackThree) return risk - 10;
+  if (card.wild) return risk;
+  const pile = state.pile ?? [];
+  const opponentMelds = state.melds.filter(meld => meld.team === 1);
+  const theyMelded = state.theirMelded ?? opponentMelds.length > 0;
+  const frozen = !theyMelded || pile.some(item => item.wild || item.redThree);
+  const pileCards = pile.length;
+  const pilePoints = pile.reduce((sum, item) => sum + item.meldValue, 0);
+  const oppLayoff = opponentMelds.find(meld => validateLayoff(meld, [card]).ok);
+
+  // The rank's copies the user cannot account for, and the next player's hand.
+  const seenOfRank = state.hand.filter(item => item.rank === card.rank).length
+    + pile.filter(item => item.rank === card.rank).length
+    + state.melds.reduce((sum, meld) => sum + meld.cards.filter(item => item.rank === card.rank).length, 0);
+  const copies = Math.max(0, 8 - seenOfRank);
+  const unseen = Math.max(1, 108 - state.hand.length - pileCards - state.melds.reduce((sum, meld) => sum + meld.cards.length, 0)
+    - (state.red0 ?? 0) - (state.red1 ?? 0));
+  const nextHand = Math.max(1, Math.round((state.oppCount ?? 22) / 2));
+  const pair = coachHoldChance(copies, unseen, nextHand, 2);
+  const single = coachHoldChance(copies, unseen, nextHand, 1);
+
+  // What taking the pile with this card is worth to them.
+  let gift = card.meldValue + pilePoints * 0.6 + pileCards * 6;
+  let take;
+  if (oppLayoff) {
+    const count = oppLayoff.cards.length;
+    const bonus = oppLayoff.cards.some(item => item.wild) ? 300 : 500;
+    if (count < 7) {
+      const need = 7 - count;
+      const confidence = need <= 2 ? 0.55 : need <= 4 ? 0.3 : 0.15;
+      gift += bonus * confidence / 7;
+      if (count === 6) gift += bonus;
+    }
+    take = frozen ? pair : 0.95;
+  } else {
+    // An unfrozen pile can also be taken with one natural and a wild.
+    take = frozen ? pair : Math.min(1, pair + (single - pair) * 0.45);
+  }
+  return risk + take * gift;
+}
+
+function coachTerminal(state, discard) {
+  const hand = state.hand.filter(card => card.id !== discard.id);
+  const canasta = coachHasCanasta(state.melds, 0);
+  const goingOut = hand.length === 0 && canasta;
+  const value = coachEvaluate({ ...state, hand }, { goingOut }) - coachDiscardRisk(state, discard);
+  return { value, discard, goingOut };
+}
+
+function coachStateKey(state) {
+  return state.hand.map(card => card.id).sort((a, b) => a - b).join(',')
+    + '|' + state.melds.map(meld => meld.team + ':' + meld.cards.map(card => card.id).sort((a, b) => a - b).join('.')).join('|')
+    + '|' + state.turnMeldValue + '|' + (state.melded0 ? 1 : 0);
+}
+
+function coachSearch(start, { depth = 3, width = 60, budget = 10 } = {}) {
+  const handSize = start.hand.length;
+  if (handSize > 20) { depth = Math.min(depth, 2); width = Math.min(width, 20); }
+  else if (handSize > 16) { depth = Math.min(depth, 2); width = Math.min(width, 32); }
+  const deadline = performance.now() + budget;
+  let beam = [{ state: start, actions: [] }];
+  let best = null;
+  const consider = plan => { if (!best || plan.value > best.value) best = plan; };
+  for (let level = 0; level <= depth; level++) {
+    if (performance.now() > deadline) break;
+    const next = [];
+    for (const node of beam) {
+      if (performance.now() > deadline) break;
+      if (!node.state.hand.length) {
+        if (coachHasCanasta(node.state.melds, 0)) {
+          consider({ value: coachEvaluate(node.state, { goingOut: true }), actions: node.actions, discard: null, goingOut: true });
+        }
+        continue;
+      }
+      let checked = 0;
+      for (const card of coachDiscardOptions(node.state)) {
+        if ((checked++ & 15) === 0 && performance.now() > deadline) break;
+        const terminal = coachTerminal(node.state, card);
+        consider({ value: terminal.value, actions: node.actions, discard: card, goingOut: terminal.goingOut });
+      }
+      if (level === depth) continue;
+      const actions = coachMeldActions(node.state);
+      for (let index = 0; index < actions.length; index++) {
+        if ((index & 15) === 0 && performance.now() > deadline) break;
+        const action = actions[index];
+        const applied = coachApply(node.state, action);
+        if (!applied) continue;
+        if (!applied.hand.length) {
+          if (coachHasCanasta(applied.melds, 0)) {
+            consider({ value: coachEvaluate(applied, { goingOut: true }), actions: node.actions.concat(action), discard: null, goingOut: true });
+          }
+          continue;
+        }
+        next.push({ state: applied, actions: node.actions.concat(action) });
+      }
+    }
+    if (level === depth || !next.length) break;
+    const seen = new Set(), ranked = [];
+    for (const node of next) {
+      const key = coachStateKey(node.state);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      ranked.push(node);
+    }
+    ranked.sort((a, b) => coachEvaluate(b.state) - coachEvaluate(a.state));
+    beam = ranked.slice(0, width);
+  }
+  return best;
+}
+
+function coachSearchAfter(state, action) {
+  const applied = coachApply(state, action);
+  if (!applied) return null;
+  if (!applied.hand.length) {
+    if (!coachHasCanasta(applied.melds, 0)) return null;
+    return { value: coachEvaluate(applied, { goingOut: true }), actions: [action], discard: null, goingOut: true };
+  }
+  const rest = coachSearch(applied);
+  if (!rest) return null;
+  return { ...rest, actions: [action, ...rest.actions] };
+}
+
+function coachGoOutValue(plan) {
+  const state = coachCloneState();
+  const ordered = state.melds.filter(meld => meld.team === 0).map((meld, id) => ({ id, ref: meld }));
+  for (const action of plan.actions) {
+    const ids = new Set(action.cards.map(card => card.id));
+    state.hand = state.hand.filter(card => !ids.has(card.id));
+    if (action.kind === 'new') {
+      const meld = { id: state.nextId++, team: 0, cards: action.cards.slice() };
+      state.melds.push(meld);
+      ordered.push({ id: action.id, ref: meld });
+    } else {
+      const entry = ordered.find(item => item.id === action.targetId);
+      if (entry) {
+        action.targetRank = coachRankOfMeld(entry.ref);
+        entry.ref.cards.push(...action.cards);
+      }
+    }
+    state.turnMeldValue += action.cards.reduce((sum, card) => sum + card.meldValue, 0);
+    state.melded0 = true;
+  }
+  if (plan.discard) state.hand = state.hand.filter(card => card.id !== plan.discard.id);
+  const value = coachEvaluate(state, { goingOut: true }) + (plan.concealed ? 100 : 0);
+  return { value, actions: plan.actions, discard: plan.discard, goingOut: true, concealed: plan.concealed };
+}
+
+function coachTakeState(stagedCards) {
+  const top = topCard();
+  if (!top || top.redThree || top.blackThree || top.wild) return null;
+  const state = coachCloneState();
+  const frozen = !meldedThisRound[0] || discard.some(card => card.wild || card.redThree);
+  const evaluate = cards => {
+    const promised = [top, ...cards];
+    const bothMeld = coachSameRankMeld(state, promised);
+    let target = null, check;
+    if (frozen) {
+      check = validateMeld(promised);
+      if (!check.ok) return { ok: false, check, promised, target: null, frozenWild: false };
+      if (!check.natural) return { ok: false, check, promised, target: null, frozenWild: true };
+      target = bothMeld;
+    } else {
+      target = coachLayoffTargets(state, promised)[0] ?? bothMeld;
+    }
+    check = target ? validateLayoff(target, promised) : validateMeld(promised);
+    return { ok: check.ok, check, promised, target, frozenWild: false };
+  };
+  let usedCards = stagedCards.slice();
+  let attempt = evaluate(usedCards);
+  if (!attempt.ok) {
+    const stagedIds = new Set(stagedCards.map(card => card.id));
+    const naturalCount = usedCards.filter(card => !card.wild && card.rank === top.rank).length;
+    const matching = state.hand.filter(card => !stagedIds.has(card.id)
+      && !card.wild && !card.redThree && card.rank === top.rank);
+    const wilds = frozen ? [] : state.hand
+      .filter(card => !stagedIds.has(card.id) && card.wild)
+      .sort((a, b) => a.meldValue - b.meldValue);
+    const fill = matching.slice(0, Math.max(0, 2 - naturalCount)).concat(wilds.slice(0, 1));
+    for (const card of fill) {
+      usedCards = usedCards.concat(card);
+      attempt = evaluate(usedCards);
+      if (attempt.ok) break;
+    }
+  }
+  if (!attempt.ok) return null;
+  const { check, target, promised } = attempt;
+  const usedIds = new Set(usedCards.map(card => card.id));
+  const handAfterTake = state.hand.length - usedCards.length + Math.max(0, discard.length - 1);
+  const canastaAfter = coachHasCanasta(state.melds, 0) || (target
+    ? target.cards.length + promised.length >= 7
+    : promised.length >= 7);
+  const goingOut = handAfterTake <= 1 && canastaAfter;
+  const firstMeldPending = !meldedThisRound[0];
+  if (firstMeldPending && check.points < threshold(0) && !goingOut) {
+    const remaining = state.hand.filter(card => !usedIds.has(card.id));
+    if (!coachCanReach(remaining, state.melds, threshold(0) - check.points, 0)) return null;
+  }
+  if (handAfterTake <= 1 && !canastaAfter) return null;
+  state.hand = state.hand.filter(card => !usedIds.has(card.id));
+  if (target) target.cards.push(...promised);
+  else state.melds.push({ id: state.nextId++, team: 0, cards: promised.slice() });
+  state.hand.push(...discard.slice(0, -1));
+  const reds = state.hand.filter(card => card.redThree).length;
+  state.red0 += reds;
+  state.hand = state.hand.filter(card => !card.redThree);
+  state.turnMeldValue = check.points;
+  state.melded0 = true;
+  state.discardCount = 0;
+  state.pile = [];
+  return { state, target, usedCards, promised, check, goingOut };
+}
+
+// The cards the user cannot see: the stock and the other three hands, all
+// mixed together, since a player knows what has been played but not where the
+// rest are. The Coach never reads the stock itself.
+function coachUnseenCards() {
+  const seen = new Set();
+  const mark = cards => cards.forEach(card => seen.add(card.id));
+  mark(hands[0]);
+  mark(discard);
+  melds.forEach(meld => mark(meld.cards));
+  redThrees.forEach(mark);
+  return makeDeck().filter(card => !seen.has(card.id));
+}
+
+// What drawing from the stock is worth on average: each kind of card the user
+// has not seen, weighted by how many of it are still out there.
+function coachDrawEstimate(base) {
+  if (!stock.length) return coachEvaluate(base);
+  const unseen = coachUnseenCards().filter(card => !card.redThree);
+  if (!unseen.length) return coachEvaluate(base);
+  const kinds = new Map();
+  for (const card of unseen) {
+    const key = card.wild ? 'wild' : `${card.rank}`;
+    if (!kinds.has(key)) kinds.set(key, { card, count: 0 });
+    kinds.get(key).count++;
+  }
+  const ordered = [...kinds.values()].sort((a, b) => b.count - a.count);
+  const deadline = performance.now() + 14;
+  let sum = 0, weight = 0;
+  for (const { card, count } of ordered) {
+    if (weight && performance.now() > deadline) break;
+    const state = coachClone(base);
+    state.hand.push(card);
+    const plan = coachSearch(state, { depth: 1, width: 16, budget: 2 });
+    if (plan) { sum += plan.value * count; weight += count; }
+  }
+  return weight ? sum / weight : coachEvaluate(base);
+}
+
+function coachTakeReason(take, top) {
+  const used = take.usedCards.map(shortCard).join(' ');
+  if (take.target) {
+    return `the ${shortCard(top)}${used ? ` with ${used}` : ''} joins your ${rankLabel(coachRankOfMeld(take.target))} meld.`;
+  }
+  return `the ${shortCard(top)}${used ? ` plus ${used}` : ''} makes a meld.`;
+}
+
+function coachDrawAdvice() {
+  _coachReachCache = new Map();
+  const stagedCards = hands[0].filter(card => staged.has(card.id));
+  const take = coachTakeState(stagedCards);
+  if (!take) return null;
+  if (!stock.length) {
+    return { text: `Take the pile (${discard.length} card${discard.length === 1 ? '' : 's'}): the stock is empty, so drawing would end the hand. ${coachTakeReason(take, topCard())}`, kind: 'draw' };
+  }
+  // A one- or two-card pile gives no real card advantage. Taking it can still
+  // be right, but it is not a clear mistake to draw instead, so stay quiet
+  // unless the pile hides a wild card or a red three.
+  const tempting = discard.some(card => card.wild || card.redThree);
+  if (discard.length < 3 && !tempting) return null;
+  const takePlan = coachSearch(take.state);
+  if (!takePlan) return null;
+  const unseen = coachUnseenCards();
+  const redChance = unseen.length ? unseen.filter(card => card.redThree).length / unseen.length : 0;
+  const drawValue = coachDrawEstimate(coachCloneState()) + redChance * 100;
+  if (takePlan.value - drawValue > COACH_MARGIN) {
+    return { text: `Take the pile (${discard.length} card${discard.length === 1 ? '' : 's'}): ${coachTakeReason(take, topCard())}`, kind: 'draw' };
+  }
+  if (drawValue - takePlan.value > COACH_MARGIN * 2) {
+    return { text: `Drawing is better: taking the pile would add ${Math.max(0, discard.length - 1)} cards you cannot meld.`, kind: 'draw' };
+  }
+  return null;
+}
+
+function coachIntent() {
+  const cards = hands[0].filter(card => staged.has(card.id));
+  if (!cards.length) return null;
+  const state = coachCloneState();
+  if (cards.length >= 3) {
+    const check = validateMeld(cards);
+    if (check.ok) return { type: 'meld', action: { kind: 'new', cards, rank: check.rank } };
+  }
+  const targets = coachLayoffTargets(state, cards);
+  if (targets.length === 1) {
+    return { type: 'meld', action: { kind: 'layoff', cards, targetId: targets[0].id, targetRank: coachRankOfMeld(targets[0]) } };
+  }
+  if (cards.length === 1) return { type: 'single', card: cards[0], layoff: targets[0] ?? null };
+  return null;
+}
+
+function coachCardsText(cards) {
+  const naturals = cards.filter(card => !card.wild).sort((a, b) => a.rank - b.rank || a.suit - b.suit);
+  const wilds = cards.filter(card => card.wild);
+  return naturals.map(shortCard).join(' ') + (wilds.length ? `${naturals.length ? ' + ' : ''}${wilds.map(shortCard).join(' ')}` : '');
+}
+
+function coachPlanText(plan) {
+  const parts = [];
+  for (const action of plan.actions.slice(0, 3)) {
+    if (action.kind === 'new') {
+      const points = action.cards.reduce((sum, card) => sum + card.meldValue, 0);
+      const canasta = action.cards.length >= 7
+        ? (action.cards.some(card => card.wild) ? ' — mixed Canasta' : ' — natural Canasta')
+        : '';
+      parts.push(`meld ${coachCardsText(action.cards)} for ${points}${canasta}`);
+    } else {
+      const rank = action.targetRank;
+      parts.push(`lay ${shortCard(action.cards[0])} on your${rank ? ` ${rankLabel(rank)}` : ''} meld`);
+    }
+  }
+  if (plan.actions.length > 3) parts.push(`and ${plan.actions.length - 3} more meld${plan.actions.length - 3 === 1 ? '' : 's'}`);
+  if (plan.discard) parts.push(`discard ${shortCard(plan.discard)}`);
+  if (plan.goingOut) parts.push(plan.discard ? 'and go out' : 'go out');
+  return parts.join(', ');
+}
+
+function coachCardUse(card, state) {
+  if (card.wild) return 'is a wild card';
+  const lay = state.melds.find(meld => meld.team === 0 && validateLayoff(meld, [card]).ok);
+  if (lay) return `can join your ${rankLabel(coachRankOfMeld(lay))} meld`;
+  const theirs = state.melds.find(meld => meld.team === 1 && validateLayoff(meld, [card]).ok);
+  if (theirs) {
+    const rank = rankLabel(coachRankOfMeld(theirs));
+    if (theirs.cards.length === 6) return `would complete the opponents' ${rank} canasta`;
+    if (theirs.cards.length >= 7) return `would add to the opponents' completed ${rank} canasta`;
+    return `would help the opponents' ${rank} meld`;
+  }
+  const count = state.hand.filter(item => !item.wild && !item.redThree && item.rank === card.rank).length;
+  if (count >= 3) return `is one of ${count} ${rankLabel(card.rank)}s`;
+  if (count === 2) return `is one of a pair of ${rankLabel(card.rank)}s`;
+  if (card.blackThree) return 'blocks the pile and can only be melded when going out';
+  if (coachFirstMeldPending(state) && card.meldValue >= 10) {
+    return `is worth keeping for your ${threshold(0)}-point first meld`;
+  }
+  return 'cannot help your melds';
+}
+
+function coachAdviceFromPlans(best, intended, intendedPlan, state) {
+  let why = '';
+  if (intended.type === 'single') {
+    const inPlan = best.actions.some(action => action.cards.some(card => card.id === intended.card.id));
+    if (inPlan) {
+      return { text: `Keep ${shortCard(intended.card)} and ${coachPlanText(best)}.`, kind: 'move' };
+    }
+  }
+  if (best.goingOut) {
+    return { text: `Go out now: ${coachPlanText(best)}.`, kind: 'goout' };
+  }
+  if (intended.type === 'single') {
+    if (best.discard && best.discard.id === intended.card.id) {
+      return best.actions.length ? { text: `Meld first: ${coachPlanText(best)}.`, kind: 'move' } : null;
+    }
+    if (best.discard) {
+      why = `Better discard: ${shortCard(best.discard)} (${best.discard.meldValue} pts, ${coachCardUse(best.discard, state)}) than ${shortCard(intended.card)} (${intended.card.meldValue} pts, ${coachCardUse(intended.card, state)}).`;
+    }
+  } else if (intended.type === 'meld' && intendedPlan) {
+    why = `The staged ${coachCardsText(intended.action.cards)} line is worth less.`;
+  } else if (best.actions.length) {
+    why = 'Meld before discarding.';
+  }
+  return { text: `${coachPlanText(best)}.${why ? ` ${why}` : ''}`, kind: 'move' };
+}
+
+function coachCompute() {
+  _coachReachCache = new Map();
+  if (state !== 'playing' || turn !== 0 || phase === 'deal' || phase === 'between') return null;
+  if (phase === 'draw') return coachDrawAdvice();
+  if (phase !== 'play') return null;
+  const state0 = coachCloneState();
+  const best = coachSearch(state0);
+  if (!best) return null;
+  const goOutPlan = findGoOutPlan(0, { limit: hands[0].length > 16 ? 250 : 600 });
+  const goOut = goOutPlan ? coachGoOutValue(goOutPlan) : null;
+  const intended = coachIntent();
+  if (goOut) {
+    const goOutIds = new Set(goOut.actions.flatMap(action => action.cards.map(card => card.id)));
+    const alreadyGoing = intended && intended.type === 'meld' && intended.action.cards.every(card => goOutIds.has(card.id));
+    if (!alreadyGoing && goOut.value > best.value + COACH_MARGIN) {
+      return { text: `Go out now: ${coachPlanText(goOut)}. Going out scores 100 and ends the hand.`, kind: 'goout' };
+    }
+  }
+  if (!intended) {
+    if (best.goingOut) return { text: `Go out now: ${coachPlanText(best)}. Going out scores 100 and ends the hand.`, kind: 'goout' };
+    if (state0.firstMeldTurn && state0.turnMeldValue > 0 && state0.turnMeldValue < threshold(0) && best.actions.length) {
+      const need = threshold(0) - state0.turnMeldValue;
+      return { text: `Meld ${need} more point${need === 1 ? '' : 's'} to reach ${threshold(0)}: ${coachPlanText(best)}.`, kind: 'move' };
+    }
+    if (best.actions.length) return { text: coachPlanText(best), kind: 'hint' };
+    return null;
+  }
+  if (intended.type === 'single') {
+    const discardPlan = coachTerminal(state0, intended.card);
+    const layPlan = intended.layoff
+      ? coachSearchAfter(state0, { kind: 'layoff', cards: [intended.card], targetId: intended.layoff.id, targetRank: coachRankOfMeld(intended.layoff) })
+      : null;
+    if (layPlan && Math.abs(layPlan.value - best.value) <= COACH_MARGIN) return null;
+    const intendedBest = layPlan && layPlan.value > discardPlan.value ? layPlan : discardPlan;
+    const highCardForFirstMeld = intended.card.meldValue >= 10
+      && !intended.card.wild
+      && best.discard
+      && best.discard.id !== intended.card.id
+      && coachFirstMeldPending(state0)
+      && state0.hand.filter(card => !card.wild && !card.redThree && card.rank === intended.card.rank).length === 1
+      && coachLowerSingleton(state0, intended.card);
+    if (!highCardForFirstMeld && best.value - intendedBest.value <= COACH_MARGIN) return null;
+    return coachAdviceFromPlans(best, intended, intendedBest, state0);
+  }
+  if (intended.type === 'meld') {
+    const inBest = intended.action.cards.every(card => best.actions.some(action => action.cards.some(item => item.id === card.id)));
+    if (inBest) return null;
+    const intendedPlan = coachSearchAfter(state0, intended.action);
+    if (!intendedPlan) return { text: `That staged move is not legal. ${coachPlanText(best)} is available.`, kind: 'move' };
+    if (best.value - intendedPlan.value <= COACH_MARGIN) return null;
+    const first = best.actions[0];
+    if (first && first.kind === intended.action.kind
+      && first.cards.length === intended.action.cards.length
+      && first.cards.every(card => intended.action.cards.some(item => item.id === card.id))) return null;
+    return coachAdviceFromPlans(best, intended, intendedPlan, state0);
+  }
+  return null;
+}
+
+function coachSignature() {
+  return [
+    state, phase, turn, coachOn ? 1 : 0,
+    hands[0].map(card => card.id).sort((a, b) => a - b).join(','),
+    staged.size ? [...staged].sort((a, b) => a - b).join(',') : '',
+    melds.map(meld => meld.team + ':' + meld.cards.map(card => card.id).sort((a, b) => a - b).join('.')).join('|'),
+    turnMeldValue, firstMeldTurn ? 1 : 0, meldedThisRound[0] ? 1 : 0,
+    discard.length, discard.length ? topCard().id : '',
+    stock.length, redThrees[0].length, redThrees[1].length,
+    totals[0], totals[1], hands[1].length + hands[3].length, hands[2].length,
+  ].join(';');
+}
+
+function renderCoach() {
+  const show = coachOn && state === 'playing';
+  $('coach').classList.toggle('show', show);
+  $('coach').classList.toggle('advice', !!coachAdvice);
+  $('coach-label').textContent = coachAdvice ? 'BETTER MOVE' : 'COACH';
+  $('btn-coach').classList.toggle('on', coachOn);
+  $('btn-coach').textContent = coachOn ? 'Coach on · H' : 'Coach off · H';
+  if (!show) {
+    $('coach').classList.remove('open', 'advice');
+    $('coach-tip').textContent = '';
+    $('coach-btn').title = 'Coach advice';
+    $('coach-btn').setAttribute('aria-label', 'Coach advice');
+    return;
+  }
+  if (!coachAdvice) {
+    let hint = 'Coach is on.';
+    if (turn !== 0) hint += ' Waiting for your turn.';
+    else if (phase === 'draw') hint += ' Draw or take the pile; I will mark a better move.';
+    else if (phase === 'deal' || phase === 'between') hint += ' Dealing the next hand.';
+    else hint += ' No better move right now. Stage cards to check.';
+    $('coach-tip').textContent = hint;
+    $('coach-btn').title = hint;
+    $('coach-btn').setAttribute('aria-label', hint);
+    return;
+  }
+  $('coach-tip').innerHTML = '<b>Coach:</b> ';
+  $('coach-tip').append(document.createTextNode(coachAdvice.text));
+  $('coach-btn').title = coachAdvice.text;
+  $('coach-btn').setAttribute('aria-label', `Coach: ${coachAdvice.text}`);
+}
+
+function coachRefresh() {
+  if (!coachOn || state !== 'playing') { coachAdvice = null; renderCoach(); return; }
+  const sig = coachSignature();
+  if (sig !== _coachCache.sig) {
+    let advice = null;
+    try { advice = coachCompute(); } catch (error) { console.warn('Coach failed:', error); }
+    _coachCache = { sig, advice };
+  }
+  coachAdvice = _coachCache.advice;
+  renderCoach();
+}
+
+function toggleCoach() {
+  coachOn = !coachOn;
+  saved.set('coach', coachOn);
+  _coachCache = { sig: null, advice: null };
+  if (!coachOn) coachAdvice = null;
+  notify(coachOn ? 'Coach on. The COACH light bulb at the bottom right lights up when I have a better move; click it for the plan.' : 'Coach off.');
+  render();
+  if (coachOn) sound(760, 0.08, 'triangle', 980, 0.07);
+  else sound(420, 0.06, 'triangle', 300, 0.06);
+}
+
+function sortHumanHand() {
+  sortHand(hands[0]);
+  notify('Your hand is sorted.');
+  render();
+}
+
+function aiDiscard(seat) {
+  const cards = hands[seat].filter(card => !card.redThree);
+  if (!cards.length) return;
+  let choice = cards[0];
+  let bestKeep = Infinity;
+  for (const card of cards) {
+    const matches = cards.filter(other => other !== card && !other.wild && other.rank === card.rank).length;
+    const onTable = melds.some(meld => meld.team === teamOf(seat) && meld.cards.some(item => item.rank === card.rank));
+    const keep = matches * 8 + (onTable ? 5 : 0) + (card.wild ? 30 : 0) + (card.redThree ? -200 : 0) - card.meldValue * 0.3;
+    if (keep < bestKeep) { bestKeep = keep; choice = card; }
+  }
+  discardCard(seat, choice);
+}
+
+function aiStep() {
+  const seat = turn;
+  if (seat === 0 || phase === 'between') return;
+  if (phase === 'draw') {
+    const top = topCard();
+    const team = teamOf(seat);
+    const blocked = !top || top.wild || top.redThree || top.blackThree;
+    const frozen = !meldedThisRound[team] || discard.some(card => card.wild || card.redThree);
+    let canTake = false;
+    if (top && !blocked) {
+      if (frozen) {
+        const groups = candidateGroups([top, ...hands[seat]]);
+        canTake = groups.some(group => group.cards.includes(top) && !group.cards.some(card => card.wild));
+      } else {
+        canTake = layoffTargets(team, [top]).length > 0 || candidateGroups([top, ...hands[seat]]).some(group => group.cards.includes(top));
+      }
+    }
+    if (canTake && humanTakeForAI(seat)) {
+      // the pile was taken
+    } else if (stock.length) {
+      const result = drawFromStock(seat);
+      if (result.empty || result.exhausted) {
+        if (result.reds) notify(`${SEATS[seat].name} drew ${result.reds > 1 ? 'red threes' : 'a red three'}; the stock is empty.`);
+        finishRound(-1, false);
+      } else {
+        phase = 'play';
+        notify(`${SEATS[seat].name} drew a card${result.reds ? '; a red three goes to their red 3s' : ''}.`);
+        render();
+      }
+    } else finishRound(-1, false);
+    aiTimer = AI_STEP;
+    return;
+  }
+  if (aiPlan.length) {
+    const action = aiPlan.shift();
+    animateMeld(seat, action.cards, action.target ?? null, result => {
+      if (!result.ok) { console.warn('AI meld failed:', result.reason); aiPlan = []; }
+      aiTimer = AI_STEP;
+      render();
+    });
+    return;
+  }
+  const plan = findBestMeld(seat);
+  if (plan) {
+    aiPlan = plan.slice(1);
+    const first = plan[0];
+    animateMeld(seat, first.cards, first.target ?? null, result => {
+      if (!result.ok) { console.warn('AI meld failed:', result.reason); aiPlan = []; }
+      aiTimer = AI_STEP;
+      render();
+    });
+    return;
+  }
+  if (attemptGoOut(seat)) { aiTimer = AI_STEP; return; }
+  aiDiscard(seat);
+  aiTimer = AI_STEP;
+  render();
+}
+
+function animateMeld(seat, cards, target, done) {
+  const area = $('play-area');
+  if (!area || !cards.length) { if (done) done(commitMeld(seat, cards, target)); return; }
+  area.className = '';
+  area.innerHTML = cards.map(card => cardHTML(card)).join('');
+  void area.offsetWidth;
+  area.classList.add('show', seat === 1 ? 'from-left' : seat === 3 ? 'from-right' : 'from-top');
+  pendingMeld = { seat, cards: cards.slice(), target, timer: MELD_HOLD, done };
+}
+
+function finishMeldAnimation() {
+  if (!pendingMeld) return;
+  const meld = pendingMeld;
+  pendingMeld = null;
+  $('play-area').classList.remove('show');
+  const result = commitMeld(meld.seat, meld.cards, meld.target);
+  if (meld.done) meld.done(result);
+  render();
+}
+
+function humanTakeForAI(seat) {
+  const top = topCard();
+  if (!top) return false;
+  const team = teamOf(seat);
+  const frozen = !meldedThisRound[team] || discard.some(card => card.wild || card.redThree);
+  let target = !frozen ? layoffTargets(team, [top])[0] : null;
+  let group = null;
+  if (!target) {
+    group = candidateGroups([top, ...hands[seat]])
+      .find(item => item.cards.includes(top) && (!frozen || !item.cards.some(card => card.wild)));
+    if (!group) return false;
+    target = sameRankMeld(team, group.cards);
+    if (target && !validateLayoff(target, group.cards).ok) return false;
+  }
+  const promisedCards = group ? group.cards : [top];
+  const used = group ? group.cards.filter(card => card !== top) : [];
+  const promised = promisedCards.reduce((sum, card) => sum + card.meldValue, 0);
+  const handAfterTake = hands[seat].length - used.length + Math.max(0, discard.length - 1);
+  const canastaAfter = hasCanasta(team) || (target
+    ? target.cards.length + promisedCards.length >= 7
+    : promisedCards.length >= 7);
+  const goingOut = handAfterTake <= 1 && canastaAfter;
+  if (!meldedThisRound[team] && promised < threshold(team) && !goingOut) {
+    const usedIds = new Set(used.map(card => card.id));
+    const source = hands[seat].filter(card => !usedIds.has(card.id));
+    if (!findInitialPlan(seat, threshold(team) - promised, source)) return false;
+  }
+  if (handAfterTake <= 1 && !canastaAfter) return false;
+  const ids = new Set(used.map(card => card.id));
+  hands[seat] = hands[seat].filter(card => !ids.has(card.id));
+  if (target) target.cards.push(...promisedCards);
+  else {
+    melds.push({ team, cards: promisedCards.slice() });
+    mergeMelds(team);
+  }
+  hands[seat].push(...discard.slice(0, -1));
+  discard = [];
+  const reds = layAsideRedThrees(seat, { replace: false }).count;
+  sortHand(hands[seat]);
+  meldedThisRound[team] = true;
+  meldedThisTurn[seat] = true;
+  if (target) turnLayoff = true;
+  turnMeldValue += promised;
+  phase = 'play';
+  notify(`${SEATS[seat].name} took the discard pile${reds ? `; ${reds} red three${reds > 1 ? 's go' : ' goes'} to their red 3s` : ''}.`);
+  if (!hands[seat].length && hasCanasta(team)) { finishRound(team, false); return true; }
+  return true;
+}
+
+function build() {
+  const tableShape = (width, height, radius) => {
+    const shape = new THREE.Shape();
+    const x = -width / 2, y = -height / 2;
+    shape.moveTo(x + radius, y);
+    shape.lineTo(x + width - radius, y);
+    shape.quadraticCurveTo(x + width, y, x + width, y + radius);
+    shape.lineTo(x + width, y + height - radius);
+    shape.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+    shape.lineTo(x + radius, y + height);
+    shape.quadraticCurveTo(x, y + height, x, y + height - radius);
+    shape.lineTo(x, y + radius);
+    shape.quadraticCurveTo(x, y, x + radius, y);
+    return shape;
+  };
+  const woodDark = new THREE.Color('#402b1b');
+  const woodRim = new THREE.Color('#6e4a2c');
+  const woodLine = new THREE.Color('#b98f5c');
+  // A real card table: wood and green baize in every theme, with the room
+  // around it in the theme's own colours.
+  const feltColor = new THREE.Color(PALETTE.mode === 'light' ? '#356b42' : '#2f6240');
+  const outer = new THREE.Mesh(new THREE.ShapeGeometry(tableShape(21.9, 13.8, 2.2)), new THREE.MeshBasicMaterial({ color: woodDark }));
+  outer.rotation.x = -Math.PI / 2;
+  scene.add(outer);
+  const rim = new THREE.Mesh(new THREE.ShapeGeometry(tableShape(21.4, 13.3, 2.1)), new THREE.MeshBasicMaterial({ color: woodRim }));
+  rim.rotation.x = -Math.PI / 2;
+  rim.position.y = 0.005;
+  scene.add(rim);
+  const felt = new THREE.Mesh(new THREE.ShapeGeometry(tableShape(20.7, 12.6, 1.8)), new THREE.MeshBasicMaterial({ color: feltColor }));
+  felt.rotation.x = -Math.PI / 2;
+  felt.position.y = 0.01;
+  scene.add(felt);
+
+  const inlayPoints = tableShape(19.7, 11.6, 1.65).getPoints(80)
+    .map(point => new THREE.Vector3(point.x, 0, point.y));
+  const inlay = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(inlayPoints),
+    new THREE.LineBasicMaterial({ color: woodLine, transparent: true, opacity: 0.5 }),
+  );
+  inlay.rotation.x = -Math.PI / 2;
+  inlay.position.y = 0.02;
+  scene.add(inlay);
+
+  const medallion = new THREE.Mesh(
+    new THREE.RingGeometry(2.35, 2.47, 64),
+    new THREE.MeshBasicMaterial({ color: woodLine, transparent: true, opacity: 0.22 }),
+  );
+  medallion.rotation.x = -Math.PI / 2;
+  medallion.position.y = 0.02;
+  scene.add(medallion);
+
+  $('hand').addEventListener('click', event => {
+    const element = event.target.closest('.card[data-id]');
+    if (element) toggleStaged(Number(element.dataset.id));
+  });
+  $('btn-draw-pile').addEventListener('click', humanDraw);
+  $('btn-take-pile').addEventListener('click', humanTake);
+  $('btn-meld').addEventListener('click', () => humanMeld());
+  $('btn-discard').addEventListener('click', humanDiscard);
+  $('melds').addEventListener('click', event => {
+    const row = event.target.closest('.meld-row[data-meld]');
+    if (!row) return;
+    const index = Number(row.dataset.meld);
+    if (!melds[index] || melds[index].team !== 0) return;
+    if (turn !== 0 || phase !== 'play' || !staged.size) return;
+    humanMeld(index);
+  });
+  $('btn-out').addEventListener('click', humanGoOut);
+  $('btn-sort').addEventListener('click', sortHumanHand);
+  $('btn-clear').addEventListener('click', clearStaged);
+  $('btn-coach').addEventListener('click', toggleCoach);
+  $('coach-btn').addEventListener('click', () => $('coach').classList.toggle('open'));
+  document.addEventListener('pointerdown', event => {
+    if (!event.target.closest('#coach')) $('coach').classList.remove('open');
+  });
+  $('btn-help').addEventListener('click', () => { _helpFrom = state; show('help'); });
+  $('scorecard-close').addEventListener('click', closeScorecard);
+  $('prompt-yes').addEventListener('click', () => resolvePrompt(true));
+  $('prompt-no').addEventListener('click', () => resolvePrompt(false));
+}
+
+function resized() {
+  fitCamera(28, 18.3, { tilt: 1.12, target: [0, 0, 0] });
+}
+
+function reset() {
+  totals = [0, 0];
+  roundNo = 1;
+  hands = [[], [], [], []];
+  stock = [];
+  discard = [];
+  melds = [];
+  redThrees = [[], []];
+  dealRedThrees = [0, 0, 0, 0];
+  staged.clear();
+  cursorId = null;
+  phase = 'draw';
+  turn = 0;
+  firstMeldTurn = true;
+  turnMeldValue = 0;
+  turnActions = 0;
+  meldedThisRound = [false, false];
+  aiTimer = 0;
+  aiPlan = [];
+  betweenTimer = 0;
+  needsDeal = true;
+  startSeat = Math.floor(random() * 4);
+  dealReveal = 0;
+  dealTimer = 0;
+  pendingMeld = null;
+  scorecardData = null;
+  const area = $('play-area');
+  if (area) { area.classList.remove('show'); area.innerHTML = ''; }
+  hidePrompt();
+  logLines = [];
+  score = 0;
+  notify('Press Space = new game.');
+  render();
+}
+
+function update(dt) {
+  if (needsDeal) { dealRound(); return; }
+  if (phase === 'deal') {
+    dealTimer -= dt;
+    if (dealTimer <= 0) {
+      dealReveal++;
+      if (dealReveal >= 11) finishDeal();
+      else { dealTimer = DEAL_STEP; render(); }
+    }
+    return;
+  }
+  if (phase === 'between') {
+    betweenTimer -= dt;
+    if (betweenTimer <= 0) dealRound();
+    return;
+  }
+  if (pendingMeld) {
+    pendingMeld.timer -= dt;
+    if (pendingMeld.timer <= 0) finishMeldAnimation();
+    return;
+  }
+  if (pendingPrompt) return;
+  if (turn === 0) {
+    if (wasPressed('left')) moveCursor(-1);
+    if (wasPressed('right')) moveCursor(1);
+    if (wasPressed('action') && cursorId !== null) toggleStaged(cursorId);
+    if (wasPressed('draw')) humanDraw();
+    if (wasPressed('take')) humanTake();
+    if (wasPressed('meld')) humanMeld();
+    if (wasPressed('discard')) humanDiscard();
+    if (wasPressed('out')) humanGoOut();
+    if (wasPressed('sort')) sortHumanHand();
+    if (wasPressed('clear')) clearStaged();
+    return;
+  }
+  aiTimer -= dt;
+  if (aiTimer <= 0) aiStep();
+}
+
+function draw() {
+  $('table-ui').style.opacity = state === 'playing' || state === 'paused' ? '1' : '0.35';
+}
+
+// =============================================================================
+// THE FRAME, PART TWO: screens, rounds and the loop. Keep it.
+// =============================================================================
+$('best').textContent = best === null ? '—' : formatScore(best);
+
+function show(next) {
+  state = next;
+  for (const id of ['title', 'paused', 'over', 'help', 'scorecard']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+}
+
+function startRound() {
+  reset();
+  _stepPressed.clear();               // the key that started the round is not its first move
+  _stepClicks.clear();
+  show('playing');
+  sound(440, 0.12, 'square', 880);
+}
+
+function endRound(won, { title, detail } = {}) {
+  if (state !== 'playing') return;
+  const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : best === null || score > best;
+  if (isBest) { best = score; saved.set('best', best); $('best').textContent = formatScore(best); }
+  $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
+  $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
+  $('over-best').textContent = isBest ? 'New best!' : '';
+  show(won ? 'won' : 'over');
+}
+
+for (const line of document.querySelectorAll('.leave')) line.hidden = history.length <= 1;
+if (location.protocol === 'http:' || location.protocol === 'https:') $('leave-target').textContent = 'the previous page';
+
+// The loop: keys → fixed-step simulation → draw → render. Game rules never run in draw.
+const STEP = 1 / 120, _clock = new THREE.Clock();
+let _accumulator = 0;
+
+function frame() {
+  const dt = Math.min(_clock.getDelta(), 0.1);       // a hidden window must not leap ahead
+
+  if (wasPressed('mute')) { _muted = !_muted; saved.set('muted', _muted); }
+  if (state !== 'help' && wasPressed('coach')) toggleCoach();
+  if (state === 'help') {
+    if (_pressed.size) show(_helpFrom);
+  } else if (state === 'scorecard') {
+    if (wasPressed('action')) closeScorecard();
+  } else if (wasPressed('help') && state !== 'playing') {
+    _helpFrom = state;
+    show('help');
+  } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
+    history.back();                                      // back to Game Vibes, which opened the game
+  } else if (state === 'title' || state === 'over' || state === 'won') {
+    const kept = typeof screenInput === 'function' && [..._pressed].some(code => screenInput(code));
+    if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
+  } else if (state === 'paused') {
+    if (wasPressed('pause')) show('playing');
+    else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+  } else if (wasPressed('pause')) {
+    show('paused');
+  } else {
+    _accumulator += dt;
+    for (let steps = 0; _accumulator >= STEP && steps < 12 && state === 'playing'; steps++) {
+      _inStep = true;
+      update(STEP);
+      _inStep = false;
+      _stepPressed.clear();
+      _stepClicks.clear();
+      _accumulator -= STEP;
+    }
+  }
+  if (state !== 'playing') { _accumulator = 0; _stepPressed.clear(); _stepClicks.clear(); }
+  _pressed.clear();
+  _clicks.clear();
+
+  if (typeof draw === 'function') draw(dt, _accumulator / STEP);
+  $('score').textContent = formatScore(score);
+  shake = Math.max(0, shake - dt);
+  const shakeX = (Math.random() - 0.5) * shake, shakeY = (Math.random() - 0.5) * shake;
+  camera.position.x += shakeX;
+  camera.position.y += shakeY;
+  renderer.render(scene, camera);
+  camera.position.x -= shakeX;
+  camera.position.y -= shakeY;
+}
+
+build();
+if (typeof resized === 'function') resized();
+reset();
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>
