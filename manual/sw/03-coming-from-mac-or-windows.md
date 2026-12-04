@@ -1,30 +1,30 @@
 # Kutoka Mac au Windows
 
-Ikiwa umetumia miaka kwenye macOS au Windows, vidole vyako vinajua mambo mia ambayo ubongo wako umesahau kuwa uliwahi kujifunza. Sura hii ndiyo tabaka la tafsiri: silika hizo huenda wapi katika Omarchy. Vipengele vyenyewe vimefunikwa kwa kina mahali pengine — hii ni ramani tu.
+Ikiwa umetumia miaka mingi kwenye macOS au Windows, vidole vyako vinajua mambo mia ambayo ubongo wako umesahau kwamba uliwahi kuyajifunza. Sura hii ndiyo tabaka la tafsiri: mahali ambapo silika hizo huenda katika Omarchy. Vipengele vyenyewe vimeelezwa kwa kina mahali pengine — hii ni ramani tu.
 
-### Super ndicho kitovu cha kila kitu
+### Super ndiyo kitovu cha kila kitu
 
-Kumbukumbu yote ya misuli uliyojenga karibu na Cmd au kitufe cha Windows huhamia kwenye kitufe kimoja: Super. Hicho ndicho kitufe cha Windows kwenye kibodi ya PC, na ndicho nanga ya karibu kila mkato wa kitufe katika Omarchy.
+Kumbukumbu yote ya misuli uliyoijenga karibu na Cmd au kitufe cha Windows huhamia kwenye kitufe kimoja: Super. Hicho ndicho kitufe cha Windows kwenye kibodi ya PC, na ndicho nanga ya karibu kila hotkey katika Omarchy.
 
-Silika yako ya Spotlight au Raycast au menyu ya Start huwa `Super + Space`. Hiyo hufungua menyu ya Omarchy, ambayo huzindua programu, hubadilisha mipangilio, husakinisha programu, hunasa skrini — karibu kila kitu. Anza kuandika ili kuchuja. `Super + Alt + Space` huonyesha kila programu kwenye gridi moja, kama Launchpad inavyofanya. Tazama [urambazaji](04-navigation.md).
+Reflexi yako ya Spotlight au Raycast au menyu ya Start inakuwa `Super + Space`. Hiyo hufungua menyu ya Omarchy, ambayo huzindua programu, hubadilisha mipangilio, husakinisha programu, hunasa skrini — karibu kila kitu. Anza kuandika ili kuchuja. `Super + Alt + Space` huonyesha kila programu kwenye gridi moja, kama Launchpad inavyofanya. Tazama [urambazaji](04-navigation.md).
 
-### Hakuna dock wala aikoni za eneo-kazi
+### Hakuna aikoni za eneo-kazi, na dock hukaa mbali na njia
 
-Hakuna cha kubofya kuzindua vitu, hakuna aikoni za kupanga kwenye eneo-kazi. Programu huanza kutoka mkato wa kitufe (`Super + Return` kwa terminali, `Super + Shift + Return` kwa kivinjari, na `Super + K` kwa orodha ya kila kilichopangwa) au kutoka menyu. Kipande kimoja kinachoendelea cha UI ni [upau wa juu](05-the-top-bar.md), ambao hufunika kile upau wa menyu, trei ya mfumo, na Notification Center zilivyokufanyia kabla — na karibu kila wijeti juu yake hufanya kitu kwa kubofya kushoto, kulia, na katikati.
+Hakuna aikoni za kupanga kwenye eneo-kazi, na dock hujificha mara tu nafasi ya kazi inapokuwa na dirisha, hadi usukume kielekezi kwenye ukingo wake wa skrini, ule wa chini isipokuwa ukaihamisha (tazama [urambazaji](04-navigation.md)). Programu huanza kwa hotkey (`Super + Return` kwa terminal, `Super + Shift + Return` kwa kivinjari, na `Super + K` kwa orodha ya kila kitu kilichopangwa) au kutoka kwenye menyu. Kipengele kimoja cha UI kinachoendelea kuwepo ni [upau wa juu](05-the-top-bar.md), ambao hufanya kile ambacho upau wa menyu, trei ya mfumo, na Notification Center vilikufanyia awali — na karibu kila wijeti iliyo juu yake hufanya kitu kwa kubofya kushoto, kulia, na kati.
 
 ### Madirisha hujiweka yenyewe
 
-Mabadiliko makubwa zaidi ya mawazo: huburuti madirisha huku na huko wala kuyabana kwenye nusu za skrini. Fungua dirisha na huchukua skrini yote. Fungua la pili na hugawanyika. Kamwe huvui dirisha kutoka chini ya jingine, kwa sababu madirisha hayaingiani.
+Mabadiliko makubwa zaidi ya mtazamo: huburuti madirisha huku na huko wala kuyaambatisha kwenye nusu za skrini. Fungua dirisha na linachukua skrini nzima. Fungua la pili na yanaigawanya. Hutafuti kamwe dirisha kutoka chini ya jingine, kwa sababu madirisha hayaingiliani.
 
-Unapohitaji kweli dirisha linaloelea, `Super + T` hubadilisha linalotumika kutoka katika vigae (na kurudi). Lakini ipe vigae nafasi halisi kwanza — ndio moyo wa jambo lote. [Urambazaji](04-navigation.md) hukuongoza humo.
+Unapohitaji kweli dirisha linaloelea, `Super + T` huondoa dirisha linalotumika kutoka kwenye mpangilio wa vigae (na kulirudisha). Lakini upe mpangilio wa vigae nafasi halisi kwanza — ndio moyo wa jambo zima. [Urambazaji](04-navigation.md) hukuongoza kupitia hilo.
 
-Nafasi za kazi zitaonekana kufahamika: ni Spaces za macOS au eneo-kazi pepe za Windows, isipokuwa utazatumia kweli, kwa sababu `Super + 1/2/3/4` huruka moja kwa moja hadi moja na `Super + Shift + 1/2/3/4` hutuma dirisha linalotumika huko. Hakuna uchelewaji wa uhuishaji, ni maruko ya papo hapo tu. Hii ina maana kwamba huenda usihitaji hata skrini nyingi, ikiwa umezoea hilo kabla.
+Nafasi za kazi zitaonekana za kawaida: ni kama macOS Spaces au eneo-kazi pepe za Windows, isipokuwa kwamba utaztumia kweli, kwa sababu `Super + 1/2/3/4` huruka moja kwa moja hadi moja na `Super + Shift + 1/2/3/4` hutuma dirisha linalotumika huko. Hakuna ucheleweshaji wa uhuishaji, ni miruko ya papo hapo tu. Hii inamaanisha kwamba huenda usihitaji hata vichunguzi vingi, ikiwa ulikuwa umezoea hivyo awali.
 
 ### Kunakili na kubandika hufanya kazi tu
 
-Kwenye Mac ulikuwa na Cmd + C kila mahali. Kwenye Windows ulikuwa na Ctrl + C kila mahali — isipokuwa terminali, ambapo huua programu yako. Omarchy hukupa `Super + C`, `Super + X`, na `Super + V`, na hufanya kazi kila mahali, ikiwemo terminali. Hakuna silika tofauti ya kujifunza kwa shell.
+Kwenye Mac ulikuwa na Cmd + C kila mahali. Kwenye Windows ulikuwa na Ctrl + C kila mahali — isipokuwa terminal, ambapo huua programu yako. Omarchy hukupa `Super + C`, `Super + X`, na `Super + V`, na hufanya kazi kila mahali, ikijumuisha terminal. Hakuna reflexi tofauti ya kujifunza kwa shell.
 
-Watu wa Windows: historia yako ya ubao wa kunakili ya Win + V inaishi kwenye `Super + Ctrl + V`, na huhifadhi picha pamoja na maandishi. Tazama [ubao wa kunakili wa pamoja na historia](08-unified-clipboard-history.md).
+Watu wa Windows: historia yako ya ubao wa kunakili ya Win + V iko kwenye `Super + Ctrl + V`, na huhifadhi picha pamoja na maandishi. Tazama [ubao wa kunakili uliounganishwa & historia](08-unified-clipboard-history.md).
 
 ### Jedwali la tafsiri
 
@@ -32,26 +32,30 @@ Watu wa Windows: historia yako ya ubao wa kunakili ya Win + V inaishi kwenye `Su
 | ------------- | ---------- |
 | Spotlight / Raycast / menyu ya Start | `Super + Space` — menyu ya Omarchy |
 | AirDrop | LocalSend, kupitia `Super + Ctrl + S` — tazama [GUIs](22-guis.md) |
-| Cmd + Shift + 4 / Win + Shift + S | `Print Screen` — tazama [picha za skrini na kurekodi](12-screenshots-recording.md) |
+| Cmd + Shift + 4 / Win + Shift + S | `Super + Ctrl + Alt + C` au `Print Screen` — tazama [picha za skrini & kurekodi](12-screenshots-recording.md) |
 | Notification Center | Historia ya arifa kwenye `Super + Shift + Alt + ,` |
-| Time Machine (kwa mfumo) | [Picha za mfumo](47-system-snapshots.md) kiotomatiki kwenye kila sasisho |
-| App Store / kupakua kisakinishi | _Sakinisha_ katika menyu, au `omarchy pkg add` — tazama [vifurushi vingine](29-other-packages.md) |
-| System Settings / Control Panel | _Sanidi_ katika menyu, ambayo huhariri faili rahisi za usanidi — tazama [dotfiles](31-dotfiles.md) |
+| Time Machine (kwa mfumo) | [Picha za mfumo](47-system-snapshots.md) za kiotomatiki kwa kila sasisho |
+| App Store / kupakua kisakinishi | _Install_ kwenye menyu, au `omarchy pkg add` — tazama [vifurushi vingine](29-other-packages.md) |
+| System Settings / Control Panel | _Setup_ kwenye menyu, ambayo huhariri faili rahisi za usanidi — tazama [dotfiles](31-dotfiles.md) |
+| Finder / File Explorer | Files, kwenye `Super + Shift + F` — tazama [GUIs](22-guis.md) |
+| Safari / Edge | Google Chrome kwenye `Super + Shift + Return`; chagua nyingine chini ya _Setup > Defaults > Browser_ — tazama [vivinjari](23-browsers.md) |
+| Preview / Photos | Omaview kwa picha, video na muziki, Document Viewer kwa PDF — tazama [GUIs](22-guis.md) |
+| TextEdit / Notepad | Plain, kwenye `Super + Shift + N`; chagua nyingine chini ya _Setup > Defaults > Editor_ |
 
-### Baadhi ya mambo kweli ni tofauti
+### Baadhi ya mambo ni tofauti kweli
 
-Mipangilio mingi huishi katika faili za maandishi unazohariri, si paneli unazobofya. Hiyo inaonekana ya kizamani hadi utambue ina maana kila badiliko linaweza kuonwa, kunakiliwa kwenye mashine yako inayofuata, na kuwekwa katika udhibiti wa toleo. Menyu ya _Sanidi_ hukuweka moja kwa moja katika faili sahihi na kuwasha upya chochote kinachohitaji kuwashwa upya ukimaliza.
+Mipangilio mingi huishi katika faili za maandishi unazohariri, si paneli unazobofya. Hiyo inaonekana ya kizamani hadi utambue inamaanisha kila marekebisho yanaweza kuonekana, kunakiliwa kwenye mashine yako inayofuata, na kuwekwa katika udhibiti wa matoleo. Menyu ya _Setup_ hukupeleka moja kwa moja kwenye faili sahihi na kuwasha upya chochote kinachohitaji kuwashwa upya ukimaliza.
 
-Masasisho huja kupitia amri moja — _Sasisha > Omarchy_ — ambayo husasisha Omarchy yenyewe na kila kifurushi kwenye mfumo, ikichukua picha kwanza. Hakuna visasisaji vya kila programu vinavyokusumbua bila mpangilio. Tazama [masasisho](30-updates.md).
+Masasisho huja kupitia amri moja — _Update > Omarchy_ — ambayo husasisha Omarchy yenyewe na kila kifurushi kwenye mfumo, ikichukua snapshot kwanza. Hakuna visasisishaji vya kila programu vinavyokusumbua bila mpangilio. Tazama [masasisho](30-updates.md).
 
-Programu huja kutoka kidhibiti cha vifurushi, si kutoka visakinishi vilivyopakuliwa.
+Programu hutoka kwa kidhibiti vifurushi, si kutoka kwa visakinishi vilivyopakuliwa.
 
-Na ukifunga dirisha, programu huacha kweli. Hakuna hali ya kati ya macOS ambapo programu huendelea kufanya kazi bila madirisha. `Super + W` — au `Super + Q`, ikiwa hiyo ndiyo kumbukumbu ya kidole uliyokuja nayo — ina maana imeondoka.
+Na unapofunga dirisha, programu hujiondoa kweli. Hakuna hali ya kati ya macOS ambapo programu huendelea kufanya kazi bila madirisha. `Super + W` — au `Super + Q`, ikiwa hiyo ndiyo kumbukumbu ya vidole uliyokuja nayo — inamaanisha imekwenda.
 
-### Kwenye vifaa vya Mac
+### Kwenye maunzi ya Mac
 
-Omarchy hufanya kazi vizuri kwenye Mac za Intel — tazama [msaada wa Mac](44-mac-support.md). Na kibodi ni nzuri kwako: Omarchy haibadili mpangilio wa chochote, na Linux huiona kitufe cha Command kama Super, kwa hiyo Super hukaa pale pale ambapo Cmd ilikuwa daima. Kidole chako gumba hakitaona uhamisho.
+Omarchy hufanya kazi vizuri kwenye Intel Macs, na kwenye M1, M2 na M3 Macs na Omarchy for Apple Silicon. Tazama [usaidizi wa Mac](44-mac-support.md). Na kibodi ni mpole kwako: Omarchy haipangi upya chochote, na Linux huchukulia kitufe cha Command kama Super, kwa hivyo Super hukaa pale pale Cmd ilipokuwa daima. Kidole chako gumba hakitaona mabadiliko.
 
 ### Ipe wiki mbili
 
-Silika huhama kwa kasi zaidi kuliko unavyodhani. Pitia sura ya [mikato ya vitufe](07-hotkeys.md) mara moja, na wakati wowote unaposahau ufungaji, bonyeza `Super + K` — hukuonyesha yote. Huo ndio mkato pekee wa kitufe ambao unapaswa kweli kuukariri.
+Silika huhamia haraka kuliko unavyofikiria. Pitia sura ya [hotkeys](07-hotkeys.md) mara moja, na wakati wowote unaposahau uhusiano wa kitufe, bonyeza `Super + K` — hukuonyesha zote. Hiyo ndiyo hotkey pekee unayopaswa kukariri kweli.

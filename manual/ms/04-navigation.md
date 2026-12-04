@@ -1,44 +1,46 @@
 # Navigasi
 
-Segala-galanya dalam Omarchy berlaku melalui papan kekunci — _SEGALA-GALANYA!_ Apabila sistem mula-mula dimulakan, anda memang tidak boleh buat apa-apa dengan tetikus sahaja. Tetapi anda boleh tekan `Super + Space` untuk memaparkan Omarchy Menu dan dari sini anda boleh buat hampir segala-galanya.
+Segala-galanya dalam Omarchy berlaku melalui papan kekunci — _SEMUANYA!_ Apabila sistem mula-mula dimulakan, anda secara harfiahnya tidak dapat melakukan apa-apa dengan tetikus sahaja. Tetapi anda boleh menekan `Super + Space` untuk memaparkan Menu Omarchy dan dari sini anda boleh melakukan hampir segala-galanya.
 
-Tetapi Omarchy Menu pun tidak bertujuan untuk menjadi cara utama mengendalikan sistem pada kebanyakan masa. Kita boleh jadi lebih pantas daripada itu! Semua aplikasi yang paling penting terikat terus kepada kekunci pintas individu. Anda mulakan terminal dengan `Super + Return` dan pelayar dengan `Super + Shift + Return`. Cuba lakukan satu demi satu, dan anda akan nampak keajaiban tiling Hyprland beraksi:
+Tetapi menu Omarchy malah tidak dimaksudkan sebagai cara utama untuk mengendalikan sistem pada kebanyakan masa. Kita boleh melakukannya dengan lebih pantas daripada itu! Semua aplikasi paling penting diikat terus kepada kekunci pintas individu. Anda memulakan terminal dengan `Super + Return` dan pelayar dengan `Super + Shift + Return`. Cuba lakukan satu demi satu, dan anda akan melihat keajaiban penjubinan Hyprland beraksi:
 
  ![navigation-browser-terminal](images/navigation-browser-terminal.webp)
 
-Anda kemudian boleh tekan `Super + J` untuk menyusunnya bertindih di atas satu sama lain dan bukannya bersebelahan:
+Anda kemudian boleh menekan `Super + J` untuk menyusunnya bertindih antara satu sama lain dan bukannya bersebelahan:
 
  ![navigation-stacked](images/navigation-stacked.webp)
 
-Tekan `Super + J` sekali lagi untuk mengembalikannya ke kedudukan bersebelahan. Kemudian cuba `Super + Shift + Arrow Right` semasa berada di pelayar untuk menukar tetingkap-tetingkap tersebut.
+Tekan `Super + J` sekali lagi untuk mengembalikannya ke kedudukan bersebelahan. Kemudian cuba `Super + Shift + Arrow Right` semasa berada dalam pelayar untuk menukar tetingkap.
 
-Sekarang cuba `Super + Ctrl + T` untuk memulakan Activity monitor. Ia akan muncul sebagai tetingkap terapung. Anda boleh menjadikannya tetingkap tiling menggunakan `Super + T` (dan tekan itu sekali lagi untuk menjadikannya terapung semula). Sekarang tekan `Super + Shift + F` untuk membuka pengurus fail. Anda akan mempunyai susunan empat bahagian yang kemas:
+Sekarang cuba `Super + Shift + T` untuk memulakan monitor Activity. Ia akan muncul sebagai tetingkap terapung, dengan bar tajuk untuk menyeretnya dan butang untuk meminimumkan, memaksimumkan, menjubin, dan menutupnya. Setiap tetingkap terapung mendapatnya, di mana sahaja ia berada. Anda boleh menjubinnya menggunakan butang jubinnya atau `Super + T` (dan tekan itu sekali lagi untuk menjadikannya terapung semula, kerana tetingkap berjubin tidak mempunyai bar tajuk). Sekarang tekan `Super + Shift + F` untuk membuka pengurus fail. Anda akan mempunyai susunan empat hala yang kemas:
 
  ![navigation-fourway-tiling](images/navigation-fourway-tiling.webp)
 
-Anda menavigasi antara tetingkap yang anda mahu aktif dengan `Super + Arrow`. Ini akan menukar fokus dan menggerakkan kursor ke tengah aplikasi baharu.
+Anda menavigasi antara tetingkap yang anda mahu aktifkan dengan `Super + Arrow`. Ini akan menukar fokus dan mengalihkan kursor ke tengah aplikasi baharu. Di tepi skrin, ia diteruskan ke monitor di sebelah itu.
 
-Jika anda tekan `Super + Shift + 2`, anda akan memindahkan aplikasi yang sedang difokuskan ke ruang kerja kedua. `Super + Shift + 1` memindahkannya kembali. (Dan `Super + Shift + Alt + 2` akan memindahkan aplikasi yang sedang difokuskan ke ruang kerja kedua tanpa beralih kepadanya).
+Jika anda menekan `Super + Shift + 2`, anda akan mengalihkan aplikasi berfokus semasa ke ruang kerja kedua. `Super + Shift + 1` mengalihkannya kembali. (Dan `Super + Shift + Alt + 2` akan mengalihkan aplikasi berfokus semasa ke ruang kerja kedua tanpa beralih kepadanya).
 
-Jika anda tahan `Super` dan guna tetikus untuk mengklik pada tetingkap, anda boleh menyusun semula kedudukannya. Jika anda tahan `Super` dan guna butang kanan pada tetikus, anda boleh mengubah saiz tetingkap dengan bebas.
+Dengan lebih daripada satu monitor, setiap monitor mempunyai ruang kerja 1 hingga 10 sendiri. `Super + 2` pergi ke ruang kerja kedua monitor yang anda gunakan, dan bar atas setiap monitor menunjukkan ruang kerjanya sendiri dan yang sedang dipaparkannya. `Super + Tab` berkitar melalui ruang kerja pada monitor yang anda gunakan. `Super + Shift + Ctrl + Arrows` mengalihkan tetingkap yang anda gunakan ke monitor ke arah itu, ke ruang kerja yang sedang dipaparkannya, dan `Super + Shift + Alt + Arrows` mengalihkan ruang kerja yang anda gunakan ke monitor ke arah itu, di mana ia mengambil nombor yang sama jika kosong. Sesuatu monitor mengekalkan ruang kerjanya apabila anda mencabutnya: ia menyertai skrin lain, dinomborkan selepas yang sedia ada padanya, dan kembali menggunakan nombor lamanya apabila monitor kembali.
 
-Anda menutup tetingkap pada `Super + W` atau `Super + Q` (dan menutup semua tetingkap pada `Ctrl + Alt + Delete`).
+Jika anda menahan `Super` dan menggunakan tetikus untuk mengklik pada tetingkap, anda akan dapat menyusun semula kedudukannya. Jika anda menahan `Super` dan menggunakan butang kanan pada tetikus, anda boleh mengubah saiz tetingkap dengan bebas.
 
-Anda juga boleh pergi ke skrin penuh dengan `Super + F` atau malah hanya lebar penuh (mengekalkan bar atas) dengan `Super + Alt + F` atau skrin penuh di dalam tetingkap dengan `Super + Ctrl + F` (bagus untuk YouTube!).
+Anda menutup tetingkap dengan `Super + W` atau `Super + Q` (dan menutup semua tetingkap dengan `Ctrl + Alt + Delete`).
 
-### Susun atur dwindle lwn scrolling
+Anda juga boleh pergi ke skrin penuh dengan `Super + F` atau malah hanya lebar penuh (mengekalkan bar atas) dengan `Super + Alt + F` atau skrin penuh dalam tetingkap dengan `Super + Ctrl + F` (bagus untuk YouTube!).
 
-Susun atur lalai Omarchy dipanggil dwindle. Ia memastikan semua tetingkap yang anda buka pada satu ruang kerja kelihatan pada setiap masa, walaupun terpaksa mengecilkannya.
+### Dwindle lwn susun atur scrolling
+
+Susun atur lalai Omarchy dipanggil dwindle. Ia memastikan semua tetingkap yang anda buka pada satu ruang kerja sentiasa kelihatan, walaupun ia perlu mengecilkannya.
 
  ![navigation-dwindle-layout](images/navigation-dwindle-layout.webp)
 
-Tetapi anda juga boleh pilih untuk menukar ruang kerja kepada susun atur scrolling di mana tetingkap berbaris bersebelahan, melampaui tepi paparan yang kelihatan. Anda menukar satu ruang kerja kepada susun atur ini melalui `Super + L`.
+Tetapi anda juga boleh memilih untuk menukar ruang kerja kepada susun atur scrolling di mana tetingkap disusun bersebelahan, melepasi tepi paparan yang kelihatan. Atau anda boleh menjadikannya terapung, di mana tetingkap bertindih dengan bebas dan anda meletakkannya sendiri.
 
-Menekan `Super + L` sekali lagi menjadikan ruang kerja terapung, di mana tetingkap bertindih dengan bebas dan anda meletakkannya sendiri, dan tekanan ketiga mengembalikannya kepada dwindle. `Super + Alt + L` melaluinya ke arah sebaliknya. Tetingkap yang memang terapung — tetingkap yang anda keluarkan dengan `Super + T`, atau aplikasi yang sentiasa dibuka dalam keadaan terapung — terus terapung apabila ruang kerja kembali kepada tiling. Bar atas menandakan ruang kerja yang anda berada dengan susun aturnya: segi empat untuk dwindle, bulatan untuk scrolling, dan segi tiga untuk floating. Mengklik tanda itu juga menukar susun atur secara bergilir.
+Menekan `Super + L` menjadikan satu ruang kerja terapung, menekannya sekali lagi menjadikannya scrolling, dan tekanan ketiga mengembalikannya kepada dwindle. `Super + Alt + L` melaluinya mengikut arah sebaliknya. Tetingkap yang memang terapung — yang anda keluarkan dengan `Super + T`, atau aplikasi yang sentiasa dibuka secara terapung — kekal terapung apabila ruang kerja kembali kepada penjubinan. Bar atas menandakan ruang kerja yang anda gunakan dengan susun aturnya: segi empat sama untuk dwindle, segi tiga untuk terapung, dan bulatan untuk scrolling. Mengklik tanda itu juga berkitar melalui susun atur, begitu juga kekunci paparan pada komputer riba yang mempunyainya.
 
  ![navigation-scrolling-layout](images/navigation-scrolling-layout.webp)
 
-Pilihan adalah mengikut ruang kerja, dan pilihan itu kekal. Jadi anda boleh kekalkan ruang kerja 1 pada dwindle untuk melayari dan ruang kerja 2 pada scrolling untuk kod, dan kedua-duanya akan kembali seperti itu selepas dimulakan semula.
+Pilihan adalah mengikut ruang kerja, dan ia kekal. Jadi anda boleh mengekalkan ruang kerja 1 pada dwindle untuk pelayaran dan ruang kerja 2 pada scrolling untuk kod, dan ia akan kembali seperti itu selepas dimulakan semula.
 
 Jika anda ingin menggunakan susun atur scrolling sebagai lalai, anda boleh menetapkannya dalam `~/.config/hypr/looknfeel.lua`:
 
@@ -52,17 +54,17 @@ hl.config({
 
 ### Ruang kerja terapung
 
-Ruang kerja terapung berfungsi seperti desktop tradisional: tetingkap bertindih, dan anda mengalih dan menetapkan saiznya sendiri. Setiap tetingkap dapat titlebar dalam warna tema anda, dengan butang untuk meminimumkan, memaksimumkan, dan menutup. `Super + M` turut meminimumkan tetingkap yang difokuskan. Tetingkap yang diminimumkan menunggu di dock; klik aplikasinya untuk membawanya kembali. Klik tetingkap untuk membawanya ke hadapan. Ubah saiznya dari mana-mana tepi atau sudut. Klik dua kali pada titlebar untuk memaksimumkan tetingkap sambil mengekalkan bar atas kelihatan, dan sekali lagi untuk mendapatkan semula saiz lamanya.
+Ruang kerja terapung berfungsi seperti desktop tradisional: tetingkap bertindih, dan anda mengalih serta mengubah saiznya sendiri. Setiap tetingkap mendapat bar tajuk dalam warna tema anda, dengan butang untuk meminimumkan, memaksimumkan, menjubin, dan menutup. `Super + M` juga meminimumkan tetingkap berfokus. Tetingkap yang diminimumkan menunggu dalam dok; klik aplikasinya untuk membawanya kembali. Klik tetingkap untuk membawanya ke hadapan. Ubah saiznya dari mana-mana tepi atau sudut. Dwiklik bar tajuk untuk memaksimumkan tetingkap sambil mengekalkan bar atas dalam pandangan, dan sekali lagi untuk mendapatkan semula saiz lamanya. Chrome dan pelayar berasaskan Chromium lain, Disks dan Document Viewer melangkau bar tajuk dan sebaliknya menggunakan pengepala mereka sendiri; `Super + Alt + F` memaksimumkannya, dan `Super + M` meminimumkannya.
 
-Ruang kerja terapung juga menunjukkan dock, dengan aplikasi yang anda pin, segala yang sedang dijalankan, dan grid setiap aplikasi di sebalik butang aplikasi, yang `Super + Alt + Space` dan _Apps_ dalam Omarchy menu turut buka. Klik kanan aplikasi pada grid, atau tekan `Delete`, untuk menyahpasangnya. Klik aplikasi untuk membukanya, atau untuk membawa tetingkapnya ke hadapan; klik sekali lagi untuk bergilir melalui tetingkapnya. Klik tengah membuka tetingkap baharu. Seret ikon di sepanjang dock untuk mengalihkannya; menyeret aplikasi yang sedang dijalankan masuk ke antara yang lain mengekalkannya di situ. Klik kanan untuk mengekalkan aplikasi di dock, mengeluarkannya, atau keluar daripadanya. Dock menyingkir daripada tetingkap skrin penuh. Klik kanan butang aplikasi untuk memindahkan dock ke tepi lain atau menjadikannya tersembunyi sehingga penuding sampai ke tepinya. Kedudukan juga berada di bawah _Trigger > Appearance > Dock > Dock Position_, dan `omarchy dock position left` dan `omarchy dock autohide on` menetapkan kedua-duanya dari terminal. Aplikasi yang anda kekalkan di dock kelihatan pudar semasa tidak dijalankan.
+Setiap ruang kerja mempunyai dok, dengan aplikasi yang anda sematkan, semua yang sedang berjalan, dan grid setiap aplikasi di sebalik butang aplikasi, yang `Super + Alt + Space` dan _Apps_ dalam menu Omarchy juga buka. Klik kanan aplikasi pada grid, atau tekan `Delete`, untuk menyahpasangnya. Klik aplikasi untuk membukanya, atau untuk membawa tetingkapnya ke hadapan; klik sekali lagi untuk berkitar melalui tetingkapnya. Files hanya membawa kembali tetingkap dari ruang kerja yang anda gunakan dan sebaliknya membuka yang baharu, dan Terminal dan Agent sentiasa memulakan satu lagi, walaupun tetingkap yang diminimumkan kembali dahulu. Klik tengah membuka tetingkap baharu. Seret ikon di sepanjang dok untuk mengalihkannya; menyeret aplikasi yang sedang berjalan ke antara yang lain mengekalkannya di situ. Klik kanan untuk mengekalkan aplikasi dalam dok, mengeluarkannya, atau menutupnya. Dok kekal kelihatan semasa ruang kerja kosong, dan sebaik sahaja ruang kerja mempunyai tetingkap ia bersembunyi sehingga penuding mencapai tepinya. Tetingkap skrin penuh menyembunyikannya sepenuhnya. Seret butang aplikasi ke arah tepi skrin yang lain untuk mengalihkan dok ke situ. Klik kanannya untuk _Position_, untuk memilih tepi, _Layout_, untuk menetapkan susun atur lalai seperti yang dilakukan oleh _Appearance > Workspace Layout_, dan _Visibility_, untuk mengekalkan dok sentiasa kelihatan, membiarkan aplikasi pertama menyembunyikannya, atau mengekalkannya sentiasa tersembunyi. `omarchy dock visibility always` menetapkan itu dari terminal. Ikon berdiri tanpa latar pada ruang kerja kosong, dan pada para berkaca yang mengaburkan apa sahaja di belakangnya sebaik sahaja ruang kerja mempunyai tetingkap; _Background_ dalam menu yang sama mengekalkannya _Glassy_ atau _Clear_ sentiasa sebaliknya, seperti yang dilakukan oleh _Appearance > Dock > Dock Background_ dan `omarchy dock background glassy`. Kedudukan juga berada di bawah _Appearance > Dock > Dock Position_, dan `omarchy dock position left` menetapkannya dari terminal. Aplikasi yang anda kekalkan dalam dok menjadi pudar semasa ia tidak berjalan. Untuk mematikan dok, gunakan _Appearance > Dock > Dock Visibility > Disable Dock_ atau `omarchy dock visibility off`.
 
-Ruang kerja baharu, dan mana-mana yang anda belum berikan susun atur sendiri dengan `Super + L`, menggunakan susun atur lalai. Menukar lalai menetapkan semula setiap ruang kerja tanpa tetingkap kepadanya, manakala ruang kerja dengan tetingkap di atasnya mengekalkan susun atur yang dimilikinya. Tetingkap yang diminimumkan ke dock masih dikira sebagai tetingkap pada ruang kerja yang ditinggalkannya. Pilihnya di bawah _Trigger > Appearance > Workspace Layout_: Tiling, Scrolling, atau Floating. `omarchy-hyprland-workspace-layout-default scrolling` menetapkannya dari terminal.
+Ruang kerja baharu, dan mana-mana yang belum anda berikan susun atur sendiri dengan `Super + L`, menggunakan susun atur lalai. Menukar lalai menetapkan semula setiap ruang kerja tanpa tetingkap kepadanya, manakala yang mempunyai tetingkap di dalamnya mengekalkan susun atur yang dimilikinya. Tetingkap yang diminimumkan ke dok masih dikira sebagai tetingkap pada ruang kerja yang ditinggalkannya. Pilihnya di bawah _Appearance > Workspace Layout_: Tiling, Floating, atau Scrolling. `omarchy hyprland workspace layout default scrolling` menetapkannya dari terminal.
 
 ### Mengumpulkan tetingkap
 
-Tetingkap boleh dikumpulkan menggunakan `Super + G`. Sebaik sahaja anda berada dalam kumpulan, setiap tetingkap yang anda mulakan semasa itu aktif akan tergolong dalam kumpulan. Anda boleh bergerak antara tetingkap terkumpul ini menggunakan `Super + Ctrl + Arrow Left/Right` atau `Super + Alt + 1/2/3/4` untuk pergi terus ke tetingkap terkumpul mengikut turutan.
+Tetingkap boleh dikumpulkan menggunakan `Super + G`. Sebaik sahaja anda berada dalam kumpulan, setiap tetingkap yang anda mulakan semasa ia aktif akan menjadi milik kumpulan itu. Anda boleh bergerak antara tetingkap berkumpulan ini menggunakan `Super + Ctrl + Arrow Left/Right` atau `Super + Alt + 1/2/3/4` untuk pergi terus kepada tetingkap berkumpulan mengikut urutan.
 
-Anda boleh memindahkan tetingkap keluar daripada kumpulan dengan `Super + Alt + G` atau membubarkan seluruh kumpulan dengan menekan `Super + G` sekali lagi. Akhir sekali, anda boleh memindahkan tetingkap di luar kumpulan ke dalamnya dengan `Super + Alt + Arrows`.
+Anda boleh mengalihkan tetingkap keluar daripada kumpulan dengan `Super + Alt + G` atau membongkar keseluruhan kumpulan dengan menekan `Super + G` sekali lagi. Akhir sekali, anda boleh mengalihkan tetingkap di luar kumpulan ke dalamnya dengan `Super + Alt + Arrows`.
 
 ### Mengeluarkan tetingkap
 
@@ -72,12 +74,18 @@ Anda boleh mengeluarkan tetingkap daripada peruntukan ruang kerjanya dengan `Sup
 
 ### Ruang kerja scratchpad
 
-Akhir sekali, terdapat ruang kerja scratchpad khas yang jatuh ke atas mana-mana ruang kerja yang anda sedang berada, seperti konsol Quake. Togolnya dengan `Super + Grave` atau `Super + S`, dan letakkan tetingkap di situ menggunakan `Super + Shift + Grave` atau `Super + Alt + S`.
+Terdapat ruang kerja scratchpad khas bersaiz penuh yang bertindih di atas mana-mana ruang kerja yang anda gunakan sekarang. Anda mengakses apa yang ada padanya menggunakan `Super + S`, dan anda meletakkan tetingkap di situ menggunakan `Super + Alt + S`.
 
-Ia berfungsi dengan sangat baik untuk terminal yang menjalankan agent, atau untuk kawalan yang anda mahu berinteraksi dengan cepat tanpa meninggalkan ruang kerja semasa. Untuk mengalihkan tetingkap keluar dari scratchpad, hantarkannya terus ke ruang kerja lain dengan sesuatu seperti `Super + Shift + 1`.
+Ia berfungsi dengan baik untuk kawalan atau terminal yang anda mahu berinteraksi dengan pantas tanpa meninggalkan ruang kerja semasa.
 
-Semasa scratchpad memegang satu tetingkap, ia jatuh sebagai panel tengah dan bukannya merentangi skrin. Letakkan aplikasi kedua padanya dan ia kembali ke lebar penuh, jadi kedua-duanya mempunyai ruang untuk duduk bersebelahan.
+### Konsol Quake
 
-### Ia mengambil masa untuk membiasakan diri!
+Akhir sekali, terdapat konsol Quake separuh ketinggian yang jatuh ke bawah di atas mana-mana ruang kerja yang anda gunakan sekarang. Togolnya dengan `Super + the key above Tab` (grave pada susun atur US), dan letakkan tetingkap di situ menggunakan `Super + Shift + the key above Tab`.
 
-Ia mengambil sedikit masa untuk membiasakan diri menavigasi desktop anda seperti ini, tetapi sebaik sahaja anda membiasakannya, susah untuk kembali kepada pengalaman desktop tradisional yang dipandu tetikus!
+Kali pertama ia dibuka, ia memulakan agent lalai anda, atau meminta anda memilih satu jika anda belum memilihnya lagi. Semasa konsol memegang satu tetingkap, ia jatuh sebagai panel berpusat dan bukannya merentangi skrin. Letakkan aplikasi kedua padanya dan ia kembali kepada lebar penuh, supaya kedua-duanya mempunyai ruang untuk berada bersebelahan.
+
+Untuk mengalihkan tetingkap daripada scratchpad atau konsol, hantarkannya terus ke ruang kerja lain dengan sesuatu seperti `Super + Shift + 1`.
+
+### Ia memerlukan sedikit masa untuk membiasakan diri!
+
+Ia memerlukan sedikit masa untuk membiasakan diri menavigasi desktop anda seperti ini, tetapi sebaik sahaja anda biasa, sukar untuk kembali kepada pengalaman desktop tradisional yang dipacu tetikus!
