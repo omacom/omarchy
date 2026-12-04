@@ -295,6 +295,7 @@ for _, discovered in ipairs({ false, true }) do
   for _, case in ipairs({
     { selector = panel, expected = "edid", scale = 1.5, name = "implicit panel description" },
     { selector = panel, cm = "srgb", port = true, expected = "srgb", scale = 2, name = "explicit description then port" },
+    { selector = "Apple Computer Inc", cm = "srgb", then_description = true, expected = "srgb", scale = 2, name = "explicit description then narrower description" },
     { selector = "Apple Computer Inc", expected = "edid", scale = 1.5, shared = true, name = "shared description" },
   }) do
     applied, monitors = {}, {}
@@ -307,7 +308,11 @@ for _, discovered in ipairs({ false, true }) do
     require("default.hypr.wide-gamut")
     hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
     hl.monitor({ output = "desc:" .. case.selector, scale = 1.5, cm = case.cm })
-    if case.port then hl.monitor({ output = "eDP-1", scale = 2 }) end
+    if case.port then
+      hl.monitor({ output = "eDP-1", scale = 2 })
+    elseif case.then_description then
+      hl.monitor({ output = "desc:" .. panel, scale = 2 })
+    end
     local rule = effective_rule("eDP-1", panel, panel .. "  (eDP-1)")
     if rule.cm ~= case.expected or rule.scale ~= case.scale then
       errors[#errors + 1] = case.name .. " (discovered=" .. tostring(discovered) .. "): got " ..

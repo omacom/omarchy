@@ -178,12 +178,12 @@ if apple_silicon or intel_macbook_pro() then
     return chosen[""] or "edid"
   end
 
-  local function apply_panel_rule(rule, output)
+  local function apply_panel_rule(rule, output, cm)
     local panel_rule = {}
     for key, value in pairs(rule) do
       panel_rule[key] = value
     end
-    panel_rule.output, panel_rule.cm = output, chosen[""] or "edid"
+    panel_rule.output, panel_rule.cm = output, cm
     monitor(panel_rule)
   end
 
@@ -217,7 +217,7 @@ if apple_silicon or intel_macbook_pro() then
       -- only for panels that don't already have a more specific rule.
       for port in pairs(ports) do
         if not has_specific_rule(port) then
-          apply_panel_rule(rule, port)
+          apply_panel_rule(rule, port, chosen[""] or "edid")
         end
       end
     elseif prefix and chosen[output] == nil then
@@ -225,7 +225,7 @@ if apple_silicon or intel_macbook_pro() then
       -- connector-qualified description to apply the default just to the panel.
       for port, description in pairs(ports) do
         if description.full and matches_panel(port, prefix) then
-          apply_panel_rule(rule, "desc:" .. description.full)
+          apply_panel_rule(rule, "desc:" .. description.full, panel_color(port))
         end
       end
     end
