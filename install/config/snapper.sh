@@ -24,7 +24,7 @@ systemctl disable --now snapper-timeline.timer >/dev/null 2>&1 || true
 # Limine lists snapshots through limine-snapper-sync. systemd-boot's snapshot
 # entries come from omarchy-boot-sync instead.
 units=(snapper-cleanup.timer)
-if [[ $(omarchy-boot-backend) != systemd-boot ]]; then
+if [[ $(omarchy-boot-backend) == "limine" ]]; then
   units+=(limine-snapper-sync.service)
 fi
 systemctl enable --now "${units[@]}" >/dev/null 2>&1 || true
