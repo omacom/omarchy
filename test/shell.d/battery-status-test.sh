@@ -642,3 +642,88 @@ shell_output=$(OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power" PATH="$tmp_dir/bin:$PA
 [[ -z $shell_output ]] ||
   fail "battery status ignores DisplayDevice when no BAT pack exists" "$shell_output"
 pass "battery status ignores DisplayDevice when no BAT pack exists"
+
+# Two packs: the totals come from DisplayDevice, and every pack is listed
+# behind them with its own readings, so the panel can show one on its own.
+packs_dir="$tmp_dir/packs"
+mkdir -p "$packs_dir/bin" "$packs_dir/power/BAT0" "$packs_dir/power/BAT1" "$packs_dir/power/AC"
+printf 'Mains\n' >"$packs_dir/power/AC/type"
+printf '0\n' >"$packs_dir/power/AC/online"
+printf '2\n' >"$packs_dir/power/BAT0/cycle_count"
+printf '4\n' >"$packs_dir/power/BAT1/cycle_count"
+printf '75\n' >"$packs_dir/power/BAT0/charge_control_start_threshold"
+printf '80\n' >"$packs_dir/power/BAT0/charge_control_end_threshold"
+printf '0\n' >"$packs_dir/power/BAT1/charge_control_start_threshold"
+printf '100\n' >"$packs_dir/power/BAT1/charge_control_end_threshold"
+cat >"$packs_dir/bin/upower" <<'STUB'
+#!/bin/bash
+if [[ $1 == "-e" ]]; then
+  echo "/org/freedesktop/UPower/devices/battery_BAT0"
+  echo "/org/freedesktop/UPower/devices/battery_BAT1"
+  echo "/org/freedesktop/UPower/devices/DisplayDevice"
+  exit 0
+fi
+case "$2" in
+*/battery_BAT0)
+  cat <<'INFO'
+  native-path:          BAT0
+  model:                01AV489
+  power supply:         yes
+  state:                pending-charge
+  energy:               18.4 Wh
+  energy-full:          23.4 Wh
+  energy-full-design:   23.4 Wh
+  energy-rate:          0 W
+  percentage:           79%
+  capacity:             100%
+INFO
+  ;;
+*/battery_BAT1)
+  cat <<'INFO'
+  native-path:          BAT1
+  model:                01AV423
+  power supply:         yes
+  state:                discharging
+  energy:               18.6 Wh
+  energy-full:          23.0 Wh
+  energy-full-design:   24.0 Wh
+  energy-rate:          6.5 W
+  percentage:           81%
+  capacity:             96%
+INFO
+  ;;
+*/DisplayDevice)
+  cat <<'INFO'
+  native-path:          DisplayDevice
+  power supply:         yes
+  state:                discharging
+  energy:               37 Wh
+  energy-full:          46.4 Wh
+  energy-rate:          6.5 W
+  time to empty:        5.7 hours
+  percentage:           80%
+INFO
+  ;;
+*)
+  exit 1
+  ;;
+esac
+STUB
+chmod +x "$packs_dir/bin/upower"
+packs_output=$(OMARCHY_POWER_SUPPLY_PATH="$packs_dir/power" PATH="$packs_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'size\t46Wh' <<<"$packs_output" >/dev/null || fail "two packs report their combined capacity" "$packs_output"
+grep -Fx $'packs\t2' <<<"$packs_output" >/dev/null || fail "two packs are counted" "$packs_output"
+grep -Fx $'pack0_name\tBAT0' <<<"$packs_output" >/dev/null || fail "each pack is listed by name" "$packs_output"
+grep -Fx $'pack1_percentage\t81%' <<<"$packs_output" >/dev/null || fail "each pack reports its own percentage" "$packs_output"
+grep -Fx $'pack1_size\t23Wh' <<<"$packs_output" >/dev/null || fail "each pack reports its own capacity" "$packs_output"
+grep -Fx $'pack1_health\t96%' <<<"$packs_output" >/dev/null || fail "each pack reports its own health" "$packs_output"
+grep -Fx $'pack1_rate\t6.5W' <<<"$packs_output" >/dev/null || fail "the pack doing the work reports its draw" "$packs_output"
+grep -Fx $'pack0_threshold\t75-80%' <<<"$packs_output" >/dev/null || fail "a pack with a charge limit reports it" "$packs_output"
+grep -F 'pack1_threshold' <<<"$packs_output" >/dev/null && fail "a pack without a charge limit reports none" "$packs_output"
+pass "battery status lists every pack behind the combined view"
+
+# One pack lists nothing extra: the totals already describe it.
+sed -i '/battery_BAT1/d' "$packs_dir/bin/upower"
+single_output=$(OMARCHY_POWER_SUPPLY_PATH="$packs_dir/power" PATH="$packs_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -F 'packs' <<<"$single_output" >/dev/null && fail "a single pack is not listed separately" "$single_output"
+pass "battery status keeps a single pack to the totals"

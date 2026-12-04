@@ -46,12 +46,14 @@ upower_devices=$(upower -e 2>/dev/null)
 pack=""
 pack_info=""
 pack_count=0
+pack_infos=()
 while read -r candidate; do
   [[ -n $candidate ]] || continue
   candidate_info=$(LC_ALL=C upower -i "$candidate" 2>/dev/null) || continue
   grep -qE '^\s*present:\s+no' <<<"$candidate_info" && continue
   if grep -qE '^\s*power supply:\s+yes' <<<"$candidate_info"; then
     (( ++pack_count ))
+    pack_infos+=("$candidate_info")
     if [[ -z $pack ]]; then
       pack=$candidate
       pack_info=$candidate_info
@@ -296,6 +298,36 @@ if [[ $shell_output == "true" ]]; then
     printf 'limit_mode\t%s\n' "$limit_mode"
     [[ -n $limit_end ]] && printf 'limit_end\t%s\n' "$limit_end"
     [[ -n $upower_threshold_start ]] && printf 'limit_start\t%s\n' "$upower_threshold_start"
+  fi
+
+  # Every pack on its own behind the totals, so the power panel can show one
+  # pack's readings in place of the combined ones.
+  if (( pack_count > 1 )); then
+    printf 'packs\t%s\n' "$pack_count"
+    index=0
+    for info in "${pack_infos[@]}"; do
+      name=$(awk '/native-path/ { print $2; exit }' <<<"$info")
+      path="$power_supply_path/$name"
+      printf 'pack%d_name\t%s\n' "$index" "$name"
+      printf 'pack%d_percentage\t%s%%\n' "$index" "$(awk '/percentage/ { print int($2); exit }' <<<"$info")"
+      pack_full=$(awk '/energy-full:/ { print $2; exit }' <<<"$info")
+      pack_design=$(awk '/energy-full-design:/ { print $2; exit }' <<<"$info")
+      [[ -n $pack_full ]] && printf 'pack%d_size\t%sWh\n' "$index" "$(awk -v v="$pack_full" 'BEGIN { printf "%d", v }')"
+      pack_health=$(compute_health "$pack_full" "$pack_design" "$(awk '/^ *capacity:/ { gsub(/%/, "", $2); print $2; exit }' <<<"$info")")
+      [[ -n $pack_health ]] && printf 'pack%d_health\t%s%%\n' "$index" "$pack_health"
+      pack_rate=$(awk '/energy-rate/ { rate = $2; if (rate < 0) rate = -rate; rounded = sprintf("%.1f", rate); sub(/\.0$/, "", rounded); print rounded; exit }' <<<"$info")
+      [[ -n $pack_rate ]] && printf 'pack%d_rate\t%sW\n' "$index" "$pack_rate"
+      pack_end=$(read_sysfs_number "$path/charge_control_end_threshold" || true)
+      pack_start=$(read_sysfs_number "$path/charge_control_start_threshold" || true)
+      if [[ -n $pack_end ]] && (( pack_end > 0 && pack_end < 100 )); then
+        if [[ -n $pack_start ]] && (( pack_start > 0 && pack_start < pack_end )); then
+          printf 'pack%d_threshold\t%s-%s%%\n' "$index" "$pack_start" "$pack_end"
+        else
+          printf 'pack%d_threshold\t%s%%\n' "$index" "$pack_end"
+        fi
+      fi
+      index=$((index + 1))
+    done
   fi
 
   # Last sleep drain telemetry written by /usr/lib/systemd/system-sleep/omarchy-sleep-stats.

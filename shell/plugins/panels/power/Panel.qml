@@ -33,6 +33,42 @@ Panel {
     return !!(device && device.isPresent)
   }
   readonly property bool chargeLimitSupported: root.batteryInfo.limit_supported === "1"
+
+  // ---------- Batteries: Both | Battery 1 | Battery 2 ----------
+  // "Both" shows the totals at the top; a single battery shows its own values,
+  // and its label replaces "Battery". The choice is kept by the pack's sysfs
+  // name in the bar entry's settings, so it survives restarts.
+  readonly property int packCount: parseInt(root.batteryInfo.packs || "0") || 0
+  function packValue(index, key) {
+    var value = root.batteryInfo["pack" + index + "_" + key]
+    return value === undefined ? "" : String(value)
+  }
+  function packLabel(index) { return Commons.I18n.t("power.packNumber").arg(index + 1) }
+  readonly property string packChoice: String(root.setting("pack", "all"))
+  readonly property int selectedPack: {
+    if (root.packCount < 2) return -1
+    for (var i = 0; i < root.packCount; i++)
+      if (root.packValue(i, "name") === root.packChoice) return i
+    return -1
+  }
+  function choosePack(choice) {
+    root.settings = Object.assign({}, root.settings, { pack: choice })
+    if (root.bar && root.bar.shell) root.bar.shell.updateEntryInline(root.moduleName, root.settings)
+  }
+  readonly property var info: {
+    var sel = root.selectedPack
+    if (sel < 0) return root.batteryInfo
+    return Object.assign({}, root.batteryInfo, {
+      percentage: root.packValue(sel, "percentage"),
+      size: root.packValue(sel, "size"),
+      health: root.packValue(sel, "health"),
+      rate: root.packValue(sel, "rate"),
+      threshold: root.packValue(sel, "threshold") || root.batteryInfo.threshold,
+      time: ""
+    })
+  }
+  readonly property real panelFraction: root.selectedPack < 0 ? root.batteryFraction
+    : Math.max(0, Math.min(1, (parseInt(root.packValue(root.selectedPack, "percentage")) || 0) / 100))
   readonly property bool chargeLimitEnabled: root.activeChargeLimit === "on" || root.activeChargeLimit === "once"
   readonly property real chargeLimitFraction: Model.chargeLimitFraction(root.batteryInfo)
   readonly property string chargeLimitLabel: Model.chargeLimitLabel(root.batteryInfo, Commons.I18n.t, Commons.I18n.formatNumber)
@@ -178,8 +214,8 @@ Panel {
   }
 
   readonly property string heroStatusText: {
-    if (chargeThresholdActive && batteryInfo.threshold)
-      return Commons.I18n.t("power.holdingAt").arg(root.reading(batteryInfo.threshold))
+    if (chargeThresholdActive && root.info.threshold)
+      return Commons.I18n.t("power.holdingAt").arg(root.reading(root.info.threshold))
     if (fullyCharged) return Commons.I18n.t("power.fullyCharged")
     if (rotatingPhrases) return activePhrases[phraseIndex % activePhrases.length]
     return modeLabel()
@@ -524,7 +560,7 @@ Panel {
             spacing: Style.space(2)
 
             Text {
-              text: Commons.I18n.t("power.battery")
+              text: root.selectedPack >= 0 ? root.packLabel(root.selectedPack) : Commons.I18n.t("power.battery")
               textFormat: Text.PlainText
               color: root.bar.foreground
               font.family: root.bar.fontFamily
@@ -551,7 +587,7 @@ Panel {
           Text {
             id: heroPercent
             textFormat: Text.PlainText
-            text: root.reading(root.batteryInfo.percentage)
+            text: root.reading(root.info.percentage)
               || (root.batteryPresent ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : "—")
             color: root.bar.foreground
             font.family: root.bar.fontFamily
@@ -586,7 +622,7 @@ Panel {
             height: barTrack.height
             radius: barTrack.radius
             color: root.batteryFillColor
-            width: Math.max(barTrack.height, barTrack.width * root.batteryFraction)
+            width: Math.max(barTrack.height, barTrack.width * root.panelFraction)
 
             Behavior on width { NumberAnimation { duration: Style.duration(320); easing.type: Easing.OutCubic } }
             Behavior on color { ColorAnimation { duration: Style.duration(220) } }
@@ -623,7 +659,7 @@ Panel {
         // the battery sits above the charge-control start threshold, and we
         // refuse to flicker the whole panel for that ~1s window.
         Column {
-          visible: root.batteryInfo.percentage !== undefined
+          visible: root.info.percentage !== undefined
           width: parent.width
           spacing: Style.space(8)
 
@@ -634,11 +670,11 @@ Panel {
             Column {
               width: (parent.width - parent.spacing) / 2
               spacing: Style.spacing.labelGap
-              InfoPair { label: Commons.I18n.t("power.batterySize"); value: root.reading(root.batteryInfo.size) }
+              InfoPair { label: Commons.I18n.t("power.batterySize"); value: root.reading(root.info.size) }
               InfoPair {
-                visible: !!root.batteryInfo.health
+                visible: !!root.info.health
                 label: Commons.I18n.t("power.batteryHealth")
-                value: root.reading(root.batteryInfo.health)
+                value: root.reading(root.info.health)
               }
             }
 
@@ -647,11 +683,11 @@ Panel {
               spacing: Style.spacing.labelGap
               InfoPair {
                 label: root.chargeThresholdActive ? Commons.I18n.t("power.chargeLimit") : (root.discharging ? Commons.I18n.t("power.timeLeft") : Commons.I18n.t("power.timeToFull"))
-                value: root.chargeThresholdActive ? (root.reading(root.batteryInfo.threshold) || "-") : (root.batteryFlowIdle ? "-" : (root.batteryInfo.time || "—"))
+                value: root.chargeThresholdActive ? (root.reading(root.info.threshold) || "-") : (root.batteryFlowIdle ? "-" : (root.info.time || "—"))
               }
               InfoPair {
                 label: root.chargeThresholdActive ? Commons.I18n.t("power.batteryState") : (root.discharging ? Commons.I18n.t("power.discharging") : Commons.I18n.t("power.charging"))
-                value: root.chargeThresholdActive ? Commons.I18n.t("power.holding") : (root.batteryFull ? "-" : root.reading(root.batteryInfo.rate))
+                value: root.chargeThresholdActive ? Commons.I18n.t("power.holding") : (root.batteryFull ? "-" : root.reading(root.info.rate))
               }
               Item {
                 visible: root.sleepShort !== ""
@@ -964,6 +1000,57 @@ Panel {
           }
         }
 
+        // ---------- Batteries: Both | Battery 1 | Battery 2 ----------
+        PanelSeparator {
+          visible: root.packCount > 1
+          foreground: root.bar.foreground
+        }
+
+        Column {
+          visible: root.packCount > 1
+          width: parent.width
+          spacing: Style.space(10)
+
+          PanelSectionHeader {
+            text: Commons.I18n.t("power.packsSection")
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+          }
+
+          Row {
+            id: packRow
+            width: parent.width
+            spacing: Style.space(6)
+
+            // "all" first, then one entry per pack.
+            readonly property var choices: {
+              var list = ["all"]
+              for (var i = 0; i < root.packCount; i++) list.push(i)
+              return list
+            }
+            readonly property real cellWidth: (width - spacing * (choices.length - 1)) / choices.length
+
+            Repeater {
+              model: packRow.choices
+              Button {
+                required property var modelData
+                width: packRow.cellWidth
+                text: modelData === "all"
+                  ? (root.packCount > 2 ? Commons.I18n.t("power.packsAll") : Commons.I18n.t("power.packsBoth"))
+                  : root.packLabel(modelData)
+                fontSize: Style.font.bodySmall
+                foreground: root.bar.foreground
+                fontFamily: root.bar.fontFamily
+                horizontalPadding: Style.spacing.controlPaddingX
+                verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
+                bordered: true
+                active: modelData === "all" ? root.selectedPack < 0 : root.selectedPack === modelData
+                onClicked: root.choosePack(modelData === "all" ? "all" : root.packValue(modelData, "name"))
+              }
+            }
+          }
+        }
+
         // ---------- Power profile picker ----------
         PanelSeparator {
           foreground: root.bar.foreground
@@ -1017,6 +1104,7 @@ Panel {
             }
           }
         }
+
       }
     }
   }
