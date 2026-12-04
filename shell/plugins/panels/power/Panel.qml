@@ -17,7 +17,14 @@ Panel {
   property var profiles: []
   property string activeProfile: ""
   property int profileIndex: 0
-  property string activeChargeLimit: ""
+  property var chargeLimitInfo: ({})
+  property string requestedChargeLimit: ""
+  property bool chargeLimitReading: false
+  property bool chargeLimitReadFailed: false
+  property bool chargeLimitRefreshPending: false
+  property var chargeLimitReadOutput: null
+  property var chargeLimitReadExitCode: null
+  readonly property string activeChargeLimit: requestedChargeLimit || chargeLimitInfo.limit_state || ""
   property string focusRow: "profile"
   property string chargeLimitError: ""
   property bool cursorActive: false
@@ -32,10 +39,13 @@ Panel {
     var device = UPower.displayDevice
     return !!(device && device.isPresent)
   }
-  readonly property bool chargeLimitSupported: root.batteryInfo.limit_supported === "1"
+  readonly property bool chargeLimitSupported: !!chargeLimitInfo.limit_state && chargeLimitInfo.limit_state !== "unsupported"
+  readonly property bool chargeLimitAvailable: chargeLimitSupported && !chargeLimitReadFailed
+  readonly property bool chargeLimitBusy: chargeLimitReading || requestedChargeLimit !== ""
+  readonly property bool showChargeLimitSection: chargeLimitSupported || chargeLimitReadFailed
   readonly property bool chargeLimitEnabled: root.activeChargeLimit === "on" || root.activeChargeLimit === "once"
-  readonly property real chargeLimitFraction: Model.chargeLimitFraction(root.batteryInfo)
-  readonly property string chargeLimitLabel: Model.chargeLimitLabel(root.batteryInfo, Commons.I18n.t, Commons.I18n.formatNumber)
+  readonly property real chargeLimitFraction: chargeLimitAvailable ? Model.chargeLimitFraction(chargeLimitInfo) : 0
+  readonly property string chargeLimitLabel: Model.chargeLimitLabel(chargeLimitInfo, Commons.I18n.t, Commons.I18n.formatNumber)
   readonly property bool showTopUpButton: root.chargeLimitSupported && root.chargeLimitEnabled
   readonly property bool toppingUpOnce: root.chargeLimitSupported && root.activeChargeLimit === "once"
   readonly property string sleepShort: Model.formatSleepShort(root.batteryInfo, Commons.I18n.formatNumber)
@@ -57,8 +67,8 @@ Panel {
       profileIndex,
       dx,
       dy,
-      chargeLimitSupported,
-      showTopUpButton,
+      chargeLimitAvailable,
+      chargeLimitAvailable && showTopUpButton,
       profiles.length
     )
     focusRow = next.focusRow
@@ -66,11 +76,11 @@ Panel {
   }
 
   function activateCursor() {
-    if (focusRow === "limit" && chargeLimitSupported) {
+    if (focusRow === "limit" && chargeLimitAvailable) {
       toggleChargeLimit()
       return
     }
-    if (focusRow === "topup" && showTopUpButton) {
+    if (focusRow === "topup" && chargeLimitAvailable && showTopUpButton) {
       toggleTopUpOnce()
       return
     }
@@ -251,13 +261,37 @@ Panel {
     // around AC plug/unplug events. Avoids the section collapsing mid-transition.
     if (Object.keys(next).length === 0) return
     batteryInfo = next
-    if (!limitProc.running && next.limit_state) {
-      activeChargeLimit = next.limit_state
+  }
+
+  function refreshChargeLimit() {
+    if (!batteryPresent || limitProc.running) return
+    if (chargeLimitReading) {
+      chargeLimitRefreshPending = true
+      return
     }
-    if (next.limit_supported !== "1" && focusRow !== "profile") {
+    chargeLimitReading = true
+    chargeLimitReadOutput = null
+    chargeLimitReadExitCode = null
+    limitStatusProc.running = true
+  }
+
+  function finishChargeLimitRead() {
+    // Both callbacks must finish before the result can be trusted or a new
+    // read can start. Stale data remains visible while controls are disabled.
+    var result = Model.chargeLimitReadResult(chargeLimitReadOutput, chargeLimitReadExitCode)
+    if (!chargeLimitReading || result === null) return
+    if (!result.failed) chargeLimitInfo = result.info
+    chargeLimitReadFailed = result.failed
+    requestedChargeLimit = ""
+    if (!chargeLimitAvailable) {
       focusRow = "profile"
     } else if (focusRow === "topup" && !chargeLimitEnabled) {
       focusRow = "limit"
+    }
+    chargeLimitReading = false
+    if (chargeLimitRefreshPending) {
+      chargeLimitRefreshPending = false
+      Qt.callLater(root.refreshChargeLimit)
     }
   }
 
@@ -288,9 +322,9 @@ Panel {
   }
 
   function setChargeLimit(mode) {
-    if (!mode || limitProc.running || !chargeLimitSupported) return
+    if (!mode || chargeLimitBusy || !chargeLimitAvailable) return
     chargeLimitError = ""
-    activeChargeLimit = mode
+    requestedChargeLimit = mode
     if (mode === "off" && focusRow === "topup") focusRow = "limit"
     limitProc.command = ["omarchy-battery-limit", mode]
     limitProc.running = true
@@ -334,6 +368,7 @@ Panel {
         syncActiveProfile(batteryService.activePowerProfile)
       chargeLimitError = ""
       refresh()
+      refreshChargeLimit()
       var idx = profiles.indexOf(activeProfile)
       profileIndex = idx >= 0 ? idx : 0
       focusRow = "profile"
@@ -358,6 +393,7 @@ Panel {
       if (root.batteryService) root.syncActiveProfile(root.batteryService.activePowerProfile)
     }
     function onChargeLimitSignalsChanged() {
+      root.refreshChargeLimit()
       if (root.opened) root.refresh()
       else root.refreshBatteryInfo()
     }
@@ -396,6 +432,34 @@ Panel {
   }
 
   Process {
+    id: limitStatusProc
+    command: ["omarchy-battery-limit", "status", "--shell"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        root.chargeLimitReadOutput = text
+        root.finishChargeLimitRead()
+      }
+    }
+    onExited: function(exitCode) {
+      root.chargeLimitReadExitCode = exitCode
+      root.finishChargeLimitRead()
+    }
+  }
+
+  // The UPower QML binding does not expose charge-threshold properties.
+  Process {
+    running: root.opened && root.batteryPresent
+    command: ["gdbus", "monitor", "--system", "--dest", "org.freedesktop.UPower"]
+    stdout: SplitParser {
+      onRead: function(line) {
+        if (/Charge\w*Threshold|\b(?:IsPresent|PowerSupply)\b|\.Device(?:Added|Removed)\b|^The name /.test(line))
+          root.refreshChargeLimit()
+      }
+    }
+  }
+
+  Process {
     id: limitProc
     onExited: function(exitCode) {
       if (exitCode !== 0) {
@@ -404,10 +468,19 @@ Panel {
         root.chargeLimitError = ""
       }
       root.refreshBatteryInfo()
+      Qt.callLater(root.refreshChargeLimit)
     }
   }
 
-  Timer { interval: 5000; running: root.opened; repeat: true; onTriggered: root.refresh() }
+  Timer {
+    interval: 5000
+    running: root.opened
+    repeat: true
+    onTriggered: {
+      root.refresh()
+      if (root.chargeLimitReadFailed) root.refreshChargeLimit()
+    }
+  }
 
   // Rotate the status phrase while the panel is open and we're in a
   // rotating state (charging or on battery). The text swap is wrapped in a
@@ -834,12 +907,12 @@ Panel {
 
         // ---------- Battery saver: charge limit toggle (+ contextual one-time top-up) ----------
         PanelSeparator {
-          visible: root.chargeLimitSupported
+          visible: root.showChargeLimitSection
           foreground: root.bar.foreground
         }
 
         Column {
-          visible: root.chargeLimitSupported
+          visible: root.showChargeLimitSection
           width: parent.width
           spacing: Style.space(10)
 
@@ -851,6 +924,7 @@ Panel {
 
           // The two switches sit as close as the battery stats lines above.
           Column {
+            visible: root.chargeLimitSupported
             width: parent.width
             spacing: Style.spacing.labelGap
 
@@ -870,7 +944,9 @@ Panel {
               ToggleSwitch {
                 id: limitSwitch
                 checked: root.chargeLimitEnabled
-                busy: limitProc.running
+                busy: root.chargeLimitBusy
+                interactive: root.chargeLimitAvailable
+                opacity: root.chargeLimitAvailable ? 1 : 0.5
                 trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
                 cursorPad: Style.space(3)
                 hasCursor: root.cursorActive && root.focusRow === "limit"
@@ -925,8 +1001,8 @@ Panel {
                 ToggleSwitch {
                   id: topUpSwitch
                   checked: root.toppingUpOnce
-                  busy: limitProc.running
                   interactive: false
+                  opacity: root.chargeLimitAvailable ? 1 : 0.5
                   cursorRing: true
                   trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
                   cursorPad: Style.space(3)
@@ -938,6 +1014,7 @@ Panel {
 
                 MouseArea {
                   anchors.fill: parent
+                  enabled: root.chargeLimitAvailable
                   hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
                   onContainsMouseChanged: {
@@ -953,13 +1030,15 @@ Panel {
           }
 
           Text {
-            visible: root.chargeLimitError !== ""
-            text: root.chargeLimitError
+            visible: root.chargeLimitReadFailed || root.chargeLimitError !== ""
+            text: root.chargeLimitReadFailed
+              ? (root.chargeLimitSupported ? Commons.I18n.t("power.chargeLimitLastKnown") : Commons.I18n.t("power.chargeLimitReadFailed"))
+              : root.chargeLimitError
             textFormat: Text.PlainText
             color: Commons.Color.urgent
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.caption
-            elide: Text.ElideRight
+            wrapMode: Text.WordWrap
             width: parent.width
           }
         }

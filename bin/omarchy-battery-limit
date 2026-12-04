@@ -26,52 +26,71 @@ elif (( $# > 1 )); then
   usage
 fi
 
-upower_prop() {
-  local path=$1 prop=$2 raw
-  raw=$(busctl get-property org.freedesktop.UPower "$path" org.freedesktop.UPower.Device "$prop" 2>/dev/null) || return 1
-  # busctl prints e.g. "b true", "u 80", "s \"BAT1\""
-  raw=${raw#* }
-  raw=${raw#\"}
-  raw=${raw%\"}
-  printf '%s\n' "$raw"
+service=org.freedesktop.UPower
+interface=org.freedesktop.UPower.Device
+
+read_battery() {
+  # Read capability, state and policy from the same D-Bus reply. The settings
+  # mask distinguishes numeric start (1) and end (2) from firmware policy (4).
+  busctl --json=short call "$service" "$1" org.freedesktop.DBus.Properties GetAll s "$interface" |
+    jq -r '
+      def percent: type == "number" and . > 0 and . < 100 and floor == .;
+      .data[0] | select(.Type.data == 2 and .PowerSupply.data == true and .IsPresent.data == true)
+      | select(.ChargeThresholdSupported.data == true)
+      | .ChargeThresholdEnabled.data as $enabled
+      | if ($enabled | type) != "boolean" then error("Missing charge limit state") else . end
+      | (.ChargeThresholdSettingsSupported.data // 0) as $settings
+      | (.ChargeStartThreshold.data // 0) as $start
+      | (.ChargeEndThreshold.data // 0) as $end
+      | (if ($settings == 0 or ($settings / 2 | floor) % 2 == 1)
+           and ($end | percent) then $end else 0 end) as $cap
+      | (if $cap == 0 and ($settings / 4 | floor) % 2 == 1 then "firmware" else "threshold" end) as $mode
+      | [$enabled, $mode, $cap,
+         (if $settings % 2 == 1 and ($start | percent) and $start < $cap then $start else 0 end),
+         (.NativePath.data // "")] | @tsv'
 }
 
-# Enumerate all present system batteries that support hardware charge limits.
-mapfile -t battery_paths < <(
-  busctl --no-pager tree --list org.freedesktop.UPower 2>/dev/null | grep '/org/freedesktop/UPower/devices/battery_' || true
-)
+# Keep enumeration failures distinct from a successful read of an empty list.
+devices=$(busctl --json=short call "$service" /org/freedesktop/UPower "$service" EnumerateDevices |
+  jq -r '.data[0][]')
 
 supported_batteries=()
-for path in "${battery_paths[@]}"; do
-  [[ -n $path ]] || continue
-  [[ $(upower_prop "$path" PowerSupply || true) == "true" ]] || continue
-  [[ $(upower_prop "$path" ChargeThresholdSupported || true) == "true" ]] || continue
+enabled_count=0
+shared_policy=""
+different_policies=false
+while IFS= read -r path; do
+  [[ $path == /org/freedesktop/UPower/devices/battery_* ]] || continue
+  reading=$(read_battery "$path")
+  [[ -n $reading ]] || continue
+  read -r enabled mode end start native <<<"$reading"
   supported_batteries+=("$path")
-done
+
+  # UPower may report an inactive limit even when the kernel is enforcing one.
+  if [[ $enabled == "false" && -n $native && -r $power_supply_path/$native/charge_control_end_threshold ]]; then
+    sysfs_end=$(<"$power_supply_path/$native/charge_control_end_threshold")
+    if [[ $sysfs_end =~ ^[0-9]+$ ]] && (( sysfs_end > 0 && sysfs_end < 100 )); then
+      enabled=true
+      if [[ $mode == "threshold" ]] && (( end == 0 )); then
+        end=$sysfs_end
+      fi
+    fi
+  fi
+  if [[ $enabled == "true" ]]; then
+    (( enabled_count += 1 ))
+  fi
+
+  policy="$mode $end $start"
+  if [[ -z $shared_policy ]]; then
+    shared_policy=$policy
+  elif [[ $policy != "$shared_policy" ]]; then
+    different_policies=true
+  fi
+done <<<"$devices"
 
 effective_state() {
   if (( ${#supported_batteries[@]} == 0 )); then
     printf 'unsupported\n'
-    return 0
-  fi
-
-  local enabled_count=0 path enabled native sysfs_end
-  for path in "${supported_batteries[@]}"; do
-    enabled=$(upower_prop "$path" ChargeThresholdEnabled || echo "false")
-    if [[ $enabled == "true" ]]; then
-      (( enabled_count++ ))
-    else
-      native=$(upower_prop "$path" NativePath || true)
-      if [[ -n $native && -r $power_supply_path/$native/charge_control_end_threshold ]]; then
-        sysfs_end=$(<"$power_supply_path/$native/charge_control_end_threshold")
-        if [[ $sysfs_end =~ ^[0-9]+$ ]] && (( sysfs_end > 0 && sysfs_end < 100 )); then
-          (( enabled_count++ ))
-        fi
-      fi
-    fi
-  done
-
-  if (( enabled_count == ${#supported_batteries[@]} )); then
+  elif (( enabled_count == ${#supported_batteries[@]} )); then
     printf 'on\n'
   elif (( enabled_count > 0 )); then
     printf 'mixed\n'
@@ -90,9 +109,9 @@ apply_threshold() {
   fi
 
   for path in "${supported_batteries[@]}"; do
-    busctl call org.freedesktop.UPower "$path" org.freedesktop.UPower.Device EnableChargeThreshold b "$want" >/dev/null
-    actual=$(upower_prop "$path" ChargeThresholdEnabled || echo "")
-    if [[ $actual != "$want" ]]; then
+    busctl call "$service" "$path" "$interface" EnableChargeThreshold b "$want" >/dev/null
+    actual=$(busctl get-property "$service" "$path" "$interface" ChargeThresholdEnabled)
+    if [[ $actual != "b $want" ]]; then
       echo "UPower did not apply charge threshold ($want) on $path (got: ${actual:-unknown})." >&2
       exit 1
     fi
@@ -108,21 +127,19 @@ case "$action" in
     cur=$(effective_state)
     if [[ $shell_output == "true" ]]; then
       printf 'state\t%s\n' "$cur"
-      if (( ${#supported_batteries[@]} > 0 )); then
-        first=${supported_batteries[0]}
-        settings_mask=$(upower_prop "$first" ChargeThresholdSettingsSupported || echo "0")
-        end_val=$(upower_prop "$first" ChargeEndThreshold || true)
-        start_val=$(upower_prop "$first" ChargeStartThreshold || true)
-        printf 'supported\t1\n'
-        if (( settings_mask == 4 )); then
-          printf 'mode\tfirmware\n'
-        else
-          printf 'mode\tthreshold\n'
-        fi
-        [[ -n $end_val ]] && printf 'end\t%s\n' "$end_val"
-        [[ -n $start_val ]] && printf 'start\t%s\n' "$start_val"
-      else
+      if [[ $cur == "unsupported" ]]; then
         printf 'supported\t0\n'
+      elif [[ $different_policies == "true" ]]; then
+        printf 'supported\t1\nmode\tdifferent\n'
+      else
+        read -r mode end start <<<"$shared_policy"
+        printf 'supported\t1\nmode\t%s\n' "$mode"
+        if (( end > 0 )); then
+          printf 'end\t%s\n' "$end"
+        fi
+        if (( start > 0 )); then
+          printf 'start\t%s\n' "$start"
+        fi
       fi
     else
       printf '%s\n' "$cur"

@@ -71,6 +71,17 @@ assertEqual(power.chargeLimitFraction({ limit_mode: 'threshold', limit_end: '80'
 assertEqual(power.chargeLimitFraction({ limit_mode: 'firmware', limit_end: '80' }), 0, 'power omits bar tick for firmware-only conservation mode')
 assertEqual(power.chargeLimitLabel({ limit_mode: 'threshold', limit_end: '80' }), 'Charge to only 80%', 'power formats charge limit label with cap percentage')
 assertEqual(power.chargeLimitLabel({ limit_mode: 'firmware' }), 'Charge limit', 'power omits percentage on firmware-only charge limit label')
+const mixedLimit = 'state\tmixed\nsupported\t1\nmode\tdifferent\n'
+assertEqual(power.chargeLimitReadResult(null, 0), null, 'power waits for stdout after process exit')
+assertEqual(power.chargeLimitReadResult(mixedLimit, null), null, 'power waits for process exit after stdout')
+assert(power.chargeLimitReadResult(mixedLimit, 1).failed, 'power rejects even valid output from a failed read')
+assert(power.chargeLimitReadResult('', 0).failed, 'power treats a missing status as a read failure')
+assert(!power.chargeLimitReadResult('state\tunsupported\nsupported\t0\n', 0).failed, 'power recognizes confirmed absence of charge-limit support')
+const mixedInfo = power.chargeLimitReadResult(mixedLimit, 0).info
+assertEqual(power.chargeLimitLabel(mixedInfo), 'Limit on for some batteries', 'power labels a mixed setting')
+assertEqual(power.chargeLimitFraction({ limit_state: 'mixed', limit_mode: 'threshold', limit_end: '80' }), 0, 'power hides the marker when only some batteries are limited')
+assertEqual(power.chargeLimitLabel({ limit_state: 'on', limit_mode: 'different' }), 'Separate limits per battery', 'power describes differing battery policies')
+assertEqual(power.chargeLimitFraction({ limit_mode: 'different' }), 0, 'power hides the marker when batteries have separate policies')
 
 assertEqual(
   power.formatSleepShort({ sleep_duration: '8h 12m', sleep_drain_pct_hr: '0.4%/h', sleep_drain_w: '0.3W', sleep_mode: 's2idle', sleep_s0ix: '97%' }),
