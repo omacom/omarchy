@@ -1,0 +1,32 @@
+#!/bin/bash
+
+# omarchy:summary=Enable the OpenSSH agent with Omarchy's graphical passphrase prompt.
+
+set -euo pipefail
+
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+ENV_FILE="$config_home/environment.d/90-omarchy-ssh-agent.conf"
+unit="${OMARCHY_PATH:-/usr/share/omarchy}/default/systemd/user/omarchy-ssh-agent.service"
+
+# Keep the setup usable with a source checkout before its package is published.
+if [[ ! -e /usr/lib/systemd/user/omarchy-ssh-agent.service ]]; then
+  install -Dm644 "$unit" "$config_home/systemd/user/omarchy-ssh-agent.service"
+fi
+systemctl --user enable --now omarchy-ssh-agent.service
+
+mkdir -p "$(dirname "$ENV_FILE")"
+cat >"$ENV_FILE" <<'EOF'
+SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/omarchy-ssh-agent.socket
+SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass
+SSH_ASKPASS_REQUIRE=prefer
+EOF
+
+systemctl --user set-environment \
+  "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/omarchy-ssh-agent.socket" \
+  SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass \
+  SSH_ASKPASS_REQUIRE=prefer
+
+echo ""
+echo "SSH agent has been enabled. Log out and back in to make it available everywhere."
+echo "The first use of a passphrase-protected key opens a dialog, with the option to"
+echo "remember the passphrase in the running agent."
