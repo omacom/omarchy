@@ -396,8 +396,8 @@ switch_to_systemd_boot() {
     exit 0
   fi
 
+  # The switch queues this setup to reopen.
   omarchy-boot-switch --yes
-  queue_resume
   echo "This setup reopens after the reboot to continue."
   echo ""
   if confirm "Reboot now?"; then
@@ -455,8 +455,15 @@ promoted)
     offer_reboot
   fi
 
+  # Only what this boot's finish said: an earlier boot's reason, or its call
+  # for a reboot, no longer holds.
+  finish_notice=""
+  if [[ $(state_get notice_boot) == "$(cat "$PROC_BOOT_ID" 2>/dev/null)" ]]; then
+    finish_notice=$(state_get notice_key)
+  fi
+
   printf '\033[1mFinishing the switch to systemd-boot failed\033[0m\n\n'
-  case $(state_get notice_key) in
+  case $finish_notice in
   finishInterrupted)
     echo "This boot came from Limine, which the switch had begun removing."
     echo "systemd-boot is first again: reboot to finish."
@@ -467,7 +474,7 @@ promoted)
   finishNoRecoveryEntry) echo "The recovery snapshot $(state_get notice_arg) has no boot entry." ;;
   *) echo "This boot didn't finish it. See journalctl -u omarchy-boot-confirm." ;;
   esac
-  echo "Limine stays as the fallback. There is no need to reboot."
+  echo "systemd-boot keeps starting this machine. There is no need to reboot."
   echo ""
   if confirm "Try finishing again now?"; then
     # --apply fetches the package again if it went missing.

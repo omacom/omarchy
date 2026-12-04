@@ -237,17 +237,16 @@ run_case() {
     env "$@" bash "$SCRIPT"
 }
 
-# 1. Limine moves to systemd-boot as step 1, and reopens only once the switch is staged
+# 1. Limine moves to systemd-boot as step 1; the switch itself queues the reopen
 out=$(run_case limine FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=yes,yes)
 grep -q "Step 1 of 3" <<<"$out" || fail "Limine state introduces step 1"
 grep -q "can't be undone" <<<"$out" || fail "step 1 warns the switch is one-way"
 diff <(grep -E '^omarchy-(boot-switch|provision-next-boot|system) ' "$test_dir/limine.calls") - <<'EOF' ||
 omarchy-boot-switch --check
 omarchy-boot-switch --yes
-omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
 omarchy-system reboot
 EOF
-  fail "Limine state checks, switches, queues the reopen and reboots, in that order"
+  fail "Limine state checks, switches and reboots, in that order"
 ! grep -q "omarchy-boot-secure" "$test_dir/limine.calls" ||
   fail "Limine state must not touch Secure Boot before the switch"
 
@@ -308,7 +307,7 @@ grep -q "Don't restart until it's done" <<<"$out" || fail "the setup says it is 
 # A finish that failed says why and retries in place; it never asks for another reboot.
 root="$test_dir/finish-failed/root"
 mkdir -p "$root/var/lib/omarchy/boot"
-printf 'phase=promoted\ntrial_boot_id=boot-id-0\nfinal_step=packages-started\nnotice_key=finishInstallFailed\n' >"$root/var/lib/omarchy/boot/state"
+printf 'phase=promoted\ntrial_boot_id=boot-id-0\nfinal_step=packages-started\nnotice_key=finishInstallFailed\nnotice_boot=boot-id-1\n' >"$root/var/lib/omarchy/boot/state"
 out=$(run_case finish-failed FAKE_CONFIRM_ANSWERS=yes FAKE_RESTART_FINISHES=1 FAKE_CHECK_FAIL=1 2>&1) || true
 grep -q "Installing omarchy-boot-systemd failed" <<<"$out" || fail "a failed finish says what failed" "$out"
 ! grep -qE "Reboot now|omarchy-system" "$test_dir/finish-failed.calls" || fail "a failed finish must not offer another reboot"
@@ -317,6 +316,15 @@ grep -qx "omarchy-boot-switch --apply" "$test_dir/finish-failed.calls" &&
   fail "retrying a failed finish refetches the package and runs the confirm again" "$(cat "$test_dir/finish-failed.calls")"
 grep -qx "omarchy-boot-secure --check" "$test_dir/finish-failed.calls" ||
   fail "a retry that finishes the switch carries on with the Secure Boot setup"
+
+# A notice an earlier boot left is not this boot's: a stale finishInterrupted
+# must not bring the reboot offer back.
+root="$test_dir/stale-notice/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+printf 'phase=promoted\ntrial_boot_id=boot-id-0\nfinal_step=packages\nnotice_key=finishInterrupted\nnotice_boot=boot-id-0\n' >"$root/var/lib/omarchy/boot/state"
+out=$(run_case stale-notice FAKE_CONFIRM_ANSWERS=no 2>&1) || true
+grep -q "This boot didn't finish it" <<<"$out" || fail "an earlier boot's notice is not given as this boot's reason" "$out"
+! grep -q "Reboot now" "$test_dir/stale-notice.calls" || fail "an earlier boot's interrupted finish must not offer a reboot"
 
 # A trial that fell back to Limine says so, then offers the switch again.
 root="$test_dir/trial-failed/root"

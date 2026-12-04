@@ -96,11 +96,13 @@ state_get() { kv_get "$STORE/state" "$1"; }
 state_set() { kv_set "$STORE/state" "$1" "$2"; }
 phase() { state_get phase; }
 
-# What the next login is told. The switch's own notices are shown by the
-# terminal omarchy-setup-security-secure-boot reopens in; a snapshot restore's
-# by omarchy-boot-notify, as the cli.json key under boot.notice.
+# What the next login is told, and the boot that said it. The switch's own
+# notices are shown by the terminal omarchy-setup-security-secure-boot reopens
+# in; a snapshot restore's by omarchy-boot-notify, as the cli.json key under
+# boot.notice.
 notice() {
   state_set notice_id "$(date +%s)"
+  state_set notice_boot "$(boot_id)"
   state_set notice_key "$1"
   state_set notice_arg "${2:-}"
 }
@@ -675,6 +677,20 @@ drop_unbootable_snapshots() {
   fi
 }
 
+boot_time() {
+  awk '$1 == "btime" { print $2 }' /proc/stat
+}
+
+# A reboot during the finish's pacman -U leaves pacman's lock behind, and every
+# finish after it would stop there. Nothing running can hold a lock older than
+# this boot; a newer one is a live transaction's and stays.
+clear_stale_pacman_lock() {
+  local lock=${PACMAN_LOCK:-/var/lib/pacman/db.lck}
+  if [[ -e $lock ]] && (($(stat -c %Y "$lock") < $(boot_time))); then
+    rm -f "$lock"
+  fi
+}
+
 finalize() {
   local step hooks_dir=${PACMAN_HOOKS_DIR:-/etc/pacman.d/hooks}
   step=$(state_get final_step)
@@ -683,11 +699,7 @@ finalize() {
     local package
     package=$(cached_package)
     [[ -n $package ]] || { notice finishNoPackage; return 1; }
-    # A finish that a reboot cut short left pacman's lock behind, and every
-    # finish after it would stop at that lock.
-    if [[ $step == "packages-started" ]] && ! pgrep -x pacman >/dev/null; then
-      rm -f "${PACMAN_LOCK:-/var/lib/pacman/db.lck}"
-    fi
+    clear_stale_pacman_lock
     # Recorded before the transaction: once it has started, Limine may be
     # gone, and revert must not run.
     state_set final_step packages-started
@@ -934,6 +946,14 @@ run_preflight() {
   fi
 }
 
+# The Secure Boot setup opens at the next login to say how the switch is
+# going: in the queue of the user who asked for it, through sudo too.
+queue_report() {
+  local as_user=()
+  [[ -z ${SUDO_USER:-} ]] || as_user=(runuser -u "$SUDO_USER" --)
+  "${as_user[@]}" omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
+}
+
 case ${1:-} in
 confirm | revert | install | --apply) [[ -z $PARTITIONS_ERROR ]] || die "$PARTITIONS_ERROR" ;;
 esac
@@ -981,6 +1001,7 @@ status)
 "" | --yes)
   if [[ $(phase) == "promoted" ]]; then
     as_root "$0" --apply
+    queue_report
     say "systemd-boot finishes taking over at the next boot."
     exit 0
   fi
@@ -1005,12 +1026,9 @@ EOF
   fi
   as_root "$0" --apply
   say "\nsystemd-boot is ready for its trial boot. Reboot to start it; if it doesn't come up, a reset brings back Limine."
-  if [[ ${1:-} != "--yes" ]]; then
-    # The Secure Boot setup opens at each login to say how the switch is going.
-    omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
-    if gum confirm "Reboot now?"; then
-      omarchy-system reboot
-    fi
+  queue_report
+  if [[ ${1:-} != "--yes" ]] && gum confirm "Reboot now?"; then
+    omarchy-system reboot
   fi
   ;;
 *)
