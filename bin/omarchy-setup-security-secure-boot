@@ -470,12 +470,20 @@ promoted)
     offer_reboot
     ;;
   finishNoPackage) echo "The omarchy-boot-systemd package wasn't in the boot store." ;;
-  finishInstallFailed) echo "Installing omarchy-boot-systemd failed. See journalctl -u omarchy-boot-confirm." ;;
+  finishInstallFailed)
+    echo "Installing omarchy-boot-systemd failed. See journalctl -u omarchy-boot-confirm."
+    if [[ -e $TEST_ROOT/var/lib/pacman/db.lck ]]; then
+      echo "pacman's lock is in the way, as a finish cut short by a power loss leaves it."
+      echo "If no package manager is running, remove it first: sudo rm /var/lib/pacman/db.lck"
+    fi
+    ;;
   finishNoRecoveryEntry) echo "The recovery snapshot $(state_get notice_arg) has no boot entry." ;;
   *) echo "This boot didn't finish it. See journalctl -u omarchy-boot-confirm." ;;
   esac
   echo "systemd-boot keeps starting this machine. There is no need to reboot."
   echo ""
+  # Until the finish is through, every login says where it stands.
+  queue_resume
   if confirm "Try finishing again now?"; then
     # --apply fetches the package again if it went missing.
     sudo omarchy-boot-switch --apply

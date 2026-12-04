@@ -308,8 +308,13 @@ grep -q "Don't restart until it's done" <<<"$out" || fail "the setup says it is 
 root="$test_dir/finish-failed/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 printf 'phase=promoted\ntrial_boot_id=boot-id-0\nfinal_step=packages-started\nnotice_key=finishInstallFailed\nnotice_boot=boot-id-1\n' >"$root/var/lib/omarchy/boot/state"
+mkdir -p "$root/var/lib/pacman"
+: >"$root/var/lib/pacman/db.lck"
 out=$(run_case finish-failed FAKE_CONFIRM_ANSWERS=yes FAKE_RESTART_FINISHES=1 FAKE_CHECK_FAIL=1 2>&1) || true
 grep -q "Installing omarchy-boot-systemd failed" <<<"$out" || fail "a failed finish says what failed" "$out"
+grep -q "sudo rm /var/lib/pacman/db.lck" <<<"$out" || fail "a pacman lock left behind is pointed out, for the user to remove" "$out"
+grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume" "$test_dir/finish-failed.calls" ||
+  fail "an unfinished switch keeps the setup queued for the next login"
 ! grep -qE "Reboot now|omarchy-system" "$test_dir/finish-failed.calls" || fail "a failed finish must not offer another reboot"
 grep -qx "omarchy-boot-switch --apply" "$test_dir/finish-failed.calls" &&
   grep -qx "systemctl restart omarchy-boot-confirm.service" "$test_dir/finish-failed.calls" ||

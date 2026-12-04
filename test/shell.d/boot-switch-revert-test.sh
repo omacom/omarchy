@@ -561,28 +561,6 @@ run 'PACMAN_HOOKS_DIR=$1/hooks
 [[ ! -e $test_tmp/hooks/95-omarchy-boot-trial.hook ]] || fail "the trial hook is removed once pacman -U succeeds"
 pass "finalize keeps 95-omarchy-boot-trial.hook during pacman -U and removes it after"
 
-# A reboot during pacman -U leaves pacman's lock behind. The next finish clears
-# a lock older than this boot instead of failing on it at every boot; one taken
-# since belongs to a live transaction and stays.
-for age in before after; do
-  new_esp
-  mkdir -p "$test_tmp/store/packages"
-  printf 'pkg\n' >"$test_tmp/store/packages/omarchy-boot-systemd-4.6.0-1-any.pkg.tar.zst"
-  touch -d @1000 "$test_tmp/db.lck"
-  [[ $age == before ]] && boot=2000 || boot=500
-  run 'PACMAN_HOOKS_DIR=$1/hooks PACMAN_LOCK=$1/db.lck
-    boot_time() { echo '"$boot"'; }
-    pacman() { return 1; }
-    notice() { :; }
-    finalize' 2>/dev/null || true
-  if [[ $age == before ]]; then
-    [[ ! -e $test_tmp/db.lck ]] || fail "a pacman lock from before this boot is cleared"
-  else
-    [[ -e $test_tmp/db.lck ]] || fail "a pacman lock taken during this boot stays"
-  fi
-done
-pass "finalize clears only a pacman lock that an earlier boot left behind"
-
 # Retrying finalize at step=packages after a failed sync reuses the recorded
 # recovery snapshot instead of creating duplicate snapshots.
 new_esp
