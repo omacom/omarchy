@@ -1508,6 +1508,6 @@
   },
   "system.tiny": {
     "label": "Reštart do Tiny",
-    "description": "Samotný Hyprland s terminálom, vhodný pri nedostatku pamäte alebo ako cesta späť. Pri uspávaní sa nič nezamyká. Až do omarchy system reboot tiny off"
+    "description": "Len Hyprland, pre málo pamäte alebo ako cesta späť. Pri uspaní sa nič nezamyká. Až do omarchy system tiny off"
   }
 }

@@ -271,6 +271,12 @@ fi
 
 hint_count=$((${#hints[@]} / 3))
 
+# Tiny runs no notification server, by design (omarchy-system-tiny), so
+# there a notification is dropped quietly rather than failing its caller.
+if [[ -f ${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-tiny ]]; then
+  exit 0
+fi
+
 # Restore the desktop user's runtime directory for callers outside the session.
 # busctl uses that directory to locate the socket and escape its address.
 if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} && -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/bus ]]; then

@@ -1508,6 +1508,6 @@
   },
   "system.tiny": {
     "label": "Tiny වෙත නැවත අරඹන්න",
-    "description": "අඩු මතකය සඳහා හෝ ආපසු ඇතුළු වීමට මාර්ගයක් ලෙස, ටර්මිනලය සමඟ Hyprland පමණක්. Sleep හිදී කිසිවක් අගුළු නොවැටේ. omarchy system reboot tiny off දක්වා"
+    "description": "Hyprland පමණක්, අඩු මතකය සඳහා හෝ නැවත ඇතුළු වීමට. Sleep හිදී අගුලු වැටෙන්නේ නැත. omarchy system tiny off කරන තුරු"
   }
 }

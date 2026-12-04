@@ -1508,6 +1508,6 @@
   },
   "system.tiny": {
     "label": "Endurræsa í Tiny",
-    "description": "Hyprland eitt sér með útstöð, fyrir lítið minni eða sem leið til baka inn. Ekkert læsist í svefni. Þar til omarchy system reboot tiny off"
+    "description": "Hyprland eitt og sér, fyrir lítið vinnsluminni eða sem leið til baka inn. Ekkert læsist í svefni. Þar til omarchy system tiny off"
   }
 }
