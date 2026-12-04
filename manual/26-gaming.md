@@ -76,7 +76,7 @@ Xbox controllers just work. Plug one in with a USB cable, or pair it over Blueto
 
 If a wireless controller keeps flashing after pairing, run _Install > Gaming > Xbox Controllers_ from the Omarchy menu (`Super + Space`) if it's there, then forget the controller and pair it again. Other Bluetooth devices may need pairing again too.
 
-If you've installed another kernel, _Install > Gaming > Xbox Controllers_ adds Bluetooth support, but it won't work with Secure Boot on. If you later go back to just Omarchy's kernel, run `omarchy install gaming xbox-controllers` to fix that.
+If you've installed another kernel or held Omarchy's kernel back from updates, _Install > Gaming > Xbox Controllers_ adds Bluetooth support for use with Secure Boot off. To switch to the signed driver, go back to just Omarchy's kernel, let it update, then run `omarchy install gaming xbox-controllers`.
 
 ## Moonlight (Game streaming from a PC)
 

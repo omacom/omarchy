@@ -41,6 +41,7 @@ Secure Boot makes your computer check that the bootloader and kernel are signed 
 ### Before you start
 
 - If you also use Windows with BitLocker, [suspend BitLocker](#windows-and-bitlocker) before changing anything in your UEFI settings.
+- Run `omarchy update` and reboot if it asks you to.
 - In your UEFI settings, turn on **TPM 2.0** (often called Intel PTT or AMD fTPM) and **IOMMU** (Intel VT-d or AMD-Vi).
 - Run `omarchy-boot-backend`. If it says `limine`, switch to systemd-boot first with _Update > Secure Bootloader_ in the Omarchy menu (`Super + Space`), and reboot twice when asked. Switching deletes your older snapshots, and Windows may drop off the boot menu (you can still start it from your computer's own boot menu). If that menu item isn't there, Secure Boot isn't available on this install.
 - Your UEFI settings must let you clear the Secure Boot keys. Some laptops, like many Razer Blades, don't, and can't use Secure Boot yet.
@@ -48,7 +49,7 @@ Secure Boot makes your computer check that the bootloader and kernel are signed 
 
 ### Turn on Secure Boot
 
-1. Run `omarchy update`, reboot if it asks you to, then check that your computer is ready:
+1. Check whether your computer is ready.
 
    ```bash
    sudo omarchy boot secure --check
@@ -56,7 +57,7 @@ Secure Boot makes your computer check that the bootloader and kernel are signed 
 
    If it prints nothing, you're ready. If it reports a problem, fix it (see [Troubleshooting](#troubleshooting)) and run the check again.
 
-2. Reboot into your UEFI settings with `systemctl reboot --firmware-setup`, clear all Secure Boot keys as shown in the table below, then save and exit. Skip this if you've turned on Secure Boot in Omarchy before and haven't reset your keys since, or if you manage your own keys with `sbctl`.
+2. If you've already set up Omarchy Secure Boot and kept its keys, or you manage your keys with `sbctl`, skip to step 3. If you rely on other custom Secure Boot keys, stop here and check with whoever manages those keys. Clearing them can stop another operating system from booting. Otherwise, reboot into your UEFI settings with `systemctl reboot --firmware-setup`, clear all Secure Boot keys as shown in the table below, then save and exit.
 
 3. Back in Omarchy, turn on Secure Boot and reboot:
 
@@ -82,7 +83,7 @@ Choose the option that clears **all** keys. Don't choose **Restore Factory Keys*
 |---|---|
 | **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: enable **Custom Mode**, then **Delete All Keys**. Leave Custom Mode on. If the screen stays black at startup afterwards on a desktop with a graphics card, plug the monitor into the motherboard instead. |
 | **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**. On some models, **Reset to Setup Mode** doesn't clear them all. |
-| **ASUS** | _Boot > Secure Boot > Key Management > Clear Secure Boot Keys_. |
+| **ASUS** | _Boot > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Clear Secure Boot Keys_. |
 | **MSI** | _Settings > Security > Secure Boot_: set **Secure Boot Mode** to **Custom**, turn off **Provision Factory Default Keys**, then _Key Management > Delete All Secure Boot Variables_. |
 | **Gigabyte / AORUS** | _Boot > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Reset to Setup Mode_. Answer no if it offers to **Reset without saving**. |
 | **ASRock** | _Security > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Clear Secure Boot Keys_. |
@@ -97,7 +98,7 @@ If you also use Windows with BitLocker, save your 48-digit recovery key somewher
 manage-bde -protectors -disable C: -RebootCount 0
 ```
 
-Once you're done, boot into Windows and turn BitLocker back on:
+When you're ready to turn BitLocker back on, start Windows from your computer's own boot menu and run this in an administrator terminal.
 
 ```powershell
 manage-bde -protectors -enable C:
@@ -123,9 +124,9 @@ manage-bde -protectors -enable C:
 | TPM 2.0 is missing | Turn on **TPM 2.0** (Intel PTT or AMD fTPM) in your UEFI settings. If there's a PCR bank setting, choose **SHA-256**. |
 | IOMMU is unavailable | Turn on **Intel VT-d** or **AMD-Vi** in your UEFI settings. |
 | `iommu.passthrough=0 missing or overridden` | Run `sudo omarchy-boot-rebuild` and reboot. |
-| `sbctl enroll-keys failed` | Usually not all keys were cleared. Go back to your UEFI settings and use the option that clears **all** Secure Boot keys. |
+| An `immutable` key error during enrollment | Your firmware may have cleared only one key. If you're setting up with new keys, use the option that clears **all** Secure Boot keys. |
 | `SecureBoot=0` after rebooting | Turn on **Secure Boot** in your UEFI settings. On ASUS boards, also set **OS Type** to **Windows UEFI Mode**. |
-| An `extra signature` error | Another tool, such as `sbctl sign`, re-signed Omarchy's boot files. Run `sudo sbctl remove-file` on the file it names, reinstall `linux-omarchy` and `systemd-boot-omarchy-signed`, then run `sudo omarchy-boot-rebuild`. Don't use `sbctl sign` on Omarchy's files. |
+| An `extra signature` error | Another tool, such as `sbctl sign`, re-signed Omarchy's boot files. Run `sudo omarchy boot secure status` and use `sudo sbctl remove-file <path>` for each path listed on the `sbctl tracking` line. If the error names the kernel, reinstall it with `sudo pacman -S linux-omarchy`. If it names the loader, run `sudo pacman -S systemd-boot-omarchy-signed`. Then run `sudo omarchy-boot-rebuild`. Don't use `sbctl sign` on Omarchy's files. |
 | Factory reset or snapshot restore refuses to run | [Turn off Secure Boot](#turn-off-secure-boot) first. |
 
 ## Signing Keys
