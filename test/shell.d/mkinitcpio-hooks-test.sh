@@ -46,10 +46,10 @@ chmod +x "$test_tmp/modinfo"
 # fixture has the runtime unless a case takes it away.
 mkdir -p "$test_tmp/tools"
 ln -s /usr/bin/* "$test_tmp/tools/"
-rm -f "$test_tmp/tools/sway" "$test_tmp/tools/seatd-launch" "$test_tmp/tools/quickshell" "$test_tmp"/tools/omarchy-*
+rm -f "$test_tmp/tools/sway" "$test_tmp/tools/seatd-launch" "$test_tmp/tools/quickshell" "$test_tmp/tools/btrfs" "$test_tmp"/tools/omarchy-*
 for fixture in "$test_tmp"/platforms/*; do
   cp "$test_tmp/modinfo" "$fixture/bin/"
-  for command in sway seatd-launch quickshell; do
+  for command in sway seatd-launch quickshell btrfs; do
     printf '#!/bin/bash\n' >"$fixture/bin/$command"
     chmod +x "$fixture/bin/$command"
   done
@@ -316,3 +316,9 @@ pass "a non-Latin layout stays out of the Mac image"
 printf 'KEYMAP=us\nXKBLAYOUT=us\n' >"$vconsole"
 mac_etc "$legacy_encrypted"
 KERNEL_MODULES="" assert_hooks "a busybox encrypt Mac keeps its own line with the Apple drop-ins" aarch64-apple "$legacy_encrypted"
+
+# Non-Btrfs installs without btrfs-progs omit the Btrfs snapshot hooks so mkinitcpio does not fail.
+new_etc
+rm -f "$test_tmp/platforms/aarch64/bin/btrfs"
+omarchy_hooks_no_btrfs=${omarchy_hooks% omarchy-snapshot-overlay omarchy-restore}
+assert_hooks "a non-Btrfs install omits snapshot overlay and restore hooks" aarch64 "$omarchy_hooks_no_btrfs"
