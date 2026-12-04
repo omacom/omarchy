@@ -838,6 +838,9 @@
   "install.service.proton": {
     "label": "Proton"
   },
+  "install.service.proton-vpn": {
+    "label": "Proton VPN"
+  },
   "install.editor.vscode": {
     "label": "VSCode"
   },
