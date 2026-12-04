@@ -14,13 +14,13 @@ state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
 
 echo "Removing Voxtype dictation..."
 
-# Remove services
+# Stop the service before uninstalling the package
 systemctl --user disable --now voxtype.service 2>/dev/null || true
+omarchy-pkg-drop voxtype-bin
+
+# Clean up user files after package removal succeeds
 rm -f "$config_home/systemd/user/voxtype.service"
 systemctl --user daemon-reload 2>/dev/null || true
-
-# Remove packages and configs
-omarchy-pkg-drop voxtype-bin
 rm -rf "$config_home/voxtype" "$data_home/voxtype" "$state_home/voxtype"
 
 # Remove the package's plugin link, whether or not it still resolves
