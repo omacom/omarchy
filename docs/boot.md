@@ -4,7 +4,7 @@ New full-disk UEFI x86 installs default to systemd-boot; free-space installs bes
 
 ## Which loader a machine boots
 
-`omarchy-boot-backend` prints `systemd-boot`, `limine` or `none`. `--managed` prints every loader whose boot images must be kept current, which is both of them while a switch is on trial. Code that changes the initramfs or the kernel command line goes through two commands that handle both loaders:
+`omarchy-boot-backend` prints `systemd-boot`, `limine` or `none`. `--managed` prints every loader whose boot images must be kept current, which is both of them while a switch is on trial. An Apple Silicon Mac has Limine's tools from its boot package but counts as `limine` only once it carries the Limine gate marker (`/var/lib/omarchy/limine.enabled`); before that it is `none`, and its own boot package builds its boot images, since the gate refuses a Limine build there (status 100). Code that changes the initramfs or the kernel command line goes through two commands that handle both loaders:
 
 - `omarchy-boot-cmdline set NAME PARAMS...` / `unset NAME` / `get NAME`. On Limine this writes `/etc/limine-entry-tool.d/NAME.conf` as `KERNEL_CMDLINE[default]+=" PARAMS"`. On systemd-boot it writes `/etc/cmdline.d/NAME.conf` with the plain parameters. Before any loader tooling is installed, which is early in an install, it writes the Limine format.
 - `omarchy-boot-rebuild [PKGBASE...]` rebuilds the boot images and exits non-zero on any failure. That includes `limine-mkinitcpio` reporting a kernel it couldn't build while still exiting 0.
