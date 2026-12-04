@@ -1,0 +1,13 @@
+[Unit]
+Description=Wait for the configured Facelock camera
+Before=facelock-daemon.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /etc/facelock/omarchy-wait-camera.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=facelock-daemon.service

@@ -51,6 +51,17 @@ if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ $(printf '%s\n' 0.3.0 "$ve
   exit 1
 fi
 
+# Retire the drop-in installed by the earlier version of this setup.
+legacy=/etc/systemd/system/facelock-daemon.service.d/50-omarchy-wait-camera.conf
+if [[ -f $legacy && ! -L $legacy ]] && cmp -s "$legacy" - <<'EOF'
+[Service]
+ExecStartPre=-/usr/bin/python3 -I /etc/facelock/omarchy-wait-camera.py
+EOF
+then
+  sudo rm -- "$legacy"
+  sudo systemctl daemon-reload
+fi
+
 sudo facelock setup --no-pam --systemd "${camera_args[@]}"
 if ! facelock is-enrolled --quiet; then
   echo 'Complete face enrollment in the Facelock setup wizard before enabling lock-screen authentication.' >&2
@@ -58,11 +69,11 @@ if ! facelock is-enrolled --quiet; then
 fi
 
 # Use the camera saved by the wizard, including on subsequent boots.
-sudo install -m 0644 "$OMARCHY_PATH/default/camera/facelock-wait.py" /etc/facelock/omarchy-wait-camera.py
-sudo systemctl edit --stdin --drop-in=50-omarchy-wait-camera.conf facelock-daemon.service <<'EOF'
-[Service]
-ExecStartPre=-/usr/bin/python3 -I /etc/facelock/omarchy-wait-camera.py
-EOF
+assets=$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../default/camera
+sudo install -m 0644 "$assets/facelock-wait.py" /etc/facelock/omarchy-wait-camera.py
+sudo install -m 0644 "$assets/omarchy-facelock-camera.service" /etc/systemd/system/omarchy-facelock-camera.service
+sudo systemctl daemon-reload
+sudo systemctl enable omarchy-facelock-camera.service
 sudo systemctl restart facelock-daemon.service
 
 check_face_pam
