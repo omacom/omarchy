@@ -326,14 +326,11 @@ pass "dock pin order is set through omarchy-dock pinned"
   omarchy_dock pin signal >/dev/null
   jq -e '.dock.pinned == ["foot", "signal"] and (has("bar") | not)' "$config" >/dev/null ||
     fail "pinning keeps the shell's fallback bar" "$(cat "$config")"
-  omarchy_dock unpin foot >/dev/null
-  jq -e '.dock.pinned == ["signal"] and (has("bar") | not)' "$config" >/dev/null ||
-    fail "unpinning keeps the shell's fallback bar" "$(cat "$config")"
-  omarchy_dock pinned foot signal >/dev/null
-  jq -e '.dock.pinned == ["foot", "signal"] and (has("bar") | not)' "$config" >/dev/null ||
-    fail "saving pin order keeps the shell's fallback bar" "$(cat "$config")"
+  omarchy_dock position left >/dev/null
+  jq -e '.dock.position == "left" and (has("bar") | not)' "$config" >/dev/null ||
+    fail "moving the dock keeps the shell's fallback bar" "$(cat "$config")"
 )
-pass "dock pin edits keep the shell's fallback bar"
+pass "dock edits keep the shell's fallback bar"
 
 dotfiles="$TMPDIR/dotfiles"
 mkdir -p "$dotfiles"

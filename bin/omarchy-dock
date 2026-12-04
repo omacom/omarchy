@@ -44,7 +44,6 @@ USAGE
 # A shell.json without pins of its own uses the default pins, so pinning or
 # unpinning starts from those rather than from an empty dock.
 PINNED='(.dock.pinned // $defaults[0].dock.pinned // [])'
-PIN_CONFIG='(if type == "object" then . else {} end) | .version = 1'
 
 cmd_position() {
   if (( $# == 0 )); then
@@ -95,7 +94,7 @@ cmd_pinned() {
   for id in "$@"; do
     ids+=("$(desktop_id "$id")")
   done
-  commit "$PIN_CONFIG | .dock.pinned = (\$ids | reduce .[] as \$id ([]; if index([\$id]) then . else . + [\$id] end))" \
+  commit "$NORMALIZE | .dock.pinned = (\$ids | reduce .[] as \$id ([]; if index([\$id]) then . else . + [\$id] end))" \
     --argjson ids "$(printf '%s\n' "${ids[@]}" | jq -R . | jq -s .)"
 }
 
@@ -109,14 +108,14 @@ desktop_id() {
 cmd_pin() {
   local id
   id=$(desktop_id "$@")
-  commit "$PIN_CONFIG | .dock.pinned = ($PINNED | if index([\$id]) then . else . + [\$id] end)" \
+  commit "$NORMALIZE | .dock.pinned = ($PINNED | if index([\$id]) then . else . + [\$id] end)" \
     --arg id "$id" --slurpfile defaults "$DEFAULTS_FILE"
 }
 
 cmd_unpin() {
   local id
   id=$(desktop_id "$@")
-  commit "$PIN_CONFIG | .dock.pinned = ($PINNED | map(select(. != \$id)))" \
+  commit "$NORMALIZE | .dock.pinned = ($PINNED | map(select(. != \$id)))" \
     --arg id "$id" --slurpfile defaults "$DEFAULTS_FILE"
 }
 
