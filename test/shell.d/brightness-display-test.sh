@@ -57,17 +57,27 @@ chmod +x "$mock_bin"/*
 # unless a case writes one, whatever the machine running the suite has
 # installed) and its DRM connectors from a fixture directory.
 platform_root="$test_tmp/platform"
-mkdir -p "$platform_root" "$test_tmp/copy"
+mkdir -p "$platform_root" "$test_tmp/copy" "$test_tmp/dev"
 brightness_display="$test_tmp/copy/omarchy-brightness-display"
 platform_root_copy "$ROOT/bin/omarchy-brightness-display" "$brightness_display" "$platform_root"
 sed -i "s|/sys/class/drm|$test_tmp/drm|g" "$brightness_display"
 grep -qF "$test_tmp/drm/card" "$brightness_display" || fail "omarchy-brightness-display reads DRM connectors from the fixture"
+brightness_ddc="$test_tmp/copy/omarchy-brightness-display-ddc"
+sed "s|/dev/i2c-\\*|$test_tmp/dev/i2c-*|" "$ROOT/bin/omarchy-brightness-display-ddc" >"$brightness_ddc"
+chmod +x "$brightness_ddc"
 
 run_brightness() {
   CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
-    PATH="$mock_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
+    PATH="$mock_bin:$test_tmp/copy:$ROOT/bin:$PATH" "$brightness_display" "$@"
 }
 
+if run_brightness --monitor DP-1 >/dev/null; then
+  fail "external brightness is unavailable without an accessible I2C bus"
+fi
+[[ ! -s $call_log ]] || fail "no accessible I2C bus means no ddcutil probe" "$(<"$call_log")"
+pass "no accessible I2C bus means no ddcutil probe"
+
+ln -s /dev/null "$test_tmp/dev/i2c-7"
 brightness=$(run_brightness --monitor DP-1)
 [[ $brightness == "50" ]] || fail "external brightness is converted to a percentage" "actual: $brightness"
 pass "external brightness is converted to a percentage"
