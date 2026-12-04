@@ -2,8 +2,6 @@
 # Supported models: Alder Lake (151/154), Meteor Lake (170/172), Arrow Lake-U/H (181/197),
 # Raptor Lake (183/186/191), Lunar Lake (189), Panther Lake (204), Wildcat Lake (213)
 
-sleep_hook_dir=${OMARCHY_LPMD_SLEEP_HOOK_DIR:-/usr/lib/systemd/system-sleep}
-
 if omarchy-hw-intel && omarchy-battery-present; then
   cpu_model=$(grep -m1 "^model\s*:" /proc/cpuinfo 2>/dev/null | cut -d: -f2 | tr -d ' ')
   if [[ $cpu_model =~ ^(151|154|170|172|181|183|186|189|191|197|204|213)$ ]]; then
@@ -15,11 +13,13 @@ if omarchy-hw-intel && omarchy-battery-present; then
       sudo systemctl enable intel_lpmd.service
     fi
 
-    # Keep all cores available across suspend and for 25 s after wake so the
-    # resume burst (lock screen, unlock, apps catching up) is not throttled on
-    # LP-E cores while the freshly woken machine still reads as idle.
-    install -Dm755 "$OMARCHY_PATH/default/systemd/system-sleep/intel-lpmd-wake-boost" \
-      "$sleep_hook_dir/intel-lpmd-wake-boost"
+    # Models whose intel_lpmd config uses Mode=0 cgroup confinement (Lunar Lake,
+    # Arrow Lake-H, Panther Lake, Wildcat Lake) can pin the post-wake burst onto
+    # LP-E cores while the freshly resumed system still reads as idle.
+    if [[ $cpu_model =~ ^(189|197|204|213)$ ]]; then
+      install -Dm755 "$OMARCHY_PATH/default/systemd/system-sleep/omarchy-intel-lpmd-wake-boost" \
+        /usr/lib/systemd/system-sleep/omarchy-intel-lpmd-wake-boost
+    fi
 
     # Upstream intel-lpmd ships Meteor Lake-L/P/U/H (F6_M170) disabled by default
     # (BalancedDef=-1, PowersaverDef=-1); model 172 (Meteor Lake-S) has no F6_M172
