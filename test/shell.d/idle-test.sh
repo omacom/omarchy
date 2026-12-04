@@ -134,8 +134,8 @@ env -u DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS="" /usr/bin/python3 "$R
 (( no_bus_status == 78 )) || fail "screensaver helper exits 78 without a session bus" "got $no_bus_status"
 pass "screensaver helper exits 78 without a session bus"
 
-# Manual keyboard brightness changes supersede a saved pre-blank level so an
-# idle/wake restore cannot clobber what the user explicitly set.
+# Manual keyboard brightness changes while idle-blanked adjust from the saved
+# level and clear it so racing with an activity restore produces the same level.
 kbd_bin="$test_tmp/kbd-bin"
 kbd_leds="$test_tmp/kbd-leds"
 kbd_level="$test_tmp/kbd-level"
@@ -157,17 +157,27 @@ SH
 chmod +x "$kbd_bin/brightnessctl"
 kbd_cmd="$test_tmp/omarchy-brightness-keyboard"
 sed -e "s|/sys/class/leds|$kbd_leds|g" "$ROOT/bin/omarchy-brightness-keyboard" >"$kbd_cmd"
+grep -Fq "$kbd_leds" "$kbd_cmd" || fail "failed to rewrite /sys/class/leds in omarchy-brightness-keyboard fixture"
 chmod +x "$kbd_cmd"
 
+# Down while blanked steps down from the saved level (3 -> 2), not from 0.
 echo 3 >"$kbd_level"
+PATH="$kbd_bin:$PATH" XDG_RUNTIME_DIR="$kbd_runtime" "$kbd_cmd" off
+PATH="$kbd_bin:$PATH" XDG_RUNTIME_DIR="$kbd_runtime" "$kbd_cmd" --no-osd down
+PATH="$kbd_bin:$PATH" XDG_RUNTIME_DIR="$kbd_runtime" "$kbd_cmd" restore
+[[ $(<"$kbd_level") == "2" ]] || fail "down while blanked adjusts from saved level (got $(<"$kbd_level"))"
+
+# Up while blanked steps up from the saved level (2 -> 3), not from 0.
+echo 2 >"$kbd_level"
 PATH="$kbd_bin:$PATH" XDG_RUNTIME_DIR="$kbd_runtime" "$kbd_cmd" off
 PATH="$kbd_bin:$PATH" XDG_RUNTIME_DIR="$kbd_runtime" "$kbd_cmd" --no-osd up
 PATH="$kbd_bin:$PATH" XDG_RUNTIME_DIR="$kbd_runtime" "$kbd_cmd" restore
-[[ $(<"$kbd_level") == "1" ]] || fail "manual brightness change clears saved pre-blank level (got $(<"$kbd_level"))"
+[[ $(<"$kbd_level") == "3" ]] || fail "up while blanked adjusts from saved level (got $(<"$kbd_level"))"
 
+# Failed manual set preserves the saved pre-blank level for restore.
 echo 3 >"$kbd_level"
 PATH="$kbd_bin:$PATH" XDG_RUNTIME_DIR="$kbd_runtime" "$kbd_cmd" off
 FAIL_SET=1 PATH="$kbd_bin:$PATH" XDG_RUNTIME_DIR="$kbd_runtime" "$kbd_cmd" --no-osd up || true
 PATH="$kbd_bin:$PATH" XDG_RUNTIME_DIR="$kbd_runtime" "$kbd_cmd" restore
 [[ $(<"$kbd_level") == "3" ]] || fail "failed manual set keeps saved pre-blank level (got $(<"$kbd_level"))"
-pass "manual keyboard brightness changes reconcile with idle blank state"
+pass "manual keyboard brightness changes adjust from and clear saved idle level"

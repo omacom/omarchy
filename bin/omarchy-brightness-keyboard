@@ -55,8 +55,14 @@ elif [[ $direction == "restore" ]]; then
 fi
 
 # Get current and max brightness to determine step size.
+# If the backlight is blanked for idle or lock, adjust from the saved level
+# rather than 0 so racing with an activity restore produces the same result.
 max_brightness="$(brightnessctl -d "$device" max)"
 current_brightness="$(brightnessctl -d "$device" get)"
+if [[ -s $saved ]]; then
+  saved_level="$(<"$saved")"
+  [[ $saved_level =~ ^[0-9]+$ ]] && current_brightness="$saved_level"
+fi
 
 # Calculate step as 10% of max brightness. Keyboards with many levels (e.g. 512)
 # need larger steps; keyboards with few levels (e.g. 3) fall back to step=1.

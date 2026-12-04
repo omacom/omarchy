@@ -14,8 +14,7 @@ run inside a single long-running Quickshell process (logged in the journal as
 $OMARCHY_PATH/config/omarchy/shell.json  # Canonical defaults
 ```
 
-The shell hot-reloads `shell.json` on save — no restart needed for layout
-changes. `idle.screensaver`, `idle.lock`, and `idle.keyboardBacklight` are seconds since user idle began (`0` disables an action).
+The shell hot-reloads `shell.json` on save — no restart needed for layout changes. `idle.screensaver`, `idle.lock`, and `idle.keyboardBacklight` are seconds since user idle began (`0` disables an action).
 
 **Commands:** `omarchy restart shell`, `omarchy refresh shell`
 
@@ -76,6 +75,4 @@ automatically. If a change somehow fails to apply, force a reload with
 
 ## Idle and Lock
 
-Set `idle.screensaver`, `idle.lock`, and `idle.keyboardBacklight` in `~/.config/omarchy/shell.json`,
-in seconds since user idle began (`0` disables an action). Example: "lock after ten minutes" means
-setting `idle.lock` to `600`.
+Set `idle.screensaver`, `idle.lock`, and `idle.keyboardBacklight` in `~/.config/omarchy/shell.json`, in seconds since user idle began (`0` disables an action). Example: "lock after ten minutes" means setting `idle.lock` to `600`.

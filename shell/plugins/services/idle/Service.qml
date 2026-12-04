@@ -16,7 +16,7 @@ Item {
   readonly property string stayAwakeStatePath: stayAwakeStateDir + "/stay-awake"
   readonly property int defaultScreensaverSeconds: 150
   readonly property int defaultLockSeconds: 300
-  readonly property int defaultKeyboardBacklightSeconds: 10
+  readonly property int defaultKeyboardBacklightSeconds: 30
   readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle
     ? shell.shellConfig.idle : (shell && shell.idleConfig ? shell.idleConfig : ({}))
   readonly property int screensaverTimeoutSeconds: secondsFromConfig(idleConfig.screensaver, defaultScreensaverSeconds)
@@ -68,9 +68,7 @@ Item {
   property bool idledThisCycle: false
   property bool screensaverStartedThisCycle: false
   property bool hasKeyboardBacklight: false
-  property bool keyboardBacklightBlanked: false
-  property bool keyboardBacklightDesiredBlank: false
-  property bool keyboardBacklightPending: false
+  property string pendingKeyboardBacklightAction: ""
   property string lastEvent: "starting"
   property string lastEventAt: ""
   // Apps holding org.freedesktop.ScreenSaver inhibits. They suppress idle like
@@ -195,28 +193,16 @@ Item {
     else handleActiveSignal()
   }
 
-  function setKeyboardBacklightBlank(blank, reason) {
-    root.keyboardBacklightDesiredBlank = !!blank
+  function syncKeyboardBacklight(action, reason) {
     if (!root.hasKeyboardBacklight) return
     if (keyboardBacklightProcess.running) {
-      root.keyboardBacklightPending = true
+      root.pendingKeyboardBacklightAction = action
       return
     }
-    if (root.keyboardBacklightDesiredBlank === root.keyboardBacklightBlanked) return
-
-    var action = root.keyboardBacklightDesiredBlank ? "off" : "restore"
-    root.keyboardBacklightPending = false
-    root.keyboardBacklightBlanked = root.keyboardBacklightDesiredBlank
+    root.pendingKeyboardBacklightAction = ""
     logEvent("keyboard-backlight-" + action, reason || "idle")
     keyboardBacklightProcess.command = ["omarchy-brightness-keyboard", action]
     keyboardBacklightProcess.running = true
-  }
-
-  function restoreKeyboardBacklight(reason) {
-    if (!root.hasKeyboardBacklight) return
-    // Force a restore pass even if blank ownership was handed off during lock.
-    root.keyboardBacklightBlanked = true
-    setKeyboardBacklightBlank(false, reason || "requested")
   }
 
   function statusJson() {
@@ -233,7 +219,6 @@ Item {
       lock: root.lockTimeoutSeconds,
       keyboardBacklight: root.keyboardBacklightTimeoutSeconds,
       hasKeyboardBacklight: root.hasKeyboardBacklight,
-      keyboardBacklightBlanked: root.keyboardBacklightBlanked,
       screensaverDelay: root.screensaverDelaySeconds,
       lockDelay: root.lockDelaySeconds,
       timers: {
@@ -275,7 +260,8 @@ Item {
 
   function applyStayAwake(value, persist, reason) {
     var enabled = !!value
-    var changed = !root.stayAwakeStateLoaded || root.stayAwake !== enabled
+    var wasLoaded = root.stayAwakeStateLoaded
+    var changed = !wasLoaded || root.stayAwake !== enabled
 
     if (persist) persistStayAwake(enabled)
 
@@ -287,7 +273,7 @@ Item {
     logEvent("stay-awake", (enabled ? "enabled" : "disabled") + (reason ? " " + reason : ""))
     if (enabled) {
       cancelIdleCycle("stay-awake")
-      setKeyboardBacklightBlank(false, "stay-awake")
+      if (wasLoaded) syncKeyboardBacklight("restore", "stay-awake")
     } else {
       Qt.callLater(root.handleIdleChanged)
     }
@@ -326,17 +312,15 @@ Item {
   onIdleTimersEnabledChanged: if (!idleTimersEnabled) cancelIdleCycle("idle-timers-disabled")
 
   onKeyboardBacklightEnabledChanged: {
-    if (!keyboardBacklightEnabled) setKeyboardBacklightBlank(false, "disabled")
+    if (!keyboardBacklightEnabled) syncKeyboardBacklight("restore", "disabled")
   }
 
   onSessionLockedChanged: {
     if (sessionLocked) {
-      // Hand off any saved pre-blank level to the lock screen without turning the backlight back on.
-      root.keyboardBacklightBlanked = false
-      root.keyboardBacklightDesiredBlank = false
-      root.keyboardBacklightPending = false
+      // Leave any saved pre-blank level for the lock screen and wake path.
+      root.pendingKeyboardBacklightAction = ""
     } else {
-      root.restoreKeyboardBacklight("unlock")
+      syncKeyboardBacklight("restore", "unlock")
     }
   }
 
@@ -356,7 +340,7 @@ Item {
     respectInhibitors: false
     onIsIdleChanged: {
       if (!enabled) return
-      root.setKeyboardBacklightBlank(isIdle, isIdle ? "idle" : "activity")
+      root.syncKeyboardBacklight(isIdle ? "off" : "restore", isIdle ? "idle" : "activity")
       if (!isIdle) root.retimeKeyboardBacklightIdleMonitor()
     }
   }
@@ -422,23 +406,19 @@ Item {
     id: keyboardBacklightProcess
     onExited: function(exitCode, exitStatus) {
       root.logEvent("process-exit", "keyboard-backlight exitCode=" + exitCode + " status=" + exitStatus)
-      if (root.keyboardBacklightPending) {
-        root.keyboardBacklightPending = false
-        root.setKeyboardBacklightBlank(root.keyboardBacklightDesiredBlank, "pending")
+      var next = root.pendingKeyboardBacklightAction
+      if (next !== "") {
+        root.pendingKeyboardBacklightAction = ""
+        root.syncKeyboardBacklight(next, "pending")
       }
     }
   }
+  // Checked once at startup; devices added later require a shell restart.
   Process {
     id: keyboardBacklightProbe
-    command: ["bash", "-c", "for d in /sys/class/leds/*kbd_backlight*; do [[ -e $d ]] || continue; saved=\"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-keyboard-$(basename \"$d\")\"; [[ -s $saved ]] && echo blanked || echo present; exit 0; done; echo none"]
+    command: ["bash", "-c", "for d in /sys/class/leds/*kbd_backlight*; do [[ -e $d ]] && echo yes && exit 0; done; echo no"]
     stdout: SplitParser {
-      onRead: function(line) {
-        var state = String(line).trim()
-        root.hasKeyboardBacklight = state === "present" || state === "blanked"
-        if (state === "blanked" && !root.sessionLocked) {
-          root.restoreKeyboardBacklight("startup")
-        }
-      }
+      onRead: function(line) { root.hasKeyboardBacklight = String(line).trim() === "yes" }
     }
   }
 
