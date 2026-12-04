@@ -12,6 +12,7 @@
   //                  Reserved for established names users already type; new entries
   //                  should not normally add any.
   //   iconFont       font family used for the icon glyph, when it differs from the menu font
+  //   important      true ranks this entry above others matching a search equally well
   //   title          header text shown when the submenu is open; defaults to label
   //   when           shell condition; hide row when it fails
   //   checked        shell condition; append ✓ when it succeeds
@@ -504,7 +505,7 @@
   "remove.development.elixir.phoenix": {"icon":"","label":"Phoenix","when":"[[ -d $HOME/.local/share/mise/installs/elixir ]]","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env phoenix'"},
 
   // Update
-  "update.omarchy": {"icon":"","iconFont":"omarchy","label":"Omarchy","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update"},
+  "update.omarchy": {"icon":"","iconFont":"omarchy","label":"Omarchy","important":true,"action":"omarchy-launch-floating-terminal-with-presentation omarchy-update"},
   "update.bootloader": {"icon":"󰒃","label":"Secure Bootloader","description":"Move to systemd-boot for Secure Boot","when":"[[ $(omarchy-boot-backend) == \"limine\" ]] && omarchy-boot-switch --available","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-secure-bootloader"},
   "update.channel": {"icon":"󰔫","label":"Channel"},
   "update.kernel": {"icon":"","label":"Kernel","when":"(( $(omarchy-kernel list | wc -l) > 1 ))","provider":"kernels"},
