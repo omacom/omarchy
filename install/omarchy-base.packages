@@ -78,6 +78,7 @@ networkmanager
 jq
 kernel-modules-hook
 kmscon
+kujo
 lazygit
 less
 libsecret
