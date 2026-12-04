@@ -43,7 +43,7 @@ else
     legacy_uki="$esp_path/EFI/Linux/$(<"$machine_id_file")_linux.efi"
     if sudo test -f "$esp_path/EFI/Linux/omarchy_linux.efi" && sudo test -f "$legacy_uki"; then
       echo "Cleanup extra UKI"
-      sudo rm -f "$legacy_uki"
+      sudo rm -f -- "$legacy_uki" || echo "Could not remove extra UKI at $legacy_uki" >&2
     fi
   fi
 

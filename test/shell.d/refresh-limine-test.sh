@@ -34,7 +34,7 @@ case $1 in
       printf 'incomplete copy\n' >"$target"
       exit 1
     fi
-    if [[ $1 == "rmdir" && -n ${TEST_FAIL_RMDIR:-} ]]; then
+    if [[ $1 == "${TEST_FAIL_CLEANUP:-}" ]]; then
       exit 1
     fi
     exec "$@"
@@ -98,11 +98,15 @@ for copy in limine.conf limine.conf.bak; do
 done
 pass "refresh preserves the active menu and backup when either copy fails"
 
-printf 'pre-rmdir menu\n' >"$esp/limine.conf"
-: >"$test_tmp/calls.log"
-TEST_FAIL_RMDIR=1 run_refresh limine "$esp"
-cmp -s "$ROOT/default/limine/limine.conf" "$esp/limine.conf" || fail "refresh did not install template when staging rmdir failed"
-grep -qx 'pre-rmdir menu' "$esp/limine.conf.bak" || fail "refresh did not preserve backup when staging rmdir failed"
-grep -qx 'limine-update' "$test_tmp/calls.log" || fail "staging rmdir failure aborted before limine-update"
-grep -qx 'limine-snapper-sync' "$test_tmp/calls.log" || fail "staging rmdir failure aborted before limine-snapper-sync"
-pass "staging cleanup failure does not abort before rebuilding Limine"
+for cleanup in rmdir rm; do
+  touch "$esp/EFI/Linux/test-machine_linux.efi"
+  printf 'menu before cleanup\n' >"$esp/limine.conf"
+  : >"$test_tmp/calls.log"
+  TEST_FAIL_CLEANUP=$cleanup run_refresh limine "$esp" || fail "$cleanup failure aborted the refresh"
+  cmp -s "$ROOT/default/limine/limine.conf" "$esp/limine.conf" || fail "refresh did not install the template after $cleanup failed"
+  grep -qx 'menu before cleanup' "$esp/limine.conf.bak" || fail "refresh did not preserve the backup after $cleanup failed"
+  grep -qx "$cleanup" "$test_tmp/calls.log" || fail "refresh did not attempt $cleanup"
+  grep -qx 'limine-update' "$test_tmp/calls.log" || fail "$cleanup failure aborted before limine-update"
+  grep -qx 'limine-snapper-sync' "$test_tmp/calls.log" || fail "$cleanup failure aborted before limine-snapper-sync"
+  pass "$cleanup failure does not abort before rebuilding Limine"
+done
