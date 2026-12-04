@@ -1509,5 +1509,8 @@
   "system.tiny": {
     "label": "Reinicia en Tiny",
     "description": "Hyprland sol, per a poca memòria o com a via de tornada. Res no es bloqueja en suspendre. Fins que s'executi omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Arrancada segura"
   }
 }

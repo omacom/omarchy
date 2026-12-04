@@ -1509,5 +1509,8 @@
   "system.tiny": {
     "label": "Tiny میں ری بوٹ کریں",
     "description": "صرف Hyprland، کم میموری کے لیے یا واپسی کے راستے کے طور پر۔ سلیپ پر کچھ بھی لاک نہیں ہوتا۔ جب تک omarchy system tiny off نہ چلائیں"
+  },
+  "setup.security.secure-boot": {
+    "label": "محفوظ بوٹ"
   }
 }

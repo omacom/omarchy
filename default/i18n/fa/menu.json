@@ -1509,5 +1509,8 @@
   "system.tiny": {
     "label": "راه‌اندازی مجدد در Tiny",
     "description": "Hyprland به‌تنهایی، برای حافظهٔ کم یا به‌عنوان راه بازگشت. هنگام خواب قفل نمی‌شود. تا omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "بوت امن"
   }
 }

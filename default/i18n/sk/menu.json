@@ -1509,5 +1509,8 @@
   "system.tiny": {
     "label": "Reštart do Tiny",
     "description": "Len Hyprland, pre málo pamäte alebo ako cesta späť. Pri uspaní sa nič nezamyká. Až do omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

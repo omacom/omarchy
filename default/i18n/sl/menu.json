@@ -1509,5 +1509,8 @@
   "system.tiny": {
     "label": "Znova zaženi v Tiny",
     "description": "Samo Hyprland, za malo pomnilnika ali kot pot nazaj. Ob spanju se nič ne zaklene. Do omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Varni zagon"
   }
 }
