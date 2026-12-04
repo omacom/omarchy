@@ -37,6 +37,7 @@ If a default doesn't suit you (say you want `Super + Shift + S` for screenshots 
 | `Super + Space`           | Omarchy menu (apps and everything else)    |
 | `Super + Alt + Space` | App grid |
 | `Super + Escape` | System menu (suspend, restart, etc)  |
+| `Super + Ctrl + Escape` | Keyboard passthrough on and off (send every key to a VM or remote desktop) |
 | `Super + Ctrl + L` | Lock computer |
 | `Super + W` or `Super + Q` | Close window             |
 | `Ctrl + Alt + Del` | Close all windows |
