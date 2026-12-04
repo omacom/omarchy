@@ -181,6 +181,19 @@ with patch.dict(run.__globals__, shared_running=lambda name: name == iface), pat
         assert str(exc) == "stopFirst"
     else:
         raise AssertionError("changed the firewall grant of a running hotspot")
+spare = Mock(spec=NM.DeviceWifi)
+spare.get_iface.return_value = "wlan-spare"
+spare.get_capabilities.return_value = NM.DeviceWifiCapabilities.AP
+spare.get_state.return_value = NM.DeviceState.DISCONNECTED
+spare.get_active_connection.return_value = None
+device.get_state.return_value = NM.DeviceState.ACTIVATED
+client.get_devices.return_value = [spare, device]
+client.get_connection_by_uuid.side_effect = lambda key: profile if key == helper["profile_uuid"](iface) else None
+with patch.dict(run.__globals__, shared_running=lambda name: name == iface):
+    assert run(client, "status", "", {})["interface"] == iface
+with patch.dict(run.__globals__, shared_running=lambda _: False):
+    assert run(client, "status", "", {})["interface"] == "wlan-spare"
+client.get_connection_by_uuid.side_effect = None
 device.get_active_connection.return_value = None
 
 profile.get_setting_by_name("user").set_data(helper["OWNER_KEY"], None)

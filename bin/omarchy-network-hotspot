@@ -167,6 +167,11 @@ def find_hotspot_device(client):
         profile = active.get_connection() if active else None
         if profile and managed(profile, device.get_iface()):
             return device
+    # A hotspot beside Wi-Fi leaves its adapter on the station connection.
+    for device in wifi_devices:
+        profile = client.get_connection_by_uuid(profile_uuid(device.get_iface()))
+        if profile and managed(profile, device.get_iface()) and shared_running(device.get_iface()):
+            return device
     idle = [device for device in wifi_devices if not device.get_active_connection()]
     for device in idle:
         profile = client.get_connection_by_uuid(profile_uuid(device.get_iface()))
