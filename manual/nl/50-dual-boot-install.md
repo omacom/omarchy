@@ -1,24 +1,24 @@
-# Dual-boot-installatie
+# Installatie met dual boot
 
-Je kunt Omarchy op één enkele partitie installeren, naast Windows of andere installaties.
+Je kunt Omarchy op één enkele partitie installeren naast Windows of andere installaties.
 
-Deze installatiemethode wordt standaard nog steeds geleverd met LUKS-versleuteling voor de partitie, dus in feite verschilt ze niet van een volledige schijf en heb je alleen vrije ruimte op de schijf nodig.
+Deze installatiemethode wordt standaard nog steeds geleverd met LUKS-versleuteling voor de partitie, dus in feite verschilt deze niet van een installatie op de volledige schijf en is er alleen vrije ruimte op de schijf voor nodig.
 
-## Ruimte maken op Windows
+## Ruimte vrijmaken op Windows
 
-Om naast Windows te installeren, typ je `disk management` in het startmenu en selecteer je de optie **Partities op harde schijf maken en formatteren**.
+Om Omarchy naast Windows te installeren, typ je `disk management` in het startmenu en selecteer je de optie **Harde schijfpartities maken en formatteren**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Zoek de juiste partitie op, klik er met de rechtermuisknop op en kies **Volume verkleinen**.
+Als Windows BitLocker gebruikt, [schakel dit dan eerst uit](#bitlocker). Klik vervolgens met de rechtermuisknop op de partitie en kies **Volume verkleinen**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
- Voer in met hoeveel je het volume wilt verkleinen. Let op: dit wordt de grootte van je toekomstige Omarchy-installatie, inclusief de opstartpartitie.
+ Voer de hoeveelheid in waarmee je het volume wilt verkleinen. Let op: dit wordt de grootte van je toekomstige Omarchy-installatie, inclusief de opstartpartitie.
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Als je klaar bent, zou je zoiets als dit moeten zien, waarbij de sectie van 50GB in dit voorbeeld de plek is waar we Omarchy gaan installeren.
+Als je klaar bent, zou je zoiets als dit moeten zien, waarbij het gedeelte van 50GB in dit voorbeeld de plek is waar we Omarchy installeren.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
@@ -28,17 +28,24 @@ Het installatieproces voor Omarchy is in feite hetzelfde als normaal. Nadat je j
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Controleer of alles er goed uitziet en wacht zoals normaal tot de installatie is voltooid. Hier kun je er ook voor kiezen om zonder versleuteling te installeren (niet aanbevolen), net als bij een installatie op de volledige schijf.
+Bevestig dat alles er goed uitziet en wacht zoals normaal tot de installatie is voltooid.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Andere installaties toevoegen aan de bootloader
+## Je besturingssysteem kiezen bij het opstarten
 
-Wanneer je je Omarchy-installatie hebt voltooid, zul je merken dat de Limine-bootloader nu de standaard is. Hiermee kun je ook opties aan Limine toevoegen voor je andere installaties, zoals Windows.
+Voer `omarchy-boot-backend` uit om te zien welk opstartmenu je hebt:
 
-Om andere besturingssystemen toe te voegen, voer je `limine-scan` uit en volg je de aanwijzingen om de gewenste items aan je Limine-configuratie toe te voegen. Het opstartmenu blijft standaard verborgen en start Omarchy na één seconde. Om Windows of een ander item te kiezen, druk je op een willekeurige toets zodra Limine start; wanneer het menu verschijnt, gebruik je de pijltjestoetsen om een item te selecteren en druk je op Enter. Als Omarchy start voordat je een toets hebt ingedrukt, start je opnieuw op en probeer je het nog een keer.
+- **`systemd-boot`:** Windows verschijnt vanzelf in het menu. Als het menu niet verschijnt, houd je `Space` ingedrukt terwijl de computer opstart. Als Windows niet in de lijst staat, kies je in plaats daarvan Windows Boot Manager in het eigen opstartmenu van je computer.
+- **`limine`:** Voer `limine-scan` uit om Windows aan het menu toe te voegen. Druk op een willekeurige toets zodra Limine start om het menu te openen.
 
-## Bitlocker
+## BitLocker
 
-Het is belangrijk om te weten dat deze installatiemethode niet compatibel is met Bitlocker, omdat dat de volledige schijf versleutelt, niet alleen de partitie. Als je een foutmelding krijgt dat Bitlocker is ingeschakeld, start je op in Windows, ga je naar **Instellingen -> Privacy en beveiliging -> Apparaatversleuteling** en schakel je Bitlocker uit. Het kan enige tijd duren om de schijf te ontsleutelen.
+Het installatieprogramma stopt als de schijf nog BitLocker gebruikt. Schakel in Windows BitLocker uit voor elk station op die schijf via **Configuratiescherm > BitLocker-schijfversleuteling**, of schakel **Instellingen > Privacy en beveiliging > Apparaatversleuteling** uit. Wacht tot de ontsleuteling is voltooid voordat je het volume verkleint. BitLocker onderbreken is niet genoeg.
 
  ![dual-boot-7](images/dual-boot-7.webp)
+
+Als je BitLocker later weer inschakelt, [onderbreek het dan](48-security.md#windows-and-bitlocker) voordat je Secure Boot instelt.
+
+## Windows opnieuw installeren
+
+Als deze computer met Windows is geleverd, is de productcode ervan opgeslagen in de firmware. Voer `omarchy windows key` uit om deze weer te geven, zodat je Windows opnieuw kunt activeren als je het ooit opnieuw op deze machine installeert.

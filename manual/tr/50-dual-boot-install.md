@@ -2,15 +2,15 @@
 
 Omarchy'yi Windows'un veya diğer kurulumların yanına tek bir bölüme kurabilirsiniz.
 
-Bu kurulum yöntemi, bölüm için varsayılan olarak hâlâ LUKS şifrelemesiyle gelir, bu yüzden aslında tüm sürücü kurulumundan hiçbir farkı yoktur ve yalnızca diskte boş alan olmasını gerektirir.
+Bu kurulum yöntemi varsayılan olarak bölüm için hâlâ LUKS şifrelemesiyle gelir, bu yüzden aslında tam sürücü kurulumundan farkı yoktur ve yalnızca diskte kullanılabilir boş alan olmasını gerektirir.
 
 ## Windows'ta Yer Açma
 
-Windows'un yanına kurmak için başlat menüsüne `disk management` yazın ve **Sabit disk bölümleri oluştur ve biçimlendir** seçeneğini seçin.
+Windows'un yanına kurmak için başlat menüsüne `disk management` yazın ve **Create and format hard disk partitions** seçeneğini seçin.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Uygun bölümü bulun, sağ tıklayın ve **Birimi Küçült** seçeneğini seçin.
+Windows BitLocker kullanıyorsa, önce [kapatın](#bitlocker). Ardından bölüme sağ tıklayın ve **Shrink Volume** seçeneğini seçin.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
@@ -18,27 +18,34 @@ Uygun bölümü bulun, sağ tıklayın ve **Birimi Küçült** seçeneğini seç
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-İşiniz bittiğinde, buna benzer bir şey görmelisiniz; bu örnekte 50GB'lik bölüm, Omarchy'yi kuracağımız yerdir.
+Bitirdiğinizde, bu örnekte Omarchy'yi kuracağımız yer olan 50GB'lik bölüme benzer bir şey görmelisiniz.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## Omarchy'yi Kurma
 
-Omarchy kurulum süreci aslında normal kurulumla aynıdır. Diskinizi seçtikten sonra size **Boş alan kurulumu** seçeneği sunulacaktır. Tüm diskin silinmesini önlemek için bu seçeneği seçin.
+Omarchy için kurulum süreci aslında normaldekiyle aynıdır. Diskinizi seçtikten sonra size **Free space install** seçeneği sunulacaktır. Tam diskin silinmesini önlemek için bu seçeneği seçin.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Her şeyin düzgün göründüğünü onaylayın ve kurulumun normal şekilde bitmesini bekleyin. Burası aynı zamanda, tıpkı tüm sürücü kurulumunda olduğu gibi, şifresiz kurulum yapmayı seçebileceğiniz yerdir (önerilmez).
+Her şeyin iyi göründüğünü onaylayın ve kurulumun normal şekilde bitmesini bekleyin.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Diğer Kurulumları Önyükleyiciye Ekleme
+## Önyükleme sırasında işletim sisteminizi seçme
 
-Omarchy kurulumunuzu bitirdiğinizde, artık varsayılanın Limine önyükleyicisi olduğunu fark edeceksiniz. Bununla, Windows gibi diğer kurulumlarınız için Limine'ye seçenekler de ekleyebilirsiniz.
+Hangi önyükleme menüsüne sahip olduğunuzu görmek için `omarchy-boot-backend` komutunu çalıştırın:
 
-Diğer işletim sistemlerini eklemek için `limine-scan` komutunu çalıştırın ve istediğiniz girdileri Limine yapılandırmanıza eklemek için istemleri izleyin. Önyükleme menüsü varsayılan olarak gizli kalır ve bir saniye sonra Omarchy'yi başlatır. Windows'u veya başka bir girdiyi seçmek için Limine başlar başlamaz herhangi bir tuşa basın; menü göründüğünde, bir girdiyi seçmek için ok tuşlarını kullanın ve Enter tuşuna basın. Siz bir tuşa basmadan önce Omarchy başlarsa, yeniden başlatın ve tekrar deneyin.
+- **`systemd-boot`:** Windows menüde kendiliğinden görünür. Menü görünmezse, bilgisayar başlarken `Space` tuşunu basılı tutun. Windows listelenmiyorsa, bunun yerine bilgisayarınızın kendi önyükleme menüsünden Windows Boot Manager'ı seçin.
+- **`limine`:** Windows'u menüye eklemek için `limine-scan` komutunu çalıştırın. Menüyü açmak için Limine başlar başlamaz herhangi bir tuşa basın.
 
-## Bitlocker
+## BitLocker
 
-Bu kurulum yönteminin, yalnızca bölümü değil tüm sürücüyü şifrelediği için Bitlocker ile uyumlu olmadığını unutmamak önemlidir. Bitlocker'ın etkin olduğunu belirten bir hatayla karşılaşırsanız, Windows'u başlatın, **Ayarlar -> Gizlilik ve Güvenlik -> Cihaz şifreleme** bölümüne gidin ve Bitlocker'ı kapatın. Sürücünün şifresinin çözülmesi biraz zaman alabilir.
+Disk hâlâ BitLocker kullanıyorsa kurulum programı durur. Windows'ta, o diskteki her sürücü için **Control Panel > BitLocker Drive Encryption** bölümünden BitLocker'ı kapatın veya **Settings > Privacy & security > Device encryption** seçeneğini kapatın. Birimi küçültmeden önce şifre çözme işleminin bitmesini bekleyin. BitLocker'ı askıya almak yeterli değildir.
 
  ![dual-boot-7](images/dual-boot-7.webp)
+
+BitLocker'ı daha sonra tekrar açarsanız, Secure Boot'u kurmadan önce [askıya alın](48-security.md#windows-and-bitlocker).
+
+## Windows'u Yeniden Kurma
+
+Bu bilgisayar Windows ile geldiyse, ürün anahtarı ürün yazılımında saklanır. Yazdırmak için `omarchy windows key` komutunu çalıştırın, böylece Windows'u bu makineye bir gün yeniden kurarsanız tekrar etkinleştirebilirsiniz.
