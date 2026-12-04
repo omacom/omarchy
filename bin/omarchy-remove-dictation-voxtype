@@ -15,7 +15,8 @@ state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
 echo "Removing Voxtype dictation..."
 
 # Stop the service before uninstalling the package
-systemctl --user disable --now voxtype.service 2>/dev/null || true
+systemctl --user disable --now voxtype.service 2>/dev/null ||
+  systemctl --user --root=/ disable voxtype.service 2>/dev/null || true
 omarchy-pkg-drop voxtype-bin
 
 # Clean up user files after package removal succeeds
