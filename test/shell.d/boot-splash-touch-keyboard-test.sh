@@ -119,6 +119,26 @@ Item {
       verify(rect.b <= h, label + " bottom <= " + h + " (" + rect.b + ")")
     }
 
+    // Every label fits its key, and a narrow key doesn't shrink a
+    // one-character label: only the key's height and the 22 px cap do.
+    function verifyKeyLabels(kb, rows, tag) {
+      for (let r = 0; r < rows.length; r++) {
+        for (let k = 0; k < rows[r].length; k++) {
+          const name = "key-" + rows[r][k]
+          const cap = findChild(kb, name)
+          verify(cap !== null, tag + " " + name + " exists")
+          const label = findChild(cap, "key-label")
+          verify(label !== null, tag + " " + name + " has a label")
+          verify(label.contentWidth <= cap.width, tag + " " + name + " label fits its key's width (" + label.contentWidth + " in " + cap.width + ")")
+          verify(label.contentHeight <= cap.height, tag + " " + name + " label fits its key's height")
+          if (label.text.length === 1) {
+            const expected = Math.min(22, cap.height * 0.49)
+            verify(label.font.pixelSize >= Math.floor(expected) - 1, tag + " " + name + " label is not shrunk by the key's width (" + label.font.pixelSize + " px, expected " + expected + ")")
+          }
+        }
+      }
+    }
+
     function verifyNoOverlap(a, nameA, b, nameB) {
       const separated = a.r <= b.x || b.r <= a.x || a.b <= b.y || b.b <= a.y
       verify(separated, nameA + " and " + nameB + " do not overlap")
@@ -311,6 +331,11 @@ Item {
         const rLayout = rectFor(layoutInd)
 
         const tag = w + "x" + h
+        const kb = loader.item
+        verifyKeyLabels(kb, kb.alphabet, tag)
+        tapKey("@symbols")
+        verifyKeyLabels(kb, kb.symbolLayout, tag + " symbols")
+        tapKey("@symbols")
         verifyInBounds(rLogo, tag + " logo", w, h)
         verifyInBounds(rField, tag + " field", w, h)
         verifyInBounds(rMsg, tag + " message", w, h)

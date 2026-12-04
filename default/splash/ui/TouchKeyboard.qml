@@ -128,12 +128,15 @@ Item {
             border.color: keyboard.borderColor
 
             Text {
+              objectName: "key-label"
               anchors.centerIn: parent
               text: keyboard.labelFor(keycap.modelData)
               textFormat: Text.PlainText
               color: keyboard.textColor
               font.family: keyboard.keyFontFamily
-              font.pixelSize: Math.min(22, keycap.height * 0.49, keycap.width * 0.25)
+              // By the label's own length, so a one-character key isn't sized
+              // for a word: a monospace glyph is about 0.6 em wide.
+              font.pixelSize: Math.max(1, Math.min(22, keycap.height * 0.49, keycap.width * 0.8 / (0.6 * Math.max(1, text.length))))
             }
 
             TapHandler {
