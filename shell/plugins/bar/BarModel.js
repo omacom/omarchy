@@ -187,7 +187,8 @@ function ownRoomTarget(rows, axis, vertical, source) {
 // puts it back, so a widget picked up beside an empty box, whose reach
 // covers its inner end, isn't thrown into it as the drag starts. Where
 // centerBegin's inner end isn't at the box, as around a display notch,
-// `beginEdge` gives where it is along the bar.
+// `beginEdge` gives where it is along the bar. Within that gap, the
+// facing edge of the box can also receive a drop.
 function centerDropTarget(candidates, box, point, vertical, source, beginEdge) {
   var rows = Array.isArray(candidates) ? candidates : []
   if (!box) return nearestDropTarget(rows, point, vertical)
@@ -205,8 +206,13 @@ function centerDropTarget(candidates, box, point, vertical, source, beginEdge) {
   }
 
   var outside = nearestEdge(rows.filter(function(row) { return row && row.region !== "center" }), axis, vertical)
-  var begin = isFinite(Number(beginEdge)) && beginEdge !== null && beginEdge !== undefined ? Number(beginEdge) : start
+  var begin = typeof beginEdge === "number" && isFinite(beginEdge) ? beginEdge : start
   var beginDistance = Math.abs(axis - begin)
+  if (axis > begin && axis < start && start - axis < beginDistance) {
+    if (outside && outside.distance <= start - axis) return outside.target
+    var centerStart = nearestEdge(rows.filter(function(row) { return row && row.region === "center" }), start, vertical)
+    return centerStart ? centerStart.target : { region: "center", after: false }
+  }
   var endDistance = Math.abs(axis - end)
   var edge = beginDistance <= endDistance
     ? { target: { region: "centerBegin", after: true }, distance: beginDistance }
@@ -645,7 +651,8 @@ function notchSpan(cutouts, position, screenName, logicalWidth, logicalHeight, d
   if (position !== "top") return 0
   var match = cutoutPanel(cutouts, screenName, logicalWidth, logicalHeight, devicePixelRatio, mode)
   if (!match) return 0
-  if (Number(calibrated) > 0) return Math.round(Number(calibrated))
+  var calibratedSpan = Math.round(Number(calibrated))
+  if (calibratedSpan > 0 && calibratedSpan < Number(logicalWidth)) return calibratedSpan
   return match.panel.cutoutWidth > 0 ? Math.ceil(match.panel.cutoutWidth * match.scale) : 0
 }
 
